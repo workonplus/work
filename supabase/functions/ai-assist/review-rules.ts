@@ -16,6 +16,8 @@ export function shortWord(title: string, orgs: readonly ReviewOrg[] = []): strin
   for (const o of orgs) if (o.short !== o.name) s = s.split(o.name).join(o.short);
   s = oneLine(s.replace(/[!@#$%^&*_=+|~<>"'“”‘’:;,.?/\\-]+/g, " "));
   if (!s) return "";
+  // 조직 이름이 앞에 붙은 일은 칸에서 '무엇'만 보인다(이름은 누르면 나오는 글에 있다).
+  for (const name of orgs.flatMap((o) => [o.short, ...o.names]).sort((a, b) => chars(b) - chars(a))) { const rest = chars(name) >= 2 && s.includes(name) ? oneLine(s.split(name).join(" ")) : ""; if (KIND_WORD.test(rest)) { s = rest; break; } }
   if (chars(s) <= DAY_WORD_MAX) return s;
   const words = s.split(" "), at = words.findLastIndex((w) => KIND_WORD.test(w));
   if (at >= 0) {

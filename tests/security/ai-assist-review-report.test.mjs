@@ -235,7 +235,7 @@ test('실제 모양의 한 달: 서버 답 전체(그림·달력·이야기·마
   const story=JSON.stringify([r.weeks,r.days]);for(const s of ['6일에는','주말 내내','본교섭','다음 주'])assert.ok(!story.includes(s),s);
   assert.deepEqual(r.weeks.map(w=>w.from.slice(8)),['01','06','13']);assert.match(r.weeks[1].text[0],/파업 예정일을 하루 앞둔/);
   assert.equal(r.quotes.length,6);assert.ok(!r.quotes.some(q=>/행복|부탁/.test(q.text)));
-  assert.deepEqual(r.days.filter(d=>d.day>F.TODAY).map(d=>`${d.day.slice(8)}${d.word?' '+d.word:''}${d.cont?' ~':''}`),['20 친구 만남','22 나 거래처 투표','23 투표','24 가 거래처 투표','25 겨울 여행','26 가상 전시 ~','27 ~','28 마 거래처 투표','29 ~','30 종무식','31 휴가']);
+  assert.deepEqual(r.days.filter(d=>d.day>F.TODAY).map(d=>`${d.day.slice(8)}${d.word?' '+d.word:''}${d.cont?' ~':''}`),['20 친구 만남','22 투표','23 투표','24 투표','25 겨울 여행','26 가상 전시 ~','27 ~','28 투표','29 ~','30 종무식','31 휴가']);
   assert.deepEqual(json.asks.map(a=>a.title),['사 거래처, 언제 맺었나요?','가상 전시, 26일인가요 27일인가요?','병원에는 다시 갔나요?']);
   assert.equal(sent.length,4,'세 주 + 글쓰기 한 번');assert.ok(sent.slice(0,3).every(s=>s.text.format.name==='review_facts')&&!sent.some(s=>/가임|노동조합/.test(s.input[1].content.replace(/\[조직 기록\] \S+ 거래처 가상노동조합/g,''))));
 });
