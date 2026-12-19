@@ -131,9 +131,9 @@ export async function attachPlantPhoto(id, file, {known = null, taken = null, is
   return {fileId: sent.added.drive_file_id, taken: at, row: {updated_at: row.updated_at, attachments: sent.attachments}};
 }
 // 기록 몸통들(entryBody 결과, 날짜마다 하나)을 쓴다. 그 날짜에 기록이 있으면 거기에 더하고, 그사이 바뀌었으면 한 번 다시 읽어 더한다.
-// 돌려줌 {rows: 그 식물의 새 기록 목록, saved: 쓴 줄 수}. 중간에 실패해도 다시 누르면 이미 든 사진은 빠진다.
+// 돌려줌 {rows: 그 식물의 새 기록 목록(표가 아직 없으면 null), saved: 쓴 줄 수}. 중간에 실패해도 다시 누르면 이미 든 사진은 빠진다.
 export async function saveDayEntries(id, bodies, rt = window.KPTURuntime) {
-  let rows = await listNoteTimeline(id, rt) || [], saved = 0;
+  let rows = await listNoteTimeline(id, rt), saved = 0; if (!rows) return {rows, saved};
   for (const body of bodies) {
     for (let again = true; ; again = false) {
       const plan = placeEntry(rows, body, PLANT_DEF); if (!plan) break;

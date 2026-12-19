@@ -1,7 +1,7 @@
 // X2-2 노트 기록 계산(app/note-timeline-model.mjs): 폴더 물려받기·날짜 묶음·한 문장 요약·저장 몸통 검사(서버 검사와 같은 규칙).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {timelineDefOf, groupByDay, timelineSummary, dayHead, entryBody, validateTimelineDef, timelineTemplate, notePhotoFiles, entryLine, parseNum, mergeInput} from '../app/note-timeline-model.mjs';
+import {timelineDefOf, groupByDay, timelineSummary, dayHead, entryBody, validateTimelineDef, timelineTemplate, notePhotoFiles, entryLine, parseNum, mergeInput, photoDays, placeEntry} from '../app/note-timeline-model.mjs';
 
 const PLANT = timelineTemplate('plant');
 
@@ -69,4 +69,23 @@ test('기록 합치기: 같은 날은 아이콘·숫자를 합치고, 다른 날
   assert.throws(() => entryBody(mergeInput(r('2026-10-03', {photo_files: Array.from({length: 15}, (_, i) => `x${i}`)}), [r('2026-10-03', {photo_files: Array.from({length: 15}, (_, i) => `y${i}`)})], def),
     {today: '2026-10-06', def, photoIds: [...Array(15).keys()].flatMap(i => [`x${i}`, `y${i}`])}), /20장까지/);
   assert.deepEqual(keep.photo_files, ['a']);
+});
+
+test('사진 날짜별 나누기: 찍은 날마다 묶음(최신 먼저), 모르면 오늘, 직접 고른 날짜면 모두 그 날', () => {
+  const photos = [{id: 'a', day: '2026-08-02'}, {id: 'b', day: '2026-08-05'}, {id: 'c', day: '2026-08-02'}, {id: 'd', day: null}], today = '2026-10-06';
+  assert.deepEqual(photoDays(photos, {today}), {day: today, unknown: 1, groups: [{day: today, photos: ['d']}, {day: '2026-08-05', photos: ['b']}, {day: '2026-08-02', photos: ['a', 'c']}]});
+  assert.deepEqual(photoDays(photos, {today, picked: '2026-09-01'}).groups, [{day: '2026-09-01', photos: ['a', 'b', 'c', 'd']}]);
+  assert.deepEqual(photoDays([], {today}), {day: today, unknown: 0, groups: []});
+});
+
+test('사진 기록을 어디에 쓸지: 같은 날 기록에 더함, 든 사진은 뺌, 더할 것 없으면 null, 상한 넘으면 새 기록', () => {
+  const old = {id: '1', day: '2026-08-02', marks: ['water'], nums: {}, memo: '앞 글', photo_files: ['a'], created_at: 'x'}, body = (extra = {}) => ({day: '2026-08-02', marks: [], nums: {}, memo: null, photo_files: ['b'], ...extra});
+  assert.deepEqual(placeEntry([old], body()), {row: old, body: {day: '2026-08-02', marks: ['water'], nums: {}, memo: '앞 글', photo_files: ['a', 'b']}});
+  assert.deepEqual(placeEntry([old], body({marks: ['feed'], memo: '새 글', photo_files: ['a', 'b']})).body, {day: '2026-08-02', marks: ['water', 'feed'], nums: {}, memo: '앞 글\n새 글', photo_files: ['a', 'b']});
+  assert.equal(placeEntry([old], body({marks: ['water'], memo: '앞 글', photo_files: ['a']})), null);
+  assert.equal(placeEntry([old], body({day: '2026-08-03'})).row, null);
+  assert.equal(placeEntry([{...old, deleted_at: 'x'}], body()).row, null);
+  assert.equal(placeEntry([old], body({marks: ['water'], photo_files: []})).row, null); // 사진 없는 기록은 늘 새 기록
+  const full = {...old, photo_files: Array.from({length: 20}, (_, i) => `p${i}`)};
+  assert.equal(placeEntry([full], body()).row, null);
 });
