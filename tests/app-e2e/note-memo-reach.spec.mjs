@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { routeMemos } from './helpers/memo-server.mjs';
+import { noteViewOpen } from './helpers/note-view.mjs';
 
 // NMR1(2026-12-20 사용자 요청 "노트에 저장한 글처럼 댓글 달 수 있게"): 메모 칸은 전부터 있었지만 긴 노트에서는 화면 열몇 개 아래였다.
 // - 노트 머리(수정 중에는 아래 저장 줄)의 [메모] 아이콘 + 개수. 누르면 폰·폴드는 아래 판, PC는 작은 칸에서 바로 쓴다. 읽던 자리는 그대로.
@@ -49,12 +50,15 @@ for (const width of [412, 720, 1280]) {
   test(`NMR1 긴 노트: 읽던 자리에서 [메모] 한 번 → 바로 쓰고 남기기, 닫으면 그 자리·맨 아래 칸도 같은 목록 (${width})`, async ({ page }) => {
     const { errors, server } = await fixture(page, width);
     await openNote(page, LONG);
-    await expect(icon(page)).toBeInViewport(); // 열자마자 보인다
+    // 열자마자 보이고, 폰 머리 줄이 스스로 숨는 시간(0.9초)이 지나도 그대로다(열면서 글이 밀려 올라가지 않음).
+    await page.waitForTimeout(1200);
+    await expect(icon(page)).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[data-note-detail] .basket-detail-head')).toHaveCSS('opacity', '1');
     await expect(icon(page)).toHaveAttribute('aria-label', '메모');
     await expect(icon(page).locator('.note-memo-n')).toHaveCount(0); // 0이면 아이콘만
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(8000);
-    // 글 가운데까지 읽다가: 폰 머리 줄은 위로 조금 밀면 나온다(NOTE-머리줄잠깐). 넓은 화면은 맨 위에서 본다.
-    if (width === 412) { await page.evaluate(() => window.scrollTo(0, 4000)); await page.evaluate(() => window.scrollTo(0, 3900)); }
+    // 글 가운데까지 읽다가: 폰 머리 줄은 위로 조금 밀면 나오고(NOTE-머리줄잠깐), 폴드 두 칸·PC는 늘 붙어 있다.
+    { await page.evaluate(() => window.scrollTo(0, 4000)); await page.evaluate(() => window.scrollTo(0, 3900)); }
     const at = await y(page), long = await page.evaluate(() => document.documentElement.scrollHeight);
     await icon(page).click();
     await expect(sheet(page)).toBeVisible();
@@ -154,4 +158,35 @@ test('NMR1 폰 자판이 올라오면 판이 자판 위에서 끝나고 쓰기 �
   await page.evaluate(() => { document.body.classList.add('kptu-mobile-keyboard'); document.documentElement.style.setProperty('--kptu-keyboard-inset', '360px'); });
   await expect.poll(async () => { const b = await sheet(page).locator('[data-cm-text]').boundingBox(); return b.y + b.height; }).toBeLessThanOrEqual(900 - 360);
   expect((await sheet(page).boundingBox()).y).toBeGreaterThanOrEqual(0);
+});
+
+// 글 일부에 다는 메모는 저장한 글과 같은 길(고른 글 막대 [메모])로 노트에서도 된다: 형광펜 자리 + 문단 아래 줄 + 메모 칸 줄(고른 글 인용) + 모아 보기에서 그 자리로.
+for (const width of [412, 1280]) test(`NMR1 노트 글 일부를 골라 [메모] → 그 문장에 달리고 모아 보기에서 그 자리로 (${width})`, async ({ page }) => {
+  const { errors, server, marks } = await fixture(page, width);
+  await openNote(page, LONG);
+  const para = page.locator('[data-basket-read-text]').getByText(SENT);
+  await para.scrollIntoViewIfNeeded();
+  if (width === 412) await para.tap({ position: { x: 12, y: 8 } });
+  await para.evaluate((el, t) => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n = w.nextNode(); while (n && !n.data.includes(t)) n = w.nextNode();
+    const at = n.data.indexOf(t), r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + t.length);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.dispatchEvent(new Event('selectionchange'));
+  }, SENT);
+  if (width > 900) await para.dispatchEvent('mouseup', { bubbles: true });
+  const bar = page.locator('div[data-hl-bar]');
+  await bar.getByRole('button', { name: '메모', exact: true }).click();
+  await page.locator('#kptuAskField').fill('이 문장 메모');
+  await page.locator('.kptu-ask-actions').getByRole('button', { name: '저장' }).click();
+  await expect.poll(() => server.posts).toMatchObject([{ target_type: 'note', target_id: LONG, quote: SENT, body: '이 문장 메모' }]);
+  await expect.poll(() => marks.length).toBe(1); expect(marks[0]).toMatchObject({ source_type: 'note', source_id: LONG, quote: SENT });
+  await expect(page.locator('[data-basket-read-text] mark.hl-mark')).toHaveText(SENT);
+  await expect(page.locator('[data-basket-read-text] .hl-memo-line')).toHaveAttribute('data-memo', '이 문장 메모');
+  await expect(page.locator('[data-note-head-main] .note-memo-n')).toHaveText('1');
+  await expect(foot(page).locator('.memo-th-quote')).toHaveText(SENT);
+  // 목록으로 갔다가 [밑줄·메모] › [메모] 줄을 누르면 본문 속 그 자리가 보인다.
+  await page.goBack(); await expect(page.locator('[data-note-detail]')).toBeHidden();
+  await noteViewOpen(page, 'comment');
+  await page.locator('#noteRows [data-memo-line]').filter({ hasText: '이 문장 메모' }).locator('[data-memo-open]').click();
+  await expect(page.locator('[data-basket-read-text] mark.hl-mark')).toBeInViewport();
+  expect(errors).toEqual([]);
 });
