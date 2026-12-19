@@ -546,3 +546,13 @@ test('FILES-전송취소: 멈춤·실패 줄만 [취소], 모두 취소는 화�
   assert.equal(jobStrip(paused).text, '1개 멈춤');
   assert.equal(jobStrip(dropJobs(paused, jobsToCancel(paused))), null);
 });
+
+test('DBSIZE130: 텔레그램 수집 달 폴더(messages 아래 YYYY-MM, 구글)만 빈 폴더가 아니라고 알린다', async () => {
+  const { isPieceFolder } = await import('../app/files-model.mjs');
+  const { PIECE_MONTH, PIECE_HOME } = await import('../supabase/functions/cloud-files/pieces.mjs');
+  const at = (a, b) => [{ depth: 0, name: a }, { depth: 1, name: b }];
+  assert.equal(isPieceFolder('gd', at('2026-12', 'messages')), true);
+  for (const [s, t] of [['od', at('2026-12', 'messages')], ['gd', at('2026-12', '가상 자료')], ['gd', at('2026-13', 'messages')], ['gd', at('files', 'messages')], ['gd', [{ depth: 0, name: '2026-12' }]], ['gd', null], ['gd', []]]) assert.equal(isPieceFolder(s, t), false);
+  // 서버 판정과 같은 폴더 이름
+  for (const m of ['2026-01', '2026-12', '2026-00', '2026-1', '12026-12']) assert.equal(isPieceFolder('gd', at(m, PIECE_HOME)), PIECE_MONTH.test(m), m);
+});

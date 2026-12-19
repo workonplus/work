@@ -80,12 +80,13 @@ export async function filesServer(page, { connected = { od: true, gd: true }, pr
       if (a === 'status') return ok({ ok: true, od: { connected: connected.od, scanning: false, synced_at: '2026-10-06T00:59:00Z', index_done_at: '2026-10-01T00:00:00Z', error: null }, gd: { connected: connected.gd, scanning: false, synced_at: '2026-10-06T00:58:00Z', index_done_at: '2026-10-01T00:00:00Z', error: null } });
       // S50-14: server.syncReply가 있으면 출처별 응답(more·done·error)을 그 값으로(처음 훑기 남음·실패 흉내).
       if (a === 'sync') { const d = server.pendingSync || { changed: [], removed: [] }; server.pendingSync = null; return ok({ ok: true, od: { fresh: true }, gd: { fresh: true }, reload: false, ...(server.syncReply || {}), ...d }); }
+      // DBSIZE130: server.pieces[폴더 id] = 목록에 넣지 않은 텔레그램 수집 글 수.
       // S48-65 폴더 바로 읽기: 색인에 없는 줄(server.directItems 중 그 폴더 것)을 색인에 합치고 새로 찾은 수를 돌려준다.
       if (a === 'folder') {
         const here = server.directItems.filter(i => i.source === body.source && (i.parent_id ?? null) === (body.id ?? null));
         const fresh = here.filter(i => !server.items.some(x => x.source === i.source && x.item_id === i.item_id));
         server.items.push(...fresh);
-        return ok({ ok: true, found: here.length, added: fresh.length, truncated: false, changed: fresh.map(view), reload: false });
+        return ok({ ok: true, found: here.length, added: fresh.length, pieces: server.pieces?.[body.id] || 0, truncated: false, changed: fresh.map(view), reload: false });
       }
       if (a === 'thumb') return route.fulfill({ status: 200, contentType: 'image/png', body: PNG });
       if (a === 'preview') return route.fulfill({ status: 200, contentType: 'application/pdf', body: fakePdf() });
@@ -378,6 +379,9 @@ export async function treeGo(page, source, id = '') {
 // 목록 칸 폴더 누르기 = 그 자리 펼치기·접기. 그 폴더로 '들어가기'를 시험할 때는 이 도우미:
 // 761px~ = 우클릭 [이 폴더로 들어가기], 그 아래(폴드 좁은 폭·폰) = 그 줄 ⋯ 첫 줄 [이 폴더로 들어가기](UI-폴더줄크기 S69-99: 두 손가락은 줄 크기).
 export async function enterRow(page, row) {
+  // 줄이 그려진 뒤에 들어가는 길을 고른다. 아래 count()는 기다리지 않아서, 목록이 늦게 오면 ⋯가 있는 줄도 꾹 누르기 길로 갔고,
+  // 그 사이 목록이 다시 그려지면 고르기가 풀려 [들어가기]를 끝없이 기다렸다(DBSIZE130, PR #4790 반복 시험 60번 중 1번).
+  await expect(row).toBeVisible();
   if (await page.evaluate(() => matchMedia('(min-width:761px)').matches)) {
     await row.click({ button: 'right' });
     await page.locator('#rowMenu').getByRole('button', { name: '이 폴더로 들어가기' }).click();

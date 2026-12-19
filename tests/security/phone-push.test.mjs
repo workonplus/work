@@ -39,18 +39,19 @@ function harness({devices=[],now={},env={},outsideWs=null,fcm=()=>reply(200,{nam
    assert.equal(init.headers.apikey,SERVICE);
    const table=u.pathname.slice('/rest/v1/'.length),q=u.searchParams,body=init.body?JSON.parse(init.body):undefined;
    state.calls.rest.push({method,table,query:u.search,body});
-   assert.ok(['app_workspace_members','app_push_devices','app_push_log','app_outside_seen','app_outside_posts','app_news_items','rpc/app_operator_feature_workspace'].includes(table),'only its own tables + owner lookup + Now counts: '+table);
+   assert.ok(['app_workspace_members','app_push_devices','app_push_log','app_outside_seen','app_outside_articles','app_news_articles','rpc/app_operator_feature_workspace'].includes(table),'only its own tables + owner lookup + Now counts: '+table);
    // OUTSIDE-바깥성명 ⑥: 저녁 알림 받는 곳(운영자 기능 outside 작업공간). 기본은 없음(null) — 아무에게도 안 보냄.
    if(table==='rpc/app_operator_feature_workspace'){assert.deepEqual(body,{p_feature:'outside'});return reply(200,outsideWs);}
    // 저녁 Now 한 줄: 세 표는 읽기만, id·본 시각만(제목·본문 안 읽음), 작업공간으로 거름.
-   if(['app_outside_seen','app_outside_posts','app_news_items'].includes(table)){
+   if(['app_outside_seen','app_outside_articles','app_news_articles'].includes(table)){
     assert.equal(method,'GET');
-    assert.equal(q.get('select'),table==='app_outside_seen'?'seen_at':'id');
-    const ws=q.get('workspace_id').replace('eq.','');
-    const rows=(now[table]??[]).filter(r=>r.workspace_id===ws);
+    assert.equal(q.get('select'),{app_outside_seen:'seen_at',app_outside_articles:'id',app_news_articles:'id,app_news_marks(hidden_at)'}[table]);
+    // 숨김은 outside 작업공간 사람의 내 표시로만 뺀다.
+    if(table==='app_news_articles')assert.deepEqual([q.get('app_news_marks'),q.get('app_news_marks.hidden_at'),q.get('app_news_marks.workspace_id')],['is.null','not.is.null','eq.'+outsideWs]);
+    const rows=(now[table]??[]).filter(r=>table!=='app_outside_seen'||r.workspace_id===q.get('workspace_id').replace('eq.',''));
     const since=(q.get('fetched_at')??q.get('created_at')??'').replace('gt.','');
-    const col=table==='app_outside_posts'?'fetched_at':'created_at';
-    return reply(200,table==='app_outside_seen'?rows:rows.filter(r=>r[col]>since&&(table!=='app_news_items'||!r.hidden_at)).map(r=>({id:r.id})));
+    const col=table==='app_outside_articles'?'fetched_at':'created_at';
+    return reply(200,table==='app_outside_seen'?rows:rows.filter(r=>r[col]>since&&!(r.hidden_by??[]).includes(outsideWs)).map(r=>({id:r.id})));
    }
    if(table==='app_workspace_members'){
     assert.equal(method,'GET');
@@ -279,14 +280,14 @@ test('evening Now line: one combined line, zero side dropped, counts only (no ti
  const P=n=>`e0000000-0000-4000-8000-00000000000${n}`;
  const h=harness({devices:[dev(D1,WS,TOKEN_A),dev(D2,WS2,TOKEN_B)],outsideWs:WS,env:{FCM_SERVICE_ACCOUNT_JSON:undefined},now:{
   app_outside_seen:[{workspace_id:WS,seen_at:'2026-11-01T01:00:00Z'}],
-  app_outside_posts:[{id:P(1),workspace_id:WS,fetched_at:'2026-11-01T02:00:00Z'},{id:P(2),workspace_id:WS,fetched_at:'2026-11-01T00:30:00Z'},{id:P(3),workspace_id:WS2,fetched_at:'2026-10-30T00:00:00Z'}],
-  app_news_items:[{id:P(4),workspace_id:WS,created_at:'2026-11-01T02:30:00Z',hidden_at:'2026-11-01T02:40:00Z'},{id:P(5),workspace_id:WS2,created_at:'2026-10-30T00:00:00Z'}],
+  app_outside_articles:[{id:P(1),fetched_at:'2026-11-01T02:00:00Z'},{id:P(2),fetched_at:'2026-11-01T00:30:00Z'},{id:P(3),fetched_at:'2026-10-30T00:00:00Z'}],
+  app_news_articles:[{id:P(4),created_at:'2026-11-01T02:30:00Z',hidden_by:[WS]},{id:P(5),created_at:'2026-10-30T00:00:00Z'}],
  }});
  const r=await h.cron('evening');assert.equal(r.status,200);
  const out=await r.json();
  // WS(outside 작업공간): 본 뒤 새 글 1·숨긴 기사 0 → 줄 있음. WS2는 outside 작업공간이 아니라 세지 않는다(보내기는 phone-push-evening.test.mjs).
  assert.equal(out.now_lines,1);
- assert.ok(h.state.calls.rest.every(c=>!['app_outside_posts','app_news_items'].includes(c.table)||c.query.includes(WS)),'outside 작업공간만 센다');
+ assert.ok(h.state.calls.rest.filter(c=>['app_outside_articles','app_news_articles'].includes(c.table)).length===2,'outside 작업공간 몫 한 번만 센다');
  assert.ok(!JSON.stringify(out).includes('새 성명'),'line text never in the response');
  const g=await L.nowEveningCounts(async p=>{const u=new URL('https://x/rest/v1/'+p);assert.equal(u.searchParams.get('select')==='seen_at'||u.searchParams.get('select')==='id',true);return [];},'bad-id',NOW);
  assert.deepEqual(g,{statements:0,articles:0});

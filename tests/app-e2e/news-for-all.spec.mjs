@@ -26,7 +26,7 @@ async function installShared(page, store, me) {
     const other = me === 'w' ? 'w2' : 'w';
     if (new RegExp(`workspace_id=eq\\.${other}(&|$| )`).test(query) || body?.workspace_id === other || body?.p_workspace === other) { store.violations.push({ me, p, query, body }); return ok({ code: '42501', message: 'new row violates row-level security policy' }, 403); }
     if (p === 'rpc/app_news_article_of') return ok([]);
-    if (p === 'app_news_items' || p === 'app_feed_reads' || p === 'app_now_signals') return ok([]); // 옮기는 동안 같이 써 보는 옛 표: 받기만
+    if (p === 'app_news_items' || p === 'app_feed_reads' || p === 'app_now_signals') { store.violations.push({ me, p, old: true }); return ok([]); } // 옛 표: 화면은 읽지도 쓰지도 않는다(C1)
     const key = id => `${me}:${id}`;
     const markOf = id => store.marks.get(key(id)) || null;
     // S68-27: 보관 = 그 기사를 가리키는 내 읽을 거리 줄(저장 시각). 쓰기는 서버 함수 하나(작업공간 = 나).
@@ -105,7 +105,7 @@ for (const width of [412, 1280]) {
     expect([...store.marks.values()].some(m => m.starred_at)).toBe(false); // 표시 표의 옛 별표 칸에는 쓰지 않는다
     await expect.poll(() => store.reads.has('w:c1')).toBe(true);
     await expect.poll(() => store.signals.some(s => s.me === 'w' && s.article_id === 'c1' && s.action === 'star')).toBe(true);
-    // 반응은 새 표에만 한 줄(옛 app_now_signals에 같이 쓰면 보충 함수가 다시 옮겨 두 줄이 된다, S62-12g).
+    // 반응은 사람별 표에만 한 줄.
     expect(store.asked.w.filter(c => c.startsWith('POST app_now_signals'))).toEqual([]);
 
     const b = await openAs(browser, store, 'w2', width);

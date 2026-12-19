@@ -145,20 +145,8 @@ export async function newsServer(page) {
       if (method === 'POST') { server.reads.add(body.article_id); return route.fulfill({ status: 201 }); }
       return ok(inIds(u.searchParams.get('article_id')).filter(id => server.reads.has(id)).map(id => ({ article_id: id })));
     }
-    // 옛 표(옮기는 동안 화면이 같은 id로 한 번 더 써 보는 곳)는 기록만 남기고 아무것도 바꾸지 않는다.
-    if (p === '/rest/v1/app_news_items') {
-      if (method !== 'GET') return ok([]);
-      const id = (u.searchParams.get('id') || '').replace(/^eq\./, '');
-      const view = it => { const { _body, _body_ko, ...row } = it; return { ...row, body: _body ?? null, body_ko: _body_ko ?? null }; };
-      if (method === 'PATCH') { const row = server.items.find(i => i.id === id); Object.assign(row, body); return ok([{ id: row.id, starred_at: row.starred_at, folder_id: row.folder_id }]); }
-      if (id) return ok(server.items.filter(i => i.id === id).map(view));
-      const lane = u.searchParams.get('lane'), star = u.searchParams.get('starred_at');
-      const inKeys = /^in\.\((.*)\)$/.exec(u.searchParams.get('source_key') || '')?.[1]?.split(',');
-      // S59-1 키워드 칸: keywords=cs.{"낱말"} → keywords 칸에 그 낱말이 있는 글(새 것부터).
-      const cs = /^cs\.\{"((?:[^"\\]|\\.)*)"\}$/.exec(u.searchParams.get('keywords') || '')?.[1]?.replace(/\\(.)/g, '$1');
-      const rows = server.items.filter(i => (!lane || (lane === 'eq.channel' ? i.lane === 'channel' : i.lane !== 'channel')) && (!star || !!i.starred_at) && (!inKeys || inKeys.includes(i.source_key)) && (cs === undefined || (i.keywords || []).includes(cs)));
-      return ok(rows.map(({ _body, _body_ko, ...row }) => row));
-    }
+    // 옛 표: 화면은 읽지도 쓰지도 않는다(C1). 요청이 오면 위 server.calls에 남고 비어 있는 답.
+    if (p === '/rest/v1/app_news_items') return ok([]);
     if (p === '/rest/v1/app_news_keywords') {
       const word = (u.searchParams.get('word') || '').replace(/^eq\./, '');
       if (method === 'POST') { const row = { word: body.word, enabled: body.enabled, created_at: '2026-10-06T01:00:00Z' }; server.keywords.push(row); return ok([row], 201); }
