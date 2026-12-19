@@ -52,7 +52,7 @@ import {appMenuPoint} from './row-menu.js'; // PCM5: ⋯ 없는 폴더 줄의 �
 import {SIZE_BUTTONS, WIDE_QUERY, attachPinch, createGridSizer, isWide, multiTouchActive, onMultiTouch} from './photo-grid-size.js';
 import {filesDeviceKind, PHONE_WIDTH_QUERY} from './files-sources-model.mjs';
 import {zoomOf, stepZoom, canStep, groupMonths, pickReps, yearSampleMonths, stripCount} from './photo-zoom-model.mjs';
-import {openPhotoStrip, closePhotoStrip, photoStripOpen, photoStripNote, photoStripRefresh, photoStripReload, photoStripDrop, photoStripPaintBar, photoStripWordsChanged} from './photo-strip.js';
+import {openPhotoStrip, closePhotoStrip, photoStripOpen, photoStripNote, photoStripRefresh, photoStripReload, photoStripDrop, photoStripPaintBar, photoStripWordsChanged, photoStripPlantsChanged} from './photo-strip.js';
 import {UNDO_MS, shareFileName, stripFailText} from './photo-viewer-model.mjs';
 import {photoFile} from './photo-share.js';
 import {shareFrom, wideShare} from './share-menu.js';
@@ -1899,6 +1899,7 @@ function runStripAct(id, item, btn) {
   switch (id) {
     case 'down': return downloadOne(item);
     case 'diary': return sendItemsTo(id, [item], btn);
+    case 'plant': return toPlant([item], btn);
     case 'move': return openPick(btn, {kind:'photos', ids:[item.id]});
     case 'tag': return openPick(btn, {kind:'tag', items:[item]});
     case 'untag': return untagPicked([item]);
@@ -1949,6 +1950,7 @@ function openViewer(index, own = null) {
     editable, edit:item => editOne(item),
     // S49-9 PHOTO-메뉴항목통일: 크게 보기 [공유] 메뉴에도 [일기에 넣기](그 사진 찍은 날 일기). 고르기와 상관없이 그 한 장.
     diary:(item, trigger) => sendItemsTo('diary', [item], trigger),
+    plant:(item, trigger) => toPlant([item], trigger), plants:plantsIn,
     play:item => playFrom(mediaOrder(item)), badge:item => durationLabel(item.duration_ms),
     isStarred, toggleStar:item => { starsChanged(); return toggleStar(item); },
     // 못 지우는 까닭 글은 고르기 줄·사진 ⋯와 같은 한 곳(photoOffWhy, S53-12).
@@ -2267,13 +2269,33 @@ async function sendItemsTo(where, list, trigger, {fromPick = false, ask = true} 
   } catch (error) { notify(error?.message || '보내지 못했어요. 잠시 뒤 다시 해 주세요.', {error:true, actions:[retry(list)]}); }
   finally { sendBusy = false; }
 }
+// PLANTPICK(요청 4187): [식물에 넣기] — 크게 보기 한 장·고른 여러 장이 같은 판(photo-plant.js, 처음 누를 때 불러옴). 보던 자리는 그대로, 고르기는 다 들어간 뒤에만 푼다.
+// 정보 칸 '식물' 줄: 사진을 넣은 식물 목록을 정보 칸을 처음 열 때 한 번만 읽는다(사진마다 묻지 않음). 부품을 못 부르면 줄이 없다.
+let plantPart = null, plantLoad = null;
+const plantModule = () => (plantLoad ||= import('./photo-plant.js').then(m => { plantPart = m; m.onPlantPhotos(() => photoStripPlantsChanged()); return m; }, error => { plantLoad = null; throw error; }));
+const leaveForPlant = () => { if (photoStripOpen()) closePhotoStrip({restore:false}); };
+async function toPlant(list, trigger, {fromPick = false} = {}) {
+  const items = (list || []).filter(x => x && !x.video).slice(0, SHARE_MAX), ids = items.map(x => x.id).join();
+  if (!items.length) { notify('넣을 사진이 없어요(동영상은 넣을 수 없어요).'); return; }
+  let part;
+  try { part = await plantModule(); } catch { notify('식물 고르는 판을 열지 못했어요. 잠시 뒤 다시 해 주세요.', {error:true}); return; }
+  part.openPlantPick(trigger, {items, rt, fileOf:itemFile, copiesOf:item => copiesOf(item, copyMap), leave:leaveForPlant,
+    over:fromPick && pickedItems().filter(x => !x.video).length > SHARE_MAX,
+    done:() => { if (fromPick && releaseAfter('plant', true) && select.active && sendablePicked().map(x => x.id).join() === ids) { select.stop(); paintSelect(); } }});
+}
+function plantsIn(item) {
+  const read = () => plantPart.plantsOfPhoto(item, {rt, copies:copiesOf(item, copyMap)});
+  if (!plantPart) return plantModule().then(read);
+  const got = read();
+  return Array.isArray(got) ? got.map(p => ({...p, open:() => { leaveForPlant(); plantPart.openPlant(p.id, rt); }})) : got;
+}
 // [⇪ 공유]: 넓은 화면은 누른 자리 작은 메뉴(share-menu.js — 한 장이면 [사진 복사]도), 좁은 화면은 지금처럼 기기 공유 창.
 function shareButton(trigger) {
   const list = sendablePicked();
   // PHOTO-아래줄정돈: [공유 ▾]는 좁은 화면(폰)도 항상 작은 메뉴(받기·일기에 넣기·다른 앱으로 공유). 동영상만 골랐으면 받기만.
   if (!list.length) { if (pickedItems().length) shareFrom(trigger, {video:true, count:0, download:downloadPicked}, {wide:true}); return; }
   shareFrom(trigger, {count:list.length, getFiles:() => pickedFiles(list), native:canShare() ? sharePicked : null, download:downloadPicked,
-    diary:() => sendItemsTo('diary', list, trigger, {fromPick:true})}, {wide:true});
+    diary:() => sendItemsTo('diary', list, trigger, {fromPick:true}), plant:() => toPlant(list, trigger, {fromPick:true})}, {wide:true});
 }
 async function sharePicked() {
   const list = pickedItems().filter(x => !x.video).slice(0, SHARE_MAX);
@@ -4103,7 +4125,7 @@ const gdMenu = createAnchoredMenu({id:'photosGdMenu', className:'od-link-menu', 
 function sendMenuBtns(id) {
   const it = (shownList() || []).find(x => x.id === id);
   if (tab === 'trash' || !it || it.video) return [];
-  return [String(id).startsWith('gd:') ? '' : menuBtn('data-pm-star', PHOTO_ACT_TEXT.star), canShare() || wideShare() ? menuBtn('data-pm-share', PHOTO_ACT_TEXT.share) : '', menuBtn('data-pm-diary', PHOTO_ACT_TEXT.diary)];
+  return [String(id).startsWith('gd:') ? '' : menuBtn('data-pm-star', PHOTO_ACT_TEXT.star), canShare() || wideShare() ? menuBtn('data-pm-share', PHOTO_ACT_TEXT.share) : '', menuBtn('data-pm-diary', PHOTO_ACT_TEXT.diary), menuBtn('data-pm-plant', PHOTO_ACT_TEXT.plant)];
 }
 const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-menu', label:'사진 메뉴', historyKey:'kptuPhotosPhotoMenu',
   key:t => t.dataset.photosId || '',
@@ -4124,10 +4146,11 @@ const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-m
     if (b.matches('[data-pm-select]')) { if (!select.active) startSelect(it); else { for (const id of cellIds(it.id)) select.add(id); paintSelect(); } return; }
     // S48-56: 우클릭 [별표]·[공유]·[일기에 넣기] = 고른 사진 아래 줄과 같은 동작(고르지 않은 사진이면 그 한 장만 골라서).
     // SHARE-노트로(2026-11-28 사용자 결정): 사진 '업데이트로 보내기'(잊지 말기로 보냄)는 없앴다.
-    if (b.matches('[data-pm-star],[data-pm-share],[data-pm-diary]')) {
+    if (b.matches('[data-pm-star],[data-pm-share],[data-pm-diary],[data-pm-plant]')) {
       if (!select.active || !select.has(it.id)) { select.stop(); select.start([it.id], it.id); paintSelect(); }
       if (b.matches('[data-pm-star]')) return starPicked();
       if (b.matches('[data-pm-share]')) return shareButton(trigger);
+      if (b.matches('[data-pm-plant]')) return toPlant(sendablePicked(), trigger, {fromPick:true});
       return sendPickedTo('diary', trigger);
     }
     if (b.matches('[data-pm-rename]')) return gdRenamePhoto(it);

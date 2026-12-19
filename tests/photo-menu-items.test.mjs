@@ -13,7 +13,8 @@ test('이름은 하나: 일기에 넣기, 좁은 칸 앞부분은 같은 이름�
   assert.equal(Object.values(PHOTO_ACT_TEXT).includes('업데이트로 보내기'), false);
   assert.equal(PHOTO_ACT_TEXT.diary, '하루 기록으로');
   for (const id of Object.keys(PHOTO_ACT_SHORT)) assert.ok(PHOTO_ACT_TEXT[id].startsWith(PHOTO_ACT_SHORT[id]), id);
-  assert.deepEqual(SEND_ROWS, ['diary']);
+  assert.deepEqual(SEND_ROWS, ['diary', 'plant']);
+  assert.equal(PHOTO_ACT_TEXT.plant, '식물에 넣기');
   for (const k of ['basketBusy', 'basketDone', 'basketFail', 'basketOpen']) assert.equal(SEND_NOTE[k], undefined, k);
   // 공유 메뉴 글자는 공용 목록 그대로.
   for (const id of Object.keys(SHARE_ROW_TEXT)) assert.equal(SHARE_ROW_TEXT[id], PHOTO_ACT_TEXT[id], id);
@@ -22,9 +23,9 @@ test('이름은 하나: 일기에 넣기, 좁은 칸 앞부분은 같은 이름�
 });
 
 test('공유 메뉴 줄 순서 = 항목 표(viewerShare), 보내기 줄 순서는 어느 메뉴든 같다', () => {
-  assert.deepEqual(shareRows({native:true, diary:true}), PHOTO_MENUS.viewerShare);
-  assert.deepEqual(shareRows({count:2, native:true, diary:true}), PHOTO_MENUS.viewerShare.filter(id => id !== 'copy'));
-  assert.deepEqual(shareRows({video:true, native:true, diary:true}), ['download', 'native']);
+  assert.deepEqual(shareRows({native:true, diary:true, plant:true}), PHOTO_MENUS.viewerShare);
+  assert.deepEqual(shareRows({count:2, native:true, diary:true, plant:true}), PHOTO_MENUS.viewerShare.filter(id => id !== 'copy'));
+  assert.deepEqual(shareRows({video:true, native:true, diary:true, plant:true}), ['download', 'native']);
   // 일기를 주지 않는 화면은 보내기 줄 없음(옛 '업데이트로 보내기'만 남던 자리).
   assert.deepEqual(shareRows({native:true}), ['copy', 'download', 'native']);
   for (const menu of Object.values(PHOTO_MENUS)) assert.equal(menu.includes('basket'), false);
@@ -40,7 +41,7 @@ test('알림 한 줄: 11.3 일기에 넣었어요', () => {
 });
 
 test('보낸 뒤 고르기 풀기 규칙: 보내기·옮기기는 성공하면 풀고, 실패·별표·받기는 고른 채', () => {
-  for (const act of ['diary', 'move', 'album', 'delete']) { assert.equal(releaseAfter(act, true), true, act); assert.equal(releaseAfter(act, false), false, act); }
+  for (const act of ['diary', 'plant', 'move', 'album', 'delete']) { assert.equal(releaseAfter(act, true), true, act); assert.equal(releaseAfter(act, false), false, act); }
   for (const act of ['star', 'download', 'share', 'basket']) assert.equal(releaseAfter(act, true), false, act);
 });
 
