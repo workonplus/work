@@ -107,6 +107,25 @@ test('조직 상세: 노트 열기 = 노트 창, 닫으면 그 자리',async({pa
   await box.locator(`[data-wn-open="${N2}"]`).focus();await page.keyboard.press('Enter');await expect(win).toBeVisible();
 });
 
+// 이슈 4795: 저장 답이 오기 전에 노트 창을 닫아도 답이 오면 자료 칸 줄이 저장된 제목이 된다(openWorkNote onSavedLate).
+test('조직 상세: 저장 답이 늦을 때 창을 먼저 닫아도 답이 오면 줄 제목이 바뀐다',async({page})=>{
+  const s=await fixture(page);
+  let go,asked=0;const hold=new Promise(r=>{go=r});
+  await page.route(SB+'/rest/v1/app_notes*',async route=>{if(route.request().method()==='PATCH'){asked++;await hold}return route.fallback()});
+  await openOrg(page);
+  const box=page.locator('#wdDocs');
+  await box.locator(`[data-wn-open="${N2}"]`).click();
+  const win=page.locator('.ed-window');await expect(win.locator('[data-edw-title]')).toHaveValue('가상 폴더 노트');
+  await win.locator('[data-edw-title]').fill('가상 고친 노트');
+  await win.locator('[data-edw-save]').click();
+  await expect.poll(()=>asked).toBe(1);
+  await win.locator('.ed-window-close').click();await expect(win).toHaveCount(0);
+  await expect(box.locator(`[data-wn-note="${N2}"] b`)).toHaveText('가상 폴더 노트'); // 아직 저장 전
+  go();
+  await expect(box.locator(`[data-wn-note="${N2}"] b`)).toHaveText('가상 고친 노트');
+  expect(s.errors).toEqual([]);
+});
+
 test('사업영역 상세 자료 칸: 이 영역·하위 영역에 확정 연결된 업무 메모 노트',async({page})=>{
   await fixture(page);
   await clickView(page,'projects');await page.evaluate(()=>window.__KPTU_PROJECT_V3_READY__);
