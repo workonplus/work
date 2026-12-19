@@ -3,15 +3,16 @@
 // - 옷 칸·카드에 마우스를 올리거나 키보드로 가거나 꾹 누르는 동안은 보기만(누르기를 받지 않음).
 // 자리는 감싸는 칸(host) 안이라 화면·옆으로 넘기기와 함께 움직이고, 다른 것의 자리를 바꾸지 않는다.
 export function createNameTip({open}) {
-  const el = document.createElement('button'); el.type = 'button'; el.dataset.loTip = '';
+  const el = document.createElement('div');
   let now = null, gone = ''; // now = {key, pin}, gone = 방금 누름으로 사라진 이름표(같은 옷을 다시 누르면 다시 띄우지 않게)
   const hide = () => { now = null; el.remove(); };
   // at = 옷이 보이는 자리(화면 기준 {left, top, right, bottom}). where = 'in'(그 옷 아래쪽 위에)·'up'(위)·'down'(아래).
   function show({host, key, id, name, info, at, where = 'in', pin = false}) {
     if (pin && key === gone) return;
-    now = {key, pin}; el.className = `lo-tip${pin ? '' : ' is-still'}`; el.tabIndex = pin ? 0 : -1; el.dataset.loTip = id;
-    const full = [name, ...info].join(' · '); el.replaceChildren(name); if (info.length) { const i = document.createElement('i'); i.textContent = ` · ${info.join(' · ')}`; el.append(i); } if (pin) el.append(' ›');
-    el.setAttribute('aria-label', pin ? `${full} 열기` : full); if (pin) el.removeAttribute('aria-hidden'); else el.setAttribute('aria-hidden', 'true');
+    now = {key, pin}; el.className = `lo-tip${pin ? '' : ' is-still'}`; el.dataset.loTip = id;
+    const full = [name, ...info].join(' · '); says = [name]; if (info.length) { const i = document.createElement('i'); i.textContent = ` · ${info.join(' · ')}`; says.push(i); }
+    if (pin) { const b = document.createElement('button'); b.type = 'button'; b.className = 'row-act'; b.setAttribute('aria-label', `${full} 열기`); b.append(...says, ' ›'); el.replaceChildren(b); el.removeAttribute('aria-hidden'); }
+    else { el.replaceChildren(...says); el.setAttribute('aria-hidden', 'true'); } // 보기만 하는 글은 칸의 aria-label이 이미 읽는다
     el.style.cssText = 'left:0;top:0'; host.append(el);
     const r = host.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, gap = 4, most = host.clientWidth - w;
     const x = Math.max(0, Math.min(most, (at.left + at.right) / 2 - r.left - w / 2)), y = where === 'up' ? at.top - r.top - h - gap : where === 'down' ? at.bottom - r.top + gap : Math.max(0, at.bottom - r.top - h - gap);

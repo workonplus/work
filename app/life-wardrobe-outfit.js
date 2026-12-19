@@ -101,14 +101,14 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
       const a = box.contains(document.activeElement) ? document.activeElement : null, key = a && `[data-lo-slot="${a.closest('[data-lo-slot]')?.dataset.loSlot}"] [data-lo-pick="${a.dataset.loPick}"]`;
       box.innerHTML = html; box.loHtml = html; fillPhotos(box); if (key) box.querySelector(key)?.focus({preventScroll: true});
     }
-    const now = shownSlots(rows), off = !box.clientWidth; box.loGo = off && (go || box.loGo); // 가려진 동안에는 굴리지 못한다 — 보일 때(settle) 다시
+    const now = shownSlots(rows), off = !box.clientWidth, roll = go || box.loGo; box.loGo = off && roll; // 가려진 동안에는 굴리지 못한다 — 보일 때 다시
     for (const line of box.querySelectorAll('[data-lo-slot]')) {
       const slot = line.dataset.loSlot, strip = line.lastElementChild, name = line.querySelector('[data-lo-now]'), says = nowHtml(now[slot].map(seen).filter(Boolean)); let first = null;
       if (name.loHtml !== says) { name.innerHTML = says; name.loHtml = says; }
       for (const b of strip.children) { const id = b.dataset.loPick, on = id ? now[slot].includes(id) : !now[slot].length; b.setAttribute('aria-pressed', String(on)); if (on) first ||= b; b.disabled = slot === 'inner' && !!id && now.top.includes(id); }
       if (off) continue;
       if (fresh && at.has(slot)) strip.scrollLeft = at.get(slot);
-      if ((go || !at.has(slot)) && first && strip !== grip) { const x = first.offsetLeft - strip.offsetLeft; if (x < strip.scrollLeft || x + first.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = x - first.offsetWidth; }
+      if ((roll || !at.has(slot)) && first && strip !== grip) { const x = first.offsetLeft - strip.offsetLeft; if (x < strip.scrollLeft || x + first.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = x - first.offsetWidth; }
       at.set(slot, strip.scrollLeft);
     }
   }

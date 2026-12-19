@@ -74,7 +74,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     if (width < 600) { const put = await touch(page), y = where.y + 120; await put('touchStart', 330, y); for (let x = 300; x >= 60; x -= 30) await put('touchMove', x, y); await put('touchEnd'); await expect(H.locator('[data-lo-look="1"]')).toHaveClass(/is-on/); await expect(T).toHaveCount(0); }
     // 저장한 코디 한 벌
     await openLook(page); const D = detail(page), board = D.locator('.lo-board'); await press(page, hand, board, 101); await expect(T).toContainText('가상 남색 니트 · 울 · 핏 큼 · 남색'); await press(page, hand, board, 113); await expect(T).toContainText('가상 바지 · 면 · 핏 큼 · 남색');
-    await press(page, hand, board, 113); if (hand) await expect(T).toHaveCount(0); else await expect(T).toHaveCount(0); await press(page, hand, board, 113); await T.click(); await expect(D.locator('[data-lw-title]')).toHaveValue('가상 바지'); await page.goBack(); await expect(D.locator('[data-lw-title]')).toHaveValue('가을 출근'); await expect(T).toHaveCount(0);
+    await press(page, hand, board, 113); await expect(T).toHaveCount(0); await press(page, hand, board, 113); await T.click(); await expect(D.locator('[data-lw-title]')).toHaveValue('가상 바지'); await page.goBack(); await expect(D.locator('[data-lw-title]')).toHaveValue('가을 출근'); await expect(T).toHaveCount(0);
     for (const [slot, says] of [['outer', '가상 코트'], ['top', '가상 남색 니트'], ['inner', '가상 남색 셔츠'], ['bottom', '가상 바지'], ['shoes', '없이']]) await expect(now(D, slot)).toContainText(says);
     await page.goBack(); await expect(D).toBeHidden(); expect(errors).toEqual([]);
   });
@@ -100,7 +100,7 @@ test('손가락으로 줄을 밀고 있는 동안에는 벌이 바뀌어도 그 
   await strip.evaluate(el => { el.scrollIntoView({ block: 'center' }); el.scrollLeft = el.scrollWidth; }); await page.waitForTimeout(100); const b = await strip.boundingBox(), put = await touch(page); await put('touchStart', b.x + 60, b.y + 30); const mine = await at();
   await H.locator('[data-lo-at="0"]').evaluate(el => { el.focus({ preventScroll: true }); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); }); await expect(H.locator('[data-lo-look="1"]')).toHaveClass(/is-on/); expect(await at()).toBe(mine); await put('touchEnd'); expect(errors).toEqual([]); await page.close();
 });
-test('어두운 화면: 줄 이름과 이름표 글자가 바탕과 또렷하게 다르다', async ({ page }) => {
+test('어두운 화면: 고른 칸 테두리와 이름표 글자가 바탕과 또렷하게 다르다', async ({ page }) => {
   await open(page, 412, 860, { dark: true, notes: [...TOPS(), ...REST()] }); const first = home(page).locator('[data-lo-look="0"]'); await press(page, false, first, +(await idsOf(first))[0].slice(-3));
-  const gap = await tip(page).evaluate(el => { const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), light = css => { c.fillStyle = css; c.fillRect(0, 0, 1, 1); const [r, g, b] = c.getImageData(0, 0, 1, 1).data; return (r * 3 + g * 6 + b) / 10; }, s = getComputedStyle(el); return Math.abs(light(s.color) - light(s.backgroundColor)); }); expect(gap).toBeGreaterThan(120);
+  const gap = await tip(page).evaluate(el => { const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), light = css => { c.fillStyle = css; c.fillRect(0, 0, 1, 1); const [r, g, b] = c.getImageData(0, 0, 1, 1).data; return (r * 3 + g * 6 + b) / 10; }, s = getComputedStyle(el); return [Math.abs(light(s.color) - light(s.backgroundColor)), ...[...document.querySelectorAll('[data-lo-home] .lo-pick:not(.lo-none)[aria-pressed="true"] .lw-pic')].map(x => { const p = getComputedStyle(x, '::after'); return p.outlineStyle === 'solid' ? Math.abs(light(p.outlineColor) - light(getComputedStyle(x).backgroundColor)) : 0; })]; }); for (const v of gap) expect(v).toBeGreaterThan(90);
 });

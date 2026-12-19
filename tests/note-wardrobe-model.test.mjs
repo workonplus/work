@@ -105,3 +105,12 @@ test('저장 답 합치기: 다른 기기가 적은 칸을 받고, 아직 안 �
   assert.deepEqual(mergeSaved(note, {updated_at: '2', props: {a: 9, d: 4}}, new Set(['b'])), {updated_at: '2', props: {a: 9, d: 4, b: 2}});
   assert.deepEqual(mergeSaved(note, {updated_at: '2'}).props, note.props); assert.equal(mergeSaved(note, null), note);
 });
+
+test('옷 구분 정보: 재질·핏·색 가운데 값이 있는 것만, 긴 재질은 줄이고, 칸이 없어도 빈 목록', async () => {
+  const {traitsOf} = await import('../app/note-wardrobe-model.mjs');
+  const props = [{id: 'm', name: '재질', type: 'text'}, {id: 'f', name: '핏', type: 'select', options: [{id: 'w', name: '큼'}]}, {id: 'c', name: '색', type: 'select', options: [{id: 'n', name: '남색'}]}];
+  assert.deepEqual(traitsOf({props: {m: ' 면 ', f: 'w', c: 'n'}}, props), ['면', '핏 큼', '남색']);
+  assert.deepEqual(traitsOf({props: {m: '', c: 'n'}}, props), ['남색']);
+  assert.deepEqual(traitsOf({props: {f: 'gone'}}, props), []); assert.deepEqual(traitsOf({props: null}, props), []); assert.deepEqual(traitsOf({props: {m: '면'}}, []), []);
+  const long = traitsOf({props: {m: '면 60% 폴리에스터 35% 폴리우레탄 5%'}}, props)[0]; assert.ok(long.endsWith('…') && long.length <= 21);
+});
