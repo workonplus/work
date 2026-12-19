@@ -11,7 +11,7 @@ import {articleCols, flatNews, flatNewsMark, flatNewsSaved, hasId, isUuid, mapId
 //   표시 표의 옛 별표 칸은 읽지도 쓰지도 않는다.
 // - 옛 id(밑줄·노트 메모·주소·AI '함께 볼 것'에 남은 옛 줄 id)는 지도 함수(app_news_article_of·app_outside_article_of,
 //   자기 작업공간 옛 줄만)로 바꿔 읽는다. 지도에 없으면 옛 id = 공용 id(옮길 때 운영자 줄 id를 그대로 썼다). 바꾼 값은 이 탭 메모리에만.
-// - 옛 표에는 읽지도 쓰지도 않는다(C1, 요청 #3646). 옛 id는 지도 함수로만 바꾼다.
+// - 옛 표에는 읽지도 쓰지도 않는다(C1, 요청 3646). 옛 id는 지도 함수로만 바꾼다.
 // 기기 저장 없음. 로그에 기사 제목·주소를 남기지 않는다.
 const q = v => encodeURIComponent(v);
 const rt = () => window.KPTURuntime;

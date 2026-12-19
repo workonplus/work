@@ -52,8 +52,8 @@ test('News 1440: 글 줄 우클릭 → [좋아요][별로예요](W4) + [수정][
   expect(await page.evaluate(()=>window.__kept)).toEqual([false]);
   await menu(page).getByRole('button',{name:'숨기기'}).click();
   await expect(page.locator('#newsRoot [data-nc-item="c1"]')).toHaveCount(0);
-  // 줄은 누르자마자 목록에서 빠지고(먼저 그림) 서버 PATCH는 그 뒤에 닿는다 — 요청이 도착할 때까지 본다(S73-138, spec-repeat 흔들림).
-  await expect.poll(()=>server.calls.filter(c=>c.what==='app_news_items'&&c.method==='PATCH').at(-1)?.body?.hidden_at??null).toBeTruthy();
+  // 줄은 누르자마자 목록에서 빠지고(먼저 그림) 서버 쓰기(내 표시)는 그 뒤에 닿는다 — 요청이 도착할 때까지 본다(S73-138, spec-repeat 흔들림).
+  await expect.poll(()=>server.calls.filter(c=>c.what==='app_news_marks'&&c.method!=='GET').at(-1)?.body?.hidden_at??null).toBeTruthy();
   expect(errors).toEqual([]);
 });
 
