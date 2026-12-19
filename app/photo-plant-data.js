@@ -3,10 +3,10 @@
 // 되돌리기 = 기록은 휴지통, 붙인 사본은 노트에서 빼고 Drive 휴지통. 사진 원본은 건드리지 않는다. 기기 저장 없음.
 import {readNoteDoc} from './basket-data.js';
 import {uploadDiaryPhoto, shrinkPhoto, pruneDiaryPhotos, ownerScope} from './diary-data.js';
-import {addNoteTimeline, trashNoteTimeline} from './note-timeline-data.js';
+import {addNoteTimeline, listNoteTimeline, trashNoteTimeline} from './note-timeline-data.js';
 import {entryBody, notePhotoFiles, seoulDay} from './note-timeline-model.mjs';
 import {noteDeletePath} from './basket-record-delete.js';
-import {PLANT_PHOTOS, dayGroups, inPlant, photoKey, withPlantPhotos} from './photo-plant-model.mjs';
+import {PLANT_PHOTOS, dayGroups, plantFileId, photoKey, withPlantPhotos} from './photo-plant-model.mjs';
 
 const LANES = 3;
 const workspace = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('업무 공간을 확인할 수 없어요.'); return encodeURIComponent(id); };
@@ -41,11 +41,15 @@ async function takeOut(id, files, rt) {
 const stamped = (file, item) => { const ms = item.approx ? NaN : Date.parse(item.taken_at || ''); return Number.isFinite(ms) ? new File([file], file.name, {type: file.type, lastModified: ms}) : file; };
 
 // 한 식물에 사진들을 넣는다. fileOf(item) → File | null, copiesOf(item) → 같은 사진의 다른 출처 칸.
-// 돌려줌 {note, added: [{item, id}], dup: [item], failed: [item], records: [기록 줄]}.
+// 돌려줌 {note, added: [{item, id}], joined: [{item, id}], dup: [item], failed: [item], records: [기록 줄]}.
+// joined(PLANTSHARE) = 사진은 이미 붙어 있는데 어느 기록에도 없던 것(올리다 앱이 꺼진 자리 등): 다시 올리지 않고 기록만 채운다.
 export async function putPhotos(noteId, items, {rt = window.KPTURuntime, fileOf, copiesOf = () => []} = {}) {
   const scope = ownerScope(rt), alive = () => scope === ownerScope(rt), first = await readNoteDoc(noteId, rt);
   if (!first) throw new Error('식물을 찾지 못했어요. 휴지통에 있을 수 있어요.');
-  const dup = items.filter(x => inPlant(first, x, copiesOf(x))), queue = items.filter(x => !dup.includes(x)), order = [...queue];
+  const had = new Map(items.map(x => [x, plantFileId(first, x, copiesOf(x))]).filter(([, id]) => id)), queue = items.filter(x => !had.has(x)), order = [...queue];
+  const rows = had.size ? await listNoteTimeline(noteId, rt) : null, used = new Set((rows || []).flatMap(r => r.photo_files || []));
+  const dup = [...had.keys()].filter(x => !rows || used.has(had.get(x)));
+  let joined = [...had].filter(([x]) => !dup.includes(x)).map(([item, id]) => ({item, id}));
   let added = [], failed = [];
   await Promise.all(Array.from({length: Math.min(LANES, queue.length)}, async () => {
     while (queue.length && alive()) {
@@ -60,19 +64,22 @@ export async function putPhotos(noteId, items, {rt = window.KPTURuntime, fileOf,
   }));
   if (!alive()) throw new Error('로그인이 바뀌어 멈췄어요.');
   added.sort((a, b) => order.indexOf(a.item) - order.indexOf(b.item));
-  if (!added.length) return {note: first, added, dup, failed, records: []};
+  if (!added.length && !joined.length) return {note: first, added, joined, dup, failed, records: []};
   const records = [], lost = [], today = seoulDay();
-  for (const g of dayGroups(added, today)) {
+  for (const g of dayGroups([...added, ...joined], today)) {
     const ids = g.list.map(a => a.id);
     try { records.push(await addNoteTimeline(noteId, entryBody({day: g.day, photos: ids}, {today, photoIds: ids}), rt)); }
     catch { lost.push(...g.list); }
   }
   // 기록을 남기지 못한 사진은 붙인 사본도 뺀다(기록 없는 사진이 남아 다음에 '이미 있어요'로 막히지 않게).
-  if (lost.length) { added = added.filter(a => !lost.includes(a)); failed = [...failed, ...lost.map(a => a.item)]; await takeOut(noteId, lost.map(a => a.id), rt).catch(() => {}); }
+  if (lost.length) {
+    const mine = lost.filter(a => added.includes(a)); failed = [...failed, ...lost.map(a => a.item)];
+    added = added.filter(a => !lost.includes(a)); joined = joined.filter(a => !lost.includes(a)); await takeOut(noteId, mine.map(a => a.id), rt).catch(() => {});
+  }
   const marks = Object.fromEntries(added.map(a => [a.id, photoKey(a.item)]).filter(([, v]) => v));
   let note = null;
   try { note = await editNote(noteId, n => (Object.keys(marks).length ? {metadata: withPlantPhotos(n.metadata, marks)} : null), rt); } catch { /* 표시만 빠진다 — 사진과 기록은 들어갔다 */ }
-  return {note: note || first, added, dup, failed, records};
+  return {note: note || first, added, joined, dup, failed, records};
 }
 // 방금 넣은 것을 되돌린다. made = 이번에 새로 만든 식물이면 그 노트도 휴지통으로.
 export async function undoPut(noteId, {added, records}, {rt = window.KPTURuntime, made = false} = {}) {

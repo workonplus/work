@@ -4,12 +4,15 @@
 //   창을 닫고 사진·파일은 그 노트의 뒤 줄(basket-upload.js sendNoteBehind → basket-files, 노트 첨부). 노트 화면과 같은 서버 길만 쓴다.
 // - 할 일: 제목 · 기한 [오늘][내일][모레][다음주][기한 없음] · 한 줄 더하기 → [저장] = google-tasks action=create(quick-save.js) →
 //   창을 닫고 파일은 그 할 일의 뒤 줄(task-files.js sendTaskFilesBehind → google-tasks action=attach). 할 일 화면과 같은 서버 길만 쓴다.
+// - 식물(PLANTSHARE, 요청 4187): 사진이 있으면 아래 줄 [식물에 넣기] → 사진 화면과 같은 식물 고르는 판(photo-plant.js)이 이 창 위에 뜬다. 고르면 그때 파일을 받아
+//   찍은 날 기록에 넣고 이 창은 닫힌다(노트·할 일은 만들지 않음). 안 고르고 판을 닫으면 이 창이 그대로 남는다.
 // 받은 글·파일 이름은 외부 입력이라 textContent·value로만 넣는다(HTML로 넣지 않음). 기기에는 아무것도 저장하지 않는다.
 // 창은 <dialog>(뒤로가기·Esc·× = 닫기, 저장 중에는 닫지 않음). 닫으면 앱에 끝났다고 알려 앱이 든 항목을 버린다.
 import {noteDraft, noteBodyWithExtra, linkedNoteDoc, taskDraft, taskNotesWithExtra, folderOptions, NOTE_TITLE_MAX, TASK_TITLE_MAX, EXTRA_MAX} from './share-target-model.mjs';
 import {shareSummary, skippedText} from './share-intake-model.mjs';
 import {QUICK_DUES, quickDueDay, nextWeekDays, weekdayLabel, newTaskDue} from './task-due.mjs';
 import {notify} from './small-notice.js';
+import {isPhotoItem, sharedPhotos, sharedPreview} from './photo-plant-share.mjs';
 import {word} from './brand/brand.mjs';
 
 let dialog = null, state = null, seq = 0, layer = null;
@@ -29,7 +32,7 @@ function ensureDialog() {
 <div class="share-target-dues share-target-week" data-st-week role="group" aria-label="다음 주 날짜" hidden></div>
 <input type="text" data-st-extra maxlength="${EXTRA_MAX}" aria-label="한 줄 더하기" placeholder="한 줄 더하기 (선택)" autocomplete="off">
 <p class="share-target-what" data-st-what></p></div>
-<footer class="share-target-foot"><p class="status" data-st-status role="status" aria-live="polite"></p><button type="button" class="primary" data-st-save>저장</button></footer>`;
+<footer class="share-target-foot"><p class="status" data-st-status role="status" aria-live="polite"></p><button type="button" class="secondary" data-st-plant hidden>식물에 넣기</button><button type="button" class="primary" data-st-save>저장</button></footer>`;
   document.body.append(dialog);
   dialog.addEventListener('cancel', e => { e.preventDefault(); if (!state?.saving) close(); });
   dialog.addEventListener('click', e => {
@@ -38,6 +41,7 @@ function ensureDialog() {
     if (due) return pickDue(due.dataset.stDue);
     const day = e.target.closest('[data-st-day]');
     if (day) { if (state && !state.saving) { state.due = day.dataset.stDay; state.week = false; paintDues(); } return; }
+    if (e.target.closest('[data-st-plant]')) { void pickPlant(); return; }
     if (e.target.closest('[data-st-save]')) void save();
   });
   dialog.addEventListener('keydown', e => {
@@ -114,12 +118,16 @@ async function paintFolders() {
  * 공유 하나를 창으로 연다. share = {target:'note'|'task', subject, text, items(넣을 파일 목록), skipped}.
  * receive() → {out:File[], failed, large, empty} (한 번만 부른다), release() = 앱에 끝났다고 알림, isCurrent() = 같은 로그인인가.
  */
-export function openShareTarget({target, subject = '', text = '', items = [], skipped = {}, receive, release, isCurrent = () => true}) {
+export function openShareTarget(share) {
+  // 식물 고르는 판이 떠 있는데 새 공유가 오면 판부터 닫는다(뒤로가기 칸이 꼬이지 않게).
+  const sheet = state?.sheet;
+  if (sheet) { state.sheet = null; void sheet.close({focus:false}).then(() => openShareTarget(share)); return; }
+  const {target, subject = '', text = '', items = [], skipped = {}, receive, release, isCurrent = () => true} = share;
   ensureDialog();
   if (state) close();
   const kind = target === 'task' ? 'task' : 'note';
   const draft = kind === 'note' ? noteDraft({subject, text, files:items}) : taskDraft({subject, text, files:items});
-  state = {kind, draft, receive, release, isCurrent, run:++seq, saving:false, files:null, got:null, due:kind === 'task' ? newTaskDue('') : '', week:false, folders:[], made:null};
+  state = {kind, draft, items, skipped, sheet:null, receive, release, isCurrent, run:++seq, saving:false, files:null, got:null, due:kind === 'task' ? newTaskDue('') : '', week:false, folders:[], made:null};
   $('#shareTargetTitle').textContent = WORDS[kind].title;
   const title = $('[data-st-title]');
   title.maxLength = kind === 'note' ? NOTE_TITLE_MAX : TASK_TITLE_MAX;
@@ -133,6 +141,7 @@ export function openShareTarget({target, subject = '', text = '', items = [], sk
   $('[data-st-dues]').hidden = kind !== 'task';
   $('[data-st-week]').hidden = true;
   if (kind === 'task') paintDues();
+  $('[data-st-plant]').hidden = !items.some(isPhotoItem);
   const btn = $('[data-st-save]');
   btn.disabled = false;
   btn.removeAttribute('aria-busy');
@@ -153,6 +162,32 @@ async function filesOf(s) {
   try { const {screenSameFiles} = await import('./same-file.js'); files = (await screenSameFiles(files, {anchor: document.querySelector('[data-st-save]')})).files; } catch {}
   s.files = files;
   return s.files;
+}
+
+// [식물에 넣기]: 고르기 전에는 파일을 받지 않는다 — 로그인이 풀려 화면이 다시 떠도 앱이 든 공유가 그대로 남아 이어진다.
+// 고른 뒤 받은 파일은 이 탭 메모리에만 있다(기존 공유 길과 같은 규칙).
+async function pickPlant() {
+  const s = state, btn = $('[data-st-plant]');
+  if (!s || s.saving || s.sheet || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const {openPlantPick} = await import('./photo-plant.js');
+    if (state !== s || s.saving) return;
+    const others = s.items.filter(item => !isPhotoItem(item)).length;
+    const release = s.release, take = async () => {
+      const bad = (text, lost) => Object.assign(new Error(text), {lost});
+      if (!s.isCurrent()) { release?.(); throw bad('로그인 계정이 바뀌어 넣지 않았어요. 다시 공유해 주세요.', true); }
+      if (!(await window.KPTURuntime.session.ensure())) throw bad('로그인이 필요해요. 다시 로그인하면 이어서 넣을 수 있어요.', false);
+      s.got ||= await s.receive(isPhotoItem);
+      const photos = await sharedPhotos(s.got.out);
+      if (!photos.length) throw bad('공유한 사진을 읽지 못했어요. 그 앱에서 다시 공유해 주세요.', true);
+      const g = s.got, k = s.skipped || {};
+      return {items:photos, note:[others ? `사진이 아닌 ${others}개는 넣지 않았어요` : '', skippedText({failed:g.failed, large:(k.large || 0) + g.large, empty:(k.empty || 0) + g.empty, over:k.over})].filter(Boolean).join(' · ')};
+    };
+    s.sheet = openPlantPick(btn, {items:sharedPreview(s.items), fileOf:item => item.file, share:{take, ms:6000, failMs:600000},
+      onPick:() => { s.release = null; if (state === s) close(); }, onClose:() => { s.sheet = null; }});
+  } catch { if (state === s) say('식물 목록을 열지 못했어요. 다시 눌러 주세요.', true); }
+  finally { btn.disabled = false; }
 }
 
 function lostText(s) {

@@ -40,32 +40,45 @@ export function openPlant(id, rt = window.KPTURuntime) { requestLifeOpen(id, rt)
 // ---------- 넣기(뒤에서 차례로) ----------
 let line = Promise.resolve();
 function put(job) { const run = line.then(() => send(job)); line = run.catch(() => {}); return run; }
-async function send({id, name, seen, items, rt, fileOf, copiesOf, done, leave}) {
+// share(PLANTSHARE, 폰 공유로 받은 사진): {take() → {items, note}, ms, failMs}. take는 식물을 고른 뒤 한 번만 파일을 받는다.
+// 끊겨서 못 넣었으면 [다시]를 오래 남기고, 다시 연결되면 저절로 이어 넣는다(이미 들어간 사진은 다시 올리지 않음).
+async function send({id, name, seen, items, rt, fileOf, copiesOf, done, leave, share = null}) {
   const scope = ownerScope(rt), still = () => scope === ownerScope(rt);
   let made = false, note = id, got;
-  const again = list => ({label: '다시', run: ({close}) => { close(); void put({id: note, name, seen, items: list, rt, fileOf, copiesOf, done, leave}); }});
+  const retry = list => { void put({id: note, name, seen, items: list, rt, fileOf, copiesOf, done, leave, share}); };
+  const failed = (text, list, opts) => {
+    let ran = false, box = null;
+    const run = () => { window.removeEventListener('online', run); if (ran || !still()) return; ran = true; box?.close(); retry(list); };
+    if (share && !navigator.onLine) window.addEventListener('online', run);
+    box = notify(text, {...opts, error: true, ...(share ? {ms: share.failMs} : {}), actions: [{label: '다시', run}, ...(opts.actions || [])]});
+  };
   notify(`${name}에 넣는 중…`, {ms: 60000, record: false});
   try {
+    if (share?.take) { const took = await share.take(); items = took.items; share = {...share, take: null, note: took.note}; }
     if (!note) {
       const {folders} = await readPlants(rt);
       note = (await createPlant(folders, {title: name, place: '', day: '', seen}, rt)).note.id; made = true; // 들인 날은 모르므로 비워 둔다
     }
     got = await putPhotos(note, items, {rt, fileOf, copiesOf});
   } catch (error) {
-    if (still()) notify(`${name}에 넣지 못했어요`, {error: true, record: false, note: error?.code || error?.status ? '' : error?.message || '', actions: [again(items)]});
+    if (!still()) return;
+    const text = `${name}에 넣지 못했어요`, why = {record: false, note: error?.code || error?.status ? '' : error?.message || ''};
+    if (error?.lost) notify(text, {...why, error: true, ms: share?.failMs}); else failed(text, items, why);
     return;
   }
   if (!still()) return;
-  const n = {added: got.added.length, dup: got.dup.length, failed: got.failed.length}, look = {label: '식물 보기', run: ({close}) => { close(); leave(); openPlant(note, rt); }};
+  const filed = [...got.added, ...got.joined], n = {added: filed.length, dup: got.dup.length, failed: got.failed.length}, look = {label: '식물 보기', run: ({close}) => { close(); leave(); openPlant(note, rt); }};
   if (!n.failed) done();
   if (n.added || made) keep(got.note);
-  notify(doneText(name, n), {error: !!n.failed, label: '식물에 넣기', actions: [...(n.failed ? [again(got.failed)] : []), look],
-    undo: n.added ? async () => { const back = await undoPut(note, got, {rt, made}); if (back) keep(back); } : null});
+  const blind = filed.filter(a => !a.item.day).length, say = {label: '식물에 넣기', actions: [look], note: [blind ? `${filed.length > 1 ? `${blind}장은 ` : ''}찍은 날 모름 · 오늘 기록에 넣었어요` : '', share?.note].filter(Boolean).join(' · '),
+    undo: n.added ? async () => { const back = await undoPut(note, got, {rt, made}); if (back) keep(back); } : null};
+  if (n.failed) failed(doneText(name, n), got.failed, say); else notify(doneText(name, n), {...say, ...(share ? {ms: share.ms} : {})});
 }
 
 // ---------- 식물 고르는 판 ----------
 // opts: {items, rt, fileOf, copiesOf, done(다 들어감), leave(사진 화면을 떠나기 전 크게 보기 닫기)}
-export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, copiesOf = () => [], done = () => {}, leave = () => {}, over = false} = {}) {
+// share·onPick(폰 공유, share-target.js): 고르면 판이 닫힌 뒤 onPick으로 받는 창을 닫고 넣는다. 안 고르고 닫으면 받는 창이 그대로 남는다.
+export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, copiesOf = () => [], done = () => {}, leave = () => {}, over = false, share = null, onPick = null, onClose = () => {}} = {}) {
   const scope = ownerScope(rt), P = {groups: null, props: [], locked: 0, seen: null};
   const groups = [MINE, SEEN].map((t, i) => `<button type="button" class="ds-seg-btn" data-pp-group="${i}" aria-pressed="false">${t}</button>`).join('');
   const html = `<div class="bottom-sheet-head lw-form-head"><b>식물에 넣기${items.length > 1 ? ` · 사진 ${items.length}장${over ? '까지' : ''}` : ''}</b><button type="button" class="icon-btn" data-pp-close aria-label="닫기">✕</button></div>`
@@ -74,9 +87,12 @@ export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, 
     + `<form class="lw-form pp-form" data-pp-form hidden><label class="lw-field"><span class="lw-label">이름</span><input type="text" data-pp-name maxlength="200" placeholder="예: 몬스테라" autocomplete="off" enterkeyhint="done"></label>`
     + `<div class="pp-form-row"><span class="ds-seg" role="group" aria-label="구분">${groups}</span><button type="submit" class="primary" data-pp-make disabled>넣기</button></div></form>`
     + `<div class="pp-list" data-pp-list>${waitHtml({rows: 4, h: 56})}</div>`;
-  const sheet = openBottomSheet({id: 'photoPlantSheet', className: 'lw-sheet', label: '식물에 넣기', html, trigger, host: document.querySelector('#appView') || document.body, onClick: click});
+  const sheet = openBottomSheet({id: 'photoPlantSheet', className: 'lw-sheet', label: '식물에 넣기', html, trigger, host: document.querySelector('#appView') || document.body, onClick: click, onClose});
   const q = s => sheet.panel.querySelector(s), list = q('[data-pp-list]'), find = q('[data-pp-find]'), name = q('[data-pp-name]'), make = q('[data-pp-make]');
-  const go = job => { void sheet.close(); void put({items, rt, fileOf, copiesOf, done, leave, ...job}); };
+  const go = job => {
+    const shut = sheet.close(), run = () => void put({items, rt, fileOf, copiesOf, done, leave, share, ...job});
+    if (onPick) void shut.then(() => { onPick(); run(); }); else run();
+  };
   const ready = () => { make.disabled = P.seen === null || !name.value.trim(); };
   function click(b) {
     if (b.matches('[data-pp-close]')) void sheet.close();
