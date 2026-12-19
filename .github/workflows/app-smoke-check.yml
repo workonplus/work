@@ -1471,7 +1471,7 @@ jobs:
         run: node --test tests/photo-desc.test.mjs
 
       - name: Check photo find words chips and server find query (S73-129 PHOTO-찾는말 ③, synthetic)
-        run: node --test tests/photo-words-model.test.mjs tests/photo-word-chip-contrast.test.mjs
+        run: node --test tests/photo-words-model.test.mjs tests/photo-words-rows.test.mjs tests/photo-word-chip-contrast.test.mjs
 
       - name: Check send to diary (S48-56 노트·업데이트·사진 → 일기, synthetic)
         run: node --test tests/diary-send.test.mjs

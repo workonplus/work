@@ -10,7 +10,11 @@ function workspace(rt) {
   if (!id) throw new Error('작업공간을 확인하지 못했어요.');
   return id;
 }
-const COLS = 'id,source,item_key,word,origin,hidden_at,created_at';
+// DBSIZE130(요청 3646번): 서버 줄은 (작업공간, 출처, 사진 열쇠, 낱말)로만 가리킨다 — 줄 번호(id) 칸은 읽지도 보내지도 않는다(DB에서 없앤다).
+// 화면이 쓰는 row.id는 그 세 값을 묶은 글자로 여기서만 붙인다(칩 찾기용). 이름을 바꾸면(rename) 이 값도 바뀐다.
+const COLS = 'source,item_key,word,origin,hidden_at,created_at';
+export const wordRowId = r => JSON.stringify([r.source, r.item_key, r.word]);
+const withId = r => ({...r, id: wordRowId(r)});
 
 // 서버 한 번에 찾기. q = photo-find-query.mjs findQueries의 한 물음. 답 {items:[{s,k,d,w}], more}.
 export const findPhotoWords = (rt, q) => rt.api('/rest/v1/rpc/app_photo_find', {method: 'POST', body: q, singleFlight: false});
@@ -20,14 +24,17 @@ export async function readPhotoWords(rt, item) {
   const t = wordTarget(item);
   if (!t) return [];
   const rows = await rt.api(`${TABLE}?workspace_id=eq.${enc(workspace(rt))}&source=eq.${t.source}&item_key=eq.${enc(t.key)}&select=${COLS}&order=created_at.asc&limit=200`);
-  return Array.isArray(rows) ? rows : [];
+  return Array.isArray(rows) ? rows.map(withId) : [];
 }
 
 // 한 걸음 하기(photo-words-model.mjs plan* 답). 답: 바뀐 줄(넣기·되살리기·이름 바꾸기) 또는 null(숨김·삭제).
 export async function applyWordOp(rt, item, op) {
   const ws = workspace(rt);
-  const one = rows => (Array.isArray(rows) ? rows[0] : rows) || null;
-  const byId = id => `${TABLE}?workspace_id=eq.${enc(ws)}&id=eq.${enc(id)}`;
+  const one = rows => { const row = Array.isArray(rows) ? rows[0] : rows; return row ? withId(row) : null; };
+  const byId = id => {
+    const [source, key, word] = JSON.parse(id);
+    return `${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${enc(source)}&item_key=eq.${enc(key)}&word=eq.${enc(word)}`;
+  };
   const now = new Date().toISOString();
   if (op.op === 'insert') {
     const t = wordTarget(item);

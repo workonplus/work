@@ -27,7 +27,8 @@ function wordsServer() {
   const add = (r, { ignore = false } = {}) => {
     const dup = rows.find(x => x.source === r.source && x.item_key === r.item_key && x.word === r.word);
     if (dup) { if (ignore) return null; throw Object.assign(new Error('dup'), { code: '23505' }); }
-    const row = { id: `w${++n}`, hidden_at: null, created_at: at(), label: null, ...r };
+    n++;
+    const row = { hidden_at: null, created_at: at(), label: null, ...r };
     rows.push(row);
     return row;
   };
@@ -35,7 +36,7 @@ function wordsServer() {
 }
 
 async function fixture(page, { many = false } = {}) {
-  const state = { errors: [], lib: [], picks: [], posts: [], patches: [], deletes: [], finds: [], learns: [], skips: [], skipPosts: [], alikes: [], alikeGets: [], alikesMissing: false, failPost: false };
+  const state = { errors: [], lib: [], picks: [], posts: [], patches: [], deletes: [], idAsks: [], finds: [], learns: [], skips: [], skipPosts: [], alikes: [], alikeGets: [], alikesMissing: false, failPost: false };
   const first = many ? [PAGE[0], ...MANY, PAGE[1]] : PAGE;
   const words = wordsServer();
   words.add({ workspace_id: 'w', source: 'onedrive', item_key: 'OLD1', word: '가짜말', origin: 'me' });
@@ -88,6 +89,8 @@ async function fixture(page, { many = false } = {}) {
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_words', async r => {
       const req = r.request(), u = new URL(req.url()), m = req.method();
       const eq = name => (u.searchParams.get(name) || '').replace(/^eq\./, '');
+      // DBSIZE130: 줄 번호(id) 칸은 없다 — 읽거나 걸러 달라면 진짜 서버처럼 400. 줄은 (작업공간, 출처, 사진 열쇠, 낱말)로 가리킨다.
+      if (u.searchParams.has('id') || (u.searchParams.get('select') || '').split(',').includes('id')) { state.idAsks.push(u.search); return r.fulfill({ status: 400, json: { code: '42703', message: 'column app_photo_words.id does not exist' } }); }
       if (m === 'GET') {
         const keyQ = u.searchParams.get('item_key') || '';
         // item_key=in.("a","b") — 여러 장 공통 말 읽기.
@@ -104,7 +107,7 @@ async function fixture(page, { many = false } = {}) {
         const made = list.map(x => words.add(x, { ignore })).filter(Boolean);
         return r.fulfill({ status: 201, json: made });
       }
-      const row = words.rows.find(x => x.id === eq('id') && x.workspace_id === eq('workspace_id'));
+      const row = words.rows.find(x => x.workspace_id === eq('workspace_id') && x.source === eq('source') && x.item_key === eq('item_key') && x.word === eq('word'));
       if (m === 'PATCH') {
         const body = req.postDataJSON();
         state.patches.push(body);
@@ -112,7 +115,7 @@ async function fixture(page, { many = false } = {}) {
         return r.fulfill({ json: row ? [row] : [] });
       }
       if (m === 'DELETE') {
-        state.deletes.push(eq('id'));
+        state.deletes.push(eq('word'));
         if (row) words.rows.splice(words.rows.indexOf(row), 1);
         return r.fulfill({ status: 204, body: '' });
       }
@@ -522,6 +525,29 @@ for (const [name, viewport, mobile] of [['폰 412', { width: 412, height: 915 },
       expect(state.finds.at(-1).p_words).toEqual(['가짜개']);
       await expect(cells(page)).toHaveCount(1);
       await expect(cells(page).first()).toHaveAttribute('data-photos-id', 'O1');
+      expect(state.errors).toEqual([]);
+    });
+
+    test('DBSIZE130 낱말을 고치는 요청이 가는 사이 그 칩을 삭제해도 고친 줄이 지워진다(줄 번호 없이)', async ({ page }) => {
+      const state = await fixture(page);
+      await openPhotos(page);
+      await expect(cells(page).first()).toBeVisible();
+      let free; const held = new Promise(ok => { free = ok; });
+      await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_words', async r => { if (r.request().method() === 'PATCH') await held; return r.fallback(); });
+      await openViewerInfo(page, 'O1');
+      await expect(infoChips(page)).toHaveCount(2);
+      const item = name => page.locator('#photoBarMenu').getByRole('button', { name, exact: true });
+      await infoChips(page).nth(1).click();
+      await item('수정').click();
+      await infoPanel(page).locator('[data-strip-word-input]').fill('가짜한강');
+      await infoPanel(page).locator('[data-strip-word-input]').press('Enter');
+      await infoChips(page).nth(1).click();
+      await item('삭제').click();
+      free();
+      await expect.poll(() => state.deletes).toEqual(['가짜한강']);
+      await expect(infoChips(page)).toHaveCount(1);
+      expect(state.words.rows.filter(x => x.item_key === 'O1').map(x => x.word)).toEqual(['가짜개']);
+      expect(state.idAsks).toEqual([]);
       expect(state.errors).toEqual([]);
     });
 
