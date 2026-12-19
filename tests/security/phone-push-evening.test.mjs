@@ -18,8 +18,8 @@ const EVENING=Date.parse('2026-11-25T09:22:00Z'); // 18:22 KST
 const NEXT_EVENING=EVENING+86400000;
 const P=n=>`e0000000-0000-4000-8000-0000000000${String(n).padStart(2,'0')}`;
 // 지어낸 글: 제목 칸을 일부러 넣어 둔다 — 서버가 읽지도(select=id) 싣지도 않아야 한다.
-const posts=n=>Array.from({length:n},(_,i)=>({id:P(i),workspace_id:OP_WS,fetched_at:'2026-11-25T05:00:00Z',title:'가상 성명 제목'}));
-const news=n=>Array.from({length:n},(_,i)=>({id:P(50+i),workspace_id:OP_WS,created_at:'2026-11-25T06:00:00Z',title:'가상 기사 제목'}));
+const posts=n=>Array.from({length:n},(_,i)=>({id:P(i),fetched_at:'2026-11-25T05:00:00Z',title:'가상 성명 제목'}));
+const news=n=>Array.from({length:n},(_,i)=>({id:P(50+i),created_at:'2026-11-25T06:00:00Z',title:'가상 기사 제목'}));
 
 function harness({now=EVENING,outside={posts:posts(3),news:news(5)},prefs=null,log=[],devices=true,feature=OP_WS,fcm=true}={}){
   const state={log:structuredClone(log),fcm:[],rest:[]};
@@ -30,13 +30,13 @@ function harness({now=EVENING,outside={posts:posts(3),news:news(5)},prefs=null,l
     assert.equal(u.origin,SB);
     assert.equal(headers.get('authorization'),'Bearer '+SERVICE);
     const table=u.pathname.slice('/rest/v1/'.length),q=u.searchParams,body=init.body?JSON.parse(init.body):undefined;
-    state.rest.push({method,table,select:q.get('select'),ws:q.get('workspace_id')});
+    state.rest.push({method,table,select:q.get('select'),ws:q.get('workspace_id')??q.get('app_news_marks.workspace_id')});
     const eq=k=>q.get(k)?.startsWith('eq.')?decodeURIComponent(q.get(k).slice(3)):null;
     if(table==='rpc/app_operator_feature_workspace'){assert.deepEqual(body,{p_feature:'outside'});return reply(200,feature);}
-    if(['app_outside_seen','app_outside_posts','app_news_items'].includes(table)){
-      assert.equal(method,'GET');assert.equal(q.get('select'),table==='app_outside_seen'?'seen_at':'id','개수만 — 제목·본문 안 읽음');
+    if(['app_outside_seen','app_outside_articles','app_news_articles'].includes(table)){
+      assert.equal(method,'GET');assert.equal(q.get('select'),{app_outside_seen:'seen_at',app_outside_articles:'id',app_news_articles:'id,app_news_marks(hidden_at)'}[table],'개수만 — 제목·본문 안 읽음');
       if(table==='app_outside_seen')return reply(200,[]);
-      return reply(200,(table==='app_outside_posts'?outside.posts:outside.news).filter(r=>r.workspace_id===eq('workspace_id')).map(r=>({id:r.id})));
+      return reply(200,(table==='app_outside_articles'?outside.posts:outside.news).map(r=>({id:r.id})));
     }
     if(table==='app_push_log'&&method==='DELETE')return reply(200,[]);
     if(table==='app_push_log'&&method==='GET'){
@@ -79,7 +79,7 @@ test('저녁: 줄이 있으면 outside 작업공간 폰에만 1통, 알림 글�
   assert.doesNotMatch(JSON.stringify(h.state.fcm)+JSON.stringify(h.state.log)+JSON.stringify(out),/가상|제목/,'제목·내용 없음');
   assert.doesNotMatch(JSON.stringify(out),/새 성명/,'줄 글은 응답에 없음');
   assert.deepEqual(h.state.log.map(l=>[l.workspace_id,l.kind,l.ref_key,l.day,l.status]),[[OP_WS,'evening','now:2026-11-25','2026-11-25','sent']]);
-  assert.ok(h.state.rest.every(r=>!['app_outside_posts','app_news_items','app_outside_seen'].includes(r.table)||r.ws===`eq.${OP_WS}`),'다른 작업공간 글은 세지 않음');
+  assert.ok(h.state.rest.every(r=>!['app_news_articles','app_outside_seen'].includes(r.table)||r.ws===`eq.${OP_WS}`),'다른 작업공간 글은 세지 않음');
 });
 
 test('하루 한 번: 같은 날 다시 돌아도 안 보내고, 다음 날 저녁에는 다시 보낸다',async()=>{
@@ -128,7 +128,7 @@ test('outside 기능 작업공간이 정해지지 않았거나 기기가 없으�
     const out=await (await h.cron()).json();
     assert.deepEqual(out.evening,{sent:0,held:0,off:0});
     assert.equal(h.state.fcm.length,0);
-    assert.ok(h.state.rest.every(r=>!['app_outside_posts','app_news_items','app_push_log'].includes(r.table)||r.method==='DELETE'),String(feature));
+    assert.ok(h.state.rest.every(r=>!['app_outside_articles','app_news_articles','app_push_log'].includes(r.table)||r.method==='DELETE'),String(feature));
   }
   const nodev=harness({devices:false});
   await nodev.cron();assert.equal(nodev.state.fcm.length,0);
@@ -141,6 +141,6 @@ test('다른 예약(morning)은 저녁 알림을 보내지 않는다',async()=>{
   for(const slot of ['morning']){
     const h=harness();await h.cron(slot);
     assert.equal(h.state.fcm.length,0,slot);
-    assert.ok(h.state.rest.every(r=>r.table!=='app_outside_posts'),slot);
+    assert.ok(h.state.rest.every(r=>r.table!=='app_outside_articles'),slot);
   }
 });

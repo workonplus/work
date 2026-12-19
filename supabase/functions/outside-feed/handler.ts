@@ -11,8 +11,8 @@
 //   `read_now`(OUTSIDE-이름·바로읽기): 화면에서 단체를 켜면 그 단체 하나를 그 사람 작업공간에만 바로 한 번 읽는다. 단체 키 하나만 받고
 //   (주소 없음), 그 작업공간에서 켜져 있어야 하며, 마지막으로 읽은 지 READ_NOW_COOLDOWN_MS 안이면 다시 읽지 않고, 사람마다 하루
 //   READ_NOW_DAILY_PER_USER번까지. 읽는 일은 예약 입구와 같은 runSource(허용 호스트·robots·크기 상한 그대로)다.
-//   `translate`(S52-36 NEWS-바깥소식번역): 그 사람 작업공간의 영어 소식 하나(글 id만)의 저장 본문 블록(app_feed_bodies)을 한국어로 옮겨
-//   app_outside_posts.body_ko에 저장한다(줄 수를 맞춘 글자, 한 번 번역하면 저장본). 엔진·규칙은 news-feed translate와 공용(_shared/feed-translate.ts:
+//   `translate`(S52-36 NEWS-바깥소식번역): 그 사람 작업공간의 영어 소식 하나(글 id만)의 저장 본문 블록(app_outside_article_bodies)을 한국어로 옮겨
+//   app_outside_articles.body_ko에 저장한다(줄 수를 맞춘 글자, 한 번 번역하면 저장본). 엔진·규칙은 news-feed translate와 공용(_shared/feed-translate.ts:
 //   Google 번역 → 실패하면 AI). 하루 한도·AI 월 한도는 뉴스 [번역]과 같은 app_news_days(translate_n·토큰, _shared/news-days.ts)로 함께 센다.
 //   `reread`(S68-43): 글 하나(글 id만)의 본문이 실패·없음이면 글 쪽을 한 번 다시 읽어 본문 줄만 고친다(robots.txt 없이, 하루 fetch_n REREAD_DAILY번).
 //   두 입구의 열쇠가 함께 오거나, 다른 기능의 비밀 헤더가 붙으면 401. 열쇠가 하나도 없으면 401.
@@ -20,11 +20,11 @@
 //   리다이렉트도 같은 단체 허용 호스트만, 응답 2MB·10초 상한, GET만. robots.txt를 먼저 읽고 막힌 경로는 건너뛴다(last_error='robots').
 // 저장(2절 경계): 국내 글 = 제목·종류·시각·원문 주소·AI 한 문장 요약·본문 문장(2년 지난 글은 문장 없이). 외국 글 = 제목·한국어 제목·
 //   한국어 요약·핵심 문장 3개까지(원문+번역). 수집 때는 전문 번역을 하지 않는다 — 사람이 [번역]을 누른 글만 body_ko(작업공간 소유자 비공개)에 저장.
-//   본문 블록(NEWS-전면개편 P2b, D1): 국내·외국 글 모두 본문 문단·사진 주소·캡션을 app_feed_bodies에 작업공간 소유자 비공개로(카탈로그 extract=false 단체는 빼고).
+//   본문 블록(NEWS-전면개편 P2b, D1): 국내·외국 글 모두 본문 문단·사진 주소·캡션을 app_outside_article_bodies에(카탈로그 extract=false 단체는 빼고).
 // DB는 service role로 migration 20261031230000의 grant(네 표 select·insert·update·delete) 안에서만 쓴다. 다른 표는 owner 확인용
-//   app_workspace_members 읽기, 본문 블록 app_feed_bodies, [번역] 하루 사용량 app_news_days(읽기·넣기·고치기)뿐이다.
+//   app_workspace_members 읽기, [번역] 하루 사용량 app_news_days(읽기·넣기·고치기)뿐이다.
 //   NEWS-모두에게열기 E1b(설계 news-for-all.md 14절, D1b 20261115150000): 공용 글 app_outside_articles·공용 문장 app_outside_article_sentences·
-//   공용 본문 app_outside_article_bodies(넣기·고치기)와 옛 id 지도 app_outside_id_map(넣기만). 글마다 한 번 모으고, 옮기는 동안 옛 표에도 같이 쓴다. 로그·응답에는 단계 코드·건수·단체 키만(제목·본문·주소 없음).
+//   공용 본문 app_outside_article_bodies(넣기·고치기). 글마다 한 번 모은다. 로그·응답에는 단계 코드·건수·단체 키만(제목·본문·주소 없음).
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { allowedUrl, OUTSIDE_CATALOG, publicCatalog, sourceByKey, type OutsideSource } from "../_shared/outside-catalog.ts";
 import { aiConfigFrom, callOpenAi, outputText, tokenCount, type Env, type Log } from "../_shared/openai-responses.ts";
@@ -379,34 +379,27 @@ export function readTerms(v: unknown, query: string): string[] | null {
 
 // ---- 공용 글 한 벌(NEWS-모두에게열기 E1b, 설계 news-for-all.md 14절) ---------------------------------------------------
 // 글 내용(제목·요약·핵심 문장·문장·본문 블록·본문 번역)은 공용 표 app_outside_articles(작업공간 칸 없음, url 전체 유일)에 한 번만 모은다(service role만 씀).
-// 옮기는 동안(화면 ③ 전) 화면은 작업공간별 옛 표 app_outside_posts를 읽으므로 옛 표에도 같은 결과를 쓰고, 옛 줄마다 지도(app_outside_id_map) 1줄.
-// 같은 주소의 공용 글이 이미 있으면(다른 사람이 켠 단체로 먼저 들어옴·D1b 복사분) 글 쪽 읽기·AI 없이 그것을 옛 표에 옮겨 적는다(글마다 AI 1번).
-// 공용 표를 읽거나 쓰지 못하면(일시 장애) 옛 표 흐름은 그대로 간다(로그만).
+// C1(요청 #3646): 작업공간별 옛 표(app_outside_posts·app_outside_sentences·app_feed_bodies)와 옛 id 지도에는 더 읽지도 쓰지도 않는다.
+//   공용 표를 읽거나 쓰지 못하면 그 단체는 실패(503)로 끝나고 다음 예약이 다시 한다(같은 글을 두 번 AI에 보내지 않게 — 있는 글 확인이 먼저).
 type Row = Record<string, unknown>;
 export const SHARED_SELECT = "id,url,source_key,kind,lang,title,title_ko,author,published_at,summary_ko,key_sentences,has_body,body_ko";
 const SHARED_POST_KEYS = ["source_key", "kind", "lang", "title", "title_ko", "author", "url", "published_at", "summary_ko", "key_sentences", "has_body", "body_ko"] as const;
-export async function sharedByUrl(db: Db, log: Log, urls: string[]): Promise<Map<string, Row>> {
+export async function sharedByUrl(db: Db, urls: string[]): Promise<Map<string, Row>> {
   const out = new Map<string, Row>();
   const uniq = [...new Set(urls)];
-  try {
-    for (let i = 0; i < uniq.length; i += HAVE_CHUNK) {
-      for (const r of await db.get(`app_outside_articles?url=in.${encodeURIComponent(quoteIn(uniq.slice(i, i + HAVE_CHUNK)))}&select=${SHARED_SELECT}`)) {
-        if (typeof r.url === "string" && typeof r.id === "string" && UUID.test(r.id)) out.set(r.url, r);
-      }
+  for (let i = 0; i < uniq.length; i += HAVE_CHUNK) {
+    for (const r of await db.get(`app_outside_articles?url=in.${encodeURIComponent(quoteIn(uniq.slice(i, i + HAVE_CHUNK)))}&select=id,url,title,summary_ko`)) {
+      if (typeof r.url === "string" && typeof r.id === "string" && UUID.test(r.id)) out.set(r.url, r);
     }
-  } catch { log("shared_read_failed"); }
+  }
   return out;
 }
-// 공용 글 한 줄 넣기(없을 때만). 돌려줌: 그 주소의 공용 글 id(새로 넣었으면 fresh). 못 쓰면 null.
-async function insertShared(db: Db, log: Log, post: Row): Promise<{ id: string; fresh: boolean } | null> {
+// 공용 글 한 줄 넣기(없을 때만). 돌려줌: 새로 넣은 글 id, 그새 다른 실행이 넣었으면 null.
+async function insertShared(db: Db, post: Row): Promise<string | null> {
   const row: Row = { id: crypto.randomUUID() };
   for (const k of SHARED_POST_KEYS) if (post[k] !== undefined) row[k] = post[k];
-  try {
-    const got = await db.send("POST", "app_outside_articles?on_conflict=url&select=id", row, "return=representation,resolution=ignore-duplicates");
-    if (typeof got[0]?.id === "string" && UUID.test(got[0].id)) return { id: got[0].id, fresh: true };
-    const have = (await db.get(`app_outside_articles?url=eq.${encodeURIComponent(String(post.url))}&select=id&limit=1`))[0];
-    return typeof have?.id === "string" && UUID.test(have.id) ? { id: have.id, fresh: false } : null;
-  } catch { log("shared_write_failed"); return null; }
+  const got = await db.send("POST", "app_outside_articles?on_conflict=url&select=id", row, "return=representation,resolution=ignore-duplicates");
+  return typeof got[0]?.id === "string" && UUID.test(got[0].id) ? got[0].id : null;
 }
 async function saveSharedSentences(db: Db, log: Log, articleId: string, sentences: string[]) {
   if (!sentences.length) return;
@@ -429,65 +422,11 @@ async function saveSharedBody(db: Db, log: Log, source: OutsideSource, articleId
       `return=minimal,resolution=${merge ? "merge-duplicates" : "ignore-duplicates"}`);
   } catch { log("shared_body_failed", { source: source.key }); }
 }
-// 옛 줄 → 공용 글 지도 1줄(있으면 무시). 작업공간은 그 옛 줄의 작업공간.
-async function mapOld(db: Db, log: Log, oldId: string, workspaceId: string, articleId: string) {
-  try {
-    await db.send("POST", "app_outside_id_map?on_conflict=old_id", { old_id: oldId, workspace_id: workspaceId, article_id: articleId }, "return=minimal,resolution=ignore-duplicates");
-  } catch { log("map_write_failed"); }
-}
-// 이미 있는 공용 글 → 그 글이 없는 작업공간마다 옛 줄(글 쪽 읽기·AI 없음). 문장·본문 블록도 공용 것을 옮긴다. 돌려줌: 넣은 줄 수.
-async function copyShared(db: Db, log: Log, source: OutsideSource, art: Row, workspaces: string[], saveBody: boolean, nowIso: string): Promise<number> {
-  const articleId = String(art.id);
-  const post: Row = {};
-  for (const k of SHARED_POST_KEYS) if (art[k] !== undefined && k !== "body_ko") post[k] = art[k];
-  let sentences: Row[] = [];
-  if (art.has_body === true) {
-    try { sentences = await db.get(`app_outside_article_sentences?article_id=eq.${articleId}&select=idx,text&order=idx.asc&limit=3001`); } catch { log("shared_read_failed"); }
-    if (!sentences.length) post.has_body = false;
-  }
-  let body: Row | undefined;
-  if (saveBody && source.extract !== false) {
-    try { body = (await db.get(`app_outside_article_bodies?article_id=eq.${articleId}&select=blocks,state,reason,rule,chars,images,extracted_at&limit=1`))[0]; } catch { log("shared_read_failed"); }
-  }
-  let n = 0;
-  for (const w of workspaces) {
-    const made = await db.send("POST", "app_outside_posts?on_conflict=workspace_id,url&select=id,workspace_id", { workspace_id: w, ...post }, "return=representation,resolution=ignore-duplicates");
-    const id = made[0]?.id;
-    if (typeof id !== "string") continue;
-    n++;
-    await mapOld(db, log, id, w, articleId);
-    if (body) {
-      try { await db.send("POST", "app_feed_bodies?on_conflict=outside_post_id", { workspace_id: w, outside_post_id: id, news_item_id: null, ...body }, "return=minimal,resolution=ignore-duplicates"); }
-      catch { log("body_failed", { source: source.key }); }
-    }
-    if (sentences.length) {
-      try {
-        await db.send("POST", "app_outside_sentences", sentences.map((x) => ({ post_id: id, workspace_id: w, lang: "ko", idx: x.idx, text: x.text })), "return=minimal");
-      } catch {
-        log("sentences_failed", { source: source.key });
-        await db.send("PATCH", `app_outside_posts?id=eq.${id}`, { has_body: false });
-      }
-    }
-  }
-  log("shared_reused", { source: source.key, rows: n });
-  return n;
-}
-
 // ---- 예약 실행 ------------------------------------------------------------------------------------------------------
 
 
 // 2년 지난 국내 글의 문장 행을 지우고 has_body=false(제목·요약은 남김, Q7). 한 번에 PRUNE_BATCH건.
 async function pruneOld(db: Db, nowMs: number): Promise<number> {
-  const cutoff = new Date(nowMs - OLD_DAYS * 86400000).toISOString();
-  const old = await db.get(`app_outside_posts?has_body=is.true&lang=eq.ko&or=(published_at.lt.${encodeURIComponent(cutoff)},and(published_at.is.null,fetched_at.lt.${encodeURIComponent(cutoff)}))&select=id&limit=${PRUNE_BATCH}`);
-  const ids = old.map((r) => r.id).filter((id): id is string => typeof id === "string" && UUID.test(id));
-  if (!ids.length) return 0;
-  await db.send("DELETE", `app_outside_sentences?post_id=in.(${ids.join(",")})`);
-  await db.send("PATCH", `app_outside_posts?id=in.(${ids.join(",")})`, { has_body: false });
-  return ids.length;
-}
-// 공용 글도 같은 규칙(2년 지난 국내 글: 문장 지우고 has_body=false). 실패해도 옛 표 정리는 그대로.
-async function pruneOldShared(db: Db, nowMs: number): Promise<number> {
   const cutoff = new Date(nowMs - OLD_DAYS * 86400000).toISOString();
   const old = await db.get(`app_outside_articles?has_body=is.true&lang=eq.ko&or=(published_at.lt.${encodeURIComponent(cutoff)},and(published_at.is.null,fetched_at.lt.${encodeURIComponent(cutoff)}))&select=id&limit=${PRUNE_BATCH}`);
   const ids = old.map((r) => r.id).filter((id): id is string => typeof id === "string" && UUID.test(id));
@@ -500,7 +439,6 @@ async function pruneOldShared(db: Db, nowMs: number): Promise<number> {
 async function runPlan(db: Db, nowMs: number, log: Log, newsWs: string | null) {
   let pruned = 0;
   try { pruned = await pruneOld(db, nowMs); } catch { log("prune_failed"); }
-  try { await pruneOldShared(db, nowMs); } catch { log("shared_prune_failed"); }
   // NEWS-운영자만(S63-03, _shared/news-access.ts): 'outside' 키 작업공간이 켠 단체만 읽는다(키가 없는 곳의 켬 줄은 지우지 않고 건너뜀).
   const rows = newsWs ? await db.get(`app_outside_sources?enabled=is.true&workspace_id=eq.${newsWs}&select=source_key`) : [];
   const on = new Set(rows.map((r) => r.source_key));
@@ -520,9 +458,9 @@ type RunLimits = { newsWs: string | null; onlyWorkspace?: string; budgetMs?: num
 // onlyWorkspace: 바로 읽기는 요청한 사람 작업공간(서버가 owner로 확인한 값)에만 넣는다. 예약 실행은 켠 작업공간 모두.
 // 이미 들어온 '날짜 모름' 글(published_at 비어 있음) 날짜 채우기(S50-1). 목록에서 날짜가 읽힌 글은 요청 없이, 나머지는 글 쪽을 REDATE_PER_RUN건까지 다시 읽는다.
 // 날짜를 끝내 못 찾는 글이 같은 자리를 막지 않게 한 시간마다 읽을 묶음을 돌린다. 다른 칸(제목·요약·본문)은 건드리지 않고 published_at만, 아직 비어 있는 행에만 쓴다.
-async function redateUndated(db: Db, reader: Reader, source: OutsideSource, workspaces: string[], items: ListItem[], tried: Map<string, string | null>, nowMs: number, startMs: number, budget: number, clock: () => number): Promise<number> {
+async function redateUndated(db: Db, reader: Reader, source: OutsideSource, items: ListItem[], tried: Map<string, string | null>, nowMs: number, startMs: number, budget: number, clock: () => number): Promise<number> {
   if (source.mode === "telegram") return 0;
-  const rows = await db.get(`app_outside_posts?source_key=eq.${source.key}&published_at=is.null&workspace_id=in.(${workspaces.join(",")})&select=url,title&order=fetched_at.desc&limit=120`);
+  const rows = await db.get(`app_outside_articles?source_key=eq.${source.key}&published_at=is.null&select=url,title&order=fetched_at.desc&limit=120`);
   const byUrl = new Map<string, string>();
   for (const r of rows) if (typeof r.url === "string" && !byUrl.has(r.url)) byUrl.set(r.url, typeof r.title === "string" ? r.title : "");
   if (!byUrl.size) return 0;
@@ -534,8 +472,7 @@ async function redateUndated(db: Db, reader: Reader, source: OutsideSource, work
   const pick = rest.slice((Math.floor(nowMs / 3600000) % chunks) * REDATE_PER_RUN).slice(0, REDATE_PER_RUN);
   let n = 0;
   const patch = async (url: string, at: string) => {
-    await db.send("PATCH", `app_outside_posts?source_key=eq.${source.key}&url=eq.${encodeURIComponent(url)}&published_at=is.null&workspace_id=in.(${workspaces.join(",")})`, { published_at: at }, "return=minimal");
-    try { await db.send("PATCH", `app_outside_articles?url=eq.${encodeURIComponent(url)}&published_at=is.null`, { published_at: at }, "return=minimal"); } catch { /* 공용 표 일시 장애 — 다음 실행 */ }
+    await db.send("PATCH", `app_outside_articles?source_key=eq.${source.key}&url=eq.${encodeURIComponent(url)}&published_at=is.null`, { published_at: at }, "return=minimal");
     n++;
   };
   for (const u of fromList) await patch(u, listed.get(u)!);
@@ -574,21 +511,10 @@ export function postBody(source: OutsideSource, it: ListItem, page: { ok: true; 
   return withPageJson(tagEx, page.text, { key: source.key, rule, minChars: MIN_BODY_CHARS });
 }
 
-// 블록 한 줄 넣기(서비스 역할, 칸별 insert grant 안). 카탈로그 extract=false인 단체·2년 지난 글은 넣지 않는다.
-// 실패해도 글 넣기는 그대로 둔다(로그는 단계 코드·단체 키만). 같은 글 줄이 이미 있으면 그대로 둔다(다시 뽑기는 P2c).
-async function saveBody(db: Db, log: Log, source: OutsideSource, ex: Extracted, workspaceId: string, postId: string, nowIso: string) {
-  if (source.extract === false) return;
-  try {
-    await db.send("POST", "app_feed_bodies?on_conflict=outside_post_id", bodyRow(ex, { workspace_id: workspaceId, outside_post_id: postId }, nowIso), "return=minimal,resolution=ignore-duplicates");
-  } catch {
-    log("body_failed", { source: source.key });
-  }
-}
-
 // 다시 뽑기(NEWS-전면개편 P2c, S51-15 — 예약 입구 action=refill, 몸통 {source}): 최근 REFILL_DAYS일 글 가운데 블록 줄이 없거나,
 // 까닭이 timeout(사이트가 잠깐 안 닿음·robots를 못 읽음)이거나, state≠ok이고 규칙 판이 지금 카탈로그 판과 다른 것을 새 것부터 주소 REFILL_PER_SOURCE개까지
 // 글 쪽을 다시 읽어 블록 줄만 고친다(merge, 지우지 않음). 2년 지난 글·텔레그램(목록 글이 본문)·extract=false 단체는 하지 않는다.
-// 문장 표(app_outside_sentences)·요약은 건드리지 않는다(화면 '원문 전체'는 블록 줄을 읽음). 제목은 줄임표로 잘린 것만 글 쪽 제목으로 고친다(S67-19, refillTitle). 못 읽은 줄에도 규칙 이름을 적어 같은 판의 영구 실패를 매번 고르지 않는다.
+// 문장 표·요약은 건드리지 않는다(화면 '원문 전체'는 블록 줄을 읽음). 제목은 줄임표로 잘린 것만 글 쪽 제목으로 고친다(S67-19, refillTitle). 못 읽은 줄에도 규칙 이름을 적어 같은 판의 영구 실패를 매번 고르지 않는다.
 // S61-44(NEWS-원문표기깨짐2 옛 글): state=ok여도 적힌 판(키@판)이 지금 판과 다르면 다시 뽑는다 — 추출·글자 규칙을 고치고 카탈로그 판을 올리면 옛 글도 고쳐진다.
 //   판이 비어 있는(null) ok 줄은 고르지 않는다(판 칸 이전 줄을 한꺼번에 다시 읽지 않게). 옛 ok 줄은 새로 뽑은 것도 ok일 때만 덮는다(못 읽으면 그대로 둠).
 // robots 예외 단체(공공운수노조·노동당): 하루 3번 새 글만 읽는다는 결정(11/01, 부하 최소)은 그대로 두고, 명진 결정 11/13 17:59(A안)에 따라
@@ -619,6 +545,12 @@ export function refillTitle(source: OutsideSource, stored: string, pageHtml: str
 }
 const embedOne = (v: unknown): Record<string, unknown> | null =>
   Array.isArray(v) ? (v[0] as Record<string, unknown> | undefined) ?? null : v && typeof v === "object" ? v as Record<string, unknown> : null;
+// 그 단체의 최근 글 + 본문 블록 줄(다시 뽑기·robots 다시 읽기).
+async function articleRows(db: Db, source: OutsideSource, since: string): Promise<Row[]> {
+  const rows = await db.get(`app_outside_articles?source_key=eq.${source.key}&fetched_at=gte.${encodeURIComponent(since)}` +
+    `&select=id,url,title,published_at,app_outside_article_bodies(state,reason,rule)&order=fetched_at.desc&limit=${REFILL_SCAN}`);
+  return rows.filter((r) => typeof r.url === "string" && typeof r.id === "string" && UUID.test(r.id));
+}
 async function refillSource(db: Db, reader: Reader, log: Log, source: OutsideSource, nowMs: number, startMs: number, clock: () => number, sleep: (ms: number) => Promise<void>) {
   const out = { ok: true as const, source: source.key, status: "ok", done: 0, deferred: 0, remaining: 0 };
   if (source.extract === false) return { ...out, status: "off" };
@@ -629,56 +561,42 @@ async function refillSource(db: Db, reader: Reader, log: Log, source: OutsideSou
   const current = ruleId(source.key, rule);
   const since = new Date(nowMs - REFILL_DAYS * 86400000).toISOString();
   const cutoff = nowMs - OLD_DAYS * 86400000;
-  const rows = await db.get(`app_outside_posts?source_key=eq.${source.key}&fetched_at=gte.${encodeURIComponent(since)}` +
-    `&select=id,workspace_id,url,title,published_at,app_feed_bodies(state,reason,rule)&order=fetched_at.desc&limit=${REFILL_SCAN}`);
-  const byUrl = new Map<string, { id: string; ws: string; title: string; wasOk: boolean }[]>();
-  const over = new Set<string>();
-  for (const r of rows) {
-    if (typeof r.url !== "string" || typeof r.id !== "string" || !UUID.test(r.id) || typeof r.workspace_id !== "string" || !UUID.test(r.workspace_id)) continue;
-    if (typeof r.published_at === "string" && Date.parse(r.published_at) < cutoff) continue;
-    const body = embedOne(r.app_feed_bodies);
+  const todo = (await articleRows(db, source, since)).filter((r) => {
+    if (typeof r.published_at === "string" && Date.parse(r.published_at) < cutoff) return false;
+    const body = embedOne(r.app_outside_article_bodies);
+    if (isHandRow(body)) return false; // 손으로 넣은 본문은 사람 것 — 다시 뽑지 않는다
     // robots 예외 단체는 판이 오른 글만(블록 없음·timeout은 새 글 읽기 몫 — 다시 뽑기로 더 읽지 않음).
-    if (exempt ? !ruleBumped(body, current) : !needsRefill(body, current)) continue;
-    if (!byUrl.has(r.url) && byUrl.size >= cap) { over.add(r.url); continue; }
-    byUrl.set(r.url, [...(byUrl.get(r.url) ?? []), { id: r.id, ws: r.workspace_id, title: typeof r.title === "string" ? r.title : "", wasOk: body?.state === "ok" }]);
-  }
+    return exempt ? ruleBumped(body, current) : needsRefill(body, current);
+  });
+  const over = Math.max(0, todo.length - cap);
   const nowIso = new Date(nowMs).toISOString();
   let read = 0;
-  for (const [url, list] of byUrl) {
+  for (const art of todo.slice(0, cap)) {
+    const url = String(art.url), id = String(art.id), stored = typeof art.title === "string" ? art.title : "";
     if (clock() - startMs > RUN_BUDGET_MS) { out.deferred++; continue; }
     if (!allowedUrl(source, url)) continue; // 카탈로그 허용 주소만 읽는다(저장된 주소라도 다시 확인)
     if (exempt && read > 0) await sleep(ROBOTS_EXEMPT_REFILL_GAP_MS); // 부하 최소: 예외 단체는 요청 사이를 더 띄움
     read++;
     const page = await reader.get(source, url, false);
-    const it: ListItem = { url, title: list[0].title, kind: "statement", published_at: null, author: null, summary: null, content: null };
+    const it: ListItem = { url, title: stored, kind: "statement", published_at: null, author: null, summary: null, content: null };
     let ex = postBody(source, it, page);
     if (!ex.rule) ex = { ...ex, rule: current };
-    // 공용 본문: ok 결과만 새 것으로 고치고, 못 읽은 결과는 블록이 없을 때만(읽힌 본문을 덮지 않음).
-    const art = (await sharedByUrl(db, log, [url])).get(url);
-    if (art) await saveSharedBody(db, log, source, String(art.id), ex, nowIso, ex.state === "ok");
     // 잘린 제목(S67-19): 저장된 제목이 줄임표로 끝나고 글 쪽 제목이 그 앞부분으로 시작하는 더 긴 제목이면 그것으로 고친다(제목만 — 요약·문장은 그대로).
-    const cutOne = list.find((p) => /(…|\.{3})\s*$/.test(p.title));
-    const fixTitle = page.ok && cutOne ? refillTitle(source, cutOne.title, page.text) : null;
+    const fixTitle = page.ok ? refillTitle(source, stored, page.text) : null;
     if (fixTitle) {
-      let fixed = 0;
-      for (const p of list) {
-        if (p.title === fixTitle || !/(…|\.{3})\s*$/.test(p.title)) continue;
-        try { await db.send("PATCH", `app_outside_posts?id=eq.${p.id}`, { title: fixTitle }, "return=minimal"); fixed++; } catch { log("title_failed", { source: source.key }); }
-      }
-      if (fixed) {
-        try { await db.send("PATCH", `app_outside_articles?url=eq.${encodeURIComponent(url)}`, { title: fixTitle }, "return=minimal"); } catch { log("shared_write_failed"); }
-        log("refill_title", { source: source.key, rows: fixed });
-      }
+      try { await db.send("PATCH", `app_outside_articles?id=eq.${id}`, { title: fixTitle }, "return=minimal"); log("refill_title", { source: source.key }); }
+      catch { log("title_failed", { source: source.key }); }
     }
-    for (const p of list) {
-      if (p.wasOk && ex.state !== "ok") { log("refill_kept", { source: source.key }); continue; } // 옛 ok 본문을 실패로 덮지 않음
-      try {
-        await db.send("POST", "app_feed_bodies?on_conflict=outside_post_id", bodyRow(ex, { workspace_id: p.ws, outside_post_id: p.id }, nowIso), "return=minimal,resolution=merge-duplicates");
-      } catch { log("body_failed", { source: source.key }); }
+    // 읽힌 본문은 실패로 덮지 않는다. 또 못 읽은 글에는 새 까닭과 지금 판을 적어(전문 ok 줄은 그대로) 같은 판의 실패를 매번 다시 고르지 않게.
+    const wasOk = embedOne(art.app_outside_article_bodies)?.state === "ok";
+    if (wasOk && ex.state !== "ok") log("refill_kept", { source: source.key });
+    else {
+      await replaceFailedSharedBody(db, log, source, id, ex, nowIso);
+      if (ex.state === "failed") try { await db.send("PATCH", `app_outside_article_bodies?article_id=eq.${id}&state=in.(lead,image_only)&or=(rule.is.null,rule.neq.${HAND_RULE})`, { rule: ex.rule }, "return=minimal"); } catch { log("shared_body_failed", { source: source.key }); }
     }
     out.done++;
   }
-  out.remaining = over.size + out.deferred;
+  out.remaining = over + out.deferred;
   log("refill_done", { source: source.key, done: out.done, deferred: out.deferred, remaining: out.remaining });
   return out;
 }
@@ -738,15 +656,6 @@ async function replaceFailedSharedBody(db: Db, log: Log, source: OutsideSource, 
   try { await db.send("PATCH", `app_outside_article_bodies?article_id=eq.${articleId}&state=eq.failed&or=(rule.is.null,rule.neq.${HAND_RULE})`, { ...bodyCells(ex, nowIso), updated_at: nowIso }, "return=minimal"); }
   catch { log("shared_body_failed", { source: source.key }); }
 }
-// 옛 줄 본문(작업공간마다): 같은 규칙.
-async function replaceFailedOldBody(db: Db, log: Log, source: OutsideSource, ws: string, postId: string, ex: Extracted, nowIso: string) {
-  if (source.extract === false || !UUID.test(ws) || !UUID.test(postId)) return;
-  try {
-    await db.send("POST", "app_feed_bodies?on_conflict=outside_post_id", bodyRow(ex, { workspace_id: ws, outside_post_id: postId }, nowIso),
-      `return=minimal,resolution=${ex.state !== "failed" ? "merge-duplicates" : "ignore-duplicates"}`);
-    if (ex.state === "failed") await db.send("PATCH", `app_feed_bodies?outside_post_id=eq.${postId}&workspace_id=eq.${ws}&state=eq.failed`, bodyCells(ex, nowIso), "return=minimal");
-  } catch { log("body_failed", { source: source.key }); }
-}
 // 글 쪽 한 번(robots.txt 없이) → 본문 결과.
 async function rereadPage(reader: Reader, source: OutsideSource, url: string, title: string): Promise<Extracted> {
   const page = await reader.get(source, url, false, { skipRobots: true });
@@ -759,26 +668,16 @@ export async function retryRobotsBodies(db: Db, reader: Reader, log: Log, source
   if (source.extract === false || source.mode === "telegram" || robotsExempt(source)) return out;
   const since = new Date(nowMs - ROBOTS_RETRY_DAYS * 86400000).toISOString();
   const cutoff = nowMs - OLD_DAYS * 86400000;
-  const rows = await db.get(`app_outside_posts?source_key=eq.${source.key}&fetched_at=gte.${encodeURIComponent(since)}` +
-    `&select=id,workspace_id,url,title,published_at,app_feed_bodies(state,reason,rule)&order=fetched_at.desc&limit=${REFILL_SCAN}`);
-  const byUrl = new Map<string, { id: string; ws: string; title: string }[]>();
-  for (const r of rows) {
-    if (typeof r.url !== "string" || typeof r.id !== "string" || !UUID.test(r.id) || typeof r.workspace_id !== "string" || !UUID.test(r.workspace_id)) continue;
-    if (typeof r.published_at === "string" && Date.parse(r.published_at) < cutoff) continue;
-    if (!isRobotsBody(embedOne(r.app_feed_bodies))) continue;
-    if (!byUrl.has(r.url) && byUrl.size >= ROBOTS_RETRY_PER_RUN) continue;
-    byUrl.set(r.url, [...(byUrl.get(r.url) ?? []), { id: r.id, ws: r.workspace_id, title: typeof r.title === "string" ? r.title : "" }]);
-  }
-  if (!byUrl.size) return out;
+  const todo = (await articleRows(db, source, since)).filter((r) =>
+    !(typeof r.published_at === "string" && Date.parse(r.published_at) < cutoff) && isRobotsBody(embedOne(r.app_outside_article_bodies))).slice(0, ROBOTS_RETRY_PER_RUN);
+  if (!todo.length) return out;
   const nowIso = new Date(nowMs).toISOString();
-  const shared = await sharedByUrl(db, log, [...byUrl.keys()]);
-  for (const [url, list] of byUrl) {
+  for (const art of todo) {
+    const url = String(art.url);
     if (clock() - startMs > budget) { out.deferred++; continue; }
     if (!allowedUrl(source, url)) continue; // 저장된 주소라도 카탈로그 허용 주소만
-    const ex = await rereadPage(reader, source, url, list[0].title);
-    const art = shared.get(url);
-    if (art) await replaceFailedSharedBody(db, log, source, String(art.id), ex, nowIso);
-    for (const p of list) await replaceFailedOldBody(db, log, source, p.ws, p.id, ex, nowIso);
+    const ex = await rereadPage(reader, source, url, typeof art.title === "string" ? art.title : "");
+    await replaceFailedSharedBody(db, log, source, String(art.id), ex, nowIso);
     out.done++;
   }
   log("robots_retry", { source: source.key, done: out.done, deferred: out.deferred });
@@ -816,7 +715,7 @@ async function fillTitles(db: Db, ai: AiDeps, source: OutsideSource, nowMs: numb
   if (!key) return 0;
   const since = new Date(nowMs - TITLE_FILL_DAYS * 86400000).toISOString();
   const rows = (await db.get(`app_outside_articles?source_key=eq.${source.key}&lang=eq.en&title_ko=is.null&fetched_at=gte.${encodeURIComponent(since)}` +
-    `&select=id,url,title&order=fetched_at.desc&limit=${TITLE_FILL_MAX}`))
+    `&select=id,title&order=fetched_at.desc&limit=${TITLE_FILL_MAX}`))
     .filter((r) => typeof r.id === "string" && UUID.test(r.id) && typeof r.title === "string" && r.title.trim() && r.title !== NO_TITLE);
   if (!rows.length) return 0;
   const ko = await googleTitles(ai.doFetch, key, rows.map((r) => String(r.title)), ai.log);
@@ -827,10 +726,6 @@ async function fillTitles(db: Db, ai: AiDeps, source: OutsideSource, nowMs: numb
     if (!t) continue;
     await db.send("PATCH", `app_outside_articles?id=eq.${r.id}&title_ko=is.null`, { title_ko: t }, "return=minimal");
     n++;
-    // 옮기는 동안 남은 작업공간별 옛 표(같은 주소)도 비어 있을 때만.
-    if (typeof r.url === "string") {
-      try { await db.send("PATCH", `app_outside_posts?url=eq.${encodeURIComponent(r.url)}&title_ko=is.null`, { title_ko: t }, "return=minimal"); } catch { ai.log("old_title_write_failed"); }
-    }
   }
   ai.log("titles_filled", { source: source.key, n });
   return n;
@@ -887,44 +782,24 @@ async function runSource(db: Db, reader: Reader, ai: AiDeps, source: OutsideSour
     return { ...out, status: code };
   }
 
-  // 2) 작업공간마다 이미 있는 글 빼기. 단, 이미 들어간 글 가운데 제목이 주소·뜻 없는 한 낱말인 글은 이번에 제목·요약을 다시 채운다
+  // 2) 이미 있는 글 빼기(켠 작업공간이 몇이든 글은 한 벌). 단, 이미 들어간 글 가운데 제목이 주소·뜻 없는 한 낱말인 글은 이번에 제목·요약을 다시 채운다
   //    (OUTSIDE-텔레그램미리보기제목 ③, 11/02). '제목 없음 · 원문 링크'로 남은 글은 텔레그램만 다시 본다(목록 글자만 쓰므로 새 요청 없음).
   //    주소 목록은 HAVE_CHUNK개씩 나눠 묻는다(게시판이 많은 단체 — 요청 주소 길이 상한 안쪽, S52-37).
-  const have: Record<string, unknown>[] = [];
-  for (let i = 0; i < items.length; i += HAVE_CHUNK) {
-    have.push(...await db.get(`app_outside_posts?workspace_id=in.(${workspaces.join(",")})&url=in.${encodeURIComponent(quoteIn(items.slice(i, i + HAVE_CHUNK).map((x) => x.url)))}&select=id,workspace_id,url,title,summary_ko`));
-  }
-  const has = new Set(have.map((r) => `${r.workspace_id} ${r.url}`));
+  const have = await sharedByUrl(db, items.map((x) => x.url));
   //    정돈 전에 들어간 글(꼬리표·단체명·날짜 꼬리가 남은 제목, 100자 넘는 한 덩어리 제목)도 같은 정돈 함수로 다시 맞춘다
   //    (OUTSIDE-노동묶음·정돈 '옛 글 다시 정돈', S50-26): 지금 제목을 정돈 함수에 넣어 달라지면 고칠 글이다. 고친 제목은 정돈 함수의 결과라 다음 실행에는 다시 걸리지 않는다.
   const untidy = (t: string) => t !== NO_TITLE && tidyTitle(t, source.name, { split: source.lang === "ko" }).title !== t;
   const badOld = (t: unknown) => typeof t === "string" && (t === NO_TITLE ? source.mode === "telegram" : !usableTitle(t) || untidy(t));
-  const refill = new Map<string, { id: string; title: string; summary: unknown }[]>();
-  for (const r of have) {
-    if (typeof r.id !== "string" || !badOld(r.title)) continue;
-    const k = String(r.url);
-    refill.set(k, [...(refill.get(k) ?? []), { id: r.id, title: String(r.title), summary: r.summary_ko }]);
-  }
-  const todo = items.map((it) => ({ it, ws: workspaces.filter((w) => !has.has(`${w} ${it.url}`)), again: refill.get(it.url) ?? [] }))
-    .filter((x) => x.ws.length || x.again.length);
-  out.fresh = todo.filter((x) => x.ws.length).length;
+  const todo = items.map((it) => ({ it, again: have.get(it.url) ?? null })).filter((x) => !x.again || badOld(x.again.title));
+  out.fresh = todo.filter((x) => !x.again).length;
 
   const pageTried = new Map<string, string | null>(); // 이번 실행에서 글 쪽을 읽은 글 → 찾은 게시 날짜
-  // 공용 글(E1b): 새로 넣을 글 주소의 공용 글을 한 번에 찾는다.
-  const shared = await sharedByUrl(db, ai.log, todo.filter((x) => x.ws.length).map((x) => x.it.url));
-  // 3) 새 글마다 글 페이지 1번 + AI 1번 → 필요한 작업공간마다 넣기.
+  // 3) 새 글마다 글 페이지 1번 + AI 1번.
   const cutoff = nowMs - OLD_DAYS * 86400000;
-  for (const [n, { it, ws, again }] of todo.entries()) {
+  for (const [n, { it, again }] of todo.entries()) {
     if (n >= maxNew || clock() - startMs > budget) { out.deferred = todo.length - n; break; }
-    // 같은 주소 공용 글이 이미 있으면 글 쪽·AI 없이 옮겨 적기만(제목 다시 채우기가 걸린 글은 아래 흐름으로).
-    const art = shared.get(it.url);
-    if (art && ws.length && !again.length) {
-      const pub = typeof art.published_at === "string" ? art.published_at : null;
-      out.inserted += await copyShared(db, ai.log, source, art, ws, !(pub !== null && Date.parse(pub) < cutoff), nowIso);
-      continue;
-    }
     // 본문: 피드 본문(200자 이상)이 있으면 그것, 없으면 글 페이지 1번 읽어 본문 칸을 뽑는다(국내·외국 같음 — 외국 글은 본문을 AI 재료로만 쓰고 버림).
-    // 본문(NEWS-전면개편 P2b): 공용 추출기 한 번 → 화면 블록(app_feed_bodies)·문장 표·AI 재료가 같은 결과를 쓴다.
+    // 본문(NEWS-전면개편 P2b): 공용 추출기 한 번 → 화면 블록·문장 표·AI 재료가 같은 결과를 쓴다.
     // 피드 본문(200자 이상)·텔레그램 글은 글 쪽을 읽지 않고 그것으로, 아니면 글 쪽 1번(국내·외국 같음).
     let ex: Extracted;
     let pageText = "";
@@ -961,32 +836,25 @@ async function runSource(db: Db, reader: Reader, ai: AiDeps, source: OutsideSour
       title = alt && usableTitle(alt) && alt.replace(/\s+/g, "") !== source.name.replace(/\s+/g, "") ? alt : isUrlTitle(title) ? NO_TITLE : title;
     }
     // 이미 들어간 글 다시 채우기: 더 나은 제목이 나왔을 때만 제목(+ 비어 있던 요약)만 고친다. 본문 문장·다른 칸은 건드리지 않는다.
-    if (again.length && usableTitle(title)) {
-      const needSummary = again.some((a) => a.summary == null);
-      const fresh = needSummary && body && source.lang === "ko" ? tidySummary(readKoSummary(await askAi(ai, "outside_ko_summary", KO_SUMMARY_INSTRUCTIONS,
+    if (again) {
+      if (!usableTitle(title)) continue;
+      const fresh = again.summary_ko == null && body && source.lang === "ko" ? tidySummary(readKoSummary(await askAi(ai, "outside_ko_summary", KO_SUMMARY_INSTRUCTIONS,
         `단체: ${source.name}\n제목: ${title}${subtitle ? `\n부제: ${subtitle}` : ""}\n\n본문:\n${cut(body, AI_MATERIAL_CHARS)}`, KO_SUMMARY_SCHEMA, 300))) : null;
-      for (const a of again) {
-        const patch = a.summary == null && fresh ? { title, summary_ko: fresh } : a.title !== title ? { title } : null;
-        if (!patch) continue; // 다시 맞춰도 같은 제목이면 고치지 않는다(헛 쓰기·헛 건수 없음)
-        await db.send("PATCH", `app_outside_posts?id=eq.${a.id}`, patch);
-        out.refilled++;
-      }
-      // 공용 글도 같은 제목으로(요약은 비어 있을 때만).
-      try {
-        await db.send("PATCH", `app_outside_articles?url=eq.${encodeURIComponent(it.url)}`, { title }, "return=minimal");
-        if (fresh) await db.send("PATCH", `app_outside_articles?url=eq.${encodeURIComponent(it.url)}&summary_ko=is.null`, { summary_ko: fresh }, "return=minimal");
-      } catch { ai.log("shared_write_failed"); }
+      const patch = fresh ? { title, summary_ko: fresh } : again.title !== title ? { title } : null;
+      if (!patch) continue; // 다시 맞춰도 같은 제목이면 고치지 않는다(헛 쓰기·헛 건수 없음)
+      await db.send("PATCH", `app_outside_articles?id=eq.${again.id}`, patch, "return=minimal");
+      out.refilled++;
+      continue;
     }
-    if (!ws.length) continue;
-    const rows: Record<string, unknown>[] = [];
+    let post: Row, sentences: string[] = [];
+    const old = published !== null && Date.parse(published) < cutoff;
     if (source.lang === "ko") {
       // 글 쪽은 읽었는데 본문 칸이 없으면 제목만 넣는다(요약 줄 비움 — AI에 빈 본문을 보내 '요약할 수 없음'을 받지 않는다).
       if (!body && !pageRead) { out.skipped++; continue; }
-      const old = published !== null && Date.parse(published) < cutoff;
-      const sentences = old || !body ? [] : splitSentences(body);
+      sentences = old || !body ? [] : splitSentences(body);
       const summary = body ? tidySummary(readKoSummary(await askAi(ai, "outside_ko_summary", KO_SUMMARY_INSTRUCTIONS,
         `단체: ${source.name}\n제목: ${title}${subtitle ? `\n부제: ${subtitle}` : ""}\n\n본문:\n${cut(body, AI_MATERIAL_CHARS)}`, KO_SUMMARY_SCHEMA, 300))) : null;
-      for (const w of ws) rows.push({ workspace_id: w, source_key: source.key, kind: it.kind, lang: "ko", title, author: it.author, url: it.url, published_at: published, summary_ko: summary, has_body: sentences.length > 0, _sentences: sentences, _saveBody: !old });
+      post = { source_key: source.key, kind: it.kind, lang: "ko", title, author: it.author, url: it.url, published_at: published, summary_ko: summary, has_body: sentences.length > 0 };
     } else {
       // 재료: 본문(피드 또는 글 쪽 앞부분) → 없으면 피드 본문·소개 글. 하나도 없으면 제목만 넣는다(요약 줄 비움).
       const material = cut(body || it.content || it.summary || "", AI_MATERIAL_CHARS);
@@ -994,38 +862,16 @@ async function runSource(db: Db, reader: Reader, ai: AiDeps, source: OutsideSour
         ? readEnIntro(await askAi(ai, "outside_en_intro", EN_INSTRUCTIONS, `Title: ${title}\n\n${material}`, EN_SCHEMA, 1200), material)
         : { title_ko: null, summary_ko: null, key_sentences: [] };
       if (!intro) { out.skipped++; continue; } // AI가 없거나 답 모양이 틀림 — 넣지 않고 다음 실행에 다시 본다.
-      for (const w of ws) rows.push({ workspace_id: w, source_key: source.key, kind: "article", lang: "en", title, title_ko: intro.title_ko, author: it.author, url: it.url, published_at: published, summary_ko: intro.summary_ko, key_sentences: intro.key_sentences, has_body: false, _sentences: [], _saveBody: !(published !== null && Date.parse(published) < cutoff) });
+      post = { source_key: source.key, kind: "article", lang: "en", title, title_ko: intro.title_ko, author: it.author, url: it.url, published_at: published, summary_ko: intro.summary_ko, key_sentences: intro.key_sentences, has_body: false };
     }
-    // 공용 글 한 줄(글마다 한 번 — 위 AI 결과 그대로), 공용 문장·본문 블록.
-    let artId: string | null = null;
-    if (rows.length) {
-      const { _sentences: sents, _saveBody: keepBody, workspace_id: _ws, ...first } = rows[0] as Record<string, unknown> & { _sentences: string[]; _saveBody: boolean };
-      const got = await insertShared(db, ai.log, first);
-      artId = got?.id ?? null;
-      if (got?.fresh) {
-        await saveSharedSentences(db, ai.log, got.id, sents);
-        if (keepBody) await saveSharedBody(db, ai.log, source, got.id, ex, nowIso);
-      }
-    }
-    for (const row of rows) {
-      const { _sentences, _saveBody, ...post } = row as Record<string, unknown> & { _sentences: string[]; _saveBody: boolean };
-      const made = await db.send("POST", "app_outside_posts?on_conflict=workspace_id,url&select=id,workspace_id", post, "return=representation,resolution=ignore-duplicates");
-      const id = made[0]?.id;
-      if (typeof id !== "string") continue; // 그 사이 다른 실행이 넣음
-      out.inserted++;
-      if (artId) await mapOld(db, ai.log, id, String(post.workspace_id), artId);
-      if (_saveBody) await saveBody(db, ai.log, source, ex, String(post.workspace_id), id, nowIso);
-      if (_sentences.length) {
-        try {
-          await db.send("POST", "app_outside_sentences", _sentences.map((text, idx) => ({ post_id: id, workspace_id: post.workspace_id, lang: "ko", idx, text })), "return=minimal");
-        } catch {
-          ai.log("sentences_failed", { source: source.key });
-          await db.send("PATCH", `app_outside_posts?id=eq.${id}`, { has_body: false });
-        }
-      }
-    }
+    // 공용 글 한 줄 → 문장·본문 블록.
+    const artId = await insertShared(db, post);
+    if (!artId) continue; // 그 사이 다른 실행이 넣음
+    out.inserted++;
+    await saveSharedSentences(db, ai.log, artId, sentences);
+    if (!old) await saveSharedBody(db, ai.log, source, artId, ex, nowIso);
   }
-  try { out.redated = await redateUndated(db, reader, source, workspaces, items, pageTried, nowMs, startMs, budget, clock); } catch { ai.log("redate_failed", { source: source.key }); }
+  try { out.redated = await redateUndated(db, reader, source, items, pageTried, nowMs, startMs, budget, clock); } catch { ai.log("redate_failed", { source: source.key }); }
   // S68-43: 예약 실행이면 robots 때문에 원문이 빈 지난 글을 몇 개 다시 읽는다(화면 바로 읽기에서는 하지 않음).
   if (!limits.onlyWorkspace) {
     try { await retryRobotsBodies(db, reader, ai.log, source, nowMs, startMs, clock, budget); } catch { ai.log("robots_retry_failed", { source: source.key }); }
@@ -1192,10 +1038,6 @@ export function createOutsideFeedHandler(deps: OutsideFeedDeps) {
           return json({ ok: true, status: "ok" });
         }
         await replaceFailedSharedBody(db, log, source, artId, ex, nowIso);
-        // 옮기는 동안: 누른 사람 작업공간의 같은 주소 옛 줄(있으면)에도 같은 결과. 다른 작업공간 줄은 읽지 않는다(예약 다시 읽기가 맡음).
-        const olds = (await db.get(`app_outside_posts?workspace_id=eq.${ws}&url=eq.${encodeURIComponent(art.url)}&select=id&limit=2`))
-          .filter((p) => typeof p.id === "string" && UUID.test(p.id));
-        for (const o of olds) await replaceFailedOldBody(db, log, source, ws, String(o.id), ex, nowIso);
         log("reread_done", { source: source.key, state: ex.state, reason: ex.reason ?? "" });
         return json({ ok: true, status: ex.state === "failed" ? (ex.reason ?? "failed") : "ok" });
       }
@@ -1222,7 +1064,7 @@ export function createOutsideFeedHandler(deps: OutsideFeedDeps) {
       }
       if (action === "translate") {
         // [번역](S52-36): 영어 소식 하나(글 id만 받음, 주소·작업공간 값 없음). 본문 번역이 이미 있으면 저장본(다시 부르지 않음).
-        // NEWS-모두에게열기 E3: id는 공용 글 id(옮기는 동안 자기 옛 줄 id도). 공용 글은 그 사람 로그인(RLS)으로 읽고(_shared/shared-article.ts —
+        // NEWS-모두에게열기 E3: id는 공용 글 id(노트·밑줄에 남은 자기 옛 id도 — 지도 함수가 바꿈). 공용 글은 그 사람 로그인(RLS)으로 읽고(_shared/shared-article.ts —
         // 가입자·차단 명단 아님), 번역은 공용 글에 한 번 저장한다(글마다 1번). 하루 한도·AI 사용량은 누른 사람 작업공간.
         if (!exactKeys(b, ["id"]) || typeof b.id !== "string" || !UUID.test(b.id)) throw new Fail(400, "INVALID_BODY");
         const ws = who.workspaceId;
@@ -1231,25 +1073,10 @@ export function createOutsideFeedHandler(deps: OutsideFeedDeps) {
         try { art = await readSharedArticle("outside", reads, b.id, SHARED_SELECT); } catch { throw new Fail(503, "STORE_UNAVAILABLE"); }
         if (!art || typeof art.url !== "string") throw new Fail(404, "NOT_FOUND");
         const artId = String(art.id);
-        // 옮기는 동안: 누른 사람 작업공간의 같은 주소 옛 줄(있으면)에도 같은 번역을 적는다. 다른 작업공간 줄은 읽지 않는다.
-        const olds = (await db.get(`app_outside_posts?workspace_id=eq.${ws}&url=eq.${encodeURIComponent(art.url)}&select=id,title_ko,body_ko&limit=2`))
-          .filter((p) => typeof p.id === "string" && UUID.test(p.id));
-        const copyOld = async (bodyKo: string, titleKo: unknown) => {
-          for (const o of olds) {
-            if (typeof o.body_ko === "string" && o.body_ko) continue;
-            const copy: Record<string, unknown> = { body_ko: bodyKo };
-            if (!(typeof o.title_ko === "string" && o.title_ko) && typeof titleKo === "string" && titleKo) copy.title_ko = titleKo;
-            try { await db.send("PATCH", `app_outside_posts?id=eq.${o.id}&workspace_id=eq.${ws}&body_ko=is.null`, copy, "return=minimal"); } catch { log("old_write_failed"); }
-          }
-        };
-        if (typeof art.body_ko === "string" && art.body_ko) {
-          await copyOld(art.body_ko, art.title_ko);
-          return json({ ok: true, status: "stored" });
-        }
+        if (typeof art.body_ko === "string" && art.body_ko) return json({ ok: true, status: "stored" });
         if (art.lang !== "en") throw new Fail(409, "NOT_FOREIGN");
-        // 재료: 공용 본문 블록. 없으면(옮기는 중) 내 옛 줄의 본문 블록.
-        let blocks: unknown = (await db.get(`app_outside_article_bodies?article_id=eq.${artId}&select=blocks&limit=1`))[0]?.blocks;
-        if (!blocksText(blocks) && olds[0]) blocks = (await db.get(`app_feed_bodies?outside_post_id=eq.${olds[0].id}&workspace_id=eq.${ws}&select=blocks&limit=1`))[0]?.blocks;
+        // 재료: 공용 본문 블록.
+        const blocks: unknown = (await db.get(`app_outside_article_bodies?article_id=eq.${artId}&select=blocks&limit=1`))[0]?.blocks;
         const text = blocksText(blocks);
         if (!text) throw new Fail(409, "NOTHING_TO_TRANSLATE");
         const google = googleKeyFrom(deps.env);
@@ -1278,7 +1105,6 @@ export function createOutsideFeedHandler(deps: OutsideFeedDeps) {
         const patch: Record<string, unknown> = { body_ko: got.tr.body_ko };
         if (!hadTitle && got.tr.title_ko) patch.title_ko = got.tr.title_ko;
         await db.send("PATCH", `app_outside_articles?id=eq.${artId}&lang=eq.en&body_ko=is.null`, patch, "return=minimal");
-        await copyOld(got.tr.body_ko, patch.title_ko ?? art.title_ko);
         return json({ ok: true, status: "translated", engine: got.engine });
       }
       // expand: 찾는 말 하나 → 비슷한 말 3~6개(설계 3.3). 1~100자, 사람마다 하루 EXPAND_DAILY_PER_USER번.

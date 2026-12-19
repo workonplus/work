@@ -119,7 +119,7 @@ export function sendDone(tasks, day) {
 export const LIMIT_NOTE = Object.freeze({monthly_limit:'이번 달 AI 한도에 닿았어요.', daily_limit:'오늘 AI 횟수를 다 썼어요.', ai_monthly_cap:'이번 달 AI 사용 한도(3,000원)를 다 썼어요. 다음 달 1일에 다시 쓸 수 있어요.'});
 export const limitNote = code => LIMIT_NOTE[code] || '';
 // ---- HOME-읽을글밀기(2026-11-11 명진 요청): 숨기거나 보관한 글은 홈 '읽을 만한 글'에서 뺀다 ----
-// 읽을 글의 id는 뉴스 기사(app_news_items) id다. 처리 표시는 홈에 따로 두지 않고 News와 같은 뉴스 줄의 표시를 그대로 본다:
+// 읽을 글의 id는 뉴스 기사(app_news_articles, 전에 고른 것은 옛 줄) id다. 처리 표시는 홈에 따로 두지 않고 News와 같은 뉴스 줄의 표시를 그대로 본다:
 // 숨김 = hidden_at, 보관 = starred_at(뉴스에서 보관은 별표). 그래서 News에서 숨기거나 보관해도 홈에서 빠지고, 다른 기기에서도 같다.
 export const READS_DONE_NOTE = '다 읽었어요';
 const NEWS_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
