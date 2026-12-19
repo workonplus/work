@@ -81,10 +81,10 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/basket-files', r => {
       const req = r.request();
       if (req.method() === 'GET') return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
-      const id = (req.postDataBuffer()?.toString('latin1') || '').match(/name="note_id"\r\n\r\n([0-9a-f-]+)/)?.[1], row = s.notes.find(n => n.id === id);
+      const sent = req.postDataBuffer()?.toString('latin1') || '', id = sent.match(/name="note_id"\r\n\r\n([0-9a-f-]+)/)?.[1], row = s.notes.find(n => n.id === id);
       if (!row) return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
       s.uploads++; if (failed('upload')) return json(r, { error: 'x', code: 'x' }, 500);
-      const form = req.postDataBuffer().toString('latin1'), taken = form.match(/name="taken_at"\r\n\r\n([^\r]+)/)?.[1], name = form.match(/name="file"; filename="([^"]+)"/)?.[1] || 'n.jpg';
+      const taken = sent.match(/name="taken_at"\r\n\r\n([^\r]+)/)?.[1], name = sent.match(/name="file"; filename="([^"]+)"/)?.[1] || 'n.jpg';
       const file = `up${s.uploads}`; row.attachments = [...row.attachments, { drive_file_id: file, file_name: name, mime_type: 'image/jpeg', size: 10, ...(taken ? { taken_at: taken } : {}) }]; row.updated_at = stamp();
       return json(r, { ok: true, note_id: id, attachments: row.attachments, added: [file] });
     });

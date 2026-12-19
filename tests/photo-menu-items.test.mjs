@@ -13,7 +13,8 @@ test('이름은 하나: 일기에 넣기, 좁은 칸 앞부분은 같은 이름�
   assert.equal(Object.values(PHOTO_ACT_TEXT).includes('업데이트로 보내기'), false);
   assert.equal(PHOTO_ACT_TEXT.diary, '하루 기록으로');
   for (const id of Object.keys(PHOTO_ACT_SHORT)) assert.ok(PHOTO_ACT_TEXT[id].startsWith(PHOTO_ACT_SHORT[id]), id);
-  assert.deepEqual(SEND_ROWS, ['diary']);
+  assert.deepEqual(SEND_ROWS, ['diary', 'plant']);
+  assert.equal(PHOTO_ACT_TEXT.plant, '식물에 넣기');
   for (const k of ['basketBusy', 'basketDone', 'basketFail', 'basketOpen']) assert.equal(SEND_NOTE[k], undefined, k);
   // 공유 메뉴 글자는 공용 목록 그대로.
   for (const id of Object.keys(SHARE_ROW_TEXT)) assert.equal(SHARE_ROW_TEXT[id], PHOTO_ACT_TEXT[id], id);
@@ -22,15 +23,24 @@ test('이름은 하나: 일기에 넣기, 좁은 칸 앞부분은 같은 이름�
 });
 
 test('공유 메뉴 줄 순서 = 항목 표(viewerShare), 보내기 줄 순서는 어느 메뉴든 같다', () => {
-  assert.deepEqual(shareRows({native:true, diary:true}), PHOTO_MENUS.viewerShare);
-  assert.deepEqual(shareRows({count:2, native:true, diary:true}), PHOTO_MENUS.viewerShare.filter(id => id !== 'copy'));
-  assert.deepEqual(shareRows({video:true, native:true, diary:true}), ['download', 'native']);
+  assert.deepEqual(shareRows({native:true, diary:true, plant:true}), PHOTO_MENUS.viewerShare);
+  assert.deepEqual(shareRows({count:2, native:true, diary:true, plant:true}), PHOTO_MENUS.viewerShare.filter(id => id !== 'copy'));
+  assert.deepEqual(shareRows({video:true, native:true, diary:true, plant:true}), ['download', 'native']);
   // 일기를 주지 않는 화면은 보내기 줄 없음(옛 '업데이트로 보내기'만 남던 자리).
   assert.deepEqual(shareRows({native:true}), ['copy', 'download', 'native']);
   for (const menu of Object.values(PHOTO_MENUS)) assert.equal(menu.includes('basket'), false);
   for (const menu of Object.values(PHOTO_BAR_MENUS)) for (const items of Object.values(menu)) assert.equal(items.includes('basket'), false);
   for (const menu of Object.values(PHOTO_MENUS)) if (menu.some(id => SEND_ROWS.includes(id))) assert.deepEqual(menu.filter(id => SEND_ROWS.includes(id)), SEND_ROWS);
   for (const menu of Object.values(PHOTO_BAR_MENUS)) for (const items of Object.values(menu)) if (items.some(id => SEND_ROWS.includes(id))) assert.deepEqual(items.filter(id => SEND_ROWS.includes(id)), SEND_ROWS);
+});
+
+test('PLANTPICK: 식물에 넣기는 크게 보기·고르기·사진 메뉴가 같은 판(photo-plant.js)을 부르고, 부르는 쪽이 준 것만 보인다', () => {
+  const photos = read('app/photos.js');
+  assert.deepEqual(shareRows({plant:true}), ['copy', 'plant', 'download']);
+  assert.match(photos, /plant:\(item, trigger\) => toPlant\(\[item\], trigger\)/);
+  assert.match(photos, /plant:\(\) => toPlant\(list, trigger, \{fromPick:true\}\)/);
+  assert.match(photos, /data-pm-plant/);
+  assert.equal((photos.match(/openPlantPick\(/g) || []).length, 1);
 });
 
 test('알림 한 줄: 11.3 일기에 넣었어요', () => {
@@ -40,7 +50,7 @@ test('알림 한 줄: 11.3 일기에 넣었어요', () => {
 });
 
 test('보낸 뒤 고르기 풀기 규칙: 보내기·옮기기는 성공하면 풀고, 실패·별표·받기는 고른 채', () => {
-  for (const act of ['diary', 'move', 'album', 'delete']) { assert.equal(releaseAfter(act, true), true, act); assert.equal(releaseAfter(act, false), false, act); }
+  for (const act of ['diary', 'plant', 'move', 'album', 'delete']) { assert.equal(releaseAfter(act, true), true, act); assert.equal(releaseAfter(act, false), false, act); }
   for (const act of ['star', 'download', 'share', 'basket']) assert.equal(releaseAfter(act, true), false, act);
 });
 
@@ -88,8 +98,8 @@ test('아래 줄은 다섯 칸까지: 고르기 줄·크게 보기 줄 모두, �
   for (const id of ['star', 'delete', 'down', 'diary', 'move', 'tag', 'untag', 'restore', 'rename', 'info']) assert.ok(inSelect.has(id), `고르기에 ${id}`);
   assert.equal(inView.has('basket') || inSelect.has('basket'), false);
   // 공유 ▾ 안: 크게 보기 = 사진 복사·일기·받기·다른 앱, 고르기 = 복사 빼고 같은 순서.
-  assert.deepEqual([...PHOTO_BAR_MENUS.viewBar.share], ['copy', 'diary', 'down', 'native']);
-  assert.deepEqual([...PHOTO_BAR_MENUS.selectBar.share], ['diary', 'down', 'native']);
+  assert.deepEqual([...PHOTO_BAR_MENUS.viewBar.share], ['copy', 'diary', 'plant', 'down', 'native']);
+  assert.deepEqual([...PHOTO_BAR_MENUS.selectBar.share], ['diary', 'plant', 'down', 'native']);
   // S71-62 PHOTO-설명: [수정 ▾] 끝에 '설명', 고르기 [메뉴] 끝에 '설명 붙이기'(같은 칸 재사용).
   assert.deepEqual([...PHOTO_BAR_MENUS.viewBar.edit], ['edit', 'info', 'desc']);
   assert.equal(PHOTO_BAR_MENUS.selectBar.more.at(-1), 'descAdd');
