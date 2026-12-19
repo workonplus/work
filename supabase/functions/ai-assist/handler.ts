@@ -186,8 +186,9 @@ import {
   parseShareBody, parseShareDraft, shareMaterial, shareSources, SHARE_DRAFT_INSTRUCTIONS, SHARE_DRAFT_SCHEMA, SHARE_LIMITS, type ShareInput, type ShareRow,
 } from "./share-draft.ts";
 import {
-  REVIEW_REPORT_BODY_BYTES, REVIEW_REPORT_INSTRUCTIONS, REVIEW_REPORT_LIMITS, REVIEW_REPORT_MAX_OUTPUT_TOKENS, REVIEW_REPORT_SCHEMA,
-  parseReviewReport, parseReviewReportRequest, reviewLanes, reviewMaterial, type ReviewRecord, type ReviewReportRequest,
+  calendarFill, numberFacts, parseReviewFacts, parseReviewReport, parseReviewReportRequest, recordAsks, reviewLanes, reviewMaterial, writeMaterial,
+  type ReviewOrg, type ReviewRecord, type ReviewReportRequest, type ReviewStage, type WeekFacts,
+  REVIEW_FACTS_INSTRUCTIONS, REVIEW_FACTS_SCHEMA, REVIEW_REPORT_BODY_BYTES, REVIEW_REPORT_LIMITS, REVIEW_WRITE_INSTRUCTIONS, REVIEW_WRITE_SCHEMA,
 } from "./review-report.ts";
 
 export type Env = (name: string) => string | undefined;
@@ -3527,7 +3528,7 @@ async function reviewRunsToday(ctx: Ctx, today: string): Promise<number> {
     return sum + (runs?.day === today ? tokenCount(runs.n) : 0);
   }, 0);
 }
-async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ records: ReviewRecord[]; partial: boolean }> {
+async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ records: ReviewRecord[]; orgs: ReviewOrg[]; stages: ReviewStage[]; partial: boolean }> {
   const { laneFrom, to, from } = input.period, end = addDays(to, 1), ws = encodeURIComponent(ctx.workspaceId);
   const iso = (day: string) => encodeURIComponent(seoulMidnight(day));
   const mine = (r: Record<string, unknown>) => String(r.workspace_id).toLowerCase() === ctx.workspaceId;
@@ -3535,11 +3536,17 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
   const soft = (path: string) => softList(ctx, path, flags);
   const records: ReviewRecord[] = [];
   const [orgRows, spaceRows, diary] = await Promise.all([
-    readList(ctx, `app_suborganizations?workspace_id=eq.${ws}&select=id,workspace_id,name&order=id.asc&limit=500`),
+    readList(ctx, `app_suborganizations?workspace_id=eq.${ws}&select=id,workspace_id,name,aliases&order=id.asc&limit=500`),
     readList(ctx, `app_spaces?workspace_id=eq.${ws}&select=id,workspace_id,name&order=id.asc&limit=500`),
     input.diary ? readList(ctx, `app_notes?workspace_id=eq.${ws}&kind=eq.diary&journal_day=gte.${from}&journal_day=lte.${to}&select=workspace_id,kind,journal_day,raw_text&order=journal_day.asc&limit=40`) : Promise.resolve([]),
   ]);
   const nameMap = (rows: Record<string, unknown>[]) => new Map(rows.filter((o) => mine(o) && isUuid(o.id) && typeof o.name === "string" && o.name.trim()).map((o) => [String(o.id).toLowerCase(), String(o.name).trim()]));
+  // 화면 이름은 다른 이름(aliases) 중 가장 짧은 것(app/feed-model.mjs orgShort와 같은 규칙). 없으면 정식 이름.
+  const named: ReviewOrg[] = orgRows.filter((o) => mine(o) && typeof o.name === "string" && o.name.trim()).map((o) => {
+    const name = String(o.name).trim(), also = (Array.isArray(o.aliases) ? o.aliases : []).filter((a): a is string => typeof a === "string").map((a) => a.replace(/\s+/g, " ").trim()).filter((a) => chars(a) >= 2);
+    const short = [...also].sort((a, b) => chars(a) - chars(b))[0];
+    return { name, short: short && chars(short) < chars(name) ? short : name, names: [name, ...also] };
+  });
   const orgs = nameMap(orgRows), projects = nameMap(spaceRows);
   for (const r of diary) {
     if (mine(r) && r.kind === "diary" && typeof r.journal_day === "string" && typeof r.raw_text === "string" && r.raw_text.trim()) records.push({ kind: "diary", day: r.journal_day, name: "", text: r.raw_text });
@@ -3548,8 +3555,11 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
   // 사업 보고는 글이 길 수 있어 이레씩 나눠 읽는다(한 번에 읽는 양의 상한에 걸려 통째로 빠지지 않게).
   const slices: [string, string][] = [];
   for (let d = laneFrom; d < end; d = addDays(d, 7)) slices.push([d, addDays(d, 7) < end ? addDays(d, 7) : end]);
-  const [orgNews, progress, meetings] = await Promise.all([
+  const [orgNews, stageRows, stageKinds, progress, meetings] = await Promise.all([
     Promise.all(chunked([...orgs.keys()]).map((ids) => soft(`app_suborganization_updates?organization_id=in.(${ids})&occurred_at=gte.${iso(laneFrom)}&occurred_at=lt.${iso(end)}&select=id,organization_id,occurred_at,raw_text,detail_text&order=occurred_at.asc&limit=500`))),
+    // 조직마다 사용자가 관리하는 단계(조직 상세 '지금')와 날짜. 표가 없는 작업공간은 빈 목록.
+    Promise.all(chunked([...orgs.keys()]).map((ids) => soft(`app_suborganization_dispute_stages?organization_id=in.(${ids})&stage_date=gte.${addDays(laneFrom, -31)}&stage_date=lt.${end}&select=id,organization_id,stage_id,stage_name,stage_date,end_date&order=stage_date.asc&limit=500`))),
+    soft(`app_dispute_stages?workspace_id=eq.${ws}&select=id,workspace_id,is_ending&limit=200`),
     Promise.all(chunked([...projects.keys()]).map((ids) => soft(`app_project_progress_updates?project_id=in.(${ids})&effective_on=gte.${laneFrom}&effective_on=lt.${end}&select=id,project_id,summary,effective_on&order=effective_on.asc&limit=500`))),
     Promise.all(slices.map(([a, b]) => soft(`app_meetings?workspace_id=eq.${ws}&meeting_at=gte.${iso(a)}&meeting_at=lt.${iso(b)}&deleted_at=is.null&select=id,workspace_id,title,series_name,round_no,meeting_at,transcript_text,decisions,project_id&order=meeting_at.asc&limit=60`))),
   ]);
@@ -3557,6 +3567,11 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
     const name = orgs.get(String(u.organization_id).toLowerCase()), at = timeOf(u.occurred_at);
     const text = [u.raw_text, u.detail_text].filter((v) => typeof v === "string" && v.trim()).join("\n");
     if (name && Number.isFinite(at) && text) records.push({ kind: "org", day: kstDay(at), name, lane: name, text });
+  }
+  const endings = new Set(stageKinds.filter((k) => mine(k) && k.is_ending === true).map((k) => String(k.id).toLowerCase())), stages: ReviewStage[] = [];
+  for (const g of stageRows.flat()) {
+    const lane = orgs.get(String(g.organization_id).toLowerCase()), day = String(g.stage_date ?? ""), last = String(g.end_date ?? "");
+    if (lane && typeof g.stage_name === "string" && DAY_RE.test(day)) stages.push({ lane, name: g.stage_name.trim(), day, to: DAY_RE.test(last) && last > day ? last : day, ending: endings.has(String(g.stage_id ?? "").toLowerCase()) });
   }
   for (const u of progress.flat()) {
     const name = projects.get(String(u.project_id).toLowerCase());
@@ -3573,21 +3588,23 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
     if (title || body) records.push({ kind: "meeting", day: kstDay(at), name: title, text: [...body].slice(0, 4000).join(""), ...(lane ? { lane } : {}) });
   }
   records.sort((a, b) => a.day.localeCompare(b.day));
-  return { records, partial: flags.partial };
+  return { records, orgs: named, stages, partial: flags.partial };
 }
 async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDeps): Promise<Response> {
-  const started = deps.now(), today = kstDay(started), { period } = input;
+  const started = deps.now(), today = kstDay(started), { period } = input, month = period.unit === "month";
   if (period.from > today) throw new Fail(400, "invalid_request");
-  const { records, partial } = await loadReviewRecords(ctx, input);
-  const lanes = reviewLanes(period, records, input.events, today);
-  const material = reviewMaterial(period, records, input.events, lanes, today);
-  const { asks, ...drawn } = lanes;
+  const { records, orgs, stages, partial } = await loadReviewRecords(ctx, input);
+  const lanes = reviewLanes(period, records, input.events, today, orgs, stages);
+  const material = reviewMaterial(period, records, input.events, today), check = { period, today, lanes, material };
+  const fill = calendarFill(period, records, input.events, lanes, today, orgs), missing = recordAsks(period, records, input.events, today);
+  const { asks, told: _told, ...drawn } = lanes;
   const reply = (extra: Record<string, unknown>) => json({ ok: true, kind: "review_report", unit: period.unit, from: period.from, to: period.to, today, lanes: drawn, partial: partial || material.partial, ...extra });
+  // 글을 못 써도 진행 그림·달력 칸·물음(규칙)은 그대로 보낸다.
   const without = (code: string, shown?: string) => {
     deps.log("review_report_no_text", { reason: code });
-    return reply({ report: null, asks: asks.slice(0, period.unit === "month" ? REVIEW_REPORT_LIMITS.asksMonth : REVIEW_REPORT_LIMITS.asksWeek), reason: code, message: shown ?? MESSAGES[code] ?? MESSAGES.internal_error });
+    return reply({ report: null, fill: [...fill.values()], asks: [...asks.slice(0, 1), ...missing, ...asks.slice(1)].slice(0, month ? REVIEW_REPORT_LIMITS.asksMonth : REVIEW_REPORT_LIMITS.asksWeek), reason: code, message: shown ?? MESSAGES[code] ?? MESSAGES.internal_error });
   };
-  if (![...material.days.keys()].some((d) => d <= today)) return without("review_empty");
+  if (!material.weeks.length) return without("review_empty");
   const config = aiConfig(deps.env);
   if (!config) return without("ai_not_configured");
   let budget: Awaited<ReturnType<typeof checkBudget>>;
@@ -3598,28 +3615,42 @@ async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDe
   } catch (e) {
     return e instanceof Fail ? without(e.code, e.shown) : without("usage_unavailable");
   }
-  const result = await callOpenAi({ doFetch: deps.doFetch, sleep: deps.sleep, log: deps.log }, config.key, {
-    model: config.model,
-    store: false,
-    max_output_tokens: REVIEW_REPORT_MAX_OUTPUT_TOKENS,
-    input: [
-      { role: "developer", content: await ownerRoleIn(ctx, REVIEW_REPORT_INSTRUCTIONS) },
-      { role: "user", content: material.text },
-    ],
-    text: { format: { type: "json_schema", name: "review_report", strict: true, schema: REVIEW_REPORT_SCHEMA } },
-  }, REVIEW_REPORT_LIMITS.timeoutMs);
-  const used = result.ok ? result.usage : result.charged ? { input: chars(material.text) * 2, output: REVIEW_REPORT_MAX_OUTPUT_TOKENS } : { input: 0, output: 0 };
-  if (used.input || used.output) {
-    try { await writeUsageAfterAi(ctx, budget, used, config.model, deps.now()); } catch { deps.log("usage_record_failed"); }
-  }
-  if (!result.ok) return without(result.code);
+  // 두 단계(주마다 사실 뽑기 → 한 번 글쓰기)지만 하루 횟수는 만들기 한 번으로 세고, 쓴 토큰과 부른 수는 모두 더해 적는다.
+  const used = { input: 0, output: 0, calls: 0 };
+  const ask = async (name: string, instructions: string, schema: unknown, text: string, tokens: number, timeoutMs: number) => {
+    const result = await callOpenAi({ doFetch: deps.doFetch, sleep: deps.sleep, log: deps.log }, config.key, {
+      model: config.model,
+      store: false,
+      max_output_tokens: tokens,
+      input: [{ role: "developer", content: await ownerRoleIn(ctx, instructions) }, { role: "user", content: text }],
+      text: { format: { type: "json_schema", name, strict: true, schema } },
+    }, timeoutMs);
+    if (result.ok || result.charged) used.calls++;
+    used.input += result.ok ? result.usage.input : result.charged ? chars(text) * 2 : 0;
+    used.output += result.ok ? result.usage.output : result.charged ? tokens : 0;
+    return result;
+  };
+  const closing = async () => { if (used.input || used.output) { try { await writeUsageAfterAi(ctx, budget, used, config.model, deps.now()); } catch { deps.log("usage_record_failed"); } } };
   const diary = new Map(records.filter((r) => r.kind === "diary").map((r) => [r.day, r.text]));
-  const report = parseReviewReport(outputText(result.raw) ?? "", { period, today, lanes, material, diary });
+  // ① 주마다 그 주 재료만 보낸다(다른 주 일이 섞이지 않게). 한 주라도 못 읽으면 반쪽 보고서를 만들지 않고 까닭을 알린다(전에 쓴 글은 화면이 지킨다).
+  let failed = "ai_invalid_response";
+  const weeks = await Promise.all(material.weeks.map(async (w): Promise<WeekFacts | null> => {
+    const result = await ask("review_facts", REVIEW_FACTS_INSTRUCTIONS, REVIEW_FACTS_SCHEMA, w.text, REVIEW_REPORT_LIMITS.factTokens, REVIEW_REPORT_LIMITS.factTimeoutMs);
+    if (!result.ok) { failed = result.code; return null; }
+    return parseReviewFacts(outputText(result.raw) ?? "", w, check, diary);
+  }));
+  const read = weeks.filter((w): w is WeekFacts => !!w);
+  if (read.length < weeks.length) { await closing(); return without(failed); }
+  // ② 검사를 지난 사실만으로 글을 쓴다.
+  const facts = numberFacts(read, check);
+  const result = await ask("review_report", REVIEW_WRITE_INSTRUCTIONS, REVIEW_WRITE_SCHEMA, writeMaterial(facts, check), REVIEW_REPORT_LIMITS.writeTokens, REVIEW_REPORT_LIMITS.writeTimeoutMs);
+  await closing();
+  if (!result.ok) return without(result.code);
+  const report = parseReviewReport(outputText(result.raw) ?? "", { ...check, facts, week: read, source: diary, fill, asks: missing });
   if (!report) return without("ai_invalid_response");
-  const counts = { rows: material.lines, moved: lanes.lanes.length, weeks: report.weeks.length, days: report.days.length, quotes: report.quotes.length, asks: report.asks.length };
-  deps.log("review_report_done", counts);
+  deps.log("review_report_done", { rows: material.lines, facts: facts.length, moved: lanes.lanes.length, weeks: report.weeks.length, days: report.days.length, quotes: report.quotes.length, asks: report.asks.length, titled: report.title ? 1 : 0 });
   const { asks: shown, ...text } = report;
-  return reply({ report: text, asks: shown });
+  return reply({ report: text, fill: [], asks: shown });
 }
 
 // ---- 쓰임: 공유 페이지 AI 초안(share_draft, 원장 빠짐32, share-draft.ts) -------------------------------------------

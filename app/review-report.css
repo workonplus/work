@@ -71,6 +71,8 @@
 #reviewView .rr .rr-day.is-good:not(.has-ph){ background:var(--rr-go); color:var(--kptu-surface); }
 #reviewView .rr .rr-day.is-hard:not(.has-ph){ background:var(--rr-no-soft); }
 #reviewView .rr .rr-day.is-next{ border:1px dashed var(--kptu-border-strong); background:transparent; color:var(--kptu-muted); }
+/* 여러 날 일정: 첫날은 이름, 다음 날부터는 칸 가운데를 잇는 띠 */
+#reviewView .rr .rr-day.is-cont::after{ content:""; position:absolute; left:0; right:0; bottom:8px; height:4px; background:var(--kptu-border-strong); }
 #reviewView .rr .rr-day[aria-pressed="true"],#reviewView .rr button.rr-day:focus-visible{ outline:3px solid var(--rr-no); outline-offset:-1px; }
 #reviewView .rr-say{ min-height:calc(3 * 1.65em + 24px); margin-top:8px; padding:12px 14px; border-radius:8px; background:var(--kptu-surface); }
 #reviewView .rr-say b{ margin-right:8px; }
@@ -101,6 +103,8 @@
 #reviewView .rr .rr-asks{ margin-top:16px; }
 #reviewView .rr-asks li{ margin-bottom:6px; padding:12px 14px; border-radius:8px; background:var(--kptu-surface); }
 #reviewView .rr-asks b{ display:block; }
+/* [답 쓰기]: 보이는 글자는 그대로 두고 누르는 칸 높이를 기준값으로 */
+#reviewView .rr .rr-ask-btn{ display:inline-flex; align-items:center; min-height:var(--kptu-touch-target); padding:0 var(--ds-compact-pad-x) 0 0; font-size:var(--ds-compact-text); }
 #reviewView .rr-foot{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:36px 0 16px; font-size:var(--ds-report-small); color:var(--kptu-muted); }
 #reviewView .rr-status{ flex:1 1 auto; text-align:right; }
 @container (min-width:640px){
