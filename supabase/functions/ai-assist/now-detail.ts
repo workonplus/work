@@ -1,5 +1,5 @@
 // Now 글 상세·관심 주제(OUTSIDE-글상세·관심환류 PR ②, 설계 docs/design/outside-statements.md 12.5·12.6절, news-clipping.md 13절).
-// DB: migration 20261102140000_now_detail(app_now_details·app_now_signals·app_now_interests).
+// DB: migration 20261102140000_now_detail(app_now_interests)·20261115140000·20261115150000(사람별 자세히·반응).
 //
 // kind=now_detail {outside_post_id | news_item_id}: 글 하나의 상세(핵심 요약·주요 문장·나와의 연관·시사점·함께 볼 것)를
 //   처음 열 때 한 번 만들어 저장하고, 다시 열면 저장본을 돌려준다(AI 안 부름). S69-01(명진 11/24 "매번 다시 만들지 마"):
@@ -7,7 +7,7 @@
 //   처음 만들 때는 요약·주요 문장(now_basic)과 연관·시사점·함께 볼 것(now_context)을 두 AI 요청으로 함께 보낸다(빠르게). 하루 한도는 한 번으로 센다.
 //   - 화면은 글 id만 보낸다(주소·본문·작업공간 안 받음). 글은 사용자 로그인(owner RLS)으로 먼저 읽어 내 작업공간 글인지 확인한다.
 //   - 재료 모으기·AI 지시·답 모양 검사·저장 줄 모양은 공용 모듈 _shared/now-detail-build.ts(NEWS-전면개편 P3b)에 있다 —
-//     저장된 본문 블록(app_feed_bodies)이 있으면 그 글자를 먼저 쓰고, 없으면 국내 글 = 문장 표, 외국 글 = 원문 쪽 한 번 읽기,
+//     저장된 본문 블록이 있으면 그 글자를 먼저 쓰고, 없으면 국내 글 = 문장 표, 외국 글 = 원문 쪽 한 번 읽기,
 //     뉴스 = 저장 본문·요약·제목. 이 파일은 순서·하루 한도·AI 부르기(한도·사용량)·저장만 맡는다.
 //   - 하루 상세 만들기 사람마다 NOW_DETAIL_DAILY번(그날 AI로 만든 full 줄 수 — generated_at·context_at, 따로 표 없음). 넘으면 요약·주요 문장만(level='basic').
 //     한 달·하루 전체 AI 한도에 걸리면 AI 없이 저장된 요약만으로 basic을 저장해 두고 다음 날 열 때 채운다.
@@ -31,10 +31,10 @@ import {
 } from "./read-recs-learn.ts";
 import {
   aiRequestBody, basicMaterial, basicRow, bodyChanged, bodyKey, madeFromBody, cleanContext, cleanCore, confirmedTopics, contextMaterial, cut, detailBody,
-  detailUpsertBody, type DetailDeps, type DetailItem, fallbackRow, fullRow, interestsKey, isNoContentSummary,
+  type DetailDeps, type DetailItem, fallbackRow, fullRow, interestsKey, isNoContentSummary,
   itemHasMaterial, len, loadItem, withOwnEdit, NOW_BASIC_INSTRUCTIONS, NOW_BASIC_OUT, NOW_BASIC_SCHEMA, NOW_CONTEXT_INSTRUCTIONS, NOW_CONTEXT_OUT,
   NOW_CONTEXT_SCHEMA, oneLine, parseAnswer, readOptional,
-  readRows, relatedCandidates, squash, workNames, detailConflictColumn, detailTable, NOW_SHARED_DETAIL_FIELDS, sharedDetailUpsertBody,
+  readRows, relatedCandidates, squash, workNames, detailTable, NOW_SHARED_DETAIL_FIELDS, sharedDetailUpsertBody,
 } from "../_shared/now-detail-build.ts";
 
 // 예전 이 파일에서 내보내던 이름(시험·화면 모델이 씀) — 공용 모듈의 것을 그대로 다시 내보낸다(복사 아님).
@@ -56,10 +56,8 @@ const INTERESTS_OUT = 600;
 const DAY_MS = 86400000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SERVICE_TABLES = Object.freeze({
-  app_now_details: ["POST", "PATCH"],
   app_now_interests: ["POST", "PATCH"],
-  app_now_signals: ["DELETE"],
-  // NEWS-모두에게열기 E3: 사람별 새 표(공용 글 id). 옛 표 셋은 옮기는 동안 함께 적고, C1에서 뺀다.
+  // 사람별 표(공용 글 id).
   app_news_now_details: ["POST", "PATCH"],
   app_outside_now_details: ["POST", "PATCH"],
   app_news_now_signals: ["DELETE"],
@@ -228,18 +226,10 @@ async function askAi(kit: NowKit, kind: string, name: string, instructions: stri
   try { return await run.ask(name, instructions, material, schema, maxOut); } finally { await run.settle(); }
 }
 
-// 저장: 사람별 새 표(이 작업공간 + 공용 글 id). 옮기는 동안 이 작업공간에 같은 글 옛 줄이 있으면 옛 표에도 같은 줄(실패는 로그만).
+// 저장: 사람별 표(이 작업공간 + 공용 글 id).
 async function saveDetail(kit: NowKit, item: DetailItem, row: Record<string, unknown>): Promise<Record<string, unknown>> {
   const saved = await svc(kit, "POST", detailTable(item), `on_conflict=workspace_id,article_id&select=${NOW_SHARED_DETAIL_FIELDS}`,
     sharedDetailUpsertBody(kit.ctx.workspaceId, item, row), "resolution=merge-duplicates,return=representation");
-  if (item.oldId) {
-    // 옛 표에는 본문 지문 칸이 없다(새 표에만 — S69-01).
-    const { body_key: _bodyKey, ...oldRow } = row;
-    try {
-      await svc(kit, "POST", "app_now_details", `on_conflict=${detailConflictColumn(item)}`,
-        detailUpsertBody(kit.ctx.workspaceId, { type: item.type, id: item.oldId }, oldRow), "resolution=merge-duplicates,return=minimal");
-    } catch { kit.ctx.log("now_old_write_failed"); }
-  }
   return saved[0] ?? row;
 }
 
@@ -454,9 +444,9 @@ export async function runNowInterests(kit: NowKit) {
   if (!added && aiRows.some((r) => r.state === "candidate")) {
     await svc(kit, "PATCH", "app_now_interests", `workspace_id=eq.${ws}&place=eq.read&origin=eq.ai&state=eq.candidate`, { updated_at: nowIso }, "return=minimal");
   }
-  // 180일 지난 환류 기록 정리(내 작업공간만). 새 표 둘 + 옮기는 동안 옛 표.
+  // 180일 지난 환류 기록 정리(내 작업공간만). News·사회운동 둘 다.
   const cutoff = encodeURIComponent(new Date(nowMs - NOW_SIGNAL_KEEP_DAYS * DAY_MS).toISOString());
-  for (const t of ["app_outside_now_signals", "app_news_now_signals", "app_now_signals"]) {
+  for (const t of ["app_outside_now_signals", "app_news_now_signals"]) {
     try {
       await svc(kit, "DELETE", t, `workspace_id=eq.${ws}&created_at=lt.${cutoff}`, undefined, "return=minimal");
     } catch {

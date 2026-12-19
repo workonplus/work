@@ -9,22 +9,19 @@ import {articleCols, flatNews, flatNewsMark, flatNewsSaved, hasId, isUuid, mapId
 // - S68-27 READ-보관기록일원화: '보관'(별표)의 원본은 읽을 거리 표(app_reading_items, 원래 글 연결 칸 news_article_id·outside_article_id) 한 곳.
 //   읽기는 글에 내 읽을 거리 줄을 붙여(embed) 보관 시각을 얻고, 쓰기는 서버 함수 app_reading_keep 하나(주인·News 기능 키·읽을 수 있는 글만 서버가 받음).
 //   표시 표의 옛 별표 칸은 읽지도 쓰지도 않는다.
-// - 옛 id(밑줄·노트 메모·주소·AI '함께 볼 것'에 남은 옛 app_news_items·app_outside_posts id)는 지도 함수(app_news_article_of·app_outside_article_of,
+// - 옛 id(밑줄·노트 메모·주소·AI '함께 볼 것'에 남은 옛 줄 id)는 지도 함수(app_news_article_of·app_outside_article_of,
 //   자기 작업공간 옛 줄만)로 바꿔 읽는다. 지도에 없으면 옛 id = 공용 id(옮길 때 운영자 줄 id를 그대로 썼다). 바꾼 값은 이 탭 메모리에만.
-// - 옮기는 동안(C1 전): 옛 표를 읽는 서버 일(홈 '읽을 만한 글'·폰 알림 줄)이 그대로 돌게, 별표·숨김·읽음을 옛 표에도 같은 id로 한 번 더 써 본다
-//   (자기 작업공간에 같은 id 옛 줄이 있을 때만 들어감 — 없으면 서버가 거절하고 화면은 조용히 넘어간다). C1에서 이 줄들을 지운다.
+// - 옛 표에는 읽지도 쓰지도 않는다(C1, 요청 3646). 옛 id는 지도 함수로만 바꾼다.
 // 기기 저장 없음. 로그에 기사 제목·주소를 남기지 않는다.
 const q = v => encodeURIComponent(v);
 const rt = () => window.KPTURuntime;
 export const workspaceOf = () => rt()?.context?.read?.()?.workspace?.id || '';
 const first = r => (Array.isArray(r) ? r[0] || null : null);
-const quiet = p => { Promise.resolve().then(p).catch(() => { /* 옛 표 같이 쓰기 — 실패해도 그대로 */ }); };
 
 export const T = Object.freeze({
-  news: {art: 'app_news_articles', mark: 'app_news_marks', read: 'app_news_reads', signal: 'app_news_now_signals', body: 'app_news_article_bodies', map: 'app_news_article_of', memo: 'news_item_id',
-    old: {art: 'app_news_items', read: 'app_feed_reads', col: 'news_item_id'}},
+  news: {art: 'app_news_articles', mark: 'app_news_marks', read: 'app_news_reads', signal: 'app_news_now_signals', body: 'app_news_article_bodies', map: 'app_news_article_of', memo: 'news_item_id'},
   outside: {art: 'app_outside_articles', mark: 'app_outside_article_marks', read: 'app_outside_reads', signal: 'app_outside_now_signals', body: 'app_outside_article_bodies', sentences: 'app_outside_article_sentences',
-    map: 'app_outside_article_of', memo: 'outside_post_id', old: {art: 'app_outside_posts', mark: 'app_outside_marks', read: 'app_feed_reads', col: 'outside_post_id'}},
+    map: 'app_outside_article_of', memo: 'outside_post_id'},
 });
 
 // ---------- 옛 id → 공용 id ----------
@@ -131,12 +128,7 @@ async function writeMark(type, given, fields, {keepalive = false} = {}) {
   const {article_id: _a, ...rest} = row;
   return {id: given, ...rest};
 }
-export async function writeNewsMark(id, fields, opts) {
-  const row = await writeMark('news', id, fields, opts);
-  const w = workspaceOf(), body = markFields('news', fields);
-  quiet(() => rt().api(`/rest/v1/${T.news.old.art}?workspace_id=eq.${q(w)}&id=eq.${q(id)}`, {method: 'PATCH', body: {...body, updated_at: new Date().toISOString()}, prefer: 'return=minimal', singleFlight: false}));
-  return row;
-}
+export const writeNewsMark = (id, fields, opts) => writeMark('news', id, fields, opts);
 
 // ---------- 사회운동 글 ----------
 export const readOutsideArticles = ({cols, filter = '', order, limit, offset = 0}) =>
@@ -156,15 +148,7 @@ export async function readOutsideMarks({saved = true, dismissed = true, embed = 
   ]);
   return outsideMarkRows(m, s);
 }
-export async function writeOutsideMark(id, fields, opts) {
-  const row = await writeMark('outside', id, fields, opts);
-  const w = workspaceOf(), body = markFields('outside', fields), at = new Date().toISOString();
-  quiet(async () => {
-    const old = first(await rt().api(`/rest/v1/${T.outside.old.mark}?workspace_id=eq.${q(w)}&post_id=eq.${q(id)}&select=post_id`, {method: 'PATCH', body: {...body, updated_at: at}, prefer: 'return=representation', singleFlight: false}));
-    if (!old && Object.values(body).some(Boolean)) await rt().api(`/rest/v1/${T.outside.old.mark}`, {method: 'POST', body: {post_id: id, workspace_id: w, ...body}, prefer: 'return=minimal', singleFlight: false});
-  });
-  return row;
-}
+export const writeOutsideMark = (id, fields, opts) => writeMark('outside', id, fields, opts);
 
 // ---------- 보관(S68-27): 원본 = 읽을 거리 줄 ----------
 const LINK = {news: 'news_article_id', outside: 'outside_article_id'};
@@ -259,13 +243,10 @@ export async function readReads(type, ids) {
   return new Set((Array.isArray(rows) ? rows : []).map(r => String(r?.article_id || '')));
 }
 export function writeRead(type, id) {
-  const t = T[type], w = workspaceOf();
-  quiet(() => rt().api(`/rest/v1/${t.old.read}?on_conflict=${t.old.col}`, {method: 'POST', body: {workspace_id: w, [t.old.col]: id}, prefer: 'resolution=ignore-duplicates,return=minimal', singleFlight: false}));
-  return rt().api(`/rest/v1/${t.read}?on_conflict=workspace_id,article_id`, {method: 'POST', body: {workspace_id: w, article_id: id}, prefer: 'resolution=ignore-duplicates,return=minimal', singleFlight: false});
+  const w = workspaceOf();
+  return rt().api(`/rest/v1/${T[type].read}?on_conflict=workspace_id,article_id`, {method: 'POST', body: {workspace_id: w, article_id: id}, prefer: 'resolution=ignore-duplicates,return=minimal', singleFlight: false});
 }
 // 반응 기록 한 줄(사람별, 더하기만). 실패해도 누른 일은 그대로.
-// 새 표에만 쓴다(S62-12g). 옛 표(app_now_signals)에 같은 id로 한 번 더 쓰면 뉴스 보충 함수(app_news_refs_sync 6단계)가 그 옛 줄을
-// 새 표로 다시 옮겨 같은 반응이 두 줄이 된다 → 관심 주제 기준이 빨리 찬다. 옛 반응 표를 읽는 서버 일은 E3(PR 2642)로 없어졌다.
 export async function writeSignal(item, action) {
   const t = T[item?.type], w = workspaceOf();
   if (!t || !w || !hasId(item.id)) return;

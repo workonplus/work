@@ -35,18 +35,18 @@ import {readEdit, saveEdit as saveEditRow, dropEdit, marksOf, dropMarks} from '.
 //   한 번 번역한 글은 저장본을 바로) 뒤 그 글 줄의 body_ko(뉴스는 body도)를 읽어
 //   글자 블록만 한국어로 바꿔 그린다(문단·소제목·인용·사진·캡션 자리는 그대로, now-model.mjs translatedBlocks). 다시 누르면 원문.
 //   READ-번역기본(이슈 3806): 서버에 번역본(body_ko)이 저장된 글은 열 때 원문과 함께 읽어 처음부터 번역으로 한 번에 그린다(adoptStored — 원문을 먼저 그리지 않음, 서버 번역 요청 없음). 원문 = 지구본. 번역 중엔 원문 칸에 기다림 표시.
-// - 누르면 원문 전체가 바로: 저장 원문(app_feed_bodies 블록 — 문단·소제목·인용·사진·캡션)을 사용자 로그인으로 읽는다(작업공간 소유자 RLS).
+// - 누르면 원문 전체가 바로: 저장 원문(공용 본문 블록 — 문단·소제목·인용·사진·캡션)을 사용자 로그인으로 읽는다(작업공간 소유자 RLS).
 //   A29(요청 4189번, 사용자 결정 2026-12-12 "글 열 때 원문 그대로, 요약과 시사점은 누르면 그제사"): 글을 열 때는 AI를 부르지 않는다.
 //   원문 칸 아래 작은 칩 두 개 [요약]·[시사점](aria-expanded 접기 단추)만 그리고, 누른 쪽 칸만 펼친다. 처음 누를 때 한 번만
 //   ai-assist kind now_detail을 부른다(서버는 한 요청에 요약·시사점을 함께 만들어 저장 — 누르지 않은 쪽은 접힌 채 받아 둠). 기다림 표시는 펼친 칸에만.
-//   이미 저장된 정리(app_now_details 내 줄 — 열 때 REST로 읽음, AI 아님)나 이 탭에서 받은 답이 있으면 누를 때 바로 펼친다(다시 부르지 않음).
+//   이미 저장된 정리(사람별 자세히 내 줄 — 열 때 REST로 읽음, AI 아님)나 이 탭에서 받은 답이 있으면 누를 때 바로 펼친다(다시 부르지 않음).
 //   열 때는 접힌 채(결정 장부에 따로 정한 것이 없어 '접힘, 누르면 펼침'). '함께 볼 것'도 칩을 펼친 뒤에만. 화면은 글 id만 보낸다.
 // - 원문이 없는 글(state failed·lead·image_only): 있는 만큼 + 까닭 한 줄 + [원래 사이트 ↗]. 뉴스 기사 중 저장 원문 줄이 아예 없는 옛 글과
 //   잠깐의 오류로 못 읽은 줄(state failed + 늦은 답·사이트 오류·예전 robots, now-model.mjs reopenBody)만 '기사 먼저 읽기'(news-feed open, 하루 한도는 서버,
 //   원문 칸에 '원문을 읽어 오는 중' 한 줄 — S68-25)
 //   뒤 다시 읽고(S51-17 P5, 설계 7.1), 그래도 없으면 예전 저장 글자(사회운동 문장·뉴스 body)를 문단으로. 막힌 사이트·없는 글은 다시 읽지 않는다.
 // - 사진: https 주소만, referrerpolicy="no-referrer"·loading="lazy", 글을 열었을 때만 그린다. 안 뜨면 '사진 ↗' 링크.
-// - 아래 작은 단추 줄: 사회운동 글은 app_outside_marks(글마다 한 줄), 뉴스는 기존 app_news_items 칸(starred_at·hidden_at). 메모는 노트
+// - 아래 작은 단추 줄: 사회운동 글은 app_outside_article_marks, 뉴스는 app_news_marks(내 표시), 보관은 app_reading_items. 메모는 노트
 //   (app_notes, metadata.outside_post_id|news_item_id). 누를 때마다 환류 기록 한 줄(지금은 app_news_now_signals·app_outside_now_signals). [원래 사이트 ↗] 열기도 기록한다.
 // - NEWS-모두에게열기 ③: 위 표들은 공용 글(app_news_articles·app_outside_articles·…_article_bodies·문장) + 내 표시·읽음·반응 표로 바뀌었다(feed-shared.js 한 길).
 // - 원문 칸 머리 줄 [복사] ⋯(S52-39 NEWS-원문복사선택, 시안 docs/design/mockups/news-copy-select.html): [복사](공용 칩)는 제목 / 매체·날짜 / 본문 전체(문단 그대로) /
