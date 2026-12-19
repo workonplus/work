@@ -317,12 +317,13 @@ const uploadText = error => {
 // same note saved first, and answers `added` (this request's file ids). The new one is taken from `added` (several at once stay right),
 // and only an old answer without it falls back to comparing the lists.
 // ownEnd(MEALFIX4): 부른 곳이 끝·실패를 스스로 알린다 — 하단 한 줄에 'n개 올림'을 더하지 않는다(올리는 중 표시는 그대로). 원인: job 없이 부르면 basket-files 올리기가 끝 알림 개수(dock.done)를 올렸다.
-export async function uploadDiaryPhoto(row, photo, {rt = window.KPTURuntime, isCurrent = () => true, source = null, job = null, request = uploadBasketFile, ownEnd = false} = {}) {
+// taken: 부른 곳이 이미 정한 찍은 때(ISO 또는 null = 모름, 식물 사진 — photo-taken-model.mjs photoTaken). 안 주면 여기서 원본을 읽는다.
+export async function uploadDiaryPhoto(row, photo, {rt = window.KPTURuntime, isCurrent = () => true, source = null, job = null, request = uploadBasketFile, ownEnd = false, taken = undefined} = {}) {
   const file = await photo;
   if (ownEnd && !job) job = trackUpload({file: source || file, name: (source || file)?.name, size: file?.size, ownEnd: true});
   const fd = new FormData(); fd.append('file', file); fd.append('note_id', row.id);
   // TODAYPHOTO(요청 4377): 원본의 찍은 때(EXIF·파일 시각, 모르면 안 보냄)를 첨부 칸 taken_at으로 남긴다 — 홈 '오늘 사진'이 옛 사진을 빼는 근거.
-  const taken = await import('./photo-taken-model.mjs').then(m => m.fileTakenAt(source || file)).catch(() => null);
+  if (taken === undefined) taken = await import('./photo-taken-model.mjs').then(m => m.fileTakenAt(source || file)).catch(() => null);
   if (taken) fd.append('taken_at', taken);
   const result = await request(fd, file, rt, null, isCurrent, {source: source || file, job});
   if (!result?.ok || result.note_id !== row.id || !Array.isArray(result.attachments)) throw Object.assign(new Error(), {code:'note_save_result_unknown'});
