@@ -42,13 +42,13 @@ const stamped = (file, item) => { const ms = item.approx ? NaN : Date.parse(item
 
 // 한 식물에 사진들을 넣는다. fileOf(item) → File | null, copiesOf(item) → 같은 사진의 다른 출처 칸.
 // 돌려줌 {note, added: [{item, id}], joined: [{item, id}], dup: [item], failed: [item], records: [기록 줄]}.
-// joined(PLANTSHARE) = 사진은 이미 붙어 있는데 어느 기록에도 없던 것(올리다 앱이 꺼진 자리 등): 다시 올리지 않고 기록만 채운다.
+// joined(PLANTSHARE, 폰 공유로 받은 사진만) = 사진은 이미 붙어 있는데 어느 기록에도 없던 것(올리다 앱이 꺼진 자리 등): 다시 올리지 않고 기록만 채운다.
 export async function putPhotos(noteId, items, {rt = window.KPTURuntime, fileOf, copiesOf = () => []} = {}) {
   const scope = ownerScope(rt), alive = () => scope === ownerScope(rt), first = await readNoteDoc(noteId, rt);
   if (!first) throw new Error('식물을 찾지 못했어요. 휴지통에 있을 수 있어요.');
   const had = new Map(items.map(x => [x, plantFileId(first, x, copiesOf(x))]).filter(([, id]) => id)), queue = items.filter(x => !had.has(x)), order = [...queue];
-  const rows = had.size ? await listNoteTimeline(noteId, rt) : null, used = new Set((rows || []).flatMap(r => r.photo_files || []));
-  const dup = [...had.keys()].filter(x => !rows || used.has(had.get(x)));
+  const rows = [...had.keys()].some(x => x.source === 'share') ? await listNoteTimeline(noteId, rt) : null, used = new Set((rows || []).flatMap(r => r.photo_files || []));
+  const dup = [...had.keys()].filter(x => x.source !== 'share' || !rows || used.has(had.get(x)));
   let joined = [...had].filter(([x]) => !dup.includes(x)).map(([item, id]) => ({item, id}));
   let added = [], failed = [];
   await Promise.all(Array.from({length: Math.min(LANES, queue.length)}, async () => {
