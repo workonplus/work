@@ -46,3 +46,28 @@ test('받는 동안 다른 메뉴를 누르면 틀이 남지 않고 나중에 �
   await expect(cover(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+test('폰 일정 목록: 다시 들어와 뒤에서 새로 읽는 동안 이미 받은 날 아래에 회색 빈 줄을 다시 띄우지 않는다', async ({ page }) => {
+  const errors = await start(page, 412);
+  await openScreen(page, 'calendar'); expect(await screenShown(page, 'calendar', {timeout: 20000})).not.toBeNull();
+  await openScreen(page, 'home'); await screenShown(page, 'home');
+  await page.evaluate(() => { window.__GREY__ = 0; new MutationObserver(() => { window.__GREY__ = Math.max(window.__GREY__, document.querySelectorAll('#calendarList>.wait:not(.wait-only-bar)').length); }).observe(document.querySelector('#calendarList'), {childList: true}); });
+  await openScreen(page, 'calendar'); await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => ({grey: window.__GREY__, days: document.querySelectorAll('#calendarList .clv-day').length}))).toEqual({grey: 0, days: 14});
+  expect(errors).toEqual([]);
+});
+test('아주 긴 노트·자료 목록: 화면 밖 줄은 그리지 않되 줄은 모두 있고, 맨 아래로 굴리면 그대로 보이고 눌린다', async ({ page }) => {
+  const errors = await start(page, 1280);
+  await openScreen(page, 'note'); expect(await screenShown(page, 'note', {timeout: 20000})).not.toBeNull();
+  const notes = page.locator('#basketView [data-nx-many] [data-nx-note]');
+  await expect(notes).toHaveCount(1250);
+  expect(await notes.last().evaluate(el => getComputedStyle(el).contentVisibility)).toBe('auto');
+  await notes.last().scrollIntoViewIfNeeded(); await expect(notes.last().locator('.basket-title-text')).toBeInViewport();
+  await openScreen(page, 'library'); expect(await screenShown(page, 'library', {timeout: 20000})).not.toBeNull();
+  const rows = page.locator('#documentList[data-lu-many] .lu-row');
+  expect(await rows.count()).toBeGreaterThan(300);
+  // 이름이 잘린 줄의 펼치기 단추: 굴려서 보이게 될 때 잰다.
+  const far = rows.last(); await far.evaluate(el => { const t = el.querySelector('.lu-row-title'); (t.querySelector('b,strong,span') || t).textContent = '아주 긴 가상 자료 이름 '.repeat(30); });
+  await expect(far.locator('[data-lu-expand]')).toBeHidden();
+  await far.scrollIntoViewIfNeeded(); await expect(far.locator('[data-lu-expand]')).toBeVisible();
+  expect(errors).toEqual([]);
+});

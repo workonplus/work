@@ -151,6 +151,8 @@ body.kptu-mobile-keyboard #basketView .basket-approval-footer { position:static;
 .nx-body { display:block; }
 /* UI-칸폭끌기전수: 나무 | 노트 경계를 끌어 폭 조절(split-resize.js가 --ds-split-list·detail에 fr 값을 넣음, 기본 30:70). */
 [data-note-list].nx-wide .nx-body { --ds-split-list:30fr; --ds-split-detail:70fr; --ds-split-list-min:180px; display:grid; grid-template-columns:minmax(var(--ds-split-list-min), var(--ds-split-list)) minmax(0, var(--ds-split-detail)); gap:var(--ds-gap-pane); align-items:start; }
+/* SPEEDNAV: 큰 목록(노트 300개 넘음) — 화면 밖 줄은 그리지 않는다(files.css 'data-fx-many'와 같은 방식). */
+#appView #basketView [data-nx-many] .nx-note { content-visibility:auto; contain-intrinsic-size:auto 40px; }
 #appView #basketView .nx-row.nx-note { padding-left:calc(var(--nx-indent, 0) * var(--ft-indent,12px)); }
 .nx-outside .ft-name { color:var(--kptu-muted); font-weight:400; }
 #appView #basketView .nx-note .note-row { display:flex; align-items:center; gap:6px; min-height:var(--ft-item-h,40px); } /* 폴더 안 파일 줄과 같은 높이·줄 크기 단계(S69-99) */

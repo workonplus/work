@@ -1094,6 +1094,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     newsMarks.paint({at, query, phone:!wideList.matches, notes:query ? notes.filter(matches).length : 0, folderView:view === 'folder', hlView:view === 'highlight', group:hlGroup});
     noteTrash.paint({at, query, phone:!wideList.matches, folderView:view === 'folder'});
     if (query && VIEWS.includes(view)) rowsBox.insertAdjacentHTML('beforeend', lifeFoundRows().map(n => noteTreeRowHtml({type:'note', note:n}, {folderAttr:'nx-life-f', noteAttr:'nx-life', tag:'생활'})).join(''));
+    // SPEEDNAV: 노트가 아주 많으면 화면 밖 줄은 브라우저가 그리지 않는다([파일] 큰 폴더와 같은 방식, basket.css) — 줄은 그대로 있어 고르기·키·끌기·찾기가 같다.
+    rowsBox.toggleAttribute('data-nx-many', rowsBox.querySelectorAll('[data-nx-note]').length > 300);
     paintWhere(); paintSelectBar(); paintMaking();
     // UI-칸폭끌기전수(요청함 10/30 10:29): PC [폴더]는 폴더 나무 | 노트 사이 경계를 끌어 폭을 바꾼다(공용 split-resize.js, 기본 30:70·나무 최소 180px).
     // 폭은 서버(view_prefs.split_ratio.notes)에 기억한다. 목록·포스트잇 보기와 폰에서는 경계가 숨는다.
