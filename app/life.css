@@ -30,6 +30,8 @@
 .lw-ico{ width:58%; height:58%; fill:var(--nw-fill,var(--kptu-surface)); stroke:var(--kptu-muted); stroke-width:1.1; stroke-linejoin:round; }
 .lw-name{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-width:0; font-size:var(--ds-text-meta); line-height:1.3; }
 .lw-t{ min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+/* 이름은 두 줄까지 — 끝만 다른 옷이 같은 이름으로 보이지 않게. */
+.lw-open .lw-name .lw-t{ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
 .lw-card > .lw-more{ position:absolute; top:0; right:0; z-index:1; }
 /* [자세히] 보기(요청 4749번): 사진 옆에 글·상태·메모. 폰 한 줄에 하나, 넓으면 둘·셋. 사진은 왼쪽에 고정 폭. */
 .lw-rows{ --lw-side:88px; display:grid; grid-template-columns:minmax(0,1fr); gap:0 var(--ds-gap-pane); padding:0 var(--ds-gap-bar); }
@@ -157,9 +159,11 @@
 #appView .lw button.lo-look-pic:focus-visible{ outline:none; }
 .lo-look-pic:focus-visible .lo-flat{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
 .lo-look-txt{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); }
-.lo-look-say{ flex:1 1 0; min-width:0; }
-.lo-look-name{ display:flex; gap:.3em; min-width:0; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:var(--ds-weight-medium); line-height:1.3; }
-.lo-why{ display:block; overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.3; white-space:nowrap; text-overflow:ellipsis; }
+/* 옷 이름 모두: 이름마다 반 줄까지라 두 줄에 네 벌이 늘 들어간다(높이 고정 — 옷을 바꿔도 아래가 안 움직임). */
+.lo-look-name{ display:flex; flex-wrap:wrap; align-content:flex-start; box-sizing:content-box; height:2.6em; padding-top:var(--ds-chip-row-gap); overflow:hidden; color:var(--kptu-ink); font-size:var(--ds-text-meta); line-height:1.3; }
+.lo-look-name > span{ display:flex; box-sizing:border-box; max-width:50%; padding-right:.35em; }
+.lo-look-name > span:not(:last-child)::after{ content:'·'; padding-left:.35em; color:var(--kptu-muted); }
+.lo-why{ flex:1 1 0; min-width:0; display:block; overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.3; white-space:nowrap; text-overflow:ellipsis; }
 #appView .lo-home :is(.lo-look-txt,.lo-swap-head) button.row-act{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 #appView .lo-home .lo-look-txt button.row-act[aria-pressed="true"]{ color:var(--kptu-primary-text); }
 #appView .lo-home .lo-swap-head button.row-act:disabled{ color:var(--kptu-faint); }
@@ -172,8 +176,18 @@
 .lo-swap-head [data-lo-worn]{ margin:0 auto 0 var(--ds-gap-bar); }
 .lo-swap-sec{ display:flex; align-items:center; gap:var(--ds-gap-bar); min-height:var(--ds-chip-row-height); }
 #appView .lw [data-lo-worn][data-off]{ visibility:hidden; }
-.lo-slot{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-width:0; border-top:var(--ds-line-width) solid var(--ds-line); }
-.lo-strip{ position:relative; flex:1 1 0; display:flex; gap:var(--ds-chip-row-gap); min-width:0; padding:var(--ds-chip-mark-gap) 0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
+.lo-slots{ position:relative; }
+.lo-slot{ min-width:0; padding-top:var(--ds-chip-row-gap); border-top:var(--ds-line-width) solid var(--ds-line); }
+.lo-slot-head{ display:flex; align-items:baseline; gap:var(--ds-chip-row-gap); min-width:0; }
+/* 고른 옷의 이름·정보(두 줄까지, 이름 먼저). 같은 줄 옷들의 글(i)을 보이지 않게 겹쳐 가장 높은 것만큼 자리를 잡는다. */
+.lo-now{ flex:1 1 0; display:grid; align-items:start; min-width:0; color:var(--kptu-ink); font-size:var(--ds-text-meta); line-height:1.3; overflow-wrap:anywhere; }
+.lo-now.is-two{ min-height:2.6em; }
+.lo-now > *{ grid-area:1/1; min-width:0; max-height:2.6em; overflow:hidden; }
+.lo-now > [data-lo-now]{ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
+.lo-now > i{ visibility:hidden; font-style:normal; }
+.lo-now > i::after{ content:attr(data-t); }
+.lo-now em{ color:var(--kptu-muted); font-style:normal; }
+.lo-strip{ position:relative; display:flex; gap:var(--ds-chip-row-gap); min-width:0; padding:var(--ds-chip-mark-gap) 0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
 .lo-strip::-webkit-scrollbar{ display:none; }
 #appView .lw button.lo-pick{ flex:none; display:block; width:3.6rem; padding:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }
 .lo-pick .lw-pic{ background:var(--lo-bg); }
@@ -184,6 +198,11 @@
 #appView .lw button.lo-pick:focus-visible{ outline:none; }
 .lo-pick:focus-visible .lw-pic{ outline:2px solid var(--kptu-primary); outline-offset:1px; }
 .lo-mine{ margin-bottom:0; }
+/* 옷 이름표(life-wardrobe-tip.js): 달력 말풍선과 같은 색. 그림 칸 안에 떠서 다른 자리를 바꾸지 않는다. */
+.lo-look,.lo-board{ position:relative; }
+#appView .lw button.lo-tip{ position:absolute; z-index:2; box-sizing:border-box; width:max-content; max-width:min(100%,24em); min-width:0; min-height:0; height:auto; margin:0; padding:var(--ds-chip-row-gap) var(--ds-chip-row-pad-x); border:0; border-radius:var(--ds-radius-control); background:var(--kptu-ink); color:var(--kptu-surface); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); line-height:1.3; text-align:left; white-space:normal; overflow-wrap:anywhere; box-shadow:var(--kptu-shadow-float); }
+#appView .lw button.lo-tip.is-still{ pointer-events:none; }
+.lo-tip > i{ font-style:normal; opacity:.8; }
 .lo-regions{ grid-template-columns:repeat(3,minmax(0,1fr)); height:min(50dvh,calc(var(--ds-bar-touch) * 8)); }
 
 /* LIFE-L3 생활 › 식물(life-plants.js, 확정 docs/design/approved/life-tab.md 3번): 옷장 그림 칸·한 벌 틀(.lw-*)을 그대로 쓰고, 식물만 다른 것은 카드(사진 4:3 + 물 줄)·기록(날짜 머리 + 사진 크게)이다. 글자 크기·간격은 --ds-* 토큰만. */

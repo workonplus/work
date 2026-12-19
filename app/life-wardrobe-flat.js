@@ -84,12 +84,13 @@ export function createFlats({rt, about, shown = () => {}}) {
     if (!on && first === null && !place.startsWith('card:')) void wornAll(list).then(() => { if (!mine()) return; now.both = verdict(list) === true; shown(place); });
     return el;
   }
-  // 누른 자리의 맨 위 옷(투명한 곳은 지나침). 없으면 null.
+  // 누른 자리의 맨 위 옷 {id, at(그 옷이 보이는 자리, 화면 기준)}. 입은 모습은 투명한 곳을 지나치고, 펼친 코디는 옷끼리 겹치지 않아 옷 자리 안이면 된다. 없으면 null.
   function hit(el, x, y) {
     for (const g of [...el.querySelectorAll('.lo-g')].reverse()) {
       const r = g.getBoundingClientRect(), u = (x - r.left) / r.width, v = (y - r.top) / r.height, b = g.loBox, p = g.loPic;
       if (u < b.x || v < b.y || u > b.x + b.w || v > b.y + b.h) continue;
-      if (!p || p.alpha[Math.min(p.rows - 1, Math.floor(v * p.rows)) * p.cols + Math.min(p.cols - 1, Math.floor(u * p.cols))] > 24) return g.dataset.loG;
+      if (el.dataset.look === 'worn' && p && p.alpha[Math.min(p.rows - 1, Math.floor(v * p.rows)) * p.cols + Math.min(p.cols - 1, Math.floor(u * p.cols))] <= 24) continue;
+      return {id: g.dataset.loG, at: {left: r.left + b.x * r.width, right: r.left + (b.x + b.w) * r.width, top: r.top + b.y * r.height, bottom: r.top + (b.y + b.h) * r.height}};
     }
     return null;
   }

@@ -171,10 +171,16 @@ export function measureText(note, props, kindName) {
   const got = measureNames(kindName).map(name => [name, note?.props?.[propNamed(props, name, 'number')?.id]]).filter(([, v]) => typeof v === 'number');
   return got.length ? got.map(([name, v]) => `${name} ${v}`).join(' · ') + 'cm' : '';
 }
+const textIn = (note, props) => name => { const p = propNamed(props, name), v = p && note?.props?.[p.id]; return p && (p.type === 'select' ? optionOf(p, v)?.name : typeof v === 'string' ? v.trim() : '') || ''; };
 // 사진 옆 한 줄: 브랜드 · 색 · 사이즈 · 핏 · 계절. 빈 칸은 건너뛴다.
 export function detailLine(note, props) {
-  const text = name => { const p = propNamed(props, name), v = p && note?.props?.[p.id]; return p && (p.type === 'select' ? optionOf(p, v)?.name : typeof v === 'string' ? v : '') || ''; };
+  const text = textIn(note, props), fit = text(FIT);
   const seasons = SEASONS.filter(s => { const p = propNamed(props, s, 'check'); return p && note?.props?.[p.id] === true; }).join('·');
-  const fit = text(FIT);
   return [text('브랜드'), text('색'), text('사이즈'), fit && `핏 ${fit}`, seasons].filter(Boolean);
+}
+// 색이 비슷한 옷을 가르는 정보(코디의 옷 이름 뒤): 재질 · 핏 · 색. 긴 재질 글은 줄인다.
+const CLOTH_TEXT = 20;
+export function traitsOf(note, props) {
+  const text = textIn(note, props), made = text('재질').replace(/\s+/g, ' '), fit = text(FIT);
+  return [made.length > CLOTH_TEXT ? `${made.slice(0, CLOTH_TEXT).trim()}…` : made, fit && `핏 ${fit}`, text('색')].filter(Boolean);
 }
