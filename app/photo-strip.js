@@ -390,16 +390,21 @@ export function openPhotoStrip(opts) {
     if (now) { now.value = keep.v; if (keep.on) now.focus(); }
   };
   // 걸음들(photo-words-model.mjs plan*)을 차례로 서버에: 앞 요청이 끝난 뒤 다음(순서 보장). 실패하면 알리고 서버에서 다시 받는다.
+  const wordMoved = new Map();
   const runWordOps = (item, ops) => {
     wordChain = wordChain.then(async () => {
       const before = wordRows.get(item.id);
       let rows = Array.isArray(before) ? before.slice() : [];
       try {
-        for (const op of ops) {
+        for (const raw of ops) {
+          // 앞 요청이 이름을 바꾼 줄이면 바뀐 줄을 가리킨다(줄 id = 출처·사진 열쇠·낱말, photo-words.js).
+          const op = wordMoved.has(raw.id) ? {...raw, id:wordMoved.get(raw.id)} : raw;
           const row = await wordsEdit.apply(item, op);
+          if (row) wordMoved.delete(row.id);
+          if (row && op.op === 'rename' && row.id !== op.id) { for (const [from, to] of wordMoved) if (to === op.id) wordMoved.set(from, row.id); wordMoved.set(op.id, row.id); }
           if (op.op === 'hide') rows = rows.map(r => (r.id === op.id ? {...r, hidden_at:new Date().toISOString()} : r));
           else if (op.op === 'delete') rows = rows.filter(r => r.id !== op.id);
-          else if (row) rows = [...rows.filter(r => r.id !== row.id), row];
+          else if (row) rows = [...rows.filter(r => r.id !== row.id && r.id !== op.id), row];
         }
         wordRows.set(item.id, rows);
         wordsEdit.changed?.();

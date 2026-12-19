@@ -22,9 +22,9 @@ const GD = [
   { id: 'G4', folder: 'GF1', name: 'b.jpg', day: '2026-10-29', taken_at: '2026-10-29T03:00:00+00:00', size_bytes: 999 },
 ].map(m => ({ ...m, video: false, approx: false }));
 const WORDS = [
-  { id: 'w1', workspace_id: 'w', source: 'onedrive', item_key: 'O1', word: '가짜개', origin: 'auto', hidden_at: null, created_at: '2026-11-01T00:00:00Z' },
-  { id: 'w2', workspace_id: 'w', source: 'gdrive', item_key: 'gd:G2', word: '가짜바다', origin: 'auto', hidden_at: null, created_at: '2026-11-02T00:00:00Z' },
-  { id: 'w3', workspace_id: 'w', source: 'gdrive', item_key: 'gd:G2', word: '가짜개', origin: 'auto', hidden_at: null, created_at: '2026-11-03T00:00:00Z' },
+  { workspace_id: 'w', source: 'onedrive', item_key: 'O1', word: '가짜개', origin: 'auto', hidden_at: null, created_at: '2026-11-01T00:00:00Z' },
+  { workspace_id: 'w', source: 'gdrive', item_key: 'gd:G2', word: '가짜바다', origin: 'auto', hidden_at: null, created_at: '2026-11-02T00:00:00Z' },
+  { workspace_id: 'w', source: 'gdrive', item_key: 'gd:G2', word: '가짜개', origin: 'auto', hidden_at: null, created_at: '2026-11-03T00:00:00Z' },
 ];
 
 async function fixture(page) {
@@ -43,6 +43,7 @@ async function fixture(page) {
       const u = new URL(r.request().url());
       const eq = name => (u.searchParams.get(name) || '').replace(/^eq\./, '');
       if (r.request().method() !== 'GET') return r.fulfill({ status: 405, body: '' });
+      if ((u.searchParams.get('select') || '').split(',').includes('id')) return r.fulfill({ status: 400, json: { code: '42703' } }); // DBSIZE130: 줄 번호 칸 없음
       return r.fulfill({ json: WORDS.filter(x => x.source === eq('source') && x.item_key === eq('item_key')) });
     });
     await page.route(u => u.origin === CDN, r => r.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PNG }));

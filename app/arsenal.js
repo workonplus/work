@@ -2,6 +2,7 @@ import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 import {followPane} from './follow-pane.js';
 import {registerScreenFind, refreshScreenFind, findFor} from './screen-find.js';
 import {mountSplitResize} from './split-resize.js';
+import {loadArsenalMatches} from './arsenal-data.js';
 import {mount as mountMedia, release as releaseMedia} from './arsenal-media.js';
 // 주소 개편 ② E1(docs/design/domain-move.md 2절, 시안 docs/design/mockups/domain-move.html): '아스날' 화면(?view=arsenal). #arsenalView의 유일한 그리기 주인.
 // - 자료 app/arsenal/matches.js(window.ARSENAL_MATCHES)는 이 화면을 처음 열 때만 불러온다(view-loader가 이 모듈도 열 때만 부름 → 첫 화면 속도 영향 없음).
@@ -14,7 +15,6 @@ import {ALL, normalizeMatches, seasonsOf, competitionsOf, competitionText, filte
 
 (() => {
 if (window.KPTUArsenal) return;
-const DATA_SRC = './arsenal/matches.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pc = window.matchMedia('(min-width:761px)');
 
@@ -41,14 +41,7 @@ const filters = {season: ALL, competition: ALL, query: ''};
 function loadData() {
   if (matches) return Promise.resolve(matches);
   if (loading) return loading;
-  loading = new Promise((resolve, reject) => {
-    if (Array.isArray(window.ARSENAL_MATCHES)) return resolve(window.ARSENAL_MATCHES);
-    const script = document.createElement('script');
-    script.src = DATA_SRC; script.async = true; script.dataset.arsenalData = '';
-    script.onload = () => Array.isArray(window.ARSENAL_MATCHES) ? resolve(window.ARSENAL_MATCHES) : reject(new Error('arsenal data'));
-    script.onerror = () => { script.remove(); reject(new Error('arsenal data')); };
-    document.head.append(script);
-  }).then(raw => { rawData = raw; matches = normalizeMatches(raw); failed = false; fillFilters(); return matches; })
+  loading = loadArsenalMatches().then(raw => { rawData = raw; matches = normalizeMatches(raw); failed = false; fillFilters(); return matches; })
     .catch(err => { failed = true; throw err; })
     .finally(() => { loading = null; });
   return loading;
