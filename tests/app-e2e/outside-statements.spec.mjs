@@ -92,7 +92,7 @@ async function outsideServer(page, { newsCatalog = NEWS_CATALOG, news = NEWS } =
     if (p === '/rest/v1/app_feed_reads') {
       const body = req.postDataJSON?.() ?? null;
       server.calls.push({ what: 'app_feed_reads', method, query: decodeURIComponent(u.search), body, prefer: req.headers().prefer || '' });
-      if (method === 'POST') return route.fulfill({ status: 201 }); // 옮기는 동안 같이 써 보는 옛 표 — 읽음 기준은 새 표
+      if (method === 'POST') return route.fulfill({ status: 201 });
       const col = u.searchParams.has('outside_post_id') ? 'outside_post_id' : 'news_item_id';
       const ids = /^in\.\((.*)\)$/.exec(u.searchParams.get(col) || '')?.[1]?.split(',') || [];
       return ok(ids.filter(id => server.reads.has(id)).map(id => ({ [col]: id })));

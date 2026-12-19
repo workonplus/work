@@ -15,10 +15,11 @@ const FN = `${SB}/functions/v1/news-feed`;
 const baseArt = extra => ({id: ART, origin: 'tg_room', lane: 'channel', url: 'https://news.example.org/a/1', url_key: 'news.example.org/a/1', title: null, title_key: null, lang: 'ko', publisher: null,
   published_at: null, state: 'failed', fetched_at: '2026-11-18T22:35:00Z', summary: null, body: null, body_kind: null, title_ko: null, body_ko: null, translated_at: null, source_key: null, ...extra});
 
-function world({articles = [baseArt()], olds = [], bodies = [], details = [], newsWs = WS, members = [{user_id: USER, workspace_id: WS}]} = {}) {
-  const db = {app_news_articles: structuredClone(articles), app_news_article_bodies: structuredClone(bodies), app_news_items: structuredClone(olds), app_feed_bodies: [],
-    app_news_now_details: structuredClone(details), app_now_details: structuredClone(details.map(d => ({workspace_id: d.workspace_id, news_item_id: OLD})))};
-  const calls = {site: 0, ai: 0, writes: []};
+// 요청 #3646: 작업공간별 옛 표(app_news_items·app_feed_bodies·app_news_id_map·app_now_details)·보충 함수에는 더 쓰지 않는다 — 그쪽으로 요청이 오면 기록하고 던진다(call 뒤 비어 있어야 함).
+const OLD_TABLES = /^(app_news_items|app_feed_bodies|app_news_id_map|app_now_details|rpc\/app_news_refs_sync)(\?|$|\/)/;
+function world({articles = [baseArt()], bodies = [], details = [], newsWs = WS, members = [{user_id: USER, workspace_id: WS}]} = {}) {
+  const db = {app_news_articles: structuredClone(articles), app_news_article_bodies: structuredClone(bodies), app_news_now_details: structuredClone(details)};
+  const calls = {site: 0, ai: 0, writes: [], old: []};
   const res = (v, s = 200) => new Response(v === null ? null : JSON.stringify(v), {status: s, headers: {'content-type': 'application/json'}});
   const doFetch = async (url, init = {}) => {
     const u = new URL(url), method = init.method ?? 'GET', body = init.body ? JSON.parse(init.body) : undefined;
@@ -34,6 +35,7 @@ function world({articles = [baseArt()], olds = [], bodies = [], details = [], ne
     }
     if (p === 'app_workspace_members') return res(members.filter(m => `eq.${m.user_id}` === u.searchParams.get('user_id')).map(m => ({workspace_id: m.workspace_id})));
     if (p === 'rpc/app_operator_feature_workspace') return res(body?.p_feature === 'outside' ? newsWs : null);
+    if (OLD_TABLES.test(p)) { calls.old.push(method + ' ' + p); throw new Error('옛 표 요청: ' + method + ' ' + p); }
     const t = db[p];
     if (!t) throw new Error('unexpected table ' + method + ' ' + p);
     if (method !== 'GET') calls.writes.push({method, p, q: decodeURIComponent(u.search), body});
@@ -56,8 +58,11 @@ function world({articles = [baseArt()], olds = [], bodies = [], details = [], ne
   };
   const handler = H.createNewsFeedHandler({env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: SECRET})[k],
     fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
-  const call = (body, {auth = `Bearer ${JWT}`, headers = {}, raw = null} = {}) =>
-    handler(new Request(`${FN}?action=hand_fill`, {method: 'POST', headers: {'content-type': 'application/json', ...(auth ? {authorization: auth} : {}), ...headers}, body: raw ?? JSON.stringify(body)}));
+  const call = async (body, {auth = `Bearer ${JWT}`, headers = {}, raw = null} = {}) => {
+    const r = await handler(new Request(`${FN}?action=hand_fill`, {method: 'POST', headers: {'content-type': 'application/json', ...(auth ? {authorization: auth} : {}), ...headers}, body: raw ?? JSON.stringify(body)}));
+    assert.deepEqual(calls.old, [], '옛 표·보충 함수로 요청이 가지 않는다');
+    return r;
+  };
   return {db, calls, call};
 }
 const out = async r => ({status: r.status, body: await r.json()});
@@ -113,10 +118,9 @@ test('hand_fill: only an article the person can read; body fields are checked', 
   assert.deepEqual(w.db.app_news_articles[0], baseArt());
 });
 
-test('hand_fill: saves text only to the shared article, its body blocks (manual@1) and my old row; clears stale translation, summary and my detail', async () => {
+test('hand_fill: saves text only to the shared article and its body blocks (manual@1); clears stale translation, summary and my detail; no old table is touched', async () => {
   const w = world({
     articles: [baseArt({title_ko: '옛 번역 제목', body_ko: '옛 번역', translated_at: '2026-11-18T22:40:00Z', summary: '옛 요약'})],
-    olds: [{id: OLD, workspace_id: WS, lane: 'channel', url: 'https://news.example.org/a/1', url_key: 'news.example.org/a/1', title: null, state: 'failed', fetched_at: null}],
     bodies: [{article_id: ART, blocks: [], state: 'failed', reason: 'timeout', rule: 'open@3', chars: 0, images: 0}],
     details: [{workspace_id: WS, article_id: ART}, {workspace_id: OTHER, article_id: ART}],
   });
@@ -134,15 +138,13 @@ test('hand_fill: saves text only to the shared article, its body blocks (manual@
   // 태그는 해석하지 않고 글자 그대로 문단 블록에.
   assert.deepEqual(bd[0].blocks, [{t: 'p', text: '첫 문단입니다 <b>굵게</b> <script>x()</script>.'}, {t: 'p', text: '둘째 문단입니다. 이어지는 줄.'}]);
   assert.equal(bd[0].chars, [...'첫 문단입니다 <b>굵게</b> <script>x()</script>.둘째 문단입니다. 이어지는 줄.'].length);
-  const o = w.db.app_news_items[0];
-  assert.equal(o.title, '합성 파업 기사 제목'); assert.equal(o.state, 'ok'); assert.equal('author' in o, false, 'old table has no author column');
-  assert.equal(w.db.app_feed_bodies[0]?.rule, 'manual@1');
+  assert.deepEqual(w.calls.old, [], 'old rows / old body blocks are not written (no request to old tables)');
+  assert.deepEqual([...new Set(w.calls.writes.map(x => x.p))].sort(), ['app_news_article_bodies', 'app_news_articles', 'app_news_now_details']);
   // 내 '자세히'만 지우고 다른 작업공간 것은 그대로.
   assert.deepEqual(w.db.app_news_now_details, [{workspace_id: OTHER, article_id: ART}]);
-  assert.deepEqual(w.db.app_now_details.map(d => d.workspace_id), [OTHER]);
   assert.equal(w.calls.site, 0, 'no outside site is read'); assert.equal(w.calls.ai, 0);
   // 다른 작업공간 줄에는 쓰지 않는다.
-  assert.ok(w.calls.writes.filter(x => x.p === 'app_news_items' || x.p.endsWith('details')).every(x => x.q.includes(`workspace_id=eq.${WS}`)), JSON.stringify(w.calls.writes.map(x => x.q)));
+  assert.ok(w.calls.writes.filter(x => x.p.endsWith('details')).every(x => x.q.includes(`workspace_id=eq.${WS}`)), JSON.stringify(w.calls.writes.map(x => x.q)));
 });
 
 test('hand_fill: without body only the head changes; empty optional fields are saved empty; read body stays', async () => {
@@ -184,7 +186,7 @@ test('hand_fill photos: a photo address line becomes an image block in place, wi
   assert.equal(bd.images, 2);
   assert.equal(bd.chars, [...'첫 문단.둘째 문단.셋째 문단.'].length, 'photo addresses and captions are not body text');
   assert.equal(w.db.app_news_articles[0].body, '첫 문단.\n둘째 문단.\n셋째 문단.');
-  assert.equal(w.db.app_feed_bodies.length, 0);
+  assert.deepEqual(w.calls.old, [], 'no request to the old body table');
   assert.equal(w.calls.site, 0, 'the photo address is not fetched');
 });
 
@@ -208,7 +210,7 @@ test('hand_fill photos: unsafe or non-photo addresses stay as text; caption only
 
 // S68-44(명진 11/23 "본문 글자 없이도 저장되게"): 본문 글자는 필수가 아니다 — 사진만, 비운 본문, 제목만 모두 저장된다. 손 본문은 다시 읽기가 덮지 않는다.
 test('S68-44 hand_fill: photos only is saved as an image-only hand body; the article keeps no text', async () => {
-  const w = world({olds: [{id: OLD, workspace_id: WS, lane: 'channel', url: 'https://news.example.org/a/1', url_key: 'news.example.org/a/1', title: null, state: 'failed', fetched_at: null}],
+  const w = world({
     bodies: [{article_id: ART, blocks: [], state: 'failed', reason: 'timeout', rule: 'open@3', chars: 0, images: 0}]});
   assert.deepEqual(await out(await w.call({...FULL, body: 'https://img.example.org/a.jpg\n사진: 설명'})), {status: 200, body: {ok: true, status: 'filled', id: ART}});
   const bd = w.db.app_news_article_bodies[0];
@@ -218,7 +220,7 @@ test('S68-44 hand_fill: photos only is saved as an image-only hand body; the art
   assert.deepEqual([a.state, a.body, a.body_kind, a.summary, a.title], ['ok', null, null, null, '합성 파업 기사 제목']);
   assert.ok(a.manual_at);
   assert.equal(H.handOwned(a), true, 'photo-only hand body is the person\'s — reading does not overwrite it');
-  assert.equal(w.db.app_feed_bodies[0]?.state, 'image_only');
+  assert.deepEqual(w.calls.old, [], 'no request to the old body table');
   assert.equal(w.calls.site, 0); assert.equal(w.calls.ai, 0);
 });
 

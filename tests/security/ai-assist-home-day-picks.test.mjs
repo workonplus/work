@@ -18,19 +18,20 @@ const UPDATE_COLS=['reads','reads_at','reads_slot','news_seen_at','suggests','su
 
 function harness({features=['calls','outside'],items=[],picks=[],notes=[],meetings=[],feeds=[],orgs=[],edits=[],assignees=[],spaces=[],usage=[],interests=[],ratings=[],articles=[],outsides=[],now=MORNING,openai=null,env={}}={}){
   const calls={openai:[],rest:[],logs:[]};
-  const db={app_workspace_members:[{workspace_id:WS,user_id:OWNER,role:'owner'}],app_home_day_picks:structuredClone(picks),app_news_items:structuredClone(items),
+  const db={app_workspace_members:[{workspace_id:WS,user_id:OWNER,role:'owner'}],app_home_day_picks:structuredClone(picks),
     app_notes:structuredClone(notes),app_meetings:structuredClone(meetings),app_feed_items:structuredClone(feeds),app_suborganizations:structuredClone(orgs),app_call_edits:structuredClone(edits),
     app_suborganization_assignees:structuredClone(assignees),app_spaces:structuredClone(spaces),app_ai_daily_usage:structuredClone(usage),app_now_interests:structuredClone(interests).map(r=>({place:'read',side:'like',...r})), // DB 20261201170000 기본값(read·like)
-    app_read_ratings:structuredClone(ratings),app_news_articles:structuredClone(articles),app_outside_articles:structuredClone(outsides)};
+    app_read_ratings:structuredClone(ratings),app_news_articles:[...structuredClone(items).map(({workspace_id:_w,hidden_at,...r})=>({origin:'site',...r,app_news_marks:hidden_at?[{hidden_at}]:[]})),...structuredClone(articles)],app_outside_articles:structuredClone(outsides)};
   const cmp=(v,op,val)=>{
     if(op==='eq')return String(v)===val;
     if(op==='is')return val==='null'?v==null:String(v)===val;
     if(op==='in')return val.slice(1,-1).split(',').includes(String(v));
+    if(op==='neq')return String(v)!==val;
     if(op==='gte')return v!=null&&String(v)>=val;
     if(op==='lt')return v!=null&&String(v)<val;
     throw new Error('op '+op);
   };
-  const matches=(row,url)=>{for(const [k,v] of url.searchParams){if(['select','limit','order','on_conflict'].includes(k))continue;const i=v.indexOf('.');if(!cmp(row[k],v.slice(0,i),v.slice(i+1)))return false;}return true;};
+  const matches=(row,url)=>{for(const [k,v] of url.searchParams){if(['select','limit','order','on_conflict'].includes(k)||k.startsWith('app_news_marks.'))continue;if(k==='app_news_marks'){assert.equal(v,'is.null');assert.equal(url.searchParams.get('app_news_marks.workspace_id'),'eq.'+WS);assert.equal(url.searchParams.get('app_news_marks.hidden_at'),'not.is.null');if((row[k]||[]).length)return false;continue;}const i=v.indexOf('.');if(!cmp(row[k],v.slice(0,i),v.slice(i+1)))return false;}return true;};
   const doFetch=async(input,init={})=>{
     const url=new URL(String(input)),method=init.method||'GET',headers=new Headers(init.headers);
     if(url.origin==='https://api.openai.com'){const body=JSON.parse(init.body);calls.openai.push(body);return openai?openai(body):respond(body.text.format.name==='home_day_reads'?answer([{n:1,what:'가상지부 교섭 결렬 소식',why:'가상지부 담당'}]):answer([{n:1,text:'오늘 가상 교섭 준비 회의를 했다',basis:'회의: 가상 교섭 준비'}]));}
@@ -246,9 +247,9 @@ test("NEWS-운영자만: 'outside' 키가 없으면 뉴스 표를 읽지 않고 
   const {handler,calls,db}=harness({features:[],items:[news(N1,'가상지부 교섭 결렬','2026-11-08T22:00:00.000Z')]});
   const res=await post(handler,ask());
   assert.equal(res.status,200);
-  assert.ok(!calls.rest.some(r=>r.table==='app_news_items'),'뉴스 표 읽기 없음');
+  assert.ok(!calls.rest.some(r=>r.table==='app_news_articles'),'뉴스 표 읽기 없음');
   assert.ok(!calls.openai.some(o=>o.text.format.name==='home_day_reads'),'읽을 만한 글 AI 없음');
-  assert.equal(db.app_news_items.length,1,'모인 글은 그대로');
+  assert.equal(db.app_news_articles.length,1,'모인 글은 그대로');
 });
 
 // S67-46(명진 11/20 "11월 20일인데 오늘 / 옛 일정이 제안으로"): 기록 제안 재료는 오늘(한국 날짜) 일만. 다른 날 줄은 재료·AI 답 모두에서 빠지고,
@@ -380,7 +381,7 @@ test('handler: 관심 주제·묶음 꼬리표가 재료에, 속보·지난 이�
   assert.ok(!m.includes('[속보]'),'속보 빠짐');assert.ok(!m.includes('지난주에 본 글'),'이레 안 본 글 빠짐');assert.ok(m.includes('여드레 전에 본 글'),'이레 밖은 다시 됨');
   const ins=calls.openai[0].input[0].content;
   assert.ok(ins.includes('적어도 두 관심 주제')&&ins.includes('속보')&&ins.includes('요지'));
-  const groupRead=calls.rest.find(r=>r.table==='app_news_items'&&r.query.includes('source_key=in.('));
+  const groupRead=calls.rest.find(r=>r.table==='app_news_articles'&&r.query.includes('source_key=in.('));
   assert.ok(groupRead&&groupRead.query.includes('news-khan-opinion')&&groupRead.query.includes('news-psi'),'묶음 매체는 따로 읽는다');
   assert.ok(calls.rest.some(r=>r.table==='app_home_day_picks'&&r.query.includes('day=gte.2026-11-02')&&r.query.includes('day=lt.2026-11-09')),'지난 이레 기록을 읽는다');
   assert.equal(db.app_ai_daily_usage[0].requests,1);
@@ -454,6 +455,6 @@ test('handler: 평가가 없거나 평가 표를 못 읽으면 재료에 평가 
     assert.equal(calls.openai.length,1);
     const m=calls.openai[0].input[1].content;
     assert.ok(!m.includes('좋아한 글 예')&&!m.includes('싫어한 글 예'));
-    assert.ok(!calls.rest.some(r=>r.table==='app_news_articles'),'찾아볼 평가가 없으면 글 표를 읽지 않는다');
+    assert.ok(!calls.rest.some(r=>r.table==='app_news_articles'&&r.query.includes('id=in.(')),'찾아볼 평가가 없으면 글 표를 읽지 않는다');
   }
 });
