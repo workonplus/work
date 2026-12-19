@@ -3648,7 +3648,8 @@ async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDe
   if (!result.ok) return without(result.code);
   const report = parseReviewReport(outputText(result.raw) ?? "", { ...check, facts, week: read, source: diary, fill, asks: missing });
   if (!report) return without("ai_invalid_response");
-  deps.log("review_report_done", { rows: material.lines, facts: facts.length, moved: lanes.lanes.length, weeks: report.weeks.length, days: report.days.length, quotes: report.quotes.length, asks: report.asks.length });
+  const counts = { rows: material.lines, facts: facts.length, moved: lanes.lanes.length, weeks: report.weeks.length, days: report.days.length, quotes: report.quotes.length, asks: report.asks.length };
+  deps.log("review_report_done", counts);
   const { asks: shown, ...text } = report;
   return reply({ report: text, fill: [], asks: shown });
 }
