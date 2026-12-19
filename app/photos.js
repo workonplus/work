@@ -4622,6 +4622,13 @@ function resetList() {
 // 켜고 끄기 주인은 sources 하나(서버 view_prefs, 기기별 칸). 머리 줄 단추([data-photos-src-pick])는 그 거울: 켠 곳 아이콘·이름(aria-label),
 // 구글 드라이브 권한 문제·원드라이브 오류면 작은 빨간 점. 누르면 #photosSrcMenu — 줄마다 예전 큰 단추와 같은 동작(sourceClick).
 const odShownState = () => odLinkState(od, odFault);
+// 고르기 메뉴의 줄(이슈 4795): 연결 상태 답이 오기 전에 열어도 원드라이브·구글 드라이브 줄 자리는 처음부터 있다('확인 중', 누를 수 없음).
+// 답이 오면 paintSources가 열린 메뉴를 그 상태로 바꾼다(줄이 끼어들어 자리가 밀리지 않게).
+function srcMenuRows() {
+  const rows = srcRows(), wait = name => ({name, on:sources[name], wait:true, label:`${SRC_NAME[name]} · 확인 중`});
+  const known = {onedrive:odReady, gdrive:gd.checked};
+  return ['onedrive', 'gdrive', 'phone'].map(name => known[name] === false ? wait(name) : rows.find(b => b.name === name)).filter(Boolean);
+}
 function srcRows() {
   const odState = odShownState();
   return sourceButtons(sources, {phone:phone.available(), gdrive:gd.allowed, gdriveProblem:gd.problem}).filter(b => b.name !== 'onedrive' || odState !== 'hidden')
@@ -4642,6 +4649,7 @@ function paintSources() {
   srcProblem = rows.some(b => b.problem || b.state === 'error'); paintSrcProblem();
   const t = `가져올 곳: ${on.length ? on.map(b => SRC_NAME[b.name]).join('·') : '없음'}`;
   pick.setAttribute('aria-label', t); pick.title = t;
+  srcMenu?.refresh(); if (headMenu?.refresh()) paintSize(); // 열어 둔 메뉴도 같은 값으로
 }
 function sourcesChanged() { select.stop(); resetList(); calData.clear(); phStarItems = null; aFor = null; pAt = null; gdAt = null; paintSources(); render(); }
 // anchor = 이어서 여는 작은 메뉴(원드라이브 연결·구글 드라이브 다시 연결)가 붙을 자리 — 머리 줄 [가져올 곳] 단추.
@@ -4668,9 +4676,9 @@ function toggleSourceName(name) {
 // 구글 드라이브가 문제없이 연결돼 있으면 [구글 드라이브 연결 설정](다시 연결 — 문제가 있으면 구글 드라이브 줄 자체가 그 메뉴를 연다).
 srcMenu = createAnchoredMenu({id:'photosSrcMenu', className:'od-link-menu photos-src-menu', label:'가져올 곳', historyKey:'kptuPhotosSrcMenu',
   key:() => 'src',
-  render:() => srcRows().map(b => `<button type="button" data-photos-src="${b.name}" aria-pressed="${b.on}" aria-label="${esc(b.label)}"${b.problem ? ` data-problem="${esc(b.problem)}"` : ''}${b.state ? ` data-state="${b.state}"` : ''}>`
+  render:() => srcMenuRows().map(b => `<button type="button" data-photos-src="${b.name}" aria-pressed="${b.on}" aria-label="${esc(b.label)}"${b.wait ? ' disabled' : ''}${b.problem ? ` data-problem="${esc(b.problem)}"` : ''}${b.state ? ` data-state="${b.state}"` : ''}>`
     + `<span class="photos-sort-ck" aria-hidden="true">${b.on ? '✓' : ''}</span>${SRC_ICON[b.name]}<span class="photos-src-name">${SRC_NAME[b.name]}</span>`
-    + `${b.problem || (b.state && b.state !== 'ok') ? `<small class="photos-src-why">${esc(b.label.split(' · ').slice(1).join(' · '))}</small>` : ''}</button>`).join('')
+    + `${b.wait || b.problem || (b.state && b.state !== 'ok') ? `<small class="photos-src-why">${esc(b.label.split(' · ').slice(1).join(' · '))}</small>` : ''}</button>`).join('')
     + (ready() && !odFault ? menuBtn('data-photos-src-od', '원드라이브 연결 설정', 'photos-src-od') : '')
     + (gd.checked && gdUsable() ? menuBtn('data-photos-src-gd', '구글 드라이브 연결 설정', 'photos-src-od') : ''),
   onAction:(b, {trigger}) => {

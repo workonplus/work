@@ -668,12 +668,8 @@ function renderReviewLine() {
       const button = event.currentTarget; if (reviewBusy) return;
       reviewBusy = true; button.disabled = true; button.setAttribute('aria-busy', 'true');
       try {
-        // 달은 보고서 화면(뒤로가기 한 번 = 홈), 주는 노트.
-        if (kind === 'month') { const {openReview} = await import('./review-open.js'); await openReview('month', period.from, rt); return; }
-        const [{ensureWeekNote}, tasks, open] = await Promise.all([import('./my-review-data.js'), import('./basket-note-tasks.js'), import('./source-open.js')]);
-        const {note} = await ensureWeekNote(period.from, rt);
-        // 다른 화면에서 노트 열기의 공용 길: 머리 '‹ 홈', 뒤로가기 한 번 = 홈(UI-돌아가기머리줄).
-        tasks.requestNoteDocFrom(note.id, {view:'home', id:'review'}, rt); await open.openOnScreen('basket');
+        // 보고서 화면으로(뒤로가기 한 번 = 홈).
+        const {openReview} = await import('./review-open.js'); await openReview(kind, period.from, rt);
       } catch (error) { notify(error?.message || '돌아보기를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.'); }
       finally { reviewBusy = false; button.disabled = false; button.removeAttribute('aria-busy'); }
     });

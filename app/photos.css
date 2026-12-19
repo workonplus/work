@@ -59,6 +59,7 @@
 .photos-src-menu button[data-src="phone"],.photos-src-menu button[data-photos-src="phone"]{ color:var(--kptu-ink); }
 .photos-src-menu .photos-src-why{ margin-left:auto; padding-left:6px; font-size:11px; color:var(--kptu-muted); }
 .photos-src-menu button[data-problem] .photos-src-why{ color:var(--kptu-danger); }
+.photos-src-menu button:disabled{ opacity:.45; cursor:default; } /* 상태 확인 중인 줄(이슈 4795) */
 .photos-src-menu .photos-src-od{ border-top:var(--ds-line-width,.5px) solid var(--ds-line); border-radius:0; color:var(--kptu-muted); }
 .photos-src-menu .photos-src-od + .photos-src-od{ border-top:0; }
 .photos-src-menu .photos-sort-ck{ display:inline-block; width:1.2em; color:var(--ds-kind-other-ink,currentColor); }

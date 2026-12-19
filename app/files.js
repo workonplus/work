@@ -16,7 +16,7 @@ import {SOURCES, SOURCE_NAME, SHELVES, SHELF_NAME, SYNC_EVERY_MS, SHELF_LIMIT, F
   jobsActive, jobReason, jobStatusText, jobLine, jobPercent, jobStrip, jobsTitle, jobAction, jobCancelable, jobsToCancel, dropJobs, mergeJobs, newlyDone, deviceStalled, deviceDroppedText, DEVICE_DROPPED_NOTE,
   UPLOAD_BIG_HOW, upDropText, upStartText, uploadPlan, upBig, upSameName, upPiece, upResultId,
   starWant, starLabel, applyStars, boxRows, MEDIA_PREVIEW_MAX, HWP_PREVIEW_MAX, HWP_PREVIEW_PAGES, mediaMime, stepFile, pathCopyText, treeFileSkipText, treeBigAsk, treeDoneText, TREE_MOVE_NOTE,
-  TREE_DEV_MOVE_NOTE, treeDevKeptText, treeDevDoneText, LIB_TREE_MAX, LIB_TREE_BYTES, libTreeTooBigText, UPLOAD_MAX_BYTES} from './files-model.mjs';
+  TREE_DEV_MOVE_NOTE, isPieceFolder, PIECE_FOLDER_TEXT, PIECE_SEND_NOTE, treeDevKeptText, treeDevDoneText, LIB_TREE_MAX, LIB_TREE_BYTES, libTreeTooBigText, UPLOAD_MAX_BYTES} from './files-model.mjs';
 // FOLDER-나무새기준 ②(S51-12): 폰 나무는 노트·자료실·사진과 같은 공용 줄·상자. 두 손가락은 줄 크기(folder-pinch.js).
 import {ftKeepPlace, ftBindTreeArrows, ftExplorePress, ftHoverExpander, FOLDER_ENTER_LABEL} from './folder-tree-press.mjs';
 import {destSheetHtml, newFolderProblem} from './folder-dest-sheet.mjs'; // S69-62 폴더 고르기 창 하나(모양 공용)
@@ -710,6 +710,24 @@ function memTrail(source, parent) {
   }
   return out;
 }
+// 줄이 없는 폴더의 안내 글: 텔레그램 수집 달 폴더면 '비어 있어요'가 아니라 왜 안 보이는지(DBSIZE130). 이름만 보므로 늦게 바뀌지 않는다.
+function emptyTextOf(key) {
+  const [source, ...rest] = String(key).split(':'), id = rest.join(':');
+  return source === 'gd' && id && isPieceFolder(source, twoNames(source, id)) ? PIECE_FOLDER_TEXT : FOLDER_EMPTY_TEXT;
+}
+// 그 폴더와 바로 위 폴더 이름(위치 줄 모양, 이 탭이 이미 아는 것만): 읽어 둔 위치 줄 → 나무·목록이 읽어 둔 폴더 줄.
+function twoNames(source, id) {
+  const at = k => {
+    const top = state.trails.get(folderKey(source, k))?.find(t => t?.depth === 0);
+    if (top) return {name: top.name};
+    for (const [key, list] of state.children) if (key.startsWith(source + ':')) { const hit = list.find(r => r.item_id === k); if (hit) return {name: hit.name, up: hit.parent_id}; }
+    return null;
+  };
+  const known = state.trails.get(folderKey(source, id));
+  if (known?.length) return known;
+  const me = at(id), up = me?.up ? at(me.up) : null;
+  return [{depth: 0, name: me?.name}, {depth: 1, name: up?.name}];
+}
 function rememberedRows(where) {
   if (!where?.source || where.shelf) return null;
   const k = folderKey(where.source, where.parent), kids = state.children.get(k), files = state.files.get(k);
@@ -745,13 +763,14 @@ function preloadLast() {
 // 폴더를 열면 그 폴더만 클라우드에서 바로 읽어 색인에 합친다(폴더마다 이 화면이 열려 있는 동안 한 번). 색인이 덜 찼어도 빈 화면이 되지 않게.
 const directDone = new Set();
 // 폴더 줄 개수: 그 폴더를 클라우드에서 실제로 읽은 뒤(directRead 성공) 보이는 줄로 센 값만 쓴다. 안 읽은 폴더는 비워 둔다(색인 장수는 모름을 0으로 보임).
-const readOk = new Set(), counts = new Map();
+// pieceN: 목록에 넣지 않은 텔레그램 수집 글 수(바로 읽기 응답 pieces) — 폴더 줄 '파일 n'에는 더해 실제 개수로 보인다.
+const readOk = new Set(), counts = new Map(), pieceN = new Map();
 const countKey = (scope, source, id) => scope + '|' + folderKey(source, id);
 function recordCounts(p, scope) {
   const where = p.where;
   if (!where?.source || where.shelf || !readOk.has(countKey(scope, where.source, where.parent))) return;
   const rows = p.rows.filter(r => !isLockedItem(r));
-  counts.set(countKey(scope, where.source, where.parent), {folders: rows.filter(r => r.is_folder).length, files: rows.filter(r => !r.is_folder).length});
+  counts.set(countKey(scope, where.source, where.parent), {folders: rows.filter(r => r.is_folder).length, files: rows.filter(r => !r.is_folder).length + (pieceN.get(countKey(scope, where.source, where.parent)) || 0)});
 }
 const countOf = (source, id) => folderCountText(counts.get(countKey(state.scope, source, id)));
 // STAB110a(이슈 4130): 바로 읽기가 끝나기 전에 그 폴더를 떠났으면(위 폴더로 가기 등) 그 폴더를 보는 칸이 없어 위에서 개수를 적지 못했고,
@@ -776,7 +795,7 @@ async function directRead(p, where, scope) {
   paintTop();
   try {
     const d = await edge('folder', {source: where.source, ...(where.parent ? {id: where.parent} : {})});
-    readOk.add(key);
+    readOk.add(key); if (d?.pieces) pieceN.set(key, d.pieces);
     directBusy.delete(key);
     if (state.scope !== scope) return;
     // 두 칸이 같은 폴더를 보고 있으면 둘 다 고친다.
@@ -833,7 +852,7 @@ async function fillFolder(source, parent) {
   const look = () => `${state.reading.has(key) && waitShown(key)}|${countOf(source, parent)}`, was = look();
   try {
     const d = await edge('folder', {source, ...(parent ? {id: parent} : {})});
-    readOk.add(dk);
+    readOk.add(dk); if (d?.pieces) pieceN.set(dk, d.pieces);
     if (state.scope !== scope) return;
     state.reading.delete(key);
     if (d?.added > 0 || d?.reload) await loadChildren(source, parent); else { recordCountsFor(source, parent, scope); if (look() !== was) paintTree(); }
@@ -1590,7 +1609,7 @@ function phoneTreeHtml() {
     const body = (state0 === 'wait' ? waitHtml({rows: 2}) : state0 === 'fail' ? rootFailHtml(source) : rows.length ? rows.map(r => r.type === 'folder' ? treeFolderHtml(r) : r.type === 'photos'
       ? `<div class="ft-row ft-item fx-photo-fold" style="--ft-depth:${r.depth}" data-ft-parent="${esc(r.parent)}"${r.depth ? dropIn(r.parent) : ''}>${photoToggleHtml(phonePhotoCount(r.key, r.rows.length), {open: state.photoOpen.has(r.key), attrs: ` data-fx-photos="${esc(r.key)}"`})}</div>` + fxTreePhotosHtml(r.rows, r.key, r.depth, r.parent)
       : r.type === 'pending' ? phoneMoreHtml(r.key, r.depth)
-      : r.type === 'empty' ? ftEmptyRowHtml({depth: r.depth, attrs: {'data-ft-parent': r.parent, 'data-fx-drop': destOf(r.parent) ? r.parent : null}})
+      : r.type === 'empty' ? ftEmptyRowHtml({depth: r.depth, text: emptyTextOf(r.parent), attrs: {'data-ft-parent': r.parent, 'data-fx-drop': destOf(r.parent) ? r.parent : null}})
       : r.type === 'wait' ? ftWaitRowHtml({depth: r.depth, attrs: {'data-ft-parent': r.parent}})
       : r.type === 'fail' ? subFailHtml(r.key, true, r.depth)
       : r.type === 'more'
@@ -1928,7 +1947,7 @@ function paintListNow(p) {
   list.dataset.fxMode = w.shelf || 'folder';
   // 불러오는 동안(처음 목록 맞추는 중 포함)에는 '별표 없음'·'빈 폴더'를 보이지 않는다. 다 읽은 뒤에만.
   if (!rows.length && scanningNow()) { patchHtml(list, waitHtml({rows: 4})); return; }
-  if (!rows.length) { patchHtml(list, emptyHtml(w.shelf ? `${SHELF_NAME[w.shelf]} 없음` : FOLDER_EMPTY_TEXT)); return; }
+  if (!rows.length) { patchHtml(list, emptyHtml(w.shelf ? `${SHELF_NAME[w.shelf]} 없음` : emptyTextOf(folderKey(w.source, w.parent)))); return; }
   const look = lookNow(), cols = lookCols(look, roomy()), note = staleHtml(p);
   list.dataset.fxLook = look;
   // S52-44 ⑤: 수천 개 폴더도 끊김 없이 — 줄이 많으면 화면 밖 줄은 브라우저가 그리지 않는다(content-visibility, 줄·단추·키·끌기는 그대로).
@@ -1992,7 +2011,7 @@ function paintFocus(p, list, drawn = '') {
   const name = names[names.length - 1] || SOURCE_NAME[w.source] || '';
   let body;
   if (!rows) body = waitHtml({rows: 4});
-  else if (!rows.length) body = p.loaded && !scanningNow() ? emptyHtml(FOLDER_EMPTY_TEXT) : waitHtml({rows: 4});
+  else if (!rows.length) body = p.loaded && !scanningNow() ? emptyHtml(emptyTextOf(folderKey(p.where.source, p.where.parent))) : waitHtml({rows: 4});
   else {
     const look = lookNow(), cols = lookCols(look, roomy());
     list.dataset.fxLook = look;
@@ -2043,7 +2062,7 @@ function xListHtml(p, rows, {withPath = false, depth = 0, xof = ''} = {}) {
     if (!open || depth >= 40) continue;
     const kids = xKids(p, r), fk = folderKey(r.source, r.item_id);
     html += kids === null ? xNoteHtml(depth + 1, waitHtml({rows: 1}), fk)
-      : kids.length ? xListHtml(p, kids, {withPath, depth: depth + 1, xof: fk}) : xNoteHtml(depth + 1, emptyHtml(FOLDER_EMPTY_TEXT), fk);
+      : kids.length ? xListHtml(p, kids, {withPath, depth: depth + 1, xof: fk}) : xNoteHtml(depth + 1, emptyHtml(emptyTextOf(fk)), fk);
   }
   if (photos.length) html += fxPhotoToggle(pk, photos.length, depth, depth ? xof : '') + fxPhotoGridHtml(p, photos, pk, depth, xof);
   return html + phoneMoreHtml(pk, depth);
@@ -2059,7 +2078,7 @@ function xGridHtml(p, rows, cols, depth = 0, xof = '') {
     html += cellHtml(p, r, {open, xof});
     if (!open || depth >= 40) continue;
     const kids = xKids(p, r), fk = folderKey(r.source, r.item_id), local = r.source === PC && !pcWrite();
-    const inner = kids === null ? waitHtml({rows: 1}) : kids.length ? `<div class="fx-rows fx-grid" role="list" data-fx-cols="${cols}" style="--fx-cols:${cols}">${xGridHtml(p, kids, cols, depth + 1, fk)}</div>` : emptyHtml(FOLDER_EMPTY_TEXT);
+    const inner = kids === null ? waitHtml({rows: 1}) : kids.length ? `<div class="fx-rows fx-grid" role="list" data-fx-cols="${cols}" style="--fx-cols:${cols}">${xGridHtml(p, kids, cols, depth + 1, fk)}</div>` : emptyHtml(emptyTextOf(fk));
     html += `<div class="fx-xsub" role="group" aria-label="${esc(r.name)} 안" data-fx-xof="${esc(fk)}"${local ? '' : ` data-fx-drop="${esc(fk)}"`}>${inner}</div>`;
   }
   // 격자 보기: [사진 n]은 칸 너비 전체 한 줄, 펼치면 사진 칸이 그 아래 같은 격자로 이어진다.
@@ -2080,7 +2099,7 @@ function xFocusHtml(p, rows, parent, depth = 0) {
     if (!xable(p) || !p.xopen.has(fk) || depth >= 40) continue;
     const kids = xKids(p, r);
     html += kids === null ? `<div class="ft-row ft-item" style="--ft-depth:${depth + 1}" data-fx-xof="${esc(fk)}"${dropIn(fk)}>${waitHtml({rows: 1})}</div>`
-      : kids.length ? xFocusHtml(p, kids, fk, depth + 1) : `<div class="ft-row ft-item fx-xnote" style="--ft-depth:${depth + 1}" data-fx-xof="${esc(fk)}"${dropIn(fk)}>${emptyHtml(FOLDER_EMPTY_TEXT)}</div>`;
+      : kids.length ? xFocusHtml(p, kids, fk, depth + 1) : `<div class="ft-row ft-item fx-xnote" style="--ft-depth:${depth + 1}" data-fx-xof="${esc(fk)}"${dropIn(fk)}>${emptyHtml(emptyTextOf(fk))}</div>`;
   }
   if (photos.length) {
     if (depth) for (const r of photos) p.inline.set(rowKey(r), r);
@@ -3340,18 +3359,21 @@ const listIn = async (source, id) => {
 // 개수 한도 없음(FILES-옮기기한도없앰 ②): 안을 끝까지 읽는다. 목록은 이 탭 메모리에만(이름·경로는 서버·로그에 남기지 않음).
 async function treeWalk(f) {
   const folders = [], files = [];
+  // 텔레그램 수집 달 폴더(목록에 글이 없음)가 안에 있으면 pieces — 부른 쪽이 '함께 보내지 않았다'고 알린다.
+  const names = new Map([[f.item_id, {name: f.name, up: f.source === 'gd' && f.parent_id ? twoNames(f.source, f.parent_id)[0]?.name : ''}]]);
   let wave = [f.item_id];
   while (wave.length) {
     const next = [];
     for (const id of wave) {
       for (const r of await listIn(f.source, id)) {
         if (!r || r.trashed) continue;
-        if (r.is_folder) { folders.push({...r, _at: id}); next.push(r.item_id); } else files.push({...r, _at: id});
+        if (r.is_folder) { folders.push({...r, _at: id}); next.push(r.item_id); names.set(r.item_id, {name: r.name, up: names.get(id)?.name}); } else files.push({...r, _at: id});
       }
     }
     wave = next;
   }
-  return {folders, files};
+  const pieces = [...names.values()].some(n => isPieceFolder(f.source, [{depth: 0, name: n.name}, {depth: 1, name: n.up}]));
+  return {folders, files, pieces};
 }
 async function treeMkdir(at, name) {
   const d = await rt().api(FN, {method: 'POST', body: {action: 'mkdir', source: at.source, parent: at.parent, name, confirm: true}, singleFlight: false, timeoutMs: 60000});
@@ -3361,7 +3383,7 @@ async function treeMkdir(at, name) {
 }
 async function treeAcross(mode, folders, dest, {numbered = new Set(), destRows = [], extra = 0} = {}) {
   const scope = state.scope, taken = destRows.filter(d => d && !d.trashed).map(d => String(d.name));
-  let doneFolders = 0, doneFiles = 0, skipped = 0;
+  let doneFolders = 0, doneFiles = 0, skipped = 0, pieces = false;
   const hugeNotes = [];
   for (const f of folders) {
     let tree;
@@ -3370,6 +3392,7 @@ async function treeAcross(mode, folders, dest, {numbered = new Set(), destRows =
     finally { if (state.scope === scope) { state.busy = ''; paintBar(); } }
     if (state.scope !== scope) return;
     if (tree === undefined) { skipped++; continue; }
+    pieces ||= tree.pieces;
     // 받을 곳에서 보낼 수 없는 파일(구글 문서·크기 모름)은 건너뛰고, 200MB 넘는 것은 한 번 묻는다.
     // 한 파일 2GB(서버 작업표 상한, BIG_MAX_BYTES)를 넘는 것만 그 파일 이름으로 한 줄 알리고 나머지는 보낸다.
     const plan = xferPlan(tree.files, {source: dest.source, parent: '_'}, 'copy');
@@ -3415,7 +3438,7 @@ async function treeAcross(mode, folders, dest, {numbered = new Set(), destRows =
   await applyWrite({changed: [], removed: []}, [folderKey(dest.source, dest.parent)]);
   for (const p of panesOn()) if (p.where?.source === dest.source && (p.where.parent || null) === (dest.parent || null) && !p.query) await loadList(p, {quiet: true});
   if (!doneFolders) return;
-  const note = [...hugeNotes, mode === 'move' ? TREE_MOVE_NOTE : ''].filter(Boolean).join(' · ');
+  const note = [...hugeNotes, pieces ? PIECE_SEND_NOTE : mode === 'move' ? TREE_MOVE_NOTE : ''].filter(Boolean).join(' · ');
   notify(treeDoneText(mode, {folders: doneFolders, files: doneFiles + extra, skipped}), {record: false, ...(note ? {note, error: !!hugeNotes.length} : {})});
 }
 // ---------- 폴더째 내 PC·이 폰과(S53-8 FILES-폴더째PC폰, S52-43 ② 저장소사이와 같은 방식) ----------
@@ -3541,7 +3564,7 @@ async function treeDev(mode, folders, dest, {asked = null} = {}) {
     const plan = xferPlan(tree.files, {source: dest.source, parent: '_'}, 'copy');
     const big = plan.ok.filter(r => !sameDev && Number(r.size_bytes) > PC_FILE_MAX);
     // 알림이 차례로 덮이지 않게 이 폴더 끝 한 줄의 덧말로 모은다.
-    const skipNote = [big.length ? treeFileSkipText(f.name, big, '1GB') : '', plan.blocked.length ? `${plan.blocked[0].reason} (${plan.blocked.length}개 건너뜀)` : ''].filter(Boolean).join(' · ');
+    const skipNote = [big.length ? treeFileSkipText(f.name, big, '1GB') : '', plan.blocked.length ? `${plan.blocked[0].reason} (${plan.blocked.length}개 건너뜀)` : '', tree.pieces ? PIECE_SEND_NOTE : ''].filter(Boolean).join(' · ');
     const send = plan.ok.filter(r => !big.includes(r)), fileSkip = plan.blocked.length + big.length;
     const name = pick.numbered.has(rowKey(f)) ? numberedName(f.name, taken) : f.name;
     taken.push(name);
@@ -3585,7 +3608,7 @@ async function treeDev(mode, folders, dest, {asked = null} = {}) {
       if (!SOURCES.includes(f.source)) await phoneRefresh([...new Set(landed.map(r => r._at))], {source: f.source, gone: landed.map(rowKey)});
     }
     const why = code ? (code.startsWith('w:') ? phoneWriteText(code.slice(2), {del: phone.state.del === true}) : errorText(code)) : '';
-    const note = keptAll ? treeDevKeptText(devWhere(f.source)) : kept ? `${kept}개는 받았지만 원본을 휴지통으로 보내지 못해 그대로 있어요` : failed ? why : mode === 'move' ? TREE_DEV_MOVE_NOTE : '';
+    const note = keptAll ? treeDevKeptText(devWhere(f.source)) : kept ? `${kept}개는 받았지만 원본을 휴지통으로 보내지 못해 그대로 있어요` : failed ? why : mode === 'move' && !tree.pieces ? TREE_DEV_MOVE_NOTE : '';
     notify(`${name}: ${treeDevDoneText(keptAll ? 'copy' : mode, {folders: 1 + tree.folders.length, files: landed.length, failed, skipped: fileSkip})}`,
       {error: !!failed || !!kept || !!skipNote, note: [skipNote, why && keptAll ? why : '', note].filter(Boolean).join(' · '), record: false});
   }
