@@ -122,6 +122,22 @@ test('답 검사: 길이 상한과 개수 상한, 쓸 수 없는 답은 null',()
   for(const bad of ['','{','[]','{"lead":"x"}'])assert.equal(rr.parseReviewReport(bad,{period:MONTH,today:TODAY,lanes:L,material:MAT,diary:DIARY}),null);
 });
 
+// ---- 실제 길이(기록 400줄 안팎)의 가짜 한 달 ----
+const F=await import('../fixtures/review-month.mjs');
+test('실제 길이의 한 달: 자잘한 줄이 많아도 진행 그림에는 일어난 일과 예정만 올라온다',()=>{
+  assert.ok(F.LINES>=380&&F.LINES<=460,`줄 수 ${F.LINES}`);
+  const l=rr.reviewLanes(MONTH,F.RECORDS,F.EVENTS,F.TODAY),m=Object.fromEntries(l.lanes.map(x=>[x.name,`${x.status} | ${x.marks.map(k=>`${k.kind}${k.plan?'?':''}${k.from.slice(5)}${k.to>k.from?'~'+k.to.slice(8):''}`).join(' ')}`]));
+  assert.deepEqual(m,{'가 거래처':'24~26일 투표 | ok12-11 vote?12-24~26','나 거래처':'22일 투표 | no12-08 ok12-11 vote?12-22','바 거래처':'23일 투표 | ok12-11 vote?12-23','마 거래처':'28~29일 투표 | ok11-28 vote?12-28~29',
+    '다 거래처':'체결 | ok11-24 vote12-02 done12-07','라 거래처':'마무리 | vote12-05 done12-14','사 거래처':'가결 | vote12-06~07'});
+  assert.deepEqual(l.together,{day:'2026-12-11',n:3});assert.equal(l.headline,'일곱 곳 중 세 곳은 마무리, 네 곳은 투표를 앞두고 있다');
+  assert.deepEqual(l.asks.map(a=>a.title),['사 거래처, 언제 맺었나요?']);
+  const mat=rr.reviewMaterial(MONTH,F.RECORDS,F.EVENTS,l,F.TODAY);assert.equal(mat.partial,false);assert.ok([...mat.text].length<rr.REVIEW_REPORT_LIMITS.totalChars);
+  const r=rr.parseReviewReport(JSON.stringify(F.AI),{period:MONTH,today:F.TODAY,lanes:l,material:mat,diary:new Map(Object.entries(F.DIARY))});
+  assert.ok(!r.lead.includes('마쳤습니다'),'앞날을 일어난 일로 쓴 문장은 빠진다');assert.match(r.lead,/19일에 새 사업 일정이 정해졌습니다\.$/);
+  assert.equal(r.quotes.length,6);assert.ok(!r.quotes.some(q=>/행복/.test(q.text)));assert.equal(r.days.length,F.AI.days.length);assert.equal(r.weeks.length,3);assert.equal(r.weeks.flatMap(w=>w.text).length,6);
+  assert.deepEqual(r.asks.map(a=>a.title),['사 거래처, 언제 맺었나요?','운동은 시작했나요?','다 나았나요?']);
+});
+
 // ---- handler ----
 const SB='https://synthetic.supabase.test',FN=`${SB}/functions/v1/ai-assist`;
 const WS='a0000000-0000-4000-8000-000000000001',OTHER_WS='a0000000-0000-4000-8000-000000000002';
