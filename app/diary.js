@@ -1385,9 +1385,8 @@ async function openReview(day, button) {
   if (!day || reviewOpening) return;
   reviewOpening = true; button.disabled = true; button.setAttribute('aria-busy', 'true');
   try {
-    const [{ensureWeekNote}, tasks, open] = await Promise.all([import('./my-review-data.js'), import('./basket-note-tasks.js'), import('./source-open.js')]);
-    const {note} = await ensureWeekNote(day, rt);
-    tasks.requestNoteDocFrom(note.id, null, rt); await open.openOnScreen('basket'); // 뒤로가기 한 번 = 하루 기록
+    const [{openReview}, {reviewWeek}] = await Promise.all([import('./review-open.js'), import('./my-review-model.mjs')]);
+    await openReview('week', reviewWeek(day).from, rt); // 뒤로가기 한 번 = 하루 기록
   } catch (error) { notifySmall(error?.message || '돌아보기를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.'); }
   finally { reviewOpening = false; button.disabled = false; button.removeAttribute('aria-busy'); }
 }
