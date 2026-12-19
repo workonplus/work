@@ -80,3 +80,65 @@ export function monthsOf(list) {
   for (const x of list) if (x.day) out[x.day.slice(0, 7)] = (out[x.day.slice(0, 7)] || 0) + 1;
   return out;
 }
+
+// 찾기 하나의 결과 목록: 열쇠는 뒤에서 끝까지 걷고(sweep — 모두 찾은 수·날짜 막대), 사진 칸은 내려가는 만큼 묶음(chunk)으로 받는다.
+// fetch(열쇠 목록) = 사진 칸 [{source, key, day, …}], usable(열쇠) = 이 화면이 받을 수 있는 사진인가.
+// order: 'desc' 찍은 날 최근 먼저, 'asc' 오래된 먼저(열쇠를 다 받은 뒤 거꾸로), 'all' 날짜가 아닌 기준(모두 받은 뒤 화면이 정렬).
+// cache = 앞서 받은 칸(같은 찾기를 다시 물을 때 이어 씀). onWalk = 열쇠가 늘 때마다.
+export const FIND_CHUNK = 200;
+const PARALLEL = 4;
+export function createFound({queries, find, dayKeys, fetch, usable = () => true, order = 'desc', chunk = FIND_CHUNK, cache = new Map(), onWalk = () => {}}) {
+  const walk = createFindWalk(queries, {find, dayKeys});
+  let at = 0, stepping = null, all = [], allFor = null, ready = 0, readyDone = false, keySet = new Set(), noneSet = new Set();
+  const refresh = () => {
+    const list = walk.list(), r = walk.ready(), done = walk.done();
+    if (allFor === list && readyDone === done && ready === r) return;
+    all = list.filter(usable); allFor = list; ready = r; readyDone = done;
+    keySet = new Set(list.map(idOf)); noneSet = new Set(list.filter(x => !x.day).map(idOf));
+    if (order === 'asc' && done) all = [...all.filter(x => x.day).reverse(), ...all.filter(x => !x.day)];
+  };
+  // 차례가 정해진, 받을 수 있는 열쇠.
+  const line = () => { refresh(); return walk.done() ? all : order !== 'desc' ? [] : allFor.slice(0, ready).filter(usable); };
+  const step = () => (stepping ||= walk.step().finally(() => { stepping = null; }).then(() => onWalk()));
+  const passed = (day, until) => !!day && (order === 'asc' ? day.slice(0, until.length) >= until : day.slice(0, until.length) <= until);
+  const me = {
+    items:[], failed:null, loading:null, done:false, cache,
+    front:undefined, // 여기까지(그날 포함) 빠짐없이 받음. undefined = 아직, null = 끝까지, '' = 날짜 있는 것은 다
+    dated:order !== 'all', order,
+    keys:() => { refresh(); return keySet; }, noneKeys:() => { refresh(); return noneSet; },
+    walked:() => walk.done(),
+    // 아직 칸을 받지 않은 열쇠 수.
+    rest:() => { refresh(); return Math.max(0, all.length - at); },
+    sources:() => { refresh(); return new Set(all.map(x => x.source)).size; },
+    months:() => { refresh(); return monthsOf(all); },
+    async sweep() { try { while (!walk.done()) await step(); } catch { /* 내려가다 만나면 그때 more가 알린다 */ } },
+    // 다음 묶음. until('YYYY-MM' 또는 'YYYY-MM-DD') = 그 달·날이 보일 때까지 한 번에('' = 날짜 있는 것 끝까지, null = 모두). 답: 칸이 늘었나.
+    more({until} = {}) {
+      if (me.loading) return until === undefined ? me.loading : me.loading.then(() => me.more({until}));
+      if (me.done) return Promise.resolve(false);
+      me.failed = null;
+      const size = at ? chunk * 2 : chunk; // 첫 묶음은 빨리, 그 뒤는 두 배(그리는 횟수를 줄임)
+      me.loading = (async () => {
+        try {
+          const enough = l => (until === undefined ? l.length > at + size : until ? l.some(x => passed(x.day, until)) : false);
+          while (!walk.done() && !enough(line())) await step();
+          const l = line();
+          const hit = until ? l.findIndex(x => passed(x.day, until) || !x.day) : -1;
+          const end = order === 'all' || until === null || (until !== undefined && hit < 0) ? l.length : chunkEnd(l, Math.max(at, hit), l.length, size);
+          const part = l.slice(at, end), want = part.filter(x => !cache.has(idOf(x))), jobs = [];
+          for (let i = 0; i < want.length; i += chunk) jobs.push(want.slice(i, i + chunk));
+          await Promise.all(Array.from({length:Math.min(PARALLEL, jobs.length)}, async () => {
+            while (jobs.length) for (const it of await fetch(jobs.shift())) cache.set(idOf(it), it);
+          }));
+          me.items = [...me.items, ...part.map(x => cache.get(idOf(x))).filter(Boolean)];
+          at = end; me.done = walk.done() && at >= line().length;
+          me.front = me.done ? null : part.length ? part.at(-1).day || '' : me.front;
+          return true;
+        } catch (error) { me.failed = {error}; return false; }
+        finally { me.loading = null; }
+      })();
+      return me.loading;
+    },
+  };
+  return me;
+}

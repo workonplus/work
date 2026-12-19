@@ -72,6 +72,10 @@
 #appView #photosView .photos-note:empty{ display:none; }
 #appView #photosView .photos-muted{ margin:8px 0; font-size:var(--ds-text-meta,12px); color:var(--kptu-muted); }
 #appView #photosView .photos-foot:empty{ display:none; }
+/* PHOTOFIND(12/20): 찾은 사진이 수천 장이어도 화면 밖 묶음은 브라우저가 그리지 않는다(files.css data-fx-many와 같은 방법, 높이는 photos.js parkBlocks가 잰 값).
+   날짜가 아닌 순서(격자 하나)에서는 칸마다 — 칸은 늘 정사각이라 높이가 그대로다. overflow-clip-margin: 가장자리 칸의 초점 테두리가 잘리지 않게. */
+#appView #photosView [data-photos-park]{ content-visibility:auto; overflow-clip-margin:6px; }
+#appView #photosView [data-photos-many] .photos-grid:only-child>.diary-grid-item{ content-visibility:auto; }
 #appView #photosView .photos-day{ display:flex; align-items:center; gap:6px; padding:8px 2px 4px; font-size:var(--ds-text-meta,12px); color:var(--kptu-muted); }
 #appView #photosView .photos-day b{ font-weight:var(--ds-weight-medium,500); color:var(--kptu-ink); }
 #appView #photosView .photos-day-pick{ position:relative; width:18px; min-width:0; height:18px; min-height:0; margin:0 0 0 auto; padding:0; border:1px solid var(--kptu-border-strong,var(--ds-line)); border-radius:50%; background:transparent; box-shadow:none; }
