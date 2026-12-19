@@ -110,3 +110,8 @@ export const screenShown = (page, view, {timeout = 9000, every = false} = {}) =>
   });
   return waits.length ? false : performance.now() - window.__SPEED_T0__;
 }, {view, every}, {polling: 'raf', timeout}).then(h => h.jsonValue()).catch(() => null);
+// 누른 것에 화면이 반응한 때: 본문 자리에 틀(opening-view.mjs)이 붙었거나 그 화면이 보인 때(ms).
+export const screenReacted = (page, view, {timeout = 9000} = {}) => page.waitForFunction(view => {
+  const want = view === 'note' ? 'basket' : view;
+  return document.querySelector('[data-opening-view]') || window.KPTURouter?.current === want ? performance.now() - window.__SPEED_T0__ : false;
+}, view, {polling: 'raf', timeout}).then(h => h.jsonValue()).catch(() => null);
