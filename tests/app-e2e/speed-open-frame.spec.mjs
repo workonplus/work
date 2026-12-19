@@ -55,19 +55,22 @@ test('폰 일정 목록: 다시 들어와 뒤에서 새로 읽는 동안 이미 
   expect(await page.evaluate(() => ({grey: window.__GREY__, days: document.querySelectorAll('#calendarList .clv-day').length}))).toEqual({grey: 0, days: 14});
   expect(errors).toEqual([]);
 });
-test('아주 긴 노트·자료 목록: 화면 밖 줄은 그리지 않되 줄은 모두 있고, 맨 아래로 굴리면 그대로 보이고 눌린다', async ({ page }) => {
+test('아주 긴 노트 목록: 화면 밖 줄은 그리지 않되 줄은 모두 있고, 맨 아래로 굴리면 그대로 보이고 눌린다', async ({ page }) => {
   const errors = await start(page, 1280);
   await openScreen(page, 'note'); expect(await screenShown(page, 'note', {timeout: 20000})).not.toBeNull();
   const notes = page.locator('#basketView [data-nx-many] [data-nx-note]');
   await expect(notes).toHaveCount(1250);
   expect(await notes.last().evaluate(el => getComputedStyle(el).contentVisibility)).toBe('auto');
   await notes.last().scrollIntoViewIfNeeded(); await expect(notes.last().locator('.basket-title-text')).toBeInViewport();
+  expect(errors).toEqual([]);
+});
+test('자료실 접힌 폴더 안 긴 이름: 폴더를 펼치면 그때 재어 펼치기 단추가 붙는다', async ({ page }) => {
+  const errors = await start(page, 1280);
   await openScreen(page, 'library'); expect(await screenShown(page, 'library', {timeout: 20000})).not.toBeNull();
-  const rows = page.locator('#documentList[data-lu-many] .lu-row');
-  expect(await rows.count()).toBeGreaterThan(300);
-  // 이름이 잘린 줄의 펼치기 단추: 굴려서 보이게 될 때 잰다.
-  const far = rows.last(); await far.evaluate(el => { const t = el.querySelector('.lu-row-title'); (t.querySelector('b,strong,span') || t).textContent = '아주 긴 가상 자료 이름 '.repeat(30); });
-  await expect(far.locator('[data-lu-expand]')).toBeHidden();
-  await far.scrollIntoViewIfNeeded(); await expect(far.locator('[data-lu-expand]')).toBeVisible();
+  const node = page.locator('#documentList details[data-lu-node]:not([open]):not(:has(details[data-lu-node])):has(.lu-row)').first();
+  const id = await node.locator('.lu-row').first().getAttribute('data-lu-document'), row = page.locator(`#documentList [data-lu-document="${id}"]`);
+  await row.locator('.lu-row-title').evaluate(el => { el.textContent = '아주 긴 가상 자료 이름 '.repeat(30); });
+  await row.evaluate(el => { for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; });
+  await expect(row.locator('[data-lu-expand]')).toBeVisible();
   expect(errors).toEqual([]);
 });
