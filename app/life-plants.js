@@ -418,14 +418,14 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   async function openFresh(id) { if (S.open) { shut(); await layer.settled(); } if (S.past && !pastNow(noteOf(id))) { closePast(); await pastLayer.settled(); } show(id); }
 
   // ---------- [지난 식물로]·[사유·날짜 수정] 판 ----------
-  // 사유(칩 하나 또는 직접 쓰기)·보낸 날·한마디를 한 판에서. [이름 고치기]는 그 자리에서 칩을 글 칸으로 바꾼다(사람마다 서버에 저장되는 '보낸 사유' 칸의 항목 이름).
+  // 사유(칩 하나 또는 직접 쓰기)·보낸 날·한마디를 한 판에서. [이름 바꾸기]는 그 자리에서 칩을 글 칸으로 바꾼다(사람마다 서버에 저장되는 '보낸 사유' 칸의 항목 이름).
   function openSend(ids, trigger = null, {reason = ''} = {}) {
     const going = ids.filter(id => noteOf(id) && !hidden(noteOf(id)) && !seenOf(noteOf(id))), r = root(); if (!going.length || !r) return;
     const now = going.length === 1 ? pastNow(noteOf(going[0])) : null, title = now ? '사유·날짜 수정' : `${PAST}로${going.length > 1 ? ` · ${going.length}그루` : ''}`;
     const memoProp = plantProp(propsOf(), PAST_MEMO, 'text'), F = {names: reasonNames(propsOf()), on: now?.reason || reason, edit: false, busy: false};
     const memo = going.length === 1 && memoProp ? noteOf(going[0]).props?.[memoProp.id] || '' : '';
     const html = `<form class="lw-form" data-lt-form novalidate><div class="bottom-sheet-head lw-form-head"><b>${esc(title)}</b><button type="button" class="icon-btn" data-lt-close aria-label="닫기">✕</button><button type="submit" class="primary" data-lt-save>${now ? '저장' : '보내기'}</button></div>`
-      + '<div class="lp-pickbar"><span class="lw-label">사유</span><button type="button" class="row-act" data-lt-edit aria-pressed="false">이름 고치기</button></div><div class="lp-reasons" data-lt-reasons role="group" aria-label="사유"></div>'
+      + '<div class="lp-pickbar"><span class="lw-label">사유</span><button type="button" class="row-act" data-lt-edit aria-pressed="false">이름 바꾸기</button></div><div class="lp-reasons" data-lt-reasons role="group" aria-label="사유"></div>'
       + `<label class="lw-field" data-lt-own-row><span class="lw-label">직접 쓰기</span><input type="text" data-lt-own maxlength="${REASON_MAX}" placeholder="새 사유" autocomplete="off" enterkeyhint="done"></label>`
       + `<label class="lw-field"><span class="lw-label">날짜</span><input type="date" data-lt-day value="${esc(now?.day || today())}" max="${today()}" aria-label="보낸 날"></label>`
       + `<label class="lw-field"><span class="lw-label">한마디</span><input type="text" data-lt-memo maxlength="${TEXT_MAX}" value="${esc(memo)}" placeholder="비어 있음" autocomplete="off" enterkeyhint="done"></label><p class="lw-form-say" data-lt-say role="alert"></p></form>`;
@@ -435,7 +435,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const ready = () => { q('[data-lt-save]').disabled = F.busy || F.edit || !(F.on || own.value.trim()); };
     const paint = () => {
       box.classList.toggle('is-edit', F.edit); q('[data-lt-own-row]').hidden = F.edit;
-      const edit = q('[data-lt-edit]'); edit.textContent = F.edit ? '이름 저장' : '이름 고치기'; edit.setAttribute('aria-pressed', String(F.edit));
+      const edit = q('[data-lt-edit]'); edit.textContent = F.edit ? '이름 저장' : '이름 바꾸기'; edit.setAttribute('aria-pressed', String(F.edit));
       box.innerHTML = F.names.map((name, i) => F.edit ? `<input type="text" data-lt-name="${i}" maxlength="${REASON_MAX}" value="${esc(name)}" aria-label="${esc(name)} 이름" autocomplete="off" enterkeyhint="done">`
         : `<button type="button" class="ds-chip" data-lt-reason="${i}" aria-pressed="${name === F.on}">${esc(name)}</button>`).join('');
       ready();
