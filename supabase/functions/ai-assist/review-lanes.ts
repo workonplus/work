@@ -235,7 +235,7 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
   const kept = lanes.slice(0, LANES_MAX), days = new Map<string, number>();
   for (const l of kept) for (const d of new Set(l.marks.filter((m) => m.kind === "ok" && !m.plan).map((m) => m.from))) if (d >= period.from) days.set(d, (days.get(d) ?? 0) + 1);
   const top = [...days].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
-  if (top) told.push({ day: top[0], text: `${sayDay(top[0])} 하루에 ${places(top[1])}이 합의했습니다.`, plan: false, big: top[1] >= 3 });
+  if (top) told.push({ day: top[0], text: `${sayDay(top[0])} 하루에 ${places(top[1])}이 합의했습니다.`, plan: false, big: false });
   return {
     from, to, headline: laneHeadline(kept), lanes: kept.map(({ name, status, marks }) => ({ name, status, marks })), together: top ? { day: top[0], n: top[1] } : null,
     votes: kept.filter((l) => l.rate !== null).slice(0, 6).map((l) => ({ name: l.name, rate: l.rate! })), asks, told: told.sort((a, b) => a.day.localeCompare(b.day)),

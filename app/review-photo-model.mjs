@@ -15,6 +15,7 @@ const VIEW = /(바다|해변|하늘|노을|일몰|일출|풍경|강가|호수|�
 const FOOD = /(맥주|생맥주|소주|와인|막걸리|칵테일|술잔|맥주잔|안주|커피|라떼|음료|케이크|디저트|파스타|피자|스테이크|샐러드|국수|라면|우동|칼국수|냉면|쌀국수|짜장면|짬뽕|떡볶이|김밥|초밥|회덮밥|비빔밥|덮밥|볶음밥|국밥|찌개|전골|삼겹살|갈비|고기|치킨|족발|보쌈|수육|만두|돈가스|카레|햄버거|샌드위치|전복|조개구이|생선구이|매운탕|반찬|김치|음식|상차림|요리|식사|도시락|과일|딸기|아이스크림|(?<![가-힣])(?:죽|떡|굴|빵|귤)(?![가-힣]{2}))/g;
 const EATING = /(먹었|먹고|먹은|맛있|마셨|마시|점심|저녁은|아침은|한 잔|한잔|술자리)/;
 const PAPER = /(포스터|영화 ?(표|티켓|전단)|화면|캡처|캡쳐|스크린샷|문서|영수증|안내문|전단|현수막|공지|메뉴판|표지|명함|명세서|안내장)/;
+const SURE_PAPER = /(포스터|화면|캡처|캡쳐|스크린샷|영수증|전단지|문서 ?스캔)/; // 사람 얼굴이 함께 보여도 포스터·갈무리다
 const words = v => (Array.isArray(v) ? v : []);
 const kindOfWord = w => {
   const cat = /^clip:\d+:([a-z]+)-/.exec(w.label || '')?.[1];
@@ -31,6 +32,7 @@ export function foodLabel(list, ...texts) {
 // 'life'(사람·반려동물) · 'view'(풍경) · 'food' · 'paper'(글자 많은 그림·화면·포스터) · ''(모름)
 export function subjectOf(list, near = '') {
   const sum = {life:0, view:0, food:0, paper:0}, rows = words(list);
+  if (rows.some(w => SURE_PAPER.test(w.word) && !/^ocr:/.test(w.label || ''))) return 'paper';
   for (const w of rows) { const k = kindOfWord(w); if (k) sum[k] += w.origin === 'me' ? 2 : 0.5 + Math.min(1, Math.max(0, w.score || 0)); }
   if (rows.filter(w => /^ocr:/.test(w.label || '')).length >= 8) sum.paper += 2; // 사진에서 읽은 글자 낱말이 많다
   const top = Object.entries(sum).sort((a, b) => b[1] - a[1])[0];

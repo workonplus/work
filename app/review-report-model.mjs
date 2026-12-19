@@ -186,16 +186,21 @@ export function pickFoods(meals, {today, from, to, used = new Set()}) {
   }
   return out.sort((a, b) => a.day.localeCompare(b.day));
 }
-// 경기: 아스날 화면 자료(끝난 경기만) → 우리 점수 먼저. 날은 한국 날짜: 자료의 kst(예정 줄에 있던 한국 날짜)가 먼저, 없는 옛 줄은 평일 저녁 경기(한국은 이튿날 새벽)만 하루 뒤로.
+// 경기: 아스날 화면 자료(끝난 경기만) → 우리 점수 먼저. 끝난 줄의 date는 경기가 열린 곳의 날짜라 새벽 경기는 한국보다 하루 이르다.
+// 한국 날짜는 ① 다른 경기 줄의 '다음에 볼 것'에 적힌 글('12월 7일 새벽(한국 시간) 토트넘 원정') ② 없으면 평일 저녁 경기(한국은 이튿날 새벽)만 하루 뒤로. 늘 같은 날이거나 이튿날이다.
 const US = '아스날';
-export function kstDay(m) {
-  if (DAY_RE.test(m?.kst || '')) return m.kst;
+export function kstDay(m, all = []) {
   if (!DAY_RE.test(m?.date || '') || m.upcoming === true) return m?.date || ''; // 예정 줄의 date는 이미 한국 날짜
+  const next = new Date(ms(m.date) + DAY_MS).toISOString().slice(0, 10), vs = String((m.home === US ? m.away : m.home) || '').split(' ')[0];
+  if (vs.length >= 2) for (const x of all) for (const line of arr(x?.nextWatch)) for (const hit of String(line).matchAll(/(\d{1,2})월 (\d{1,2})일[^월,.]{0,6}\(한국 시간\) ?([^,.]{0,24})/g)) {
+    const day = [m.date, next].find(d => monthNo(d) === Number(hit[1]) && dayNo(d) === Number(hit[2]));
+    if (day && hit[3].startsWith(vs)) return day;
+  }
   const wd = new Date(ms(m.date)).getUTCDay();
-  return wd >= 1 && wd <= 5 ? new Date(ms(m.date) + DAY_MS).toISOString().slice(0, 10) : m.date;
+  return wd >= 1 && wd <= 5 ? next : m.date;
 }
 export function pickGames(matches, {from, to, today}) {
-  return arr(matches).map(m => ({m, day:kstDay(m)})).filter(({m, day}) => within(day, from, to) && day <= today && m.upcoming !== true && Number.isInteger(m.homeScore) && Number.isInteger(m.awayScore) && (m.home === US || m.away === US))
+  return arr(matches).map(m => ({m, day:kstDay(m, arr(matches))})).filter(({m, day}) => within(day, from, to) && day <= today && m.upcoming !== true && Number.isInteger(m.homeScore) && Number.isInteger(m.awayScore) && (m.home === US || m.away === US))
     .sort((a, b) => a.day.localeCompare(b.day)).slice(-GAME_MAX).map(({m, day}) => {
       const home = m.home === US, us = home ? m.homeScore : m.awayScore, them = home ? m.awayScore : m.homeScore;
       return {day, score:`${us}:${them}`, vs:str(home ? m.away : m.home, 30), res:us > them ? 'win' : us < them ? 'loss' : 'draw'};
