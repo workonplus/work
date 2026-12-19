@@ -280,9 +280,9 @@ for (const [width, height] of [[360, 800], [412, 915], [1280, 900]]) {
   });
 }
 
-// 요청 #4424: 숫자 칸·양 고르기 칸이 내용을 자르지 않고(PC 숫자 화살표 포함), 최근 음식 칩에 오늘 다른 끼니 것도 뜬다.
+// 요청 #4424: 숫자 칸·이름 칸이 내용을 자르지 않고(PC 숫자 화살표 포함), 최근 음식 칩에 오늘 다른 끼니 것도 뜬다.
 for (const [width, height] of [[360, 800], [412, 915], [1280, 900]]) {
-  test(`${width}: 식사 줄 — 탄·단·지·kcal 칸에 소수 한 자리·네 자리, 양 칸에 '작은 접시'가 잘리지 않고 한 줄에 들어간다`, async ({ page }) => {
+  test(`${width}: 식사 줄 — 탄·단·지·kcal 칸에 소수 한 자리·네 자리, 이름 칸에 옛 양 '작은 접시'까지 잘리지 않고 한 줄에 들어간다`, async ({ page }) => {
     const items = [{ name: '가상 볶음밥', amount: '작은 접시', kcal: 1234, carb_g: 7.5, protein_g: 12.5, fat_g: 99.9 }];
     await boot(page, width, height, { entries: [E('e1', 'm', TODAY, 'meal', { slot: 'lunch', items })] });
     await chip(page, '식사').click();
@@ -298,13 +298,8 @@ for (const [width, height] of [[360, 800], [412, 915], [1280, 900]]) {
       });
       expect(fit.room, `${k} 칸 안쪽 여유`).toBeGreaterThanOrEqual(0);
     }
-    const amt = await row.locator('[data-meal-k="amount"]').evaluate(el => {
-      const cs = getComputedStyle(el), probe = document.createElement('span');
-      probe.style.cssText = `position:absolute;visibility:hidden;white-space:pre;font:${cs.font}`; probe.textContent = el.options[el.selectedIndex].text; document.body.append(probe);
-      const text = probe.getBoundingClientRect().width; probe.remove();
-      return { room: el.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 22 - text }; // 22 = 고르기 화살표 몫
-    });
-    expect(amt.room, '양 칸 안쪽 여유').toBeGreaterThanOrEqual(0);
+    const nm = await row.locator('[data-meal-k="name"]').evaluate(el => ({ value: el.value, room: el.clientWidth - el.scrollWidth }));
+    expect(nm).toEqual({ value: '가상 볶음밥 작은 접시', room: 0 });
     // 첫 줄 칸들이 줄 밖으로 밀려 나가지 않는다(누르는 범위용 ::after는 세지 않으려고 칸 자체의 오른쪽 끝만 본다).
     const l1 = await row.locator('.hrp-meal-l1').evaluate(el => { const box = el.getBoundingClientRect(); return Math.max(...[...el.children].map(c => c.getBoundingClientRect().right - box.right)); });
     expect(l1).toBeLessThanOrEqual(1);
