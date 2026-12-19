@@ -307,12 +307,23 @@ function schedulePaint() {
   requestAnimationFrame(() => { paintQueued = false; paintMarks(); });
 }
 const canHighlight = () => typeof window.Highlight === 'function' && !!window.CSS?.highlights;
+// 화면 안 글자 찾기(pageScope)는 그 화면이 찾기를 모르므로, 찾는 동안 화면이 다시 그려지면 칠한 구간이 떨어져 나가 표시가 사라졌다(주간 보고, 이슈 4805).
+// 칠한 화면 하나만, 찾는 동안만 지켜보고 다음 그림 틀에 다시 칠한다. 칠하기는 글·마디를 바꾸지 않아 스스로를 다시 부르지 않는다.
+let watcher = null, watched = null;
+function watchPage(host) {
+  if (host === watched) return;
+  watcher?.disconnect();
+  watched = host;
+  if (host) (watcher ||= new MutationObserver(schedulePaint)).observe(host, {childList: true, characterData: true, subtree: true});
+}
 function paintMarks() {
   if (!canHighlight()) return;
   const spec = current, st = spec ? states.get(spec.key) : null;
   const find = st?.find;
   const marks = new window.Highlight();
-  if (find && !find.empty && spec.marks && norm(spec.value?.()) === st.text) {
+  const finding = !!(find && !find.empty && spec.marks && norm(spec.value?.()) === st.text);
+  watchPage(finding && spec.page ? document.querySelector(spec.marks) : null);
+  if (finding) {
     for (const host of document.querySelectorAll(spec.marks)) {
       if (!host.checkVisibility?.()) continue;
       const walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
