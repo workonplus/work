@@ -4386,7 +4386,8 @@ async function runHomeDayPicks(ctx: Ctx, input: HomeDayPicksInput, deps: RadarDe
     const from = new Date(Date.parse(`${day}T00:00:00+09:00`) - (DAY_NEWS_BACK_DAYS - 1) * 86400000).toISOString();
     // HOME-읽을만한글넓힘: 최근 사흘 일반 기사(DAY_NEWS_READ_MAX) + 읽을 거리 묶음(사설·칼럼·외국 등, 카탈로그 region이 국내 뉴스 밖인 매체) 기사를 따로 읽어 합친다.
     // AI에 보내는 글 수는 서버가 먼저 줄여(rankReads) 예전과 같은 DAY_NEWS_MAX개 이하다.
-    const base = `app_news_items?workspace_id=eq.${ws}&hidden_at=is.null&created_at=gte.${encodeURIComponent(from)}&select=id,workspace_id,title,title_ko,publisher,summary,url,published_at,created_at,hidden_at,source_key,lang,state&order=created_at.desc`;
+    // 공용 기사(사용자 로그인 — 읽기 정책 그대로)에서 내가 숨긴 것을 뺀다. 공유로 직접 넣은 기사(origin user)는 고를 글이 아니다.
+    const base = `app_news_articles?origin=neq.user&created_at=gte.${encodeURIComponent(from)}&app_news_marks.workspace_id=eq.${ws}&app_news_marks.hidden_at=not.is.null&app_news_marks=is.null&select=id,title,title_ko,publisher,summary,url,published_at,created_at,source_key,lang,state,app_news_marks(hidden_at)&order=created_at.desc`;
     // READ-큐레이션: 취미·생활·책·문화·역사 묶음은 따로 읽는다(업무 읽을 거리 묶음 한도를 밀어내지 않게).
     const [recent, groups, leisure] = await Promise.all([
       readRows(`${base}&limit=${DAY_NEWS_READ_MAX}`),
@@ -4394,7 +4395,7 @@ async function runHomeDayPicks(ctx: Ctx, input: HomeDayPicksInput, deps: RadarDe
       READS_LEISURE_KEYS.length ? soft(`${base}&source_key=in.(${READS_LEISURE_KEYS.map(encodeURIComponent).join(",")})&limit=${DAY_LEISURE_READ_MAX}`) : Promise.resolve([]),
     ]);
     const byId = new Map<string, Record<string, unknown>>();
-    for (const r of [...recent, ...(groups || []), ...(leisure || [])]) if (typeof r?.id === "string" && !byId.has(r.id)) byId.set(r.id, r);
+    for (const r of [...recent, ...(groups || []), ...(leisure || [])]) if (typeof r?.id === "string" && !byId.has(r.id)) byId.set(r.id, { ...r, workspace_id: ctx.workspaceId, hidden_at: null });
     news = [...byId.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     newest = typeof news[0]?.created_at === "string" ? news[0].created_at as string : null;
     readsNeed = readsDue(state, slot, newest);
