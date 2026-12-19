@@ -31,6 +31,7 @@ import {
   CRON_HEADER, CRON_SCAN_MAX, CRON_WS_MAX, CRON_SECRET_NAME, FOREIGN_SECRET_HEADERS, cronSecretMatches, isUuid,
   DEVICE_CHUNK, DEVICE_STALE_MS, deviceStale, parseDeviceRef, parseStar, parseUpload, JOB_CANCELLED, CANCELABLE,
 } from "./jobs.mjs";
+import { isPiece, maybePiece, PIECE_MONTH } from "./pieces.mjs";
 import { WEB2_ORIGINS } from "../_shared/web-cors.ts";
 
 type Env = (name: string) => string | undefined;
@@ -54,6 +55,7 @@ export const SYNC_MAX_PAGES = 15;
 export const CHANGED_MAX = 1000;
 // 폴더 직접 읽기: 클라우드 쪽 상한(원드라이브 200개×쪽, 구글 1000개×쪽).
 const FOLDER_MAX_PAGES = 10;
+const PIECE_FOLDER_LANES = 8;
 const UPSERT_CHUNK = 500, IN_CHUNK = 100, MAX_DELETE_DEPTH = 40;
 const OD_SELECT = "id,name,size,file,folder,root,deleted,parentReference,lastModifiedDateTime,createdDateTime";
 const GD_FIELDS = "id,name,mimeType,parents,size,modifiedTime,createdTime,md5Checksum,trashed,ownedByMe";
@@ -489,7 +491,59 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
   }
 
   // ---- 색인 ----
+  // 자동 수집 조각(pieces.mjs) 가르기. 위 폴더 두 단계를 이번 묶음 → 색인 → 드라이브(색인에 아직 없는 폴더만) 차례로 찾는다.
+  //   드라이브에서 찾은 폴더 줄은 색인에 넣어 다음 쪽이 다시 묻지 않게 한다. 폴더를 못 찾으면(404·남의 폴더) 조각으로 보지 않는다.
+  type Folder = { name: unknown; parent_id: unknown } | null;
+  async function splitPieces(list: Record<string, unknown>[]) {
+    const maybe = list.filter(maybePiece);
+    if (!maybe.length) return { keep: list, pieces: [] as Record<string, unknown>[] };
+    const ws = String(maybe[0].workspace_id);
+    const folders = new Map<string, Folder>();
+    for (const r of list) if (r.source === "gd" && r.is_folder === true) folders.set(String(r.item_id), { name: r.name, parent_id: r.parent_id });
+    const load = async (ids: string[]) => {
+      let need = [...new Set(ids)].filter((id) => !folders.has(id));
+      for (let i = 0; i < need.length; i += IN_CHUNK) {
+        for (const r of await rows("piece_folders", `app_cloud_items?workspace_id=eq.${ws}&source=eq.gd&is_folder=is.true&item_id=${inList(need.slice(i, i + IN_CHUNK))}&select=item_id,name,parent_id`)) {
+          folders.set(String(r.item_id), { name: r.name, parent_id: r.parent_id });
+        }
+      }
+      need = need.filter((id) => !folders.has(id));
+      if (!need.length) return;
+      const token = await gdToken(ws), root = await rootId("gd", token);
+      const found: Record<string, unknown>[] = [];
+      for (let i = 0; i < need.length; i += PIECE_FOLDER_LANES) {
+        await Promise.all(need.slice(i, i + PIECE_FOLDER_LANES).map(async (id) => {
+          const d = await cloudJson("gd_piece_folder", token, `${DRIVE}/files/${encodeURIComponent(id)}?fields=${GD_FIELDS}`).catch((e) => {
+            if (e instanceof Fail && e.status === 404) return null;
+            throw e;
+          });
+          const row = d ? gdRow(ws, root, d, at()) : null;
+          folders.set(id, row?.is_folder === true ? { name: row.name, parent_id: row.parent_id } : null);
+          if (row?.is_folder === true) found.push(row);
+        }));
+      }
+      if (found.length) await putRows("piece_folder_upsert", found);
+    };
+    await load(maybe.map((r) => String(r.parent_id)));
+    const up = (r: Record<string, unknown>) => folders.get(String(r.parent_id)) ?? null;
+    // 달 폴더처럼 생긴 것의 위만 더 묻는다(보통 폴더의 숫자 이름 json 때문에 드라이브를 더 부르지 않게).
+    const months = maybe.map(up).filter((m) => typeof m?.name === "string" && PIECE_MONTH.test(m.name) && typeof m.parent_id === "string");
+    if (months.length) await load(months.map((m) => String(m?.parent_id)));
+    const out = new Set(maybe.filter((r) => {
+      const month = up(r);
+      return isPiece(r, month, typeof month?.parent_id === "string" ? folders.get(month.parent_id) : null);
+    }));
+    return { keep: list.filter((r) => !out.has(r)), pieces: [...out] };
+  }
+  // 색인에 쓰는 유일한 길. 조각은 넣지 않고, 전에 들어간 조각 줄이 있으면 색인에서만 뺀다(드라이브는 부르지 않음).
+  //   kept = 실제로 넣은 줄, removed = 색인에 있다가 빠진 id, pieces = 이번 묶음의 조각 수.
   async function upsertRows(stage: string, list: Record<string, unknown>[]) {
+    const { keep, pieces } = await splitPieces(lastById(list));
+    await putRows(stage, keep);
+    const removed = pieces.length ? await dropIndexed(String(pieces[0].workspace_id), "gd", pieces.map((r) => String(r.item_id))) : [];
+    return { kept: keep, removed, pieces: pieces.length };
+  }
+  async function putRows(stage: string, list: Record<string, unknown>[]) {
     // 한 번에 보내는 줄에 같은 id가 두 번 있으면 Postgres가 그 묶음 전체를 거절한다(ON CONFLICT … cannot affect row a second time).
     // 그러면 그 쪽을 넘기지 못해 처음 훑기가 영원히 그 쪽에서 멈춘다(S50-14). 같은 id는 마지막 것 하나만 보낸다.
     const rows = lastById(list);
@@ -519,6 +573,20 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         await db("stars_delete", `app_cloud_stars?workspace_id=eq.${ws}&source=eq.${source}&item_id=${inList(removed.slice(i, i + IN_CHUNK))}`,
           { method: "DELETE" }, "return=minimal");
       }
+    }
+    return removed;
+  }
+  // 색인 줄만 뺀다(파일이라 아래 줄이 없음). 별표 줄도 함께.
+  async function dropIndexed(ws: string, source: Source, ids: string[]) {
+    const removed: string[] = [];
+    for (let i = 0; i < ids.length; i += IN_CHUNK) {
+      const gone = await db("items_drop", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}&item_id=${inList(ids.slice(i, i + IN_CHUNK))}&select=item_id`,
+        { method: "DELETE" }, "return=representation");
+      for (const g of Array.isArray(gone) ? gone : []) removed.push(String(g.item_id));
+    }
+    for (let i = 0; i < removed.length; i += IN_CHUNK) {
+      await db("stars_drop", `app_cloud_stars?workspace_id=eq.${ws}&source=eq.${source}&item_id=${inList(removed.slice(i, i + IN_CHUNK))}`,
+        { method: "DELETE" }, "return=minimal");
     }
     return removed;
   }
@@ -642,8 +710,9 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         const d = await cloudJson("gd_list", token, u.toString());
         const list = (Array.isArray(d.files) ? d.files as Record<string, unknown>[] : [])
           .map((f) => gdRow(ws, root.id as string, f, stamp)).filter(Boolean) as Record<string, unknown>[];
-        await upsertRows("gd_upsert", list);
-        step.changed.push(...lastById(list));
+        const put = await upsertRows("gd_upsert", list);
+        step.changed.push(...put.kept);
+        step.removed.push(...put.removed);
         if (typeof d.nextPageToken === "string" && d.nextPageToken && d.nextPageToken.length < 3990) {
           nextPage = "list:" + d.nextPageToken;
           await save(ws, "gd", { next_page: nextPage });
@@ -688,8 +757,9 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         if (row) up.push(row);
         else if (isGdId(c.fileId)) gone.push(c.fileId as string);
       }
-      await upsertRows("gd_upsert", up);
-      step.changed.push(...up);
+      const put = await upsertRows("gd_upsert", up);
+      step.changed.push(...put.kept);
+      step.removed.push(...put.removed);
       if (gone.length) step.removed.push(...await deleteTree(ws, "gd", gone));
       const next = typeof d.nextPageToken === "string" ? d.nextPageToken : null;
       const fresh = typeof d.newStartPageToken === "string" ? d.newStartPageToken : null;
@@ -1621,7 +1691,8 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         }
       }
       // 쪽을 넘기는 사이 같은 항목이 두 번 올 수 있다: 마지막 것 하나만(아래 upsert가 거절되지 않게).
-      const once = lastById(list);
+      // 자동 수집 조각은 목록에 넣지 않고 개수만 돌려준다(화면이 이 폴더를 '빈 폴더'로 보이지 않게).
+      const { keep: once, pieces } = await splitPieces(lastById(list));
       list.length = 0;
       list.push(...once);
       // 이미 색인에 같은 값으로 있는 줄은 되돌려 주지 않는다(바뀐 것·새로 찾은 것만 → 화면이 빈틈을 알아챔).
@@ -1636,7 +1707,7 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       }
       const fresh = list.filter((r) => have.get(String(r.item_id)) !== same(r));
       await upsertRows("folder_upsert", list);
-      return json({ ok: true, found: list.length, added: fresh.length, truncated, changed: fresh.slice(0, CHANGED_MAX).map(pickRow), reload: fresh.length > CHANGED_MAX });
+      return json({ ok: true, found: list.length, added: fresh.length, pieces: pieces.length, truncated, changed: fresh.slice(0, CHANGED_MAX).map(pickRow), reload: fresh.length > CHANGED_MAX });
     },
     // 원본(서버 중계, Range 그대로). 색인 안 파일만. 그림·동영상·소리·PDF·글만 그 종류로, 나머지는 받기로.
     async media({ workspaceId, body: b, req }) {
@@ -1721,9 +1792,8 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       const d = source === "od"
         ? await cloudWrite("od_rename", token, `${GRAPH}/me/drive/items/${encodeURIComponent(id)}?@microsoft.graph.conflictBehavior=fail`, "PATCH", { name })
         : await cloudWrite("gd_rename", token, `${DRIVE}/files/${encodeURIComponent(id)}?fields=${GD_FIELDS}`, "PATCH", { name });
-      const row = rowOf(ws, source, root, d);
-      await upsertRows("write_upsert", [row]);
-      return json({ ok: true, changed: [pickRow(row)], removed: [] });
+      const put = await upsertRows("write_upsert", [rowOf(ws, source, root, d)]);
+      return json({ ok: true, changed: put.kept.map(pickRow), removed: put.removed.map((x) => ({ source, id: x })) });
     },
     // 새 폴더(parent null = 맨 위).
     async mkdir({ workspaceId: ws, body: b }) {
@@ -1790,8 +1860,8 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         }
         changed.push(rowOf(ws, source, root, d));
       });
-      await upsertRows("write_upsert", changed);
-      return json({ ok: true, changed: changed.map(pickRow), removed: [], failed, left });
+      const put = await upsertRows("write_upsert", changed);
+      return json({ ok: true, changed: put.kept.map(pickRow), removed: put.removed.map((x) => ({ source, id: x })), failed, left });
     },
     // 휴지통으로(F1: 그 클라우드 휴지통, 되살리기는 그 클라우드 화면에서). 1~200개. 폴더면 색인에서 그 아래까지 뺀다.
     async trash({ workspaceId: ws, body: b }) {
@@ -1854,8 +1924,8 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         const row = gdRow(ws, root, d, at());
         if (row) changed.push(row);
       });
-      if (changed.length) await upsertRows("untrash_upsert", changed);
-      return json({ ok: true, changed: changed.map(pickRow), removed: [], failed, left });
+      const put = changed.length ? await upsertRows("untrash_upsert", changed) : { kept: [], removed: [] };
+      return json({ ok: true, changed: put.kept.map(pickRow), removed: put.removed.map((id) => ({ source: "gd", id })), failed, left });
     },
     // FILES-휴지통영구삭제(사용자 결정 2026-11-28 "1 서버에 길을 둬요"): 구글 드라이브 휴지통의 내 파일을 영구 삭제(1~100개, confirm:true).
     //   화면이 보낸 id를 믿지 않고 줄마다 구글에 다시 묻는다: 지금 휴지통에 있고(trashed) 내 것이며(ownedByMe) 내 드라이브이고(driveId 없음 —
