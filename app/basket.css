@@ -937,8 +937,6 @@ html.nb-drag-on, html.nb-drag-on body { overscroll-behavior:none; }
 #appView #basketView .mr-sumrow { display:flex; align-items:baseline; gap:var(--ds-chip-row-gap); margin:0 0 var(--ds-chip-row-gap); }
 #appView #basketView .mr-sumrow .mr-sum { flex:1 1 auto; min-width:0; margin:0; }
 #appView #basketView .mr-live { flex:none; color:var(--kptu-muted); white-space:nowrap; }
-#appView #basketView .mr-weeks { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); margin:0 0 var(--ds-chip-row-gap); }
-#appView #basketView .mr-week i { font-style:normal; color:var(--kptu-muted); }
 #appView #basketView .mr-label { color:var(--kptu-muted); }
 #appView #basketView .mr-photo b { font-weight:var(--ds-weight-medium); color:var(--kptu-ink); }
 #appView #basketView .mr-head { margin:0 0 var(--ds-chip-row-gap); font-size:var(--ds-text-section); font-weight:var(--ds-weight-medium); color:var(--ds-section-ink); }
