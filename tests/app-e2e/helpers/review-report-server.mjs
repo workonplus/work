@@ -1,10 +1,13 @@
 // 돌아보기 보고서 화면 시험의 가짜 서버(요청 #4182). 자료는 tests/fixtures/review-month.mjs(실제 길이의 가짜 한 달) 하나다.
-// 서버 답은 흉내 내지 않고 진짜 서버 규칙(supabase/functions/ai-assist/review-report.ts)에 가짜 AI 답을 넣어 만든다 — 화면과 서버의 모양이 어긋나면 이 시험이 깨진다.
+// 서버 답은 흉내 내지 않고 진짜 서버 규칙(supabase/functions/ai-assist/review-report.ts)에 가짜 AI 답을 넣어 만든다(review-report-answer.mjs) — 화면과 서버의 모양이 어긋나면 이 시험이 깨진다.
 import {openHome, OPERATOR_MENU_FEATURES} from './home-entry.mjs';
 import {farSession} from './habit-view-fixture.mjs';
 import * as F from '../../fixtures/review-month.mjs';
-import {reviewPeriodOf, reviewLanes, reviewMaterial, parseReviewReport, parseReviewReportRequest} from '../../../supabase/functions/ai-assist/review-report.ts';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 
+
+const ANSWER = fileURLToPath(new URL('./review-report-answer.mjs', import.meta.url));
 export const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 export const N_NEW = 'c4000000-0000-4000-8000-000000000001', N_OLD = 'c4000000-0000-4000-8000-000000000002', N_PLAIN = 'c4000000-0000-4000-8000-000000000003';
 const diaryId = day => `d4000000-0000-4000-8000-0000000000${day.slice(8)}`;
@@ -86,21 +89,14 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
       const body = r.request().postDataJSON();
       if (body?.kind !== 'review_report') return r.fallback();
       seen.ai.push(body);
-      const {kind: _kind, ...rest} = body, input = parseReviewReportRequest({kind:'review_report', ...rest});
-      if (!input) return r.fulfill({status:400, json:{ok:false, error:'invalid_request'}});
-      if (state.ai === 'down') return r.fulfill({status:503, json:{ok:false, error:'read_unavailable'}});
-      const records = rich ? F.RECORDS : F.RECORDS.filter(x => x.kind === 'diary' && x.day === '2026-12-03');
-      const lanes = reviewLanes(input.period, records, input.events, F.TODAY), material = reviewMaterial(input.period, records, input.events, lanes, F.TODAY), {asks, ...drawn} = lanes;
-      const report = state.ai === 'ok' ? parseReviewReport(JSON.stringify(F.AI), {period:input.period, today:F.TODAY, lanes, material, diary:new Map(rich ? Object.entries(F.DIARY) : [['2026-12-03', F.DIARY['2026-12-03']]])}) : null;
-      const base = {ok:true, kind:'review_report', unit:input.period.unit, from:input.period.from, to:input.period.to, today:F.TODAY, lanes:drawn, partial:false};
+      const ran = spawnSync(process.execPath, [ANSWER], {input:JSON.stringify({body, rich, ai:state.ai}), encoding:'utf8', env:{...process.env, NODE_OPTIONS:''}});
+      if (ran.status !== 0) throw new Error(ran.stderr);
+      const {status, json} = JSON.parse(ran.stdout);
       await state.hold;
-      if (!report) return r.fulfill({json:{...base, report:null, asks, reason:'monthly_limit', message:'이번 달 AI 한도에 닿았어요.'}});
-      const {asks:all, ...text} = report;
-      return r.fulfill({json:{...base, report:text, asks:all}});
+      return r.fulfill({status, json});
     });
     await beforeLoad?.(state);
   };
   await openHome(page, {now, query, features, beforeLoad:routes});
   return {seen, state};
 }
-export const monthOf = day => reviewPeriodOf('month', `${day.slice(0, 7)}-01`);

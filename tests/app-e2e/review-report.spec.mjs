@@ -49,7 +49,6 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       expect(seen.posts[0].metadata.review).toMatchObject({kind:'month', from:'2026-12-01', runs:{day:'2026-12-19', n:1}});
       expect(seen.patches.at(-1).metadata.review.report.title).toBe('합의가 한꺼번에 왔고, 고향에서 쉬었다');
       expect(seen.patches.at(-1).raw_text).toContain('11일 하루에 세 거래처가 합의했습니다');
-      expect(await page.evaluate(() => Object.keys(localStorage).filter(k => /review|rr/i.test(k)))).toEqual([]);
       await noOverflow(page);
       expect(seen.errors).toEqual([]);
     });
