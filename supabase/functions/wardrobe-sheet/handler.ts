@@ -6,9 +6,10 @@
 // - 드라이브는 그 작업공간의 연결만 쓴다. 새 Google 권한·비밀값 없음, DB·드라이브에 아무것도 쓰지 않는다(드라이브 호출은 GET뿐).
 // 입구(모두 GET):
 //   ?action=pick&kind=sheet|folder[&q=이름][&id=지금 고른 것]  → {files:[{id,name}]}  내 것만, 최근 고친 차례 30개(지금 고른 것은 맨 앞)
-//   ?action=read&sheet=<id>[&folder=<id>][&stamp=<지난 판>]     → {same:true,stamp} 또는 {stamp,rows,over,pics:[{id,name,time}],outfits}
+//   ?action=read&sheet=<id>[&folder=<id>][&stamp=<지난 판>]     → {same:true,stamp} 또는 {stamp,rows,over,pics:[{id,name,time,w,h}],outfits}
+//     w·h = 드라이브가 알려 준 그림 크기(모르면 0).
 //     outfits = 탭 '코디'의 줄(첫 줄 = 제목). 탭이 없거나 비었거나 못 읽으면 빈 목록 — 옷 읽기를 막지 않는다.
-//   ?action=picture&note_id=<옷>&which=pic|photo&file_id=<id>[&size=small|large] → 줄인 그림 바이트
+//   ?action=picture&note_id=<옷>&which=pic|photo|wear|body&file_id=<id>[&size=small|large] → 줄인 그림 바이트
 // 그림 보기 권한: 노트 첨부만 보여 주는 basket-files의 검사는 그대로 두고 여기에 따로 둔다. 그 사람 로그인(RLS)으로 읽은 옷 노트가
 //   metadata.wardrobe.sheet에 적어 둔 파일이고, 본인 소유·휴지통 아님·이미지일 때만 준다(_shared/drive-photo.ts가 다시 확인).
 // 시트 글은 자료일 뿐이다(뜻을 읽거나 실행하지 않음). 로그·오류에는 코드만 싣는다(파일 id·이름·칸 글 없음).
@@ -43,6 +44,8 @@ class Fail extends Error {
   constructor(status: number, code: string) { super(code); this.status = status; this.code = code; }
 }
 const oneLine = (v: unknown) => [...String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim()].slice(0, 200).join("");
+const edge = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? v as number : 0);
+const WHICH = ["pic", "photo", "wear", "body"]; // 옷 노트에 적힌 네 자리: 옷 그림·사진·입은 그림·기준 몸
 const quote = (v: string) => v.replace(/[\\']/g, "\\$&");
 
 export function createWardrobeSheetHandler(deps: SheetDeps) {
@@ -109,12 +112,12 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
 
   async function pictures(folder: string, head: Record<string, string>) {
     await owned(folder, FOLDER_MIME, head, "FOLDER_NOT_FOUND");
-    const files: { id: string; name: string; time: string }[] = [];
+    const files: { id: string; name: string; time: string; w: number; h: number }[] = [];
     for (let page = ""; files.length < MAX_PICS;) {
-      const p = new URLSearchParams({ q: `'${folder}' in parents and mimeType contains 'image/' and 'me' in owners and trashed=false`, fields: "nextPageToken,files(id,name,modifiedTime)", pageSize: "1000", orderBy: "name", spaces: "drive" });
+      const p = new URLSearchParams({ q: `'${folder}' in parents and mimeType contains 'image/' and 'me' in owners and trashed=false`, fields: "nextPageToken,files(id,name,modifiedTime,imageMediaMetadata(width,height))", pageSize: "1000", orderBy: "name", spaces: "drive" });
       if (page) p.set("pageToken", page);
       const got = await drive(`?${p}`, head, "FOLDER_NOT_FOUND");
-      for (const f of Array.isArray(got?.files) ? got.files : []) if (typeof f?.id === "string" && DRIVE_ID.test(f.id)) files.push({ id: f.id, name: oneLine(f.name), time: String(f.modifiedTime || "") });
+      for (const f of Array.isArray(got?.files) ? got.files : []) if (typeof f?.id === "string" && DRIVE_ID.test(f.id)) files.push({ id: f.id, name: oneLine(f.name), time: String(f.modifiedTime || ""), w: edge(f.imageMediaMetadata?.width), h: edge(f.imageMediaMetadata?.height) });
       page = typeof got?.nextPageToken === "string" ? got.nextPageToken : "";
       if (!page) break;
     }
@@ -143,8 +146,8 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
     if (!DRIVE_ID.test(sheet) || (folder && !DRIVE_ID.test(folder))) throw new Fail(400, "BAD_REQUEST");
     const head = await bearer(workspaceId);
     const [file, pics] = await Promise.all([owned(sheet, SHEET_MIME, head, "SHEET_NOT_FOUND"), folder ? pictures(folder, head) : []]);
-    // 판 = 읽는 모양(2 = 코디 탭도 읽음 — 예전 판을 적어 둔 사람도 한 번은 다시 읽게) + 시트 고친 시각 + 그림 수 + 가장 늦게 고친 그림(더하기·빼기·바꾸기가 모두 다른 값).
-    const stamp = `2|${file.time}|${pics.length}|${pics.reduce((a, f) => (f.time > a ? f.time : a), "")}`.slice(0, 100);
+    // 판 = 읽는 모양(2 = 코디 탭도 읽음, 3 = 입은 그림도 이음 — 예전 판을 적어 둔 사람도 한 번은 다시 읽게) + 시트 고친 시각 + 그림 수 + 가장 늦게 고친 그림(더하기·빼기·바꾸기가 모두 다른 값).
+    const stamp = `3|${file.time}|${pics.length}|${pics.reduce((a, f) => (f.time > a ? f.time : a), "")}`.slice(0, 100);
     if (stamp === q.get("stamp")) return json({ same: true, stamp });
     const res = await call(`${DRIVE}/${encodeURIComponent(sheet)}/export?mimeType=${encodeURIComponent(XLSX_MIME)}`, head, "DRIVE_READ_FAILED");
     if (res.status === 401) throw new Fail(409, "DRIVE_AUTH_EXPIRED");
@@ -161,18 +164,18 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
     }
     if (!tab) throw new Fail(422, "SHEET_TAB_MISSING");
     if (tab.rows.reduce((n: number, r: string[]) => n + r.reduce((m, v) => m + v.length, 0), 0) > MAX_CHARS) throw new Fail(413, "SHEET_TOO_LARGE");
-    return json({ stamp, rows: tab.rows, over: tab.over, pics: pics.map(({ id, name, time }) => ({ id, name, time })), outfits });
+    return json({ stamp, rows: tab.rows, over: tab.over, pics, outfits });
   }
 
   async function picture(workspaceId: string, auth: string, q: URLSearchParams) {
-    const note = q.get("note_id") || "", which = q.get("which"), want = q.get("file_id") || "", size = q.get("size") || "small";
-    if (!UUID.test(note) || !DRIVE_ID.test(want) || (which !== "pic" && which !== "photo") || (size !== "small" && size !== "large")) throw new Fail(400, "BAD_REQUEST");
+    const note = q.get("note_id") || "", which = q.get("which") || "", want = q.get("file_id") || "", size = q.get("size") || "small";
+    if (!UUID.test(note) || !DRIVE_ID.test(want) || !WHICH.includes(which) || (size !== "small" && size !== "large")) throw new Fail(400, "BAD_REQUEST");
     const p = new URLSearchParams({ id: `eq.${note}`, workspace_id: `eq.${workspaceId}`, kind: "eq.note", select: "id,sheet:metadata->wardrobe->sheet", limit: "1" });
     const res = await call(`${SB}/rest/v1/app_notes?${p}`, { apikey: ANON, Authorization: auth }, "NOTE_READ_FAILED");
     const rows = res.ok ? await res.json().catch(() => null) : null;
     if (!Array.isArray(rows)) throw new Fail(502, "NOTE_READ_FAILED");
     if (rows[0]?.id !== note || rows[0]?.sheet?.[which] !== want) throw new Fail(404, "PICTURE_NOT_FOUND");
-    try { return await deps.photo(want, "image/png", size, workspaceId, which === "pic"); }
+    try { return await deps.photo(want, "image/png", size, workspaceId, which !== "photo"); }
     catch (e) {
       const status = (e as { status?: unknown })?.status;
       throw status === 404 ? new Fail(404, "PICTURE_NOT_FOUND") : new Fail(502, "PICTURE_UNAVAILABLE");
