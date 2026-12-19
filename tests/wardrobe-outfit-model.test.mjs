@@ -7,26 +7,17 @@ import {templateDef} from '../app/note-props-model.mjs';
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const [KNIT, SHIRT, PANTS, COAT, SHOES, BAG] = [1, 2, 3, 4, 5, 6].map(U), DAY = '2026-12-01';
 const ids = rows => rows.map(r => [r.note_id, r.layer]);
-const set = list => list.reduce((rows, [id, kind]) => m.addCloth(rows, id, kind), []);
+const set = list => m.cleanOutfit(list.map(([id, layer]) => m.entry(id, layer)));
 
 test('저장 모양: 모르는 층·같은 옷 두 번·이상한 값·12벌 넘는 줄은 빠지고 설계 4-2 칸만 남는다', () => {
   const got = m.cleanOutfit([{note_id: COAT, layer: 'outer', order: 0, dx: 999, dy: 'x', hidden: 1, extra: '<img>'}, {note_id: PANTS, layer: 'bottom', tuck: true}, {note_id: PANTS, layer: 'acc'}, {note_id: 'x', layer: 'acc'}, {note_id: KNIT, layer: 'hat'}, null]);
   assert.deepEqual(got, [{note_id: PANTS, layer: 'bottom', order: 0, dx: 0, dy: 0, hidden: false, tuck: true}, {note_id: COAT, layer: 'outer', order: 0, dx: 90, dy: 0, hidden: false, tuck: false}]);
   assert.equal(m.cleanOutfit(Array.from({length: 30}, (_, i) => ({note_id: U(i + 10), layer: 'acc'}))).length, m.LAYERS_MAX); assert.deepEqual(m.cleanOutfit('x'), []);
 });
-test('겹치는 차례: 하의 → 안쪽 → 바깥 → 겉옷 → 신발 → 소품, 넣어 입기면 하의가 안쪽 상의 위, 뺀 옷은 안 그림, ⇅는 두 벌 자리만 바꿈', () => {
-  const rows = set([[COAT, '겉옷'], [SHIRT, '상의'], [BAG, '소품'], [KNIT, '니트'], [SHOES, '신발'], [PANTS, '하의']]);
+test('겹치는 차례: 하의 → 안쪽 → 바깥 → 겉옷 → 신발 → 소품, 넣어 입기면 하의가 안쪽 상의 위, 뺀 옷은 안 그림', () => {
+  const rows = set([[COAT, 'outer'], [SHIRT, 'top_in'], [BAG, 'acc'], [KNIT, 'top_out'], [SHOES, 'shoes'], [PANTS, 'bottom']]);
   assert.deepEqual(ids(m.drawOrder(rows)), [[PANTS, 'bottom'], [SHIRT, 'top_in'], [KNIT, 'top_out'], [COAT, 'outer'], [SHOES, 'shoes'], [BAG, 'acc']]);
-  assert.deepEqual(m.drawOrder(m.toggleTuck(rows)).map(r => r.note_id), [SHIRT, PANTS, KNIT, COAT, SHOES, BAG]); assert.equal(m.drawOrder(m.toggleHidden(rows, COAT)).length, 5);
-  const chips = m.chipRows(rows); assert.deepEqual(chips.map(r => r.note_id), [COAT, KNIT, SHIRT, PANTS, SHOES, BAG]); assert.deepEqual(chips.map(r => r.swap), [null, SHIRT, null, null, null, null]);
-  const turned = m.swapOrder(m.toggleHidden(rows, KNIT), KNIT, SHIRT); assert.equal(turned.find(r => r.note_id === KNIT).layer, 'top_in'); assert.equal(turned.find(r => r.note_id === KNIT).hidden, true);
-  assert.equal(m.layerName('top_in', set([[SHIRT, '상의']])), '상의'); assert.equal(m.layerName('top_in', rows), '안쪽 상의');
-  assert.equal(m.swapCloth(rows, KNIT, SHIRT), rows); assert.equal(m.swapCloth(rows, KNIT, U(9)).find(r => r.layer === 'top_out').note_id, U(9));
-});
-test('새 코디에서 누르기: 하의는 한 벌로 바뀌고 상의는 두 벌까지, 다시 누르면 빠짐', () => {
-  let rows = m.pickCloth([], PANTS, '하의'); rows = m.pickCloth(rows, U(30), '하의'); assert.deepEqual(ids(rows), [[U(30), 'bottom']]);
-  for (const id of [SHIRT, KNIT, U(31)]) rows = m.pickCloth(rows, id, '상의'); assert.deepEqual(ids(rows), [[U(30), 'bottom'], [SHIRT, 'top_in'], [U(31), 'top_out']]);
-  assert.deepEqual(ids(m.pickCloth(rows, SHIRT, '상의')), [[U(30), 'bottom'], [U(31), 'top_out']]);
+  assert.deepEqual(m.drawOrder(rows.map(r => r.layer === 'bottom' ? {...r, tuck: true} : r)).map(r => r.note_id), [SHIRT, PANTS, KNIT, COAT, SHOES, BAG]); assert.equal(m.drawOrder(rows.map(r => r.note_id === COAT ? {...r, hidden: true} : r)).length, 5);
 });
 test('자리: 그림 속 옷 크기가 달라도 목선·길이가 같고, 총장이 있으면 길이를 따르며, 사람이 맞춘 값은 범위 안에서만', () => {
   const at = (box, more) => { const p = m.placeGarment({layer: 'top_in', box, ...more}); return {top: p.top + box.y * p.height, h: box.h * p.height, mid: p.left + (box.x + box.w / 2) * p.width}; };
@@ -61,7 +52,7 @@ test('시트 반영: 두 번 읽어도 그대로, 사람이 바꾼 층·계절·
   const note = JSON.parse(JSON.stringify(noteOf(made))); assert.equal(m.mergeOutfit(note, row({'신발': 'S-99'}), CODES, defs).same, true);
   const later = m.mergeOutfit(note, row({'신발': 'S-99'}), new Map([...CODES, ['S-99', SHOES]]), defs); assert.deepEqual(ids(later.outfit).at(-1), [SHOES, 'shoes']);
   // 겉옷을 사람이 뺌 + 글을 사람이 고침 → 시트가 둘 다 바꿔도 지킴, 바깥 상의는 따라감. 뺀 채 보기(hidden)는 남음.
-  note.metadata.wardrobe.outfit = m.toggleHidden(m.dropCloth(note.metadata.wardrobe.outfit, COAT), PANTS); note.raw_text = '내 글';
+  note.metadata.wardrobe.outfit = m.dropCloth(note.metadata.wardrobe.outfit, COAT).map(r => r.note_id === PANTS ? {...r, hidden: true} : r); note.raw_text = '내 글';
   const next = m.mergeOutfit(note, row({'겉옷': 'K-02', '바깥 상의': 'K-02', '이유': '새 이유'}), CODES, defs);
   assert.deepEqual(ids(next.outfit), [[PANTS, 'bottom'], [SHIRT, 'top_out']]); assert.equal(next.why, '내 글'); assert.equal(next.outfit[0].hidden, true);
   // 칸은 그대로인데 옷이 휴지통에 있으면 자리를 남기고, 칸을 비우면 빠진다
@@ -70,7 +61,7 @@ test('시트 반영: 두 번 읽어도 그대로, 사람이 바꾼 층·계절·
   assert.equal(m.mergeOutfit(null, row(), new Map(), defs).empty, true);
 });
 test('손으로 만든 같은 이름 코디: 이어지되 이미 넣은 층은 그대로, 빈 층만 채움. 이름은 늘 같은 노트 id', async () => {
-  const mine = {id: U(98), title: '가을 출근', props: null, raw_text: '', metadata: {wardrobe: {outfit: set([[SHIRT, '상의'], [U(40), '하의']])}}};
+  const mine = {id: U(98), title: '가을 출근', props: null, raw_text: '', metadata: {wardrobe: {outfit: set([[SHIRT, 'top_in'], [U(40), 'bottom']])}}};
   assert.deepEqual(m.planOutfits([row()], [mine]), [{item: row(), id: U(98)}]); assert.equal(m.planOutfits([row()], [mine, {...mine, id: U(97)}])[0].id, null);
   const got = m.mergeOutfit(mine, row({'안쪽 상의': 'K-01', '바깥 상의': ''}), CODES, defs); assert.deepEqual(ids(got.outfit), [[U(40), 'bottom'], [SHIRT, 'top_in'], [COAT, 'outer']]);
   const renamed = {...noteOf(got), id: U(96), title: '내 이름'}; assert.equal(m.planOutfits([row()], [renamed])[0].id, U(96));
@@ -115,4 +106,3 @@ test('소매와 몸통 사이 빈틈으로 안쪽 옷이 비치지 않고, 앞�
   const gap = piece('g', 'outer', [[0, 0, .2, 1], [.3, 0, .7, 1], [.8, 0, 1, 1]]), got = m.fitInside([piece('k', 'top_out', [[.1, 0, .9, 1]]), gap]);
   assert.ok(got.get('k').k < 1, '소매 빈틈에 걸치는 넓은 니트는 줄어든다');
 });
-test('몸 윤곽은 몸통·팔과 다리를 따로 갖는다', () => { assert.match(m.BODY.torso, /^M/); assert.match(m.BODY.legs, /^M/); assert.equal(m.BODY.path, undefined); });

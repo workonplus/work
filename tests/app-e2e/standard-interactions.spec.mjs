@@ -140,7 +140,7 @@ const lifeOpen = (server, view, place = '') => async (page, width) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width, height: 860 });
   const srv = server(page); await openHome(page, { menuLayout: null, query: `?view=${view}${place}`, beforeLoad: srv.install });
-  await expect(page.locator(`#${view}View :is([data-lw-new],[data-lo-new])`)).toBeVisible(); await expect(page.locator(`#${view}View [data-lw-card]`).first()).toBeVisible();
+  await expect(page.locator(`#${view}View :is([data-lw-new],[data-lo-rail])`)).toBeVisible(); await expect(page.locator(`#${view}View [data-lw-card]`).first()).toBeVisible();
   return { errors };
 };
 const LIFE_SCREENS = [['생활 › 옷장', lifeOpen(wardrobeServer, 'wardrobe')], ['생활 › 옷장 코디', lifeOpen(wardrobeServer, 'wardrobe', '&outfit=all')], ['생활 › 식물', lifeOpen(plantsServer, 'plants')]];
