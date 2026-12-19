@@ -48,7 +48,7 @@ test('진행 그림: 같은 일을 다시 적은 것은 하나, 미뤄진 예정
 test('진행 그림: 지난 예정은 그리지 않고 묻는다, 체결 날짜가 어긋나면 묻는다',()=>{
   const a=lanesOf([org('2026-12-03','가상 거래처','12/1 합의함. 12/9 투표 예정')]);
   assert.deepEqual(a.lanes[0].marks.map(m=>m.kind),['ok']);
-  assert.match(a.asks[0].title,/가상 거래처, 투표는 어떻게 됐나요/);assert.match(a.asks[0].why,/12월 9일/);
+  assert.match(a.asks[0].title,/가상 거래처, 투표는 어떻게 됐나요/);assert.match(a.asks[0].why,/12월 9일/);assert.equal(a.asks[0].day,'2026-12-09');
   const b=lanesOf([org('2026-12-07','나상 거래처','12/5 투표 가결. 12/7 협약 체결'),org('2026-12-10','나상 거래처','12월 9일 협약 체결')]);
   assert.ok(!b.lanes[0].marks.some(m=>m.kind==='done'));assert.match(b.asks[0].why,/12월 7일과 12월 9일/);
 });
@@ -88,7 +88,7 @@ const L=lanesOf(RECORDS,EVENTS),MAT=rr.reviewMaterial(MONTH,RECORDS,EVENTS,L,TOD
 const GOOD={title:'앓고 일어나 합의를 맞았다',lead:'3일은 앓았습니다. 11일에 가상 거래처가 합의했습니다. 22일에 투표할 예정입니다.',
   weeks:[{from:'2026-12-06',title:'합의가 온 주',p1:'11일에 가상 거래처와 합의했습니다.',p2:''},{from:'2026-12-01',title:'앓은 주',p1:'3일은 종일 누워 있었습니다.',p2:''}],
   days:[{day:'2026-12-11',word:'합의',text:'가상 거래처가 합의했습니다.',mood:'good'},{day:'2026-12-03',word:'앓음',text:'종일 누워 쉬었습니다.',mood:'hard'},{day:'2026-12-22',word:'투표',text:'가상 거래처 투표가 있을 예정입니다.',mood:'good'}],
-  quotes:[{day:'2026-12-11',text:'“다행이다, 정말로.”',note:'합의한 날'},{day:'2026-12-03',text:'겨우 일어났다.',note:'앓은 날'}],asks:[{title:'다 나았나요?',why:'3일 뒤로 몸 이야기가 없습니다.'}]};
+  quotes:[{day:'2026-12-11',text:'“다행이다, 정말로.”',note:'합의한 날'},{day:'2026-12-03',text:'겨우 일어났다.',note:'앓은 날'}],asks:[{title:'다 나았나요?',why:'3일 뒤로 몸 이야기가 없습니다.',day:'2026-12-03'}]};
 const check=(patch={},period=MONTH)=>rr.parseReviewReport(JSON.stringify({...GOOD,...patch}),{period,today:TODAY,lanes:L,material:MAT,diary:DIARY});
 
 test('재료: 반복 일정은 빠지고 지난 일정은 했다는 뜻이 아님을 적는다',()=>{
@@ -117,7 +117,8 @@ test('답 검사: 앞날을 일어난 일로·없는 상태·없는 퍼센트·�
 test('답 검사: 길이 상한과 개수 상한, 쓸 수 없는 답은 null',()=>{
   assert.equal(check({title:'가'.repeat(60)}).title,'');
   assert.ok([...check({lead:Array(40).fill('하루를 조용히 쉬었습니다.').join(' ')}).lead].length<=rr.REVIEW_REPORT_LIMITS.lead);
-  assert.equal(check({asks:Array(6).fill(0).map((_,i)=>({title:`${'가나다라마바'[i]} 했나요?`,why:'뒤 기록이 없습니다.'}))}).asks.length,3);
+  assert.equal(check({asks:Array(6).fill(0).map((_,i)=>({title:`${'가나다라마바'[i]} 했나요?`,why:'뒤 기록이 없습니다.',day:'2026-12-03'}))}).asks.length,3);
+  for(const day of ['','2026-12-09','2026-12-22','2026-11-30'])assert.equal(check({asks:[{...GOOD.asks[0],day}]}).asks.length,0,`답을 더할 날이 재료에 없거나 앞날이면 묻지 않는다: ${day}`);
   assert.equal(check({lead:'',weeks:[]}),null);
   for(const bad of ['','{','[]','{"lead":"x"}'])assert.equal(rr.parseReviewReport(bad,{period:MONTH,today:TODAY,lanes:L,material:MAT,diary:DIARY}),null);
 });

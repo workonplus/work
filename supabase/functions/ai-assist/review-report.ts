@@ -104,7 +104,8 @@ export type MarkKind = "ok" | "no" | "vote" | "done";
 export type LaneMark = { kind: MarkKind; from: string; to: string; plan: boolean };
 export type Lane = { name: string; status: string; marks: LaneMark[] };
 export type VoteRate = { name: string; rate: number };
-export type ReviewAsk = { title: string; why: string };
+// day = 답을 쓰면 하루 기록에 더해질 날(그 일이 적힌 날). 화면이 그대로 쓴다.
+export type ReviewAsk = { title: string; why: string; day: string };
 export type LaneResult = { from: string; to: string; headline: string; lanes: Lane[]; together: { day: string; n: number } | null; votes: VoteRate[]; asks: ReviewAsk[] };
 
 const NOT_YET = /(예정|하기로|앞두|앞둔|준비|계획|목표|할\s*것|공고|요구|촉구|거부|지연|검토|논의|추진|가능|전망|하면|되면|할\s*경우|시에는|위해|여부)/;
@@ -213,7 +214,7 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
     const doneDays = [...new Set(real.filter((m) => m.kind === "done" && m.dated).map((m) => m.from))].sort();
     if (doneDays.length > 1 && ms(doneDays[doneDays.length - 1]) - ms(doneDays[0]) <= 14 * DAY_MS) {
       for (let i = marks.length - 1; i >= 0; i--) if (marks[i].kind === "done") marks.splice(i, 1);
-      if (inside({ from: doneDays[0], to: doneDays[doneDays.length - 1] })) asks.push({ title: `${name}, 언제 맺었나요?`, why: `기록에 ${doneDays.slice(0, 2).map((d) => `${mon(d)}월 ${num(d)}일`).join("과 ")}이 함께 있습니다.` });
+      if (inside({ from: doneDays[0], to: doneDays[doneDays.length - 1] })) asks.push({ title: `${name}, 언제 맺었나요?`, why: `기록에 ${doneDays.slice(0, 2).map((d) => `${mon(d)}월 ${num(d)}일`).join("과 ")}이 함께 있습니다.`, day: doneDays[0] < period.from ? period.from : doneDays[0] });
     }
     // 예정은 가장 늦게 적은 기록의 것만(미뤄진 날짜를 둘 다 그리지 않음). 이미 한 일과 겹치면 뺀다.
     for (const kind of ["vote", "done", "ok"] as const) {
@@ -222,7 +223,7 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
       const happened = real.some((m) => m.kind === kind && m.to >= last.from);
       if (last.to >= today) { if (!happened || last.to > today) marks.push({ kind, from: last.from, to: last.to, plan: true, word: "" }); }
       else if (!happened && !real.some((m) => m.from > last.to) && last.to >= period.from && last.to <= to)
-        asks.push({ title: `${name}, ${kind === "vote" ? "투표" : kind === "done" ? "체결" : "합의"}는 어떻게 됐나요?`.replace("체결는", "체결은"), why: `${mon(last.from)}월 ${num(last.from)}일로 잡혀 있었는데 그 뒤 기록이 없습니다.` });
+        asks.push({ title: `${name}, ${kind === "vote" ? "투표" : kind === "done" ? "체결" : "합의"}는 어떻게 됐나요?`.replace("체결는", "체결은"), why: `${mon(last.from)}월 ${num(last.from)}일로 잡혀 있었는데 그 뒤 기록이 없습니다.`, day: last.from < period.from ? period.from : last.from });
     }
     const shown = marks.filter(inside).sort((a, b) => a.from.localeCompare(b.from) || Number(a.plan) - Number(b.plan));
     if (!shown.length || (period.unit === "week" && !shown.some((m) => m.to >= period.from))) continue;
@@ -309,7 +310,7 @@ export const REVIEW_REPORT_INSTRUCTIONS = [
   "weeks: 주 묶음마다 하나(앞날뿐인 주와 재료 없는 주는 뺀다). from은 준 날짜 그대로. title은 그 주를 말하는 짧은 제목(16자 안쪽), p1은 일 이야기 1~2문장, p2는 사람·쉼 이야기 1~2문장(재료가 없으면 빈 글).",
   "days: 재료가 있는 날마다 하나. word는 달력 칸에 들어갈 짧은 말(6자 안쪽, 명사: '회의', '푹 쉼', '세 곳 합의'), text는 그날 이야기 한두 문장, mood는 크게 기쁘거나 일이 풀린 날 good, 본인이 앓거나 많이 힘들다고 쓴 날 hard, 나머지 none. 앞날은 예정으로 쓴다.",
   "quotes: 하루 기록에서 그대로 옮긴 짧은 마디(5~40자). 글자를 하나도 바꾸지 않는다. 마음이 드러나는 말을 고르고 서로 다른 날에서 고른다. note는 어떤 날이었는지 10자 안쪽. 사무적인 줄은 고르지 않는다.",
-  "asks: 하기로 했다고 썼는데 그 뒤 기록이 없는 일, 기록끼리 어긋나는 것만. title은 짧은 물음(20자 안쪽, '~나요?'), why는 근거 한 문장. 억지로 만들지 않는다. 없으면 빈 목록.",
+  "asks: 하기로 했다고 썼는데 그 뒤 기록이 없는 일, 기록끼리 어긋나는 것만. title은 짧은 물음(20자 안쪽, '~나요?'), why는 근거 한 문장, day는 그 일이 적힌 날(재료에 있는 날짜). 억지로 만들지 않는다. 없으면 빈 목록.",
 ].join("\n");
 
 const S = { type: "string" } as const;
@@ -322,7 +323,7 @@ export const REVIEW_REPORT_SCHEMA = {
     weeks: list(6, { from: S, title: S, p1: S, p2: S }),
     days: list(31, { day: S, word: S, text: S, mood: { type: "string", enum: ["good", "hard", "none"] } }),
     quotes: list(10, { day: S, text: S, note: S }),
-    asks: list(4, { title: S, why: S }),
+    asks: list(4, { title: S, why: S, day: S }),
   },
 } as const;
 
@@ -417,7 +418,8 @@ export function parseReviewReport(raw: string, input: { period: ReviewPeriod; to
   const asks: ReviewAsk[] = [...input.lanes.asks];
   for (const a of rows(d.asks)) {
     const title = label(a.title, L.askTitle, ctx), why = clean(a.why);
-    if (title && why && chars(why) <= L.askWhy && splitSentences(why).every((s) => sentenceOk(s, ctx))) asks.push({ title, why });
+    const day = isRealDay(a.day) && a.day >= period.from && a.day <= period.to && a.day <= today && input.material.days.has(a.day) ? a.day : "";
+    if (title && why && day && chars(why) <= L.askWhy && splitSentences(why).every((s) => sentenceOk(s, ctx))) asks.push({ title, why, day });
   }
   const out: ReviewReport = {
     title: label(d.title, L.title, ctx), lead: prose(d.lead, L.lead, ctx), weeks, days,
