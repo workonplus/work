@@ -88,8 +88,10 @@ const HEALTH = /(병원|의원|한의원|치과|검진|검사|수술|입원|퇴�
 const MONEY = /(빚|대출|연봉|월급|파산|채무|돈을?\s*(빌|꿔|갚)|이혼|보증금|주식\s*손실)/;
 const DOSE = /\d+(?:\.\d+)?\s*(?:mg|㎎|밀리그램|mcg|㎍|㎖|ml\b|캡슐|알씩|정씩)/i;
 const DRUG = /(타이레놀|이부프로펜|아세트아미노펜|항생제|항우울제|수면제|진통제|해열제|졸피뎀|로라타딘|세티리진|오메프라졸|메트포르민|스테로이드|처방약)/;
+// 몸 주기는 주어 없이 낱말만 적히는 일이 많아(여러 날 종일 일정 등) 가족 낱말이 없어도 늘 뺀다.
+const CYCLE = /(가임|배란|달거리|월경|생리(?!식염|학|적|작용)|임테기|임신\s*테스트)/;
 export function privateLine(s: string): boolean {
-  return DOSE.test(s) || DRUG.test(s) || (FAMILY.test(s) && HEALTH.test(s)) || (OTHERS.test(s) && (HEALTH.test(s) || MONEY.test(s)));
+  return CYCLE.test(s) || DOSE.test(s) || DRUG.test(s) || (FAMILY.test(s) && HEALTH.test(s)) || (OTHERS.test(s) && (HEALTH.test(s) || MONEY.test(s)));
 }
 // 재료 글: 줄·문장 단위로 옮기지 않을 것을 먼저 뺀다(AI가 아예 모르게).
 const sentences = (s: string) => s.split(/(?<=[.!?…])\s+|[\r\n]+/).map((v) => v.trim()).filter(Boolean);

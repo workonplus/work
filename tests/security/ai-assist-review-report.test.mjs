@@ -91,6 +91,14 @@ const GOOD={title:'앓고 일어나 합의를 맞았다',lead:'3일은 앓았습
   quotes:[{day:'2026-12-11',text:'“다행이다, 정말로.”',note:'합의한 날'},{day:'2026-12-03',text:'겨우 일어났다.',note:'앓은 날'}],asks:[{title:'다 나았나요?',why:'3일 뒤로 몸 이야기가 없습니다.',day:'2026-12-03'}]};
 const check=(patch={},period=MONTH)=>rr.parseReviewReport(JSON.stringify({...GOOD,...patch}),{period,today:TODAY,lanes:L,material:MAT,diary:DIARY});
 
+test('옮기지 않는 것: 몸 주기 일정은 주어가 없어도 여러 날 이어져도 재료에 들어가지 않는다',()=>{
+  const events=['가임기','생리','배란일'].map(title=>({day:'2026-12-02',to:'2026-12-18',time:'',title,skip:false}));
+  const m=rr.reviewMaterial(MONTH,[org('2026-12-10','가상 거래처','회의함')],[...events,{day:'2026-12-05',to:'2026-12-05',time:'',title:'가상 모임',skip:false}],lanesOf([]),TODAY);
+  assert.match(m.text,/가상 모임/);assert.doesNotMatch(m.text,/가임|생리|배란/);
+  for(const v of ['가임기가 이어졌다.','월경 첫날'])assert.equal(rr.privateLine(v),true,v);
+  for(const v of ['생리식염수 한 병','생리학 책을 읽음'])assert.equal(rr.privateLine(v),false,v);
+});
+
 test('재료: 반복 일정은 빠지고 지난 일정은 했다는 뜻이 아님을 적는다',()=>{
   assert.ok(!MAT.text.includes('매주 회의'));assert.match(MAT.text,/지난 일정\(했는지는 다른 기록으로만 안다\)\] 가상 전시/);assert.match(MAT.text,/앞날 일정\] 10:00 가상 거래처 투표/);
   assert.match(MAT.text,/정해진 사실[\s\S]*가상 거래처: 12월 11일 합의, 12월 22일 투표\(예정\)/);

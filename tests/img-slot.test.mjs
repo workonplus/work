@@ -79,7 +79,7 @@ const ALLOW = new Map([
   ['now-detail.js', 'News 원문 안 외부 사진 주소(S51-14, https만·리퍼러 없음) — 실패하면 그림을 빼고 \'사진 ↗\' 링크만'],
   ['head-mark.mjs', '폰 윗줄 앱 아이콘(app-icon.svg, 앱 안 고정 그림, S67-64) — 사이드바 맨 위 아이콘과 같은 그림이라 받는 중·못 받음 칸이 필요 없음'],
   ['life-wardrobe.js', '방금 고른 파일의 기기 안 미리보기와 Claude 그림(SVG) data: 주소라 받기가 없음(LIFE-L2) — 서버 사진은 diary-data.js photoElement(공용 칸)'],
-  ['life-wardrobe-stage.js', '코디 그림은 투명 자리를 잰 뒤 한 번에 겹쳐 그림(공용 사진 길 diary-data.js로 받고, 받는 중에는 몸 윤곽만·못 받으면 종류 아이콘)'],
+  ['life-wardrobe-flat.js', '코디 그림은 투명 자리를 잰 뒤 한 번에 펼쳐 그림(공용 사진 길 diary-data.js로 받고, 받는 중에는 앞 모양 그대로·못 받으면 종류 아이콘)'],
   ['life-plants.js', '방금 고른 파일의 기기 안 미리보기(blob:)라 받기가 없음(LIFE-L3) — 서버 사진은 diary-data.js photoElement(공용 칸)'],
   ['ed-render.mjs', '노트·공유 페이지 공용 렌더 — 노트 사진은 note-body.js가 공용 칸으로 채움'],
 ]);
