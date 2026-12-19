@@ -39,8 +39,12 @@ export async function oldMonthNote(page, {id = N_OLD, from = '2026-12-01', to = 
 
 // opts: ai 'ok'|'limit'|'down'|'bad', photos·records false면 그 재료 없음, hold(서버 답을 붙드는 약속)
 export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], beforeLoad = null} = {}) {
-  const seen = {ai:[], posts:[], patches:[], photos:[], errors:[]}, state = {notes:[...notes], ai, hold};
+  const seen = {diary:[], ai:[], posts:[], patches:[], photos:[], errors:[]}, state = {notes:[...notes], ai, hold};
   page.on('pageerror', e => seen.errors.push(e.message));
+  // 하루 기록 행(글은 시험 중에 고쳐질 수 있다)
+  const texts = {...(rich ? F.DIARY : {'2026-12-03':F.DIARY['2026-12-03']})};
+  const rows = () => Object.entries(texts).map(([d, text]) => ({id:diaryId(d), journal_day:d, raw_text:text, doc:null, updated_at:F.NOW, attachments:photos ? PHOTOS[d] || [] : [],
+    metadata:{photo_comments:Object.fromEntries((PHOTOS[d] || []).filter(f => COMMENTS[f.drive_file_id]).map(f => [f.drive_file_id, COMMENTS[f.drive_file_id]]))}}));
   const routes = async () => {
     await farSession(page); // 시각이 12월이라 기본 가짜 로그인은 이미 끝난 것이 된다
     await page.route('**/arsenal/matches.js*', r => r.fulfill({contentType:'text/javascript', body:`window.ARSENAL_MATCHES=${JSON.stringify(MATCHES)};`}));
@@ -53,10 +57,9 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
       if (req.method() === 'GET') {
         if (kind === 'eq.diary') {
           const day = q.get('journal_day');
-          if (day?.startsWith('eq.')) return r.fulfill({json:state.diary?.[day.slice(3)] ? [state.diary[day.slice(3)]] : []});
+          if (day?.startsWith('eq.')) return r.fulfill({json:rows().filter(x => x.journal_day === day.slice(3))});
           if (!(q.getAll('journal_day')[0] || '').startsWith('gte.2026-12')) return r.fulfill({json:[]});
-          return r.fulfill({json:Object.entries(rich ? F.DIARY : {'2026-12-03':F.DIARY['2026-12-03']}).map(([d, text]) => ({id:diaryId(d), journal_day:d, raw_text:text, doc:null, updated_at:F.NOW,
-            attachments:photos ? PHOTOS[d] || [] : [], metadata:{photo_comments:Object.fromEntries((PHOTOS[d] || []).filter(f => COMMENTS[f.drive_file_id]).map(f => [f.drive_file_id, COMMENTS[f.drive_file_id]]))}}))});
+          return r.fulfill({json:rows()});
         }
         if (kind !== 'eq.note') return r.fulfill({json:[]});
         const from = q.get('metadata->review->>from'), unit = q.get('metadata->review->>kind'), id = q.get('id');
@@ -66,7 +69,10 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
         return r.fulfill({json:list});
       }
       const body = req.postDataJSON();
-      if (req.method() === 'POST') { seen.posts.push(body); const row = {id:N_NEW, created_at:F.NOW, updated_at:'2026-12-19T03:00:00.000Z', ai_export_allowed:true, attachments:[], ...body}; state.notes.push(row); return r.fulfill({json:[row]}); }
+      if (req.method() === 'POST' && body.kind === 'diary') return r.fulfill({status:409, json:{code:'23505', message:'app_notes_journal_day_unique'}}); // 그날 하루 기록이 이미 있다(하루에 하나)
+      if (req.method() === 'POST') { seen.posts.push(body); const row = {id:N_NEW.slice(0, -1) + (4 + seen.posts.length), created_at:F.NOW, updated_at:'2026-12-19T03:00:00.000Z', ai_export_allowed:true, attachments:[], ...body}; state.notes.push(row); return r.fulfill({json:[row]}); }
+      const diary = rows().find(x => `eq.${x.id}` === q.get('id'));
+      if (diary) { seen.diary.push({day:diary.journal_day, text:body.raw_text}); texts[diary.journal_day] = body.raw_text; return r.fulfill({json:rows().filter(x => x.id === diary.id)}); }
       const id = (q.get('id') || '').slice(3), row = state.notes.find(n => n.id === id);
       if (!row || `eq.${row.updated_at}` !== q.get('updated_at')) return r.fulfill({json:[]}); // 다른 곳에서 먼저 고쳤으면 0줄
       seen.patches.push(body); Object.assign(row, body, {updated_at:new Date(Date.parse(row.updated_at) + 1000).toISOString()});
