@@ -4709,7 +4709,7 @@ function clearLists() {
 }
 function resetList() {
   run++; clearLists(); loading = null; failed = ''; autoAgain = true; from = null; up = null; rendered = 0; monthsFor = ''; bar = []; barFor = null; io?.disconnect(); upIo?.disconnect(); upIo = null;
-  if (photoQ && found) items = withHits([]); // 찾는 중이면 찾은 사진은 그대로(뒤에서 목록을 새로 받아도 보던 자리가 비지 않게)
+  if (photoQ && found) items = withHits([]); // 찾기를 켠 동안 찾은 사진은 그대로(뒤에서 목록을 새로 받아도 보던 자리가 비지 않게)
 }
 
 // ---- 가져올 곳(PHOTO-출처 ① → S71-25 PHOTO-머리한줄: 큰 단추 셋 대신 단추 하나 + 고르기 메뉴) ----
