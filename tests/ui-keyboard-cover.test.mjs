@@ -31,6 +31,7 @@ const exempt=[
  ['.radar-row-menu','메뉴'],['.fp-more-menu','위치 줄 … 메뉴(공용 anchored-menu가 자리를 정함)'],['.account-panel','계정 창'],['.mobile-menu','전체 메뉴'],
  ['.basket-photo-view','전체 화면 보기'],['.fx-prev','파일 미리보기 칸(폰·폴드 전체 화면 보기, 뒤로가기 = 닫힘)'],['.fx-dim','파일 받을 곳 창 바탕'],['.fx-dest','파일 받을 곳 고르기 창(쓰는 칸 없음, 뒤로가기 = 닫힘)'],['.fx-askbox','파일 같은 이름·큰 파일 묻는 칸(쓰는 칸 없음)'],['.task-inline-menu','메뉴'],['.bottom-sheet','아래 판(쓰는 칸 없음, 뒤로가기 = 닫힘 — 할 일 기한 바꾸기)'],['.basket-link-menu','메뉴'],
  ['#lockView[data-lk-full]','잠금 숫자 판 전체 화면(쓰는 칸 없음, 자판 안 열림 — S67-76)'],
+ ['.opening-view','처음 여는 화면을 받는 동안 본문을 덮는 회색 빈 줄(쓰는 칸 없음, 쓰던 칸에 커서가 있으면 덮지 않음 — SPEEDNAV, opening-view.mjs)'],
  ['#appView #basketView .nbw.nbw-full','노트 보드 전체 화면 보기(S69-33, Esc·뒤로가기 = 끝냄)'],
 ];
 function bottomRules(){
