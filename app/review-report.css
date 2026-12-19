@@ -110,6 +110,7 @@
   #reviewView .rr .rr-pics .rr-ph{ max-height:460px; }
   #reviewView .rr-votes{ grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px; }
   #reviewView .rr-cal{ gap:6px; }
+  #reviewView .rr-say{ min-height:78px; }
   #reviewView .rr .rr-day{ aspect-ratio:1.12; padding:8px 10px; }
   #reviewView .rr-day b{ font-size:var(--ds-text-head); }
   #reviewView .rr-foods{ grid-template-columns:repeat(4,minmax(0,1fr)); }
