@@ -92,6 +92,13 @@ for (const [name, size] of [['폴드 884', {width:884, height:1000}], ['PC 1280'
   });
 }
 
+test('PC 1280×800: 줄이 하나 늘어도 왼쪽 메뉴 맨 아래 줄까지 굴리지 않고 다 보인다', async ({page}) => {
+  await page.setViewportSize({width:1280, height:800});
+  await openReviewHome(page);
+  await expect(side(page).locator('a')).toHaveText(ROW);
+  expect(await page.locator('#appView > .app-nav').evaluate(n => n.scrollHeight - n.clientHeight)).toBeLessThanOrEqual(0);
+});
+
 for (const [name, size] of [['폰 412', {width:412, height:860}], ['PC 1280', {width:1280, height:860}]]) {
   test.describe(`여는 규칙 ${name}`, () => {
     test.use({viewport:size, hasTouch:size.width < 1000});
