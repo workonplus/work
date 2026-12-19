@@ -22,7 +22,7 @@ const BODY_KO='공공기관 민영화 저지 투쟁을 선포한다. 정부는 �
 const respond=(body,status=200)=>new Response(typeof body==='string'?body:JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
 const answer=obj=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(obj)}]}],usage:{input_tokens:3000,output_tokens:400}});
 
-// NEWS-모두에게열기 E3: 글은 공용 표(옛 줄 id = 공용 id — 운영자 줄처럼), 자세히·반응은 사람별 새 표(공용 글 id). 옛 표는 옮기는 동안 함께 적는다.
+// NEWS-모두에게열기 E3: 글은 공용 표(옛 줄 id = 공용 id — 운영자 줄처럼), 자세히·반응은 사람별 새 표(공용 글 id). 옛 표(app_now_details·app_now_signals·app_outside_posts·app_news_items)는 읽지도 쓰지도 않는다(C1).
 const NEW_DETAIL={outside:'app_outside_now_details',news:'app_news_now_details'};
 const toShared=(r,col)=>({workspace_id:r.workspace_id,article_id:r[col],...Object.fromEntries(Object.entries(r).filter(([k])=>!['id','workspace_id','outside_post_id','news_item_id'].includes(k)))});
 function harness({openai=null,usage=[],details=[],interests=[],signals=[],site=null,env={},feed=[],map=[],blocked=false,ratings=[],wishes=[]}={}){
@@ -99,7 +99,7 @@ function harness({openai=null,usage=[],details=[],interests=[],signals=[],site=n
     if(headers.get('apikey')===SERVICE){
       // 서버 열쇠: Now 세 표만, 정해진 방법만.
       calls.service.push({table,method,query:decodeURIComponent(url.search),body:init.body?JSON.parse(init.body):undefined});
-      assert.ok({app_now_details:['POST','PATCH'],app_now_interests:['POST','PATCH'],app_now_signals:['DELETE'],
+      assert.ok({app_now_interests:['POST','PATCH'],
         app_news_now_details:['POST','PATCH'],app_outside_now_details:['POST','PATCH'],app_news_now_signals:['DELETE'],app_outside_now_signals:['DELETE']}[table]?.includes(method),'service key misuse '+method+' '+table);
       const rows=db[table];
       if(method==='POST'){
@@ -110,10 +110,6 @@ function harness({openai=null,usage=[],details=[],interests=[],signals=[],site=n
             assert.equal(url.searchParams.get('on_conflict'),'workspace_id,article_id');
             const i=rows.findIndex(r=>r.workspace_id===b.workspace_id&&r.article_id===b.article_id);
             const row=i>=0?Object.assign(rows[i],b):(rows.push({...b}),rows.at(-1));out.push(row);
-          }else if(table==='app_now_details'){
-            const col=b.outside_post_id?'outside_post_id':'news_item_id';
-            const i=rows.findIndex(r=>r[col]===b[col]);
-            const row=i>=0?Object.assign(rows[i],b):(rows.push({id:id(900+rows.length),...b}),rows.at(-1));out.push(row);
           }else{
             if(rows.some(r=>r.workspace_id===b.workspace_id&&r.topic===b.topic))continue;
             const row={id:id(950+rows.length),...b};rows.push(row);out.push({id:row.id});
@@ -129,6 +125,7 @@ function harness({openai=null,usage=[],details=[],interests=[],signals=[],site=n
     const bearer=(headers.get('Authorization')||'').replace(/^Bearer /,'');
     if(url.pathname==='/auth/v1/user')return users[bearer]?respond({id:users[bearer]}):respond({msg:'bad'},401);
     const uid=users[bearer];assert.ok(uid,'REST only with the caller token');
+    assert.ok(!['app_now_details','app_now_signals','app_outside_posts','app_outside_sentences','app_news_items','app_feed_bodies'].includes(table),'옛 표는 읽지 않음: '+table);
     calls.rest.push({table,method,query:decodeURIComponent(url.search)});
     const mine=db.app_workspace_members.filter(m=>m.user_id===uid&&m.role==='owner'),reader=mine.length===1&&!blocked;
     if(table==='rpc/app_news_article_of'||table==='rpc/app_outside_article_of'){
@@ -211,16 +208,15 @@ test('first open makes and stores the full detail once; second open returns the 
   // 하루 한도·사용량은 한 번으로 센다(요청 둘이어도 1회), 토큰은 둘 다 더한다.
   assert.deepEqual([db.app_ai_daily_usage[0].requests,db.app_ai_daily_usage[0].input_tokens,db.app_ai_daily_usage[0].output_tokens],[1,6000,800]);
   // 저장은 서버 열쇠로 상세 표 한 번, DB 검사 모양 그대로.
-  const save=calls.service.filter(s=>s.table==='app_now_details');assert.equal(save.length,1);
-  // E3: 사람별 새 표(공용 글 id)에 한 줄 + 옮기는 동안 같은 작업공간 옛 줄에도 같은 줄.
-  const fresh=calls.service.filter(s=>s.table==='app_outside_now_details');assert.equal(fresh.length,1);
+  // E3: 사람별 표(공용 글 id)에 한 줄.
+  const save=calls.service.filter(s=>s.table==='app_outside_now_details');assert.equal(save.length,1);
   assert.deepEqual([db.app_outside_now_details[0].workspace_id,db.app_outside_now_details[0].article_id,db.app_outside_now_details[0].level],[WS,POST_KO,'full']);
-  const row=db.app_now_details[0];
-  assert.equal(row.outside_post_id,POST_KO);assert.equal(row.workspace_id,WS);assert.equal(row.level,'full');assert.match(row.interests_key,/^[a-z0-9]{1,64}$/);
+  const row=db.app_outside_now_details[0];
+  assert.equal(row.article_id,POST_KO);assert.equal(row.workspace_id,WS);assert.equal(row.level,'full');assert.match(row.interests_key,/^[a-z0-9]{1,64}$/);
   assert.equal(calls.site.length,0,'domestic posts never fetch the site');
   // 다시 열기: AI·저장 없음.
   const again=await (await post(handler,{kind:'now_detail',outside_post_id:POST_KO})).json();
-  assert.deepEqual(again.detail,b.detail);assert.equal(calls.openai.length,2);assert.equal(save.length,calls.service.filter(s=>s.table==='app_now_details').length);
+  assert.deepEqual(again.detail,b.detail);assert.equal(calls.openai.length,2);assert.equal(save.length,calls.service.filter(s=>s.table==='app_outside_now_details').length);
   // 로그에는 단계·건수만.
   assert.ok(!JSON.stringify(calls.logs).includes('민영화'));
 });
@@ -251,7 +247,7 @@ test('monthly AI limit → stored summary only, saved as basic, refilled on a la
   assert.equal(calls.openai.length,0);
   assert.equal(b.detail.level,'basic');assert.equal(b.detail.summary,'영국 공공부문 파업이 번지고 있다.');
   assert.deepEqual(b.detail.key_sentences,[{orig:'Workers voted to strike.',ko:'노동자들이 파업을 결의했다.'}]);
-  assert.equal(db.app_now_details.length,1);
+  assert.equal(db.app_outside_now_details.length,1);
   // 같은 날 다시 열면 그대로(AI 다시 안 부름).
   await post(handler,{kind:'now_detail',outside_post_id:POST_EN});assert.equal(calls.openai.length,0);
 });
@@ -265,7 +261,7 @@ test('foreign post: reads robots.txt and the page on the catalog host only, uses
   assert.ok(calls.openai.every(o=>materialOf(o).includes('Unions call for more action.')));
   assert.deepEqual(b.detail.key_sentences,[{orig:'Unions call for more action.',ko:'노조들은 더 많은 행동을 요구한다.'}]);
   assert.equal(b.detail.relevance,null);assert.equal(b.detail.implications,null);
-  assert.ok(!JSON.stringify(db.app_now_details).includes('across the public sector'),'page text is material only');
+  assert.ok(!JSON.stringify(db.app_outside_now_details).includes('across the public sector'),'page text is material only');
 });
 
 test('foreign post with an off-catalog url or robots disallow: no page read',async()=>{
@@ -303,10 +299,9 @@ test('now_interests: not due → no AI; 10 new signals → candidates (origin ai
   assert.ok(ins.body.every(r=>r.place==='read'&&r.side==='like'),'AI 후보는 읽기 관심 쪽');
   const added=db.app_now_interests.filter(r=>r.origin==='ai'&&r.state==='candidate');
   assert.deepEqual(added.map(r=>[r.topic,r.reason]),[['철도 분할','별표 3건·메모 1건']]);
-  assert.ok(calls.service.some(s=>s.table==='app_now_signals'&&s.method==='DELETE'&&s.query.includes(`workspace_id=eq.${WS}`)));
-  assert.ok(!db.app_now_signals.includes(old),'180-day old signal pruned');
+  assert.ok(db.app_now_signals.some(x=>x.created_at===old.created_at),'옛 표는 건드리지 않음');
   for(const t of ['app_outside_now_signals','app_news_now_signals'])assert.ok(calls.service.some(s=>s.table===t&&s.method==='DELETE'&&s.query.includes(`workspace_id=eq.${WS}`)),t);
-  assert.equal(db.app_outside_now_signals.filter(x=>x.created_at<'2026-05-01').length,0,'new table pruned too');
+  assert.equal(db.app_outside_now_signals.filter(x=>x.created_at<'2026-05-01').length,0,'180-day old signal pruned');
   assert.ok(calls.rest.some(c=>c.table==='app_outside_now_signals')&&calls.rest.some(c=>c.table==='app_news_now_signals'),'reactions read from the per-person new tables');
 });
 
@@ -323,7 +318,8 @@ test('evening rule and candidate cleaning',()=>{
 test('source: the service key is read only in now-detail.ts svc() for three tables; handler/index never read it',()=>{
   const nd=readFileSync('supabase/functions/ai-assist/now-detail.ts','utf8');
   assert.equal((nd.match(/SUPABASE_SERVICE_ROLE_KEY/g)||[]).length,1);
-  assert.match(nd,/const SERVICE_TABLES = Object\.freeze\(\{\n  app_now_details: \["POST", "PATCH"\],\n  app_now_interests: \["POST", "PATCH"\],\n  app_now_signals: \["DELETE"\],/);
+  assert.match(nd,/const SERVICE_TABLES = Object\.freeze\(\{\n  app_now_interests: \["POST", "PATCH"\],/);
+  assert.doesNotMatch(nd,/app_now_details|app_now_signals/,'옛 표는 서버 열쇠 목록에 없음');
   for(const f of ['handler.ts','index.ts'])assert.doesNotMatch(readFileSync(`supabase/functions/ai-assist/${f}`,'utf8'),/SERVICE_ROLE/);
   // AI 요청 몸통·재료·지시는 공용 모듈(P3b): 저장 안 함·도구 없음, 서버 열쇠·환경 변수를 읽지 않고 쓰기도 하지 않는다.
   const build=readFileSync('supabase/functions/_shared/now-detail-build.ts','utf8');
@@ -394,13 +390,13 @@ test('E3 now_detail: 옛 줄이 없는 공용 글(공용 id)도 열리고 사람
   const r=await post(h.handler,{kind:'now_detail',outside_post_id:ART_NEW});
   assert.equal(r.status,200);
   assert.deepEqual(h.db.app_outside_now_details.map(d=>[d.workspace_id,d.article_id]),[[WS,ART_NEW]]);
-  assert.equal(h.db.app_now_details.length,0,'옛 줄이 없으면 옛 표에 쓰지 않음');
-  // 옛 id(OLD) → 지도 → 공용 글 POST_KO: 새 표는 공용 id로, 옛 표는 그 옛 id로.
+  assert.equal(h.db.app_now_details.length,0,'옛 표에 쓰지 않음');
+  // 옛 id(OLD) → 지도 → 공용 글 POST_KO: 공용 id로만 저장.
   const OLD=id(701);
   const m=harness({interests:confirmed,map:[{kind:'outside',old_id:OLD,workspace_id:WS,article_id:POST_KO}]});
   assert.equal((await post(m.handler,{kind:'now_detail',outside_post_id:OLD})).status,200);
   assert.deepEqual(m.db.app_outside_now_details.map(d=>d.article_id),[POST_KO]);
-  assert.deepEqual(m.db.app_now_details.map(d=>d.outside_post_id),[OLD]);
+  assert.equal(m.db.app_now_details.length,0);
 });
 
 test('E3 now_detail 거절: 차단 명단·남의 작업공간 옛 id·없는 id는 404(AI·쓰기 0), 남의 자세히는 읽지도 덮지도 않음', async()=>{
@@ -453,7 +449,6 @@ test('S69-01: 같은 본문을 다시 뽑아 시각만 새로워지면 저장본
   assert.equal(h.calls.openai.length,2);
   const saved=h.db.app_outside_now_details[0];
   assert.match(saved.body_key,/^[a-f0-9]{32}$/,'본문 지문을 함께 저장');
-  assert.ok(h.calls.service.filter(s=>s.table==='app_now_details').every(s=>[].concat(s.body).every(x=>!('body_key' in x))),'옛 표에는 지문 칸을 쓰지 않음');
   // 수집·다시 뽑기가 같은 본문을 새 시각으로 다시 적음(공백만 다른 것도 같은 본문).
   Object.assign(h.db.app_outside_article_bodies[0],{extracted_at:'2026-11-02T11:00:00Z',blocks:FEED_KO.map(b=>b.text?{...b,text:` ${b.text}  `}:b)});
   for(let i=0;i<3;i++){

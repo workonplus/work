@@ -27,7 +27,7 @@ for (const width of [412, 884, 1440]) {
     expect(listQuery).toContain('app_news_marks(folder_id,hidden_at,keywords),app_reading_items(saved_at)'); expect(listQuery).toContain('app_news_marks.workspace_id=eq.w');
     expect(listQuery).toContain('app_reading_items.workspace_id=eq.w'); // S68-27: 보관 = 내 읽을 거리 줄(내 작업공간만)
     expect(listQuery).not.toMatch(/[?&]workspace_id=/); expect(listQuery).not.toMatch(/[,=]body(,|&|$)/);
-    expect(server.calls.some(c => c.what === 'app_news_items' && c.method === 'GET')).toBe(false);
+    expect(server.calls.some(c => c.what === 'app_news_items' || c.what === 'app_feed_reads')).toBe(false);
     // 날짜 묶음(새 글 수) → 흰 상자 안 줄. 칩 줄([전체]·[별표])·이 칸의 ⋯는 없다(S51-8: 위 [매체 ▾]·껍데기 ⋯로).
     // S71-27: 맨 위 '오늘' 묶음은 머리 없이 — 그 새 글 수는 화면 첫 줄([언론] 탭도 같은 자리).
     await expect(root(page).locator('.nw-day-head')).toHaveText(['어제 · 새 글 2', '10. 4. (일) · 새 글 1']);

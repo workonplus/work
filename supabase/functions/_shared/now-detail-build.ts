@@ -5,8 +5,8 @@
 // 이 파일은 순수 함수와 주입받는 읽기(rest·rpc)·fetch·시각·로그만 쓴다. 비밀값·서버 열쇠·환경 변수를 직접 읽지 않고,
 //   DB에 쓰지 않는다(저장은 부르는 쪽: ai-assist는 now-detail.ts의 svc() 한 곳). AI도 직접 부르지 않는다(요청 몸통만 만든다 —
 //   한도·사용량 기록은 부르는 쪽 몫).
-// 입력: 글 id(type·id) + 작업공간(deps.workspaceId) + 재료 글자(feedText, 선택 — 수집 함수가 방금 저장한 app_feed_bodies 블록 글자).
-//   feedText가 없으면 app_feed_bodies 줄을 읽어 블록 글자를 먼저 쓰고(다시 읽지 않음, 설계 4.7), 그 줄이 없거나 못 읽은 글이면
+// 입력: 글 id(type·id) + 작업공간(deps.workspaceId) + 재료 글자(feedText, 선택 — 수집 함수가 방금 저장한 본문 블록 표 블록 글자).
+//   feedText가 없으면 본문 블록 표 줄을 읽어 블록 글자를 먼저 쓰고(다시 읽지 않음, 설계 4.7), 그 줄이 없거나 못 읽은 글이면
 //   예전 방식(국내 글 = 문장 표, 외국 글 = 원문 쪽 한 번 읽기, 뉴스 = 저장 body)으로 간다.
 // 보안: AI에 보내는 내 기록은 제목만(본문·메모 내용 없음), 내 업무 맥락은 사업영역·담당조직 이름만. 원장은 S0·S1 제목만.
 //   '함께 볼 것'은 서버가 뽑은 후보 안에서만 고른다(AI가 id를 지어내지 못함). 로그에는 건수·단계 코드만.
@@ -72,7 +72,7 @@ export function titleWords(title: string, max = 3): string[] {
   return [...new Set(words)].sort((a, b) => len(b) - len(a)).slice(0, max);
 }
 
-// app_feed_bodies 블록 → AI 재료 글자(글자 블록만 줄로 이음, 사진·캡션 제외 — 수집 때 문장 표·뉴스 body에 쓰는 글자와 같은 모양).
+// 본문 블록 표 블록 → AI 재료 글자(글자 블록만 줄로 이음, 사진·캡션 제외 — 수집 때 문장 표·뉴스 body에 쓰는 글자와 같은 모양).
 export function blocksText(blocks: unknown): string {
   if (!Array.isArray(blocks)) return "";
   const lines = (blocks as Record<string, unknown>[])
@@ -96,10 +96,9 @@ export async function readOptional(deps: Pick<DetailDeps, "rest" | "log">, path:
 export type DetailItem = {
   type: "outside" | "news";
   id: string;            // 공용 글 id(app_outside_articles·app_news_articles)
-  oldId: string | null;  // 옮기는 동안: 이 작업공간의 같은 글 옛 줄 id(없으면 null)
   title: string; titleKo: string; lang: string; source: string; sourceKey: string;
   kind: string; author: string; url: string; summary: string; keySentences: { orig: string; ko: string }[]; body: string;
-  fromFeed: boolean; // body가 app_feed_bodies 블록 글자에서 왔는가(그러면 외국 원문 쪽을 다시 읽지 않는다)
+  fromFeed: boolean; // body가 본문 블록 표 블록 글자에서 왔는가(그러면 외국 원문 쪽을 다시 읽지 않는다)
   bodyAt?: string | null; // 저장 본문을 뽑은 시각(있으면) — 저장된 요약이 이보다 오래되면 본문 없이 만든 것일 수 있어 다시 만든다(S68-43)
 };
 
@@ -120,16 +119,6 @@ async function feedText(deps: DetailDeps, it: DetailItemRef, articleId: string):
   return { text, at: text && typeof row.extracted_at === "string" && Number.isFinite(Date.parse(row.extracted_at)) ? row.extracted_at : null };
 }
 
-// 옮기는 동안: 이 작업공간의 같은 글 옛 줄 id(있으면). 옛 표(app_now_details)를 읽는 서버 일이 그대로 돌게 같은 결과를 그 줄에도 적는 데만 쓴다.
-async function ownOldId(deps: DetailDeps, type: "outside" | "news", row: Record<string, unknown>): Promise<string | null> {
-  const path = type === "outside"
-    ? (typeof row.url === "string" && row.url ? `app_outside_posts?workspace_id=eq.${deps.workspaceId}&url=eq.${encodeURIComponent(row.url)}&select=id&limit=1` : "")
-    : (typeof row.url_key === "string" && row.url_key ? `app_news_items?workspace_id=eq.${deps.workspaceId}&url_key=eq.${encodeURIComponent(row.url_key)}&select=id&limit=1` : "");
-  if (!path) return null;
-  const got = (await readOptional(deps, path, "old_row"))[0];
-  return typeof got?.id === "string" && UUID.test(got.id) ? got.id.toLowerCase() : null;
-}
-
 export async function loadItem(deps: DetailDeps, it: DetailItemRef): Promise<DetailItem> {
   let row: Record<string, unknown> | null = null;
   let artId: string;
@@ -147,7 +136,6 @@ export async function loadItem(deps: DetailDeps, it: DetailItemRef): Promise<Det
   const feed = await feedP;
   if (!row || String(row.id).toLowerCase() !== artId) throw deps.fail(404, "not_found");
   const stored = feed.text;
-  const oldId = artId !== it.id.toLowerCase() ? it.id.toLowerCase() : await ownOldId(deps, it.type, row);
   if (it.type === "outside") {
     const src = sourceByKey(row.source_key);
     const sentences = Array.isArray(row.key_sentences) ? (row.key_sentences as Record<string, unknown>[])
@@ -158,7 +146,7 @@ export async function loadItem(deps: DetailDeps, it: DetailItemRef): Promise<Det
       body = cut(lines.map((l) => clean(l.text)).filter(Boolean).join(" "), NOW_MATERIAL_CHARS);
     }
     return {
-      type: "outside", id: artId, oldId, title: oneLine(row.title), titleKo: oneLine(row.title_ko), lang: String(row.lang ?? "ko"),
+      type: "outside", id: artId, title: oneLine(row.title), titleKo: oneLine(row.title_ko), lang: String(row.lang ?? "ko"),
       source: src?.name ?? String(row.source_key ?? ""), sourceKey: String(row.source_key ?? ""), kind: String(row.kind ?? ""),
       author: oneLine(row.author), url: String(row.url ?? ""), summary: clean(row.summary_ko), keySentences: sentences, body,
       fromFeed: !!stored, bodyAt: feed.at,
@@ -166,7 +154,7 @@ export async function loadItem(deps: DetailDeps, it: DetailItemRef): Promise<Det
   }
   const src = newsSourceByKey(row.source_key);
   return {
-    type: "news", id: artId, oldId, title: oneLine(row.title), titleKo: oneLine(row.title_ko), lang: String(row.lang ?? "ko"),
+    type: "news", id: artId, title: oneLine(row.title), titleKo: oneLine(row.title_ko), lang: String(row.lang ?? "ko"),
     source: oneLine(row.publisher) || src?.name || "", sourceKey: String(row.source_key ?? ""), kind: "news",
     author: "", url: String(row.url ?? ""), summary: clean(row.summary), keySentences: [],
     body: stored || cut(clean(row.body), NOW_MATERIAL_CHARS), fromFeed: !!stored, bodyAt: feed.at,
@@ -426,21 +414,15 @@ export function cleanContext(v: Record<string, unknown>, allowed: string[], cand
   return { relevance: topics.length && reason ? { topics, reason } : null, implications: kptu || labor ? implications : null, related };
 }
 
-// ---- 저장 모양(app_now_details 한 줄 — 넣기는 부르는 쪽의 서버 열쇠 한 곳) ---------------------------------------------------
+// ---- 저장 모양(사람별 자세히 한 줄 — 넣기는 부르는 쪽의 서버 열쇠 한 곳) ---------------------------------------------------
 
 export const NOW_DETAIL_FIELDS = "id,level,summary,key_sentences,relevance,implications,related,interests_key,generated_at,context_at";
 
-export const detailConflictColumn = (item: { type: "outside" | "news" }) => item.type === "outside" ? "outside_post_id" : "news_item_id";
 // NEWS-모두에게열기 E3: 사람별 자세히 새 표(기본 키 workspace_id·article_id, id 칸 없음).
 export const detailTable = (item: { type: "outside" | "news" }) => item.type === "outside" ? "app_outside_now_details" : "app_news_now_details";
 export const NOW_SHARED_DETAIL_FIELDS = "level,summary,key_sentences,relevance,implications,related,interests_key,generated_at,context_at,body_key";
 export function sharedDetailUpsertBody(workspaceId: string, item: { id: string }, row: Record<string, unknown>) {
   return { workspace_id: workspaceId, article_id: item.id, ...row };
-}
-
-// 넣기(on_conflict=글 칸) 몸통: 늘 이 작업공간 + 글 id 하나.
-export function detailUpsertBody(workspaceId: string, item: { type: "outside" | "news"; id: string }, row: Record<string, unknown>) {
-  return { workspace_id: workspaceId, [detailConflictColumn(item)]: item.id, ...row };
 }
 
 // body: 이 상세를 만든 본문 지문(bodyKey, S69-01). 다시 열 때 지금 지문과 다를 때만 다시 만든다.

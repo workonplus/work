@@ -11,15 +11,23 @@ const SB = 'https://synthetic.supabase.test', SERVICE = 'synthetic-service-role-
 const WS1 = 'a0000000-0000-4000-8000-000000000001', WS2 = 'a0000000-0000-4000-8000-000000000002', WS3 = 'a0000000-0000-4000-8000-000000000003', WS4 = 'a0000000-0000-4000-8000-000000000004';
 const FN = `${SB}/functions/v1/news-feed`;
 
-// have: 이미 들어와 있는 기사 줄(겹침 거르기용 — {workspace_id, url_key?, title_key?}), unread: 블록 줄이 아직 없는 기사 줄(본문 표시용).
+// 공용 기사 표(app_news_articles, 작업공간 칸 없음)를 흉내 낸다: have = 이미 들어와 있는 공용 기사 줄({url_key?, title_key?}),
+// unread = 본문 블록 줄이 아직 없는 기사 줄(본문 표시용, app_news_article_bodies: null), media = 키워드 단계가 읽는 최근 매체 기사 + 사람별 표시.
+//   media 줄 모양: {id, workspace_id(표시 주인), title, title_ko, summary, keywords(그 사람 표시 칸), created_at} — 기사는 id마다 한 벌, 표시는 (workspace_id, id)마다.
+// 옛 작업공간별 표(app_news_items·app_feed_bodies·app_news_id_map·app_now_details)·보충 함수(app_news_refs_sync)로 요청이 오면 기록하고 던진다(cron 뒤 비어 있어야 함).
+const OLD_TABLES = /^(app_news_items|app_feed_bodies|app_news_id_map|app_now_details|rpc\/app_news_refs_sync)(\?|$|\/)/;
 function world({sources, keywords, sites, have = [], unread = [], media = [], newsWs = WS1}) {
-  const calls = [];
+  const calls = [], old = [];
+  const store = have.map((r, i) => ({id: r.id ?? `c0000000-0000-4000-8000-${String(900 + i).padStart(12, '0')}`, origin: 'site', ...r}));
+  const marks = [];
   const res = (v, s = 200) => new Response(v === null ? null : JSON.stringify(v), {status: s, headers: {'content-type': 'application/json'}});
+  const inList = name => JSON.parse(`[${(name ?? 'in.()').replace(/^in\.\(/, '').replace(/\)$/, '')}]`);
   const doFetch = async (url, init = {}) => {
     const u = new URL(url), method = init.method ?? 'GET', body = init.body ? JSON.parse(init.body) : undefined;
     calls.push({url: u.href, method, body, prefer: init.headers?.Prefer});
     if (u.origin === SB) {
       const p = u.pathname.replace('/rest/v1/', ''), q = u.searchParams;
+      if (OLD_TABLES.test(p)) { old.push(`${method} ${p}`); throw new Error('옛 표 요청: ' + method + ' ' + p); }
       // NEWS-운영자만(S63-03): 'outside' 키 작업공간은 정확히 한 곳(기본 WS1). 그 밖 작업공간은 켠 줄·키워드가 있어도 수집하지 않는다.
       if (p === 'rpc/app_operator_feature_workspace') return res(body?.p_feature === 'outside' ? newsWs : null);
       if (p === 'app_outside_sources' && method === 'GET') {
@@ -31,23 +39,35 @@ function world({sources, keywords, sites, have = [], unread = [], media = [], ne
         const only = q.get('workspace_id')?.match(/^in\.\((.*)\)$/)?.[1]?.split(',');
         return res(keywords.filter(k => !only || only.includes(k.workspace_id)));
       }
-      if (p === 'app_news_items' && method === 'GET') {
+      if (p === 'app_news_articles' && method === 'GET') {
         const sel = q.get('select') ?? '';
-        const inList = name => JSON.parse(`[${(q.get(name) ?? 'in.()').replace(/^in\.\(/, '').replace(/\)$/, '')}]`);
-        const mine = r => `eq.${r.workspace_id}` === q.get('workspace_id');
-        if (sel === 'url_key') return res(have.filter(r => mine(r) && r.url_key && inList('url_key').includes(r.url_key)).map(r => ({url_key: r.url_key})));
-        if (sel === 'title_key') return res(have.filter(r => mine(r) && r.title_key && inList('title_key').includes(r.title_key)).map(r => ({title_key: r.title_key})));
-        if (sel.includes('app_feed_bodies')) return res(unread.filter(r => q.get('lane') === `eq.${r.lane}` && q.get('source_key') === `eq.${r.source_key}`));
-        // 키워드 단계(S59-1): 그 작업공간 매체 글, created_at 이후, 새 것부터, 쪽(limit·offset). keywords=neq.{}면 표시가 있는 줄만(id).
-        if (q.get('lane') === 'eq.media' && q.get('created_at')?.startsWith('gte.')) {
+        if (sel.includes('app_news_article_bodies') && q.get('app_news_article_bodies') === 'is.null') return res(unread.filter(r => q.get('lane') === `eq.${r.lane}` && q.get('source_key') === `eq.${r.source_key}`));
+        // 겹침 거르기: 같은 주소(url_key)·같은 제목(title_key)의 공용 기사가 이미 있으면 넣지 않는다.
+        if (q.get('url_key')?.startsWith('in.')) { const keys = inList(q.get('url_key')); return res(store.filter(r => keys.includes(r.url_key))); }
+        if (q.get('title_key')?.startsWith('in.')) { const keys = inList(q.get('title_key')); return res(store.filter(r => r.title_key && keys.includes(r.title_key)).map(r => ({title_key: r.title_key}))); }
+        // 키워드 단계(S59-1): 최근 매체 글(모든 작업공간 몫을 한 번에), created_at 이후, 새 것부터, 쪽(limit·offset). 기사는 id마다 한 벌.
+        if (q.get('lane') === 'eq.media' && q.get('created_at')?.startsWith('gte.') && sel === 'id,title,title_ko,summary') {
           const since = q.get('created_at').slice(4);
-          let rows = media.filter(r => mine(r) && r.lane === 'media' && r.created_at >= since).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
-          if (q.get('keywords') === 'neq.{}') rows = rows.filter(r => r.keywords.length);
+          const byId = new Map(media.filter(r => r.created_at >= since).map(r => [r.id, r]));
+          const rows = [...byId.values()].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
           const off = Number(q.get('offset') || 0), lim = Number(q.get('limit') || 1000);
-          const cols = sel.split(',');
-          return res(rows.slice(off, off + lim).map(r => Object.fromEntries(cols.map(k => [k, r[k]]))));
+          return res(rows.slice(off, off + lim).map(r => ({id: r.id, title: r.title, title_ko: r.title_ko, summary: r.summary})));
         }
         return res([]);
+      }
+      // 사람별 표시(키워드): 읽기는 그 작업공간의 지금 표시, 쓰기는 calls에 남긴다.
+      if (p === 'app_news_marks' && method === 'GET') {
+        const ws = q.get('workspace_id')?.replace(/^eq\./, '');
+        return res(media.filter(r => r.workspace_id === ws && r.keywords?.length).map(r => ({article_id: r.id, keywords: r.keywords})));
+      }
+      if (p === 'app_news_marks' && method === 'POST') { marks.push(...body); return res(null, 201); }
+      if (p === 'app_news_articles' && method === 'POST') {
+        const out = [];
+        for (const r of body) {
+          if (store.some(x => x.url_key === r.url_key)) continue;
+          const row = {...r, id: `c0000000-0000-4000-8000-${String(store.length + 1).padStart(12, '0')}`}; store.push(row); out.push({id: row.id, url_key: row.url_key});
+        }
+        return res(out, 201);
       }
       return res(null, method === 'POST' ? 201 : 204);
     }
@@ -56,8 +76,8 @@ function world({sources, keywords, sites, have = [], unread = [], media = [], ne
     return new Response(site.body, {status: site.status ?? 200, headers: {'content-type': site.type ?? 'text/plain', ...(site.headers ?? {})}});
   };
   const h = H.createNewsFeedHandler({env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: SERVICE, NEWS_FEED_CRON_SECRET: SECRET})[n], fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
-  const cron = async (body) => (await h(new Request(`${FN}?action=run`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify(body)}))).json();
-  return {calls, cron, fetch: doFetch};
+  const cron = async (body) => { const j = await (await h(new Request(`${FN}?action=run`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify(body)}))).json(); assert.deepEqual(old, [], '옛 표·보충 함수로 요청이 가지 않는다'); return j; };
+  return {calls, cron, fetch: doFetch, store, marks, old};
 }
 
 // 기본 켬 매체 전부(자기 RSS 16곳 + S59-1에 자기 RSS로 옮긴 6곳 — 구글 뉴스 매체 단위 줄은 없다).
@@ -128,11 +148,17 @@ test('기본 켬: 줄 없는 뉴스 작업공간만 켬 줄을 만들고 읽는�
   // S63-03 NEWS-운영자만: 'outside' 키 작업공간(WS1)만. 키워드만 있는 WS3도 키가 없어 켬 줄을 만들지 않는다.
   assert.deepEqual(made[0].body.map(r => [r.workspace_id, r.source_key, r.enabled]).sort(), [[WS1, 'news-khan', true]]);
   assert.ok(!JSON.stringify(made[0].body).includes(WS4) && !JSON.stringify(made[0].body).includes(WS2) && !JSON.stringify(made[0].body).includes(WS3));
-  const items = w.calls.filter(c => c.method === 'POST' && c.url.includes('/rest/v1/app_news_items')).flatMap(c => c.body);
-  // 섹션 피드 셋이 같은 글을 실어도 DB의 (workspace_id, url_key) 겹침 막기로 한 줄만 남는다(이 가짜 DB는 겹침 검사를 하지 않음).
-  const got = [...new Set(items.map(i => [i.workspace_id, i.source_key, i.lane, i.url].join('|')))].sort();
-  const want = [WS1].flatMap(w => ['202611080001', '202611080002'].map(n => [w, 'news-khan', 'media', `https://www.khan.co.kr/article/${n}`].join('|'))).sort();
-  assert.deepEqual(got, want, '켠 작업공간(WS1)에 키워드와 상관없이 두 글 모두(날씨 글 포함), 끈 WS2·키 없는 WS3·뉴스 안 쓰는 WS4는 없음');
+  const items = posted(w);
+  // 공용 기사는 한 벌(작업공간 칸 없음): 섹션 피드 셋이 같은 글을 실어도 주소(url_key) 겹침 막기로 한 줄만 남는다.
+  assert.ok(items.every(i => !('workspace_id' in i) && !('keywords' in i)), '공용 기사 줄에는 작업공간·키워드 칸 없음');
+  const got = [...new Set(items.map(i => [i.source_key, i.lane, i.url].join('|')))].sort();
+  const want = ['202611080001', '202611080002'].map(n => ['news-khan', 'media', `https://www.khan.co.kr/article/${n}`].join('|')).sort();
+  assert.deepEqual(got, want, '켠 작업공간(WS1) 몫으로 키워드와 상관없이 두 글 모두(날씨 글 포함) — 끈 WS2·키 없는 WS3·뉴스 안 쓰는 WS4 몫은 없음');
+  assert.equal(w.store.length, 2, '공용 기사는 글마다 한 줄');
+  // 키워드는 내 표시(app_news_marks): 켠 WS1의 키워드(철도)만, 철도 글에만. WS2·WS3 키워드는 표시하지 않는다.
+  const rail = w.store.find(r => r.url.endsWith('0001'));
+  // (섹션 피드마다 같은 글을 만나 같은 표시를 다시 적지만 DB는 (작업공간, 기사) 한 줄로 합친다 — 같은 값끼리 모아 본다.)
+  assert.deepEqual([...new Set(w.marks.map(m => JSON.stringify([m.workspace_id, m.article_id, m.keywords])))].map(x => JSON.parse(x)), [[WS1, rail.id, ['철도']]]);
   assert.equal(out.raw, 6, '섹션 피드 셋 × 글 칸 둘'); assert.equal(out.listed, 6);
   const status = w.calls.find(c => c.method === 'PATCH' && c.url.includes('/rest/v1/app_outside_sources'));
   assert.ok(status.url.includes(WS1) && !status.url.includes(WS3) && !status.url.includes(WS2));
@@ -168,8 +194,8 @@ test('다 받기: 섹션 피드 하나에 글 120건이면 120건 모두 넣는�
   const out = await w.cron({step: 'media', source: 'news-yna'});
   assert.equal(out.status, 'ok'); assert.equal(out.raw, 120); assert.equal(out.listed, 120);
   assert.ok(H.MEDIA_LIST_LIMIT >= 120, '가장 큰 피드(연합 섹션 120)보다 커야 함');
-  const posted = w.calls.filter(c => c.method === 'POST' && c.url.includes('/rest/v1/app_news_items')).flatMap(c => c.body);
-  assert.equal(new Set(posted.map(r => r.url)).size, 120);
+  assert.equal(new Set(posted(w).map(r => r.url)).size, 120);
+  assert.equal(w.store.length, 120, '공용 기사 120줄');
 });
 
 // NEWS-새매체글없음: 피드는 읽혔는데(성공) 글 링크가 허용 호스트·https 밖이면 글이 0건 — raw·listed 숫자로 구분된다.
@@ -207,7 +233,7 @@ const NEW_RSS = {
 // S71-70: news-mediatoday는 분야 목록 쪽(HTML)으로 다시 넣었다(같은 키 — 예전 켬·끔 줄이 그대로 이어진다).
 const REMOVED = ['news-edaily', 'news-kyeonggi', 'news-kyeongin', 'news-newsone', 'news-busan', 'news-kookje', 'news-yeongnam'];
 const outside = w => w.calls.filter(c => !c.url.startsWith(SB));
-const posted = w => w.calls.filter(c => c.method === 'POST' && c.url.includes('/rest/v1/app_news_items')).flatMap(c => c.body);
+const posted = w => w.calls.filter(c => c.method === 'POST' && c.url.includes('/rest/v1/app_news_articles')).flatMap(c => c.body);
 const rssOf = items => `<rss><channel>${items.join('')}</channel></rss>`;
 const rItem = (title, link, desc = '') => `<item><title>${title}</title><link>${link}</link>${desc ? `<description>${desc}</description>` : ''}<pubDate>Sun, 08 Nov 2026 01:00:00 GMT</pubDate></item>`;
 
@@ -246,7 +272,7 @@ test('카탈로그(S59-1): 길이 있는 6곳은 자기 RSS 줄(기본 켬·다 
   assert.equal(new Set(C.NEWS_CATALOG.map(s => s.name)).size, C.NEWS_CATALOG.length);
 });
 
-test('새 RSS 줄(참여와혁신): 키워드 상관없이 전부 받고, 켠 키워드가 든 글은 넣을 때 그 작업공간 키워드를 keywords 칸에 적는다', async () => {
+test('새 RSS 줄(참여와혁신): 키워드 상관없이 전부 받고, 켠 키워드가 든 글은 그 작업공간의 내 표시(app_news_marks)에 키워드를 적는다', async () => {
   const s = C.newsSourceByKey('news-laborplus');
   const feed = rssOf([rItem('합성 철도 파업 기사', 'https://www.laborplus.co.kr/news/articleView.html?idxno=1', '합성 소개'),
     rItem('합성 날씨 기사', 'https://www.laborplus.co.kr/news/articleView.html?idxno=2', '합성 버스 소개')]);
@@ -256,12 +282,16 @@ test('새 RSS 줄(참여와혁신): 키워드 상관없이 전부 받고, 켠 �
     sites: {'https://www.laborplus.co.kr/robots.txt': {body: 'User-agent: *\nDisallow: /admin/\n'}, [s.lists[0]]: {body: feed, type: 'application/xml'}},
   });
   const out = await w.cron({step: 'media', source: 'news-laborplus'});
-  // S63-03 NEWS-운영자만: 'outside' 키 작업공간(WS1)만 넣는다. WS2는 켠 줄·키워드가 있어도 줄이 없다.
+  // S63-03 NEWS-운영자만: 'outside' 키 작업공간(WS1)만 몫으로 센다. WS2는 켠 줄·키워드가 있어도 표시가 없다.
   assert.deepEqual([out.status, out.raw, out.listed, out.inserted], ['ok', 2, 2, 2]);
-  assert.deepEqual(posted(w).map(r => [r.workspace_id, r.title, r.keywords, r.lane, r.source_key, r.publisher]).sort(), [
-    [WS1, '합성 철도 파업 기사', ['철도', '파업'], 'media', 'news-laborplus', '참여와혁신'],
-    [WS1, '합성 날씨 기사', [], 'media', 'news-laborplus', '참여와혁신'],
-  ].sort(), '키워드 칸은 그 작업공간 키워드만(WS2 키워드 버스가 섞이지 않음), 소개 글자도 본다');
+  assert.deepEqual(posted(w).map(r => [r.title, r.lane, r.source_key, r.publisher]).sort(), [
+    ['합성 철도 파업 기사', 'media', 'news-laborplus', '참여와혁신'],
+    ['합성 날씨 기사', 'media', 'news-laborplus', '참여와혁신'],
+  ].sort(), '기사는 한 벌(작업공간·키워드 칸 없음), 소개 글자도 본다');
+  assert.ok(posted(w).every(r => !('workspace_id' in r) && !('keywords' in r)));
+  const title = id => w.store.find(r => r.id === id).title;
+  assert.deepEqual(w.marks.map(m => [m.workspace_id, title(m.article_id), m.keywords]), [[WS1, '합성 철도 파업 기사', ['철도', '파업']]],
+    '내 표시는 그 작업공간 키워드만(WS2 키워드 버스가 섞이지 않음), 키워드가 든 글에만');
   assert.deepEqual([...new Set(outside(w).map(c => c.url))].sort(), ['https://www.laborplus.co.kr/robots.txt', s.lists[0]].sort(), '읽은 주소는 그 매체 robots.txt와 피드뿐(글 쪽은 수집 때 안 읽음)');
 });
 
@@ -341,18 +371,22 @@ test('robots 판정 그대로: 매체 robots.txt가 피드 경로를 막으면(�
 });
 
 // ---- S59-1 NEWS-키워드살리기: 키워드 단계는 받은 매체 글에 키워드를 적는다(밖으로 요청 없음) ------------------------------
+// 키워드 단계가 읽는 매체 기사 + 사람별 표시. 기사는 id마다 한 벌, 표시(keywords)는 (작업공간 ws, 기사 id)마다 따로.
 const M = (id, ws, title, keywords = [], more = {}) => ({id: `d0000000-0000-4000-8000-${String(id).padStart(12, '0')}`, workspace_id: ws, lane: 'media', title, title_ko: null, summary: null, keywords, created_at: '2026-11-07T00:00:00Z', ...more});
-const kwPatches = w => w.calls.filter(c => c.method === 'PATCH' && c.url.includes('/rest/v1/app_news_items'));
+const markPosts = w => w.calls.filter(c => c.method === 'POST' && c.url.includes('/rest/v1/app_news_marks'));
+const markClears = w => w.calls.filter(c => c.method === 'PATCH' && c.url.includes('/rest/v1/app_news_marks'));
 const finalKeywords = w => {
   const out = {};
-  for (const c of kwPatches(w)) {
+  for (const c of markPosts(w)) for (const m of c.body) out[m.article_id] = [m.workspace_id, m.keywords];
+  for (const c of markClears(w)) {
     const u = new URL(c.url);
-    for (const id of u.searchParams.get('id').replace(/^in\.\(|\)$/g, '').split(',')) out[id] = [u.searchParams.get('workspace_id'), u.searchParams.get('lane'), c.body.keywords];
+    for (const id of u.searchParams.get('article_id').replace(/^in\.\(|\)$/g, '').split(',')) out[id] = [u.searchParams.get('workspace_id').replace(/^eq\./, ''), c.body.keywords];
   }
   return out;
 };
 
-test('키워드 단계: 밖으로 요청하지 않고, 최근 받은 매체 글에 켠 키워드를 적는다 — 새 키워드는 더하고 끈·지운 키워드는 빼며, 작업공간마다 자기 키워드만', async () => {
+test('키워드 단계: 밖으로 요청하지 않고, 최근 받은 공용 매체 기사에 켠 키워드를 내 표시(app_news_marks)로 적는다 — 새 키워드는 더하고 끈·지운 키워드는 빼며, 작업공간마다 자기 키워드만', async () => {
+  // 표시는 (작업공간, 기사)마다. 기사 1~7은 모두 공용 기사(작업공간 몫이 아님) — 7번은 예전엔 WS2 줄이었지만 이제 WS1 키워드도 맞으면 WS1 표시가 생긴다.
   const media = [
     M(1, WS1, '합성 철도 기사'), M(2, WS1, '합성 철도 파업 소식', ['철도']), M(3, WS1, '합성 날씨', ['옛말']), M(4, WS1, '합성 철도', ['철도']),
     M(5, WS1, 'Synthetic strike', [], {title_ko: '합성 파업 번역 제목'}), M(6, WS1, '합성 제목', [], {summary: '요약에 철도'}),
@@ -360,39 +394,44 @@ test('키워드 단계: 밖으로 요청하지 않고, 최근 받은 매체 글�
   ];
   const w = world({sources: [], keywords: [{workspace_id: WS1, word: '철도'}, {workspace_id: WS1, word: '파업'}, {workspace_id: WS2, word: '버스'}], sites: {}, media});
   const out = await w.cron({step: 'keywords'});
-  // S63-03 NEWS-운영자만: 'outside' 키 작업공간(WS1)만 본다 — WS2 글(7)은 키워드가 있어도 표시하지 않는다.
-  assert.deepEqual(out, {ok: true, step: 'keywords', workspaces: 1, scanned: 6, done: 5, deferred: 0, marks: 0});
+  // S63-03 NEWS-운영자만: 'outside' 키 작업공간(WS1)만 표시한다 — WS2의 키워드(버스)는 표시하지 않는다. 읽은 기사는 7일 안 공용 기사 7건(8번은 7일 넘음).
+  assert.deepEqual(out, {ok: true, step: 'keywords', workspaces: 1, scanned: 7, done: 6, deferred: 0});
   assert.equal(outside(w).length, 0, '구글 뉴스든 어디든 밖으로 요청하지 않는다');
   const id = n => M(n).id;
   assert.deepEqual(finalKeywords(w), {
-    [id(1)]: [`eq.${WS1}`, 'eq.media', ['철도']], [id(2)]: [`eq.${WS1}`, 'eq.media', ['철도', '파업']], [id(3)]: [`eq.${WS1}`, 'eq.media', []],
-    [id(5)]: [`eq.${WS1}`, 'eq.media', ['파업']], [id(6)]: [`eq.${WS1}`, 'eq.media', ['철도']],
-  }, '바뀌는 줄만(4는 그대로), 7일 넘은 글(8)은 보지 않음, 키 없는 WS2 글(7)은 건드리지 않음');
-  // 같은 결과끼리 한 번에(철도: 1·6 한 요청), 고치는 칸은 keywords·updated_at뿐, 매체 글(lane=media)·그 작업공간만.
-  assert.equal(kwPatches(w).length, 4);
-  for (const c of kwPatches(w)) assert.deepEqual(Object.keys(c.body).sort(), ['keywords', 'updated_at']);
-  const scans = w.calls.filter(c => c.method === 'GET' && c.url.includes('/rest/v1/app_news_items')).map(c => new URL(c.url).searchParams);
+    [id(1)]: [WS1, ['철도']], [id(2)]: [WS1, ['철도', '파업']], [id(3)]: [WS1, []],
+    [id(5)]: [WS1, ['파업']], [id(6)]: [WS1, ['철도']], [id(7)]: [WS1, ['파업']],
+  }, '바뀌는 표시만(4는 그대로), 7일 넘은 글(8)은 보지 않음, 키 없는 WS2 표시는 만들지 않음(WS1 표시만)');
+  // 새·바뀐 표시는 한 번에 묶어 적고(POST 하나, merge), 지운 키워드는 표시 칸(keywords·updated_at)만 비운다 — 별표·폴더·숨김은 건드리지 않음.
+  assert.equal(markPosts(w).length, 1); assert.match(markPosts(w)[0].prefer, /merge-duplicates/);
+  for (const m of markPosts(w)[0].body) assert.deepEqual(Object.keys(m).sort(), ['article_id', 'keywords', 'updated_at', 'workspace_id']);
+  assert.equal(markClears(w).length, 1);
+  for (const c of markClears(w)) assert.deepEqual(Object.keys(c.body).sort(), ['keywords', 'updated_at']);
+  assert.ok(![...markPosts(w), ...markClears(w)].some(c => JSON.stringify(c.body ?? '').includes(WS2) || c.url.includes(WS2)), 'WS2 표시는 쓰지 않음');
+  const scans = w.calls.filter(c => c.method === 'GET' && c.url.includes('/rest/v1/app_news_articles')).map(c => new URL(c.url).searchParams);
+  assert.ok(scans.length >= 1);
   for (const q of scans) {
     assert.equal(q.get('lane'), 'eq.media');
     assert.equal(q.get('created_at'), `gte.${new Date(NOW - H.KEYWORD_SCAN_DAYS * 86400000).toISOString()}`);
-    assert.match(q.get('workspace_id'), /^eq\./);
   }
+  assert.equal(w.calls.filter(c => c.method !== 'GET' && !c.url.includes('/rest/v1/rpc/') && !c.url.includes('/rest/v1/app_news_marks')).length, 0, '표시 말고는 아무것도 쓰지 않음(기사 줄을 넣거나 고치지 않음)');
   assert.equal(H.KEYWORD_SCAN_DAYS, 7);
 });
 
-test('키워드 단계: 켠 키워드가 없는 작업공간(매체만 켬)은 표시가 남은 줄만 비운다(제목은 읽지 않음), 한 쪽이 꽉 차면 다음 쪽을 읽는다', async () => {
+test('키워드 단계: 켠 키워드가 없는 작업공간(매체만 켬)은 표시가 남은 줄만 비운다(그 작업공간 키워드가 없으니 맞추기 없음), 한 쪽이 꽉 차면 다음 쪽을 읽는다', async () => {
   const w = world({sources: [{workspace_id: WS3, source_key: 'news-khan', enabled: true}], keywords: [], sites: {}, media: [M(9, WS3, '합성 철도', ['옛말']), M(10, WS3, '합성 날씨')], newsWs: WS3});
   const out = await w.cron({step: 'keywords'});
   assert.deepEqual([out.workspaces, out.done], [1, 1]);
-  const gets = w.calls.filter(c => c.method === 'GET' && c.url.includes('/rest/v1/app_news_items')).map(c => new URL(c.url).searchParams);
-  assert.deepEqual(gets.map(q => [q.get('keywords'), q.get('select')]), [['neq.{}', 'id']]);
-  assert.deepEqual(Object.values(finalKeywords(w)), [[`eq.${WS3}`, 'eq.media', []]]);
+  const marksGets = w.calls.filter(c => c.method === 'GET' && c.url.includes('/rest/v1/app_news_marks')).map(c => new URL(c.url).searchParams);
+  assert.deepEqual(marksGets.map(q => [q.get('workspace_id'), q.get('keywords'), q.get('select')]), [[`eq.${WS3}`, 'neq.{}', 'article_id,keywords']], '그 작업공간 표시 중 남은 줄만 읽음');
+  assert.deepEqual(Object.values(finalKeywords(w)), [[WS3, []]]);
+  assert.equal(markPosts(w).length, 0, '새 표시 없음');
   // 쪽 나누기: KEYWORD_SCAN_PAGE줄이 꽉 차면 다음 쪽(offset)을 읽는다.
   const many = Array.from({length: H.KEYWORD_SCAN_PAGE + 3}, (_, i) => M(100 + i, WS1, `합성 ${i}`));
   const p = world({sources: [], keywords: [{workspace_id: WS1, word: '철도'}], sites: {}, media: many});
   const pout = await p.cron({step: 'keywords'});
   assert.equal(pout.scanned, H.KEYWORD_SCAN_PAGE + 3);
-  assert.deepEqual(p.calls.filter(c => c.method === 'GET' && c.url.includes('/rest/v1/app_news_items')).map(c => new URL(c.url).searchParams.get('offset')), ['0', String(H.KEYWORD_SCAN_PAGE)]);
+  assert.deepEqual(p.calls.filter(c => c.method === 'GET' && c.url.includes('/rest/v1/app_news_articles')).map(c => new URL(c.url).searchParams.get('offset')), ['0', String(H.KEYWORD_SCAN_PAGE)]);
   assert.equal(pout.done, 0);
 });
 
@@ -425,11 +464,11 @@ test('남의 매체 링크 피드(LabourStart): 기사 줄(제목·날짜·링�
   const w = world({
     sources: [{workspace_id: WS1, source_key: 'news-labourstart', enabled: true}], keywords: [],
     sites: {'https://www.labourstart.org/robots.txt': {body: ''}, [s.lists[0]]: {body: rss, type: 'application/rss+xml'}},
-    unread: [{id: OFF, workspace_id: WS1, lane: 'media', source_key: 'news-labourstart', url: 'https://other.example.org/news/1?a=1&b=2', title: 'Synthetic union news one', app_feed_bodies: null}],
+    unread: [{id: OFF, lane: 'media', source_key: 'news-labourstart', url: 'https://other.example.org/news/1?a=1&b=2', title: 'Synthetic union news one', app_news_article_bodies: null}],
   });
   const out = await w.cron({step: 'media', source: 'news-labourstart'});
   assert.deepEqual([out.status, out.raw, out.listed, out.inserted, out.bodies], ['ok', 5, 2, 2, 0], 'http·내부 이름·숫자 주소 링크는 여전히 빠진다');
-  const rows = w.calls.filter(c => c.method === 'POST' && c.url.includes('/rest/v1/app_news_items')).flatMap(c => c.body);
+  const rows = posted(w);
   assert.deepEqual(rows.map(r => [r.lane, r.source_key, r.publisher, r.title, r.url, r.lang]), [
     ['media', 'news-labourstart', 'LabourStart(아시아)', 'Synthetic union news one', 'https://other.example.org/news/1?a=1&b=2', 'en'],
     ['media', 'news-labourstart', 'LabourStart(아시아)', 'Synthetic union news two', 'https://second.example.net/story/2', 'en'],
@@ -438,9 +477,9 @@ test('남의 매체 링크 피드(LabourStart): 기사 줄(제목·날짜·링�
   // 읽은 주소는 카탈로그 호스트뿐 — 남의 매체는 요청하지 않는다.
   assert.deepEqual([...new Set(outside(w).map(c => new URL(c.url).hostname))], ['www.labourstart.org']);
   // 본문 줄: '못 읽음(off_host)'(요청 없음). 기사 줄 상태는 그대로(제목·매체·날짜와 [원문]).
-  const bodies = w.calls.filter(c => c.method === 'POST' && c.url.includes('/rest/v1/app_feed_bodies')).flatMap(c => c.body);
-  assert.deepEqual([bodies].flat().map(b => [b.news_item_id, b.state, b.reason, b.rule]), [[OFF, 'failed', 'off_host', 'news-labourstart@1']]);
-  assert.equal(w.calls.filter(c => c.method === 'PATCH' && c.url.includes('/rest/v1/app_news_items')).length, 0);
+  const bodies = w.calls.filter(c => c.method === 'POST' && c.url.includes('/rest/v1/app_news_article_bodies')).flatMap(c => c.body);
+  assert.deepEqual([bodies].flat().map(b => [b.article_id, b.state, b.reason, b.rule]), [[OFF, 'failed', 'off_host', 'news-labourstart@1']]);
+  assert.equal(w.calls.filter(c => c.method === 'PATCH' && c.url.includes('/rest/v1/app_news_articles')).length, 0, '기사 줄은 고치지 않음');
   // 해석할 때만 받아 준다: 카탈로그 줄 자체의 허용 호스트는 늘지 않는다(읽는 주소 규칙 그대로).
   assert.deepEqual(C.newsSourceByKey('news-labourstart').hosts, ['www.labourstart.org', 'labourstart.org']);
   assert.equal(O.allowedUrl(C.newsSourceByKey('news-labourstart'), 'https://other.example.org/news/1'), null);

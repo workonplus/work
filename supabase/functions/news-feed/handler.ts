@@ -4,7 +4,7 @@
 // - 예약 입구(`run_plan`·`run`): `x-news-feed-cron-secret` 헤더를 비밀값 NEWS_FEED_CRON_SECRET(32자 이상)과 SHA-256 고정 길이 비교.
 //   또는(NEWS-전면개편 P1c) 그 헤더 값의 SHA-256을 service role로 읽은 app_cron_keys('web2_feed_cron') 지문과 고정 길이 비교(_shared/cron-key.ts).
 //   둘 중 하나 맞으면 통과. 지문 행이 없거나 표를 못 읽으면 지문 길만 실패한다.
-//   어느 작업공간에 넣을지는 서버가 표(app_outside_sources의 news- 키, app_news_keywords, app_news_items 대기 줄)로 정한다.
+//   어느 작업공간에 넣을지는 서버가 표(app_outside_sources의 news- 키, app_news_keywords)로 정한다.
 //   `probe`(NEWS-전면개편 P2b, 설계 news-overhaul 4.4절): 매체 키 하나 → 피드 1번 + 최신 기사 1개를 읽어 본문 추출 결과를 숫자·코드로만
 //   돌려준다(제목·주소·본문 없음, 저장 없음). 몸통 {}이면 카탈로그 키 목록만.
 //   `refill`(NEWS-전면개편 P2c, S51-15): 매체 키 하나 → 최근 30일 기사 중 본문을 다시 뽑을 줄(블록 없음·timeout·옛 판 실패)을 한 번에 20개까지 다시 읽는다(건수만 응답).
@@ -28,10 +28,9 @@
 // 읽는 주소: 매체는 _shared/news-catalog.ts 허용 호스트만, 채널 기사 원문은 _shared/feed-fetch.ts openArticleUrl 규칙.
 //   매체 피드(RSS)는 robots.txt 먼저(막히면 읽지 않음). 기사 원문 한 쪽은 robots.txt를 보지 않는다(S68-25, 명진 결정 2026-11-22 — 아래 makeReaders).
 //   유료벽 표시면 본문을 읽지 않고 공개 리드만(state='paywall'), 봇 확인 쪽은 저장 안 함.
-// 저장: 서비스 역할로 app_news_items(넣기·고치기)·app_news_days(넣기·고치기)·app_news_keywords(읽기)·app_outside_sources(news- 키 읽기·상태)·
-//   app_workspace_members(owner 확인 읽기)·rpc app_news_prune·app_feed_bodies(본문 블록 넣기·고치기, P2b)만.
-//   NEWS-모두에게열기 E2: app_news_id_map(옛 줄 → 공용 기사 지도 넣기만)·app_news_article_bodies(공용 본문 블록 넣기·고치기)·
-//   rpc app_news_refs_sync(지도·공용 본문·사람별 읽음·자세히·반응 보충, 서버 전용 — prune 단계 앞).
+// 저장: 서비스 역할로 공용 app_news_articles(넣기·고치기)·app_news_days(넣기·고치기)·app_news_keywords(읽기)·app_outside_sources(news- 키 읽기·상태)·
+//   app_workspace_members(owner 확인 읽기)·rpc app_news_prune만.
+//   NEWS-모두에게열기 E2: app_news_article_bodies(공용 본문 블록 넣기·고치기).
 //   본문 블록(NEWS-전면개편 P2b, 4.7절): media 단계가 피드를 읽은 뒤 새 기사마다 글 쪽 1번(같은 reader라 요청 사이 GAP_MS, 예산 RUN_BUDGET_MS,
 //   매체마다 한 번 MEDIA_BODY_PER_RUN건), 남은 것은 pending 단계가 읽는다. 누를 때 열기(open)도 같은 줄을 고친다. 로그·응답에는 건수·키·단계 코드만(제목·본문·주소·키워드 없음).
 import { readerUserAgent } from "../_shared/reader-headers.ts";
@@ -98,7 +97,7 @@ async function lastOkByKey(db: Db): Promise<Map<string, number>> {
   return out;
 }
 // V88-N1 소급(backfill): 지난 N일 안 글을 한 매체씩 채운다. 예약이 아니라 CC가 1회 부르는 입구(cron 비밀값). 날짜를 아는 글만 N일로 거르고(모르는 글은 그대로 받음),
-// 하루 상한(daily) 대신 한 번에 BACKFILL_MAX건까지, 같은 주소·제목은 기존 중복 방지(insertArticles·insertNew) 그대로 건너뛴다.
+// 하루 상한(daily) 대신 한 번에 BACKFILL_MAX건까지, 같은 주소·제목은 기존 중복 방지(insertArticles) 그대로 건너뛴다.
 export const BACKFILL_MAX_DAYS = 35;
 export const BACKFILL_MAX = 120;
 export const tooOldForDays = (published: string | null | undefined, nowMs: number, days: number) =>
@@ -254,23 +253,8 @@ function makeDb(sb: string, key: string, doFetch: typeof fetch): Db {
 // ---- 공용 기사 한 벌(NEWS-모두에게열기 ②, 설계 news-for-all.md 2-3·4절 E1) -----------------------------------------------
 // 기사 내용(주소·제목·요약·본문·번역)은 공용 표 app_news_articles에 한 번만 모은다(service role만 씀, 작업공간 칸 없음).
 // 사람별 키워드 표시는 app_news_marks.keywords(서버만 씀). 별표·폴더·숨김은 화면이 자기 줄만(이 함수는 건드리지 않음).
-// 옮기는 동안(D2·화면 ③ 전) 화면은 아직 작업공간별 옛 표 app_news_items를 읽으므로 옛 표에도 같은 결과를 쓴다
-// (새로 넣는 운영자 줄은 공용 id 그대로 — D2 '옛 id = 새 id'). 같은 주소의 공용 기사에 이미 요약·제목 번역·본문 번역이 있으면
-// 옛 줄에는 그것을 옮겨 적고 AI를 다시 부르지 않는다(기사마다 1회). 공용 표를 읽거나 쓰지 못하면(일시 장애) 옛 표 흐름은 그대로 간다.
+// C1(요청 #3646): 작업공간별 옛 표(app_news_items·app_feed_bodies·app_now_details)와 옛 id 지도에는 더 읽지도 쓰지도 않는다. 공용 표를 쓰지 못하면 그 단계는 실패로 끝나고 다음 예약이 다시 한다.
 // 공용 기사에 드는 AI(요약·제목 번역)는 운영자 작업공간(app_operator_feature_workspace 'telegram') 하루 사용량에 센다 — 사람 수만큼 늘지 않는다.
-// 보충 DB 함수(migration 20261115160000_news_refs_sync, service_role만 실행). 한 번에 표마다 REFS_SYNC_LIMIT줄까지.
-export const REFS_SYNC_FN = "app_news_refs_sync";
-export const REFS_SYNC_LIMIT = 2000;
-// 돌려받은 jsonb에서 줄 수만(정해진 키·0 이상 정수만 — 그 밖은 버림).
-export function refsCounts(v: unknown): Record<string, number> | null {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
-  const out: Record<string, number> = {};
-  for (const k of ["articles", "map", "bodies", "reads", "details", "signals"]) {
-    const n = (v as Row)[k];
-    if (typeof n === "number" && Number.isInteger(n) && n >= 0) out[k] = n;
-  }
-  return out;
-}
 export const ART_SELECT = "id,url,url_key,origin,lane,title,title_key,lang,publisher,published_at,state,fetched_at,summary,body,body_kind,title_ko,body_ko,translated_at,source_key,manual_at";
 // S68-40: 사람이 손으로 본문을 넣은 공용 기사(manual_at + 본문 있음)인가. 그 본문(글·내가 올린 사진)은 사람 것이 먼저 — 원문 다시 읽기·수집·다시 뽑기가 덮지 않는다.
 // S68-44(명진 11/23 "본문 글자 없이도 저장되게"): 본문 칸을 사진만 남기거나 비워서 저장한 손 기사(state ok + 기사 글자 없음)도 사람 것 — 같은 보호.
@@ -306,30 +290,17 @@ async function articlesByKey(db: Db, keys: unknown[], log: FeedLog): Promise<Map
   } catch { log("shared_read_failed"); }
   return out;
 }
-// 공용 기사 줄 고치기(id로). 실패해도 옛 표 결과는 그대로(로그만).
+// 공용 기사 줄 고치기(id로). 실패하면 로그만(다음 실행이 다시).
 async function patchArticle(db: Db, log: FeedLog, id: unknown, patch: Row, guard = "") {
   if (typeof id !== "string" || !UUID.test(id) || !Object.keys(patch).length) return;
   try { await db.send("PATCH", `app_news_articles?id=eq.${id}${guard}`, patch, "return=minimal"); } catch { log("shared_write_failed"); }
 }
-// 옛 줄 → 공용 기사 지도(app_news_id_map, D2). 옛 표에 새 줄을 넣을 때마다 같은 주소(url_key)의 공용 기사로 한 줄(있으면 무시 — 지도는 고치지 않는다).
-// 같은 주소의 공용 기사가 아직 없으면 넣지 않는다(보충 함수 app_news_refs_sync가 나중에 채움). 실패해도 옛 표 흐름은 그대로(로그만).
-type OldRef = { id: string; workspace_id: string; url_key: string };
-export async function mapOldRows(db: Db, log: FeedLog, rows: OldRef[], known?: Map<string, Row>) {
-  const list = rows.filter((r) => UUID.test(r.id) && UUID.test(r.workspace_id) && typeof r.url_key === "string" && r.url_key);
-  if (!list.length) return 0;
-  const byKey = known ?? await articlesByKey(db, list.map((r) => r.url_key), log);
-  const maps = list.flatMap((r) => { const a = byKey.get(r.url_key); return a && typeof a.id === "string" && UUID.test(a.id) ? [{ old_id: r.id, workspace_id: r.workspace_id, article_id: a.id }] : []; });
-  try {
-    for (let i = 0; i < maps.length; i += 200) await db.send("POST", "app_news_id_map?on_conflict=old_id", maps.slice(i, i + 200), "resolution=ignore-duplicates,return=minimal");
-  } catch { log("map_write_failed"); return 0; }
-  return maps.length;
-}
 // 공용 본문 블록 한 줄(app_news_article_bodies, 기사마다 하나). 읽은 결과(ok·lead·image_only)는 새 결과로 고치고,
-// 못 읽은 결과(failed)는 블록이 아직 없을 때만 넣는다(이미 읽힌 본문을 일시 실패로 덮지 않음). 실패해도 옛 본문 블록은 그대로.
+// 못 읽은 결과(failed)는 블록이 아직 없을 때만 넣는다(이미 읽힌 본문을 일시 실패로 덮지 않음). 실패해도 기사 줄은 그대로.
 // byPerson(S69-02): 사람이 글 보기에서 연 읽기(news-feed open). 수집 때 글 쪽을 읽지 않는 매체(카탈로그 extract:false — 조선일보 등 국내 종합지)도
 // 사람이 열어 읽은 결과는 본문 블록으로 저장한다(설계 news-clipping.md 3.1b "사람이 [본문]을 누를 때 열기는 다른 매체와 같다").
 // 예전에는 이 경우도 저장을 건너뛰어 화면이 피드 소개(리드)만 보였고 [원문 다시 가져오기] 단추도 없었다.
-async function saveArticleBody(db: Db, log: FeedLog, article: Row | null | undefined, ex: Extracted, nowIso: string, byPerson = false, replaceHand = false) {
+async function saveArticleBody(db: Db, log: FeedLog, article: Row | null | undefined, ex: Extracted, nowIso: string, byPerson = false, replaceHand = false, refill = false) {
   if (!article || typeof article.id !== "string" || !UUID.test(article.id)) return;
   // S68-40: 손으로 넣은 기사 본문은 읽은 결과로 덮지 않는다(손 본문 고치기는 hand_fill만).
   // S69: 짧은 손 본문(handShort)을 사람이 다시 가져오기로 고를 때만(replaceHand) 전문으로 바꾸고, 손으로 넣은 사진은 앞에 둔다.
@@ -342,7 +313,12 @@ async function saveArticleBody(db: Db, log: FeedLog, article: Row | null | undef
     await db.send("POST", "app_news_article_bodies?on_conflict=article_id", { article_id: article.id, ...body, updated_at: nowIso },
       `return=minimal,resolution=${merge ? "merge-duplicates" : "ignore-duplicates"}`);
     // S68-25: 예전에 robots 때문에 못 읽은 줄은 새 실패 까닭으로 바꿔 적는다(화면이 '막아 둠'을 계속 보이지 않게). 읽힌 본문(ok·lead)은 그대로.
-    if (!merge && ex.reason !== "robots") {
+    if (!merge && refill) {
+      // 다시 뽑기: 또 못 읽었으면 새 까닭·지금 판을 적는다(같은 판의 실패를 매번 다시 고르지 않게). 앞부분(lead)·사진만 읽힌 본문은 그대로 두고 판만.
+      const notHand = `&or=(rule.is.null,rule.neq.${HAND_RULE})`;
+      await db.send("PATCH", `app_news_article_bodies?article_id=eq.${article.id}&state=eq.failed${notHand}`, { ...body, updated_at: nowIso }, "return=minimal");
+      if (ex.rule) await db.send("PATCH", `app_news_article_bodies?article_id=eq.${article.id}&state=in.(lead,image_only)${notHand}`, { rule: ex.rule }, "return=minimal");
+    } else if (!merge && ex.reason !== "robots") {
       await db.send("PATCH", `app_news_article_bodies?article_id=eq.${article.id}&state=eq.failed&reason=eq.robots`, { ...body, updated_at: nowIso }, "return=minimal");
     }
   } catch { log("shared_body_failed", { lane: String(article.lane ?? "") }); }
@@ -491,10 +467,9 @@ export function videoId(url: string): string | null {
     : /^\/(shorts|live|embed)\/([^/]+)/.exec(u.pathname)?.[2] ?? null;
   return id && /^[A-Za-z0-9_-]{6,20}$/.test(id) ? id : null;
 }
-// shared: 공용 기사 줄이면 true(작업공간 칸이 없어 id로만 고친다).
 // 하루 열기 횟수(fetch_n)는 세지 않는다(S69-72): 영상은 사람이 누른 열기(open)에서 읽지 않고('original_only') 수집 때만 여기로 온다.
-async function fillVideo(db: Db, reader: FeedReader, item: Row, vid: string, nowMs: number, shared = false): Promise<Row> {
-  const ws = String(item.workspace_id), id = String(item.id);
+async function fillVideo(db: Db, reader: FeedReader, item: Row, vid: string, nowMs: number): Promise<Row> {
+  const id = String(item.id);
   const nowIso = new Date(nowMs).toISOString();
   const watch = `https://www.youtube.com/watch?v=${vid}`;
   const got = await reader.get(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(watch)}`, "application/json");
@@ -509,7 +484,7 @@ async function fillVideo(db: Db, reader: FeedReader, item: Row, vid: string, now
   const t = typeof item.title === "string" && item.title && !isUrlTitle(item.title) ? item.title : title ? `[영상] ${title}` : "영상";
   const patch: Row = { state: "ok", fetched_at: nowIso, updated_at: nowIso, title: t, title_key: titleKey(t) };
   if (!item.publisher) patch.publisher = author ?? "YouTube";
-  await db.send("PATCH", shared ? `app_news_articles?id=eq.${id}` : `app_news_items?id=eq.${id}&workspace_id=eq.${ws}`, patch, "return=minimal");
+  await db.send("PATCH", `app_news_articles?id=eq.${id}`, patch, "return=minimal");
   return patch;
 }
 
@@ -521,45 +496,22 @@ function ruleForItem(item: Row): RuleFor | null {
   const source = newsSourceByKey(item.source_key);
   return source ? (base) => mediaRule(source, base) : null;
 }
-// 기사 블록 한 줄(서비스 역할). 다시 읽으면(누를 때 열기) 새 결과로 고친다. 실패해도 기사 줄은 그대로 둔다.
-async function saveNewsBody(db: Db, log: FeedLog, item: Row, ex: Extracted, nowIso: string, byPerson = false) {
-  if (!byPerson && item.lane === "media" && newsSourceByKey(item.source_key)?.extract === false) return;
-  try {
-    await db.send("POST", "app_feed_bodies?on_conflict=news_item_id",
-      bodyRow(ex, { workspace_id: String(item.workspace_id), news_item_id: String(item.id) }, nowIso), "return=minimal,resolution=merge-duplicates");
-  } catch { log("body_failed", { lane: String(item.lane ?? "") }); }
-}
-
-// article: 같은 주소의 공용 기사 줄(없으면 undefined → 찾아 봄, null → 없음). chargeWs: 옛 줄이 없을 때(공용 기사만) AI·사용량을 셀 작업공간.
-// reuse: 공용 기사가 이미 읽힌 기사(state ok)면 원문을 다시 읽지 않고 그 결과를 옛 줄에 옮겨 적는다(예약 '대기 기사'만 — 사람이 누른 '열기'는 새로 읽음).
+// chargeWs: AI·사용량을 셀 작업공간.
 // countFetch(S69-72): true일 때만 하루 열기 횟수(fetch_n)를 센다 — 사람이 누른 열기(open)만 넘긴다. 수집·대기 기사 채우기·robots 다시 읽기는 세지 않는다.
 //   세는 것은 사이트를 실제로 읽어 쪽을 받았을 때 한 번뿐(못 읽음·봇 확인 쪽은 세지 않음). 작업공간은 chargeWs.
 // byPerson: 사람이 연 읽기(open) — 위 saveArticleBody 설명. betterThan(S69-02 ⋯ [원문 다시 가져오기]): 이미 전문이 있는 글을 다시 읽을 때 지금 본문 글자 수.
 // 새로 읽은 본문이 전문(ok)이고 그보다 길 때만 저장한다(짧거나 못 읽었으면 아무것도 고치지 않고 'same').
 // replaceHand(S69): 짧은 손 본문 기사를 사람이 다시 가져오기로 고친다(handShort) — 전문이면 공용 기사 본문을 바꾼다(제목 등 손 값은 그대로).
-type FillOpts = { rule: RuleFor; summarize?: boolean; countFetch?: boolean; article?: Row | null; chargeWs?: string | null; reuse?: boolean; byPerson?: boolean; betterThan?: number; replaceHand?: boolean };
-// 원문 한 번 읽기 → 같은 주소의 기사 줄들(items, 수집 때는 같은 기사를 켠 작업공간마다 한 줄)과 공용 기사 한 줄에 같은 결과를 쓴다.
-// 요약(AI)은 주소마다 한 번: 공용 기사에 요약이 있으면 그것을 쓰고, 없을 때만 한 번 만들어 모두에 적는다.
-async function fillItems(db: Db, reader: FeedReader, ai: AiDeps, items: Row[], nowMs: number, opts: FillOpts): Promise<string> {
-  const first = items[0];
-  let article = opts.article;
-  if (article === undefined) {
-    const key = first && typeof first.url_key === "string" ? first.url_key : null;
-    article = key ? (await articlesByKey(db, [key], ai.log)).get(key) ?? null : null;
-  }
-  const lead = first ?? article;
-  if (!lead) return "failed";
-  const url = String(lead.url);
-  const chargeWs = first ? String(first.workspace_id) : opts.chargeWs ?? null;
+type FillOpts = { rule: RuleFor; summarize?: boolean; countFetch?: boolean; chargeWs?: string | null; byPerson?: boolean; betterThan?: number; replaceHand?: boolean; refill?: boolean };
+// 원문 한 번 읽기 → 공용 기사 한 줄과 본문 블록. 요약(AI)은 기사에 요약이 없을 때만 한 번.
+async function fillArticle(db: Db, reader: FeedReader, ai: AiDeps, article: Row, nowMs: number, opts: FillOpts): Promise<string> {
+  const url = String(article.url);
+  const chargeWs = opts.chargeWs ?? null;
   const nowIso = new Date(nowMs).toISOString();
-  if (opts.reuse && article && article.state === "ok" && items.length) return await copyArticle(db, ai.log, article, items, nowIso);
   const vid = videoId(url);
   if (vid) {
-    let last: Row | null = null;
-    for (const it of items) last = await fillVideo(db, reader, it, vid, nowMs);
-    if (article && (article.state !== "ok" || !article.title)) {
-      if (last) await patchArticle(db, ai.log, article.id, { state: "ok", fetched_at: nowIso, updated_at: nowIso, title: last.title, title_key: last.title_key, ...(article.publisher ? {} : { publisher: last.publisher ?? "YouTube" }) });
-      else { try { await fillVideo(db, reader, article, vid, nowMs, true); } catch { ai.log("shared_write_failed"); } }
+    if (article.state !== "ok" || !article.title) {
+      try { await fillVideo(db, reader, article, vid, nowMs); } catch { ai.log("shared_write_failed"); }
     }
     return "ok";
   }
@@ -568,13 +520,9 @@ async function fillItems(db: Db, reader: FeedReader, ai: AiDeps, items: Row[], n
   if (!got.ok) {
     // 못 읽은 줄에도 규칙 이름을 적는다(S51-15): 다시 뽑기가 같은 판의 영구 실패(4xx·robots 등)를 매번 다시 고르지 않게. timeout은 판과 상관없이 다시.
     const r = opts.rule(url);
-    for (const item of items) {
-      await db.send("PATCH", `app_news_items?id=eq.${item.id}&workspace_id=eq.${item.workspace_id}`, { state: storedState(got.code), fetched_at: nowIso, updated_at: nowIso }, "return=minimal");
-      await saveNewsBody(db, ai.log, item, failedBody(readFailReason(got.code), ruleId(r.key, r.rule)), nowIso, opts.byPerson);
-    }
-    // 공용 기사는 이미 읽힌 것(ok)을 일시 실패로 덮지 않는다.
-    if (article && article.state !== "ok") await patchArticle(db, ai.log, article.id, { state: storedState(got.code), fetched_at: nowIso, updated_at: nowIso });
-    await saveArticleBody(db, ai.log, article, failedBody(readFailReason(got.code), ruleId(r.key, r.rule)), nowIso, opts.byPerson);
+    // 이미 읽힌 것(ok)을 일시 실패로 덮지 않는다.
+    if (article.state !== "ok") await patchArticle(db, ai.log, article.id, { state: storedState(got.code), fetched_at: nowIso, updated_at: nowIso });
+    await saveArticleBody(db, ai.log, article, failedBody(readFailReason(got.code), ruleId(r.key, r.rule)), nowIso, opts.byPerson, false, opts.refill);
     return storedState(got.code);
   }
   let page = readArticlePage(got.text, nowMs, opts.rule(got.url));
@@ -584,28 +532,19 @@ async function fillItems(db: Db, reader: FeedReader, ai: AiDeps, items: Row[], n
   // S69 READ-첨부본문: 사람이 연 읽기(open)만 — 쪽 본문이 비거나 짧으면 그 쪽의 첨부 PDF·HWP·HWPX 글자를 본문으로(같은 공용 읽기, 수집 때는 안 받음).
   if (opts.byPerson && needsAttachment(page)) page = await withAttachment(page, got.text, got.url, reader, opts.rule(got.url), ai.log);
   if (opts.betterThan !== undefined && !(page.blocks.state === "ok" && page.blocks.chars > opts.betterThan)) return "same";
-  const targets = article ? [...items, article] : items;
-  let sum: string | null = article && typeof article.summary === "string" && article.summary ? article.summary : null;
-  if (opts.summarize !== false && page.state !== "bot_check" && !sum && targets.some((t) => !t.summary)) {
-    const own = targets.map(ownTitle).find((t) => t) ?? "";
-    const title = own || page.title;
+  let sum: string | null = typeof article.summary === "string" && article.summary ? article.summary : null;
+  if (opts.summarize !== false && page.state !== "bot_check" && !sum) {
+    const title = ownTitle(article) || page.title;
     if (title && chargeWs) sum = await summarize(db, ai, chargeWs, title, page.body, nowMs);
   }
-  for (const item of items) {
-    const ws = String(item.workspace_id), id = String(item.id);
-    await db.send("PATCH", `app_news_items?id=eq.${id}&workspace_id=eq.${ws}`, pagePatch(item, page, nowIso, sum), "return=minimal");
-    await saveNewsBody(db, ai.log, item, page.blocks, nowIso, opts.byPerson);
-  }
-  // S68-40: 손으로 넣은 공용 기사는 제목·본문·상태를 읽은 결과로 고치지 않는다(같은 주소 옛 줄만 위에서 고침).
-  if (article && (!handOwned(article) || (opts.replaceHand && page.blocks.state === "ok"))) await patchArticle(db, ai.log, article.id, pagePatch(article, page, nowIso, sum));
-  await saveArticleBody(db, ai.log, article, page.blocks, nowIso, opts.byPerson, opts.replaceHand);
-  if (article && items.length) await mapOldRows(db, ai.log, items.map(oldRef), new Map([[String(article.url_key), article]]));
+  // S68-40: 손으로 넣은 공용 기사는 제목·본문·상태를 읽은 결과로 고치지 않는다.
+  if (!handOwned(article) || (opts.replaceHand && page.blocks.state === "ok")) await patchArticle(db, ai.log, article.id, pagePatch(article, page, nowIso, sum));
+  await saveArticleBody(db, ai.log, article, page.blocks, nowIso, opts.byPerson, opts.replaceHand, opts.refill);
   return page.state;
 }
-const fillItem = (db: Db, reader: FeedReader, ai: AiDeps, item: Row, nowMs: number, opts: FillOpts) => fillItems(db, reader, ai, [item], nowMs, opts);
 // 줄에 든 제목이 주소뿐이면 없는 것으로 본다(도메인·주소가 제목으로 남지 않게, 11/02).
 const ownTitle = (row: Row) => (typeof row.title === "string" && row.title && !isUrlTitle(row.title) ? row.title : "");
-// 읽은 쪽 결과 → 한 줄 고칠 칸(옛 줄·공용 기사 같은 규칙). 제목·매체·날짜·요약은 비어 있을 때만 채운다.
+// 읽은 쪽 결과 → 한 줄 고칠 칸. 제목·매체·날짜·요약은 비어 있을 때만 채운다.
 function pagePatch(row: Row, page: ReturnType<typeof readArticlePage>, nowIso: string, sum: string | null): Row {
   const patch: Row = { state: page.state, fetched_at: nowIso, updated_at: nowIso, lang: page.lang };
   if (page.state === "bot_check") return patch;
@@ -616,66 +555,40 @@ function pagePatch(row: Row, page: ReturnType<typeof readArticlePage>, nowIso: s
   if (!row.summary && sum) patch.summary = sum;
   return patch;
 }
-// S63-11: 본문(full)이 있는 공용 기사인데 제목이 없거나(주소뿐 포함) 상태가 아직 pending이면 고칠 칸. 제목은 내 옛 줄(같은 주소)에 있는 것만 옮긴다. 고칠 것이 없으면 null.
-export function headPatch(art: Row, olds: Row[], nowIso: string): Row | null {
+// S63-11: 본문(full)이 있는데 상태가 아직 pending인 공용 기사면 고칠 칸. 고칠 것이 없으면 null.
+export function headPatch(art: Row, nowIso: string): Row | null {
   const patch: Row = {};
-  if (!ownTitle(art)) {
-    const o = olds.find((x) => ownTitle(x));
-    if (o) { patch.title = String(o.title); patch.title_key = titleKey(String(o.title)); }
-  }
   if (art.state === "pending" && art.body_kind === "full") { patch.state = "ok"; if (!art.fetched_at) patch.fetched_at = nowIso; }
   if (!Object.keys(patch).length) return null;
   patch.updated_at = nowIso;
   return patch;
 }
-// 이미 읽힌 공용 기사 → 옛 줄에 옮겨 적기(원문 읽기·AI 없음). 옛 줄에 이미 있는 제목·요약은 그대로 둔다.
-async function copyArticle(db: Db, log: FeedLog, article: Row, items: Row[], nowIso: string): Promise<string> {
-  for (const item of items) {
-    const patch: Row = { state: "ok", fetched_at: article.fetched_at ?? nowIso, updated_at: nowIso };
-    if (typeof article.lang === "string") patch.lang = article.lang;
-    if (!ownTitle(item) && ownTitle(article)) { patch.title = article.title; patch.title_key = article.title_key ?? titleKey(String(article.title)); }
-    for (const k of ["publisher", "published_at", "summary"]) if (!item[k] && article[k]) patch[k] = article[k];
-    if (article.body && article.body_kind) { patch.body = article.body; patch.body_kind = article.body_kind; }
-    if (!item.title_ko && article.title_ko && !item.translated_at) { patch.title_ko = article.title_ko; patch.translated_at = article.translated_at ?? nowIso; }
-    await db.send("PATCH", `app_news_items?id=eq.${item.id}&workspace_id=eq.${item.workspace_id}`, patch, "return=minimal");
-  }
-  log("shared_reused", { rows: items.length });
-  return "ok";
-}
-
-// 수집 때 본문 읽기(NEWS-전면개편 P2b, 4.7절): 이 매체의 최근 PENDING_STALE_DAYS일 기사 가운데 블록 줄이 아직 없는 것을 새 것부터 주소 MEDIA_BODY_PER_RUN개,
-// 같은 주소는 한 번만 읽어 그 주소의 작업공간 줄 모두에 쓴다(요청 사이 GAP_MS — 같은 reader). 시간 예산을 넘으면 멈추고, 남은 것은 다음 '대기 기사' 일이 읽는다.
+// 매체 수집 기사 줄 고르기(본문 읽기·다시 뽑기): 그 매체의 최근 기사 + 본문 블록 줄. 사람이 손댄 기사(manual_at)는 빼고, 본문 글자는 읽지 않는다(답 크기).
+const MEDIA_ROWS = (source: NewsSource, since: string) => `app_news_articles?lane=eq.media&source_key=eq.${source.key}&manual_at=is.null&created_at=gte.${encodeURIComponent(since)}` +
+  `&select=id,lane,url,url_key,source_key,title,publisher,published_at,state,summary,manual_at`;
+const okArticle = (r: Row) => typeof r.url === "string" && typeof r.id === "string" && UUID.test(r.id);
+// 수집 때 본문 읽기(NEWS-전면개편 P2b, 4.7절): 이 매체의 최근 PENDING_STALE_DAYS일 기사 가운데 블록 줄이 아직 없는 것을 새 것부터 MEDIA_BODY_PER_RUN개
+// (요청 사이 GAP_MS — 같은 reader). 시간 예산을 넘으면 멈추고, 남은 것은 다음 '대기 기사' 일이 읽는다.
 // 요약(AI)은 여기서 만들지 않는다(P3 미리 만들기). 화면 '열기' 하루 한도는 세지 않는다.
 async function runMediaBodies(db: Db, reader: FeedReader, ai: AiDeps, source: NewsSource, nowMs: number, startMs: number, clock: () => number) {
   if (source.extract === false) return { done: 0, deferred: 0 };
   const since = new Date(nowMs - PENDING_STALE_DAYS * 86400000).toISOString();
-  const rows = await db.get(`app_news_items?lane=eq.media&source_key=eq.${source.key}&created_at=gte.${encodeURIComponent(since)}` +
-    `&select=id,workspace_id,lane,url,url_key,source_key,title,publisher,published_at,summary,app_feed_bodies(id)&app_feed_bodies=is.null&order=created_at.desc&limit=${MEDIA_BODY_PER_RUN * 4}`);
-  const byUrl = new Map<string, Row[]>();
-  for (const r of rows) {
-    if (typeof r.url !== "string" || typeof r.id !== "string" || !UUID.test(r.id) || typeof r.workspace_id !== "string" || !UUID.test(r.workspace_id)) continue;
-    if (!byUrl.has(r.url) && byUrl.size >= MEDIA_BODY_PER_RUN) continue;
-    byUrl.set(r.url, [...(byUrl.get(r.url) ?? []), r]);
-  }
+  const rows = await db.get(`${MEDIA_ROWS(source, since)},app_news_article_bodies(article_id)&app_news_article_bodies=is.null&order=created_at.desc&limit=${MEDIA_BODY_PER_RUN * 4}`);
   let done = 0, deferred = 0;
-  for (const [url, list] of byUrl) {
+  for (const art of rows.filter(okArticle).slice(0, MEDIA_BODY_PER_RUN)) {
     if (clock() - startMs > RUN_BUDGET_MS) { deferred++; continue; }
-    if (!allowedUrl(source, url)) { await markOffHost(db, ai.log, source, list, nowMs); continue; }
-    await fillItems(db, reader, ai, list, nowMs, { rule: (base) => mediaRule(source, base), summarize: false, countFetch: false });
+    if (!allowedUrl(source, String(art.url))) { await markOffHost(db, ai.log, source, art, nowMs); continue; }
+    await fillArticle(db, reader, ai, art, nowMs, { rule: (base) => mediaRule(source, base), summarize: false, countFetch: false });
     done++;
   }
   return { done, deferred };
 }
 // 남의 매체로 가는 링크(linkOut 피드의 기사): 읽지 않는다(요청 없음) — 기사 줄(제목·날짜·링크)은 그대로 두고 '못 읽음(off_host)' 블록 줄만 남긴다.
 // 규칙 이름을 적어 다시 뽑기(P2c)가 같은 판에서 매번 다시 고르지 않게 한다.
-async function markOffHost(db: Db, log: FeedLog, source: NewsSource, items: Row[], nowMs: number) {
-  const r = mediaRule(source, String(items[0]?.url ?? ""));
-  const nowIso = new Date(nowMs).toISOString();
-  for (const item of items) await saveNewsBody(db, log, item, failedBody("off_host", ruleId(r.key, r.rule)), nowIso);
-  const key = items[0]?.url_key;
-  if (typeof key === "string") await saveArticleBody(db, log, (await articlesByKey(db, [key], log)).get(key), failedBody("off_host", ruleId(r.key, r.rule)), nowIso);
+async function markOffHost(db: Db, log: FeedLog, source: NewsSource, art: Row, nowMs: number, refill = false) {
+  const r = mediaRule(source, String(art.url ?? ""));
+  await saveArticleBody(db, log, art, failedBody("off_host", ruleId(r.key, r.rule)), new Date(nowMs).toISOString(), false, false, refill);
 }
-const oldRef = (r: Row): OldRef => ({ id: String(r.id), workspace_id: String(r.workspace_id), url_key: String(r.url_key ?? "") });
 
 // 다시 뽑을 줄인가(P2c). body: 그 기사의 블록 줄(state·reason·rule) 또는 없음. current: 지금 카탈로그 규칙 이름(키@판).
 export function needsRefill(body: Row | null | undefined, current: string | null): boolean {
@@ -691,24 +604,17 @@ async function runRefill(db: Db, readers: Readers, ai: AiDeps, source: NewsSourc
   if (source.extract === false) return { ...out, status: "off" };
   const current = ruleId(source.key, source.extract);
   const since = new Date(nowMs - REFILL_DAYS * 86400000).toISOString();
-  const rows = await db.get(`app_news_items?lane=eq.media&source_key=eq.${source.key}&created_at=gte.${encodeURIComponent(since)}` +
-    `&select=id,workspace_id,lane,url,url_key,source_key,title,publisher,published_at,summary,app_feed_bodies(state,reason,rule)&order=created_at.desc&limit=${REFILL_SCAN}`);
-  const byUrl = new Map<string, Row[]>();
-  const over = new Set<string>();
-  for (const r of rows) {
-    if (typeof r.url !== "string" || typeof r.id !== "string" || !UUID.test(r.id) || typeof r.workspace_id !== "string" || !UUID.test(r.workspace_id)) continue;
-    if (!needsRefill(embedOne(r.app_feed_bodies), current)) continue;
-    if (!byUrl.has(r.url) && byUrl.size >= REFILL_PER_SOURCE) { over.add(r.url); continue; }
-    byUrl.set(r.url, [...(byUrl.get(r.url) ?? []), r]);
-  }
+  const rows = await db.get(`${MEDIA_ROWS(source, since)},app_news_article_bodies(state,reason,rule)&order=created_at.desc&limit=${REFILL_SCAN}`);
+  const todo = rows.filter((r) => okArticle(r) && needsRefill(embedOne(r.app_news_article_bodies), current));
+  const over = todo.slice(REFILL_PER_SOURCE);
   const reader = readers.page(source);
-  for (const [url, list] of byUrl) {
+  for (const art of todo.slice(0, REFILL_PER_SOURCE)) {
     if (clock() - startMs > RUN_BUDGET_MS) { out.deferred++; continue; }
-    if (!allowedUrl(source, url)) { await markOffHost(db, ai.log, source, list, nowMs); continue; }
-    await fillItems(db, reader, ai, list, nowMs, { rule: (base) => mediaRule(source, base), summarize: false, countFetch: false });
+    if (!allowedUrl(source, String(art.url))) { await markOffHost(db, ai.log, source, art, nowMs, true); continue; }
+    await fillArticle(db, reader, ai, art, nowMs, { rule: (base) => mediaRule(source, base), summarize: false, countFetch: false, refill: true });
     out.done++;
   }
-  out.remaining = over.size + out.deferred;
+  out.remaining = over.length + out.deferred;
   log("refill_done", { source: source.key, done: out.done, deferred: out.deferred, remaining: out.remaining });
   return out;
 }
@@ -782,72 +688,42 @@ export function httpsLinkXml(source: NewsSource, xml: string): string {
   const inHref = new RegExp(`(<link\\b[^>]*?\\bhref\\s*=\\s*["']\\s*)http://(${hosts})(?=[/?#"'\\s])`, "gi");
   return xml.replace(inTag, (_m, head, _t, host) => `${head}https://${host}`).replace(inHref, (_m, head, host) => `${head}https://${host}`);
 }
-type NewRow = { id?: string; workspace_id: string; lane: "keyword" | "media"; url: string; url_key: string; title: string; title_key: string | null;
-  lang: string; publisher: string | null; source_key: string | null; keywords: string[]; published_at: string | null; fetched_at: string;
-  state: "ok"; summary: string | null; body: string | null; body_kind: "full" | "lead" | null };
-// 같은 작업공간에 같은 주소(url_key) 또는 같은 제목(title_key)이 이미 있으면 넣지 않는다(채널 기사와 겹침 포함).
-async function insertNew(db: Db, rows: NewRow[]): Promise<OldRef[]> {
-  const out: OldRef[] = [];
-  const byWs = new Map<string, NewRow[]>();
-  for (const r of rows) byWs.set(r.workspace_id, [...(byWs.get(r.workspace_id) ?? []), r]);
-  for (const [ws, list] of byWs) {
-    const keys = [...new Set(list.map((r) => r.url_key))], tks = [...new Set(list.map((r) => r.title_key).filter((t): t is string => !!t))];
-    const have = new Set<string>();
-    // 묶음은 개수(40)와 주소 길이(IN_LIST_MAX_BYTES) 둘 다로 나눈다: 한글 제목 40개를 한 주소에 실으면 퍼센트 인코딩으로 1만 바이트를 넘어
-    // 저장소 앞단이 요청을 거절했다(503 STORE_UNAVAILABLE — 비마이너, 11/03~11/06 매번).
-    for (const part of inChunks(keys)) for (const r of await db.get(`app_news_items?workspace_id=eq.${ws}&url_key=in.${part}&select=url_key`)) have.add(`u:${r.url_key}`);
-    for (const part of inChunks(tks)) for (const r of await db.get(`app_news_items?workspace_id=eq.${ws}&title_key=in.${part}&select=title_key`)) have.add(`t:${r.title_key}`);
-    const fresh: NewRow[] = [];
-    const seen = new Set<string>();
-    for (const r of list) {
-      if (have.has(`u:${r.url_key}`) || (r.title_key && have.has(`t:${r.title_key}`)) || seen.has(r.url_key)) continue;
-      seen.add(r.url_key); if (r.title_key) have.add(`t:${r.title_key}`);
-      fresh.push(r);
-    }
-    if (fresh.length) {
-      await db.send("POST", "app_news_items?on_conflict=workspace_id,url_key", fresh, "resolution=ignore-duplicates,return=minimal");
-      // 지도용: 넣은 줄 id는 여기서 정한 것(위에서 같은 작업공간·같은 주소를 이미 걸렀다. 드물게 동시 실행으로 무시된 줄의 지도 줄은 가리키는 옛 줄이 없을 뿐 해가 없다).
-      for (const r of fresh) if (r.id) out.push({ id: r.id, workspace_id: r.workspace_id, url_key: r.url_key });
-    }
-  }
-  return out;
-}
 // 공용 기사 넣기(매체 단계): 같은 주소(url_key 전체 유일) 또는 같은 제목(title_key)의 공용 기사가 이미 있으면 넣지 않는다.
-// 돌려주는 것: 이번에 새로 들어간 줄의 url_key → id(넣은 줄만 — 저장소가 돌려준 줄 기준). 공용 표를 못 쓰면 빈 표(옛 표 흐름은 그대로).
+// 돌려주는 것: 이번에 새로 들어간 줄의 url_key → id(넣은 줄만 — 저장소가 돌려준 줄 기준). 공용 표를 못 쓰면 실패(503 — 다음 예약이 다시).
 type ArtRow = Row & { id: string; url_key: string; title_key: string | null };
 async function insertArticles(db: Db, rows: ArtRow[], log: FeedLog): Promise<Map<string, string>> {
   const fresh = new Map<string, string>();
   if (!rows.length) return fresh;
-  try {
-    const keys = [...new Set(rows.map((r) => r.url_key))], tks = [...new Set(rows.map((r) => r.title_key).filter((t): t is string => !!t))];
-    const have = new Set<string>();
-    const userKeys: string[] = [];
-    for (const part of inChunks(keys)) for (const r of await db.get(`app_news_articles?url_key=in.${part}&select=url_key,origin`)) {
-      have.add(`u:${r.url_key}`);
-      if (r.origin === "user" && typeof r.url_key === "string") userKeys.push(r.url_key);
-    }
-    // 사람이 공유로 먼저 넣은 기사(origin 'user', 넣은 사람만 봄)를 매체 수집이 다시 만나면 매체 기사로 넓힌다(모두의 목록에 — S62-22).
-    for (const k of userKeys) {
-      const r = rows.find((x) => x.url_key === k);
-      if (!r) continue;
-      try {
-        await db.send("PATCH", `app_news_articles?url_key=eq.${encodeURIComponent(k)}&origin=eq.user`,
-          { origin: "site", lane: r.lane, source_key: r.source_key ?? null, news_rank: r.news_rank ?? null, updated_at: new Date().toISOString() }, "return=minimal");
-      } catch { log("shared_write_failed"); }
-    }
-    for (const part of inChunks(tks)) for (const r of await db.get(`app_news_articles?title_key=in.${part}&select=title_key`)) have.add(`t:${r.title_key}`);
-    const list: ArtRow[] = [];
-    const seen = new Set<string>();
-    for (const r of rows) {
-      if (have.has(`u:${r.url_key}`) || (r.title_key && have.has(`t:${r.title_key}`)) || seen.has(r.url_key)) continue;
-      seen.add(r.url_key); if (r.title_key) have.add(`t:${r.title_key}`);
-      list.push(r);
-    }
-    for (let i = 0; i < list.length; i += 100) {
-      const got = await db.send("POST", "app_news_articles?on_conflict=url_key&select=id,url_key", list.slice(i, i + 100), "resolution=ignore-duplicates,return=representation");
-      for (const g of got) if (typeof g.url_key === "string" && typeof g.id === "string" && UUID.test(g.id)) fresh.set(g.url_key, g.id);
-    }
-  } catch { log("shared_write_failed"); }
+  const keys = [...new Set(rows.map((r) => r.url_key))], tks = [...new Set(rows.map((r) => r.title_key).filter((t): t is string => !!t))];
+  const have = new Set<string>();
+  const userKeys: string[] = [];
+  // 묶음은 개수(40)와 주소 길이(IN_LIST_MAX_BYTES) 둘 다로 나눈다: 한글 제목 40개를 한 주소에 실으면 퍼센트 인코딩으로 1만 바이트를 넘어
+  // 저장소 앞단이 요청을 거절했다(503 STORE_UNAVAILABLE — 비마이너, 11/03~11/06 매번).
+  for (const part of inChunks(keys)) for (const r of await db.get(`app_news_articles?url_key=in.${part}&select=url_key,origin`)) {
+    have.add(`u:${r.url_key}`);
+    if (r.origin === "user" && typeof r.url_key === "string") userKeys.push(r.url_key);
+  }
+  // 사람이 공유로 먼저 넣은 기사(origin 'user', 넣은 사람만 봄)를 매체 수집이 다시 만나면 매체 기사로 넓힌다(모두의 목록에 — S62-22).
+  for (const k of userKeys) {
+    const r = rows.find((x) => x.url_key === k);
+    if (!r) continue;
+    try {
+      await db.send("PATCH", `app_news_articles?url_key=eq.${encodeURIComponent(k)}&origin=eq.user`,
+        { origin: "site", lane: r.lane, source_key: r.source_key ?? null, news_rank: r.news_rank ?? null, updated_at: new Date().toISOString() }, "return=minimal");
+    } catch { log("shared_write_failed"); }
+  }
+  for (const part of inChunks(tks)) for (const r of await db.get(`app_news_articles?title_key=in.${part}&select=title_key`)) have.add(`t:${r.title_key}`);
+  const list: ArtRow[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (have.has(`u:${r.url_key}`) || (r.title_key && have.has(`t:${r.title_key}`)) || seen.has(r.url_key)) continue;
+    seen.add(r.url_key); if (r.title_key) have.add(`t:${r.title_key}`);
+    list.push(r);
+  }
+  for (let i = 0; i < list.length; i += 100) {
+    const got = await db.send("POST", "app_news_articles?on_conflict=url_key&select=id,url_key", list.slice(i, i + 100), "resolution=ignore-duplicates,return=representation");
+    for (const g of got) if (typeof g.url_key === "string" && typeof g.id === "string" && UUID.test(g.id)) fresh.set(g.url_key, g.id);
+  }
   return fresh;
 }
 // 사람별 키워드 표시(app_news_marks.keywords, 서버만 씀): 작업공간·기사마다 한 줄, 있으면 keywords 칸만 고친다(별표·폴더·숨김은 그대로).
@@ -896,7 +772,7 @@ async function runMedia(db: Db, readers: Readers, ai: AiDeps, source: NewsSource
     const items = listItems(source, xml, got.url ?? list, nowMs, MEDIA_LIST_LIMIT);
     raw += rawCount(source, got.text, items.length);
     listed += items.length;
-    const rows: NewRow[] = [], arts: ArtRow[] = [], hits: { w: string; key: string; kws: string[] }[] = [];
+    const arts: ArtRow[] = [], hits: { w: string; key: string; kws: string[] }[] = [];
     for (const it of items) {
       const clean = cleanArticleUrl(it.url);
       if (!clean) continue;
@@ -922,23 +798,13 @@ async function runMedia(db: Db, readers: Readers, ai: AiDeps, source: NewsSource
         // take=keywords(종합지·방송사)는 작업공간마다 자기 키워드에 글자가 맞는 글만(AI 없이). take=all은 전부.
         if (source.take === "keywords" && !kws.length) continue;
         kept = true;
-        rows.push({ id: crypto.randomUUID(), workspace_id: w, keywords: kws, ...content });
         if (kws.length) hits.push({ w, key: content.url_key, kws });
       }
       // 공용 기사는 한 번(켠 작업공간 합집합 — take=keywords는 누군가의 키워드에 맞은 글만).
-      // 등급(news_rank, S63-12)은 공용 기사에만 적는다(옛 표 app_news_items에는 칸이 없음). 받은 날(kst_day)은 DB 기본값이 넣은 순간 서울 날짜로 채운다.
+      // 등급(news_rank, S63-12)과 받은 날(kst_day)은 DB 기본값이 넣은 순간 서울 날짜로 채운다.
       if (kept) arts.push({ id: crypto.randomUUID(), origin: "site", ...content, news_rank: rank });
     }
-    const fresh = await insertArticles(db, arts, log);
-    // 새 공용 기사의 운영자 옛 줄은 같은 id로(D2 '옛 id = 새 id'). 다른 작업공간 옛 줄은 새 id(D2가 주소로 합침).
-    if (fresh.size) {
-      const op = await operatorWs(db);
-      if (op) for (const r of rows) if (r.workspace_id === op && fresh.has(r.url_key)) r.id = fresh.get(r.url_key);
-    }
-    const added = await insertNew(db, rows);
-    inserted += added.length;
-    // 옛 표에 새로 넣은 줄마다 같은 주소 공용 기사로 지도 1줄(NEWS-모두에게열기 E2 — D2 뒤 새 줄이 지도에 빠지지 않게).
-    if (added.length) await mapOldRows(db, log, added);
+    inserted += (await insertArticles(db, arts, log)).size;
     if (hits.length) {
       const byKey = await articlesByKey(db, hits.map((h) => h.key), log);
       const marks: MarkRow[] = [];
@@ -1050,7 +916,7 @@ export const keywordHits = (text: string, words: readonly string[]): string[] =>
 const sameWords = (a: unknown, b: string[]) => Array.isArray(a) && a.length === b.length && a.every((w, i) => w === b[i]);
 
 // 키워드 단계(S59-1 NEWS-키워드살리기): 밖에서 새로 찾지 않는다 — 구글 뉴스 검색 RSS는 robots 금지(S58-9)라 읽는 주소가 없다.
-// 뉴스를 쓰는 작업공간(키워드가 있거나 news- 매체 줄이 있는 곳)마다, 최근 KEYWORD_SCAN_DAYS일에 켠 매체로 들어온 글(lane=media)의 keywords 칸을
+// 뉴스를 쓰는 작업공간(키워드가 있거나 news- 매체 줄이 있는 곳)마다, 최근 KEYWORD_SCAN_DAYS일에 매체로 들어온 공용 기사(lane=media)의 내 표시(app_news_marks.keywords)를
 // 지금 켠 키워드의 글자 맞추기 결과로 맞춘다: 새 키워드는 더해지고, 끄거나 지운 키워드는 빠진다. 다른 줄(채널 기사·옛 키워드 기사)은 건드리지 않는다.
 // 같은 결과끼리 묶어 한 번에 고친다(id 40개씩). 시간 예산을 넘으면 남은 작업공간은 다음 실행에.
 async function runKeywords(db: Db, nowMs: number, startMs: number, clock: () => number, log: FeedLog) {
@@ -1065,62 +931,26 @@ async function runKeywords(db: Db, nowMs: number, startMs: number, clock: () => 
   }
   const since = encodeURIComponent(new Date(nowMs - KEYWORD_SCAN_DAYS * 86400000).toISOString());
   const nowIso = new Date(nowMs).toISOString();
-  let workspaces = 0, scanned = 0, done = 0, deferred = 0;
-  for (const ws of all) {
-    if (clock() - startMs > RUN_BUDGET_MS) { deferred++; continue; }
-    workspaces++;
-    const list = words.get(ws) ?? [];
-    const change = new Map<string, { kws: string[]; ids: string[] }>();
-    const want = (id: unknown, kws: string[]) => {
-      if (typeof id !== "string" || !UUID.test(id)) return;
-      const k = JSON.stringify(kws), g = change.get(k) ?? { kws, ids: [] };
-      g.ids.push(id); change.set(k, g);
-    };
-    const base = `app_news_items?workspace_id=eq.${ws}&lane=eq.media&created_at=gte.${since}`;
-    if (!list.length) {
-      // 켠 키워드가 없으면 맞출 것이 없다: 표시가 남은 줄만 비운다(글자는 읽지 않음).
-      for (const r of await db.get(`${base}&keywords=neq.{}&select=id&limit=${KEYWORD_SCAN_PAGE}`)) want(r.id, []);
-      scanned += change.get("[]")?.ids.length ?? 0;
-    } else {
-      for (let offset = 0; offset < KEYWORD_SCAN_ROWS; offset += KEYWORD_SCAN_PAGE) {
-        if (clock() - startMs > RUN_BUDGET_MS) { deferred++; break; }
-        const page = await db.get(`${base}&select=id,title,title_ko,summary,keywords&order=created_at.desc,id.desc&limit=${KEYWORD_SCAN_PAGE}&offset=${offset}`);
-        scanned += page.length;
-        for (const r of page) {
-          const text = [r.title, r.title_ko, r.summary].filter((v) => typeof v === "string").join("\n");
-          const kws = keywordHits(text, list);
-          if (!sameWords(r.keywords, kws)) want(r.id, kws);
-        }
-        if (page.length < KEYWORD_SCAN_PAGE) break;
-      }
-    }
-    for (const { kws, ids } of change.values()) {
-      for (let i = 0; i < ids.length; i += 40) {
-        await db.send("PATCH", `app_news_items?workspace_id=eq.${ws}&lane=eq.media&id=in.(${ids.slice(i, i + 40).join(",")})`, { keywords: kws, updated_at: nowIso }, "return=minimal");
-      }
-      done += ids.length;
-    }
-  }
-  // NEWS-모두에게열기 ②: 공용 기사에는 사람별 표시(app_news_marks.keywords)로. 최근 글을 한 번만 읽고 작업공간마다 글자 맞추기(AI 없음).
-  const marks = await runKeywordMarks(db, words, all, since, nowIso, startMs, clock, log);
-  deferred += marks.deferred;
-  log("keywords_done", { workspaces, scanned, done, deferred, marks: marks.done });
-  return { ok: true, step: "keywords", workspaces, scanned, done, deferred, marks: marks.done };
+  const out = await runKeywordMarks(db, words, all, since, nowIso, startMs, clock, log);
+  log("keywords_done", out);
+  return { ok: true, step: "keywords", ...out };
 }
 
+// 사람별 표시로 적는다. 최근 글을 한 번만 읽고 작업공간마다 글자 맞추기(AI 없음).
 async function runKeywordMarks(db: Db, words: Map<string, string[]>, all: Set<string>, since: string, nowIso: string, startMs: number, clock: () => number, log: FeedLog) {
-  let done = 0, deferred = 0;
+  let workspaces = 0, scanned = 0, done = 0, deferred = 0;
   try {
     const arts: Row[] = [];
     for (let offset = 0; offset < KEYWORD_SCAN_ROWS; offset += KEYWORD_SCAN_PAGE) {
-      if (clock() - startMs > RUN_BUDGET_MS) { deferred++; return { done, deferred }; }
+      if (clock() - startMs > RUN_BUDGET_MS) { deferred++; return { workspaces, scanned, done, deferred }; }
       const page = await db.get(`app_news_articles?lane=eq.media&created_at=gte.${since}&select=id,title,title_ko,summary&order=created_at.desc,id.desc&limit=${KEYWORD_SCAN_PAGE}&offset=${offset}`);
-      arts.push(...page);
+      arts.push(...page); scanned += page.length;
       if (page.length < KEYWORD_SCAN_PAGE) break;
     }
     const inWindow = new Set(arts.map((a) => String(a.id)));
     for (const ws of all) {
       if (clock() - startMs > RUN_BUDGET_MS) { deferred++; continue; }
+      workspaces++;
       const list = words.get(ws) ?? [];
       const cur = new Map<string, unknown>();
       for (const m of await db.get(`app_news_marks?workspace_id=eq.${ws}&keywords=neq.{}&select=article_id,keywords&limit=${KEYWORD_SCAN_ROWS}`)) cur.set(String(m.article_id), m.keywords);
@@ -1142,44 +972,23 @@ async function runKeywordMarks(db: Db, words: Map<string, string[]>, all: Set<st
       done += up.length + off.length;
     }
   } catch { log("marks_write_failed"); }
-  return { done, deferred };
+  return { workspaces, scanned, done, deferred };
 }
 
 async function runPending(db: Db, readers: Readers, ai: AiDeps, nowMs: number, startMs: number, clock: () => number, log: FeedLog, onlyWs?: string, max = PENDING_PER_RUN) {
-  const only = onlyWs ? `&workspace_id=eq.${onlyWs}` : "";
   // 새 것부터(오늘 들어온 채널 기사 먼저). 옛 대기 줄은 그 뒤에 — 옛 것부터 채우면 오늘 기사가 계속 밀린다(11/02).
-  const rows = await db.get(`app_news_items?state=eq.pending&lane=eq.channel${only}&select=id,workspace_id,lane,url,url_key,title,publisher,published_at,summary,title_ko,translated_at&order=created_at.desc&limit=${max}`);
+  // 기사마다 한 번. 요약(AI)은 누른 사람(onlyWs) 또는 운영자 작업공간에 센다.
+  const list = (await db.get(`app_news_articles?state=eq.pending&lane=eq.channel&select=${ART_SELECT}&order=created_at.desc&limit=${max}`)).filter(okArticle);
   const reader = readers.open();
-  // NEWS-모두에게열기 ②: 같은 주소는 한 묶음(옛 줄들 + 공용 기사 한 줄). 공용 기사가 이미 읽혔으면 옮겨 적기만(reuse).
-  // 예약 실행(onlyWs 없음)은 옛 줄 없이 공용 표에만 있는 대기 기사(뉴스방 수집분 등)도 읽는다 — AI는 운영자 작업공간에 센다.
-  const groups = new Map<string, { items: Row[]; article: Row | null }>();
-  for (const r of rows) {
-    const k = typeof r.url_key === "string" && r.url_key ? r.url_key : `id:${String(r.id)}`;
-    const g = groups.get(k) ?? { items: [], article: null };
-    g.items.push(r); groups.set(k, g);
-  }
-  const shared = await articlesByKey(db, [...groups.keys()], ai.log);
-  for (const [k, g] of groups) g.article = shared.get(k) ?? null;
-  let chargeWs: string | null = null;
-  if (!onlyWs) {
-    try {
-      const extra = await db.get(`app_news_articles?state=eq.pending&lane=eq.channel&select=${ART_SELECT}&order=created_at.desc&limit=${max}`);
-      for (const a of extra) {
-        if (groups.size >= max) break;
-        if (typeof a.url_key !== "string" || groups.has(a.url_key) || typeof a.id !== "string" || !UUID.test(a.id)) continue;
-        groups.set(a.url_key, { items: [], article: a });
-      }
-      if ([...groups.values()].some((g) => !g.items.length)) chargeWs = await operatorWs(db);
-    } catch { log("shared_read_failed"); }
-  }
-  const list = [...groups.values()];
+  let chargeWs: string | null = onlyWs ?? null;
+  if (!chargeWs && list.length) chargeWs = await operatorWs(db);
   let done = 0, deferred = 0, next = 0;
   const states: Record<string, number> = {};
   const worker = async () => {
     while (next < list.length) {
-      const g = list[next++];
+      const art = list[next++];
       if (clock() - startMs > RUN_BUDGET_MS) { deferred++; continue; }
-      const s = await fillItems(db, reader, ai, g.items, nowMs, { rule: openRule, article: g.article, chargeWs, reuse: true });
+      const s = await fillArticle(db, reader, ai, art, nowMs, { rule: openRule, chargeWs });
       states[s] = (states[s] ?? 0) + 1;
       done++;
     }
@@ -1189,9 +998,9 @@ async function runPending(db: Db, readers: Readers, ai: AiDeps, nowMs: number, s
   let remaining = 0, stale = 0;
   try {
     const cap = PENDING_COUNT_CAP + 1;
-    remaining = (await db.get(`app_news_items?state=eq.pending&lane=eq.channel${only}&select=id&limit=${cap}`)).length;
+    remaining = (await db.get(`app_news_articles?state=eq.pending&lane=eq.channel&select=id&limit=${cap}`)).length;
     const since = new Date(nowMs - PENDING_STALE_DAYS * 86400000).toISOString();
-    stale = (await db.get(`app_news_items?state=eq.pending&lane=eq.channel&created_at=lt.${encodeURIComponent(since)}${only}&select=id&limit=${cap}`)).length;
+    stale = (await db.get(`app_news_articles?state=eq.pending&lane=eq.channel&created_at=lt.${encodeURIComponent(since)}&select=id&limit=${cap}`)).length;
   } catch { log("pending_count_failed"); }
   // 매체 기사 가운데 수집 때 예산이 모자라 본문을 못 읽은 것(P2b '대기 기사'): 화면 채우기(onlyWs)에서는 하지 않는다.
   let bodies = 0, bodiesDeferred = 0;
@@ -1217,7 +1026,7 @@ async function runPending(db: Db, readers: Readers, ai: AiDeps, nowMs: number, s
   return { ok: true, step: "pending", done, deferred, remaining, stale, states, bodies, bodies_deferred: bodiesDeferred, robots_retry: retry.done, robots_retry_deferred: retry.deferred, head_retry: heads.tried, head_read: heads.read };
 }
 
-// 제목 다시 읽기(위 TITLE_RETRY_PER_RUN 설명). 공용 기사 줄과 같은 주소의 옛 줄 가운데 제목이 빈 것만 고친다. 건수만 돌려준다.
+// 제목 다시 읽기(위 TITLE_RETRY_PER_RUN 설명). 제목이 빈 공용 기사만 고친다. 건수만 돌려준다.
 export async function runTitleRetry(db: Db, reader: FeedReader, nowMs: number, startMs: number, clock: () => number) {
   const upTo = new Date(nowMs - TITLE_RETRY_AFTER_MIN * 60000).toISOString(), from = new Date(nowMs - (TITLE_RETRY_AFTER_MIN + 60) * 60000).toISOString();
   const arts = await db.get(`app_news_articles?title=is.null&state=eq.failed&lane=neq.media&fetched_at=lte.${encodeURIComponent(upTo)}&fetched_at=gt.${encodeURIComponent(from)}` +
@@ -1233,7 +1042,6 @@ export async function runTitleRetry(db: Db, reader: FeedReader, nowMs: number, s
     if (got.publisher) patch.publisher = got.publisher;
     await db.send("PATCH", `app_news_articles?id=eq.${a.id}&title=is.null`, patch, "return=minimal");
     read++;
-    await db.send("PATCH", `app_news_items?url_key=eq.${encodeURIComponent(String(a.url_key))}&title=is.null`, patch, "return=minimal");
   };
   const seen = new Set<string>();
   // 띠 안의 줄: 같은 기사 RSS 줄 → 없으면 그 주소 한 장. 띠 밖의 지난 줄(older): 같은 기사 RSS 줄만.
@@ -1253,7 +1061,7 @@ export async function runTitleRetry(db: Db, reader: FeedReader, nowMs: number, s
   return { tried, read, same, why };
 }
 
-// robots 때문에 원문이 빈 지난 기사 다시 읽기(S68-25). 공용 기사(state robots)를 새 것부터 ROBOTS_RETRY_PER_RUN건까지, 같은 주소의 내 옛 줄과 함께 한 번 읽는다.
+// robots 때문에 원문이 빈 지난 기사 다시 읽기(S68-25). 공용 기사(state robots)를 새 것부터 ROBOTS_RETRY_PER_RUN건까지 한 번 읽는다.
 // 채널 기사는 대기 기사와 같은 열린 주소 reader(같은 간격), 매체 기사는 그 매체 원문 reader. 화면 '열기' 하루 한도는 세지 않는다.
 // 요약(AI)은 채널 기사만 대기 기사와 같은 규칙으로(매체 기사는 수집 때처럼 만들지 않음).
 async function runRobotsRetry(db: Db, open: FeedReader, pageOf: (s: NewsSource) => FeedReader, ai: AiDeps, nowMs: number, startMs: number, clock: () => number, chargeWs: string | null) {
@@ -1268,21 +1076,12 @@ async function runRobotsRetry(db: Db, open: FeedReader, pageOf: (s: NewsSource) 
     if (!source || source.extract === false || !allowedUrl(source, art.url)) continue;
     picks.push({ art, reader: pageOf(source), rule: (base) => mediaRule(source, base), media: true });
   }
-  const olds = new Map<string, Row[]>();
-  for (const part of inChunks(picks.map((p) => String(p.art.url_key)))) {
-    for (const r of await db.get(`app_news_items?url_key=in.${part}&state=eq.robots&select=id,workspace_id,lane,url,url_key,source_key,title,publisher,published_at,summary,title_ko,translated_at&limit=500`)) {
-      if (typeof r.id !== "string" || !UUID.test(r.id) || typeof r.workspace_id !== "string" || !UUID.test(r.workspace_id)) continue;
-      const k = String(r.url_key);
-      olds.set(k, [...(olds.get(k) ?? []), r]);
-    }
-  }
-  // 옛 줄 없이 공용 표에만 있는 채널 기사의 요약은 대기 기사처럼 운영자 작업공간에 센다.
-  if (!chargeWs && picks.some((p) => !p.media && !olds.has(String(p.art.url_key)))) chargeWs = await operatorWs(db);
+  // 채널 기사의 요약은 대기 기사처럼 운영자 작업공간에 센다.
+  if (!chargeWs && picks.some((p) => !p.media)) chargeWs = await operatorWs(db);
   let done = 0, deferred = 0;
   for (const p of picks) {
     if (clock() - startMs > RUN_BUDGET_MS) { deferred++; continue; }
-    const same = (olds.get(String(p.art.url_key)) ?? []).filter((o) => String(o.url) === String(p.art.url));
-    await fillItems(db, p.reader, ai, same, nowMs, { rule: p.rule, article: p.art, chargeWs, summarize: !p.media, countFetch: false });
+    await fillArticle(db, p.reader, ai, p.art, nowMs, { rule: p.rule, chargeWs, summarize: !p.media, countFetch: false });
     done++;
   }
   return { done, deferred };
@@ -1290,10 +1089,7 @@ async function runRobotsRetry(db: Db, open: FeedReader, pageOf: (s: NewsSource) 
 
 // 외국어 기사 제목만 한국어로(백그라운드). 하루 상한·이번 달 AI 한도 안에서만.
 // 하루 상한은 오늘(서울 날짜) translated_at이 찍힌 줄 수로 센다(본문 번역은 translated_at을 다시 찍지 않음).
-// NEWS-모두에게열기 ②: 같은 주소의 공용 기사가 있으면 기사마다 한 번만 번역한다 —
-//   ① 공용 기사에 이미 한국어 제목·소개가 있으면 옛 줄에 옮겨 적기만(AI 없음) ② 없으면 공용 기사 묶음으로 AI 한 번(운영자 작업공간에 셈,
-//   화면 '지금 채우기'는 누른 사람 작업공간에 셈) → 공용 기사와 그 주소의 옛 줄 모두에 적기 ③ 공용 기사가 없는 옛 줄만 예전처럼 작업공간마다.
-//   예약 실행은 옛 줄 없이 공용 표에만 있는 외국어 기사도 같은 묶음에 넣는다.
+// 기사마다 한 번만 번역한다(공용 기사). 예약 실행은 운영자 작업공간에, 화면 '지금 채우기'는 누른 사람 작업공간에 센다.
 // 줄 번호(1부터)별 결과. answered: 그 줄을 맡은 엔진(Google 제목·AI)이 답했음. sumAsked: 그 줄 소개를 AI에 부탁했음(안 했으면 소개 못 받음을 '시도'로 치지 않음).
 type TitleOut = { got: Map<number, string>; sums: Map<number, string>; answered: Set<number>; sumAsked: Set<number>; google: number };
 type TitleOpts = { google: string | null; aiRoom: number; aiSinceMs: number };
@@ -1334,7 +1130,7 @@ async function titleBatch(db: Db, ai: AiDeps, ws: string, batch: Row[], nowMs: n
   }
   return { got, sums, answered, sumAsked, google };
 }
-// 한 줄(옛 줄·공용 기사 같은 규칙)에 적을 칸. ko·sum은 번역 결과(또는 공용 기사에서 옮겨 올 값). tried: 부탁한 것 가운데 하나라도 못 받음.
+// 기사 한 줄에 적을 칸. ko·sum은 번역 결과. tried: 부탁한 것 가운데 하나라도 못 받음.
 // sumAsked=false: 소개를 부탁하지 않았음(오래된 글 제목만 Google) — 소개가 외국어로 남아도 '못 받음'으로 치지 않는다.
 function titlePatch(r: Row, ko: string | undefined, sum: string | undefined, answered: boolean, nowIso: string, sumAsked = true): { patch: Row | null; tried: boolean } {
   const wantSum = foreignSum(r);
@@ -1351,14 +1147,7 @@ function titlePatch(r: Row, ko: string | undefined, sum: string | undefined, ans
 }
 // 그 사이 다른 실행·번역 버튼이 먼저 채웠으면 덮지 않는다(제목은 title_ko=is.null, 소개만이면 title_ko가 이미 있는 줄).
 const titleGuard = (r: Row) => (r.title_ko ? "title_ko=not.is.null" : "title_ko=is.null");
-async function patchOldTitles(db: Db, list: { r: Row; patch: Row }[]) {
-  for (let p = 0; p < list.length; p += TITLE_PATCH_PARALLEL) {
-    await Promise.all(list.slice(p, p + TITLE_PATCH_PARALLEL).map(({ r, patch }) =>
-      db.send("PATCH", `app_news_items?id=eq.${r.id}&workspace_id=eq.${r.workspace_id}&${titleGuard(r)}`, patch, "return=minimal")));
-  }
-}
 async function runTitles(db: Db, ai: AiDeps, nowMs: number, startMs: number, clock: () => number, log: FeedLog, onlyWs?: string) {
-  const only = onlyWs ? `&workspace_id=eq.${onlyWs}` : "";
   const google = googleKeyFrom(ai.env);
   const sinceMs = nowMs - TITLE_WINDOW_DAYS * 86400000;
   const since = new Date(sinceMs).toISOString();
@@ -1371,47 +1160,19 @@ async function runTitles(db: Db, ai: AiDeps, nowMs: number, startMs: number, clo
   const tried = `&or=(title_tried_at.is.null,title_tried_at.lt.${encodeURIComponent(retryBefore)})`;
   const cond = `lang=neq.ko&title=not.is.null&created_at=gte.${encodeURIComponent(since)}${tried}`;
   const condT = `lang=neq.ko&title=not.is.null&created_at=gte.${encodeURIComponent(titleSince)}${tried}`;
-  const pick = `select=id,workspace_id,url_key,title,title_ko,summary,created_at&order=created_at.desc&limit=1000`;
-  const titleRows = await db.get(`app_news_items?title_ko=is.null&${condT}${only}&${pick}`);
-  const sumRows = (await db.get(`app_news_items?title_ko=not.is.null&summary=not.is.null&${cond}${only}&${pick}`)).filter(foreignSum);
-  // NEWS-운영자만(S63-03): 'outside' 키가 없는 작업공간의 옛 줄은 제목 번역(AI)을 하지 않는다.
-  const allowedWs = await newsWs(db);
-  const olds = [...titleRows, ...sumRows].filter((r) => typeof r.title === "string" && r.title.trim() && newsAllowed(r.workspace_id, allowedWs));
   const nowIso = new Date(nowMs).toISOString();
-  const shared = await articlesByKey(db, olds.map((r) => r.url_key), log);
-  // 공용 기사에 이미 있는 한국어 제목·소개 → 옛 줄에 옮겨 적기(AI 없음).
-  const copies: { r: Row; patch: Row }[] = [];
-  const byArt = new Map<string, { a: Row; olds: Row[] }>();
-  const byWs = new Map<string, Row[]>();
-  for (const r of olds) {
-    const a = typeof r.url_key === "string" ? shared.get(r.url_key) : undefined;
-    if (!a) { byWs.set(String(r.workspace_id), [...(byWs.get(String(r.workspace_id)) ?? []), r]); continue; }
-    const ko = typeof a.title_ko === "string" && a.title_ko ? a.title_ko : undefined;
-    const sum = typeof a.summary === "string" && HANGUL.test(a.summary) ? a.summary : undefined;
-    const c = titlePatch(r, ko, sum, false, nowIso);
-    if (c.patch) { copies.push({ r, patch: c.patch }); continue; }
-    const g = byArt.get(String(a.id)) ?? { a, olds: [] };
-    g.olds.push(r); byArt.set(String(a.id), g);
-  }
-  await patchOldTitles(db, copies);
-  let done = copies.length, deferred = 0, calls = 0, googled = 0;
-  // 공용 기사 묶음(기사마다 1회). 예약 실행은 옛 줄 없는 공용 외국어 기사도.
-  if (!onlyWs) {
-    try {
-      const artSel = `select=${ART_SELECT},created_at&order=created_at.desc&limit=1000`;
-      const arts = [...await db.get(`app_news_articles?title_ko=is.null&${condT}&${artSel}`), ...await db.get(`app_news_articles?title_ko=not.is.null&summary=not.is.null&${cond}&${artSel}`)];
-      for (const a of arts) {
-        if (typeof a.id !== "string" || byArt.has(a.id) || typeof a.title !== "string" || !a.title.trim()) continue;
-        if (a.title_ko && !foreignSum(a)) continue;
-        byArt.set(a.id, { a, olds: [] });
-      }
-    } catch { log("shared_read_failed"); }
+  let done = 0, deferred = 0, calls = 0, googled = 0;
+  const byArt = new Map<string, Row>();
+  const artSel = `select=id,title,title_ko,summary,created_at&order=created_at.desc&limit=1000`;
+  const arts = [...await db.get(`app_news_articles?title_ko=is.null&${condT}&${artSel}`), ...await db.get(`app_news_articles?title_ko=not.is.null&summary=not.is.null&${cond}&${artSel}`)];
+  for (const a of arts) {
+    if (typeof a.id !== "string" || !UUID.test(a.id) || byArt.has(a.id) || typeof a.title !== "string" || !a.title.trim()) continue;
+    if (a.title_ko && !foreignSum(a)) continue;
+    byArt.set(a.id, a);
   }
   // 오래된 글(최근 창 밖)은 제목만 할 일이 있을 때만(소개는 AI 몫이라 최근 글만).
   const todo = (r: Row): boolean => !r.title_ko ? (!!google || recent(r, sinceMs)) : foreignSum(r) && recent(r, sinceMs);
-  const groups = [...byArt.values()].filter((g) => todo(g.a));
-  // 공용 기사에 이미 번역이 있고 옛 줄만 소개가 다른 경우 등 — 공용 쪽에 할 일이 없는 옛 줄은 작업공간 묶음으로 돌린다.
-  for (const g of byArt.values()) if (!groups.includes(g)) for (const r of g.olds) byWs.set(String(r.workspace_id), [...(byWs.get(String(r.workspace_id)) ?? []), r]);
+  const groups = [...byArt.values()].filter(todo);
   // 한 묶음 준비: 하루 상한(오늘 translated_at 줄 수)·AI 월 한도. Google이 있으면 AI 한도에 걸려도 제목은 Google로 간다.
   const plan = async (ws: string, today: number, n: number): Promise<{ take: number; aiRoom: number } | null> => {
     const room = Math.max(0, Math.min(cap.batch, cap.daily - today));
@@ -1432,23 +1193,15 @@ async function runTitles(db: Db, ai: AiDeps, nowMs: number, startMs: number, clo
       else {
         const batch = groups.slice(0, p.take);
         deferred += groups.length - batch.length;
-        const out = await titleBatch(db, ai, ws, batch.map((g) => g.a), nowMs, log, { google, aiRoom: p.aiRoom, aiSinceMs: sinceMs });
+        const out = await titleBatch(db, ai, ws, batch, nowMs, log, { google, aiRoom: p.aiRoom, aiSinceMs: sinceMs });
         calls++; googled += out.google;
-        const oldPatches: { r: Row; patch: Row }[] = [], triedIds: string[] = [];
-        for (const [k, g] of batch.entries()) {
+        const triedIds: string[] = [];
+        for (const [k, a] of batch.entries()) {
           const ko = out.got.get(k + 1), sum = out.sums.get(k + 1), said = out.answered.has(k + 1), asked = out.sumAsked.has(k + 1);
-          const ap = titlePatch(g.a, ko, sum, said, nowIso, asked);
-          if (ap.patch) await patchArticle(db, log, g.a.id, ap.patch, `&${titleGuard(g.a)}`);
-          else if (ap.tried) triedIds.push(String(g.a.id));
-          // 옛 줄에는 공용 기사에 들어간(또는 이미 있던) 값을 적는다.
-          const koAll = ko ?? (typeof g.a.title_ko === "string" ? g.a.title_ko : undefined);
-          for (const r of g.olds) {
-            const op = titlePatch(r, koAll, sum, said, nowIso, asked);
-            if (op.patch) oldPatches.push({ r, patch: op.patch });
-            else if (op.tried) await db.send("PATCH", `app_news_items?id=eq.${r.id}&workspace_id=eq.${r.workspace_id}`, { title_tried_at: nowIso }, "return=minimal");
-          }
+          const ap = titlePatch(a, ko, sum, said, nowIso, asked);
+          if (ap.patch) await patchArticle(db, log, a.id, ap.patch, `&${titleGuard(a)}`);
+          else if (ap.tried) triedIds.push(String(a.id));
         }
-        await patchOldTitles(db, oldPatches);
         if (triedIds.length) {
           try { await db.send("PATCH", `app_news_articles?id=in.(${triedIds.join(",")})`, { title_tried_at: nowIso }, "return=minimal"); } catch { log("shared_write_failed"); }
         }
@@ -1456,31 +1209,7 @@ async function runTitles(db: Db, ai: AiDeps, nowMs: number, startMs: number, clo
       }
     }
   }
-  // 공용 기사가 없는 옛 줄(옮기기 사이에 옛 표에만 들어온 줄): 예전처럼 작업공간마다.
-  for (const [ws, all] of byWs) {
-    const list = all.filter(todo);
-    if (!list.length) continue;
-    if (clock() - startMs > RUN_BUDGET_MS) { deferred += list.length; continue; }
-    const today = (await db.get(`app_news_items?workspace_id=eq.${ws}&translated_at=gte.${encodeURIComponent(dayStart)}&select=id&limit=${cap.daily + 1}`)).length;
-    const p = await plan(ws, today, list.length);
-    if (!p) { deferred += list.length; continue; }
-    const batch = list.slice(0, p.take);
-    deferred += list.length - batch.length;
-    const out = await titleBatch(db, ai, ws, batch, nowMs, log, { google, aiRoom: p.aiRoom, aiSinceMs: sinceMs });
-    calls++; googled += out.google;
-    const patches: { r: Row; patch: Row }[] = [], triedIds: string[] = [];
-    for (const [k, r] of batch.entries()) {
-      const p2 = titlePatch(r, out.got.get(k + 1), out.sums.get(k + 1), out.answered.has(k + 1), nowIso, out.sumAsked.has(k + 1));
-      if (p2.patch) patches.push({ r, patch: p2.patch }); else if (p2.tried) triedIds.push(String(r.id));
-    }
-    await patchOldTitles(db, patches);
-    done += patches.length;
-    // 아무것도 못 받은 줄은 시도 시각만 한 번에 적는다(번역 칸은 건드리지 않음).
-    if (triedIds.length) {
-      await db.send("PATCH", `app_news_items?workspace_id=eq.${ws}&id=in.(${triedIds.join(",")})`, { title_tried_at: nowIso }, "return=minimal");
-    }
-  }
-  log("titles_done", { done, deferred, calls, google: googled, copied: copies.length });
+  log("titles_done", { done, deferred, calls, google: googled });
   return { ok: true, step: "titles", done, deferred };
 }
 
@@ -1529,7 +1258,7 @@ async function authorizeUser(sb: string, key: string, jwt: string, doFetch: type
   if (members.length !== 1 || typeof members[0].workspace_id !== "string") throw new Fail(403, "FORBIDDEN");
   return { userId: user.id, workspaceId: members[0].workspace_id };
 }
-// 하루 한도 넘었으면 429(세지는 않음). 열기(open)는 이것만 보고, 실제로 읽었을 때 fillItems가 센다(S69-72).
+// 하루 한도 넘었으면 429(세지는 않음). 열기(open)는 이것만 보고, 실제로 읽었을 때 fillArticle이 센다(S69-72).
 async function checkDaily(db: Db, ws: string, field: DayField, limit: number, nowMs: number) {
   const cur = await dayRow(db, ws, kstDay(nowMs));
   if (num(cur?.[field]) >= limit) throw new Fail(429, "DAILY_LIMIT");
@@ -1538,7 +1267,7 @@ async function useDaily(db: Db, ws: string, field: DayField, limit: number, nowM
   await checkDaily(db, ws, field, limit, nowMs);
   await addDay(db, ws, kstDay(nowMs), { [field]: 1 }, nowMs);
 }
-// NEWS-모두에게열기 E3: 화면은 공용 기사 id(옮기는 동안 옛 줄 id도)를 보낸다. 공용 기사는 그 사람 로그인(RLS)으로 읽는다(_shared/shared-article.ts —
+// NEWS-모두에게열기 E3: 화면은 공용 기사 id(노트·밑줄에 남은 옛 id도 — 지도 함수가 바꿈)를 보낸다. 공용 기사는 그 사람 로그인(RLS)으로 읽는다(_shared/shared-article.ts —
 // 가입자·차단 명단 아님·채널 스크랩 줄은 운영자만). 못 읽으면 없는 기사와 같다(404).
 async function ownArticle(reads: UserReads, id: unknown): Promise<Row> {
   if (typeof id !== "string" || !UUID.test(id)) throw new Fail(400, "INVALID_BODY");
@@ -1547,23 +1276,6 @@ async function ownArticle(reads: UserReads, id: unknown): Promise<Row> {
   if (!row || typeof row.url_key !== "string" || !row.url_key) throw new Fail(404, "NOT_FOUND");
   return row;
 }
-// 옮기는 동안: 누른 사람 작업공간의 같은 주소 옛 줄(있으면). 그 줄에도 같은 결과를 적어 옛 표를 읽는 서버 일이 그대로 돌게 한다. 다른 작업공간 줄은 읽지 않는다.
-const OLD_SELECT = "id,workspace_id,lane,url,url_key,source_key,title,lang,publisher,published_at,summary,body,body_kind,title_ko,body_ko,translated_at,state";
-async function ownOldRows(db: Db, ws: string, art: Row): Promise<Row[]> {
-  const rows = await db.get(`app_news_items?workspace_id=eq.${ws}&url_key=eq.${encodeURIComponent(String(art.url_key))}&select=${OLD_SELECT}&limit=5`);
-  return rows.filter((r) => typeof r.id === "string" && UUID.test(r.id) && String(r.workspace_id) === ws);
-}
-// 옮기는 동안: 공용 기사의 번역을 내 작업공간 옛 줄에도(본문이 같고 본문 번역이 아직 없을 때만). 실패해도 공용 기사 결과는 그대로(로그만).
-async function copyTranslation(db: Db, log: FeedLog, ws: string, olds: Row[], art: Row, titleKo: unknown, bodyKo: unknown, nowIso: string) {
-  for (const o of olds) {
-    if ((typeof o.body_ko === "string" && o.body_ko) || (o.body ?? "") !== (art.body ?? "")) continue;
-    try {
-      await db.send("PATCH", `app_news_items?id=eq.${o.id}&workspace_id=eq.${ws}&body_ko=is.null`,
-        { title_ko: o.title_ko ?? titleKo ?? null, body_ko: bodyKo ?? null, translated_at: o.translated_at ?? art.translated_at ?? nowIso, updated_at: nowIso }, "return=minimal");
-    } catch { log("old_write_failed"); }
-  }
-}
-
 // ---- 주소로 보관(save_url, S62-22) -----------------------------------------------------------------------------------
 // 서버 함수 app_news_user_save(migration 20261115230000)와 같은 거절 목록 — 원문을 읽기 전에 먼저 막는다(DB 함수가 한 번 더 본다).
 const SAVE_REFUSED_HOST = /(^|\.)(t\.me|telegram\.org|telegram\.me|telegram\.dog|docs\.google\.com|drive\.google\.com|forms\.gle|forms\.google\.com|sites\.google\.com|meet\.google\.com|onedrive\.live\.com|1drv\.ms|sharepoint\.com|notion\.so|notion\.site|dropbox\.com|box\.com|bokdoong\.com|supabase\.co|supabase\.in|open\.kakao\.com|chat\.whatsapp\.com|discord\.gg|discord\.com|band\.us|zoom\.us|bit\.ly|tinyurl\.com|t\.co|goo\.gl|han\.gl|me2\.do|vo\.la|url\.kr|buly\.kr|ow\.ly|is\.gd|lrl\.kr|naver\.me|kko\.to|shorturl\.at|rb\.gy|cutt\.ly|localhost|local|internal|lan|home|corp)$/;
@@ -1667,10 +1379,10 @@ async function saveUrl(db: Db, readers: Readers, log: FeedLog, ws: string, raw: 
 //   다만 제목·원문 주소·본문(글 또는 사진)이 모두 빈 요청은 고칠 것이 없는 빈 기사라 400 EMPTY_ARTICLE. 길이·모양 검사는 그대로.
 // - url(S68-39 NEWS-직접넣기원문주소, 선택): 원문 주소를 바로잡는다. 주소로 보관(save_url)과 같은 규칙(saveTarget — http는 https로, 거절 목록·추적 값 떼기,
 //   2000자까지)만 받고, 바깥 사이트는 읽지 않는다. 지금 주소와 같으면 그대로. 다른 공용 기사가 이미 그 주소면 409 URL_TAKEN(합치지 않음).
-//   바뀌면 공용 기사 url·url_key + 이 작업공간의 같은 기사 옛 줄 주소만 고친다(다른 작업공간 줄은 읽지도 고치지도 않는다).
+//   바뀌면 공용 기사 url·url_key를 고친다.
 //   읽을 거리 줄(app_reading_items)은 서비스 역할 권한이 없는 표라 건드리지 않는다 — 그 줄의 주소 사본은 보관한 때 주소 그대로 남는다.
 // - 운영자 기능 키(outside) 작업공간만(위 newsAllowed). 기사는 누른 사람 로그인으로 읽히는 공용 기사만(ownArticle, 못 읽으면 404).
-// - 바깥 사이트를 읽지 않고 AI도 부르지 않는다. 쓰기는 서비스 역할: 공용 기사 한 줄 + 본문 블록(rule manual@1) + 이 작업공간 같은 주소 옛 줄.
+// - 바깥 사이트를 읽지 않고 AI도 부르지 않는다. 쓰기는 서비스 역할: 공용 기사 한 줄 + 본문 블록(rule manual@1).
 // - 본문·제목이 바뀌면 옛 번역·수집 요약과 이 작업공간의 '자세히'(요약·시사점) 저장본을 지워 새 재료로 다시 만들게 한다.
 export const HAND_RULE = "manual@1";
 export const HAND_LIMITS = Object.freeze({ title: 300, publisher: 60, author: 80, body: 50000, blocks: 400, url: SAVE_URL_MAX });
@@ -1791,12 +1503,11 @@ export function parseHandFill(b: Row, nowMs: number): HandInput {
   if (!title && !url && !blocks?.length) throw new Fail(400, "EMPTY_ARTICLE");
   return { id: b.id.toLowerCase(), title: title || null, publisher, author, published_at: published, body, blocks, url };
 }
-// 손으로 넣은 값 → 한 줄 고칠 칸(공용 기사·옛 줄 같은 규칙). shared면 기자 이름·'직접 넣음' 시각 칸도(공용 기사에만 있음).
+// 손으로 넣은 값 → 공용 기사 한 줄 고칠 칸(기자 이름·'직접 넣음' 시각 칸 포함).
 // 빈 제목(null)은 지금 제목 그대로. 본문을 보냈으면(글·사진만·비움) 상태는 ok(손 본문) — 글자가 없으면 기사 글자 칸은 비운다(DB: 본문 글자 1자 이상 또는 null).
-export function handPatch(row: Row, v: HandInput, nowIso: string, shared: boolean): Row {
-  const patch: Row = { publisher: v.publisher, published_at: v.published_at, updated_at: nowIso };
+export function handPatch(row: Row, v: HandInput, nowIso: string): Row {
+  const patch: Row = { publisher: v.publisher, published_at: v.published_at, author: v.author, manual_at: nowIso, updated_at: nowIso };
   if (v.title) { patch.title = v.title; patch.title_key = titleKey(v.title); }
-  if (shared) { patch.author = v.author; patch.manual_at = nowIso; }
   if (v.url && v.url.key !== row.url_key) { patch.url = v.url.url; patch.url_key = v.url.key; }
   if (v.body) {
     const text = v.body.length ? v.body.join("\n") : null;
@@ -1819,7 +1530,6 @@ export function handBody(v: HandInput): Extracted {
 async function handFill(db: Db, reads: UserReads, log: FeedLog, ws: string, b: Row, nowMs: number) {
   const v = parseHandFill(b, nowMs);
   const art = await ownArticle(reads, v.id);
-  const olds = await ownOldRows(db, ws, art);
   const nowIso = new Date(nowMs).toISOString();
   // 원문 주소를 바꾸면: 그 주소의 다른 공용 기사가 있으면 쓰기 전에 409(두 기사를 합치지 않는다 — 그 주소로 다시 보관하면 그 기사가 열린다).
   const moving = !!v.url && v.url.key !== art.url_key;
@@ -1827,27 +1537,19 @@ async function handFill(db: Db, reads: UserReads, log: FeedLog, ws: string, b: R
     const taken = await db.get(`app_news_articles?url_key=eq.${encodeURIComponent(v.url!.key)}&select=id&limit=2`);
     if (taken.some((r) => String(r.id) !== String(art.id))) throw new Fail(409, "URL_TAKEN");
   }
-  // 본문 블록(글·사진)이 먼저, 그다음 공용 기사(어느 쪽이든 실패하면 503 — 화면은 '저장하지 못함'). 옛 줄·자세히 지우기는 따라 적기라 실패해도 로그만.
+  // 본문 블록(글·사진)이 먼저, 그다음 공용 기사(어느 쪽이든 실패하면 503 — 화면은 '저장하지 못함'). 자세히 지우기는 실패해도 로그만.
   // S68-40: 기사 줄이 '본문 있음(full)·손으로 넣음'으로 바뀐 뒤 블록 저장이 실패하면, 화면은 블록 줄 대신 기사 줄 글자(사진 없음)를 그리고
   // 다른 길은 읽힌 기사로 보아 다시 넣을 길이 꼬인다. 블록을 먼저 저장해 '기사 줄은 손 본문인데 블록은 옛것'인 때를 만들지 않는다.
   if (v.body) {
     const { workspace_id: _w, outside_post_id: _o, news_item_id: _n, ...body } = bodyRow(handBody(v), { workspace_id: "" }, nowIso);
     await db.send("POST", "app_news_article_bodies?on_conflict=article_id", { article_id: art.id, ...body, updated_at: nowIso }, "return=minimal,resolution=merge-duplicates");
   }
-  await db.send("PATCH", `app_news_articles?id=eq.${art.id}`, handPatch(art, v, nowIso, true), "return=minimal");
-  for (const o of olds) {
-    try {
-      await db.send("PATCH", `app_news_items?id=eq.${o.id}&workspace_id=eq.${ws}`, handPatch(o, v, nowIso, false), "return=minimal");
-      if (v.body) await saveNewsBody(db, log, { ...o, workspace_id: ws }, handBody(v), nowIso);
-    } catch { log("old_write_failed"); }
-  }
+  await db.send("PATCH", `app_news_articles?id=eq.${art.id}`, handPatch(art, v, nowIso), "return=minimal");
   try {
     await db.send("DELETE", `app_news_now_details?workspace_id=eq.${ws}&article_id=eq.${art.id}`, undefined, "return=minimal");
-    const oldIds = olds.map((o) => String(o.id)).filter((id) => UUID.test(id));
-    if (oldIds.length) await db.send("DELETE", `app_now_details?workspace_id=eq.${ws}&news_item_id=in.(${oldIds.join(",")})`, undefined, "return=minimal");
   } catch { log("detail_clear_failed"); }
   const paras = v.body?.length ?? 0;
-  log("hand_filled", { paras, olds: olds.length, moved: moving });
+  log("hand_filled", { paras, moved: moving });
   return { ok: true, status: "filled", id: String(art.id) };
 }
 
@@ -1952,15 +1654,11 @@ export function createNewsFeedHandler(deps: NewsFeedDeps) {
         if (step === "pending") return json(await runPending(db, readers, ai, nowMs, startMs, now, log));
         if (step === "titles") return json(await runTitles(db, ai, nowMs, startMs, now, log));
         if (step === "prune") {
-          // 지움 앞에 보충(NEWS-모두에게열기 E2): 지도에 빠진 옛 줄·공용 본문·사람별 읽음·자세히·반응을 새 표로(서버 전용 DB 함수, 여러 번 불러도 같음).
-          // 실패해도 지우기는 그대로 간다(로그에는 단계 코드만).
-          let refs: unknown = null;
-          try { refs = await db.rpcValue(REFS_SYNC_FN, { p_limit: REFS_SYNC_LIMIT }); } catch { log("refs_sync_failed"); }
           // 옛 기사 등급·받은 날 채우기(S63-12). 실패해도 지우기는 그대로.
           let ranks: { days: number; ranked: number; unranked: number } | null = null;
           try { ranks = await fillRanks(db, nowMs, startMs, now, log); } catch { log("rank_fill_failed"); }
           const removed = await db.rpcNumber("app_news_prune", { p_now: new Date(nowMs).toISOString(), p_limit: PRUNE_LIMIT });
-          return json({ ok: true, step: "prune", removed, refs: refsCounts(refs), ranks });
+          return json({ ok: true, step: "prune", removed, ranks });
         }
         throw new Fail(400, "UNKNOWN_STEP");
       }
@@ -1976,7 +1674,7 @@ export function createNewsFeedHandler(deps: NewsFeedDeps) {
       }
       if (action === "fill_now") {
         if (!exactKeys(b, [])) throw new Fail(400, "INVALID_BODY");
-        const pending = await db.get(`app_news_items?workspace_id=eq.${who.workspaceId}&state=eq.pending&lane=eq.channel&select=id&limit=1`);
+        const pending = await db.get(`app_news_articles?state=eq.pending&lane=eq.channel&select=id&limit=1`);
         if (!pending.length) return json({ ok: true, done: 0, status: "nothing" });
         await useDaily(db, who.workspaceId, "fill_n", FILL_DAILY, nowMs);
         const out = await runPending(db, readers, ai, nowMs, startMs, now, log, who.workspaceId, FILL_MAX);
@@ -2007,7 +1705,6 @@ export function createNewsFeedHandler(deps: NewsFeedDeps) {
         // S69-02: again(true만) — 글 보기 ⋯ [원문 다시 가져오기]. 이미 전문이 있는 글도 한 번 더 읽어, 더 긴 전문이면 바꾼다(아래).
         if (!exactKeys(b, ["id"]) && !(exactKeys(b, ["id", "again"]) && b.again === true)) throw new Fail(400, "INVALID_BODY");
         const art = await ownArticle(reads, b.id);
-        const olds = await ownOldRows(db, who.workspaceId, art);
         let betterThan: number | undefined;
         const shortHand = b.again === true && handShort(art);
         if (shortHand) {
@@ -2023,11 +1720,9 @@ export function createNewsFeedHandler(deps: NewsFeedDeps) {
           if (have?.rule === HAND_RULE) return json({ ok: true, status: "stored" });
           betterThan = have?.state === "ok" ? num(have.chars) : 0;
         } else if (art.body_kind === "full") {
-          // 이미 읽힌 공용 기사: 원문을 다시 읽지 않는다. 내 옛 줄이 아직 비었으면 옮겨 적기만(읽기·AI 없음).
-          const lag = olds.filter((o) => o.body_kind !== "full");
-          if (art.state === "ok" && lag.length) await copyArticle(db, log, art, lag, new Date(nowMs).toISOString());
-          // S63-11: 본문은 있는데 제목이 비었거나 아직 '읽기 전'인 공용 기사(옛 줄을 옮길 때 생긴 줄)는 내 옛 줄 제목·상태로 채운다(읽기·AI 없음).
-          const head = headPatch(art, olds, new Date(nowMs).toISOString());
+          // 이미 읽힌 공용 기사: 원문을 다시 읽지 않는다.
+          // S63-11: 본문은 있는데 아직 '읽기 전'인 공용 기사(옛 줄을 옮길 때 생긴 줄)는 상태만 바로잡는다(읽기·AI 없음).
+          const head = headPatch(art, new Date(nowMs).toISOString());
           if (head) await patchArticle(db, log, art.id, head);
           return json({ ok: true, status: head ? "titled" : "stored" });
         }
@@ -2044,22 +1739,17 @@ export function createNewsFeedHandler(deps: NewsFeedDeps) {
           reader = readers.page(source, true);
         }
         await checkDaily(db, who.workspaceId, "fetch_n", OPEN_DAILY, nowMs);
-        // 원문은 공용 기사 주소로 한 번만 읽는다(같은 주소의 내 옛 줄에만 같은 결과를 함께 적음).
-        const same = olds.filter((o) => String(o.url) === String(art.url));
-        const state = await fillItems(db, reader, ai, same, nowMs, { rule: ruleForItem(art) ?? openRule, article: art, chargeWs: who.workspaceId, countFetch: true, byPerson: true, betterThan, replaceHand: shortHand });
+        // 원문은 공용 기사 주소로 한 번만 읽는다.
+        const state = await fillArticle(db, reader, ai, art, nowMs, { rule: ruleForItem(art) ?? openRule, chargeWs: who.workspaceId, countFetch: true, byPerson: true, betterThan, replaceHand: shortHand });
         return json({ ok: true, status: state });
       }
       // translate: 외국어 기사만. 공용 기사에 본문 번역이 이미 있으면(또는 본문 없이 제목 번역이 있으면) 저장본(다시 부르지 않음, 하루 한도도 안 씀).
       if (!exactKeys(b, ["id"])) throw new Fail(400, "INVALID_BODY");
       const art = await ownArticle(reads, b.id);
-      const olds = await ownOldRows(db, who.workspaceId, art);
       const title = typeof art.title === "string" ? art.title : "";
       const text = typeof art.body === "string" ? art.body : "";
       const hadTitle = typeof art.title_ko === "string" && !!art.title_ko;
-      if (typeof art.body_ko === "string" && art.body_ko) {
-        await copyTranslation(db, log, who.workspaceId, olds, art, art.title_ko, art.body_ko, new Date(nowMs).toISOString());
-        return json({ ok: true, status: "stored" });
-      }
+      if (typeof art.body_ko === "string" && art.body_ko) return json({ ok: true, status: "stored" });
       if (!text && hadTitle) return json({ ok: true, status: "stored" });
       if (art.lang === "ko") throw new Fail(409, "NOT_FOREIGN");
       if (!title && !text) throw new Fail(409, "NOTHING_TO_TRANSLATE");
@@ -2088,7 +1778,6 @@ export function createNewsFeedHandler(deps: NewsFeedDeps) {
       const titleKo = hadTitle ? art.title_ko : tr.title_ko ?? null;
       await db.send("PATCH", `app_news_articles?id=eq.${art.id}&body_ko=is.null`,
         { title_ko: titleKo, body_ko: tr.body_ko, translated_at: art.translated_at ?? nowIso, updated_at: nowIso }, "return=minimal");
-      await copyTranslation(db, log, who.workspaceId, olds, art, titleKo, tr.body_ko, nowIso);
       return json({ ok: true, status: "translated", engine });
     } catch (e) {
       if (e instanceof Fail) {
