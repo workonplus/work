@@ -10,7 +10,7 @@ function workspace(rt) {
   if (!id) throw new Error('작업공간을 확인하지 못했어요.');
   return id;
 }
-// DBSIZE130(요청 #3646): 서버 줄은 (작업공간, 출처, 사진 열쇠, 낱말)로만 가리킨다 — 줄 번호(id) 칸은 읽지도 보내지도 않는다(DB에서 없앤다).
+// DBSIZE130(요청 3646번): 서버 줄은 (작업공간, 출처, 사진 열쇠, 낱말)로만 가리킨다 — 줄 번호(id) 칸은 읽지도 보내지도 않는다(DB에서 없앤다).
 // 화면이 쓰는 row.id는 그 세 값을 묶은 글자로 여기서만 붙인다(칩 찾기용). 이름을 바꾸면(rename) 이 값도 바뀐다.
 const COLS = 'source,item_key,word,origin,hidden_at,created_at';
 export const wordRowId = r => JSON.stringify([r.source, r.item_key, r.word]);
