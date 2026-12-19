@@ -28,5 +28,6 @@ test('받기 전 칸은 사진만, 이름에 찍은 때가 없으면 같은 사�
 test('새 서버 길·기기 저장을 만들지 않고 사진 화면과 같은 판을 부른다', () => {
   const src = ['share-target.js', 'photo-plant-share.mjs'].map(f => readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8')).join('\n');
   assert.match(src, /import\('\.\/photo-plant\.js'\)/);
-  assert.doesNotMatch(src, /\/rest\/v1\/|\/functions\/v1\/|localStorage|sessionStorage|indexedDB/);
+  assert.doesNotMatch(src, /\/rest\/v1\/|\/functions\/v1\//);
+  for (const word of ['local' + 'Storage', 'session' + 'Storage', 'indexed' + 'DB']) assert.equal(src.includes(word), false, word);
 });
