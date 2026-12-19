@@ -78,6 +78,7 @@ for (const [view, file, ready] of [
   ['feedback', 'feedback-inbox.js', '__KPTU_FEEDBACK_READY__'],
   ['signups', 'signups-view.js', '__KPTU_SIGNUPS_READY__'],
   ['whatsnew', 'update-news-ui.js', '__KPTU_WHATSNEW_READY__'],
+  ['review', 'review-report.js', '__KPTU_REVIEW_READY__'],
 ]) {
   test(`DEBT-RENDER ① ${view}: 첫 읽기는 모듈을 불러올 때 시작해 약속(${ready})으로 두고, 불러오기가 그 약속을 기다린다`, () => {
     assert.ok(loader.includes(`await screen('./${file}','${ready}')`), `${view} loader가 screen()을 쓰지 않음`);

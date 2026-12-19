@@ -194,56 +194,37 @@ test('달: 달력 그대로 1일~말일 · 주 묶음은 달 경계에서 자른
   assert.equal(M.reviewPeriod('week', '2026-12-19').kind, 'week'); assert.equal(M.shiftReviewPeriod('month', m.from, 1).kind, 'month');
 });
 
-test('줄기: 같은 사업·조직·회의 이름이 서로 다른 두 날 이상 → \'처음 → … → 마지막\' 한 줄, 하루에 여러 번·비슷한 이름은 묶지 않음, 주 5·달 8줄기까지', () => {
-  const tl = M.buildTimeline(monthMat(), '2026-12-01', {days:31});
+test('줄기: 같은 사업·조직·회의 이름이 서로 다른 두 날 이상 → \'처음 → … → 마지막\' 한 줄, 하루에 여러 번·비슷한 이름은 묶지 않음, 주 5줄기까지', () => {
+  // 한 주 안으로 옮긴 같은 자료: 12/6(일)~12/12(토)
+  const mat = {...monthMat(), events:[{id:'m1', calendarId:'c', title:'주간 회의', start:'2026-12-07T05:00:00Z', end:'2026-12-07T06:00:00Z'}, {id:'m2', calendarId:'c', title:'주간 회의', start:'2026-12-11T05:00:00Z', end:'2026-12-11T06:00:00Z'}, {id:'m3', calendarId:'c', title:'외부 협의', start:'2026-12-08T05:00:00Z', end:'2026-12-08T06:00:00Z'}], meetings:[],
+    orgs:[{id:'o1', org:'가상지부', at:'2026-12-08T05:00:00Z', text:'상반기 계획 공유'}, {id:'o2', org:'가상지부', at:'2026-12-12T05:00:00Z', text:'계획 확정'}],
+    projects:monthMat().projects.map(x => ({...x, day:{p1:'2026-12-06', p3:'2026-12-12'}[x.id] || x.day}))};
+  const tl = M.buildTimeline(mat, '2026-12-06');
   const by = Object.fromEntries(tl.flows.map(f => [f.name, f]));
   assert.deepEqual(tl.flows.map(f => f.name), ['A사업', '주간 회의', '가상지부'], '많이 나온 것 먼저(같은 수는 먼저 나온 날 순)');
   assert.equal(by['A사업'].n, 3);
-  assert.equal(by['A사업'].text, '12/2 착수 → … → 12/23 마무리', '셋 이상이면 가운데는 …');
-  assert.equal(by['주간 회의'].text, '12/7 → … → 12/21', '이름이 같은 일정은 날짜만');
-  assert.equal(by['가상지부'].text, '12/1 상반기 계획 공유 → 12/22 계획 확정', '둘이면 …없이');
+  assert.equal(by['A사업'].text, '12/6 착수 → … → 12/12 마무리', '셋 이상이면 가운데는 …');
+  assert.equal(by['주간 회의'].text, '12/7 → 12/11', '이름이 같은 일정은 날짜만');
+  assert.equal(by['가상지부'].text, '12/8 상반기 계획 공유 → 12/12 계획 확정', '둘이면 …없이');
   assert.ok(!by['B사업'], '같은 날 두 번은 한 줄기가 아님');
   assert.ok(!by['외부 협의'] && !by['A 사업 비슷'], '한 번 나온 것·비슷한 이름은 묶지 않음');
-  // 주: 5줄기 상한 · 달: 8줄기 상한
+  // 5줄기 상한
   const many = n => ({projects:Array.from({length:n * 2}, (_, i) => ({id:`x${i}`, project:`사업${Math.floor(i / 2)}`, day:i % 2 ? '2026-12-08' : '2026-12-07', text:'가'}))});
   assert.equal(M.buildTimeline(many(9), '2026-12-06').flows.length, M.FLOW_MAX_WEEK);
-  assert.equal(M.buildTimeline(many(12), '2026-12-06', {days:28}).flows.length, M.FLOW_MAX_MONTH);
   assert.deepEqual(M.buildTimeline({}, '2026-12-06').flows, []);
-  assert.deepEqual([M.FLOW_MAX_WEEK, M.FLOW_MAX_MONTH], [5, 8]);
+  assert.equal(M.FLOW_MAX_WEEK, 5);
 });
 
-test('달 본문: 흐름 → 주 묶음 머리(달 경계에서 자른 날짜) 아래 기록 있는 날만 · 기록 없는 주는 한 줄로 줄임 · 끝에 \'내가 덧붙인 것\' · 표시는 kind month', () => {
-  const month = M.reviewMonth('2026-12-19');
-  const r = M.rebuildReview({period:month, materials:monthMat(), today:'2027-01-01', now:new Date('2027-01-01T00:00:00Z')});
-  const t = text2(r), at = s => t.indexOf(s);
-  assert.equal(t[0], M.FLOW_HEAD);
-  assert.ok(t.includes('⇢ A사업 3번 · 12/2 착수 → … → 12/23 마무리'));
-  assert.ok(t.includes('⇢ 가상지부 2번 · 12/1 상반기 계획 공유 → 12/22 계획 확정'));
-  assert.ok(at('12/1–12/5') > at('⇢ 가상지부 2번 · 12/1 상반기 계획 공유 → 12/22 계획 확정') && at('12/1–12/5') < at('12/1 화') && at('12/1 화') < at('12/6–12/12'), '주 묶음 머리 → 그 주 날들 → 다음 주 머리');
-  assert.ok(!t.some(s => s.startsWith('11/30') || s.startsWith('11/29')), '앞달 날짜는 없음');
-  assert.ok(!t.some(s => /^\d+\/\d+ [일월화수목금토]/.test(s) && s.includes(M.REVIEW_EMPTY_DAY)), '달은 빈 날 줄을 늘어놓지 않음');
-  assert.deepEqual(t.slice(-2), [M.REVIEW_MINE, '']);
-  assert.deepEqual([r.meta.kind, r.meta.from, r.meta.to, r.meta.final], ['month', '2026-12-01', '2026-12-31', true]);
-  assert.ok(r.meta.blocks.some(b => b[0] === 'flow') && r.meta.blocks.some(b => b[0] === 'w:2026-12-13') && r.meta.blocks.some(b => b[0] === 'd:2026-12-01'));
-  assert.deepEqual(r.meta.counts, {events:4, records:8, diaryDays:1, photos:8});
-  // 기록 없는 주가 잇달아 나오면 한 줄로
-  const sparse = M.rebuildReview({period:month, materials:{projects:[{id:'p', project:'A사업', day:'2026-12-03', text:'착수'}]}, today:'2027-01-01'});
-  const ts = text2(sparse);
-  assert.ok(ts.includes(`12/6–12/31 · ${M.REVIEW_EMPTY_DAY}`), '이어진 빈 주는 한 줄');
-  assert.equal(ts.filter(s => s.includes(M.REVIEW_EMPTY_DAY)).length, 1);
-  const none = M.rebuildReview({period:month, materials:{}, today:'2027-01-01'});
-  assert.ok(text2(none).includes(`12/1–12/31 · ${M.REVIEW_EMPTY_DAY}`));
-  // 표시 검사: 달은 1일~말일만
+test('달 표시 검사: 달은 1일~말일만(보고서 화면이 같은 칸에 저장)', () => {
   assert.equal(M.buildReviewMeta({kind:'month', from:'2026-12-06', to:'2026-12-31'}), null);
   assert.equal(M.buildReviewMeta({kind:'month', from:'2026-11-29', to:'2026-12-26'}), null, '옛 토요일 기준은 거절');
   assert.equal(M.buildReviewMeta({kind:'month', from:'2026-12-01', to:'2026-12-19'}), null);
   assert.equal(M.buildReviewMeta({kind:'month', from:'2026-12-01', to:'2026-12-31'}).kind, 'month');
-  assert.equal(M.buildReviewMeta({kind:'month', from:'2026-12-01', to:'2026-12-31', blocks:[['flow', 'abcdef01234567'], ['w:2026-12-06', 'abcdef01234567'], ['w:x', 'abcdef01234567']]}).blocks.length, 2);
-  assert.deepEqual(M.buildReviewMeta({kind:'month', from:'2026-12-01', to:'2026-12-31', photos:{'2026-11-30':4, '2026-12-05':3}}).photos, {'2026-12-05':3}, '달 밖 날짜 사진은 세지 않음');
+  assert.equal(M.buildReviewMeta({kind:'month', from:'2026-12-01', to:'2026-12-31', blocks:[['flow', 'abcdef01234567'], ['w:2026-12-06', 'abcdef01234567'], ['rep', 'abcdef01234567'], ['w:x', 'abcdef01234567']]}).blocks.length, 3, '옛 나열 노트의 지문도 읽는다');
 });
 
-test('지금까지: 안 끝난 주·달은 굳히지 않고, 끝난 뒤 다시 만들 때 굳히며 사람이 쓴 글은 그대로 · 달도 같음', () => {
-  for (const kind of ['week', 'month']) {
+test('지금까지: 안 끝난 주는 굳히지 않고, 끝난 뒤 다시 만들 때 굳히며 사람이 쓴 글은 그대로', () => {
+  for (const kind of ['week']) {
     const period = M.reviewPeriod(kind, '2026-12-09');
     const live = M.rebuildReview({period, materials:monthMat(), today:'2026-12-09', now:new Date('2026-12-09T03:00:00Z')});
     assert.equal(live.meta.final, false, `${kind}: 끝나기 전엔 굳히지 않음`);
@@ -266,30 +247,16 @@ test('지금까지: 안 끝난 주·달은 굳히지 않고, 끝난 뒤 다시 �
   }
 });
 
-test('달 제안: 지난 한 달 안의 날까지 · 5개까지 · 오늘 뺌 · 그만 보기 뺌', () => {
-  const tl = M.buildTimeline({...monthMat(), photos:{'2026-12-05':9, '2026-12-12':9, '2026-12-13':9}}, '2026-12-01', {days:31});
-  const s = M.reviewSuggests(tl, {today:'2026-12-27', forget:2, back:M.MONTH_SUGGEST_BACK_DAYS});
-  assert.equal(s.length, M.SUGGEST_MAX);
-  assert.ok(s.every(x => x.day < '2026-12-27'));
-  assert.equal(M.reviewSuggests(tl, {today:'2026-12-27', forget:0}).filter(x => x.day < '2026-12-13').length, 0, '주 기준(14일)이면 더 먼 날은 안 권함');
-  assert.ok(M.reviewSuggests(tl, {today:'2026-12-27', forget:0, back:31}).some(x => x.day < '2026-12-13'), '달은 31일까지');
-  assert.ok(!M.reviewSuggests(tl, {today:'2026-12-27', forget:2, back:31, dismissed:[s[0].key]}).some(x => x.key === s[0].key));
-  assert.equal(M.MONTH_SUGGEST_BACK_DAYS, 31);
-});
-
-test('화면 연결(2단계): [주|달] 전환·주 묶음·지금까지 칸, 하루 기록 화면 [돌아보기], 달 읽기는 큰 쪽·굳힌 주 노트 재사용, 달 홈 한 줄', () => {
-  const panel = readFileSync(new URL('../app/my-review-panel.js', import.meta.url), 'utf8');
-  assert.match(panel, /data-mr-unit="week"/); assert.match(panel, /data-mr-unit="month"/); assert.match(panel, /data-mr-weeks/); assert.match(panel, /data-mr-live/);
-  assert.match(panel, /굳히는 중/);
-  const data = readFileSync(new URL('../app/my-review-data.js', import.meta.url), 'utf8');
-  assert.match(data, /size = period\.kind === 'month' \? 500 : 100/, '달은 한 번에 큰 쪽');
-  assert.match(data, /d >= period\.from && d <= period\.to/, '굳힌 주 노트의 사진 수는 그 달 날짜만 센다');
-  assert.match(data, /metadata->review->>final=eq\.true/, '굳힌 주 노트가 적은 사진 수를 먼저 씀');
-  assert.doesNotMatch(data, /readWeekCalls|app_feed_items|telegram|app_ledger|family/);
-  const diary = readFileSync(new URL('../app/diary.js', import.meta.url), 'utf8');
+test('화면 연결(2단계): [주|달] 전환, 지금까지 칸, 하루 기록 화면 [돌아보기], 달은 노트가 아니라 보고서 화면', () => {
+  const read = f => readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8');
+  const panel = read('my-review-panel.js');
+  assert.match(panel, /data-mr-unit="week"/); assert.match(panel, /data-mr-unit="month"/); assert.match(panel, /data-mr-live/); assert.match(panel, /굳히는 중/);
+  assert.match(panel, /openReview\('month'/);
+  const data = read('my-review-data.js');
+  assert.doesNotMatch(data, /readWeekCalls|app_feed_items|telegram|app_ledger|family/); assert.doesNotMatch(data, /ensureMonthNote/);
+  const diary = read('diary.js');
   assert.match(diary, /data-diary-review/); assert.match(diary, /ensureWeekNote\(day, rt\)/);
-  const journal = readFileSync(new URL('../app/journal.js', import.meta.url), 'utf8');
-  assert.match(journal, /reviewMonthLineDay\(today\)/); assert.match(journal, /lastMonthOf\(today\)/);
-  const jd = readFileSync(new URL('../app/journal-data.js', import.meta.url), 'utf8');
-  assert.match(jd, /readWeekMeetings\(start, rt = window\.KPTURuntime, \{days = 7, size = PAGE\}/, '주 읽기는 기본값 그대로(7일·100)');
+  const journal = read('journal.js');
+  assert.match(journal, /reviewMonthLineDay\(today\)/); assert.match(journal, /openReview\('month', period\.from, rt\)/);
+  assert.match(read('basket-notes.js'), /if \(openReportOf\(id\)\) return;/);
 });

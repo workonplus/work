@@ -151,7 +151,7 @@ async function runWordOpsNow(ops, {undo = null, saved = true} = {}) {
       const row = await applyWordOp(s.rt, item, op);
       if (op.op === 'hide') w.rows = w.rows.map(r => (r.id === op.id ? {...r, hidden_at: new Date().toISOString()} : r));
       else if (op.op === 'delete') w.rows = w.rows.filter(r => r.id !== op.id);
-      else if (row) w.rows = [...w.rows.filter(r => r.id !== row.id), row];
+      else if (row) w.rows = [...w.rows.filter(r => r.id !== row.id && r.id !== op.id), row]; // 이름을 바꾸면 줄 id도 바뀐다
     }
   } catch {
     w.rows = before;
