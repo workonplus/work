@@ -57,3 +57,13 @@ for(const width of [412,870,1280]){
   expect(errors).toEqual([]);
  });
 }
+
+// 요청 #4814(2026-12-20): 입력칸 글에 날짜가 있으면 [+] 창이 그 날짜로 뜬다.
+for(const width of [412,1280])test(`[+]: 글 속 날짜가 기한 칸에 ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:844});await openHome(page);await go(page,'tasks');
+ const q=page.locator('#tasksView .home-quick[data-home-quick]');
+ await q.locator('[data-quick-input]').fill('10월 13일까지 가상 보고서');await q.locator('[data-quick-detail]').click();
+ await expect(page.locator('#eventModalTitle')).toHaveText('할 일 등록');
+ await expect(page.locator('#eventTitle')).toHaveValue('10월 13일까지 가상 보고서');
+ await expect(page.locator('#eventStartDate')).toHaveValue('2026-10-13');
+});

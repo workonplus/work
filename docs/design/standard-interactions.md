@@ -517,3 +517,13 @@ W2 화면별 칸(2026-11-26, S70-65 — 결정 장부 W2 — 왼쪽으로 밀었
 | HV4-1 | 적을 칸(숫자·시간·메모)이 있는 체크는 **적은 값이 곧 기록**(2026-12-18 사용자 요청 #4707 숫자 칸, #4732 시간·메모 칸): 달력 날짜·홈 칩을 누르면 바로 입력 칸(누른 것만으로 했음이 되지 않음), 저장하면 그날 기록됨, 적어 둔 칸을 모두 비워 저장하면 풀리고 알림 [되돌리기]. 기록 없는 날 빈 채 [저장]: 숫자 칸이 있으면 '숫자를 넣어 주세요.', 시간·메모만 있으면 **했음만 남김**(또 눌러도 그대로, 그때만 [저장] 옆 [했음 풀기]). 적을 칸이 없는 체크는 한 번 눌러 했음 ↔ 풀림. 범위 밖 숫자는 저장도 지우기도 하지 않는다. | `home-repeat-number-check.spec.mjs`, `home-repeat-entry-check.spec.mjs`(412·1280) | `repeat-model.mjs` `isEntryCheck`·`isNumberCheck`, `home-repeat.js` `saveField` |
 | HV4-2 | 홈 습관 줄의 **한 줄 칸(체크·거리)은 누른 이름 바로 아래**에 열린다(2026-12-18 사용자 요청 #4732): 첫 입력 칸 가운데 = 누른 칩 가운데, 화면 밖으로 나가면 안쪽으로 민다(줄을 옆으로 넘긴 상태도 같음). 자리는 열 때 한 번 정하고 저장해도 움직이지 않는다(폭이 바뀔 때만 다시 잼). 이름 글자는 되풀이하지 않고 화면 읽기용 이름만 둔다(지난 날이면 날짜 글자). 식사처럼 여러 줄인 칸은 전체 폭. | `home-repeat-entry-check.spec.mjs`(344·412·884·1280) | `home-repeat.js` `placeField` |
 | HV5 | 세부 [수정] = 습관별 설정 화면(이름 · 적는 것 · 식사 하루 목표 4칸(단백질 '이상') · 주 n회 − + · 걸음 하루 목표 · 독서 매일/주 몇 번 · [휴지통으로] [취소] [저장]). 저장은 표 고치기 한 번(모양은 바꾸지 않음), 저장·취소 뒤 세부로. 범위 밖 값은 저장하지 않고 화면 안 한 줄. | `home-repeat-cards.spec.mjs` '설정', `home-repeat-meal-photo.spec.mjs` 하루 목표, `home-repeat-shape.spec.mjs`, `home-repeat-trash.spec.mjs` | `habit-view.mjs` `editHtml`·`editValue`, `repeat-model.mjs` `trackDraft` |
+
+## 24. 글 속 날짜로 창 열기 (DT)
+
+2026-12-20 사용자 결정(요청 #4814): 글을 일정·할 일로 보낼 때 글에 날짜가 있으면 그 날짜가 골라진 채 창이 뜬다. 옛 '날짜는 바꾸지 않고 말한 때 글로만 메모에 둔다'(FAMILY-잊지말기)를 대신한다.
+
+| ID | 기대 동작 | 시험 방법 | 공용 부품 |
+| --- | --- | --- | --- |
+| DT1 | 일정 창: 날짜만 있으면 그날 + 종일, 시각이 있으면 그 시각부터 1시간(끝 시각이 있으면 그때까지), 기간이면 종료 날짜까지. 처음부터 그 날짜로 그리고 저장은 사람이 누른다. 날짜가 없으면 지금 시각. | `date-prefill.spec.mjs` | `when-in-text.mjs` `whenInText` → `KPTUEventCreate.open({when})` |
+| DT2 | 할 일: 서버가 준 기한·사람이 고른 기한 → 글 속 날짜 → 지금 규칙(오늘, 노트 체크 줄은 기한 없음). | `date-prefill`·`basket-manual-link`·`share-note-task`·`ui-task-quick-detail`·`task-due-today-all`·`meeting-entry`·`note-evernote` spec | `dueInText` |
+| DT3 | 헷갈리면 고르지 않는다(비율·금액·번호·'3.8 대회'·'쯤'·'매주'·지난 일). 연도가 없으면 그 말이 나온 날부터 가장 가까운 날, 오늘보다 앞선 날은 쓰지 않는다. | `tests/when-in-text.test.mjs` | `when-in-text.mjs` 한 곳 |
