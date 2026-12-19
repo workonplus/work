@@ -2,5 +2,5 @@
 select 'policy' as kind, policyname as name, cmd || ' ' || roles::text as definition from pg_policies where schemaname = 'public' and tablename = 'app_outside_sentences'
 union all select 'grants', 'app_outside_sentences', coalesce(relacl::text, 'default') from pg_class where oid = 'public.app_outside_sentences'::regclass
 union all select 'constraint', conname::text, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'public.app_outside_sentences'::regclass
-union all select 'history', version, name from supabase_migrations.schema_migrations where version = '20261220010000'
+union all select 'history', version, name from supabase_migrations.schema_migrations where version = '20261220014500'
 order by 1, 2;

@@ -6,7 +6,7 @@
 -- expect: table MB = 기록
 -- expect: database size MB = 기록
 -- expect: policies and grants hash = 기록
-select 'migration recorded' as item, case when (select count(*) from supabase_migrations.schema_migrations where version = '20261220010000' and name = 'outside_old_sentences_empty') = 1 then '예' else '아니오' end as value
+select 'migration recorded' as item, case when (select count(*) from supabase_migrations.schema_migrations where version = '20261220014500' and name = 'outside_old_sentences_empty') = 1 then '예' else '아니오' end as value
 union all select 'rls kept', case when (select relrowsecurity from pg_class where oid = 'public.app_outside_sentences'::regclass) then '예' else '아니오' end
 union all select 'old rows', (select count(*) from public.app_outside_sentences)::text
 union all select 'shared rows', (select count(*) from public.app_outside_article_sentences)::text

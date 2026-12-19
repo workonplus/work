@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic.
-// DBSIZE130C ①(20261220010000_outside_old_sentences_empty, 요청 #3646, SQL Editor 전용): 옛 사회운동 문장 표만 비움.
+// DBSIZE130C ①(20261220014500_outside_old_sentences_empty, 요청 #3646, SQL Editor 전용): 옛 사회운동 문장 표만 비움.
 // - 공용 문장에 똑같은 줄이 없으면(글자 다름·차례 없음·공용 글 없음) 멈추고 아무것도 안 바뀜. 지도가 빠진 글은 같은 주소로 대조.
 // - 비운 뒤: 다른 표·정책·권한 그대로, 수집기(service_role)는 새 글 문장을 계속 넣을 수 있음. 두 번째 적용은 멈춤.
 // - 되돌리기: 공용 표에서 다시 채워 비우기 전과 똑같은 줄(그새 들어온 줄도 그대로).
@@ -15,7 +15,7 @@ import {trackPool,closePool} from './pg-close.mjs';
 import {OWNER,WS_A,WS_B} from './basket4-fixture.mjs';
 import {setupSteps} from './reading-one-store-fixture.mjs';
 import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
-const version='20261220010000',stem=version+'_outside_old_sentences_empty';
+const version='20261220014500',stem=version+'_outside_old_sentences_empty';
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];

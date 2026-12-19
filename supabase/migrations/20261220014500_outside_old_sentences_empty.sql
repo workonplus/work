@@ -6,7 +6,7 @@ begin;
 -- 표·칸·색인·정책·RLS·권한·외래 키는 그대로 둔다: 지금 배포된 수집기(outside-feed)는 새 글 문장을 이 표에도 계속 적는다(그 양은 작고, 다음 PR이 멈춘다).
 -- ★ SQL Editor(폰 경로 C) 전용 ★ truncate는 승인형 DB workflow가 거절한다(자동 백업 사본도 만들지 않는다 — 공용 표가 사본이다).
 -- 되돌리기: 짝 rollback이 공용 표에서 옛 글마다 다시 채운다.
--- 짝: docs/20261220010000_outside_old_sentences_empty.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
+-- 짝: docs/20261220014500_outside_old_sentences_empty.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '120s';
 
@@ -15,7 +15,7 @@ lock table public.app_outside_sentences in access exclusive mode;
 
 do $$
 begin
-  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261220010000')
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261220014500')
      or (select pg_catalog.count(*) from supabase_migrations.schema_migrations where version = '20261115150000' and name = 'outside_for_all') <> 1
      or exists (select 1 from pg_catalog.pg_constraint c where c.contype = 'f' and c.confrelid = 'public.app_outside_sentences'::regclass)
      or not exists (select 1 from pg_catalog.pg_class c where c.oid = 'public.app_outside_sentences'::regclass and c.relrowsecurity) then
@@ -44,5 +44,5 @@ begin
 end
 $$;
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261220010000', 'outside_old_sentences_empty', array['DBSIZE130C #3646: truncate public.app_outside_sentences after checking every row has an identical row in app_outside_article_sentences; tables, columns, policies, RLS and privileges unchanged']);
+values ('20261220014500', 'outside_old_sentences_empty', array['DBSIZE130C #3646: truncate public.app_outside_sentences after checking every row has an identical row in app_outside_article_sentences; tables, columns, policies, RLS and privileges unchanged']);
 commit;
