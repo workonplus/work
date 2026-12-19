@@ -23,10 +23,8 @@ const lockState = () => {
 const quiet = (p, empty) => Promise.resolve().then(p).catch(() => empty);
 
 const dayList = (from, to) => { const out = []; for (let d = from; d <= to; d = seoulDateKey(new Date(Date.parse(`${d}T00:00:00+09:00`) + 86400000))) out.push(d); return out; };
-const shiftDay = (d, n) => seoulDateKey(new Date(Date.parse(`${d}T00:00:00+09:00`) + n * 86400000));
 const metaOf = row => (row?.metadata && typeof row.metadata === 'object' ? row.metadata : {});
 // 사진 장수(날마다): 홈 '오늘 사진'과 같은 읽기·같은 고르기(별표·연속 촬영 하나) — 오늘 뒤 날은 읽지 않는다.
-// 달은 날마다 읽으면 요청이 너무 많아서, 이미 굳힌(끝난 뒤 한 번 만든) 주 노트가 적어 둔 날별 장수를 먼저 쓰고(요청 1번), 없는 주의 날만 읽는다(동시에 3일씩).
 async function readDayCounts(days, rt, out) {
   const [{readDayPhotos}, {rankDayPhotos}] = await Promise.all([import('./home-day-fill.js'), import('./home-day-photos-model.mjs')]);
   let at = 0;
@@ -43,16 +41,8 @@ async function readDayCounts(days, rt, out) {
 }
 async function readPhotos(period, rt, today) {
   if (!lockState().photos) return {};
-  const out = {}, known = new Set();
-  if (period.kind === 'month') {
-    const rows = await quiet(() => rt.api(`/rest/v1/app_notes?workspace_id=eq.${enc(ws(rt))}&kind=eq.note&metadata->review->>kind=eq.week&metadata->review->>final=eq.true&metadata->review->>from=gte.${shiftDay(period.from, -6)}&metadata->review->>from=lte.${period.to}&select=id,metadata&limit=10`), []);
-    for (const row of Array.isArray(rows) ? rows : []) {
-      const r = reviewOf(row); if (!r || r.kind !== 'week') continue;
-      for (const d of dayList(r.from, r.to)) if (d >= period.from && d <= period.to) known.add(d); // 그 달 날짜만(경계 주의 달 밖 날은 세지 않음)
-      for (const [d, n] of Object.entries(r.photos)) if (d >= period.from && d <= period.to) out[d] = n;
-    }
-  }
-  await readDayCounts(dayList(period.from, period.to).filter(d => d <= today && !known.has(d)), rt, out);
+  const out = {};
+  await readDayCounts(dayList(period.from, period.to).filter(d => d <= today), rt, out);
   return out;
 }
 async function readDiaryRange(period, rt) {
@@ -68,15 +58,15 @@ async function readForget(period, rt) {
   const rows = await rt.api(`/rest/v1/app_todo_candidates?workspace_id=eq.${enc(ws(rt))}&status=eq.open&created_at=gte.${enc(from)}&created_at=lt.${enc(to)}&select=id&limit=100`);
   return Array.isArray(rows) ? rows.length : 0;
 }
-// 한 주·한 달 재료(짧은 칸만). 읽기 하나가 실패해도 나머지로 만든다. 달은 한 번에 큰 쪽(500)으로, 일정은 달 전체를 한 번에 읽는다.
+// 한 주 재료(짧은 칸만). 읽기 하나가 실패해도 나머지로 만든다.
 export async function readReviewMaterials(period, rt = window.KPTURuntime, {today = seoulDateKey(new Date())} = {}) {
-  const start = period.from, days = period.kind === 'month' ? period.days : 7, size = period.kind === 'month' ? 500 : 100, opt = {days, size};
+  const start = period.from;
   // DAY-합치기(요청 4273): 옛 '오늘 한 일'(업무일지 줄)은 이제 그날 하루 기록 글의 줄이라 따로 읽지 않는다(하루 기록 줄로 들어감).
   const [events, meetings, orgs, projects, diary, forget, photos] = await Promise.all([
-    quiet(() => readWeekEvents(start, rt, opt), []),
-    quiet(() => readWeekMeetings(start, rt, opt), []),
-    quiet(() => readOrgUpdates(start, rt, opt), []),
-    quiet(() => readProjectUpdates(start, rt, opt), []),
+    quiet(() => readWeekEvents(start, rt), []),
+    quiet(() => readWeekMeetings(start, rt), []),
+    quiet(() => readOrgUpdates(start, rt), []),
+    quiet(() => readProjectUpdates(start, rt), []),
     quiet(() => readDiaryRange(period, rt), []),
     quiet(() => readForget(period, rt), 0),
     quiet(() => readPhotos(period, rt, today), {}),
@@ -125,7 +115,7 @@ const changed = () => Object.assign(new Error('노트가 그사이 바뀌었어�
 async function createReviewNote(week, built, rt) {
   const folder = await ensureReviewFolder(week, rt).catch(() => null);
   const metadata = {...(folder ? {folder_id:folder.id, folder:folder.name} : {}), review:built.meta};
-  const body = {workspace_id:ws(rt), kind:'note', title:week.title, raw_text:letters(built.doc), doc:built.doc, occurred_at:`${week.to}T${week.kind === 'month' ? '23' : '12'}:00:00+09:00`, metadata}; // 달 노트는 같은 날 끝나는 마지막 주 노트보다 위(새것 먼저)에 놓이게 늦은 시각
+  const body = {workspace_id:ws(rt), kind:'note', title:week.title, raw_text:letters(built.doc), doc:built.doc, occurred_at:`${week.to}T12:00:00+09:00`, metadata};
   const rows = await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body});
   const row = Array.isArray(rows) ? rows[0] : rows;
   if (!row?.id) throw new Error('돌아보기 노트를 만들지 못했어요.');
@@ -140,20 +130,18 @@ async function saveReviewNote(note, built, rt) {
   return rows[0];
 }
 
-// 한 주·한 달 돌아보기 노트를 맞춘다. 없으면 만들고, 있으면 다시 만든다(사람이 쓴 글은 그대로 — my-review-model mergeReview).
+// 한 주 돌아보기 노트를 맞춘다(달은 보고서 화면 review-report-data.js). 없으면 만들고, 있으면 다시 만든다(사람이 쓴 글은 그대로 — my-review-model mergeReview).
 // 아직 안 끝난 주·달도 '지금까지' 자료로 만든다(final 아님 → 열 때마다 새로 맞춤). 끝난 뒤 처음 열 때 한 번 다시 만들어 굳히고(final), 그 뒤는 force일 때만 다시 만든다.
 // → {note, made:'new'|'again'|'kept', week(period)}
-export async function ensureReviewNote(kind, day, rt = window.KPTURuntime, {force = false, today = seoulDateKey(new Date())} = {}) {
-  const period = reviewPeriod(kind, day);
-  const note = await findReviewNote(kind, period.from, rt);
+export async function ensureWeekNote(day, rt = window.KPTURuntime, {force = false, today = seoulDateKey(new Date())} = {}) {
+  const period = reviewPeriod('week', day);
+  const note = await findReviewNote('week', period.from, rt);
   if (note && !force && reviewOf(note).final) return {note, made:'kept', week:period, period};
   const materials = await readReviewMaterials(period, rt, {today});
   const built = rebuildReview({period, materials, old:note, today});
   if (!built.meta) throw new Error('돌아보기를 만들지 못했어요.');
   return note ? {note:await saveReviewNote(note, built, rt), made:'again', week:period, period} : {note:await createReviewNote(period, built, rt), made:'new', week:period, period};
 }
-export const ensureWeekNote = (day, rt, opts) => ensureReviewNote('week', day, rt, opts);
-export const ensureMonthNote = (day, rt, opts) => ensureReviewNote('month', day, rt, opts);
 
 // [×] 이 제안 이번 주 그만 보기 — 노트 표시(metadata.review.dismissed)에만 더한다. 본문·판(updated_at)은 그대로(고정·폴더 쓰기와 같음).
 export async function dismissSuggest(noteId, key, rt = window.KPTURuntime) {

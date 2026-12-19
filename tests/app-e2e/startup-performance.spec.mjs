@@ -101,7 +101,7 @@ test('requested route is resolved before view-specific feature loading', async (
   expect(source).not.toContain("if(requested&&requested!=='home')await loadFeatures()");
   expect(source).not.toContain("defer(()=>loadFeatures()");
   // HOME-업무일지홈: 홈 = 업무일지(home 불러오기가 journal.js), 옛 journal 이름은 별칭.
-  expect(viewLoader).toContain("const loaders={home,weekly,basket,calendar,tasks,diary,projects,library,meetings,team:organizations,hwp:hwpLab,profile,search,photos,calls,telegram,arsenal,habits:life,wardrobe:life,plants,recs,outside,files,updates,whatsnew,feedback,signups,blog,reading,lock,settings}"); // NAV-조직사업합침: 주간 보고(weekly)는 업무일지 칸을 함께 쓴다 // UIU3: 설정 화면(?view=settings)
+  expect(viewLoader).toContain("const loaders={home,weekly,basket,calendar,tasks,diary,projects,library,meetings,team:organizations,hwp:hwpLab,profile,search,photos,calls,telegram,arsenal,habits:life,wardrobe:life,plants,recs,outside,files,updates,whatsnew,review,feedback,signups,blog,reading,lock,settings}"); // NAV-조직사업합침: 주간 보고(weekly)는 업무일지 칸을 함께 쓴다 // UIU3: 설정 화면(?view=settings)
   expect(viewLoader).toContain("async function home(){ await module('./journal.js'); return {ok:true} }");
   expect(viewLoader).not.toContain("home-read.js");
 });
