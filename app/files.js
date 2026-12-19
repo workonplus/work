@@ -325,7 +325,7 @@ const JOB_POLL_MS = 2000;
 
 // ---------- 서버 ----------
 const rpc = (name, body) => rt().api(`/rest/v1/rpc/${name}`, {method: 'POST', body, singleFlight: false});
-const edge = (action, body = {}, options = {}) => rt().api(FN, {method: 'POST', body: {action, ...body}, singleFlight: false, timeoutMs: 30000, ...options});
+const edge = (action, body = {}) => rt().api(FN, {method: 'POST', body: {action, ...body}, singleFlight: false, timeoutMs: 30000});
 const codeOf = e => String(e?.message || (e?.status ? 'http_' + e.status : '') || '');
 // 그림·PDF·글 바이트(썸네일·원본·미리보기 PDF). 응답이 JSON이면 서버 오류 코드.
 async function bytes(body, {range = ''} = {}) {
@@ -961,11 +961,15 @@ const refind = p => { const q = p.query; p.query = ''; setQuery(p, q); };
 async function sync({force = false, reason = 'enter'} = {}) {
   if (state.syncing || !state.status || !connected().length) return;
   if (!syncDue(reason, state.syncTry)) return;
-  const scope = state.scope, seen = panesOn().map(p => [p, p.where]);
+  const scope = state.scope;
   state.syncing = true; state.syncTry = Date.now(); paintTop();
   let ok = false;
   try {
-    const d = await edge('sync', force ? {force: true} : {}, {back: reason !== 'ask'}); // SPEEDNAV: 저절로 하는 맞추기는 화면 목록이 다 온 뒤에
+    // SPEEDNAV: 저절로 하는 맞추기는 화면 목록이 다 온 뒤에(runtime-client.js 차례). 바뀐 줄을 입힐 칸은 보낼 때 다시 본다 — 기다리는 사이 폴더를 옮겼을 수 있다.
+    if (reason !== 'ask') await rt().quiet?.();
+    if (state.scope !== scope) return;
+    const seen = panesOn().map(p => [p, p.where]);
+    const d = await edge('sync', force ? {force: true} : {});
     if (state.scope !== scope) return;
     state.status = applySyncReply(state.status, d, SOURCES);
     ok = syncOk(state.status, SOURCES);
