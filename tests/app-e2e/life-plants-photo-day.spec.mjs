@@ -46,7 +46,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await expect(sheet.locator('[data-lr-day]')).toHaveValue('2026-09-11');
     await expect(sheet.locator('[data-lr-when]')).toHaveText('3일로 나눠 넣어요 · 9. 11. 1장, 8. 5. 1장, 8. 2. 1장');
     const box = await sheet.boundingBox(); expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
-    await sheet.locator('[data-lr-mark="water"]').click(); await sheet.locator('[data-lr-memo]').fill('새순');
+    await sheet.locator('[data-lr-mark="water"]').click(); await sheet.locator('[data-lr-add-text]').click(); await sheet.locator('[data-lr-memo]').fill('새순');
     await save(sheet);
     const made = live(U(203)).filter(r => r.photo_files.length).sort((a, b) => b.day.localeCompare(a.day));
     expect(made.map(r => [r.day, r.marks, r.memo, r.photo_files.length])).toEqual([['2026-09-11', ['water'], '새순', 1], ['2026-08-05', [], null, 1], ['2026-08-02', [], null, 1]]);

@@ -24,7 +24,7 @@ export function dropIndexGrid(rects, x, y) {
   const row = rows.reduce((a, b) => vgap(b) < vgap(a) ? b : a);
   const best = row.cells.reduce((a, b) => hgap(b) < hgap(a) ? b : a);
   const r = rects[best], grid = rows.some(w => w.cells.length > 1);
-  const before = grid && vgap(row) === 0 ? x < (r.left + r.right) / 2 : y < (r.top + r.bottom) / 2;
+  const before = grid && !r.wide && vgap(row) === 0 ? x < (r.left + r.right) / 2 : y < (r.top + r.bottom) / 2;
   return best + (before ? 0 : 1);
 }
 
@@ -48,8 +48,10 @@ export function dropIndexGrid(rects, x, y) {
 // S69-27 끄는 모습 보이기 — 다른 사용처는 기본값 그대로(조각 없음):
 //  ghost(el, id) -> 글자 | null : 잡은 동안 마우스·손가락을 따라오는 반투명 조각(공용 drag-ghost.js)에 쓸 글자. 놓거나 취소하면 사라진다.
 // S70-04 UI-순서는끌기로(2026-11-25 명진 "위로 아래로 버튼 불편함, 드래그로 다 통일"): 눈에 보이는 [위로][아래로] 단추 대신 키보드 길.
+//  escape: true → 끄는 중 Esc = 취소(기준표 D4). 제자리로 가고 onDrop을 부르지 않는다. Esc는 여기서 멈춰 열린 창을 닫지 않는다.
+//  격자와 온 줄이 섞인 목록(resolve가 dropIndexGrid를 부를 때): rects의 wide:true 칸은 줄 전체를 차지하므로 가로가 아니라 세로 가운데로 앞뒤를 정한다.
 //  altStep: true → 줄 안(줄 자체나 줄 안 단추)에 초점이 있을 때 Alt+↑ / Alt+↓로 onStep(id, -1 | 1). 손잡이가 없는 whole 모드 목록용. 다른 사용처는 기본값 그대로.
-export function mountReorder(root, {ghost = null, altStep = false, listSelector = '[data-reorder-list]', itemSelector = '[data-reorder-id]', handleSelector = '[data-reorder-handle]', onDrop, onStep = () => {}, canDrag = () => true, scroller = () => null, axis = 'y', whole = false, zones = null, onHover = null, onHold = null, canHold = null, wholeExcept = '.basket-row-more,.nx-more', resolve = null, links = false, early = false} = {}) {
+export function mountReorder(root, {ghost = null, altStep = false, escape = false, listSelector = '[data-reorder-list]', itemSelector = '[data-reorder-id]', handleSelector = '[data-reorder-handle]', onDrop, onStep = () => {}, canDrag = () => true, scroller = () => null, axis = 'y', whole = false, zones = null, onHover = null, onHold = null, canHold = null, wholeExcept = '.basket-row-more,.nx-more', resolve = null, links = false, early = false} = {}) {
   let drag = null, touch = null, marker = null;
   const floater = ghost ? createDragGhost(root.ownerDocument || document) : null;
   const idOf = el => el?.dataset?.reorderId || '';
@@ -126,6 +128,12 @@ export function mountReorder(root, {ghost = null, altStep = false, listSelector 
     drag.drop = target(x, y); showMark(drag.drop); edge.update(x, y);
     if (zones) onHover?.(drag.drop ? {id: drag.id, over: drag.drop.over, zone: drag.drop.zone} : null);
   }
+  let letGo = null; // 지금 끄는 마우스 누름을 놓아 준다(Esc 취소 뒤 움직여도 다시 잡히지 않게)
+  const onEscape = event => {
+    if (event.key !== 'Escape' || !drag) return;
+    event.preventDefault(); event.stopPropagation(); letGo?.(); cancelTouch(); finish(false);
+  };
+  if (escape) window.addEventListener('keydown', onEscape, true);
   function finish(commit) {
     const d = drag;
     drag = null; stopScroll(); clearMarks(); root.classList.remove('re-active'); floater?.hide();
@@ -140,15 +148,16 @@ export function mountReorder(root, {ghost = null, altStep = false, listSelector 
     if (!item && whole) { item = event.target.closest?.(itemSelector); handle = item && !event.target.closest('input,textarea,select,' + (links ? '' : 'a[href],') + wholeExcept) ? item : null; }
     if (!handle || !item || !canDrag(idOf(item))) return;
     const start = {x: event.clientX, y: event.clientY, pointer: event.pointerId};
+    letGo = () => { start.off = true; };
     const onMove = e => {
-      if (e.pointerId !== start.pointer) return;
+      if (e.pointerId !== start.pointer || start.off) return;
       if (!drag) { if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 4) return; begin(item, e.clientX, e.clientY); try { handle.setPointerCapture(start.pointer); } catch { /* 잡지 못해도 문서 이벤트로 이어진다 */ } }
       e.preventDefault(); move(e.clientX, e.clientY);
     };
     const onEnd = e => {
       if (e.pointerId !== start.pointer) return;
       window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onEnd); window.removeEventListener('pointercancel', onEnd);
-      if (drag) { swallow = true; setTimeout(() => { swallow = false; }, 0); finish(e.type === 'pointerup'); }
+      if (drag || start.off) { swallow = true; setTimeout(() => { swallow = false; }, 0); if (drag) finish(e.type === 'pointerup'); }
     };
     window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onEnd); window.addEventListener('pointercancel', onEnd);
   });
@@ -219,5 +228,5 @@ export function mountReorder(root, {ghost = null, altStep = false, listSelector 
     if (!id || !canDrag(id)) return;
     event.preventDefault(); onStep(id, event.key === 'ArrowUp' ? -1 : 1);
   });
-  return {destroy() { cancelTouch(); finish(false); if (early) window.removeEventListener('click', clickGuard, true); }};
+  return {destroy() { cancelTouch(); finish(false); if (escape) window.removeEventListener('keydown', onEscape, true); if (early) window.removeEventListener('click', clickGuard, true); }};
 }

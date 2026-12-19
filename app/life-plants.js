@@ -1,13 +1,16 @@
 // LIFE-L3 생활 › 식물(요청 4634·4187번, 설계 docs/design/life-tab.md 3-2절, 확정 docs/design/approved/life-tab.md 3번, 기록 모양 = 노트 기록 C① '날짜 머리 + 사진 크게').
 // #plantsView 안 [data-life-plants] 자리의 유일한 상태 주인·renderer. 계산은 life-plants-model.mjs·note-timeline-model.mjs, 서버 길은 life-plants-data.js(식물 = 노트 그대로, 기록 = app_note_timeline).
 // - 목록: 장소 칩 한 줄(전체 n · 장소 n) + [＋ 새 식물] + 사진 카드(폰 2열·폴드 3열·PC 4열) + 카드 아래 '물 n일 전' [물]. 자료를 다 받은 뒤 한 번 그린다(첫 그림 약속 __KPTU_PLANTS_READY__, view-loader screen()).
-// - 한 그루: 폰은 목록 자리에, PC는 오른쪽 칸. 사진 → 이름 → 한 줄 → [물 줬음] [＋ 기록] → 상태 칩 → 더 적기 → 기록(날짜 머리 + 사진 크게). 칸은 그 자리에서 고치면 화면부터, 서버는 뒤에서(quick-act, 실패하면 되돌림).
+// - 한 그루: 폰은 목록 자리에, PC는 오른쪽 칸. 사진 → 이름 → 한 줄 → [물 줬음] [＋ 기록] → 상태 칩 → 더 적기 → 기록(타임라인: 왼쪽 선과 동그라미, 글·사진·영상을 저장한 차례대로). 기록 쓰는 판은 life-plants-record.js. 칸은 그 자리에서 고치면 화면부터, 서버는 뒤에서(quick-act, 실패하면 되돌림).
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → 한 그루 → 앞 화면, 한 겹씩. 기기 저장 없음(새 사진 미리보기는 화면 메모리).
 import {plantFolder, plantItems, placeChips, placeOptions, plantProp, placeOf, factsOf, numberOf, waterText, lastWater, lastMeasure, stateChips, newPlantInput, PLANT_MARKS, PLANT_DEF, PLACE, STARTED, STATE, KIND, ISSUE, isSeen, seenLine, photoDayText, MINE, SEEN} from './life-plants-model.mjs';
-import {readPlants, createPlant, readLogSummary, moveFirst, ensureSeen, attachPlantPhoto, recordPlantPhotos, saveDayEntries} from './life-plants-data.js';
+import {readPlants, createPlant, readLogSummary, moveFirst, ensureSeen, attachPlantPhoto, recordPlantPhotos} from './life-plants-data.js';
+import {openPlantRecord, clearPlantDrafts} from './life-plants-record.js';
 import {readNoteFolders} from './note-folders-data.js';
 import {listNoteTimeline, addNoteTimeline, editNoteTimeline, trashNoteTimeline, restoreNoteTimeline} from './note-timeline-data.js';
-import {groupByDay, dayHead, entryBody, entryLine, markOf, mergeInput, notePhotoFiles, photoDays, seoulDay} from './note-timeline-model.mjs';
+import {groupByDay, dayHead, entryBody, entryLine, markOf, mergeInput, notePhotoFiles, noteVideoFiles, photoDays, seoulDay} from './note-timeline-model.mjs';
+import {piecesOf, pieceBlocks, gridCols} from './note-timeline-pieces.mjs';
+import {videoElement} from './note-video.js';
 import {photoTaken} from './photo-taken-model.mjs';
 import {markIconHtml} from './note-timeline-icons.mjs';
 import {effectiveProps, setValue, TEXT_MAX} from './note-props-model.mjs';
@@ -96,7 +99,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   function reset(scope = '') {
     S.scope = scope; S.phase = 'idle'; S.folders = []; S.notes = []; S.place = null; S.seen = false; S.last = new Map(); S.open = null; S.fresh = []; S.water = new Map(); S.size = new Map(); S.logs = new Map(); S.tl = 'ok';
     pick.stop(); for (const url of previews.values()) URL.revokeObjectURL(url);
-    previews.clear(); photos.clear(); dirty.clear(); lines.clear();
+    previews.clear(); photos.clear(); dirty.clear(); lines.clear(); clearPlantDrafts();
   }
 
   // ---------- 그리기: 목록 ----------
@@ -237,33 +240,35 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     if (size) S.size.set(id, size); else S.size.delete(id);
   }
   const setLog = (id, fn) => { S.logs.set(id, fn(S.logs.get(id) || [])); touchSummary(id); drawLog(id); syncWater(id); };
-  // 날짜·표시·⋯는 한 줄이다: 그날 첫 기록의 줄에 날짜가 선다(날짜가 위 기록의 사진에 붙어 보이지 않게, 사용자 12/19).
-  function itemHtml(row, day, first) {
+  // 타임라인(사용자 12/20): 왼쪽에 이어지는 선, 기록마다 동그라미(문제·영상·사진·표시 그림, 글만이면 점), 동그라미 옆 한 줄에 날짜·표시·⋯, 그 아래 저장한 차례대로 글과 사진 카드. 해가 바뀌면 연도 줄.
+  function dotHtml(row, list) {
+    const marks = row.marks || [], icon = marks.includes('issue') ? 'warn' : list.some(p => p.t === 'video') ? 'play' : list.some(p => p.t === 'photo') ? 'camera' : marks[0] ? 'mark' : '';
+    return `<span class="lp-dot${icon ? '' : ' is-text'}${icon === 'warn' ? ' is-warn' : ''}" data-lp-dot="${icon || 'text'}" aria-hidden="true">${icon === 'mark' || icon === 'warn' ? markIconHtml(markOf(PLANT_DEF, icon === 'warn' ? 'issue' : marks[0]).icon, 'lp-dot-ico') : icon ? iconSvg(icon, {size: 12}) : ''}</span>`;
+  }
+  function itemHtml(row, day) {
     const marks = (row.marks || []).map(k => { const m = markOf(PLANT_DEF, k), n = row.nums?.[k]; return `<span class="lp-mark${m.warn ? ' is-warn' : ''}" data-lp-mark="${esc(k)}">${markIconHtml(m.icon, 'lw-act-ico')}${esc(m.label)}${typeof n === 'number' ? ` <b>${esc(numText(n, m.unit || ''))}</b>` : ''}</span>`; }).join('');
-    const memo = row.memo ? `<p class="lp-memo">${esc(row.memo)}</p>` : '', date = esc(dayHead(day));
-    const lead = first ? `<h4 class="lp-day-head">${date}</h4>` : marks || memo ? '' : `<span class="lp-day-head">${date}</span>`, inline = !lead && !marks;
-    return `<div class="lp-item" data-lp-item="${esc(row.id)}" tabindex="0" aria-label="${esc(entryLine(row, PLANT_DEF) || '기록')}"><div class="lp-top">${lead}${inline ? memo : `<span class="lp-marks">${marks}</span>`}`
-      + `<button type="button" class="icon-btn lp-more" data-lp-more="${esc(row.id)}" aria-label="기록 메뉴" aria-haspopup="true"><span class="more-dots" aria-hidden="true">⋯</span></button></div>${inline ? '' : memo}`
-      + (row.photo_files?.length ? `<div class="lp-photos" data-lp-photos="${esc(row.id)}"></div>` : '') + '</div>';
+    const list = piecesOf(row), body = pieceBlocks(list).map((b, i) => (b.t === 'text' ? `<p class="lp-memo">${esc(b.items[0].text)}</p>` : `<div class="lp-shot" data-lp-shot="${i}"><div class="lp-photos" data-cols="${gridCols(b.items.length)}"></div>${b.items.at(-1).memo ? `<p class="lp-memo lp-cap">${esc(b.items.at(-1).memo)}</p>` : ''}</div>`)).join('');
+    return `<div class="lp-item" data-lp-item="${esc(row.id)}" tabindex="0" aria-label="${esc(`${dayHead(day)} ${entryLine(row, PLANT_DEF) || '기록'}`)}">${dotHtml(row, list)}<div class="lp-top"><h4 class="lp-day-head">${esc(dayHead(day))}</h4><span class="lp-marks">${marks}</span>`
+      + `<button type="button" class="icon-btn lp-more" data-lp-more="${esc(row.id)}" aria-label="기록 메뉴" aria-haspopup="true"><span class="more-dots" aria-hidden="true">⋯</span></button></div>${body}</div>`;
   }
   function drawLog(id) {
     const box = detail.querySelector('[data-lp-log]'), note = noteOf(id); if (!box || !note || S.open !== id) return;
     const rows = S.logs.get(id);
     if (!rows) { box.innerHTML = waitHtml({rows: 1, h: 48}); return; }
-    const groups = groupByDay(rows), key = JSON.stringify([id, rows.map(r => [r.id, r.version]), notePhotoFiles(note).map(f => f.drive_file_id).sort()]);
+    const files = new Map([...notePhotoFiles(note), ...noteVideoFiles(note)].map(f => [f.drive_file_id, f])), groups = groupByDay(rows), key = JSON.stringify([id, rows.map(r => [r.id, r.version]), [...files.keys()].sort()]);
     if (box.dataset.key === key) return;
     box.dataset.key = key;
-    box.innerHTML = groups.length ? groups.map(g => `<section class="lp-day" data-lp-day="${esc(g.day)}">${g.rows.map((r, i) => itemHtml(r, g.day, i === 0)).join('')}</section>`).join('') : emptyHtml('아직 기록이 없어요');
-    const files = new Map(notePhotoFiles(note).map(f => [f.drive_file_id, f]));
-    for (const holder of box.querySelectorAll('[data-lp-photos]')) {
-      const row = rows.find(r => r.id === holder.dataset.lpPhotos); if (!row) continue;
-      const figs = (row.photo_files || []).map(fid => files.get(fid)).filter(Boolean).map(file => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'lp-photo'; b.dataset.lpPhoto = file.drive_file_id;
+    box.innerHTML = groups.length ? groups.map((g, i) => `${i && g.day.slice(0, 4) !== groups[i - 1].day.slice(0, 4) ? `<p class="lp-year">${esc(g.day.slice(0, 4))}</p>` : ''}<section class="lp-day" data-lp-day="${esc(g.day)}">${g.rows.map(r => itemHtml(r, g.day)).join('')}</section>`).join('') : emptyHtml('아직 기록이 없어요');
+    for (const card of box.querySelectorAll('[data-lp-shot]')) {
+      const row = rows.find(r => r.id === card.closest('[data-lp-item]').dataset.lpItem), items = pieceBlocks(piecesOf(row))[card.dataset.lpShot].items, holder = card.querySelector('.lp-photos');
+      const figs = items.filter(x => files.has(x.id)).map(x => {
+        const file = files.get(x.id); if (x.t === 'video') return videoElement(note, file, {ms: x.ms, rt});
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'lp-photo'; b.dataset.lpPhoto = x.id;
         b.setAttribute('aria-label', `${file.file_name || '사진'} 크게 보기`);
-        b.append(photoElement(note, file, 'large', {label: file.file_name || '기록 사진', rt, link: false, lazy: true})); return b;
+        b.append(photoElement(note, file, items.length > 1 ? 'small' : 'large', {label: file.file_name || '기록 사진', rt, link: false, lazy: true})); return b;
       });
-      holder.replaceChildren(...figs);
-      if (!figs.length) holder.innerHTML = '<span class="lp-gone">붙인 사진이 빠졌어요.</span>';
+      holder.dataset.cols = gridCols(figs.length); holder.replaceChildren(...figs);
+      if (!figs.length) holder.innerHTML = `<span class="lp-gone">붙인 ${items[0].t === 'video' ? '영상' : '사진'}이 빠졌어요.</span>`;
     }
   }
   function openPhoto(btn) {
@@ -293,14 +298,14 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   // 물 표시 빼기: 물뿐인 기록은 휴지통으로, 그 기록에 사진·글·다른 표시가 있으면 물 표시만 뺀다(그 날 기록에 더한 사진이 함께 사라지지 않게). 남은 기록 또는 null.
   async function dropWater(row) {
     const marks = (row.marks || []).filter(k => k !== 'water');
-    if (!marks.length && !row.memo && !row.photo_files?.length) { await trashNoteTimeline(row.id, rt); return null; }
+    if (!marks.length && !piecesOf(row).length) { await trashNoteTimeline(row.id, rt); return null; }
     return editNoteTimeline(row, {marks}, rt);
   }
   // 오늘 물 기록 빼기. 기록 줄을 서버에서 다시 읽어 오늘 물 줄만 옮긴다.
   async function unwater(id) {
     try {
       const rows = await listNoteTimeline(id, rt); if (rows === null) return;
-      const mine = rows.filter(r => r.day === today() && r.marks?.length === 1 && r.marks[0] === 'water' && !r.memo && !r.photo_files?.length);
+      const mine = rows.filter(r => r.day === today() && r.marks?.length === 1 && r.marks[0] === 'water' && !piecesOf(r).length);
       const hit = mine[0] || rows.find(r => r.day === today() && r.marks?.includes('water')); if (!hit) { await refreshWater(id); return; }
       const left = await dropWater(hit); S.logs.set(id, rows.flatMap(r => r.id === hit.id ? left || [] : [r])); touchSummary(id); drawLog(id); syncWater(id);
       notify('오늘 물 기록을 뺐어요', {record: false});
@@ -483,7 +488,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     async function save() {
       if (busy || !chosen.size) return;
       const others = rest.filter(r => chosen.has(r.id)), ids = [...files.keys()];
-      let body; try { body = entryBody(mergeInput(row, others, PLANT_DEF), {today: today(), def: PLANT_DEF, photoIds: ids}); } catch (error) { q('[data-lm-say]').textContent = error.message; return; }
+      let body; try { body = entryBody(mergeInput(row, others, PLANT_DEF), {today: today(), def: PLANT_DEF, photoIds: ids, videoIds: noteVideoFiles(note).map(f => f.drive_file_id)}); } catch (error) { q('[data-lm-say]').textContent = error.message; return; }
       busy = true; q('[data-lm-save]').disabled = true; q('[data-lm-say]').textContent = '';
       let saved;
       try { saved = await editNoteTimeline(row, body, rt); }
@@ -493,7 +498,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
       await sheet.close({focus: false});
       const undo = async () => {
         const back = await Promise.all(moved.map(r => restoreNoteTimeline(r.id, rt)));
-        const first = await editNoteTimeline(saved, {day: row.day, marks: row.marks || [], nums: row.nums || {}, memo: row.memo || null, photo_files: row.photo_files || []}, rt);
+        const first = await editNoteTimeline(saved, {day: row.day, marks: row.marks || [], nums: row.nums || {}, memo: row.memo || null, photo_files: row.photo_files || [], pieces: row.pieces || null}, rt);
         setLog(id, rows => [...back, ...rows.filter(r => !gone.has(r.id))].map(r => r.id === first.id ? first : r));
       };
       if (moved.length === others.length) notify(`기록 ${others.length + 1}개를 합쳤어요.`, {label: '기록 합치기', undo});
@@ -565,85 +570,10 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     name.focus({preventScroll: true});
   }
 
-  // ---------- [＋ 기록]·수정 판 ----------
+  // ---------- [＋ 기록]·수정 판(life-plants-record.js) ----------
   function openRecord(row = null, trigger = null) {
-    const id = S.open, note = noteOf(id); if (!note || S.tl === 'missing') return;
-    const marks = PLANT_MARKS.filter(m => !m.hidden), on = new Set(row?.marks || []), had = new Set(row?.photo_files || []), nums = row?.nums || {};
-    const html = `<form class="lw-form" data-lr-form novalidate><div class="bottom-sheet-head lw-form-head"><b>${row ? '기록 수정' : '기록'}</b><button type="button" class="icon-btn" data-lr-close aria-label="닫기">✕</button><button type="submit" class="primary" data-lr-save>저장</button></div>`
-      + `<label class="lw-field"><span class="lw-label">날짜</span><input type="date" data-lr-day value="${esc(row?.day || today())}" max="${today()}" min="2000-01-01" aria-label="날짜"></label>`
-      + `<div class="lw-field"><span class="lw-label">표시</span><span class="lw-value lw-chips" role="group" aria-label="표시">${marks.map(m => `<button type="button" class="ds-chip${m.warn ? ' is-warn' : ''}" data-lr-mark="${esc(m.key)}" aria-pressed="${on.has(m.key)}">${markIconHtml(m.icon, 'lw-act-ico')}${esc(m.label)}</button>`).join('')}</span></div>`
-      + marks.filter(m => m.num).map(m => `<label class="lw-field" data-lr-num-row="${esc(m.key)}"${on.has(m.key) ? '' : ' hidden'}><span class="lw-label">${esc(m.label)}</span><span class="lw-unit"><input type="text" inputmode="decimal" data-lr-num="${esc(m.key)}" value="${esc(typeof nums[m.key] === 'number' ? String(nums[m.key]) : '')}" aria-label="${esc(m.label)}(${esc(m.unit || '')})" autocomplete="off"><em>${esc(m.unit || '')}</em></span></label>`).join('')
-      + `<label class="lw-field"><span class="lw-label">코멘트</span><textarea data-lr-memo data-autogrow rows="2" maxlength="1000" aria-label="코멘트" placeholder="비어 있음">${esc(row?.memo || '')}</textarea></label>`
-      + `<div class="lp-pickbar"><span class="lw-label">사진</span><button type="button" class="row-act" data-lr-add>＋ 사진 더하기</button></div><div class="lp-picks" role="group" aria-label="사진 선택" data-lr-picks></div><input type="file" accept="image/*" multiple hidden data-lr-file><p class="lp-when" data-lr-when role="status"></p><p class="lw-form-say" data-lr-say role="alert"></p></form>`;
-    const sheet = openBottomSheet({id: 'lifeRecSheet', className: 'lw-sheet', label: row ? '기록 수정' : '기록', html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => click(b)});
-    const p = sheet.panel, q = s => p.querySelector(s), picks = q('[data-lr-picks]');
-    let busy = false, picked = !!row; const chosen = new Set(had), dayIn = q('[data-lr-day]');
-    // 사진마다 찍은 날(모르면 null). 날짜 칸은 고른 사진의 찍은 날(여럿이면 가장 최근)을 따라가고, 사람이 날짜를 직접 고른 뒤(수정 판은 처음부터)에는 그대로 둔다.
-    const taken = new Map(), learn = files => Promise.all(files.filter(f => !taken.has(f.drive_file_id)).map(async f => { taken.set(f.drive_file_id, (await photoTaken(f)).day); }));
-    const photoList = () => [...chosen].map(fid => ({id: fid, day: taken.get(fid) || null}));
-    async function followPhotos() {
-      await learn(notePhotoFiles(noteOf(id) || note));
-      const photos = photoList().filter(x => !had.has(x.id)), plan = photoDays(photos, {today: today(), picked: picked ? dayIn.value : null});
-      if (!picked) dayIn.value = plan.day;
-      q('[data-lr-when]').textContent = photoDayText(plan, photos.map(x => x.day), picked ? dayIn.value : null);
-    }
-    dayIn.addEventListener('input', () => { picked = true; void followPhotos(); });
-    const paintPicks = () => {
-      const fresh = noteOf(id) || note;
-      picks.replaceChildren(...notePhotoFiles(fresh).map(file => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'lp-pick'; b.dataset.lrPick = file.drive_file_id;
-        b.setAttribute('aria-pressed', String(chosen.has(file.drive_file_id))); b.setAttribute('aria-label', file.file_name || '사진');
-        b.append(photoElement(fresh, file, 'small', {label: file.file_name || '사진', rt, link: false})); return b;
-      }));
-    };
-    paintPicks();
-    function click(b) {
-      if (b.matches('[data-lr-close]')) { void sheet.close(); return; }
-      if (b.matches('[data-lr-add]')) { const input = q('[data-lr-file]'); input.value = ''; input.click(); return; }
-      if (b.dataset.lrMark) { const turn = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(turn)); const rowEl = q(`[data-lr-num-row="${b.dataset.lrMark}"]`); if (rowEl) { rowEl.hidden = !turn; if (turn) rowEl.querySelector('input')?.focus({preventScroll: true}); } return; }
-      if (b.dataset.lrPick) { const k = b.dataset.lrPick; if (!chosen.delete(k)) chosen.add(k); b.setAttribute('aria-pressed', String(chosen.has(k))); void followPhotos(); }
-    }
-    // 사진 더하기: 이 식물 노트에 올린 뒤 그 사진을 고른 채로 둔다(기록 사진은 노트에 붙은 사진만 가리킴).
-    async function addPhotos(files) {
-      const pics = files.filter(isImage), say = q('[data-lr-say]'); if (!pics.length) { say.textContent = '사진 파일만 넣을 수 있어요.'; return; }
-      if (busy) return;
-      busy = true; let failed = 0;
-      for (const [i, file] of pics.entries()) {
-        say.textContent = `사진을 올리는 중이에요…${pics.length > 1 ? ` ${i + 1}/${pics.length}` : ''}`;
-        try {
-          const sent = await inLine(id, async () => { const got = await attachPlantPhoto(id, file, {rt, isCurrent: () => S.scope === ownerScope(rt)}); merge(id, got.row); merge(id, await readNoteDoc(id, rt)); return got; });
-          taken.set(sent.fileId, sent.taken.day); chosen.add(sent.fileId); paintPicks(); await followPhotos();
-        } catch { failed++; }
-      }
-      busy = false; say.textContent = failed ? `사진${pics.length > 1 ? ` ${failed}장` : ''}을 올리지 못했어요. 다시 시도해 주세요.` : '';
-    }
-    q('[data-lr-file]').addEventListener('change', e => { const files = [...e.target.files || []]; if (files.length) void addPhotos(files); });
-    dropFiles(p, files => void addPhotos(files));
-    q('[data-lr-form]').addEventListener('submit', async e => {
-      e.preventDefault(); if (busy) return;
-      busy = true; await followPhotos(); busy = false;
-      const input = {day: dayIn.value, marks: [...p.querySelectorAll('[data-lr-mark][aria-pressed="true"]')].map(b => b.dataset.lrMark),
-        nums: Object.fromEntries([...p.querySelectorAll('[data-lr-num]')].map(i => [i.dataset.lrNum, i.value])), memo: q('[data-lr-memo]').value, photos: [...chosen]};
-      // 찍은 날이 다른 사진은 날짜마다 기록 하나로 나눈다. 표시·숫자·코멘트는 날짜 칸의 날 기록에만 붙는다.
-      const rest = picked ? [] : photoDays(photoList(), {today: today()}).groups.filter(g => g.day !== input.day), away = new Set(rest.flatMap(g => g.photos));
-      const ctx = {today: today(), def: PLANT_DEF, photoIds: notePhotoFiles(noteOf(id) || note).map(f => f.drive_file_id)};
-      let bodies; try { bodies = [{...input, photos: input.photos.filter(fid => !away.has(fid))}, ...rest].map(x => entryBody(x, ctx)); } catch (error) { q('[data-lr-say]').textContent = error.message; return; }
-      busy = true; q('[data-lr-save]').disabled = true;
-      try {
-        if (!row && input.photos.length) {
-          const {rows, saved} = await inLine(id, () => saveDayEntries(id, bodies, rt)); if (rows) setLog(id, () => rows);
-          if (!saved) { busy = false; q('[data-lr-save]').disabled = false; q('[data-lr-say]').textContent = '그 날짜 기록에 이미 있는 사진이에요.'; return; }
-        } else {
-          const saved = row ? await editNoteTimeline(row, bodies[0], rt) : await addNoteTimeline(id, bodies[0], rt);
-          setLog(id, rows => row ? rows.map(r => r.id === saved.id ? saved : r) : [saved, ...rows]);
-        }
-        await sheet.close({focus: false}); notify(row ? '기록을 수정했어요.' : bodies.length > 1 ? `${bodies.length}일로 나눠 넣었어요.` : '기록을 더했어요.', {record: false});
-      } catch (error) {
-        busy = false; q('[data-lr-save]').disabled = false; q('[data-lr-say]').textContent = error?.message || '기록을 저장하지 못했어요.';
-        if (error?.code === 'timeline_changed' || bodies.length > 1) void loadLog(id); // 나눠 넣다 멈췄으면 이미 들어간 날을 보인다
-      }
-    });
-    q('[data-lr-memo]')?.focus({preventScroll: true});
+    if (!S.open || S.tl === 'missing') return;
+    const scope = S.scope; openPlantRecord({id: S.open, row, trigger, rt, today, noteOf, inLine, merge, setLog, loadLog, isCurrent: () => S.scope === scope && scope === ownerScope(rt), host: document.querySelector('#appView') || document.body});
   }
 
   // ---------- 누르기 ----------
