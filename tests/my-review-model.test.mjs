@@ -67,12 +67,12 @@ test('노트 표시 metadata.review: 일요일 시작 주·1일 시작 달만, �
   assert.equal(M.reviewOf({metadata:{review:w}}).kind, 'week'); assert.equal(M.reviewOf({metadata:null}), null);
 });
 
-test('화면 연결: 돌아보기 노트·홈 한 줄·하루 기록 [돌아보기]는 모두 보고서 화면으로, 옛 나열 칸은 남아 있지 않다', () => {
+test('화면 연결: 돌아보기 노트·홈 한 줄은 모두 보고서 화면으로, 하루 기록에는 들어가는 길이 없다, 옛 나열 칸은 남아 있지 않다', () => {
   const read = f => readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8');
   const notes = read('basket-notes.js'), journal = read('journal.js'), diary = read('diary.js');
   assert.match(notes, /data-note-review/); assert.match(notes, /if \(openReportOf\(id\)\) return;/); assert.doesNotMatch(notes, /data-note-review-end|mountReview/);
   assert.match(journal, /reviewLineDay\(today\)/); assert.match(journal, /reviewMonthLineDay\(today\)/); assert.match(journal, /openReview\(kind, period\.from, rt\)/);
-  assert.match(diary, /data-diary-review/); assert.match(diary, /openReview\('week', reviewWeek\(day\)\.from, rt\)/);
+  assert.doesNotMatch(diary, /diary-review|openReview|review-open/); // 메뉴 [일정] › [돌아보기]로 옮김
   assert.match(read('home-off.js') + read('home-off-model.mjs'), /review/);
   // 통화·텔레그램·가족·원장은 보고서 재료가 아니다(설계 8절 결정 6·7).
   assert.doesNotMatch(read('review-report-data.js'), /app_feed_items|telegram|app_ledger|family/);
