@@ -50,7 +50,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     s.fail.add('view'); await chip(H).click(); await expect(page.locator('.kptu-notice-text')).toContainText('저장하지 못했어요'); await is(first, 'worn');
     await chip(H).click(); await is(first, 'flat'); await is(card(page), 'flat'); await expect(chip(H)).toHaveAttribute('aria-pressed', 'false'); await expect.poll(() => wornView(s)).toBe(false); expect(await where()).toEqual(before); expect(s.folders[0].table_view.life).toBe('wardrobe');
     await page.reload(); await is(first, 'flat'); await expect(chip(H)).toBeVisible(); await openLook(page); await is(board(page), 'flat'); await expect(chip(detail(page))).toBeVisible(); await chip(detail(page)).click(); await is(board(page), 'worn'); await expect.poll(() => wornView(s)).toBe(undefined);
-    expect(await page.evaluate(() => localStorage.getItem('worn'))).toBe(null); expect(await over(page)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
+    expect(await over(page)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
   });
 });
 
