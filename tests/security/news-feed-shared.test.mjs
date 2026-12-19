@@ -1,4 +1,4 @@
-// NEWS-모두에게열기 ②: news-feed가 공용 기사(app_news_articles)에 한 번만 모으고, 사람별 키워드는 app_news_marks, 옮기는 동안 옛 표에도 쓴다.
+// NEWS-모두에게열기 ②: news-feed가 공용 기사(app_news_articles)에 한 번만 모으고, 사람별 키워드는 app_news_marks에 적는다. 옛 작업공간별 표·보충 함수는 더 쓰지 않는다(요청 #3646).
 // 비용 시험: 같은 기사를 여러 작업공간이 가져도 원문 읽기·요약·제목 번역 AI는 기사마다 한 번. 네트워크 없음(합성 글·example 주소).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,8 +18,10 @@ const PAGE = `<html lang="en"><head><meta property="og:title" content="Synthetic
 const ANON = 'synthetic-anon-key';
 // blocked: 누른 사람이 가입 차단 명단에 있음(공용 표 읽기 정책 private.app_news_reader_ok가 막음).
 function world({tables = {}, sites = {}, ai = {summary: '합성 한 문장 요약.'}, members = [{user_id: USER, workspace_id: WS2}], blocked = false, newsWs = WS2, sleeps = []} = {}) {
-  const db = {app_news_articles: [], app_news_items: [], app_news_marks: [], app_news_id_map: [], app_news_article_bodies: [], app_outside_sources: [], app_news_keywords: [], app_news_days: [], ...structuredClone(tables)};
-  const calls = {ai: 0, site: [], rest: []};
+  const db = {app_news_articles: [], app_news_marks: [], app_news_id_map: [], app_news_article_bodies: [], app_outside_sources: [], app_news_keywords: [], app_news_days: [], ...structuredClone(tables)};
+  // 옛 표(app_news_items·app_feed_bodies·app_news_id_map·app_now_details)·보충 함수(app_news_refs_sync)로 서비스 열쇠 요청이 오면 기록하고 던진다(cron·user 돌린 뒤 비어 있어야 함).
+  // app_news_id_map은 사용자 로그인 지도 함수(app_news_article_of, 노트·밑줄에 남은 옛 id → 공용 id)가 뒤에서 읽는 표라 아래 흉내에서만 쓴다.
+  const calls = {ai: 0, site: [], rest: [], old: []};
   const res = (v, s = 200) => new Response(v === null ? null : JSON.stringify(v), {status: s, headers: {'content-type': 'application/json'}});
   const test1 = (row, k, v) => {
     if (k === 'or' || k === 'app_feed_bodies') return true;
@@ -55,6 +57,7 @@ function world({tables = {}, sites = {}, ai = {summary: '합성 한 문장 요�
       if (p === 'app_news_articles' && method === 'GET') return res(db.app_news_articles.filter(a => `eq.${a.id}` === u.searchParams.get('id') && can(a)));
       throw new Error('user login used for ' + method + ' ' + p);
     }
+    if (/^(app_news_items|app_feed_bodies|app_news_id_map|app_now_details|rpc\/app_news_refs_sync)(\?|$|\/)/.test(p)) { calls.old.push(`${method} ${p}`); throw new Error('옛 표 요청: ' + method + ' ' + p); }
     // NEWS-운영자만(S63-03): 'outside' 키 작업공간은 정확히 한 곳(기본은 누르는 사람 WS2, 시험마다 newsWs로 바꿈). 'telegram'(운영자·AI 셈)은 OP.
     if (p === 'rpc/app_operator_feature_workspace') return res(body?.p_feature === 'outside' ? newsWs : OP);
     if (p === 'rpc/app_workspace_ai_month') return res({month: '2026-11', exempt: true, cap_krw: 3000, openai_input_tokens: 0, openai_output_tokens: 0, gemini: []});
@@ -83,14 +86,15 @@ function world({tables = {}, sites = {}, ai = {summary: '합성 한 문장 요�
     return res(null, 204);
   };
   const h = H.createNewsFeedHandler({env: n => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-role-key', SUPABASE_ANON_KEY: ANON, NEWS_FEED_CRON_SECRET: SECRET, WEB2_OPENAI_API_KEY: 'synthetic-openai-key-000000000000'})[n], fetch: doFetch, now: () => NOW, sleep: async ms => { sleeps.push(ms); }, log: () => {}});
-  const cronAt = async (action, b) => (await h(new Request(`${FN}?action=${action}`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify(b)}))).json();
-  const cron = async b => (await h(new Request(`${FN}?action=run`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify(b)}))).json();
-  const user = async (action, b) => { const r = await h(new Request(`${FN}?action=${action}`, {method: 'POST', headers: {authorization: `Bearer ${JWT}`, 'content-type': 'application/json'}, body: JSON.stringify(b)})); return {status: r.status, body: await r.json()}; };
+  const noOld = () => assert.deepEqual(calls.old, [], '옛 표·보충 함수로 요청이 가지 않는다');
+  const cronAt = async (action, b) => { const j = await (await h(new Request(`${FN}?action=${action}`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify(b)}))).json(); noOld(); return j; };
+  const cron = async b => { const j = await (await h(new Request(`${FN}?action=run`, {method: 'POST', headers: {[H.CRON_HEADER]: SECRET, 'content-type': 'application/json'}, body: JSON.stringify(b)}))).json(); noOld(); return j; };
+  const user = async (action, b) => { const r = await h(new Request(`${FN}?action=${action}`, {method: 'POST', headers: {authorization: `Bearer ${JWT}`, 'content-type': 'application/json'}, body: JSON.stringify(b)})); const out = {status: r.status, body: await r.json()}; noOld(); return out; };
   return {db, calls, cron, cronAt, user, sleeps};
 }
 const recent = new Date(NOW - 3600000).toISOString();
 
-test('매체 단계: 공용 기사는 기사마다 한 줄(작업공간·키워드 칸 없음), 운영자 옛 줄은 같은 id. S63-03: \'outside\' 키 없는 WS2는 켠 매체·키워드가 있어도 줄·표시 없음', async () => {
+test('매체 단계: 공용 기사는 기사마다 한 줄(작업공간·키워드 칸 없음), 키워드는 내 표시(app_news_marks)에. 옛 표·지도는 안 씀. S63-03: \'outside\' 키 없는 WS2는 켠 매체·키워드가 있어도 줄·표시 없음', async () => {
   const s = C.newsSourceByKey('news-labortoday');
   const rss = `<rss><channel><item><title>합성 철도 파업 기사</title><link>https://www.labortoday.co.kr/news/articleView.html?idxno=1</link><description>합성 소개</description></item>
 <item><title>합성 버스 기사</title><link>https://www.labortoday.co.kr/news/articleView.html?idxno=2</link></item></channel></rss>`;
@@ -105,44 +109,37 @@ test('매체 단계: 공용 기사는 기사마다 한 줄(작업공간·키워�
     assert.equal(a.origin, 'site');
     for (const k of ['workspace_id', 'keywords', 'starred_at', 'hidden_at', 'folder_id']) assert.ok(!(k in a), `공용 기사에 ${k} 칸 없음`);
   }
-  assert.equal(w.db.app_news_items.length, 2, '옮기는 동안 옛 표에도 — \'outside\' 키 작업공간(OP)만');
-  assert.ok(!w.db.app_news_items.some(r => r.workspace_id === WS2), 'WS2 몫 줄 없음');
-  const rail = w.db.app_news_articles.find(a => a.title.includes('철도'));
-  assert.equal(w.db.app_news_items.find(r => r.workspace_id === OP && r.url_key === rail.url_key).id, rail.id, '운영자 옛 줄 id = 공용 id');
+  assert.equal(w.calls.old.length, 0, '옛 표(app_news_items 등)에는 요청이 하나도 없음');
   const marks = w.db.app_news_marks.map(m => [m.workspace_id, w.db.app_news_articles.find(a => a.id === m.article_id).title, m.keywords]).sort();
   assert.deepEqual(marks, [[OP, '합성 철도 파업 기사', ['철도']]], '자기 키워드만 자기 표시에(WS2 키워드는 표시 안 함)');
-  // E2: 옛 표에 넣은 줄마다 같은 주소 공용 기사로 지도 1줄(작업공간 그대로).
-  assert.equal(w.db.app_news_id_map.length, 2);
-  for (const m of w.db.app_news_id_map) {
-    const old = w.db.app_news_items.find(r => r.id === m.old_id), art = w.db.app_news_articles.find(a => a.id === m.article_id);
-    assert.ok(old && art, '옛 줄·기사 있음'); assert.equal(old.url_key, art.url_key); assert.equal(m.workspace_id, old.workspace_id);
-    assert.deepEqual(Object.keys(m).filter(k => k !== 'created_at' && k !== 'id').sort(), ['article_id', 'old_id', 'workspace_id'], '지도 줄은 id 세 칸뿐');
-  }
-  // 두 번째 실행: 공용 기사·표시·지도는 늘지 않음.
+  assert.equal(w.db.app_news_id_map.length, 0, '옛 id 지도도 더 채우지 않음');
+  // 두 번째 실행: 공용 기사·표시는 늘지 않음.
   await w.cron({step: 'media', source: 'news-labortoday'});
   assert.equal(w.db.app_news_articles.length, 2);
-  assert.equal(w.db.app_news_id_map.length, 2);
+  assert.equal(w.db.app_news_marks.length, 1);
   assert.equal(w.calls.ai, 0, '수집 때 AI 없음');
 });
 
-test('비용: 두 작업공간 옛 대기 줄 + 공용 기사(같은 주소) → 원문 1번·요약 AI 1번, 결과는 공용 기사와 두 옛 줄 모두에', async () => {
+test('비용: 공용 대기 기사(예전엔 두 작업공간 줄이 따로 있던 같은 주소) → 원문 1번·요약 AI 1번, 결과는 공용 기사 한 줄에, 옛 표 요청 0', async () => {
   const url = 'https://news.example.org/a/1', key = 'news.example.org/a/1';
   const w = world({tables: {
     app_news_articles: [{id: id(1), origin: 'tg_scrap', lane: 'channel', url, url_key: key, state: 'pending', created_at: recent}],
-    app_news_items: [{id: id(1), workspace_id: OP, lane: 'channel', url, url_key: key, state: 'pending', created_at: recent},
-      {id: id(2), workspace_id: WS2, lane: 'channel', url, url_key: key, state: 'pending', created_at: recent}],
   }, sites: {'https://news.example.org/robots.txt': 'User-agent: *\nAllow: /\n', [url]: PAGE}});
   const out = await w.cron({step: 'pending'});
   assert.equal(out.done, 1, '한 묶음');
   assert.equal(w.calls.site.filter(u => u === url).length, 1, '원문 1번');
   assert.equal(w.calls.ai, 1, '요약 AI 1번');
-  for (const r of [...w.db.app_news_items, ...w.db.app_news_articles]) { assert.equal(r.state, 'ok'); assert.equal(r.summary, '합성 한 문장 요약.'); assert.equal(r.title, 'Synthetic strike story'); }
-  // E2: 공용 본문 블록은 기사마다 한 줄(작업공간 칸 없음), 두 옛 줄 모두 같은 기사로 지도.
+  for (const r of w.db.app_news_articles) { assert.equal(r.state, 'ok'); assert.equal(r.summary, '합성 한 문장 요약.'); assert.equal(r.title, 'Synthetic strike story'); }
+  // E2: 공용 본문 블록은 기사마다 한 줄(작업공간 칸 없음).
   assert.equal(w.db.app_news_article_bodies.length, 1);
   const b = w.db.app_news_article_bodies[0];
   assert.equal(b.article_id, id(1)); assert.equal(b.state, 'ok'); assert.ok(b.chars > 0);
   for (const k of ['workspace_id', 'news_item_id', 'outside_post_id']) assert.ok(!(k in b), `공용 본문에 ${k} 칸 없음`);
-  assert.deepEqual(w.db.app_news_id_map.map(m => [m.old_id, m.article_id]).sort(), [[id(1), id(1)], [id(2), id(1)]]);
+  assert.equal(w.db.app_news_id_map.length, 0, '옛 id 지도를 채우지 않음');
+  assert.equal(w.calls.old.length, 0);
+  // 다시 돌려도 읽기·AI는 늘지 않는다(이미 ok).
+  await w.cron({step: 'pending'});
+  assert.equal(w.calls.site.filter(u => u === url).length, 1); assert.equal(w.calls.ai, 1);
 });
 
 test('공용 본문: 못 읽은 결과는 이미 있는 블록을 덮지 않는다(블록이 없을 때만 failed 한 줄)', async () => {
@@ -176,16 +173,14 @@ test('S68-25: 예전에 robots로 못 읽은 공용 본문 줄은 다시 읽어 
   assert.equal(w.calls.site.filter(u => u.endsWith('/robots.txt')).length, 0, 'robots.txt는 읽지 않는다');
 });
 
-test('prune 단계: 지우기 앞에 보충 함수(서버 전용)를 한 번 부르고, 실패해도 지우기는 간다. 돌려받은 값은 줄 수만', async () => {
+test('prune 단계: 지우기(app_news_prune)만 부르고 보충 함수(app_news_refs_sync)는 더 부르지 않는다', async () => {
   const w = world();
   const out = await w.cron({step: 'prune'});
   assert.equal(out.ok, true);
   const rpcs = w.calls.rest.filter(c => c.p.startsWith('rpc/app_news_')).map(c => c.p);
-  assert.deepEqual(rpcs, ['rpc/' + H.REFS_SYNC_FN, 'rpc/app_news_prune']);
-  assert.deepEqual(w.calls.rest.find(c => c.p === 'rpc/' + H.REFS_SYNC_FN).body, {p_limit: H.REFS_SYNC_LIMIT});
-  assert.deepEqual(H.refsCounts({map: 3, bodies: 0, reads: 2, details: 1, signals: 4, articles: 0, note: 'x', bad: -1}), {articles: 0, map: 3, bodies: 0, reads: 2, details: 1, signals: 4});
-  assert.equal(H.refsCounts([1]), null); assert.equal(H.refsCounts(null), null);
-  assert.deepEqual(H.refsCounts({map: 1.5, reads: '2'}), {});
+  assert.deepEqual(rpcs, ['rpc/app_news_prune']);
+  assert.equal(w.calls.rest.some(c => c.p.includes('app_news_refs_sync')), false, '보충 함수 요청 없음');
+  assert.equal(H.REFS_SYNC_FN, undefined, '보충 함수 부품이 사라짐'); assert.equal(H.refsCounts, undefined);
 });
 
 test('공용 기사만 있는 대기 기사(뉴스방 수집분)도 예약 실행이 읽고, AI는 운영자 작업공간에 센다', async () => {
@@ -198,31 +193,30 @@ test('공용 기사만 있는 대기 기사(뉴스방 수집분)도 예약 실�
   assert.deepEqual(w.db.app_news_days.map(d => d.workspace_id), [OP]);
 });
 
-test('재사용: 공용 기사가 이미 읽혔으면 옛 대기 줄은 원문·AI 없이 옮겨 적기만', async () => {
+test('재사용: 공용 기사가 이미 읽혔으면 대기 단계는 그 기사를 다시 읽지 않는다(원문·AI 0, 옛 표 요청 0)', async () => {
   const url = 'https://news.example.org/a/3', key = 'news.example.org/a/3';
-  const w = world({tables: {
-    app_news_articles: [{id: id(4), origin: 'site', lane: 'media', url, url_key: key, state: 'ok', title: '합성 제목', title_key: 'k', summary: '합성 요약', body: '합성 본문', body_kind: 'full', lang: 'ko', fetched_at: recent, created_at: recent}],
-    app_news_items: [{id: id(5), workspace_id: OP, lane: 'channel', url, url_key: key, state: 'pending', created_at: recent}],
-  }});
+  const row = {id: id(4), origin: 'site', lane: 'media', url, url_key: key, state: 'ok', title: '합성 제목', title_key: 'k', summary: '합성 요약', body: '합성 본문', body_kind: 'full', lang: 'ko', fetched_at: recent, created_at: recent};
+  const w = world({tables: {app_news_articles: [row]}});
   await w.cron({step: 'pending'});
   assert.equal(w.calls.site.length, 0); assert.equal(w.calls.ai, 0);
-  const r = w.db.app_news_items[0];
-  assert.deepEqual([r.state, r.title, r.summary, r.body], ['ok', '합성 제목', '합성 요약', '합성 본문']);
+  const r = w.db.app_news_articles[0];
+  assert.deepEqual([r.state, r.title, r.summary, r.body], ['ok', '합성 제목', '합성 요약', '합성 본문'], '이미 읽힌 기사는 그대로');
+  assert.deepEqual(w.calls.rest.filter(c => c.method !== 'GET' && !c.p.startsWith('rpc/')).map(c => c.p), [], '고치기·넣기 요청 없음');
 });
 
-test('제목 번역: 같은 외국어 기사는 AI 1번(공용 기사에 저장). S63-03: \'outside\' 키 없는 WS2 옛 줄은 번역·옮겨 적기 없음', async () => {
-  const mk = (n, ws, key) => ({id: id(n), workspace_id: ws, lane: 'media', url: `https://${key}`, url_key: key, lang: 'en', title: `Synthetic title ${key}`, summary: 'Synthetic lead.', created_at: recent});
+test('제목 번역: 같은 외국어 기사는 AI 1번(공용 기사에 저장), 이미 번역된 기사는 다시 하지 않음. AI는 운영자 작업공간에 셈. 옛 표 요청 0', async () => {
   const w = world({ai: {titles: [{i: 1, ko: '합성 제목 번역', sum_ko: '합성 소개 번역'}]}, tables: {
     app_news_articles: [{id: id(10), origin: 'site', lane: 'media', url: 'https://x.example.org/1', url_key: 'x.example.org/1', lang: 'en', title: 'Synthetic title x.example.org/1', summary: 'Synthetic lead.', state: 'ok', created_at: recent},
       {id: id(11), origin: 'site', lane: 'media', url: 'https://x.example.org/2', url_key: 'x.example.org/2', lang: 'en', title: 'T2', title_ko: '이미 있는 번역', summary: '이미 한국어 소개', translated_at: recent, state: 'ok', created_at: recent}],
-    app_news_items: [mk(12, OP, 'x.example.org/1'), mk(13, WS2, 'x.example.org/1'), mk(14, WS2, 'x.example.org/2')],
   }, newsWs: OP});
   await w.cron({step: 'titles'});
   assert.equal(w.calls.ai, 1, '기사마다 한 번');
   assert.equal(w.db.app_news_articles[0].title_ko, '합성 제목 번역');
-  assert.deepEqual([w.db.app_news_items[0].title_ko, w.db.app_news_items[0].summary], ['합성 제목 번역', '합성 소개 번역']);
-  for (const r of w.db.app_news_items.slice(1)) assert.deepEqual([r.title_ko, r.summary], [undefined, 'Synthetic lead.'], 'WS2 옛 줄은 그대로');
+  assert.equal(w.db.app_news_articles[0].summary, '합성 소개 번역');
+  assert.deepEqual([w.db.app_news_articles[1].title_ko, w.db.app_news_articles[1].summary], ['이미 있는 번역', '이미 한국어 소개'], '이미 번역된 기사는 그대로');
   assert.deepEqual(w.db.app_news_days.map(d => d.workspace_id), [OP], 'AI는 운영자 작업공간에 셈');
+  await w.cron({step: 'titles'});
+  assert.equal(w.calls.ai, 1, '두 번째 실행은 AI를 다시 부르지 않음');
 });
 
 test('키워드 표시: 공용 기사 하나에 자기 키워드만. S63-03: \'outside\' 키 없는 작업공간은 표시를 만들지도 비우지도 않음(보존)', async () => {
@@ -233,31 +227,29 @@ test('키워드 표시: 공용 기사 하나에 자기 키워드만. S63-03: \'o
     app_news_marks: [{workspace_id: 'a0000000-0000-4000-8000-000000000003', article_id: id(20), keywords: ['옛말'], starred_at: recent}],
   }, newsWs: OP});
   const out = await w.cron({step: 'keywords'});
-  assert.equal(out.marks, 1);
+  assert.equal(out.done, 1, '표시 한 줄만 맞춤(허용 작업공간 OP의 철도)');
   const m = Object.fromEntries(w.db.app_news_marks.map(x => [x.workspace_id, x]));
   assert.deepEqual(m[OP].keywords, ['철도']); assert.equal(m[WS2], undefined, 'WS2 키워드는 표시 안 함');
   assert.deepEqual(m['a0000000-0000-4000-8000-000000000003'].keywords, ['옛말'], '이미 있는 표시는 지우지 않음'); assert.equal(m['a0000000-0000-4000-8000-000000000003'].starred_at, recent);
 });
 
-test('[번역] 재사용: 같은 본문의 공용 기사에 번역이 있으면 AI·하루 한도 없이 저장본, 처음 번역은 공용 기사에도 저장', async () => {
+test('[번역] 재사용: 같은 본문의 공용 기사에 번역이 있으면 AI·하루 한도 없이 저장본, 처음 번역은 공용 기사에 저장(옛 id는 지도 함수로)', async () => {
   const key = 'n.example.org/1', base = {lane: 'media', url: 'https://n.example.org/1', url_key: key, lang: 'en', title: 'T', body: 'Synthetic body.', body_kind: 'full', state: 'ok', created_at: recent};
   const w = world({ai: {title_ko: '합성 제목', body_ko: '합성 본문 번역'}, tables: {
     app_news_articles: [{id: id(30), origin: 'site', ...base}],
-    app_news_items: [{id: id(31), workspace_id: WS2, ...base}],
     app_news_id_map: [{old_id: id(31), workspace_id: WS2, article_id: id(30)}],
   }});
   const first = await w.user('translate', {id: id(31)});
   assert.equal(first.body.status, 'translated');
   assert.equal(w.db.app_news_articles[0].body_ko, '합성 본문 번역', '공용 기사에 저장');
   const ai = w.calls.ai;
-  // 두 번째 사람(같은 기사): 옛 줄 번역을 지우고 다시 누름 → 저장본.
-  w.db.app_news_items[0].body_ko = null; w.db.app_news_items[0].title_ko = null; w.db.app_news_items[0].translated_at = null;
+  // 두 번째 사람(같은 기사)이 다시 누름 → 저장본.
   const days = JSON.stringify(w.db.app_news_days);
-  const again = await w.user('translate', {id: id(31)});
+  const again = await w.user('translate', {id: id(30)});
   assert.equal(again.body.status, 'stored');
   assert.equal(w.calls.ai, ai, 'AI 다시 안 부름');
   assert.equal(JSON.stringify(w.db.app_news_days), days, '하루 한도 안 씀');
-  assert.equal(w.db.app_news_items[0].body_ko, '합성 본문 번역');
+  assert.equal(w.calls.old.length, 0, '옛 표 요청 0');
 });
 
 // ---- NEWS-모두에게열기 E3: 화면 입구가 공용 기사 id로(옛 줄 id도 지도로) -----------------------------------------------------
@@ -274,58 +266,52 @@ test('E3 open: 공용 id로 누르면 공용 기사를 읽어 채우고(옛 줄 
   assert.deepEqual([a.state, a.body_kind, a.summary], ['ok', 'full', '합성 한 문장 요약.']);
   assert.equal(w.db.app_news_article_bodies.length, 1, '공용 본문 한 줄');
   assert.deepEqual([...new Set(w.db.app_news_days.map(d => d.workspace_id))], [WS2], '한도·사용량은 누른 사람 작업공간');
-  assert.equal(w.db.app_news_items.length, 0, '옛 줄을 만들지 않음');
+  assert.equal(w.calls.old.length, 0, '옛 줄(옛 표)을 만들지도 읽지도 않음');
   const site = w.calls.site.length, ai = w.calls.ai;
   const again = await w.user('open', {id: id(50)});
   assert.equal(again.body.status, 'stored'); assert.equal(w.calls.site.length, site); assert.equal(w.calls.ai, ai, '기사마다 1번');
   assert.ok(!w.calls.rest.some(c => c.method === 'POST' && c.p === 'app_news_articles'), '화면 입구는 공용 기사를 새로 만들지 않음');
 });
 
-test('E3 open: 옛 줄 id는 지도로 공용 기사로 바꾸고, 내 옛 줄에도 같은 결과(옮기는 동안). 이미 읽힌 기사는 옮겨 적기만', async () => {
-  const key = 'e3.example.org/51', url = 'https://e3.example.org/51';
+test('E3 open: 옛 id(노트·밑줄에 남은 것)는 지도 함수로 공용 기사로 바꿔 읽고, 남의 옛 id는 못 찾음. 이미 읽힌 기사는 저장본(옛 표 요청 0)', async () => {
   const w = world({tables: {
     app_news_articles: [artRow(51)],
-    app_news_items: [{id: id(52), workspace_id: WS2, lane: 'channel', url, url_key: key, state: 'pending', created_at: recent},
-      {id: id(53), workspace_id: OTHER_USER_WS, lane: 'channel', url, url_key: key, state: 'pending', created_at: recent}],
     app_news_id_map: [{old_id: id(52), workspace_id: WS2, article_id: id(51)}, {old_id: id(53), workspace_id: OTHER_USER_WS, article_id: id(51)}],
   }, sites: e3Sites(51)});
   const r = await w.user('open', {id: id(52)});
   assert.equal(r.body.status, 'ok');
   assert.equal(w.db.app_news_articles[0].body_kind, 'full');
-  assert.equal(w.db.app_news_items.find(i => i.id === id(52)).body_kind, 'full', '내 옛 줄에도');
-  assert.equal(w.db.app_news_items.find(i => i.id === id(53)).state, 'pending', '남의 옛 줄은 건드리지 않음');
-  assert.ok(!w.calls.rest.some(c => !c.user && c.p === 'app_news_items' && (c.q ?? '').includes(OTHER_USER_WS)), '남의 작업공간 줄을 읽지 않음');
+  assert.equal(w.calls.old.length, 0, '옛 표(내 옛 줄·남의 옛 줄)를 읽지도 쓰지도 않음');
+  assert.ok(!w.calls.rest.some(c => !c.user && (c.q ?? '').includes(OTHER_USER_WS)), '남의 작업공간 줄을 읽지 않음');
   // 남의 옛 줄 id로 부르면: 지도는 내 것만 바꿔 주므로 그 id 그대로 공용 기사로 찾음 → 없음(404).
   assert.equal((await w.user('open', {id: id(53)})).status, 404);
-  // 이미 읽힌 공용 기사 + 아직 빈 내 옛 줄: 원문·AI 없이 옮겨 적기.
+  // 이미 읽힌 공용 기사: 원문·AI 없이 저장본, 쓰기도 없음.
   const w2 = world({tables: {
     app_news_articles: [artRow(54, {state: 'ok', body: '합성 본문', body_kind: 'full', title: '합성 제목', summary: '합성 요약'})],
-    app_news_items: [{id: id(55), workspace_id: WS2, lane: 'channel', url: 'https://e3.example.org/54', url_key: 'e3.example.org/54', state: 'pending', created_at: recent}],
   }});
   assert.equal((await w2.user('open', {id: id(54)})).body.status, 'stored');
   assert.equal(w2.calls.site.length + w2.calls.ai, 0);
-  assert.deepEqual([w2.db.app_news_items[0].state, w2.db.app_news_items[0].body], ['ok', '합성 본문']);
   assert.equal(w2.db.app_news_days.length, 0, '하루 한도 안 씀');
+  assert.deepEqual(w2.calls.rest.filter(c => c.method !== 'GET' && !c.p.startsWith('rpc/')), [], '쓰기 없음');
 });
 
-test('S63-11 open: 본문은 있는데 제목 없이 아직 읽기 전인 공용 기사는 내 옛 줄 제목·상태로 채운다(원문·AI·하루 한도 0)', async () => {
-  const key = 'e3.example.org/56', url = 'https://e3.example.org/56';
+test('S63-11 open: 본문은 있는데 아직 읽기 전(pending)인 공용 기사는 상태만 ok로 바로잡는다(원문·AI·하루 한도 0, 제목은 지어내지 않음)', async () => {
   const w = world({tables: {
     app_news_articles: [artRow(56, {title: null, state: 'pending', body: '합성 본문', body_kind: 'full'})],
-    app_news_items: [{id: id(57), workspace_id: WS2, lane: 'channel', url, url_key: key, state: 'ok', title: '합성 옛 줄 제목', body: '합성 본문', body_kind: 'full', created_at: recent}],
   }});
   const r = await w.user('open', {id: id(56)});
   assert.equal(r.body.status, 'titled');
   const a = w.db.app_news_articles[0];
-  assert.deepEqual([a.title, a.state], ['합성 옛 줄 제목', 'ok']);
+  assert.deepEqual([a.title, a.state], [null, 'ok'], '옛 줄이 없으니 제목은 비운 채 상태만');
+  assert.ok(a.fetched_at);
   assert.equal(w.calls.site.length + w.calls.ai, 0);
   assert.equal(w.db.app_news_days.length, 0, '하루 한도 안 씀');
+  assert.equal(w.calls.old.length, 0, '옛 줄을 읽지 않음');
   // 한 번 채운 뒤에는 저장본 그대로.
   assert.equal((await w.user('open', {id: id(56)})).body.status, 'stored');
-  // 옛 줄에도 제목이 없으면 상태만 ok(제목은 그대로 비움).
-  const H2 = H.headPatch({title: 'https://e3.example.org/9', state: 'pending', body_kind: 'full'}, [{title: 'https://e3.example.org/9'}], '2026-11-16T00:00:00Z');
+  const H2 = H.headPatch({title: 'https://e3.example.org/9', state: 'pending', body_kind: 'full'}, '2026-11-16T00:00:00Z');
   assert.deepEqual(Object.keys(H2).sort(), ['fetched_at', 'state', 'updated_at']);
-  assert.equal(H.headPatch({title: '있는 제목', state: 'ok', body_kind: 'full'}, [], 'x'), null);
+  assert.equal(H.headPatch({title: '있는 제목', state: 'ok', body_kind: 'full'}, 'x'), null);
 });
 
 test('E3 거절: 차단 명단 사람·채널 스크랩(운영자 전용) 줄·owner 아닌 사람·없는 id는 공용 기사를 못 읽음(원문·AI·쓰기 0)', async () => {
@@ -442,7 +428,7 @@ test('S69 제목 다시 읽기: 실패한 지 한 시간쯤 된 제목 없는 �
   const mk = (n, o) => ({id: id(900 + n), origin: 'tg_scrap', lane: 'channel', url: `https://news.example.org/t/${n}`, url_key: `news.example.org/t/${n}`, state: 'failed', title: null, created_at: at(200), ...o});
   const arts = [mk(1, {fetched_at: at(70)}), mk(2, {fetched_at: at(70)}), mk(3, {fetched_at: at(10)}), mk(4, {fetched_at: at(300)}),
     mk(5, {fetched_at: at(70), title: '있는 제목'}), mk(6, {fetched_at: at(70), lane: 'media', origin: 'site', source_key: 'news-labortoday'})];
-  const w = world({tables: {app_news_articles: arts, app_news_items: [{id: id(901), workspace_id: OP, lane: 'channel', url: arts[0].url, url_key: arts[0].url_key, state: 'failed', title: null, created_at: at(200)}]},
+  const w = world({tables: {app_news_articles: arts},
     sites: {'https://news.example.org/t/1': TPAGE}}); // t/2는 없는 글(404)
   const out = await w.cron({step: 'pending'});
   assert.deepEqual([out.head_retry, out.head_read], [2, 1]);
@@ -450,7 +436,7 @@ test('S69 제목 다시 읽기: 실패한 지 한 시간쯤 된 제목 없는 �
   assert.equal(w.calls.site.filter(u => u.endsWith('/robots.txt')).length, 0);
   const a = Object.fromEntries(w.db.app_news_articles.map(r => [r.url.split('/').pop(), r]));
   assert.equal(a[1].title, '합성 다시 읽은 제목'); assert.ok(a[1].title_key); assert.equal(a[1].state, 'failed', '상태·본문은 그대로');
-  assert.equal(w.db.app_news_items[0].title, '합성 다시 읽은 제목', '같은 주소 옛 줄도');
+  assert.equal(w.calls.old.length, 0, '옛 표에는 같은 주소 줄을 찾으러도, 옮겨 적으러도 가지 않음');
   assert.equal(a[2].title, null); assert.equal(a[2].fetched_at, at(70), '못 읽으면 아무것도 바꾸지 않음');
   assert.equal(a[5].title, '있는 제목');
 });
@@ -481,18 +467,20 @@ test('S68-40: 손으로 넣은 기사 본문(사진 블록 포함)은 다시 뽑
     app_news_articles: [{id: id(61), origin: 'site', lane: 'media', source_key: 'news-beminor', url, url_key: key, state: 'ok', body_kind: 'full', title: '손으로 넣은 제목',
       body: 'https://example.org/some/long/address', manual_at: manual ? recent : null, created_at: recent}],
     app_news_article_bodies: [{article_id: id(61), blocks: structuredClone(handBlocks), state: 'ok', reason: null, rule: H.HAND_RULE, chars: 37, images: 1}],
-    app_news_items: [{id: id(60), workspace_id: OP, lane: 'media', source_key: 'news-beminor', url, url_key: key, title: null, state: 'failed', created_at: recent}],
   }, sites: {[url]: page}});
   const w = make(true);
   const out = await w.cronAt('refill', {source: 'news-beminor'});
-  assert.equal(out.done, 1, '옛 줄은 다시 뽑기에 걸려 원문을 읽는다');
-  assert.equal(w.calls.site.filter(u => u === url).length, 1);
+  assert.equal(out.done, 0, '다시 뽑기는 손으로 넣은 공용 기사를 아예 고르지 않는다(manual_at 있는 줄 제외)');
+  assert.equal(w.calls.site.filter(u => u === url).length, 0, '그 기사 원문을 읽지 않음');
+  // 사람이 ⋯ 다시 가져오기(open again)를 눌러도(글자가 충분한 손 본문) 원문을 읽지 않고 저장본.
+  const op = await w.user('open', {id: id(61), again: true});
+  assert.equal(op.body.status, 'stored'); assert.equal(w.calls.site.filter(u => u === url).length, 0);
   const a = w.db.app_news_articles[0], b = w.db.app_news_article_bodies[0];
   assert.deepEqual(b.blocks, handBlocks, '손 본문 블록(사진 포함) 그대로');
   assert.equal(b.rule, H.HAND_RULE);
   assert.equal(a.title, '손으로 넣은 제목'); assert.equal(a.body, 'https://example.org/some/long/address');
   assert.equal(w.calls.rest.filter(c => c.method !== 'GET' && (c.p === 'app_news_article_bodies' || (c.p === 'app_news_articles' && c.q.includes(id(61))))).length, 0, '공용 기사·본문 쓰기 0');
-  assert.equal(w.db.app_news_items[0].state, 'ok', '옛 줄은 새 결과');
+  assert.equal(w.calls.old.length, 0, '옛 표 요청 0');
   assert.equal(H.handOwned({manual_at: recent, body_kind: 'full'}), true);
   assert.equal(H.handOwned({manual_at: recent, body_kind: null}), false, '제목만 고친 못 읽은 기사는 다시 읽어 채울 수 있다');
   assert.equal(H.handOwned({manual_at: null, body_kind: 'full'}), false);

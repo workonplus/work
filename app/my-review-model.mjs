@@ -1,6 +1,7 @@
-// MY-주간월간정리 1단계(요청 #4182, 설계 docs/design/my-week-month.md, 사용자 결정 2026-12-12 "8절 추천대로"):
+// MY-주간월간정리 1단계(요청 4182, 설계 docs/design/my-week-month.md, 사용자 결정 2026-12-12 "8절 추천대로"):
 // 나의 한 주 '돌아보기' — 노트 자동 폴더 '돌아보기' › 연 › 월 아래 주 노트 하나. 규칙만(AI 없음), 열 때 만든다(서버 예약 없음).
-// 2단계(요청 #4182 이어서, 설계 docs/design/my-week-month.md 9절): 달 돌아보기('12월 한 달') · [주|달] 전환 · 아직 안 끝난 주·달('지금까지') · 줄기(같은 사업·조직·회의 이름이 두 번 이상 나온 것을 한 줄로).
+// 2단계(요청 4182 이어서, 설계 docs/design/my-week-month.md 9절): 아직 안 끝난 주('지금까지') · 줄기(같은 사업·조직·회의 이름이 두 번 이상 나온 것을 한 줄로).
+// 달 돌아보기는 2026-12-19부터 노트 나열이 아니라 보고서 화면이다(review-report.js). 이 파일의 달 계산(reviewMonth)은 그 화면이 쓴다.
 // 이 파일은 순수 함수만 둔다(화면·서버 없음, Node 시험이 돈다).
 //   주 계산(일요일 시작, 이름 '12월 2주'), 재료 → 날짜별 타임라인, 타임라인 → 노트 본문(ed1), 다시 만들기 때 사람이 쓴 글 지키기,
 //   더 쓸 거리 제안(주 5개까지), 노트 metadata.review 모양(새 표·새 칸·DB 변경 없음 — 노트의 기존 metadata jsonb 한 칸).
@@ -18,10 +19,8 @@ export const PHOTO_SUGGEST_MIN = 6; // 사진 5장 넘게 찍은 날(설계 4절
 export const DIARY_LINE_MAX = 40;
 export const LINE_MAX = 80;
 export const TOP_MAX = 5;
-export const FLOW_MAX_WEEK = 5; // 줄기: 주 5줄기, 달 8줄기까지(규칙만, 억지로 묶지 않음 — 서로 다른 두 날 이상 나온 것만)
-export const FLOW_MAX_MONTH = 8;
+export const FLOW_MAX_WEEK = 5; // 줄기: 주 5줄기까지(규칙만, 억지로 묶지 않음 — 서로 다른 두 날 이상 나온 것만)
 export const FLOW_HEAD = '흐름';
-export const MONTH_SUGGEST_BACK_DAYS = 31; // 달 제안은 지난 한 달 안의 날까지
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -97,7 +96,8 @@ function eventOn(e, day) {
   if (e.allDay) { const s = String(e.start).slice(0, 10), end = String(e.end || '').slice(0, 10) || s; return s <= day && (end > day || (end === s && s === day)); }
   return inDay(e.start, day);
 }
-export function buildTimeline(materials, from, {days:span = 7} = {}) {
+export function buildTimeline(materials, from) {
+  const span = 7;
   const m = plain(materials) ? materials : {};
   const list = k => (Array.isArray(m[k]) ? m[k] : []);
   const photos = plain(m.photos) ? m.photos : {};
@@ -137,7 +137,7 @@ export function buildTimeline(materials, from, {days:span = 7} = {}) {
   const add = name => { const k = oneLine(name, 40); if (k) tally.set(k, (tally.get(k) || 0) + 1); };
   for (const d of days) for (const i of d.items) { if (i.project) add(i.project); if (i.org) add(i.org); if (i.place) add(i.place); }
   const top = [...tally].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')).slice(0, TOP_MAX);
-  return {from, to:addDays(from, span - 1), days, counts, top, flows:buildFlows(days, span > 7 ? FLOW_MAX_MONTH : FLOW_MAX_WEEK)};
+  return {from, to:addDays(from, span - 1), days, counts, top, flows:buildFlows(days)};
 }
 // ---- 줄기(사용자 2026-12-12 보충 "같은 사업·조직·회의가 이어진 흐름") ----
 // 같은 사업(프로젝트)·같은 담당조직·같은 일정/사업 보고 이름이 서로 다른 두 날 이상 나오면 한 줄기: '처음 → … → 마지막'을 날짜와 함께 한 줄로.
@@ -219,20 +219,7 @@ export function timelineBlocks(tl) {
       if (i.report) out.push([key, para([text('▣ ↳ ', true), text(`${word('사업 보고')} 있음`)])]);
     }
   };
-  if (!tl?.weeks?.length) { for (const d of tl?.days || []) day(d); }
-  else {
-    // 달: 주 묶음(달 경계에서 자른 날짜) 머리 아래 그 주의 날들. 기록 없는 날은 건너뛰고, 아무것도 없는 주는 머리 한 줄에 '기록 없음'.
-    // 기록 없는 주가 잇달아 나오면 머리 한 줄로 줄인다('10/11–10/31 · 기록 없음').
-    const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`, segs = [];
-    for (const w of tl.weeks) {
-      const live = (tl.days || []).filter(d => d.day >= w.from && d.day <= w.to && d.items.length);
-      if (!live.length && segs.at(-1)?.empty) segs.at(-1).to = w.to; else segs.push({from:w.from, to:w.to, empty:!live.length, live});
-    }
-    for (const g of segs) {
-      out.push([`w:${g.from}`, dayHead(g.from === g.to ? md(g.from) : `${md(g.from)}–${md(g.to)}`, g.empty)]);
-      for (const d of g.live || []) day(d);
-    }
-  }
+  for (const d of tl?.days || []) day(d);
   out.push(['mine', dayHead(REVIEW_MINE)]);
   out.push(['mine', {type:'paragraph', attrs:{style:'body2'}}]);
   return out;
@@ -290,7 +277,7 @@ export function mergeReview(current, oldBlocks, fresh, oldGone = []) {
 // {v:1, kind:'week'|'month', from, to, made_at, final, blocks:[[키, 지문]], gone:[[키, 지문]], counts, top:[[이름, 수]], photos:{날:수}, suggest:[…], dismissed:[키]}
 // final = 주가 끝난 뒤 한 번 굳힌 노트(그 뒤로는 사람이 [다시 만들기]를 누를 때만 다시 만든다).
 const SIG_RE = /^[0-9a-f]{14}$/;
-const KEY_RE = /^(d:\d{4}-\d{2}-\d{2}|w:\d{4}-\d{2}-\d{2}|flow|mine)$/;
+const KEY_RE = /^(rep|d:\d{4}-\d{2}-\d{2}|w:\d{4}-\d{2}-\d{2}|flow|mine)$/;
 const SUG_KEY = /^(ev:.{1,240}|ph:\d{4}-\d{2}-\d{2}|em:\d{4}-\d{2}-\d{2}|fg)$/;
 const int = v => (Number.isInteger(v) && v >= 0 && v < 1e6 ? v : 0);
 export function buildReviewMeta(input) {
@@ -319,20 +306,20 @@ export function reviewOf(note) {
   return plain(raw) ? buildReviewMeta(raw) : null;
 }
 export const isReviewNote = note => !!reviewOf(note);
+// 노트 하나가 보고서 화면(review-report.js)으로 열릴 것인가: 달 노트. 한 주 노트는 아직 노트 화면.
+export const isReviewReport = note => reviewOf(note)?.kind === 'month';
 // 화면이 보일 제안(그만 보기 뺌).
 export const shownSuggests = meta => (meta?.suggest || []).filter(s => !(meta.dismissed || []).includes(s.key));
 
 // 한 주를 다시 만든 결과 하나: 본문 노드·metadata.review·글자(raw_text는 부르는 쪽이 ed-text toPlain으로).
 // old = 지금 노트(없으면 null). today = 오늘(한국 날짜).
 export function rebuildReview({period, materials, old = null, today, final = null, now = new Date()}) {
-  const month = period.kind === 'month';
-  const tl = buildTimeline(materials, period.from, {days:month ? period.days : 7});
-  if (month) tl.weeks = period.weeks;
+  const tl = buildTimeline(materials, period.from);
   const prev = old ? reviewOf(old) : null;
   const currentContent = old ? docContent(old.doc) : null;
   const merged = mergeReview(currentContent ?? (old ? textContent(old.raw_text) : null), prev?.blocks || [], timelineBlocks(tl), prev?.gone || []);
   const dismissed = prev?.dismissed || [];
-  const suggest = reviewSuggests(tl, {today, forget:materials?.forget, dismissed:[], back:month ? MONTH_SUGGEST_BACK_DAYS : SUGGEST_BACK_DAYS}); // 그만 보기는 화면이 거른다(나중에 되살릴 수 있게 저장은 그대로)
+  const suggest = reviewSuggests(tl, {today, forget:materials?.forget, dismissed:[]}); // 그만 보기는 화면이 거른다(나중에 되살릴 수 있게 저장은 그대로)
   const meta = buildReviewMeta({kind:period.kind, from:period.from, to:period.to, made_at:now.toISOString(), final:final ?? periodOver(period, today),
     blocks:merged.blocks, gone:merged.gone, counts:tl.counts, top:tl.top, photos:Object.fromEntries(tl.days.filter(d => d.photos).map(d => [d.day, d.photos])), suggest, dismissed});
   return {doc:{v:'ed1', doc:{type:'doc', content:merged.content}}, meta, timeline:tl};

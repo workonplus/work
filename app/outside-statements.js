@@ -412,7 +412,7 @@ function openDetail(item, head, opts = {}) {
   const shown = !!detail.current();
   detailFrom = state.tab; fitWanted = false;
   detail.open(item, head, opts);
-  // 상세를 열면 읽음(app_feed_reads, 이미 있으면 서버가 그대로 둔다). PC에서 맨 위 글을 저절로 연 것은 읽은 것으로 치지 않는다.
+  // 상세를 열면 읽음(app_outside_reads, 이미 있으면 서버가 그대로 둔다). PC에서 맨 위 글을 저절로 연 것은 읽은 것으로 치지 않는다.
   if (!autoOpening) markRead(item);
   if (root) root.dataset.detail = 'open'; refreshScreenFind();
   mountSplit();

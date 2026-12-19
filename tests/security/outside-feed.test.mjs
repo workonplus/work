@@ -1,6 +1,6 @@
 // OUTSIDE-바깥성명 ③: Edge outside-feed(카탈로그·단체별 읽기·robots·비밀값·로그인 owner·SSRF·저장 경계).
 // 네트워크 없음: 사이트·Supabase·OpenAI는 모두 지어낸 응답이다. 표본은 tests/fixtures/outside-feed/(지어낸 HTML·RSS).
-import test from 'node:test';
+import rawTest from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
@@ -8,6 +8,12 @@ const {OUTSIDE_CATALOG,OUTSIDE_SOURCE_KEYS,allowedUrl,sourceByKey,publicCatalog,
 const P=await import('../../supabase/functions/outside-feed/parse.ts');
 const H=await import('../../supabase/functions/outside-feed/handler.ts');
 const {postView}=await import('../../app/outside-statements-model.mjs');
+
+// 요청 #3646: 작업공간별 옛 표·옛 id 지도는 더 읽지도 쓰지도 않는다. 가짜 저장소가 옛 표 이름으로 오는 요청을 받으면 기록하고,
+// 시험이 끝날 때(실패·성공 무관) 한 건이라도 있으면 그 시험을 실패시킨다(함수가 오류를 삼켜도 못 숨긴다).
+const OLD_TABLES=/^(app_outside_posts|app_outside_sentences|app_feed_bodies|app_outside_id_map|app_news_items|app_news_id_map)$/;
+const oldHits=[];
+const test=(name,fn)=>rawTest(name,async(...a)=>{oldHits.length=0;await fn(...a);assert.deepEqual(oldHits,[],'옛 표로 요청이 갔다');});
 
 const FX=name=>readFileSync(new URL(`../fixtures/outside-feed/${name}`,import.meta.url),'utf8');
 const NOW=Date.parse('2026-10-31T03:00:00Z');
@@ -170,25 +176,34 @@ const respond=(body,status=200,headers={})=>new Response(typeof body==='string'?
 const html=(body,status=200,headers={})=>new Response(body,{status,headers:{'Content-Type':'text/html; charset=utf-8',...headers}});
 const KEY_CHECK=/^[a-z0-9][a-z0-9-]{1,39}$/;
 
-function harness({sources=[],posts=[],sentences=[],members=[{user_id:USER,workspace_id:WS,role:'owner'}],sites={},robots={},ai,env={},failSentences=false,bodies=[],days=[],google,aiMonth={month:'2026-11',exempt:false,cap_krw:3000,openai_input_tokens:0,openai_output_tokens:0,gemini:[]},shared=null,blocked=false,newsWs=WS}={}){
-  const db={app_outside_sources:sources.map(r=>({enabled:true,last_ok_at:null,last_error:null,...r})),app_outside_posts:posts.map(p=>({...p})),app_outside_sentences:sentences.map(s=>({...s})),app_workspace_members:members,app_feed_bodies:bodies.map(b=>({...b})),app_news_days:days.map(d=>({...d}))};
-  // NEWS-모두에게열기 E1b: shared를 주면 공용 표 넷(D1b)을 켠다. 안 주면 예전처럼 공용 표가 없는 저장소(공용 쓰기 실패 → 옛 표 흐름 그대로).
-  if(shared){db.app_outside_articles=(shared.articles??[]).map(r=>({...r}));db.app_outside_article_sentences=(shared.sentences??[]).map(r=>({...r}));
-    db.app_outside_article_bodies=(shared.bodies??[]).map(r=>({...r}));db.app_outside_id_map=(shared.map??[]).map(r=>({...r}));}
+function harness({sources=[],articles=[],sentences=[],members=[{user_id:USER,workspace_id:WS,role:'owner'}],sites={},robots={},ai,env={},failSentences=false,bodies=[],days=[],google,aiMonth={month:'2026-11',exempt:false,cap_krw:3000,openai_input_tokens:0,openai_output_tokens:0,gemini:[]},map=[],blocked=false,newsWs=WS,articlesDown=false}={}){
+  // 공용 표 셋(글·문장·본문 블록)만 있다. 글은 작업공간 칸 없이 주소마다 한 줄. map은 지도 함수(rpc app_outside_article_of)가 돌려줄 옛 id → 공용 id 뿐(표 요청이 아님).
+  const db={app_outside_sources:sources.map(r=>({enabled:true,last_ok_at:null,last_error:null,...r})),
+    app_outside_articles:articles.map(r=>({title_ko:null,author:null,key_sentences:[],has_body:false,body_ko:null,summary_ko:null,fetched_at:new Date(NOW).toISOString(),...r})),
+    app_outside_article_sentences:sentences.map(s=>({...s})),app_outside_article_bodies:bodies.map(b=>({...b})),
+    app_workspace_members:members,app_news_days:days.map(d=>({...d}))};
   const calls={site:[],rest:[],ai:[],auth:0,logs:[],google:[]};
   let seq=0;
   const inList=v=>{const m=/^in\.\((.*)\)$/.exec(v);if(!m)return null;const out=[];const re=/"((?:[^"\\]|\\.)*)"|([^,]+)/g;let x;while((x=re.exec(m[1])))out.push(x[1]!==undefined?x[1].replace(/\\(.)/g,'$1'):x[2]);return out;};
   const match=(row,q)=>{for(const [k,v] of q){if(['select','limit','on_conflict','or','order'].includes(k))continue;
     if(v==='is.null'){if(row[k]!=null)return false;}
     else if(v.startsWith('eq.')){if(String(row[k])!==v.slice(3))return false;}
+    else if(v.startsWith('neq.')){if(String(row[k])===v.slice(4))return false;}
     else if(v.startsWith('gte.')){if(!(String(row[k])>=v.slice(4)))return false;}
     else if(v==='is.true'){if(row[k]!==true)return false;}
     else if(v.startsWith('in.')){if(!inList(v).includes(String(row[k])))return false;}
     else throw new Error('unsupported filter '+k+'='+v);}
-    const or=q.get('or');if(or){const cut=/published_at\.lt\.([^,]+),/.exec(or)[1];const t=Date.parse(cut);const at=row.published_at?Date.parse(row.published_at):null;
-      if(!(at!==null?at<t:Date.parse(row.fetched_at)<t))return false;}
+    const or=q.get('or');if(or){
+      const lt=/published_at\.lt\.([^,]+),/.exec(or);
+      if(lt){const t=Date.parse(lt[1]);const at=row.published_at?Date.parse(row.published_at):null;if(!(at!==null?at<t:Date.parse(row.fetched_at)<t))return false;}
+      else{const hand=/^\(rule\.is\.null,rule\.neq\.([^)]+)\)$/.exec(or);if(!hand)throw new Error('unsupported or '+or);if(!(row.rule==null||row.rule!==hand[1]))return false;}}
     return true;};
-  const pick=(row,sel)=>sel&&sel!=='*'?Object.fromEntries(sel.split(',').map(c=>[c,row[c]])):row;
+  // select 칸 나누기: 'a,b,app_outside_article_bodies(state,reason,rule)' → 바깥 쉼표만으로 자른다. 본문 줄은 글 줄에 객체(없으면 null)로 붙는다(PostgREST embed — 글 하나에 하나).
+  const splitSel=sel=>{const out=[];let d=0,cur='';for(const c of sel){if(c==='(')d++;if(c===')')d--;if(c===','&&d===0){out.push(cur);cur='';}else cur+=c;}if(cur)out.push(cur);return out;};
+  const pick=(row,sel,table)=>{if(!sel||sel==='*')return row;const o={};
+    for(const c of splitSel(sel)){const e=/^(app_outside_article_bodies)\((.*)\)$/.exec(c);
+      if(e){const b=db.app_outside_article_bodies.find(x=>x.article_id===row.id);o[e[1]]=b?Object.fromEntries(e[2].split(',').map(k=>[k,b[k]])):null;}
+      else o[c]=row[c];}return o;};
   function checkPost(p){
     assert.match(p.source_key,KEY_CHECK);assert.ok(['statement','comment','press','article'].includes(p.kind));assert.ok(['ko','en'].includes(p.lang));
     assert.ok(p.title.length>=1&&[...p.title].length<=500&&!/[\u0000-\u001f\u007f]/.test(p.title));
@@ -197,7 +212,7 @@ function harness({sources=[],posts=[],sentences=[],members=[{user_id:USER,worksp
     const ks=p.key_sentences??[];assert.ok(Array.isArray(ks)&&ks.length<=3);if(p.lang!=='en')assert.equal(ks.length,0);
     for(const k of ks){assert.deepEqual(Object.keys(k).sort(),['ko','orig']);assert.ok([...k.orig].length>=1&&[...k.orig].length<=300&&[...k.ko].length>=1&&[...k.ko].length<=300);}
     if(p.lang==='en')assert.equal(p.has_body,false,'DB: foreign posts never has_body');
-    assert.deepEqual(Object.keys(p).filter(k=>!['workspace_id','source_key','kind','lang','title','title_ko','author','url','published_at','summary_ko','key_sentences','has_body'].includes(k)),[]);
+    assert.deepEqual(Object.keys(p).filter(k=>!['source_key','kind','lang','title','title_ko','author','url','published_at','summary_ko','key_sentences','has_body'].includes(k)),[]);
   }
   async function rest(url,init){
     const u=new URL(url),table=u.pathname.replace('/rest/v1/',''),q=u.searchParams,method=init?.method??'GET';
@@ -206,53 +221,49 @@ function harness({sources=[],posts=[],sentences=[],members=[{user_id:USER,worksp
       const uid=init.headers.Authorization===`Bearer ${JWT_OK}`?USER:init.headers.Authorization===`Bearer ${JWT_STRANGER}`?STRANGER:null;assert.ok(uid,'user reads carry the caller login');
       const mine=db.app_workspace_members.filter(m=>m.user_id===uid&&m.role==='owner'),ok=mine.length===1&&!blocked;
       calls.rest.push(`USER ${method} ${table}?${decodeURIComponent(u.search.slice(1))}`);
-      if(table==='rpc/app_outside_article_of'){const b=JSON.parse(init.body);return respond(ok?(db.app_outside_id_map??[]).filter(m=>b.p_old.includes(m.old_id)&&m.workspace_id===mine[0].workspace_id).map(m=>({old_id:m.old_id,article_id:m.article_id})):[]);}
-      if(table==='app_outside_articles'&&method==='GET')return respond(ok?(db.app_outside_articles??[]).filter(r=>match(r,q)).map(r=>pick(r,q.get('select'))):[]);
+      if(OLD_TABLES.test(table)){oldHits.push(`USER ${method} ${table}`);throw new Error('old table '+table);}
+      if(table==='rpc/app_outside_article_of'){const b=JSON.parse(init.body);return respond(ok?map.filter(m=>b.p_old.includes(m.old_id)&&m.workspace_id===mine[0].workspace_id).map(m=>({old_id:m.old_id,article_id:m.article_id})):[]);}
+      if(table==='app_outside_articles'&&method==='GET')return respond(ok?db.app_outside_articles.filter(r=>match(r,q)).map(r=>pick(r,q.get('select'))):[]);
       throw new Error('user login used for '+method+' '+table);
     }
     assert.equal(init.headers.apikey,SERVICE);
     // NEWS-운영자만(S63-03): 'outside' 키 작업공간(정확히 한 곳, 기본 WS). 읽기라 calls.rest에는 적지 않는다(newsRpc로 셈).
     if(table==='rpc/app_operator_feature_workspace'){calls.newsRpc=(calls.newsRpc??0)+1;return respond(JSON.stringify(JSON.parse(init.body).p_feature==='outside'?newsWs:null));}
     calls.rest.push(`${method} ${table}?${decodeURIComponent(u.search.slice(1))}`);
+    if(OLD_TABLES.test(table)){oldHits.push(`${method} ${table}`);throw new Error('old table '+table);}
     if(table==='rpc/app_workspace_ai_month')return new Response(JSON.stringify(aiMonth),{status:200,headers:{'content-type':'application/json'}}); // AI-사람별한도: 기본은 한도 아래
     const rows=db[table];if(!rows)throw new Error('table not allowed: '+table);
     if(table==='app_workspace_members'&&method!=='GET')throw new Error('members are read only');
-    if(method==='GET'){let out=rows.filter(r=>match(r,q));if(q.get('limit'))out=out.slice(0,Number(q.get('limit')));return respond(out.map(r=>pick(r,q.get('select'))));}
+    if(articlesDown&&table==='app_outside_articles')return respond({code:'x'},500);
+    if(method==='GET'){let out=rows.filter(r=>match(r,q));if(q.get('limit'))out=out.slice(0,Number(q.get('limit')));return respond(out.map(r=>pick(r,q.get('select'),table)));}
     const body=init.body?JSON.parse(init.body):null;
-    if(shared&&method==='POST'&&/^app_outside_(articles|article_sentences|article_bodies|id_map)$/.test(table)){
-      // 공용 표: on_conflict 칸이 같으면 무시(ignore) 또는 덮기(merge). 작업공간 칸이 없어야 하는 표는 확인한다.
+    if(method==='POST'&&/^app_outside_(articles|article_sentences|article_bodies)$/.test(table)){
+      // 공용 표: on_conflict 칸이 같으면 무시(ignore) 또는 덮기(merge). 작업공간 칸은 없다.
+      if(table==='app_outside_article_sentences'&&failSentences)return respond({code:'x'},400);
       const list=Array.isArray(body)?body:[body],keys=(q.get('on_conflict')??'id').split(','),out=[];
       for(const row of list){
-        if(table!=='app_outside_id_map')assert.ok(!('workspace_id' in row),'공용 표에 작업공간 칸 없음');
-        if(table==='app_outside_id_map')assert.deepEqual(Object.keys(row).sort(),['article_id','old_id','workspace_id']);
-        if(table==='app_outside_articles')checkPost({workspace_id:WS,...Object.fromEntries(Object.entries(row).filter(([k])=>k!=='id'))});
+        assert.ok(!('workspace_id' in row),'공용 표에 작업공간 칸 없음');
+        if(table==='app_outside_articles')checkPost(Object.fromEntries(Object.entries(row).filter(([k])=>k!=='id')));
+        if(table==='app_outside_article_sentences'){const art=db.app_outside_articles.find(a=>a.id===row.article_id);assert.ok(art,'sentence must point to a shared article');assert.equal(art.lang,'ko','DB: no sentence rows for foreign posts');
+          assert.deepEqual(Object.keys(row).sort(),['article_id','idx','text']);assert.ok(row.idx>=0&&row.idx<=3000&&row.text.length>=1&&[...row.text].length<=500);}
+        if(table==='app_outside_article_bodies'){
+          // NEWS-전면개편 P2b: 칸 이름·DB 모양·글마다 한 줄(겹치면 그대로 둠 또는 덮기).
+          assert.deepEqual(Object.keys(row).filter(k=>k!=='updated_at').sort(),['article_id','blocks','chars','extracted_at','images','reason','rule','state']);
+          assert.ok(db.app_outside_articles.some(a=>a.id===row.article_id),'body must point to a shared article');
+          assert.ok(['ok','lead','image_only','failed'].includes(row.state));assert.ok(row.blocks.length<=400);
+          assert.equal(row.chars,row.blocks.filter(b=>b.t!=='img').reduce((n,b)=>n+[...b.text].length,0));
+          assert.equal(row.images,row.blocks.filter(b=>b.t==='img').length);
+          for(const b of row.blocks)if(b.t==='img')assert.match(b.src,/^https:\/\/\S+$/);else assert.ok(b.text&&!/[\u0000-\u001f]/.test(b.text));}
         const hit=rows.find(r=>keys.every(k=>r[k]===row[k]));
         if(hit){if(/merge-duplicates/.test(init.headers.Prefer??''))Object.assign(hit,row);continue;}
         const nr={...(table==='app_outside_articles'?{title_ko:null,author:null,key_sentences:[],has_body:false,body_ko:null,fetched_at:new Date(NOW).toISOString()}:{}),...row};rows.push(nr);out.push(nr);}
       return /return=representation/.test(init.headers.Prefer??'')?respond(out.map(r=>pick(r,q.get('select'))),201):new Response(null,{status:201});}
-    if(method==='POST'&&table==='app_outside_posts'){checkPost(body);
-      if(rows.some(r=>r.workspace_id===body.workspace_id&&r.url===body.url))return respond([],201);
-      const row={id:`c0000000-0000-4000-8000-${String(++seq).padStart(12,'0')}`,fetched_at:new Date(NOW).toISOString(),title_ko:null,author:null,key_sentences:[],...body};rows.push(row);return respond([pick(row,q.get('select'))],201);}
-    if(method==='POST'&&table==='app_outside_sentences'){if(failSentences)return respond({code:'x'},400);
-      for(const s of body){const post=db.app_outside_posts.find(p=>p.id===s.post_id&&p.workspace_id===s.workspace_id);
-        assert.ok(post,'sentence must point to a post of the same workspace');assert.equal(post.lang,'ko','DB: no sentence rows for foreign posts');assert.equal(s.lang,'ko');
-        assert.ok(s.idx>=0&&s.idx<=3000&&s.text.length>=1&&[...s.text].length<=500);rows.push(s);}return new Response(null,{status:201});}
     if(table==='app_news_days'&&method==='POST'){rows.push({...body});return new Response(null,{status:201});}
-    if(table==='app_outside_posts'&&method==='PATCH'&&'body_ko' in (body??{})){
-      // S52-36 [번역]: body_ko(·비어 있을 때만 title_ko) 한 줄만, 그 작업공간 글만 고친다.
-      assert.ok(q.get('id')&&q.get('workspace_id'),'translate patch names the post and its workspace');
+    if(table==='app_outside_articles'&&method==='PATCH'&&'body_ko' in (body??{})){
+      // S52-36 [번역]: body_ko(·비어 있을 때만 title_ko) 한 줄만, 공용 글 id로 고친다.
+      assert.ok(q.get('id'),'translate patch names the article');assert.ok(!q.get('workspace_id'),'공용 글에 작업공간 칸 없음');
       assert.deepEqual(Object.keys(body).filter(k=>!['body_ko','title_ko'].includes(k)),[]);
       assert.ok(typeof body.body_ko==='string'&&[...body.body_ko].length>=1&&[...body.body_ko].length<=100000&&!/[\u0000-\u0009\u000b-\u001f\u007f]/.test(body.body_ko));}
-    if(method==='POST'&&table==='app_feed_bodies'){
-      // NEWS-전면개편 P2b: 칸 이름·같은 작업공간 글·DB 모양(20261106050000)·글마다 한 줄(겹치면 그대로 둠).
-      assert.equal(q.get('on_conflict'),'outside_post_id');assert.match(init.headers.Prefer,/resolution=ignore-duplicates/);
-      assert.deepEqual(Object.keys(body).filter(k=>k!=='updated_at').sort(),['blocks','chars','extracted_at','images','news_item_id','outside_post_id','reason','rule','state','workspace_id']);
-      const post=db.app_outside_posts.find(p=>p.id===body.outside_post_id);assert.ok(post&&post.workspace_id===body.workspace_id,'same-workspace post');
-      assert.equal(body.news_item_id,null);assert.ok(['ok','lead','image_only','failed'].includes(body.state));assert.ok(body.blocks.length<=400);
-      assert.equal(body.chars,body.blocks.filter(b=>b.t!=='img').reduce((n,b)=>n+[...b.text].length,0));
-      assert.equal(body.images,body.blocks.filter(b=>b.t==='img').length);
-      for(const b of body.blocks)if(b.t==='img')assert.match(b.src,/^https:\/\/\S+$/);else assert.ok(b.text&&!/[\u0000-\u001f]/.test(b.text));
-      if(!rows.some(r=>r.outside_post_id===body.outside_post_id))rows.push(body);return new Response(null,{status:201});}
     if(method==='PATCH'){for(const r of rows.filter(r=>match(r,q)))Object.assign(r,body);return new Response(null,{status:204});}
     if(method==='DELETE'){const keep=rows.filter(r=>!match(r,q));rows.length=0;rows.push(...keep);return new Response(null,{status:204});}
     throw new Error('unexpected '+method+' '+table);
@@ -373,7 +384,8 @@ test('read_now: reads the source into the caller workspace only, counts only, th
   const r=await h.user('read_now',{source:'kctu'});assert.equal(r.status,200);
   const out=await r.json();
   assert.deepEqual(out,{ok:true,source:'kctu',status:'ok',inserted:2,deferred:0});
-  assert.ok(h.db.app_outside_posts.every(p=>p.workspace_id===WS),'other workspace (WS2) gets nothing from a screen read');
+  assert.equal(h.db.app_outside_articles.length,2,'글은 공용 표에 한 벌(작업공간 칸 없음) — 켠 작업공간이 둘이어도 줄이 따로 생기지 않는다');
+  assert.ok(h.db.app_outside_articles.every(p=>!('workspace_id' in p)));
   assert.ok(h.calls.site.every(u=>u.startsWith('https://nodong.org/')),'catalog hosts only');
   const mine=h.db.app_outside_sources.find(s=>s.workspace_id===WS),other=h.db.app_outside_sources.find(s=>s.workspace_id===WS2);
   assert.equal(mine.last_ok_at,new Date(NOW).toISOString());assert.equal(other.last_ok_at,null);
@@ -399,44 +411,46 @@ test('read_now: new-post cap is smaller than the scheduled run; daily cap per us
 test('run_plan lists only enabled catalog sources and prunes 2-year-old bodies (titles·summaries kept)', async () => {
   const old='2024-10-01T00:00:00.000Z';
   const h=harness({sources:[{workspace_id:WS,source_key:'jacobin'},{workspace_id:WS,source_key:'kctu'},{workspace_id:WS2,source_key:'kctu'},{workspace_id:WS,source_key:'kptu',enabled:false},{workspace_id:WS,source_key:'gone-source'}],
-    posts:[{id:'c1000000-0000-4000-8000-000000000001',workspace_id:WS,lang:'ko',has_body:true,published_at:old,fetched_at:old,title:'옛 글',summary_ko:'요약'},
-      {id:'c1000000-0000-4000-8000-000000000002',workspace_id:WS,lang:'ko',has_body:true,published_at:null,fetched_at:old,title:'날짜 없는 옛 글'},
-      {id:'c1000000-0000-4000-8000-000000000003',workspace_id:WS,lang:'ko',has_body:true,published_at:'2026-10-01T00:00:00Z',fetched_at:old,title:'새 글'}],
-    sentences:[{post_id:'c1000000-0000-4000-8000-000000000001',workspace_id:WS,lang:'ko',idx:0,text:'옛 문장'},{post_id:'c1000000-0000-4000-8000-000000000002',workspace_id:WS,lang:'ko',idx:0,text:'옛 문장2'},{post_id:'c1000000-0000-4000-8000-000000000003',workspace_id:WS,lang:'ko',idx:0,text:'새 문장'}]});
+    articles:[{id:'c1000000-0000-4000-8000-000000000001',lang:'ko',has_body:true,published_at:old,fetched_at:old,title:'옛 글',summary_ko:'요약'},
+      {id:'c1000000-0000-4000-8000-000000000002',lang:'ko',has_body:true,published_at:null,fetched_at:old,title:'날짜 없는 옛 글'},
+      {id:'c1000000-0000-4000-8000-000000000003',lang:'ko',has_body:true,published_at:'2026-10-01T00:00:00Z',fetched_at:old,title:'새 글'}],
+    sentences:[{article_id:'c1000000-0000-4000-8000-000000000001',idx:0,text:'옛 문장'},{article_id:'c1000000-0000-4000-8000-000000000002',idx:0,text:'옛 문장2'},{article_id:'c1000000-0000-4000-8000-000000000003',idx:0,text:'새 문장'}]});
   const r=await h.cron('run_plan');assert.equal(r.status,200);
   assert.deepEqual(await r.json(),{ok:true,sources:['kctu','jacobin'],pruned:2});
-  assert.deepEqual(h.db.app_outside_sentences.map(s=>s.text),['새 문장']);
-  assert.deepEqual(h.db.app_outside_posts.map(p=>[p.title,p.has_body,p.summary_ko??null]),[['옛 글',false,'요약'],['날짜 없는 옛 글',false,null],['새 글',true,null]]);
+  assert.deepEqual(h.db.app_outside_article_sentences.map(s=>s.text),['새 문장']);
+  assert.deepEqual(h.db.app_outside_articles.map(p=>[p.title,p.has_body,p.summary_ko??null]),[['옛 글',false,'요약'],['날짜 없는 옛 글',false,null],['새 글',true,null]]);
   assert.equal(h.calls.site.length,0);
 });
 
-// S63-03 NEWS-운영자만: 'outside' 키 작업공간(WS)만 넣는다. WS2는 같은 단체를 켜 두었어도 줄·본문·AI가 없다(켬 줄은 그대로).
-test('run (domestic): reads list + new posts once, stores only for the outside-key workspace, sentences only for ≤2y posts, skips known urls', async () => {
+// 요청 #3646: 글은 공용 표에 한 벌(작업공간 칸 없음). 켠 작업공간이 둘이어도 글 쪽·AI는 글마다 한 번, 이미 있는 주소는 건너뛴다.
+test('run (domestic): reads list + new posts once, stores one shared copy, sentences only for ≤2y posts, skips known urls', async () => {
   const h=harness({sources:[{workspace_id:WS,source_key:'kctu'},{workspace_id:WS2,source_key:'kctu'}],
-    posts:[{id:'c2000000-0000-4000-8000-000000000001',workspace_id:WS2,source_key:'kctu',kind:'press',lang:'ko',title:'이미 있음',url:'https://nodong.org/statement/310000',has_body:false,fetched_at:'2026-10-30T00:00:00Z'}],
+    articles:[{id:'c2000000-0000-4000-8000-000000000001',source_key:'kctu',kind:'press',lang:'ko',title:'이미 있음',url:'https://nodong.org/statement/310000',has_body:false,published_at:'2023-01-01T15:00:00.000Z',fetched_at:'2026-10-30T00:00:00Z'}],
     sites:kctuSites()});
   const r=await h.cron('run',{source:'kctu'});assert.equal(r.status,200);
   const out=await r.json();
-  assert.deepEqual(out,{ok:true,source:'kctu',status:'ok',workspaces:1,listed:2,fresh:2,inserted:2,skipped:0,deferred:0,refilled:0,redated:0});
-  assert.equal(h.db.app_outside_posts.find(p=>p.title==='이미 있음').published_at,undefined,'키 없는 WS2의 기존 글은 건드리지 않음(지우지도 고치지도 않음)');
+  assert.deepEqual(out,{ok:true,source:'kctu',status:'ok',workspaces:1,listed:2,fresh:1,inserted:1,skipped:0,deferred:0,refilled:0,redated:0});
+  assert.deepEqual(h.db.app_outside_articles.find(p=>p.title==='이미 있음'),{id:'c2000000-0000-4000-8000-000000000001',source_key:'kctu',kind:'press',lang:'ko',title:'이미 있음',url:'https://nodong.org/statement/310000',has_body:false,published_at:'2023-01-01T15:00:00.000Z',fetched_at:'2026-10-30T00:00:00Z',title_ko:null,author:null,key_sentences:[],body_ko:null,summary_ko:null},'이미 있는 공용 글은 건드리지 않음(지우지도 고치지도 않음)');
   assert.doesNotMatch(JSON.stringify(out),/가상|nodong/,'response carries counts only');
-  // 사이트 요청: robots 1번 + 목록 1번 + 글마다 1번(작업공간이 둘이어도 한 번).
-  assert.deepEqual(h.calls.site,['https://nodong.org/robots.txt','https://nodong.org/statement','https://nodong.org/statement/310002','https://nodong.org/statement/310000']);
-  assert.equal(h.calls.ai.length,2,'one AI call per post, not per workspace');
-  const posts=h.db.app_outside_posts.filter(p=>p.title!=='이미 있음');
-  assert.deepEqual(posts.map(p=>[p.workspace_id,p.url,p.kind,p.has_body]).sort(),[
-    [WS,'https://nodong.org/statement/310000','press',false],[WS,'https://nodong.org/statement/310002','statement',true]].sort());
-  const fresh=posts.find(p=>p.workspace_id===WS&&p.has_body);
+  // 사이트 요청: robots 1번 + 목록 1번 + 새 글마다 1번(이미 있는 주소는 글 쪽을 읽지 않음, 작업공간이 둘이어도 한 번).
+  assert.deepEqual(h.calls.site,['https://nodong.org/robots.txt','https://nodong.org/statement','https://nodong.org/statement/310002']);
+  assert.equal(h.calls.ai.length,1,'one AI call per new post, not per workspace');
+  const posts=h.db.app_outside_articles.filter(p=>p.title!=='이미 있음');
+  assert.deepEqual(posts.map(p=>[p.url,p.kind,p.has_body]),[['https://nodong.org/statement/310002','statement',true]]);
+  assert.ok(posts.every(p=>!('workspace_id' in p)),'글은 한 벌(작업공간 칸 없음)');
+  const fresh=posts[0];
   assert.equal(fresh.published_at,'2026-10-29T15:00:00.000Z');assert.equal(fresh.summary_ko,'가상 단체가 노동법 개악 규탄 입장 밝힘.');
-  assert.deepEqual(h.db.app_outside_sentences.filter(s=>s.post_id===fresh.id).map(s=>s.text),['가상 정부가 노동법을 바꾸려 한다.','우리는 이를 규탄한다!','가상 구조조정은 인력 감축으로 이어진다.','정원 축소를 멈춰라.','모든 노동자는 함께 싸울 것이다.']);
-  const old=posts.find(p=>p.has_body===false);
-  assert.equal(h.db.app_outside_sentences.filter(s=>s.post_id===old.id).length,0,'2-year-old post: title·summary only (Q7)');
-  // 본문 블록(P2b): 새 글마다 작업공간마다 한 줄, 문장 표와 같은 추출 결과(블록 글자 = 문장 재료). 2년 지난 글은 블록도 없음.
-  const bodies=h.db.app_feed_bodies;
-  assert.deepEqual(bodies.map(b=>[b.workspace_id,b.state,b.rule]).sort(),[[WS,'ok','kctu@1']]);
-  assert.ok(bodies.every(b=>posts.find(p=>p.id===b.outside_post_id).has_body));
+  assert.deepEqual(h.db.app_outside_article_sentences.filter(s=>s.article_id===fresh.id).map(s=>s.text),['가상 정부가 노동법을 바꾸려 한다.','우리는 이를 규탄한다!','가상 구조조정은 인력 감축으로 이어진다.','정원 축소를 멈춰라.','모든 노동자는 함께 싸울 것이다.']);
+  // 2년 지난 글(310000)은 먼저 들어와 있어도 문장·본문 블록을 새로 만들지 않는다. 별도로 2년 지난 새 글은 제목·요약만(Q7).
+  const old=await (async()=>{const o=harness({sources:[{workspace_id:WS,source_key:'kctu'}],sites:kctuSites()});await o.cron('run',{source:'kctu'});return o;})();
+  const oldArt=old.db.app_outside_articles.find(p=>p.url.endsWith('/310000'));
+  assert.equal(oldArt.has_body,false);assert.equal(old.db.app_outside_article_sentences.filter(s=>s.article_id===oldArt.id).length,0,'2-year-old post: title·summary only (Q7)');
+  assert.equal(old.db.app_outside_article_bodies.some(b=>b.article_id===oldArt.id),false,'2년 지난 글은 블록도 없음');
+  // 본문 블록(P2b): 새 글마다 한 줄(공용 본문), 문장 표와 같은 추출 결과(블록 글자 = 문장 재료).
+  const bodies=h.db.app_outside_article_bodies;
+  assert.deepEqual(bodies.map(b=>[b.article_id===fresh.id,b.state,b.rule]),[[true,'ok','kctu@1']]);
   const text=bodies[0].blocks.filter(b=>b.t!=='img').map(b=>b.text).join(' ');
-  for(const sent of h.db.app_outside_sentences.filter(s=>s.post_id===bodies[0].outside_post_id))assert.ok(text.includes(sent.text),sent.text);
+  for(const sent of h.db.app_outside_article_sentences.filter(s=>s.article_id===fresh.id))assert.ok(text.includes(sent.text),sent.text);
   assert.ok(h.db.app_outside_sources.filter(s=>s.workspace_id===WS).every(s=>s.last_ok_at===new Date(NOW).toISOString()&&s.last_error===null));
   assert.ok(h.db.app_outside_sources.filter(s=>s.workspace_id===WS2).every(s=>s.last_ok_at===null),'키 없는 WS2 켬 줄은 읽은 표시도 없음');
   // 로그에는 제목·본문·주소가 없다.
@@ -459,7 +473,7 @@ test('robots.txt disallow / unreachable → source skipped with last_error, noth
   const h=harness({sources:[{workspace_id:WS,source_key:'kgreens'}],sites,robots:{'https://kgreens.org':'User-agent: *\nDisallow: /\n'}});
   const out=await (await h.cron('run',{source:'kgreens'})).json();
   assert.equal(out.status,'robots');assert.deepEqual(h.calls.site,['https://kgreens.org/robots.txt']);
-  assert.equal(h.db.app_outside_sources[0].last_error,'robots');assert.equal(h.db.app_outside_posts.length,0);
+  assert.equal(h.db.app_outside_sources[0].last_error,'robots');assert.equal(h.db.app_outside_articles.length,0);
   const h2=harness({sources:[{workspace_id:WS,source_key:'kgreens'}],sites,robots:{'https://kgreens.org':new Response('',{status:503})}});
   assert.equal((await (await h2.cron('run',{source:'kgreens'})).json()).status,'robots_unreachable');
   assert.deepEqual(h2.calls.site,['https://kgreens.org/robots.txt']);
@@ -496,14 +510,14 @@ test('run (foreign): title·Korean summary·≤3 verified key sentences only —
   const h=harness({sources:[{workspace_id:WS,source_key:'jacobin'}],sites:{'https://jacobin.com/rss':FX('jacobin.xml'),'https://jacobin.com/2026/10/fictional-strike-wave':FX('article-en.html')}});
   const out=await (await h.cron('run',{source:'jacobin'})).json();
   assert.equal(out.inserted,1);
-  const p=h.db.app_outside_posts[0];
+  const p=h.db.app_outside_articles[0];
   assert.equal(p.lang,'en');assert.equal(p.kind,'article');assert.equal(p.has_body,false);assert.equal(p.title_ko,'가상 파업 물결');assert.equal(p.author,'Jane Example');
   assert.deepEqual(p.key_sentences,[{orig:'Workers in a fictional city walked out on Monday.',ko:'가상 도시 노동자들이 월요일 일손을 놓음.'}],'made-up or >300-char sentences dropped');
-  assert.equal(h.db.app_outside_sentences.length,0);
+  assert.equal(h.db.app_outside_article_sentences.length,0);
   assert.doesNotMatch(JSON.stringify(p),/general assembly|three fictional plants/,'article body is not stored in the post row');
-  // D1(가)·M3: 외국 글 원문(영어)은 본문 블록 표에만, 작업공간 소유자 비공개(번역 저장 없음).
-  assert.equal(h.db.app_feed_bodies.length,1);assert.equal(h.db.app_feed_bodies[0].outside_post_id,p.id);assert.equal(h.db.app_feed_bodies[0].rule,'jacobin@1');
-  assert.match(JSON.stringify(h.db.app_feed_bodies[0].blocks),/general assembly/);assert.doesNotMatch(JSON.stringify(h.db.app_feed_bodies[0].blocks),/[가-힣]/);
+  // D1(가)·M3: 외국 글 원문(영어)은 본문 블록 표에만(번역 저장 없음).
+  assert.equal(h.db.app_outside_article_bodies.length,1);assert.equal(h.db.app_outside_article_bodies[0].article_id,p.id);assert.equal(h.db.app_outside_article_bodies[0].rule,'jacobin@1');
+  assert.match(JSON.stringify(h.db.app_outside_article_bodies[0].blocks),/general assembly/);assert.doesNotMatch(JSON.stringify(h.db.app_outside_article_bodies[0].blocks),/[가-힣]/);
   assert.match(h.calls.ai[0].input,/general assembly/,'body used only as AI material');
   // AI가 없거나 틀리면 외국 글은 넣지 않는다(다음 실행에 다시).
   const h2=harness({sources:[{workspace_id:WS,source_key:'jacobin'}],env:{WEB2_OPENAI_API_KEY:undefined},sites:{'https://jacobin.com/rss':FX('jacobin.xml'),'https://jacobin.com/2026/10/fictional-strike-wave':FX('article-en.html')}});
@@ -514,10 +528,10 @@ test('run (foreign): title·Korean summary·≤3 verified key sentences only —
 test('run (domestic) keeps working when AI fails (summary empty) and when sentence insert fails (has_body reset)', async () => {
   const h=harness({sources:[{workspace_id:WS,source_key:'kctu'}],sites:kctuSites(),ai:()=>respond({},500)});
   const out=await (await h.cron('run',{source:'kctu'})).json();
-  assert.equal(out.inserted,2);assert.ok(h.db.app_outside_posts.every(p=>p.summary_ko===null));
+  assert.equal(out.inserted,2);assert.ok(h.db.app_outside_articles.every(p=>p.summary_ko===null));
   const h2=harness({sources:[{workspace_id:WS,source_key:'kctu'}],sites:kctuSites(),failSentences:true});
   await h2.cron('run',{source:'kctu'});
-  assert.ok(h2.db.app_outside_posts.every(p=>p.has_body===false));
+  assert.ok(h2.db.app_outside_articles.every(p=>p.has_body===false));
 });
 
 test('per-run cap: at most MAX_NEW_PER_RUN new posts, rest deferred to the next run', async () => {
@@ -648,8 +662,8 @@ test('지난 쪽 실행(S52-37): 예약 실행은 첫 쪽 글 다음에 지난 �
   const h=harness({sources:[{workspace_id:WS,source_key:'leftall'}],sites});
   const out=await (await h.cron('run',{source:'leftall'})).json();
   assert.equal(out.status,'ok');assert.equal(out.listed,5);assert.equal(out.inserted,5);
-  assert.deepEqual(h.db.app_outside_posts.map(p=>p.url).at(-1),'https://leftall.com/newsletter/40','지난 쪽 글은 첫 쪽 글 뒤');
-  assert.equal(h.db.app_outside_posts.find(p=>p.url.endsWith('/40')).published_at,'2026-01-04T15:00:00.000Z');
+  assert.deepEqual(h.db.app_outside_articles.map(p=>p.url).at(-1),'https://leftall.com/newsletter/40','지난 쪽 글은 첫 쪽 글 뒤');
+  assert.equal(h.db.app_outside_articles.find(p=>p.url.endsWith('/40')).published_at,'2026-01-04T15:00:00.000Z');
   assert.equal(h.db.app_outside_sources[0].last_error,null,'지난 쪽 503은 단체 고장이 아니다');
   assert.ok(h.calls.site.includes(o1)&&h.calls.site.includes(o2));
   const u=harness({sources:[{workspace_id:WS,source_key:'leftall'}],sites});
@@ -668,7 +682,7 @@ test('이미 있는 글 묻기는 주소 30개씩 나눠 묻는다(게시판이 
   const h=harness({sources:[{workspace_id:WS,source_key:'pssp'}],sites});
   const out=await (await h.cron('run',{source:'pssp'})).json();
   assert.equal(out.listed,102);
-  const asks=h.calls.rest.filter(c=>c.startsWith('GET app_outside_posts?')&&c.includes('url=in.'));
+  const asks=h.calls.rest.filter(c=>c.startsWith('GET app_outside_articles?')&&c.includes('url=in.'));
   assert.equal(asks.length,4);
   assert.equal(out.inserted+out.deferred+out.skipped,102);
 });
@@ -722,7 +736,7 @@ test('사회주의자: 채널 목록 한 번만 읽고 글 쪽·단체 사이트
   const out=await (await h.cron('run',{source:'socialist'})).json();
   assert.equal(out.status,'ok');assert.equal(out.inserted,2);assert.equal(out.skipped,0);
   assert.deepEqual(h.calls.site,['https://t.me/robots.txt','https://t.me/s/ksocialist']);
-  const st=h.db.app_outside_posts.find(p=>p.url==='http://socialist.kr/fake-statement-1201/');
+  const st=h.db.app_outside_articles.find(p=>p.url==='http://socialist.kr/fake-statement-1201/');
   assert.equal(st.kind,'statement');assert.equal(st.has_body,true);assert.ok(st.summary_ko);
   assert.equal(h.calls.ai.length,2);
   // robots.txt가 채널 미리보기를 막으면 그대로 따른다(우회 없음).
@@ -767,11 +781,11 @@ test('정의당: 채널 목록 한 번만 읽고 justice21.org는 한 번도 요
   assert.equal(out.status,'ok');assert.equal(out.inserted,3);assert.equal(out.skipped,0);
   assert.deepEqual(h.calls.site,['https://t.me/robots.txt','https://t.me/s/justicekr']);
   assert.ok(!h.calls.site.some(u=>/justice21/.test(u)),'홈페이지(robots로 막힘) 요청 없음');
-  const st=h.db.app_outside_posts.find(p=>p.url==='https://t.me/justicekr/9001');
+  const st=h.db.app_outside_articles.find(p=>p.url==='https://t.me/justicekr/9001');
   assert.equal(st.kind,'statement');assert.equal(st.has_body,true);assert.ok(st.summary_ko);
   assert.equal(st.title,'가상 공공임대 확대, 가상 정부 계획으로 내놓으십시오');assert.doesNotMatch(st.title,/\n/);
   assert.equal(st.published_at,'2026-10-30T07:32:00.000Z');
-  const short=h.db.app_outside_posts.find(p=>p.url==='https://t.me/justicekr/9006');
+  const short=h.db.app_outside_articles.find(p=>p.url==='https://t.me/justicekr/9006');
   assert.equal(short.has_body,false);assert.equal(h.calls.ai.length,2,'짧은 글은 AI에 보내지 않음');
   // t.me robots.txt가 채널 미리보기를 막으면 그대로 따른다.
   const r=harness({sources:[{workspace_id:WS,source_key:'justice'}],sites:{'https://t.me/s/justicekr':FX('justice-telegram.html')},robots:{'https://t.me':'User-agent: *\nDisallow: /s/\n'}});
@@ -792,7 +806,7 @@ test('노동자연대: 기사가 하루 수십 건이어도 한 번에 MAX_NEW_P
   const h=harness({sources:[{workspace_id:WS,source_key:'ws'}],sites});
   const out=await (await h.cron('run',{source:'ws'})).json();
   assert.equal(out.listed,20);assert.equal(out.inserted,H.MAX_NEW_PER_RUN);assert.equal(out.deferred,20-H.MAX_NEW_PER_RUN);
-  const kinds=h.db.app_outside_posts.map(p=>p.kind);
+  const kinds=h.db.app_outside_articles.map(p=>p.kind);
   assert.ok(kinds.includes('statement')&&kinds.includes('article'),'성명·기사 함께');
   assert.ok(kinds.every(x=>x==='statement'||x==='article'));
   assert.equal(postView({kind:'statement'}).kind,'성명');assert.equal(postView({kind:'article'}).kind,'');
@@ -826,10 +840,10 @@ test('공공운수노조: robots.txt가 모두 막아도(Disallow: /) 목록 한
   assert.equal(out.status,'ok');assert.equal(out.listed,2,'[주간홍보] 공지 글은 넣지 않음');assert.equal(out.inserted,2);assert.equal(out.skipped,0);
   assert.ok(!h.calls.site.includes('https://www.kptu.net/robots.txt'));
   assert.deepEqual(h.calls.site.filter(u=>/list\.aspx/.test(u)),['https://www.kptu.net/board/list.aspx?mid=F686C1F3'],'목록은 첫 쪽 한 번만');
-  const [a,b]=['96558','96549'].map(i=>h.db.app_outside_posts.find(p=>p.url.endsWith(`idx=${i}`)));
+  const [a,b]=['96558','96549'].map(i=>h.db.app_outside_articles.find(p=>p.url.endsWith(`idx=${i}`)));
   assert.equal(a.kind,'statement');assert.equal(a.has_body,true);assert.equal(a.summary_ko,'가상 단체가 노동법 개악 규탄 입장 밝힘.');assert.equal(a.published_at,'2026-10-28T15:00:00.000Z');
-  assert.ok(h.db.app_outside_sentences.some(x=>/상급심에서 바로잡을 것/.test(x.text)));
-  assert.ok(!h.db.app_outside_sentences.some(x=>/\.hwp|수정|삭제|이전글/.test(x.text)),'첨부 이름·단추 글자는 본문이 아님');
+  assert.ok(h.db.app_outside_article_sentences.some(x=>/상급심에서 바로잡을 것/.test(x.text)));
+  assert.ok(!h.db.app_outside_article_sentences.some(x=>/\.hwp|수정|삭제|이전글/.test(x.text)),'첨부 이름·단추 글자는 본문이 아님');
   assert.equal(b.kind,'press');assert.equal(b.has_body,false);assert.equal(b.summary_ko,null,'그림뿐인 글은 제목만(요약 줄 비움)');
   assert.equal(h.calls.ai.length,1,'본문 없는 글은 AI에 보내지 않음');
   // 두 번째 예약 실행: 이미 넣은 글은 다시 읽지 않는다(새 글만).
@@ -896,7 +910,7 @@ test('docs 5절 table: outside-feed row is verify_jwt=false and 운영 중; inde
   assert.match(idx,/Deno\.serve\(withWebCors\(createOutsideFeedHandler\(\{ env: \(name\) => Deno\.env\.get\(name\) \}\)\)\);/);
   const src=readFileSync('supabase/functions/outside-feed/handler.ts','utf8');
   assert.doesNotMatch(src,/console\.(log|info)\(/);
-  assert.doesNotMatch(src,/"DELETE", `app_outside_posts/,'never deletes posts');
+  assert.doesNotMatch(src,/"DELETE", `app_outside_articles/,'never deletes shared articles');
 });
 
 // ---- OUTSIDE-읽기고침·요약·순서(S47-34): 2026-11-01 실제 글 쪽 모양 표본 · 요약 실패 문구 ----------------------------------
@@ -921,8 +935,8 @@ test('사회주의를향한전진 \'건너뜀 8\'의 까닭: 첫 <article>은 �
   const h=harness({sources:[{workspace_id:WS,source_key:'socialism'}],sites,robots:{'https://socialism.jinbo.net':'User-agent: *\nAllow: /\n'}});
   const out=await (await h.cron('run',{source:'socialism'})).json();
   assert.equal(out.status,'ok');assert.equal(out.skipped,0);assert.equal(out.inserted,2);
-  assert.ok(h.db.app_outside_posts.every(p=>p.has_body===true&&p.summary_ko));
-  assert.equal(h.db.app_outside_posts.find(p=>p.url.endsWith('9102')).published_at,'2026-10-20T15:00:00.000Z','글 쪽 \'최종편집\' 날짜가 아니라 카드 날짜');
+  assert.ok(h.db.app_outside_articles.every(p=>p.has_body===true&&p.summary_ko));
+  assert.equal(h.db.app_outside_articles.find(p=>p.url.endsWith('9102')).published_at,'2026-10-20T15:00:00.000Z','글 쪽 \'최종편집\' 날짜가 아니라 카드 날짜');
 });
 
 test('진보당 글 쪽: 머리 칸(작성자·등록일·좋아요)이 아니라 본문 칸(content_box)을 읽는다', () => {
@@ -944,7 +958,7 @@ test('외국 글: 피드에 본문이 있으면 그것으로(글 쪽 안 읽음)
   const jo=await (await j.cron('run',{source:'jacobin'})).json();
   assert.equal(jo.inserted,1);
   assert.match(j.calls.ai[0].input,/widen a fictional war[\s\S]*Antiwar groups/);assert.doesNotMatch(j.calls.ai[0].input,/Settler Vanguard|Advertisement|related article/);
-  assert.doesNotMatch(JSON.stringify(j.db.app_outside_posts),/widen a fictional war after/,'본문은 저장하지 않음');
+  assert.doesNotMatch(JSON.stringify(j.db.app_outside_articles),/widen a fictional war after/,'본문은 저장하지 않음');
 });
 
 test('요약 실패 문구: AI가 \'요약할 수 없음\'류를 쓰면 요약 칸을 비운다(국내·외국), 본문이 없으면 AI를 부르지 않고 제목만', async () => {
@@ -958,19 +972,19 @@ test('요약 실패 문구: AI가 \'요약할 수 없음\'류를 쓰면 요약 �
   // 국내: AI가 실패 문구 → 넣되 요약 null.
   const h=harness({sources:[{workspace_id:WS,source_key:'kctu'}],sites:kctuSites(),ai:()=>({summary:'본문이 없어 요약할 수 없음.'})});
   const out=await (await h.cron('run',{source:'kctu'})).json();
-  assert.equal(out.inserted,2);assert.ok(h.db.app_outside_posts.every(p=>p.summary_ko===null));assert.ok(h.db.app_outside_posts.some(p=>p.has_body===true),'본문 문장은 그대로 넣음');
+  assert.equal(out.inserted,2);assert.ok(h.db.app_outside_articles.every(p=>p.summary_ko===null));assert.ok(h.db.app_outside_articles.some(p=>p.has_body===true),'본문 문장은 그대로 넣음');
   // 국내: 글 쪽은 읽었는데 본문 칸이 비면 → 제목만(AI 안 부름).
   const empty='<html><body><article><h1>[성명] 가상 노동법 개악 규탄</h1><p>작성자 가상</p></article></body></html>';
   const sites={...kctuSites()};for(const k of Object.keys(sites))if(/statement\/\d/.test(k))sites[k]=empty;
   const h2=harness({sources:[{workspace_id:WS,source_key:'kctu'}],sites});
   const o2=await (await h2.cron('run',{source:'kctu'})).json();
   assert.equal(o2.inserted,2);assert.equal(o2.skipped,0);assert.equal(h2.calls.ai.length,0);
-  assert.ok(h2.db.app_outside_posts.every(p=>p.summary_ko===null&&p.has_body===false));
+  assert.ok(h2.db.app_outside_articles.every(p=>p.summary_ko===null&&p.has_body===false));
   // 외국: AI가 빈 요약 → 제목(+한국어 제목)만 넣음.
   const j=harness({sources:[{workspace_id:WS,source_key:'jacobin'}],sites:{'https://jacobin.com/rss':FX('jacobin.xml'),'https://jacobin.com/2026/10/fictional-strike-wave':FX('article-en.html')},
     ai:()=>({title_ko:'가상 파업 물결',summary_ko:'',key_sentences:[]})});
   const jo=await (await j.cron('run',{source:'jacobin'})).json();
-  assert.equal(jo.inserted,1);assert.deepEqual([j.db.app_outside_posts[0].title_ko,j.db.app_outside_posts[0].summary_ko],['가상 파업 물결',null]);
+  assert.equal(jo.inserted,1);assert.deepEqual([j.db.app_outside_articles[0].title_ko,j.db.app_outside_articles[0].summary_ko],['가상 파업 물결',null]);
 });
 
 test('안내 글은 넣지 않음: \'■ … 주간 홍보 일정\'·\'취재요청서 양식\'·[주간홍보]', () => {
@@ -1028,12 +1042,12 @@ test('노동당 저장: 제목 한 줄(꼬리표 떼고, 글 쪽 og:title로 부
   const h=harness({sources:[{workspace_id:WS,source_key:'laborparty'}],sites});
   const out=await (await h.cron('run',{source:'laborparty'})).json();
   assert.equal(out.status,'ok');assert.equal(out.inserted,2);
-  const byUid=uid=>h.db.app_outside_posts.find(p=>p.url.endsWith(`uid=${uid}`));
+  const byUid=uid=>h.db.app_outside_articles.find(p=>p.url.endsWith(`uid=${uid}`));
   assert.equal(byUid(6002).title,'가상 노동시간 개악을 멈춰라');assert.equal(byUid(6002).kind,'comment');
   assert.equal(byUid(6002).published_at,'2026-10-30T15:00:00.000Z','목록 줄 날짜');
   assert.equal(byUid(6001).title,'가상 지역 공공의료를 지켜라');assert.equal(byUid(6001).kind,'statement');
   assert.equal(byUid(6001).published_at,'2026-10-26T15:00:00.000Z','목록에 날짜가 없으면 글 쪽 작성일');
-  const text=h.db.app_outside_sentences.filter(x=>x.post_id===byUid(6001).id).map(x=>x.text).join(' ');
+  const text=h.db.app_outside_article_sentences.filter(x=>x.article_id===byUid(6001).id).map(x=>x.text).join(' ');
   assert.match(text,/가상 시민의 건강권은/);assert.doesNotMatch(text,/첨부파일|공유하기|페이스북|조회|\.hwp/);
   // AI 재료에도 정돈한 제목(꼬리표 없음)이 간다.
   assert.ok(h.calls.ai.every(a=>/^단체: 노동당\n제목: 가상 /.test(a.input)));
@@ -1049,12 +1063,12 @@ test('녹색당 목록: 줄마다 날짜 — 옛 선거 때 글은 그 날짜로
   const h=harness({sources:[{workspace_id:WS,source_key:'kgreens'}],sites});
   const out=await (await h.cron('run',{source:'kgreens'})).json();
   assert.equal(out.inserted,3);
-  const at=idx=>h.db.app_outside_posts.find(p=>p.url.endsWith(`idx=${idx}`));
+  const at=idx=>h.db.app_outside_articles.find(p=>p.url.endsWith(`idx=${idx}`));
   assert.equal(at(501).published_at,'2022-02-09T15:00:00.000Z');
   assert.equal(at(902).published_at,null,'읽은 시각을 게시 시각으로 쓰지 않음');assert.equal(at(902).title,'가상 날짜 없는 글');
   // 화면: 날짜 모름 글은 '오늘'이 아니라 '날짜 모름' 묶음, 시각 칸도 '날짜 모름'.
   const M=await import('../../app/outside-statements-model.mjs');
-  const rows=h.db.app_outside_posts.map(p=>({...p})).sort((a,b)=>(b.published_at??'').localeCompare(a.published_at??''));
+  const rows=h.db.app_outside_articles.map(p=>({...p})).sort((a,b)=>(b.published_at??'').localeCompare(a.published_at??''));
   const groups=M.groupPosts(rows,NOW);
   assert.equal(groups.at(-1).label,'날짜 모름');assert.ok(!groups.some(g=>g.label==='오늘'));
   assert.equal(M.postView(at(902),NOW).time,'들어온 날 10.31.','게시 날짜 모름 → 받은 날만 작게(S50-1)');
@@ -1114,7 +1128,7 @@ test('[노동] 추가 단체 저장: 정돈 함수를 거쳐 제목 한 줄(꼬�
     const h=harness({sources:[{workspace_id:WS,source_key:key}],sites});
     const out=await (await h.cron('run',{source:key})).json();
     assert.equal(out.status,'ok',key);assert.equal(out.inserted,EXPECT[key].length,key);
-    assert.deepEqual(EXPECT[key].map(([u])=>h.db.app_outside_posts.find(p=>p.url===u).title),want,key);
+    assert.deepEqual(EXPECT[key].map(([u])=>h.db.app_outside_articles.find(p=>p.url===u).title),want,key);
     assert.ok(h.calls.site.some(u=>new URL(u).pathname==='/robots.txt'),`${key}: robots 예외 아님 — robots.txt를 읽는다`);
   }
 });
@@ -1127,7 +1141,7 @@ test('[노동] 추가 단체도 robots.txt가 막으면(Disallow: /) 읽지 않�
     const h=harness({sources:[{workspace_id:WS,source_key:key}],sites:{[s.lists[0]]:FX(`${key}.html`)},robots:{[origin]:'User-agent: *\nDisallow: /\n'}});
     const out=await (await h.cron('run',{source:key})).json();
     assert.equal(out.status,'robots',key);assert.deepEqual(h.calls.site,[`${origin}/robots.txt`],`${key}: 목록도 읽지 않음`);
-    assert.equal(h.db.app_outside_posts.length,0,key);
+    assert.equal(h.db.app_outside_articles.length,0,key);
   }
 });
 
@@ -1175,23 +1189,23 @@ test('사회주의자: 주소뿐인 글 — 미리보기 제목 → 주소 아�
   const out=await (await h.cron('run',{source:'socialist'})).json();
   assert.equal(out.inserted,3);
   assert.deepEqual(h.calls.site,['https://t.me/robots.txt','https://t.me/s/ksocialist'],'socialist.kr는 요청하지 않음');
-  const row=h.db.app_outside_posts.find(p=>p.url==='http://socialist.kr/special-issue-3-two-major-capitalist-fake/');
+  const row=h.db.app_outside_articles.find(p=>p.url==='http://socialist.kr/special-issue-3-two-major-capitalist-fake/');
   assert.equal(row.title,'[특집 3] 가상 두 자본가 진영의 대결과 가상 노동자 정치');assert.ok(row.summary_ko,'미리보기 설명으로 요약');
-  assert.equal(h.db.app_outside_posts.find(p=>p.url==='http://socialist.kr/no-preview-fake/').summary_ko,null);
+  assert.equal(h.db.app_outside_articles.find(p=>p.url==='http://socialist.kr/no-preview-fake/').summary_ko,null);
 });
 
 test('이미 들어간 주소 제목 글은 다음 수집 때 제목·요약만 다시 채운다(새 행·새 요청 없음, 건수 refilled)', async () => {
   const id='c3000000-0000-4000-8000-000000000001',keep='c3000000-0000-4000-8000-000000000002';
-  const posts=[
-    {id,workspace_id:WS,source_key:'socialist',kind:'article',lang:'ko',title:'http://socialist.kr/special-issue-3-two-major-capitalist-…',url:'http://socialist.kr/special-issue-3-two-major-capitalist-fake/',summary_ko:null,has_body:false,fetched_at:'2026-10-31T01:10:00Z'},
-    {id:keep,workspace_id:WS,source_key:'socialist',kind:'article',lang:'ko',title:'가상 둘째 줄 제목입니다',url:'http://socialist.kr/second-line-fake/',summary_ko:null,has_body:false,fetched_at:'2026-10-31T02:40:00Z'}];
-  const h=harness({sources:[{workspace_id:WS,source_key:'socialist'}],posts,sites:{'https://t.me/s/ksocialist':FX('socialist-telegram-preview.html')},robots:{'https://t.me':'User-agent: *\nDisallow: /admin\n'}});
+  const articles=[
+    {id,source_key:'socialist',kind:'article',lang:'ko',title:'http://socialist.kr/special-issue-3-two-major-capitalist-…',url:'http://socialist.kr/special-issue-3-two-major-capitalist-fake/',summary_ko:null,has_body:false,fetched_at:'2026-10-31T01:10:00Z'},
+    {id:keep,source_key:'socialist',kind:'article',lang:'ko',title:'가상 둘째 줄 제목입니다',url:'http://socialist.kr/second-line-fake/',summary_ko:null,has_body:false,fetched_at:'2026-10-31T02:40:00Z'}];
+  const h=harness({sources:[{workspace_id:WS,source_key:'socialist'}],articles,sites:{'https://t.me/s/ksocialist':FX('socialist-telegram-preview.html')},robots:{'https://t.me':'User-agent: *\nDisallow: /admin\n'}});
   const out=await (await h.cron('run',{source:'socialist'})).json();
   assert.equal(out.refilled,1);assert.equal(out.inserted,1,'새 글(미리보기 없음)만 넣음');
-  const row=h.db.app_outside_posts.find(p=>p.id===id);
+  const row=h.db.app_outside_articles.find(p=>p.id===id);
   assert.equal(row.title,'[특집 3] 가상 두 자본가 진영의 대결과 가상 노동자 정치');assert.ok(row.summary_ko);
-  assert.equal(h.db.app_outside_posts.filter(p=>p.url===row.url).length,1);
-  assert.equal(h.db.app_outside_posts.find(p=>p.id===keep).title,'가상 둘째 줄 제목입니다','좋은 제목 글은 그대로');
+  assert.equal(h.db.app_outside_articles.filter(p=>p.url===row.url).length,1);
+  assert.equal(h.db.app_outside_articles.find(p=>p.id===keep).title,'가상 둘째 줄 제목입니다','좋은 제목 글은 그대로');
   assert.deepEqual(h.calls.site,['https://t.me/robots.txt','https://t.me/s/ksocialist']);
 });
 
@@ -1211,23 +1225,23 @@ test('뜻 없는 제목("공지")은 글 쪽 og:title로, 주소 제목 글은 "
       'https://kgreens.org/statement/?bmode=view&idx=78':html(page),'https://kgreens.org/statement/?bmode=view&idx=79':html(bare)}});
   const out=await (await h.cron('run',{source:'kgreens'})).json();
   assert.equal(out.inserted,2);
-  const t=Object.fromEntries(h.db.app_outside_posts.map(p=>[p.url.replace(/.*idx=/,''),p.title]));
+  const t=Object.fromEntries(h.db.app_outside_articles.map(p=>[p.url.replace(/.*idx=/,''),p.title]));
   assert.equal(t['78'],'가상 녹색 전환 계획을 내놓아라','종류 꼬리표는 정돈에서 뗌');
   assert.equal(t['79'],P.NO_TITLE);
 });
 
 test('S50-1 날짜 모름 글 다시 읽기: 목록에 없는 옛 글은 글 쪽을 읽어 날짜만 채우고, 못 찾으면 그대로(다른 칸·다른 단체 글은 건드리지 않음)', async () => {
   const OLDURL='https://nodong.org/statement/300001',NODATE='https://nodong.org/statement/300002';
-  const row=(id,url,extra={})=>({id,workspace_id:WS,source_key:'kctu',kind:'statement',lang:'ko',title:'[성명] 가상 옛 성명',url,has_body:false,published_at:null,fetched_at:'2026-11-04T00:00:00Z',summary_ko:'요약',...extra});
+  const row=(id,url,extra={})=>({id,source_key:'kctu',kind:'statement',lang:'ko',title:'[성명] 가상 옛 성명',url,has_body:false,published_at:null,fetched_at:'2026-11-04T00:00:00Z',summary_ko:'요약',...extra});
   const h=harness({sources:[{workspace_id:WS,source_key:'kctu'}],
-    posts:[row('c3000000-0000-4000-8000-000000000001',OLDURL),row('c3000000-0000-4000-8000-000000000002',NODATE),
+    articles:[row('c3000000-0000-4000-8000-000000000001',OLDURL),row('c3000000-0000-4000-8000-000000000002',NODATE),
       row('c3000000-0000-4000-8000-000000000003','https://other.test/x',{source_key:'kptu'})],
     sites:{...kctuSites(),
       [OLDURL]:'<html><body><article><h1>[성명] 가상 옛 성명</h1><p>정부는 계획을 철회하라.</p><p>2019년 3월 8일</p></article></body></html>',
       [NODATE]:'<html><body><article><h1>[성명] 가상 옛 성명</h1><p>날짜 없는 본문.</p></article></body></html>'}});
   const r=await h.cron('run',{source:'kctu'});assert.equal(r.status,200);
   const out=await r.json();assert.ok(out.redated>=1);
-  const by=u=>h.db.app_outside_posts.find(p=>p.url===u);
+  const by=u=>h.db.app_outside_articles.find(p=>p.url===u);
   assert.equal(by(OLDURL).published_at,'2019-03-07T15:00:00.000Z','본문 끝 서명 날짜로 채움');
   assert.equal(by(OLDURL).summary_ko,'요약','다른 칸은 그대로');
   assert.equal(by(NODATE).published_at,null,'못 찾으면 날짜 모름 그대로(읽은 시각을 쓰지 않음)');
@@ -1240,44 +1254,42 @@ test('S50-26 옛 글 다시 정돈: 정돈 전에 들어간 제목(꼬리표·�
     'https://laborparty.kr/?mod=document&page_id=13642&uid=6002':FX('laborparty-article.html').replace(/지역 공공의료를 지켜라/g,'노동시간 개악을 멈춰라').replace('[성명]','[논평]'),
     'https://laborparty.kr/?mod=document&page_id=13642&uid=6001':FX('laborparty-article.html')};
   const old='c5000000-0000-4000-8000-000000000001',tidy='c5000000-0000-4000-8000-000000000002';
-  const posts=[
-    {id:old,workspace_id:WS,source_key:'laborparty',kind:'statement',lang:'ko',title:'[성명] 가상 지역 공공의료를 지켜라 - 가상 병원 폐업 결정을 철회하라 - 가상 시민의 건강권은 시장에 맡길 수 없다. 가상 본문 앞부분이 길게 이어진다',
+  const articles=[
+    {id:old,source_key:'laborparty',kind:'statement',lang:'ko',title:'[성명] 가상 지역 공공의료를 지켜라 - 가상 병원 폐업 결정을 철회하라 - 가상 시민의 건강권은 시장에 맡길 수 없다. 가상 본문 앞부분이 길게 이어진다',
      url:'https://laborparty.kr/?mod=document&page_id=13642&uid=6001',summary_ko:'합성 요약.',has_body:true,published_at:'2026-10-26T15:00:00.000Z',fetched_at:'2026-11-01T01:00:00Z'},
-    {id:tidy,workspace_id:WS,source_key:'laborparty',kind:'comment',lang:'ko',title:'가상 노동시간 개악을 멈춰라',
+    {id:tidy,source_key:'laborparty',kind:'comment',lang:'ko',title:'가상 노동시간 개악을 멈춰라',
      url:'https://laborparty.kr/?mod=document&page_id=13642&uid=6002',summary_ko:'합성 요약.',has_body:true,published_at:'2026-10-30T15:00:00.000Z',fetched_at:'2026-11-02T01:00:00Z'}];
-  const h=harness({sources:[{workspace_id:WS,source_key:'laborparty'}],posts,sites});
+  const h=harness({sources:[{workspace_id:WS,source_key:'laborparty'}],articles,sites});
   const out=await (await h.cron('run',{source:'laborparty'})).json();
   assert.equal(out.status,'ok');assert.equal(out.inserted,0,'새 행 없음');assert.equal(out.refilled,1,'정돈 전 제목 1건만');
-  const row=h.db.app_outside_posts.find(p=>p.id===old);
+  const row=h.db.app_outside_articles.find(p=>p.id===old);
   assert.equal(row.title,'가상 지역 공공의료를 지켜라','글 쪽 제목으로 한 줄');assert.equal(row.summary_ko,'합성 요약.','요약은 있으면 그대로');
-  assert.equal(h.db.app_outside_posts.find(p=>p.id===tidy).title,'가상 노동시간 개악을 멈춰라');
+  assert.equal(h.db.app_outside_articles.find(p=>p.id===tidy).title,'가상 노동시간 개악을 멈춰라');
   assert.equal(h.calls.ai.length,0,'요약이 있으면 AI를 부르지 않는다');
-  assert.equal(h.db.app_outside_posts.length,2);
+  assert.equal(h.db.app_outside_articles.length,2);
   // 다음 실행: 이미 정돈된 제목이라 다시 고치지 않는다.
   const again=await (await h.cron('run',{source:'laborparty'})).json();
   assert.equal(again.refilled,0);assert.equal(again.fresh,0);
 });
 
-// ---- S52-36 NEWS-바깥소식번역: 사회운동 영어 소식 [번역](news-feed translate와 같은 엔진·규칙, 저장은 app_outside_posts.body_ko) ----------
+// ---- S52-36 NEWS-바깥소식번역: 사회운동 영어 소식 [번역](news-feed translate와 같은 엔진·규칙, 저장은 공용 글 app_outside_articles.body_ko) ----------
 
 const POST_EN='d0000000-0000-4000-8000-000000000001',POST_KO='d0000000-0000-4000-8000-000000000002',POST_OTHER='d0000000-0000-4000-8000-000000000003';
 const GKEY='synthetic_google_key_0123456789abcdef';
-const enPost={id:POST_EN,workspace_id:WS,source_key:'jacobin',kind:'article',lang:'en',title:'Synthetic strike wave',title_ko:'가상 파업 물결',url:'https://jacobin.com/2026/11/synthetic',body_ko:null};
-const enBody={workspace_id:WS,outside_post_id:POST_EN,news_item_id:null,state:'ok',blocks:[{t:'p',text:'First line.'},{t:'img',src:'https://images.jacobin.com/a.jpg',cap:'Cap',alt:''},{t:'h',text:'Head'},{t:'quote',text:'Quoted.'},{t:'p',text:'Last line.'}]};
-// E3: 공용 글 = 옛 글과 같은 id(운영자 줄처럼), 본문 블록은 공용 본문 표에.
-const sharedOf=(posts,bodies=[],map=[])=>({articles:posts.map(({workspace_id,body_ko,...p})=>({has_body:false,key_sentences:[],body_ko:body_ko??null,...p})),
-  bodies:bodies.map(b=>({article_id:b.outside_post_id,state:b.state,blocks:b.blocks})),map});
+// 요청 #3646: 번역은 공용 글(app_outside_articles.body_ko)에 한 번 저장한다. 작업공간별 옛 글·옛 본문 표는 없다.
+const enPost={id:POST_EN,source_key:'jacobin',kind:'article',lang:'en',title:'Synthetic strike wave',title_ko:'가상 파업 물결',url:'https://jacobin.com/2026/11/synthetic',body_ko:null};
+const enBody={article_id:POST_EN,state:'ok',blocks:[{t:'p',text:'First line.'},{t:'img',src:'https://images.jacobin.com/a.jpg',cap:'Cap',alt:''},{t:'h',text:'Head'},{t:'quote',text:'Quoted.'},{t:'p',text:'Last line.'}]};
 const trAi=(name)=>{if(name==='outside_translate')return{title_ko:'가상 제목',body_ko:'첫 줄.\n소제목\n인용.\n끝 줄.'};throw new Error('unknown ai '+name);};
 
 test('translate (Google): 글자 블록만 줄 순서대로 보내고 줄 수 맞춘 body_ko 저장, 제목 번역이 있으면 그대로, AI 없음, 하루 횟수 1', async () => {
-  const h=harness({posts:[enPost],bodies:[enBody],env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,shared:sharedOf([enPost],[enBody])});
+  const h=harness({articles:[enPost],bodies:[enBody],env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi});
   const r=await h.user('translate',{id:POST_EN});const j=await r.json();
   assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.status,'translated');assert.equal(j.engine,'google');
   assert.equal(h.db.app_outside_articles[0].body_ko,'번역 First line.\n번역 Head\n번역 Quoted.\n번역 Last line.','공용 글에 저장');
   assert.equal(h.calls.google.length,1);assert.deepEqual(h.calls.google[0].body.q,['First line.','Head','Quoted.','Last line.'],'사진·캡션은 보내지 않음, 제목은 이미 있어 안 보냄');
   assert.equal(h.calls.google[0].headers['x-goog-api-key'],GKEY);assert.equal(h.calls.google[0].body.source,'en');
   assert.equal(h.calls.ai.length,0);
-  const p=h.db.app_outside_posts[0];assert.equal(p.body_ko,'번역 First line.\n번역 Head\n번역 Quoted.\n번역 Last line.');assert.equal(p.title_ko,'가상 파업 물결');
+  assert.equal(h.db.app_outside_articles[0].title_ko,'가상 파업 물결');
   assert.equal(h.db.app_news_days.length,1);assert.equal(h.db.app_news_days[0].translate_n,1);assert.equal(h.db.app_news_days[0].day,'2026-10-31');
   assert.ok(!h.calls.logs.some(l=>JSON.stringify(l).includes('First line')),'로그에 본문 없음');
   // 두 번째는 저장본: 엔진을 다시 부르지 않고 횟수도 쓰지 않음.
@@ -1286,20 +1298,18 @@ test('translate (Google): 글자 블록만 줄 순서대로 보내고 줄 수 �
 });
 
 test('translate (AI 대신): 비밀값이 없으면 outside_translate AI, 토큰·횟수는 app_news_days에, 빈 제목 번역은 채움', async () => {
-  const h=harness({posts:[{...enPost,title_ko:null}],bodies:[enBody],ai:trAi,shared:sharedOf([{...enPost,title_ko:null}],[enBody])});
+  const h=harness({articles:[{...enPost,title_ko:null}],bodies:[enBody],ai:trAi});
   const r=await h.user('translate',{id:POST_EN});const j=await r.json();
   assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.engine,'ai');assert.equal(h.calls.google.length,0);
   assert.deepEqual(h.calls.ai.map(a=>a.name),['outside_translate']);assert.match(h.calls.ai[0].input,/^제목: Synthetic strike wave\n\n본문:\nFirst line\.\nHead\nQuoted\.\nLast line\.$/);
-  const p=h.db.app_outside_posts[0];assert.equal(p.body_ko,'첫 줄.\n소제목\n인용.\n끝 줄.');assert.equal(p.title_ko,'가상 제목');
+  const p=h.db.app_outside_articles[0];assert.equal(p.body_ko,'첫 줄.\n소제목\n인용.\n끝 줄.');assert.equal(p.title_ko,'가상 제목');
   const d=h.db.app_news_days[0];assert.equal(d.translate_n,1);assert.equal(d.ai_requests,1);assert.equal(d.ai_input_tokens,100);assert.equal(d.ai_output_tokens,50);
 });
 
-test('translate: 한국어 글 409·본문 블록 없음 409·하루 한도 429·월 한도 429·다른 작업공간 글 404·남 403·비로그인 401·예약 입구 400·몸통은 id만', async () => {
-  const ko={...enPost,id:POST_KO,lang:'ko',source_key:'kctu',title_ko:null};
-  const other={...enPost,id:POST_OTHER,workspace_id:WS2};
-  // 남의 작업공간 옛 글 id(POST_OTHER): 지도는 자기 작업공간 것만 바꿔 주므로 그 id 그대로 공용 글로 찾음 → 없음(404).
-  const h=harness({posts:[enPost,ko,other],bodies:[{...enBody,outside_post_id:POST_KO},{...enBody,outside_post_id:POST_OTHER,workspace_id:WS2}],ai:trAi,
-    shared:sharedOf([enPost,ko],[{...enBody,outside_post_id:POST_KO}],[{old_id:POST_OTHER,workspace_id:WS2,article_id:POST_EN}])});
+test('translate: 한국어 글 409·본문 블록 없음 409·하루 한도 429·월 한도 429·다른 작업공간 옛 id 404·남 403·비로그인 401·예약 입구 400·몸통은 id만', async () => {
+  const ko={...enPost,id:POST_KO,lang:'ko',source_key:'kctu',title_ko:null,url:'https://nodong.org/statement/1'};
+  // 남의 작업공간 옛 글 id(POST_OTHER): 지도 함수는 자기 작업공간 것만 바꿔 주므로 그 id 그대로 공용 글로 찾음 → 없음(404).
+  const h=harness({articles:[enPost,ko],bodies:[enBody,{...enBody,article_id:POST_KO}],ai:trAi,map:[{old_id:POST_OTHER,workspace_id:WS2,article_id:POST_EN}]});
   const code=async(r)=>[r.status,(await r.json()).error];
   assert.deepEqual(await code(await h.user('translate',{id:POST_KO})),[409,'NOT_FOREIGN']);
   assert.deepEqual(await code(await h.user('translate',{id:POST_OTHER})),[404,'NOT_FOUND'],'다른 작업공간 글은 없는 글과 같다');
@@ -1308,12 +1318,12 @@ test('translate: 한국어 글 409·본문 블록 없음 409·하루 한도 429�
   assert.equal((await h.handler(new Request(`${FN}?action=translate`,{method:'POST',body:JSON.stringify({id:POST_EN})}))).status,401,'비로그인');
   assert.equal((await h.cron('translate',{id:POST_EN})).status,400,'예약 입구에는 없음');
   for(const bad of[{},{id:'x'},{id:POST_EN,workspace_id:WS},{id:POST_EN,url:'https://evil.example/'}])assert.equal((await h.user('translate',bad)).status,400,JSON.stringify(bad));
-  assert.equal(h.calls.ai.length+h.calls.google.length,0);assert.ok(!h.db.app_outside_posts.some(p=>p.body_ko));
-  assert.ok(!h.calls.rest.some(c=>c.startsWith('PATCH app_outside_posts')));
-  const noBody=harness({posts:[enPost],ai:trAi,shared:sharedOf([enPost])});assert.deepEqual(await code(await noBody.user('translate',{id:POST_EN})),[409,'NOTHING_TO_TRANSLATE']);
-  const full=harness({posts:[enPost],bodies:[enBody],days:[{workspace_id:WS,day:'2026-10-31',translate_n:H.TRANSLATE_DAILY}],ai:trAi,shared:sharedOf([enPost],[enBody])});
+  assert.equal(h.calls.ai.length+h.calls.google.length,0);assert.ok(!h.db.app_outside_articles.some(p=>p.body_ko));
+  assert.ok(!h.calls.rest.some(c=>/^(PATCH|POST|DELETE) /.test(c)&&!c.startsWith('POST rpc/')),'거절된 요청은 쓰기 없음');
+  const noBody=harness({articles:[enPost],ai:trAi});assert.deepEqual(await code(await noBody.user('translate',{id:POST_EN})),[409,'NOTHING_TO_TRANSLATE']);
+  const full=harness({articles:[enPost],bodies:[enBody],days:[{workspace_id:WS,day:'2026-10-31',translate_n:H.TRANSLATE_DAILY}],ai:trAi});
   assert.deepEqual(await code(await full.user('translate',{id:POST_EN})),[429,'DAILY_LIMIT']);assert.equal(full.calls.ai.length,0);
-  const capped=harness({posts:[enPost],bodies:[enBody],days:[{workspace_id:WS,day:'2026-10-01',ai_input_tokens:1e9,ai_output_tokens:1e9}],ai:trAi,shared:sharedOf([enPost],[enBody])});
+  const capped=harness({articles:[enPost],bodies:[enBody],days:[{workspace_id:WS,day:'2026-10-01',ai_input_tokens:1e9,ai_output_tokens:1e9}],ai:trAi});
   assert.deepEqual(await code(await capped.user('translate',{id:POST_EN})),[429,'MONTHLY_LIMIT']);assert.equal(capped.calls.ai.length,0);
 });
 
@@ -1326,91 +1336,91 @@ test('translate 공용 엔진: news-feed·outside-feed가 같은 _shared 번역 
   assert.equal(T.blocksText(null),'');
 });
 
-// ---- NEWS-모두에게열기 E1b: 공용 글 한 벌(D1b 표) — 글마다 AI 1번, 옮기는 동안 옛 표에도, 옛 줄마다 지도 ---------------------
+// ---- NEWS-모두에게열기 E1b: 공용 글 한 벌(D1b 표) — 글마다 AI 1번, 작업공간별 옛 표·옛 id 지도는 더 쓰지 않는다(요청 #3646) ------------
 
 const ART_A='e0000000-0000-4000-8000-000000000001';
-test('E1b run: 공용 글은 주소마다 1줄(작업공간 칸 없음)·AI 글마다 1번·공용 문장·본문, 옛 줄마다 같은 작업공간 지도. S63-03: 키 없는 WS2 몫 옛 줄·지도 없음', async () => {
-  const h=harness({sources:[{workspace_id:WS,source_key:'kctu'},{workspace_id:WS2,source_key:'kctu'}],sites:kctuSites(),shared:{}});
+test('E1b run: 공용 글은 주소마다 1줄(작업공간 칸 없음)·AI 글마다 1번·공용 문장·본문 — 켠 작업공간이 둘이어도 글은 한 벌, 옛 표·지도 요청 0', async () => {
+  const h=harness({sources:[{workspace_id:WS,source_key:'kctu'},{workspace_id:WS2,source_key:'kctu'}],sites:kctuSites()});
   const out=await (await h.cron('run',{source:'kctu'})).json();
   assert.equal(out.inserted,2);assert.equal(h.calls.ai.length,2,'글마다 AI 1번');
-  assert.ok(!h.db.app_outside_posts.some(p=>p.workspace_id===WS2),'WS2 옛 줄 없음');
   const arts=h.db.app_outside_articles;
   assert.equal(arts.length,2);
   for(const a of arts)assert.ok(!('workspace_id' in a));
   const fresh=arts.find(a=>a.has_body);
   assert.equal(fresh.summary_ko,'가상 단체가 노동법 개악 규탄 입장 밝힘.');
   assert.deepEqual(h.db.app_outside_article_sentences.filter(s=>s.article_id===fresh.id).map(s=>s.text),
-    h.db.app_outside_sentences.filter(s=>s.post_id===h.db.app_outside_posts.find(p=>p.workspace_id===WS&&p.url===fresh.url).id).map(s=>s.text));
+    ['가상 정부가 노동법을 바꾸려 한다.','우리는 이를 규탄한다!','가상 구조조정은 인력 감축으로 이어진다.','정원 축소를 멈춰라.','모든 노동자는 함께 싸울 것이다.']);
   assert.deepEqual(h.db.app_outside_article_bodies.map(b=>[b.article_id,b.state,b.rule]),[[fresh.id,'ok','kctu@1']],'2년 지난 글은 본문 없음');
-  assert.equal(h.db.app_outside_id_map.length,2);
-  for(const m of h.db.app_outside_id_map){
-    const old=h.db.app_outside_posts.find(p=>p.id===m.old_id),art=arts.find(a=>a.id===m.article_id);
-    assert.equal(old.url,art.url);assert.equal(m.workspace_id,old.workspace_id,'지도 작업공간 = 옛 줄 작업공간');}
-  // 두 번째 실행: 공용 글·지도 늘지 않음.
+  // 요청 전체에 옛 표 이름이 한 번도 없다(wrapper가 시험 끝에서도 확인).
+  assert.ok(!h.calls.rest.some(c=>OLD_TABLES.test(c.replace(/^\S+ /,'').split('?')[0])),'옛 표 요청 없음');
+  assert.deepEqual(oldHits,[]);
+  // 두 번째 실행: 공용 글 늘지 않음.
   await h.cron('run',{source:'kctu'});
-  assert.equal(h.db.app_outside_articles.length,2);assert.equal(h.db.app_outside_id_map.length,2);
+  assert.equal(h.db.app_outside_articles.length,2);
   assert.doesNotMatch(JSON.stringify(h.calls.logs),/가상|https?:/,'로그에 제목·주소 없음');
 });
 
-test('E1b run: 같은 주소 공용 글이 이미 있으면(다른 사람이 먼저) 글 쪽·AI 없이 옮겨 적기만 — 문장·본문 블록도 공용 것', async () => {
+test('E1b run: 같은 주소 공용 글이 이미 있으면(다른 사람이 먼저) 글 쪽·AI 없이 건너뜀 — 공용 글·문장·본문 블록은 그대로 한 벌', async () => {
   const url='https://nodong.org/statement/310002';
-  const h=harness({newsWs:WS2,sources:[{workspace_id:WS2,source_key:'kctu'}],sites:kctuSites(),shared:{
-    articles:[{id:ART_A,source_key:'kctu',kind:'statement',lang:'ko',title:'공용 제목',url,published_at:'2026-10-29T15:00:00.000Z',summary_ko:'공용 요약',has_body:true,key_sentences:[]}],
-    sentences:[{article_id:ART_A,idx:0,text:'공용 첫 문장.'},{article_id:ART_A,idx:1,text:'공용 둘째 문장.'}],
-    bodies:[{article_id:ART_A,blocks:[{t:'p',text:'공용 본문'}],state:'ok',reason:null,rule:'kctu@1',chars:5,images:0,extracted_at:'2026-10-30T00:00:00Z'}]}});
-  await h.cron('run',{source:'kctu'});
+  const art={id:ART_A,source_key:'kctu',kind:'statement',lang:'ko',title:'공용 제목',url,published_at:'2026-10-29T15:00:00.000Z',summary_ko:'공용 요약',has_body:true,key_sentences:[]};
+  const sentences=[{article_id:ART_A,idx:0,text:'공용 첫 문장.'},{article_id:ART_A,idx:1,text:'공용 둘째 문장.'}];
+  const bodies=[{article_id:ART_A,blocks:[{t:'p',text:'공용 본문'}],state:'ok',reason:null,rule:'kctu@1',chars:5,images:0,extracted_at:'2026-10-30T00:00:00Z'}];
+  const h=harness({newsWs:WS2,sources:[{workspace_id:WS2,source_key:'kctu'}],sites:kctuSites(),articles:[art],sentences,bodies});
+  const out=await (await h.cron('run',{source:'kctu'})).json();
+  assert.equal(out.fresh,1,'공용 글이 없던 다른 글 하나만 새 글');
   assert.ok(!h.calls.site.includes(url),'공용 글이 있는 글 쪽은 읽지 않음');
   assert.equal(h.calls.ai.length,1,'공용 글이 없던 다른 글 하나만 AI');
-  const p=h.db.app_outside_posts.find(x=>x.url===url);
-  assert.deepEqual([p.workspace_id,p.title,p.summary_ko,p.has_body],[WS2,'공용 제목','공용 요약',true]);
-  assert.deepEqual(h.db.app_outside_sentences.filter(s=>s.post_id===p.id).map(s=>[s.workspace_id,s.idx,s.text]),[[WS2,0,'공용 첫 문장.'],[WS2,1,'공용 둘째 문장.']]);
-  assert.deepEqual(h.db.app_feed_bodies.filter(b=>b.outside_post_id===p.id).map(b=>[b.workspace_id,b.blocks[0].text]),[[WS2,'공용 본문']]);
-  assert.deepEqual(h.db.app_outside_id_map.filter(m=>m.old_id===p.id),[{old_id:p.id,workspace_id:WS2,article_id:ART_A}]);
+  const p=h.db.app_outside_articles.find(x=>x.url===url);
+  assert.deepEqual([p.id,p.title,p.summary_ko,p.has_body],[ART_A,'공용 제목','공용 요약',true],'있는 공용 글은 그대로');
+  assert.deepEqual(h.db.app_outside_article_sentences.filter(s=>s.article_id===ART_A).map(s=>[s.idx,s.text]),[[0,'공용 첫 문장.'],[1,'공용 둘째 문장.']]);
+  assert.deepEqual(h.db.app_outside_article_bodies.filter(b=>b.article_id===ART_A).map(b=>b.blocks[0].text),['공용 본문']);
   assert.equal(h.db.app_outside_articles.length,2,'다른 글만 새 공용 글');
 });
 
-test('E1b: 공용 표를 못 쓰면(적용 전·일시 장애) 옛 표 흐름 그대로(지도 없음)', async () => {
-  const h=harness({sources:[{workspace_id:WS,source_key:'kctu'}],sites:kctuSites()});
-  const out=await (await h.cron('run',{source:'kctu'})).json();
-  assert.equal(out.inserted,2);assert.equal(h.calls.ai.length,2);
-  assert.ok(h.calls.logs.some(l=>l.code==='shared_read_failed'));
+test('E1b: 공용 표를 못 읽으면(일시 장애) 그 단체는 실패(503)로 끝나고 글 쪽·AI·쓰기 없음 — 옛 표로 넘어가지 않음', async () => {
+  // 공용 글 표 요청에만 500을 주는 저장소.
+  const down=harness({sources:[{workspace_id:WS,source_key:'kctu'}],sites:kctuSites(),articlesDown:true});
+  const r=await down.cron('run',{source:'kctu'});
+  assert.equal(r.status,503);assert.equal(down.calls.ai.length,0,'있는 글 확인이 먼저라 AI를 부르지 않는다');
+  assert.ok(!down.calls.site.some(u=>/statement\/\d/.test(u)),'글 쪽을 읽지 않는다');
+  assert.ok(!down.calls.rest.some(c=>/^(POST|PATCH|DELETE) app_outside_/.test(c)),'공용 표 쓰기 없음');
+  assert.equal(down.db.app_outside_articles.length,0);
 });
 
-test('E1b translate: 같은 주소 공용 글에 번역이 있으면 엔진·하루 횟수 없이 저장본, 처음 번역은 공용 글에도(비어 있을 때만)', async () => {
+test('E1b translate: 노트·밑줄에 남은 옛 id도 지도 함수로 공용 글에 닿고, 번역은 공용 글에 한 번(비어 있을 때만), 이미 있으면 엔진·하루 횟수 없이 저장본', async () => {
   const art={id:ART_A,source_key:'jacobin',kind:'article',lang:'en',title:'Synthetic strike wave',url:enPost.url,has_body:false,key_sentences:[]};
-  // 옛 글 id(POST_EN) → 지도로 공용 글(ART_A). 공용 본문이 아직 없으면 내 옛 글 본문 블록을 재료로.
-  const h=harness({posts:[enPost],bodies:[enBody],env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,shared:{articles:[art],map:[{old_id:POST_EN,workspace_id:WS,article_id:ART_A}]}});
+  const h=harness({articles:[art],bodies:[{...enBody,article_id:ART_A}],env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,map:[{old_id:POST_EN,workspace_id:WS,article_id:ART_A}]});
   assert.equal((await (await h.user('translate',{id:POST_EN})).json()).status,'translated');
-  assert.equal(h.db.app_outside_articles[0].body_ko,h.db.app_outside_posts[0].body_ko,'공용 글에 저장');
-  const h2=harness({posts:[{...enPost,id:POST_OTHER,workspace_id:WS}],bodies:[{...enBody,outside_post_id:POST_OTHER}],env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,
-    shared:{articles:[{...art,body_ko:'공용 번역'}],map:[{old_id:POST_OTHER,workspace_id:WS,article_id:ART_A}]}});
+  assert.equal(h.db.app_outside_articles[0].body_ko,'번역 First line.\n번역 Head\n번역 Quoted.\n번역 Last line.','공용 글에 저장');
+  const h2=harness({articles:[{...art,body_ko:'공용 번역'}],env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,map:[{old_id:POST_OTHER,workspace_id:WS,article_id:ART_A}]});
   assert.equal((await (await h2.user('translate',{id:POST_OTHER})).json()).status,'stored');
   assert.equal(h2.calls.google.length,0);assert.equal(h2.calls.ai.length,0);assert.equal(h2.db.app_news_days.length,0,'하루 한도 안 씀');
-  assert.equal(h2.db.app_outside_posts[0].body_ko,'공용 번역');
+  assert.equal(h2.db.app_outside_articles[0].body_ko,'공용 번역');
 });
 
-test('E1b 소스: outside-feed는 텔레그램 소식·방·가족·통화 표를 읽거나 쓰지 않고, 사람별 표시·읽음·자세히·반응 새 표에도 쓰지 않는다', () => {
+test('E1b 소스: outside-feed는 작업공간별 옛 표·옛 id 지도·텔레그램 소식·방·가족·통화 표를 읽거나 쓰지 않고, 사람별 표시·읽음·자세히·반응 새 표에도 쓰지 않는다', () => {
   const src=readFileSync(new URL('../../supabase/functions/outside-feed/handler.ts',import.meta.url),'utf8').replace(/\/\/.*$/gm,'');
   assert.doesNotMatch(src,/app_feed_items|app_feed_rooms|app_feed_days|app_family|app_tg_|app_call/,'명진 텔레그램·통화 표 없음');
   assert.doesNotMatch(src,/app_outside_(article_marks|reads|now_details|now_signals)/,'사람별 새 표 직접 쓰기 없음');
-  assert.match(src,/"app_outside_id_map\?on_conflict=old_id", \{ old_id: oldId, workspace_id: workspaceId, article_id: articleId \}/,'지도는 id 세 칸뿐');
+  assert.doesNotMatch(src,/app_outside_posts|app_outside_sentences|app_feed_bodies|app_outside_id_map|app_news_items|app_news_id_map/,'작업공간별 옛 표·옛 id 지도 없음(요청 #3646)');
+  assert.match(src,/app_outside_articles/);assert.match(src,/app_outside_article_bodies/);assert.match(src,/app_outside_article_sentences/);
 });
 
 test('E1b run_plan: 2년 지난 국내 공용 글도 문장을 지우고 has_body=false(제목·요약은 남김)', async () => {
-  const h=harness({sources:[{workspace_id:WS,source_key:'kctu'}],shared:{
+  const h=harness({sources:[{workspace_id:WS,source_key:'kctu'}],
     articles:[{id:ART_A,source_key:'kctu',kind:'statement',lang:'ko',title:'옛 공용 글',url:'https://nodong.org/statement/1',published_at:'2023-01-01T00:00:00Z',fetched_at:'2023-01-01T00:00:00Z',summary_ko:'요약',has_body:true,key_sentences:[]}],
-    sentences:[{article_id:ART_A,idx:0,text:'옛 문장.'}]}});
+    sentences:[{article_id:ART_A,idx:0,text:'옛 문장.'}]});
   assert.equal((await h.cron('run_plan')).status,200);
   assert.equal(h.db.app_outside_article_sentences.length,0);
   assert.deepEqual([h.db.app_outside_articles[0].has_body,h.db.app_outside_articles[0].summary_ko],[false,'요약']);
 });
 
-// ---- NEWS-모두에게열기 E3: [번역]은 공용 글 id로(옛 줄이 없는 사람도), 글마다 1번, 막힌 사람은 못 읽음 ---------------------------
+// ---- NEWS-모두에게열기 E3: [번역]은 공용 글 id로, 글마다 1번, 막힌 사람은 못 읽음 ---------------------------------------
 
-test('E3 translate: 옛 글이 없는 사람도 공용 id로 번역, 공용 글에 1번 저장·두 번째 사람은 저장본(엔진·하루 횟수 0)', async () => {
+test('E3 translate: 공용 id로 번역, 공용 글에 1번 저장·두 번째 사람은 저장본(엔진·하루 횟수 0)', async () => {
   const art={id:ART_A,source_key:'jacobin',kind:'article',lang:'en',title:'Synthetic strike wave',title_ko:null,url:enPost.url,has_body:false,key_sentences:[],body_ko:null};
-  const shared={articles:[art],bodies:[{article_id:ART_A,state:'ok',blocks:enBody.blocks}]};
-  const h=harness({env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,shared});
+  const bodies=[{article_id:ART_A,state:'ok',blocks:enBody.blocks}];
+  const h=harness({env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,articles:[art],bodies});
   const r=await h.user('translate',{id:ART_A});const j=await r.json();
   assert.equal(r.status,200,JSON.stringify(j));assert.equal(j.status,'translated');
   assert.equal(h.calls.google.length,1);assert.equal(h.db.app_news_days[0].workspace_id,WS,'하루 한도는 누른 사람 작업공간');
@@ -1418,26 +1428,26 @@ test('E3 translate: 옛 글이 없는 사람도 공용 id로 번역, 공용 글�
   assert.ok(h.calls.rest.some(c=>/^PATCH app_outside_articles\?id=eq\.[^&]+&lang=eq\.en&body_ko=is\.null/.test(c)),'이미 있는 번역은 덮지 않음');
   assert.ok(!h.calls.rest.some(c=>/^POST app_outside_articles/.test(c)),'화면 입구는 공용 글을 만들지 않음');
   // 두 번째 사람(다른 작업공간): 저장본.
-  const h2=harness({newsWs:WS2,members:[{user_id:USER,workspace_id:WS2,role:'owner'}],env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,shared:{articles:[{...h.db.app_outside_articles[0]}],bodies:shared.bodies}});
+  const h2=harness({newsWs:WS2,members:[{user_id:USER,workspace_id:WS2,role:'owner'}],env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,articles:[{...h.db.app_outside_articles[0]}],bodies});
   assert.equal((await (await h2.user('translate',{id:ART_A})).json()).status,'stored');
   assert.equal(h2.calls.google.length+h2.calls.ai.length,0);assert.equal(h2.db.app_news_days.length,0);
 });
 
-test('E3 translate 거절: 차단 명단 사람·owner 아닌 사람·없는 id는 공용 글을 못 읽음(엔진·쓰기 0), 남의 작업공간 옛 글은 읽지 않음', async () => {
+test('E3 translate 거절: 차단 명단 사람·owner 아닌 사람·없는 id는 공용 글을 못 읽음(엔진·쓰기 0), 남의 작업공간 옛 id는 바꿔 주지 않음', async () => {
   const art={id:ART_A,source_key:'jacobin',kind:'article',lang:'en',title:'Synthetic strike wave',url:enPost.url,has_body:false,key_sentences:[],body_ko:null};
-  const shared={articles:[art],bodies:[{article_id:ART_A,state:'ok',blocks:enBody.blocks}]};
+  const bodies=[{article_id:ART_A,state:'ok',blocks:enBody.blocks}];
   const code=async(r)=>[r.status,(await r.json()).error];
-  const blocked=harness({env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,shared,blocked:true});
+  const blocked=harness({env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,articles:[art],bodies,blocked:true});
   assert.deepEqual(await code(await blocked.user('translate',{id:ART_A})),[404,'NOT_FOUND']);
   assert.deepEqual(await code(await blocked.user('translate',{id:'e0000000-0000-4000-8000-000000000099'})),[404,'NOT_FOUND']);
   assert.equal(blocked.calls.google.length+blocked.calls.ai.length,0);
   assert.ok(!blocked.calls.rest.some(c=>/^(PATCH|POST|DELETE) /.test(c)&&!c.startsWith('POST rpc/')),'쓰기 없음');
-  const stranger=harness({members:[],shared});assert.deepEqual(await code(await stranger.user('translate',{id:ART_A})),[403,'FORBIDDEN']);
-  // 옛 글 찾기는 늘 누른 사람 작업공간으로 거른다(남의 옛 글 줄은 읽지도 고치지도 않음).
-  const h=harness({posts:[{...enPost,workspace_id:WS2}],env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,shared});
+  const stranger=harness({members:[],articles:[art],bodies});assert.deepEqual(await code(await stranger.user('translate',{id:ART_A})),[403,'FORBIDDEN']);
+  // 남의 작업공간 옛 id는 지도 함수가 자기 작업공간 것만 바꿔 주므로 그 id 그대로 찾고 → 공용 글이 아니라 404. 공용 id로는 번역된다.
+  const h=harness({env:{GOOGLE_TRANSLATE_API_KEY:GKEY},ai:trAi,articles:[art],bodies,map:[{old_id:POST_OTHER,workspace_id:WS2,article_id:ART_A}]});
+  assert.deepEqual(await code(await h.user('translate',{id:POST_OTHER})),[404,'NOT_FOUND']);
+  assert.equal(h.db.app_outside_articles[0].body_ko,null,'남의 옛 id로는 아무것도 고치지 않음');
   assert.equal((await (await h.user('translate',{id:ART_A})).json()).status,'translated');
-  assert.ok(h.calls.rest.filter(c=>c.startsWith('GET app_outside_posts')).every(c=>c.includes(`workspace_id=eq.${WS}`)));
-  assert.equal(h.db.app_outside_posts[0].body_ko,null,'남의 옛 글은 그대로');
 });
 
 // NEWS-운영자만(S63-03, 명진 11/16): [사회운동] 수집·화면 입구도 운영자 기능 키 'outside' 작업공간만. 화면 숨김만으로 끝내지 않는다.
@@ -1462,10 +1472,9 @@ test('V91-TT1 run (foreign): 빈 한국어 제목을 Google 한 요청으로 채
   const at=new Date(NOW-86400000).toISOString(),old=new Date(NOW-40*86400000).toISOString();
   const art=(n,extra={})=>({id:`e0000000-0000-4000-8000-00000000009${n}`,source_key:'jacobin',kind:'article',lang:'en',title:`Synthetic headline ${n}`,title_ko:null,url:`https://jacobin.com/2026/10/synthetic-${n}`,published_at:at,fetched_at:at,summary_ko:null,key_sentences:[],has_body:false,body_ko:null,...extra});
   const articles=[art(1),art(2),art(3,{title_ko:'이미 있는 제목'}),art(4,{fetched_at:old,published_at:old})];
-  const posts=[{id:'c0000000-0000-4000-8000-0000000000a1',workspace_id:WS,source_key:'jacobin',kind:'article',lang:'en',title:'Synthetic headline 1',title_ko:null,url:articles[0].url,published_at:at,fetched_at:at,summary_ko:null,key_sentences:[],has_body:false}];
   const sites={'https://jacobin.com/rss':FX('jacobin.xml'),'https://jacobin.com/2026/10/fictional-strike-wave':FX('article-en.html')};
   const GK='synthetic_google_key_0123456789abcdef';
-  const h=harness({sources:[{workspace_id:WS,source_key:'jacobin'}],sites,posts,env:{GOOGLE_TRANSLATE_API_KEY:GK},shared:{articles}});
+  const h=harness({sources:[{workspace_id:WS,source_key:'jacobin'}],sites,env:{GOOGLE_TRANSLATE_API_KEY:GK},articles});
   const out=await (await h.cron('run',{source:'jacobin'})).json();
   assert.equal(out.titled,2,JSON.stringify(out));
   assert.equal(h.calls.google.length,1,'제목 묶음은 Google 한 요청');
@@ -1475,13 +1484,13 @@ test('V91-TT1 run (foreign): 빈 한국어 제목을 Google 한 요청으로 채
   assert.equal(by(articles[0].id).title_ko,'번역 Synthetic headline 1');assert.equal(by(articles[1].id).title_ko,'번역 Synthetic headline 2');
   assert.equal(by(articles[2].id).title_ko,'이미 있는 제목','있는 한국어 제목은 덮지 않음');
   assert.equal(by(articles[3].id).title_ko,null,'TITLE_FILL_DAYS일보다 오래된 글은 고르지 않음');
-  assert.equal(h.db.app_outside_posts.find(p=>p.id===posts[0].id).title_ko,'번역 Synthetic headline 1','옛 표 같은 주소도');
+  assert.ok(!h.calls.rest.some(c=>/app_outside_posts/.test(c)),'옛 표에는 같이 쓰지 않는다(요청 0)');
   assert.ok(!JSON.stringify(h.calls.logs).includes(GK),'로그에 열쇠 없음');
   // Google 실패 → 아무것도 안 씀(다음 수집 때 다시). 열쇠 없음 → Google을 부르지 않음.
-  const bad=harness({sources:[{workspace_id:WS,source_key:'jacobin'}],sites,env:{GOOGLE_TRANSLATE_API_KEY:GK},google:()=>respond({error:{code:500}},500),shared:{articles:[art(1)]}});
+  const bad=harness({sources:[{workspace_id:WS,source_key:'jacobin'}],sites,env:{GOOGLE_TRANSLATE_API_KEY:GK},google:()=>respond({error:{code:500}},500),articles:[art(1)]});
   const o2=await (await bad.cron('run',{source:'jacobin'})).json();
   assert.equal(o2.titled,undefined);assert.equal(bad.db.app_outside_articles.find(r=>r.id===articles[0].id).title_ko,null);
-  const none=harness({sources:[{workspace_id:WS,source_key:'jacobin'}],sites,shared:{articles:[art(1)]}});
+  const none=harness({sources:[{workspace_id:WS,source_key:'jacobin'}],sites,articles:[art(1)]});
   await none.cron('run',{source:'jacobin'});
   assert.equal(none.calls.google.length,0);assert.equal(none.db.app_outside_articles.find(r=>r.id===articles[0].id).title_ko,null);
 });

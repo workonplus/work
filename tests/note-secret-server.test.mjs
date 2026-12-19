@@ -60,9 +60,10 @@ test('노트 → AI 길은 모두 한 가림 함수를 거친다(전수 표 docs
   const notSent = reads.filter(i => !masked.includes(i));
   for (const i of notSent) {
     const q = handler.slice(i, handler.indexOf('`', i));
-    assert.ok(/kind=eq\.diary|select=id&limit=1|select=id,metadata&limit=2|metadata->>ai_title=is\.null|attachments,archived_at,ai_export_allowed&limit=2/.test(q), `가림 없이 읽는 곳: ${q.slice(0, 80)}`);
+    assert.ok(/kind=eq\.diary|select=id&limit=1|select=id,workspace_id,runs:metadata->review->runs&limit=50|select=id,metadata&limit=2|metadata->>ai_title=is\.null|attachments,archived_at,ai_export_allowed&limit=2/.test(q), `가림 없이 읽는 곳: ${q.slice(0, 80)}`);
   }
   assert.match(src('work-scope.ts'), /maskSecret\(l\.text\)/);
+  assert.match(src('review-report.ts'), /sentences\(maskSecret\(raw\)\)/); // 돌아보기 보고서: 하루 기록은 재료로 만들 때 가린다(인용 대조만 원래 글로)
   assert.match(src('web2-ask.ts'), /maskSecret\(s\.ai_text \?\? s\.snippet\)/);
   assert.match(src('share-draft.ts'), /maskSecret\(s\.title\)/);
 });

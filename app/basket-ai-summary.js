@@ -70,6 +70,7 @@ export const AI_SUMMARY_TEXT=Object.freeze({
   no_file_text:'요약할 글자가 없어요. 직접 써 주세요.',
   now_not_ready:'글 상세 기능이 아직 준비되지 않았어요.',
   now_unavailable:'글 상세를 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.',
+  review_empty:'이 기간에 글로 쓸 기록이 아직 없어요.',
   internal_error:'AI 요청을 처리하지 못했어요. 다시 눌러 주세요.',
 });
 // 잠깐의 문제라 같은 버튼을 [다시 시도]로 보여 줄 코드.
