@@ -4,6 +4,8 @@
 import {diaryPhotoUrl, ownerScope} from './diary-data.js';
 import {whenNear} from './photo-queue.mjs';
 import {driveFileUrl} from './basket-upload.js';
+import {slotBox, slotShown} from './img-slot.js';
+import {waitInlineHtml} from './wait-state.js';
 import {durationLabel} from './photos-model.mjs';
 import {playInto} from './video-play.js';
 
@@ -55,10 +57,11 @@ function noteVideoUrl(noteId, fileId, rt, fetcher = globalThis.fetch) {
   while (kept.size > KEEP) { const [old, gone] = kept.entries().next().value; kept.delete(old); gone.then(url => { if (!document.querySelector(`video[src="${url}"]`)) URL.revokeObjectURL(url); }, () => {}); }
   return flight;
 }
-// 첫 장면 그림만(쓰는 판의 작은 칸). 못 받으면 바탕과 길이만 보인다.
+// 첫 장면 그림만(쓰는 판의 작은 칸). 받는 중은 공용 회색 칸(img-slot.js). Drive가 첫 장면을 아직 못 만들었으면 어두운 바탕만 보인다(↻는 그리지 않음 — 다음에 열 때 다시 묻는다).
 export function videoPicture(note, fileId, {size = 'small', rt = window.KPTURuntime} = {}) {
-  const box = document.createElement('span'); box.className = 'nv-pic';
-  whenNear(box, () => posterUrl(note, fileId, size, rt).then(url => { const img = document.createElement('img'); img.alt = ''; img.draggable = false; img.onload = () => box.append(img); img.src = url; }, () => {}));
+  const box = document.createElement('span'), img = document.createElement('img'); box.className = 'nv-pic'; img.alt = ''; img.draggable = false; img.hidden = true; box.append(img); slotBox(box);
+  img.onload = () => { img.hidden = false; slotShown(box); };
+  whenNear(box, () => posterUrl(note, fileId, size, rt).then(url => { img.src = url; }, () => slotShown(box)));
   return box;
 }
 export const videoTime = ms => durationLabel(ms);
@@ -75,10 +78,10 @@ export function videoElement(note, file, {ms = 0, rt = window.KPTURuntime} = {})
   };
   play.addEventListener('click', async () => {
     if (box.dataset.state) return;
-    box.dataset.state = 'wait'; say.textContent = '영상을 받는 중이에요…';
+    box.dataset.state = 'wait'; say.innerHTML = waitInlineHtml();
     let url; try { url = await noteVideoUrl(note.id, file.drive_file_id, rt); } catch { if (box.isConnected) fail('영상을 받지 못했어요.'); return; }
     if (!box.isConnected) return;
-    const v = playInto(box, {url, next: null}, {className: 'nv-video', poster: box.querySelector('img')?.src || '', alive: () => box.isConnected, onFail: fail, onStart: () => { play.hidden = true; say.textContent = ''; box.dataset.state = 'play'; }});
+    const v = playInto(box, {url, next: null}, {className: 'nv-video', poster: box.querySelector('.nv-pic img:not([hidden])')?.src || '', alive: () => box.isConnected, onFail: fail, onStart: () => { play.hidden = true; say.textContent = ''; box.dataset.state = 'play'; }});
     v.setAttribute('aria-label', file.file_name || '영상'); v.focus({preventScroll: true});
   });
   box.append(videoPicture(note, file.drive_file_id, {size: 'large', rt}), play, say);
