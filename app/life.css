@@ -221,6 +221,8 @@
 .lp-merge-text span{ overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); white-space:nowrap; text-overflow:ellipsis; }
 .lp-pickbar{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); }
 .lp-pickbar .lw-label{ flex:1; }
+.lp-when{ margin:var(--ds-chip-row-gap) 0 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.lp-when:empty{ display:none; }
 .lp-picks{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--ds-gap-bar); padding-bottom:var(--ds-gap-bar); }
 #appView .lp-picks .lp-pick{ position:relative; display:block; aspect-ratio:1/1; padding:0; border:0; border-radius:var(--ds-radius-control); overflow:hidden; background:var(--kptu-surface-subtle); }
 .lp-pick img{ display:block; width:100%; height:100%; object-fit:cover; }

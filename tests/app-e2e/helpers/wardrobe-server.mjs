@@ -84,7 +84,8 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       const id = (req.postDataBuffer()?.toString('latin1') || '').match(/name="note_id"\r\n\r\n([0-9a-f-]+)/)?.[1], row = s.notes.find(n => n.id === id);
       if (!row) return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
       s.uploads++; if (failed('upload')) return json(r, { error: 'x', code: 'x' }, 500);
-      const file = `up${s.uploads}`; row.attachments = [...row.attachments, { drive_file_id: file, file_name: 'n.jpg', mime_type: 'image/jpeg', size: 10 }]; row.updated_at = stamp();
+      const form = req.postDataBuffer().toString('latin1'), taken = form.match(/name="taken_at"\r\n\r\n([^\r]+)/)?.[1], name = form.match(/name="file"; filename="([^"]+)"/)?.[1] || 'n.jpg';
+      const file = `up${s.uploads}`; row.attachments = [...row.attachments, { drive_file_id: file, file_name: name, mime_type: 'image/jpeg', size: 10, ...(taken ? { taken_at: taken } : {}) }]; row.updated_at = stamp();
       return json(r, { ok: true, note_id: id, attachments: row.attachments, added: [file] });
     });
     // 옷장 시트(요청 #4756): s.sheet = {rows, pics, stamp, error}. 서버 함수 wardrobe-sheet의 답 모양 그대로.
