@@ -259,7 +259,8 @@ export function collectorStatus(appProperties) {
 }
 
 /** @param {{ env: Record<string, string | undefined>, fetcher?: typeof fetch, now?: () => Date, driveTrash?: { inspect: (request: typeof fetch, id: string, folder: string, token: string) => Promise<string>, trash: (request: typeof fetch, id: string, folder: string, token: string) => Promise<string> } | null, purgeDocument?: ((input: { userId: string, workspaceId: string, documentId: string, trashedBefore: string }) => Promise<any>) | null }} deps */
-export function createHandler({ env, fetcher = fetch, now = () => new Date(), driveTrash = null, purgeDocument = null, folderStore = null }) {
+const CLAIMS_RETRY_MS = 1200;
+export function createHandler({ env, fetcher = fetch, now = () => new Date(), driveTrash = null, purgeDocument = null, folderStore = null, wait = ms => new Promise(done => setTimeout(done, ms)) }) {
   // DRVFIX: 앱 폴더 id 저장·잠금(서버 키 REST). 작업공간은 authorize()가 정한 'kptu-work' 하나만 넘긴다.
   const store = () => folderStore || (folderStore = restFolderStore({ fetcher, url: env.SUPABASE_URL, key: env.SUPABASE_SERVICE_ROLE_KEY }));
   const COPY_MARKS = Object.freeze([{ key: 'kptu_summary', value: 'folder' }, { key: 'kptu_workspace', value: WORKSPACE }]);
@@ -269,13 +270,23 @@ export function createHandler({ env, fetcher = fetch, now = () => new Date(), dr
   const folderFail = e => { if (!(e instanceof AppFolderError)) return e; const [code, status] = FOLDER_FAIL[e.code] || ['DRIVE_DISCOVERY_FAILED', 502]; return new SummaryError(code, status); };
   const tokenDrive = token => (url, init = {}) => fetcher(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30000) });
   // No global cached tokens, database state, or caller-selected workspace/Drive IDs.
-  async function checked(url, init, code) {
+  async function checked(url, init, code, send = fetcher) {
     let response;
-    try { response = await fetcher(url, { ...init, signal: AbortSignal.timeout(30000) }); }
+    try { response = await send(url, { ...init, signal: AbortSignal.timeout(30000) }); }
     catch { throw new SummaryError(code); }
     if (!response.ok) throw new SummaryError(code);
     try { return await response.json(); } catch { throw new SummaryError(code); }
   }
+  // Supabase 문지기가 서버 키를 짧은 출입증으로 바꿔 줄 때 시각이 어긋나면 DB가 옳은 키도 잠깐 401(PGRST303)로 거절한다(수집 점검 신호가 이 때문에 끊겨 보임).
+  // 그 코드일 때만, 읽기(GET)만, 한 번 기다렸다 다시 묻는다. 다른 401이나 두 번째 거절은 지금처럼 실패다. 열쇠·권한은 바꾸지 않는다.
+  const readDb = async (url, init) => {
+    const first = await fetcher(url, init);
+    if (first.status !== 401) return first;
+    const code = await first.clone().json().then(b => b?.code, () => '');
+    if (code !== 'PGRST303') return first;
+    await wait(CLAIMS_RETRY_MS);
+    return fetcher(url, { ...init, signal: AbortSignal.timeout(30000) });
+  };
   async function dbRows(table, params) {
     const rows = [];
     for (let offset = 0; offset < 100000; offset += PAGE) {
@@ -284,7 +295,7 @@ export function createHandler({ env, fetcher = fetch, now = () => new Date(), dr
       q.set('limit', String(PAGE)); q.set('offset', String(offset));
       const page = await checked(`${env.SUPABASE_URL}/rest/v1/${table}?${q}`, {
         headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` },
-      }, 'DB_READ_FAILED');
+      }, 'DB_READ_FAILED', readDb);
       if (!Array.isArray(page)) throw new SummaryError('DB_READ_FAILED');
       rows.push(...page);
       if (page.length < PAGE) return rows;
