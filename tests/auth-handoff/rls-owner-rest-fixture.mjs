@@ -63,6 +63,7 @@ app_outside_article_marks:article_id
 app_outside_now_signals:article_id
 app_outside_reads:article_id
 app_reading_items:business_area_id deleted_at
+app_project_workstreams:project_id
 app_record_links:project_id organization_id meeting_id document_id note_id source_meeting_id bundle_id status
 app_repeat_checks:track_id
 app_repeat_entries:track_id
@@ -83,6 +84,7 @@ app_waiting_items:origin
 app_weekly_org_summaries:organization_id
 app_workspace_members:user_id role`.trim().split('\n').map(l => l.split(':')));
 // 정책이 들여다보기만 하는(이번에 정책을 안 바꾸는) 표.
-export const LOOKED_AT = ['app_spaces', 'app_feed_items', 'app_news_articles', 'app_outside_articles', 'app_suborganization_updates', 'app_suborganization_dispute_stages', 'app_operator_features'];
-export const columnSQL = table => ['id uuid', ...(table === 'app_workspaces' ? [] : ['workspace_id uuid']), ...(COLUMNS[table] ?? '').split(' ').filter(Boolean).map(c => `${c} ${type(c)}`), ...(table === 'app_operator_features' ? ['feature text'] : []), 'memo text'].join(', ');
+export const LOOKED_AT = ['app_spaces', 'app_feed_items', 'app_news_articles', 'app_outside_articles', 'app_suborganization_updates', 'app_suborganization_dispute_stages', 'app_project_workstreams', 'app_operator_features'];
+export const columnsOf = table => (COLUMNS[table] ?? '').split(' ').filter(Boolean);
+export const columnSQL = table => ['id uuid', ...(table === 'app_workspaces' ? [] : ['workspace_id uuid']), ...columnsOf(table).map(c => `${c} ${type(c)}`), ...(table === 'app_operator_features' ? ['feature text'] : []), 'memo text'].join(', ');
 export const policySQL = p => `create policy ${p.name} on public.${p.table} as ${p.kind} for ${p.cmd} to ${p.roles}${p.using ? ` using (${p.using})` : ''}${p.check ? ` with check (${p.check})` : ''};`;
