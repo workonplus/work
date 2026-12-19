@@ -14,7 +14,7 @@ import {createGoogleTask} from './quick-save.js';
 import {announceRecordSaved,basketDetail} from './record-saved.js';
 import {dayKey} from './home-read-model.js';
 import {quickDueDay,weekdayLabel,newTaskDue} from './task-due.mjs';
-import {dueInText} from './when-in-text.mjs'; // 요청 #4814: 글 속 날짜 = 처음 기한
+import {dueInText} from './when-in-text.mjs'; // 요청 4814: 글 속 날짜 = 처음 기한
 import {openWeekPick} from './task-week-pick.js'; // S46-30 [다음주] 요일 목록
 import {noteTaskEntry,recordNoteTask} from './basket-note-tasks.js';
 import {fitAll} from './auto-grow.js'; // UI-줄입력늘어나기
@@ -338,7 +338,7 @@ ${done?`<p class="basket-manual-hint">이미 연결된 곳 ${done}곳은 선택�
     if(mode!==next||noteId!==n.id){reset();noteId=n.id;mode=next;}
     if(next==='link'&&(n.archived_at||n.ai_export_allowed!==true)){mode=null;onModeChange?.();return manualErrorText(n.archived_at?'NOTE_ARCHIVED':'AI_EXCLUDED');}
     if(next==='task'&&!task){const title=firstLine(plainText(n.raw_text));// S50-36: 새 할 일은 기한 [오늘]이 눌린 채 시작한다(task-due.mjs newTaskDue). [오늘]을 한 번 더 누르면 기한 없음.
-    // 요청 #4814(2026-12-20): 글에 날짜가 있으면 그날이 눌린 채 시작한다(기준 날 = 그 업데이트의 날). 없으면 오늘.
+    // 요청 4814(2026-12-20): 글에 날짜가 있으면 그날이 눌린 채 시작한다(기준 날 = 그 업데이트의 날). 없으면 오늘.
     const today=dayKey(Date.now()),due=newTaskDue(dueInText([title,plainText(n.raw_text)],{base:dayKey(n.occurred_at||n.created_at||Date.now()),today}),today);
     const dateKind=due===today?'today':due===quickDueDay(1,today)?'tomorrow':due===quickDueDay(2,today)?'after':'date';task={title,notes:n.raw_text||'',initial:{title,notes:n.raw_text||'',due},due,dateKind,project:'',status:'',unknown:null,recover:null};}
     paint();

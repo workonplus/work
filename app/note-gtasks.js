@@ -12,7 +12,7 @@ const told = () => window.dispatchEvent(new CustomEvent('kptu:google-tasks-chang
 export function noteTaskProvider(noteId, {rt = window.KPTURuntime} = {}) {
   return {
     async create(title, done = false) {
-      const due = dueInText([title]); // 요청 #4814: 줄에 날짜가 있으면 그날이 기한. 없으면 지금처럼 기한 없이.
+      const due = dueInText([title]); // 요청 4814: 줄에 날짜가 있으면 그날이 기한. 없으면 지금처럼 기한 없이.
       const r = await rt.api(endpoint('create'), {method: 'POST', body: {action: 'create', title, notes: '', ...(due ? {due} : {})}});
       const task = r?.task;
       if (!task?.id) throw new Error('할 일을 만들지 못했어요.');

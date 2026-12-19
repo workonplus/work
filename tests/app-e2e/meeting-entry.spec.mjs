@@ -252,7 +252,7 @@ for(const width of [412,1280])test(`meeting follow-ups take the date written in 
   await fillRecordText(page.locator('#meetingTranscript'),'결과');
   const title=page.locator('#meetingActionTitle');
   await title.fill('9월 25일까지 가상 자료');await page.locator('#meetingActionAdd').click();
-  await expect(page.locator('#meetingActionList .gt-due')).toContainText('9.25');
+  await expect(page.locator('#meetingActionList .gt-due')).toContainText('9. 25.');
   await title.fill('9월 28일 가상 점검');await page.locator('#meetingActionAdd').click();
   await page.locator('#meetingActionList [data-meeting-action-edit]').nth(1).click();
   await page.locator('#meetingActionDue').fill('');

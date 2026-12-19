@@ -3,7 +3,7 @@ import {holdToast as kptuHoldToast,askConfirm} from './small-notice.js'; // UI-�
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {basketOcrFor} from './basket-ocr-runtime.js';
 import {seoulInputValue, seoulDateKey, formatSeoulTime} from './meeting-time.js';
-import {whenInText} from './when-in-text.mjs'; // 요청 #4814: 글 속 날짜로 일정 창을 연다
+import {whenInText} from './when-in-text.mjs'; // 요청 4814: 글 속 날짜로 일정 창을 연다
 import {effectiveOcrText} from './basket-ocr-text.mjs';
 import { readBasket, updateNote, saveUpdateDoc, readBasketNote, noteState, visibleNotes, filedProjects, filedOrganizations, moveToNote, suggestNoteTitle, noteClassified, canKeepInJournal } from './basket-data.js';
 import { noteJournalAt, setNoteJournal } from './update-journal.js';

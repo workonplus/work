@@ -7,7 +7,7 @@
 //   사업영역을 다시 고르면 business_area_none=false. 칸(20261030090000)이 없는 서버면 [없음]을 두지 않고 지금처럼 저장한다. AI 추천은 [없음]을 고르지 않는다.
 import {areaAvailable,areaNoneAvailable} from './report-links.js';
 import {newTaskDue} from './task-due.mjs'; // S50-36: 여기서 만드는 후속 할 일도 기한은 오늘(한 곳 규칙)
-import {dueInText} from './when-in-text.mjs'; // 요청 #4814: 줄 속 날짜 = 기한(없으면 오늘)
+import {dueInText} from './when-in-text.mjs'; // 요청 4814: 줄 속 날짜 = 기한(없으면 오늘)
 import {seoulDateKey} from './meeting-time.js';
 import {waitInlineHtml} from './wait-state.js'; // UI-기다림표시통일 2차: 누른 뒤 기다리는 동안 상태 줄은 글자 없는 회색 칸(wait-state.js)
 import {shownArea,hasAreaNone,areaBody,AREA_NONE,nextPlanLines,nextPlanValue,NEXT_PLAN_MAX} from './business-area-model.mjs';

@@ -3,7 +3,7 @@ import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the 
 import {createAnchoredMenu} from './anchored-menu.js';
 import {dueText,bindDue,paintDue} from './meeting-compact.js';
 import {dueInText} from './when-in-text.mjs';
-// 요청 #4814: 기한을 고르지 않은 후속 할 일은 글 속 날짜(기준 날 = 그 회의 날)를 기한으로 보인다. 넣은 줄을 고치다 비운 기한은 다시 채우지 않는다.
+// 요청 4814: 기한을 고르지 않은 후속 할 일은 글 속 날짜(기준 날 = 그 회의 날)를 기한으로 보인다. 넣은 줄을 고치다 비운 기한은 다시 채우지 않는다.
 const twDue=(text,due,cleared)=>due||(cleared?'':dueInText([text],{base:(document.querySelector('#meetingAt')?.value||'').slice(0,10)}));
 let twUser=null,twBound=false;
 const twRuntime=()=>window.KPTURuntime;

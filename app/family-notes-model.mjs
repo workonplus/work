@@ -42,7 +42,7 @@ export function metaLine(n) {
   return [n.saidWhen ? `말한 때: ${n.saidWhen}` : '', ORIGIN_LABEL[n.origin], shortDay(n.day)].filter(Boolean).join(' · ');
 }
 export const suggestions = notes => notes.filter(n => n.status === 'new');
-// 할 일·일정 창에 미리 채울 제목·메모·날짜(when). 2026-12-20 사용자 결정(요청 #4814)으로 옛 '날짜는 바꾸지 않는다'를 대신한다:
+// 할 일·일정 창에 미리 채울 제목·메모·날짜(when). 2026-12-20 사용자 결정(요청 4814)으로 옛 '날짜는 바꾸지 않는다'를 대신한다:
 // '말한 때' → 글 순서로 날짜를 읽어(when-in-text.mjs, 기준 날 = 그 말이 나온 날) 창이 처음부터 그 날짜로 뜬다. 저장은 사람이 누른다.
 // 메모에는 창이 담지 못한 '말한 때'만 남긴다(못 읽은 '토요일쯤', 할 일 기한에 못 담는 시각·기간).
 export function draftOf(n, {kind = 'event', today} = {}) {

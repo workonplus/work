@@ -146,7 +146,7 @@ export function mountQuick({root, refreshTasks=()=>{}, taskOnly=false, view="tas
       const title=input.value.trim();
       try{
         await window.KPTUDeferredFeatures?.loadView?.('calendar');
-        if(!window.KPTUEventCreate?.open)throw new Error('missing');window.KPTUEventCreate.open({title,when:whenInText([title])}); // 요청 #4814: 글 속 날짜로 처음부터
+        if(!window.KPTUEventCreate?.open)throw new Error('missing');window.KPTUEventCreate.open({title,when:whenInText([title])}); // 요청 4814: 글 속 날짜로 처음부터
         document.querySelector('#eventModal [data-event-mode="task"]')?.click();
         document.querySelector('#eventTitle')?.dispatchEvent(new Event('input',{bubbles:true}));
         detailTitle=title||null;

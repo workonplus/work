@@ -9,7 +9,7 @@
 import {noteDraft, noteBodyWithExtra, linkedNoteDoc, taskDraft, taskNotesWithExtra, folderOptions, NOTE_TITLE_MAX, TASK_TITLE_MAX, EXTRA_MAX} from './share-target-model.mjs';
 import {shareSummary, skippedText} from './share-intake-model.mjs';
 import {QUICK_DUES, quickDueDay, nextWeekDays, weekdayLabel, newTaskDue} from './task-due.mjs';
-import {dueInText} from './when-in-text.mjs'; // 요청 #4814: 공유한 글 속 날짜 = 처음 기한
+import {dueInText} from './when-in-text.mjs'; // 요청 4814: 공유한 글 속 날짜 = 처음 기한
 import {notify} from './small-notice.js';
 import {word} from './brand/brand.mjs';
 
