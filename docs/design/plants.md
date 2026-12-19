@@ -278,6 +278,26 @@
 - 판단은 Claude 쪽에서만, 앱은 고친 칸을 보여 주기만. 비교 후보: 서버 AI 판단(장당 수 원[추정], 새 쓰임).
 - 몇 개체를 한꺼번에 돌아보기("화단 전체 상태 봐 줘")는 읽기·답만, 저장은 사용자가 고른 개체만 한 건씩.
 
+### 4-5. 옛 사진에서 같은 식물 묻기 — `app_plant_asks` (PLANTFIND ②, 요청 #4187, 2026-12-20)
+
+- 사진을 보고 고르는 일은 앱 밖에서 한다(유료 AI API 없음). 결과를 아래 모양으로 넣으면 식물 상세에 '이 식물 같은 사진 n장'이 나온다(화면은 `docs/design/life-tab.md`).
+- 줄 하나 = (식물 노트 `note_id`, 원드라이브 사진 `item_key`) 물음 하나. `score` 0~1(큰 것부터 보임), `state` `ask`(물음)·`yes`(맞음)·`no`(아님).
+- 넣는 모양(SQL Editor에서. 값이 든 파일은 공개 저장소에 두지 않는다). 작업공간은 노트에서 채우고, 이미 있는 줄은 건드리지 않으므로 '아님'이라고 한 사진은 다시 묻지 않는다.
+
+```sql
+insert into public.app_plant_asks (workspace_id, note_id, item_key, score)
+select n.workspace_id, n.id, v.item_key, v.score
+from (values
+  ('<식물 노트 id>'::uuid, '<원드라이브 사진 id>', 0.93::real),
+  ('<식물 노트 id>'::uuid, '<원드라이브 사진 id>', 0.88::real)
+) as v(note_id, item_key, score)
+join public.app_notes n on n.id = v.note_id and n.deleted_at is null
+on conflict (note_id, item_key) do nothing;
+```
+
+- 원드라이브 사진 id = `app_onedrive_photos.item_id`(= `app_photo_words`의 `source='onedrive'` 줄 `item_key`). 식물 낱말이 붙은 원드라이브 사진은 `label like 'ms:%'` 줄로 찾는다(`docs/design/photo-search-index.md` 5-3절).
+- 식물 하나에 한 번에 보이는 물음은 1,000장까지. 원드라이브에서 지운 사진·끈 폴더 사진·이미 그 식물에 든 사진은 묻지 않는다.
+
 ## 5. 장소 그림
 
 ### 5-1. 장소 하나 = 보드 하나

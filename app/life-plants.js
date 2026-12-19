@@ -33,6 +33,7 @@ import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 import {iconSvg} from './tree-icons.js';
 import {notify} from './small-notice.js';
 import * as lock from './feature-lock.js';
+import {createPlantAsks} from './life-plant-asks.js';
 
 const VIEW = 'plants', EMPTY = '아직 식물이 없어요', EMPTY_HINT = '위 [＋ 새 식물]로 사진부터 넣어요';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -51,6 +52,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   const layer = createBackLayer('plants-open', {onBack: () => { if (S.open) shut({fromBack: true}); }});
   const pick = createSelectMode({layer: 'plants-select', onBack: () => drawList()});
   const today = () => seoulDay();
+  const asks = createPlantAsks({rt, noteOf: id => noteOf(id)}); // 상세 맨 아래 '이 식물 같은 사진 n장'(요청 4187, 물음이 있을 때만)
 
   // ---------- 읽기 ----------
   const root = () => plantFolder(S.folders);
@@ -218,6 +220,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     put(detail.querySelector('[data-lw-title]'), noteLineTitle(note));
     for (const input of detail.querySelectorAll('[data-lw-prop]')) put(input, String(note.props?.[input.dataset.lwProp] ?? ''));
     drawLog(note.id);
+    if (S.tl === 'missing' || S.logs.has(note.id)) asks.sync(detail, note); // 기록을 그린 뒤에(줄이 밀리지 않게)
   }
   function draw() { drawList(); drawDetail(); }
 

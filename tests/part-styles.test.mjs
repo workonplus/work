@@ -117,7 +117,7 @@ const KNOWN = {
     'cell-format.mjs': {why: 'V91-BR2 표 칸 글 규칙 — 줄 HTML(빈 줄·굵게)은 weekly-summary-table.js(부품)·cell-doc-edit.js가 그린다'}},
   // PLANTPICK(요청 4187): 사진 화면의 [식물에 넣기] 판(photo-plant.js, 부품)이 식물 판 모양을 같이 쓴다. 아래는 제 화면 목록에 life.css가 있는 생활 화면들.
   'life.css': {
-    'life-plants.js': {routes: ['plants']}, 'life-wardrobe.js': {routes: ['wardrobe']}, 'life-wardrobe-flat.js': {routes: ['wardrobe']},
+    'life-plants.js': {routes: ['plants']}, 'life-plant-asks.js': {routes: ['plants']}, 'life-wardrobe.js': {routes: ['wardrobe']}, 'life-wardrobe-flat.js': {routes: ['wardrobe']},
     'life-wardrobe-outfit.js': {routes: ['wardrobe']}, 'life-wardrobe-sheet.js': {routes: ['wardrobe']},
   },
   'diary.css': {
