@@ -379,6 +379,9 @@ export async function treeGo(page, source, id = '') {
 // 목록 칸 폴더 누르기 = 그 자리 펼치기·접기. 그 폴더로 '들어가기'를 시험할 때는 이 도우미:
 // 761px~ = 우클릭 [이 폴더로 들어가기], 그 아래(폴드 좁은 폭·폰) = 그 줄 ⋯ 첫 줄 [이 폴더로 들어가기](UI-폴더줄크기 S69-99: 두 손가락은 줄 크기).
 export async function enterRow(page, row) {
+  // 줄이 그려진 뒤에 들어가는 길을 고른다. 아래 count()는 기다리지 않아서, 목록이 늦게 오면 ⋯가 있는 줄도 꾹 누르기 길로 갔고,
+  // 그 사이 목록이 다시 그려지면 고르기가 풀려 [들어가기]를 끝없이 기다렸다(DBSIZE130, PR #4790 반복 시험 60번 중 1번).
+  await expect(row).toBeVisible();
   if (await page.evaluate(() => matchMedia('(min-width:761px)').matches)) {
     await row.click({ button: 'right' });
     await page.locator('#rowMenu').getByRole('button', { name: '이 폴더로 들어가기' }).click();
