@@ -1,0 +1,159 @@
+// 돌아보기 보고서(요청 #4182)의 읽기·만들기·저장 한 곳. 화면은 review-report.js, 계산은 review-report-model.mjs.
+// - 저장은 돌아보기 노트 행(app_notes kind note, 소유자 RLS)의 metadata.review.report와 본문. 새 표·새 칸·기기 저장 없음.
+// - 글과 진행 그림은 서버 ai-assist(review_report)가 기록을 직접 읽어 만든다. 화면은 서버가 못 읽는 구글 일정만 보낸다(반복·남의 구독 일정은 보내지 않음).
+// - 사진은 하루 기록에 넣은 사진을 먼저, 그날 사진이 없으면 별표한 사진. 식사 사진·경기는 지금 있는 자료(꾸준히·아스날)에서 읽는다.
+// - 한 번 만든 것은 저장된 것을 그대로 연다. 새로 쓰는 것은 remake뿐이고, 새 글이 실패하면 전에 쓴 글을 지킨다.
+import {readWeekEvents} from './journal-data.js';
+import {readDiaryMonth, diaryPhotos, photoComments, diaryPhotoUrl} from './diary-data.js';
+import {readStars} from './diary-onedrive.js';
+import {readEntries} from './repeat-data.js';
+import {rowTakenOn} from './photo-taken-model.mjs';
+import {isShot} from './home-day-photos-model.mjs';
+import {photoRefs} from './repeat-meal-model.mjs';
+import {myFeatures} from './my-features.js';
+import {callAiAssist, AI_SUMMARY_TEXT} from './basket-ai-summary.js';
+import {NOTE_TEXT_MAX} from './note-doc.mjs';
+import {toPlain} from './ed-text.mjs';
+import {seoulDateKey, seoulClock} from './meeting-time.js';
+import {reviewPeriod, reviewOf, buildReviewMeta, periodOver} from './my-review-model.mjs';
+import {findReviewNote, ensureReviewFolder} from './my-review-data.js';
+import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, bigOk} from './review-report-model.mjs';
+
+const enc = encodeURIComponent;
+const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
+const FIELDS = 'id,title,raw_text,doc,metadata,updated_at,occurred_at';
+const quiet = (work, empty) => Promise.resolve().then(work).catch(() => empty);
+const shift = (day, n) => seoulDateKey(new Date(Date.parse(`${day}T00:00:00+09:00`) + n * 86400000));
+const hidden = feature => !!globalThis.window?.KPTUFeatureLock?.anyHidden?.(feature);
+// 서버는 AI 답을 100초까지 기다린다. 화면은 그보다 조금 더.
+export const REPORT_TIMEOUT_MS = 130000;
+const TEXT = {...AI_SUMMARY_TEXT, not_ready:'보고서 쓰기는 아직 준비 중이에요.', monthly_limit:'이번 달 AI 한도에 닿아 글을 쓰지 못했어요.', daily_limit:'오늘 보고서를 만들 수 있는 횟수를 다 썼어요.'};
+
+// ---- 재료 ----
+const LANE_LEAD = 9, EVENTS_MAX = 220, TITLE_MAX = 120; // 서버 review-report.ts REVIEW_REPORT_LIMITS와 같은 값
+export function eventRows(events, from, to) {
+  const out = [];
+  for (const e of events || []) {
+    if (!e?.start || e.status === 'cancelled' || e.recurring || e.mine === false) continue;
+    const day = e.allDay ? String(e.start).slice(0, 10) : seoulDateKey(e.start);
+    let last = e.allDay ? (e.end ? shift(String(e.end).slice(0, 10), -1) : day) : seoulDateKey(e.end || e.start);
+    if (last < day) last = day;
+    const title = [...String(e.title || '').replace(/\s+/g, ' ').trim()].slice(0, TITLE_MAX).join('');
+    if (!title || title === '(제목 없음)' || last < from || day > to) continue;
+    out.push({day:day < from ? from : day, to:last > to ? to : last, time:e.allDay ? '' : seoulClock(e.start) || '', title, skip:false});
+  }
+  return out.sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time)).slice(0, EVENTS_MAX);
+}
+async function readEvents(period, rt) {
+  const from = period.kind === 'month' ? shift(period.from, -LANE_LEAD) : period.from;
+  const days = Math.round((Date.parse(period.to) - Date.parse(from)) / 86400000) + 1;
+  return eventRows(await readWeekEvents(from, rt, {days}), from, period.to);
+}
+const monthsOf = period => [...new Set([period.from.slice(0, 7), period.to.slice(0, 7)])].map(m => [Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1]);
+export async function readReportPhotos(period, rt, today) {
+  if (hidden('photos')) return [];
+  const months = monthsOf(period), lists = fn => Promise.all(months.map(([y, m]) => quiet(() => fn(y, m), []))).then(x => x.flat());
+  const [rows, stars] = await Promise.all([hidden('diary') ? [] : lists((y, m) => readDiaryMonth(y, m, rt)), lists((y, m) => readStars(y, m, rt))]);
+  const inside = d => d >= period.from && d <= period.to && d <= today, starred = new Set(stars.map(s => `${s.source}:${s.item_key}`)), out = [];
+  for (const row of rows) {
+    if (!row || !inside(row.journal_day)) continue;
+    const notes = photoComments(row);
+    for (const file of diaryPhotos(rowTakenOn(row, row.journal_day))) {
+      out.push({day:row.journal_day, ref:`att:${row.id}:${file.drive_file_id}`, starred:starred.has(`upload:${file.drive_file_id}`), cap:notes[file.drive_file_id] || '', shot:isShot({file}), words:[...String(file.ocr?.text || '')].length});
+    }
+  }
+  // 그날 별표한 사진은 모자랄 때만 쓴다(extra — 하루 기록에 넣은 쓸 만한 사진이 없는 날). 폰 사진첩 사진은 폰 앱에서만 보여 쓰지 않는다.
+  for (const s of stars) if (s.source === 'onedrive' && inside(s.taken_day)) out.push({day:s.taken_day, ref:`od:${s.item_key}`, starred:true, cap:'', shot:false, words:0, extra:true});
+  return out;
+}
+export async function readMeals(period, rt) {
+  const rows = await readEntries({from:period.from, to:period.to, kinds:['meal']}, rt), out = [];
+  for (const e of rows) {
+    const name = (Array.isArray(e?.data?.items) ? e.data.items : []).map(i => String(i?.name || '').trim()).find(Boolean) || '';
+    for (const r of photoRefs(e?.photo).slice(0, 1)) if (r.src === 'att' || r.src === 'ph') out.push({day:e.day, ref:`${r.src}:${r.id}`, name});
+  }
+  return out;
+}
+async function readMatches(rt) {
+  if (!(await myFeatures(rt)).includes('arsenal')) return [];
+  const {loadArsenalMatches} = await import('./arsenal-data.js');
+  return loadArsenalMatches();
+}
+// 날마다 앞의 두 장을 작은 그림으로 받아(달력 칸이 어차피 쓸 그림, 같은 주소는 한 번만) 종이·화면 갈무리처럼 보이는지 본다. 못 보면 판단하지 않는다.
+const LOOK_PER_DAY = 2, LOOK_MAX = 48, LOOK_LANES = 4, LOOK_EDGE = 48, LOOK_MS = 8000;
+async function lookPaper(url) {
+  const img = new Image(); img.decoding = 'async'; img.src = url;
+  await Promise.race([img.decode(), new Promise((_, no) => setTimeout(no, LOOK_MS))]);
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = LOOK_EDGE;
+  const g = canvas.getContext('2d', {willReadFrequently:true}); g.drawImage(img, 0, 0, LOOK_EDGE, LOOK_EDGE);
+  return looksPaper(pixelStats(g.getImageData(0, 0, LOOK_EDGE, LOOK_EDGE).data, LOOK_EDGE, LOOK_EDGE, {w:img.naturalWidth || 1, h:img.naturalHeight || 1}));
+}
+async function markPaper(photos, rt) {
+  const count = {}, todo = photos.filter(p => p.ref.startsWith('att:') && bigOk(p) && (count[p.day] = (count[p.day] || 0) + 1) <= LOOK_PER_DAY).slice(0, LOOK_MAX);
+  let at = 0;
+  const lane = async () => { while (at < todo.length) { const p = todo[at++], [, note, file] = p.ref.split(':'); p.paper = await quiet(async () => lookPaper(await diaryPhotoUrl(note, file, 'small', {rt})), false); } };
+  await Promise.all(Array.from({length:LOOK_LANES}, lane));
+  return photos;
+}
+
+// ---- 노트 행 ----
+const letters = doc => [...toPlain(doc)].slice(0, NOTE_TEXT_MAX).join('');
+const rawReview = note => (note?.metadata?.review && typeof note.metadata.review === 'object' ? note.metadata.review : {});
+async function write(note, body, rt) {
+  const rows = await rt.api(`/rest/v1/app_notes?id=eq.${enc(note.id)}&workspace_id=eq.${enc(ws(rt))}&kind=eq.note&updated_at=eq.${enc(note.updated_at)}&select=${FIELDS}`,
+    {method:'PATCH', prefer:'return=representation', body:{...body, updated_at:new Date().toISOString()}});
+  if (!Array.isArray(rows) || rows.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 눌러 주세요.'), {code:'note_changed'});
+  return rows[0];
+}
+// 오늘 몇 번째 만들기인지 먼저 적는다(서버가 이 값을 더해 하루 상한을 센다). 노트가 없으면 자리 노트를 만든다.
+async function reserve(period, note, rt, today) {
+  const runs = nextRuns(rawReview(note).runs, today);
+  if (note) return write(note, {metadata:{...note.metadata, review:{...rawReview(note), runs}}}, rt);
+  const folder = await ensureReviewFolder(period, rt).catch(() => null), made = reportDoc(null);
+  const review = {...buildReviewMeta({kind:period.kind, from:period.from, to:period.to, blocks:made.blocks}), runs};
+  const rows = await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id:ws(rt), kind:'note', title:period.title, raw_text:letters(made.doc), doc:made.doc,
+    occurred_at:`${period.to}T${period.kind === 'month' ? '23' : '12'}:00:00+09:00`, metadata:{...(folder ? {folder_id:folder.id, folder:folder.name} : {}), review}}});
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  if (!row?.id) throw new Error('돌아보기를 만들지 못했어요.');
+  return row;
+}
+export async function saveReport(note, report, rt = window.KPTURuntime, {today = seoulDateKey(new Date())} = {}) {
+  const meta = reviewOf(note), period = reviewPeriod(meta.kind, meta.from), made = reportDoc(report, humanNodes(note));
+  const review = {...buildReviewMeta({kind:period.kind, from:period.from, to:period.to, made_at:report.made_at, final:periodOver(period, today), blocks:made.blocks}), runs:rawReview(note).runs, report};
+  return write(note, {raw_text:letters(made.doc), doc:made.doc, metadata:{...note.metadata, review}}, rt);
+}
+
+// ---- 열기·만들기 ----
+export async function openReport(kind, from, rt = window.KPTURuntime) {
+  const note = await findReviewNote(kind, from, rt);
+  return {note, report:note ? reportOf(note) : null};
+}
+const flights = new Map(); // 같은 기간을 두 번 만들지 않는다(화면을 나갔다 와도 이어서 기다림)
+const flightKey = (kind, from, rt) => `${rt.context.read()?.user?.id || ''}:${ws(rt)}:${kind}:${from}`;
+export const making = (kind, from, rt = window.KPTURuntime) => flights.get(flightKey(kind, from, rt)) || null;
+export function makeReport(kind, from, rt = window.KPTURuntime, {today = seoulDateKey(new Date())} = {}) {
+  const key = flightKey(kind, from, rt);
+  if (flights.has(key)) return flights.get(key);
+  const flight = (async () => {
+    const period = reviewPeriod(kind, from);
+    const reserved = await reserve(period, await findReviewNote(kind, period.from, rt), rt, today), old = reportOf(reserved);
+    const [events, photos, meals, matches] = await Promise.all([quiet(() => readEvents(period, rt), []), quiet(async () => markPaper(await readReportPhotos(period, rt, today), rt), []),
+      quiet(() => (hidden('photos') ? [] : readMeals(period, rt)), []), quiet(() => readMatches(rt), [])]);
+    const got = await callAiAssist({kind:'review_report', unit:kind, from:period.from, diary:!hidden('diary'), events}, {rt, timeoutMs:REPORT_TIMEOUT_MS}, TEXT);
+    const answer = got.ok ? got.data : {today, report:null, reason:got.code, message:TEXT[got.code] || TEXT.internal_error, lanes:null, asks:[]};
+    let report = buildReport({period, answer, photos, meals, matches});
+    // 새 글을 못 받았는데 전에 쓴 글이 있으면 전 보고서를 그대로 둔다(까닭만 알린다).
+    if (!answer.report && old && (old.lead || old.weeks.some(w => w.text.length))) return {note:reserved, report:old, kept:report.message || TEXT.internal_error};
+    if (!got.ok && old?.lanes && !report.lanes) report = {...report, lanes:old.lanes};
+    // 만드는 사이 노트에 글을 덧붙였으면(판이 다름) 다시 읽어 그 글을 지킨 채 한 번 더 저장한다.
+    try { return {note:await saveReport(reserved, report, rt, {today}), report}; }
+    catch (error) {
+      if (error?.code !== 'note_changed') throw error;
+      const fresh = await findReviewNote(kind, period.from, rt);
+      if (!fresh) throw error;
+      return {note:await saveReport(fresh, report, rt, {today}), report};
+    }
+  })().finally(() => flights.delete(key));
+  flights.set(key, flight);
+  return flight;
+}

@@ -1,0 +1,232 @@
+// 돌아보기 보고서(요청 #4182, 2026-12-19 확정, 기준 docs/design/approved/review-report.md·review-report.html)의 화면 없는 계산 한 곳.
+// 저장 = 돌아보기 노트 행의 metadata.review.report(서버, 새 표·새 칸 없음). 노트 본문(doc·raw_text)은 같은 글을 찾기·내보내기에 쓰이게 담고,
+// 사용자가 노트에 덧붙인 글은 만든 글의 지문(review.blocks)에 없는 마디로 가려 그대로 지킨다(my-review-model.mjs nodeSig와 같은 지문).
+// 날짜·상태·찬성률은 서버 규칙이 준 것을 그대로 그린다. 이 파일은 자리 계산만 한다.
+import {reviewPeriod, reviewOf, nodeSig, nodeText, docContent, textContent, dayLabel, REVIEW_MINE} from './my-review-model.mjs';
+import {seoulParts} from './meeting-time.js';
+
+export const REPORT_V = 1;
+export const FOOD_MAX = 4, GAME_MAX = 8, WEEK_PHOTOS = 2;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const arr = v => (Array.isArray(v) ? v : []);
+const str = (v, max) => (typeof v === 'string' ? [...v.replace(/\s+/g, ' ').trim()].slice(0, max).join('') : '');
+export const dayNo = day => Number(day.slice(8, 10));
+const monthNo = day => Number(day.slice(5, 7));
+const ms = day => Date.parse(`${day}T00:00:00Z`);
+const DAY_MS = 86400000;
+const NATIVE = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+export const native = n => NATIVE[n] || String(n);
+
+// ---- 사진 가리키기: 'att:<노트 id>:<파일 id>'(하루 기록 첨부) · 'od:<id>'(원드라이브) · 'ph:<번호>'(폰 사진첩, 폰 앱에서만 그림) ----
+const REF_RE = /^(att:[0-9a-f-]{36}:[A-Za-z0-9_-]{1,255}|od:[^\s\u0000-\u001f]{1,300}|ph:\d{1,18})$/i;
+export const cleanRef = v => (typeof v === 'string' && REF_RE.test(v) ? v : '');
+export function refParts(ref) {
+  if (!cleanRef(ref)) return null;
+  const i = ref.indexOf(':'), src = ref.slice(0, i), rest = ref.slice(i + 1);
+  if (src !== 'att') return {src, id:rest};
+  return {src, note:rest.slice(0, 36), file:rest.slice(37)};
+}
+
+// ---- 저장 모양 검사(읽을 때·쓸 때 같은 길) ----
+const MARKS = new Set(['ok', 'no', 'vote', 'done']);
+const within = (day, from, to) => typeof day === 'string' && DAY_RE.test(day) && day >= from && day <= to;
+export function cleanLanes(raw, period) {
+  if (!plain(raw) || !DAY_RE.test(raw.from || '') || !DAY_RE.test(raw.to || '') || raw.to < raw.from) return null;
+  const lanes = arr(raw.lanes).filter(plain).slice(0, 10).map(l => ({name:str(l.name, 40), status:str(l.status, 40),
+    marks:arr(l.marks).filter(m => plain(m) && MARKS.has(m.kind) && DAY_RE.test(m.from || '') && DAY_RE.test(m.to || '') && m.to >= m.from && m.to >= raw.from && m.from <= raw.to)
+      .slice(0, 20).map(m => ({kind:m.kind, from:m.from, to:m.to, plan:m.plan === true}))})).filter(l => l.name && l.marks.length);
+  if (!lanes.length) return null;
+  const t = plain(raw.together) && within(raw.together.day, period.from, period.to) && Number(raw.together.n) >= 2 ? {day:raw.together.day, n:Number(raw.together.n)} : null;
+  return {from:raw.from, to:raw.to, headline:str(raw.headline, 80), lanes, together:t,
+    votes:arr(raw.votes).filter(v => plain(v) && str(v.name, 40) && Number(v.rate) >= 0 && Number(v.rate) <= 100).slice(0, 6).map(v => ({name:str(v.name, 40), rate:Number(v.rate)}))};
+}
+export function cleanReport(raw, period) {
+  if (!plain(raw) || raw.v !== REPORT_V) return null;
+  const {from, to} = period, inside = d => within(d, from, to);
+  const days = {};
+  for (const [d, v] of Object.entries(plain(raw.days) ? raw.days : {})) {
+    if (!inside(d) || !plain(v)) continue;
+    const w = str(v.w, 12), t = str(v.t, 400);
+    if (w || t) days[d] = {w, t, m:v.m === 'good' || v.m === 'hard' ? v.m : ''};
+  }
+  const cover = {};
+  for (const [d, r] of Object.entries(plain(raw.cover) ? raw.cover : {})) if (inside(d) && cleanRef(r)) cover[d] = r;
+  const shot = v => (plain(v) && inside(v.day) && cleanRef(v.ref) ? {day:v.day, ref:v.ref, cap:str(v.cap, 60)} : null);
+  const weeks = arr(raw.weeks).filter(w => plain(w) && inside(w.from) && inside(w.to) && w.to >= w.from).slice(0, 6)
+    .map(w => ({from:w.from, to:w.to, title:str(w.title, 60), text:arr(w.text).map(t => str(t, 1200)).filter(Boolean).slice(0, 4), photos:arr(w.photos).map(shot).filter(Boolean).slice(0, WEEK_PHOTOS)}))
+    .filter(w => w.text.length || w.photos.length);
+  return {
+    v:REPORT_V, made_at:typeof raw.made_at === 'string' && Number.isFinite(Date.parse(raw.made_at)) ? raw.made_at : '', today:inside(raw.today) ? raw.today : to,
+    reason:str(raw.reason, 40), message:str(raw.message, 200), title:str(raw.title, 80), lead:str(raw.lead, 1200), weeks, days, cover, hero:shot(raw.hero),
+    quotes:arr(raw.quotes).filter(q => plain(q) && inside(q.day) && str(q.text, 120)).slice(0, 6).map(q => ({day:q.day, text:str(q.text, 120), note:str(q.note, 40)})),
+    asks:arr(raw.asks).filter(a => plain(a) && str(a.title, 80)).slice(0, 3).map(a => ({title:str(a.title, 80), why:str(a.why, 200)})),
+    lanes:cleanLanes(raw.lanes, period),
+    foods:arr(raw.foods).filter(f => plain(f) && inside(f.day) && cleanRef(f.ref)).slice(0, FOOD_MAX).map(f => ({day:f.day, ref:f.ref, name:str(f.name, 40)})),
+    games:arr(raw.games).filter(g => plain(g) && inside(g.day) && /^\d{1,2}:\d{1,2}$/.test(g.score || '') && ['win', 'draw', 'loss'].includes(g.res)).slice(0, GAME_MAX).map(g => ({day:g.day, score:g.score, vs:str(g.vs, 30), res:g.res})),
+  };
+}
+
+// ---- 사진 고르기 ----
+// items: [{day, ref, starred, cap, shot(화면 갈무리 이름), words(사진에서 읽은 글자 수), paper(그림을 보고 종이·갈무리 같음), meal(식사 사진)}] — 하루 기록 사진이 먼저, 그날 사진이 없을 때만 별표한 사진.
+// 큰 자리(맨 위·주별)에는 글자 사진·화면 갈무리·영수증처럼 보이는 것을 쓰지 않는다. 달력 칸도 그런 것만 있는 날은 사진 대신 짧은 말로 둔다.
+export const WORDS_MAX = 40;
+export const bigOk = p => !!p && !p.shot && !p.paper && !(Number(p.words) > WORDS_MAX);
+// 작은 그림을 48×48로 줄여 센 값: white = 밝고 색 없는 점 비율, ink = 어둡고 색 없는 점 비율, flat = 이웃 점과 거의 같은 점 비율, tall = 세로/가로.
+// 영수증·문서 = 흰 바탕이 대부분 + 검은 글자 조금. 폰 화면 갈무리 = 아주 길쭉하고(폰 화면비) 평평한 면이 많음.
+export function looksPaper({white = 0, ink = 0, flat = 0, tall = 1} = {}) {
+  if (white >= 0.55 && ink >= 0.02 && flat >= 0.3) return true;
+  return tall >= 1.9 && tall <= 2.4 && flat >= 0.6;
+}
+export function pixelStats(data, w, h, natural = null) {
+  let white = 0, ink = 0, flat = 0;
+  const at = i => [data[i], data[i + 1], data[i + 2]], n = w * h;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, [r, g, b] = at(i), max = Math.max(r, g, b), min = Math.min(r, g, b), gray = max - min < 28;
+    if (gray && min > 195) white++;
+    if (gray && max < 110) ink++;
+    const [r2, g2, b2] = x + 1 < w ? at(i + 4) : [r, g, b];
+    if (Math.abs(r - r2) + Math.abs(g - g2) + Math.abs(b - b2) < 10) flat++;
+  }
+  return {white:white / n, ink:ink / n, flat:flat / n, tall:natural ? natural.h / natural.w : h / w};
+}
+const score = (p, moods) => (p.starred ? 4 : 0) + (p.cap ? 2 : 0) + (moods[p.day] === 'good' ? 2 : 0) - (p.meal ? 3 : 0);
+export function pickPhotos({items, weeks, moods = {}}) {
+  const by = new Map();
+  for (const p of arr(items)) if (cleanRef(p?.ref)) { if (!by.has(p.day)) by.set(p.day, []); by.get(p.day).push(p); }
+  const best = (list, not = new Set()) => list.map((p, i) => ({p, i, s:score(p, moods)})).filter(x => bigOk(x.p) && !not.has(x.p.ref)).sort((a, b) => Number(!!a.p.extra) - Number(!!b.p.extra) || b.s - a.s || a.i - b.i)[0]?.p || null;
+  const daily = [...by].map(([day, list]) => ({day, p:best(list)})).filter(x => x.p);
+  const out = p => ({day:p.day, ref:p.ref, cap:str(p.cap, 60)});
+  // 맨 위: 별표·설명·좋은 날 차례로, 같으면 나중 날. 식사 사진은 다른 것이 있으면 쓰지 않는다.
+  const top = daily.slice().sort((a, b) => score(b.p, moods) - score(a.p, moods) || b.day.localeCompare(a.day))[0]?.p || null;
+  const used = new Set(top ? [top.ref] : []);
+  const weekPhotos = {};
+  for (const w of arr(weeks)) {
+    const own = [...by].filter(([d]) => d >= w.from && d <= w.to);
+    const list = own.map(([, l]) => best(l, used)).filter(p => p && !p.meal).sort((a, b) => score(b, moods) - score(a, moods) || a.day.localeCompare(b.day)).slice(0, WEEK_PHOTOS);
+    if (!list.length && own.some(([, l]) => l.some(p => p.ref === top?.ref))) list.push(top); // 그 주에 그 사진 하나뿐이면 맨 위 사진을 다시 쓴다
+    for (const p of list) used.add(p.ref);
+    if (list.length) weekPhotos[w.from] = list.sort((a, b) => a.day.localeCompare(b.day)).map(out);
+  }
+  return {hero:top ? out(top) : null, weeks:weekPhotos, cover:Object.fromEntries(daily.map(({day, p}) => [day, p.ref]))};
+}
+// 먹은 것: 사진이 있는 식사 기록에서 서로 다른 날·서로 다른 음식으로 넷까지, 날짜 차례.
+export function pickFoods(meals, {today, from, to}) {
+  const out = [], days = new Set(), names = new Set();
+  const rows = arr(meals).filter(m => within(m?.day, from, to) && m.day <= today && cleanRef(m.ref) && str(m.name, 40));
+  for (const pass of [0, 1]) for (const m of rows) {
+    if (out.length >= FOOD_MAX || out.some(o => o.ref === m.ref)) continue;
+    if (pass === 0 && (days.has(m.day) || names.has(m.name))) continue;
+    if (names.has(m.name)) continue;
+    out.push({day:m.day, ref:m.ref, name:str(m.name, 40)}); days.add(m.day); names.add(m.name);
+  }
+  return out.sort((a, b) => a.day.localeCompare(b.day));
+}
+// 경기: 아스날 화면 자료(끝난 경기만) → 우리 점수 먼저.
+const US = '아스날';
+export function pickGames(matches, {from, to, today}) {
+  return arr(matches).filter(m => within(m?.date, from, to) && m.date <= today && m.upcoming !== true && Number.isInteger(m.homeScore) && Number.isInteger(m.awayScore) && (m.home === US || m.away === US))
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(-GAME_MAX).map(m => {
+      const home = m.home === US, us = home ? m.homeScore : m.awayScore, them = home ? m.awayScore : m.homeScore;
+      return {day:m.date, score:`${us}:${them}`, vs:str(home ? m.away : m.home, 30), res:us > them ? 'win' : us < them ? 'loss' : 'draw'};
+    });
+}
+export function gamesTitle(games) {
+  const n = r => games.filter(g => g.res === r).length;
+  return `${US} ${[['win', '승'], ['draw', '무'], ['loss', '패']].map(([r, w]) => (n(r) ? `${n(r)}${w}` : '')).filter(Boolean).join(' ')}`;
+}
+
+// ---- 서버 답 + 사진 → 저장할 보고서 ----
+export function buildReport({period, answer, photos = [], meals = [], matches = [], now = new Date()}) {
+  const r = plain(answer?.report) ? answer.report : {}, today = answer?.today && answer.today < period.to ? answer.today : period.to;
+  const moods = Object.fromEntries(arr(r.days).filter(plain).map(d => [d.day, d.mood]));
+  const weeksAll = period.kind === 'month' ? period.weeks.map(w => ({from:w.from, to:w.to})) : [{from:period.from, to:period.to}];
+  const foods = pickFoods(meals, {today, from:period.from, to:period.to}), eaten = new Set(arr(meals).map(m => m.ref));
+  const pics = pickPhotos({items:photos.map(p => ({...p, meal:p.meal || eaten.has(p.ref)})), weeks:weeksAll, moods});
+  const words = Object.fromEntries(arr(r.days).filter(plain).map(d => [d.day, {w:d.word, t:d.text, m:d.mood}]));
+  const cap = p => ({...p, cap:p.cap || words[p.day]?.w || ''});
+  return cleanReport({v:REPORT_V, made_at:now.toISOString(), today, reason:answer?.reason || '', message:answer?.message || '', title:r.title, lead:r.lead,
+    weeks:weeksAll.filter(w => w.from <= today).map(w => { const own = arr(r.weeks).find(x => x?.from === w.from) || {}; return {...w, to:w.to < today ? w.to : today, title:own.title, text:own.text, photos:(pics.weeks[w.from] || []).map(cap)}; })
+      .filter(w => arr(w.text).length || w.photos.length),
+    days:words, quotes:r.quotes, asks:answer?.asks, lanes:answer?.lanes, hero:pics.hero && cap(pics.hero), cover:pics.cover, foods,
+    games:pickGames(matches, {from:period.from, to:period.to, today})}, period);
+}
+
+// ---- 그림 자리 계산 ----
+export const spanDays = (from, to) => Math.round((ms(to) - ms(from)) / DAY_MS) + 1;
+export const xOf = (day, lanes) => (Math.round((ms(day) - ms(lanes.from)) / DAY_MS) + 0.5) / spanDays(lanes.from, lanes.to) * 100;
+export function markBox(m, lanes) {
+  const from = m.from < lanes.from ? lanes.from : m.from, to = m.to > lanes.to ? lanes.to : m.to;
+  return {left:(xOf(from, lanes) + xOf(to, lanes)) / 2, width:spanDays(from, to) / spanDays(lanes.from, lanes.to) * 100};
+}
+export function markLabel(m, month) {
+  const head = monthNo(m.from) === month ? '' : `${monthNo(m.from)}/`;
+  return `${head}${dayNo(m.from)}${m.to > m.from ? `–${monthNo(m.to) === monthNo(m.from) ? '' : monthNo(m.to) + '/'}${dayNo(m.to)}` : ''}`;
+}
+export const MARK_NAME = Object.freeze({ok:'합의', no:'결렬', vote:'투표', done:'체결·종료'});
+const full = day => `${monthNo(day)}월 ${dayNo(day)}일`;
+export function lanesNote(lanes, today) {
+  const out = [`${full(lanes.from)}부터 ${full(lanes.to)}까지입니다.`], bits = [];
+  if (lanes.together) bits.push(`초록 세로줄이 ${native(lanes.together.n)} 곳이 합의한 날`);
+  if (today >= lanes.from && today < lanes.to) bits.push('점선이 오늘');
+  if (bits.length) out.push(`${bits.join(', ')}입니다.`);
+  return out.join(' ');
+}
+// 달력: 앞 빈 칸 수 + 날마다. 앞날은 흐리게.
+export function calendarCells(period, report, today) {
+  const count = spanDays(period.from, period.to);
+  return {lead:seoulParts(period.from).weekday, days:Array.from({length:count}, (_, i) => new Date(ms(period.from) + i * DAY_MS).toISOString().slice(0, 10))
+    .map(day => ({day, n:dayNo(day), word:report?.days[day]?.w || '', ref:day <= today ? report?.cover[day] || '' : '', mood:day <= today ? report?.days[day]?.m || '' : '', future:day > today}))};
+}
+// 처음 보일 날: 여러 곳이 함께 합의한 날 → 마지막으로 이야기가 있는 지난 날 → 이야기가 있는 첫날.
+export function firstPick(report) {
+  const told = Object.keys(report?.days || {}).filter(d => report.days[d].t).sort();
+  if (report?.lanes?.together && report.days[report.lanes.together.day]?.t) return report.lanes.together.day;
+  return told.filter(d => d <= report.today).at(-1) || told[0] || '';
+}
+export function heroLabel(period, today) {
+  const p = seoulParts(period.from), name = period.kind === 'month' ? `${p.year}년 ${p.month + 1}월` : `${p.year}년 ${period.name}`;
+  return today >= period.from && today < period.to ? `${name} · ${dayNo(today)}일까지` : name;
+}
+export const weekRange = w => (w.from === w.to ? `${dayNo(w.from)}일` : monthNo(w.from) === monthNo(w.to) ? `${dayNo(w.from)}–${dayNo(w.to)}일` : `${monthNo(w.from)}/${dayNo(w.from)}–${monthNo(w.to)}/${dayNo(w.to)}`);
+export const dayName = dayLabel;
+
+// ---- 노트 본문(찾기·내보내기에 쓰이는 같은 글) + 사람이 덧붙인 글 지키기 ----
+const t = (text, marks) => ({type:'text', text, ...(marks ? {marks} : {})});
+const para = (text, strong = false) => ({type:'paragraph', attrs:{style:'body2'}, ...(text ? {content:[t(text, strong ? [{type:'strong'}] : null)]} : {})});
+export function reportNodes(report) {
+  if (!report) return [];
+  const out = [];
+  if (report.title) out.push(para(report.title, true));
+  if (report.lead) out.push(para(report.lead));
+  for (const l of report.lanes?.lanes || []) out.push(para(`${l.name}: ${l.status}`));
+  for (const w of report.weeks) { if (!w.text.length) continue; out.push(para(`${weekRange(w)}${w.title ? ' ' + w.title : ''}`, true), ...w.text.map(x => para(x))); }
+  for (const [d, v] of Object.entries(report.days).sort(([a], [b]) => a.localeCompare(b))) if (v.t) out.push(para(`${dayLabel(d)} ${v.t}`));
+  for (const q of report.quotes) out.push(para(`${dayLabel(q.day)} “${q.text}”`));
+  return out;
+}
+// 지금 노트 본문에서 사람이 쓴 마디만(만든 것의 지문과 맞는 마디·빈 줄·'내가 덧붙인 것' 머리를 뺌).
+export function humanNodes(note) {
+  const content = docContent(note?.doc) ?? textContent(note?.raw_text), queue = new Map();
+  for (const [, sig] of reviewOf(note)?.blocks || []) queue.set(sig, (queue.get(sig) || 0) + 1);
+  const out = [];
+  for (const n of content || []) {
+    if (!plain(n)) continue;
+    const sig = nodeSig(n), left = queue.get(sig) || 0;
+    if (left > 0) { queue.set(sig, left - 1); continue; }
+    if (!nodeText(n).trim() && !/image|photo|file|video|table|hr|rule/i.test(n.type || '') && !JSON.stringify(n).includes('"image"')) continue;
+    if (nodeText(n).trim() === REVIEW_MINE) continue;
+    out.push(n);
+  }
+  return out;
+}
+export function reportDoc(report, human = []) {
+  const made = [...reportNodes(report), para(REVIEW_MINE, true)], tail = human.length ? [] : [para('')];
+  return {doc:{v:'ed1', doc:{type:'doc', content:[...made, ...human, ...tail]}}, blocks:[...made, ...tail].map(n => ['rep', nodeSig(n)])};
+}
+export const reportOf = note => { const meta = reviewOf(note); return meta ? cleanReport(note.metadata.review.report, reviewPeriod(meta.kind, meta.from)) : null; };
+// 하루 횟수 표시(서버가 오늘 합계로 센다, ai-assist review_report): 만들기 전에 하나 올린다.
+export function nextRuns(raw, today) {
+  const n = plain(raw) && raw.day === today && Number.isInteger(raw.n) && raw.n > 0 ? raw.n : 0;
+  return {day:today, n:n + 1};
+}
