@@ -161,6 +161,7 @@ export function renderDocuments(data,now){
   return documentRenderer(data,now,data.notes||[],data.noteLinks||[]).finish();
 }
 
+const CLAIMS_RETRY_MS = 1200;
 class SummaryError extends Error {
   constructor(code, status = 502) { super(code); this.status = status; }
 }
@@ -259,8 +260,7 @@ export function collectorStatus(appProperties) {
 }
 
 /** @param {{ env: Record<string, string | undefined>, fetcher?: typeof fetch, now?: () => Date, driveTrash?: { inspect: (request: typeof fetch, id: string, folder: string, token: string) => Promise<string>, trash: (request: typeof fetch, id: string, folder: string, token: string) => Promise<string> } | null, purgeDocument?: ((input: { userId: string, workspaceId: string, documentId: string, trashedBefore: string }) => Promise<any>) | null }} deps */
-const CLAIMS_RETRY_MS = 1200;
-export function createHandler({ env, fetcher = fetch, now = () => new Date(), driveTrash = null, purgeDocument = null, folderStore = null, wait = ms => new Promise(done => setTimeout(done, ms)) }) {
+export function createHandler({ env, fetcher = fetch, now = () => new Date(), driveTrash = null, purgeDocument = null, folderStore = null, wait = null }) {
   // DRVFIX: 앱 폴더 id 저장·잠금(서버 키 REST). 작업공간은 authorize()가 정한 'kptu-work' 하나만 넘긴다.
   const store = () => folderStore || (folderStore = restFolderStore({ fetcher, url: env.SUPABASE_URL, key: env.SUPABASE_SERVICE_ROLE_KEY }));
   const COPY_MARKS = Object.freeze([{ key: 'kptu_summary', value: 'folder' }, { key: 'kptu_workspace', value: WORKSPACE }]);
@@ -284,7 +284,7 @@ export function createHandler({ env, fetcher = fetch, now = () => new Date(), dr
     if (first.status !== 401) return first;
     const code = await first.clone().json().then(b => b?.code, () => '');
     if (code !== 'PGRST303') return first;
-    await wait(CLAIMS_RETRY_MS);
+    await (wait ? wait(CLAIMS_RETRY_MS) : new Promise(done => setTimeout(done, CLAIMS_RETRY_MS)));
     return fetcher(url, { ...init, signal: AbortSignal.timeout(30000) });
   };
   async function dbRows(table, params) {
