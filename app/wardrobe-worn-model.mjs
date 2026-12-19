@@ -50,7 +50,7 @@ export function wornFits(slot, pic, body) {
   if (!sound(pic)) return false;
   if (!['inner', 'top', 'outer'].includes(slot)) return true;
   const b = pic.box;
-  return wide(b) <= wide(body.box) * WIDE_MAX && b.y0 >= NECK[0] && b.y0 <= NECK[1] && Math.abs((b.x0 + b.x1 - body.box.x0 - body.box.x1) / 2) <= MID_OFF;
+  return wide(b) <= wide(body.box) * WIDE_MAX + .5 && b.y0 >= NECK[0] && b.y0 <= NECK[1] && Math.abs((b.x0 + b.x1 - body.box.x0 - body.box.x1) / 2) <= MID_OFF;
 }
 
 // ---------- 코디 ----------

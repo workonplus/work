@@ -13,12 +13,12 @@ export const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100
 export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 // 투명 배경 그림(100 × 100). boxes = [[x, y, 폭, 높이, [r,g,b]]]. 시트 그림처럼 옷이 그림의 일부만 차지한다.
-export function artPng(boxes, n = 100) {
-  const raw = Buffer.alloc(n * (n * 4 + 1));
+export function artPng(boxes, n = 100, high = n) {
+  const raw = Buffer.alloc(high * (n * 4 + 1));
   for (const [x, y, w, h, [r, g, b]] of boxes) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) raw.set([r, g, b, 255], j * (n * 4 + 1) + 1 + i * 4);
   const table = Array.from({ length: 256 }, (_, k) => { for (let i = 0; i < 8; i++) k = k & 1 ? 0xedb88320 ^ (k >>> 1) : k >>> 1; return k >>> 0; });
   const chunk = (name, data) => { const body = Buffer.concat([Buffer.from(name), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE((body.reduce((c, v) => table[(c ^ v) & 255] ^ (c >>> 8), 0xffffffff) ^ 0xffffffff) >>> 0, body.length + 4); return out; };
-  const head = Buffer.alloc(13); head.writeUInt32BE(n, 0); head.writeUInt32BE(n, 4); head.set([8, 6, 0, 0, 0], 8);
+  const head = Buffer.alloc(13); head.writeUInt32BE(n, 0); head.writeUInt32BE(high, 4); head.set([8, 6, 0, 0, 0], 8);
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
@@ -73,6 +73,7 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       const b = r.request().postDataJSON(), x = s.folders.find(f => f.id === b.p_id);
       if (r.request().url().includes('props_def')) { x.props_def = b.p_def; return json(r, { ok: true, id: b.p_id, props_def: b.p_def }); }
       s.views.push(b);
+      if (s.oldView && b.p_view?.wardrobe && 'worn' in b.p_view.wardrobe) return json(r, { code: '22023', message: 'NOTE_FOLDER_PROPS_ARGS' }, 400);
       if (failed('view')) return json(r, { message: 'x' }, 500);
       if (taken && b.p_view?.life) { s.folders.push(...taken()); taken = null; }
       if (b.p_view?.life && s.folders.some(f => f !== x && f.table_view?.life === b.p_view.life)) return json(r, { code: '23505', message: 'NOTE_FOLDER_LIFE_TAKEN' }, 409);
