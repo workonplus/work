@@ -129,6 +129,14 @@ export function wardrobeLookView(folder, look) {
   const {look:_, ...rest} = folder?.table_view?.wardrobe || {};
   return patchTableView(folder?.table_view, {wardrobe:{...rest, on:true, ...(look === 'detail' ? {look} : {})}});
 }
+// 날씨 지역(요청 4756, weather-regions.mjs '59,127 서울 마포구'): 보기 설정 한 칸만 바꾼다.
+export const wardrobeRegionView = (folder, region) => patchTableView(folder?.table_view, {wardrobe:{...(folder?.table_view?.wardrobe || {}), on:true, region}});
+// 코디 그림을 펼친 코디로 볼까(요청 4756, wardrobe-worn.md): worn = false만 적고, 없으면 입은 모습.
+export const wardrobeWorn = folder => folder?.table_view?.wardrobe?.worn !== false;
+export function wardrobeWornView(folder, worn) {
+  const {worn:_, ...rest} = folder?.table_view?.wardrobe || {};
+  return patchTableView(folder?.table_view, {wardrobe:{...rest, on:true, ...(worn ? {} : {worn:false})}});
+}
 // 시트 연결(요청 4756, wardrobe-sheet-model.mjs sourceValue): 보기 설정 한 칸만 바꾼다.
 export const wardrobeSourceView = (folder, source) => patchTableView(folder?.table_view, {wardrobe:{...(folder?.table_view?.wardrobe || {}), on:true, source}});
 export const CONDITION = '옷 상태', FAVORITE = '애착템', CONDITIONS = Object.freeze(['좋음', '보통', '수선 필요']);

@@ -6,7 +6,7 @@ import {reviewPeriod, reviewOf, nodeSig, nodeText, docContent, textContent, dayL
 import {seoulParts} from './meeting-time.js';
 
 export const REPORT_V = 1;
-export const FOOD_MAX = 4, GAME_MAX = 8, WEEK_PHOTOS = 2;
+export const FOOD_MAX = 4, GAME_MAX = 8, WEEK_PHOTOS = 2, WEEK_PARAS = 2;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const arr = v => (Array.isArray(v) ? v : []);
@@ -26,6 +26,58 @@ export function refParts(ref) {
   const i = ref.indexOf(':'), src = ref.slice(0, i), rest = ref.slice(i + 1);
   if (src !== 'att') return {src, id:rest};
   return {src, note:rest.slice(0, 36), file:rest.slice(37)};
+}
+
+// ---- 사용자가 고친 곳 ----
+// edits = {자리: 값}. 글 자리 값은 글(빈 글 = 그 자리를 뺌), 사진 자리 값은 {ref, day, cap}(빈 글 = 그 사진을 뺌). 만든 값은 건드리지 않고 따로 적어,
+// 다시 만들어도 고친 곳이 그대로 남는다. 자리: title · lead · w:<주 시작>:title|0|1 · d:<날>:w|t · p:hero · p:w:<주 시작>:0|1 · p:d:<날> · p:f:<날> · a:<물음>(답).
+const D = '\\d{4}-\\d{2}-\\d{2}';
+const TEXT_KEY = new RegExp(`^(title|lead|w:${D}:(title|0|1)|d:${D}:(w|t))$`), PHOTO_KEY = new RegExp(`^p:(hero|w:${D}:(0|1)|d:${D}|f:${D})$`);
+export const isTextKey = k => TEXT_KEY.test(k), isPhotoKey = k => PHOTO_KEY.test(k);
+export const textMax = k => (k === 'title' ? 80 : k.endsWith(':title') ? 60 : k.endsWith(':w') ? 12 : k.endsWith(':t') ? 400 : 1200);
+export const ASK_KEY_MAX = 82, ANSWER_MAX = 250;
+export function cleanEdits(raw, period) {
+  const out = {}, inside = k => { const d = /\d{4}-\d{2}-\d{2}/.exec(k)?.[0]; return !d || within(d, period.from, period.to); };
+  for (const [k, v] of Object.entries(plain(raw) ? raw : {}).slice(0, 400)) {
+    if (TEXT_KEY.test(k) && inside(k) && typeof v === 'string') out[k] = str(v, textMax(k));
+    else if (PHOTO_KEY.test(k) && inside(k)) { if (v === '') out[k] = ''; else if (plain(v) && cleanRef(v.ref) && within(v.day, period.from, period.to)) out[k] = {ref:v.ref, day:v.day, cap:str(v.cap, 60)}; }
+    else if (/^a:./.test(k) && k.length <= ASK_KEY_MAX && typeof v === 'string' && str(v, ANSWER_MAX)) out[k] = str(v, ANSWER_MAX);
+  }
+  return out;
+}
+export const weekSlots = period => (period.kind === 'month' ? period.weeks.map(w => ({from:w.from, to:w.to})) : [{from:period.from, to:period.to}]);
+// 만든 보고서 + 고친 곳 → 화면에 보일 보고서. 새로 만든 글에 그 주·그날이 빠져도 고친 글은 제자리에 남는다.
+// 주별 글·사진에는 자리 번호(at)를 남긴다: 앞 문단을 빼도 다음 문단의 고친 글이 제자리를 찾는다.
+export function applyEdits(report, period) {
+  if (!report) return report;
+  const e = report.edits || {}, text = (k, v) => (k in e ? e[k] : v), pic = (k, v) => (k in e ? (e[k] ? {...e[k]} : null) : v);
+  const days = {...report.days}, cover = {...report.cover}, weeks = new Map(report.weeks.map(w => [w.from, w]));
+  for (const k of Object.keys(e)) {
+    const d = /^d:(.{10}):/.exec(k)?.[1], w = /^(?:p:)?w:(.{10}):/.exec(k)?.[1], c = /^p:d:(.{10})$/.exec(k)?.[1];
+    if (d && !days[d]) days[d] = {w:'', t:'', m:''};
+    if (w && !weeks.has(w)) { const slot = weekSlots(period).find(x => x.from === w); if (slot) weeks.set(w, {...slot, to:slot.to < report.today ? slot.to : report.today, title:'', text:[], photos:[]}); }
+    if (c) { if (e[k]) cover[c] = e[k].ref; else delete cover[c]; }
+  }
+  for (const d of Object.keys(days)) { days[d] = {...days[d], w:text(`d:${d}:w`, days[d].w), t:text(`d:${d}:t`, days[d].t)}; if (!days[d].w && !days[d].t) delete days[d]; }
+  return {...report, title:text('title', report.title), lead:text('lead', report.lead), days, cover, hero:pic('p:hero', report.hero),
+    weeks:[...weeks.values()].sort((a, b) => a.from.localeCompare(b.from)).map(w => ({...w, title:text(`w:${w.from}:title`, w.title),
+      text:[0, 1].map(at => ({at, t:text(`w:${w.from}:${at}`, w.text[at] || '')})).filter(x => x.t),
+      photos:[0, 1].map(at => { const p = pic(`p:w:${w.from}:${at}`, w.photos[at] || null); return p && {...p, at}; }).filter(Boolean)})).filter(w => w.text.length || w.photos.length),
+    foods:report.foods.map(f => { const x = pic(`p:f:${f.day}`, f); return x && {day:f.day, ref:x.ref, name:x.cap || f.name}; }).filter(Boolean),
+    asks:report.asks.map(a => ({...a, answer:e[`a:${a.title}`] || ''}))};
+}
+// 만든 글(고치기 전).
+export function madeText(report, key) {
+  if (key === 'title' || key === 'lead') return report[key] || '';
+  const [kind, at, part] = key.split(':');
+  if (kind === 'd') return report.days[at]?.[part] || '';
+  const w = report.weeks.find(x => x.from === at); return (part === 'title' ? w?.title : w?.text[Number(part)]) || '';
+}
+// 자리 하나를 고친 새 보고서. value null = 고친 것을 거두고 만든 값으로. 만든 글과 같은 글도 거둔다.
+export function withEdit(report, key, value, period) {
+  const edits = {...report.edits};
+  if (value === null || value === undefined || (TEXT_KEY.test(key) && str(value, textMax(key)) === madeText(report, key))) delete edits[key]; else edits[key] = value;
+  return {...report, edits:cleanEdits(edits, period)};
 }
 
 // ---- 저장 모양 검사(읽을 때·쓸 때 같은 길) ----
@@ -54,14 +106,14 @@ export function cleanReport(raw, period) {
   for (const [d, r] of Object.entries(plain(raw.cover) ? raw.cover : {})) if (inside(d) && cleanRef(r)) cover[d] = r;
   const shot = v => (plain(v) && inside(v.day) && cleanRef(v.ref) ? {day:v.day, ref:v.ref, cap:str(v.cap, 60)} : null);
   const weeks = arr(raw.weeks).filter(w => plain(w) && inside(w.from) && inside(w.to) && w.to >= w.from).slice(0, 6)
-    .map(w => ({from:w.from, to:w.to, title:str(w.title, 60), text:arr(w.text).map(t => str(t, 1200)).filter(Boolean).slice(0, 4), photos:arr(w.photos).map(shot).filter(Boolean).slice(0, WEEK_PHOTOS)}))
+    .map(w => ({from:w.from, to:w.to, title:str(w.title, 60), text:arr(w.text).map(t => str(t, 1200)).filter(Boolean).slice(0, WEEK_PARAS), photos:arr(w.photos).map(shot).filter(Boolean).slice(0, WEEK_PHOTOS)}))
     .filter(w => w.text.length || w.photos.length);
   return {
     v:REPORT_V, made_at:typeof raw.made_at === 'string' && Number.isFinite(Date.parse(raw.made_at)) ? raw.made_at : '', today:inside(raw.today) ? raw.today : to,
     reason:str(raw.reason, 40), message:str(raw.message, 200), title:str(raw.title, 80), lead:str(raw.lead, 1200), weeks, days, cover, hero:shot(raw.hero),
     quotes:arr(raw.quotes).filter(q => plain(q) && inside(q.day) && str(q.text, 120)).slice(0, 6).map(q => ({day:q.day, text:str(q.text, 120), note:str(q.note, 40)})),
-    asks:arr(raw.asks).filter(a => plain(a) && str(a.title, 80)).slice(0, 3).map(a => ({title:str(a.title, 80), why:str(a.why, 200)})),
-    lanes:cleanLanes(raw.lanes, period),
+    asks:arr(raw.asks).filter(a => plain(a) && str(a.title, 80)).slice(0, 3).map(a => ({title:str(a.title, 80), why:str(a.why, 200), day:inside(a.day) ? a.day : ''})),
+    lanes:cleanLanes(raw.lanes, period), edits:cleanEdits(raw.edits, period),
     foods:arr(raw.foods).filter(f => plain(f) && inside(f.day) && cleanRef(f.ref)).slice(0, FOOD_MAX).map(f => ({day:f.day, ref:f.ref, name:str(f.name, 40)})),
     games:arr(raw.games).filter(g => plain(g) && inside(g.day) && /^\d{1,2}:\d{1,2}$/.test(g.score || '') && ['win', 'draw', 'loss'].includes(g.res)).slice(0, GAME_MAX).map(g => ({day:g.day, score:g.score, vs:str(g.vs, 30), res:g.res})),
   };
@@ -141,11 +193,11 @@ export function gamesTitle(games) {
 }
 
 // ---- 서버 답 + 사진 → 저장할 보고서 ----
-export function buildReport({period, answer, photos = [], meals = [], matches = [], now = new Date()}) {
+export function buildReport({period, answer, photos = [], meals = [], matches = [], edits = {}, now = new Date()}) {
   const r = plain(answer?.report) ? answer.report : {}, today = answer?.today && answer.today < period.to ? answer.today : period.to;
   const moods = Object.fromEntries(arr(r.days).filter(plain).map(d => [d.day, d.mood]));
-  const weeksAll = period.kind === 'month' ? period.weeks.map(w => ({from:w.from, to:w.to})) : [{from:period.from, to:period.to}];
-  const foods = pickFoods(meals, {today, from:period.from, to:period.to}), eaten = new Set(arr(meals).map(m => m.ref));
+  const month = period.kind === 'month', weeksAll = weekSlots(period); // 먹은 것·경기는 달 보고서에만(주는 짧은 모양)
+  const foods = !month ? [] : pickFoods(meals, {today, from:period.from, to:period.to}), eaten = new Set(arr(meals).map(m => m.ref));
   const pics = pickPhotos({items:photos.map(p => ({...p, meal:p.meal || eaten.has(p.ref)})), weeks:weeksAll, moods});
   const words = Object.fromEntries(arr(r.days).filter(plain).map(d => [d.day, {w:d.word, t:d.text, m:d.mood}]));
   const cap = p => ({...p, cap:p.cap || words[p.day]?.w || ''});
@@ -153,7 +205,7 @@ export function buildReport({period, answer, photos = [], meals = [], matches = 
     weeks:weeksAll.filter(w => w.from <= today).map(w => { const own = arr(r.weeks).find(x => x?.from === w.from) || {}; return {...w, to:w.to < today ? w.to : today, title:own.title, text:own.text, photos:(pics.weeks[w.from] || []).map(cap)}; })
       .filter(w => arr(w.text).length || w.photos.length),
     days:words, quotes:r.quotes, asks:answer?.asks, lanes:answer?.lanes, hero:pics.hero && cap(pics.hero), cover:pics.cover, foods,
-    games:pickGames(matches, {from:period.from, to:period.to, today})}, period);
+    games:month ? pickGames(matches, {from:period.from, to:period.to, today}) : [], edits}, period);
 }
 
 // ---- 그림 자리 계산 ----
@@ -189,7 +241,8 @@ export function firstPick(report) {
   return told.filter(d => d <= report.today).at(-1) || told[0] || '';
 }
 export function heroLabel(period, today) {
-  const p = seoulParts(period.from), name = period.kind === 'month' ? `${p.year}년 ${p.month + 1}월` : `${p.year}년 ${period.name}`;
+  const p = seoulParts(period.from), name = period.kind === 'month' ? `${p.year}년 ${p.month + 1}월` : `${period.name} · ${period.range}`;
+  if (period.kind === 'week') return name;
   return today >= period.from && today < period.to ? `${name} · ${dayNo(today)}일까지` : name;
 }
 export const weekRange = w => (w.from === w.to ? `${dayNo(w.from)}일` : monthNo(w.from) === monthNo(w.to) ? `${dayNo(w.from)}–${dayNo(w.to)}일` : `${monthNo(w.from)}/${dayNo(w.from)}–${monthNo(w.to)}/${dayNo(w.to)}`);
@@ -198,14 +251,16 @@ export const dayName = dayLabel;
 // ---- 노트 본문(찾기·내보내기에 쓰이는 같은 글) + 사람이 덧붙인 글 지키기 ----
 const t = (text, marks) => ({type:'text', text, ...(marks ? {marks} : {})});
 const para = (text, strong = false) => ({type:'paragraph', attrs:{style:'body2'}, ...(text ? {content:[t(text, strong ? [{type:'strong'}] : null)]} : {})});
-export function reportNodes(report) {
-  if (!report) return [];
+export function reportNodes(made, period) {
+  if (!made) return [];
+  const report = applyEdits(made, period);
   const out = [];
   if (report.title) out.push(para(report.title, true));
   if (report.lead) out.push(para(report.lead));
   for (const l of report.lanes?.lanes || []) out.push(para(`${l.name}: ${l.status}`));
-  for (const w of report.weeks) { if (!w.text.length) continue; out.push(para(`${weekRange(w)}${w.title ? ' ' + w.title : ''}`, true), ...w.text.map(x => para(x))); }
+  for (const w of report.weeks) { if (!w.text.length) continue; out.push(para(`${weekRange(w)}${w.title ? ' ' + w.title : ''}`, true), ...w.text.map(x => para(x.t))); }
   for (const [d, v] of Object.entries(report.days).sort(([a], [b]) => a.localeCompare(b))) if (v.t) out.push(para(`${dayLabel(d)} ${v.t}`));
+  for (const a of report.asks) if (a.answer) out.push(para(`${a.title} ${a.answer}`));
   for (const q of report.quotes) out.push(para(`${dayLabel(q.day)} “${q.text}”`));
   return out;
 }
@@ -224,8 +279,8 @@ export function humanNodes(note) {
   }
   return out;
 }
-export function reportDoc(report, human = []) {
-  const made = [...reportNodes(report), para(REVIEW_MINE, true)], tail = human.length ? [] : [para('')];
+export function reportDoc(report, human = [], period = null) {
+  const made = [...reportNodes(report, period), para(REVIEW_MINE, true)], tail = human.length ? [] : [para('')];
   return {doc:{v:'ed1', doc:{type:'doc', content:[...made, ...human, ...tail]}}, blocks:[...made, ...tail].map(n => ['rep', nodeSig(n)])};
 }
 export const reportOf = note => { const meta = reviewOf(note); return meta ? cleanReport(note.metadata.review.report, reviewPeriod(meta.kind, meta.from)) : null; };
