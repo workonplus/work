@@ -2278,7 +2278,7 @@ async function toPlant(list, trigger, {fromPick = false} = {}) {
   const items = (list || []).filter(x => x && !x.video).slice(0, SHARE_MAX), ids = items.map(x => x.id).join();
   if (!items.length) { notify('넣을 사진이 없어요(동영상은 넣을 수 없어요).'); return; }
   let part;
-  try { part = await plantModule(); } catch { notify('식물 고르는 판을 열지 못했어요. 잠시 뒤 다시 해 주세요.', {error:true}); return; }
+  try { part = await plantModule(); } catch { notify('식물 목록을 열지 못했어요. 잠시 뒤 다시 해 주세요.', {error:true}); return; }
   part.openPlantPick(trigger, {items, rt, fileOf:itemFile, copiesOf:item => copiesOf(item, copyMap), leave:leaveForPlant,
     over:fromPick && pickedItems().filter(x => !x.video).length > SHARE_MAX,
     done:() => { if (fromPick && releaseAfter('plant', true) && select.active && sendablePicked().map(x => x.id).join() === ids) { select.stop(); paintSelect(); } }});

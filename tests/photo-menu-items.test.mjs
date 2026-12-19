@@ -98,8 +98,8 @@ test('아래 줄은 다섯 칸까지: 고르기 줄·크게 보기 줄 모두, �
   for (const id of ['star', 'delete', 'down', 'diary', 'move', 'tag', 'untag', 'restore', 'rename', 'info']) assert.ok(inSelect.has(id), `고르기에 ${id}`);
   assert.equal(inView.has('basket') || inSelect.has('basket'), false);
   // 공유 ▾ 안: 크게 보기 = 사진 복사·일기·받기·다른 앱, 고르기 = 복사 빼고 같은 순서.
-  assert.deepEqual([...PHOTO_BAR_MENUS.viewBar.share], ['copy', 'diary', 'down', 'native']);
-  assert.deepEqual([...PHOTO_BAR_MENUS.selectBar.share], ['diary', 'down', 'native']);
+  assert.deepEqual([...PHOTO_BAR_MENUS.viewBar.share], ['copy', 'diary', 'plant', 'down', 'native']);
+  assert.deepEqual([...PHOTO_BAR_MENUS.selectBar.share], ['diary', 'plant', 'down', 'native']);
   // S71-62 PHOTO-설명: [수정 ▾] 끝에 '설명', 고르기 [메뉴] 끝에 '설명 붙이기'(같은 칸 재사용).
   assert.deepEqual([...PHOTO_BAR_MENUS.viewBar.edit], ['edit', 'info', 'desc']);
   assert.equal(PHOTO_BAR_MENUS.selectBar.more.at(-1), 'descAdd');

@@ -67,11 +67,12 @@ async function send({id, name, seen, items, rt, fileOf, copiesOf, done, leave}) 
 // opts: {items, rt, fileOf, copiesOf, done(다 들어감), leave(사진 화면을 떠나기 전 크게 보기 닫기)}
 export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, copiesOf = () => [], done = () => {}, leave = () => {}, over = false} = {}) {
   const scope = ownerScope(rt), P = {groups: null, props: [], locked: 0, seen: null};
+  const groups = [MINE, SEEN].map((t, i) => `<button type="button" class="ds-seg-btn" data-pp-group="${i}" aria-pressed="false">${t}</button>`).join('');
   const html = `<div class="bottom-sheet-head lw-form-head"><b>식물에 넣기${items.length > 1 ? ` · 사진 ${items.length}장${over ? '까지' : ''}` : ''}</b><button type="button" class="icon-btn" data-pp-close aria-label="닫기">✕</button></div>`
     + '<input type="search" class="pp-find" data-pp-find placeholder="식물 찾기" aria-label="식물 찾기" autocomplete="off" enterkeyhint="search">'
     + '<div class="pp-new"><button type="button" class="row-act" data-pp-new aria-expanded="false">＋ 새 식물</button></div>'
     + `<form class="lw-form pp-form" data-pp-form hidden><label class="lw-field"><span class="lw-label">이름</span><input type="text" data-pp-name maxlength="200" placeholder="예: 몬스테라" autocomplete="off" enterkeyhint="done"></label>`
-    + `<div class="pp-form-row"><span class="ds-seg" role="group" aria-label="구분">${[MINE, SEEN].map((t, i) => `<button type="button" class="ds-seg-btn" data-pp-group="${i}" aria-pressed="false">${t}</button>`).join('')}</span><button type="submit" class="primary" data-pp-make disabled>넣기</button></div></form>`
+    + `<div class="pp-form-row"><span class="ds-seg" role="group" aria-label="구분">${groups}</span><button type="submit" class="primary" data-pp-make disabled>넣기</button></div></form>`
     + `<div class="pp-list" data-pp-list>${waitHtml({rows: 4, h: 56})}</div>`;
   const sheet = openBottomSheet({id: 'photoPlantSheet', className: 'lw-sheet', label: '식물에 넣기', html, trigger, host: document.querySelector('#appView') || document.body, onClick: click});
   const q = s => sheet.panel.querySelector(s), list = q('[data-pp-list]'), find = q('[data-pp-find]'), name = q('[data-pp-name]'), make = q('[data-pp-make]');
