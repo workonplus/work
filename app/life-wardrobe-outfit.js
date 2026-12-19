@@ -1,7 +1,7 @@
 // 생활 › 옷장의 코디(요청 4756번, 설계 docs/design/wardrobe.md 4절·docs/design/wardrobe-outfit.md): 오늘 코디 세 벌(옆으로 넘김)·[바꿔 보기]·[코디로 저장], 내 코디 작은 그림, 코디 한 벌의 그림과 옷 바꾸기.
 // 화면 상태(S)와 목록·한 벌 틀은 life-wardrobe.js가 주인이다. 여기는 코디만 그리고, 저장은 화면부터·서버는 뒤에서. 앱 안 AI 없음. 기기 저장 없음(바꿔 보는 중인 모양은 화면 메모리).
 // - 세 벌 고르기는 wardrobe-weather-pick.mjs(같은 날·같은 자료면 같은 세 벌), 그림은 life-wardrobe-flat.js(펼친 코디).
-// - [바꿔 보기] 줄은 오늘 코디와 저장한 코디가 같은 부품이다: 오늘 코디는 그림만 바뀌고, 저장한 코디는 바로 저장된다([되돌리기]).
+// - [바꿔 보기] 줄은 오늘 코디와 저장한 코디가 같은 부품이다: 오늘 코디는 그림만 바뀌고, 저장한 코디는 바로 저장된다.
 import {colorOfItem, propNamed, shapeOf, wardrobeItems, wornDays, CONDITION, FAVORITE, SEASONS} from './note-wardrobe-model.mjs';
 import {CAN_EMPTY, SLOT_NAMES, outfitOf, sameLook, setSlot, shownSlots} from './wardrobe-outfit-model.mjs';
 import {pickLooks, seasonOf} from './wardrobe-weather-pick.mjs';
@@ -31,7 +31,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   // ---------- 코디 저장 ----------
   // 여러 번 이어 누르면 마지막 모양만 간다. 서버의 코디가 이 화면이 알던 모양이 아니면(다른 기기가 바꿈) 덮지 않고 그 모양을 보인다.
   const base = new Map(), era = new Map();
-  function setOutfit(id, next, said = '') {
+  function setOutfit(id, next) {
     const note = noteOf(id), before = outfitOf(note), key = `outfit:${id}`, text = JSON.stringify; if (!note || text(next) === text(before)) return;
     const mine = era.get(id) || 0, put = rows => patchNote(id, n => ({...n, metadata: {...(n.metadata || {}), wardrobe: {...(n.metadata?.wardrobe || {}), outfit: rows}}}));
     if (!isPending(key)) base.set(id, text(before));
@@ -44,7 +44,6 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
       else base.set(id, text(next));
       merge(id, row); return row;
     })});
-    if (said) notify(said, {undo: async () => { setOutfit(id, before); return true; }});
   }
   // 새 코디 노트 하나. 폴더가 아직 없을 때 두 번 만들지 않게 한 줄로 세운다. 다른 사람으로 바뀌었으면 null.
   let making = Promise.resolve();
@@ -202,8 +201,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   }
   function click(b) {
     if (!('loPick' in b.dataset)) return false;
-    const id = S.open, rows = outfitOf(noteOf(id)), slot = slotOf(b), cloth = b.dataset.loPick || null, next = setSlot(rows, slot, cloth);
-    setOutfit(id, next, `${SLOT_NAMES[slot]} ${cloth && next.some(r => r.note_id === cloth) ? nameOf(noteOf(cloth)) : '뺐어요'}`); return true;
+    setOutfit(S.open, setSlot(outfitOf(noteOf(S.open)), slotOf(b), b.dataset.loPick || null)); return true; // 알림은 그림을 가리므로 띄우지 않는다(앞 옷을 다시 누르면 되돌아감)
   }
   // 그림의 옷을 누르면 그 옷을 연다(뒤로가기 = 이 코디).
   detail.addEventListener('click', e => { const el = e.target.closest?.('[data-lo-board]')?.firstChild, id = el && flats.hit(el, e.clientX, e.clientY); if (id) openCloth(id); });

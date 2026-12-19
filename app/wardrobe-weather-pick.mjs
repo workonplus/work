@@ -111,6 +111,6 @@ function whyOf({slots, from}, {plan, today, used, history}) {
   const says = [from && `내 코디 · ${from}`, plan.rain && wet && `비 오는 날 ${LABEL[wet]}`,
     ...list.filter(x => x.rest >= 7).sort((a, b) => b.rest - a.rest).map(x => `${LABEL[x.k]} ${x.rest}일째 안 입음`), ...(history ? list.filter(x => x.rest === null).map(x => `${LABEL[x.k]} 아직 안 입음`) : []),
     slots.outer ? (slots.inner ? '겉옷까지 세 겹' : '겉옷 하나 걸치기') : slots.inner ? '겉옷 없이 두 겹' : '한 겹으로',
-    list.every(x => x.c.seasons?.includes(plan.season)) && `모두 ${plan.season} 옷`].filter(Boolean);
+    slots.top?.color && slots.bottom?.color && `${slots.top.color} 상의에 ${slots.bottom.color} 하의`, list.every(x => x.c.seasons?.includes(plan.season)) && `모두 ${plan.season} 옷`, slots.outer?.thick && `겉옷 두께 ${slots.outer.thick}`].filter(Boolean);
   const say = says.find(s => !used.has(s)) || says[0]; used.add(say); return say;
 }

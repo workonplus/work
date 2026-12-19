@@ -156,7 +156,7 @@
 .lo-dots{ display:flex; justify-content:center; gap:var(--ds-chip-row-gap); min-height:.5em; }
 .lo-dots i{ width:.4em; height:.4em; border-radius:50%; background:var(--kptu-faint); opacity:.5; }
 .lo-dots i.is-on{ background:var(--kptu-primary); opacity:1; }
-@media (min-width:600px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-look-pic{ box-shadow:inset 0 0 0 2px var(--kptu-primary); } .lo-dots{ display:none; } }
+@media (min-width:600px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-look-pic{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } }
 .lo-swap-head{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); font-size:var(--ds-text-row); }
 .lo-swap-head b{ font-weight:var(--ds-weight-medium); }
 .lo-slot{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-width:0; border-top:var(--ds-line-width) solid var(--ds-line); }
@@ -165,8 +165,8 @@
 #appView .lw button.lo-pick{ flex:none; display:block; box-sizing:border-box; width:3.6rem; height:3.6rem; min-height:0; padding:0; overflow:hidden; border-radius:var(--ds-radius-control); color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }
 .lo-pick .lw-pic{ height:100%; background:var(--lo-bg); }
 #appView .lw button.lo-none{ background:var(--kptu-surface-subtle); text-align:center; }
-#appView .lw button.lo-pick[aria-pressed="true"]{ box-shadow:inset 0 0 0 2px var(--kptu-primary); color:var(--kptu-primary-text); }
-#appView .lw button.lo-pick[aria-pressed="true"] .lw-pic{ z-index:-1; }
+#appView .lw button.lo-none[aria-pressed="true"],.lo-pick[aria-pressed="true"] .lw-pic{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
+#appView .lw button.lo-none[aria-pressed="true"]{ color:var(--kptu-primary-text); }
 #appView .lw button.lo-pick:disabled{ opacity:.35; }
 #appView .lw button.lo-pick:focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:-4px; }
 .lo-mine{ margin-bottom:0; }
