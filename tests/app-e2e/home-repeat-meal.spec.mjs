@@ -134,7 +134,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
     await meal(page).locator('[data-meal-go]').click(); // [입력]
     await expect(meal(page).locator('[data-meal-item]')).toHaveCount(3);
     await expect(q).toHaveValue('');
-    await expect(meal(page).locator('[data-meal-item="1"] [data-meal-k="name"]')).toHaveValue('가상 김치찌개');
+    await expect(meal(page).locator('[data-meal-item="1"] [data-meal-k="name"]')).toHaveValue('가상 김치찌개 약 85~90%');
     await expect(meal(page).locator('[data-meal-own]')).toHaveCount(0); // '직접 넣기' 후보가 뜨지 않는다
     await expect.poll(() => f.state.entries.find(e => e.day === TODAY && e.kind === 'meal')?.data).toEqual({ slot: 'lunch', items: PASTED });
     // 탭 표(화면 표 복사)도 키보드식으로.
@@ -188,7 +188,7 @@ test('412: 식사 붙여 넣기 — 탭 표도 같은 줄, 못 읽은 줄만 "�
   await k1.fill('300'); await k1.press('Enter');
   await expect(meal(page).locator('[data-meal-bad]')).toHaveCount(0);
   await expect.poll(() => f.state.entries.find(e => e.day === TODAY && e.kind === 'meal')?.data).toEqual({ slot: 'lunch', items: [
-    { name: '가상 국수', amount: '1그릇', kcal: 500, carb_g: 90, protein_g: 15, fat_g: 5 }, { name: '가상 만두', amount: '3개', kcal: 300, carb_g: 30, protein_g: 10, fat_g: 8 }] });
+    { name: '가상 국수 1그릇', amount: '1인분', kcal: 500, carb_g: 90, protein_g: 15, fat_g: 5 }, { name: '가상 만두 3개', amount: '1인분', kcal: 300, carb_g: 30, protein_g: 10, fat_g: 8 }] });
   // 표가 아닌 글은 지금처럼 찾기 칸에 글로 들어간다.
   await pasteInto(meal(page).locator('[data-meal-q]'), '가상 볶음');
   await expect(meal(page).locator('[data-meal-q]')).toHaveValue('가상 볶음');

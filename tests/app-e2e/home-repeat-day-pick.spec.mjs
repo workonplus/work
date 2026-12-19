@@ -92,7 +92,7 @@ test('412: ① 날짜 누르기 — 식사·달리기·숫자 칸은 그 날짜�
   const kcal = meal.locator('[data-meal-item="0"] [data-meal-k="kcal"]');
   await kcal.fill('310'); await kcal.press('Enter');
   await expect.poll(() => f.state.entries.find(e => e.id === 'm1')?.data.items[0].kcal).toBe(310);
-  await expect(meal.locator('[data-meal-total]')).toHaveText('오늘 310kcal · 탄 50 · 단 10 · 지 3g');
+  await expect(meal.locator('[data-meal-total]')).toHaveText('10월 3일 310kcal · 탄 50 · 단 10 · 지 3g'); // 지난 날은 그 날짜(요청 #4184)
   await meal.locator('[data-meal-q]').fill('볶음밥');
   await meal.locator('[data-meal-ref="0"]').click();
   await expect.poll(() => f.state.entries.find(e => e.id === 'm1')?.data.items.map(i => i.name)).toEqual(['가상 국수', '가상 볶음밥']);
