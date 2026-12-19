@@ -39,25 +39,23 @@ test('blocksText: text blocks only, joined by lines, capped at the material size
 const ART={...POST};delete ART.workspace_id;
 const FART={...FOREIGN};delete FART.workspace_id;
 test('loadItem with feedText (what P3c passes): no body-table or sentence-table read',async()=>{
-  const d=deps({rows:{app_outside_articles:[ART],app_outside_posts:[]}});
+  const d=deps({rows:{app_outside_articles:[ART]}});
   const item=await B.loadItem(d.deps,{type:'outside',id:POST.id,feedText:'수집 때 저장한 본문.'});
   assert.equal(item.body,'수집 때 저장한 본문.');assert.equal(item.fromFeed,true);
-  assert.deepEqual(d.reads.map(p=>p.split('?')[0]),['app_outside_articles','app_outside_posts']);
-  assert.ok(d.reads[1].includes(`workspace_id=eq.${WS}`),'옛 줄 찾기는 내 작업공간만');
-  assert.equal(item.oldId,null);
+  assert.deepEqual(d.reads.map(p=>p.split('?')[0]),['app_outside_articles'],'옛 표는 읽지 않음');
+  assert.ok(!('oldId' in item));
 });
 
 test('loadItem without feedText reads the shared body blocks first, else the old way; ok/lead only',async()=>{
   const blocks=[{t:'p',text:'블록 본문.'}];
-  let d=deps({rows:{app_outside_articles:[ART],app_outside_posts:[{id:POST.id}],app_outside_article_bodies:[{state:'ok',blocks}],app_outside_article_sentences:[{idx:0,text:'문장 표 본문.'}]}});
+  let d=deps({rows:{app_outside_articles:[ART],app_outside_article_bodies:[{state:'ok',blocks}],app_outside_article_sentences:[{idx:0,text:'문장 표 본문.'}]}});
   let item=await B.loadItem(d.deps,{type:'outside',id:POST.id});
   assert.equal(item.body,'블록 본문.');assert.ok(!d.reads.some(p=>p.startsWith('app_outside_article_sentences')));
   assert.ok(d.reads.some(p=>p.startsWith('app_outside_article_bodies?article_id=eq.'+POST.id)));
-  assert.equal(item.oldId,POST.id,'운영자 옛 줄 id = 공용 id');
-  d=deps({rows:{app_outside_articles:[ART],app_outside_posts:[],app_outside_article_bodies:[{state:'image_only',blocks:[{t:'p',text:'첨부.hwp'}]}],app_outside_article_sentences:[{idx:0,text:'문장 표 본문.'}]}});
+  d=deps({rows:{app_outside_articles:[ART],app_outside_article_bodies:[{state:'image_only',blocks:[{t:'p',text:'첨부.hwp'}]}],app_outside_article_sentences:[{idx:0,text:'문장 표 본문.'}]}});
   item=await B.loadItem(d.deps,{type:'outside',id:POST.id});
   assert.equal(item.body,'문장 표 본문.');assert.equal(item.fromFeed,false);
-  d=deps({rows:{app_news_articles:[{id:id(3),url_key:'n.example/3',title:'가상 기사',summary:'',body:'저장 body. 수집 때 기사 줄에 남겨 둔 본문 글자입니다.',lang:'ko'}],app_news_items:[]}});
+  d=deps({rows:{app_news_articles:[{id:id(3),url_key:'n.example/3',title:'가상 기사',summary:'',body:'저장 body. 수집 때 기사 줄에 남겨 둔 본문 글자입니다.',lang:'ko'}]}});
   item=await B.loadItem(d.deps,{type:'news',id:id(3)});
   assert.equal(item.body,'저장 body. 수집 때 기사 줄에 남겨 둔 본문 글자입니다.');assert.ok(d.logs.some(l=>l.detail?.stage==='feed_body'));
   assert.equal(B.itemHasMaterial(item),true);
@@ -69,7 +67,7 @@ test('loadItem: old id → map rpc → shared id; missing → 404, read failure 
   const rpc=async(name,args)=>{rpcCalls.push([name,args]);return name==='app_outside_article_of'?[{old_id:OLD,article_id:POST.id}]:[];};
   const d=deps({rows:{app_outside_articles:[ART],app_outside_article_bodies:[]},rpc});
   const item=await B.loadItem(d.deps,{type:'outside',id:OLD});
-  assert.deepEqual([item.id,item.oldId],[POST.id,OLD]);
+  assert.equal(item.id,POST.id);
   assert.deepEqual(rpcCalls,[['app_outside_article_of',{p_old:[OLD]}]]);
   assert.ok(d.reads[0].startsWith(`app_outside_articles?id=eq.${POST.id}`));
   await assert.rejects(B.loadItem(deps({rows:{app_outside_articles:[]},rpc:async()=>[]}).deps,{type:'outside',id:POST.id}),{code:'not_found',status:404});
@@ -79,7 +77,7 @@ test('loadItem: old id → map rpc → shared id; missing → 404, read failure 
 });
 
 test('foreignBody: skipped when the body came from stored blocks; off-catalog url never fetched',async()=>{
-  const d=deps({rows:{app_outside_articles:[FART],app_outside_posts:[],app_outside_article_bodies:[{state:'ok',blocks:[{t:'p',text:'Stored text.'}]}]}});
+  const d=deps({rows:{app_outside_articles:[FART],app_outside_article_bodies:[{state:'ok',blocks:[{t:'p',text:'Stored text.'}]}]}});
   const item=await B.loadItem(d.deps,{type:'outside',id:FOREIGN.id});
   const got=await B.detailBody(d.deps,item);
   assert.deepEqual(got,{body:'Stored text.',hay:'Stored text.\n\nSynthetic strike',fetched:false});
@@ -127,14 +125,12 @@ test('S69-01 body fingerprint: content only (whitespace·case ignored), none whe
   assert.equal(B.madeFromBody({body_key:'none'}),false);assert.equal(B.madeFromBody({body_key:null}),false);assert.equal(B.madeFromBody(null),false);
 });
 
-test('stored row shapes match the app_now_details columns',()=>{
+test('stored row shapes match the per-person detail tables',()=>{
   const core={summary:'요약.',key_sentences:[]},ctx={relevance:null,implications:null,related:[]};
   const t='2026-11-06T01:00:00.000Z';
   assert.deepEqual(Object.keys(B.fullRow(core,ctx,'none',t,'abc')).sort(),['body_key','context_at','generated_at','implications','interests_key','key_sentences','level','related','relevance','summary','updated_at']);
   assert.deepEqual([B.basicRow(core,'none',t,'abc').level,B.basicRow(core,'none',t,'abc').body_key],['basic','abc']);
   assert.equal(B.contextPatch,undefined,'관심 주제만 바뀐 다시 만들기는 없다(S69-01)');
-  assert.deepEqual(B.detailUpsertBody(WS,{type:'news',id:id(3)},{level:'basic'}),{workspace_id:WS,news_item_id:id(3),level:'basic'});
-  assert.equal(B.detailConflictColumn({type:'outside'}),'outside_post_id');
   assert.equal(B.detailTable({type:'outside'}),'app_outside_now_details');assert.equal(B.detailTable({type:'news'}),'app_news_now_details');
   assert.deepEqual(B.sharedDetailUpsertBody(WS,{id:id(3)},{level:'basic'}),{workspace_id:WS,article_id:id(3),level:'basic'});
   const fb=B.fallbackRow({lang:'en',summary:'저장 요약',keySentences:[{orig:'A.',ko:'가.'}]},'none',t,'none');
@@ -152,7 +148,7 @@ test('ai-assist re-exports the moved names (one source, no copy)',()=>{
 // READ-수정늘있음(사용자 요청 2026-11-28): 공용 본문이 재료가 못 되는 글(지난 기사라 비운 본문·못 읽은 글·짧은 본문)은 이 작업공간 직접 수정본을 재료로.
 // 읽기는 부른 사람 로그인(표 RLS 주인만)이고 주소에 내 작업공간·글 id를 건다. 공용 본문이 재료인 글은 직접 수정본을 읽지도 않는다.
 test('withOwnEdit: own edit becomes material only when the shared body is not; own workspace and article in the read; failures keep the item',async()=>{
-  const base={type:'news',id:id(30),oldId:null,title:'가상 지난 기사',titleKo:'',lang:'ko',source:'가상일보',sourceKey:'',kind:'news',author:'',url:'https://www.example.org/n30',summary:'',keySentences:[],body:'',fromFeed:false,bodyAt:null};
+  const base={type:'news',id:id(30),title:'가상 지난 기사',titleKo:'',lang:'ko',source:'가상일보',sourceKey:'',kind:'news',author:'',url:'https://www.example.org/n30',summary:'',keySentences:[],body:'',fromFeed:false,bodyAt:null};
   const edit=[{blocks:[{t:'p',text:'붙여 넣은 가상 본문 첫 문단이다. 충분히 길게 적는다.'},{t:'img',src:'https://img.example.org/a.png'},{t:'p',text:'둘째 문단.'}]}];
   const a=deps({rows:{app_feed_body_edits:edit}});
   const got=await B.withOwnEdit(a.deps,base);

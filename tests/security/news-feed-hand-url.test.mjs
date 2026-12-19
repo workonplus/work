@@ -15,10 +15,11 @@ const FN = `${SB}/functions/v1/news-feed`;
 const baseArt = extra => ({id: ART, origin: 'tg_room', lane: 'channel', url: 'https://news.example.org/a/1', url_key: 'news.example.org/a/1', title: null, title_key: null, lang: 'ko', publisher: null,
   published_at: null, state: 'failed', fetched_at: '2026-11-18T22:35:00Z', summary: null, body: null, body_kind: null, title_ko: null, body_ko: null, translated_at: null, source_key: null, ...extra});
 
-function world({articles = [baseArt()], olds = [], bodies = [], details = [], newsWs = WS, members = [{user_id: USER, workspace_id: WS}]} = {}) {
-  const db = {app_news_articles: structuredClone(articles), app_news_article_bodies: structuredClone(bodies), app_news_items: structuredClone(olds), app_feed_bodies: [],
-    app_news_now_details: structuredClone(details), app_now_details: structuredClone(details.map(d => ({workspace_id: d.workspace_id, news_item_id: OLD})))};
-  const calls = {site: 0, ai: 0, writes: []};
+// 요청 #3646: 작업공간별 옛 표(app_news_items·app_feed_bodies·app_news_id_map·app_now_details)·보충 함수에는 더 쓰지 않는다 — 그쪽으로 요청이 오면 기록하고 던진다(call 뒤 비어 있어야 함).
+const OLD_TABLES = /^(app_news_items|app_feed_bodies|app_news_id_map|app_now_details|rpc\/app_news_refs_sync)(\?|$|\/)/;
+function world({articles = [baseArt()], bodies = [], details = [], newsWs = WS, members = [{user_id: USER, workspace_id: WS}]} = {}) {
+  const db = {app_news_articles: structuredClone(articles), app_news_article_bodies: structuredClone(bodies), app_news_now_details: structuredClone(details)};
+  const calls = {site: 0, ai: 0, writes: [], old: []};
   const res = (v, s = 200) => new Response(v === null ? null : JSON.stringify(v), {status: s, headers: {'content-type': 'application/json'}});
   const doFetch = async (url, init = {}) => {
     const u = new URL(url), method = init.method ?? 'GET', body = init.body ? JSON.parse(init.body) : undefined;
@@ -34,6 +35,7 @@ function world({articles = [baseArt()], olds = [], bodies = [], details = [], ne
     }
     if (p === 'app_workspace_members') return res(members.filter(m => `eq.${m.user_id}` === u.searchParams.get('user_id')).map(m => ({workspace_id: m.workspace_id})));
     if (p === 'rpc/app_operator_feature_workspace') return res(body?.p_feature === 'outside' ? newsWs : null);
+    if (OLD_TABLES.test(p)) { calls.old.push(method + ' ' + p); throw new Error('옛 표 요청: ' + method + ' ' + p); }
     const t = db[p];
     if (!t) throw new Error('unexpected table ' + method + ' ' + p);
     if (method !== 'GET') calls.writes.push({method, p, q: decodeURIComponent(u.search), body});
@@ -56,17 +58,18 @@ function world({articles = [baseArt()], olds = [], bodies = [], details = [], ne
   };
   const handler = H.createNewsFeedHandler({env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: SECRET})[k],
     fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {}});
-  const call = (body, {auth = `Bearer ${JWT}`, headers = {}, raw = null} = {}) =>
-    handler(new Request(`${FN}?action=hand_fill`, {method: 'POST', headers: {'content-type': 'application/json', ...(auth ? {authorization: auth} : {}), ...headers}, body: raw ?? JSON.stringify(body)}));
+  const call = async (body, {auth = `Bearer ${JWT}`, headers = {}, raw = null} = {}) => {
+    const r = await handler(new Request(`${FN}?action=hand_fill`, {method: 'POST', headers: {'content-type': 'application/json', ...(auth ? {authorization: auth} : {}), ...headers}, body: raw ?? JSON.stringify(body)}));
+    assert.deepEqual(calls.old, [], '옛 표·보충 함수로 요청이 가지 않는다');
+    return r;
+  };
   return {db, calls, call};
 }
 const out = async r => ({status: r.status, body: await r.json()});
 const HEAD = {id: ART, title: '합성 기사 제목', publisher: '합성 매체', author: null, published_at: null};
-const OLD_ROW = {id: OLD, workspace_id: WS, lane: 'channel', url: 'https://news.example.org/a/1', url_key: 'news.example.org/a/1', title: null, state: 'failed', fetched_at: null};
-const OTHER_ROW = {id: 'd0000000-0000-4000-8000-000000000011', workspace_id: OTHER, lane: 'channel', url: 'https://news.example.org/a/1', url_key: 'news.example.org/a/1', title: null, state: 'failed', fetched_at: null};
 
 test('hand_fill url: bad addresses are refused before any write', async () => {
-  const w = world({olds: [OLD_ROW]});
+  const w = world();
   const bad = ['javascript:alert(1)', 'ftp://news.example.org/a', 'news.example.org/a/2', 'https://news.example.org/a b', 'https://bit.ly/abc', 'https://t.me/x/1',
     'https://user:pw@news.example.org/a', 'https://localhost/a', `https://news.example.org/${'a'.repeat(2001)}`, 7, {}, ['https://news.example.org/a/2']];
   for (const url of bad) assert.deepEqual(await out(await w.call({...HEAD, url})), {status: 400, body: {ok: false, error: 'INVALID_URL'}}, String(url).slice(0, 60));
@@ -87,18 +90,16 @@ test('hand_fill url: login, the operator feature key and a readable article are 
   assert.equal(h.db.app_news_articles[1].url, 'https://news.example.org/h');
 });
 
-test('hand_fill url: a new address moves the shared article and my old row only; http becomes https; nothing is fetched', async () => {
-  const w = world({olds: [OLD_ROW, OTHER_ROW]});
+test('hand_fill url: a new address moves the shared article only (no old table is touched); http becomes https; nothing is fetched', async () => {
+  const w = world();
   const r = await out(await w.call({...HEAD, url: '  http://news.example.org/a/2  ', body: '손으로 넣은 본문.'}));
   assert.deepEqual(r, {status: 200, body: {ok: true, status: 'filled', id: ART}});
   const a = w.db.app_news_articles[0];
   assert.equal(a.url, 'https://news.example.org/a/2');
   assert.equal(a.url_key, H.saveTarget('https://news.example.org/a/2').key);
   assert.equal(a.title, '합성 기사 제목'); assert.ok(a.manual_at);
-  assert.equal(w.db.app_news_items[0].url, 'https://news.example.org/a/2');
-  assert.equal(w.db.app_news_items[0].url_key, a.url_key);
-  assert.deepEqual(w.db.app_news_items[1], OTHER_ROW, 'another workspace row is untouched');
-  assert.ok(w.calls.writes.filter(x => x.p === 'app_news_items').every(x => x.q.includes(`workspace_id=eq.${WS}`)));
+  assert.deepEqual(w.calls.old, [], 'old rows (mine or another workspace) are neither read nor written');
+  assert.ok(w.calls.writes.every(x => ['app_news_articles', 'app_news_article_bodies', 'app_news_now_details'].includes(x.p)), JSON.stringify(w.calls.writes.map(x => x.p)));
   assert.equal(w.calls.writes.some(x => x.p === 'app_reading_items'), false);
   assert.equal(w.calls.site, 0); assert.equal(w.calls.ai, 0);
 });
@@ -116,7 +117,7 @@ test('hand_fill url: the same address (or empty / null) keeps url and url_key as
 
 test('hand_fill url: an address another shared article already has is refused with 409 and nothing is written', async () => {
   const two = 'c0000000-0000-4000-8000-000000000020';
-  const w = world({articles: [baseArt(), baseArt({id: two, url: 'https://news.example.org/a/2', url_key: H.saveTarget('https://news.example.org/a/2').key})], olds: [OLD_ROW]});
+  const w = world({articles: [baseArt(), baseArt({id: two, url: 'https://news.example.org/a/2', url_key: H.saveTarget('https://news.example.org/a/2').key})]});
   assert.deepEqual(await out(await w.call({...HEAD, url: 'https://news.example.org/a/2', body: '본문.'})), {status: 409, body: {ok: false, error: 'URL_TAKEN'}});
   assert.equal(w.calls.writes.length, 0);
   assert.deepEqual(w.db.app_news_articles[0], baseArt());

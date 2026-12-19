@@ -110,8 +110,8 @@ export function ftMoreRowHtml({rest, depth = 1, attrs = {}} = {}) {
 // FILES-빈폴더줄(S70-70, 명진 11/26 '빈폴더 왜 나오는거? 여백도 없고 의미도 잘 모르겠음'): 빈 폴더 안내 글은 이 한 곳(FOLDER_EMPTY_TEXT).
 // 파일·자료실·노트·사진 나무, 목록 칸이 모두 이 글을 쓴다. 줄은 같은 깊이 다른 줄의 이름 자리에서 시작한다(.ft-empty-row 들여쓰기).
 export const FOLDER_EMPTY_TEXT = '이 폴더는 비어 있어요';
-export function ftEmptyRowHtml({depth = 1, attrs = {}} = {}) {
-  return `<div class="ft-row ft-item ft-empty-row"${attrsHtml(attrs)} style="--ft-depth:${ftDepth(depth)}">${emptyHtml(FOLDER_EMPTY_TEXT)}</div>`;
+export function ftEmptyRowHtml({depth = 1, attrs = {}, text = FOLDER_EMPTY_TEXT} = {}) {
+  return `<div class="ft-row ft-item ft-empty-row"${attrsHtml(attrs)} style="--ft-depth:${ftDepth(depth)}">${emptyHtml(text)}</div>`;
 }
 // 같은 자리의 '읽는 중'(회색 뼈대 줄)·'못 읽음'(불러오지 못했어요 [다시]) 줄 — 빈 폴더 줄과 섞이지 않게 따로, 들여쓰기는 같다.
 // retry: [다시] 단추 표시 이름(data-…, 그 화면 처리기가 받는다). reason: 실제 까닭 글.

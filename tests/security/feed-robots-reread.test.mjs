@@ -23,31 +23,34 @@ const PAGE = `<html><head><meta property="og:title" content="합성 글"></head>
 const recent = new Date(NOW - 5 * 86400000).toISOString();
 
 // 아주 작은 표 흉내(get: 줄 그대로, send: 기록만).
+// 요청 #3646: 작업공간별 옛 표·옛 id 지도로 오는 요청은 기록하고 던진다(oldHits — 시험이 비었는지 확인한다).
+const OLD_TABLES = /^(app_outside_posts|app_outside_sentences|app_feed_bodies|app_outside_id_map|app_news_items|app_news_id_map)\b/;
 function fakeDb(rowsFor) {
-  const sent = [];
+  const sent = [], oldHits = [];
   return {
-    sent,
-    get: async (path) => rowsFor(path) ?? [],
-    send: async (method, path, body, prefer) => { sent.push({ method, path, body, prefer }); return []; },
+    sent, oldHits,
+    get: async (path) => { if (OLD_TABLES.test(path)) { oldHits.push(path); throw new Error('old table'); } return rowsFor(path) ?? []; },
+    send: async (method, path, body, prefer) => { if (OLD_TABLES.test(path)) { oldHits.push(path); throw new Error('old table'); } sent.push({ method, path, body, prefer }); return []; },
   };
 }
 function fakeReader(result) {
   const asked = [];
   return { asked, get: async (source, url, wantFeed, opts) => { asked.push({ key: source.key, url, wantFeed, opts }); return typeof result === 'function' ? result(url) : result; } };
 }
-const post = (n, ws, body, extra = {}) => ({ id: id(n), workspace_id: ws, url: wsUrl(n), title: `합성 글 ${n}`, published_at: recent, app_feed_bodies: body, ...extra });
+// 공용 글 줄(작업공간 칸 없음): 본문 줄은 글 줄에 객체(없으면 null)로 붙어 온다(PostgREST embed — 글 하나에 하나). 글 id = id(n).
+const post = (n, body, extra = {}) => ({ id: id(n), url: wsUrl(n), title: `합성 글 ${n}`, published_at: recent, app_outside_article_bodies: body, ...extra });
 const robots = { state: 'failed', reason: 'robots', rule: 'ws@1' };
 
-test('예약 robots 다시 읽기: robots 실패 글만, 상한 ROBOTS_RETRY_PER_RUN, robots.txt 없이(skipRobots) 한 번, 같은 주소 여러 작업공간 줄을 함께', async () => {
+test('예약 robots 다시 읽기: robots 실패 글만, 상한 ROBOTS_RETRY_PER_RUN, robots.txt 없이(skipRobots) 한 번, 글은 주소마다 한 줄(공용)', async () => {
   const rows = [
-    post(1, WS, robots), post(1, WS2, [robots]), // 같은 주소 두 작업공간(줄은 둘 다 고침, 읽기는 1번)
-    post(2, WS, { state: 'failed', reason: 'timeout', rule: 'ws@1' }), // 다른 실패는 이 길이 아님
-    post(3, WS, { state: 'ok', reason: null, rule: 'ws@1' }),
-    post(4, WS, null),
-    ...Array.from({ length: 8 }, (_, k) => post(10 + k, WS, robots)),
-    post(99, WS, robots, { published_at: '2020-01-01T00:00:00Z' }), // 2년 지난 글은 빼기
+    post(1, robots),
+    post(2, { state: 'failed', reason: 'timeout', rule: 'ws@1' }), // 다른 실패는 이 길이 아님
+    post(3, { state: 'ok', reason: null, rule: 'ws@1' }),
+    post(4, null),
+    ...Array.from({ length: 8 }, (_, k) => post(10 + k, robots)),
+    post(99, robots, { published_at: '2020-01-01T00:00:00Z' }), // 2년 지난 글은 빼기
   ];
-  const db = fakeDb(p => p.startsWith('app_outside_posts?') ? rows : p.startsWith('app_outside_articles?') ? [{ id: id(501), url: wsUrl(1) }] : []);
+  const db = fakeDb(p => p.startsWith('app_outside_articles?') ? rows : []);
   const reader = fakeReader({ ok: true, text: PAGE, url: wsUrl(1) });
   const out = await OH.retryRobotsBodies(db, reader, () => {}, WSRC, NOW, NOW, () => NOW, 100000);
   assert.equal(out.done, OH.ROBOTS_RETRY_PER_RUN);
@@ -57,35 +60,34 @@ test('예약 robots 다시 읽기: robots 실패 글만, 상한 ROBOTS_RETRY_PER
   assert.equal(new Set(urls).size, urls.length, '주소마다 1번');
   assert.ok(urls.includes(wsUrl(1)));
   for (const n of [2, 3, 4, 99]) assert.ok(!urls.includes(wsUrl(n)), `${n}: robots 실패가 아님·오래된 글은 읽지 않음`);
-  // 같은 주소 두 작업공간 옛 줄 모두 새 결과(읽힘 → merge).
-  const oldWrites = db.sent.filter(s => s.path.startsWith('app_feed_bodies'));
-  assert.ok(oldWrites.some(s => s.body.outside_post_id === id(1) && s.body.workspace_id === WS && /merge-duplicates/.test(s.prefer)));
-  assert.ok(oldWrites.some(s => s.body.outside_post_id === id(1) && s.body.workspace_id === WS2 && /merge-duplicates/.test(s.prefer)));
-  assert.ok(oldWrites.every(s => s.body.state === 'ok'));
-  // 공용 본문도 새 결과로(읽힘 → merge).
+  // 공용 본문을 새 결과로(읽힘 → merge). 글 하나에 본문 줄 하나.
   const shared = db.sent.filter(s => s.path.startsWith('app_outside_article_bodies'));
-  assert.ok(shared.some(s => s.method === 'POST' && s.body.article_id === id(501) && s.body.state === 'ok' && /merge-duplicates/.test(s.prefer)));
+  assert.ok(shared.some(s => s.method === 'POST' && s.body.article_id === id(1) && s.body.state === 'ok' && /merge-duplicates/.test(s.prefer)));
+  assert.equal(shared.filter(s => s.method === 'POST' && s.body.article_id === id(1)).length, 1, '글마다 한 줄');
+  assert.ok(shared.filter(s => s.method === 'POST').every(s => s.body.state === 'ok'));
+  assert.deepEqual(db.oldHits, [], '작업공간별 옛 표에는 요청이 하나도 없다');
 });
 
 test('예약 robots 다시 읽기: 다시 못 읽으면 실패 줄만 새 까닭으로(읽힌 본문은 그대로) → 다음 실행에 다시 고르지 않음(글마다 1번)', async () => {
-  const rows = [post(1, WS, robots)];
-  const db = fakeDb(p => p.startsWith('app_outside_posts?') ? rows : p.startsWith('app_outside_articles?') ? [{ id: id(501), url: wsUrl(1) }] : []);
+  const rows = [post(1, robots)];
+  const db = fakeDb(p => p.startsWith('app_outside_articles?') ? rows : []);
   const reader = fakeReader({ ok: false, code: 'http_404' });
   await OH.retryRobotsBodies(db, reader, () => {}, WSRC, NOW, NOW, () => NOW, 100000);
   const patches = db.sent.filter(s => s.method === 'PATCH');
-  assert.ok(patches.length >= 2);
+  assert.equal(patches.length, 1, '공용 본문 실패 줄 하나만(옛 줄 PATCH 없음)');
   assert.ok(patches.every(s => /state=eq\.failed/.test(s.path)), '읽힌 본문(ok·lead)은 PATCH 대상이 아님');
   assert.ok(patches.every(s => s.body.state === 'failed' && s.body.reason === 'http_4xx'));
   // 못 읽은 결과의 POST는 없을 때만 넣기(ignore).
   assert.ok(db.sent.filter(s => s.method === 'POST').every(s => /ignore-duplicates/.test(s.prefer)));
   // 새 까닭이 robots가 아니므로 다음에 다시 고르지 않는다.
+  assert.deepEqual(db.oldHits, []);
   assert.equal(OH.isRobotsBody({ state: 'failed', reason: 'http_4xx' }), false);
   assert.equal(OH.isRobotsBody(robots), true);
 });
 
 test('예약 robots 다시 읽기: 시간 예산을 넘으면 미루고, 예외 단체·텔레그램·본문 끈 단체는 하지 않음', async () => {
-  const rows = [post(1, WS, robots), post(2, WS, robots)];
-  const db = fakeDb(p => p.startsWith('app_outside_posts?') ? rows : []);
+  const rows = [post(1, robots), post(2, robots)];
+  const db = fakeDb(p => p.startsWith('app_outside_articles?') ? rows : []);
   const reader = fakeReader({ ok: true, text: PAGE, url: wsUrl(1) });
   const late = await OH.retryRobotsBodies(db, reader, () => {}, WSRC, NOW, NOW, () => NOW + 200000, 100000);
   assert.deepEqual(late, { done: 0, deferred: 2 });
@@ -121,7 +123,7 @@ test('reader: skipRobots는 글 쪽 읽기만 robots.txt를 건너뛴다(피드 
 
 // ---- 화면 입구 reread ----
 function rereadWorld({ article = { id: id(501), url: wsUrl(1), source_key: 'ws', title: '합성 글', lang: 'ko' }, body = { state: 'failed', reason: 'robots' }, newsWs = WS, used = 0, site = PAGE, mapped = [] } = {}) {
-  const calls = { site: [], service: [], user: [] };
+  const calls = { site: [], service: [], user: [], old: [] };
   const res = (v, s = 200) => new Response(v === null ? null : JSON.stringify(v), { status: s, headers: { 'content-type': 'application/json' } });
   const doFetch = async (url, init = {}) => {
     const u = new URL(url), method = init.method ?? 'GET', b = init.body ? JSON.parse(init.body) : undefined;
@@ -130,6 +132,7 @@ function rereadWorld({ article = { id: id(501), url: wsUrl(1), source_key: 'ws',
     const p = u.pathname.replace('/rest/v1/', '');
     if (init.headers?.apikey === ANON) {
       calls.user.push({ method, p, q: u.search });
+      if (OLD_TABLES.test(p)) { calls.old.push(`USER ${method} ${p}`); throw new Error('old table ' + p); }
       if (p === 'rpc/app_outside_article_of') return res(mapped);
       if (p === 'app_outside_articles') return res(article && `eq.${article.id}` === u.searchParams.get('id') ? [article] : []);
       throw new Error('user login used for ' + p);
@@ -139,7 +142,7 @@ function rereadWorld({ article = { id: id(501), url: wsUrl(1), source_key: 'ws',
     if (p === 'app_workspace_members') return res([{ workspace_id: WS }]);
     if (p === 'app_outside_article_bodies' && method === 'GET') return res(body ? [body] : []);
     if (p === 'app_news_days' && method === 'GET') return res(used ? [{ fetch_n: used }] : []);
-    if (p === 'app_outside_posts' && method === 'GET') return res([{ id: id(7) }]);
+    if (OLD_TABLES.test(p)) { calls.old.push(`${method} ${p}`); throw new Error('old table ' + p); }
     return res(null, 201);
   };
   const handler = OH.createOutsideFeedHandler({ env: k => ({ SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: SERVICE, SUPABASE_ANON_KEY: ANON })[k], fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {} });
@@ -147,7 +150,7 @@ function rereadWorld({ article = { id: id(501), url: wsUrl(1), source_key: 'ws',
   return { calls, call };
 }
 
-test('reread: 막힌 글 하나를 robots.txt 없이 한 번 읽어 공용 본문·내 옛 줄을 고치고, 하루 한도를 센다', async () => {
+test('reread: 막힌 글 하나를 robots.txt 없이 한 번 읽어 공용 본문을 고치고(옛 줄 없음), 하루 한도를 센다', async () => {
   const w = rereadWorld();
   const r = await w.call({ id: id(501) });
   assert.equal(r.status, 200);
@@ -155,8 +158,7 @@ test('reread: 막힌 글 하나를 robots.txt 없이 한 번 읽어 공용 본�
   assert.deepEqual(w.calls.site, [wsUrl(1)], 'robots.txt 없이 글 쪽 한 번');
   assert.ok(w.calls.service.some(c => c.p === 'app_news_days' && (c.method === 'POST' || c.method === 'PATCH') && c.body.fetch_n === 1), 'fetch_n 하루 한도');
   assert.ok(w.calls.service.some(c => c.p === 'app_outside_article_bodies' && c.method === 'POST' && c.body.article_id === id(501) && c.body.state === 'ok' && /merge-duplicates/.test(c.prefer)));
-  assert.ok(w.calls.service.some(c => c.p === 'app_outside_posts' && c.method === 'GET' && c.q.includes(`workspace_id=eq.${WS}`)), '옛 줄은 누른 사람 작업공간만');
-  assert.ok(w.calls.service.some(c => c.p === 'app_feed_bodies' && c.body.outside_post_id === id(7) && c.body.workspace_id === WS));
+  assert.deepEqual(w.calls.old, [], '작업공간별 옛 표·옛 줄 본문에는 요청이 하나도 없다');
   assert.ok(w.calls.user.some(c => c.p === 'app_outside_articles'), '공용 글은 사용자 로그인(RLS)으로 읽음');
 });
 
@@ -188,7 +190,7 @@ test('reread: 이미 읽힌 본문·읽을 수 없는 글·기능 키 밖·한�
 });
 
 // ---- 상세 요약 재료 규칙 ----
-const item = (extra = {}) => ({ type: 'outside', id: id(501), oldId: null, title: '합성 글', titleKo: '', lang: 'ko', source: '노동자연대', sourceKey: 'ws', kind: 'article', author: '', url: wsUrl(1), summary: '', keySentences: [], body: '', fromFeed: false, bodyAt: null, ...extra });
+const item = (extra = {}) => ({ type: 'outside', id: id(501), title: '합성 글', titleKo: '', lang: 'ko', source: '노동자연대', sourceKey: 'ws', kind: 'article', author: '', url: wsUrl(1), summary: '', keySentences: [], body: '', fromFeed: false, bodyAt: null, ...extra });
 
 test('재료 없는 사회운동 글은 요약하지 않는다(제목만으로 요약 금지). 외국 글은 저장 요약·주요 문장이 재료', () => {
   assert.equal(B.itemHasMaterial(item()), false);

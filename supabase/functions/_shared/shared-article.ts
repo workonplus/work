@@ -1,5 +1,5 @@
 // 공용 글 한 줄 찾기(NEWS-모두에게열기 E3, 설계 docs/design/news-for-all.md 13·14절).
-// 화면은 공용 글 id(app_news_articles.id·app_outside_articles.id)를 보낸다. 옮기는 동안 옛 줄 id(app_news_items·app_outside_posts)가 와도 된다:
+// 화면은 공용 글 id(app_news_articles.id·app_outside_articles.id)를 보낸다. 노트 메모·밑줄에 남은 옛 줄 id가 와도 된다:
 //   1) 지도 함수(app_news_article_of·app_outside_article_of — 자기 작업공간 옛 id만, 자기가 읽을 수 있는 글만 돌려줌)로 바꾸고,
 //   2) 지도에 없으면 받은 id를 공용 글 id로 본다(운영자 옛 줄 id = 공용 id, 옮긴 뒤 새 글은 처음부터 공용 id).
 //   3) 공용 글은 그 사람 로그인(사용자 열쇠 = RLS)으로 읽는다 — 공용 표 읽기 정책(private.app_news_reader_ok: 로그인 + owner 행 1개 +

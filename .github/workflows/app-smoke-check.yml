@@ -352,6 +352,7 @@ on:
       - 'tests/outside-statements-model.test.mjs'
       - 'tests/outside-search-model.test.mjs'
       - 'tests/feed-shared-model.test.mjs'
+      - 'tests/feed-old-tables-stop.test.mjs'
       - 'tests/news-clipping-model.test.mjs'
       - 'tests/news-feed-script.test.mjs'
       - 'tests/news-backfill-script.test.mjs'
@@ -775,6 +776,7 @@ on:
       - 'tests/outside-statements-model.test.mjs'
       - 'tests/outside-search-model.test.mjs'
       - 'tests/feed-shared-model.test.mjs'
+      - 'tests/feed-old-tables-stop.test.mjs'
       - 'tests/news-clipping-model.test.mjs'
       - 'tests/news-feed-script.test.mjs'
       - 'tests/news-backfill-script.test.mjs'
@@ -1161,7 +1163,7 @@ jobs:
       - name: Check news daily limits count only what a person used (S69-72 등록)
         run: node --test tests/news-limit-count.test.mjs
       - name: Check outside statements and news clipping models (S47-9·S47-48 등록)
-        run: node --test tests/outside-statements-model.test.mjs tests/news-clipping-model.test.mjs tests/news-feed-script.test.mjs tests/news-backfill-script.test.mjs tests/news-feed-date-source.test.mjs tests/news-feed-text.test.mjs tests/news-feed-keyword-take.test.mjs tests/news-rank.test.mjs tests/news-rank-fill.test.mjs tests/news-feed-keep-hours.test.mjs tests/news-feed-plan-order.test.mjs tests/news-topic-retention.test.mjs tests/news-topic-retention-more.test.mjs tests/news-topic-regions.test.mjs tests/news-feed-default-on.test.mjs tests/news-more-sources.test.mjs tests/news-reading-curation.test.mjs tests/outside-search-model.test.mjs tests/feed-shared-model.test.mjs tests/now-model.test.mjs tests/now-media-remove.test.mjs tests/now-memos-model.test.mjs tests/now-hidden-model.test.mjs tests/news-colors.test.mjs tests/news-name.test.mjs tests/news-fold.test.mjs tests/news-find-model.test.mjs tests/text-highlights-model.test.mjs tests/body-edit-model.test.mjs tests/body-edit-doc.test.mjs tests/select-bar-place-model.test.mjs tests/text-size-model.test.mjs tests/name-order.test.mjs tests/picker-panes.test.mjs
+        run: node --test tests/feed-old-tables-stop.test.mjs tests/outside-statements-model.test.mjs tests/news-clipping-model.test.mjs tests/news-feed-script.test.mjs tests/news-backfill-script.test.mjs tests/news-feed-date-source.test.mjs tests/news-feed-text.test.mjs tests/news-feed-keyword-take.test.mjs tests/news-rank.test.mjs tests/news-rank-fill.test.mjs tests/news-feed-keep-hours.test.mjs tests/news-feed-plan-order.test.mjs tests/news-topic-retention.test.mjs tests/news-topic-retention-more.test.mjs tests/news-topic-regions.test.mjs tests/news-feed-default-on.test.mjs tests/news-more-sources.test.mjs tests/news-reading-curation.test.mjs tests/outside-search-model.test.mjs tests/feed-shared-model.test.mjs tests/now-model.test.mjs tests/now-media-remove.test.mjs tests/now-memos-model.test.mjs tests/now-hidden-model.test.mjs tests/news-colors.test.mjs tests/news-name.test.mjs tests/news-fold.test.mjs tests/news-find-model.test.mjs tests/text-highlights-model.test.mjs tests/body-edit-model.test.mjs tests/body-edit-doc.test.mjs tests/select-bar-place-model.test.mjs tests/text-size-model.test.mjs tests/name-order.test.mjs tests/picker-panes.test.mjs
       - name: Check reading recommend DB shape and app_now_interests readers (S73-147 READ-추천 ①)
         run: node --test tests/read-recs-schema.test.mjs
       - name: Check cloud files explorer model (FILES-클라우드탐색기 ④)

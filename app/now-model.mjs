@@ -111,7 +111,7 @@ export const needsRead = row => !hasMaterial(row) && row?.state !== 'paywall';
 export const titlePending = row => row?.state === 'pending';
 export const unreadReason = (status, state) => REASONS[status] || REASONS[state] || '본문을 찾지 못함';
 // ---- 상세 원문 전체(S51-14 NEWS-전면개편 P4c, 설계 docs/design/news-overhaul.md 4.1·4.3·6.2절) ----
-// 저장 원문(app_feed_bodies 한 줄) → 그릴 모양. 블록은 글자·주소로만 그린다(HTML 없음). 사진 주소는 https만, 모양이 틀린 블록은 버린다.
+// 저장 원문(공용 본문 블록 한 줄) → 그릴 모양. 블록은 글자·주소로만 그린다(HTML 없음). 사진 주소는 https만, 모양이 틀린 블록은 버린다.
 export const BODY_REASONS = Object.freeze({
   robots: '사이트가 자동 읽기를 막아 둠', bot_check: '사이트가 자동 읽기를 막아 둠', paywall: '유료 기사라 앞부분만',
   too_big: '글이 너무 커서 다 읽지 못함', timeout: '사이트가 늦게 답해 읽지 못함', http_4xx: '사이트에서 글을 찾지 못함',
@@ -207,8 +207,8 @@ export function copyArticleText(head, blocks) {
 // 기사 [공유](제목 + 원래 주소)는 link-share-model.mjs articleShare 한 곳(S71-69).
 // 글자 크기 단계는 공용 text-size-model.mjs(S68-33, 읽을 거리 글 보기와 같은 다섯 단계).
 // S52-12 NEWS-원문먼저번역(시안 docs/design/mockups/news-detail-translate.html): 원문 칸 [번역].
-// 번역 저장 길(S52-36 NEWS-바깥소식번역): 뉴스 기사는 news-feed translate → app_news_items.body_ko,
-// 사회운동 영어 소식은 outside-feed translate → app_outside_posts.body_ko(엔진·규칙은 서버 _shared/feed-translate.ts 공용). 외국어 글에만 단추를 둔다.
+// 번역 저장 길(S52-36 NEWS-바깥소식번역): 뉴스 기사는 news-feed translate → app_news_articles.body_ko,
+// 사회운동 영어 소식은 outside-feed translate → app_outside_articles.body_ko(엔진·규칙은 서버 _shared/feed-translate.ts 공용). 외국어 글에만 단추를 둔다.
 export const TRANSLATE_FUNCTION = Object.freeze({news: 'news-feed', outside: 'outside-feed'});
 export const canTranslate = (item, head) => Object.hasOwn(TRANSLATE_FUNCTION, item?.type || '') && !!head?.lang && head.lang !== 'ko';
 // 사회운동 소식은 따로 저장한 body 글자가 없다: 저장 본문 블록의 글자 블록(p·h·quote)을 한 줄씩(서버가 번역에 보낸 것과 같은 줄).

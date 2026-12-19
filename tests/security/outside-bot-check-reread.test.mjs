@@ -84,7 +84,7 @@ function world({ article = { id: id(501), url: wsUrl(1), source_key: 'ws', title
     if (p === 'app_workspace_members') return res([{ workspace_id: WS }]);
     if (p === 'app_outside_article_bodies' && method === 'GET') return res(body ? [body] : []);
     if (p === 'app_news_days' && method === 'GET') return res(used ? [{ fetch_n: used }] : []);
-    if (p === 'app_outside_posts' && method === 'GET') return res([]);
+    if (/^(app_outside_posts|app_outside_sentences|app_feed_bodies|app_outside_id_map|app_news_items|app_news_id_map)$/.test(p)) throw new Error('old table ' + p);
     return res(null, 201);
   };
   const handler = OH.createOutsideFeedHandler({ env: k => ({ SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: SERVICE, SUPABASE_ANON_KEY: ANON })[k], fetch: doFetch, now: () => NOW, sleep: async () => {}, log: () => {} });
@@ -172,20 +172,23 @@ test('handBodyOf: 빈 줄로 문단(없으면 줄마다), 블록 400개까지 �
 // ---- 손 본문은 다시 읽기가 덮지 않는다 ----
 test('예약 robots 다시 읽기: 공용 본문이 손 본문(manual@1)이면 읽힌 결과로도 덮지 않고, 실패 PATCH도 손 본문은 대상 밖', async () => {
   const sent = [];
-  const rows = [{ id: id(1), workspace_id: WS, url: wsUrl(1), title: '합성 글', published_at: new Date(NOW - 86400000).toISOString(), app_feed_bodies: { state: 'failed', reason: 'robots', rule: 'ws@1' } }];
+  // 공용 글 줄(작업공간 칸 없음)에 공용 본문 줄이 객체로 붙어 온다(PostgREST embed — 글 하나에 하나).
+  const rows = [{ id: id(501), url: wsUrl(1), title: '합성 글', published_at: new Date(NOW - 86400000).toISOString(), app_outside_article_bodies: { state: 'failed', reason: 'robots', rule: 'ws@1' } }];
+  const OLD = /^(app_outside_posts|app_outside_sentences|app_feed_bodies|app_outside_id_map|app_news_items|app_news_id_map)\b/;
+  const oldHits = [];
   const db = {
-    get: async p => p.startsWith('app_outside_posts?') ? rows : p.startsWith('app_outside_articles?') ? [{ id: id(501), url: wsUrl(1) }]
-      : p.startsWith('app_outside_article_bodies?') ? [{ rule: 'manual@1' }] : [],
-    send: async (method, path, body, prefer) => { sent.push({ method, path, body, prefer }); return []; },
+    get: async p => { if (OLD.test(p)) { oldHits.push(p); throw new Error('old table'); } return p.startsWith('app_outside_articles?') ? rows : p.startsWith('app_outside_article_bodies?') ? [{ rule: 'manual@1' }] : []; },
+    send: async (method, path, body, prefer) => { if (OLD.test(path)) { oldHits.push(path); throw new Error('old table'); } sent.push({ method, path, body, prefer }); return []; },
   };
   const reader = { get: async () => ({ ok: true, text: PAGE, url: wsUrl(1) }) };
   await OH.retryRobotsBodies(db, reader, () => {}, WSRC, NOW, NOW, () => NOW, 100000);
   assert.ok(!sent.some(s => s.path.startsWith('app_outside_article_bodies') && /merge-duplicates/.test(s.prefer || '')), '손 본문을 읽힌 결과로 덮지 않음');
   const failRun = [];
-  const db2 = { ...db, send: async (method, path, body, prefer) => { failRun.push({ method, path, body, prefer }); return []; } };
+  const db2 = { ...db, send: async (method, path, body, prefer) => { if (OLD.test(path)) { oldHits.push(path); throw new Error('old table'); } failRun.push({ method, path, body, prefer }); return []; } };
   await OH.retryRobotsBodies(db2, { get: async () => ({ ok: false, code: 'http_404' }) }, () => {}, WSRC, NOW, NOW, () => NOW, 100000);
   const patch = failRun.find(s => s.method === 'PATCH' && s.path.startsWith('app_outside_article_bodies'));
   assert.match(patch.path, /state=eq\.failed&or=\(rule\.is\.null,rule\.neq\.manual@1\)/);
+  assert.deepEqual(oldHits, [], '작업공간별 옛 표에는 요청이 하나도 없다(요청 #3646)');
 });
 
 // S69-02(명진 11/24 "글 안에서도 원문 다시 불러오기 버튼"): 다 읽은 글도 ⋯ [원문 다시 가져오기](again:true) — 새 결과가 전문이고 더 길 때만 바꾼다.

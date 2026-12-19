@@ -63,7 +63,7 @@
 //   작업공간은 텔레그램과 같은 운영자 기능 확인(app_operator_feature_workspace 'telegram' — private.app_workspace_has_feature)으로 서버가 정한다.
 //   주소는 news-feed와 같은 규칙(_shared/news-url.ts): https만·기본 포트·사용자 정보 없음·내부 이름·IP 숫자·Supabase 아님(openArticleUrl),
 //   추적 값(utm_* 등)·조각(#) 떼기(cleanArticleUrl), 겹침 판정 url_key(urlKey). 규칙에 안 맞는 줄은 버리고 개수만 센다(rejected).
-//   app_news_items(lane 'channel', state 'pending')에 한 줄씩 넣고, 같은 작업공간에 같은 url_key가 이미 있으면(어느 칸이든) 무시한다(duplicate).
+//   공용 기사 app_news_articles(origin 'tg_scrap', lane 'channel', state 'pending')에 한 줄씩 넣고, 같은 url_key가 이미 있으면 무시한다(duplicate).
 //   AI·바깥 읽기 없음 — 제목·본문·요약은 news-feed가 나중에 채운다. 하루 상한 SCRAP_DAILY_REQUESTS회(인스턴스 메모리).
 // - FAMILY-잊지말기 3단계(설계 docs/design/tg-personal.md 2·3·7·8절): 가족 1명 '잊지 말기' 한 줄 뽑기. 결과는 표 app_family_notes(원문 칸 없음)에만 넣는다.
 //   POST ?action=family_tg: 앱 스크립트가 가족 방 하나(속성 TG_FEED_FAMILY_ROOM)의 1시간 새 메시지 묶음을 보낸다. 몸통은 telegram과 같은 모양에서
@@ -1344,10 +1344,10 @@ export const TITLE_PEEK_MAX = 5;
 export const TITLE_PEEK_BUDGET_MS = 15000;
 const PEEK_GAP_MS = 2000;
 const PEEK_UA = readerUserAgent("Web2NewsFeed", "1.0", "https://github.com/workonplus/work/blob/main/docs/design/news-clipping.md");
-type PeekRow = { article_id: string | null; url: string; url_key: string };
-type Peeker = (db: Db, ws: string, rows: PeekRow[]) => Promise<void>;
+type PeekRow = { article_id: string; url: string };
+type Peeker = (db: Db, rows: PeekRow[]) => Promise<void>;
 function makePeeker(doFetch: typeof fetch, sleep: (ms: number) => Promise<void>, log: Log, now: () => number): Peeker {
-  return async (db, ws, rows) => {
+  return async (db, rows) => {
     const list = rows.filter((r) => openArticleUrl(r.url)).slice(0, TITLE_PEEK_MAX);
     if (!list.length) return;
     const reader = makeFeedReader({ doFetch, sleep, log: () => {}, userAgent: PEEK_UA, robotsAgent: "Web2NewsFeed", gapMs: PEEK_GAP_MS,
@@ -1368,8 +1368,7 @@ function makePeeker(doFetch: typeof fetch, sleep: (ms: number) => Promise<void>,
       const patch: Record<string, unknown> = { title: got.title, title_key: titleKey(got.title), updated_at: new Date(now()).toISOString() };
       if (got.publisher) patch.publisher = got.publisher;
       try {
-        if (r.article_id && UUID_RE.test(r.article_id)) await db.patch(`app_news_articles?id=eq.${r.article_id}&title=is.null`, patch);
-        await db.patch(`app_news_items?workspace_id=eq.${ws}&url_key=eq.${encodeURIComponent(r.url_key)}&title=is.null`, patch);
+        await db.patch(`app_news_articles?id=eq.${r.article_id}&title=is.null`, patch);
         read++;
       } catch { missed++; }
     }
@@ -1377,12 +1376,11 @@ function makePeeker(doFetch: typeof fetch, sleep: (ms: number) => Promise<void>,
   };
 }
 
-// NEWS-모두에게열기 ②(설계 news-for-all.md 2-3·4절 E1): 옮기는 동안 채널 스크랩은 공용 기사(app_news_articles, origin 'tg_scrap' —
-// 공용 읽기 정책에서 빠져 운영자만 봄)와 운영자 옛 표(app_news_items) 둘 다에 넣는다. 옛 줄 id는 공용 기사 id와 같게(D2 '옛 id = 새 id').
-// 공용 기사에 같은 주소가 이미 있으면(사이트·뉴스방 수집분 포함) 공용 쪽은 그대로 두고 그 id로 옛 줄만 넣는다.
-async function runScrap(db: Db, ws: string, items: ScrapItem[], nowMs: number, log: Log, peek?: Peeker) {
+// 채널 스크랩은 공용 기사(app_news_articles, origin 'tg_scrap' — 공용 읽기 정책에서 빠져 운영자만 봄) 한 줄로 넣는다(service_role, 대기 줄 칸만).
+// 같은 주소가 이미 있으면(사이트·뉴스방 수집분 포함) 그대로 둔다. 표를 못 쓰면 503 — 앱 스크립트가 같은 묶음을 다시 보낸다.
+async function runScrap(db: Db, items: ScrapItem[], nowMs: number, log: Log, peek?: Peeker) {
   const fresh: PeekRow[] = [];
-  let inserted = 0, duplicate = 0, rejected = 0, shared = 0, sharedFailed = 0;
+  let inserted = 0, duplicate = 0, rejected = 0;
   const seen = new Set<string>();
   for (const it of items) {
     const u = scrapUrl(it.url), at = scrapAt(it.at, nowMs);
@@ -1390,55 +1388,18 @@ async function runScrap(db: Db, ws: string, items: ScrapItem[], nowMs: number, l
     if (seen.has(u.url_key)) { duplicate++; continue; }
     seen.add(u.url_key);
     // 넣는 칸은 대기 줄 칸뿐(제목·본문·요약·번역·별표 없음).
-    const id = await sharedArticleId(db, { origin: "tg_scrap", url: u.url, url_key: u.url_key, scrapped_at: at }, log);
-    if (id === null) sharedFailed++; else if (id.fresh) shared++;
-    // 처음 들어온 주소만 제목을 읽는다(이미 있던 공용 기사는 제목이 있거나 원문 읽기 차례가 이미 잡혀 있다).
-    if (id?.fresh || id === null) fresh.push({ article_id: id?.id ?? null, url: u.url, url_key: u.url_key });
-    // 같은 작업공간·같은 url_key는 유일 제약이 409로 막는다.
-    const r = await mirrorOldItem(db, ws, id?.id ?? null, u.url, u.url_key, at, log);
-    if (r === "ok") inserted++; else duplicate++;
+    const id = crypto.randomUUID();
+    const r = await db.insert("app_news_articles", { id, origin: "tg_scrap", lane: "channel", url: u.url, url_key: u.url_key, scrapped_at: at, state: "pending" });
+    if (r !== "ok") { duplicate++; continue; } // 같은 url_key는 유일 제약이 409로 막는다
+    inserted++;
+    fresh.push({ article_id: id, url: u.url }); // 처음 들어온 주소만 제목을 읽는다
   }
-  log("scrap_saved", { received: items.length, inserted, duplicate, rejected, shared, shared_failed: sharedFailed });
-  if (peek && fresh.length) { try { await peek(db, ws, fresh); } catch { log("title_peek_failed"); } }
+  log("scrap_saved", { received: items.length, inserted, duplicate, rejected });
+  if (peek && fresh.length) { try { await peek(db, fresh); } catch { log("title_peek_failed"); } }
   return { ok: true, received: items.length, inserted, duplicate, rejected };
 }
 
-// 공용 기사 한 줄 넣기(service_role, 대기 줄 칸만). 이미 있으면(url_key 전체 유일) 그 id. 공용 표를 못 쓰면 null(옛 표 쓰기는 그대로 — 화면 유지).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-async function sharedArticleId(db: Db, row: { origin: "tg_scrap"; url: string; url_key: string; scrapped_at: string }, log: Log):
-  Promise<{ id: string; fresh: boolean } | null> {
-  try {
-    const id = crypto.randomUUID();
-    const r = await db.insert("app_news_articles", { id, origin: row.origin, lane: "channel", url: row.url, url_key: row.url_key, scrapped_at: row.scrapped_at, state: "pending" });
-    if (r === "ok") return { id, fresh: true };
-    const have = (await db.get(`app_news_articles?url_key=eq.${encodeURIComponent(row.url_key)}&select=id&limit=1`))[0];
-    return typeof have?.id === "string" && UUID_RE.test(have.id) ? { id: have.id, fresh: false } : null;
-  } catch { log("news_shared_failed"); return null; }
-}
-
-// 운영자 옛 표 대기 줄(옮기는 동안 화면 유지). id가 있으면 공용 기사 id 그대로 넣고, 그 id가 이미 다른 줄에 쓰였으면(D1이 다른 작업공간 줄 id를 고른 기사)
-// 이 작업공간에 같은 주소 줄이 없을 때만 새 id로 넣는다.
-// 옛 줄을 넣으면 같은 주소 공용 기사로 지도 1줄(app_news_id_map, NEWS-모두에게열기 E2 — 있으면 무시). 공용 기사가 없으면(공용 표 일시 장애) 지도 없이 넣고
-// 뉴스 수집기의 보충 함수(app_news_refs_sync)가 나중에 채운다.
-async function mirrorOldItem(db: Db, ws: string, id: string | null, url: string, key: string, at: string, log?: Log): Promise<"ok" | "conflict"> {
-  const row = { workspace_id: ws, lane: "channel", url, url_key: key, scrapped_at: at, state: "pending" };
-  if (!id) return await db.insert("app_news_items", row);
-  let r = await db.insert("app_news_items", { id, ...row });
-  let oldId = id;
-  if (r !== "ok") {
-    const mine = await db.get(`app_news_items?workspace_id=eq.${ws}&url_key=eq.${encodeURIComponent(key)}&select=id&limit=1`);
-    if (mine.length) return "conflict";
-    oldId = crypto.randomUUID();
-    r = await db.insert("app_news_items", { id: oldId, ...row });
-    if (r !== "ok") return r;
-  }
-  await mapOld(db, oldId, ws, id, log);
-  return "ok";
-}
-export async function mapOld(db: Db, oldId: string, ws: string, articleId: string, log?: Log) {
-  try { await db.insert("app_news_id_map", { old_id: oldId, workspace_id: ws, article_id: articleId }); }
-  catch { log?.("news_map_failed"); }
-}
 
 // ---- 뉴스방(NEWS-모두에게열기 ②, 설계 news-for-all.md 2-3·2-4절) ------------------------------------------------------
 // 명진이 [뉴스방으로] 정한 그룹·채널 방의 메시지 글에서 기사 주소만 뽑아 서버 전용 DB 함수 app_news_room_take로 보낸다.
@@ -1472,29 +1433,27 @@ async function takeNewsRoom(db: Db, ws: string, input: TelegramInput, log: Log, 
   if (input.chat_kind !== "group" && input.chat_kind !== "channel") return;
   const items = newsRoomItems(input.messages);
   if (!items.length) return;
-  let taken = 0, dup = 0, widened = 0, refused = 0, mirrored = 0;
+  let taken = 0, dup = 0, widened = 0, refused = 0;
   for (let i = 0; i < items.length; i += NEWS_ROOM_CHUNK) {
     const part = items.slice(i, i + NEWS_ROOM_CHUNK);
     const r = await db.rpcObject(NEWS_ROOM_FN, { p_workspace: ws, p_room_key: input.room_key, p_items: part });
     if (!r.ok) { log("news_room_failed", { stage: r.code }); return; }
     if (r.value.news !== true) return; // 뉴스방이 아님 — 아무것도 넣지 않았다(로그도 남기지 않음: 대부분의 방)
     taken += num(r.value.taken); dup += num(r.value.dup); widened += num(r.value.widened); refused += num(r.value.refused);
-    // 옮기는 동안 운영자 옛 표에도(화면 유지). 이번에 뉴스방 길로 들어온 줄(origin tg_room)만, 공용 id 그대로.
+    // 이번 주소 가운데 뉴스방 길로 들어온 줄(origin tg_room)에 제목이 없으면 제목만 먼저 읽는다.
     if (num(r.value.taken) + num(r.value.widened) > 0) {
       try {
         const keys = part.map((p) => `"${p.url_key.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",");
-        const rows = await db.get(`app_news_articles?origin=eq.tg_room&url_key=in.(${encodeURIComponent(keys)})&select=id,url,url_key,scrapped_at,title&limit=${NEWS_ROOM_CHUNK}`);
+        const rows = await db.get(`app_news_articles?origin=eq.tg_room&url_key=in.(${encodeURIComponent(keys)})&select=id,url,title&limit=${NEWS_ROOM_CHUNK}`);
         for (const a of rows) {
-          if (typeof a.id !== "string" || !UUID_RE.test(a.id) || typeof a.url !== "string" || typeof a.url_key !== "string") continue;
-          const at = typeof a.scrapped_at === "string" ? a.scrapped_at : new Date().toISOString();
-          if (await mirrorOldItem(db, ws, a.id, a.url, a.url_key, at, log) === "ok") mirrored++;
-          if (a.title == null) fresh.push({ article_id: a.id, url: a.url, url_key: a.url_key });
+          if (typeof a.id !== "string" || !UUID_RE.test(a.id) || typeof a.url !== "string") continue;
+          if (a.title == null) fresh.push({ article_id: a.id, url: a.url });
         }
-      } catch { log("news_room_mirror_failed"); }
+      } catch { log("news_room_title_failed"); }
     }
   }
-  log("news_room_taken", { found: items.length, taken, dup, widened, refused, mirrored });
-  if (peek && fresh.length) { try { await peek(db, ws, fresh); } catch { log("title_peek_failed"); } }
+  log("news_room_taken", { found: items.length, taken, dup, widened, refused });
+  if (peek && fresh.length) { try { await peek(db, fresh); } catch { log("title_peek_failed"); } }
 }
 
 // ---- 입구 ----------------------------------------------------------------------------------------------------------
@@ -1563,7 +1522,8 @@ export function createCollectorFeedHandler(deps: CollectorFeedDeps) {
         if (scrapUse.n >= SCRAP_DAILY_REQUESTS) throw new Fail(429, "DAILY_LIMIT");
         scrapUse.n++;
         const ndb = makeDb(sb, key, doFetch);
-        return json(await runScrap(ndb, await workspaceId(ndb, "telegram"), items, nowMs, log, peek));
+        await workspaceId(ndb, "telegram"); // 운영자 기능이 켜진 작업공간이 하나일 때만(아니면 503)
+        return json(await runScrap(ndb, items, nowMs, log, peek));
       }
       if (action === "archive") {
         if (length > ARCHIVE_MAX_BYTES || bytes(JSON.stringify(b)) > ARCHIVE_MAX_BYTES) throw new Fail(413, "BODY_TOO_LARGE");
