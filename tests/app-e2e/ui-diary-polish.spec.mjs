@@ -149,7 +149,7 @@ test('③ no write button under the date; [+] writes the chosen day, an existing
  await page.locator('#diaryRoot [data-diary-day="2026-10-02"]').click();
  const detail=page.locator('#diaryRoot [data-diary-detail]');
  await expect(detail).toContainText('하루 기록 없음');
- await expect(detail.locator('button')).toHaveText(['돌아보기','×']);// 쓰기 단추는 없고 [돌아보기]·닫기만
+ await expect(detail.locator('button')).toHaveText(['×']);// 쓰기 단추는 없고 닫기만(돌아보기는 메뉴 [일정] 아래, 요청 4182)
  await expect(detail.getByText('이 날 하루 기록 쓰기')).toHaveCount(0);
  await plus.click();
  await expect(editor.locator('[data-diary-date]')).toHaveValue('2026-10-02');
