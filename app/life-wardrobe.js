@@ -70,6 +70,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   async function load() {
     const seq = ++S.seq, scope = ownerScope(rt);
     if (S.scope !== scope) reset(scope);
+    void outfits.readSky().then(read => { if (read && here() && S.phase === 'ready' && S.tab === 'outfit' && scope === ownerScope(rt)) draw(); }); // 오늘 날씨는 옷과 함께 읽는다([코디]는 둘 다 온 뒤 한 번에 그림)
     if (S.phase !== 'ready') { S.phase = 'loading'; drawList(); }
     try {
       const [got] = await Promise.all([freshRead(() => readWardrobe(rt)), lock.ready()]);
@@ -160,6 +161,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   function drawList() {
     if (S.phase === 'loading' || S.phase === 'idle') { list.innerHTML = waitHtml({rows: 3, h: 96}); return; }
     if (S.phase === 'fail') { list.innerHTML = failHtml({retry: 'data-lw-retry'}); return; }
+    if (S.tab === 'outfit' && clothCount() && !outfits.skyReady()) { list.innerHTML = headHtml([]) + waitHtml({rows: 3, h: 96}); return; }
     const r = root();
     if (S.kind && !(r && S.folders.some(f => f.id === S.kind && f.parent_id === r.id))) S.kind = null;
     const rows = items();
