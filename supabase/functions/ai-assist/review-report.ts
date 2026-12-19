@@ -233,8 +233,9 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
     lanes.push({ name: cut(oneLine(name), 30), status, marks: shown.map(({ word: _word, ...m }) => m), last: shown[shown.length - 1].to });
     if (l.rate !== null && shown.some((m) => m.kind === "vote" && !m.plan)) votes.push({ name: cut(oneLine(name), 30), rate: l.rate });
   }
-  // 차례: 예정이 남은 줄 먼저, 그다음 최근에 움직인 줄.
-  lanes.sort((a, b) => Number(b.marks.some((m) => m.plan)) - Number(a.marks.some((m) => m.plan)) || b.last.localeCompare(a.last) || a.name.localeCompare(b.name, "ko"));
+  // 차례: 예정이 남은 줄을 가까운 날부터, 그다음 최근에 움직인 줄.
+  const next = (l: Lane) => l.marks.find((m) => m.plan)?.from ?? "9999";
+  lanes.sort((a, b) => next(a).localeCompare(next(b)) || b.last.localeCompare(a.last) || a.name.localeCompare(b.name, "ko"));
   const kept = lanes.slice(0, REVIEW_REPORT_LIMITS.lanes).map(({ last: _last, ...l }) => l);
   const days = new Map<string, number>();
   for (const l of kept) for (const d of new Set(l.marks.filter((m) => m.kind === "ok" && !m.plan).map((m) => m.from))) if (d >= period.from) days.set(d, (days.get(d) ?? 0) + 1);
