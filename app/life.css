@@ -144,8 +144,10 @@
 .lo-rail::-webkit-scrollbar{ display:none; }
 .lo-look{ flex:0 0 88%; box-sizing:border-box; min-width:0; scroll-snap-align:center; }
 .lo-look:only-child{ flex-basis:100%; }
-#appView .lw button.lo-look-pic{ display:block; box-sizing:border-box; width:100%; height:auto; min-height:0; padding:0; overflow:hidden; border-radius:var(--ds-radius-box); background:var(--lo-bg); }
-#appView .lw button.lo-look-pic:focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
+#appView .lw button.lo-look-pic{ display:block; width:100%; padding:0; }
+.lo-look-pic .lo-flat{ border-radius:var(--ds-radius-box); background:var(--lo-bg); }
+#appView .lw button.lo-look-pic:focus-visible{ outline:none; }
+.lo-look-pic:focus-visible .lo-flat{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
 .lo-look-txt{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); }
 .lo-look-say{ flex:1 1 0; min-width:0; }
 .lo-look-name{ display:flex; gap:.3em; min-width:0; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:var(--ds-weight-medium); line-height:1.3; }
@@ -156,19 +158,20 @@
 .lo-dots{ display:flex; justify-content:center; gap:var(--ds-chip-row-gap); min-height:.5em; }
 .lo-dots i{ width:.4em; height:.4em; border-radius:50%; background:var(--kptu-faint); opacity:.5; }
 .lo-dots i.is-on{ background:var(--kptu-primary); opacity:1; }
-@media (min-width:600px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-look-pic{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } }
+@media (min-width:600px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-flat{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } }
 .lo-swap-head{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); font-size:var(--ds-text-row); }
 .lo-swap-head b{ font-weight:var(--ds-weight-medium); }
 .lo-slot{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-width:0; border-top:var(--ds-line-width) solid var(--ds-line); }
 .lo-strip{ position:relative; flex:1 1 0; display:flex; gap:var(--ds-chip-row-gap); min-width:0; padding:var(--ds-chip-mark-gap) 0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
 .lo-strip::-webkit-scrollbar{ display:none; }
-#appView .lw button.lo-pick{ flex:none; display:block; box-sizing:border-box; width:3.6rem; height:3.6rem; min-height:0; padding:0; overflow:hidden; border-radius:var(--ds-radius-control); color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }
-.lo-pick .lw-pic{ height:100%; background:var(--lo-bg); }
-#appView .lw button.lo-none{ background:var(--kptu-surface-subtle); text-align:center; }
-#appView .lw button.lo-none[aria-pressed="true"],.lo-pick[aria-pressed="true"] .lw-pic{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
+#appView .lw button.lo-pick{ flex:none; display:block; width:3.6rem; padding:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }
+.lo-pick .lw-pic{ background:var(--lo-bg); }
+.lo-none .lw-pic{ background:var(--kptu-surface-subtle); }
+.lo-pick[aria-pressed="true"] .lw-pic{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
 #appView .lw button.lo-none[aria-pressed="true"]{ color:var(--kptu-primary-text); }
 #appView .lw button.lo-pick:disabled{ opacity:.35; }
-#appView .lw button.lo-pick:focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:-4px; }
+#appView .lw button.lo-pick:focus-visible{ outline:none; }
+.lo-pick:focus-visible .lw-pic{ outline:2px solid var(--kptu-primary); outline-offset:1px; }
 .lo-mine{ margin-bottom:0; }
 
 /* LIFE-L3 생활 › 식물(life-plants.js, 확정 docs/design/approved/life-tab.md 3번): 옷장 그림 칸·한 벌 틀(.lw-*)을 그대로 쓰고, 식물만 다른 것은 카드(사진 4:3 + 물 줄)·기록(날짜 머리 + 사진 크게)이다. 글자 크기·간격은 --ds-* 토큰만. */

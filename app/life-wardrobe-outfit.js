@@ -71,7 +71,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
       const rank = n => { const s = seasonsOf(n), off = s.length && !s.includes(season) ? 1 : 0; return off + (slot === 'inner' && !shirt.test(nameOf(n)) ? 2 : 0) + (slot === 'top' && shirt.test(nameOf(n)) && !/스웨트/.test(nameOf(n)) ? .5 : 0); };
       const own = all.filter(n => shapeFor(n) === (slot === 'inner' ? 'top' : slot)).sort((a, b) => rank(a) - rank(b)); if (!own.length) return '';
       const tile = n => `<button type="button" class="row-act lo-pick" data-lo-pick="${esc(n.id)}" aria-pressed="false" aria-label="${esc(nameOf(n))}" title="${esc(nameOf(n))}"><span class="lw-pic">${picHtml(n, slot)}</span></button>`;
-      return `<div class="lo-slot" data-lo-slot="${slot}"><span class="lw-label">${SLOT_NAMES[slot]}</span><div class="lo-strip" role="group" aria-label="${SLOT_NAMES[slot]}" data-no-tab-swipe>${CAN_EMPTY.includes(slot) ? '<button type="button" class="row-act lo-pick lo-none" data-lo-pick="" aria-pressed="false">없이</button>' : ''}${own.map(tile).join('')}</div></div>`;
+      return `<div class="lo-slot" data-lo-slot="${slot}"><span class="lw-label">${SLOT_NAMES[slot]}</span><div class="lo-strip" role="group" aria-label="${SLOT_NAMES[slot]}" data-no-tab-swipe>${CAN_EMPTY.includes(slot) ? '<button type="button" class="row-act lo-pick lo-none" data-lo-pick="" aria-pressed="false"><span class="lw-pic">없이</span></button>' : ''}${own.map(tile).join('')}</div></div>`;
     }).join('');
   }
   // 줄을 자료가 바뀔 때만 다시 만들고, 고른 옷 표시만 맞춘다. go = 고른 옷이 보이게 줄을 굴린다(넘기거나 처음 열 때).
