@@ -18,7 +18,7 @@
    LIST-정렬꺾쇠: 목록 머리 칸 정렬 글자 단추(.hs-btn)도 공용 머리 칸 모양 그대로(ui-standard.css 'LIST-정렬꺾쇠').
    S71-52 ②: 보드 보기 기능 칸(.nb-vx — 이 가지만 보는 중 줄·찾은 주제 목록·미니맵)도 공용 icon-btn·자기 줄 모양 그대로.
    MAINFIX110(#4417): 칸 접기 단추(.split-fold-btn, split-resize.js 공용 32px·누르는 범위 44px ::after)도 공용 모양 그대로 — PILL-A가 옛 보드 줄 규칙을 지운 뒤 이 규칙에 덮여 44px·테두리로 커져 보드 칸 줄이 12px 높아졌다. */
-#basketView button:not(.ed-editor *, .ft-btn, .nbx *, .nb-node-bar *, .nb-text *, .nbb-bg *, .nb-vx *, .up-rows *, .ds-seg-btn, .ds-doc-icon, .screen-line-slot *, .ed-video *, .rv-cal-head *, .rv-table *, .nxt-q, .ed-qback, .hs-btn, .fr-edit, .fr-acts *, .row-swipe-acts *, .ds-chip, .ds-pick, .split-fold-btn, .mr-top *, .mr-end *) { min-height:44px; padding:8px 12px; font:inherit; color:var(--kptu-ink); background:var(--kptu-surface); border:1px solid var(--kptu-border); border-radius:8px; cursor:pointer; }
+#basketView button:not(.ed-editor *, .ft-btn, .nbx *, .nb-node-bar *, .nb-text *, .nbb-bg *, .nb-vx *, .up-rows *, .ds-seg-btn, .ds-doc-icon, .screen-line-slot *, .ed-video *, .rv-cal-head *, .rv-table *, .nxt-q, .ed-qback, .hs-btn, .fr-edit, .fr-acts *, .row-swipe-acts *, .ds-chip, .ds-pick, .split-fold-btn, .mr-top *) { min-height:44px; padding:8px 12px; font:inherit; color:var(--kptu-ink); background:var(--kptu-surface); border:1px solid var(--kptu-border); border-radius:8px; cursor:pointer; }
 .basket-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .basket-head h2 { font-size:20px; }
 .basket-filters,.basket-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
@@ -926,28 +926,8 @@ html.nb-drag-on, html.nb-drag-on body { overscroll-behavior:none; }
 #appView #basketView .note-source-line.is-pending { visibility:hidden; }
 /* MY-주간월간정리 1단계(시안 docs/design/mockups/my-week-month.html): 돌아보기 노트 본문 위(‹ 주 › · 숫자 · 많이 나온 것 · 날마다 사진)·아래(더 쓸 거리 · 만듦 · 다시 만들기).
    촘촘한 한 줄씩, 굵은 카드·큰 단추 없음. 크기는 --ds-* 기준값만. 단추는 공용 icon-btn·row-act 그대로(모양 선언 없음). */
-#appView #basketView .mr-top, #appView #basketView .mr-end { margin:0 0 var(--ds-gap-bar); font-size:var(--ds-text-meta); color:var(--kptu-muted); }
-#appView #basketView .mr-top[hidden], #appView #basketView .mr-end[hidden] { display:none; }
-#appView #basketView .mr-end { margin-top:var(--ds-gap-pane); padding-top:var(--ds-gap-bar); border-top:var(--ds-line-width) solid var(--ds-line); }
-#appView #basketView .mr-nav { display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-height:var(--ds-compact-height); }
-#appView #basketView .mr-name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--kptu-ink); font-size:var(--ds-text-section); font-weight:var(--ds-weight-strong); }
-#appView #basketView .mr-sum { margin:0 0 var(--ds-chip-row-gap); }
-#appView #basketView .mr-chips, #appView #basketView .mr-photos { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); margin:0 0 var(--ds-chip-row-gap); }
-#appView #basketView .mr-chip { display:inline-flex; align-items:center; gap:var(--ds-chip-row-gap); height:var(--ds-chip-row-height); padding:0 var(--ds-chip-row-pad-x); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-chip-radius); color:var(--kptu-ink); white-space:nowrap; }
-#appView #basketView .mr-chip i { font-style:normal; color:var(--kptu-muted); }
-#appView #basketView .mr-seg { flex:none; }
-#appView #basketView .mr-sumrow { display:flex; align-items:baseline; gap:var(--ds-chip-row-gap); margin:0 0 var(--ds-chip-row-gap); }
-#appView #basketView .mr-sumrow .mr-sum { flex:1 1 auto; min-width:0; margin:0; }
-#appView #basketView .mr-live { flex:none; color:var(--kptu-muted); white-space:nowrap; }
-#appView #basketView .mr-label { color:var(--kptu-muted); }
-#appView #basketView .mr-photo b { font-weight:var(--ds-weight-medium); color:var(--kptu-ink); }
-#appView #basketView .mr-head { margin:0 0 var(--ds-chip-row-gap); font-size:var(--ds-text-section); font-weight:var(--ds-weight-medium); color:var(--ds-section-ink); }
-#appView #basketView .mr-sg { list-style:none; margin:0 0 var(--ds-chip-row-gap); padding:0; }
-#appView #basketView .mr-sg li { display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-height:var(--ds-chip-row-height); border-bottom:var(--ds-line-width) dotted var(--ds-line); }
-#appView #basketView .mr-sg-text { flex:1 1 auto; min-width:0; color:var(--kptu-ink); overflow-wrap:anywhere; }
-#appView #basketView .mr-foot { display:flex; align-items:center; gap:var(--ds-chip-row-gap); margin:0; }
-#appView #basketView .mr-foot [data-mr-made] { flex:1 1 auto; min-width:0; }
-#appView #basketView .mr-status:empty { display:none; }
+#appView #basketView .mr-top { margin:0 0 var(--ds-gap-bar); font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+#appView #basketView .mr-top[hidden] { display:none; }
 /* SUMMARY-원자료칩: 파일 아이콘 + 이름 칩. 모양(높이·테두리·글자)은 공용 ④ 칩(button.ds-chip) 그대로, 여기는 자리·말줄임·점선만. */
 html #appView #basketView .note-source-line .note-source-chip { max-width:100%; min-width:0; min-height:var(--ds-compact-height-sm); }
 #appView #basketView .note-source-line .note-source-chip.is-gone { display:inline-flex; align-items:center; gap:var(--ds-chip-row-gap); box-sizing:border-box; height:var(--ds-compact-height-sm); padding:0 var(--ds-compact-pad-x); font-size:var(--ds-text-meta); color:var(--kptu-muted); border:var(--ds-line-width) dashed var(--ds-line); border-radius:var(--kptu-radius-tag); }

@@ -83,17 +83,17 @@ export function bindPlaceNotes(root, {rt = globalThis.window?.KPTURuntime, refre
   root.dataset.wnBound = '1';
   root.addEventListener('keydown', e => {
     if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches?.('[data-wn-open]') || !root.contains(e.target)) return;
-    e.preventDefault(); void openWorkNote(e.target.dataset.wnOpen, {rt, onMissing: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }});
+    e.preventDefault(); void openWorkNote(e.target.dataset.wnOpen, {rt, onMissing: refresh, onSavedLate: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }});
   });
   root.addEventListener('click', async e => {
     const open = e.target.closest?.('[data-wn-open]');
-    if (open && root.contains(open)) { e.preventDefault(); void openWorkNote(open.dataset.wnOpen, {rt, onMissing: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }}); return; }
+    if (open && root.contains(open)) { e.preventDefault(); void openWorkNote(open.dataset.wnOpen, {rt, onMissing: refresh, onSavedLate: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }}); return; }
     const b = e.target.closest?.('[data-wn-act]');
     if (!b || !root.contains(b)) return;
     e.preventDefault();
     const id = b.dataset.wnId, act = b.dataset.wnAct, menu = b.closest('details');
     if (menu) menu.open = false;
-    if (act === 'open') void openWorkNote(id, {rt, onMissing: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }});
+    if (act === 'open') void openWorkNote(id, {rt, onMissing: refresh, onSavedLate: refresh, onClose: ({saved} = {}) => { if (saved) void refresh(); }});
     else if (act === 'view') void viewWorkNote(id, rt);
     else if (act === 'delete') { if (await trashWorkNote(id, rt)) void refresh(); }
     else if (act === 'unlink') {

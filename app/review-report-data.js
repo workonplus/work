@@ -3,7 +3,7 @@
 // - 글과 진행 그림은 서버 ai-assist(review_report)가 기록을 직접 읽어 만든다. 화면은 서버가 못 읽는 구글 일정만 보낸다(반복·남의 구독 일정은 보내지 않음).
 // - 사진은 하루 기록에 넣은 사진을 먼저, 그날 사진이 없으면 별표한 사진. 식사 사진·경기는 지금 있는 자료(꾸준히·아스날)에서 읽는다.
 // - 한 번 만든 것은 저장된 것을 그대로 연다. 새로 쓰는 것은 remake뿐이고, 새 글이 실패하면 전에 쓴 글을 지킨다.
-import {readWeekEvents} from './journal-data.js';
+import {readWeekEvents, changeWorkDay, addLine} from './journal-data.js';
 import {readDiaryMonth, diaryPhotos, photoComments, diaryPhotoUrl} from './diary-data.js';
 import {readStars} from './diary-onedrive.js';
 import {readEntries} from './repeat-data.js';
@@ -17,7 +17,7 @@ import {toPlain} from './ed-text.mjs';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {reviewPeriod, reviewOf, buildReviewMeta, periodOver} from './my-review-model.mjs';
 import {findReviewNote, ensureReviewFolder} from './my-review-data.js';
-import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, bigOk} from './review-report-model.mjs';
+import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, bigOk, withEdit} from './review-report-model.mjs';
 
 const enc = encodeURIComponent;
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
@@ -118,7 +118,7 @@ async function reserve(period, note, rt, today) {
   return row;
 }
 export async function saveReport(note, report, rt = window.KPTURuntime, {today = seoulDateKey(new Date())} = {}) {
-  const meta = reviewOf(note), period = reviewPeriod(meta.kind, meta.from), made = reportDoc(report, humanNodes(note));
+  const meta = reviewOf(note), period = reviewPeriod(meta.kind, meta.from), made = reportDoc(report, humanNodes(note), period);
   const review = {...buildReviewMeta({kind:period.kind, from:period.from, to:period.to, made_at:report.made_at, final:periodOver(period, today), blocks:made.blocks}), runs:rawReview(note).runs, report};
   return write(note, {raw_text:letters(made.doc), doc:made.doc, metadata:{...note.metadata, review}}, rt);
 }
@@ -138,10 +138,10 @@ export function makeReport(kind, from, rt = window.KPTURuntime, {today = seoulDa
     const period = reviewPeriod(kind, from);
     const reserved = await reserve(period, await findReviewNote(kind, period.from, rt), rt, today), old = reportOf(reserved);
     const [events, photos, meals, matches] = await Promise.all([quiet(() => readEvents(period, rt), []), quiet(async () => markPaper(await readReportPhotos(period, rt, today), rt), []),
-      quiet(() => (hidden('photos') ? [] : readMeals(period, rt)), []), quiet(() => readMatches(rt), [])]);
+      quiet(() => (kind === 'week' || hidden('photos') ? [] : readMeals(period, rt)), []), quiet(() => (kind === 'week' ? [] : readMatches(rt)), [])]);
     const got = await callAiAssist({kind:'review_report', unit:kind, from:period.from, diary:!hidden('diary'), events}, {rt, timeoutMs:REPORT_TIMEOUT_MS}, TEXT);
     const answer = got.ok ? got.data : {today, report:null, reason:got.code, message:TEXT[got.code] || TEXT.internal_error, lanes:null, asks:[]};
-    let report = buildReport({period, answer, photos, meals, matches});
+    let report = buildReport({period, answer, photos, meals, matches, edits:old?.edits});
     // 새 글을 못 받았는데 전에 쓴 글이 있으면 전 보고서를 그대로 둔다(까닭만 알린다).
     if (!answer.report && old && (old.lead || old.weeks.some(w => w.text.length))) return {note:reserved, report:old, kept:report.message || TEXT.internal_error};
     if (!got.ok && old?.lanes && !report.lanes) report = {...report, lanes:old.lanes};
@@ -151,9 +151,32 @@ export function makeReport(kind, from, rt = window.KPTURuntime, {today = seoulDa
       if (error?.code !== 'note_changed') throw error;
       const fresh = await findReviewNote(kind, period.from, rt);
       if (!fresh) throw error;
+      report = {...report, edits:{...report.edits, ...reportOf(fresh)?.edits}}; // 만드는 사이 다른 기기에서 고친 곳도 지킨다
       return {note:await saveReport(fresh, report, rt, {today}), report};
     }
   })().finally(() => flights.delete(key));
   flights.set(key, flight);
   return flight;
+}
+
+// ---- 고치기 ----
+// 자리 하나를 고쳐 저장한다(value null = 만든 값으로). 그사이 다른 곳에서 바뀌었으면 새로 읽어 그 위에 이 자리만 다시 고친다. 저장은 누른 차례대로 하나씩.
+let line = Promise.resolve();
+export function saveEdit(note, key, value, rt = window.KPTURuntime) {
+  const work = async () => {
+    const meta = reviewOf(note), period = reviewPeriod(meta.kind, meta.from);
+    for (let attempt = 0; ; attempt++) {
+      const now = await findReviewNote(meta.kind, meta.from, rt), report = now && reportOf(now);
+      if (!report) throw new Error('보고서를 찾지 못했어요.');
+      const next = withEdit(report, key, value, period);
+      try { return {note:await saveReport(now, next, rt), report:next}; }
+      catch (error) { if (error?.code !== 'note_changed' || attempt) throw error; }
+    }
+  };
+  const run = line.then(work, work); line = run.catch(() => {}); return run;
+}
+// 빠진 것 물음의 답: 그날 하루 기록 끝에 한 줄로 더하고(다른 기록 줄 더하기와 같은 길), 보고서에는 답한 것으로 남긴다.
+export async function answerAsk(note, ask, text, rt = window.KPTURuntime) {
+  await changeWorkDay({day:ask.day, change:addLine(`${ask.title} ${text}`)}, rt);
+  return saveEdit(note, `a:${ask.title}`, text, rt);
 }

@@ -68,7 +68,8 @@ test('list batches all linked pages and excludes suggested/task/foreign links',a
  f.links.push(...Array.from({length:105},(_,i)=>({id:'l'+i,workspace_id:'w',note_id:n,organization_id:o,status:'confirmed',summary:i===104?null:'승인'})));
  f.links.push({id:'suggested',workspace_id:'w',note_id:n,organization_id:o,status:'suggested'},{id:'foreign',workspace_id:'other',note_id:n,organization_id:o,status:'confirmed'},{id:'task',workspace_id:'w',note_id:null,organization_id:o,status:'confirmed',google_task_id:'today'});
  await team(page);await expect.poll(()=>recordDay(page)).toBe('10.12');
- expect(f.linkReads.map(q=>q.offset)).toEqual(['0','100']);for(const q of f.linkReads){expect(q.select).not.toMatch(/raw_text|summary/);}
+ expect(f.linkReads.map(q=>q.offset)).toEqual(['0','100','200','300','400']); // 첫 쪽(100줄)이 꽉 차면 다음 네 쪽을 함께(page-reads.mjs), 덜 찬 쪽에서 끝
+for(const q of f.linkReads){expect(q.select).not.toMatch(/raw_text|summary/);}
  f.links.forEach(l=>{if(l.id.startsWith('l'))l.status='suggested';});await page.evaluate(()=>dispatchEvent(new Event('kptu:basket-links-changed')));await expect(page.locator('[data-so-at]')).toHaveCount(0);await expect(page.locator('[data-so-recency="stale"]')).toHaveCount(1);expect(f.errors).toEqual([]);
 });
 test('list takes the newest occurred_at of legacy and note and preserves read failure path',async({page})=>{
