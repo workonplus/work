@@ -10,7 +10,7 @@ export function createNameTip({open}) {
   function show({host, key, id, name, info, at, where = 'in', pin = false}) {
     if (pin && key === gone) return;
     now = {key, pin}; el.className = `lo-tip${pin ? '' : ' is-still'}`; el.dataset.loTip = id;
-    const full = [name, ...info].join(' · '); says = [name]; if (info.length) { const i = document.createElement('i'); i.textContent = ` · ${info.join(' · ')}`; says.push(i); }
+    const full = [name, ...info].join(' · '), says = [name]; if (info.length) { const i = document.createElement('i'); i.textContent = ` · ${info.join(' · ')}`; says.push(i); }
     if (pin) { const b = document.createElement('button'); b.type = 'button'; b.className = 'row-act'; b.setAttribute('aria-label', `${full} 열기`); b.append(...says, ' ›'); el.replaceChildren(b); el.removeAttribute('aria-hidden'); }
     else { el.replaceChildren(...says); el.setAttribute('aria-hidden', 'true'); } // 보기만 하는 글은 칸의 aria-label이 이미 읽는다
     el.style.cssText = 'left:0;top:0'; host.append(el);
