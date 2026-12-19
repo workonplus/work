@@ -144,14 +144,15 @@ export function datesIn(text: string, base: string): (Dated & { at: number })[] 
 // 마디 나누기: 줄바꿈·문장 끝·쉼표·쌍반점·화살표. 낱말이 없고 날짜만 있는 마디의 날짜는 바로 다음 마디가 이어받는다.
 const pieces = (s: string) => s.split(/[\r\n;,→]+|(?<=[가-힣)])\.(?:\s+|$)|\s\/\s/).map((v) => v.trim()).filter(Boolean);
 
-type Found = LaneMark & { dated: boolean; said: string };
+// word = 그 일이 적힌 마디의 말(가결·부결·체결·마무리). 줄의 지금 상태는 이 말로만 쓴다(다른 기록의 '체결 일정 미정' 같은 글에 흔들리지 않게).
+type Found = LaneMark & { dated: boolean; said: string; word: string };
 export function marksIn(text: string, day: string, today: string): Found[] {
   const out: Found[] = [];
   let carried: Dated | null = null;
   for (const piece of pieces(text)) {
     const vote = VOTE.exec(piece), done = vote ? null : DONE.exec(piece), no = NO.exec(piece), ok = vote ? null : OK.exec(piece);
     const hit = vote ? { kind: "vote" as const, at: vote.index } : done ? { kind: "done" as const, at: done.index } : no ? { kind: "no" as const, at: no.index } : ok ? { kind: "ok" as const, at: ok.index } : null;
-    const dates = datesIn(piece, day);
+    const dates = datesIn(piece, day), word = vote ? (/(가결|부결)/.exec(piece)?.[1] ?? "투표") : done ? (/체결|조인/.test(piece) ? "체결" : "마무리") : no ? "결렬" : "합의";
     if (!hit) { carried = dates.length ? dates[dates.length - 1] : null; continue; }
     if (NEGATED.test(piece)) { carried = null; continue; }
     const before = dates.filter((d) => d.at < hit.at).pop();
@@ -161,11 +162,11 @@ export function marksIn(text: string, day: string, today: string): Found[] {
     if (!date) {
       // 날짜가 글에 없으면 기록한 날. 아직 아닌 일·그냥 투표 이야기는 날을 모르므로 그리지 않는다.
       if (notYet || day > today || (hit.kind === "vote" && !VOTED.test(piece))) continue;
-      out.push({ kind: hit.kind, from: day, to: day, plan: false, dated: false, said: day });
+      out.push({ kind: hit.kind, from: day, to: day, plan: false, dated: false, said: day, word });
       continue;
     }
     const plan = date.to > today || notYet;
-    out.push({ kind: hit.kind, from: date.from, to: date.to, plan, dated: true, said: day });
+    out.push({ kind: hit.kind, from: date.from, to: date.to, plan, dated: true, said: day, word });
   }
   return out;
 }
@@ -181,12 +182,11 @@ const PLAN_WORD: Record<MarkKind, string> = { ok: "합의 예정", no: "", vote:
 export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], events: ReviewEvent[], today: string): LaneResult {
   const { laneFrom: from, to } = period, month = mon(period.from);
   const inside = (m: Dated) => m.to >= from && m.from <= to;
-  const byName = new Map<string, { marks: Found[]; texts: string[]; rate: number | null; rateDay: string }>();
-  const lane = (name: string) => { if (!byName.has(name)) byName.set(name, { marks: [], texts: [], rate: null, rateDay: "" }); return byName.get(name)!; };
+  const byName = new Map<string, { marks: Found[]; rate: number | null; rateDay: string }>();
+  const lane = (name: string) => { if (!byName.has(name)) byName.set(name, { marks: [], rate: null, rateDay: "" }); return byName.get(name)!; };
   const named = records.filter((r) => r.kind !== "diary" && r.lane);
   for (const r of named) {
     const l = lane(r.lane!);
-    l.texts.push(r.text);
     l.marks.push(...marksIn(r.text, r.day, today));
     const rate = /찬성(?:률|율)?\s*[:은이]?\s*(\d{1,3}(?:\.\d{1,2})?)\s*[%％]/.exec(r.text);
     if (rate && Number(rate[1]) <= 100 && r.day >= from && r.day <= to && r.day >= l.rateDay) { l.rate = Number(rate[1]); l.rateDay = r.day; }
@@ -196,17 +196,17 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
     if (e.skip || e.to <= today) continue;
     const kind: MarkKind | null = /투표(?![소권함율용])/.test(e.title) ? "vote" : /(체결식|조인식|체결)/.test(e.title) ? "done" : null;
     const name = kind ? [...byName.keys()].filter((n) => chars(n) >= 2 && squeeze(e.title).includes(squeeze(n))).sort((a, b) => b.length - a.length)[0] : null;
-    if (kind && name) lane(name).marks.push({ kind, from: e.day, to: e.to, plan: true, dated: true, said: e.day });
+    if (kind && name) lane(name).marks.push({ kind, from: e.day, to: e.to, plan: true, dated: true, said: e.day, word: "" });
   }
   const asks: ReviewAsk[] = [], lanes: (Lane & { last: string })[] = [], votes: VoteRate[] = [];
   for (const [name, l] of byName) {
     const real = l.marks.filter((m) => !m.plan && m.from <= today), plans = l.marks.filter((m) => m.plan);
-    const marks: LaneMark[] = [];
+    const marks: (LaneMark & { word: string })[] = [];
     const add = (m: Found) => {
       // 같은 일을 다시 적은 것: 겹치는 날, 또는 날짜 없이 사흘 안에 다시 말한 것은 하나로.
       const same = marks.find((x) => x.kind === m.kind && !x.plan && ((m.from <= x.to && m.to >= x.from) || (!m.dated && ms(m.from) - ms(x.to) <= 3 * DAY_MS && m.from >= x.from)));
-      if (same) { if (m.dated) { if (m.from < same.from) same.from = m.from; if (m.to > same.to) same.to = m.to; } return; }
-      marks.push({ kind: m.kind, from: m.from, to: m.to, plan: false });
+      if (same) { if (same.word === "투표" || !same.word) same.word = m.word; if (m.dated) { if (m.from < same.from) same.from = m.from; if (m.to > same.to) same.to = m.to; } return; }
+      marks.push({ kind: m.kind, from: m.from, to: m.to, plan: false, word: m.word });
     };
     real.sort((a, b) => Number(b.dated) - Number(a.dated) || a.from.localeCompare(b.from)).forEach(add);
     // 체결은 한 번뿐인 일: 기록 두 곳의 날짜가 다르면 그리지 않고 묻는다.
@@ -220,7 +220,7 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
       const last = plans.filter((m) => m.kind === kind).sort((a, b) => a.said.localeCompare(b.said) || a.from.localeCompare(b.from)).pop();
       if (!last) continue;
       const happened = real.some((m) => m.kind === kind && m.to >= last.from);
-      if (last.to >= today) { if (!happened || last.to > today) marks.push({ kind, from: last.from, to: last.to, plan: true }); }
+      if (last.to >= today) { if (!happened || last.to > today) marks.push({ kind, from: last.from, to: last.to, plan: true, word: "" }); }
       else if (!happened && !real.some((m) => m.from > last.to) && last.to >= period.from && last.to <= to)
         asks.push({ title: `${name}, ${kind === "vote" ? "투표" : kind === "done" ? "체결" : "합의"}는 어떻게 됐나요?`.replace("체결는", "체결은"), why: `${mon(last.from)}월 ${num(last.from)}일로 잡혀 있었는데 그 뒤 기록이 없습니다.` });
     }
@@ -228,10 +228,9 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
     if (!shown.length || (period.unit === "week" && !shown.some((m) => m.to >= period.from))) continue;
     if (!shown.some((m) => m.to >= period.from)) continue;
     const plan = shown.find((m) => m.plan), end = shown.filter((m) => !m.plan).pop();
-    const voteWord = l.texts.some((t) => /부결/.test(t)) ? (l.texts.some((t) => /가결/.test(t)) ? "투표" : "부결") : l.texts.some((t) => /가결/.test(t)) ? "가결" : "투표";
     const status = plan ? `${span(plan, month)} ${PLAN_WORD[plan.kind]}`.trim()
-      : end!.kind === "done" ? (l.texts.some((t) => /체결|조인/.test(t)) ? "체결" : "마무리") : end!.kind === "vote" ? voteWord : end!.kind === "ok" ? "합의" : "결렬";
-    lanes.push({ name: cut(oneLine(name), 30), status, marks: shown, last: shown[shown.length - 1].to });
+      : end!.word;
+    lanes.push({ name: cut(oneLine(name), 30), status, marks: shown.map(({ word: _word, ...m }) => m), last: shown[shown.length - 1].to });
     if (l.rate !== null && shown.some((m) => m.kind === "vote" && !m.plan)) votes.push({ name: cut(oneLine(name), 30), rate: l.rate });
   }
   // 차례: 예정이 남은 줄 먼저, 그다음 최근에 움직인 줄.
