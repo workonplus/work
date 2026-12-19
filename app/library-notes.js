@@ -334,7 +334,7 @@ export async function openWorkNote(id, {rt = globalThis.window?.KPTURuntime, onS
           if (closed) onSavedLate();
           return {ok: true, message: '저장했어요'};
         } catch (error) {
-          if (closed) notify('노트를 저장하지 못했어요. 다시 열어 고쳐 주세요.', {error: true, record: false});
+          if (closed) notify('노트를 저장하지 못했어요. 다시 열어 수정해 주세요.', {error: true, record: false});
           return {ok: false, message: error?.message || '저장하지 못했어요.'};
         }
       },
