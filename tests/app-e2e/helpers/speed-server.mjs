@@ -5,6 +5,7 @@ export const SPEED_SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 export const SPEED_USER = {id: 'speed-user', email: 'qa@example.org', user_metadata: {display_name: '속도'}};
 export const SPEED_WS = {id: 'speed-ws', slug: 'speed', name: '웹2'};
 export const SPEED_DELAYS = {calendarEvents: 1200, calendarStatus: 800, tasks: 1000, edge: 300, rest: 250, auth: 100};
+import { realTables, selectRows, photoAnswer, cloudAnswer, cloudRows } from './speed-real-data.mjs';
 const DAY = 86400000;
 export const kstDay = (offset = 0) => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
 const at = (offset, hour) => new Date(Date.parse(kstDay(offset) + 'T00:00:00+09:00') + hour * 3600000).toISOString();
@@ -16,8 +17,11 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // 가로채기는 Playwright page.route가 아니라 CDP Fetch로 한다: page.route를 하나라도 걸면 Playwright가 브라우저 파일 캐시를 끈다.
 // 그러면 '평소 다시 켜기'(앱 파일이 캐시에 있음)를 잴 수 없다. Fetch는 Supabase 주소만 잡고 앱 파일 캐시는 그대로 둔다.
-export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside']} = {}) {
+export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false} = {}) {
+  // real: '운영과 비슷한' 자료 양과 사진·드라이브 연결까지(speed-real-data.mjs). 끄면 예전처럼 거의 빈 계정이다.
   const state = {counts: {}};
+  const tables = real ? realTables(SPEED_WS.id, SPEED_USER.id) : null;
+  const bodyOf = request => { try { return JSON.parse(request.postData || 'null'); } catch { return null; } };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Fetch.enable', {patterns: [{urlPattern: `${SPEED_SB}/*`, requestStage: 'Request'}]});
   const CORS = [{name: 'access-control-allow-origin', value: '*'}, {name: 'access-control-allow-headers', value: '*'}, {name: 'access-control-allow-methods', value: 'GET,POST,PATCH,DELETE,OPTIONS'}];
@@ -49,13 +53,19 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
       if (action === 'links') return ok({links: [], meeting_links: []});
       return ok({connected: true, authorized: true, needs_reconnect: false, pending_scope: 'all', completed_days: 8, tasks: SPEED_TASKS, lists: [{id: 'l1', title: '업무'}]});
     }
+    if (real && (path === '/functions/v1/onedrive-photos' || path === '/functions/v1/cloud-files')) {
+      const got = (path.endsWith('cloud-files') ? cloudAnswer : photoAnswer)(bodyOf(request), delays);
+      if (got) { await wait(got[0]); return ok(got[1]); }
+    }
     if (path.startsWith('/functions/v1/')) { await wait(delays.edge); return ok({}); }
+    if (real && path === '/rest/v1/rpc/app_cloud_list') { await wait(delays.cloudList); return ok(cloudRows(bodyOf(request))); }
     await wait(delays.rest);
     if (path === '/rest/v1/app_workspace_members') return ok([{workspace_id: SPEED_WS.id, user_id: SPEED_USER.id, role: 'owner', workspace: SPEED_WS}]);
     if (path === '/rest/v1/app_workspaces') return ok([SPEED_WS]);
     if (path === '/rest/v1/app_profiles') return ok([{user_id: SPEED_USER.id, display_name: '속도'}]);
     if (path === '/rest/v1/rpc/app_my_features') return ok(features);
     if (path.startsWith('/rest/v1/rpc/')) return ok(null);
+    if (real && path.startsWith('/rest/v1/') && method === 'GET') { const rows = selectRows(tables, path.slice(9), url.searchParams); if (rows) return ok(rows); }
     if (path.startsWith('/rest/v1/')) return ok([]);
     return ok({});
   });
