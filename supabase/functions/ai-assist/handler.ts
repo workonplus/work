@@ -3521,9 +3521,9 @@ async function runOrgNow(ctx: Ctx, input: OrgNowInput, deps: RadarDeps): Promise
 // AI를 못 쓰거나 답이 나쁘면 report는 null이고 reason·message에 까닭을 적는다 — 진행 그림·물음(규칙)은 그대로 보낸다. 서버는 사용량 숫자만 저장한다.
 // 하루 횟수: 화면이 만들기 전에 돌아보기 노트(metadata.review.runs = {day, n})에 적어 둔 오늘 횟수 합계로 센다(새 표 없음). 그 위에 모든 쓰임 하루 합계·월 한도가 있다.
 async function reviewRunsToday(ctx: Ctx, today: string): Promise<number> {
-  const rows = await readList(ctx, `app_notes?workspace_id=eq.${encodeURIComponent(ctx.workspaceId)}&kind=eq.note&metadata->review->runs->>day=eq.${today}&select=id,workspace_id,metadata&limit=50`);
+  const rows = await readList(ctx, `app_notes?workspace_id=eq.${encodeURIComponent(ctx.workspaceId)}&kind=eq.note&metadata->review->runs->>day=eq.${today}&select=id,workspace_id,runs:metadata->review->runs&limit=50`);
   return rows.filter((r) => String(r.workspace_id).toLowerCase() === ctx.workspaceId).reduce((sum, r) => {
-    const runs = ((r.metadata as Record<string, unknown> | null)?.review as Record<string, unknown> | undefined)?.runs as Record<string, unknown> | undefined;
+    const runs = r.runs as Record<string, unknown> | null;
     return sum + (runs?.day === today ? tokenCount(runs.n) : 0);
   }, 0);
 }

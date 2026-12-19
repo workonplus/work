@@ -171,7 +171,7 @@ function harness({openai=null,usage=[],env={},notes=[],broken=[]}={}){
     const table=url.pathname.replace('/rest/v1/','');calls.rest.push({table,method,query:decodeURIComponent(url.search)});
     if(broken.includes(table))return respond({},500);
     const rows=db[table];assert.ok(rows,'unexpected table '+table);
-    if(method==='GET')return respond(rows.filter(r=>visible(table,r,uid)&&matches(r,url)));
+    if(method==='GET')return respond(rows.filter(r=>visible(table,r,uid)&&matches(r,url)).map(r=>/runs:/.test(url.searchParams.get('select')||'')?{id:r.id,workspace_id:r.workspace_id,runs:r.metadata.review.runs}:r));
     if(method==='POST'&&/^app_ai_/.test(table)){rows.push(JSON.parse(init.body));return respond('',201);}
     throw new Error('unexpected write '+method+' '+table);
   };
