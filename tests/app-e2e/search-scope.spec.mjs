@@ -28,8 +28,8 @@ for (const width of [1280, 412]) test(`${width}: 주간 보고도 같은 자리 
   await expect.poll(painted).toBe(true);
   // 찾는 동안 화면이 다시 그려져도(늦게 온 자료) 칠이 남는다: 주 제목 글자 마디를 같은 글의 새 마디로 바꾼다.
   await page.evaluate(() => { const p = [...document.querySelectorAll('#journalRoot [data-journal-weekly-title]')].at(-1); p.replaceChildren(...[...p.childNodes].map(n => n.cloneNode(true))); });
-  await expect.poll(() => page.evaluate(() => [...window.CSS.highlights.get('kptu-find')].some(r => r.toString() === '월' && r.startContainer.parentElement?.closest('[data-journal-weekly-title]')))).toBe(true);
-  expect(await painted()).toBe(true);
+  // 다시 칠하기는 다음 그림 틀이라 그 한 틀 사이는 비어 있을 수 있다 — 한 번 읽지 않고, 새 제목까지 모두 칠한 상태가 되는지 본다.
+  await expect.poll(() => page.evaluate(() => { const r = [...window.CSS.highlights.get('kptu-find')]; return r.every(x => x.toString() === '월') && r.some(x => x.startContainer.isConnected && x.startContainer.parentElement?.closest('[data-journal-weekly-title]')); })).toBe(true);
   await expect(page.locator('#journalRoot [data-journal-weekly-title]')).toHaveText(before);
   // 범위 글자: PC 틀 맨 위 칸(폭이 정해진 칸)만. 폰 틀 머리 줄 칸은 폭이 글자를 따라가 안내글·돋보기 이름이 범위를 말한다(칸 크기 그대로 — Q3).
   const tag = find.locator('xpath=..').locator('.gs-scope-tag');
