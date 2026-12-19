@@ -7,13 +7,8 @@ import {alike, cleanText, codeKey, cutText, parseSeasons, stableNoteId} from './
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const LAYERS_MAX = 12, OUTFIT_ROWS_MAX = 100, OUTFIT_NAME_MAX = 60, WHY_MAX = 300, SLOT_MAX = 5;
-// 그리는 차례(아래 → 위). 층 칩·목록은 거꾸로(겉옷부터) 보인다.
+// 겹쳐 그리는 차례(아래 → 위).
 export const LAYERS = Object.freeze(['bottom', 'top_in', 'top_out', 'outer', 'shoes', 'acc']);
-export const CHIP_LAYERS = Object.freeze(['outer', 'top_out', 'top_in', 'bottom', 'shoes', 'acc']);
-const LAYER_NAMES = {outer: '겉옷', top_out: '바깥 상의', top_in: '안쪽 상의', bottom: '하의', shoes: '신발', acc: '소품'};
-// 상의가 한 벌뿐이면 안·밖을 말하지 않는다.
-export const layerName = (layer, rows) => (/^top_/.test(layer) && rows.filter(r => /^top_/.test(r.layer)).length < 2 ? '상의' : LAYER_NAMES[layer]);
-const groupOf = layer => (/^top_/.test(layer) ? 'top' : layer);
 
 // ---------- 폴더 ----------
 export const outfitFolders = (rootId, folders = []) => (folders || []).filter(f => f.parent_id === rootId && f.name === OUTFIT_FOLDER);
@@ -33,36 +28,28 @@ export function cleanOutfit(list) {
 function number(rows) { const n = new Map(); return rows.map(r => { const at = n.get(r.layer) || 0; n.set(r.layer, at + 1); return {...r, order: at}; }); }
 export const outfitOf = note => cleanOutfit(note?.metadata?.wardrobe?.outfit);
 export const entry = (noteId, layer) => ({note_id: noteId, layer, order: 99, dx: 0, dy: 0, hidden: false, tuck: false});
-const KIND_LAYER = {outer: 'outer', bottom: 'bottom', shoes: 'shoes', top: 'top_in'};
-export const layerFor = kindName => KIND_LAYER[shapeOf(kindName)] || 'acc';
-// 옷 더하기: 상의 첫 벌은 안쪽, 다음 벌부터 바깥. 이미 있는 옷·상한이면 그대로.
-export function addCloth(rows, noteId, kindName) {
-  if (rows.length >= LAYERS_MAX || rows.some(r => r.note_id === noteId)) return rows;
-  let layer = layerFor(kindName); if (layer === 'top_in' && rows.some(r => r.layer === 'top_in')) layer = 'top_out';
-  return cleanOutfit([...rows, entry(noteId, layer)]);
+// ---------- 옷 자리 다섯과 소품([바꿔 보기] 줄·펼친 코디가 같이 쓴다) ----------
+// 상의가 한 벌이면 층이 안쪽이든 바깥이든 '상의' 자리, 두 벌이면 바깥 = 상의·안쪽 = 안쪽 상의. 뺀 채(hidden)인 옷은 세지 않는다.
+export const SLOT_NAMES = Object.freeze({outer: '겉옷', top: '상의', inner: '안쪽 상의', bottom: '하의', shoes: '신발', acc: '소품'}), ACC_MAX = 4;
+export const CAN_EMPTY = Object.freeze(['outer', 'inner']);
+export function shownSlots(rows) {
+  const on = layer => rows.filter(r => r.layer === layer && !r.hidden).map(r => r.note_id), out = on('top_out'), ins = on('top_in');
+  return {outer: on('outer'), top: out.length ? out : ins.slice(-1), inner: out.length ? ins : ins.slice(0, -1), bottom: on('bottom'), shoes: on('shoes'), acc: on('acc')};
 }
-// 새 코디에서 누르기: 있으면 빼고, 없으면 더한다. 하의·신발은 한 벌, 상의·겉옷은 두 벌까지(넘으면 바깥 것을 바꿈).
-export function pickCloth(rows, noteId, kindName) {
-  if (rows.some(r => r.note_id === noteId)) return dropCloth(rows, noteId);
-  const group = groupOf(layerFor(kindName)), same = rows.filter(r => groupOf(r.layer) === group), max = {bottom: 1, shoes: 1, top: 2, outer: 2, acc: 4}[group];
-  return addCloth(same.length < max ? rows : dropCloth(rows, same.at(-1).note_id), noteId, kindName);
+// 한 자리의 옷 바꾸기(id = null이면 '없이'). 다른 자리는 그대로. 상의 두 자리 사이로 옮기면 앞 자리는 빈다. 소품은 누를 때마다 넣고 뺀다.
+export function setSlot(rows, slot, id) {
+  const was = x => rows.find(r => r.note_id === x), put = (x, layer, extra = {}) => ({...(was(x)?.layer === layer ? was(x) : entry(x, layer)), ...extra, hidden: false});
+  if (slot === 'acc') return was(id) && !was(id).hidden ? dropCloth(rows, id) : shownSlots(rows).acc.length >= ACC_MAX ? rows : cleanOutfit([...rows.filter(r => r.note_id !== id), put(id, 'acc')]);
+  if (slot !== 'top' && slot !== 'inner') return cleanOutfit([...rows.filter(r => r.layer !== slot && r.note_id !== id), ...(id ? [put(id, slot, slot === 'bottom' ? {tuck: rows.some(r => r.tuck)} : {})] : [])]);
+  const now = shownSlots(rows), at = {top: now.top.at(-1) || null, inner: now.inner.at(-1) || null};
+  if (slot === 'inner' && id && id === at.top) return rows;
+  if (slot === 'top' && id === at.inner) at.inner = null;
+  at[slot] = id;
+  return cleanOutfit([...rows.filter(r => !/^top_/.test(r.layer) && r.note_id !== id), ...(at.inner ? [put(at.inner, 'top_in')] : []), ...(at.top ? [put(at.top, at.inner ? 'top_out' : 'top_in')] : [])]);
 }
-export const sameGroup = (layer, kindName) => groupOf(layer) === groupOf(layerFor(kindName));
-// 바꾸기: 층·차례·넣어 입기는 그대로, 옷만. 뺀 채였으면 다시 입는다.
-export const swapCloth = (rows, from, to) => (rows.some(r => r.note_id === to) ? rows : rows.map(r => r.note_id === from ? {...r, note_id: to, dx: 0, dy: 0, hidden: false} : r));
+// 입은 옷이 같은 코디인가(차례·맞춘 자리·뺀 옷은 보지 않음).
+export const sameLook = (a, b) => { const ids = rows => rows.filter(r => !r.hidden).map(r => r.note_id).sort().join(); return ids(a) === ids(b); };
 export const dropCloth = (rows, id) => cleanOutfit(rows.filter(r => r.note_id !== id));
-export const toggleHidden = (rows, id) => rows.map(r => r.note_id === id ? {...r, hidden: !r.hidden} : r);
-export const toggleTuck = rows => { const on = rows.some(r => r.tuck); return rows.map(r => r.layer === 'bottom' ? {...r, tuck: !on} : r); };
-// 칩 줄 차례(겉옷부터, 같은 층은 바깥 것부터)와, 바로 안쪽에 같은 묶음 옷이 있어 ⇅를 둘 자리.
-export function chipRows(rows) {
-  const list = CHIP_LAYERS.flatMap(layer => rows.filter(r => r.layer === layer).reverse());
-  return list.map((r, i) => ({...r, swap: ['top', 'outer'].includes(groupOf(r.layer)) && !!list[i + 1] && groupOf(list[i + 1].layer) === groupOf(r.layer) ? list[i + 1].note_id : null}));
-}
-// ⇅: 두 옷의 자리(층·차례)만 맞바꾼다.
-export function swapOrder(rows, a, b) {
-  const x = rows.find(r => r.note_id === a), y = rows.find(r => r.note_id === b); if (!x || !y) return rows;
-  return cleanOutfit(rows.map(r => r === x ? {...x, layer: y.layer, order: y.order} : r === y ? {...y, layer: x.layer, order: x.order} : r));
-}
 // 그릴 옷(뺀 것 제외, 아래 → 위). 넣어 입기면 하의를 가장 안쪽 상의 바로 위에.
 export function drawOrder(rows) {
   const shown = rows.filter(r => !r.hidden), low = shown.filter(r => r.layer === 'bottom'), rest = shown.filter(r => r.layer !== 'bottom');
@@ -70,14 +57,35 @@ export function drawOrder(rows) {
   return top < 0 ? [...low, ...rest] : [...rest.slice(0, top + 1), ...low, ...rest.slice(top + 1)];
 }
 
+// ---------- 펼친 코디(300 × 300 칸) ----------
+// 옷마다 놓을 네모 [x, y, 폭, 높이, 가로 붙임(0 왼쪽 ~ 1 오른쪽), 세로 붙임]. 겉옷이 있을 때 / 상의 두 벌 / 상의 한 벌.
+export const FLAT = 300;
+const REST = {shoes: [14, 222, 122, 68, 0, 1]}, FLAT_SPOTS = {
+  outer: {...REST, inner: [146, 4, 146, 124, .6, 0], top: [134, 24, 158, 132, .5, 0], outer: [6, 8, 152, 172, 0, 0], bottom: [164, 148, 128, 146, .6, 0]},
+  two: {...REST, inner: [6, 8, 150, 156, 0, 0], top: [118, 14, 174, 148, 1, 0], bottom: [150, 146, 142, 148, .5, 0]},
+  one: {...REST, top: [16, 8, 190, 166, 0, 0], bottom: [158, 126, 136, 168, .6, 0]},
+}, FLAT_ORDER = ['inner', 'top', 'outer', 'bottom', 'shoes', 'acc'];
+/**
+ * items = [{id, slot, box(그림 안에서 옷이 있는 자리)}] → 그리는 차례(뒤 → 앞)대로 [{id, left, top, width, height}](그림 칸 전체의 자리).
+ * 그림 속 여백이 달라도 옷이 있는 자리로 크기를 맞춘다. 한 자리에 두 벌이면 안쪽 것이 뒤로 조금 비껴 보인다.
+ */
+export function flatPlaces(items) {
+  const has = slot => items.some(x => x.slot === slot), spots = FLAT_SPOTS[has('outer') ? 'outer' : has('inner') ? 'two' : 'one'];
+  return FLAT_ORDER.flatMap(slot => {
+    const list = items.filter(x => x.slot === slot), n = list.length;
+    return list.map(({id, box}, i) => {
+      const b = box && box.w > 0 && box.h > 0 ? box : FULL, shape = b.w * (b.ratio || 1) / b.h, back = slot === 'acc' ? 0 : n - 1 - i;
+      const [x, y, w, h, ax, ay] = slot === 'acc' ? [14 + i * 136 / n, 178, Math.min(44, 132 / n), 42, 0, .5] : spots[slot];
+      const wide = Math.min(w, h * shape), high = wide / shape, full = {width: wide / b.w, height: high / b.h};
+      return {id, left: x + (w - wide) * ax + back * 10 - b.x * full.width, top: y + (h - high) * ay - back * 4 - b.y * full.height, ...full};
+    });
+  });
+}
+
 // ---------- 몸과 옷 자리(무대 180 × 250 단위) ----------
+// 아래 겹치기 계산(placeGarment·fitInside)은 '입은 그림'(설계 wardrobe-outfit.md 5절)에서 다시 쓴다. 지금 화면은 펼친 코디만 그린다.
 export const STAGE = Object.freeze({w: 180, h: 250});
 const CM = 1.27, MID = STAGE.w / 2;
-// 중립 윤곽 하나(눌러 보는 가상 사이트에서 승인된 모양, 사람 사진·이름 없음).
-export const BODY = Object.freeze({head: {x: 90, y: 26, r: 13}, neck: {x: 85, y: 36, w: 10, h: 8},
-  // 몸통·팔과 다리를 따로 그려, 옷이 입혀진 곳은 숨긴다(옷 밖으로 윤곽이 비치지 않게).
-  torso: 'M70 46 Q90 40 110 46 L114 60 L118 122 L112 124 L108 70 L108 112 L111 136 L69 136 L72 112 L72 70 L68 124 L62 122 L66 60Z',
-  legs: 'M69 136 L111 136 L100 236 L92 236 L90 148 L88 236 L80 236Z'});
 // 종류 아이콘(note-wardrobe-model.mjs SHAPE_PATHS, 24칸)에서 옷이 차지하는 자리.
 // [x, y, 폭, 높이, 그림 가로/세로] — 바지·겉옷은 몸에 맞게 조금 좁히고, 신발은 한 짝 그림 둘을 나란히 둔다(48 × 24칸).
 const ICON_BOX = {top: [3, 3, 18, 18, .88], outer: [3, 3, 18, 18, .88], bottom: [5, 3, 14, 18, .6], shoes: [1.5, 9, 21, 11, 2], acc: [4, 3, 16, 17, 1], hanger: [3, 4, 18, 13, 1]};
