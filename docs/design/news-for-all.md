@@ -278,3 +278,15 @@ select date_trunc('day', created_at) d, count(*) from public.app_news_items
 ### 14-3. 결정이 필요한 것
 
 - 없음(사용자 결정 2 나). `app_now_details`는 사람별로 확인됨(13-1).
+
+## 15. C1 옛 표 비우기 (2026-12-20, 요청 #3646 'DB 용량 정리')
+
+옛 표(`app_news_items`·`app_outside_posts`·`app_outside_sentences`)는 공용 표와 같은 글이 한 벌 더 있는 것이라 비운다. 표는 지우지 않고 비우기만 한다(정책·권한·칸 그대로 — 이전 Edge로 되돌려도 깨지지 않게).
+
+| 순서 | 내용 | 줄어드는 양(어림) | 앞 조건 |
+| --- | --- | --- | --- |
+| ① 옛 문장 | `20261220010000_outside_old_sentences_empty`: `app_outside_sentences` 비우기. 아무도 읽지 않고 새 글 문장만 적히는 표라 Edge·화면 고침 없이 먼저 한다 | 14MB | 없음 |
+| ② 읽기·쓰기 옮기기 | 화면·폰 알림·홈 고르기·수집기가 옛 표를 읽지도 쓰지도 않게 | — | 없음 |
+| ③ 옛 글 비우기 | 사람이 남긴 것(별표·숨김·읽음·반응·자세히·밑줄·메모의 옛 id)이 모두 공용 쪽에 있는지 SQL이 확인한 뒤 `app_news_items`·`app_outside_posts`·옛 본문 블록 `app_feed_bodies`를 비우기 | 16MB + 옛 본문 | ②의 Pages·Edge 배포 뒤 |
+
+공통: `truncate`라 SQL Editor(폰 경로 C) 전용이고 자동 백업 사본을 만들지 않는다(공용 표가 사본). 되돌리기는 공용 표에서 다시 채운다.
