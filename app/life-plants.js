@@ -25,7 +25,7 @@ import {openPhotoView} from './photo-view.js';
 import {createBackLayer, createSelectMode} from './select-mode.js';
 import {bindSelectKeys, bindEscClear} from './select-keys.js';
 import {bindMarquee} from './marquee-select.js';
-import {sbActHtml, sbAllHtml, sbCloseHtml} from './select-bar-model.mjs';
+import {SB_ICON, sbActHtml, sbAllHtml, sbCloseHtml} from './select-bar-model.mjs';
 import {fitSelectBar, bindSelectBarMenu} from './select-bar.js';
 import {LONG_PRESS_MS, LONG_PRESS_MOVE} from './photo-longpress.js';
 import {rowDotsShown, mouseOnly, anyMouse} from './input-kind.mjs';
@@ -549,7 +549,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   function plantMenu(trigger, id, at = null) {
     const note = noteOf(id); if (!note || hidden(note)) return;
     const past = !!pastNow(note), seen = seenOf(note);
-    openRowMenu(trigger, {key: `plant:${id}`, label: noteLineTitle(note), at, row: cardEl(id), items: [{id: 'photo', label: firstPhoto(note) ? '사진 바꾸기' : '사진 넣기', icon: 'upload'}, ...(past ? [{id: 'past', label: '사유·날짜 수정', icon: 'edit'}, {id: 'back', label: '다시 기르기', icon: 'undo'}] : [...(seen ? [] : [{id: 'past', label: `${PAST}로`, icon: 'archive'}]), {id: 'group', label: seen ? `${MINE}로 옮기기` : `${SEEN}로 옮기기`, icon: 'move'}]), {id: 'delete', label: '삭제', last: true}],
+    openRowMenu(trigger, {key: `plant:${id}`, label: noteLineTitle(note), at, row: cardEl(id), items: [{id: 'photo', label: firstPhoto(note) ? '사진 바꾸기' : '사진 넣기', icon: SB_ICON.upload}, ...(past ? [{id: 'past', label: '사유·날짜 수정', icon: SB_ICON.edit}, {id: 'back', label: '다시 기르기', icon: SB_ICON.undo}] : [...(seen ? [] : [{id: 'past', label: `${PAST}로`, icon: SB_ICON.archive}]), {id: 'group', label: seen ? `${MINE}로 옮기기` : `${SEEN}로 옮기기`, icon: SB_ICON.move}]), {id: 'delete', label: '삭제', last: true}],
       run: act => { if (act === 'photo') askCover(id, trigger); else if (act === 'past') openSend([id], trigger); else if (act === 'back') void growAgain([id]); else if (act === 'group') void setSeen([id], !seen); else void remove([id]); }});
   }
   function recMenu(trigger, rowId, at = null) {

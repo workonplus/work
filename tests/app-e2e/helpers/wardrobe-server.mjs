@@ -48,7 +48,7 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
         if (q.get('kind') !== 'eq.note') return r.fallback();
         const or = q.get('or') || '', only = or.match(/folder_id\.in\.\(([^)]*)\)/)?.[1].split(','), many = (q.get('id') || '').match(/^in\.\((.*)\)$/)?.[1].split(',');
         const rows = s.notes.filter(n => (!only || only.includes(n.metadata?.folder_id)) && (many ? many.includes(n.id) : !id || n.id === id));
-        if ((q.get('select') || '').includes('folder_id:metadata')) return json(r, rows.map(n => ({ id: n.id, folder_id: n.metadata.folder_id || null, folder: n.metadata.folder || null })));
+        if ((q.get('select') || '').includes('folder_id:metadata')) return json(r, rows.map(n => ({ id: n.id, folder_id: n.metadata.folder_id || null, folder: n.metadata.folder || null, ...((q.get('select') || '').includes('props') ? { props: n.props } : {}) })));
         return json(r, rows);
       }
       const body = req.postDataJSON?.() || null;
