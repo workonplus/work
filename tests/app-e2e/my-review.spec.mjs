@@ -2,7 +2,7 @@
 // ① 돌아보기 노트를 열면 본문 위 '‹ 10월 1주 · 9/27–10/3 ›'·숫자·많이 나온 것·날마다 사진, 본문 아래 '더 쓸 거리 n'·'만듦'·[다시 만들기] — 노트 표시에서 바로(한 번에) 그린다.
 // ② 제안 × = 이번 주 그만 보기(노트 표시에만 더함, 본문·판 그대로) ③ ‹ = 지난주 노트를 만들어(사람 글 자리 포함) 연다 — 보낸 노트는 돌아보기 표시·폴더·일요일 시작 주.
 // ④ 홈 [하루] '지난주 돌아보기' 한 줄은 일·월요일만, 누르면 그 노트, × = 칸 끄기. 보통 노트에는 칸이 없다. 가짜 서버·가짜 자료만. 폰 412·PC 1280.
-// 2단계: 달 노트('10월 한 달')·[주|달] 전환·주 묶음 칩·'지금까지'(안 끝난 주·달)·끝난 뒤 처음 열면 굳힘·하루 기록 화면 [돌아보기]·줄기(흐름) 줄. 사람이 쓴 글은 다시 만들어도 그대로.
+// 2단계: [달] = 보고서 화면(review-report.spec.mjs)·'지금까지'(안 끝난 주)·끝난 뒤 처음 열면 굳힘·하루 기록 화면 [돌아보기]·줄기(흐름) 줄. 사람이 쓴 글은 다시 만들어도 그대로.
 import {test, expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
 import {chooseBasketKind, openForget} from './helpers/basket-kind.mjs';
@@ -206,98 +206,15 @@ for (const [name, size] of [['PC 1280', {width:1280, height:800}], ['폰 412', {
     });
 
     // ---------------------------------------------------------------------------------------------- 2단계
-    test('달 노트: 위 칸에 이름·[주|달]·지금까지·주 묶음 칩, 본문 맨 위 흐름 한 줄과 주 묶음 머리 — 처음부터 한 번에, 가로 넘침 없음', async ({page}) => {
-      const {errors} = await fixture(page);
-      const detail = await openNote(page, N_MONTH);
-      const top = detail.locator('[data-note-review]'), end = detail.locator('[data-note-review-end]');
-      await expect(top.locator('[data-mr-name]')).toHaveText('10월 한 달 · 10/1–10/31');
-      await expect(top.locator('[data-mr-unit="month"]')).toHaveAttribute('aria-pressed', 'true');
-      await expect(top.locator('[data-mr-unit="week"]')).toHaveAttribute('aria-pressed', 'false');
-      await expect(top.locator('[data-mr-live]')).toHaveText('지금까지');
-      await expect(top.locator('[data-mr-week]')).toHaveCount(5);
-      await expect(top.locator('[data-mr-week]').first()).toContainText('10/1~');
-      await expect(top.locator('[data-mr-go="1"]')).toBeDisabled(); // 이번 달이 끝
-      const read = detail.locator('[data-basket-read-text]');
-      await expect(read).toContainText('흐름');
-      await expect(read).toContainText('A사업 2번 · 10/2 중간 점검 → 10/5 마무리');
-      await expect(read).toContainText('10/1–10/3');
-      await expect(read).toContainText('이번 달에 내가 쓴 메모');
-      const [a, b, c] = [await box(top), await box(read), await box(end)];
-      expect(a.y + a.height).toBeLessThanOrEqual(b.y + 1);
-      expect(b.y + b.height).toBeLessThanOrEqual(c.y + 1);
-      expect(a.height).toBeLessThan(190);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-      const first = await top.innerHTML();
-      await page.waitForTimeout(400);
-      expect(await top.innerHTML()).toBe(first); // 열 때 자리 튐·나중 덮어쓰기 없음
-      // 하단바(폰)에 마지막 칸이 가리지 않는다
-      await end.scrollIntoViewIfNeeded();
-      const tabs = page.locator('.mobile-tabs');
-      if (await tabs.isVisible()) { const t = await box(tabs), e = await box(end); expect(e.y + e.height).toBeLessThanOrEqual(t.y + 1); }
-      expect(errors).toEqual([]);
-    });
-
-    test('[주|달] 전환: 주 → 달(안 끝난 달은 열 때마다 지금까지로 다시 맞춤) → 주(오늘이 든 주, 없으면 만듦) → ‹ 지난주(굳힌 노트 그대로)', async ({page}) => {
+    test('[달]: 그 주가 든 달의 보고서 화면이 열리고(노트를 새로 만들지 않음), 뒤로가기 한 번 = 보던 노트 화면', async ({page}) => {
       const {errors, seen} = await fixture(page);
-      const detail = await openNote(page, N_REV), top = detail.locator('[data-note-review]');
-      await top.locator('[data-mr-unit="month"]').click();
-      await expect.poll(() => seen.patches.filter(p => p.id === N_MONTH).length, {timeout:20000}).toBe(1);
+      const detail = await openNote(page, N_REV);
+      await detail.locator('[data-note-review] [data-mr-unit="month"]').click();
+      await expect.poll(() => page.evaluate(() => window.KPTURouter.current), {timeout:20000}).toBe('review');
+      await expect(page.locator('#reviewView [data-rr-name]')).toHaveText('2026년 10월');
       expect(seen.posts.length).toBe(0); // 이미 있는 달 노트를 쓴다
-      const month = seen.patches.find(p => p.id === N_MONTH).body;
-      expect(month.metadata.review).toMatchObject({kind:'month', from:'2026-10-01', to:'2026-10-31', final:false});
-      expect(month.raw_text).toContain('이번 달에 내가 쓴 메모');
-      expect(seen.reads.length).toBeLessThanOrEqual(2); // 달 읽기는 사업 기록을 한 번에(주 단위로 쪼개 읽지 않음)
-      expect(seen.reads.every(u => u.includes('effective_on=gte.2026-10-01') && u.includes('effective_on=lte.2026-10-31') && u.includes('limit=500'))).toBe(true);
-      await expect(top.locator('[data-mr-name]')).toHaveText('10월 한 달 · 10/1–10/31', {timeout:15000});
-      await expect(top.locator('[data-mr-live]')).toBeVisible();
-      await expect(detail.locator('[data-basket-read-text]')).toContainText('A사업 2번 · 10/2 착수 → 10/5 중간 점검');
-      // 달 → 주: 오늘(10/6)이 든 주 — 없으니 만든다
-      await top.locator('[data-mr-unit="week"]').click();
-      await expect.poll(() => seen.posts.length, {timeout:20000}).toBe(1);
-      expect(seen.posts[0].title).toBe('10월 2주 (10/4–10/10)');
-      expect(seen.posts[0].metadata.review.final).toBe(false);
-      await expect(top.locator('[data-mr-name]')).toHaveText('10월 2주 · 10/4–10/10', {timeout:15000});
-      await expect(top.locator('[data-mr-live]')).toBeVisible();
-      await expect(top.locator('[data-mr-go="1"]')).toBeDisabled();
-      // ‹ = 이미 굳힌 지난주 노트는 다시 만들지 않고 그대로 연다
-      const patches = seen.patches.length;
-      await top.locator('[data-mr-go="-1"]').click();
-      await expect(top.locator('[data-mr-name]')).toHaveText('10월 1주 · 9/27–10/3', {timeout:15000});
-      await expect(top.locator('[data-mr-live]')).toHaveCount(0);
-      expect(seen.patches.length).toBe(patches);
-      expect(errors).toEqual([]);
-    });
-
-    test('달의 주 칩 = 그 주 노트, ‹ ›로 달 이동, 뒤로가기는 한 번에 이전 화면', async ({page}) => {
-      const {errors, seen} = await fixture(page);
-      const detail = await openNote(page, N_MONTH), top = detail.locator('[data-note-review]');
-      await top.locator('[data-mr-week="2026-09-27"]').click();
-      await expect(top.locator('[data-mr-name]')).toHaveText('10월 1주 · 9/27–10/3', {timeout:15000});
-      await expect(top.locator('[data-mr-unit="week"]')).toHaveAttribute('aria-pressed', 'true');
-      await top.locator('[data-mr-unit="month"]').click();
-      await expect(top.locator('[data-mr-name]')).toHaveText('10월 한 달 · 10/1–10/31', {timeout:15000});
-      await top.locator('[data-mr-go="-1"]').click(); // 9월 한 달(9/1–9/30)
-      await expect.poll(() => seen.posts.length, {timeout:20000}).toBe(1);
-      expect(seen.posts[0].title).toBe('9월 한 달');
-      expect(seen.folderPosts.map(f => f.name)).toEqual(['돌아보기', '2026년', '9월']); // 돌아보기 › 2026년 › 9월
-      expect(seen.posts[0].metadata.review).toMatchObject({kind:'month', final:true}); // 끝난 달은 처음 만들 때 굳힘
-      await expect(top.locator('[data-mr-name]')).toHaveText('9월 한 달 · 9/1–9/30', {timeout:15000});
-      await expect(top.locator('[data-mr-live]')).toHaveCount(0);
-      await expect(top.locator('[data-mr-go="1"]')).toBeEnabled();
-      expect(errors).toEqual([]);
-    });
-
-    test('다시 만들기: 사람이 쓴 글은 그대로, 새 자료만 들어온다(달)', async ({page}) => {
-      const {errors, seen} = await fixture(page);
-      const detail = await openNote(page, N_MONTH);
-      await detail.locator('[data-note-review-end] [data-mr-again]').click();
-      await expect.poll(() => seen.patches.filter(p => p.id === N_MONTH).length, {timeout:20000}).toBe(1);
-      const p = seen.patches.find(x => x.id === N_MONTH);
-      expect(p.guard).toBe('eq.2026-10-06T00:12:00Z');
-      expect(p.body.raw_text).toContain('이번 달에 내가 쓴 메모');
-      expect(p.body.raw_text).toContain('A사업 2번'); // 새로 읽은 자료(가짜 서버의 사업 기록 2건)로 줄기가 바뀜
-      expect(p.body.metadata.review).toMatchObject({kind:'month', final:false});
-      await expect(detail.locator('[data-basket-read-text]')).toContainText('이번 달에 내가 쓴 메모', {timeout:15000});
+      await page.goBack();
+      await expect.poll(() => page.evaluate(() => window.KPTURouter.current)).toBe('basket');
       expect(errors).toEqual([]);
     });
 
@@ -339,8 +256,10 @@ for (const [name, size] of [['PC 1280', {width:1280, height:800}], ['폰 412', {
       await expect(page.locator('#homeView [data-home-review]')).toHaveCount(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
       await line.locator('[data-home-review-open]').click();
-      await expect.poll(() => page.evaluate(() => window.KPTURouter.current), {timeout:20000}).toBe('basket');
-      await expect(page.locator('[data-note-detail] [data-mr-name]')).toHaveText('9월 한 달 · 9/1–9/30', {timeout:15000});
+      await expect.poll(() => page.evaluate(() => window.KPTURouter.current), {timeout:20000}).toBe('review');
+      await expect(page.locator('#reviewView [data-rr-name]')).toHaveText('2026년 9월', {timeout:15000});
+      await page.goBack();
+      await expect.poll(() => page.evaluate(() => window.KPTURouter.current)).toBe('home');
       expect(errors).toEqual([]);
     });
 

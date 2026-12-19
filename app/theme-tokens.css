@@ -88,7 +88,7 @@
   --ds-text-head:15px;
   --ds-text-title:18px;--ds-text-row:13px;--ds-text-meta:12px;--ds-text-section:13px;
   --ds-text-button:13px;--ds-text-read:15px;
-  /* 돌아보기 보고서(요청 #4182, 시안 docs/design/approved/review-report.html): 혼자 읽는 한 장이라 글이 크다. 맨 위 제목·묶음 제목은 화면 칸 폭(cqw)을 따라 커진다. */
+  /* 돌아보기 보고서(요청 4182, 시안 docs/design/approved/review-report.html): 혼자 읽는 한 장이라 글이 크다. 맨 위 제목·묶음 제목은 화면 칸 폭(cqw)을 따라 커진다. */
   --ds-report-title:clamp(28px,7.4cqw,50px);--ds-report-h2:clamp(22px,5.6cqw,30px);--ds-report-h3:22px;--ds-report-quote:20px;--ds-report-lead:18px;--ds-report-body:16px;--ds-report-note:14px;--ds-report-small:13px;
   --ds-report-day-word:clamp(11px,2.9cqw,15px);
   /* MENU-폰막대(요청 4123번): 폰 하단바는 숨긴 메뉴 뺀 모든 메뉴(+[메뉴], 기본 8칸)라 412px에서 칸 폭 약 51px — 칸 이름 11px·그림 둘레 가로 8px로 '조직·사업'도 한 줄. */

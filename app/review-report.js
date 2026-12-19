@@ -1,4 +1,4 @@
-// 돌아보기 보고서 화면(?view=review, 요청 #4182, 확정 시안 docs/design/approved/review-report.html). #reviewView의 유일한 그리기 주인.
+// 돌아보기 보고서 화면(?view=review, 요청 4182, 확정 시안 docs/design/approved/review-report.html). #reviewView의 유일한 그리기 주인.
 // 들어오는 길: 홈 '지난달 돌아보기' 줄, 노트 '돌아보기' 폴더의 달 노트(basket-notes.js openReport), 한 주 노트의 [달], 이 화면의 ‹ ›. 뒤로가기 한 번 = 들어온 자리.
 // - 저장된 보고서는 노트 읽기 한 번으로 통째로 그린다(사진 칸은 크기를 먼저 잡고 그림만 나중에 채움).
 // - 처음 만드는 동안은 같은 차례·같은 크기의 자리를 잡아 두고, 다 받은 뒤 한 번에 바꾼다. 새로 쓰기는 [다시 만들기]뿐.
@@ -22,7 +22,7 @@ const root = document.querySelector('#reviewView [data-rr]');
 const st = {kind:'month', from:'', note:null, report:null, phase:'', run:0, pick:'', phone:false};
 
 // ---- 그리기(글자만, 서버를 기다리지 않음) ----
-const photo = (ref, cls, label, big = false) => `<button type="button" class="rr-ph ${cls}" data-rr-photo="${esc(ref)}"${big ? ' data-rr-big' : ''} aria-label="${esc(`${label || '사진'} 크게 보기`)}"></button>`;
+const photo = (ref, cls, label, big = false) => `<button type="button" class="icon-btn rr-ph${cls ? ` ${cls}` : ''}" data-rr-photo="${esc(ref)}"${big ? ' data-rr-big' : ''} aria-label="${esc(`${label || '사진'} 크게 보기`)}"></button>`;
 function navHtml(period) {
   const next = shiftReviewPeriod(period.kind, period.from, 1), unit = period.kind === 'month' ? '달' : '주';
   const name = period.kind === 'month' ? `${period.year}년 ${period.month}월` : period.name;
@@ -46,10 +46,10 @@ function lanesHtml(r, period) {
   const votes = l.votes.length ? `<div class="rr-votes">${l.votes.map(v => `<div class="rr-vote"><span>${esc(v.name)} 찬성률</span><b>${esc(v.rate)}%</b><div><i style="width:${Number(v.rate)}%"></i></div></div>`).join('')}</div>` : '';
   return `<section data-rr-lanes><h2>${esc(l.headline)}</h2><p class="rr-why">${esc(lanesNote(l, r.today))}</p><div class="rr-lanes"><div class="rr-key">${key}</div><ul>${rows}</ul></div>${votes}</section>`;
 }
-const sayHtml = (r, day) => { const v = r?.days[day]; return day ? `<b>${esc(dayName(day))}</b>${esc(v?.t || v?.w || '')}` : ''; };
+const sayHtml = (r, day) => { const v = r?.days[day]; return day ? `<b>${dayNo(day)}일 ${esc(dayName(day).split(' ')[1])}</b>${esc(v?.t || v?.w || '')}` : ''; };
 function calendarHtml(r, period) {
   const c = calendarCells(period, r, r.today);
-  const cells = c.days.map(d => `<button type="button" class="rr-day${d.ref ? ' has-ph' : ''}${d.mood ? ` is-${d.mood}` : ''}${d.future ? ' is-next' : ''}" data-rr-day="${d.day}" aria-pressed="${d.day === st.pick}" aria-label="${esc(`${dayName(d.day)}${d.word ? ' ' + d.word : ''}`)}">`
+  const cells = c.days.map(d => `<button type="button" class="icon-btn rr-day${d.ref ? ' has-ph' : ''}${d.mood ? ` is-${d.mood}` : ''}${d.future ? ' is-next' : ''}" data-rr-day="${d.day}" aria-pressed="${d.day === st.pick}" aria-label="${esc(`${dayName(d.day)}${d.word ? ' ' + d.word : ''}`)}">`
     + `${d.ref ? `<span class="rr-ph" data-rr-photo="${esc(d.ref)}"></span>` : ''}<b>${d.n}</b><span class="rr-word">${esc(d.word)}</span></button>`).join('');
   return `<section data-rr-calendar><h2>한 달을 한눈에</h2>${Object.keys(r.days).length ? '<p class="rr-why">날짜를 누르면 그날 이야기가 나옵니다.</p>' : ''}`
     + `<div class="rr-cal">${[...'일월화수목금토'].map(w => `<i aria-hidden="true">${w}</i>`).join('')}${'<span></span>'.repeat(c.lead)}${cells}</div>${Object.keys(r.days).length ? `<div class="rr-say" data-rr-say aria-live="polite">${sayHtml(r, st.pick)}</div>` : ''}</section>`;
@@ -61,7 +61,7 @@ function weeksHtml(r) {
     return `<article class="rr-week${pics ? '' : ' no-ph'}" data-rr-week="${w.from}">${pics}<div><small>${esc(weekRange(w))}</small>${w.title ? `<h3>${esc(w.title)}</h3>` : ''}${w.text.map(t => `<p>${esc(t)}</p>`).join('')}</div></article>`;
   }).join('')}</div>`;
 }
-const quotesHtml = r => (r.quotes.length ? `<section data-rr-quotes><h2>하루 기록에서 고른 ${native(r.quotes.length)} 마디</h2><ul class="rr-quotes">${r.quotes.map(q => `<li><time>${dayNo(q.day)}일</time><div><b>“${esc(q.text)}”</b>${q.note ? `<span>${esc(q.note)}</span>` : ''}</div></li>`).join('')}</ul></section>` : '');
+const quotesHtml = r => (r.quotes.length ? `<section data-rr-quotes><h2>하루 기록 속 ${native(r.quotes.length)} 마디</h2><ul class="rr-quotes">${r.quotes.map(q => `<li><time>${dayNo(q.day)}일</time><div><b>“${esc(q.text)}”</b>${q.note ? `<span>${esc(q.note)}</span>` : ''}</div></li>`).join('')}</ul></section>` : '');
 function foodsHtml(r) {
   const list = r.foods.filter(f => !f.ref.startsWith('ph:') || st.phone); // 폰 사진첩 사진은 폰 앱에서만 그릴 수 있다
   return list.length ? `<section data-rr-foods><h2>맛있었던 것</h2><div class="rr-foods">${list.map(f => `<figure>${photo(f.ref, '', f.name, true)}<figcaption>${dayNo(f.day)}일, ${esc(f.name)}</figcaption></figure>`).join('')}</div></section>` : '';

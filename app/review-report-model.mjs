@@ -1,4 +1,4 @@
-// 돌아보기 보고서(요청 #4182, 2026-12-19 확정, 기준 docs/design/approved/review-report.md·review-report.html)의 화면 없는 계산 한 곳.
+// 돌아보기 보고서(요청 4182, 2026-12-19 확정, 기준 docs/design/approved/review-report.md·review-report.html)의 화면 없는 계산 한 곳.
 // 저장 = 돌아보기 노트 행의 metadata.review.report(서버, 새 표·새 칸 없음). 노트 본문(doc·raw_text)은 같은 글을 찾기·내보내기에 쓰이게 담고,
 // 사용자가 노트에 덧붙인 글은 만든 글의 지문(review.blocks)에 없는 마디로 가려 그대로 지킨다(my-review-model.mjs nodeSig와 같은 지문).
 // 날짜·상태·찬성률은 서버 규칙이 준 것을 그대로 그린다. 이 파일은 자리 계산만 한다.
@@ -72,23 +72,27 @@ export function cleanReport(raw, period) {
 // 큰 자리(맨 위·주별)에는 글자 사진·화면 갈무리·영수증처럼 보이는 것을 쓰지 않는다. 달력 칸도 그런 것만 있는 날은 사진 대신 짧은 말로 둔다.
 export const WORDS_MAX = 40;
 export const bigOk = p => !!p && !p.shot && !p.paper && !(Number(p.words) > WORDS_MAX);
-// 작은 그림을 48×48로 줄여 센 값: white = 밝고 색 없는 점 비율, ink = 어둡고 색 없는 점 비율, flat = 이웃 점과 거의 같은 점 비율, tall = 세로/가로.
-// 영수증·문서 = 흰 바탕이 대부분 + 검은 글자 조금. 폰 화면 갈무리 = 아주 길쭉하고(폰 화면비) 평평한 면이 많음.
-export function looksPaper({white = 0, ink = 0, flat = 0, tall = 1} = {}) {
-  if (white >= 0.55 && ink >= 0.02 && flat >= 0.3) return true;
+// 작은 그림에서 점을 골라(섞지 않고 — 글자의 검은 점이 옅어지지 않게) 센 값: white = 밝고 색 없는 점 비율, flips = 이웃 점과 흰 바탕 ↔ 검은 글자로 바뀌는 비율,
+// flat = 옆 점과 거의 같은 비율, tall = 세로/가로. 영수증·문서·글자 그림 = 흰 바탕이 많고 글자로 자주 바뀐다(눈 덮인 풍경은 잘 바뀌지 않음).
+// 폰 화면 갈무리 = 폰 화면처럼 길쭉하고 평평한 면이 대부분.
+export function looksPaper({white = 0, flips = 0, flat = 0, tall = 1} = {}) {
+  if (white >= 0.45 && flips >= 0.03) return true;
   return tall >= 1.9 && tall <= 2.4 && flat >= 0.6;
 }
 export function pixelStats(data, w, h, natural = null) {
-  let white = 0, ink = 0, flat = 0;
-  const at = i => [data[i], data[i + 1], data[i + 2]], n = w * h;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = (y * w + x) * 4, [r, g, b] = at(i), max = Math.max(r, g, b), min = Math.min(r, g, b), gray = max - min < 28;
-    if (gray && min > 195) white++;
-    if (gray && max < 110) ink++;
-    const [r2, g2, b2] = x + 1 < w ? at(i + 4) : [r, g, b];
-    if (Math.abs(r - r2) + Math.abs(g - g2) + Math.abs(b - b2) < 10) flat++;
+  const n = w * h, kind = new Uint8Array(n);
+  let white = 0, flips = 0, flat = 0;
+  for (let i = 0; i < n; i++) {
+    const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], max = Math.max(r, g, b), min = Math.min(r, g, b);
+    kind[i] = max - min >= 32 ? 0 : min > 195 ? 1 : max < 120 ? 2 : 0;
+    if (kind[i] === 1) white++;
   }
-  return {white:white / n, ink:ink / n, flat:flat / n, tall:natural ? natural.h / natural.w : h / w};
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, right = x + 1 < w ? i + 1 : i, down = y + 1 < h ? i + w : i;
+    if (kind[i] && ((kind[right] && kind[right] !== kind[i]) || (kind[down] && kind[down] !== kind[i]))) flips++;
+    if (Math.abs(data[i * 4] - data[right * 4]) + Math.abs(data[i * 4 + 1] - data[right * 4 + 1]) + Math.abs(data[i * 4 + 2] - data[right * 4 + 2]) < 10) flat++;
+  }
+  return {white:white / n, flips:flips / n, flat:flat / n, tall:natural ? natural.h / natural.w : h / w};
 }
 const score = (p, moods) => (p.starred ? 4 : 0) + (p.cap ? 2 : 0) + (moods[p.day] === 'good' ? 2 : 0) - (p.meal ? 3 : 0);
 export function pickPhotos({items, weeks, moods = {}}) {

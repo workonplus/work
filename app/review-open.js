@@ -1,4 +1,4 @@
-// 돌아보기 보고서(?view=review)로 들어가고 나오는 길 한 곳(요청 #4182). 부르는 화면은 기간만 남기고, 화면이 읽어 연다.
+// 돌아보기 보고서(?view=review)로 들어가고 나오는 길 한 곳(요청 4182). 부르는 화면은 기간만 남기고, 화면이 읽어 연다.
 // 뒤로가기 한 번 = 부른 화면 그 자리(source-open.js openOnScreen). 기기 저장 없음 — 이 탭 메모리에 한 번 쓰고 지운다.
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const scope = rt => { const c = rt?.context?.read?.() || {}; return `${c.user?.id || ''}:${c.workspace?.id || ''}`; };

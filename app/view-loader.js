@@ -54,7 +54,7 @@ const routeStyles={
   files:['./od-link.css','./folder-tree.css','./source-chips.css','./folder-dest-sheet.css','./files.css','./row-swipe.css','./folder-look.css','./marquee-select.css','./ui-standard.css'],
   updates:['./release-notes.css','./update-news.css','./small-form-modal.css','./ui-standard.css'],
   whatsnew:['./update-news.css','./ui-standard.css'],
-  review:['./review-report.css','./ed-doc.css','./ui-standard.css'],
+  review:['./review-report.css','./folder-tree.css','./folder-look.css','./basket-picker.css','./ed-doc.css','./ui-standard.css'],
   feedback:['./feedback.css','./ui-standard.css'],
   signups:['./signups.css','./ui-standard.css'],
   // BLOG ③: 운영자 [블로그](?view=blog). 올리기 고르기·설정 창은 small-form-modal.css.
@@ -228,7 +228,7 @@ async function files(){ await screen('./files.js','__KPTU_FILES_READY__'); retur
 async function updates(){ await module('./release-notes-ui.js'); return {ok:true} }
 // UPDATE-운영자전용기록업데이트소식 PR3: [업데이트 소식](?view=whatsnew, 계정 메뉴 — 모든 이용자). 열 때만 불러온다(모듈이 #whatsnewView를 만든다).
 async function whatsnew(){ await screen('./update-news-ui.js','__KPTU_WHATSNEW_READY__'); return {ok:true} }
-// 돌아보기 보고서(요청 #4182): ?view=review. 메뉴에 없고 홈 줄·노트 '돌아보기' 폴더·한 주 노트에서 연다. 열 때만 불러온다(모듈이 #reviewView를 만든다).
+// 돌아보기 보고서(요청 4182): ?view=review. 메뉴에 없고 홈 줄·노트 '돌아보기' 폴더·한 주 노트에서 연다. 열 때만 불러온다(모듈이 #reviewView를 만든다).
 async function review(){ await screen('./review-report.js','__KPTU_REVIEW_READY__'); return {ok:true} }
 // FEEDBACK-의견보내기 PR5: 운영자 '받은 의견'(?view=feedback, 운영자 계정 메뉴). 열 때만 불러온다(모듈이 #feedbackView를 만든다, 읽기는 서버가 운영자만).
 async function feedback(){ await screen('./feedback-inbox.js','__KPTU_FEEDBACK_READY__'); return {ok:true} }

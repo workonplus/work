@@ -1,4 +1,4 @@
-// 돌아보기 보고서(요청 #4182)의 읽기·만들기·저장 한 곳. 화면은 review-report.js, 계산은 review-report-model.mjs.
+// 돌아보기 보고서(요청 4182)의 읽기·만들기·저장 한 곳. 화면은 review-report.js, 계산은 review-report-model.mjs.
 // - 저장은 돌아보기 노트 행(app_notes kind note, 소유자 RLS)의 metadata.review.report와 본문. 새 표·새 칸·기기 저장 없음.
 // - 글과 진행 그림은 서버 ai-assist(review_report)가 기록을 직접 읽어 만든다. 화면은 서버가 못 읽는 구글 일정만 보낸다(반복·남의 구독 일정은 보내지 않음).
 // - 사진은 하루 기록에 넣은 사진을 먼저, 그날 사진이 없으면 별표한 사진. 식사 사진·경기는 지금 있는 자료(꾸준히·아스날)에서 읽는다.
@@ -80,12 +80,12 @@ async function readMatches(rt) {
   return loadArsenalMatches();
 }
 // 날마다 앞의 두 장을 작은 그림으로 받아(달력 칸이 어차피 쓸 그림, 같은 주소는 한 번만) 종이·화면 갈무리처럼 보이는지 본다. 못 보면 판단하지 않는다.
-const LOOK_PER_DAY = 2, LOOK_MAX = 48, LOOK_LANES = 4, LOOK_EDGE = 48, LOOK_MS = 8000;
+const LOOK_PER_DAY = 2, LOOK_MAX = 48, LOOK_LANES = 4, LOOK_EDGE = 128, LOOK_MS = 8000;
 async function lookPaper(url) {
   const img = new Image(); img.decoding = 'async'; img.src = url;
   await Promise.race([img.decode(), new Promise((_, no) => setTimeout(no, LOOK_MS))]);
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = LOOK_EDGE;
-  const g = canvas.getContext('2d', {willReadFrequently:true}); g.drawImage(img, 0, 0, LOOK_EDGE, LOOK_EDGE);
+  const g = canvas.getContext('2d', {willReadFrequently:true}); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, LOOK_EDGE, LOOK_EDGE);
   return looksPaper(pixelStats(g.getImageData(0, 0, LOOK_EDGE, LOOK_EDGE).data, LOOK_EDGE, LOOK_EDGE, {w:img.naturalWidth || 1, h:img.naturalHeight || 1}));
 }
 async function markPaper(photos, rt) {

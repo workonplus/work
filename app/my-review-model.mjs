@@ -1,6 +1,6 @@
-// MY-주간월간정리 1단계(요청 #4182, 설계 docs/design/my-week-month.md, 사용자 결정 2026-12-12 "8절 추천대로"):
+// MY-주간월간정리 1단계(요청 4182, 설계 docs/design/my-week-month.md, 사용자 결정 2026-12-12 "8절 추천대로"):
 // 나의 한 주 '돌아보기' — 노트 자동 폴더 '돌아보기' › 연 › 월 아래 주 노트 하나. 규칙만(AI 없음), 열 때 만든다(서버 예약 없음).
-// 2단계(요청 #4182 이어서, 설계 docs/design/my-week-month.md 9절): 아직 안 끝난 주('지금까지') · 줄기(같은 사업·조직·회의 이름이 두 번 이상 나온 것을 한 줄로).
+// 2단계(요청 4182 이어서, 설계 docs/design/my-week-month.md 9절): 아직 안 끝난 주('지금까지') · 줄기(같은 사업·조직·회의 이름이 두 번 이상 나온 것을 한 줄로).
 // 달 돌아보기는 2026-12-19부터 노트 나열이 아니라 보고서 화면이다(review-report.js). 이 파일의 달 계산(reviewMonth)은 그 화면이 쓴다.
 // 이 파일은 순수 함수만 둔다(화면·서버 없음, Node 시험이 돈다).
 //   주 계산(일요일 시작, 이름 '12월 2주'), 재료 → 날짜별 타임라인, 타임라인 → 노트 본문(ed1), 다시 만들기 때 사람이 쓴 글 지키기,
@@ -307,7 +307,7 @@ export function reviewOf(note) {
 }
 export const isReviewNote = note => !!reviewOf(note);
 // 노트 하나가 보고서 화면(review-report.js)으로 열릴 것인가: 달 노트. 한 주 노트는 아직 노트 화면.
-export const isReportNote = note => reviewOf(note)?.kind === 'month';
+export const isReviewReport = note => reviewOf(note)?.kind === 'month';
 // 화면이 보일 제안(그만 보기 뺌).
 export const shownSuggests = meta => (meta?.suggest || []).filter(s => !(meta.dismissed || []).includes(s.key));
 

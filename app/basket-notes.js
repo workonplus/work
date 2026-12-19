@@ -143,8 +143,8 @@ import { memoRowHtml, bindMemoLines } from './memo-lines.js'; // MML1: 메모 �
 import { paintRelated } from './note-related.js'; // S69-98 NOTE-에버노트 ⑦ 관련 노트
 import { requestLibraryDocument } from './basket-library-send.js';
 import { sourceLine, sourceSlot, findSummaryFolder } from './summary-note-model.mjs';
-import { openReview, keepsPlain, dropPlain } from './review-open.js'; // 달 돌아보기 노트는 보고서 화면으로(요청 #4182)
-import { isReportNote } from './my-review-model.mjs';
+import { openReview, keepsPlain, dropPlain } from './review-open.js'; // 달 돌아보기 노트는 보고서 화면으로(요청 4182)
+import { isReviewReport } from './my-review-model.mjs';
 import { mountReview } from './my-review-panel.js'; // MY-주간월간정리 1단계: 돌아보기 노트 위·아래 작은 칸(노트 표시 metadata.review에서 바로 그림)
 import { noteLinkId, noteLinkHref } from './note-link-model.mjs'; // S69-98 NOTE-에버노트 ⑧ 노트 연결
 import { listedNotes, childrenOf, pathOf, canAddSubnote, subtreeIds, newSubnote, subnoteErrorText, subsFor, canNestUnder, parentIdOf, placeSubnotes, subnoteIdsIn, removedSubnotes, isReportNote, endOrder } from './note-subnote-model.mjs'; // NOTE-하위노트: 상위 노트 칸(parent_note_id)을 읽는 계산
@@ -446,7 +446,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   // 달 돌아보기 노트를 누르면 보고서 화면(뒤로가기 한 번 = 이 목록). 보고서의 [노트로 보기]로 온 때만 노트 그대로 연다.
   function openReportOf(id) {
-    const note = notes.find(n => n.id === id); if (!note || keepsPlain(id, rt) || !isReportNote(note)) return false;
+    const note = notes.find(n => n.id === id); if (!note || keepsPlain(id, rt) || !isReviewReport(note)) return false;
     void openReview(note.metadata.review.kind, note.metadata.review.from, rt); return true;
   }
   // 찾는 중 맞은 생활 노트(옷): 노트 줄들 뒤에 '생활' 표시 줄로. 누르면 생활 화면이 그 한 벌을 연다(노트에서 열거나 고르지 않음).
@@ -2204,7 +2204,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 뒤로가기(겹 닫기)는 라우터가 그 자리에서 답을 받아야 해서 브라우저 기본 확인창을 그대로 쓴다(S48-28 예외).
   const confirmLeave = text => window.confirm(text); // 뒤로가기 두 길(겹 닫기·노트 닫기)이 같은 한 곳으로 묻는다
   function close({focus = true, force = false, fromBack = false} = {}) {
-    dropPlain();
+    if (selected) dropPlain(); // 닫은 뒤 다시 누르면 보고서로
     if (!selected) return true;
     if (!force) { const text = closeText(); if (text && !confirmLeave(text)) return false; }
     noteComments.detach(); // 쓰던 메모는 이 화면 메모리에 남아 같은 노트를 다시 열면 그대로 보인다(묻지 않음).
