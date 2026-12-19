@@ -8,7 +8,7 @@
 -- expect: table MB = 기록
 -- expect: database size MB = 기록
 -- expect: policies and grants hash = 기록
-select 'new migration absent' as item, case when not exists (select 1 from supabase_migrations.schema_migrations where version = '20261220013000') then '예' else '아니오' end as value
+select 'new migration absent' as item, case when not exists (select 1 from supabase_migrations.schema_migrations where version = '20261220014500') then '예' else '아니오' end as value
 union all select 'shared tables recorded', case when (select count(*) from supabase_migrations.schema_migrations where version = '20261115150000' and name = 'outside_for_all') = 1 then '예' else '아니오' end
 union all select 'no foreign key to table', case when not exists (select 1 from pg_constraint c where c.contype = 'f' and c.confrelid = 'public.app_outside_sentences'::regclass) then '예' else '아니오' end
 union all select 'rows without shared copy', (select count(*)
