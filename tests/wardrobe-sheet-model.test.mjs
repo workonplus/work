@@ -25,6 +25,14 @@ test('시트 줄 읽기: 제목 차례가 바뀌거나 열이 빠지거나 모�
   const none = m.readItems([['제품명'], ['가상 옷']]); assert.equal(none.ready, false); assert.deepEqual(none.items, []);
   assert.deepEqual(m.readItems([]).items, []);
 });
+test('그림 폴더의 입은 그림·기준 몸: 새 옷이나 옷 그림이 되지 않고 그 코드의 옷에만 이어지며, 파일이 빠지면 이음도 빠진다', () => {
+  const id = c => `wornFile${c.repeat(20)}`, wear = {id: id('W'), name: 'K-01-w.png', time: '2026-12-02T00:00:00Z', w: 1000, h: 1500}, body = {id: id('B'), name: 'BODY-01.png', time: '2026-12-01T00:00:00Z'}, pics = [body, wear, {id: id('X'), name: 'Z-09-w.png'}, {id: id('O'), name: 'K-01_OLD.png'}, {id: PIC, name: 'K-01.png'}];
+  const got = m.readItems([HEAD, line(KNIT), line({'코드': 'K-02', '제품명': '가상 셔츠'})], pics); assert.deepEqual(got.items.map(i => [i.code, i.pic, i.wear, i.body]), [['K-01', PIC, wear.id, body.id], ['K-02', null, null, null]]); assert.equal(m.planItems(got.items).fresh.length, 2);
+  for (const ref of ['K-01-w.png', `https://drive.google.com/file/d/${wear.id}/view`, 'BODY-01.png', body.id]) for (const cell of ['그림', '사진']) { const i = one({...KNIT, [cell]: ref}, null, pics); assert.deepEqual([i.pic, i.photo], [PIC, null], cell + ref); }
+  const first = m.mergeItem(null, got.items[0], null, place(TOP)); assert.deepEqual([first.sheet.pic, first.sheet.wear, first.sheet.body], [PIC, wear.id, body.id]);
+  const note = {title: first.title, props: first.props, metadata: {wardrobe: {sheet: first.sheet}}}; assert.equal(m.sheetFile(note, 'wear'), wear.id); assert.equal(m.mergeItem(note, got.items[0], place(TOP), place(TOP)).same, true);
+  const less = m.mergeItem(note, one(KNIT, null, [{...wear, name: 'K-01-w_OLD.png'}, body]), place(TOP), place(TOP)); assert.deepEqual([less.changed, less.sheet.pic, less.sheet.wear, less.sheet.body], [true, PIC, undefined, undefined]);
+});
 test('시트 줄 읽기: 빈칸·모르는 핏·숫자 아닌 실측·없는 날짜는 그 칸만 빠진다', () => {
   assert.deepEqual(one({'코드': 'K-02', '제품명': '가상 셔츠', '핏': '루즈', '어깨': '약 47', '총장': '1234', '가격': '모름', '산 날': '2026-02-30', '계절': '아무 때', '색': ''}).values, {'이름': '가상 셔츠'});
   assert.equal(one({...KNIT, '어깨': '55.50000000000001'}).values['어깨'], 55.5);
