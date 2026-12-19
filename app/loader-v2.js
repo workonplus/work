@@ -209,14 +209,15 @@
   // 창 그릇의 정적 import 사슬(basket-note-tasks → update-requests·update-journal 등)은 Pages 빌드가 채운다(P4). 첫 화면 프로그램 사슬은 view-loader의 prepare가 받기 시작한다.
   // tests/loader-preload.test.mjs가 이 목록과 빌드 결과를 실제 사슬과 맞춰 본다.
   preload(/*static-chain*/['./area-window.js']);
-  const [viewPrefs,wait,opening]=await Promise.all([
+  const [viewPrefs,wait]=await Promise.all([
     import('./view-prefs.js').then(async m=>{await m.viewPrefs.load();return m.viewPrefs}).catch(()=>null),
     import('./wait-state.js'),
-    import('./opening-view.mjs'),
     // 화면 불러오기 도구가 실행되는 즉시 첫 화면의 모양 파일(CSS, 자료 없음)을 받기 시작한다 — 아래 await viewLoader.prepare(requested)는 같은 받기를 기다린다.
     import('./view-loader.js').then(()=>{const v=window.KPTUViewLoader;void v.prepare(startRoute(v).requested)}),
     // MTG-프로젝트합치기 ①: 창 그릇의 popstate·kptu:view-changed가 화면 프로그램·첫 화면 이동보다 먼저 붙는다.
     import('./area-window.js'),
+    // SPEEDNAV: 처음 여는 화면을 받는 동안 본문 자리를 덮는 회색 빈 줄(window.KPTUOpeningView — 아래 loadThen·라우터가 쓴다).
+    import('./opening-view.mjs'),
     // ORG-사본자동갱신: 저장 뒤 Drive 읽기용 사본 자동 갱신(화면 표시 없음).
     import('./drive-summary.js').catch(err=>console.warn('drive summary refresh load failed',err?.name||'Error')),
     // S69-08: 잠금 설정 읽기를 보기 설정과 함께 시작한다(아래 앱 잠금 확인이 기다리는 시간을 줄임). 기다리지는 않는다.
@@ -303,8 +304,8 @@
     let status=document.querySelector('#deferredFeatureStatus');
     if(!status){const t=document.createElement('template');t.innerHTML=wait.barHtml();status=t.content.firstElementChild;status.id='deferredFeatureStatus';document.querySelector('#appView .app-nav')?.after(status)}
     document.querySelector('#deferredFeatureError')?.remove();
-    const opened=opening.openingView(); // SPEEDNAV: 받는 동안 본문 자리에 회색 빈 줄(opening-view.mjs)
-    return viewLoader.load(view).then(()=>{status.remove();then()}).catch(err=>{status.remove();showFeatureError(err,retry)}).finally(opened);
+    const opened=window.KPTUOpeningView?.(); // SPEEDNAV: 받는 동안 본문 자리에 회색 빈 줄(opening-view.mjs)
+    return viewLoader.load(view).then(()=>{status.remove();then()}).catch(err=>{status.remove();showFeatureError(err,retry)}).finally(()=>opened?.());
   }
   // BIZ-버튼줄정리: 공용 메뉴 판(anchored-menu, body에 붙음)의 항목이 화면을 열 때 쓰는 길 — 위 [data-view] 위임 클릭과 같은 기다림·실패 표시.
   const openView=name=>{const view=viewLoader.normalize(name);const turn=window.KPTURouter?.askGo?.();const go=()=>{if(turn===undefined||window.KPTURouter?.stillLatest?.(turn))window.KPTURouter?.go?.(view,{source:'delegated'})};if(viewLoader.isLoaded(view)){go();return Promise.resolve()}return loadThen(view,go,()=>openView(view))};
