@@ -6,7 +6,7 @@ import {readNoteFolders, createNoteFolder, deleteNoteFolder, setNoteFolderTableV
 import {templateDef, effectiveProps, propsDef} from './note-props-model.mjs';
 import {noteFolderId} from './note-tree.mjs';
 import {nextSortOrder, folderSiblings} from './library-tree.js';
-import {wardrobeFolder, wardrobeOnView, wardrobeOffView, wardrobeLookView, withDetailProps, withMeasureProps, wardrobeSourceView, kindChoices, kindFolders, kindOf, OUTFIT_FOLDER} from './note-wardrobe-model.mjs';
+import {wardrobeFolder, wardrobeOnView, wardrobeOffView, wardrobeLookView, withDetailProps, withMeasureProps, wardrobeRegionView, wardrobeSourceView, kindChoices, kindFolders, kindOf, OUTFIT_FOLDER} from './note-wardrobe-model.mjs';
 import {COLOR_NOTE, KIND, clothId, isFileId, kindFor, mergeItem, readItems, sourceValue, ROOT_PROPS} from './wardrobe-sheet-model.mjs';
 import {outfitFolders, outfitGone, outfitId, mergeOutfit, readOutfits} from './wardrobe-outfit-model.mjs';
 import {lifeOf} from './life-folders.mjs';
@@ -225,4 +225,19 @@ export async function applyOutfits(folders, jobs, ids, {gone = [], line = (id, r
   }, isCurrent, out);
   return out;
 }
+
+// ---------- 오늘 날씨(요청 4756번, 설계 docs/design/wardrobe-weather.md) ----------
+// 내 지역의 오늘 예보 {able(서버가 준비됐나), region, day}. 오늘 처음이면 서버 함수가 한 번 받아 표에 넣는다. 2.5초 안에 안 오면 받아 둔 오늘 줄로(늦게 온 것은 다음에 열 때).
+export async function readWeather(today, rt = window.KPTURuntime) {
+  let got;
+  try { got = await rt.api('/rest/v1/rpc/app_weather_today', {method: 'POST', body: {}, singleFlight: false}); }
+  catch (error) { if (error?.status === 404) return {able: false, region: null, day: null}; throw error; }
+  if (!got || typeof got !== 'object' || !Array.isArray(got.days)) return {able: false, region: null, day: null};
+  if (got.region && got.fresh !== true) {
+    const now = got, late = new Promise(done => setTimeout(() => done(now), 2500));
+    got = await Promise.race([rt.api('/functions/v1/weather-feed', {method: 'POST', body: {}, singleFlight: false, timeoutMs: 15000}).then(x => Array.isArray(x?.days) ? x : now, () => now), late]);
+  }
+  return {able: true, region: typeof got.region === 'string' ? got.region : null, day: got.days.find(d => d?.day === today && Number.isFinite(d.tmin) && Number.isFinite(d.tmax)) || null};
+}
+export async function saveRegion(root, region, rt = window.KPTURuntime) { return setNoteFolderTableView(root.id, wardrobeRegionView(root, region), rt); }
 export async function goneOutfits(root, keys, rt = window.KPTURuntime) { return Promise.all(keys.map(async key => outfitGone(await outfitId(rt.context.read()?.workspace?.id, root.id, key)))); }

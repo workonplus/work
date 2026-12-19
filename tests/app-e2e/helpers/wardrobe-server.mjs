@@ -96,6 +96,13 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       if (req.method() === 'DELETE') { for (const id of ids) s.thumbs.delete(id); return r.fulfill({ status: 204, body: '' }); }
       return json(r, [...s.thumbs].filter(([id]) => !ids || ids.includes(id)).map(([file_id, v]) => ({ file_id, ...v })));
     });
+    // 오늘 날씨(요청 #4756): s.sky = {fresh, days, feed(받으면 들어올 줄), delay, error}. 없으면 아직 DB·함수를 적용하지 않은 서버(404). 지역은 옷장 폴더 보기 설정에서.
+    const skyNow = () => ({ region: s.folders.find(f => f.table_view?.life === 'wardrobe')?.table_view.wardrobe?.region || null, fresh: s.sky.fresh === true, days: s.sky.days || [] });
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_weather_today', r => (s.sky ? json(r, skyNow()) : json(r, { message: 'x' }, 404)));
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/weather-feed', async r => {
+      s.skyCalls = (s.skyCalls || 0) + 1; await new Promise(ok => setTimeout(ok, s.sky?.delay || 0)); if (!s.sky || s.sky.error) return json(r, { ok: false, error: 'WEATHER_UNAVAILABLE' }, 502);
+      s.sky.days = s.sky.feed || []; s.sky.fresh = true; return json(r, skyNow());
+    });
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/wardrobe-sheet', r => {
       const q = new URL(r.request().url()).searchParams, action = q.get('action'); s.sheetCalls.push(Object.fromEntries(q));
       if (action === 'picture') {

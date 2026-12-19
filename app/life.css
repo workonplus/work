@@ -140,6 +140,8 @@
 /* 오늘 코디 세 벌: 폰은 옆으로 넘기고(다음 벌이 조금 보임), 넓으면 셋이 나란히. */
 .lo-home{ max-width:60em; padding:0 var(--ds-gap-bar); }
 .lo-day{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-height:var(--ds-chip-row-height); margin:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); white-space:nowrap; }
+#appView .lo-home .lo-day button.row-act{ flex:none; min-width:0; color:var(--kptu-ink); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); }
+.lo-day > button:first-child{ margin-left:-4px; }
 .lo-rail{ position:relative; display:flex; gap:var(--ds-gap-bar); overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; scrollbar-width:none; }
 .lo-rail::-webkit-scrollbar{ display:none; }
 .lo-look{ flex:0 0 88%; box-sizing:border-box; min-width:0; scroll-snap-align:center; }
@@ -173,6 +175,7 @@
 #appView .lw button.lo-pick:focus-visible{ outline:none; }
 .lo-pick:focus-visible .lw-pic{ outline:2px solid var(--kptu-primary); outline-offset:1px; }
 .lo-mine{ margin-bottom:0; }
+.lo-regions{ grid-template-columns:repeat(3,minmax(0,1fr)); height:min(50dvh,calc(var(--ds-bar-touch) * 8)); }
 
 /* LIFE-L3 생활 › 식물(life-plants.js, 확정 docs/design/approved/life-tab.md 3번): 옷장 그림 칸·한 벌 틀(.lw-*)을 그대로 쓰고, 식물만 다른 것은 카드(사진 4:3 + 물 줄)·기록(날짜 머리 + 사진 크게)이다. 글자 크기·간격은 --ds-* 토큰만. */
 #appView #plantsView .life-body{ padding:0 0 var(--ds-bar-touch); }
