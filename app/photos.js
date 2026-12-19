@@ -4661,7 +4661,7 @@ function toggleSourceName(name) {
 // 구글 드라이브가 문제없이 연결돼 있으면 [구글 드라이브 연결 설정](다시 연결 — 문제가 있으면 구글 드라이브 줄 자체가 그 메뉴를 연다).
 srcMenu = createAnchoredMenu({id:'photosSrcMenu', className:'od-link-menu photos-src-menu', label:'가져올 곳', historyKey:'kptuPhotosSrcMenu',
   key:() => 'src',
-  render:() => srcMenuRows().map(b => `<button type="button" data-photos-src="${b.name}"${b.wait ? ' disabled' : ''} aria-pressed="${b.on}" aria-label="${esc(b.label)}"${b.problem ? ` data-problem="${esc(b.problem)}"` : ''}${b.state ? ` data-state="${b.state}"` : ''}>`
+  render:() => srcMenuRows().map(b => `<button type="button" data-photos-src="${b.name}" aria-pressed="${b.on}" aria-label="${esc(b.label)}"${b.wait ? ' disabled' : ''}${b.problem ? ` data-problem="${esc(b.problem)}"` : ''}${b.state ? ` data-state="${b.state}"` : ''}>`
     + `<span class="photos-sort-ck" aria-hidden="true">${b.on ? '✓' : ''}</span>${SRC_ICON[b.name]}<span class="photos-src-name">${SRC_NAME[b.name]}</span>`
     + `${b.wait || b.problem || (b.state && b.state !== 'ok') ? `<small class="photos-src-why">${esc(b.label.split(' · ').slice(1).join(' · '))}</small>` : ''}</button>`).join('')
     + (ready() && !odFault ? menuBtn('data-photos-src-od', '원드라이브 연결 설정', 'photos-src-od') : '')
