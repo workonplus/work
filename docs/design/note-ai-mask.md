@@ -35,9 +35,10 @@
 | `work_scope` 업무·개인 가르기 | 그 주 업무일지 줄 | 비밀 모양 줄·`ai_off` 행 통째 제외 | 줄은 원래 글로 두고(뺄 줄 맞추기) `workScopeMaterial`에서 `maskSecret`(사람이 뺀 예시 줄도) | `ai-assist-work-scope` |
 | `schedule_titles` 주요 일정 다듬기 | 그 주 업데이트·업무일지 줄 | 검사 없음 | 읽자마자 `aiNoteRow` | `ai-assist-schedule-titles` |
 | `overlap_check` 겹침 판정 | 고른 업데이트 | 검사 없음 | 읽자마자 `aiNoteRow`(겹침 지문도 가린 글 기준) | `ai-assist-overlap-check` |
+| `review_report` 돌아보기 보고서(요청 4182) | 그 기간 하루 기록 | — (새 쓰임) | `review-report.ts` `materialText`에서 `maskSecret`. 원래 글은 서버 안에서 인용 대조에만 쓰고, 비밀 모양 인용은 버림 | `ai-assist-review-report` |
 | `file_name` 첨부 AI 이름 | 노트 첨부의 사진·파일 글자 | `ai_off`면 `not_allowed`, 파일 글자가 비밀 모양이면 `secret` | `ai_off` 검사만 지움. 노트 본문은 읽지 않음. 파일 글자 규칙은 그대로(아래 표) | — |
 
-AI로 보내지 않는 노트 읽기(가림 필요 없음): 오늘 일기(`home_day_picks` 겹침 거르기, 서버에서만 씀), 업무일지 줄 있는지 확인(`journal_draft`), `note_title` 저장 뒤 확인. `tests/note-secret-server.test.mjs`가 handler.ts의 노트 읽는 곳마다 가림 함수를 거치는지, 아니면 이 목록에 있는지 본다.
+AI로 보내지 않는 노트 읽기(가림 필요 없음): 오늘 일기(`home_day_picks` 겹침 거르기, 서버에서만 씀), 업무일지 줄 있는지 확인(`journal_draft`), `note_title` 저장 뒤 확인, 돌아보기 노트의 오늘 만든 횟수 숫자(`review_report`). `tests/note-secret-server.test.mjs`가 handler.ts의 노트 읽는 곳마다 가림 함수를 거치는지, 아니면 이 목록에 있는지 본다.
 
 화면(앱) 쪽: 공유 AI 초안 고르기 목록(`app/share-ai-draft.js`)도 노트를 빼지 않는다(AI 허용·보관 안 된 것만 읽는 조건은 그대로). 전체 검색·노트 고르기 창(`note-pick.mjs`)은 AI가 아니라 가림만 지웠다.
 
