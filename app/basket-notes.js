@@ -1,4 +1,4 @@
-import {waitHtml, emptyHtml, barHtml} from './wait-state.js';
+import {waitHtml, emptyHtml} from './wait-state.js';
 import {holdToast as kptuHoldToast} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
 import { viewPrefs } from './view-prefs.js';
 import { withCol } from './col-widths-model.mjs';
@@ -211,7 +211,7 @@ function showToast(message) {
   const toast = document.querySelector('#toast'); if (!toast) return;
   toast.textContent = message; kptuHoldToast(toast);
 }
-export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = () => {}, onMovedToBasket = () => {}}) {
+export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = () => {}, onMovedToBasket = () => {}, takeFirstRead = () => null}) {
   let linkOpen = false, notes = [], links = [], selected = null, editing = false, fieldLoading = false, busy = false, epoch = 0, query = '', loaded = false, bigWriter = null, pendingOpen = null, pendingFolder = null;
   // BUG-뒤로가기: an openSet note is one router layer, so Back returns to the list at the same scroll.
   let layer = null, listScroll = 0;
@@ -1467,13 +1467,13 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (!loaded) openSeeded = false; // 처음 읽기(또는 계정·작업공간을 바꾼 뒤) — 받은 펼침 설정으로 다시 채운다
     // S71-74 UI-덮어쓰기땜질없애기(사용자 11/26 "노트 탭 누르면 화면 깜빡임 / 옛 화면 위를 현재 화면이 덮어씀"): 읽는 동안 목록 위에
     // '…' 한 줄(글줄 기다림)을 두지 않는다. 그 줄이 최근·폴더 목록을 한 줄 밀었다가 다 읽으면 사라져 목록이 위로 올라붙었다(PR 610 '불러오는 중…' 줄 → PR 1447 '…').
-    // 이미 그린 목록이 있으면 그대로 두고 맨 위 막대만(높이 0 — barHtml), 처음 읽을 때는 목록 자리에 회색 빈 줄(waitHtml) — 다 읽으면 그 자리에 목록이 한 번 그려진다.
-    status.innerHTML = loaded ? barHtml() : waitHtml({rows:3, h:36}); host.querySelector('[data-note-retry]').hidden = true;
+    // 이미 그린 목록이 있으면 그대로 두고 기다림 표시도 띄우지 않으며(SPEEDNAV 12/20 — 다시 들어올 때마다 '읽는 중'으로 보였다), 처음 읽을 때는 목록 자리에 회색 빈 줄(waitHtml) — 다 읽으면 그 자리에 목록이 한 번 그려진다.
+    status.innerHTML = loaded ? '' : waitHtml({rows:3, h:36}); host.querySelector('[data-note-retry]').hidden = true;
     marksRun = run;
     try {
       // S69-27: 휴지통 수도 같이 기다려 한 번만 그린다(늦게 와서 다시 그리면 막 잡은 줄이 떨어져 나간다 — STAB-노트폴더끌기시험과 같은 까닭).
       const groupsRead = readReportGroups(rt); // NTK1: 노트와 같이 읽어 한 번에 그린다(늦게 덮어 그리지 않음). 실패해도 목록은 막지 않는다(readReportGroups가 삼킴).
-      const [result, fold] = await Promise.all([freshRead(() => readNoteDocs(rt)), readNoteFolders(rt), loadMemos({force:true}), newsMarks.load(), pinLock.ready(), noteTrash.load().catch(() => {}), notePub.load().catch(() => {}), summaryMakingKnown(), groupsRead, noteBlog.load()]);
+      const [result, fold] = await Promise.all([freshRead(() => takeFirstRead() || readNoteDocs(rt)), readNoteFolders(rt), loadMemos({force:true}), newsMarks.load(), pinLock.ready(), noteTrash.load().catch(() => {}), notePub.load().catch(() => {}), summaryMakingKnown(), groupsRead, noteBlog.load()]);
       if (marksRun === run) marksRun = 0;
       if (run !== epoch || owner !== scope()) return;
       links = result.links; loaded = true;

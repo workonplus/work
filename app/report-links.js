@@ -4,6 +4,7 @@
 // 읽고 쓰며, 담당조직 연결은 '서버 준비 전'이라고 알린다. 새 서버 경로·권한은 만들지 않는다.
 import {targetsFromLinkRows,rpcTargets,firstProjectId,targetList,isMissingFunction,isMissingColumn,linkedReportRows,setLinksErrorText,KIND_PROJECT} from './report-links-model.mjs';
 import {word} from './brand/brand.mjs';
+import {readPages} from './page-reads.mjs';
 
 const enc=encodeURIComponent;
 // 공용 실행기(KPTURuntime)에 로그인 맥락이 아직 안 깔렸으면 화면이 정한 맥락(__KPTU_BOOT_CONTEXT__)을 쓴다(workplace-detail.js wdCtx와 같은 기준).
@@ -61,11 +62,8 @@ export async function readReportTargets(meeting,rt=rtOf()){
 export async function readAllReportTargets(meetings,rt=rtOf()){
   const map=new Map(),ws=workspaceOf(rt);
   if(await linksAvailable(rt)){
-    for(let offset=0;;offset+=1000){
-      const rows=await rt.api(`/rest/v1/app_record_links?workspace_id=eq.${enc(ws)}&source_meeting_id=not.is.null&status=eq.confirmed&select=id,source_meeting_id,project_id,organization_id,summary&order=id.asc&limit=1000&offset=${offset}`);
-      for(const row of rows){const list=map.get(row.source_meeting_id)||[];list.push(row);map.set(row.source_meeting_id,list)}
-      if(rows.length<1000)break;
-    }
+    const rows=await readPages(offset=>rt.api(`/rest/v1/app_record_links?workspace_id=eq.${enc(ws)}&source_meeting_id=not.is.null&status=eq.confirmed&select=id,source_meeting_id,project_id,organization_id,summary&order=id.asc&limit=1000&offset=${offset}`),{size:1000});
+    for(const row of rows){const list=map.get(row.source_meeting_id)||[];list.push(row);map.set(row.source_meeting_id,list)}
     return new Map([...map].map(([id,rows])=>[id,targetsFromLinkRows(rows)]));
   }
   // meetings는 목록 또는 그 약속(V93-PF1: 화면 첫 읽기가 목록과 함께 이 읽기를 보낸다).

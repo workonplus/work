@@ -84,7 +84,7 @@ const odSettings = createOdSettings({rt, layerName:'diary-od', hint:'하위 폴�
 let odFault = false, odShowChosen = null;
 const odShowOn = () => odShowChosen ?? (viewPrefs.get('diary_onedrive') !== false);
 const odShown = () => (odShowOn() ? odMonth : null);
-const odSyncState = {run:0, active:false, count:null, done:false, timer:0, wake:null};
+const odSyncState = {run:0, active:false, count:null, more:false, done:false, timer:0, wake:null};
 let starSet = new Set(), starsState = 'loading', shown = [];
 const starBusy = new Set();
 const isStarred = item => starSet.has(starKey(item.source, item.key));
@@ -597,7 +597,7 @@ async function loadOd(run, key, force = false) {
 function renderOdPanel() {
   paintOdLink(odLinkBtn, od, odFault);
   const keepScroll = odPanel.querySelector('.diary-od-tree')?.scrollTop || 0;
-  const syncing = od.connected && od.folder && odSyncState.active ? `<p class="diary-od-sync" role="status" data-od-sync aria-label="사진 목록 받기">${waitInlineHtml()}${odSyncState.count === null ? '' : ` ${odSyncState.count}장`}</p>` : '';
+  const syncing = od.connected && od.folder && odSyncState.active && odSyncState.more ? `<p class="diary-od-sync" role="status" data-od-sync aria-label="사진 목록 받기">${waitInlineHtml()}${odSyncState.count === null ? '' : ` ${odSyncState.count}장`}</p>` : '';
   const truncated = od.connected && od.folder && odMonth?.truncated && odShowOn() ? '<p class="diary-od-sync">이 달 사진은 일부만 읽었어요.</p>' : '';
   const modal = odSettings.html();
   // 연결 표시는 아이콘이 맡고, 이 칸은 받는 중·안내·설정 창이 있을 때만 보인다(일기 쓰기 중에는 숨김).
@@ -637,9 +637,8 @@ const odSleep = ms => new Promise(resolve => { odSyncState.wake = resolve; odSyn
 async function startOdSync() {
   if (!od.connected || !od.folder || odSyncState.active || odSyncState.done) return;
   const my = ++odSyncState.run;
-  odSyncState.active = true; odSyncState.count = null;
+  odSyncState.active = true; odSyncState.count = null; odSyncState.more = false;
   let saw = false;
-  renderOdPanel();
   try {
     for (;;) {
       let step;
@@ -647,13 +646,14 @@ async function startOdSync() {
         if (odSyncState.run !== my) return;
         const wait = odSyncDelay(error);
         if (wait === null) { odMessage = odErrorText(error); odFault = true; break; }
-        saw = true; await odSleep(wait);
+        saw = true; odSyncState.more = true; renderOdPanel(); await odSleep(wait);
         if (odSyncState.run !== my) return;
         continue;
       }
       if (odSyncState.run !== my) return;
-      if (step.more || step.indexing) saw = true;
-      try { const tree = await odFolderTree(rt); if (odSyncState.run === my) odSyncState.count = tree.top.total; } catch { /* 장수는 없어도 된다 */ }
+      // SPEEDNAV: '받는 중' 줄은 받을 것이 실제로 남았을 때만(바뀐 것 없는 보통 확인은 말없이 — 이미 그린 목록 위에 기다림을 다시 띄우지 않는다).
+      if (step.more || step.indexing) { saw = true; odSyncState.more = true; }
+      if (step.more) try { const tree = await odFolderTree(rt); if (odSyncState.run === my) odSyncState.count = tree.top.total; } catch { /* 장수는 없어도 된다 */ }
       if (odSyncState.run !== my) return;
       renderOdPanel();
       if (!step.more) { odSyncState.done = true; break; }

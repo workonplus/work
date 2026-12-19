@@ -92,7 +92,8 @@
     try{
       return await fetch(url,{...options,signal:controller.signal});
     }catch(e){
-      if(controller.signal.aborted&&!upstream?.aborted)throw timeoutError(e);
+      if(upstream?.aborted)throw new RuntimeError('화면을 떠나 요청을 거뒀어요.',{code:'aborted',retryable:true,cause:e});
+      if(controller.signal.aborted)throw timeoutError(e);
       if(e?.name==='AbortError')throw timeoutError(e);
       throw networkError(e);
     }finally{
@@ -199,8 +200,9 @@
   function checkRequestSession(expectedSessionEpoch){
     if(expectedSessionEpoch!=null&&expectedSessionEpoch!==sessionEpoch)throw new RuntimeError('로그인 상태가 바뀌어 요청을 중단했습니다.',{code:'session_changed',retryable:false});
   }
-  async function apiRequest(path,{method='GET',body=null,prefer='',auth=true,headers={},timeoutMs=config.timeoutMs,refreshSession=true,expectedSessionEpoch=null,keepalive=false,readOnly=false}={}){
+  async function apiRequest(path,{method='GET',body=null,prefer='',auth=true,headers={},timeoutMs=config.timeoutMs,refreshSession=true,expectedSessionEpoch=null,keepalive=false,readOnly=false,signal=null,back=false}={}){
     checkRequestSession(expectedSessionEpoch);
+    if(back){await quiet();if(signal?.aborted)throw new RuntimeError('화면을 떠나 요청을 거뒀어요.',{code:'aborted',retryable:true});checkRequestSession(expectedSessionEpoch)}
     if(auth&&refreshSession){
       let ensured;
       try{ensured=await ensure()}catch(e){checkRequestSession(expectedSessionEpoch);throw e}
@@ -222,7 +224,7 @@
       if(prefer)h.Prefer=prefer;
       const started=performance.now();
       try{
-        const response=await fetchWithTimeout(url,{method,headers:h,body:requestBody,cache:'no-store',...(keepalive?{keepalive:true}:{})},timeoutMs);
+        const response=await fetchWithTimeout(url,{method,headers:h,body:requestBody,cache:'no-store',...(keepalive?{keepalive:true}:{}),...(signal?{signal}:{})},timeoutMs);
         window.__KPTU_STARTUP__?.request?.(url,performance.now()-started,response.status);
         return response;
       }catch(e){
@@ -286,9 +288,22 @@
   const takeHeld=key=>key?held.get(key)?.flight||null:null;
   // 첫 화면 들어오기(라우터도 같은 신호를 듣고 화면에 들어온다)가 다 묻고 난 다음 차례에 버린다.
   window.addEventListener?.('kptu:app-ui-ready',()=>setTimeout(()=>{for(const key of [...held.keys()])dropHeld(key)},0));
+  // SPEEDNAV(요청 4488): 차례 — 지금 보이는 화면의 요청이 먼저다. 뒤에서 하는 일(사진 미리 받기·사진 목록 맞추기·드라이브 맞추기)은 api(…,{back:true})로
+  // 보내거나 quiet()를 기다린다: 화면 요청이 모두 끝나고 QUIET_MS 동안 새 요청·화면 이동이 없을 때 풀린다. 오래 걸리는 요청(AI 답 등)은 SCREEN_MS까지만 센다.
+  // 메뉴를 누르면(kptu:view-changed) 새 화면이 다 읽을 때까지 다시 기다린다. 메모리만 쓴다.
+  const QUIET_MS=300,SCREEN_MS=8000;
+  const screenFlights=new Set();let lastTurn=-QUIET_MS,quietWaiters=[],quietTimer=0;
+  const clock=()=>performance.now();
+  const turnTaken=()=>{const now=clock();for(const f of screenFlights)if(now-f.at<SCREEN_MS)return true;return now-lastTurn<QUIET_MS};
+  function checkQuiet(){quietTimer=0;if(turnTaken()){quietTimer=setTimeout(checkQuiet,100);return}const list=quietWaiters;quietWaiters=[];for(const done of list)done()}
+  // 부른 바로 뒤에 화면 요청이 이어질 수 있으므로(들어오기 처리 중) 적어도 한 번은 QUIET_MS를 기다려 본다.
+  function quiet(){return new Promise(done=>{quietWaiters.push(done);quietTimer||=setTimeout(checkQuiet,QUIET_MS)})}
+  function countScreen(flight){const mine={at:clock()};lastTurn=mine.at;screenFlights.add(mine);const end=()=>{screenFlights.delete(mine);lastTurn=clock()};flight.then(end,end);return flight}
+  window.addEventListener?.('kptu:view-changed',()=>{lastTurn=clock()});
   async function api(path,options={}){
     // Validate before sharing a flight: a stale caller must not join a current one.
     checkRequestSession(options.expectedSessionEpoch);
+    if(options.back)return apiRequest(path,options); // 뒤에서 하는 요청은 화면 요청과 합치지 않는다(차례를 기다리는 것에 화면이 붙지 않게)
     const dedupe=options.singleFlight!==false;
     const getFlightKey=dedupe?getKey(path,options):null;
     const early=takeHeld(getFlightKey);
@@ -296,7 +311,7 @@
     if(getFlightKey&&getFlights.has(getFlightKey))return getFlights.get(getFlightKey);
     const mutationFlightKey=dedupe?mutationKey(path,options):null;
     if(mutationFlightKey&&mutationFlights.has(mutationFlightKey))return mutationFlights.get(mutationFlightKey);
-    const flight=apiRequest(path,options);
+    const flight=countScreen(apiRequest(path,options));
     const map=getFlightKey?getFlights:(mutationFlightKey?mutationFlights:null);
     const key=getFlightKey||mutationFlightKey;
     if(!map||!key)return flight;
@@ -314,6 +329,7 @@
     ownerCache:{prefix:OWNER_CACHE_PREFIX,clear:clearOwnerCaches},
     context:{read:contextRead,set:contextSet,clear:contextClear},
     api,
+    quiet,
     prefetch
   };
 })();

@@ -11,6 +11,7 @@ import {MENU_WORDS} from './menu-words.mjs';
 import {rowDotsShown} from './input-kind.mjs';
 import {iconSvg} from './tree-icons.js';
 import {notify, askActions} from './small-notice.js';
+import {readPages, eachLane} from './page-reads.mjs';
 
 const enc = encodeURIComponent;
 const PAGE = 1000, CHUNK = 80;
@@ -26,16 +27,9 @@ export async function readWorkNotes(api, workspace) {
   catch { return {mirror: workMirror([]), folders: [], notes: []}; }
   const mirror = workMirror(rows);
   if (!mirror.on) return {mirror, folders: [], notes: []};
-  const ids = [...mirror.place.keys()], notes = [];
-  for (let i = 0; i < ids.length; i += CHUNK) {
-    const part = ids.slice(i, i + CHUNK).map(enc).join(',');
-    for (let off = 0; ; off += PAGE) {
-      const got = await api(`/rest/v1/app_notes?workspace_id=eq.${ws}&kind=eq.note&parent_note_id=is.null&record_kind=is.null&metadata->>folder_id=in.(${part})&select=id,title,created_at,updated_at,tags,metadata&order=updated_at.desc,id.desc&limit=${PAGE}&offset=${off}`);
-      if (!Array.isArray(got)) throw new Error('노트를 읽지 못했어요.');
-      notes.push(...got);
-      if (got.length < PAGE) break;
-    }
-  }
+  const ids = [...mirror.place.keys()], groups = [];
+  for (let i = 0; i < ids.length; i += CHUNK) groups.push(ids.slice(i, i + CHUNK).map(enc).join(','));
+  const notes = (await eachLane(groups, part => readPages(off => api(`/rest/v1/app_notes?workspace_id=eq.${ws}&kind=eq.note&parent_note_id=is.null&record_kind=is.null&metadata->>folder_id=in.(${part})&select=id,title,created_at,updated_at,tags,metadata&order=updated_at.desc,id.desc&limit=${PAGE}&offset=${off}`), {size: PAGE}))).flat();
   return {mirror, folders: Array.isArray(rows) ? rows : [], notes};
 }
 

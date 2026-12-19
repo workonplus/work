@@ -13,6 +13,7 @@ export const SPEED_EVENTS = [['e1', '아침 회의', 9], ['e2', '점심 약속',
   .map(([id, title, hour]) => ({id, title, start: at(0, hour), end: at(0, hour + 1), allDay: false, calendarId: 'primary', source: 'google', location: '', recurring: false, organizationIds: []}));
 export const SPEED_TASKS = [['t1', '자료 보내기'], ['t2', '전화 돌리기'], ['t3', '보고서 고치기'], ['t4', '사진 정리']]
   .map(([id, title]) => ({id, title, taskListId: 'l1', taskListTitle: '업무', due: kstDay(0) + 'T00:00:00.000Z', notes: '', status: 'needsAction', source: 'google-task'}));
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // 가로채기는 Playwright page.route가 아니라 CDP Fetch로 한다: page.route를 하나라도 걸면 Playwright가 브라우저 파일 캐시를 끈다.
@@ -23,11 +24,13 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
   const tables = real ? realTables(SPEED_WS.id, SPEED_USER.id) : null;
   const bodyOf = request => { try { return JSON.parse(request.postData || 'null'); } catch { return null; } };
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Fetch.enable', {patterns: [{urlPattern: `${SPEED_SB}/*`, requestStage: 'Request'}]});
+  await cdp.send('Fetch.enable', {patterns: [{urlPattern: `${SPEED_SB}/*`, requestStage: 'Request'}, ...(real ? [{urlPattern: 'https://od-thumb.example.test/*', requestStage: 'Request'}] : [])]});
   const CORS = [{name: 'access-control-allow-origin', value: '*'}, {name: 'access-control-allow-headers', value: '*'}, {name: 'access-control-allow-methods', value: 'GET,POST,PATCH,DELETE,OPTIONS'}];
   const reply = (requestId, data, status = 200) => cdp.send('Fetch.fulfillRequest', {requestId, responseCode: status,
     responseHeaders: [{name: 'content-type', value: 'application/json'}, ...CORS], body: Buffer.from(JSON.stringify(data ?? null)).toString('base64')}).catch(() => {});
   cdp.on('Fetch.requestPaused', async ({requestId, request}) => {
+    // 작은 그림 자리(원드라이브가 주는 주소 흉내): 1×1 그림.
+    if (request.url.startsWith('https://od-thumb.example.test/')) return cdp.send('Fetch.fulfillRequest', {requestId, responseCode: 200, responseHeaders: [{name: 'content-type', value: 'image/png'}, ...CORS], body: PIXEL}).catch(() => {});
     const url = new URL(request.url), path = url.pathname, method = request.method;
     const action = url.searchParams.get('action') || '';
     if (method === 'OPTIONS') return cdp.send('Fetch.fulfillRequest', {requestId, responseCode: 204, responseHeaders: CORS}).catch(() => {});

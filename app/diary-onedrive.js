@@ -31,7 +31,7 @@ const monthRange = (year, month) => ({first: `${monthParam(year, month)}-01`, la
 export const OD_TIMEOUT_MS = 45000;
 // UI-앱안알림 2단계: 원드라이브 호출 결과로 연결 끊김을 맨 위 알림 줄에 알린다(link-state.js, 새 요청 없음).
 // onedrive_auth_expired면 끊김, 연결 상태·연결 시작이 아닌 호출이 성공하면 풀림.
-export const odCall = (rt, body) => rt.api(OD_FN, {method: 'POST', body, singleFlight: false, timeoutMs: OD_TIMEOUT_MS}).then(data => {
+export const odCall = (rt, body, options = {}) => rt.api(OD_FN, {method: 'POST', body, singleFlight: false, timeoutMs: OD_TIMEOUT_MS, ...options}).then(data => {
   if (!['status', 'auth-start'].includes(body?.action)) reportLink('onedrive', false);
   return data;
 }, error => {
@@ -105,8 +105,9 @@ export async function odFolders(rt, parentId = null) {
 // ---- 사진 목록(서버 색인) 받기와 하위 폴더 스위치 ----
 // 한 번 부르면 서버가 한 걸음 받고 {more, indexing}을 준다. more:false가 될 때까지 화면이 반복한다(진행 상태는 서버에 있다).
 // changed(PHOTO-속도): 이번 걸음에 바뀐 사진·동영상 수(서버가 아직 모르면 0). 사진 메뉴는 이것으로 목록을 다시 그릴지 정한다.
+// SPEEDNAV: 맞추기는 화면 글·목록이 다 온 뒤에 보낸다(back — runtime-client.js 차례).
 export async function odSync(rt) {
-  const d = await odCall(rt, {action: 'sync'});
+  const d = await odCall(rt, {action: 'sync'}, {back: true});
   return {more: d?.more === true, indexing: d?.indexing === true, changed: Number.isInteger(d?.changed) && d.changed > 0 ? d.changed : 0};
 }
 // 다시 부르기 전에 기다릴 밀리초: 429는 서버가 준 retry_after초(1~120초로 제한), 409(다른 곳에서 받는 중)는 5초, 나머지는 null(멈춤).
@@ -428,9 +429,9 @@ export function safeThumbUrl(v) {
   return u.href;
 }
 // 여러 장의 썸네일 주소. 서버가 이 동작을 아직 모르면(배포 전) unsupported, 요청이 많으면 throttled.
-export async function odPhotoUrls(rt, ids, size = 'small') {
+export async function odPhotoUrls(rt, ids, size = 'small', {signal = null} = {}) {
   let d;
-  try { d = await odCall(rt, {action: 'photo-urls', ids, size}); }
+  try { d = await odCall(rt, {action: 'photo-urls', ids, size}, signal ? {signal} : {}); }
   catch (error) {
     const code = String(error?.message || '');
     if (code === 'action_invalid') throw new ThumbError('unsupported');
@@ -478,13 +479,16 @@ export function odThumbLoader(rt = window.KPTURuntime, {fetchUrls, fetchBytes, g
   loader?.clear();
   cacheScope = scope;
   loader = createThumbLoader({
-    fetchUrls: fetchUrls || ((ids, size) => odPhotoUrls(rt, ids, size)),
+    fetchUrls: fetchUrls || ((ids, size, options) => odPhotoUrls(rt, ids, size, options)),
     fetchBytes: fetchBytes || ((id, size) => odPhotoBytes(rt, id, size)),
     revoke: url => URL.revokeObjectURL(url),
     gatherMs,
+    quiet: typeof rt?.quiet === 'function' ? () => rt.quiet() : null,
   });
   return loader;
 }
+// 화면을 옮기면 떠난 화면의 사진 주소 요청과 미리 받기를 거둔다(떠난 칸이 '안 보임'으로 바뀌는 대로 — od-thumb-loader.js yieldTurn).
+globalThis.window?.addEventListener?.('kptu:view-changed', () => loader?.yieldTurn());
 export function clearOdPhotoCache() { loader?.clear(); odWarmReset(); heldLarge.clear(); }
 export function forgetOdPhoto(id, rt = window.KPTURuntime) { loader?.forget(id); heldLarge.delete(id); keepStore()?.remove(ownerScope(rt), id); }
 // 그림 주소 하나(대기열을 거친다). 크게 보기·미리 받기가 쓴다.
@@ -649,6 +653,8 @@ async function prefetchLoop(my, rt, owner, year, month, first) {
     let data = i === 0 ? first : null;
     if (!data) {
       await untilVisible(); await idle();
+      if (!live()) return;
+      await rt.quiet?.();
       if (!live()) return;
       try { data = await odPhotos(rt, y, m); } catch { return; } // 연결 풀림·요청 많음 등: 이번 미리 받기는 멈춘다(다음에 앱을 열면 다시).
       if (!live()) return;
