@@ -43,6 +43,7 @@ export const AI_ASSIST_KIND_FEATURES = Object.freeze({
   note_title: 'other',            // 노트 제목
   find_expand: 'other',           // 찾기 풀이(검색 글 → 기간·비슷한 말)
   share_draft: 'other',           // 공유 페이지 초안
+  review_report: 'journal',       // 돌아보기 보고서(한 주·한 달)
   home_day_picks: 'other',        // 홈 하루 채우기
   meal_photo: 'other',            // 꾸준히 식사 사진 → 음식 줄(HAB-식사음주)
   meal_parse: 'other',            // 꾸준히 식사 붙여 넣은 글 → 음식 줄(MEALPASTE3)
