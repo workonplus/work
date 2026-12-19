@@ -166,8 +166,12 @@ class PhotoWordsWorker(context: Context, params: WorkerParameters) : Worker(cont
         PhotoWords.saveProgress(ctx, p)
         val todo = PhotoWordsRules.plan(ids, p)
         // PHO5 ⑤: 찾는 말을 다 만들었어도 생김새 숫자 묶음(닮은 사진)이 남았으면 모델을 연다.
-        if (todo.isEmpty() && !PhotoLooks.pending(ctx, ids, PhotoLooksRules.modelVer(lock.scanVersion))) return PhotoWordsRules.End.Finished
+        val ver = PhotoLooksRules.modelVer(lock.scanVersion)
+        val photosDone = todo.isEmpty() && !PhotoLooks.pending(ctx, ids, ver)
+        if (photosDone && !PhotoLooks.driveLeft(ctx, ver)) return PhotoWordsRules.End.Finished
         val session = WidgetGuard.get { WidgetHub.session(ctx) } ?: return PhotoWordsRules.End.SignedOut
+        // 볼 사진은 없고 드라이브에 올릴 조각만 남음: 큰 모델을 열지 않고 올리기만 한다.
+        if (photosDone) return PhotoLooks.uploadRest(ctx, session, ver, SystemClock.elapsedRealtime() + PhotoWordsRules.RUN_MS) { isStopped }
         // 모델은 앱에 묶여 있다(인식에 네트워크를 쓰지 않음). 못 열면(모양 틀림·메모리) 아무것도 하지 않는다.
         val clip = PhotoClip.open(ctx) ?: return PhotoWordsRules.End.ModelFailed
         // PHO3 ④: 내가 단 찾는 말(사진 속 글자에 들어 있으면 붙임). 못 읽으면 맞추기 없이 지금처럼.

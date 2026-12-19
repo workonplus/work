@@ -8,7 +8,7 @@ import org.junit.Test
 
 /**
  * PHO5 ⑤(요청 #4092 ④, 설계 docs/design/photo-similar-words.md, DB 20261211230000_photo_looks): 생김새가 닮은 폰 사진 찾기 규칙.
- * - 숫자 묶음 ↔ float16 bytea 글(서버)·8비트 사본(폰), 닮은 사진 고르기(문턱·상위 10·자기 자신 빼기), 사본 파일, 이번에 볼 사진.
+ * - 숫자 묶음 → 8비트 사본(폰), 닮은 사진 고르기(문턱·상위 10·자기 자신 빼기), 사본 파일, 이번에 볼 사진.
  * - 위젯 세션이 보내도 되는 주소·줄 모양만(남의 표·다른 출처·다른 칸·고치기는 막힘).
  * 시험 자료는 합성 숫자 묶음·가짜 사진 번호만 쓴다. 실제 사진·사용자 자료 없음.
  */
@@ -36,42 +36,6 @@ class PhotoLooksTest {
         val ua = PhotoLooksRules.unit(a)!!
         val ub = PhotoLooksRules.unit(b)!!
         return ua.indices.sumOf { (ua[it] * ub[it]).toDouble() }.toFloat()
-    }
-
-    // ── 숫자 묶음 ↔ 글 ──
-
-    @Test
-    fun halfBitsMatchKnownValues() {
-        assertEquals(0x3c00, PhotoLooksRules.floatToHalf(1f))
-        assertEquals(0xc000, PhotoLooksRules.floatToHalf(-2f))
-        assertEquals(0x3800, PhotoLooksRules.floatToHalf(0.5f))
-        assertEquals(0x7bff, PhotoLooksRules.floatToHalf(65504f))
-        assertEquals(0x7c00, PhotoLooksRules.floatToHalf(1e6f))
-        assertEquals(0, PhotoLooksRules.floatToHalf(0f))
-        assertEquals(0x0001, PhotoLooksRules.floatToHalf(5.9604645e-8f))
-        for (f in listOf(0.123f, -0.777f, 0.0004f, 0.9999f)) {
-            val back = PhotoClipRules.halfToFloat(PhotoLooksRules.floatToHalf(f))
-            assertEquals(f, back, kotlin.math.abs(f) * 1e-3f + 1e-7f)
-        }
-    }
-
-    @Test
-    fun vectorTextRoundTripsAsUnitFloat16() {
-        val v = vec(1, 768)
-        val s = PhotoLooksRules.encodeVec(v)!!
-        assertTrue(s.startsWith("\\x"))
-        assertEquals(2 + 768 * 4, s.length)
-        assertTrue(s.substring(2).all { it in "0123456789abcdef" })
-        val back = PhotoLooksRules.decodeVec(s, 768)!!
-        assertTrue(cos(v, back) > 0.9999f)
-        // 길이 0·숫자 아님은 보내지 않는다. 차원이 다르거나 모양이 틀린 글은 버린다.
-        assertNull(PhotoLooksRules.encodeVec(FloatArray(8)))
-        assertNull(PhotoLooksRules.encodeVec(floatArrayOf(1f, Float.NaN)))
-        assertNull(PhotoLooksRules.encodeVec(FloatArray(0)))
-        assertNull(PhotoLooksRules.decodeVec(s, 767))
-        assertNull(PhotoLooksRules.decodeVec(s.uppercase(), 768))
-        assertNull(PhotoLooksRules.decodeVec("\\x00", 1))
-        assertNull(PhotoLooksRules.decodeVec(null, 768))
     }
 
     // ── 닮은 사진 고르기 ──
@@ -154,28 +118,16 @@ class PhotoLooksTest {
         assertEquals(PhotoWordsRules.End.SendFailed, PhotoLooksRules.combine(PhotoWordsRules.End.Leftover, PhotoWordsRules.End.SendFailed))
         assertEquals(PhotoWordsRules.End.SignedOut, PhotoLooksRules.combine(PhotoWordsRules.End.Finished, PhotoWordsRules.End.SignedOut))
         assertTrue(PhotoWordsRules.decide(PhotoLooksRules.combine(PhotoWordsRules.End.Finished, PhotoWordsRules.End.Leftover)).chain)
-        // 서버 표가 아직 없으면(404, DB 적용 전) 다시 시도로 몰지 않는다.
-        assertTrue(PhotoLooksRules.missingTable(PhotoWordsRules.Sent.Failed("http_404")))
-        assertFalse(PhotoLooksRules.missingTable(PhotoWordsRules.Sent.Failed("http_500")))
-        assertFalse(PhotoLooksRules.missingTable(PhotoWordsRules.Sent.Failed("network")))
     }
 
     // ── 서버 주소·줄 모양(위젯 세션이 보내도 되는 것만) ──
 
     @Test
     fun onlyOwnPhoneLookUrlsAreAllowed() {
-        val read = PhotoLooksRules.readUrl(ws, ver, 600)
-        assertTrue(PhotoLooksRules.isReadUrl(read))
-        assertTrue(WidgetRules.allowed("GET", read))
-        assertFalse(WidgetRules.allowed("POST", read))
-        for (bad in listOf(
-            read.replace("app_photo_looks", "app_photo_words"),
-            read.replace("source=eq.phone", "source=eq.gdrive"),
-            read.replace("select=item_key,vec", "select=*"),
-            read.replace("limit=${PhotoLooksRules.PAGE}", "limit=100000"),
-            read.replace(ws, "x"),
-            "$read&or=(x)",
-        )) assertFalse(bad, WidgetRules.allowed("GET", bad))
+        // 숫자 묶음은 DB에 넣지도 읽지도 지우지도 않는다(요청 #3646, 0.5.60).
+        val looks = WidgetRules.SUPABASE + "/rest/v1/app_photo_looks"
+        for (q in listOf("", "?on_conflict=workspace_id,source,item_key,model_ver", "?workspace_id=eq.$ws&source=eq.phone&model_ver=neq.$ver"))
+            for (m in listOf("GET", "POST", "PATCH", "DELETE")) assertFalse("$m $q", WidgetRules.allowed(m, looks + q))
 
         val clear = PhotoLooksRules.clearUrl(ws, listOf(1L, 22L, 333L))
         assertTrue(clear.endsWith("&kind=eq.look&item_key=in.(ms:1,ms:22,ms:333)"))
@@ -190,37 +142,7 @@ class PhotoLooksTest {
         val tooMany = (1L..(PhotoLooksRules.BATCH + 1L)).toList()
         assertTrue(runCatching { PhotoLooksRules.clearUrl(ws, tooMany) }.isFailure)
 
-        val prune = PhotoLooksRules.pruneUrl(ws, ver)
-        assertTrue(WidgetRules.allowed("DELETE", prune))
-        assertFalse(WidgetRules.allowed("DELETE", prune.replace("model_ver=neq.", "model_ver=eq.")))
-        assertFalse(WidgetRules.allowed("PATCH", PhotoLooksRules.LOOKS_URL))
         assertFalse(WidgetRules.allowed("DELETE", PhotoWordsRules.URL))
-    }
-
-    @Test
-    fun lookRowsKeepTheirShape() {
-        val rows = listOf(PhotoLooksRules.Look(5L, PhotoLooksRules.encodeVec(vec(5, 8))!!), PhotoLooksRules.Look(6L, PhotoLooksRules.encodeVec(vec(6, 8))!!))
-        val body = PhotoLooksRules.looksBody(ws, ver, rows)
-        assertTrue(PhotoLooksRules.allowedLooksBody(body))
-        assertTrue(WidgetRules.allowed("POST", PhotoLooksRules.LOOKS_URL))
-        assertTrue(WidgetRules.allowedParts("POST", PhotoLooksRules.LOOKS_URL, body, null))
-        assertFalse(WidgetRules.allowedParts("POST", PhotoLooksRules.LOOKS_URL, body, listOf(WidgetPart("file", value = "x"))))
-        val one = MiniJson.obj(MiniJson.list(MiniJson.parse(body))!![0])!!
-        assertEquals(setOf("workspace_id", "source", "item_key", "model_ver", "vec"), one.keys)
-        assertEquals("ms:5", one["item_key"])
-        assertEquals(ver, one["model_ver"])
-        for (bad in listOf(
-            body.replaceFirst("\"source\":\"phone\"", "\"source\":\"gdrive\""),
-            body.replaceFirst(ws, other),
-            body.replaceFirst("\"model_ver\":\"$ver\"", "\"model_ver\":\"x\""),
-            body.replaceFirst("\"item_key\":\"ms:5\"", "\"item_key\":\"gd:5\""),
-            body.replaceFirst("\\\\x", "\\\\y"),
-            body.replaceFirst("{", "{\"created_at\":\"2026-01-01\","),
-            "[]",
-            "{}",
-        )) assertFalse(bad.take(80), PhotoLooksRules.allowedLooksBody(bad))
-        val many = (1L..(PhotoLooksRules.BATCH + 1L)).map { PhotoLooksRules.Look(it, rows[0].vec) }
-        assertTrue(runCatching { PhotoLooksRules.looksBody(ws, ver, many) }.isFailure)
     }
 
     @Test
@@ -252,19 +174,6 @@ class PhotoLooksTest {
             b.dropLast(1) + "," + b.substring(1, b.indexOf('}') + 1).replace("\"ms:2\"", "\"ms:99\"") + "]"
         }
         assertFalse(PhotoLooksRules.allowedAlikesBody(forced))
-    }
-
-    @Test
-    fun serverPagesBecomeVectorsAndSkipBrokenRows() {
-        val a = PhotoLooksRules.encodeVec(vec(1, 4))!!
-        val body = "[{\"item_key\":\"ms:7\",\"vec\":\"\\\\${a.substring(1)}\"},{\"item_key\":\"gd:x\",\"vec\":\"\\\\${a.substring(1)}\"}," +
-            "{\"item_key\":\"ms:8\",\"vec\":\"\\\\x00\"},{\"item_key\":\"ms:9\"}]"
-        val page = PhotoLooksRules.readPage(body, 4)!!
-        assertEquals(4, page.count)
-        assertEquals(listOf(7L), page.rows.map { it.first })
-        assertTrue(cos(vec(1, 4), page.rows[0].second) > 0.999f)
-        assertNull(PhotoLooksRules.readPage("{}", 4))
-        assertEquals(0, PhotoLooksRules.readPage("[]", 4)!!.count)
     }
 
     // ── DBSIZE125 PR-B: 드라이브 조각(Edge photo-looks-drive) ──
@@ -364,6 +273,35 @@ class PhotoLooksTest {
         assertNull(PhotoLooksRules.readDrivePart(ans, ver, dim + 1, 1L))
         assertNull(PhotoLooksRules.readDrivePart(ans.replace("\"b\":1", "\"b\":0"), ver, dim, 0L))
         assertNull(PhotoLooksRules.readDrivePart("{\"b\":1,\"data\":\"!!\"}", ver, dim, 1L))
+    }
+
+    @Test
+    fun shortDriveFailuresNeverCountAsEmpty() {
+        val failed = { r: String -> PhotoWordsRules.Sent.Failed(r) }
+        assertEquals(PhotoLooksRules.DriveAnswer.Ok, PhotoLooksRules.driveListAnswer(PhotoWordsRules.Sent.Ok))
+        assertEquals(PhotoLooksRules.DriveAnswer.Empty, PhotoLooksRules.driveListAnswer(failed("http_409")))
+        for (r in listOf("http_502", "http_500", "http_404", "network", "workspace"))
+            assertEquals(r, PhotoLooksRules.DriveAnswer.Retry, PhotoLooksRules.driveListAnswer(failed(r)))
+        assertEquals(PhotoLooksRules.DriveAnswer.Retry, PhotoLooksRules.driveListAnswer(PhotoWordsRules.Sent.SignedOut))
+        assertEquals(PhotoLooksRules.DriveAnswer.Ok, PhotoLooksRules.drivePartAnswer(PhotoWordsRules.Sent.Ok))
+        for (r in listOf("http_404", "http_422")) assertEquals(r, PhotoLooksRules.DriveAnswer.Empty, PhotoLooksRules.drivePartAnswer(failed(r)))
+        for (r in listOf("http_409", "http_502", "network")) assertEquals(r, PhotoLooksRules.DriveAnswer.Retry, PhotoLooksRules.drivePartAnswer(failed(r)))
+    }
+
+    /** 새 사진이 없어도 조각이 모두 올라갈 때까지 올릴 것이 남아 있다고 본다(옛 판은 새 사진이 생길 때만 8개씩 올라가 멈춰 있었음). */
+    @Test
+    fun driveUploadContinuesUntilEveryPartIsSent() {
+        val s = PhotoLooksRules.Store(ver, 4)
+        for (b in 0L until 20L) s.put(b * 2048L, PhotoLooksRules.quantize(vec(b.toInt() + 1, 4))!!)
+        val sent = HashMap<Long, String>()
+        var runs = 0
+        while (PhotoLooksRules.drivePlan(s, sent, 1).isNotEmpty()) {
+            for ((b, part) in PhotoLooksRules.drivePlan(s, sent)) sent[b] = PhotoLooksRules.digest(part.encode())
+            runs += 1
+            assertTrue(runs <= 3)
+        }
+        assertEquals(3, runs)
+        assertEquals(20, sent.size)
     }
 
     @Test

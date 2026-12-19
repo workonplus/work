@@ -500,32 +500,6 @@ class WidgetSession(
 
     // ── PHO5 ⑤: 사진 생김새 숫자 묶음·닮은 사진(PhotoLooksRules, DB 20261211230000_photo_looks) ──
 
-    /** 숫자 묶음 한 쪽 받아 오기(앱을 다시 깔았을 때 다시 계산하지 않게). 결과와 답 글(받았을 때만). */
-    fun readPhotoLooks(ver: String, offset: Int): Pair<PhotoWordsRules.Sent, String?> {
-        var out: String? = null
-        val sent = photoCall { ws, h ->
-            val r = send(WidgetRequest("GET", PhotoLooksRules.readUrl(ws, ver, offset), h))
-            when (r.status) {
-                401 -> null
-                200 -> { out = r.body; PhotoWordsRules.Sent.Ok }
-                else -> PhotoWordsRules.Sent.Failed("http_" + r.status)
-            }
-        }
-        return sent to out
-    }
-
-    /** 숫자 묶음 넣기(겹침 무시, BATCH장씩). */
-    fun sendPhotoLooks(ver: String, rows: List<PhotoLooksRules.Look>): PhotoWordsRules.Sent {
-        if (rows.isEmpty()) return PhotoWordsRules.Sent.Ok
-        return photoCall { ws, h ->
-            for (chunk in rows.chunked(PhotoLooksRules.BATCH)) {
-                val r = send(WidgetRequest("POST", PhotoLooksRules.LOOKS_URL, json(h, PhotoLooksRules.PREFER_IGNORE), PhotoLooksRules.looksBody(ws, ver, chunk)))
-                photoStatus(r.status)?.let { return@photoCall it }
-            }
-            PhotoWordsRules.Sent.Ok
-        }
-    }
-
     /** 닮은 사진 다시 적기: 사진들(BATCH장까지)의 옛 줄을 지우고, 닮은 사진이 있는 것만 넣는다. */
     fun sendPhotoAlikes(ver: String, rows: Map<Long, List<PhotoLooksRules.Alike>>): PhotoWordsRules.Sent {
         if (rows.isEmpty()) return PhotoWordsRules.Sent.Ok
@@ -540,12 +514,6 @@ class WidgetSession(
             }
             PhotoWordsRules.Sent.Ok
         }
-    }
-
-    /** 모델 판이 바뀌었을 때 옛 판 숫자 묶음 지우기(내 작업공간·폰 사진만). */
-    fun prunePhotoLooks(ver: String): PhotoWordsRules.Sent = photoCall { ws, h ->
-        val r = send(WidgetRequest("DELETE", PhotoLooksRules.pruneUrl(ws, ver), json(h, PhotoLooksRules.PREFER_MINIMAL)))
-        photoStatus(r.status) ?: PhotoWordsRules.Sent.Ok
     }
 
     // ── DBSIZE125 PR-B: 숫자 묶음 드라이브 조각(Edge photo-looks-drive — 서버가 작업공간·드라이브 연결을 정함, 요청에 작업공간 id 없음) ──
