@@ -1,13 +1,13 @@
 // Synthetic tables for the owner/feature policies left after 20261219060000 (20261220070000·20261220070100). No production data.
 // 정책 글은 저장소 migration에서 계산한 마지막 정의 그대로, 표는 정책이 보는 칸만 가진 가짜 표다.
 import {readFileSync, readdirSync} from 'node:fs';
-import {finalPolicies, asksEveryRow, statements} from '../security/helpers/final-policies.mjs';
+import {finalPolicies, asksEveryRow, statements, NOT_IN_PRODUCTION} from '../security/helpers/final-policies.mjs';
 
 export const migrationsDir = new URL('../../supabase/migrations', import.meta.url).pathname;
 export const BEFORE = '20261220070000';
 /** 이번 일 앞의 마지막 정의 가운데 줄마다 묻는 정책이 있는 표와, 그 표의 정책 전부. */
 export function scope() {
-  const all = [...finalPolicies({before: BEFORE, dir: migrationsDir}).values()];
+  const all = [...finalPolicies({before: BEFORE, dir: migrationsDir}).values()].filter(p => !NOT_IN_PRODUCTION.has(p.table));
   const tables = [...new Set(all.filter(p => asksEveryRow(p.using)).map(p => p.table))].sort();
   return {tables, policies: all.filter(p => tables.includes(p.table))};
 }

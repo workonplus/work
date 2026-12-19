@@ -58,5 +58,7 @@ export function finalPolicies({before = '99999999999999', dir = 'supabase/migrat
   }
   return policies;
 }
+/** 저장소에 migration 파일은 있지만 운영에 적용하지 않았고 적용할 계획도 없는 표(docs/design/tg-personal.md 11절). */
+export const NOT_IN_PRODUCTION = new Set(['app_tg_personal_days']);
 /** 읽기 조건(USING)에서 주인·기능 확인을 줄마다 부르는가. */
 export const asksEveryRow = using => /\bapp_(?:is_workspace_owner|workspace_has_feature)\s*\(/i.test(using ?? '');

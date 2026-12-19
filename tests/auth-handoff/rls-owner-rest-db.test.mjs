@@ -1,6 +1,6 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic.
 // 남은 표의 주인·기능 확인을 질의마다 한 번만(20261220070000_rls_owner_once_main·20261220070100_rls_owner_once_rest).
-// 저장소의 마지막 정책 정의로 가짜 표 167개를 만들고, 사람 7 × 읽기·넣기·고치기·옮기기·지우기 답을 적용 전·후·되돌린 뒤로 견준다.
+// 저장소의 마지막 정책 정의로 가짜 표 166개를 만들고, 사람 7 × 읽기·넣기·고치기·옮기기·지우기 답을 적용 전·후·되돌린 뒤로 견준다.
 // 승인형 DB workflow 실행기로 계획 → 시험 적용 → 적용까지 돌고, 표마다 확인 함수가 줄마다 불리지 않는지 센다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ import {scope,functionSource,policySQL,columnSQL,columnsOf,LOOKED_AT} from './rl
 import {asksEveryRow} from '../security/helpers/final-policies.mjs';
 import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
-const FILES=[['20261220070000','rls_owner_once_main',40],['20261220070100','rls_owner_once_rest',170]];
+const FILES=[['20261220070000','rls_owner_once_main',40],['20261220070100','rls_owner_once_rest',169]];
 const root=new URL('../../',import.meta.url).pathname,doc=(f,k)=>readFile(`${root}docs/${f[0]}_${f[1]}.${k}.sql`,'utf8');
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
 

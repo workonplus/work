@@ -20,9 +20,9 @@ select 'policy' as kind, p.tablename||'.'||p.policyname as name, p.permissive||'
            'app_photo_word_skips','app_pre_meeting_sheets','app_push_devices','app_push_log','app_read_ratings','app_reading_folders',
            'app_reference_bundles','app_repeat_checks','app_repeat_tracks','app_report_line_marks','app_report_snapshots','app_share_page_html',
            'app_share_page_links','app_share_page_media','app_share_page_slugs','app_share_pages','app_task_attachments','app_tasks',
-           'app_tg_contacts','app_tg_personal_days','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback',
-           'app_todo_not_mine','app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms',
-           'app_weekly_org_lines','app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')
+           'app_tg_contacts','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback','app_todo_not_mine',
+           'app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms','app_weekly_org_lines',
+           'app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')
 union all select 'table ACL', c.relname::text, c.relrowsecurity::text||':'||c.relforcerowsecurity::text||':'||coalesce(c.relacl::text, 'none')
   from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname in ('app_ai_conversations','app_ai_cost_entries','app_ai_daily_usage','app_ai_external_usage','app_ai_feedback','app_ai_workspace_settings',
            'app_ask_answers','app_bargaining_case_files','app_bargaining_cases','app_bargaining_mandates','app_bargaining_ratifications','app_blog_boards',
@@ -44,9 +44,9 @@ union all select 'table ACL', c.relname::text, c.relrowsecurity::text||':'||c.re
            'app_photo_word_skips','app_pre_meeting_sheets','app_push_devices','app_push_log','app_read_ratings','app_reading_folders',
            'app_reference_bundles','app_repeat_checks','app_repeat_tracks','app_report_line_marks','app_report_snapshots','app_share_page_html',
            'app_share_page_links','app_share_page_media','app_share_page_slugs','app_share_pages','app_task_attachments','app_tasks',
-           'app_tg_contacts','app_tg_personal_days','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback',
-           'app_todo_not_mine','app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms',
-           'app_weekly_org_lines','app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')
+           'app_tg_contacts','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback','app_todo_not_mine',
+           'app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms','app_weekly_org_lines',
+           'app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')
 union all select 'function', p.proname::text, md5(p.prosrc)||':'||p.prosecdef::text||':'||p.provolatile::text||':'||coalesce(array_to_string(p.proconfig, ','), 'none')||':'||coalesce(p.proacl::text, 'none')
   from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname in ('app_is_workspace_owner', 'app_workspace_has_feature', 'app_my_owner_workspaces', 'app_my_feature_workspaces')
 union all select 'history', version, name from supabase_migrations.schema_migrations where version = '20261220070100'

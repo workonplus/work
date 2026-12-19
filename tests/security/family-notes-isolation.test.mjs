@@ -55,6 +55,9 @@ const ALLOWED=new Set([
  // 사용자 본인 Claude 연결이 운영자 기능 family·가족 영역 스위치 뒤에서 가족 줄 상태(status·decided_at)만 바꾸는 DB 함수와 짝 사전 확인(칸 이름만 봄).
  // 시험: tests/auth-handoff/mcp-claude-write-db.test.mjs MCX 절·tests/security/mcp-claude-open-all-migration.test.mjs(표 이름을 이어 붙여 씀). 공유·업무 화면·서버 AI 길은 여전히 부르지 않는다.
  'docs/design/mcp-claude-write.md','supabase/migrations/20261212130000_mcp_claude_open_all.sql','docs/20261212130000_mcp_claude_open_all.precheck.sql',
+ // RLS-주인확인한번 ①(2026-12-20): 이 표 정책 3개를 같은 뜻으로 다시 만드는 파일과 짝(정책 정의만 다룸, 줄은 읽지 않음).
+ 'supabase/migrations/20261220070000_rls_owner_once_main.sql','docs/20261220070000_rls_owner_once_main.precheck.sql','docs/20261220070000_rls_owner_once_main.snapshot.sql',
+ 'docs/20261220070000_rls_owner_once_main.postcheck.sql','docs/20261220070000_rls_owner_once_main.rollback.sql',
 ]);
 const SKIP=new Set(['.git','node_modules','.claude']);
 function walk(dir,out=[]){

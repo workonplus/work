@@ -1,6 +1,6 @@
 begin;
 -- 나머지 표 읽기 빠르게(RLS-주인확인한번 ②): 정책이 '내 작업공간인가'·'기능 허용인가'를 줄마다 부르던 것을 질의마다 한 번만 확인하게 바꾼다.
---   - 표 137개의 정책 170개: 이름·명령·대상 역할(authenticated)·permissive/restrictive·WITH CHECK 그대로, USING 안의 확인 부분만 같은 뜻으로 바꾼다.
+--   - 표 136개의 정책 169개: 이름·명령·대상 역할(authenticated)·permissive/restrictive·WITH CHECK 그대로, USING 안의 확인 부분만 같은 뜻으로 바꾼다.
 --       private.app_is_workspace_owner(workspace_id) → workspace_id = any (array(select private.app_my_owner_workspaces()))
 --       private.app_workspace_has_feature(workspace_id, '기능') → workspace_id = any (array(select private.app_my_feature_workspaces('기능')))
 --     바깥 칸을 참조하지 않아 질의마다 한 번(InitPlan)만 돌고, 작업공간 색인도 쓸 수 있다. 함께 붙은 다른 조건은 글자 그대로 둔다.
@@ -43,9 +43,9 @@ begin
            'app_photo_word_skips','app_pre_meeting_sheets','app_push_devices','app_push_log','app_read_ratings','app_reading_folders',
            'app_reference_bundles','app_repeat_checks','app_repeat_tracks','app_report_line_marks','app_report_snapshots','app_share_page_html',
            'app_share_page_links','app_share_page_media','app_share_page_slugs','app_share_pages','app_task_attachments','app_tasks',
-           'app_tg_contacts','app_tg_personal_days','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback',
-           'app_todo_not_mine','app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms',
-           'app_weekly_org_lines','app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) <> 137
+           'app_tg_contacts','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback','app_todo_not_mine',
+           'app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms','app_weekly_org_lines',
+           'app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) <> 136
      or (select count(*) from pg_policies where schemaname = 'public' and tablename in ('app_ai_conversations','app_ai_cost_entries','app_ai_daily_usage','app_ai_external_usage','app_ai_feedback','app_ai_workspace_settings',
            'app_ask_answers','app_bargaining_case_files','app_bargaining_cases','app_bargaining_mandates','app_bargaining_ratifications','app_blog_boards',
            'app_blog_posts','app_blogs','app_body_measures','app_body_shapes','app_business_now','app_business_records',
@@ -66,9 +66,9 @@ begin
            'app_photo_word_skips','app_pre_meeting_sheets','app_push_devices','app_push_log','app_read_ratings','app_reading_folders',
            'app_reference_bundles','app_repeat_checks','app_repeat_tracks','app_report_line_marks','app_report_snapshots','app_share_page_html',
            'app_share_page_links','app_share_page_media','app_share_page_slugs','app_share_pages','app_task_attachments','app_tasks',
-           'app_tg_contacts','app_tg_personal_days','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback',
-           'app_todo_not_mine','app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms',
-           'app_weekly_org_lines','app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) <> 194
+           'app_tg_contacts','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback','app_todo_not_mine',
+           'app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms','app_weekly_org_lines',
+           'app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) <> 193
      or (select count(*) from (values
          ('app_ai_conversations','task12a_owner_all','ALL','PERMISSIVE','4f8aa758499fb5427fde61dec83cd0d1','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_ai_daily_usage','task12a_owner_all','ALL','PERMISSIVE','4f8aa758499fb5427fde61dec83cd0d1','4f8aa758499fb5427fde61dec83cd0d1'),
@@ -99,7 +99,6 @@ begin
          ('app_ledger_fix_requests','ledger_fix_requests_owner_all','ALL','PERMISSIVE','4f8aa758499fb5427fde61dec83cd0d1','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_ledger_record_changes','ledger_record_changes_owner_all','ALL','PERMISSIVE','4f8aa758499fb5427fde61dec83cd0d1','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_feed_days','feed_days_owner_all','ALL','PERMISSIVE','4f8aa758499fb5427fde61dec83cd0d1','4f8aa758499fb5427fde61dec83cd0d1'),
-         ('app_tg_personal_days','tg_personal_days_owner_all','ALL','PERMISSIVE','4f8aa758499fb5427fde61dec83cd0d1','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_calendar_work_refs','calendar_work_refs_owner_all','ALL','PERMISSIVE','4f8aa758499fb5427fde61dec83cd0d1','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_call_edits','call_edits_owner_read','SELECT','PERMISSIVE','4f8aa758499fb5427fde61dec83cd0d1','none'),
          ('app_call_edit_history','call_edit_history_owner_read','SELECT','PERMISSIVE','4f8aa758499fb5427fde61dec83cd0d1','none'),
@@ -241,7 +240,7 @@ begin
          ('app_mcp_clients','app_mcp_clients_owner_update','UPDATE','PERMISSIVE','08187aa783d75818a9e6b14d55f52bfd','08187aa783d75818a9e6b14d55f52bfd'),
          ('app_ledger_task_outbox','ledger_task_outbox_owner_all','ALL','PERMISSIVE','4f8aa758499fb5427fde61dec83cd0d1','4f8aa758499fb5427fde61dec83cd0d1')) as e(t, n, c, k, q, w)
        join pg_policies p on p.schemaname = 'public' and p.tablename = e.t and p.policyname = e.n and p.cmd = e.c and p.permissive = e.k
-           and p.roles = array['authenticated']::name[] and md5(replace(p.qual, 'public.', '')) = e.q and coalesce(md5(replace(p.with_check, 'public.', '')), 'none') = e.w) <> 170 then
+           and p.roles = array['authenticated']::name[] and md5(replace(p.qual, 'public.', '')) = e.q and coalesce(md5(replace(p.with_check, 'public.', '')), 'none') = e.w) <> 169 then
     raise exception 'RLS_OWNER_ONCE_REST_PREREQUISITE_CHANGED; stop';
   end if;
 end
@@ -361,10 +360,6 @@ create policy ledger_record_changes_owner_all on public.app_ledger_record_change
   with check (private.app_is_workspace_owner(workspace_id));
 drop policy feed_days_owner_all on public.app_feed_days;
 create policy feed_days_owner_all on public.app_feed_days for all to authenticated
-  using (workspace_id = any (array(select private.app_my_owner_workspaces())))
-  with check (private.app_is_workspace_owner(workspace_id));
-drop policy tg_personal_days_owner_all on public.app_tg_personal_days;
-create policy tg_personal_days_owner_all on public.app_tg_personal_days for all to authenticated
   using (workspace_id = any (array(select private.app_my_owner_workspaces())))
   with check (private.app_is_workspace_owner(workspace_id));
 drop policy calendar_work_refs_owner_all on public.app_calendar_work_refs;
@@ -905,9 +900,9 @@ begin
            'app_photo_word_skips','app_pre_meeting_sheets','app_push_devices','app_push_log','app_read_ratings','app_reading_folders',
            'app_reference_bundles','app_repeat_checks','app_repeat_tracks','app_report_line_marks','app_report_snapshots','app_share_page_html',
            'app_share_page_links','app_share_page_media','app_share_page_slugs','app_share_pages','app_task_attachments','app_tasks',
-           'app_tg_contacts','app_tg_personal_days','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback',
-           'app_todo_not_mine','app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms',
-           'app_weekly_org_lines','app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) <> 137
+           'app_tg_contacts','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback','app_todo_not_mine',
+           'app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms','app_weekly_org_lines',
+           'app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) <> 136
      or (select count(*) from pg_policies where schemaname = 'public' and tablename in ('app_ai_conversations','app_ai_cost_entries','app_ai_daily_usage','app_ai_external_usage','app_ai_feedback','app_ai_workspace_settings',
            'app_ask_answers','app_bargaining_case_files','app_bargaining_cases','app_bargaining_mandates','app_bargaining_ratifications','app_blog_boards',
            'app_blog_posts','app_blogs','app_body_measures','app_body_shapes','app_business_now','app_business_records',
@@ -928,9 +923,9 @@ begin
            'app_photo_word_skips','app_pre_meeting_sheets','app_push_devices','app_push_log','app_read_ratings','app_reading_folders',
            'app_reference_bundles','app_repeat_checks','app_repeat_tracks','app_report_line_marks','app_report_snapshots','app_share_page_html',
            'app_share_page_links','app_share_page_media','app_share_page_slugs','app_share_pages','app_task_attachments','app_tasks',
-           'app_tg_contacts','app_tg_personal_days','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback',
-           'app_todo_not_mine','app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms',
-           'app_weekly_org_lines','app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) <> 194
+           'app_tg_contacts','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback','app_todo_not_mine',
+           'app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms','app_weekly_org_lines',
+           'app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) <> 193
      or (select count(*) from (values
          ('app_ai_conversations','task12a_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_ai_daily_usage','task12a_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
@@ -961,7 +956,6 @@ begin
          ('app_ledger_fix_requests','ledger_fix_requests_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_ledger_record_changes','ledger_record_changes_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_feed_days','feed_days_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
-         ('app_tg_personal_days','tg_personal_days_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_calendar_work_refs','calendar_work_refs_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_call_edits','call_edits_owner_read','SELECT','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','none'),
          ('app_call_edit_history','call_edit_history_owner_read','SELECT','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','none'),
@@ -1103,12 +1097,12 @@ begin
          ('app_mcp_clients','app_mcp_clients_owner_update','UPDATE','PERMISSIVE','11e20921d23d92088848b5b5074d4c14','08187aa783d75818a9e6b14d55f52bfd'),
          ('app_ledger_task_outbox','ledger_task_outbox_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1')) as e(t, n, c, k, q, w)
        join pg_policies p on p.schemaname = 'public' and p.tablename = e.t and p.policyname = e.n and p.cmd = e.c and p.permissive = e.k
-           and p.roles = array['authenticated']::name[] and md5(replace(p.qual, 'public.', '')) = e.q and coalesce(md5(replace(p.with_check, 'public.', '')), 'none') = e.w) <> 170 then
+           and p.roles = array['authenticated']::name[] and md5(replace(p.qual, 'public.', '')) = e.q and coalesce(md5(replace(p.with_check, 'public.', '')), 'none') = e.w) <> 169 then
     raise exception 'RLS_OWNER_ONCE_REST_POSTCHECK_FAILED; stop';
   end if;
 end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261220070100', 'rls_owner_once_rest', array['170 policies on 137 tables recreated with the same name, command, role, kind and WITH CHECK so the owner or feature check in USING runs once per query; no function, table, column, grant, RLS switch or row change']);
+values ('20261220070100', 'rls_owner_once_rest', array['169 policies on 136 tables recreated with the same name, command, role, kind and WITH CHECK so the owner or feature check in USING runs once per query; no function, table, column, grant, RLS switch or row change']);
 commit;

@@ -4,9 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
 import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
-import {asksEveryRow, finalPolicies, statements} from './helpers/final-policies.mjs';
+import {asksEveryRow, finalPolicies, NOT_IN_PRODUCTION, statements} from './helpers/final-policies.mjs';
 
-const FILES = [['20261220070000', 'rls_owner_once_main', 40, 30], ['20261220070100', 'rls_owner_once_rest', 170, 137]];
+const FILES = [['20261220070000', 'rls_owner_once_main', 40, 30], ['20261220070100', 'rls_owner_once_rest', 169, 136]];
 const before = finalPolicies({before: FILES[0][0]}), done = finalPolicies({before: '20261220070101'});
 const flat = s => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ');
 const OWNERS = 'any (array(select private.app_my_owner_workspaces()))', feature = f => `workspace_id = any (array(select private.app_my_feature_workspaces('${f}')))`;
@@ -21,7 +21,7 @@ test('마지막 정의에 줄마다 묻는 읽기 조건이 없다: 새 정책�
   // 막히면: private.app_is_workspace_owner(workspace_id) 대신 workspace_id = any (array(select private.app_my_owner_workspaces())),
   //         private.app_workspace_has_feature(workspace_id, 'x') 대신 workspace_id = any (array(select private.app_my_feature_workspaces('x'))).
   //         USING만 본다. WITH CHECK는 쓰는 줄에서만 묻는다.
-  const slow = [...finalPolicies().values()].filter(p => asksEveryRow(p.using)).map(p => `${p.version} ${p.table}.${p.name}`);
+  const slow = [...finalPolicies().values()].filter(p => asksEveryRow(p.using) && !NOT_IN_PRODUCTION.has(p.table)).map(p => `${p.version} ${p.table}.${p.name}`);
   assert.deepEqual(slow, []);
   assert.ok(before.size > 290, '정책을 빠짐없이 읽었는지');
 });
@@ -33,12 +33,12 @@ test('검사가 실제로 잡는다: 줄마다 묻기는 걸리고 한 번만 �
   assert.deepEqual(statements("select ';' ; -- a;\ndo $x$ begin; end $x$;"), ["select ';'", 'do $x$ begin; end $x$']);
 });
 
-test('210개 정책: 이름·표·명령·역할·종류·WITH CHECK 그대로, USING은 확인 부분만 바뀐다. 다른 정책은 그대로', () => {
-  const targets = [...before.values()].filter(p => asksEveryRow(p.using));
-  assert.equal(targets.length, 210); assert.equal(done.size, before.size);
+test('209개 정책: 이름·표·명령·역할·종류·WITH CHECK 그대로, USING은 확인 부분만 바뀐다. 다른 정책은 그대로', () => {
+  const changes = p => asksEveryRow(p.using) && !NOT_IN_PRODUCTION.has(p.table), targets = [...before.values()].filter(changes);
+  assert.equal(targets.length, 209); assert.equal(done.size, before.size);
   for (const [key, old] of before) {
     const now = done.get(key);
-    if (!asksEveryRow(old.using)) { assert.deepEqual(now, old, key); continue; }
+    if (!changes(old)) { assert.deepEqual(now, old, key); continue; }
     assert.equal(old.roles, 'authenticated', key);
     assert.deepEqual({...now, version: ''}, {...old, version: '', using: once(old.using)}, key);
   }

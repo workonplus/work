@@ -9,7 +9,7 @@ union all select 'new helpers for authenticated only, not anon' as item, case wh
        and has_function_privilege('authenticated', to_regprocedure('private.app_my_feature_workspaces(text)'), 'execute')
        and not has_function_privilege('anon', to_regprocedure('private.app_my_owner_workspaces()'), 'execute')
        and not has_function_privilege('anon', to_regprocedure('private.app_my_feature_workspaces(text)'), 'execute'), false) then '예' else '아니오' end as value
-union all select 'RLS on for 137 tables' as item, case when (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relrowsecurity and relname in ('app_ai_conversations','app_ai_cost_entries','app_ai_daily_usage','app_ai_external_usage','app_ai_feedback','app_ai_workspace_settings',
+union all select 'RLS on for 136 tables' as item, case when (select count(*) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relrowsecurity and relname in ('app_ai_conversations','app_ai_cost_entries','app_ai_daily_usage','app_ai_external_usage','app_ai_feedback','app_ai_workspace_settings',
            'app_ask_answers','app_bargaining_case_files','app_bargaining_cases','app_bargaining_mandates','app_bargaining_ratifications','app_blog_boards',
            'app_blog_posts','app_blogs','app_body_measures','app_body_shapes','app_business_now','app_business_records',
            'app_calendar_report_plans','app_calendar_work_refs','app_call_contact_choice','app_call_contact_ref','app_call_edit_history','app_call_edits',
@@ -29,10 +29,10 @@ union all select 'RLS on for 137 tables' as item, case when (select count(*) fro
            'app_photo_word_skips','app_pre_meeting_sheets','app_push_devices','app_push_log','app_read_ratings','app_reading_folders',
            'app_reference_bundles','app_repeat_checks','app_repeat_tracks','app_report_line_marks','app_report_snapshots','app_share_page_html',
            'app_share_page_links','app_share_page_media','app_share_page_slugs','app_share_pages','app_task_attachments','app_tasks',
-           'app_tg_contacts','app_tg_personal_days','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback',
-           'app_todo_not_mine','app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms',
-           'app_weekly_org_lines','app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) = 137 then '예' else '아니오' end as value
-union all select 'no other policy on 137 tables' as item, case when (select count(*) from pg_policies where schemaname = 'public' and tablename in ('app_ai_conversations','app_ai_cost_entries','app_ai_daily_usage','app_ai_external_usage','app_ai_feedback','app_ai_workspace_settings',
+           'app_tg_contacts','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback','app_todo_not_mine',
+           'app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms','app_weekly_org_lines',
+           'app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) = 136 then '예' else '아니오' end as value
+union all select 'no other policy on 136 tables' as item, case when (select count(*) from pg_policies where schemaname = 'public' and tablename in ('app_ai_conversations','app_ai_cost_entries','app_ai_daily_usage','app_ai_external_usage','app_ai_feedback','app_ai_workspace_settings',
            'app_ask_answers','app_bargaining_case_files','app_bargaining_cases','app_bargaining_mandates','app_bargaining_ratifications','app_blog_boards',
            'app_blog_posts','app_blogs','app_body_measures','app_body_shapes','app_business_now','app_business_records',
            'app_calendar_report_plans','app_calendar_work_refs','app_call_contact_choice','app_call_contact_ref','app_call_edit_history','app_call_edits',
@@ -52,10 +52,10 @@ union all select 'no other policy on 137 tables' as item, case when (select coun
            'app_photo_word_skips','app_pre_meeting_sheets','app_push_devices','app_push_log','app_read_ratings','app_reading_folders',
            'app_reference_bundles','app_repeat_checks','app_repeat_tracks','app_report_line_marks','app_report_snapshots','app_share_page_html',
            'app_share_page_links','app_share_page_media','app_share_page_slugs','app_share_pages','app_task_attachments','app_tasks',
-           'app_tg_contacts','app_tg_personal_days','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback',
-           'app_todo_not_mine','app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms',
-           'app_weekly_org_lines','app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) = 194 then '예' else '아니오' end as value
-union all select 'all 170 policies as expected' as item, case when (select count(*) from (values
+           'app_tg_contacts','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback','app_todo_not_mine',
+           'app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms','app_weekly_org_lines',
+           'app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')) = 193 then '예' else '아니오' end as value
+union all select 'all 169 policies as expected' as item, case when (select count(*) from (values
          ('app_ai_conversations','task12a_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_ai_daily_usage','task12a_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_ai_workspace_settings','task12a_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
@@ -85,7 +85,6 @@ union all select 'all 170 policies as expected' as item, case when (select count
          ('app_ledger_fix_requests','ledger_fix_requests_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_ledger_record_changes','ledger_record_changes_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_feed_days','feed_days_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
-         ('app_tg_personal_days','tg_personal_days_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_calendar_work_refs','calendar_work_refs_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_call_edits','call_edits_owner_read','SELECT','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','none'),
          ('app_call_edit_history','call_edit_history_owner_read','SELECT','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','none'),
@@ -227,7 +226,7 @@ union all select 'all 170 policies as expected' as item, case when (select count
          ('app_mcp_clients','app_mcp_clients_owner_update','UPDATE','PERMISSIVE','11e20921d23d92088848b5b5074d4c14','08187aa783d75818a9e6b14d55f52bfd'),
          ('app_ledger_task_outbox','ledger_task_outbox_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1')) as e(t, n, c, k, q, w)
        join pg_policies p on p.schemaname = 'public' and p.tablename = e.t and p.policyname = e.n and p.cmd = e.c and p.permissive = e.k
-           and p.roles = array['authenticated']::name[] and md5(replace(p.qual, 'public.', '')) = e.q and coalesce(md5(replace(p.with_check, 'public.', '')), 'none') = e.w) = 170 then '예' else '아니오' end as value
+           and p.roles = array['authenticated']::name[] and md5(replace(p.qual, 'public.', '')) = e.q and coalesce(md5(replace(p.with_check, 'public.', '')), 'none') = e.w) = 169 then '예' else '아니오' end as value
 union all select * from (select 'changed policy '||e.t||' '||e.n, '아니오'
   from (values
          ('app_ai_conversations','task12a_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
@@ -259,7 +258,6 @@ union all select * from (select 'changed policy '||e.t||' '||e.n, '아니오'
          ('app_ledger_fix_requests','ledger_fix_requests_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_ledger_record_changes','ledger_record_changes_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_feed_days','feed_days_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
-         ('app_tg_personal_days','tg_personal_days_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_calendar_work_refs','calendar_work_refs_owner_all','ALL','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','4f8aa758499fb5427fde61dec83cd0d1'),
          ('app_call_edits','call_edits_owner_read','SELECT','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','none'),
          ('app_call_edit_history','call_edit_history_owner_read','SELECT','PERMISSIVE','7bf134c22cbbe0a416559e9351327575','none'),
