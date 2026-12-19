@@ -26,7 +26,7 @@
 -- expect: tables MB = 기록
 -- expect: database size MB = 기록
 -- expect: policies and grants hash = 기록
-select 'new migration absent' as item, case when not exists (select 1 from supabase_migrations.schema_migrations where version = '20261220020000') then '예' else '아니오' end as value
+select 'new migration absent' as item, case when not exists (select 1 from supabase_migrations.schema_migrations where version = '20261220060000') then '예' else '아니오' end as value
 union all select 'earlier steps recorded', case when (select count(*) from supabase_migrations.schema_migrations where (version, name) in (('20261115140000', 'news_for_all_refs'), ('20261115150000', 'outside_for_all'), ('20261115160000', 'news_refs_sync'), ('20261122230000', 'reading_one_store'))) = 4 then '예' else '아니오' end
 union all select 'no unknown reference', case when not exists (select 1 from pg_catalog.pg_constraint c
               where c.contype = 'f'

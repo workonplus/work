@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic.
-// DBSIZE130C ③(20261220020000_feed_old_tables_empty, 요청 #3646, SQL Editor 전용): 작업공간별 옛 뉴스·사회운동 표 비우기.
+// DBSIZE130C ③(20261220060000_feed_old_tables_empty, 요청 #3646, SQL Editor 전용): 작업공간별 옛 뉴스·사회운동 표 비우기.
 // - 빠진 것(글·본문·별표·숨김·읽음·자세히·반응)은 먼저 옮기고, 그래도 하나라도 공용 쪽에 없으면 전체 취소.
 // - 사람이 공용 쪽에서 푼 보관·숨김은 되살리지 않는다. 남의 작업공간 것으로 옮기지 않는다.
 // - 수집기가 아직 옛 표에 쓰는 중·모르는 외래 키·앞 단계 없음이면 멈춤. 사람이 남긴 옛 줄은 그대로, 정책·권한 그대로.
@@ -16,7 +16,7 @@ import {trackPool,closePool} from './pg-close.mjs';
 import {OWNER,WS_A,WS_B} from './basket4-fixture.mjs';
 import {setupSteps} from './reading-one-store-fixture.mjs';
 import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
-const version='20261220020000',stem=version+'_feed_old_tables_empty';
+const version='20261220060000',stem=version+'_feed_old_tables_empty';
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];

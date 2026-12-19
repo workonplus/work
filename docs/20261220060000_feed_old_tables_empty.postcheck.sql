@@ -11,7 +11,7 @@
 -- expect: tables MB = 기록
 -- expect: database size MB = 기록
 -- expect: policies and grants hash = 기록
-select 'migration recorded' as item, case when (select count(*) from supabase_migrations.schema_migrations where version = '20261220020000' and name = 'feed_old_tables_empty') = 1 then '예' else '아니오' end as value
+select 'migration recorded' as item, case when (select count(*) from supabase_migrations.schema_migrations where version = '20261220060000' and name = 'feed_old_tables_empty') = 1 then '예' else '아니오' end as value
 union all select 'old tables empty', case when not exists (select 1 from public.app_news_items) and not exists (select 1 from public.app_outside_posts) and not exists (select 1 from public.app_outside_sentences) and not exists (select 1 from public.app_feed_bodies) then '예' else '아니오' end
 union all select 'no foreign key to old tables', case when not exists (select 1 from pg_catalog.pg_constraint c
               where c.contype = 'f'

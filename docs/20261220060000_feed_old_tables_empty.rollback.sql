@@ -1,5 +1,5 @@
 begin;
--- 20261220020000_feed_old_tables_empty의 짝 되돌리기(SQL Editor 전용). 공용 표에서 옛 줄을 지도의 옛 번호 그대로 다시 채우고 외래 키를 되살린다.
+-- 20261220060000_feed_old_tables_empty의 짝 되돌리기(SQL Editor 전용). 공용 표에서 옛 줄을 지도의 옛 번호 그대로 다시 채우고 외래 키를 되살린다.
 -- 쓰는 때: 이전 Edge로 되돌려야 할 때. 순서 = 이 SQL → 이전 Edge 재배포. 비운 뒤 새로 들어온 글은 옛 번호가 없어 채우지 않는다(이전 Edge가 다음 수집 때 공용 글에서 옮겨 적음).
 -- 이미 정리(보관 기간)로 공용 글이 지워진 옛 줄은 돌아오지 않는다. 그런 글을 가리키는 사람 줄이 있을 수 있어 외래 키는 not valid로 되살린다(새 줄부터 검사).
 set local lock_timeout = '5s';
@@ -39,5 +39,5 @@ alter table public.app_now_details add constraint app_now_details_outside_post_i
 alter table public.app_now_signals add constraint app_now_signals_news_item_id_fkey foreign key (news_item_id) references public.app_news_items(id) on delete cascade not valid;
 alter table public.app_now_signals add constraint app_now_signals_outside_post_id_fkey foreign key (outside_post_id) references public.app_outside_posts(id) on delete cascade not valid;
 alter table public.app_outside_marks add constraint app_outside_marks_post_id_fkey foreign key (post_id) references public.app_outside_posts(id) on delete cascade not valid;
-delete from supabase_migrations.schema_migrations where version = '20261220020000' and name = 'feed_old_tables_empty';
+delete from supabase_migrations.schema_migrations where version = '20261220060000' and name = 'feed_old_tables_empty';
 commit;

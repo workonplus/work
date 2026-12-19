@@ -8,7 +8,7 @@ begin;
 -- 표·칸·색인·정책·RLS·권한·함수·트리거는 그대로 둔다(이전 Edge로 되돌려도 표가 있어 깨지지 않음).
 -- ★ SQL Editor(폰 경로 C) 전용 ★ truncate는 승인형 DB workflow가 거절한다. 자동 백업 사본을 만들지 않는다(공용 표가 사본 — 수십 MB 사본으로 한도를 넘지 않게).
 -- 되돌리기: 짝 rollback이 공용 표에서 옛 줄을 다시 채우고 외래 키를 되살린다.
--- 짝: docs/20261220020000_feed_old_tables_empty.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
+-- 짝: docs/20261220060000_feed_old_tables_empty.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '300s';
 
@@ -17,7 +17,7 @@ lock table public.app_news_items, public.app_outside_posts, public.app_outside_s
 
 do $$
 begin
-  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261220020000')
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261220060000')
      or (select pg_catalog.count(*) from supabase_migrations.schema_migrations
           where (version, name) in (('20261115140000', 'news_for_all_refs'), ('20261115150000', 'outside_for_all'), ('20261115160000', 'news_refs_sync'), ('20261122230000', 'reading_one_store'))) <> 4
      or to_regprocedure('public.app_news_refs_sync(integer)') is null
@@ -177,5 +177,5 @@ begin
 end
 $$;
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261220020000', 'feed_old_tables_empty', array['DBSIZE130C #3646: carry anything missing into the shared tables, stop unless every old article, body, star, hide, read, detail and signal has its shared counterpart, drop 7 foreign keys from the kept per-person tables, truncate app_news_items, app_outside_posts, app_outside_sentences and app_feed_bodies; tables, columns, policies, RLS, privileges and functions unchanged']);
+values ('20261220060000', 'feed_old_tables_empty', array['DBSIZE130C #3646: carry anything missing into the shared tables, stop unless every old article, body, star, hide, read, detail and signal has its shared counterpart, drop 7 foreign keys from the kept per-person tables, truncate app_news_items, app_outside_posts, app_outside_sentences and app_feed_bodies; tables, columns, policies, RLS, privileges and functions unchanged']);
 commit;
