@@ -1,0 +1,6 @@
+-- SELECT only. 적용 전 저장: 정책·권한·제약·기록만(앱 표의 줄은 읽지 않음).
+select 'policy' as kind, tablename || '.' || policyname as name, cmd || ' ' || roles::text as definition from pg_policies where schemaname = 'public' and tablename in ('app_news_items', 'app_outside_posts', 'app_outside_sentences', 'app_feed_bodies', 'app_feed_reads', 'app_outside_marks', 'app_now_signals', 'app_now_details')
+union all select 'grants', relname::text, coalesce(relacl::text, 'default') from pg_class where relnamespace = 'public'::regnamespace and relname in ('app_news_items', 'app_outside_posts', 'app_outside_sentences', 'app_feed_bodies', 'app_feed_reads', 'app_outside_marks', 'app_now_signals', 'app_now_details')
+union all select 'constraint', conrelid::regclass::text || '.' || conname, pg_get_constraintdef(oid) from pg_constraint where contype = 'f' and conrelid in (select oid from pg_class where relnamespace = 'public'::regnamespace and relname in ('app_news_items', 'app_outside_posts', 'app_outside_sentences', 'app_feed_bodies', 'app_feed_reads', 'app_outside_marks', 'app_now_signals', 'app_now_details'))
+union all select 'history', version, name from supabase_migrations.schema_migrations where version = '20261220020000'
+order by 1, 2;
