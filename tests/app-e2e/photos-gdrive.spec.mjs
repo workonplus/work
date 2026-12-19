@@ -177,7 +177,7 @@ test.describe('PC 1440', () => {
     await page.locator('#photosRoot [data-photos-id="gd:G1"]').click({ button: 'right' });
     const menu = page.locator('#photosPhotoMenu');
     await expect(menu).toBeVisible();
-    await expect(menu.locator('button')).toHaveText(['선택', '공유', '하루 기록으로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']);
+    await expect(menu.locator('button')).toHaveText(['선택', '공유', '하루 기록으로', '식물에 넣기', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']);
     await menu.getByRole('button', { name: '삭제' }).click();
     const ask = page.locator('.kptu-ask');
     await expect(ask).toBeVisible();

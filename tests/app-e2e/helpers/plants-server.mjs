@@ -33,6 +33,7 @@ export function plantsServer(page, { folders = garden(), notes = plants(), rows 
       if (t.missing) return json(r, { code: 'PGRST205', message: 'Could not find the table app_note_timeline' }, 404);
       if (m === 'GET') {
         const raw = q.get('note_id') || '', ids = raw.startsWith('in.(') ? raw.slice(4, -1).split(',') : [raw.replace(/^eq\./, '')];
+        if (!raw) return json(r, t.rows.filter(x => !x.deleted_at && x.photo_files.length).sort((a, b) => b.created_at.localeCompare(a.created_at))); // 사진을 넣은 기록만(최근 먼저)
         return json(r, t.rows.filter(x => ids.includes(x.note_id) && !x.deleted_at).sort((a, b) => b.day.localeCompare(a.day)));
       }
       const body = req.postDataJSON?.() || {};

@@ -230,7 +230,8 @@
 
 /* 사진 화면 [식물에 넣기] 판(photo-plant.js, 요청 4187): 찾기 → ＋ 새 식물 → 내 식물·길에서 본 식물 줄. 줄 모양은 기록 합치기(.lp-merge-row) 그대로. */
 #appView .pp-find{ box-sizing:border-box; width:100%; height:var(--ds-bar-touch); margin:0; font-size:var(--ds-text-row); }
-#appView button.pp-new{ display:flex; align-items:center; width:100%; min-height:var(--ds-bar-touch); color:var(--kptu-ink); font-size:var(--ds-text-row); text-align:left; }
+.pp-new{ display:flex; align-items:center; min-height:var(--ds-bar-touch); }
+#appView .pp-new button{ color:var(--kptu-ink); font-size:var(--ds-text-row); }
 .pp-form[hidden]{ display:none; }
 .pp-form-row{ display:flex; align-items:center; justify-content:space-between; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); padding:var(--ds-gap-bar) 0; border-bottom:var(--ds-line-width) solid var(--ds-line); }
 .pp-list{ min-height:40dvh; }

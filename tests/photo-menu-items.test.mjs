@@ -34,6 +34,15 @@ test('공유 메뉴 줄 순서 = 항목 표(viewerShare), 보내기 줄 순서�
   for (const menu of Object.values(PHOTO_BAR_MENUS)) for (const items of Object.values(menu)) if (items.some(id => SEND_ROWS.includes(id))) assert.deepEqual(items.filter(id => SEND_ROWS.includes(id)), SEND_ROWS);
 });
 
+test('PLANTPICK: 식물에 넣기는 크게 보기·고르기·사진 메뉴가 같은 판(photo-plant.js)을 부르고, 부르는 쪽이 준 것만 보인다', () => {
+  const photos = read('app/photos.js');
+  assert.deepEqual(shareRows({plant:true}), ['copy', 'plant', 'download']);
+  assert.match(photos, /plant:\(item, trigger\) => toPlant\(\[item\], trigger\)/);
+  assert.match(photos, /plant:\(\) => toPlant\(list, trigger, \{fromPick:true\}\)/);
+  assert.match(photos, /data-pm-plant/);
+  assert.equal((photos.match(/openPlantPick\(/g) || []).length, 1);
+});
+
 test('알림 한 줄: 11.3 일기에 넣었어요', () => {
   assert.equal(shortDay('2026-11-03'), '11.3');
   assert.equal(diaryDoneText(['2026-11-03']), '11.3 하루 기록에 넣었어요');
