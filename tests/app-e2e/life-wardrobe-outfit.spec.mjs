@@ -152,8 +152,23 @@ test('열 때 자리 튐 없음: 그림이 늦게 와도 자리는 그대로이�
   const spots = () => view(page).locator('[data-lw-card],[data-lo-look],[data-lo-slot],[data-lo-pick],[data-lo-day]').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); })), before = await spots();
   go(); await expect(flat).toHaveAttribute('data-state', 'ready'); await ready(page, home(page)); expect(await spots()).toEqual(before); await expect(flat.locator(`[data-lo-g="${KNIT}"] svg`)).toHaveCount(1); await expect(flat.locator(`[data-lo-g="${COAT}"] img`)).toHaveCount(1);
 });
+// 그림에서 옷마다 실제로 보이는 자리(그림 칸 = 0~1).
+const spotsIn = box => box.evaluate(el => { const w = el.querySelector('.lo-laid').getBoundingClientRect(); return [...el.querySelectorAll('.lo-g')].map(g => { const b = g.loBox, r = g.getBoundingClientRect(), x = (r.x + b.x * r.width - w.x) / w.width, y = (r.y + b.y * r.height - w.y) / w.height; return { id: g.dataset.loG, x, y, r: x + b.w * r.width / w.width, b: y + b.h * r.height / w.height }; }); });
+function apart(got, label) {
+  for (const [i, p] of got.entries()) { for (const v of [p.x, p.y, 1 - p.r, 1 - p.b]) expect(v, `${label} ${p.id} 칸 안`).toBeGreaterThanOrEqual(-.002); for (const q of got.slice(i + 1)) expect(p.r <= q.x + .002 || q.r <= p.x + .002 || p.b <= q.y + .002 || q.b <= p.y + .002, `${label}: ${p.id}·${q.id} 겹침`).toBe(true); }
+}
+for (const [label, width, height] of SIZES) for (const dark of [false, true]) test(`펼친 코디는 옷끼리 겹치지 않음(${label}${dark ? ', 어두운 화면' : ''}): 오늘 코디·내 코디·한 벌이 같은 배치, 네 벌이면 네 귀퉁이, 바꿔 보기로 두~여섯 벌이 돼도, 그림 칸 높이 그대로`, async ({ page }) => {
+  const four = [line(PANTS, 'bottom'), line(SHIRT, 'top_in'), line(KNIT, 'top_out'), line(COAT, 'outer')], bag = U(109);
+  const { errors } = await open(page, width, height, { folders: [...FOLDERS(), folder(8, '소품', U(1))], notes: [...MANY(), cloth(bag, '가상 가방', 8), look(LOOK, '네 벌', four)] }, { dark }); await ready(page, view(page));
+  for (const f of await home(page).locator('.lo-flat').all()) apart(await spotsIn(f), '오늘 코디');
+  const small = await spotsIn(cards(page).locator('.lo-flat')); apart(small, '내 코디'); await openLook(page); const D = detail(page), big = await spotsIn(board(page)), size = await board(page).boundingBox(); apart(big, '한 벌');
+  expect(big.map(p => [p.id, Math.round(p.x * 40), Math.round(p.y * 40)])).toEqual(small.map(p => [p.id, Math.round(p.x * 40), Math.round(p.y * 40)]));
+  expect(new Set(big.map(p => `${(p.x + p.r) / 2 < .5}${(p.y + p.b) / 2 < .5}`)).size).toBe(4); expect(size.height).toBeCloseTo(size.width, 0);
+  for (const [slot, id, n] of [['shoes', SHOES, 5], ['acc', bag, 6], ['outer', '', 5], ['inner', '', 4], ['acc', bag, 3], ['outer', COAT, 4]]) { await pick(D, slot, id).click(); await expect(board(page).locator('.lo-g')).toHaveCount(n); apart(await spotsIn(board(page)), `${n}벌`); expect((await board(page).boundingBox()).height).toBeCloseTo(size.height, 0); }
+  expect(await over(page)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
+});
 test('펼친 그림: 여백이 다른 그림도 옷이 있는 자리로 크기를 맞추고, 어두운 화면에서는 밝은 바탕', async ({ page }) => {
   await open(page, 412, 860, {}, { dark: true }); await openLook(page); const at = id => board(page).locator(`[data-lo-g="${id}"]`).evaluate(el => { const b = el.loBox, r = el.getBoundingClientRect(), w = el.parentElement.getBoundingClientRect(); return { x: (r.x + b.x * r.width - w.x) / w.width, y: (r.y + b.y * r.height - w.y) / w.height, w: b.w * r.width / w.width, h: b.h * r.height / w.height }; });
-  const [coat, knit, pants, shoes] = [await at(COAT), await at(KNIT), await at(PANTS), await at(SHOES)]; expect(coat.h).toBeGreaterThan(.4); expect(coat.x).toBeLessThan(knit.x); expect(knit.y).toBeLessThan(pants.y); expect(shoes.x).toBeLessThan(pants.x); expect(shoes.y).toBeGreaterThan(.6);
+  const [coat, knit, pants, shoes] = [await at(COAT), await at(KNIT), await at(PANTS), await at(SHOES)]; expect(coat.h).toBeGreaterThan(.4); expect(coat.x).toBeLessThan(knit.x); expect(knit.y).toBeLessThan(pants.y); expect(shoes.x).toBeGreaterThan(pants.x + pants.w); expect(shoes.y).toBeGreaterThan(.5);
   const light = await detail(page).locator('.lo-board').evaluate(el => { const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); c.fillStyle = getComputedStyle(el).backgroundColor; c.fillRect(0, 0, 1, 1); const [r, g, b] = c.getImageData(0, 0, 1, 1).data; return (r * 3 + g * 6 + b) / 10; }); expect(light).toBeGreaterThan(120);
 });

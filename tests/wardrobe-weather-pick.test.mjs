@@ -57,12 +57,31 @@ test('옷 자리 바꾸기: 한 자리만 바뀌고, 상의 두 자리 사이로
   const hid = rows.map(r => r.layer === 'outer' ? {...r, hidden: true} : r); assert.deepEqual(at(hid).outer, []); assert.deepEqual(at(setSlot(hid, 'outer', U(1))).outer, [U(1)]);
   const bag = setSlot(rows, 'acc', U(41)); assert.deepEqual(at(bag).acc, [U(41)]); assert.ok(sameLook(setSlot(bag, 'acc', U(41)), rows)); assert.ok(!sameLook(bag, rows)); assert.ok(sameLook(hid, setSlot(rows, 'outer', null)));
 });
-test('펼친 코디: 그림 여백이 달라도 옷이 같은 크기로, 겉옷 왼쪽 위·상의 오른쪽 위(셔츠가 뒤)·하의 오른쪽 아래·신발 왼쪽 아래, 칸 밖으로 안 나감', () => {
-  const full = {x: 0, y: 0, w: 1, h: 1, ratio: 1}, small = {x: .25, y: .25, w: .5, h: .5, ratio: 1}, box = {outer: {...full, ratio: .8}, top: full, inner: full, bottom: {...full, ratio: .5}, shoes: {...full, ratio: 2}, acc: full};
-  const put = slots => { const boxes = slots.map((slot, i) => ({id: `${slot}${i}`, slot, box: box[slot]})); return flatPlaces(boxes).map(p => ({...p, slot: p.id.replace(/\d/, '')})); }, mid = p => [p.left + p.width / 2, p.top + p.height / 2];
-  for (const slots of [['outer', 'top', 'inner', 'bottom', 'shoes'], ['top', 'inner', 'bottom', 'shoes'], ['top', 'bottom', 'shoes'], ['outer', 'outer', 'top', 'bottom', 'shoes', 'acc', 'acc', 'acc', 'acc']]) for (const p of put(slots)) { assert.ok(p.left >= 0 && p.top >= 0 && p.left + p.width <= FLAT + .01 && p.top + p.height <= FLAT + .01, `${slots} ${p.id}`); }
-  const all = put(['outer', 'top', 'inner', 'bottom', 'shoes']), at = slot => mid(all.find(p => p.slot === slot)), half = FLAT / 2;
-  assert.ok(at('outer')[0] < half && at('outer')[1] < half && at('top')[0] > half && at('top')[1] < half && at('bottom')[0] > half && at('bottom')[1] > half && at('shoes')[0] < half && at('shoes')[1] > half);
-  assert.ok(all.findIndex(p => p.slot === 'inner') < all.findIndex(p => p.slot === 'top')); assert.ok(all.find(p => p.slot === 'inner').top < all.find(p => p.slot === 'top').top);
-  const [a] = flatPlaces([{id: 'a', slot: 'top', box: full}]), [b] = flatPlaces([{id: 'b', slot: 'top', box: small}]); assert.ok(Math.abs(b.width / 2 - a.width) < .01); assert.ok(Math.abs(b.left + b.width * .25 - a.left) < .01);
+test('펼친 코디: 두~열두 벌 어느 조합도 옷끼리 겹치지 않고 칸 안에, 네 벌이면 네 귀퉁이가 다 차고, 상의 둘은 같은 크기·겉옷은 조금 더 길게', () => {
+  const full = {x: 0, y: 0, w: 1, h: 1, ratio: 1}, shapes = {외투: .8, 네모: 1, 긴: .45, 넓은: 1.9}, count = n => Array.from({length: n + 1}, (_, i) => i);
+  const put = (slots, ratio) => flatPlaces(slots.map((slot, i) => ({id: `${slot}${i}`, slot, box: {...full, ratio: typeof ratio === 'number' ? ratio : ratio[slot]}})));
+  let seen = 0;
+  for (const o of count(2)) for (const t of count(1)) for (const n of count(3)) for (const b of count(2)) for (const s of count(1)) for (const a of count(4)) {
+    const slots = [...Array(o).fill('outer'), ...Array(t).fill('top'), ...Array(n).fill('inner'), ...Array(b).fill('bottom'), ...Array(s).fill('shoes'), ...Array(a).fill('acc')]; if (slots.length < 1 || slots.length > 12) continue;
+    for (const ratio of Object.values(shapes)) {
+      const got = put(slots, ratio); seen++; assert.equal(got.length, slots.length);
+      got.forEach((p, i) => {
+        assert.ok(p.width > 0 && p.height > 0 && p.left >= 0 && p.top >= 0 && p.left + p.width <= FLAT + .01 && p.top + p.height <= FLAT + .01, `${slots} ${p.id} 칸 밖`);
+        for (const q of got.slice(i + 1)) assert.ok(p.left + p.width <= q.left + .01 || q.left + q.width <= p.left + .01 || p.top + p.height <= q.top + .01 || q.top + q.height <= p.top + .01, `${slots}: ${p.id}·${q.id} 겹침`);
+      });
+    }
+  }
+  assert.ok(seen > 900);
+  // 네 벌(과 신발): 옷마다 귀퉁이 하나
+  const real = {outer: .8, top: 1, inner: 1, bottom: .45, shoes: 1.9, acc: 1}, half = FLAT / 2, corner = p => `${p.left + p.width / 2 < half ? '왼' : '오른'}${p.top + p.height / 2 < half ? '위' : '아래'}`;
+  for (const more of [[], ['shoes'], ['shoes', 'acc']]) {
+    const got = put(['outer', 'top', 'inner', 'bottom', ...more], real), at = slot => got.find(p => p.id.startsWith(slot));
+    assert.deepEqual(['outer', 'top', 'inner', 'bottom'].map(x => corner(at(x))), ['왼위', '오른위', '왼아래', '오른아래']);
+    assert.ok(Math.abs(at('top').width - at('inner').width) < .01 && Math.abs(at('top').height - at('inner').height) < .01); assert.ok(at('outer').height > at('top').height * 1.1 && at('outer').height < at('top').height * 1.5);
+  }
+  // 겉옷 없이 세 벌·두 벌도 상의끼리 같은 크기이고 양쪽 줄이 다 찬다
+  const three = put(['top', 'inner', 'bottom'], real); assert.ok(Math.abs(three.find(p => p.id === 'top0').height - three.find(p => p.id === 'inner1').height) < .01);
+  for (const slots of [['top', 'bottom'], ['top', 'inner', 'bottom'], ['outer', 'top', 'bottom']]) assert.equal(new Set(put(slots, real).map(p => p.left + p.width / 2 < half)).size, 2);
+  // 그림 속 여백이 달라도 옷이 있는 자리로 크기를 맞춘다
+  const [a] = flatPlaces([{id: 'a', slot: 'top', box: full}]), [b] = flatPlaces([{id: 'b', slot: 'top', box: {x: .25, y: .25, w: .5, h: .5, ratio: 1}}]); assert.ok(Math.abs(b.width / 2 - a.width) < .01); assert.ok(Math.abs(b.left + b.width * .25 - a.left) < .01);
 });

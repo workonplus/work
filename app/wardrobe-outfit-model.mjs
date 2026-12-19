@@ -58,27 +58,52 @@ export function drawOrder(rows) {
 }
 
 // ---------- 펼친 코디(300 × 300 칸) ----------
-// 옷마다 놓을 네모 [x, y, 폭, 높이, 가로 붙임(0 왼쪽 ~ 1 오른쪽), 세로 붙임]. 겉옷이 있을 때 / 상의 두 벌 / 상의 한 벌.
+// 옷마다 제 칸을 하나씩 갖고 서로 가리지 않는다(사용자 결정 12/20). 두 줄로 세우고, 상의·안쪽 상의는 같은 칸 크기, 겉옷·하의는 조금 더 길다.
+// 네 벌이면 겉옷·상의 / 안쪽 상의·하의가 네 귀퉁이를 채운다. 신발·소품은 옷이 한 벌뿐인 줄의 아래, 없으면 하의 옆 좁은 자리.
 export const FLAT = 300;
-const REST = {shoes: [14, 222, 122, 68, 0, 1]}, FLAT_SPOTS = {
-  outer: {...REST, inner: [146, 4, 146, 124, .6, 0], top: [134, 24, 158, 132, .5, 0], outer: [6, 8, 152, 172, 0, 0], bottom: [164, 148, 128, 146, .6, 0]},
-  two: {...REST, inner: [6, 8, 150, 156, 0, 0], top: [118, 14, 174, 148, 1, 0], bottom: [150, 146, 142, 148, .5, 0]},
-  one: {...REST, top: [16, 8, 190, 166, 0, 0], bottom: [158, 126, 136, 168, .6, 0]},
-}, FLAT_ORDER = ['inner', 'top', 'outer', 'bottom', 'shoes', 'acc'];
+const PAD = 8, LONG = 1.25, ALONE = 1.4, UNIT_MAX = 150, SMALL = {high: 74, wide: 96, side: 56}, FLAT_ORDER = ['inner', 'top', 'outer', 'bottom', 'shoes', 'acc'];
+const isLong = x => x.slot === 'outer' || x.slot === 'bottom', weigh = list => list.reduce((n, x) => n + (isLong(x) ? LONG : 1), 0);
+// 옷들을 왼쪽·오른쪽 두 줄로 나눈다. 한 줄이 비면(한 가지 옷뿐) 반씩.
+function flatColumns(big) {
+  const of = slot => big.filter(x => x.slot === slot), inner = of('inner'), top = of('top'), bottom = of('bottom');
+  const cols = of('outer').length ? [[...of('outer'), ...inner], [...top, ...bottom]] : [[...top, ...inner], bottom];
+  return cols.every(c => c.length) ? cols : [big.slice(0, Math.ceil(big.length / 2)), big.slice(Math.ceil(big.length / 2))];
+}
+// items = [{id, slot}] → Map(id → 칸 [x, y, 폭, 높이]). 칸끼리 겹치지 않고 모두 300칸 안에 있다.
+export function flatCells(items) {
+  const clothes = items.filter(x => x.slot !== 'shoes' && x.slot !== 'acc'), things = ['shoes', 'acc'].flatMap(slot => items.filter(x => x.slot === slot));
+  const out = new Map(), [big, small] = clothes.length ? [clothes, things] : [things, []], cols = flatColumns(big), room = FLAT - PAD * 2;
+  const lone = !cols[1].length && !small.length; // 줄이 하나뿐이면 가운데에 크게
+  const unit = Math.min(lone ? room : UNIT_MAX, ...cols.filter(c => c.length).map(c => (room - PAD * (c.length - 1)) / weigh(c)));
+  const left = lone ? room : cols[0].some(isLong) || !cols[1].every(isLong) || !cols[1].length ? (room - PAD) / 2 : 160, wide = [left, room - PAD - left];
+  const tall = (x, c) => Math.min(room, unit * (!isLong(x) ? 1 : c.length === 1 ? ALONE : LONG));
+  // 신발·소품 자리: 한 벌뿐인 줄(짧은 쪽) 아래 → 빈 오른쪽 줄 → 마지막 옷 옆.
+  const under = !small.length || !cols[1].length ? -1 : [0, 1].filter(i => cols[i].length === 1).sort((a, b) => weigh(cols[a]) - weigh(cols[b]))[0] ?? -1;
+  cols.forEach((c, i) => {
+    const x = PAD + (i ? wide[0] + PAD : 0), w = wide[i], beside = small.length && under < 0 && i === 1;
+    if (!c.length) { if (beside) stack(x, PAD, w, room, SMALL.wide); return; }
+    const low = i === under ? Math.min(SMALL.high, room - PAD - c.reduce((n, g) => n + tall(g, c), 0)) : 0, used = c.reduce((n, g) => n + tall(g, c), 0) + low, gap = (FLAT - used) / (c.length + (low ? 2 : 1));
+    let y = gap;
+    c.forEach((g, n) => {
+      const h = tall(g, c), side = beside && n === c.length - 1;
+      out.set(g.id, [x, y, side ? w - SMALL.side - PAD : w, h]); if (side) stack(x + w - SMALL.side, y, SMALL.side, h, SMALL.side);
+      y += h + gap;
+    });
+    if (low) { const n = small.length, each = Math.min(SMALL.wide, (w - PAD * (n - 1)) / n), from = x + (w - each * n - PAD * (n - 1)) / 2; small.forEach((s, k) => out.set(s.id, [from + k * (each + PAD), y, each, low])); }
+  });
+  return out;
+  function stack(x, y, w, h, most) { const n = small.length, each = Math.min(most, (h - PAD * (n - 1)) / n), from = y + (h - each * n - PAD * (n - 1)) / 2; small.forEach((s, k) => out.set(s.id, [x, from + k * (each + PAD), w, each])); }
+}
 /**
- * items = [{id, slot, box(그림 안에서 옷이 있는 자리)}] → 그리는 차례(뒤 → 앞)대로 [{id, left, top, width, height}](그림 칸 전체의 자리).
- * 그림 속 여백이 달라도 옷이 있는 자리로 크기를 맞춘다. 한 자리에 두 벌이면 안쪽 것이 뒤로 조금 비껴 보인다.
+ * items = [{id, slot, box(그림 안에서 옷이 있는 자리)}] → 그리는 차례대로 [{id, left, top, width, height}](그림 칸 전체의 자리).
+ * 그림 속 여백이 달라도 옷이 있는 자리로 크기를 맞춰 제 칸 가운데에 놓는다.
  */
 export function flatPlaces(items) {
-  const has = slot => items.some(x => x.slot === slot), spots = FLAT_SPOTS[has('outer') ? 'outer' : has('inner') ? 'two' : 'one'];
-  return FLAT_ORDER.flatMap(slot => {
-    const list = items.filter(x => x.slot === slot), n = list.length;
-    return list.map(({id, box}, i) => {
-      const b = box && box.w > 0 && box.h > 0 ? box : FULL, shape = b.w * (b.ratio || 1) / b.h, back = slot === 'acc' ? 0 : n - 1 - i;
-      const [x, y, w, h, ax, ay] = slot === 'acc' ? [14 + i * 136 / n, 178, Math.min(44, 132 / n), 42, 0, .5] : spots[slot];
-      const wide = Math.min(w, h * shape), high = wide / shape, full = {width: wide / b.w, height: high / b.h};
-      return {id, left: x + (w - wide) * ax + back * 10 - b.x * full.width, top: y + (h - high) * ay - back * 4 - b.y * full.height, ...full};
-    });
+  const cells = flatCells(items);
+  return FLAT_ORDER.flatMap(slot => items.filter(x => x.slot === slot)).map(({id, box}) => {
+    const b = box && box.w > 0 && box.h > 0 ? box : FULL, shape = b.w * (b.ratio || 1) / b.h, [x, y, w, h] = cells.get(id);
+    const wide = Math.min(w, h * shape), high = wide / shape, full = {width: wide / b.w, height: high / b.h};
+    return {id, left: x + (w - wide) / 2 - b.x * full.width, top: y + (h - high) / 2 - b.y * full.height, ...full};
   });
 }
 
