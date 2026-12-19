@@ -393,14 +393,14 @@ export function forgetDiaryPhoto(noteId, fileId, size, failedUrl) {
   if (!flight) return Promise.resolve();
   return flight.then(url => { if (url === failedUrl && photoCache.get(key) === flight) { photoCache.delete(key); photoReady.delete(key); URL.revokeObjectURL(url); } }, () => {});
 }
-// via(옷장 시트, 요청 4756): 'pic'·'photo'면 노트 첨부가 아니라 옷 노트에 적힌 시트 그림·사진이다 — 그 권한을 따로 보는 서버 함수 wardrobe-sheet에서 받는다.
+// via(옷장 시트, 요청 4756): 'pic'·'photo'·'wear'(입은 그림)·'body'(기준 몸)면 노트 첨부가 아니라 옷 노트에 적힌 시트 그림·사진이다 — 그 권한을 따로 보는 서버 함수 wardrobe-sheet에서 받는다.
 export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTURuntime, fetcher = globalThis.fetch, via = '', keep = false} = {}) {
   const scope = ownerScope(rt);
   if (scope !== cacheScope) { clearPhotoCache(); cacheScope = scope; }
   const key = `${noteId}:${fileId}:${size}`;
   if (photoCache.has(key)) return photoCache.get(key);
   // 동시에 몇 장까지만(photo-queue.mjs): 사진이 많은 화면이 서버를 한꺼번에 붙잡아 다른 읽기를 밀지 않게. 답 없는 요청은 PHOTO_WAIT_MS에 자리를 놓는다.
-  const fresh = via === 'pic' && size === 'small'; // 작은 사본을 새로 만들 원본은 브라우저가 들고 있던 옛 그림을 쓰지 않는다
+  const art = ['pic', 'wear', 'body'].includes(via), fresh = art && size === 'small'; // 작은 사본을 새로 만들 원본은 브라우저가 들고 있던 옛 그림을 쓰지 않는다
   const kept = fresh || (keep && !via && size === 'small'); // keep: 늘 같은 목록 대표 사진(식물 카드)도 작은 사본을 남겨 한 번에 읽는다. 첨부 사진은 내용이 바뀌지 않는다
   const receive = () => inPhotoLane(async () => {
     if (!(await rt.session.ensure())) throw new Error('session');
@@ -411,7 +411,7 @@ export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTUR
     const type = response.headers.get('content-type') || '';
     if (!response.ok || !/^image\//.test(type)) throw new Error('photo');
     const blob = await response.blob();
-    return via === 'pic' ? await cutoutPicBlob(blob) : blob; // 시트 그림은 옷만 남겨 붙인다(별 표시 제거, 깜박임 없이 한 번에)
+    return art ? await cutoutPicBlob(blob) : blob; // 시트 그림은 옷만 남겨 붙인다(별 표시 제거, 깜박임 없이 한 번에)
   }, {front: size === 'large'});
   // 시트 그림의 작은 것: 저장해 둔 작은 사본 먼저, 없으면 원본을 한 번 받아 줄여 쓰고 사본을 남긴다(photo-thumbs.js).
   const flight = (async () => {

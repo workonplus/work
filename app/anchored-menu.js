@@ -26,7 +26,7 @@ export function liveTrigger(trigger){
 export function whenMenusClosed(fn){if(!openMenus.size){fn();return}afterClose.push(fn)}
 function menusClosed(){if(openMenus.size||!afterClose.length)return;const list=afterClose;afterClose=[];list.forEach(fn=>fn())}
 export function createAnchoredMenu({id,className,label,historyKey,parent=document.body,key,render,onAction,onClose=()=>{},onOpen=()=>{},canOpen=()=>true,row=()=>null,boxWidth=200,actDetached=false}){
-  let active=null,closing=null;
+  let active=null,closing=null,drawn='';
   const panel=document.createElement('div');panel.id=id;panel.className=className;panel.hidden=true;panel.setAttribute('role','group');panel.setAttribute('aria-label',label);
   let popover=typeof panel.showPopover==='function'&&typeof panel.hidePopover==='function'&&'popover' in panel;
   // parent may be a function of the trigger (TASK-바로처리통일: a list inside an open dialog keeps its menu inside that dialog).
@@ -69,7 +69,7 @@ function open(trigger,{at=null}={}){
   if(active){close(active.trigger===trigger&&!point?null:()=>open(trigger,{at:point}));return}
   const id=key(trigger),to=host(trigger);if(panel.parentElement!==to)to.append(panel);active={trigger,id,at:point,row:point?null:row(trigger)||null};openMenus.add(panel);
   const mine=active;mine.release=holdMenu(panel,{close:reason=>{if(active!==mine)return;return reason==='esc'?close():close(()=>{})},keep:t=>!mine.at&&!!t&&mine.trigger.contains(t)});
-  panel.innerHTML=render(id);
+  panel.innerHTML=drawn=render(id);
   panel.hidden=false;if(popover){try{panel.showPopover()}catch{popover=false;panel.removeAttribute('popover')}}
   position();trigger.setAttribute('aria-expanded','true');history.pushState({...history.state,[historyKey]:id},'',location.href);onOpen(trigger,panel);panel.querySelector('button')?.focus({preventScroll:true});
 }
@@ -86,8 +86,18 @@ function open(trigger,{at=null}={}){
     if(!next||!next.isConnected||!next.getClientRects().length){close();return}
     moveMenuTrigger(active.trigger,next);active.trigger=next;if(!active.at)active.row=row(next)||null;position();
   }
+  // 이슈 4795: 메뉴 글이 늦게 오는 값(연결 상태 등)에 달린 화면이 그 값을 받은 뒤 부른다. 열려 있으면 닫지 않고 그 자리에서 새 글로 바꾼다
+  // (글이 같으면 손대지 않음 — 누르는 중인 단추가 바뀌지 않게). 초점은 같은 표시(data-*)의 단추로, 없으면 첫 단추로. 바꿨으면 true.
+  function refresh(){
+    if(!active)return false;const html=render(active.id);if(html===drawn)return false;
+    const on=document.activeElement,had=panel.contains(on),key=had?[...on.attributes].find(a=>a.name.startsWith('data-')):null;
+    panel.innerHTML=drawn=html;position();
+    const same=key?[...panel.querySelectorAll(`button[${key.name}]`)].find(b=>b.getAttribute(key.name)===key.value&&!b.disabled):null;
+    if(had||on===active.trigger||on===document.body)(same||panel.querySelector('button:not(:disabled)'))?.focus({preventScroll:true});
+    return true;
+  }
   // closing: 닫으며 부른 history.back()이 아직 오지 않았으면 그 약속(없으면 null). 메뉴 다음에 뒤로가기 겹을 닫는 쪽이 기다린다.
-  return {open,close,follow,get active(){return active},get closing(){return closing}};
+  return {open,close,follow,refresh,get active(){return active},get closing(){return closing}};
 }
 // 열린 메뉴의 주인을 다시 그려진 새 칸으로 옮긴다: 펼침 표시를 옮기고, PC 우클릭으로 연 메뉴(context-menu.js가 누른 자리에 고정)면 새 칸도 같은 자리에 고정한다.
 export function moveMenuTrigger(old,next){
