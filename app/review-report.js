@@ -8,6 +8,7 @@
 // - 재료가 없는 칸은 그리지 않는다. AI를 못 썼으면 사진 달력과 진행 그림은 그대로 두고 글 자리에 까닭 한 줄.
 import {failHtml, emptyHtml, waitHtml as waitHtmlRows} from './wait-state.js';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
+import {fitAll} from './auto-grow.js';
 import {notify} from './small-notice.js';
 import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, REVIEW_MINE} from './my-review-model.mjs';
 import {openReport, makeReport, making, saveEdit, answerAsk, readReportPhotos} from './review-report-data.js';
@@ -145,8 +146,7 @@ function editText(el) {
   if (locked() || el.querySelector('textarea')) return;
   const key = el.dataset.rrEdit, day = /^d:(.{10}):t$/.exec(key)?.[1], was = day ? st.report.days[day]?.t || '' : key === 'title' ? st.report.title : el.textContent, one = key === 'title' || key.endsWith(':title'), before = el.textContent;
   const box = document.createElement('textarea');
-  box.className = 'rr-input'; box.rows = 1; box.value = was; box.maxLength = textMax(key); box.setAttribute('aria-label', el.getAttribute('aria-label'));
-  const fit = () => { box.style.height = 'auto'; box.style.height = `${box.scrollHeight}px`; };
+  box.className = 'rr-input'; box.rows = 1; box.dataset.autogrow = ''; box.value = was; box.maxLength = textMax(key); box.setAttribute('aria-label', el.getAttribute('aria-label'));
   let done = false;
   const end = save => {
     if (done) return; done = true;
@@ -155,10 +155,9 @@ function editText(el) {
     if (stay) { box.remove(); el.replaceChildren(shown || before); el.setAttribute('role', 'button'); el.classList.toggle('is-empty', !!day && !shown && !st.report.days[day]?.w); }
     if (save && value !== was) void change(key, value, value ? '글을 수정했어요.' : '글을 뺐어요.', stay ? el : null);
   };
-  box.addEventListener('input', fit);
   box.addEventListener('blur', () => end(true));
   box.addEventListener('keydown', e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); end(false); } else if (e.key === 'Enter' && (one || e.ctrlKey || e.metaKey)) { e.preventDefault(); end(true); } });
-  el.classList.remove('is-empty'); el.removeAttribute('role'); el.replaceChildren(box); fit(); box.focus(); box.setSelectionRange(was.length, was.length);
+  el.classList.remove('is-empty'); el.removeAttribute('role'); el.replaceChildren(box); fitAll(el); box.focus(); box.setSelectionRange(was.length, was.length);
 }
 function photoMenu(slot) {
   if (locked()) return;
@@ -195,7 +194,7 @@ function askAnswer(button) {
   if (locked()) return;
   const ask = st.report.asks[Number(button.dataset.rrAnswer)], form = document.createElement('form');
   form.className = 'rr-answer-form';
-  form.innerHTML = `<textarea class="rr-input" rows="2" maxlength="${ANSWER_MAX}" aria-label="${esc(ask.title)} 답"></textarea><span>${esc(`${dayName(ask.day)} 하루 기록에 더해져요`)}</span><button type="button" class="row-act" data-rr-answer-close>취소</button><button type="submit" class="row-act">저장</button>`;
+  form.innerHTML = `<textarea class="rr-input" rows="2" data-autogrow maxlength="${ANSWER_MAX}" aria-label="${esc(ask.title)} 답"></textarea><span>${esc(`${dayName(ask.day)} 하루 기록에 더해져요`)}</span><button type="button" class="row-act" data-rr-answer-close>취소</button><button type="submit" class="row-act">저장</button>`;
   const box = form.firstChild;
   box.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); paint(); } });
   form.querySelector('[data-rr-answer-close]').addEventListener('click', () => paint());

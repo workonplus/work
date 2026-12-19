@@ -125,7 +125,7 @@
 @media (hover:hover){ #reviewView .rr [data-rr-edit]:hover{ box-shadow:0 0 0 4px color-mix(in srgb,currentColor 9%,transparent); } }
 #reviewView .rr-say .is-empty{ color:var(--kptu-muted); }
 #reviewView .rr-say .row-act{ margin-left:8px; }
-#reviewView .rr .rr-input{ display:block; box-sizing:border-box; width:100%; min-height:0; margin:0; padding:2px 4px; overflow:hidden; resize:none; border:1px solid currentColor; border-radius:4px; background:transparent; color:inherit; font:inherit; letter-spacing:inherit; box-shadow:none; }
+#reviewView .rr .rr-input{ display:block; box-sizing:border-box; width:100%; min-height:calc(1lh + 6px); margin:0; padding:2px 4px; resize:none; border:1px solid currentColor; border-radius:4px; background:transparent; color:inherit; font:inherit; letter-spacing:inherit; box-shadow:none; }
 #reviewView .rr-answer-form{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:8px; }
 #reviewView .rr-answer-form span{ flex:1 1 auto; }
 #reviewView .rr .rr-answer{ margin-top:4px; }

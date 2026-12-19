@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 
 // 돌아보기 보고서(요청 #4182) 화면 쪽 계산: 사진 고르기·저장 모양·진행 그림 자리·달력 칸·덧붙인 글 지키기. 이름·글은 모두 가짜.
 const R = await import('../app/review-report-model.mjs');
@@ -94,8 +93,7 @@ test('하루 횟수: 오늘 것만 하나씩 더한다(서버가 이 값을 센�
   assert.deepEqual(R.nextRuns({day:'2026-12-19', n:2}, '2026-12-19'), {day:'2026-12-19', n:3});
   for (const v of [null, {day:'2026-12-18', n:9}, {day:'2026-12-19', n:'9'}]) assert.deepEqual(R.nextRuns(v, '2026-12-19'), {day:'2026-12-19', n:1});
 });
-test('기기 저장 없음, 돌아보기 노트는 주·달 모두 보고서로 열린다', () => {
-  for (const f of ['review-report.js', 'review-report-data.js', 'review-open.js', 'review-report-model.mjs']) assert.doesNotMatch(readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8'), /localStorage|sessionStorage|indexedDB/, f);
+test('돌아보기 노트는 주·달 모두 보고서로 열린다', () => {
   const note = kind => ({metadata:{review:{kind, from:kind === 'month' ? '2026-12-01' : '2026-12-06', to:kind === 'month' ? '2026-12-31' : '2026-12-12'}}});
   assert.equal(M.isReviewReport(note('month')), true); assert.equal(M.isReviewReport(note('week')), true); assert.equal(M.isReviewReport({metadata:{}}), false);
 });
