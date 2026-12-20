@@ -81,3 +81,23 @@ test('1280: 화면에 머무는 동안 2분마다 저절로 맞춘다(새 시계
   await expect.poll(() => syncs(server)).toBe(3);
   expect(errors).toEqual([]);
 });
+
+test('412: 세 번째 실패가 화면이 가려진 사이에 끝나도 돌아오면 알림이 나온다', async ({ page }) => {
+  const { errors, server } = await start(page, 412);
+  server.syncReply = { od: { error: 'store_unavailable', more: false, done: false } };
+  await openFiles(page, 412);
+  await expect.poll(() => syncs(server)).toBe(1);
+  await backSyncs(page, server, BASE + 2 * 60 * 1000, 2);
+  // 세 번째 답은 화면이 가려진 뒤에 온다.
+  let go; const gate = new Promise(r => { go = r; });
+  let held = false;
+  await page.route('**/functions/v1/**', async route => { if (/"action":"sync"/.test(route.request().postData() || '')) { held = true; await gate; } return route.fallback(); });
+  await expect(async () => { if (!held) await leaveAndBack(page, BASE + 4 * 60 * 1000); await expect.poll(() => held, { timeout: 700 }).toBe(true); }).toPass({ timeout: 10000 });
+  const hide = v => page.evaluate(v => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+  await hide('hidden');
+  go(); await expect.poll(() => syncs(server)).toBe(3); await page.waitForTimeout(500);
+  await expect(notice(page)).toHaveCount(0);
+  await hide('visible');
+  await expect(notice(page)).toBeVisible();
+  expect(errors).toEqual([]);
+});
