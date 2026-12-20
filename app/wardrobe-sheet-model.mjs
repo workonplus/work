@@ -98,7 +98,7 @@ export function kindFor(word, choices = []) {
   const t = clean(word); if (!t) return null;
   const same = choices.find(c => c.name === t); if (same) return same;
   const shape = shapeOf(t); if (shape === 'hanger') return null;
-  return choices.find(c => shapeOf(c.name) === shape) || null;
+  return choices.find(c => shapeOf(c.name) === shape) || (shape === 'hat' && choices.find(c => shapeOf(c.name) === 'acc')) || null; // 모자 폴더가 없던 옷장은 소품에
 }
 // 시트 색 낱말 → 그 옷장 색 칸의 항목 이름. 같은 이름 → 같은 색 계열(네이비 = 남색) → 없으면 undefined.
 export function colorName(prop, word) {
@@ -183,7 +183,7 @@ function compare(item, cloth) {
   const eq = ([x, y]) => !!x && x === y, clash = ([x, y]) => !!x && !!y && x !== y;
   const words = v => new Set(clean(v).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 1)), mine = words(a[NAME]);
   const near = eq(names) || (names[0] && names[1] && (names[0].includes(names[1]) || names[1].includes(names[0]))) || [...words(b[NAME])].some(w => mine.has(w));
-  const shape = [a[KIND] ? shapeOf(a[KIND]) : 'hanger', b[KIND] ? shapeOf(b[KIND]) : 'hanger'], other = !shape.includes('hanger') && shape[0] !== shape[1];
+  const broad = k => { const s = k ? shapeOf(k) : 'hanger'; return s === 'hat' ? 'acc' : s; }, shape = [broad(a[KIND]), broad(b[KIND])], other = !shape.includes('hanger') && shape[0] !== shape[1];
   const core = [coreName(a[NAME], a['브랜드'] || b['브랜드'], a['사이즈']), coreName(b[NAME], a['브랜드'] || b['브랜드'], b['사이즈'])];
   const equal = [brand, size, color].filter(eq).length, clashes = [brand, size, color].filter(clash).length;
   return {

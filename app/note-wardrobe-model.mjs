@@ -62,9 +62,10 @@ export const firstPhoto = note => (Array.isArray(note?.attachments) ? note.attac
 const SHAPES = [
   ['outer', /겉옷|아우터|코트|패딩|재킷|자켓/],
   ['bottom', /하의|바지|팬츠|치마|스커트/],
-  ['shoes', /신발|구두|운동화|부츠/],
-  ['acc', /소품|모자|가방|목도리|장갑|양말|액세서리/],
-  ['top', /상의|셔츠|니트|티|블라우스/],
+  ['shoes', /신발|구두|운동화|부츠|스니커즈|로퍼|샌들|슬리퍼/],
+  ['hat', /모자|볼캡|비니|버킷햇/],
+  ['acc', /소품|가방|목도리|장갑|양말|액세서리/],
+  ['top', /상의|셔츠|니트|티|블라우스|폴로|스웨터|맨투맨|후드/], // 반팔·긴팔 티셔츠, 카라티도 상의(겹쳐 입으면 안쪽 상의)
 ];
 export const shapeOf = kindName => (SHAPES.find(([, re]) => re.test(String(kindName || ''))) || ['hanger'])[0];
 // 아이콘 선 모양(viewBox 0 0 24 24). 색은 CSS가 currentColor로 칠한다.
@@ -74,6 +75,7 @@ export const SHAPE_PATHS = Object.freeze({
   bottom:'M6 3h12l1 18h-5l-2-11-2 11H5L6 3z',
   shoes:'M3 15c0-3 1-6 3-6l2 3c2 1 5 1 8 2 3 1 5 2 5 4v1H3v-4z',
   acc:'M7 8a5 5 0 0110 0h2l1 12H4L5 8h2zm2 0h6a3 3 0 00-6 0z',
+  hat:'M4 15c0-6 3-9 7-9s7 3 7 8c2 .3 4 1.3 4 2.5-3 1.5-7 1-10 .2-3 .8-6 .3-8-1.7z',
   hanger:'M12 4a2 2 0 012 2c0 1-1 1.5-2 2.5L3 15v2h18v-2l-9-6.5',
 });
 
@@ -96,7 +98,7 @@ export function colorOfItem(note, folderId, folders = []) {
 
 // ---------- 생활 › 옷장(LIFE-L2) ----------
 export const SEASONS = Object.freeze(['봄', '여름', '가을', '겨울']);
-export const DEFAULT_KINDS = Object.freeze(['상의', '하의', '겉옷', '신발', '소품']);
+export const DEFAULT_KINDS = Object.freeze(['상의', '하의', '겉옷', '신발', '모자', '소품']);
 // [＋ 새 옷]에서 고를 종류: 지금 있는 종류 폴더 + 아직 없는 기본 종류({id:null} — 고르고 저장할 때 폴더를 만든다).
 export function kindChoices(rootId, folders = []) {
   const now = rootId ? kindFolders(rootId, folders) : [], names = new Set(now.map(f => f.name));
@@ -171,10 +173,16 @@ export function measureText(note, props, kindName) {
   const got = measureNames(kindName).map(name => [name, note?.props?.[propNamed(props, name, 'number')?.id]]).filter(([, v]) => typeof v === 'number');
   return got.length ? got.map(([name, v]) => `${name} ${v}`).join(' · ') + 'cm' : '';
 }
+const textIn = (note, props) => name => { const p = propNamed(props, name), v = p && note?.props?.[p.id]; return p && (p.type === 'select' ? optionOf(p, v)?.name : typeof v === 'string' ? v.trim() : '') || ''; };
 // 사진 옆 한 줄: 브랜드 · 색 · 사이즈 · 핏 · 계절. 빈 칸은 건너뛴다.
 export function detailLine(note, props) {
-  const text = name => { const p = propNamed(props, name), v = p && note?.props?.[p.id]; return p && (p.type === 'select' ? optionOf(p, v)?.name : typeof v === 'string' ? v : '') || ''; };
+  const text = textIn(note, props), fit = text(FIT);
   const seasons = SEASONS.filter(s => { const p = propNamed(props, s, 'check'); return p && note?.props?.[p.id] === true; }).join('·');
-  const fit = text(FIT);
   return [text('브랜드'), text('색'), text('사이즈'), fit && `핏 ${fit}`, seasons].filter(Boolean);
+}
+// 색이 비슷한 옷을 가르는 정보(코디의 옷 이름 뒤): 재질 · 핏 · 색. 긴 재질 글은 줄인다.
+const CLOTH_TEXT = 20;
+export function traitsOf(note, props) {
+  const text = textIn(note, props), made = text('재질').replace(/\s+/g, ' '), fit = text(FIT);
+  return [made.length > CLOTH_TEXT ? `${made.slice(0, CLOTH_TEXT).trim()}…` : made, fit && `핏 ${fit}`, text('색')].filter(Boolean);
 }
