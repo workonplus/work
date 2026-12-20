@@ -45,8 +45,8 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   const home = document.createElement('div'); home.className = 'lo-home'; home.dataset.loHome = '';
   // [입은 모습 | 펼쳐 놓기](요청 4868번): 둘 중 하나. 지금 보는 코디로 입은 모습을 못 보면 [입은 모습]을 흐리게 두고 [펼쳐 놓기]가 골라져 있다, 누르면 어느 옷 때문인지 알린다(요청 4756번). 입은 그림이 하나도 없는 옷장에서는 안 보인다(자리는 늘 있음). 고른 방식은 옷장 보기 설정에 서버 저장.
   const wornHtml = '<div class="ds-seg lo-views" role="group" aria-label="코디 그림 보기" data-lo-views data-off><button type="button" class="ds-seg-btn" data-lo-worn aria-pressed="true">입은 모습</button><button type="button" class="ds-seg-btn" data-lo-spread aria-pressed="false">펼쳐 놓기</button></div>';
-  // [넣어 입기 | 빼서 입기](요청 4862·4872번): 둘 중 하나. 셔츠와 하의가 있는 코디를 입은 모습으로 볼 때만 보인다. 기본은 빼서 입기. 고른 것은 그 코디의 놓은 자리(lay.tuck)에 함께 서버 저장.
-  const tuckHtml = '<div class="ds-seg lo-tucks" role="group" aria-label="셔츠 입는 방식" data-lo-tucks data-off><button type="button" class="ds-seg-btn" data-lo-tuck="in" aria-pressed="false">넣어 입기</button><button type="button" class="ds-seg-btn" data-lo-tuck="out" aria-pressed="true">빼서 입기</button></div>';
+  // [넣어 입기] [빼서 입기](요청 4862·4872번): 테두리 없는 글자 단추 둘, 고른 쪽만 진하다. 셔츠와 하의가 있는 코디를 입은 모습으로 볼 때만 보인다. 기본은 빼서 입기. 고른 것은 그 코디의 놓은 자리(lay.tuck)에 함께 서버 저장.
+  const tuckHtml = '<span class="lo-tucks" role="group" aria-label="셔츠 입는 방식" data-lo-tucks data-off><button type="button" class="row-act" data-lo-tuck="in" aria-label="넣어 입기" aria-pressed="false">넣입</button><button type="button" class="row-act" data-lo-tuck="out" aria-label="빼서 입기" aria-pressed="true">빼입</button></span>';
   const whyNot = place => S.notes.some(n => sheetFile(n, 'wear')) ? wornSay(flats.why(place), id => { const n = seen(id); return n ? nameOf(n) : ''; }, SLOT_NAMES) : '';
   const tapWorn = place => { const says = flats.both(place) ? '' : whyNot(place); if (says) notify(says, {record: false}); else setWorn(true); };
   const tapSpread = place => { if (flats.both(place)) setWorn(false); }; // 입은 모습을 못 보는 코디에서는 이미 펼친 그림이다

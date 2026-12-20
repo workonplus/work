@@ -118,8 +118,7 @@ for (const [label, width, height] of [['폰 412', 412, 860], ['폴드 접힘 344
   await spread(H).click(); await is(first, 'flat'); expect(await pressed(H)).toEqual(['펼쳐 놓기']);
   await chip(H).click(); await is(first, 'worn'); await expect.poll(() => pressed(H)).toEqual(['입은 모습']);
   // 한 줄 안에 잘리지 않고 겹치지 않는다.
-  const line = await H.locator('.lo-swap-head').evaluate(el => { const r = [...el.querySelectorAll('button')].filter(b => getComputedStyle(b).visibility !== 'hidden').map(b => b.getBoundingClientRect()), h = el.getBoundingClientRect(); return { apart: r.slice(1).every((q, i) => q.left >= r[i].right - 1), inside: r.every(q => q.left >= h.left - 1 && q.right <= h.right + 1), cut: [...el.querySelectorAll('[data-lo-views] button,[data-lo-tucks] button')].some(b => b.scrollWidth > b.clientWidth + 1) }; });
-  // 폰 344에서 셔츠 코디는 [넣어 입기 | 빼서 입기]까지 세 묶음이 줄 끝을 넘는다(요청 4872번, 글자 크기를 줄이지 않고 보고만 함 — life-wardrobe-tuck.spec 참고). 그 밖의 크기는 모두 안에 든다.
-  expect(line).toEqual({ apart: true, inside: width === 344 ? line.inside : true, cut: false });
+  const line = await H.locator('.lo-swap-head').evaluate(el => { const r = [...el.querySelectorAll('button')].filter(b => getComputedStyle(b).visibility !== 'hidden').map(b => b.getBoundingClientRect()), h = el.getBoundingClientRect(); return { apart: r.slice(1).every((q, i) => q.left >= r[i].right - 1), inside: r.every(q => q.left >= h.left - 1 && q.right <= h.right + 1), cut: [...el.querySelectorAll('[data-lo-views] button')].some(b => b.scrollWidth > b.clientWidth + 1) }; });
+  expect(line).toEqual({ apart: true, inside: true, cut: false });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
 });
