@@ -11,6 +11,7 @@ async function ready(page, width) {
   await openHome(page);
   await page.evaluate(async () => { window.__n = await import('/app/small-notice.js'); window.__d = await import('/app/basket-record-delete.js'); window.__undone = []; });
   await page.clock.install({ time: new Date('2026-10-06T01:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-10-06T01:01:00Z')); // install만 하면 진짜 시간도 함께 흘러 바쁜 러너에서 5초를 먼저 넘긴다
 }
 const say = (page, text, opts = {}) => page.evaluate(([t, o]) => { window.__n.notify(t, { ...o, undo: o.undo === false ? null : () => { window.__undone.push(t); } }); }, [text, opts]);
 const offer = (page, text, opts = {}) => page.evaluate(([t, o]) => { window.__d.offerUndoNotice({ ...o, text: t, onUndo: async () => { window.__undone.push(t); return { status: 'restored', message: '되돌렸어요.' }; } }); }, [text, opts]);
