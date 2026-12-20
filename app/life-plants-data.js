@@ -12,6 +12,7 @@ import {listNoteTimeline, addNoteTimeline, editNoteTimeline} from './note-timeli
 import {entryBody, photoDays, placeEntry} from './note-timeline-model.mjs';
 import {photoTaken, samePhoto} from './photo-taken-model.mjs';
 import {uploadDiaryPhoto, shrinkPhoto} from './diary-data.js';
+import {videoLook, keepLook} from './note-video.js';
 
 const sortOrder = (folders, parentId) => nextSortOrder(folderSiblings(folders, {free: true, parentId: parentId || null}));
 const replace = (folders, id, patch) => folders.map(f => f.id === id ? {...f, ...patch} : f);
@@ -152,6 +153,17 @@ export async function attachPlantPhoto(id, file, {known = null, taken = null, is
   const sent = await uploadDiaryPhoto(row, small, {rt, source: file, ownEnd: true, isCurrent, taken: at.iso});
   if (!sent.added) throw new Error('missing');
   return {fileId: sent.added.drive_file_id, taken: at, row: {updated_at: row.updated_at, attachments: sent.attachments}};
+}
+// 영상도 같은 길로 붙인다(줄이지 않은 원본, 같은 올리기 함수·같은 100MB 한도). 첫 장면은 이번 접속 동안만 들고 있고, 그 뒤에는 Drive가 만든 썸네일을 쓴다. 돌려줌 + ms(길이, 모르면 0).
+export async function attachPlantVideo(id, file, {isCurrent = () => true, rt = window.KPTURuntime} = {}) {
+  const [taken, look, row] = await Promise.all([photoTaken(file), videoLook(file), readNoteDoc(id, rt)]);
+  if (!row) throw new Error('missing');
+  const has = samePhoto(row.attachments, {name: file.name, iso: taken.iso, size: file.size});
+  if (has) { keepLook(has.drive_file_id, look.poster, rt); return {fileId: has.drive_file_id, taken, ms: look.ms, row}; }
+  const sent = await uploadDiaryPhoto(row, file, {rt, source: file, ownEnd: true, isCurrent, taken: taken.iso});
+  if (!sent.added) throw new Error('missing');
+  keepLook(sent.added.drive_file_id, look.poster, rt);
+  return {fileId: sent.added.drive_file_id, taken, ms: look.ms, row: {updated_at: row.updated_at, attachments: sent.attachments}};
 }
 // 기록 몸통들(entryBody 결과, 날짜마다 하나)을 쓴다. 그 날짜에 기록이 있으면 거기에 더하고, 그사이 바뀌었으면 한 번 다시 읽어 더한다.
 // 돌려줌 {rows: 그 식물의 새 기록 목록(표가 아직 없으면 null), saved: 쓴 줄 수}. 중간에 실패해도 다시 누르면 이미 든 사진은 빠진다.

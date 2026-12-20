@@ -94,6 +94,7 @@ export const SCREEN_SPECS = [
   [/^app\/(life|note-wardrobe|wardrobe|weather)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-wardrobe-weather.spec.mjs', 'life-wardrobe-worn.spec.mjs', 'life-plants.spec.mjs', 'life-plants-photo-day.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸
   [/^app\/life-plants[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-plants-past.spec.mjs']], // PLANTPAST: 식물 › 지난 식물
   [/^app\/(life-plant|photo-plant)[^/]*\.(m?js|css)$/, ['life-plant-asks.spec.mjs']], // PLANTFIND ②: 식물 상세 '이 식물 같은 사진'
+  [/^app\/(life|note-wardrobe|wardrobe|weather)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-wardrobe-weather.spec.mjs', 'life-wardrobe-worn.spec.mjs', 'life-plants.spec.mjs', 'life-plants-photo-day.spec.mjs', 'life-plants-pieces.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸
   [/^app\/(outside-statements|news-clipping)[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 읽을 거리
   [/^app\/recs[^/]*\.(m?js|css)$/, ['reading-recommend.spec.mjs']], // 읽기 › 추천(READ-추천 ③)
   [/^app\/google-tasks[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 할 일
@@ -117,6 +118,7 @@ export const SCREEN_VIEWS = new Map([
   ['life-plants.spec.mjs', ['plants']],
   ['life-plants-photo-day.spec.mjs', ['plants']],
   ['life-plant-asks.spec.mjs', ['plants']],
+  ['life-plants-pieces.spec.mjs', ['plants']],
 ]);
 // app/view-loader.js의 routeStyles 표에서 화면 이름 → 그 화면 모양 파일들.
 export function routeStylesOf(text = '') {

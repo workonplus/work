@@ -220,6 +220,9 @@ Drive 검증이나 정확히 한 번의 외부 문서 생성을 증명하는 것
 5. 성공 응답: 사진 바이트, `Content-Type` 사진 형식, `Cache-Control: private, max-age=3600`, `nosniff`.
    실패 응답: `{action:"photo",ok:false,code}`, `Cache-Control: no-store`. 토큰·Drive 오류 본문·폴더 ID는 넣지 않는다.
 
+영상 첨부(요청 #4187, 배포 대기): `action=photo`는 영상이면 Drive가 만든 첫 장면 썸네일을 준다(아직 없으면 502, 원본을 대신 보내지 않음).
+`GET ?action=media&note_id=UUID&file_id=DRIVE_ID`는 같은 확인을 모두 지난 **영상** 첨부의 원본을 흘려보낸다(`private, no-store`). 사진·문서는 415 `media_not_video`.
+
 CORS는 기존과 같고 공개 주소·새 권한은 없다. 이 동작을 모르는 이전 배포(v4)는 GET을 OCR로 보내
 400 `OCR_REQUEST_INVALID`로 거절하므로 화면은 "Drive에서 열기" 링크로 대신 보여 준다. 검사: `tests/security/basket-photo.test.mjs`.
 

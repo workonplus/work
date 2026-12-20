@@ -131,7 +131,9 @@ export function createBasketHandler(
       ) return await photoPrune(req, workspaceId);
       if (
         req.method === "GET" &&
-        new URL(req.url).searchParams.get("action") === "photo"
+        ["photo", "media"].includes(
+          new URL(req.url).searchParams.get("action") || "",
+        )
       ) return await photo(req, workspaceId, `Bearer ${match[1]}`);
       if(req.method==="GET" || req.headers.get("content-type")?.split(";")[0].trim().toLowerCase()==="application/json"){
         return await ocr(req,workspaceId,`Bearer ${match[1]}`);

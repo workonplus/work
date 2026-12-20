@@ -186,7 +186,7 @@
 .lo-mine{ margin-bottom:0; }
 .lo-regions{ grid-template-columns:repeat(3,minmax(0,1fr)); height:min(50dvh,calc(var(--ds-bar-touch) * 8)); }
 
-/* LIFE-L3 생활 › 식물(life-plants.js, 확정 docs/design/approved/life-tab.md 3번): 옷장 그림 칸·한 벌 틀(.lw-*)을 그대로 쓰고, 식물만 다른 것은 카드(사진 4:3 + 물 줄)·기록(날짜 머리 + 사진 크게)이다. 글자 크기·간격은 --ds-* 토큰만. */
+/* LIFE-L3 생활 › 식물(life-plants.js, 확정 docs/design/approved/life-tab.md 3번): 옷장 그림 칸·한 벌 틀(.lw-*)을 그대로 쓰고, 식물만 다른 것은 카드(사진 4:3 + 물 줄)·기록(타임라인)이다. 글자 크기·간격은 --ds-* 토큰만. */
 #appView #plantsView .life-body{ padding:0 0 var(--ds-bar-touch); }
 .lp .lw-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); }
 @media (min-width:600px){ .lp .lw-grid{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
@@ -206,25 +206,77 @@
 #appView .lp button.lp-water,#appView .lp .lw-acts button.row-act{ display:inline-flex; flex:none; align-items:center; gap:var(--ds-chip-row-gap); color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 #appView .lp button.lp-water[aria-pressed="true"],#appView .lp .lw-acts button[aria-pressed="true"]{ color:var(--kptu-primary-text); }
 .lp .lw-ico{ width:34%; height:34%; fill:none; }
-.lp-log{ display:flex; flex-direction:column; min-width:0; }
-.lp-day{ min-width:0; margin:0 0 var(--ds-gap-pane); }
-/* 가르는 선은 날짜 줄 바로 위에 선다: 날짜는 아래 사진의 것이고, 위 사진과는 간격과 선으로 떨어진다. */
-.lp-day + .lp-day,.lp-item + .lp-item{ border-top:var(--ds-line-width) solid var(--ds-line); }
+.lp-log{ --lp-rail:calc(var(--ds-gap-pane) * 3); display:flex; flex-direction:column; min-width:0; }
+/* 타임라인(사용자 12/20): 왼쪽에 이어지는 선 2px, 기록마다 동그라미 20px(글만이면 점 12px, 문제는 주황). 선은 기록마다 한 토막씩이라 첫 기록은 동그라미부터 시작한다. */
+.lp-day{ min-width:0; }
 .lp-day-head{ flex:none; margin:0; color:var(--kptu-ink); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); }
-.lp-item{ position:relative; min-width:0; padding:0 0 var(--ds-chip-row-gap); }
+.lp-year{ margin:0; padding:var(--ds-gap-bar) 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); }
+.lp-item{ position:relative; min-width:0; padding:0 0 calc(var(--ds-gap-pane) * 1.6) var(--lp-rail); }
+.lp-item::before{ content:''; position:absolute; left:9px; top:0; bottom:0; width:2px; background:var(--kptu-border); }
+.lp-day:first-child > .lp-item:first-child::before{ top:calc(var(--ds-bar-touch) / 2); }
 .lp-item:focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:1px; }
-.lp-top{ display:flex; align-items:center; gap:var(--ds-button-gap); min-width:0; }
+.lp-dot{ position:absolute; left:0; top:calc(var(--ds-bar-touch) / 2 - 10px); display:grid; place-items:center; box-sizing:border-box; width:20px; height:20px; border-radius:50%; color:var(--ds-photo-ink); background:var(--kptu-primary); }
+.lp-dot.is-text{ left:4px; top:calc(var(--ds-bar-touch) / 2 - 6px); width:12px; height:12px; border:2px solid var(--kptu-primary); background:var(--kptu-surface); }
+.lp-dot.is-warn{ background:var(--ds-project-orange); }
+.lp-dot svg{ width:12px; height:12px; }
+.lp-dot-ico{ fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.lp-top{ display:flex; align-items:center; gap:var(--ds-button-gap); min-width:0; min-height:var(--ds-bar-touch); }
 .lp-marks{ flex:1 1 0; display:flex; flex-wrap:wrap; gap:var(--ds-chip-row-gap) var(--ds-button-gap); min-width:0; }
 .lp-mark{ display:inline-flex; align-items:center; gap:var(--ds-chip-row-gap); color:var(--kptu-ink); font-size:var(--ds-text-row); white-space:nowrap; }
 .lp-mark.is-warn{ color:var(--kptu-danger); }
 .lp-mark b{ font-weight:var(--ds-weight-medium); }
 .lp-more{ flex:none; }
-.lp-memo{ margin:var(--ds-chip-row-gap) 0 0; overflow-wrap:anywhere; white-space:pre-wrap; font-size:var(--ds-text-row); }
-.lp-top .lp-memo{ flex:1 1 0; min-width:0; margin:0; }
-.lp-photos{ display:flex; flex-direction:column; gap:var(--ds-chip-row-gap); }
-#appView .lp .lp-photo{ display:block; width:100%; padding:0; border:0; border-radius:var(--ds-radius-box); overflow:hidden; background:var(--kptu-surface-subtle); }
-.lp-photo img{ display:block; width:100%; max-height:60dvh; object-fit:contain; }
-.lp-gone{ color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.lp-memo{ margin:0 0 var(--ds-button-gap); overflow-wrap:anywhere; white-space:pre-wrap; font-size:var(--ds-text-board-card); line-height:1.5; }
+/* 사진·영상과 그 설명은 흰 카드 한 장(가안): 폭은 글 자리의 84%, 많아야 330px. 사진 4:3, 설명은 사진 아래. */
+.lp-shot{ box-sizing:border-box; width:84%; max-width:330px; margin:0 0 var(--ds-button-gap); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-box); overflow:hidden; background:var(--kptu-surface); }
+.lp-cap{ margin:0; padding:8px 12px; }
+.lp-photos{ display:grid; gap:2px; }
+.lp-photos[data-cols="2"]{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+.lp-photos[data-cols="3"]{ grid-template-columns:repeat(3,minmax(0,1fr)); }
+#appView .lp .lp-photo{ display:block; width:100%; aspect-ratio:4/3; padding:0; border:0; border-radius:0; overflow:hidden; background:var(--kptu-surface-subtle); }
+#appView .lp .lp-photo:focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
+.lp-photo .diary-photo{ display:block; width:100%; height:100%; }
+.lp-photo img{ display:block; width:100%; height:100%; object-fit:cover; }
+.lp-gone{ grid-column:1/-1; padding:8px 12px; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+/* 노트에 붙은 영상 칸(note-video.js): 첫 장면 + ▶ + 길이, 누르면 그 자리에서 재생. */
+.nv{ position:relative; display:block; width:100%; aspect-ratio:4/3; overflow:hidden; background:var(--ds-photo-stage); }
+.nv-pic,.nv-video{ position:absolute; inset:0; display:block; width:100%; height:100%; }
+.nv-pic img{ display:block; width:100%; height:100%; object-fit:cover; }
+.nv-video{ object-fit:contain; background:var(--ds-photo-stage); }
+#appView .lp .nv-play{ position:absolute; inset:0; display:grid; place-items:center; width:100%; height:100%; min-height:0; margin:0; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; cursor:pointer; }
+#appView .lp .nv-play[hidden]{ display:none; }
+#appView .lp .nv-play:focus-visible{ outline:2px solid var(--ds-photo-ink); outline-offset:-4px; }
+.nv-mark{ display:grid; place-items:center; width:44px; height:44px; border-radius:50%; background:var(--ds-photo-scrim); }
+.nv-mark::before{ content:''; margin-left:3px; border-style:solid; border-width:8px 0 8px 13px; border-color:transparent transparent transparent var(--ds-photo-ink); }
+.nv-time,.lp-tile-time{ position:absolute; right:6px; bottom:6px; padding:1px 6px; border-radius:var(--ds-radius-control); color:var(--ds-photo-ink); background:var(--ds-photo-scrim); font-size:var(--ds-text-meta); pointer-events:none; }
+.nv-say{ position:absolute; left:0; right:0; top:0; padding:6px 10px; color:var(--ds-photo-ink); background:var(--ds-photo-scrim); font-size:var(--ds-text-meta); }
+.nv-say:empty{ display:none; }
+.nv-say a{ color:inherit; text-decoration:underline; }
+/* 기록 쓰는 판의 조각들(life-plants-record.js): 글은 한 줄 차지, 사진·영상은 이어지면 한 묶음(칸마다 ✕), 묶음 아래 설명 칸. */
+.lp-pieces{ display:flex; flex-direction:column; min-width:0; }
+.lp-piece{ display:flex; align-items:flex-start; gap:var(--ds-chip-row-gap); min-width:0; padding:var(--ds-chip-row-gap) 0; border-bottom:var(--ds-line-width) solid var(--ds-line); }
+.lp-group{ min-width:0; padding:var(--ds-gap-bar) 0; border-bottom:var(--ds-line-width) solid var(--ds-line); }
+#appView .lp-pieces textarea{ display:block; flex:1 1 0; box-sizing:border-box; width:100%; min-width:0; min-height:0; margin:0; padding:var(--ds-gap-bar) 2px; border:0; border-radius:0; background:transparent; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-board-card); line-height:1.5; resize:none; }
+#appView .lp-pieces textarea:focus{ outline:0; box-shadow:inset 0 -1.5px 0 var(--kptu-primary); }
+#appView .lp-pieces .lp-grip{ flex:none; color:var(--kptu-muted); cursor:grab; touch-action:none; }
+.lp-tiles{ display:grid; grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:var(--ds-gap-bar); }
+@media (min-width:600px){ .lp-tiles{ grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); } }
+.lp-tile{ position:relative; display:block; max-width:140px; aspect-ratio:1/1; cursor:grab; -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; }
+#appView .lp-pieces .lp-tile-btn{ display:block; width:100%; height:100%; min-height:0; margin:0; padding:0; border:0; border-radius:var(--ds-radius-control); overflow:hidden; color:var(--kptu-muted); background:var(--kptu-surface-subtle); box-shadow:none; font-size:var(--ds-text-meta); cursor:inherit; }
+#appView .lp-pieces .lp-tile-btn[aria-pressed="true"]::after{ content:''; position:absolute; inset:0; border:2px solid var(--kptu-primary); border-radius:inherit; pointer-events:none; }
+#appView .lp-pieces .lp-tile-btn:focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:1px; }
+.lp-tile-btn .diary-photo{ display:block; width:100%; height:100%; }
+.lp-tile-btn img{ display:block; width:100%; height:100%; object-fit:cover; pointer-events:none; }
+.lp-tile .nv-pic{ border-radius:var(--ds-radius-control); overflow:hidden; background:var(--ds-photo-stage); }
+#appView .lp-pieces .lp-tile .lp-x{ position:absolute; top:2px; right:2px; width:26px; min-width:0; height:26px; min-height:0; margin:0; padding:0; border-radius:50%; color:var(--ds-photo-ink); background:var(--ds-photo-scrim); }
+#appView .lp-pieces .lp-tile .lp-x::after{ content:''; position:absolute; inset:-4px; }
+.lp-pieces .re-drop-before,.lp-pieces .re-drop-end{ border:0; }
+.lp-pieces .lp-piece.re-drop-before{ box-shadow:inset 0 2px 0 var(--kptu-primary-ink); }
+.lp-pieces .lp-piece.re-drop-end{ box-shadow:inset 0 -2px 0 var(--kptu-primary-ink); }
+.lp-pieces .lp-tile.re-drop-before{ box-shadow:-4px 0 0 -1px var(--kptu-primary-ink); }
+.lp-pieces .lp-tile.re-drop-end{ box-shadow:4px 0 0 -1px var(--kptu-primary-ink); }
+.lp-adds{ display:flex; flex-wrap:wrap; gap:0 var(--ds-gap-pane); min-height:var(--ds-bar-touch); align-items:center; }
+.lp-had[hidden]{ display:none; }
 .lp-merge{ display:flex; flex-direction:column; padding-bottom:var(--ds-gap-bar); }
 .lp-merge-item{ padding:var(--ds-gap-bar) 0; border-bottom:var(--ds-line-width) solid var(--ds-line); }
 #appView .lp-merge button.lp-merge-row{ display:flex; align-items:center; gap:var(--ds-button-gap); width:100%; color:var(--kptu-ink); font-size:var(--ds-text-row); text-align:left; white-space:normal; }
@@ -237,10 +289,8 @@
 .lp-merge-text{ display:flex; flex:1 1 0; flex-direction:column; min-width:0; }
 .lp-merge-text b{ font-weight:var(--ds-weight-medium); }
 .lp-merge-text span{ overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); white-space:nowrap; text-overflow:ellipsis; }
-.lp-pickbar{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); }
-.lp-pickbar .lw-label{ flex:1; }
 .lp-when{ margin:var(--ds-chip-row-gap) 0 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
-.lp-when:empty{ display:none; }
+.lp-when:empty,.lp-when[hidden]{ display:none; }
 .lp-picks{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--ds-gap-bar); padding-bottom:var(--ds-gap-bar); }
 #appView .lp-picks .lp-pick{ position:relative; display:block; aspect-ratio:1/1; padding:0; border:0; border-radius:var(--ds-radius-control); overflow:hidden; background:var(--kptu-surface-subtle); }
 .lp-pick img{ display:block; width:100%; height:100%; object-fit:cover; }
