@@ -2,7 +2,8 @@
 // 화면 상태(S)와 그리기는 life-wardrobe.js가 주인이다. 여기서는 읽고 저장한 뒤 결과를 onRows로 한 번에 넘긴다(옷마다 다시 그리지 않음).
 // 탭 '코디'의 줄은 옷을 다 이은 다음 코디 노트로 반영한다(코드 → 옷 노트).
 // 계산은 wardrobe-sheet-model.mjs·wardrobe-outfit-model.mjs, 서버 길은 life-wardrobe-data.js. 시트 글은 글자로만 그린다(esc). 기기 저장 없음.
-import {wardrobeItems} from './note-wardrobe-model.mjs';
+import {pastCloth, wardrobeItems} from './note-wardrobe-model.mjs';
+import {REASON} from './life-past-model.mjs';
 import {KIND, NAME, clothNow, codeKey, planItems, sheetOf, sourceOf} from './wardrobe-sheet-model.mjs';
 import {outfitSheet, planOutfits} from './wardrobe-outfit-model.mjs';
 import {applyOutfits, applySheet, goneOutfits, pickFiles, readSheet, saveSource} from './life-wardrobe-data.js';
@@ -23,7 +24,7 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
   const source = () => sourceOf(root());
   const listed = outfit => { const r = root(); return r ? wardrobeItems({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, outfit, title: noteLineTitle}).map(x => x.note) : []; };
   const clothes = () => listed(false);
-  const plan = () => planItems(seen?.items || [], clothes().map(n => ({id: n.id, code: sheetOf(n)?.code || null, now: clothNow({title: noteLineTitle(n), props: n.props}, propsOf(n), kindFolderOf(n)?.name)})), source()?.gone);
+  const plan = () => planItems(seen?.items || [], clothes().map(n => ({id: n.id, code: sheetOf(n)?.code || null, past: !!pastCloth(n, propsOf(n)), now: clothNow({title: noteLineTitle(n), props: n.props}, propsOf(n), kindFolderOf(n)?.name)})), source()?.gone);
   const fail = (error, quiet) => {
     const code = String(error?.message || ''), known = TEXT[code];
     if (quiet && (!known || told === code)) return; // 저절로 읽기: 까닭이 분명한 것만 이번 접속에 한 번
@@ -127,9 +128,9 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
       const v = clothNow({title: noteLineTitle(n), props: n.props}, propsOf(n), kindFolderOf(n)?.name); return [v[NAME], v['브랜드'], v['색'], v['사이즈']].filter(Boolean).join(' · ');
     };
     const line = ({item}) => [item.values[NAME], item.values['브랜드'], item.values['색'], item.values['사이즈'], item.values[KIND]].filter(Boolean).join(' · ');
-    const options = ids => { const first = ids.map(id => free.find(n => n.id === id)).filter(Boolean); return [...first, ...free.filter(n => !ids.includes(n.id))].map(n => `<option value="${esc(n.id)}">${esc(label(n))}</option>`).join(''); };
+    const options = ({ids, item}) => { const first = ids.map(id => free.find(n => n.id === id)).filter(Boolean); return [...first, ...free.filter(n => !ids.includes(n.id) && (!pastCloth(n, propsOf(n)) || item.values[REASON]))].map(n => `<option value="${esc(n.id)}">${esc(label(n))}</option>`).join(''); };
     const html = `<form class="lw-form" data-la-form><div class="bottom-sheet-head lw-form-head"><b>이을 옷 선택</b><button type="button" class="icon-btn" data-la-close aria-label="닫기">✕</button><button type="submit" class="primary" data-la-save disabled>저장</button></div>`
-      + rows.map((r, i) => `<label class="lw-ask"><span class="lw-ask-t">${esc(r.item.code)} · ${esc(line(r))}</span><select data-la-row="${i}" aria-label="${esc(r.item.code)} 이을 옷"><option value="">선택</option><option value="+">새 옷</option>${options(r.ids)}</select></label>`).join('')
+      + rows.map((r, i) => `<label class="lw-ask"><span class="lw-ask-t">${esc(r.item.code)} · ${esc(line(r))}</span><select data-la-row="${i}" aria-label="${esc(r.item.code)} 이을 옷"><option value="">선택</option><option value="+">새 옷</option>${options(r)}</select></label>`).join('')
       + '<p class="lw-form-say" data-la-say role="status"></p></form>';
     const panel = openBottomSheet({id: 'lifeAskSheet', className: 'lw-sheet', label: '이을 옷 선택', html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => { if (b.matches('[data-la-close]')) void panel.close(); }}), p = panel.panel, q = s => p.querySelector(s);
     const picks = () => [...p.querySelectorAll('[data-la-row]')].filter(s => s.value).map(s => ({item: rows[+s.dataset.laRow].item, id: s.value === '+' ? null : s.value}));

@@ -119,3 +119,14 @@ test('종류 낱말: 반팔·긴팔 티셔츠와 카라티는 상의, 신발·�
   for (const w of ['반팔티', '긴팔 티셔츠', '카라티', '폴로', '맨투맨']) assert.equal(m.shapeOf(w), 'top', w);
   for (const w of ['신발', '스니커즈', '로퍼']) assert.equal(m.shapeOf(w), 'shoes', w); for (const w of ['모자', '볼캡', '비니']) assert.equal(m.shapeOf(w), 'hat', w); assert.ok(m.SHAPE_PATHS.hat); assert.equal(m.shapeOf('가방'), 'acc');
 });
+
+test('지난 옷(요청 4851번): 옷 목록·종류 칩에서 빠지고, 산 값 → 판 값 한 줄과 합계는 적은 것만', async () => {
+  const w = await import('../app/note-wardrobe-model.mjs'), {propsDef} = await import('../app/note-props-model.mjs');
+  const def = propsDef([], [...w.CLOTH_PAST_PROPS, {name: '산 날', type: 'date'}, {name: '가격', type: 'number', unit: '원'}]), id = n => def.find(p => p.name === n).id, gone = {[id('보낸 사유')]: def[0].options[0].id};
+  const folders = [{id: 'r', parent_id: null, name: '옷장', table_view: {life: 'wardrobe'}}, {id: 't', parent_id: 'r', name: '상의', props_def: def}], notes = [{id: 'a', title: '가', f: 't', props: gone}, {id: 'b', title: '나', f: 't', props: null}], at = {rootId: 'r', folders, notes, folderOf: n => n.f};
+  const ids = past => w.wardrobeItems({...at, past}).map(x => x.note.id); assert.deepEqual([ids(null), ids(false), ids(true)], [['a', 'b'], ['b'], ['a']]);
+  assert.deepEqual(w.kindChips({...at, past: false}).map(c => c.count), [1, 1]); assert.equal(w.isPastCloth(notes[0], folders), true); assert.equal(w.isPastCloth(notes[1], folders), false);
+  const read = props => w.pastCloth({props: {...gone, ...props}}, w.clothProps('t', 'r', folders)), full = read({[id('산 날')]: '2025-03-05', [id('가격')]: 39000, [id('보낸 날')]: '2026-12-01', [id('판 값')]: 20000});
+  assert.equal(w.dealText(full), '2025. 3. 5. · 39,000원 → 2026. 12. 1. · 20,000원'); assert.equal(w.dealText(read({[id('판 값')]: 0})), '→ 0원'); assert.equal(w.dealText(read({[id('가격')]: 5000})), '5,000원'); assert.equal(w.dealText(read({})), '');
+  assert.equal(w.dealSum([full, read({[id('판 값')]: 5000})]), '산 값 39,000원 · 판 값 25,000원'); assert.equal(w.dealSum([read({[id('판 값')]: 5000})]), '판 값 5,000원'); assert.equal(w.dealSum([read({})]), '');
+});

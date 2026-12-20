@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as m from '../app/wardrobe-sheet-model.mjs';
 import {templateDef, propsDef} from '../app/note-props-model.mjs';
-import {withMeasureProps, wardrobeSourceView, propNamed} from '../app/note-wardrobe-model.mjs';
+import {withMeasureProps, wardrobeSourceView, propNamed, clothPastProps, clothPastPlaces, clothProps, pastCloth, clothBackPatch, CLOTH_PAST_PROPS} from '../app/note-wardrobe-model.mjs';
 
 const HEAD = ['코드', '카테고리', '브랜드', '제품명', '색', '색 자세히', '사이즈', '핏', '계절', '재질', '두께', '가격', '산 날', '어깨', '가슴 단면', '총장', '소매', '허리 단면', '엉덩이 단면', '허벅지 단면', '밑위', '밑단', '특이사항', '사진', '그림'];
 const line = (v, head = HEAD) => head.map(h => v[h] ?? '');
@@ -126,10 +126,50 @@ test('잇기: 앱 이름에 색·사이즈·괄호 글이 붙고 사이즈 표�
   {linked: [['A-01', 'gray'], ['A-02', 'brown'], ['A-05', 'w33'], ['A-06', 'w34'], ['A-07', 'black']], fresh: ['A-08'], ask: [['A-03', ['b1', 'b2']], ['A-04', ['b1', 'b2']]]});
 });
 test('연결 설정: 모양 검사, 다른 보기 설정은 남김 · 같은 코드는 늘 같은 노트 id', async () => {
-  const s = {sheet: 'sheetFileAAAAAAAAAAAAAAAAAA', folder: 'bad', stamp: 'x', gone: ['a', 1]};
-  assert.deepEqual(m.sourceOf({table_view: {wardrobe: {source: s}}}), {...s, folder: null, gone: ['a']}); assert.equal(m.sourceOf({table_view: {wardrobe: {source: {sheet: 'x'}}}}), null); assert.equal(m.sourceOf(null), null);
+  const s = {sheet: 'sheetFileAAAAAAAAAAAAAAAAAA', folder: 'bad', stamp: m.READ_MARK + 'x', gone: ['a', 1]};
+  assert.deepEqual(m.sourceOf({table_view: {wardrobe: {source: s}}}), {...s, folder: null, stamp: 'x', gone: ['a']}); assert.deepEqual(m.sourceValue({sheet: s.sheet, stamp: 'x'}), {sheet: s.sheet, stamp: 'a2:x'});
+  assert.equal(m.sourceOf({table_view: {wardrobe: {source: {...s, stamp: '3|예전 앱이 적은 판'}}}}).stamp, '', '새 열을 모르던 앱이 적은 판이면 한 번 다시 읽는다'); assert.equal('stamp' in m.sourceValue({sheet: s.sheet, stamp: 'x'.repeat(98)}), false, '서버 상한 100자를 넘지 않는다'); assert.equal(m.sourceOf({table_view: {wardrobe: {source: {sheet: 'x'}}}}), null); assert.equal(m.sourceOf(null), null);
   assert.deepEqual(wardrobeSourceView({table_view: {cols: ['a'], life: 'wardrobe', wardrobe: {on: true, look: 'detail'}}}, m.sourceValue({sheet: s.sheet, gone: ['k-1', 'K-1']})), {cols: ['a'], life: 'wardrobe', wardrobe: {on: true, look: 'detail', source: {sheet: s.sheet, gone: ['K-1']}}});
   const id = await m.clothId('w', 'r', 'k-01'); assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/); assert.equal(id, await m.clothId('w', 'r', 'K-01 ')); assert.notEqual(id, await m.clothId('w2', 'r', 'K-01'));
+});
+
+
+// ---------- 지난 옷(요청 4851번): 처분·판 날·판 가격·처분 이유 ----------
+const SOLD = {...KNIT, '처분': '당근', '판 날': '2026. 12. 1.', '판 가격': '20,000', '처분 이유': '안 입어서'}, SOLD_HEAD = [...HEAD, '처분', '판 날', '판 가격', '처분 이유'];
+const PASTDEF = propsDef([], CLOTH_PAST_PROPS), WITH = f => ({...f, props_def: [...f.props_def, ...PASTDEF]}), TOP2 = WITH(TOP), BOTTOM2 = WITH(BOTTOM), CLOSET = [ROOT, TOP2, BOTTOM2];
+const spot = f => ({id: f.id, name: f.name, defs: clothProps(f.id, 'r', CLOSET)});
+test('지난 옷 열 읽기: 처분에 글이 있을 때만 네 칸, 열이 없는 시트·빈 처분은 예전과 같다', () => {
+  const v = one(SOLD, SOLD_HEAD).values; assert.deepEqual([v['보낸 사유'], v['보낸 날'], v['판 값'], v['보낸 한마디']], ['당근', '2026-12-01', 20000, '안 입어서']);
+  assert.deepEqual(one({...SOLD, '처분': ''}, SOLD_HEAD).values, one(KNIT).values); assert.deepEqual(one(SOLD).values, one(KNIT).values);
+  const bare = one({...SOLD, '판 날': '작년', '판 가격': '몰라', '처분 이유': ''}, SOLD_HEAD).values; assert.deepEqual(['보낸 사유', '보낸 날', '판 값', '보낸 한마디'].map(k => bare[k]), ['당근', undefined, undefined, undefined]);
+});
+test('지난 옷 반영: 처음 한 번 옮기고, 앱에서 수정하거나 다시 옷장으로 되돌린 것은 시트가 다시 바꾸지 않는다', () => {
+  const first = m.mergeItem(null, one(KNIT), null, spot(TOP2)), note = {title: first.title, props: first.props, metadata: {wardrobe: {sheet: first.sheet}}}; assert.equal(pastCloth(note, spot(TOP2).defs), null);
+  const moved = m.mergeItem(note, one(SOLD, SOLD_HEAD), spot(TOP2), spot(TOP2)), sold = {...note, props: moved.props, metadata: {wardrobe: {sheet: moved.sheet}}};
+  assert.equal(moved.changed, true); assert.deepEqual(pastCloth(sold, spot(TOP2).defs), {reason: '당근', day: '2026-12-01', memo: '안 입어서', price: 20000, boughtDay: '2026-03-05', boughtPrice: 39000});
+  assert.equal(m.mergeItem(sold, one(SOLD, SOLD_HEAD), spot(TOP2), spot(TOP2)).same, true); assert.equal(m.mergeItem(sold, one(KNIT), spot(TOP2), spot(TOP2)).same, true, '시트 칸을 비워도 그대로');
+  const price = PASTDEF.find(p => p.name === '판 값').id, mine = {...sold, props: {...sold.props, [price]: 25000}}; assert.equal(m.mergeItem(mine, one({...SOLD, '판 가격': '30000'}, SOLD_HEAD), spot(TOP2), spot(TOP2)).props[price], 25000);
+  const props = {...sold.props}; for (const k of Object.keys(clothBackPatch(spot(TOP2).defs))) delete props[k];
+  for (const v of [SOLD, {...SOLD, '처분': '나눔'}, {...SOLD, '판 가격': '1000'}]) { const again = m.mergeItem({...sold, props}, one(v, SOLD_HEAD), spot(TOP2), spot(TOP2)); assert.equal(pastCloth({props: again.props}, spot(TOP2).defs), null); }
+  // 종류를 옮겨도 칸 id가 같아 지난 옷 그대로
+  assert.equal(pastCloth(sold, spot(BOTTOM2).defs).reason, '당근');
+});
+test('이을 옷: 지난 옷은 코드·확실한 짝으로만 잇고, 묻는 목록에는 처분이 적힌 줄에만 나온다', () => {
+  const now = {'이름': '니트', '종류': '상의', '브랜드': '', '색': '', '사이즈': ''}, rows = v => m.readItems([SOLD_HEAD, line({'코드': 'K-09', '제품명': '가상 니트', ...v}, SOLD_HEAD)]).items, plan = (v, past) => m.planItems(rows(v), [{id: 'a', code: null, past, now}]);
+  assert.equal(plan({}, false).ask.length, 1); assert.equal(plan({}, true).fresh.length, 1); assert.equal(plan({'처분': '당근'}, true).ask.length, 1);
+  assert.equal(m.planItems(rows({}), [{id: 'a', code: 'k-09', past: true, now}]).linked.length, 1);
+});
+test('칸 갖추기: 꽉 찬 옷장 폴더(20칸)는 두고 종류 폴더마다 같은 칸을, 사람이 만든 칸이 있으면 그것을 쓴다 · 새 사유는 모든 폴더에', async () => {
+  globalThis.window ??= new EventTarget(); const {ensurePastCloth} = await import('../app/life-wardrobe-data.js');
+  assert.equal(ROOT.props_def.length, 20); assert.deepEqual(clothPastPlaces('r', [ROOT, TOP, BOTTOM]), ['t', 'b']);
+  const server = list => { let rows = structuredClone(list); const writes = [], rt = {context: {read: () => ({workspace: {id: 'w'}})}, api: async (path, o = {}) => { if (path.includes('set_props_def')) { writes.push(o.body.p_id); rows = rows.map(f => f.id === o.body.p_id ? {...f, props_def: o.body.p_def} : f); return {ok: true, props_def: o.body.p_def}; } return rows; }}; return {rt, writes, rows: () => rows}; };
+  const a = server([ROOT, TOP, BOTTOM].map((f, i) => ({workspace_id: 'w', sort_order: i, ...f}))), got = await ensurePastCloth('r', [ROOT, TOP, BOTTOM], {add: ['가상 교환']}, a.rt);
+  assert.deepEqual(a.writes, ['t', 'b']); const of = id => got.find(f => f.id === id).props_def.filter(p => CLOTH_PAST_PROPS.some(w => w.name === p.name)); assert.equal(of('t').length, 4); assert.deepEqual(of('t'), of('b')); assert.deepEqual(of('t')[0].options.map(o => o.name), ['당근', '나눔', '버림', '가상 교환']);
+  await ensurePastCloth('r', got, {add: ['당근']}, a.rt); assert.equal(a.writes.length, 2, '갖춘 뒤에는 쓰지 않는다');
+  await assert.rejects(ensurePastCloth('r', got, {rename: [['당근', '나눔']]}, a.rt), /같은 이름/);
+  const named = await ensurePastCloth('r', got, {rename: [['당근', '가상 장터']]}, a.rt); for (const id of ['t', 'b']) assert.equal(named.find(f => f.id === id).props_def.find(p => p.name === '보낸 사유').options[0].name, '가상 장터');
+  const own = {...TOP, props_def: [...TOP.props_def, {id: 'p_mine0001', name: '판 값', type: 'number'}]}, b = server([ROOT, own, BOTTOM].map((f, i) => ({workspace_id: 'w', sort_order: i, ...f}))), kept = await ensurePastCloth('r', [ROOT, own, BOTTOM], {}, b.rt);
+  assert.equal(clothPastProps('r', kept).find(p => p.name === '판 값').id, 'p_mine0001'); assert.equal(kept.find(f => f.id === 't').props_def.filter(p => p.name === '판 값').length, 1);
 });
 
 // ---------- 저장 길 ----------

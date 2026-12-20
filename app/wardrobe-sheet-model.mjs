@@ -3,6 +3,7 @@
 // 이음은 코드로 한다: 옷 노트 metadata.wardrobe.sheet = {code, last:{칸 이름: 마지막으로 가져온 값}, at: 그때 종류 폴더, pic, photo, wear, body}. pic·photo·wear(입은 그림)·body(기준 몸)는 사용자 드라이브 원본의 파일 id(가리키기만).
 import {optionOf, setValue, TEXT_MAX} from './note-props-model.mjs';
 import {FIT, FITS, SEASONS, colorCss, measureNames, parseMeasure, parsePrice, propNamed, shapeOf} from './note-wardrobe-model.mjs';
+import {PAST_DAY, PAST_MEMO, PAST_PRICE, REASON, REASON_MAX} from './life-past-model.mjs';
 import {wornFiles} from './wardrobe-worn-model.mjs';
 
 export const ROWS_MAX = 500, GONE_MAX = 300, TITLE_MAX = 200;
@@ -14,8 +15,11 @@ const TEXTS = Object.freeze(['브랜드', '사이즈', '재질', '특이사항',
 // 시트가 채우는 칸 가운데 옷장 폴더에 두는 것(핏·실측은 종류 폴더마다 따로 — note-wardrobe-model.mjs withMeasureProps).
 export const ROOT_PROPS = Object.freeze(['브랜드', '사이즈', '가격', '산 날', '색', '재질', ...SEASONS, '두께', '특이사항', COLOR_NOTE]);
 // 시트 제목 → 옷 칸 이름. 사진·그림·코드는 따로 읽는다.
-const HEADS = new Map([['카테고리', KIND], ['제품명', NAME], ...['브랜드', '색', COLOR_NOTE, '사이즈', FIT, SEASON, '재질', '두께', '가격', '산 날', ...MEASURES, '특이사항', '코드', '사진', '그림'].map(n => [n, n])]
+const HEADS = new Map([['카테고리', KIND], ['제품명', NAME], ...['브랜드', '색', COLOR_NOTE, '사이즈', FIT, SEASON, '재질', '두께', '가격', '산 날', ...MEASURES, '특이사항', '코드', '사진', '그림'].map(n => [n, n]),
+  ['처분', REASON], ['판 날', PAST_DAY], ['판 가격', PAST_PRICE], ['처분 이유', PAST_MEMO]]
   .map(([k, v]) => [k.replace(/\s/g, ''), v]));
+// 지난 옷(요청 4851번): '처분'에 글이 있는 줄만 네 칸을 함께 읽는다. 사람이 앱에서 [다시 옷장으로]한 옷은 아래 '지금 값 = 마지막으로 가져온 값' 규칙이 지켜 준다.
+const PASTS = Object.freeze([REASON, PAST_DAY, PAST_PRICE, PAST_MEMO]);
 const DRIVE_ID = /^[A-Za-z0-9_-]{10,128}$/, CODE = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,39}$/u;
 export const isFileId = v => typeof v === 'string' && DRIVE_ID.test(v);
 const clean = v => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -42,8 +46,9 @@ const decimal = raw => { const t = clean(raw).replace(/cm|㎝|\s/gi, ''); return
 function parseCell(name, raw) {
   const t = clean(raw); if (!t) return undefined;
   if (name === SEASON) return parseSeasons(t);
-  if (name === '산 날') return parseDay(t);
-  if (name === '가격') return parsePrice(t.replace(/[₩￦]/g, '').replace(/\.0+$/, '')) ?? undefined;
+  if (name === '산 날' || name === PAST_DAY) return parseDay(t);
+  if (name === REASON) return cut(t, REASON_MAX);
+  if (name === '가격' || name === PAST_PRICE) return parsePrice(t.replace(/[₩￦]/g, '').replace(/\.0+$/, '')) ?? undefined;
   if (MEASURES.includes(name)) return parseMeasure(decimal(t)) ?? undefined;
   if (name === FIT) return FITS.includes(t) ? t : undefined;
   if (name === KIND || name === '색' || name === '두께') return cut(t, 20);
@@ -81,6 +86,7 @@ export function readItems(rows = [], pics = []) {
     seen.add(key);
     const values = {};
     for (const name of cols.keys()) { if (name === '코드' || name === '사진' || name === '그림') continue; const v = parseCell(name, at(name)); if (v !== undefined && v !== '') values[name] = v; }
+    if (!values[REASON]) for (const name of PASTS) delete values[name];
     out.items.push({code, key, values, pic: fileOf(parseFile(at('그림'))) || files.get(key) || null, photo: fileOf(parseFile(at('사진'))), wear: worn.wear.get(key) || null, body: worn.wear.has(key) ? worn.body : null});
   }
   return out;
@@ -147,7 +153,7 @@ export function mergeItem(note, item, from, to = null) {
   const movedByHand = !!old && !!from && typeof old.at === 'string' && old.at !== from.id;
   const title = take(NAME, item.values[NAME], nowOf(NAME, base, defs, null)) || (note ? base.title : cut([item.values['브랜드'], item.values[KIND]].filter(Boolean).join(' '), TITLE_MAX) || item.code);
   let props = base.props;
-  for (const name of [SEASON, '색', '두께', '가격', '산 날', ...TEXTS, ...PER_KIND]) {
+  for (const name of [SEASON, '색', '두께', '가격', '산 날', ...TEXTS, ...PER_KIND, ...PASTS]) {
     const now = nowOf(name, base, oldDefs, null), next = take(name, wantOf(name, item.values[name], defs), now, movedByHand && PER_KIND.has(name));
     if (next !== now || (moving && next !== null && PER_KIND.has(name))) props = put(props, name, next, defs);
   }
@@ -192,14 +198,15 @@ function compare(item, cloth) {
     score: (eq(names) ? 8 : eq(core) ? 6 : near ? 4 : 0) + equal * 2 - clashes,
   };
 }
-// items = readItems().items, clothes = [{id, code(이어진 코드 또는 null), now:{이름·종류·브랜드·색·사이즈 글자}}], gone = 앱에서 삭제한 옷의 코드.
+// items = readItems().items, clothes = [{id, code(이어진 코드 또는 null), past(지난 옷인가), now:{이름·종류·브랜드·색·사이즈 글자}}], gone = 앱에서 삭제한 옷의 코드.
 // → {linked:[{item,id}] 코드로 이미 이어진 줄(처음 확실히 맞은 줄 포함), fresh:[item] 새 옷, ask:[{item, ids}] 사람이 고를 줄(맞을 것 같은 차례)}.
 // 확실히 = 이름이 같고, 브랜드·색·사이즈가 어긋나지 않으면서 하나 이상 같고, 양쪽 모두 상대가 하나뿐. 비슷한 옷이 하나라도 있으면 새로 만들지 않고 묻는다(같은 옷 두 벌 막기).
+// 지난 옷은 코드나 확실한 짝으로만 잇고(같은 옷이 또 생기지 않게), 묻는 목록에는 '처분'이 적힌 줄에만 나온다.
 export function planItems(items = [], clothes = [], gone = []) {
   const byCode = new Map(); for (const c of clothes) if (c.code && !byCode.has(codeKey(c.code))) byCode.set(codeKey(c.code), c.id);
   const dropped = new Set((gone || []).map(codeKey)), out = {linked: [], fresh: [], ask: []}, open = [];
   for (const item of items) { if (byCode.has(item.key)) out.linked.push({item, id: byCode.get(item.key)}); else if (!dropped.has(item.key)) open.push(item); }
-  const free = clothes.filter(c => !c.code), hits = open.map(item => free.map(c => ({id: c.id, ...compare(item, c)})));
+  const free = clothes.filter(c => !c.code), hits = open.map(item => free.map(c => ({id: c.id, past: c.past === true, ...compare(item, c)})));
   const times = new Map(); for (const row of hits) for (const h of row) if (h.sure) times.set(h.id, (times.get(h.id) || 0) + 1);
   const taken = new Set(), left = [];
   open.forEach((item, i) => {
@@ -207,7 +214,7 @@ export function planItems(items = [], clothes = [], gone = []) {
     if (sure.length === 1 && times.get(sure[0].id) === 1) { taken.add(sure[0].id); out.linked.push({item, id: sure[0].id}); } else left.push(i);
   });
   for (const i of left) {
-    const ids = hits[i].filter(h => h.maybe && !taken.has(h.id)).sort((a, b) => b.score - a.score).map(h => h.id);
+    const ids = hits[i].filter(h => h.maybe && !taken.has(h.id) && (!h.past || open[i].values[REASON])).sort((a, b) => b.score - a.score).map(h => h.id);
     if (ids.length) out.ask.push({item: open[i], ids}); else out.fresh.push(open[i]);
   }
   return out;
@@ -217,13 +224,17 @@ export const clothNow = (note, defs, kind) => Object.fromEntries([NAME, KIND, '�
 
 // ---------- 연결 설정(옷장 폴더 보기 설정 table_view.wardrobe.source) ----------
 // {sheet, folder?, stamp?, gone?}. stamp = 마지막으로 끝까지 반영한 판, gone = 앱에서 삭제한 옷의 코드(시트에 줄이 남아 있어도 다시 만들지 않음).
+// 판 앞에 이 앱이 시트를 읽는 방법의 번호를 붙여 적는다: 앱이 새 열을 읽게 되면 번호를 올린다 → 시트가 그대로여도 한 번은 다시 읽는다(서버 함수 변경 없음).
+// a2 = 처분·판 날·판 가격·처분 이유(요청 4851번). 서버에는 번호를 뗀 판만 보낸다.
+export const READ_MARK = 'a2:', STAMP_MAX = 100;
+const stampIn = v => (typeof v === 'string' && v.startsWith(READ_MARK) ? v.slice(READ_MARK.length) : '');
 export function sourceOf(folder) {
   const s = folder?.table_view?.wardrobe?.source;
   if (!s || typeof s !== 'object' || !isFileId(s.sheet)) return null;
-  return {sheet: s.sheet, folder: isFileId(s.folder) ? s.folder : null, stamp: typeof s.stamp === 'string' ? s.stamp : '', gone: Array.isArray(s.gone) ? s.gone.filter(c => typeof c === 'string').slice(-GONE_MAX) : []};
+  return {sheet: s.sheet, folder: isFileId(s.folder) ? s.folder : null, stamp: stampIn(s.stamp), gone: Array.isArray(s.gone) ? s.gone.filter(c => typeof c === 'string').slice(-GONE_MAX) : []};
 }
 export function sourceValue({sheet, folder = null, stamp = '', gone = []}) {
-  return {sheet, ...(folder ? {folder} : {}), ...(stamp ? {stamp} : {}), ...(gone.length ? {gone: [...new Set(gone.map(codeKey))].slice(-GONE_MAX)} : {})};
+  return {sheet, ...(folder ? {folder} : {}), ...(stamp && READ_MARK.length + stamp.length <= STAMP_MAX ? {stamp: READ_MARK + stamp} : {}), ...(gone.length ? {gone: [...new Set(gone.map(codeKey))].slice(-GONE_MAX)} : {})};
 }
 // 같은 옷장의 같은 코드는 늘 같은 노트 id — 두 기기가 함께 새 옷을 만들어도 하나만 남는다(둘째는 서버가 거절).
 export const clothId = (workspaceId, rootId, code) => stableNoteId('wardrobe-sheet', workspaceId, rootId, codeKey(code));

@@ -50,7 +50,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     // 이미 적은 가격은 그대로, 빈 사이즈만 채움, 입은 날은 그대로
     await expect.poll(() => row(U(101)).props[P.size.id]).toBe('L'); expect(row(U(101)).props[P.price.id]).toBe(39000); expect(row(U(101)).metadata.wardrobe.worn).toEqual(['2026-10-01']); expect(row(U(101)).attachments).toEqual([]);
     await expect(view(page).locator(`[data-lw-card="${U(101)}"] .is-art img`)).toHaveAttribute('src', /^blob:/);
-    await expect.poll(() => s.folders[0].table_view.wardrobe.source).toEqual({ sheet: SHEET_ID, folder: FOLDER_ID, stamp: 's1' });
+    await expect.poll(() => s.folders[0].table_view.wardrobe.source).toEqual({ sheet: SHEET_ID, folder: FOLDER_ID, stamp: 'a2:s1' });
     // 시트 글은 글자로만
     await cards(page).filter({ hasText: '가상 남색 코트' }).locator('[data-lw-open]').click(); await detail(page).locator('summary').last().click();
     await expect(detail(page).locator('input[aria-label="특이사항"]')).toHaveValue(EVIL); await expect(detail(page).locator('img[src="x"]')).toHaveCount(0); expect(await page.evaluate(() => window.__hit)).toBeUndefined(); expect(s.notes.length).toBe(6);
@@ -60,7 +60,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
 
   test('옷이 많아도 그림은 화면 가까운 것부터 동시에 4장까지만 받고, 내리면 이어서 받는다', async ({ page }) => {
     const many = Array.from({ length: 46 }, (_, i) => { const base = clothes().find(n => n.id === U(103)); return { ...base, id: U(300 + i), metadata: { ...base.metadata, wardrobe: { sheet: { code: `K-${i}`, last: {}, pic: `${PIC_ID}${i}` } } } }; });
-    const { s, errors } = await open(page, width, height, { folders: linked({ stamp: 's1' }), sheet: sheet([]), notes: many, picDelay: 60 });
+    const { s, errors } = await open(page, width, height, { folders: linked({ stamp: 'a2:s1' }), sheet: sheet([]), notes: many, picDelay: 60 });
     const asked = () => new Set(s.sheetCalls.filter(c => c.action === 'picture').map(c => c.file_id)).size;
     await expect(cards(page)).toHaveCount(46); await expect(cards(page).first().locator('.is-art img')).toHaveAttribute('src', /^blob:/);
     await expect.poll(() => s.picNow).toBe(0); const first = asked(); expect(first).toBeGreaterThan(0); expect(first).toBeLessThan(46);
@@ -69,7 +69,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   });
 
   test('작은 사본: 처음 한 번만 원본을 받아 줄여 남기고, 다시 열면 원본 요청 없이 한 번에 읽으며, 그림을 바꾸면 새로 만든다', async ({ page }) => {
-    const { s, errors } = await open(page, width, height, { folders: linked({ stamp: 's1' }), sheet: sheet([]), picBody: cutoutPng(), notes: clothes().map(n => n.id === U(103) ? { ...n, metadata: { ...n.metadata, wardrobe: { sheet: { code: 'K-03', last: {}, pic: PIC_ID } } } } : n) });
+    const { s, errors } = await open(page, width, height, { folders: linked({ stamp: 'a2:s1' }), sheet: sheet([]), picBody: cutoutPng(), notes: clothes().map(n => n.id === U(103) ? { ...n, metadata: { ...n.metadata, wardrobe: { sheet: { code: 'K-03', last: {}, pic: PIC_ID } } } } : n) });
     const img = view(page).locator(`[data-lw-card="${U(103)}"] .is-art img`), originals = () => s.sheetCalls.filter(c => c.action === 'picture').length;
     const reopen = async () => { await page.reload(); await expect(view(page).locator('[data-lw-new]')).toBeVisible(); await expect(img).toHaveAttribute('src', /^blob:/); };
     await expect(img).toHaveAttribute('src', /^blob:/); await expect.poll(() => s.thumbs.size).toBe(1); expect(originals()).toBe(1); expect(s.thumbs.get(PIC_ID).image).toMatch(/^UklGR/);
@@ -81,7 +81,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   });
 
   test('한 벌: 그림만 크게 보이고 내 사진은 [원본 사진]을 누를 때만 그 아래 보이며, 그림은 첨부가 아니라 [사진 바꾸기]·[삭제]와 상관없다', async ({ page }) => {
-    const { s, errors } = await open(page, width, height, { folders: linked({ stamp: 's1' }), sheet: sheet([]), notes: clothes().map(n => n.id === U(103) ? { ...n, metadata: { ...n.metadata, wardrobe: { sheet: { code: 'K-03', last: {}, pic: PIC_ID } } } } : n) });
+    const { s, errors } = await open(page, width, height, { folders: linked({ stamp: 'a2:s1' }), sheet: sheet([]), notes: clothes().map(n => n.id === U(103) ? { ...n, metadata: { ...n.metadata, wardrobe: { sheet: { code: 'K-03', last: {}, pic: PIC_ID } } } } : n) });
     await view(page).locator(`[data-lw-open="${U(103)}"]`).click(); const d = detail(page);
     await expect(d.locator('[data-lw-art] img').last()).toHaveAttribute('src', /^blob:/);
     const orig = d.locator('[data-lw-orig] > summary'); await expect(orig).toHaveText('원본 사진'); await expect(d.locator('[data-lw-hero]')).toBeHidden();
@@ -99,14 +99,14 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   test('열 때 저절로: 시트에서 바뀐 칸만 바꾸고 앱에서 수정한 칸은 지킴 · 애매한 줄은 [이을 옷 선택]', async ({ page }) => {
     const last = { '이름': '가상 회색 니트', '종류': '상의', '브랜드': '가상상회', '가격': 39000, '사이즈': 'M' };
     const notes = clothes().map(n => n.id === U(101) ? { ...n, props: { ...n.props, [P.brand.id]: '가상상회', [P.size.id]: 'XL' }, metadata: { ...n.metadata, wardrobe: { sheet: { code: 'K-01', at: U(2), last } } } } : n);
-    const { s, row, errors } = await open(page, width, height, { folders: linked({ stamp: 's1' }), notes, sheet: sheet([['K-01', '상의', '가상상회', '가상 회색 니트', '', 'L', '', '', '42000', '', ''], ['K-05', '상의', 'B상점', '가상 남색 셔츠', '', '', '', '', '', '', ''], ['K-06', '상의', '', '남색 상의', '남색', '', '', '', '', '', '']], { stamp: 's2' }) });
+    const { s, row, errors } = await open(page, width, height, { folders: linked({ stamp: 'a2:s1' }), notes, sheet: sheet([['K-01', '상의', '가상상회', '가상 회색 니트', '', 'L', '', '', '42000', '', ''], ['K-05', '상의', 'B상점', '가상 남색 셔츠', '', '', '', '', '', '', ''], ['K-06', '상의', '', '남색 상의', '남색', '', '', '', '', '', '']], { stamp: 's2' }) });
     await expect(notice(page)).toHaveText('새 옷 0 · 바뀐 옷 1 · 이을 옷 2'); expect(row(U(101)).props).toMatchObject({ [P.price.id]: 42000, [P.size.id]: 'XL', [P.color.id]: GRAY }); expect(posts(s)).toEqual([]);
-    expect(s.folders[0].table_view.wardrobe.source.stamp).toBe('s1'); // 다 잇기 전에는 다음에 열 때 다시 읽는다
+    expect(s.folders[0].table_view.wardrobe.source.stamp).toBe('a2:s1'); // 다 잇기 전에는 다음에 열 때 다시 읽는다
     await menu(page, '이을 옷 선택 2'); const panel = page.locator('#lifeAskSheet'), rows = panel.locator('[data-la-row]'); await expect(rows).toHaveCount(2); expect(await over(page)).toBeLessThanOrEqual(0);
     await rows.nth(0).selectOption(U(103)); await rows.nth(1).selectOption(U(103)); await panel.locator('[data-la-save]').click(); await expect(panel.locator('[data-la-say]')).toHaveText('같은 옷을 두 번 선택했어요.');
     await rows.nth(1).selectOption('+'); await panel.locator('[data-la-save]').click(); await expect(panel).toHaveCount(0);
     await expect(notice(page)).toHaveText('새 옷 1 · 바뀐 옷 1'); expect(row(U(103)).metadata.wardrobe.sheet.code).toBe('K-05'); expect(row(U(103)).attachments.length).toBe(1); expect(posts(s).length).toBe(1);
-    await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('s2'); await expect(names(page)).toHaveCount(4); expect(errors).toEqual([]);
+    await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a2:s2'); await expect(names(page)).toHaveCount(4); expect(errors).toEqual([]);
   });
 });
 
@@ -136,7 +136,7 @@ test('어두운 화면: 투명 배경 그림 아래에 밝은 바탕이 깔려 �
 
 test('시트 그림은 옷만 보인다 — 떨어진 작은 표시 자리는 투명, 원래 그림이 먼저 보이지 않음', async ({ page }) => {
   await page.addInitScript(() => { window.__srcs = []; const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'); Object.defineProperty(HTMLImageElement.prototype, 'src', { ...d, set(v) { window.__srcs.push([this, String(v)]); d.set.call(this, v); } }); });
-  const { errors } = await open(page, 412, 860, { folders: linked({ stamp: 's1' }), sheet: sheet([]), picBody: cutoutPng(), notes: clothes().map(n => n.id === U(103) ? { ...n, metadata: { ...n.metadata, wardrobe: { sheet: { code: 'K-03', last: {}, pic: PIC_ID } } } } : n) });
+  const { errors } = await open(page, 412, 860, { folders: linked({ stamp: 'a2:s1' }), sheet: sheet([]), picBody: cutoutPng(), notes: clothes().map(n => n.id === U(103) ? { ...n, metadata: { ...n.metadata, wardrobe: { sheet: { code: 'K-03', last: {}, pic: PIC_ID } } } } : n) });
   await view(page).locator(`[data-lw-open="${U(103)}"]`).click();
   const img = detail(page).locator('[data-lw-art] img').last(); await expect(img).toHaveAttribute('src', /^blob:/);
   await expect.poll(() => img.evaluate(i => i.complete && i.naturalWidth)).toBe(64);

@@ -2,8 +2,9 @@
 // 그리는 곳은 생활 › 옷장(life-wardrobe.js) 하나. 옷 1벌 = '옷장' 폴더(table_view.life = 'wardrobe') 나무 안 노트 1개. 종류 = 옷장 바로 아래 하위 폴더(상의·하의·겉옷·신발·소품 등, 사람이 만든 이름 그대로).
 // 그림 = 노트 metadata.wardrobe.svg(Claude 연결이 서버 검사 뒤 저장, 앱은 data: 주소 그림 요소로만 그림) → 없으면 첫 사진 첨부 → 없으면 종류·색 아이콘(AI 아님).
 // 칸(브랜드·사이즈·색…)은 노트 속성(NTP) 그대로 — 옷장 틀은 note-props-model.mjs PROP_TEMPLATES 'wardrobe'.
-import {effectiveProps, optionOf, patchTableView, propsDef, templateDef} from './note-props-model.mjs';
+import {effectiveProps, optionOf, ownProps, patchTableView, propsDef, templateDef} from './note-props-model.mjs';
 import {lifeFolder} from './life-folders.mjs';
+import {DAY_PROP, MEMO_PROP, PAST_DAY, PAST_MEMO, PAST_PRICE, PRICE_PROP, REASON, readPast, reasonProp, shortDay} from './life-past-model.mjs'; // 지난 식물과 같이 쓰는 계산
 
 // 생활 › 옷장이 쓰는 폴더: life 표시가 붙은 것, 없으면 예전에 노트에서 [옷장으로 보기]로 켜 둔 폴더(정렬 차례로 첫째 — 열 때 life를 붙인다).
 export const isWardrobeFolder = folder => folder?.table_view?.wardrobe?.on === true;
@@ -26,25 +27,26 @@ export function kindOf(folderId, rootId, folders = []) {
   for (let guard = 0; id && byId.has(id) && guard < 200; guard++) { if (id === rootId) return prev; prev = id; id = byId.get(id).parent_id; }
   return null;
 }
-// 옷 목록: 옷장 나무 안 노트(코디 폴더 나무는 뺌), 종류 칩으로 거름. outfit = true면 거꾸로 코디만. 차례 = 종류 폴더 차례 → 같은 종류 안은 이름(가나다).
-export function wardrobeItems({rootId, folders = [], notes = [], folderOf, kind = null, outfit = false, title = n => n.title || ''}) {
+// 옷 목록: 옷장 나무 안 노트(코디 폴더 나무는 뺌), 종류 칩으로 거름. outfit = true면 거꾸로 코디만. past = true면 지난 옷만, false면 지난 옷을 뺀 지금 옷만(null = 모두, 코디는 상관없음). 차례 = 종류 폴더 차례 → 같은 종류 안은 이름(가나다).
+export function wardrobeItems({rootId, folders = [], notes = [], folderOf, kind = null, outfit = false, past = null, title = n => n.title || ''}) {
   const kinds = kindFolders(rootId, folders), order = new Map(kinds.map((f, i) => [f.id, i]));
   const outfits = new Set((folders || []).filter(f => f.parent_id === rootId && f.name === OUTFIT_FOLDER).map(f => f.id));
-  const items = [];
+  const items = [], defs = past === null || outfit ? null : clothPastProps(rootId, folders);
   for (const note of notes || []) {
     const fid = folderOf(note); if (!fid) continue;
     const k = fid === rootId ? null : kindOf(fid, rootId, folders);
     if (fid !== rootId && !k) continue; // 옷장 나무 밖
     if (outfits.has(k) !== outfit) continue;
     if (kind && k !== kind) continue;
+    if (defs && !!readPast(note, defs) !== past) continue;
     items.push({note, kind:k});
   }
   const rank = k => (k && order.has(k) ? order.get(k) : order.size);
   return items.sort((a, b) => rank(a.kind) - rank(b.kind) || String(title(a.note)).localeCompare(String(title(b.note)), 'ko'));
 }
 // 종류 칩 줄: [전체 n] + 종류마다 [이름 n](0벌인 종류도 보임 — 자리 고정, 깜박임 없음).
-export function kindChips({rootId, folders = [], notes = [], folderOf}) {
-  const all = wardrobeItems({rootId, folders, notes, folderOf});
+export function kindChips({rootId, folders = [], notes = [], folderOf, past = null}) {
+  const all = wardrobeItems({rootId, folders, notes, folderOf, past});
   const count = new Map(); for (const it of all) count.set(it.kind, (count.get(it.kind) || 0) + 1);
   return [{id:null, name:'전체', count:all.length}, ...kindFolders(rootId, folders).map(f => ({id:f.id, name:f.name, count:count.get(f.id) || 0}))];
 }
@@ -186,3 +188,39 @@ export function traitsOf(note, props) {
   const text = textIn(note, props), made = text('재질').replace(/\s+/g, ' '), fit = text(FIT);
   return [made.length > CLOTH_TEXT ? `${made.slice(0, CLOTH_TEXT).trim()}…` : made, fit && `핏 ${fit}`, text('색')].filter(Boolean);
 }
+
+// ---------- 지난 옷(요청 4851번, 설계 docs/design/wardrobe.md 12절) ----------
+// 팔았거나 준 옷의 보관함. 새 표 없이 노트 칸 넷(보낸 사유·보낸 날·판 값·보낸 한마디)이고, '보낸 사유' 값이 있으면 지난 옷이다. 산 날·산 값은 있던 칸('산 날'·'가격') 그대로.
+// 옷장 폴더는 칸 20개(서버 상한)가 이미 차 있어 네 칸은 종류 폴더마다 같은 id로 둔다 — 종류를 옮겨도 값이 그대로 이어진다. 그래서 읽을 때는 그 옷의 폴더가 아니라 옷장 전체에서 칸을 찾는다.
+export const PAST_CLOTH = '지난 옷', BOUGHT_DAY = '산 날', BOUGHT_PRICE = '가격';
+export const CLOTH_PAST_PROPS = Object.freeze([{name:REASON, type:'select', options:[['당근', 6], ['나눔', 3], ['버림', 8]]}, DAY_PROP, PRICE_PROP, MEMO_PROP]);
+export const PAST_NAMES = Object.freeze([REASON, PAST_DAY, PAST_PRICE, PAST_MEMO]);
+export function clothPastProps(rootId, folders = []) {
+  const all = [...effectiveProps(rootId, folders), ...kindFolders(rootId, folders).flatMap(ownProps)];
+  return CLOTH_PAST_PROPS.map(w => all.find(p => p.name === w.name && p.type === w.type)).filter(Boolean);
+}
+// 네 칸을 둘 폴더들: 종류 폴더 모두, 종류가 하나도 없으면 옷장 폴더.
+export const clothPastPlaces = (rootId, folders = []) => { const kinds = kindFolders(rootId, folders).map(f => f.id); return kinds.length ? kinds : [rootId]; };
+// 한 옷에서 읽고 쓰는 칸: 그 폴더의 칸 + 지난 옷 칸 넷.
+export const clothProps = (folderId, rootId, folders = []) => [...effectiveProps(folderId, folders).filter(p => !CLOTH_PAST_PROPS.some(w => w.name === p.name && w.type === p.type)), ...clothPastProps(rootId, folders)];
+// 지난 옷이면 {reason, day, memo, price, boughtDay, boughtPrice}, 아니면 null.
+export function pastCloth(note, props) {
+  const past = readPast(note, props); if (!past) return null;
+  const val = (name, type) => { const p = propNamed(props, name, type); return p ? note.props?.[p.id] : null; }, day = val(BOUGHT_DAY, 'date'), price = val(BOUGHT_PRICE, 'number');
+  return {...past, boughtDay:typeof day === 'string' ? day : '', boughtPrice:typeof price === 'number' ? price : null};
+}
+// 다시 옷장으로: 사유만 비운다(보낸 날·판 값·한마디는 남아, 다시 보낼 때 채워져 있다).
+export const clothBackPatch = props => { const r = reasonProp(props); return r ? {[r.id]:null} : null; };
+const won = v => (typeof v === 'number' ? `${priceText(v)}원` : '');
+// '2025. 3. 5. · 39,000원 → 2026. 12. 1. · 20,000원'. 모르는 쪽은 빈다.
+export function dealText(past) {
+  const side = (day, price) => [shortDay(day), won(price)].filter(Boolean).join(' · '), bought = side(past.boughtDay, past.boughtPrice), sold = side(past.day, past.price);
+  return sold ? [bought, sold].join(bought ? ' → ' : '→ ') : bought;
+}
+// 목록 위 한 줄: '산 값 78,000원 · 판 값 35,000원'. 적은 값이 하나도 없으면 ''.
+export function dealSum(pasts) {
+  const sum = key => { const got = pasts.map(p => p?.[key]).filter(v => typeof v === 'number'); return got.length ? won(got.reduce((a, b) => a + b, 0)) : ''; }, bought = sum('boughtPrice'), sold = sum('price');
+  return [bought && `산 값 ${bought}`, sold && `판 값 ${sold}`].filter(Boolean).join(' · ');
+}
+// 찾기 표시: 옷장 폴더 나무 안 지난 옷인가(note.props만 있으면 된다).
+export const isPastCloth = (note, folders) => { const r = wardrobeFolder(folders); return !!r && !!readPast(note, clothPastProps(r.id, folders)); };
