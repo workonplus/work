@@ -49,7 +49,7 @@ test('하위 노트 뒤로가기: 열 때 겹을 쌓고, 뒤로가기·Esc·위 
   assert.match(notes, /let subLayers = \[\];/);
   assert.match(notes, /layer\?\.open\(`basket-notesub-\$\{subLayers\.length \+ 1\}`/);
   assert.match(notes, /if \(downFrom\) pushSubLayer\(downFrom, selected\.id\);\n    showDetail\(\);/);
-  assert.match(notes, /releaseSubLayers\(\); const openedLayer = layer; layer = null; if \(!fromBack\) openedLayer\?\.close\(\);/);
+  assert.match(notes, /releaseSubLayers\(\); const openedLayer = layer; layer = null; pageOwnsScroll\(false\); if \(!fromBack\) openedLayer\?\.close\(\);/);
   assert.match(notes, /else void askUp\(/);
   assert.match(notes, /void goUp\(id\)/);
   const back = notes.slice(notes.indexOf('function pushSubLayer'), notes.indexOf('// 뒤로가기(겹 닫기)는 라우터가'));
