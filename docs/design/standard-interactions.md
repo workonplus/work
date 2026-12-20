@@ -530,3 +530,13 @@ W2 화면별 칸(2026-11-26, S70-65 — 결정 장부 W2 — 왼쪽으로 밀었
 | DT1 | 일정 창: 날짜만 있으면 그날 + 종일, 시각이 있으면 그 시각부터 1시간(끝 시각이 있으면 그때까지), 기간이면 종료 날짜까지. 처음부터 그 날짜로 그리고 저장은 사람이 누른다. 날짜가 없으면 지금 시각. | `date-prefill.spec.mjs` | `when-in-text.mjs` `whenInText` → `KPTUEventCreate.open({when})` |
 | DT2 | 할 일: 서버가 준 기한·사람이 고른 기한 → 글 속 날짜 → 지금 규칙(오늘, 노트 체크 줄은 기한 없음). | `date-prefill`·`basket-manual-link`·`share-note-task`·`ui-task-quick-detail`·`task-due-today-all`·`meeting-entry`·`note-evernote` spec | `dueInText` |
 | DT3 | 헷갈리면 고르지 않는다(비율·금액·번호·'3.8 대회'·'쯤'·'매주'·지난 일). 연도가 없으면 그 말이 나온 날부터 가장 가까운 날, 오늘보다 앞선 날은 쓰지 않는다. | `tests/when-in-text.test.mjs` | `when-in-text.mjs` 한 곳 |
+
+## 25. 지난 것 보관함 (PB)
+
+2026-12-20 사용자 결정(지난 식물 요청 4187번, 지난 옷 요청 4851번). 생활의 식물·옷장이 같은 부품(`life-past.js`)을 쓴다.
+
+| ID | 확정 동작 | 지키는 시험 |
+| --- | --- | --- |
+| PB1 | 떠나보낸 것은 지우지 않고 ⋯·고르기 줄의 [지난 식물로]·[지난 옷으로] → 판에서 사유를 고르고 보낸다. 알림 [되돌리기]·[보기]. 목록·칩·셈에서 빠지고 칩 줄 오른쪽 끝 [지난 식물 n]·[지난 옷 n]으로 연다. | `life-plants-past.spec.mjs`, `life-wardrobe-past.spec.mjs` '보내기 …' |
+| PB2 | 뒤로가기는 판 → 하나 → 보관함 → 목록, 한 겹씩. 찾기에서 열어도 뒤로 = 보관함. | 두 spec '뒤로가기 …'·'노트 찾기 …' |
+| PB3 | 옷은 날짜를 모르면 비울 수 있고, 산 날·산 값·보낸 날·판 값·사유·한마디를 그 자리에서 고친다. 0원과 빈칸은 다르게 보인다. | `life-wardrobe-past.spec.mjs` '보관함 …'·'시트 …' |

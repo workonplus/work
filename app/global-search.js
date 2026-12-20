@@ -296,7 +296,7 @@ function noteLocked(item) {
 }
 // LIFE-L2(요청 4634, 확정 6번 '찾기에는 생활 표시로 남아 누르면 생활 화면'): 생활이 관리하는 폴더(옷장) 안 노트인지. 폴더 표는 노트 결과가 처음 그려질 때 한 번 읽고,
 // 그런 폴더가 하나도 없는 사람은 더 읽지 않는다. 노트의 폴더는 위 noteMeta를 같이 쓴다.
-let lifeMap = null, lifeRun = null, pastTag = () => ''; // pastTag(노트 meta) = 지난 식물이면 그 표시(계산은 life-plants-model.mjs, 생활 폴더가 있을 때만 불러온다)
+let lifeMap = null, lifeRun = null, pastTag = () => ''; // pastTag(노트 meta) = 지난 식물·지난 옷이면 그 표시(계산은 life-plants-model.mjs·note-wardrobe-model.mjs, 생활 폴더가 있을 때만 불러온다)
 function noteLife(item) {
   if (item.source !== 'note' || item.kind !== 'note') return null;
   if (!lifeMap) { void loadLife(); return null; }
@@ -313,9 +313,9 @@ function loadLife() {
       const got = await readNoteFolders(window.KPTURuntime);
       if (mine !== noteSeq) return;
       if (got.ready && lifeFolderMap(got.folders).size) {
-        const [{PAST, isPast}, {effectiveProps}] = await Promise.all([import('./life-plants-model.mjs'), import('./note-props-model.mjs')]);
+        const [{PAST, isPast}, {PAST_CLOTH, isPastCloth}, {effectiveProps}] = await Promise.all([import('./life-plants-model.mjs'), import('./note-wardrobe-model.mjs'), import('./note-props-model.mjs')]);
         if (mine !== noteSeq) return;
-        pastTag = meta => (lifeMap?.get(meta.folder_id) === 'plants' && isPast({props: meta.props}, effectiveProps(meta.folder_id, got.folders)) ? PAST : '');
+        pastTag = meta => { const kind = lifeMap?.get(meta.folder_id); return kind === 'plants' && isPast({props: meta.props}, effectiveProps(meta.folder_id, got.folders)) ? PAST : kind === 'wardrobe' && isPastCloth(meta, got.folders) ? PAST_CLOTH : ''; };
       }
       lifeMap = got.ready ? lifeFolderMap(got.folders) : new Map();
       if (lifeMap.size && state.groups) paintAll();

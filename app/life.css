@@ -204,7 +204,7 @@
 .lo-now > i{ visibility:hidden; font-style:normal; }
 .lo-now > i::after{ content:attr(data-t); }
 .lo-now em{ color:var(--kptu-muted); font-style:normal; }
-.lo-strip{ position:relative; display:flex; gap:var(--ds-chip-row-gap); min-width:0; padding:var(--ds-chip-mark-gap) 0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
+.lo-strip{ position:relative; display:flex; align-items:flex-start; gap:var(--ds-chip-row-gap); min-width:0; padding:var(--ds-chip-mark-gap) 0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
 .lo-strip::-webkit-scrollbar{ display:none; }
 #appView .lw button.lo-pick{ flex:none; display:block; width:3.6rem; padding:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }
 .lo-pick .lw-pic{ background:var(--lo-bg); }
@@ -233,11 +233,15 @@
 .lp .lw-pic{ aspect-ratio:4/3; }
 .lp .lw-name{ justify-content:space-between; }
 .lp-past-t{ font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); }
-#appView .lp button.lp-past-open{ flex:none; margin-left:auto; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
+#appView :is(.lp,.lw) button.lp-past-open{ flex:none; margin-left:auto; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 .lp-reasons{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); min-height:var(--ds-bar-touch); border-bottom:var(--ds-line-width) solid var(--ds-line); }
 .lp-reasons.is-edit{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 var(--ds-gap-pane); }
 .lw-form .lp-reasons input[type="text"]{ box-sizing:border-box; width:100%; min-width:0; height:var(--ds-bar-touch); min-height:0; margin:0; padding:0 2px; border:0; border-bottom:var(--ds-line-width) solid var(--ds-line); border-radius:0; background:transparent; color:var(--kptu-ink); font-size:var(--ds-text-row); }
 .lw-form .lp-reasons input[type="text"]:focus{ outline:0; box-shadow:inset 0 -1.5px 0 var(--kptu-primary); }
+/* 지난 옷(요청 4851번): 산 값·판 값 합계 한 줄, 저장한 코디 안의 작은 표시. 값이 빈 칸에는 '원'도 안 보인다. */
+.lw-past-sum{ margin:0; padding:0 var(--ds-gap-bar) var(--ds-gap-bar); color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.4; }
+.lo-gone{ display:block; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.3; text-align:center; white-space:nowrap; }
+.lw-unit input[placeholder=" "]:placeholder-shown + em{ visibility:hidden; }
 .lp-no{ flex:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 .lp-sub{ min-width:0; overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.3; white-space:nowrap; text-overflow:ellipsis; }
 .lp-foot{ display:flex; align-items:center; justify-content:space-between; gap:var(--ds-chip-row-gap); min-height:var(--ds-bar-touch); }
