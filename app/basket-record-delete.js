@@ -21,7 +21,7 @@ const pending=new Set();
 // One confirmation for every screen: the place's name, and that the note stays.
 export const disconnectConfirmText=name=>`${String(name||'').trim()||'이'} 연결을 해제할까요? 글은 남아요`;
 export const disconnectLabel=name=>`${String(name||'').trim()||'이'} 연결 해제`;
-export const UNDO_MS=NOTICE_UNDO_MS; // UI-작은알림자리(2026-10-28 명진 결정): 사이트 전체 작은 알림 2초(삭제 알림은 deleted:true로 5초, small-notice.js noticeMs)
+export const UNDO_MS=NOTICE_UNDO_MS; // UI-작은알림자리(2026-10-28 사용자 결정): 사이트 전체 작은 알림 2초(삭제 알림은 deleted:true로 5초, small-notice.js noticeMs)
 export const RECORD_DELETE_TEXT=Object.freeze({
   DISCONNECT_FAILED:'연결을 해제하지 못했어요. 다시 시도해 주세요.',
   DISCONNECT_MISSING:'이미 해제된 연결이에요. 목록을 다시 불러왔어요.',
