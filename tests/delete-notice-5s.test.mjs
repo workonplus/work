@@ -76,7 +76,7 @@ const DELETES = [
   ['사업영역', 'project-system-v3.js', 'TRASH_TEXT.MOVED', 1],
   ['저장한 글 폴더', 'reading.js', '폴더를 삭제했어요', 1],
   ['운동 기록', 'repeat-exercise.js', '휴지통으로 옮겼어요', 1],
-  ['식사 기록', 'repeat-meal.js', '휴지통으로 옮겼어요', 1],
+  ['식사 기록', 'repeat-meal.js', '휴지통으로 옮겼어요', 2],
   ['밑줄', 'text-highlights.js', '밑줄을 삭제했어요', 1],
   ['형광펜', 'text-highlights.js', '형광펜 삭제', 1],
   ['글 메모', 'text-highlights.js', "'메모를 삭제했어요', {", 1],
