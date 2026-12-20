@@ -216,6 +216,8 @@
     import('./view-loader.js').then(()=>{const v=window.KPTUViewLoader;void v.prepare(startRoute(v).requested)}),
     // MTG-프로젝트합치기 ①: 창 그릇의 popstate·kptu:view-changed가 화면 프로그램·첫 화면 이동보다 먼저 붙는다.
     import('./area-window.js'),
+    // SPEEDNAV: 처음 여는 화면을 받는 동안 본문 자리를 덮는 회색 빈 줄(window.KPTUOpeningView — 아래 loadThen·라우터가 쓴다).
+    import('./opening-view.mjs'),
     // ORG-사본자동갱신: 저장 뒤 Drive 읽기용 사본 자동 갱신(화면 표시 없음).
     import('./drive-summary.js').catch(err=>console.warn('drive summary refresh load failed',err?.name||'Error')),
     // S69-08: 잠금 설정 읽기를 보기 설정과 함께 시작한다(아래 앱 잠금 확인이 기다리는 시간을 줄임). 기다리지는 않는다.
@@ -302,7 +304,8 @@
     let status=document.querySelector('#deferredFeatureStatus');
     if(!status){const t=document.createElement('template');t.innerHTML=wait.barHtml();status=t.content.firstElementChild;status.id='deferredFeatureStatus';document.querySelector('#appView .app-nav')?.after(status)}
     document.querySelector('#deferredFeatureError')?.remove();
-    return viewLoader.load(view).then(()=>{status.remove();then()}).catch(err=>{status.remove();showFeatureError(err,retry)});
+    const opened=window.KPTUOpeningView?.(); // SPEEDNAV: 받는 동안 본문 자리에 회색 빈 줄(opening-view.mjs)
+    return viewLoader.load(view).then(()=>{status.remove();then()}).catch(err=>{status.remove();showFeatureError(err,retry)}).finally(()=>opened?.());
   }
   // BIZ-버튼줄정리: 공용 메뉴 판(anchored-menu, body에 붙음)의 항목이 화면을 열 때 쓰는 길 — 위 [data-view] 위임 클릭과 같은 기다림·실패 표시.
   const openView=name=>{const view=viewLoader.normalize(name);const turn=window.KPTURouter?.askGo?.();const go=()=>{if(turn===undefined||window.KPTURouter?.stillLatest?.(turn))window.KPTURouter?.go?.(view,{source:'delegated'})};if(viewLoader.isLoaded(view)){go();return Promise.resolve()}return loadThen(view,go,()=>openView(view))};
@@ -385,6 +388,8 @@
   // 기기 저장 없음: 브라우저 기본 캐시만 쓴다.
   defer(()=>viewLoader.warm?.(),{timeout:8000});
   defer(()=>import('./od-warm.js').catch(err=>console.warn('onedrive warm load failed',err?.name||'Error')),{timeout:5000});
+  // PLANTFIND ①(요청 4187): 폰 앱이면 뒤에서 폰 사진의 '식물' 낱말을 같은 원드라이브 사진에도 잇는다(photo-twin-words.js, 20초 뒤 시작, 화면 없음). 앱이 아니면 불러오지 않는다.
+  if(/KPTUAndroid/i.test(navigator.userAgent||''))defer(()=>import('./photo-twin-words.js').catch(err=>console.warn('photo twin words load failed',err?.name||'Error')),{timeout:8000});
 })().catch(err=>{
   console.error(err);
   document.body?.classList.remove('kptu-session-pending');

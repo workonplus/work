@@ -5,7 +5,7 @@ import { plantsServer, garden, plants, PL, OFFICE, GOOD, TODAY } from './helpers
 import { folder, note, U, PNG } from './helpers/wardrobe-server.mjs';
 
 // LIFE-L3 생활 › 식물(요청 #4634·#4187, 설계 docs/design/life-tab.md 3-2절, 확정 docs/design/approved/life-tab.md 3번).
-// 사진 카드 + [물]·장소 칩·[＋ 새 식물] 판·한 그루(사진 크게, 그 자리 고치기, [물 줬음]·[＋ 기록], 날짜 머리 + 사진 크게 기록)·지우기·노트 목록에서 빠지고 찾기에는 '생활'. 가짜 서버·가짜 식물만. 시계 2026-10-06 10:00(서울).
+// 사진 카드 + [물]·장소 칩·[＋ 새 식물] 판·한 그루(사진 크게, 그 자리 고치기, [물 줬음]·[＋ 기록], 타임라인 기록)·지우기·노트 목록에서 빠지고 찾기에는 '생활'. 가짜 서버·가짜 식물만. 시계 2026-10-06 10:00(서울).
 const SIZES = [['폰 412', 412, 860, true, 2], ['폴드 접힘 344', 344, 780, true, 2], ['PC 1280', 1280, 900, false, 4]];
 const view = page => page.locator('#plantsView');
 const cards = page => view(page).locator('[data-lw-card]');
@@ -99,16 +99,17 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
     await expect(detail(page).locator('[data-lp-day="2026-09-20"] .lp-memo')).toHaveText('새 잎이 났어요');
     await expect(detail(page).locator('[data-lp-day="2026-09-20"] .lp-photo img')).toHaveCount(1);
     const shot = await detail(page).locator('[data-lp-day="2026-09-20"] .lp-photo').boundingBox();
-    expect(shot.width).toBeGreaterThanOrEqual(width < 761 ? width - 70 : 240); // 사진이 크게
+    const room = await detail(page).locator('[data-lp-day="2026-09-20"] .lp-top').boundingBox();
+    expect(shot.width).toBeLessThanOrEqual(330); expect(shot.width).toBeGreaterThan(Math.min(330, room.width * 0.84) - 3); expect(Math.abs(shot.width / shot.height - 4 / 3)).toBeLessThan(0.03); // 카드 폭 84%·최대 330, 사진 4:3
     await expect(detail(page).locator('[data-lp-day="2026-09-20"] [data-lp-mark="measure"]')).toContainText('키 40cm');
-    // 날짜와 ⋯는 한 줄, 그 줄은 아래 자기 사진에 붙고 위 기록과는 선과 간격으로 떨어진다. 사진에 브라우저 기본 테두리가 없다.
+    // 타임라인: 동그라미·날짜·⋯는 한 줄, 왼쪽 선은 기록 사이에서 끊기지 않고, 설명은 자기 사진 바로 아래 같은 카드 안.
+    await expect(detail(page).locator('.lp-dot')).toHaveCount(2); await expect(detail(page).locator('[data-lp-day="2026-09-20"] [data-lp-dot]')).toHaveAttribute('data-lp-dot', 'camera'); await expect(detail(page).locator('[data-lp-day="2026-10-03"] [data-lp-dot]')).toHaveAttribute('data-lp-dot', 'mark');
     const row = await detail(page).evaluate(el => {
       const at = q => el.querySelector(q).getBoundingClientRect(), day = '[data-lp-day="2026-09-20"]', mid = r => r.top + r.height / 2;
-      const head = at(`${day} .lp-day-head`), more = at(`${day} .lp-more`), pic = at(`${day} .lp-photo`), prev = at('[data-lp-day="2026-10-03"] .lp-item'), own = at(day), memo = at(`${day} .lp-memo`);
-      return { oneLine: Math.abs(mid(head) - mid(more)), below: memo.top - head.bottom, above: head.top - prev.bottom, lineGap: own.top - prev.bottom, line: parseFloat(getComputedStyle(el.querySelector(day)).borderTopWidth), border: getComputedStyle(el.querySelector(`${day} .lp-photo`)).borderTopWidth, order: pic.top > head.bottom };
+      const head = at(`${day} .lp-day-head`), more = at(`${day} .lp-more`), dot = at(`${day} .lp-dot`), pic = at(`${day} .lp-photo`), card = at(`${day} .lp-shot`), memo = at(`${day} .lp-memo`), prev = at('[data-lp-day="2026-10-03"] .lp-item'), own = at(`${day} .lp-item`), line = getComputedStyle(el.querySelector(`${day} .lp-item`), '::before');
+      return { oneLine: Math.abs(mid(head) - mid(more)), dotLine: Math.abs(mid(head) - mid(dot)), dot: dot.width, line: line.width, gap: own.top - prev.bottom, pic: pic.top >= head.bottom, cap: memo.top >= pic.bottom - 1 && memo.bottom <= card.bottom + 1, border: getComputedStyle(el.querySelector(`${day} .lp-photo`)).borderTopWidth };
     });
-    expect(row.oneLine).toBeLessThanOrEqual(1); expect(row.order).toBe(true); expect(row.line).toBeGreaterThan(0); expect(row.lineGap).toBeGreaterThan(0);
-    expect(row.above).toBeGreaterThan(row.below); expect(row.border).toBe('0px');
+    expect(row.oneLine).toBeLessThanOrEqual(1); expect(row.dotLine).toBeLessThanOrEqual(1); expect(row).toMatchObject({ dot: 20, line: '2px', pic: true, cap: true, border: '0px' }); expect(Math.abs(row.gap)).toBeLessThanOrEqual(1);
     if (width < 761) await expect(view(page).locator('[data-lw-list]')).toBeHidden(); else await expect(cards(page).first()).toBeVisible();
     expect(await over(page)).toBeLessThanOrEqual(0);
     await page.goBack(); await expect(detail(page)).toBeHidden(); await expect(cards(page)).toHaveCount(3);
@@ -125,7 +126,7 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
     await expect(sheet.locator('[data-lr-day]')).toHaveAttribute('type', 'date');
     await sheet.locator('[data-lr-save]').click(); await expect(sheet.locator('[data-lr-say]')).toContainText('하나는 넣어 주세요'); expect(t.writes).toEqual([]);
     await sheet.locator('[data-lr-mark="measure"]').click(); await sheet.locator('[data-lr-num="measure"]').fill('64.5');
-    await sheet.locator('[data-lr-memo]').fill('가지가 뻗었어요'); await sheet.locator('[data-lr-pick="f3"]').click();
+    await sheet.locator('[data-lr-memo]').fill('가지가 뻗었어요'); await sheet.locator('[data-lr-had] summary').click(); await sheet.locator('[data-lr-pick="f3"]').click();
     const box = await sheet.boundingBox(); expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
     await sheet.locator('[data-lr-save]').click();
     await expect(sheet).toHaveCount(0);

@@ -151,6 +151,8 @@ body.kptu-mobile-keyboard #basketView .basket-approval-footer { position:static;
 .nx-body { display:block; }
 /* UI-칸폭끌기전수: 나무 | 노트 경계를 끌어 폭 조절(split-resize.js가 --ds-split-list·detail에 fr 값을 넣음, 기본 30:70). */
 [data-note-list].nx-wide .nx-body { --ds-split-list:30fr; --ds-split-detail:70fr; --ds-split-list-min:180px; display:grid; grid-template-columns:minmax(var(--ds-split-list-min), var(--ds-split-list)) minmax(0, var(--ds-split-detail)); gap:var(--ds-gap-pane); align-items:start; }
+/* SPEEDNAV: 큰 목록(노트 300개 넘음) — 화면 밖 줄은 그리지 않는다(files.css 'data-fx-many'와 같은 방식). */
+#appView #basketView [data-nx-many] .nx-note { content-visibility:auto; contain-intrinsic-size:auto 40px; }
 #appView #basketView .nx-row.nx-note { padding-left:calc(var(--nx-indent, 0) * var(--ft-indent,12px)); }
 .nx-outside .ft-name { color:var(--kptu-muted); font-weight:400; }
 #appView #basketView .nx-note .note-row { display:flex; align-items:center; gap:6px; min-height:var(--ft-item-h,40px); } /* 폴더 안 파일 줄과 같은 높이·줄 크기 단계(S69-99) */
@@ -193,6 +195,8 @@ body.kptu-mobile-keyboard #basketView .basket-approval-footer { position:static;
 
 /* NOTE-추가폴더표시 → NOTE-입력줄높이(S71-67): 노트 입력 줄 폴더 단추의 모양·높이는 ui-standard.css 'NOTE-입력줄높이' 한 곳. */
 /* ED③ 노트: 노트 수정 칸의 본문은 새 편집기(ed-editor.js, 모양은 ed-doc.css). 칸 테두리만 둘러 옛 textarea 자리와 같은 폭·높이로 둔다. */
+/* NRS1 읽던 자리: 편집기가 다 설 때까지 읽던 화면을 그대로 둔다. 편집 칸은 같은 폭으로 높이 없이 준비만 한다(display:none이면 폭을 잴 수 없다). */
+#appView #basketView .note-editor.is-making { height:0; min-height:0; margin:0; padding:0; border:0; overflow:hidden; visibility:hidden; }
 #basketView .note-editor .note-body-field { display:block; min-width:0; margin:6px 0 0; border:1px solid var(--kptu-border); border-radius:8px; background:var(--kptu-surface); }
 /* NOTE-본문칸여백(S70-38, 2026-11-25 명진 "노트 본문에 너무 딱 맞아서 답답해 위아래 여백이 필요해"): 읽기 본문 상자와 고치기 글 칸은 같은 최소 높이
    (--note-body-min, 짧은 노트도 몇 줄 높이)라 읽기 ↔ 고치기 전환 때 상자가 흔들리지 않는다. 긴 노트는 글만큼 자란다. */

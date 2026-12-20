@@ -4,6 +4,8 @@
 // 상태: new(제안) → kept(노트로 보냄·[이미 함] — 옛 [기억만]도 같은 값, 처음 한 번 노트로 옮김)·tasked(할 일로)·scheduled(일정으로)·dismissed(×).
 // [×]도 줄을 지우지 않는다. 칸은 제안(new)만 보인다. 남길 것은 노트('잊지 말기' 노트, 체크 목록 한 줄)에 둔다.
 
+import {whenInText} from './when-in-text.mjs';
+
 export const KIND_LABEL = Object.freeze({plan: '약속·계획', ask: '부탁', like: '좋아함', dislike: '싫어함', date: '기념일', gift: '선물 거리', remind: '잊지 마'});
 // 확정 정도: '확정'은 꼬리표를 붙이지 않고, 예정·확인만 작은 글자로(11/06 ⑧).
 export const FIRM_LABEL = Object.freeze({firm: '', planned: '예정', unclear: '확인'});
@@ -40,9 +42,13 @@ export function metaLine(n) {
   return [n.saidWhen ? `말한 때: ${n.saidWhen}` : '', ORIGIN_LABEL[n.origin], shortDay(n.day)].filter(Boolean).join(' · ');
 }
 export const suggestions = notes => notes.filter(n => n.status === 'new');
-// 할 일·일정 창에 미리 채울 제목·메모. 날짜는 바꾸지 않고 '말한 때' 글로만 메모에 둔다(명진이 달력으로 고름).
-export function draftOf(n) {
-  return {title: [...n.body].slice(0, 100).join(''), memo: n.saidWhen ? `말한 때: ${n.saidWhen}` : ''};
+// 할 일·일정 창에 미리 채울 제목·메모·날짜(when). 2026-12-20 사용자 결정(요청 4814)으로 옛 '날짜는 바꾸지 않는다'를 대신한다:
+// '말한 때' → 글 순서로 날짜를 읽어(when-in-text.mjs, 기준 날 = 그 말이 나온 날) 창이 처음부터 그 날짜로 뜬다. 저장은 사람이 누른다.
+// 메모에는 창이 담지 못한 '말한 때'만 남긴다(못 읽은 '토요일쯤', 할 일 기한에 못 담는 시각·기간).
+export function draftOf(n, {kind = 'event', today} = {}) {
+  const when = whenInText([n.saidWhen, n.body], {base: n.day, ...(today ? {today} : {})});
+  const held = !!when && when.source === 0 && !when.rest && (kind === 'event' || (when.allDay && when.startDate === when.endDate));
+  return {title: [...n.body].slice(0, 100).join(''), memo: n.saidWhen && !held ? `말한 때: ${n.saidWhen}` : '', when};
 }
 // 상태 바꾸기 몸통(authenticated가 고칠 수 있는 칸만: status·decided_at·updated_at).
 export function decisionBody(status, nowIso) {

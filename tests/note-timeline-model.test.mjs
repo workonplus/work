@@ -61,9 +61,10 @@ test('기록 합치기: 같은 날은 아이콘·숫자를 합치고, 다른 날
   const def = timelineTemplate('plant'), at = '2026-10-03T01:00:00Z', r = (day, extra = {}) => ({day, marks: [], nums: {}, memo: null, photo_files: [], created_at: at, ...extra});
   const keep = r('2026-10-03', {marks: ['water'], memo: '물 듬뿍', photo_files: ['a']});
   assert.deepEqual(mergeInput(keep, [r('2026-10-03', {marks: ['water', 'measure'], nums: {measure: 40}, memo: '물 듬뿍', photo_files: ['a', 'b']})], def),
-    {day: '2026-10-03', marks: ['water', 'measure'], nums: {measure: 40}, memo: '물 듬뿍', photos: ['a', 'b']});
+    {day: '2026-10-03', marks: ['water', 'measure'], nums: {measure: 40}, memo: '물 듬뿍', photos: ['a', 'b'], pieces: [{t: 'photo', id: 'a', memo: '물 듬뿍'}, {t: 'photo', id: 'b'}]});
   const other = mergeInput(keep, [r('2026-10-05', {photo_files: ['d']}), r('2026-09-20', {marks: ['water', 'measure'], nums: {measure: 38}, memo: '새 잎', photo_files: ['c']})], def);
-  assert.deepEqual(other, {day: '2026-10-03', marks: ['water'], nums: {}, memo: '물 듬뿍\n2026. 9. 20. (일) 물 · 키 38cm · 새 잎', photos: ['a', 'c', 'd']});
+  assert.deepEqual(other, {day: '2026-10-03', marks: ['water'], nums: {}, memo: '물 듬뿍\n2026. 9. 20. (일) 물 · 키 38cm · 새 잎', photos: ['a', 'c', 'd'],
+    pieces: [{t: 'photo', id: 'a', memo: '물 듬뿍'}, {t: 'photo', id: 'c', memo: '2026. 9. 20. (일) 물 · 키 38cm · 새 잎'}, {t: 'photo', id: 'd'}]}); // 설명은 그 사진을 따라간다
   const clash = mergeInput(r('2026-10-03', {marks: ['measure'], nums: {measure: 40}}), [r('2026-10-03', {marks: ['measure'], nums: {measure: 41}})], def);
   assert.deepEqual([clash.nums, clash.memo], [{measure: 40}, '키 41cm']);
   assert.throws(() => entryBody(mergeInput(r('2026-10-03', {photo_files: Array.from({length: 15}, (_, i) => `x${i}`)}), [r('2026-10-03', {photo_files: Array.from({length: 15}, (_, i) => `y${i}`)})], def),
@@ -80,8 +81,8 @@ test('사진 날짜별 나누기: 찍은 날마다 묶음(최신 먼저), 모르
 
 test('사진 기록을 어디에 쓸지: 같은 날 기록에 더함, 든 사진은 뺌, 더할 것 없으면 null, 상한 넘으면 새 기록', () => {
   const old = {id: '1', day: '2026-08-02', marks: ['water'], nums: {}, memo: '앞 글', photo_files: ['a'], created_at: 'x'}, body = (extra = {}) => ({day: '2026-08-02', marks: [], nums: {}, memo: null, photo_files: ['b'], ...extra});
-  assert.deepEqual(placeEntry([old], body()), {row: old, body: {day: '2026-08-02', marks: ['water'], nums: {}, memo: '앞 글', photo_files: ['a', 'b']}});
-  assert.deepEqual(placeEntry([old], body({marks: ['feed'], memo: '새 글', photo_files: ['a', 'b']})).body, {day: '2026-08-02', marks: ['water', 'feed'], nums: {}, memo: '앞 글\n새 글', photo_files: ['a', 'b']});
+  assert.deepEqual(placeEntry([old], body()), {row: old, body: {day: '2026-08-02', marks: ['water'], nums: {}, memo: '앞 글', photo_files: ['a', 'b'], pieces: [{t: 'photo', id: 'a', memo: '앞 글'}, {t: 'photo', id: 'b'}]}});
+  assert.deepEqual(placeEntry([old], body({marks: ['feed'], memo: '새 글', photo_files: ['a', 'b']})).body, {day: '2026-08-02', marks: ['water', 'feed'], nums: {}, memo: '앞 글\n새 글', photo_files: ['a', 'b'], pieces: [{t: 'photo', id: 'a', memo: '앞 글'}, {t: 'photo', id: 'b', memo: '새 글'}]});
   assert.equal(placeEntry([old], body({marks: ['water'], memo: '앞 글', photo_files: ['a']})), null);
   assert.equal(placeEntry([old], body({day: '2026-08-03'})).row, null);
   assert.equal(placeEntry([{...old, deleted_at: 'x'}], body()).row, null);

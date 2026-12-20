@@ -103,6 +103,23 @@ test('operator check that failed at open is asked again when a newer version app
   await advance(page,CHECK_GAP);await visible(page);
   await expect(notice(page)).toBeVisible();
 });
+// #4205: 앞 물음이 느려 아직 안 끝났을 때 새 판을 또 보면, 그 물음이 실패로 끝난 뒤 다시 물어 안내가 떠야 한다(전에는 다음 확인까지 안 떴다).
+test('a newer version seen while the operator check is still pending is asked again once that check fails',async({page})=>{
+  const featuresDown={on:true};await boot(page,{featuresDown});await page.clock.install();
+  let release,asks=0;const held=new Promise(done=>{release=done});
+  await page.route(url=>url.pathname.endsWith('/rpc/app_my_features'),async route=>{
+    asks++;
+    if(asks===1){await held;return route.fulfill({status:503,contentType:'application/json',body:'{}'})}
+    featuresDown.on=false;return route.fallback();
+  });
+  await response(page,current+1);await visible(page);await expect.poll(()=>asks).toBe(1);await settled(page);
+  // 시각만 옮긴다(타이머는 안 움직임): 타이머까지 돌리면 앞 물음이 시간 초과로 먼저 끝나 이 상황이 안 된다.
+  await page.clock.setSystemTime(await page.evaluate(gap=>Date.now()+gap,CHECK_GAP));
+  const second=page.waitForResponse(origin+'/app/index.html');await visible(page);await second;await settled(page);
+  await expect(notice(page)).toHaveCount(0);
+  release();
+  await expect(notice(page)).toBeVisible();
+});
 test('dismissed deployment stays dismissed in this tab; later deployment appears',async({page})=>{
   await boot(page);await page.clock.install();await response(page,current+1);await visible(page);
   await expect(notice(page)).toBeVisible();await notice(page).getByRole('button',{name:'닫기',exact:true}).click();

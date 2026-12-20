@@ -5,6 +5,7 @@
 // 단계 기간(끝 날짜)·이력 한 줄 고치기는 DB 20261024180000(이력 표 end_date 칸·고치기 권한)이 있어야 한다. 칸이 없으면 읽기는 끝 날짜 없이 하고
 // (state.periodReady=false), 끝 날짜를 넣거나 이력을 고치려 할 때 저장 시 안내 한 줄로 알린다(칸을 숨기지 않는다).
 import {seedRows, sortStages, defaultStage, latestRow, stageNameProblem, periodProblem} from './org-dispute-stage-model.mjs';
+import {readPages as readAllPages} from './page-reads.mjs';
 
 const enc = encodeURIComponent;
 const SELECT_STAGES = 'id,name,sort_order,is_struggle,is_ending,is_default,created_at';
@@ -25,15 +26,7 @@ export const peekDisputeState = () => cache?.state ?? null;
 export function resetDisputeState() { cache = null; flight = null; }
 if (typeof window !== 'undefined') window.addEventListener('kptu:session-changed', resetDisputeState);
 
-async function readPages(path, rt) {
-  const all = [], limit = 1000;
-  for (let offset = 0; ; offset += limit) {
-    const rows = await rt.api(`${path}&limit=${limit}&offset=${offset}`);
-    if (!Array.isArray(rows)) throw new Error('목록 모양이 달라요.');
-    all.push(...rows);
-    if (rows.length < limit) return all;
-  }
-}
+const readPages = (path, rt) => readAllPages(offset => rt.api(`${path}&limit=1000&offset=${offset}`), {size: 1000});
 
 async function readAll(workspaceId, rt) {
   const stagePath = `/rest/v1/app_dispute_stages?workspace_id=eq.${enc(workspaceId)}&select=${SELECT_STAGES}&order=sort_order.asc,created_at.asc,id.asc`;

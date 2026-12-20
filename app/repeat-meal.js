@@ -4,20 +4,22 @@
 // - 식사: 끼니(지금 시각으로 미리 고름) · [사진](폰·PC 기본 사진 고르기 창) → MEALPASTE(요청 4483): 사진은 기록용으로 그 끼니에 남기기만 한다
 //   (AI로 음식 찾기·열량 계산 없음). 다른 AI 채팅에서 받은 영양 표(탭 표·마크다운 표)를 칸에 붙여 넣으면 앱 안에서 표를 읽어
 //   줄마다 채운다(repeat-meal-paste.mjs, AI 호출 없음). 못 읽은 줄은 그 줄만 '숫자 확인' 표시, 붙여 넣은 합계와 10% 넘게 다르면 끼니 합계 옆에 작게.
-//   음식 찾기(참고 표)·양 고르기·[+ 항목]으로 직접 넣기도 된다. 맨 아래 하루 합계 한 줄.
+//   음식 찾기(참고 표)·[+ 항목]으로 직접 넣기도 된다. 맨 아래 하루 합계 한 줄(머리 = 보고 있는 날).
+//   MEALDAY(요청 4184, 사용자 결정 12/20): 끼니에 '하루' — 지난 날에 새로 적을 때 미리 골라져 있다(firstSlot). '하루'와 끼니가 겹치면 더할지 바꿀지 한 번 묻고(withSlot),
+//   저장한 기록의 끼니는 그 기록 아래 칸에서 옮긴다(moveSlot). 양 고르기 칸은 없다 — 이름에 양까지 쓴다('맥주 2병', nameQty·mealAsk가 읽음).
 //   요청 issue 4344: 줄은 ✕ 하나(마지막 줄 ✕ = 묶음 휴지통+되돌리기 — 사진이 남은 묶음은 사진과 함께 남음). 요청 4323: 줄마다 [저장].
 //   참고 표에 없는 이름+양은 서버 AI(ai-assist meal_photo 글 입력)가 추정 — 요청 4323 결정 '붙여넣기 없을 때만 추측해서 채워': 붙여 넣은 값·사람이
-//   넣은 값(참고 표 코드 없이 숫자가 있는 칸, repeat-meal-paste.mjs userValues)은 이름·양을 바꿔도 추정으로 덮지 않는다.
+//   넣은 값(참고 표 코드 없이 숫자가 있는 칸, repeat-meal-paste.mjs userValues)은 이름을 바꿔도 추정으로 덮지 않는다.
 //   MEALPHOTO(요청 4344): 사진은 기록 줄 photo 칸에(repeat-meal-photos.js — 폰 사진은 번호만 가리키고, 그 밖은 하루 기록 사진 길).
 //   기록 줄 아래 작은 사진 칸 → 누르면 공용 크게 보기. 하루 목표(식사 습관 설정 fields.goal)가 있으면 '오늘' 줄이 목표 대비(글 + 작은 막대, 넘김 경고색).
 // - 음주: HABITCHIP으로 잔 수 칸을 걷어 냄 — 홈 칩·시트 달력 칸 모두 조금 → 적당히 → 많이 → 안 마심(home-repeat.js cycleDrink). 옛 잔·병·캔 기록 줄은 그대로 남는다.
 // - 저장은 챙길 것마다 한 줄로 차례대로(연타해도 누른 수만큼, 순서 그대로). 지우기는 휴지통만.
-import {SLOTS, MEAL_ITEMS_MAX, MEAL_PHOTOS_MAX, slotByHour, slotName, foodName, itemFromRef, cleanItems, editItem, amountOptions, AMOUNT_MAX, AMOUNT_N_MAX, parseAmount, amountText, slotTotalText, mealTotals, totalText, fmtInt, goalProgress, hasGoal, goalPartText, goalBar, photoRefs, photoWithout, photoValue} from './repeat-meal-model.mjs';
+import {SLOTS, DAY_SLOT, ONE, MEAL_ITEMS_MAX, MEAL_PHOTOS_MAX, firstSlot, slotClash, slotNames, dayHead, slotName, foodName, foodLabel, mergeAmount, nameQty, tableQty, mealAsk, itemFromRef, cleanItems, editItem, slotTotalText, mealTotals, totalText, fmtInt, goalProgress, hasGoal, goalPartText, goalBar, photoRefs, photoWithout, photoValue} from './repeat-meal-model.mjs';
 import {mealGoalOf} from './repeat-model.mjs';
 import {picsHtml, keepEach, phoneIds, openPics, mountPics} from './repeat-meal-photos.js'; // MEALPHOTO(요청 4344): 식사 사진 남기기·그리기·크게 보기
 import {addEntry, updateEntry, trashEntry, restoreEntry, searchFood, mealText, mealParse, setEntryPhoto} from './repeat-data.js';
 import {parseMealPaste, pasteTotalDiff, userValues, PASTE_KEYS} from './repeat-meal-paste.mjs'; // MEALPASTE: 붙여 넣은 영양 표 읽기 한 곳
-import {notify} from './small-notice.js';
+import {notify, askActions} from './small-notice.js';
 import {iconSvg} from './tree-icons.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -31,18 +33,27 @@ const MEAL_BLANK_NAME = '새 음식';
 const copyOf = file => import('./diary-data.js').then(m => m.shrinkPhoto(file)).catch(() => null);
 const isPhoneApp = () => /KPTUAndroid/i.test(globalThis.navigator?.userAgent || '');
 
-// ctx: {rt, entries(), setEntries(fn), markDone(id, day), undoDone(id, day), redraw(), chip(id), focus(sel), saveFail(what, retry), hour()}
+// ctx: {rt, entries(), setEntries(fn), markDone(id, day), undoDone(id, day), redraw(), chip(id), focus(sel), saveFail(what, retry), hour(), today()}
 export function createMealDrink(ctx) {
-  const ui = new Map(); // trackId → {slot, q, results, unit, findSeq}
+  const ui = new Map(); // trackId → {slots(날짜 → 고른 끼니), q, results, findSeq}
   const chains = new Map(); // trackId → 차례 저장 Promise
   const saved = new Map(); // entryId → 마지막으로 서버에 보낸 [data, estimated]
-  // 식사 줄 칸(이름·양·숫자) 화면 상태(저장하지 않음): 키 = `서버줄id#몇째 칸`.
-  const manual = new Set(); // 사람이 숫자 칸을 직접 고친 칸 — 이름·양을 바꿔도 그 숫자는 그대로
+  // 식사 줄 칸(이름·숫자) 화면 상태(저장하지 않음): 키 = `서버줄id#몇째 칸`.
+  const manual = new Set(); // 사람이 숫자 칸을 직접 고친 칸 — 이름을 바꿔도 그 숫자는 그대로
   const hints = new Map(); // 이름을 바꾼 뒤: {none:true}(참고 표에 없음 → 직접 넣기) · {rows}(고를 수 있는 후보)
   const realOf = new Map(); // 임시 id → 서버 id
   let seq = 0, findTimer = 0, phone = null; // phone: 폰 앱 사진 다리(폰 앱에서만 미리 불러 둔다 — [사진]을 누른 그 자리에서 고르기 길을 정하려고)
   const photoSent = new Map(); // 서버 줄 id → 마지막으로 서버에 보낸 photo 값(같은 값을 두 번 보내지 않게)
-  const st = id => { if (!ui.has(id)) ui.set(id, {slot: slotByHour(ctx.hour()), q: '', results: null, unit: '', findSeq: 0}); return ui.get(id); };
+  const swaps = new Map(); // MEALDAY: 새 기록 줄 id → '바꾸기'로 뺀 기록 줄들(새 줄이 서버에 저장된 뒤에만 휴지통으로, 거절되면 화면에 되돌려 놓는다)
+  const st = id => { if (!ui.has(id)) ui.set(id, {slots: new Map(), q: '', results: null, findSeq: 0}); return ui.get(id); };
+  // 그날 보이는 끼니: 사람이 고른 끼니 → 없으면 firstSlot. 오늘은 처음 그린 때의 끼니로 붙들어 둔다(적는 사이 시각이 넘어가도 칸이 바뀌지 않게).
+  function slotOf(trackId, day) {
+    const picked = st(trackId).slots, today = ctx.today();
+    if (!picked.has(day) && day < today) return firstSlot(day, today, ctx.hour(), of(trackId, day));
+    if (!picked.has(day)) picked.set(day, firstSlot(day, today, ctx.hour()));
+    return picked.get(day);
+  }
+  const keepSlot = (trackId, day, slot) => st(trackId).slots.set(day, slot);
   const of = (trackId, day) => ctx.entries().filter(e => e.track_id === trackId && e.day === day);
   const hist = trackId => ctx.entries().filter(e => e.track_id === trackId);
   const byId = id => { const list = ctx.entries(); return list.find(x => x.id === id) || list.find(x => x.id === realOf.get(id)) || null; };
@@ -73,12 +84,57 @@ export function createMealDrink(ctx) {
       await patch(cur);
       return true;
     };
-    const p = (chains.get(trackId) || Promise.resolve()).then(job).then(() => true).catch(() => {
-      ctx.saveFail('식사 기록을', () => void persist(trackId, entryId));
+    const p = (chains.get(trackId) || Promise.resolve()).then(job).then(() => { swapDone(entryId); return true; }).catch(error => {
+      swapBack(entryId);
+      const again = () => void persist(trackId, entryId);
+      // 서버가 아직 '하루'를 모르면(DB 적용 전) 거절한다 — 적은 것은 화면에 그대로 두고 알린다. 끼니를 옮기거나 다시 시도하면 저장된다.
+      if (byId(entryId)?.data?.slot === DAY_SLOT && /23514|app_repeat_entries_data_check/.test(`${error?.code || ''} ${error?.message || ''}`)) notify("'하루'로는 아직 저장할 수 없어요. 적은 것은 그대로 있으니 아래에서 끼니를 옮기거나 다시 시도해 주세요.", {error: true, actions: [{label: '다시 시도', run: ({close}) => { close(); again(); }}]});
+      else ctx.saveFail('식사 기록을', again);
       return false;
     });
     chains.set(trackId, p);
     return p;
+  }
+  // ---- MEALDAY: '하루'와 끼니가 한날 겹칠 때 ----
+  const swapKey = id => [...swaps.keys()].find(k => rid(k) === rid(id));
+  function swapBack(entryId) {
+    const held = swaps.get(swapKey(entryId)); if (!held) return;
+    const gone = held.filter(h => !byId(h.id)); if (!gone.length) return;
+    ctx.setEntries(list => [...list, ...gone]); ctx.redraw();
+  }
+  function swapDone(entryId) {
+    const key = swapKey(entryId), held = swaps.get(key), made = byId(entryId); if (!held || !made || made.tmp) return; // 새 줄이 서버에 있을 때만 옛 줄을 뺀다
+    swaps.delete(key);
+    if (held.some(h => byId(h.id))) { ctx.setEntries(list => list.filter(x => !held.some(h => h.id === x.id))); ctx.redraw(); } // 다시 시도로 저장된 때
+    void (async () => {
+      const ok = await Promise.all(held.map(h => trashEntry(h.id, ctx.rt).then(() => true, () => false)));
+      const out = held.filter((_, i) => ok[i]), stay = held.filter((_, i) => !ok[i]);
+      if (stay.length) { ctx.setEntries(list => [...list, ...stay]); ctx.redraw(); notify(`${slotNames(stay)} 기록을 삭제하지 못했어요.`, {error: true}); }
+      if (out.length) notify(`${slotNames(out)} 기록을 휴지통으로 옮겼어요.`, {deleted: true, label: `${slotNames(out)} 기록 삭제`, undo: async () => { const rows = await Promise.all(out.map(h => restoreEntry(h.id, ctx.rt))); ctx.setEntries(list => [...list, ...rows]); ctx.redraw(); return true; }});
+    })();
+  }
+  // 음식 줄을 넣기 전에 한 번 묻는다. 겹치지 않으면 바로 run(). run(swap) = 줄을 만들고 저장, swap(새 줄 id) = 뺄 줄을 맡긴다. 닫으면 아무것도 안 바뀐다(쓴 글 그대로).
+  let asking = false;
+  async function withSlot(t, day, slot, anchor, run, skip = '') {
+    const clash = () => slotClash(of(t.id, day), slot, skip);
+    if (!clash().length) { run(() => {}); return; }
+    if (asking) return;
+    asking = true;
+    const names = slotNames(clash()), pick = await askActions(anchor, {text: `${names}${/하루$/.test(names) ? '가' : '이'} 이미 있어요. 더할까요, 바꿀까요?`, note: `바꾸면 ${names} 기록은 휴지통으로 옮겨요.`,
+      actions: [{value: null, label: '취소', kind: 'row-act'}, {value: 'swap', label: '바꾸기', kind: 'secondary'}, {value: 'add', label: '더하기', kind: 'primary'}]}).finally(() => { asking = false; });
+    if (!pick) { ctx.redraw(); return; }
+    const held = pick === 'swap' ? clash().filter(e => !e.tmp) : [];
+    if (held.length) ctx.setEntries(list => list.filter(x => !held.some(h => h.id === x.id)));
+    run(id => { if (held.length) swaps.set(id, held); });
+  }
+  // 저장한 기록의 끼니 옮기기(점심 → 하루 등): 그 줄 data.slot 하나만 바꾼다.
+  function moveSlot(t, day, entryId, slot, anchor) {
+    const e = byId(entryId); if (!e || !slotName(slot) || e.data?.slot === slot) return;
+    void withSlot(t, day, slot, anchor, swap => {
+      const cur = byId(entryId); if (!cur) return; // 묻는 사이 임시 id가 서버 id가 됐을 수 있다
+      put(cur.id, {data: {...cur.data, slot}}); swap(cur.id);
+      keepSlot(t.id, day, slot); ctx.redraw(); void persist(t.id, cur.id);
+    }, e.id);
   }
   // 사진 가리키기는 기록 줄을 만든 뒤 따로 한 번 저장한다(사진 저장이 거절돼도 식사 기록은 남게). 실패하면 알림 한 줄, 화면의 사진 칸은 뺀다.
   async function keepPhotoRef(cur) {
@@ -145,7 +201,7 @@ export function createMealDrink(ctx) {
     if (cur.tmp) return;
     try {
       await trashEntry(cur.id, ctx.rt);
-      notify('휴지통으로 옮겼어요.', {label: `${slotName(cur.data?.slot) || '음주'} 기록 삭제`, undo: async () => { const row = await restoreEntry(cur.id, ctx.rt); ctx.setEntries(list => [...list, row]); ctx.redraw(); return true; }});
+      notify('휴지통으로 옮겼어요.', {deleted: true, label: `${slotName(cur.data?.slot) || '음주'} 기록 삭제`, undo: async () => { const row = await restoreEntry(cur.id, ctx.rt); ctx.setEntries(list => [...list, row]); ctx.redraw(); return true; }});
     } catch {
       ctx.setEntries(list => [...list, cur]); ctx.redraw();
       notify('삭제하지 못했어요.', {error: true});
@@ -161,15 +217,14 @@ export function createMealDrink(ctx) {
     if (h.none) return '<div class="hrp-meal-hint" data-meal-hint><span class="hrp-est" data-meal-manual>직접 넣기</span><span class="hrp-mini">표에 없는 음식이에요. 숫자를 넣어 주세요.</span></div>';
     return `<div class="hrp-meal-hint" data-meal-hint><span class="hrp-mini">다른 음식으로 계산</span>${h.rows.map((r, n) => `<button type="button" class="ds-chip" data-meal-swap="${n}">${esc(r.name)}</button>`).join('')}</div>`;
   };
-  // 한 칸 = 첫 줄(이름·양·kcal·빼기 ✕ — ✕는 줄바꿈돼도 이름 줄에 붙는다) + 둘째 줄(탄·단·지) + 안내 줄.
+  // 한 칸 = 첫 줄(이름(양까지 '맥주 2병')·kcal·빼기 ✕ — ✕는 늘 이름 줄 끝) + 둘째 줄(탄·단·지) + 안내 줄.
   function mealItemHtml(it, i, entryId) {
-    const opts = amountOptions(it.amount);
-    const n = (k, label, cls = '') => `<input type="number" inputmode="decimal" min="0" step="any" class="${cls}" data-meal-k="${k}" value="${esc(it[k] ?? 0)}" aria-label="${esc(it.name)} ${label}">`;
+    const name = esc(foodLabel(it));
+    const n = (k, label, cls = '') => `<input type="number" inputmode="decimal" min="0" step="any" class="${cls}" data-meal-k="${k}" value="${esc(it[k] ?? 0)}" aria-label="${name} ${label}">`;
     return `<div class="hrp-meal-it" data-meal-item="${i}"><div class="hrp-meal-l1">`
-      + `<input type="text" class="hrp-meal-name" maxlength="40" data-meal-k="name" value="${esc(it.name)}" aria-label="음식 이름">`
-      + `<select class="hrp-meal-amt" data-meal-k="amount" aria-label="${esc(it.name)} 양">${opts.map(a => `<option${a === (it.amount || '1인분') ? ' selected' : ''}>${esc(a)}</option>`).join('')}<option value="__own">직접 넣기…</option></select>`
+      + `<input type="text" class="hrp-meal-name" maxlength="40" data-meal-k="name" value="${name}" aria-label="음식 이름과 양">`
       + `<label class="hrp-f">${n('kcal', '열량(kcal)', 'hrp-meal-kcal')}<span>kcal</span></label>`
-      + `<button type="button" class="icon-btn hrp-x hrp-meal-x" data-meal-del aria-label="${esc(it.name)} 빼기">✕</button></div>`
+      + `<button type="button" class="icon-btn hrp-x hrp-meal-x" data-meal-del aria-label="${name} 빼기">✕</button></div>`
       + `<div class="hrp-meal-l2"><span class="hrp-meal-mac"><label class="hrp-f"><span>탄</span>${n('carb_g', '탄수화물(g)')}</label><label class="hrp-f"><span>단</span>${n('protein_g', '단백질(g)')}</label><label class="hrp-f"><span>지</span>${n('fat_g', '지방(g)')}<span>g</span></label></span></div>`
       + hintHtml(keyOf(entryId, i)) + '</div>';
   }
@@ -189,38 +244,38 @@ export function createMealDrink(ctx) {
   function mealEntryHtml(e) {
     const items = e.data?.items || [];
     return `<div class="hrp-meal-e" data-meal-entry="${esc(e.id)}">${items.map((it, i) => mealItemHtml(it, i, e.id)).join('')}`
-      + `<div class="hrp-meal-e-foot">${e.pics?.length ? localPicsHtml(e) : picsHtml(e.id, e.photo)}${e.estimated ? '<span class="hrp-est" data-meal-est title="AI가 추정한 값이에요. 수정하면 사라져요.">추정</span>' : ''}<span class="hrp-form-gap"></span><button type="button" class="row-act" data-meal-save="${esc(e.id)}">저장</button></div></div>`;
+      + `<div class="hrp-meal-e-foot">${e.pics?.length ? localPicsHtml(e) : picsHtml(e.id, e.photo)}${e.estimated ? '<span class="hrp-est" data-meal-est title="AI가 추정한 값이에요. 수정하면 사라져요.">추정</span>' : ''}<span class="hrp-form-gap"></span><select class="hrp-meal-move" data-meal-move aria-label="끼니 옮기기">${SLOTS.map(x => `<option value="${x.id}"${e.data?.slot === x.id ? ' selected' : ''}>${x.name}</option>`).join('')}</select><button type="button" class="row-act" data-meal-save="${esc(e.id)}">저장</button></div></div>`;
   }
   function mealHtml(t, day) {
-    const s = st(t.id), today = of(t.id, day), mine = today.filter(e => e.data?.slot === s.slot);
-    const seg = `<span class="ds-seg ds-seg-sm ds-seg-meta" role="group" aria-label="끼니">${SLOTS.map(x => `<button type="button" class="ds-seg-btn" data-meal-slot="${x.id}" aria-pressed="${s.slot === x.id}">${x.name}${today.some(e => e.data?.slot === x.id && e.data.items?.length) ? '<span class="hrp-dot" aria-label="기록 있음"></span>' : ''}</button>`).join('')}</span>`;
+    const s = st(t.id), slot = slotOf(t.id, day), list = of(t.id, day), mine = list.filter(e => e.data?.slot === slot);
+    const seg = `<span class="ds-seg ds-seg-sm ds-seg-meta" role="group" aria-label="끼니">${SLOTS.map(x => `<button type="button" class="ds-seg-btn" data-meal-slot="${x.id}" aria-pressed="${slot === x.id}">${x.name}${list.some(e => e.data?.slot === x.id && e.data.items?.length) ? '<span class="hrp-dot" aria-label="기록 있음"></span>' : ''}</button>`).join('')}</span>`;
     const find = `<div class="hrp-meal-find"><div class="hrp-meal-q-row"><textarea class="hrp-meal-q" data-meal-q rows="1" data-autogrow="6" data-keep-breaks enterkeyhint="done" placeholder="음식 찾기·표 붙여 넣기" aria-label="음식 찾기" autocomplete="off" spellcheck="false">${esc(s.q)}</textarea><button type="button" class="row-act hrp-meal-go" data-meal-go${s.busy ? ' disabled aria-busy="true"' : ''}>${s.busy ? '읽는 중…' : '입력'}</button></div><div class="hrp-meal-res" data-meal-results>${resultsHtml(s)}</div></div>`;
     return `<div class="hrp-ex-row">${seg}<button type="button" class="icon-btn" data-meal-photo aria-label="사진" title="사진">${iconSvg('camera', {size: 16})}</button><input type="file" accept="image/*" multiple hidden data-meal-file></div>`
       + mine.map(mealEntryHtml).join('')
       + `<div class="hrp-meal-e-foot"><button type="button" class="row-act" data-meal-add>+ 항목</button></div>` + find
-      + `<p class="hrp-meal-total" data-meal-slot-total>${slotTotalInner(s, day, today)}</p>`
-      + dayTotalHtml(t, today);
+      + `<p class="hrp-meal-total" data-meal-slot-total>${slotTotalInner(t, day, list)}</p>`
+      + dayTotalHtml(t, day, list);
   }
   // 고른 끼니 합계 한 줄 + (방금 붙여 넣은 표의 합계와 10% 넘게 다르면) 옆에 작게 붙여 넣은 합계. 화면 상태만(저장하지 않음).
-  function slotTotalInner(s, day, list) {
-    const pd = s.pasteDiff && s.pasteDiff.day === day && s.pasteDiff.slot === s.slot ? s.pasteDiff.diffs : [];
+  function slotTotalInner(t, day, list) {
+    const s = st(t.id), slot = slotOf(t.id, day), pd = s.pasteDiff && s.pasteDiff.day === day && s.pasteDiff.slot === slot ? s.pasteDiff.diffs : [];
     const diff = pd.length ? ` <small class="hrp-mini" data-meal-paste-diff title="붙여 넣은 표의 합계와 달라요">붙여 넣은 합계 ${esc(pd.map(d => (d.key === 'kcal' ? `${fmtInt(d.pasted)}kcal` : `${PASTE_NAMES[d.key]} ${d.pasted}g`)).join(' · '))}</small>` : '';
-    return esc(slotTotalText(s.slot, list)) + diff;
+    return esc(slotTotalText(slot, list)) + diff;
   }
-  // '오늘' 줄: 목표가 없으면 지금 모양 그대로(글 한 줄), 있으면 칸마다 '현재/목표' + 작은 막대(목표 대비 %), 넘으면 경고색(data-over).
+  // 하루 합계 줄(머리 = 보고 있는 날, dayHead): 목표가 없으면 지금 모양 그대로(글 한 줄), 있으면 칸마다 '현재/목표' + 작은 막대(목표 대비 %), 넘으면 경고색(data-over).
   // 글자(textContent)는 repeat-meal-model.mjs dayGoalText와 같다. 목표가 있는지는 처음 그릴 때 정해져 모양이 바뀌지 않는다.
-  function dayTotalInner(t, list) {
-    const tot = mealTotals(list), goal = mealGoalOf(t);
-    if (!hasGoal(goal)) return esc(`오늘 ${totalText(tot)}`);
-    return '오늘 ' + goalProgress(tot, goal).map(p => `<span class="hrp-meal-goal-k" data-goal-k="${p.key}"${p.over ? ' data-over title="목표 넘김"' : ''}>${esc(goalPartText(p))}${p.goal ? `<i class="hrp-meal-goal-bar" style="--hrp-goal:${goalBar(p.pct)}%" aria-hidden="true"></i>` : ''}</span>`).join(' · ');
+  function dayTotalInner(t, day, list) {
+    const tot = mealTotals(list), goal = mealGoalOf(t), head = dayHead(day, ctx.today());
+    if (!hasGoal(goal)) return esc(`${head} ${totalText(tot)}`);
+    return `${head} ` + goalProgress(tot, goal).map(p => `<span class="hrp-meal-goal-k" data-goal-k="${p.key}"${p.over ? ' data-over title="목표 넘김"' : ''}>${esc(goalPartText(p))}${p.goal ? `<i class="hrp-meal-goal-bar" style="--hrp-goal:${goalBar(p.pct)}%" aria-hidden="true"></i>` : ''}</span>`).join(' · ');
   }
-  function dayTotalHtml(t, list) {
+  function dayTotalHtml(t, day, list) {
     const goal = hasGoal(mealGoalOf(t));
-    return `<p class="hrp-meal-total${goal ? ' hrp-meal-goal' : ''}" data-meal-total${goal ? ' data-goal' : ''}>${dayTotalInner(t, list)}</p>`;
+    return `<p class="hrp-meal-total${goal ? ' hrp-meal-goal' : ''}" data-meal-total${goal ? ' data-goal' : ''}>${dayTotalInner(t, day, list)}</p>`;
   }
   function resultsHtml(s) {
     if (!s.q || /[\r\n\t]/.test(s.q)) return ''; // 여러 줄 글은 [입력]으로 넣는다 — 찾기 결과 없음
-    const rows = (s.results || []).map((r, i) => `<button type="button" class="row-act hrp-meal-hit" data-meal-ref="${i}">${esc(r.name)}<small class="hrp-mini">${esc(fmtInt(itemFromRef(r).kcal))}kcal/1인분</small></button>`).join('');
+    const rows = (s.results || []).map((r, i) => `<button type="button" class="row-act hrp-meal-hit" data-meal-ref="${i}">${esc(r.name)}<small class="hrp-mini">${esc(fmtInt(itemFromRef(r).kcal))}kcal</small></button>`).join('');
     return rows + `<button type="button" class="row-act hrp-meal-hit" data-meal-own>직접 넣기 '${esc(foodName(qText(s.q)))}'</button>`;
   }
   const NUM_KEYS = PASTE_KEYS;
@@ -240,23 +295,23 @@ export function createMealDrink(ctx) {
         const old = row.querySelector('[data-meal-hint]'), next = tmp.firstElementChild;
         if (old && next) old.replaceWith(next); else if (old) old.remove(); else if (next) row.append(next);
       });
-      const tot = box.querySelector('[data-meal-total]'); if (tot) tot.innerHTML = dayTotalInner(t, of(t.id, e.day));
-      const stot = box.querySelector('[data-meal-slot-total]'); if (stot) stot.innerHTML = slotTotalInner(st(t.id), e.day, of(t.id, e.day));
+      const tot = box.querySelector('[data-meal-total]'); if (tot) tot.innerHTML = dayTotalInner(t, e.day, of(t.id, e.day));
+      const stot = box.querySelector('[data-meal-slot-total]'); if (stot) stot.innerHTML = slotTotalInner(t, e.day, of(t.id, e.day));
     }
     ctx.chip(t.id);
   }
-  // 이름을 바꾸면 공용 영양 참고 표에서 새 이름을 찾아 지금 양 기준으로 숫자를 다시 채운다(음식 찾기와 같은 표·같은 함수 searchFood).
-  // 표에 없으면 숫자를 비우고 서버 AI(ai-assist meal_photo 글 입력, 요청 4323)가 이름+양으로 추정한다. 실패하면 '직접 넣기'. 사람이 숫자를 직접 고친 칸은 그대로 둔다.
+  // 이름을 바꾸면 이름 속 양까지 읽어(nameQty: '공기밥 2인분'·'닭가슴살 200g') 공용 영양 참고 표에서 숫자를 다시 채운다(음식 찾기와 같은 표·같은 함수 searchFood).
+  // 병·줄·개처럼 표로 셀 수 없는 양('맥주 2병')이거나 표에 없으면 숫자를 비우고 서버 AI(ai-assist meal_photo 글 입력, 요청 4323)가 이름+양으로 추정한다. 실패하면 '직접 넣기'. 사람이 숫자를 직접 고친 칸은 그대로 둔다.
   async function relookup(t, entryId, i, name) {
-    const key = keyOf(entryId, i);
+    const key = keyOf(entryId, i), q = nameQty(name), want = q ? q.base : name;
     let rows = [];
-    try { rows = await searchFood(name, ctx.rt); } catch { rows = []; }
+    try { rows = tableQty(q) ? await searchFood(want, ctx.rt) : []; } catch { rows = []; }
     const e = byId(entryId), cur = e?.data?.items?.[i];
     if (!cur || cur.name !== name || manual.has(key)) return; // 그 사이 칸이 바뀌었거나 사람이 숫자를 넣었다
-    const low = name.toLowerCase(), hit = rows.find(r => foodName(r.name).toLowerCase() === low) || rows[0];
+    const low = want.toLowerCase(), hit = rows.find(r => foodName(r.name).toLowerCase() === low) || rows[0];
     let next;
     if (hit) {
-      next = {...itemFromRef(hit, cur.amount || '1인분'), name};
+      next = itemFromRef(hit, name, q);
       if (rows.length > 1) hints.set(key, {rows: [hit, ...rows.filter(r => r !== hit)].slice(0, 4)}); else hints.delete(key);
     } else {
       const {ref, ...rest} = cur; void ref;
@@ -270,17 +325,16 @@ export function createMealDrink(ctx) {
   }
   // 표에 없는 음식: 서버 AI 추정(이름+양). 숫자 칸·안내 자리는 그대로 두고 값만 채운다(깜박임 없음). 실패·못 알아봄 = '직접 넣기'.
   async function aiFill(t, entryId, i, name) {
-    const k0 = keyOf(entryId, i), e0 = byId(entryId), amount = e0?.data?.items?.[i]?.amount || '1인분';
+    const k0 = keyOf(entryId, i), ask = mealAsk(name);
     hints.set(k0, {busy: true}); paintMealNumbers(t, entryId);
     let got = null, failMsg = '';
     try {
-      const r = await mealText(name, amount, ctx.rt);
+      const r = await mealText(ask.name, ask.amount, ctx.rt);
       got = r?.food === false ? null : cleanItems(r?.items)[0] || null;
     } catch (error) { failMsg = error?.status === 429 && error.message ? error.message : ''; }
     const e = byId(entryId), cur = e?.data?.items?.[i], key = keyOf(entryId, i); // 그 사이 임시 id가 서버 id가 됐을 수 있다
     if (k0 !== key) hints.delete(k0);
     if (!cur || cur.name !== name || manual.has(key)) return; // 그 사이 칸이 바뀌었거나 사람이 숫자를 넣었다
-    if (got && cur.amount !== amount) { void aiFill(t, entryId, i, name); return; } // 양이 바뀌었으면 새 양으로 다시
     if (!got) {
       hints.set(key, {none: true}); paintMealNumbers(t, entryId);
       if (failMsg) notify(failMsg, {error: true});
@@ -298,55 +352,55 @@ export function createMealDrink(ctx) {
     if (!byId(entryId)) return;
     if (await persist(t.id, entryId)) notify('저장했어요.');
   }
-  // 직접 넣기: 그 끼니의 마지막 '추정 아님' 줄에 한 칸 더하기, 없으면 새 줄.
-  function addMealItem(t, day, item) {
-    const s = st(t.id), target = of(t.id, day).filter(e => e.data?.slot === s.slot && !e.estimated).at(-1);
-    if (target && (target.data.items || []).length >= MEAL_ITEMS_MAX) { notify('한 끼에 15가지까지 넣을 수 있어요.'); return null; }
-    const e = target || newEntry(t, day, 'meal', {slot: s.slot, items: []});
+  // 한 칸 더하기(겹치면 먼저 묻는다 — withSlot). then(자리) = 넣은 뒤 할 일(AI 채우기·초점).
+  const addItem = (t, day, anchor, item, then = () => {}) => void withSlot(t, day, slotOf(t.id, day), anchor, swap => { const at = addMealItem(t, day, item, swap); if (at) then(at); });
+  // 그 끼니의 마지막 '추정 아님' 줄에 한 칸 더하기, 없으면 새 줄. '하루'는 하루치라 15가지를 넘으면 새 줄로 잇는다.
+  function addMealItem(t, day, item, swap) {
+    const s = st(t.id), slot = slotOf(t.id, day), last = of(t.id, day).filter(e => e.data?.slot === slot && !e.estimated).at(-1), full = (last?.data.items || []).length >= MEAL_ITEMS_MAX;
+    if (full && slot !== DAY_SLOT) { notify('한 끼에 15가지까지 넣을 수 있어요.'); return null; }
+    const e = (!full && last) || newEntry(t, day, 'meal', {slot, items: []});
+    swap(e.id); keepSlot(t.id, day, slot);
     put(e.id, {data: {...e.data, items: [...(e.data.items || []), item]}});
     s.q = ''; s.results = null;
     ctx.markDone(t.id, day); ctx.redraw(); void persist(t.id, e.id);
     return {id: e.id, index: (e.data.items || []).length};
   }
   // MEALPASTE(요청 4483): 붙여 넣은 표 → 그 끼니 줄들. 마지막 '추정 아님' 줄(사진만 남긴 줄 포함)에 다 들어가면 거기에, 아니면 새 줄 하나.
-  // 붙여 넣은 값은 사람 값(manual) — 이름·양을 바꿔도 참고 표·AI 추정으로 덮지 않는다. 못 읽은 줄만 '숫자 확인' 안내.
-  function pasteTable(t, day, parsed) {
-    const s = st(t.id), items = parsed.rows.map(r => r.item);
-    const target = of(t.id, day).filter(e => e.data?.slot === s.slot && !e.estimated).at(-1);
+  // 붙여 넣은 값은 사람 값(manual) — 이름을 바꿔도 참고 표·AI 추정으로 덮지 않는다. 못 읽은 줄만 '숫자 확인' 안내.
+  const pasteTable = (t, day, anchor, parsed) => void withSlot(t, day, slotOf(t.id, day), anchor, swap => putTable(t, day, parsed, swap));
+  function putTable(t, day, parsed, swap) {
+    const s = st(t.id), slot = slotOf(t.id, day), items = parsed.rows.map(r => r.item);
+    const target = of(t.id, day).filter(e => e.data?.slot === slot && !e.estimated).at(-1);
     const fits = target && (target.data.items || []).length + items.length <= MEAL_ITEMS_MAX;
-    const e = fits ? target : newEntry(t, day, 'meal', {slot: s.slot, items: []});
+    const e = fits ? target : newEntry(t, day, 'meal', {slot, items: []});
+    swap(e.id); keepSlot(t.id, day, slot);
     const start = (e.data.items || []).length;
     put(e.id, {data: {...e.data, items: [...(e.data.items || []), ...items]}, estimated: false});
     s.q = ''; s.results = null;
     parsed.rows.forEach((r, n) => { const key = keyOf(e.id, start + n); manual.add(key); if (r.bad) hints.set(key, {bad: true}); else hints.delete(key); });
     const diffs = pasteTotalDiff(items, parsed.total);
-    s.pasteDiff = diffs.length ? {day, slot: s.slot, diffs} : null;
+    s.pasteDiff = diffs.length ? {day, slot, diffs} : null;
     ctx.markDone(t.id, day); ctx.redraw(); void persist(t.id, e.id);
     const bad = parsed.rows.filter(r => r.bad).length;
-    if (parsed.over) notify(`한 끼에 15가지까지 넣을 수 있어요. 앞의 ${items.length}줄만 넣었어요.`);
+    if (parsed.over) notify(`한 번에 15가지까지 넣을 수 있어요. 앞의 ${items.length}줄만 넣었어요.`);
     else if (bad) notify(`${items.length}줄을 넣었어요. ${bad}줄은 숫자를 확인해 주세요.`);
     else notify(`${items.length}줄을 넣었어요.`);
   }
-  // 표에 없는 이름을 직접 넣을 때도 서버 AI가 1인분 숫자를 채워 준다(요청 4323).
-  function ownAdd(t, day, name) {
-    const at = addMealItem(t, day, {name, amount: '1인분', kcal: 0, carb_g: 0, protein_g: 0, fat_g: 0});
-    if (at) void aiFill(t, at.id, at.index, name);
-  }
-  // 손으로 적는 빈 줄(요청 issue 4344 F): 숫자 0, AI 추정 없음·'추정' 꼬리표 없음. 서버는 이름 1자 이상을 요구해 처음 이름은 '새 음식'(바로 고쳐 쓰게 이름 칸에 초점·선택).
-  // 숫자 칸을 사람 값으로 취급(manual)해 이름·양을 바꿔도 참고 표·AI로 다시 채우지 않는다. 저장 길은 addMealItem 한 곳(persist).
-  function blankAdd(t, day, name) {
-    const at = addMealItem(t, day, {name, amount: '1인분', kcal: 0, carb_g: 0, protein_g: 0, fat_g: 0});
-    if (!at) return;
-    manual.add(keyOf(at.id, at.index));
+  // 표에 없는 이름을 직접 넣을 때도 서버 AI가 이름에 적은 양의 숫자를 채워 준다(요청 4323·4184).
+  const blank = name => ({name, amount: ONE, kcal: 0, carb_g: 0, protein_g: 0, fat_g: 0});
+  const ownAdd = (t, day, anchor, name) => addItem(t, day, anchor, blank(name), at => void aiFill(t, at.id, at.index, name));
+  // 손으로 적는 빈 줄(요청 issue 4344 F): 숫자 0, '추정' 꼬리표 없음. 서버는 이름 1자 이상을 요구해 처음 이름은 '새 음식'(바로 고쳐 쓰게 이름 칸에 초점·선택).
+  // 요청 4184: 이름('맥주 2병')을 쓰면 다른 줄과 같이 숫자를 채운다. 숫자를 먼저 직접 넣은 줄은 사람 값(manual)이라 채우지 않는다. 저장 길은 addMealItem 한 곳(persist).
+  const blankAdd = (t, day, anchor, name) => addItem(t, day, anchor, blank(name), at => {
     ctx.focus(`[data-meal-entry="${CSS.escape(at.id)}"] [data-meal-item="${at.index}"] [data-meal-k="name"]`);
     setTimeout(() => document.activeElement?.matches?.('[data-meal-k="name"]') && document.activeElement.select(), 0);
-  }
+  });
   // MEALPASTE(요청 4483): 사진 1~4장 → 그 끼니에 기록용으로 남기기만(AI로 음식 찾기·계산 없음). 고르자마자 음식 줄 없는 기록 줄 하나와
   // 고른 사진 미리보기 칸을 그리고(PHOTOSPEED ①), 사진 남기기는 뒤에서 장마다(폰 사진 번호 맞추기·하루 기록 길 2~3장 함께, 4379 ③⑤).
   // 남기는 중인 칸은 흐리게, 못 남긴 칸은 [다시]. 음식은 [+ 항목]·음식 찾기·표 붙여 넣기로 같은 줄에 채운다.
   // srcs: [{url(미리보기), file?(고른 파일), ref?(폰 앱 선택기로 고른 폰 사진 = 바로 가리키기), copy: Promise<작은 사본 File|null>}]
   function runPhotos(t, day, srcs, match) {
-    const slot = st(t.id).slot;
+    const slot = slotOf(t.id, day); keepSlot(t.id, day, slot);
     const pics = srcs.map(x => ({url: x.url, file: x.file || null, copy: x.copy, ref: x.ref || null, state: x.ref ? 'done' : 'wait'}));
     const allKnown = pics.every(p => p.ref);
     const e = newEntry(t, day, 'meal', {slot, items: []}, false, photoValue(pics.map(p => p.ref).filter(Boolean)));
@@ -461,7 +515,7 @@ export function createMealDrink(ctx) {
   }
   function onClick(b, t, day) {
     const s = st(t.id), box = b.closest('.hrp-md');
-    if (b.matches('[data-meal-slot]')) { s.slot = b.dataset.mealSlot; ctx.redraw(); return true; }
+    if (b.matches('[data-meal-slot]')) { keepSlot(t.id, day, b.dataset.mealSlot); ctx.redraw(); return true; }
     if (b.matches('[data-meal-pic]')) { const e = byId(b.dataset.mealPic); if (e && photoRefs(e.photo).length) void openPics(e.photo, +b.dataset.picI || 0, b); return true; }
     if (b.matches('[data-meal-pic-x]')) { void dropPhoto(t, b.dataset.mealPicX, +b.dataset.picI); return true; }
     if (b.matches('[data-meal-photo]')) {
@@ -472,16 +526,17 @@ export function createMealDrink(ctx) {
     if (b.matches('[data-meal-pic-retry]')) { void retryPic(t, day, b.dataset.mealPicRetry, +b.dataset.pendI); return true; }
     if (b.matches('[data-meal-pend-x]')) { dropPend(t, b.dataset.mealPendX, +b.dataset.pendI); return true; }
     if (b.matches('[data-meal-save]')) { void save(t, b.dataset.mealSave); return true; }
-    if (b.matches('[data-meal-add]')) { blankAdd(t, day, MEAL_BLANK_NAME); return true; }
-    if (b.matches('[data-meal-ref]')) { const r = s.results?.[+b.dataset.mealRef]; if (r) addMealItem(t, day, itemFromRef(r)); return true; }
-    if (b.matches('[data-meal-go]')) { void submit(t, day, box?.querySelector('[data-meal-q]')?.value ?? s.q); return true; }
-    if (b.matches('[data-meal-own]')) { const name = foodName(qText(s.q)); if (name) blankAdd(t, day, name); return true; }
+    if (b.matches('[data-meal-add]')) { blankAdd(t, day, b, MEAL_BLANK_NAME); return true; }
+    if (b.matches('[data-meal-ref]')) { const r = s.results?.[+b.dataset.mealRef]; if (r) addItem(t, day, b, itemFromRef(r)); return true; }
+    if (b.matches('[data-meal-go]')) { void submit(t, day, b, box?.querySelector('[data-meal-q]')?.value ?? s.q); return true; }
+    if (b.matches('[data-meal-own]')) { const name = foodName(qText(s.q)); if (name) blankAdd(t, day, b, name); return true; }
     if (b.matches('[data-meal-swap]')) {
       const eb = b.closest('[data-meal-entry]'), e = byId(eb?.dataset.mealEntry), i = +b.closest('[data-meal-item]')?.dataset.mealItem;
       const key = e && i >= 0 ? keyOf(e.id, i) : '', r = hints.get(key)?.rows?.[+b.dataset.mealSwap], cur = e?.data?.items?.[i];
       if (!r || !cur) return true;
       manual.delete(key); hints.delete(key);
-      put(e.id, {data: {...e.data, items: e.data.items.map((x, k) => (k === i ? itemFromRef(r, cur.amount || '1인분') : x))}, estimated: false});
+      const q = nameQty(cur.name), name = q ? `${foodName(r.name)} ${cur.name.slice(q.base.length).trim()}` : r.name; // 이름에 적은 양은 그대로 잇는다
+      put(e.id, {data: {...e.data, items: e.data.items.map((x, k) => (k === i ? itemFromRef(r, name, q) : x))}, estimated: false});
       ctx.redraw(); void persist(t.id, e.id); return true;
     }
     if (b.matches('[data-meal-del]')) {
@@ -495,54 +550,37 @@ export function createMealDrink(ctx) {
   }
   function onChange(el, t, day) {
     if (el.matches('[data-meal-file]')) { const fs = [...(el.files || [])]; el.value = ''; void pickPhotos(t, day, fs); return true; }
+    if (el.matches('[data-meal-move]')) { moveSlot(t, day, el.closest('[data-meal-entry]')?.dataset.mealEntry, el.value, el); return true; }
     if (el.matches('[data-meal-k]')) {
       const eb = el.closest('[data-meal-entry]'), e = byId(eb?.dataset.mealEntry), i = +el.closest('[data-meal-item]')?.dataset.mealItem;
       if (!e || !(i >= 0) || !e.data.items[i]) return true;
       const base = e.data.items[i], key = keyOf(e.id, i);
       const keepVals = manual.has(key) || (!e.estimated && userValues(base)); // 요청 4323: 붙여 넣은 값·사람 값이 있는 칸은 이름을 바꿔도 추측으로 덮지 않는다(다시 불러온 뒤에도)
-      let k = el.dataset.mealK, val = el.value, ownAmount = false;
-      if (k === 'amount' && val === '__own') { ownAmountInput(el, base); return true; }
-      if (k === 'amount-t') { // 양 직접 넣기: 숫자와 단위를 글 한 칸에('1그릇'·'200g'·'반 공기'). 같은 단위 숫자만 바뀌면 영양 숫자도 비례(scaleItem), 단위가 달라지면 양 글자만
-        k = 'amount'; val = [...String(val).trim()].slice(0, AMOUNT_MAX).join(''); ownAmount = true;
-        if (!val) { ctx.redraw(); return true; }
-        const bare = /^\d+(?:[.,]\d+)?$/.test(val) ? parseAmount(base.amount || '1인분') : null; // 숫자만 넣으면 그 줄의 단위를 붙인다('5' → '5병')
-        if (bare) val = amountText(Math.min(AMOUNT_N_MAX, Number(val.replace(',', '.'))), bare.unit);
-      }
-      if (k === 'name' && !foodName(val)) { el.value = base.name; return true; }
-      let next = editItem(base, k, val);
-      if (k === 'amount' && manual.has(key)) next = {...base, amount: next.amount}; // 직접 넣은 숫자는 양을 바꿔도 그대로
-      if (JSON.stringify(next) === JSON.stringify(base)) { if (ownAmount) ctx.redraw(); return true; }
+      const k = el.dataset.mealK;
+      if (k === 'name' && !foodName(el.value)) { el.value = foodLabel(base); return true; }
+      const next = editItem(base, k, el.value);
+      if (JSON.stringify(next) === JSON.stringify(mergeAmount(base))) return true;
       if (NUM_KEYS.includes(k)) { manual.add(key); hints.delete(key); }
       if (k === 'name') hints.delete(key);
       put(e.id, {data: {...e.data, items: e.data.items.map((x, n) => (n === i ? next : x))}, estimated: false});
       paintMealNumbers(t, eb.dataset.mealEntry); // 화면의 줄 id(아직 임시 id일 수 있음)로 찾는다
-      if (ownAmount) ctx.redraw(); // 직접 넣은 값이 목록에 끼워진 고르기 칸으로
       void persist(t.id, e.id);
       if (k === 'name' && !keepVals) void relookup(t, e.id, i, next.name);
       return true;
     }
     return false;
   }
-  // [직접 넣기…]를 고르면 그 칸이 숫자 칸으로 바뀐다(단위는 그 줄 그대로). 고치지 않고 나가면 원래 고르기 칸으로 돌려놓는다.
-  function ownAmountInput(sel, item) {
-    const inp = document.createElement('input');
-    inp.type = 'text'; inp.inputMode = 'text'; inp.maxLength = AMOUNT_MAX; inp.className = 'hrp-meal-amt'; inp.value = item.amount || '1인분'; inp.placeholder = '1그릇';
-    inp.dataset.mealK = 'amount-t'; inp.setAttribute('aria-label', `${item.name} 양 직접 넣기(숫자와 단위)`); inp.autocomplete = 'off'; inp.spellcheck = false;
-    sel.value = [...sel.options].some(o => o.value === item.amount || o.text === item.amount) ? item.amount : sel.options[0].value;
-    sel.replaceWith(inp); inp.focus(); inp.select();
-    inp.addEventListener('blur', () => { if (inp.isConnected) inp.replaceWith(sel); });
-  }
   // MEALPASTE3(요청 4483, 사용자 결정 12/16): 식사 칸 입력칸 하나가 처음부터 여러 줄을 받는 칸. 붙여 넣어도 저절로 읽지 않고 [입력](또는 Enter)으로 한 번에 읽는다.
   // 읽는 순서: ① 앱 안 읽기(parseMealPaste — 표·'항목: 값' 줄) ② 못 읽으면 서버 AI(meal_parse, 4000자까지). 결과는 칸 채우기에만 쓰고 저장은 사용자가 한다.
   // 영양 글이 아닌 짧은 한 줄(음식 이름)은 지금처럼 찾기·직접 넣기로 간다.
   const MEAL_TEXT_MAX = 4000;
   const looksNutrition = v => /[\r\n\t]/.test(v) || /kcal|칼로리|열량|탄수|단백|지방/i.test(v);
-  async function submit(t, day, raw) {
+  async function submit(t, day, anchor, raw) {
     const s = st(t.id), text = String(raw ?? '').replace(/\r\n?/g, '\n');
     if (s.busy || !text.trim()) return;
-    if (!looksNutrition(text)) { addByName(t, day, text); return; }
+    if (!looksNutrition(text)) { addByName(t, day, anchor, text); return; }
     const parsed = parseMealPaste(text);
-    if (parsed) { pasteTable(t, day, parsed); return; }
+    if (parsed) { pasteTable(t, day, anchor, parsed); return; }
     if ([...text].length > MEAL_TEXT_MAX) { notify(`글이 너무 길어요. ${MEAL_TEXT_MAX}자까지 읽을 수 있어요.`, {error: true}); return; }
     s.busy = true; ctx.redraw();
     let r = null;
@@ -550,13 +588,14 @@ export function createMealDrink(ctx) {
     s.busy = false;
     const items = r && r.ok !== false && r.food ? cleanItems(r.items) : [];
     if (!items.length) { ctx.redraw(); notify('읽지 못했어요 — 직접 넣어 주세요', {error: true}); return; }
-    pasteTable(t, day, {rows: items.map(item => ({item, bad: !PASTE_KEYS.some(k => Number(item[k]) > 0)})), total: null, over: 0});
+    const go = [...document.querySelectorAll(`.hrp-md[data-md-track="${CSS.escape(t.id)}"] [data-meal-go]`)].at(-1) || anchor; // 읽는 사이 다시 그린 [입력] 단추
+    pasteTable(t, day, go, {rows: items.map(item => ({item, bad: !PASTE_KEYS.some(k => Number(item[k]) > 0)})), total: null, over: 0});
   }
-  function addByName(t, day, text) {
+  function addByName(t, day, anchor, text) {
     const s = st(t.id), name = foodName(qText(text));
     if (!name) return;
     const hit = (s.results || []).find(r => foodName(r.name).toLowerCase() === name.toLowerCase());
-    if (hit) addMealItem(t, day, itemFromRef(hit)); else ownAdd(t, day, name);
+    if (hit) addItem(t, day, anchor, itemFromRef(hit)); else ownAdd(t, day, anchor, name);
     ctx.focus('[data-meal-q]');
   }
   // composing: 한글 조합 중에는 칸 글을 고쳐 쓰지 않는다. 칸 글은 줄바꿈·길이를 지우지 않는다(찾기에만 첫 줄 앞 20자를 쓴다).
@@ -568,7 +607,7 @@ export function createMealDrink(ctx) {
   }
   function onEnter(el, t, day) {
     if (!el.matches('[data-meal-q]')) return false;
-    void submit(t, day, el.value);
+    void submit(t, day, el, el.value);
     return true;
   }
   const flushAll = () => Promise.all([...chains.values()]);

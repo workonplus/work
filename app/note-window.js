@@ -326,13 +326,13 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
 // (note-folder-pick.js) with the note's folder now, shown as [폴더 ▾] right of the title box.
 // save(value, text, {title, folder}) → Promise<{ok, message}> is the note screen's own save (it keeps the window open: keepOpen); it writes the title
 // with the text and the folder when it changed. attach: {getBatch, isBusy} for [📎 첨부] (files saved with the text). onClose({value, saved, changed}).
-export function openNoteEditWindow({value, photos, files: edFiles = null, save, title = '', folder = null, attach = null, blocks = null, noteLinks = null, tasks = null, onClose = () => {}} = {}) {
+export function openNoteEditWindow({value, photos, files: edFiles = null, save, title = '', folder = null, attach = null, blocks = null, noteLinks = null, tasks = null, spot = null, onClose = () => {}} = {}) {
   let handle = null, savedTitle = title, savedFolder = folder?.get?.() || null;
   const head = titleRow({value: title, folder, placeholder: '제목'});
   head.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); handle?.editor?.focus(); } });
   const files = attach ? attachRow({id: 'edwNoteEditAttach', getBatch: attach.getBatch, isBusy: attach.isBusy, going: attach.going || null, say: message => handle?.say(message), existing: true}) : null;
   const extra = () => ({title: head.input.value, folder: folder ? (folder.get() || null) : undefined});
-  handle = openEdWindow({title: '큰 창에서 수정', doc: value, keepOpen: true, limit: NOTE_TEXT_MAX, head: head.row, foot: files?.node || null, shortcuts: true, photos, files: edFiles, blocks, noteLinks, tasks,
+  handle = openEdWindow({title: '큰 창에서 수정', doc: value, keepOpen: true, limit: NOTE_TEXT_MAX, head: head.row, foot: files?.node || null, shortcuts: true, photos, files: edFiles, blocks, noteLinks, tasks, spot,
     dirty: () => (files?.pending() || 0) > 0 || head.input.value !== savedTitle || (!!folder && (folder.get() || null) !== savedFolder), placeholder: '노트 본문을 쓰세요',
     save: {aria: '노트 저장', run: async ({value: next, text}) => {
       const sent = extra(), result = await save(next, text, sent);

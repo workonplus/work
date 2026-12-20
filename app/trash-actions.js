@@ -51,7 +51,7 @@ export async function deleteToTrash({kind, id, name, detail = null, remove, afte
         landed = await landedIn(kind, id, rt);
       }});
     const sent = job.then((r) => !r.ok ? 'rejected' : landed ? 'landed' : 'unconfirmed');
-    offerUndoNotice({text: text.moved, onUndo: undo(sent)});
+    offerUndoNotice({deleted: true, text: text.moved, onUndo: undo(sent)});
     void sent.then(async (state) => {
       if (state === 'unconfirmed') notify(TRASH_TEXT.NOT_CONFIRMED);
       try { await freshRead(afterChange); } catch { /* 위와 같음 */ }
@@ -70,7 +70,7 @@ export async function deleteToTrash({kind, id, name, detail = null, remove, afte
     notify(TRASH_TEXT.NOT_CONFIRMED);
     return {status: 'unconfirmed'};
   }
-  offerUndoNotice({text: text.moved, onUndo: undo(null)});
+  offerUndoNotice({deleted: true, text: text.moved, onUndo: undo(null)});
   return {status: 'moved', id};
 }
 
@@ -113,6 +113,7 @@ export async function deleteManyToTrash({kind, ids, remove, removeMany = null, a
       return landed;
     });
     offerUndoNotice({
+      deleted: true,
       text: movedText(list.length),
       onUndo: async () => {
         const moved = await sent;
@@ -141,6 +142,7 @@ export async function deleteManyToTrash({kind, ids, remove, removeMany = null, a
     return {status: 'unconfirmed', moved, error};
   }
   offerUndoNotice({
+    deleted: true,
     text: movedText(moved.length),
     onUndo: async () => {
       const bad = await restoreMany(kind, moved, rt);

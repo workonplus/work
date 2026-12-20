@@ -25,6 +25,7 @@ import {ACT_ICON} from './action-bar.mjs'; // UI-고르기줄(S48-54): 아래 �
 import {PHOTO_MENUS, PHOTO_BAR_MENUS} from './photo-menu-items.mjs';
 import {openBarMenu} from './photo-bar-menu.js'; // PHOTO-아래줄정돈(S49-34): [편집 ▾]·[더보기] 글자 메뉴
 import {photoActButtons} from './photo-act-bar.mjs'; // PHOTO-크게보기메뉴통일(S49-23): 아래 버튼줄 그리기는 고르기 줄과 같은 코드 하나
+import {playGot, playInto} from './video-play.js'; // 칸 안 재생·다음 원본·실패 판단(노트 영상과 같은 부품)
 import {partStyles} from './part-styles.js';
 import {locationText, LOCATION_SEP} from './photo-location-model.mjs';
 import {chipsOf, splitWords, planAdd, planRemove, planRestore, planEdit, chipName, suggestWords, suggestName} from './photo-words-model.mjs'; // S73-140: 정보 칸 '찾는 말' 칩 순서·숨김 규칙은 정보 수정 창과 같은 한 곳
@@ -100,9 +101,7 @@ export const photoStripPlantsChanged = () => viewer?.plantsChanged?.();
 //   original(item)이 {download:true}를 돌려주면 [ⓘ] 판 맨 아래가 [⤓ 원본 받기] 단추가 되고 download(item)을 부른다. badge(item): 칸 위 작은 글('▶ 0:42').
 // 크게 보기 받는 순서(작을수록 먼저): 보는 장 -2, 바로 앞뒤 -1, 두 장 건너 0. 격자 칸은 보이는 것 0·곧 보일 것 1(od-thumb-loader.js)이라 크게 보기가 앞선다.
 // 크게 보기 아래 줄의 기본 목록(부르는 화면이 acts를 안 줄 때: 일기). 속성은 예전 이름 그대로(시험·손동작이 찾는다).
-// 요청 4221: 동영상 재생 실패 알림. 첫 장면을 이만큼 기다려도 안 오면 실패로 본다(도는 표시만 계속 두지 않음).
-export const PLAY_WAIT_MS = 15000;
-export const PLAY_FAIL = '재생하지 못했어요. ▶를 다시 눌러 보세요.';
+export {PLAY_WAIT_MS, PLAY_FAIL} from './video-play.js';
 const STRIP_BASIC_BAR = Object.freeze(['star', 'share', 'edit', 'delete', 'detail']);
 const STRIP_ACT_ATTR = Object.freeze({star:'data-diary-star aria-pressed="false"', share:'data-diary-share', edit:'data-strip-edit', delete:'data-od-delete', detail:'data-diary-info'});
 // acts를 받은 화면(사진)의 [편집 ▾]·[더보기]는 글자 메뉴를 연다(data-strip-act). [정보]는 '더보기' 안 항목이라 정보 판 단추가 줄에 없다.
@@ -142,7 +141,6 @@ export function openPhotoStrip(opts) {
   };
   // 동영상 재생: 그 장의 썸네일 자리에 기기 기본 재생 막대(소리 켠 채). 다른 장으로 넘기면 멈춘다.
   // 요청 4246: play가 {url, next}를 주면 이 주소를 못 틀 때 next(다음 원본)로 한 번씩 넘어간다(폰 원본 → 클라우드). 다 못 틀면 실패 알림.
-  const playGot = got => (got && typeof got === 'object' ? {url:got.url || '', next:typeof got.next === 'function' ? got.next : null} : {url:got || '', next:null});
   const playBtn = (slide, item, i) => {
     if (slide.querySelector('[data-strip-play]')) return;
     const b = Object.assign(document.createElement('button'), {type:'button', className:'diary-viewer-play', textContent:`▶${badge(item) ? ' ' + badge(item) : ''}`});
@@ -157,39 +155,14 @@ export function openPhotoStrip(opts) {
     if (viewer?.box !== box || items[i] !== item) return;
     startVideo(i, item, slide, got);
   }
-  function startVideo(i, item, slide, {url, next}) {
-    const v = document.createElement('video');
-    // 요청 4221: 첫 장면이 오기 전에는 칸의 미리보기 그림을 그대로 보인다(기기 기본 회색 재생 그림 대신).
-    const thumb = slide.querySelector('img'), poster = thumb?.currentSrc || thumb?.src || '';
-    v.className = 'diary-viewer-video'; v.controls = true; v.playsInline = true; v.preload = 'metadata';
-    if (poster) v.poster = poster;
-    v.src = url;
-    // 재생 실패 알림: 오류가 나도, 오류 없이 첫 장면이 끝내 안 와도(도는 표시만 남는 경우) 다음 원본으로, 없으면 한 줄로 알리고 ▶를 되돌린다.
-    let done = false, wait = 0;
-    const giveUp = text => {
-      slide.dataset.stripPlayFailed = '1';
-      playBtn(slide, item, i);
-      if (items[at] === item) note(text, 8000);
-    };
-    const fail = () => {
-      if (done) return; done = true; clearTimeout(wait);
-      if (viewer?.box !== box || !v.isConnected) return;
-      v.pause?.(); v.removeAttribute('src'); v.load?.(); v.remove();
-      if (!next) { giveUp(PLAY_FAIL); return; }
-      if (items[at] === item) note(PHOTO_WAIT);
-      Promise.resolve().then(next).then(playGot).then(nextGot => {
-        if (viewer?.box !== box || items[i] !== item || slide.querySelector('video')) return;
-        startVideo(i, item, slide, nextGot);
-      }, error => { if (viewer?.box === box && items[i] === item) giveUp(errorText(error, 'play')); });
-    };
-    const ok = () => { if (!done) { done = true; clearTimeout(wait); } };
-    v.addEventListener('error', fail, {once:true});
-    v.addEventListener('loadeddata', ok, {once:true});
-    wait = setTimeout(() => { if (!done && !(v.readyState >= 2)) fail(); }, PLAY_WAIT_MS);
-    slide.querySelector('[data-strip-play]')?.remove();
-    delete slide.dataset.stripPlayFailed;
-    slide.append(v); note('');
-    v.play?.()?.catch?.(() => {});
+  function startVideo(i, item, slide, got) {
+    const thumb = slide.querySelector('img');
+    playInto(slide, got, {className:'diary-viewer-video', poster:thumb?.currentSrc || thumb?.src || '',
+      alive:() => viewer?.box === box, same:() => items[i] === item, errorText:error => errorText(error, 'play'),
+      onStart:() => { slide.querySelector('[data-strip-play]')?.remove(); delete slide.dataset.stripPlayFailed; note(''); },
+      onWait:() => { if (items[at] === item) note(PHOTO_WAIT); },
+      // 다 못 틀면 한 줄로 알리고 ▶를 되돌린다.
+      onFail:text => { slide.dataset.stripPlayFailed = '1'; playBtn(slide, item, i); if (items[at] === item) note(text, 8000); }});
   }
   const buildSlides = () => {
     near = new Set();
@@ -450,7 +423,7 @@ export function openPhotoStrip(opts) {
   const removeWord = (item, row) => {
     const op = planRemove(row);
     void runWordOps(item, [op]).then(ok => {
-      if (ok) notify('찾는 말을 삭제했어요', {ms:6000, undo:async () => { await runWordOps(item, [planRestore(row, op)]); }});
+      if (ok) notify('찾는 말을 삭제했어요', {deleted:true, ms:6000, undo:async () => { await runWordOps(item, [planRestore(row, op)]); }});
     });
   };
   const wordRowsOf = item => (Array.isArray(wordRows.get(item?.id)) ? wordRows.get(item.id) : []);

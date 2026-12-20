@@ -1,7 +1,7 @@
 // LIFE-L3(요청 #4634): 생활 › 식물 계산(app/life-plants-model.mjs) — 화면 없는 시험. 자료는 가짜.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {plantFolder, plantCandidates, plantsOnView, plantItems, placeChips, ageLine, waterText, lastWater, lastMeasure, stateChips, newPlantInput, factsOf, numberOf, isSeen, seenLine, GROUP_PROP} from '../app/life-plants-model.mjs';
+import {plantFolder, plantCandidates, plantsOnView, plantItems, placeChips, ageLine, waterText, lastWater, lastMeasure, stateChips, newPlantInput, factsOf, numberOf, isSeen, seenLine, GROUP_PROP, PAST_PROPS, pastOf, pastLine, togetherText, reasonNames, reasonChips, pastPatch, backPatch, pastInput} from '../app/life-plants-model.mjs';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const DEF = [{id: 'p_plant000', name: '번호', type: 'autonum', prefix: 'P-', digits: 3}, {id: 'p_plant002', name: '심은 때', type: 'date', age: true},
@@ -62,4 +62,26 @@ test('내 식물·길에서 본 식물: 구분 칸이 없거나 비면 내 식�
   assert.deepEqual(placeChips({rootId: 'r', folders: root([place, group]), notes, folderOf, seen: false}).map(c => c.count), [2, 1]);
   assert.equal(isSeen(notes[1], [place, group]), true);
   assert.equal(seenLine(5, '2026-08-02'), '사진 5장 · 2026. 8. 2.'); assert.equal(seenLine(0, ''), '');
+});
+
+test('지난 식물: 사유가 있으면 지난 식물, 목록·장소 칩에서 빠짐, 상태 끝 항목(떠나보냄)도 같은 뜻, 길에서 본 식물은 별개', () => {
+  const past = PAST_PROPS.map((p, i) => ({id: `p_past000${i}`, name: p.name, type: p.type, ...(p.options ? {options: p.options.map(([name], j) => ({id: `o_r${j}`, name}))} : {})}));
+  const defs = [...DEF.map(p => p.name === '상태' ? {...p, options: [...p.options, {id: 'o_s3', name: '떠나보냄', group: 'done'}]} : p), {id: 'p_group', name: GROUP_PROP.name, type: 'select', options: [{id: 'o_0', name: '내 식물'}, {id: 'o_1', name: '길에서 본 식물'}]}, ...past];
+  const a = {id: 'a', props: {p_plant002: '2025-02-01', p_plant003: 'o_place001', p_plant004: 'o_s1', p_past0000: 'o_r1', p_past0001: '2026-05-03', p_past0002: '한마디'}}, b = {id: 'b', props: {p_plant003: 'o_place001', p_plant004: 'o_s3'}}, c = {id: 'c', props: {p_plant003: 'o_place001', p_plant004: 'o_s1'}}, d = {id: 'd', props: {p_group: 'o_1', p_past0000: 'o_r1'}};
+  assert.deepEqual(pastOf(a, defs), {reason: '나눔', day: '2026-05-03', memo: '한마디'}); assert.deepEqual(pastOf(b, defs), {reason: '떠나보냄', day: '', memo: ''}); assert.equal(pastOf(c, defs), null); assert.equal(pastOf(d, defs), null); assert.equal(pastOf(c, DEF), null);
+  assert.equal(pastLine(pastOf(a, defs)), '나눔 · 2026. 5. 3.'); assert.equal(togetherText(a, defs), '1년 3개월 함께함'); assert.equal(togetherText(b, defs), '');
+  assert.equal(togetherText({props: {...a.props, p_plant002: '2026-05-03'}}, defs), '하루 함께함'); assert.equal(togetherText({props: {...a.props, p_plant002: '2026-06-01'}}, defs), '');
+  const at = {rootId: 'r', folders: [{id: 'r', parent_id: null, name: '식물', props_def: defs, table_view: {life: 'plants'}}], notes: [a, b, c, d], folderOf: () => 'r', seen: false};
+  assert.deepEqual([plantItems({...at, past: false}).map(n => n.id), plantItems({...at, past: true}).map(n => n.id)], [['c'], ['a', 'b']]); assert.deepEqual(placeChips({...at, past: false}).map(x => x.count), [1, 1]);
+  assert.deepEqual(reasonChips([a, b], defs).map(x => [x.label, x.count]), [['전체', 2], ['나눔', 1], ['떠나보냄', 1]]); assert.deepEqual(reasonNames(DEF), ['당근', '나눔', '떠나보냄']);
+  assert.deepEqual(pastPatch(defs, {reason: '당근', day: '2026-10-06', memo: ''}), {p_past0000: 'o_r0', p_past0001: '2026-10-06', p_past0002: null}); assert.equal(pastPatch(DEF, {reason: '당근', day: '2026-10-06', memo: ''}), null);
+  assert.deepEqual(backPatch(a, defs), {p_past0000: null}); assert.deepEqual(backPatch(b, defs), {p_past0000: null, p_plant004: null}); // 쓰던 상태(좋음)는 남고, 지난 식물로 만드는 값만 비운다
+  // 사유 항목이 노트 폴더에서 지워졌어도 저절로 기르는 식물로 돌아오지 않는다.
+  assert.deepEqual(pastOf({props: {p_past0000: 'o_gone'}}, defs), {reason: '', day: '', memo: ''});
+});
+
+test('보내기 입력: 사유 필수·20자, 날짜는 있는 날·오늘까지', () => {
+  assert.deepEqual(pastInput({reason: ' 가상  교환 ', day: '2026-10-01', memo: ' 잘  가 '}, '2026-10-06'), {reason: '가상 교환', day: '2026-10-01', memo: '잘 가'});
+  assert.throws(() => pastInput({reason: ' ', day: '2026-10-01'}, '2026-10-06'), /사유/); assert.throws(() => pastInput({reason: '가'.repeat(21), day: '2026-10-01'}, '2026-10-06'), /20자/);
+  for (const day of ['', '2026-10-07', '2026-13-01']) assert.throws(() => pastInput({reason: '나눔', day}, '2026-10-06'), /보낸 날/);
 });

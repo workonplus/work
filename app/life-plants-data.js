@@ -3,15 +3,16 @@
 // 기록 = app_note_timeline(note-timeline-data.js, PR 4576). 화면은 이 파일의 함수만 부른다. 기기 저장 없음.
 import {readFolderNotes, createNoteDoc, readNoteDoc} from './basket-data.js';
 import {readNoteFolders, createNoteFolder, deleteNoteFolder, setNoteFolderTableView, setNoteFolderProps} from './note-folders-data.js';
-import {templateDef, propsDef, effectiveProps, addOption, setValue} from './note-props-model.mjs';
+import {templateDef, propsDef, effectiveProps, addOption, renameOption, setValue} from './note-props-model.mjs';
 import {noteFolderId} from './note-tree.mjs';
 import {nextSortOrder, folderSiblings} from './library-tree.js';
-import {plantFolder, plantCandidates, plantsOnView, treeIds, plantProp, seenValue, PLACE, STARTED, GROUP, GROUP_PROP, SEEN, PLANT_FOLDER_NAME, PLANT_DEF} from './life-plants-model.mjs';
+import {plantFolder, plantCandidates, plantsOnView, treeIds, plantProp, seenValue, PLACE, STARTED, GROUP, GROUP_PROP, SEEN, PLANT_FOLDER_NAME, PLANT_DEF, PAST_PROPS, REASON, REASON_MAX} from './life-plants-model.mjs';
 import {lifeOf} from './life-folders.mjs';
 import {listNoteTimeline, addNoteTimeline, editNoteTimeline} from './note-timeline-data.js';
 import {entryBody, photoDays, placeEntry} from './note-timeline-model.mjs';
 import {photoTaken, samePhoto} from './photo-taken-model.mjs';
 import {uploadDiaryPhoto, shrinkPhoto} from './diary-data.js';
+import {videoLook, keepLook} from './note-video.js';
 
 const sortOrder = (folders, parentId) => nextSortOrder(folderSiblings(folders, {free: true, parentId: parentId || null}));
 const replace = (folders, id, patch) => folders.map(f => f.id === id ? {...f, ...patch} : f);
@@ -82,6 +83,29 @@ export async function ensureSeen(root, folders, rt = window.KPTURuntime) {
   const def = await setNoteFolderProps(owner.id, prop ? addOption(owner.props_def, prop.id, SEEN) : propsDef(owner.props_def, [GROUP_PROP]), rt), next = replace(folders, owner.id, {props_def: def});
   return {folders: next, ...seenValue(effectiveProps(root.id, next))};
 }
+// '지난 식물' 칸 셋을 갖추고(없는 것만), 새 사유를 더하거나(add) 이름을 고친다(rename: [[옛 이름, 새 이름]]). 칸 목록은 통째로 저장되므로
+// 쓸 일이 있을 때만 서버에서 폴더를 새로 읽고 그 위에 고친다(다른 기기가 방금 더한 칸·사유를 덮지 않게). 돌려줌 {folders, props}.
+export async function ensurePast(root, folders, {add = '', rename = []} = {}, rt = window.KPTURuntime) {
+  const plan = list => {
+    const props = effectiveProps(root.id, list), lack = PAST_PROPS.filter(p => !plantProp(props, p.name, p.type)), reason = plantProp(props, REASON, 'select');
+    return {props, lack, reason, need: lack.length > 0 || rename.length > 0 || !!add && !reason?.options?.some(o => o.name === add)};
+  };
+  let now = plan(folders); if (!now.need) return {folders, props: now.props};
+  const got = await readNoteFolders(rt); if (!got.ready || !got.folders.some(f => f.id === root.id)) throw new Error('식물을 불러오지 못했어요.');
+  let next = got.folders; now = plan(next);
+  const save = async (id, def) => { next = replace(next, id, {props_def: await setNoteFolderProps(id, def, rt)}); now = plan(next); };
+  const ownerOf = prop => next.find(f => (f.props_def || []).some(p => p.id === prop.id)) || next.find(f => f.id === root.id);
+  if (now.lack.length) await save(root.id, propsDef(next.find(f => f.id === root.id).props_def, now.lack));
+  if (add || rename.length) {
+    const owner = ownerOf(now.reason), id = now.reason.id, first = now.reason.options || []; let def = owner.props_def;
+    for (const [old, name] of rename) { const o = first.find(x => x.name === old); if (o) def = renameOption(def, id, o.id, name); }
+    const names = () => def.find(p => p.id === id).options.map(o => o.name);
+    if (new Set(names()).size !== names().length) throw Object.assign(new Error('같은 이름의 사유가 있어요.'), {code: 'reason_same'});
+    if (add && !names().includes(add)) def = addOption(def, id, [...add].slice(0, REASON_MAX).join(''));
+    if (def !== owner.props_def) await save(owner.id, def);
+  }
+  return {folders: next, props: now.props};
+}
 // 새 식물 한 그루: 폴더(없으면)·장소(새 이름이면) 갖춤 → 노트 하나. 번호는 서버가 붙인다(P-00n).
 export async function createPlant(folders, {title, place, day, seen = false}, rt = window.KPTURuntime) {
   const a = await ensureRoot(folders, rt), g = seen ? await ensureSeen(a.root, a.folders, rt) : null, b = g || await ensurePlace(a.root, a.folders, place, rt);
@@ -129,6 +153,17 @@ export async function attachPlantPhoto(id, file, {known = null, taken = null, is
   const sent = await uploadDiaryPhoto(row, small, {rt, source: file, ownEnd: true, isCurrent, taken: at.iso});
   if (!sent.added) throw new Error('missing');
   return {fileId: sent.added.drive_file_id, taken: at, row: {updated_at: row.updated_at, attachments: sent.attachments}};
+}
+// 영상도 같은 길로 붙인다(줄이지 않은 원본, 같은 올리기 함수·같은 100MB 한도). 첫 장면은 이번 접속 동안만 들고 있고, 그 뒤에는 Drive가 만든 썸네일을 쓴다. 돌려줌 + ms(길이, 모르면 0).
+export async function attachPlantVideo(id, file, {isCurrent = () => true, rt = window.KPTURuntime} = {}) {
+  const [taken, look, row] = await Promise.all([photoTaken(file), videoLook(file), readNoteDoc(id, rt)]);
+  if (!row) throw new Error('missing');
+  const has = samePhoto(row.attachments, {name: file.name, iso: taken.iso, size: file.size});
+  if (has) { keepLook(has.drive_file_id, look.poster, rt); return {fileId: has.drive_file_id, taken, ms: look.ms, row}; }
+  const sent = await uploadDiaryPhoto(row, file, {rt, source: file, ownEnd: true, isCurrent, taken: taken.iso});
+  if (!sent.added) throw new Error('missing');
+  keepLook(sent.added.drive_file_id, look.poster, rt);
+  return {fileId: sent.added.drive_file_id, taken, ms: look.ms, row: {updated_at: row.updated_at, attachments: sent.attachments}};
 }
 // 기록 몸통들(entryBody 결과, 날짜마다 하나)을 쓴다. 그 날짜에 기록이 있으면 거기에 더하고, 그사이 바뀌었으면 한 번 다시 읽어 더한다.
 // 돌려줌 {rows: 그 식물의 새 기록 목록(표가 아직 없으면 null), saved: 쓴 줄 수}. 중간에 실패해도 다시 누르면 이미 든 사진은 빠진다.

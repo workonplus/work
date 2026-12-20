@@ -36,6 +36,7 @@ import {callAiAssist} from './basket-ai-summary.js';
 import {word} from './brand/brand.mjs';
 import {dayLines, applyDayLines} from './day-lines-model.mjs';
 import {eventsPath, CALENDAR_STATUS_PATH, tasksPath, HOME_TASK_DAYS} from './home-first-reads.mjs';
+import {readPages} from './page-reads.mjs';
 
 export const WORK_LINE_MAX = 300;
 export const WORK_LINES_PER_DAY = 50;
@@ -248,13 +249,7 @@ export async function readBasketUpdates(rt = window.KPTURuntime) {
 }
 const PAGE = 100;
 async function pages(path, rt, size = PAGE) {
-  const rows = [];
-  for (let offset = 0;; offset += size) {
-    const page = await rt.api(`${path}&limit=${size}&offset=${offset}`);
-    if (!Array.isArray(page)) throw new Error('read');
-    rows.push(...page);
-    if (page.length < size) return rows;
-  }
+  return readPages(offset => rt.api(`${path}&limit=${size}&offset=${offset}`), {size});
 }
 // 돌아보기(달) 읽기: 주 읽기와 같은 읽기를 start부터 days일(기본 7일)로 넓힌다. 큰 쪽(size)으로 읽어 요청 수를 줄인다(주는 그대로 100).
 const endOf = (start, days) => seoulDateKey(addSeoulDays(checkDay(start), days));

@@ -6,7 +6,7 @@
 //   noteDraft(track, day, check, dayEntries)    — [노트로]가 만들 새 노트 {title:'걷기 12.12', text:'그날 값·세부·메모 줄'}. 기록이 없으면 null.
 import {chipValue, trimNum} from './repeat-model.mjs';
 import {chipExtra, setsSummary, exerciseName, distanceLine} from './repeat-exercise-model.mjs';
-import {chipExtraMd, mealTotals, fmtInt} from './repeat-meal-model.mjs';
+import {chipExtraMd, mealTotals, fmtInt, foodLabel} from './repeat-meal-model.mjs';
 import {DRINK_LEVELS, drinkLevelOf} from './habit-view.mjs';
 
 const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -51,7 +51,7 @@ function detailLines(track, check, dayEntries) {
     const d = e.data || {};
     if (e.kind === 'sets' && Array.isArray(d.sets)) lines.push(`${exerciseName(d.exercise) || '운동'} ${setsSummary(d.sets)}`.trim());
     else if (e.kind === 'distance' && Number.isFinite(d.meters)) lines.push(distanceLine(d));
-    else if (e.kind === 'meal') { const t = mealTotals([e]); const names = (d.items || []).map(i => i?.name).filter(Boolean).join(', '); lines.push([names, t.kcal ? `${fmtInt(t.kcal)}kcal` : ''].filter(Boolean).join(' · ')); }
+    else if (e.kind === 'meal') { const t = mealTotals([e]); const names = (d.items || []).map(foodLabel).filter(Boolean).join(', '); lines.push([names, t.kcal ? `${fmtInt(t.kcal)}kcal` : ''].filter(Boolean).join(' · ')); }
     else if (e.kind === 'drink') { const v = chipExtraMd('drink', [e]); if (v) lines.push(v); }
     if (e.memo) lines.push(String(e.memo));
   }

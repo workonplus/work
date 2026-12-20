@@ -151,7 +151,7 @@ async function trashCase(id, anchor) {
   paintSection();
   try {
     await s.rt.api(`/rest/v1/app_bargaining_cases?id=eq.${enc(id)}`, {method: 'PATCH', body: {deleted_at: nowIso(), updated_at: nowIso()}});
-    notify('휴지통으로 옮겼어요.', {undo: async () => {
+    notify('휴지통으로 옮겼어요.', {deleted: true, undo: async () => {
       await s.rt.api(`/rest/v1/app_bargaining_cases?id=eq.${enc(id)}`, {method: 'PATCH', body: {deleted_at: null, updated_at: nowIso()}});
       if (sec === s && !s.state.cases.some(x => x.id === id)) { s.state.cases = sortCases([...s.state.cases, c]); paintSection(); }
     }, label: '교섭 건 삭제'});
