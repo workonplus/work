@@ -1,8 +1,9 @@
 // 옷장 시트(요청 4756번, 설계 docs/design/wardrobe-sheet.md) — 화면·네트워크 없는 계산 한 곳.
 // 시트 줄(글자 칸) → 옷 값, 줄과 옷 잇기, 사람이 수정한 칸 지키기. 시트 글은 자료일 뿐이다(여기서 뜻을 실행하지 않고, 화면은 글자로만 그린다).
-// 이음은 코드로 한다: 옷 노트 metadata.wardrobe.sheet = {code, last:{칸 이름: 마지막으로 가져온 값}, at: 그때 종류 폴더, pic, photo}. pic·photo는 사용자 드라이브 원본의 파일 id(가리키기만).
+// 이음은 코드로 한다: 옷 노트 metadata.wardrobe.sheet = {code, last:{칸 이름: 마지막으로 가져온 값}, at: 그때 종류 폴더, pic, photo, wear, body}. pic·photo·wear(입은 그림)·body(기준 몸)는 사용자 드라이브 원본의 파일 id(가리키기만).
 import {optionOf, setValue, TEXT_MAX} from './note-props-model.mjs';
 import {FIT, FITS, SEASONS, colorCss, measureNames, parseMeasure, parsePrice, propNamed, shapeOf} from './note-wardrobe-model.mjs';
+import {wornFiles} from './wardrobe-worn-model.mjs';
 
 export const ROWS_MAX = 500, GONE_MAX = 300, TITLE_MAX = 200;
 export const NAME = '이름', KIND = '종류', SEASON = '계절', COLOR_NOTE = '색 자세히';
@@ -62,14 +63,16 @@ export function parseFile(raw) {
 const bare = name => codeKey(String(name ?? '').replace(/\.[a-z0-9]{2,5}$/i, ''));
 
 // 시트 글자 줄들(첫 줄 = 제목) → {items:[{code, key, values, pic, photo}], noCode, twice, ready}. 제목은 이름으로만 찾는다(차례·빠진 열·모르는 열 상관없음).
-// pics = 그림 폴더 파일 [{id,name}]. 같은 코드 두 줄이면 먼저 나온 줄만 쓴다. ready = 코드 열이 있나.
+// pics = 그림 폴더 파일 [{id,name,time,w,h}]. 입은 그림('-w')·기준 몸·_OLD는 옷의 대표 그림이 되지 않는다(wardrobe-worn-model.mjs).
+// 같은 코드 두 줄이면 먼저 나온 줄만 쓴다. ready = 코드 열이 있나.
 export function readItems(rows = [], pics = []) {
   const cols = new Map();
   (rows[0] || []).forEach((h, i) => { const name = HEADS.get(clean(h).replace(/[([（].*$/, '').replace(/\s/g, '')); if (name && !cols.has(name)) cols.set(name, i); });
   const out = {items: [], noCode: 0, twice: 0, ready: cols.has('코드')};
   if (!out.ready) return out;
-  const files = new Map(); for (const f of pics || []) if (isFileId(f?.id)) for (const k of [codeKey(f.name), bare(f.name)]) if (k && !files.has(k)) files.set(k, f.id);
-  const fileOf = ref => ref?.id || (ref?.name && (files.get(codeKey(ref.name)) || files.get(bare(ref.name)))) || null;
+  const good = (pics || []).filter(f => isFileId(f?.id)), worn = wornFiles(good);
+  const files = new Map(); for (const f of good) if (!worn.not.has(f.id)) for (const k of [codeKey(f.name), bare(f.name)]) if (k && !files.has(k)) files.set(k, f.id);
+  const fileOf = ref => (ref?.id && !worn.not.has(ref.id) ? ref.id : null) || (ref?.name && (files.get(codeKey(ref.name)) || files.get(bare(ref.name)))) || null;
   const seen = new Set();
   for (const row of rows.slice(1, ROWS_MAX + 1)) {
     const at = name => (cols.has(name) ? row?.[cols.get(name)] : ''), code = clean(at('코드')), key = codeKey(code);
@@ -78,7 +81,7 @@ export function readItems(rows = [], pics = []) {
     seen.add(key);
     const values = {};
     for (const name of cols.keys()) { if (name === '코드' || name === '사진' || name === '그림') continue; const v = parseCell(name, at(name)); if (v !== undefined && v !== '') values[name] = v; }
-    out.items.push({code, key, values, pic: fileOf(parseFile(at('그림'))) || files.get(key) || null, photo: fileOf(parseFile(at('사진')))});
+    out.items.push({code, key, values, pic: fileOf(parseFile(at('그림'))) || files.get(key) || null, photo: fileOf(parseFile(at('사진'))), wear: worn.wear.get(key) || null, body: worn.wear.has(key) ? worn.body : null});
   }
   return out;
 }
@@ -149,9 +152,9 @@ export function mergeItem(note, item, from, to = null) {
     if (next !== now || (moving && next !== null && PER_KIND.has(name))) props = put(props, name, next, defs);
   }
   const keep = key => item[key] || (isFileId(old?.[key]) && old[key]) || null; // 그림이 잠깐 안 보여도 이음은 남는다
-  const pic = keep('pic'), photo = keep('photo');
-  const sheet = {code: item.code, last, ...(place?.id ? {at: place.id} : {}), ...(pic ? {pic} : {}), ...(photo ? {photo} : {})};
-  const changed = !note || title !== base.title || moving || !alike(props, base.props) || pic !== sheetFile(note, 'pic') || photo !== sheetFile(note, 'photo');
+  const pic = keep('pic'), photo = keep('photo'), wear = item.wear || null, body = wear && item.body || null; // 입은 그림은 폴더에 지금 있는 것만(바꿔 그리면 옛것은 뺀다)
+  const sheet = {code: item.code, last, ...(place?.id ? {at: place.id} : {}), ...(pic ? {pic} : {}), ...(photo ? {photo} : {}), ...(wear ? {wear} : {}), ...(body ? {body} : {})};
+  const changed = !note || title !== base.title || moving || !alike(props, base.props) || pic !== sheetFile(note, 'pic') || photo !== sheetFile(note, 'photo') || wear !== sheetFile(note, 'wear') || body !== sheetFile(note, 'body');
   return {title, props, kind: moving ? place : null, sheet, changed, same: !changed && alike(sheet, old)};
 }
 // 열쇠 차례와 상관없이 같은 값인가(서버 jsonb는 열쇠 차례를 바꾼다).
