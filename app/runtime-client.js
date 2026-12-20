@@ -298,11 +298,12 @@
   const QUIET_MS=300,SCREEN_MS=8000;
   const screenFlights=new Set();let lastTurn=-QUIET_MS,quietWaiters=[],quietTimer=0;
   const clock=()=>performance.now();
-  const turnTaken=()=>{const now=clock();for(const f of screenFlights)if(now-f.at<SCREEN_MS)return true;return now-lastTurn<QUIET_MS};
-  function checkQuiet(){quietTimer=0;if(turnTaken()){quietTimer=setTimeout(checkQuiet,100);return}const list=quietWaiters;quietWaiters=[];for(const done of list)done()}
+  // 조용해질 때까지 남은 시간(0 이하 = 지금 조용함). 되풀이해 묻지 않고 그때 한 번만 깬다 — 화면 요청이 먼저 끝나면 end가 다시 맞춘다.
+  const turnLeft=()=>{const now=clock();let ms=lastTurn+QUIET_MS-now;for(const f of screenFlights)ms=Math.max(ms,f.at+SCREEN_MS-now);return ms};
+  function checkQuiet(){quietTimer=0;const ms=turnLeft();if(ms>0){quietTimer=setTimeout(checkQuiet,Math.ceil(ms));return}const list=quietWaiters;quietWaiters=[];for(const done of list)done()}
   // 부른 바로 뒤에 화면 요청이 이어질 수 있으므로(들어오기 처리 중) 적어도 한 번은 QUIET_MS를 기다려 본다.
   function quiet(){return new Promise(done=>{quietWaiters.push(done);quietTimer||=setTimeout(checkQuiet,QUIET_MS)})}
-  function countScreen(flight){const mine={at:clock()};lastTurn=mine.at;screenFlights.add(mine);const end=()=>{screenFlights.delete(mine);lastTurn=clock()};flight.then(end,end);return flight}
+  function countScreen(flight){const mine={at:clock()};lastTurn=mine.at;screenFlights.add(mine);const end=()=>{screenFlights.delete(mine);lastTurn=clock();if(quietTimer){clearTimeout(quietTimer);quietTimer=setTimeout(checkQuiet,QUIET_MS)}};flight.then(end,end);return flight}
   window.addEventListener?.('kptu:view-changed',()=>{lastTurn=clock()});
   async function api(path,options={}){
     // Validate before sharing a flight: a stale caller must not join a current one.

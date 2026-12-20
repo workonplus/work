@@ -66,7 +66,7 @@ or (p_view -> 'wardrobe' ? 'source' and (pg_catalog.jsonb_typeof(p_view -> 'ward
 
 ### 그림 보기 권한 (가장 좁은 길)
 
-지금 사진 보기(`basket-files` `photo`)는 **그 노트 첨부에 있는 파일만** 준다. 이 검사는 그대로 둔다. 시트 그림을 첨부로 넣으면 옷을 지울 때 파일 정리 길이 원본까지 볼 수 있으므로 첨부로 넣지 않는다. 대신 `picture`가 부른 사람의 로그인(RLS)으로 옷 노트를 읽어 `metadata.wardrobe.sheet`의 `pic`·`photo`와 **같은 파일일 때만**, 공용 `drive-photo.ts`가 본인 소유·휴지통 아님·이미지를 다시 확인한 뒤 줄인 그림을 준다.
+지금 사진 보기(`basket-files` `photo`)는 **그 노트 첨부에 있는 파일만** 준다. 이 검사는 그대로 둔다. 시트 그림을 첨부로 넣으면 옷을 지울 때 파일 정리 길이 원본까지 볼 수 있으므로 첨부로 넣지 않는다. 대신 `picture`가 부른 사람의 로그인(RLS)으로 옷 노트를 읽어 `metadata.wardrobe.sheet`의 `pic`·`photo`·`wear`·`body`(입은 그림·기준 몸, `wardrobe-worn.md`)와 **같은 파일일 때만**, 공용 `drive-photo.ts`가 본인 소유·휴지통 아님·이미지를 다시 확인한 뒤 줄인 그림을 준다.
 
 ### 원본이 지워지지 않는 까닭
 
