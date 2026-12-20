@@ -1461,12 +1461,12 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   wideList.addEventListener?.('change', () => { if (loaded) renderList(); else placeDetail(); });
   // STAB131: 목록을 읽는 사이 노트를 열거나 닫으면(epoch가 옮겨짐) 그 읽기를 통째로 버려, 열린 노트도 뒤로 간 목록도 옛 글로 남았다.
   // 그사이 열기·닫기만 있었고(shown) 노트가 하나도 바뀌지 않았으면(같은 notes) 읽은 것을 그대로 쓰고, 아니면(고치는 중·저장함) 노트를 닫을 때 다시 읽는다(missedRead).
-  let shown = 0, missedRead = false;
+  let shown = 0, lastRead = 0, missedRead = false;
   const readSeen = () => JSON.stringify([selected, noteParentReady() ? childrenOf(notes, selected.id).map(k => [k.id, noteLineTitle(k)]) : null]);
   const lateSent = new Map(); // BIZ-저장먼저닫기 2차: 목록에 아직 없던 새 노트의 뒤 올리기가 끝남(id → 글을 고쳤는지)
   async function refresh() {
     if (busy) return;
-    const run = ++epoch, owner = scope(), shownAt = shown, had = notes; missedRead = false;
+    const run = ++epoch, owner = scope(), shownAt = shown, had = notes; lastRead = run; missedRead = false;
     if (!loaded) openSeeded = false; // 처음 읽기(또는 계정·작업공간을 바꾼 뒤) — 받은 펼침 설정으로 다시 채운다
     // S71-74 UI-덮어쓰기땜질없애기(사용자 11/26 "노트 탭 누르면 화면 깜빡임 / 옛 화면 위를 현재 화면이 덮어씀"): 읽는 동안 목록 위에
     // '…' 한 줄(글줄 기다림)을 두지 않는다. 그 줄이 최근·폴더 목록을 한 줄 밀었다가 다 읽으면 사라져 목록이 위로 올라붙었다(PR 610 '불러오는 중…' 줄 → PR 1447 '…').
@@ -1477,9 +1477,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       // S69-27: 휴지통 수도 같이 기다려 한 번만 그린다(늦게 와서 다시 그리면 막 잡은 줄이 떨어져 나간다 — STAB-노트폴더끌기시험과 같은 까닭).
       const groupsRead = readReportGroups(rt); // NTK1: 노트와 같이 읽어 한 번에 그린다(늦게 덮어 그리지 않음). 실패해도 목록은 막지 않는다(readReportGroups가 삼킴).
       const [result, fold] = await Promise.all([freshRead(() => readNoteDocs(rt)), readNoteFolders(rt), loadMemos({force:true}), newsMarks.load(), pinLock.ready(), noteTrash.load().catch(() => {}), notePub.load().catch(() => {}), summaryMakingKnown(), groupsRead, noteBlog.load()]);
-      const latest = marksRun === run; if (latest) marksRun = 0; // 더 새 읽기가 없다
+      if (marksRun === run) marksRun = 0;
       if (owner !== scope()) return;
-      const moved = run !== epoch;
+      const moved = run !== epoch, latest = lastRead === run; // latest: 더 새 읽기가 없다
       if (moved && !(latest && loaded && epoch - run === shown - shownAt && notes === had && !editing && !busy)) { if (latest) missedRead = true; return; }
       const seen = selected ? readSeen() : '';
       links = result.links; loaded = true;
@@ -1498,7 +1498,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       if (pendingFolder) { const id = pendingFolder; pendingFolder = null; if (id === OUTSIDE || isPaneAt(id) || folderById(id)) enter(id, {focus:false, picked:false}); else renderList(); } else renderList();
       if (pendingOpen) { const id = pendingOpen; pendingOpen = null; if (notes.some(n => n.id === id)) { hlReveal = takeNoteMark(id) || hlReveal; open(id); } else if (openLife(id)) return; } // READ-밑줄다시보기: 다른 화면이 연 노트 밑줄이면 그 자리로
     } catch {
-      if (marksRun === run) { marksRun = 0; if (run !== epoch && owner === scope()) missedRead = true; }
+      if (marksRun === run) marksRun = 0;
+      if (run !== epoch && owner === scope() && lastRead === run) missedRead = true;
       if (run !== epoch || owner !== scope()) return;
       notes = []; lifeNotes = []; links = []; loaded = false; host.querySelector('[data-note-rows]').replaceChildren();
       status.textContent = '노트를 불러오지 못했어요. 다시 시도해 주세요.';
@@ -2058,6 +2059,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // UI-돌아가기머리줄: '‹ 노트' (phones only) from the list, '‹ (name)' (every width) when opened from another screen.
   const NOTE_BACK = '<button type="button" class="basket-back note-back" data-note-back aria-label="노트 목록으로"><span aria-hidden="true">‹</span> 노트</button>';
   function showDetail() {
+    ++shown; // 아래 ++epoch와 짝(STAB131: 열기만 있었는지 가린다)
     // UI-기록아이콘: openSet from a project's or organization's record line, the note has no history entry of its own (one back
     // returns to that project or organization, like an update openSet from there) and its head back reads "‹ (name)" (UI-돌아가기머리줄).
     const from = !!selected && !!basketNoteOrigin(selected.id, rt);
@@ -2066,7 +2068,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (!from) layer ||= window.KPTURouter?.layer?.open('basket-notedoc', {close: () => !busy && close({fromBack:true}), reopen: () => open(reopenId)}) || null;
     // NAV-새로고침제자리: the open note is written on its own entry (?doc=), so a reload reopens it; close drops it first.
     if (layer && selected) window.KPTURouter?.setPlace?.('basket', {doc:selected.id});
-    ++epoch; ++shown; dropField(); editing = false; linkOpen = false; placeDetail(); onOpenChange(true);
+    ++epoch; dropField(); editing = false; linkOpen = false; placeDetail(); onOpenChange(true);
     // UI-엔터저장: title Enter / body Ctrl+Enter (PC) save through the shared rule (enter-save.js).
     detail.dataset.enterSave = '[data-note-save]';
     detail.innerHTML = `<div class="basket-detail-head">${basketBackHtml(selected?.id, NOTE_BACK, rt)}<div class="note-head-main ds-doc-icons" data-note-head-main>${NOTE_HEAD_ICONS}</div></div><div class="basket-read note-read" data-note-read><nav class="note-crumb" data-note-crumb aria-label="상위 노트" hidden></nav><p class="note-pub-line" data-note-pub-line hidden></p><p class="note-pub-line note-alarm-line" data-note-alarm-line hidden><button type="button" class="row-act note-pub-act" data-note-alarm-open></button></p><div class="ni" data-note-source hidden></div><p class="note-source-line" data-note-summary-source hidden></p><section class="mr-top line-w" data-note-review aria-label="돌아보기" hidden></section><div class="basket-read-text line-w" data-basket-read-text tabindex="-1" role="region" aria-label="노트 본문"></div><section class="note-sub-box" data-note-subs aria-label="하위 노트" hidden></section><div class="basket-html-views" data-basket-html-views tabindex="-1" role="region" aria-label="HTML 첨부 화면"></div><div class="note-photos" data-note-photos tabindex="-1" role="region" aria-label="사진" hidden></div><p class="basket-note-meta" data-note-meta></p><div class="note-props" data-note-props role="group" aria-label="속성" hidden></div><div data-note-tag-pick hidden></div><section class="note-rel-box" data-note-related aria-label="연결·관련 노트" hidden></section><section class="memo-th" data-note-comments aria-label="메모"></section></div><div class="basket-editor note-editor" data-note-editor hidden><label class="basket-text-label">노트 제목<textarea rows="1" data-note-title-input data-autogrow data-enter-field="single" autocomplete="off" enterkeyhint="done"></textarea></label><div class="note-body-field" data-note-body-field role="group" aria-label="본문"></div><div class="note-edit-tags" data-note-edit-tags role="group" aria-label="태그"><span class="note-meta-tags" data-note-edit-tag-chips></span><div data-note-edit-tag-pick hidden></div></div></div><div data-note-attachments class="note-files" tabindex="-1" role="region" aria-label="첨부 파일"></div><button type="button" data-note-reload hidden>노트 최신화</button><div data-basket-manual hidden></div><div class="basket-actions note-edit-actions save-row save-row-sticky" data-note-edit-actions hidden><button type="button" class="secondary save-row-start" data-note-big-write>큰 창에서 수정</button><button type="button" class="secondary" data-note-cancel>취소</button><button type="button" class="primary" data-note-save>저장</button></div><p data-basket-status role="status"></p>`;
