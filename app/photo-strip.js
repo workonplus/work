@@ -422,7 +422,7 @@ export function openPhotoStrip(opts) {
   const removeWord = (item, row) => {
     const op = planRemove(row);
     void runWordOps(item, [op]).then(ok => {
-      if (ok) notify('찾는 말을 삭제했어요', {ms:6000, undo:async () => { await runWordOps(item, [planRestore(row, op)]); }});
+      if (ok) notify('찾는 말을 삭제했어요', {deleted:true, ms:6000, undo:async () => { await runWordOps(item, [planRestore(row, op)]); }});
     });
   };
   const wordRowsOf = item => (Array.isArray(wordRows.get(item?.id)) ? wordRows.get(item.id) : []);

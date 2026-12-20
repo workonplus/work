@@ -91,7 +91,7 @@ async function copy(m) {
 async function remove(m) {
   try {
     const was = await removeMemo(m.id);
-    if (was) notify('메모를 삭제했어요', {undo: async () => {
+    if (was) notify('메모를 삭제했어요', {deleted: true, undo: async () => {
       try { await restoreMemo(was); } catch { notify('메모를 되돌리지 못했어요.', {error: true}); }
     }});
   } catch { notify('메모를 삭제하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }

@@ -145,7 +145,7 @@ export function createMealDrink(ctx) {
     if (cur.tmp) return;
     try {
       await trashEntry(cur.id, ctx.rt);
-      notify('휴지통으로 옮겼어요.', {label: `${slotName(cur.data?.slot) || '음주'} 기록 삭제`, undo: async () => { const row = await restoreEntry(cur.id, ctx.rt); ctx.setEntries(list => [...list, row]); ctx.redraw(); return true; }});
+      notify('휴지통으로 옮겼어요.', {deleted: true, label: `${slotName(cur.data?.slot) || '음주'} 기록 삭제`, undo: async () => { const row = await restoreEntry(cur.id, ctx.rt); ctx.setEntries(list => [...list, row]); ctx.redraw(); return true; }});
     } catch {
       ctx.setEntries(list => [...list, cur]); ctx.redraw();
       notify('삭제하지 못했어요.', {error: true});

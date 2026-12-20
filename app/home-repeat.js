@@ -347,7 +347,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
       saveFail(`'${t.name}' 기록을`, () => void clearRecord(t, day));
       return false;
     }
-    if (last) notify(`${+day.slice(5, 7)}/${+day.slice(8)} '${t.name}' 기록을 삭제했어요.`, {label: `'${t.name}' 기록 삭제`, undo: async () => {
+    if (last) notify(`${+day.slice(5, 7)}/${+day.slice(8)} '${t.name}' 기록을 삭제했어요.`, {deleted: true, label: `'${t.name}' 기록 삭제`, undo: async () => {
       const row = await recordCheck(id, day, {num: was.num ?? null, minutes: was.minutes ?? null, memo: was.memo ?? null}, {}, rt);
       putCheck({...was, ...row, track_id: id, day}); draw(); paintSheet();
       return {silent: true};
@@ -864,7 +864,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
       return;
     }
     void reloadTrash();
-    notify(`'${t.name}'과(와) 기록을 휴지통으로 옮겼어요.`, {label: `'${t.name}' 삭제`, undo: async () => {
+    notify(`'${t.name}'과(와) 기록을 휴지통으로 옮겼어요.`, {deleted: true, label: `'${t.name}' 삭제`, undo: async () => {
       const {restoreFromTrashKind} = await loadTrashRpc();
       const r = await restoreFromTrashKind(REPEAT_TRASH_KIND, id, rt);
       if (!r.ok) throw new Error(r.message);

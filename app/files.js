@@ -2949,7 +2949,7 @@ async function trashRows(rows, anchor) {
       await phoneRefresh([...dirs]);
       if (!d.ok) notify(phoneWriteText(d.error), {error: true, record: false});
     } : null;
-    notify(text, undo ? {error: done < files.length, label: text, undo} : {error: done < files.length, record: false});
+    notify(text, undo ? {deleted: true, error: done < files.length, label: text, undo} : {error: done < files.length, record: false});
     return;
   }
   const ask = trashAsk(list);
@@ -3007,7 +3007,7 @@ async function phoneAppTrashRows(folders, files, anchor) {
   if (!ids.length) { notify(phoneWriteText(why || 'write'), {error: true, record: false}); return; }
   const names = moved.slice(0, ids.length).map(r => r.name);
   const text = phoneAppTrashDoneText({names, failed: folders.length - ids.length}) + (fileDone ? ` · 파일 ${fileDone}개 ${filetrash ? '' : '폰 '}휴지통으로` : '');
-  notify(text, {error: !all, note: !all && why ? phoneWriteText(why) : '', label: text, undo: async () => {
+  notify(text, {deleted: true, error: !all, note: !all && why ? phoneWriteText(why) : '', label: text, undo: async () => {
     const d = await phone.op({op: 'restore', ids: [...ids, ...fileIds]});
     await reloadPhoneTrash();
     await phoneRefresh([...dirs]);

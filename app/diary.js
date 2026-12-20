@@ -1357,7 +1357,7 @@ async function removePhoto(fileId, anchor) {
 }
 // UI-버튼통일 ①(2026-10-28 19:16, 08:28 지우기 방식과 같게): [일기 지우기](쓰기 창 ⋯ 안·날짜 칸)는 묻지 않고 바로 화면에서 빼고
 // 위쪽 작은 알림 '일기를 지웠어요 · [되돌리기]'(공용 offerUndoNotice, PC Ctrl+Z 포함)를 띄운다. 일기는 하루 1행이라 서버 휴지통 대상이 아니므로
-// 실제 지우기(note-delete — 사진은 Drive 휴지통)는 알림이 닫힐 때(2초, 올려 두면 멈춤·다른 알림이 뜨면 바로) 보낸다. [되돌리기]면 아무것도 보내지 않는다.
+// 실제 지우기(note-delete — 사진은 Drive 휴지통)는 알림이 닫힐 때(삭제 알림 5초, 올려 두면 멈춤·다른 알림이 뜨면 바로) 보낸다. [되돌리기]면 아무것도 보내지 않는다.
 // 알림이 떠 있는 동안 페이지를 닫으면 보내지 못해 일기는 남는다(잃는 쪽이 아니라 남는 쪽). 서버가 실패하면 그 날을 되살리고 알린다.
 let pendingDelete = null;
 const DIARY_DELETED = '하루 기록을 삭제했어요.';
@@ -1426,7 +1426,7 @@ async function removeDiary(row) {
   closeDetail(); renderMonth();
   const job = {row, owner:ownerScope(rt), done:false, undone:false};
   pendingDelete = job;
-  const box = offerUndoNotice({text:`${shortDay(day)} ${DIARY_DELETED}`, onUndo:async () => {
+  const box = offerUndoNotice({deleted:true, text:`${shortDay(day)} ${DIARY_DELETED}`, onUndo:async () => {
     if (job.done) return {status:'failed', message:'이미 삭제돼 되돌리지 못했어요.'};
     job.undone = true; clearInterval(job.watch); window.removeEventListener('pagehide', job.leave);
     if (pendingDelete === job) pendingDelete = null;
