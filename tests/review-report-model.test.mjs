@@ -153,7 +153,7 @@ test('진행 그림 자리: 날짜 순서대로 0~100% 안, 범위는 날 수만
   assert.ok(Math.abs(R.markBox(ok, l).left - 19.5 / 40 * 100) < 1e-9); assert.equal(R.markBox(plan, l).width, 7.5);
   assert.ok(R.xOf('2026-11-22', l) > 0 && R.xOf('2026-12-31', l) < 100);
   assert.equal(R.markLabel(plan, 12), '24–26'); assert.equal(R.markLabel({from:'2026-11-28', to:'2026-11-28'}, 12), '11/28'); assert.equal(R.markLabel({from:'2026-12-30', to:'2027-01-02'}, 12), '30–1/2');
-  assert.equal(R.lanesNote(l, '2026-12-19'), '11월 22일부터 12월 31일까지 · 초록 세로줄이 세 곳이 합의한 날, 점선이 오늘');
+  assert.equal(R.lanesNote(l, '2026-12-19'), '11월 22일부터 12월 31일까지 · 초록 세로줄이 세 곳이 합의한 날, 세로 점선이 오늘');
 });
 test('달력: 1일 요일만큼 비우고, 앞날은 사진·기분 없이 흐리게, 처음 고른 날은 함께 합의한 날', () => {
   const c = R.calendarCells(period, report, report.today);
@@ -248,9 +248,11 @@ test('진행 그림: 다음 주 투표까지 늘어난 한 주와, 늘리지 않
   const week = {kind:'week', from:'2026-12-13', to:'2026-12-19'}, row = (name, to) => ({name, status:'투표', marks:[{kind:'vote', from:'2026-12-21', to, plan:true}]});
   const lanes = {from:'2026-12-13', to:'2026-12-23', now:'2026-12-20', headline:'두 곳 모두 투표를 앞두고 있다', together:null, votes:[], lanes:[row('가상 노조', '2026-12-21'), row('다상 노조', '2026-12-23')]};
   const l = R.buildReport({period:week, answer:{today:'2026-12-20', lanes}}).lanes;
-  assert.deepEqual(l, lanes); assert.equal(R.lanesNote(l, '2026-12-19'), '12월 13일부터 12월 23일까지 · 점선이 오늘');
+  assert.deepEqual(l, lanes); assert.equal(R.lanesNote(l, '2026-12-19'), '12월 13일부터 12월 23일까지 · 세로 점선이 오늘');
+  // 요청 4878: 기간은 그 주 그대로(8일처럼 읽히지 않게), 늘어난 그림은 괄호로
+  assert.equal(R.lanesNote(l, '2026-12-19', week), '12월 13일부터 12월 19일까지(그림은 12월 13일~12월 23일) · 세로 점선이 오늘');
   const box = R.markBox(l.lanes[1].marks[0], l); assert.ok(box.left + box.width / 2 <= 100 + 1e-9); assert.equal(R.markLabel(l.lanes[1].marks[0], 12), '21–23');
   assert.equal(R.laneNow({...l, now:''}, '2026-12-19'), '', '다 지난 뒤 만든 것에는 오늘이 없다');
   const {now:_now, ...old} = {...lanes, to:week.to, lanes:[{...row('가상 노조', '2026-12-18'), marks:[{kind:'vote', from:'2026-12-18', to:'2026-12-18', plan:false}]}]};
-  const kept = R.cleanLanes(old, week); assert.deepEqual(kept, old); assert.equal(R.lanesNote(kept, week.to), '12월 13일부터 12월 19일까지'); assert.equal(R.laneNow(kept, '2026-12-16'), '2026-12-16');
+  const kept = R.cleanLanes(old, week); assert.deepEqual(kept, old); assert.equal(R.lanesNote(kept, week.to), '12월 13일부터 12월 19일까지'); assert.equal(R.lanesNote(kept, week.to, week), '12월 13일부터 12월 19일까지'); assert.equal(R.laneNow(kept, '2026-12-16'), '2026-12-16');
 });

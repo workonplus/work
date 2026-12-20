@@ -11,11 +11,11 @@ import { CONTROL, EMAIL, PHONE, chars, scrub } from "./evidence.ts";
 import { looksSecret, maskSecret } from "./note-secret.ts";
 import { privateLine } from "../_shared/review-private.mjs";
 import { AHEAD_DAYS, cut, datesIn, isRealDay, num, oneLine, plusDays, type ReviewPeriod, reviewPeriodOf, sayDay, squeeze, WEEK, weekday } from "./review-dates.ts";
-import { laneKnows, type LaneResult, type MarkKind, type ReviewAsk, type ReviewEvent, type ReviewRecord, type ReviewRecordKind } from "./review-lanes.ts";
+import { laneCover, laneKnows, type LaneResult, type MarkKind, type ReviewAsk, type ReviewEvent, type ReviewRecord, type ReviewRecordKind } from "./review-lanes.ts";
 import { type CalendarFill, sentences } from "./review-rules.ts";
 
-export { AHEAD_DAYS, datesIn, isRealDay, LANE_BACK, plusDays, reviewPeriodOf, type ReviewPeriod, type ReviewUnit } from "./review-dates.ts";
-export { laneHeadline, marksIn, reviewLanes, voteRate, type Lane, type LaneMark, type LaneResult, type ReviewAsk, type ReviewEvent, type ReviewOrg, type ReviewRecord, type ReviewStage } from "./review-lanes.ts";
+export { AHEAD_DAYS, datesIn, isRealDay, LANE_BACK, laneReadFrom, plusDays, reviewPeriodOf, type ReviewPeriod, type ReviewUnit } from "./review-dates.ts";
+export { laneCover, laneHeadline, marksIn, reviewLanes, voteRate, type Lane, type LaneMark, type LaneResult, type ReviewAsk, type ReviewEvent, type ReviewOrg, type ReviewRecord, type ReviewStage } from "./review-lanes.ts";
 export { calendarFill, recordAsks, shortWord } from "./review-rules.ts";
 export { privateLine } from "../_shared/review-private.mjs";
 
@@ -155,6 +155,8 @@ const clean = (v: unknown): string => {
 };
 const STATES: [RegExp, MarkKind][] = [[/합의|타결/, "ok"], [/결렬/, "no"], [/가결|부결/, "vote"], [/체결/, "done"]];
 const FUTURE = /(예정|앞두|앞둔|남았|남아|계획|기다리|할\s*것|할\s*일|잡혀|잡혔|있습니다|(?:이|가|도|은|는)\s*있다|정해졌|하기로)/;
+const EVENTY = /(투표|합의|결렬|체결|타결|가결|부결|파업)/, DID_END = /(했|됐|였|었|았|쳤|났)다/;
+const RESULT = /(가결|부결|타결|합의\s*(?:함|했|됨|도달|완료)|체결\s*(?:함|했|됨|완료)|결렬|마침|마쳤|종료|끝남|끝났|결과)/;
 const allText = (c: CheckContext) => [...c.material.days.values(), ...c.lanes.told.map((t) => t.text)].join("\n");
 const dayText = (c: CheckContext, d: string) => c.material.days.get(d) ?? "";
 // 요일 말: '주말'은 근거 날이 모두 토·일일 때만(요일·날짜를 함께 밝힌 문장은 하루만 맞아도 된다), '평일'은 그 반대, '월요일'은 근거 날 가운데 그 요일이 있거나 그날 기록에 그 말이 있을 때만.
@@ -188,6 +190,11 @@ export function sentenceOk(s: string, c: CheckContext, on: readonly string[]): b
       && !(FUTURE.test(s) && c.lanes.lanes.some((l) => l.marks.some((m) => m.plan && m.from <= d.to && m.to >= d.from)))) return false;
   }
   if (on.length && on.every((d) => d > c.today) && !FUTURE.test(s)) return false;
+  // 오늘(또는 오늘을 품은 기간)의 투표·합의 같은 일은 그날 기록에 결과가 적혀 있을 때만 이미 한 일로 쓴다(요청 4878: 오늘 투표를 '했다'로 쓰던 것).
+  if (EVENTY.test(s) && !FUTURE.test(s) && DID_END.test(s)) {
+    const days = dates.length ? dates.filter((d) => d.to >= c.today).map(() => c.today) : on.filter((d) => d >= c.today);
+    if (days.length && !RESULT.test(dayText(c, c.today))) return false;
+  }
   const at = dates.length ? dates.flatMap((d) => [d.from, d.to]).concat(on) : [...on];
   if (at.length) for (const [re, kind] of STATES) {
     if (re.test(s) && !at.some((d) => re.test(dayText(c, d)) || laneKnows(c.lanes, kind, d))) return false;
@@ -318,6 +325,9 @@ export function parseReviewReport(raw: string, input: CheckContext & { facts: Fa
       if (flat(text.join("")).includes(flat(f.text)) || chars(text[i]) + chars(f.text) > L.weekText) continue;
       text[i] = [text[i], f.text].filter(Boolean).join(" "); used.add(f.id);
     }
+    // 같은 기간 그림 줄(투표·합의 등)을 이야기가 빠뜨렸으면 규칙 문장으로 채운다. 넘치면 AI 문장을 뒤에서부터 덜어 낸다.
+    const cover = laneCover(slot, input.lanes, `${text.join(" ")} ${w.title ?? ""}`);
+    if (cover && chars(cover) <= L.weekText) { const kept = splitSentences(text[0]); while (kept.length && chars([...kept, cover].join(" ")) > L.weekText) kept.pop(); text[0] = [...kept, cover].join(" "); }
     const shown = text.filter(Boolean), name = label(w.title, L.weekTitle, input, inSlot.map((f) => f.day));
     if (shown.length) weeks.push({ from: slot.from, to: slot.to, title: name && ownTitle(name, inSlot, input, 1) ? name : "", text: shown });
   }
