@@ -273,3 +273,37 @@ test("글이 덜 온 동안 '[['  목록에 제목 모르는 노트를 '노트'�
   await expect(pick.locator('[data-ed-note-link]').first()).toBeVisible(); // 글이 오면 제목이 글에서 나오는 노트도 든다
   expect(errors).toEqual([]);
 });
+
+test('연 노트를 다른 기기가 고친 뒤 여기서 고정하면 읽기 화면도 새 글로, 못 받으면 [다시 시도]', async ({ page }) => {
+  const { srv, errors } = await boot(page, { held: false, open: [FID(6)] });
+  const id = NID(6); await expect(row(page, id)).toBeVisible({ timeout: 15000 });
+  await allBodies(page, srv);
+  await row(page, id).click();
+  await expect(readText(page)).toContainText('6번째 줄');
+  changeElsewhere(srv, id);
+  srv.fail = wantsBody; // 먼저 못 받는 경우
+  await page.locator('[data-note-detail] [data-note-more]').click();
+  await page.locator('#noteDocMenu').getByRole('button', { name: '고정', exact: true }).click();
+  await expect.poll(() => srv.noteRows.find(n => n.id === id).metadata.pinned_at || '').not.toBe('');
+  await expect(page.locator('[data-note-detail] [data-note-body-retry]')).toBeVisible({ timeout: 8000 });
+  await expect(readText(page)).not.toContainText('6번째 줄');
+  srv.fail = null; await page.locator('[data-note-detail] [data-note-body-retry]').click();
+  await expect(readText(page)).toContainText(ELSEWHERE);
+  // 받을 수 있으면 [다시 시도] 없이 바로 새 글
+  const n = srv.noteRows.find(x => x.id === id); Object.assign(n, { raw_text: '두 번째로 고친 글', doc: null, updated_at: '2026-10-06T01:30:00.000+00:00' });
+  await page.locator('[data-note-detail] [data-note-more]').click();
+  await page.locator('#noteDocMenu').getByRole('button', { name: /고정/ }).first().click();
+  await expect(readText(page)).toContainText('두 번째로 고친 글', { timeout: 8000 });
+  expect(errors).toEqual([]);
+});
+
+test("목록 '글자 수' 칸은 글이 안 온 줄을 0자로 보이지 않는다", async ({ page }) => {
+  const { srv } = await boot(page, { width: 1280, held: false, open: [], prefs: { note_cols: ['chars', 'day'] } });
+  srv.fail = wantsBody; await page.reload();
+  const f = page.locator(`[data-nx-folder="${FID(6)}"]:visible`).first(); await expect(f).toBeVisible({ timeout: 15000 });
+  await f.locator('[data-nx-open]').first().click();
+  const cells = page.locator('[data-nx-note]:visible [data-nl-cell="chars"]');
+  await expect(cells.first()).toBeAttached({ timeout: 10000 });
+  const zero = await cells.evaluateAll(els => els.filter(e => e.textContent.trim() === '0').length);
+  expect(zero).toBe(0);
+});

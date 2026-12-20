@@ -586,7 +586,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       if (key === 'clip') return note.attachments?.length && !hidden ? `<span class="nx-clip" aria-label="첨부 ${note.attachments.length}개">${iconSvg('clip', {size: 12})}<span class="nl-num" aria-hidden="true">${note.attachments.length}</span></span>` : '';
       if (hidden) return ''; // 잠긴 노트: 폴더·태그·날짜 밖 칸(메모·글자 수·공유)은 빈칸(지금 규칙 그대로 — 내용에서 나오는 값은 보이지 않는다)
       if (key === 'memo') { const n = memoCountOf(note); return n ? `<span aria-label="메모 ${n}개">${n}</span>` : ''; }
-      if (key === 'chars') return `<span aria-label="글자 ${[...String(note.raw_text || '')].length}자">${[...String(note.raw_text || '')].length.toLocaleString('ko-KR')}</span>`;
+      if (key === 'chars') return bodyAt(note) === null ? '' : `<span aria-label="글자 ${[...String(note.raw_text || '')].length}자">${[...String(note.raw_text || '')].length.toLocaleString('ko-KR')}</span>`; // 글이 안 온 줄은 0자가 아니라 빈칸
       if (key === 'pub') return notePub.isOn(note.id) ? '<span class="nl-pub">게시 중</span>' : '';
       return '';
     };
@@ -2247,7 +2247,12 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     // NTB2: 하위 노트는 본문 속 블록. 본문(doc)이 있으면 그 안에(withBlocks), 없으면 글 바로 아래 칸에 같은 블록으로.
     // 본문이 빈 노트(서버가 만든 사업 보고 묶음 등)는 블록만 든 본문으로 그린다 — 다른 노트처럼 본문 칸 안에.
     // 글을 못 받은 줄(가벼운 줄만 있음): '본문이 없는 노트'로 보이지 않고 [다시 시도] — 빈 글로 고쳐 저장하는 길을 막는다(본문 문 bodyRow).
-    if (bodyAt(selected) === null) { text.hidden = false; text.classList.add('basket-read-empty'); text.innerHTML = '<p>노트 글을 받지 못했어요.</p><button type="button" class="secondary" data-note-body-retry>다시 시도</button>'; return; }
+    // 같은 판 글이 아닌 줄(글이 없거나, 메타 쓰기로 판만 올라 옛 글인 줄)은 옛 글·빈 글을 보이지 않고 본문 문(bodyRow)으로 새 글을 받아 다시 그린다. 못 받으면 [다시 시도].
+    if (!hasBody(selected)) {
+      text.hidden = false; text.classList.add('basket-read-empty');
+      if (bodyMiss === id) { text.innerHTML = '<p>노트 글을 받지 못했어요.</p><button type="button" class="secondary" data-note-body-retry>다시 시도</button>'; return; }
+      text.innerHTML = waitHtml({rows:3, h:20}); void fetchBody(id); return;
+    }
     const blockOnly = !hasDoc(selected) && !raw && kidsOf(selected).length > 0;
     const docNote = blockOnly || hasDoc(selected), subs = paintSubBlocks(docNote), docSubs = docNote ? subnoteIdsIn(withBlocks(blockOnly ? null : selected.doc)).length : 0;
     const blank = !raw && !docSubs;
@@ -2474,19 +2479,25 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const row = rowById(id); return row && hasBody(row) ? row : null;
   }
   // 열린 노트의 글 받기 [다시 시도](읽기 칸 안 단추).
-  async function retryBody() {
-    if (!selected || editing || busy) return;
-    const id = selected.id, owner = scope(), row = await bodyRow(id);
-    if (owner !== scope() || selected?.id !== id || editing) return;
-    if (!row) { notify('노트 글을 받지 못했어요. 다시 눌러 주세요.', {error:true, record:false}); return; }
-    selected = row; say(''); paintRead(); paintMeta();
+  // 읽기 칸의 글 받기(paintRead가 부름): 받는 중이면 그 답을 같이 기다리고, 받으면 그 글로 다시 그린다. 못 받으면 bodyMiss → [다시 시도].
+  let bodyMiss = null; const bodyFetching = new Set();
+  async function fetchBody(id) {
+    if (bodyFetching.has(id)) return;
+    bodyFetching.add(id); const owner = scope();
+    try {
+      const row = await bodyRow(id);
+      if (owner !== scope() || selected?.id !== id || editing) return;
+      if (row) { bodyMiss = null; selected = row; say(''); } else bodyMiss = id;
+      paintRead(); if (row) paintMeta();
+    } finally { bodyFetching.delete(id); }
   }
+  function retryBody() { if (!selected || editing || busy) return; bodyMiss = null; paintRead(); }
   async function startEdit({keep = false} = {}) {
     if (!selected || editing || busy) return;
     if (!hasBody(selected)) { // 고치기는 같은 판의 글로만 연다
       const id = selected.id, run = epoch, row = await bodyRow(id);
       if (run !== epoch || selected?.id !== id || editing || busy) return;
-      if (!row) { paintRead(); say('노트 글을 받지 못해 수정을 열지 않았어요. [다시 시도]를 눌러 주세요.'); return; }
+      if (!row) { bodyMiss = id; paintRead(); say('노트 글을 받지 못해 수정을 열지 않았어요. [다시 시도]를 눌러 주세요.'); return; }
       selected = row; paintRead(); paintMeta();
     }
     if (waitLine.going(selected.id)) { report('사진을 올리는 중이에요. 다 올라간 뒤에 수정할 수 있어요.'); return; }
@@ -3115,7 +3126,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // ---- NOTE-탐색기: 폴더 옮기기·새 폴더·이름·지우기·선택 모드·끌어 놓기 ----
   const applySaved = (id, saved) => {
     notes = notes.map(n => n.id === id ? mergeNote(n, {metadata:saved.metadata, updated_at:saved.updated_at}) : n); // 글의 판은 그대로(메타 답에는 글이 없다)
-    if (selected?.id === id) selected = notes.find(n => n.id === id) || selected;
+    if (selected?.id === id) { selected = notes.find(n => n.id === id) || selected; if (!editing && !hasBody(selected)) paintRead(); } // 판만 올랐으면 읽기 칸도 새 글로(본문 문)
   };
   // NOTE-주소로 가져오기: 뒤에서 도는 가져오기(note-import.js)가 알리면 그 노트 한 줄만 서버에서 다시 읽어 맞춘다(목록 전체를 다시 읽지 않는다).
   // 새로 만든 노트는 목록에 올리고, 열려 있는 노트면 읽기 화면을 다시 그린다(수정 중이면 건드리지 않는다). 아직 목록을 읽지 않은 화면은 열 때 읽는다.
