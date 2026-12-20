@@ -48,6 +48,8 @@
       for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.startsWith(OWNER_CACHE_PREFIX)&&!(keepOwner&&k.endsWith(':'+keepOwner)))localStorage.removeItem(k)}
     }catch{}
   }
+  // 지금 로그인한 사람의 사본 하나를 읽기만 한다(요청 4823 — 홈이 일정 화면의 저장본을 먼저 보일 때). 없거나 막혔으면 null.
+  function readOwnerCache(name){const owner=sessionOwner();if(!owner)return null;try{return JSON.parse(localStorage.getItem(OWNER_CACHE_PREFIX+name+':'+owner)||'null')}catch{return null}}
   function matchesSessionSnapshot(expected){
     const latest=read();
     return !!latest&&latest.access_token===expected?.access_token&&latest.refresh_token===expected?.refresh_token;
@@ -328,7 +330,7 @@
     RuntimeError,
     copyUploadFile,
     session:{read,write,refresh,ensure,epoch:()=>sessionEpoch},
-    ownerCache:{prefix:OWNER_CACHE_PREFIX,clear:clearOwnerCaches},
+    ownerCache:{prefix:OWNER_CACHE_PREFIX,clear:clearOwnerCaches,read:readOwnerCache},
     context:{read:contextRead,set:contextSet,clear:contextClear},
     api,
     quiet,

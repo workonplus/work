@@ -8,26 +8,21 @@ import { openHome } from './helpers/home-entry.mjs';
 // 시계는 2026-10-06 10:00(한국)로 고정(home-entry). 시간 초과(runtime-client.js 15초)는 기다리지 않고 시험이 부를 때(expire) 한꺼번에 끝낸다 —
 // 기계가 느려도 '아직 읽는 중'과 '시간 초과 뒤'가 섞이지 않는다.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
-const COPY_KEY = 'kptu_owner_cache:calendar-events-v1:home-test';
 const ev = (id, title, hour, day = '2026-10-06') => ({id, title, start: `${day}T${String(hour).padStart(2, '0')}:00:00+09:00`, end: `${day}T${String(hour + 1).padStart(2, '0')}:00:00+09:00`, calendarId: 'c', allDay: false});
-// 일정 화면이 남긴 10월 달력(9/27~11/1) 저장본, 09:12에 확인.
-const savedCopy = (events, selected = ['c']) => {
-  const s = Date.parse('2026-09-27T00:00:00+09:00'), e = Date.parse('2026-11-01T00:00:00+09:00');
-  return {version: 1, owner: 'home-test', status: {connected: true, selected: ['c'], calendars: [{id: 'c', backgroundColor: '#336699'}], colors: {}},
-    ranges: {[['home-test', selected.join(','), new Date(s).toISOString(), new Date(e).toISOString()].join('|')]: {at: Date.parse('2026-10-06T09:12:00+09:00'), s, e, events, eventColors: {}}}};
-};
 const schedule = page => page.locator('[data-journal-schedule]'), tasksCell = page => page.locator('[data-journal-tasks]');
 const eventLines = page => schedule(page).locator('.journal-events .journal-event-title');
 const failLine = page => schedule(page).locator('.journal-schedule-body [data-journal-failed]');
 const none = page => schedule(page).locator('[data-journal-events-empty]');
 
 // mode: 'hang'(답 없음) | 'error'(500) | 'ok'. week: 그 주 일정 요청 수.
+// copy: 일정 화면을 먼저 열어 저장본을 남긴 뒤(그때 서버에 있던 일정), 나머지 조건으로 홈을 새로 연다.
 async function open(page, {copy = null, ...init} = {}) {
+  const then = init;
+  if (copy) init = {list: copy};
   const state = {events: 'ok', tasks: 'ok', list: [ev('now', '새로 읽은 일정', 14)], extra: {}, week: 0, status: 0, remind: 'ok', errors: [], ...init};
   page.on('pageerror', e => state.errors.push(e.message));
   await openHome(page, {beforeLoad: async () => {
-    await page.addInitScript(({copy, key}) => {
-      if (copy && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, JSON.stringify(copy)); sessionStorage.setItem('seeded', '1'); }
+    await page.addInitScript(() => {
       // 15초 시간 한도는 스스로 흐르지 않고 __EXPIRE__()를 부를 때 끝난다(끝난 요청의 한도는 clearTimeout으로 빠진다).
       const real = window.setTimeout.bind(window), clear = window.clearTimeout.bind(window), limits = new Map(); let next = 1e9;
       window.setTimeout = (fn, ms, ...rest) => { if (ms !== 15000) return real(fn, ms, ...rest); limits.set(++next, fn); return next; };
@@ -36,7 +31,7 @@ async function open(page, {copy = null, ...init} = {}) {
       // 그려진 글을 모두 적는다 — 잠깐이라도 '없음'이 떴는지 본다.
       window.__NONE_SEEN__ = 0;
       new MutationObserver(() => { if (document.querySelector('[data-journal-schedule] [data-journal-events-empty]')) window.__NONE_SEEN__++; }).observe(document, {childList: true, subtree: true});
-    }, {copy, key: COPY_KEY});
+    });
     await page.route(`${SB}/functions/v1/google-calendar?*`, async route => {
       const q = new URL(route.request().url()).searchParams, action = q.get('action');
       if (action === 'status') { state.status++; return route.fallback(); }
@@ -52,6 +47,13 @@ async function open(page, {copy = null, ...init} = {}) {
     await page.route(`${SB}/rest/v1/app_notes?*`, route => state.remind === 'error' && /metadata->>\w+=eq\.true&select=id,title,doc/.test(decodeURIComponent(route.request().url()))
       ? route.fulfill({status: 500, json: {message: 'QA failure'}}) : route.fallback());
   }});
+  if (copy) {
+    await page.evaluate(() => window.KPTUDeferredFeatures.openView('calendar'));
+    await expect(page.locator('#calendarView').getByText(copy[0].title).first()).toBeVisible();
+    Object.assign(state, {list: [ev('now', '새로 읽은 일정', 14)], week: 0}, then);
+    await page.goto(new URL('/app/', page.url()).href);
+    await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, {timeout: 20000});
+  }
   return state;
 }
 
@@ -62,11 +64,11 @@ for (const width of [412, 1280]) test.describe(`${width}px`, () => {
   test.use({viewport: {width, height: 900}});
 
   test('일정 요청이 답이 없고 저장본이 있으면: 저장된 일정이 먼저 보이고, 실패 줄과 [다시], 누르면 새 일정', async ({page}) => {
-    const state = await open(page, {events: 'hang', copy: savedCopy([ev('old', '저장된 일정', 9), ev('other', '다른 날 일정', 9, '2026-10-09')])});
+    const state = await open(page, {events: 'hang', copy: [ev('old', '저장된 일정', 9), ev('other', '다른 날 일정', 9, '2026-10-09')]});
     await expect(eventLines(page)).toHaveText(['저장된 일정']);
     await expect(failLine(page)).toHaveCount(0); // 아직 읽는 중
     await expire(page);
-    await expect(failLine(page)).toHaveText('일정을 새로 불러오지 못했어요 · 마지막 확인 09:12 다시');
+    await expect(failLine(page)).toHaveText('일정을 새로 불러오지 못했어요 · 마지막 확인 10:00 다시');
     await expect(eventLines(page)).toHaveText(['저장된 일정']);
     expect(state.week, '같은 일정 요청은 한 번만').toBe(1);
     state.events = 'ok';
@@ -94,7 +96,7 @@ for (const width of [412, 1280]) test.describe(`${width}px`, () => {
   });
 
   test('일정이 정말 없으면 없음(실패 줄 없음), 저장본에만 있던 일정은 새 답이 오면 사라진다', async ({page}) => {
-    const state = await open(page, {list: [], copy: savedCopy([ev('old', '지워진 일정', 9)])});
+    const state = await open(page, {list: [], copy: [ev('old', '지워진 일정', 9)]});
     await expect(none(page)).toHaveText('없음');
     await expect(eventLines(page)).toHaveCount(0);
     await expect(failLine(page)).toHaveCount(0);
