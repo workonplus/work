@@ -19,6 +19,40 @@ const withId = r => ({...r, id: wordRowId(r)});
 // 서버 한 번에 찾기. q = photo-find-query.mjs findQueries의 한 물음. 답 {items:[{s,k,d,w}], more}.
 export const findPhotoWords = (rt, q) => rt.api('/rest/v1/rpc/app_photo_find', {method: 'POST', body: q, singleFlight: false});
 
+// PHOTOFIND(12/20): 하루(day) 또는 날짜 없는(day=null) 사진의 열쇠를 모두 — app_photo_find가 한 번에 주는 2000장으로 넘어갈 수 없는 자리만 쓴다
+// (photo-find-walk.mjs). 걸리는 규칙은 그 함수와 같다: 낱말마다 찾는 말 앞부분 또는 앨범 이름 포함, 모두 걸린 사진만. 주인 RLS가 그대로 걸린다.
+const DAY_STEP = 1000;
+async function readAllRows(rt, url) {
+  const out = [];
+  for (;;) {
+    const rows = await rt.api(`${url}&limit=${DAY_STEP}&offset=${out.length}`, {singleFlight: false});
+    if (!Array.isArray(rows) || !rows.length) return out;
+    out.push(...rows);
+  }
+}
+export async function readDayKeys(rt, {p_words: list}, day) {
+  const ws = enc(workspace(rt)), words = [...new Set((list || []).map(w => String(w).trim().toLowerCase()).filter(Boolean))];
+  if (!words.length) return [];
+  const when = day ? `or=(taken_day.eq.${day},taken_day.is.null)` : 'taken_day=is.null';
+  const hits = new Map();
+  const add = (r, w, why) => {
+    const id = `${r.source}|${r.item_key}`, h = hits.get(id) || {s: r.source, k: r.item_key, d: null, w: why, words: new Set()};
+    h.words.add(w); if (r.taken_day) h.d = r.taken_day; if (why === 'word') h.w = why;
+    hits.set(id, h);
+  };
+  const tags = await rt.api(`/rest/v1/app_photo_tags?workspace_id=eq.${ws}&select=id,name&order=id.asc&limit=1000`, {singleFlight: false});
+  for (const w of words) {
+    const rows = await readAllRows(rt, `${TABLE}?workspace_id=eq.${ws}&hidden_at=is.null&word_key=like.${enc(`${w.replace(/[\\%_]/g, c => `\\${c}`)}*`)}&${when}&select=source,item_key,taken_day,word_key&order=source.asc,item_key.asc,word.asc`);
+    for (const r of rows) if (String(r.word_key).startsWith(w)) add(r, w, 'word'); // 낱말 속 '*'는 서버가 아무 글자로 보므로 여기서 한 번 더
+    const ids = (Array.isArray(tags) ? tags : []).filter(t => String(t.name ?? '').toLowerCase().includes(w)).map(t => t.id);
+    for (let i = 0; i < ids.length; i += 40) {
+      const part = await readAllRows(rt, `/rest/v1/app_photo_tag_items?workspace_id=eq.${ws}&tag_id=in.(${ids.slice(i, i + 40).map(enc).join(',')})&${when}&select=source,item_key,taken_day&order=source.asc,item_key.asc,tag_id.asc`);
+      for (const r of part) add(r, w, 'album');
+    }
+  }
+  return [...hits.values()].filter(h => h.words.size === words.length && (day ? !!h.d : true)).map(({s, k, d, w}) => ({s, k, d, w}));
+}
+
 // 사진 한 장의 찾는 말(숨긴 자동 말 포함 — 다시 넣을 때 되살리려고).
 export async function readPhotoWords(rt, item) {
   const t = wordTarget(item);

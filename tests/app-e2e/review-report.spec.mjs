@@ -16,7 +16,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
 
     test('처음 만들기: 만드는 동안 최종 모양의 자리, 다 되면 시안 차례대로 한 번에', async ({page}) => {
       let release; const hold = new Promise(r => { release = r; });
-      const {seen, state} = await openReviewHome(page, {query:'?view=review', hold});
+      const {seen, state} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', hold});
       const wait = view(page).locator('[data-rr-wait]');
       await expect(wait).toBeVisible({timeout:20000});
       await expect(wait.locator('.rr-day')).toHaveCount(31);
@@ -98,7 +98,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
     });
 
     test('저장된 보고서 열기: 처음 그린 모양 그대로(자리 튐·나중 덮어쓰기 없음), 마지막 줄이 하단바에 가리지 않음', async ({page}) => {
-      const {seen} = await openReviewHome(page, {query:'?view=review'});
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
       await ready(page);
       await page.reload();
       await ready(page);
@@ -114,7 +114,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
     });
 
     test('AI를 못 쓰면 글 자리에 까닭 한 줄, 진행 그림·사진 달력은 그대로. 다시 만들다 실패하면 전에 쓴 글을 지킨다', async ({page}) => {
-      const {seen, state} = await openReviewHome(page, {query:'?view=review', ai:'limit'});
+      const {seen, state} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', ai:'limit'});
       await ready(page);
       await expect(view(page).locator('[data-rr-why]')).toHaveText(/AI/);
       expect(await sections(page)).toEqual(['why', 'lanes', 'calendar', 'weeks', 'foods', 'games', 'asks', 'foot']);
@@ -131,7 +131,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
     });
 
     test('자료 적은 달·사진 없는 달: 재료가 없는 칸은 그리지 않는다(빈 칸·0·없음 글자 없음)', async ({page}) => {
-      const {seen} = await openReviewHome(page, {query:'?view=review', photos:false, rich:false, features:[]});
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', photos:false, rich:false, features:[]});
       await ready(page);
       const shown = await sections(page);
       for (const k of ['lanes', 'foods', 'games']) expect(shown).not.toContain(k);
@@ -164,7 +164,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
 
     test('사진 누르기 → [크게 보기], 닫으면 그 자리. 어두운 화면에서도 글자가 읽힌다', async ({page}) => {
       await page.emulateMedia({colorScheme:'dark'});
-      const {seen} = await openReviewHome(page, {query:'?view=review'});
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
       await ready(page);
       const ratio = await view(page).evaluate(root => {
         const lum = c => { const v = c.match(/[\d.]+/g).slice(0, 3).map(x => x / 255).map(x => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
@@ -186,7 +186,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
     });
 
     test('글 누르기 = 그 자리에서 수정: 바깥을 누르면 저장, Esc = 취소, 고친 글은 다시 만들어도 새로고침해도 그대로', async ({page}) => {
-      const {seen} = await openReviewHome(page, {query:'?view=review'});
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
       await ready(page);
       const title = view(page).locator('[data-rr-title]'), para = view(page).locator('[data-rr-edit="w:2026-12-06:1"]');
       await title.click(); await title.locator('textarea').fill('취소할 글'); await title.locator('textarea').press('Escape');
@@ -213,7 +213,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
     });
 
     test('사진 누르기 → [다른 사진]·[빼기]·되돌리기, 고른 사진은 다시 만들어도 그대로', async ({page}) => {
-      const {seen} = await openReviewHome(page, {query:'?view=review'});
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
       await ready(page);
       const menu = id => page.locator(`#rowMenu [data-row-item="${id}"]`);
       const hero = view(page).locator('.rr-hero [data-rr-photo]');
@@ -242,7 +242,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
     });
 
     test('빠진 것 물음에 답 쓰기 → 그날 하루 기록 끝에 한 줄, 보고서에는 답한 것으로', async ({page}) => {
-      const {seen} = await openReviewHome(page, {query:'?view=review'});
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
       await ready(page);
       const li = view(page).locator('[data-rr-asks] li').filter({hasText:'병원에는 다시 갔나요?'});
       if (size.width < 1000) expect((await li.locator('[data-rr-answer]').boundingBox()).height).toBeGreaterThanOrEqual(44); // 누르는 자리

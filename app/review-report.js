@@ -1,5 +1,5 @@
 // 돌아보기 보고서 화면(?view=review, 요청 4182, 확정 시안 docs/design/approved/review-report.html). #reviewView의 유일한 그리기 주인.
-// 들어오는 길: 홈 '지난주·지난달 돌아보기' 줄, 하루 기록의 [돌아보기], 노트 '돌아보기' 폴더의 노트(basket-notes.js openReportOf), 이 화면의 ‹ ›·[주|달]. 뒤로가기 한 번 = 들어온 자리.
+// 들어오는 길: 메뉴 [일정] › [돌아보기](늘 이번 주), 홈 '지난주·지난달 돌아보기' 줄, 노트 '돌아보기' 폴더의 노트(basket-notes.js openReportOf), 이 화면의 ‹ ›·[주|달]. 뒤로가기 한 번 = 들어온 자리.
 // - 저장된 보고서는 노트 읽기 한 번으로 통째로 그린다(사진 칸은 크기를 먼저 잡고 그림만 나중에 채움).
 // - 처음 만드는 동안은 같은 차례·같은 크기의 자리를 잡아 두고, 다 받은 뒤 한 번에 바꾼다. 새로 쓰기는 [다시 만들기]뿐.
 // - 고치기: 글을 누르면 그 자리에서 쓰고 바깥을 누르면 저장(Esc = 취소), 사진을 누르면 [크게 보기]·[다른 사진]·[빼기]. 고친 곳은 다시 만들어도 남는다.
@@ -21,6 +21,11 @@ const today = () => seoulDateKey(new Date());
 function install() {
   if (document.getElementById('reviewView')) return;
   document.getElementById('appView')?.insertAdjacentHTML('beforeend', '<section id="reviewView" class="view-panel hidden" aria-label="돌아보기"><div class="rr" data-rr></div></section>');
+  // 폰 [일정] 전환 줄: 달력 칸의 것을 그대로 베껴 이 화면만 고른 표시로(칸 이름·차례는 index.html 한 곳). PC에서는 왼쪽 메뉴가 맡아 안 보인다(ui-standard.css).
+  const row = document.querySelector('#calendarView > .schedule-switch')?.cloneNode(true);
+  if (!row) return;
+  for (const b of row.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === 'review'));
+  document.getElementById('reviewView').prepend(row);
 }
 install();
 const root = document.querySelector('#reviewView [data-rr]');
@@ -291,9 +296,9 @@ root.addEventListener('click', event => {
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-edit]'); if (el && !String(getSelection?.() || '')) editText(el); }); // 글자를 긁어 고르는 중이면 수정하지 않는다
 root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-rr-edit]')) { event.preventDefault(); editText(event.target); } });
 
-// 들어온 자리: 부르는 화면이 남긴 요청 → 주소 → 이번 달.
+// 들어온 자리: 부르는 화면이 남긴 요청 → 주소(새로고침·뒤로가기) → 이번 주. 메뉴로 열면 요청도 주소의 기간도 없어 늘 이번 주다(전에 본 주·달을 기억해 열지 않는다).
 function enter() {
-  const want = takeReviewRequest(rt) || reviewPlace(window.KPTURouter?.place?.('review')?.rp) || {kind:'month', from:today()}; // 주소만 있으면 이번 달
+  const want = takeReviewRequest(rt) || reviewPlace(window.KPTURouter?.place?.('review')?.rp) || {kind:'week', from:today()};
   return show(want.kind, reviewPeriod(want.kind, want.from > today() ? today() : want.from).from);
 }
 let first = true;
@@ -301,4 +306,9 @@ window.KPTURouter?.on?.('review', () => {
   if (first && window.KPTUViewLoader?.justLoaded?.('review')) { first = false; window.KPTURouter.setPlace('review', {rp:placeOf(st.kind, st.from)}); return; } // 모듈을 불러오며 막 그린 첫 들어오기
   first = false; void enter();
 });
+// 이 화면 안에서 메뉴 [돌아보기]를 또 누르면 기록 칸이 하나 는다. 뒤로가기로 앞 칸에 오면 그 칸의 기간을 다시 그린다(라우터가 자리를 다 고쳐 쓴 다음에 본다).
+window.addEventListener('popstate', () => setTimeout(() => {
+  const at = window.KPTURouter?.current === 'review' ? reviewPlace(window.KPTURouter.place?.('review')?.rp) : null;
+  if (at && placeOf(at.kind, at.from) !== placeOf(st.kind, st.from)) void show(at.kind, at.from);
+}));
 window.__KPTU_REVIEW_READY__ = enter();
