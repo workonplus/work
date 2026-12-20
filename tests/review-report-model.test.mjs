@@ -83,7 +83,7 @@ test('덧붙인 글 지키기: 옛 나열 노트에서도, 새로 만든 뒤에�
     metadata:{review:{v:1, kind:'month', from:'2026-12-01', to:'2026-12-31', blocks:made.map((n, i) => [i < 2 ? 'd:2026-12-01' : 'mine', M.nodeSig(n)])}}};
   const human = R.humanNodes(note);
   assert.deepEqual(human.map(M.nodeText), ['맨 앞에 쓴 글', '덧붙인 메모']);
-  const out = R.reportDoc(report, human), next = {doc:out.doc, metadata:{review:M.buildReviewMeta({kind:'month', from:'2026-12-01', to:'2026-12-31', blocks:out.blocks})}};
+  const out = R.reportDoc(report, human, period), next = {doc:out.doc, metadata:{review:M.buildReviewMeta({kind:'month', from:'2026-12-01', to:'2026-12-31', blocks:out.blocks})}};
   assert.deepEqual(R.humanNodes(next).map(M.nodeText), ['맨 앞에 쓴 글', '덧붙인 메모'], '다시 만들어도 그대로');
   assert.ok(M.docContent(out.doc).some(n => M.nodeText(n) === '쉬고 합의한 달'), '보고서 글이 노트 본문에도 있어 찾기에 걸린다');
   const empty = R.reportDoc(null); assert.deepEqual(R.humanNodes({doc:empty.doc, metadata:{review:M.buildReviewMeta({kind:'month', from:'2026-12-01', to:'2026-12-31', blocks:empty.blocks})}}), []);
@@ -93,7 +93,47 @@ test('하루 횟수: 오늘 것만 하나씩 더한다(서버가 이 값을 센�
   assert.deepEqual(R.nextRuns({day:'2026-12-19', n:2}, '2026-12-19'), {day:'2026-12-19', n:3});
   for (const v of [null, {day:'2026-12-18', n:9}, {day:'2026-12-19', n:'9'}]) assert.deepEqual(R.nextRuns(v, '2026-12-19'), {day:'2026-12-19', n:1});
 });
-test('달 노트만 보고서로 열린다', () => {
+test('돌아보기 노트는 주·달 모두 보고서로 열린다', () => {
   const note = kind => ({metadata:{review:{kind, from:kind === 'month' ? '2026-12-01' : '2026-12-06', to:kind === 'month' ? '2026-12-31' : '2026-12-12'}}});
-  assert.equal(M.isReviewReport(note('month')), true); assert.equal(M.isReviewReport(note('week')), false); assert.equal(M.isReviewReport({metadata:{}}), false);
+  assert.equal(M.isReviewReport(note('month')), true); assert.equal(M.isReviewReport(note('week')), true); assert.equal(M.isReviewReport({metadata:{}}), false);
+});
+
+// ---- 고치기 ----
+const put = (r, k, v) => R.withEdit(r, k, v, period);
+test('고친 글 지키기: 다시 만들어도 같은 자리에 남고, 새 글에 그 주·그날이 빠져도 남는다', () => {
+  let r = put(put(put(report, 'title', '내 제목'), 'w:2026-12-06:0', '내가 쓴 이야기'), 'd:2026-12-03:t', '내가 쓴 하루');
+  assert.equal(r.title, '쉬고 합의한 달', '만든 값은 그대로 두고 따로 적는다');
+  const again = R.buildReport({period, answer:{...answer, report:{...answer.report, title:'새로 쓴 제목', weeks:[], days:[]}}, photos:[ph('05', 'p')], edits:r.edits}), shown = R.applyEdits(again, period);
+  assert.equal(shown.title, '내 제목');
+  assert.deepEqual(shown.weeks.find(w => w.from === '2026-12-06').text, [{at:0, t:'내가 쓴 이야기'}]);
+  assert.deepEqual(shown.days['2026-12-03'], {w:'', t:'내가 쓴 하루', m:''});
+  assert.deepEqual(R.cleanReport(JSON.parse(JSON.stringify(r)), period), r, '저장했다 읽어도 같다');
+});
+test('고친 글: 만든 글과 같게 쓰면 고친 것이 없어지고, 비우면 그 자리만 빠진다, 길이 상한', () => {
+  assert.deepEqual(put(put(report, 'lead', '다른 글'), 'lead', '쉬었습니다.').edits, {});
+  assert.deepEqual(put(put(report, 'lead', '다른 글'), 'lead', null).edits, {});
+  const shown = R.applyEdits(put(report, 'w:2026-12-06:0', ''), period);
+  assert.ok(!shown.weeks.some(w => w.from === '2026-12-06')); assert.equal(shown.lead, '쉬었습니다.');
+  assert.equal([...put(report, 'title', '가'.repeat(200)).edits.title].length, R.textMax('title'));
+  // 앞 문단을 빼도 다음 문단의 고친 글은 제자리
+  const two = {...report, weeks:[{from:'2026-12-06', to:'2026-12-12', title:'', text:['하나', '둘'], photos:[]}]};
+  assert.deepEqual(R.applyEdits(put(put(two, 'w:2026-12-06:0', ''), 'w:2026-12-06:1', '둘을 고침'), period).weeks[0].text, [{at:1, t:'둘을 고침'}]);
+});
+test('고친 사진: 바꾼 사진·뺀 자리를 지킨다, 모르는 자리·틀린 값·기간 밖은 받지 않는다', () => {
+  const pic = {ref:att('mine'), day:'2026-12-09', cap:'내가 고른 사진'};
+  const r = put(put(put(report, 'p:hero', pic), 'p:d:2026-12-05', ''), 'p:w:2026-12-01:0', pic), shown = R.applyEdits(R.buildReport({period, answer, photos:[ph('05', 'p')], edits:r.edits}), period);
+  assert.deepEqual(shown.hero, pic); assert.equal(shown.cover['2026-12-05'], undefined); assert.equal(shown.weeks[0].photos[0].ref, att('mine'));
+  assert.deepEqual(R.cleanEdits({'p:hero':{ref:'http://x', day:'2026-12-09'}, 'p:d:2027-01-05':'', 'd:2026-11-01:t':'밖', 'w:2026-12-06:7':'x', __proto__x:'y', title:3, 'a:':'z'}, period), {});
+});
+test('물음의 답: 보고서에 남고, 노트 본문에도 들어가며, 사람이 덧붙인 글로 세지 않는다', () => {
+  const r = put(report, 'a:다 나았나요?', '다 나았다.'), shown = R.applyEdits(r, period);
+  assert.equal(shown.asks[0].answer, '다 나았다.');
+  const out = R.reportDoc(r, [], period), note = {doc:out.doc, metadata:{review:M.buildReviewMeta({kind:'month', from:'2026-12-01', to:'2026-12-31', blocks:out.blocks})}};
+  assert.ok(M.docContent(out.doc).some(n => M.nodeText(n) === '다 나았나요? 다 나았다.')); assert.deepEqual(R.humanNodes(note), []);
+});
+test('주: 이레 달력과 이야기 한 묶음, 먹은 것·경기는 넣지 않는다', () => {
+  const week = M.reviewPeriod('week', '2026-12-09');
+  const r = R.buildReport({period:week, answer:{...answer, lanes:null}, photos:[ph('09', 'a')], meals:[{day:'2026-12-09', ref:att('m'), name:'국수'}], matches:[{date:'2026-12-09', home:'아스날', away:'가상 시티', homeScore:1, awayScore:0}]});
+  assert.deepEqual([r.weeks.length, r.foods.length, r.games.length], [1, 0, 0]); assert.equal(R.calendarCells(week, r, r.today).days.length, 7);
+  assert.equal(R.heroLabel(week, '2026-12-10'), '12월 2주 · 12/6–12/12');
 });
