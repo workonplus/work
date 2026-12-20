@@ -220,10 +220,12 @@ export async function readWeekScheduleEvents(start, rt = window.KPTURuntime) {
 }
 const shownEvents = (events, status) => events.filter(event => event?.status !== 'cancelled').map(event => ({...event, displayColor:eventColor(event, status)}));
 // 요청 4823: 일정 화면이 이 기기에 남긴 저장본(calendar-copy.mjs, 주인별·로그아웃 때 지움)에서 그 주 일정. 홈이 새로 읽는 동안·못 읽었을 때 먼저 보인다.
-// 그 주를 통째로 담은 저장본이 없으면 null. 읽기만 한다.
+// 오늘(다른 주를 볼 때는 그 주 전체)을 담은 저장본이 없으면 null. 읽기만 한다.
+const shiftDay = day => seoulDateKey(addSeoulDays(day, 1));
 export function savedWeekScheduleEvents(start, rt = window.KPTURuntime) {
   const copy = readCalendarCopy(rt.context?.read?.()?.user?.id || '', rt), days = weekDays(start);
-  const got = copiedEvents(copy, Date.parse(dayStartIso(days[0])), Date.parse(dayStartIso(endOf(start, 7))));
+  const ms = day => Date.parse(dayStartIso(day)), from = ms(days[0]), to = ms(endOf(start, 7)), today = todayKey();
+  const got = copiedEvents(copy, from, to, days.includes(today) ? [ms(today), ms(shiftDay(today))] : undefined);
   return got && {at:got.at, items:shownEvents(got.events, copy.status)};
 }
 export async function readScheduleEvents(start, rt = window.KPTURuntime) {

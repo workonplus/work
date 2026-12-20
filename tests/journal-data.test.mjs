@@ -784,6 +784,7 @@ test('the calendar copy is used only when one saved range of the chosen calendar
   const copy = ranges => ({owner:'u', status:{selected:['c']}, ranges}), s = Date.parse('2026-10-04T00:00:00+09:00'), e = s + 7 * 86400000;
   assert.equal(copiedEvents(null, s, e), null);
   assert.equal(copiedEvents(copy({'u|c|x':range(s + 1, e, 1)}), s, e), null, '주 일부만 담은 것');
+  assert.deepEqual(copiedEvents(copy({'u|c|x':range(s + 1, e, 1)}), s, e, [s + 86400000, s + 2 * 86400000]).events.map(x => x.id), ['a'], '꼭 담겨야 하는 날을 담았으면 쓴다');
   assert.equal(copiedEvents(copy({'u|c,d|x':range(s, e, 1)}), s, e), null, '다른 캘린더를 고르고 읽은 것');
   const got = copiedEvents(copy({'u|c|x':range(s, e, 1, []), 'u|c|y':range(s - 9, e + 9, 2, [ev, {...ev, id:'out', start:'2026-10-11', end:'2026-10-12'}])}), s, e);
   assert.deepEqual([got.at, got.events.map(x => x.id)], [2, ['a']]);
