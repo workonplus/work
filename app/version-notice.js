@@ -25,14 +25,18 @@ export function startVersionNotice(scriptUrl){
   // UPD2(2026-12-09 사용자 결정): 저절로 바꾸기는 모든 로그인 이용자에게 켠다. 줄(안내·[최신화])은 지금처럼 운영자에게만.
   // 서버 허용 표는 '모른다'(못 읽음)일 때만 다시 묻고, '운영자 아님'으로 한 번 답을 받으면 이 탭에서는 더 묻지 않는다(notOperator).
   // 묻는 것도 my-features.js의 기억(시작 때 메뉴가 이미 받은 답)을 그대로 쓰므로 이용자에게 새 서버 호출이 늘지 않는다.
-  let operator=false,notOperator=false,waiting=null,asking=null;
+  let operator=false,notOperator=false,waiting=null,asking=null,again=false;
   const readNotes=()=>readReleaseNotes({fresh:true});
   let known=null,described=null;
   const readKnown=()=>void readNotes().then(list=>{if(list&&known===null&&waiting===null)known=list.current});
   function askOperator(){
-    if(operator||notOperator||asking)return;
+    if(operator||notOperator)return;
+    // 앞 물음이 아직 안 끝났는데 새 판을 또 보면 적어 두었다가, 앞 물음이 실패로 끝나는 대로 한 번 더 묻는다(#4205).
+    // 전에는 이 부름을 버려서, 느린 실패 하나가 안내를 다음 확인(10분 뒤)까지 막았다. 새 판 확인은 60초에 한 번이라 되풀이해 묻지 않는다.
+    if(asking){again=true;return}
+    again=false;
     asking=myFeaturesOrNull().catch(()=>null).then(list=>{
-      asking=null;if(stopped||!list)return;
+      asking=null;if(stopped)return;if(!list){if(again)askOperator();return}
       if(!list.includes(RELEASE_NOTES_FEATURE)){notOperator=true;waiting=null;return}
       operator=true;
       if(waiting)show(waiting);else if(started)readKnown();
