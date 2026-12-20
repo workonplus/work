@@ -45,7 +45,11 @@ export function selectRows(tables, table, params) {
     else if (json || key.includes('->')) rows = [];
   }
   const from = Number(params.get('offset') || 0), limit = Math.min(1000, Number(params.get('limit') || 1000));
-  return rows.slice(from, from + limit);
+  // PostgREST처럼 고른 칸만 준다(NFT1: 노트 목록은 글 없는 가벼운 줄로 읽고 글은 따로 받는다 — 칸을 무시하면 글이 목록에 묻어 와 따로 받는 길을 못 잰다).
+  // 묶어 읽기·별칭·전부(*)가 든 select는 그대로 둔다.
+  const select = params.get('select') || '';
+  const cols = select && !/[(*:]/.test(select) ? select.split(',') : null;
+  return rows.slice(from, from + limit).map(r => (cols ? Object.fromEntries(cols.filter(c => c in r).map(c => [c, r[c]])) : r));
 }
 // 원드라이브 사진: 하루 30장씩 찍은 날 최근부터.
 export const REAL_PHOTOS = range(REAL_COUNTS.photos, i => {

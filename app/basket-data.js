@@ -11,7 +11,8 @@ import { withBoardPlace } from './note-boards-model.mjs';
 import {word} from './brand/brand.mjs';
 import {attachEntry} from './same-file-model.mjs'; // DUP1: 붙일 노트 첨부 한 칸(서버에서 다시 읽은 줄로)
 import {cleanWorn} from './note-wardrobe-model.mjs'; // LIFE-L2 입은 날 목록 모양
-import {readPages} from './page-reads.mjs';
+import {readPages, eachLane} from './page-reads.mjs';
+import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteListPath} from './view-first-reads.mjs';
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
 const PAGE_SIZE = 100;
 export function validateNoteText(raw_text) {
@@ -68,15 +69,15 @@ export async function updateNote(id, changes, rt = window.KPTURuntime) {
 }
 // 요청 4488: 여러 쪽 읽기는 공용 page-reads.mjs 한 곳(첫 쪽이 꽉 찼을 때만 다음 쪽들을 함께, 하나라도 실패하면 전체 실패).
 const pages = (path, rt, {key = '', onPage = null} = {}) => readPages(offset => rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset}`), {size: PAGE_SIZE, key, onPage});
+// 이 글들의 연결(링크 줄)만 읽는다(할 일 연결은 아님).
+const linksOf = (ids, rt) => pages(`/rest/v1/app_record_links?workspace_id=eq.${workspace(rt)}&note_id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,note_id,status,summary,origin,project_id,organization_id,meeting_id,document_id,bundle_id,project:app_spaces(name),organization:app_suborganizations(name),meeting:app_meetings!app_record_links_meeting_id_fkey(title,series_name),document:app_documents(title,category),bundle:app_reference_bundles(name)&order=id.asc`, rt);
 // app_notes also holds notes, work lines and diary rows (MEMO-노트·JOURNAL-일지); each list reads one kind only.
 async function readKind(kind, fields, order, rt) {
   const scope = `workspace_id=eq.${workspace(rt)}`;
-  // Read only links whose source is one of these notes, never task links.
   // SPEEDNAV(요청 4488): 글 한 쪽(100개)이 오는 대로 그 글들의 연결을 곧바로 묻는다 — 전에는 글을 다 받은 뒤에야 연결을 물었다(순서는 쪽 차례 그대로).
   const groups = [];
-  const linksOf = rows => pages(`/rest/v1/app_record_links?${scope}&note_id=in.(${rows.map(n => encodeURIComponent(n.id)).join(',')})&select=id,note_id,status,summary,origin,project_id,organization_id,meeting_id,document_id,bundle_id,project:app_spaces(name),organization:app_suborganizations(name),meeting:app_meetings!app_record_links_meeting_id_fkey(title,series_name),document:app_documents(title,category),bundle:app_reference_bundles(name)&order=id.asc`, rt);
   const notes = await pages(`/rest/v1/app_notes?${scope}&kind=eq.${kind}&select=${fields}&order=${order}`, rt, {key: `notes:${kind}`,
-    onPage: (rows, page) => { groups[page] = linksOf(rows); groups[page].catch(() => {}); }});
+    onPage: (rows, page) => { groups[page] = linksOf(rows.map(n => n.id), rt); groups[page].catch(() => {}); }});
   const links = (await Promise.all(groups)).flat();
   return {notes, links};
 }
@@ -180,7 +181,7 @@ export async function saveNoteDay(id, {day, version}, rt = window.KPTURuntime, n
 // ED③ 노트: doc = the new editor's saved form ({v:'ed1', doc}; null = a note written before it, shown the old way).
 // V90-TG1: tags = 노트 태그 칸(app_notes.tags, migration 20261208210000 — 이 화면은 그 칸이 운영에 적용된 뒤에만 배포한다).
 // NTP: props = 노트 속성 값(app_notes.props, migration 20261211080000 — 이 화면은 그 칸이 운영에 적용된 뒤에만 배포한다).
-const NOTE_FIELDS = 'id,title,raw_text,occurred_at,created_at,updated_at,archived_at,ai_export_allowed,attachments,metadata,doc,tags,props';
+const NOTE_FIELDS = NOTE_LIST_BASE + ',raw_text,doc'; // 목록 칸(view-first-reads.mjs 한 곳) + 글
 // NOTE-하위노트: 상위 노트 칸(app_notes.parent_note_id, migration 20261203120000)이 서버에 아직 없으면 지금 칸들로만 읽고(parentColumn=false)
 // 하위 노트 기능만 '준비 중'으로 둔다(메뉴 항목 없음). 칸이 있으면 모든 노트 읽기·저장 답에 같이 받아, 저장 뒤에도 하위 노트가 최상위로 튀지 않는다.
 let parentColumn = null;
@@ -193,16 +194,36 @@ export const noteParentReady = () => parentColumn === true;
 const noteFields = () => (parentColumn ? NOTE_FIELDS + ',parent_note_id' + (recordColumn ? RECORD_FIELDS : '') : NOTE_FIELDS);
 const missingParentColumn = error => /42703|PGRST204|parent_note_id|record_kind|record_ref|column .* does not exist/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`)
   && !/404|PGRST205|42P01/.test(`${error?.status || ''} ${error?.code || ''}`);
-export async function readNoteDocs(rt = window.KPTURuntime) {
+// NFT1(요청 4855번): 노트 목록은 글(raw_text)·서식(doc)을 뺀 가벼운 줄로 한 번에 읽는다(폴더 나무·개수·날짜·고정·태그·잠금 판정에 필요한 칸은 모두 있다).
+// 글은 readNoteBodies가 id로 따로 받는다(화면 쪽 순서·합치기 규칙은 note-bodies.mjs 한 곳). 전에는 노트 전체 글을 100개씩 다 받은 뒤에야 폴더가 보였다.
+// 칸이 아직 없는 서버면(위 parentColumn·recordColumn) 그 칸을 빼고 다시 읽는다.
+export async function readNoteList(rt = window.KPTURuntime) {
+  const read = fields => readPages(offset => rt.api(noteListPath(workspace(rt), offset, fields)), {size: NOTE_LIST_PAGE, key: 'notes:list', lanes: NOTE_LIST_LANES});
   if (parentColumn !== false && recordColumn !== false) {
-    try { const got = await readKind('note', NOTE_FIELDS + ',parent_note_id' + RECORD_FIELDS, 'updated_at.desc,id.desc', rt); parentColumn = true; recordColumn = true; return got; }
+    try { const got = await read(NOTE_LIST_FIELDS); parentColumn = true; recordColumn = true; return got; }
     catch (error) { if (!missingParentColumn(error)) throw error; recordColumn = false; }
   }
   if (parentColumn !== false) {
-    try { const got = await readKind('note', NOTE_FIELDS + ',parent_note_id', 'updated_at.desc,id.desc', rt); parentColumn = true; return got; }
+    try { const got = await read(NOTE_LIST_BASE + ',parent_note_id'); parentColumn = true; return got; }
     catch (error) { if (!missingParentColumn(error)) throw error; parentColumn = false; }
   }
-  return readKind('note', NOTE_FIELDS, 'updated_at.desc,id.desc', rt);
+  return read(NOTE_LIST_BASE);
+}
+const inIds = ids => `in.(${ids.map(encodeURIComponent).join(',')})`;
+const rowsByIds = async (ids, fields, rt) => {
+  if (!ids.length) return [];
+  const rows = await rt.api(`/rest/v1/app_notes?workspace_id=eq.${workspace(rt)}&kind=eq.note&id=${inIds(ids)}&select=${fields}`, {singleFlight:false});
+  if (!Array.isArray(rows)) throw new Error('노트를 확인하지 못했어요.');
+  return rows;
+};
+// 노트 글 묶음(한 번에 100개까지 — 부르는 쪽이 나눔). 판(updated_at)을 함께 받아, 화면이 가진 줄과 같은 판일 때만 합친다.
+export const readNoteBodies = (ids, rt = window.KPTURuntime) => rowsByIds(ids, 'id,updated_at,raw_text,doc', rt);
+// 그사이 다른 곳에서 바뀐 노트는 줄 전체를 다시 읽는다.
+export const readNoteRows = (ids, rt = window.KPTURuntime) => rowsByIds(ids, noteFields(), rt);
+// 노트들의 연결(사업·조직·회의·자료) — 100개씩.
+export async function readNoteLinks(ids, rt = window.KPTURuntime) {
+  const groups = []; for (let at = 0; at < ids.length; at += PAGE_SIZE) groups.push(ids.slice(at, at + PAGE_SIZE));
+  return (await eachLane(groups, group => linksOf(group, rt))).flat();
 }
 // LIFE-L2(요청 4634): 폴더 나무 하나의 노트만(생활 › 옷장). 같은 owner-RLS 읽기. names = 폴더 id 없이 이름만 적힌 옛 노트를 위한 맨 위 폴더 이름
 // (어느 폴더 것인지는 부르는 쪽이 note-tree.mjs noteFolderId로 다시 가른다).

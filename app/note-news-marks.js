@@ -73,6 +73,8 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
     else if (sv.status === 'rejected' || sv.value === null) savedFailed = !saved;
     onChange();
   }
+  // NFT1(요청 4855번): '저장한 글' 줄이 있는지(운영자 기능)만 먼저 — 나무를 처음 그리기 전에 안다. 수는 load()가 온 뒤 그 줄 제자리에.
+  const known = async () => { const features = await myFeaturesOrNull().catch(() => null); newsOn = marksNewsOn(features); };
   async function reloadSaved() {
     const my = ++seq;
     if (!newsOn) { if (my === seq) onChange(); return; }
@@ -221,6 +223,6 @@ export function createNoteNewsMarks({head, box, onChange = () => {}, openNote = 
     itemOf: el => { const [type, id] = String(el.dataset.nwKey || '').split(':'); return (type === 'outside' || type === 'news') && id ? {type, id} : null; },
     canDelete: item => item.type === 'news' && canDeleteNews(arts.get(item.id)),
     changed: (item, k, on) => { if ((k === 'release' || (k === 'delete' && on)) && saved) saved = saved.filter(e => !(e.link?.type === item.type && e.link?.id === item.id)); onChange(); void reloadSaved(); }});
-  return {load, paint, navHtml, hits, clear, hlGroups, keepGroup, reset: () => { seq++; off = true; newsOn = true; saved = null; savedFailed = false; hlFailed = false; kind = 'all'; arts = new Map(); clear(); }};
+  return {load, known, paint, navHtml, hits, clear, hlGroups, keepGroup, reset: () => { seq++; off = true; newsOn = true; saved = null; savedFailed = false; hlFailed = false; kind = 'all'; arts = new Map(); clear(); }};
 }
 export {NEWS_HL, NEWS_SAVED, isNewsAt};

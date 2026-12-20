@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {readFolderNotes, readBasket} from '../app/basket-data.js';
+import {readFolderNotes, readBasket, readNoteList} from '../app/basket-data.js';
 import {readNoteFolders} from '../app/note-folders-data.js';
 import {viewFirstReadPaths} from '../app/view-first-reads.mjs';
 
@@ -59,7 +59,10 @@ test('the early read is exactly the first address the folder read asks for', asy
   const asked = [];
   await readNoteFolders({context, api: async path => { asked.push(path); return []; }});
   for (const view of ['plants', 'wardrobe']) assert.deepEqual(viewFirstReadPaths('?view=' + view, WS), asked);
-  for (const s of ['', '?view=home', '?view=diary', '?view=photos', '?view=habits']) assert.deepEqual(viewFirstReadPaths(s, WS), [], s);
+  // NFT1(요청 4855번): 노트로 시작하면 폴더 목록과 글 없는 노트 줄 두 쪽 — readNoteList가 처음 묻는 주소 그대로.
+  const listed = []; await readNoteList({context, api: async path => { listed.push(path); return []; }});
+  assert.equal(listed.length, 2); assert.deepEqual(viewFirstReadPaths('?view=basket&pane=note', WS), [...asked, ...listed]);
+  for (const s of ['?view=basket', '', '?view=home', '?view=diary', '?view=photos', '?view=habits']) assert.deepEqual(viewFirstReadPaths(s, WS), [], s);
   for (const id of ['', null, undefined, 'x&select=*']) assert.deepEqual(viewFirstReadPaths('?view=plants', id), []);
 });
 

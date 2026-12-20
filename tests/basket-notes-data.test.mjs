@@ -1,19 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readNoteDocs, createNoteDoc, saveNoteDoc, saveNoteTags, validateNoteTags, moveToNote, moveToBasket, validateNoteTitle, validateNoteBody, suggestNoteTitle, setNoteSource, saveImportedNote } from '../app/basket-data.js';
+import { readNoteList, readNoteBodies, readNoteLinks, createNoteDoc, saveNoteDoc, saveNoteTags, validateNoteTags, moveToNote, moveToBasket, validateNoteTitle, validateNoteBody, suggestNoteTitle, setNoteSource, saveImportedNote } from '../app/basket-data.js';
 
 // MEMO-노트 PR 3: notes reuse the owner-RLS app_notes REST path; every write carries the kind it expects.
 const runtime = api => ({context:{read:()=>({workspace:{id:'w'}, user:{id:'u'}})}, api});
 const q = path => new URL(path, 'http://x').searchParams;
 
-test('note list reads kind=note newest change first, with its links', async () => {
+test('note list reads kind=note newest change first without the letters (NFT1)', async () => {
   const calls = [];
-  const result = await readNoteDocs(runtime(async path => { calls.push(path); return path.includes('app_record_links') ? [{note_id:'n', status:'confirmed'}] : Number(q(path).get('offset')) ? [] : [{id:'n', title:'노트'}]; }));
-  assert.deepEqual(result, {notes:[{id:'n', title:'노트'}], links:[{note_id:'n', status:'confirmed'}]});
+  const rows = await readNoteList(runtime(async path => { calls.push(path); return Number(q(path).get('offset')) ? [] : [{id:'n', title:'노트'}]; }));
+  assert.deepEqual(rows, [{id:'n', title:'노트'}]);
   assert.equal(q(calls[0]).get('kind'), 'eq.note'); assert.equal(q(calls[0]).get('order'), 'updated_at.desc,id.desc');
   assert.match(q(calls[0]).get('select'), /(^|,)title(,|$)/);
   assert.match(q(calls[0]).get('select'), /(^|,)tags(,|$)/, 'V90-TG1: 태그 칸도 함께 읽는다');
+  for (const path of calls) assert.doesNotMatch(q(path).get('select'), /(^|,)(raw_text|doc)(,|$)/, '글은 목록에서 읽지 않는다');
+});
+test('note letters are read by id with their version, links by note id', async () => {
+  const calls = [], rt = runtime(async path => { calls.push(path); return path.includes('app_record_links') ? [{note_id:'n', status:'confirmed'}] : [{id:'n', updated_at:'1', raw_text:'글', doc:null}]; });
+  assert.equal((await readNoteBodies(['n'], rt))[0].raw_text, '글');
+  assert.equal(q(calls[0]).get('id'), 'in.(n)'); assert.equal(q(calls[0]).get('kind'), 'eq.note'); assert.equal(q(calls[0]).get('select'), 'id,updated_at,raw_text,doc');
+  assert.deepEqual(await readNoteLinks(['n'], rt), [{note_id:'n', status:'confirmed'}]);
   assert.equal(q(calls[1]).get('note_id'), 'in.(n)');
+  assert.deepEqual(await readNoteBodies([], rt), []); assert.equal(calls.length, 2);
 });
 
 // V90-TG1(#3777): 태그만 바꾸는 저장 — 태그 칸과 판(updated_at)만 보내고 본문·제목은 보내지 않는다. 읽은 판이 아니면 거절(note_changed).

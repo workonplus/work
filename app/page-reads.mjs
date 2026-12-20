@@ -6,10 +6,11 @@ export const LANES = 8;
 const known = new Map();
 // 줄 목록이 아닌 답(빈 답 등)을 빈 쪽으로 보는 읽기(자료실)용.
 export const listOf = rows => Array.isArray(rows) ? rows : [];
+// lanes: 첫 물음에 함께 물을 쪽 수(가벼운 줄을 큰 쪽으로 읽는 목록 — 기본 1).
 // read(offset) → 그 쪽의 줄들. onPage(rows, 쪽 번호): 쪽이 오는 대로(차례는 보장하지 않음) — 그 쪽 줄에 딸린 것을 곧바로 이어 묻는 데 쓴다.
-export async function readPages(read, {size, key = '', max = Infinity, onPage = null} = {}) {
+export async function readPages(read, {size, key = '', max = Infinity, onPage = null, lanes: first = 1} = {}) {
   const out = [];
-  let lanes = Math.max(1, Math.min(LANES, (key && known.get(key)) || 1));
+  let lanes = Math.max(1, Math.min(LANES, Math.max(first, (key && known.get(key)) || 1)));
   for (let page = 0;;) {
     const got = await Promise.all(Array.from({length: lanes}, async (_, i) => {
       const rows = await read((page + i) * size);
