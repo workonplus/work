@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { photoPlant, ANDROID, cell, viewer, sheet, notice, openPickFromViewer } from './helpers/photo-plant-server.mjs';
-import { U } from './helpers/wardrobe-server.mjs';
+import { photoPlant, garden2, plants2, ANDROID, cell, viewer, sheet, notice, openPickFromViewer } from './helpers/photo-plant-server.mjs';
+import { note, U } from './helpers/wardrobe-server.mjs';
 import { holdCell } from './helpers/photo-hold.mjs';
 
 // PLANTPICK(요청 #4187, 사용자 2026-12-20): 사진을 보다가 [식물에 넣기] — 크게 보기 한 장·고른 여러 장, 이미 있는 사진, 새 식물, 되돌리기, 뒤로가기(판만 닫힘), 세 출처, 정보 칸 '식물' 줄.
@@ -171,4 +171,14 @@ test('식물이 하나도 없으면 빈 판에서 새 식물로 시작(식물 �
   await expect(sheet(page)).toContainText('아직 식물이 없어요');
   await sheet(page).locator('[data-pp-new]').click(); await sheet(page).locator('[data-pp-name]').fill('가상 허브'); await sheet(page).locator('[data-pp-group="0"]').click(); await sheet(page).locator('[data-pp-make]').click();
   await expect(notice(page)).toContainText('가상 허브에 넣었어요'); expect(srv.s.folders).toHaveLength(1); expect(srv.errors).toEqual([]);
+});
+
+test('지난 식물(PLANTPAST): 맨 아래 접힌 묶음, 내 식물 수에는 없고 펼치거나 찾으면 사유·날짜와 함께 나와 그대로 넣을 수 있음', async ({ page }) => {
+  const R = 'p_past0001', D = 'p_past0002', folders = garden2(); folders[0].props_def = [...folders[0].props_def, { id: R, name: '보낸 사유', type: 'select', options: [{ id: 'o_past0002', name: '나눔', color: 3 }] }, { id: D, name: '보낸 날', type: 'date' }];
+  const srv = await photoPlant(page, { width: 412, height: 860, folders, notes: [...plants2(), note(U(207), '가상 율마', U(1), { props: { [R]: 'o_past0002', [D]: '2026-05-03' } })] });
+  await openShot(page, 'O2'); await openPickFromViewer(page); const past = sheet(page).locator('[data-pp-past]');
+  await expect(sheet(page).locator('.pp-group h4')).toHaveText(['내 식물 3', '길에서 본 식물 1']); await expect(past.locator('summary')).toHaveText('지난 식물 1'); await expect(sheet(page).locator('.pp-group').last()).toHaveAttribute('data-pp-past', '');
+  await expect(pick(page, 207)).toBeHidden(); await past.locator('summary').click(); await expect(pick(page, 207)).toContainText('나눔 · 2026. 5. 3.'); await past.locator('summary').click(); await expect(pick(page, 207)).toBeHidden();
+  await sheet(page).locator('[data-pp-find]').fill('율마'); await expect(pick(page, 207)).toBeVisible(); await pick(page, 207).click();
+  await expect(notice(page)).toContainText('가상 율마에 넣었어요'); expect(srv.row(U(207)).props).toEqual({ [R]: 'o_past0002', [D]: '2026-05-03' }); expect(srv.errors).toEqual([]);
 });

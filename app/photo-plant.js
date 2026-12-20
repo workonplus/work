@@ -7,7 +7,7 @@ import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
 import {notify} from './small-notice.js';
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 import {readPlants, createPlant} from './life-plants-data.js';
-import {plantItems, plantProp, newPlantInput, MINE, SEEN, KIND} from './life-plants-model.mjs';
+import {plantItems, plantProp, newPlantInput, MINE, SEEN, KIND, PAST, pastOf, pastLine} from './life-plants-model.mjs';
 import {effectiveProps} from './note-props-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
 import {notePhotoFiles, seoulDay} from './note-timeline-model.mjs';
@@ -66,7 +66,7 @@ async function send({id, name, seen, items, rt, fileOf, copiesOf, done, leave}) 
 // ---------- 식물 고르는 판 ----------
 // opts: {items, rt, fileOf, copiesOf, done(다 들어감), leave(사진 화면을 떠나기 전 크게 보기 닫기)}
 export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, copiesOf = () => [], done = () => {}, leave = () => {}, over = false} = {}) {
-  const scope = ownerScope(rt), P = {groups: null, props: [], locked: 0, seen: null};
+  const scope = ownerScope(rt), P = {groups: null, open: false, props: [], locked: 0, seen: null};
   const groups = [MINE, SEEN].map((t, i) => `<button type="button" class="ds-seg-btn" data-pp-group="${i}" aria-pressed="false">${t}</button>`).join('');
   const html = `<div class="bottom-sheet-head lw-form-head"><b>식물에 넣기${items.length > 1 ? ` · 사진 ${items.length}장${over ? '까지' : ''}` : ''}</b><button type="button" class="icon-btn" data-pp-close aria-label="닫기">✕</button></div>`
     + '<input type="search" class="pp-find" data-pp-find placeholder="식물 찾기" aria-label="식물 찾기" autocomplete="off" enterkeyhint="search">'
@@ -94,15 +94,19 @@ export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, 
   });
   name.addEventListener('input', ready);
   find.addEventListener('input', draw);
+  list.addEventListener('click', e => { const d = e.target.closest('summary')?.parentElement; if (d && !find.value.trim()) P.open = !d.open; });
   const kindOf = n => { const p = plantProp(P.props, KIND, 'text'), v = p && n.props?.[p.id]; return typeof v === 'string' ? v : ''; };
   const pics = new Map(); // 찾는 동안 사진을 다시 받지 않는다
   function draw() {
     if (!P.groups) return;
     const shown = P.groups.map(g => ({...g, notes: findPlants(g.notes, find.value, n => `${noteLineTitle(n)} ${kindOf(n)}`)})).filter(g => g.notes.length), any = P.groups.some(g => g.notes.length);
-    list.innerHTML = (shown.length ? shown.map(g => `<section class="pp-group" aria-label="${g.name}"><h4 class="lw-sec">${g.name} ${g.notes.length}</h4><div class="lp-merge">${g.notes.map(n => {
+    // 지난 식물은 맨 아래 접힌 묶음(찾는 동안에는 맞은 것이 보이게 펼친다).
+    const wrap = (g, body) => (g.past ? `<details class="pp-group" data-pp-past${P.open || find.value.trim() ? ' open' : ''}><summary class="lw-sec">${g.name} ${g.notes.length}</summary>${body}</details>` : `<section class="pp-group" aria-label="${g.name}"><h4 class="lw-sec">${g.name} ${g.notes.length}</h4>${body}</section>`);
+    const subOf = (g, n) => (g.past ? pastLine(pastOf(n, P.props)) : kindOf(n));
+    list.innerHTML = (shown.length ? shown.map(g => wrap(g, `<div class="lp-merge">${g.notes.map(n => {
       const has = items.every(x => inPlant(n, x, copiesOf(x)));
-      return `<div class="pp-item"><button type="button" class="row-act lp-merge-row" data-pp-pick="${esc(n.id)}"><span class="lp-merge-pic pp-pic"></span><span class="lp-merge-text"><b>${esc(noteLineTitle(n))}</b>${has ? '<span>이미 있어요</span>' : kindOf(n) ? `<span>${esc(kindOf(n))}</span>` : ''}</span></button></div>`;
-    }).join('')}</div></section>`).join('') : emptyHtml(any ? '찾는 식물 없음' : '아직 식물이 없어요')) + (P.locked ? `<p class="pp-locked">잠긴 식물 ${P.locked}그루는 빠졌어요</p>` : '');
+      return `<div class="pp-item"><button type="button" class="row-act lp-merge-row" data-pp-pick="${esc(n.id)}"><span class="lp-merge-pic pp-pic"></span><span class="lp-merge-text"><b>${esc(noteLineTitle(n))}</b>${has ? '<span>이미 있어요</span>' : subOf(g, n) ? `<span>${esc(subOf(g, n))}</span>` : ''}</span></button></div>`;
+    }).join('')}</div>`)).join('') : emptyHtml(any ? '찾는 식물 없음' : '아직 식물이 없어요')) + (P.locked ? `<p class="pp-locked">잠긴 식물 ${P.locked}그루는 빠졌어요</p>` : '');
     for (const g of shown) for (const n of g.notes) {
       const file = notePhotoFiles(n)[0], slot = list.querySelector(`[data-pp-pick="${CSS.escape(n.id)}"] .pp-pic`);
       if (!file) { slot.innerHTML = markIconHtml('sprout', 'lw-ico'); continue; }
@@ -115,11 +119,11 @@ export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, 
     try {
       const [got, puts] = await Promise.all([readPlants(rt), readPhotoPuts(rt), lock.ready()]);
       if (!sheet.panel.isConnected || scope !== ownerScope(rt)) return;
-      const at = {rootId: got.root?.id, folders: got.folders, notes: got.notes, folderOf: n => noteFolderId(n, got.folders)}, of = seen => (got.root ? plantItems({...at, seen}) : []);
+      const at = {rootId: got.root?.id, folders: got.folders, notes: got.notes, folderOf: n => noteFolderId(n, got.folders)}, of = (seen, past = null) => (got.root ? plantItems({...at, seen, past}) : []);
       const open = rows => recentFirst(rows.filter(n => !lock.noteHidden(n)), puts);
       P.props = got.root ? effectiveProps(got.root.id, got.folders) : [];
       P.locked = of(null).filter(n => lock.noteHidden(n)).length;
-      P.groups = [{name: MINE, notes: open(of(false))}, {name: SEEN, notes: open(of(true))}];
+      P.groups = [{name: MINE, notes: open(of(false, false))}, {name: SEEN, notes: open(of(true))}, {name: PAST, notes: open(of(false, true)), past: true}];
       draw();
     } catch { if (sheet.panel.isConnected) list.innerHTML = failHtml({retry: 'data-pp-retry'}); }
   }

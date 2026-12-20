@@ -32,17 +32,66 @@ export const GROUP = '구분', MINE = '내 식물', SEEN = '길에서 본 식물
 export const GROUP_PROP = Object.freeze({name: GROUP, type: 'select', options: [[MINE, 3], [SEEN, 5]]});
 export const seenValue = props => { const p = plantProp(props, GROUP, 'select'), o = p?.options?.find(x => x.name === SEEN); return o ? {prop: p.id, value: o.id} : null; };
 export const isSeen = (note, props) => { const v = seenValue(props); return !!v && note?.props?.[v.prop] === v.value; };
+// 지난 식물(사용자 2026-12-20 '과거 식물로 보내고 사유를 붙이게'): 내 식물 안 보관함. 새 표 없이 노트 칸 셋(보낸 사유·보낸 날·보낸 한마디)이고, '보낸 사유' 값이 있으면 지난 식물이다.
+// 전부터 있던 '상태' 칸의 끝(done) 항목(떠나보냄)을 사람이 골라 둔 식물도 같은 뜻이라 지난 식물로 읽는다 — 값은 고치지 않는다(사유 = 그 항목 이름, 날짜 없음).
+// 앱·AI가 저절로 옮기는 길은 없다: 이 값은 [지난 식물로] 판에서 사람이 저장할 때만 쓴다.
+export const PAST = '지난 식물', REASON = '보낸 사유', PAST_DAY = '보낸 날', PAST_MEMO = '보낸 한마디', REASON_MAX = 20;
+export const PAST_PROPS = Object.freeze([{name: REASON, type: 'select', options: [['당근', 6], ['나눔', 3], ['떠나보냄', 8]]}, {name: PAST_DAY, type: 'date'}, {name: PAST_MEMO, type: 'text'}]);
+const reasonProp = props => plantProp(props, REASON, 'select');
+export const goneState = (props, value) => { const p = plantProp(props, STATE, 'status'), o = p && value ? optionOf(p, value) : null; return o?.group === 'done' ? o : null; };
+// 지난 식물이면 {reason, day, memo}, 아니면 null. 길에서 본 식물은 보관함과 별개다.
+export function pastOf(note, props) {
+  if (isSeen(note, props)) return null;
+  const val = (name, type) => { const p = plantProp(props, name, type), v = p && note?.props?.[p.id]; return typeof v === 'string' ? v : ''; };
+  const reason = val(REASON, 'select');
+  if (reason) return {reason: optionOf(reasonProp(props), reason)?.name || '', day: val(PAST_DAY, 'date'), memo: val(PAST_MEMO, 'text')};
+  const gone = goneState(props, val(STATE, 'status'));
+  return gone ? {reason: gone.name, day: '', memo: ''} : null;
+}
+export const isPast = (note, props) => !!pastOf(note, props);
+// 카드 한 줄 '나눔 · 2026. 5. 3.'과 함께한 기간 '1년 3개월 함께함'(들인 날~보낸 날, 둘 중 하나가 없거나 차례가 뒤집혔으면 '').
+export const pastLine = past => [past?.reason, past?.day ? dayHead(past.day).replace(/ \(.\)$/, '') : ''].filter(Boolean).join(' · ');
+export function togetherText(note, props) {
+  const past = pastOf(note, props), p = plantProp(props, STARTED, 'date'), start = p ? note?.props?.[p.id] : '', age = past?.day && start ? ageText(start, past.day) : '';
+  return age ? `${age === '오늘' ? '하루' : age} 함께함` : '';
+}
+// 고를 사유 이름들(칸이 아직 없으면 기본 셋)과 사유별 거르기 칩(전체 n · 사유 n — 쓰인 사유만, 칸 차례).
+export const reasonNames = props => (reasonProp(props)?.options?.map(o => o.name) || PAST_PROPS[0].options.map(([name]) => name));
+export function reasonChips(notes, props) {
+  const count = new Map(); for (const n of notes) { const r = pastOf(n, props)?.reason; if (r) count.set(r, (count.get(r) || 0) + 1); }
+  const order = [...new Set([...reasonNames(props).filter(name => count.has(name)), ...count.keys()])];
+  return [{name: null, label: '전체', count: notes.length}, ...order.map(name => ({name, label: name, count: count.get(name)}))];
+}
+// 저장할 칸 값. 보내기: 사유·날짜·한마디만 쓰고 상태는 그대로 둔다. 다시 기르기: 지난 식물로 만드는 값(사유, 상태가 끝 항목이면 그 값)만 비운다 — 보낸 날·한마디는 남는다.
+export function pastPatch(props, {reason, day, memo}) {
+  const r = reasonProp(props), o = r?.options?.find(x => x.name === reason), d = plantProp(props, PAST_DAY, 'date'), m = plantProp(props, PAST_MEMO, 'text');
+  if (!o || !d || !m) return null;
+  return {[r.id]: o.id, [d.id]: day, [m.id]: memo || null};
+}
+export function backPatch(note, props) {
+  const r = reasonProp(props), s = plantProp(props, STATE, 'status'), out = {};
+  if (r) out[r.id] = null;
+  if (s && goneState(props, note?.props?.[s.id])) out[s.id] = null;
+  return out;
+}
+const oneLine = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+export function reasonName(v) { const name = oneLine(v); if (!name) throw new Error('사유를 선택하거나 적어 주세요.'); if ([...name].length > REASON_MAX) throw new Error(`사유는 ${REASON_MAX}자까지예요.`); return name; }
+export function pastInput({reason, day, memo}, today) {
+  const d = String(day || ''), real = /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+  const name = reasonName(reason); if (!real || d > today) throw new Error('보낸 날을 확인해 주세요.');
+  return {reason: name, day: d, memo: oneLine(memo)};
+}
 // 길에서 본 쪽 카드 한 줄: '사진 5장 · 2026. 8. 2.'(마지막으로 본 날).
 export const seenLine = (photos, day) => [photos ? `사진 ${photos}장` : '', day ? dayHead(day).replace(/ \(.\)$/, '') : ''].filter(Boolean).join(' · ');
 export const placeOf = (note, props) => { const p = plantProp(props, PLACE, 'select'); return p ? optionOf(p, note?.props?.[p.id]) : null; };
-export function plantItems({rootId, folders = [], notes = [], folderOf, place = null, seen = null}) {
+export function plantItems({rootId, folders = [], notes = [], folderOf, place = null, seen = null, past = null}) {
   const tree = treeIds(rootId, folders), props = effectiveProps(rootId, folders);
-  const rows = notes.filter(n => !n.parent_note_id && tree.has(folderOf(n)) && (seen === null || isSeen(n, props) === seen));
+  const rows = notes.filter(n => !n.parent_note_id && tree.has(folderOf(n)) && (seen === null || isSeen(n, props) === seen) && (past === null || isPast(n, props) === past));
   return place ? rows.filter(n => placeOf(n, props)?.id === place) : rows;
 }
 // 장소 칩 한 줄: 전체 n · 장소 n(그루가 있는 장소만, 장소 칸 차례).
-export function placeChips({rootId, folders = [], notes = [], folderOf, seen = null}) {
-  const props = effectiveProps(rootId, folders), all = plantItems({rootId, folders, notes, folderOf, seen});
+export function placeChips({rootId, folders = [], notes = [], folderOf, seen = null, past = null}) {
+  const props = effectiveProps(rootId, folders), all = plantItems({rootId, folders, notes, folderOf, seen, past});
   const prop = plantProp(props, PLACE, 'select'), count = new Map();
   for (const n of all) { const o = prop && optionOf(prop, n.props?.[prop.id]); if (o) count.set(o.id, (count.get(o.id) || 0) + 1); }
   const chips = (prop?.options || []).filter(o => count.has(o.id)).map(o => ({id: o.id, name: o.name, count: count.get(o.id)}));
