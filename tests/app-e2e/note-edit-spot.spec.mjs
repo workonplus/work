@@ -7,10 +7,12 @@ import { routeMemos } from './helpers/memo-server.mjs';
 // 취소 = 읽던 자리 그대로, 저장 = 마지막에 고치던 자리. 글은 지어낸 것.
 test.use({ hasTouch: true });
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
-const IDS = { doc: 'f2000000-0000-4000-8000-000000000001', plain: 'f2000000-0000-4000-8000-000000000002', markdown: 'f2000000-0000-4000-8000-000000000003' };
+const IDS = { doc: 'f2000000-0000-4000-8000-000000000001', plain: 'f2000000-0000-4000-8000-000000000002', markdown: 'f2000000-0000-4000-8000-000000000003', photo: 'f2000000-0000-4000-8000-000000000004' };
 const line = i => `가상 문단 ${i + 1}. ${'바다와 산을 걸은 이야기를 적는다. '.repeat(1 + i % 4).trim()}`;
 const LINES = Array.from({ length: 220 }, (_, i) => line(i)), raw = LINES.join('\n');
 const DOC = { v: 'ed1', doc: { type: 'doc', content: LINES.map(text => ({ type: 'paragraph', content: [{ type: 'text', text }] })) } };
+const PHOTOS = ['photo_1', 'photo_2', 'photo_3'], SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#9ab"/></svg>';
+const PHOTO_DOC = { v: 'ed1', doc: { type: 'doc', content: [...PHOTOS.map(id => ({ type: 'image', attrs: { src: 'drive:' + id, alt: '' } })), ...DOC.doc.content] } };
 async function fixture(page, width) {
   await page.setViewportSize({ width, height: width > 900 ? 800 : 900 });
   const errors = [], saves = []; page.on('pageerror', e => errors.push(e.message));
@@ -18,7 +20,9 @@ async function fixture(page, width) {
   const at = '2026-10-16T01:00:00Z';
   const row = (id, title, more) => ({ id, workspace_id: 'w', kind: 'note', title, raw_text: raw, occurred_at: at, created_at: at, updated_at: at, archived_at: null, ai_export_allowed: true, attachments: [], metadata: {}, tags: [], ...more });
   const notes = [row(IDS.doc, '서식 가상 노트', { doc: DOC }), row(IDS.plain, '글자 가상 노트', { metadata: { markdown: false } }),
-    row(IDS.markdown, '마크다운 가상 노트', { raw_text: LINES.map((t, i) => (i % 10 ? t : `## ${t}`)).join('\n\n'), metadata: { markdown: true } })];
+    row(IDS.markdown, '마크다운 가상 노트', { raw_text: LINES.map((t, i) => (i % 10 ? t : `## ${t}`)).join('\n\n'), metadata: { markdown: true } }),
+    row(IDS.photo, '사진 가상 노트', { doc: PHOTO_DOC, attachments: PHOTOS.map(id => ({ drive_file_id: id, file_name: id + '.svg', mime_type: 'image/svg+xml', size_bytes: SVG.length })) })];
+  await page.route(SB + '/functions/v1/basket-files**', async r => { await new Promise(x => setTimeout(x, 150)); return r.fulfill({ contentType: 'image/svg+xml', body: SVG }); }); // 사진은 늘 글보다 늦게 온다
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes', r => {
     const q = new URL(r.request().url()).searchParams, found = notes.filter(x => (!q.get('kind') || 'eq.' + x.kind === q.get('kind')) && (!q.get('id') || 'eq.' + x.id === q.get('id')));
     if (r.request().method() === 'PATCH') { const body = r.request().postDataJSON(); saves.push(body); Object.assign(found[0], body, { updated_at: '2026-10-16T02:00:00Z' }); return r.fulfill({ json: [found[0]] }); }
@@ -93,6 +97,18 @@ for (const width of [412, 720, 1280]) {
     expect(errors).toEqual([]);
   });
 }
+
+for (const width of [412, 1280]) test(`NRS1 위에 사진이 있는 노트: 사진이 늦게 와도 읽던 문단 그대로 (${width})`, async ({ page }) => {
+  const { errors } = await fixture(page, width);
+  await openNote(page, IDS.photo);
+  await expect.poll(() => page.locator(`${READ} img`).evaluateAll(all => all.filter(i => i.naturalWidth).length)).toBe(3);
+  await scrollToPara(page, 120, 320); const was = await topOf(page, READ, 120);
+  await edit(page); await page.waitForTimeout(600);
+  expect(Math.abs(await topOf(page, EDIT, 120) - was)).toBeLessThan(80);
+  await page.locator('[data-note-cancel]').click(); await back(page); await page.waitForTimeout(600);
+  expect(Math.abs(await topOf(page, READ, 120) - was)).toBeLessThanOrEqual(3);
+  expect(errors).toEqual([]);
+});
 
 test('NRS1 글 첫머리에서 [수정]은 지금처럼 제목에서 시작, 저장 자리 바뀜 없음 (412)', async ({ page }) => {
   await fixture(page, 412); await openNote(page, IDS.doc);
