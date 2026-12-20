@@ -5,6 +5,7 @@ import { inputLineHtml, inputLineSaveHtml, bindInputLine, syncInputLine } from '
 import { createUploadBatch, mountBasketPicker } from './basket-upload.js';
 import { dayKey } from './home-read-model.js';
 import { newTaskDue } from './task-due.mjs';
+import { whenInText } from './when-in-text.mjs';
 // PERF-첫로딩 ③(S61-32): 클립 자리 답·개수 한도만 작은 task-files-ready.js에서 받는다. 파일 보내기(task-files.js sendTaskFilesBehind)는 그 큰 사슬을
 // 첫 화면 전에 받지 않도록 [할 일]에서 클립이 보일 때 미리 받기 시작하고, 저장 때 그 받기를 기다린다(taskFilesModule).
 import { taskFilesKnown, onTaskFilesReady, MAX_TASK_FILES } from './task-files-ready.js';
@@ -145,10 +146,9 @@ export function mountQuick({root, refreshTasks=()=>{}, taskOnly=false, view="tas
       const title=input.value.trim();
       try{
         await window.KPTUDeferredFeatures?.loadView?.('calendar');
-        const open=document.querySelector('#newEventBtn');if(!open)throw new Error('missing');
-        open.click();
+        if(!window.KPTUEventCreate?.open)throw new Error('missing');window.KPTUEventCreate.open({title,when:whenInText([title])}); // 요청 4814: 글 속 날짜로 처음부터
         document.querySelector('#eventModal [data-event-mode="task"]')?.click();
-        const field=document.querySelector('#eventTitle');if(field){field.value=title;field.dispatchEvent(new Event('input',{bubbles:true}));}
+        document.querySelector('#eventTitle')?.dispatchEvent(new Event('input',{bubbles:true}));
         detailTitle=title||null;
       }catch(e){status.textContent='상세 설정 창을 열지 못했어요. 잠시 뒤 다시 눌러 주세요.';}
     };

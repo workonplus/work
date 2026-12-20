@@ -33,7 +33,7 @@ export const HIDE_LABEL = '숨기기', SAVE_LABEL = '저장', EDIT_LABEL = '수�
 //   줄 밀기·마우스 단추·⋯·우클릭은 하는 일 이름이라 그대로 [삭제].
 export const SAVED_LABEL = '저장됨 ✓', SAVED_ARIA = '저장됨 — 누르면 저장한 글에서 삭제';
 export const SAVED_TEXT = '저장한 글에 넣었어요', RELEASED_TEXT = '저장한 글에서 삭제했어요';
-export const UNDO_MS = 5000; // 보관 빼기·삭제 되돌리기 알림은 5초(명진 11/19)
+export const UNDO_MS = 5000; // 여럿 저장·숨기기 되돌리기 알림은 5초(11/19 결정). 삭제 알림 5초는 공용(deleted, small-notice.js)
 
 // UI-바로반영(요청 이슈 3885, 사용자 2026-12-09 "화면에서는 빠릿하게 보여주고 실제 처리는 백그라운드에서"): 저장·숨기기·저장 빼기·삭제는
 //   누르는 즉시 changed(화면 최종 모양)와 '…했어요 [되돌리기]' 알림을 띄우고, 서버 쓰기(now-marks.js)는 quick-act.js 대기 줄로 뒤에서 보낸다.
@@ -50,7 +50,7 @@ export function dropSaved(item, {changed = () => {}, saved = false, text = RELEA
   const ref = {prev: null};
   const done = act(item, {apply: () => (saved ? changed(item, 'release', true) : changed(item, 'save', false)), revert: () => changed(item, 'save', true),
     send: async opt => { ref.prev = await unstar(item, opt); sendSignal(item, 'unstar'); }});
-  notify(text, {label, ms: UNDO_MS, undo: () => { restoreSaved(item, ref, changed); }});
+  notify(text, {deleted: true, label, undo: () => { restoreSaved(item, ref, changed); }});
   return {done};
 }
 // 저장 빼기 되돌리기: 앞 쓰기에서 읽어 둔 원래 보관 시각·폴더로(같은 줄 — 앞 쓰기가 끝난 뒤에 보내므로 ref.prev가 채워져 있다).
@@ -66,7 +66,7 @@ export function dropSavedMany(items, {changed = () => {}, text = n => `${n}개 $
       send: async opt => { ref.prev = await unstar(item, opt); sendSignal(item, 'unstar'); }});
     return {item, ref};
   });
-  if (done.length) notify(text(done.length), {label, ms: UNDO_MS, undo: () => { for (const {item, ref} of done) restoreSaved(item, ref, changed); }});
+  if (done.length) notify(text(done.length), {deleted: true, label, undo: () => { for (const {item, ref} of done) restoreSaved(item, ref, changed); }});
   return done.length;
 }
 // 내가 넣은 기사 [삭제] — 줄 단추·⋯·우클릭·밀기와 상세 [삭제]가 같이 부른다. 공용 기사 행은 지우지 않는다(now-marks.js removeMine).
@@ -74,7 +74,7 @@ export function deleteMine(item, {changed = () => {}} = {}) {
   const ref = {prev: null};
   const done = act(item, {apply: () => changed(item, 'delete', true), revert: () => changed(item, 'delete', false),
     send: async opt => { ref.prev = await removeMine(item, opt); if (ref.prev?.starred_at) sendSignal(item, 'unstar'); }});
-  notify('삭제했어요', {label: '기사 삭제', ms: UNDO_MS, undo: () => {
+  notify('삭제했어요', {deleted: true, label: '기사 삭제', undo: () => {
     act(item, {apply: () => changed(item, 'delete', false), revert: () => changed(item, 'delete', true),
       send: async opt => { await restoreMine(item, ref.prev, opt); if (ref.prev?.starred_at) sendSignal(item, 'star'); }});
   }});

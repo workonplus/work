@@ -118,7 +118,7 @@ const KNOWN = {
   // PLANTPICK(요청 4187): 사진 화면의 [식물에 넣기] 판(photo-plant.js, 부품)이 식물 판 모양을 같이 쓴다. 아래는 제 화면 목록에 life.css가 있는 생활 화면들.
   'life.css': {
     'life-plants.js': {routes: ['plants']}, 'life-wardrobe.js': {routes: ['wardrobe']}, 'life-wardrobe-flat.js': {routes: ['wardrobe']},
-    'life-wardrobe-outfit.js': {routes: ['wardrobe']}, 'life-wardrobe-sheet.js': {routes: ['wardrobe']},
+    'life-wardrobe-outfit.js': {routes: ['wardrobe']}, 'life-wardrobe-sheet.js': {routes: ['wardrobe']}, 'life-wardrobe-hand.js': {routes: ['wardrobe']}, 'life-wardrobe-tip.js': {routes: ['wardrobe']},
   },
   'diary.css': {
     'diary-context.js': {routes: ['diary']}, 'diary-list.js': {routes: ['diary']}, 'od-settings.js': {routes: ['diary', 'photos']},

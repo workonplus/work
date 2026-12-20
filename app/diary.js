@@ -84,7 +84,7 @@ const odSettings = createOdSettings({rt, layerName:'diary-od', hint:'하위 폴�
 let odFault = false, odShowChosen = null;
 const odShowOn = () => odShowChosen ?? (viewPrefs.get('diary_onedrive') !== false);
 const odShown = () => (odShowOn() ? odMonth : null);
-const odSyncState = {run:0, active:false, count:null, done:false, timer:0, wake:null};
+const odSyncState = {run:0, active:false, count:null, more:false, done:false, timer:0, wake:null};
 let starSet = new Set(), starsState = 'loading', shown = [];
 const starBusy = new Set();
 const isStarred = item => starSet.has(starKey(item.source, item.key));
@@ -597,7 +597,7 @@ async function loadOd(run, key, force = false) {
 function renderOdPanel() {
   paintOdLink(odLinkBtn, od, odFault);
   const keepScroll = odPanel.querySelector('.diary-od-tree')?.scrollTop || 0;
-  const syncing = od.connected && od.folder && odSyncState.active ? `<p class="diary-od-sync" role="status" data-od-sync aria-label="사진 목록 받기">${waitInlineHtml()}${odSyncState.count === null ? '' : ` ${odSyncState.count}장`}</p>` : '';
+  const syncing = od.connected && od.folder && odSyncState.active && odSyncState.more ? `<p class="diary-od-sync" role="status" data-od-sync aria-label="사진 목록 받기">${waitInlineHtml()}${odSyncState.count === null ? '' : ` ${odSyncState.count}장`}</p>` : '';
   const truncated = od.connected && od.folder && odMonth?.truncated && odShowOn() ? '<p class="diary-od-sync">이 달 사진은 일부만 읽었어요.</p>' : '';
   const modal = odSettings.html();
   // 연결 표시는 아이콘이 맡고, 이 칸은 받는 중·안내·설정 창이 있을 때만 보인다(일기 쓰기 중에는 숨김).
@@ -637,9 +637,8 @@ const odSleep = ms => new Promise(resolve => { odSyncState.wake = resolve; odSyn
 async function startOdSync() {
   if (!od.connected || !od.folder || odSyncState.active || odSyncState.done) return;
   const my = ++odSyncState.run;
-  odSyncState.active = true; odSyncState.count = null;
+  odSyncState.active = true; odSyncState.count = null; odSyncState.more = false;
   let saw = false;
-  renderOdPanel();
   try {
     for (;;) {
       let step;
@@ -647,13 +646,14 @@ async function startOdSync() {
         if (odSyncState.run !== my) return;
         const wait = odSyncDelay(error);
         if (wait === null) { odMessage = odErrorText(error); odFault = true; break; }
-        saw = true; await odSleep(wait);
+        saw = true; odSyncState.more = true; renderOdPanel(); await odSleep(wait);
         if (odSyncState.run !== my) return;
         continue;
       }
       if (odSyncState.run !== my) return;
-      if (step.more || step.indexing) saw = true;
-      try { const tree = await odFolderTree(rt); if (odSyncState.run === my) odSyncState.count = tree.top.total; } catch { /* 장수는 없어도 된다 */ }
+      // SPEEDNAV: '받는 중' 줄은 받을 것이 실제로 남았을 때만(바뀐 것 없는 보통 확인은 말없이 — 이미 그린 목록 위에 기다림을 다시 띄우지 않는다).
+      if (step.more || step.indexing) { saw = true; odSyncState.more = true; }
+      if (step.more) try { const tree = await odFolderTree(rt); if (odSyncState.run === my) odSyncState.count = tree.top.total; } catch { /* 장수는 없어도 된다 */ }
       if (odSyncState.run !== my) return;
       renderOdPanel();
       if (!step.more) { odSyncState.done = true; break; }
@@ -1357,7 +1357,7 @@ async function removePhoto(fileId, anchor) {
 }
 // UI-버튼통일 ①(2026-10-28 19:16, 08:28 지우기 방식과 같게): [일기 지우기](쓰기 창 ⋯ 안·날짜 칸)는 묻지 않고 바로 화면에서 빼고
 // 위쪽 작은 알림 '일기를 지웠어요 · [되돌리기]'(공용 offerUndoNotice, PC Ctrl+Z 포함)를 띄운다. 일기는 하루 1행이라 서버 휴지통 대상이 아니므로
-// 실제 지우기(note-delete — 사진은 Drive 휴지통)는 알림이 닫힐 때(2초, 올려 두면 멈춤·다른 알림이 뜨면 바로) 보낸다. [되돌리기]면 아무것도 보내지 않는다.
+// 실제 지우기(note-delete — 사진은 Drive 휴지통)는 알림이 닫힐 때(삭제 알림 5초, 올려 두면 멈춤·다른 알림이 뜨면 바로) 보낸다. [되돌리기]면 아무것도 보내지 않는다.
 // 알림이 떠 있는 동안 페이지를 닫으면 보내지 못해 일기는 남는다(잃는 쪽이 아니라 남는 쪽). 서버가 실패하면 그 날을 되살리고 알린다.
 let pendingDelete = null;
 const DIARY_DELETED = '하루 기록을 삭제했어요.';
@@ -1416,7 +1416,7 @@ async function removeDiary(row) {
   closeDetail(); renderMonth();
   const job = {row, owner:ownerScope(rt), done:false, undone:false};
   pendingDelete = job;
-  const box = offerUndoNotice({text:`${shortDay(day)} ${DIARY_DELETED}`, onUndo:async () => {
+  const box = offerUndoNotice({deleted:true, text:`${shortDay(day)} ${DIARY_DELETED}`, onUndo:async () => {
     if (job.done) return {status:'failed', message:'이미 삭제돼 되돌리지 못했어요.'};
     job.undone = true; clearInterval(job.watch); window.removeEventListener('pagehide', job.leave);
     if (pendingDelete === job) pendingDelete = null;

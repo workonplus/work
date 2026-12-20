@@ -93,7 +93,7 @@ export function createFeedbackPanel({place, button, aside}) {
     hidden.add(id); if (replyTo === id) { replyTo = ''; replyDraft = ''; }
     timers.set(id, setTimeout(() => void commitDelete(id), UNDO_MS));
     paint();
-    notify(TEXT.deleted, {label: '의견 삭제', undo: () => {
+    notify(TEXT.deleted, {deleted: true, label: '의견 삭제', undo: () => {
       if (!timers.has(id)) return {status: 'stale'};
       clearTimeout(timers.get(id)); timers.delete(id); hidden.delete(id); paint();
       return {status: 'restored'};

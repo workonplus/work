@@ -6,6 +6,7 @@
 //  - 자료 글자(extracted_text)는 서버(검색·AI)만 읽는다.
 // 열이 서버에 없어 읽기가 거절되면(칸이 늘어나기 전 서버) 예전처럼 select=*로 한 번 더 읽는다.
 import {storedTimeIsSet} from './meeting-when.js';
+import {readPages,listOf} from './page-reads.mjs';
 
 export const MEETING_LIST_FIELDS='id,workspace_id,title,series_name,round_no,meeting_at,activity_kind,project_id,business_area_id,business_area_none,location,attendees,next_plan,result_status,finalized_at,created_by,created_at,updated_at';
 export const DOCUMENT_LIST_FIELDS='id,workspace_id,project_id,meeting_id,organization_id,title,category,source,document_date,description,tags,drive_url,file_id,file_name,mime_type,file_size,auto_classified,classification_note,field_origin,previous_files,reclassify_needed,extraction_status,created_at,updated_at';
@@ -28,16 +29,9 @@ async function readWithFallback(api,base,fields,order){
 export const DOCUMENT_PAGE=1000;
 export async function readDocuments(api,workspaceId,{page=DOCUMENT_PAGE,max=100000}={}){
   const base='/rest/v1/app_documents?workspace_id=eq.'+workspaceId,order=DOCUMENT_ORDER+',id.asc';
-  let fields=DOCUMENT_LIST_FIELDS;const out=[];
-  for(let from=0;from<max;from+=page){
-    const tail=`&${order}&limit=${page}&offset=${from}`;
-    let rows;
-    try{rows=await api(`${base}&select=${fields}${tail}`)}
-    catch(error){if(fields==='*'||!isColumnRefused(error))throw error;fields='*';rows=await api(`${base}&select=*${tail}`)}
-    const list=Array.isArray(rows)?rows:[];out.push(...list);
-    if(list.length<page)break;
-  }
-  return out;
+  const all=fields=>readPages(async from=>listOf(await api(`${base}&select=${fields}&${order}&limit=${page}&offset=${from}`)),{size:page,max,key:'documents'});
+  try{return await all(DOCUMENT_LIST_FIELDS)}
+  catch(error){if(!isColumnRefused(error))throw error;return all('*')}
 }
 
 // 직접 고른 시각이 없는 줄(0시·초가 있는 값)만 전문이 필요하다. 그 줄의 번호만 모아 transcript_text를 더 받아 붙인다.

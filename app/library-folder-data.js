@@ -1,6 +1,7 @@
 // FOLDER-순서·색 ③-1 (S49-47): 자료실 폴더 표(app_library_folders) 읽기·색 쓰기. 자료실 화면·폴더 고르기 창이 같은 읽기를 쓴다(따로 만들지 않음).
 // color(1~8 또는 null)는 migration 20261104213000 뒤에 생기는 칸이다. 적용 전 서버는 이 칸 읽기를 400(42703)으로 거절하므로 color 없이 다시 읽는다(화면은 모든 폴더를 안 고른 폴더로 보인다).
 // 색은 표 권한을 넓히지 않고 서버 함수 app_library_folder_set_color(owner만)로만 쓴다. 기기 저장 없음.
+import {readPages, listOf} from './page-reads.mjs';
 const BASE = 'id,project_id,parent_id,name,sort_order,created_at';
 const enc = encodeURIComponent;
 const columnMissing = error => /(^|\D)400(\D|$)|42703|color/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`);
@@ -35,18 +36,10 @@ export async function createLibraryFolder(api, {workspace, project_id = null, pa
 // (Supabase max rows) 1000줄씩 이어 읽는다. 1000줄에서 잘리면 나머지 자료가 '폴더 밖'으로 보이고, 옮기기가 이미 있는 줄과 겹쳐(409) 전부 실패했다.
 export const LIB_ITEM_PAGE = 1000;
 export async function readLibraryFolderItems(api, workspaceId, {page = LIB_ITEM_PAGE, max = 200000} = {}) {
-  const out = [];
-  let order = true;
-  for (let from = 0; from < max; from += page) {
-    // FOLDSORT2: 파일 순서 값(sort_order, migration 20261215010000)도 함께. 적용 전 서버(400)는 칸 없이 처음부터 다시 읽는다.
-    let rows;
-    try { rows = await api(`/rest/v1/app_library_folder_items?workspace_id=eq.${enc(workspaceId)}&select=${order ? 'document_id,folder_id,sort_order' : 'document_id,folder_id'}&order=document_id.asc&limit=${page}&offset=${from}`); }
-    catch (error) { if (!order || !orderMissing(error)) throw error; order = false; out.length = 0; from = -page; continue; }
-    const list = Array.isArray(rows) ? rows : [];
-    out.push(...list);
-    if (list.length < page) break;
-  }
-  return out;
+  // FOLDSORT2: 파일 순서 값(sort_order, migration 20261215010000)도 함께. 적용 전 서버(400)는 칸 없이 처음부터 다시 읽는다.
+  const all = select => readPages(async from => listOf(await api(`/rest/v1/app_library_folder_items?workspace_id=eq.${enc(workspaceId)}&select=${select}&order=document_id.asc&limit=${page}&offset=${from}`)), {size: page, max, key: 'library-items'});
+  try { return await all('document_id,folder_id,sort_order'); }
+  catch (error) { if (!orderMissing(error)) throw error; return all('document_id,folder_id'); }
 }
 // ORG-기록자료폴더: 막 올린(또는 모으는) 자료 하나를 폴더 하나에 넣는다(자료 연결 표 한 줄, 소유자 RLS). 자료실 화면 putUploaded와 조직 기록 자료 폴더가 같은 쓰기.
 // 받는 폴더 트리거가 이미 연결 줄을 넣었으면(겹침 409) 그 줄을 이 폴더로 고친다. 반환: true(넣음) | false.

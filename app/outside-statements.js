@@ -237,7 +237,7 @@ async function removeMedia(ids, anchor, {name = ''} = {}) {
   const done = await setMediaOn(plan, false);
   const back = {outside: plan.outside.filter(k => done.includes('s:' + k)), news: plan.news.filter(k => done.includes('n:' + k))};
   // 표준 R2: 지운 직후 알림의 [되돌리기] = 끈 매체를 다시 켬(다시 받기).
-  if (done.length === n) notify(`매체 ${n}곳 삭제함`, {label: `매체 삭제 ${n}곳`, undo: async () => (await setMediaOn(back, true)).length === done.length});
+  if (done.length === n) notify(`매체 ${n}곳 삭제함`, {deleted: true, label: `매체 삭제 ${n}곳`, undo: async () => (await setMediaOn(back, true)).length === done.length});
   else notify(`매체 ${n}곳 중 ${done.length}곳만 삭제함 · 잠시 뒤 다시`, {error: true, record: false});
 }
 // 고른 매체 켜고 끄기 한 곳(삭제·되돌리기). 사회운동 단체는 이 화면 표(writeSource), 언론 매체는 그 칸 주인(KPTUNews.setSources). 내 작업공간 줄만.
