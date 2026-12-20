@@ -40,3 +40,10 @@ test('S62-16: 홈 버튼도 처음 = 연결, 권한 빠짐 = 구글 할 일 다�
   assert.equal(linkText('tasks', 'reconnect').button, '구글 할 일 다시 연결');
   assert.equal(linkText('events', 'none').button, '구글 캘린더 연결');
 });
+
+test('요청 4823: 답이 없던 실패(시간 초과·끊김)는 연결을 묻지 않고 바로 고장으로 둔다', async () => {
+  const asked = [], rt = {api:async path => { asked.push(path); return {connected:false}; }};
+  for (const code of ['timeout', 'network_error']) assert.equal(await googleLinkState('events', rt, {code}), '');
+  assert.deepEqual(asked, []);
+  assert.equal(await googleLinkState('events', rt, {code:'http_500'}), 'none');
+});
