@@ -137,6 +137,21 @@ export async function readCommonWords(rt, items) {
   return [...hits.values()].filter(h => h.on.size === targets.length).map(h => h.word);
 }
 
+// 요청 4182: 가리킨 사진들([{source, key}])에 붙은 말을 어디서 왔는지(label)·점수까지 그대로. 숨긴 말은 빼고 {'<출처>|<열쇠>': [{word, origin, label, score}]}로.
+// 돌아보기 보고서가 사진 고르기에 쓴다(새로 인식하지 않고 이미 있는 말만). 내 작업공간만 — RLS가 다시 본다.
+export async function readWordsOf(rt, targets) {
+  const ws = workspace(rt), bySource = new Map(), out = {};
+  for (const t of targets) { const ok = wordTarget(t); if (ok) bySource.set(ok.source, new Set([...(bySource.get(ok.source) || []), ok.key])); }
+  for (const [source, set] of bySource) {
+    const keys = [...set];
+    for (let i = 0; i < keys.length; i += KEYS_STEP) {
+      const rows = await rt.api(`${TABLE}?workspace_id=eq.${enc(ws)}&source=eq.${source}&item_key=in.${enc(inList(keys.slice(i, i + KEYS_STEP)))}&hidden_at=is.null&select=source,item_key,word,origin,label,score&limit=5000`);
+      for (const r of Array.isArray(rows) ? rows : []) if (typeof r?.word === 'string') (out[`${r.source}|${r.item_key}`] ||= []).push({word:r.word, origin:r.origin, label:r.label || '', score:Number(r.score) || 0});
+    }
+  }
+  return out;
+}
+
 // ---- PHO3 ③: 가까운 사진 추천(계산은 photo-words-model.mjs nearbyOf·suggestWords) ----
 // 가까운 사진들의 내 말(숨김 아닌 것) 줄. 출처별로 열쇠를 묶어 몇 번만 읽는다(내 작업공간만 — RLS가 다시 본다).
 export async function readNearWords(rt, items) {

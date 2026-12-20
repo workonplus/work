@@ -13,7 +13,7 @@ import {notify} from './small-notice.js';
 import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, REVIEW_MINE} from './my-review-model.mjs';
 import {openReport, makeReport, making, saveEdit, answerAsk, readReportPhotos} from './review-report-data.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
-import {applyEdits, ANSWER_MAX, calendarCells, dayNo, dayName, firstPick, gamesTitle, heroLabel, humanNodes, lanesNote, markBox, markLabel, MARK_NAME, native, refParts, textMax, weekRange, withEdit, xOf} from './review-report-model.mjs';
+import {applyEdits, ANSWER_MAX, calendarCells, dayNo, dayName, firstPick, gamesTitle, heroLabel, humanNodes, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, weekRange, withEdit, xOf} from './review-report-model.mjs';
 
 const rt = window.KPTURuntime;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -52,9 +52,9 @@ function lanesHtml(r, period) {
   const key = [['ok', '합의'], ['no', '결렬'], ['vote', '투표'], ['plan', '예정'], ['done', '체결·종료']].filter(([k]) => kinds.has(k)).map(([k, t]) => `<span><i class="rr-m rr-${k === 'plan' ? 'vote rr-plan' : k}"></i>${t}</span>`).join('');
   const now = r.today >= l.from && r.today < l.to ? `<u class="rr-now" style="left:${xOf(r.today, l).toFixed(2)}%"></u>` : '';
   const hi = l.together ? `<u class="rr-hi" style="left:${xOf(l.together.day, l).toFixed(2)}%"></u>` : '';
-  const rows = l.lanes.map(x => `<li class="rr-lane"><div class="rr-lane-head"><b>${esc(x.name)}</b><span>${esc(x.status)}</span></div><div class="rr-track">${hi}${now}${x.marks.map(m => {
-    const b = markBox(m, l), wide = m.kind === 'vote' || m.to > m.from, say = `${markLabel(m, month)} ${MARK_NAME[m.kind]}${m.plan ? ' 예정' : ''}`;
-    return `<i class="rr-m rr-${m.kind}${m.plan ? ' rr-plan' : ''}" role="img" aria-label="${esc(say)}" title="${esc(say)}" style="left:${b.left.toFixed(2)}%${wide ? `;width:${b.width.toFixed(2)}%` : ''}"></i><i class="rr-d" aria-hidden="true" style="left:${Math.min(97, Math.max(3, b.left)).toFixed(2)}%">${esc(markLabel(m, month))}</i>`;
+  const rows = l.lanes.map(x => `<li class="rr-lane"><div class="rr-lane-head"><b>${esc(x.name)}</b><span>${esc(x.status)}</span></div><div class="rr-track">${hi}${now}${x.marks.map((m, i, all) => {
+    const b = markBox(m, l), push = (x.shift ||= markShift(all))[i], at = left => `left:${push ? `calc(${left.toFixed(2)}% + ${push}px)` : `${left.toFixed(2)}%`}`, wide = m.kind === 'vote' || m.to > m.from, say = `${markLabel(m, month)} ${MARK_NAME[m.kind]}${m.plan ? ' 예정' : ''}`;
+    return `<i class="rr-m rr-${m.kind}${m.plan ? ' rr-plan' : ''}" role="img" aria-label="${esc(say)}" title="${esc(say)}" style="${at(b.left)}${wide ? `;width:${b.width.toFixed(2)}%` : ''}"></i>${all.slice(0, i).some(o => o.from === m.from && o.to === m.to) ? '' : `<i class="rr-d" aria-hidden="true" style="${all.some((o, k) => k !== i && o.from === m.from && o.to === m.to) ? `left:${Math.min(97, Math.max(3, b.left)).toFixed(2)}%` : at(Math.min(97, Math.max(3, b.left)))}">${esc(markLabel(m, month))}</i>`}`; // 같은 날 둘이면 날짜는 한 번
   }).join('')}</div></li>`).join('');
   const votes = l.votes.length ? `<div class="rr-votes">${l.votes.map(v => `<div class="rr-vote"><span>${esc(v.name)} 찬성률</span><b>${esc(v.rate)}%</b><div><i style="width:${Number(v.rate)}%"></i></div></div>`).join('')}</div>` : '';
   return `<section data-rr-lanes><h2>${esc(l.headline)}</h2><p class="rr-why">${esc(lanesNote(l, r.today))}</p><div class="rr-lanes"><div class="rr-key">${key}</div><ul>${rows}</ul></div>${votes}</section>`;
@@ -67,7 +67,7 @@ function sayHtml(r, day) {
 }
 function calendarHtml(r, period) {
   const c = calendarCells(period, r, r.today), week = period.kind === 'week';
-  const cells = c.days.map(d => `<button type="button" class="icon-btn rr-day${d.ref ? ' has-ph' : ''}${d.mood ? ` is-${d.mood}` : ''}${d.future ? ' is-next' : ''}" data-rr-day="${d.day}" aria-pressed="${d.day === st.pick}" aria-label="${esc(`${dayName(d.day)}${d.word ? ' ' + d.word : ''}`)}">`
+  const cells = c.days.map(d => `<button type="button" class="icon-btn rr-day${d.ref ? ' has-ph' : ''}${d.mood ? ` is-${d.mood}` : ''}${d.future ? ' is-next' : ''}${d.cont ? ' is-cont' : ''}" data-rr-day="${d.day}" aria-pressed="${d.day === st.pick}" aria-label="${esc(`${dayName(d.day)}${d.word ? ' ' + d.word : ''}${d.cont ? ' 일정 이어짐' : ''}`)}">`
     + `${d.ref ? `<span class="rr-ph" data-rr-photo="${esc(d.ref)}"></span>` : ''}<b>${d.n}</b><span class="rr-word">${esc(d.word)}</span></button>`).join('');
   return `<section data-rr-calendar>${week ? '' : `<h2>한 달을 한눈에</h2>${Object.keys(r.days).length ? '<p class="rr-why">날짜를 누르면 그날 이야기가 나옵니다.</p>' : ''}`}`
     + `<div class="rr-cal${week ? ' is-week' : ''}">${[...'일월화수목금토'].map(w => `<i aria-hidden="true">${w}</i>`).join('')}${'<span></span>'.repeat(week ? 0 : c.lead)}${cells}</div>${Object.keys(r.days).length ? `<div class="rr-say" data-rr-say aria-live="polite">${sayHtml(r, st.pick)}</div>` : ''}</section>`;
@@ -82,10 +82,10 @@ function weeksHtml(r) {
 const quotesHtml = r => (r.quotes.length ? `<section data-rr-quotes><h2>하루 기록 속 ${native(r.quotes.length)} 마디</h2><ul class="rr-quotes">${r.quotes.map(q => `<li><time>${dayNo(q.day)}일</time><div><b>“${esc(q.text)}”</b>${q.note ? `<span>${esc(q.note)}</span>` : ''}</div></li>`).join('')}</ul></section>` : '');
 function foodsHtml(r) {
   const list = r.foods.filter(f => !f.ref.startsWith('ph:') || st.phone); // 폰 사진첩 사진은 폰 앱에서만 그릴 수 있다
-  return list.length ? `<section data-rr-foods><h2>맛있었던 것</h2><div class="rr-foods">${list.map(f => `<figure>${photo(f.ref, '', f.name, `p:f:${f.day}`)}<figcaption>${dayNo(f.day)}일, ${esc(f.name)}</figcaption></figure>`).join('')}</div></section>` : '';
+  return list.length ? `<section data-rr-foods><h2>맛있었던 것</h2><div class="rr-foods">${list.map(f => `<figure>${photo(f.ref, '', f.name || dayName(f.day), `p:f:${f.day}`)}<figcaption>${esc([`${dayNo(f.day)}일`, f.name].filter(Boolean).join(', '))}</figcaption></figure>`).join('')}</div></section>` : '';
 }
 const gamesHtml = r => (r.games.length ? `<section data-rr-games><h2>${esc(gamesTitle(r.games))}</h2><div class="rr-games">${r.games.map(g => `<div class="is-${g.res}">${dayNo(g.day)}일<b>${esc(g.score)}</b>${esc(g.vs)}</div>`).join('')}</div></section>` : '');
-const asksHtml = r => (r.asks.length ? `<section data-rr-asks><h2>기록에 빠진 것 ${native(r.asks.length)} 가지</h2><ul class="rr-asks">${r.asks.map((a, i) => `<li><b>${esc(a.title)}</b>${a.why ? `<span>${esc(a.why)}</span>` : ''}${a.answer ? `<p class="rr-answer">${esc(a.answer)}</p>` : a.day ? `<button type="button" class="row-act" data-rr-answer="${i}">답 쓰기</button>` : ''}</li>`).join('')}</ul></section>` : '');
+const asksHtml = r => (r.asks.length ? `<section data-rr-asks><h2>기록에 빠진 것 ${native(r.asks.length)} 가지</h2><ul class="rr-asks">${r.asks.map((a, i) => `<li><b>${esc(a.title)}</b>${a.why ? `<span>${esc(a.why)}</span>` : ''}${a.answer ? `<p class="rr-answer">${esc(a.answer)}</p>` : a.day ? `<button type="button" class="row-act rr-ask-btn" data-rr-answer="${i}">답 쓰기</button>` : ''}</li>`).join('')}</ul></section>` : '');
 const madeText = iso => (iso ? `${dayName(seoulDateKey(iso))} ${seoulClock(iso)} 만듦` : '');
 function reportHtml(period, r, human) {
   const lead = r.lead ? `<p class="rr-lead" data-rr-lead ${edit('lead', '여는 글')}>${esc(r.lead)}</p>` : r.message ? `<p class="rr-lead is-why" data-rr-why role="status">${esc(r.message)}</p>` : '';
@@ -191,7 +191,7 @@ async function pickPhoto(key, trigger) {
   const all = await readReportPhotos(p, rt, st.report.today).catch(() => null);
   if (modal.classList.contains('hidden')) return;
   if (!all) { grid.innerHTML = failHtml(); return; }
-  const near = all.filter(x => !day || (x.day >= day && x.day <= to)), list = near.length > 1 || !day ? near : all;
+  const near = all.filter(x => !day || (x.day >= day && x.day <= to)), list = sortPick(near.length > 1 || !day ? near : all, st.report.low);
   if (!list.length) { grid.innerHTML = emptyHtml('이 기간에 넣을 사진이 없어요'); return; }
   grid.replaceChildren(...list.map(x => { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn rrp-item'; b.dataset.rrpRef = x.ref; b.dataset.rrpDay = x.day; b.dataset.rrpCap = x.cap; b.setAttribute('aria-label', [dayName(x.day), x.cap].filter(Boolean).join(' ')); b.innerHTML = `<span class="rrp-pic"></span><span>${dayNo(x.day)}일</span>`; void element(x.ref, 'small', {retry:false}).then(el => el && b.firstChild.append(el)).catch(() => {}); return b; }));
 }
