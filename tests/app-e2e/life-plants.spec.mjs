@@ -337,3 +337,25 @@ test('길에서 본 쪽에서 [＋ 새 식물]은 길에서 본 식물로 들어
   await expect(names(page)).toHaveText(['가상 능소화']); await expect(view(page).locator('[data-lp-group="seen"]')).toHaveText('길에서 본 1');
   const prop = s.folders.find(f => f.id === U(1)).props_def.find(p => p.name === '구분'); expect(s.notes.find(n => n.title === '가상 능소화').props).toEqual(expect.objectContaining({ [prop.id]: prop.options[1].id })); expect(errors).toEqual([]);
 });
+
+test('장소를 저장하는 중에 누른 상태가 저장에 실패하면 상태만 되돌리고 장소는 남는다', async ({ page }) => {
+  const { row: noteRow } = await open(page, 412, 915);
+  await openPlant(page, 201);
+  const d = detail(page), good = d.locator(`[data-lp-state="${GOOD}"]`), bad = d.locator('[data-lp-state="o_state003"]');
+  await bad.click(); await expect.poll(() => noteRow(U(201)).props[PL.state]).toBe('o_state003');
+  await d.locator('details.lw-more-box summary').click();
+  let n = 0, go; const gate = new Promise(r => { go = r; });
+  await page.route('**/rest/v1/**', async route => {
+    if (route.request().method() !== 'PATCH' || !/app_notes/.test(route.request().url())) return route.fallback();
+    if (n++ === 0) { await gate; return route.fallback(); }
+    return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"fail"}' });
+  });
+  await d.locator(`[data-lw-prop="${PL.place}"]`).selectOption(OFFICE);
+  await expect.poll(() => n).toBe(1);
+  await good.click(); await expect(good).toHaveAttribute('aria-pressed', 'true');
+  go();
+  await expect(page.locator('.kptu-notice-text').first()).toContainText('저장하지 못했어요');
+  await expect(good).toHaveAttribute('aria-pressed', 'false'); await expect(bad).toHaveAttribute('aria-pressed', 'true');
+  await expect(d.locator(`[data-lw-prop="${PL.place}"]`)).toHaveValue(OFFICE);
+  expect(noteRow(U(201)).props).toMatchObject({ [PL.state]: 'o_state003', [PL.place]: OFFICE });
+});
