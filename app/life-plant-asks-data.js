@@ -1,4 +1,4 @@
-// PLANTFIND ②(요청 4187): '이 식물 같은 사진' 물음의 서버 길. 표 app_plant_asks(migration 20261220100000)는 주인만 읽고 답(state)만 고친다 — 화면이 물음을 만들거나 지우지 못한다.
+// PLANTFIND ②(요청 4187): '이 식물 같은 사진' 물음의 서버 길. 표 app_plant_asks(migration 20261220130000)는 주인만 읽고 답(state)만 고친다 — 화면이 물음을 만들거나 지우지 못한다.
 // [맞아요] = 식물 화면이 사진을 넣는 길 그대로(life-plants-data.js attachPlantPhoto → recordPlantPhotos: 같은 사진이 이미 붙어 있으면 다시 올리지 않고, 찍은 날 기록에 넣음).
 // 원드라이브 원본은 건드리지 않는다. 기기 저장 없음.
 import {odLibrary, odPhotoBlob} from './diary-onedrive.js';

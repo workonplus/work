@@ -8,13 +8,13 @@ begin;
 -- 권한: 새 표 1개만. authenticated: 작업공간 주인만(정책 둘: 읽기·고치기) 읽기와 state 한 칸 고치기. 넣기·지우기 없음(화면이 물음을 만들지 못함).
 --   anon·PUBLIC·service_role: 없음. 공유(app_collab_*)로 열리지 않는다.
 -- 안 하는 것: 함수·트리거·기존 표·기존 자료 변경. 사진 이름·식물 이름은 이 표에 없다.
--- 짝 파일: docs/20261220100000_plant_asks.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
+-- 짝 파일: docs/20261220130000_plant_asks.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
 do $$
 begin
-  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261220100000')
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261220130000')
      or to_regclass('public.app_workspaces') is null
      or to_regclass('public.app_notes') is null
      or to_regclass('public.app_plant_asks') is not null
@@ -73,5 +73,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261220100000', 'plant_asks', array['PLANTFIND 2 (#4187): app_plant_asks (note, onedrive photo key, score, state ask/yes/no), owner RLS read + state-only update, rows written by SQL only, no anon/PUBLIC/service_role']);
+values ('20261220130000', 'plant_asks', array['PLANTFIND 2 (#4187): app_plant_asks (note, onedrive photo key, score, state ask/yes/no), owner RLS read + state-only update, rows written by SQL only, no anon/PUBLIC/service_role']);
 commit;

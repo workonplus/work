@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic.
-// PLANTFIND ②(요청 #4187) DB(20261220100000_plant_asks): '이 식물 같은 사진' 물음 — through the approved DB workflow runner.
+// PLANTFIND ②(요청 #4187) DB(20261220130000_plant_asks): '이 식물 같은 사진' 물음 — through the approved DB workflow runner.
 // 지킬 것: 넣기는 SQL로만, 주인만 읽고 답(state)만 고침(남의 작업공간 0·anon·service_role 없음), 다시 넣어도 '아님'은 그대로, 노트와 함께 사라짐, 되돌리기 = snapshot 그대로.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ import {trackPool,closePool} from './pg-close.mjs';
 import {fixture,OWNER,STRANGER,WS_A,WS_B} from './basket4-fixture.mjs';
 import {prepareMigration,toDryRun} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
-const version='20261220100000',name='plant_asks',stem=version+'_'+name;
+const version='20261220130000',name='plant_asks',stem=version+'_'+name;
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
