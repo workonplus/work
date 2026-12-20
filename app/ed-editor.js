@@ -72,6 +72,7 @@ import {clipboardFiles, namePasted} from './paste-files.mjs';
 import {keepLetterBreaks, splitBlankLines} from './ed-paste.mjs';
 import {imageLinkUrl, imageLinkFailText} from './ed-image-link.mjs';
 import {splitPictures} from './picture-file.mjs';
+import {spotAtLine, spotAtCaret, findSpot, showSpot, stickyBottom, viewHeight} from './read-spot.js'; // NRS1 읽던 자리
 // UI-올리기진행표시: [넣기] 사진·파일이 올라가는 동안 도구줄 아래 공용 올리는 줄(사진은 흐린 미리보기 위 막대 + %).
 import {mountUploadRows, watchUploads, isUploading, announceDock, uploadJobs, paintUploadOverlay} from './upload-progress.js';
 
@@ -3888,6 +3889,11 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   // (an earlier start could answer during the '[[' part's import and paint before the toolbar's helpers exist).
   void gtaskPart?.sync();
   if (blocks) setBlocks(!!blocks.on);
+  // 글이 보이는 높이: 큰 창은 창 안쪽 칸, 그 밖은 화면. 위는 붙어 있는 [제목·서식 줄] 띠 아래부터.
+  const spotRoom = () => {
+    const scroller = root.closest('.ed-window-body'), box = scroller?.getBoundingClientRect();
+    return {scroller, top: (box?.top || 0) + stickyBottom(band), bottom: Math.min(box?.bottom ?? Infinity, viewHeight())};
+  };
   return {
     view, root, getValue, isEmpty, closeBoxes, hasBox: boxOpen, photosGoing, photosSettled, pendingCount, takePending, holdBack, releaseHold,
     setBlocks: on => setBlocks(on), blocksOn: () => !!blockPart?.isOn(), syncTasks: () => gtaskPart?.sync(),
@@ -3904,6 +3910,16 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       view.updateState(st); paint(); void gtaskPart?.sync(); return true;
     },
     focus: () => view.focus(),
+    // NRS1 읽던 자리: caretSpot = 커서가 있는 글줄, screenSpot = 지금 화면에 보이는 글줄, goTo = 커서를 그 글에 두고 같은 높이에 보이게(제목·서식 줄에 가리지 않게).
+    caretSpot() { try { const {node, offset} = view.domAtPos(view.state.selection.head); return spotAtCaret(view.dom, node, offset); } catch { return null; } },
+    screenSpot() { const {top, bottom} = spotRoom(); return spotAtLine(view.dom, top + (bottom - top) / 4); },
+    goTo(spot) {
+      const found = findSpot(view.dom, spot); if (!found) { view.focus(); return false; }
+      try { view.dispatch(view.state.tr.setSelection(pm.TextSelection.near(view.state.doc.resolve(view.posAtDOM(found.node, found.offset))))); } catch { /* 커서를 둘 수 없는 자리면 보이기만 */ }
+      view.focus();
+      const {top, bottom, scroller} = spotRoom();
+      return showSpot(findSpot(view.dom, spot), spot.y, {top: top + 8, bottom: top + (bottom - top) / 2, scroller});
+    },
     insertPhoto: ({src, end = false} = {}) => insertPhotoNode(src, {end}),
     destroy() {
       resize?.disconnect(); headWatch?.disconnect(); phone?.removeEventListener?.('change', syncLayout); cancelAnimationFrame(fitFrame); clearTimeout(noteTimer);
