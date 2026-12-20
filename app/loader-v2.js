@@ -388,6 +388,8 @@
   // 기기 저장 없음: 브라우저 기본 캐시만 쓴다.
   defer(()=>viewLoader.warm?.(),{timeout:8000});
   defer(()=>import('./od-warm.js').catch(err=>console.warn('onedrive warm load failed',err?.name||'Error')),{timeout:5000});
+  // PLANTFIND ①(요청 4187): 폰 앱이면 뒤에서 폰 사진의 '식물' 낱말을 같은 원드라이브 사진에도 잇는다(photo-twin-words.js, 20초 뒤 시작, 화면 없음). 앱이 아니면 불러오지 않는다.
+  if(/KPTUAndroid/i.test(navigator.userAgent||''))defer(()=>import('./photo-twin-words.js').catch(err=>console.warn('photo twin words load failed',err?.name||'Error')),{timeout:8000});
 })().catch(err=>{
   console.error(err);
   document.body?.classList.remove('kptu-session-pending');

@@ -72,6 +72,8 @@ import {clipboardFiles, namePasted} from './paste-files.mjs';
 import {keepLetterBreaks, splitBlankLines} from './ed-paste.mjs';
 import {imageLinkUrl, imageLinkFailText} from './ed-image-link.mjs';
 import {splitPictures} from './picture-file.mjs';
+import {rememberPhoto, photoRoom} from './ed-photo-room.js';
+import {spotAtLine, spotAtCaret, findSpot, showSpot, stickyBottom, viewHeight} from './read-spot.js'; // NRS1 읽던 자리
 // UI-올리기진행표시: [넣기] 사진·파일이 올라가는 동안 도구줄 아래 공용 올리는 줄(사진은 흐린 미리보기 위 막대 + %).
 import {mountUploadRows, watchUploads, isUploading, announceDock, uploadJobs, paintUploadOverlay} from './upload-progress.js';
 
@@ -2398,7 +2400,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
           if (n.type !== node.type) return false;
           // 올라간 직후 같은 사진의 서버 주소(info.src)로 바뀔 때만 그림을 그대로 둔다. 그 밖의 새 주소(예: 자르기로 바뀐 새 사진)는 다시 그린다(NOTE-사진자르기 편집 화면 반영).
           if (n.attrs.src !== node.attrs.src && (broken || !(info.done && typeof n.attrs.src === 'string' && n.attrs.src === info.src))) return false;
-          node = n; applyWidth(); applyAlign(); applyCap(); return true;
+          node = n; rememberPhoto(n.attrs.src, img); applyWidth(); applyAlign(); applyCap(); return true;
         },
         stopEvent: e => handle.contains(e.target) || !!e.target.closest?.('.ed-photo-fail, .ed-photo-retry, .up-x, .ed-photo-cap-add, .ed-photo-cap-input')};
     }
@@ -2407,16 +2409,16 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     const bare = () => { place(''); dom.querySelector('.ed-photo-mark')?.remove(); };
     const fail = () => { if (gone) return; bare(); slotFailed(dom, load, 'photo'); };
     function load() {
-      bare(); slotLoading(dom);
+      bare(); const room = photoRoom(src); if (room) { dom.prepend(room); dom.classList.remove('is-place'); } slotLoading(dom);
       shown.url(src).then(address => {
         if (gone) return;
         if (!address) return fail();
         const img = document.createElement('img');
         img.className = 'ed-photo-img'; img.alt = node.attrs.alt || ''; img.referrerPolicy = 'no-referrer'; img.decoding = 'async';
         img.addEventListener('error', fail, {once: true});
-        img.addEventListener('load', () => { if (!gone) { dom.classList.add('ed-photo'); applyAlign(); dom.classList.remove('is-place'); slotShown(dom); applyWidth(); dom.append(handle); applyCap(); } }, {once: true});
+        img.addEventListener('load', () => { if (!gone) { rememberPhoto(src, img); if (room) dom.replaceChildren(img); dom.classList.add('ed-photo'); applyAlign(); dom.classList.remove('is-place'); slotShown(dom); applyWidth(); dom.append(handle); applyCap(); } }, {once: true});
         img.src = address;
-        dom.replaceChildren(img);
+        if (room) dom.append(img); else dom.replaceChildren(img);
       }).catch(fail);
     }
     load();
@@ -3888,6 +3890,15 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   // (an earlier start could answer during the '[[' part's import and paint before the toolbar's helpers exist).
   void gtaskPart?.sync();
   if (blocks) setBlocks(!!blocks.on);
+  // NRS1: 마지막으로 고치거나 누를 때 커서 줄의 화면 높이(저장 뒤 그 높이로 돌아온다).
+  let caretSeen = null;
+  const seeCaret = () => { try { caretSeen = view.coordsAtPos(view.state.selection.head).top; } catch { /* 잴 수 없는 자리 */ } };
+  for (const type of ['keyup', 'pointerup', 'compositionend']) view.dom.addEventListener(type, seeCaret);
+  // 글이 보이는 높이: 큰 창은 창 안쪽 칸, 그 밖은 화면. 위는 붙어 있는 [제목·서식 줄] 띠 아래부터.
+  const spotRoom = () => {
+    const scroller = root.closest('.ed-window-body'), box = scroller?.getBoundingClientRect();
+    return {scroller, top: (box?.top || 0) + stickyBottom(band), bottom: Math.min(box?.bottom ?? Infinity, viewHeight())};
+  };
   return {
     view, root, getValue, isEmpty, closeBoxes, hasBox: boxOpen, photosGoing, photosSettled, pendingCount, takePending, holdBack, releaseHold,
     setBlocks: on => setBlocks(on), blocksOn: () => !!blockPart?.isOn(), syncTasks: () => gtaskPart?.sync(),
@@ -3904,6 +3915,23 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       view.updateState(st); paint(); void gtaskPart?.sync(); return true;
     },
     focus: () => view.focus(),
+    // NRS1 읽던 자리: caretSpot = 커서가 있는 글줄, screenSpot = 지금 화면에 보이는 글줄, goTo = 커서를 그 글에 두고 같은 높이에 보이게(제목·서식 줄에 가리지 않게).
+    // 고치던 줄이 지금 화면 밖이면(글 아래 [저장]을 누르러 내려옴) 높이는 마지막으로 고칠 때의 높이.
+    caretSpot() {
+      try {
+        const {node, offset} = view.domAtPos(view.state.selection.head), spot = spotAtCaret(view.dom, node, offset), {top, bottom} = spotRoom();
+        return spot && caretSeen !== null && (spot.y < top || spot.y > bottom - 24) ? {...spot, y: caretSeen} : spot;
+      } catch { return null; }
+    },
+    screenSpot() { const {top, bottom} = spotRoom(); return spotAtLine(view.dom, top + (bottom - top) / 4); },
+    goTo(spot) {
+      const found = findSpot(view.dom, spot); if (!found) { view.focus(); return false; }
+      try { view.dispatch(view.state.tr.setSelection(pm.TextSelection.near(view.state.doc.resolve(view.posAtDOM(found.node, found.offset))))); } catch { /* 커서를 둘 수 없는 자리면 보이기만 */ }
+      view.focus();
+      const {top, bottom, scroller} = spotRoom();
+      const shown = showSpot(findSpot(view.dom, spot), spot.y, {top: top + 8, bottom: top + (bottom - top) / 2, scroller});
+      seeCaret(); return shown;
+    },
     insertPhoto: ({src, end = false} = {}) => insertPhotoNode(src, {end}),
     destroy() {
       resize?.disconnect(); headWatch?.disconnect(); phone?.removeEventListener?.('change', syncLayout); cancelAnimationFrame(fitFrame); clearTimeout(noteTimer);

@@ -4,7 +4,8 @@
 import {notePhotoFiles, seoulDay} from './note-timeline-model.mjs';
 
 export const PLANT_PHOTOS = 'plant_photos';
-const SOURCES = ['onedrive', 'phone', 'gdrive'], DAY = /^\d{4}-\d{2}-\d{2}$/;
+// share(PLANTSHARE): 폰 갤러리에서 공유로 받은 사진 — 열쇠는 받은 파일 내용의 지문(photo-plant-share.mjs). 같은 사진을 또 공유하면 찍은 때가 없어도 알아본다.
+const SOURCES = ['onedrive', 'phone', 'gdrive', 'share'], DAY = /^\d{4}-\d{2}-\d{2}$/;
 const plain = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 export const photoKey = item => (SOURCES.includes(item?.source) && typeof item.key === 'string' && item.key && item.key.length <= 300 ? `${item.source}:${item.key}` : '');
 
@@ -24,11 +25,13 @@ const baseName = name => String(name || '').normalize('NFC').replace(/\.[^./]{1,
 const second = v => { const ms = Date.parse(v || ''); return Number.isFinite(ms) ? Math.floor(ms / 1000) : null; };
 // 이 사진이 그 식물에 이미 있나: 원본 식별값(같은 사진의 다른 출처 사본 copies 포함), 또는 식물 화면에서 직접 넣어 식별값이 없는 사진은
 // 파일 이름과 찍은 초가 모두 같을 때만.
-export function inPlant(note, item, copies = []) {
-  const keys = new Set([item, ...copies].map(photoKey).filter(Boolean));
-  if (Object.values(plantPhotoKeys(note)).some(v => keys.has(v))) return true;
+export const inPlant = (note, item, copies = []) => !!plantFileId(note, item, copies);
+// 그 식물에 붙어 있는 같은 사진의 첨부 id(없으면 '').
+export function plantFileId(note, item, copies = []) {
+  const keys = new Set([item, ...copies].map(photoKey).filter(Boolean)), marked = Object.entries(plantPhotoKeys(note)).find(([, v]) => keys.has(v));
+  if (marked) return marked[0];
   const at = item?.approx ? null : second(item?.taken_at), name = baseName(item?.name);
-  return at !== null && !!name && notePhotoFiles(note).some(f => second(f.taken_at) === at && baseName(f.file_name) === name);
+  return (at !== null && !!name && notePhotoFiles(note).find(f => second(f.taken_at) === at && baseName(f.file_name) === name)?.drive_file_id) || '';
 }
 // 기록 날짜 = 찍은 날(모르거나 오늘 뒤면 오늘).
 export const photoDay = (item, today = seoulDay()) => (DAY.test(item?.day || '') && item.day <= today && item.day >= '2000-01-01' ? item.day : today);

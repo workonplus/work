@@ -170,3 +170,27 @@ test('note photo view works the same in the new and the old "노트 첨부" plac
     assert.equal(r.status,200,parent);assert.deepEqual([...r.body],[...JPEG],parent);
   }
 });
+
+// 요청 #4187 식물 기록 영상: 첫 장면은 Drive 썸네일로, 재생은 action=media로 원본. 사진과 같은 확인(로그인·주인·그 노트의 첨부)을 모두 지난다.
+const videoNote=[{id:NOTE,workspace_id:WS,attachments:[attachment('v1','video/mp4'),attachment('p1')]},{id:OTHER,workspace_id:'other-workspace',attachments:[attachment('x1','video/mp4')]}];
+const videoFile={id:'v1',mimeType:'video/mp4',ownedByMe:true,trashed:false,size:'3',thumbnailLink:'https://lh3.googleusercontent.com/drive-storage/synthetic=s220'};
+test('video attachment: first scene is the Drive thumbnail; before Drive makes one the original is never sent as a picture',async()=>{
+  const r=await run({notes:videoNote,files:{v1:videoFile}},{file_id:'v1'});
+  assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/jpeg');
+  const fresh=await run({notes:videoNote,files:{v1:{...videoFile,thumbnailLink:undefined}}},{file_id:'v1'});
+  assert.equal(fresh.status,502);assert.equal(fresh.calls.drive.some(c=>c.search==='?alt=media'),false);
+});
+test('video media: owner gets the original bytes; photos, others, trash and wrong types are refused',async()=>{
+  const media={action:'media',file_id:'v1'},base={notes:videoNote,files:{v1:videoFile,p1:{...videoFile,id:'p1',mimeType:'image/jpeg'}}};
+  const ok=await run(base,media);
+  assert.equal(ok.status,200);assert.equal(ok.headers.get('content-type'),'video/mp4');assert.equal(ok.headers.get('cache-control'),'private, no-store');
+  assert.equal(ok.headers.get('x-content-type-options'),'nosniff');assert.deepEqual([...ok.body],[...JPEG]);
+  assert.deepEqual(ok.calls.user[0].filters,[['id',NOTE],['workspace_id',WS]]);
+  const photo=await run(base,{...media,file_id:'p1'});assert.equal(photo.status,415);assert.equal(photo.calls.drive.length,0);
+  for(const q of [{note_id:OTHER,file_id:'x1'},{file_id:'x1'}]){const r=await run(base,{...media,...q});assert.equal(r.status,404);assert.equal(r.calls.drive.length,0);}
+  for(const bad of [{trashed:true},{ownedByMe:false},{mimeType:'text/html'}]){
+    const r=await run({notes:videoNote,files:{v1:{...videoFile,...bad}}},media);
+    assert.equal(r.status,404);assert.equal(r.calls.drive.some(c=>c.search==='?alt=media'),false);
+  }
+  for(const [options,auth,status] of [[{},'',401],[{role:'member'},'Bearer x',403]]){const r=await run({...base,...options},media,{auth});assert.equal(r.status,status);assert.equal(r.calls.user.length,0);assert.equal(r.calls.drive.length,0);}
+});
