@@ -34,6 +34,31 @@ test('종이 알아보기: 흰 바탕에 글줄은 종이, 색 있는 풍경·�
   assert.equal(R.looksPaper(draw(60, 80, (x, y) => (y > 70 && x > 20 && x < 30 ? [40, 40, 40] : [245, 247, 250]))), false, '눈밭에 나무 한 그루');
   assert.equal(R.looksPaper(draw(40, 86, (x, y) => (y < 8 ? [60, 110, 240] : [235, 240, 255]))), true);
 });
+// 가짜 그림(요청 4844번): 달력 화면 = 한 바탕색에 가는 격자선과 색 띠, 사진 = 빛이 번지고 잡티가 있다.
+const paint = (w, h, at) => { const d = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d.set([...at(x, y), 255], (y * w + x) * 4); return d; };
+const grit = (x, y) => ((x * 7919 + y * 104729) % 7) - 3; // 늘 같은 잡티
+const seeAs = (w, h, at) => R.looksPaper({...R.pixelStats(paint(128, 128, (x, y) => at(Math.floor(x * w / 128), Math.floor(y * h / 128))), 128, 128, {w, h}), ...R.lineStats(paint(w, h, at), w, h)});
+test('종이 알아보기(요청 4844번): 잘라 낸 달력 화면은 길쭉하지 않아도·글자가 적어도 안다 — 밝은 화면, 어두운 화면, 일정이 많은 화면', () => {
+  const bar = [[121, 134, 203], [51, 182, 121], [246, 191, 38]];
+  const cal = (bg, line, every) => (x, y) => { const c = Math.floor(x / 46), r = Math.floor(y / 80); if (x % 46 === 0 || y % 80 === 0) return line; return y % 80 > 24 && y % 80 < 38 && (c + r * 3) % every === 0 ? bar[(c + r) % 3] : bg; };
+  for (const [w, h] of [[320, 430], [320, 560], [320, 280]]) assert.equal(seeAs(w, h, cal([255, 255, 255], [224, 224, 224], 3)), true, `${w}x${h}`);
+  assert.equal(seeAs(320, 430, cal([24, 25, 28], [60, 62, 66], 3)), true, '어두운 화면'); assert.equal(seeAs(320, 430, cal([255, 255, 255], [224, 224, 224], 1)), true, '날마다 일정');
+});
+test('종이 알아보기 반대쪽(요청 4844번): 흰 타일 벽·흰 접시 음식·흐린 하늘·흰 벽 앞 사람은 그대로 쓴다', () => {
+  const lit = (v, x, y, w, h) => { const k = 1 - 0.2 * Math.hypot(x / w - .3, y / h - .3), n = grit(x, y); return v.map(c => c * k + n); }, W = 320, H = 430;
+  const shots = {
+    '타일 벽':(x, y) => lit((x + Math.round(y * .01)) % 40 < 2 || y % 40 < 2 ? [190, 188, 182] : [240, 238, 232], x, y, W, H),
+    '흰 접시 음식':(x, y) => { const r = Math.hypot(x - 160, y - 215); return lit(r < 80 ? [190, 110, 50] : r < 140 ? [250, 250, 249] : [228, 224, 216], x, y, W, H); },
+    '흐린 하늘':(x, y) => (y > 340 ? [60, 80, 60] : [250, 251, 253]).map(c => c + grit(x, y) / 3),
+    '흰 벽 앞 사람':(x, y) => lit(Math.hypot(x - 160, y - 130) < 50 ? [214, 170, 140] : y > 190 && Math.abs(x - 160) < 90 ? [60, 80, 130] : [244, 243, 240], x, y, W, H),
+  };
+  for (const [name, at] of Object.entries(shots)) assert.equal(seeAs(W, H, at), false, name);
+});
+test('사진 고르기(요청 4844번): 아직 읽지 않은 사진은 같은 종류의 읽은 사진 뒤로, 모자라면 쓴다', () => {
+  const got = R.pickPhotos({items:[ph('06', 'seen', {kind:'view'}), ph('08', 'guess', {kind:'life', cap:'짐작', starred:true, unsure:true})], weeks:period.weeks});
+  assert.equal(got.hero.ref, att('seen')); assert.equal(got.cover['2026-12-08'], att('guess'));
+  assert.equal(R.pickPhotos({items:[ph('06', 'beer', {kind:'food'}), ph('08', 'guess', {unsure:true})], weeks:period.weeks}).hero.ref, att('guess'), '음식보다는 앞');
+});
 test('먹은 것: 다른 날·다른 음식 넷까지 날짜 차례, 앞날·사진 없는 줄은 뺀다', () => {
   const m = (d, n, name) => ({day:`2026-12-${d}`, ref:att(n), name});
   const got = R.pickFoods([m('01', 'a', '국수'), m('01', 'b', '죽'), m('03', 'c', '국수'), m('05', 'd', '김밥'), m('08', 'e', '우동'), m('25', 'f', '떡'), {day:'2026-12-06', ref:'', name:'빵'}], {from:period.from, to:period.to, today:'2026-12-19'});
@@ -169,6 +194,26 @@ test('고친 글 지키기: 다시 만들어도 같은 자리에 남고, 새 글
   assert.deepEqual(shown.weeks.find(w => w.from === '2026-12-06').text, [{at:0, t:'내가 쓴 이야기'}]);
   assert.deepEqual(shown.days['2026-12-03'], {w:'', t:'내가 쓴 하루', m:''});
   assert.deepEqual(R.cleanReport(JSON.parse(JSON.stringify(r)), period), r, '저장했다 읽어도 같다');
+});
+test('고친 글의 줄바꿈(요청 4844번): 넣은 줄은 살리고 빈칸·빈 줄만 다듬는다, 제목은 네 줄까지, 낱말은 한 줄', () => {
+  assert.equal(R.cleanText('lead', '\n\n  첫  줄 \r\n둘째\t줄  \n\n\n\n 셋째 \n\n'), '첫 줄\n둘째 줄\n\n셋째');
+  for (const k of ['title', 'w:2026-12-06:title']) assert.equal(R.cleanText(k, '하나\n\n둘 \n셋\n넷\n다섯'), '하나\n둘\n셋\n넷 다섯');
+  assert.equal(R.cleanText('d:2026-12-11:w', '쉰\n날'), '쉰 날'); assert.equal(R.cleanText('title', ' \n '), ''); assert.equal(R.cleanText('title', null), '');
+  assert.equal(R.cleanText('title', `${'가'.repeat(79)}\n나`), '가'.repeat(79), '상한에서 잘려도 끝에 빈 줄이 남지 않는다');
+  const keys = {title:'쉬고\n합의한 달', lead:'하나\n\n둘', 'w:2026-12-06:title':'합의한\n주', 'w:2026-12-06:0':'앞\n뒤', 'd:2026-12-11:t':'아침\n저녁'};
+  let r = report; for (const [k, v] of Object.entries(keys)) r = put(r, k, v);
+  assert.deepEqual(r.edits, keys, '만든 글과 글자가 같아도 줄을 나눈 것은 고친 것이다'); assert.deepEqual(R.cleanReport(JSON.parse(JSON.stringify(r)), period), r);
+  const shown = R.applyEdits(R.buildReport({period, answer, photos:[], edits:r.edits}), period), w = shown.weeks.find(x => x.from === '2026-12-06');
+  assert.deepEqual([shown.title, shown.lead, w.title, w.text[0].t, shown.days['2026-12-11'].t], Object.values(keys), '다시 만들어도 그대로');
+  assert.equal(R.buildReport({period, answer:{...answer, report:{...answer.report, title:'만든\n제목'}}}).title, '만든 제목', 'AI가 만든 글은 한 줄로');
+});
+test('고친 글의 줄바꿈(요청 4844번): 노트 본문에는 줄바꿈 마디로 담겨 찾기 글·목록에서 이어 붙지 않고, 덧붙인 글로 세지 않는다', async () => {
+  const {toPlain} = await import('../app/ed-text.mjs'), {cleanDoc} = await import('../app/ed-schema.mjs'), {previewText} = await import('../app/note-preview.mjs');
+  const out = R.reportDoc(put(put(report, 'title', '쉬고\n합의한 달'), 'lead', '하나\n\n둘'), [], period), doc = cleanDoc(out.doc) || out.doc, text = toPlain(doc);
+  assert.ok(text.startsWith('쉬고\n합의한 달\n')); assert.ok(text.includes('하나\n\n둘'));
+  const meta = {review:M.buildReviewMeta({kind:'month', from:'2026-12-01', to:'2026-12-31', blocks:out.blocks})};
+  assert.deepEqual(R.humanNodes({doc, metadata:meta}), []);
+  assert.ok(previewText(text).startsWith('쉬고 합의한 달'), previewText(text)); // 한 줄로 보이는 목록·찾기는 빈칸으로 잇는다
 });
 test('고친 글: 만든 글과 같게 쓰면 고친 것이 없어지고, 비우면 그 자리만 빠진다, 길이 상한', () => {
   assert.deepEqual(put(put(report, 'lead', '다른 글'), 'lead', '쉬었습니다.').edits, {});

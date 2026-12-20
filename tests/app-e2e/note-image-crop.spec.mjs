@@ -15,13 +15,13 @@ const images = page => page.evaluate(() => window.ed.getValue().doc.content.filt
 const rgbNear = (px, want) => px.every((v, i) => Math.abs(v - want[i]) < 40);
 const RED = [0xee, 0x22, 0x22], GREEN = [0x22, 0xbb, 0x22], BLUE = [0x22, 0x22, 0xee], YELLOW = [0xee, 0xee, 0x22];
 
-async function open(page, {width = 1280, exif = '', touch = false} = {}) {
+async function open(page, {width = 1280, exif = '', touch = false, name = ''} = {}) {
   await page.setViewportSize({width, height: 900});
   if (touch) await finger(page);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await page.goto(`${fixture}?doc=${encodeURIComponent(JSON.stringify(DOC))}${exif ? `&exif=${exif}` : ''}`);
+  await page.goto(`${fixture}?doc=${encodeURIComponent(JSON.stringify(DOC))}${exif ? `&exif=${exif}` : ''}${name ? `&name=${encodeURIComponent(name)}` : ''}`);
   await expect(page.locator('body')).toHaveAttribute('data-ready', '1');
   await expect(page.locator('.ed-input .ed-photo-img').first()).toBeVisible();
   return errors;
@@ -49,6 +49,13 @@ async function dragHandle(page, handle, fx, fy) {
   await page.mouse.move(s.x + s.width * fx, s.y + s.height * fy, {steps: 6}); await page.mouse.up();
 }
 
+test('화면 갈무리를 자르면 새 파일 이름도 갈무리로 알아본다(요청 4844번)', async ({page}) => {
+  const errors = await open(page, {width:1280, name:'Screenshot_20261205_090000.png'});
+  await openCrop(page); await dragHandle(page, 'se', 0.5, 0.5); await apply(page);
+  await expect(modal(page)).toHaveCount(0);
+  expect((await page.evaluate(() => window.cropAdds[0])).name).toMatch(/^화면 캡처 자름 \d{8}-\d{6}\.jpg$/);
+  expect(errors).toEqual([]);
+});
 for (const width of [1280, 884, 412]) {
   test(`[자르기]: 블록 메뉴 → 틀 끌기 → [적용] → 본문 사진이 잘린 새 파일로 (${width})`, async ({page}) => {
     const errors = await open(page, {width});

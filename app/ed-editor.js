@@ -2910,6 +2910,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       applied = await openImageCrop({
         trigger: view.dom,
         load: () => photos.url(src),
+        name: photos.nameOf?.(src) || '',
         commit: async file => {
           let made;
           try { made = await photos.add(file); } catch (error) { return String(error?.message || '') || '사진을 올리지 못했어요. 잠시 뒤 다시 눌러 주세요.'; }

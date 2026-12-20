@@ -2,7 +2,7 @@
 // 들어오는 길: 메뉴 [일정] › [돌아보기](늘 이번 주), 홈 '지난주·지난달 돌아보기' 줄, 노트 '돌아보기' 폴더의 노트(basket-notes.js openReportOf), 이 화면의 ‹ ›·[주|달]. 뒤로가기 한 번 = 들어온 자리.
 // - 저장된 보고서는 노트 읽기 한 번으로 통째로 그린다(사진 칸은 크기를 먼저 잡고 그림만 나중에 채움).
 // - 처음 만드는 동안은 같은 차례·같은 크기의 자리를 잡아 두고, 다 받은 뒤 한 번에 바꾼다. 새로 쓰기는 [다시 만들기]뿐.
-// - 고치기: 글을 누르면 그 자리에서 쓰고 바깥을 누르면 저장(Esc = 취소), 사진을 누르면 [크게 보기]·[다른 사진]·[빼기]. 고친 곳은 다시 만들어도 남는다.
+// - 고치기: 글을 누르면 그 자리에서 쓰고(Enter = 줄바꿈) 바깥을 누르면 저장(Esc = 취소), 사진을 누르면 [크게 보기]·[다른 사진]·[빼기]. 고친 곳은 다시 만들어도 남는다.
 // - 빠진 것 물음에 답을 쓰면 그날 하루 기록 끝에 한 줄로 더해진다.
 // - 주는 같은 화면의 짧은 모양: 이레 사진 줄, 이야기 한 묶음, 마디 셋, 빠진 것 둘까지.
 // - 재료가 없는 칸은 그리지 않는다. AI를 못 썼으면 사진 달력과 진행 그림은 그대로 두고 글 자리에 까닭 한 줄.
@@ -13,7 +13,7 @@ import {notify} from './small-notice.js';
 import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, REVIEW_MINE} from './my-review-model.mjs';
 import {openReport, makeReport, making, saveEdit, answerAsk, readReportPhotos} from './review-report-data.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
-import {applyEdits, ANSWER_MAX, calendarCells, dayNo, dayName, firstPick, gamesTitle, heroLabel, humanNodes, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, weekRange, withEdit, xOf} from './review-report-model.mjs';
+import {applyEdits, ANSWER_MAX, calendarCells, cleanText, dayNo, dayName, firstPick, gamesTitle, heroLabel, humanNodes, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, weekRange, withEdit, xOf} from './review-report-model.mjs';
 
 const rt = window.KPTURuntime;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -147,21 +147,23 @@ async function change(key, value, label, el = null) {
   try { await write(value); notify(label, {label, undo}); }
   catch (error) { if (live(run)) set(before ?? null); notify(error?.message || '저장하지 못했어요.', {error:true}); }
 }
+// Enter는 어느 칸에서나 줄바꿈(요청 4844번 — 폰에서도 줄을 바꿀 수 있게). 끝내기 = 바깥 누르기·Ctrl+Enter, Esc = 취소.
 function editText(el) {
   if (locked() || el.querySelector('textarea')) return;
-  const key = el.dataset.rrEdit, day = /^d:(.{10}):t$/.exec(key)?.[1], was = day ? st.report.days[day]?.t || '' : key === 'title' ? st.report.title : el.textContent, one = key === 'title' || key.endsWith(':title'), before = el.textContent;
+  const key = el.dataset.rrEdit, day = /^d:(.{10}):t$/.exec(key)?.[1], was = day ? st.report.days[day]?.t || '' : key === 'title' ? st.report.title : el.textContent, before = el.textContent;
   const box = document.createElement('textarea');
-  box.className = 'rr-input'; box.rows = 1; box.dataset.autogrow = ''; box.value = was; box.maxLength = textMax(key); box.setAttribute('aria-label', el.getAttribute('aria-label'));
+  box.className = 'rr-input'; box.rows = 1; box.dataset.autogrow = ''; box.value = was; box.maxLength = textMax(key); box.enterKeyHint = 'enter'; box.setAttribute('aria-label', el.getAttribute('aria-label'));
   let done = false;
   const end = save => {
     if (done) return; done = true;
-    const value = box.value.replace(/\s+/g, ' ').trim();
+    const value = cleanText(key, box.value);
     const shown = save ? value : was, stay = !!shown || was === value;
     if (stay) { box.remove(); el.replaceChildren(shown || before); el.setAttribute('role', 'button'); el.classList.toggle('is-empty', !!day && !shown && !st.report.days[day]?.w); }
     if (save && value !== was) void change(key, value, value ? '글을 수정했어요.' : '글을 뺐어요.', stay ? el : null);
   };
   box.addEventListener('blur', () => end(true));
-  box.addEventListener('keydown', e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); end(false); } else if (e.key === 'Enter' && (one || e.ctrlKey || e.metaKey)) { e.preventDefault(); end(true); } });
+  box.addEventListener('keydown', e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); end(false); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); end(true); } });
+  if (day) box.style.setProperty('--rr-after-day', `${Math.max(0, el.getClientRects()[0].left - el.parentElement.getBoundingClientRect().left - parseFloat(getComputedStyle(el.parentElement).paddingLeft))}px`); // 첫 줄은 날짜 뒤 제자리에서
   el.classList.remove('is-empty'); el.removeAttribute('role'); el.replaceChildren(box); fitAll(el); box.focus(); box.setSelectionRange(was.length, was.length);
 }
 function photoMenu(slot) {

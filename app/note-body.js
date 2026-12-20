@@ -188,6 +188,7 @@ export function notePhotos({getNote, upload, rt = window.KPTURuntime}) {
     instant: true,
     prepare: preparePhoto,
     parallel: 3, // 요청 3669 2단계: 같은 노트에 2~3장을 함께 올린다
+    nameOf: src => (getNote()?.attachments || []).find(f => 'drive:' + f.drive_file_id === src)?.file_name || '',
     async add(file, {more = false} = {}) {
       const note = getNote();
       if (!note?.id) throw new Error('사진은 노트를 한 번 저장한 뒤 넣을 수 있어요.');
