@@ -2,6 +2,7 @@
 // 화면·네트워크·저장 없음. 창을 여는 쪽은 whenInText 결과를 그대로 넘기고(일정 = when, 할 일 = when.startDate), 저장은 사람이 누른다.
 // - 기준 날(base) = 그 말이 나온 날(없으면 한국 오늘). 연도가 없으면 기준 날부터 가장 가까운 날. 오늘(today)보다 앞선 날은 쓰지 않는다.
 // - 헷갈리면 고르지 않는다(null): 비율·금액·번호·이름('3.8 대회'), '쯤'·'매주'·'지난', 지난 일을 말하는 글('2월 13일에 갔었다').
+// - 적힌 요일과 날짜가 안 맞으면 고르지 않는다('12월 25일(월)'인데 금요일).
 // - 날짜가 여럿이면 앞에 준 글 먼저, 같은 글에서는 먼저 나온 것 하나.
 import {seoulDateKey} from './meeting-time.js';
 
@@ -48,8 +49,13 @@ function dateAt(s, i, base) {
   const out = (day, len, more = {}) => {
     let end = i + len;
     const bad = REPEAT.test(before) || VAGUE.test(s.slice(end));
-    const w = WEEKDAY_TAIL.exec(s.slice(end));
-    if (w && !more.week) end += w[0].length;
+    const w = more.week ? null : WEEKDAY_TAIL.exec(s.slice(end));
+    if (w) {
+      end += w[0].length;
+      // 적힌 요일과 맞지 않는 날은 고르지 않는다. 달 없이 'D일(요일)'이면 석 달 안에서 요일이 맞는 달의 그날.
+      const want = WEEK.indexOf(/[월화수목금토일]/u.exec(w[0])[0]);
+      if (day && dowOf(day) !== want) day = more.dayOnly ? [1, 2].map(n => { const [y, m] = monthAfter(day.slice(0, 8) + '01', n); return real(y, m, more.dayOnly) ? key(y, m, more.dayOnly) : ''; }).find(k => k && dowOf(k) === want) || '' : '';
+    }
     return {day: bad || VAGUE.test(s.slice(end)) ? '' : day || '', end, sure: !!more.sure, loose: !!more.loose};
   };
   if (/^\d/.test(t)) {
@@ -86,7 +92,7 @@ function dateAt(s, i, base) {
     if ((x = /^(\d{1,2})\s*일(?!\s*[가-힣]*\s*(?:걸|소요))/u.exec(t))) {
       const rest = t.slice(x[0].length), d = +x[1];
       if (COUNT.test(rest) || PAST_MONTH.test(before) || d < 1 || d > 31 || /^[가-힣]/u.test(rest) && !/^(?:에|까지|부터|은|는|이|날|자|로|오전|오후|저녁|[월화수목금토일]요일)/u.test(rest)) return {day: '', end: i + x[0].length};
-      return out(nearestDayOfMonth(d, base), x[0].length);
+      return out(nearestDayOfMonth(d, base), x[0].length, {dayOnly: d});
     }
     x = /^[\d.,/:\-]+/.exec(t);
     return {day: '', end: i + x[0].length, plain: true};
@@ -198,7 +204,9 @@ function datesIn(s, base) {
         if (!j) continue;
         const q = p + j[0].length, b = s[q] && dateAt(s, q, a.day), bare = /^(\d{1,2})(?:\s*일)?(?!\s*[\d:시분./월개명%,]|\s*일|[가-힣])/u.exec(s.slice(q));
         let last = '', end = q;
-        if (b?.day) { last = b.day; end = b.end; }
+        const dot = !b?.day && /^\d{1,2}\./.test(s.slice(i)) && /[~～∼〜]/u.test(j[0]) && /^(\d{1,2})\.\s*(\d{1,2})(?!\d|\.\d|[%,:배만])(?:\s*\.(?!\d))?/u.exec(s.slice(q)); // '12.24~12.26'
+        if (dot) { last = nearest(+dot[1], +dot[2], a.day); end = q + dot[0].length; const w = WEEKDAY_TAIL.exec(s.slice(end)); if (w) end += w[0].length; }
+        else if (b?.day) { last = b.day; end = b.end; }
         else if (bare && /[~～∼〜–]/u.test(j[0])) { last = nearestDayOfMonth(+bare[1], a.day); end = q + bare[0].length; }
         if (!last || last < a.day || last > addDays(a.day, 92)) continue;
         hit.last = last;
