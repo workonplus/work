@@ -85,4 +85,17 @@ test.describe('사업 보고 다음 할 일',()=>{
   const today=await page.evaluate(()=>new Date(Date.now()+9*3600e3).toISOString().slice(0,10));
   expect(creates[0]).toMatchObject({action:'create',title:'합성 다음 일',due:today,links:[{meeting_id:'m-1'},{project_id:'top-a'}]});
  });
+ // 요청 #4814(2026-12-20): 줄에 날짜가 있으면 그날이 기한(기준 날 = 그 보고의 날. 시험을 언제 돌려도 앞날이게 2099년).
+ for(const width of [412,1280])test(`보기 면 [할 일로]: 줄 속 날짜가 기한 ${width}`,async({page})=>{
+  const s=baseState();
+  s.meetings=[{id:'m-1',workspace_id:s.workspace.id,title:'합성 정기 회의',series_name:'합성 정기 회의',round_no:1,meeting_at:'2099-10-08T01:00:00Z',transcript_text:'합성 결과',activity_kind:'meeting',business_area_id:'top-a',next_plan:'10월 20일까지 합성 자료',created_by:s.user.id,updated_at:'2026-10-08T01:00:00Z'}];
+  await page.setViewportSize({width,height:900});await mockApp(page,s);
+  const {creates}=await watchTaskCalls(page,null);
+  await signIn(page,testOrigin+'/app/?view=reports');await page.waitForFunction(()=>window.KPTUViewLoader?.isLoaded('meetings'));
+  await openMeetingResult(page,'m-1');
+  const plan=page.locator('#mrdAreaView [data-biz-plan-task]').first();
+  await expect(plan).toBeVisible();await plan.click();
+  await expect.poll(()=>creates.length).toBe(1);
+  expect(creates[0]).toMatchObject({title:'10월 20일까지 합성 자료',due:'2099-10-20'});
+ });
 });

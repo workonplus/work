@@ -8,8 +8,8 @@ test.use({hasTouch:true});
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co',stamp='2026-10-06T01:00:00Z',changedStamp='2026-10-06T02:00:00Z';
 const n='10000000-0000-4000-8000-000000000001',p='20000000-0000-4000-8000-000000000001',o='30000000-0000-4000-8000-000000000001',o2='30000000-0000-4000-8000-000000000002';
 const RAW='10/20 기자회견 준비 회의\n장소: 본사 앞\n참석 30명';
-async function fixture(page,{linked=[]}={}){
- await openHome(page);const errors=[],calls=[],tasks=[],note={id:n,workspace_id:'w',occurred_at:stamp,updated_at:stamp,raw_text:RAW,ai_export_allowed:true,archived_at:null,attachments:[]};
+async function fixture(page,{linked=[],raw=RAW}={}){
+ await openHome(page);const errors=[],calls=[],tasks=[],note={id:n,workspace_id:'w',occurred_at:stamp,updated_at:stamp,raw_text:raw,ai_export_allowed:true,archived_at:null,attachments:[]};
  page.on('pageerror',e=>errors.push(e.message));page.on('console',e=>{if(e.type()==='error')errors.push(e.text());});
  const links=linked.map((row,i)=>({id:'40000000-0000-4000-8000-00000000009'+i,workspace_id:'w',note_id:n,status:'confirmed',summary:'이전 요약',...row}));
  const tables={app_notes:[note],app_suborganizations:[{id:o,workspace_id:'w',name:'합성 한빛지부',active:true},{id:o2,workspace_id:'w',name:'합성 새벽지부',active:true}],app_suborganization_assignees:[{organization_id:o,user_id:'home-test'},{organization_id:o2,user_id:'home-test'}],app_spaces:[{id:p,workspace_id:'w',owner_id:'home-test',name:'합성 기자회견 준비',status:'active',metadata:{project_system:'v2'}}],app_suborganization_updates:[]};
@@ -166,7 +166,7 @@ test('cancel asks only when something was picked, and leaving the view asks abou
 
 // S50-36(2026-11-06 명진 결정): 업데이트 → 할 일도 기한을 고르지 않으면 오늘. [오늘]이 눌린 채 시작하고, 한 번 더 누르면 기한 없음.
 for(const width of [390,1280])test(`a task made from the note without picking a day is due today, and [오늘] again clears it ${width}`,async({page})=>{
- await page.setViewportSize({width,height:900});const f=await fixture(page),detail=await openNote(page,width);
+ await page.setViewportSize({width,height:900});const f=await fixture(page,{raw:'합성 준비 회의\n참석 30명'}),detail=await openNote(page,width);
  await tap(page,detail.getByRole('button',{name:'할 일 만들기'}),width);
  await expect(detail.locator('[data-manual-task-day="today"]')).toHaveAttribute('aria-pressed','true');
  await tap(page,detail.getByRole('button',{name:'할 일 만들기',exact:true}),width);
@@ -175,7 +175,7 @@ for(const width of [390,1280])test(`a task made from the note without picking a 
  expect(f.errors).toEqual([]);
 });
 test('a note task with [오늘] pressed again is saved without a due date',async({page})=>{
- const width=1280;await page.setViewportSize({width,height:900});const f=await fixture(page),detail=await openNote(page,width);
+ const width=1280;await page.setViewportSize({width,height:900});const f=await fixture(page,{raw:'합성 준비 회의\n참석 30명'}),detail=await openNote(page,width);
  await tap(page,detail.getByRole('button',{name:'할 일 만들기'}),width);
  await tap(page,detail.locator('[data-manual-task-day="today"]'),width);
  await expect(detail.locator('[data-manual-task-day="today"]')).toHaveAttribute('aria-pressed','false');
@@ -183,6 +183,17 @@ test('a note task with [오늘] pressed again is saved without a due date',async
  await expect(detail.locator('[data-manual-task]')).toHaveCount(0);
  expect(f.tasks).toHaveLength(1);expect(f.tasks[0]).toMatchObject({action:'create',due:null});
  expect(f.errors).toEqual([]);
+});
+
+// 요청 #4814(2026-12-20): 글에 날짜가 있으면 그날이 눌린 채 시작하고(날짜 단추 글자 = 그날), 사람이 [오늘]로 바꿀 수 있다.
+for(const width of [412,1280])test(`a task made from the note starts on the date written in it ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:900});const f=await fixture(page),detail=await openNote(page,width);
+ await tap(page,detail.getByRole('button',{name:'할 일 만들기'}),width);
+ const date=detail.locator('[data-manual-task-day="date"]');
+ await expect(date).toHaveAttribute('aria-pressed','true');await expect(date).toHaveText('10.20');
+ await tap(page,detail.getByRole('button',{name:'할 일 만들기',exact:true}),width);
+ await expect(detail.locator('[data-manual-task]')).toHaveCount(0);
+ expect(f.tasks).toHaveLength(1);expect(f.tasks[0]).toMatchObject({action:'create',due:'2026-10-20'});expect(f.errors).toEqual([]);
 });
 
 for(const width of [390,1280])test(`a Google task is made from the note with the home quick input options ${width}`,async({page},info)=>{

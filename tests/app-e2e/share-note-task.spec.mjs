@@ -211,3 +211,14 @@ test('WORK ON+ 할 일: [저장]하면 창이 바로 닫히고 사진은 뒤에�
   expect(sent).toEqual([{task:'task-1', file:'현장1.gif'}, {task:'task-1', file:'현장2.gif'}, {task:'task-1', file:'현장2.gif'}]);
   expect(errors).toEqual([]);
 });
+
+// 요청 #4814(2026-12-20): 공유한 글에 날짜가 있으면 그날이 눌린 채 뜬다. 화면 시계 2026-10-06 KST.
+for (const width of [412, 1280]) test(`WORK ON+ 할 일: 글 속 날짜가 기한 ${width}`, async ({page}) => {
+  await page.setViewportSize({width, height:915});
+  const {state, errors} = await fixture(page, {id:ID, subject:'', text:'가상 자료 제출\n10월 13일까지', target:'task', items:[]});
+  await expect(dialog(page).getByRole('group', {name:'기한'}).locator('[aria-pressed="true"]')).toHaveText('화 10.13');
+  await dialog(page).getByRole('button', {name:'저장'}).tap();
+  await expect.poll(() => state.tasks.length).toBe(1);
+  expect(state.tasks[0]).toMatchObject({title:'가상 자료 제출', due:'2026-10-13'});
+  expect(errors).toEqual([]);
+});

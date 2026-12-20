@@ -227,7 +227,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   }
   async function familyAct(n, kind, trigger) {
     if (busy.has(`f:${n.id}`)) return;
-    const draft = draftOf(n);
+    const draft = draftOf(n, {kind: kind === 'task' ? 'task' : 'event'});
     if (kind === 'dismissed') { if (await familyChange(n, 'dismissed', '삭제했어요')) familyUndo(n, '삭제했어요'); return; }
     if (kind === 'noted') { if (await familyChange(n, 'noted', NOTED_DONE)) familyUndo(n, NOTED_DONE); return; }
     // [가족 노트에]: 가족 '잊지 말기' 노트 맨 위 한 줄(가족 줄은 업무 노트로 보내지 않는다). 되돌리기는 제안과 노트의 그 줄을 함께.
@@ -253,13 +253,13 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     if (kind === 'task') {
       try {
         await Promise.all([import('./organization-order.js'), import('./google-tasks.js')]);
-        win.KPTUGoogleTasks.openEditor(null, {title: draft.title, memo: draft.memo, onCreated: () => void familyChange(n, 'tasked', '할 일로 만들었어요').then(ok => ok && familyUndo(n, '할 일로 만들었어요', null, KEPT.task))});
+        win.KPTUGoogleTasks.openEditor(null, {title: draft.title, memo: draft.memo, due: draft.when?.startDate || '', onCreated: () => void familyChange(n, 'tasked', '할 일로 만들었어요').then(ok => ok && familyUndo(n, '할 일로 만들었어요', null, KEPT.task))});
       } catch { say('할 일 창을 열지 못했어요'); }
       return;
     }
     if (kind === 'event') {
       if (!win.KPTUEventCreate?.open) { say('일정 창을 열지 못했어요'); return; }
-      win.KPTUEventCreate.open({title: draft.title, memo: draft.memo, onCreated: () => void familyChange(n, 'scheduled', '일정으로 만들었어요').then(ok => ok && familyUndo(n, '일정으로 만들었어요', null, KEPT.event))});
+      win.KPTUEventCreate.open({title: draft.title, memo: draft.memo, when: draft.when, onCreated: () => void familyChange(n, 'scheduled', '일정으로 만들었어요').then(ok => ok && familyUndo(n, '일정으로 만들었어요', null, KEPT.event))});
     }
   }
 
