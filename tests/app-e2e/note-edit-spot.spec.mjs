@@ -83,8 +83,10 @@ for (const width of [412, 720, 1280]) {
     // 같은 노트를 한 번 더: 편집 중 다른 문단으로 내려가 고치고 저장하면 그 문단에 남는다.
     await edit(page);
     await page.locator(EDIT).getByText('가상 문단 180.').click(); await page.keyboard.press('End'); await page.keyboard.type(' 끝에더한글');
+    const at2 = await letterTop(page, EDIT, '끝에더한글');
     await page.locator('[data-note-save]').click(); await back(page);
     await expect(page.locator(READ).getByText('끝에더한글')).toBeInViewport();
+    expect(Math.abs(await letterTop(page, READ, '끝에더한글') - at2), '[저장]을 누르러 내려갔어도 고치던 높이').toBeLessThan(40);
     expect(errors).toEqual([]);
   });
   test(`NRS1 큰 창도 고치던 자리에서 열리고 닫으면 그 자리 (${width})`, async ({ page }) => {
