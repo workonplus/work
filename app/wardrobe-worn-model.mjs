@@ -3,7 +3,7 @@
 // 그림은 다른 AI가 그려 옷 그림과 같은 드라이브 폴더에 넣는다. 앱은 만들거나 고치지 않고, 몸과 안 맞는 그림은 쓰지 않는다(펼친 코디로).
 export const WORN = Object.freeze({w: 1000, h: 1500, mid: 500}), BODY_NAME = 'BODY-01';
 // 겹치는 차례(아래 → 위). 몸은 이보다 먼저.
-export const WORN_ORDER = Object.freeze(['bottom', 'shoes', 'inner', 'top', 'outer', 'acc']);
+export const WORN_ORDER = Object.freeze(['bottom', 'shoes', 'inner', 'top', 'outer', 'hat', 'acc']);
 
 // ---------- 파일 이름 ----------
 // 'K-05-w.png' → {wear:'K-05'}, 'BODY-01.png' → {body:true}, 이름 끝이 _OLD이거나 다른 몸 그림 → {}(쓰지 않음), 보통 옷 그림 → null.

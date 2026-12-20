@@ -10,6 +10,7 @@
 import {callAiAssist, AI_SUMMARY_TEXT} from './basket-ai-summary.js';
 import {createGoogleTask} from './quick-save.js';
 import {newTaskDue} from './task-due.mjs';
+import {dueInText} from './when-in-text.mjs';
 import {recordNoteTask, noteTaskEntry} from './basket-note-tasks.js';
 import {word} from './brand/brand.mjs';
 
@@ -329,7 +330,8 @@ export async function candidateToTask(candidate, draft, {rt = window.KPTURuntime
 }
 
 // JOURNAL-챙길것화면 ③: [✓ 바로 할 일로] takes the AI's suggested due when there is one, else today.
-export const quickDue = (candidate, today) => newTaskDue(candidate?.due, today); // S50-36: 기본값 규칙 한 곳(task-due.mjs)
+// 요청 4814: 서버가 준 기한 먼저, 없으면 문장 속 날짜(기준 날 = 그 기록의 날), 그것도 없으면 오늘.
+export const quickDue = (candidate, today) => newTaskDue(candidate?.due || dueInText([candidate?.summary], {base:candidate?.source_day, ...(today ? {today} : {})}), today); // S50-36: 기본값 규칙 한 곳(task-due.mjs)
 // '10.23' from a date-only value or a Google due ('2026-10-23T00:00:00.000Z'); '' when it is not a date.
 export function dotDay(value) {
   const m = String(value ?? '').match(/^\d{4}-(\d{2})-(\d{2})/);

@@ -113,7 +113,7 @@ export async function deleteAttachment(spec, {rt = globalThis.window?.KPTURuntim
   const text = trashResultText(data.drive);
   // 휴지통에 간 경우만 [되돌리기]를 단다(꺼내고 다시 붙이기). 그 밖에는 Drive가 그대로이므로 알림 한 줄만.
   if (data.drive === 'trashed') {
-    undo({text, onUndo:async () => {
+    undo({deleted:true, text, onUndo:async () => {
       try {
         const back = await step.restore(rt, spec);
         await Promise.resolve(onChanged(back.changed)).catch(() => {});

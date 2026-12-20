@@ -1428,7 +1428,7 @@ function luToggleMove(button,forceOpen=false){
   if(opened)button.setAttribute('aria-expanded','true');
 }
 // 사용자가 토글을 여닫으면 그 상태만 기억한다(다시 그려도 유지). 그리기 중 생기는 toggle 이벤트도 같은 값이라 무해하다.
-function luOnToggle(e){const d=e.target;if(!(d instanceof HTMLDetailsElement)||!d.dataset.luNode)return;const key=d.dataset.luNode;if(luFilterSignature!=='-')luFilterOpen.set(key,d.open);else if(d.open)luOpened.add(key);else luOpened.delete(key);const all=luTreeKeys(luLastTree);if(all.length)luExpandNow={count:all.length,open:[...document.querySelectorAll('#documentList details[data-lu-node]')].every(x=>x.open)}}
+function luOnToggle(e){const d=e.target;if(!(d instanceof HTMLDetailsElement)||!d.dataset.luNode)return;if(d.open)luMarkRows(luShownRows(d));const key=d.dataset.luNode;if(luFilterSignature!=='-')luFilterOpen.set(key,d.open);else if(d.open)luOpened.add(key);else luOpened.delete(key);const all=luTreeKeys(luLastTree);if(all.length)luExpandNow={count:all.length,open:[...document.querySelectorAll('#documentList details[data-lu-node]')].every(x=>x.open)}}
 // LIB-토글트리 ③: 폴더 편집은 프로젝트 묶기에서만, 폴더 표를 읽었을 때만(표가 없으면 편집 없음). 활성 프로젝트(1~3단 모두)·'프로젝트 없음'·폴더 머리에 ⋯.
 // 보관·옛 공간·확인 불가 연결 토글에는 두지 않는다(그 프로젝트는 프로젝트 화면에서 정리). 프로젝트 자체의 추가·이름·순서는 자료실에서 못 바꾼다(요구 ②).
 let luFoldersReady=false,luFolderUi=null;
@@ -2436,7 +2436,14 @@ function luRevealRequested(){if(luFolderRequested())return;if(luSelectRequested(
 // 잘림 여부는 그린 뒤와 목록 폭이 바뀔 때 다시 잰다. 펼친 줄의 버튼은 접을 수 있게 남긴다.
 const luTruncated=el=>!!el&&(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1);
 // SPEEDNAV: 먼저 모든 줄을 재고 그다음에 모두 고친다 — 줄마다 재고 고치면 줄 수만큼 화면 배치를 다시 계산해 자료가 많으면 1초 가까이 멈췄다.
-function luMarkLongNames(box){const phone=luPhone(),rows=[...(box?.querySelectorAll('.lu-row')||[])];if(phone)rows.forEach(row=>row.classList.remove('lu-expanded'));const plan=rows.map(row=>{const button=row.querySelector('[data-lu-expand]');return button&&[button,phone||!row.classList.contains('lu-expanded')&&!luTruncated(row.querySelector('.lu-row-title'))]});for(const item of plan)if(item){const [button,hide]=item;if(button.hidden!==hide)button.hidden=hide;if(hide)button.setAttribute('aria-expanded','false')}}
+// SPEEDNAV: 지금 보이는 줄만 잰다 — 접힌 묶음(닫힌 <details>) 안 줄까지 재면 브라우저가 안 보이는 줄을 모두 배치해야 해서 자료가 많으면 크게 멈췄다.
+// 묶음을 펼치면(luOnToggle) 그 안의 줄을 그때 잰다. 펼친 줄이 아주 많으면(LU_MANY, library-upload.css 'data-lu-many' — 화면 밖 줄은 브라우저가 그리지 않음)
+// 화면 가까운 줄만 재고, 나머지는 굴려서 보이게 될 때 잰다.
+const LU_MANY=300;
+const luShownRows=box=>[...(box?.querySelectorAll('.lu-row')||[])].filter(row=>row.checkVisibility?.()!==false);
+function luMarkLongNames(box){if(!box)return;let rows=luShownRows(box);if(box.id==='documentList'){const many=rows.length>LU_MANY;box.toggleAttribute('data-lu-many',many);
+  if(many){if(!box.dataset.luManyBound){box.dataset.luManyBound='1';box.addEventListener('contentvisibilityautostatechange',e=>{if(!e.skipped&&e.target.matches?.('.lu-row'))luMarkRows([e.target])},true)}const end=innerHeight+200;rows=rows.filter(row=>{const r=row.getBoundingClientRect();return r.bottom>-200&&r.top<end})}}luMarkRows(rows)}
+function luMarkRows(rows){const phone=luPhone();if(phone)rows.forEach(row=>row.classList.remove('lu-expanded'));const plan=rows.map(row=>{const button=row.querySelector('[data-lu-expand]');return button&&[button,phone||!row.classList.contains('lu-expanded')&&!luTruncated(row.querySelector('.lu-row-title'))]});for(const item of plan)if(item){const [button,hide]=item;if(button.hidden!==hide)button.hidden=hide;if(hide)button.setAttribute('aria-expanded','false')}}
 function luToggleName(button){const row=button.closest('.lu-row'),open=!row.classList.contains('lu-expanded');row.classList.toggle('lu-expanded',open);button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'이름 접기':'전체 이름 보기');if(!open)luMarkLongNames(row.parentElement)}
 function luBindList(){luBindRecent();const list=document.querySelector('#documentList');if(!list||list.dataset.luBound)return;list.dataset.luBound='1';luMakeTwo();window.addEventListener('kptu:view-changed',e=>{if(e.detail?.view!=='library'){luFolderLayer=null;luOutLayer=null;luPhotoOpen.clear();luRecentPhotos=false}});
 // LIB-사진숨김: [사진 n] 누르기 = 그 묶음 사진 펼치기·접기(화면 메모리). 다시 그린 뒤 같은 단추에 초점을 돌려준다.

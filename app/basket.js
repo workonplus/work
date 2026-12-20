@@ -2,7 +2,8 @@ import {waitInlineHtml} from './wait-state.js';
 import {holdToast as kptuHoldToast,askConfirm} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {basketOcrFor} from './basket-ocr-runtime.js';
-import {seoulInputValue, formatSeoulTime} from './meeting-time.js';
+import {seoulInputValue, seoulDateKey, formatSeoulTime} from './meeting-time.js';
+import {whenInText} from './when-in-text.mjs'; // 요청 4814: 글 속 날짜로 일정 창을 연다
 import {effectiveOcrText} from './basket-ocr-text.mjs';
 import { readBasket, readNoteDocs, updateNote, saveUpdateDoc, readBasketNote, noteState, visibleNotes, filedProjects, filedOrganizations, moveToNote, suggestNoteTitle, noteClassified, canKeepInJournal } from './basket-data.js';
 import { noteJournalAt, setNoteJournal } from './update-journal.js';
@@ -677,7 +678,7 @@ async function updateAct(id, act, button) {
   if (act === 'note-work' || act === 'note-family') { void updateToListNote(note, act === 'note-work' ? 'work' : 'family', button); return; }
   if (act === 'event') {
     if (!window.KPTUEventCreate?.open) { showToast('일정 창을 열지 못했어요'); return; }
-    window.KPTUEventCreate.open({title: [...memoTitle(note)].slice(0, 100).join(''), memo: ['잊지 말기', time(note)].filter(Boolean).join(' · '), onCreated: () => void holdFromList(id, true, {undo: '일정으로 만들었어요.'})}); // FORGET-처리전만: 일정으로 만든 업데이트도 처리한 것 — 보류로 빼고 되돌리기 알림
+    window.KPTUEventCreate.open({title: [...memoTitle(note)].slice(0, 100).join(''), memo: ['잊지 말기', time(note)].filter(Boolean).join(' · '), when: whenInText([memoTitle(note), plainText(note.raw_text)], {base: seoulDateKey(note.occurred_at || note.created_at || new Date())}), onCreated: () => void holdFromList(id, true, {undo: '일정으로 만들었어요.'})}); // FORGET-처리전만: 일정으로 만든 업데이트도 처리한 것 — 보류로 빼고 되돌리기 알림
     return;
   }
   if (act === 'done' || act === 'noted' || act === 'dismissed') void holdFromList(id, true, {undo: act === 'done' ? '이미 한 일로 보류에 넣었어요.' : act === 'noted' ? '참고했어요.' : '보류로 보냈어요.'});

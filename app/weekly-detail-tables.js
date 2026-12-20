@@ -214,7 +214,7 @@ export function paintDetailTables(slot, {model, meetings = [], start, rt = windo
     // 저장되면 journal.js 가 새 목록으로 이 자리를 다시 그린다(done = 그리기 직전). 실패하면 여기서 그대로 다시.
     const done = () => { ui.ruleBusy = false; ui.focus = '[data-wdt-rule-input]'; };
     const ok = await setRule(entry, on, done);
-    if (ok && undo) notify(on ? '늘 빼기에 더했어요.' : '늘 빼기에서 삭제했어요.', {ms:5000, undo:() => { void changeRules(entry, !on, false); }});
+    if (ok && undo) notify(on ? '늘 빼기에 더했어요.' : '늘 빼기에서 삭제했어요.', {deleted:!on, ms:5000, undo:() => { void changeRules(entry, !on, false); }});
     if (!ok) { notify(TEXT.saveFailed, {error:true}); done(); live(); }
     return ok;
   }
@@ -287,7 +287,7 @@ export function paintDetailTables(slot, {model, meetings = [], start, rt = windo
     if (d.wdtReload) { void reload(d.wdtReload, menu?.querySelector('summary') || b); return; }
     if (d.wdtDel) {
       const at = tables.findIndex(x => x.id === d.wdtDel), gone = tables[at]; if (!gone) return;
-      void save(l => T.withoutTable(l, gone.id), null, '[data-wdt-add]').then(ok => { if (ok) notify('표를 삭제했어요.', {ms:5000, undo:() => { void save(l => { const back = T.withTable(l, gone); return back ? T.movedTable(back, gone.id, at) : null; }, '되돌렸어요.'); }}); });
+      void save(l => T.withoutTable(l, gone.id), null, '[data-wdt-add]').then(ok => { if (ok) notify('표를 삭제했어요.', {deleted:true, undo:() => { void save(l => { const back = T.withTable(l, gone); return back ? T.movedTable(back, gone.id, at) : null; }, '되돌렸어요.'); }}); });
     }
   }
   function onChange(event) {

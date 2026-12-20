@@ -153,6 +153,27 @@ export function mergeInput(keep, others, def = null) {
   }
   return {day: keep.day, marks, nums, memo: lines.join('\n'), photos: [...new Set(photos)]};
 }
+// 사진 → 날짜별 기록으로 나누기(식물 '사진 기록은 찍은 날로', 요청 4187). photos: [{id, day}](day = 찍은 날, 모르면 null → 오늘).
+// picked = 사람이 직접 고른 날짜(있으면 모두 그 날). 돌려줌 {day(날짜 칸에 보일 날 = 가장 최근 날), groups: [{day, photos}] 최신 먼저, unknown(찍은 날 모르는 장수)}.
+export function photoDays(photos, {today, picked = null} = {}) {
+  const by = new Map(), list = photos || [];
+  for (const p of list) { const day = picked || p.day || today; if (!by.has(day)) by.set(day, []); if (!by.get(day).includes(p.id)) by.get(day).push(p.id); }
+  const groups = [...by].map(([day, ids]) => ({day, photos: ids})).sort((a, b) => b.day.localeCompare(a.day));
+  return {day: picked || groups[0]?.day || today, groups, unknown: list.filter(p => !p.day).length};
+}
+// 사진이 든 새 기록(entryBody 결과)을 어디에 쓸지: 그 날짜에 기록이 있으면 {row(더할 기록), body(합친 값)}, 없거나 상한을 넘으면 {row: null, body}(새 기록).
+// 그 날짜 기록에 이미 있는 사진은 빼고, 더할 것이 하나도 없으면 null. 사진이 없는 기록(물 한 번 더 등)은 늘 새 기록이다.
+export function placeEntry(rows, body, def = null) {
+  if (!body.photo_files?.length) return {row: null, body};
+  const same = groupByDay(rows).find(g => g.day === body.day)?.rows || []; if (!same.length) return {row: null, body};
+  const has = r => (r.photo_files || []).some(id => body.photo_files.includes(id)), used = new Set(same.flatMap(r => r.photo_files || []));
+  const row = same.find(has) || same.find(r => r.photo_files?.length) || same[0], fresh = body.photo_files.filter(id => !used.has(id));
+  const memo = body.memo && `\n${row.memo || ''}\n`.includes(`\n${body.memo}\n`) ? null : body.memo, marks = (body.marks || []).filter(k => !(row.marks || []).includes(k) || body.nums?.[k] !== row.nums?.[k]);
+  if (!fresh.length && !memo && !marks.length) return null;
+  const sum = mergeInput(row, [{...body, marks, memo, photo_files: fresh}], def);
+  if (sum.photos.length > PHOTOS_MAX || sum.marks.length > MARKS_MAX || [...sum.memo].length > MEMO_MAX) return {row: null, body: {...body, photo_files: fresh}};
+  return {row, body: {day: row.day, marks: sum.marks, nums: sum.nums, memo: sum.memo || null, photo_files: sum.photos}};
+}
 function isRealDay(day) {
   const m = DAY_RE.exec(day); const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return d.toISOString().slice(0, 10) === day;

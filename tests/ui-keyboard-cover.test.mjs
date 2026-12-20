@@ -24,6 +24,7 @@ const exempt=[
  ['#appView :is(#diaryView,#photosView) .diary-od-modal','팝업 창'],['.diary-lv-menu','메뉴'],
  ['.modal.ed-window','쓰기 창: 자판 위에서 끝남(--kptu-keyboard-inset), 아래 버튼 줄은 ed-window.css가 숨김'],
  ['.ed-window-edge','넓은 화면(761px~)에서만 보이는 쓰기 창 뒤 바탕색 덮개(창과 따로인 요소, 입력 칸 없음, 누름 안 받음, 창과 함께 닫힘). 폰은 창에 data-ed-nav가 없어 hidden(V90-EW1·V91-EW2)'],
+ ['.note-memo-sheet .memo-th-write','노트 [메모] 판 안의 쓰는 칸 자신(판이 자판 위에서 끝남, NMR1)'],
  ['.feed-menu','메뉴'],['.orgbiz-view-menu','메뉴(PC 큰 탭 안 보기 메뉴, ORG-탭안보기메뉴 — 누를 때만 열림)'],['.gs-row-menu','메뉴'],['.gt-task-menu','메뉴'],['.report-add-menu','메뉴(자료 + 두 갈래, S67-39)'],
  ['#appView #hwpView .hwp-lab[data-focus]','전체 화면 편집'],['.hwp-bar-panel','메뉴'],
  [':is(.lu-more-panel,.lu-folder-menu)','메뉴'],['.le-menu','메뉴(목록 고치기 줄 ⋯, S51-28)'],['.lu-drop-overlay','끌어 놓기 표시'],['.lu-move-picker','고르기 시트'],
@@ -31,6 +32,7 @@ const exempt=[
  ['.radar-row-menu','메뉴'],['.fp-more-menu','위치 줄 … 메뉴(공용 anchored-menu가 자리를 정함)'],['.account-panel','계정 창'],['.mobile-menu','전체 메뉴'],
  ['.basket-photo-view','전체 화면 보기'],['.fx-prev','파일 미리보기 칸(폰·폴드 전체 화면 보기, 뒤로가기 = 닫힘)'],['.fx-dim','파일 받을 곳 창 바탕'],['.fx-dest','파일 받을 곳 고르기 창(쓰는 칸 없음, 뒤로가기 = 닫힘)'],['.fx-askbox','파일 같은 이름·큰 파일 묻는 칸(쓰는 칸 없음)'],['.task-inline-menu','메뉴'],['.bottom-sheet','아래 판(쓰는 칸 없음, 뒤로가기 = 닫힘 — 할 일 기한 바꾸기)'],['.basket-link-menu','메뉴'],
  ['#lockView[data-lk-full]','잠금 숫자 판 전체 화면(쓰는 칸 없음, 자판 안 열림 — S67-76)'],
+ ['.opening-view','처음 여는 화면을 받는 동안 본문을 덮는 회색 빈 줄(쓰는 칸 없음, 쓰던 칸에 커서가 있으면 덮지 않음 — SPEEDNAV, opening-view.mjs)'],
  ['#appView #basketView .nbw.nbw-full','노트 보드 전체 화면 보기(S69-33, Esc·뒤로가기 = 끝냄)'],
 ];
 function bottomRules(){

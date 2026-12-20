@@ -9,12 +9,10 @@ test('끼니는 시각으로 미리 고른다: 11시 전 아침 · 16시 전 점
   assert.deepEqual([6, 10, 11, 15, 16, 20, 21, 23, 2].map(m.slotByHour), ['breakfast', 'breakfast', 'lunch', 'lunch', 'dinner', 'dinner', 'snack', 'snack', 'snack']);
 });
 
-test('하루 합계 한 줄, 양 바꾸면 같은 비율, 참고 표 한 줄 → 1인분 숫자', () => {
+test('하루 합계 한 줄, 참고 표 한 줄 → 1인분 숫자', () => {
   const day = [E('2026-10-06', 'meal', {slot: 'lunch', items: [{name: '가상 볶음밥', amount: '1인분', kcal: 540, carb_g: 84, protein_g: 15, fat_g: 15}]}),
     E('2026-10-06', 'meal', {slot: 'dinner', items: [{name: '가상 국', kcal: 60, carb_g: 5, protein_g: 4, fat_g: 2}, {name: '가상 물'}]})];
   assert.equal(m.totalText(m.mealTotals(day)), '600kcal · 탄 89 · 단 19 · 지 17g');
-  assert.deepEqual(m.scaleItem({name: '가', amount: '1인분', kcal: 500, carb_g: 80, protein_g: 10, fat_g: 10.5}, '½인분'), {name: '가', amount: '½인분', kcal: 250, carb_g: 40, protein_g: 5, fat_g: 5.3});
-  assert.deepEqual(m.scaleItem({name: '가', amount: '1공기', kcal: 300}, '2인분'), {name: '가', amount: '2인분', kcal: 300}, '앞 양을 모르면 숫자는 그대로');
   assert.deepEqual(m.itemFromRef({code: 'D001', name: '가상 볶음밥', base_g: 100, serving_g: 300, kcal: 180, carb_g: 28, protein_g: 5, fat_g: 5}),
     {name: '가상 볶음밥', amount: '1인분', kcal: 540, carb_g: 84, protein_g: 15, fat_g: 15, ref: 'D001'});
 });
@@ -25,9 +23,10 @@ test('칸 고치기: 숫자는 범위 안으로, 빈칸 = 0, 이름 비우면 �
   assert.equal(m.editItem(it, 'carb_g', '').carb_g, 0);
   assert.equal(m.editItem(it, 'fat_g', '-3').fat_g, 0);
   assert.equal(m.editItem(it, 'name', '  ').name, '가');
-  assert.equal(m.editItem(it, 'amount', '2인분').kcal, 200);
+  assert.deepEqual(m.editItem({...it, amount: '2병'}, 'kcal', '50'), {...it, name: '가 2병', kcal: 50}, '고친 줄은 옛 양을 이름으로 합친다');
+  assert.deepEqual(m.editItem({...it, amount: '2병'}, 'name', '가 3병'), {...it, name: '가 3병'});
   assert.deepEqual(m.cleanItems([{name: '나', amount: '1개', kcal: 90.4, carb_g: 20, protein_g: 1, fat_g: 0, ref: 'D 1'}, {name: '', kcal: 1, carb_g: 0, protein_g: 0, fat_g: 0}, {name: '다', kcal: 9000, carb_g: 0, protein_g: 0, fat_g: 0}]),
-    [{name: '나', amount: '1개', kcal: 90, carb_g: 20, protein_g: 1, fat_g: 0}]);
+    [{name: '나 1개', amount: '1인분', kcal: 90, carb_g: 20, protein_g: 1, fat_g: 0}]);
 });
 
 test('최근 먹은 음식 계산은 없다(요청 MEALCHIP) — 칩 줄을 없애며 recentFoods·RECENT_FOODS도 지웠다', () => {
@@ -62,29 +61,7 @@ test('음주 주간 합계(마신 날 수 포함, 목표·경고 없음)·칩 �
   assert.deepEqual(m.weekMeal([E('2026-10-05', 'meal', {items: [{kcal: 1000}]}), E('2026-10-06', 'meal', {items: [{kcal: 2000}]})], '2026-10-06'), {days: 2, avg: 1500});
 });
 
-// 요청 #4344: 양 고르기 목록은 그 줄의 단위를 따른다, 같은 단위면 숫자도 같은 비율, 음주 단위 바꾸기, 끼니별 합계, 같은 음식 한 줄.
-test('양 고르기 목록: 병 → ½~4병(2병 있음), 조각 → 1~4조각, 인분 → ½~2인분, 지금 값이 없으면 끼워 넣기', () => {
-  assert.deepEqual(m.amountOptions('1병'), ['½병', '1병', '1½병', '2병', '3병', '4병']);
-  assert.deepEqual(m.amountOptions('2조각'), ['1조각', '2조각', '3조각', '4조각']);
-  assert.deepEqual(m.amountOptions('1인분'), ['½인분', '1인분', '1½인분', '2인분']);
-  assert.deepEqual(m.amountOptions('5병'), ['½병', '1병', '1½병', '2병', '3병', '4병', '5병'], '목록에 없는 값은 알맞은 자리에');
-  assert.deepEqual(m.amountOptions('2½인분'), ['½인분', '1인분', '1½인분', '2인분', '2½인분']);
-  assert.deepEqual(m.amountOptions('200g'), ['200g'], '큰 수 단위는 지금 값만');
-  assert.deepEqual(m.amountOptions('큰 거'), ['큰 거', '½인분', '1인분', '1½인분', '2인분'], '단위를 모르는 글자는 지금 값 + 인분');
-  assert.ok(m.amountOptions('1병').every(a => !a.includes('인분')), '병 줄에 인분이 섞이지 않는다');
-});
-test('양을 같은 단위로 바꾸면 숫자도 같은 비율(1병 → 2병), 단위가 다르면 글자만', () => {
-  const beer = {name: '가상 맥주', amount: '1병', kcal: 150, carb_g: 12, protein_g: 1, fat_g: 0};
-  assert.deepEqual(m.scaleItem(beer, '2병'), {...beer, amount: '2병', kcal: 300, carb_g: 24, protein_g: 2});
-  assert.deepEqual(m.scaleItem(beer, '½병'), {...beer, amount: '½병', kcal: 75, carb_g: 6, protein_g: 0.5});
-  assert.deepEqual(m.scaleItem(beer, '1인분'), {...beer, amount: '1인분'}, '병 → 인분은 숫자 그대로');
-  assert.deepEqual(m.parseAmount('1½병'), {n: 1.5, unit: '병'});
-  assert.equal(m.parseAmount('조금'), null);
-  assert.equal(m.amountText(2.5, '병'), '2½병');
-  assert.equal(m.amountText(5, '병'), '5병');
-  assert.equal(m.amountText(2.3, '병'), '2.3병');
-  assert.equal(m.scaleItem({name: '가', amount: '100g', kcal: 200}, '300g').kcal, 600);
-});
+// 요청 #4344: 음주 단위 바꾸기, 끼니별 합계, 같은 음식 한 줄.
 test('음주 줄 단위 바꾸기: 그 줄만 바뀌고, 같은 종류·단위 줄이 있으면 합치고, 50을 넘으면 null', () => {
   assert.deepEqual(m.drinkRetag([{type: 'beer', unit: 'glass', n: 2}], 0, 'bottle'), [{type: 'beer', unit: 'bottle', n: 2}]);
   assert.deepEqual(m.drinkRetag([{type: 'soju', unit: 'glass', n: 1}, {type: 'beer', unit: 'glass', n: 2}], 1, 'can'), [{type: 'soju', unit: 'glass', n: 1}, {type: 'beer', unit: 'can', n: 2}], '바꾼 줄이 맨 뒤(지난번)로');
@@ -135,4 +112,74 @@ test('사진 가리키기: ph(숫자)·att·gd만, 4개까지, 앞 판 한 장 �
   assert.equal(m.photoValue([]), null);
   assert.deepEqual(m.attRef(m.attId(NOTE, 'f_1')), {note: NOTE, file: 'f_1'});
   assert.equal(m.attRef('nope'), null);
+});
+
+// ---- MEALDAY(요청 #4184): 끼니 '하루' · 이름에 쓴 양 · 합계 줄 머리 ----
+const FOOD = {name: '가상 밥', amount: '1인분', kcal: 100};
+const at = (id, slot, time, items = [FOOD]) => ({id, day: '2026-10-05', data: {slot, items}, created_at: `2026-10-06T${time}:00Z`});
+test("끼니 다섯 칸: 하루가 맨 끝, 지난 날은 '하루'가 미리 — 이미 적은 끼니가 있으면 가장 나중 것, 오늘은 시각 그대로(자정 근처 포함)", () => {
+  assert.deepEqual(m.SLOTS.map(s => s.name), ['아침', '점심', '저녁', '간식', '하루']);
+  assert.equal(m.slotName('day'), '하루');
+  assert.equal(m.firstSlot('2026-10-05', '2026-10-06', 10), 'day');
+  assert.equal(m.firstSlot('2026-10-05', '2026-10-06', 0), 'day', '자정을 막 넘긴 때의 어제도 지난 날');
+  assert.equal(m.firstSlot('2026-10-06', '2026-10-06', 0), 'snack');
+  assert.equal(m.firstSlot('2026-10-06', '2026-10-06', 23), 'snack');
+  assert.equal(m.firstSlot('2026-10-06', '2026-10-06', 12, [at('a', 'day', '01:00')]), 'lunch');
+  assert.equal(m.firstSlot('2026-10-05', '2026-10-06', 10, [at('b', 'lunch', '05:00'), at('a', 'breakfast', '01:00')]), 'lunch');
+});
+test("'하루'와 끼니가 겹칠 때만 묻는다: 처음 넣을 때 반대쪽 줄들, 이미 둘 다 있으면(더하기로 정한 날) 안 묻고, 사진만 남긴 줄은 세지 않는다", () => {
+  const b = at('b', 'breakfast', '01:00'), l = at('l', 'lunch', '03:00'), d = at('d', 'day', '05:00'), photo = at('p', 'dinner', '04:00', []);
+  const ids = (list, slot, skip) => m.slotClash(list, slot, skip).map(e => e.id);
+  assert.deepEqual(ids([b, l, photo], 'day'), ['b', 'l']);
+  assert.equal(m.slotNames(m.slotClash([l, b], 'day')), '아침·점심');
+  assert.deepEqual(ids([d], 'lunch'), ['d']);
+  assert.deepEqual(ids([b, d], 'day'), []);
+  assert.deepEqual(ids([b, d], 'lunch'), []);
+  assert.deepEqual(ids([b], 'lunch'), []);
+  assert.deepEqual(ids([photo], 'day'), []);
+  assert.deepEqual(ids([l], 'day', 'l'), [], '그 줄을 하루로 옮기는 것은 겹침이 아니다');
+  assert.deepEqual(ids([b, l], 'day', 'l'), ['b']);
+});
+test("하루 합계·주간: '하루'만 있는 날도 기록한 날이고, 함께 있으면 모두 더한다", () => {
+  const list = [E('2026-10-05', 'meal', {slot: 'day', items: [{name: '가', kcal: 1800}]}), E('2026-10-06', 'meal', {slot: 'lunch', items: [{name: '나', kcal: 600}]}), E('2026-10-06', 'meal', {slot: 'day', items: [{name: '다', kcal: 600}]})];
+  assert.deepEqual(m.weekMeal(list, '2026-10-06'), {days: 2, avg: 1500});
+  assert.equal(m.slotTotalText('day', list.slice(1)), '하루 600kcal · 탄 0 · 단 0 · 지 0g');
+});
+test('이름 끝의 양을 읽는다: 숫자·½·한글 수·반, 무게, 괄호 — 음식 이름의 글자는 양으로 잘못 읽지 않는다', () => {
+  const q = n => { const r = m.nameQty(n); return r && [r.base, r.n, r.unit]; };
+  assert.deepEqual(q('맥주 2병'), ['맥주', 2, '병']);
+  assert.deepEqual(q('맥주2병'), ['맥주', 2, '병']);
+  assert.deepEqual(q('김밥 한 줄 반'), ['김밥', 1.5, '줄']);
+  assert.deepEqual(q('밥 반 공기'), ['밥', 0.5, '공기']);
+  assert.deepEqual(q('파스타 1½인분'), ['파스타', 1.5, '인분']);
+  assert.deepEqual(q('우유 1,000ml'), ['우유', 1000, 'ml']);
+  assert.deepEqual(q('맥주 (2병)'), ['맥주', 2, '병']);
+  for (const n of ['비빔밥', '왕만두개', '반반치킨', '가상 세트', '비타500', '맥주 1병 소주 2병', '2병', '']) assert.equal(q(n), null, n);
+  assert.deepEqual(m.mealAsk('맥주 1병'), {name: '맥주', amount: '1병'});
+  assert.deepEqual(m.mealAsk('맥주 2병'), {name: '맥주', amount: '2병'});
+  assert.deepEqual(m.mealAsk('비빔밥'), {name: '비빔밥', amount: '1인분'});
+  assert.deepEqual(m.mealAsk('맥주 1병 소주 2병'), {name: '맥주 1병 소주 2병', amount: '이름에 적힌 만큼'}, '못 나눈 양을 1인분이라고 하지 않는다');
+});
+test('참고 표 숫자는 이름 속 인분·무게만큼, 병·줄 같은 단위는 표로 세지 않는다', () => {
+  const ref = {code: 'D1', name: '가상 볶음밥', base_g: 100, serving_g: 300, kcal: 180, carb_g: 28, protein_g: 5, fat_g: 5};
+  const of = n => m.itemFromRef(ref, n, m.nameQty(n));
+  assert.deepEqual(of('가상 볶음밥 2인분'), {name: '가상 볶음밥 2인분', amount: '1인분', kcal: 1080, carb_g: 168, protein_g: 30, fat_g: 30, ref: 'D1'});
+  assert.equal(of('가상 볶음밥 ½인분').kcal, 270);
+  assert.equal(of('가상 볶음밥 200g').kcal, 360);
+  assert.deepEqual(['밥', '밥 2인분', '밥 200g', '맥주 2병', '김밥 한 줄'].map(n => m.tableQty(m.nameQty(n))), [true, true, true, false, false]);
+});
+test("옛 줄의 양은 이름 뒤에 붙여 보인다: 2병·½인분은 남고 1인분은 안 보이고, 이름이 이미 그 양이면 두 번 쓰지 않는다", () => {
+  const L = (name, amount) => m.foodLabel({name, amount});
+  assert.equal(L('맥주', '2병'), '맥주 2병');
+  assert.equal(L('밥', '½인분'), '밥 ½인분');
+  for (const a of ['1인분', '1 인분', '', undefined]) assert.equal(L('밥', a), '밥');
+  assert.equal(L('맥주 2병', '2병'), '맥주 2병');
+  assert.equal([...L('가'.repeat(40), '2병')].length, 40);
+  assert.ok(L('가'.repeat(40), '2병').endsWith(' 2병'));
+  assert.deepEqual(m.mergeAmount({name: '맥주', amount: '2병', kcal: 300}), {name: '맥주 2병', amount: '1인분', kcal: 300}, '숫자는 이미 그 양의 숫자라 그대로');
+});
+test("합계 줄 머리는 보고 있는 날: 오늘만 '오늘', 지난 날은 '12월 19일'", () => {
+  assert.equal(m.dayHead('2026-12-20', '2026-12-20'), '오늘');
+  assert.equal(m.dayHead('2026-12-19', '2026-12-20'), '12월 19일');
+  assert.equal(m.dayGoalText({kcal: 100}, {kcal: 2000}, m.dayHead('2026-12-19', '2026-12-20')), '12월 19일 kcal 100 / 2,000 · 탄 0g · 단 0g · 지 0g');
 });

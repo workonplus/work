@@ -10,7 +10,7 @@ const ids = rows => rows.map(r => [r.note_id, r.layer]);
 const set = list => m.cleanOutfit(list.map(([id, layer]) => m.entry(id, layer)));
 
 test('저장 모양: 모르는 층·같은 옷 두 번·이상한 값·12벌 넘는 줄은 빠지고 설계 4-2 칸만 남는다', () => {
-  const got = m.cleanOutfit([{note_id: COAT, layer: 'outer', order: 0, dx: 999, dy: 'x', hidden: 1, extra: '<img>'}, {note_id: PANTS, layer: 'bottom', tuck: true}, {note_id: PANTS, layer: 'acc'}, {note_id: 'x', layer: 'acc'}, {note_id: KNIT, layer: 'hat'}, null]);
+  const got = m.cleanOutfit([{note_id: COAT, layer: 'outer', order: 0, dx: 999, dy: 'x', hidden: 1, extra: '<img>'}, {note_id: PANTS, layer: 'bottom', tuck: true}, {note_id: PANTS, layer: 'acc'}, {note_id: 'x', layer: 'acc'}, {note_id: KNIT, layer: 'cape'}, null]);
   assert.deepEqual(got, [{note_id: PANTS, layer: 'bottom', order: 0, dx: 0, dy: 0, hidden: false, tuck: true}, {note_id: COAT, layer: 'outer', order: 0, dx: 90, dy: 0, hidden: false, tuck: false}]);
   assert.equal(m.cleanOutfit(Array.from({length: 30}, (_, i) => ({note_id: U(i + 10), layer: 'acc'}))).length, m.LAYERS_MAX); assert.deepEqual(m.cleanOutfit('x'), []);
 });
@@ -105,4 +105,9 @@ test('소매와 몸통 사이 빈틈으로 안쪽 옷이 비치지 않고, 앞�
   assert.equal(fits.get('k'), undefined, '가운데 열린 곳에 있는 니트는 그대로');
   const gap = piece('g', 'outer', [[0, 0, .2, 1], [.3, 0, .7, 1], [.8, 0, 1, 1]]), got = m.fitInside([piece('k', 'top_out', [[.1, 0, .9, 1]]), gap]);
   assert.ok(got.get('k').k < 1, '소매 빈틈에 걸치는 넓은 니트는 줄어든다');
+});
+
+test('모자 자리: 한 벌만, 없이가 있고, 시트 코디 탭의 모자 칸도 읽으며, 없으면 빈 자리로 남지 않는다', () => {
+  const hat = U(9), rows = m.setSlot(set([[KNIT, 'top_in'], [PANTS, 'bottom']]), 'hat', hat); assert.deepEqual(m.shownSlots(rows).hat, [hat]); assert.deepEqual(m.shownSlots(m.setSlot(rows, 'hat', BAG)).hat, [BAG]); assert.deepEqual(ids(m.setSlot(rows, 'hat', null)), [[PANTS, 'bottom'], [KNIT, 'top_in']]);
+  assert.ok(m.CAN_EMPTY.includes('hat')); assert.deepEqual(m.readOutfits([['이름', '모자'], ['가상', 'H-01']])[0].slots, {hat: ['H-01']});
 });

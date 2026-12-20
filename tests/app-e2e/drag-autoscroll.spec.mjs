@@ -78,9 +78,13 @@ test.describe('폰 390 길게 눌러 끌기',()=>{
     await expect.poll(()=>rows(page),{timeout:10000}).toBe(40);
     const targetTop=()=>page.locator(target).evaluate(el=>el.getBoundingClientRect().top);
     await expect.poll(targetTop,{timeout:10000}).toBeLessThan(vh-120);
-    const to=await center(page,target);
-    for(const f of [0.5,1])await touch(cdp,'touchMove',[{x:to.x,y:edge.y+(to.y-edge.y)*f}]);
-    await expect(page.locator(target)).toHaveClass(/lu-drop-into/);
+    // 손가락이 가장자리를 벗어날 때까지 화면은 계속 굴러, 폴더 자리를 한 번만 재면 옮기는 사이에 그 자리가 바뀐다.
+    // 사람이 움직이는 폴더를 따라 손가락을 맞추듯, 지금 자리를 다시 재어 그리로 옮긴다(앱이 폴더를 못 알아보면 그대로 실패).
+    await expect(async()=>{
+      const to=await center(page,target);
+      await touch(cdp,'touchMove',[{x:to.x,y:to.y}]);
+      await expect(page.locator(target)).toHaveClass(/lu-drop-into/,{timeout:400});
+    }).toPass({timeout:10000});
     await touch(cdp,'touchEnd',[]);
     await expect.poll(()=>folderOf(s,'d00')).toBe('z');
     expect(errors).toEqual([]);

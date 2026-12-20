@@ -1924,7 +1924,7 @@ async function deleteExecRow(id) {
   closeExecEdit('', true);
   void recordExecPick(removed.carried ? {kind:'carried', act:'drop', text:execLine(removed)} : {act:'cut', text:execLine(removed)});
   const scope = owner, week = start;
-  offerUndoNotice({text:'요청 줄을 삭제했어요.', onUndo:async () => {
+  offerUndoNotice({deleted:true, text:'요청 줄을 삭제했어요.', onUndo:async () => {
     if (scope !== ownerScope(rt) || week !== start) return {status:'stale'};
     try {
       const back = await writeExec(list => (list.some(row => row.id === removed.id) ? null : [...list, removed]));

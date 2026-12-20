@@ -317,7 +317,7 @@ function renderDetail() {
   sendWhere(longDay(selected));
   const row = rows.get(selected), text = diaryText(row), hasPhotos = dayItems(selected, row, odShown()).length + phoneShown(selected).length > 0;
   detail.hidden = false; list.hidden = true; if (!allHost.hidden) listView.hide();
-  detail.innerHTML = `<div class="diary-panel-head"><span class="diary-head-ends"><button type="button" class="row-act diary-review-go" data-diary-review aria-label="이 날이 든 주 돌아보기 열기">돌아보기</button>${row || hasPhotos ? detailMenuHtml() : ''}<button type="button" class="icon-btn" data-diary-detail-close aria-label="날짜 닫기">×</button></span></div>${row || hasPhotos ? `<div class="diary-photo-bar"><div class="diary-source ds-seg" role="group" aria-label="사진 보기"><button type="button" class="ds-seg-btn" data-diary-source="all" aria-pressed="${source === 'all'}">전체</button><button type="button" class="ds-seg-btn" data-diary-source="star" aria-pressed="${source === 'star'}">별표</button></div>${SIZE_BUTTONS}</div><div data-diary-photos></div>${hasPhotos ? '<div class="diary-ctx-slot" data-diary-context-slot></div>' : ''}` : ''}${row ? `${text ? `<div class="diary-text${diaryHasDoc(row) ? ' is-doc' : ''}" data-diary-text-view>${diaryHasDoc(row) ? '' : esc(text)}</div>` : ''}<div class="diary-actions"><button type="button" class="secondary" data-diary-edit>수정</button><button type="button" class="secondary diary-danger" data-diary-delete>하루 기록 삭제</button></div>` : emptyHtml('하루 기록 없음')}`;
+  detail.innerHTML = `<div class="diary-panel-head"><span class="diary-head-ends">${row || hasPhotos ? detailMenuHtml() : ''}<button type="button" class="icon-btn" data-diary-detail-close aria-label="날짜 닫기">×</button></span></div>${row || hasPhotos ? `<div class="diary-photo-bar"><div class="diary-source ds-seg" role="group" aria-label="사진 보기"><button type="button" class="ds-seg-btn" data-diary-source="all" aria-pressed="${source === 'all'}">전체</button><button type="button" class="ds-seg-btn" data-diary-source="star" aria-pressed="${source === 'star'}">별표</button></div>${SIZE_BUTTONS}</div><div data-diary-photos></div>${hasPhotos ? '<div class="diary-ctx-slot" data-diary-context-slot></div>' : ''}` : ''}${row ? `${text ? `<div class="diary-text${diaryHasDoc(row) ? ' is-doc' : ''}" data-diary-text-view>${diaryHasDoc(row) ? '' : esc(text)}</div>` : ''}<div class="diary-actions"><button type="button" class="secondary" data-diary-edit>수정</button><button type="button" class="secondary diary-danger" data-diary-delete>하루 기록 삭제</button></div>` : emptyHtml('하루 기록 없음')}`;
   syncDetailTitle();
   fillDetailMenu(row, hasPhotos);
   const view = detail.querySelector('[data-diary-text-view]');
@@ -1357,7 +1357,7 @@ async function removePhoto(fileId, anchor) {
 }
 // UI-버튼통일 ①(2026-10-28 19:16, 08:28 지우기 방식과 같게): [일기 지우기](쓰기 창 ⋯ 안·날짜 칸)는 묻지 않고 바로 화면에서 빼고
 // 위쪽 작은 알림 '일기를 지웠어요 · [되돌리기]'(공용 offerUndoNotice, PC Ctrl+Z 포함)를 띄운다. 일기는 하루 1행이라 서버 휴지통 대상이 아니므로
-// 실제 지우기(note-delete — 사진은 Drive 휴지통)는 알림이 닫힐 때(2초, 올려 두면 멈춤·다른 알림이 뜨면 바로) 보낸다. [되돌리기]면 아무것도 보내지 않는다.
+// 실제 지우기(note-delete — 사진은 Drive 휴지통)는 알림이 닫힐 때(삭제 알림 5초, 올려 두면 멈춤·다른 알림이 뜨면 바로) 보낸다. [되돌리기]면 아무것도 보내지 않는다.
 // 알림이 떠 있는 동안 페이지를 닫으면 보내지 못해 일기는 남는다(잃는 쪽이 아니라 남는 쪽). 서버가 실패하면 그 날을 되살리고 알린다.
 let pendingDelete = null;
 const DIARY_DELETED = '하루 기록을 삭제했어요.';
@@ -1380,16 +1380,6 @@ async function commitDiaryDelete(job) {
 // S47-18: 열려 있을 때 뒤로가기 = 메뉴만 닫기(공용 작은 메뉴 겹 KPTUMenuLayer, details-menu-back.js). 쓰기 창은 그대로.
 // UI-우클릭빈곳전수 ①: 일기 상세 전체의 ⋯(data-ctx="area") — PC 우클릭은 공용 context-menu.js가 이 메뉴를 커서 자리에 연다.
 // 항목은 아래 단추와 같은 일([수정]·[그날 사진 크게 보기]·[일기 삭제]); 아래 [수정][일기 삭제] 단추는 그대로 둔다.
-let reviewOpening = false;
-async function openReview(day, button) {
-  if (!day || reviewOpening) return;
-  reviewOpening = true; button.disabled = true; button.setAttribute('aria-busy', 'true');
-  try {
-    const [{openReview}, {reviewWeek}] = await Promise.all([import('./review-open.js'), import('./my-review-model.mjs')]);
-    await openReview('week', reviewWeek(day).from, rt); // 뒤로가기 한 번 = 하루 기록
-  } catch (error) { notifySmall(error?.message || '돌아보기를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.'); }
-  finally { reviewOpening = false; button.disabled = false; button.removeAttribute('aria-busy'); }
-}
 function detailMenuHtml() {
   return `<span class="diary-head-menu-wrap"><button type="button" class="icon-btn diary-head-more" data-diary-head-more data-ctx="area" aria-haspopup="true" aria-expanded="false" aria-controls="diaryDetailMenu" aria-label="이 날 하루 기록 메뉴"><span class="more-dots" aria-hidden="true">⋯</span></button><span id="diaryDetailMenu" class="diary-lv-menu diary-head-menu" role="group" aria-label="이 날 하루 기록 메뉴" data-diary-head-menu hidden></span></span>`;
 }
@@ -1426,7 +1416,7 @@ async function removeDiary(row) {
   closeDetail(); renderMonth();
   const job = {row, owner:ownerScope(rt), done:false, undone:false};
   pendingDelete = job;
-  const box = offerUndoNotice({text:`${shortDay(day)} ${DIARY_DELETED}`, onUndo:async () => {
+  const box = offerUndoNotice({deleted:true, text:`${shortDay(day)} ${DIARY_DELETED}`, onUndo:async () => {
     if (job.done) return {status:'failed', message:'이미 삭제돼 되돌리지 못했어요.'};
     job.undone = true; clearInterval(job.watch); window.removeEventListener('pagehide', job.leave);
     if (pendingDelete === job) pendingDelete = null;
@@ -1459,8 +1449,6 @@ root.addEventListener('click', event => {
   // UI-일기손질 ③: the shared [+] writes the chosen day (edits it when it has one), or today when no day is chosen.
   if (button.matches('[data-diary-new]')) return openEditor(selected || todayKey());
   if (button.matches('[data-diary-detail-close]')) return closeDetail();
-  // MY-주간월간정리 2단계: 아무 날이나 눌러 보고 있으면 그 날이 든 주의 돌아보기 노트를 연다(없으면 만든다 — 아직 안 끝난 주는 '지금까지'). 달은 노트 머리 [주|달]에서.
-  if (button.matches('[data-diary-review]')) return openReview(selected, button);
   if (button.matches('[data-diary-source]')) { source = button.dataset.diarySource; return renderDetail(); }
   if (button.matches('[data-photo-size]')) { if (changeCols(Number(button.dataset.photoSize))) sizeChanged(); return; }
   if (button.matches('[data-diary-more]')) { const key = `${selected}|${source}`; moreRows.set(key, (moreRows.get(key) || 0) + MORE_ROWS); fitGrid?.(); return; }
