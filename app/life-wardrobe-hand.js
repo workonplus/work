@@ -24,7 +24,8 @@ export function bindHands({box, target, hit, chosen, set, start, done}) {
 
   // ---------- 손가락 ----------
   const own = e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); };
-  const points = (e, el) => [...e.touches].filter(t => el.contains(t.target)).slice(0, 2).map(t => ({x: t.clientX, y: t.clientY}));
+  // 그림을 감싼 단추가 닿은 요소로 올 때도 있다.
+  const points = (e, el) => [...e.touches].filter(t => el.contains(t.target) || t.target.contains(el)).slice(0, 2).map(t => ({x: t.clientX, y: t.clientY}));
   box.addEventListener('touchstart', e => {
     if (g) { own(e); if (g.hand) { const list = points(e, g.el); if (list.length > 1 && !g.moved) lift(); if (list.length) base(list); } return; }
     const el = target(e.target), list = el && points(e, el); if (!el || !e.cancelable || e.touches.length > 2 || list.length !== e.touches.length) return;

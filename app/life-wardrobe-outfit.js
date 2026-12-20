@@ -290,7 +290,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   function settle() {
     if (!home.isConnected || !home.offsetWidth) {
       // 다른 화면·[옷]에 다녀오면 다시 고른 옷이 보이게 맞춘다. 여기서 연 옷·코디를 보고 돌아올 때는 밀어 둔 자리 그대로.
-      const box = home.querySelector('[data-lo-slots]'); if (box && !S.open) box.loGo = true; tip.hide(); return;
+      const box = home.querySelector('[data-lo-slots]'); if (box && !S.open) box.loGo = true; if (!tip.at().startsWith('board:')) tip.hide(); return; // 열어 둔 코디 한 벌의 이름표는 이 화면 것이 아니다
     }
     const box = home.querySelector('[data-lo-slots]'); if (box.loGo) syncSlots(box, rowsAt(H.at), true);
     else for (const line of box.querySelectorAll('[data-lo-slot]')) { const x = box.loAt.get(line.dataset.loSlot) || 0; if (Math.abs(line.lastElementChild.scrollLeft - x) > 1) line.lastElementChild.scrollLeft = x; }
