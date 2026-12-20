@@ -29,6 +29,9 @@ export function createEditBack({name, close, reopen = () => {}}) {
     // 새로고침 뒤 읽기 화면으로 열릴 때: 기록에 남은 수정 칸이 있으면 이어받아 바로 돌려준다.
     adopt() {
       if (layer || !router()?.layer) return;
+      // 기록에 이 수정 칸이 남아 있을 때만(다른 화면에서 열려 오는 첫 칸을 가로채지 않게 — 라우터는 adoptOnly여도 그 칸을 먼저 본다).
+      const kept = history.state?.kptuLayers;
+      if (!Array.isArray(kept) || !kept.includes(name)) return;
       void router().layer.open(name, {adoptOnly: true, close: () => true})?.close();
     },
   };
