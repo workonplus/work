@@ -100,6 +100,7 @@ test('주소가 [주간 보고](?view=weekly)면 새로고침 뒤에도 바로 �
 const WEEK_ONLY = [
   /app_weekly_org_summaries/, /app_weekly_exec_requests/,
   /app_profiles\?.*select=weekly_schedule_memory/, /app_profiles\?.*select=ledger_calendar/,
+  /app_documents\?.*or=\(and\(created_at/, /app_share_pages\?/, // 요청 4823 ②: 자료실 새 자료·공유 페이지는 주간 보고만 쓴다
 ];
 test('하루 화면은 [주간 정리] 전용 자료를 읽지 않고, [주간 정리]를 열 때 읽어 채운다', async ({ page }) => {
   const errors = [];
