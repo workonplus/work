@@ -39,7 +39,7 @@ export function createNoteMemoPanel({detail, thread, noteId}) {
     const box = detail.querySelector('[data-note-comments]');
     if (now || !box || !trigger) return;
     const spot = document.createElement('div');
-    spot.style.height = `${box.offsetHeight}px`; spot.style.marginTop = getComputedStyle(box).marginTop;
+    spot.style.height = `${box.getBoundingClientRect().height}px`; spot.style.marginTop = getComputedStyle(box).marginTop;
     const state = {box, spot, sheet: null, stop: () => {}, done: false}, wide = sheetWide();
     now = state;
     const sheet = state.sheet = openBottomSheet({id: 'noteMemoSheet', className: `note-memo-sheet${wide ? ' is-anchored' : ''}`, label: '메모', trigger, onClose: () => putBack(state)});
