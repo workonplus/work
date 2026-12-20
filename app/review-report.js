@@ -69,7 +69,7 @@ function calendarHtml(r, period) {
   const c = calendarCells(period, r, r.today), week = period.kind === 'week';
   const cells = c.days.map(d => `<button type="button" class="icon-btn rr-day${d.ref ? ' has-ph' : ''}${d.mood ? ` is-${d.mood}` : ''}${d.future ? ' is-next' : ''}${d.cont ? ' is-cont' : ''}" data-rr-day="${d.day}" aria-pressed="${d.day === st.pick}" aria-label="${esc(`${dayName(d.day)}${d.word ? ' ' + d.word : ''}${d.cont ? ' 일정 이어짐' : ''}`)}">`
     + `${d.ref ? `<span class="rr-ph" data-rr-photo="${esc(d.ref)}"></span>` : ''}<b>${d.n}</b><span class="rr-word">${esc(d.word)}</span></button>`).join('');
-  return `<section data-rr-calendar>${week ? '' : `<h2>한 달을 한눈에</h2>${Object.keys(r.days).length ? '<p class="rr-why">날짜를 누르면 그날 이야기가 나옵니다.</p>' : ''}`}`
+  return `<section data-rr-calendar>${week ? '' : '<h2>한 달을 한눈에</h2>'}`
     + `<div class="rr-cal${week ? ' is-week' : ''}">${[...'일월화수목금토'].map(w => `<i aria-hidden="true">${w}</i>`).join('')}${'<span></span>'.repeat(week ? 0 : c.lead)}${cells}</div>${Object.keys(r.days).length ? `<div class="rr-say" data-rr-say aria-live="polite">${sayHtml(r, st.pick)}</div>` : ''}</section>`;
 }
 function weeksHtml(r) {

@@ -41,6 +41,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await expect(view(page).locator('.rr-lane-head span').filter({hasText:'마무리'})).toHaveCount(3); await expect(view(page).locator('.rr-lane-head span').filter({hasText:'투표'})).toHaveCount(4); // 제목의 숫자와 같다
       await expect(view(page).locator('.rr-vote b')).toHaveText(['89.6%', '72.8%']);
       await expect(view(page).locator('.rr-quotes li')).toHaveCount(6);
+      await expect(view(page)).not.toContainText('누르면'); // 사용법 안내 글을 두지 않는다
       await expect(view(page).locator('[data-rr-quotes]')).not.toContainText('행복'); // 원문에 없는 인용은 서버가 버린다
       await expect(view(page).locator('[data-rr-lead]')).not.toContainText('마쳤습니다'); // 앞날을 일어난 일로 쓴 문장
       await expect(view(page).locator('[data-rr-games] h2')).toHaveText('아스날 2승 1무 1패');
