@@ -431,6 +431,27 @@ test('photo-urls: Microsoft 429 on the batch or on one photo becomes failed:thro
   assert.deepEqual(await read(await post(broken.handler,{action:'photo-urls',ids:['A1']})),{urls:{},failed:{A1:'unavailable'}});
 });
 
+// SPEEDNAV(요청 #4488): 함수가 여러 벌 떠 있어도(배포 환경) 한 벌의 갱신이 다른 벌의 유효한 접근 토큰을 버리게 하지 않는다.
+test('photo-urls: two running copies of the function do not refresh the token again and again',async()=>{
+  const inside=id=>({id,file:{mimeType:'image/jpeg'},parentReference:{path:'/drive/root:/Pictures/Camera'}});
+  let n=0;const admin=fakeAdmin({row:{...connected}});
+  const ms=fakeMicrosoft({itemById:{A1:inside('A1')},tokenReply:()=>({status:200,body:{access_token:ACCESS,refresh_token:'synthetic-rotated-'+(++n),scope:'Files.ReadWrite User.Read',expires_in:3600}})});
+  const one=make({admin,ms}),two=make({admin,ms});
+  for(const copy of [one,two,one,two,one])assert.deepEqual(Object.keys((await read(await post(copy.handler,{action:'photo-urls',ids:['A1']}))).urls),['A1']);
+  assert.equal(n,2,'one refresh per copy, not one per request');
+  // 다시 연결하면(connected_at이 바뀜) 옛 접근 토큰을 쓰지 않는다.
+  admin.state.row.connected_at='2026-11-20T00:00:00.000Z';
+  await post(one.handler,{action:'photo-urls',ids:['A1']});assert.equal(n,3);
+  // 연결을 끊었으면 기억이 있어도 거절한다.
+  admin.state.row=null;
+  const off=await post(one.handler,{action:'photo-urls',ids:['A1']});assert.equal(off.status,424);
+});
+test('photo-urls: Server-Timing carries only durations',async()=>{
+  const ms=fakeMicrosoft({itemById:{A1:{id:'A1',file:{mimeType:'image/jpeg'},parentReference:{path:'/drive/root:/Pictures/Camera'}}}});
+  const r=await post(make({ms}).handler,{action:'photo-urls',ids:['A1']});
+  assert.match(r.headers.get('server-timing'),/^db;dur=\d+, token;dur=\d+, graph;dur=\d+$/);
+});
+
 test('refresh token rotation is saved, access token is reused, expired grant becomes 424',async()=>{
   const ms=fakeMicrosoft({deltaPages:[[],[],[]]});const ctx=make({ms});
   await post(ctx.handler,{action:'sync'});await post(ctx.handler,{action:'sync'});
@@ -801,6 +822,16 @@ test('library: cursor pages walk ties at the same second without gaps or repeats
   assert.equal((await post(ctx.handler,{action:'library'},{jwt:'other'})).status,403);
 });
 
+// SPEEDNAV(요청 #4488): 사진이 많아도 색인을 한 쪽(1000장)씩 앞뒤로 기다려 읽지 않는다 — 첫 쪽이 꽉 차면 다음 쪽들을 함께. 장수는 빠짐없이.
+test('months: a large index is read with several pages at once and every photo is counted once',async()=>{
+  const ctx=lib(),total=5200,from=ctx.admin.from;let open=0,most=0,steps=0;
+  const base=ctx.admin.state.mem.tables.app_onedrive_photos.find(r=>r.item_id==='A1');
+  ctx.admin.state.mem.tables.app_onedrive_photos=Array.from({length:total},(_,i)=>({...base,item_id:'N'+String(i).padStart(5,'0')}));
+  ctx.admin.from=t=>{const q=from(t);if(t!=='app_onedrive_photos')return q;const then=q.then;q.then=(res,rej)=>{if(!open++)steps++;most=Math.max(most,open);
+    return new Promise(r=>setTimeout(r,3)).then(()=>{open--;return then.call(q,res,rej);});};return q;};
+  assert.equal((await read(await post(ctx.handler,{action:'months'}))).total,total);
+  assert.ok(steps<=3&&most<=8,`steps ${steps}, at once ${most}`);
+});
 test('months and days: counts per month and day over visible photos, star cover first, filters shared with library',async()=>{
   const ctx=lib();
   const m=await read(await post(ctx.handler,{action:'months'}));

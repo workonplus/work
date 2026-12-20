@@ -41,8 +41,8 @@ test('홈 순서: 날짜 줄 → [하루] 카드(아래 고정 입력 막대 없
 test('메뉴: [일정] 묶음에 업무일지가 없고, 옛 journal 주소·이동은 홈으로', async () => {
   const menu = await import('../app/menu-model.mjs');
   const cal = menu.itemOf('calendar');
-  assert.deepEqual(cal.group, ['calendar', 'tasks', 'diary']);
-  assert.deepEqual(cal.pc, ['tasks', 'diary']);
+  assert.deepEqual(cal.group, ['calendar', 'tasks', 'diary', 'review']); // 돌아보기는 [일정] 하위 줄(요청 4182)
+  assert.deepEqual(cal.pc, ['tasks', 'diary', 'review']);
   assert.match(read('app-router.js'), /VIEW_ALIAS=\{[^}]*journal:'home'[,}]/);
   // NAV-조직사업합침: 주간 쪽은 [조직·사업] › [주간 보고](weekly, 같은 칸). 옛 ?mode=week는 weekly로 연다.
   assert.match(read('app-router.js'), /home:\['day'\],weekly:\['day'\]/);

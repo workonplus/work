@@ -5,6 +5,8 @@
 // - 붙은 때(제자리를 벗어나 맨 위에 붙은 때)만 보임/숨김을 정한다. 맨 위까지 올라오면 제자리라 늘 보인다.
 // - 스크롤 위치는 머리를 품은 칸(머리가 그 칸의 첫 자식)의 화면 위치로 잰다 → 화면 전체 스크롤(폰)이든 오른쪽 칸 안 스크롤(PC)이든 같은 값.
 //   머리가 제자리에 있으면 칸 위 끝 + 칸 위 안쪽 여백에 서 있고, 그보다 아래로 내려와 있으면(sticky가 밀어 내림) 붙은 때다.
+// - 다시 나온 머리는 짧다(RH5, 2026-12-20 사용자 요청): 제목 한 줄, 원제([data-rh-full]) 없음. 줄어든 만큼은 머리 아래 여백(--rh-save)으로
+//   자리를 지켜 글이 움직이지 않는다. 제자리에서 줄어든 만큼도 안 내려왔으면 온전한 머리 그대로(줄이면 머리와 글 사이가 비어 보인다).
 // - 키보드·보조기술: 키보드로 머리 안 단추에 초점이 있거나 메뉴(aria-expanded)가 열려 있으면 숨기지 않는다(CSS). 글을 고르는 중에는 새로 보이지 않는다(고른 글 줄과 겹침 방지).
 import {nextReveal, idleReveal, revealVisible} from './read-head-reveal-model.mjs';
 
@@ -21,7 +23,7 @@ export function bindReadHeadReveal(scope, opts = {}) {
   if (!head || !root || typeof document === 'undefined') return {destroy() {}, refresh() {}, rebase() {}};
   const marked = !head.hasAttribute('data-rh-head');
   if (marked) head.setAttribute('data-rh-head', '');
-  let st = idleReveal(), raf = 0, gone = false, lastOff = null;
+  let st = idleReveal(), raf = 0, gone = false, lastOff = null, save = 0;
   const picking = () => {
     if (opts.picking?.()) return true;
     const sel = document.getSelection?.();
@@ -30,12 +32,13 @@ export function bindReadHeadReveal(scope, opts = {}) {
   const measure = () => {
     const r = root.getBoundingClientRect().top, cs = getComputedStyle(root), hs = getComputedStyle(head);
     const natural = r + (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(hs.marginTop) || 0);
-    return {y: -r, stuck: head.getBoundingClientRect().top - natural > SLACK};
+    const down = head.getBoundingClientRect().top - natural;
+    return {y: -r, down, stuck: down > SLACK};
   };
   function sync(rebase = false) {
     raf = 0;
     if (gone) return;
-    const {y, stuck} = measure();
+    const {y, down, stuck} = measure();
     // rebase: 화면 코드가 보던 자리를 지키려고 스크롤을 옮긴 직후 — 손으로 민 것이 아니니 보임/숨김은 그대로, 기준 위치만 새로.
     st = rebase && stuck ? {...st, lastY: y, run: 0} : nextReveal(st, {y, stuck});
     const off = !revealVisible({shown: st.shown, stuck, picking: picking()});
@@ -44,10 +47,23 @@ export function bindReadHeadReveal(scope, opts = {}) {
       if (off) root.setAttribute('data-rh-off', ''); else root.removeAttribute('data-rh-off');
     }
     if (stuck) root.setAttribute('data-rh-stuck', ''); else root.removeAttribute('data-rh-stuck');
+    const small = stuck && save > 0 && down >= save;
+    if (small !== root.hasAttribute('data-rh-small')) { root.toggleAttribute('data-rh-small', small); barTop(); }
   }
   const queue = () => { if (!raf && !gone) raf = requestAnimationFrame(() => sync()); };
-  // 원문 막대는 머리 바로 아래에 붙는다: 머리 높이를 칸 변수로 알린다(머리 글이 길어져 줄이 늘면 다시).
-  const paintHeadHeight = () => { root.style.setProperty('--rh-head-h', head.offsetHeight + 'px'); };
+  // 원문 막대는 머리 바로 아래에 붙는다: 지금 머리 높이를 칸 변수로 알린다.
+  function barTop() { root.style.setProperty('--rh-head-h', head.offsetHeight + 'px'); }
+  // 온전한 머리와 짧은 머리의 높이 차이를 한 번에 잰다(그리기 전이라 깜박이지 않음). 머리 글·폭이 바뀌면 다시.
+  const paintHeadHeight = () => {
+    if (head.classList.contains('rh-head')) {
+      const was = root.hasAttribute('data-rh-small');
+      root.removeAttribute('data-rh-small'); const full = head.getBoundingClientRect().height;
+      root.setAttribute('data-rh-small', ''); save = Math.max(0, full - head.getBoundingClientRect().height);
+      root.toggleAttribute('data-rh-small', was && save > 0);
+      root.style.setProperty('--rh-save', save + 'px');
+    }
+    barTop();
+  };
   paintHeadHeight();
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { paintHeadHeight(); queue(); }) : null;
   ro?.observe(head);
@@ -69,7 +85,9 @@ export function bindReadHeadReveal(scope, opts = {}) {
       document.removeEventListener('selectionchange', queue);
       root.removeAttribute('data-rh-off');
       root.removeAttribute('data-rh-stuck');
+      root.removeAttribute('data-rh-small');
       root.style.removeProperty('--rh-head-h');
+      root.style.removeProperty('--rh-save');
       if (marked) head.removeAttribute('data-rh-head');
     },
   };

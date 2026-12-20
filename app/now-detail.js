@@ -421,7 +421,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
     const imp = impHtml(), sum = sumHtml(), bar = partsBarHtml();
     box.innerHTML = `<article class="nd" data-nd="${esc(itemKey(cur.item))}" data-text-size-target data-read-width-target data-text-size="${textSize()}" style="--txs:${textScale(textSize())}" aria-label="글 상세">
 <div class="rh-head" data-rh-head><div class="ds-doc-top nd-top"><button type="button" class="nd-back" data-nd-close aria-label="목록으로"><span aria-hidden="true">‹</span></button><p class="ds-doc-meta nd-meta">${h.meta.filter(Boolean).map(m => `<span>${esc(m)}</span>`).join('')}${h.manual ? '<span class="nd-hand-mark" data-nd-manual>직접 넣음</span>' : ''}${hit ? `<span class="now-hit">${esc(hit)}</span>` : ''}</p>${h.url ? `<span class="ds-doc-icons">${siteLink('↗', 'ds-doc-icon nd-link nd-site', '원래 페이지')}</span>` : ''}</div>
-<h3 class="ds-doc-title nd-title" tabindex="-1"${h.titleLang ? ` lang="${esc(h.titleLang)}"` : ''}>${esc(h.title)}</h3>${h.origTitle ? `<p class="nd-orig" lang="${esc(h.lang || 'en')}">${esc(h.origTitle)}</p>` : ''}</div>
+<h3 class="ds-doc-title nd-title" tabindex="-1"${h.titleLang ? ` lang="${esc(h.titleLang)}"` : ''}>${esc(h.title)}</h3>${h.origTitle ? `<p class="nd-orig" data-rh-full lang="${esc(h.lang || 'en')}">${esc(h.origTitle)}</p>` : ''}</div>
 <section class="nd-box nd-orig-box" data-nd-body aria-label="원문 전체">${bodyHtml()}</section>
 <div class="nd-parts" data-nd-parts role="group" aria-label="요약·시사점"${bar ? '' : ' hidden'}>${bar}</div>
 <section class="nd-box" id="${uid}-summary" data-nd-summary aria-label="요약"${sum ? '' : ' hidden'}>${sum}</section>

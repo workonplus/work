@@ -143,7 +143,7 @@ test('[일정] 머리줄 [달력|할 일|하루 기록]: 높이 32·선택한 �
  const f=await fixture(page);
  await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
  const sw=page.locator('#calendarView .schedule-switch');
- await expect(sw).toBeVisible();await expect(sw.locator('button')).toHaveText(['달력','할 일','하루 기록']);
+ await expect(sw).toBeVisible();await expect(sw.locator('button')).toHaveText(['달력','할 일','하루 기록','돌아보기']);
  await expect(sw.locator('[data-view="journal"]')).toHaveCount(0);
  // UI-버튼작게 ③: 폰은 아래 탭 바로 위 한 줄.
  const box=await segBox(sw),tabs=await page.locator('.mobile-tabs').boundingBox();

@@ -672,7 +672,7 @@
 
   function syncNavigationState(view){
     // UI-일정탭달력기본(11/20 명진): 폰 [일정] 탭은 달력·할 일·하루 기록을 묶지만, 누르면 늘 달력(data-view="calendar" 고정)을 연다.
-    // 마지막으로 본 쪽을 기억해 열지 않는다 — 잠근 하루 기록을 보던 뒤 [일정]을 눌러도 잠금 화면이 아니라 달력. 하위 화면은 위 [달력|할 일|하루 기록]으로.
+    // 마지막으로 본 쪽을 기억해 열지 않는다 — 잠근 하루 기록을 보던 뒤 [일정]을 눌러도 잠금 화면이 아니라 달력. 하위 화면은 위 [달력|할 일|하루 기록|돌아보기]으로.
     // 탭의 선택 표시는 mobile-tab-selection.mjs가 묶음(group)으로 칠한다(할 일·하루 기록에서도 [일정]이 켜짐).
     // UI-PC일정묶음: the PC sidebar [일정] heads a sub menu (달력·할 일·일기). The head (data-nav-group) keeps the
     // selected look for every screen of its group but is the current page only on its own screen (달력), like [바구니]

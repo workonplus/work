@@ -73,8 +73,9 @@ import {sbCloseHtml} from './select-bar-model.mjs'; // UI-고르기막대(S69-85
 import {folderPathHtml} from './folder-path.mjs';
 import {phoneLocationParts, odLocationParts, gdLocationParts} from './photo-location-model.mjs';
 import {odFolderTree, odFolderCreate, odFolderRename, odFolderMove, odFolderDelete, odPhotosMove, odFolderToggle} from './diary-onedrive.js';
-import {findQueries, mergeFound, keysBySource, foundText} from './photo-find-query.mjs'; // S73-129 PHOTO-찾는말 ③: 사진 전체에서 서버 한 번에 찾기
-import {findPhotoWords, readPhotoWords, applyWordOp, readNearWords, readWordSkips, addWordSkip, readAlikes} from './photo-words.js';
+import {findQueries, keysBySource, foundText} from './photo-find-query.mjs'; // S73-129 PHOTO-찾는말 ③: 사진 전체에서 서버 한 번에 찾기
+import {createFound} from './photo-find-walk.mjs'; // PHOTOFIND: 찾은 사진을 끝까지 이어 받기
+import {findPhotoWords, readDayKeys, readPhotoWords, applyWordOp, readNearWords, readWordSkips, addWordSkip, readAlikes} from './photo-words.js';
 import {wordTarget, withCopyWords, nearbyOf, alikeTargets, mergeTargets} from './photo-words-model.mjs';
 import {readPhotoTags, createPhotoTag, renamePhotoTag, deletePhotoTag, addPhotoTagItems, removePhotoTagItems} from './photo-tags.js';
 import {folderLook} from './folder-prefs.js'; // FOLDER-순서·색 ③-2: 폴더 색·순서 읽기 사본 하나([파일]과 같이 씀)
@@ -198,45 +199,79 @@ const descOf = item => (item?.kind === 'gdrive' && item.gdId ? descById.get(item
 const byDesc = item => { const d = descOf(item); return !!d && hitText(d); };
 // S73-129 PHOTO-찾는말 ③(사용자 11/30 "애초에 내 폰에 있는 파일을 뭘 받고 말고 하는지 모르겠음", 설계 docs/design/photo-search-index.md 5절, 결정 장부 Q7):
 // 찾기는 받아 둔 칸이 아니라 사진 전체에서 서버가 한 번에 — app_photo_find(찾는 말·앨범 이름, 주인 RLS) + 구글 드라이브 글자 찾기(content-find·drive-find).
-// 걸린 사진만 받아(원드라이브 = library 고른 id, 폰 = 앱 다리 ids) 받은 칸에 더해 그린다(withHits). 다음 쪽 받기·[더 찾기] 없음, 밑 줄 '찾은 사진 N장'.
+// 걸린 사진만 받아(원드라이브 = library 고른 id, 폰 = 앱 다리 ids) 받은 칸에 더해 그린다(withHits). [더 찾기] 없음, 밑 줄 '찾은 사진 N장'.
+// PHOTOFIND(사용자 12/20 "키워드 검색 시 줄을 내려서 옛날로 가는게 안되는 듯"): 원인(사실) — 서버는 한 번에 2000장까지만 주는데 한 번만 물었고,
+// 찾는 중에는 밑 줄이 보여도 더 받지 않게(watchFoot) 되어 있어 그 뒤 옛 사진으로 갈 길이 없었다. 또 2000장을 다 받은 뒤에야 한꺼번에 그렸다.
+// 고침: found(photo-find-walk.mjs) 하나가 열쇠는 뒤에서 끝까지, 사진 칸은 내려가는 만큼 묶음으로 받는다. 아직 이어지지 않은 날의 칸은 보이지 않는다(withHits).
 // 이름으로 거르기(hitText)는 아직 받은 칸에만 남는다: 폰 사진 이름은 폰 앱에 '찾기' 요청이 없고(설계 ③-앱, 앱 새 판),
 // 원드라이브·구글 드라이브 이름 찾기 문(설계 5-1 ②-b, Edge)도 아직 없어서다 — 서버 찾기와 겹치는 일이 아니라 그 사이 메우기.
-// wordKeys = 찾는 말·앨범으로 걸린 (출처, 열쇠), wordHits = 그 사진 칸. 이 화면 메모리만.
-// V91-PS1(이슈 3829번): wordFail = 서버 찾기(또는 걸린 사진 받기)를 못 함({reason}, null = 아님) — 밑 줄이 '맞는 사진이 없어요' 대신 '사진을 찾지 못했어요 [다시]'.
+// found = 지금 찾기의 결과 목록(열쇠·받은 칸·어디까지 이어 받았나). 이 화면 메모리만.
+// V91-PS1(이슈 3829번): found.failed = 서버 찾기(또는 걸린 사진 받기)를 못 함 — 밑 줄이 '맞는 사진이 없어요' 대신 '사진을 찾지 못했어요 [다시]'.
 // wordTwins = 찾는 말로 걸린 사진이 목록에서 다른 출처의 같은 사진 칸으로 보일 때 그 보이는 칸 id(withHits가 정함). 찾는 말은 폰 사진 열쇠에
 // 붙는데 목록은 원드라이브 사본을 보이므로, 사본도 걸린 칸으로 본다.
-let wordSig = '', wordHits = [], wordKeys = new Set(), wordRun = 0, wordTimer = 0, wordBusy = false, wordMore = false, wordFail = null, wordTwins = new Set(), contentTwins = new Set();
+let found = null, foundBar = [], wordSig = '', wordRun = 0, wordTimer = 0, wordBusy = false, wordTwins = new Set(), contentTwins = new Set();
 const wordKeyOf = item => `${item?.source}\u0000${item?.key}`;
-const byWord = item => !!photoQ && (wordKeys.has(wordKeyOf(item)) || wordTwins.has(item?.id) || copiesOf(item, copyMap).some(c => wordKeys.has(wordKeyOf(c))));
-const photoHit = item => hitText(item?.name) || byContent(item) || byWord(item);
+const byWord = item => { if (!photoQ) return false; const keys = found?.keys(); return !!keys?.has(wordKeyOf(item)) || wordTwins.has(item?.id) || (!!keys && copiesOf(item, copyMap).some(c => keys.has(wordKeyOf(c)))); };
+const photoHit = item => byWord(item) || hitText(item?.name) || byContent(item);
 const wordOnly = item => byWord(item) && !hitText(item?.name);
 const contentOnly = item => !wordOnly(item) && byContent(item) && !hitText(item?.name);
-const FIND_FAILED = Object.freeze({failed:true}); // 서버 찾기 물음 하나가 실패함(mergeFound는 items 없는 답을 건너뛴다)
-// 찾는 글(비슷한 말 포함)이 바뀌면 한 번 묻는다. 답이 오면 그 사진만 받아 더하고 다시 그린다. 실패하면 이름·설명 찾기만 남는다.
-function askWords({force = false} = {}) {
-  clearTimeout(wordTimer);
+const FIND_FAILED = 'PHOTO_FIND'; // 서버 찾기를 못 함(사진 칸을 못 받은 것과 구분 — 까닭 글 없이 '사진을 찾지 못했어요')
+const asked = p => p.catch(() => { throw new Error(FIND_FAILED); });
+const foundFail = () => { const e = found?.failed?.error; return e ? {reason:e.message === FIND_FAILED ? '' : readErrorText(e)} : null; };
+// 찾는 글(비슷한 말 포함)이 바뀌면 묻는다. 답이 오면 그 사진만 받아 더하고 다시 그린다. 실패하면 이름·설명 찾기만 남는다.
+// 같은 글을 다시 물을 때(비슷한 말이 뒤늦게 옴·찾는 말을 고침)는 보던 결과를 그대로 두고, 새 답을 보던 날까지 받은 뒤 한 번에 바꾼다(앞자리로 튀지 않게).
+// fresh = 순서·가져올 곳이 바뀌어 처음부터.
+function askWords({force = false, fresh = false} = {}) {
   const q = photoQ, f = photoFinder(), also = f.also || [], period = f.period || null;
   const sig = q ? `${q}\u0000${also.join('\u0001')}\u0000${period?.from || ''}~${period?.to || ''}` : '';
-  if (wordSig !== sig || force) { wordSig = ''; wordHits = []; wordKeys = new Set(); wordMore = false; wordFail = null; }
-  const my = ++wordRun;
-  if (!q || !anyUse()) { wordBusy = false; return; }
-  wordBusy = true;
+  if (q && sig === wordSig && !force && !fresh) return;
+  clearTimeout(wordTimer);
+  const my = ++wordRun, old = !fresh && q && found?.q === q && found.front !== undefined ? found : null;
+  wordSig = sig;
+  if (!old) { found = null; foundBar = []; }
+  if (!q || !anyUse()) { wordBusy = false; wordSig = ''; return; }
+  wordBusy = !old;
   wordTimer = setTimeout(async () => {
-    let got = [], keys = new Set(), more = false, fail = null;
-    try {
-      // 친 글 물음(맨 앞)이 실패하면 찾기 실패다(비슷한 말 물음만 실패하면 친 글 결과는 그대로 보인다).
-      const answers = await Promise.all(findQueries(photoQRaw, {also, period}).map(x => findPhotoWords(rt, x).catch(() => FIND_FAILED)));
-      if (my !== wordRun) return;
-      if (answers[0] === FIND_FAILED) fail = {reason:''};
-      const found = mergeFound(answers);
-      more = found.more;
-      keys = new Set(found.list.map(wordKeyOf));
-      got = await wordItems(found.list, () => my !== wordRun);
-    } catch (error) { fail = fail || {reason:readErrorText(error)}; } // 걸린 사진을 못 받음 — 받아 둔 칸은 열쇠로 그대로 보이고 밑 줄이 실패를 알린다
-    if (my !== wordRun) return;
-    wordSig = sig; wordHits = got; wordKeys = keys; wordMore = more; wordFail = fail; wordBusy = false;
-    remerge(); repaintShown();
+    const knownGd = new Set([...gdItems, ...contentHits].map(x => x.key)), use = {onedrive:ready(), phone:phoneUsable(), gdrive:gdUsable()};
+    const alive = () => my === wordRun, sort = listSort();
+    const next = createFound({
+      queries:findQueries(photoQRaw, {also, period}), find:x => asked(findPhotoWords(rt, x)), dayKeys:(x, day) => asked(readDayKeys(rt, x, day)),
+      fetch:list => wordItems(list, () => !alive()), usable:x => use[x.source] && (x.source !== 'gdrive' || knownGd.has(x.key)),
+      order:sort === DEFAULT_SORT ? 'desc' : sortByDay(sort) ? 'asc' : 'all', cache:old?.cache, onWalk:() => { if (alive() && found === next) paintFound(); },
+    });
+    next.q = q;
+    await next.more(old ? {until:old.front === null ? null : old.front} : {});
+    if (!alive()) return;
+    if (old && next.failed) { wordSig = ''; return; } // 다시 묻기가 안 되면 보던 결과 그대로
+    found = next; wordBusy = false;
+    next.big = !next.done; foundBar = monthBar(next.months());
+    remerge();
+    if (old && tab === 'all') keepAnchor(() => paintList()); else repaintShown();
+    void next.sweep();
   }, CONTENT_WAIT_MS);
+}
+// 아래로 내려가면(또는 날짜 막대로 옛 달에 가면) 다음 묶음.
+async function moreFound(opts) {
+  const f = found; if (!f || f.done) return;
+  await f.more(opts);
+  if (found !== f || f.loading) return;
+  remerge();
+  if (tab === 'all') paintList();
+}
+// 모두 찾은 수: 지금 보이는 칸 + 아직 안 받은 열쇠. 걸린 사진을 다 세기 전이면 '넘게', 두 곳에 있는 같은 사진은 받으면서 한 장으로 합치므로 그 전에는 '약'.
+function foundCount(shown) {
+  if (!found || found.done) return foundText(shown);
+  return foundText(shown + found.rest(), {more:!found.walked(), about:found.sources() > 1});
+}
+let shownCount = 0;
+function paintFound({rail: again = true} = {}) {
+  if (tab !== 'all' || !photoQ || !found) return;
+  if (again) foundBar = monthBar(found.months());
+  const el = body.querySelector('[data-photos-found]');
+  if (el) { const t = filter === 'all' || found.done ? foundCount(shownCount) : ''; if (el.textContent !== t) el.textContent = t; }
+  if (railDrag) return;
+  if (again) paintRail();
+  railSync();
 }
 // 걸린 열쇠 → 사진 칸. 원드라이브·폰은 앨범과 같은 길(itemsByKeys), 구글 드라이브는 이 화면이 이미 아는 칸(목록·글자 찾기 답)에서.
 async function wordItems(list, gone) {
@@ -262,7 +297,7 @@ function askContent() {
       contentHits = Array.isArray(d?.items) ? d.items.map(gdriveToItem).filter(it => it && contentIds.has(it.gdId)) : [];
       if (contentHits.length) remerge();
       if (contentIds.size) repaintShown();
-      if (wordKeys.size && contentHits.length) askWords({force:true}); // 걸린 구글 드라이브 사진 칸을 이제 안다
+      if (found?.keys().size && contentHits.length) askWords({force:true}); // 걸린 구글 드라이브 사진 칸을 이제 안다
     } catch (e) {
       if (Number(e?.status) === 403) contentOff = true; // 서버가 이 작업공간을 허용하지 않음 — 이 화면에서는 다시 묻지 않는다.
     }
@@ -684,13 +719,22 @@ function remerge() {
 // 찾는 동안 그 칸을 받은 칸에 더해 정렬 자리에 그린다(같은 id·원드라이브에 같은 사진이 있으면 빼고, 지운 칸 hidden도 뺌). 다음 쪽 받기는 늘지 않는다.
 // 출처 칩이 꺼져 있어도 더한다: 결정 장부 Q6의 찾기 범위는 '사진 목록(켠 폴더 안 내 사진)'이라 칩과 무관 — 켠 폴더 거르기는 서버가 한다.
 // 구글 드라이브를 쓸 수 없거나(권한 문제) 거르기가 별표·스크린샷이면(구글 드라이브를 섞지 않는 거르기) 더하지 않는다.
-// S73-129: 서버 찾기(찾는 말·앨범)로 걸린 사진(wordHits)도 같은 자리에서 더한다(거르기 ★·동영상·스크린샷은 칸마다 맞춰 봄).
+// S73-129: 서버 찾기(찾는 말·앨범)로 걸린 사진(found.items)도 같은 자리에서 더한다(거르기 ★·동영상·스크린샷은 칸마다 맞춰 봄).
 const passFilter = it => filter === 'all' || (filter === 'video' && it.video) || (filter === 'star' && isStarred(it)) || (filter === 'shot' && it.screenshot === true);
 // V91-PS1(이슈 3829번: 자동 찾는 말이 붙은 사진이 그 말로 안 나옴): 같은 사진이 목록에 다른 출처 칸으로 이미 보이면 걸린 칸을 더하지 않고 그 보이는 칸을
 // 걸린 칸(wordTwins)으로 본다. 전에는 원드라이브 사본이 보이면 폰 칸을 버리기만 해서, 폰 열쇠에 붙은 찾는 말로는 아무 칸도 걸리지 않았다.
-// 걸린 칸 후보 = 서버가 준 칸(wordHits) + 받아 둔 폰·구글 드라이브 칸 중 열쇠가 걸린 것(섞기에서 사본에 가려진 칸). 원드라이브 > 구글 드라이브 > 폰 순서로
+// 걸린 칸 후보 = 서버가 준 칸(found.items) + 받아 둔 폰·구글 드라이브 칸 중 열쇠가 걸린 것(섞기에서 사본에 가려진 칸). 원드라이브 > 구글 드라이브 > 폰 순서로
 // 남기는 섞기(mergeSources)와 같은 순서로 본다.
 const SOURCE_RANK = {onedrive:0, gdrive:1, phone:2};
+// PHOTOFIND: 이어 받는 중이면 아직 이어지지 않은 날(found.front 뒤)의 칸은 뺀다 — 이름으로 걸린 옛 사진이 먼저 보였다가 사이에 다른 사진이 끼지 않게.
+// 찾는 말 줄에 날짜가 없는 사진(noneKeys)은 늘 맨 끝이고, 날짜 있는 것을 다 보인 뒤에만 보인다.
+function foundOrder(list) {
+  const cmp = sortCompare(listSort()), f = found;
+  if (!f?.dated) return list.sort(cmp);
+  const none = f.noneKeys(), got = new Set(f.items.map(x => x.id)), front = f.front, isNone = it => none.has(wordKeyOf(it));
+  const near = it => front === null || front === undefined || (isNone(it) ? got.has(it.id) : !front || (f.order === 'asc' ? it.day <= front : it.day >= front));
+  return list.filter(near).sort((a, b) => isNone(a) - isNone(b) || cmp(a, b));
+}
 function withHits(list) {
   hitsAdded = 0; wordTwins = new Set(); contentTwins = new Set();
   if (!photoQ) return list;
@@ -706,17 +750,16 @@ function withHits(list) {
     }
   }
   const gdOk = it => it.source !== 'gdrive' || (gdUsable() && gdFilterOk());
-  const keyed = wordKeys.size ? [...phList, ...gdItems].filter(it => wordKeys.has(wordKeyOf(it))) : [];
-  const words = [...wordHits, ...keyed].filter(it => passFilter(it) && gdOk(it)).sort((a, b) => (SOURCE_RANK[a.source] ?? 9) - (SOURCE_RANK[b.source] ?? 9));
+  const keys = found?.keys(), keyed = keys?.size ? [...phList, ...gdItems].filter(it => keys.has(wordKeyOf(it))) : [];
+  const words = [...(found?.items || []), ...keyed].filter(it => passFilter(it) && gdOk(it)).sort((a, b) => (SOURCE_RANK[a.source] ?? 9) - (SOURCE_RANK[b.source] ?? 9));
   for (const it of words) {
     if (have.has(it.id) || hidden.has(it.id)) continue;
     const twin = twins.find(it);
     if (twin) { if (!hidden.has(twin.id)) wordTwins.add(twin.id); continue; }
     put(it);
   }
-  if (!add.length) return list;
   hitsAdded = add.length;
-  return [...list, ...add].sort(sortCompare(listSort()));
+  return foundOrder([...list, ...add]);
 }
 // 한 출처의 다음 쪽.
 async function loadStream(source, alive) {
@@ -973,8 +1016,36 @@ function newGrid() {
 function dayHeadEl(day, n) {
   const head = document.createElement('div');
   head.className = 'photos-day'; head.dataset.photosDay = day;
-  head.innerHTML = `<b>${esc(dayHead(day))}</b><span data-photos-day-n>· ${n}장</span><button type="button" class="photos-day-pick" data-photos-day-pick="${esc(day)}" aria-label="${esc(dayHead(day))} 모두 선택" hidden></button>`;
+  head.innerHTML = `<b>${esc(dayHead(day) || '날짜 없음')}</b><span data-photos-day-n>· ${n}장</span><button type="button" class="photos-day-pick" data-photos-day-pick="${esc(day)}" aria-label="${esc(dayHead(day))} 모두 선택" hidden></button>`;
   return head;
+}
+// PHOTOFIND: 찾은 사진은 끝까지(수천 장) 이어지므로 날 머리줄·격자를 BLOCK_CELLS장쯤마다 묶음 칸(data-photos-block)에 담고, 다 찬 묶음은 잰 높이를 적어
+// 화면 밖이면 브라우저가 그리지도 계산하지도 않게 한다(content-visibility, photos.css). 높이가 그대로라 자리가 튀지 않는다. 찾기가 아닌 목록은 예전 모양 그대로.
+const BLOCK_CELLS = 150, BLOCK_MANY = 500;
+const blockCells = b => [...b.children].reduce((n, el) => n + (el.matches('[data-diary-grid]') ? el.childElementCount : 0), 0);
+function tailOf(list) {
+  if (!photoQ) return list;
+  const last = list.lastElementChild;
+  if (last && blockCells(last) < BLOCK_CELLS) return last;
+  const b = document.createElement('div'); b.dataset.photosBlock = ''; list.append(b);
+  return b;
+}
+function parkBlocks(list) {
+  if (!photoQ || shownCount <= BLOCK_MANY) return;
+  const fresh = [...list.children].slice(0, -1).filter(b => !('photosPark' in b.dataset));
+  const hs = fresh.map(b => b.getBoundingClientRect().height);
+  fresh.forEach((b, i) => { b.style.containIntrinsicBlockSize = `auto ${hs[i]}px`; b.dataset.photosPark = ''; });
+}
+const unpark = el => { const b = el?.closest?.('[data-photos-park]'); if (b) delete b.dataset.photosPark; };
+// 칸 수·화면 폭이 바뀌면 묶음 높이를 다시 잰다.
+function reparkBlocks() { const list = body.querySelector('[data-photos-list]'); if (!list?.querySelector('[data-photos-park]')) return; for (const b of list.children) delete b.dataset.photosPark; parkBlocks(list); }
+let parkWidth = innerWidth;
+window.addEventListener('resize', () => { if (innerWidth !== parkWidth) { parkWidth = innerWidth; reparkBlocks(); } });
+// 화면에서 edge(px)보다 아래에 걸친 첫 묶음부터의 칸들 — 위쪽 묶음은 열어 보지 않는다(재면 안 그린 묶음까지 계산하게 된다).
+function* fromEdge(edge, sel) {
+  const blocks = body.querySelectorAll('[data-photos-block]');
+  if (!blocks.length) { yield* body.querySelectorAll(sel); return; }
+  for (const b of blocks) if (b.getBoundingClientRect().bottom > edge) yield* b.querySelectorAll(sel);
 }
 // [사진] 목록 그리기. 처음이거나 목록이 줄었으면 통째로, 늘었으면 뒤에 이어 붙인다(받은 그림 그대로).
 function paintList(opts) { return keepPhotoMenus(() => paintListNow(opts)); }
@@ -986,13 +1057,19 @@ function paintListNow({full = false} = {}) {
   // 앞에 그린 칸이 그대로인지(출처가 늦게 보낸 같은 사진을 빼면 앞이 바뀔 수 있다 → 통째로 다시).
   const same = rendered <= items.length && renderedIds.every((id, k) => items[k]?.id === id);
   // S53-3: 늦게 온 출처의 칸만 사이사이 더해졌으면(그린 칸은 순서 그대로 다 남음) 그린 칸은 두고 새 칸만 제자리에 끼운다.
-  if (!full && !photoQ && list && !same && keptOrder(renderedIds, items)) { insertCells(list); paintListEnd(list); return; }
-  // 찾는 중이면 늘 통째로(맞는 칸만, 칸 번호는 목록 자리 그대로).
+  if (!full && !photoQ && list && !same && keptOrder(renderedIds, items)) { insertCells(list, items); paintListEnd(list); return; }
+  // PHOTOFIND: 찾는 중에도 그린 칸이 그대로면(내려가며 다음 묶음이 옴) 새 칸만 이어 붙인다 — 받은 그림·보던 자리 그대로.
+  const top0 = photoQ && !!found?.big;
+  if (!full && photoQ && list && top0 === !!body.querySelector('[data-photos-found]')) {
+    const hits = items.filter(photoHit);
+    if (keptOrder(renderedIds, hits)) { insertCells(list, hits); paintListEnd(list, hits); return; }
+  }
+  // 그 밖에 찾는 중이면 통째로(맞는 칸만, 칸 번호는 목록 자리 그대로).
   if (full || photoQ || !list || !same) {
     rendered = 0;
     // S71-64: 예전 'YYYY.MM부터 보는 중 · [최신으로]' 줄은 없앴다 — 위로 넘기면 더 최근 달이 이어 붙고, 맨 위로는 머리 줄 [↑ 최신으로] 아이콘.
     // 건너뛴 동안 목록 맨 위에 위쪽을 받는 표시 칸(data-photos-up, 받지 못했을 때만 '[다시]' 한 줄)을 둔다.
-    const top = srcNotes() + (up && !up.ended ? '<div class="photos-up" data-photos-up></div>' : '');
+    const top = srcNotes() + (top0 ? '<p class="photos-muted photos-top" data-photos-found role="status"></p>' : '') + (up && !up.ended ? '<div class="photos-up" data-photos-up></div>' : '');
     body.innerHTML = `${top}<div data-photos-list></div><p class="photos-muted photos-foot" data-photos-foot></p>`;
     list = body.querySelector('[data-photos-list]');
   }
@@ -1002,16 +1079,16 @@ function paintListNow({full = false} = {}) {
       const at = i; i += group.items.length;
       const shown = group.items.map((item, k) => [item, at + k]).filter(([item]) => photoHit(item));
       if (!shown.length) continue;
-      const lastHead = list.lastElementChild?.previousElementSibling;
+      const last = photoQ ? list.lastElementChild : list, lastHead = last?.lastElementChild?.previousElementSibling;
       let grid;
-      if (lastHead?.dataset.photosDay === group.day) grid = list.lastElementChild;
-      else { list.append(dayHeadEl(group.day, 0)); grid = newGrid(); list.append(grid); }
+      if (lastHead?.dataset.photosDay === group.day) grid = last.lastElementChild;
+      else { grid = newGrid(); tailOf(list).append(dayHeadEl(group.day, 0), grid); }
       for (const [item, k] of shown) grid.append(cell(item, k));
     }
   } else {
     // 찍은 날이 아닌 기준: 날짜 머리줄 없이 한 격자
-    let grid = list.lastElementChild;
-    if (!grid?.matches?.('[data-diary-grid]')) { grid = newGrid(); list.append(grid); }
+    let grid = list.querySelector('[data-diary-grid]');
+    if (!grid) { grid = newGrid(); tailOf(list).append(grid); }
     for (const item of items.slice(rendered)) { const k = i++; if (photoHit(item)) grid.append(cell(item, k)); }
   }
   paintListEnd(list);
@@ -1023,7 +1100,8 @@ function keptOrder(before, after) {
   return k === before.length;
 }
 // 새 칸만 정렬 자리에 끼운다(날 머리줄이 없으면 그 자리에 새로). 그린 칸은 옮기지 않는다(받은 그림 그대로, 보던 자리 그대로).
-function insertCells(list) {
+// show = 보일 칸(찾는 중이면 맞는 칸만). 그린 칸은 제 격자 그대로, 그린 칸이 없는 날만 머리줄·격자를 새로 만든다.
+function insertCells(list, show) {
   const have = new Map([...list.querySelectorAll('[data-photos-id]')].map(b => [b.dataset.photosId, b]));
   const place = (grid, group) => {
     let prev = null;
@@ -1032,40 +1110,43 @@ function insertCells(list) {
       if (old) { prev = old; continue; }
       const b = cell(item, 0);
       if (prev) prev.after(b); else grid.prepend(b);
+      unpark(grid);
       prev = b;
     }
   };
   if (sortByDay(listSort())) {
     let prevGrid = null;
-    const heads = new Map([...list.querySelectorAll('[data-photos-day]')].map(h => [h.dataset.photosDay, h]));
-    for (const group of groupByDay(items)) {
-      let head = heads.get(group.day), grid = head?.nextElementSibling;
-      if (!head || !grid?.matches?.('[data-diary-grid]')) {
-        head = dayHeadEl(group.day, 0); grid = newGrid();
-        if (prevGrid) prevGrid.after(head, grid); else list.prepend(head, grid);
+    for (const group of groupByDay(show)) {
+      let grid = have.get(group.items.find(it => have.has(it.id))?.id)?.parentElement;
+      if (!grid) {
+        const head = dayHeadEl(group.day, 0); grid = newGrid();
+        if (!prevGrid) (photoQ ? list.firstElementChild || tailOf(list) : list).prepend(head, grid);
+        else if (photoQ && prevGrid === list.lastElementChild?.lastElementChild) tailOf(list).append(head, grid);
+        else { unpark(prevGrid); prevGrid.after(head, grid); }
       }
       place(grid, group.items);
       prevGrid = grid;
     }
   } else {
     let grid = list.querySelector('[data-diary-grid]');
-    if (!grid) { grid = newGrid(); list.append(grid); }
-    place(grid, items);
+    if (!grid) { grid = newGrid(); tailOf(list).append(grid); }
+    place(grid, show);
   }
   // 칸 번호(크게 보기·고르기가 쓰는 목록 자리)를 새 목록 순서로.
   const at = new Map(items.map((it, i) => [it.id, i]));
   list.querySelectorAll('[data-photos-id]').forEach(b => { const i = at.get(b.dataset.photosId); if (i !== undefined) b.dataset.photosOpen = String(i); });
 }
-function paintListEnd(list) {
-  const counts = new Map();
-  let shown = 0;
-  for (const it of items) if (photoHit(it)) { shown++; counts.set(it.day, (counts.get(it.day) || 0) + 1); }
-  rendered = items.length; renderedIds = items.map(x => x.id);
-  list.querySelectorAll('[data-photos-day]').forEach(h => { const n = h.querySelector('[data-photos-day-n]'); if (n) n.textContent = `· ${counts.get(h.dataset.photosDay) || 0}장`; });
+function paintListEnd(list, hits = photoQ ? items.filter(photoHit) : items) {
+  const shown = shownCount = hits.length;
+  rendered = items.length; renderedIds = hits.map(x => x.id);
+  list.toggleAttribute('data-photos-many', !!photoQ && shown > BLOCK_MANY); parkBlocks(list);
+  list.querySelectorAll('[data-photos-day]').forEach(h => { const n = h.querySelector('[data-photos-day-n]'), t = `· ${h.nextElementSibling?.childElementCount || 0}장`; if (n && n.textContent !== t) n.textContent = t; });
   const foot = body.querySelector('[data-photos-foot]');
-  foot.innerHTML = gridFootHtml({failed, retry:'data-photos-more', loading:!!loading, ended, got:items.length - hitsAdded, shown, found:{busy:wordBusy, more:wordMore, failed:wordFail},
+  foot.innerHTML = gridFootHtml({failed, retry:'data-photos-more', loading:!!loading, ended, got:items.length - hitsAdded, shown, found:{busy:wordBusy, rest:!!found && !found.done, failed:foundFail()},
     nothing: (t => (ended && !items.length && !photoQ ? emptyFoot(t) : t))(filter === 'all' ? '사진이 없어요.' : `${FILTER_TEXT[filter]} 사진이 없어요.`)});
-  paintSize(); paintSelect(); paintRail(); paintNewest();
+  if (photoQ && found) foundBar = monthBar(found.months());
+  paintSize(); paintSelect(); paintNewest(); // paintSelect가 날짜 막대도 다시 그린다
+  paintFound({rail:false});
   const upEl = body.querySelector('[data-photos-up]');
   if (upEl && (!up || up.ended)) upEl.remove();
   else if (upEl) upEl.innerHTML = up.failed ? failHtml({retry:'data-photos-up-retry', reason:up.failed}) : '';
@@ -1075,7 +1156,7 @@ function paintListEnd(list) {
 // 찾기(photoQ)는 받아 둔 사진 안에서 거른다. 설명 색인 content-find에 걸린 사진은 받지 않았어도 더해 보인다(S73-126 withHits).
 // 원인: 밑 줄의 '기다림'·'없음'과 밑 줄이 보이면 다음 쪽 받기(IntersectionObserver)가 거르기 전 목록 기준이었다. 맞는 칸이 없으면 밑 줄이
 // 늘 화면 안이라 다음 쪽 받기가 끝없이 이어지며(사진 전체를 다 받을 때까지) 기다림만 보였고, 다 받아도 빈 칸(없음 글 없음)이었다.
-// 고침: 찾는 중에는 밑 줄이 보여도 저절로 받지 않고(watchFoot·watchTop·폴더 IO), 받은 장수 안 결과로 바로 끝낸다 — 맞는 칸이 없으면 '맞는 사진이 없어요'.
+// 고침: 찾는 중에는 밑 줄이 보여도 '거르기 전 목록'을 저절로 받지 않고(watchFoot·watchTop·폴더 IO — [사진]은 찾은 사진만 이어 받음), 받은 장수 안 결과로 바로 끝낸다 — 맞는 칸이 없으면 '맞는 사진이 없어요'.
 // 더 옛날 사진은 [더 찾기]로 한 쪽씩(누른 동안만 기다림). 받다가 실패하면 실패 줄([다시]).
 const FIND_NONE = '맞는 사진이 없어요.';
 // nothing = 폴더·목록이 비었을 때 원래 글(이 고침 전과 같은 글, 밑 줄 안 글자라 공용 없음 부품의 <p>를 겹치지 않는다).
@@ -1083,12 +1164,13 @@ const FIND_NONE = '맞는 사진이 없어요.';
 // [폴더] 안 격자(found 없음)는 서버 찾기에 폴더 범위가 없어 아직 받은 칸 거르기 + [더 찾기] 그대로(설계 8절 밖, PR 범위 밖 발견사항).
 function gridFootHtml({failed, retry, loading, ended, got, shown, nothing, more, found = null}) {
   if (failed) return failHtml({retry, reason:failed});
-  if (ended && !got && !shown && !(photoQ && (found?.busy || found?.failed))) return nothing; // 찾기로 더한 칸(S73-126)만 보여도 '없음'이 아니다
+  if (ended && !got && !shown && !(photoQ && (found?.busy || found?.failed || found?.rest))) return nothing; // 찾기로 더한 칸(S73-126)만 보여도 '없음'이 아니다
   if (photoQ && found) {
     if (found.busy) return waitHtml({rows:1, h:72});
     // V91-PS1: 서버 찾기를 못 했으면 '없음'이 아니라 실패 줄 + [다시](보이는 칸은 이름·받아 둔 칸만이라 모자랄 수 있다).
     if (found.failed) return failHtml({retry:'data-photos-word-retry', text:'사진을 찾지 못했어요', reason:found.failed.reason});
-    return shown ? esc(foundText(shown, found.more)) : FIND_NONE;
+    if (found.rest) return waitHtml({rows:1, h:72}); // 아래에 옛 사진이 더 있다 — 이 줄이 가까워지면 저절로 이어 받는다(watchFoot)
+    return shown ? esc(foundText(shown)) : FIND_NONE;
   }
   if (photoQ && !loading) {
     const btn = ended ? '' : ` <button type="button" class="mini" ${more}>더 찾기</button>`;
@@ -1102,7 +1184,15 @@ const findNoneHtml = (text = FIND_NONE) => emptyHtml(text, {attrs:'data-photos-f
 let io = null;
 function watchFoot(foot) {
   io?.disconnect();
-  if (ended || failed || tab !== 'all' || photoQ) return;
+  if (tab !== 'all') return;
+  if (photoQ) {
+    if (!found || found.done || found.failed || found.loading) return;
+    if (!('IntersectionObserver' in window)) { void moreFound(); return; }
+    io = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) { io.disconnect(); void moreFound(); } }, {rootMargin:'1500px 0px'});
+    io.observe(foot);
+    return;
+  }
+  if (ended || failed) return;
   if (!('IntersectionObserver' in window)) { loadMore(); return; }
   io = new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting)) loadMore(); }, {rootMargin:'600px 0px'});
   io.observe(foot);
@@ -1215,7 +1305,7 @@ function loadUp() {
 function keepAnchor(fn) {
   const edge = Math.max(0, headEdge());
   let a = null;
-  for (const c of body.querySelectorAll('[data-photos-id]')) { const top = c.getBoundingClientRect().top; if (top + c.offsetHeight > edge) { a = {id:c.dataset.photosId, top}; break; } }
+  for (const c of fromEdge(edge, '[data-photos-id]')) { const top = c.getBoundingClientRect().top; if (top + c.offsetHeight > edge) { a = {id:c.dataset.photosId, top}; break; } }
   fn();
   if (!a) return;
   const el = body.querySelector(`[data-photos-id="${CSS.escape(a.id)}"]`);
@@ -1446,7 +1536,7 @@ function renderNow() {
   // LOAD-끝있는불러오기: 화면·탭으로 돌아오면 실패한 불러오기는 다시(실패 글 대신 회색 빈 줄부터).
   if (failed && !loading) { failed = ''; autoAgain = true; }
   paintList({full:true});
-  if (!listGate() && !items.length && !ended) loadMore();
+  if (!listGate() && !ended && (!items.length || (photoQ && !odList.length && !phList.length && !gdItems.length))) loadMore();
 }
 // S71-25 PHOTO-머리한줄: 맨 위 한 줄 [사진 ▾][거르기 ▾] …… [순서][가져올 곳] 찾기 [⋯]. 탭마다 보이기만 바꾼다(가져올 곳은 모든 탭 — 앨범 장수도 켜진 출처로 센다).
 // ⋯ 안 = 크기 [－][＋](달력 빼고) · [새 앨범](앨범 목록만). 앨범 목록에서 [－＋]는 사진 칸 수 대신 앨범 보기 크기 세 단계. 달력은 ⋯에 넣을 것이 없어 ⋯도 없다.
@@ -1517,7 +1607,7 @@ bindFolderPinch(body, {enabled:at => tab === 'folders' && !select.active && (fxT
 // FILES-폰폴더위로 ④⑤: 폰 '그 폴더만'에서 화면 왼쪽 끝에서 오른쪽으로 밀기 = [‹]와 같은 곳(fxUp). 손짓 칸은 사진 화면 칸 전체(왼쪽 여백까지).
 bindEdgeBack(body.closest('.view-panel') || body, {enabled:() => tab === 'folders' && !treeWide() && !fxTreeShown() && !select.active, onBack:() => fxUp()});
 const paintBodyPinch = () => { if (bodyPinch()) body.dataset.photosPinch = ''; else delete body.dataset.photosPinch; };
-function sizeChanged() { root.querySelectorAll('[data-diary-grid]').forEach(sizer.paintGrid); paintSize(); }
+function sizeChanged() { root.querySelectorAll('[data-diary-grid]').forEach(sizer.paintGrid); reparkBlocks(); paintSize(); }
 globalThis.matchMedia?.(WIDE_QUERY)?.addEventListener?.('change', () => paintSize());
 const listFor = t => (t === 'trash' ? trash || [] : t === 'folders' ? (gdAt !== null ? gdFItems : pAt !== null ? pItems : fItems) : t === 'albums' ? aItems : items);
 const shownList = () => listFor(tab);
@@ -1568,8 +1658,10 @@ function headEdge() {
 function placeRail() {
   rail.style.top = `${Math.round(headEdge() + 4)}px`;
 }
+// 막대가 보이는 달: 찾는 중이면 찾은 사진의 달만.
+const railBar = () => (photoQ ? foundBar : bar);
 function paintRail() {
-  const on = tab === 'all' && level === 'day' && anyUse() && bar.length > 1 && !select.active && listSort() === DEFAULT_SORT;
+  const on = tab === 'all' && level === 'day' && anyUse() && railBar().length > 1 && !select.active && listSort() === DEFAULT_SORT;
   rail.hidden = !on;
   rail.querySelectorAll('.photos-rail-year').forEach(el => el.remove());
   if (!on) { railStop(); railHover = false; rail.classList.remove('is-awake'); markOff(); return; }
@@ -1579,11 +1671,11 @@ function paintRail() {
   // S73-149: 눈금 높이는 실제로 그려진 글자 높이로 잰다(폰 글자 크게 설정이면 10px 글자가 커져, 고정 12px로 잰 간격으론 연도끼리 겹쳤다).
   const probe = rail.appendChild(Object.assign(document.createElement('span'), {className:'photos-rail-year', textContent:'2026'}));
   const lh = probe.getBoundingClientRect().height || RAIL_YEAR_LABEL_H; probe.remove();
-  for (const t of yearLabels(bar, h, Math.max(RAIL_YEAR_GAP, Math.ceil(lh * 2)), lh)) rail.append(Object.assign(document.createElement('span'), {className:'photos-rail-year', textContent:String(t.year), style:`top:${Math.round(t.pos)}px`}));
+  for (const t of yearLabels(railBar(), h, Math.max(RAIL_YEAR_GAP, Math.ceil(lh * 2)), lh)) rail.append(Object.assign(document.createElement('span'), {className:'photos-rail-year', textContent:String(t.year), style:`top:${Math.round(t.pos)}px`}));
   const top = items.length ? items[0].day.slice(0, 7) : (from ? from.cursor.t.slice(0, 7) : '');
-  const at = bar.find(m => m.key === top) || bar[0];
+  const at = railBar().find(m => m.key === top) || railBar()[0];
   // 잡고 있는 동안 목록이 다시 그려져도(더 받기·달 눈금 도착·창 크기) 손잡이·말풍선은 손가락 자리 그대로 — 놓은 뒤에만 지금 달로.
-  if (railDrag) railPoint({clientY:railDrag.y}); else railAt(bar.indexOf(at));
+  if (railDrag) railPoint({clientY:railDrag.y}); else railAt(railBar().indexOf(at));
   // 다시 그리기만으로는 손잡이를 깨우지 않는다(S73-128: 열자마자·더 받을 때마다 깨면 넘기기 전 오른쪽 줄 사진 누르기를 손잡이가 가로챘다).
 }
 // 손잡이를 막대 위 y(px)에 둔다(위·아래 끝에서 삐져나오지 않게). 위치 줄·연월 이름표는 손잡이 가운데 높이.
@@ -1604,12 +1696,12 @@ function markOn() {
 function markOff() { clearTimeout(markT); if (railDrag) return; railMark.hidden = true; bubble.hidden = true; }
 // 막대 손잡이 자리와 읽어 주는 값(달 순서 0 = 최신 달).
 function railAt(k) {
-  const m = bar[k]; if (!m) return;
+  const m = railBar()[k]; if (!m) return;
   thumbTo(m.from * rail.getBoundingClientRect().height); bubble.textContent = monthLabelKo(m.key);
-  rail.setAttribute('aria-valuemax', String(bar.length - 1)); rail.setAttribute('aria-valuenow', String(k)); rail.setAttribute('aria-valuetext', monthLabelKo(m.key));
+  rail.setAttribute('aria-valuemax', String(railBar().length - 1)); rail.setAttribute('aria-valuenow', String(k)); rail.setAttribute('aria-valuetext', monthLabelKo(m.key));
 }
 let railDrag = null;
-const railMonth = y => { const r = rail.getBoundingClientRect(); return monthAt(bar, (y - r.top) / Math.max(1, r.height)); };
+const railMonth = y => { const r = rail.getBoundingClientRect(); return monthAt(railBar(), (y - r.top) / Math.max(1, r.height)); };
 function showBubble(m, y) {
   if (!m) return;
   const r = rail.getBoundingClientRect();
@@ -1722,23 +1814,22 @@ rail.addEventListener('focus', () => railWake(6000));
 let railScrollRaf = 0;
 function railSync() {
   railScrollRaf = 0;
-  if (rail.hidden || railDrag || !bar.length) return;
+  if (rail.hidden || railDrag || !railBar().length) return;
   // S71-64: 폰 틀 머리 줄은 스크롤하면 화면 위로 올라가 bottom이 음수가 된다 → 화면 맨 위(0)보다 위는 보지 않는다(전에는 맨 첫 날을 '지금 달'로 잡았다).
   const edge = Math.max(0, headEdge());
-  const days = body.querySelectorAll('[data-photos-day]');
   let key = '';
-  for (const d of days) { if (d.getBoundingClientRect().bottom > edge + 1) { key = String(d.dataset.photosDay).slice(0, 7); break; } }
-  const k = bar.findIndex(m => m.key === key);
+  for (const d of fromEdge(edge + 1, '[data-photos-day]')) { if (d.getBoundingClientRect().bottom > edge + 1) { key = String(d.dataset.photosDay).slice(0, 7); break; } }
+  const k = railBar().findIndex(m => m.key === key);
   if (k >= 0) railAt(k);
 }
 window.addEventListener('scroll', () => { if (rail.hidden || railDrag) return; railWake(); markOn(); if (!railScrollRaf) railScrollRaf = requestAnimationFrame(railSync); }, {passive:true, capture:true});
 window.addEventListener('resize', () => { if (!rail.hidden) paintRail(); });
 rail.addEventListener('keydown', e => {
-  if (!['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key) || !bar.length) return;
+  if (!['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key) || !railBar().length) return;
   e.preventDefault(); railWake(6000);
-  let k = Math.max(0, Math.min(bar.length - 1, Number(rail.getAttribute('aria-valuenow')) || 0));
-  if (e.key === 'Enter') return jumpMonth(bar[k].key);
-  k = Math.max(0, Math.min(bar.length - 1, k + (e.key === 'ArrowDown' ? 1 : -1)));
+  let k = Math.max(0, Math.min(railBar().length - 1, Number(rail.getAttribute('aria-valuenow')) || 0));
+  if (e.key === 'Enter') return jumpMonth(railBar()[k].key);
+  k = Math.max(0, Math.min(railBar().length - 1, k + (e.key === 'ArrowDown' ? 1 : -1)));
   railAt(k);
 });
 // 그 달(또는 그날)로: 이미 받은 목록에 있으면 거기로 스크롤, 없으면 그 자리부터 다시 받는다(위 줄 [최신으로]).
@@ -1771,7 +1862,21 @@ async function showRequestedDay({day, key}) {
   const index = items.findIndex(x => x.key === key && x.day === day);
   if (index >= 0) openViewer(index);
 }
-const jumpMonth = key => jumpTo(key, monthCursor(key), key.replace('-', '.'));
+const jumpMonth = key => (photoQ ? jumpFound(key) : jumpTo(key, monthCursor(key), key.replace('-', '.')));
+// PHOTOFIND: 찾은 사진에서 그 달로. 아직 안 받은 달이면 거기까지 이어 받은 뒤 간다(사이를 비우지 않음). 기다리는 동안 손으로 넘기면 그만둔다.
+let foundJump = 0;
+for (const t of ['wheel', 'touchmove']) window.addEventListener(t, () => { if (!railDrag) foundJump++; }, {passive:true});
+async function jumpFound(key) {
+  const f = found, my = ++foundJump; if (!f) return;
+  const heads = () => [...body.querySelectorAll('[data-photos-day]')].filter(h => h.dataset.photosDay);
+  if (!f.done && !heads().some(h => h.dataset.photosDay.slice(0, 7) <= key)) {
+    body.querySelector('[data-photos-foot]')?.scrollIntoView({block:'end'});
+    await moreFound({until:key});
+    if (my !== foundJump || found !== f || tab !== 'all') return;
+  }
+  const to = heads().find(h => h.dataset.photosDay.slice(0, 7) <= key) || heads().at(-1);
+  requestAnimationFrame(() => { to?.scrollIntoView({block:'start'}); headReveal.rebase(); });
+}
 
 // ---- 별표 ----
 async function setStar(item, on) {
@@ -2160,9 +2265,11 @@ function paintSelect() {
     b.classList.toggle('is-picked', picked); b.classList.toggle('photo-picked', picked); // S69-24: 고른 칸 표시는 공용(base-ui.css 'UI-사진고르기표시')
     if (on) b.setAttribute('aria-pressed', String(picked)); else b.removeAttribute('aria-pressed');
   });
+  const dayIds = new Map();
+  if (on) for (const x of items) { const l = dayIds.get(x.day); if (l) l.push(x.id); else dayIds.set(x.day, [x.id]); }
   root.querySelectorAll('[data-photos-day-pick]').forEach(b => {
     b.hidden = !on;
-    const ids = items.filter(x => x.day === b.dataset.photosDayPick).map(x => x.id);
+    const ids = dayIds.get(b.dataset.photosDayPick) || [];
     b.setAttribute('aria-pressed', String(on && ids.length > 0 && ids.every(id => select.has(id))));
   });
   const none = !select.size, group = pickedItems();
@@ -4245,6 +4352,7 @@ function setSort(v) {
   select.stop(); resetList();
   fFor = null; fItems = []; pFor = null; pItems = [];
   if (aItems.length) aItems = aItems.slice().sort(sortCompare(sort));
+  if (photoQ) askWords({fresh:true});
   render(); window.scrollTo?.(0, 0);
 }
 // 고르기 판: 넣을 앨범. 무엇을 할지는 pickFor에 둔다.
@@ -4589,7 +4697,7 @@ root.addEventListener('click', event => {
   if (b.matches('[data-photos-name-cancel]')) return nameDone(null);
   if (b.matches('[data-photos-up-retry]')) { if (up) up.failed = ''; paintList(); return loadUp(); }
   if (b.matches('[data-photos-more]')) { failed = ''; paintList(); return loadMore(); }
-  if (b.matches('[data-photos-word-retry]')) { askWords({force:true}); return paintList(); } // V91-PS1: 찾는 말 서버 찾기 다시
+  if (b.matches('[data-photos-word-retry]')) { if (found?.front !== undefined) return void moreFound(); askWords({fresh:true}); return paintList(); } // V91-PS1: 찾는 말 서버 찾기 다시(받던 중이면 그 자리부터)
   // 찾기 밑 줄 [더 찾기]: 한 쪽 더(누른 동안만 기다림)
   if (b.matches('[data-photos-connect]')) return connectFromNone('onedrive');
   if (b.matches('[data-photos-folder]')) return settings.run(settings.startBrowse);
@@ -4624,6 +4732,7 @@ function clearLists() {
 }
 function resetList() {
   run++; clearLists(); loading = null; failed = ''; autoAgain = true; from = null; up = null; rendered = 0; monthsFor = ''; bar = []; barFor = null; io?.disconnect(); upIo?.disconnect(); upIo = null;
+  if (photoQ && found) items = withHits([]); // 찾기를 켠 동안 찾은 사진은 그대로(뒤에서 목록을 새로 받아도 보던 자리가 비지 않게)
 }
 
 // ---- 가져올 곳(PHOTO-출처 ① → S71-25 PHOTO-머리한줄: 큰 단추 셋 대신 단추 하나 + 고르기 메뉴) ----
@@ -4659,7 +4768,7 @@ function paintSources() {
   pick.setAttribute('aria-label', t); pick.title = t;
   srcMenu?.refresh(); if (headMenu?.refresh()) paintSize(); // 열어 둔 메뉴도 같은 값으로
 }
-function sourcesChanged() { select.stop(); resetList(); calData.clear(); phStarItems = null; aFor = null; pAt = null; gdAt = null; paintSources(); render(); }
+function sourcesChanged() { select.stop(); resetList(); calData.clear(); phStarItems = null; aFor = null; pAt = null; gdAt = null; paintSources(); if (photoQ) askWords({fresh:true}); render(); }
 // anchor = 이어서 여는 작은 메뉴(원드라이브 연결·구글 드라이브 다시 연결)가 붙을 자리 — 머리 줄 [가져올 곳] 단추.
 function sourceClick(name, anchor) {
   // 구글 드라이브: 운영자 기능이 있을 때만 줄이 있다. 권한이 없거나 읽지 못했으면 이유 + [구글 드라이브 다시 연결] 작은 메뉴.
@@ -4802,7 +4911,7 @@ window.addEventListener('kptu:session-changed', () => {
   if (owner === ownerScope(rt)) return;
   owner = ownerScope(rt);
   closePhotoStrip({fromBack:true, restore:false});
-  batch = null; resetList(); syncAt = 0; od = {...OD_NONE}; odReady = false; odFault = false; odMessage = ''; tab = 'all'; filter = 'all'; colsSaved = null; prefsRead = false; sort = DEFAULT_SORT; burst = true; paintSortButton(); calCursor = null;
+  batch = null; found = null; foundBar = []; wordSig = ''; wordRun++; clearTimeout(wordTimer); wordBusy = false; resetList(); syncAt = 0; od = {...OD_NONE}; odReady = false; odFault = false; odMessage = ''; tab = 'all'; filter = 'all'; colsSaved = null; prefsRead = false; sort = DEFAULT_SORT; burst = true; paintSortButton(); calCursor = null;
   trash = null; calData.clear(); starSet.clear(); starDay.clear(); starsReady = null; shareReady = null; settings.drop(); sources = parseSources(null); phStarItems = null;
   kept = null; keptLoading = null; pFolders = null; pFoldersFailed = ''; pAt = null; pFor = null; pItems = []; phoneOff = new Set(); pNewMem = null; manageAsked = false;
   descById.clear(); descAsked.clear();

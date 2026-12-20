@@ -192,10 +192,10 @@ test('폰 412: 아이콘 한 칸, 누르면 펼침·배율 저장, 다시 누르
   const title = d.locator('[data-note-read-title]'), main = d.locator('[data-note-head-main]');
   await expect(title).toBeVisible();
   const tw = (await title.boundingBox()).width, mw = (await main.boundingBox()).width;
-  // 제목 옆에는 아이콘 세 칸(글 크기·복사·⋯)만 — 그 밖의 폭(제목 여백·단추 사이 간격 셋)은 모두 제목 몫.
+  // 제목 옆에는 아이콘 네 칸(글 크기·메모·복사·⋯, [메모]는 12/20 NMR1)만 — 그 밖의 폭(제목 여백·단추 사이 간격 넷)은 모두 제목 몫.
   const icons = await main.locator(':scope > button:visible, :scope > .nz-fold > button:visible').evaluateAll(els => els.reduce((s, el) => s + el.getBoundingClientRect().width, 0));
   const gap = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ds-chip-row-gap')) || 4);
-  expect(mw - tw - icons).toBeLessThan(16 + 3 * gap);
+  expect(mw - tw - icons).toBeLessThan(16 + 4 * gap);
   if (process.env.CAPTURE_DIR) await page.screenshot({path: `${process.env.CAPTURE_DIR}/note-zoom-phone-412-closed.png`});
   await toggle.tap();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -246,7 +246,7 @@ for (const width of [412, 1280]) test(`RT1 노트 읽기 머리 단추는 공용
   // [복사][⋯]: 아이콘만(글자 없음), 같은 그림 한 벌
   const tail = await expectDocIconRule(page, main, {minCount: 2, selector: ':scope > .ds-doc-icon:not([hidden])'});
   // NFS1(요청 4114번): 두 칸(폴더 보기 PC)에서는 [복사] 바로 옆에 ⤢ [전체 화면]이 같은 규격으로 더 있다(폰 한 칸은 없음).
-  expect(tail.map(b => b.name)).toEqual(width < 600 ? ['복사', '이 노트 메뉴'] : ['복사', '전체 화면', '이 노트 메뉴']);
+  expect(tail.map(b => b.name)).toEqual(width < 600 ? ['메모', '복사', '이 노트 메뉴'] : ['메모', '복사', '전체 화면', '이 노트 메뉴']) /* [메모]는 NMR1(12/20) */;
   if (width < 600) {
     const toggle = d.locator('[data-note-zoom-toggle]');
     await expect(toggle).toHaveClass(/\bds-doc-icon\b/);
