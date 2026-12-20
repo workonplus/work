@@ -78,3 +78,14 @@ test('signal로 거둔 요청은 시간 초과가 아니라 aborted로 끝난다
   await sleep(50); stop.abort();
   await assert.rejects(p, e => e.code === 'aborted');
 });
+// 요청 4823: 미리 보낸 읽기(prefetch)가 시간 초과면 그대로 실패로 넘긴다(같은 요청을 또 끝까지 기다리지 않음). 다른 실패는 전처럼 새로 읽는다.
+test('미리 보낸 읽기의 시간 초과는 다시 보내지 않고, 그 뒤 다시 물으면 새로 읽는다', async () => {
+  const {rt, sent} = boot(400), path = '/functions/v1/google-calendar?action=events';
+  rt.config.timeoutMs = 100;
+  rt.prefetch(path);
+  await assert.rejects(rt.api(path), e => e.code === 'timeout');
+  assert.equal(sent.length, 1);
+  rt.config.timeoutMs = 2000;
+  assert.equal((await rt.api(path)).length, 0);
+  assert.equal(sent.length, 2);
+});

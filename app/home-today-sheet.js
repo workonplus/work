@@ -101,7 +101,7 @@ export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, 
   bindRowMenuInput(el, {item: '[data-sheet-menu]', open: openMenu});
 
   // 그리기: journal.js가 재료를 다 받은 뒤(또는 늦는 값의 기다림이 끝난 뒤) 부른다.
-  // today: 오늘을 보는가. missed: 기한 지난 할 일 줄 목록(null = 아직 모름, 'failed' = 못 읽음). taskRow: 할 일 줄 부품(journal.js).
+  // today: 오늘을 보는가. missed: 기한 지난 할 일 줄 목록(null = 아직 모름, 'failed' = 못 읽음, false = 구글 연결 전이라 줄 없음). taskRow: 할 일 줄 부품(journal.js).
   function paint({today = false, missed = null, taskRow = null} = {}) {
     const want = [];
     const decide = (id, value) => {
@@ -112,7 +112,7 @@ export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, 
     const lost = missed === 'failed', missedCount = lost ? 'failed' : missed ? missed.length : null;
     if (lost) missed = null;
     decide('remind', remindShown(rv));
-    decide('missed', missedCount);
+    if (missed === false) kept.delete('missed'); else decide('missed', missedCount);
     if (want.includes('remind')) setRow('remind', remindShown(rv), {first: rv?.first || ''});
     if (want.includes('missed')) {
       setRow('missed', missedCount, {first: missed?.[0]?.text || ''});

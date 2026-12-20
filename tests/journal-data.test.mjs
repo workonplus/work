@@ -761,3 +761,30 @@ test('S49-12: journal_memorable migration has its 5 pair files and the operator-
   assert.doesNotMatch(sql, /grant[^;]* to [^;]*\b(anon|public|service_role)\b/i);
   assert.doesNotMatch(sql, /grant\s+[^;]*\bdelete\b/i);
 });
+
+// 요청 4823: 못 읽은 칸도 앞서 본 값(saved)으로 그리고, 정말 다 읽었을 때만 '없음'이 되게 구분한다.
+test('the day card shows saved values while reading or after a failure, and never calls an unread day empty', async () => {
+  const m = await mod, day = '2026-10-06';
+  const line = {id:'a', title:'저장', start:'2026-10-06T10:00:00+09:00', end:'2026-10-06T11:00:00+09:00'};
+  const card = events => m.dayCard({events}, day).events;
+  const early = card({status:'loading', saved:{items:[line], at:5}});
+  assert.deepEqual([early.loading, early.refreshing, early.savedAt, early.items.length, early.failed], [undefined, true, 5, 1, undefined]);
+  assert.equal(card({status:'loading', saved:{items:[], at:5}}).loading, true, '저장본에 그날 줄이 없으면 기다린다');
+  const failed = card({status:'failed', saved:{items:[line], at:5}});
+  assert.deepEqual([failed.failed, failed.savedAt, failed.items.length], [['events'], 5, 1]);
+  const ok = card({status:'ok', items:[]});
+  assert.deepEqual([ok.failed, ok.savedAt, ok.items.length], [undefined, undefined, 0]);
+  const partial = card({status:'ok', items:Object.assign([], {partial:true})});
+  assert.deepEqual([partial.failed, partial.partial], [['events'], true]);
+  assert.equal(m.dayCard(m.freshOnly({events:{status:'failed', saved:{items:[line], at:5}}}), day).events.items.length, 0, 'AI 초안 재료에는 저장본을 쓰지 않는다');
+});
+test('the calendar copy is used only when one saved range of the chosen calendars holds the whole week', async () => {
+  const {copiedEvents} = await import('../app/calendar-copy.mjs');
+  const ev = {id:'a', start:'2026-10-06', end:'2026-10-07'}, range = (s, e, at, events = [ev]) => ({s, e, at, events});
+  const copy = ranges => ({owner:'u', status:{selected:['c']}, ranges}), s = Date.parse('2026-10-04T00:00:00+09:00'), e = s + 7 * 86400000;
+  assert.equal(copiedEvents(null, s, e), null);
+  assert.equal(copiedEvents(copy({'u|c|x':range(s + 1, e, 1)}), s, e), null, '주 일부만 담은 것');
+  assert.equal(copiedEvents(copy({'u|c,d|x':range(s, e, 1)}), s, e), null, '다른 캘린더를 고르고 읽은 것');
+  const got = copiedEvents(copy({'u|c|x':range(s, e, 1, []), 'u|c|y':range(s - 9, e + 9, 2, [ev, {...ev, id:'out', start:'2026-10-11', end:'2026-10-12'}])}), s, e);
+  assert.deepEqual([got.at, got.events.map(x => x.id)], [2, ['a']]);
+});

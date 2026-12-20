@@ -539,7 +539,7 @@ test('주를 먼저 넘겨도 방문당 한 번 읽는 재료(기록함 업데�
 });
 
 test('재료 일부를 못 읽어도 한 줄은 쓰고, 못 읽은 묶음만 안내·[다시 시도]',async({page})=>{
- const f=await fixture(page,{fail:{events:true,tasks:true}});await openJournal(page,390);
+ const f=await fixture(page,{fail:{events:true,tasks:true}});await page.reload();await openJournal(page,390); // 새로 열어 처음부터 못 읽은 경우를 본다(보던 값이 있으면 그대로 두는 것은 home-read-fail.spec.mjs)
  await expect(page.locator('#journalRoot [data-journal-others]')).toHaveCount(0);
  await expect(schedule(page).locator('[data-journal-failed]')).toHaveText('일정을 불러오지 못했어요. 한 줄은 그대로 쓸 수 있어요. 다시');
  // 할 일 / 한 일은 같은 Google 할 일 읽기라 한 안내.
@@ -772,7 +772,7 @@ test('폰 업무일지: 폭·1열 그대로, 모양은 PC와 같게(제목 15px 
  expect(f.errors).toEqual([]);
 });
 test('조직 소식 일부 읽기 실패: 읽은 업데이트는 보이고, 못 읽은 것만 안내·[다시 시도]하면 채워진다',async({page})=>{
- const f=await fixture(page,{width:390,fail:{orgUpdates:true}});await openJournal(page,390);
+ const f=await fixture(page,{width:390,fail:{orgUpdates:true}});await page.reload();await openJournal(page,390); // 처음부터 못 읽은 경우
  await expect(group(page,'orgs').locator('[data-journal-failed]')).toHaveText('조직 소식 일부를 불러오지 못했어요. 한 줄은 그대로 쓸 수 있어요. 다시');
  await expect(itemTexts(page,'orgs')).toHaveText(['안녕하세요 위원장님']);
  // 조직 기록 실패는 사업 소식에 번지지 않는다.
@@ -785,7 +785,7 @@ test('조직 소식 일부 읽기 실패: 읽은 업데이트는 보이고, 못 
 });
 
 test('JOURNAL-주간보고허브: 사업 기록은 묶음마다 따로 실패·[다시 시도], 실패한 빈 묶음은 그대로 보인다(자료실·공유 페이지 실패는 하루 카드에 없음)',async({page})=>{
- const f=await fixture(page,{width:1280,fail:{documents:true,sharePages:true,progress:true}});await openJournal(page,1280);
+ const f=await fixture(page,{width:1280,fail:{documents:true,sharePages:true,progress:true}});await page.reload();await openJournal(page,1280); // 처음부터 못 읽은 경우
  await expect(group(page,'business').locator('[data-journal-failed]')).toHaveText('사업 소식을 불러오지 못했어요. 한 줄은 그대로 쓸 수 있어요. 다시');
  // JOURNAL-그밖의기록삭제: 자료실·공유 페이지는 하루 카드에 없어 실패 안내도 없다.
  await expectNoOthers(page);

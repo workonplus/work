@@ -555,7 +555,8 @@ function renderScheduleBody(card) {
   if (!part.loading && sheetWait && !remindTimer) remindTimer = setTimeout(() => { remindTimer = 0; remindLate = true; if ($('[data-journal-schedule] [data-journal-sheet-wait]')) renderSchedule(currentCard()); }, 1500);
   const waitSheet = () => { sheet.el.remove(); body.insertAdjacentHTML('beforeend', waitHtml({rows:2})); body.lastElementChild?.setAttribute('data-journal-sheet-wait', ''); };
   if (part.loading || (sheetWait && part.savedAt === undefined)) { waitSheet(); return; }
-  if (part.refreshing) body.insertAdjacentHTML('beforeend', barHtml()); // 새로 읽는 중(글자 없이 맨 위 가는 줄)
+  // 저장본을 보이며 새로 읽는 동안은 글자 없이 맨 위 가는 줄만.
+  if (part.refreshing) body.insertAdjacentHTML('beforeend', barHtml());
   if (part.items.length) { const ul = document.createElement('ul'); ul.className = 'journal-events'; ul.append(...part.items.map(eventRow)); body.append(ul); }
   else if (!part.failed) body.insertAdjacentHTML('beforeend', emptyHtml('없음', {attrs: 'data-journal-events-empty'}));
   partNotes(body, part);
@@ -563,8 +564,8 @@ function renderScheduleBody(card) {
   const dday = ddayLine();
   if (dday) host.insertBefore(dday, sheet.el.parentNode === host ? sheet.el : null);
   if (sheetWait) { waitSheet(); return; }
-  // 못 한 것: 읽는 중이면 모름(null → '…'), 못 읽었고 앞서 본 값도 없으면 'failed'(없음이라고 쓰지 않는다).
-  const missed = !today || card.tasks.loading ? null : card.tasks.failed && card.tasks.savedAt === undefined ? 'failed' : card.tasks.overdue || [];
+  // 못 한 것: 읽는 중이면 모름(null → '…'), 못 읽었고 앞서 본 값도 없으면 'failed'(없음이라고 쓰지 않는다), 구글 연결 전이면 false(줄 없음).
+  const missed = !today || card.tasks.loading ? null : card.tasks.link ? false : card.tasks.failed && card.tasks.savedAt === undefined ? 'failed' : card.tasks.overdue || [];
   const sheetEl = sheet.paint({today, missed, taskRow});
   if (host.lastElementChild !== sheetEl) host.append(sheetEl);
 }
