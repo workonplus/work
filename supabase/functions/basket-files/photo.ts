@@ -9,7 +9,8 @@ import {
 } from "../_shared/drive-photo.ts";
 import type { OcrUser } from "./ocr.ts";
 
-// Owner photo view: return a reduced image of one attachment of one note.
+// Owner photo view: return a reduced image of one attachment of one note (a video attachment answers with its first-scene thumbnail).
+// action=media (요청 #4187): the same checks, then the original bytes of a VIDEO attachment for playback. Photos and other files are refused.
 // The note is read with the caller's JWT (owner RLS decides) and the Drive file
 // must be listed in that note's attachments. Drive is read only; nothing is written.
 // The Drive thumbnail part is shared with library-files (_shared/drive-photo.ts).
@@ -27,6 +28,7 @@ export function createPhotoHandler(
     try {
       const url = new URL(req.url), noteId = url.searchParams.get("note_id"),
         fileId = url.searchParams.get("file_id");
+      const media = url.searchParams.get("action") === "media";
       const size = parsePhotoSize(url.searchParams.get("size"));
       if (!isUuid(noteId) || !isDriveId(fileId)) {
         throw new PhotoError(400, "photo_request_invalid");
@@ -51,7 +53,9 @@ export function createPhotoHandler(
         ? note.attachments.find((a) => a?.drive_file_id === fileId)
         : undefined;
       if (!file) throw new PhotoError(404, "photo_not_found");
-      return await photo(fileId, file.mime_type, size, workspace);
+      return media
+        ? await photo.media(fileId, file.mime_type, workspace)
+        : await photo(fileId, file.mime_type, size, workspace, false, true);
     } catch (error) {
       return photoErrorResponse(error, log);
     }

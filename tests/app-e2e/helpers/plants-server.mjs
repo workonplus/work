@@ -2,6 +2,8 @@
 // 기록 표(app_note_timeline)만 더한다: 날짜는 서울 오늘(2026-10-06) 뒤 거절, 고치기는 읽은 판(version)이 같을 때만, 지우기는 deleted_at(휴지통)만.
 import { wardrobeServer, folder, note, U } from './wardrobe-server.mjs';
 
+import { VIDEO } from './tiny-video.mjs';
+
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 export const TODAY = '2026-10-06';
 export const PL = { no: 'p_plant000', kind: 'p_plant001', start: 'p_plant002', place: 'p_plant003', state: 'p_plant004', issue: 'p_plant005' };
@@ -18,12 +20,12 @@ export const plants = () => [
   note(U(203), '가상 선인장', U(1), { props: { [PL.no]: 'P-003', [PL.place]: HOME, [PL.start]: '2026-01-10' }, attachments: [photo('f3')] }),
   note(U(205), '다른 노트', U(5)),
 ];
-export const row = (n, noteId, day, extra = {}) => ({ id: U(900 + n), note_id: noteId, day, marks: ['water'], nums: {}, memo: null, photo_files: [], source: 'app', version: 1, created_at: `${day}T01:00:0${n % 10}.000Z`, updated_at: `${day}T01:00:00.000Z`, deleted_at: null, ...extra });
+export const row = (n, noteId, day, extra = {}) => ({ id: U(900 + n), note_id: noteId, day, marks: ['water'], nums: {}, memo: null, photo_files: [], pieces: null, source: 'app', version: 1, created_at: `${day}T01:00:0${n % 10}.000Z`, updated_at: `${day}T01:00:00.000Z`, deleted_at: null, ...extra });
 export const logs = () => [row(1, U(201), '2026-10-03'), row(2, U(201), '2026-09-20', { marks: ['measure'], nums: { measure: 40 }, memo: '새 잎이 났어요', photo_files: ['f2'] }), row(3, U(203), '2026-10-01')];
 
-export function plantsServer(page, { folders = garden(), notes = plants(), rows = logs(), ...rest } = {}) {
-  const base = wardrobeServer(page, { folders, notes, ...rest });
-  const t = { rows, writes: [], fail: new Set(), missing: false };
+export function plantsServer(page, { folders = garden(), notes = plants(), rows = logs(), noPieces = false, ...rest } = {}) {
+  const base = wardrobeServer(page, { folders, notes, ...rest }); base.s.video = VIDEO;
+  const t = { rows, writes: [], fail: new Set(), missing: false, noPieces };
   let seq = 0, clock = 0;
   const json = (r, data, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
   const install = async () => {
@@ -31,6 +33,8 @@ export function plantsServer(page, { folders = garden(), notes = plants(), rows 
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_note_timeline', async r => {
       const req = r.request(), q = new URL(req.url()).searchParams, m = req.method(), eq = k => (q.get(k) || '').replace(/^eq\./, '');
       if (t.missing) return json(r, { code: 'PGRST205', message: 'Could not find the table app_note_timeline' }, 404);
+      // 조각 칸(migration 20261220110000)을 아직 적용하지 않은 서버: 그 칸을 부르면 거절한다.
+      if (t.noPieces && ((q.get('select') || '').includes('pieces') || 'pieces' in (req.postDataJSON?.() || {}))) return json(r, { code: '42703', message: 'column app_note_timeline.pieces does not exist' }, 400);
       if (m === 'GET') {
         const raw = q.get('note_id') || '', ids = raw.startsWith('in.(') ? raw.slice(4, -1).split(',') : [raw.replace(/^eq\./, '')];
         if (!raw) return json(r, t.rows.filter(x => !x.deleted_at && x.photo_files.length).sort((a, b) => b.created_at.localeCompare(a.created_at))); // 사진을 넣은 기록만(최근 먼저)
