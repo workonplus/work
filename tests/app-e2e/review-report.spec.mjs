@@ -41,6 +41,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await expect(view(page).locator('.rr-lane-head span').filter({hasText:'마무리'})).toHaveCount(3); await expect(view(page).locator('.rr-lane-head span').filter({hasText:'투표'})).toHaveCount(4); // 제목의 숫자와 같다
       await expect(view(page).locator('.rr-vote b')).toHaveText(['89.6%', '72.8%']);
       await expect(view(page).locator('.rr-quotes li')).toHaveCount(6);
+      await expect(view(page)).not.toContainText('누르면'); // 사용법 안내 글을 두지 않는다
       await expect(view(page).locator('[data-rr-quotes]')).not.toContainText('행복'); // 원문에 없는 인용은 서버가 버린다
       await expect(view(page).locator('[data-rr-lead]')).not.toContainText('마쳤습니다'); // 앞날을 일어난 일로 쓴 문장
       await expect(view(page).locator('[data-rr-games] h2')).toHaveText('아스날 2승 1무 1패');
@@ -192,7 +193,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await title.click(); await title.locator('textarea').fill('취소할 글'); await title.locator('textarea').press('Escape');
       await expect(title).toHaveText('합의가 한꺼번에 왔고, 고향에서 쉬었다');
       const patches = seen.patches.length;
-      await title.click(); await title.locator('textarea').fill('내가 고친 제목'); await title.locator('textarea').press('Enter');
+      await title.click(); await title.locator('textarea').fill('내가 고친 제목'); await title.locator('textarea').press('Control+Enter');
       await expect(title).toHaveText('내가 고친 제목');
       await para.click(); await para.locator('textarea').fill('9일 산책길이 참 좋았다.');
       await view(page).locator('[data-rr-day="2026-12-09"]').click(); // 바깥의 다른 단추를 바로 눌러도 저장되고 그 누름도 먹는다
@@ -209,6 +210,57 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await expect(title).toHaveText('내가 고친 제목'); await expect(para).toHaveText('9일 산책길이 참 좋았다.');
       expect(await view(page).locator('[data-rr-mine]').count()).toBe(0); // 고친 글이 '내가 덧붙인 것'으로 두 번 나오지 않는다
       await noOverflow(page);
+      expect(seen.errors).toEqual([]);
+    });
+
+    test('고치는 칸에서 Enter = 줄바꿈(요청 4844번): 제목·이야기 제목·여는 글·이야기·하루 글에 줄이 남고 아래가 움직이지 않는다, 새로고침·다시 만들기에도 그대로', async ({page}) => {
+      if (size.width === 800) await page.setViewportSize({width:884, height:900});
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
+      await ready(page);
+      const at = key => view(page).locator(`[data-rr-edit="${key}"]`);
+      const below = () => view(page).locator('.rr-foot').evaluate(e => e.getBoundingClientRect().top + scrollY);
+      const edits = () => seen.patches.at(-1).metadata.review.report.edits;
+      const type = async (key, lines) => { // 앞 줄들을 넣고, 사람이 치듯 Enter로 줄을 바꿔 마지막 줄을 잇는다
+        await at(key).click(); const box = at(key).locator('textarea'); await box.fill(lines.slice(0, -1).join('\n')); await box.press('Enter'); await box.pressSequentially(lines.at(-1));
+        await expect(box).toHaveValue(lines.join('\n')); return box;
+      };
+      const start = await below();
+      await at('title').click(); expect(Math.abs(await below() - start)).toBeLessThanOrEqual(1); // 칸이 열려도 아래는 제자리
+      await at('title').locator('textarea').press('Escape'); expect(await below()).toBe(start);
+      const saved = {title:['합의한 달', '고향에서 쉬었다'], 'w:2026-12-06:title':['합의한 주', '산책한 주'], lead:['첫 문단이다.', '', '둘째 문단이다.'], 'w:2026-12-06:0':['이야기 한 줄', '이야기 두 줄'], 'd:2026-12-11:t':['하루 한 줄', '하루 두 줄']};
+      for (const [key, lines] of Object.entries(saved)) {
+        const box = await type(key, lines), open = await below(), n = seen.patches.length;
+        if (key === 'title') await box.press('Control+Enter'); else await box.evaluate(e => e.blur());
+        await expect(at(key).locator('textarea')).toHaveCount(0);
+        expect(await at(key).evaluate(e => e.innerText)).toBe(lines.join('\n')); // 화면에도 줄이 나뉜다
+        expect(Math.abs(await below() - open), key).toBeLessThanOrEqual(1);
+        await expect.poll(() => seen.patches.length).toBe(n + 1);
+        expect(edits()[key]).toBe(lines.join('\n'));
+      }
+      // 다시 열면 줄이 그대로, 아무것도 안 고치고 나가면 저장하지 않는다
+      const n = seen.patches.length;
+      await at('title').click(); await expect(at('title').locator('textarea')).toHaveValue(saved.title.join('\n')); await at('title').locator('textarea').evaluate(e => e.blur());
+      await expect(at('title')).toHaveText(saved.title.join('\n'), {useInnerText:true}); expect(seen.patches.length).toBe(n);
+      // 노트 본문: 편집기 줄바꿈 마디로, 찾기 글에도 줄로
+      expect(seen.patches.at(-1).raw_text).toContain(saved.title.join('\n'));
+      expect(seen.patches.at(-1).doc.doc.content[0].content.map(x => x.type)).toEqual(['text', 'hard_break', 'text']);
+      await view(page).locator('[data-rr-again]').click();
+      await expect.poll(() => seen.ai.length).toBe(2);
+      await expect(view(page).locator('[data-rr-again]')).toBeEnabled({timeout:15000});
+      await page.reload(); await ready(page);
+      for (const [key, lines] of Object.entries(saved)) expect(await at(key).evaluate(e => e.innerText), key).toBe(lines.join('\n'));
+      expect(await view(page).locator('[data-rr-mine]').count()).toBe(0);
+      await noOverflow(page);
+      expect(seen.errors).toEqual([]);
+    });
+
+    test('달력 화면을 잘라 넣은 사진(이름·글자로 모름)은 맨 위·주별·달력 칸에 쓰지 않고 고르는 목록에서 뒤로(요청 4844번)', async ({page}) => {
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', calendar:true});
+      await ready(page);
+      expect(seen.photos.some(x => x.startsWith('cal_1'))).toBe(true); // 그림을 보고 가렸다
+      const used = await view(page).locator('[data-rr-photo]').evaluateAll(els => els.map(e => e.dataset.rrPhoto.split(':').at(-1)));
+      expect(used).not.toContain('cal_1'); expect(used[0]).toMatch(/green|hill/);
+      expect(seen.patches.at(-1).metadata.review.report.low.some(x => x.endsWith(':cal_1'))).toBe(true);
       expect(seen.errors).toEqual([]);
     });
 
@@ -277,6 +329,29 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await expect(view(page).locator('[data-rr-name]')).toHaveText('12월 3주');
       await ready(page);
       expect(seen.ai.map(b => `${b.unit}.${b.from}`)).toEqual(['week.2026-12-13', 'month.2026-12-01']); // 주는 저장된 것을 다시 연다
+      expect(seen.errors).toEqual([]);
+    });
+
+    test('주: 다음 주에 잡힌 투표까지 그림이 늘어나고, 날짜 글자가 잘리거나 겹치지 않는다', async ({page}) => {
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=week.2026-12-13', now:'2026-12-20T03:00:00Z', soon:true});
+      await ready(page);
+      const box = view(page).locator('[data-rr-lanes]');
+      await expect(box.locator('h2')).toHaveText('세 곳 모두 투표를 앞두고 있다');
+      await expect(box.locator('.rr-lane-head span')).toHaveText(['21일 투표', '21~22일 투표', '21~23일 투표']);
+      await expect(box.locator('.rr-d')).toHaveText(['21', '21–22', '21–23']);
+      await expect(box.locator('.rr-track .rr-m.rr-plan')).toHaveCount(3); await expect(box.locator('.rr-track .rr-m:not(.rr-plan)')).toHaveCount(0);
+      await expect(box.locator('.rr-why')).toHaveText('12월 13일부터 12월 23일까지 · 점선이 오늘');
+      await expect(box).not.toContainText('마무리');
+      // 글자는 그림 칸 안에, 오늘 점선은 표시보다 왼쪽(20일)에
+      for (const row of await box.locator('.rr-track').all()) {
+        const [track, day, mark, now] = await Promise.all([row, row.locator('.rr-d'), row.locator('.rr-m'), row.locator('.rr-now')].map(x => x.boundingBox()));
+        expect(day.x).toBeGreaterThanOrEqual(track.x - 1); expect(day.x + day.width).toBeLessThanOrEqual(track.x + track.width + 1);
+        expect(mark.x + mark.width).toBeLessThanOrEqual(track.x + track.width + 1); expect(now.x).toBeLessThan(Math.min(mark.x, day.x)); expect(now.y + now.height).toBeLessThanOrEqual(day.y + 1); // 점선은 날짜 글자 줄까지 내려오지 않는다
+      }
+      await noOverflow(page);
+      await page.reload(); await ready(page);
+      await expect(box.locator('.rr-why')).toHaveText('12월 13일부터 12월 23일까지 · 점선이 오늘'); // 저장된 것도 같은 모양
+      expect(seen.ai).toHaveLength(1);
       expect(seen.errors).toEqual([]);
     });
 

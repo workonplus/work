@@ -65,7 +65,7 @@ test('진행 그림: 함께 합의한 날·찬성률·결론 제목·주간은 �
   assert.deepEqual(l.together,{day:'2026-12-11',n:2});assert.deepEqual(l.votes,[{name:'다상 거래처',rate:80.5}]);
   assert.equal(l.headline,'네 곳 중 한 곳은 마무리, 한 곳은 합의, 한 곳은 결렬, 한 곳은 투표를 앞두고 있다');
   assert.equal(l.lanes[0].name,'나상 거래처','예정이 남은 줄 먼저');assert.equal(l.lanes[0].status,'22일 투표');
-  assert.deepEqual(lanesOf([...recs,org('2026-12-15','마상 거래처','결렬')],[],WEEK).lanes.map(x=>x.name),['마상 거래처']);
+  assert.deepEqual(lanesOf([...recs,org('2026-12-15','마상 거래처','결렬')],[],WEEK).lanes.map(x=>x.name),['나상 거래처','마상 거래처'],'그 주에 움직인 줄과 다음 이레에 투표가 잡힌 줄');
   assert.equal(rr.laneHeadline([]),'');
 });
 
@@ -111,7 +111,7 @@ test('그림 11: 조직 단계가 체결·종료면 마무리로 그리고, 기�
   const stage=(lane,name,day,o={})=>({lane,name,day,to:day,ending:false,...o});
   const l=one([org('2026-12-04','가상 노조','12/4 찬반투표 가결'),org('2026-12-08','나상 노조','12/8 협약 체결'),org('2026-12-10','라상 노조','협약 체결')],[],{stages:[stage('가상 노조','협약체결','2026-12-11'),stage('나상 노조','협약체결','2026-12-10'),stage('다상 노조','모두 끝','2026-12-14',{ending:true}),stage('라상 노조','협약체결','2026-12-08'),stage('마상 노조','교섭 중','2026-12-03'),stage('바상 노조','임단협 찬반투표','2026-12-22',{to:'2026-12-24'})]});
   assert.deepEqual(l.row.sort(),['가상 노조 | 마무리 · 체결 | vote12-04 done12-11','나상 노조 | 마무리 · 체결 | done12-08','다상 노조 | 마무리 | done12-14','라상 노조 | 마무리 · 체결 | done12-08','바상 노조 | 22~24일 투표 | vote?12-22~24']);
-  assert.deepEqual(l.asks.map(a=>[a.title,a.why]),[['나상 노조, 언제 맺었나요?','기록에는 12월 8일, 조직 단계에는 12월 10일로 적혀 있습니다.']]);
+  assert.deepEqual(l.asks.map(a=>[a.title,a.why]),[['나상 노조, 언제 맺었나요?','기록에는 12월 8일, 조직 단계에는 12월 10일로 적혀 있다.']]);
 });
 test('그림 12: 제목의 숫자 합 = 줄 수, 오른쪽 상태와 같은 말, 프로젝트 이름이 조직을 품으면 한 줄로',()=>{
   const orgs=[{name:'가상 노동조합',short:'가상',names:['가상 노동조합','가상노조']}];
@@ -126,7 +126,7 @@ test('그림 13: 화면 이름은 짧은 이름, 일정은 어느 이름으로 �
 });
 test('파업 예정일을 앞둔 합의는 큰 일로 글쓰기 재료에 들어간다',()=>{
   const l=one([org('2026-12-08','가상 노조','12일 총파업 돌입 예고'),org('2026-12-11','가상 노조','잠정합의함')]);
-  assert.deepEqual(l.told.map(t=>[t.text,t.big]),[['가상 노조는 파업 예정일을 하루 앞둔 12월 11일에 합의했습니다.',true]]);
+  assert.deepEqual(l.told.map(t=>[t.text,t.big]),[['가상 노조는 파업 예정일을 하루 앞둔 12월 11일에 합의했다.',true]]);
 });
 
 // ---- 달력 칸·물음(규칙) ----
@@ -135,13 +135,13 @@ test('달력 19: 앞날은 내 일정, 여러 날은 첫날 이름·나머지 �
   const recs=[{kind:'meeting',day:'2026-12-04',name:'가상 거래처 협의 3차',text:'논의함'}],events=[ev('2026-12-24','겨울 여행',{to:'2026-12-26'}),ev('2026-12-25','가상 전시'),ev('2026-12-28','[확정] 우리 부서 가상 워크숍 겸 종무식 (서울)'),ev('2026-12-29','매주 회의',{skip:true}),ev('2026-12-20','가임기',{to:'2026-12-23'}),ev('2026-12-02','가상 공연')];
   const f=rr.calendarFill(MONTH,recs,events,rr.reviewLanes(MONTH,[org('2026-12-15','가상 거래처','30일 투표 예정')],[],TODAY),TODAY);
   assert.deepEqual([...f.values()].map(d=>[d.day.slice(8),d.word,d.cont]),[['02','가상 공연',false],['04','거래처 협의',false],['24','겨울 여행',false],['25','가상 전시',true],['26','',true],['28','종무식',false],['30','투표',false]]);
-  assert.match(f.get('2026-12-02').text,/잡혀 있던 날/);assert.match(f.get('2026-12-25').text,/겨울 여행, 가상 전시 예정입니다/);
+  assert.match(f.get('2026-12-02').text,/잡혀 있던 날/);assert.match(f.get('2026-12-25').text,/겨울 여행, 가상 전시 예정이다/);
 });
 test('물음 18: 내일 다시 병원·월요일 등록 뒤 기록이 없으면, 캘린더와 기록의 날짜가 다르면 묻는다. 뒤 기록이 있으면 묻지 않는다',()=>{
   const asks=(recs,events=[])=>rr.recordAsks(MONTH,recs,events,TODAY);
   assert.deepEqual(asks([diary('2026-12-04','몸이 무겁다.\n내일 다시 병원.'),diary('2026-12-09','월요일에 수영 등록하기.'),diary('2026-12-12','가상 전시는 27일에 가기로 했다.')],[ev('2026-12-26','가상 전시')]).map(a=>[a.title,a.day]),
     [['가상 전시, 26일인가요 27일인가요?','2026-12-12'],['병원에는 다시 갔나요?','2026-12-04'],['수영 등록은 했나요?','2026-12-09']]);
-  assert.equal(asks([diary('2026-12-04','내일 다시 병원.')])[0].why,'12월 4일에 “내일 다시 병원”이라고 적은 뒤 기록이 없습니다.');
+  assert.equal(asks([diary('2026-12-04','내일 다시 병원.')])[0].why,'12월 4일에 “내일 다시 병원”이라고 적은 뒤 기록이 없다.');
   assert.deepEqual(asks([diary('2026-12-04','내일 다시 병원.'),diary('2026-12-05','의원에 들러 약을 받았다.')]),[]);
   assert.deepEqual(asks([diary('2026-12-18','일요일에 수영 등록하기.')]),[],'아직 오지 않은 날');
   assert.deepEqual(asks([diary('2026-12-04','내일 어머니 병원 예약.')]),[],'가족 건강은 묻지도 않는다');
@@ -250,7 +250,7 @@ const respond=(body,status=200)=>new Response(typeof body==='string'?body:JSON.s
 const answer=obj=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(obj)}]}],usage:{input_tokens:20000,output_tokens:3000}});
 // 글쓰기 답의 근거 번호는 서버가 매긴 목록에서 찾는다.
 const writeOf=prompt=>{const list=[...prompt.matchAll(/^#(\d+) \| .*\| (.+)$/gm)],id=h=>Number(list.find(m=>m[2].includes(h))?.[1]??999),s=(text,...h)=>({text,facts:h.map(id)});return {titles:[s('누워 있다 일어나 소식을 맞았다','종일 누워','세 곳에서')],lead:[s('3일은 종일 누워 있었습니다.','종일 누워')],weeks:[],asks:GOOD.asks};};
-function harness({openai=null,usage=[],env={},notes=[],broken=[]}={}){
+function harness({openai=null,usage=[],env={},notes=[],broken=[],now=NOW}={}){
   const calls={openai:[],rest:[],logs:[]};
   const diary=(n,day,text,ws=WS)=>({id:id(n),workspace_id:ws,kind:'diary',journal_day:day,raw_text:text,metadata:{}});
   const db={app_workspace_members:[{workspace_id:WS,user_id:OWNER,role:'owner'},{workspace_id:OTHER_WS,user_id:STRANGER,role:'owner'}],
@@ -281,7 +281,7 @@ function harness({openai=null,usage=[],env={},notes=[],broken=[]}={}){
     throw new Error('unexpected write '+method+' '+table);
   };
   const vars={SUPABASE_URL:SB,SUPABASE_ANON_KEY:'synthetic-anon-key',WEB2_OPENAI_API_KEY:'synthetic-web2-openai-key',...env};
-  return {calls,db,handler:createAiAssistHandler(withAiMonth({env:n=>vars[n],fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>calls.logs.push({code,detail})}))};
+  return {calls,db,handler:createAiAssistHandler(withAiMonth({env:n=>vars[n],fetch:doFetch,now:()=>now,sleep:async()=>{},log:(code,detail)=>calls.logs.push({code,detail})}))};
 }
 const REQ={kind:'review_report',unit:'month',from:'2026-12-01',diary:true,events:EVENTS};
 const post=async(h,body=REQ,token='owner-token')=>{const r=await h.handler(new Request(FN,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(body)}));return {status:r.status,body:await r.json()};};
@@ -327,4 +327,77 @@ test('review_report: 요청 모양 검사와 로그인',async()=>{
   assert.equal((await post(harness(),REQ,'nobody')).status,401);
   const s=await post(harness(),REQ,'stranger-token');assert.ok(!JSON.stringify(s.body).includes('가상 거래처 협의')&&!s.body.lanes.lanes.some(l=>l.name==='가상 사업'),'남의 작업공간 기록은 보이지 않는다');
   const big=Array(220).fill({...ev,title:'가'.repeat(60)});assert.equal((await post(harness(),{...REQ,events:big})).status,200,'일정 220줄도 받는다');
+});
+
+test('말투: 돌아보기 글은 일기처럼 ~했다로 맺게 시킨다(사용자 결정 2026-12-20)',()=>{
+  for(const text of [rr.REVIEW_FACTS_INSTRUCTIONS,rr.REVIEW_WRITE_INSTRUCTIONS]){
+    assert.match(text,/일기/);assert.match(text,/~했다/);
+    // 높임말은 '쓰지 않는다'고 말하는 줄 말고는 본보기로도 나오지 않는다.
+    const polite=text.split('\n').filter(line=>/(습니다|입니다)/.test(line)&&!/높임말/.test(line));
+    assert.deepEqual(polite,[]);
+  }
+});
+test('일기 말투로 쓴 앞날 문장(~가 있다)도 앞날로 알아본다',()=>{
+  const material={days:new Map([['2026-12-23','가상 회의']]),diary:new Map()},c={period:MONTH,today:TODAY,lanes:{lanes:[],told:[]},material};
+  assert.equal(rr.sentenceOk('23일에는 가상 회의가 있다.',c,['2026-12-23']),true);
+  assert.equal(rr.sentenceOk('23일에는 가상 회의를 마쳤다.',c,['2026-12-23']),false);
+});
+
+// ---- 조직 단계의 날은 투표한 날이 아니다, 바로 다음 주에 잡힌 투표까지 그린다(사용자 지적 2026-12-20, 이름·글은 가짜) ----
+const SOON='2026-12-20',vote=(lane,o={})=>({lane,name:'임단협 찬반투표',day:'2026-12-18',to:'2026-12-18',ending:false,...o});
+const NEXT_WEEK=[org('2026-12-09','가상 노조','임금교섭 잠정합의'),org('2026-12-21','가상 노조','임단협 찬반투표'),
+  org('2026-12-09','나상 노조','임단협 타결(새벽)'),org('2026-12-14','나상 노조','12/ 15 가상 회의\n12/21~22 임금협약 인준투표\n12/22 4분기 노사협의회'),org('2026-12-18','나상 노조','임금협약은 오래 싸우다 늦게 체결됨, 다들 고생함'),
+  org('2026-12-09','다상 노조','잠정합의안을 도출'),org('2026-12-10','다상 노조','임단협 인준투표, 산별전환 투표일 : 12월 21일~23일')];
+const THREE=['가상 노조','나상 노조','다상 노조'].map(n=>vote(n));
+const week=(records,stages=[],today=SOON,events=[],period=WEEK)=>{const l=rr.reviewLanes(period,records,events,today,[],stages);return {...l,row:l.lanes.map(x=>`${x.name} | ${x.status} | ${x.marks.map(k=>`${k.kind}${k.plan?'?':''}${k.from.slice(5)}${k.to>k.from?'~'+k.to.slice(8):''}`).join(' ')}`)};};
+const WANT=['가상 노조 | 21일 투표 | vote?12-21','나상 노조 | 21~22일 투표 | vote?12-21~22','다상 노조 | 21~23일 투표 | vote?12-21~23'];
+test('한 주: 18일에 투표 단계로 바꾼 세 곳은 다음 주 투표를 앞둔 것으로 그린다(18일 투표·마무리 없음)',()=>{
+  const l=week(NEXT_WEEK,THREE);
+  assert.deepEqual(l.row,WANT);assert.equal(l.headline,'세 곳 모두 투표를 앞두고 있다');assert.deepEqual([l.from,l.to,l.now],['2026-12-13','2026-12-23',SOON]);assert.deepEqual(l.asks,[]);
+  assert.deepEqual(l.told.map(t=>[t.text,t.plan]),[['가상 노조는 12월 21일에 투표할 예정이다.',true],['나상 노조는 12월 21일부터 22일까지 투표할 예정이다.',true],['다상 노조는 12월 21일부터 23일까지 투표할 예정이다.',true]]);
+  // 투표가 끝난 뒤 다시 만들어도 그 주의 그림은 같다(오늘 점선만 없다)
+  const later=week([...NEXT_WEEK,org('2026-12-23','나상 노조','인준투표 가결')],THREE,'2026-12-27');assert.deepEqual(later.row,WANT);assert.equal(later.now,'');
+});
+test('한 달: 같은 기록이면 합의 뒤 투표 예정, 달 끝을 넘는 투표도 끝까지, 이레보다 먼 것은 그리지 않는다',()=>{
+  const l=week(NEXT_WEEK,THREE,SOON,[],MONTH);
+  assert.deepEqual(l.row,['가상 노조 | 21일 투표 | ok12-09 vote?12-21','나상 노조 | 21~22일 투표 | ok12-09 vote?12-21~22',WANT[2]]);assert.equal(l.to,'2026-12-31');
+  const n=week([org('2026-12-20','가상 노조','잠정합의함. 1월 4일~6일 인준투표 예정'),org('2026-12-20','나상 노조','1월 12일 인준투표 예정')],[],SOON,[],MONTH);
+  assert.deepEqual(n.row,['가상 노조 | 1월 4~6일 투표 | ok12-20 vote?01-04~06']);assert.equal(n.to,'2027-01-06');
+});
+test('투표 단계: 끝 날짜가 없으면 혼자서 투표로 그리지 않고 묻지도 않는다, 시작·끝이 있으면 그대로, 앞날 단계는 예정',()=>{
+  assert.deepEqual(week([],[vote('가상 노조')]).row,[]);
+  assert.deepEqual(week([],[vote('가상 노조',{day:'2026-12-16',closed:true})]).row,['가상 노조 | 투표 | vote12-16~18']);
+  assert.deepEqual(week([],[vote('가상 노조',{closed:true})]).row,['가상 노조 | 투표 | vote12-18']);
+  assert.deepEqual(week([],[vote('가상 노조',{day:'2026-12-22',to:'2026-12-22'})]).row,['가상 노조 | 22일 투표 | vote?12-22']);
+  const l=week([org('2026-12-17','가상 노조','12/16 인준투표 가결')],[vote('가상 노조')]);assert.deepEqual(l.row,['가상 노조 | 마무리 · 가결 | vote12-16']);assert.deepEqual(l.asks,[]);
+});
+test('인준투표를 앞둔 날짜 없는 체결은 끝난 것이 아니다, 날짜가 분명한 체결과 파업 찬반투표는 그대로',()=>{
+  const signed=text=>org('2026-12-18','가상 노조',text);
+  assert.deepEqual(week([signed('임금협약 체결됨'),signed('12/21 인준투표 예정')]).row,['가상 노조 | 21일 투표 | vote?12-21']);
+  assert.deepEqual(week([signed('12/18 임금협약 체결'),signed('12/21 인준투표 예정')]).row,['가상 노조 | 마무리 · 체결 | done12-18']);
+  assert.deepEqual(week([signed('임금협약 체결됨'),signed('12/21 파업 찬반투표 예정')]).row,['가상 노조 | 마무리 · 체결 | done12-18']);
+  assert.deepEqual(week([signed('임금협약 체결됨')]).row,['가상 노조 | 마무리 · 체결 | done12-18']);
+});
+test('다음 주 일정도 그림에는 쓰고, 글 재료·달력·물음에는 넣지 않는다. 이레보다 먼 일정은 받지 않는다',()=>{
+  const e=(day,title,to=day)=>({day,to,time:'',title,skip:false}),events=[e('2026-12-18','가상 워크숍','2026-12-20'),e('2026-12-22','가상 노조 인준투표','2026-12-24')],records=[org('2026-12-17','가상 노조','일정 공유'),org('2026-12-21','가상 노조','다음 주 일')];
+  const l=week(records,[],SOON,events);assert.deepEqual(l.row,['가상 노조 | 22~24일 투표 | vote?12-22~24']);assert.equal(l.to,'2026-12-24');
+  const p=rr.inPeriod(WEEK,records,events);assert.deepEqual(p.records.map(r=>r.day),['2026-12-17']);assert.deepEqual(p.events.map(x=>x.day+x.to),['2026-12-182026-12-19']);
+  const body=day=>({kind:'review_report',unit:'week',from:WEEK.from,diary:true,events:[{...events[1],day,to:'2026-12-29'}]});
+  assert.ok(rr.parseReviewReportRequest(body('2026-12-26')));assert.equal(rr.parseReviewReportRequest(body('2026-12-27')),null);
+});
+test('review_report: 주 보고서는 앞 두 주와 다음 이레를 읽어 그림만 늘리고, AI 재료에는 그 주 일만 보낸다',async()=>{
+  const at=d=>`${d}T03:00:00Z`,names=['가상 노조','나상 노조','다상 노조'],oid=n=>id(70+names.indexOf(n)),h=harness({now:Date.parse('2026-12-20T03:00:00Z')});
+  h.db.app_suborganizations=names.map(name=>({id:oid(name),workspace_id:WS,name}));
+  h.db.app_suborganization_updates=NEXT_WEEK.map((r,i)=>({id:id(80+i),organization_id:oid(r.lane),occurred_at:at(r.day),raw_text:r.text,detail_text:null}));
+  h.db.app_suborganization_dispute_stages=names.map((n,i)=>({id:id(90+i),organization_id:oid(n),stage_id:id(62),stage_name:'임단협 찬반투표',stage_date:'2026-12-18',end_date:null}));
+  h.db.app_project_progress_updates=[];h.db.app_notes=h.db.app_notes.filter(n=>n.journal_day!=='2026-12-11');
+  const {status,body}=await post(h,{...REQ,unit:'week',from:WEEK.from,events:[]});
+  assert.equal(status,200);assert.deepEqual(body.lanes.lanes.map(l=>l.status),['21일 투표','21~22일 투표','21~23일 투표']);assert.equal(body.lanes.headline,'세 곳 모두 투표를 앞두고 있다');assert.equal(body.lanes.to,'2026-12-23');assert.equal(body.to,WEEK.to);
+  const facts=h.calls.openai[0].input[1].content;assert.match(facts,/늦게 체결됨/);assert.ok(!/## 2026-12-(09|10|2\d)/.test(facts));
+});
+test('고정 문장: 진행 그림·달력·물음이 만드는 글에 높임말이 없다',()=>{
+  const l=one([org('2026-12-05','가상 노조','12/2~12/4 투표 가결 찬성률 80%. 12/5 협약 체결'),org('2026-12-06','나상 노조','결렬. 22일 투표 예정'),org('2026-12-06','다상 노조','합의함'),org('2026-12-06','라상 노조','합의함. 12/9 투표 예정')],[],{stages:[vote('마상 노조',{name:'협약체결'})]});
+  const fill=rr.calendarFill(MONTH,[org('2026-12-03','가상 노조','논의')],[ev('2026-12-02','가상 공연'),ev('2026-12-25','가상 전시')],l,TODAY);
+  const text=[...l.told.map(t=>t.text),...l.asks.map(a=>a.why),...[...fill.values()].map(f=>f.text)].join('\n');
+  assert.match(text,/투표했고 찬성률 80%로 가결됐다/);assert.match(text,/협약을 맺었다/);assert.ok(!/(습니다|입니다)/.test(text),text);
 });

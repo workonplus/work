@@ -886,6 +886,7 @@ function bodyPhotos(session) {
     // 요청 3665 ②: 저장할 때 아직 올라가던 글 안 사진 자리(image.wait)를 편집기가 어떻게 보일지 — 뒤 줄(diaryWait)이 아는 상태.
     waiting: token => diaryWait.state(token),
     dropWait: token => diaryWait.forget(token),
+    nameOf: src => (session.row?.attachments || []).find(f => 'drive:' + f.drive_file_id === src)?.file_name || '',
     async url(src) {
       const id = String(src || '').startsWith('drive:') ? String(src).slice(6) : '';
       const row = session.row;

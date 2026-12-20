@@ -47,7 +47,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await card(page, 101).locator('[data-lw-open]').click(); await is(detail(page).locator('[data-lw-art]'), 'blue'); await detail(page).locator('[data-lw-back]').click(); await card(page, 102).locator('[data-lw-open]').click(); await is(detail(page).locator('[data-lw-hero]'), 'blue'); await detail(page).locator('[data-lw-back]').click();
     await view(page).locator('[data-lw-past-open]').click(); await is(card(page, 104), 'blue');
     // 새로고침해도 새 그림(작은 사본도 새것), 그대로면 다시 받지 않음
-    await expect.poll(() => s.thumbs.size).toBe(3); const asked = got(KNIT).length; await page.reload(); await is(card(page, 101), 'blue'); expect(got(KNIT).length).toBe(asked);
+    await expect.poll(() => s.thumbs.size).toBe(4); const asked = got(KNIT).length; await page.reload(); await is(card(page, 101), 'blue'); expect(got(KNIT).length).toBe(asked);
     const seen = reads(), writes = s.writes.length; await later(page, 61000); await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await expect.poll(reads).toBeGreaterThan(seen); await page.waitForTimeout(200); expect(s.writes.length).toBe(writes); expect(errors).toEqual([]);
   });
 
@@ -84,4 +84,39 @@ test('작은 사본을 못 지우면 새 지문을 적지 않고 다음에 다�
   pictures[KNIT] = box(BLUE); s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2') }; await later(page, 61000); await back(page); await expect.poll(reads).toBe(2); await page.waitForTimeout(300); expect(row(U(101)).metadata.wardrobe.sheet.ver).toEqual({ pic: 'a1' }); await expect(notice(page)).toHaveCount(0);
   bad = false; await later(page, 61000); await back(page); await is(card(page, 101), 'blue');
   s.sheet = { stamp: 's3', rows: ROWS, pics: PICS().map(({ v: _, ...p }) => p) }; const writes = s.writes.length; await later(page, 61000); await back(page); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a3:s3'); expect(s.writes.length).toBe(writes); await is(card(page, 101), 'blue'); expect(errors).toEqual([]);
+});
+
+for (const [label, width, height, touch] of SIZES) test.describe(`바뀐 직후 · ${label}`, () => {
+  test.use({ hasTouch: touch });
+
+  test('구글이 아직 옛 줄인 그림을 줄 때 돌아와도 새 그림·새 사본. 서버가 확인하지 못하면 사본으로 남기지 않고 다음에 다시 받는다', async ({ page }) => {
+    const { s, errors, pictures } = await open(page, width, height); for (const n of [101, 102]) await is(card(page, n), 'red'); await expect.poll(() => s.thumbs.has(KNIT) && s.thumbs.has(PHOTO)).toBe(true); const copies = () => [KNIT, PHOTO].map(f => s.thumbs.get(f)?.image || ''), old = copies();
+    s.shrunk = new Map([[KNIT, pictures[KNIT]], [PHOTO, pictures[PHOTO]]]); pictures[KNIT] = box(BLUE); pictures[PHOTO] = box(BLUE); s.unsure = true;
+    s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2'), links: [{ id: PHOTO, v: 'p2' }] }; await later(page, 61000); await back(page); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a3:s2'); await page.waitForTimeout(600);
+    for (const n of [101, 102]) await is(card(page, n), 'red'); expect(copies()).toEqual(['', '']); // 옛 그림이 왔지만 확정하지 않음
+    s.unsure = false; await later(page, 61000); await back(page); for (const n of [101, 102]) await is(card(page, n), 'blue'); await expect.poll(() => copies().every(Boolean)).toBe(true); expect(copies().some((x, i) => x === old[i])).toBe(false);
+    await page.reload(); for (const n of [101, 102]) await is(card(page, n), 'blue'); expect(errors).toEqual([]);
+  });
+
+  test('새 그림 받기가 실패하면 앞 그림이 남고, 다음에 돌아오면(또는 옷장을 다시 열면) 다시 받는다 — 목록·한 벌·코디', async ({ page }) => {
+    const { s, errors, pictures } = await open(page, width, height); for (const n of [101, 102]) await is(card(page, n), 'red'); const kept = n => card(page, n).locator('.img-slot-preview');
+    pictures[KNIT] = box(BLUE); pictures[PHOTO] = box(BLUE); s.picBad = true; s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2'), links: [{ id: PHOTO, v: 'p2' }] }; await later(page, 61000); await back(page);
+    for (const n of [101, 102]) { await expect(card(page, n).locator('.diary-photo')).toHaveAttribute('data-state', 'link'); await expect.poll(() => color(kept(n))).toBe('red'); }
+    await later(page, 61000); await back(page); await page.waitForTimeout(500); for (const n of [101, 102]) await expect.poll(() => color(kept(n))).toBe('red'); // 또 실패해도 앞 그림
+    await card(page, 101).locator('[data-lw-open]').click(); await expect(detail(page).locator('[data-lw-art] .diary-photo')).toHaveAttribute('data-state', 'link');
+    s.picBad = false; await later(page, 61000); await back(page); await is(detail(page).locator('[data-lw-art]'), 'blue'); await detail(page).locator('[data-lw-back]').click(); for (const n of [101, 102]) await is(card(page, n), 'blue');
+    s.picBad = true; pictures[KNIT] = box(RED); s.sheet = { ...s.sheet, stamp: 's3', pics: PICS('a3') }; await later(page, 61000); await back(page); await expect(card(page, 101).locator('.diary-photo')).toHaveAttribute('data-state', 'link'); s.picBad = false;
+    await page.evaluate(() => window.KPTURouter.go('home', { source: 'delegated' })); await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await is(card(page, 101), 'red'); expect(errors).toEqual([]);
+  });
+
+  test('코디 그림을 못 받으면 앞 그림이 남고 다음에 돌아오면 새 그림', async ({ page }) => {
+    const { s, errors, pictures } = await open(page, width, height, { query: '&outfit=all' }), look = card(page, 201).locator('.lo-flat'), piece = look.locator(`[data-lo-g="${U(101)}"] img`); await expect(look).toHaveAttribute('data-state', 'ready'); await expect.poll(() => color(piece)).toBe('red');
+    pictures[KNIT] = box(BLUE); s.picBad = true; s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2') }; await later(page, 61000); await back(page); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a3:s2'); await page.waitForTimeout(600); await expect.poll(() => color(piece)).toBe('red');
+    s.picBad = false; await later(page, 61000); await back(page); await expect.poll(() => color(piece)).toBe('blue'); expect(errors).toEqual([]);
+  });
+
+  test('옛 파일을 안 지우고 같은 이름(확장자만 달라도)으로 또 올리면 새 파일의 그림', async ({ page }) => {
+    const { s, row, errors, pictures } = await open(page, width, height), NEW = id('N'); await is(card(page, 101), 'red'); pictures[NEW] = box(BLUE);
+    s.sheet = { ...s.sheet, stamp: 's2', pics: [...PICS(), { ...pic(NEW, 'K-01.jpg', 'n1'), at: '2026-12-19T00:00:00Z' }] }; await later(page, 61000); await back(page); await is(card(page, 101), 'blue'); expect(row(U(101)).metadata.wardrobe.sheet.pic).toBe(NEW); expect(errors).toEqual([]);
+  });
 });

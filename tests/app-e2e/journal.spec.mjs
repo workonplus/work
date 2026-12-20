@@ -359,15 +359,19 @@ for(const width of [390,1280]){
   // 조직·회의 읽기는 이 업무 공간·이번 주(한국 시간, [하루]는 일~토 — WEEK-일요일시작)로 가린다.
   expect(f.reads.find(q=>q.table==='app_suborganization_updates'&&q.organization_id==='in.(o1,o2)')).toMatchObject({organization_id:'in.(o1,o2)',occurred_at:'gte.2026-10-03T15:00:00.000Z&lt.2026-10-10T15:00:00.000Z'});
   expect(f.reads.find(q=>q.table==='app_meetings')).toMatchObject({workspace_id:'eq.w',meeting_at:'gte.2026-10-03T15:00:00.000Z&lt.2026-10-10T15:00:00.000Z'});
-  // 자료실·공유 페이지 읽기도 이 업무 공간·이번 주로 가리고, 칸을 줄이고(본문·블록 없음) 개수를 제한한다.
-  // WEEKLY-자료날짜: 이번 주에 올린 자료 + 자료 날짜가 이번 주인 자료(한 번 읽기).
-  expect(f.reads.find(q=>q.table==='app_documents')).toMatchObject({workspace_id:'eq.w',or:'(and(created_at.gte.2026-10-03T15:00:00.000Z,created_at.lt.2026-10-10T15:00:00.000Z),and(document_date.gte.2026-10-04,document_date.lte.2026-10-10))',select:'id,title,file_name,mime_type,category,meeting_id,created_at,document_date,organization_id,project_id,file_id',limit:'300'});
-  expect(f.reads.find(q=>q.table==='app_share_pages')).toMatchObject({workspace_id:'eq.w',updated_at:'gte.2026-10-03T15:00:00.000Z&lt.2026-10-10T15:00:00.000Z',select:'id,title,status,updated_at',limit:'300'});
+  // 요청 4823 ②: 자료실·공유 페이지는 하루 카드에 없으므로 하루 화면에서는 읽지 않는다([주간 보고]를 열 때 읽는다 — 아래).
+  expect(f.reads.filter(q=>['app_documents','app_share_pages'].includes(q.table))).toEqual([]);
   expect(f.reads.find(q=>q.table==='app_project_progress_updates')).toMatchObject({effective_on:'gte.2026-10-04&lte.2026-10-10'});
   expect(f.reads.find(q=>q.kind==='eq.diary'&&String(q.journal_day).startsWith('gte.'))).toMatchObject({journal_day:'gte.2026-10-04&lte.2026-10-10'});
   expect(f.writes).toEqual([]);expect(f.errors).toEqual([]);
   // 가로 넘침 없음.
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  // [주간 보고]를 열면 자료실·공유 페이지를 읽는다: 이 업무 공간·그 주(월~일)로 가리고, 칸을 줄이고(본문·블록 없음) 개수를 제한한다.
+  // WEEKLY-자료날짜: 이번 주에 올린 자료 + 자료 날짜가 이번 주인 자료(한 번 읽기).
+  await openWeeklyTab(page);
+  await expect.poll(()=>['app_documents','app_share_pages'].every(t=>f.reads.some(q=>q.table===t))).toBe(true);
+  expect(f.reads.find(q=>q.table==='app_documents')).toMatchObject({workspace_id:'eq.w',or:'(and(created_at.gte.2026-10-04T15:00:00.000Z,created_at.lt.2026-10-11T15:00:00.000Z),and(document_date.gte.2026-10-05,document_date.lte.2026-10-11))',select:'id,title,file_name,mime_type,category,meeting_id,created_at,document_date,organization_id,project_id,file_id',limit:'300'});
+  expect(f.reads.find(q=>q.table==='app_share_pages')).toMatchObject({workspace_id:'eq.w',updated_at:'gte.2026-10-04T15:00:00.000Z&lt.2026-10-11T15:00:00.000Z',select:'id,title,status,updated_at',limit:'300'});
  });
 }
 
@@ -539,7 +543,7 @@ test('주를 먼저 넘겨도 방문당 한 번 읽는 재료(기록함 업데�
 });
 
 test('재료 일부를 못 읽어도 한 줄은 쓰고, 못 읽은 묶음만 안내·[다시 시도]',async({page})=>{
- const f=await fixture(page,{fail:{events:true,tasks:true}});await openJournal(page,390);
+ const f=await fixture(page,{fail:{events:true,tasks:true}});await page.reload();await openJournal(page,390); // 새로 열어 처음부터 못 읽은 경우를 본다(보던 값이 있으면 그대로 두는 것은 home-read-fail.spec.mjs)
  await expect(page.locator('#journalRoot [data-journal-others]')).toHaveCount(0);
  await expect(schedule(page).locator('[data-journal-failed]')).toHaveText('일정을 불러오지 못했어요. 한 줄은 그대로 쓸 수 있어요. 다시');
  // 할 일 / 한 일은 같은 Google 할 일 읽기라 한 안내.
@@ -772,7 +776,7 @@ test('폰 업무일지: 폭·1열 그대로, 모양은 PC와 같게(제목 15px 
  expect(f.errors).toEqual([]);
 });
 test('조직 소식 일부 읽기 실패: 읽은 업데이트는 보이고, 못 읽은 것만 안내·[다시 시도]하면 채워진다',async({page})=>{
- const f=await fixture(page,{width:390,fail:{orgUpdates:true}});await openJournal(page,390);
+ const f=await fixture(page,{width:390,fail:{orgUpdates:true}});await page.reload();await openJournal(page,390); // 처음부터 못 읽은 경우
  await expect(group(page,'orgs').locator('[data-journal-failed]')).toHaveText('조직 소식 일부를 불러오지 못했어요. 한 줄은 그대로 쓸 수 있어요. 다시');
  await expect(itemTexts(page,'orgs')).toHaveText(['안녕하세요 위원장님']);
  // 조직 기록 실패는 사업 소식에 번지지 않는다.
@@ -785,7 +789,7 @@ test('조직 소식 일부 읽기 실패: 읽은 업데이트는 보이고, 못 
 });
 
 test('JOURNAL-주간보고허브: 사업 기록은 묶음마다 따로 실패·[다시 시도], 실패한 빈 묶음은 그대로 보인다(자료실·공유 페이지 실패는 하루 카드에 없음)',async({page})=>{
- const f=await fixture(page,{width:1280,fail:{documents:true,sharePages:true,progress:true}});await openJournal(page,1280);
+ const f=await fixture(page,{width:1280,fail:{documents:true,sharePages:true,progress:true}});await page.reload();await openJournal(page,1280); // 처음부터 못 읽은 경우
  await expect(group(page,'business').locator('[data-journal-failed]')).toHaveText('사업 소식을 불러오지 못했어요. 한 줄은 그대로 쓸 수 있어요. 다시');
  // JOURNAL-그밖의기록삭제: 자료실·공유 페이지는 하루 카드에 없어 실패 안내도 없다.
  await expectNoOthers(page);

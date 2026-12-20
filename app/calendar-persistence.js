@@ -4,6 +4,7 @@ import {dayKey,ranges} from './home-read-model.js';
 import {createAnchoredMenu} from './anchored-menu.js';
 import {swatchHtml,swatchColor} from './color-swatch.mjs';
 import {DEFAULT_GOOGLE} from './event-color.mjs';
+import {COPY_NAME,readCalendarCopy} from './calendar-copy.mjs';
 import {syncEventMilestones} from './event-milestone-sync.js';
 let cpState=null,cpEvents=[],cpSavePromise=null,cpSaveQueued=false,cpOwner=null;
 // 메모리 캐시: status는 연결 상태일 때만 5분, 범위별 events는 5분 동안 먼저 보여주고 항상 뒤에서 다시 읽는다.
@@ -15,9 +16,9 @@ let cpStatusAt=0,cpEventSeq=0,cpCacheGen=0,cpShownKey='',cpShownAt=0;
 // What the screen shows: the time span its events cover, whether they came from this device's copy, when they were last confirmed,
 // and the freshness line state (data-freshness.js). cpAnswered: the status read answered at least once for this owner.
 let cpCover=null,cpFromCopy=false,cpCheckedAt=0,cpFresh='',cpAnswered=false;
-const CP_COPY_NAME='calendar-events-v1',CP_COPY_RANGES=8,CP_COPY_MAX=1500000;
-const cpCacheKey=owner=>{const p=window.KPTURuntime?.ownerCache?.prefix;return p&&owner?`${p}${CP_COPY_NAME}:${owner}`:''};
-function cpCopyRead(owner){const k=cpCacheKey(owner);if(!k)return null;try{const v=JSON.parse(localStorage.getItem(k)||'null');return v&&v.version===1&&v.owner===owner&&v.status?.connected&&v.ranges&&typeof v.ranges==='object'?v:null}catch{return null}}
+const CP_COPY_RANGES=8,CP_COPY_MAX=1500000;
+const cpCacheKey=owner=>{const p=window.KPTURuntime?.ownerCache?.prefix;return p&&owner?`${p}${COPY_NAME}:${owner}`:''};
+function cpCopyRead(owner){return readCalendarCopy(owner)}
 function cpCopyStore(owner,v){const keys=Object.keys(v.ranges).sort((a,b)=>v.ranges[b].at-v.ranges[a].at);for(const k of keys.slice(CP_COPY_RANGES))delete v.ranges[k];let raw=JSON.stringify(v);for(const k of keys.slice(0,CP_COPY_RANGES).reverse()){if(raw.length<=CP_COPY_MAX||Object.keys(v.ranges).length<=1)break;delete v.ranges[k];raw=JSON.stringify(v)}if(raw.length>CP_COPY_MAX)return cpCopyDrop(owner);try{localStorage.setItem(cpCacheKey(owner),raw)}catch{cpCopyDrop(owner)}}
 function cpCopyDrop(owner){const k=cpCacheKey(owner);if(!k)return;try{localStorage.removeItem(k)}catch{}}
 const cpCopyStatus=()=>{const {email,warning,...rest}=cpState||{};return rest};

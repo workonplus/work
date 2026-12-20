@@ -1,6 +1,7 @@
 // NOTE-사진자르기(명진 12/5 "사진 자르기 가능하게. 넣은 후 잘라서 본문에 쓰기"): 자르기 틀의 순수 계산.
 // DOM·네트워크 없음(node --test). 화면은 note-image-crop.js, 잘린 사진은 노트의 기존 [사진] 길(비공개 노트 첨부)로 올라간다.
 // 틀은 {x, y, w, h}(읽어 온 사진 픽셀). 손잡이 이름: nw n ne e se s sw w.
+import {isShot} from './home-day-photos-model.mjs';
 
 export const MIN_SIDE = 24;      // 틀 한 변 최소(px)
 export const OUT_MAX = 2000;     // 잘린 사진의 긴 변 상한(px)
@@ -93,9 +94,10 @@ export function fitScale(W, H, maxW, maxH) {
   return W > 0 && H > 0 ? Math.min(1, maxW / W, maxH / H) : 1;
 }
 export const isRect = r => !!r && [r.x, r.y, r.w, r.h].every(finite) && r.w > 0 && r.h > 0;
-export const cropName = (when = new Date()) => {
+// from = 원본 파일 이름: 화면 갈무리를 자른 사진은 이름에 그 표시를 이어받는다(요청 4844번 — 이름으로 갈무리를 알아보는 곳이 자른 뒤에도 알아보게).
+export const cropName = (when = new Date(), from = '') => {
   const p = n => String(n).padStart(2, '0');
-  return `사진 자름 ${when.getFullYear()}${p(when.getMonth() + 1)}${p(when.getDate())}-${p(when.getHours())}${p(when.getMinutes())}${p(when.getSeconds())}.jpg`;
+  return `${isShot({name:from}) ? '화면 캡처 자름' : '사진 자름'} ${when.getFullYear()}${p(when.getMonth() + 1)}${p(when.getDate())}-${p(when.getHours())}${p(when.getMinutes())}${p(when.getSeconds())}.jpg`;
 };
 
 // ── 칸에 맞춰 자르기(NOTE-사진칸자르기, 이슈 3663): 사진 묶음 칸(4:3)에 사진을 꽉 채우고 확대·옮겨 자른 자리만 정한다(원본 파일은 그대로).

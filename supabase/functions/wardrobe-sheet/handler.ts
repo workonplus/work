@@ -6,11 +6,13 @@
 // - 드라이브는 그 작업공간의 연결만 쓴다. 새 Google 권한·비밀값 없음, DB·드라이브에 아무것도 쓰지 않는다(드라이브 호출은 GET뿐).
 // 입구(모두 GET):
 //   ?action=pick&kind=sheet|folder[&q=이름][&id=지금 고른 것]  → {files:[{id,name}]}  내 것만, 최근 고친 차례 30개(지금 고른 것은 맨 앞)
-//   ?action=read&sheet=<id>[&folder=<id>][&stamp=<지난 판>]     → {same:true,stamp} 또는 {stamp,rows,over,pics:[{id,name,time,w,h,v}],links,outfits}
+//   ?action=read&sheet=<id>[&folder=<id>][&stamp=<지난 판>]     → {same:true,stamp} 또는 {stamp,rows,over,pics:[{id,name,time,at,w,h,v}],links,outfits}
 //     w·h = 드라이브가 알려 준 그림 크기(모르면 0). v = 파일 내용의 짧은 지문(드라이브 md5 — 고친 시각은 옛 날짜 그대로 올라올 수 있어 내용으로 본다).
-//     links = 옷 노트에 적혀 있지만 그림 폴더에 없는 파일(시트 '사진' 칸 등): {id,v,time} 그대로 있음 | {id,now,v,time} 지워졌고 같은 폴더에 같은 이름의 새 파일(now)이 있음 | {id,gone:true} 볼 수 없음.
+//     at = 만든 때와 고친 때 가운데 늦은 것(같은 이름이 둘이면 새것을 고르는 데 씀).
+//     links = 옷 노트에 적혀 있지만 그림 폴더에 없는 파일(시트 '사진' 칸 등): {id,v,time} 그대로 있음 | {id,now,v,time} 같은 폴더에 같은 이름의 더 새 파일(now)이 있음(옛 파일을 지웠든 두었든, 이름 끝에 _OLD를 붙였든) | {id,gone:true} 볼 수 없음. 드라이브가 잠깐 답하지 못한 파일은 빠진다(나머지는 그대로).
 //     outfits = 탭 '코디'의 줄(첫 줄 = 제목). 탭이 없거나 비었거나 못 읽으면 빈 목록 — 옷 읽기를 막지 않는다.
-//   ?action=picture&note_id=<옷>&which=pic|photo|wear|body&file_id=<id>[&size=small|large] → 줄인 그림 바이트
+//   ?action=picture&note_id=<옷>&which=pic|photo|wear|body&file_id=<id>[&size=small|large][&exact=1][&v=<지문>] → 줄인 그림 바이트
+//     exact=1 = 원본 그대로(20MB까지). 머리글 X-Photo-Exact: 1 = 이 그림이 지문 v의 내용임(v가 없으면 지금 원본), 0 = 확인 못 함(화면은 사본으로 남기지 않고 다음에 다시 받는다).
 // 그림 보기 권한: 노트 첨부만 보여 주는 basket-files의 검사는 그대로 두고 여기에 따로 둔다. 그 사람 로그인(RLS)으로 읽은 옷 노트가
 //   metadata.wardrobe.sheet에 적어 둔 파일이고, 본인 소유·휴지통 아님·이미지일 때만 준다(_shared/drive-photo.ts가 다시 확인).
 // 시트 글은 자료일 뿐이다(뜻을 읽거나 실행하지 않음). 로그·오류에는 코드만 싣는다(파일 id·이름·칸 글 없음).
@@ -22,6 +24,7 @@ export type SheetDeps = {
   ownerWorkspace: (userId: string) => Promise<string | null>;
   driveToken: (workspaceId: string) => Promise<string>;
   photo: (fileId: string, mime: string, size: "small" | "large", workspaceId: string, keepAlpha?: boolean) => Promise<Response>;
+  original?: (fileId: string, workspaceId: string) => Promise<{ body: BodyInit; type: string; md5: string } | null>;
   fetch?: typeof fetch;
   log?: (code: string) => void;
 };
@@ -48,12 +51,16 @@ class Fail extends Error {
 const oneLine = (v: unknown) => [...String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim()].slice(0, 200).join("");
 const edge = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? v as number : 0);
 const WHICH = ["pic", "photo", "wear", "body"]; // 옷 노트에 적힌 네 자리: 옷 그림·사진·입은 그림·기준 몸
-type Pic = { id: string; name: string; time: string; w: number; h: number; v: string };
+type Pic = { id: string; name: string; time: string; at: string; w: number; h: number; v: string };
 type Link = { id: string; now?: string; v?: string; time?: string; gone?: true };
-const PIC_FIELDS = "id,name,modifiedTime,md5Checksum,imageMediaMetadata(width,height)";
+const PIC_FIELDS = "id,name,mimeType,createdTime,modifiedTime,md5Checksum,imageMediaMetadata(width,height)";
 const bare = (name: string) => name.replace(/\.[a-z0-9]{2,5}$/i, "").trim().toUpperCase();
+const OLD = /_OLD(?:_[A-Z0-9]+)*$/, SHOWN = /^image\/(jpeg|png|webp|gif)$/i;
+const md5Short = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{32}$/i.test(v) ? v.slice(0, 12).toLowerCase() : "");
+// 같은 폴더에서 이 이름(확장자·'_OLD' 꼬리 빼고)의 가장 새 파일.
+const newest = (name: string, list: Pic[]) => { const key = bare(name).replace(OLD, ""); return list.filter((x) => bare(x.name) === key).sort((a, b) => b.at.localeCompare(a.at))[0]; };
 // deno-lint-ignore no-explicit-any
-const picOf = (f: any): Pic => { const time = String(f.modifiedTime || ""); return { id: f.id, name: oneLine(f.name), time, w: edge(f.imageMediaMetadata?.width), h: edge(f.imageMediaMetadata?.height), v: typeof f.md5Checksum === "string" && /^[0-9a-f]{32}$/i.test(f.md5Checksum) ? f.md5Checksum.slice(0, 12).toLowerCase() : `t${(Date.parse(time) || 0).toString(36)}` }; };
+const picOf = (f: any): Pic => { const time = String(f.modifiedTime || ""), made = String(f.createdTime || ""); return { id: f.id, name: oneLine(f.name), time, at: made > time ? made : time, w: edge(f.imageMediaMetadata?.width), h: edge(f.imageMediaMetadata?.height), v: md5Short(f.md5Checksum) || `t${(Date.parse(time) || 0).toString(36)}` }; };
 async function short(lines: string[]) {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(lines.sort().join("\n"))));
   return [...h.slice(0, 10)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -128,7 +135,7 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
       const p = new URLSearchParams({ q: `'${folder}' in parents and mimeType contains 'image/' and 'me' in owners and trashed=false`, fields: `nextPageToken,files(${PIC_FIELDS})`, pageSize: "1000", orderBy: "name", spaces: "drive" });
       if (page) p.set("pageToken", page);
       const got = await drive(`?${p}`, head, "FOLDER_NOT_FOUND");
-      for (const f of Array.isArray(got?.files) ? got.files : []) if (typeof f?.id === "string" && DRIVE_ID.test(f.id)) files.push(picOf(f));
+      for (const f of Array.isArray(got?.files) ? got.files : []) if (typeof f?.id === "string" && DRIVE_ID.test(f.id) && SHOWN.test(String(f.mimeType))) files.push(picOf(f));
       page = typeof got?.nextPageToken === "string" ? got.nextPageToken : "";
       if (!page) break;
     }
@@ -149,27 +156,33 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
     return [...ids].sort();
   }
   // 그 가운데 그림 폴더에 없는 것: 바뀌었나(v), 지우고 같은 이름으로 새로 올렸나(now). 본인 소유 이미지만.
-  async function linked(ids: string[], folder: string, pics: Pic[], head: Record<string, string>): Promise<Link[]> {
-    const inFolder = new Set(pics.map((f) => f.id)), folders = new Map<string, Pic[]>(folder ? [[folder, pics]] : []), seen = new Map<string, Pic>(), out: Link[] = [];
-    let asks = 0;
+  async function linked(ids: string[], folder: string, pics: Pic[], head: Record<string, string>): Promise<{ links: Link[]; skipped: string[] }> {
+    const homeOf = new Map<string, Pic[]>(), inFolder = new Set(pics.map((f) => f.id)), folders = new Map<string, Pic[]>(folder ? [[folder, pics]] : []), seen = new Map<string, Pic>(), out: Link[] = [], skipped: string[] = [];
+    const say = (id: string, x: Pic, next?: Pic) => { out.push(next && next.id !== id ? { id, now: next.id, v: next.v, time: next.time } : { id, v: x.v, time: x.time }); };
+    // 한 장(또는 그 폴더)을 잠깐 못 읽은 것은 그 사진만 건너뛴다 — 시트와 나머지는 그대로 읽는다. 열쇠가 끊긴 것만 모두의 문제다.
+    const mild = (e: unknown) => { if (e instanceof Fail && e.status !== 409) return e.status === 404 ? null : undefined; throw e; };
+    let asks = 0, bad = 0;
     for (const id of ids) {
       if (inFolder.has(id)) continue;
       const had = seen.get(id);
-      if (had) { out.push({ id, v: had.v, time: had.time }); continue; }
-      if (asks++ >= MAX_LINK_ASKS) continue;
-      const f = await drive(`/${encodeURIComponent(id)}?fields=${PIC_FIELDS},mimeType,ownedByMe,trashed,parents`, head, "NOT_FOUND").catch((e) => { if (e instanceof Fail && e.status === 404) return null; throw e; });
-      const mine = f?.id === id && f.ownedByMe === true && /^image\//.test(String(f.mimeType)), home = mine && typeof f.parents?.[0] === "string" && DRIVE_ID.test(f.parents[0]) ? f.parents[0] : "";
+      if (had) { say(id, had, newest(had.name, homeOf.get(id) ?? [])); continue; }
+      if (asks >= MAX_LINK_ASKS) continue;
+      if (bad >= 3) { skipped.push(id); continue; } // 드라이브가 계속 답하지 않으면 더 묻지 않는다
+      asks++;
+      const f = await drive(`/${encodeURIComponent(id)}?fields=${PIC_FIELDS},ownedByMe,trashed,parents`, head, "NOT_FOUND").catch(mild);
+      if (f === undefined) { skipped.push(id); bad++; continue; }
+      const mine = f?.id === id && f.ownedByMe === true && SHOWN.test(String(f.mimeType)), home = mine && typeof f.parents?.[0] === "string" && DRIVE_ID.test(f.parents[0]) ? f.parents[0] : "";
       if (home && !folders.has(home) && folders.size < MAX_LINK_FOLDERS + 1) {
-        const list = await images(home, head);
-        folders.set(home, list);
-        for (const x of list) seen.set(x.id, x);
+        const list = await images(home, head).catch(mild);
+        if (list === undefined) bad++;
+        folders.set(home, list ?? []);
+        for (const x of list ?? []) { seen.set(x.id, x); homeOf.set(x.id, list!); }
       }
-      if (mine && f.trashed === false) { const x = picOf(f); out.push({ id, v: x.v, time: x.time }); continue; }
-      const near = mine ? (folders.get(home) ?? []).filter((x) => bare(x.name) === bare(oneLine(f.name))) : [], exact = near.filter((x) => x.name === oneLine(f.name));
-      const next = (exact.length ? exact : near).sort((a, b) => b.time.localeCompare(a.time))[0];
+      const next = mine ? newest(oneLine(f.name), folders.get(home) ?? []) : undefined;
+      if (mine && f.trashed === false) { say(id, picOf(f), next); continue; }
       out.push(next ? { id, now: next.id, v: next.v, time: next.time } : { id, gone: true });
     }
-    return out;
+    return { links: out, skipped };
   }
   async function bytes(res: Response): Promise<Uint8Array> {
     const reader = res.body?.getReader(), parts: Uint8Array[] = [];
@@ -194,9 +207,9 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
     if (!DRIVE_ID.test(sheet) || (folder && !DRIVE_ID.test(folder))) throw new Fail(400, "BAD_REQUEST");
     const head = await bearer(workspaceId);
     const [file, pics, ids] = await Promise.all([owned(sheet, SHEET_MIME, head, "SHEET_NOT_FOUND"), folder ? pictures(folder, head) : [], noted(workspaceId, auth)]);
-    const links = await linked(ids, folder, pics, head);
+    const { links, skipped } = await linked(ids, folder, pics, head);
     // 판 = 읽는 모양(2 = 코디 탭도 읽음, 3 = 입은 그림도 이음, 4 = 사진마다 내용 지문 — 예전 판을 적어 둔 사람도 한 번은 다시 읽게) + 시트 고친 시각 + 그림 수 + 모든 그림·사진의 이름과 내용(더하기·빼기·바꾸기가 모두 다른 값).
-    const stamp = `4|${file.time}|${pics.length}|${await short([...pics.map((f) => `${f.id} ${f.v} ${f.name}`), ...links.map((f) => `${f.id} ${f.v || ""} ${f.now || ""}`)])}`.slice(0, 90);
+    const stamp = `4|${file.time}|${pics.length}|${await short([...pics.map((f) => `${f.id} ${f.v} ${f.at} ${f.name}`), ...links.map((f) => `${f.id} ${f.v || ""} ${f.now || ""}`), ...skipped.map((id) => `${id} ?`)])}`.slice(0, 90);
     if (stamp === q.get("stamp")) return json({ same: true, stamp });
     const res = await call(`${DRIVE}/${encodeURIComponent(sheet)}/export?mimeType=${encodeURIComponent(XLSX_MIME)}`, head, "DRIVE_READ_FAILED");
     if (res.status === 401) throw new Fail(409, "DRIVE_AUTH_EXPIRED");
@@ -224,7 +237,18 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
     const rows = res.ok ? await res.json().catch(() => null) : null;
     if (!Array.isArray(rows)) throw new Fail(502, "NOTE_READ_FAILED");
     if (rows[0]?.id !== note || rows[0]?.sheet?.[which] !== want) throw new Fail(404, "PICTURE_NOT_FOUND");
-    try { return await deps.photo(want, "image/png", size, workspaceId, which !== "photo"); }
+    const exact = q.get("exact") === "1", v = q.get("v") || "";
+    if (v && !/^[a-z0-9]{1,40}$/.test(v)) throw new Fail(400, "BAD_REQUEST");
+    const tell = (body: BodyInit | null, type: string, sure: boolean) => new Response(body, { headers: { ...cors, "Content-Type": type, "X-Content-Type-Options": "nosniff", "Access-Control-Expose-Headers": "X-Photo-Exact",
+      "X-Photo-Exact": sure ? "1" : "0", "Cache-Control": sure && v ? "private, max-age=2592000, immutable" : "no-store" } }); // 지문이 주소에 든 그림은 내용이 바뀌지 않는다
+    try {
+      if (exact && deps.original) {
+        const got = await deps.original(want, workspaceId);
+        if (got) return tell(got.body, got.type, !v || md5Short(got.md5) === v);
+        const small = await deps.photo(want, "image/png", size, workspaceId, which !== "photo");
+        return tell(small.body, small.headers.get("Content-Type") || "image/jpeg", false);
+      }
+      return await deps.photo(want, "image/png", size, workspaceId, which !== "photo"); }
     catch (e) {
       const status = (e as { status?: unknown })?.status;
       throw status === 404 ? new Fail(404, "PICTURE_NOT_FOUND") : new Fail(502, "PICTURE_UNAVAILABLE");

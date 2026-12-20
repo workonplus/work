@@ -37,6 +37,8 @@ import {word} from './brand/brand.mjs';
 import {dayLines, applyDayLines} from './day-lines-model.mjs';
 import {eventsPath, CALENDAR_STATUS_PATH, tasksPath, HOME_TASK_DAYS} from './home-first-reads.mjs';
 import {readPages} from './page-reads.mjs';
+import {shareCalendarWeek} from './calendar-week-share.mjs';
+import {readCalendarCopy, copiedEvents} from './calendar-copy.mjs';
 
 export const WORK_LINE_MAX = 300;
 export const WORK_LINES_PER_DAY = 50;
@@ -183,7 +185,8 @@ async function readEventsBetween(first, end, rt) {
   const data = await rt.api(eventsPath(checkDay(first), checkDay(end)));
   const events = Array.isArray(data?.events) ? data.events : null;
   if (!events || data?.connected === false || data?.needs_reconnect || data?.authorized === false || (data?.warning && !events.length)) throw new Error('calendar');
-  return events;
+  // 일부 캘린더만 못 읽은 답(failedCalendars): 읽은 것은 보이고, 그날 일정이 하나도 없을 때 '없음'이라고 하지 않게 표시해 둔다(요청 4823).
+  return data.failedCalendars?.length ? Object.assign(events, {partial:true}) : events;
 }
 export const readWeekEvents = (start, rt = window.KPTURuntime, {days = 7} = {}) => readEventsBetween(weekDays(start)[0], endOf(start, days), rt);
 // WEEKLY-주요일정 (2026-10-21 사용자 결정): the weekly report's "5. 주요 일정" is the two weeks (Monday to Sunday, twice) from the
@@ -210,8 +213,20 @@ async function readCalendarNames(rt) {
 // own color → my calendar color → the calendar's color). The color needs the calendar list; when only that read fails the lines still
 // come, in the page's own accent (displayColor '').
 export async function readWeekScheduleEvents(start, rt = window.KPTURuntime) {
-  const [events, status] = await Promise.all([readWeekEvents(start, rt), readCalendarStatus(rt).catch(() => null)]);
-  return events.filter(event => event?.status !== 'cancelled').map(event => ({...event, displayColor:eventColor(event, status)}));
+  const reading = readWeekEvents(start, rt), statusReading = readCalendarStatus(rt).catch(() => null), days = weekDays(start);
+  shareCalendarWeek({rt, from:Date.parse(dayStartIso(days[0])), to:Date.parse(dayStartIso(endOf(start, 7))), events:reading, status:statusReading}); // 잊지 말기 '다가오는 것'이 같은 답을 쓴다(요청 4823)
+  const [events, status] = await Promise.all([reading, statusReading]);
+  return Object.assign(shownEvents(events, status), events.partial ? {partial:true} : {});
+}
+const shownEvents = (events, status) => events.filter(event => event?.status !== 'cancelled').map(event => ({...event, displayColor:eventColor(event, status)}));
+// 요청 4823: 일정 화면이 이 기기에 남긴 저장본(calendar-copy.mjs, 주인별·로그아웃 때 지움)에서 그 주 일정. 홈이 새로 읽는 동안·못 읽었을 때 먼저 보인다.
+// 오늘(다른 주를 볼 때는 그 주 전체)을 담은 저장본이 없으면 null. 읽기만 한다.
+const shiftDay = day => seoulDateKey(addSeoulDays(day, 1));
+export function savedWeekScheduleEvents(start, rt = window.KPTURuntime) {
+  const copy = readCalendarCopy(rt.context?.read?.()?.user?.id || '', rt), days = weekDays(start);
+  const ms = day => Date.parse(dayStartIso(day)), from = ms(days[0]), to = ms(endOf(start, 7)), today = todayKey();
+  const got = copiedEvents(copy, from, to, days.includes(today) ? [ms(today), ms(shiftDay(today))] : undefined);
+  return got && {at:got.at, items:shownEvents(got.events, copy.status)};
 }
 export async function readScheduleEvents(start, rt = window.KPTURuntime) {
   const [events, names] = await Promise.all([readEventsBetween(shiftWeek(start, 1), shiftWeek(start, 1 + SCHEDULE_WEEKS), rt), readCalendarNames(rt)]);
@@ -588,7 +603,7 @@ export const moveTaskToTomorrow = (task, rt = window.KPTURuntime, today = todayK
 export const ACTIVITY_SOURCES = Object.freeze(['meetings']);
 const meetingResult = meeting => firstLine(meeting?.link_summaries?.[0]) || firstLine(meeting?.transcript_text) || firstLine(meeting?.decisions);
 export function activityResultsOn(materials, day, hiddenKinds = null) {
-  const meetings = materials?.meetings?.status === 'ok' ? materials.meetings.items : [];
+  const meetings = shownItems(materials, 'meetings') || [];
   return meetingsOn(meetings, day).map(meeting => ({text:meetingLine(meeting), summary:meetingResult(meeting),
     hidden:!reportsMeeting(meeting, hiddenKinds), open:{type:'meeting', id:meeting.id, kind:meetingKindKey(meetingKindName(meeting))}}));
 }
@@ -599,6 +614,10 @@ const stateOf = (materials, sources) => {
   return {loading:false, failed:sources.filter((_, i) => states[i].status !== 'ok'), capped:states.some(s => s.status === 'ok' && s.items?.capped)};
 };
 const okItems = (materials, source) => materials?.[source]?.status === 'ok' ? materials[source].items : null;
+// 요청 4823: 새로 읽는 중이거나 못 읽었을 때 먼저 보일 값(saved: {items, at} — 이 화면이 앞서 읽은 값 또는 이 기기의 일정 저장본, journal.js loadGroupNow).
+export const shownItems = (materials, source) => okItems(materials, source) ?? materials?.[source]?.saved?.items ?? null;
+// 저장본을 뺀 재료(AI 초안처럼 방금 읽은 것만 써야 하는 곳).
+export const freshOnly = materials => Object.fromEntries(Object.entries(materials || {}).map(([key, read]) => [key, read?.saved ? {...read, saved:null} : read]));
 // The parts of the day card and their reads (journal.js [다시 시도] uses these keys).
 export const DAY_SOURCES = Object.freeze({
   tasks:['tasks'], activities:ACTIVITY_SOURCES, business:['basket', 'projectUpdates'], orgs:['basket', 'orgUpdates'],
@@ -610,28 +629,36 @@ export const REPORT_PARTS = Object.freeze([['activities', '회의·활동 결과
 // capped, items:[{text, open, ...}], sections:[{name, items, opens, tags?}]}. kinds: journal-meeting-kinds readKinds() result.
 export function dayCard(materials, day, {kinds = null, tree = null} = {}) {
   const part = (key, label, build) => {
-    const s = stateOf(materials, DAY_SOURCES[key]);
-    if (s.loading) return {key, label, loading:true, items:[], sections:[]};
-    // A failed read gives nothing (okItems → null), so build() shows what the other reads gave.
+    const s = stateOf(materials, DAY_SOURCES[key]), waiting = {key, label, loading:true, items:[], sections:[]};
+    // 읽는 중이어도 먼저 보일 값(saved)이 있으면 그것으로 그린다(아래 refreshing). 그날 보일 줄이 없으면 '없음'이라고 하지 않고 기다린다.
+    const reads = DAY_SOURCES[key].map(source => materials?.[source]), early = s.loading && reads.every(read => read?.status === 'ok' || read?.saved);
+    if (s.loading && !early) return waiting;
+    const built = build();
+    if (early && !built.items?.length && !built.todo?.length && !built.overdue?.length && !built.done?.length) return waiting;
+    const savedAt = Math.min(...reads.filter(read => read.status !== 'ok' && read.saved).map(read => read.saved.at || 0)); // 없으면 Infinity
+    // A failed read gives nothing (shownItems → null), so build() shows what the other reads gave.
     // MULTI-처음쓰는사람 ①: 실패한 읽기가 모두 같은 '구글 연결 없음(link)'이면 그 값을 칸에 넘긴다(journal.js가 연결 안내 한 줄을 그림).
     const links = new Set(s.failed.map(source => materials[source]?.link || ''));
     const link = links.size === 1 ? [...links][0] : '';
-    return {key, label, items:[], sections:[], ...build(), ...(s.failed.length ? {failed:s.failed} : {}), ...(link ? {link} : {}), ...(s.capped ? {capped:true} : {})};
+    return {key, label, items:[], sections:[], ...built, ...(Number.isFinite(savedAt) ? {savedAt} : {}), ...(early ? {refreshing:true} : {}), ...(s.failed.length ? {failed:s.failed} : {}), ...(link ? {link} : {}), ...(s.capped ? {capped:true} : {})};
   };
-  const basket = okItems(materials, 'basket');
+  // 이 카드는 못 읽은 묶음도 앞서 본 값(saved)으로 그린다(요청 4823)
+  const basket = shownItems(materials, 'basket');
   // JOURNAL-하루일정다시: 그날 일정 sits above 오늘 한 줄 (it was a group of the day card before JOURNAL-하루개편, then only a count in
   // 그 밖의 기록, which no longer lists it). One line per event: {time, title, color, text, open:{type:'event', id, calendarId}}.
-  const events = part('events', '일정', () => ({items:eventsOn(okItems(materials, 'events'), day).map(event => {
+  const events = part('events', '일정', () => ({items:eventsOn(shownItems(materials, 'events'), day).map(event => {
     const title = event.title || '(제목 없음)', calendarId = event.calendarId || 'primary';
     return {id:event.id, time:eventTime(event), title, color:event.displayColor || '', text:`${eventTime(event)} ${title}`, open:{type:'event', id:event.id, calendarId}};
   })}));
-  const tasks = part('tasks', '할 일', () => tasksPart(okItems(materials, 'tasks'), day));
+  // 일부 캘린더를 못 읽은 답: 그날 일정이 하나도 없으면 '없음'이 아니라 '일부를 못 읽음'이다.
+  if (!events.loading && !events.items.length && materials?.events?.items?.partial) Object.assign(events, {failed:['events'], partial:true});
+  const tasks = part('tasks', '할 일', () => tasksPart(shownItems(materials, 'tasks'), day));
   const hidden = kinds?.status === 'ok' ? kinds.list : null;
   const sectioned = sections => ({sections, items:sections.flatMap(section => section.items)});
   const report = [
     part('activities', '회의·활동 결과', () => ({items:activityResultsOn(materials, day, hidden)})),
-    part('business', '사업 소식', () => (basket || okItems(materials, 'projectUpdates')) ? sectioned(projectNewsOn({basket, projectUpdates:okItems(materials, 'projectUpdates')}, day, tree, {open:true})) : {}),
-    part('orgs', word('조직 소식'), () => (basket || okItems(materials, 'orgUpdates')) ? sectioned(orgNewsOn({basket, orgUpdates:okItems(materials, 'orgUpdates')}, day, {open:true, unsorted:false})) : {}),
+    part('business', '사업 소식', () => (basket || shownItems(materials, 'projectUpdates')) ? sectioned(projectNewsOn({basket, projectUpdates:shownItems(materials, 'projectUpdates')}, day, tree, {open:true})) : {}),
+    part('orgs', word('조직 소식'), () => (basket || shownItems(materials, 'orgUpdates')) ? sectioned(orgNewsOn({basket, orgUpdates:shownItems(materials, 'orgUpdates')}, day, {open:true, unsorted:false})) : {}),
   ];
   // 기타 메모: 화면에는 그리지 않고 오늘 한 줄 AI 초안 재료(journal-draft-model.mjs draftMaterial)로만 쓴다.
   const memos = part('memos', '기타 메모', () => ({items:journalMemoItemsOn(basket, day)}));

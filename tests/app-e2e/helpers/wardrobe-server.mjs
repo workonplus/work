@@ -111,7 +111,11 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       const q = new URL(r.request().url()).searchParams, action = q.get('action'); s.sheetCalls.push(Object.fromEntries(q));
       if (action === 'picture') {
         s.picNow = (s.picNow || 0) + 1; s.picPeak = Math.max(s.picPeak || 0, s.picNow);
-        return new Promise(ok => setTimeout(ok, s.picDelay || 0)).then(() => { s.picNow--; return r.fulfill({ status: 200, contentType: 'image/png', body: pictures[q.get('file_id')] || picBody || PNG }); });
+        return new Promise(ok => setTimeout(ok, s.picDelay || 0)).then(() => { s.picNow--; 
+          if (failed(`picture:${q.get('file_id')}`) || s.picBad) return json(r, { ok: false, error: 'PICTURE_UNAVAILABLE' }, 502);
+          // s.shrunk = Map(파일 id → 구글이 줄여 둔 옛 그림): 원본(exact)이 아니거나 서버가 원본을 못 주면(s.unsure) 이것이 나간다. s.oldPics = 머리글이 없는 예전 함수.
+          const id = q.get('file_id'), exact = q.get('exact') === '1' && !s.oldPics, sure = exact && !s.unsure, body = (!sure && s.shrunk?.get(id)) || pictures[id] || picBody || PNG;
+          return r.fulfill({ status: 200, contentType: 'image/png', body, headers: exact ? { 'X-Photo-Exact': sure ? '1' : '0', 'Access-Control-Expose-Headers': 'X-Photo-Exact', 'Access-Control-Allow-Origin': '*' } : {} }); });
       }
       if (s.sheet?.error) return json(r, { ok: false, error: s.sheet.error }, 422);
       if (action === 'pick') return json(r, { files: (q.get('kind') === 'sheet' ? [{ id: SHEET_ID, name: '가상 옷 시트' }, { id: 'sheetFileBBBBBBBBBBBBBBBB', name: '<b>가상</b> 다른 시트' }] : [{ id: FOLDER_ID, name: '가상 그림 폴더' }]).filter(f => f.name.includes(q.get('q') || '')) });
