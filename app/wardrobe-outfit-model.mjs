@@ -31,7 +31,7 @@ export const entry = (noteId, layer) => ({note_id: noteId, layer, order: 99, dx:
 // ---------- 옷 자리 여섯과 소품([바꿔 보기] 줄·펼친 코디가 같이 쓴다) ----------
 // 상의가 한 벌이면 층이 안쪽이든 바깥이든 '상의' 자리, 두 벌이면 바깥 = 상의·안쪽 = 안쪽 상의. 뺀 채(hidden)인 옷은 세지 않는다.
 export const SLOT_NAMES = Object.freeze({outer: '겉옷', top: '상의', inner: '안쪽 상의', bottom: '하의', shoes: '신발', hat: '모자', acc: '소품'}), ACC_MAX = 4;
-export const CAN_EMPTY = Object.freeze(['outer', 'inner', 'hat']);
+export const CAN_EMPTY = Object.freeze(['outer', 'top', 'inner', 'bottom', 'shoes', 'hat', 'acc']); // 모든 자리 줄에 [없이] 칸
 export function shownSlots(rows) {
   const on = layer => rows.filter(r => r.layer === layer && !r.hidden).map(r => r.note_id), out = on('top_out'), ins = on('top_in');
   return {outer: on('outer'), top: out.length ? out : ins.slice(-1), inner: out.length ? ins : ins.slice(0, -1), bottom: on('bottom'), shoes: on('shoes'), hat: on('hat'), acc: on('acc')};
@@ -39,6 +39,7 @@ export function shownSlots(rows) {
 // 한 자리의 옷 바꾸기(id = null이면 '없이'). 다른 자리는 그대로. 상의 두 자리 사이로 옮기면 앞 자리는 빈다. 소품은 누를 때마다 넣고 뺀다.
 export function setSlot(rows, slot, id) {
   const was = x => rows.find(r => r.note_id === x), put = (x, layer, extra = {}) => ({...(was(x)?.layer === layer ? was(x) : entry(x, layer)), ...extra, hidden: false});
+  if (slot === 'acc' && !id) return cleanOutfit(rows.filter(r => r.layer !== 'acc')); // [없이] = 소품 모두 빼기
   if (slot === 'acc') return was(id) && !was(id).hidden ? dropCloth(rows, id) : shownSlots(rows).acc.length >= ACC_MAX ? rows : cleanOutfit([...rows.filter(r => r.note_id !== id), put(id, 'acc')]);
   if (slot !== 'top' && slot !== 'inner') return cleanOutfit([...rows.filter(r => r.layer !== slot && r.note_id !== id), ...(id ? [put(id, slot, slot === 'bottom' ? {tuck: rows.some(r => r.tuck)} : {})] : [])]);
   const now = shownSlots(rows), at = {top: now.top.at(-1) || null, inner: now.inner.at(-1) || null};
