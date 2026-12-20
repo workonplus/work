@@ -280,6 +280,29 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       expect(seen.errors).toEqual([]);
     });
 
+    test('주: 다음 주에 잡힌 투표까지 그림이 늘어나고, 날짜 글자가 잘리거나 겹치지 않는다', async ({page}) => {
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=week.2026-12-13', now:'2026-12-20T03:00:00Z', soon:true});
+      await ready(page);
+      const box = view(page).locator('[data-rr-lanes]');
+      await expect(box.locator('h2')).toHaveText('세 곳 모두 투표를 앞두고 있다');
+      await expect(box.locator('.rr-lane-head span')).toHaveText(['21일 투표', '21~22일 투표', '21~23일 투표']);
+      await expect(box.locator('.rr-d')).toHaveText(['21', '21–22', '21–23']);
+      await expect(box.locator('.rr-track .rr-m.rr-plan')).toHaveCount(3); await expect(box.locator('.rr-track .rr-m:not(.rr-plan)')).toHaveCount(0);
+      await expect(box.locator('.rr-why')).toHaveText('12월 13일부터 12월 23일까지 · 점선이 오늘');
+      await expect(box).not.toContainText('마무리');
+      // 글자는 그림 칸 안에, 오늘 점선은 표시보다 왼쪽(20일)에
+      for (const row of await box.locator('.rr-track').all()) {
+        const [track, day, mark, now] = await Promise.all([row, row.locator('.rr-d'), row.locator('.rr-m'), row.locator('.rr-now')].map(x => x.boundingBox()));
+        expect(day.x).toBeGreaterThanOrEqual(track.x - 1); expect(day.x + day.width).toBeLessThanOrEqual(track.x + track.width + 1);
+        expect(mark.x + mark.width).toBeLessThanOrEqual(track.x + track.width + 1); expect(now.x).toBeLessThan(Math.min(mark.x, day.x)); expect(now.y + now.height).toBeLessThanOrEqual(day.y + 1); // 점선은 날짜 글자 줄까지 내려오지 않는다
+      }
+      await noOverflow(page);
+      await page.reload(); await ready(page);
+      await expect(box.locator('.rr-why')).toHaveText('12월 13일부터 12월 23일까지 · 점선이 오늘'); // 저장된 것도 같은 모양
+      expect(seen.ai).toHaveLength(1);
+      expect(seen.errors).toEqual([]);
+    });
+
     test('‹ 지난달 · 다음 달은 이번 달까지', async ({page}) => {
       const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
       await ready(page);

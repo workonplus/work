@@ -43,8 +43,8 @@ export async function oldMonthNote(page, {id = N_OLD, from = '2026-12-01', to = 
     ai_export_allowed:true, attachments:[], metadata:{review:{v:1, kind:'month', from, to, made_at:`${F.TODAY}T01:00:00.000Z`, final:false, blocks, gone:[], counts:{}, top:[], photos:{}, suggest:[], dismissed:[]}}};
 }
 
-// opts: ai 'ok'|'limit'|'down'|'bad', photos·records false면 그 재료 없음, hold(서버 답을 붙드는 약속)
-export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], beforeLoad = null} = {}) {
+// opts: ai 'ok'|'limit'|'down'|'bad', soon = 다음 주 투표를 앞둔 주, photos·records false면 그 재료 없음, hold(서버 답을 붙드는 약속)
+export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], soon = false, beforeLoad = null} = {}) {
   const seen = {diary:[], ai:[], posts:[], patches:[], photos:[], errors:[]}, state = {notes:[...notes], ai, hold};
   page.on('pageerror', e => seen.errors.push(e.message));
   // 하루 기록 행(글은 시험 중에 고쳐질 수 있다)
@@ -106,7 +106,7 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
       const body = r.request().postDataJSON();
       if (body?.kind !== 'review_report') return r.fallback();
       seen.ai.push(body);
-      const ran = spawnSync(process.execPath, [ANSWER], {input:JSON.stringify({body, rich, ai:state.ai}), encoding:'utf8', env:{...process.env, NODE_OPTIONS:''}});
+      const ran = spawnSync(process.execPath, [ANSWER], {input:JSON.stringify({body, rich, ai:state.ai, soon}), encoding:'utf8', env:{...process.env, NODE_OPTIONS:''}});
       if (ran.status !== 0) throw new Error(ran.stderr);
       const {status, json} = JSON.parse(ran.stdout);
       await state.hold;

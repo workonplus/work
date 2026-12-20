@@ -13,7 +13,7 @@ import {notify} from './small-notice.js';
 import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, REVIEW_MINE} from './my-review-model.mjs';
 import {openReport, makeReport, making, saveEdit, answerAsk, readReportPhotos} from './review-report-data.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
-import {applyEdits, ANSWER_MAX, calendarCells, dayNo, dayName, firstPick, gamesTitle, heroLabel, humanNodes, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, weekRange, withEdit, xOf} from './review-report-model.mjs';
+import {applyEdits, ANSWER_MAX, calendarCells, dayNo, dayName, firstPick, gamesTitle, heroLabel, humanNodes, laneNow, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, weekRange, withEdit, xOf} from './review-report-model.mjs';
 
 const rt = window.KPTURuntime;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -50,7 +50,7 @@ function lanesHtml(r, period) {
   const l = r.lanes; if (!l) return '';
   const month = Number(period.from.slice(5, 7)), kinds = new Set(l.lanes.flatMap(x => x.marks.map(m => (m.plan ? 'plan' : m.kind))));
   const key = [['ok', '합의'], ['no', '결렬'], ['vote', '투표'], ['plan', '예정'], ['done', '체결·종료']].filter(([k]) => kinds.has(k)).map(([k, t]) => `<span><i class="rr-m rr-${k === 'plan' ? 'vote rr-plan' : k}"></i>${t}</span>`).join('');
-  const now = r.today >= l.from && r.today < l.to ? `<u class="rr-now" style="left:${xOf(r.today, l).toFixed(2)}%"></u>` : '';
+  const day = laneNow(l, r.today), now = day ? `<u class="rr-now" style="left:${xOf(day, l).toFixed(2)}%"></u>` : '';
   const hi = l.together ? `<u class="rr-hi" style="left:${xOf(l.together.day, l).toFixed(2)}%"></u>` : '';
   const rows = l.lanes.map(x => `<li class="rr-lane"><div class="rr-lane-head"><b>${esc(x.name)}</b><span>${esc(x.status)}</span></div><div class="rr-track">${hi}${now}${x.marks.map((m, i, all) => {
     const b = markBox(m, l), push = (x.shift ||= markShift(all))[i], at = left => `left:${push ? `calc(${left.toFixed(2)}% + ${push}px)` : `${left.toFixed(2)}%`}`, wide = m.kind === 'vote' || m.to > m.from, say = `${markLabel(m, month)} ${MARK_NAME[m.kind]}${m.plan ? ' 예정' : ''}`;

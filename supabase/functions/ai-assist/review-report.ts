@@ -10,11 +10,11 @@ import { OWNER_ROLE } from "./owner-role.ts";
 import { CONTROL, EMAIL, PHONE, chars, scrub } from "./evidence.ts";
 import { looksSecret, maskSecret } from "./note-secret.ts";
 import { privateLine } from "../_shared/review-private.mjs";
-import { cut, datesIn, isRealDay, num, oneLine, plusDays, type ReviewPeriod, reviewPeriodOf, sayDay, squeeze, WEEK, weekday } from "./review-dates.ts";
+import { AHEAD_DAYS, cut, datesIn, isRealDay, num, oneLine, plusDays, type ReviewPeriod, reviewPeriodOf, sayDay, squeeze, WEEK, weekday } from "./review-dates.ts";
 import { laneKnows, type LaneResult, type MarkKind, type ReviewAsk, type ReviewEvent, type ReviewRecord, type ReviewRecordKind } from "./review-lanes.ts";
 import { type CalendarFill, sentences } from "./review-rules.ts";
 
-export { datesIn, isRealDay, plusDays, reviewPeriodOf, type ReviewPeriod, type ReviewUnit } from "./review-dates.ts";
+export { AHEAD_DAYS, datesIn, isRealDay, LANE_BACK, plusDays, reviewPeriodOf, type ReviewPeriod, type ReviewUnit } from "./review-dates.ts";
 export { laneHeadline, marksIn, reviewLanes, voteRate, type Lane, type LaneMark, type LaneResult, type ReviewAsk, type ReviewEvent, type ReviewOrg, type ReviewRecord, type ReviewStage } from "./review-lanes.ts";
 export { calendarFill, recordAsks, shortWord } from "./review-rules.ts";
 export { privateLine } from "../_shared/review-private.mjs";
@@ -43,13 +43,18 @@ export function parseReviewReportRequest(b: Record<string, unknown>): ReviewRepo
     const e = v as Record<string, unknown>;
     if (Object.keys(e).sort().join(",") !== "day,skip,time,title,to") return null;
     if (!isRealDay(e.day) || !isRealDay(e.to) || e.to < e.day || typeof e.skip !== "boolean") return null;
-    if (e.to < period.laneFrom || e.day > period.to) return null;
+    if (e.to < period.laneFrom || e.day > plusDays(period.to, AHEAD_DAYS)) return null; // 기간 바로 뒤 이레는 진행 그림의 예정에만 쓴다(inPeriod)
     if (typeof e.time !== "string" || !/^(?:|[01]\d:[0-5]\d|2[0-3]:[0-5]\d)$/.test(e.time)) return null;
     if (typeof e.title !== "string" || chars(e.title) > REVIEW_REPORT_LIMITS.eventTitle) return null;
     const title = oneLine(e.title);
     if (title) events.push({ day: e.day, to: e.to, time: e.time, title, skip: e.skip });
   }
   return { period, diary: b.diary, events };
+}
+
+// 진행 그림 말고 다른 칸(글 재료·달력·물음)이 쓰는 기록과 일정: 기간 밖 일은 뺀다.
+export function inPeriod(period: ReviewPeriod, records: ReviewRecord[], events: ReviewEvent[]): { records: ReviewRecord[]; events: ReviewEvent[] } {
+  return { records: records.filter((r) => r.day >= period.laneFrom && r.day <= period.to), events: events.filter((e) => e.day <= period.to).map((e) => (e.to > period.to ? { ...e, to: period.to } : e)) };
 }
 
 // ---- AI 재료 ----

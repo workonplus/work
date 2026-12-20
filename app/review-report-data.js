@@ -31,7 +31,8 @@ export const REPORT_TIMEOUT_MS = 145000;
 const TEXT = {...AI_SUMMARY_TEXT, not_ready:'보고서 쓰기는 아직 준비 중이에요.', monthly_limit:'이번 달 AI 한도에 닿아 글을 쓰지 못했어요.', daily_limit:'오늘 보고서를 만들 수 있는 횟수를 다 썼어요.'};
 
 // ---- 재료 ----
-const LANE_LEAD = 9, EVENTS_MAX = 220, TITLE_MAX = 120; // 서버 review-report.ts REVIEW_REPORT_LIMITS와 같은 값
+const LANE_LEAD = 9, AHEAD_DAYS = 7, EVENTS_MAX = 220, TITLE_MAX = 120; // 서버 review-report.ts REVIEW_REPORT_LIMITS와 같은 값
+// 끝 날짜는 기간 밖이어도 그대로 보낸다(그림이 그 예정의 끝까지 늘어난다).
 export function eventRows(events, from, to) {
   const out = [];
   for (const e of events || []) {
@@ -41,14 +42,14 @@ export function eventRows(events, from, to) {
     if (last < day) last = day;
     const title = [...String(e.title || '').replace(/\s+/g, ' ').trim()].slice(0, TITLE_MAX).join('');
     if (!title || title === '(제목 없음)' || last < from || day > to) continue;
-    out.push({day:day < from ? from : day, to:last > to ? to : last, time:e.allDay ? '' : seoulClock(e.start) || '', title, skip:false});
+    out.push({day:day < from ? from : day, to:last, time:e.allDay ? '' : seoulClock(e.start) || '', title, skip:false});
   }
   return out.sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time)).slice(0, EVENTS_MAX);
 }
 async function readEvents(period, rt) {
   const from = period.kind === 'month' ? shift(period.from, -LANE_LEAD) : period.from;
-  const days = Math.round((Date.parse(period.to) - Date.parse(from)) / 86400000) + 1;
-  return eventRows(await readWeekEvents(from, rt, {days}), from, period.to);
+  const to = shift(period.to, AHEAD_DAYS), days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1; // 기간 바로 뒤 이레는 진행 그림의 예정에만 쓰인다
+  return eventRows(await readWeekEvents(from, rt, {days}), from, to);
 }
 const monthsOf = period => [...new Set([period.from.slice(0, 7), period.to.slice(0, 7)])].map(m => [Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1]);
 export async function readReportPhotos(period, rt, today) {
