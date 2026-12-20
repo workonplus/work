@@ -741,6 +741,7 @@
     const request=++goSeq;
     if(!allowUnloaded&&lazy?.isLoaded&&!lazy.isLoaded(view)){
       const requestedEntry=window.navigation?.currentEntry?.key,requestedUrl=location.href;
+      const opened=window.KPTUOpeningView?.(); // SPEEDNAV: 받는 동안 본문 자리에 회색 빈 줄(opening-view.mjs, 메뉴 누름과 같은 부품)
       lazy.load(view).then(()=>{
         if(request!==goSeq)return false;
         // S70-15 QA-간헐실패: 기다리는 사이 폰 [메뉴] 창이나 계정 메뉴(각자 자기 기록 칸을 쌓는다)를 열었으면 그것도 '뒤에 연 것'이다.
@@ -748,7 +749,7 @@
         if(window.KPTUMenuPanel?.isOpen?.())return false;
         if(source==='popstate'&&(requestedEntry?window.navigation?.currentEntry?.key!==requestedEntry:location.href!==requestedUrl))return false;
         return go(view,{scroll,source:source==='popstate'?'popstate':'lazy-ready',updateUrl,replaceUrl,allowUnloaded:true,sub,areas,hold});
-      }).catch(err=>console.error('view lazy load',view,err));
+      }).catch(err=>console.error('view lazy load',view,err)).finally(()=>opened?.());
       return false;
     }
     const target=panelOf(view);

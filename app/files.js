@@ -749,6 +749,8 @@ function preloadLast() {
   }).catch(() => {});
   let last;
   try { last = lastNow(); } catch { last = null; }
+  // 기억한 자리가 없으면 켜진 저장소들의 맨 위(PC·폴드 — 목록 칸과 나무가 이어서 묻는 것). 폰은 나무가 첫 화면이라 미리 읽지 않는다.
+  if (!solo() && !(Array.isArray(last) && last.some(at => at && Object.keys(at).length))) for (const top of visibleSources(srcState(), SOURCES)) void keep(top, null);
   for (const at of Array.isArray(last) ? last : []) for (const [source, id] of Object.entries(at || {})) {
     if (!SOURCES.includes(source)) continue;
     void keep(source, null);
@@ -959,10 +961,14 @@ const refind = p => { const q = p.query; p.query = ''; setQuery(p, q); };
 async function sync({force = false, reason = 'enter'} = {}) {
   if (state.syncing || !state.status || !connected().length) return;
   if (!syncDue(reason, state.syncTry)) return;
-  const scope = state.scope, seen = panesOn().map(p => [p, p.where]);
+  const scope = state.scope;
   state.syncing = true; state.syncTry = Date.now(); paintTop();
   let ok = false;
   try {
+    // SPEEDNAV: 저절로 하는 맞추기는 화면 목록이 다 온 뒤에(runtime-client.js 차례). 바뀐 줄을 입힐 칸은 보낼 때 다시 본다 — 기다리는 사이 폴더를 옮겼을 수 있다.
+    if (reason !== 'ask') await rt().quiet?.();
+    if (state.scope !== scope) return;
+    const seen = panesOn().map(p => [p, p.where]);
     const d = await edge('sync', force ? {force: true} : {});
     if (state.scope !== scope) return;
     state.status = applySyncReply(state.status, d, SOURCES);
@@ -1205,12 +1211,11 @@ function paintTop() {
   const sort = $('.fx-top [data-fx-sort]');
   if (sort) { sort.hidden = twoNow; syncSortSelect(sort, p); }
   refreshScreenFind(); // S70-57: 맨 위 칸 글자는 지금 칸의 찾기(두 칸에서 칸을 옮기면 그 칸 글자)
-  const scanning = SOURCES.some(x => state.status?.[x]?.scanning);
-  // UI-로딩자리전수: 맞추는 동안의 두 번째 글자('맞추는 중')는 없다. 목록 칸 맨 위 가는 줄(공용 부품) 하나로만 알린다.
-  // FILES-기억목록: 기억한 줄을 보이며 새로 읽는 동안(q.fresh)도 같은 가는 줄.
+  // FILES-기억목록: 기억한 줄을 보이며 그 폴더를 새로 읽는 동안(q.fresh)만 목록 칸 맨 위 가는 줄(공용 부품). 뒤에서 드라이브 전체를 맞추는 동안은
+  // 이미 목록이 있으므로 알리지 않는다(SPEEDNAV 12/20 — 몇 초씩 '읽는 중'으로 보였다). 보일 줄이 없으면 목록 자리의 회색 빈 줄이 알린다(paintList).
   for (const q of panesOn()) {
     const bar = inPane(q, '[data-fx-wait]');
-    if (bar) { const on = (state.syncing || scanning || !!q.fresh) && q.loaded && !q.failed; if (on && bar.hidden) bar.innerHTML = barHtml(); bar.hidden = !on; if (!on) bar.replaceChildren(); }
+    if (bar) { const on = !!q.fresh && q.loaded && !q.failed; if (on && bar.hidden) bar.innerHTML = barHtml(); bar.hidden = !on; if (!on) bar.replaceChildren(); }
   }
   const openHere = !!p.where?.source && !p.query && !treePane(), folderHere = openHere && cloudOn().includes(p.where.source);
   // 새 폴더: 클라우드 폴더 · (쓸 수 있으면) 이 폰 · (0.5.0+ 문이면) 내 PC 드라이브·폴더(맨 위 드라이브 목록은 아님).

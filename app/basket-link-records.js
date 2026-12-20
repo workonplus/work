@@ -7,6 +7,7 @@ import {previewText,markdownSource,writtenText} from './note-preview.mjs';
 import {attachmentsLabel} from './record-file-line.mjs';
 import {attachmentName} from './attachment-name.mjs';
 import {dayCell} from './org-record-rows.mjs'; // UI-기록카드하나로: 글 기록 줄과 같은 날짜 칸 글
+import {readPages} from './page-reads.mjs';
 
 const PAGE_SIZE=100;
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -40,13 +41,13 @@ export function validateLinkSummary(value){
   return value;
 }
 export async function readRecordPages(path,rt=window.KPTURuntime){
-  const owner=scope(rt),rows=[];
-  for(let offset=0;;offset+=PAGE_SIZE){
+  const owner=scope(rt);
+  return readPages(async offset=>{
     const page=await rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset}`);
     if(owner!==scope(rt))throw changed();
     if(!Array.isArray(page))throw Error('기록을 확인하지 못했어요. 다시 시도해 주세요.');
-    rows.push(...page);if(page.length<PAGE_SIZE)return rows;
-  }
+    return page;
+  },{size:PAGE_SIZE});
 }
 // UI-기록아이콘: noteKinds ['basket','note'] also returns links made from a note (app_notes kind=note, linked by the same
 // app_basket_confirm_links through the note's [연결하기]); each row then carries note_kind and the note's title. The default stays

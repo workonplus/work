@@ -13,18 +13,11 @@ import {readLibraryFolders} from './library-folder-data.js';
 import {MENU_WORDS} from './menu-words.mjs';
 import {menuItemsHtml} from './file-actions.js';
 import {word} from './brand/brand.mjs';
+import {readPages} from './page-reads.mjs';
 
 const enc = encodeURIComponent;
 const PAGE = 1000;
-async function pages(api, path) {
-  const out = [];
-  for (let off = 0; ; off += PAGE) {
-    const got = await api(`${path}&limit=${PAGE}&offset=${off}`);
-    if (!Array.isArray(got)) throw new Error('읽지 못했어요.');
-    out.push(...got);
-    if (got.length < PAGE) return out;
-  }
-}
+const pages = (api, path) => readPages(off => api(`${path}&limit=${PAGE}&offset=${off}`), {size: PAGE});
 
 // 조직 또는 사업영역(들)의 업무 노트 줄. 반환: [{id, note:true, title, updated_at, ..., linkId(조직 확정 연결 줄 id, 없으면 null)}](고친 날 최신 먼저).
 export async function readPlaceWorkNotes(api, workspace, {organizationId = null, projectIds = []} = {}) {

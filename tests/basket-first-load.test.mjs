@@ -27,9 +27,9 @@ test('잊지 말기 첫 사슬에 노트 쪽 묶음이 없다', () => {
 test('노트 쪽은 loadNotes 한 곳에서만 불러와 붙인다', () => {
   assert.equal([...basket.matchAll(/import\('\.\/basket-notes\.js'\)/g)].length, 1);
   assert.equal([...basket.matchAll(/mountNotes\(/g)].length, 1);
-  assert.match(basket, /function loadNotes\(\)\{\s*notesLoading\|\|=import\('\.\/basket-notes\.js'\)/);
+  assert.match(basket, /function loadNotes\(\{read=false\}=\{\}\)\{[\s\S]{0,200}?\n  notesLoading\|\|=import\('\.\/basket-notes\.js'\)/);
   // 노트 쪽으로 들어오는 첫 열기는 모듈이 끝나기 전에 붙인다(처음부터 노트 쪽으로 한 번에 그림).
-  assert.match(basket, /if\(notesFirst\)await loadNotes\(\)/);
+  assert.match(basket, /if\(notesFirst\)await loadNotes\(\{read:true\}\)/);
   // 붙이기 전에 노트 쪽으로 바꾸면 붙인 뒤 한 번에 바꾼다(목록이 먼저 보였다 바뀌지 않게).
   assert.match(basket, /if\(next==='note'&&!notesPart\)\{/);
 });

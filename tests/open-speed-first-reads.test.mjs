@@ -39,7 +39,7 @@ test('long lists ask the next pages together and keep the order', async () => {
     const s = server(total), rows = await readFolderNotes([FOLDER], {}, s.rt);
     assert.deepEqual(rows.map(r => r.id), Array.from({length: total}, (_, i) => 'n' + i), String(total));
     assert.equal(new Set(s.seen.notes).size, s.seen.notes.length, 'no page twice');
-    assert.ok(s.seen.most >= 2 && s.seen.most <= 4, `${total}: ${s.seen.most} at once`);
+    assert.ok(s.seen.most >= 2 && s.seen.most <= 8, `${total}: ${s.seen.most} at once`);
   }
 });
 
@@ -47,11 +47,12 @@ test('one failed page fails the whole read, never a partial list', async () => {
   await assert.rejects(readFolderNotes([FOLDER], {}, server(768, {failAt: 400}).rt));
 });
 
-test('links are read in groups together, at most four at once, in note order', async () => {
+// SPEEDNAV: 글 한 쪽이 오는 대로 그 연결을 묻는다(글 다 받기를 기다리지 않음). 순서는 글 차례 그대로.
+test('links are asked as each page of notes arrives, in note order', async () => {
   const s = server(768), got = await readBasket(s.rt);
   assert.equal(got.notes.length, 768);
   assert.deepEqual(got.links.map(l => l.note_id), Array.from({length: 8}, (_, i) => 'n' + i * 100));
-  assert.equal(s.seen.links, 8); assert.ok(s.seen.most <= 4);
+  assert.equal(s.seen.links, 8); assert.ok(s.seen.most <= 16);
 });
 
 test('the early read is exactly the first address the folder read asks for', async () => {

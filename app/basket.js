@@ -4,7 +4,7 @@ import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the 
 import {basketOcrFor} from './basket-ocr-runtime.js';
 import {seoulInputValue, formatSeoulTime} from './meeting-time.js';
 import {effectiveOcrText} from './basket-ocr-text.mjs';
-import { readBasket, updateNote, saveUpdateDoc, readBasketNote, noteState, visibleNotes, filedProjects, filedOrganizations, moveToNote, suggestNoteTitle, noteClassified, canKeepInJournal } from './basket-data.js';
+import { readBasket, readNoteDocs, updateNote, saveUpdateDoc, readBasketNote, noteState, visibleNotes, filedProjects, filedOrganizations, moveToNote, suggestNoteTitle, noteClassified, canKeepInJournal } from './basket-data.js';
 import { noteJournalAt, setNoteJournal } from './update-journal.js';
 import { noteRequests, requestTagsHtml } from './update-requests.js';
 // basket-notes.js(노트 쪽)는 정적 import하지 않는다 — 아래 loadNotes(STAB113c)
@@ -403,8 +403,13 @@ function paintListChrome(){const open=(!!selected&&!isSplit())||noteDocs.isOpen(
 // 노트 쪽 주소·요청으로 이 화면에 들어오면 이 모듈이 끝나기 전에 붙여(맨 아래 notesFirst) 처음부터 노트 쪽으로 한 번에 그린다.
 // 붙이기 전 noteDocs는 '열린 것 없음'(닫기·비우기·다시 읽기는 할 일이 없음) — 노트 쪽 상태는 붙인 뒤에만 생긴다.
 let notesPart=null,notesLoading=null;
-function loadNotes(){
-  notesLoading||=import('./basket-notes.js').then(({mountNotes})=>notesPart||=mountNotes(noteHost,{esc,rt,onOpenChange:()=>paintListChrome(),onMovedToBasket:()=>void refresh()}))
+// SPEEDNAV(요청 4488): 노트 쪽을 바로 보일 때는 노트 목록 읽기를 노트 쪽 프로그램 받기와 나란히 보낸다(전에는 프로그램을 다 받아 실행한 뒤에야 물었다).
+// 그 결과는 노트 쪽의 첫 읽기가 한 번만 받아 간다(같은 사람일 때만). 쉬는 틈에 미리 붙일 때(notesLater)는 읽지 않는다.
+let earlyNotes=null;
+const takeEarlyNotes=()=>{const early=earlyNotes;earlyNotes=null;return early&&early.scope===scope()?early.docs:null};
+function loadNotes({read=false}={}){
+  if(read&&!notesPart&&!earlyNotes){const docs=readNoteDocs(rt);docs.catch(()=>{});earlyNotes={scope:scope(),docs};}
+  notesLoading||=import('./basket-notes.js').then(({mountNotes})=>notesPart||=mountNotes(noteHost,{esc,rt,takeFirstRead:takeEarlyNotes,onOpenChange:()=>paintListChrome(),onMovedToBasket:()=>void refresh()}))
     .catch(err=>{notesLoading=null;throw err;});
   return notesLoading;
 }
@@ -463,7 +468,7 @@ function showKind(next,{openId=null,folder=null,address='replace'}={}){
   // 그 사이 다른 쪽·다른 화면으로 가면(kindAsk가 바뀜) 바꾸지 않는다. 못 붙이면 목록을 되살리고 알린다.
   if(next==='note'&&!notesPart){
     closeRowMenu();list.hidden=true;root.setAttribute('aria-busy','true');
-    void loadNotes().then(()=>{if(ask!==kindAsk)return;root.removeAttribute('aria-busy');if(window.KPTURouter?.current==='basket')showKind(next,{openId,folder,address});},err=>{
+    void loadNotes({read:true}).then(()=>{if(ask!==kindAsk)return;root.removeAttribute('aria-busy');if(window.KPTURouter?.current==='basket')showKind(next,{openId,folder,address});},err=>{
       console.error('basket notes load',err);if(ask!==kindAsk)return;root.removeAttribute('aria-busy');showKind('memo',{address:window.KPTURouter?.current==='basket'?'replace':false});showToast('노트를 열지 못했어요. 다시 시도해 주세요.');
     });
     return;
@@ -1433,5 +1438,5 @@ renderList(); const firstRead=refresh();
 // 쉬는 틈에 붙여 둔다(노트 쪽을 눌렀을 때 기다림 없게). 첫 읽기를 기다리는 사이에 붙이면 그 실행(모듈 약 140개)이 첫 그림을 막는다.
 const notesFirst=(()=>{const view=initialUrl.searchParams.get('view');return (view==='basket'&&initialUrl.searchParams.get('pane')==='note')||view==='pages'||peekNoteSide(rt);})();
 const notesLater=()=>void loadNotes().catch(err=>console.error('basket notes load',err));
-if(notesFirst)await loadNotes().catch(err=>console.error('basket notes load',err));
+if(notesFirst)await loadNotes({read:true}).catch(err=>console.error('basket notes load',err));
 else void Promise.resolve(firstRead).catch(()=>{}).then(()=>requestAnimationFrame(()=>window.requestIdleCallback?window.requestIdleCallback(notesLater,{timeout:3000}):setTimeout(notesLater,300)));

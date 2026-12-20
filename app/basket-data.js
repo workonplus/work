@@ -11,6 +11,7 @@ import { withBoardPlace } from './note-boards-model.mjs';
 import {word} from './brand/brand.mjs';
 import {attachEntry} from './same-file-model.mjs'; // DUP1: 붙일 노트 첨부 한 칸(서버에서 다시 읽은 줄로)
 import {cleanWorn} from './note-wardrobe-model.mjs'; // LIFE-L2 입은 날 목록 모양
+import {readPages} from './page-reads.mjs';
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
 const PAGE_SIZE = 100;
 export function validateNoteText(raw_text) {
@@ -65,28 +66,18 @@ export async function updateNote(id, changes, rt = window.KPTURuntime) {
   if (Object.hasOwn(changes, 'archived_at')) body.archived_at = changes.archived_at;
   return savedRow(await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}`, {method:'PATCH', prefer:'return=representation', body}));
 }
-// 요청 4488(CC130): 첫 쪽이 꽉 찼을 때만 다음 쪽들을 함께 묻는다(2쪽 → 4쪽씩). 한 쪽 받고 다음 쪽을 묻던 때는 글이 많을수록 기다림이 쪽 수만큼 이어졌다.
-// 순서는 쪽 차례 그대로 붙이고, 덜 찬 쪽이 끝이다. 하나라도 실패하면 예전처럼 전체가 실패다(일부만 보이지 않게).
-const PAGE_LANES = 4;
-async function pages(path, rt) {
-  const result = [];
-  for (let offset = 0, lanes = 1;; offset += PAGE_SIZE * lanes, lanes = Math.min(lanes * 2, PAGE_LANES)) {
-    const got = await Promise.all(Array.from({length: lanes}, (_, i) => rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset + i * PAGE_SIZE}`)));
-    for (const rows of got) { result.push(...rows); if (rows.length < PAGE_SIZE) return result; }
-  }
-}
+// 요청 4488: 여러 쪽 읽기는 공용 page-reads.mjs 한 곳(첫 쪽이 꽉 찼을 때만 다음 쪽들을 함께, 하나라도 실패하면 전체 실패).
+const pages = (path, rt, {key = '', onPage = null} = {}) => readPages(offset => rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset}`), {size: PAGE_SIZE, key, onPage});
 // app_notes also holds notes, work lines and diary rows (MEMO-노트·JOURNAL-일지); each list reads one kind only.
 async function readKind(kind, fields, order, rt) {
   const scope = `workspace_id=eq.${workspace(rt)}`;
-  const notes = await pages(`/rest/v1/app_notes?${scope}&kind=eq.${kind}&select=${fields}&order=${order}`, rt);
   // Read only links whose source is one of these notes, never task links.
-  // 요청 4488: 글 100개 묶음마다 하나씩 차례로 묻지 않고 PAGE_LANES개씩 함께 묻는다(순서는 묶음 차례 그대로).
-  const links = [], groups = [];
-  for (let start = 0; start < notes.length; start += PAGE_SIZE) groups.push(notes.slice(start, start + PAGE_SIZE).map(n => encodeURIComponent(n.id)).join(','));
-  for (let at = 0; at < groups.length; at += PAGE_LANES) {
-    const got = await Promise.all(groups.slice(at, at + PAGE_LANES).map(ids => pages(`/rest/v1/app_record_links?${scope}&note_id=in.(${ids})&select=id,note_id,status,summary,origin,project_id,organization_id,meeting_id,document_id,bundle_id,project:app_spaces(name),organization:app_suborganizations(name),meeting:app_meetings!app_record_links_meeting_id_fkey(title,series_name),document:app_documents(title,category),bundle:app_reference_bundles(name)&order=id.asc`, rt)));
-    for (const rows of got) links.push(...rows);
-  }
+  // SPEEDNAV(요청 4488): 글 한 쪽(100개)이 오는 대로 그 글들의 연결을 곧바로 묻는다 — 전에는 글을 다 받은 뒤에야 연결을 물었다(순서는 쪽 차례 그대로).
+  const groups = [];
+  const linksOf = rows => pages(`/rest/v1/app_record_links?${scope}&note_id=in.(${rows.map(n => encodeURIComponent(n.id)).join(',')})&select=id,note_id,status,summary,origin,project_id,organization_id,meeting_id,document_id,bundle_id,project:app_spaces(name),organization:app_suborganizations(name),meeting:app_meetings!app_record_links_meeting_id_fkey(title,series_name),document:app_documents(title,category),bundle:app_reference_bundles(name)&order=id.asc`, rt);
+  const notes = await pages(`/rest/v1/app_notes?${scope}&kind=eq.${kind}&select=${fields}&order=${order}`, rt, {key: `notes:${kind}`,
+    onPage: (rows, page) => { groups[page] = linksOf(rows); groups[page].catch(() => {}); }});
+  const links = (await Promise.all(groups)).flat();
   return {notes, links};
 }
 // doc: also read each update's saved form (the basket screen shows it; the journal and the hand-off read letters only).
