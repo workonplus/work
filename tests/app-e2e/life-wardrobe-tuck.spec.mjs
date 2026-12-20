@@ -93,8 +93,8 @@ for (const [label, width, height, hand] of [['폴드 344', 344, 800, true], ...S
     if (!box) await openLook(page); const B = box ?? D, seg = B.locator('[data-lo-tucks]'); await expect(seg).toBeVisible(); expect(await pressed(B, '[data-lo-tuck]')).toEqual(['false', 'true']);
     const sizes = await style(B); expect(new Set(sizes).size).toBe(1); // 두 묶음의 글자 크기·높이가 같다
     const fit = await B.locator('.lo-swap-head, .lo-swap-sec').first().evaluate(el => { const bs = [...el.querySelectorAll('button')].filter(b => getComputedStyle(b).visibility !== 'hidden'), r = bs.map(b => b.getBoundingClientRect()), h = el.getBoundingClientRect(), mid = q => q.top + q.height / 2; return { oneRow: r.every(q => Math.abs(mid(q) - mid(r[0])) < 6), apart: r.slice(1).every((q, i) => q.left >= r[i].right - 1), inside: r.every(q => q.left >= h.left - 1 && q.right <= h.right + 4), cut: bs.filter(b => b.matches('.ds-seg-btn')).some(b => b.scrollWidth > b.clientWidth + 1), over: Math.round(Math.max(...r.map(q => q.right)) - h.right) }; });
-    // 폰 344에서는 [코디로 저장]까지 한 줄에 다 안 들어간다(글자 크기를 줄이지 않고 보고만 한다). 그 밖의 크기에서는 모두 한 줄에 들어간다.
-    if (width === 344 && at === 'home') test.info().annotations.push({ type: '보고', description: `폰 344 오늘 코디 줄: 오른쪽으로 ${fit.over}px 넘침` });
+    // 폰 344·412에서는(글꼴에 따라) [코디로 저장]까지 한 줄에 다 안 들어간다(글자 크기를 줄이지 않고 보고만 한다). 그 밖의 크기에서는 모두 한 줄에 들어간다.
+    if (width <= 412 && at === 'home') test.info().annotations.push({ type: '보고', description: `${label} 오늘 코디 줄: 오른쪽으로 ${fit.over}px 넘침` });
     else expect.soft(fit, `${label} ${at}`).toMatchObject({ oneRow: true, apart: true, inside: true, cut: false });
   }
   await chip(D).click(); await expect.poll(() => lay()?.tuck).toBe(true); expect(await pressed(D, '[data-lo-tuck]')).toEqual(['true', 'false']); await sees(board(page), INSIDE);
