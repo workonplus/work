@@ -21,7 +21,7 @@ function photosOf(total, { heap = 2300, none = 120 } = {}) {
 }
 const itemOf = (p, i) => ({ id: p.id, name: `${p.id}.jpg`, day: p.day, taken_at: new Date(Date.parse(`${p.day}T01:00:00Z`) + (i % 3600) * 1000).toISOString(), uploaded_at: `${p.day}T09:00:00.000Z`, size_bytes: 1000 + i, approx: false, kind: 'photo', screenshot: false, duration_ms: null });
 
-async function fixture(page, photos, { also = [], alsoWait = null, recent = [] } = {}) {
+async function fixture(page, photos, { also = [], alsoWait = null, recent = [], hold = {} } = {}) {
   const state = { errors: [], finds: [], failLibrary: false, failed: 0 };
   const items = new Map([...photos, ...recent].map((p, i) => [p.id, itemOf(p, i)]));
   const sorted = photos.slice().sort((a, b) => !!a.none - !!b.none || b.day.localeCompare(a.day) || (a.id < b.id ? -1 : 1));
@@ -50,6 +50,9 @@ async function fixture(page, photos, { also = [], alsoWait = null, recent = [] }
     });
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', async r => {
       const body = r.request().postDataJSON();
+      // hold = 시험이 풀어 줄 때까지 늦는 답(status = 연결 상태, library = 목록 첫 쪽).
+      if (hold[body.action] && !Array.isArray(body.star_ids)) { (state.held ||= []).push(body.action); await hold[body.action]; }
+      if (body.action === 'status' && state.failStatus) return r.fulfill({ status: 503, json: { error: 'busy' } });
       if (body.action === 'status') return r.fulfill({ json: { configured: true, connected: true, folder: { name: '카메라' }, can_delete: true, whole: true } });
       if (body.action === 'sync') return r.fulfill({ json: { more: false, indexing: false, changed: 0 } });
       if (body.action === 'photo-urls') return r.fulfill({ json: { urls: Object.fromEntries(body.ids.map(x => [x, `${CDN}/${body.size}/${x}.png`])), failed: {} } });
@@ -241,3 +244,70 @@ test.describe('폰 412 — 합쳐 찾기·날짜 막대·실패', () => {
     expect(state.errors).toEqual([]);
   });
 });
+
+// 요청 4838번 검사에서 본 것: 사진 화면이 아직 연결 상태를 기다리는 동안 찾는 말을 치면 그 말이 버려져 기다려도 결과가 나오지 않았다.
+// 지킬 것: 준비되기 전에 친 말은 준비되는 대로 그 말로(마지막에 친 글로) 한 번 찾는다. 준비 전에는 '없음'이라고 하지 않는다.
+const gate = () => { let open; const wait = new Promise(ok => { open = ok; }); return { wait, open }; };
+for (const [name, width, height] of [SIZES[0], SIZES[2]]) {
+  test.describe(`${name} — 준비되기 전에 친 찾는 말`, () => {
+    test.use({ viewport: { width, height } });
+
+    test('연결 상태가 늦어도 준비되는 대로 마지막에 친 말로 찾는다', async ({ page }) => {
+      const status = gate(), state = await fixture(page, photosOf(300, { heap: 0, none: 0 }), { hold: { status: status.wait } });
+      await openPhotos(page);
+      const box = await screenFind(page);
+      await box.fill('가짜');
+      await box.fill('가짜풀');
+      await expect.poll(() => (state.held || []).length).toBeGreaterThan(0);
+      await page.waitForTimeout(700); // 손을 멈춘 뒤 묻는 때(0.4초)가 지나도록 — 고치기 전에는 여기서 친 말이 버려졌다
+      expect(state.finds).toEqual([]);
+      await expect(page.locator('#photosRoot')).not.toContainText('맞는 사진이 없어요');
+      status.open();
+      await expect(cells(page).first()).toBeVisible();
+      await toEnd(page);
+      await expect(foot(page)).toHaveText('찾은 사진 300장');
+      expect(state.finds.map(x => x.p_words)).toEqual([['가짜풀']]);
+      expect(state.errors).toEqual([]);
+    });
+
+    test('목록 첫 쪽이 늦어도 찾은 사진은 기다리지 않고 나온다', async ({ page }) => {
+      const first = gate(), state = await fixture(page, photosOf(300, { heap: 0, none: 0 }), { hold: { library: first.wait } });
+      await openPhotos(page);
+      await expect.poll(() => (state.held || []).length).toBeGreaterThan(0);
+      await (await screenFind(page)).fill('가짜풀');
+      await expect(cells(page).first()).toBeVisible();
+      first.open();
+      await toEnd(page);
+      await expect(foot(page)).toHaveText('찾은 사진 300장');
+      expect(state.errors).toEqual([]);
+    });
+
+    test('준비되기 전에 친 말을 지우면 보통 목록, 찾지 않는다', async ({ page }) => {
+      const status = gate(), recent = [{ id: 'R00001', day: dayAt(1), words: [] }];
+      const state = await fixture(page, photosOf(30, { heap: 0, none: 0 }), { recent, hold: { status: status.wait } });
+      await openPhotos(page);
+      const box = await screenFind(page);
+      await box.fill('가짜풀'); await box.fill('');
+      status.open();
+      await expect(page.locator('#photosRoot [data-photos-id="R00001"]')).toBeVisible();
+      expect(state.finds).toEqual([]);
+      expect(state.errors).toEqual([]);
+    });
+
+    test('연결 상태를 못 읽었다가 [다시]로 읽으면 쳐 둔 말로 찾는다', async ({ page }) => {
+      const state = await fixture(page, photosOf(300, { heap: 0, none: 0 }));
+      state.failStatus = true;
+      await openPhotos(page);
+      const again = page.locator('#photosRoot [data-photos-retry]');
+      await expect(again).toBeVisible({ timeout: 20000 });
+      await (await screenFind(page)).fill('가짜풀');
+      await expect(again).toBeVisible();
+      state.failStatus = false;
+      await again.click();
+      await expect(cells(page).first()).toBeVisible();
+      await toEnd(page);
+      await expect(foot(page)).toHaveText('찾은 사진 300장');
+      expect(state.errors).toEqual([]);
+    });
+  });
+}

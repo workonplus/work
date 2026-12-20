@@ -181,6 +181,7 @@ let tab = 'all', filter = 'all', colsSaved = null, prefsRead = false, sort = DEF
 // S70-57: 맨 위 칸 '사진에서 찾기' = 보이는 사진 칸(그림 이름)·앨범 이름 거르기. 화면 메모리만(새 서버 찾기 없음).
 // photoQ = 다듬은 소문자 글자(빈 글자 = 거르지 않음), photoQRaw = 칸에 친 그대로.
 let photoQ = '', photoQRaw = '';
+let entering = false; // true = 화면에 들어와 연결 상태를 아직 모름(enter) — 알게 되면 render()가 한 번에 그린다
 let srcProblem = false; // 켠 출처 중 권한·오류 문제가 있는지(paintSources가 적음)
 // S70-67 SEARCH-비슷한것찾기: 공용 판정(띄어쓰기 무시·오타·초성·앞부분, 비슷한 말).
 const photoFinder = finderOf('photos', () => photoQRaw);
@@ -188,7 +189,7 @@ const hitText = text => !photoQ || !!photoFinder().hit(String(text ?? ''));
 // S71-21 PHOTO-내용찾기 ②(설계 docs/design/photo-content-search.md 6절 ③): 이름 || 사진 설명 색인. 색인은 서버 content-find(운영자 기능 photo_content만,
 // 서버가 다시 막음)가 걸린 구글 드라이브 파일 id만 돌려준다(설명 글은 화면에 오지 않음). contentIds = 지금 찾는 글(contentQ)에 걸린 id, 이 화면 메모리만.
 // 기능 키가 없으면 부르지 않는다 = 지금과 같이 이름만. 설명으로만 걸린 칸에는 작은 '설명으로 찾음' 표시(cell·cellLabel).
-let contentQ = '', contentIds = new Set(), contentHits = [], contentTimer = 0, contentRun = 0, contentOff = false, hitsAdded = 0;
+let contentQ = '', contentIds = new Set(), contentHits = [], contentSig = '', contentTimer = 0, contentRun = 0, contentOff = false, hitsAdded = 0;
 const CONTENT_WAIT_MS = 400;
 const byContentSelf = item => (contentQ === photoQ && !!item?.gdId && contentIds.has(item.gdId)) || byDesc(item);
 // PHO1(요청 3652번 ②): 같은 사진이 한 장으로 합쳐 보이면 숨은 사본(copyMap)의 설명·색인으로도 걸린다. contentTwins = 서버가 준 걸린 칸의 보이는 짝(withHits).
@@ -221,18 +222,22 @@ const foundFail = () => { const e = found?.failed?.error; return e ? {reason:e.m
 // 찾는 글(비슷한 말 포함)이 바뀌면 묻는다. 답이 오면 그 사진만 받아 더하고 다시 그린다. 실패하면 이름·설명 찾기만 남는다.
 // 같은 글을 다시 물을 때(비슷한 말이 뒤늦게 옴·찾는 말을 고침)는 보던 결과를 그대로 두고, 새 답을 보던 날까지 받은 뒤 한 번에 바꾼다(앞자리로 튀지 않게).
 // fresh = 순서·가져올 곳이 바뀌어 처음부터.
+// PHOTOFIND 준비 전 찾기(요청 4838번 검사에서 본 것): 연결 상태를 아직 모를 때(entering) 친 말은 묻지 않고 '기다림'으로 둔다 — 전에는 쓸 수 있는 곳이 없다고
+// 보고 그 말을 버렸고, 준비된 뒤 다시 묻는 곳이 없어 결과가 영영 안 나왔다. 화면을 그릴 때(renderNow)마다 이 함수를 부르므로 준비되면 그때 친 글로 묻는다.
+// 같은 글 + 같은 쓸 수 있는 곳(sig)이면 다시 묻지 않는다 — 연결을 못 읽었다가 [다시]로 읽은 때처럼 쓸 수 있는 곳이 늘면 다시 묻는다.
+const findUse = () => ({onedrive:ready(), phone:phoneUsable(), gdrive:gdUsable()});
 function askWords({force = false, fresh = false} = {}) {
   const q = photoQ, f = photoFinder(), also = f.also || [], period = f.period || null;
-  const sig = q ? `${q}\u0000${also.join('\u0001')}\u0000${period?.from || ''}~${period?.to || ''}` : '';
+  const sig = q ? `${q}\u0000${also.join('\u0001')}\u0000${period?.from || ''}~${period?.to || ''}\u0000${Object.values(findUse())}` : '';
   if (q && sig === wordSig && !force && !fresh) return;
   clearTimeout(wordTimer);
   const my = ++wordRun, old = !fresh && q && found?.q === q && found.front !== undefined ? found : null;
   wordSig = sig;
   if (!old) { found = null; foundBar = []; }
-  if (!q || !anyUse()) { wordBusy = false; wordSig = ''; return; }
+  if (!q || entering || !anyUse()) { wordBusy = !!q && entering && !old; wordSig = ''; return; }
   wordBusy = !old;
   wordTimer = setTimeout(async () => {
-    const knownGd = new Set([...gdItems, ...contentHits].map(x => x.key)), use = {onedrive:ready(), phone:phoneUsable(), gdrive:gdUsable()};
+    const knownGd = new Set([...gdItems, ...contentHits].map(x => x.key)), use = findUse();
     const alive = () => my === wordRun, sort = listSort();
     const next = createFound({
       queries:findQueries(photoQRaw, {also, period}), find:x => asked(findPhotoWords(rt, x)), dayKeys:(x, day) => asked(readDayKeys(rt, x, day)),
@@ -284,11 +289,15 @@ async function wordItems(list, gone) {
   return out;
 }
 // 친 글이 바뀌면 지난 결과는 바로 버리고, 손을 잠깐 멈춘 뒤 한 번 묻는다. 답이 왔을 때 글이 그대로면 그때 다시 그린다.
-function askContent() {
+// 화면을 그릴 때(again)는 글이나 구글 드라이브를 쓸 수 있는지가 달라졌을 때만 다시 묻는다(askWords와 같은 규칙).
+function askContent({again = false} = {}) {
+  const sig = photoQ && !entering ? `${photoQ}\u0000${gdUsable()}` : '';
+  if (again && sig === contentSig) return;
+  contentSig = sig;
   clearTimeout(contentTimer);
   const q = photoQ, my = ++contentRun;
   if (contentQ !== q) { contentQ = ''; contentIds = new Set(); contentHits = []; }
-  if (!q || contentOff) return;
+  if (!q || entering || contentOff) return;
   contentTimer = setTimeout(async () => {
     try {
       const d = await gdContentFind(rt, q, {drive:gdUsable()}); // 기능 키가 없고 구글 드라이브를 못 쓰면 null(서버에 묻지 않음)
@@ -709,7 +718,8 @@ function remerge() {
   const st = streamsNow();
   const m = mergeSources(st, listSort(), {floor:edge});
   copyMap = m.copies || new Map();
-  items = withHits(m.items.filter(it => !hidden.has(it.id))); ended = m.ended;
+  items = withHits(m.items.filter(it => !hidden.has(it.id)));
+  ended = m.ended && anyUse(); // 쓸 수 있는 곳을 아직 모르면(연결 확인 전) '다 받음'이 아니다 — 전에는 이때 찾는 말을 치면 준비된 뒤에도 첫 쪽을 받지 않았다
   if (m.items.length) edge = m.items[m.items.length - 1];
   return {...m, streams:st};
 }
@@ -1528,6 +1538,7 @@ function renderNow() {
   paintOd(); paintBodyPinch();
   // S48-17: 비운 사진 목록(폰 앱 + 원드라이브 연결). 받으면 보이는 목록에 섞는다.
   if (kept === null && phone.usable && ready()) ensureKept().then(() => { if (kept?.length) keptChanged(); });
+  askContent({again:true}); askWords(); // 친 말이 있으면 지금 쓸 수 있는 곳에서(이미 물은 것이면 그대로)
   if (tab === 'calendar') { select.stop(); paintSelect(); paintRail(); renderCalendar(); return; }
   if (tab === 'trash') { paintRail(); renderTrash(); return; }
   if (tab === 'folders') { paintRail(); renderFolders(); return; }
@@ -4876,7 +4887,6 @@ window.addEventListener('kptu:view-prefs-rejected', e => {
   if (window.KPTURouter?.current === 'photos') { if (tab === 'folders') renderFolders(); else render(); }
 });
 // 폰 사진 접근이 바뀌면(처음 허용·설정에서 바꿈) 목록을 새로.
-let entering = false;
 phone.onChange(() => {
   pFolders = null; pFor = null; pItems = [];
   if (entering || window.KPTURouter?.current !== 'photos') return; sourcesChanged();
@@ -4911,7 +4921,7 @@ window.addEventListener('kptu:session-changed', () => {
   if (owner === ownerScope(rt)) return;
   owner = ownerScope(rt);
   closePhotoStrip({fromBack:true, restore:false});
-  batch = null; found = null; foundBar = []; wordSig = ''; wordRun++; clearTimeout(wordTimer); wordBusy = false; resetList(); syncAt = 0; od = {...OD_NONE}; odReady = false; odFault = false; odMessage = ''; tab = 'all'; filter = 'all'; colsSaved = null; prefsRead = false; sort = DEFAULT_SORT; burst = true; paintSortButton(); calCursor = null;
+  batch = null; found = null; foundBar = []; wordSig = ''; contentSig = ''; wordRun++; clearTimeout(wordTimer); wordBusy = false; resetList(); syncAt = 0; od = {...OD_NONE}; odReady = false; odFault = false; odMessage = ''; tab = 'all'; filter = 'all'; colsSaved = null; prefsRead = false; sort = DEFAULT_SORT; burst = true; paintSortButton(); calCursor = null;
   trash = null; calData.clear(); starSet.clear(); starDay.clear(); starsReady = null; shareReady = null; settings.drop(); sources = parseSources(null); phStarItems = null;
   kept = null; keptLoading = null; pFolders = null; pFoldersFailed = ''; pAt = null; pFor = null; pItems = []; phoneOff = new Set(); pNewMem = null; manageAsked = false;
   descById.clear(); descAsked.clear();
