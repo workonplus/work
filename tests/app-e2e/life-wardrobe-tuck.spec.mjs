@@ -13,10 +13,10 @@ const PICTURES = { [BODY]: tall(INK.skin, [41, 6, 18, 20], [45, 26, 10, 6], [30,
 const cloth = (id, title, f, n) => note(id, title, U(f), { created_at: '2026-01-01T00:00:00Z', metadata: { folder_id: U(f), wardrobe: { sheet: { code: `A-0${n}`, last: {}, pic: file('flat', n), wear: file('wear', n), body: BODY } } } });
 const CLOTHES = () => [cloth(KNIT, '가상 니트', 2, 1), cloth(SHIRT, '가상 셔츠', 2, 2), cloth(PANTS, '가상 바지', 3, 3), cloth(COAT, '가상 점퍼', 6, 4)];
 const line = (id, layer) => ({ note_id: id, layer, order: 0, dx: 0, dy: 0, hidden: false, tuck: false }), ALL = [line(PANTS, 'bottom'), line(SHIRT, 'top_in'), line(KNIT, 'top_out'), line(COAT, 'outer')], ONLY = [line(PANTS, 'bottom'), line(SHIRT, 'top_in')];
-const view = page => page.locator('#wardrobeView'), detail = page => view(page).locator('[data-lw-detail]'), home = page => view(page).locator('[data-lo-home]'), card = page => view(page).locator(`[data-lw-card="${LOOK}"] .lo-flat`), board = page => detail(page).locator('.lo-board .lo-flat'), today = page => home(page).locator('.lo-look.is-on .lo-flat'), chip = box => box.locator('[data-lo-tuck]'), worn = box => box.locator('[data-lo-worn]'), pick = (box, slot, id = '') => box.locator(`[data-lo-slot="${slot}"] [data-lo-pick="${id}"]`);
-async function open(page, width, height, { outfit = ALL, lay = null, before = null } = {}) {
+const view = page => page.locator('#wardrobeView'), detail = page => view(page).locator('[data-lw-detail]'), home = page => view(page).locator('[data-lo-home]'), card = page => view(page).locator(`[data-lw-card="${LOOK}"] .lo-flat`), board = page => detail(page).locator('.lo-board .lo-flat'), today = page => home(page).locator('.lo-look.is-on .lo-flat'), chip = box => box.locator('[data-lo-tuck]'), worn = box => box.locator('[data-lo-worn]'), spread = box => box.locator('[data-lo-spread]'), pick = (box, slot, id = '') => box.locator(`[data-lo-slot="${slot}"] [data-lo-pick="${id}"]`);
+async function open(page, width, height, { outfit = ALL, lay = null, before = null, clothes = CLOTHES(), more = [] } = {}) {
   await page.setViewportSize({ width, height }); const errors = []; page.on('pageerror', e => errors.push(e.message));
-  const look = note(LOOK, '가을 출근', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit, ...(lay ? { lay } : {}) } } }), srv = wardrobeServer(page, { folders: [...closet(), folder(6, '겉옷', U(1))], notes: [...CLOTHES(), look], pictures: PICTURES });
+  const look = note(LOOK, '가을 출근', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit, ...(lay ? { lay } : {}) } } }), srv = wardrobeServer(page, { folders: [...closet(), folder(6, '겉옷', U(1)), ...more], notes: [...clothes, look], pictures: PICTURES });
   await openHome(page, { menuLayout: null, query: '?view=wardrobe&outfit=all', beforeLoad: async () => { await srv.install(); await before?.(); } }); return { ...srv, errors };
 }
 const is = (el, way) => expect(el).toHaveAttribute('data-look', way), openLook = async page => { await view(page).locator(`[data-lw-open="${LOOK}"]`).click(); await is(board(page), 'worn'); };
@@ -63,14 +63,22 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
 test('니트 밑의 셔츠를 넣으면 니트 아래로 안 나오고 깃은 그대로. 단추는 셔츠와 하의를 입은 모습으로 볼 때만', async ({ page }) => {
   const { errors } = await open(page, 412, 860), D = detail(page); await openLook(page); await pick(D, 'outer').click(); await sees(board(page), [[[50, 80], 'blue', '셔츠 밑단'], [[50, 29], 'blue', '깃'], [[34, 60], 'red', '소매'], [[36, 60], 'none', '틈'], [[50, 60], 'red', '니트']]);
   await chip(D).click(); await sees(board(page), [[[50, 80], 'tan', '바지'], [[50, 29], 'blue', '깃'], [[50, 60], 'red', '니트'], [[50, 75], 'red', '니트 밑단은 바지 위']]);
-  await worn(D).click(); await is(board(page), 'flat'); await expect(chip(D)).toBeHidden(); await worn(D).click(); await is(board(page), 'worn'); await expect(chip(D)).toBeVisible(); await pick(D, 'inner').click(); await expect(chip(D)).toBeHidden(); await sees(board(page), [[[50, 75], 'red', '니트는 빼 입기']]); expect(errors).toEqual([]);
+  await spread(D).click(); await is(board(page), 'flat'); await expect(chip(D)).toBeHidden(); await worn(D).click(); await is(board(page), 'worn'); await expect(chip(D)).toBeVisible(); await pick(D, 'inner').click(); await expect(chip(D)).toBeHidden(); await sees(board(page), [[[50, 75], 'red', '니트는 빼 입기']]); expect(errors).toEqual([]);
 });
 test('펼친 그림은 그대로: 넣어 입기를 켜도 놓인 자리가 같고, 자리를 다시 놓아도 넣어 입기가 남는다', async ({ page }) => {
-  const srv = await open(page, 1280, 900, { lay: { seed: 7, at: { [SHIRT]: [30, 40, 12], [PANTS]: [66, 70, -8] }, z: [PANTS, SHIRT] }, outfit: ONLY }), D = detail(page); await openLook(page); await worn(D).click(); await is(board(page), 'flat'); const was = await laidIn(board(page));
-  await worn(D).click(); await chip(D).click(); await sees(board(page), INSIDE); await worn(D).click(); await is(board(page), 'flat'); expect(await laidIn(board(page))).toEqual(was); await expect.poll(() => srv.row(LOOK).metadata.wardrobe.lay).toEqual({ seed: 7, at: { [SHIRT]: [30, 40, 12], [PANTS]: [66, 70, -8] }, z: [PANTS, SHIRT], tuck: true });
+  const srv = await open(page, 1280, 900, { lay: { seed: 7, at: { [SHIRT]: [30, 40, 12], [PANTS]: [66, 70, -8] }, z: [PANTS, SHIRT] }, outfit: ONLY }), D = detail(page); await openLook(page); await spread(D).click(); await is(board(page), 'flat'); const was = await laidIn(board(page));
+  await worn(D).click(); await chip(D).click(); await sees(board(page), INSIDE); await spread(D).click(); await is(board(page), 'flat'); expect(await laidIn(board(page))).toEqual(was); await expect.poll(() => srv.row(LOOK).metadata.wardrobe.lay).toEqual({ seed: 7, at: { [SHIRT]: [30, 40, 12], [PANTS]: [66, 70, -8] }, z: [PANTS, SHIRT], tuck: true });
   await D.locator('[data-lo-again]').click(); await expect.poll(() => srv.row(LOOK).metadata.wardrobe.lay.at).toBe(undefined); expect(srv.row(LOOK).metadata.wardrobe.lay.tuck).toBe(true); await worn(D).click(); await sees(board(page), INSIDE); expect(srv.errors).toEqual([]);
 });
 test('깜박임 없음: 안 자른 그림이 먼저 보이지 않는다(그림이 늦게 와도, 옷을 바꿔도)', async ({ page }) => {
   const { errors } = await open(page, 412, 860, { before: () => page.addInitScript(() => { window.raw = 0; window.seen = 0; new MutationObserver(() => { for (const on of document.querySelectorAll('.lo-on')) { const g = [...on.querySelectorAll('.lo-g')]; if (g.length === 4) { window.seen++; if (g.slice(1, 3).some(x => !x.querySelector('canvas'))) window.raw++; } } }).observe(document, { childList: true, subtree: true }); }) });
   await is(card(page), 'worn'); await openLook(page); await pick(detail(page), 'inner').click(); await pick(detail(page), 'inner', SHIRT).click(); await sees(board(page), COVERED); expect(await page.evaluate(() => [window.seen > 0, window.raw])).toEqual([true, 0]); expect(errors).toEqual([]);
+});
+
+test('이름에 셔츠가 없어도 종류가 셔츠면 [넣어 입기]가 나오고, 오늘 코디 이름 앞 아이콘이 종류마다 다르다', async ({ page }) => {
+  const { errors } = await open(page, 412, 860, { more: [folder(7, '셔츠', U(1))], clothes: [...CLOTHES().filter(n => n.id !== SHIRT), cloth(SHIRT, '가상 흰옷', 7, 2)] }); await is(today(page), 'worn');
+  const names = home(page).locator('.lo-look.is-on .lo-look-name > span'); await expect(names).toHaveCount(4);
+  const icons = await names.evaluateAll(els => els.map(e => [e.querySelector('svg.lo-kind path').getAttribute('d'), e.querySelector('svg').getBoundingClientRect().width > 10]));
+  expect(new Set(icons.map(x => x[0])).size).toBe(4); expect(icons.every(x => x[1])).toBe(true);
+  await openLook(page); await expect(chip(detail(page))).toBeVisible(); expect(errors).toEqual([]);
 });

@@ -169,8 +169,8 @@
 .lo-look-txt{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); }
 /* 옷 이름 모두: 이름마다 반 줄까지라 두 줄에 네 벌이 늘 들어간다(높이 고정 — 옷을 바꿔도 아래가 안 움직임). */
 .lo-look-name{ display:flex; flex-wrap:wrap; align-content:flex-start; box-sizing:content-box; height:2.6em; padding-top:var(--ds-chip-row-gap); overflow:hidden; color:var(--kptu-ink); font-size:var(--ds-text-meta); line-height:1.3; }
-.lo-look-name > span{ display:flex; box-sizing:border-box; max-width:50%; padding-right:.35em; }
-.lo-look-name > span:not(:last-child)::after{ content:'·'; padding-left:.35em; color:var(--kptu-muted); }
+.lo-look-name > span{ display:flex; align-items:center; box-sizing:border-box; max-width:50%; padding-right:.7em; }
+.lo-kind{ flex:none; width:1.25em; height:1.25em; margin-right:.25em; fill:none; stroke:var(--kptu-muted); stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round; } /* 옷 이름 앞 종류 아이콘(요청 4868번) — 점 대신 아이콘이 옷을 가른다 */
 .lo-why{ flex:1 1 0; min-width:0; display:block; overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.3; white-space:nowrap; text-overflow:ellipsis; }
 #appView .lo-home :is(.lo-look-txt,.lo-swap-head) button.row-act{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 #appView .lo-home .lo-look-txt button.row-act[aria-pressed="true"]{ color:var(--kptu-primary-text); }
@@ -188,14 +188,13 @@
 .lo-dots i.is-on{ background:var(--kptu-primary); opacity:1; }
 @media (min-width:600px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-flat{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } .has-worn .lo-look-pic .lo-flat{ aspect-ratio:2/3; } }
 .lo-swap-head{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); font-size:var(--ds-text-row); }
-.lo-swap-head b{ font-weight:var(--ds-weight-medium); }
-.lo-swap-head [data-lo-worn]{ margin-left:var(--ds-gap-bar); }
+.lo-views{ flex:none; }
 .lo-swap-alt{ flex:1; display:grid; align-items:center; } /* [넣어 입기](입은 모습)와 [다시 놓기](펼친 그림)는 함께 보이지 않아 한 칸을 같이 쓴다 */
 .lo-swap-alt > *{ grid-area:1/1; justify-self:end; }
 .lo-swap-alt > [data-lo-tuck]{ justify-self:start; margin-left:var(--ds-gap-bar); }
 #appView .lw [data-lo-worn][aria-disabled="true"]{ color:var(--kptu-faint); }
 .lo-swap-sec{ display:flex; align-items:center; gap:var(--ds-gap-bar); min-height:var(--ds-chip-row-height); }
-#appView .lw :is([data-lo-worn],[data-lo-tuck],[data-lo-again])[data-off]{ visibility:hidden; }
+#appView .lw :is([data-lo-views],[data-lo-tuck],[data-lo-again])[data-off]{ visibility:hidden; }
 .lo-slots{ position:relative; }
 .lo-slot{ min-width:0; padding-top:var(--ds-chip-row-gap); border-top:var(--ds-line-width) solid var(--ds-line); }
 .lo-slot-head{ display:flex; align-items:baseline; gap:var(--ds-chip-row-gap); min-width:0; }
