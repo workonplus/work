@@ -5,7 +5,7 @@ begin;
 --  1) public.app_plant_asks(새): 줄 하나 = (식물 노트, 원드라이브 사진) 물음 하나. score 0~1(클수록 확실), state ask(물음)·yes(맞음)·no(아님).
 --     기본 키(note_id, item_key)라 같은 물음은 하나다 — 다시 넣을 때 on conflict do nothing이면 '아님'이라고 한 사진은 그대로 '아님'(다시 묻지 않음).
 --     노트를 완전히 지우면 함께 사라진다(휴지통에 있는 동안은 그대로).
--- 권한: 새 표 1개만. authenticated: 작업공간 주인만(정책 둘: 읽기·고치기) 읽기와 state 한 칸 고치기. 넣기·지우기 없음(화면이 물음을 만들지 못함).
+-- 권한: 새 표 1개만. authenticated: 작업공간 주인만(정책 둘: 읽기·고치기, 주인 확인은 질의마다 한 번 — 20261219060000_rls_owner_once의 함수) 읽기와 state 한 칸 고치기. 넣기·지우기 없음(화면이 물음을 만들지 못함).
 --   anon·PUBLIC·service_role: 없음. 공유(app_collab_*)로 열리지 않는다.
 -- 안 하는 것: 함수·트리거·기존 표·기존 자료 변경. 사진 이름·식물 이름은 이 표에 없다.
 -- 짝 파일: docs/20261220130000_plant_asks.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
@@ -18,7 +18,7 @@ begin
      or to_regclass('public.app_workspaces') is null
      or to_regclass('public.app_notes') is null
      or to_regclass('public.app_plant_asks') is not null
-     or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_is_workspace_owner(uuid)') and prosecdef) then
+     or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_my_owner_workspaces()') and prosecdef) then
     raise exception 'PLANT_ASKS_PREREQUISITE_CHANGED; stop';
   end if;
 end
@@ -44,10 +44,10 @@ grant select on table public.app_plant_asks to authenticated;
 grant update (state) on table public.app_plant_asks to authenticated;
 
 create policy plant_asks_owner_read on public.app_plant_asks for select to authenticated
-  using (private.app_is_workspace_owner(workspace_id));
+  using (workspace_id = any (array(select private.app_my_owner_workspaces())));
 create policy plant_asks_owner_answer on public.app_plant_asks for update to authenticated
-  using (private.app_is_workspace_owner(workspace_id))
-  with check (private.app_is_workspace_owner(workspace_id));
+  using (workspace_id = any (array(select private.app_my_owner_workspaces())))
+  with check (workspace_id = any (array(select private.app_my_owner_workspaces())));
 
 do $$
 declare t regclass := 'public.app_plant_asks'::regclass;

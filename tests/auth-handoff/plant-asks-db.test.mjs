@@ -34,6 +34,9 @@ test('plant asks db: plan, dry-run, apply, owner answers only, SQL insert, rollb
  try{
   await cluster.initialise();await cluster.start();pool=trackPool(new pg.Pool({host:'127.0.0.1',port,user:'postgres',password,database:'postgres',ssl:false}));
   await pool.query(fixture);await pool.query(prerequisites);
+  await pool.query(`create function private.app_my_owner_workspaces() returns setof uuid language sql stable security definer set search_path='' as $$
+    select wm.workspace_id from public.app_workspace_members wm where wm.user_id=(select auth.uid()) and wm.role='owner' $$;
+   revoke all on function private.app_my_owner_workspaces() from public; grant execute on function private.app_my_owner_workspaces() to authenticated;`);
   await pool.query(`create table public.app_notes(id uuid primary key, workspace_id uuid not null references public.app_workspaces(id), title text, deleted_at timestamptz);
    insert into public.app_notes values ('${N_A}','${WS_A}','가상 식물'), ('${N_B}','${WS_B}','남의 노트');`);
   const migration=await read('supabase/migrations/'+stem+'.sql');
