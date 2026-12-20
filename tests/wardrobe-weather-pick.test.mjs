@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {LOOKS, SHARED_MAX, pickLooks, planFor, seasonOf} from '../app/wardrobe-weather-pick.mjs';
-import {FLAT, entry, flatPlaces, sameLook, setSlot, shownSlots} from '../app/wardrobe-outfit-model.mjs';
+import {entry, sameLook, setSlot, shownSlots} from '../app/wardrobe-outfit-model.mjs';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, TODAY = '2026-12-19';
 const c = (n, name, shape, x = {}) => ({id: U(n), name, shape, seasons: [], color: '', thick: '', text: '', broken: false, favorite: false, worn: [], ...x});
@@ -56,13 +56,4 @@ test('옷 자리 바꾸기: 한 자리만 바뀌고, 상의 두 자리 사이로
   const moved = setSlot(rows, 'top', U(13)); assert.deepEqual([at(moved).top, at(moved).inner], [[U(13)], []]); assert.equal(setSlot(alone, 'inner', U(11)), alone);
   const hid = rows.map(r => r.layer === 'outer' ? {...r, hidden: true} : r); assert.deepEqual(at(hid).outer, []); assert.deepEqual(at(setSlot(hid, 'outer', U(1))).outer, [U(1)]);
   const bag = setSlot(rows, 'acc', U(41)); assert.deepEqual(at(bag).acc, [U(41)]); assert.ok(sameLook(setSlot(bag, 'acc', U(41)), rows)); assert.ok(!sameLook(bag, rows)); assert.ok(sameLook(hid, setSlot(rows, 'outer', null)));
-});
-test('펼친 코디: 그림 여백이 달라도 옷이 같은 크기로, 겉옷 왼쪽 위·상의 오른쪽 위(셔츠가 뒤)·하의 오른쪽 아래·신발 왼쪽 아래, 칸 밖으로 안 나감', () => {
-  const full = {x: 0, y: 0, w: 1, h: 1, ratio: 1}, small = {x: .25, y: .25, w: .5, h: .5, ratio: 1}, box = {outer: {...full, ratio: .8}, top: full, inner: full, bottom: {...full, ratio: .5}, shoes: {...full, ratio: 2}, acc: full};
-  const put = slots => { const boxes = slots.map((slot, i) => ({id: `${slot}${i}`, slot, box: box[slot]})); return flatPlaces(boxes).map(p => ({...p, slot: p.id.replace(/\d/, '')})); }, mid = p => [p.left + p.width / 2, p.top + p.height / 2];
-  for (const slots of [['outer', 'top', 'inner', 'bottom', 'shoes'], ['top', 'inner', 'bottom', 'shoes'], ['top', 'bottom', 'shoes'], ['outer', 'outer', 'top', 'bottom', 'shoes', 'acc', 'acc', 'acc', 'acc']]) for (const p of put(slots)) { assert.ok(p.left >= 0 && p.top >= 0 && p.left + p.width <= FLAT + .01 && p.top + p.height <= FLAT + .01, `${slots} ${p.id}`); }
-  const all = put(['outer', 'top', 'inner', 'bottom', 'shoes']), at = slot => mid(all.find(p => p.slot === slot)), half = FLAT / 2;
-  assert.ok(at('outer')[0] < half && at('outer')[1] < half && at('top')[0] > half && at('top')[1] < half && at('bottom')[0] > half && at('bottom')[1] > half && at('shoes')[0] < half && at('shoes')[1] > half);
-  assert.ok(all.findIndex(p => p.slot === 'inner') < all.findIndex(p => p.slot === 'top')); assert.ok(all.find(p => p.slot === 'inner').top < all.find(p => p.slot === 'top').top);
-  const [a] = flatPlaces([{id: 'a', slot: 'top', box: full}]), [b] = flatPlaces([{id: 'b', slot: 'top', box: small}]); assert.ok(Math.abs(b.width / 2 - a.width) < .01); assert.ok(Math.abs(b.left + b.width * .25 - a.left) < .01);
 });

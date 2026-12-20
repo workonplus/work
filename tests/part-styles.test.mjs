@@ -120,7 +120,7 @@ const KNOWN = {
     'life-plants-record.js': {routes: ['plants'], why: '식물 기록 쓰는 판 — life-plants.js가 식물 화면에서만 엶(요청 4187)'},
     'note-video.js': {routes: ['plants'], why: '식물 기록의 영상 칸 — 식물 화면에서만 그림(요청 4187)'},
     'life-plants.js': {routes: ['plants']}, 'life-plant-asks.js': {routes: ['plants']}, 'life-wardrobe.js': {routes: ['wardrobe']}, 'life-wardrobe-flat.js': {routes: ['wardrobe']},
-    'life-wardrobe-outfit.js': {routes: ['wardrobe']}, 'life-wardrobe-sheet.js': {routes: ['wardrobe']},
+    'life-wardrobe-outfit.js': {routes: ['wardrobe']}, 'life-wardrobe-sheet.js': {routes: ['wardrobe']}, 'life-wardrobe-hand.js': {routes: ['wardrobe']}, 'life-wardrobe-tip.js': {routes: ['wardrobe']},
   },
   'diary.css': {
     'diary-context.js': {routes: ['diary']}, 'diary-list.js': {routes: ['diary']}, 'od-settings.js': {routes: ['diary', 'photos']},
