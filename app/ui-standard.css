@@ -2212,6 +2212,11 @@ button.ds-chip[data-dot-toggle][aria-pressed="false"] > .ui-color-dot{ backgroun
 [data-rh-head]{ position:sticky; top:var(--rh-top,var(--kptu-stick-top,0px)); z-index:3; background:var(--kptu-bg); transition:opacity .15s ease, visibility 0s linear 0s; }
 [data-rh-bar]{ position:sticky; top:calc(var(--rh-top,var(--kptu-stick-top,0px)) + var(--rh-head-h,0px)); z-index:3; transition:opacity .15s ease, visibility 0s linear 0s; }
 [data-rh-stuck] > [data-rh-head]{ box-shadow:0 var(--ds-line-width,.5px) 0 var(--ds-line,var(--kptu-border)); }
+/* RH5(2026-12-20 사용자 요청 "너무 길어, 영문 제목은 안 보여줘도 돼"): 위로 밀어 다시 나온 글 머리는 제목 한 줄, 원제 없음. 맨 위 제자리는 그대로.
+   줄어든 만큼(--rh-save)을 아래 여백으로 남겨 글이 움직이지 않는다. 켜고 끄는 곳은 read-head-reveal.js 하나. */
+[data-rh-small] > .rh-head{ margin-bottom:var(--rh-save,0px); }
+[data-rh-small] > .rh-head [data-rh-full]{ display:none; }
+[data-rh-small] > .rh-head .ds-doc-title{ overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 [data-rh-off] > [data-rh-head]:not(:has(:is(a,button,input,select,textarea):focus-visible)):not(:has([aria-expanded="true"])),
 [data-rh-off] [data-rh-bar]:not(:has(:is(a,button,input,select,textarea):focus-visible)):not(:has([aria-expanded="true"])){ opacity:0; visibility:hidden; pointer-events:none; transition:opacity .15s ease, visibility 0s linear .15s; }
 @media (prefers-reduced-motion:reduce){
