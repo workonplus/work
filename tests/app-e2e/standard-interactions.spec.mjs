@@ -17,6 +17,7 @@ import { checkSplit } from './helpers/split-check.mjs';
 import { screenFindLocator } from './helpers/screen-find.mjs';
 import { noteTrash } from './helpers/note-trash.mjs';
 import { plantsServer } from './helpers/plants-server.mjs'; // LIFE-L3: 생활 칸
+import { photoPlant, cell, viewer, sheet, openPickFromViewer } from './helpers/photo-plant-server.mjs'; // PLANTPICK: 사진 [식물에 넣기] 판
 import { wardrobeServer } from './helpers/wardrobe-server.mjs';
 import { readFileSync } from 'node:fs';
 import { visibleText } from './helpers/visible-text.mjs';
@@ -148,6 +149,19 @@ for (const [name, open] of LIFE_SCREENS) for (const width of [344, 412, 1280]) t
   const { errors } = await open(page, width);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(1);
+  expect(errors).toEqual([]);
+});
+
+// PLANTPICK(요청 #4187): 사진 크게 보기 위의 고르는 판 — Z3(폴드 접힘 344 포함), C8(바깥 누르기·Esc·뒤로가기 = 그 판만 닫힘, 아래 크게 보기는 그대로).
+for (const width of [344, 412, 1280]) test(`Z3·C8 사진 › 식물에 넣기 판 ${width}: 가로로 넘치지 않고, 바깥·Esc·뒤로가기는 판만 닫는다`, async ({ page }) => {
+  const { errors } = await photoPlant(page, { width, height: 860 });
+  await cell(page, 'O1').click();
+  for (const close of [() => page.mouse.click(5, 5), () => page.keyboard.press('Escape'), () => page.goBack()]) {
+    await openPickFromViewer(page);
+    const box = await sheet(page).evaluate(el => [document.documentElement.scrollWidth - document.documentElement.clientWidth, el.scrollWidth - el.clientWidth]);
+    expect(Math.max(...box)).toBeLessThanOrEqual(1);
+    await close(); await expect(sheet(page)).toHaveCount(0); await expect(viewer(page)).toBeVisible();
+  }
   expect(errors).toEqual([]);
 });
 

@@ -24,6 +24,7 @@ const exempt=[
  ['#appView :is(#diaryView,#photosView) .diary-od-modal','팝업 창'],['.diary-lv-menu','메뉴'],
  ['.modal.ed-window','쓰기 창: 자판 위에서 끝남(--kptu-keyboard-inset), 아래 버튼 줄은 ed-window.css가 숨김'],
  ['.ed-window-edge','넓은 화면(761px~)에서만 보이는 쓰기 창 뒤 바탕색 덮개(창과 따로인 요소, 입력 칸 없음, 누름 안 받음, 창과 함께 닫힘). 폰은 창에 data-ed-nav가 없어 hidden(V90-EW1·V91-EW2)'],
+ ['.note-memo-sheet .memo-th-write','노트 [메모] 판 안의 쓰는 칸 자신(판이 자판 위에서 끝남, NMR1)'],
  ['.feed-menu','메뉴'],['.orgbiz-view-menu','메뉴(PC 큰 탭 안 보기 메뉴, ORG-탭안보기메뉴 — 누를 때만 열림)'],['.gs-row-menu','메뉴'],['.gt-task-menu','메뉴'],['.report-add-menu','메뉴(자료 + 두 갈래, S67-39)'],
  ['#appView #hwpView .hwp-lab[data-focus]','전체 화면 편집'],['.hwp-bar-panel','메뉴'],
  [':is(.lu-more-panel,.lu-folder-menu)','메뉴'],['.le-menu','메뉴(목록 고치기 줄 ⋯, S51-28)'],['.lu-drop-overlay','끌어 놓기 표시'],['.lu-move-picker','고르기 시트'],
