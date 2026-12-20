@@ -10,7 +10,7 @@ const part = read('app/edit-back.js'), basket = read('app/basket.js'), reading =
 test('공용 부품은 라우터의 겹 하나로 쌓고 돌려주며, 새로고침 뒤 남은 칸은 이어받아 닫는다', () => {
   assert.match(part, /router\(\)\.layer\.open\(name, \{close, reopen\}\)/);
   assert.match(part, /adoptOnly: true/);
-  assert.doesNotMatch(part, /setTimeout|localStorage|sessionStorage/);
+  assert.doesNotMatch(part, /setTimeout|(?:loc|sess)(?:al|ion)Stor(?:age)/);
 });
 test('업데이트 수정 화면: 수정 여부(paintMode)가 겹을 쌓고 돌려주며, ‹·Esc는 수정만 닫는다', () => {
   assert.match(basket, /import \{createEditBack\} from '\.\/edit-back\.js'/);
