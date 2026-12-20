@@ -4,6 +4,7 @@ import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { screenFind } from './helpers/screen-find.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { routeManyNotes, manyNotes, FID, NID } from './helpers/note-many-server.mjs';
+import { noteMenuAction } from './helpers/note-menu.mjs';
 
 // NFT1(요청 4855번 2): 노트가 많아도 [폴더] 나무는 폴더 목록 + 글 없는 가벼운 노트 줄만으로 최종 모양으로 바로 뜨고, 글은 뒤에서 채운다.
 // 글이 아직 안 왔을 때도 찾기·열기·메뉴·옮기기·보기 바꾸기가 틀리지 않는다('없음'을 성급히 보이지 않고, 저장은 온 줄을 잃지 않음). 글·이름은 지어낸 것.
@@ -180,5 +181,95 @@ test('계정이 바뀐 뒤 늦게 온 앞 계정 글·목록은 버린다', asyn
   const before = await page.evaluate(() => document.querySelector('[data-note-list]').textContent);
   release(); await page.waitForTimeout(600);
   expect(await page.evaluate(() => document.querySelector('[data-note-list]').textContent)).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+// 글을 잃는 길 막기(요청 4855번 검토): 들고 있는 글의 판은 updated_at과 따로 다니고, 글을 읽거나 쓰는 길은 '같은 판 글이 있는 줄'만 쓴다.
+const readText = page => page.locator('[data-basket-read-text]');
+const editField = page => page.locator('[data-note-detail] [data-note-body-field] .ProseMirror');
+const ELSEWHERE = '다른 기기에서 고친 글';
+async function allBodies(page, srv, count = 420) {
+  await expect.poll(() => srv.reads.filter(wantsBody).reduce((n, r) => n + (r.ids?.size || 0), 0)).toBeGreaterThanOrEqual(count);
+  await expect(page.locator('[data-nx-title-wait]')).toHaveCount(0);
+  await page.waitForTimeout(300);
+}
+// 수정을 열 수 있으면 글을 덧붙여 저장해 본다(고치기 전에는 옛 글·빈 글로 열려 저장이 다른 글을 덮었다).
+async function trySave(page, extra) {
+  await noteMenuAction(page, 'data-note-edit', { width: 412 }).catch(() => {}); // 글을 못 받으면 메뉴가 열리지 않는다
+  const opened = await editField(page).waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false);
+  if (!opened) return false;
+  await editField(page).click(); await page.keyboard.press('Control+End'); await page.keyboard.type(extra);
+  await page.locator('[data-note-detail] [data-note-save]').click();
+  await page.waitForTimeout(600);
+  return true;
+}
+const changeElsewhere = (srv, id) => Object.assign(srv.noteRows.find(x => x.id === id), { title: '다른 기기 제목', raw_text: ELSEWHERE, doc: null, updated_at: '2026-10-06T00:30:00.000+00:00' });
+
+test('다른 기기가 고친 노트를 여기서 고정한 뒤 다시 열면 새 글이고, 저장해도 그 글을 덮지 않는다', async ({ page }) => {
+  const { srv, errors } = await boot(page, { held: false, open: [FID(6)] });
+  const id = NID(6); await expect(row(page, id)).toBeVisible({ timeout: 15000 });
+  await allBodies(page, srv);
+  changeElsewhere(srv, id);
+  await page.locator(`[data-nx-note="${id}"]:visible`).first().evaluate(el => { const b = el.querySelector('[data-note-row-more]'); if (b) b.click(); else el.querySelector('[data-note-row]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 300 })); });
+  await page.locator('#noteDocMenu').getByRole('button', { name: '고정', exact: true }).click();
+  await expect.poll(() => srv.noteRows.find(n => n.id === id).metadata.pinned_at || '').not.toBe('');
+  await page.waitForTimeout(300);
+  await row(page, id).click();
+  await expect(readText(page)).toContainText(ELSEWHERE, { timeout: 8000 });
+  await expect(readText(page)).not.toContainText('6번째 줄');
+  await trySave(page, ' 덧붙임');
+  expect(srv.noteRows.find(n => n.id === id).raw_text).toContain(ELSEWHERE);
+  expect(errors).toEqual([]);
+});
+
+for (const how of ['edit', 'record']) {
+  test(`다시 읽는 사이 연 노트의 글을 못 받으면 빈 글로 고치지 않고 [다시 시도]로 받는다 (${how})`, async ({ page }) => {
+    const data = manyNotes({ notes: 420, folders: 40, tops: 12, lines: 6 }), id = NID(6);
+    if (how === 'record') Object.assign(data.noteRows.find(n => n.id === id), { record_kind: 'org' });
+    const { srv, errors } = await boot(page, { held: false, open: [FID(6)], data });
+    await expect(row(page, id)).toBeVisible({ timeout: 15000 });
+    await allBodies(page, srv);
+    changeElsewhere(srv, id);
+    const isList = r => r.path === 'notes' && !r.ids && !/(^|,)raw_text(,|$)/.test(r.select);
+    let releaseList; const listGate = new Promise(r => { releaseList = r; });
+    const lists = srv.reads.filter(isList).length;
+    srv.hold = r => (isList(r) ? listGate : undefined);
+    await page.evaluate(() => window.KPTURouter.go('home')); await page.waitForTimeout(200);
+    await chooseBasketKind(page, 'note');
+    await expect.poll(() => srv.reads.filter(isList).length).toBeGreaterThan(lists);
+    await row(page, id).click();
+    await expect(readText(page)).toContainText('6번째 줄');
+    srv.fail = wantsBody; srv.hold = null; releaseList();
+    await page.waitForTimeout(1000);
+    await expect(readText(page)).not.toContainText('본문이 없는');
+    if (how === 'edit') await trySave(page, '새로 친 글');
+    else {
+      await page.locator('[data-note-detail] [data-note-add-record]').click();
+      if (await editField(page).waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) { await page.keyboard.type('새로 친 기록'); await page.locator('[data-note-detail] [data-note-save]').click(); await page.waitForTimeout(600); }
+    }
+    expect(srv.noteRows.find(n => n.id === id).raw_text, '친 글만 남지 않음').toContain(ELSEWHERE);
+    await expect(page.locator('[data-note-detail] [data-note-body-retry]')).toBeVisible();
+    srv.fail = null; await page.locator('[data-note-detail] [data-note-body-retry]').click();
+    await expect(readText(page)).toContainText(ELSEWHERE);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("글이 덜 온 동안 '[['  목록에 제목 모르는 노트를 '노트'로 넣지 않는다", async ({ page }) => {
+  const { srv, release, errors } = await boot(page, { open: [FID(6)] });
+  const id = NID(6); await expect(row(page, id)).toBeVisible({ timeout: 15000 });
+  srv.pass = r => r.ids?.has(id) && r.ids.size < 20;
+  await row(page, id).click();
+  await expect(readText(page)).toContainText('6번째 줄', { timeout: 8000 });
+  await noteMenuAction(page, 'data-note-edit', { width: 412 });
+  await editField(page).click(); await page.keyboard.press('Control+End'); await page.keyboard.type(' [[');
+  const pick = page.locator('.ed-notelink');
+  await expect(pick).toBeVisible();
+  const names = await pick.locator('[data-ed-note-link]').allTextContents();
+  expect(names.length).toBeGreaterThan(0);
+  expect(names.filter(n => n === '노트' || n === '제목 없음')).toEqual([]);
+  release();
+  await page.keyboard.type('가상 노트 4 ');
+  await expect(pick.locator('[data-ed-note-link]').first()).toBeVisible(); // 글이 오면 제목이 글에서 나오는 노트도 든다
   expect(errors).toEqual([]);
 });

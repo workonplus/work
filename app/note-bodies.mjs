@@ -5,12 +5,25 @@
 // - 먼저 필요한 것(need — 지금 여는 노트·제목을 아직 모르는 줄)은 기다리는 차례와 상관없이 바로 묻고, 뒤 채우기(fill)는 LANES개씩, prefer로 준 것부터.
 // - 한 번 실패한 묶음은 한 번 더 묻고, 그래도 안 되면 남겨 둔다(need·fill을 다시 부르면 또 묻는다). 메모리만 쓴다.
 export const BODY_CHUNK = 100, BODY_LANES = 4, BODY_LANES_HURRY = 8;
-export const hasBody = note => !!note && Object.hasOwn(note, 'raw_text');
+// 글의 판(body_at): 들고 있는 글이 서버의 어느 판(updated_at) 글인지. updated_at과 따로 다닌다 — 고정·폴더 같은 메타 쓰기의 답은
+// 서버의 지금 updated_at만 주고 글은 주지 않으므로, 그 답으로 updated_at만 올리면 옛 글이 새 판인 척하게 된다(다른 기기가 고친 글을 덮어쓰던 길).
+// 판을 올리는 것은 글을 함께 받은 답(글 묶음·줄 전체·저장한 답)뿐이다. body_at이 없는 줄은 서버가 글과 판을 함께 준 줄이다.
+const hasRaw = note => !!note && Object.hasOwn(note, 'raw_text');
+export const bodyAt = note => (hasRaw(note) ? (Object.hasOwn(note, 'body_at') ? note.body_at : note.updated_at) : null);
+// 쓸 수 있는 글 = 글이 있고 그 판이 줄의 판과 같다. 글을 보이거나 고치는 길은 모두 이것으로 가린다.
+export const hasBody = note => hasRaw(note) && bodyAt(note) === note.updated_at;
+// 들고 있는 줄에 서버 답(또는 바꿀 칸)을 합치는 한 곳. 답에 글이 있으면 그 답의 판이 글의 판, 없으면 들고 있던 글의 판을 그대로 둔다.
+export function mergeNote(held, got) {
+  const out = {...held, ...got};
+  if (!hasRaw(out)) { delete out.body_at; return out; }
+  out.body_at = hasRaw(got) ? bodyAt({updated_at:held?.updated_at, ...got}) : bodyAt(held);
+  return out;
+}
 
-// 새로 읽은 가벼운 줄에, 앞서 받아 둔 같은 판의 글을 이어 붙인다(바뀌지 않은 노트 글은 다시 받지 않는다).
+// 새로 읽은 가벼운 줄에, 앞서 받아 둔 같은 판의 글을 이어 붙인다(바뀌지 않은 노트 글은 다시 받지 않는다). 견주는 것은 글의 판이다.
 export function carryBodies(fresh, before) {
-  const old = new Map((before || []).filter(hasBody).map(n => [n.id, n]));
-  for (const row of fresh) { const was = old.get(row.id); if (!hasBody(row) && was && was.updated_at === row.updated_at) { row.raw_text = was.raw_text; row.doc = was.doc ?? null; } }
+  const old = new Map((before || []).filter(hasRaw).map(n => [n.id, n]));
+  for (const row of fresh) { const was = old.get(row.id); if (!hasRaw(row) && was && bodyAt(was) === row.updated_at) { row.raw_text = was.raw_text; row.doc = was.doc ?? null; row.body_at = row.updated_at; } }
   return fresh;
 }
 
@@ -21,7 +34,7 @@ export function createNoteBodies({rowOf, readBodies, readRows, takeRow, owner = 
   const flights = new Map(), tried = new Set();
   function put(rows) {
     const here = [];
-    for (const b of rows || []) { const row = rowOf(b.id); if (row && !hasBody(row) && row.updated_at === b.updated_at) { row.raw_text = b.raw_text ?? ''; row.doc = b.doc ?? null; here.push(b.id); } }
+    for (const b of rows || []) { const row = rowOf(b.id); if (row && !hasBody(row) && row.updated_at === b.updated_at) { row.raw_text = b.raw_text ?? ''; row.doc = b.doc ?? null; row.body_at = b.updated_at; here.push(b.id); } }
     for (const id of here) missing.delete(id);
     return here;
   }
@@ -77,7 +90,8 @@ export function createNoteBodies({rowOf, readBodies, readRows, takeRow, owner = 
     // 지금 꼭 필요한 글: 받는 중이면 그 답을, 아니면 바로 묻는다. 모두 갖췄으면 true.
     // own: 지금 누른 노트 — 큰 묶음(100개)에 섞여 오는 중이어도 기다리지 않고 그것만 따로 묻는다.
     async need(ids, {own = false} = {}) {
-      const mine = run, want = [...new Set(ids)].filter(id => missing.has(id)), fresh = want.filter(id => !flights.has(id) || (own && !flights.get(id).own));
+      const mine = run, want = [...new Set(ids)].filter(id => missing.has(id) || (rowOf(id) && !hasBody(rowOf(id)))), fresh = want.filter(id => !flights.has(id) || (own && !flights.get(id).own));
+      for (const id of want) missing.add(id); // 판이 뒤처진 글(메타 쓰기가 판만 올림)도 다시 받을 것으로 센다
       const asked = new Set(want.filter(id => !fresh.includes(id)).map(id => flights.get(id)));
       for (let at = 0; at < fresh.length; at += BODY_CHUNK) asked.add(ask(fresh.slice(at, at + BODY_CHUNK), own));
       const results = await Promise.allSettled([...asked]);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createNoteBodies, carryBodies, hasBody, BODY_CHUNK } from '../app/note-bodies.mjs';
+import { createNoteBodies, carryBodies, hasBody, bodyAt, mergeNote, BODY_CHUNK } from '../app/note-bodies.mjs';
 // NFT1(요청 4855번): 노트 글 나중에 채우기 — 순서·판 규칙.
 const tick = () => new Promise(r => setTimeout(r, 2));
 function fixture(n, { version = () => 'v1', fail = () => false, full = null } = {}) {
@@ -49,4 +49,26 @@ test('reset 뒤 늦게 온 답은 버린다', async () => {
 test('carryBodies: 같은 판만 이어 쓴다', () => {
   const got = carryBodies([{ id: 'a', updated_at: '1' }, { id: 'b', updated_at: '2' }, { id: 'c', updated_at: '1' }], [{ id: 'a', updated_at: '1', raw_text: '', doc: null }, { id: 'b', updated_at: '1', raw_text: '옛 글' }]);
   assert.equal(got[0].raw_text, ''); assert.equal(hasBody(got[1]), false); assert.equal(hasBody(got[2]), false);
+});
+// 글을 잃는 길 막기(요청 4855번 검토): 글의 판(body_at)은 updated_at과 따로 — 메타 쓰기 답(글 없음)이 판만 올려도 옛 글이 새 판인 척하지 않는다.
+test('mergeNote: 글 없는 답은 판만 올리고 글의 판은 그대로 — 그 글은 쓸 수 없는 글', () => {
+  const held = { id: 'a', updated_at: 'v1', raw_text: '옛 글', doc: null, metadata: {} };
+  const after = mergeNote(held, { metadata: { pinned_at: 'x' }, updated_at: 'v2' });
+  assert.equal(after.updated_at, 'v2'); assert.equal(bodyAt(after), 'v1'); assert.equal(hasBody(after), false);
+  const same = mergeNote(held, { metadata: {}, updated_at: 'v1' }); assert.equal(hasBody(same), true);
+  const full = mergeNote(after, { updated_at: 'v3', raw_text: '새 글', doc: null }); assert.equal(hasBody(full), true); assert.equal(bodyAt(full), 'v3');
+  const light = mergeNote({ id: 'b', updated_at: 'v1' }, { updated_at: 'v2' }); assert.equal(Object.hasOwn(light, 'body_at'), false); assert.equal(bodyAt(light), null);
+});
+test('carryBodies: 판만 오른 옛 글은 새 판 줄로 넘기지 않는다', () => {
+  const before = [mergeNote({ id: 'a', updated_at: 'v1', raw_text: '옛 글', doc: null }, { updated_at: 'v2' })];
+  const got = carryBodies([{ id: 'a', updated_at: 'v2' }], before);
+  assert.equal(Object.hasOwn(got[0], 'raw_text'), false);
+  const kept = carryBodies([{ id: 'a', updated_at: 'v1' }], before); assert.equal(hasBody(kept[0]), true); assert.equal(kept[0].raw_text, '옛 글');
+});
+test('need: 판이 뒤처진 글(목록에서 다 받았다고 센 뒤)도 다시 받아 새 판 글로 바꾼다', async () => {
+  const f = fixture(2, { version: id => (id === 'n0' ? 'v2' : 'v1') }); f.bodies.fill(); while (!f.done.length) await tick();
+  const row = f.rows()[0]; Object.assign(row, mergeNote({ ...row, raw_text: '옛 글', doc: null, body_at: 'v1' }, { updated_at: 'v2' }));
+  assert.equal(hasBody(row), false);
+  assert.equal(await f.bodies.need(['n0']), true);
+  const now = f.rows()[0]; assert.equal(now.raw_text, '글 n0'); assert.equal(bodyAt(now), 'v2'); assert.ok(hasBody(now));
 });
