@@ -1,5 +1,6 @@
 -- SELECT only. Save before apply. pg_catalog와 migration 기록만 읽고 행 값은 읽지 않는다.
-select 'policy' as kind, p.tablename||'.'||p.policyname as name, p.permissive||' '||p.cmd||' '||array_to_string(p.roles, ',')||' using '||coalesce(p.qual, 'none')||' check '||coalesce(p.with_check, 'none') as definition
+-- 표가 많아 정책 조건은 지문(md5)만, 표 권한은 같은 값끼리 한 줄로 남긴다(응답 한도 64KB). 원래 조건 글자는 짝 rollback 파일에 그대로 있고, 그 파일이 같은 지문을 대조한다.
+select 'policy' as kind, p.tablename||'.'||p.policyname as name, p.permissive||' '||p.cmd||' '||array_to_string(p.roles, ',')||' using '||coalesce(md5(p.qual), 'none')||' check '||coalesce(md5(p.with_check), 'none') as definition
   from pg_policies p where p.schemaname = 'public' and p.tablename in ('app_ai_conversations','app_ai_cost_entries','app_ai_daily_usage','app_ai_external_usage','app_ai_feedback','app_ai_workspace_settings',
            'app_ask_answers','app_bargaining_case_files','app_bargaining_cases','app_bargaining_mandates','app_bargaining_ratifications','app_blog_boards',
            'app_blog_posts','app_blogs','app_body_measures','app_body_shapes','app_business_now','app_business_records',
@@ -23,7 +24,7 @@ select 'policy' as kind, p.tablename||'.'||p.policyname as name, p.permissive||'
            'app_tg_contacts','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback','app_todo_not_mine',
            'app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms','app_weekly_org_lines',
            'app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')
-union all select 'table ACL', c.relname::text, c.relrowsecurity::text||':'||c.relforcerowsecurity::text||':'||coalesce(c.relacl::text, 'none')
+union all select 'table ACL', string_agg(c.relname::text, ',' order by c.relname::text), c.relrowsecurity::text||':'||c.relforcerowsecurity::text||':'||coalesce(c.relacl::text, 'none')
   from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relname in ('app_ai_conversations','app_ai_cost_entries','app_ai_daily_usage','app_ai_external_usage','app_ai_feedback','app_ai_workspace_settings',
            'app_ask_answers','app_bargaining_case_files','app_bargaining_cases','app_bargaining_mandates','app_bargaining_ratifications','app_blog_boards',
            'app_blog_posts','app_blogs','app_body_measures','app_body_shapes','app_business_now','app_business_records',
@@ -47,6 +48,7 @@ union all select 'table ACL', c.relname::text, c.relrowsecurity::text||':'||c.re
            'app_tg_contacts','app_tg_send_items','app_tg_sends','app_todo_ask_rooms','app_todo_feedback','app_todo_not_mine',
            'app_todo_radar_state','app_todo_rules','app_waiting_items','app_weekly_exec_requests','app_weekly_forms','app_weekly_org_lines',
            'app_weekly_org_summaries','app_weekly_own_drafts','app_workspace_members','app_workspaces')
+  group by c.relrowsecurity::text||':'||c.relforcerowsecurity::text||':'||coalesce(c.relacl::text, 'none')
 union all select 'function', p.proname::text, md5(p.prosrc)||':'||p.prosecdef::text||':'||p.provolatile::text||':'||coalesce(array_to_string(p.proconfig, ','), 'none')||':'||coalesce(p.proacl::text, 'none')
   from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname in ('app_is_workspace_owner', 'app_workspace_has_feature', 'app_my_owner_workspaces', 'app_my_feature_workspaces')
 union all select 'history', version, name from supabase_migrations.schema_migrations where version = '20261220070100'
