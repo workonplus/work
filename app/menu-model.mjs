@@ -9,7 +9,7 @@
 
 // feature: 운영자 기능 키(서버 허용 표 app_operator_features, app_my_features 답). 이 키가 없는 계정은 메뉴 목록에서 뺀다(withFeatures, 숨김이 아니라 빼기 —
 //   데이터는 서버가 같은 표로 거절한다). MULTI-처음쓰는사람 ④, 설계 docs/design/new-user-start.md 2-1.
-// view: 라우터 화면 이름(없으면 note처럼 정리함 노트 쪽). group: 이 메뉴가 대표하는 화면들(일정 = 달력·할 일·일기).
+// view: 라우터 화면 이름(없으면 note처럼 정리함 노트 쪽). group: 이 메뉴가 대표하는 화면들(일정 = 달력·할 일·하루 기록·돌아보기).
 // HOME-업무일지홈: [홈]은 업무일지 화면이다(라우터 이름 home, 옛 이름 journal은 라우터 별칭). 그래서 [일정] 묶음에 업무일지가 없다.
 // icon: 24칸 선 그림 한 줄(폰 하단바·[메뉴] 창이 같이 쓴다). pc: PC 왼쪽 메뉴에서 이 항목 밑에 같이 따라오는 작은 메뉴 이름.
 // APP-올인원다이어리 단계 2: 노조 색 메뉴 이름은 얼굴 단어표(app/brand/brand.mjs)를 거쳤다. NAV-조직사업합침(2026-11-28)으로 그런 메뉴가 없어져
@@ -78,7 +78,7 @@ export const ITEMS = Object.freeze([
   // 저장된 메뉴 순서의 'basket'은 메뉴 이름이 아니다(normalizeLayout — 저장값은 손대지 않음): 하단바에 있었으면 그 자리에 다른 기본 하단바 칸이 서고(barFill), 다른 칸이면 버려진다.
   // S68-09 READ-읽을거리함: 저장한 글은 모든 사람. NEWS-운영자만(S63-03): 읽을 거리(id outside 시절)는 운영자 기능 키 'outside'. 주소 개편 ② E1: 아스날은 키 'arsenal'.
   // NAV-파일·읽기합침: 셋을 [읽기] 한 칸으로. 자리는 옛 저장한 글 자리(위 메뉴 맨 앞), 옛 reading·outside·news·arsenal 칸은 OLD_IDS가 read로 읽는다.
-  {id: 'calendar', label: '일정', view: 'calendar', group: ['calendar', 'tasks', 'diary'], icon: 'M5 5h14v16H5zM8 3v4m8-4v4M5 10h14', pc: ['tasks', 'diary']},
+  {id: 'calendar', label: '일정', view: 'calendar', group: ['calendar', 'tasks', 'diary', 'review'], icon: 'M5 5h14v16H5zM8 3v4m8-4v4M5 10h14', pc: ['tasks', 'diary', 'review']},
   // MTG-프로젝트합치기 3단계: [프로젝트] 메뉴는 없다. 사업영역 관리 화면(라우터 이름 projects)은 사업 보고 ⋯ 안에서 열고, 하단바·왼쪽 메뉴에서는 사업 보고 칸이 그 화면을 맡는다.
   // FILES-클라우드탐색기 ④·S62-11: [파일](원드라이브·구글 드라이브 탐색기)은 모두에게 — 각자 자기 드라이브·자기 작업공간만(서버 cloud-files·RLS가 owner로 막음).
   // NAV-파일·읽기합침: 옛 [자료실]은 [파일] 아래 하위 줄 [업무 자료](라우터 library 그대로). 옛 library 칸은 OLD_IDS가 files로 읽는다(하단바 자리 그대로).

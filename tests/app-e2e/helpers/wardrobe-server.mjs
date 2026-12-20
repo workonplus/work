@@ -84,10 +84,10 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       const asked = new URL(req.url()).searchParams;
       if (req.method() === 'GET' && asked.get('action') === 'media') { (s.media ||= []).push(asked.get('file_id')); return failed('media') ? json(r, { code: 'media_unavailable' }, 502) : r.fulfill({ status: 200, contentType: 'video/webm', body: s.video }); }
       if (req.method() === 'GET') return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
-      const id = (req.postDataBuffer()?.toString('latin1') || '').match(/name="note_id"\r\n\r\n([0-9a-f-]+)/)?.[1], row = s.notes.find(n => n.id === id);
+      const sent = req.postDataBuffer()?.toString('latin1') || '', id = sent.match(/name="note_id"\r\n\r\n([0-9a-f-]+)/)?.[1], row = s.notes.find(n => n.id === id);
       if (!row) return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
       s.uploads++; if (failed('upload')) return json(r, { error: 'x', code: 'x' }, 500);
-      const form = req.postDataBuffer().toString('latin1'), taken = form.match(/name="taken_at"\r\n\r\n([^\r]+)/)?.[1], name = form.match(/name="file"; filename="([^"]+)"/)?.[1] || 'n.jpg', mime = form.match(/name="file"; filename="[^"]+"\r\nContent-Type: (video\/[^\r;]+)/)?.[1] || 'image/jpeg';
+      const taken = sent.match(/name="taken_at"\r\n\r\n([^\r]+)/)?.[1], name = sent.match(/name="file"; filename="([^"]+)"/)?.[1] || 'n.jpg', mime = sent.match(/name="file"; filename="[^"]+"\r\nContent-Type: (video\/[^\r;]+)/)?.[1] || 'image/jpeg';
       const file = `up${s.uploads}`; row.attachments = [...row.attachments, { drive_file_id: file, file_name: name, mime_type: mime, size: 10, ...(taken ? { taken_at: taken } : {}) }]; row.updated_at = stamp();
       return json(r, { ok: true, note_id: id, attachments: row.attachments, added: [file] });
     });

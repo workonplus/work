@@ -76,6 +76,8 @@ export const photoStripItem = () => viewer?.current?.() || null;
 export const photoStripCommit = () => commitPending();
 // S73-140: 찾는 말이 바뀌었을 때(정보 수정 창) 크게 보기 정보 칸의 '찾는 말' 줄을 새로 읽어 다시 그린다.
 export const photoStripWordsChanged = () => viewer?.wordsChanged?.();
+// PLANTPICK: 정보 칸 '식물' 줄이 바뀌었을 때(사진을 식물에 넣기·되돌리기) 열린 정보 칸만 다시 그린다.
+export const photoStripPlantsChanged = () => viewer?.plantsChanged?.();
 
 // opts:
 //  host: 붙일 곳, list(): 지금 목록(부르는 화면의 배열), index, title(aria 이름), layerName: 라우터 겹 이름
@@ -86,6 +88,7 @@ export const photoStripWordsChanged = () => viewer?.wordsChanged?.();
 //  (S73-140 PHOTO-정보찾는말, 선택) words(item) → Promise<[{word, origin}]>: '위치' 아래 '찾는 말' 줄(숨김 아닌 말 칩, 자동 = 점선 + '자동', 직접 = 색).
 //   말이 없으면 줄을 그리지 않는다(단 wordsEdit이 있고 words(item)이 null이 아니면 빈 줄 + [+], PHO3). 사진을 보일 때(앞뒤 장까지) 미리 받아 두고, 정보 칸은 받은 뒤 한 번에 그린다(받는 동안 앞 칸 자리를 그대로 두고 안 보이게).
 //   findWord(word)가 있으면 칩이 단추 — 누르면 크게 보기를 닫고 그 낱말로 사진 찾기(부르는 화면의 찾기 길).
+//  (PLANTPICK, 선택) plant(item, 단추): [공유] 메뉴 [식물에 넣기]. plants(item) → [{id, name, open}] | Promise: 정보 칸 '식물' 줄(없으면 줄 없음).
 //   길이 길면 앞을 '…'로 줄이고 '…'를 누르면 전체, 길을 누르면 open()(그 폴더 열기 — 크게 보기는 닫는다). open이 없으면 글자만.
 //  isStarred(item), toggleStar(item): 별표(서버 저장은 부르는 쪽)
 //  deletable(item) → {ok, title, remain?}, take(item) → token|null(목록에서 빼고 다시 그림), restore(token), commit(token, {keepalive}) → Promise,
@@ -108,7 +111,7 @@ export const stripPrio = (d, dir = 1) => stripPrioOf(d, dir);
 export function openPhotoStrip(opts) {
   const {host, list, index, title, layerName = 'diary-photo', element, label, when, caption = () => '', info, original, isStarred, toggleStar,
     deletable, take, restore, commit, errorText = (error, act = 'delete') => stripFailText(act), onError, onClose, play = null, download = null, badge = () => '', hires = null,
-    editable = null, edit = null, choose = null, diary = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null} = opts;
+    editable = null, edit = null, choose = null, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null} = opts;
   const first = list();
   if (!first[index] || viewer) return null;
   let items = first.slice(), at = index, noteTimer = null, dir = 1, near = new Set();
@@ -297,11 +300,34 @@ export function openPhotoStrip(opts) {
     dd.append(box2);
     return dd;
   };
+  // PLANTPICK(요청 4187): '식물' 줄 = 이 사진이 든 식물 이름. plants(item) → [{id, name, open}] | Promise(목록을 처음 읽는 동안, 그 뒤는 바로 답함).
+  // 정보 칸을 열었을 때만 묻는다(사진을 넘길 때마다 묻지 않음). 없으면 줄이 없고, 늦거나 못 읽으면 이번 크게 보기에서는 줄 없이 그린다.
+  let plantsOff = false, plantsWait = null;
+  const plantsOf = item => {
+    if (typeof plants !== 'function' || plantsOff || item.video) return [];
+    let r; try { r = plants(item); } catch { r = []; }
+    if (typeof r?.then !== 'function') return Array.isArray(r) ? r : [];
+    if (!plantsWait) {
+      const late = new Promise((_, no) => setTimeout(no, WORDS_WAIT_MS, new Error('late')));
+      plantsWait = Promise.race([r, late]).catch(() => { plantsOff = true; }).then(() => { plantsWait = null; if (viewer?.box === box) repaintKeep(); });
+    }
+    return 'wait';
+  };
+  const plantsDd = list => {
+    const dd = document.createElement('dd'); dd.dataset.stripPlants = '';
+    list.forEach((p, i) => {
+      const b = Object.assign(document.createElement('button'), {type:'button', className:'diary-viewer-loc-open', textContent:p.name});
+      b.dataset.stripPlant = p.id; b.setAttribute('aria-label', `${p.name} 식물 보기`); b.addEventListener('click', event => { event.stopPropagation(); p.open(); });
+      dd.append(...(i ? [document.createTextNode(' · ')] : []), b);
+    });
+    return dd;
+  };
   const paintInfo = () => {
     const item = items[at]; if (!item || infoEl.hidden) return;
     // 찾는 말을 받는 중이면 다시 그리지 않고(칸이 두 번 그려져 밀리지 않게) 앞 칸 자리를 그대로 둔 채 안 보이게 — 오면 한 번에 그린다.
     const wl = wordsOf(item);
-    if (wl === 'wait') { infoEl.dataset.stripWait = ''; infoEl.setAttribute('aria-busy', 'true'); return; }
+    const pl = plantsOf(item);
+    if (wl === 'wait' || pl === 'wait') { infoEl.dataset.stripWait = ''; infoEl.setAttribute('aria-busy', 'true'); return; }
     delete infoEl.dataset.stripWait; infoEl.removeAttribute('aria-busy');
     const row = (k, dd) => [Object.assign(document.createElement('dt'), {textContent:k}), dd];
     const rows = info(item).filter(([, v]) => v).flatMap(([k, v]) => row(k, Object.assign(document.createElement('dd'), {textContent:v})));
@@ -321,6 +347,7 @@ export function openPhotoStrip(opts) {
       const after = names.lastIndexOf('위치') >= 0 ? names.lastIndexOf('위치') : names.lastIndexOf('출처');
       rows.splice(after >= 0 ? after * 2 + 2 : rows.length, 0, ...row('찾는 말', wordsDd(live, wedit, sugOf(item, Array.isArray(wl) ? wl : []))));
     }
+    if (pl.length) rows.push(...row('식물', plantsDd(pl)));
     const hadFocus = infoEl.contains(document.activeElement);
     infoEl.replaceChildren(...rows);
     if (hadFocus && !box.contains(document.activeElement)) { infoEl.tabIndex = -1; infoEl.focus({preventScroll:true}); } // 입력칸이 사라져도 키(Esc·←→)가 크게 보기 안에서 들리게
@@ -352,6 +379,7 @@ export function openPhotoStrip(opts) {
   });
   const toggleInfo = () => { infoEl.hidden = !infoEl.hidden; infoBtn?.setAttribute('aria-expanded', String(!infoEl.hidden)); paintInfo(); };
   // 정보 수정 창에서 찾는 말이 바뀌면 지금 사진 것을 버리고 다시 받는다(받는 동안 칸은 그 자리 그대로).
+  const plantsChanged = () => { if (items[at]) repaintKeep(); };
   const wordsChanged = () => { const item = items[at]; if (!item) return; wordRows.delete(item.id); sugNear.delete(item.id); wordsOf(item); paintInfo(); };
   // ---- PHOTO-찾는말고치기: 칩 한 번 누르기 = 메뉴, 꾹 누르기 = 흔들리는 고치는 상태, 입력은 즉시 서버 저장 ----
   const WORD_FAIL = '찾는 말을 저장하지 못했어요';
@@ -605,7 +633,7 @@ export function openPhotoStrip(opts) {
       // PHOTO-아래줄정돈(S49-34): 사진 화면(acts)의 [받기]는 아래 줄이 예전에 부르던 같은 동작(앱 받기·알림 위치)으로.
       download:acts && !item.video ? () => acts.run('down', item, trigger) : item.video && download ? () => download(item) : null,
       // S49-9 PHOTO-메뉴항목통일: 부르는 화면이 diary(item, trigger)를 주면 [일기에 넣기](그 사진 찍은 날 일기)도 보인다.
-      diary:diary && !item.video ? () => diary(item, trigger) : undefined}, menu ? {wide:true} : {});
+      diary:diary && !item.video ? () => diary(item, trigger) : undefined, plant:plant && !item.video ? () => plant(item, trigger) : undefined}, menu ? {wide:true} : {});
   }
   const star = item => { if (!item) return; if (viewer) viewer.starChanged = true; return toggleStar(item); };
   // 별 움직임: on = 지금 별표됨. 큰 별이 '톡' 커졌다가 [별표] 버튼 자리로 날아가 작아지며 사라진다 / 풀면 빈 별이 흐려진다.
@@ -763,7 +791,7 @@ export function openPhotoStrip(opts) {
     else if (event.target.closest('[data-diary-info]')) toggleInfo();
   });
   buildSlides(); host.append(box);
-  viewer = {box, trigger, refresh, reload, reloadKeep:() => reload(null, items[at] || null), dropById, paintBar, wordsChanged, current:() => items[at] || null, note, onClose, dispose:() => { resetZoom(); dropHires(); }, starChanged:false, undoShown:on => { undoBtn.hidden = !on; if (!on && !pending) noteText(''); },
+  viewer = {box, trigger, refresh, reload, reloadKeep:() => reload(null, items[at] || null), dropById, paintBar, wordsChanged, plantsChanged, current:() => items[at] || null, note, onClose, dispose:() => { resetZoom(); dropHires(); }, starChanged:false, undoShown:on => { undoBtn.hidden = !on; if (!on && !pending) noteText(''); },
     layer:window.KPTURouter?.layer?.open(layerName, {close:() => { closePhotoStrip({fromBack:true}); return true; }}) || null};
   document.documentElement.classList.add('diary-viewer-open');
   goTo(index); show();

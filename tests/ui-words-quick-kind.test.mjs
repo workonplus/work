@@ -66,9 +66,9 @@ test("화면 코드·폰 앱에 옛 뜻 '업데이트' 글자가 없다(남기�
   assert.deepEqual(screenTexts(), []);
 });
 
-test("사진 메뉴에 [업데이트로 보내기]가 없다 — 보내기 줄은 하루 기록 하나", async () => {
+test("사진 메뉴에 [업데이트로 보내기]가 없다 — 보내기 줄은 하루 기록·식물 둘", async () => {
   const {SEND_ROWS, PHOTO_ACT_TEXT} = await import('../app/photo-menu-items.mjs');
-  assert.deepEqual([...SEND_ROWS], ['diary']);
+  assert.deepEqual([...SEND_ROWS], ['diary', 'plant']); // PLANTPICK(요청 4187)
   assert.ok(!Object.values(PHOTO_ACT_TEXT).some(v => String(v).includes('업데이트')));
 });
 

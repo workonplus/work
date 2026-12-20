@@ -115,6 +115,13 @@ const KNOWN = {
   'biz-summary.css': {'biz-week-skeleton.mjs': {why: 'weekly-summary-table.js(부품) 안에서만 씀'},
     'cell-doc-edit.js': {why: 'V91-BR2 표 칸 편집기 — weekly-summary-table.js(부품)가 진행 칸에 붙인다'},
     'cell-format.mjs': {why: 'V91-BR2 표 칸 글 규칙 — 줄 HTML(빈 줄·굵게)은 weekly-summary-table.js(부품)·cell-doc-edit.js가 그린다'}},
+  // PLANTPICK(요청 4187): 사진 화면의 [식물에 넣기] 판(photo-plant.js, 부품)이 식물 판 모양을 같이 쓴다. 아래는 제 화면 목록에 life.css가 있는 생활 화면들.
+  'life.css': {
+    'life-plants-record.js': {routes: ['plants'], why: '식물 기록 쓰는 판 — life-plants.js가 식물 화면에서만 엶(요청 4187)'},
+    'note-video.js': {routes: ['plants'], why: '식물 기록의 영상 칸 — 식물 화면에서만 그림(요청 4187)'},
+    'life-plants.js': {routes: ['plants']}, 'life-wardrobe.js': {routes: ['wardrobe']}, 'life-wardrobe-flat.js': {routes: ['wardrobe']},
+    'life-wardrobe-outfit.js': {routes: ['wardrobe']}, 'life-wardrobe-sheet.js': {routes: ['wardrobe']},
+  },
   'diary.css': {
     'diary-context.js': {routes: ['diary']}, 'diary-list.js': {routes: ['diary']}, 'od-settings.js': {routes: ['diary', 'photos']},
     'diary-data.js': {why: "'diary' 등은 자료 종류 이름(모양 이름표가 아님)"},

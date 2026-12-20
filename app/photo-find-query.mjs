@@ -60,5 +60,5 @@ export function keysBySource(list) {
   }
   return by;
 }
-// 찾은 사진 밑 줄 글.
-export const foundText = (n, more) => (more ? `찾은 사진 ${n}장 · 최근 ${FIND_LIMIT}장까지만 보여요. 날짜를 넣어 좁혀 보세요` : `찾은 사진 ${n}장`);
+// 찾은 사진 수 글. more = 아직 세는 중(그보다 많음), about = 두 곳에 있는 같은 사진을 아직 다 합치지 않아 조금 줄 수 있음.
+export const foundText = (n, {more = false, about = false} = {}) => `찾은 사진 ${about && !more ? '약 ' : ''}${Number(n).toLocaleString('ko-KR')}장${more ? ' 넘게' : ''}`;
