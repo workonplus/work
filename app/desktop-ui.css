@@ -12,7 +12,7 @@
   #appView>.app-nav{grid-column:1;grid-row:1 / span 2;position:sticky;top:12px;margin-bottom:-100vh;display:flex;flex-direction:column;align-items:stretch;gap:var(--kptu-space-1);height:calc(100vh - 24px);height:calc(100dvh - 24px);max-height:none;overflow:auto;padding:var(--kptu-space-2);background:var(--kptu-surface);border:1px solid var(--kptu-border);border-radius:var(--kptu-radius-lg);box-shadow:none}
   #appView>.app-nav .sidebar-brand{display:flex;align-items:center;gap:7px;min-height:34px;padding:5px 7px 9px;margin-bottom:2px;border-bottom:1px solid var(--kptu-border);color:var(--kptu-ink);text-decoration:none;font-size:12px;font-weight:800;line-height:1}
   #appView>.app-nav .sidebar-brand img{width:22px;height:22px;display:block;object-fit:cover;border-radius:var(--kptu-radius-sm);flex:0 0 auto}
-  #appView>.app-nav .sidebar-spacer{display:block;flex:1 1 auto;min-height:16px}
+  #appView>.app-nav .sidebar-spacer{display:block;flex:1 1 auto;min-height:2px} /* [일정] 하위 줄이 넷이 되어도 800px 높이 노트북에서 맨 아래 줄까지 한 번에 보이게(F22) */
   #appView>.app-nav .sidebar-utility{display:flex;align-items:center;justify-content:space-between;gap:var(--kptu-space-2);width:100%;min-height:34px;border:0;border-radius:var(--kptu-radius-md);background:transparent;color:var(--kptu-muted);padding:7px 10px;text-align:left;font-size:12px;font-weight:700;line-height:1.25}
   #appView>.app-nav .sidebar-utility:hover{background:var(--kptu-primary-soft);color:var(--kptu-primary-text)}
   #appView>.app-nav .sidebar-utility+.sidebar-utility{margin-top:2px}

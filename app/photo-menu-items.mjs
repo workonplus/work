@@ -11,6 +11,7 @@ export const PHOTO_ACT_TEXT = Object.freeze({
   more: '메뉴',
   copy: '사진 복사',
   diary: '하루 기록으로',
+  plant: '식물에 넣기', // PLANTPICK(요청 4187): 고른 사진을 생활 › 식물 한 그루에(photo-plant.js)
   download: '내려받기',
   native: '다른 앱으로 공유…',
   // PHOTO-정보수정버튼(S49-18): 사진 정보(찍은 시각·위치) 고치기 — 아래 줄·우클릭 메뉴·크게 보기 모두 이 이름 하나.
@@ -34,7 +35,7 @@ export const PHOTO_ACT_TEXT = Object.freeze({
 export const PHOTO_ACT_SHORT = Object.freeze({});
 
 // 보내기 줄(어느 메뉴에서든 같은 자리). SHARE-노트로: 옛 '업데이트로 보내기' 줄은 없앴다.
-export const SEND_ROWS = Object.freeze(['diary']);
+export const SEND_ROWS = Object.freeze(['diary', 'plant']);
 
 export const SEND_NOTE = Object.freeze({
   diaryBusy: '하루 기록에 넣는 중…',
@@ -50,7 +51,7 @@ export const diaryDoneText = days => `${(days || []).map(shortDay).join(' · ')}
 
 // 고른 뒤 동작이 끝나면 고르기를 풀지(true) 그대로 둘지(false). 규칙(docs/design-decisions.md PHOTO-보낸뒤선택풀기):
 // 보내기·옮기기·넣기는 성공하면 풀고, 실패하면 고른 것을 그대로 둔다. 별표·받기처럼 그 자리에서 표시만 바뀌거나 기기로 받는 일은 고른 채 둔다.
-export const RELEASE_AFTER = Object.freeze({diary: true, move: true, album: true, delete: true, star: false, download: false, share: false});
+export const RELEASE_AFTER = Object.freeze({diary: true, plant: true, move: true, album: true, delete: true, star: false, download: false, share: false});
 export const releaseAfter = (act, ok) => !!ok && RELEASE_AFTER[act] === true;
 
 // 사진 메뉴별 항목 표(전수, PR 본문 표와 같다). 메뉴 그리는 쪽이 이 순서로 고른다(조건에 맞지 않는 줄은 빠짐).

@@ -13,12 +13,12 @@ export const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100
 export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 // 투명 배경 그림(100 × 100). boxes = [[x, y, 폭, 높이, [r,g,b]]]. 시트 그림처럼 옷이 그림의 일부만 차지한다.
-export function artPng(boxes, n = 100) {
-  const raw = Buffer.alloc(n * (n * 4 + 1));
+export function artPng(boxes, n = 100, high = n) {
+  const raw = Buffer.alloc(high * (n * 4 + 1));
   for (const [x, y, w, h, [r, g, b]] of boxes) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) raw.set([r, g, b, 255], j * (n * 4 + 1) + 1 + i * 4);
   const table = Array.from({ length: 256 }, (_, k) => { for (let i = 0; i < 8; i++) k = k & 1 ? 0xedb88320 ^ (k >>> 1) : k >>> 1; return k >>> 0; });
   const chunk = (name, data) => { const body = Buffer.concat([Buffer.from(name), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE((body.reduce((c, v) => table[(c ^ v) & 255] ^ (c >>> 8), 0xffffffff) ^ 0xffffffff) >>> 0, body.length + 4); return out; };
-  const head = Buffer.alloc(13); head.writeUInt32BE(n, 0); head.writeUInt32BE(n, 4); head.set([8, 6, 0, 0, 0], 8);
+  const head = Buffer.alloc(13); head.writeUInt32BE(n, 0); head.writeUInt32BE(high, 4); head.set([8, 6, 0, 0, 0], 8);
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
@@ -73,6 +73,7 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       const b = r.request().postDataJSON(), x = s.folders.find(f => f.id === b.p_id);
       if (r.request().url().includes('props_def')) { x.props_def = b.p_def; return json(r, { ok: true, id: b.p_id, props_def: b.p_def }); }
       s.views.push(b);
+      if (s.oldView && b.p_view?.wardrobe && 'worn' in b.p_view.wardrobe) return json(r, { code: '22023', message: 'NOTE_FOLDER_PROPS_ARGS' }, 400);
       if (failed('view')) return json(r, { message: 'x' }, 500);
       if (taken && b.p_view?.life) { s.folders.push(...taken()); taken = null; }
       if (b.p_view?.life && s.folders.some(f => f !== x && f.table_view?.life === b.p_view.life)) return json(r, { code: '23505', message: 'NOTE_FOLDER_LIFE_TAKEN' }, 409);
@@ -81,10 +82,11 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/basket-files', r => {
       const req = r.request();
       if (req.method() === 'GET') return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
-      const id = (req.postDataBuffer()?.toString('latin1') || '').match(/name="note_id"\r\n\r\n([0-9a-f-]+)/)?.[1], row = s.notes.find(n => n.id === id);
+      const sent = req.postDataBuffer()?.toString('latin1') || '', id = sent.match(/name="note_id"\r\n\r\n([0-9a-f-]+)/)?.[1], row = s.notes.find(n => n.id === id);
       if (!row) return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
       s.uploads++; if (failed('upload')) return json(r, { error: 'x', code: 'x' }, 500);
-      const file = `up${s.uploads}`; row.attachments = [...row.attachments, { drive_file_id: file, file_name: 'n.jpg', mime_type: 'image/jpeg', size: 10 }]; row.updated_at = stamp();
+      const taken = sent.match(/name="taken_at"\r\n\r\n([^\r]+)/)?.[1], name = sent.match(/name="file"; filename="([^"]+)"/)?.[1] || 'n.jpg';
+      const file = `up${s.uploads}`; row.attachments = [...row.attachments, { drive_file_id: file, file_name: name, mime_type: 'image/jpeg', size: 10, ...(taken ? { taken_at: taken } : {}) }]; row.updated_at = stamp();
       return json(r, { ok: true, note_id: id, attachments: row.attachments, added: [file] });
     });
     // 옷장 시트(요청 #4756): s.sheet = {rows, pics, stamp, error}. 서버 함수 wardrobe-sheet의 답 모양 그대로.
@@ -95,6 +97,13 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       if (req.method() === 'POST') { const b = req.postDataJSON(); if (!s.thumbs.has(b.file_id)) s.thumbs.set(b.file_id, { image: b.image, created_at: '2026-12-10T00:00:00Z' }); return r.fulfill({ status: 201, body: '' }); }
       if (req.method() === 'DELETE') { for (const id of ids) s.thumbs.delete(id); return r.fulfill({ status: 204, body: '' }); }
       return json(r, [...s.thumbs].filter(([id]) => !ids || ids.includes(id)).map(([file_id, v]) => ({ file_id, ...v })));
+    });
+    // 오늘 날씨(요청 #4756): s.sky = {fresh, days, feed(받으면 들어올 줄), delay, error}. 없으면 아직 DB·함수를 적용하지 않은 서버(404). 지역은 옷장 폴더 보기 설정에서.
+    const skyNow = () => ({ region: s.folders.find(f => f.table_view?.life === 'wardrobe')?.table_view.wardrobe?.region || null, fresh: s.sky.fresh === true, days: s.sky.days || [] });
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_weather_today', r => (s.sky ? json(r, skyNow()) : json(r, { message: 'x' }, 404)));
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/weather-feed', async r => {
+      s.skyCalls = (s.skyCalls || 0) + 1; await new Promise(ok => setTimeout(ok, s.sky?.delay || 0)); if (!s.sky || s.sky.error) return json(r, { ok: false, error: 'WEATHER_UNAVAILABLE' }, 502);
+      s.sky.days = s.sky.feed || []; s.sky.fresh = true; return json(r, skyNow());
     });
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/wardrobe-sheet', r => {
       const q = new URL(r.request().url()).searchParams, action = q.get('action'); s.sheetCalls.push(Object.fromEntries(q));

@@ -38,6 +38,8 @@ function noteServer(opt={}){
       }
       const body=(()=>{try{return req.postDataJSON()}catch{return null}})();s.noteWrites.push({method:m,id,body});
       const n=live().find(x=>x.id===id);
+      if(m==='PATCH'&&s.patchHold)await s.patchHold;
+      if(m==='PATCH'&&s.patchFail)return route.fulfill({status:500,json:{message:'x'}});
       if(m==='PATCH'){if(!n)return route.fulfill({json:[]});const ver=String(url.searchParams.get('updated_at')||'').replace(/^eq\./,'');if(ver&&ver!==n.updated_at)return route.fulfill({json:[]});
         Object.assign(n,body,{updated_at:new Date(Date.parse(n.updated_at)+1000).toISOString()});return route.fulfill({json:[n]})}
       if(m==='DELETE'){if(!n)return route.fulfill({json:[]});s.noteTrash.push(n.id);return route.fulfill({json:[]})}
@@ -132,6 +134,58 @@ for(const width of [1280,412]){
     expect(errors).toEqual([]);
   });
 }
+
+// 이슈 4795: 저장 답이 오기 전에 큰 창을 닫아도(또는 저장 뒤 더 쓴 글을 버리고 닫아도) 읽기 화면·목록 줄은 저장된 글이 된다.
+async function editWindow(page){
+  await noteRow(page,N1).click();await expect(read(page)).toBeVisible();
+  await read(page).locator('[data-lu-nr-edit]').click();
+  const win=page.locator('.ed-window');await expect(win.locator('[data-edw-title]')).toHaveValue('가상 노트 하나');
+  return win;
+}
+test('저장 답이 늦을 때 창을 먼저 닫아도 답이 오면 읽기에 반영 (PC 1280)',async({page})=>{
+  const {errors,s}=await boot(page,1280);
+  await enter(page,LA,1280);
+  const win=await editWindow(page);
+  let go;s.patchHold=new Promise(r=>{go=r});
+  await win.locator('[data-edw-title]').fill('가상 노트 고침');
+  await win.locator('[data-edw-save]').click();
+  await expect.poll(()=>s.noteWrites.filter(w=>w.method==='PATCH').length).toBe(1);
+  await win.locator('.ed-window-close').click();await expect(win).toHaveCount(0);
+  await expect(read(page).locator('.lu-nr-title')).toHaveText('가상 노트 하나'); // 아직 저장 전
+  go();
+  await expect(read(page).locator('.lu-nr-title')).toHaveText('가상 노트 고침');
+  await expect(read(page).locator('.lu-nr-crumb-i').last()).toHaveText('가상 노트 고침');
+  await read(page).locator('[data-lu-nr-back]').click();
+  await expect(noteRow(page,N1).locator('.lu-row-title')).toHaveText('가상 노트 고침');
+  expect(errors).toEqual([]);
+});
+test('저장 답이 늦을 때 창을 먼저 닫고 저장이 실패하면 저장하지 못했다고 알린다 (PC 1280)',async({page})=>{
+  const {s}=await boot(page,1280);
+  await enter(page,LA,1280);
+  const win=await editWindow(page);
+  let go;s.patchHold=new Promise(r=>{go=r});s.patchFail=true;
+  await win.locator('[data-edw-title]').fill('가상 노트 고침');
+  await win.locator('[data-edw-save]').click();
+  await expect.poll(()=>s.noteWrites.filter(w=>w.method==='PATCH').length).toBe(1);
+  await win.locator('.ed-window-close').click();await expect(win).toHaveCount(0);
+  go();
+  await expect(page.getByText('노트를 저장하지 못했어요',{exact:false}).first()).toBeVisible();
+  await expect(read(page).locator('.lu-nr-title')).toHaveText('가상 노트 하나');
+});
+test('저장한 뒤 더 쓴 글을 버리고 닫아도 읽기는 저장한 글이다 (PC 1280)',async({page})=>{
+  const {errors,s}=await boot(page,1280);
+  await enter(page,LA,1280);
+  const win=await editWindow(page);
+  await win.locator('[data-edw-title]').fill('가상 노트 고침');
+  await win.locator('[data-edw-save]').click();
+  await expect(win.getByText('저장했어요')).toBeVisible();
+  await win.locator('[data-edw-title]').fill('가상 노트 버릴 제목');
+  await page.goBack(); // 뒤로가기는 묻지 않고 닫는다
+  await expect(win).toHaveCount(0);
+  await expect(read(page).locator('.lu-nr-title')).toHaveText('가상 노트 고침');
+  expect(s.notes.find(n=>n.id===N1).title).toBe('가상 노트 고침');
+  expect(errors).toEqual([]);
+});
 
 test('줄 메뉴 [열기]도 읽기로 열고 [노트에서 보기]는 그대로 · 파일 줄은 읽기 칸을 열지 않음 (PC 1280)',async({page})=>{
   const {errors}=await boot(page,1280);

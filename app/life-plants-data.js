@@ -6,8 +6,12 @@ import {readNoteFolders, createNoteFolder, deleteNoteFolder, setNoteFolderTableV
 import {templateDef, propsDef, effectiveProps, addOption, renameOption, setValue} from './note-props-model.mjs';
 import {noteFolderId} from './note-tree.mjs';
 import {nextSortOrder, folderSiblings} from './library-tree.js';
-import {plantFolder, plantCandidates, plantsOnView, treeIds, plantProp, seenValue, PLACE, STARTED, GROUP, GROUP_PROP, SEEN, PLANT_FOLDER_NAME, PAST_PROPS, REASON, REASON_MAX} from './life-plants-model.mjs';
+import {plantFolder, plantCandidates, plantsOnView, treeIds, plantProp, seenValue, PLACE, STARTED, GROUP, GROUP_PROP, SEEN, PLANT_FOLDER_NAME, PLANT_DEF, PAST_PROPS, REASON, REASON_MAX} from './life-plants-model.mjs';
 import {lifeOf} from './life-folders.mjs';
+import {listNoteTimeline, addNoteTimeline, editNoteTimeline} from './note-timeline-data.js';
+import {entryBody, photoDays, placeEntry} from './note-timeline-model.mjs';
+import {photoTaken, samePhoto} from './photo-taken-model.mjs';
+import {uploadDiaryPhoto, shrinkPhoto} from './diary-data.js';
 
 const sortOrder = (folders, parentId) => nextSortOrder(folderSiblings(folders, {free: true, parentId: parentId || null}));
 const replace = (folders, id, patch) => folders.map(f => f.id === id ? {...f, ...patch} : f);
@@ -134,4 +138,38 @@ export async function moveFirst(id, fileId, rt = window.KPTURuntime) {
     {method: 'PATCH', prefer: 'return=representation', body: {attachments: next, updated_at: new Date().toISOString()}, singleFlight: false});
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요.'), {code: 'note_changed'});
   return saved[0];
+}
+
+// ---- 사진 → 찍은 날 기록(요청 4187 '사진 기록은 사진 날짜로') ----
+// 식물에 사진을 넣는 모든 길이 이 둘을 차례로 부른다: attachPlantPhoto(노트에 붙임) → recordPlantPhotos(찍은 날 기록에 넣음).
+// 찍은 날 판단은 photo-taken-model.mjs photoTaken 한 곳. known = 사진 목록에서 고른 사진이면 그 목록 칸({taken_at, approx, name}).
+// 같은 사진이 이미 붙어 있으면 다시 올리지 않는다. 돌려줌 {fileId, taken: {iso, day, from}, row: {updated_at, attachments}}.
+export async function attachPlantPhoto(id, file, {known = null, taken = null, isCurrent = () => true, rt = window.KPTURuntime} = {}) {
+  const at = taken || await photoTaken(file, {known}), [row, small] = await Promise.all([readNoteDoc(id, rt), shrinkPhoto(file)]);
+  if (!row) throw new Error('missing');
+  const has = samePhoto(row.attachments, {name: known?.name || file.name, iso: at.iso, size: small.size});
+  if (has) return {fileId: has.drive_file_id, taken: at, row};
+  const sent = await uploadDiaryPhoto(row, small, {rt, source: file, ownEnd: true, isCurrent, taken: at.iso});
+  if (!sent.added) throw new Error('missing');
+  return {fileId: sent.added.drive_file_id, taken: at, row: {updated_at: row.updated_at, attachments: sent.attachments}};
+}
+// 기록 몸통들(entryBody 결과, 날짜마다 하나)을 쓴다. 그 날짜에 기록이 있으면 거기에 더하고, 그사이 바뀌었으면 한 번 다시 읽어 더한다.
+// 돌려줌 {rows: 그 식물의 새 기록 목록(표가 아직 없으면 null), saved: 쓴 줄 수}. 중간에 실패해도 다시 누르면 이미 든 사진은 빠진다.
+export async function saveDayEntries(id, bodies, rt = window.KPTURuntime) {
+  let rows = await listNoteTimeline(id, rt), saved = 0; if (!rows) return {rows, saved};
+  for (const body of bodies) {
+    for (let again = true; ; again = false) {
+      const plan = placeEntry(rows, body, PLANT_DEF); if (!plan) break;
+      try {
+        const done = plan.row ? await editNoteTimeline(plan.row, plan.body, rt) : await addNoteTimeline(id, plan.body, rt);
+        rows = plan.row ? rows.map(r => r.id === done.id ? done : r) : [done, ...rows]; saved++; break;
+      } catch (error) { if (!again || error?.code !== 'timeline_changed') throw error; rows = await listNoteTimeline(id, rt) || []; }
+    }
+  }
+  return {rows, saved};
+}
+// 노트에 붙은 사진들 → 찍은 날 기록. photos: [{id: drive_file_id, day: 찍은 날 또는 null}].
+export function recordPlantPhotos(id, photos, {today, rt = window.KPTURuntime} = {}) {
+  const ids = photos.map(p => p.id);
+  return saveDayEntries(id, photoDays(photos, {today}).groups.map(g => entryBody({day: g.day, photos: g.photos}, {today, def: PLANT_DEF, photoIds: ids})), rt);
 }

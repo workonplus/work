@@ -24,7 +24,7 @@ const GD = [
   { id: 'G3', folder: 'GF1', name: 'IMG_3.jpg', day: '2026-10-27', taken_at: '2026-10-27T03:00:00+00:00', size_bytes: 30 },
 ].map(m => ({ ...m, video: false, approx: false }));
 
-async function fixture(page, { features = ['calls', 'gdrive_photos'], status = { ok: true, scope: true, folders_on: 0, synced_at: null }, statusCode = 200, prefs = null, counts = true, od = true, content = null, odOff = false, toggleDelay = 0 } = {}) {
+async function fixture(page, { features = ['calls', 'gdrive_photos'], status = { ok: true, scope: true, folders_on: 0, synced_at: null }, statusCode = 200, prefs = null, counts = true, od = true, content = null, odOff = false, toggleDelay = 0, statusHold = null } = {}) {
   const state = { errors: [], gd: [], od: [], folders: { root: [{ id: 'GF1', name: '카메라 백업', enabled: false }, { id: 'GF2', name: '업무', enabled: false }], GF1: [{ id: 'GF11', name: '2026', enabled: false }] }, photos: GD.slice() };
   page.on('pageerror', e => state.errors.push(e.message));
   await page.addInitScript(() => { window.KPTUOdWarm = { run: () => null }; });
@@ -49,7 +49,7 @@ async function fixture(page, { features = ['calls', 'gdrive_photos'], status = {
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/gdrive-photos', async r => {
       const body = r.request().postDataJSON();
       state.gd.push(body);
-      if (body.action === 'status') return r.fulfill({ status: statusCode, json: status });
+      if (body.action === 'status') { if (statusHold) await statusHold; return r.fulfill({ status: statusCode, json: status }); }
       if (body.action === 'thumb') return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
       // S71-21 사진 설명 색인: 지어낸 서버는 찾는 글 → 걸린 드라이브 파일 id만 돌려준다(설명 글 없음). 기능 키가 없으면 403.
       if (body.action === 'content-find') {
@@ -177,7 +177,7 @@ test.describe('PC 1440', () => {
     await page.locator('#photosRoot [data-photos-id="gd:G1"]').click({ button: 'right' });
     const menu = page.locator('#photosPhotoMenu');
     await expect(menu).toBeVisible();
-    await expect(menu.locator('button')).toHaveText(['선택', '공유', '하루 기록으로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']);
+    await expect(menu.locator('button')).toHaveText(['선택', '공유', '하루 기록으로', '식물에 넣기', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']);
     await menu.getByRole('button', { name: '삭제' }).click();
     const ask = page.locator('.kptu-ask');
     await expect(ask).toBeVisible();
@@ -311,6 +311,25 @@ test.describe('폰 412', () => {
       expect(state.errors).toEqual([]);
     });
   }
+  // 이슈 4795: 상태 답(status)이 오기 전에 [가져올 곳]을 열면 구글 드라이브 줄이 빠진 채로 남던 것. 줄 자리는 처음부터 있고, 답이 오면 열린 메뉴가 그대로 새 상태가 된다.
+  test('상태 답이 늦을 때 먼저 연 [가져올 곳] 메뉴: 줄은 처음부터 있고(확인 중), 답이 오면 닫히지 않고 그 상태로', async ({ page }) => {
+    let go; const statusHold = new Promise(r => { go = r; });
+    const { state } = await fixture(page, { statusHold, status: { ok: true, scope: false, folders_on: 0, synced_at: null }, prefs: { photo_sources_pc: { onedrive: true, gdrive: true, phone: true } } });
+    await openPhotos(page, 412);
+    await openSrcMenu(page);
+    const names = () => page.locator('#photosSrcMenu [data-photos-src]').evaluateAll(els => els.map(e => e.dataset.photosSrc));
+    const before = await names();
+    expect(before).toEqual(['onedrive', 'gdrive']);
+    await expect(gdBtn(page)).toBeDisabled();
+    await expect(gdBtn(page)).toHaveAttribute('aria-label', '구글 드라이브 · 확인 중');
+    go();
+    await expect(gdBtn(page)).toHaveAttribute('data-problem', 'scope_missing');
+    await expect(gdBtn(page)).toBeEnabled();
+    expect(await names()).toEqual(before);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#photosSrcMenu')).toBeHidden();
+    expect(state.errors).toEqual([]);
+  });
   test('구글 드라이브 권한 없음: 사진·달력·폴더·앨범 탭 모두 칩 점은 작고(10px 이하) 누르는 영역은 44px 이상', async ({ page }) => {
     const { state } = await fixture(page, { status: { ok: true, scope: false, folders_on: 0, synced_at: null }, prefs: { photo_sources_pc: { onedrive: true, gdrive: true, phone: true } } });
     await openPhotos(page, 412);

@@ -131,4 +131,13 @@ export function newPlantInput({name, place, day}, today) {
   if (d && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > today)) throw new Error('들인 날을 확인해 주세요.');
   return {title, place: String(place ?? '').replace(/\s+/g, ' ').trim(), day: d || today};
 }
+// 사진을 어느 날 기록에 넣는지 알리는 한 줄(저장 전). plan = note-timeline-model photoDays 결과, days = 사진마다 찍은 날(모르면 null), picked = 사람이 직접 고른 날짜.
+export function photoDayText(plan, days, picked = null) {
+  if (!days.length) return '';
+  const short = day => `${+day.slice(5, 7)}. ${+day.slice(8)}.`;
+  if (picked) { const other = [...new Set(days.filter(d => d && d !== picked))].sort().reverse(); return other.length ? `사진 찍은 날은 ${other.slice(0, 3).map(short).join(', ')}${other.length > 3 ? ` 외 ${other.length - 3}일` : ''} · 선택한 날짜에 넣어요` : ''; }
+  const none = plan.unknown ? (plan.unknown === days.length ? '찍은 날 모름 · 오늘 기록에 넣어요' : `찍은 날 모름 ${plan.unknown}장은 오늘`) : '';
+  if (plan.groups.length < 2) return none || `사진 찍은 날 ${dayHead(plan.day)} 기록에 넣어요`;
+  return [`${plan.groups.length}일로 나눠 넣어요`, plan.groups.slice(0, 4).map(g => `${short(g.day)} ${g.photos.length}장`).join(', ') + (plan.groups.length > 4 ? ` 외 ${plan.groups.length - 4}일` : ''), none].filter(Boolean).join(' · ');
+}
 export {dayHead};

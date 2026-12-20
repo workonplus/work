@@ -59,6 +59,7 @@
 .photos-src-menu button[data-src="phone"],.photos-src-menu button[data-photos-src="phone"]{ color:var(--kptu-ink); }
 .photos-src-menu .photos-src-why{ margin-left:auto; padding-left:6px; font-size:11px; color:var(--kptu-muted); }
 .photos-src-menu button[data-problem] .photos-src-why{ color:var(--kptu-danger); }
+.photos-src-menu button:disabled{ opacity:.45; cursor:default; } /* 상태 확인 중인 줄(이슈 4795) */
 .photos-src-menu .photos-src-od{ border-top:var(--ds-line-width,.5px) solid var(--ds-line); border-radius:0; color:var(--kptu-muted); }
 .photos-src-menu .photos-src-od + .photos-src-od{ border-top:0; }
 .photos-src-menu .photos-sort-ck{ display:inline-block; width:1.2em; color:var(--ds-kind-other-ink,currentColor); }
@@ -72,6 +73,10 @@
 #appView #photosView .photos-note:empty{ display:none; }
 #appView #photosView .photos-muted{ margin:8px 0; font-size:var(--ds-text-meta,12px); color:var(--kptu-muted); }
 #appView #photosView .photos-foot:empty{ display:none; }
+/* PHOTOFIND(12/20): 찾은 사진이 수천 장이어도 화면 밖 묶음은 브라우저가 그리지 않는다(files.css data-fx-many와 같은 방법, 높이는 photos.js parkBlocks가 잰 값).
+   날짜가 아닌 순서(격자 하나)에서는 칸마다 — 칸은 늘 정사각이라 높이가 그대로다. overflow-clip-margin: 가장자리 칸의 초점 테두리가 잘리지 않게. */
+#appView #photosView [data-photos-park]{ content-visibility:auto; overflow-clip-margin:6px; }
+#appView #photosView [data-photos-many] .photos-grid:only-child>.diary-grid-item{ content-visibility:auto; }
 #appView #photosView .photos-day{ display:flex; align-items:center; gap:6px; padding:8px 2px 4px; font-size:var(--ds-text-meta,12px); color:var(--kptu-muted); }
 #appView #photosView .photos-day b{ font-weight:var(--ds-weight-medium,500); color:var(--kptu-ink); }
 #appView #photosView .photos-day-pick{ position:relative; width:18px; min-width:0; height:18px; min-height:0; margin:0 0 0 auto; padding:0; border:1px solid var(--kptu-border-strong,var(--ds-line)); border-radius:50%; background:transparent; box-shadow:none; }
