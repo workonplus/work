@@ -32,6 +32,8 @@ async function fixture(page,{width,body,said=null,update='지어낸 업데이트
   return {writes,tasks,errors};
 }
 const row=(page,key)=>page.locator(`#basketView [data-nbx-row="${key}"]`);
+// 창이 다 준비된 뒤 몇 프레임을 더 그리게 하고, 그동안 보인 값들을 돌려준다(첫 프레임 전에 읽지 않게).
+const seenValues=page=>page.evaluate(async()=>{for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);return window.__seen;});
 const ready=page=>expect(page.locator('#saveEventBtn')).toBeEnabled();
 const dates=async page=>({start:await page.locator('#eventStartDate').inputValue(),end:await page.locator('#eventEndDate').inputValue(),allDay:await page.locator('#eventAllDay').isChecked()});
 
@@ -43,7 +45,7 @@ for(const width of [412,1280]){
     await expect(page.locator('#eventTitle')).toHaveValue('2월 13일에 가상 모임 가기');
     await expect(page.locator('#eventDescription')).toHaveValue('');
     await expect(page.locator('#eventStartTime')).toBeHidden();
-    expect(await page.evaluate(()=>window.__seen)).toHaveLength(1);
+    expect(await seenValues(page)).toHaveLength(1);
     expect(s.writes).toEqual([]); // 저장은 사람이 누른다
     await page.screenshot({path:info.outputPath(`event-${width}.png`)});
     await page.locator('#saveEventBtn').click();await expect(page.locator('#eventModal')).toBeHidden();
@@ -55,7 +57,7 @@ for(const width of [412,1280]){
     await pressRowAct(page,row(page,`f:${famId}`),'event');await ready(page);
     expect(await dates(page)).toEqual({start:'2026-10-14',end:'2026-10-14',allDay:false});
     await expect(page.locator('#eventStartTime')).toHaveValue('15:00');await expect(page.locator('#eventEndTime')).toHaveValue('17:00');
-    expect(await page.evaluate(()=>window.__seen)).toHaveLength(1);
+    expect(await seenValues(page)).toHaveLength(1);
     await page.locator('#eventStartTime').fill('16:00');await page.locator('#eventStartTime').press('Tab');
     await expect(page.locator('#eventEndTime')).toHaveValue('18:00');
   });
@@ -64,8 +66,8 @@ for(const width of [412,1280]){
     await pressRowAct(page,row(page,`f:${famId}`),'task');
     await expect(page.locator('#gtTaskModal')).toBeVisible();
     await expect(page.locator('#gtEditDue')).toHaveValue('2026-10-13');await expect(page.locator('#gtEditNotes')).toHaveValue('');
-    expect(await page.evaluate(()=>window.__seen)).toEqual(['2026-10-13']);
-    await expect(page.locator('#gtSaveBtn')).toBeEnabled();await page.locator('#gtSaveBtn').click();
+    await expect(page.locator('#gtSaveBtn')).toBeEnabled();expect(await seenValues(page)).toEqual(['2026-10-13']);
+    await page.locator('#gtSaveBtn').click();
     await expect.poll(()=>s.tasks.length).toBe(1);expect(s.tasks[0]).toMatchObject({title:'가상 서류 챙기기',due:'2026-10-13'});
   });
   test(`업데이트 줄 [일정으로]: 본문 속 기간이 시작·종료 날짜 ${width}`,async({page})=>{
