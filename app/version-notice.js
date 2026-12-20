@@ -31,7 +31,7 @@ export function startVersionNotice(scriptUrl){
   const readKnown=()=>void readNotes().then(list=>{if(list&&known===null&&waiting===null)known=list.current});
   function askOperator(){
     if(operator||notOperator)return;
-    // 앞 물음이 아직 안 끝났는데 새 판을 또 보면 적어 두었다가, 앞 물음이 실패로 끝나는 대로 한 번 더 묻는다(#4205).
+    // 앞 물음이 아직 안 끝났는데 새 판을 또 보면 적어 두었다가, 앞 물음이 실패로 끝나는 대로 한 번 더 묻는다(요청 4205번).
     // 전에는 이 부름을 버려서, 느린 실패 하나가 안내를 다음 확인(10분 뒤)까지 막았다. 새 판 확인은 60초에 한 번이라 되풀이해 묻지 않는다.
     if(asking){again=true;return}
     again=false;
