@@ -23,7 +23,7 @@ async function open(page,{width,now=NOW,saved=null,refuse=false,extra=[],maxByte
     const tasks=[{...oldTask},{...newTask}]; // 시험마다 새 복사([했음]·[기한 바꾸기]가 바꾼다)
     await page.route(u=>u.origin===SB&&u.pathname==='/functions/v1/google-tasks',r=>{
       const a=new URL(r.request().url()).searchParams.get('action');
-      if(a==='tasks')return r.fulfill({json:{tasks:tasks.filter(t=>t.status!=='completed'),pending_scope:'all'}});
+      if(a==='tasks'||a==='overview')return r.fulfill({json:{connected:true,authorized:true,tasks:tasks.filter(t=>t.status!=='completed'),pending_scope:'all'}}); // 두 길 모두 같은 할 일(실제 서버와 같음 — 홈 숫자는 overview 답을 쓴다, 요청 4823)
       if(a==='toggle'){const b=r.request().postDataJSON(),t=tasks.find(x=>x.id===b.task_id);if(t)t.status=b.completed?'completed':'needsAction';return r.fulfill({json:{task:t}});}
       if(a==='update'){const b=r.request().postDataJSON(),t=tasks.find(x=>x.id===b.task_id);if(t)Object.assign(t,{title:b.title,notes:b.notes,due:b.due?b.due+'T00:00:00.000Z':null,updated:NOW});return r.fulfill({json:{ok:true,task:t}});}
       if(a==='links')return r.fulfill({json:{links:[],meeting_links:[]}});

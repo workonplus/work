@@ -46,16 +46,29 @@ const wide = b => b.x1 - b.x0;
 const sound = pic => !!pic?.box && Math.abs(pic.ratio - WORN.w / WORN.h) <= RATIO_OFF && pic.box.clear > .2;
 export const bodyFits = pic => sound(pic) && wide(pic.box) >= 200 && wide(pic.box) <= 700 && pic.box.y1 - pic.box.y0 >= 1000;
 // 상의·겉옷은 몸(어깨·팔) 너비의 1.15배까지, 목 자리(옷 위 끝)와 좌우 가운데가 크게 어긋나지 않아야 한다.
-export function wornFits(slot, pic, body) {
-  if (!sound(pic)) return false;
-  if (!['inner', 'top', 'outer'].includes(slot)) return true;
+// 안 맞는 까닭: 'big'(몸보다 너무 넓음) | 'off'(자리·크기·배경이 다름) | 맞으면 ''.
+export function wornFault(slot, pic, body) {
+  if (!sound(pic)) return 'off';
+  if (!['inner', 'top', 'outer'].includes(slot)) return '';
   const b = pic.box;
-  return wide(b) <= wide(body.box) * WIDE_MAX + .5 && b.y0 >= NECK[0] && b.y0 <= NECK[1] && Math.abs((b.x0 + b.x1 - body.box.x0 - body.box.x1) / 2) <= MID_OFF;
+  if (wide(b) > wide(body.box) * WIDE_MAX + .5) return 'big';
+  return b.y0 >= NECK[0] && b.y0 <= NECK[1] && Math.abs((b.x0 + b.x1 - body.box.x0 - body.box.x1) / 2) <= MID_OFF ? '' : 'off';
 }
+export const wornFits = (slot, pic, body) => !wornFault(slot, pic, body);
 
 // ---------- 코디 ----------
-// list = [{slot, wear(입은 그림이 있나)}]. 상의·하의·신발이 다 있고 모든 옷에 입은 그림이 있을 때만 입은 모습으로 볼 수 있다(맨발·맨몸은 만들지 않음).
-export const canWear = list => ['top', 'bottom', 'shoes'].every(s => list.some(x => x.slot === s)) && list.every(x => x.wear);
+// 입은 모습으로 볼 수 없는 까닭 하나. 없으면 null(아직 안 온 그림은 까닭이 아니다).
+// list = [{id, slot, wear(입은 그림이 있나), body(기준 몸이 있나), pic(잰 입은 그림, 아직이면 없음)}], body = 잰 기준 몸(아직이면 없음).
+// 상의·하의가 있고 모든 옷에 몸과 맞는 입은 그림이 있어야 한다. 신발이 없으면 기준 몸의 발 그대로(2026-12-20 사용자 요청), 신발이 있으면 신발의 입은 그림도 있어야 한다.
+export function wornBlock(list, body = null) {
+  const of = (why, rows) => rows.length ? {why, ids: rows.map(x => x.id)} : null, lack = ['top', 'bottom'].filter(s => !list.some(x => x.slot === s)), bad = why => body ? list.filter(x => x.pic && wornFault(x.slot, x.pic, body) === why) : [];
+  return of('none', list.filter(x => !x.wear)) || (lack.length ? {why: 'lack', slots: lack} : null) || (list.some(x => !x.body) ? {why: 'nobody'} : null) || (body && !bodyFits(body) ? {why: 'body'} : null) || of('big', bad('big')) || of('off', bad('off'));
+}
+// 그 까닭을 한 줄로. nameOf(옷 id) = 옷 이름, slotName = 자리 이름표.
+export function wornSay(block, nameOf, slotName) {
+  const names = (block?.ids || []).map(nameOf).filter(Boolean).join(', ');
+  return {none: `입은 그림 없음: ${names}`, big: `그림이 몸보다 큼: ${names}`, off: `그림이 몸과 안 맞음: ${names}`, lack: `${(block?.slots || []).map(s => slotName[s]).join('·')} 없음`, nobody: '기준 몸 그림 없음', body: '기준 몸 그림이 안 맞음', fail: '입은 그림을 불러오지 못했어요'}[block?.why] || '';
+}
 export const wornOrder = list => WORN_ORDER.flatMap(slot => list.filter(x => x.slot === slot));
 // 보일 자리(그림 칸): 사람 자리(가로 250~750)만. 긴 겉옷·신발이 나가면 그만큼 넓힌다(가운데는 그대로).
 export function wornView(body, boxes) {

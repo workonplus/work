@@ -8,19 +8,19 @@ const SB = 'https://synthetic.supabase.test', WS = 'a0000000-0000-4000-8000-0000
 const id = (kind, n) => `c000000${kind}-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const respond = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), {status, headers:{'Content-Type':'application/json'}});
 const reply = obj => respond({status:'completed', output:[{type:'message', content:[{type:'output_text', text:JSON.stringify(obj)}]}], usage:{input_tokens:8000, output_tokens:1500}});
-const orgOf = lane => F.ORGS.findIndex(o => o.aliases[0] === lane);
 
-// ai: 'ok' | 'limit'(한도) | 'down'(기록을 못 읽음) | 'bad'(쓸 수 없는 답). rich:false = 하루 기록 하루뿐인 달.
-export async function reviewMonthAnswer({body, rich = true, ai = 'ok'}) {
-  const records = rich ? F.RECORDS : F.RECORDS.filter(r => r.kind === 'diary' && r.day === '2026-12-03'), sent = [];
-  const kinds = [...new Set(F.STAGES.map(s => s.name))];
+// ai: 'ok' | 'limit'(한도) | 'down'(기록을 못 읽음) | 'bad'(쓸 수 없는 답). rich:false = 하루 기록 하루뿐인 달. soon = 세 곳이 다음 주 투표를 앞둔 주(F.SOON).
+export async function reviewMonthAnswer({body, rich = true, ai = 'ok', soon = false}) {
+  const {ORGS, STAGES, NOW} = soon ? F.SOON : F, orgOf = lane => ORGS.findIndex(o => o.aliases[0] === lane);
+  const records = soon ? [...F.RECORDS.filter(r => r.kind === 'diary'), ...F.SOON.RECORDS] : rich ? F.RECORDS : F.RECORDS.filter(r => r.kind === 'diary' && r.day === '2026-12-03'), sent = [];
+  const kinds = [...new Set(STAGES.map(s => s.name))];
   const db = {
     app_workspace_members:[{workspace_id:WS, user_id:OWNER, role:'owner'}],
     app_notes:records.filter(r => r.kind === 'diary').map((r, i) => ({id:id(1, i), workspace_id:WS, kind:'diary', journal_day:r.day, raw_text:r.text})),
-    app_suborganizations:rich ? F.ORGS.map((o, i) => ({id:id(2, i), workspace_id:WS, ...o})) : [],
+    app_suborganizations:rich ? ORGS.map((o, i) => ({id:id(2, i), workspace_id:WS, ...o})) : [],
     app_suborganization_updates:records.filter(r => r.kind === 'org').map((r, i) => ({id:id(3, i), organization_id:id(2, orgOf(r.lane)), occurred_at:`${r.day}T06:00:00Z`, raw_text:r.text, detail_text:null})),
-    app_dispute_stages:kinds.map((name, i) => ({id:id(4, i), workspace_id:WS, name, is_ending:F.STAGES.some(s => s.name === name && s.ending)})),
-    app_suborganization_dispute_stages:rich ? F.STAGES.map((s, i) => ({id:id(5, i), organization_id:id(2, orgOf(s.lane)), stage_id:id(4, kinds.indexOf(s.name)), stage_name:s.name, stage_date:s.day, end_date:null})) : [],
+    app_dispute_stages:kinds.map((name, i) => ({id:id(4, i), workspace_id:WS, name, is_ending:STAGES.some(s => s.name === name && s.ending)})),
+    app_suborganization_dispute_stages:rich ? STAGES.map((s, i) => ({id:id(5, i), organization_id:id(2, orgOf(s.lane)), stage_id:id(4, kinds.indexOf(s.name)), stage_name:s.name, stage_date:s.day, end_date:null})) : [],
     app_spaces:[], app_project_progress_updates:[], app_meetings:[], app_profiles:[], app_ai_usage_events:[],
     app_ai_daily_usage:ai === 'limit' ? [{workspace_id:WS, user_id:OWNER, day:F.TODAY, requests:0, input_tokens:0, output_tokens:99_000_000}] : [],
   };
@@ -41,7 +41,7 @@ export async function reviewMonthAnswer({body, rich = true, ai = 'ok'}) {
     return respond(rows.filter(row => [...url.searchParams].every(([k, v]) => ['select', 'limit', 'order'].includes(k) || k.includes('->') ? !k.includes('->') : cmp(k === 'occurred_at' ? Date.parse(row[k]) : row[k], v.slice(0, v.indexOf('.')), k === 'occurred_at' ? String(Date.parse(v.slice(v.indexOf('.') + 1))) : v.slice(v.indexOf('.') + 1)))));
   };
   const vars = {SUPABASE_URL:SB, SUPABASE_ANON_KEY:'synthetic-anon-key', WEB2_OPENAI_API_KEY:'synthetic-web2-openai-key'};
-  const handler = createAiAssistHandler(withAiMonth({env:n => vars[n], fetch:doFetch, now:() => Date.parse(F.NOW), sleep:async () => {}, log:() => {}}));
+  const handler = createAiAssistHandler(withAiMonth({env:n => vars[n], fetch:doFetch, now:() => Date.parse(NOW), sleep:async () => {}, log:() => {}}));
   const r = await handler(new Request(`${SB}/functions/v1/ai-assist`, {method:'POST', headers:{Authorization:'Bearer owner-token', 'Content-Type':'application/json'}, body:JSON.stringify(body)}));
   return {status:r.status, json:await r.json(), sent};
 }

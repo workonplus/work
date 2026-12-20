@@ -18,6 +18,8 @@ const CLOTHES = () => [cloth(KNIT, '가상 회색 니트', 2, 1), cloth(SHIRT, '
 const line = (id, layer) => ({ note_id: id, layer, order: 0, dx: 0, dy: 0, hidden: false, tuck: false }), FULL = [line(PANTS, 'bottom'), line(SHIRT, 'top_in'), line(KNIT, 'top_out'), line(COAT, 'outer'), line(SHOES, 'shoes')];
 const look = outfit => note(LOOK, '가을 출근', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit } } });
 const view = page => page.locator('#wardrobeView'), detail = page => view(page).locator('[data-lw-detail]'), home = page => view(page).locator('[data-lo-home]'), card = page => view(page).locator(`[data-lw-card="${LOOK}"] .lo-flat`), board = page => detail(page).locator('.lo-board .lo-flat'), chip = box => box.locator('[data-lo-worn]');
+// 입은 모습을 못 보는 코디: 단추가 흐리게 남고, 누르면 까닭이 공용 알림으로 보일 뿐 보기는 안 바뀐다. (Playwright는 aria-disabled 단추를 누르지 않고 기다려 force로 누른다)
+const blocked = async (page, box, says) => { const c = chip(box); await expect(c).toBeVisible(); await expect(c).toHaveAttribute('aria-disabled', 'true'); await expect(c).toHaveAttribute('aria-pressed', 'false'); await c.click({ force: true }); await expect(page.locator('.kptu-notice-text')).toHaveText(says); };
 const pick = (box, slot, id = '') => box.locator(`[data-lo-slot="${slot}"] [data-lo-pick="${id}"]`), idsOf = box => box.locator('.lo-g').evaluateAll(els => els.map(e => e.dataset.loG)), over = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 const is = (el, way) => expect(el).toHaveAttribute('data-look', way), wornView = s => s.folders[0].table_view.wardrobe.worn;
 async function open(page, width, height, { dark = false, outfit = FULL, query = '&outfit=all', before = null, ...server } = {}) {
@@ -38,7 +40,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     const fit = await board(page).evaluate(el => { const f = el.getBoundingClientRect(); return [...el.querySelectorAll('.lo-on > div')].map(g => { const r = g.getBoundingClientRect(), b = g.loBox; return [r.x + b.x * r.width - f.x, f.right - r.x - (b.x + b.w) * r.width, r.y + b.y * r.height - f.y, f.bottom - r.y - (b.y + b.h) * r.height, r.width / r.height]; }); }); for (const [l, r, t, b, ratio] of fit) { expect(Math.min(l, r, t, b)).toBeGreaterThanOrEqual(0); expect(ratio).toBeCloseTo(2 / 3, 2); }
     const where = async () => [await board(page).boundingBox(), await D.locator('[data-lo-slots]').boundingBox()].map(b => [b.x, b.y, b.width, b.height].map(Math.round)), top = async () => { await D.evaluate(el => el.scrollTo(0, 0)); await page.evaluate(() => scrollTo(0, 0)); }; await top(); const before = await where(); await expect(chip(D)).toBeVisible();
     await pick(D, 'inner').click(); await expect.poll(() => idsOf(board(page))).toEqual([PANTS, SHOES, KNIT, COAT]); await is(board(page), 'worn');
-    await pick(D, 'bottom', JEANS).click(); await is(board(page), 'flat'); await expect(chip(D)).toBeHidden(); expect((await idsOf(board(page))).sort()).toEqual([KNIT, JEANS, COAT, SHOES]); await top(); expect(await where()).toEqual(before);
+    await pick(D, 'bottom', JEANS).click(); await is(board(page), 'flat'); await blocked(page, D, '입은 그림 없음: 가상 청바지'); expect((await idsOf(board(page))).sort()).toEqual([KNIT, JEANS, COAT, SHOES]); await top(); expect(await where()).toEqual(before);
     await expect.poll(() => srv.row(LOOK).metadata.wardrobe.outfit.map(r => r.note_id)).toEqual([JEANS, KNIT, COAT, SHOES]); await reload(page); await expect(board(page)).toHaveAttribute('data-state', 'ready'); await is(board(page), 'flat'); await pick(D, 'bottom', PANTS).click(); await is(board(page), 'worn'); await expect(chip(D)).toBeVisible();
     // 그림의 옷을 누르면 맨 위 옷이 열린다(겉옷 사이로 보이는 니트)
     await board(page).click({ position: await board(page).evaluate(el => { const r = el.querySelector('.lo-g').getBoundingClientRect(), f = el.getBoundingClientRect(); return { x: r.x - f.x + r.width * .5, y: r.y - f.y + r.height * .35 }; }) }); await D.locator('[data-lo-tip]').click(); await expect(D.locator('[data-lw-title]')).toHaveValue('가상 회색 니트'); await page.goBack(); await page.goBack();
@@ -55,11 +57,34 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   });
 });
 
-test('안 맞는 그림(몸보다 훨씬 넓음)이 든 코디, 신발 없는 코디, 기준 몸이 안 맞는 옷장은 펼친 코디이고 단추가 없다', async ({ page }) => {
-  const srv = await open(page, 412, 860), { s, errors } = srv, D = detail(page); await openLook(page); await pick(D, 'top', BIG).click(); await is(board(page), 'flat'); await expect(chip(D)).toBeHidden(); await pick(D, 'top', KNIT).click(); await is(board(page), 'worn'); // 두 번의 저장이 서버에 다 닿은 뒤 자료를 바꾼다
+test('안 맞는 그림(몸보다 훨씬 넓음)이 든 코디와 기준 몸이 안 맞는 옷장은 펼친 코디이고 흐린 단추를 누르면 까닭을 알린다. 신발을 빼면 신발 없이 입은 모습', async ({ page }) => {
+  const srv = await open(page, 412, 860), { s, errors } = srv, D = detail(page); await openLook(page); await expect(chip(D)).toHaveAttribute('aria-disabled', 'false'); await pick(D, 'top', BIG).click(); await is(board(page), 'flat'); await blocked(page, D, '그림이 몸보다 큼: 가상 큰 맨투맨'); await pick(D, 'top', KNIT).click(); await is(board(page), 'worn'); // 두 번의 저장이 서버에 다 닿은 뒤 자료를 바꾼다
   await expect.poll(() => srv.patches(LOOK).length && srv.row(LOOK).metadata.wardrobe.outfit.map(r => r.note_id)).toEqual(FULL.map(r => r.note_id)); await page.waitForLoadState('networkidle');
-  s.notes.find(n => n.id === LOOK).metadata.wardrobe.outfit = FULL.slice(0, 4); await reload(page); await expect(board(page)).toHaveAttribute('data-state', 'ready'); await is(board(page), 'flat'); await expect(chip(D)).toBeHidden();
-  const other = { ...PICTURES, [BODY]: artPng([[30, 6, 40, 90, GRAY]]) }, page2 = await page.context().newPage(), two = await open(page2, 412, 860, { pictures: other }); await expect(card(page2)).toHaveAttribute('data-state', 'ready'); await is(card(page2), 'flat'); expect([...errors, ...two.errors]).toEqual([]);
+  s.notes.find(n => n.id === LOOK).metadata.wardrobe.outfit = FULL.slice(0, 4); await reload(page); await is(board(page), 'worn'); expect(await idsOf(board(page))).toEqual([PANTS, SHIRT, KNIT, COAT]); await expect(chip(D)).toBeVisible(); await expect(chip(D)).toHaveAttribute('aria-disabled', 'false');
+  const other = { ...PICTURES, [BODY]: artPng([[30, 6, 40, 90, GRAY]]) }, page2 = await page.context().newPage(), two = await open(page2, 412, 860, { pictures: other }); await expect(card(page2)).toHaveAttribute('data-state', 'ready'); await is(card(page2), 'flat'); await blocked(page2, home(page2), '기준 몸 그림이 안 맞음'); expect([...errors, ...two.errors]).toEqual([]);
+});
+for (const [label, width, height, hand] of [['폰 412', 412, 860, true], ['폴드 884', 884, 1000, true], ['PC 1280', 1280, 900, false]]) test.describe(`신발 없는 옷장 ${label}`, () => {
+  test.use({ hasTouch: hand });
+  test('오늘 코디도 저장한 코디도 신발 없이 입은 모습. 못 보는 옷으로 바꾸면 단추만 흐려지고 옆 단추·아래 줄이 안 움직이며, 누르면 긴 이름도 안 넘치게 알린다', async ({ page }) => {
+    const LONG = '가상 브랜드 아주 긴 이름의 워싱 데님 와이드 청바지 네이비', notes = [...CLOTHES().filter(n => ![SHOES, BIG].includes(n.id)).map(n => n.id === JEANS ? { ...n, title: LONG } : n), look([line(PANTS, 'bottom'), line(KNIT, 'top_in')])];
+    const { errors } = await open(page, width, height, { notes }), H = home(page), first = H.locator('[data-lo-look="0"] .lo-flat'); await is(card(page), 'worn'); await expect(first).toHaveAttribute('data-state', 'ready');
+    await pick(H, 'bottom', PANTS).click(); await is(first, 'worn'); expect(await idsOf(first)).not.toContain(SHOES); await expect(first.locator('.lo-g-body')).toHaveCount(1); await expect(chip(H)).toBeVisible();
+    const where = () => Promise.all([H.locator('[data-lo-again]'), H.locator('[data-lo-save]'), H.locator('[data-lo-slots]')].map(async x => { const b = await x.boundingBox(); return [b.y, b.x + b.width, b.height].map(Math.round); })), before = (await where()).map(x => [x[0], x[2]]);
+    await pick(H, 'bottom', JEANS).click(); await is(first, 'flat'); expect((await where()).map(x => [x[0], x[2]])).toEqual(before);
+    await blocked(page, H, `입은 그림 없음: ${LONG}`); await is(first, 'flat'); expect(await over(page)).toBeLessThanOrEqual(0);
+    await openLook(page); await is(board(page), 'worn'); expect(await idsOf(board(page))).toEqual([PANTS, KNIT]); await expect(chip(detail(page))).toBeVisible(); expect(errors).toEqual([]);
+  });
+});
+test('신발이 든 코디는 신발의 입은 그림도 있어야 하고 없으면 눌렀을 때 신발 이름을 알린다. 입은 그림이 하나도 없는 옷장에서는 단추도 없다', async ({ page }) => {
+  const bare = on => CLOTHES().map(n => on(n.id) ? { ...n, metadata: { ...n.metadata, wardrobe: { sheet: { code: n.metadata.wardrobe.sheet.code, last: {}, pic: n.metadata.wardrobe.sheet.pic } } } } : n);
+  const { errors } = await open(page, 412, 860, { notes: [...bare(id => id === SHOES), look(FULL)] }); await openLook(page); await is(board(page), 'flat'); await blocked(page, detail(page), '입은 그림 없음: 가상 운동화');
+  const page2 = await page.context().newPage(), two = await open(page2, 412, 860, { notes: [...bare(() => true), look(FULL)] }); await expect(home(page2).locator('[data-lo-look="0"] .lo-flat')).toHaveAttribute('data-state', 'ready'); await expect(chip(home(page2))).toBeHidden(); await openLook(page2); await is(board(page2), 'flat'); await expect(chip(detail(page2))).toBeHidden(); expect([...errors, ...two.errors]).toEqual([]);
+});
+test('입은 모습에서는 옷을 끌어도 안 옮겨지고, 펼친 그림에서 옮긴 자리는 두 보기를 오가도 그대로', async ({ page }) => {
+  const lay = { seed: 7, at: { [KNIT]: [30, 40, 12], [PANTS]: [66, 70, -8] }, z: [PANTS, KNIT] }, NOW = look([line(PANTS, 'bottom'), line(KNIT, 'top_in')]); NOW.metadata.wardrobe.lay = lay;
+  const srv = await open(page, 1280, 900, { notes: [...CLOTHES(), NOW] }), D = detail(page), tf = () => board(page).locator('.lo-g').evaluateAll(els => els.map(e => [e.dataset.loG, e.style.cssText])); await openLook(page); await is(board(page), 'worn');
+  const worn = await tf(), b = await board(page).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height * .35); await page.mouse.down(); await page.mouse.move(b.x + b.width / 2 + 60, b.y + b.height * .35 + 40, { steps: 5 }); await page.mouse.up(); expect(await tf()).toEqual(worn); expect(srv.row(LOOK).metadata.wardrobe.lay).toEqual(lay);
+  await page.keyboard.press('Escape'); await chip(D).click(); await is(board(page), 'flat'); const flat = await tf(); expect(flat).not.toEqual(worn); await chip(D).click(); await is(board(page), 'worn'); expect(await tf()).toEqual(worn); await chip(D).click(); await is(board(page), 'flat'); expect(await tf()).toEqual(flat); expect(srv.row(LOOK).metadata.wardrobe.lay).toEqual(lay); expect(srv.errors).toEqual([]);
 });
 test('한 번에 그리기: 입은 그림이 늦게 와도 칸은 그대로이고 옷이 하나씩 입혀지지 않으며, 같은 그림은 한 번만 받는다. 못 받으면 펼친 코디', async ({ page }) => {
   let go, bad = false; const gate = new Promise(r => { go = r; }), { s } = await open(page, 412, 860, { before: () => page.route(u => u.searchParams.get('action') === 'picture', async r => { const q = new URL(r.request().url()).searchParams; if (q.get('file_id') === wearOf(6)) { if (bad) return r.fulfill({ status: 502, body: '' }); await gate; } return r.fallback(); }) });
@@ -68,7 +93,7 @@ test('한 번에 그리기: 입은 그림이 늦게 와도 칸은 그대로이�
   go(); await is(card(page), 'worn'); await expect(card(page).locator('img')).toHaveCount(6); expect(await spots()).toEqual(before); await openLook(page); await is(board(page), 'worn');
   const asked = s.sheetCalls.filter(c => ['wear', 'body'].includes(c.which)); expect(asked.every(c => c.size === 'small')).toBe(true); expect(new Set(asked.map(c => c.file_id)).size).toBe(asked.length); await expect.poll(() => s.thumbs.has(BODY)).toBe(true);
   const calls = s.sheetCalls.length; await reload(page); await is(board(page), 'worn'); expect(s.sheetCalls.slice(calls).filter(c => c.file_id === BODY)).toEqual([]); // 다음부터는 작은 사본
-  bad = true; s.thumbs.delete(wearOf(6)); await reload(page); await expect(board(page)).toHaveAttribute('data-state', 'ready'); await is(board(page), 'flat');
+  bad = true; s.thumbs.delete(wearOf(6)); await reload(page); await expect(board(page)).toHaveAttribute('data-state', 'ready'); await is(board(page), 'flat'); await blocked(page, detail(page), '입은 그림을 불러오지 못했어요');
 });
 test('시트 다시 읽기: 폴더의 입은 그림·기준 몸이 그 옷에 이어지고 새 옷·옷 그림이 되지 않으며, 바로 입은 모습으로 바뀐다', async ({ page }) => {
   const CODES = [[KNIT, 1, '상의'], [PANTS, 4, '하의'], [SHOES, 7, '신발']], pics = [{ id: BODY, name: 'BODY-01.png', time: '2026-12-01T00:00:00Z', w: 1000, h: 1500 }, ...CODES.flatMap(([, n]) => [{ id: art(n), name: `A-0${n}.png`, time: '2026-12-01T00:00:00Z' }, { id: wearOf(n), name: `A-0${n}-w.png`, time: '2026-12-01T00:00:00Z', w: 1000, h: 1500 }, { id: file('lost', n), name: `A-0${n}-w_OLD.png`, time: '2026-12-09T00:00:00Z' }])];

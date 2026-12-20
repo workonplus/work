@@ -8,6 +8,7 @@
 import {seoulDateKey, addSeoulDays} from './meeting-time.js';
 import {reportCalendarName} from './report-calendar.mjs';
 import {viewPrefs} from './view-prefs.js';
+import {sharedCalendar, sharedCalendarStatus} from './calendar-week-share.mjs';
 import {upcomingItems, doneKey, readMarks, addMark as withMark} from './forget-upcoming-model.mjs';
 
 const enc = encodeURIComponent;
@@ -36,11 +37,12 @@ const dayStart = key => new Date(`${key}T00:00:00+09:00`).toISOString();
 const TTL_MS = 60 * 1000;
 let shared = null;
 const sharedScope = rt => { const c = rt.context?.read?.(); return `${c?.user?.id || ''}:${c?.workspace?.id || ''}`; };
-export function readUpcomingMaterial(rt = window.KPTURuntime, {fresh = false, now = () => new Date()} = {}) {
+export function readUpcomingMaterial(rt = window.KPTURuntime, {fresh = false, now = () => new Date(), tasks = null} = {}) {
+  // tasks(요청 4823): 홈이 방금 읽은 할 일 전체(google-tasks.js listTasks, 같은 서버 범위). 있으면 같은 목록을 또 묻지 않는다.
   const scope = sharedScope(rt), t = Date.now();
   if (!fresh && shared && shared.scope === scope && t - shared.at < TTL_MS) return shared.promise;
   const promise = (async () => {
-    const [e, k] = await Promise.allSettled([readEvents(rt, now), readTasks(rt)]);
+    const [e, k] = await Promise.allSettled([readEvents(rt, now, fresh), tasks || readTasks(rt)]);
     return {events: e.status === 'fulfilled' ? e.value : [], tasks: k.status === 'fulfilled' ? k.value : []};
   })();
   shared = {scope, at: t, promise};
@@ -48,16 +50,18 @@ export function readUpcomingMaterial(rt = window.KPTURuntime, {fresh = false, no
 }
 export const dropUpcomingMaterial = () => { shared = null; };
 // 홈 숫자용: 지금 보이는 '다가오는 것' 줄 수(재료를 못 읽으면 0).
-export async function readUpcomingCount(rt = window.KPTURuntime, now = () => new Date()) {
-  const {events, tasks} = await readUpcomingMaterial(rt, {now});
+export async function readUpcomingCount(rt = window.KPTURuntime, now = () => new Date(), read = null) {
+  const {events, tasks} = await readUpcomingMaterial(rt, {now, tasks: read});
   return upcomingItems({events, tasks, now: now(), calName: reportCalendarName(), marks: marksOf(now())}).length;
 }
 
-async function readEvents(rt, now) {
+async function readEvents(rt, now, fresh = false) {
   const today = seoulDateKey(now()), end = seoulDateKey(addSeoulDays(today, 2));
-  const [data, status] = await Promise.all([
+  // 홈이 그 주 일정을 읽었으면(읽는 중이면) 그 답에서 고른다 — 오늘·내일이 그 주 안일 때. 토요일은 내일이 다음 주라 아래처럼 따로 읽는다(캘린더 목록 답은 그대로 쓴다).
+  const home = fresh ? null : sharedCalendar({rt, from: Date.parse(dayStart(today)), to: Date.parse(dayStart(end))});
+  const [data, status] = home ? await home.then(got => [{events: got.events}, got.status]) : await Promise.all([
     rt.api(`/functions/v1/google-calendar?action=events&timeMin=${enc(dayStart(today))}&timeMax=${enc(dayStart(end))}`),
-    rt.api('/functions/v1/google-calendar?action=status').catch(() => null)]);
+    (!fresh && sharedCalendarStatus(rt)) || rt.api('/functions/v1/google-calendar?action=status').catch(() => null)]);
   if (!Array.isArray(data?.events) || data?.connected === false || data?.needs_reconnect || data?.authorized === false) return [];
   const names = new Map((Array.isArray(status?.calendars) ? status.calendars : []).map(c => [c?.id, String(c?.summary ?? '')]));
   return data.events.map(e => ({...e, calendarName: names.get(e.calendarId) ?? ''}));

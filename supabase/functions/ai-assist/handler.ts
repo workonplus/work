@@ -186,7 +186,7 @@ import {
   parseShareBody, parseShareDraft, shareMaterial, shareSources, SHARE_DRAFT_INSTRUCTIONS, SHARE_DRAFT_SCHEMA, SHARE_LIMITS, type ShareInput, type ShareRow,
 } from "./share-draft.ts";
 import {
-  calendarFill, numberFacts, parseReviewFacts, parseReviewReport, parseReviewReportRequest, recordAsks, reviewLanes, reviewMaterial, writeMaterial,
+  AHEAD_DAYS, calendarFill, inPeriod, LANE_BACK, numberFacts, parseReviewFacts, parseReviewReport, parseReviewReportRequest, recordAsks, reviewLanes, reviewMaterial, writeMaterial,
   type ReviewOrg, type ReviewRecord, type ReviewReportRequest, type ReviewStage, type WeekFacts,
   REVIEW_FACTS_INSTRUCTIONS, REVIEW_FACTS_SCHEMA, REVIEW_REPORT_BODY_BYTES, REVIEW_REPORT_LIMITS, REVIEW_WRITE_INSTRUCTIONS, REVIEW_WRITE_SCHEMA,
 } from "./review-report.ts";
@@ -3529,7 +3529,8 @@ async function reviewRunsToday(ctx: Ctx, today: string): Promise<number> {
   }, 0);
 }
 async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ records: ReviewRecord[]; orgs: ReviewOrg[]; stages: ReviewStage[]; partial: boolean }> {
-  const { laneFrom, to, from } = input.period, end = addDays(to, 1), ws = encodeURIComponent(ctx.workspaceId);
+  // 조직·사업 기록은 진행 그림이 앞뒤를 알 만큼 더 넓게 읽는다. 글 재료·달력·물음에는 inPeriod로 기간 안만 쓴다.
+  const { to, from } = input.period, start = addDays(from, -LANE_BACK), end = addDays(to, AHEAD_DAYS + 1), ws = encodeURIComponent(ctx.workspaceId);
   const iso = (day: string) => encodeURIComponent(seoulMidnight(day));
   const mine = (r: Record<string, unknown>) => String(r.workspace_id).toLowerCase() === ctx.workspaceId;
   const flags = { partial: false };
@@ -3554,13 +3555,13 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
   const chunked = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / IN_CHUNK) }, (_, i) => ids.slice(i * IN_CHUNK, (i + 1) * IN_CHUNK).join(","));
   // 사업 보고는 글이 길 수 있어 이레씩 나눠 읽는다(한 번에 읽는 양의 상한에 걸려 통째로 빠지지 않게).
   const slices: [string, string][] = [];
-  for (let d = laneFrom; d < end; d = addDays(d, 7)) slices.push([d, addDays(d, 7) < end ? addDays(d, 7) : end]);
+  for (let d = start; d < end; d = addDays(d, 7)) slices.push([d, addDays(d, 7) < end ? addDays(d, 7) : end]);
   const [orgNews, stageRows, stageKinds, progress, meetings] = await Promise.all([
-    Promise.all(chunked([...orgs.keys()]).map((ids) => soft(`app_suborganization_updates?organization_id=in.(${ids})&occurred_at=gte.${iso(laneFrom)}&occurred_at=lt.${iso(end)}&select=id,organization_id,occurred_at,raw_text,detail_text&order=occurred_at.asc&limit=500`))),
+    Promise.all(chunked([...orgs.keys()]).map((ids) => soft(`app_suborganization_updates?organization_id=in.(${ids})&occurred_at=gte.${iso(start)}&occurred_at=lt.${iso(end)}&select=id,organization_id,occurred_at,raw_text,detail_text&order=occurred_at.asc&limit=500`))),
     // 조직마다 사용자가 관리하는 단계(조직 상세 '지금')와 날짜. 표가 없는 작업공간은 빈 목록.
-    Promise.all(chunked([...orgs.keys()]).map((ids) => soft(`app_suborganization_dispute_stages?organization_id=in.(${ids})&stage_date=gte.${addDays(laneFrom, -31)}&stage_date=lt.${end}&select=id,organization_id,stage_id,stage_name,stage_date,end_date&order=stage_date.asc&limit=500`))),
+    Promise.all(chunked([...orgs.keys()]).map((ids) => soft(`app_suborganization_dispute_stages?organization_id=in.(${ids})&stage_date=gte.${addDays(start, -31)}&stage_date=lt.${end}&select=id,organization_id,stage_id,stage_name,stage_date,end_date&order=stage_date.asc&limit=500`))),
     soft(`app_dispute_stages?workspace_id=eq.${ws}&select=id,workspace_id,is_ending&limit=200`),
-    Promise.all(chunked([...projects.keys()]).map((ids) => soft(`app_project_progress_updates?project_id=in.(${ids})&effective_on=gte.${laneFrom}&effective_on=lt.${end}&select=id,project_id,summary,effective_on&order=effective_on.asc&limit=500`))),
+    Promise.all(chunked([...projects.keys()]).map((ids) => soft(`app_project_progress_updates?project_id=in.(${ids})&effective_on=gte.${start}&effective_on=lt.${end}&select=id,project_id,summary,effective_on&order=effective_on.asc&limit=500`))),
     Promise.all(slices.map(([a, b]) => soft(`app_meetings?workspace_id=eq.${ws}&meeting_at=gte.${iso(a)}&meeting_at=lt.${iso(b)}&deleted_at=is.null&select=id,workspace_id,title,series_name,round_no,meeting_at,transcript_text,decisions,project_id&order=meeting_at.asc&limit=60`))),
   ]);
   for (const u of orgNews.flat()) {
@@ -3571,7 +3572,7 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
   const endings = new Set(stageKinds.filter((k) => mine(k) && k.is_ending === true).map((k) => String(k.id).toLowerCase())), stages: ReviewStage[] = [];
   for (const g of stageRows.flat()) {
     const lane = orgs.get(String(g.organization_id).toLowerCase()), day = String(g.stage_date ?? ""), last = String(g.end_date ?? "");
-    if (lane && typeof g.stage_name === "string" && DAY_RE.test(day)) stages.push({ lane, name: g.stage_name.trim(), day, to: DAY_RE.test(last) && last > day ? last : day, ending: endings.has(String(g.stage_id ?? "").toLowerCase()) });
+    if (lane && typeof g.stage_name === "string" && DAY_RE.test(day)) stages.push({ lane, name: g.stage_name.trim(), day, to: DAY_RE.test(last) && last > day ? last : day, ending: endings.has(String(g.stage_id ?? "").toLowerCase()), closed: DAY_RE.test(last) });
   }
   for (const u of progress.flat()) {
     const name = projects.get(String(u.project_id).toLowerCase());
@@ -3593,10 +3594,11 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
 async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDeps): Promise<Response> {
   const started = deps.now(), today = kstDay(started), { period } = input, month = period.unit === "month";
   if (period.from > today) throw new Fail(400, "invalid_request");
-  const { records, orgs, stages, partial } = await loadReviewRecords(ctx, input);
-  const lanes = reviewLanes(period, records, input.events, today, orgs, stages);
-  const material = reviewMaterial(period, records, input.events, today), check = { period, today, lanes, material };
-  const fill = calendarFill(period, records, input.events, lanes, today, orgs), missing = recordAsks(period, records, input.events, today);
+  const { records: wide, orgs, stages, partial } = await loadReviewRecords(ctx, input);
+  const lanes = reviewLanes(period, wide, input.events, today, orgs, stages);
+  const { records, events } = inPeriod(period, wide, input.events);
+  const material = reviewMaterial(period, records, events, today), check = { period, today, lanes, material };
+  const fill = calendarFill(period, records, events, lanes, today, orgs), missing = recordAsks(period, records, events, today);
   const { asks, told: _told, ...drawn } = lanes;
   const reply = (extra: Record<string, unknown>) => json({ ok: true, kind: "review_report", unit: period.unit, from: period.from, to: period.to, today, lanes: drawn, partial: partial || material.partial, ...extra });
   // 글을 못 써도 진행 그림·달력 칸·물음(규칙)은 그대로 보낸다.

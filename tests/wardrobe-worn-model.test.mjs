@@ -29,11 +29,23 @@ test('옷이 있는 자리: 1000 × 1500 칸으로 재고, 옅은 번짐은 세�
   const a = new Uint8Array(10 * 15); for (let y = 3; y < 8; y++) for (let x = 3; x < 7; x++) a[y * 10 + x] = 255; a[0] = 40;
   const got = m.wornBox(a, 10, 15); assert.deepEqual([got.x0, got.x1, got.y0, got.y1], [300, 700, 300, 800]); assert.ok(got.clear > .8); assert.equal(m.wornBox(new Uint8Array(150), 10, 15), null);
 });
-test('입은 모습은 모든 옷에 그림이 있고 상의·하의·신발이 다 있을 때만, 겹치는 차례는 하의 → 신발 → 안쪽 상의 → 상의 → 겉옷', () => {
-  const all = ['outer', 'top', 'inner', 'bottom', 'shoes'].map(slot => ({slot, wear: true})); assert.equal(m.canWear(all), true); assert.deepEqual(m.wornOrder(all).map(x => x.slot), ['bottom', 'shoes', 'inner', 'top', 'outer']);
-  for (const slot of ['outer', 'inner', 'shoes', 'bottom', 'top']) assert.equal(m.canWear(all.map(x => x.slot === slot ? {...x, wear: false} : x)), false, slot);
-  for (const slot of ['shoes', 'bottom', 'top']) assert.equal(m.canWear(all.filter(x => x.slot !== slot)), false, slot); for (const slot of ['outer', 'inner']) assert.equal(m.canWear(all.filter(x => x.slot !== slot)), true, slot);
-  assert.equal(m.canWear([]), false);
+const row = (slot, more = {}) => ({id: `n-${slot}`, slot, wear: true, body: true, ...more}), ALL = ['outer', 'top', 'inner', 'bottom', 'shoes'].map(s => row(s));
+test('입은 모습은 상의·하의가 있고 모든 옷에 그림이 있을 때만, 신발은 없으면 없이, 겹치는 차례는 하의 → 신발 → 안쪽 상의 → 상의 → 겉옷', () => {
+  assert.equal(m.wornBlock(ALL), null); assert.deepEqual(m.wornOrder(ALL).map(x => x.slot), ['bottom', 'shoes', 'inner', 'top', 'outer']);
+  for (const slot of ['shoes', 'outer', 'inner']) assert.equal(m.wornBlock(ALL.filter(x => x.slot !== slot)), null, slot);
+  assert.equal(m.wornBlock([row('top'), row('bottom')]), null);
+  for (const slot of ['outer', 'inner', 'shoes', 'bottom', 'top']) assert.deepEqual(m.wornBlock(ALL.map(x => x.slot === slot ? {...x, wear: false, body: false} : x)), {why: 'none', ids: [`n-${slot}`]}, slot);
+  for (const slot of ['bottom', 'top']) assert.deepEqual(m.wornBlock(ALL.filter(x => x.slot !== slot)), {why: 'lack', slots: [slot]}, slot);
+  assert.deepEqual(m.wornBlock([]), {why: 'lack', slots: ['top', 'bottom']}); assert.deepEqual(m.wornBlock(ALL.map(x => ({...x, body: false}))), {why: 'nobody'});
+});
+test('볼 수 없는 까닭: 몸보다 넓은 옷·자리가 어긋난 옷·안 맞는 기준 몸을 가려 말하고, 아직 안 온 그림은 까닭이 아니다', () => {
+  const ok = pic(290, 710, 300, 900), big = pic(177, 820, 300, 900), off = pic(300, 700, 500, 1000), set = (slot, p) => ALL.map(x => ({...x, pic: x.slot === slot ? p : ['outer', 'top', 'inner'].includes(x.slot) ? ok : pic(330, 670, 700, 1400)}));
+  assert.equal(m.wornBlock(set('top', ok), BODY), null); assert.equal(m.wornBlock(set('outer', null), BODY), null); assert.equal(m.wornBlock(set('outer', big)), null, '기준 몸이 아직 안 옴');
+  assert.deepEqual(m.wornBlock(set('outer', big), BODY), {why: 'big', ids: ['n-outer']}); assert.deepEqual(m.wornBlock(set('top', off), BODY), {why: 'off', ids: ['n-top']}); assert.deepEqual(m.wornBlock(set('shoes', {ratio: 1, box: null}), BODY), {why: 'off', ids: ['n-shoes']});
+  assert.deepEqual(m.wornBlock(set('top', ok), {...BODY, ratio: 1}), {why: 'body'});
+  const say = b => m.wornSay(b, id => ({a: '가상 코트', b: '가상 바지'})[id], {top: '상의', bottom: '하의'});
+  assert.equal(say({why: 'none', ids: ['a', 'b']}), '입은 그림 없음: 가상 코트, 가상 바지'); assert.equal(say({why: 'big', ids: ['a']}), '그림이 몸보다 큼: 가상 코트'); assert.equal(say({why: 'off', ids: ['b']}), '그림이 몸과 안 맞음: 가상 바지');
+  assert.equal(say({why: 'lack', slots: ['top', 'bottom']}), '상의·하의 없음'); assert.equal(say({why: 'nobody'}), '기준 몸 그림 없음'); assert.equal(say({why: 'body'}), '기준 몸 그림이 안 맞음'); assert.equal(say({why: 'fail'}), '입은 그림을 불러오지 못했어요'); assert.equal(say(null), '');
 });
 test('보일 자리: 사람 자리만 자르되 긴 겉옷·신발은 잘리지 않고 몸은 늘 가운데', () => {
   assert.deepEqual(m.wornView(BODY.box, [box(286, 714, 300, 800)]), {x: 250, y: 35, w: 500, h: 1440});

@@ -15,9 +15,15 @@ export function linkFromStatus(kind, data) {
   return '';
 }
 
-export async function googleLinkState(kind, rt = window.KPTURuntime) {
-  if (!FN[kind] || !rt?.api) return '';
-  try { return linkFromStatus(kind, await rt.api(`/functions/v1/${FN[kind]}?action=status`)); } catch { return ''; }
+// 서버가 답하지 않은 실패(시간 초과·끊김)는 '연결 없음'이 아니므로 묻지 않고 바로 고장으로 둔다 — 이미 다 기다린 칸을 또 기다리게 하지 않는다(요청 4823).
+// 답이 온 실패도 묻기는 LINK_WAIT_MS까지만.
+const NO_ANSWER = new Set(['timeout', 'network_error', 'aborted']);
+export const LINK_WAIT_MS = 5000;
+export async function googleLinkState(kind, rt = window.KPTURuntime, error = null) {
+  if (!FN[kind] || !rt?.api || NO_ANSWER.has(error?.code)) return '';
+  let timer = 0;
+  const late = new Promise(done => { timer = setTimeout(() => done(null), LINK_WAIT_MS); });
+  try { return linkFromStatus(kind, await Promise.race([rt.api(`/functions/v1/${FN[kind]}?action=status`), late])); } catch { return ''; } finally { clearTimeout(timer); }
 }
 
 const platform = () => /KPTUAndroid/i.test(navigator.userAgent) || new URLSearchParams(location.search).get('native') === 'android' ? 'android' : 'web';

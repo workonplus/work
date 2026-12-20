@@ -26,13 +26,13 @@ export function mountHomeSummary({root, rt = window.KPTURuntime}) {
     if (!ws || !(await hasFamily(rt).catch(() => false))) return null;
     try { return await readNotes(rt, ws); } catch { return null; }
   }
-  // early: 들어올 때 미리 시작한 읽기(PERF-첫로딩 요청 합치기, S48-59).
+  // early: 들어올 때 미리 시작한 읽기(PERF-첫로딩 요청 합치기, S48-59). tasks: 바로 앞에서 읽은 할 일 전체(요청 4823 — 같은 목록을 또 읽지 않음).
   async function refresh(early = null) {
     const mine = ++run, owner = scope();
     const parts = early?.parts || readInboxParts(rt); // 가족 줄 읽기와 함께 시작한다(실패는 readForgetCount가 받는다)
     parts.catch(() => {});
     // FW111-4a: 다가오는 것 줄 수(일정·할 일 읽기는 잊지 말기 묶음과 같은 재료·같은 읽기 한 번, 못 읽으면 0). 가족 줄 읽기와 함께 시작한다.
-    const upcomingRead = readUpcomingCount(rt).catch(() => 0), waitingRead = readWaitingCount(rt).catch(() => 0);
+    const upcomingRead = readUpcomingCount(rt, undefined, early?.tasks || null).catch(() => 0), waitingRead = readWaitingCount(rt).catch(() => 0);
     const family = await familyRows();
     const upcoming = await upcomingRead, waiting = await waitingRead;
     const count = await readForgetCount(rt, {parts, family, upcoming, waiting});
@@ -60,7 +60,7 @@ export function mountHomeSummary({root, rt = window.KPTURuntime}) {
     enter() {
       const parts = readInboxParts(rt);
       parts.catch(() => {}); // 실패는 refresh가 받는다(그 전에 끝나도 처리되지 않은 실패로 남지 않게)
-      void loadGoogle().then(g => g?.listTasks?.({publish: true})).catch(() => {}).finally(() => refresh({parts}));
+      void loadGoogle().then(g => g?.listTasks?.({publish: true})).catch(() => null).then(read => refresh({parts, tasks: read?.status === 'ok' ? read.tasks : null}));
     },
     refresh,
   };

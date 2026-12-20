@@ -12,6 +12,16 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const arr = v => (Array.isArray(v) ? v : []);
 const str = (v, max) => (typeof v === 'string' ? [...v.replace(/\s+/g, ' ').trim()].slice(0, max).join('') : '');
+// 사람이 고친 글(요청 4844번): 넣은 줄바꿈은 살린다. 줄 안의 겹친 빈칸은 하나로, 줄 앞뒤 빈칸·맨 앞뒤 빈 줄은 없애고, 잇단 빈 줄은 한 줄까지.
+// 제목은 빈 줄 없이 네 줄까지(넘친 줄은 넷째 줄에 잇는다), 하루 한 낱말은 한 줄. AI가 만든 글의 손질(str, 한 줄로)은 그대로다.
+export const TITLE_LINES = 4;
+const isTitleKey = k => k === 'title' || k.endsWith(':title');
+export function cleanText(key, value) {
+  const max = textMax(key); if (typeof value !== 'string' || key.endsWith(':w')) return str(value, max);
+  let lines = value.split(/\r\n?|[\n\u2028\u2029]/).map(l => l.replace(/\s+/g, ' ').trim());
+  if (isTitleKey(key)) { lines = lines.filter(Boolean); if (lines.length > TITLE_LINES) lines = [...lines.slice(0, TITLE_LINES - 1), lines.slice(TITLE_LINES - 1).join(' ')]; }
+  return [...lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()].slice(0, max).join('').trim();
+}
 export const dayNo = day => Number(day.slice(8, 10));
 const monthNo = day => Number(day.slice(5, 7));
 const ms = day => Date.parse(`${day}T00:00:00Z`);
@@ -40,7 +50,7 @@ export const ASK_KEY_MAX = 82, ANSWER_MAX = 250;
 export function cleanEdits(raw, period) {
   const out = {}, inside = k => { const d = /\d{4}-\d{2}-\d{2}/.exec(k)?.[0]; return !d || within(d, period.from, period.to); };
   for (const [k, v] of Object.entries(plain(raw) ? raw : {}).slice(0, 400)) {
-    if (TEXT_KEY.test(k) && inside(k) && typeof v === 'string') out[k] = str(v, textMax(k));
+    if (TEXT_KEY.test(k) && inside(k) && typeof v === 'string') out[k] = cleanText(k, v);
     else if (PHOTO_KEY.test(k) && inside(k)) { if (v === '') out[k] = ''; else if (plain(v) && cleanRef(v.ref) && within(v.day, period.from, period.to)) out[k] = {ref:v.ref, day:v.day, cap:str(v.cap, 60)}; }
     else if (/^a:./.test(k) && k.length <= ASK_KEY_MAX && typeof v === 'string' && str(v, ANSWER_MAX)) out[k] = str(v, ANSWER_MAX);
   }
@@ -77,7 +87,7 @@ export function madeText(report, key) {
 // 자리 하나를 고친 새 보고서. value null = 고친 것을 거두고 만든 값으로. 만든 글과 같은 글도 거둔다.
 export function withEdit(report, key, value, period) {
   const edits = {...report.edits};
-  if (value === null || value === undefined || (TEXT_KEY.test(key) && str(value, textMax(key)) === madeText(report, key))) delete edits[key]; else edits[key] = value;
+  if (value === null || value === undefined || (TEXT_KEY.test(key) && cleanText(key, value) === madeText(report, key))) delete edits[key]; else edits[key] = value;
   return {...report, edits:cleanEdits(edits, period)};
 }
 
@@ -91,7 +101,7 @@ export function cleanLanes(raw, period) {
       .slice(0, 20).map(m => ({kind:m.kind, from:m.from, to:m.to, plan:m.plan === true}))})).filter(l => l.name && l.marks.length);
   if (!lanes.length) return null;
   const t = plain(raw.together) && within(raw.together.day, period.from, period.to) && Number(raw.together.n) >= 2 ? {day:raw.together.day, n:Number(raw.together.n)} : null;
-  return {from:raw.from, to:raw.to, headline:str(raw.headline, 80), lanes, together:t,
+  return {from:raw.from, to:raw.to, ...(typeof raw.now === 'string' ? {now:within(raw.now, raw.from, raw.to) ? raw.now : ''} : {}), headline:str(raw.headline, 80), lanes, together:t,
     votes:arr(raw.votes).filter(v => plain(v) && str(v.name, 40) && Number(v.rate) >= 0 && Number(v.rate) <= 100).slice(0, 6).map(v => ({name:str(v.name, 40), rate:Number(v.rate)}))};
 }
 export function cleanReport(raw, period) {
@@ -122,19 +132,21 @@ export function cleanReport(raw, period) {
 }
 
 // ---- 사진 고르기 ----
-// items: [{day, ref, starred, cap(사진 설명), shot(화면 갈무리 이름), words(사진에서 읽은 글자 수), paper(그림을 보고 종이·갈무리 같음), meal(식사 사진), kind(review-photo-model.mjs subjectOf), food(음식 이름)}]
+// items: [{day, ref, starred, cap(사진 설명), shot(화면 갈무리 이름), words(사진에서 읽은 글자 수), paper(그림을 보고 종이·갈무리 같음), unsure(아직 글자도 낱말도 읽지 않았거나 그림을 못 봄), meal(식사 사진), kind(review-photo-model.mjs subjectOf), food(음식 이름)}]
 // — 하루 기록 사진(글 안 사진 + 첨부)이 먼저, 그날 사진이 없을 때만 별표한 사진.
 // 큰 자리(맨 위·주별)에는 글자 사진·화면 갈무리·영수증·포스터처럼 보이는 것을 쓰지 않는다. 달력 칸도 그런 것만 있는 날은 사진 대신 짧은 말로 둔다.
-// 차례: 사람·반려동물·풍경 → 무엇인지 모르는 사진 → 음식. 음식은 다른 것이 없을 때만 큰 자리에 쓴다.
+// 차례: 사람·반려동물·풍경 → 무엇인지 모르는 사진 → 음식. 음식은 다른 것이 없을 때만 큰 자리에 쓴다. 같은 종류에서는 아직 읽지 않은 사진(unsure)이 읽은 사진 뒤다 — 모자라면 쓴다.
 export const WORDS_MAX = 40;
 export const bigOk = p => !!p && !p.shot && !p.paper && p.kind !== 'paper' && !(Number(p.words) > WORDS_MAX);
 const isFood = p => !!p.meal || p.kind === 'food';
-const rank = p => (isFood(p) ? 2 : p.kind === 'life' || p.kind === 'view' ? 0 : 1);
+const rank = p => (isFood(p) ? 2 : p.kind === 'life' || p.kind === 'view' ? 0 : 1) + (p.unsure ? 0.5 : 0);
 // 작은 그림에서 점을 골라(섞지 않고 — 글자의 검은 점이 옅어지지 않게) 센 값: white = 밝고 색 없는 점 비율, flips = 이웃 점과 흰 바탕 ↔ 검은 글자로 바뀌는 비율,
 // flat = 옆 점과 거의 같은 비율, tall = 세로/가로. 영수증·문서·글자 그림 = 흰 바탕이 많고 글자로 자주 바뀐다(눈 덮인 풍경은 잘 바뀌지 않음).
 // 폰 화면 갈무리 = 폰 화면처럼 길쭉하고 평평한 면이 대부분.
-export function looksPaper({white = 0, flips = 0, flat = 0, tall = 1} = {}) {
+// 잘라 낸 화면(달력·표·목록, 요청 4844번) = 한 가지 바탕색이 넓고(base) 대부분 평평하며(calm) 가로세로로 곧은 긴 선이 여럿(ruled). 사진의 창틀·타일·수평선은 빛과 잡티 때문에 셋을 함께 채우지 못한다.
+export function looksPaper({white = 0, flips = 0, flat = 0, tall = 1, base = 0, calm = 0, ruled = 0} = {}) {
   if (white >= 0.45 && flips >= 0.03) return true;
+  if (base >= 0.55 && calm >= 0.5 && ruled >= 5) return true;
   return tall >= 1.9 && tall <= 2.4 && flat >= 0.6;
 }
 export function pixelStats(data, w, h, natural = null) {
@@ -151,6 +163,24 @@ export function pixelStats(data, w, h, natural = null) {
     if (Math.abs(data[i * 4] - data[right * 4]) + Math.abs(data[i * 4 + 1] - data[right * 4 + 1]) + Math.abs(data[i * 4 + 2] - data[right * 4 + 2]) < 10) flat++;
   }
   return {white:white / n, flips:flips / n, flat:flat / n, tall:natural ? natural.h / natural.w : h / w};
+}
+// 화면 선 세기: 점을 건너뛰지 않은 그림에서 잰다(가는 선이 빠지지 않게). base = 색 없는 점 가운데 가장 넓은 한 바탕색(밝기 6단계 폭 — 화면은 한 색으로 고르고, 사진 속 흰 벽·타일은 빛 때문에 퍼진다)의 비율,
+// calm = 오른쪽·아래 점과 거의 같은 점의 비율, ruled = 폭(높이)의 40% 넘게 한 줄로 이어 바뀌는 가로선·세로선 수(가까운 줄은 하나로).
+export function lineStats(data, w, h) {
+  const n = w * h, tones = new Array(256).fill(0), rows = new Uint32Array(h), cols = new Uint32Array(w);
+  let calm = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+    if (Math.max(r, g, b) - Math.min(r, g, b) < 12) tones[Math.round((r + g + b) / 3)]++;
+    const gap = j => Math.abs(r - data[j]) + Math.abs(g - data[j + 1]) + Math.abs(b - data[j + 2]);
+    const right = x + 1 < w ? gap(i + 4) : 0, down = y + 1 < h ? gap(i + w * 4) : 0;
+    if (right < 10 && down < 10) calm++;
+    if (right >= 15) cols[x]++;
+    if (down >= 15) rows[y]++;
+  }
+  let base = 0; for (let i = 0; i + 6 <= 256; i++) base = Math.max(base, tones.slice(i, i + 6).reduce((a, c) => a + c, 0));
+  const count = (list, full) => { let lines = 0, last = -9; list.forEach((c, i) => { if (c < full * 0.4) return; if (i - last > 3) lines++; last = i; }); return lines; };
+  return {base:base / n, calm:calm / n, ruled:count(rows, w) + count(cols, h)};
 }
 const score = (p, moods) => (p.starred ? 4 : 0) + (p.cap ? 2 : 0) + (moods[p.day] === 'good' ? 2 : 0);
 export function pickPhotos({items, weeks, moods = {}}) {
@@ -257,12 +287,14 @@ export function markLabel(m, month) {
 }
 export const MARK_NAME = Object.freeze({ok:'합의', no:'결렬', vote:'투표', done:'체결·종료'});
 const full = day => `${monthNo(day)}월 ${dayNo(day)}일`;
+// 그림 속 오늘(점선). 서버가 준 날을 쓰고, 그 칸이 없는 옛 보고서는 만든 날(today)로 본다.
+export const laneNow = (lanes, today) => lanes.now ?? (today >= lanes.from && today < lanes.to ? today : '');
 export function lanesNote(lanes, today) {
-  const out = [`${full(lanes.from)}부터 ${full(lanes.to)}까지입니다.`], bits = [];
+  const out = [`${full(lanes.from)}부터 ${full(lanes.to)}까지`], bits = [];
   if (lanes.together) bits.push(`초록 세로줄이 ${native(lanes.together.n)} 곳이 합의한 날`);
-  if (today >= lanes.from && today < lanes.to) bits.push('점선이 오늘');
-  if (bits.length) out.push(`${bits.join(', ')}입니다.`);
-  return out.join(' ');
+  if (laneNow(lanes, today)) bits.push('점선이 오늘');
+  if (bits.length) out.push(bits.join(', '));
+  return out.join(' · ');
 }
 // 달력: 앞 빈 칸 수 + 날마다. 앞날은 흐리게.
 export function calendarCells(period, report, today) {
@@ -286,7 +318,8 @@ export const dayName = dayLabel;
 
 // ---- 노트 본문(찾기·내보내기에 쓰이는 같은 글) + 사람이 덧붙인 글 지키기 ----
 const t = (text, marks) => ({type:'text', text, ...(marks ? {marks} : {})});
-const para = (text, strong = false) => ({type:'paragraph', attrs:{style:'body2'}, ...(text ? {content:[t(text, strong ? [{type:'strong'}] : null)]} : {})});
+// 글 속 줄바꿈은 편집기의 줄바꿈 마디(hard_break)로 담는다 — 글자 안의 줄바꿈 문자는 노트가 지운다(ed-schema.mjs).
+const para = (text, strong = false) => ({type:'paragraph', attrs:{style:'body2'}, ...(text ? {content:text.split('\n').flatMap((line, i) => [...(i ? [{type:'hard_break'}] : []), ...(line ? [t(line, strong ? [{type:'strong'}] : null)] : [])])} : {})});
 export function reportNodes(made, period) {
   if (!made) return [];
   const report = applyEdits(made, period);
