@@ -42,7 +42,7 @@
 #reviewView .rr-track::before{ content:""; position:absolute; left:0; right:0; top:17px; height:2px; background:var(--kptu-border); }
 #reviewView .rr-hi,#reviewView .rr-now{ position:absolute; top:0; bottom:0; }
 #reviewView .rr-hi{ width:2.5%; min-width:14px; transform:translateX(-50%); background:var(--rr-go-soft); }
-#reviewView .rr-now{ border-left:1.5px dashed var(--kptu-muted); }
+#reviewView .rr-now{ bottom:20px; border-left:1.5px dashed var(--kptu-muted); }
 #reviewView .rr-m{ position:absolute; top:18px; transform:translate(-50%,-50%); box-sizing:border-box; }
 #reviewView .rr-d{ position:absolute; top:28px; transform:translateX(-50%); font-style:normal; font-size:var(--ds-text-meta); line-height:18px; color:var(--kptu-muted); white-space:nowrap; }
 #reviewView .rr-ok{ width:15px; height:15px; border-radius:50%; background:var(--rr-go); }

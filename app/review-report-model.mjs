@@ -101,7 +101,7 @@ export function cleanLanes(raw, period) {
       .slice(0, 20).map(m => ({kind:m.kind, from:m.from, to:m.to, plan:m.plan === true}))})).filter(l => l.name && l.marks.length);
   if (!lanes.length) return null;
   const t = plain(raw.together) && within(raw.together.day, period.from, period.to) && Number(raw.together.n) >= 2 ? {day:raw.together.day, n:Number(raw.together.n)} : null;
-  return {from:raw.from, to:raw.to, headline:str(raw.headline, 80), lanes, together:t,
+  return {from:raw.from, to:raw.to, ...(typeof raw.now === 'string' ? {now:within(raw.now, raw.from, raw.to) ? raw.now : ''} : {}), headline:str(raw.headline, 80), lanes, together:t,
     votes:arr(raw.votes).filter(v => plain(v) && str(v.name, 40) && Number(v.rate) >= 0 && Number(v.rate) <= 100).slice(0, 6).map(v => ({name:str(v.name, 40), rate:Number(v.rate)}))};
 }
 export function cleanReport(raw, period) {
@@ -287,12 +287,14 @@ export function markLabel(m, month) {
 }
 export const MARK_NAME = Object.freeze({ok:'합의', no:'결렬', vote:'투표', done:'체결·종료'});
 const full = day => `${monthNo(day)}월 ${dayNo(day)}일`;
+// 그림 속 오늘(점선). 서버가 준 날을 쓰고, 그 칸이 없는 옛 보고서는 만든 날(today)로 본다.
+export const laneNow = (lanes, today) => lanes.now ?? (today >= lanes.from && today < lanes.to ? today : '');
 export function lanesNote(lanes, today) {
-  const out = [`${full(lanes.from)}부터 ${full(lanes.to)}까지입니다.`], bits = [];
+  const out = [`${full(lanes.from)}부터 ${full(lanes.to)}까지`], bits = [];
   if (lanes.together) bits.push(`초록 세로줄이 ${native(lanes.together.n)} 곳이 합의한 날`);
-  if (today >= lanes.from && today < lanes.to) bits.push('점선이 오늘');
-  if (bits.length) out.push(`${bits.join(', ')}입니다.`);
-  return out.join(' ');
+  if (laneNow(lanes, today)) bits.push('점선이 오늘');
+  if (bits.length) out.push(bits.join(', '));
+  return out.join(' · ');
 }
 // 달력: 앞 빈 칸 수 + 날마다. 앞날은 흐리게.
 export function calendarCells(period, report, today) {
