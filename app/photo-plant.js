@@ -76,9 +76,11 @@ async function send({id, name, seen, items, rt, fileOf, copiesOf, done, leave, s
 }
 
 // ---------- 식물 고르는 판 ----------
+let openedAt = ''; // 판을 연 화면(아직 첫 화면이 안 정해졌으면 빈 글)
 // opts: {items, rt, fileOf, copiesOf, done(다 들어감), leave(사진 화면을 떠나기 전 크게 보기 닫기)}
 // share·onPick(폰 공유, share-target.js): 고르면 판이 닫힌 뒤 onPick으로 받는 창을 닫고 넣는다. 안 고르고 닫으면 받는 창이 그대로 남는다.
 export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, copiesOf = () => [], done = () => {}, leave = () => {}, over = false, share = null, onPick = null, onClose = () => {}} = {}) {
+  openedAt = window.KPTURouter?.current || '';
   const scope = ownerScope(rt), P = {groups: null, open: false, props: [], locked: 0, seen: null};
   const groups = [MINE, SEEN].map((t, i) => `<button type="button" class="ds-seg-btn" data-pp-group="${i}" aria-pressed="false">${t}</button>`).join('');
   const html = `<div class="bottom-sheet-head lw-form-head"><b>식물에 넣기${items.length > 1 ? ` · 사진 ${items.length}장${over ? '까지' : ''}` : ''}</b><button type="button" class="icon-btn" data-pp-close aria-label="닫기">✕</button></div>`
@@ -147,6 +149,11 @@ export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, 
   if (anyMouse()) find.focus({preventScroll: true});
   return sheet;
 }
-window.addEventListener('kptu:view-changed', () => { if (document.querySelector('#photoPlantSheet')) void closeBottomSheet({focus: false}); });
+// 다른 화면으로 옮겼을 때만 판을 닫는다. 앱이 켜지며 같은 화면을 다시 알리는 일(폰 공유로 막 열었을 때)에는 닫지 않는다 — 전에는 누르자마자 판이 사라지는 때가 있었다(요청 4187번).
+window.addEventListener('kptu:view-changed', e => {
+  const view = e.detail?.view;
+  if (!document.querySelector('#photoPlantSheet')) return;
+  if (!openedAt) openedAt = view; else if (view !== openedAt) void closeBottomSheet({focus: false});
+});
 // 식물 화면의 '이 식물 같은 사진'에서 넣거나 되돌리면 정보 칸 '식물' 줄도 다음에 다시 읽는다(PLANTFIND ②).
 window.addEventListener('kptu:plant-photos', e => { if (e.detail?.reread) { index = null; reading = null; } });

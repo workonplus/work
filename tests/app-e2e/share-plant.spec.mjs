@@ -62,6 +62,16 @@ test('큰 사진은 줄여서 올린다, 100MB 넘는 사진은 빼고 알린다
   expect(srv.shots).toEqual([[1280, 853]]); expect(days(srv, 202)).toEqual([['2026-10-03', 1]]); expect(srv.errors).toEqual([]); // EXIF 없음 → 이름의 날짜
 });
 
+test('앱이 켜지며 같은 화면을 다시 알려도 고르는 판은 그대로, 다른 화면으로 가면 닫힌다', async ({ page }) => {
+  await sharePlant(page, [A]);
+  await open(page);
+  await page.evaluate(() => window.KPTURouter.go(window.KPTURouter.current, { source: 'ready' }));
+  await expect(picks(page).first()).toBeVisible(); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(sheet(page)).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:view-changed', { detail: { view: 'calendar', source: 'api' } })));
+  await expect(sheet(page)).toHaveCount(0);
+});
+
 test('찍은 날을 모르면 오늘 기록에 넣고 그렇다고 알린다 · 같은 사진을 또 공유하면 올리지 않고 \'이미 있어요\'', async ({ page }) => {
   const plain = shot('그림.jpg', null), srv = await sharePlant(page, [plain]);
   await open(page); await pick(page, 202).tap();
