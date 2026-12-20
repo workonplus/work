@@ -538,3 +538,4 @@
 | `20261219120000_photo_thumbs.sql` | 미적용·초안(PHOTO-작은그림 ①, `20261219060000_rls_owner_once` 뒤). 새 표 `public.app_photo_thumbs`(투명 배경 옷 그림의 작은 WebP 사본, 주인만 RLS 정책 하나, authenticated 읽기·넣기·지우기만, anon·service_role 권한 없음). 기존 표·정책·함수 변경 없음 |
 | `20261220003000_weather_days.sql` | 미적용(옷장 오늘 날씨, 요청 #4756, 설계 `docs/design/wardrobe-weather.md`). 새 표 `public.app_weather_days`(격자마다 사흘 예보, 사람 정보 없음, RLS 켬·정책 없음·service_role만)와 새 함수 `public.app_weather_today()`(DEFINER, 부른 사람 지역의 오늘·내일만, authenticated만). 기존 표·정책·함수 변경 없음 |
 | `20261220040000_wardrobe_worn.sql` | 미적용(옷장 코디 입은 모습, 요청 #4756, 설계 `docs/design/wardrobe-worn.md`, `20261219050000_wardrobe_source` 뒤). `public.app_note_folder_set_table_view(uuid,jsonb)`를 앞 원문 해시 확인 뒤 같은 이름·서명·DEFINER·실행권으로 교체해 `wardrobe.worn`(참·거짓) 하나를 더 받음. 표·정책·권한·자료 변경 없음 |
+| `20261220100000_web1_public_post_close.sql` | 미적용(2026-12-20 사용자 결정). 옛 Web1 공개 글 함수 `public.app_public_post(text)`의 실행권을 PUBLIC·anon·authenticated에서 거둠. 함수 원문·표·정책·자료 변경 없음 |
