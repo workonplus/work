@@ -16,6 +16,7 @@ const color = {gray:['#5d6a70', '#c4ccd0'], green:['#4f6b4f', '#b9c3b0'], train:
 const art = (name, w = 900, h = 1200) => {
   if (name === 'receipt') return `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"><rect width="900" height="1200" fill="#fdfdfc"/>${Array.from({length:30}, (_, i) => `<rect x="80" y="${60 + i * 37}" width="${260 + i * 83 % 460}" height="14" fill="#222"/>`).join('')}</svg>`;
   if (name === 'shot') return `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="1170"><rect width="540" height="1170" fill="#eef3ff"/><rect y="90" width="540" height="80" fill="#3c6ff0"/><rect x="30" y="220" width="300" height="60" fill="#fff"/></svg>`;
+  if (name === 'cal') return `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"><rect width="900" height="1200" fill="#fff"/>${[1, 2, 3, 4, 5, 6].map(i => `<rect x="${i * 128}" width="2" height="1200" fill="#dadce0"/>`).join('')}${[1, 2, 3, 4].map(i => `<rect y="${i * 240}" width="900" height="2" fill="#dadce0"/>`).join('')}${Array.from({length:12}, (_, i) => `<rect x="${i * 3 % 7 * 128 + 6}" y="${i % 5 * 240 + 60 + (i / 5 | 0) * 46}" width="${116 + i % 2 * 128}" height="36" rx="6" fill="${['#7986cb', '#33b679', '#f6bf26', '#e67c73'][i % 4]}"/>`).join('')}</svg>`;
   const [a, b] = color[name] || color.gray;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="300" height="400" fill="url(#g)"/><circle cx="196" cy="128" r="46" fill="${b}"/><path d="M0 300 L90 190 L160 260 L230 170 L300 250 V400 H0Z" fill="${a}" opacity=".8"/><path d="M0 340 L120 280 L300 330 V400 H0Z" fill="${a}"/></svg>`;
 };
@@ -26,6 +27,8 @@ export const PHOTOS = {
   '2026-12-05':[pic('gray_1', {body:1}), pic('beer_1', {body:1})], '2026-12-07':[pic('receipt_2'), pic('flower_1', {body:1})], '2026-12-09':[pic('hill_1', {body:0})], '2026-12-10':[pic('words_1', {ocr:{text:'발표 자료 글자 '.repeat(20)}}), pic('shot_1')],
   '2026-12-12':[pic('poster_1', {body:0})], '2026-12-13':[pic('green_1'), pic('green_2', {body:0})], '2026-12-16':[pic('train_1')], '2026-12-17':[pic('red_1', {body:0})], '2026-12-18':[pic('pasta_1', {body:0})], '2026-12-19':[pic('night_1'), pic('beer_2', {body:0})],
 };
+// 달력 화면을 앱에서 잘라 글 안에 넣은 사진(요청 4844번): 이름에 갈무리 표시가 없고 글자도 아직 읽지 않았다. 앞 글 때문에 사람 사진으로 짐작된다.
+export const CALENDAR = {'2026-12-15':[pic('cal_1', {file_name:'사진 자름 20261215-101010.jpg', body:0})]};
 const COMMENTS = {train_1:'고향 가는 기차', green_1:'정상에서', flower_1:'꽃집 앞'};
 // 이미 있는 사진 찾는 말(app_photo_words). 새로 알아보지 않고 읽기만 한다.
 const PHOTO_WORDS = {beer_1:['맥주잔', 'object'], beer_2:['맥주', 'food'], poster_1:['포스터', 'text'], green_1:['산', 'nature'], green_2:['산길', 'nature'], hill_1:['공원', 'place'], pasta_1:['파스타', 'food'], flower_1:['꽃다발', 'plant']};
@@ -43,18 +46,19 @@ export async function oldMonthNote(page, {id = N_OLD, from = '2026-12-01', to = 
     ai_export_allowed:true, attachments:[], metadata:{review:{v:1, kind:'month', from, to, made_at:`${F.TODAY}T01:00:00.000Z`, final:false, blocks, gone:[], counts:{}, top:[], photos:{}, suggest:[], dismissed:[]}}};
 }
 
-// opts: ai 'ok'|'limit'|'down'|'bad', photos·records false면 그 재료 없음, hold(서버 답을 붙드는 약속)
-export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], beforeLoad = null} = {}) {
+// opts: ai 'ok'|'limit'|'down'|'bad', soon = 다음 주 투표를 앞둔 주, photos·records false면 그 재료 없음, hold(서버 답을 붙드는 약속)
+export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], soon = false, beforeLoad = null, calendar = false} = {}) {
+  const pics = calendar ? {...PHOTOS, ...CALENDAR} : PHOTOS;
   const seen = {diary:[], ai:[], posts:[], patches:[], photos:[], errors:[]}, state = {notes:[...notes], ai, hold};
   page.on('pageerror', e => seen.errors.push(e.message));
   // 하루 기록 행(글은 시험 중에 고쳐질 수 있다)
   const texts = {...(rich ? F.DIARY : {'2026-12-03':F.DIARY['2026-12-03']})};
   const docOf = (d, text) => {
-    const body = photos ? (PHOTOS[d] || []).filter(f => f.body !== undefined) : []; if (!body.length) return null;
+    const body = photos ? (pics[d] || []).filter(f => f.body !== undefined) : []; if (!body.length) return null;
     return {v:'ed1', doc:{type:'doc', content:text.split('\n').flatMap((line, i) => [{type:'paragraph', attrs:{style:'body2'}, content:[{type:'text', text:line}]}, ...body.filter(f => f.body === i).map(f => ({type:'image', attrs:{src:`drive:${f.drive_file_id}`}}))])}};
   };
-  const rows = () => Object.entries(texts).map(([d, text]) => ({id:diaryId(d), journal_day:d, raw_text:text, doc:docOf(d, text), updated_at:F.NOW, attachments:photos ? (PHOTOS[d] || []).map(({body:_body, ...f}) => f) : [],
-    metadata:{body_photos:(PHOTOS[d] || []).filter(f => f.body !== undefined).map(f => f.drive_file_id), photo_comments:Object.fromEntries((PHOTOS[d] || []).filter(f => COMMENTS[f.drive_file_id]).map(f => [f.drive_file_id, COMMENTS[f.drive_file_id]]))}}));
+  const rows = () => Object.entries(texts).map(([d, text]) => ({id:diaryId(d), journal_day:d, raw_text:text, doc:docOf(d, text), updated_at:F.NOW, attachments:photos ? (pics[d] || []).map(({body:_body, ...f}) => f) : [],
+    metadata:{body_photos:(pics[d] || []).filter(f => f.body !== undefined).map(f => f.drive_file_id), photo_comments:Object.fromEntries((pics[d] || []).filter(f => COMMENTS[f.drive_file_id]).map(f => [f.drive_file_id, COMMENTS[f.drive_file_id]]))}}));
   const routes = async () => {
     await farSession(page); // 시각이 12월이라 기본 가짜 로그인은 이미 끝난 것이 된다
     await page.route('**/arsenal/matches.js*', r => r.fulfill({contentType:'text/javascript', body:`window.ARSENAL_MATCHES=${JSON.stringify(MATCHES)};`}));
@@ -106,7 +110,7 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
       const body = r.request().postDataJSON();
       if (body?.kind !== 'review_report') return r.fallback();
       seen.ai.push(body);
-      const ran = spawnSync(process.execPath, [ANSWER], {input:JSON.stringify({body, rich, ai:state.ai}), encoding:'utf8', env:{...process.env, NODE_OPTIONS:''}});
+      const ran = spawnSync(process.execPath, [ANSWER], {input:JSON.stringify({body, rich, ai:state.ai, soon}), encoding:'utf8', env:{...process.env, NODE_OPTIONS:''}});
       if (ran.status !== 0) throw new Error(ran.stderr);
       const {status, json} = JSON.parse(ran.stdout);
       await state.hold;

@@ -4,13 +4,14 @@
 // - 펼친 코디는 손으로 옮기고 돌린다(life-wardrobe-hand.js). 자리는 코디 노트에(metadata.wardrobe.lay), 아직 저장하지 않은 오늘 코디는 그 코디의 옷 한 벌 노트에(lays) 서버 저장 — 계산은 wardrobe-lay-model.mjs.
 // - 고른 옷의 이름·정보는 줄마다 늘 보이고, 그림의 옷·옷 칸은 이름표(life-wardrobe-tip.js)로 보인다.
 // - [바꿔 보기] 줄은 오늘 코디와 저장한 코디가 같은 부품이다: 오늘 코디는 그림만 바뀌고, 저장한 코디는 바로 저장된다.
-import {colorOfItem, propNamed, shapeOf, wardrobeItems, traitsOf, wornDays, CONDITION, FAVORITE, SEASONS, wardrobeWorn, wardrobeWornView} from './note-wardrobe-model.mjs';
+import {PAST_CLOTH, colorOfItem, propNamed, shapeOf, wardrobeItems, traitsOf, wornDays, CONDITION, FAVORITE, SEASONS, wardrobeWorn, wardrobeWornView} from './note-wardrobe-model.mjs';
 import {sheetFile} from './wardrobe-sheet-model.mjs';
 import {CAN_EMPTY, SLOT_NAMES, accSpot, outfitOf as storedOutfit, sameLook, setSlot, shownSlots} from './wardrobe-outfit-model.mjs';
 import {anchorOf, carryLay, cleanLay, layFrom, layIn, nextSeed, putLay, sameLay, seedOf, setKey} from './wardrobe-lay-model.mjs';
 import {pickLooks, seasonOf} from './wardrobe-weather-pick.mjs';
 import {createOutfit, readWeather, saveRegion, saveWorn} from './life-wardrobe-data.js';
 import {createFlats} from './life-wardrobe-flat.js';
+import {wornSay} from './wardrobe-worn-model.mjs';
 import {bindHands, createTurn} from './life-wardrobe-hand.js';
 import {createNameTip} from './life-wardrobe-tip.js';
 import {saveWardrobeNote} from './basket-data.js';
@@ -27,20 +28,26 @@ import {dropUndo, notify, recordUndo} from './small-notice.js';
 import {createBackLayer} from './select-mode.js';
 import {esc} from './list-edit.mjs';
 
+// 지난 옷(gone(옷) = 참, 요청 4851번)은 오늘 코디·바꿔 보기에 나오지 않고, 이미 저장한 코디에 들어 있으면 그대로 두고 '지난 옷'이라고만 적는다.
 // {rt, S, list(목록 칸), detail(한 벌 칸), root, folderOf, kindFolderOf, propsOf, noteOf, hidden, inLine, patchNote, merge, takeFolders, openCloth(id), picHtml(옷), fillPhotos(칸), wear(코디 id, 켬), remove(ids), redraw}
-export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf, propsOf, noteOf, hidden, inLine, patchNote, merge, takeFolders, openCloth, picHtml, fillPhotos, wear, remove, redraw}) {
+export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf, propsOf, noteOf, hidden, gone, inLine, patchNote, merge, takeFolders, openCloth, picHtml, fillPhotos, wear, remove, redraw}) {
   const nameOf = note => noteLineTitle(note), seen = id => { const n = noteOf(id); return n && !hidden(n) ? n : null; };
-  const infoOf = note => traitsOf(note, propsOf(note)), fullOf = note => [nameOf(note), ...infoOf(note)].join(' · ');
+  const infoOf = note => [...(gone(note) ? [PAST_CLOTH] : []), ...traitsOf(note, propsOf(note))], live = id => { const n = seen(id); return n && !gone(n) ? n : null; }, fullOf = note => [nameOf(note), ...infoOf(note)].join(' · ');
   const flats = createFlats({rt, shown: () => syncWorn(), about: note => ({kind: kindFolderOf(note)?.name || '', css: colorOfItem(note, folderOf(note), S.folders)?.css || null})});
   const namesOf = rows => Object.values(shownSlots(rows)).flat().map(seen).filter(Boolean).map(nameOf);
   const flat = (place, rows, lay) => flats.flat(place, rows, seen, namesOf(rows).join(', ') || '빈 코디', wardrobeWorn(root()), lay);
   // 입은 그림이 있는 옷장은 그림 칸을 처음부터 세로로 길게 잡는다(입은 모습과 펼친 코디를 오가도 자리가 안 움직이게).
   const tall = () => list.closest('.lw')?.classList.toggle('has-worn', S.notes.some(n => sheetFile(n, 'wear') && sheetFile(n, 'body')));
   const home = document.createElement('div'); home.className = 'lo-home'; home.dataset.loHome = '';
-  // [입은 모습] 단추: 지금 보는 코디를 두 가지로 다 볼 수 있을 때만 보인다(자리는 늘 있음). 고른 방식은 옷장 보기 설정에 서버 저장.
+  // [입은 모습] 단추: 지금 보는 코디로 입은 모습을 못 보면 흐리게 두고, 누르면 어느 옷 때문인지 알린다(요청 4756번). 입은 그림이 하나도 없는 옷장에서는 안 보인다(자리는 늘 있음). 고른 방식은 옷장 보기 설정에 서버 저장.
   const wornHtml = '<button type="button" class="ds-chip" data-lo-worn data-off aria-pressed="true">입은 모습</button>';
+  const whyNot = place => S.notes.some(n => sheetFile(n, 'wear')) ? wornSay(flats.why(place), id => { const n = seen(id); return n ? nameOf(n) : ''; }, SLOT_NAMES) : '';
+  const tapWorn = place => { const says = flats.both(place) ? '' : whyNot(place); if (says) notify(says, {record: false}); else flipWorn(); };
   function syncWorn() {
-    for (const [b, place] of [[home.querySelector('[data-lo-worn]'), `look:${H.at}`], [detail.querySelector('[data-lo-worn]'), `board:${S.open}`]]) if (b) { b.toggleAttribute('data-off', !flats.both(place)); b.setAttribute('aria-pressed', String(wardrobeWorn(root()))); }
+    for (const [box, place] of [[home, `look:${H.at}`], [detail, `board:${S.open}`]]) {
+      const b = box.querySelector('[data-lo-worn]'), both = flats.both(place), dim = !both && !!whyNot(place); if (!b) continue;
+      b.toggleAttribute('data-off', !both && !dim); b.setAttribute('aria-disabled', String(dim)); b.setAttribute('aria-pressed', String(!dim && wardrobeWorn(root())));
+    }
     // [다시 놓기]는 펼친 코디로 보일 때만(자리는 늘 있음).
     for (const [box, place] of [[home, `look:${H.at}`], [detail, `board:${S.open}`]]) box.querySelector('[data-lo-again]')?.toggleAttribute('data-off', pictureOf(place)?.dataset.look !== 'flat');
   }
@@ -48,7 +55,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     const r = root(); if (!r) return; const before = r.table_view, on = !wardrobeWorn(r), put = view => { S.folders = S.folders.map(f => f.id === r.id ? {...f, table_view: view} : f); redraw(); };
     void quickAct({key: 'wardrobe:worn', apply: () => put(wardrobeWornView(r, on)), revert: () => put(before), send: () => saveWorn(r, on, rt)});
   }
-  const items = outfit => { const r = root(); return r ? wardrobeItems({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, outfit, title: nameOf}).map(x => x.note).filter(n => !hidden(n)) : []; };
+  const items = outfit => { const r = root(); return r ? wardrobeItems({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, outfit, past: false, title: nameOf}).map(x => x.note).filter(n => !hidden(n)) : []; };
   const shapeFor = note => { const s = shapeOf(kindFolderOf(note)?.name); return s === 'hanger' || s === 'acc' ? (accSpot(nameOf(note)) === 'head' ? 'hat' : 'acc') : s; }; // 소품 폴더에 둔 모자도 모자 자리로
   // 모자 자리가 생기기 전에 소품으로 넣은 모자 하나는 모자 자리로 읽는다(저장은 다음에 옷을 바꿀 때).
   const outfitOf = note => { const rows = storedOutfit(note), i = rows.some(r => r.layer === 'hat') ? -1 : rows.findIndex(r => r.layer === 'acc' && !r.hidden && noteOf(r.note_id) && shapeFor(noteOf(r.note_id)) === 'hat'); return i < 0 ? rows : rows.map((r, n) => (n === i ? {...r, layer: 'hat', order: 0} : r)); };
@@ -91,21 +98,22 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
 
   // ---------- 옷 바꾸는 줄([바꿔 보기]) ----------
   // 자리마다 그 종류 옷을 좌우로 넘긴다. 줄 머리에는 지금 고른 옷의 이름·정보 — 그 줄의 옷 이름을 모두 보이지 않게 겹쳐 두어(.lo-now i) 어느 옷을 골라도 줄 높이가 같다. 상의·안쪽 상의는 같은 옷들이되 그 자리에 흔한 옷과 제철 옷을 앞에 둔다.
-  function slotsHtml() {
-    const all = items(false), season = seasonOf(todayKey()), shirt = /셔츠|남방|블라우스|티셔츠|폴로|이너|히트텍|shirt|tee\b/i;
+  // rows = 저장한 코디의 옷들: 그 안의 지난 옷은 제 줄 맨 앞에 표시를 달고 나온다.
+  function slotsHtml(rows) {
+    const all = items(false), now = shownSlots(rows), season = seasonOf(todayKey()), shirt = /셔츠|남방|블라우스|티셔츠|폴로|이너|히트텍|shirt|tee\b/i;
     return Object.keys(SLOT_NAMES).map(slot => {
       const rank = n => { const s = seasonsOf(n), off = s.length && !s.includes(season) ? 1 : 0; return off + (slot === 'inner' && !shirt.test(nameOf(n)) ? 2 : 0) + (slot === 'top' && shirt.test(nameOf(n)) && !/스웨트/.test(nameOf(n)) ? .5 : 0); };
-      const own = all.filter(n => shapeFor(n) === (slot === 'inner' ? 'top' : slot)).sort((a, b) => rank(a) - rank(b)); if (!own.length) return '';
-      const tile = n => `<button type="button" class="row-act lo-pick" data-lo-pick="${esc(n.id)}" aria-pressed="false" aria-label="${esc(fullOf(n))}"><span class="lw-pic">${picHtml(n, slot)}</span></button>`;
+      const own = [...now[slot].map(seen).filter(n => n && gone(n)), ...all.filter(n => shapeFor(n) === (slot === 'inner' ? 'top' : slot)).sort((a, b) => rank(a) - rank(b))]; if (!own.length) return '';
+      const tile = n => `<button type="button" class="row-act lo-pick" data-lo-pick="${esc(n.id)}" aria-pressed="false" aria-label="${esc(fullOf(n))}"><span class="lw-pic">${picHtml(n, slot)}</span>${gone(n) ? `<span class="lo-gone">${PAST_CLOTH}</span>` : ''}</button>`;
       return `<div class="lo-slot" data-lo-slot="${slot}"><div class="lo-slot-head"><span class="lw-label">${SLOT_NAMES[slot]}</span><span class="lo-now${slot === 'acc' && own.length > 1 ? ' is-two' : ''}"><span data-lo-now></span>${own.map(n => `<i data-t="${esc(fullOf(n))}"></i>`).join('')}</span></div><div class="lo-strip" role="group" aria-label="${SLOT_NAMES[slot]}" data-no-tab-swipe>${CAN_EMPTY.includes(slot) ? '<button type="button" class="row-act lo-pick lo-none" data-lo-pick="" aria-pressed="false"><span class="lw-pic">없이</span></button>' : ''}${own.map(tile).join('')}</div></div>`;
     }).join('');
   }
-  const nowHtml = notes => !notes.length ? '<em>없이</em>' : notes.length > 1 ? esc(notes.map(nameOf).join(', ')) : `${esc(nameOf(notes[0]))}${infoOf(notes[0]).length ? `<em> · ${esc(infoOf(notes[0]).join(' · '))}</em>` : ''}`;
+  const nowHtml = notes => !notes.length ? '<em>없이</em>' : notes.length > 1 ? esc(notes.map(n => nameOf(n) + (gone(n) ? `(${PAST_CLOTH})` : '')).join(', ')) : `${esc(nameOf(notes[0]))}${infoOf(notes[0]).length ? `<em> · ${esc(infoOf(notes[0]).join(' · '))}</em>` : ''}`;
   // 줄을 자료가 바뀔 때만 다시 만들고, 고른 옷 표시와 이름만 맞춘다. go = 고른 옷이 보이게 줄을 굴린다(넘기거나 처음 열 때).
   // box.loAt = 줄마다 굴린 자리. 굴리는 곳에서 바로 적는다(scroll 알림은 늦게 와서, 그사이 다시 맞추면 처음으로 돌아가 버린다).
   let grip = null; // 손가락이 지금 밀고 있는 줄 — 그동안에는 굴리지 않는다
   function syncSlots(box, rows, go = false) {
-    const html = slotsHtml(), fresh = box.loHtml !== html, at = box.loAt ||= new Map();
+    const html = slotsHtml(rows), fresh = box.loHtml !== html, at = box.loAt ||= new Map();
     if (fresh) {
       const a = box.contains(document.activeElement) ? document.activeElement : null, key = a && `[data-lo-slot="${a.closest('[data-lo-slot]')?.dataset.loSlot}"] [data-lo-pick="${a.dataset.loPick}"]`;
       box.innerHTML = html; box.loHtml = html; fillPhotos(box); if (key) box.querySelector(key)?.focus({preventScroll: true});
@@ -218,7 +226,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
       target: (t, touch) => { const el = t instanceof Element ? t.closest('.lo-look.is-on,[data-lo-board]')?.querySelector('.lo-flat') : null; return el?.contains(t) || (el && t.closest(touch ? '.lo-look-pic,.lo-tip' : '.lo-look-pic')) ? (el.dataset.look === 'flat' && el.dataset.state === 'ready' ? el : null) : null; },
       start: (el, id) => { tip.mute(); turnBy.remove(); mark(el, id); el.loFrom = {...el.loRows.find(p => p.id === id)}; }, done: (el, id, moved) => { if (!moved) return; keepLay(el, id); pickIn(el, id); }});
   }
-  const orderHtml = '<span class="lo-order"><button type="button" class="row-act" data-lo-order="1" data-lo-keep>앞으로</button><button type="button" class="row-act" data-lo-order="-1" data-lo-keep>뒤로</button></span>', againHtml = '<small class="lo-hint">눌러서 선택하고 옮기기 · 두 손가락 돌리기</small><button type="button" class="row-act" data-lo-again data-off>다시 놓기</button>';
+  const orderHtml = '<span class="lo-order"><button type="button" class="row-act" data-lo-order="1" data-lo-keep>앞으로</button><button type="button" class="row-act" data-lo-order="-1" data-lo-keep>뒤로</button></span>', againHtml = '<button type="button" class="row-act" data-lo-again data-off>다시 놓기</button>';
 
   // ---------- 오늘 날씨 한 줄과 지역 ----------
   // sky = null이면 아직 모름(그동안 [코디]는 불러오는 중 — 계절로 그렸다가 날씨로 바꾸지 않는다). 하루 한 번 읽고, 못 받았으면 다음에 열 때 다시.
@@ -281,7 +289,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
       return {id: n.id, name: nameOf(n), shape: shapeFor(n), seasons: seasonsOf(n), color: colorOfItem(n, folderOf(n), S.folders)?.name || '', thick: text('두께'), text: `${text('재질')} ${text('특이사항')}`.trim(), broken: text(CONDITION) === '수선 필요', favorite: n.props?.[propNamed(props, FAVORITE, 'check')?.id] === true, worn: wornDays(n).filter(d => d < today)};
     }).sort((a, b) => (a.id < b.id ? -1 : 1));
     const saved = items(true).map(n => ({name: nameOf(n), rows: outfitOf(n), made: n.created_at ? seoulDateKey(new Date(n.created_at)) : ''})).filter(s => s.made < today), w = sky?.day, weather = w ? {tmin: w.tmin, tmax: w.tmax, feel: w.feel, pop: w.pop, rain: w.rain, wind: w.wind, wet: w.wet} : null, sig = JSON.stringify([clothes, saved, weather]);
-    if (sig !== H.sig) { H.sig = sig; H.looks = pickLooks({clothes, saved, today, weather}); for (const [i, rows] of H.mine) if (i >= H.looks.length || rows.some(r => !seen(r.note_id))) H.mine.delete(i); for (const i of H.lay.keys()) if (!H.mine.has(i)) H.lay.delete(i); H.at = Math.min(H.at, Math.max(0, H.looks.length - 1)); }
+    if (sig !== H.sig) { H.sig = sig; H.looks = pickLooks({clothes, saved, today, weather}); for (const [i, rows] of H.mine) if (i >= H.looks.length || rows.some(r => !live(r.note_id))) H.mine.delete(i); for (const i of H.lay.keys()) if (!H.mine.has(i)) H.lay.delete(i); H.at = Math.min(H.at, Math.max(0, H.looks.length - 1)); }
     return H.looks;
   }
   const rowsAt = i => H.mine.get(i) || H.looks[i]?.rows || [];
@@ -361,7 +369,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     else if ('loSky' in d) skyMenu(b);
     else if (d.loAt) { const i = +d.loAt, stays = i === H.at || rail().scrollWidth <= rail().clientWidth + 1; toLook(i); if (stays && e.detail) tapPicture(`look:${i}`, b.parentElement, e); } // 폰에서 옆 벌을 누르면 넘기기만
     else if (d.loWear) { toLook(+d.loWear); void wearLook(rowsAt(+d.loWear)); }
-    else if ('loWorn' in d) flipWorn();
+    else if ('loWorn' in d) tapWorn(`look:${H.at}`);
     else if ('loAgain' in d) again(`look:${H.at}`);
     else if (d.loOrder) order(+d.loOrder);
     else if ('loSave' in d) void saveLook(rowsAt(H.at));
@@ -381,7 +389,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     syncSlots(detail.querySelector('[data-lo-slots]'), rows, first); syncWorn();
   }
   function click(b) {
-    if ('loWorn' in b.dataset) { flipWorn(); return true; }
+    if ('loWorn' in b.dataset) { tapWorn(`board:${S.open}`); return true; }
     if ('loAgain' in b.dataset) { again(`board:${S.open}`); return true; }
     if (b.dataset.loOrder) { order(+b.dataset.loOrder); return true; }
     if (!('loPick' in b.dataset)) return false;

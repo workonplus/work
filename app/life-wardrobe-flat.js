@@ -6,7 +6,7 @@ import {drawingOf, drawingSrc, shapeOf, SHAPE_PATHS} from './note-wardrobe-model
 import {sheetFile} from './wardrobe-sheet-model.mjs';
 import {iconBox, opaqueBox, shownSlots} from './wardrobe-outfit-model.mjs';
 import {LAY, isSmall, keepIn, layPlaces, shapeOfAlpha, turn} from './wardrobe-lay-model.mjs';
-import {WORN, bodyFits, canWear, wornBox, wornFits, wornOrder, wornView} from './wardrobe-worn-model.mjs';
+import {WORN, wornBlock, wornBox, wornOrder, wornView} from './wardrobe-worn-model.mjs';
 import {diaryPhotoUrl, forgetDiaryPhoto} from './diary-data.js';
 import {esc} from './list-edit.mjs';
 
@@ -18,7 +18,7 @@ function iconSvg(shape, css) {
 
 // {rt, about(옷 노트) → {kind, css(아이콘 색)}, shown(자리) = 늦게 온 그림을 다 그렸을 때}
 export function createFlats({rt, about, shown = () => {}}) {
-  const ready = new Map(), loading = new Map(), made = new Map(); // 그림 열쇠 → 잰 그림 / 아직 오고 있는 그림 / 자리 → {sig, el, both}(한 자리는 늘 같은 요소)
+  const ready = new Map(), loading = new Map(), made = new Map(); // 그림 열쇠 → 잰 그림 / 아직 오고 있는 그림 / 자리 → {sig, el, both, why}(한 자리는 늘 같은 요소)
   const keyOf = note => { const file = sheetFile(note, 'pic'), svg = file ? null : drawingOf(note); return file ? `${note.id}:${file}` : svg ? `${note.id}:svg:${note.updated_at}` : ''; };
   const wearKey = note => `${note.id}:${sheetFile(note, 'wear')}`, bodyKey = note => `body:${sheetFile(note, 'body')}`;
   // 그림 한 장을 받아 cols × rows칸 알파로 잰다. file = 드라이브 그림, 없으면 Claude 그림(SVG).
@@ -40,13 +40,14 @@ export function createFlats({rt, about, shown = () => {}}) {
   const picture = note => once(keyOf(note), async () => { const got = await measure(note, sheetFile(note, 'pic'), 'pic', GRID, GRID); const box = opaqueBox(got.alpha, GRID, got.ratio); return {...got, box, shape: shapeOfAlpha(got.alpha, GRID, box)}; });
   const worn = (key, note, via) => once(key, async () => { const got = await measure(note, sheetFile(note, via), via, COLS, ROWS); return {...got, box: wornBox(got.alpha, COLS, ROWS)}; });
   const wornAll = list => Promise.all([worn(bodyKey(list[0].note), list[0].note, 'body'), ...list.map(x => worn(wearKey(x.note), x.note, 'wear'))]);
-  // 이 코디를 입은 모습으로 그릴 수 있나. null = 아직 그림을 다 재지 못함.
+  // 이 코디를 입은 모습으로 그릴 수 있나: {ok, block(못 하는 까닭)}. ok가 null이면 아직 그림을 다 재지 못함.
   function verdict(list) {
-    if (!canWear(list.map(({slot, note}) => ({slot, wear: !!sheetFile(note, 'wear') && !!sheetFile(note, 'body')})))) return false;
-    const body = ready.get(bodyKey(list[0].note)), pics = list.map(x => ready.get(wearKey(x.note)));
-    if ((body && !bodyFits(body)) || (body && list.some((x, i) => pics[i] && !wornFits(x.slot, pics[i], body)))) return false;
-    return body && pics.every(Boolean) ? true : null;
+    if (!list.length) return {ok: false, block: null};
+    const body = ready.get(bodyKey(list[0].note)), rows = list.map(({slot, note}) => ({id: note.id, slot, wear: !!sheetFile(note, 'wear'), body: !!sheetFile(note, 'body'), pic: ready.get(wearKey(note))})), block = wornBlock(rows, body);
+    return {ok: block ? false : body && rows.every(x => x.pic) ? true : null, block};
   }
+  // 이 자리의 [입은 모습]: 둘 다 볼 수 있나(both), 못 하면 까닭(why). tried = 그림을 다 받아 본 뒤인가(그래도 없으면 못 받은 것).
+  const judge = (now, {ok, block}, tried) => { now.both = ok === true; now.why = block || (ok === null && tried ? {why: 'fail'} : null); };
   const picImg = pic => { const img = document.createElement('img'); img.alt = ''; img.decoding = 'sync'; img.draggable = false; img.src = pic.url; return img; };
   const piece = (at, pic, box, id) => {
     const g = document.createElement('div'); g.className = id ? 'lo-g' : 'lo-g-body'; if (id) g.dataset.loG = id;
@@ -77,20 +78,20 @@ export function createFlats({rt, about, shown = () => {}}) {
     const slots = shownSlots(rows.filter(r => noteOf(r.note_id))), list = Object.entries(slots).flatMap(([slot, ids]) => ids.map(id => ({slot, note: noteOf(id)})));
     const sig = JSON.stringify([on, lay, list.map(({slot, note}) => [slot, note.id, keyOf(note), wearKey(note), bodyKey(note), about(note)])]);
     let now = made.get(place);
-    if (!now) { const el = document.createElement('div'); el.className = 'lo-flat'; el.setAttribute('role', 'img'); now = {sig: null, el, both: false}; made.set(place, now); }
+    if (!now) { const el = document.createElement('div'); el.className = 'lo-flat'; el.setAttribute('role', 'img'); now = {sig: null, el, both: false, why: null}; made.set(place, now); }
     const {el} = now; el.setAttribute('aria-label', label);
     if (now.sig === sig || el.loHeld) return el; // 손으로 옮기는 중에는 다시 그리지 않는다(떼면 저장하며 다시 그림)
     now.sig = sig; const mine = () => made.get(place) === now && now.sig === sig, laid = () => list.every(x => !keyOf(x.note) || ready.has(keyOf(x.note)));
     // 입은 그림과 옷 그림 가운데 실제로 그릴 것만 다 온 뒤 한 번에 그린다.
-    const put = () => { if (el.loHeld) { now.sig = null; return; } const ok = verdict(list); now.both = ok === true; if (on && ok) fillWorn(el, list); else { fillFlat(el, list, lay); if (!laid() || (on && ok === null)) now.sig = null; } };
-    const first = verdict(list);
+    const put = () => { if (el.loHeld) { now.sig = null; return; } const got = verdict(list), {ok} = got; judge(now, got, on); if (on && ok) fillWorn(el, list); else { fillFlat(el, list, lay); if (!laid() || (on && ok === null)) now.sig = null; } };
+    const first = verdict(list).ok;
     if (on && first ? true : (!on || first === false) && laid()) put();
     else {
       el.dataset.state = 'loading';
-      void (async () => { if (on && first !== false) await wornAll(list); if (!on || verdict(list) !== true) { await Promise.all(list.map(x => picture(x.note))); await breathe(); } if (mine()) { put(); shown(place); } })();
+      void (async () => { if (on && first !== false) await wornAll(list); if (!on || verdict(list).ok !== true) { await Promise.all(list.map(x => picture(x.note))); await breathe(); } if (mine()) { put(); shown(place); } })();
     }
     // 펼친 코디로 보는 중이면 [입은 모습]을 누를 수 있는지 뒤에서 재어 둔다(작은 그림 카드는 단추가 없어 받지 않음).
-    if (!on && first === null && !place.startsWith('card:')) void wornAll(list).then(() => { if (!mine()) return; now.both = verdict(list) === true; shown(place); });
+    if (!on && first === null && !place.startsWith('card:')) void wornAll(list).then(() => { if (!mine()) return; judge(now, verdict(list), true); shown(place); });
     return el;
   }
   // (x, y)(화면 기준)를 그 옷의 자리에서 잰 값: u·v = 옷 칸 안 0~1.
@@ -119,5 +120,5 @@ export function createFlats({rt, about, shown = () => {}}) {
     }
     return null;
   }
-  return {flat, hit, near, set, both: place => made.get(place)?.both === true, reset: () => { ready.clear(); loading.clear(); made.clear(); }};
+  return {flat, hit, near, set, both: place => made.get(place)?.both === true, why: place => made.get(place)?.why || null, reset: () => { ready.clear(); loading.clear(); made.clear(); }};
 }

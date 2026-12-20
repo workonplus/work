@@ -42,7 +42,7 @@
 #reviewView .rr-track::before{ content:""; position:absolute; left:0; right:0; top:17px; height:2px; background:var(--kptu-border); }
 #reviewView .rr-hi,#reviewView .rr-now{ position:absolute; top:0; bottom:0; }
 #reviewView .rr-hi{ width:2.5%; min-width:14px; transform:translateX(-50%); background:var(--rr-go-soft); }
-#reviewView .rr-now{ border-left:1.5px dashed var(--kptu-muted); }
+#reviewView .rr-now{ bottom:20px; border-left:1.5px dashed var(--kptu-muted); }
 #reviewView .rr-m{ position:absolute; top:18px; transform:translate(-50%,-50%); box-sizing:border-box; }
 #reviewView .rr-d{ position:absolute; top:28px; transform:translateX(-50%); font-style:normal; font-size:var(--ds-text-meta); line-height:18px; color:var(--kptu-muted); white-space:nowrap; }
 #reviewView .rr-ok{ width:15px; height:15px; border-radius:50%; background:var(--rr-go); }
@@ -125,12 +125,15 @@
 /* 고치기: 글을 누르면 그 자리가 입력 칸. 글자 크기·줄 높이는 그 글 그대로. */
 #reviewView .rr-seg{ margin-left:auto; }
 #reviewView .rr-hero-text > [data-rr-edit],#reviewView .rr-hero-text .rr-put{ pointer-events:auto; }
-#reviewView .rr [data-rr-edit]{ border-radius:4px; cursor:text; }
+#reviewView .rr [data-rr-edit]{ border-radius:4px; cursor:text; white-space:pre-line; } /* 사람이 넣은 줄바꿈을 그대로 보인다 */
 #reviewView .rr [data-rr-edit]:focus-visible{ outline:2px solid currentColor; outline-offset:3px; }
 @media (hover:hover){ #reviewView .rr [data-rr-edit]:hover{ box-shadow:0 0 0 4px color-mix(in srgb,currentColor 9%,transparent); } }
 #reviewView .rr-say .is-empty{ color:var(--kptu-muted); }
 #reviewView .rr-say .row-act{ margin-left:8px; }
 #reviewView .rr .rr-input{ display:block; box-sizing:border-box; width:100%; min-height:calc(1lh + 6px); margin:0; padding:2px 4px; resize:none; border:1px solid currentColor; border-radius:4px; background:transparent; color:inherit; font:inherit; letter-spacing:inherit; box-shadow:none; }
+/* 그 자리 입력 칸: 테두리와 여백만큼 밖으로 내어, 글자의 폭·줄·높이가 다 고친 모양과 같다(누르거나 끝낼 때 아래가 움직이지 않게). */
+#reviewView .rr [data-rr-edit] > .rr-input{ width:calc(100% + 10px); min-height:calc(1lh + 6px); margin:-3px -5px; text-wrap:inherit; }
+#reviewView .rr .rr-say > [data-rr-edit] > .rr-input{ margin-top:calc(-1lh - 3px); text-indent:var(--rr-after-day,0px); } /* 하루 글은 날짜 바로 뒤에서 시작한다 */
 #reviewView .rr-answer-form{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:8px; }
 #reviewView .rr-answer-form span{ flex:1 1 auto; }
 #reviewView .rr .rr-answer{ margin-top:4px; }

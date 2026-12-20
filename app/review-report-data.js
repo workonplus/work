@@ -18,7 +18,7 @@ import {toPlain} from './ed-text.mjs';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {reviewPeriod, reviewOf, buildReviewMeta, periodOver} from './my-review-model.mjs';
 import {findReviewNote, ensureReviewFolder} from './my-review-data.js';
-import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, bigOk, withEdit} from './review-report-model.mjs';
+import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, lineStats, bigOk, withEdit} from './review-report-model.mjs';
 
 const enc = encodeURIComponent;
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
@@ -31,7 +31,8 @@ export const REPORT_TIMEOUT_MS = 145000;
 const TEXT = {...AI_SUMMARY_TEXT, not_ready:'보고서 쓰기는 아직 준비 중이에요.', monthly_limit:'이번 달 AI 한도에 닿아 글을 쓰지 못했어요.', daily_limit:'오늘 보고서를 만들 수 있는 횟수를 다 썼어요.'};
 
 // ---- 재료 ----
-const LANE_LEAD = 9, EVENTS_MAX = 220, TITLE_MAX = 120; // 서버 review-report.ts REVIEW_REPORT_LIMITS와 같은 값
+const LANE_LEAD = 9, AHEAD_DAYS = 7, EVENTS_MAX = 220, TITLE_MAX = 120; // 서버 review-report.ts REVIEW_REPORT_LIMITS와 같은 값
+// 끝 날짜는 기간 밖이어도 그대로 보낸다(그림이 그 예정의 끝까지 늘어난다).
 export function eventRows(events, from, to) {
   const out = [];
   for (const e of events || []) {
@@ -41,14 +42,14 @@ export function eventRows(events, from, to) {
     if (last < day) last = day;
     const title = [...String(e.title || '').replace(/\s+/g, ' ').trim()].slice(0, TITLE_MAX).join('');
     if (!title || title === '(제목 없음)' || last < from || day > to) continue;
-    out.push({day:day < from ? from : day, to:last > to ? to : last, time:e.allDay ? '' : seoulClock(e.start) || '', title, skip:false});
+    out.push({day:day < from ? from : day, to:last, time:e.allDay ? '' : seoulClock(e.start) || '', title, skip:false});
   }
   return out.sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time)).slice(0, EVENTS_MAX);
 }
 async function readEvents(period, rt) {
   const from = period.kind === 'month' ? shift(period.from, -LANE_LEAD) : period.from;
-  const days = Math.round((Date.parse(period.to) - Date.parse(from)) / 86400000) + 1;
-  return eventRows(await readWeekEvents(from, rt, {days}), from, period.to);
+  const to = shift(period.to, AHEAD_DAYS), days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1; // 기간 바로 뒤 이레는 진행 그림의 예정에만 쓰인다
+  return eventRows(await readWeekEvents(from, rt, {days}), from, to);
 }
 const monthsOf = period => [...new Set([period.from.slice(0, 7), period.to.slice(0, 7)])].map(m => [Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1]);
 export async function readReportPhotos(period, rt, today) {
@@ -63,7 +64,8 @@ export async function readReportPhotos(period, rt, today) {
   for (const p of found) {
     const list = wordsOf(p.targets), near = p.body ? [p.near?.before, p.near?.after].filter(Boolean) : [], kind = subjectOf(list, p.note || near.join(' '));
     const cap = p.note || (p.body ? captionOf(p.near, list, kind) : '');
-    out.push({day:p.day, ref:`att:${p.row}:${p.id}`, starred:starred.has(`upload:${p.id}`), cap, shot:isShot({file:p.file}), words:[...String(p.file.ocr?.text || '')].length, kind, ...(kind === 'food' ? {food:foodLabel(list, p.note, cap, ...near)} : {})});
+    const read = list.length > 0 || ['done', 'empty'].includes(p.file.ocr?.state); // 이미 알아본 말이나 읽은 글자가 있는 사진(요청 4844번: 큰 자리에는 읽은 사진을 앞세운다)
+    out.push({day:p.day, ref:`att:${p.row}:${p.id}`, starred:starred.has(`upload:${p.id}`), cap, shot:isShot({file:p.file}), words:[...String(p.file.ocr?.text || '')].length, kind, ...(read ? {} : {unsure:true}), ...(kind === 'food' ? {food:foodLabel(list, p.note, cap, ...near)} : {})});
   }
   // 그날 별표한 사진은 모자랄 때만 쓴다(extra — 하루 기록에 넣은 쓸 만한 사진이 없는 날). 폰 사진첩 사진은 폰 앱에서만 보여 쓰지 않는다.
   for (const s of stars) if (s.source === 'onedrive' && inside(s.taken_day)) out.push({day:s.taken_day, ref:`od:${s.item_key}`, starred:true, cap:'', shot:false, words:0, extra:true, kind:subjectOf(wordsOf([{source:'onedrive', key:s.item_key}]))});
@@ -83,18 +85,22 @@ async function readMatches(rt) {
   return loadArsenalMatches();
 }
 // 날마다 앞의 네 장을 작은 그림으로 받아(달력 칸이 어차피 쓸 그림, 같은 주소는 한 번만) 종이·화면 갈무리처럼 보이는지 본다. 못 보면 판단하지 않는다.
-const LOOK_PER_DAY = 4, LOOK_MAX = 80, LOOK_LANES = 4, LOOK_EDGE = 128, LOOK_MS = 8000;
+const LOOK_PER_DAY = 4, LOOK_MAX = 80, LOOK_LANES = 4, LOOK_EDGE = 128, LINE_EDGE = 512, LOOK_MS = 8000;
 async function lookPaper(url) {
   const img = new Image(); img.decoding = 'async'; img.src = url;
   await Promise.race([img.decode(), new Promise((_, no) => setTimeout(no, LOOK_MS))]);
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = LOOK_EDGE;
   const g = canvas.getContext('2d', {willReadFrequently:true}); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, LOOK_EDGE, LOOK_EDGE);
-  return looksPaper(pixelStats(g.getImageData(0, 0, LOOK_EDGE, LOOK_EDGE).data, LOOK_EDGE, LOOK_EDGE, {w:img.naturalWidth || 1, h:img.naturalHeight || 1}));
+  const natural = {w:img.naturalWidth || 1, h:img.naturalHeight || 1}, look = pixelStats(g.getImageData(0, 0, LOOK_EDGE, LOOK_EDGE).data, LOOK_EDGE, LOOK_EDGE, natural);
+  const k = Math.min(1, LINE_EDGE / Math.max(natural.w, natural.h)), w = canvas.width = Math.max(1, Math.round(natural.w * k)), h = canvas.height = Math.max(1, Math.round(natural.h * k)); // 선은 제 비율 그림에서 본다
+  g.drawImage(img, 0, 0, w, h);
+  return looksPaper({...look, ...lineStats(g.getImageData(0, 0, w, h).data, w, h)});
 }
 async function markPaper(photos, rt) {
   const count = {}, todo = photos.filter(p => p.ref.startsWith('att:') && bigOk(p) && (count[p.day] = (count[p.day] || 0) + 1) <= LOOK_PER_DAY).slice(0, LOOK_MAX);
+  const seen = new Set(todo); for (const p of photos) if (p.ref.startsWith('att:') && bigOk(p) && !seen.has(p)) p.unsure = true; // 그림을 못 본 사진은 본 사진 뒤로
   let at = 0;
-  const lane = async () => { while (at < todo.length) { const p = todo[at++], [, note, file] = p.ref.split(':'); p.paper = await quiet(async () => lookPaper(await diaryPhotoUrl(note, file, 'small', {rt})), false); } };
+  const lane = async () => { while (at < todo.length) { const p = todo[at++], [, note, file] = p.ref.split(':'); p.paper = await quiet(async () => lookPaper(await diaryPhotoUrl(note, file, 'small', {rt})), null); if (p.paper === null) p.unsure = true; } };
   await Promise.all(Array.from({length:LOOK_LANES}, lane));
   return photos;
 }

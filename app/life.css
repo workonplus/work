@@ -188,12 +188,9 @@
 .lo-dots i.is-on{ background:var(--kptu-primary); opacity:1; }
 @media (min-width:600px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-flat{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } .has-worn .lo-look-pic .lo-flat{ aspect-ratio:2/3; } }
 .lo-swap-head{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); font-size:var(--ds-text-row); }
-/* 손으로 놓는 법 한 줄: 손가락 기기에서 펼친 코디일 때만. 자리는 늘 있다(입은 모습과 오가도 안 움직임). */
-.lo-hint{ display:none; min-width:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.3; }
-@media (any-pointer:coarse){ .lo-hint{ display:block; } .lo-swap-head{ flex-wrap:wrap; } .lo-swap-head .lo-hint{ order:1; flex:1 0 100%; padding-bottom:var(--ds-chip-row-gap); } .lo-lay-bar .lo-hint{ flex:1 1 0; } .is-picked > .lo-hint{ display:none; } }
-.lo-hint:has(+ [data-lo-again][data-off]){ visibility:hidden; }
 .lo-swap-head b{ font-weight:var(--ds-weight-medium); }
 .lo-swap-head [data-lo-worn]{ margin:0 auto 0 var(--ds-gap-bar); }
+#appView .lw [data-lo-worn][aria-disabled="true"]{ color:var(--kptu-faint); }
 .lo-swap-sec{ display:flex; align-items:center; gap:var(--ds-gap-bar); min-height:var(--ds-chip-row-height); }
 #appView .lw :is([data-lo-worn],[data-lo-again])[data-off]{ visibility:hidden; }
 .lo-slots{ position:relative; }
@@ -207,7 +204,7 @@
 .lo-now > i{ visibility:hidden; font-style:normal; }
 .lo-now > i::after{ content:attr(data-t); }
 .lo-now em{ color:var(--kptu-muted); font-style:normal; }
-.lo-strip{ position:relative; display:flex; gap:var(--ds-chip-row-gap); min-width:0; padding:var(--ds-chip-mark-gap) 0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
+.lo-strip{ position:relative; display:flex; align-items:flex-start; gap:var(--ds-chip-row-gap); min-width:0; padding:var(--ds-chip-mark-gap) 0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
 .lo-strip::-webkit-scrollbar{ display:none; }
 #appView .lw button.lo-pick{ flex:none; display:block; width:3.6rem; padding:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }
 .lo-pick .lw-pic{ background:var(--lo-bg); }
@@ -236,11 +233,15 @@
 .lp .lw-pic{ aspect-ratio:4/3; }
 .lp .lw-name{ justify-content:space-between; }
 .lp-past-t{ font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); }
-#appView .lp button.lp-past-open{ flex:none; margin-left:auto; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
+#appView :is(.lp,.lw) button.lp-past-open{ flex:none; margin-left:auto; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 .lp-reasons{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); min-height:var(--ds-bar-touch); border-bottom:var(--ds-line-width) solid var(--ds-line); }
 .lp-reasons.is-edit{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 var(--ds-gap-pane); }
 .lw-form .lp-reasons input[type="text"]{ box-sizing:border-box; width:100%; min-width:0; height:var(--ds-bar-touch); min-height:0; margin:0; padding:0 2px; border:0; border-bottom:var(--ds-line-width) solid var(--ds-line); border-radius:0; background:transparent; color:var(--kptu-ink); font-size:var(--ds-text-row); }
 .lw-form .lp-reasons input[type="text"]:focus{ outline:0; box-shadow:inset 0 -1.5px 0 var(--kptu-primary); }
+/* 지난 옷(요청 4851번): 산 값·판 값 합계 한 줄, 저장한 코디 안의 작은 표시. 값이 빈 칸에는 '원'도 안 보인다. */
+.lw-past-sum{ margin:0; padding:0 var(--ds-gap-bar) var(--ds-gap-bar); color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.4; }
+.lo-gone{ display:block; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.3; text-align:center; white-space:nowrap; }
+.lw-unit input[placeholder=" "]:placeholder-shown + em{ visibility:hidden; }
 .lp-no{ flex:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 .lp-sub{ min-width:0; overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.3; white-space:nowrap; text-overflow:ellipsis; }
 .lp-foot{ display:flex; align-items:center; justify-content:space-between; gap:var(--ds-chip-row-gap); min-height:var(--ds-bar-touch); }

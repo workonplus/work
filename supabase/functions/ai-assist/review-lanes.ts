@@ -2,7 +2,7 @@
 // 근거는 둘이다: ① 조직 기록·사업 보고·프로젝트 기록의 글 ② 조직마다 사용자가 관리하는 단계와 날짜(조직 상세 '지금'). 둘의 날짜가 다르면 묻는다.
 // 애매하면 그리지 않는다(틀린 것보다 빈 것이 낫다). 순수 함수만.
 import { chars } from "./evidence.ts";
-import { cut, datesIn, DAY_MS, type Dated, gapDays, josa, mon, ms, num, oneLine, type ReviewPeriod, sayDay, squeeze } from "./review-dates.ts";
+import { AHEAD_DAYS, AHEAD_MAX, cut, datesIn, DAY_MS, type Dated, gapDays, josa, mon, ms, num, oneLine, plusDays, type ReviewPeriod, sayDay, squeeze } from "./review-dates.ts";
 
 // 화면이 보낸 일정. skip = 반복 일정이거나 남의 구독 일정(일어난 일의 재료로 쓰지 않음).
 export type ReviewEvent = { day: string; to: string; time: string; title: string; skip: boolean };
@@ -11,8 +11,8 @@ export type ReviewRecordKind = "diary" | "org" | "meeting" | "project";
 export type ReviewRecord = { kind: ReviewRecordKind; day: string; name: string; text: string; lane?: string };
 // 조직의 화면 이름: short = 다른 이름 중 가장 짧은 것(app/feed-model.mjs orgShort와 같은 규칙), names = 일정 제목에서 찾을 모든 이름.
 export type ReviewOrg = { name: string; short: string; names: string[] };
-// 조직 단계 이력 한 줄. ending = 그 단계를 '끝남'으로 표시해 둠.
-export type ReviewStage = { lane: string; name: string; day: string; to: string; ending: boolean };
+// 조직 단계 이력 한 줄. ending = 그 단계를 '끝남'으로 표시해 둠. closed = 끝 날짜를 적어 둠(없으면 day는 그 단계로 들어선 날일 뿐이다).
+export type ReviewStage = { lane: string; name: string; day: string; to: string; ending: boolean; closed?: boolean };
 
 export type MarkKind = "ok" | "no" | "vote" | "done";
 export type LaneMark = { kind: MarkKind; from: string; to: string; plan: boolean };
@@ -22,7 +22,8 @@ export type VoteRate = { name: string; rate: number };
 export type ReviewAsk = { title: string; why: string; day: string };
 // told = 그림에서 나온 사실 문장(AI 글쓰기의 재료, big = 그 달의 큰 일). 화면에는 보내지 않는다.
 export type LaneFact = { day: string; text: string; plan: boolean; big: boolean };
-export type LaneResult = { from: string; to: string; headline: string; lanes: Lane[]; together: { day: string; n: number } | null; votes: VoteRate[]; asks: ReviewAsk[]; told: LaneFact[] };
+// now = 그림에 오늘이 들어 있으면 그날(점선), 없으면 빈 글.
+export type LaneResult = { from: string; to: string; now: string; headline: string; lanes: Lane[]; together: { day: string; n: number } | null; votes: VoteRate[]; asks: ReviewAsk[]; told: LaneFact[] };
 export const LANES_MAX = 12;
 
 const NOT_YET = /(예정|하기로|앞두|앞둔|준비|계획|목표|할\s*것|공고|요구|촉구|거부|지연|검토|논의|추진|가능|전망|하면|되면|할\s*경우|시에는|위해|여부)/;
@@ -48,7 +49,8 @@ const STRIKE_DAY = /(총?파업|쟁의\s*행위)(?![^,.]*투표)/;
 const pieces = (s: string) => s.split(/[\r\n;,→□■○●▶•…]+|(?<=[가-힣)])\.(?:\s+|$)|\s\/\s/).map((v) => v.trim()).filter(Boolean);
 
 // word = 그 일이 적힌 마디의 말(가결·부결·체결·마무리). 줄의 지금 상태는 이 말로만 쓴다(다른 기록의 '체결 일정 미정' 같은 글에 흔들리지 않게).
-type Found = LaneMark & { dated: boolean; said: string; word: string; strike: boolean };
+// bare = 날짜가 글에 없고 앞날 날짜로 적어 둔 기록뿐인 예정(며칠짜리인지 모름).
+type Found = LaneMark & { dated: boolean; said: string; word: string; strike: boolean; bare?: boolean };
 export function marksIn(text: string, day: string, today: string, head = ""): Found[] {
   const out: Found[] = [], whole = `${head}\n${text}`, electing = ELECT.test(whole);
   let carried: Dated | null = null;
@@ -65,7 +67,7 @@ export function marksIn(text: string, day: string, today: string, head = ""): Fo
     const decided = hit.kind === "vote" && DECIDED.test(piece), notYet = !decided && NOT_YET.test(piece), base = { kind: hit.kind, said: day, word, strike: hit.kind === "vote" && STRIKE.test(piece) };
     if (!date) {
       // 날짜가 글에 없으면 기록한 날. 앞날 날짜로 적어 둔 투표·체결은 그날의 예정이다('투표 준비 회의'는 아님).
-      if (day > today) { if ((hit.kind === "vote" || hit.kind === "done") && (!notYet || /예정/.test(piece))) out.push({ ...base, from: day, to: day, plan: true, dated: true, word: "" }); continue; }
+      if (day > today) { if (!decided && (hit.kind === "vote" || hit.kind === "done") && (!notYet || /예정/.test(piece))) out.push({ ...base, from: day, to: day, plan: true, dated: true, word: "", bare: true }); continue; }
       if (notYet || (hit.kind === "vote" && !VOTED.test(piece))) continue;
       out.push({ ...base, from: day, to: day, plan: false, dated: false });
       continue;
@@ -122,9 +124,12 @@ export function laneHeadline(list: { name: string; state: LaneState }[]): string
   return `${places(list.length)} 중 ${parts.map(([s, n], i) => places(n) + SAY[s][i === parts.length - 1 ? 1 : 0]).join(", ")}`;
 }
 
-export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], events: ReviewEvent[], today: string, orgs: ReviewOrg[] = [], stages: ReviewStage[] = []): LaneResult {
-  const { laneFrom: from, to } = period, month = mon(period.from);
+export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], events: ReviewEvent[], realToday: string, orgs: ReviewOrg[] = [], stages: ReviewStage[] = []): LaneResult {
+  // 그림은 그 기간이 끝난 때(아직 안 끝났으면 오늘)에서 본 모양이다. 지난주 것을 며칠 뒤 다시 만들어도 그때 앞두고 있던 투표는 예정으로 남는다.
+  const { laneFrom: from, to } = period, month = mon(period.from), today = realToday < to ? realToday : to, ahead = plusDays(to, AHEAD_DAYS);
   const inside = (m: Dated) => m.to >= from && m.from <= to;
+  // 예정은 기간이 끝난 뒤 이레 안에 시작하는 것까지 보인다.
+  const visible = (m: LaneMark) => (m.plan ? m.to >= from && m.from <= ahead : inside(m));
   // 같은 조직이 프로젝트 이름으로도 있으면(예: '가상 거래처 협의') 조직 줄 하나로 모은다.
   const owners = orgs.map((o) => ({ key: squeeze(o.name), name: o.name })).filter((o) => chars(o.key) >= 2).sort((a, b) => b.key.length - a.key.length);
   const home = (name: string) => owners.find((o) => squeeze(name).includes(o.key))?.name ?? name;
@@ -156,7 +161,7 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
     else if (kind && e.to > today) lane(name).marks.push({ kind, from: e.day, to: e.to, plan: true, dated: true, said: e.day, word: "", strike: STRIKE.test(e.title) });
   }
   const staged = new Map<string, Found[]>();
-  for (const s of stages) { const m = stageMark(s, today); if (m && inside(m)) { lane(s.lane); const key = home(s.lane); staged.set(key, [...(staged.get(key) ?? []), m]); } }
+  for (const s of stages) { const m = stageMark(s, today); if (m && visible(m) && (s.day <= to || /투표|체결/.test(s.name))) { if (m.kind === "vote" && m.from === m.to && !s.closed) m.bare = true; lane(s.lane); const key = home(s.lane); staged.set(key, [...(staged.get(key) ?? []), m]); } }
 
   const asks: ReviewAsk[] = [], told: LaneFact[] = [], lanes: { name: string; status: string; state: LaneState; marks: LaneMark[]; last: string; rate: number | null }[] = [];
   const askDay = (d: string) => (d < period.from ? period.from : d > today ? today : d);
@@ -167,18 +172,23 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
     // 체결은 한 번뿐인 일: 기록 두 곳의 날짜가 다르면 묻는다(그리는 날은 먼저 적힌 쪽이 아니라 나중 기록 — 고쳐 적은 것일 때가 많다).
     const doneDays = [...new Set(real.filter((m) => m.kind === "done" && m.dated).map((m) => m.from))].sort();
     let unsure = false;
-    if (doneDays.length > 1 && gapDays(doneDays[0], doneDays[doneDays.length - 1]) <= 14) { unsure = true; differ("done", doneDays[0], doneDays[1], `기록에 ${sayDay(doneDays[0])}과 ${sayDay(doneDays[1])}이 함께 있습니다.`); }
+    if (doneDays.length > 1 && gapDays(doneDays[0], doneDays[doneDays.length - 1]) <= 14) { unsure = true; differ("done", doneDays[0], doneDays[1], `기록에 ${sayDay(doneDays[0])}과 ${sayDay(doneDays[1])}이 함께 있다.`); }
     // 조직 단계를 더한다: 기록에 없으면 단계로 그리고, 날짜 없는 기록은 단계 날짜로 고치고, 날짜가 다르면 기록대로 그리고 묻는다.
     for (const s of staged.get(full) ?? []) {
+      // 끝 날짜 없는 투표 단계의 날은 그 단계로 들어섰다고 고른 날이지 투표한 날이 아니다. 앞날로 적혀 있고 다른 투표 날짜가 없을 때만 예정으로 쓴다.
+      if (s.bare) { if (s.plan && !plans.some((m) => m.kind === "vote")) plans.push(s); continue; }
       if (s.plan) { plans.push(s); continue; }
       const near = real.filter((m) => m.kind === s.kind && (overlap(m, s) || Math.min(gapDays(m.from, s.from), gapDays(m.to, s.to)) <= 14));
       const hit = near.find((m) => overlap(m, s)) ?? near.find((m) => m.dated) ?? near[0];
       if (!hit) { real.push(s); continue; }
       if (overlap(hit, s)) { if (s.to > s.from || !hit.dated) { hit.from = s.from < hit.from || !hit.dated ? s.from : hit.from; hit.to = s.to > hit.to || !hit.dated ? s.to : hit.to; hit.dated = true; } }
       else if (!hit.dated && gapDays(hit.from, s.to) <= 7) Object.assign(hit, { from: s.from, to: s.to, dated: true });
-      else if (!unsure) differ(s.kind, hit.from, s.from, `기록에는 ${sayDay(hit.from)}, 조직 단계에는 ${sayDay(s.from)}로 적혀 있습니다.`);
+      else if (!unsure) differ(s.kind, hit.from, s.from, `기록에는 ${sayDay(hit.from)}, 조직 단계에는 ${sayDay(s.from)}로 적혀 있다.`);
       if (hit.word === "투표" && s.word) hit.word = s.word;
     }
+    // 인준(찬반)투표가 뒤에 있으면, 그보다 먼저 날짜 없이 적힌 '체결·마무리'는 끝난 것이 아니다(잠정 합의를 그렇게 적은 것). 파업 찬반투표는 상관없다.
+    const ballots = [...plans, ...real].filter((m) => m.kind === "vote" && !m.strike);
+    for (let i = real.length - 1; i >= 0; i--) if (real[i].kind === "done" && !real[i].dated && ballots.some((v) => v.from > real[i].from)) real.splice(i, 1);
     const marks: Shown[] = [];
     const add = (m: Found) => {
       // 같은 일을 다시 적은 것: 겹치는 날, 또는 날짜 없이 사흘 안에 다시 말한 것은 하나로.
@@ -190,13 +200,14 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
     if (unsure) { const last = marks.filter((m) => m.kind === "done").sort((a, b) => a.from.localeCompare(b.from)).pop(); for (let i = marks.length - 1; i >= 0; i--) if (marks[i].kind === "done" && marks[i] !== last) marks.splice(i, 1); }
     // 예정은 가장 늦게 적은 기록의 것만(미뤄진 날짜를 둘 다 그리지 않음). 이미 한 일과 겹치면 뺀다.
     for (const kind of ["vote", "done", "ok"] as const) {
-      const last = plans.filter((m) => m.kind === kind).sort((a, b) => a.said.localeCompare(b.said) || a.from.localeCompare(b.from)).pop();
-      if (!last) continue;
+      const own = plans.filter((m) => m.kind === kind).sort((a, b) => a.said.localeCompare(b.said) || a.from.localeCompare(b.from)), end = own.pop();
+      if (!end) continue;
+      const last = (end.bare && own.findLast((m) => !m.bare && overlap(m, end))) || end; // '21~23일 투표'라고 적어 둔 것이 있으면 21일 날짜로만 적은 기록보다 그것이 먼저
       const held = marks.find((m) => !m.plan && m.kind === kind && overlap(m, last)), happened = real.some((m) => m.kind === kind && m.to >= last.from);
       if (held && last.to <= today && kind === "vote") { held.from = last.from < held.from ? last.from : held.from; held.to = last.to > held.to ? last.to : held.to; }
-      if (last.to >= today) { if (!happened || last.to > today) marks.push({ kind, from: last.from, to: last.to, plan: true, word: "", strike: last.strike }); }
+      if (last.to > today || last.to === realToday) { if (!happened || last.to > today) marks.push({ kind, from: last.from, to: last.to, plan: true, word: "", strike: last.strike }); }
       else if (!happened && !real.some((m) => m.from > last.to || (m.kind === "done" && m.from >= last.from)) && last.to >= period.from && last.to <= to)
-        asks.push({ title: `${name}, ${kind === "vote" ? "투표는" : kind === "done" ? "체결은" : "합의는"} 어떻게 됐나요?`, why: `${sayDay(last.from)}로 잡혀 있었는데 그 뒤 기록이 없습니다.`, day: askDay(last.from) });
+        asks.push({ title: `${name}, ${kind === "vote" ? "투표는" : kind === "done" ? "체결은" : "합의는"} 어떻게 됐나요?`, why: `${sayDay(last.from)}로 잡혀 있었는데 그 뒤 기록이 없다.`, day: askDay(last.from) });
     }
     marks.sort((a, b) => a.from.localeCompare(b.from) || "no ok vote done".indexOf(a.kind) - "no ok vote done".indexOf(b.kind) || Number(a.plan) - Number(b.plan));
     // 한 번 합의했으면 결렬·부결이 없는 한 다시 나온 '합의'는 새 합의가 아니다.
@@ -210,7 +221,7 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
       agreed = true; return true;
     });
     // 끝난 줄에 남은 옛 예정은 그리지 않는다.
-    const end = kept.filter((m) => m.kind === "done" && !m.plan).pop(), seen = kept.filter((m) => inside(m) && !(m.plan && end && m.kind !== "done" && m.from >= end.from));
+    const end = kept.filter((m) => m.kind === "done" && !m.plan).pop(), seen = kept.filter((m) => visible(m) && !(m.plan && end && m.kind !== "done" && m.from >= end.from));
     if (!seen.some((m) => m.to >= period.from)) continue;
     const state = stateOf(seen), plan = seen.find((m) => m.plan), tail = seen.filter((m) => !m.plan).pop(), ended = seen.filter((m) => m.kind === "done" && !m.plan).pop();
     const word = (ended ?? tail)?.word ?? "";
@@ -220,24 +231,26 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
     for (const m of seen) {
       if (m.to < period.from) continue;
       const when = m.to > m.from ? `${sayDay(m.from)}부터 ${mon(m.to) === mon(m.from) ? "" : mon(m.to) + "월 "}${num(m.to)}일까지` : `${sayDay(m.from)}에`, who = josa(name, "은", "는");
-      const text = m.plan ? `${who} ${when} ${m.kind === "vote" ? "투표할" : m.kind === "done" ? "체결할" : "합의할"} 예정입니다.`
-        : m.kind === "vote" ? `${who} ${when} 투표했${m.word === "투표" ? "습니다" : `고${rate !== null && m.word === "가결" ? ` 찬성률 ${rate}%로` : ""} ${m.word}됐습니다`}.`
-        : `${who} ${when} ${m.kind === "ok" ? "합의했습니다" : m.kind === "no" ? "협의가 결렬됐습니다" : m.word === "체결" ? "협약을 맺었습니다" : "마무리됐습니다"}.`;
+      const text = m.plan ? `${who} ${when} ${m.kind === "vote" ? "투표할" : m.kind === "done" ? "체결할" : "합의할"} 예정이다.`
+        : m.kind === "vote" ? `${who} ${when} 투표했${m.word === "투표" ? "다" : `고${rate !== null && m.word === "가결" ? ` 찬성률 ${rate}%로` : ""} ${m.word}됐다`}.`
+        : `${who} ${when} ${m.kind === "ok" ? "합의했다" : m.kind === "no" ? "협의가 결렬됐다" : m.word === "체결" ? "협약을 맺었다" : "마무리됐다"}.`;
       // 파업 예정일을 며칠 앞두고 한 합의는 그 달의 큰 일이다(예정일은 합의 전에 적힌 것만).
       const strike = m.kind === "ok" && !m.plan ? l.strikes.filter((s) => s.day >= m.from && gapDays(s.day, m.from) <= 3).sort((a, b) => a.day.localeCompare(b.day))[0] : null;
       if (!strike) told.push({ day: m.from < period.from ? period.from : m.from, text, plan: m.plan, big: false });
-      else { const n = gapDays(strike.day, m.from); told.push({ day: m.from, text: `${who} 파업 예정일${n ? `을 ${["", "하루", "이틀", "사흘"][n]} 앞둔` : "인"} ${sayDay(m.from)}에 합의했습니다.`, plan: false, big: true }); }
+      else { const n = gapDays(strike.day, m.from); told.push({ day: m.from, text: `${who} 파업 예정일${n ? `을 ${["", "하루", "이틀", "사흘"][n]} 앞둔` : "인"} ${sayDay(m.from)}에 합의했다.`, plan: false, big: true }); }
     }
   }
   // 차례: 예정이 남은 줄을 가까운 날부터, 그다음 최근에 움직인 줄.
-  const next = (l: { marks: LaneMark[] }) => l.marks.find((m) => m.plan)?.from ?? "9999";
+  const next = (l: { marks: LaneMark[] }) => { const p = l.marks.find((m) => m.plan); return p ? p.from + p.to : "9999"; };
   lanes.sort((a, b) => next(a).localeCompare(next(b)) || b.last.localeCompare(a.last) || a.name.localeCompare(b.name, "ko"));
   const kept = lanes.slice(0, LANES_MAX), days = new Map<string, number>();
   for (const l of kept) for (const d of new Set(l.marks.filter((m) => m.kind === "ok" && !m.plan).map((m) => m.from))) if (d >= period.from) days.set(d, (days.get(d) ?? 0) + 1);
   const top = [...days].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
-  if (top) told.push({ day: top[0], text: `${sayDay(top[0])} 하루에 ${places(top[1])}이 합의했습니다.`, plan: false, big: false });
+  if (top) told.push({ day: top[0], text: `${sayDay(top[0])} 하루에 ${places(top[1])}이 합의했다.`, plan: false, big: false });
+  // 그림의 끝: 기간 끝, 예정이 더 뒤까지 가면 그 예정의 끝까지.
+  const cap = plusDays(to, AHEAD_MAX), far = kept.flatMap((l) => l.marks.filter((m) => m.plan).map((m) => m.to)).reduce((a, b) => (b > a ? b : a), to), until = far < cap ? far : cap;
   return {
-    from, to, headline: laneHeadline(kept), lanes: kept.map(({ name, status, marks }) => ({ name, status, marks })), together: top ? { day: top[0], n: top[1] } : null,
+    from, to: until, now: realToday >= from && realToday < until ? realToday : "", headline: laneHeadline(kept), lanes: kept.map(({ name, status, marks }) => ({ name, status, marks })), together: top ? { day: top[0], n: top[1] } : null,
     votes: kept.filter((l) => l.rate !== null).slice(0, 6).map((l) => ({ name: l.name, rate: l.rate! })), asks, told: told.sort((a, b) => a.day.localeCompare(b.day)),
   };
 }
