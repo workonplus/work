@@ -26,7 +26,7 @@
 /* 버튼(8-9c2): 높이 하나(--ds-control-height = 홈 빠른 입력 [추가] 높이)·모서리 8px·13px·굵기 500, 그림자·그라데이션 없음.
    종류는 넷만: ① 채운 버튼(계정 테마색, 화면당 1개) ② 종류 색(연한 바탕 + 진한 글자) ③ 흰 바탕 + 0.5px 테두리(기본) ④ 빨간 테두리(삭제).
    목록 행·첨부 클립·× 아이콘·글자 링크·글 본문 안 요소·고르기 시트의 칩은 버튼 모양이 아니므로 뺀다. 노트 [달력]의 날짜 칸(.rv-table)은 사업 관리 달력과 같은 month-cal.css 모양. */
-#appView #basketView :is(button:not(.basket-row,.basket-clip,.icon-btn,.quick-text-link,.home-quick-big,.basket-icon-button,.basket-row-copy,.basket-row-more,.kptu-act,.kptu-sb-act,.basket-file-thumb,.note-photo-open,.basket-file-link,.basket-photo-view *,.md-body *,.ed-editor *,.ed-video *,.md-share-cards *,.home-choice-sheet *,.basket-more-menu *,.inbox-find,.inbox-chip,.ft-btn,.nbx *,.nb-node-bar *,.nb-text *,.ds-seg-btn,.ds-doc-icon,.rv-table *,.ed-grip,.ed-toggle-btn,.nxt-q,.ed-qback,.hs-btn,.row-swipe-acts *,.ds-chip,.ds-pick,.mr-top *,.mr-end *),[data-basket-attachments] a:where(:not(.basket-file-link))):where(:not([hidden])){
+#appView #basketView :is(button:not(.basket-row,.basket-clip,.icon-btn,.quick-text-link,.home-quick-big,.basket-icon-button,.basket-row-copy,.basket-row-more,.kptu-act,.kptu-sb-act,.basket-file-thumb,.note-photo-open,.basket-file-link,.basket-photo-view *,.md-body *,.ed-editor *,.ed-video *,.md-share-cards *,.home-choice-sheet *,.basket-more-menu *,.inbox-find,.inbox-chip,.ft-btn,.nbx *,.nb-node-bar *,.nb-text *,.ds-seg-btn,.ds-doc-icon,.rv-table *,.ed-grip,.ed-toggle-btn,.nxt-q,.ed-qback,.hs-btn,.row-swipe-acts *,.ds-chip,.ds-pick,.mr-top *),[data-basket-attachments] a:where(:not(.basket-file-link))):where(:not([hidden])){
   box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:6px;
   height:auto; min-height:var(--ds-compact-height); max-width:100%; margin:0; padding:0 var(--ds-compact-pad-x);
   font-family:inherit; font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); line-height:1.3; text-align:center; text-decoration:none;
@@ -349,7 +349,7 @@
 #appView #teamView .so-add-link{ display:none; }
 
 @media(max-width:760px){
-  /* [달력 | 할 일 | 업무일지 | 일기]의 폰 위치·모양은 아래 "UI-버튼작게 ③"(하단 전환 줄)이 정한다. */
+  /* [달력 | 할 일 | 하루 기록 | 돌아보기]의 폰 위치·모양은 아래 "UI-버튼작게 ③"(하단 전환 줄)이 정한다. */
 
   /* UI-동그란더하기삭제(2026-11-09 명진 ㅇ, 시안 #2205): 폰에는 아래에 떠 있는 동그란 [+]를 새로 만들지 않는다.
      화면의 새 항목 추가는 PC 오른쪽 위 작은 [+ ○○], 폰은 위쪽 줄 안 네모 작은 + 하나다(보이는 32px, 누르는 범위 44px).
@@ -913,15 +913,15 @@
 #appView #basketView .note-photo-cap .note-photo-more{ flex:none; margin-left:auto; color:var(--kptu-muted); }
 
 /* ───────── UI-버튼작게 ③(2026-10-18 사용자 결정): 폰 전환 줄은 아래 탭 바로 위 ─────────
-   폰(760px 이하)에서 일정 [달력 | 할 일 | 업무일지 | 일기]와 바구니 [업데이트 | 노트]를 화면 위에서 빼서 아래 탭 6칸 바로 위 한 줄에 둔다.
+   폰(760px 이하)에서 일정 [달력 | 할 일 | 하루 기록 | 돌아보기]와 바구니 [업데이트 | 노트]를 화면 위에서 빼서 아래 탭 6칸 바로 위 한 줄에 둔다.
    알약 세그먼트(보이는 높이 32px, 고른 쪽 회색, 누르는 범위 44px), 줄 높이 44px(--kptu-switch-dock), 바탕은 아래 탭과 같은 색.
-   그리는 주인은 화면마다 하나 그대로다: 일정 네 화면은 index.html의 각 화면 칸 안 .schedule-switch(그 화면이 보일 때만 보임),
+   그리는 주인은 화면마다 하나 그대로다: 일정 네 화면은 각 화면 칸 안 .schedule-switch(그 화면이 보일 때만 보임 — 돌아보기는 열 때 만드는 화면이라 review-report.js가 달력 칸의 줄을 베껴 단다),
    (BASKET-정리함한화면: 정리함은 한 화면이 되어 이 줄에 들어가는 전환이 없다.)
    같은 요소의 자리만 이 규칙이 화면 기준 fixed로 옮기고, 다른 곳에 따로 그리지 않는다. PC(761px~)는 지금처럼 위.
    자판이 열리면(accessibility-dialog.js 공용 감지, body.kptu-mobile-keyboard) 아래 탭과 함께 숨고 --kptu-switch-dock은 0.
    공용 [+]·빠른 입력·목록 끝 여백·알림은 --kptu-switch-dock만큼 위로 올라간다(위 8-9e-2 규칙들, [+] 위치 규칙은 그 한 곳). */
 @media(max-width:760px){
-  html:has(:where(#appView :is(#calendarView,#tasksView,#diaryView):not(.hidden) > .schedule-switch:not([hidden]))){ --kptu-switch-dock:var(--kptu-touch-target,44px); }
+  html:has(:where(#appView :is(#calendarView,#tasksView,#diaryView,#reviewView):not(.hidden) > .schedule-switch:not([hidden]))){ --kptu-switch-dock:var(--kptu-touch-target,44px); }
   /* MENU125b(2026-12-17 사용자 결정, 안 A): 폰 노트 화면의 아래 전환 줄은 [노트 · 보드 · 달력 · 밑줄·메모 · 읽을 거리 · 저장한 글](read-bar.js .rd-bar — 아래 읽기 규칙과 한 줄)이다.
      노트 안 [폴더|목록|태그]·[밑줄|메모]는 노트 화면 머리 줄의 작은 전환(.nv-switch)이라 아래에 붙지 않는다. */
   /* V90-TB1(2026-12-08 사용자 결정, docs/design/approved/org-biz-tabs-bottom.html): 폰·폴드(~760px) [조직·사업] 세 칸(조직 관리·사업 관리·주간 보고)의 큰 탭 줄
@@ -2212,6 +2212,11 @@ button.ds-chip[data-dot-toggle][aria-pressed="false"] > .ui-color-dot{ backgroun
 [data-rh-head]{ position:sticky; top:var(--rh-top,var(--kptu-stick-top,0px)); z-index:3; background:var(--kptu-bg); transition:opacity .15s ease, visibility 0s linear 0s; }
 [data-rh-bar]{ position:sticky; top:calc(var(--rh-top,var(--kptu-stick-top,0px)) + var(--rh-head-h,0px)); z-index:3; transition:opacity .15s ease, visibility 0s linear 0s; }
 [data-rh-stuck] > [data-rh-head]{ box-shadow:0 var(--ds-line-width,.5px) 0 var(--ds-line,var(--kptu-border)); }
+/* RH5(2026-12-20 사용자 요청 "너무 길어, 영문 제목은 안 보여줘도 돼"): 위로 밀어 다시 나온 글 머리는 제목 한 줄, 원제 없음. 맨 위 제자리는 그대로.
+   줄어든 만큼(--rh-save)을 아래 여백으로 남겨 글이 움직이지 않는다. 켜고 끄는 곳은 read-head-reveal.js 하나. */
+[data-rh-small] > .rh-head{ margin-bottom:var(--rh-save,0px); }
+[data-rh-small] > .rh-head [data-rh-full]{ display:none; }
+[data-rh-small] > .rh-head .ds-doc-title{ overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 [data-rh-off] > [data-rh-head]:not(:has(:is(a,button,input,select,textarea):focus-visible)):not(:has([aria-expanded="true"])),
 [data-rh-off] [data-rh-bar]:not(:has(:is(a,button,input,select,textarea):focus-visible)):not(:has([aria-expanded="true"])){ opacity:0; visibility:hidden; pointer-events:none; transition:opacity .15s ease, visibility 0s linear .15s; }
 @media (prefers-reduced-motion:reduce){

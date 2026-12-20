@@ -113,7 +113,7 @@ const buttonByKey=new Map(ALL_KEYS.map(key=>[key,keyButton(key)]).filter(([,butt
 // spreads it out with names in one row over the page for one choice (#appView.nav-open, this tab's memory only). From 1024px the
 // pictures are not shown (PC as before). The [일정] sub rows (할 일·일기) stay one tap away there too, small under the [일정] row.
 const NS='http://www.w3.org/2000/svg';
-const SUB_ICONS={tasks:'M4 6.5 5.5 8 8 5M11 7h9M4 12.5 5.5 14 8 11M11 13h9M11 19h9M4.5 19h3',diary:'M5 5a2 2 0 0 1 2-2h11v15H7a2 2 0 0 0-2 2zM5 20a2 2 0 0 0 2 1h11v-3M9 7h5'};
+const SUB_ICONS={tasks:'M4 6.5 5.5 8 8 5M11 7h9M4 12.5 5.5 14 8 11M11 13h9M11 19h9M4.5 19h3',diary:'M5 5a2 2 0 0 1 2-2h11v15H7a2 2 0 0 0-2 2zM5 20a2 2 0 0 0 2 1h11v-3M9 7h5',review:'M5 4v5h5M5.6 9A8 8 0 1 1 4 13.5M12 9v4.5l3 2'};
 const iconRows=[...buttonByKey].map(([key,button])=>[button,itemOf(key)?.icon]);
 const subIcon=button=>SUB_ICONS[button.dataset.view]||iconOfView(button.dataset.view||button.dataset.goto);
 appNav?.querySelectorAll('.nav-sub-btn[data-view]').forEach(button=>iconRows.push([button,subIcon(button)]));
@@ -568,7 +568,7 @@ paintSteps();
 // 폰 머리줄 이름은 세 탭 모두 메뉴 이름 '조직·사업'(탭 이름은 바로 아래 큰 탭 줄이 보여 준다).
 // NAV-파일·읽기합침: [파일] 아래 [업무 자료]는 '파일 › 업무 자료'(V93-FT1 보강: [드라이브]는 '파일 › 드라이브' — 하위 이름이 큰 메뉴와 달라져 [읽기]처럼 머리 글자를 붙인다), [읽기] 안 세 화면은 '읽기 › 읽을 거리|저장한 글|아스날'(머리 글자를 누르면 [읽기]가 여는 첫 화면).
 // 폰 머리줄 이름은 그 화면 이름([일정]의 '할 일'처럼 — 머리줄 찾기 칸 '<화면 이름>에서 찾기'와 같은 이름, 메뉴 칸은 바로 아래 하위 탭 줄이 보여 준다, menu-sub-tabs.js).
-const GROUPS={calendar:'schedule',tasks:'schedule',diary:'schedule',projects:'reports',hwp:'note',team:'orgbiz',meetings:'orgbiz',weekly:'orgbiz',library:'files',files:'files',photos:'files',outside:'read',recs:'read',reading:'read',arsenal:'read',habits:'life',wardrobe:'life',plants:'life'};
+const GROUPS={calendar:'schedule',tasks:'schedule',diary:'schedule',review:'schedule',projects:'reports',hwp:'note',team:'orgbiz',meetings:'orgbiz',weekly:'orgbiz',library:'files',files:'files',photos:'files',outside:'read',recs:'read',reading:'read',arsenal:'read',habits:'life',wardrobe:'life',plants:'life'};
 const GROUP_HEAD={schedule:{name:'일정',view:'calendar'},orgbiz:{name:'조직·사업',view:'team'},reports:{name:word('사업 관리','tab'),view:'meetings'},note:{name:'노트',view:'note'},files:{name:'파일',view:'files'},life:{name:'생활',view:'habits'},read:{name:'읽기',get view(){return navRowsOf('note',currentFeatures())[0]?.view||'reading'}}};
 const VIEW_NAMES={home:'홈',basket:'잊지 말기',reading:'저장한 글',calendar:'달력',tasks:'할 일',diary:'하루 기록',projects:word('사업영역 관리'),library:'업무 자료',files:'드라이브',meetings:word('사업 관리','tab'),team:word('조직 관리','tab'),weekly:word('주간 보고','tab'),hwp:'HWP 편집',profile:'내 프로필',settings:'설정',updates:'업데이트 기록',whatsnew:NEWS_NAME,review:'돌아보기',lock:'잠금',feedback:'받은 의견',signups:'가입자 현황',blog:'블로그',search:'검색',photos:'사진',calls:'통화',telegram:'텔레그램 소식',arsenal:'아스날',recs:'추천',outside:'읽을 거리',habits:'습관',wardrobe:'옷장',plants:'식물'};
 const whereList=topline?.querySelector('[data-topline-where]');

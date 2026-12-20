@@ -4,9 +4,10 @@ import {readFileSync} from 'node:fs';
 
 // S48-12b ③: 실제 cloud-files handler를 지어낸 Supabase(PostgREST)·원드라이브(Graph)·구글 드라이브로 돌린다. 네트워크 없음.
 // 비밀값·토큰·계정·파일 이름은 모두 고정 가짜 글자다.
-const {createCloudFilesHandler,odRow,gdRow,lastById,lastDeltaItems,safeOpenUrl,servedType,FRESH_MS,cleanName,idList,uniqueName,safeUploadUrl,safeMonitorUrl,ACROSS_MAX_BYTES,COPY_TREE_MAX}=await import('../../supabase/functions/cloud-files/handler.ts');
+const {createCloudFilesHandler,odRow,gdRow,lastById,lastDeltaItems,safeOpenUrl,servedType,FRESH_MS,cleanName,idList,uniqueName,safeUploadUrl,safeMonitorUrl,ACROSS_MAX_BYTES,COPY_TREE_MAX,SYNC_BUDGET_MS}=await import('../../supabase/functions/cloud-files/handler.ts');
 const {createHash}=await import('node:crypto');
 const {tickSign,TICK_HEADER,BIG_BYTES,JOB_STEP_MS,CRON_HEADER,LEASE_MS,cronSecretMatches}=await import('../../supabase/functions/cloud-files/jobs.mjs');
+const {isPiece}=await import('../../supabase/functions/cloud-files/pieces.mjs');
 const root=new URL('../../',import.meta.url);
 const read=p=>readFileSync(new URL(p,root),'utf8');
 
@@ -138,6 +139,7 @@ function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files
    if(wm&&method==='GET'&&u.searchParams.get('fields')==='id,trashed,ownedByMe,driveId,capabilities(canDelete)'){const f=gdFile(wm[1]);if(!f)return ok({error:{}},404);
     return ok({id:f.id,trashed:f.trashed===true,ownedByMe:f.ownedByMe,...(f.driveId?{driveId:f.driveId}:{}),capabilities:{canDelete:f.canDelete!==false}});}
    if(wm&&method==='GET'&&u.searchParams.get('fields')==='id,trashed,ownedByMe'){const f=gdFile(wm[1]);if(!f)return ok({error:{}},404);return ok({id:f.id,trashed:f.trashed===true,ownedByMe:f.ownedByMe});}
+   if(wm&&method==='GET'&&u.searchParams.get('fields')==='id,name,mimeType,parents,size,modifiedTime,createdTime,md5Checksum,trashed,ownedByMe'){const f=gdFile(wm[1])||(gd.elsewhere||[]).find(x=>x.id===wm[1]);return f?ok(f):ok({error:{}},404);}
    if(P==='/files'&&u.searchParams.get('q')==="'me' in owners and trashed=true"){gd.trashLists=(gd.trashLists||0)+1;assert.equal(u.searchParams.get('pageSize'),'100');const tok=u.searchParams.get('pageToken');const all=(gd.trash||[]).filter(f=>f.trashed===true);const i=tok?Number(tok):0;
     return ok({files:all.slice(i,i+2),...(i+2<all.length?{nextPageToken:String(i+2)}:{})});}
    if(wm&&u.searchParams.get('fields')==='parents,ownedByMe'){const f=gdFile(wm[1]);return ok({parents:f.parents,ownedByMe:f.ownedByMe});}
@@ -1367,4 +1369,92 @@ test('job_list: over the list limit, the server counts this batch (total/ended) 
  assert.ok(!JSON.stringify(l.body).includes('가짜900'),'no other workspace rows');
  const o=await j(await w.post({action:'job_list'},JWT2));
  assert.equal(o.body.batch,undefined,'small list: no count');assert.equal(o.body.jobs.length,5);
+});
+
+// ---- DBSIZE130: 텔레그램 자동 수집 조각은 목록 사본에 넣지 않는다(pieces.mjs). 이름은 모두 가짜. ----
+const FD='application/vnd.google-apps.folder';
+const dir=(id,up,name)=>({id,name,mimeType:FD,parents:[up],ownedByMe:true});
+const jf=(id,up,name,size='900')=>({id,name,mimeType:'application/json',parents:[up],size,ownedByMe:true});
+const gdIds=w=>w.db.items.filter(x=>x.source==='gd').map(x=>x.item_id).sort();
+const noDriveWrite=w=>assert.deepEqual(w.writes.filter(x=>x.host==='www.googleapis.com'),[],'드라이브에는 아무것도 쓰지 않음');
+
+test('pieces: the rule needs Google + digits.json + small + messages/YYYY-MM',()=>{
+ const r={source:'gd',is_folder:false,parent_id:'M',name:'12.json',size_bytes:900},m={name:'2026-12'},h={name:'messages'};
+ assert.equal(isPiece(r,m,h),true);assert.equal(isPiece({...r,size_bytes:65536},m,h),true);
+ for(const x of [{source:'od'},{is_folder:true},{parent_id:null},{name:'room.json'},{name:'12 (2).json'},{name:'-12.json'},{name:'12.JSON'},{name:'12.json.txt'},{name:'1'.repeat(21)+'.json'},{size_bytes:65537},{size_bytes:null}])assert.equal(isPiece({...r,...x},m,h),false,JSON.stringify(x));
+ for(const [a,b] of [[{name:'2026-13'},h],[{name:'자료'},h],[m,{name:'자료'}],[m,null],[null,null]])assert.equal(isPiece(r,a,b),false);
+});
+
+test('pieces: first scan leaves them out across pages, folder seen later or only in Drive; ordinary json stays; paging continues',async()=>{
+ const w=world();
+ // 첫 쪽: 폴더보다 조각이 먼저 온다(달 폴더는 둘째 쪽, messages는 목록에 안 옴 = 드라이브에 직접 물어야 앎). 셋째 쪽까지 이어진다.
+ w.gd.pages=[[jf('T1','GM','101.json'),jf('U1','GY','2026.json'),jf('U2','ROOTG','7.json'),jf('U3','LOST','8.json')],
+  [dir('GM','GH','2026-11'),dir('GY','ROOTG','2026-12'),jf('T2','GM','102.json'),jf('T3','GM','103.json','70000')],
+  [jf('T4','GM','104.json'),jf('U4','GM','room.json')]];
+ w.gd.elsewhere=[dir('GH','GR','messages')];
+ const r=await j(await w.post({action:'sync',source:'gd'}));
+ assert.equal(r.body.gd.done,true);assert.equal(r.body.gd.error,undefined);
+ assert.deepEqual(gdIds(w),['GH','GM','GY','T3','U1','U2','U3','U4'],'조각 T1·T2·T4만 빠짐');
+ assert.ok(!r.body.changed.some(x=>/^T[124]$/.test(x.item_id)));
+ assert.ok(w.db.sync.find(x=>x.source==='gd').index_done_at);
+ const asked=w.calls.filter(c=>/\/files\/(GM|GH|GY|LOST)$/.test(c.path)).map(c=>c.path.split('/').pop()).sort();
+ assert.deepEqual(asked,['GH','GM','GY','LOST'],'모르는 폴더는 드라이브에 한 번씩만 묻는다');
+ noDriveWrite(w);
+});
+
+test('pieces: a scan cut by the time budget resumes at the saved page and still leaves them out',async()=>{
+ const w=world();
+ w.gd.pages=[[dir('GH','ROOTG','messages'),dir('GM','GH','2026-11'),jf('T1','GM','1.json')],[jf('T2','GM','2.json'),jf('U1','GH','3.json')]];
+ w.gd.callMs=SYNC_BUDGET_MS+1;
+ const a=await j(await w.post({action:'sync',source:'gd'}));
+ assert.equal(a.body.gd.more,true);assert.equal(w.db.sync.find(x=>x.source==='gd').next_page,'list:1');
+ w.gd.callMs=0;
+ const b=await j(await w.post({action:'sync',source:'gd'}));
+ assert.equal(b.body.gd.done,true);assert.deepEqual(gdIds(w),['GH','GM','U1']);
+ assert.equal(w.calls.filter(c=>/\/files\/G[HM]$/.test(c.path)).length,0,'색인이 아는 폴더는 드라이브에 묻지 않음');
+});
+
+test('pieces: changes leave new ones out, drop an old row from the list only, keep ordinary files, cursor moves on',async()=>{
+ const w=world();
+ w.gd.pages=[[dir('GH','ROOTG','messages'),dir('GM','GH','2026-11'),jf('U1','ROOTG','내 설정.json')]];
+ await w.post({action:'sync',source:'gd'});
+ // 옛 판이 넣어 둔 줄
+ w.db.items.push({workspace_id:WS,source:'gd',item_id:'T9',parent_id:'GM',name:'9.json',is_folder:false,size_bytes:900,trashed:false,seen_at:'2026-11-02T08:00:00.000Z'},
+  {workspace_id:WS2,source:'gd',item_id:'T9',parent_id:'GM',name:'9.json',is_folder:false,size_bytes:900,trashed:false,seen_at:'2026-11-02T08:00:00.000Z'});
+ w.tick(FRESH_MS+1);
+ const c=f=>({fileId:f.id,file:f});
+ w.gd.changes=[c(jf('T9','GM','9.json','901')),c(dir('GN','GH','2026-12')),c(jf('T10','GN','10.json')),c({...jf('T11','GM','11.json'),trashed:true}),c(jf('U2','ROOTG','12.json'))];
+ const r=await j(await w.post({action:'sync',source:'gd'}));
+ assert.equal(r.body.gd.done,true);
+ assert.deepEqual(w.db.items.filter(x=>x.workspace_id===WS).map(x=>x.item_id).sort(),['GH','GM','GN','U1','U2']);
+ assert.ok(w.db.items.some(x=>x.workspace_id===WS2&&x.item_id==='T9'),'다른 작업공간 줄은 그대로');
+ assert.deepEqual(r.body.changed.map(x=>x.item_id).sort(),['GN','U2']);assert.deepEqual(r.body.removed,[{source:'gd',id:'T9'}]);
+ assert.equal(w.db.sync.find(x=>x.source==='gd').cursor,'101');
+ noDriveWrite(w);
+});
+
+test('pieces: opening the month folder reports how many, adds no rows; trashing the folder never lists them as missing',async()=>{
+ const w=world();
+ w.gd.pages=[[dir('GH','ROOTG','messages'),dir('GM','GH','2026-11')]];
+ await w.post({action:'sync',source:'gd'});
+ w.gd.children=[jf('T1','GM','1.json'),jf('T2','GM','2.json'),jf('U1','GM','room.json')];
+ const r=await j(await w.post({action:'folder',source:'gd',id:'GM'}));
+ assert.deepEqual([r.body.found,r.body.added,r.body.pieces],[1,1,2]);
+ assert.deepEqual(gdIds(w),['GH','GM','U1']);
+ noDriveWrite(w);
+});
+
+test('pieces: rename, move and untrash into the month folder answer as removed from the list, not as an error',async()=>{
+ const w=world();
+ w.gd.pages=[[dir('GH','ROOTG','messages'),dir('GM','GH','2026-11'),jf('A','GM','a.json'),jf('B','ROOTG','5.json')]];
+ await w.post({action:'sync',source:'gd'});
+ const n=await j(await w.post({action:'rename',source:'gd',id:'A',name:'4.json',confirm:true}));
+ assert.equal(n.status,200);assert.deepEqual([n.body.changed,n.body.removed],[[],[{source:'gd',id:'A'}]]);
+ const m=await j(await w.post({action:'move',source:'gd',ids:['B'],to:'GM',confirm:true}));
+ assert.deepEqual([m.body.changed,m.body.removed,m.body.failed],[[],[{source:'gd',id:'B'}],[]]);
+ w.gd.trash=[{...jf('C','GM','6.json'),trashed:true}];
+ const u=await j(await w.post({action:'untrash',source:'gd',ids:['C'],confirm:true}));
+ assert.deepEqual([u.body.changed,u.body.failed],[[],[]]);
+ assert.deepEqual(gdIds(w),['GH','GM']);
+ assert.ok(!w.writes.some(x=>x.method==='DELETE'||x.body?.trashed===true),'드라이브에서 지우거나 휴지통에 넣지 않음');
 });

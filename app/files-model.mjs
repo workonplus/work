@@ -444,6 +444,12 @@ export function treeDoneText(mode, {folders = 0, files = 0, skipped = 0} = {}) {
   const head = `폴더 ${folders}개 · 파일 ${files}개 ${mode === 'move' ? '옮기기' : '복사'} 시작 · 아래 전송 줄을 누르면 목록`;
   return skipped ? `${head} · ${skipped}개 건너뜀` : head;
 }
+// DBSIZE130: 텔레그램 자동 수집 글(글 하나 = 파일 하나)은 서버가 목록 사본에 넣지 않는다(cloud-files/pieces.mjs). 그 달 폴더는 줄이 없어도
+// 빈 폴더가 아니므로 '비어 있어요'로 보이지 않게 한다. 위치 줄(depth 0 = 지금 폴더)의 두 폴더 이름(달 ← messages)만 본다 — 서버 판정과 같은 폴더.
+export const isPieceFolder = (source, trail) => source === 'gd' && Array.isArray(trail)
+  && /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(trail.find(t => t?.depth === 0)?.name || '') && trail.find(t => t?.depth === 1)?.name === 'messages';
+export const PIECE_FOLDER_TEXT = '텔레그램 수집 글은 여기 보이지 않아요(구글 드라이브에 그대로)';
+export const PIECE_SEND_NOTE = '텔레그램 수집 글은 함께 보내지 않고 원래 폴더에 그대로 두었어요';
 export const TREE_MOVE_NOTE = '파일이 다 옮겨지면 원래 폴더는 빈 폴더로 남아요(삭제하려면 휴지통으로)';
 // S53-8 FILES-폴더째PC폰: 내 PC·이 폰이 낀 폴더째 옮기기 — 안의 파일이 하나도 빠짐없이 다 복사된 뒤에만 원본 파일을 휴지통으로(중간에 하나라도 못 하면 원본 그대로).
 export const TREE_DEV_MOVE_NOTE = '안의 파일이 모두 복사된 뒤에만 원본을 휴지통으로 보내요(하나라도 못 하면 원본 그대로). 원래 폴더는 빈 폴더로 남아요';
