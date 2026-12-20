@@ -7,9 +7,17 @@ export const FIELDS_FULL = FIELDS_BASE + ',record_role,record_ref,color,note_sor
 // note-folders-data.js readNoteFolders의 첫 물음과 같은 주소(그쪽이 이 함수를 쓴다 — 주소가 다르면 미리 보낸 결과를 못 받는다).
 export const noteFoldersPath = (workspaceId, fields = FIELDS_FULL) => `/rest/v1/app_note_folders?workspace_id=eq.${workspaceId}&select=${fields}&order=sort_order.asc,created_at.asc&limit=2000`;
 
+// NFT1(요청 4855번): 노트 목록 첫 읽기 — 글(raw_text·doc)을 뺀 칸만, 한 쪽 1,000개씩. 첫 물음부터 두 쪽을 함께 묻는다(2,000개까지 기다림 한 번).
+// basket-data.js readNoteList가 같은 주소를 쓴다(주소가 다르면 미리 보낸 결과를 못 받는다).
+export const NOTE_LIST_PAGE = 1000, NOTE_LIST_LANES = 2;
+export const NOTE_LIST_BASE = 'id,title,occurred_at,created_at,updated_at,archived_at,ai_export_allowed,attachments,metadata,tags,props';
+export const NOTE_LIST_FIELDS = NOTE_LIST_BASE + ',parent_note_id,record_kind,record_ref';
+export const noteListPath = (workspaceId, offset = 0, fields = NOTE_LIST_FIELDS) => `/rest/v1/app_notes?workspace_id=eq.${workspaceId}&kind=eq.note&select=${fields}&order=updated_at.desc,id.desc&limit=${NOTE_LIST_PAGE}&offset=${offset}`;
+
 const FOLDER_VIEWS = new Set(['plants', 'wardrobe']);
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export function viewFirstReadPaths(search, workspaceId) {
-  const view = new URLSearchParams(search || '').get('view');
-  return FOLDER_VIEWS.has(view) && UUID.test(String(workspaceId || '')) ? [noteFoldersPath(workspaceId)] : [];
+  const place = new URLSearchParams(search || ''), view = place.get('view'), id = UUID.test(String(workspaceId || '')) ? workspaceId : '';
+  if (id && view === 'basket' && place.get('pane') === 'note') return [noteFoldersPath(id), ...Array.from({length: NOTE_LIST_LANES}, (_, i) => noteListPath(id, i * NOTE_LIST_PAGE))];
+  return id && FOLDER_VIEWS.has(view) ? [noteFoldersPath(id)] : [];
 }

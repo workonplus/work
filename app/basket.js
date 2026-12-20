@@ -5,7 +5,7 @@ import {basketOcrFor} from './basket-ocr-runtime.js';
 import {seoulInputValue, seoulDateKey, formatSeoulTime} from './meeting-time.js';
 import {whenInText} from './when-in-text.mjs'; // 요청 4814: 글 속 날짜로 일정 창을 연다
 import {effectiveOcrText} from './basket-ocr-text.mjs';
-import { readBasket, readNoteDocs, updateNote, saveUpdateDoc, readBasketNote, noteState, visibleNotes, filedProjects, filedOrganizations, moveToNote, suggestNoteTitle, noteClassified, canKeepInJournal } from './basket-data.js';
+import { readBasket, readNoteList, updateNote, saveUpdateDoc, readBasketNote, noteState, visibleNotes, filedProjects, filedOrganizations, moveToNote, suggestNoteTitle, noteClassified, canKeepInJournal } from './basket-data.js';
 import { noteJournalAt, setNoteJournal } from './update-journal.js';
 import { noteRequests, requestTagsHtml } from './update-requests.js';
 // basket-notes.js(노트 쪽)는 정적 import하지 않는다 — 아래 loadNotes(STAB113c)
@@ -409,7 +409,7 @@ let notesPart=null,notesLoading=null;
 let earlyNotes=null;
 const takeEarlyNotes=()=>{const early=earlyNotes;earlyNotes=null;return early&&early.scope===scope()?early.docs:null};
 function loadNotes({read=false}={}){
-  if(read&&!notesPart&&!earlyNotes){const docs=readNoteDocs(rt);docs.catch(()=>{});earlyNotes={scope:scope(),docs};}
+  if(read&&!notesPart&&!earlyNotes){const docs=readNoteList(rt);docs.catch(()=>{});earlyNotes={scope:scope(),docs};}
   notesLoading||=import('./basket-notes.js').then(({mountNotes})=>notesPart||=mountNotes(noteHost,{esc,rt,takeFirstRead:takeEarlyNotes,onOpenChange:()=>paintListChrome(),onMovedToBasket:()=>void refresh()}))
     .catch(err=>{notesLoading=null;throw err;});
   return notesLoading;
