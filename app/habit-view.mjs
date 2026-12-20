@@ -231,14 +231,12 @@ export function calHtml(track, H, month, today, picked = '') {
   }
   return x + '</div>';
 }
-const HINT = {drink: '날짜를 누르면 조금 → 적당히 → 많이 → 안 마심', sets: '날짜를 누르면 칠하기 ↔ 지우기', read: '날짜를 누르면 칠하기 ↔ 지우기'}; // ui-words-ok 사용자 확정 시안 글자 그대로('칠하기 ↔ 지우기' 한 짝, docs/design/ui-words.md 습관 시트 행)
 // 세부 화면(한 겹 묶음 data-repeat-item, 모양 없음 display:contents): 머리(‹ 습관 · 이름 · [수정]) + 판단 줄 + 그림(달력만 쓰는 모양은 빼고) + 달 넘기기 + 달력 + 그날 기록 칸(pickHtml).
 export function detailHtml(track, H, {month, today, monthLabel, canNext, picked = '', pickHtml = ''}) {
   const v = habitView(track, H, today), sh = H.kind, calOnly = sh === 'drink' || sh === 'sets' || sh === 'read';
-  const tapCal = CAL_TAP[sh] && !(sh === 'read' && Object.keys(track.fields || {}).length);
   return `<div class="hv-top" data-repeat-item="${esc(track.id)}"><div class="hv-detail-head hv-card" data-shape="${sh}" style="border-left:0"><button type="button" class="hv-row-act" data-repeat-detail-back aria-label="습관 목록으로">‹ 습관</button><b class="hv-c-name">${esc(track.name)}</b><span class="hv-c-sp"></span><button type="button" class="hv-row-act" data-repeat-edit="${esc(track.id)}">수정</button></div>`
     + `<div class="hv-detail-body hv-card" data-shape="${sh}" style="border-left:0">${v ? `${v.verdict ? `<div class="hv-verdict">${v.verdict}</div>` : ''}${calOnly ? '' : v.full}` : '<div class="hv-meta">아직 기록 없음</div>'}`
-    + `<div class="hv-cal-head"><button type="button" class="hv-row-act" data-repeat-month="-1" aria-label="이전 달">‹</button><b data-repeat-month-label>${esc(monthLabel)}</b><button type="button" class="hv-row-act" data-repeat-month="1" aria-label="다음 달"${canNext ? '' : ' disabled'}>›</button><span class="hv-meta">${tapCal ? HINT[sh] : '날짜를 누르면 그날 기록 칸'}</span></div>${calHtml(track, H, month, today, picked)}${pickHtml}</div></div>`;
+    + `<div class="hv-cal-head"><button type="button" class="hv-row-act" data-repeat-month="-1" aria-label="이전 달">‹</button><b data-repeat-month-label>${esc(monthLabel)}</b><button type="button" class="hv-row-act" data-repeat-month="1" aria-label="다음 달"${canNext ? '' : ' disabled'}>›</button></div>${calHtml(track, H, month, today, picked)}${pickHtml}</div></div>`;
 }
 
 // ---------- 설정([수정]) 화면 ----------

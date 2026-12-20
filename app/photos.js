@@ -230,6 +230,8 @@ const foundFail = () => { const e = found?.failed?.error; return e ? {reason:e.m
 // findLate = 드라이브 답이 오기 전에 친 말 — 맞는 사진이 없을 때 '없어요'는 드라이브 몫까지 끝난 뒤에만(driveLeft).
 let localWait = false, gdAsking = 0, findLate = false, contentBusy = false, listStale = false;
 const gdWaiting = () => gdAsking > 0 && !gd.checked;
+// 요청 4854번: 드라이브 답만 남았고 드라이브를 켜 둔 동안 — 먼저 그린 목록 밑 줄은 '없어요/끝'이 아니라 기다림 줄(드라이브 사진이 제자리에 더해질 자리).
+const gdPending = () => gdWaiting() && sources.gdrive;
 const findHold = () => localWait || (gdWaiting() && !anyUse());
 const driveLeft = () => findLate && (gdWaiting() || contentBusy || !!loading);
 const findUse = () => ({onedrive:ready(), phone:phoneUsable(), gdrive:gdUsable()});
@@ -657,13 +659,26 @@ async function gdReconnectGo() {
 }
 async function gdRetry() { await ensureGd(true); paintSources(); sourcesChanged(); }
 // 켠 폴더를 Drive에서 다시 받는다(서버 sync, 10분에 한 번). 받은 뒤 [사진]을 새로 그린다.
+// 요청 4854번: 드라이브 정리가 끝난 뒤 목록을 통째로 다시 만들면 먼저 그린 칸이 모두 새로 생긴다. 기본 순서·거르기 없음이면 첫 쪽만 다시 받아 새로 생긴 사진만 제자리에 더한다(그린 칸은 그대로).
+const gdTopUpOk = () => tab === 'all' && level === 'day' && !from && listSort() === DEFAULT_SORT && (filter === 'all' || filter === 'video') && gdUsable() && sources.gdrive;
+async function gdTopUp(r) {
+  if (!gdItems.length && !gdEnded) return; // 아직 한 쪽도 못 받았다 — 곧 받는 첫 쪽이 정리 뒤 색인을 읽는다
+  const page = await gdList(rt, {limit:PAGE_SIZE});
+  if (!current(r) || !gdTopUpOk()) return;
+  const got = (Array.isArray(page?.items) ? page.items : []).map(gdriveToItem).filter(Boolean).filter(x => filter !== 'video' || x.video);
+  const have = new Set(gdItems.map(x => x.id)), last = gdItems.length && !gdEnded ? gdItems[gdItems.length - 1] : null, cmp = sortCompare(listSort());
+  const add = got.filter(x => !have.has(x.id) && (!last || cmp(x, last) <= 0));
+  if (!add.length) return;
+  gdItems = gdItems.concat(add).sort(cmp);
+  remerge(); paintList();
+}
 async function startGdSync(r) {
   if (gdSyncing || !gdUsable() || !sources.gdrive || !gd.foldersOn || (gdSyncAt && Date.now() - gdSyncAt < SYNC_AGAIN_MS)) return;
   gdSyncing = true;
   try {
     const res = await gdSync(rt);
     gdSyncAt = Date.now();
-    if (!res?.busy && current(r) && tab === 'all' && !select.active) { if (photoQ) listStale = true; else { resetList(); render(); } } // 친 말이 있으면 나온 사진을 그대로 두고, 찾기를 끝낼 때
+    if (!res?.busy && current(r) && tab === 'all' && !select.active) { if (photoQ) listStale = true; else if (gdTopUpOk()) await gdTopUp(r); else { resetList(); render(); } } // 친 말이 있으면 나온 사진을 그대로 두고, 찾기를 끝낼 때
   } catch (error) { if (!gdProblemFrom(error) && current(r)) note(`구글 드라이브 사진 목록을 다 받지 못했어요: ${gdriveErrorText(error)}`); }
   finally { gdSyncing = false; }
 }
@@ -1189,8 +1204,9 @@ function paintListEnd(list, hits = photoQ ? items.filter(photoHit) : items) {
   list.toggleAttribute('data-photos-many', !!photoQ && shown > BLOCK_MANY); parkBlocks(list);
   list.querySelectorAll('[data-photos-day]').forEach(h => { const n = h.querySelector('[data-photos-day-n]'), t = `· ${h.nextElementSibling?.childElementCount || 0}장`; if (n && n.textContent !== t) n.textContent = t; });
   const foot = body.querySelector('[data-photos-foot]');
-  const footHtml = gridFootHtml({failed, retry:'data-photos-more', loading:!!loading, ended, got:items.length - hitsAdded, shown, found:{busy:wordBusy, rest:!!found && !found.done, failed:foundFail(), drive:driveLeft()},
-    nothing: (t => (ended && !items.length && !photoQ ? emptyFoot(t) : t))(filter === 'all' ? '사진이 없어요.' : `${FILTER_TEXT[filter]} 사진이 없어요.`)});
+  const footEnded = ended && !gdPending();
+  const footHtml = gridFootHtml({failed, retry:'data-photos-more', loading:!!loading, ended:footEnded, got:items.length - hitsAdded, shown, found:{busy:wordBusy, rest:!!found && !found.done, failed:foundFail(), drive:driveLeft()},
+    nothing: (t => (footEnded && !items.length && !photoQ ? emptyFoot(t) : t))(filter === 'all' ? '사진이 없어요.' : `${FILTER_TEXT[filter]} 사진이 없어요.`)});
   if (footShown.el !== foot || footShown.html !== footHtml) { foot.innerHTML = footHtml; footShown = {el:foot, html:footHtml}; } // 같은 줄이면 그대로(기다림 줄이 깜박이지 않게)
   if (photoQ && found) foundBar = monthBar(found.months());
   paintSize(); paintSelect(); paintNewest(); // paintSelect가 날짜 막대도 다시 그린다
@@ -1586,7 +1602,7 @@ function renderNow({join = false} = {}) {
   if (level !== 'day') { select.stop(); paintSelect(); paintRail(); renderZoom(); return; }
   // LOAD-끝있는불러오기: 화면·탭으로 돌아오면 실패한 불러오기는 다시(실패 글 대신 회색 빈 줄부터).
   if (failed && !loading) { failed = ''; autoAgain = true; }
-  const shown = join && photoQ && !listGate() ? body.querySelector('[data-photos-list]') : null;
+  const shown = join && !listGate() ? body.querySelector('[data-photos-list]') : null;
   if (shown) joinDrive(shown); else paintList({full:true});
   if (!listGate() && !ended && (!items.length || (photoQ && !odList.length && !phList.length && !gdItems.length))) loadMore();
 }
@@ -4809,14 +4825,18 @@ function paintSrcProblem() {
   for (const b of [h$('[data-photos-src-pick]'), h$('[data-photos-head-more]')]) b.toggleAttribute('data-problem', srcProblem && at in b.dataset);
 }
 TIGHT.addEventListener?.('change', () => { if (window.KPTURouter?.current === 'photos') void closeHeadMenus().then(paintTools); });
+const nowShown = new WeakMap(); // 머리 줄 [가져올 곳] 아이콘: 같은 글이면 다시 쓰지 않는다
 function paintSources() {
   const pick = h$('[data-photos-src-pick]'); if (!pick) return;
   const rows = srcRows(), on = rows.filter(b => b.on);
-  pick.querySelector('[data-photos-src-now]').innerHTML = on.length
-    ? on.map(b => `<span class="photos-src-now-ic" data-src="${b.name}"${b.state && b.state !== 'ok' ? ` data-state="${b.state}"` : ''}>${SRC_ICON[b.name]}</span>`).join('')
+  // 요청 4854번: 드라이브 연결 답이 오기 전에도 켜 둔 드라이브 아이콘 자리를 미리 잡는다(답이 와도 머리 줄이 바뀌지 않게).
+  const shownOn = !gd.checked && sources.gdrive && !on.some(b => b.name === 'gdrive') ? ['onedrive', 'gdrive', 'phone'].map(n => on.find(b => b.name === n) || (n === 'gdrive' ? {name:n} : null)).filter(Boolean) : on;
+  const nowHtml = shownOn.length
+    ? shownOn.map(b => `<span class="photos-src-now-ic" data-src="${b.name}"${b.state && b.state !== 'ok' ? ` data-state="${b.state}"` : ''}>${SRC_ICON[b.name]}</span>`).join('')
     : `<span class="photos-src-now-ic" data-state="none">${PHONE_SVG}</span>`;
+  const nowEl = pick.querySelector('[data-photos-src-now]'); if (nowShown.get(nowEl) !== nowHtml) { nowEl.innerHTML = nowHtml; nowShown.set(nowEl, nowHtml); }
   srcProblem = rows.some(b => b.problem || b.state === 'error'); paintSrcProblem();
-  const t = `가져올 곳: ${on.length ? on.map(b => SRC_NAME[b.name]).join('·') : '없음'}`;
+  const t = `가져올 곳: ${shownOn.length ? shownOn.map(b => SRC_NAME[b.name]).join('·') : '없음'}`;
   pick.setAttribute('aria-label', t); pick.title = t;
   srcMenu?.refresh(); if (headMenu?.refresh()) paintSize(); // 열어 둔 메뉴도 같은 값으로
 }
@@ -4942,14 +4962,22 @@ async function enter() {
   paintSources();
   entering = true; localWait = true; gdAsking++;
   askFirstPage();
-  const late = !gd.checked, local = Promise.all([ensureOd(), phone.hello()]).finally(() => { localWait = false; });
+  const late = !gd.checked, o = owner, local = Promise.all([ensureOd(), phone.hello()]).finally(() => { localWait = false; });
+  // 요청 4854번: 원드라이브·폰이 정해져 쓸 수 있으면 드라이브 답을 기다리지 않고 먼저 그린다(드라이브 사진은 답이 오면 아래서 제자리에 더함). 둘 다 못 쓰면 지금처럼 드라이브를 기다린다.
+  let early = false;
+  local.then(() => {
+    if (!late || !gdWaiting() || o !== ownerScope(rt) || window.KPTURouter?.current !== 'photos' || !anyUse()) return;
+    early = true; paintSources(); render();
+  }, () => {});
   // 원드라이브·폰이 준비되면 쳐 둔 말은 바로 찾는다(답이 오면 그때 그린다). 보통 목록은 구글 드라이브 답까지 기다렸다 한 번에.
   local.then(() => { if (gdWaiting() && window.KPTURouter?.current === 'photos') { askContent({again:true}); askWords(); } }, () => {});
   try { await Promise.all([local, ensureGd()]); } finally { entering = false; gdAsking--; }
+  if (o !== ownerScope(rt)) return; // 계정이 바뀌었다 — 앞 계정 답은 버린다
   paintSources();
   ensureStars(run).then(() => { if (tab === 'all') paintStars(); });
   if (late && tab === 'all') remerge(); // 드라이브 답 전에 정한 '다 받음'을 다시
-  render({join:late});
+  render({join:late && (early || !!photoQ)});
+  if (late && early && tab === 'all' && level === 'day') { const r = run; Promise.resolve(loading).then(() => { if (current(r) && !ended && !loading && tab === 'all') loadMore(); }); } // 드라이브 몫 첫 쪽
   const wanted = takePhotoDay(ownerScope(rt));
   if (wanted) await showRequestedDay(wanted);
   if (back) settings.finishReturn(back).then(render);

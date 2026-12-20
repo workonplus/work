@@ -518,7 +518,7 @@ function render() {
     const h = HABITS.find(x => x.id === S.detail), v = view(h), calOnly = h.shape === 'drink' || h.shape === 'sets' || h.shape === 'read';
     sh.innerHTML = `<div class="sheet-grip"></div><div class="detail-head card" data-shape="${h.shape}" style="border-left:0"><button type="button" class="row-act" data-back>‹ 습관</button><b class="c-name">${h.name}</b><span class="c-sp"></span><button type="button" class="row-act" data-edit="${h.id}">수정</button></div>`
       + `<div class="detail-body card" data-shape="${h.shape}" style="border-left:0">${v ? `${v.verdict ? `<div class="verdict">${v.verdict}</div>` : ''}${calOnly ? '' : v.full}` : '<div class="meta">아직 기록 없음</div>'}`
-      + `<div class="cal-head"><button type="button" class="row-act" data-mon="-1" aria-label="이전 달">‹</button><b>${+S.month.slice(0,4)}년 ${+S.month.slice(5)}월</b><button type="button" class="row-act" data-mon="1" aria-label="다음 달">›</button><span class="meta">${h.shape === 'drink' ? '날짜를 누르면 조금 → 적당히 → 많이 → 안 마심' : h.shape === 'sets' ? '날짜를 누르면 칠하기 ↔ 지우기' : '날짜를 누르면 그날 기록 칸(지금 동작 그대로)'}</span></div>${calHtml(h)}</div>`;
+      + `<div class="cal-head"><button type="button" class="row-act" data-mon="-1" aria-label="이전 달">‹</button><b>${+S.month.slice(0,4)}년 ${+S.month.slice(5)}월</b><button type="button" class="row-act" data-mon="1" aria-label="다음 달">›</button></div>${calHtml(h)}</div>`;
     sh.querySelector('[data-back]').focus({preventScroll:true});
     return;
   }
