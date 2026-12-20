@@ -6,6 +6,8 @@ import { repeatServer, repeatTrack as T, gotoRepeatDetail, REPEAT_TODAY } from '
 const line = page => page.locator('#journalRoot [data-journal-repeat]');
 const chip = (page, name) => line(page).locator('[data-repeat-chip]', { hasText: name });
 const TRACKS = [T('d', '음주', { shape: 'drink', cadence: 'daily', sort: 0 }), T('s', '근력 운동', { shape: 'sets', cadence: 'weekly_n', per_week: 3, sort: 1 })];
+// 음주 달력을 열고 오늘 칸을 한 번 누른다(이미 열려 있으면 칸만).
+const tapToday = async page => { const cell = page.locator(`#repeatSheet[open] [data-hv-drink="${REPEAT_TODAY}"], #repeatPanel [data-hv-drink="${REPEAT_TODAY}"]`); if (!(await cell.count())) await chip(page, '음주').click(); await cell.click(); };
 const saved = (f, id, day = REPEAT_TODAY) => f.state.checks.find(c => c.track_id === id && c.day === day);
 
 async function boot(page, width, height, opts = {}) {
@@ -19,27 +21,27 @@ async function boot(page, width, height, opts = {}) {
 }
 
 for (const [width, height] of [[412, 915], [1280, 900]]) {
-  test(`${width}: 음주 칩 = 누를 때마다 조금 → 적당히 → 많이 → 안 마심, 칸은 안 열림, 시트 달력과 같은 값`, async ({ page }) => {
-    const f = await boot(page, width, height);
-    const c = chip(page, '음주');
-    await expect(c).toHaveText('음주');
+  // 요청 4848번: 음주 칩 = 음주 달력 열기. 적는 것은 달력 칸(조금 → 적당히 → 많이 → 안 마심).
+  test(`${width}: 음주 칩 = 음주 달력이 바로 열리고, 날짜를 눌러 적으면 칩도 같은 단계, 뒤로가기(폰)·칩 다시(PC) 한 번에 닫힘`, async ({ page }) => {
+    const f = await boot(page, width, height), c = chip(page, '음주'), sheet = page.locator('#repeatSheet[open], #repeatPanel');
+    await c.click();
+    await expect(sheet.locator('[data-repeat-item="d"] .hv-c-name')).toHaveText('음주');
+    await expect(sheet.locator('[data-repeat-card]')).toHaveCount(0); // 카드 목록을 거치지 않음
+    expect(saved(f, 'd')).toBeUndefined(); // 여는 것만으로는 적히지 않음
+    const now = sheet.locator(`[data-hv-drink="${REPEAT_TODAY}"]`), past = sheet.locator('[data-hv-drink]').first();
     for (const [word, num] of [['조금', 1], ['적당히', 2], ['많이', 3]]) {
-      await c.click();
-      await expect(c).toHaveAttribute('aria-label', `음주 ${word}`);
+      await now.click();
+      await expect(now).toHaveAttribute('aria-label', new RegExp(word));
       await expect(c).toHaveAttribute('data-lv', String(num));
       await expect.poll(() => saved(f, 'd')?.num).toBe(num);
-      await expect(line(page).locator('.hrp-field, .hrp-md')).toHaveCount(0); // 잔 수 칸이 열리지 않음
     }
-    await c.click();
-    await expect(c).toHaveText('음주');
-    await expect(c).not.toHaveAttribute('data-lv', /.+/);
-    await expect.poll(() => saved(f, 'd')).toBeUndefined();
-    await c.click(); // 다시 조금 → 시트 달력 오늘 칸이 같은 값
-    await expect.poll(() => saved(f, 'd')?.num).toBe(1);
-    await line(page).locator('[data-repeat-open]').click();
-    const sheet = page.locator('#repeatSheet[open], #repeatPanel');
-    await gotoRepeatDetail(sheet, 'd');
-    await expect(sheet.locator(`[data-repeat-item="d"] [data-hv-drink="${REPEAT_TODAY}"]`)).toHaveAttribute('aria-label', /조금/);
+    await past.click(); await expect(past).toHaveAttribute('aria-label', /조금/); // 지난 날도
+    await expect(now).toHaveAttribute('aria-label', /많이/);
+    if (width < 760) await page.goBack(); else await c.click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.locator('#journalRoot [data-journal-date]')).toHaveCount(7); // 홈 그대로
+    await c.click(); await sheet.locator('[data-repeat-detail-back]').click(); // ‹ 습관 = 카드 목록
+    await expect(sheet.locator('[data-repeat-card]').first()).toBeVisible();
     expect(f.errors).toEqual([]);
   });
 
@@ -55,7 +57,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
   test(`${width}: 옛 음주 기록(단계 없음)은 칩에서도 '적당히'로 보이고 다음 한 번 = 많이`, async ({ page }) => {
     const f = await boot(page, width, height, { checks: [{ track_id: 'd', day: REPEAT_TODAY }] });
     await expect(chip(page, '음주')).toHaveAttribute('aria-label', '음주 적당히');
-    await chip(page, '음주').click();
+    await tapToday(page);
     await expect.poll(() => saved(f, 'd')?.num).toBe(3);
     expect(f.errors).toEqual([]);
   });
@@ -84,9 +86,9 @@ test('412: 음주 단계는 아이콘 색 진하기로 보인다(조금 < 적당
   const f = await boot(page, 412, 915, { checks: [{ track_id: 'd', day: REPEAT_TODAY, num: 1 }] });
   const ink = () => chip(page, '음주').evaluate(el => ({ ic: getComputedStyle(el.querySelector('svg.hrp-ic')).color, bg: getComputedStyle(el).backgroundColor }));
   const c1 = await ink();
-  await chip(page, '음주').click();
+  await tapToday(page); await expect(chip(page, '음주')).toHaveAttribute('data-lv', '2');
   const c2 = await ink();
-  await chip(page, '음주').click();
+  await tapToday(page); await expect(chip(page, '음주')).toHaveAttribute('data-lv', '3');
   const c3 = await ink();
   expect(new Set([c1.ic, c2.ic, c3.ic]).size, '단계마다 아이콘 색이 다름').toBe(3);
   expect(f.errors).toEqual([]);
