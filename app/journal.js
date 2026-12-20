@@ -1370,7 +1370,8 @@ async function loadMemory(run, scope, quiet = false) {
 // PERF-첫로딩 요청 합치기(S48-59, docs/design/first-load.md 14절): [주간 정리]에만 쓰는 읽기(다음 주 장·5. 주요 일정 두 주·조직 요약·
 // 임원 요청·임시저장·조직 참고 캘린더·주간보고 기억)는 하루 화면에서는 보내지 않고, 그 주 [주간 정리]를 처음 열 때 보낸다.
 // 묶음 프로그램은 전처럼 앱이 보인 뒤 미리 받아 두므로(맨 아래 weeklyKit), 열 때는 읽기만 기다린다(칸마다 기다림 표시 → 채움).
-const WEEK_READS = ['upcoming', 'execRequests', 'weekDraft'];
+// 요청 4823 ②: 자료실 새 자료·공유 페이지도 하루 카드에는 없고(JOURNAL-그밖의기록삭제) 주간 보고만 쓰므로 함께 미룬다.
+const WEEK_READS = ['upcoming', 'execRequests', 'weekDraft', 'documents', 'sharePages'];
 let weekReads = null; // 미룬 읽기 {run, sharedRun, scope, quiet, memory}; 탭 메모리만
 function startWeekReads() {
   const wait = weekReads;

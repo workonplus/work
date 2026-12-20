@@ -37,6 +37,7 @@ import {word} from './brand/brand.mjs';
 import {dayLines, applyDayLines} from './day-lines-model.mjs';
 import {eventsPath, CALENDAR_STATUS_PATH, tasksPath, HOME_TASK_DAYS} from './home-first-reads.mjs';
 import {readPages} from './page-reads.mjs';
+import {shareCalendarWeek} from './calendar-week-share.mjs';
 import {readCalendarCopy, copiedEvents} from './calendar-copy.mjs';
 
 export const WORK_LINE_MAX = 300;
@@ -212,7 +213,9 @@ async function readCalendarNames(rt) {
 // own color → my calendar color → the calendar's color). The color needs the calendar list; when only that read fails the lines still
 // come, in the page's own accent (displayColor '').
 export async function readWeekScheduleEvents(start, rt = window.KPTURuntime) {
-  const [events, status] = await Promise.all([readWeekEvents(start, rt), readCalendarStatus(rt).catch(() => null)]);
+  const reading = readWeekEvents(start, rt), statusReading = readCalendarStatus(rt).catch(() => null), days = weekDays(start);
+  shareCalendarWeek({rt, from:Date.parse(dayStartIso(days[0])), to:Date.parse(dayStartIso(endOf(start, 7))), events:reading, status:statusReading}); // 잊지 말기 '다가오는 것'이 같은 답을 쓴다(요청 4823)
+  const [events, status] = await Promise.all([reading, statusReading]);
   return Object.assign(shownEvents(events, status), events.partial ? {partial:true} : {});
 }
 const shownEvents = (events, status) => events.filter(event => event?.status !== 'cancelled').map(event => ({...event, displayColor:eventColor(event, status)}));

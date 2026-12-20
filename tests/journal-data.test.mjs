@@ -788,3 +788,19 @@ test('the calendar copy is used only when one saved range of the chosen calendar
   const got = copiedEvents(copy({'u|c|x':range(s, e, 1, []), 'u|c|y':range(s - 9, e + 9, 2, [ev, {...ev, id:'out', start:'2026-10-11', end:'2026-10-12'}])}), s, e);
   assert.deepEqual([got.at, got.events.map(x => x.id)], [2, ['a']]);
 });
+// 요청 4823 ②: 홈이 읽은 그 주 일정·캘린더 목록 답을 잊지 말기 '다가오는 것'이 같이 쓴다(메모리만, 1분, 같은 사람만).
+test('the home week read is shared with a reader inside the same week, for the same owner and for a minute only', async () => {
+  const m = await mod, share = await import('../app/calendar-week-share.mjs');
+  const ev = (id, day) => ({id, start:`${day}T10:00:00+09:00`, end:`${day}T11:00:00+09:00`});
+  const rt = runtime(path => path.includes('action=status') ? {connected:true, calendars:[{id:'c', summary:'가상'}]} : {events:[ev('a', '2026-10-06'), ev('b', '2026-10-09')]});
+  const at = day => Date.parse(`${day}T00:00:00+09:00`);
+  await m.readWeekScheduleEvents('2026-10-05', rt);
+  const got = await share.sharedCalendar({rt, from:at('2026-10-06'), to:at('2026-10-08')});
+  assert.deepEqual([got.events.map(e => e.id), got.status.calendars.length], [['a'], 1]);
+  assert.equal(share.sharedCalendar({rt, from:at('2026-10-11'), to:at('2026-10-13')}), null, '그 주를 벗어나면 따로 읽는다');
+  assert.equal(share.sharedCalendar({rt:{context:{read:() => ({user:{id:'x'}, workspace:{id:'w'}})}}, from:at('2026-10-06'), to:at('2026-10-08')}), null, '다른 사람');
+  const now = Date.now;
+  try { Date.now = () => now() + 61000; assert.equal(share.sharedCalendar({rt, from:at('2026-10-06'), to:at('2026-10-08')}), null); } finally { Date.now = now; }
+  share.dropCalendarWeek();
+  assert.equal(share.sharedCalendarStatus(rt), null);
+});
