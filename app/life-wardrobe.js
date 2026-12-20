@@ -230,7 +230,11 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (!pic || pic.isConnected) { pic = photoElement({id: note.id}, file, size, {rt, label: noteLineTitle(note), link: false, retry: size === 'large', via: file.via || '', before}); pic.lwBefore = before; photos.set(key, pic); }
     pic.lwSpot = {slot, id: note.id, size, via, spot, loose: () => isLoosePhoto(note.id, file.drive_file_id, size, file.ver)};
     if (file.via) lastPic.set(place, key);
-    slot.replaceChildren(pic);
+    // 앞 그림을 새 칸에 옮겨 그리는 데도 한두 장면이 걸린다 — 그동안은 앞 칸을 그대로 두고, 준비되면 바꾼다.
+    const ready = before && old && old !== pic ? pic.querySelector('.img-slot-preview') : null; slot.lwNext = pic;
+    if (!ready) { slot.replaceChildren(pic); return; }
+    if (!slot.contains(old)) slot.replaceChildren(old);
+    void ready.decode().catch(() => {}).then(() => { if (slot.lwNext === pic && !pic.parentNode) slot.replaceChildren(pic); }); // 그사이 다시 그린 칸이 이미 가져갔으면 그대로 둔다
   }
   const cardEl = id => list.querySelector(`[data-lw-card="${CSS.escape(id)}"]`);
 

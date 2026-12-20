@@ -110,34 +110,35 @@ export function layPlaces(items, {seed = 0, at = null, z = null} = {}) {
 }
 
 // ---------- 저장 모양 ----------
-// {seed, at?: {옷 id: [x, y, r]}, z?: [옷 id, 아래 → 위]}. 서버 값은 믿지 않고 모양을 맞춘다. 쓸 것이 없으면 null.
+// {seed, at?: {옷 id: [x, y, r]}, z?: [옷 id, 아래 → 위], tuck?: true(셔츠 넣어 입기)}. 서버 값은 믿지 않고 모양을 맞춘다. 쓸 것이 없으면 null.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, MOST = 12, num = v => typeof v === 'number' && Number.isFinite(v);
 export const turn = r => round(((r + 180) % 360 + 360) % 360 - 180);
 // 사람이 옮긴 옷 가운데의 한계. 크기를 알면(g = {w, h, r}) 옷의 대부분이 칸 안에 남게: 기울어진 폭·높이의 SPILL만큼만 칸 밖으로(모서리에서도 70% 넘게 보임).
 const SPILL = .12, hold = (v, half, most) => { const a = half * (1 - SPILL * 2); return round(a * 2 >= most ? most / 2 : Math.max(a, Math.min(most - a, v))); };
 export function keepIn(x, y, g = null) { const {hw, hh} = g ? edgeGap({x, y, ...g}) : {hw: 4 / (1 - SPILL * 2), hh: 4 / (1 - SPILL * 2)}; return [hold(x, hw, LAY.w), hold(y, hh, LAY.h)]; }
 // 같은 놓기인가(서버를 다녀오면 칸 차례가 달라진다).
-export const sameLay = (a, b) => { const flat = v => v && JSON.stringify([v.seed, Object.entries(v.at || {}).sort(([p], [q]) => (p < q ? -1 : 1)), v.z || []]); return flat(cleanLay(a)) === flat(cleanLay(b)); };
+export const sameLay = (a, b) => { const flat = v => v && JSON.stringify([v.seed, v.tuck === true, Object.entries(v.at || {}).sort(([p], [q]) => (p < q ? -1 : 1)), v.z || []]); return flat(cleanLay(a)) === flat(cleanLay(b)); };
 export function cleanLay(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = {seed: Number.isInteger(v.seed) && v.seed >= 0 && v.seed < SEED_MAX ? v.seed : 0};
   if (v.at && typeof v.at === 'object' && !Array.isArray(v.at)) { const rows = Object.entries(v.at).filter(([id, p]) => UUID.test(id) && Array.isArray(p) && p.length === 3 && p.every(num)).slice(0, MOST); if (rows.length) out.at = Object.fromEntries(rows.map(([id, [x, y, r]]) => [id, [...keepIn(x, y), turn(r)]])); }
   if (Array.isArray(v.z)) { const z = [...new Set(v.z.filter(id => typeof id === 'string' && UUID.test(id)))].slice(0, MOST); if (z.length) out.z = z; }
+  if (v.tuck === true) out.tuck = true; // 셔츠 넣어 입기(입은 모습에서만 쓴다, 요청 4862번). 없으면 빼 입기
   return out;
 }
 // 지금 놓인 모양을 통째로 적는다(뒤에 계산이 바뀌어도 사람이 놓은 모양은 그대로).
 export const layFrom = (seed, rows) => cleanLay({seed, at: Object.fromEntries(rows.map(g => [g.id, [g.x, g.y, g.r]])), z: rows.map(g => g.id)});
 // 옷을 바꾼 뒤의 자리: 같은 자리(slot)의 옷끼리 바뀌었으면 새 옷이 그 자리를 잇고, 벌 수가 달라지면 새로 놓는다(씨앗은 그대로). before·after = {slot: [옷 id]}.
 export function carryLay(lay, before, after) {
-  if (!lay?.at) return lay;
-  const pairs = new Map(); for (const slot of SLOT_ORDER) { const a = before[slot] || [], b = after[slot] || []; if (a.length !== b.length) return {seed: lay.seed}; const gone = a.filter(id => !b.includes(id)), came = b.filter(id => !a.includes(id)); gone.forEach((id, i) => pairs.set(id, came[i])); }
+  if (!lay?.at) return lay; const tuck = lay.tuck ? {tuck: true} : {};
+  const pairs = new Map(); for (const slot of SLOT_ORDER) { const a = before[slot] || [], b = after[slot] || []; if (a.length !== b.length) return {seed: lay.seed, ...tuck}; const gone = a.filter(id => !b.includes(id)), came = b.filter(id => !a.includes(id)); gone.forEach((id, i) => pairs.set(id, came[i])); }
   // 상의 ↔ 안쪽 상의처럼 자리를 맞바꾼 옷은 새로 놓지 않고 제 자리를 지킨다
   const to = id => pairs.get(id) || id, at = {}; for (const [id, p] of Object.entries(lay.at)) at[to(id)] = p; for (const id of Object.values(after).flat()) if (lay.at[id]) at[id] = lay.at[id];
-  return cleanLay({seed: lay.seed, at, ...(lay.z ? {z: lay.z.map(to)} : {})});
+  return cleanLay({seed: lay.seed, ...tuck, at, ...(lay.z ? {z: lay.z.map(to)} : {})});
 }
 
 // ---------- 아직 저장하지 않은 코디(오늘 코디)의 자리 ----------
-// 코디 노트가 없으므로 옷 한 벌(그 코디에서 id가 가장 앞인 옷) 노트에 적는다: metadata.wardrobe.lays = [{k: 옷 묶음 열쇠, seed, at, z}], 새것 먼저 6개까지.
+// 코디 노트가 없으므로 옷 한 벌(그 코디에서 id가 가장 앞인 옷) 노트에 적는다: metadata.wardrobe.lays = [{k: 옷 묶음 열쇠, seed, at, z, tuck}], 새것 먼저 6개까지.
 export const LAYS_MAX = 6;
 export const setKey = ids => seedOf([...ids].sort().join()).toString(36), anchorOf = ids => [...ids].sort()[0] || null;
 const laysOf = wardrobe => (Array.isArray(wardrobe?.lays) ? wardrobe.lays : []).filter(x => x && typeof x.k === 'string').slice(0, LAYS_MAX);
