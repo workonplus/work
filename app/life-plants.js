@@ -382,7 +382,8 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const before = Object.fromEntries(Object.keys(patch).map(k => [k, note.props?.[k] ?? null]));
     const apply = values => patchNote(id, n => ({...n, props: Object.entries(values).reduce((p, [k, v]) => setValue(p, k, v), n.props)}));
     const mark = dirty.get(id) || new Set(); dirty.set(id, mark);
-    void quickAct({key: `plant:${id}:props`, apply: () => { for (const k of Object.keys(patch)) mark.add(k); apply(patch); }, revert: () => { for (const k of Object.keys(patch)) mark.delete(k); apply(before); },
+    // 열쇠는 칸마다: 다른 칸을 저장하는 중에 누른 칸이 실패하면 그 칸만 되돌린다(한 줄로 묶으면 먼저 저장된 칸 모양으로 돌아가 실패한 값이 화면에 남았다). 서버 쓰기는 inLine이 한 번에 하나씩.
+    void quickAct({key: `plant:${id}:props:${Object.keys(patch).sort().join()}`, apply: () => { for (const k of Object.keys(patch)) mark.add(k); apply(patch); }, revert: () => { for (const k of Object.keys(patch)) mark.delete(k); apply(before); },
       send: () => inLine(id, async () => {
         const now = noteOf(id); if (!now) return null;
         const sent = [...mark], mine = base => sent.reduce((p, k) => setValue(p, k, now.props?.[k] ?? null), base);

@@ -24,7 +24,7 @@ import {SHAPES, CADENCES, WEEKDAY_NAMES, VIEW_ISO_ORDER, FIELD_KEYS, FIELD_NAMES
   monthOf, shiftMonth, monthLabel, trackDraft, checkValues, shapeOf, isDay, isLogOnlyShape, PRESETS, presetOf, CHECK_GOAL_MAX,
   MEAL_GOAL_KEYS, MEAL_GOAL_NAMES, MEAL_GOAL_MAX, isNumberCheck, isEntryCheck, CHECK_NUM_MAX} from './repeat-model.mjs';
 import {patchHtml} from './dom-patch.mjs';
-import {readRepeat, readEntries, createTrack, updateTrack, reshapeTrack, trashTrack, REPEAT_TRASH_KIND, addCheck, removeCheck, setCheckValues, recordCheck} from './repeat-data.js';
+import {readRepeat, readEntries, createTrack, updateTrack, reshapeTrack, trashTrack, REPEAT_TRASH_KIND, addCheck, removeCheck, recordCheck} from './repeat-data.js';
 import {createExercise, EXERCISE_SHAPES} from './repeat-exercise.js'; // HAB-운동: 세트·거리 빠른 입력 칸과 시트 추이
 import {createMealDrink, MD_SHAPES} from './repeat-meal.js'; // HAB-식사음주: 식사(사진 AI·음식 찾기)·음주(+1) 칸과 시트 주간 합
 import {habitIconKey, habitIconSvg} from './habit-icons.mjs'; // HABITCHIP A안: 칩 앞 아이콘
@@ -124,23 +124,26 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   // WALKSAVE: 보내는 중인 칸 값(열쇠 = 'id|날짜'). 그사이 끝난 읽기(load)가 옛 서버 값으로 화면을 덮지 않게 받은 뒤 다시 얹는다.
   let cleared = ''; // 방금 비워서 푼 칸의 열쇠(다음 누름까지만)
   const pending = new Map(), inflight = new Map(); // inflight: 같은 열쇠 → 보내는 중 Promise(끝나면 true/false)
+  const landed = new Set(); // 읽기(load)가 도는 사이 저장이 끝난 열쇠
   const pendKey = (id, day) => `${id}|${day}`;
 
+  const settle = () => { for (const k of landed) if (!inflight.has(k)) pending.delete(k); landed.clear(); };
   async function load(day) {
     const t = today(), key = scope(), seq = ++S.seq;
     const from = addDays(day < t ? day : t, -STAT_DAYS), to = day > t ? day : t;
     S.status = 'loading';
     const [got, entries] = await Promise.all([readRepeat({from, to}, rt), readEntries({from: addDays(day < t ? day : t, -ENTRY_DAYS), to, kinds: [...EXERCISE_SHAPES, ...MD_SHAPES]}, rt).catch(() => null)]);
     if (seq !== S.seq || key !== scope()) return;
-    if (!got.ok) { S.status = got.missing ? 'missing' : 'error'; draw(); return; }
+    if (!got.ok) { settle(); S.status = got.missing ? 'missing' : 'error'; draw(); return; }
     S.key = key; S.from = from; S.to = to; S.status = 'ok';
     if (S.day && (S.day < from || S.day > to)) { void load(S.day); return; } // 받는 사이 날을 바꿨으면 그 날로 다시
     S.tracks = got.tracks; S.checks = new Map();
     for (const c of got.checks) putCheck(c);
     for (const [k, v] of pending) {
       const [id, day] = k.split('|'), c = checkOf(id, day);
-      if (v.gone) dropCheck(id, day); else if (c || isEntryCheck(S.tracks.find(t => t.id === id))) putCheck({...(c || blankCheck(id, day)), ...v});
+      if (v.gone) dropCheck(id, day); else if (c || S.tracks.some(t => t.id === id)) putCheck({...(c || blankCheck(id, day)), ...v});
     }
+    settle();
     S.entries = entries || [];
     draw(); paintSheet();
   }
@@ -154,13 +157,13 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   }
 
   // ---- 줄 ----
-  // HABITCHIP: 음주·근력 칩은 시트 달력 칸과 같은 말·같은 단계(data-lv → 시트와 같은 색). 칩 한 번 = 시트와 같은 저장 함수(cycleDrink·paintDay).
+  // HABITCHIP: 음주·근력 칩은 시트 달력 칸과 같은 말·같은 단계(data-lv → 시트와 같은 색). 근력 칩 한 번 = 시트와 같은 저장 함수(paintDay), 음주 칩 한 번 = 음주 달력 열기(요청 4848번).
   function chipHtml(t, day) {
     const c = checkOf(t.id, day), done = !!c, drink = t.shape === 'drink', paint = t.shape === 'sets';
     const lv = !done ? 0 : drink ? drinkLevelOf(c) : paint ? 3 : 0;
     // HABITCHIPB: '지금 열림'(아래 기록 칸이 이 칩 것)은 '오늘 했음'(data-rec)과 따로 보인다. 칸이 있는 종류는 모두 aria-expanded + data-open(칩 그리는 곳 한 곳).
     const open = S.field === t.id && hasPanel(t) && (opensFirst(t) || done);
-    const press = drink ? '' : ` aria-pressed="${done}"`, exp = hasPanel(t) ? ` aria-expanded="${open}"${open ? ' data-open="true"' : ''}` : '';
+    const press = drink ? ' aria-haspopup="dialog"' : ` aria-pressed="${done}"`, exp = hasPanel(t) ? ` aria-expanded="${open}"${open ? ' data-open="true"' : ''}` : '';
     const label = drink ? `${t.name} ${lv ? DRINK_LEVELS[lv] : '안 마심'}` : `${t.name}${done ? ' 했음' : ''}`;
     const ik = habitIconKey(t);
     return `<button type="button" class="ds-chip hrp-chip" data-repeat-chip="${esc(t.id)}" data-shape="${esc(t.shape)}" data-ic="${ik}" data-rec="${done}"${lv ? ` data-lv="${lv}"` : ''}${press}${exp} aria-label="${esc(label)}">${habitIconSvg(ik)}${esc(t.name)}</button>`;
@@ -311,8 +314,8 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     pending.set(key, value); inflight.set(key, run);
     const ok = await run, last = inflight.get(key) === run;
     if (last) inflight.delete(key);
-    if (pending.get(key) === value) pending.delete(key);
-    return {ok, last};
+    if (pending.get(key) === value) { if (ok && S.status === 'loading') landed.add(key); else pending.delete(key); } // load가 도는 사이면 그 답은 저장 전 값일 수 있어 load가 얹은 뒤 치운다
+    return {ok, last, clean: prev ? await prev : true}; // clean: 바로 앞 것도 저장됐는가(되돌릴 값이 서버 값인가)
   }
   const repaintField = id => { redrawChip(id); paintTail(id); if (sheet?.pick) paintSheet({keepPick: true}); };
   async function commitValues(t, day, next, {button = false} = {}) {
@@ -428,7 +431,8 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     if (b.closest('[data-repeat-field]') && fieldClick(b)) return;
     if (b.matches('[data-repeat-chip]')) {
       const id = b.dataset.repeatChip, shape = S.tracks.find(x => x.id === id)?.shape;
-      if (shape === 'drink') void cycleDrink(id, S.day); else if (shape === 'sets') void paintDay(id, S.day); else void toggle(id, S.day); // HABITCHIP: 시트 달력 칸과 같은 저장 길
+      if (shape === 'drink') { if (sheet?.detail === id) sheet.close(); else openSheet({trigger: b, detail: id}); } // 음주 칩 = 음주 달력(요청 4848번). 적는 것은 달력 칸에서
+      else if (shape === 'sets') void paintDay(id, S.day); else void toggle(id, S.day); // HABITCHIP: 시트 달력 칸과 같은 저장 길
       return;
     }
     if (b.matches('[data-repeat-open]')) { openSheet({trigger: b}); return; }
@@ -441,7 +445,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   host.addEventListener('compositionend', fieldInput); // 조합이 끝나면 찾기 글 다듬기(onInput)
   host.addEventListener('beforeinput', fieldBeforeInput);
   host.addEventListener('keydown', fieldKey);
-  bindLineHold(host, {selector: '[data-repeat-chip]', onHold: chip => openSheet({trigger: host.querySelector('[data-repeat-open]') || chip, focus: chip.dataset.repeatChip})});
+  bindLineHold(host, {selector: '[data-repeat-chip]', onHold: chip => openSheet({trigger: host.querySelector('[data-repeat-open]') || chip, ...(chip.dataset.shape === 'drink' ? {detail: chip.dataset.repeatChip} : {focus: chip.dataset.repeatChip})})});
 
   // ---- HAB-보기 C① [노트로](요청 4184, 고른 안 docs/design/approved/repeat-carry.md): 그날 기록 하나 → 새 노트 한 장 ----
   // 글은 repeat-day-model.mjs noteDraft 한 곳(제목 '걷기 12.12', 노트 날짜 = 그날, 연결 없음). 습관 기록 원본은 그대로 둔다.
@@ -593,23 +597,24 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     scroller.scrollTop = top; sheet.panel.scrollTop = outer;
     if (keepName) { const el = box.querySelector(keepName); if (el) { el.focus({preventScroll: true}); try { el.setSelectionRange(caret, caret); } catch { /* number 칸 */ } } }
   }
-  function openSheet({trigger = null, form = null, focus = ''} = {}) {
-    if (sheet) { sheet.form = form; paintSheet(); return; }
+  // detail = 카드 목록을 거치지 않고 그 습관의 달력부터 연다(뒤로가기 한 번 = 닫기, ‹ 습관 = 카드 목록).
+  function openSheet({trigger = null, form = null, focus = '', detail = null} = {}) {
+    if (sheet) { sheet.form = form; if (detail) { sheet.detail = detail; sheet.pick = null; } paintSheet(); return; }
     const month = monthOf(isDay(S.day) ? S.day : today());
     const html = '<div data-repeat-sheet-body></div>', label = '습관';
     if (!sheetWide()) {
       const s = openBottomSheet({id: 'repeatSheet', className: 'hrp-bsheet', label, html, trigger, host: sheetHost(), onClick: b => onSheetClick(b), onClose: () => { if (sheet) flushInputs(sheet.panel); const had = sheet?.hadDetail; sheet = null; draw(); if (had) sheetOrphan(); }});
-      sheet = {panel: s.panel, close: () => s.close(), month, form};
+      sheet = {panel: s.panel, close: () => s.close(), month, form, detail};
     } else {
       const panel = document.createElement('dialog');
       panel.id = 'repeatPanel'; panel.className = 'hrp-panel'; panel.setAttribute('aria-label', label); panel.setAttribute('role', 'dialog'); panel.innerHTML = html; // role: 창 안에서 여는 공용 줄 메뉴(휴지통 우클릭 C15)가 이 창 안에 붙게(row-menu.js)
       sheetHost().append(panel); panel.show();
-      const outside = e => { if (!panel.contains(e.target) && !e.target.closest?.('#kptuNotice,.kptu-notice,[data-repeat-open]')) close(); };
+      const outside = e => { if (!panel.contains(e.target) && !e.target.closest?.('#kptuNotice,.kptu-notice,[data-repeat-open]') && !(sheet?.detail && e.target.closest?.('[data-repeat-chip]')?.dataset.repeatChip === sheet.detail)) close(); };
       const close = () => { flushInputs(panel); document.removeEventListener('pointerdown', outside, true); clearAnchored(panel); panel.remove(); sheet = null; dropDetail({user: true}); if (trigger?.isConnected) trigger.focus({preventScroll: true}); };
       panel.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); close(); } });
       panel.addEventListener('click', e => { const b = e.target.closest?.('button'); if (b && panel.contains(b)) onSheetClick(b); });
       document.addEventListener('pointerdown', outside, true);
-      sheet = {panel, close, month, form};
+      sheet = {panel, close, month, form, detail};
       if (trigger) placeAnchored(panel, trigger, {maxWidth: 720, maxHeight: window.innerHeight}); // 확정 시안 PC 창 폭(카드 두 줄)
     }
     wireSheet(focus);
@@ -630,7 +635,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     paintSheet();
     const target = !focus ? null : sheet.panel.querySelector(`[data-repeat-card-item="${CSS.escape(focus)}"]`);
     if (target) target.scrollIntoView({block: 'nearest'});
-    (sheet.panel.querySelector('[data-repeat-name]') || target?.querySelector('button'))?.focus({preventScroll: true});
+    (sheet.panel.querySelector('[data-repeat-name]') || (sheet.detail && sheet.panel.querySelector(`[data-hv-drink="${today()}"]`)) || target?.querySelector('button'))?.focus({preventScroll: true});
   }
   // 생활 › 습관: 시트 껍데기(바닥 판·PC 창·바깥 누르기·Esc) 없이 화면 안 자리(el)에 같은 본문을 그린다. 한 번만 부른다(자리가 다시 만들어지면 다시).
   function openPage(el, {focus = ''} = {}) {
@@ -781,13 +786,12 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const t = S.tracks.find(x => x.id === id); if (!t || day > today()) return;
     const was = checkOf(id, day), cur = was ? drinkLevelOf(was) : 0, next = nextDrinkLevel(cur);
     if (next) putCheck({track_id: id, day, num: next, minutes: was?.minutes ?? null, memo: was?.memo ?? null}); else dropCheck(id, day);
+    const sent = sendField(pendKey(id, day), next ? {num: next} : {gone: true}, () => (next ? recordCheck(id, day, {num: next}, {had: !!was}, rt) : removeCheck(id, day, rt)));
     repaintFocus(`[data-hv-drink="${day}"][data-repeat-track="${CSS.escape(id)}"]`);
-    try {
-      if (!next) await removeCheck(id, day, rt);
-      else if (was) await setCheckValues(id, day, {num: next}, rt);
-      else await addCheck(id, day, {num: next}, rt);
-    } catch {
-      if (was) putCheck(was); else dropCheck(id, day);
+    const {ok, last, clean} = await sent;
+    if (!last) return; // 이어 누른 것이 있으면 되돌리기·알림은 마지막 것이 맡는다
+    if (!ok) {
+      if (!clean) { S.status = 'idle'; render(S.day); } else if (was) putCheck(was); else dropCheck(id, day);
       repaintFocus(`[data-hv-drink="${day}"][data-repeat-track="${CSS.escape(id)}"]`);
       saveFail(`'${t.name}'`, () => void cycleDrink(id, day));
       return;
@@ -803,11 +807,12 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const t = S.tracks.find(x => x.id === id); if (!t || day > today()) return;
     const was = checkOf(id, day), kept = !!was && S.entries.some(e => e.track_id === id && e.day === day);
     if (was) dropCheck(id, day); else putCheck({track_id: id, day, num: null, minutes: null, memo: null});
+    const sent = sendField(pendKey(id, day), was ? {gone: true} : {}, () => (was ? removeCheck(id, day, rt) : addCheck(id, day, {}, rt)));
     repaintFocus(`[data-hv-paint="${day}"][data-repeat-track="${CSS.escape(id)}"]`);
-    try {
-      if (was) await removeCheck(id, day, rt); else await addCheck(id, day, {}, rt);
-    } catch {
-      if (was) putCheck(was); else dropCheck(id, day);
+    const {ok, last, clean} = await sent;
+    if (!last) return;
+    if (!ok) {
+      if (!clean) { S.status = 'idle'; render(S.day); } else if (was) putCheck(was); else dropCheck(id, day);
       repaintFocus(`[data-hv-paint="${day}"][data-repeat-track="${CSS.escape(id)}"]`);
       saveFail(`'${t.name}'`, () => void paintDay(id, day));
       return;

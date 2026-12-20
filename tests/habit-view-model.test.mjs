@@ -107,7 +107,7 @@ test('세부: 달력만 쓰는 모양(음주·근력·독서)은 그림 없이 �
   const d = T('d', {shape: 'drink', cadence: 'log'});
   const dh = detailHtml(d, habitData(d, data()), opt);
   assert.match(dh, /data-repeat-detail-back/); assert.match(dh, /data-repeat-edit="d"/);
-  assert.match(dh, /날짜를 누르면 조금 → 적당히 → 많이 → 안 마심/);
+  assert.doesNotMatch(dh, /누르면/); // 사용법 안내 글 없음
   assert.equal(count(dh, /data-hv-drink="2026-12-/g), 15); // 12/1~12/15만 누르는 칸
   assert.doesNotMatch(dh, /hv-dcal/); // 카드의 5주 달력은 세부에 없다
   const b = T('b');
@@ -115,7 +115,7 @@ test('세부: 달력만 쓰는 모양(음주·근력·독서)은 그림 없이 �
   const w = T('w', {fields: {number_unit: '보', goal: {num: 10000}}});
   const wh = detailHtml(w, habitData(w, data({done: ['2026-12-03'], checks: {'2026-12-03': {num: 12345}}})), opt);
   assert.match(wh, /data-repeat-day="2026-12-03"[^>]*><span>3<\/span><b>1.2만<\/b>/);
-  assert.match(wh, /날짜를 누르면 그날 기록 칸</);
+  assert.doesNotMatch(wh, /누르면/);
   assert.match(wh, /data-repeat-month="1" aria-label="다음 달" disabled/);
 });
 
