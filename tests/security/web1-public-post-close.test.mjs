@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import { makePlan } from '../scripts/ops/db-workflow.mjs';
+import { makePlan } from '../../scripts/ops/db-workflow.mjs';
 
-const stem = '20261220100000_web1_public_post_close', root = new URL('../', import.meta.url);
+const stem = '20261220100000_web1_public_post_close', root = new URL('../../', import.meta.url);
 const read = p => readFile(new URL(p, root), 'utf8');
 
 test('승인형 workflow가 받는 파일이고, 실행권 회수 말고는 아무것도 바꾸지 않는다', async () => {
