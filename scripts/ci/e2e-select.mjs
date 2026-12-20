@@ -92,7 +92,8 @@ export const SCREEN_SPECS = [
   [/^app\/brief-[^/]+\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 브리핑 룸
   [/^app\/reading[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 저장한 글
   [/^app\/(life|note-wardrobe|wardrobe|weather)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-wardrobe-weather.spec.mjs', 'life-wardrobe-worn.spec.mjs', 'life-plants.spec.mjs', 'life-plants-photo-day.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸
-  [/^app\/life-plants[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-plants-past.spec.mjs']], // PLANTPAST: 식물 › 지난 식물
+  [/^app\/(life-plants|life-past)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-plants-past.spec.mjs']], // PLANTPAST: 식물 › 지난 식물
+  [/^app\/(life-wardrobe|life-past|note-wardrobe|wardrobe)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-wardrobe-past.spec.mjs']], // 옷장 › 지난 옷(요청 4851번)
   [/^app\/(life-plant|photo-plant)[^/]*\.(m?js|css)$/, ['life-plant-asks.spec.mjs']], // PLANTFIND ②: 식물 상세 '이 식물 같은 사진'
   [/^app\/(life|note-wardrobe|wardrobe|weather)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-wardrobe-weather.spec.mjs', 'life-wardrobe-worn.spec.mjs', 'life-plants.spec.mjs', 'life-plants-photo-day.spec.mjs', 'life-plants-pieces.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸
   [/^app\/(life|note-wardrobe|wardrobe|weather)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-wardrobe-names.spec.mjs', 'life-wardrobe-lay.spec.mjs', 'life-wardrobe-weather.spec.mjs', 'life-wardrobe-worn.spec.mjs', 'life-plants.spec.mjs', 'life-plants-photo-day.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸
@@ -116,6 +117,7 @@ export const SCREEN_VIEWS = new Map([
   ['standard-interactions.spec.mjs', ['basket', 'library', 'files', 'photos', 'brief', 'reading', 'outside', 'tasks']],
   ['life-tab.spec.mjs', ['habits', 'wardrobe', 'plants']],
   ['life-plants-past.spec.mjs', ['plants']],
+  ['life-wardrobe-past.spec.mjs', ['wardrobe']],
   ['life-plants.spec.mjs', ['plants']],
   ['life-plants-photo-day.spec.mjs', ['plants']],
   ['life-plant-asks.spec.mjs', ['plants']],

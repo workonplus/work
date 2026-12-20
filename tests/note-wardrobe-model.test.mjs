@@ -127,6 +127,6 @@ test('지난 옷(요청 4851번): 옷 목록·종류 칩에서 빠지고, 산 �
   const ids = past => w.wardrobeItems({...at, past}).map(x => x.note.id); assert.deepEqual([ids(null), ids(false), ids(true)], [['a', 'b'], ['b'], ['a']]);
   assert.deepEqual(w.kindChips({...at, past: false}).map(c => c.count), [1, 1]); assert.equal(w.isPastCloth(notes[0], folders), true); assert.equal(w.isPastCloth(notes[1], folders), false);
   const read = props => w.pastCloth({props: {...gone, ...props}}, w.clothProps('t', 'r', folders)), full = read({[id('산 날')]: '2025-03-05', [id('가격')]: 39000, [id('보낸 날')]: '2026-12-01', [id('판 값')]: 20000});
-  assert.equal(w.dealText(full), '2025. 3. 5. · 39,000원 → 2026. 12. 1. · 20,000원'); assert.equal(w.dealText(read({[id('판 값')]: 0})), '→ 0원'); assert.equal(w.dealText(read({[id('가격')]: 5000})), '5,000원'); assert.equal(w.dealText(read({})), '');
+  assert.equal(w.dealText(full), '2025. 3. 5. · 39,000원 → 2026. 12. 1. · 20,000원'); assert.equal(w.dealText(read({[id('판 값')]: 0})), '→ 0원'); assert.equal(w.dealText(read({[id('가격')]: 5000})), '5,000원'); assert.equal(w.dealText(read({})), ''); assert.equal(w.dealText(read({[id('가격')]: 0, [id('판 값')]: 7000})), '0원 → 7,000원'); assert.equal(w.dealSum([read({[id('가격')]: 0})]), '산 값 0원');
   assert.equal(w.dealSum([full, read({[id('판 값')]: 5000})]), '산 값 39,000원 · 판 값 25,000원'); assert.equal(w.dealSum([read({[id('판 값')]: 5000})]), '판 값 5,000원'); assert.equal(w.dealSum([read({})]), '');
 });

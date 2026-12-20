@@ -143,6 +143,10 @@ test('지난 옷 열 읽기: 처분에 글이 있을 때만 네 칸, 열이 없�
   assert.deepEqual(one({...SOLD, '처분': ''}, SOLD_HEAD).values, one(KNIT).values); assert.deepEqual(one(SOLD).values, one(KNIT).values);
   const bare = one({...SOLD, '판 날': '작년', '판 가격': '몰라', '처분 이유': ''}, SOLD_HEAD).values; assert.deepEqual(['보낸 사유', '보낸 날', '판 값', '보낸 한마디'].map(k => bare[k]), ['당근', undefined, undefined, undefined]);
 });
+test('지난 옷: 시트의 0원은 값으로 들어가고 빈칸은 모름으로 남는다(판 가격이 비어도 처분이 있으면 지난 옷)', () => {
+  const item = one({...SOLD, '가격': '0', '판 가격': ''}, SOLD_HEAD), got = m.mergeItem(null, item, null, spot(TOP2)), past = pastCloth({props: got.props}, spot(TOP2).defs); assert.deepEqual([past.reason, past.boughtPrice, past.price], ['당근', 0, null]);
+  const free = m.mergeItem(null, one({...SOLD, '가격': '', '판 가격': '0원'}, SOLD_HEAD), null, spot(TOP2)), other = pastCloth({props: free.props}, spot(TOP2).defs); assert.deepEqual([other.boughtPrice, other.price], [null, 0]);
+});
 test('지난 옷 반영: 처음 한 번 옮기고, 앱에서 수정하거나 다시 옷장으로 되돌린 것은 시트가 다시 바꾸지 않는다', () => {
   const first = m.mergeItem(null, one(KNIT), null, spot(TOP2)), note = {title: first.title, props: first.props, metadata: {wardrobe: {sheet: first.sheet}}}; assert.equal(pastCloth(note, spot(TOP2).defs), null);
   const moved = m.mergeItem(note, one(SOLD, SOLD_HEAD), spot(TOP2), spot(TOP2)), sold = {...note, props: moved.props, metadata: {wardrobe: {sheet: moved.sheet}}};

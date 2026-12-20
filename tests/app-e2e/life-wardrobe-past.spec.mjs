@@ -37,6 +37,8 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   test('보내기: ⋯ [지난 옷으로] → 사유만 골라도 저장, 날짜는 비울 수 있음 → 옷 목록·종류 칩에서 빠지고 보관함 한 줄에 산 값 → 판 값, 되돌리기', async ({ page }) => {
     const { s, row, saved, errors } = await open(page, width, height);
     await expect(kinds(page)).toHaveText(['전체 3', '상의 2', '하의 1']); await expect(opener(page)).toHaveCount(0); const before = structuredClone(row(U(101)));
+    await ask(page, 101); await reason(page, '나눔').click(); await sheet(page).locator('[data-lt-save]').click(); await expect(names(page)).toHaveCount(2); await expect.poll(() => saved(101)).toEqual({ reason: '나눔', day: TODAY, price: null, memo: null });
+    await undo(page); await expect(names(page)).toHaveCount(3); await expect.poll(() => row(U(101)).props).toEqual(before.props);
     await ask(page, 101); await expect(sheet(page).locator('[data-lt-reason]')).toHaveText(['당근', '나눔', '버림']); await expect(sheet(page).locator('[data-lt-save]')).toBeDisabled(); await expect(sheet(page).locator('[data-lt-day]')).toHaveValue(TODAY); expect(await over(page)).toBeLessThanOrEqual(0);
     await reason(page, '당근').click(); await sheet(page).locator('[data-lt-price]').fill('이만원'); await sheet(page).locator('[data-lt-save]').click(); await expect(sheet(page).locator('[data-lt-say]')).toHaveText('판 값은 숫자로 써 주세요.');
     await sheet(page).locator('[data-lt-price]').fill('20,000'); await sheet(page).locator('[data-lt-day]').fill(''); await sheet(page).locator('[data-lt-memo]').fill('가상 이유'); await sheet(page).locator('[data-lt-save]').click();
@@ -46,7 +48,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     // 꽉 찬 옷장 폴더는 그대로, 종류 폴더 둘에 같은 칸
     const def = n => s.folders.find(f => f.id === U(n)).props_def; expect(def(1)).toEqual(FULL); const four = n => def(n).filter(p => /^(보낸|판 값)/.test(p.name)); expect(four(2).length).toBe(4); expect(four(3)).toEqual(four(2));
     await opener(page).click(); await expect(view(page)).toContainText('지난 옷 1'); await expect(names(page)).toHaveText(['가상 회색 니트']); await expect(card(page, 101).locator('.lw-note')).toHaveText(['39,000원 → 20,000원', '당근 · 가상 이유']); await expect(sum(page)).toHaveText('산 값 39,000원 · 판 값 20,000원'); expect(await over(page)).toBeLessThanOrEqual(0);
-    await undo(page); await expect(view(page)).toContainText('지난 옷 없음'); await expect.poll(() => row(U(101)).props).toEqual(before.props); await page.goBack(); await expect(kinds(page).first()).toHaveText('전체 3'); expect(errors).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   test('보관함: 값은 그 자리에서 고치고 빈칸은 이름만, 사유로 거르기, [다시 옷장으로] = 원래 자리로·되돌리기', async ({ page }) => {
@@ -85,11 +87,12 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   test('시트: 같은 판을 이미 읽었어도 새 열을 한 번 읽어 세 벌이 지난 옷으로, 다시 옷장으로 되돌린 옷은 시트가 또 옮기지 않음', async ({ page }) => {
     const HEAD = ['코드', '카테고리', '제품명', '산 날', '가격', '모르는 열', '처분', '판 날', '판 가격', '처분 이유'], codes = [[101, 'K-01', '상의', '가상 회색 니트'], [102, 'K-02', '하의', '가상 면바지'], [103, 'K-03', '상의', '가상 남색 셔츠']];
     const notes = clothes().map(n => { const c = codes.find(([id]) => U(id) === n.id); return c ? { ...n, metadata: { ...n.metadata, wardrobe: { ...n.metadata.wardrobe, sheet: { code: c[1], at: n.metadata.folder_id, last: { '이름': n.title, '종류': c[2] } } } } } : n; });
-    const rows = [HEAD, ['K-01', '상의', '가상 회색 니트', '2025-01-02', '', '', '당근', '2026-10-01', '20000', '안 입음'], ['K-02', '하의', '가상 면바지', '', '', '', '당근', '', '', ''], ['K-03', '상의', '가상 남색 셔츠', '', '', '', '가상 교환', '46296', '0', ''], ['K-04', '상의', '가상 흰 셔츠', '', '', '', '', '2026-01-01', '', '']];
+    const rows = [HEAD, ['K-01', '상의', '가상 회색 니트', '2025-01-02', '', '', '당근', '2026-10-01', '20000', '안 입음'], ['K-02', '하의', '가상 면바지', '', '0', '', '당근', '', '', ''], ['K-03', '상의', '가상 남색 셔츠', '', '', '', '가상 교환', '46296', '0', ''], ['K-04', '상의', '가상 흰 셔츠', '', '', '', '', '2026-01-01', '', '']];
     const { s, row, saved, errors } = await open(page, width, height, { folders: rooms({ source: { sheet: SHEET_ID, stamp: 's1' } }), notes, sheet: { stamp: 's1', rows, pics: [] } });
     await expect(notice(page)).toHaveText('새 옷 1 · 바뀐 옷 3'); await expect(names(page)).toHaveText(['가상 흰 셔츠']); await expect(opener(page)).toHaveText('지난 옷 3'); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a2:s1');
     expect([101, 102, 103].map(saved)).toEqual([{ reason: '당근', day: '2026-10-01', price: 20000, memo: '안 입음' }, { reason: '당근', day: null, price: null, memo: null }, { reason: '가상 교환', day: '2026-10-01', price: 0, memo: null }]); expect(row(U(101)).props[P.price.id]).toBe(39000);
-    await opener(page).click(); await expect(sum(page)).toHaveText('산 값 39,000원 · 판 값 20,000원'); await openCloth(page, 102); await detail(page).locator('[data-lw-back-cloth]').click(); await expect(names(page)).toHaveCount(2); await expect.poll(() => saved(102).reason).toBe(null); await view(page).locator('[data-lw-past-close]').click();
+    await opener(page).click(); await expect(sum(page)).toHaveText('산 값 39,000원 · 판 값 20,000원'); // 공짜로 받은 옷(0원)은 '0원', 모르는 값은 빈칸 — 섞이지 않는다
+    await expect(card(page, 102).locator('.lw-note')).toHaveText(['0원', '당근']); await expect(card(page, 103).locator('.lw-note')).toHaveText(['→ 2026. 10. 1. · 0원', '가상 교환']); await openCloth(page, 102); await expect(field(page, '산 값(원)')).toHaveValue('0'); await expect(field(page, '판 값(원)')).toHaveValue(''); await expect(detail(page).locator('.lw-unit em').nth(0)).toBeVisible(); await expect(detail(page).locator('.lw-unit em').nth(1)).toBeHidden(); await detail(page).locator('[data-lw-back-cloth]').click(); await expect(names(page)).toHaveCount(2); await expect.poll(() => saved(102).reason).toBe(null); await view(page).locator('[data-lw-past-close]').click();
     rows[2][8] = '7000'; s.sheet = { stamp: 's2', rows, pics: [] }; await view(page).locator('[data-lw-screen]').click(); await menu(page, '시트 다시 읽기').click(); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a2:s2');
     expect(saved(102).reason).toBe(null); await expect(opener(page)).toHaveText('지난 옷 2'); await expect(names(page)).toHaveCount(2); expect(s.notes.length).toBe(6); expect(errors).toEqual([]);
   });

@@ -142,12 +142,13 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   // 지난 옷 한 줄: 사진 · 이름 · 산 날과 값 → 보낸 날과 값 · 사유와 한마디.
   const inPast = () => S.past && S.tab === 'cloth';
   const detailed = () => !S.past && S.tab === 'cloth' && wardrobeLook(root()) === 'detail';
+  // 산 쪽·판 쪽은 저마다 한 덩어리라 줄이 바뀌면 화살표 앞에서 바뀐다.
   function rowHtml({note, past = null}) {
     const locked = hidden(note), name = locked ? '잠김' : noteLineTitle(note), props = propsOf(note), id = esc(note.id);
     const on = pick.active ? pick.has(note.id) : S.open === note.id, edit = !pick.active && !locked;
     const color = locked ? null : colorOfItem(note, folderOf(note), S.folders), valueOf = n => { const p = propNamed(props, n); return p ? note.props?.[p.id] : null; };
     const cond = propNamed(props, CONDITION, 'select'), condNow = cond && optionOf(cond, valueOf(CONDITION))?.name, fav = valueOf(FAVORITE) === true, memo = String(note.raw_text || '');
-    const line = locked || past ? [] : detailLine(note, props), more = locked ? [] : past ? [dealText(past), [past.reason, past.memo].filter(Boolean).join(' · ')].filter(Boolean) : [valueOf('특이사항'), measureText(note, props, kindFolderOf(note)?.name) || valueOf(MEASURE_MEMO)].filter(v => typeof v === 'string' && v);
+    const line = locked || past ? [] : detailLine(note, props), more = locked ? [] : past ? [dealText(past).replace(/ (?!→)/g, '\u00a0'), [past.reason, past.memo].filter(Boolean).join(' · ')].filter(Boolean) : [valueOf('특이사항'), measureText(note, props, kindFolderOf(note)?.name) || valueOf(MEASURE_MEMO)].filter(v => typeof v === 'string' && v);
     const dots = edit && rowDotsShown({touchPath: true}) ? `<button type="button" class="icon-btn lw-more" data-lw-more="${id}" aria-label="${esc(name)} 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button>` : '';
     const chip = (label, pressed) => `<button type="button" class="ds-chip" data-lw-cond="${esc(label)}" aria-pressed="${pressed}">${esc(label)}</button>`;
     return `<div class="lw-card lw-row${on ? ' is-on' : ''}" data-lw-card="${id}"${locked ? ' data-lw-locked' : ''}>${dots}<button type="button" class="row-act lw-open" data-lw-open="${id}"${pick.active ? ` aria-pressed="${on}"` : on ? ' aria-current="true"' : ''}>`
