@@ -11,6 +11,7 @@ import {anchorOf, carryLay, cleanLay, layFrom, layIn, nextSeed, putLay, sameLay,
 import {pickLooks, seasonOf} from './wardrobe-weather-pick.mjs';
 import {createOutfit, readWeather, saveRegion, saveWorn} from './life-wardrobe-data.js';
 import {createFlats} from './life-wardrobe-flat.js';
+import {wornSay} from './wardrobe-worn-model.mjs';
 import {bindHands, createTurn} from './life-wardrobe-hand.js';
 import {createNameTip} from './life-wardrobe-tip.js';
 import {saveWardrobeNote} from './basket-data.js';
@@ -37,10 +38,15 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   // 입은 그림이 있는 옷장은 그림 칸을 처음부터 세로로 길게 잡는다(입은 모습과 펼친 코디를 오가도 자리가 안 움직이게).
   const tall = () => list.closest('.lw')?.classList.toggle('has-worn', S.notes.some(n => sheetFile(n, 'wear') && sheetFile(n, 'body')));
   const home = document.createElement('div'); home.className = 'lo-home'; home.dataset.loHome = '';
-  // [입은 모습] 단추: 지금 보는 코디를 두 가지로 다 볼 수 있을 때만 보인다(자리는 늘 있음). 고른 방식은 옷장 보기 설정에 서버 저장.
-  const wornHtml = '<button type="button" class="ds-chip" data-lo-worn data-off aria-pressed="true">입은 모습</button>';
+  // [입은 모습] 단추: 지금 보는 코디를 두 가지로 다 볼 수 있을 때만 보인다. 못 볼 때는 같은 자리에 까닭 한 줄(입은 그림이 하나도 없는 옷장은 빈칸). 고른 방식은 옷장 보기 설정에 서버 저장.
+  const wornHtml = '<span class="lo-worn"><button type="button" class="ds-chip" data-lo-worn data-off aria-pressed="true">입은 모습</button><small data-lo-worn-why></small></span>';
   function syncWorn() {
-    for (const [b, place] of [[home.querySelector('[data-lo-worn]'), `look:${H.at}`], [detail.querySelector('[data-lo-worn]'), `board:${S.open}`]]) if (b) { b.toggleAttribute('data-off', !flats.both(place)); b.setAttribute('aria-pressed', String(wardrobeWorn(root()))); }
+    const any = S.notes.some(n => sheetFile(n, 'wear'));
+    for (const [box, place] of [[home, `look:${H.at}`], [detail, `board:${S.open}`]]) {
+      const b = box.querySelector('[data-lo-worn]'), why = box.querySelector('[data-lo-worn-why]'), both = flats.both(place); if (!b) continue;
+      b.toggleAttribute('data-off', !both); b.setAttribute('aria-pressed', String(wardrobeWorn(root())));
+      const says = any && !both ? wornSay(flats.why(place), id => { const n = seen(id); return n ? nameOf(n) : ''; }, SLOT_NAMES) : ''; if (why.textContent !== says) { why.textContent = says; why.title = says; }
+    }
     // [다시 놓기]는 펼친 코디로 보일 때만(자리는 늘 있음).
     for (const [box, place] of [[home, `look:${H.at}`], [detail, `board:${S.open}`]]) box.querySelector('[data-lo-again]')?.toggleAttribute('data-off', pictureOf(place)?.dataset.look !== 'flat');
   }

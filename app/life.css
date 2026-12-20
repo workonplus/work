@@ -193,7 +193,11 @@
 @media (any-pointer:coarse){ .lo-hint{ display:block; } .lo-swap-head{ flex-wrap:wrap; } .lo-swap-head .lo-hint{ order:1; flex:1 0 100%; padding-bottom:var(--ds-chip-row-gap); } .lo-lay-bar .lo-hint{ flex:1 1 0; } .is-picked > .lo-hint{ display:none; } }
 .lo-hint:has(+ [data-lo-again][data-off]){ visibility:hidden; }
 .lo-swap-head b{ font-weight:var(--ds-weight-medium); }
-.lo-swap-head [data-lo-worn]{ margin:0 auto 0 var(--ds-gap-bar); }
+/* [입은 모습] 단추와 못 볼 때의 까닭은 같은 칸을 쓴다(오가도 옆 단추가 안 움직임). 좁으면 까닭은 두 줄까지. */
+.lo-worn{ display:grid; flex:1 1 0; grid-template-columns:minmax(0,1fr); align-items:center; justify-items:start; min-width:0; }
+.lo-swap-head .lo-worn{ margin:0 var(--ds-gap-bar); }
+.lo-worn > *{ grid-area:1 / 1; }
+.lo-worn > small{ display:-webkit-box; max-width:100%; margin-block:-.5em; overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); line-height:1.3; overflow-wrap:anywhere; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .lo-swap-sec{ display:flex; align-items:center; gap:var(--ds-gap-bar); min-height:var(--ds-chip-row-height); }
 #appView .lw :is([data-lo-worn],[data-lo-again])[data-off]{ visibility:hidden; }
 .lo-slots{ position:relative; }
