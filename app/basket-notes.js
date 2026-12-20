@@ -2096,6 +2096,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     // NAV-PC앞뒤통일: › (or the browser's forward) over this note's entry opens the same note again (reopen).
     const reopenId = selected?.id;
     if (!from) layer ||= window.KPTURouter?.layer?.open('basket-notedoc', {close: () => !busy && close({fromBack:true}), reopen: () => open(reopenId)}) || null;
+    // 수정 중 새로고침하면 노트는 읽기로 열린다 — 기록에 남은 수정 칸을 이어받아 바로 돌려준다(뒤로가기 한 번이 헛돌지 않게).
+    if (!from && !editing && !editLayer) void window.KPTURouter?.layer?.open('basket-noteedit', {adoptOnly:true, close: () => true})?.close();
     // NAV-새로고침제자리: the open note is written on its own entry (?doc=), so a reload reopens it; close drops it first.
     if (layer && selected) window.KPTURouter?.setPlace?.('basket', {doc:selected.id});
     memoPanel.close(); ++epoch; dropField(); editing = false; editFrom = rest = null; linkOpen = false; placeDetail(); onOpenChange(true);

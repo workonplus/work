@@ -153,3 +153,18 @@ for (const width of [412, 1280]) test(`NBK1 큰 창에서 저장하고 닫으면
   await expect(page.locator('[data-note-detail]')).toBeHidden(); await expect.poll(() => listShown(page)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+for (const width of [412, 1280]) test(`${width}: 수정 중 새로고침하면 읽기로 열리고, 뒤로가기 한 번에 목록으로(헛도는 뒤로가기 없음)`, async ({ page }) => {
+  const { errors } = await fixture(page, width);
+  await openNote(page, IDS.doc); await enter(page, 'menu');
+  expect((await state(page)).layers).toContain('basket-noteedit');
+  await page.reload(); await ready(page); await expect(page.locator('[data-note-edit-actions]')).toBeHidden();
+  await expect.poll(async () => (await state(page)).layers).not.toContain('basket-noteedit');
+  expect((await state(page)).doc).toBe(IDS.doc);
+  await page.evaluate(() => history.back());
+  await expect.poll(async () => (await state(page)).doc).toBeNull();
+  // 다시 수정해도 겹은 하나다.
+  await openNote(page, IDS.doc); await enter(page, 'menu'); await page.evaluate(() => history.back());
+  await expect(page.locator('[data-note-edit-actions]')).toBeHidden(); expect((await state(page)).doc).toBe(IDS.doc);
+  expect(errors).toEqual([]);
+});
