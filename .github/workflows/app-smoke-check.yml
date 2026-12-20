@@ -1487,7 +1487,7 @@ jobs:
         run: node --test tests/diary-send.test.mjs
 
       - name: Check OneDrive photo queue (OD-속도, visible first, limited at once, synthetic)
-        run: node --test tests/od-thumb-loader.test.mjs tests/page-reads.test.mjs
+        run: node --test tests/od-thumb-loader.test.mjs tests/page-reads.test.mjs tests/note-bodies.test.mjs
 
       - name: Check photo share shared part (OD-공유고침, share the shown photo, synthetic)
         run: node --test tests/photo-share.test.mjs
