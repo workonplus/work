@@ -274,7 +274,9 @@
   // 들어 있음)의 api() 호출이 그 결과를 받아 쓴다. 첫 화면이 드러날 때까지(kptu:app-ui-ready — 그 신호로 이어지는 첫 들어오기까지)만 함께 쓰고
   // 그 뒤에는 버린다: 첫 화면 프로그램은 시작 때 같은 읽기를 두 번 부를 수 있고(모듈 시작 + 첫 들어오기) 전에는 응답 중인 읽기 하나에 붙었다.
   // 드러난 뒤의 묻기(다시 들어오기·새로 고침)는 늘 새로 읽는다. 아무도 안 받으면 holdMs 뒤에도 버린다. 메모리만 쓰고 기기에 남기지 않는다.
-  // 미리 보낸 읽기가 실패했으면 바로 버리고 받는 쪽이 새로 읽는다. singleFlight:false(늘 새로 읽기)인 호출은 받지 않는다.
+  // 미리 보낸 읽기가 실패했으면 바로 버리고 받는 쪽이 새로 읽는다 — 시간 초과(timeoutMs를 다 기다림)만은 그대로 실패로 넘긴다: 같은 요청을
+  // 또 끝까지 기다리면 첫 화면 칸이 두 배로 오래 비어 있다(요청 4823). 화면은 바로 [다시]를 보인다.
+  // singleFlight:false(늘 새로 읽기)인 호출은 받지 않는다.
   const held=new Map();
   function dropHeld(key,flight){const entry=held.get(key);if(entry&&(!flight||entry.flight===flight)){clearTimeout(entry.timer);held.delete(key)}}
   function prefetch(path,{holdMs=15000,...options}={}){
@@ -307,7 +309,7 @@
     const dedupe=options.singleFlight!==false;
     const getFlightKey=dedupe?getKey(path,options):null;
     const early=takeHeld(getFlightKey);
-    if(early)return early.catch(()=>api(path,options));
+    if(early)return early.catch(e=>{if(e?.code==='timeout')throw e;return api(path,options)});
     if(getFlightKey&&getFlights.has(getFlightKey))return getFlights.get(getFlightKey);
     const mutationFlightKey=dedupe?mutationKey(path,options):null;
     if(mutationFlightKey&&mutationFlights.has(mutationFlightKey))return mutationFlights.get(mutationFlightKey);

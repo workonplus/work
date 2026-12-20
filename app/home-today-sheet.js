@@ -15,7 +15,7 @@
 // 기기 저장 없음. AI 없음. 기억할 것 글은 화면에 보이기만 하고 어디에도 넘기지 않는다(가족 기록이 AI 재료·공유로 새지 않는 서버 경계는 그대로).
 import {mountFamilyRemind} from './family-remind.js';
 import {openRowMenu, bindRowMenuInput} from './row-menu.js';
-import {waitInlineHtml} from './wait-state.js';
+import {waitInlineHtml, failHtml} from './wait-state.js';
 
 export const SHEET_ROWS = Object.freeze({remind: 'today_remind', missed: 'today_missed'});
 const NAMES = Object.freeze({remind: '기억할 것', missed: '못 한 것'});
@@ -52,26 +52,28 @@ export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, 
   const remindValue = () => {
     if (!remindKnown()) return null;
     const w = remind.state.work, f = remind.state.family;
-    return {count: w.count + f.count, first: w.first || f.first || ''};
+    return {count: w.count + f.count, first: w.first || f.first || '', failed: !!(w.failed || f.failed) && !(w.count + f.count)};
   };
 
+  const remindShown = v => (!v ? null : v.failed ? 'failed' : v.count);
   function setRow(id, value, {first = ''} = {}) {
     const d = rows[id], count = d.querySelector('[data-sheet-count]'), firstEl = d.querySelector('[data-sheet-first]');
-    const pending = value === null, none = value === 0;
+    const pending = value === null, none = value === 0, failed = value === 'failed';
     d.toggleAttribute('data-sheet-pending', pending); d.toggleAttribute('data-sheet-none', none);
     // 값을 모르는 동안은 공용 기다림 표시(wait-state.js '…', 폭은 CSS가 미리 잡음) — 값이 오면 그 칸 글자만 바뀐다.
-    if (pending) count.innerHTML = waitInlineHtml(); else count.textContent = none ? '없음' : String(value);
-    firstEl.textContent = pending || none ? '' : first;
+    // 못 읽은 줄은 '없음'이 아니라 공용 실패 줄(요청 4823). 기억할 것은 여기서 [다시], 못 한 것은 옆 할 일 칸의 [다시]가 함께 채운다.
+    if (pending) count.innerHTML = waitInlineHtml(); else if (failed) count.innerHTML = failHtml({retry: id === 'remind' ? 'data-sheet-retry' : ''}); else count.textContent = none ? '없음' : String(value);
+    firstEl.textContent = pending || none || failed ? '' : first;
     const sum = d.querySelector('summary');
-    if (pending) sum.removeAttribute('aria-label'); // 이름 + 공용 기다림 표시의 읽기 이름
+    if (pending || failed) sum.removeAttribute('aria-label'); // 이름 + 공용 기다림 표시의 읽기 이름
     else sum.setAttribute('aria-label', none ? `${NAMES[id]} 없음` : `${NAMES[id]} ${value} — ${first}`);
     // 없음·불러오는 중인 줄은 새로 펼치지 않는다(누르면 아무 일 없음). 이미 펼친 줄은 그대로(끝낸 할 일을 되돌리면 같은 자리에 다시 보임).
-    d.toggleAttribute('data-sheet-empty', pending || none);
+    d.toggleAttribute('data-sheet-empty', pending || none || failed);
   }
   function fillRemind() {
     if (!shownIds.includes('remind')) return;
     const v = remindValue();
-    setRow('remind', v ? v.count : null, {first: v?.first || ''});
+    setRow('remind', remindShown(v), {first: v?.first || ''});
   }
   // 한 번에 하나만 펼침(details name을 모르는 브라우저도 같게). 펼침은 이 접속 동안 메모리에만.
   for (const [id, d] of Object.entries(rows)) {
@@ -90,22 +92,30 @@ export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, 
     openRowMenu(summary, {key: `sheet:${id}`, label: NAMES[id], at, row: summary.closest('details'),
       items: [{id: 'off', label: '이 줄 끄기', icon: 'hide'}], run: () => onHide(offId)});
   };
+  el.addEventListener('click', event => {
+    if (!event.target.closest?.('[data-sheet-retry]')) return;
+    event.preventDefault(); // 줄을 펼치지 않는다
+    rows.remind.querySelector('[data-sheet-count]').innerHTML = waitInlineHtml();
+    refreshRemind();
+  });
   bindRowMenuInput(el, {item: '[data-sheet-menu]', open: openMenu});
 
   // 그리기: journal.js가 재료를 다 받은 뒤(또는 늦는 값의 기다림이 끝난 뒤) 부른다.
-  // today: 오늘을 보는가. missed: 기한 지난 할 일 줄 목록(null = 아직 모름). taskRow: 할 일 줄 부품(journal.js).
+  // today: 오늘을 보는가. missed: 기한 지난 할 일 줄 목록(null = 아직 모름, 'failed' = 못 읽음). taskRow: 할 일 줄 부품(journal.js).
   function paint({today = false, missed = null, taskRow = null} = {}) {
     const want = [];
     const decide = (id, value) => {
       if (!today || isOff(SHEET_ROWS[id])) return;
-      if (value === null || value > 0 || kept.has(id)) { kept.add(id); want.push(id); }
+      if (value === null || value > 0 || (value === 'failed' && id === 'remind') || kept.has(id)) { kept.add(id); want.push(id); }
     };
     const rv = remindValue();
-    decide('remind', rv ? rv.count : null);
-    decide('missed', missed ? missed.length : null);
-    if (want.includes('remind')) setRow('remind', rv ? rv.count : null, {first: rv?.first || ''});
+    const lost = missed === 'failed', missedCount = lost ? 'failed' : missed ? missed.length : null;
+    if (lost) missed = null;
+    decide('remind', remindShown(rv));
+    decide('missed', missedCount);
+    if (want.includes('remind')) setRow('remind', remindShown(rv), {first: rv?.first || ''});
     if (want.includes('missed')) {
-      setRow('missed', missed ? missed.length : null, {first: missed?.[0]?.text || ''});
+      setRow('missed', missedCount, {first: missed?.[0]?.text || ''});
       const body = rows.missed.querySelector('[data-sheet-body]');
       if (missed?.length && taskRow) {
         const ul = document.createElement('ul'); ul.className = 'journal-items';

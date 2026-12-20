@@ -1,4 +1,4 @@
-import {waitHtml, waitInlineHtml, emptyHtml, failHtml} from './wait-state.js';
+import {waitHtml, waitInlineHtml, emptyHtml, failHtml, barHtml} from './wait-state.js';
 import {HEAD_MARK_HTML} from './head-mark.mjs'; // S67-64 UI-윗줄한줄: 폰 윗줄 맨 앞 WORK ON 아이콘(공용 글자)
 // JOURNAL-일지 2단계(업무일지): the [일지] side of the schedule tab (?view=journal). This module is the only renderer of
 // #journalRoot: the week's day-number row (Monday to Sunday, ‹ › moves a week)
@@ -37,15 +37,15 @@ import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the 
 import {weekStart, viewWeekStart, weekDays, shiftWeek, todayKey, ownerScope, readWorkWeek, changeWorkDay, validateWorkLine, WORK_LINE_MAX,
   workLines, addLine, readWeekScheduleEvents, readDoneTasksWindow, readBasketUpdates, readOrgUpdates, readProjectUpdates,
   readWeekMeetings, readWeekDocuments, readWeekSharePages, readScheduleEvents, DONE_TASK_DAYS, WEEK_READ_CAP,
-  dayCard, DAY_SOURCES, dueDay, dayRangeNote, readWeekDrafts, requestDayDraft, readWeekCalls, readTaskMeetingNames, readUpcomingMilestones} from './journal-data.js';
-import {dueLabel} from './task-due.mjs';
+  dayCard, shownItems, freshOnly, savedWeekScheduleEvents, DAY_SOURCES, dueDay, dayRangeNote, readWeekDrafts, requestDayDraft, readWeekCalls, readTaskMeetingNames, readUpcomingMilestones} from './journal-data.js';
+import {dueLabel, shortDay} from './task-due.mjs';
 import {openGoogleEvent, openGoogleEventMenu, eventAttrs, bindLineHold} from './event-open.js';
 import {planMarkOf, planMarkEl, planMarkSuffix, REPORT_MARKS_CHANGED} from './report-plan-mark.js'; // BIZ-보고할일정 PR B: 그날 일정 줄 제목 앞 ✓(보고 씀)·□(보고할 일정)
 import {shouldAskDraft, draftFor, draftMaterial} from './journal-draft-model.mjs';
 import {createTaskInline, objectParticle} from './task-inline.js';
 import {applyCheckPop} from './check-motion.js';
 import {loadDocumentCategories} from './document-categories.js';
-import {formatSeoulTime, seoulParts, seoulDateKey} from './meeting-time.js';
+import {formatSeoulTime, seoulParts, seoulDateKey, seoulClock} from './meeting-time.js';
 import {offerUndoNotice} from './basket-record-delete.js';
 import {requestTagsHtml, normalizeRequests, noteRequests} from './update-requests.js';
 import {requestBasketNoteFrom, requestNoteDocFrom, requestTaskOpen, takeBasketReturn} from './basket-note-tasks.js';
@@ -436,6 +436,8 @@ function taskRow(item, {pending}) {
   li.append(more);
   return li;
 }
+// 마지막 확인: 오늘이면 시각만, 다른 날이면 날짜까지.
+const checkedText = at => { const day = seoulDateKey(new Date(at)); return `${day === todayKey() ? '' : `${shortDay(day)} `}${seoulClock(new Date(at))}`; };
 function partNotes(box, part) {
   if (part.capped) box.insertAdjacentHTML('beforeend', `<p class="journal-muted" data-journal-capped>이 주에 ${WEEK_READ_CAP}개가 넘어 앞의 ${WEEK_READ_CAP}개만 모였어요.</p>`);
   // MULTI-처음쓰는사람 ①: 구글 연결이 아직 없으면 고장 글 대신 "무엇을 하면 되는지 한 줄 + 버튼 하나"(일정 화면과 같은 연결 흐름).
@@ -447,7 +449,10 @@ function partNotes(box, part) {
   if (part.failed) {
     box.dataset.failed = '';
     // UI-전수디자인점검 F24: 공용 실패 한 줄(wait-state.js .wait-fail 모양 — 작은 빨간 글자 + 작은 [다시]), 조사는 이름 끝 받침으로.
-    box.insertAdjacentHTML('beforeend', `<p class="wait-fail journal-failed" data-journal-failed role="alert">${esc(part.label)}${part.items.length ? ' 일부를' : objectParticle(part.label)} 불러오지 못했어요. 한 줄은 그대로 쓸 수 있어요. <button type="button" class="wait-retry" data-journal-retry="${part.key}">다시</button></p>`);
+    // 요청 4823: 앞서 본 값(저장본)으로 그린 칸은 '새로 불러오지 못했어요 · 마지막 확인 …'. 빈 줄이어도 '없음'이라고 쓰지 않는다.
+    const name = esc(part.label), what = part.savedAt !== undefined ? `${name}${objectParticle(part.label)} 새로 불러오지 못했어요${part.savedAt ? ` · 마지막 확인 ${checkedText(part.savedAt)}` : ''}`
+      : `${name}${part.items.length || part.partial ? ' 일부를' : objectParticle(part.label)} 불러오지 못했어요. 한 줄은 그대로 쓸 수 있어요.`;
+    box.insertAdjacentHTML('beforeend', `<p class="wait-fail journal-failed" data-journal-failed role="alert">${what} <button type="button" class="wait-retry" data-journal-retry="${part.key}">다시</button></p>`);
   }
 }
 function partBox(part, {heading = 'h4'} = {}) {
@@ -476,7 +481,7 @@ function renderTasksNow(card) {
   const head = document.createElement('div'); head.className = 'journal-schedule-head';
   const waiting = part.loading;
   // HOME-기한지남펼침: 머리 숫자는 그날 할 일만 센다(기한 지난 것 수는 그 목록 자기 머리 줄에).
-  const count = waiting ? '' : String((part.todo || []).length);
+  const count = waiting || (part.failed && !part.todo?.length) ? '' : String((part.todo || []).length); // 못 읽었으면 '0'이라고 하지 않는다(요청 4823)
   head.innerHTML = `<span class="journal-head-name"><h4 class="journal-heading">${selected === todayKey() ? '오늘 할 일' : '할 일'}</h4><small class="journal-head-count" data-journal-todo-count>${count}</small></span><button type="button" class="journal-schedule-cal" data-journal-tasks-open aria-label="할 일 화면 열기">할 일 ›</button>`;
   box.append(head);
   if (waiting) box.insertAdjacentHTML('beforeend', waitHtml({rows:2}));
@@ -507,7 +512,7 @@ function eventRow(item) {
   const button = document.createElement('button');
   button.type = 'button'; button.className = 'journal-item-open journal-event-open'; button.dataset.journalOpen = keyFor(item.open);
   // BIZ-보고할일정 PR B: 규칙(report-plan-model.mjs)이 일정 원본의 제목·시작을 보므로 그 주에 읽어 둔 Google 일정에서 찾는다. 없으면 표시 없음.
-  const plan = planMarkOf((materials.events?.status === 'ok' ? materials.events.items : []).find(e => e.id === item.id && (e.calendarId || 'primary') === item.open?.calendarId));
+  const plan = planMarkOf((shownItems(materials, 'events') || []).find(e => e.id === item.id && (e.calendarId || 'primary') === item.open?.calendarId));
   button.setAttribute('aria-label', `${item.text}${planMarkSuffix(plan)} (일정 열기)`);
   const time = document.createElement('span'); time.className = 'journal-event-time'; time.textContent = item.time;
   const bar = document.createElement('span'); bar.className = 'journal-event-bar'; bar.setAttribute('aria-hidden', 'true');
@@ -534,7 +539,7 @@ function renderScheduleBody(card) {
   // 폰·PC에서는 display:contents라 묶음이 없는 것과 같은 모양(journal.css).
   const body = document.createElement('div'); body.className = 'journal-schedule-body';
   const head = document.createElement('div'); head.className = 'journal-schedule-head';
-  head.innerHTML = `<span class="journal-head-name"><h4 class="journal-heading">${selected === todayKey() ? '오늘 일정' : '그날 일정'}</h4><small class="journal-head-count" data-journal-events-count>${part.loading ? '' : part.items.length}</small></span><button type="button" class="journal-schedule-cal" data-journal-calendar aria-label="이 날 달력 보기">달력 ›</button>`;
+  head.innerHTML = `<span class="journal-head-name"><h4 class="journal-heading">${selected === todayKey() ? '오늘 일정' : '그날 일정'}</h4><small class="journal-head-count" data-journal-events-count>${part.loading || (part.failed && !part.items.length) ? '' : part.items.length}</small></span><button type="button" class="journal-schedule-cal" data-journal-calendar aria-label="이 날 달력 보기">달력 ›</button>`;
   body.append(head);
   // HOME-오늘한장: '오늘 한 장'(sheet.el, 습관 줄이 들어 있다)은 떼었다 붙이지 않는다 — 떼면 넘친 습관 칩 줄의 옆 밀림이 0으로 돌아가
   // 열린 습관 입력 칸이 누른 이름에서 떨어진다(1280 끝 칩). 그 앞 내용만 새로 그린다.
@@ -543,17 +548,24 @@ function renderScheduleBody(card) {
   bindScheduleMenu(host);
   // HOME-오늘한장 TODAY-1(설계 3-4): 오늘을 볼 때 이 칸은 일정·할 일·기억할 것 값이 다 온 뒤 한 번 그린다(줄 수가 그 뒤에 바뀌지 않게).
   // 기억할 것만 1.5초 넘게 늦으면 그 줄을 '…'로 그리고 값만 나중에 채운다(home-today-sheet.js). 그 전까지는 칸 전체가 기다림 모양 하나.
-  const today = selected === todayKey(), tasksWait = today && card.tasks.loading;
-  const remindWait = today && !part.loading && !tasksWait && !sheet.remindReady() && !remindLate;
-  if (remindWait && !remindTimer) remindTimer = setTimeout(() => { remindTimer = 0; remindLate = true; if ($('[data-journal-schedule] [data-journal-sheet-wait]')) renderSchedule(currentCard()); }, 1500);
-  if (part.loading || tasksWait || remindWait) { sheet.el.remove(); body.insertAdjacentHTML('beforeend', waitHtml({rows:2})); body.lastElementChild?.setAttribute('data-journal-sheet-wait', ''); return; }
+  // 요청 4823: 할 일이 늦어도(멈춰도) 같은 규칙이다 — 전에는 할 일 답이 올 때까지 다 받은 일정까지 가려져 칸이 비어 보였다.
+  // 저장본으로 먼저 그릴 때는 일정 줄은 바로 보이고, '오늘 한 장' 줄들 자리만 기다린다.
+  const today = selected === todayKey();
+  const sheetWait = today && !remindLate && (card.tasks.loading || !sheet.remindReady());
+  if (!part.loading && sheetWait && !remindTimer) remindTimer = setTimeout(() => { remindTimer = 0; remindLate = true; if ($('[data-journal-schedule] [data-journal-sheet-wait]')) renderSchedule(currentCard()); }, 1500);
+  const waitSheet = () => { sheet.el.remove(); body.insertAdjacentHTML('beforeend', waitHtml({rows:2})); body.lastElementChild?.setAttribute('data-journal-sheet-wait', ''); };
+  if (part.loading || (sheetWait && part.savedAt === undefined)) { waitSheet(); return; }
+  if (part.refreshing) body.insertAdjacentHTML('beforeend', barHtml()); // 새로 읽는 중(글자 없이 맨 위 가는 줄)
   if (part.items.length) { const ul = document.createElement('ul'); ul.className = 'journal-events'; ul.append(...part.items.map(eventRow)); body.append(ul); }
   else if (!part.failed) body.insertAdjacentHTML('beforeend', emptyHtml('없음', {attrs: 'data-journal-events-empty'}));
   partNotes(body, part);
   // S49-12: 앞으로 다가오는 큰 일(D-n)은 그날 일정이 아니므로 일정 목록·'없음' 아래에 '다가오는 일' 작은 이름표와 따로 둔다.
   const dday = ddayLine();
   if (dday) host.insertBefore(dday, sheet.el.parentNode === host ? sheet.el : null);
-  const sheetEl = sheet.paint({today, missed:today && !card.tasks.failed ? (card.tasks.overdue || []) : today ? [] : null, taskRow});
+  if (sheetWait) { waitSheet(); return; }
+  // 못 한 것: 읽는 중이면 모름(null → '…'), 못 읽었고 앞서 본 값도 없으면 'failed'(없음이라고 쓰지 않는다).
+  const missed = !today || card.tasks.loading ? null : card.tasks.failed && card.tasks.savedAt === undefined ? 'failed' : card.tasks.overdue || [];
+  const sheetEl = sheet.paint({today, missed, taskRow});
   if (host.lastElementChild !== sheetEl) host.append(sheetEl);
 }
 // HOME-업무일지홈: 옛 홈 '주요 일정' D-day 칩(사업영역 주요 일정, 오늘부터 3개)은 오늘을 볼 때 그날 일정 칸 맨 위 한 줄. 3일 안은 진한 테두리.
@@ -1205,7 +1217,7 @@ async function maybeDraft() {
   if (refreshing.has('lines') || DRAFT_SOURCES.some(waiting)) return;
   if (!shouldAskDraft({day, today:day, hour:seoulParts(new Date()).hour, hasLine:hasDayLine(day), drafts:read.items, asked:draftAsked.has(key)})) return;
   draftAsked.add(key);
-  const card = dayCard(materials, day, {kinds, tree:materials.catalog?.status === 'ok' ? materials.catalog.items : null});
+  const card = dayCard(freshOnly(materials), day, {kinds, tree:materials.catalog?.status === 'ok' ? materials.catalog.items : null}); // 방금 읽은 것만 재료로 쓴다
   let text = '';
   try { text = await requestDayDraft(day, draftMaterial(card), rt); } catch { text = ''; }
   if (!text || ownerScope(rt) !== key.slice(0, key.lastIndexOf(':')) || materials.journalDrafts !== read) return;
@@ -1274,14 +1286,17 @@ function loadGroup(key, run = SHARED_KEYS.has(key) ? sharedEpoch : epoch, scope 
   return trackRead(loadGroupNow(key, run, scope, quiet));
 }
 async function loadGroupNow(key, run, scope, quiet) {
-  if (!quiet) { materials[key] = {status:'loading'}; renderDayFor(key); queueWeekly(); }
+  // 요청 4823: 먼저 보일 값(saved) — 앞서 못 읽어 남겨 둔 값, 없으면 일정만 이 기기의 일정 저장본(일정 화면이 쓰는 것, 주인별).
+  if (!quiet) { const saved = materials[key]?.saved || (key === 'events' ? savedWeekScheduleEvents(start, rt) : null); materials[key] = {status:'loading', ...(saved ? {saved} : {})}; renderDayFor(key); queueWeekly(); }
   let read;
-  try { read = {status:'ok', items:await readers[key]()}; } catch {
+  try { read = {status:'ok', items:await readers[key](), at:Date.now()}; } catch (error) {
     // MULTI-처음쓰는사람 ①: 그날 일정·할 일 읽기가 실패하면 구글 연결이 없는 것인지 서버에 한 번 묻는다(google-link.js).
-    const link = key === 'events' || key === 'tasks' ? await googleLinkState(key, rt) : '';
+    const link = key === 'events' || key === 'tasks' ? await googleLinkState(key, rt, error) : '';
     read = link ? {status:'failed', link} : {status:'failed'};
   }
   if (!liveRun(key, run, scope)) return;
+  // 다시 읽기가 실패해도 보던 값은 지우지 않는다(실패 줄 + 마지막 확인 시각). 구글 연결이 없어진 것이면 옛 값을 보이지 않는다.
+  if (read.status === 'failed' && !read.link) { const shown = materials[key], saved = shown?.status === 'ok' ? {items:shown.items, at:shown.at || 0} : shown?.saved; if (saved) read.saved = saved; }
   materials[key] = read; refreshing.delete(key);
   renderDayFor(key); queueWeekly(); markRefreshing();
   if (key === 'tasks' && materials.tasks?.status === 'ok') void loadTaskMeetings(run, scope);
@@ -1599,8 +1614,11 @@ async function openOriginal(target, trigger) {
   }
 }
 // ── JOURNAL-할일바로처리: change one task from its line (task-inline.js does the change; this screen draws it) ──
-const taskById = id => materials.tasks?.status === 'ok' ? materials.tasks.items.find(t => t.id === id) : null;
-const patchTask = (id, patch) => { if (materials.tasks?.status === 'ok') materials.tasks = {status:'ok', items:materials.tasks.items.map(t => t.id === id ? (typeof patch === 'function' ? patch(t) : {...t, ...patch}) : t)}; };
+const shownTasks = () => shownItems(materials, 'tasks');
+// 보이는 할 일 값을 바꾼다. 다시 읽기에 실패해 앞서 본 값(saved)을 보이는 중이면 그 값을(실패 줄은 그대로) — 요청 4823.
+const putTasks = items => { const read = materials.tasks; materials.tasks = read?.status !== 'ok' && read?.saved ? {...read, saved:{...read.saved, items}} : {status:'ok', items, at:read?.at || Date.now()}; };
+const taskById = id => shownTasks()?.find(t => t.id === id) || null;
+const patchTask = (id, patch) => { const items = shownTasks(); if (items) putTasks(items.map(t => t.id === id ? (typeof patch === 'function' ? patch(t) : {...t, ...patch}) : t)); };
 const redraw = () => { renderDay(); renderWeekly_(); };
 const groupOf = id => taskById(id)?.status === 'completed' ? 'done' : 'todo';
 // After a line was changed or removed the focus would be lost with the redrawn row: it goes to the row's new place, else the heading.
@@ -1623,11 +1641,11 @@ const taskLine = createTaskInline({menuId:'journalTaskMenu', historyKey:'kptuJou
     redraw(); if (done !== null) focusAfter(id, done ? 'done' : 'todo');
   },
   saved:(id, task) => { patchTask(id, {...task}); redraw(); focusAfter(id, 'todo'); },
-  removed:(id, task) => { materials.tasks = {status:'ok', items:materials.tasks.items.filter(t => t.id !== id)}; redraw(); focusAfter('', task.status === 'completed' ? 'done' : 'todo'); },
+  removed:(id, task) => { putTasks((shownTasks() || []).filter(t => t.id !== id)); redraw(); focusAfter('', task.status === 'completed' ? 'done' : 'todo'); },
   // 요청 3885: 기한 바꾸기·지우기는 줄이 먼저 바뀐다 — 서버가 거절하면 줄을 원래 모양으로 돌려놓는다.
   restored:(id, task) => {
-    const items = materials.tasks?.items || [];
-    materials.tasks = {status:'ok', items:items.some(t => t.id === id) ? items.map(t => t.id === id ? {...t, ...task} : t) : [...items, task]};
+    const items = shownTasks() || [];
+    putTasks(items.some(t => t.id === id) ? items.map(t => t.id === id ? {...t, ...task} : t) : [...items, task]);
     redraw(); focusAfter(id, groupOf(id));
   },
   reopenedText:task => dueDay(task) ? '다시 할 일로 돌려놨어요.' : '다시 할 일로 돌려놨어요. 기한이 없어 이 화면에는 안 보여요.'});
@@ -1639,7 +1657,7 @@ async function refreshTasks() {
   try {
     const items = await readers.tasks();
     if (!current(run, scope) || seq !== refreshSeq) return;
-    materials.tasks = {status:'ok', items}; redraw();
+    materials.tasks = {status:'ok', items, at:Date.now()}; redraw();
   } catch { /* keep what is shown */ }
 }
 window.addEventListener('kptu:google-tasks-changed', () => { if (!selfBusy && window.KPTURouter?.current === 'home') void refreshTasks(); });
