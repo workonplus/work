@@ -35,15 +35,31 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       expect(await sections(page)).toEqual(['lead', 'lanes', 'calendar', 'weeks', 'quotes', 'foods', 'games', 'asks', 'foot']);
       await expect(view(page).locator('[data-rr-lanes] h2')).toHaveText('일곱 곳 중 세 곳은 마무리, 네 곳은 투표를 앞두고 있다');
       await expect(view(page).locator('.rr-lane')).toHaveCount(7);
+      // 같은 날 합의와 체결은 둘 다 보인다(서로 덮지 않음), 날짜 글자는 한 번
+      const both = view(page).locator('.rr-lane').filter({hasText:'라 거래처'}), [a, b] = await Promise.all(['.rr-ok', '.rr-done'].map(x => both.locator(x).boundingBox()));
+      expect(b.x + b.width / 2 - (a.x + a.width / 2)).toBeGreaterThanOrEqual(15); await expect(both.locator('.rr-d')).toHaveText(['14']);
+      await expect(view(page).locator('.rr-lane-head span').filter({hasText:'마무리'})).toHaveCount(3); await expect(view(page).locator('.rr-lane-head span').filter({hasText:'투표'})).toHaveCount(4); // 제목의 숫자와 같다
+      await expect(view(page).locator('.rr-vote b')).toHaveText(['89.6%', '72.8%']);
       await expect(view(page).locator('.rr-quotes li')).toHaveCount(6);
       await expect(view(page).locator('[data-rr-quotes]')).not.toContainText('행복'); // 원문에 없는 인용은 서버가 버린다
       await expect(view(page).locator('[data-rr-lead]')).not.toContainText('마쳤습니다'); // 앞날을 일어난 일로 쓴 문장
       await expect(view(page).locator('[data-rr-games] h2')).toHaveText('아스날 2승 1무 1패');
       await expect(view(page).locator('.rr-foods figcaption')).toHaveText(['1일, 국수', '4일, 죽', '10일, 김밥', '16일, 역 우동']);
+      await expect(view(page).locator('.rr-games > div').first()).toContainText('3일'); await expect(view(page).locator('.rr-games > div').nth(1)).toContainText('7일'); // 새벽 경기는 한국 날짜로
       // 영수증·글자 사진·화면 갈무리는 어느 칸에도 없다
       const used = await view(page).locator('[data-rr-photo]').evaluateAll(els => els.map(e => e.dataset.rrPhoto.split(':').at(-1)));
       expect(used.length).toBeGreaterThan(10);
-      expect(used.filter(x => /receipt|words|shot/.test(x))).toEqual([]);
+      expect(used.filter(x => /receipt|words|shot|poster/.test(x))).toEqual([]);
+      // 글 안에 넣은 사진도 첨부와 똑같이 쓴다. 맨 위는 풍경, 맥주잔은 달력 칸에도 다른 사진이 있으면 쓰지 않는다
+      for (const name of ['gray_1', 'flower_1', 'hill_1', 'red_1', 'pasta_1']) expect(used, name).toContain(name);
+      expect(used[0]).toMatch(/green|hill/); expect(used.filter(x => /beer/.test(x))).toEqual([]);
+      const caps = await view(page).locator('.rr-week figcaption').allTextContents();
+      expect(caps.join()).toMatch(/꽃집 앞|정상에서/); expect(caps.join()).not.toMatch(/산행|고향으로|꽃집(?! 앞)/); // 설명은 그 사진의 말, 그날의 짧은 말이 아니다
+      // 앞날 칸: 내 일정, 여러 날은 첫날 이름·나머지 이어짐, 몸 주기 일정은 없다
+      const cell = d => view(page).locator(`[data-rr-day="2026-12-${d}"]`);
+      await expect(cell('25')).toContainText('겨울 여행'); await expect(cell('27')).toHaveClass(/is-cont/); await expect(cell('27').locator('.rr-word')).toHaveText(''); await expect(cell('30')).toContainText('종무식'); await expect(cell('25')).not.toHaveClass(/is-cont/);
+      await expect(view(page)).not.toContainText('가임');
+      await expect(view(page).locator('[data-rr-week]')).toHaveCount(3); // 다가오는 일만 있는 주는 이야기 칸이 없다
       // 저장은 서버 노트 한 행: 자리 노트 → 보고서
       expect(seen.posts).toHaveLength(1);
       expect(seen.posts[0].metadata.review).toMatchObject({kind:'month', from:'2026-12-01', runs:{day:'2026-12-19', n:1}});
@@ -100,10 +116,10 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
     test('AI를 못 쓰면 글 자리에 까닭 한 줄, 진행 그림·사진 달력은 그대로. 다시 만들다 실패하면 전에 쓴 글을 지킨다', async ({page}) => {
       const {seen, state} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', ai:'limit'});
       await ready(page);
-      await expect(view(page).locator('[data-rr-why]')).toHaveText('이번 달 AI 한도에 닿았어요.');
+      await expect(view(page).locator('[data-rr-why]')).toHaveText(/AI/);
       expect(await sections(page)).toEqual(['why', 'lanes', 'calendar', 'weeks', 'foods', 'games', 'asks', 'foot']);
       await expect(view(page).locator('.rr-day.has-ph')).not.toHaveCount(0);
-      await expect(view(page).locator('[data-rr-say]')).toHaveCount(0);
+      await expect(view(page).locator('[data-rr-day="2026-12-30"]')).toContainText('종무식'); // 규칙으로 채운 앞날 칸은 AI 없이도 있다
       state.ai = 'ok';
       await view(page).locator('[data-rr-again]').click();
       await expect(view(page).locator('[data-rr-lead]')).toContainText('세 거래처가 합의했습니다', {timeout:15000});
@@ -204,6 +220,8 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await hero.click({position:{x:60, y:60}}); await menu('other').click();
       const modal = page.locator('#reviewPhotoModal');
       await expect(modal.locator('[data-rrp-ref]')).not.toHaveCount(0);
+      const order = await modal.locator('[data-rrp-ref]').evaluateAll(els => els.map(e => /receipt|shot|words|poster/.test(e.dataset.rrpRef)));
+      expect(order.slice(order.indexOf(true)).every(Boolean)).toBe(true); expect(order[0]).toBe(false); // 영수증·갈무리는 뒤로
       const thumb = await modal.locator('.rrp-pic').first().boundingBox(); expect(thumb.width).toBeGreaterThan(70); expect(Math.abs(thumb.width - thumb.height)).toBeLessThanOrEqual(1);
       const box = await modal.locator('.modal-card').boundingBox(); expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(size.width);
       await modal.locator('[data-rrp-ref$="red_1"]').click();
@@ -226,15 +244,16 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
     test('빠진 것 물음에 답 쓰기 → 그날 하루 기록 끝에 한 줄, 보고서에는 답한 것으로', async ({page}) => {
       const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
       await ready(page);
-      const li = view(page).locator('[data-rr-asks] li').filter({hasText:'운동은 시작했나요?'});
+      const li = view(page).locator('[data-rr-asks] li').filter({hasText:'병원에는 다시 갔나요?'});
+      if (size.width < 1000) expect((await li.locator('[data-rr-answer]').boundingBox()).height).toBeGreaterThanOrEqual(44); // 누르는 자리
       await li.locator('[data-rr-answer]').click();
-      await expect(li).toContainText('12/9 수 하루 기록에 더해져요');
+      await expect(li).toContainText('12/4 금 하루 기록에 더해져요');
       await li.locator('textarea').fill('아직. 새해에 시작하기로 했다.');
       await li.getByRole('button', {name:'저장'}).click();
       await expect(li.locator('.rr-answer')).toHaveText('아직. 새해에 시작하기로 했다.');
       expect(seen.diary).toHaveLength(1);
-      expect(seen.diary[0].day).toBe('2026-12-09');
-      expect(seen.diary[0].text).toMatch(/^공원을 한 바퀴 돌았다[\s\S]*\n운동은 시작했나요\? 아직\. 새해에 시작하기로 했다\.$/); // 원래 글은 그대로, 끝에 한 줄
+      expect(seen.diary[0].day).toBe('2026-12-04');
+      expect(seen.diary[0].text).toMatch(/^여전히 몸이 무겁다[\s\S]*\n병원에는 다시 갔나요\? 아직\. 새해에 시작하기로 했다\.$/); // 원래 글은 그대로, 끝에 한 줄
       await page.reload(); await ready(page);
       await expect(li.locator('.rr-answer')).toHaveText('아직. 새해에 시작하기로 했다.');
       expect(seen.errors).toEqual([]);

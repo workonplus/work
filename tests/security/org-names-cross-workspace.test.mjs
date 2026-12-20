@@ -1,3 +1,4 @@
+import {finalPolicies} from './helpers/final-policies.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
@@ -81,13 +82,10 @@ test('조직 이름을 돌려주는 DEFINER 함수는 anon·PUBLIC에 실행 권
 });
 
 test('app_suborganizations 정책: 허용(permissive) 정책은 작업공간 주인 확인 하나뿐', () => {
-  const policies = new Map();
-  for (const [, sql] of migrations) {
-    for (const m of sql.matchAll(/create\s+policy\s+"?([\w-]+)"?\s+on\s+public\.app_suborganizations\b([^;]*);/gi)) policies.set(m[1], m[2]);
-    for (const m of sql.matchAll(/drop\s+policy\s+(?:if\s+exists\s+)?"?([\w-]+)"?\s+on\s+public\.app_suborganizations\b/gi)) policies.delete(m[1]);
-  }
-  const permissive = [...policies].filter(([, def]) => !/as\s+restrictive/i.test(def));
-  assert.deepEqual(permissive.map(([name]) => name), ['task12a_owner_all']);
-  assert.match(permissive[0][1], /to\s+authenticated/i);
-  assert.match(permissive[0][1], /private\.app_is_workspace_owner\s*\(\s*workspace_id\s*\)/i);
+  const permissive = [...finalPolicies().values()].filter(p => p.table === 'app_suborganizations' && p.kind === 'permissive');
+  assert.deepEqual(permissive.map(p => p.name), ['task12a_owner_all']);
+  assert.equal(permissive[0].roles, 'authenticated');
+  // 읽기(USING)는 2026-12-20부터 '질의마다 한 번 묻기'(내가 owner인 작업공간들), 쓰기(WITH CHECK)는 쓰는 줄마다 주인 확인.
+  assert.equal(permissive[0].using, 'workspace_id = any (array(select private.app_my_owner_workspaces()))');
+  assert.equal(permissive[0].check, 'private.app_is_workspace_owner(workspace_id)');
 });
