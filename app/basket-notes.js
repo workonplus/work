@@ -219,6 +219,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   let linkOpen = false, notes = [], links = [], selected = null, editing = false, fieldLoading = false, busy = false, epoch = 0, query = '', loaded = false, bigWriter = null, pendingOpen = null, pendingFolder = null;
   // BUG-뒤로가기: an openSet note is one router layer, so Back returns to the list at the same scroll.
   let layer = null, listScroll = 0;
+  // 요청 4855번: 수정 화면은 읽던 노트 위의 한 겹이다 — 뒤로가기·‹ 한 번 = 읽던 그 노트의 읽던 자리, 한 번 더 = 들어왔던 곳. 수정이 끝나는 길(dropField)이 겹을 돌려준다.
+  let editLayer = null;
   // NOTE-하위노트 뒤로가기: 상위 노트에서 하위 노트를 열면 겹(라우터 기록 한 칸)을 하나 더 쌓는다 — 뒤로가기·Esc는 맨 위 한 겹 = 상위 노트로, 상위 노트에서 한 번 더 하면 목록으로.
   // 겹 이름은 'basket-notesub-깊이'(같은 이름은 라우터가 한 겹으로 합친다). from = 그 겹을 열 때 보던 상위 노트 id.
   let subLayers = [];
@@ -2094,6 +2096,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     // NAV-PC앞뒤통일: › (or the browser's forward) over this note's entry opens the same note again (reopen).
     const reopenId = selected?.id;
     if (!from) layer ||= window.KPTURouter?.layer?.open('basket-notedoc', {close: () => !busy && close({fromBack:true}), reopen: () => open(reopenId)}) || null;
+    // 수정 중 새로고침하면 노트는 읽기로 열린다 — 기록에 남은 수정 칸을 이어받아 바로 돌려준다(뒤로가기 한 번이 헛돌지 않게).
+    if (!from && !editing && !editLayer) void window.KPTURouter?.layer?.open('basket-noteedit', {adoptOnly:true, close: () => true})?.close();
     // NAV-새로고침제자리: the open note is written on its own entry (?doc=), so a reload reopens it; close drops it first.
     if (layer && selected) window.KPTURouter?.setPlace?.('basket', {doc:selected.id});
     memoPanel.close(); ++epoch; dropField(); editing = false; editFrom = rest = null; linkOpen = false; placeDetail(); onOpenChange(true);
@@ -2247,7 +2251,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     closeMenu(); const id = selected.id; ++epoch; ++shown; selected = null; editing = false; manual.reset();
     detail.replaceChildren(); placeDetail(); sendWhere(null); onOpenChange(false); renderList();
     if (!fromBack) window.KPTURouter?.setPlace?.('basket', {doc:null});
-    endQuoteTrip(); releaseSubLayers(); const openedLayer = layer; layer = null; if (!fromBack) openedLayer?.close();
+    endQuoteTrip(); releaseSubLayers(); const openedLayer = layer; layer = null; pageOwnsScroll(false); if (!fromBack) openedLayer?.close();
     if (window.KPTURouter?.current === 'basket' && !wasSplit) window.scrollTo({top:listScroll, behavior:'instant'}); // 두 칸이면 나무는 그 자리 그대로
     if (focus) ((id ? host.querySelector(`[data-note-row="${CSS.escape(id)}"]`) : null))?.focus({preventScroll:true});
     if (missedRead && !busy) void refresh(); // STAB131: 노트를 보는 사이 못 쓴 목록 읽기
@@ -2259,7 +2263,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   async function startEdit({keep = false} = {}) {
     if (!selected || editing || busy) return;
     if (waitLine.going(selected.id)) { report('사진을 올리는 중이에요. 다 올라간 뒤에 수정할 수 있어요.'); return; }
-    endQuoteTrip(); editFrom = {spot:keep ? readSpot() : null, y:window.scrollY}; rest = null; editing = true; fieldLoading = true; bodyCursor = false; const f = fields(), id = selected.id, run = epoch; f.title.value = selected.title || ''; say('');
+    endQuoteTrip(); editFrom = {spot:keep ? readSpot() : null, y:window.scrollY}; rest = null; editing = true; pushEditLayer(selected.id); fieldLoading = true; bodyCursor = false; const f = fields(), id = selected.id, run = epoch; f.title.value = selected.title || ''; say('');
     fieldBase = selected.updated_at; fieldText = textOf(selected); photoTouched = false; editTagList = tagsOfNote(selected);
     paintMode(); if (!editFrom.spot) { fitHeight(f.title); f.title.focus(); } // UI-줄입력늘어나기: 긴 제목도 열자마자 전체가 보이게
     const host = detail.querySelector('[data-note-body-field]');
@@ -2287,7 +2291,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (selected?.id !== id || !editing || !field) return;
     field.addRecordLine?.();
   }
-  const dropField = () => { field?.destroy(); field = null; fieldLoading = false; fieldBase = null; fieldText = null; photoTouched = false; editTagList = null; subsBase = null; };
+  const dropField = () => { const l = editLayer; editLayer = null; if (l) releaseAfterWindow(l); field?.destroy(); field = null; fieldLoading = false; fieldBase = null; fieldText = null; photoTouched = false; editTagList = null; subsBase = null; };
   // NOTE-노션편집 ①(나): '블록 편집'(손잡이 ⋮⋮) 켜기·끄기. 이 노트에서 고른 값(metadata.block_edit)이 먼저, 없으면 내 기본값(view_prefs.note_blocks), 없으면 끔(글쓰기).
   // [블록]을 누르면 이 노트 값과 내 기본값을 함께 기억한다(서버 저장, 기기 저장 없음). 노트 값 쓰기는 고치기가 아니라 updated_at·저장 판은 그대로다.
   const blocksFor = id => ({
@@ -2298,6 +2302,29 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       setNoteBlockEdit(note, on, rt).then(saved => { if (saved?.metadata) applySaved(id, saved); }).catch(() => say('블록 모드 선택을 이 노트에 기억하지 못했어요. 다음에 열면 기본값으로 열려요.'));
     },
   });
+  // 수정 겹: 뒤로가기(브라우저·폰 앱)는 이 겹만 닫고 읽던 그 노트로(저장하지 않은 글·연결 입력이 있으면 목록으로 갈 때와 같은 물음). 앞으로가기는 같은 노트를 다시 수정으로 연다.
+  // 수정 겹 돌려주기: 큰 창처럼 자기 기록 칸(kptuOverlay)을 쓰는 창이 맨 위에 있으면 그 창의 뒤로가기가 먼저 도착한 뒤에 돌려준다(두 칸을 한꺼번에 되돌려 목록까지 가지 않게).
+  function releaseAfterWindow(l) {
+    if (!history.state?.kptuOverlay) { l.close(); return; }
+    window.addEventListener('popstate', () => queueMicrotask(() => l.close()), {once:true});
+  }
+  const pageOwnsScroll = on => { try { history.scrollRestoration = on ? 'manual' : 'auto'; } catch { /* 지원하지 않는 브라우저 */ } };
+  function pushEditLayer(id) {
+    if (editLayer) return;
+    if (window.KPTURouter?.layer) pageOwnsScroll(true); // 겹을 쌓기 전에 — 이 기록 칸(읽던 노트)이 직접 맡는다
+    editLayer = window.KPTURouter?.layer?.open('basket-noteedit', {
+      close: ({ask} = {}) => {
+        if (busy) return false;
+        const text = textDirty() ? '수정하던 내용을 저장하지 않고 읽기 화면으로 돌아갈까요?' : manual.hasDraft() ? '작성 중인 연결 입력을 삭제하고 읽기 화면으로 돌아갈까요?' : '';
+        if (text && !(ask ? ask(text) : confirmLeave(text))) return false;
+        if (selected?.id === id && editing) { manual.reset(); void finishEdit({force:true}); }
+        return true;
+      },
+      reopen: () => { if (selected?.id === id && !editing) void startEdit({keep:true}); },
+    }) || null;
+    // 읽던 자리는 이 화면이 직접 되돌린다(goRest). 브라우저가 묻는 겹을 오가며 저장해 둔 엉뚱한 자리로 되돌리지 않게, 이 노트 칸은 노트를 닫을 때까지 직접 맡는다.
+    if (!editLayer) pageOwnsScroll(false);
+  }
   async function finishEdit({force = false, anchor = null, saved = false} = {}) {
     if (!selected || !editing) return;
     if (!force && textDirty()) {
@@ -3943,7 +3970,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     else if (b.hasAttribute('data-note-telegram')) void telegram(selected, b);
     else if (b.hasAttribute('data-note-memo')) memoPanel.open(b);
     else if (b.hasAttribute('data-note-add-record')) void addRecord();
-    else if (b.hasAttribute('data-note-back')) void askClose(b); // UI-화면정리 C: 폰 노트 읽기·수정의 '‹ 노트'(정리함 상세의 '‹ 정리함'과 같은 모양)
+    else if (b.hasAttribute('data-note-back')) void (editing ? finishEdit({anchor:b}) : askClose(b)); // UI-화면정리 C: 폰 노트 읽기·수정의 '‹ 노트'(정리함 상세의 '‹ 정리함'과 같은 모양)
     else if (b.hasAttribute('data-note-reload')) void reload();
     else if (b.hasAttribute('data-tag-add')) (editing ? editPick : readPick)?.toggle();
     else if (b.hasAttribute('data-tag-rename')) void askRenameTag(b.dataset.tagRename, b);
@@ -4133,7 +4160,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     reload() { if (loaded && !selected && !busy) void refresh(); },
     show({openId = null, folder = null} = {}) { takeViewAsk(); if (!loaded) paintViewSwitch(); /* 처음 여는 그림부터 그 보기의 전환 줄([밑줄|메모] 등)·막대 칸으로 — 목록을 다 읽을 때까지 [폴더|목록|태그]를 보였다 바꾸지 않는다 */ void preloadMarkdown(); pendingOpen = openId; pendingFolder = folder || null; if (!folder && at) window.KPTURouter?.setPlace?.('basket', {folder:at}); if (!selected) void refresh(); },
     close,
-    reset() { pendingFolder = null; closeMenu(); closePropsEditor(); boards.reset(); boardLinks.reset(); board?.closeMenu(); newsMarks.reset(); if (folderSheetOpen()) closeFolderSheet(); addPick = null; endSelect(); at = null; openSet = new Set(); paneOpen = new Set(); moreSet = new Set(); recentAll = false; treeScroll = null; { const l = folderLayer; folderLayer = null; l?.close(); } folders = []; foldersReady = false; folderSay(''); endQuoteTrip(); releaseSubLayers(); const openedLayer = layer; layer = null; openedLayer?.close(); ++epoch; bigWriter?.close({silent:true}); bigWriter = null; dropField(); selected = null; sendWhere(null); editing = false; busy = false; manual.reset(); noteComments.reset(); resetMemos(); tagSel = []; tagTouched = false; readPick = null; editPick = null; memoGroup = ''; hlGroup = ''; calMonth = monthNow(); calDay = ''; notes = []; links = []; loaded = false; query = ''; noteTrash.reset(); detail.replaceChildren(); placeDetail(); findText = ''; refreshScreenFind(); host.querySelector('[data-note-rows]').replaceChildren(); status.textContent = ''; onOpenChange(false); },
+    reset() { pendingFolder = null; closeMenu(); closePropsEditor(); boards.reset(); boardLinks.reset(); board?.closeMenu(); newsMarks.reset(); if (folderSheetOpen()) closeFolderSheet(); addPick = null; endSelect(); at = null; openSet = new Set(); paneOpen = new Set(); moreSet = new Set(); recentAll = false; treeScroll = null; { const l = folderLayer; folderLayer = null; l?.close(); } folders = []; foldersReady = false; folderSay(''); endQuoteTrip(); releaseSubLayers(); const openedLayer = layer; layer = null; pageOwnsScroll(false); openedLayer?.close(); ++epoch; bigWriter?.close({silent:true}); bigWriter = null; dropField(); selected = null; sendWhere(null); editing = false; busy = false; manual.reset(); noteComments.reset(); resetMemos(); tagSel = []; tagTouched = false; readPick = null; editPick = null; memoGroup = ''; hlGroup = ''; calMonth = monthNow(); calDay = ''; notes = []; links = []; loaded = false; query = ''; noteTrash.reset(); detail.replaceChildren(); placeDetail(); findText = ''; refreshScreenFind(); host.querySelector('[data-note-rows]').replaceChildren(); status.textContent = ''; onOpenChange(false); },
     isBusy: () => busy,
     isUploading: () => fileQueue.any(), // 뒤에서 노트 첨부를 올리는 중(최신화 전에 막는 데 쓴다)
     hasDraft: () => textDirty() || (!!selected && (manual.hasDraft() || noteComments.hasDraft())),
