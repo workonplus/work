@@ -148,3 +148,5 @@ export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, 
   return sheet;
 }
 window.addEventListener('kptu:view-changed', () => { if (document.querySelector('#photoPlantSheet')) void closeBottomSheet({focus: false}); });
+// 식물 화면의 '이 식물 같은 사진'에서 넣거나 되돌리면 정보 칸 '식물' 줄도 다음에 다시 읽는다(PLANTFIND ②).
+window.addEventListener('kptu:plant-photos', e => { if (e.detail?.reread) { index = null; reading = null; } });

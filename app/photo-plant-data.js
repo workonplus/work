@@ -88,3 +88,10 @@ export async function undoPut(noteId, {added, records}, {rt = window.KPTURuntime
   if (made && note && !notePhotoFiles(note).length) await rt.api(noteDeletePath(noteId, rt.context.read()?.workspace?.id), {method: 'DELETE', prefer: 'return=representation'});
   return note;
 }
+// PLANTFIND ②('이 식물 같은 사진' [맞아요]): 이미 붙인 사진에 원본 식별값만 적기 · 붙인 사본 빼기. marks = {<첨부 drive_file_id>: '<출처>:<열쇠>'}. unmark = 사본은 두고 표시만 지울 것까지.
+export const markPlantPhotos = (noteId, marks, rt = window.KPTURuntime) => editNote(noteId, n => ({metadata: withPlantPhotos(n.metadata, marks)}), rt);
+export async function takeOutPhotos(noteId, files, rt = window.KPTURuntime, unmark = files) {
+  await takeOut(noteId, files, rt);
+  const rest = unmark.filter(id => !files.includes(id));
+  if (rest.length) await editNote(noteId, n => ({metadata: withPlantPhotos(n.metadata, {}, rest)}), rt);
+}

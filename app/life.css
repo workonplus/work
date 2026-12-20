@@ -260,3 +260,30 @@
 .pp-item{ padding:var(--ds-gap-bar) 0; }
 .pp-pic{ display:grid; place-items:center; }
 .pp-locked{ margin:var(--ds-gap-bar) 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+
+/* 식물 상세 맨 아래 '이 식물 같은 사진 n장' 줄과 묻는 판(life-plant-asks.js, 요청 4187). 단추는 공용 .row-act, 사진 칸 모양은 안쪽 칸(.lp-ask-shot)이 맡는다. */
+[data-lp-ask]:not([hidden]){ display:flex; align-items:center; min-height:var(--ds-bar-touch); border-top:var(--ds-line-width) solid var(--ds-line); }
+#appView .lw button.lp-ask-open{ display:flex; align-items:center; justify-content:space-between; width:100%; padding:0; color:var(--kptu-ink); font-size:var(--ds-text-row); }
+#plantAskSheet{ width:min(calc(var(--ds-sheet-width) * 1.5),100%); }
+@media (min-width:1100px){ #plantAskSheet.bottom-sheet{ inset:auto 24px 24px auto; max-height:calc(100dvh - 48px); border-radius:var(--ds-radius-box); } }
+.lp-ask-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--ds-gap-pane) var(--ds-gap-bar); padding:var(--ds-gap-bar) 0; }
+@media (min-width:600px){ .lp-ask-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
+.lp-ask-grid[hidden],.lp-ask-big[hidden],.lp-ask-pair > figure[hidden]{ display:none; }
+.lp-ask-cell{ min-width:0; -webkit-touch-callout:none; user-select:none; }
+#appView #plantAskSheet button.lp-ask-pic{ display:block; width:100%; padding:0; }
+.lp-ask-shot{ position:relative; display:block; width:100%; aspect-ratio:1/1; border-radius:var(--ds-radius-control); overflow:hidden; background:var(--kptu-surface-subtle); }
+.lp-ask-shot .diary-photo{ position:absolute; inset:0; display:block; }
+.lp-ask-cell .lp-ask-pic[aria-pressed="true"] .lp-ask-shot::after{ content:''; position:absolute; inset:0; border:3px solid var(--kptu-primary); border-radius:inherit; background:color-mix(in srgb,var(--kptu-primary) 22%,transparent); } /* 그림이 칸을 덮으므로 고른 표시를 그림 위에 */
+#appView #plantAskSheet .lw-form-head > button.row-act{ color:var(--kptu-ink); font-size:var(--ds-text-button); }
+.lp-ask-day{ display:block; overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); white-space:nowrap; text-overflow:ellipsis; }
+.lp-ask-acts{ display:flex; justify-content:space-between; min-height:var(--ds-bar-touch); align-items:center; }
+#appView .lp-ask-acts button.row-act{ color:var(--kptu-ink); font-size:var(--ds-text-button); white-space:nowrap; }
+.is-picking .lp-ask-acts{ visibility:hidden; }
+.lp-ask-pair{ display:flex; gap:var(--ds-gap-bar); }
+.lp-ask-pair > figure{ flex:1 1 0; min-width:0; margin:0; }
+.lp-ask-pair .lp-ask-shot{ aspect-ratio:auto; height:min(56dvh,34em); border-radius:var(--ds-radius-box); }
+.lp-ask-shot img{ display:block; width:100%; height:100%; object-fit:cover; }
+.lp-ask-pair .lp-ask-shot img{ display:block; width:100%; height:100%; object-fit:contain; }
+.lp-ask-pair figcaption{ overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); text-align:center; white-space:nowrap; text-overflow:ellipsis; }
+.lp-ask-bar{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); }
+.lp-ask-bar .lp-ask-acts{ gap:var(--ds-gap-pane); }

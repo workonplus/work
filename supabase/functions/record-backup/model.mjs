@@ -20,6 +20,7 @@
 // 백업에 담지 않는 새 표와 까닭. 2026-12-19 뒤에 만드는 작업공간 표는 CATEGORIES나 여기에 적어야 한다(tests/record-backup-model.test.mjs) —
 // 새 기록 표(식물·습관·교섭 등)가 백업에서 빠진 채 몇 주가 지난 일을 막는다.
 export const NOT_BACKED = Object.freeze({
+  app_plant_asks: "'이 식물 같은 사진' 물음. 맞다고 한 사진은 식물 기록(app_note_timeline)에 있고, 물음은 다시 만들어 넣는다",
   app_photo_thumbs: '옷 그림의 작은 사본. 원본은 드라이브에 있고 다시 만들어진다',
 });
 export const KEEP_WEEKS = 4;            // 11/16 명진 확정: 최근 4주만 보관(오래된 날짜 폴더는 드라이브 휴지통으로)
