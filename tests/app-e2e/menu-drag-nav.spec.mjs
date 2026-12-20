@@ -154,7 +154,7 @@ test('PC 왼쪽 메뉴 끌기: 맨 아래 묶음으로 옮기고 다시 위 줄�
     const h=root.querySelector('.nav-btn[data-reorder-id="calendar"]'),sub=h.nextElementSibling;
     return {sub:sub?.classList.contains('nav-sub'),labels:[...sub.querySelectorAll('a')].map(a=>a.textContent.trim())};
   });
-  expect(unit.sub).toBe(true);expect(unit.labels).toEqual(['달력','할 일','하루 기록']);
+  expect(unit.sub).toBe(true);expect(unit.labels).toEqual(['달력','할 일','하루 기록','돌아보기']);
   // 홈 줄(맨 위)은 끌려 가지 않는다.
   const brand=nav(page).locator('.sidebar-brand'),bb=await brand.boundingBox(),before=JSON.stringify(prefs.value);
   await drag(page,brand,bb.x+bb.width/2,(await spot(true))[1]);

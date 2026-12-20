@@ -54,8 +54,8 @@
     <a class="nav-btn" data-basket-kind-nav="note" data-menu-id="note" data-nav-group="outside recs reading arsenal" href="./?view=basket&amp;pane=note">노트</a>
     <!-- MENU125b: [노트] 안 6칸(노트·보드·달력·밑줄·메모·읽을 거리·저장한 글) — 아래 하위 줄은 menu-model.mjs [노트] 칸의 rows(topbar-actions.js가 같은 목록으로 다시 맞춘다). -->
         <div class="nav-sub" role="group" aria-label="노트" data-nav-sub="note"><a class="nav-sub-btn" data-nav-key="note:v:basket::노트" data-read-bar-item="note" data-nav-views="basket" href="./?view=basket&amp;pane=note">노트</a><a class="nav-sub-btn" data-nav-key="board:v:basket:board:보드" data-read-bar-item="board" data-nav-views="basket" data-nav-tab="board" href="./?view=basket&amp;pane=note&amp;nv=board">보드</a><a class="nav-sub-btn" data-nav-key="calendar:v:basket:calendar:달력" data-read-bar-item="calendar" data-nav-views="basket" data-nav-tab="calendar" href="./?view=basket&amp;pane=note&amp;nv=calendar">달력</a><a class="nav-sub-btn" data-nav-key="marks:v:basket:marks:밑줄·메모" data-read-bar-item="marks" data-nav-views="basket" data-nav-tab="marks" href="./?view=basket&amp;pane=note&amp;nv=highlight">밑줄·메모</a><a class="nav-sub-btn" data-nav-key="feed:v:outside recs arsenal::읽을 거리" data-read-bar-item="feed" data-nav-views="outside recs arsenal" href="./?view=outside">읽을 거리</a><a class="nav-sub-btn" data-nav-key="saved:v:reading::저장한 글" data-read-bar-item="saved" data-nav-views="reading" href="./?view=reading">저장한 글</a></div>
-        <a class="nav-btn" data-view="calendar" data-nav-group="calendar tasks diary" href="./?view=calendar">일정</a>
-    <div class="nav-sub" role="group" aria-label="일정"><a class="nav-sub-btn" data-goto="calendar" href="./?view=calendar">달력</a><a class="nav-sub-btn" data-view="tasks" href="./?view=tasks">할 일</a><a class="nav-sub-btn" data-view="diary" href="./?view=diary">하루 기록</a></div>
+        <a class="nav-btn" data-view="calendar" data-nav-group="calendar tasks diary review" href="./?view=calendar">일정</a>
+    <div class="nav-sub" role="group" aria-label="일정"><a class="nav-sub-btn" data-goto="calendar" href="./?view=calendar">달력</a><a class="nav-sub-btn" data-view="tasks" href="./?view=tasks">할 일</a><a class="nav-sub-btn" data-view="diary" href="./?view=diary">하루 기록</a><a class="nav-sub-btn" data-view="review" href="./?view=review">돌아보기</a></div>
     <!-- NAV-파일·읽기합침: [파일] 아래 하위 줄 [업무 자료](옛 자료실, 라우터 library)·[드라이브](라우터 files) — FILETAB 순서 바꿈(요청, 업무 자료가 첫 줄) — V93-FT1 보강(2026-12-09 사용자 결정: 하위 이름 '파일'은 큰 메뉴와 같아 '드라이브'로).
          옛 [자료 요약](라우터 brief) 줄은 V93-FT1(2026-12-09 사용자 결정)로 없앴다. [읽기] 아래 [읽을 거리][저장한 글][아스날] — 운영자 기능 줄은
          서버 기능 목록에 없으면 topbar-actions.js가 목록에서 뺀다(첫 그리기 전). 통화·텔레그램 소식은 내 프로필(계정) 메뉴 안. -->
@@ -118,7 +118,7 @@
   </section>
 
   <section id="calendarView" class="view-panel hidden">
-    <div class="schedule-switch ds-seg" role="group" aria-label="일정 보기 전환"><button type="button" class="ds-seg-btn" data-view="calendar" aria-pressed="true">달력</button><button type="button" class="ds-seg-btn" data-view="tasks" aria-pressed="false">할 일</button><button type="button" class="ds-seg-btn" data-view="diary" aria-pressed="false">하루 기록</button></div>
+    <div class="schedule-switch ds-seg" role="group" aria-label="일정 보기 전환"><button type="button" class="ds-seg-btn" data-view="calendar" aria-pressed="true">달력</button><button type="button" class="ds-seg-btn" data-view="tasks" aria-pressed="false">할 일</button><button type="button" class="ds-seg-btn" data-view="diary" aria-pressed="false">하루 기록</button><button type="button" class="ds-seg-btn" data-view="review" aria-pressed="false">돌아보기</button></div>
     <div id="calendarCard" class="calendar-card">
       <div class="calendar-toolbar"><button id="prevMonthBtn" class="mini" type="button" aria-label="이전 달">‹</button><b id="monthTitle"></b><button id="nextMonthBtn" class="mini" type="button" aria-label="다음 달">›</button><button id="calendarTodayBtn" class="mini" type="button">오늘</button><span class="calendar-toolbar-divider" aria-hidden="true"></span><div class="calendar-view-switch ds-seg" role="group" aria-label="일정 보기"><button type="button" class="ds-seg-btn" data-calendar-view="list" aria-label="목록 보기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><button type="button" class="ds-seg-btn" data-calendar-view="week" aria-label="주간 보기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1.5 7h21v10h-21zM4.5 7v10M7.5 7v10M10.5 7v10M13.5 7v10M16.5 7v10M19.5 7v10"/></svg></button><button type="button" class="ds-seg-btn" data-calendar-view="month" aria-label="월간 보기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M4 15h16M9 10v11M15 10v11"/></svg></button></div><button id="newEventBtn" class="mini calendar-toolbar-add" type="button" aria-label="일정 등록"><span aria-hidden="true">+</span><span class="calendar-add-label" aria-hidden="true"> 일정 등록</span></button></div>
       <div id="calendarFreshness" class="data-freshness" role="status" aria-live="polite" hidden></div>
@@ -131,13 +131,13 @@
   </section>
 
   <section id="tasksView" class="view-panel hidden">
-    <div class="schedule-switch ds-seg" role="group" aria-label="일정 보기 전환"><button type="button" class="ds-seg-btn" data-view="calendar" aria-pressed="false">달력</button><button type="button" class="ds-seg-btn" data-view="tasks" aria-pressed="true">할 일</button><button type="button" class="ds-seg-btn" data-view="diary" aria-pressed="false">하루 기록</button></div>
+    <div class="schedule-switch ds-seg" role="group" aria-label="일정 보기 전환"><button type="button" class="ds-seg-btn" data-view="calendar" aria-pressed="false">달력</button><button type="button" class="ds-seg-btn" data-view="tasks" aria-pressed="true">할 일</button><button type="button" class="ds-seg-btn" data-view="diary" aria-pressed="false">하루 기록</button><button type="button" class="ds-seg-btn" data-view="review" aria-pressed="false">돌아보기</button></div>
     <div class="home-quick-placeholder" aria-hidden="true"></div>
     <div id="taskList" class="card-list"></div>
   </section>
 
   <section id="diaryView" class="view-panel hidden">
-    <div class="schedule-switch ds-seg" role="group" aria-label="일정 보기 전환"><button type="button" class="ds-seg-btn" data-view="calendar" aria-pressed="false">달력</button><button type="button" class="ds-seg-btn" data-view="tasks" aria-pressed="false">할 일</button><button type="button" class="ds-seg-btn" data-view="diary" aria-pressed="true">하루 기록</button></div>
+    <div class="schedule-switch ds-seg" role="group" aria-label="일정 보기 전환"><button type="button" class="ds-seg-btn" data-view="calendar" aria-pressed="false">달력</button><button type="button" class="ds-seg-btn" data-view="tasks" aria-pressed="false">할 일</button><button type="button" class="ds-seg-btn" data-view="diary" aria-pressed="true">하루 기록</button><button type="button" class="ds-seg-btn" data-view="review" aria-pressed="false">돌아보기</button></div>
     <div id="diaryRoot" class="diary"></div>
   </section>
 

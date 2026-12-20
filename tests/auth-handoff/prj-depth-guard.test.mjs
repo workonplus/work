@@ -155,10 +155,11 @@ test('PRJ-3단 depth guard: prechecks, apply, 3 levels allowed, 4th level / cycl
    try{
     for(const c of [c1,c2]){await c.query('begin');await c.query("select set_config('request.jwt.claim.sub',$1,true)",[OWNER]);await c.query('set local role authenticated');}
     await c1.query('update public.app_spaces set parent_id=$2 where id=$1',[id(60),id(61)]);
-    const second=c2.query('update public.app_spaces set parent_id=$2 where id=$1',[id(61),id(60)]);
+    // 거절을 받을 준비를 먼저 한다. c1의 commit 답과 둘째의 거절이 함께 오면, 뒤늦게 기다리던 시험이 '아무도 안 받은 오류'로 깨졌다.
+    const refused=assert.rejects(c2.query('update public.app_spaces set parent_id=$2 where id=$1',[id(61),id(60)]),cycleErr);
     await new Promise(r=>setTimeout(r,200));
     await c1.query('commit');
-    await assert.rejects(second,cycleErr);await c2.query('rollback');
+    await refused;await c2.query('rollback');
    }finally{c1.release();c2.release();}
    assert.equal((await pool.query('select parent_id from public.app_spaces where id=$1',[id(61)])).rows[0].parent_id,null);
    await move(60,null);
