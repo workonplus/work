@@ -1,4 +1,4 @@
-import {waitHtml, emptyHtml, barHtml} from './wait-state.js';
+import {waitHtml, emptyHtml} from './wait-state.js';
 import {holdToast as kptuHoldToast} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
 import { viewPrefs } from './view-prefs.js';
 import { withCol } from './col-widths-model.mjs';
@@ -212,7 +212,7 @@ function showToast(message) {
   const toast = document.querySelector('#toast'); if (!toast) return;
   toast.textContent = message; kptuHoldToast(toast);
 }
-export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = () => {}, onMovedToBasket = () => {}}) {
+export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = () => {}, onMovedToBasket = () => {}, takeFirstRead = () => null}) {
   let linkOpen = false, notes = [], links = [], selected = null, editing = false, fieldLoading = false, busy = false, epoch = 0, query = '', loaded = false, bigWriter = null, pendingOpen = null, pendingFolder = null;
   // BUG-뒤로가기: an openSet note is one router layer, so Back returns to the list at the same scroll.
   let layer = null, listScroll = 0;
@@ -1096,6 +1096,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     newsMarks.paint({at, query, phone:!wideList.matches, notes:query ? notes.filter(matches).length : 0, folderView:view === 'folder', hlView:view === 'highlight', group:hlGroup});
     noteTrash.paint({at, query, phone:!wideList.matches, folderView:view === 'folder'});
     if (query && VIEWS.includes(view)) rowsBox.insertAdjacentHTML('beforeend', lifeFoundRows().map(n => noteTreeRowHtml({type:'note', note:n}, {folderAttr:'nx-life-f', noteAttr:'nx-life', tag:'생활'})).join(''));
+    // SPEEDNAV: 노트가 아주 많으면 화면 밖 줄은 브라우저가 그리지 않는다([파일] 큰 폴더와 같은 방식, basket.css) — 줄은 그대로 있어 고르기·키·끌기·찾기가 같다.
+    rowsBox.toggleAttribute('data-nx-many', rowsBox.querySelectorAll('[data-nx-note]').length > 300);
     paintWhere(); paintSelectBar(); paintMaking();
     // UI-칸폭끌기전수(요청함 10/30 10:29): PC [폴더]는 폴더 나무 | 노트 사이 경계를 끌어 폭을 바꾼다(공용 split-resize.js, 기본 30:70·나무 최소 180px).
     // 폭은 서버(view_prefs.split_ratio.notes)에 기억한다. 목록·포스트잇 보기와 폰에서는 경계가 숨는다.
@@ -1462,33 +1464,47 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   bindMemoLines(host.querySelector('[data-note-rows]'), {openLine:openMemoLine, exists:noteMemoExists});
   // 폭이 바뀌면(폴드 접기·펴기) 두 칸 ↔ 한 화면도 다시 정한다(열린 노트는 그대로).
   wideList.addEventListener?.('change', () => { if (loaded) renderList(); else placeDetail(); });
+  // STAB131: 목록을 읽는 사이 노트를 열거나 닫으면(epoch가 옮겨짐) 그 읽기를 통째로 버려, 열린 노트도 뒤로 간 목록도 옛 글로 남았다.
+  // 그사이 열기·닫기만 있었고(shown) 노트가 하나도 바뀌지 않았으면(같은 notes) 읽은 것을 그대로 쓰고, 아니면(고치는 중·저장함) 노트를 닫을 때 다시 읽는다(missedRead).
+  let shown = 0, lastRead = 0, missedRead = false;
+  const readSeen = () => JSON.stringify([selected, noteParentReady() ? childrenOf(notes, selected.id).map(k => [k.id, noteLineTitle(k)]) : null]);
   const lateSent = new Map(); // BIZ-저장먼저닫기 2차: 목록에 아직 없던 새 노트의 뒤 올리기가 끝남(id → 글을 고쳤는지)
   async function refresh() {
     if (busy) return;
-    const run = ++epoch, owner = scope();
+    const run = ++epoch, owner = scope(), shownAt = shown, had = notes; lastRead = run; missedRead = false;
     if (!loaded) openSeeded = false; // 처음 읽기(또는 계정·작업공간을 바꾼 뒤) — 받은 펼침 설정으로 다시 채운다
     // S71-74 UI-덮어쓰기땜질없애기(사용자 11/26 "노트 탭 누르면 화면 깜빡임 / 옛 화면 위를 현재 화면이 덮어씀"): 읽는 동안 목록 위에
     // '…' 한 줄(글줄 기다림)을 두지 않는다. 그 줄이 최근·폴더 목록을 한 줄 밀었다가 다 읽으면 사라져 목록이 위로 올라붙었다(PR 610 '불러오는 중…' 줄 → PR 1447 '…').
-    // 이미 그린 목록이 있으면 그대로 두고 맨 위 막대만(높이 0 — barHtml), 처음 읽을 때는 목록 자리에 회색 빈 줄(waitHtml) — 다 읽으면 그 자리에 목록이 한 번 그려진다.
-    status.innerHTML = loaded ? barHtml() : waitHtml({rows:3, h:36}); host.querySelector('[data-note-retry]').hidden = true;
+    // 이미 그린 목록이 있으면 그대로 두고 기다림 표시도 띄우지 않으며(SPEEDNAV 12/20 — 다시 들어올 때마다 '읽는 중'으로 보였다), 처음 읽을 때는 목록 자리에 회색 빈 줄(waitHtml) — 다 읽으면 그 자리에 목록이 한 번 그려진다.
+    status.innerHTML = loaded ? '' : waitHtml({rows:3, h:36}); host.querySelector('[data-note-retry]').hidden = true;
     marksRun = run;
     try {
       // S69-27: 휴지통 수도 같이 기다려 한 번만 그린다(늦게 와서 다시 그리면 막 잡은 줄이 떨어져 나간다 — STAB-노트폴더끌기시험과 같은 까닭).
       const groupsRead = readReportGroups(rt); // NTK1: 노트와 같이 읽어 한 번에 그린다(늦게 덮어 그리지 않음). 실패해도 목록은 막지 않는다(readReportGroups가 삼킴).
-      const [result, fold] = await Promise.all([freshRead(() => readNoteDocs(rt)), readNoteFolders(rt), loadMemos({force:true}), newsMarks.load(), pinLock.ready(), noteTrash.load().catch(() => {}), notePub.load().catch(() => {}), summaryMakingKnown(), groupsRead, noteBlog.load()]);
+      const [result, fold] = await Promise.all([freshRead(() => takeFirstRead() || readNoteDocs(rt)), readNoteFolders(rt), loadMemos({force:true}), newsMarks.load(), pinLock.ready(), noteTrash.load().catch(() => {}), notePub.load().catch(() => {}), summaryMakingKnown(), groupsRead, noteBlog.load()]);
       if (marksRun === run) marksRun = 0;
-      if (run !== epoch || owner !== scope()) return;
+      if (owner !== scope()) return;
+      const moved = run !== epoch, latest = lastRead === run; // latest: 더 새 읽기가 없다
+      if (moved && !(latest && loaded && epoch - run === shown - shownAt && notes === had && !editing && !busy)) { if (latest) missedRead = true; return; }
+      const seen = selected ? readSeen() : '';
       links = result.links; loaded = true;
       const groups = await groupsRead; reportMeetings = groups.meetings; reportReady = groups.ready;
       if (groups.ready) askReportGroupAi(reportMeetings, rt); // NTK1 ③: 규칙으로 못 정한 보고는 서버 AI가 뒤에서(다음에 열 때 반영)
       for (const [id, text] of [...lateSent]) if (notes.some(n => n.id === id)) { lateSent.delete(id); void rereadSent(id, text); }
       foldersReady = fold.ready; foldersMissing = !!fold.missing; takeFolders(fold.ready ? fold.folders : foldersFromNames(result.notes)); takeNotes(result.notes);
+      if (moved) { // 그사이 사람이 연 노트·자리는 그대로 두고 글만 새로 읽은 것으로 — 열린 노트는 바뀐 것이 있을 때만 다시 그린다
+        if (selected) selected = findNote(selected.id) || selected;
+        renderList();
+        if (selected && readSeen() !== seen) { paintRead(); paintMeta(); }
+        return;
+      }
       if (!openSeeded && foldersReady) seedOpen(); // NOTE-펼침기억: 그리기 전에 펼침을 채워 접힌 모양이 한 번도 보이지 않게
       // NAV-새로고침제자리: the folder entered before a reload (?folder=) is entered again once the folders are read.
       if (pendingFolder) { const id = pendingFolder; pendingFolder = null; if (id === OUTSIDE || isPaneAt(id) || folderById(id)) enter(id, {focus:false, picked:false}); else renderList(); } else renderList();
       if (pendingOpen) { const id = pendingOpen; pendingOpen = null; if (notes.some(n => n.id === id)) { hlReveal = takeNoteMark(id) || hlReveal; open(id); } else if (openLife(id)) return; } // READ-밑줄다시보기: 다른 화면이 연 노트 밑줄이면 그 자리로
     } catch {
       if (marksRun === run) marksRun = 0;
+      if (run !== epoch && owner === scope() && lastRead === run) missedRead = true;
       if (run !== epoch || owner !== scope()) return;
       notes = []; lifeNotes = []; links = []; loaded = false; host.querySelector('[data-note-rows]').replaceChildren();
       status.textContent = '노트를 불러오지 못했어요. 다시 시도해 주세요.';
@@ -2048,6 +2064,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // UI-돌아가기머리줄: '‹ 노트' (phones only) from the list, '‹ (name)' (every width) when opened from another screen.
   const NOTE_BACK = '<button type="button" class="basket-back note-back" data-note-back aria-label="노트 목록으로"><span aria-hidden="true">‹</span> 노트</button>';
   function showDetail() {
+    ++shown; // 아래 ++epoch와 짝(STAB131: 열기만 있었는지 가린다)
     // UI-기록아이콘: openSet from a project's or organization's record line, the note has no history entry of its own (one back
     // returns to that project or organization, like an update openSet from there) and its head back reads "‹ (name)" (UI-돌아가기머리줄).
     const from = !!selected && !!basketNoteOrigin(selected.id, rt);
@@ -2204,12 +2221,13 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     memoPanel.close({leaving:!!layer}); noteComments.detach(); // 쓰던 메모는 이 화면 메모리에 남아 같은 노트를 다시 열면 그대로 보인다(묻지 않음).
     bigWriter?.close({silent:true}); bigWriter = null; dropField();
     const wasSplit = splitOpen();
-    closeMenu(); const id = selected.id; ++epoch; selected = null; editing = false; manual.reset();
+    closeMenu(); const id = selected.id; ++epoch; ++shown; selected = null; editing = false; manual.reset();
     detail.replaceChildren(); placeDetail(); sendWhere(null); onOpenChange(false); renderList();
     if (!fromBack) window.KPTURouter?.setPlace?.('basket', {doc:null});
     endQuoteTrip(); releaseSubLayers(); const openedLayer = layer; layer = null; if (!fromBack) openedLayer?.close();
     if (window.KPTURouter?.current === 'basket' && !wasSplit) window.scrollTo({top:listScroll, behavior:'instant'}); // 두 칸이면 나무는 그 자리 그대로
     if (focus) ((id ? host.querySelector(`[data-note-row="${CSS.escape(id)}"]`) : null))?.focus({preventScroll:true});
+    if (missedRead && !busy) void refresh(); // STAB131: 노트를 보는 사이 못 쓴 목록 읽기
     return true;
   }
   // ED③ 노트: [수정] opens the note in the new editor (an old note without doc is converted in memory only; nothing is written by opening).
@@ -2581,8 +2599,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
         try { note = await saveNoteDoc(id, changes, rt); break; }
         catch (error) {
           if (!((handOff || photoTouched) && error?.code === 'note_changed' && turn < 4)) throw error;
-          const before = fieldBase; await syncBase(id);
-          if (run !== epoch || owner !== scope() || !fieldBase || fieldBase === before) throw error;
+          // STAB131: 견줄 것은 방금 거절된 그 판(changes.version)이다. 거절 답을 기다리는 사이 노트 다시 읽기가 기준 판을 먼저 옮겨 두면, 읽기 전 기준 판과 견줘서는 '안 바뀜'으로 보고 저장을 멈췄다.
+          await syncBase(id);
+          if (run !== epoch || owner !== scope() || !fieldBase || fieldBase === changes.version) throw error;
           changes.version = fieldBase;
         }
       }
@@ -3067,7 +3086,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       // 들어가 있던 폴더를 지웠으면 위 폴더로(enter: 주소 ?folder=도 함께 바뀌어 새로고침해도 없는 폴더를 찾지 않는다).
       if (at === id) enter(f.parent_id || null, {focus:false});
       folderSay('');
-      notify(`'${f.name}' 폴더를 삭제했어요.`, {label:'폴더 삭제', undo:async () => {
+      notify(`'${f.name}' 폴더를 삭제했어요.`, {deleted:true, label:'폴더 삭제', undo:async () => {
         const row = await createNoteFolder({id, name:f.name, parent_id:f.parent_id || null, sort_order:f.sort_order}, rt); folders = [...folders, row];
         for (const k of kids) { const back = await updateNoteFolder(k.id, {parent_id:id}, rt, k); folders = folders.map(x => x.id === k.id ? {...x, ...back} : x); }
         for (const nid of moved) { const note = notes.find(n => n.id === nid); if (note) applySaved(nid, await setNoteFolderRef(note, row, rt)); }

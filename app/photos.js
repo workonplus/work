@@ -761,10 +761,25 @@ function withHits(list) {
   hitsAdded = add.length;
   return foundOrder([...list, ...add]);
 }
+// SPEEDNAV(요청 4488): 처음 들어올 때 원드라이브 첫 쪽은 연결이 확인되는 대로 먼저 묻는다 — 전에는 구글 드라이브 상태까지 받은 뒤에야 물었다.
+// 같은 물음일 때 한 번만 받아 쓴다(다른 거르기·정렬이면 버림). 구글 드라이브 답이 늦어도 그리는 때는 그대로(다 정해진 뒤 한 번).
+let firstPage = null;
+function askFirstPage() {
+  if (firstPage || tab !== 'all' || level !== 'day' || items.length || ended || from || next || !sources.onedrive || (filter !== 'all' && filter !== 'video')) return;
+  const mine = {key:filter + ' ' + listSort(), owner:ownerScope(rt), page:null};
+  mine.page = ensureOd().then(() => ready() && mine.key === filter + ' ' + listSort() ? odLibrary(rt, {filter, limit:PAGE_SIZE, sort:listSort()}) : null).then(page => page || Promise.reject(new Error('not ready')));
+  mine.page.catch(() => {});
+  firstPage = mine;
+}
+function takeFirstPage(cursor) {
+  const mine = firstPage; firstPage = null;
+  return mine && !cursor && mine.key === filter + ' ' + listSort() && mine.owner === ownerScope(rt)
+    ? mine.page.catch(() => odLibrary(rt, {filter, limit:PAGE_SIZE, sort:listSort()})) : null;
+}
 // 한 출처의 다음 쪽.
 async function loadStream(source, alive) {
   if (source === 'onedrive') {
-    const page = await odLibrary(rt, {filter, cursor:next || from?.cursor || null, limit:PAGE_SIZE, sort:listSort()});
+    const page = await (takeFirstPage(next || from?.cursor) || odLibrary(rt, {filter, cursor:next || from?.cursor || null, limit:PAGE_SIZE, sort:listSort()}));
     if (!alive()) return;
     odList = appendItems(odList, page.items.map(toItem)); next = page.next; odEnded = !page.next;
     return;
@@ -2647,7 +2662,7 @@ function deleteDirect(anchor, all) {
   batch = b;
   const more = picked.length > ids.length ? ` (한 번에 ${SELECT_MAX}장까지)` : '';
   // FILE-옮긴뒤CtrlZ: [되돌리기]와 Ctrl+Z가 같은 undo 하나. 이미 원드라이브 휴지통으로 보낸 뒤면 되돌렸다고 하지 않는다.
-  notify(`${t.taken.length}장을 휴지통으로 옮겼어요${more}${remain ? ` · ${remain}` : ''}`, {ms:UNDO_MS, label:`휴지통으로 옮기기 ${t.taken.length}장`, undo:() => {
+  notify(`${t.taken.length}장을 휴지통으로 옮겼어요${more}${remain ? ` · ${remain}` : ''}`, {deleted:true, ms:UNDO_MS, label:`휴지통으로 옮기기 ${t.taken.length}장`, undo:() => {
     if (batch !== b) return {status:'failed', message:'이미 원드라이브 휴지통으로 보냈어요. [휴지통]에서 되살려 주세요.'};
     batch = null; clearTimeout(b.timer); setListFor(b.tab, putItems(listFor(b.tab), b.taken)); if (current(b.run) && tab === b.tab) repaintShown();
   }});
@@ -4890,6 +4905,7 @@ async function enter() {
   if (!odReady) body.innerHTML = waitHtml({rows:4, h:72});
   paintSources();
   entering = true;
+  askFirstPage();
   try { await Promise.all([ensureOd(), phone.hello(), ensureGd()]); } finally { entering = false; }
   paintSources();
   ensureStars(run).then(() => { if (tab === 'all') paintStars(); });

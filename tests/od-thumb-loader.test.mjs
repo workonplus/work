@@ -18,7 +18,7 @@ function clock() {
 }
 
 test('defaults: four at a time, twenty per address batch, three hundred kept in memory', () => {
-  assert.deepEqual({...LOADER_DEFAULTS}, {limit: 4, batchMax: 20, memMax: 300, ttlMs: 20 * 60 * 1000});
+  assert.deepEqual({...LOADER_DEFAULTS}, {limit: 4, idleLimit: 2, batchMax: 20, memMax: 300, ttlMs: 20 * 60 * 1000});
 });
 
 test('bytes path: never more than the limit at once, visible ones first, same photo asked once', async () => {
@@ -54,7 +54,7 @@ test('address path: one request carries up to the batch size of the same size; m
   const got = ['a', 'b', 'c', 'd'].map(id => l.get(id, 'small'));
   const big = l.get('a', 'large');
   await settle();
-  assert.deepEqual(m.calls.map(c => c.args), [[['a', 'b', 'c'], 'small'], [['d'], 'small'], [['a'], 'large']]);
+  assert.deepEqual(m.calls.map(c => c.args.slice(0, 2)), [[['a', 'b', 'c'], 'small'], [['d'], 'small'], [['a'], 'large']]);
   m.calls[0].resolve({urls: {a: 'https://t.example/a', b: 'https://t.example/b'}, failed: {c: 'outside'}});
   m.calls[1].resolve({urls: new Map(), failed: new Map([['d', 'missing']])});
   m.calls[2].resolve({urls: {a: 'https://t.example/A'}, failed: {}});
@@ -238,4 +238,28 @@ test('gather: visible cells still go before nearby ones, and the bytes path is n
   const bytes = createThumbLoader({fetchBytes: b.fn, now: c.now, setTimer: c.setTimer, gatherMs: GATHER_MS});
   bytes.get('x', 'small', VISIBLE).catch(() => {}); await settle();
   assert.equal(b.calls.length, 1, 'one-by-one path asks at once');
+});
+
+// SPEEDNAV(요청 #4488): 화면을 옮기면 떠난 화면의 사진 주소 요청이 새 화면 자리를 막지 않고, 미리 받기는 조용할 때만 간다.
+test('yieldTurn: batches nobody looks at are taken back, a visible one stays, idle ones wait for the next quiet turn', async () => {
+  const m = manual(); let open = [];
+  const quiet = () => new Promise(done => open.push(done));
+  const l = createThumbLoader({fetchUrls: m.fn, fetchBytes: async () => 'blob:x', batchMax: 1, quiet});
+  const left = l.get('left', 'small', VISIBLE), seen = l.get('seen', 'small', VISIBLE), idle = l.get('idle', 'small', IDLE);
+  left.catch(() => {}); seen.catch(() => {});
+  await settle();
+  assert.deepEqual(m.calls.map(c => c.args[0][0]), ['left', 'seen'], 'idle waits while the screen is busy');
+  open.splice(0).forEach(done => done()); await settle();
+  assert.equal(m.calls[2].args[0][0], 'idle');
+  l.drop('left', 'small');
+  assert.equal(l.yieldTurn(), 2);
+  assert.deepEqual(m.calls.map(c => c.args[2].signal.aborted), [true, false, true]);
+  m.calls[0].reject(new Error('aborted')); m.calls[2].reject(new Error('aborted'));
+  await assert.rejects(left, e => e.code === 'dropped');
+  await settle();
+  assert.equal(m.calls.length, 3, 'the idle one is asked again only after the screen is quiet');
+  open.splice(0).forEach(done => done()); await settle();
+  assert.equal(m.calls[3].args[0][0], 'idle');
+  m.calls[3].resolve({urls: {idle: 'https://t.example/i'}}); m.calls[1].resolve({urls: {seen: 'https://t.example/s'}});
+  assert.equal(await idle, 'https://t.example/i'); assert.equal(await seen, 'https://t.example/s');
 });

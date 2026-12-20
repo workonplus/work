@@ -1904,7 +1904,7 @@ async function deleteExecRow(id) {
   closeExecEdit('', true);
   void recordExecPick(removed.carried ? {kind:'carried', act:'drop', text:execLine(removed)} : {act:'cut', text:execLine(removed)});
   const scope = owner, week = start;
-  offerUndoNotice({text:'요청 줄을 삭제했어요.', onUndo:async () => {
+  offerUndoNotice({deleted:true, text:'요청 줄을 삭제했어요.', onUndo:async () => {
     if (scope !== ownerScope(rt) || week !== start) return {status:'stale'};
     try {
       const back = await writeExec(list => (list.some(row => row.id === removed.id) ? null : [...list, removed]));
@@ -2030,6 +2030,7 @@ window.addEventListener('kptu:day-lines-changed', event => {
 // DAY-합치기: 하루 기록 잠금이 풀리거나 걸리면 '오늘 한 일' 줄을 다시 정한다(풀리면 읽고, 걸리면 지우고 '잠김').
 window.addEventListener('kptu:feature-lock-changed', () => {
   const hide = !!window.KPTUFeatureLock?.hides?.('diary');
+  dayKept = null;
   if (linesState === 'locked' ? !hide : hide) void loadLines(epoch, owner);
 });
 // Enter saves (a line has no line break); Shift+Enter is refused the same way as a pasted line break.
@@ -2049,7 +2050,7 @@ window.addEventListener('kptu:session-changed', () => {
   if (owner === ownerScope(rt)) return;
   owner = ownerScope(rt); epoch++; sharedEpoch++;
   kinds = {status:'loading'}; memory = {status:'loading'}; memoryUi = {open:false, busy:false, status:'', error:false, undo:null}; pickUi = {busy:false, undo:null, status:'', error:false}; fileUi = freshFileUi(); overlapFor = -1; drafts = new Map(); lines = new Map(); lineScope = {key:'', status:'idle', drop:null}; materials = {}; orgUi = {busy:false, status:'', error:false, editing:null, open:new Set()}; execUi = freshExec(); doneDays = DONE_TASK_DAYS; saving = false; mode = 'day';
-  pendingReturn = null; taskLine.close(); selfBusy = 0; taskMeetings = new Map();
+  dayKept = null; pendingReturn = null; taskLine.close(); selfBusy = 0; taskMeetings = new Map();
   start = weekOf(todayKey()); selected = todayKey();
   enterShown();
 });
@@ -2060,11 +2061,25 @@ window.addEventListener('kptu:session-changed', () => {
 // 홈 ↔ 주간 보고만 오간 것(다른 화면에 다녀오지 않음, away=false)이면 옛 [하루|주간 정리] 전환처럼 쪽만 바꿔 그린다 — 같은 주는 다시 읽지 않는다
 // (주간 쪽 전용 읽기는 처음 열 때 한 번, startWeekReads). 다른 화면에서 들어오면 지금처럼 들어올 때마다 새로 읽는다.
 let away = true;
+// SPEEDNAV(요청 4488): 홈과 주간 보고는 이 프로그램 하나가 주(첫날이 다름 — 일요일·월요일)를 바꿔 그린다. 그래서 주간 보고를 보고 홈으로 오면 홈이 늘
+// '처음 여는 주'가 되어 다 다시 읽을 때까지 비어 있었다. [하루]가 마지막으로 보인 주의 읽은 값을 메모리에 들고 있다가, 같은 주로 돌아오면
+// 먼저 그대로 그리고 뒤에서 새로 읽는다(quiet). 잠금이 바뀌거나 사람이 바뀌면 버린다. 기기에 남기지 않는다.
+let dayKept = null;
+function keepDay() {
+  if (mode === 'day' && linesState === 'ok' && owner === ownerScope(rt)) dayKept = {owner, start, lines, materials:{...materials}};
+}
+function bringDay() {
+  if (!dayKept || dayKept.owner !== ownerScope(rt) || dayKept.start !== start || mode !== 'day') return false;
+  lines = dayKept.lines; linesState = 'ok'; materials = {...dayKept.materials};
+  orgUi = {busy:false, status:'', error:false, editing:null, open:new Set()}; execUi = freshExec(); fileUi = freshFileUi(); status.textContent = '';
+  return true;
+}
 window.addEventListener('kptu:view-changed', event => { const v = event.detail?.view; if (v !== 'home' && v !== 'weekly') away = true; });
 function enter(detail, want = 'day') {
   const back = pendingReturn; pendingReturn = null;
   const view = want === 'week' ? 'weekly' : 'home';
   const switched = mode !== want, fromSide = switched && !away; away = false;
+  if (switched) keepDay();
   if (switched) { mode = want; }
   if (want === 'day') homeTop?.enter();
   // HOME-오늘한장(사용자 결정 6): 홈에 새로 들어올 때마다 줄은 모두 접힌 채, 기억할 것은 다시 읽는다. 뒤로가기로 돌아올 때는 보던 그대로.
@@ -2092,13 +2107,13 @@ function enter(detail, want = 'day') {
   // 처음 열기(shared)로 떨어져 방문 몫(기억 등)을 다시 읽었다(바쁠 때만 생기는 두 번 읽기). 읽기에 실패한 때만 처음부터 다시 읽는다.
   if (switched && fromSide && owner === ownerScope(rt) && linesState !== 'failed') {
     // 쪽만 바뀌고 주 첫날만 달라졌으면(일요일 ↔ 월요일) 그 주만 다시 읽는다 — 방문 몫(회의 종류·기억·할 일·기록함·사업 나무)은 다시 읽지 않는다(주 넘기기와 같음).
-    if (start !== shownStart) { loadWeek(); return; }
+    if (start !== shownStart) { loadWeek({quiet:bringDay()}); return; }
     startWeekReads(); writePlace(); renderMode();
     if (mode === 'week') { renderWeek(); renderWeekly_(); void checkOverlaps(); } else { renderWeek(); renderLine({keepStatus:true}); renderDay(); }
     return;
   }
   // 연 화면 유지: 같은 주로 돌아오면 기다림 표시 없이 보던 화면을 바로 그리고 뒤에서 새로 읽는다(다른 주·다른 주인이면 처음처럼).
-  loadWeek({shared:true, quiet:start === shownStart});
+  loadWeek({shared:true, quiet:start === shownStart || bringDay()});
 }
 window.KPTURouter?.on?.('home', detail => enter(detail, 'day'));
 window.KPTURouter?.on?.('weekly', detail => enter(detail, 'week'));

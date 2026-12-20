@@ -443,7 +443,7 @@ async function removeFolder(id) {
   if (state.folder === id) setFolder(up || '');
   redraw();
   const what = [kids.length ? `폴더 ${kids.length}개` : '', inside.length ? `글 ${inside.length}개` : ''].filter(Boolean).join('·');
-  notify(what ? `폴더를 삭제했어요 · ${what}는 ${up ? placeName(up) : '한 단 위'}로` : '폴더를 삭제했어요', {record: false, undo: async () => {
+  notify(what ? `폴더를 삭제했어요 · ${what}는 ${up ? placeName(up) : '한 단 위'}로` : '폴더를 삭제했어요', {deleted: true, record: false, undo: async () => {
     try {
       const back = await createFolder({id: f.id, name: f.name, parent_id: f.parent_id || null, sort_order: f.sort_order});
       state.folders = sortFolders([...state.folders.filter(x => x.id !== back.id), back]);

@@ -172,6 +172,7 @@ on:
       - 'tests/phone-reopen.test.mjs'
       - 'tests/phone-push-settings.test.mjs'
       - 'tests/family-notes-model.test.mjs'
+      - 'tests/when-in-text.test.mjs'
       - 'tests/family-remind-model.test.mjs'
       - 'tests/resurface-model.test.mjs'
       - 'tests/ed-grips-model.test.mjs'
@@ -597,6 +598,7 @@ on:
       - 'tests/phone-reopen.test.mjs'
       - 'tests/phone-push-settings.test.mjs'
       - 'tests/family-notes-model.test.mjs'
+      - 'tests/when-in-text.test.mjs'
       - 'tests/family-remind-model.test.mjs'
       - 'tests/resurface-model.test.mjs'
       - 'tests/ed-grips-model.test.mjs'
@@ -1481,7 +1483,7 @@ jobs:
         run: node --test tests/diary-send.test.mjs
 
       - name: Check OneDrive photo queue (OD-속도, visible first, limited at once, synthetic)
-        run: node --test tests/od-thumb-loader.test.mjs
+        run: node --test tests/od-thumb-loader.test.mjs tests/page-reads.test.mjs
 
       - name: Check photo share shared part (OD-공유고침, share the shown photo, synthetic)
         run: node --test tests/photo-share.test.mjs
@@ -1691,7 +1693,7 @@ jobs:
         run: node --test tests/phone-push-settings.test.mjs tests/my-features.test.mjs
 
       - name: Check home forget-not box rules (FAMILY-잊지말기 4단계)
-        run: node --test tests/family-notes-model.test.mjs
+        run: node --test tests/family-notes-model.test.mjs tests/when-in-text.test.mjs
 
       - name: Check family remind rules (FAMILY-기억알림)
         run: node --test tests/family-remind-model.test.mjs
@@ -1774,6 +1776,8 @@ jobs:
 
       - name: Check small notice place, 2-second hold and Ctrl+Z undo history (UI-작은알림자리)
         run: node --test tests/small-notice-undo.test.mjs
+      - name: Check delete notices with undo stay 5 seconds, every other notice 2 (요청 4825)
+        run: node --test tests/delete-notice-5s.test.mjs
       - name: Check redo history — Ctrl+Y·Ctrl+Shift+Z, cleared by new work, runs in turn (BOARD-다시실행)
         run: node --test tests/small-notice-redo.test.mjs
 

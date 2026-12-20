@@ -87,7 +87,7 @@ export function createExercise(ctx) {
     const label = '거리 기록 삭제';
     try {
       await trashEntry(id, ctx.rt);
-      notify('휴지통으로 옮겼어요.', {label, undo: async () => { const row = await restoreEntry(id, ctx.rt); ctx.setEntries(list => [...list, row]); ctx.redraw(); return true; }});
+      notify('휴지통으로 옮겼어요.', {deleted: true, label, undo: async () => { const row = await restoreEntry(id, ctx.rt); ctx.setEntries(list => [...list, row]); ctx.redraw(); return true; }});
     } catch {
       ctx.setEntries(list => [...list, e]); ctx.redraw();
       notify('삭제하지 못했어요.', {error: true});

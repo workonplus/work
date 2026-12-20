@@ -242,6 +242,27 @@ test('meeting follow-ups without a picked day are due today, picked days stay',a
   expect(creates.map(b=>[b.title,b.due])).toEqual([['선택한 날 후속','2026-09-30'],['날짜 없는 후속',today]]);
 });
 
+// 요청 #4814(2026-12-20): 기한을 고르지 않은 후속 할 일은 글 속 날짜(기준 날 = 회의 날)가 기한 — [추가]한 줄에 보이고, 줄을 고치다 비운 기한은 다시 채우지 않는다.
+for(const width of [412,1280])test(`meeting follow-ups take the date written in their text ${width}`,async({page})=>{
+  await page.setViewportSize({width,height:900});await signIn(page);
+  const creates=[];
+  await page.route(`${SB}/rest/v1/app_meetings**`,route=>route.fulfill({json:route.request().method()==='POST'?[{...route.request().postDataJSON(),id:'meeting-due'}]:[]}));
+  await page.route(`${SB}/functions/v1/google-tasks**`,route=>{if(new URL(route.request().url()).searchParams.get('action')==='create')creates.push(route.request().postDataJSON());return route.fulfill({json:{ok:true,task:{id:'google-due-'+creates.length}}});});
+  await addReport(page);await fillMeetingName(page,'기한 회의');await fillDateTime(page,'#meetingAt','2026-09-17T09:00');
+  await fillRecordText(page.locator('#meetingTranscript'),'결과');
+  const title=page.locator('#meetingActionTitle');
+  await title.fill('9월 25일까지 가상 자료');await page.locator('#meetingActionAdd').click();
+  await expect(page.locator('#meetingActionList .gt-due')).toContainText('9. 25.');
+  await title.fill('9월 28일 가상 점검');await page.locator('#meetingActionAdd').click();
+  await page.locator('#meetingActionList [data-meeting-action-edit]').nth(1).click();
+  await page.locator('#meetingActionDue').fill('');
+  await page.locator('#meetingActionAdd').click();
+  await title.fill('다음 주 화요일 가상 전화');
+  await page.locator('#saveMeetingBtn').click();
+  await expect.poll(()=>creates.length).toBe(3);
+  expect(creates.map(b=>[b.title,b.due])).toEqual([['9월 25일까지 가상 자료','2026-09-25'],['9월 28일 가상 점검','2026-09-17'],['다음 주 화요일 가상 전화','2026-09-22']]);
+});
+
 test('failed meeting create restores its save button for a retry',async({page})=>{
   await signIn(page);
   let posts=0;

@@ -110,7 +110,7 @@ export function createMealDrink(ctx) {
       const ok = await Promise.all(held.map(h => trashEntry(h.id, ctx.rt).then(() => true, () => false)));
       const out = held.filter((_, i) => ok[i]), stay = held.filter((_, i) => !ok[i]);
       if (stay.length) { ctx.setEntries(list => [...list, ...stay]); ctx.redraw(); notify(`${slotNames(stay)} 기록을 삭제하지 못했어요.`, {error: true}); }
-      if (out.length) notify(`${slotNames(out)} 기록을 휴지통으로 옮겼어요.`, {label: `${slotNames(out)} 기록 삭제`, undo: async () => { const rows = await Promise.all(out.map(h => restoreEntry(h.id, ctx.rt))); ctx.setEntries(list => [...list, ...rows]); ctx.redraw(); return true; }});
+      if (out.length) notify(`${slotNames(out)} 기록을 휴지통으로 옮겼어요.`, {deleted: true, label: `${slotNames(out)} 기록 삭제`, undo: async () => { const rows = await Promise.all(out.map(h => restoreEntry(h.id, ctx.rt))); ctx.setEntries(list => [...list, ...rows]); ctx.redraw(); return true; }});
     })();
   }
   // 음식 줄을 넣기 전에 한 번 묻는다. 겹치지 않으면 바로 run(). run(swap) = 줄을 만들고 저장, swap(새 줄 id) = 뺄 줄을 맡긴다. 닫으면 아무것도 안 바뀐다(쓴 글 그대로).
@@ -201,7 +201,7 @@ export function createMealDrink(ctx) {
     if (cur.tmp) return;
     try {
       await trashEntry(cur.id, ctx.rt);
-      notify('휴지통으로 옮겼어요.', {label: `${slotName(cur.data?.slot) || '음주'} 기록 삭제`, undo: async () => { const row = await restoreEntry(cur.id, ctx.rt); ctx.setEntries(list => [...list, row]); ctx.redraw(); return true; }});
+      notify('휴지통으로 옮겼어요.', {deleted: true, label: `${slotName(cur.data?.slot) || '음주'} 기록 삭제`, undo: async () => { const row = await restoreEntry(cur.id, ctx.rt); ctx.setEntries(list => [...list, row]); ctx.redraw(); return true; }});
     } catch {
       ctx.setEntries(list => [...list, cur]); ctx.redraw();
       notify('삭제하지 못했어요.', {error: true});

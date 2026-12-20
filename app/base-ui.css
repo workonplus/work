@@ -461,6 +461,9 @@ html .img-slot[data-img-preview="shown"]:not([data-img-state="shown"]){backgroun
 .wait.wait-inline{display:inline;padding:0;color:var(--kptu-muted)}
 .wait.wait-inline::after{content:"…"}
 .wait.wait-only-bar{padding:0;gap:0;display:block;height:0}
+/* SPEEDNAV: 처음 여는 화면을 받는 동안 본문 자리를 덮는 회색 빈 줄(opening-view.mjs). 누르자마자 보여야 하므로 늦은 표시 없음. 위·왼쪽·폭은 앞 화면 칸 자리 그대로(JS), 하단 탭·창보다 아래. */
+.opening-view{position:fixed;bottom:0;z-index:5;box-sizing:border-box;overflow:hidden;padding:var(--kptu-space-3,12px);background:var(--kptu-bg)}
+.opening-view>.wait{animation:none;gap:10px}
 .wait-fail{margin:4px 0;font-size:var(--kptu-text-meta,12px);color:var(--kptu-danger);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .wait-fail .wait-retry{min-height:24px;padding:0 8px;border:1px solid var(--kptu-border);border-radius:var(--kptu-radius-sm,6px);background:transparent;color:var(--kptu-ink);font-size:var(--kptu-text-meta,12px);font-weight:400;cursor:pointer}
 .wait-fail .wait-retry:hover{background:var(--kptu-surface-subtle)}

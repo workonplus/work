@@ -26,7 +26,7 @@ test('record query scopes workspace, confirmed note sources and paginates instea
   const rt=rtFor(async(path)=>{calls.push(path);const q=new URL(path,'http://fixture').searchParams;return Number(q.get('offset'))===0?Array.from({length:100},(_,i)=>row(i)):[row(100),{...row(101),note_id:null},{...row(102),status:'suggested'},{...row(103),workspace_id:'other'},{...row(104),project_id:'project',organization_id:null}];});
   const result=await readLinkRecords({kind:'organization',targetIds:['org'],weekStart:'2026-10-11T15:00:00Z',weekEnd:'2026-10-18T15:00:00Z'},rt);
   assert.equal(result.length,101);assert.equal(result[0].summary,null);assert.equal(result[0].raw_text,'보관된 AI 제외 원문');
-  assert.equal(calls.length,2);
+  assert.deepEqual(calls.map(c=>new URL(c,'http://fixture').searchParams.get('offset')),['0','100','200','300','400']); // 첫 쪽이 꽉 차면 다음 네 쪽을 함께(page-reads.mjs), 덜 찬 쪽에서 끝
   const q=new URL(calls[0],'http://fixture').searchParams;
   assert.equal(q.get('workspace_id'),'eq.workspace');assert.equal(q.get('status'),'eq.confirmed');assert.equal(q.get('note_id'),'not.is.null');assert.equal(q.get('organization_id'),'in.(org)');assert.equal(q.get('note.kind'),'eq.basket');
   assert.match(q.get('select'),/summary/);assert.match(q.get('select'),/app_notes!inner/);assert.equal(q.getAll('note.occurred_at').length,2);

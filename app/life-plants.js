@@ -503,7 +503,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   async function trashRec(id, row) {
     try {
       await trashNoteTimeline(row.id, rt); setLog(id, rows => rows.filter(r => r.id !== row.id));
-      notify('기록을 휴지통으로 옮겼어요.', {label: '기록 삭제', undo: async () => { const back = await restoreNoteTimeline(row.id, rt); setLog(id, rows => [back, ...rows.filter(r => r.id !== back.id)]); }});
+      notify('기록을 휴지통으로 옮겼어요.', {deleted: true, label: '기록 삭제', undo: async () => { const back = await restoreNoteTimeline(row.id, rt); setLog(id, rows => [back, ...rows.filter(r => r.id !== back.id)]); }});
     } catch (e) { notify(e?.message || '기록을 휴지통으로 옮기지 못했어요.', {error: true, record: false}); }
   }
 
