@@ -272,6 +272,9 @@ test('업데이트 줄 ⋯ 메뉴: 뒤로가기 = 메뉴만 닫기, 메뉴로 �
   await expect(page).toHaveURL(/view=basket/);
   await choose(page, A, '수정', 412);
   await expect(detail(page)).toBeVisible();
+  await page.goBack(); // 요청 4861번: ⋯ [수정]으로 연 수정 화면 = 읽던 그 글 위의 한 겹 — 뒤로 한 번 = 그 글 읽기, 한 번 더 = 목록
+  await expect(detail(page)).toBeVisible();
+  await expect(page.locator('[data-basket-read]')).toBeVisible();
   await page.goBack();
   await expect(detail(page)).toBeHidden();
   await expect(page.locator(`[data-basket-row="${A}"]`)).toBeVisible();
