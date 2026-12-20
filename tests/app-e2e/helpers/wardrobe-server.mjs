@@ -91,7 +91,7 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       const file = `up${s.uploads}`; row.attachments = [...row.attachments, { drive_file_id: file, file_name: name, mime_type: mime, size: 10, ...(taken ? { taken_at: taken } : {}) }]; row.updated_at = stamp();
       return json(r, { ok: true, note_id: id, attachments: row.attachments, added: [file] });
     });
-    // 옷장 시트(요청 #4756): s.sheet = {rows, pics, stamp, error}. 서버 함수 wardrobe-sheet의 답 모양 그대로.
+    // 옷장 시트(요청 4756번): s.sheet = {rows, pics, links, stamp, error}. 서버 함수 wardrobe-sheet의 답 모양 그대로.
     // 작은 사본 표: s.thumbs = Map(파일 id → {image, created_at}).
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_thumbs', r => {
       const req = r.request(), q = new URL(req.url()).searchParams, ids = (q.get('file_id') || '').match(/^in\.\((.*)\)$/)?.[1].split(',');
@@ -116,7 +116,7 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       if (s.sheet?.error) return json(r, { ok: false, error: s.sheet.error }, 422);
       if (action === 'pick') return json(r, { files: (q.get('kind') === 'sheet' ? [{ id: SHEET_ID, name: '가상 옷 시트' }, { id: 'sheetFileBBBBBBBBBBBBBBBB', name: '<b>가상</b> 다른 시트' }] : [{ id: FOLDER_ID, name: '가상 그림 폴더' }]).filter(f => f.name.includes(q.get('q') || '')) });
       if (q.get('stamp') === s.sheet.stamp) return json(r, { same: true, stamp: s.sheet.stamp });
-      return json(r, { stamp: s.sheet.stamp, rows: s.sheet.rows, over: false, pics: s.sheet.pics || [], ...(s.sheet.outfits ? { outfits: s.sheet.outfits } : {}) });
+      return json(r, { stamp: s.sheet.stamp, rows: s.sheet.rows, over: false, pics: s.sheet.pics || [], ...(s.sheet.links ? { links: s.sheet.links } : {}), ...(s.sheet.outfits ? { outfits: s.sheet.outfits } : {}) });
     });
     await page.route(u => u.origin === SB && /\/rpc\/app_trash_(list|restore)$/.test(u.pathname), r => {
       const b = r.request().postDataJSON(); if (b?.p_kind !== 'note') return r.fallback();

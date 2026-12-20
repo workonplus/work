@@ -1,6 +1,7 @@
 // 옷장 시트(요청 4756번, 설계 docs/design/wardrobe-sheet.md) — 화면·네트워크 없는 계산 한 곳.
 // 시트 줄(글자 칸) → 옷 값, 줄과 옷 잇기, 사람이 수정한 칸 지키기. 시트 글은 자료일 뿐이다(여기서 뜻을 실행하지 않고, 화면은 글자로만 그린다).
-// 이음은 코드로 한다: 옷 노트 metadata.wardrobe.sheet = {code, last:{칸 이름: 마지막으로 가져온 값}, at: 그때 종류 폴더, pic, photo, wear, body}. pic·photo·wear(입은 그림)·body(기준 몸)는 사용자 드라이브 원본의 파일 id(가리키기만).
+// 이음은 코드로 한다: 옷 노트 metadata.wardrobe.sheet = {code, last:{칸 이름: 마지막으로 가져온 값}, at: 그때 종류 폴더, pic, photo, wear, body, ver?, from?}. pic·photo·wear(입은 그림)·body(기준 몸)는 사용자 드라이브 원본의 파일 id(가리키기만).
+// ver = {자리: 그때 본 파일 내용의 지문}(달라지면 화면이 새 그림을 받음), from = {자리: 시트에 적힌 링크의 파일 id}(그 파일이 지워져 같은 이름의 새 파일로 갈아 끼웠을 때만).
 import {optionOf, setValue, TEXT_MAX} from './note-props-model.mjs';
 import {FIT, FITS, SEASONS, colorCss, measureNames, parseMeasure, parsePrice, propNamed, shapeOf} from './note-wardrobe-model.mjs';
 import {PAST_DAY, PAST_MEMO, PAST_PRICE, REASON, REASON_MAX} from './life-past-model.mjs';
@@ -65,7 +66,32 @@ export function parseFile(raw) {
   }
   return /\.[a-z0-9]{2,5}$/i.test(t) ? {name: t} : isFileId(t) && t.length >= 25 ? {id: t} : {name: t};
 }
+export const PICS = Object.freeze(['pic', 'photo', 'wear', 'body']);
 const bare = name => codeKey(String(name ?? '').replace(/\.[a-z0-9]{2,5}$/i, ''));
+
+// 그림 폴더 파일 → {files: 이름(코드) → id, worn}. 입은 그림·기준 몸·_OLD는 이름으로 찾지 않는다.
+function folderFiles(pics) {
+  const good = (pics || []).filter(f => isFileId(f?.id)), worn = wornFiles(good), files = new Map();
+  for (const f of good) if (!worn.not.has(f.id)) for (const k of [codeKey(f.name), bare(f.name)]) if (k && !files.has(k)) files.set(k, f.id);
+  return {files, worn};
+}
+// 서버가 알려 준 드라이브 파일의 지금 모습: ver = id → 내용 지문, time = id → 고친 시각, now = 지워진 id → 갈아 끼운 새 id, gone = 볼 수 없는 id, files = 이름 → id.
+// 예전 서버 함수는 지문과 links를 주지 않는다 — 그러면 모두 비어 예전처럼만 움직인다.
+export function fileNews(pics = [], links = []) {
+  const out = {ver: new Map(), time: new Map(), now: new Map(), gone: new Set(), files: folderFiles(pics).files}, put = (id, f) => { if (typeof f.v === 'string' && f.v) out.ver.set(id, f.v.slice(0, 40)); if (f.time) out.time.set(id, f.time); };
+  for (const f of pics || []) if (isFileId(f?.id)) put(f.id, f);
+  for (const f of Array.isArray(links) ? links : []) { if (!isFileId(f?.id)) continue; if (isFileId(f.now)) { out.now.set(f.id, f.now); put(f.now, f); } else if (f.gone === true) out.gone.add(f.id); else put(f.id, f); }
+  return out;
+}
+// 작은 사본을 다시 만들어야 할 파일: changed = 지문이 달라졌거나 갈아 끼운 것, ask = 예전 지문을 몰라 고친 시각으로 봐야 하는 것 [{id, time}].
+export function staleFiles(notes = [], news) {
+  const changed = new Set(), ask = new Map();
+  for (const n of notes) for (const which of PICS) {
+    const id = sheetFile(n, which), had = sheetOf(n)?.ver?.[which], v = id && news.ver.get(id); if (!id || which === 'photo') continue; // 사진은 작은 사본을 만들지 않는다
+    if (news.now.has(id) || (had && v && had !== v)) changed.add(id); else if (!(had && v) && news.time.has(id)) ask.set(id, news.time.get(id));
+  }
+  return {changed: [...changed], ask: [...ask].filter(([id]) => !changed.has(id)).map(([id, time]) => ({id, time}))};
+}
 
 // 시트 글자 줄들(첫 줄 = 제목) → {items:[{code, key, values, pic, photo}], noCode, twice, ready}. 제목은 이름으로만 찾는다(차례·빠진 열·모르는 열 상관없음).
 // pics = 그림 폴더 파일 [{id,name,time,w,h}]. 입은 그림('-w')·기준 몸·_OLD는 옷의 대표 그림이 되지 않는다(wardrobe-worn-model.mjs).
@@ -75,8 +101,7 @@ export function readItems(rows = [], pics = []) {
   (rows[0] || []).forEach((h, i) => { const name = HEADS.get(clean(h).replace(/[([（].*$/, '').replace(/\s/g, '')); if (name && !cols.has(name)) cols.set(name, i); });
   const out = {items: [], noCode: 0, twice: 0, ready: cols.has('코드')};
   if (!out.ready) return out;
-  const good = (pics || []).filter(f => isFileId(f?.id)), worn = wornFiles(good);
-  const files = new Map(); for (const f of good) if (!worn.not.has(f.id)) for (const k of [codeKey(f.name), bare(f.name)]) if (k && !files.has(k)) files.set(k, f.id);
+  const {files, worn} = folderFiles(pics);
   const fileOf = ref => (ref?.id && !worn.not.has(ref.id) ? ref.id : null) || (ref?.name && (files.get(codeKey(ref.name)) || files.get(bare(ref.name)))) || null;
   const seen = new Set();
   for (const row of rows.slice(1, ROWS_MAX + 1)) {
@@ -137,7 +162,8 @@ function put(props, name, value, defs) {
 // 옷 한 벌에 시트 줄을 반영한 결과. note = 서버에서 막 읽은 옷(새 옷이면 null), from = {id, name, defs} 지금 종류 폴더, to = 시트 종류의 폴더(모르면 from).
 // 돌려줌 {title, props, kind(옮길 종류 폴더 또는 null), sheet, changed(눈에 보이는 바뀜이 있나), same(쓸 것이 하나도 없나)}.
 // 규칙: 빈 시트 칸·못 읽는 칸은 건드리지 않음 / 처음 잇는 칸은 비어 있을 때만 채움 / 그 뒤로는 지금 값이 마지막으로 가져온 값과 같을 때만 바꿈(다르면 사람이 수정한 것).
-export function mergeItem(note, item, from, to = null) {
+// news = fileNews() — 파일의 지문과, 지워지고 같은 이름으로 다시 올라온 파일.
+export function mergeItem(note, item, from, to = null, news = null) {
   const old = sheetOf(note), last = {...(old && codeKey(old.code) === item.key ? old.last : null)};
   const base = {title: note?.title || '', props: note?.props || null}, word = note && from ? from.name : null;
   const take = (name, want, now, moved = false) => {
@@ -157,9 +183,17 @@ export function mergeItem(note, item, from, to = null) {
     const now = nowOf(name, base, oldDefs, null), next = take(name, wantOf(name, item.values[name], defs), now, movedByHand && PER_KIND.has(name));
     if (next !== now || (moving && next !== null && PER_KIND.has(name))) props = put(props, name, next, defs);
   }
-  const keep = key => item[key] || (isFileId(old?.[key]) && old[key]) || null; // 그림이 잠깐 안 보여도 이음은 남는다
+  // 그림이 잠깐 안 보여도 이음은 남는다. 시트의 링크가 지워진 파일이면 갈아 끼운 새 파일로 잇고, 시트 링크가 그대로인 동안 그 새 파일을 지킨다.
+  const was = {}, keep = key => {
+    const want = item[key], had = (isFileId(old?.[key]) && old[key]) || null, now = want && had && old.from?.[key] === want ? had : want || had; if (!now) return null;
+    const id = news?.now.get(now) || (news?.gone.has(now) && key === 'pic' && news.files.get(item.key)) || now;
+    if (want && id !== want) was[key] = want;
+    return id;
+  };
   const pic = keep('pic'), photo = keep('photo'), wear = item.wear || null, body = wear && item.body || null; // 입은 그림은 폴더에 지금 있는 것만(바꿔 그리면 옛것은 뺀다)
-  const sheet = {code: item.code, last, ...(place?.id ? {at: place.id} : {}), ...(pic ? {pic} : {}), ...(photo ? {photo} : {}), ...(wear ? {wear} : {}), ...(body ? {body} : {})};
+  const sheet = {code: item.code, last, ...(place?.id ? {at: place.id} : {}), ...(pic ? {pic} : {}), ...(photo ? {photo} : {}), ...(wear ? {wear} : {}), ...(body ? {body} : {})}, ver = {};
+  for (const key of PICS) { const id = sheet[key], v = id && (news?.ver.get(id) || (id === old?.[key] && old.ver?.[key])); if (v) ver[key] = v; }
+  if (Object.keys(ver).length) sheet.ver = ver; if (Object.keys(was).length) sheet.from = was;
   const changed = !note || title !== base.title || moving || !alike(props, base.props) || pic !== sheetFile(note, 'pic') || photo !== sheetFile(note, 'photo') || wear !== sheetFile(note, 'wear') || body !== sheetFile(note, 'body');
   return {title, props, kind: moving ? place : null, sheet, changed, same: !changed && alike(sheet, old)};
 }
@@ -225,8 +259,8 @@ export const clothNow = (note, defs, kind) => Object.fromEntries([NAME, KIND, '�
 // ---------- 연결 설정(옷장 폴더 보기 설정 table_view.wardrobe.source) ----------
 // {sheet, folder?, stamp?, gone?}. stamp = 마지막으로 끝까지 반영한 판, gone = 앱에서 삭제한 옷의 코드(시트에 줄이 남아 있어도 다시 만들지 않음).
 // 판 앞에 이 앱이 시트를 읽는 방법의 번호를 붙여 적는다: 앱이 새 열을 읽게 되면 번호를 올린다 → 시트가 그대로여도 한 번은 다시 읽는다(서버 함수 변경 없음).
-// a2 = 처분·판 날·판 가격·처분 이유(요청 4851번). 서버에는 번호를 뗀 판만 보낸다.
-export const READ_MARK = 'a2:', STAMP_MAX = 100;
+// a2 = 처분·판 날·판 가격·처분 이유(요청 4851번). a3 = 그림·사진의 내용 지문(요청 4857번). 서버에는 번호를 뗀 판만 보낸다.
+export const READ_MARK = 'a3:', STAMP_MAX = 100;
 const stampIn = v => (typeof v === 'string' && v.startsWith(READ_MARK) ? v.slice(READ_MARK.length) : '');
 export function sourceOf(folder) {
   const s = folder?.table_view?.wardrobe?.source;

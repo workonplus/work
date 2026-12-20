@@ -23,8 +23,22 @@ test('사본 넣기는 겹치면 그대로 두고, 너무 크거나 계정이 �
 test('원본을 나중에 고친 그림의 사본만 지운다', async () => {
   const rt = runtime((_u, o) => o.method ? null : [{file_id: 'old', created_at: '2026-12-01T00:00:00Z'}, {file_id: 'same', created_at: '2026-12-01T00:00:00Z'}, {file_id: 'gone', created_at: '2026-12-01T00:00:00Z'}]);
   assert.equal(await T.dropOldThumbs([{id: 'old', time: '2026-12-02T00:00:00Z'}, {id: 'same', time: '2026-11-30T00:00:00Z'}], rt), 1);
-  assert.match(rt.calls[1].url, /file_id=in\.\(old\)$/); assert.equal(rt.calls[1].method, 'DELETE');
+  assert.match(rt.calls[0].url, /file_id=in\.\(old,same\)&select=file_id,created_at$/); assert.match(rt.calls[1].url, /file_id=in\.\(old\)$/); assert.equal(rt.calls[1].method, 'DELETE');
   const none = runtime(() => []); assert.equal(await T.dropOldThumbs([{id: 'x'}], none), 0); assert.equal(none.calls.length, 0);
+});
+
+test('표가 커도(사본 수천 장) 물은 그림은 빠짐없이: 40개씩 묶어 묻고, 지문이 달라진 것은 묻지 않고 지운다', async () => {
+  const rt = runtime((u, o) => o.method ? null : u.match(/in\.\((.*)\)/)[1].split(',').map(file_id => ({file_id, created_at: '2026-12-01T00:00:00Z'})));
+  assert.equal(await T.dropOldThumbs(Array.from({length: 90}, (_, i) => ({id: 'f' + i, time: '2026-12-02T00:00:00Z'})), rt), 90); assert.deepEqual(rt.calls.map(c => c.method || 'GET'), ['GET', 'GET', 'GET', 'DELETE', 'DELETE', 'DELETE']);
+  const now = runtime(() => null); assert.equal(await T.dropThumbs(['a', 'b', 'a'], now), 2); assert.match(now.calls[0].url, /workspace_id=eq\.w1&file_id=in\.\(a,b\)$/); assert.equal(await T.dropThumbs([], now), 0); assert.equal(now.calls.length, 1);
+  await assert.rejects(T.dropThumbs(['a'], runtime(() => { throw new Error('x'); })), /x/);
+});
+test('시트 그림의 지문: 처음 알게 된 지문으로는 다시 받지 않고, 달라지면 새 주소로 다시 받는다', async () => {
+  const m = await import('../app/diary-data.js'), urls = [];
+  assert.equal(m.photoTag('n', 'f', ''), ''); assert.equal(m.photoTag('n', 'f', 'v1'), ''); assert.equal(m.photoTag('n', 'f', ''), ''); assert.equal(m.photoTag('n', 'f', 'v2'), 'v2'); assert.equal(m.photoTag('n', 'f', 'v2'), 'v2'); assert.equal(m.photoTag('n', 'g', 'v1'), 'v1');
+  const rt = {config: {url: 'https://x.test', key: 'k'}, context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w8'}})}, session: {ensure: async () => true, read: () => ({access_token: 't'})}, api: async () => []};
+  const fetcher = async u => { urls.push(new URL(u).searchParams.get('v')); return new Response(new Blob(['x']), {headers: {'content-type': 'image/jpeg'}}); }, get = ver => m.diaryPhotoUrl('n', 'f', 'large', {rt, fetcher, via: 'photo', ver});
+  const a = await get('v1'); assert.equal(await get('v1'), a); assert.notEqual(await get('v2'), a); assert.deepEqual(urls, ['v1', 'v2']); assert.equal(m.readyDiaryPhotoUrl('n', 'f', 'large', 'v1'), a); m.clearPhotoCache();
 });
 
 test('keep한 첨부 사진은 사본이 있으면 서버 사진 길을 부르지 않고, keep이 아니면 사본을 찾지 않는다', async () => {

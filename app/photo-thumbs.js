@@ -3,7 +3,7 @@
 // - 식물 목록의 대표 사진도 같은 표를 쓴다(2026-12-19 사용자 결정, diary-data.js keep).
 // - 같은 순간에 찾는 그림은 한 번에 묶어 읽는다(서버 함수·드라이브를 거치지 않음, 주인만 RLS).
 // - 사본이 없으면 부르는 쪽이 원본을 받아 makeThumb으로 줄이고, 화면에 쓴 뒤 뒤에서 saveThumb으로 넣는다. 다음부터는 어느 기기든 작은 사본을 받는다.
-// - 원본이 바뀌면(드라이브 고친 시각이 사본보다 새것) dropOldThumbs가 그 줄을 지워 새로 만들게 한다.
+// - 원본이 바뀌면 그 줄을 지워 새로 만들게 한다: 내용 지문이 달라진 것은 dropThumbs, 지문을 아직 모르는 것은 고친 시각으로 dropOldThumbs.
 // 표가 없거나 읽지 못하면 사본 없이 원본 길로 간다(그림은 늘 보인다). 기기 저장 없음.
 export const THUMB_EDGE = 640;
 const TABLE = '/rest/v1/app_photo_thumbs', BATCH = 40, MAX_TEXT = 120000;
@@ -51,12 +51,19 @@ export async function saveThumb(fileId, blob, rt = window.KPTURuntime, ws = wsOf
   await rt.api(`${TABLE}?on_conflict=workspace_id,file_id`, {method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: {workspace_id: ws, file_id: fileId, image}, singleFlight: false});
   return true;
 }
-// pics = 시트를 읽을 때 함께 온 그림 [{id, time}]. 사본보다 나중에 고친 원본의 사본만 지운다.
+export async function dropThumbs(ids, rt = window.KPTURuntime) {
+  const ws = wsOf(rt), list = [...new Set(ids)]; if (!ws) return 0;
+  for (let i = 0; i < list.length; i += BATCH) await rt.api(`${TABLE}?workspace_id=eq.${ws}&file_id=${inList(list.slice(i, i + BATCH))}`, {method: 'DELETE', prefer: 'return=minimal', singleFlight: false});
+  return list.length;
+}
+// pics = 시트를 읽을 때 함께 온 그림 [{id, time}]. 물을 파일만 묶어 묻는다(표 전체를 훑지 않음). 사본보다 나중에 고친 원본의 사본만 지운다.
 export async function dropOldThumbs(pics, rt = window.KPTURuntime) {
   const ws = wsOf(rt), times = new Map((pics || []).filter(p => p?.id && Number.isFinite(Date.parse(p.time))).map(p => [p.id, Date.parse(p.time)]));
   if (!ws || !times.size) return 0;
-  const rows = await rt.api(`${TABLE}?workspace_id=eq.${ws}&select=file_id,created_at&limit=2000`, {singleFlight: false});
-  const old = (Array.isArray(rows) ? rows : []).filter(r => times.get(r.file_id) > Date.parse(r.created_at)).map(r => r.file_id);
-  for (let i = 0; i < old.length; i += BATCH) await rt.api(`${TABLE}?workspace_id=eq.${ws}&file_id=${inList(old.slice(i, i + BATCH))}`, {method: 'DELETE', prefer: 'return=minimal', singleFlight: false});
-  return old.length;
+  const ids = [...times.keys()], old = [];
+  for (let i = 0; i < ids.length; i += BATCH) {
+    const rows = await rt.api(`${TABLE}?workspace_id=eq.${ws}&file_id=${inList(ids.slice(i, i + BATCH))}&select=file_id,created_at`, {singleFlight: false});
+    for (const r of Array.isArray(rows) ? rows : []) if (times.get(r.file_id) > Date.parse(r.created_at)) old.push(r.file_id);
+  }
+  return dropThumbs(old, rt);
 }

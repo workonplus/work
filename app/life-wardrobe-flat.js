@@ -3,12 +3,16 @@
 // - 펼친 코디: 자리 계산은 wardrobe-lay-model.mjs(무작위로 살짝 겹침, 사람이 옮긴 자리). 그림은 시트 그림(투명 PNG)·Claude 그림(SVG)·없으면 종류·색 아이콘. 앱은 그림을 만들거나 고치지 않는다.
 // 그림마다 여백이 달라, 받은 뒤 투명하지 않은 자리를 재어(기기 안 계산, 저장 없음) 크기를 맞춘다. 다 잰 뒤 한 번에 보이고, 옷을 바꾸면 새 그림이 올 때까지 앞 모양을 남긴다(깜박임 없음).
 import {drawingOf, drawingSrc, shapeOf, SHAPE_PATHS} from './note-wardrobe-model.mjs';
-import {sheetFile} from './wardrobe-sheet-model.mjs';
+import {sheetFile, sheetOf} from './wardrobe-sheet-model.mjs';
 import {iconBox, opaqueBox, shownSlots} from './wardrobe-outfit-model.mjs';
 import {LAY, isSmall, keepIn, layPlaces, shapeOfAlpha, turn} from './wardrobe-lay-model.mjs';
 import {WORN, wornBlock, wornBox, wornOrder, wornView} from './wardrobe-worn-model.mjs';
-import {diaryPhotoUrl, forgetDiaryPhoto} from './diary-data.js';
+import {diaryPhotoUrl, forgetDiaryPhoto, photoTag} from './diary-data.js';
 import {esc} from './list-edit.mjs';
+
+// 시트 그림 한 장의 이름표: '파일 id' 또는 '파일 id.내용 지문'. 파일이 바뀌거나 같은 파일의 내용이 바뀌면 달라진다(요청 4857번). 화면은 이것으로 새로 받을지 안다.
+export const picTag = (note, which) => { const id = sheetFile(note, which); return id ? photoTag(note.id, id, sheetOf(note)?.ver?.[which] || '') : ''; };
+export const picMark = (note, which) => { const id = sheetFile(note, which), tag = picTag(note, which); return id ? id + (tag && `.${tag}`) : ''; };
 
 const GRID = 96, COLS = 200, ROWS = 300, SVG_NS = 'xmlns="http://www.w3.org/2000/svg"';
 function iconSvg(shape, css) {
@@ -19,13 +23,13 @@ function iconSvg(shape, css) {
 // {rt, about(옷 노트) → {kind, css(아이콘 색)}, shown(자리) = 늦게 온 그림을 다 그렸을 때}
 export function createFlats({rt, about, shown = () => {}}) {
   const ready = new Map(), loading = new Map(), made = new Map(); // 그림 열쇠 → 잰 그림 / 아직 오고 있는 그림 / 자리 → {sig, el, both, why}(한 자리는 늘 같은 요소)
-  const keyOf = note => { const file = sheetFile(note, 'pic'), svg = file ? null : drawingOf(note); return file ? `${note.id}:${file}` : svg ? `${note.id}:svg:${note.updated_at}` : ''; };
-  const wearKey = note => `${note.id}:${sheetFile(note, 'wear')}`, bodyKey = note => `body:${sheetFile(note, 'body')}`;
+  const keyOf = note => { const file = picMark(note, 'pic'), svg = file ? null : drawingOf(note); return file ? `${note.id}:${file}` : svg ? `${note.id}:svg:${note.updated_at}` : ''; };
+  const wearKey = note => `${note.id}:${picMark(note, 'wear') || null}`, bodyKey = note => `body:${picMark(note, 'body') || null}`;
   // 그림 한 장을 받아 cols × rows칸 알파로 잰다. file = 드라이브 그림, 없으면 Claude 그림(SVG).
   async function measure(note, file, via, cols, rows, tries = 2) {
-    const url = file ? await diaryPhotoUrl(note.id, file, 'small', {rt, via}) : drawingSrc(drawingOf(note));
+    const ver = file ? picTag(note, via) : '', url = file ? await diaryPhotoUrl(note.id, file, 'small', {rt, via, ver}) : drawingSrc(drawingOf(note));
     const img = new Image(); img.src = url;
-    try { await img.decode(); } catch (error) { if (!file || tries < 2) throw error; await forgetDiaryPhoto(note.id, file, 'small', url); return measure(note, file, via, cols, rows, tries - 1); }
+    try { await img.decode(); } catch (error) { if (!file || tries < 2) throw error; await forgetDiaryPhoto(note.id, file, 'small', url, ver); return measure(note, file, via, cols, rows, tries - 1); }
     const canvas = document.createElement('canvas'); canvas.width = cols; canvas.height = rows;
     const ctx = canvas.getContext('2d', {willReadFrequently: true}); ctx.drawImage(img, 0, 0, cols, rows);
     const data = ctx.getImageData(0, 0, cols, rows).data, alpha = new Uint8Array(cols * rows); for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
