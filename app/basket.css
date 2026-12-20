@@ -1102,11 +1102,11 @@ html #appView #basketView .note-source-line .note-source-chip { max-width:100%; 
 .note-memo-sheet .memo-th { margin:0; padding:0 4px; border-top:0; }
 /* 쓰기 칸은 판 아래에 붙어 있다(메모가 많거나 자판이 올라와도 쓰던 칸이 보임). */
 .note-memo-sheet .memo-th-write { position:sticky; bottom:0; padding:4px 0; background:var(--kptu-surface); }
-.note-memo-sheet.is-anchored { bottom:auto; right:auto; margin:0; padding:8px; border:var(--ds-line-width,1px) solid var(--kptu-border); border-radius:var(--ds-radius-box); touch-action:auto; }
+.note-memo-sheet .memo-th-editing textarea { scroll-margin-bottom:calc(var(--ds-compact-height,32px) * 3); } /* 고치는 줄이 붙어 있는 쓰기 칸 뒤에 숨지 않게 */
+.note-memo-sheet.is-anchored { bottom:auto; right:auto; margin:0; padding:8px; border:var(--ds-line-width,1px) solid var(--kptu-border); border-radius:var(--ds-radius-box); }
 .note-memo-sheet.is-anchored[open] { animation:none; }
 .note-memo-sheet.is-anchored[data-scroll-below] { -webkit-mask-image:none; mask-image:none; } /* 아래는 붙어 있는 쓰기 칸이라 흐리지 않는다. 칸 안에 뜨는 알림([되돌리기])도 가려지지 않게 */
 .note-memo-sheet.is-anchored::backdrop { background:transparent; }
-.note-memo-sheet.is-anchored .bottom-sheet-handle { display:none; }
 /* 넓은 화면(PC·폴드 두 칸)의 노트 읽기 머리 줄은 글을 내려도 위에 붙어 있다 — 긴 노트 어디서나 [메모]가 한 번에 닿는다.
    폰 한 칸은 위 NOTE-머리줄잠깐 그대로. 노트를 열며 본문으로 옮긴 초점이 머리 줄을 밀어 올리지 않게 본문 위에 그만큼 비운다(모든 폭). */
 #appView #basketView [data-note-list] [data-note-detail] > .basket-detail-head:has(> .note-head-main:not([hidden])) { position:sticky; top:var(--kptu-stick-top,0px); z-index:3; background:var(--kptu-bg); }

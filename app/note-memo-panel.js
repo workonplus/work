@@ -49,6 +49,7 @@ export function createNoteMemoPanel({detail, thread, noteId}) {
     body.addEventListener('pointerdown', e => { if (wide || e.target.closest?.('textarea')) e.stopPropagation(); });
     box.replaceWith(spot); body.append(box);
     if (wide) {
+      panel.querySelector('.bottom-sheet-handle')?.remove();
       const place = () => placeAnchored(panel, trigger, {maxWidth: 380, maxHeight: Math.round(window.innerHeight * 0.7)});
       const watch = new ResizeObserver(place), off = onViewportChange(place);
       watch.observe(body); place();

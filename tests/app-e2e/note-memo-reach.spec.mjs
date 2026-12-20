@@ -58,7 +58,11 @@ for (const width of [412, 720, 1280]) {
     await expect(icon(page).locator('.note-memo-n')).toHaveCount(0); // 0이면 아이콘만
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(8000);
     // 글 가운데까지 읽다가: 폰 머리 줄은 위로 조금 밀면 나오고(NOTE-머리줄잠깐), 폴드 두 칸·PC는 늘 붙어 있다.
-    { await page.evaluate(() => window.scrollTo(0, 4000)); await page.evaluate(() => window.scrollTo(0, 3900)); }
+    const head = page.locator('[data-note-detail] .basket-detail-head');
+    await page.evaluate(() => window.scrollTo(0, 4000));
+    if (width === 412) await expect(head).toHaveAttribute('data-peek', 'off'); // 내릴 때 숨고
+    await page.evaluate(() => window.scrollTo(0, 3900));
+    if (width === 412) await expect(head).toHaveAttribute('data-peek', 'on'); // 올릴 때 나온다
     const at = await y(page), long = await page.evaluate(() => document.documentElement.scrollHeight);
     await icon(page).click();
     await expect(sheet(page)).toBeVisible();
