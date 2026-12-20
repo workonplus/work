@@ -1,0 +1,61 @@
+// 생활 › 옷장의 입은 모습에서 안의 옷을 다듬어 그리는 곳(요청 4862번, 설계 docs/design/wardrobe-worn.md 3-1·3-2절). 어디를 남길지는 wardrobe-worn-clip.mjs가 정하고, 여기는 받은 그림을 작은 캔버스에 그린다.
+// 그림·저장값은 바꾸지 않는다. 같은 조합의 계산은 기억해 두고(화면 메모리), 다 그린 캔버스를 한 번에 돌려주므로 안 자른 모양이 먼저 보이지 않는다.
+import {WORN, wornOrder} from './wardrobe-worn-model.mjs';
+import {bodyMask, coverMask, frontRim, tuckAlpha, tuckEase, tuckOrder, tuckPlan} from './wardrobe-worn-clip.mjs';
+
+const COVERS = {inner: ['top', 'outer'], top: ['outer']}, KEPT = 160;
+const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+// 칸 알파 → 그림에 대고 남길 자리를 파는 본.
+const stencil = (mask, cols, rows) => { const c = sheet(cols, rows), ctx = c.getContext('2d'), data = ctx.createImageData(cols, rows); for (let i = 0; i < mask.length; i++) data.data[i * 4 + 3] = mask[i]; ctx.putImageData(data, 0, 0); return c; };
+
+// pic = life-wardrobe-flat.js가 잰 입은 그림 {img, alpha, cols, rows, box}.
+export function createWornArt() {
+  const names = new WeakMap(), masks = new WeakMap(), rims = new WeakMap(), cuts = new Map(); let n = 0;
+  const nameOf = pic => { if (!names.has(pic)) names.set(pic, ++n); return names.get(pic); };
+  const once = (key, job) => { if (!cuts.has(key)) { if (cuts.size >= KEPT) cuts.delete(cuts.keys().next().value); cuts.set(key, job()); } return cuts.get(key); };
+  const maskOf = pic => { if (!masks.has(pic)) masks.set(pic, coverMask(pic.alpha, pic.cols, pic.rows)); return masks.get(pic); };
+  // 앞 허리선: 허리 둘레만 밝기를 읽는다.
+  function rimOf(pic, plan) {
+    if (rims.has(pic)) return rims.get(pic);
+    const {naturalWidth: w, naturalHeight: h} = pic.img, [a, b] = plan.ends, top = Math.max(0, plan.waist - 12), tall = 70, cw = Math.round(b - a), c = sheet(cw, tall), ctx = c.getContext('2d', {willReadFrequently: true}); ctx.drawImage(pic.img, a * w / WORN.w, top * h / WORN.h, cw * w / WORN.w, tall * h / WORN.h, 0, 0, cw, tall);
+    const d = ctx.getImageData(0, 0, cw, tall).data, lines = [];
+    for (let i = 1; i < 24; i++) { const x = Math.round(cw * i / 24), at = y => (y * cw + x) * 4; let y = 0; while (y < tall && d[at(y) + 3] < 128) y++; const lum = []; for (let j = y; j < tall; j++) lum.push((d[at(j)] * 3 + d[at(j) + 1] * 6 + d[at(j) + 2]) / 10); lines.push({x: a + x, top: top + y, lum}); }
+    const got = frontRim(lines, plan.ends); rims.set(pic, got); return got;
+  }
+  // 이 옷에 무엇을 할지(계산만). 손댈 것이 없으면 null.
+  function cutOf(row, rows, tuck) {
+    const over = rows.filter(x => COVERS[row.slot]?.includes(x.slot) && maskOf(x.pic)), low = tuck && rows.find(x => x.slot === 'bottom'), slots = ['inner', 'top'], into = low && slots.includes(row.slot) && slots.indexOf(row.slot) <= slots.indexOf(rows.find(x => x.id === tuck).slot), waist = low === row;
+    if (!over.length && !into && !waist) return null;
+    const key = [row.pic, ...over.map(x => x.pic), ...(into ? [low.pic] : [])].map(nameOf).join() + (waist ? ':waist' : into ? ':in' : '');
+    return once(key, () => {
+      const {alpha, cols, rows: high} = row.pic, plan = into ? tuckPlan(alpha, low.pic.alpha, cols, high) : null; let out = {}, now = plan ? tuckAlpha(alpha, plan, cols, high) : alpha;
+      if (waist) { const own = tuckPlan(alpha, alpha, cols, high), rim = own && rimOf(row.pic, own); out = rim ? {rim, ends: own.ends, top: own.waist} : null; }
+      else if (over.length) {
+        const all = over.map(x => maskOf(x.pic)), mask = all[0].map((v, i) => Math.min(...all.map(m => m[i]))); out.mask = stencil(mask, cols, high); now = now.map((v, i) => (mask[i] ? v : 0));
+      }
+      return out && Object.assign(out, {plan, alpha: now});
+    });
+  }
+  function draw({pic}, cut) {
+    const {img, box} = pic, w = img.naturalWidth, h = img.naturalHeight, kx = w / WORN.w, ky = h / WORN.h, x0 = Math.max(0, Math.floor(box.x0 * kx) - 4), y0 = Math.max(0, Math.floor(box.y0 * ky) - 4), cw = Math.min(w, Math.ceil(box.x1 * kx) + 4) - x0, ch = Math.min(h, Math.ceil(box.y1 * ky) + 4) - y0;
+    const c = sheet(cw, ch), ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.translate(-x0, -y0); ctx.drawImage(img, 0, 0);
+    const {plan, mask, rim} = cut;
+    if (plan) for (let y = Math.round(plan.from * ky); y < h; y++) {
+      const [l, r] = plan.sides[Math.min(plan.sides.length - 1, Math.floor(y / h * plan.sides.length))], mid = WORN.mid * kx, t = tuckEase(plan, y / ky), a = l * kx, b = r * kx, sl = 1 - (1 - plan.l) * t, sr = 1 - (1 - plan.r) * t;
+      ctx.clearRect(Math.floor(a), y, Math.ceil(b) - Math.floor(a), 1); if (y > plan.cut * ky) continue;
+      ctx.drawImage(img, a, y, mid - a, 1, mid - (mid - a) * sl, y, (mid - a) * sl, 1); ctx.drawImage(img, mid, y, b - mid, 1, mid, y, (b - mid) * sr, 1);
+    }
+    if (mask) { ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(mask, 0, 0, w, h); }
+    if (rim) { // 앞 허리선 위(뒤 허리단 안쪽)를 비워 넣은 셔츠가 보이게
+      const [a, b] = cut.ends.map(v => v * kx), end = rim.end * ky, low = rim.mid * ky - 1; ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.moveTo(a - 4, 0); ctx.lineTo(a - 4, end - 1); ctx.lineTo(a, end - 1); ctx.quadraticCurveTo((a + b) / 2, low * 2 - end + 1, b, end - 1); ctx.lineTo(b + 4, end - 1); ctx.lineTo(b + 4, 0); ctx.fill();
+    }
+    c.style.cssText = `position:absolute;left:${x0 / w * 100}%;top:${y0 / h * 100}%;width:${cw / w * 100}%;height:${ch / h * 100}%`; return c;
+  }
+  // list = [{id, slot, pic}], body = 잰 기준 몸 → {body: 그린 캔버스 또는 null, rows: 아래부터 위로 [{id, pic(누른 자리를 아는 알파), art: 그린 캔버스 또는 null(그림 그대로)}]}. tuck = 넣어 입을 셔츠 id 또는 null.
+  function dress(list, body, tuck = null) {
+    const rows = wornOrder(list), got = (tuck ? tuckOrder(rows, tuck) : rows).map(row => ({row, cut: cutOf(row, rows, tuck)})), key = ['body', body, ...rows.map(x => x.pic)].map(x => (typeof x === 'string' ? x : nameOf(x))).join() + (tuck ? ':in' : '');
+    const skin = once(key, () => { const {cols, rows: high} = body, mask = bodyMask(body.alpha, got.map(({row, cut}) => cut?.alpha || row.pic.alpha), cols, high); return mask && {mask: stencil(mask, cols, high)}; });
+    return {body: skin && draw({pic: body}, skin), rows: got.map(({row, cut}) => ({id: row.id, pic: cut ? {...row.pic, alpha: cut.alpha} : row.pic, art: cut ? draw(row, cut) : null}))};
+  }
+  return {dress, reset: () => cuts.clear()};
+}
