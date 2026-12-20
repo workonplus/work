@@ -41,7 +41,7 @@ test('project update saves the same row shape as the project screen progress inp
 
 // SPEEDNAV(요청 #4488): 차례 — 화면 요청이 먼저, 뒤에서 하는 요청(back)은 조용해진 뒤(app/runtime-client.js quiet).
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function boot(ms = 120) {
+function boot(ms = 120, timers = {}) {
   const sent = [], listeners = {}, rows = new Map();
   const localStorage={getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k),get length(){return rows.size},key:i=>[...rows.keys()][i]};
   const window = {addEventListener: (t, f) => (listeners[t] ||= []).push(f), dispatchEvent: () => true};
@@ -50,10 +50,20 @@ function boot(ms = 120) {
     const timer = setTimeout(() => ok(new Response('[]', {status: 200})), ms);
     signal.addEventListener('abort', () => { clearTimeout(timer); no(Object.assign(new Error('x'), {name: 'AbortError'})); });
   });
-  vm.runInNewContext(readFileSync(new URL('../app/runtime-client.js',import.meta.url),'utf8'),{window,localStorage,fetch,performance,URL,URLSearchParams,AbortController,FormData,CustomEvent:class{},setTimeout,clearTimeout,console});
+  vm.runInNewContext(readFileSync(new URL('../app/runtime-client.js',import.meta.url),'utf8'),{window,localStorage,fetch,performance,URL,URLSearchParams,AbortController,FormData,CustomEvent:class{},setTimeout,clearTimeout,console,...timers});
   window.KPTURuntime.session.write({access_token: 'synthetic-access', refresh_token: 'synthetic-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600, user: {id: 'owner-a'}});
   return {rt: window.KPTURuntime, sent, go: () => listeners['kptu:view-changed'].forEach(f => f({detail: {}}))};
 }
+
+test('오래 걸리는 화면 요청을 기다리는 동안 되풀이해 깨지 않는다(끝나면 바로 이어 간다)', async () => {
+  let woke = 0;
+  const {rt, sent} = boot(1500, {setTimeout: (f, ms) => setTimeout(() => { if (ms !== 15000) woke++; f(); }, ms)});
+  const slow = rt.api('/rest/v1/slow'), t = performance.now();
+  await rt.api('/functions/v1/sync', {method: 'POST', body: {}, singleFlight: false, back: true}); await slow;
+  assert.deepEqual(sent.map(x => x.path), ['/rest/v1/slow', '/functions/v1/sync']);
+  assert.ok(sent[1].at - t < 2300, `끝난 뒤 ${Math.round(sent[1].at - t)}ms에 감`);
+  assert.ok(woke <= 3, `깬 수 ${woke}`);
+});
 
 test('뒤에서 하는 요청은 화면 요청이 모두 끝나 조용해진 뒤에 간다', async () => {
   const {rt, sent} = boot();
