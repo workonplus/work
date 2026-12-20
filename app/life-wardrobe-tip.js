@@ -2,11 +2,11 @@
 // - 코디 그림의 옷을 누르면(pin) 그 옷 위에 뜨고, 이름표를 누르면 그 옷이 열린다. 다시 누르거나 다른 곳을 누르면 사라진다.
 // - 옷 칸·카드에 마우스를 올리거나 키보드로 가거나 꾹 누르는 동안은 보기만(누르기를 받지 않음).
 // 자리는 감싸는 칸(host) 안이라 화면·옆으로 넘기기와 함께 움직이고, 다른 것의 자리를 바꾸지 않는다.
-// changed = 이름표가 뜨거나 사라진 뒤(고른 옷에 딸린 단추를 맞추는 곳). [data-lo-keep] 단추는 눌러도 이름표가 남는다.
+// changed(e) = 이름표가 뜨거나 사라진 뒤(고른 옷에 딸린 단추를 맞추는 곳). e = 다른 곳을 눌러 사라졌으면 그 누름. [data-lo-keep] 단추는 눌러도 이름표가 남는다.
 export function createNameTip({open, changed = () => {}}) {
   const el = document.createElement('div');
   let now = null, gone = ''; // now = {key, pin}, gone = 방금 누름으로 사라진 이름표(같은 옷을 다시 누르면 다시 띄우지 않게)
-  const hide = () => { const had = now?.pin; now = null; el.remove(); if (had) changed(); };
+  const hide = (e = null) => { const had = now?.pin; now = null; el.remove(); if (had) changed(e); };
   // at = 옷이 보이는 자리(화면 기준 {left, top, right, bottom}). where = 'in'(그 옷 아래쪽 위에)·'up'(위)·'down'(아래).
   function show({host, key, id, name, info, at, where = 'in', pin = false, force = false}) {
     if (pin && key === gone && !force) return;
@@ -20,7 +20,9 @@ export function createNameTip({open, changed = () => {}}) {
     el.style.cssText = `left:${Math.round(x)}px;top:${Math.round(y)}px`; if (pin) changed();
   }
   el.addEventListener('click', e => { e.stopPropagation(); const id = el.dataset.loTip; hide(); open(id); });
-  window.addEventListener('click', e => { gone = ''; if (!now || el.contains(e.target) || e.target.closest?.('[data-lo-keep]')) return; if (now.pin) { gone = now.key; hide(); } else el.remove(); }, true); // 보기만 하던 것은 같은 칸에 머무는 동안 다시 뜨지 않게 key를 남긴다
+  window.addEventListener('click', e => { gone = ''; if (!now || el.contains(e.target) || e.target.closest?.('[data-lo-keep]')) return; if (now.pin) { gone = now.key; hide(e); } else el.remove(); }, true); // 보기만 하던 것은 같은 칸에 머무는 동안 다시 뜨지 않게 key를 남긴다
   window.addEventListener('keydown', e => { if (e.key !== 'Escape' || !now?.pin || !el.isConnected) return; e.preventDefault(); e.stopImmediatePropagation(); hide(); }, true);
-  return {show, hide, at: () => now?.key || '', pinned: () => !!now?.pin && el.isConnected};
+  // 고른 채로 글만 잠깐 안 보이게(옷을 옮기는 동안). 다시 보이기는 show.
+  const mute = () => { el.style.visibility = 'hidden'; };
+  return {show, hide, mute, at: () => now?.key || '', pinned: () => !!now?.pin && el.isConnected};
 }

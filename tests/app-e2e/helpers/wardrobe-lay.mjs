@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 // 옷장 펼친 코디(요청 #4756) 시험 도우미: 겹치고 기울어진 그림에서 그 옷이 실제로 보이는 자리 찾기, 손가락 하나·둘.
 // 자리는 화면에 그려진 값(요소의 위치·기울기·그림 알파)에서만 잰다.
 export const spotOf = (flat, id) => flat.evaluate((el, id) => {
@@ -12,3 +13,5 @@ export const spotOf = (flat, id) => flat.evaluate((el, id) => {
 export const laidIn = flat => flat.evaluate(el => { const laid = el.querySelector('.lo-laid'), k = 100 / laid.getBoundingClientRect().width; return [...laid.children].map(g => { const b = g.loBox, s = getComputedStyle(g), m = new DOMMatrix(s.transform), [w, h, l, t] = [g.offsetWidth, g.offsetHeight, parseFloat(s.left), parseFloat(s.top)]; return { id: g.dataset.loG, x: (l + (b.x + b.w / 2) * w) * k, y: (t + (b.y + b.h / 2) * h) * k, r: Math.atan2(m.b, m.a) * 180 / Math.PI, w: b.w * w * k, h: b.h * h * k }; }); });
 // 손가락 여러 개: put('touchStart', [[x, y], …]).
 export async function fingers(page) { const cdp = await page.context().newCDPSession(page); return (type, list = []) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: list.map(([x, y], id) => ({ x, y, id })) }); }
+// 새로고침한 뒤 앱이 다 켜질 때까지(openQuickBox와 같은 신호). page.reload()는 앱 파일을 받기 전에 끝나, 켜지는 시간까지 그림 확인의 제한 시간에 들어갔다(느린 기계에서 켜지는 데만 2~3초).
+export async function reload(page) { await page.reload(); await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 }); }

@@ -64,12 +64,12 @@ export function createFlats({rt, about, shown = () => {}}) {
     const items = list.map(({slot, note}) => { const a = about(note), pic = ready.get(keyOf(note)) || null, shape = shapeOf(a.kind), box = pic ? pic.box : iconBox(shape); return {id: note.id, slot, a, pic, icon: shape, box, ratio: box.w * (box.ratio || 1) / box.h, shape: pic?.shape}; }), by = new Map(items.map(x => [x.id, x]));
     const rows = layPlaces(items, lay), old = new Map([...el.querySelectorAll('.lo-laid > .lo-g')].map(g => [g.dataset.loG, g]));
     frame(el, 'flat', rows.map(p => {
-      const {pic, icon, a, box} = by.get(p.id), was = old.get(p.id), g = was && pic && was.loPic === pic ? was : piece({left: 0, top: 0, width: 1, height: 1}, pic, box, p.id); if (!pic) g.innerHTML = iconSvg(icon, a.css); layAt(g, p); return g;
+      const {pic, icon, a, box} = by.get(p.id), was = old.get(p.id), g = was && pic && was.loPic === pic ? was : piece({left: 0, top: 0, width: 1, height: 1}, pic, box, p.id); if (!pic) g.innerHTML = iconSvg(icon, a.css); g.classList.toggle('is-chosen', !!was?.classList.contains('is-chosen')); layAt(g, p); return g;
     }));
     el.loRows = rows;
   }
   // 손으로 옮기거나 돌리는 동안 그 옷만 바로 고친다. 저장은 손을 뗀 뒤(부르는 쪽이 el.loRows를 읽음). 실제로 놓인 자리를 돌려준다.
-  function set(el, id, {x, y, r}) { const row = el.loRows.find(p => p.id === id), g = [...el.querySelectorAll('.lo-g')].find(x => x.dataset.loG === id); [row.x, row.y] = keepIn(x, y); row.r = turn(r); layAt(g, row); return {x: row.x, y: row.y, r: row.r}; }
+  function set(el, id, {x, y, r}) { const row = el.loRows.find(p => p.id === id), g = [...el.querySelectorAll('.lo-g')].find(x => x.dataset.loG === id); row.r = turn(r); [row.x, row.y] = keepIn(x, y, row); layAt(g, row); return {x: row.x, y: row.y, r: row.r}; }
   // 카드가 많아도 화면이 멈추지 않게, 자리 계산은 한 번에 한 벌씩 쉬어 가며 한다.
   let queue = Promise.resolve(); const breathe = () => (queue = queue.then(() => new Promise(done => setTimeout(done))));
   // rows(코디 줄) → 그림 요소. place = 이 그림이 놓일 자리 이름. noteOf = 옷 노트 찾기(없거나 잠겼으면 null). on = [입은 모습]을 켰나. lay = 펼친 코디의 씨앗·옮긴 자리(wardrobe-lay-model.mjs cleanLay).
@@ -93,20 +93,24 @@ export function createFlats({rt, about, shown = () => {}}) {
     if (!on && first === null && !place.startsWith('card:')) void wornAll(list).then(() => { if (!mine()) return; now.both = verdict(list) === true; shown(place); });
     return el;
   }
+  // (x, y)(화면 기준)를 그 옷의 자리에서 잰 값: u·v = 옷 칸 안 0~1.
+  const inPiece = (el, p, x, y) => { const r = el.querySelector('.lo-laid').getBoundingClientRect(), k = r.width / LAY.w, a = p.r * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), dx = (x - r.left) / k - p.x, dy = (y - r.top) / k - p.y; return {u: (dx * ca + dy * sa) / p.w + .5, v: (dy * ca - dx * sa) / p.h + .5}; };
+  // 그 옷의 칸 위인가. beside = 칸 둘레로 이만큼(그림 칸 가로 100 기준)까지는 그 옷으로 본다.
+  function near(el, p, x, y, beside = 0) { const {u, v} = inPiece(el, p, x, y), a = beside / p.w, b = beside / p.h; return u >= -a && v >= -b && u <= 1 + a && v <= 1 + b; }
   // 누른 자리의 맨 위 옷 {id, at(그 옷이 보이는 자리, 화면 기준), row(펼친 코디의 놓인 자리)}. 투명한 곳은 지나친다. 없으면 null.
   // 펼친 코디에서 loose = 옷 바로 옆의 투명한 곳도 그 옷으로(누르기용, 정확히 맞은 옷이 먼저). 신발·모자처럼 작은 것은 늘 넉넉하게.
   function hit(el, x, y, loose = true) {
     const solid = (p, u, v) => !p || p.alpha[Math.min(p.rows - 1, Math.max(0, Math.floor(v * p.rows))) * p.cols + Math.min(p.cols - 1, Math.max(0, Math.floor(u * p.cols)))] > 24, all = [...el.querySelectorAll('.lo-g')].reverse();
     if (el.dataset.look === 'flat') {
-      const r = el.querySelector('.lo-laid').getBoundingClientRect(), k = r.width / LAY.w, sx = (x - r.left) / k, sy = (y - r.top) / k; let near = null;
+      const r = el.querySelector('.lo-laid').getBoundingClientRect(), k = r.width / LAY.w; let beside = null;
       for (const g of all) {
-        const p = el.loRows.find(row => row.id === g.dataset.loG), a = p.r * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), dx = sx - p.x, dy = sy - p.y, u = (dx * ca + dy * sa) / p.w + .5, v = (dy * ca - dx * sa) / p.h + .5, b = g.loBox;
+        const p = el.loRows.find(row => row.id === g.dataset.loG), a = p.r * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), {u, v} = inPiece(el, p, x, y), b = g.loBox;
         if (u < 0 || v < 0 || u > 1 || v > 1) continue;
         const hw = (Math.abs(p.w * ca) + Math.abs(p.h * sa)) / 2, hh = (Math.abs(p.h * ca) + Math.abs(p.w * sa)) / 2, got = {id: p.id, row: p, at: {left: r.left + (p.x - hw) * k, right: r.left + (p.x + hw) * k, top: r.top + (p.y - hh) * k, bottom: r.top + (p.y + hh) * k}};
         if (solid(g.loPic, b.x + u * b.w, b.y + v * b.h)) return got;
-        if (loose || isSmall(p.slot)) near ||= got;
+        if (loose || isSmall(p.slot)) beside ||= got;
       }
-      return near;
+      return beside;
     }
     for (const g of all) {
       const r = g.getBoundingClientRect(), u = (x - r.left) / r.width, v = (y - r.top) / r.height, b = g.loBox;
@@ -115,5 +119,5 @@ export function createFlats({rt, about, shown = () => {}}) {
     }
     return null;
   }
-  return {flat, hit, set, both: place => made.get(place)?.both === true, reset: () => { ready.clear(); loading.clear(); made.clear(); }};
+  return {flat, hit, near, set, both: place => made.get(place)?.both === true, reset: () => { ready.clear(); loading.clear(); made.clear(); }};
 }

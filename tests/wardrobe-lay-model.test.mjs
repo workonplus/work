@@ -1,7 +1,7 @@
 // 옷장 펼친 코디의 자리 계산(요청 4756번, 사용자 확정 12/20 — docs/design/approved/wardrobe-lay/index.html). 가짜 모양만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {LAY, RULE, carryLay, cleanLay, excess, isSmall, keepIn, layFrom, layIn, layPlaces, measureLay, nextSeed, putLay, shapeOfAlpha, turn} from '../app/wardrobe-lay-model.mjs';
+import {LAY, RULE, carryLay, cleanLay, excess, isSmall, keepIn, layFrom, layIn, layPlaces, measureLay, nextSeed, putLay, sameLay, shapeOfAlpha, turn} from '../app/wardrobe-lay-model.mjs';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // 실제 그림처럼 본 모양과 다른 옷 모양들: 반팔·긴팔·카라티·앞이 열린 겉옷·긴 코트·바지·반바지·신발·모자.
@@ -46,11 +46,20 @@ test('신발·모자가 없으면 빈자리를 남기지 않는다: 없는 옷�
   assert.deepEqual(layPlaces([], {seed: 1}), []); assert.equal(layPlaces(make([['shoes', '신발']]), {seed: 1}).length, 1); const many = make([...OUTFITS['6벌'], ['acc', '비니'], ['acc', '비니'], ['acc', '비니'], ['acc', '비니'], ['outer', '코트'], ['bottom', '바지']]); assert.equal(layPlaces(many, {seed: 3}).length, 12);
 });
 test('사람이 옮긴 자리: 통째로 적고 그대로 읽는다, 새로 들어온 옷만 계산한 자리, 잘못된 값은 버린다', () => {
-  const items = make(OUTFITS['3벌(점퍼)']), rows = layPlaces(items, {seed: 9}), moved = rows.map(g => (g.slot === 'top' ? {...g, x: 70.04, y: 20, r: 200} : g)), lay = layFrom(9, moved);
-  assert.deepEqual(lay.at[U(2)], [70, 20, -160]); const again = layPlaces(items, JSON.parse(JSON.stringify(lay))); assert.deepEqual(again.map(g => [g.id, g.x, g.y]), moved.map(g => [g.id, Math.round(g.x * 10) / 10, g.y]));
+  const items = make(OUTFITS['3벌(점퍼)']), rows = layPlaces(items, {seed: 9}), moved = rows.map(g => (g.slot === 'top' ? {...g, x: 70.04, y: 30, r: 200} : g)), lay = layFrom(9, moved);
+  assert.deepEqual(lay.at[U(2)], [70, 30, -160]); const again = layPlaces(items, JSON.parse(JSON.stringify(lay))); assert.deepEqual(again.map(g => [g.id, g.x, g.y]), moved.map(g => [g.id, Math.round(g.x * 10) / 10, g.y]));
   const front = layPlaces(items, {...lay, z: [U(1), U(3), U(2)]}); assert.equal(front.at(-1).id, U(2));
   assert.equal(cleanLay(null), null); assert.equal(cleanLay([1]), null); assert.deepEqual(cleanLay({seed: -1, at: {x: [1, 2, 3], [U(1)]: [1, 'a', 2], [U(2)]: [900, -900, 725]}, z: [U(2), U(2), 'x']}), {seed: 0, at: {[U(2)]: [96, 4, 5]}, z: [U(2)]});
   assert.deepEqual(keepIn(-3, 400), [4, 114]); assert.equal(turn(190), -170); assert.ok(excess([{slot: 'top', hide: .3, key: 0, edge: 2}]) > 0);
+});
+test('사람이 옮긴 옷은 어디로 끌고 어떻게 돌려도 70% 넘게 칸 안에 남고, 칸 안의 자리는 그대로', () => {
+  const kept = (g, {cols, rows, bits}) => { const a = g.r * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a); let all = 0, n = 0; for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (bits[j * cols + i]) { const dx = ((i + .5) / cols - .5) * g.w, dy = ((j + .5) / rows - .5) * g.h, x = g.x + dx * ca - dy * sa, y = g.y + dx * sa + dy * ca; all++; if (x >= 0 && y >= 0 && x <= LAY.w && y <= LAY.h) n++; } return n / all; };
+  for (const list of Object.values(OUTFITS)) { const items = make(list), rows = layPlaces(items, {seed: 5}); for (const g of rows) for (const r of [0, 20, 45, 90, 135, -70]) for (const [x, y] of [[-99, 50], [199, 50], [50, -99], [50, 299], [-99, -99], [199, 299], [-99, 299], [199, -99]]) { const [a, b] = keepIn(x, y, {...g, r}), part = kept({...g, x: a, y: b, r}, items.find(q => q.id === g.id).shape); assert.ok(part >= .7, `${g.slot} ${r} ${x} ${y} ${part}`); assert.deepEqual(keepIn(a, b, {...g, r}), [a, b]); } }
+  assert.deepEqual(keepIn(50, 59, {w: 40, h: 40, r: 30}), [50, 59]); const items = make(OUTFITS['3벌(점퍼)']), out = layPlaces(items, {seed: 1, at: Object.fromEntries(items.map(x => [x.id, [4, 4, 0]]))}); for (const g of out) assert.deepEqual([g.x, g.y], keepIn(4, 4, g));
+});
+test('같은 놓기: 서버를 다녀와 칸 차례가 달라져도 같고, 한 칸이라도 다르면 다르다', () => {
+  const a = {seed: 3, at: {[U(1)]: [40, 50, 5], [U(2)]: [60, 60, 0]}, z: [U(1), U(2)]}, b = {z: [U(1), U(2)], at: {[U(2)]: [60, 60, 0], [U(1)]: [40, 50, 5]}, seed: 3};
+  assert.equal(sameLay(a, b), true); assert.equal(sameLay(a, {...b, z: [U(2), U(1)]}), false); assert.equal(sameLay(a, {...b, at: {...b.at, [U(1)]: [40, 50, 6]}}), false); assert.equal(sameLay(a, null), false); assert.equal(sameLay(null, null), true);
 });
 test('옷 바꾸기: 새 옷이 옮겨 둔 자리를 잇고, 벌 수가 달라지면 새로 놓는다', () => {
   const lay = {seed: 4, at: {[U(1)]: [10, 20, 5], [U(2)]: [50, 60, 0]}, z: [U(2), U(1)]}, was = {top: [U(1)], bottom: [U(2)]};

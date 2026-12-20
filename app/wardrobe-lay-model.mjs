@@ -104,7 +104,7 @@ export function layPlaces(items, {seed = 0, at = null, z = null} = {}) {
   let best = null, least = Infinity;
   if (!at || list.some(x => !at[x.id])) { const slots = list.map(x => x.slot); for (let t = 0; t < TRIES && least > 1e-9; t++) { const got = put(candidate(slots, seed, t)), over = excess(measureLay(got)); if (over < least) { least = over; best = got; } } }
   best ||= full.map(g => ({...g, x: 50, y: 59, r: 0}));
-  const rows = best.map(({shape, ...g}) => (at?.[g.id] ? {...g, x: at[g.id][0], y: at[g.id][1], r: at[g.id][2]} : g));
+  const rows = best.map(({shape, ...g}) => { const p = at?.[g.id]; if (!p) return g; const [x, y] = keepIn(p[0], p[1], {...g, r: p[2]}); return {...g, x, y, r: p[2]}; });
   if (!z) return rows;
   const rank = id => { const n = z.indexOf(id); return n < 0 ? 99 : n; }; return rows.map((g, n) => [g, n]).sort(([a, n], [b, m]) => rank(a.id) - rank(b.id) || n - m).map(([g]) => g);
 }
@@ -113,7 +113,11 @@ export function layPlaces(items, {seed = 0, at = null, z = null} = {}) {
 // {seed, at?: {옷 id: [x, y, r]}, z?: [옷 id, 아래 → 위]}. 서버 값은 믿지 않고 모양을 맞춘다. 쓸 것이 없으면 null.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, MOST = 12, num = v => typeof v === 'number' && Number.isFinite(v);
 export const turn = r => round(((r + 180) % 360 + 360) % 360 - 180);
-export const keepIn = (x, y) => [round(Math.max(4, Math.min(LAY.w - 4, x))), round(Math.max(4, Math.min(LAY.h - 4, y)))];
+// 사람이 옮긴 옷 가운데의 한계. 크기를 알면(g = {w, h, r}) 옷의 대부분이 칸 안에 남게: 기울어진 폭·높이의 SPILL만큼만 칸 밖으로(모서리에서도 70% 넘게 보임).
+const SPILL = .12, hold = (v, half, most) => { const a = half * (1 - SPILL * 2); return round(a * 2 >= most ? most / 2 : Math.max(a, Math.min(most - a, v))); };
+export function keepIn(x, y, g = null) { const {hw, hh} = g ? edgeGap({x, y, ...g}) : {hw: 4 / (1 - SPILL * 2), hh: 4 / (1 - SPILL * 2)}; return [hold(x, hw, LAY.w), hold(y, hh, LAY.h)]; }
+// 같은 놓기인가(서버를 다녀오면 칸 차례가 달라진다).
+export const sameLay = (a, b) => { const flat = v => v && JSON.stringify([v.seed, Object.entries(v.at || {}).sort(([p], [q]) => (p < q ? -1 : 1)), v.z || []]); return flat(cleanLay(a)) === flat(cleanLay(b)); };
 export function cleanLay(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = {seed: Number.isInteger(v.seed) && v.seed >= 0 && v.seed < SEED_MAX ? v.seed : 0};
