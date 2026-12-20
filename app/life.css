@@ -188,12 +188,9 @@
 .lo-dots i.is-on{ background:var(--kptu-primary); opacity:1; }
 @media (min-width:600px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-flat{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } .has-worn .lo-look-pic .lo-flat{ aspect-ratio:2/3; } }
 .lo-swap-head{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); font-size:var(--ds-text-row); }
-/* 손으로 놓는 법 한 줄: 손가락 기기에서 펼친 코디일 때만. 자리는 늘 있다(입은 모습과 오가도 안 움직임). */
-.lo-hint{ display:none; min-width:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.3; }
-@media (any-pointer:coarse){ .lo-hint{ display:block; } .lo-swap-head{ flex-wrap:wrap; } .lo-swap-head .lo-hint{ order:1; flex:1 0 100%; padding-bottom:var(--ds-chip-row-gap); } .lo-lay-bar .lo-hint{ flex:1 1 0; } .is-picked > .lo-hint{ display:none; } }
-.lo-hint:has(+ [data-lo-again][data-off]){ visibility:hidden; }
 .lo-swap-head b{ font-weight:var(--ds-weight-medium); }
 .lo-swap-head [data-lo-worn]{ margin:0 auto 0 var(--ds-gap-bar); }
+#appView .lw [data-lo-worn][aria-disabled="true"]{ color:var(--kptu-faint); }
 .lo-swap-sec{ display:flex; align-items:center; gap:var(--ds-gap-bar); min-height:var(--ds-chip-row-height); }
 #appView .lw :is([data-lo-worn],[data-lo-again])[data-off]{ visibility:hidden; }
 .lo-slots{ position:relative; }
