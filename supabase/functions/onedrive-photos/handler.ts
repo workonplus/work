@@ -86,7 +86,7 @@ const KEPT_MAX = 2000, KEPT_DROP_MAX = 100;
 const LOG_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // deno-lint-ignore no-control-regex
 const validRelPath = (v: unknown) => typeof v === "string" && v.length >= 1 && v.length <= 255 && !/[\u0000-\u001f\u007f]/.test(v) && !/(^|\/)\.\.(\/|$)/.test(v) && !v.startsWith("/");
-const DB_PAGE = 1000, UPSERT_CHUNK = 500, IN_CHUNK = 100;
+const DB_PAGE = 1000, READ_LANES = 8, UPSERT_CHUNK = 500, IN_CHUNK = 100;
 type FolderRow = { item_id: string; parent_id: string | null; name: string; enabled: boolean; role?: string | null };
 type PhotoRow = { item_id: string; parent_id: string; name: string; taken_at: string; approx: boolean; taken_day: string; lat?: number | null; lon?: number | null };
 // 색인의 찍은 곳 → {lat, lon}(둘 다 있고 범위 안일 때만, 소수 다섯째 자리). 없으면 빈 객체.
@@ -227,19 +227,22 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
 
   // 갱신 토큰으로 접근 토큰을 받는다. 새 갱신 토큰이 오면 바로 바꿔 저장한다(Microsoft는 갱신 때마다 새 토큰을 줄 수 있다).
   // 접근 토큰은 만료 1분 전까지 이 함수 안에서만 기억한다(사진 여러 장을 연달아 받을 때 갱신 요청을 줄임).
-  const cached = new Map<string, { token: string; refresh: string; until: number }>();
+  // SPEEDNAV(요청 4488): 이 기억은 '같은 연결'(connected_at)이면 쓴다. 전에는 저장된 갱신 토큰 글자가 같은지로 봤는데, 함수가 여러 벌 동시에 떠 있으면
+  // 한 벌이 갱신할 때마다 저장된 글자가 바뀌어 다른 벌의 (아직 유효한) 기억이 버려지고, 번갈아 매번 새로 갱신했다(요청마다 왕복 하나 더).
+  // 연결을 끊으면 연결 행이 없어 쓰지 못하고, 다시 연결하면 connected_at이 바뀌어 옛 기억을 쓰지 않는다.
+  const cached = new Map<string, { token: string; connected: string; until: number }>();
   // 같은 순간에 여러 요청이 오면(사진 묶음 여러 개) 갱신 요청은 하나만 보내고 함께 기다린다(OD-속도).
-  const tokenFlights = new Map<string, { refresh: string; flight: Promise<string> }>();
-  function accessToken(workspaceId: string, conn: { refresh_token: string }): Promise<string> {
+  const tokenFlights = new Map<string, { connected: string; flight: Promise<string> }>();
+  function accessToken(workspaceId: string, conn: { refresh_token: string; connected_at: string }): Promise<string> {
     const hit = cached.get(workspaceId);
-    if (hit && hit.refresh === conn.refresh_token && hit.until > now()) return Promise.resolve(hit.token);
+    if (hit && hit.connected === conn.connected_at && hit.until > now()) return Promise.resolve(hit.token);
     const going = tokenFlights.get(workspaceId);
-    if (going && going.refresh === conn.refresh_token) return going.flight;
+    if (going && going.connected === conn.connected_at) return going.flight;
     const flight = freshToken(workspaceId, conn).finally(() => { if (tokenFlights.get(workspaceId)?.flight === flight) tokenFlights.delete(workspaceId); });
-    tokenFlights.set(workspaceId, { refresh: conn.refresh_token, flight });
+    tokenFlights.set(workspaceId, { connected: conn.connected_at, flight });
     return flight;
   }
-  async function freshToken(workspaceId: string, conn: { refresh_token: string }) {
+  async function freshToken(workspaceId: string, conn: { refresh_token: string; connected_at: string }) {
     const c = needConfig();
     cached.delete(workspaceId);
     const d = await tokenRequest(c, { grant_type: "refresh_token", refresh_token: conn.refresh_token });
@@ -250,7 +253,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     }
     const expires = Number(d.expires_in);
     if (Number.isFinite(expires) && expires > 120) {
-      cached.set(workspaceId, { token: d.access_token, refresh: (typeof d.refresh_token === "string" && d.refresh_token) || conn.refresh_token, until: now() + (expires - 60) * 1000 });
+      cached.set(workspaceId, { token: d.access_token, connected: conn.connected_at, until: now() + (expires - 60) * 1000 });
     }
     return d.access_token;
   }
@@ -302,14 +305,18 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
 
   // ── 사진 색인(서버 표) ──────────────────────────────────────────────────────────────
   // 모든 읽기·쓰기는 이 작업공간(workspace_id) 행만 다룬다. 사진 이름 등 목록 내용은 로그에 남기지 않는다.
+  // SPEEDNAV(요청 4488): 첫 쪽이 꽉 찼을 때만 다음 쪽들을 함께 읽는다(4쪽 → 그 뒤 READ_LANES쪽씩). 전에는 한 쪽을 받은 뒤에야 다음 쪽을 읽어
+  // 사진이 3만 장이면 달별 장수 한 번에 30번 넘게 앞뒤로 기다렸다. 순서는 쪽 차례 그대로이고 한 쪽이라도 실패하면 전체 실패다.
   async function readAll<T>(stage: string, build: () => Query): Promise<T[]> {
     const out: T[] = [];
-    for (let from = 0;; from += DB_PAGE) {
-      const { data, error } = await build().range(from, from + DB_PAGE - 1);
-      if (error) dbFail(stage, error);
-      const rows = Array.isArray(data) ? data as T[] : [];
-      out.push(...rows);
-      if (rows.length < DB_PAGE) return out;
+    for (let from = 0, lanes = 1;; from += DB_PAGE * lanes, lanes = lanes === 1 ? 4 : READ_LANES) {
+      const pages = await Promise.all(Array.from({ length: lanes }, (_, i) => build().range(from + i * DB_PAGE, from + (i + 1) * DB_PAGE - 1)));
+      for (const { data, error } of pages) {
+        if (error) dbFail(stage, error);
+        const rows = Array.isArray(data) ? data as T[] : [];
+        for (const row of rows) out.push(row);
+        if (rows.length < DB_PAGE) return out;
+      }
     }
   }
   const readFolders = (workspaceId: string) => readAll<FolderRow>("onedrive_index_read_failed:folders", () =>
@@ -1729,8 +1736,11 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
   // 여러 장의 썸네일 주소(photo-urls). 사진마다 ① 사진 정보(폴더 안인지 확인) ② 썸네일 목록을 Graph $batch 한 번에 묻는다.
   // 돌려주는 주소는 Microsoft가 그 썸네일 하나에만 준 짧게 사는 사전 인증 주소다(기존 photo의 302 위치와 같은 종류). 접근 토큰·갱신 토큰은 주소에 들어가지 않고 응답에도 싣지 않는다.
   // 폴더 밖·사진 아님·없음·요청 많음은 사진별 failed로 알려 준다(주소를 주지 않음). 요청 많음이면 retry_after(초)를 함께 준다.
+  // 걸린 시간(밀리초)만 Server-Timing 머리글로 알린다(db = 연결 읽기, token = 접근 토큰, graph = 원드라이브 답) — 어디서 늦는지 브라우저에서 보기 위해. 사진 id·주소·이름은 싣지 않는다.
   async function photoUrls(workspaceId: string, body: Record<string, unknown>): Promise<Response> {
+    const began = now();
     const conn = await readConnection(workspaceId);
+    const read = now();
     const folder = folderOf(conn);
     const size = body.size === undefined ? "small" : body.size;
     const ids = body.ids;
@@ -1739,6 +1749,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     const unique = [...new Set(ids as string[])];
     const sizeKey = SIZES[size as keyof typeof SIZES];
     const token = await accessToken(workspaceId, conn!);
+    const ready = now();
     const urls = new Map<string, string>(), failed = new Map<string, string>();
     let retryAfter = 0;
     const throttled = (id: string, header: string | null) => {
@@ -1790,7 +1801,9 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
         urls.set(id, safe.toString());
       });
     }));
-    return json({ urls: Object.fromEntries(urls), failed: Object.fromEntries(failed), ...(retryAfter ? { retry_after: retryAfter } : {}) });
+    const reply = json({ urls: Object.fromEntries(urls), failed: Object.fromEntries(failed), ...(retryAfter ? { retry_after: retryAfter } : {}) });
+    reply.headers.set("Server-Timing", `db;dur=${read - began}, token;dur=${ready - read}, graph;dur=${now() - ready}`);
+    return reply;
   }
 
   // 사진 한 장(작게/크게). 지정 폴더 안의 사진만 돌려주고, 바이트는 서버가 받아 그대로 전달한다(원드라이브 주소·토큰은 화면에 가지 않음).
