@@ -937,7 +937,7 @@ async function deleteProject(){
   // 서버가 정말 휴지통으로 옮겼는지 목록으로 확인한 뒤에만 "휴지통으로 옮겼습니다"라고 말한다.
   let moved=false;if(toTrash){await refreshTrash();moved=trash.state===TRASH_STATE.READY&&trash.rows.some(r=>r.id===target.id)}
   await renderGrid();if(splitWanted())void resumeProjects();
-  if(moved)offerUndoNotice({text:TRASH_TEXT.MOVED,onUndo:async()=>{const r=await trashRestore(target.id);if(!r.ok)return{status:'failed',message:r.message};await reloadAfterTrash();return{status:'restored',message:TRASH_TEXT.UNDO_DONE}}});
+  if(moved)offerUndoNotice({deleted:true,text:TRASH_TEXT.MOVED,onUndo:async()=>{const r=await trashRestore(target.id);if(!r.ok)return{status:'failed',message:r.message};await reloadAfterTrash();return{status:'restored',message:TRASH_TEXT.UNDO_DONE}}});
   else toast(TRASH_TEXT.DELETED)
  }catch(e){st.textContent=e.message||String(e);st.className='status error'}
 }

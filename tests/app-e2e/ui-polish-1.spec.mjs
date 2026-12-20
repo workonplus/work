@@ -146,7 +146,7 @@ test('쓰기 메뉴 없음: PC 사이드바·폰 메뉴 창·☰ 메뉴에 [쓰�
  await expect(page.locator('[data-menu-write]')).toHaveCount(0);
  // UI-PC사이드바: 홈은 맨 위 아이콘+"홈" 줄(따로 있던 [홈] 줄은 PC 사이드바에서 숨김).
  // UI-PC일정묶음: 할 일·일기는 [일정] 아래 하위 메뉴(달력·할 일·일기)로. HOME-업무일지홈: 업무일지는 홈이라 이 줄에 없다.
- await expect(page.locator('#appView>.app-nav .nav-sub[aria-label="일정"] .nav-sub-btn:visible')).toHaveText(['달력','할 일','하루 기록']);
+ await expect(page.locator('#appView>.app-nav .nav-sub[aria-label="일정"] .nav-sub-btn:visible')).toHaveText(['달력','할 일','하루 기록','돌아보기']);
  // BASKET-PC메뉴: [정리함] 아래 하위 줄 없음. MULTI-하단바기본노트·S68-37: 새 계정 PC 왼쪽 메뉴는 하단바 기본(노트·일정·자료실·사진) 뒤 잊지 말기.
  await expect(page.locator('#appView>.app-nav .nav-sub[aria-label="정리함"]')).toHaveCount(0);
  await expect(page.locator('#appView>.app-nav .nav-btn:visible')).toHaveText(['노트','일정','생활','파일','조직·사업',/^자주 가는 링크/]); // NAV-잊지말기홈맨아래: 잊지 말기는 메뉴 칸이 아니다(홈 맨 아래 입구)  // NAV-파일·읽기합침 · NAV-파일안브리핑

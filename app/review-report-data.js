@@ -1,13 +1,14 @@
 // 돌아보기 보고서(요청 4182)의 읽기·만들기·저장 한 곳. 화면은 review-report.js, 계산은 review-report-model.mjs.
 // - 저장은 돌아보기 노트 행(app_notes kind note, 소유자 RLS)의 metadata.review.report와 본문. 새 표·새 칸·기기 저장 없음.
 // - 글과 진행 그림은 서버 ai-assist(review_report)가 기록을 직접 읽어 만든다. 화면은 서버가 못 읽는 구글 일정만 보낸다(반복·남의 구독 일정은 보내지 않음).
-// - 사진은 하루 기록에 넣은 사진을 먼저, 그날 사진이 없으면 별표한 사진. 식사 사진·경기는 지금 있는 자료(꾸준히·아스날)에서 읽는다.
+// - 사진은 하루 기록에 넣은 사진(글 안에 넣은 것과 첨부 모두)을 먼저, 그날 사진이 없으면 별표한 사진. 식사 사진·경기는 지금 있는 자료(꾸준히·아스날)에서 읽는다.
 // - 한 번 만든 것은 저장된 것을 그대로 연다. 새로 쓰는 것은 remake뿐이고, 새 글이 실패하면 전에 쓴 글을 지킨다.
 import {readWeekEvents, changeWorkDay, addLine} from './journal-data.js';
-import {readDiaryMonth, diaryPhotos, photoComments, diaryPhotoUrl} from './diary-data.js';
+import {readDiaryMonth, diaryPhotoUrl} from './diary-data.js';
+import {diaryPhotoItems, subjectOf, captionOf, foodLabel} from './review-photo-model.mjs';
+import {readWordsOf} from './photo-words.js';
 import {readStars} from './diary-onedrive.js';
 import {readEntries} from './repeat-data.js';
-import {rowTakenOn} from './photo-taken-model.mjs';
 import {isShot} from './home-day-photos-model.mjs';
 import {photoRefs} from './repeat-meal-model.mjs';
 import {myFeatures} from './my-features.js';
@@ -25,8 +26,8 @@ const FIELDS = 'id,title,raw_text,doc,metadata,updated_at,occurred_at';
 const quiet = (work, empty) => Promise.resolve().then(work).catch(() => empty);
 const shift = (day, n) => seoulDateKey(new Date(Date.parse(`${day}T00:00:00+09:00`) + n * 86400000));
 const hidden = feature => !!globalThis.window?.KPTUFeatureLock?.anyHidden?.(feature);
-// 서버는 AI 답을 100초까지 기다린다. 화면은 그보다 조금 더.
-export const REPORT_TIMEOUT_MS = 130000;
+// 서버는 AI를 두 번(사실 뽑기 55초·글쓰기 60초까지) 기다린다. 화면은 그보다 조금 더.
+export const REPORT_TIMEOUT_MS = 145000;
 const TEXT = {...AI_SUMMARY_TEXT, not_ready:'보고서 쓰기는 아직 준비 중이에요.', monthly_limit:'이번 달 AI 한도에 닿아 글을 쓰지 못했어요.', daily_limit:'오늘 보고서를 만들 수 있는 횟수를 다 썼어요.'};
 
 // ---- 재료 ----
@@ -55,15 +56,17 @@ export async function readReportPhotos(period, rt, today) {
   const months = monthsOf(period), lists = fn => Promise.all(months.map(([y, m]) => quiet(() => fn(y, m), []))).then(x => x.flat());
   const [rows, stars] = await Promise.all([hidden('diary') ? [] : lists((y, m) => readDiaryMonth(y, m, rt)), lists((y, m) => readStars(y, m, rt))]);
   const inside = d => d >= period.from && d <= period.to && d <= today, starred = new Set(stars.map(s => `${s.source}:${s.item_key}`)), out = [];
-  for (const row of rows) {
-    if (!row || !inside(row.journal_day)) continue;
-    const notes = photoComments(row);
-    for (const file of diaryPhotos(rowTakenOn(row, row.journal_day))) {
-      out.push({day:row.journal_day, ref:`att:${row.id}:${file.drive_file_id}`, starred:starred.has(`upload:${file.drive_file_id}`), cap:notes[file.drive_file_id] || '', shot:isShot({file}), words:[...String(file.ocr?.text || '')].length});
-    }
+  const found = rows.filter(row => row && inside(row.journal_day)).flatMap(row => diaryPhotoItems(row).map(p => ({...p, day:row.journal_day, row:row.id})));
+  // 무엇을 찍은 사진인지: 이미 있는 찾는 말만 읽는다(AI를 새로 부르지 않음). 못 읽으면 앞뒤 글로만 짐작한다.
+  const known = await quiet(() => readWordsOf(rt, [...found.flatMap(p => p.targets), ...stars.filter(s => s.source === 'onedrive' && inside(s.taken_day)).map(s => ({source:'onedrive', key:s.item_key}))]), {});
+  const wordsOf = targets => targets.flatMap(t => known[`${t.source}|${t.key}`] || []);
+  for (const p of found) {
+    const list = wordsOf(p.targets), near = p.body ? [p.near?.before, p.near?.after].filter(Boolean) : [], kind = subjectOf(list, p.note || near.join(' '));
+    const cap = p.note || (p.body ? captionOf(p.near, list, kind) : '');
+    out.push({day:p.day, ref:`att:${p.row}:${p.id}`, starred:starred.has(`upload:${p.id}`), cap, shot:isShot({file:p.file}), words:[...String(p.file.ocr?.text || '')].length, kind, ...(kind === 'food' ? {food:foodLabel(list, p.note, cap, ...near)} : {})});
   }
   // 그날 별표한 사진은 모자랄 때만 쓴다(extra — 하루 기록에 넣은 쓸 만한 사진이 없는 날). 폰 사진첩 사진은 폰 앱에서만 보여 쓰지 않는다.
-  for (const s of stars) if (s.source === 'onedrive' && inside(s.taken_day)) out.push({day:s.taken_day, ref:`od:${s.item_key}`, starred:true, cap:'', shot:false, words:0, extra:true});
+  for (const s of stars) if (s.source === 'onedrive' && inside(s.taken_day)) out.push({day:s.taken_day, ref:`od:${s.item_key}`, starred:true, cap:'', shot:false, words:0, extra:true, kind:subjectOf(wordsOf([{source:'onedrive', key:s.item_key}]))});
   return out;
 }
 export async function readMeals(period, rt) {
@@ -79,8 +82,8 @@ async function readMatches(rt) {
   const {loadArsenalMatches} = await import('./arsenal-data.js');
   return loadArsenalMatches();
 }
-// 날마다 앞의 두 장을 작은 그림으로 받아(달력 칸이 어차피 쓸 그림, 같은 주소는 한 번만) 종이·화면 갈무리처럼 보이는지 본다. 못 보면 판단하지 않는다.
-const LOOK_PER_DAY = 2, LOOK_MAX = 48, LOOK_LANES = 4, LOOK_EDGE = 128, LOOK_MS = 8000;
+// 날마다 앞의 네 장을 작은 그림으로 받아(달력 칸이 어차피 쓸 그림, 같은 주소는 한 번만) 종이·화면 갈무리처럼 보이는지 본다. 못 보면 판단하지 않는다.
+const LOOK_PER_DAY = 4, LOOK_MAX = 80, LOOK_LANES = 4, LOOK_EDGE = 128, LOOK_MS = 8000;
 async function lookPaper(url) {
   const img = new Image(); img.decoding = 'async'; img.src = url;
   await Promise.race([img.decode(), new Promise((_, no) => setTimeout(no, LOOK_MS))]);

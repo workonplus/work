@@ -84,7 +84,7 @@ export function pickLooks({clothes, saved = [], today, weather = null, count = L
   for (const s of saved) {
     if (s.made >= today) continue;
     const at = shownSlots(s.rows), one = k => byId.get(at[k].at(-1)) || null, slots = {outer: one('outer'), top: one('top'), inner: one('inner'), bottom: one('bottom'), shoes: one('shoes')};
-    if (Object.values(at).flat().some(id => !byId.has(id)) || !slots.top || !slots.bottom || at.acc.length || (plan.outer === 'no' && slots.outer) || ['outer', 'top', 'inner', 'bottom', 'shoes'].some(k => at[k].length > 1)) continue;
+    if (Object.values(at).flat().some(id => !byId.has(id)) || !slots.top || !slots.bottom || at.acc.length || at.hat.length || (plan.outer === 'no' && slots.outer) || ['outer', 'top', 'inner', 'bottom', 'shoes'].some(k => at[k].length > 1)) continue;
     push(slots, s.name);
   }
   all.sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.from ? -1 : 1));

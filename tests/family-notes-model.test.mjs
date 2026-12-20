@@ -25,7 +25,8 @@ test('제안과 한 줄 정보: 확정은 꼬리표 없음, 예정·확인만', 
   assert.deepEqual(suggestions(n).map(x => x.id), [id(1)]);
   assert.equal(metaLine(n[0]), '말한 때: 토요일 · 텔레그램 · 11/5');
   assert.equal(shortDay('bad'), '');
-  assert.deepEqual(draftOf(n[0]), {title: '토요일에 산책 가자고 함', memo: '말한 때: 토요일'});
+  const d = draftOf(n[0], {today: '2026-11-05'}); // 요청 #4814(2026-12-20 사용자 결정): '말한 때'의 날짜를 읽어 창에 넘기고, 읽은 말은 메모에 되풀이하지 않는다.
+  assert.deepEqual([d.title, d.memo, d.when.startDate, d.when.allDay], ['토요일에 산책 가자고 함', '', '2026-11-07', true]);
   assert.equal(FIRM_LABEL.firm, '');
   assert.equal(FIRM_LABEL.planned, '예정');
 });

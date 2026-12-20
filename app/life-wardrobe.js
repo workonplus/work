@@ -593,7 +593,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (b.matches('[data-lw-retry]')) { void load(); return; }
     if (b.dataset.lwTab) { setTab(b.dataset.lwTab); return; }
     if (b.matches('[data-lw-new]')) { openNew(b); return; }
-    if (outfits.homeClick(b)) return;
+    if (outfits.homeClick(b, e)) return;
     if (b.matches('[data-lw-screen]')) { screenMenu(b); return; }
     if (b.matches('[data-lw-look]')) { setLook(detailed() ? 'grid' : 'detail'); return; }
     if (b.dataset.lwCond) { void setCondition(b.closest('[data-lw-card]').dataset.lwCard, b.dataset.lwCond); return; }

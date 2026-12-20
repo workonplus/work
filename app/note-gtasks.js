@@ -3,6 +3,7 @@
 //   create: 기본 목록에 새 할 일 + 그 노트의 '이 노트에서 만든 할 일' 기록(metadata.tasks, basket-note-tasks.js — 할 일 창의 '노트에서' 줄).
 //   toggle: 끝냄·되살림. pick: 연결된 할 일 몇 개의 지금 상태(지운 것은 gone).
 // 다른 할 일 화면에 알리기: 만들거나 끝내면 kptu:google-tasks-changed(source 'note') — 할 일 목록이 다시 읽는다.
+import {dueInText} from './when-in-text.mjs';
 import {noteTaskEntry, recordNoteTask} from './basket-note-tasks.js';
 
 const endpoint = action => `/functions/v1/google-tasks?action=${encodeURIComponent(action)}`;
@@ -11,7 +12,8 @@ const told = () => window.dispatchEvent(new CustomEvent('kptu:google-tasks-chang
 export function noteTaskProvider(noteId, {rt = window.KPTURuntime} = {}) {
   return {
     async create(title, done = false) {
-      const r = await rt.api(endpoint('create'), {method: 'POST', body: {action: 'create', title, notes: ''}});
+      const due = dueInText([title]); // 요청 4814: 줄에 날짜가 있으면 그날이 기한. 없으면 지금처럼 기한 없이.
+      const r = await rt.api(endpoint('create'), {method: 'POST', body: {action: 'create', title, notes: '', ...(due ? {due} : {})}});
       const task = r?.task;
       if (!task?.id) throw new Error('할 일을 만들지 못했어요.');
       if (done) { try { await rt.api(endpoint('toggle'), {method: 'POST', body: {action: 'toggle', task_list_id: task.taskListId, task_id: task.id, completed: true}}); } catch { /* 다음 열 때 구글 상태로 맞춘다 */ } }

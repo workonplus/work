@@ -1,6 +1,6 @@
 // UI-작은알림 (2026-10-28 명진 요청 08:28·10:52): 브라우저 기본 알림창('desk.bokdoong.com 내용:') 대신 쓰는 공용 부품.
 // ① notify(text,{undo,label}) — 화면 위쪽(맨 위 줄 바로 아래, 목록 위) 가운데 작은 알림 한 줄. 폰 하단바·손가락에 가리지 않는다.
-//    2초 뒤 저절로 사라지고, 알림 위에 마우스·손가락이 있거나 키보드 초점이 안에 있는 동안은 사라지지 않는다(오류는 5초).
+//    2초(삭제 뒤 [되돌리기] 알림은 5초, deleted:true) 뒤 저절로 사라지고, 알림 위에 마우스·손가락이 있거나 키보드 초점이 안에 있는 동안은 사라지지 않는다(오류는 5초).
 //    한 번에 하나만 보인다(새 알림이 앞 알림을 갈아 끼움). 되돌릴 수 있는 일이면 [되돌리기]를 같이 두고, 되돌리기 기록(③)에도 올린다.
 // ② askConfirm(anchor,{text,ok}) — 되돌릴 수 없는 일만 묻는 작은 확인창. askText(anchor,{text,value})는 같은 틀의 한 줄 글 입력창(prompt 대신). 누른 자리 근처에 뜨고 하단바에 가리지 않는다. Promise<boolean>.
 //    Esc·바깥 누르기·폰 뒤로가기 = 취소. 브라우저 기본 confirm과 달리 화면을 멈추지 않는다.
@@ -13,6 +13,8 @@
 //   (가) 알림과 함께: notify('옮겼어요 3개',{label:'폴더 옮기기 3개',undo:async()=>{…서버에 되돌리기 요청…; return 결과}})
 //       → [되돌리기] 버튼과 Ctrl+Z가 같은 undo를 부른다(한 번만 실행됨).
 //   (나) 알림 없이 기록만: const id=recordUndo({label:'이름 바꾸기',undo}); 나중에 필요 없어지면 dropUndo(id).
+//   (바) 삭제(휴지통으로 옮김·삭제했어요) 알림이면 deleted:true를 같이 준다(notify·offerUndoNotice 같음). [되돌리기]가 있을 때 5초 보인다 —
+//       화면은 숫자(ms)를 적지 않는다. 빠뜨리면 tests/delete-notice-5s.test.mjs가 실패한다.
 //   (다) 이미 쓰는 공용 되돌리기 알림 offerUndoNotice(basket-record-delete.js)는 이 기록에 저절로 올라간다.
 //   undo가 돌려줄 수 있는 값: 없음·true·{status:'restored'|'ok'} = 되돌림 성공 → '되돌렸어요: label'.
 //     false·{status:'failed'|'unknown'…, message} 또는 throw = '되돌리지 못했어요: label'(message가 있으면 그 글).
@@ -28,9 +30,13 @@
 import {placeAnchored,clearAnchored,keepInside,bottomInset,isWide,onViewportChange,followAnchor,usableAnchor,pressAnchor,dragByTitle} from './anchored-popup.js';
 import {isDockedPane} from './open-window.mjs'; // 칸에 붙인 창(role=region) 판단 하나
 
-export const NOTICE_MS=2000,NOTICE_UNDO_MS=2000,NOTICE_ERROR_MS=5000,UNDO_LIMIT=10;
+export const NOTICE_MS=2000,NOTICE_UNDO_MS=2000,NOTICE_DELETE_MS=5000,NOTICE_ERROR_MS=5000,UNDO_LIMIT=10;
 // 알림이 떠 있는 시간: 2초(명진 결정 10:52). 오류는 읽을 틈을 주려고 조금 길게. 올려 두면(마우스·손가락·초점) 그동안은 멈춘다.
-export function noticeMs({error=false,undo=false,ms}={}){if(Number.isFinite(ms)&&ms>0)return ms;return error?NOTICE_ERROR_MS:undo?NOTICE_UNDO_MS:NOTICE_MS}
+// 삭제 뒤 [되돌리기] 알림(deleted)만 5초(2026-12-20 사용자 결정, 요청 4825). 이미 더 길게 준 ms는 줄이지 않는다.
+export function noticeMs({error=false,undo=false,deleted=false,ms}={}){
+  const base=Number.isFinite(ms)&&ms>0?ms:error?NOTICE_ERROR_MS:undo?NOTICE_UNDO_MS:NOTICE_MS;
+  return undo&&deleted?Math.max(base,NOTICE_DELETE_MS):base;
+}
 // 알림 글자는 한 줄로. 줄바꿈·겹친 빈칸은 한 칸으로 줄인다(긴 설명은 note로 따로 작게).
 export function noticeText(text){return String(text??'').replace(/\s+/g,' ').trim()}
 
@@ -81,7 +87,8 @@ export function holdTimer(box,ms,onDone){
 const undoStack=[],redoStack=[];let undoSeq=0,undoBusy=false,undoView=null;
 const routerView=()=>globalThis.window?.KPTURouter?.current??null;
 export const undoLabel=text=>noticeText(text).split(/(?<=[.!?。])\s/)[0].replace(/[.。]$/,'')||'방금 한 일';
-function makeEntry({label,undo,redo}){let ran=false;return {id:++undoSeq,label:undoLabel(label),undo,redo:typeof redo==='function'?redo:null,run:async()=>{if(ran)return {silent:true};ran=true;return undo()}}}
+// deleted = 삭제한 일의 기록: 다시 실행해 또 삭제한 알림도 5초.
+function makeEntry({label,undo,redo,deleted=false}){let ran=false;return {id:++undoSeq,label:undoLabel(label),deleted:!!deleted,undo,redo:typeof redo==='function'?redo:null,run:async()=>{if(ran)return {silent:true};ran=true;return undo()}}}
 // again = 다시 실행으로 돌아온 기록(다시 실행 기록을 비우지 않는다). 그 밖의 새 기록은 다시 실행 기록을 비운다.
 function pushEntry(entry,again=false){
   if(undoView!==routerView()){undoStack.length=0;redoStack.length=0;undoView=routerView()}
@@ -89,10 +96,10 @@ function pushEntry(entry,again=false){
   undoStack.push(entry);while(undoStack.length>UNDO_LIMIT)undoStack.shift();
   return entry.id;
 }
-export function recordUndo({label,undo,redo}={}){return typeof undo==='function'?pushEntry(makeEntry({label,undo,redo})):0}
+export function recordUndo({label,undo,redo,deleted}={}){return typeof undo==='function'?pushEntry(makeEntry({label,undo,redo,deleted})):0}
 // 서버 답을 기다리는 일(붙여넣기·새 상자 등): 화면이 바뀌는 그 자리에서 기록부터 올리고(그사이 누른 Ctrl+Z도 받게, 이슈 3313),
 // 일이 끝난 뒤 notify(글,{entry})로 같은 기록에 [되돌리기]를 붙인다. 끝내 할 일이 없었으면 dropUndo(entry.id).
-export function holdUndo({label,undo,redo}={}){if(typeof undo!=='function')return null;const entry=makeEntry({label,undo,redo});pushEntry(entry);return entry}
+export function holdUndo({label,undo,redo,deleted}={}){if(typeof undo!=='function')return null;const entry=makeEntry({label,undo,redo,deleted});pushEntry(entry);return entry}
 export function dropUndo(id){const i=undoStack.findIndex(e=>e.id===id);if(i>=0)undoStack.splice(i,1)}
 export function clearUndo(){undoStack.length=0;redoStack.length=0}
 export const undoLabels=()=>undoStack.map(e=>e.label);
@@ -110,7 +117,7 @@ async function runEntry(entry,doc){
   dropUndo(entry.id);undoBusy=true;let result;
   try{result=await entry.run()}catch{result=false}finally{undoBusy=false}
   const line=undoResultLine(entry.label,result);
-  const back=entry.redo&&!result?.silent&&line&&!line.error?{label:entry.label,undo:entry.undo,redo:entry.redo,id:++undoSeq}:null;
+  const back=entry.redo&&!result?.silent&&line&&!line.error?{label:entry.label,deleted:entry.deleted,undo:entry.undo,redo:entry.redo,id:++undoSeq}:null;
   if(back){redoStack.push(back);while(redoStack.length>UNDO_LIMIT)redoStack.shift()}
   if(line)notify(line.text,{error:line.error,doc,actions:back?[{label:'다시 실행',run:({close})=>{close();void inTurn(()=>redoEntry(back,doc))}}]:[]});
 }
@@ -129,7 +136,7 @@ async function redoEntry(item,doc){
   const line=redoResultLine(item.label,result);
   if(line&&!line.error){
     const entry=makeEntry(item);pushEntry(entry,true);
-    notify(line.text,{doc,undo:entry.undo,redo:entry.redo,label:entry.label,record:false,entry});
+    notify(line.text,{doc,undo:entry.undo,redo:entry.redo,label:entry.label,deleted:entry.deleted,record:false,entry});
   }else if(line)notify(line.text,{error:true,doc});
 }
 export function redoLast({doc=globalThis.document}={}){
@@ -238,10 +245,10 @@ if(typeof globalThis.addEventListener==='function'&&!globalThis.__kptuNoticeView
   globalThis.addEventListener('kptu:view-changed',e=>{if(e.detail?.view!==noticeView&&Date.now()-noticeAt>=VIEW_GRACE_MS)closeNotice()});
   globalThis.addEventListener('kptu:session-changed',closeNotice);
 }
-// {undo:async()=>…, label, undoLabel, note, error, ms}. 반환: {close} — 화면이 먼저 알림을 거둘 때.
+// {undo:async()=>…, label, undoLabel, deleted, note, error, ms}. 반환: {close} — 화면이 먼저 알림을 거둘 때.
 // undo가 있으면 되돌리기 기록에도 올린다(record:false면 올리지 않음). label은 '되돌렸어요: …'에 쓰는 말(없으면 알림 글 첫 문장).
 // [되돌리기]를 누르든 Ctrl+Z든 undo는 한 번만 돌고, 끝나면 결과 한 줄(되돌렸어요/되돌리지 못했어요/다른 곳에서 바뀜)을 이 부품이 알린다.
-export function notify(text,{undo=null,redo=null,label='',undoLabel:buttonLabel='되돌리기',actions=[],note='',error=false,ms,record=true,entry:given=null,doc=globalThis.document}={}){
+export function notify(text,{undo=null,redo=null,label='',undoLabel:buttonLabel='되돌리기',actions=[],note='',error=false,deleted=false,ms,record=true,entry:given=null,doc=globalThis.document}={}){
   const line=noticeText(text);if(!doc||!line)return {close(){}};
   const box=ensureHost(doc),token=++seq;clock?.stop();clock=null;noticeView=routerView();noticeAt=Date.now();
   const shared=doc.getElementById?.('toast');if(shared&&!shared.classList.contains('hidden')){toastClock?.stop();toastClock=null;shared.classList.add('hidden')}
@@ -258,14 +265,14 @@ export function notify(text,{undo=null,redo=null,label='',undoLabel:buttonLabel=
   if(given&&!undoStack.includes(given)){undo=null}  // 기다리는 사이 이미 되돌린 기록이면 [되돌리기]를 두지 않는다
   if(given&&!undo&&undoStack.includes(given))undo=given.undo;
   if(undo){
-    const entry=given||makeEntry({label:label||line,undo,redo});if(given)undoId=given.id;else if(record){pushEntry(entry);undoId=entry.id}
+    const entry=given||makeEntry({label:label||line,undo,redo,deleted});if(given)undoId=given.id;else if(record){pushEntry(entry);undoId=entry.id}
     const b=doc.createElement('button');b.type='button';b.className='kptu-notice-undo';b.textContent=buttonLabel;
     b.addEventListener('click',()=>{if(token!==seq)return;close();void inTurn(()=>runEntry(entry,doc))},{once:true});box.append(b);
   }
   if(note){const small=doc.createElement('small');small.className='kptu-notice-note';small.textContent=noticeText(note);box.append(small)}
   const x=doc.createElement('button');x.type='button';x.className='kptu-notice-close';x.setAttribute('aria-label','알림 닫기');x.textContent='✕';x.addEventListener('click',close,{once:true});box.append(x);
   box.hidden=false;
-  clock=holdTimer(box,noticeMs({error,undo:!!undo,ms}),close);
+  clock=holdTimer(box,noticeMs({error,undo:!!undo,deleted,ms}),close);
   return {close,undoId}; // undoId = 되돌리기 기록 번호(거둘 때 dropUndo(undoId))
 }
 

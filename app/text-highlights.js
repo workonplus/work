@@ -137,7 +137,7 @@ export async function deleteHighlight(h, anchor) {
   try { await removeHighlight(h.id); }
   catch (e) { notify(failNote(e), {error: true, record: false}); return false; }
   const src = srcOfRow(h);
-  notify('밑줄을 삭제했어요', {label: '밑줄 삭제', undo: async () => { await addHighlight(src, h.quote, {prefix: h.quote_prefix || '', suffix: h.quote_suffix || ''}, h.memo); }});
+  notify('밑줄을 삭제했어요', {deleted: true, label: '밑줄 삭제', undo: async () => { await addHighlight(src, h.quote, {prefix: h.quote_prefix || '', suffix: h.quote_suffix || ''}, h.memo); }});
   return true;
 }
 
@@ -215,7 +215,7 @@ export async function eraseMark(h) {
   const src = srcOfRow(h);
   const left = memos.length - gone.length; // 서버가 못 지운 메모(알림 한 줄에 함께 알림 — 알림은 한 번에 하나만 보인다)
   const text = (gone.length ? '형광펜과 메모를 삭제했어요' : '형광펜을 삭제했어요') + (left ? ` · 메모 ${left}개는 남았어요 · 메모 탭에서 삭제해 주세요` : '');
-  notify(text, {ms: 5000, label: gone.length ? '형광펜·메모 삭제' : '형광펜 삭제', undo: async () => {
+  notify(text, {deleted: true, label: gone.length ? '형광펜·메모 삭제' : '형광펜 삭제', undo: async () => {
     await addHighlight(src, h.quote, {prefix: h.quote_prefix || '', suffix: h.quote_suffix || ''}, null, {kind: 'highlight', color: h.mark_color});
     for (const m of gone) await restoreMemo(m);
   }});
@@ -429,7 +429,7 @@ async function removeMemoRow(m) {
   let was;
   try { was = await removeMemo(m.id); }
   catch { notify('메모를 삭제하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); return null; }
-  if (was) notify('메모를 삭제했어요', {label: '메모 삭제', undo: async () => { try { await restoreMemo(was); } catch { notify('메모를 되돌리지 못했어요.', {error: true}); } }});
+  if (was) notify('메모를 삭제했어요', {deleted: true, label: '메모 삭제', undo: async () => { try { await restoreMemo(was); } catch { notify('메모를 되돌리지 못했어요.', {error: true}); } }});
   return was;
 }
 // 요청 4324(2026-12-13 사용자 "긴 메모를 누르면 메모 전체가 보여야 되는데 지금 수정창이 뜨네"): 메모 줄 누르기·Enter·Space = 그 자리에서 전체 펼침/접기(수정 창 아님 — HLM1 변경).

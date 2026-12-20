@@ -35,6 +35,7 @@ export const PART_STYLES = Object.freeze({
   'weekly-summary-table': ['./biz-summary.css'],
   'text-highlights': ['./news-mark-rows.css'],
   'photo-strip': ['./diary.css'],
+  'photo-plant': ['./life.css'],
   'marquee-select': ['./marquee-select.css'],
   'folder-dest-sheet': ['./folder-tree.css', './folder-dest-sheet.css'],
   'memo-thread': ['./memo-thread.css'],

@@ -41,6 +41,7 @@ export function renderList(options,{start,days,tasks,busy,error,more}){
   // V91-ST1: 목록은 늦게 온 자료(할 일·일정 다시 읽기)마다 통째로 다시 그린다. 사용자가 밀어 연 칸·밀던 줄은 새 줄에 그대로 다시 단다(row-swipe.js hold·restore).
   const rows=bindSwipe(box),held=rows.hold();
   box.replaceChildren();
+  let unread=false;
   for(let i=0;i<days;i++){
     const date=addSeoulDays(start,i);
     const section=document.createElement('section');section.className='clv-day';section.dataset.date=calendarDateKey(date);
@@ -50,6 +51,7 @@ export function renderList(options,{start,days,tasks,busy,error,more}){
     header.textContent=(today?'오늘 · ':'')+`${seoulParts(date).month+1}월 ${seoulParts(date).day}일 ${['일','월','화','수','목','금','토'][seoulParts(date).weekday]}`;
     section.append(header);
     const persistence=window.KPTUCalendarPersistence,known=!!persistence?.knows?.(new Date(section.dataset.date+'T00:00:00+09:00'),addSeoulDays(new Date(section.dataset.date+'T00:00:00+09:00'),1));
+    if(!known)unread=true;
     appendDayRows(section,date,dayItems(options,date,tasks),known);
     // UI-전수디자인점검 F05: 일정·할 일이 없는 날(받은 뒤)은 날짜와 '일정 없음'을 한 줄로 접는다.
     if(section.children.length===2&&section.lastElementChild.matches('.clv-empty:not([data-calendar-pending])'))section.classList.add('clv-day-empty');
@@ -57,7 +59,8 @@ export function renderList(options,{start,days,tasks,busy,error,more}){
   }
   const button=document.createElement('button');button.type='button';button.id='calendarListMore';button.className='clv-more';button.textContent=error?'다시':'다음 14일 불러오기';button.disabled=busy;button.addEventListener('click',more);
   // UI-기다림표시통일 2차: 다음 14일을 받는 동안은 버튼 글자 대신 그 자리 위에 가는 줄 + 회색 빈 줄(wait-state.js).
-  if(busy){button.setAttribute('aria-busy','true');box.append(waitEl({rows:2}))}
+  // SPEEDNAV: 보이는 날을 모두 받아 둔 채 뒤에서 다시 읽는 동안은 목록 끝에 회색 빈 줄을 띄우지 않는다(다시 들어올 때마다 '읽는 중'으로 보였다).
+  if(busy){button.setAttribute('aria-busy','true');if(unread)box.append(waitEl({rows:2}))}
   box.append(button);
   // 줄 밀기 [선택]이 고를 열쇠(캘린더 + 일정 id). 줄 그리기(calendar-day-items.js)는 주간 보기와 같이 쓰므로 목록에서만 붙인다.
   for(const row of box.querySelectorAll('.clv-event[data-google-event]'))row.dataset.clvPick=pickKey(row);

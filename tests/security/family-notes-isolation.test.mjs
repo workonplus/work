@@ -43,6 +43,7 @@ const ALLOWED=new Set([
  // FORGETWORK(요청 4411): 업무 제안 줄이 없어져 줄 단추·줄 메뉴 화면 시험은 지어낸 가족 줄(흉내 낸 서버)로 본다.
  'tests/app-e2e/forget-btn-slim.spec.mjs','tests/app-e2e/helpers/row-menu-screens.mjs',
  'tests/app-e2e/forget-color-groups.spec.mjs', // V90-HM5(#3783): 가짜 서버 응답 흉내(시험 파일)
+ 'tests/app-e2e/date-prefill.spec.mjs', // 요청 #4814(글 속 날짜로 창 열기): 가짜 서버 응답 흉내(시험 파일)
  // S62-12 NEWS-모두에게열기 ① DB: 뉴스방 함수 둘(DEFINER)이 가족 방을 거절하려고 방 표(source_ref 앞머리)가 있는지만 본다(내용 칸은 읽지 않음). DB 시험 하나.
  'supabase/migrations/20261115100000_news_for_all.sql','tests/auth-handoff/news-for-all-db.test.mjs',
  // FORGET-참고함: 가족 줄 상태 검사식에 noted(참고함) 한 값만 더하는 DB 변경과 그 짝 파일(행 개수·카탈로그만 읽음, 내용 칸은 읽지 않음).
@@ -55,6 +56,9 @@ const ALLOWED=new Set([
  // 사용자 본인 Claude 연결이 운영자 기능 family·가족 영역 스위치 뒤에서 가족 줄 상태(status·decided_at)만 바꾸는 DB 함수와 짝 사전 확인(칸 이름만 봄).
  // 시험: tests/auth-handoff/mcp-claude-write-db.test.mjs MCX 절·tests/security/mcp-claude-open-all-migration.test.mjs(표 이름을 이어 붙여 씀). 공유·업무 화면·서버 AI 길은 여전히 부르지 않는다.
  'docs/design/mcp-claude-write.md','supabase/migrations/20261212130000_mcp_claude_open_all.sql','docs/20261212130000_mcp_claude_open_all.precheck.sql',
+ // RLS-주인확인한번 ①(2026-12-20): 이 표 정책 3개를 같은 뜻으로 다시 만드는 파일과 짝(정책 정의만 다룸, 줄은 읽지 않음).
+ 'supabase/migrations/20261220070000_rls_owner_once_main.sql','docs/20261220070000_rls_owner_once_main.precheck.sql','docs/20261220070000_rls_owner_once_main.snapshot.sql',
+ 'docs/20261220070000_rls_owner_once_main.postcheck.sql','docs/20261220070000_rls_owner_once_main.rollback.sql',
 ]);
 const SKIP=new Set(['.git','node_modules','.claude']);
 function walk(dir,out=[]){
