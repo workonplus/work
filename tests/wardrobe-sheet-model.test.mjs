@@ -64,10 +64,21 @@ test('바뀐 사진(요청 4857번): 내용 지문을 적고, 지문만 바뀌�
   assert.equal(merge(n1, pics('a1'), [{id: PIC2, gone: true}]).sheet.photo, PIC2);
   const g = merge(note, pics('a1'), [{id: PIC2, gone: true}], {...KNIT, '그림': link(PIC2)}); assert.deepEqual([g.sheet.pic, g.sheet.from], [PIC, {pic: PIC2}], '영구 삭제된 그림 링크 → 코드 이름 그림');
 });
-test('작은 사본 다시 만들 파일: 지문이 달라진 것·갈아 끼운 것은 바로, 지문을 모르는 것만 고친 시각으로, 사진은 사본이 없음', () => {
+test('같은 이름이 둘이면 가장 새 파일: 옛 파일을 안 지우고 또 올림·확장자만 다름·옛 파일 이름이 _OLD로 바뀜. 링크가 다른 파일로 바뀌면 그 링크', () => {
+  const at = place(TOP), link = id => `https://drive.google.com/file/d/${id}/view`, f = (c, name, day, made = day) => ({id: 'dupFile' + c.repeat(18), name, v: c, time: `2026-12-0${day}T00:00:00Z`, at: `2026-12-0${made}T00:00:00Z`}), A = f('A', 'K-01.png', 1), B = f('B', 'K-01.jpg', 1, 5), C = f('C', '가상 다른 그림.png', 1);
+  const merge = (cell, pics, note = null) => m.mergeItem(note, one({...KNIT, ...cell}, null, pics), note && at, at, m.fileNews(pics, [])), pic = (...a) => merge(...a).sheet.pic;
+  for (const pics of [[A, B], [B, A]]) for (const cell of [{}, {'그림': 'K-01.png'}, {'그림': 'K-01'}, {'그림': link(A.id)}, {'그림': link(B.id)}]) assert.equal(pic(cell, pics), B.id, JSON.stringify(cell));
+  assert.equal(merge({'사진': link(A.id)}, [A, B]).sheet.photo, B.id); assert.equal(pic({'그림': link(C.id)}, [A, B, C]), C.id, '이름이 다른 파일을 가리키는 링크가 이김');
+  for (const name of ['K-01_OLD.png', 'k-01_old_v2.png']) { const old = {...A, name, at: '2026-12-09T00:00:00Z'}; for (const key of ['그림', '사진']) { const got = merge({[key]: link(A.id)}, [old, B]); assert.equal(got.sheet[key === '그림' ? 'pic' : 'photo'], B.id, name); } assert.equal(merge({'사진': link(A.id)}, [old]).sheet.photo, A.id, '새 파일이 없으면 그대로'); }
+  // 시트 링크가 옛 파일인 채로 또 올려도 새것으로, 다시 읽어도 그대로, 링크를 새 파일로 바꿔도 그대로
+  const first = merge({'그림': link(A.id)}, [A, B]), note = again(row('가상 회색 니트', 't'), first), D = f('D', 'K-01.png', 7); assert.deepEqual(first.sheet.from, {pic: A.id}); assert.equal(merge({'그림': link(A.id)}, [A, B], note).same, true); assert.equal(pic({'그림': link(A.id)}, [A, B, D], note), D.id); assert.equal(pic({'그림': link(B.id)}, [A, B], note), B.id);
+  const wornOld = {...A, name: 'K-01-w_OLD_V2.png'}; assert.equal(one({...KNIT, '그림': link(A.id)}, null, [wornOld]).pic, null); assert.equal(one(KNIT, null, [wornOld]).wear, null);
+});
+test('작은 사본 다시 만들 파일: 적어 둔 지문과 다른 것(몰랐던 것도 한 번), 예전 서버 함수면 고친 시각으로', () => {
   const n = (sheet) => ({metadata: {wardrobe: {sheet: {code: 'K', ...sheet}}}}), id = c => 'picFile' + c.repeat(15), time = '2026-12-01T00:00:00Z';
   const news = m.fileNews([{id: id('A'), name: 'a.png', v: '1', time}, {id: id('B'), name: 'b.png', v: '2', time}, {id: id('C'), name: 'c.png', v: '3', time}, {id: id('P'), name: 'p.png', v: '9', time}], [{id: id('D'), now: id('E'), v: '5', time}]);
-  assert.deepEqual(m.staleFiles([n({pic: id('A'), ver: {pic: '1'}}), n({pic: id('B'), ver: {pic: 'x'}}), n({pic: id('C')}), n({pic: id('D'), ver: {pic: '4'}}), n({photo: id('P'), ver: {photo: '8'}})], news), {changed: [id('B'), id('D')], ask: [{id: id('C'), time}]});
+  assert.deepEqual(m.staleFiles([n({pic: id('A'), ver: {pic: '1'}}), n({pic: id('B'), ver: {pic: 'x'}}), n({pic: id('C')}), n({pic: id('D'), ver: {pic: '4'}}), n({photo: id('P'), ver: {photo: '8'}})], news), {changed: [id('B'), id('C'), id('D'), id('P')], ask: []});
+  assert.deepEqual(m.staleFiles([n({pic: id('A'), ver: {pic: '1'}}), n({pic: id('C')})], m.fileNews([{id: id('A'), name: 'a.png', time}, {id: id('C'), name: 'c.png', time}])), {changed: [], ask: [{id: id('A'), time}, {id: id('C'), time}]});
 });
 test('종류·색 낱말: 같은 이름 → 같은 계열 → 모르면 건드리지 않음', () => {
   const kinds = [{id: 't', name: '상의'}, {id: 'b', name: '하의'}, {id: null, name: '겉옷'}];

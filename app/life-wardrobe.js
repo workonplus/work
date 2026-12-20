@@ -23,7 +23,7 @@ import {monthCells, monthLabel, monthOf, shiftMonth} from './repeat-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
 import {saveNoteProps, renameNoteTitle, saveNoteDoc, setNoteWorn, readNoteDoc, detachNoteFile} from './basket-data.js';
 import {trashSubnotes} from './basket-record-delete.js';
-import {photoElement, uploadDiaryPhoto, shrinkPhoto, todayKey, ownerScope} from './diary-data.js';
+import {photoElement, dropLoosePhotos, isLoosePhoto, uploadDiaryPhoto, shrinkPhoto, todayKey, ownerScope} from './diary-data.js';
 import {takeLifeOpen} from './basket-note-tasks.js';
 import {quickAct, freshRead, isPending} from './quick-act.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
@@ -102,7 +102,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   function reset(scope = '') {
     S.scope = scope; S.phase = 'idle'; S.folders = []; S.notes = []; S.kind = null; S.past = false; S.reason = null; S.open = null; S.from = null; S.fresh = [];
     pastLayer.sync(false); sheet.reset(); outfits.reset(); pick.stop(); for (const url of previews.values()) URL.revokeObjectURL(url);
-    previews.clear(); photos.clear(); lastPic.clear(); dirty.clear(); lines.clear();
+    previews.clear(); photos.clear(); lastPic.clear(); lost.clear(); dirty.clear(); lines.clear();
   }
 
   // ---------- 그리기: 목록 ----------
@@ -212,14 +212,23 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   // 옷 사진: 앱에서 넣은 첫 사진, 없으면 시트의 사진 칸(드라이브 원본을 가리키기만 — 첨부가 아니다). via = 어느 길로 받나('' 노트 첨부 / 'photo' / 'pic').
   const sheetShot = (note, via) => { const id = sheetFile(note, via); return id ? {drive_file_id: id, via, ver: picTag(note, via)} : null; };
   function shownPhoto(note) { return firstPhoto(note) || sheetShot(note, 'photo'); }
+  // 못 받은 그림과 서버가 확인하지 못한 그림은 다음 확인(옷장 열기·앱으로 돌아오기) 때 다시 받는다. 그 자리만 바꾸고 앞 그림은 남는다.
+  const lost = new Set();
+  function retryPics() {
+    for (const pic of photos.values()) if (pic.dataset.state === 'link' || pic.lwSpot?.loose()) lost.add(pic);
+    dropLoosePhotos(); const flats = outfits.lost();
+    for (const pic of [...lost]) if (pic.isConnected) { const {slot, id, size, via, spot} = pic.lwSpot, note = noteOf(id); if (note) fillPhoto(slot, note, size, via, spot); }
+    if (flats && here()) draw();
+  }
   function fillPhotos(box) { for (const slot of box.querySelectorAll('[data-lw-photo]')) fillPhoto(slot, noteOf(slot.dataset.lwPhoto), 'small', slot.dataset.lwVia, slot.dataset.lwSpot); }
   function fillPhoto(slot, note, size, via = '', spot = '') {
     const file = note && (via ? sheetShot(note, via) : shownPhoto(note)); if (!file) return;
     const key = `${note.id}:${file.drive_file_id}:${size}:${spot}${file.ver ? `:${file.ver}` : ''}`, place = `${note.id}:${file.via}:${size}:${spot}`;
-    let pic = photos.get(key);
+    let pic = photos.get(key); const dead = pic && lost.delete(pic) ? pic : null; if (dead) pic = null;
     // 드라이브에서 바뀐 시트 그림: 새 그림이 다 올 때까지 앞 그림을 남긴다(깜박임 없음).
-    const old = file.via && !pic ? photos.get(lastPic.get(place)) : null, before = old?.dataset.state === 'shown' ? old.querySelector('img:not(.img-slot-preview)')?.src || '' : '';
-    if (!pic || pic.isConnected) { pic = photoElement({id: note.id}, file, size, {rt, label: noteLineTitle(note), link: false, retry: size === 'large', via: file.via || '', before}); photos.set(key, pic); }
+    const old = dead || (file.via && !pic ? photos.get(lastPic.get(place)) : null), before = old?.dataset.state === 'shown' ? old.querySelector('img:not(.img-slot-preview)')?.src || '' : old?.lwBefore || '';
+    if (!pic || pic.isConnected) { pic = photoElement({id: note.id}, file, size, {rt, label: noteLineTitle(note), link: false, retry: size === 'large', via: file.via || '', before}); pic.lwBefore = before; photos.set(key, pic); }
+    pic.lwSpot = {slot, id: note.id, size, via, spot, loose: () => isLoosePhoto(note.id, file.drive_file_id, size, file.ver)};
     if (file.via) lastPic.set(place, key);
     slot.replaceChildren(pic);
   }
@@ -752,11 +761,11 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   });
 
   // 옷장을 열어 둔 채 드라이브에서 사진을 바꾸고 돌아옴(요청 4857번). PC는 창을 나란히 두면 가려지지 않으므로 창 초점도 본다.
-  const cameBack = () => { if (document.visibilityState === 'visible' && here()) void sheet.read({back: true}); };
+  const cameBack = () => { if (document.visibilityState === 'visible' && here()) void sheet.read({back: true}).then(ran => { if (ran && here()) retryPics(); }); };
   document.addEventListener('visibilitychange', cameBack); window.addEventListener('focus', cameBack);
   window.addEventListener('kptu:basket-notes-restored', () => { if (S.phase === 'ready') { if (here()) void load(); else S.phase = 'idle'; } });
   window.addEventListener('kptu:feature-lock-changed', () => { if (here() && S.phase === 'ready') { if (S.open && hidden(noteOf(S.open))) shut(); draw(); } });
   window.addEventListener('kptu:session-changed', () => { reset(''); if (here()) void load(); });
   window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; S.open = null; S.from = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
-  return {enter: () => { void load().then(() => { if (here()) void sheet.read(); }); }};
+  return {enter: () => { void load().then(() => { if (!here()) return; if (S.phase === 'ready') retryPics(); void sheet.read(); }); }};
 }

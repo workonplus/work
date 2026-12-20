@@ -7,11 +7,11 @@ import {sheetFile, sheetOf} from './wardrobe-sheet-model.mjs';
 import {iconBox, opaqueBox, shownSlots} from './wardrobe-outfit-model.mjs';
 import {LAY, isSmall, keepIn, layPlaces, shapeOfAlpha, turn} from './wardrobe-lay-model.mjs';
 import {WORN, wornBlock, wornBox, wornOrder, wornView} from './wardrobe-worn-model.mjs';
-import {diaryPhotoUrl, forgetDiaryPhoto, photoTag} from './diary-data.js';
+import {diaryPhotoUrl, forgetDiaryPhoto, isLoosePhoto} from './diary-data.js';
 import {esc} from './list-edit.mjs';
 
 // 시트 그림 한 장의 이름표: '파일 id' 또는 '파일 id.내용 지문'. 파일이 바뀌거나 같은 파일의 내용이 바뀌면 달라진다(요청 4857번). 화면은 이것으로 새로 받을지 안다.
-export const picTag = (note, which) => { const id = sheetFile(note, which); return id ? photoTag(note.id, id, sheetOf(note)?.ver?.[which] || '') : ''; };
+export const picTag = (note, which) => { const id = sheetFile(note, which); return (id && sheetOf(note)?.ver?.[which]) || ''; };
 export const picMark = (note, which) => { const id = sheetFile(note, which), tag = picTag(note, which); return id ? id + (tag && `.${tag}`) : ''; };
 
 const GRID = 96, COLS = 200, ROWS = 300, SVG_NS = 'xmlns="http://www.w3.org/2000/svg"';
@@ -22,7 +22,7 @@ function iconSvg(shape, css) {
 
 // {rt, about(옷 노트) → {kind, css(아이콘 색)}, shown(자리) = 늦게 온 그림을 다 그렸을 때}
 export function createFlats({rt, about, shown = () => {}}) {
-  const ready = new Map(), loading = new Map(), made = new Map(); // 그림 열쇠 → 잰 그림 / 아직 오고 있는 그림 / 자리 → {sig, el, both, why}(한 자리는 늘 같은 요소)
+  const last = new Map(), ready = new Map(), loading = new Map(), made = new Map(); // 옷 id → 마지막으로 잰 옷 그림(새 그림을 못 받은 동안 보임) / 그림 열쇠 → 잰 그림 / 아직 오고 있는 그림 / 자리 → {sig, el, both, why}(한 자리는 늘 같은 요소)
   const keyOf = note => { const file = picMark(note, 'pic'), svg = file ? null : drawingOf(note); return file ? `${note.id}:${file}` : svg ? `${note.id}:svg:${note.updated_at}` : ''; };
   const wearKey = note => `${note.id}:${picMark(note, 'wear') || null}`, bodyKey = note => `body:${picMark(note, 'body') || null}`;
   // 그림 한 장을 받아 cols × rows칸 알파로 잰다. file = 드라이브 그림, 없으면 Claude 그림(SVG).
@@ -33,7 +33,7 @@ export function createFlats({rt, about, shown = () => {}}) {
     const canvas = document.createElement('canvas'); canvas.width = cols; canvas.height = rows;
     const ctx = canvas.getContext('2d', {willReadFrequently: true}); ctx.drawImage(img, 0, 0, cols, rows);
     const data = ctx.getImageData(0, 0, cols, rows).data, alpha = new Uint8Array(cols * rows); for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
-    return {url, alpha, cols, rows, ratio: img.naturalWidth / img.naturalHeight || 1};
+    return {url, loose: !!file && isLoosePhoto(note.id, file, 'small', ver), alpha, cols, rows, ratio: img.naturalWidth / img.naturalHeight || 1};
   }
   // 그림을 재어 둔다. 못 받으면 null — 화면을 다시 그릴 때 또 받아 본다.
   function once(key, job) {
@@ -41,7 +41,7 @@ export function createFlats({rt, about, shown = () => {}}) {
     if (!loading.has(key)) loading.set(key, job().then(got => { if (loading.has(key)) ready.set(key, got); return got; }, () => null).finally(() => loading.delete(key)));
     return loading.get(key);
   }
-  const picture = note => once(keyOf(note), async () => { const got = await measure(note, sheetFile(note, 'pic'), 'pic', GRID, GRID); const box = opaqueBox(got.alpha, GRID, got.ratio); return {...got, box, shape: shapeOfAlpha(got.alpha, GRID, box)}; });
+  const picture = note => once(keyOf(note), async () => { const got = await measure(note, sheetFile(note, 'pic'), 'pic', GRID, GRID); const box = opaqueBox(got.alpha, GRID, got.ratio); const pic = {...got, box, shape: shapeOfAlpha(got.alpha, GRID, box)}; last.set(note.id, pic); return pic; });
   const worn = (key, note, via) => once(key, async () => { const got = await measure(note, sheetFile(note, via), via, COLS, ROWS); return {...got, box: wornBox(got.alpha, COLS, ROWS)}; });
   const wornAll = list => Promise.all([worn(bodyKey(list[0].note), list[0].note, 'body'), ...list.map(x => worn(wearKey(x.note), x.note, 'wear'))]);
   // 이 코디를 입은 모습으로 그릴 수 있나: {ok, block(못 하는 까닭)}. ok가 null이면 아직 그림을 다 재지 못함.
@@ -66,7 +66,7 @@ export function createFlats({rt, about, shown = () => {}}) {
   // 옷 한 벌을 놓인 자리({x, y, r, w, h} — 옷이 있는 자리 기준)에. 그림 여백이 달라도 옷 가운데가 x·y이고 그 점을 중심으로 돈다.
   const layAt = (g, p) => { const b = g.loBox, w = p.w / b.w, h = p.h / b.h; g.style.cssText = `left:${(p.x - p.w / 2 - b.x * w) / LAY.w * 100}%;top:${(p.y - p.h / 2 - b.y * h) / LAY.h * 100}%;width:${w / LAY.w * 100}%;height:${h / LAY.h * 100}%;transform-origin:${(b.x + b.w / 2) * 100}% ${(b.y + b.h / 2) * 100}%;transform:rotate(${p.r}deg)`; };
   function fillFlat(el, list, lay) {
-    const items = list.map(({slot, note}) => { const a = about(note), pic = ready.get(keyOf(note)) || null, shape = shapeOf(a.kind), box = pic ? pic.box : iconBox(shape); return {id: note.id, slot, a, pic, icon: shape, box, ratio: box.w * (box.ratio || 1) / box.h, shape: pic?.shape}; }), by = new Map(items.map(x => [x.id, x]));
+    const items = list.map(({slot, note}) => { const a = about(note), pic = ready.get(keyOf(note)) || (keyOf(note) && last.get(note.id)) || null, shape = shapeOf(a.kind), box = pic ? pic.box : iconBox(shape); return {id: note.id, slot, a, pic, icon: shape, box, ratio: box.w * (box.ratio || 1) / box.h, shape: pic?.shape}; }), by = new Map(items.map(x => [x.id, x]));
     const rows = layPlaces(items, lay), old = new Map([...el.querySelectorAll('.lo-laid > .lo-g')].map(g => [g.dataset.loG, g]));
     frame(el, 'flat', rows.map(p => {
       const {pic, icon, a, box} = by.get(p.id), was = old.get(p.id), g = was && pic && was.loPic === pic ? was : piece({left: 0, top: 0, width: 1, height: 1}, pic, box, p.id); if (!pic) g.innerHTML = iconSvg(icon, a.css); g.classList.toggle('is-chosen', !!was?.classList.contains('is-chosen')); layAt(g, p); return g;
@@ -124,5 +124,11 @@ export function createFlats({rt, about, shown = () => {}}) {
     }
     return null;
   }
-  return {flat, hit, near, set, both: place => made.get(place)?.both === true, why: place => made.get(place)?.why || null, reset: () => { ready.clear(); loading.clear(); made.clear(); }};
+  // 못 받았거나 확인하지 못한 그림이 있는 자리가 화면에 있나. 확인하지 못한 것은 여기서 잊는다(다시 그리면 새로 받음).
+  function lost() {
+    const loose = [...ready].filter(([, got]) => got?.loose).map(([key]) => key); for (const key of loose) ready.delete(key);
+    if (loose.length) for (const now of made.values()) now.sig = null;
+    return [...made.values()].some(now => now.sig === null && now.el.isConnected && !now.el.loHeld);
+  }
+  return {flat, lost, hit, near, set, both: place => made.get(place)?.both === true, why: place => made.get(place)?.why || null, reset: () => { last.clear(); ready.clear(); loading.clear(); made.clear(); }};
 }

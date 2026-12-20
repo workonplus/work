@@ -65,9 +65,10 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
     const line = [made || changed || (!asks.length && !wornMade && !wornChanged) ? `새 옷 ${made} · 바뀐 옷 ${changed}` : '', wornMade ? `새 코디 ${wornMade}` : '', wornChanged ? `바뀐 코디 ${wornChanged}` : '', asks.length ? `이을 옷 ${asks.length}` : '', lost ? `못 읽은 줄 ${lost}` : ''].filter(Boolean).join(' · ');
     say(line, asks.length ? {actions: [{label: '선택', run: ({close}) => { close(); openAsk(null); }}]} : {});
   }
+  // 돌려줌: 읽기를 했으면 true(실패해도), 건너뛰었으면 false.
   // back = 앱으로 돌아와서(1분에 한 번까지). 이을 옷이 남아 판을 못 적은 시트는 이번 접속에 반영한 판(done)으로 견주어, 그대로면 다시 받지 않는다.
   function read({manual = false, back = false} = {}) {
-    if (S.phase !== 'ready' || !source() || (back && Date.now() - tried < BACK_MS)) return Promise.resolve();
+    if (S.phase !== 'ready' || !source() || (back && Date.now() - tried < BACK_MS)) return Promise.resolve(false);
     tried = Date.now();
     return only(async () => {
       const scope = ownerScope(rt);
@@ -82,7 +83,7 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
         report(out, {manual, extra: got.noCode + got.twice});
         await settle(out).catch(() => {}); // 판을 못 적으면 다음에 열 때 한 번 더 읽을 뿐이다
       } catch (error) { if (scope === ownerScope(rt)) fail(error, !manual); }
-    });
+    }).then(() => true);
   }
 
   // ---------- [시트 연결] 판 ----------

@@ -10,6 +10,8 @@ export const PHOTO_SIZES = { small: 480, large: 1600 } as const;
 const MAX_IMAGE = 8 * 1024 * 1024;
 // Fresh uploads may not have a Drive thumbnail yet; a small original is sent as is.
 const MAX_ORIGINAL = 5 * 1024 * 1024;
+// 원본을 그대로 흘려보내는 길(original)의 한도.
+const MAX_EXACT = 20 * 1024 * 1024;
 // 구글 열쇠 수명(약 1시간)보다 훨씬 짧게.
 const TOKEN_KEEP_MS = 5 * 60 * 1000;
 // 영상 원본은 통째로 흘려보낸다(올리기 한도 100MB). 시간 한도는 몸통까지 덮으므로 길게 둔다.
@@ -106,7 +108,7 @@ export function createDrivePhoto(
     return { type, bytes };
   }
   // 그 작업공간의 드라이브에서 파일 하나를 확인한다: 있고, 내 것이고, 휴지통이 아니고, 받을 종류여야 한다.
-  async function ownedFile(fileId: string, workspaceId: string, kind: (mime: unknown) => boolean) {
+  async function ownedFile(fileId: string, workspaceId: string, kind: (mime: unknown) => boolean, more = "") {
     let token = "";
     try {
       token = await driveToken(workspaceId);
@@ -117,7 +119,7 @@ export function createDrivePhoto(
     try {
       const url = `${DRIVE}/${
         encodeURIComponent(fileId)
-      }?fields=id,mimeType,ownedByMe,trashed,size,thumbnailLink`;
+      }?fields=id,mimeType,ownedByMe,trashed,size,thumbnailLink${more}`;
       let r = await get(url, token);
       if (r.status === 401) {
         tokens.delete(workspaceId);
@@ -215,5 +217,19 @@ export function createDrivePhoto(
       },
     });
   };
-  return Object.assign(photo, { media });
+  // 원본 그림 그대로(줄인 그림은 구글이 나중에 새로 만들어 방금 바뀐 파일이면 옛 그림일 수 있다 — 내용이 확실해야 하는 곳만 쓴다).
+  // 쌓지 않고 흘려보낸다. md5 = 이 요청에서 읽은 파일 내용의 지문. 너무 크면 null(부르는 쪽이 줄인 그림으로).
+  const original = async (fileId: string, workspaceId: string, max = MAX_EXACT) => {
+    const { token, meta } = await ownedFile(fileId, workspaceId, (mime) => PHOTO_IMAGE.test(String(mime || "").toLowerCase()), ",md5Checksum");
+    if (!(Number(meta.size) > 0 && Number(meta.size) <= max)) return null;
+    let r;
+    try {
+      r = await get(`${DRIVE}/${encodeURIComponent(fileId)}?alt=media`, token, 60000);
+    } catch {
+      throw new PhotoError(502, "photo_unavailable");
+    }
+    if (!r.ok || !r.body) throw new PhotoError(502, "photo_unavailable");
+    return { body: r.body, type: String(meta.mimeType).toLowerCase(), md5: String(meta.md5Checksum || "").toLowerCase() };
+  };
+  return Object.assign(photo, { media, original });
 }

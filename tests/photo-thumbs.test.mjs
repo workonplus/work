@@ -33,12 +33,16 @@ test('표가 커도(사본 수천 장) 물은 그림은 빠짐없이: 40개씩 �
   const now = runtime(() => null); assert.equal(await T.dropThumbs(['a', 'b', 'a'], now), 2); assert.match(now.calls[0].url, /workspace_id=eq\.w1&file_id=in\.\(a,b\)$/); assert.equal(await T.dropThumbs([], now), 0); assert.equal(now.calls.length, 1);
   await assert.rejects(T.dropThumbs(['a'], runtime(() => { throw new Error('x'); })), /x/);
 });
-test('시트 그림의 지문: 처음 알게 된 지문으로는 다시 받지 않고, 달라지면 새 주소로 다시 받는다', async () => {
-  const m = await import('../app/diary-data.js'), urls = [];
-  assert.equal(m.photoTag('n', 'f', ''), ''); assert.equal(m.photoTag('n', 'f', 'v1'), ''); assert.equal(m.photoTag('n', 'f', ''), ''); assert.equal(m.photoTag('n', 'f', 'v2'), 'v2'); assert.equal(m.photoTag('n', 'f', 'v2'), 'v2'); assert.equal(m.photoTag('n', 'g', 'v1'), 'v1');
-  const rt = {config: {url: 'https://x.test', key: 'k'}, context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w8'}})}, session: {ensure: async () => true, read: () => ({access_token: 't'})}, api: async () => []};
-  const fetcher = async u => { urls.push(new URL(u).searchParams.get('v')); return new Response(new Blob(['x']), {headers: {'content-type': 'image/jpeg'}}); }, get = ver => m.diaryPhotoUrl('n', 'f', 'large', {rt, fetcher, via: 'photo', ver});
-  const a = await get('v1'); assert.equal(await get('v1'), a); assert.notEqual(await get('v2'), a); assert.deepEqual(urls, ['v1', 'v2']); assert.equal(m.readyDiaryPhotoUrl('n', 'f', 'large', 'v1'), a); m.clearPhotoCache();
+test('시트 그림은 원본에서(exact) 받고 지문이 다르면 새 주소로, 서버가 확인하지 못한 그림은 사본으로 남기지 않고 잊었다가 다시 받는다', async () => {
+  const m = await import('../app/diary-data.js'), asked = [], posts = []; let sure = '1';
+  const rt = {config: {url: 'https://x.test', key: 'k'}, context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w8'}})}, session: {ensure: async () => true, read: () => ({access_token: 't'})}, api: async (u, o) => { if (o.method === 'POST') posts.push(o.body.file_id); return []; }};
+  const fetcher = async u => { const q = new URL(u).searchParams; asked.push([q.get('v'), q.get('exact')]); return new Response(new Blob(['x']), {headers: {'content-type': 'image/jpeg', ...(sure ? {'X-Photo-Exact': sure} : {})}}); }, get = (ver, size = 'large') => m.diaryPhotoUrl('n', 'f', size, {rt, fetcher, via: 'photo', ver});
+  const a = await get('v1'); assert.equal(await get('v1'), a); m.dropLoosePhotos(); assert.equal(await get('v1'), a); assert.notEqual(await get('v2'), a); assert.deepEqual(asked, [['v1', '1'], ['v2', '1']]); assert.equal(m.readyDiaryPhotoUrl('n', 'f', 'large', 'v1'), a);
+  sure = '0'; const b = await get('v3'); assert.equal(m.isLoosePhoto('n', 'f', 'large', 'v3'), true); assert.equal(await get('v3'), b); m.dropLoosePhotos(); sure = '1'; assert.notEqual(await get('v3'), b); assert.equal(m.isLoosePhoto('n', 'f', 'large', 'v3'), false); assert.equal(asked.length, 4);
+  // 작은 그림: 이 시험에는 그림 줄이기가 없어 줄인 것처럼 흉내 낸다
+  const old = [globalThis.createImageBitmap, globalThis.document]; globalThis.createImageBitmap = async () => ({width: 10, height: 10, close() {}}); globalThis.document = {createElement: () => ({getContext: () => ({drawImage() {}}), toBlob: done => done(new Blob([Buffer.from(WEBP, 'base64')], {type: 'image/webp'}))})};
+  try { for (const [value, ver] of [['0', 's0'], ['1', 's1'], ['', 's2']]) { sure = value; await get(ver, 'small'); await new Promise(r => setTimeout(r, 5)); } } finally { [globalThis.createImageBitmap, globalThis.document] = old; }
+  assert.equal(posts.length, 2, '확인한 것과 예전 서버 함수(머리글 없음)만'); m.clearPhotoCache();
 });
 
 test('keep한 첨부 사진은 사본이 있으면 서버 사진 길을 부르지 않고, keep이 아니면 사본을 찾지 않는다', async () => {

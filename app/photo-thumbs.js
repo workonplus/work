@@ -42,8 +42,9 @@ export async function makeThumb(blob) {
     const bitmap = await createImageBitmap(blob), scale = Math.min(1, THUMB_EDGE / Math.max(bitmap.width, bitmap.height)), canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const ctx = canvas.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close?.();
-    const out = await new Promise(done => canvas.toBlob(done, 'image/webp', 0.85));
-    return out?.type === 'image/webp' ? out : null;
+    // 사진은 그림보다 커서, 표에 들어갈 크기가 될 때까지 조금씩 더 줄인다.
+    let out = null; for (const q of [0.85, 0.7, 0.5]) { out = await new Promise(done => canvas.toBlob(done, 'image/webp', q)); if (out?.type !== 'image/webp') return null; if (out.size * 4 / 3 < MAX_TEXT - 4) break; }
+    return out;
   } catch { return null; }
 }
 export async function saveThumb(fileId, blob, rt = window.KPTURuntime, ws = wsOf(rt)) {
