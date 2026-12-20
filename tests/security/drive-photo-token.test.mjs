@@ -36,3 +36,12 @@ test('본인 파일이 아니면 열쇠를 같이 써도 그림마다 거절한�
   const h = harness({ owned: false });
   for (const id of ['a', 'b']) await assert.rejects(h.photo(id, 'image/jpeg', 'small', 'ws1'), e => e.status === 404);
 });
+test('원본 그대로(original): 구글이 줄여 둔 그림을 쓰지 않고 지문과 함께, 20MB를 넘으면 null, 남의 파일·휴지통·이미지 아님은 404', async () => {
+  const run = async (meta = {}) => {
+    const seen = [], admin = { from: t => { const b = { select: () => b, eq: () => b, maybeSingle: async () => ({ error: null, data: t === 'public_policy_drive_config' ? { google_client_id: 'c', google_client_secret: 's' } : { google_refresh_token: 'r' } }) }; return b; } };
+    const fetch = async url => { const u = new URL(url); if (u.hostname === 'oauth2.googleapis.com') return Response.json({ access_token: 't', expires_in: 3600 }); seen.push(u.hostname + (u.searchParams.get('alt') || '')); if (u.searchParams.get('alt') === 'media') return new Response(JPEG); return Response.json({ id: 'a', mimeType: 'image/jpeg', ownedByMe: true, trashed: false, size: '7000000', md5Checksum: 'AB'.repeat(16), thumbnailLink: 'https://lh3.googleusercontent.com/a=s220', ...meta }); };
+    const got = await createDrivePhoto(admin, { fetch, log: () => {} }).original('a', 'ws1'); return { got, seen };
+  };
+  const { got, seen } = await run(); assert.deepEqual([got.type, got.md5, (await new Response(got.body).arrayBuffer()).byteLength, seen.some(x => /googleusercontent/.test(x))], ['image/jpeg', 'ab'.repeat(16), 4, false]);
+  assert.equal((await run({ size: String(21 * 1024 * 1024) })).got, null); for (const bad of [{ ownedByMe: false }, { trashed: true }, { mimeType: 'text/plain' }]) await assert.rejects(run(bad), e => e.status === 404);
+});

@@ -16,11 +16,12 @@ import {esc} from './list-edit.mjs';
 
 const TEXT = {DRIVE_NOT_CONNECTED: '구글 드라이브가 연결되어 있지 않아요', DRIVE_AUTH_EXPIRED: '구글 드라이브를 다시 연결해 주세요', SHEET_NOT_FOUND: '연결한 시트를 찾지 못했어요', FOLDER_NOT_FOUND: '연결한 그림 폴더를 찾지 못했어요',
   SHEET_TAB_MISSING: "시트에 '전체목록' 탭이 없어요", SHEET_TOO_LARGE: '시트가 너무 커서 읽지 못했어요', NO_CODE: "시트에서 '코드' 칸을 찾지 못했어요"};
+export const BACK_MS = 60 * 1000; // 앱으로 돌아왔을 때 다시 보는 간격([파일]의 SYNC_BACK_MS와 같은 1분)
 const say = (text, opts = {}) => notify(text, {record: false, ...opts});
 
 // {rt, S(life-wardrobe.js 상태), root, folderOf, kindFolderOf, propsOf, hidden, inLine, takeFolders, onRows(결과)}
 export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsOf, hidden, inLine, takeFolders, onRows}) {
-  let busy = null, seen = null, asks = [], told = '';
+  let busy = null, seen = null, asks = [], told = '', tried = 0, done = '';
   const source = () => sourceOf(root());
   const listed = outfit => { const r = root(); return r ? wardrobeItems({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, outfit, title: noteLineTitle}).map(x => x.note) : []; };
   const clothes = () => listed(false);
@@ -41,7 +42,7 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
   async function keep(change) { const now = source(); if (now) await store({...now, ...change}); }
   async function apply(jobs, scope) {
     const before = S.folders, titles = new Map(S.notes.map(n => [n.id, n.title]));
-    const out = await applySheet(before, jobs, {line: inLine, isCurrent: () => scope === ownerScope(rt)}, rt);
+    const out = await applySheet(before, jobs, {line: inLine, isCurrent: () => scope === ownerScope(rt), news: seen.news}, rt);
     if (scope !== ownerScope(rt)) return null;
     const ids = new Map(); for (const n of [...clothes(), ...out.rows.map(r => r.row)]) { const s = sheetOf(n); if (s) ids.set(codeKey(s.code), n.id); }
     const worn = await applyOutfits(out.folders, planOutfits(seen.outfits || [], listed(true), noteLineTitle), ids, {gone: source()?.gone, line: inLine, isCurrent: () => scope === ownerScope(rt)}, rt)
@@ -64,21 +65,25 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
     const line = [made || changed || (!asks.length && !wornMade && !wornChanged) ? `새 옷 ${made} · 바뀐 옷 ${changed}` : '', wornMade ? `새 코디 ${wornMade}` : '', wornChanged ? `바뀐 코디 ${wornChanged}` : '', asks.length ? `이을 옷 ${asks.length}` : '', lost ? `못 읽은 줄 ${lost}` : ''].filter(Boolean).join(' · ');
     say(line, asks.length ? {actions: [{label: '선택', run: ({close}) => { close(); openAsk(null); }}]} : {});
   }
-  function read({manual = false} = {}) {
-    if (S.phase !== 'ready' || !source()) return Promise.resolve();
+  // 돌려줌: 읽기를 했으면 true(실패해도), 건너뛰었으면 false.
+  // back = 앱으로 돌아와서(1분에 한 번까지). 이을 옷이 남아 판을 못 적은 시트는 이번 접속에 반영한 판(done)으로 견주어, 그대로면 다시 받지 않는다.
+  function read({manual = false, back = false} = {}) {
+    if (S.phase !== 'ready' || !source() || (back && Date.now() - tried < BACK_MS)) return Promise.resolve(false);
+    tried = Date.now();
     return only(async () => {
       const scope = ownerScope(rt);
       try {
-        const got = await readSheet(source(), {force: manual}, rt);
+        const got = await readSheet(back && done ? {...source(), stamp: done} : source(), {force: manual, notes: S.notes}, rt);
         if (scope !== ownerScope(rt) || S.phase !== 'ready' || !source()) return;
         if (got.same) return;
         if (!got.ready) throw new Error('NO_CODE');
         seen = got; const p = plan(); asks = p.ask;
         const out = await apply([...p.linked, ...p.fresh.map(item => ({item, id: null}))], scope); if (!out) return;
+        done = out.failed || out.worn.failed ? '' : got.stamp;
         report(out, {manual, extra: got.noCode + got.twice});
         await settle(out).catch(() => {}); // 판을 못 적으면 다음에 열 때 한 번 더 읽을 뿐이다
       } catch (error) { if (scope === ownerScope(rt)) fail(error, !manual); }
-    });
+    }).then(() => true);
   }
 
   // ---------- [시트 연결] 판 ----------
@@ -112,7 +117,7 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
       F.busy = true; ready(); q('[data-lh-say]').textContent = '';
       try {
         if (!await store({sheet: F.sheet, folder: F.folder || null, gone: now?.sheet === F.sheet ? now.gone : []})) return;
-        asks = []; seen = null; await panel.close(); await busy; void read({manual: true});
+        asks = []; seen = null; done = ''; await panel.close(); await busy; void read({manual: true});
       } catch { F.busy = false; ready(); q('[data-lh-say]').textContent = '연결을 저장하지 못했어요. 다시 눌러 주세요.'; }
     });
     for (const [k] of kinds) void fill(k);
@@ -153,5 +158,5 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
     try { const more = await goneOutfits(r, keys, rt), now = source(); if (now) await keep({gone: [...now.gone, ...codes, ...more]}); }
     catch { say('삭제한 표시를 저장하지 못했어요. 시트를 다시 읽으면 다시 생길 수 있어요', {error: true}); }
   }
-  return {read, openConnect, openAsk, dropped, connected: () => !!source(), askCount: () => asks.length, reset: () => { seen = null; asks = []; told = ''; }};
+  return {read, openConnect, openAsk, dropped, connected: () => !!source(), askCount: () => asks.length, reset: () => { seen = null; asks = []; told = ''; tried = 0; done = ''; }};
 }

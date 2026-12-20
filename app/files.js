@@ -272,7 +272,7 @@ const freshPane = () => ({where: null, rows: [], loaded: false, failed: '', fail
 const fresh = () => ({scope: '', status: null, statusFailed: '', statusWhy: '', panes: [freshPane(), freshPane()], cur: 0,
   // S62-16: 연결 안내를 띄운 출처('od'|'gd', 아이콘을 누름)와 이번 접속에서 구글 드라이브 읽기가 권한 문제로 실패한 코드(gd_scope_missing 등).
   connectAsk: '', gdProblem: '',
-  children: new Map(), open: new Set(), stars: null, syncing: false, syncTry: null, syncFails: 0,
+  children: new Map(), open: new Set(), stars: null, syncing: false, syncTry: null, syncFails: 0, syncTell: false,
   // FILES-빈폴더줄(S70-70): 나무가 폴더 안을 못 읽은 곳(folderKey → {code, why})과 클라우드에서 바로 읽는 중인 곳(folderKey). 못 읽음을 '빈 폴더'로 보이지 않게. 화면 메모리만.
   childFail: new Map(), reading: new Set(),
   // FILES-기억목록(요청 4266): 읽어 둔 폴더의 위치 줄(folderKey → trail). 화면 메모리만(작업공간이 바뀌면 state째 비움).
@@ -996,7 +996,14 @@ async function sync({force = false, reason = 'enter'} = {}) {
 function syncFailed(ok, asked) {
   const step = syncFailStep(state.syncFails, ok, {asked});
   state.syncFails = step.fails;
-  if (step.alert && visible()) notify('드라이브 목록을 못 받았어요', {error: true, record: false, actions: [{label: '다시', run: ({close}) => { close(); sync({force: true, reason: 'ask'}); }}]});
+  if (ok) state.syncTell = false; else if (step.alert) state.syncTell = true;
+  tellSync();
+}
+// 화면이 가려진 사이(앱 전환)에 정해진 알림은 버리지 않고 돌아왔을 때 한 번 알린다.
+function tellSync() {
+  if (!state.syncTell || !visible()) return;
+  state.syncTell = false;
+  notify('드라이브 목록을 못 받았어요', {error: true, record: false, actions: [{label: '다시', run: ({close}) => { close(); sync({force: true, reason: 'ask'}); }}]});
 }
 // FOLDER-순서·색 ③-2: 폴더 색·순서는 들어올 때·2분마다·창으로 돌아올 때 서버에서 다시 읽는다(다른 기기가 바꾼 것도 같아짐). 바뀐 것이 있으면 구독(아래)이 다시 그린다.
 const lookLoad = () => { void folderLook.load(rt()); };
@@ -5325,7 +5332,7 @@ if (root) mountReorder(root, {listSelector: '.fx-pins[data-reorder-list]', itemS
 document.addEventListener('visibilitychange', () => {
   // 올리는 중 화면을 숨기면 그 자리에서 멈춤(H-6), 다시 보이면 쥐고 있던 파일로 남은 조각부터.
   if (document.visibilityState === 'hidden') upStop(); else upShow();
-  if (visible()) { sync({reason: 'back'}); loadJobs(); lookLoad(); }
+  if (visible()) { tellSync(); sync({reason: 'back'}); loadJobs(); lookLoad(); }
 });
 folderLook.onChange(() => { if (root && visible()) { paintTree(); paintLists(); paintBar(); } });
 window.addEventListener('pagehide', upStop);
