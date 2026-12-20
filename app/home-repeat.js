@@ -314,7 +314,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     pending.set(key, value); inflight.set(key, run);
     const ok = await run, last = inflight.get(key) === run;
     if (last) inflight.delete(key);
-    if (pending.get(key) === value) { if (ok && S.status === 'loading') landed.add(key); else pending.delete(key); } // 읽는 중이면 그 읽기는 저장 전 값일 수 있어 load가 얹은 뒤 치운다
+    if (pending.get(key) === value) { if (ok && S.status === 'loading') landed.add(key); else pending.delete(key); } // load가 도는 사이면 그 답은 저장 전 값일 수 있어 load가 얹은 뒤 치운다
     return {ok, last, clean: prev ? await prev : true}; // clean: 바로 앞 것도 저장됐는가(되돌릴 값이 서버 값인가)
   }
   const repaintField = id => { redrawChip(id); paintTail(id); if (sheet?.pick) paintSheet({keepPick: true}); };
