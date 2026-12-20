@@ -10,7 +10,7 @@ import {confirmLinks} from './basket-classification.js';
 import {TRASH_STATE,TRASH_TEXT,otherDeleteText,otherDeleteBlockedText} from './project-trash-model.mjs';
 import {readTrashKind,restoreFromTrashKind} from './trash-rpc.js';
 import {word} from './brand/brand.mjs';
-import {holdTimer,recordUndo,dropUndo,hideSmallNotices,noticeHost,NOTICE_UNDO_MS,askConfirm} from './small-notice.js'; // UI-작은알림자리: 위쪽 2초·올려 두면 멈춤·Ctrl+Z 기록
+import {holdTimer,recordUndo,dropUndo,hideSmallNotices,noticeHost,NOTICE_UNDO_MS,noticeMs,askConfirm} from './small-notice.js'; // UI-작은알림자리: 위쪽 2초·올려 두면 멈춤·Ctrl+Z 기록
 
 const PAGE_SIZE=100;
 const contextFor=rt=>typeof rt.context?.read==='function'?(rt.context.read()||{}):(globalThis.window?.__KPTU_BOOT_CONTEXT__||{});
@@ -21,7 +21,7 @@ const pending=new Set();
 // One confirmation for every screen: the place's name, and that the note stays.
 export const disconnectConfirmText=name=>`${String(name||'').trim()||'이'} 연결을 해제할까요? 글은 남아요`;
 export const disconnectLabel=name=>`${String(name||'').trim()||'이'} 연결 해제`;
-export const UNDO_MS=NOTICE_UNDO_MS; // UI-작은알림자리(2026-10-28 명진 결정): 사이트 전체 작은 알림 2초
+export const UNDO_MS=NOTICE_UNDO_MS; // UI-작은알림자리(2026-10-28 사용자 결정): 사이트 전체 작은 알림 2초(삭제 알림은 deleted:true로 5초, small-notice.js noticeMs)
 export const RECORD_DELETE_TEXT=Object.freeze({
   DISCONNECT_FAILED:'연결을 해제하지 못했어요. 다시 시도해 주세요.',
   DISCONNECT_MISSING:'이미 해제된 연결이에요. 목록을 다시 불러왔어요.',
@@ -210,13 +210,13 @@ export async function restoreRecordLink({noteId,kind,targetId,summary=null,origi
   }finally{pending.delete(key);}
 }
 
-// One undo notice at a time, for 2 seconds (UI-작은알림자리), at the top of the screen. It sits inside the open dialog (if any) so the
+// One undo notice at a time, for 2 seconds (UI-작은알림자리; 5 seconds after a delete, deleted:true), at the top of the screen. It sits inside the open dialog (if any) so the
 // dialog's focus loop reaches [되돌리기]; the result is said in the same notice. While the pointer is on it or focus is inside it,
 // it stays (small-notice.js holdTimer). Each notice is also put on the shared undo history, so PC Ctrl+Z undoes it the same way.
 let undoBox=null,undoClock=null;
 export function closeUndoNotice(){undoClock?.stop();undoClock=null;undoBox?.remove();undoBox=null;}
 globalThis.window?.addEventListener?.('kptu:session-changed',closeUndoNotice);
-export function offerUndoNotice({text=RECORD_DELETE_TEXT.DISCONNECTED,onUndo,ms=UNDO_MS,doc=globalThis.document}={}){
+export function offerUndoNotice({text=RECORD_DELETE_TEXT.DISCONNECTED,onUndo,deleted=false,ms=UNDO_MS,doc=globalThis.document}={}){
   closeUndoNotice();if(!doc||typeof onUndo!=='function')return null;
   const host=noticeHost(doc); // 열린 창 안(PC 칸에 붙인 창은 그 창 안에 있을 때만, small-notice.js)
   const box=doc.createElement('div');box.className='kptu-undo-notice';box.dataset.undoNotice='';
@@ -235,7 +235,7 @@ export function offerUndoNotice({text=RECORD_DELETE_TEXT.DISCONNECTED,onUndo,ms=
   });
   // Ctrl+Z: the same onUndo once; the shared part says '되돌렸어요: …' (or why not) in its own top line.
   const entry=recordUndo({label:text,undo:async()=>{if(ran)return {silent:true};if(undoBox===box)closeUndoNotice();return run();}});
-  hideSmallNotices(doc);host.append(box);undoBox=box;later(Math.min(ms,UNDO_MS)||UNDO_MS,closeUndoNotice);
+  hideSmallNotices(doc);host.append(box);undoBox=box;later(noticeMs({undo:true,deleted,ms:Math.min(ms,UNDO_MS)||UNDO_MS}),closeUndoNotice);
   return box;
 }
 
@@ -248,7 +248,7 @@ export async function disconnectWithUndo(link,{name='',rt=window.KPTURuntime,isC
   const result=await disconnectRecordLink(link.id,{name,rt,isCurrent,ask,record});
   if(result.status==='deleted'){
     const owner=scope(rt),kind=linkRestoreKind(link);
-    offerUndoNotice({text:record?RECORD_LINK_TEXT.done:`${String(name||'').trim()||'이'} 연결을 해제했어요. 글은 남아요.`,onUndo:async()=>{
+    offerUndoNotice({deleted:record,text:record?RECORD_LINK_TEXT.done:`${String(name||'').trim()||'이'} 연결을 해제했어요. 글은 남아요.`,onUndo:async()=>{
       if(owner!==scope(rt))return {status:'stale'};
       const restored=await restoreRecordLink({noteId:link.note_id,kind,targetId:linkRestoreTarget(link),summary:link.summary??null,origin:link.origin??null},{rt});
       if(restored.status==='restored')onRestored(restored);
@@ -275,7 +275,7 @@ async function deleteNoteToTrash(noteId,{rt,isCurrent,confirmed=false,ask,movedT
     try{await rt.api(path,{method:'DELETE',prefer:'return=representation',expectedSessionEpoch});}catch{/* 도착 여부는 아래 목록으로 확인한다 */}
     const after=await readTrashKind('note',rt);
     if(after.state===TRASH_STATE.READY&&after.rows.some(row=>row.id===noteId)){
-      offerUndoNotice({text:moved,onUndo:async()=>{
+      offerUndoNotice({deleted:true,text:moved,onUndo:async()=>{
         if(owner!==scope(rt))return {status:'stale'};
         const result=await restoreFromTrashKind('note',noteId,rt);
         if(!result.ok)return {status:'failed',message:result.message};
@@ -307,7 +307,7 @@ export async function trashSubnotes(ids,{rt=window.KPTURuntime,onRestored=()=>{}
   const gone=list.filter(id=>inTrash.has(id.toLowerCase()));
   window.dispatchEvent(new Event('kptu:basket-links-changed'));
   if(!gone.length)return {status:'failed',ids:[],message:RECORD_DELETE_TEXT.NOTE_FAILED};
-  offerUndoNotice({text:`하위 노트 ${gone.length}개를 휴지통으로 옮겼어요.`,...(text?{text:text(gone.length)}:{}),onUndo:async()=>{
+  offerUndoNotice({text:`하위 노트 ${gone.length}개를 휴지통으로 옮겼어요.`,...(text?{text:text(gone.length)}:{}),deleted:true,onUndo:async()=>{
     if(owner!==scope(rt))return {status:'stale'};
     let failed=null;
     for(const id of gone){const result=await restoreFromTrashKind('note',id,rt);if(!result.ok&&!failed)failed=result.message;}

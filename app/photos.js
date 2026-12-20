@@ -2662,7 +2662,7 @@ function deleteDirect(anchor, all) {
   batch = b;
   const more = picked.length > ids.length ? ` (한 번에 ${SELECT_MAX}장까지)` : '';
   // FILE-옮긴뒤CtrlZ: [되돌리기]와 Ctrl+Z가 같은 undo 하나. 이미 원드라이브 휴지통으로 보낸 뒤면 되돌렸다고 하지 않는다.
-  notify(`${t.taken.length}장을 휴지통으로 옮겼어요${more}${remain ? ` · ${remain}` : ''}`, {ms:UNDO_MS, label:`휴지통으로 옮기기 ${t.taken.length}장`, undo:() => {
+  notify(`${t.taken.length}장을 휴지통으로 옮겼어요${more}${remain ? ` · ${remain}` : ''}`, {deleted:true, ms:UNDO_MS, label:`휴지통으로 옮기기 ${t.taken.length}장`, undo:() => {
     if (batch !== b) return {status:'failed', message:'이미 원드라이브 휴지통으로 보냈어요. [휴지통]에서 되살려 주세요.'};
     batch = null; clearTimeout(b.timer); setListFor(b.tab, putItems(listFor(b.tab), b.taken)); if (current(b.run) && tab === b.tab) repaintShown();
   }});

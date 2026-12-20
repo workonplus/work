@@ -1776,6 +1776,8 @@ jobs:
 
       - name: Check small notice place, 2-second hold and Ctrl+Z undo history (UI-작은알림자리)
         run: node --test tests/small-notice-undo.test.mjs
+      - name: Check delete notices with undo stay 5 seconds, every other notice 2 (요청 4825)
+        run: node --test tests/delete-notice-5s.test.mjs
       - name: Check redo history — Ctrl+Y·Ctrl+Shift+Z, cleared by new work, runs in turn (BOARD-다시실행)
         run: node --test tests/small-notice-redo.test.mjs
 

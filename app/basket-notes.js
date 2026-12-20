@@ -3086,7 +3086,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       // 들어가 있던 폴더를 지웠으면 위 폴더로(enter: 주소 ?folder=도 함께 바뀌어 새로고침해도 없는 폴더를 찾지 않는다).
       if (at === id) enter(f.parent_id || null, {focus:false});
       folderSay('');
-      notify(`'${f.name}' 폴더를 삭제했어요.`, {label:'폴더 삭제', undo:async () => {
+      notify(`'${f.name}' 폴더를 삭제했어요.`, {deleted:true, label:'폴더 삭제', undo:async () => {
         const row = await createNoteFolder({id, name:f.name, parent_id:f.parent_id || null, sort_order:f.sort_order}, rt); folders = [...folders, row];
         for (const k of kids) { const back = await updateNoteFolder(k.id, {parent_id:id}, rt, k); folders = folders.map(x => x.id === k.id ? {...x, ...back} : x); }
         for (const nid of moved) { const note = notes.find(n => n.id === nid); if (note) applySaved(nid, await setNoteFolderRef(note, row, rt)); }

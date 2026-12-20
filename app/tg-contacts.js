@@ -151,7 +151,7 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
     if (!saved) { [people, trash] = from; render(); notify(out ? '삭제하지 못했어요' : '복구하지 못했어요', {error: true}); void load(); return false; }
     const swap = list => list.map(x => (x.id === c.id ? saved : x));
     people = swap(people); trash = swap(trash); render();
-    if (out) notify('휴지통으로 옮겼어요.', {undo: () => move(saved, false), label: `${nameOf(c)} 주소록 삭제`});
+    if (out) notify('휴지통으로 옮겼어요.', {deleted: true, undo: () => move(saved, false), label: `${nameOf(c)} 주소록 삭제`});
     return true;
   }
   const menu = (trigger, at = null) => {
