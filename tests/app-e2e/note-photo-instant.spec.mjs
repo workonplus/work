@@ -293,6 +293,31 @@ const OWN=['가짜1.png','가짜2.png','가짜3.png'];
 const three=name=>({name,mimeType:'image/png',buffer:PNG});
 const save=page=>page.locator('[data-note-detail] [data-note-save]');
 const noStale=async page=>expect(page.locator('body')).not.toContainText('그사이 바뀌었어요');
+// STAB131: 함께 올라가던 사진이 다 끝나 노트 다시 읽기가 새 판을 먼저 가져온 뒤에, 옛 판으로 보낸 저장의 거절이 늦게 오는 차례.
+// 기준 판은 이미 새 판이라 '판이 안 바뀌었다'로 잘못 보고 저장을 멈췄다(merge 줄 실행 50557046695). 서버 답 차례를 정해 늘 그 차례로 돈다.
+for(const width of [412,1280]){
+ test(`저장 거절 답이 노트 다시 읽기보다 늦게 와도 새 판으로 이어서 저장한다(${width})`,async({page})=>{
+  const f=await fixture(page,{width,delayFor:{'가짜1.png':100,'가짜2.png':900,'가짜3.png':900}});
+  let late=0;
+  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes',async r=>{
+   if(r.request().method()!=='PATCH'||late++)return r.fallback();
+   const version=new URL(r.request().url()).searchParams.get('updated_at')?.slice(3),read=f.rereads.length;
+   await expect.poll(()=>f.uploads.length,{timeout:5000}).toBe(3);
+   await expect.poll(()=>f.rereads.length,{timeout:5000}).toBeGreaterThan(read); // 마지막 사진 뒤 노트 다시 읽기
+   await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>setTimeout(done,50)))); // 그 답이 화면에 들어간 뒤
+   expect(f.notes[0].updated_at).not.toBe(version);
+   return r.fulfill({json:[]}); // 옛 판으로 보낸 저장이라 서버가 거절(고친 줄 0)
+  });
+  await pick(page,f.box,OWN.map(three));
+  await expect.poll(()=>f.uploads.length,{timeout:5000}).toBe(1);
+  await save(page).click();
+  await expect(page.locator('#toast')).toContainText('노트를 저장했습니다.',{timeout:10000});
+  await expect(f.box).toBeHidden();await noStale(page);
+  await expect.poll(()=>{const w=JSON.stringify(f.writes.at(-1)?.body.doc||'');return [1,2,3].every(n=>w.includes(`"src":"drive:photo_${n}"`))&&!w.includes('"wait"');},{timeout:10000}).toBe(true);
+  expect(late).toBeGreaterThan(1);expect(f.errors).toEqual([]);
+ });
+}
+
 for(const width of [412,1280]){
  test(`2장 올라간 뒤 마지막 장 실패 → [지우기] → 저장(${width}): 창이 닫히고 '그사이 바뀌었어요'가 없다`,async({page})=>{
   const f=await fixture(page,{width,upDelay:200,failMap:{'가짜3.png':99}});
