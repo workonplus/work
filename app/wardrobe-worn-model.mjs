@@ -6,18 +6,21 @@ export const WORN = Object.freeze({w: 1000, h: 1500, mid: 500}), BODY_NAME = 'BO
 export const WORN_ORDER = Object.freeze(['bottom', 'shoes', 'inner', 'top', 'outer', 'hat', 'acc']);
 
 // ---------- 파일 이름 ----------
-// 'K-05-w.png' → {wear:'K-05'}, 'BODY-01.png' → {body:true}, 이름 끝이 _OLD이거나 다른 몸 그림 → {}(쓰지 않음), 보통 옷 그림 → null.
+// 옛 그림: 이름 끝이 _OLD('K-01_OLD', 'K-01-w_OLD_V2').
+export const OLD = /_OLD(?:_[A-Z0-9]+)*$/;
+// 'K-05-w.png' → {wear:'K-05'}, 'BODY-01.png' → {body:true}, 이름 끝이 _OLD(뒤에 _V2 등이 붙은 것도)이거나 다른 몸 그림 → {}(쓰지 않음), 보통 옷 그림 → null.
 export function wornName(name) {
   const base = String(name ?? '').replace(/\s+/g, ' ').trim().replace(/\.[a-z0-9]{2,5}$/i, '').trim().toUpperCase(), png = /\.png$/i.test(String(name ?? '').trim());
-  if (/_OLD$/.test(base)) return {};
+  if (OLD.test(base)) return {};
   if (/^BODY-\d+$/.test(base)) return base === BODY_NAME && png ? {body: true} : {};
   const code = base.match(/^(.+)-W$/)?.[1].trim();
   return code ? (png ? {wear: code} : {}) : null;
 }
-// 그림 폴더 파일들 [{id, name, time?, w?, h?}] → {body, wear: Map(옷 코드 → id), not: Set(옷의 대표 그림으로 쓰지 않을 id)}.
+// 그림 폴더 파일들 [{id, name, time?, at?(만든 때와 고친 때 가운데 늦은 것), w?, h?}] → {body, wear: Map(옷 코드 → id), not: Set(옷의 대표 그림으로 쓰지 않을 id)}.
 // 같은 이름이 둘이면 새것. 새것의 크기가 약속과 다르면(드라이브가 알려 줄 때) 그 그림은 없는 것으로 본다.
+export const newerOf = f => Date.parse(f.at || f.time) || 0;
 export function wornFiles(files) {
-  const at = f => Date.parse(f.time) || 0, out = {body: null, wear: new Map(), not: new Set()}, seen = new Set();
+  const at = newerOf, out = {body: null, wear: new Map(), not: new Set()}, seen = new Set();
   for (const f of [...files || []].sort((a, b) => at(b) - at(a))) {
     const got = wornName(f.name); if (!got) continue;
     out.not.add(f.id);

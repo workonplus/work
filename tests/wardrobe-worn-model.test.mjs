@@ -8,7 +8,7 @@ const box = (x0, x1, y0, y1) => ({x0, x1, y0, y1, clear: .7}), pic = (...b) => (
 const BODY = pic(300, 700, 60, 1450);
 
 test('파일 이름: 옷 코드-w와 BODY-01만 쓰고, _OLD·다른 몸·투명이 없는 형식은 버리고, 보통 옷 그림은 그대로 둔다', () => {
-  for (const [name, want] of [['K-05-w.png', {wear: 'K-05'}], [' k-05-W.PNG ', {wear: 'K-05'}], ['A B-01-w.png', {wear: 'A B-01'}], ['BODY-01.png', {body: true}], ['body-01.png', {body: true}], ['BODY-02.png', {}], ['BODY-01.jpg', {}], ['K-05-w.jpg', {}], ['K-05-w_OLD.png', {}], ['BODY-01_OLD.png', {}], ['K-05_old.png', {}],
+  for (const [name, want] of [['K-05-w.png', {wear: 'K-05'}], [' k-05-W.PNG ', {wear: 'K-05'}], ['A B-01-w.png', {wear: 'A B-01'}], ['BODY-01.png', {body: true}], ['body-01.png', {body: true}], ['BODY-02.png', {}], ['BODY-01.jpg', {}], ['K-05-w.jpg', {}], ['K-05-w_OLD.png', {}], ['K-05-w_OLD_V2.png', {}], ['K-05_OLD_V2.png', {}], ['BODY-01_OLD.png', {}], ['K-05_old.png', {}],
     ['K-05.png', null], ['BODY.png', null], ['W-01.png', null], ['K-05-wide.png', null], ['-w.png', null], ['', null], [null, null]]) assert.deepEqual(m.wornName(name), want, String(name));
 });
 test('고르기: 같은 이름이 둘이면 새것, 새것의 크기가 다르면 옛것으로 되돌아가지 않고 없는 것으로, 모르는 크기는 받음', () => {
