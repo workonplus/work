@@ -289,10 +289,12 @@ export const MARK_NAME = Object.freeze({ok:'합의', no:'결렬', vote:'투표',
 const full = day => `${monthNo(day)}월 ${dayNo(day)}일`;
 // 그림 속 오늘(점선). 서버가 준 날을 쓰고, 그 칸이 없는 옛 보고서는 만든 날(today)로 본다.
 export const laneNow = (lanes, today) => lanes.now ?? (today >= lanes.from && today < lanes.to ? today : '');
-export function lanesNote(lanes, today) {
-  const out = [`${full(lanes.from)}부터 ${full(lanes.to)}까지`], bits = [];
+// 기간은 보고서의 기간 그대로 쓰고(요청 4878: 주가 8일처럼 읽히던 것), 그림이 그보다 넓으면 괄호로 따로 적는다.
+export function lanesNote(lanes, today, period = null) {
+  const wider = period && (lanes.from < period.from || lanes.to > period.to);
+  const out = [period ? `${full(period.from)}부터 ${full(period.to)}까지${wider ? `(그림은 ${full(lanes.from)}~${full(lanes.to)})` : ''}` : `${full(lanes.from)}부터 ${full(lanes.to)}까지`], bits = [];
   if (lanes.together) bits.push(`초록 세로줄이 ${native(lanes.together.n)} 곳이 합의한 날`);
-  if (laneNow(lanes, today)) bits.push('점선이 오늘');
+  if (laneNow(lanes, today)) bits.push('세로 점선이 오늘');
   if (bits.length) out.push(bits.join(', '));
   return out.join(' · ');
 }
