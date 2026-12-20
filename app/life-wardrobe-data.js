@@ -188,9 +188,9 @@ async function ensureOutfitFolder(root, folders, rt) {
   return {folders: [...folders, folder], folder};
 }
 // 새 코디 저장. 돌려줌 {folders, note}.
-export async function createOutfit(folders, {name, outfit}, rt = window.KPTURuntime) {
+export async function createOutfit(folders, {name, outfit, lay = null}, rt = window.KPTURuntime) {
   const a = await ensureRoot(folders, rt), b = await ensureOutfitFolder(a.root, a.folders, rt);
-  return {folders: b.folders, note: await createNoteDoc({title: name, raw_text: '', folder: b.folder, wardrobe: {outfit}}, rt)};
+  return {folders: b.folders, note: await createNoteDoc({title: name, raw_text: '', folder: b.folder, wardrobe: {outfit, ...(lay ? {lay} : {})}}, rt)};
 }
 // 시트 '코디' 탭 줄 반영. jobs = [{item, id|null}], ids = 코드 → 옷 노트 id. 입을 옷을 하나도 못 찾은 새 줄은 만들지 않는다(skipped).
 // 같은 이름은 늘 같은 노트 id라 두 번 읽어도 하나만 생기고, 휴지통에 있으면(서버가 거절하는데 안 보임) 만들지 않고 gone에 적는다.

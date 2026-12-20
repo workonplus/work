@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, P, DEF, NAVY, GRAY, artPng } from './helpers/wardrobe-server.mjs';
+import { spotOf } from './helpers/wardrobe-lay.mjs';
 
 // 옷장 코디: 고른 옷의 이름·정보(요청 #4756, 설계 docs/design/wardrobe-outfit.md 1-1절). 줄마다 이름, 그림의 옷을 누르면 이름표, 올리거나 꾹 누르면 고르지 않고 이름, 고른 옷이 보이는 자리로. 가짜 서버·가짜 옷·가짜 그림만. 시계 2026-10-06 10:00 KST(가을).
 const SIZES = [['폰 412', 412, 860, true], ['폴드 720', 720, 860, true], ['PC 1280', 1280, 900, false]];
@@ -30,8 +31,8 @@ async function open(page, width, height, { notes = CROWD(), dark = false, query 
   await expect(home(page).locator('[data-lo-look]')).toHaveCount(3); await ready(home(page)); return { ...srv, errors };
 }
 const openLook = async page => { await view(page).locator(`[data-lw-open="${LOOK}"]`).click(); await ready(detail(page)); };
-// 큰 그림에서 그 옷이 있는 자리의 가운데(화면 기준).
-const spot = (box, n) => box.locator(`[data-lo-g="${U(n)}"]`).evaluate(g => { const r = g.getBoundingClientRect(), b = g.loBox; return { x: r.x + (b.x + b.w / 2) * r.width, y: r.y + (b.y + b.h / 2) * r.height }; });
+// 그림에서 그 옷이 보이는 자리(화면 기준).
+const spot = (box, n) => spotOf(box.locator('.lo-flat'), U(n));
 const press = async (page, hand, box, n) => { const p = await spot(box, n); await (hand ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)); };
 const touch = async page => { const cdp = await page.context().newCDPSession(page); return (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }); };
 const idsOf = box => box.locator('.lo-g').evaluateAll(els => els.map(e => e.dataset.loG));
@@ -70,8 +71,8 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     const n = +ids[0].slice(-3), where = await first.boundingBox(); await press(page, hand, first, n); await expect(T).toHaveAttribute('data-lo-tip', U(n)); const box = await T.boundingBox(), p = await spot(first, n);
     expect(box.x).toBeGreaterThanOrEqual(where.x - 1); expect(box.x + box.width).toBeLessThanOrEqual(where.x + where.width + 1); expect(Math.abs(box.y - p.y)).toBeLessThan(160); expect(await first.boundingBox()).toEqual(where);
     const other = ids.map(x => +x.slice(-3)).find(x => x !== n); await page.keyboard.press('Escape'); await expect(T).toHaveCount(0); await press(page, hand, first, n); await expect(T).toHaveCount(1);
-    await first.locator('.lo-why').click(); await expect(T).toHaveCount(0); await press(page, hand, first, other); await expect(T).toHaveAttribute('data-lo-tip', U(other));
-    if (width < 600) { const put = await touch(page), y = where.y + 120; await put('touchStart', 330, y); for (let x = 300; x >= 60; x -= 30) await put('touchMove', x, y); await put('touchEnd'); await expect(H.locator('[data-lo-look="1"]')).toHaveClass(/is-on/); await expect(T).toHaveCount(0); }
+    await H.locator('.lo-day').click(); await expect(T).toHaveCount(0); await press(page, hand, first, other); await expect(T).toHaveAttribute('data-lo-tip', U(other));
+    if (width < 600) { const put = await touch(page), y = await first.locator('.lo-look-name').evaluate(el => el.getBoundingClientRect().top + 14); await put('touchStart', 330, y); for (let x = 300; x >= 60; x -= 30) await put('touchMove', x, y); await put('touchEnd'); await expect(H.locator('[data-lo-look="1"]')).toHaveClass(/is-on/); await expect(T).toHaveCount(0); }
     // 저장한 코디 한 벌
     await openLook(page); const D = detail(page), board = D.locator('.lo-board'); await press(page, hand, board, 101); await expect(T).toContainText('가상 남색 니트 · 울 · 핏 큼 · 남색'); await press(page, hand, board, 113); await expect(T).toContainText('가상 바지 · 면 · 핏 큼 · 남색');
     await press(page, hand, board, 113); await expect(T).toHaveCount(0); await press(page, hand, board, 113); await T.click(); await expect(D.locator('[data-lw-title]')).toHaveValue('가상 바지'); await page.goBack(); await expect(D.locator('[data-lw-title]')).toHaveValue('가을 출근'); await expect(T).toHaveCount(0);

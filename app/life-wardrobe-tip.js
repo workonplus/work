@@ -2,13 +2,14 @@
 // - 코디 그림의 옷을 누르면(pin) 그 옷 위에 뜨고, 이름표를 누르면 그 옷이 열린다. 다시 누르거나 다른 곳을 누르면 사라진다.
 // - 옷 칸·카드에 마우스를 올리거나 키보드로 가거나 꾹 누르는 동안은 보기만(누르기를 받지 않음).
 // 자리는 감싸는 칸(host) 안이라 화면·옆으로 넘기기와 함께 움직이고, 다른 것의 자리를 바꾸지 않는다.
-export function createNameTip({open}) {
+// changed = 이름표가 뜨거나 사라진 뒤(고른 옷에 딸린 단추를 맞추는 곳). [data-lo-keep] 단추는 눌러도 이름표가 남는다.
+export function createNameTip({open, changed = () => {}}) {
   const el = document.createElement('div');
   let now = null, gone = ''; // now = {key, pin}, gone = 방금 누름으로 사라진 이름표(같은 옷을 다시 누르면 다시 띄우지 않게)
-  const hide = () => { now = null; el.remove(); };
+  const hide = () => { const had = now?.pin; now = null; el.remove(); if (had) changed(); };
   // at = 옷이 보이는 자리(화면 기준 {left, top, right, bottom}). where = 'in'(그 옷 아래쪽 위에)·'up'(위)·'down'(아래).
-  function show({host, key, id, name, info, at, where = 'in', pin = false}) {
-    if (pin && key === gone) return;
+  function show({host, key, id, name, info, at, where = 'in', pin = false, force = false}) {
+    if (pin && key === gone && !force) return;
     now = {key, pin}; el.className = `lo-tip${pin ? '' : ' is-still'}`; el.dataset.loTip = id;
     const full = [name, ...info].join(' · '), says = [name]; if (info.length) { const i = document.createElement('i'); i.textContent = ` · ${info.join(' · ')}`; says.push(i); }
     if (pin) { const b = document.createElement('button'); b.type = 'button'; b.className = 'row-act'; b.setAttribute('aria-label', `${full} 열기`); b.append(...says, ' ›'); el.replaceChildren(b); el.removeAttribute('aria-hidden'); }
@@ -16,10 +17,10 @@ export function createNameTip({open}) {
     el.style.cssText = 'left:0;top:0'; host.append(el);
     const r = host.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight, gap = 4, most = host.clientWidth - w;
     const x = Math.max(0, Math.min(most, (at.left + at.right) / 2 - r.left - w / 2)), y = where === 'up' ? at.top - r.top - h - gap : where === 'down' ? at.bottom - r.top + gap : Math.max(0, at.bottom - r.top - h - gap);
-    el.style.cssText = `left:${Math.round(x)}px;top:${Math.round(y)}px`;
+    el.style.cssText = `left:${Math.round(x)}px;top:${Math.round(y)}px`; if (pin) changed();
   }
   el.addEventListener('click', e => { e.stopPropagation(); const id = el.dataset.loTip; hide(); open(id); });
-  window.addEventListener('click', e => { gone = ''; if (!now || el.contains(e.target)) return; if (now.pin) { gone = now.key; hide(); } else el.remove(); }, true); // 보기만 하던 것은 같은 칸에 머무는 동안 다시 뜨지 않게 key를 남긴다
+  window.addEventListener('click', e => { gone = ''; if (!now || el.contains(e.target) || e.target.closest?.('[data-lo-keep]')) return; if (now.pin) { gone = now.key; hide(); } else el.remove(); }, true); // 보기만 하던 것은 같은 칸에 머무는 동안 다시 뜨지 않게 key를 남긴다
   window.addEventListener('keydown', e => { if (e.key !== 'Escape' || !now?.pin || !el.isConnected) return; e.preventDefault(); e.stopImmediatePropagation(); hide(); }, true);
   return {show, hide, at: () => now?.key || '', pinned: () => !!now?.pin && el.isConnected};
 }

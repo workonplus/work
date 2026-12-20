@@ -23,7 +23,7 @@ test('생활 옷장 폴더: life 표시가 먼저, 없으면 예전에 켠 폴�
 });
 
 test('새 옷 종류: 있는 종류 폴더(코디 빼고) + 아직 없는 기본 종류', () => {
-  assert.deepEqual(m.kindChoices('r', folders).map(k => [k.id, k.name]), [['t', '상의'], ['b', '하의'], [null, '겉옷'], [null, '신발'], [null, '소품']]);
+  assert.deepEqual(m.kindChoices('r', folders).map(k => [k.id, k.name]), [['t', '상의'], ['b', '하의'], [null, '겉옷'], [null, '신발'], [null, '모자'], [null, '소품']]);
   assert.deepEqual(m.kindChoices(null, []).map(k => k.name), [...m.DEFAULT_KINDS]);
 });
 
@@ -113,4 +113,9 @@ test('옷 구분 정보: 재질·핏·색 가운데 값이 있는 것만, 긴 �
   assert.deepEqual(traitsOf({props: {m: '', c: 'n'}}, props), ['남색']);
   assert.deepEqual(traitsOf({props: {f: 'gone'}}, props), []); assert.deepEqual(traitsOf({props: null}, props), []); assert.deepEqual(traitsOf({props: {m: '면'}}, []), []);
   const long = traitsOf({props: {m: '면 60% 폴리에스터 35% 폴리우레탄 5%'}}, props)[0]; assert.ok(long.endsWith('…') && long.length <= 21);
+});
+
+test('종류 낱말: 반팔·긴팔 티셔츠와 카라티는 상의, 신발·모자는 제 자리, 모자 폴더가 없으면 소품에', () => {
+  for (const w of ['반팔티', '긴팔 티셔츠', '카라티', '폴로', '맨투맨']) assert.equal(m.shapeOf(w), 'top', w);
+  for (const w of ['신발', '스니커즈', '로퍼']) assert.equal(m.shapeOf(w), 'shoes', w); for (const w of ['모자', '볼캡', '비니']) assert.equal(m.shapeOf(w), 'hat', w); assert.ok(m.SHAPE_PATHS.hat); assert.equal(m.shapeOf('가방'), 'acc');
 });
