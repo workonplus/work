@@ -1,0 +1,41 @@
+// 옷장 코디의 입은 모습 계산(app/wardrobe-worn-model.mjs) — 화면 없는 시험. 파일 이름·그림은 모두 가짜.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as m from '../app/wardrobe-worn-model.mjs';
+
+const F = (id, name, day = 1, size = {}) => ({id, name, time: `2026-12-${String(day).padStart(2, '0')}T00:00:00Z`, ...size});
+const box = (x0, x1, y0, y1) => ({x0, x1, y0, y1, clear: .7}), pic = (...b) => ({ratio: 2 / 3, box: box(...b)});
+const BODY = pic(300, 700, 60, 1450);
+
+test('파일 이름: 옷 코드-w와 BODY-01만 쓰고, _OLD·다른 몸·투명이 없는 형식은 버리고, 보통 옷 그림은 그대로 둔다', () => {
+  for (const [name, want] of [['K-05-w.png', {wear: 'K-05'}], [' k-05-W.PNG ', {wear: 'K-05'}], ['A B-01-w.png', {wear: 'A B-01'}], ['BODY-01.png', {body: true}], ['body-01.png', {body: true}], ['BODY-02.png', {}], ['BODY-01.jpg', {}], ['K-05-w.jpg', {}], ['K-05-w_OLD.png', {}], ['BODY-01_OLD.png', {}], ['K-05_old.png', {}],
+    ['K-05.png', null], ['BODY.png', null], ['W-01.png', null], ['K-05-wide.png', null], ['-w.png', null], ['', null], [null, null]]) assert.deepEqual(m.wornName(name), want, String(name));
+});
+test('고르기: 같은 이름이 둘이면 새것, 새것의 크기가 다르면 옛것으로 되돌아가지 않고 없는 것으로, 모르는 크기는 받음', () => {
+  const size = (w, h) => ({w, h}), got = m.wornFiles([F('old', 'K-05-w.png', 1), F('new', 'K-05-w.png', 5, size(1000, 1500)), F('gone', 'K-05-w_OLD.png', 9), F('b1', 'BODY-01.png', 1), F('b2', 'BODY-01.png', 2, size(0, 0)), F('p', 'K-05.png', 3), F('s1', 'P-01-w.png', 1, size(1000, 1500)), F('s2', 'P-01-w.png', 2, size(1000, 1000))]);
+  assert.equal(got.body, 'b2'); assert.deepEqual([...got.wear], [['K-05', 'new']]); assert.deepEqual([...got.not].sort(), ['b1', 'b2', 'gone', 'new', 'old', 's1', 's2']);
+  assert.deepEqual(m.wornFiles(null), {body: null, wear: new Map(), not: new Set()});
+});
+test('맞음 판정: 어깨·팔 너비 1.15배와 목 자리 안이면 맞고, 넓거나 목이 어긋나거나 크기가 다르면 안 맞음', () => {
+  assert.equal(m.bodyFits(BODY), true);
+  for (const top of [290, 310, 330]) for (const slot of ['inner', 'top', 'outer']) assert.equal(m.wornFits(slot, pic(286, 714, top, 800), BODY), true, slot + top);
+  assert.equal(m.wornFits('outer', pic(270, 730, 290, 1100), BODY), true, '딱 1.15배'); assert.equal(m.wornFits('outer', pic(265, 735, 290, 1100), BODY), false);
+  for (const slot of ['inner', 'top', 'outer']) { assert.equal(m.wornFits(slot, pic(177, 820, 300, 900), BODY), false); assert.equal(m.wornFits(slot, pic(300, 700, 120, 700), BODY), false); assert.equal(m.wornFits(slot, pic(300, 700, 500, 1000), BODY), false); assert.equal(m.wornFits(slot, pic(400, 820, 300, 900), BODY), false); }
+  assert.equal(m.wornFits('bottom', pic(330, 670, 700, 1400), BODY), true); assert.equal(m.wornFits('shoes', pic(340, 660, 1380, 1480), BODY), true);
+  for (const slot of ['bottom', 'shoes', 'top']) { assert.equal(m.wornFits(slot, {...pic(300, 700, 300, 900), ratio: 1}, BODY), false, '네모 그림'); assert.equal(m.wornFits(slot, {ratio: 2 / 3, box: null}, BODY), false, '빈 그림'); assert.equal(m.wornFits(slot, {ratio: 2 / 3, box: {...box(0, 1000, 0, 1500), clear: 0}}, BODY), false, '배경이 안 뚫린 그림'); }
+  assert.equal(m.bodyFits({...BODY, ratio: 1}), false); assert.equal(m.bodyFits(pic(0, 1000, 0, 1500)), false); assert.equal(m.bodyFits(null), false);
+});
+test('옷이 있는 자리: 1000 × 1500 칸으로 재고, 옅은 번짐은 세지 않으며, 비면 null', () => {
+  const a = new Uint8Array(10 * 15); for (let y = 3; y < 8; y++) for (let x = 3; x < 7; x++) a[y * 10 + x] = 255; a[0] = 40;
+  const got = m.wornBox(a, 10, 15); assert.deepEqual([got.x0, got.x1, got.y0, got.y1], [300, 700, 300, 800]); assert.ok(got.clear > .8); assert.equal(m.wornBox(new Uint8Array(150), 10, 15), null);
+});
+test('입은 모습은 모든 옷에 그림이 있고 상의·하의·신발이 다 있을 때만, 겹치는 차례는 하의 → 신발 → 안쪽 상의 → 상의 → 겉옷', () => {
+  const all = ['outer', 'top', 'inner', 'bottom', 'shoes'].map(slot => ({slot, wear: true})); assert.equal(m.canWear(all), true); assert.deepEqual(m.wornOrder(all).map(x => x.slot), ['bottom', 'shoes', 'inner', 'top', 'outer']);
+  for (const slot of ['outer', 'inner', 'shoes', 'bottom', 'top']) assert.equal(m.canWear(all.map(x => x.slot === slot ? {...x, wear: false} : x)), false, slot);
+  for (const slot of ['shoes', 'bottom', 'top']) assert.equal(m.canWear(all.filter(x => x.slot !== slot)), false, slot); for (const slot of ['outer', 'inner']) assert.equal(m.canWear(all.filter(x => x.slot !== slot)), true, slot);
+  assert.equal(m.canWear([]), false);
+});
+test('보일 자리: 사람 자리만 자르되 긴 겉옷·신발은 잘리지 않고 몸은 늘 가운데', () => {
+  assert.deepEqual(m.wornView(BODY.box, [box(286, 714, 300, 800)]), {x: 250, y: 35, w: 500, h: 1440});
+  const v = m.wornView(BODY.box, [box(200, 720, 290, 1300), box(340, 660, 1380, 1490)]); assert.ok(v.x <= 190 && v.x + v.w >= 730); assert.equal(v.x + v.w / 2, 500); assert.equal(v.y + v.h, 1500);
+});
