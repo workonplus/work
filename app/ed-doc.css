@@ -94,6 +94,9 @@
 .ed-doc>.ed-file,.ed-doc>.ed-hr,.ed-doc>.ed-code,.ed-doc>table,.ed-doc>.ed-table-wrap,.ed-doc>.tableWrapper,.ed-doc>.ed-photo:not(.ed-wrap-left):not(.ed-wrap-right){clear:both}
 .ed-doc .ed-photo:not(.is-place){gap:4px;padding:0;max-width:100%;border:0;background:none}
 .ed-doc .ed-photo-img{display:block;max-width:100%;height:auto;border-radius:var(--ds-radius-control,8px)}
+/* NRS1 사진 자리(ed-photo-room.js): 크기를 아는 사진은 뜨기 전부터 제 크기로 자리를 잡는다. 받는 중인 그림은 그 위에 겹쳐 높이를 더하지 않는다. */
+.ed-doc .ed-photo-room{width:var(--ed-room-w);aspect-ratio:var(--ed-room-ar)}
+.ed-doc .ed-photo-room~img.ed-photo-img{position:absolute;inset:0}
 .ed-doc .ed-photo{position:relative}
 .ed-doc .ed-photo-wait .ed-photo-img{opacity:.85}
 .ed-doc .ed-photo-fail{position:absolute;left:6px;bottom:6px;right:6px;display:flex;flex-wrap:wrap;gap:4px}
@@ -355,6 +358,7 @@
 .ed-doc .ed-photo-row.ed-stack>.ed-photo.ed-whole:not(.is-place){--ed-h:calc(var(--ed-tile)*.75)!important;width:auto!important;max-width:none}
 .ed-doc .ed-photo-row.ed-stack>.ed-photo.ed-whole:not(.is-place) .ed-photo-img{max-width:100%}
 .ed-doc .ed-photo.ed-whole.ed-wrap-left:not(.is-place) .ed-photo-img,.ed-doc .ed-photo.ed-whole.ed-wrap-right:not(.is-place) .ed-photo-img{height:auto;aspect-ratio:auto;object-fit:contain}
+.ed-doc .ed-photo.ed-whole.ed-wrap-left:not(.is-place) .ed-photo-room,.ed-doc .ed-photo.ed-whole.ed-wrap-right:not(.is-place) .ed-photo-room{aspect-ratio:var(--ed-room-ar)}
 .ed-input .ed-photo.ed-whole>.ed-photo-handle{display:none}
 /* 칸에 맞춰 자르기(이슈 3663): 4:3 칸에 꽉 찬 사진(줄·위아래 묶음·사진 옆 글)을 --ed-z배로 키워, 보이는 부분(--ed-pos-x/y) 점을 고정점으로 보여 준다.
    사진 자리(칸)는 그대로이고, 칸 밖으로 커진 부분은 clip-path가 칸 모양대로 잘라 낸다(변환 전 좌표: 고정점에서 1/z만 남김 → 변환 뒤 정확히 칸, 모서리 둥글기도 칸과 같게).

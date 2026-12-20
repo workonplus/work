@@ -31,8 +31,9 @@ function rectAt(spot) {
 }
 const spotOf = (letters, index, y) => ({before: letters.text.slice(Math.max(0, index - KEY), index), after: letters.text.slice(index, index + KEY), index, total: letters.text.length, y});
 
-// 화면 높이 line(px)에 걸린 글줄. 그 아래에 글이 없으면 마지막 글줄. 글이 없으면 null.
-export function spotAtLine(root, line) {
+// 화면 높이 line(px)에 걸린 글줄. 그 아래 below(px) 안에서 새 문단이 시작하면 그 첫 글자 — 읽기 화면과 편집기는 줄바꿈이 달라, 문단 가운데
+// 줄로 맞추면 바로 아래 문단들이 남은 줄 수만큼 밀린다. 그 아래에 글이 없으면 마지막 글줄. 글이 없으면 null.
+export function spotAtLine(root, line, below = line) {
   const letters = lettersOf(root), range = document.createRange();
   let last = null;
   for (const part of letters.nodes) {
@@ -46,8 +47,11 @@ export function spotAtLine(root, line) {
   // 한 덩어리 글(원문 그대로 보기는 글 전체가 한 덩어리) 안에서는 아래로만 내려가므로 반씩 나눠 그 줄의 첫 글자를 찾는다.
   let lo = last.start, hi = last.start + last.size - 1;
   while (lo < hi) { const mid = (lo + hi) >> 1, r = rectAt(letters.at(mid)); if (r && r.bottom > line) hi = mid; else lo = mid + 1; }
-  const r = rectAt(letters.at(lo));
-  return r ? spotOf(letters, lo, r.top) : null;
+  const r = rectAt(letters.at(lo)); if (!r) return null;
+  const {node, offset} = letters.at(lo), turn = node.data.indexOf('\n', offset), bare = turn < 0 ? '' : [...node.data.slice(0, turn)].filter(c => !BLANK.test(c)).join('');
+  const own = letters.nodes.findIndex(part => part.node === node), next = turn >= 0 && bare.length < letters.nodes[own].size ? letters.nodes[own].start + bare.length : letters.nodes[own + 1]?.start;
+  const start = next === undefined ? null : rectAt(letters.at(next));
+  return start && start.top > line && start.top <= below ? spotOf(letters, next, start.top) : spotOf(letters, lo, r.top);
 }
 // 커서(node·offset) 자리. 글줄 끝에 있는 커서는 바로 앞 글자가 그 줄이다.
 export function spotAtCaret(root, node, offset, y) {

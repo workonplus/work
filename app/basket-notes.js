@@ -1533,7 +1533,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const readBox = () => detail.querySelector('[data-basket-read-text]'), readTop = () => stickyBottom(detail.querySelector('.basket-detail-head'));
   const readSpot = () => {
     const text = readBox(), top = readTop(); if (!text || text.hidden || text.getBoundingClientRect().top >= top) return null;
-    return spotAtLine(text, top + (viewHeight() - top) / 4);
+    return spotAtLine(text, top + (viewHeight() - top) / 4, top + (viewHeight() - top) / 2);
   };
   const holdRead = () => editing && fieldLoading && !!editFrom?.spot; // 편집기가 설 때까지 읽던 화면 그대로(빈 칸이 먼저 보이지 않게)
   function goRest() {

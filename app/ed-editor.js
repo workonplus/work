@@ -72,6 +72,7 @@ import {clipboardFiles, namePasted} from './paste-files.mjs';
 import {keepLetterBreaks, splitBlankLines} from './ed-paste.mjs';
 import {imageLinkUrl, imageLinkFailText} from './ed-image-link.mjs';
 import {splitPictures} from './picture-file.mjs';
+import {rememberPhoto, photoRoom} from './ed-photo-room.js';
 import {spotAtLine, spotAtCaret, findSpot, showSpot, stickyBottom, viewHeight} from './read-spot.js'; // NRS1 읽던 자리
 // UI-올리기진행표시: [넣기] 사진·파일이 올라가는 동안 도구줄 아래 공용 올리는 줄(사진은 흐린 미리보기 위 막대 + %).
 import {mountUploadRows, watchUploads, isUploading, announceDock, uploadJobs, paintUploadOverlay} from './upload-progress.js';
@@ -2399,7 +2400,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
           if (n.type !== node.type) return false;
           // 올라간 직후 같은 사진의 서버 주소(info.src)로 바뀔 때만 그림을 그대로 둔다. 그 밖의 새 주소(예: 자르기로 바뀐 새 사진)는 다시 그린다(NOTE-사진자르기 편집 화면 반영).
           if (n.attrs.src !== node.attrs.src && (broken || !(info.done && typeof n.attrs.src === 'string' && n.attrs.src === info.src))) return false;
-          node = n; applyWidth(); applyAlign(); applyCap(); return true;
+          node = n; rememberPhoto(n.attrs.src, img); applyWidth(); applyAlign(); applyCap(); return true;
         },
         stopEvent: e => handle.contains(e.target) || !!e.target.closest?.('.ed-photo-fail, .ed-photo-retry, .up-x, .ed-photo-cap-add, .ed-photo-cap-input')};
     }
@@ -2408,16 +2409,16 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     const bare = () => { place(''); dom.querySelector('.ed-photo-mark')?.remove(); };
     const fail = () => { if (gone) return; bare(); slotFailed(dom, load, 'photo'); };
     function load() {
-      bare(); slotLoading(dom);
+      bare(); const room = photoRoom(src); if (room) { dom.prepend(room); dom.classList.remove('is-place'); } slotLoading(dom);
       shown.url(src).then(address => {
         if (gone) return;
         if (!address) return fail();
         const img = document.createElement('img');
         img.className = 'ed-photo-img'; img.alt = node.attrs.alt || ''; img.referrerPolicy = 'no-referrer'; img.decoding = 'async';
         img.addEventListener('error', fail, {once: true});
-        img.addEventListener('load', () => { if (!gone) { dom.classList.add('ed-photo'); applyAlign(); dom.classList.remove('is-place'); slotShown(dom); applyWidth(); dom.append(handle); applyCap(); } }, {once: true});
+        img.addEventListener('load', () => { if (!gone) { rememberPhoto(src, img); if (room) dom.replaceChildren(img); dom.classList.add('ed-photo'); applyAlign(); dom.classList.remove('is-place'); slotShown(dom); applyWidth(); dom.append(handle); applyCap(); } }, {once: true});
         img.src = address;
-        dom.replaceChildren(img);
+        if (room) dom.append(img); else dom.replaceChildren(img);
       }).catch(fail);
     }
     load();
