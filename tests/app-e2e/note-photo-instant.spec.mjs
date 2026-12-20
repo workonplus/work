@@ -207,7 +207,7 @@ test('큰 사진은 올리기 전에 기기 안에서 긴 변 2560px 이하로 �
 });
 
 test('못 올린 사진 자리에는 [다시 올리기]·[지우기]가 있고, 지우면 그 한 장만 지워진다(나머지 사진은 그대로 올라간다)',async({page})=>{
- const f=await fixture(page,{upDelay:300,failFirst:true});
+ const f=await fixture(page,{upDelay:300,failMap:{'가짜1.png':1}}); // 먼저 '도착한' 것이 아니라 첫 사진을 거절(두 장이 함께 가면 도착 차례가 바뀔 수 있다)
  await pick(page,f.box,[1,2].map(n=>({name:`가짜${n}.png`,mimeType:'image/png',buffer:PNG})));
  const fail=f.field.locator('figure.ed-photo .ed-photo-fail');
  await expect(fail).toHaveCount(1,{timeout:6000}); // 첫 장만 실패
