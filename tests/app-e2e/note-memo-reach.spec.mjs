@@ -67,7 +67,8 @@ for (const width of [412, 720, 1280]) {
     await icon(page).click();
     await expect(sheet(page)).toBeVisible();
     await expect(sheet(page).locator('[data-cm-text]')).toBeFocused();
-    expect(await page.evaluate(() => document.documentElement.scrollHeight), '옮긴 자리는 비워 둔다').toBe(long);
+    // scrollHeight는 소수점을 올림·내림한 값이라 1px은 같은 길이로 본다(메모 칸이 빠졌다면 100px 넘게 줄어든다).
+    expect(Math.abs(await page.evaluate(() => document.documentElement.scrollHeight) - long), '옮긴 자리는 비워 둔다').toBeLessThanOrEqual(1);
     await page.keyboard.type('위에서 남긴 메모');
     await sheet(page).getByRole('button', { name: '메모 남기기', exact: true }).click();
     await expect(sheet(page).locator('[data-cm-count]')).toHaveText('메모 1');
