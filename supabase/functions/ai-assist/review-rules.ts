@@ -49,12 +49,12 @@ export function calendarFill(period: ReviewPeriod, records: ReviewRecord[], even
       const meeting = records.find((r) => r.kind === "meeting" && r.day === d && r.name && !privateLine(r.name)), org = records.find((r) => r.kind !== "diary" && r.day === d && r.name && !privateLine(r.name));
       if (!word) word = mark?.word ?? (meeting ? shortWord(meeting.name, orgs) : org ? shortWord(`${orgs.find((o) => o.name === org.name)?.short ?? org.name} 기록`) : "");
       if (!names.length) { if (mark) names.push(`${mark.name} ${mark.word}`); else if (meeting) names.push(scrub(meeting.name)); else if (org) names.push(`${orgs.find((o) => o.name === org.name)?.short ?? org.name} 기록`); }
-      if (names.length) out.set(d, { day: d, word, text: cut(on.length ? `${names.slice(0, 3).join(", ")} 일정이 잡혀 있던 날입니다.` : `${names[0]} 기록이 있는 날입니다.`.replace("기록 기록", "기록"), 140), cont: !word && on.some((e) => e.long && e.day < d) });
+      if (names.length) out.set(d, { day: d, word, text: cut(on.length ? `${names.slice(0, 3).join(", ")} 일정이 잡혀 있던 날이다.` : `${names[0]} 기록이 있는 날이다.`.replace("기록 기록", "기록"), 140), cont: !word && on.some((e) => e.long && e.day < d) });
       continue;
     }
     // 새로 시작하는 여러 날 일정의 첫날은 이름만(앞 일정의 띠를 겹쳐 그리지 않음).
     const cont = !(starts[0]?.long && starts[0].day === d) && (on.some((e) => e.long && e.day < d && d !== period.from) || plans.some((p) => !p.first));
-    if (word || cont) out.set(d, { day: d, word, text: names.length ? cut(`${names.slice(0, 3).join(", ")} 예정입니다.`, 140) : "", cont });
+    if (word || cont) out.set(d, { day: d, word, text: names.length ? cut(`${names.slice(0, 3).join(", ")} 예정이다.`, 140) : "", cont });
   }
   return out;
 }
@@ -96,7 +96,7 @@ function goneAsks(period: ReviewPeriod, records: ReviewRecord[], events: ReviewE
     const title = key === "병원" ? `병원에는 ${/다시/.test(line) ? "다시 " : ""}갔나요?` : doing ? `${key} ${josa(doing, "은", "는")} 했나요?`.replace("시작은 했나요", "시작했나요") : `${josa(key, "은", "는")} 어떻게 됐나요?`;
     if (chars(title) > 40 || out.some((x) => x.title === title)) continue;
     const said = cut(line.replace(/[.!?]$/, ""), 26);
-    out.push({ title, why: `${sayDay(r.day)}에 “${said}”${josa(said, "이라고", "라고").slice(said.length)} 적은 뒤 기록이 없습니다.`, day: r.day, due });
+    out.push({ title, why: `${sayDay(r.day)}에 “${said}”${josa(said, "이라고", "라고").slice(said.length)} 적은 뒤 기록이 없다.`, day: r.day, due });
   }
   return out.map(({ due: _due, ...a }) => a);
 }
@@ -115,7 +115,7 @@ function clashAsks(period: ReviewPeriod, records: ReviewRecord[], events: Review
         if (dates.length !== 1) continue;
         const d = dates[0], same = own.filter((x) => squeeze(x.title).includes(key));
         if (same.some((x) => d.from <= x.to && d.to >= x.day) || gapDays(d.from, e.day) > 14) continue;
-        out.push({ title: `${name}, ${num(e.day)}일인가요 ${num(d.from)}일인가요?`, why: `캘린더에는 ${sayDay(e.day)}, ${sayDay(r.day)} 기록에는 ${sayDay(d.from)}로 적혀 있습니다.`, day: r.day });
+        out.push({ title: `${name}, ${num(e.day)}일인가요 ${num(d.from)}일인가요?`, why: `캘린더에는 ${sayDay(e.day)}, ${sayDay(r.day)} 기록에는 ${sayDay(d.from)}로 적혀 있다.`, day: r.day });
         break;
       }
     }
