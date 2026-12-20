@@ -328,3 +328,17 @@ test('review_report: 요청 모양 검사와 로그인',async()=>{
   const s=await post(harness(),REQ,'stranger-token');assert.ok(!JSON.stringify(s.body).includes('가상 거래처 협의')&&!s.body.lanes.lanes.some(l=>l.name==='가상 사업'),'남의 작업공간 기록은 보이지 않는다');
   const big=Array(220).fill({...ev,title:'가'.repeat(60)});assert.equal((await post(harness(),{...REQ,events:big})).status,200,'일정 220줄도 받는다');
 });
+
+test('말투: 돌아보기 글은 일기처럼 ~했다로 맺게 시킨다(사용자 결정 2026-12-20)',()=>{
+  for(const text of [rr.REVIEW_FACTS_INSTRUCTIONS,rr.REVIEW_WRITE_INSTRUCTIONS]){
+    assert.match(text,/일기/);assert.match(text,/~했다/);
+    // 높임말은 '쓰지 않는다'고 말하는 줄 말고는 본보기로도 나오지 않는다.
+    const polite=text.split('\n').filter(line=>/(습니다|입니다)/.test(line)&&!/높임말/.test(line));
+    assert.deepEqual(polite,[]);
+  }
+});
+test('일기 말투로 쓴 앞날 문장(~가 있다)도 앞날로 알아본다',()=>{
+  const material={days:new Map([['2026-12-23','가상 회의']]),diary:new Map()},c={period:MONTH,today:TODAY,lanes:{lanes:[],told:[]},material};
+  assert.equal(rr.sentenceOk('23일에는 가상 회의가 있다.',c,['2026-12-23']),true);
+  assert.equal(rr.sentenceOk('23일에는 가상 회의를 마쳤다.',c,['2026-12-23']),false);
+});
