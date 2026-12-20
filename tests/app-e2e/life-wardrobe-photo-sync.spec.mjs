@@ -119,4 +119,11 @@ for (const [label, width, height, touch] of SIZES) test.describe(`바뀐 직후 
     const { s, row, errors, pictures } = await open(page, width, height), NEW = id('N'); await is(card(page, 101), 'red'); pictures[NEW] = box(BLUE);
     s.sheet = { ...s.sheet, stamp: 's2', pics: [...PICS(), { ...pic(NEW, 'K-01.jpg', 'n1'), at: '2026-12-19T00:00:00Z' }] }; await later(page, 61000); await back(page); await is(card(page, 101), 'blue'); expect(row(U(101)).metadata.wardrobe.sheet.pic).toBe(NEW); expect(errors).toEqual([]);
   });
+
+  test('서로 다른 옷의 사진 이름이 같아도 제 사진 그대로, 잘못 끼워진 옷은 다음 확인 때 시트 링크의 사진으로 되돌아온다', async ({ page }) => {
+    const notes = CLOTHES().map(n => n.id === U(102) ? cloth(102, '가상 셔츠', 2, { code: 'K-02', photo: PHOTO2, from: { photo: PHOTO }, ver: { photo: 'p9' } }) : n.id === U(103) ? cloth(103, '가상 바지', 3, { code: 'K-03', photo: PHOTO2, ver: { photo: 'p9' } }) : n);
+    const { s, row, errors, pictures } = await open(page, width, height, { notes }); pictures[PHOTO2] = box(BLUE); const of = n => row(U(n)).metadata.wardrobe.sheet;
+    s.sheet = { stamp: 's2', rows: ROWS.map(r => r[0] === 'K-03' ? ['K-03', '가상 바지', link(PHOTO2)] : r), pics: [pic(KNIT, 'K-01.png', 'a1'), pic(SOLD, 'K-04.png', 'a1')], links: [{ id: PHOTO, v: 'p1' }, { id: PHOTO2, v: 'p9' }] }; await later(page, 61000); await back(page);
+    await is(card(page, 102), 'red'); await expect.poll(() => [of(102).photo, of(102).from, of(103).photo]).toEqual([PHOTO, undefined, PHOTO2]); expect(errors).toEqual([]);
+  });
 });

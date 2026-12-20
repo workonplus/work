@@ -9,7 +9,7 @@
 //   ?action=read&sheet=<id>[&folder=<id>][&stamp=<지난 판>]     → {same:true,stamp} 또는 {stamp,rows,over,pics:[{id,name,time,at,w,h,v}],links,outfits}
 //     w·h = 드라이브가 알려 준 그림 크기(모르면 0). v = 파일 내용의 짧은 지문(드라이브 md5 — 고친 시각은 옛 날짜 그대로 올라올 수 있어 내용으로 본다).
 //     at = 만든 때와 고친 때 가운데 늦은 것(같은 이름이 둘이면 새것을 고르는 데 씀).
-//     links = 옷 노트에 적혀 있지만 그림 폴더에 없는 파일(시트 '사진' 칸 등): {id,v,time} 그대로 있음 | {id,now,v,time} 같은 폴더에 같은 이름의 더 새 파일(now)이 있음(옛 파일을 지웠든 두었든, 이름 끝에 _OLD를 붙였든) | {id,gone:true} 볼 수 없음. 드라이브가 잠깐 답하지 못한 파일은 빠진다(나머지는 그대로).
+//     links = 옷 노트에 적혀 있지만 그림 폴더에 없는 파일(시트 '사진' 칸 등): {id,v,time} 그대로 있음 | {id,now,v,time} 지워졌거나 이름이 _OLD로 바뀌었고, 같은 폴더에 같은 이름의 새 파일(now)이 있음(다른 옷에 이어진 파일은 끼우지 않음) | {id,gone:true} 볼 수 없음. 드라이브가 잠깐 답하지 못한 파일은 빠진다(나머지는 그대로).
 //     outfits = 탭 '코디'의 줄(첫 줄 = 제목). 탭이 없거나 비었거나 못 읽으면 빈 목록 — 옷 읽기를 막지 않는다.
 //   ?action=picture&note_id=<옷>&which=pic|photo|wear|body&file_id=<id>[&size=small|large][&exact=1][&v=<지문>] → 줄인 그림 바이트
 //     exact=1 = 원본 그대로(20MB까지). 머리글 X-Photo-Exact: 1 = 이 그림이 지문 v의 내용임(v가 없으면 지금 원본), 0 = 확인 못 함(화면은 사본으로 남기지 않고 다음에 다시 받는다).
@@ -57,8 +57,13 @@ const PIC_FIELDS = "id,name,mimeType,createdTime,modifiedTime,md5Checksum,imageM
 const bare = (name: string) => name.replace(/\.[a-z0-9]{2,5}$/i, "").trim().toUpperCase();
 const OLD = /_OLD(?:_[A-Z0-9]+)*$/, SHOWN = /^image\/(jpeg|png|webp|gif)$/i;
 const md5Short = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{32}$/i.test(v) ? v.slice(0, 12).toLowerCase() : "");
-// 같은 폴더에서 이 이름(확장자·'_OLD' 꼬리 빼고)의 가장 새 파일.
-const newest = (name: string, list: Pic[]) => { const key = bare(name).replace(OLD, ""); return list.filter((x) => bare(x.name) === key).sort((a, b) => b.at.localeCompare(a.at))[0]; };
+// 파일 id → 그 파일을 쓰는 옷의 코드들.
+type Who = Map<string, Set<string>>;
+// 같은 폴더에서 이 이름(확장자·'_OLD' 꼬리 빼고)의 가장 새 파일. 다른 옷이 쓰는 파일은 뺀다(이름이 그 옷의 코드 자체면 그 옷 것이다).
+function newest(id: string, name: string, list: Pic[], who: Who) {
+  const key = bare(name).replace(OLD, ""), mine = who.get(id) ?? new Set();
+  return list.filter((x) => x.id !== id && bare(x.name) === key && (mine.has(key) || [...who.get(x.id) ?? []].every((c) => mine.has(c)))).sort((a, b) => b.at.localeCompare(a.at))[0];
+}
 // deno-lint-ignore no-explicit-any
 const picOf = (f: any): Pic => { const time = String(f.modifiedTime || ""), made = String(f.createdTime || ""); return { id: f.id, name: oneLine(f.name), time, at: made > time ? made : time, w: edge(f.imageMediaMetadata?.width), h: edge(f.imageMediaMetadata?.height), v: md5Short(f.md5Checksum) || `t${(Date.parse(time) || 0).toString(36)}` }; };
 async function short(lines: string[]) {
@@ -146,26 +151,33 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
     return await images(folder, head);
   }
   // 옷 노트에 적힌 그림·사진 파일(부른 사람의 로그인으로 읽음 — 화면이 보낸 id는 받지 않는다).
-  async function noted(workspaceId: string, auth: string): Promise<string[]> {
+  async function noted(workspaceId: string, auth: string): Promise<Who> {
     const p = new URLSearchParams({ workspace_id: `eq.${workspaceId}`, kind: "eq.note", "metadata->wardrobe->sheet": "not.is.null", select: "sheet:metadata->wardrobe->sheet", order: "id", limit: String(MAX_NOTED) });
     const res = await call(`${SB}/rest/v1/app_notes?${p}`, { apikey: ANON, Authorization: auth }, "NOTE_READ_FAILED");
     const rows = res.ok ? await res.json().catch(() => null) : null;
     if (!Array.isArray(rows)) throw new Fail(502, "NOTE_READ_FAILED");
-    const ids = new Set<string>();
-    for (const r of rows) for (const k of WHICH) { const id = r?.sheet?.[k]; if (typeof id === "string" && DRIVE_ID.test(id)) ids.add(id); }
-    return [...ids].sort();
+    const who: Who = new Map();
+    rows.forEach((r, i) => {
+      const code = typeof r?.sheet?.code === "string" ? r.sheet.code.trim().toUpperCase() : `#${i}`;
+      // from = 갈아 끼우기 전 시트 링크. 그 파일이 되살아났는지도 본다.
+      for (const id of [...WHICH.map((k) => r?.sheet?.[k]), r?.sheet?.from?.pic, r?.sheet?.from?.photo]) if (typeof id === "string" && DRIVE_ID.test(id)) who.set(id, (who.get(id) ?? new Set()).add(code));
+    });
+    return who;
   }
-  // 그 가운데 그림 폴더에 없는 것: 바뀌었나(v), 지우고 같은 이름으로 새로 올렸나(now). 본인 소유 이미지만.
-  async function linked(ids: string[], folder: string, pics: Pic[], head: Record<string, string>): Promise<{ links: Link[]; skipped: string[] }> {
+  // 그 가운데 그림 폴더에 없는 것: 바뀌었나(v), 지우거나 _OLD로 바꾸고 같은 이름으로 새로 올렸나(now). 본인 소유 이미지만.
+  async function linked(who: Who, folder: string, pics: Pic[], head: Record<string, string>): Promise<{ links: Link[]; skipped: string[] }> {
     const homeOf = new Map<string, Pic[]>(), inFolder = new Set(pics.map((f) => f.id)), folders = new Map<string, Pic[]>(folder ? [[folder, pics]] : []), seen = new Map<string, Pic>(), out: Link[] = [], skipped: string[] = [];
-    const say = (id: string, x: Pic, next?: Pic) => { out.push(next && next.id !== id ? { id, now: next.id, v: next.v, time: next.time } : { id, v: x.v, time: x.time }); };
+    const swaps: { at: number; id: string; next: Pic; name: string; plain: Link }[] = [];
+    const say = (id: string, plain: Link, name: string, list: Pic[]) => { const next = newest(id, name, list, who); if (next) swaps.push({ at: out.length, id, next, name, plain }); out.push(next ? { id, now: next.id, v: next.v, time: next.time } : plain); };
+    // 살아 있는 파일은 링크가 이긴다. 이름이 _OLD로 바뀐 것만 새 파일을 찾는다.
+    const live = (id: string, x: Pic, list: Pic[]) => { const plain = { id, v: x.v, time: x.time }; if (OLD.test(bare(x.name))) say(id, plain, x.name, list); else out.push(plain); };
     // 한 장(또는 그 폴더)을 잠깐 못 읽은 것은 그 사진만 건너뛴다 — 시트와 나머지는 그대로 읽는다. 열쇠가 끊긴 것만 모두의 문제다.
     const mild = (e: unknown) => { if (e instanceof Fail && e.status !== 409) return e.status === 404 ? null : undefined; throw e; };
     let asks = 0, bad = 0;
-    for (const id of ids) {
+    for (const id of [...who.keys()].sort()) {
       if (inFolder.has(id)) continue;
       const had = seen.get(id);
-      if (had) { say(id, had, newest(had.name, homeOf.get(id) ?? [])); continue; }
+      if (had) { live(id, had, homeOf.get(id) ?? []); continue; }
       if (asks >= MAX_LINK_ASKS) continue;
       if (bad >= 3) { skipped.push(id); continue; } // 드라이브가 계속 답하지 않으면 더 묻지 않는다
       asks++;
@@ -178,9 +190,15 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
         folders.set(home, list ?? []);
         for (const x of list ?? []) { seen.set(x.id, x); homeOf.set(x.id, list!); }
       }
-      const next = mine ? newest(oneLine(f.name), folders.get(home) ?? []) : undefined;
-      if (mine && f.trashed === false) { say(id, picOf(f), next); continue; }
-      out.push(next ? { id, now: next.id, v: next.v, time: next.time } : { id, gone: true });
+      const list = folders.get(home) ?? [];
+      if (mine && f.trashed === false) live(id, picOf(f), list);
+      else if (mine) say(id, { id, gone: true }, oneLine(f.name), list);
+      else out.push({ id, gone: true });
+    }
+    // 서로 다른 옷의 옛 파일 둘이 새 파일 하나를 가리키면 누구 것인지 알 수 없으니 끼우지 않는다.
+    for (const s of swaps) {
+      const same = swaps.filter((x) => x.next.id === s.next.id), codes = new Set(same.flatMap((x) => [...who.get(x.id) ?? []]));
+      if (same.length > 1 && codes.size > 1 && !who.get(s.id)?.has(bare(s.name).replace(OLD, ""))) out[s.at] = s.plain;
     }
     return { links: out, skipped };
   }
@@ -206,8 +224,8 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
     const sheet = q.get("sheet") || "", folder = q.get("folder") || "";
     if (!DRIVE_ID.test(sheet) || (folder && !DRIVE_ID.test(folder))) throw new Fail(400, "BAD_REQUEST");
     const head = await bearer(workspaceId);
-    const [file, pics, ids] = await Promise.all([owned(sheet, SHEET_MIME, head, "SHEET_NOT_FOUND"), folder ? pictures(folder, head) : [], noted(workspaceId, auth)]);
-    const { links, skipped } = await linked(ids, folder, pics, head);
+    const [file, pics, who] = await Promise.all([owned(sheet, SHEET_MIME, head, "SHEET_NOT_FOUND"), folder ? pictures(folder, head) : [], noted(workspaceId, auth)]);
+    const { links, skipped } = await linked(who, folder, pics, head);
     // 판 = 읽는 모양(2 = 코디 탭도 읽음, 3 = 입은 그림도 이음, 4 = 사진마다 내용 지문 — 예전 판을 적어 둔 사람도 한 번은 다시 읽게) + 시트 고친 시각 + 그림 수 + 모든 그림·사진의 이름과 내용(더하기·빼기·바꾸기가 모두 다른 값).
     const stamp = `4|${file.time}|${pics.length}|${await short([...pics.map((f) => `${f.id} ${f.v} ${f.at} ${f.name}`), ...links.map((f) => `${f.id} ${f.v || ""} ${f.now || ""}`), ...skipped.map((id) => `${id} ?`)])}`.slice(0, 90);
     if (stamp === q.get("stamp")) return json({ same: true, stamp });
