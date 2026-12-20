@@ -141,6 +141,7 @@
 .lo-pic .lo-flat{ aspect-ratio:1/1; }
 .lo-laid{ position:absolute; left:50%; top:50%; width:min(100cqw,100cqh * 100 / 118); aspect-ratio:100/118; transform:translate(-50%,-50%); } /* 어느 폭에서도 100 × 118 같은 비율 */
 :is(.lo-look.is-on,.lo-board) .lo-flat{ touch-action:pan-x pan-y; } /* 두 손가락은 옷 돌리기: 이 그림 위에서는 화면 확대를 받지 않는다 */
+:is(.lo-look,.lo-board) .lo-laid > .lo-g{ filter:drop-shadow(0 1.5px 2px color-mix(in srgb,black 20%,transparent)); } /* 색이 비슷한 옷이 겹쳐도 가장자리가 보이게 */
 .lo-flat.is-held{ cursor:grabbing; }
 .lo-on{ position:absolute; left:50%; top:0; height:100%; transform:translateX(-50%); overflow:hidden; }
 .lo-g,.lo-g-body{ position:absolute; pointer-events:none; }
