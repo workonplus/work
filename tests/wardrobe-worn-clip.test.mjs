@@ -1,0 +1,56 @@
+// 옷장 입은 모습에서 안의 옷 자르기·넣어 입기 계산(app/wardrobe-worn-clip.mjs, 요청 4862번) — 화면 없는 시험. 모두 코드로 그린 가짜 도형(한 칸 = 10, 100 × 150칸).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as m from '../app/wardrobe-worn-clip.mjs';
+import {carryLay, cleanLay, layIn, putLay, sameLay} from '../app/wardrobe-lay-model.mjs';
+
+const C = 100, R = 150, draw = (...boxes) => { const a = new Uint8Array(C * R); for (const [x, y, w, h, v = 255] of boxes) for (let j = y; j < y + h; j++) a.fill(v, j * C + x, j * C + x + w); return a; };
+const ARMS = [[28, 34, 6, 45], [66, 34, 6, 45]], COAT = [...ARMS, [28, 34, 18, 18], [54, 34, 18, 18], [43, 29, 4, 8], [53, 29, 4, 8], [36, 34, 10, 52], [54, 34, 10, 52]];
+const shows = (mask, x, y) => mask[y * C + x] === 255, all = (mask, want, points) => { for (const [x, y, why] of points) assert.equal(shows(mask, x, y), want, `${why} (${x}, ${y})`); };
+const OUT = [[30, 32, '어깨선 위'], [35, 65, '왼팔과 몸통 사이'], [65, 65, '오른팔과 몸통 사이'], [31, 80, '소매 끝'], [26, 50, '옆선 바깥'], [33, 90, '밑단 아래 왼쪽 바깥'], [67, 90, '밑단 아래 오른쪽 바깥']];
+
+test('열린 겉옷: 앞자리·목 위·밑단 아래 가운데만 남고 어깨·소매 틈·소매 끝·옆은 잘린다', () => {
+  const mask = m.coverMask(draw(...COAT), C, R); all(mask, false, OUT); all(mask, true, [[50, 40, '앞자리'], [47, 60, '앞자리 왼쪽 끝'], [52, 80, '앞자리 오른쪽 끝'], [50, 28, '목 위'], [50, 90, '밑단 아래 가운데'], [40, 88, '밑단 아래 앞판 밑'], [45, 60, '앞판 안쪽으로 파고든 한 칸']]);
+});
+test('앞이 닫힌 겉옷: 목 위와 밑단 아래만. 팔과 몸통 사이 틈을 열린 앞으로 보지 않는다', () => {
+  const mask = m.coverMask(draw(...ARMS, [28, 34, 44, 18], [43, 29, 14, 5], [36, 34, 28, 52]), C, R); all(mask, false, OUT); all(mask, true, [[50, 27, '목 위'], [50, 88, '밑단 아래']]); assert.ok(m.coverShape(draw([36, 34, 28, 52]), C, R).open.every(x => !x));
+});
+test('견디는 그림: 좁게 열림·한쪽으로 치우침·뒷깃이 가로지름(모자·선 깃)·가운데 단추 하나·늘어진 끈·한쪽 앞판이 짧음·짧은 겉옷에 긴 소매', () => {
+  const body = (l, r, h = 52) => [...ARMS, [28, 34, 44 - 28 + 2, 14], [54, 34, 18, 14], [36, 34, l - 36, h], [r, 34, 64 - r, h]];
+  all(m.coverMask(draw(...body(49, 50)), C, R), true, [[49, 60, '한 칸만 열림']]);
+  const side = m.coverMask(draw(...body(40, 45), [45, 34, 10, 14]), C, R); all(side, true, [[42, 60, '왼쪽으로 치우침']]); all(side, false, [OUT[1], OUT[2]]);
+  const hood = m.coverMask(draw(...COAT, [40, 25, 20, 6]), C, R); all(hood, true, [[50, 45, '뒷깃 아래 앞자리'], [50, 24, '목 위']]); all(hood, false, OUT);
+  const button = m.coverMask(draw(...COAT, [46, 55, 8, 2]), C, R); all(button, true, [[50, 45, '단추 위'], [50, 70, '단추 아래']]); all(button, false, OUT);
+  const string = m.coverMask(draw(...COAT, [49, 36, 1, 20]), C, R); all(string, true, [[47, 45, '끈 왼쪽'], [52, 45, '끈 오른쪽']]);
+  const short = m.coverMask(draw(...ARMS, [28, 34, 18, 18], [54, 34, 18, 18], [36, 34, 10, 49], [54, 34, 10, 52]), C, R); all(short, true, [[50, 84, '한쪽이 끝난 뒤의 앞자리'], [40, 85, '짧은 앞판 밑']]); all(short, false, [[35, 70, '왼쪽 틈'], [33, 84, '왼쪽 바깥']]);
+  const crop = m.coverMask(draw(...ARMS, [28, 34, 18, 18], [54, 34, 18, 18], [36, 34, 10, 30], [54, 34, 10, 30]), C, R); all(crop, true, [[50, 70, '짧은 겉옷 밑'], [40, 70, '앞판 밑']]); all(crop, false, [[35, 70, '소매 옆'], [65, 60, '틈']]);
+  assert.equal(m.coverMask(new Uint8Array(C * R), C, R), null, '빈 그림은 자르지 않음');
+});
+test('몸: 옷이 덮은 팔·몸통에서 가늘게 남은 살만 감추고, 반팔 아래 팔·손·목은 그대로', () => {
+  const body = draw([40, 8, 20, 20], [45, 26, 10, 8], [29, 33, 42, 12], [29, 34, 7, 55], [64, 34, 7, 55], [37, 34, 26, 50], [38, 84, 10, 60], [52, 84, 10, 60]), pants = draw([37, 68, 26, 70]);
+  const long = m.bodyMask(body, [draw([28, 34, 6, 45], [66, 34, 6, 45], [28, 34, 44, 12], [37, 34, 26, 48]), pants], C, R); all(long, false, [[34, 60, '소매 안쪽 맨팔'], [65, 60, '오른쪽 맨팔']]); all(long, true, [[50, 15, '얼굴'], [50, 33, '목'], [31, 85, '손'], [67, 85, '오른손']]);
+  const tee = draw([28, 32, 44, 14], [28, 34, 9, 20], [63, 34, 9, 20], [36, 34, 28, 48]); assert.equal(m.bodyMask(body, [tee, pants], C, R), null, '반팔은 감출 것이 없음');
+});
+test('넣은 셔츠: 허리에서 바지 폭까지 좁아지고 허리 아래 몸통은 없으며 소매는 그대로', () => {
+  const shirt = draw([28, 34, 5, 45], [67, 34, 5, 45], [28, 32, 44, 18], [35, 34, 30, 47]), pants = draw([38, 68, 24, 10], [37, 75, 26, 60]), plan = m.tuckPlan(shirt, pants, C, R), got = m.tuckAlpha(shirt, plan, C, R), on = (x, y) => got[y * C + x] > 0;
+  assert.equal(plan.waist, 680); assert.ok(plan.l < .85 && plan.l > .75 && Math.abs(plan.l - plan.r) < .01);
+  assert.ok(on(50, 60) && on(50, 69) && on(39, 67) && on(30, 75) && on(69, 75)); for (const [x, y] of [[36, 68], [63, 68], [50, 76], [36, 79], [63, 79]]) assert.equal(on(x, y), false, `${x}, ${y}`); assert.ok(on(35, 58), '허리 위쪽은 그대로');
+  assert.equal(m.tuckPlan(shirt, new Uint8Array(C * R), C, R), null);
+});
+test('바지 앞 허리선: 안쪽이 그려진 그림에서만 찾고, 민무늬 바지는 건드리지 않는다', () => {
+  const lines = low => Array.from({length: 23}, (_, i) => { const x = 380 + 240 * (i + 1) / 24, u = Math.abs(x - 500) / 120, rim = Math.round(22 - 16 * u * u); return {x, top: 686, lum: Array.from({length: 60}, (_, y) => (y < 2 || (low && (y === rim || y === rim + 1)) ? 30 : 150))}; });
+  const got = m.frontRim(lines(true), [380, 620]); assert.ok(Math.abs(got.mid - 708) < 3, String(got.mid)); assert.ok(got.end < got.mid - 8); assert.equal(m.frontRim(lines(false), [380, 620]), null); assert.equal(m.frontRim([], [380, 620]), null);
+});
+test('무엇이 셔츠인가, 어느 옷을 넣나, 그리는 차례', () => {
+  for (const n of ['가상 체크 셔츠', '가상 남방', '옥스포드 버튼다운', 'Linen Shirt', '시티 셔츠']) assert.equal(m.isShirt(n), true, n); for (const n of ['가상 티셔츠', '스웨트셔츠', '스웨트 셔츠', '가상 니트', 'T-shirt', 'sweatshirt', '폴로', '', null]) assert.equal(m.isShirt(n), false, String(n));
+  const row = (slot, shirt = false) => ({id: slot, slot, shirt}), P = row('bottom');
+  assert.equal(m.tuckable([row('top', true), P]), 'top'); assert.equal(m.tuckable([row('top'), row('inner', true), P]), 'inner'); assert.equal(m.tuckable([row('top', true), row('inner', true), P]), 'inner'); assert.equal(m.tuckable([row('top', true), row('inner'), P]), 'top'); assert.equal(m.tuckable([row('top', true)]), null, '하의 없음'); assert.equal(m.tuckable([row('top'), P]), null, '셔츠 없음');
+  const rows = ['bottom', 'shoes', 'inner', 'top', 'outer'].map(s => row(s)), order = id => m.tuckOrder(rows, id).map(x => x.slot); assert.deepEqual(order('inner'), ['inner', 'bottom', 'shoes', 'top', 'outer']); assert.deepEqual(order('top'), ['inner', 'top', 'bottom', 'shoes', 'outer']); assert.deepEqual(order(null), rows.map(x => x.slot));
+});
+test('저장: 놓은 자리와 함께 적히고, 옷을 바꿔도 이어지며, 옛 값은 빼 입기', () => {
+  const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, lay = {seed: 4, at: {[U(1)]: [40, 50, 5]}, z: [U(1)]};
+  assert.equal('tuck' in cleanLay(lay), false); assert.equal(cleanLay({...lay, tuck: true}).tuck, true); for (const v of [false, 1, 'true', null]) assert.equal('tuck' in cleanLay({...lay, tuck: v}), false);
+  assert.equal(sameLay(lay, {...lay, tuck: true}), false); assert.equal(sameLay(lay, {...lay, tuck: false}), true);
+  for (const after of [{top: [U(2)]}, {top: [U(1)], bottom: [U(3)]}]) assert.equal(carryLay({...lay, tuck: true}, {top: [U(1)]}, after).tuck, true); assert.equal(carryLay({seed: 1, tuck: true}, {}, {top: [U(1)]}).tuck, true); assert.equal('tuck' in carryLay(lay, {top: [U(1)]}, {top: [U(2)]}), false);
+  assert.deepEqual(layIn({lays: putLay({}, [U(1)], {seed: 2, tuck: true})}, [U(1)]), {seed: 2, tuck: true});
+});

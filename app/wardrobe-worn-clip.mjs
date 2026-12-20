@@ -1,0 +1,136 @@
+// 옷장 입은 모습에서 안의 옷을 보일 자리만 남기는 계산(요청 4862번, 설계 docs/design/wardrobe-worn.md 3-1·3-2절) — 화면·네트워크 없는 계산 한 곳. 저장하지 않는다.
+// 입은 그림은 저마다 몸에 맞춰 그린 것이라 겉옷이 안의 옷을 다 덮지 못한다 → 겉옷의 알파만 보고 '안의 옷이 보여도 되는 자리'를 정한다:
+// 앞이 열린 자리(좌우 앞판 사이), 목 위, 밑단 아래(몸통 폭만). 소매와 몸통 사이 틈·어깨선 위·소매 끝·옆선 바깥은 아니다.
+// 길이는 모두 1000 × 1500 칸 기준으로 적고, 잰 칸 수(cols × rows)로 바꿔 쓴다.
+import {WORN} from './wardrobe-worn-model.mjs';
+
+const SOLID = 128, UNDER = 10, NECK = 20, NECK_MAX = 75, JUMP = 60, THIN = 18, SEED = 95, WIDE = 300, TORSO = 155, DROP = 45, CURVE = 35, EDGE = 5;
+// 한 줄의 불투명 구간 [왼쪽, 오른쪽 다음].
+function runsOf(alpha, cols, y, solid = SOLID) {
+  const out = []; let from = -1;
+  for (let x = 0, i = y * cols; x <= cols; x++, i++) { const on = x < cols && alpha[i] >= solid; if (on && from < 0) from = x; else if (!on && from >= 0) { out.push([from, x]); from = -1; } }
+  return out;
+}
+// value인 칸을 상하좌우(네모)로 n칸 넓힌다.
+function spread(cells, value, n, cols, rows) {
+  const side = new Uint8Array(cells.length), out = new Uint8Array(cells.length);
+  for (let y = 0; y < rows; y++) for (let x = 0, at = y * cols, last = -1e9; x < cols + n; x++) { if (x < cols && cells[at + x] === value) last = x; if (x >= n && x - last <= n * 2) side[at + x - n] = 1; }
+  for (let x = 0; x < cols; x++) for (let y = 0, last = -1e9; y < rows + n; y++) { if (y < rows && side[y * cols + x]) last = y; if (y >= n && y - last <= n * 2) out[(y - n) * cols + x] = 1; }
+  return out;
+}
+/**
+ * 덮는 옷(겉옷 또는 니트)의 생김새. 앞이 닫혔으면 open이 모두 null.
+ * → {open: 줄마다 앞이 열린 자리 [왼쪽, 오른쪽 다음]|null, neck: {y, l, r}(목 자리 — 이 줄 위로는 l~r만), hem(몸통 밑단 줄), torso: [왼쪽, 오른쪽 다음](밑단의 몸통 폭)}. 몸통이 없는 그림이면 null.
+ */
+export function coverShape(alpha, cols, rows) {
+  const k = cols / WORN.w, mid = WORN.mid * k, lines = Array.from({length: rows}, (_, y) => runsOf(alpha, cols, y));
+  // 밑단: 가운데 둘레에 앞판이 있는 마지막 줄(지퍼 손잡이·끈처럼 가는 것은 세지 않는다)
+  const body = y => lines[y].filter(([a, b]) => b - a > THIN * k && b > mid - 100 * k && a < mid + 100 * k); let hem = rows - 1; while (hem >= 0 && !body(hem).length) hem--; if (hem < 0) return null;
+  let first = 0; while (!body(first).length && !lines[first].some(([a, b]) => b > mid - 100 * k && a < mid + 100 * k)) first++;
+  // 열린 앞자리: 목에서 시작해 앞 줄의 틈과 이어지는 틈을 따라 내려간다. 팔 사이 틈은 가운데와 이어지지 않아 들지 않는다.
+  const open = Array(rows).fill(null); let was = null, seed = null;
+  for (let y = first; y <= hem; y++) {
+    const r = lines[y], gaps = r.slice(1).map(([a], i) => [r[i][1], a]), meets = ([a, b]) => was ? a < was[1] && b > was[0] : Math.abs((a + b) / 2 - mid) <= SEED * k || (a < mid && b > mid && b - a < WIDE * k), got = gaps.filter(meets);
+    // 틈이 없는 줄: 앞판이 한쪽만 남았으면 앞 줄 그대로, 단추로 여민 줄이면 닫힘(아래에서 다시 열릴 수 있다)
+    if (!got.length) { if (was && !r.some(([a, b]) => a <= was[0] + 1 && b >= was[1] - 1)) open[y] = was; else was = null; continue; }
+    let l = Math.min(...got.map(g => g[0])), e = Math.max(...got.map(g => g[1]));
+    if (was) { if (was[0] - l > JUMP * k) l = was[0]; if (e - was[1] > JUMP * k) e = was[1]; } // 한쪽 앞판이 먼저 끝나면 그쪽은 앞 줄 그대로
+    open[y] = was = [l, e]; seed ||= {y, l, r: e};
+  }
+  // 목 자리: 맨 위 틈의 양 끝에서 조금 바깥까지(깃 위로 나온 셔츠 깃·터틀넥). 앞이 닫힌 옷은 목 너비만.
+  const top = seed && seed.y - first < 200 * k ? seed : {y: first, l: mid - NECK_MAX * k, r: mid + NECK_MAX * k};
+  const neck = {y: top.y, l: Math.max(mid - NECK_MAX * k, top.l - NECK * k), r: Math.min(mid + NECK_MAX * k, top.r + NECK * k)};
+  // 몸통 폭: 밑단 조금 위에서. 소매와 붙어 있는 줄이면 몸통이 가질 수 있는 폭까지만.
+  const at = body(Math.max(first, Math.round(hem - 50 * k))), torso = at.length ? [Math.max(mid - TORSO * k, at[0][0]), Math.min(mid + TORSO * k, at.at(-1)[1])] : [mid - 100 * k, mid + 100 * k];
+  return {open, neck, hem, torso, first};
+}
+/** 덮는 옷의 알파 → 안의 옷이 보여도 되는 자리(0~255, cols × rows). 가려 주는 옷 밑으로는 조금 파고들어 가장자리가 덮는 옷의 선 그대로 보인다. 몸통이 없는 그림이면 null(자르지 않음). */
+export function coverMask(alpha, cols, rows) {
+  const s = coverShape(alpha, cols, rows); if (!s) return null;
+  const k = cols / WORN.w, out = new Uint8Array(cols * rows), low = new Int32Array(cols).fill(-1), high = new Int32Array(cols).fill(rows), solid = i => alpha[i] >= SOLID, [tl, tr] = [s.torso[0] - EDGE * k, s.torso[1] + EDGE * k];
+  for (let y = 0; y <= s.hem; y++) for (let x = 0; x < cols; x++) if (solid(y * cols + x)) { low[x] = y; if (y < high[x]) high[x] = y; }
+  // 1 = 보여도 되는 빈 곳, 2 = 안 되는 빈 곳, 0 = 덮는 옷
+  const kind = new Uint8Array(cols * rows);
+  for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
+    if (solid(i)) continue; const c = x + .5, o = s.open[y];
+    const front = o && c > o[0] && c < o[1], above = c > s.neck.l && c < s.neck.r && (y < s.neck.y || (y < high[x] && y < s.neck.y + DROP * k)), below = c > tl && c < tr && y > (low[x] < s.hem - CURVE * k ? s.hem : low[x]);
+    kind[i] = front || above || below ? 1 : 2;
+  }
+  const deep = spread(kind, 2, Math.max(1, Math.round(UNDER * k)), cols, rows), keep = spread(kind, 1, Math.max(1, Math.round(EDGE * k)), cols, rows);
+  for (let i = 0; i < out.length; i++) out[i] = kind[i] === 1 || (kind[i] === 0 && (keep[i] || !deep[i])) ? 255 : 0;
+  return out;
+}
+
+// ---------- 몸 ----------
+// 안의 옷을 자르면 그 자리로 맨팔·런닝이 가늘게 드러난다. 옷이 거의 다 덮은 팔·몸통·다리에서 옷 밖으로 남은 가장자리만 감춘다(0 = 감춤).
+// 반팔 아래 팔·손·발처럼 정말 드러난 곳, 목과 열린 앞자리는 그대로. worn = 입은 옷들의 (자른 뒤) 알파. 감출 것이 없으면 null.
+const MOSTLY = .6, AHEAD = 40, MIDDLE = 90, THUMB = {wide: 8, long: 90};
+export function bodyMask(body, worn, cols, rows) {
+  const k = cols / WORN.w, mid = WORN.mid * k, dress = new Uint8Array(cols * rows), hide = new Uint8Array(cols * rows), step = Math.round(AHEAD * rows / WORN.h); let any = false; const thumbs = [];
+  for (const a of worn) for (let i = 0; i < a.length; i++) if (a[i] >= SOLID) dress[i] = 1;
+  const lines = Array.from({length: rows}, (_, y) => runsOf(body, cols, y, 24).map(([a, b]) => { let n = 0; for (let x = a; x < b; x++) n += dress[y * cols + x]; return {a, b, full: n >= (b - a) * MOSTLY}; }));
+  for (let y = 0; y < rows - step; y++) for (const {a, b, full} of lines[y]) {
+    if (!full || !lines[y + step].some(r => r.full && r.a < b && r.b > a)) continue;
+    for (let x = a; x < b; x++) { if (dress[y * cols + x]) continue; let e = x; while (e < b && !dress[y * cols + e]) e++; if (x > mid + MIDDLE * k || e < mid - MIDDLE * k) { hide.fill(1, y * cols + x, y * cols + e); any = true; } x = e; }
+  }
+  if (!any) return null;
+  // 소매가 손까지 덮은 옷: 소매 옆으로 나온 손과 이어진 엄지는 잘리지 않게 위로 좁아질 때까지 그대로 둔다. 엄지보다 길게 이어지면 손이 아니라 팔이므로 감춘다.
+  const bare = i => body[i] >= SOLID && !dress[i] && !hide[i], most = THUMB.long * rows / WORN.h; let below = [];
+  for (let y = rows - step - 1; y >= 0; y--) {
+    const now = [];
+    for (let x = 0, at = y * cols; x < cols; x++) {
+      if (!hide[at + x]) continue; let e = x, shown = false; while (e < cols && hide[at + e]) { shown ||= bare(at + cols + e); e++; }
+      const chain = below.find(c => c.a < e && c.b > x && !c.cut) || (shown ? {cells: [], rows: 0} : null);
+      if (chain && e - x >= THUMB.wide * k) { chain.cells.push([at + x, at + e]); if (++chain.rows > most) chain.cut = true; now.push(Object.assign(chain, {a: x, b: e})); if (!chain.kept) { chain.kept = true; thumbs.push(chain); } }
+      x = e;
+    }
+    below = now;
+  }
+  for (const c of thumbs) if (!c.cut) for (const [a, b] of c.cells) hide.fill(0, a, b);
+  const wide = spread(hide, 1, Math.max(1, Math.round(EDGE * k)), cols, rows); return hide.map((v, i) => (v || (wide[i] && (dress[i] || body[i] < 24)) ? 0 : 255));
+}
+
+// ---------- 넣어 입기 ----------
+// 셔츠 이름인가(티셔츠·스웨트셔츠는 아님). 옷 종류 칸이 따로 없어 이름으로 안다.
+export const isShirt = name => /셔츠|남방|블라우스|버튼\s?다운|shirt|blouse/i.test(String(name || '').replace(/(티|스웨트\s?|스웻\s?|맨투맨\s?)셔츠|\b(t|sweat)[-\s]?shirts?/gi, ''));
+// 이 코디에서 넣어 입을 셔츠: 하의가 있고 안쪽(없으면 바깥) 상의가 셔츠일 때 그 옷 id. 그보다 안쪽 옷도 함께 들어간다. list = [{id, slot, shirt}]
+export function tuckable(list) { return list.some(x => x.slot === 'bottom') && (list.find(x => x.slot === 'inner' && x.shirt) || list.find(x => x.slot === 'top' && x.shirt))?.id || null; }
+// 넣은 옷은 하의보다 먼저(아래에) 그린다. rows = wornOrder 결과.
+export function tuckOrder(rows, id) { const n = rows.findIndex(x => x.id === id); if (n < 0) return rows; const slots = ['inner', 'top'], most = slots.indexOf(rows[n].slot), inside = rows.filter(x => slots.includes(x.slot) && slots.indexOf(x.slot) <= most); return [...inside, ...rows.filter(x => !inside.includes(x))]; }
+// 하의와 셔츠의 알파 → 넣은 모양. 허리 위 70칸(소매와 떨어진 줄부터) 동안 셔츠 몸통을 바지 허리 폭까지 부드럽게 줄이고, 허리 아래 몸통은 지운다. 소매는 그대로.
+// → {from, waist, cut(이 아래 몸통 지움), sides: 줄마다 [몸통 왼쪽 끝, 오른쪽 끝] (소매와의 틈 가운데), l, r(허리에서 왼쪽·오른쪽 반폭을 줄일 비율)} — 모두 1000 × 1500 칸 값, sides만 잰 줄마다. 못 재면 null.
+const PUFF = 70;
+export function tuckPlan(shirt, bottom, cols, rows) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, hold = (a, b) => a < mid && b > mid, pants = y => runsOf(bottom, cols, y).find(([a, b]) => hold(a, b));
+  let y0 = 0; while (y0 < rows && !pants(y0)) y0++; if (y0 >= rows) return null;
+  const waistRow = Math.min(rows - 1, y0 + Math.round(8 * ky)), w = pants(waistRow) || pants(y0), torso = y => { const r = runsOf(shirt, cols, y), i = r.findIndex(([a, b]) => hold(a, b)); return i < 0 ? null : {run: r[i], left: r[i - 1]?.[1] ?? null, right: r[i + 1]?.[0] ?? null}; };
+  const at = torso(waistRow) || torso(y0), most = [(w[0] - 25 * k), (w[1] + 25 * k)], apart = t => t && t.run[0] > most[0] - 15 * k && t.run[1] < most[1] + 15 * k, sides = Array(rows).fill(null);
+  for (let y = 0; y < rows; y++) { const t = torso(y); if (y < y0 - PUFF * ky - 1) continue; sides[y] = (apart(t) ? [t.left === null ? t.run[0] - 12 * k : (t.left + t.run[0]) / 2, t.right === null ? t.run[1] + 12 * k : (t.right + t.run[1]) / 2] : most).map(v => v / k); }
+  let start = y0; while (start > 0 && start > y0 - PUFF * ky && apart(torso(start - 1))) start--;
+  const fit = apart(at), ratio = (edge, mine) => fit ? Math.min(1, Math.max(.75, (Math.abs(edge - mid) + k) / Math.max(1, Math.abs(mine - mid)))) : 1;
+  return {from: start / ky, waist: y0 / ky, cut: y0 / ky + 35, sides, l: ratio(w[0], at?.run[0]), r: ratio(w[1], at?.run[1]), ends: [w[0] / k, w[1] / k]};
+}
+// 허리로 갈수록 줄어드는 정도(0~1). 그리기와 아래 칸 계산이 같이 쓴다.
+export const tuckEase = (plan, y) => { const u = Math.min(1, Math.max(0, (y - plan.from) / Math.max(1, plan.waist - plan.from))); return u * u * (3 - 2 * u); };
+// 넣은 셔츠의 칸(누른 자리·몸을 가린 자리를 알 때 쓴다): 허리로 갈수록 좁아지고, 허리 아래 몸통은 없다.
+export function tuckAlpha(alpha, plan, cols, rows) {
+  const out = Uint8Array.from(alpha), k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k;
+  for (let y = Math.max(0, Math.round(plan.from * ky)); y < rows; y++) {
+    const [l, r] = plan.sides[y], t = tuckEase(plan, y / ky), gone = y / ky > plan.cut;
+    for (let x = Math.max(0, Math.floor(l * k)); x < Math.min(cols, r * k); x++) { const c = x + .5 - mid, from = Math.floor(mid + c / (1 - (1 - (c < 0 ? plan.l : plan.r)) * t)); out[y * cols + x] = gone || from < l * k || from >= r * k ? 0 : alpha[y * cols + from]; }
+  }
+  return out;
+}
+// 바지 허리 안쪽(뒤 허리단)이 그려진 그림에서 앞 허리선 찾기: 세로로 훑은 밝기 열들에서 맨 위 테두리 다음의 어두운 줄. lines = [{x(칸), top(칸), lum: [맨 위부터 1칸마다 밝기 0~255]}].
+// → {mid(가운데 앞 허리선 칸), end(옆 끝 칸)} 또는 null(안쪽이 그려져 있지 않음 — 그대로 쓴다). 열의 여섯 할 넘게 한 곡선에 맞아야 한다.
+export function frontRim(lines, ends) {
+  const half = (ends[1] - ends[0]) / 2, got = [];
+  for (const {x, top, lum} of lines) {
+    let best = null; for (let i = 10; i < Math.min(38, lum.length - 4); i++) { const v = Math.min(lum[i], lum[i + 1] ?? 255), around = (lum[i - 4] + lum[Math.min(lum.length - 1, i + 5)]) / 2; if (v < around * .62 && around - v > 14) { best = i + (lum[i + 1] < lum[i] ? 1 : 0); break; } }
+    if (best !== null) got.push({u: Math.abs(x - WORN.mid) / half, y: top + best});
+  }
+  if (got.length < lines.length * .6) return null;
+  const inner = got.filter(g => g.u < .35).map(g => g.y).sort((a, b) => a - b), outer = got.filter(g => g.u > .55); if (!inner.length || !outer.length) return null;
+  const center = inner[inner.length >> 1], bends = outer.map(g => (center - g.y) / g.u ** 2).sort((a, b) => a - b), bend = Math.max(0, bends[bends.length >> 1]), end = center - bend;
+  return got.filter(g => Math.abs(g.y - (center - bend * g.u ** 2)) <= 5).length >= lines.length * .6 ? {mid: center, end} : null;
+}

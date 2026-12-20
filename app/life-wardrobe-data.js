@@ -7,12 +7,12 @@ import {templateDef, effectiveProps, propsDef} from './note-props-model.mjs';
 import {noteFolderId} from './note-tree.mjs';
 import {nextSortOrder, folderSiblings} from './library-tree.js';
 import {wardrobeFolder, wardrobeOnView, wardrobeOffView, wardrobeLookView, withDetailProps, withMeasureProps, wardrobeRegionView, wardrobeSourceView, wardrobeWornView, kindChoices, kindFolders, kindOf, OUTFIT_FOLDER, CLOTH_PAST_PROPS, clothPastPlaces, clothPastProps, clothProps} from './note-wardrobe-model.mjs';
-import {COLOR_NOTE, KIND, clothId, isFileId, kindFor, mergeItem, readItems, sourceValue, ROOT_PROPS} from './wardrobe-sheet-model.mjs';
+import {COLOR_NOTE, KIND, clothId, isFileId, fileNews, kindFor, mergeItem, readItems, staleFiles, sourceValue, ROOT_PROPS} from './wardrobe-sheet-model.mjs';
 import {outfitFolders, outfitGone, outfitId, mergeOutfit, readOutfits} from './wardrobe-outfit-model.mjs';
 import {REASON, reasonProp} from './life-past-model.mjs';
 import {savePastProps} from './life-past-data.js';
 import {lifeOf} from './life-folders.mjs';
-import {dropOldThumbs} from './photo-thumbs.js';
+import {dropOldThumbs, dropThumbs} from './photo-thumbs.js';
 
 export const WARDROBE_NAME = '옷장';
 const sortOrder = (folders, parentId) => nextSortOrder(folderSiblings(folders, {free: true, parentId: parentId || null}));
@@ -118,12 +118,14 @@ export async function pickFiles(kind, {q = '', id = ''} = {}, rt = window.KPTURu
   const got = await askSheet({action: 'pick', kind, ...(q ? {q} : {}), ...(id ? {id} : {})}, rt);
   return (Array.isArray(got?.files) ? got.files : []).filter(f => isFileId(f?.id)).map(f => ({id: f.id, name: String(f.name || '')}));
 }
-export async function readSheet(source, {force = false} = {}, rt = window.KPTURuntime) {
+// notes = 지금 옷 노트들(적어 둔 지문과 견주어 바뀐 그림의 작은 사본만 지운다 — 다음에 새로 만든다). 사본을 못 지웠으면 읽기를 실패로 끝내 다음에 다시 한다(새 지문만 적히고 옛 사본이 남지 않게).
+export async function readSheet(source, {force = false, notes = []} = {}, rt = window.KPTURuntime) {
   const got = await askSheet({action: 'read', sheet: source.sheet, ...(source.folder ? {folder: source.folder} : {}), ...(!force && source.stamp ? {stamp: source.stamp} : {})}, rt);
   if (got?.same === true) return {same: true};
   if (!Array.isArray(got?.rows) || typeof got.stamp !== 'string') throw new Error('시트를 읽지 못했어요.');
-  await dropOldThumbs(got.pics, rt).catch(() => {}); // 그림을 새로 바꿨으면 옛 작은 사본을 지워 다음에 새로 만든다
-  return {stamp: got.stamp, over: got.over === true, outfits: readOutfits(got.outfits), ...readItems(got.rows, got.pics)};
+  const read = readItems(got.rows, got.pics), news = fileNews(got.pics, got.links, {items: read.items, notes}), stale = staleFiles(notes, news);
+  await Promise.all([dropThumbs(stale.changed, rt), dropOldThumbs(stale.ask, rt).catch(() => {})]);
+  return {stamp: got.stamp, news, over: got.over === true, outfits: readOutfits(got.outfits), ...read};
 }
 // 연결 저장. 옷장 폴더가 아직 없으면 만든다. 바뀐 폴더 목록을 돌려준다.
 export async function saveSource(folders, source, rt = window.KPTURuntime) {
@@ -149,7 +151,7 @@ async function ensureSheetPast(rootId, folders, jobs, rt) {
 }
 // jobs = [{item, id|null}](id null = 새 옷). 폴더와 칸을 먼저 차례로 갖춘 뒤 옷은 네 벌씩 함께 저장한다. line(id, 일) = 그 옷의 다른 쓰기 뒤에 줄 세우기.
 // 돌려줌 {folders, rows:[{row, changed, made}], failed, gone:[휴지통에 있어 만들지 않은 코드]}. isCurrent가 거짓이 되면 남은 옷은 보내지 않는다.
-export async function applySheet(folders, jobs, {line = (id, run) => run(), isCurrent = () => true} = {}, rt = window.KPTURuntime) {
+export async function applySheet(folders, jobs, {line = (id, run) => run(), isCurrent = () => true, news = null} = {}, rt = window.KPTURuntime) {
   const out = {folders, rows: [], failed: 0, gone: []}; if (!jobs.length) return out;
   const a = await ensureRoot(folders, rt);
   out.folders = await ensureSheetProps(a.root, a.folders, rt);
@@ -165,7 +167,7 @@ export async function applySheet(folders, jobs, {line = (id, run) => run(), isCu
   const one = async ({item, id}) => {
     const to = placeOf(at(kinds.get((item.values[KIND] || '') + (id ? '' : '+'))), a.root.id, out.folders);
     if (!id) {
-      const next = mergeItem(null, item, null, to), noteId = await clothId(ws, a.root.id, item.code);
+      const next = mergeItem(null, item, null, to, news), noteId = await clothId(ws, a.root.id, item.code);
       try { out.rows.push({row: await createNoteDoc({id: noteId, title: next.title, raw_text: '', folder: at(to.id), props: next.props, wardrobe: {sheet: next.sheet}}, rt), changed: true, made: true}); }
       catch (error) {
         if (error?.status !== 409) throw error;
@@ -178,7 +180,7 @@ export async function applySheet(folders, jobs, {line = (id, run) => run(), isCu
     const row = await line(id, () => saveWardrobeNote(id, fresh => {
       const here = noteFolderId(fresh, out.folders), kind = here && kindOf(here, a.root.id, out.folders), from = {...placeOf(at(here) || a.root, a.root.id, out.folders), name: at(kind)?.name || null};
       // 종류 폴더 안 더 깊은 폴더에 있는 옷은 같은 종류면 그 자리에 둔다.
-      const next = mergeItem(fresh, item, from, to);
+      const next = mergeItem(fresh, item, from, to, news);
       changed = next.changed; moved = !!next.kind;
       return next.same ? null : {title: next.title, props: next.props, wardrobe: {sheet: next.sheet}, folder: next.kind && at(next.kind.id)};
     }, rt));

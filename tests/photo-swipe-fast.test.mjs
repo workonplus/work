@@ -156,7 +156,7 @@ test('screens: the viewer uses the shared parts; the hint count and timing stay 
   for (const src of [strip, slot, readFileSync('app/photo-viewer-model.mjs', 'utf8')]) assert.doesNotMatch(src, deviceStores);
   // 큰 그림을 띄우는 곳마다 작은 그림을 먼저(사진 메뉴·일기 = odPhotoElement, 일기 올린 사진·노트 = photoElement, 자료실·사업 보고 = photo-view preview).
   assert.match(readFileSync('app/diary-onedrive.js', 'utf8'), /if \(big\) \{ slotTiming\(box\); previewSmall\(box, item, rt\); \}/);
-  assert.match(readFileSync('app/diary-data.js', 'utf8'), /slotPreview\(box, readyDiaryPhotoUrl\(row\.id, file\.drive_file_id, 'small'\)\)/);
+  assert.match(readFileSync('app/diary-data.js', 'utf8'), /slotPreview\(box, readyDiaryPhotoUrl\(row\.id, file\.drive_file_id, 'small', ver\)\)/);
   assert.match(readFileSync('app/file-actions.js', 'utf8'), /preview: \(\) => documentPhotoPreview\(file\.documentId\)/);
   assert.match(readFileSync('app/file-actions.js', 'utf8'), /preview: \(\) => documentPhotoPreview\(list\[i\]\.documentId\)/);
 });
