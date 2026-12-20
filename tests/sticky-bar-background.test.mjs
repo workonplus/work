@@ -16,6 +16,7 @@ const WHITE_OK = {
     ':where(.modal-card)>.modal-head': '창 안 제목 줄',
     '.modal-action-footer': '창 안 아래 버튼 줄',
   },
+  'basket.css': { '.note-memo-sheet .memo-th-write': '노트 [메모] 판(흰 상자) 안 쓰기 칸 — 판 아래에 붙음(NMR1)' },
   'calendar-ui.css': {
     '.cwv-header': '흰 바탕 주간 표(#calendarWeek) 안 날짜 줄',
     '.cwv-cap': '흰 바탕 주간 표 안 종일 줄',

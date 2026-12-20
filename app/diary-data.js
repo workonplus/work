@@ -317,12 +317,13 @@ const uploadText = error => {
 // same note saved first, and answers `added` (this request's file ids). The new one is taken from `added` (several at once stay right),
 // and only an old answer without it falls back to comparing the lists.
 // ownEnd(MEALFIX4): 부른 곳이 끝·실패를 스스로 알린다 — 하단 한 줄에 'n개 올림'을 더하지 않는다(올리는 중 표시는 그대로). 원인: job 없이 부르면 basket-files 올리기가 끝 알림 개수(dock.done)를 올렸다.
-export async function uploadDiaryPhoto(row, photo, {rt = window.KPTURuntime, isCurrent = () => true, source = null, job = null, request = uploadBasketFile, ownEnd = false} = {}) {
+// taken: 부른 곳이 이미 정한 찍은 때(ISO 또는 null = 모름, 식물 사진 — photo-taken-model.mjs photoTaken). 안 주면 여기서 원본을 읽는다.
+export async function uploadDiaryPhoto(row, photo, {rt = window.KPTURuntime, isCurrent = () => true, source = null, job = null, request = uploadBasketFile, ownEnd = false, taken = undefined} = {}) {
   const file = await photo;
   if (ownEnd && !job) job = trackUpload({file: source || file, name: (source || file)?.name, size: file?.size, ownEnd: true});
   const fd = new FormData(); fd.append('file', file); fd.append('note_id', row.id);
   // TODAYPHOTO(요청 4377): 원본의 찍은 때(EXIF·파일 시각, 모르면 안 보냄)를 첨부 칸 taken_at으로 남긴다 — 홈 '오늘 사진'이 옛 사진을 빼는 근거.
-  const taken = await import('./photo-taken-model.mjs').then(m => m.fileTakenAt(source || file)).catch(() => null);
+  if (taken === undefined) taken = await import('./photo-taken-model.mjs').then(m => m.fileTakenAt(source || file)).catch(() => null);
   if (taken) fd.append('taken_at', taken);
   const result = await request(fd, file, rt, null, isCurrent, {source: source || file, job});
   if (!result?.ok || result.note_id !== row.id || !Array.isArray(result.attachments)) throw Object.assign(new Error(), {code:'note_save_result_unknown'});
@@ -392,14 +393,14 @@ export function forgetDiaryPhoto(noteId, fileId, size, failedUrl) {
   if (!flight) return Promise.resolve();
   return flight.then(url => { if (url === failedUrl && photoCache.get(key) === flight) { photoCache.delete(key); photoReady.delete(key); URL.revokeObjectURL(url); } }, () => {});
 }
-// via(옷장 시트, 요청 4756): 'pic'·'photo'면 노트 첨부가 아니라 옷 노트에 적힌 시트 그림·사진이다 — 그 권한을 따로 보는 서버 함수 wardrobe-sheet에서 받는다.
+// via(옷장 시트, 요청 4756): 'pic'·'photo'·'wear'(입은 그림)·'body'(기준 몸)면 노트 첨부가 아니라 옷 노트에 적힌 시트 그림·사진이다 — 그 권한을 따로 보는 서버 함수 wardrobe-sheet에서 받는다.
 export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTURuntime, fetcher = globalThis.fetch, via = '', keep = false} = {}) {
   const scope = ownerScope(rt);
   if (scope !== cacheScope) { clearPhotoCache(); cacheScope = scope; }
   const key = `${noteId}:${fileId}:${size}`;
   if (photoCache.has(key)) return photoCache.get(key);
   // 동시에 몇 장까지만(photo-queue.mjs): 사진이 많은 화면이 서버를 한꺼번에 붙잡아 다른 읽기를 밀지 않게. 답 없는 요청은 PHOTO_WAIT_MS에 자리를 놓는다.
-  const fresh = via === 'pic' && size === 'small'; // 작은 사본을 새로 만들 원본은 브라우저가 들고 있던 옛 그림을 쓰지 않는다
+  const art = ['pic', 'wear', 'body'].includes(via), fresh = art && size === 'small'; // 작은 사본을 새로 만들 원본은 브라우저가 들고 있던 옛 그림을 쓰지 않는다
   const kept = fresh || (keep && !via && size === 'small'); // keep: 늘 같은 목록 대표 사진(식물 카드)도 작은 사본을 남겨 한 번에 읽는다. 첨부 사진은 내용이 바뀌지 않는다
   const receive = () => inPhotoLane(async () => {
     if (!(await rt.session.ensure())) throw new Error('session');
@@ -410,7 +411,7 @@ export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTUR
     const type = response.headers.get('content-type') || '';
     if (!response.ok || !/^image\//.test(type)) throw new Error('photo');
     const blob = await response.blob();
-    return via === 'pic' ? await cutoutPicBlob(blob) : blob; // 시트 그림은 옷만 남겨 붙인다(별 표시 제거, 깜박임 없이 한 번에)
+    return art ? await cutoutPicBlob(blob) : blob; // 시트 그림은 옷만 남겨 붙인다(별 표시 제거, 깜박임 없이 한 번에)
   }, {front: size === 'large'});
   // 시트 그림의 작은 것: 저장해 둔 작은 사본 먼저, 없으면 원본을 한 번 받아 줄여 쓰고 사본을 남긴다(photo-thumbs.js).
   const flight = (async () => {

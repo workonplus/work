@@ -71,6 +71,8 @@
 #reviewView .rr .rr-day.is-good:not(.has-ph){ background:var(--rr-go); color:var(--kptu-surface); }
 #reviewView .rr .rr-day.is-hard:not(.has-ph){ background:var(--rr-no-soft); }
 #reviewView .rr .rr-day.is-next{ border:1px dashed var(--kptu-border-strong); background:transparent; color:var(--kptu-muted); }
+/* 여러 날 일정: 첫날은 이름, 다음 날부터는 칸 가운데를 잇는 띠 */
+#reviewView .rr .rr-day.is-cont::after{ content:""; position:absolute; inset:36% 0 auto; width:auto; height:3px; min-width:0; min-height:0; margin:0; transform:none; border-radius:0; background:var(--kptu-border-strong); }
 #reviewView .rr .rr-day[aria-pressed="true"],#reviewView .rr button.rr-day:focus-visible{ outline:3px solid var(--rr-no); outline-offset:-1px; }
 #reviewView .rr-say{ min-height:calc(3 * 1.65em + 24px); margin-top:8px; padding:12px 14px; border-radius:8px; background:var(--kptu-surface); }
 #reviewView .rr-say b{ margin-right:8px; }
@@ -100,7 +102,10 @@
 #reviewView .rr-games .is-loss{ background:var(--rr-no-soft); }
 #reviewView .rr .rr-asks{ margin-top:16px; }
 #reviewView .rr-asks li{ margin-bottom:6px; padding:12px 14px; border-radius:8px; background:var(--kptu-surface); }
-#reviewView .rr-asks b{ display:block; }
+#reviewView .rr-asks :is(b,li > span){ display:block; }
+/* [답 쓰기]: 보이는 글자는 그대로 두고 누르는 칸 높이를 기준값으로 */
+#reviewView .rr .rr-ask-btn{ display:flex; width:fit-content; margin-bottom:-10px; align-items:center; min-height:var(--kptu-touch-target); padding:0 var(--ds-compact-pad-x) 0 0; font-size:var(--ds-compact-text); }
+@media (hover:hover) and (pointer:fine){ #reviewView .rr .rr-ask-btn{ min-height:var(--ds-compact-height); margin-bottom:-4px; } }
 #reviewView .rr-foot{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:36px 0 16px; font-size:var(--ds-report-small); color:var(--kptu-muted); }
 #reviewView .rr-status{ flex:1 1 auto; text-align:right; }
 @container (min-width:640px){
@@ -117,3 +122,23 @@
   #reviewView .rr .rr-quotes{ columns:2; column-gap:32px; }
   #reviewView .rr-quotes li{ break-inside:avoid; }
 }
+/* 고치기: 글을 누르면 그 자리가 입력 칸. 글자 크기·줄 높이는 그 글 그대로. */
+#reviewView .rr-seg{ margin-left:auto; }
+#reviewView .rr-hero-text > [data-rr-edit],#reviewView .rr-hero-text .rr-put{ pointer-events:auto; }
+#reviewView .rr [data-rr-edit]{ border-radius:4px; cursor:text; }
+#reviewView .rr [data-rr-edit]:focus-visible{ outline:2px solid currentColor; outline-offset:3px; }
+@media (hover:hover){ #reviewView .rr [data-rr-edit]:hover{ box-shadow:0 0 0 4px color-mix(in srgb,currentColor 9%,transparent); } }
+#reviewView .rr-say .is-empty{ color:var(--kptu-muted); }
+#reviewView .rr-say .row-act{ margin-left:8px; }
+#reviewView .rr .rr-input{ display:block; box-sizing:border-box; width:100%; min-height:calc(1lh + 6px); margin:0; padding:2px 4px; resize:none; border:1px solid currentColor; border-radius:4px; background:transparent; color:inherit; font:inherit; letter-spacing:inherit; box-shadow:none; }
+#reviewView .rr-answer-form{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:8px; }
+#reviewView .rr-answer-form span{ flex:1 1 auto; }
+#reviewView .rr .rr-answer{ margin-top:4px; }
+#reviewPhotoModal .rrp-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; max-height:60vh; overflow:auto; }
+#reviewPhotoModal .rrp-item{ display:grid; justify-items:stretch; gap:2px; width:100%; height:auto; min-height:0; padding:0; font-size:var(--ds-report-small); color:var(--kptu-muted); }
+#reviewPhotoModal .rrp-pic{ position:relative; display:block; width:100%; aspect-ratio:1; overflow:hidden; border-radius:8px; background:var(--kptu-primary-soft); }
+#reviewPhotoModal .rrp-pic > .diary-photo{ position:absolute; inset:0; width:100%; height:100%; margin:0; border:0; }
+#reviewPhotoModal .rrp-pic img{ width:100%; height:100%; object-fit:cover; }
+/* 주: 이레 사진 줄은 세로로 길게 */
+#reviewView .rr .rr-cal.is-week .rr-day{ aspect-ratio:.6; }
+@container (min-width:640px){ #reviewView .rr .rr-cal.is-week .rr-day{ aspect-ratio:.78; } }

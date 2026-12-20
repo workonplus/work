@@ -85,10 +85,10 @@ for (const width of [1440, 412]) test(`the [일정] menu has no 업무일지 lin
     await expect(page.locator('.mobile-tabs [data-view="home"]')).toHaveAttribute('aria-current', 'page');
     await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
     await expect(page.locator('#calendarView')).toBeVisible();
-    await expect(page.locator('#calendarView .schedule-switch button')).toHaveText(['달력', '할 일', '하루 기록']);
+    await expect(page.locator('#calendarView .schedule-switch button')).toHaveText(['달력', '할 일', '하루 기록', '돌아보기']);
   } else {
     await expect(page.locator('#appView .sidebar-brand')).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('#appView .nav-sub[aria-label="일정"] .nav-sub-btn')).toHaveText(['달력', '할 일', '하루 기록']);
+    await expect(page.locator('#appView .nav-sub[aria-label="일정"] .nav-sub-btn')).toHaveText(['달력', '할 일', '하루 기록', '돌아보기']);
   }
 });
 
