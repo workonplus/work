@@ -15,6 +15,7 @@ import {hasDrivePhotoLine} from './ed-markdown.mjs';
 import {diaryPhotoUrl, shrinkPhoto as diaryShrink} from './diary-data.js';
 import {attachmentName} from './attachment-name.mjs';
 import {slotLoading, slotImg, slotFailed} from './img-slot.js';
+import {rememberPhoto, photoRoom} from './ed-photo-room.js';
 import {openPhotoView, photoViewZoom} from './photo-view.js';
 import {pinchOpens} from './photo-viewer-model.mjs';
 import {imageLinkResult, imageLinkRequestFail} from './ed-image-link.mjs';
@@ -78,8 +79,11 @@ export function fillPhotos(box, note, {rt = window.KPTURuntime} = {}) {
   for (const place of box.querySelectorAll('[data-ed-drive]')) {
     const file = fileOf(note, place.dataset.edDrive);
     if (!file || !/^image\//.test(file.mime_type || '')) continue;
+    const src = 'drive:' + file.drive_file_id;
+    const fail = () => { place.querySelector('.ed-photo-room')?.remove(); place.classList.add('is-place'); slotFailed(place, load, 'photo'); };
     const load = () => {
       place.querySelector('.ed-photo-mark')?.remove();
+      const room = photoRoom(src); if (room) { place.prepend(room); place.classList.remove('is-place'); }
       slotLoading(place);
       diaryPhotoUrl(note.id, file.drive_file_id, 'large', {rt}).then(url => {
         if (!place.isConnected) return;
@@ -87,13 +91,15 @@ export function fillPhotos(box, note, {rt = window.KPTURuntime} = {}) {
         img.className = 'ed-photo-img'; img.alt = place.dataset.alt || attachmentName(file, '사진'); img.decoding = 'async';
         slotImg(place, img, url, {
           retry: () => { img.remove(); load(); },
+          onFailed: () => { place.querySelector('.ed-photo-room')?.remove(); place.classList.add('is-place'); },
           onShown: () => {
+            rememberPhoto(src, img);
             place.classList.remove('is-place'); place.removeAttribute('role'); place.removeAttribute('aria-label');
             const cap = place.querySelector(':scope > .ed-photo-cap'); place.replaceChildren(img); if (cap) place.append(cap);
             zoomable(place, () => openBody(box, note, file, place, rt), attachmentName(file, '사진'));
           },
         });
-      }, () => { if (place.isConnected) slotFailed(place, load, 'photo'); });
+      }, () => { if (place.isConnected) fail(); });
     };
     load();
   }
@@ -276,6 +282,9 @@ export async function mountEditField(host, note, {photos = null, files = null, l
     addRecordLine: () => !!editor.addRecordLine?.(),
     markSaved() { base = JSON.stringify(editor.getValue()); },
     focus: () => editor.focus(),
+    caretSpot: () => editor.caretSpot?.() || null,
+    screenSpot: () => editor.screenSpot?.() || null,
+    goTo: spot => (spot && editor.goTo ? editor.goTo(spot) : editor.focus()),
     photosGoing: () => !!editor.photosGoing?.(),
     photosSettled: () => editor.photosSettled?.() || Promise.resolve(),
     pendingCount: () => editor.pendingCount?.() || 0,

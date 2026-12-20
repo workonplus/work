@@ -84,7 +84,7 @@ function start() {
     try {
       const {openShareTarget} = await import('./share-target.js');
       openShareTarget({target:list.target, subject:list.subject, text:list.text, items:one.keep, skipped:one.skipped,
-        receive:() => receive(one), release:done, isCurrent:() => scope() === who});
+        receive:only => receive(only ? {...one, keep:one.keep.filter(only)} : one), release:done, isCurrent:() => scope() === who});
     } catch {
       done();
       notify('넣지 못했어요', {error:true, ms:FAILED_MS, note:'창을 열지 못했어요. 그 앱에서 다시 공유해 주세요.'});
