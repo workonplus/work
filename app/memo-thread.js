@@ -31,7 +31,7 @@ let seq = 0;
 // 원문 아래 메모 칸. onChange() = 메모 수가 바뀜(껍데기가 목록 쪽 수만 다시 맞출 때).
 export function createMemoThread({onChange = () => {}} = {}) {
   const uid = `memoText${++seq}`;
-  let box = null, target = null, busy = false, editing = null, editText = '', reveal = null, flashId = null, flashUntil = 0, waitTimer = 0, waitLeft = 180;
+  let box = null, target = null, busy = false, editing = null, editText = '', reveal = null, flashId = null, flashUntil = 0, waitTimer = 0, waitLeft = 180, wantWrite = false;
   const drafts = new Map(); // 원문 열쇠 → 쓰던 글(화면 메모리만)
   const key = () => (target ? `${target.type}:${target.id}` : '');
   // [남기기]는 글자가 있을 때만 누를 수 있다(빈 칸·빈칸만이면 흐리게). 저장 중에는 save()가 끈다.
@@ -79,8 +79,11 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (ta) { ta.value = drafts.get(key()) || ''; if (keepOpen) ta.classList.add('memo-th-open'); canSave(); if (keepFocus) ta.focus({preventScroll: true}); }
     fitAll(box); // 쓰던 글·고치는 글이 있으면 열자마자 그만큼(없으면 한 줄)
     if (editing) box.querySelector('[data-cm-edit-text]')?.focus({preventScroll: true});
+    if (wantWrite) focusWrite();
     showReveal();
   }
+  // NMR1: [메모] 아이콘으로 연 칸은 쓰기 칸에 바로 커서. 목록이 아직 안 왔으면 쓰기 칸이 그려질 때 한 번.
+  function focusWrite() { const ta = box?.querySelector('[data-cm-text]'); if (ta) { wantWrite = false; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
   // 모아 보기에서 연 메모: 줄이 그려지고 화면에 보이면 그 줄로 내려가 잠깐 칠한다(한 번). 칸을 다시 그려도 칠한 동안은 그대로(flashUntil).
   // 화면이 아직 숨어 있으면(화면 옮기는 중) 다음 그리기까지 기다린다.
   function showReveal() {
@@ -183,6 +186,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     paint,
     // 모아 보기에서 같은 화면 안 원문을 열 때(이미 붙은 칸): 그 메모로.
     reveal(id) { reveal = id || null; showReveal(); },
+    write(on = true) { wantWrite = !!on; if (on) focusWrite(); },
     detach,
     hasDraft: () => !!(box && target && String(drafts.get(key()) || '').trim()),
     reset() { detach(); drafts.clear(); editing = null; editText = ''; busy = false; reveal = null; },

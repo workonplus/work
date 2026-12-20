@@ -131,12 +131,12 @@ test('③ 폰: 일정·정리함 전환은 아래 탭 바로 위 한 줄(알약 
  // 일정: [달력] → [할 일] → [일기] (HOME-업무일지홈: 업무일지는 홈), each choice changes the screen; the [+] stays at one spot above the row.
  await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
  await expect(page.locator('#calendarView')).toBeVisible();
- let row=await dock('#calendarView .schedule-switch',['달력','할 일','하루 기록'],'달력');
+ let row=await dock('#calendarView .schedule-switch',['달력','할 일','하루 기록','돌아보기'],'달력');
  await fabAbove(fabOf.calendar,row);const spot=await page.locator(fabOf.calendar).boundingBox();
  for(const [view,label] of [['tasks','할 일'],['diary','하루 기록'],['calendar','달력']]){
   await page.locator(`#appView .view-panel:not(.hidden) > .schedule-switch [data-view="${view}"]`).tap();
   await expect(page.locator(`#${view}View`)).toBeVisible();await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).toBe(view);
-  row=await dock(`#${view}View .schedule-switch`,['달력','할 일','하루 기록'],label);
+  row=await dock(`#${view}View .schedule-switch`,['달력','할 일','하루 기록','돌아보기'],label);
   if(fabOf[view]){const b=await page.locator(fabOf[view]).boundingBox();expect({x:Math.round(b.x),y:Math.round(b.y)}).toEqual({x:Math.round(spot.x),y:Math.round(spot.y)});}
  }
  // 달력 끝 여백(::after)이 탭 + 전환 줄 + 8(48 + 44 + 8, S49-8: 하단바 48px): 끝까지 내려도 마지막 줄이 가리지 않는다.

@@ -33,7 +33,7 @@ test('PC 1280: 맨 위 "홈" 줄이 홈 메뉴이고 고른 표시를 가진다;
 test('PC 1280: 잊지 말기 줄은 없고, [노트]는 [일정] 앞 독립 줄, 누르면 노트 쪽을 연다',async({page})=>{
  const errors=await open(page,1280),noteRow=nav(page).locator('.nav-btn[data-basket-kind-nav="note"]');
  await expect(nav(page).locator('.nav-btn[data-view="basket"]')).toHaveCount(0);await expect(nav(page).locator('.nav-sub[aria-label="정리함"]')).toHaveCount(0);
- await expect(nav(page).locator('.nav-sub[aria-label="일정"] .nav-sub-btn')).toHaveText(['달력','할 일','하루 기록']);
+ await expect(nav(page).locator('.nav-sub[aria-label="일정"] .nav-sub-btn')).toHaveText(['달력','할 일','하루 기록','돌아보기']);
  await expect(noteRow).toBeVisible();await expect(noteRow).toHaveText('노트');
  // 순서(MULTI-하단바기본노트·S68-37, 하단바 기본과 같음): 노트 / 읽을 거리 / 일정 / 달력…일기 / 파일 / 업무 자료 / 사진 / 조직·사업(NAV-파일·읽기합침)(NAV-조직사업합침: 조직 관리·사업 관리 한 줄).
  // MENU125: 읽기 줄은 [노트] 바로 아래 하위 줄, 사진은 [파일] 하위 줄.
@@ -106,13 +106,13 @@ test('폰 390: 하단 탭 [홈] 그대로, 하위 메뉴는 없다; 870(UI-폴�
 test('PC 1280: [일정] 아래 [달력]·[할 일]·[하루 기록], 상위는 달력, 현재 화면의 하위 줄이 고른 표시',async({page})=>{
  const errors=await open(page,1280),head=nav(page).locator('.nav-btn[data-view="calendar"]'),sub=nav(page).locator('.nav-sub[aria-label="일정"]');
  await expect(head).toHaveText('일정');
- await expect(sub).toBeVisible();await expect(sub.getByRole('link')).toHaveText(['달력','할 일','하루 기록']);
+ await expect(sub).toBeVisible();await expect(sub.getByRole('link')).toHaveText(['달력','할 일','하루 기록','돌아보기']);
  // 바로 아래, 들여 쓴 하위 메뉴.
  const shape=loc=>loc.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {h:Math.round(r.height),x:Math.round(r.x),font:s.fontSize,weight:s.fontWeight,color:s.color};});
  const hb=await head.boundingBox(),first=await sub.getByRole('link').first().boundingBox();
  expect(first.y).toBeGreaterThan(hb.y);expect(first.x).toBeGreaterThan(hb.x);
  // 따로 있던 줄은 없다(사이드바 전체에서 화면마다 줄 하나).
- for(const view of ['tasks','diary'])await expect(nav(page).locator(`[data-view="${view}"]`)).toHaveCount(1);
+ for(const view of ['tasks','diary','review'])await expect(nav(page).locator(`[data-view="${view}"]`)).toHaveCount(1);
  await expect(nav(page).locator('[data-view="journal"]')).toHaveCount(0);
  await expect(nav(page).locator('.nav-btn[data-view="tasks"],.nav-btn[data-view="diary"]')).toHaveCount(0);
  // 상위 [일정] → 달력, [달력] 줄이 고른 표시.
@@ -169,7 +169,7 @@ test('업무일지 = 홈: 옛 ?view=journal은 홈, 사이드바·폰 전환 줄
  expect(await bare()).toBe(0);
  await page.setViewportSize({width:390,height:844});await expect(page.locator('#homeView')).toBeVisible();
  // 숨은 화면의 전환 줄이라 역할 이름이 아니라 버튼 글자로 본다.
- for(const id of ['#calendarView','#tasksView','#diaryView'])await expect(page.locator(`${id} .schedule-switch button`)).toHaveText(['달력','할 일','하루 기록']);
+ for(const id of ['#calendarView','#tasksView','#diaryView'])await expect(page.locator(`${id} .schedule-switch button`)).toHaveText(['달력','할 일','하루 기록','돌아보기']);
  await expect(page.locator('.schedule-switch [data-view="journal"]')).toHaveCount(0);
  expect(await bare()).toBe(0);
  // 폰: 하단 탭(MENU125: 메뉴 6칸 + [메뉴])·메뉴 판 항목은 그대로, 홈 탭이 고른 칸.

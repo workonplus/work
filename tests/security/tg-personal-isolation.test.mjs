@@ -24,6 +24,8 @@ const ALLOWED=new Set([
  'docs/20261126180000_search_space_insensitive.postcheck.sql','tests/auth-handoff/search-space-insensitive-db.test.mjs',
  // TRASH-조직기록 ③: 같은 검색 함수 사후 확인(개인 텔레그램 표를 읽지 않는지 — 이름만 나옴).
  'docs/20261208220000_search_records_org_trash.postcheck.sql',
+ // RLS-주인확인한번(2026-12-20): 운영에 없는 표라 정책 교체에서 뺀다고 이름만 적은 시험 도움 파일.
+ 'tests/security/helpers/final-policies.mjs',
  'tests/auth-handoff/tg-personal-days.test.mjs','tests/auth-handoff/package.json','tests/security/tg-personal-isolation.test.mjs',
 ]);
 const SKIP=new Set(['.git','node_modules','.claude']);

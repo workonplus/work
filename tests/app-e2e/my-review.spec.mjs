@@ -1,4 +1,4 @@
-// 돌아보기 보고서로 들어가는 길(요청 #4182): 홈 [하루] '지난주·지난달 돌아보기' 한 줄, 하루 기록의 [돌아보기]. 화면 자체는 review-report.spec.mjs. 가짜 서버·가짜 자료만.
+// 돌아보기 보고서로 들어가는 길(요청 #4182): 홈 [하루] '지난주·지난달 돌아보기' 한 줄. 메뉴 [일정] › [돌아보기]는 review-menu.spec.mjs, 화면 자체는 review-report.spec.mjs. 가짜 서버·가짜 자료만.
 import {test, expect} from '@playwright/test';
 import {openReviewHome} from './helpers/review-report-server.mjs';
 
@@ -38,18 +38,6 @@ for (const [name, size] of [['PC 1280', {width:1280, height:800}], ['폰 412', {
       await openReviewHome(page);
       await expect(page.locator('#homeView [data-journal-day]')).toBeVisible();
       await expect(page.locator('#homeView [data-home-review]')).toHaveCount(0);
-    });
-
-    test('하루 기록의 [돌아보기]: 고른 날이 든 주 보고서, 뒤로가기 한 번 = 하루 기록', async ({page}) => {
-      const {seen} = await openReviewHome(page);
-      await page.evaluate(() => window.KPTURouter.go('diary'));
-      await page.locator('[data-diary-day="2026-12-09"]').click();
-      await page.locator('[data-diary-review]').click();
-      await expect.poll(() => current(page), {timeout:20000}).toBe('review');
-      await expect(page.locator('#reviewView [data-rr-name]')).toHaveText('12월 2주');
-      await page.goBack();
-      await expect.poll(() => current(page)).toBe('diary');
-      expect(seen.errors).toEqual([]);
     });
   });
 }
