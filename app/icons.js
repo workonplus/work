@@ -12,6 +12,7 @@ export const DOC_ICON = Object.freeze({
   width: '<path d="M2 8h12M5 5L2 8l3 3M11 5l3 3-3 3"/>', // READ-본문폭 [↔]
   full: '<path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/>', // NFS1 노트 [전체 화면] ⤢
   unfull: '<path d="M13.5 6.5h-4v-4M9.5 6.5L14 2M2.5 9.5h4v4M6.5 9.5L2 14"/>', // NFS1 [두 칸으로] ⤡
+  memo: '<path d="M3.5 2.5h9A1.5 1.5 0 0 1 14 4v5.5a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.7V11H3.5A1.5 1.5 0 0 1 2 9.5V4a1.5 1.5 0 0 1 1.5-1.5z"/>', // NMR1 노트 [메모] 말풍선
   more: '<circle cx="3.4" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="12.6" cy="8" r="1" fill="currentColor" stroke="none"/>',
 });
 
