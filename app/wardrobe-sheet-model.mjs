@@ -77,14 +77,30 @@ function folderFiles(pics) {
   for (const f of [...good].sort((a, b) => newerOf(b) - newerOf(a))) if (!worn.not.has(f.id)) for (const k of [bare(f.name), codeKey(f.name)]) if (k && !files.has(k)) files.set(k, f.id);
   return {good, files, worn, old};
 }
-// 서버가 알려 준 드라이브 파일의 지금 모습: ver = id → 내용 지문, time = id → 고친 시각, now = 옛 id → 같은 이름의 더 새 파일 id(옛 파일이 지워졌든 남아 있든), gone = 볼 수 없는 id, files = 이름 → id.
+// 서버가 알려 준 드라이브 파일의 지금 모습: ver = id → 내용 지문, time = id → 고친 시각, now = 지워졌거나 이름이 _OLD로 바뀐 id → 같은 이름의 새 파일 id, gone = 볼 수 없는 id, files = 이름 → id,
+// names = 그림 폴더 파일 id → 이름(확장자·_OLD 뺌), who = 파일 id → 그 파일을 쓰는 옷 코드들(시트 줄 items와 옷 노트 notes에서). 끼울지는 swapOf가 정한다.
 // 예전 서버 함수는 지문과 links를 주지 않는다 — 그러면 모두 비어 예전처럼만 움직인다.
-export function fileNews(pics = [], links = []) {
-  const folder = folderFiles(pics), out = {ver: new Map(), time: new Map(), now: new Map(), gone: new Set(), files: folder.files}, put = (id, f) => { if (typeof f.v === 'string' && f.v) out.ver.set(id, f.v.slice(0, 40)); if (f.time) out.time.set(id, f.time); };
+export function fileNews(pics = [], links = [], {items = [], notes = []} = {}) {
+  const folder = folderFiles(pics), out = {ver: new Map(), time: new Map(), now: new Map(), gone: new Set(), files: folder.files, names: new Map(), who: new Map()}, put = (id, f) => { if (typeof f.v === 'string' && f.v) out.ver.set(id, f.v.slice(0, 40)); if (f.time) out.time.set(id, f.time); };
   for (const f of pics || []) if (isFileId(f?.id)) put(f.id, f);
-  for (const f of folder.good) if (!folder.worn.not.has(f.id) || folder.old.has(f.id)) { const next = folder.files.get(bare(f.name).replace(OLD, '')); if (next && next !== f.id) out.now.set(f.id, next); }
+  for (const f of folder.good) if (!folder.worn.not.has(f.id) || folder.old.has(f.id)) { const name = bare(f.name).replace(OLD, ''), next = folder.files.get(name); out.names.set(f.id, name); if (folder.old.has(f.id) && next) out.now.set(f.id, next); }
   for (const f of Array.isArray(links) ? links : []) { if (!isFileId(f?.id)) continue; if (isFileId(f.now)) { out.now.set(f.id, f.now); put(f.now, f); } else if (f.gone === true) out.gone.add(f.id); else put(f.id, f); }
+  const use = (id, code) => { if (isFileId(id)) out.who.set(id, (out.who.get(id) || new Set()).add(code)); };
+  for (const i of items) { use(i.pic, i.key); use(i.photo, i.key); }
+  for (const n of notes) { const s = sheetOf(n); if (s) for (const id of [s.pic, s.photo, s.from?.pic, s.from?.photo]) use(id, codeKey(s.code)); }
   return out;
+}
+// 그 파일(to)을 쓰는 다른 옷이 있나. from을 함께 쓰던 옷은 다른 옷으로 보지 않는다.
+const usedByOther = (news, to, from, code) => [...news.who.get(to) || []].some(c => c !== code && !news.who.get(from)?.has(c));
+// 옷 code의 파일 id를 갈아 끼울 새 파일, 없으면 null. 살아 있는 파일은 시트 링크가 이긴다 — 지워졌거나 이름이 _OLD로 바뀐 것만 끼운다.
+// 다만 그림 폴더에서 이름이 그 옷의 코드 자체인 파일은 늘 같은 코드의 가장 새 파일. 다른 옷이 쓰는 파일, 두 옷의 옛 파일이 함께 가리키는 파일은 누구 것인지 몰라 끼우지 않는다.
+export function swapOf(news, id, code) {
+  if (!news || !id) return null;
+  if (news.names.get(id) === code) { const next = news.files.get(code); return next && next !== id ? next : null; }
+  const next = news.now.get(id); if (!next || news.names.get(next) === code) return next || null;
+  if (usedByOther(news, next, id, code)) return null;
+  const same = [...news.now].filter(([, to]) => to === next).map(([from]) => from), codes = new Set(same.flatMap(from => [...news.who.get(from) || []]));
+  return same.length > 1 && codes.size > 1 ? null : next;
 }
 // 작은 사본을 다시 만들어야 할 파일: changed = 적어 둔 지문과 다른 것(지문을 모르던 사본은 무엇으로 만들었는지 알 수 없으니 한 번 새로), ask = 서버가 지문을 안 준 것(예전 함수) — 고친 시각으로 본다 [{id, time}].
 export function staleFiles(notes = [], news) {
@@ -188,10 +204,12 @@ export function mergeItem(note, item, from, to = null, news = null) {
     const now = nowOf(name, base, oldDefs, null), next = take(name, wantOf(name, item.values[name], defs), now, movedByHand && PER_KIND.has(name));
     if (next !== now || (moving && next !== null && PER_KIND.has(name))) props = put(props, name, next, defs);
   }
-  // 그림이 잠깐 안 보여도 이음은 남는다. 시트의 링크가 옛 파일이면(지워졌거나, 같은 이름의 더 새 파일이 있거나, 이름이 _OLD로 바뀜) 새 파일로 잇고, 시트 링크가 그대로인 동안 그 새 파일을 지킨다.
+  // 그림이 잠깐 안 보여도 이음은 남는다. 시트 링크가 가리키는 파일이 살아 있으면 늘 그것(끼웠던 것도 되돌아옴). 지워졌거나 _OLD로 바뀌었으면 새 파일로 잇고(swapOf), 시트 링크가 그대로인 동안 그 새 파일을 지킨다.
   const was = {}, keep = key => {
-    const want = item[key], had = (isFileId(old?.[key]) && old[key]) || null, now = want && had && old.from?.[key] === want ? had : want || had; if (!now) return null;
-    const id = news?.now.get(now) || (news?.gone.has(now) && key === 'pic' && news.files.get(item.key)) || now;
+    const want = item[key], had = (isFileId(old?.[key]) && old[key]) || null, held = want && had && old.from?.[key] === want; if (!want && !had) return null;
+    const fresh = now => swapOf(news, now, item.key) || (news?.gone.has(now) && key === 'pic' && news.files.get(item.key)) || now;
+    const stay = held && !news?.ver.has(want) && !swapOf(news, want, item.key) && !(news && usedByOther(news, had, want, item.key)); // 링크한 파일을 아직 볼 수 없음
+    const id = fresh(stay ? had : want || had);
     if (want && id !== want) was[key] = want;
     return id;
   };

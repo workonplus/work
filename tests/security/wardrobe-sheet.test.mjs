@@ -96,9 +96,19 @@ test('지우고 같은 이름으로 새로 올린 사진: 같은 폴더의 새 �
   const got = async files => (await harness({ noted: [{ code: 'K-01', photo: PHOTO }], files }).req(READ)).body.links[0], old = inAlbum('a.jpg', '1', { trashed: true });
   assert.deepEqual(await got({ [PHOTO]: old, [PHOTO2]: inAlbum('a.jpg', '2', { createdTime: '2026-12-05T00:00:00Z' }), photoFileCCCCCCCCCCCC: inAlbum('a.png', '3'), photoFileEEEEEEEEEEEE: inAlbum('a.heic', '4', { mimeType: 'image/heic', createdTime: '2026-12-06T00:00:00Z' }) }), { id: PHOTO, now: PHOTO2, v: '2'.repeat(12), time: '2026-11-01T00:00:00Z' });
   assert.equal((await got({ [PHOTO]: old, [PHOTO2]: inAlbum('A.PNG', '2') })).now, PHOTO2);
-  const fresh = { createdTime: '2026-12-05T00:00:00Z' }; for (const name of ['a.jpg', 'a_OLD.jpg', 'a_OLD_V2.jpg']) assert.equal((await got({ [PHOTO]: inAlbum(name, '1'), [PHOTO2]: inAlbum('a.png', '2', fresh) })).now, PHOTO2, '옛 파일이 남아 있어도 새것: ' + name);
+  const fresh = { createdTime: '2026-12-05T00:00:00Z' }; for (const name of ['a_OLD.jpg', 'a_old_v2.jpg']) assert.equal((await got({ [PHOTO]: inAlbum(name, '1'), [PHOTO2]: inAlbum('a.png', '2', fresh) })).now, PHOTO2, '이름을 _OLD로 바꿈: ' + name);
+  for (const name of ['a.jpg', 'a.png']) assert.equal((await got({ [PHOTO]: inAlbum('a.jpg', '1'), [PHOTO2]: inAlbum(name, '2', fresh) })).now, undefined, '살아 있는 파일은 링크가 이김');
   assert.deepEqual(await got({ [PHOTO]: inAlbum('a.jpg', '1', fresh), [PHOTO2]: inAlbum('a.jpg', '2') }), { id: PHOTO, v: '1'.repeat(12), time: '2026-11-01T00:00:00Z' });
   for (const files of [{}, { [PHOTO]: old }, { [PHOTO]: old, [PHOTO2]: inAlbum('a.jpg', '2', { trashed: true }) }, { [PHOTO]: old, [PHOTO2]: inAlbum('a.jpg', '2', { ownedByMe: false }) }, { [PHOTO]: inAlbum('a.jpg', '1', { ownedByMe: false }) }, { [PHOTO]: inAlbum('a.jpg', '1', { mimeType: 'text/plain' }) }]) assert.deepEqual(await got(files), { id: PHOTO, gone: true });
+});
+test('다른 옷이 쓰는 같은 이름 파일은 끼우지 않음: 옷 둘이 옛것·새것을 쓰거나, 옛 파일 둘이 새것 하나를 가리킬 때. 같은 사진을 함께 쓰던 옷은 함께 옮김, 되살아난 원래 링크(from)도 알려 줌', async () => {
+  const links = async (noted, files) => Object.fromEntries((await harness({ noted, files }).req(READ)).body.links.map(x => [x.id, x.now || (x.gone ? 'gone' : 'live')])), fresh = { createdTime: '2026-12-05T00:00:00Z' }, dead = { trashed: true }, two = (a, b) => [{ code: 'K-01', photo: a }, { code: 'K-02', photo: b }];
+  for (const old of [dead, {}]) { const name = old.trashed ? 'image.jpg' : 'image_OLD.jpg', stay = old.trashed ? 'gone' : 'live';
+    assert.deepEqual(await links(two(PHOTO, PHOTO2), { [PHOTO]: inAlbum(name, '1', old), [PHOTO2]: inAlbum('image.jpg', '2', fresh) }), { [PHOTO]: stay, [PHOTO2]: 'live' }, '다른 옷의 사진');
+    assert.deepEqual(await links(two(PHOTO, PHOTO3), { [PHOTO]: inAlbum(name, '1', old), [PHOTO3]: inAlbum(name, '3', old), [PHOTO2]: inAlbum('image.jpg', '2', fresh) }), { [PHOTO]: stay, [PHOTO3]: stay }, '누구 것인지 모름');
+    assert.deepEqual(await links(two(PHOTO, PHOTO), { [PHOTO]: inAlbum(name, '1', old), [PHOTO2]: inAlbum('image.jpg', '2', fresh) }), { [PHOTO]: PHOTO2 }, '함께 쓰던 사진'); }
+  const held = [{ code: 'K-01', photo: PHOTO2, from: { photo: PHOTO } }]; assert.deepEqual(await links(held, { [PHOTO]: inAlbum('image.jpg', '1', dead), [PHOTO2]: inAlbum('image.jpg', '2', fresh) }), { [PHOTO]: PHOTO2, [PHOTO2]: 'live' });
+  assert.deepEqual(await links(held, { [PHOTO]: inAlbum('image.jpg', '1'), [PHOTO2]: inAlbum('image.jpg', '2', fresh) }), { [PHOTO]: 'live', [PHOTO2]: 'live' });
 });
 test('폴더 밖 사진 한 장·그 폴더를 못 읽어도 시트와 나머지 사진은 읽힘(그림 폴더 탓으로 알리지 않음), 풀리면 판이 달라짐, 계속 안 되면 세 번까지만', async () => {
   const noted = [PHOTO, PHOTO3].map(photo => ({ code: 'K', photo })), files = { [PHOTO]: inAlbum('a.jpg', '1'), [PHOTO3]: inAlbum('b.jpg', '3', { parents: [ALBUM2] }) }, fine = (await harness({ noted, files }).req(READ)).body; assert.equal(fine.links.length, 2);

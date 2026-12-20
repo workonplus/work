@@ -123,9 +123,9 @@ export async function readSheet(source, {force = false, notes = []} = {}, rt = w
   const got = await askSheet({action: 'read', sheet: source.sheet, ...(source.folder ? {folder: source.folder} : {}), ...(!force && source.stamp ? {stamp: source.stamp} : {})}, rt);
   if (got?.same === true) return {same: true};
   if (!Array.isArray(got?.rows) || typeof got.stamp !== 'string') throw new Error('시트를 읽지 못했어요.');
-  const news = fileNews(got.pics, got.links), stale = staleFiles(notes, news);
+  const read = readItems(got.rows, got.pics), news = fileNews(got.pics, got.links, {items: read.items, notes}), stale = staleFiles(notes, news);
   await Promise.all([dropThumbs(stale.changed, rt), dropOldThumbs(stale.ask, rt).catch(() => {})]);
-  return {stamp: got.stamp, news, over: got.over === true, outfits: readOutfits(got.outfits), ...readItems(got.rows, got.pics)};
+  return {stamp: got.stamp, news, over: got.over === true, outfits: readOutfits(got.outfits), ...read};
 }
 // 연결 저장. 옷장 폴더가 아직 없으면 만든다. 바뀐 폴더 목록을 돌려준다.
 export async function saveSource(folders, source, rt = window.KPTURuntime) {
