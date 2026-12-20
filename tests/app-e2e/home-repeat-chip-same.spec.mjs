@@ -93,3 +93,30 @@ test('412: 음주 단계는 아이콘 색 진하기로 보인다(조금 < 적당
   expect(new Set([c1.ic, c2.ic, c3.ic]).size, '단계마다 아이콘 색이 다름').toBe(3);
   expect(f.errors).toEqual([]);
 });
+
+test('412: 음주 칸을 빠르게 이어 누르면 저장이 느려도 누른 만큼 차례로 저장되고, 저장 중에 끝난 다시 읽기가 옛 단계로 되돌리지 않는다', async ({ page }) => {
+  const f = await boot(page, 412, 915, { checks: [{ track_id: 'd', day: REPEAT_TODAY, num: 1 }] });
+  await chip(page, '음주').click();
+  const cell = page.locator(`#repeatSheet[open] [data-hv-drink="${REPEAT_TODAY}"]`);
+  await expect(cell).toBeVisible();
+  // 첫 저장만 늦게 닿는다(차례를 안 지키면 늦은 첫 값이 마지막 값을 덮는다). 읽기는 저장 전 값으로 답한다.
+  let n = 0, go; const gate = new Promise(r => { go = r; }), sent = [], old = JSON.stringify(f.state.checks);
+  await page.route('**/rest/v1/app_repeat_checks**', async route => {
+    const m = route.request().method();
+    if (m === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: old });
+    if (n++ === 0) await gate;
+    sent.push(route.request().postDataJSON()?.num); return route.fallback();
+  });
+  await cell.click(); await expect(chip(page, '음주')).toHaveAttribute('data-lv', '2');
+  await cell.click(); await expect(chip(page, '음주')).toHaveAttribute('data-lv', '3');
+  const read = page.waitForResponse(r => r.url().includes('/app_repeat_checks') && r.request().method() === 'GET');
+  // 읽어 둔 기간(400일)보다 앞 달로 넘기면 다시 읽는다.
+  const back = page.locator('#repeatSheet[open] [data-repeat-month="-1"]');
+  for (let i = 0; i < 14; i++) await back.click();
+  await read; await page.waitForTimeout(300);
+  await expect(chip(page, '음주')).toHaveAttribute('data-lv', '3');
+  go();
+  await expect.poll(() => sent).toEqual([2, 3]);
+  expect(saved(f, 'd').num).toBe(3);
+  expect(f.errors).toEqual([]);
+});
