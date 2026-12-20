@@ -307,7 +307,7 @@ export async function trashSubnotes(ids,{rt=window.KPTURuntime,onRestored=()=>{}
   const gone=list.filter(id=>inTrash.has(id.toLowerCase()));
   window.dispatchEvent(new Event('kptu:basket-links-changed'));
   if(!gone.length)return {status:'failed',ids:[],message:RECORD_DELETE_TEXT.NOTE_FAILED};
-  offerUndoNotice({deleted:true,text:`하위 노트 ${gone.length}개를 휴지통으로 옮겼어요.`,...(text?{text:text(gone.length)}:{}),onUndo:async()=>{
+  offerUndoNotice({text:`하위 노트 ${gone.length}개를 휴지통으로 옮겼어요.`,...(text?{text:text(gone.length)}:{}),deleted:true,onUndo:async()=>{
     if(owner!==scope(rt))return {status:'stale'};
     let failed=null;
     for(const id of gone){const result=await restoreFromTrashKind('note',id,rt);if(!result.ok&&!failed)failed=result.message;}

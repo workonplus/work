@@ -32,7 +32,7 @@ import {isDockedPane} from './open-window.mjs'; // 칸에 붙인 창(role=region
 
 export const NOTICE_MS=2000,NOTICE_UNDO_MS=2000,NOTICE_DELETE_MS=5000,NOTICE_ERROR_MS=5000,UNDO_LIMIT=10;
 // 알림이 떠 있는 시간: 2초(명진 결정 10:52). 오류는 읽을 틈을 주려고 조금 길게. 올려 두면(마우스·손가락·초점) 그동안은 멈춘다.
-// 삭제 뒤 [되돌리기] 알림(deleted)만 5초(2026-12-20 사용자 결정, 요청 #4825). 이미 더 길게 준 ms는 줄이지 않는다.
+// 삭제 뒤 [되돌리기] 알림(deleted)만 5초(2026-12-20 사용자 결정, 요청 4825). 이미 더 길게 준 ms는 줄이지 않는다.
 export function noticeMs({error=false,undo=false,deleted=false,ms}={}){
   const base=Number.isFinite(ms)&&ms>0?ms:error?NOTICE_ERROR_MS:undo?NOTICE_UNDO_MS:NOTICE_MS;
   return undo&&deleted?Math.max(base,NOTICE_DELETE_MS):base;
