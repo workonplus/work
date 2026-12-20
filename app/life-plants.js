@@ -4,7 +4,8 @@
 // - 한 그루: 폰은 목록 자리에, PC는 오른쪽 칸. 사진 → 이름 → 한 줄 → [물 줬음] [＋ 기록] → 상태 칩 → 더 적기 → 기록(타임라인: 왼쪽 선과 동그라미, 글·사진·영상을 저장한 차례대로). 기록 쓰는 판은 life-plants-record.js. 칸은 그 자리에서 고치면 화면부터, 서버는 뒤에서(quick-act, 실패하면 되돌림).
 // - 지난 식물(보관함): 내 식물 안에서 [지난 식물 n]으로 연다. 카드 = 사유·보낸 날·함께한 기간, 사유 칩으로 거르기. 물·장소 셈에는 들어가지 않는다.
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → 한 그루 → 지난 식물 → 앞 화면, 한 겹씩. 기기 저장 없음(새 사진 미리보기는 화면 메모리).
-import {plantFolder, plantItems, placeChips, placeOptions, plantProp, placeOf, factsOf, numberOf, waterText, lastWater, lastMeasure, stateChips, newPlantInput, PLANT_MARKS, PLANT_DEF, PLACE, STARTED, STATE, KIND, ISSUE, isSeen, seenLine, photoDayText, MINE, SEEN, PAST, PAST_MEMO, REASON_MAX, pastOf, isPast, pastLine, togetherText, reasonNames, reasonName, reasonChips, goneState, pastPatch, backPatch, pastInput} from './life-plants-model.mjs';
+import {plantFolder, plantItems, placeChips, placeOptions, plantProp, placeOf, factsOf, numberOf, waterText, lastWater, lastMeasure, stateChips, newPlantInput, PLANT_MARKS, PLANT_DEF, PLACE, STARTED, STATE, KIND, ISSUE, isSeen, seenLine, photoDayText, MINE, SEEN, PAST, PAST_MEMO, pastOf, isPast, pastLine, togetherText, reasonNames, reasonChips, goneState, pastPatch, backPatch} from './life-plants-model.mjs';
+import {createPastMover, openPastSheet} from './life-past.js';
 import {readPlants, createPlant, readLogSummary, moveFirst, ensureSeen, ensurePast, attachPlantPhoto, recordPlantPhotos} from './life-plants-data.js';
 import {openPlantRecord, clearPlantDrafts} from './life-plants-record.js';
 import {readNoteFolders} from './note-folders-data.js';
@@ -402,27 +403,8 @@ export function mountPlants(el, rt = window.KPTURuntime) {
       send: () => inLine(id, async () => { const row = await renameNoteTitle(id, title, rt); merge(id, row); return row; })});
   }
 
-  // 여러 그루의 칸 값을 한 번에 바꾼다(id → {칸: 값}). 화면부터, 서버는 네 줄로 나눠 보내고 저장하지 못한 것만 앞 값으로 되돌린다. 반환: 못 옮긴 id들.
-  async function putMany(plan) {
-    const before = new Map([...plan].map(([id, patch]) => [id, Object.fromEntries(Object.keys(patch).map(k => [k, noteOf(id)?.props?.[k] ?? null]))]));
-    const patched = (props, patch) => Object.entries(patch).reduce((p, [k, v]) => setValue(p, k, v), props);
-    const put = values => { S.notes = S.notes.map(n => values.has(n.id) ? {...n, props: patched(n.props, values.get(n.id))} : n); if (here()) draw(); };
-    const left = [], queue = [...plan]; put(plan);
-    const save = (id, patch) => inLine(id, async () => {
-      const send = row => saveNoteProps(id, {props: patched(row.props, patch), version: row.updated_at}, rt);
-      let row; try { row = await send(noteOf(id)); } catch (error) { if (error?.code !== 'note_changed') throw error; const fresh = await readNoteDoc(id, rt); if (!fresh) throw error; row = await send(fresh); }
-      merge(id, row);
-    });
-    await Promise.all([0, 1, 2, 3].map(async () => { while (queue.length) { const [id, patch] = queue.shift(); try { await save(id, patch); } catch { left.push(id); } } }));
-    if (left.length) { put(new Map(left.map(id => [id, before.get(id)]))); notify(`${left.length}개를 옮기지 못했어요.`, {error: true, record: false}); }
-    return left;
-  }
-  // 지난 식물로 보내기·사유 고치기·다시 기르기: 칸 값만 바꾼다(사진·기록·물 준 날은 그대로). 되돌리기 = 바꾸기 전 값 그대로.
-  async function movePast(plan, say, label, actions = []) {
-    const old = new Map([...plan].map(([id, patch]) => [id, Object.fromEntries(Object.keys(patch).map(k => [k, noteOf(id)?.props?.[k] ?? null]))]));
-    const left = await putMany(plan), done = [...plan.keys()].filter(id => !left.includes(id));
-    if (done.length) notify(say(done), {label, actions, undo: async () => { const back = new Map(done.filter(noteOf).map(id => [id, old.get(id)])); return !(await putMany(back)).length; }});
-  }
+  // 여러 그루의 칸 값 바꾸기, 지난 식물로 보내기·사유 고치기·다시 기르기(life-past.js): 칸 값만 바꾼다(사진·기록·물 준 날은 그대로).
+  const {putMany, move: movePast} = createPastMover({S, rt, noteOf, inLine, merge, redraw: () => { if (here()) draw(); }});
   const nameOrCount = ids => (ids.length === 1 ? noteLineTitle(noteOf(ids[0])) : `${ids.length}그루`);
   async function growAgain(ids) {
     const props = propsOf(), going = ids.filter(id => noteOf(id) && isPast(noteOf(id), props)); if (!going.length) return;
@@ -434,61 +416,19 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   async function openFresh(id) { if (S.open) { shut(); await layer.settled(); } if (S.past && !pastNow(noteOf(id))) { closePast(); await pastLayer.settled(); } show(id); }
 
   // ---------- [지난 식물로]·[사유·날짜 수정] 판 ----------
-  // 사유(칩 하나 또는 직접 쓰기)·보낸 날·한마디를 한 판에서. [이름 바꾸기]는 그 자리에서 칩을 글 칸으로 바꾼다(사람마다 서버에 저장되는 '보낸 사유' 칸의 항목 이름).
   function openSend(ids, trigger = null, {reason = ''} = {}) {
     const going = ids.filter(id => noteOf(id) && !hidden(noteOf(id)) && !seenOf(noteOf(id))), r = root(); if (!going.length || !r) return;
-    const now = going.length === 1 ? pastNow(noteOf(going[0])) : null, title = now ? '사유·날짜 수정' : `${PAST}로${going.length > 1 ? ` · ${going.length}그루` : ''}`;
-    const memoProp = plantProp(propsOf(), PAST_MEMO, 'text'), F = {names: reasonNames(propsOf()), on: now?.reason || reason, edit: false, busy: false};
-    const memo = going.length === 1 && memoProp ? noteOf(going[0]).props?.[memoProp.id] || '' : '';
-    const html = `<form class="lw-form" data-lt-form novalidate><div class="bottom-sheet-head lw-form-head"><b>${esc(title)}</b><button type="button" class="icon-btn" data-lt-close aria-label="닫기">✕</button><button type="submit" class="primary" data-lt-save>${now ? '저장' : '보내기'}</button></div>`
-      + '<div class="lp-pickbar"><span class="lw-label">사유</span><button type="button" class="row-act" data-lt-edit aria-pressed="false">이름 바꾸기</button></div><div class="lp-reasons" data-lt-reasons role="group" aria-label="사유"></div>'
-      + `<label class="lw-field" data-lt-own-row><span class="lw-label">직접 쓰기</span><input type="text" data-lt-own maxlength="${REASON_MAX}" placeholder="새 사유" autocomplete="off" enterkeyhint="done"></label>`
-      + `<label class="lw-field"><span class="lw-label">날짜</span><input type="date" data-lt-day value="${esc(now?.day || today())}" max="${today()}" aria-label="보낸 날"></label>`
-      + `<label class="lw-field"><span class="lw-label">한마디</span><input type="text" data-lt-memo maxlength="${TEXT_MAX}" value="${esc(memo)}" placeholder="비어 있음" autocomplete="off" enterkeyhint="done"></label><p class="lw-form-say" data-lt-say role="alert"></p></form>`;
-    const sheet = openBottomSheet({id: 'lifePastSheet', className: 'lw-sheet', label: title, html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => click(b)});
-    const q = s => sheet.panel.querySelector(s), box = q('[data-lt-reasons]'), own = q('[data-lt-own]'), say = t => { q('[data-lt-say]').textContent = t; };
-    if (F.on && !F.names.includes(F.on)) { own.value = [...F.on].slice(0, REASON_MAX).join(''); F.on = ''; }
-    const ready = () => { q('[data-lt-save]').disabled = F.busy || F.edit || !(F.on || own.value.trim()); };
-    const paint = () => {
-      box.classList.toggle('is-edit', F.edit); q('[data-lt-own-row]').hidden = F.edit;
-      const edit = q('[data-lt-edit]'); edit.textContent = F.edit ? '이름 저장' : '이름 바꾸기'; edit.setAttribute('aria-pressed', String(F.edit));
-      box.innerHTML = F.names.map((name, i) => F.edit ? `<input type="text" data-lt-name="${i}" maxlength="${REASON_MAX}" value="${esc(name)}" aria-label="${esc(name)} 이름" autocomplete="off" enterkeyhint="done">`
-        : `<button type="button" class="ds-chip" data-lt-reason="${i}" aria-pressed="${name === F.on}">${esc(name)}</button>`).join('');
-      ready();
-    };
-    const run = async job => { F.busy = true; ready(); say(''); const scope = ownerScope(rt); try { return await job(() => scope === ownerScope(rt)); } catch (error) { say(error?.code === 'reason_same' || error?.plain ? error.message : '저장하지 못했어요. 다시 눌러 주세요.'); return null; } finally { F.busy = false; ready(); } };
-    // 고친 이름을 먼저 저장한다(칩에 바로 보이고, 이미 보낸 식물의 사유 이름도 함께 바뀐다).
-    async function saveNames() {
-      let next; try { next = [...box.querySelectorAll('[data-lt-name]')].map(i => reasonName(i.value)); } catch (error) { say(error.message); return; }
-      if (new Set(next).size !== next.length) { say('같은 이름의 사유가 있어요.'); return; }
-      const rename = F.names.map((name, i) => [name, next[i]]).filter(([a, b]) => a !== b);
-      if (rename.length) {
-        const ok = await run(async same => { const got = await ensurePast(r, S.folders, {rename}, rt); if (!same()) return null; S.folders = got.folders; return true; });
-        if (!ok) return;
-        F.on = next[F.names.indexOf(F.on)] || ''; F.names = reasonNames(propsOf()); if (here()) draw();
-      }
-      F.edit = false; say(''); paint(); q('[data-lt-edit]').focus({preventScroll: true});
-    }
-    function click(b) {
-      if (b.matches('[data-lt-close]')) { void sheet.close(); return; }
-      if (F.busy) return;
-      if (b.matches('[data-lt-edit]')) { if (F.edit) void saveNames(); else { F.edit = true; paint(); box.querySelector('input')?.focus({preventScroll: true}); } return; }
-      if (b.dataset.ltReason) { const name = F.names[+b.dataset.ltReason]; F.on = F.on === name ? '' : name; own.value = ''; say(''); paint(); box.querySelector(`[data-lt-reason="${b.dataset.ltReason}"]`)?.focus({preventScroll: true}); }
-    }
-    own.addEventListener('input', () => { if (own.value.trim() && F.on) { F.on = ''; paint(); } else ready(); });
-    q('[data-lt-form]').addEventListener('submit', async e => {
-      e.preventDefault(); if (F.busy) return;
-      if (F.edit) { void saveNames(); return; }
-      let input; try { input = pastInput({reason: own.value.trim() || F.on, day: q('[data-lt-day]').value, memo: q('[data-lt-memo]').value}, today()); } catch (error) { say(error.message); return; }
-      const ok = await run(async same => { const got = await ensurePast(r, S.folders, {add: input.reason}, rt); if (!same()) return null; S.folders = got.folders; return true; });
-      if (!ok) return;
-      const patch = pastPatch(propsOf(), input); if (!patch) { say('저장하지 못했어요. 다시 눌러 주세요.'); return; }
-      await sheet.close({focus: false}); pick.stop();
-      if (!now && going.includes(S.open)) { shut(); await layer.settled(); }
-      await movePast(new Map(going.filter(noteOf).map(id => [id, patch])), done => now ? '사유와 날짜를 수정했어요.' : `${PAST}로 보냈어요 · ${nameOrCount(done)}`, now ? '사유 수정' : `${PAST}로`,
-        now ? [] : [{label: '보기', run: ({close}) => { close(); if (here()) { if (S.open) { shut(); void layer.settled().then(openPast); } else openPast(); } }}]);
-    });
-    paint();
+    const now = going.length === 1 ? pastNow(noteOf(going[0])) : null, memoProp = plantProp(propsOf(), PAST_MEMO, 'text');
+    const ensure = async (change, same) => { const got = await ensurePast(r, S.folders, change, rt); if (!same()) return false; S.folders = got.folders; return true; };
+    openPastSheet({title: now ? '사유·날짜 수정' : `${PAST}로${going.length > 1 ? ` · ${going.length}그루` : ''}`, saveLabel: now ? '저장' : '보내기', names: reasonNames(propsOf()), today: today(), trigger, rt,
+      now: {reason: now?.reason || reason, day: now?.day || today(), memo: going.length === 1 && memoProp ? noteOf(going[0]).props?.[memoProp.id] : ''},
+      rename: async (pairs, same) => { if (!await ensure({rename: pairs}, same)) return null; if (here()) draw(); return reasonNames(propsOf()); },
+      save: async (input, same) => { if (!await ensure({add: input.reason}, same)) return null; const patch = pastPatch(propsOf(), input); if (!patch) throw new Error('past_props'); return patch; },
+      done: async patch => {
+        pick.stop(); if (!now && going.includes(S.open)) { shut(); await layer.settled(); }
+        await movePast(new Map(going.filter(noteOf).map(id => [id, patch])), done => now ? '사유와 날짜를 수정했어요.' : `${PAST}로 보냈어요 · ${nameOrCount(done)}`, now ? '사유 수정' : `${PAST}로`,
+          now ? [] : [{label: '보기', run: ({close}) => { close(); if (here()) { if (S.open) { shut(); void layer.settled().then(openPast); } else openPast(); } }}]);
+      }});
   }
 
   // 내 식물 ↔ 길에서 본 식물: 고른 식물의 '구분' 칸만 바꾼다(기록·사진은 그대로). 화면부터 옮기고, 저장하지 못한 것만 되돌린다.
