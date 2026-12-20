@@ -109,7 +109,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   const md = createMealDrink({rt, entries: () => S.entries, setEntries: fn => { S.entries = fn(S.entries); },
     markDone: (id, day) => { if (!checkOf(id, day)) putCheck({track_id: id, day, num: null, minutes: null, memo: null}); },
     redraw: () => { draw(); paintSheet(); }, chip: id => { redrawChip(id); paintSheet({keepPick: true}); }, focus,
-    saveFail, hour: () => seoulHour()});
+    saveFail, hour: () => seoulHour(), today});
   globalThis.addEventListener?.('pagehide', () => { void ex.flushAll(); void md.flushAll(); });
 
   // 칸 안 초점 옮기기: 시트가 열려 있으면 시트 칸 먼저(어두운 바탕 뒤 홈 칸이 아니라).

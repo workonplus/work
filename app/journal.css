@@ -1305,13 +1305,13 @@
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-dot{ display:inline-block; width:.4em; height:.4em; margin-left:.25em; vertical-align:middle; border-radius:50%; background:currentColor; opacity:.6; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-e{ display:flex; flex-direction:column; border-top:var(--ds-line-width) solid var(--ds-line); }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-it{ display:flex; flex-direction:column; gap:2px; padding:2px 0; }
-/* 첫 줄 = 이름·양·kcal·✕(한 줄 고정 — ✕는 늘 이름 줄 오른쪽 끝, 줄바꿈 없음). 둘째 줄 = 탄·단·지. */
+/* 첫 줄 = 이름(양까지)·kcal·✕(한 줄 고정 — ✕는 늘 이름 줄 오른쪽 끝, 줄바꿈 없음). 둘째 줄 = 탄·단·지. */
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-l1{ display:flex; align-items:center; gap:var(--ds-button-gap); min-width:0; min-height:var(--ds-compact-height); }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-l2{ display:flex; align-items:center; min-width:0; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-hint{ display:flex; align-items:center; flex-wrap:wrap; gap:2px var(--ds-button-gap); }
-#appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-it input,#appView #homeView .hrp-meal-it select{ box-sizing:border-box; height:var(--ds-field-height); min-height:0; margin:0; padding:0 .4em; font-size:var(--ds-text-meta); }
+#appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-it input,#appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-move{ box-sizing:border-box; height:var(--ds-field-height); min-height:0; margin:0; padding:0 .4em; font-size:var(--ds-text-meta); }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-name{ flex:1 1 0; min-width:2em; }
-#appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-amt{ flex:none; width:var(--ds-habit-select-w); }
+#appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-move{ flex:none; width:auto; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-it .hrp-f{ display:inline-flex; flex-direction:row; align-items:center; gap:.25em; margin:0; white-space:nowrap; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-it input.hrp-meal-kcal[type="number"]{ width:var(--ds-habit-num-w); }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-meal-mac{ display:inline-flex; align-items:center; flex-wrap:wrap; gap:2px var(--ds-button-gap); flex:1 1 auto; min-width:0; }
