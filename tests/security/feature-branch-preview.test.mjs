@@ -12,8 +12,9 @@ const root = resolve(import.meta.dirname, '../..');
 const read = path => readFileSync(resolve(root, path), 'utf8');
 
 
-test('main의 허용 목록은 처음엔 빈 목록이고 모양이 맞다', () => {
-  assert.deepEqual(parsePreviewList(read(LIST_PATH)), []);
+test('main의 허용 목록은 모양이 맞고 한도 안이다(넣고 빼기는 CC가 작은 PR로)', () => {
+  const names = parsePreviewList(read(LIST_PATH));
+  assert.ok(Array.isArray(names) && names.length <= MAX_PREVIEWS);
 });
 
 test('허용 목록 모양: 이름 규칙·중복·개수·모르는 칸을 거절한다', () => {

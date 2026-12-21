@@ -32,9 +32,20 @@ export function planFor({today, weather = null}) {
   return {temp, season, seasons: ok ? seasons : [season], outer: swing && at === 3 ? 'need' : outer, inner, thick, rain, snow, wind: ok && weather.wind >= 7, swing, fromWeather: ok};
 }
 
+// 그날 맞지 않는 옷(계절 칸이 안 맞음·17도 아래 반팔·반바지·시원한 재질·23도 이상 니트·망가짐) — 판정은 이 한 곳. 점수의 큰 감점과 [다시 선택]의 후보 거르기가 같이 쓴다.
+function unfit(c, plan) {
+  const text = `${c.name} ${c.text || ''}`, has = re => re.test(text);
+  return !!(c.broken || (c.seasons?.length && !c.seasons.some(s => plan.seasons.includes(s))) || (plan.temp < 17 && (has(W.half) || W.shorts.test(c.name) || has(W.cool))) || (plan.temp >= 23 && W.knit.test(c.name)));
+}
+// [다시 선택]이면 맞지 않는 옷은 후보에서 뺀다(그 종류에 맞는 옷이 하나도 없으면 그대로 두고 감점으로만). 흔들림은 맞는 옷 사이 순서만 바꾼다.
+function candidates(clothes, plan) {
+  const kind = c => /^(knit|shirt|tee)$/.test(c.shape) ? 'top' : c.shape, fits = new Set(); // 니트·셔츠·티셔츠는 같은 윗옷 종류
+  for (const c of clothes) if (!unfit(c, plan)) fits.add(kind(c));
+  return clothes.filter(c => !unfit(c, plan) || !fits.has(kind(c)));
+}
 // 옷 한 벌이 그날에 맞는 정도. cloth = {id, name, shape(자리 종류: outer·knit·shirt·tee·bottom·shoes·hat·acc), seasons, color, thick, text, broken, favorite, worn}
 // 윗옷은 종류 자리(요청 4873번)로 고른다: 맨 위 윗옷(top) 하나 + 니트 줄 옷이면 그 안에 셔츠·티셔츠 하나(inner).
-function fit(c, plan, today) {
+function fit(c, plan, today, shuffle = 0) {
   const text = `${c.name} ${c.text || ''}`, cold = plan.temp < 12, hot = plan.temp >= 23, has = re => re.test(text); let n = 0;
   if (c.seasons?.length) n += c.seasons.some(s => plan.seasons.includes(s)) ? 2 : -6;
   const level = THICK.indexOf(c.thick); if (level >= 0 && c.shape !== 'shoes') { const gap = Math.abs(level - plan.thick); n += gap ? -1.5 * gap : 1; }
@@ -46,7 +57,7 @@ function fit(c, plan, today) {
   if (plan.wind && c.shape === 'outer' && has(W.wind)) n += 2;
   const rest = restOf(c, today);
   n += rest === null ? 2 : rest <= 3 ? -6 : rest <= 7 ? -2 : Math.min(rest, REST_DAYS) / 10 + (rest >= REST_DAYS ? 1 : 0);
-  return n + (c.broken ? -8 : 0) + (c.favorite ? 1 : 0) + turn(`${today}:${c.id}`) * 1.5;
+  return n + (c.broken ? -8 : 0) + (c.favorite ? 1 : 0) + (shuffle ? turn(`${today}:${shuffle}:${c.id}`) * 6 : turn(`${today}:${c.id}`) * 1.5);
 }
 // 마지막으로 입은 날부터 며칠(오늘 적은 것은 빼고). 적은 적이 없으면 null.
 function restOf(c, today) { const last = (c.worn || []).filter(d => DAY.test(d) && d < today).sort().at(-1); return last ? daysFrom(last, today) : null; }
@@ -60,8 +71,11 @@ export function rowsOf({outer, top, inner, bottom, shoes}) {
  * clothes(위 모양), saved = 저장한 코디 [{name, rows, made(만든 날)}] → [{rows, why}] 세 벌까지.
  * 세 벌은 서로 겹치는 옷이 2벌 이하. 상의나 하의가 없으면 있는 옷으로 한 벌만, 입을 옷이 없으면 빈 목록.
  */
-export function pickLooks({clothes, saved = [], today, weather = null, count = LOOKS}) {
-  const plan = planFor({today, weather}), score = new Map(clothes.map(c => [c.id, fit(c, plan, today)])), byId = new Map(clothes.map(c => [c.id, c]));
+// shuffle = [다시 고르기]를 누를 때 화면이 정한 정수(0이면 그날 기본 세 벌), avoid = 바로 앞 세 벌에 쓴 옷 id(되도록 다른 조합).
+export function pickLooks({clothes, saved = [], today, weather = null, count = LOOKS, shuffle = 0, avoid = []}) {
+  const plan = planFor({today, weather}), prior = new Set(avoid);
+  if (shuffle) clothes = candidates(clothes, plan);
+  const score = new Map(clothes.map(c => [c.id, fit(c, plan, today, shuffle)])), byId = new Map(clothes.map(c => [c.id, c]));
   const best = (list, n) => [...list].sort((a, b) => score.get(b.id) - score.get(a.id) || (a.id < b.id ? -1 : 1)).slice(0, n), of = shape => clothes.filter(c => c.shape === shape);
   const tops = [...of('knit'), ...of('shirt'), ...of('tee')], worn = c => c.shape === 'knit', mains = best(tops.filter(c => !W.under.test(c.name)), 8), inners = best(tops.filter(c => !worn(c)), 4);
   const outers = best(of('outer'), 6), bottoms = best(of('bottom'), 6), shoes = best(of('shoes'), 4);
@@ -75,6 +89,7 @@ export function pickLooks({clothes, saved = [], today, weather = null, count = L
     if (!slots.outer) n -= plan.outer === 'need' && outers.length ? 5 : plan.outer === 'maybe' && !slots.inner ? 2 : 0;
     if (!slots.inner) n -= (plan.inner === 'need' ? 1.5 : 0) + (/가디건|카디건|조끼|베스트/.test(slots.top.name) && inners.length ? 3 : 0);
     if (slots.top.color && slots.top.color === slots.bottom.color) n -= .5;
+    if (prior.size) n -= list.filter(c => prior.has(c.id)).length * 1.5;
     all.push({slots, n: n + (from ? 1.5 : 0), from, key: list.map(c => c.id).join()});
   };
   for (const outer of plan.outer === 'no' ? [null] : plan.outer === 'need' && outers.length ? outers : [null, ...outers]) for (const top of mains)
