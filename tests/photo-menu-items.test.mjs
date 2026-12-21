@@ -37,9 +37,11 @@ test('공유 메뉴 줄 순서 = 항목 표(viewerShare), 보내기 줄 순서�
 test('PLANTPICK: 식물에 넣기는 크게 보기·고르기·사진 메뉴가 같은 판(photo-plant.js)을 부르고, 부르는 쪽이 준 것만 보인다', () => {
   const photos = read('app/photos.js');
   assert.deepEqual(shareRows({plant:true}), ['copy', 'plant', 'download']);
-  assert.match(photos, /plant:\(item, trigger\) => toPlant\(\[item\], trigger\)/);
-  assert.match(photos, /plant:\(\) => toPlant\(list, trigger, \{fromPick:true\}\)/);
-  assert.match(photos, /data-pm-plant/);
+  // OPS-생활주간운영자만(요청 4882번): 식물 줄은 생활(운영자 기능 키 life)이 있을 때만 — 세 자리 모두 같은 판정(lifeShown) 하나.
+  assert.match(photos, /plant:lifeShown\(\) \? \(item, trigger\) => toPlant\(\[item\], trigger\) : null, plants:lifeShown\(\) \? plantsIn : null/);
+  assert.match(photos, /plant:lifeShown\(\) \? \(\) => toPlant\(list, trigger, \{fromPick:true\}\) : undefined/);
+  assert.match(photos, /lifeShown\(\) \? menuBtn\('data-pm-plant', PHOTO_ACT_TEXT\.plant\) : ''/);
+  assert.match(photos, /const lifeShown = \(\) => featureShown\(LIFE_FEATURE, rt\);/);
   assert.equal((photos.match(/openPlantPick\(/g) || []).length, 1);
 });
 

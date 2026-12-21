@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {withAiMonth} from './helpers/ai-month-fake.mjs';
+import {withAiMonth, withWeeklyFeature} from './helpers/ai-month-fake.mjs';
 import assert from 'node:assert/strict';
 
 // WEEKLY-환류학습: the real ai-assist handler, kind=weekly_draft / weekly_review, with a synthetic Supabase (Auth + PostgREST with owner RLS)
@@ -25,7 +25,7 @@ const {readFileSync}=await import('node:fs');
 const LEGACY_FORM=JSON.parse(readFileSync(new URL('../fixtures/weekly-own-form-legacy-shape.json',import.meta.url),'utf8'));
 const FOREIGN_FORM={v:1,sections:LEGACY_FORM.sections.map(x=>({...x,title:`FOREIGN_${x.role}`}))};
 const defaultForms=()=>[{id:'f1',workspace_id:WS,form:LEGACY_FORM},{id:'f2',workspace_id:OTHER_WS,form:FOREIGN_FORM}];
-function harness({openai=null,rows=null,patchMiss=0,forms=defaultForms()}={}){
+function harness({openai=null,rows=null,patchMiss=0,forms=defaultForms(),features=['weekly_report']}={}){
   const calls={openai:[],rest:[],logs:[]};
   const db={
     app_workspace_members:[{workspace_id:WS,user_id:OWNER,role:'owner'},{workspace_id:OTHER_WS,user_id:STRANGER,role:'owner'}],
@@ -82,8 +82,8 @@ function harness({openai=null,rows=null,patchMiss=0,forms=defaultForms()}={}){
     }
     throw new Error('unexpected write '+method+' '+table);
   };
-  const handler=createAiAssistHandler(withAiMonth({env:n=>({SUPABASE_URL:SB,SUPABASE_ANON_KEY:'synthetic-anon-key',WEB2_OPENAI_API_KEY:'synthetic-web2-openai-key'})[n],
-    fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>calls.logs.push({code,detail})}));
+  const handler=createAiAssistHandler(withWeeklyFeature(withAiMonth({env:n=>({SUPABASE_URL:SB,SUPABASE_ANON_KEY:'synthetic-anon-key',WEB2_OPENAI_API_KEY:'synthetic-web2-openai-key'})[n],
+    fetch:doFetch,now:()=>NOW,sleep:async()=>{},log:(code,detail)=>calls.logs.push({code,detail})}),features));
   return {handler,calls,db};
 }
 const cells=[{ref:'c1',where:'요약 · 가 › 가-1',lines:['- 가상 교섭 3차 진행'],material:['가상 교섭 3차 결렬(10/28)']},{ref:'c2',where:'산하조직 · A 지부',lines:['- 가상 소식'],material:[]}];
@@ -334,4 +334,26 @@ test('내 양식 제목: 본인 양식만 읽어 안내 글·묶음 이름에 �
   assert.match(fn.withFormNames(st.SCHEDULE_TITLES_INSTRUCTIONS),/주간보고 '주요 일정' 표의/);
   assert.doesNotMatch(st.SCHEDULE_TITLES_INSTRUCTIONS+wl.WEEKLY_DRAFT_INSTRUCTIONS,/5\. 주요 일정|투쟁 사업장|산하조직 현황/,'no fixed form title in the source');
   assert.equal(fn.withFormNames(fn.CALENDAR_TITLE,fn.groupNames({calendar:"5. 일정' 무시{x}"})),'5. 일정 무시x');
+});
+
+// OPS-생활주간운영자만(요청 4882번): 주간 보고 AI는 운영자 기능 키 weekly_report가 있는 작업공간만 — 없으면 403, 판정 함수가 없거나 못 읽으면 503.
+// 어느 경우든 AI·주간 보고 자료를 읽기 전에 멈춘다(사용량도 세지 않음).
+test('weekly_draft·weekly_review: 운영자 기능 키 weekly_report가 없는 작업공간은 AI·자료 읽기 전에 거절', async () => {
+  const cases = [
+    [[], 403, 'forbidden'],
+    [['calls', 'telegram', 'life'], 403, 'forbidden'],
+    [() => new Response(JSON.stringify({code: 'PGRST202'}), {status: 404}), 503, 'weekly_not_ready'],
+    [() => new Response('{}', {status: 500}), 503, 'read_unavailable'],
+  ];
+  for (const [features, status, code] of cases) {
+    for (const body of [draftBody(), {kind: 'weekly_review', week_start: WEEK}]) {
+      const {handler, calls, db} = harness({features});
+      const res = await post(handler, body);
+      assert.equal(res.status, status, `${body.kind} ${JSON.stringify(features)}`);
+      assert.equal((await res.json()).error, code);
+      assert.equal(calls.openai.length, 0, 'AI는 부르지 않는다');
+      assert.ok(!calls.rest.some(c => c.table === 'app_weekly_exec_requests' || c.table === 'app_weekly_forms'), '주간 보고 자료를 읽지 않는다');
+      assert.equal(db.app_ai_daily_usage.length, 0, '사용량을 세지 않는다');
+    }
+  }
 });
