@@ -16,6 +16,7 @@ import {findFor} from './screen-find.js'; // S70-67 SEARCH-비슷한것찾기: �
 import {buildDiaryList, rowText, dayLabel, diaryPinnedAt, diaryStarredAt, MARK_KEYS, withMark} from './diary-list-model.mjs';
 import {quickAct, freshRead} from './quick-act.js'; // UI-바로반영(이슈 3885)
 import {odPhotos, coverElement, odTakeWarmMonth} from './diary-onedrive.js';
+import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 폭 규칙 한 곳
 import {bindRowSwipe, PICK, EDIT} from './row-swipe.js';
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
 import { chevHtml } from './fold-chevron.mjs';
@@ -88,7 +89,7 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
     if (typeof IntersectionObserver !== 'function') { boxes.slice(0, 20).forEach(fillThumb); return; }
     observer = new IntersectionObserver(entries => {
       for (const entry of entries) if (entry.isIntersecting) { observer.unobserve(entry.target); fillThumb(entry.target); }
-    }, {rootMargin:'200px 0px'});
+    }, nearOptions('200px 0px'));
     boxes.forEach(box => observer.observe(box));
   }
   function odMonthOf(key) {

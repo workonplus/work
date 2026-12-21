@@ -98,7 +98,7 @@ import {
 import { buildContext, CONTEXT_LIMITS, CONTEXT_PEOPLE_FN, CONTEXT_PEOPLE_ROWS } from "./context.ts";
 import {
   FAMILY_INSTRUCTIONS, FAMILY_LIMITS, FAMILY_NAME_ENV, FAMILY_SCHEMA, familyCallBox, familyCallMaterial, familyNameFrom, familyNamed, familySpouseNamed, familyTelegramMaterial, familyUnname, familyDropSelfOnly,
-  type FamilyMessage, type FamilyRecent, parseFamily,
+  familyCallSpeakers, familyFinish, familyTelegramWho, type FamilyMessage, type FamilyRecent, type FamilyWho, parseFamily,
 } from "./family.ts";
 import {
   parseTelegram, rawLines, TELEGRAM_INSTRUCTIONS, TELEGRAM_SCHEMA, telegramMaterial, tgOrgEvidenced, TG_LIMITS, type TgDay, type TgEarlier, type TgMessage, type TgOpenPromise, type TgPromise,
@@ -1157,7 +1157,7 @@ async function familyRecent(db: Db, ws: string, nowMs: number, deps: { log: Log;
 
 // 뽑기 AI 한 번. 하루 상한·한 달 상한을 넘으면 부르지 않는다. 사용량은 telegram 줄(app_feed_days)에 더한다(기존 한 달 6,000원 안에서 함께 셈).
 // 결과 코드만 돌려준다(원문·답 글은 로그에 없음).
-async function familyExtract(db: Db, ws: string, material: string, recent: FamilyRecent[], nowMs: number, deps: FamilyDeps):
+async function familyExtract(db: Db, ws: string, material: string, recent: FamilyRecent[], who: FamilyWho, nowMs: number, deps: FamilyDeps):
   Promise<{ ok: true; notes: ReturnType<typeof parseFamily> & object; model: string } | { ok: false; code: string; status: number }> {
   const today = kstDay(nowMs);
   if (deps.use.day !== today) { deps.use.day = today; deps.use.n = 0; }
@@ -1189,6 +1189,10 @@ async function familyExtract(db: Db, ws: string, material: string, recent: Famil
     const code = result.ok ? (isIncomplete(result.raw) ? "AI_INCOMPLETE" : "AI_INVALID_RESPONSE") : result.code.toUpperCase();
     return { ok: false, code, status: result.ok ? 502 : result.code === "ai_timeout" ? 504 : 503 };
   }
+  // 요청 4917번: 말한 사람은 자료가 가를 수 있을 때만 믿고, 주어는 서버가 붙인다(내가 혼자 한 말은 빼고, 사람 표시를 뺀 같은 줄도 뺀다).
+  const fin = familyFinish(parsed.notes, who, recent);
+  if (fin.self || fin.repeated) deps.log("family_speaker_adjusted", { self: fin.self, repeated: fin.repeated });
+  parsed.notes = fin.notes;
   // 주어 '상대' → 가족 이름(설정이 있을 때만, 150자를 넘으면 그 줄은 '상대' 그대로).
   const name = familyName(deps.env);
   // CALL-배우자이름통일: 주어 '상대'에 더해 '배우자'(아내·와이프·집사람) 꼴도 이름으로(150자 넘으면 그 단계는 건너뜀).
@@ -1225,8 +1229,8 @@ async function runFamilyTg(db: Db, ws: string, input: FamilyTgInput, nowMs: numb
   if (dup.length) return callResult({ duplicate: true });
   if (!input.messages.length) return callResult();
   const recent = await familyRecent(db, ws, nowMs, deps);
-  const messages: FamilyMessage[] = input.messages.map((m) => ({ at: m.at, self: input.self.has(m.sender), text: m.text }));
-  const out = await familyExtract(db, ws, familyTelegramMaterial(input.day, messages, recent), recent, nowMs, deps);
+  const messages: FamilyMessage[] = input.messages.map((m) => ({ at: m.at, self: input.self.has(m.sender), text: m.text, sender: m.sender }));
+  const out = await familyExtract(db, ws, familyTelegramMaterial(input.day, messages, recent), recent, familyTelegramWho(messages), nowMs, deps);
   if (!out.ok) {
     deps.log("family_ai_failed", { stage: out.code, origin: "telegram" });
     throw new Fail(out.status, out.code);
@@ -1272,7 +1276,9 @@ async function runFamilyCall(db: Db, ws: string, input: CallInput, orgs: OrgRow[
     else if (!input.transcript.trim()) deps.log("family_skipped", { stage: "NO_TRANSCRIPT" });
     else {
       const recent = await familyRecent(db, fws, nowMs, deps);
-      const out = await familyExtract(db, fws, familyCallMaterial(box.day, input.transcript, recent), recent, nowMs, deps);
+      // 요청 4917번: 전사 줄 머리를 분석의 화자 이름표로 '나'·'상대'로 바꿔 보낸다. '나'를 못 찾으면 말한 사람 모름(주어 없이 저장).
+      const sp = familyCallSpeakers(input.transcript, input.analysis_md);
+      const out = await familyExtract(db, fws, familyCallMaterial(box.day, sp.text, recent, sp.who), recent, sp.who, nowMs, deps);
       if (!out.ok) deps.log("family_ai_failed", { stage: out.code, origin: "call" });
       else {
         if (out.notes.dropped || out.notes.repeated) deps.log("family_notes_adjusted", { dropped: out.notes.dropped, repeated: out.notes.repeated });

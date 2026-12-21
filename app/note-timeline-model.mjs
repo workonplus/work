@@ -15,11 +15,19 @@ const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 // 틀이 정하는 아이콘 묶음(설계 note-timeline.md 0절). 낱말은 틀 쪽에만 둔다. icon은 note-timeline-icons.mjs 이름(그림 문자 아님).
 export const TIMELINE_TEMPLATES = Object.freeze({
   plant: Object.freeze({on: true, marks: [
-    {key: 'water', icon: 'drop', label: '물'},
-    {key: 'feed', icon: 'sprout', label: '비료'},
+    // 식물 한살이의 큰 변화(요청 4901번, 사용자 결정 2026-12-21: 물·비료는 기록하지 않는다). 새순 → 꽃눈 → 개화 → 열매 → 낙엽(단풍 포함) → 가지치기 → 분갈이(옮겨 심기 포함) → 키 → 문제.
+    {key: 'shoot', icon: 'sprout', label: '새순'},
+    {key: 'bud', icon: 'bud', label: '꽃눈'},
+    {key: 'bloom', icon: 'bloom', label: '개화'},
+    {key: 'fruit', icon: 'fruit', label: '열매'},
+    {key: 'leaf', icon: 'leaf', label: '낙엽'},
+    {key: 'prune', icon: 'prune', label: '가지치기'},
     {key: 'repot', icon: 'pot', label: '분갈이'},
     {key: 'measure', icon: 'ruler', label: '키', unit: 'cm', num: true},
     {key: 'issue', icon: 'warn', label: '문제', warn: true},
+    // 옛 표시: 새 기록에서는 고를 수 없고(hidden), 이미 적은 기록에는 그대로 보인다(저장된 줄은 바꾸지 않는다).
+    {key: 'water', icon: 'drop', label: '물', hidden: true},
+    {key: 'feed', icon: 'sprout', label: '비료', hidden: true},
   ], summary: {start: '심은 때'}}),
 });
 export const timelineTemplate = key => (TIMELINE_TEMPLATES[key] ? structuredClone(TIMELINE_TEMPLATES[key]) : null);
@@ -123,7 +131,7 @@ export function entryBody(input, {today, def = null, photoIds = [], videoIds = [
   if (day < '2000-01-01') throw new Error('날짜를 확인해 주세요.');
   if (today && day > today) throw new Error('오늘 뒤 날짜는 선택할 수 없어요.');
   const marks = [...new Set((input?.marks || []).map(String))];
-  if (marks.length > MARKS_MAX || marks.some(k => !MARK_RE.test(k))) throw new Error(`아이콘은 ${MARKS_MAX}개까지예요.`);
+  if (marks.length > MARKS_MAX || marks.some(k => !MARK_RE.test(k))) throw new Error(`표시는 ${MARKS_MAX}개까지예요.`);
   const numKeys = new Set((def?.marks || []).filter(m => m.num).map(m => m.key)), nums = {};
   for (const [k, v] of Object.entries(input?.nums || {})) {
     if (!marks.includes(k) || !numKeys.has(k)) continue; // 켜지 않은 아이콘 숫자는 버림

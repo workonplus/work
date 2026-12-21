@@ -61,3 +61,28 @@ test('세 벌의 윗옷은 제 종류 줄에: 니트 안에는 셔츠·티셔츠
   const kind = new Map(CLOSET.map(x => [x.id, x.shape]));
   for (let d = 1; d <= 28; d++) for (const l of pick({today: `2026-12-${String(d).padStart(2, '0')}`})) { for (const r of l.rows) assert.equal(r.layer, kind.get(r.note_id)); assert.ok(shownSlots(l.rows).knit.length <= 1); }
 });
+
+test('다시 선택(shuffle): 0은 기존과 같고, 다르면 세 벌이 바뀌며, 맞지 않는 옷은 안 나오고, avoid가 겹침을 줄인다', () => {
+  const base = pick(), same = (a, b) => JSON.stringify(a.map(ids)) === JSON.stringify(b.map(ids));
+  assert.deepEqual(pick({shuffle: 0, avoid: []}), base);
+  let changed = 0; for (let k = 1; k <= 20; k++) { const got = pick({shuffle: k * 7919}); assert.equal(got.length, 3); assert.deepEqual(pick({shuffle: k * 7919}), got); if (!same(got, base)) changed++; }
+  assert.ok(changed >= 15, `바뀐 횟수 ${changed}`);
+  const bad = {겨울: [U(15), U(16), U(17), U(23), U(3)], 여름: [U(11), U(12), U(21), U(22)]};
+  for (let k = 1; k <= 30; k++) {
+    for (const l of pick({shuffle: k * 104729, weather: {tmin: -6, tmax: 3}})) assert.ok(!bad.겨울.some(x => ids(l).includes(x)));
+    for (const l of pick({today: '2026-07-10', shuffle: k * 104729, weather: {tmin: 25, tmax: 33}})) assert.ok(!bad.여름.some(x => ids(l).includes(x)));
+  }
+  const used = (looks, set) => looks.reduce((n, l) => n + ids(l).filter(x => set.has(x)).length, 0); let more = 0, less = 0;
+  for (let k = 1; k <= 20; k++) { const prev = new Set(base.flatMap(ids)), a = used(pick({shuffle: k}), prev), b = used(pick({shuffle: k, avoid: [...prev]}), prev); if (b < a) less++; if (b > a) more++; }
+  assert.ok(less > more, `avoid 효과 ${less} vs ${more}`);
+});
+
+test('다시 선택: 추운 날 shuffle 1~200 모두 반팔·반바지 없음, 더운 날 니트 없음, 맞는 옷이 없는 종류는 감점 방식으로 남음', () => {
+  const cold = [U(15), U(16), U(17), U(23)], knits = [U(11), U(12)];
+  for (let k = 1; k <= 200; k++) {
+    for (const l of pick({shuffle: k, weather: {tmin: -2, tmax: 6}})) assert.ok(!cold.some(x => ids(l).includes(x)), `추움 ${k}`);
+    for (const l of pick({shuffle: k, weather: {tmin: 12, tmax: 16}})) assert.ok(!cold.some(x => ids(l).includes(x)), `쌀쌀 ${k}`);
+    for (const l of pick({today: '2026-07-10', shuffle: k, weather: {tmin: 25, tmax: 33}})) assert.ok(!knits.some(x => ids(l).includes(x)), `더움 ${k}`);
+  }
+  const onlyShorts = CLOSET.filter(x => x.shape !== 'bottom' || x.id === U(23)); assert.ok(pick({clothes: onlyShorts, shuffle: 5, weather: {tmin: -2, tmax: 6}}).length >= 1);
+});

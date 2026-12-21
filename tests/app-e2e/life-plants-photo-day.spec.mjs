@@ -40,16 +40,16 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     expect(errors).toEqual([]);
   });
 
-  test('찍은 날이 다른 사진 여럿: 저장 전에 알리고 날짜별 기록으로, 물·코멘트는 날짜 칸의 날 하나에만', async ({ page }) => {
+  test('찍은 날이 다른 사진 여럿: 저장 전에 알리고 날짜별 기록으로, 표시·코멘트는 날짜 칸의 날 하나에만', async ({ page }) => {
     const { errors, live } = await open(page, width, height), sheet = await record(page);
     await add(sheet, [A, C, B], 3);
     await expect(sheet.locator('[data-lr-day]')).toHaveValue('2026-09-11');
     await expect(sheet.locator('[data-lr-when]')).toHaveText('3일로 나눠 넣어요 · 9. 11. 1장, 8. 5. 1장, 8. 2. 1장');
     const box = await sheet.boundingBox(); expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
-    await sheet.locator('[data-lr-mark="water"]').click(); await sheet.locator('[data-lr-add-text]').click(); await sheet.locator('[data-lr-memo]').fill('새순');
+    await sheet.locator('[data-lr-mark="bloom"]').click(); await sheet.locator('[data-lr-add-text]').click(); await sheet.locator('[data-lr-memo]').fill('새순');
     await save(sheet);
     const made = live(U(203)).filter(r => r.photo_files.length).sort((a, b) => b.day.localeCompare(a.day));
-    expect(made.map(r => [r.day, r.marks, r.memo, r.photo_files.length])).toEqual([['2026-09-11', ['water'], '새순', 1], ['2026-08-05', [], null, 1], ['2026-08-02', [], null, 1]]);
+    expect(made.map(r => [r.day, r.marks, r.memo, r.photo_files.length])).toEqual([['2026-09-11', ['bloom'], '새순', 1], ['2026-08-05', [], null, 1], ['2026-08-02', [], null, 1]]);
     expect(errors).toEqual([]);
   });
 });
@@ -123,12 +123,11 @@ test('기록에 넣기가 실패하면 사진은 남고 [다시 시도]로 다�
   await expect.poll(() => days(live(U(202)))).toEqual([['2026-08-02', 1]]); expect(s.uploads).toBe(1);
 });
 
-test('오늘 물 기록에 사진이 더해졌으면 [빼기]는 물 표시만 빼고 사진은 남김', async ({ page }) => {
+test('옛 물 표시가 있는 날에 사진을 더해도 그 표시는 그대로 남고 [물 줬음]은 없음', async ({ page }) => {
   const notes = plants(), { live } = await open(page, 412, 860, 203, { notes, rows: [...logs(), row(8, U(203), TODAY)] }), sheet = await record(page);
   await add(sheet, NONE, 1); await save(sheet);
   expect(live(U(203)).filter(r => r.day === TODAY).map(r => [r.marks, r.photo_files.length])).toEqual([[['water'], 1]]);
-  await detail(page).locator('[data-lp-water-open]').click(); await page.getByRole('button', { name: '빼기' }).click();
-  await expect.poll(() => live(U(203)).filter(r => r.day === TODAY).map(r => [r.marks, r.photo_files.length])).toEqual([[[], 1]]);
+  await expect(detail(page).locator('[data-lp-water-open]')).toHaveCount(0);
 });
 
 test('PC 끌어 놓기: 여러 장을 놓아도 찍은 날대로 나뉨', async ({ page }) => {

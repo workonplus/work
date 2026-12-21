@@ -202,7 +202,7 @@ test('Google Tasks layout fits supported mobile widths',async({page})=>{
     const section=await page.locator('#gtTaskSection').boundingBox();
     expect(section?.width||0).toBeLessThanOrEqual(width);
     // UI-할일입력: the always-visible input replaces [+ 할 일].
-    await expect(page.locator('#tasksView .home-quick [data-quick-save]')).toBeVisible();
+    await expect(page.locator('#tasksView .home-quick [data-quick-input]')).toBeVisible();
     await expect(page.locator('#gtTaskSection').getByRole('button',{name:'새로고침',exact:true})).toHaveCount(0);
     await expect(page.locator('[data-gt-add]')).toHaveCount(0);
   }
