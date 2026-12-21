@@ -751,7 +751,7 @@ async function pickLink(btn){const target=pickTarget,id=btn.dataset.gtPick,seq=p
 // Mounted the first time the screen is shown, so other screens that load this module do not load the input.
 // With no [+] to return to, focus goes to the count (or the input's [추가]); never the text box, which would open the phone keyboard.
 let quickMount=null;
-function focusFallback(){const count=document.querySelector('#gtTaskSection [data-gt-count]');return count?.getClientRects().length?count:document.querySelector('#tasksView [data-quick-save]')}
+function focusFallback(){const count=document.querySelector('#gtTaskSection [data-gt-count]');return count?.getClientRects().length?count:document.querySelector('#tasksView [data-quick-input]')}
 function mountQuickInput(){
   if(quickMount||!document.querySelector('#tasksView > .home-quick-placeholder'))return quickMount;
   // S71-74 UI-덮어쓰기땜질없애기: 정적 불러오기로 화면이 보이기 전(라우터 처리 안)에 입력칸을 그린다. 전에는 늦은 import라 PC에서

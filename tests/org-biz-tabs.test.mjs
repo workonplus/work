@@ -15,14 +15,12 @@ test('큰 탭 셋: 순서·화면 이름·기본 이름, 메뉴 [조직·사업]
   for (const [view, tab] of [['team', 'team'], ['meetings', 'meetings'], ['projects', 'meetings'], ['reports', 'meetings'], ['weekly', 'weekly'], ['home', null], ['', null]]) assert.equal(tabOfView(view), tab, view);
 });
 
-test('보일 탭은 목록 하나(visibleTabs): 지금은 모두에게 셋, feature가 붙은 탭은 서버 기능 답에 그 키가 있을 때만', () => {
-  for (const features of [null, undefined, [], ['calls']]) assert.deepEqual(visibleTabs(features).map(t => t.id), ['team', 'meetings', 'weekly'], String(features));
+test('보일 탭은 목록 하나(visibleTabs): [주간 보고]는 서버 기능 답에 weekly_report가 있을 때만(답 전은 빼지 않음)', () => {
+  // OPS-생활주간운영자만(요청 4882번): [주간 보고] 탭은 운영자 기능 키 weekly_report.
+  for (const features of [null, undefined, ['weekly_report'], ['calls', 'weekly_report']]) assert.deepEqual(visibleTabs(features).map(t => t.id), ['team', 'meetings', 'weekly'], String(features));
+  for (const features of [[], ['calls'], ['life']]) assert.deepEqual(visibleTabs(features).map(t => t.id), ['team', 'meetings'], String(features));
+  assert.equal(TABS.find(t => t.id === 'weekly').feature, 'weekly_report');
   assert.ok(TABS.every(t => Object.isFrozen(t)) && Object.isFrozen(TABS));
-  // 다음 작업(WEEKLY-운영자전용)이 탭에 feature 키를 붙였을 때의 규칙: 답 전(null)은 빼지 않고, 키가 없으면 목록에서 뺀다(화면 숨김 아님).
-  const withKey = TABS.map(t => (t.id === 'weekly' ? {...t, feature: 'weekly_x'} : t));
-  const pick = features => withKey.filter(tab => !tab.feature || (!Array.isArray(features) || features.includes(tab.feature)));
-  assert.deepEqual(pick(null).map(t => t.id), ['team', 'meetings', 'weekly']);
-  assert.deepEqual(pick([]).map(t => t.id), ['team', 'meetings']);
   // NAV-조직사업하위줄: 기능 키 거르기는 메뉴 뜻(menu-model.mjs subsOf) 한 곳 — PC 왼쪽 메뉴 하위 줄과 같은 규칙.
   assert.match(read('app/org-biz-tabs.mjs'), /const keep = new Set\(subsOf\(ORG_BIZ_MENU_ID, features\)\.map\(s => s\.view\)\);\n  return TABS\.filter\(tab => keep\.has\(tab\.view\)\);/);
   // 그리는 곳은 이 목록만 쓴다(탭을 화면에서 숨기는 길 없음). PC는 그중 켜진 탭의 보기 메뉴 하나만(stripTabs).

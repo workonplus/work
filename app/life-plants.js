@@ -41,6 +41,7 @@ import {iconSvg} from './tree-icons.js';
 import {notify} from './small-notice.js';
 import * as lock from './feature-lock.js';
 import {createPlantAsks} from './life-plant-asks.js';
+import {registerScreenFind, finderOf} from './screen-find.js';
 
 const VIEW = 'plants', EMPTY = '아직 식물이 없어요', EMPTY_HINT = '위 [＋ 새 식물]로 사진부터 넣어요';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -49,7 +50,7 @@ const ico = (name, cls = 'lw-act-ico') => markIconHtml(name, cls);
 const numText = (n, unit = '') => (typeof n === 'number' ? `${n.toLocaleString('ko-KR', {maximumFractionDigits: 10})}${unit}` : '');
 
 export function mountPlants(el, rt = window.KPTURuntime) {
-  const S = {phase: 'idle', folders: [], notes: [], place: null, seen: false, past: false, reason: null, open: null, fresh: [], seq: 0, scope: '', size: new Map(), logs: new Map(), last: new Map(), tl: 'ok', picked: null, boot: false};
+  const S = {phase: 'idle', folders: [], notes: [], place: null, seen: false, past: false, reason: null, open: null, fresh: [], seq: 0, scope: '', size: new Map(), logs: new Map(), last: new Map(), tl: 'ok', picked: null, boot: false, find: ''};
   const previews = new Map(), photos = new Map(); // 식물 id → 방금 고른 사진(이번 접속 미리보기) / 'id:파일:크기' → 이미 만든 사진 요소
   const dirty = new Map();                        // 식물 id → 서버에 아직 안 간 칸 열쇠
   const lines = new Map();                        // 식물 하나의 서버 쓰기 줄(판 확인이 서로 부딪히지 않게 한 번에 하나)
@@ -104,13 +105,20 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     if (S.picked) { notify(`식물 폴더 ${S.picked.total}개 중 ${S.picked.name}를 생활에서 관리해요`, {record: false}); S.picked = null; }
   }
   function reset(scope = '') {
-    S.scope = scope; S.phase = 'idle'; S.folders = []; S.notes = []; S.place = null; S.seen = false; S.past = false; S.reason = null; S.last = new Map(); S.open = null; S.fresh = []; S.size = new Map(); S.logs = new Map(); S.tl = 'ok';
+    S.scope = scope; S.find = ''; S.phase = 'idle'; S.folders = []; S.notes = []; S.place = null; S.seen = false; S.past = false; S.reason = null; S.last = new Map(); S.open = null; S.fresh = []; S.size = new Map(); S.logs = new Map(); S.tl = 'ok';
     pastLayer.sync(false); pick.stop(); for (const url of previews.values()) URL.revokeObjectURL(url);
     previews.clear(); photos.clear(); dirty.clear(); lines.clear(); clearPlantDrafts();
   }
 
   // ---------- 그리기: 목록 ----------
-  function items() {
+  // 맨 위 찾기 칸('식물에서'): 식물 이름·번호·장소·종류로 지금 보는 목록(내 식물·길에서 본·지난 식물)을 거른다. 공용 판정(screen-find.js)·서버 검색 없음.
+  const find = finderOf('plants', () => S.find);
+  const kindText = (n, props) => { const p = plantProp(props, KIND), v = p ? n.props?.[p.id] : ''; return typeof v !== 'string' ? '' : (p.options || []).find(o => o.id === v)?.name || v; };
+  const matchText = n => { const props = propsOf(); return [noteLineTitle(n), numberOf(n, props), placeOf(n, props)?.name, kindText(n, props)]; };
+  const finding = () => !!String(S.find || '').trim();
+  const narrow = rows => { if (!finding()) return rows; const f = find(); return f.empty ? rows : f.rank(rows.filter(n => !hidden(n)), matchText); };
+  function items() { const rows = allItems(); return narrow(rows); }
+  function allItems() {
     const r = root(); if (!r) return [];
     if (S.past) return pastItems().filter(n => !S.reason || pastOf(n, propsOf())?.reason === S.reason);
     const rows = plantItems({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, place: S.seen ? null : S.place, seen: S.seen, past: false});
@@ -167,7 +175,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const chipsAt = list.querySelector('.lw-chips')?.scrollLeft || 0;
     const held = list.contains(document.activeElement) ? document.activeElement.closest('[data-lw-open],[data-lw-kind],[data-lp-group],[data-lp-reason]') : null;
     const back = held?.matches('[data-lp-reason]') ? `[data-lp-reason="${CSS.escape(held.dataset.lpReason)}"]` : held?.matches('[data-lp-group]') ? `[data-lp-group="${held.dataset.lpGroup}"]` : held?.matches('[data-lw-open]') ? `[data-lw-open="${CSS.escape(held.dataset.lwOpen)}"]` : held ? `[data-lw-kind="${CSS.escape(held.dataset.lwKind)}"]` : '';
-    const body = rows.length ? `<div class="lw-grid" role="group" aria-label="식물 ${rows.length}그루">${rows.map(cardHtml).join('')}</div>` : emptyHtml(S.notes.length ? (S.past ? `${PAST} 없음` : S.seen ? '길에서 본 식물 없음' : S.place ? '이 장소의 식물 없음' : '내 식물 없음') : EMPTY, {hint: S.notes.length ? '' : EMPTY_HINT});
+    const body = rows.length ? `<div class="lw-grid" role="group" aria-label="식물 ${rows.length}그루">${rows.map(cardHtml).join('')}</div>` : emptyHtml(S.notes.length ? (finding() ? '찾는 식물이 없어요' : S.past ? `${PAST} 없음` : S.seen ? '길에서 본 식물 없음' : S.place ? '이 장소의 식물 없음' : '내 식물 없음') : EMPTY, {hint: S.notes.length ? '' : EMPTY_HINT});
     list.innerHTML = headHtml(rows) + body;
     const chipBox = list.querySelector('.lw-chips'); if (chipBox) chipBox.scrollLeft = chipsAt;
     for (const slot of list.querySelectorAll('[data-lw-photo]')) fillPhoto(slot, noteOf(slot.dataset.lwPhoto), 'small');
@@ -237,6 +245,9 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     drawLog(note.id);
     if (S.tl === 'missing' || S.logs.has(note.id)) asks.sync(detail, note); // 기록을 그린 뒤에(줄이 밀리지 않게)
   }
+  // 맨 위 칸 = 식물 찾기(요청: 식물 검색이 안 됨 — 화면 안 글자 찾기는 칠하기만 해서 목록이 그대로였다). 목록 보기에서만 쓴다.
+  registerScreenFind('plants', {label: '식물에서 찾기', active: () => here(), value: () => S.find, marks: '#plantsView .lw-card .lw-t',
+    apply: (raw, {again} = {}) => { const next = String(raw ?? ''); if (next === S.find && !again) return; S.find = next; drawList(); }});
   function draw() { drawList(); drawDetail(); }
 
   // ---------- 기록(한 그루 화면 아래) ----------

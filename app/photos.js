@@ -52,6 +52,8 @@ import {appMenuPoint} from './row-menu.js'; // PCM5: ⋯ 없는 폴더 줄의 �
 import {SIZE_BUTTONS, WIDE_QUERY, attachPinch, createGridSizer, isWide, multiTouchActive, onMultiTouch} from './photo-grid-size.js';
 import {filesDeviceKind, PHONE_WIDTH_QUERY} from './files-sources-model.mjs';
 import {zoomOf, stepZoom, canStep, groupMonths, pickReps, yearSampleMonths, stripCount} from './photo-zoom-model.mjs';
+import {featureShown} from './my-features.js';
+import {LIFE_FEATURE} from './menu-model.mjs';
 import {openPhotoStrip, closePhotoStrip, photoStripOpen, photoStripNote, photoStripRefresh, photoStripReload, photoStripDrop, photoStripPaintBar, photoStripWordsChanged, photoStripPlantsChanged} from './photo-strip.js';
 import {UNDO_MS, shareFileName, stripFailText} from './photo-viewer-model.mjs';
 import {photoFile} from './photo-share.js';
@@ -2123,7 +2125,8 @@ function openViewer(index, own = null) {
     editable, edit:item => editOne(item),
     // S49-9 PHOTO-메뉴항목통일: 크게 보기 [공유] 메뉴에도 [일기에 넣기](그 사진 찍은 날 일기). 고르기와 상관없이 그 한 장.
     diary:(item, trigger) => sendItemsTo('diary', [item], trigger),
-    plant:(item, trigger) => toPlant([item], trigger), plants:plantsIn,
+    // OPS-생활주간운영자만(요청 4882번): [식물에 넣기]·'식물' 줄은 생활(운영자 기능 키 life)이 있는 작업공간에만(목록에서 빼기).
+    plant:lifeShown() ? (item, trigger) => toPlant([item], trigger) : null, plants:lifeShown() ? plantsIn : null,
     play:item => playFrom(mediaOrder(item)), badge:item => durationLabel(item.duration_ms),
     isStarred, toggleStar:item => { starsChanged(); return toggleStar(item); },
     // 못 지우는 까닭 글은 고르기 줄·사진 ⋯와 같은 한 곳(photoOffWhy, S53-12).
@@ -2447,6 +2450,8 @@ async function sendItemsTo(where, list, trigger, {fromPick = false, ask = true} 
 // PLANTPICK(요청 4187): [식물에 넣기] — 크게 보기 한 장·고른 여러 장이 같은 판(photo-plant.js, 처음 누를 때 불러옴). 보던 자리는 그대로, 고르기는 다 들어간 뒤에만 푼다.
 // 정보 칸 '식물' 줄: 사진을 넣은 식물 목록을 정보 칸을 처음 열 때 한 번만 읽는다(사진마다 묻지 않음). 부품을 못 부르면 줄이 없다.
 let plantPart = null, plantLoad = null;
+// OPS-생활주간운영자만(요청 4882번): 식물은 생활 화면의 것 — 생활(운영자 기능 키 life)이 없다는 답이면 사진 화면의 식물 줄을 만들지 않는다(모름 = 빼지 않음, 메뉴와 같은 규칙).
+const lifeShown = () => featureShown(LIFE_FEATURE, rt);
 const plantModule = () => (plantLoad ||= import('./photo-plant.js').then(m => { plantPart = m; m.onPlantPhotos(() => photoStripPlantsChanged()); return m; }, error => { plantLoad = null; throw error; }));
 const leaveForPlant = () => { if (photoStripOpen()) closePhotoStrip({restore:false}); };
 async function toPlant(list, trigger, {fromPick = false} = {}) {
@@ -2470,7 +2475,7 @@ function shareButton(trigger) {
   // PHOTO-아래줄정돈: [공유 ▾]는 좁은 화면(폰)도 항상 작은 메뉴(받기·일기에 넣기·다른 앱으로 공유). 동영상만 골랐으면 받기만.
   if (!list.length) { if (pickedItems().length) shareFrom(trigger, {video:true, count:0, download:downloadPicked}, {wide:true}); return; }
   shareFrom(trigger, {count:list.length, getFiles:() => pickedFiles(list), native:canShare() ? sharePicked : null, download:downloadPicked,
-    diary:() => sendItemsTo('diary', list, trigger, {fromPick:true}), plant:() => toPlant(list, trigger, {fromPick:true})}, {wide:true});
+    diary:() => sendItemsTo('diary', list, trigger, {fromPick:true}), plant:lifeShown() ? () => toPlant(list, trigger, {fromPick:true}) : undefined}, {wide:true});
 }
 async function sharePicked() {
   const list = pickedItems().filter(x => !x.video).slice(0, SHARE_MAX);
@@ -4300,7 +4305,7 @@ const gdMenu = createAnchoredMenu({id:'photosGdMenu', className:'od-link-menu', 
 function sendMenuBtns(id) {
   const it = (shownList() || []).find(x => x.id === id);
   if (tab === 'trash' || !it || it.video) return [];
-  return [String(id).startsWith('gd:') ? '' : menuBtn('data-pm-star', PHOTO_ACT_TEXT.star), canShare() || wideShare() ? menuBtn('data-pm-share', PHOTO_ACT_TEXT.share) : '', menuBtn('data-pm-diary', PHOTO_ACT_TEXT.diary), menuBtn('data-pm-plant', PHOTO_ACT_TEXT.plant)];
+  return [String(id).startsWith('gd:') ? '' : menuBtn('data-pm-star', PHOTO_ACT_TEXT.star), canShare() || wideShare() ? menuBtn('data-pm-share', PHOTO_ACT_TEXT.share) : '', menuBtn('data-pm-diary', PHOTO_ACT_TEXT.diary), lifeShown() ? menuBtn('data-pm-plant', PHOTO_ACT_TEXT.plant) : ''];
 }
 const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-menu', label:'사진 메뉴', historyKey:'kptuPhotosPhotoMenu',
   key:t => t.dataset.photosId || '',

@@ -35,6 +35,18 @@ async function boot(page, { customWords = null, features = [], at = origin, now 
 }
 
 // 화면이 그려질 때까지: 그 화면 칸이 보이고, '불러오는 중' 같은 기다림 글이 사라질 때까지.
+// 화면 열기: go()는 아직 받지 않은 화면이면 바로 바뀌지 않고(app/app-router.js, 화면 프로그램을 받은 뒤 이어서 바뀜) 앞 화면이 그대로 남는다.
+// 화면 칸 이름이 없는 화면(자료실·하루 기록 등)은 settle이 볼 칸이 없어, 두 빌드가 서로 다른 화면을 읽을 수 있었다.
+// 화면 프로그램 받기(KPTUViewLoader.load = 라우터가 바꾸기를 기다리는 같은 약속)가 끝난 뒤 그 화면이 현재 화면이 될 때까지 기다린다.
+async function openView(page, view) {
+  await page.evaluate(v => { window.KPTURouter.go(v); }, view);
+  const loaded = await page.evaluate(v => window.KPTUViewLoader?.load?.(v), view);
+  if (loaded && loaded.ok === false) return; // 막힌 화면(운영자 기능 키 없음 등)은 홈으로 돌아간다 — 기다릴 화면이 없다.
+  await page.waitForFunction(v => {
+    const r = window.KPTURouter, p = r.panelOf?.(v);
+    return !p || r.current === v || !p.classList.contains('hidden');
+  }, view);
+}
 async function settle(page, view) {
   // 내 프로필 첫 화면은 장 요약을 다 받은 뒤 한 번에 그린다(app/profile-settings.js renderRoot) — 네트워크가 조용해진 것만으로는 아직 안 그려졌을 수 있어 첫 줄을 기다린다.
   const panel = { home: '#homeView', meetings: '#meetingsView', team: '#teamView', calendar: '#calendarView', note: '#basketView[data-kind="note"]', profile: '#psRoot [data-ps-open="name"]' }[view];
@@ -43,6 +55,12 @@ async function settle(page, view) {
   // 공용 기다림 표시(wait-state.js waitInlineHtml: [data-wait], aria-label '불러오는 중')가 화면에 남아 있으면 아직 그리는 중이다.
   // 네트워크가 조용해진 뒤에도 늦게 끝나는 읽기(예: 하루 기록 달 읽기)가 있어, 두 빌드가 서로 다른 순간을 읽지 않게 이것까지 기다린다.
   await expect(page.locator('[data-wait]:visible')).toHaveCount(0);
+  // 사업 관리 입력 창의 글 편집기(서식 줄)는 화면이 보인 뒤 쉬는 틈에 붙는다(app/record-text-write.js mountRecordDocsLater, 앱의 의도된 순서 —
+  // 시험: org-biz-tabs-speed). 앱이 내는 준비 표시(data-record-doc-ready)가 2칸 모두 켜질 때까지 기다린다(실패 표시도 끝난 것으로 본다).
+  if (view === 'meetings' || view === 'projects') {
+    await expect(page.locator('#meetingModal [data-record-doc]')).toHaveCount(2, { timeout: 15000 });
+    await expect(page.locator('#meetingModal [data-record-doc]:not([data-record-doc-ready]):not([data-record-doc-failed])')).toHaveCount(0, { timeout: 15000 });
+  }
   await page.waitForTimeout(300);
 }
 async function shownTexts(page, scope = 'body') {
@@ -71,12 +89,14 @@ async function noUnionWords(page, where) {
   expect(bad, `${where}: 기록+ 화면에 노조 색 글자`).toEqual([]);
 }
 
+// OPS-생활주간운영자만(요청 4882번): [조직·사업] › [주간 보고] 하위 줄을 보는 시험은 그 키가 있는 계정으로 띄운다.
+const WEEKLY = ['weekly_report'];
 test('girok 빌드: 이름·manifest·아이콘은 WORK ON+, 메뉴 이름은 기본 단어로 뜬다', async ({ page }) => {
   const errors = [], failed = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('response', r => { if (r.url().startsWith(origin) && r.status() >= 400) failed.push(`${r.status()} ${r.url()}`); });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await boot(page);
+  await boot(page, { features: WEEKLY }); // OPS-생활주간운영자만(요청 4882번): [주간 보고] 줄은 weekly_report 키가 있는 계정만
   await expect(page.locator('.topbar .brand span')).toHaveText('WORK ON+');
   await expect(page).toHaveTitle('홈 · WORK ON+');
   // NAV-조직사업합침: 메뉴는 [조직·사업] 하나, 안의 큰 탭은 [조직 관리][사업 관리][주간 보고](모든 사람 같은 이름).
@@ -97,7 +117,7 @@ test('girok 빌드: 이름·manifest·아이콘은 WORK ON+, 메뉴 이름은 �
   const body = await page.locator('body').innerText();
   for (const word of ['노동조합+']) expect(body, word).not.toContain(word);
   for (const view of ['home', 'meetings', 'team', 'calendar']) {
-    await page.evaluate(v => window.KPTURouter.go(v), view);
+    await openView(page, view);
     await settle(page, view);
     await noUnionWords(page, `PC ${view}`);
   }
@@ -114,7 +134,7 @@ test('기록+ 폰 화면: 홈·활동 기록·거래처·부서·직원·노트�
   const shots = [['home', '홈'], ['meetings', '활동 기록'], ['team', '거래처·부서·직원'], ['note', '노트']];
   for (const [view, name] of shots) {
     if (view === 'note') await chooseBasketKind(page, 'note');
-    else await page.evaluate(v => window.KPTURouter.go(v), view);
+    else await openView(page, view);
     await settle(page, view);
     await noUnionWords(page, `폰 ${name}`);
     await page.screenshot({ path: testInfo.outputPath(`girok-phone-${view}.png`) });
@@ -134,7 +154,7 @@ test('girok 빌드 + 고친 이름(지금 화면 이름 15칸): 앱 바탕·메�
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width: 1280, height: 900 });
-  await boot(page, { customWords: OPERATOR });
+  await boot(page, { customWords: OPERATOR, features: WEEKLY });
   await expect(page.locator('.topbar .brand span')).toHaveText('WORK ON+');
   // 앱 바탕(index.html, 빌드가 girok 글자로 바꾼 자리): 메뉴·아래 막대·사업영역 창·자료실 걸러보기.
   await expect(page.locator('#appNav .nav-btn[data-view="team"]')).toHaveText('조직·사업'); // NAV-조직사업합침
@@ -154,7 +174,7 @@ test('girok 빌드 + 고친 이름(지금 화면 이름 15칸): 앱 바탕·메�
   expect(shell.filter(([from]) => from.includes('사업 관리')).every(([from, shown]) => shown === from), '이름 칸 글자는 고친 이름 그대로').toBe(true);
   await expect(page).toHaveTitle('홈 · WORK ON+');
   for (const [view, title] of [['home', '홈'], ['meetings', '사업 관리'], ['team', '조직 관리']]) {
-    await page.evaluate(v => window.KPTURouter.go(v), view);
+    await openView(page, view);
     await settle(page, view);
     await expect(page).toHaveTitle(`${title} · WORK ON+`);
     const bad = (await shownTexts(page)).filter(t => SLOT_DEFAULTS.has(t));
@@ -167,7 +187,7 @@ test('girok 빌드 + 고친 이름(지금 화면 이름 15칸): 앱 바탕·메�
 
 test('girok 빌드 + 고친 이름 없음: 메뉴·화면 이름이 WORK ON+ 기본 단어다', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await boot(page);
+  await boot(page, { features: WEEKLY });
   await expect(page.locator('#appNav .nav-btn[data-view="team"]')).toHaveText('조직·사업'); // NAV-조직사업합침: 메뉴·큰 탭 이름은 모든 사람 같은 글자
   await expect(page.locator('#areaWindowTitle')).toHaveText('프로젝트 관리');
   await page.evaluate(() => window.KPTURouter.go('team'));
@@ -183,7 +203,7 @@ test('girok 빌드 + 고친 이름 없음: 메뉴·화면 이름이 WORK ON+ 기
 // 노동조합+ 낱말 전체가 바탕이고 그 위에 고친 이름 15칸이 얹힌다 → 화면 글자가 nojo 빌드(바뀌기 전 운영)와 한 글자도 다르지 않아야 한다.
 // 같은 흉내 서버·같은 시각으로 두 빌드를 띄워 화면마다 보이는 글자 전부와, JS word() 고정 글자 전부를 견준다.
 const nojoOrigin = process.env.PAGES_BUILD_ORIGIN || 'http://127.0.0.1:8125';
-const MINJIN = { customWords: OPERATOR, features: ['arsenal', 'calls', 'files', 'outside', 'telegram', 'nojo_words'], now: '2026-11-20T01:00:00Z' };
+const MINJIN = { customWords: OPERATOR, features: ['arsenal', 'calls', 'files', 'outside', 'telegram', 'nojo_words', 'life', 'weekly_report'], now: '2026-11-20T01:00:00Z' };
 // #2828 '남은 위험 1·2'의 예(칸 밖 낱말·운영자 기능 안 글자).
 const RISK_SAMPLES = [['조직 선택'], ['선택한 조직'], ['관련 조직'], ['조직 명칭'], ['+ 사업장 추가'], ['쟁의 단계'], ['+ 사업 만들기'], ['담당 조직'], ['투쟁 사업장'],
   ['우리 쪽 주장과 부딪히는 대목', 'brief'], ['조합원을 찾기'], ['사업영역 관리'], ['조직 관리', 'title'], ['담당조직 선택']];
@@ -217,7 +237,7 @@ async function screenTexts(page) {
   seen.shell = (await shownTexts(page)).join('\n');
   seen.title = await page.title();
   for (const view of VIEWS) {
-    await page.evaluate(v => window.KPTURouter.go(v), view);
+    await openView(page, view);
     await settle(page, view);
     seen[view] = [await page.title(), ...(await shownTexts(page))].join('\n');
   }
@@ -264,7 +284,7 @@ test('girok 빌드 + 바탕 없음(기본 사용자) + 고친 이름 없음: 화
   const bad = {};
   // 자료실은 뺀다: 자료 분류 선택 칸(<option> 교섭·투쟁)이 아직 word()를 거치지 않는다 — 바탕 낱말 묶음과 상관없는 앞선 문제(PR 본문 '범위 밖 발견').
   for (const view of VIEWS.filter(v => v !== 'library')) {
-    await page.evaluate(v => window.KPTURouter.go(v), view);
+    await openView(page, view);
     await settle(page, view);
     const found = (await shownTexts(page)).filter(unionOutsideNav);
     if (found.length) bad[view] = found;

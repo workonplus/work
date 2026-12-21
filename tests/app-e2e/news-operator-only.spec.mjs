@@ -21,7 +21,7 @@ for (const width of [412, 1280]) {
     page.on('pageerror', e => errors.push(e.message));
     await openHome(page, { features: [], menuLayout: null });
     // MENU-폰막대(요청 4123번): 메뉴 칸은 모두 폰 하단바([메뉴] 창에 메뉴 줄 없음). NAV-잊지말기홈맨아래: 잊지 말기는 메뉴 칸이 아니다(홈 맨 아래 입구)
-    await expect.poll(async () => (await menuViews(page)).bar).toEqual(['home', 'calendar', 'habits', 'library', 'team']); // MENU125: 읽기·사진 칸 없음(노트 칸은 data-view가 없다). LIFE-L1: [생활] 칸의 data-view = 첫 탭 habits. FILETAB: [파일] 칸의 data-view = 첫 탭 library
+    await expect.poll(async () => (await menuViews(page)).bar).toEqual(['home', 'calendar', 'library', 'team']); // OPS-생활주간운영자만(요청 4882번): 새 계정은 [생활] 칸 없음 // MENU125: 읽기·사진 칸 없음(노트 칸은 data-view가 없다). LIFE-L1: [생활] 칸의 data-view = 첫 탭 habits. FILETAB: [파일] 칸의 data-view = 첫 탭 library
     expect((await menuViews(page)).sheet).toEqual([]);
     // NAV-파일안브리핑: 브리핑 룸은 [파일] 안 // NAV-파일·읽기합침: [읽기] 칸은 기능 없는 계정에서 저장한 글을 연다 // NAV-조직사업합침 // S71-61: HWP 편집은 메뉴가 아님
     const v = await menuViews(page);

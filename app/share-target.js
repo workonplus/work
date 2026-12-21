@@ -15,6 +15,8 @@ import {dueInText} from './when-in-text.mjs'; // 요청 4814: 공유한 글 속 
 import {notify} from './small-notice.js';
 import {isPhotoItem, sharedPhotos, sharedPreview} from './photo-plant-share.mjs';
 import {word} from './brand/brand.mjs';
+import {featureShown} from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): [식물에 넣기]는 생활(운영자 기능 키 life)이 있는 작업공간만
+import {LIFE_FEATURE} from './menu-model.mjs';
 
 let dialog = null, state = null, seq = 0, layer = null;
 const $ = sel => dialog.querySelector(sel);
@@ -142,7 +144,7 @@ export function openShareTarget(share) {
   $('[data-st-dues]').hidden = kind !== 'task';
   $('[data-st-week]').hidden = true;
   if (kind === 'task') paintDues();
-  $('[data-st-plant]').hidden = !items.some(isPhotoItem);
+  $('[data-st-plant]').hidden = !items.some(isPhotoItem) || !featureShown(LIFE_FEATURE);
   const btn = $('[data-st-save]');
   btn.disabled = false;
   btn.removeAttribute('aria-busy');
