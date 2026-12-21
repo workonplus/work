@@ -4,7 +4,7 @@
 import {effectiveProps, ownProps, optionOf, patchTableView, ageText} from './note-props-model.mjs';
 import {lifeFolder} from './life-folders.mjs';
 import {DAY_PROP, MEMO_PROP, PAST_MEMO, REASON, readPast, reasonCounts, reasonNames as pastReasons, reasonProp, shortDay} from './life-past-model.mjs'; // 지난 옷과 같이 쓰는 계산
-import {TIMELINE_TEMPLATES, daysAgo, dayHead} from './note-timeline-model.mjs';
+import {TIMELINE_TEMPLATES, dayHead} from './note-timeline-model.mjs';
 
 export const PLANT_MARKS = Object.freeze(TIMELINE_TEMPLATES.plant.marks);
 export const PLANT_DEF = Object.freeze({on: true, marks: PLANT_MARKS});
@@ -87,15 +87,6 @@ export function ageLine(note, props, today) {
 }
 export const factsOf = (note, props, today) => [placeOf(note, props)?.name, ageLine(note, props, today)].filter(Boolean);
 export const numberOf = (note, props) => { const p = plantProp(props, NUMBER, 'autonum'); const v = p ? note?.props?.[p.id] : ''; return typeof v === 'string' ? v : ''; };
-// 물 준 날 줄: '물 오늘'·'물 3일 전'·기록이 없으면 '물 기록 없음'. day = 마지막으로 물 준 날(YYYY-MM-DD) 또는 null.
-export const waterText = (day, today) => (day ? `물 ${daysAgo(day, today)}` : '물 기록 없음');
-
-// 기록 줄들에서 식물마다 마지막으로 물 준 날: Map(note_id → day).
-export function lastWater(rows) {
-  const out = new Map();
-  for (const r of rows || []) { if (r?.deleted_at || !Array.isArray(r?.marks) || !r.marks.includes('water')) continue; if (!out.has(r.note_id) || r.day > out.get(r.note_id)) out.set(r.note_id, r.day); }
-  return out;
-}
 // 그 노트 기록 중 가장 최근 키(📏). 한 그루 화면 머리 줄에 '키 64cm'로 보인다.
 export function lastMeasure(rows) {
   const live = (rows || []).filter(r => !r?.deleted_at && typeof r?.nums?.measure === 'number').sort((a, b) => (a.day === b.day ? String(b.created_at || '').localeCompare(String(a.created_at || '')) : b.day.localeCompare(a.day)));

@@ -144,12 +144,12 @@ test('영상을 받지 못하면 까닭과 Drive에서 열기, 다시 누르면 
   await nv.locator('.nv-play').click(); await expect(nv.locator('video')).toHaveCount(1); await expect(nv.locator('.nv-say')).toHaveText(''); expect(await shown(page)).toEqual(['영상:흔들림']);
 });
 
-test('영상도 찍은 날 기록으로 나뉘고, 물 [빼기]는 영상이 든 기록을 지우지 않음', async ({ page }) => {
-  const { live, mine } = await open(page, 412, 860, { rows: [...logs(), row(8, U(203), TODAY)] }), sheet = await record(page);
+test('영상도 찍은 날 기록으로 나뉘고, 옛 물 표시가 있는 날에는 그 표시가 그대로 남음', async ({ page }) => {
+  const { live } = await open(page, 412, 860, { rows: [...logs(), row(8, U(203), TODAY)] }), sheet = await record(page);
   await videos(sheet, [clip('20260802_101500.webm'), clip('20261006_090000.webm')], 2);
   await expect(sheet.locator('[data-lr-when]')).toHaveText('2일로 나눠 넣어요 · 10. 6. 1개, 8. 2. 1개'); await save(sheet);
   expect(live(U(203)).filter(r => r.pieces).map(r => [r.day, r.marks, r.pieces.length]).sort()).toEqual([['2026-08-02', [], 1], [TODAY, ['water'], 1]]);
-  await detail(page).locator('[data-lp-water-open]').click(); await page.getByRole('button', { name: '빼기' }).click(); await expect.poll(() => mine().map(r => [r.marks, r.pieces?.length])).toEqual([[[], 1]]);
+  await expect(detail(page).locator('[data-lp-water-open]')).toHaveCount(0);
 });
 
 test('서버에 조각 칸이 아직 없으면 옛 방식: 글과 사진은 저장되고 [＋ 영상]은 없음', async ({ page }) => {
