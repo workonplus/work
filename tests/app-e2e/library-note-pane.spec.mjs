@@ -127,6 +127,9 @@ for(const width of [1280,412]){
     await win.locator('.ed-window-body .ProseMirror').click();await page.keyboard.type(' 덧붙임');
     await win.locator('[data-edw-save]').click();
     await expect.poll(()=>s.notes.find(n=>n.id===N1).title).toBe('가상 노트 고침');
+    // 서버가 받은 것만으로는 앱이 저장 답을 받았다는 뜻이 아니다 — 창의 '저장했어요' 표시(답 도착)를 기다린 뒤 닫는다.
+    // 답이 오기 전에 닫는 경우는 아래 '저장 답이 늦을 때 창을 먼저 닫아도…' 시험이 따로 지킨다.
+    await expect(win.getByText('저장했어요')).toBeVisible();
     await win.locator('.ed-window-close').click();await expect(win).toHaveCount(0);
     await expect(read(page)).toBeVisible();
     await expect(read(page).locator('.lu-nr-title')).toHaveText('가상 노트 고침');
