@@ -133,7 +133,7 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
     frame.className = 'html-frame-view';
     frame.style.height = was ? Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(was * ratio))) + 'px' : '360px';
     // 같은 칸막이가 '스스로' 내는 load는 두 번이다: ① 안쪽 문서(host) 자체 ② 넘겨받은 HTML을 document.write로 쓴 뒤.
-    // 시간 맞춤에 따라 ②가 ①에 합쳐지거나 따로 나므로(예전엔 둘째 load를 '이동'으로 오판해 칸막이를 지웠다, #4934) load '횟수'로는 이동을 가릴 수 없다.
+    // 시간 맞춤에 따라 ②가 ①에 합쳐지거나 따로 나므로(예전엔 둘째 load를 '이동'으로 오판해 칸막이를 지웠다, 이슈 4934번) load '횟수'로는 이동을 가릴 수 없다.
     // 그래서 짝을 센다: 안쪽 문서(host)가 자기 load 끝에 보내는 준비 신호(ready) 1번 + 써 넣은 문서가 자기 load 끝에 보내는 신호(loaded) 1번 = 스스로 낸 load 2번.
     // 보낸 창이 이 iframe일 때만 센다. load는 났는데 짝이 되는 신호가 끝내 없으면(곧바로 이동·새로고침 등 다른 문서의 load) 이동으로 보고 닫는다.
     // 신호가 load보다 조금 늦게 와도 되게 확인은 GRACE_MS 뒤에 한다. 신호를 더 보내거나(준비 두 번째) load가 세 번째면 바로 닫는다.
