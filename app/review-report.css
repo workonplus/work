@@ -40,9 +40,12 @@
 #reviewView .rr-lane-head span{ flex:none; color:var(--kptu-muted); text-align:right; }
 #reviewView .rr-track{ position:relative; height:48px; }
 #reviewView .rr-track::before{ content:""; position:absolute; left:0; right:0; top:17px; height:2px; background:var(--kptu-border); }
-#reviewView .rr-hi,#reviewView .rr-now{ position:absolute; top:0; bottom:0; }
+#reviewView .rr-hi{ position:absolute; top:0; bottom:0; }
 #reviewView .rr-hi{ width:2.5%; min-width:14px; transform:translateX(-50%); background:var(--rr-go-soft); }
-#reviewView .rr-now{ bottom:20px; border-left:1.5px dashed var(--kptu-muted); }
+/* 오늘: 그림 전체를 잇는 연한 점선 하나, 맨 위에 '오늘' 글자 하나. 세로 자리는 글자 한 줄만큼 띄운다. */
+#reviewView .rr-lane-box{ position:relative; padding-top:1.4em; }
+#reviewView .rr-now{ position:absolute; top:0; bottom:0; border-left:1px dashed color-mix(in srgb,var(--kptu-muted) 45%,transparent); pointer-events:none; }
+#reviewView .rr-now b{ position:absolute; top:0; left:0; transform:translateX(-50%); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); line-height:1.2; color:var(--kptu-muted); white-space:nowrap; }
 #reviewView .rr-m{ position:absolute; top:18px; transform:translate(-50%,-50%); box-sizing:border-box; }
 #reviewView .rr-d{ position:absolute; top:28px; transform:translateX(-50%); font-style:normal; font-size:var(--ds-text-meta); line-height:18px; color:var(--kptu-muted); white-space:nowrap; }
 #reviewView .rr-ok{ width:15px; height:15px; border-radius:50%; background:var(--rr-go); }
@@ -52,11 +55,6 @@
 #reviewView .rr-m.rr-plan{ border:2px dashed var(--rr-vote); background:var(--kptu-surface); }
 #reviewView .rr-key .rr-m{ position:static; flex:none; transform:none; }
 #reviewView .rr-key .rr-done{ transform:rotate(45deg); }
-#reviewView .rr-votes{ display:grid; gap:12px; margin-top:16px; }
-#reviewView .rr-vote:not(.rr-m){ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 8px; font-size:var(--ds-text-head); }
-#reviewView .rr-vote:not(.rr-m) > div{ grid-column:1 / -1; height:14px; overflow:hidden; border-radius:3px; background:var(--rr-shade); }
-#reviewView .rr-vote:not(.rr-m) i{ display:block; height:100%; border-radius:3px; background:var(--rr-go); }
-#reviewView .rr-vote b{ font-variant-numeric:tabular-nums; }
 /* 사진 달력 */
 #reviewView .rr-cal{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; margin-top:16px; }
 #reviewView .rr-cal > i{ text-align:center; font-style:normal; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
@@ -113,7 +111,6 @@
   #reviewView .rr-week:not(.no-ph){ grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:28px; align-items:center; }
   #reviewView .rr-week:not(.no-ph):nth-child(odd) .rr-pics{ order:2; }
   #reviewView .rr .rr-pics .rr-ph{ max-height:460px; }
-  #reviewView .rr-votes{ grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px; }
   #reviewView .rr-cal{ gap:6px; }
   #reviewView .rr-say{ min-height:78px; }
   #reviewView .rr .rr-day{ aspect-ratio:1.12; padding:8px 10px; }

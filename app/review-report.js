@@ -50,14 +50,15 @@ function lanesHtml(r, period) {
   const l = r.lanes; if (!l) return '';
   const month = Number(period.from.slice(5, 7)), kinds = new Set(l.lanes.flatMap(x => x.marks.map(m => (m.plan ? 'plan' : m.kind))));
   const key = [['ok', '합의'], ['no', '결렬'], ['vote', '투표'], ['plan', '예정'], ['done', '체결·종료']].filter(([k]) => kinds.has(k)).map(([k, t]) => `<span><i class="rr-m rr-${k === 'plan' ? 'vote rr-plan' : k}"></i>${t}</span>`).join('');
-  const day = laneNow(l, r.today), now = day ? `<u class="rr-now" style="left:${xOf(day, l).toFixed(2)}%"></u>` : '';
-  const hi = l.together ? `<u class="rr-hi" style="left:${xOf(l.together.day, l).toFixed(2)}%"></u>` : '';
-  const rows = l.lanes.map(x => `<li class="rr-lane"><div class="rr-lane-head"><b>${esc(x.name)}</b><span>${esc(x.status)}</span></div><div class="rr-track">${hi}${now}${x.marks.map((m, i, all) => {
+  // 오늘 = 그림 전체를 잇는 연한 세로 점선 하나와 맨 위 '오늘' 글자 하나. 함께 합의한 날 = 그날 합의 표시가 있는 줄에만(요청 4878: 표시 없는 줄의 빈 띠·끊긴 점선 조각).
+  const day = laneNow(l, r.today), now = day ? `<u class="rr-now" style="left:${xOf(day, l).toFixed(2)}%"><b>오늘</b></u>` : '', t = l.together;
+  const hi = x => (t && x.marks.some(m => m.kind === 'ok' && !m.plan && m.from <= t.day && m.to >= t.day) ? `<u class="rr-hi" style="left:${xOf(t.day, l).toFixed(2)}%"></u>` : '');
+  const rate = new Map(l.votes.map(v => [v.name, v.rate])); // 찬성률은 그 줄 오른쪽 글자에(같은 조직을 아래에 한 번 더 쓰지 않는다)
+  const rows = l.lanes.map(x => `<li class="rr-lane"><div class="rr-lane-head"><b>${esc(x.name)}</b><span>${esc(x.status)}${rate.has(x.name) ? ` · 찬성 ${esc(rate.get(x.name))}%` : ''}</span></div><div class="rr-track">${hi(x)}${x.marks.map((m, i, all) => {
     const b = markBox(m, l), push = (x.shift ||= markShift(all))[i], at = left => `left:${push ? `calc(${left.toFixed(2)}% + ${push}px)` : `${left.toFixed(2)}%`}`, wide = m.kind === 'vote' || m.to > m.from, say = `${markLabel(m, month)} ${MARK_NAME[m.kind]}${m.plan ? ' 예정' : ''}`;
     return `<i class="rr-m rr-${m.kind}${m.plan ? ' rr-plan' : ''}" role="img" aria-label="${esc(say)}" title="${esc(say)}" style="${at(b.left)}${wide ? `;width:${b.width.toFixed(2)}%` : ''}"></i>${all.slice(0, i).some(o => o.from === m.from && o.to === m.to) ? '' : `<i class="rr-d" aria-hidden="true" style="${all.some((o, k) => k !== i && o.from === m.from && o.to === m.to) ? `left:${Math.min(97, Math.max(3, b.left)).toFixed(2)}%` : at(Math.min(97, Math.max(3, b.left)))}">${esc(markLabel(m, month))}</i>`}`; // 같은 날 둘이면 날짜는 한 번
   }).join('')}</div></li>`).join('');
-  const votes = l.votes.length ? `<div class="rr-votes">${l.votes.map(v => `<div class="rr-vote"><span>${esc(v.name)} 찬성률</span><b>${esc(v.rate)}%</b><div><i style="width:${Number(v.rate)}%"></i></div></div>`).join('')}</div>` : '';
-  return `<section data-rr-lanes><h2>${esc(l.headline)}</h2><p class="rr-why">${esc(lanesNote(l, r.today))}</p><div class="rr-lanes"><div class="rr-key">${key}</div><ul>${rows}</ul></div>${votes}</section>`;
+  return `<section data-rr-lanes><h2>${esc(l.headline)}</h2><p class="rr-why">${esc(lanesNote(l, r.today, period))}</p><div class="rr-lanes"><div class="rr-key">${key}</div><div class="rr-lane-box">${now}<ul>${rows}</ul></div></div></section>`;
 }
 function sayHtml(r, day) {
   if (!day) return '';

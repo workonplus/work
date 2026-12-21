@@ -7,6 +7,9 @@ export const DAY_MS = 86400000;
 export const LANE_LEAD = 9; // 진행 그림은 그 달 1일보다 아흐레 앞부터(달 첫머리에 이어진 일의 앞부분이 보이게)
 // 진행 그림에만 쓰는 읽기 범위: 기간 두 주 앞(그때 적은 '21~23일 투표' 같은 예정과 먼저 있던 합의를 알기 위해)부터, 끝난 뒤 이레(바로 뒤에 시작하는 예정)까지.
 export const LANE_BACK = 14, AHEAD_DAYS = 7, AHEAD_MAX = 14; // AHEAD_MAX = 그 예정이 길어도 그림을 늘리는 끝
+// 진행 그림 기록을 읽기 시작하는 날: 주든 달이든 그 기간이 시작하는 달 1일의 두 주 앞(요청 4878: 주는 두 주 앞만 읽어, 달 초에 적은 '25~27일 투표'를 못 보고
+// 나중에 적은 '27일'만 보던 것 — 같은 일이 주와 달에서 다른 날짜로 그려졌다).
+export const laneReadFrom = (from: string) => plusDays(`${from.slice(0, 8)}01`, -LANE_BACK);
 export const ms = (d: string) => Date.parse(`${d}T00:00:00Z`);
 export const isRealDay = (v: unknown): v is string => typeof v === "string" && DAY.test(v) && Number.isFinite(ms(v)) && new Date(ms(v)).toISOString().slice(0, 10) === v;
 export const plusDays = (d: string, n: number) => new Date(ms(d) + n * DAY_MS).toISOString().slice(0, 10);

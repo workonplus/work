@@ -1,11 +1,12 @@
 import {waitInlineHtml} from './wait-state.js';
+import {createEditBack} from './edit-back.js';
 import {holdToast as kptuHoldToast,askConfirm} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {basketOcrFor} from './basket-ocr-runtime.js';
 import {seoulInputValue, seoulDateKey, formatSeoulTime} from './meeting-time.js';
 import {whenInText} from './when-in-text.mjs'; // 요청 4814: 글 속 날짜로 일정 창을 연다
 import {effectiveOcrText} from './basket-ocr-text.mjs';
-import { readBasket, readNoteDocs, updateNote, saveUpdateDoc, readBasketNote, noteState, visibleNotes, filedProjects, filedOrganizations, moveToNote, suggestNoteTitle, noteClassified, canKeepInJournal } from './basket-data.js';
+import { readBasket, readNoteList, updateNote, saveUpdateDoc, readBasketNote, noteState, visibleNotes, filedProjects, filedOrganizations, moveToNote, suggestNoteTitle, noteClassified, canKeepInJournal } from './basket-data.js';
 import { noteJournalAt, setNoteJournal } from './update-journal.js';
 import { noteRequests, requestTagsHtml } from './update-requests.js';
 // basket-notes.js(노트 쪽)는 정적 import하지 않는다 — 아래 loadNotes(STAB113c)
@@ -62,6 +63,19 @@ let sentRows = null, staleRead = false;
 let bigWriter=null, bigPicker=null, bigOpening=false;
 let currentScope = scope(), retainedForTraversal = false;
 // BUG-뒤로가기: an opened memo is one router layer, so Back returns to the list at the same scroll.
+// 요청 4861번: 수정 화면은 읽던 글 위의 한 겹이다(edit-back.js) — 뒤로가기·‹·Esc·[취소]·[저장] = 읽던 그 글, 한 번 더 = 목록. 겹은 paintMode가 수정 여부에 맞춰 쌓고 돌려준다.
+let layerHold = false; // 글을 막 열 때는 글의 겹이 먼저 쌓인 뒤에 수정 겹을 쌓는다
+const editBack = createEditBack({
+  name: 'basket-noteedit',
+  close: ({ask} = {}) => {
+    if (busy) return false;
+    const text = dirty() ? '수정하던 내용을 저장하지 않고 읽기 화면으로 돌아갈까요?' : manualDraft() ? '작성 중인 연결·할 일 입력을 삭제하고 읽기 화면으로 돌아갈까요?' : '';
+    if (text && !ask?.(text)) return false;
+    if (selected && editing) { manual.reset(); void finishEdit({force:true}); }
+    return true;
+  },
+  reopen: () => { if (selected && !editing) startEdit(); },
+});
 let noteLayer = null, listScroll = 0, layerNoteId = ''; // layerNoteId: 그 겹이 지금 보이는 업데이트(폴드 펼침에서 줄을 바꾸면 따라 바뀐다)
 const initialUrl = new URL(location.href);
 // A source-note link from the task view hands its note over in-app; a full load reads ?note=.
@@ -409,7 +423,7 @@ let notesPart=null,notesLoading=null;
 let earlyNotes=null;
 const takeEarlyNotes=()=>{const early=earlyNotes;earlyNotes=null;return early&&early.scope===scope()?early.docs:null};
 function loadNotes({read=false}={}){
-  if(read&&!notesPart&&!earlyNotes){const docs=readNoteDocs(rt);docs.catch(()=>{});earlyNotes={scope:scope(),docs};}
+  if(read&&!notesPart&&!earlyNotes){const docs=readNoteList(rt);docs.catch(()=>{});earlyNotes={scope:scope(),docs};}
   notesLoading||=import('./basket-notes.js').then(({mountNotes})=>notesPart||=mountNotes(noteHost,{esc,rt,takeFirstRead:takeEarlyNotes,onOpenChange:()=>paintListChrome(),onMovedToBasket:()=>void refresh()}))
     .catch(err=>{notesLoading=null;throw err;});
   return notesLoading;
@@ -763,6 +777,7 @@ function closeDetail({focus = true, force = false, cleanAddress = true, fromBack
   bigWriter?.close({silent:true}); closePhoto({restore:false});
   const wasSplit = isSplit();
   const id = selected?.id; if(id&&cleanAddress)clearNoteAddress(); ++epoch; selected = null;sendMemoWhere(null);editing=false;setNoteMenu(false);manual.reset();ocrViewScope=null; upload=createUploadBatch();pickerFiles=null;sentRows?.destroy();sentRows=null; detail.replaceChildren(); detail.hidden = true; list.hidden = false;
+  void editBack.off({scroll:false});
   root.classList.remove('basket-split'); unfollowDetail(); paintListChrome();
   if (wasSplit && !keepLayer) renderList(); // 고른 줄 표시를 지운다(목록이 다시 화면 폭 전체)
   if (!keepLayer) { const layer = noteLayer; noteLayer = null; if (!fromBack) layer?.close(); }
@@ -923,6 +938,7 @@ function paintReadText() {
 }
 function paintMode() {
   if (!selected) return;
+  if (editing && !layerHold) editBack.on();
   paintReadText();
   // The link panel and the task form bring their own buttons; the read actions return when they close.
   detail.querySelector('[data-basket-read]').hidden = editing; detail.querySelector('[data-basket-read-actions]').hidden = editing || manual.isOpen();
@@ -935,6 +951,7 @@ function paintMode() {
   // ⑥: "미분류 · 날짜" sits under the files of an update with only attachments, else under the text.
   const meta = detail.querySelector('.basket-note-meta');
   if (filesOnly(selected) && !editing) detail.querySelector('[data-basket-attachments]').after(meta); else detail.querySelector('[data-basket-read]').append(meta);
+  if (!editing) void editBack.off(); // 요청 4861번: 수정 화면 = 읽던 글 위의 한 겹(쌓기는 이 함수 맨 앞 — 읽던 자리를 화면이 바뀌기 전에 기억한다)
 }
 // UI-돌아가기머리줄: the head's back is "‹ 정리함" from the list, "‹ (name)" when opened from another screen (basketBackHtml).
 const BASKET_BACK = '<button type="button" class="basket-back" data-basket-close aria-label="잊지 말기 목록으로"><span aria-hidden="true">‹</span> 잊지 말기</button>';
@@ -943,7 +960,7 @@ function openDetail(id, {edit = false} = {}) {
   if (!selected) listScroll = window.scrollY;
   selected = notes.find(n => n.id === id); if (!selected) return;
   // Keep the opened note attached to this list snapshot until an explicit reload.
-  ++epoch;ocrViewScope=captureOcrScope();editing=edit;rawView=false;
+  ++epoch;ocrViewScope=captureOcrScope();editing=edit;rawView=false; layerHold=true;
   for(const file of selected.attachments||[]){const view=ocrViews.get(ocrKey(file.drive_file_id));if(view){delete view.checkedAttempt;delete view.stamp;}}
   upload=createUploadBatch(selected.id,selected.attachments||[]);
   // FOLD-넓은화면 ④: 폴드 펼침이면 목록을 그대로 두고 오른쪽 칸에 연다(그 밖의 폭은 지금처럼 목록 자리를 대신).
@@ -965,6 +982,8 @@ function openDetail(id, {edit = false} = {}) {
   // A note address (?note=) opens the note once; the list entry under it stays the plain list.
   // Opened from a project's or organization's record, the note has no entry of its own: one back returns to that project.
   if (!noteLayer) { clearNoteAddress(); if (!basketNoteOrigin(selected.id, rt)) openNoteLayer(); }
+  // 수정 중 새로고침하면 글은 읽기로 열린다 — 기록에 남은 수정 칸을 이어받아 바로 돌려준다(뒤로가기 한 번이 헛돌지 않게).
+  layerHold = false; if (editing) editBack.on(); else editBack.adopt();
   // NAV-새로고침제자리: the open update is written on its own entry (?note=), so a reload reopens it; closing drops it (clearNoteAddress).
   if (noteLayer) { layerNoteId = selected.id; window.KPTURouter.setPlace?.('basket', {note:selected.id}); }
   paintCloseButton();
@@ -1254,7 +1273,7 @@ root.addEventListener('click', e => {
   else if(b.hasAttribute('data-basket-ocr-reconcile'))void runOcr('reconcile',b.dataset.basketOcrReconcile,b);
   else if(b.hasAttribute('data-basket-ocr-cleanup'))void runOcr('cleanup',b.dataset.basketOcrCleanup);
   else if (b.hasAttribute('data-basket-row')) void openRow(b.dataset.basketRow, b);
-  else if (b.hasAttribute('data-basket-close')) void askCloseDetail(b);
+  else if (b.hasAttribute('data-basket-close')) void (editing && !isSplit() ? finishEdit({anchor:b}) : askCloseDetail(b));
   else if (b.hasAttribute('data-basket-edit')) startEdit();
   else if (b.hasAttribute('data-basket-to-note')) void saveToNote();
   else if (b.hasAttribute('data-basket-to-diary')) void toDiary(selected?.id, detail.querySelector('[data-basket-note-more]'));
@@ -1364,7 +1383,7 @@ root.addEventListener('click', e => {
   requestLibraryDocument(a.dataset.basketLibraryOpen, rt); window.KPTURouter.go('library', {source:'delegated'});
 });
 window.addEventListener('storage',()=>guardOcrPrivacy());
-root.addEventListener('keydown', e => { if (noteHost.contains(e.target)) return; guardOcrPrivacy(); if (e.key === 'Escape' && selected && !busy) { e.preventDefault(); if (noteMenu() && !noteMenu().hidden) setNoteMenu(false, {focus:true}); else if (manual.isOpen()) void manual.cancel({anchor:e.target instanceof Element ? e.target : null}); else void askCloseDetail(e.target instanceof Element ? e.target : null); } });
+root.addEventListener('keydown', e => { if (noteHost.contains(e.target)) return; guardOcrPrivacy(); if (e.key === 'Escape' && selected && !busy) { e.preventDefault(); if (noteMenu() && !noteMenu().hidden) setNoteMenu(false, {focus:true}); else if (manual.isOpen()) void manual.cancel({anchor:e.target instanceof Element ? e.target : null}); else if (editing) void finishEdit({anchor:e.target instanceof Element ? e.target : null}); else void askCloseDetail(e.target instanceof Element ? e.target : null); } });
 window.addEventListener('kptu:before-reload', e => {
   // 뒤에서 올리는 중(업데이트·노트 첨부 줄)에도 예전 잠금 때처럼 막는다: 새로 고치면 줄에 선 파일이 알림 없이 사라진다(줄은 메모리뿐).
   if (busy||noteDocs.isBusy()||attachQueue.any()||noteDocs.isUploading()) e.preventDefault();

@@ -14,6 +14,7 @@
 //   키가 없거나 답을 모르면 News 쪽 길은 부르지 않는다(연결된 줄도 이 화면 보기로 열고, 삭제는 읽을 거리 지우기).
 // - S68-33 READ-글자크기(명진 11/23 02:30 "+ - 버튼 텍스트 크기"): 글 보기 머리 단추줄 끝 [−][+] — 공용 text-size.js(News 글 상세와 같은 다섯 단계·서버 값 news_font).
 import {DEFAULT_FILTER, keepFilter, filterEntries, filterOptions, entriesOf, linkOf, emptyText, lineOf, stateLine, canRetry, requestLine, paragraphs, sourceOf, readingUrl, isId, refetchBatches, stopsAuto, readingNote, isNoteRow, noteText} from './reading-model.mjs';
+import {createEditBack} from './edit-back.js';
 import {CHANGED, listItems, getItem, addItem, setRead, setArea, setTitle, linkedTitleFixes, saveLinkedTitles, fetchBody, fetching, folderColumn, noteColumn, addNoteItem, removeItem, trashNote, readFolders, createFolder, renameFolder, deleteFolder, moveFolder, moveItems} from './reading-data.js';
 import {OUTSIDE, OUTSIDE_NAME, ALL, NAME_MAX, FOLDER_DEPTH_LIMIT, keepFolder, folderOfRow, inFolder, folderTreeRows, sortFolders, nextSort, folderName, nameTaken, parentOf, childrenOf, moveBlocked, canMakeIn} from './reading-folders-model.mjs';
 import {folderRowItems} from './folder-row-menu.mjs'; // V91-MU1 ③ 폴더 줄 ⋯ 한 표
@@ -130,6 +131,12 @@ const newsLinkOf = id => (state.newsOn ? linkOf(rowOf(id)) : null);
 // null: News에서 온 사회운동 글(키가 있을 때) — 제목은 수집한 그대로이고 News 글 보기에도 제목 수정이 없다.
 const editKind = id => { if (isNoteRow(rowOf(id))) return 'note'; const l = newsLinkOf(id); return !l ? 'own' : l.type === 'news' ? 'news' : null; };
 let layer = null;
+// 요청 4861번: [수정] 칸(제목·매체)은 읽던 글 위의 한 겹이다(edit-back.js) — 뒤로가기·[취소]·[저장] = 읽던 그 글, 한 번 더 = 목록.
+const editBack = createEditBack({
+  name: 'reading-edit',
+  close: () => { if (state.editBusy) return false; state.editing = null; state.editNote = ''; void editBack.off(); drawDetail(); return true; },
+  reopen: () => { if (state.open && !state.editing) void startEdit(state.open); },
+});
 
 async function load() {
   if (state.scope !== scopeNow()) { state.scope = scopeNow(); state.rows = []; state.loaded = false; state.open = null; state.body = null; state.bodyFor = null; state.lines.clear(); state.newsOn = false; state.folders = []; state.foldersReady = false; state.folderOpen.clear(); autoTried.clear(); titleHold.clear(); }
@@ -583,6 +590,7 @@ let detailBox = null;
 let headReveal = null; // V91-RD1
 function closeDetail({fromBack = false} = {}) {
   state.open = null; state.reveal = null; state.body = null; state.bodyFor = null; state.editing = null; state.editNote = ''; state.editBusy = false;
+  void editBack.off({scroll: false});
   if (!fromBack && layer) { const l = layer; layer = null; void l.close(); }
   layer = null;
   draw();
@@ -593,9 +601,10 @@ function openLayer(id) {
 }
 async function openItem(id, {highlight = null, auto = false} = {}) {
   if (!isId(id)) return;
-  if (state.editing !== id) { state.editing = null; state.editNote = ''; state.editBusy = false; }
+  if (state.editing !== id) { state.editing = null; state.editNote = ''; state.editBusy = false; void editBack.off({scroll: false}); }
   state.open = id; state.body = null; state.bodyFor = null; state.reveal = highlight; state.revealing = false; // HL-밑줄위치로: 본문·밑줄이 그려진 뒤 drawDetail 끝에서 한 번 옮긴다(여기서 미리 부르지 않는다)
   openLayer(id);
+  if (!state.editing) editBack.adopt(); // 수정 중 새로고침: 기록에 남은 수정 칸을 이어받아 돌려준다(뒤로가기가 헛돌지 않게)
   draw();
   if (!auto) void markOpened(id);
   try {
@@ -861,7 +870,7 @@ async function startEdit(id) {
   state.editNote = ''; state.editBusy = false;
   if (state.open !== id) await openItem(id);
   if (state.open !== id) return;
-  state.editing = id;
+  state.editing = id; editBack.on();
   drawDetail();
 }
 async function saveEdit(form) {
@@ -872,7 +881,7 @@ async function saveEdit(form) {
   titleHold.delete(id); // 사람이 고친 제목이 주인 — 맞춤 지킴 해제
   try { Object.assign(row, await setTitle(id, title, site)); }
   catch { state.editBusy = false; state.editNote = '저장하지 못했어요 · 잠시 뒤 다시'; drawDetail(); return; }
-  state.editBusy = false; state.editing = null;
+  state.editBusy = false; state.editing = null; void editBack.off();
   notify('저장했어요', {record: false});
   draw();
 }
@@ -1095,7 +1104,7 @@ function bind() {
     if (f) { const row = rowOf(f.dataset.rdFetch); if (row) void startFetch(row); return; }
     const re = t.closest?.('[data-rd-reopen]');
     if (re) { void openItem(re.dataset.rdReopen); return; }
-    if (t.closest?.('[data-rd-edit-cancel]')) { if (!state.editBusy) { state.editing = null; state.editNote = ''; drawDetail(); } return; }
+    if (t.closest?.('[data-rd-edit-cancel]')) { if (!state.editBusy) { state.editing = null; state.editNote = ''; void editBack.off(); drawDetail(); } return; }
     const open = t.closest?.('[data-rd-open]');
     if (open && !t.closest('a,button,input')) {
       const id = open.dataset.rdOpen, link = newsLinkOf(id);
@@ -1120,6 +1129,7 @@ function bind() {
   ftBindTreeArrows(); // 폴더 나무 → ← ↑ ↓(공용, 문서에 한 번만 붙음)
   detailBox = v.querySelector('[data-rd-detail]');
   bindMarks(detailBox);
+  editBack.adopt(); // 수정 중 새로고침: 기록에 남은 수정 칸은 글이 다시 열리지 않으므로 화면을 처음 만들 때 이어받아 돌려준다(뒤로가기가 헛돌지 않게)
   bindSelectZone(detailBox, {zone: '[data-rd-prose]', source: () => sourceOf(rowOf(state.open)), onNote: noteFromSelection, marks: markActions}); // S70-80: 형광펜 켬, V89-HL2: [밑줄 저장] 없앰·[메모]
   onHighlights(() => { if (window.KPTURouter?.current === 'reading') draw(); });
   // 노트 폴더 잠금이 풀리거나 잠기면 [밑줄] 탭의 노트 밑줄이 바뀐다(노트 › 밑줄과 같게).

@@ -80,6 +80,9 @@ for(const platform of ['browser','android'])test.describe(`Back closes the top o
   await expect(page.locator('.modal:not(.hidden)')).toHaveCount(1);
   await back(page);
   await expect(page.locator('.modal:not(.hidden)')).toHaveCount(0);await expect(page.locator('[data-basket-text]')).toBeVisible();expect(await view(page)).toBe('basket');
+  // 요청 4861번: 수정 화면도 읽던 글 위의 한 겹이라, 창 → 수정 화면 → 목록 순으로 세 번에 닫힌다(둘째 뒤로 = 읽던 그 글).
+  await back(page);
+  await expect(page.locator('[data-basket-detail]')).toBeVisible();await expect(page.locator('[data-basket-read]')).toBeVisible();expect(await view(page)).toBe('basket');
   await back(page);
   await expect(page.locator('[data-basket-detail]')).toBeHidden();await expect(page.locator('[data-basket-list]')).toBeVisible();expect(await view(page)).toBe('basket');
   expect(errors).toEqual([]);

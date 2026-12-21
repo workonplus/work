@@ -19,15 +19,20 @@ async function start(page, width) {
 }
 const rest = (reqs, table) => reqs.filter(r => r.kind === 'rest' && new URL(r.url).pathname.endsWith('/' + table));
 const action = r => { try { return JSON.parse(r.body || '{}').action || ''; } catch { return ''; } };
-const noteReads = reqs => reqs.filter(r => /kind=eq\.note&select=id,title,raw_text/.test(decodeURIComponent(r.url)) || (/app_record_links/.test(r.url) && /note_id=in\.\(b0/.test(decodeURIComponent(r.url))));
+// NFT1(요청 4855번): 노트 목록은 글 없는 가벼운 줄(1,000개씩 나란히)로 먼저 읽고, 글은 id 묶음(100개씩)으로 뒤에서 받는다 — 셋 다 센다.
+const bodyRead = r => /select=id,updated_at,raw_text,doc/.test(decodeURIComponent(r.url));
+const noteReads = reqs => reqs.filter(r => { const u = decodeURIComponent(r.url); return /kind=eq\.note&select=id,title,/.test(u) || bodyRead(r) || (/app_record_links/.test(r.url) && /note_id=in\.\(b0/.test(u)); });
 
 for (const width of [412, 1280]) {
   test(`노트: 글 13쪽과 연결을 앞뒤 네 단계 안에 받고, 다시 들어오면 기다림 표시 없이 목록이 바로 보인다 ${width}`, async ({ page }) => {
     const {log, errors} = await start(page, width);
     log.mark('note'); await openScreen(page, 'note');
     expect(await screenShown(page, 'note', {timeout: 20000})).not.toBeNull();
+    // 글은 화면이 뜬 뒤에도 뒤에서 받는다 — 다 받을 때까지 기다려 글 13쪽 전부를 센다.
+    await expect.poll(() => { const got = log.since('note').filter(bodyRead); return got.length >= Math.ceil(REAL_COUNTS.notes / 100) && got.every(r => r.end !== Infinity); }, {timeout: 20000}).toBe(true);
+    await page.waitForTimeout(300);
     const reads = noteReads(log.since('note'));
-    expect(rest(reads, 'app_notes').length).toBeGreaterThanOrEqual(Math.ceil(REAL_COUNTS.notes / 100));
+    expect(rest(reads.filter(bodyRead), 'app_notes').length).toBeGreaterThanOrEqual(Math.ceil(REAL_COUNTS.notes / 100));
     expect(serialDepth(reads)).toBeLessThanOrEqual(4); // 고치기 전: 글 5단 + 연결 4단
     await openScreen(page, 'calendar'); await screenShown(page, 'calendar');
     await page.waitForTimeout(800);
