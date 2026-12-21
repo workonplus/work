@@ -6,7 +6,7 @@ import {readNoteFolders, createNoteFolder, deleteNoteFolder, setNoteFolderTableV
 import {templateDef, effectiveProps, propsDef} from './note-props-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
 import {nextSortOrder, folderSiblings} from './library-tree.js';
-import {TOPS, clothKindOf, kindNameIn, wardrobeFolder, wardrobeOnView, wardrobeOffView, wardrobeLookView, withDetailProps, withMeasureProps, wardrobeRegionView, wardrobeSourceView, wardrobeWornView, kindChoices, kindFolders, kindOf, OUTFIT_FOLDER, CLOTH_PAST_PROPS, clothPastPlaces, clothPastProps, clothProps} from './note-wardrobe-model.mjs';
+import {TOPS, clothKindOf, kindNameIn, wardrobeFolder, wardrobeOnView, wardrobeLookView, withDetailProps, withMeasureProps, wardrobeRegionView, wardrobeSourceView, wardrobeWornView, kindChoices, kindFolders, kindOf, OUTFIT_FOLDER, CLOTH_PAST_PROPS, clothPastPlaces, clothPastProps, clothProps} from './note-wardrobe-model.mjs';
 import {COLOR_NOTE, KIND, clothId, isFileId, fileNews, kindFor, mergeItem, readItems, staleFiles, sourceValue, ROOT_PROPS} from './wardrobe-sheet-model.mjs';
 import {outfitFolders, outfitGone, outfitId, mergeOutfit, readOutfits} from './wardrobe-outfit-model.mjs';
 import {REASON, reasonProp} from './life-past-model.mjs';
@@ -46,8 +46,6 @@ export async function adoptFolder(id, folders, rt = window.KPTURuntime) {
   if (!effectiveProps(id, next).length) next = replace(next, id, {props_def: await setNoteFolderProps(id, templateDef(next.find(f => f.id === id)?.props_def, 'wardrobe'), rt)});
   return next;
 }
-// 생활에서 관리 끝: 폴더·옷 노트는 그대로, 표시만 뗀다(노트 목록에 다시 보임).
-export async function releaseFolder(root, rt = window.KPTURuntime) { return setNoteFolderTableView(root.id, wardrobeOffView(root), rt); }
 
 // 옷장 폴더가 없으면 만든다. 폴더를 만든 뒤 표시를 못 붙이면(다른 기기가 먼저 만들었거나 저장 실패) 방금 만든 빈 폴더는 지우고, 서버에 옷장이 있으면 그것을 쓴다.
 async function ensureRoot(folders, rt) {

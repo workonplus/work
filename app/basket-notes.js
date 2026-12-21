@@ -2079,7 +2079,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       }});
   }
   // LIFE-L2 폴더 ⋯ [생활 옷장으로](생활이 관리하는 옷장이 아직 없을 때만 보임): 그 폴더에 생활 표시를 붙이고(칸이 없으면 옷장 틀 칸까지) 생활 › 옷장을 연다.
-  // 폴더·노트는 그대로다. 되돌리는 자리는 생활 › 옷장 ⋯ [노트 폴더로 되돌리기] 한 곳.
+  // 폴더·노트는 그대로다.
   async function toLifeWardrobe(folderId) {
     const f = folderById(folderId); if (!f || !canEditFolders() || busy) return;
     try {
