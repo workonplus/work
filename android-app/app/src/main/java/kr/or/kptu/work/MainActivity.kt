@@ -42,12 +42,17 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.lifecycleScope
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /**
  * 웹2 폰 앱 껍데기(설계 docs/design/phone-app-v2.md 단계 ①).
@@ -117,6 +122,15 @@ class MainActivity : ComponentActivity() {
     private var pushReply: JavaScriptReplyProxy? = null
     private val pushPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && PushSetup.canPost(this)) pushOn() else postPush(PushRules.STATE_DENIED)
+    }
+
+    /**
+     * HLTH-걷기(요청 4321번): 꾸준히 '걷기' 카드(웹)가 'health:' 글로 연 다리. Health Connect 권한 화면·설정에서 돌아오면 상태를 다시 알린다.
+     * 읽은 숫자는 이 다리 글로만 넘기고 저장하지 않는다(HealthRules·HealthRead).
+     */
+    private var healthReply: JavaScriptReplyProxy? = null
+    private val healthPermission = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) { _ ->
+        postHealthState()
     }
 
     /** PHOTO-출처 ①: 사진 메뉴(app/phone-photos.js)가 'photos:hello'로 연 다리. 접근 상태가 바뀌면 여기로 알린다. */
@@ -437,7 +451,7 @@ class MainActivity : ComponentActivity() {
             // 웹은 이 표시로 앱인지 안다(native-google-return.js, native-back-guard.js, google-tasks.js).
             // REC-말로남기기: 받아쓰기 다리(voice:)가 있는 판은 " KPTUVoice/1"을 붙인다 — 웹 홈 [말] 단추는 이 표시가 있을 때만 처음부터 그린다.
             // S62-34: 플레이 판은 뒤에 " WorkOnPlay"를 붙인다(native-google-return.js가 로그인 복귀를 플레이 판으로 돌린다). github 판은 그대로.
-            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${VoiceRules.UA}${BuildConfig.UA_MARK}"
+            userAgentString = "$userAgentString KPTUAndroid/${BuildConfig.VERSION_NAME}${VoiceRules.UA}${if (BuildConfig.HEALTH) HealthRules.UA else ""}${BuildConfig.UA_MARK}"
         }
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
@@ -462,6 +476,7 @@ class MainActivity : ComponentActivity() {
                 else if (data.startsWith("update:")) onUpdateMessage(data, reply)
                 else if (data.startsWith("words:")) onPhotoWordsMessage(data, reply)
                 else if (data.startsWith("face:")) onFaceProbeMessage(data, reply)
+                else if (data.startsWith(HealthRules.PREFIX)) onHealthMessage(data, reply)
                 else if (data.startsWith(GestureRules.PREFIX)) onGestureMessage(data)
             }
         }
@@ -1869,6 +1884,8 @@ class MainActivity : ComponentActivity() {
         }
         // FILES-통합 3단계: '모든 파일 접근' 설정에서 돌아왔을 수 있다.
         if (filesReply != null) postFiles(PhoneFiles.stateMessage())
+        // HLTH-걷기: Health Connect 권한 화면·설정에서 돌아왔을 수 있다. 걷기 카드가 다리를 연 적이 있으면 상태를 다시 알린다(숫자는 웹이 다시 묻는다).
+        if (healthReply != null) postHealthState()
         // FIX-위젯: 앱을 열면 위젯도 바로 새로(마지막 갱신에서 5분이 지났을 때만, 같은 이름 작업은 KEEP).
         WidgetGuard.run { WidgetJobs.refreshOnOpen(applicationContext) }
         // APP-알림숫자지우기 ①: 앱이 앞에 나오면 알림창에 남은 웹2 폰 알림을 지운다(아이콘 숫자도 사라짐). 업데이트 알림은 두고, 웹2 안 알림 줄·최근 알림은 서버 기록이 정한다.
@@ -1932,6 +1949,68 @@ class MainActivity : ComponentActivity() {
                 .launchUrl(this, uri)
         } catch (_: ActivityNotFoundException) {
             openView(uri)
+        }
+    }
+
+    /**
+     * HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 3-1절): 걷기 카드의 다리 글. 정해진 글 다섯 가지 말고는 무시한다.
+     * 권한 화면은 사용자가 [허용]을 누를 때(health:ask)만 띄우고 자동으로 되묻지 않는다. 플레이 판(HEALTH=false)은 늘 'off'.
+     */
+    private fun onHealthMessage(data: String, reply: JavaScriptReplyProxy) {
+        healthReply = reply
+        when {
+            data == HealthRules.STATE -> postHealthState()
+            data == HealthRules.ASK -> {
+                val blocked = try { HealthRead.sdkState(this) } catch (_: Exception) { HealthRules.State.NO_APP }
+                if (blocked != null) postHealth(HealthRules.stateMessage(blocked))
+                else try {
+                    healthPermission.launch(HealthRead.PERMISSIONS.values.toSet())
+                } catch (_: Exception) {
+                    postHealthState()
+                }
+            }
+            data == HealthRules.SETTINGS -> if (BuildConfig.HEALTH) {
+                try {
+                    startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+                } catch (_: Exception) {
+                    openView(Uri.parse(HealthRules.INSTALL_URL))
+                }
+            }
+            data == HealthRules.INSTALL -> if (BuildConfig.HEALTH) openView(Uri.parse(HealthRules.INSTALL_URL))
+            data.startsWith("health:get:") -> {
+                val range = HealthRules.parseGet(data, LocalDate.now())
+                if (range == null) { postHealth(HealthRules.noneMessage("bad-range")); return }
+                lifecycleScope.launch {
+                    val message = try {
+                        HealthRead.daysMessage(applicationContext, range.first, range.second)
+                    } catch (_: Exception) {
+                        HealthRules.noneMessage("failed")
+                    }
+                    postHealth(message)
+                }
+            }
+        }
+    }
+
+    private fun postHealthState() {
+        lifecycleScope.launch {
+            val message = try {
+                HealthRead.stateMessage(applicationContext)
+            } catch (_: Exception) {
+                HealthRules.noneMessage("failed")
+            }
+            postHealth(message)
+        }
+    }
+
+    /** 웹2 화면(앱 안 주소, 로그인 화면 아님)일 때만 넘긴다. 다리가 끊겼으면 버린다. */
+    private fun postHealth(message: String) {
+        val reply = healthReply ?: return
+        if (!ShellRules.isInternalApp(webView.url) || ShellRules.isLoginPage(webView.url)) return
+        try {
+            reply.postMessage(message)
+        } catch (_: Exception) {
+            healthReply = null
         }
     }
 
