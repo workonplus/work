@@ -13,6 +13,7 @@ import {photoTaken} from './photo-taken-model.mjs';
 import {markIconHtml} from './note-timeline-icons.mjs';
 import {readNoteDoc} from './basket-data.js';
 import {photoElement} from './diary-data.js';
+import {attachThumbPhotoMenu} from './photo-thumb-menu.js';
 import {openBottomSheet} from './bottom-sheet.js';
 import {mountReorder, dropIndexGrid} from './reorder-drag.js';
 import {notify} from './small-notice.js';
@@ -45,7 +46,7 @@ export function openPlantRecord(ctx) {
     + '<details class="lw-more-box lp-had" data-lr-had><summary></summary><div class="lp-picks" role="group" aria-label="이 식물 사진 선택" data-lr-picks></div></details>'
     + '<input type="file" accept="image/*" multiple hidden data-lr-file><input type="file" accept="video/*" multiple hidden data-lr-video><p class="lp-when" data-lr-when role="status"></p><p class="lw-form-say" data-lr-say role="alert"></p><button type="button" class="row-act" data-lr-again hidden>다시 시도</button></form>';
   const sheet = openBottomSheet({id: 'lifeRecSheet', className: 'lw-sheet', label: row ? '기록 수정' : '기록', html, trigger, host, onClick: b => click(b), onClose: () => { reorder.destroy(); if (!done && isCurrent() && (busy || look(F) !== start)) drafts.set(key, Object.assign(F, {seq})); }});
-  const p = sheet.panel, q = s => p.querySelector(s), box = q('[data-lr-pieces]'), dayIn = q('[data-lr-day]'), say = q('[data-lr-say]');
+  const p = sheet.panel; attachThumbPhotoMenu(p); const q = s => p.querySelector(s), box = q('[data-lr-pieces]'), dayIn = q('[data-lr-day]'), say = q('[data-lr-say]');
   const now = () => noteOf(id) || note, find = k => F.list.findIndex(x => x.k === k);
 
   // ---------- 그리기 ----------
