@@ -19,7 +19,8 @@ async function open(page,url=app+'?view=home',{operator=false}={}){
     if(p==='/functions/v1/google-calendar')return ok({connected:false,calendars:[],events:[]});
     if(p==='/functions/v1/google-tasks')return ok({connected:false,tasks:[]});
     // UPDATE-운영자전용기록업데이트소식: 새 판 안내 줄은 운영자(서버 허용 표 dev_inbox)에게만 뜬다.
-    if(p==='/rest/v1/rpc/app_my_features')return ok(operator?['dev_inbox']:[]);
+    // OPS-생활주간운영자만(요청 4882번): 이 시험은 [생활] 칸까지 본다 — 생활·주간 보고 키는 두 경우 모두 켠다.
+    if(p==='/rest/v1/rpc/app_my_features')return ok(operator?['dev_inbox','life','weekly_report']:['life','weekly_report']);
     if(p.startsWith('/rest/v1/'))return ok([]);
     return ok({});
   });

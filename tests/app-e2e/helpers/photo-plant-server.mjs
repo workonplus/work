@@ -36,7 +36,7 @@ export async function photoPlant(page, { width = 1280, height = 900, app = false
     await srv.install();
     const json = (r, data) => r.fulfill({ json: data }), png = r => r.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PNG });
     for (const t of ['app_diary_stars', 'app_photo_tags', 'app_photo_tag_items', 'app_photo_words', 'app_photo_word_skips']) await page.route(u => u.origin === SB && u.pathname === `/rest/v1/${t}`, r => json(r, []));
-    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => json(r, ['calls', 'gdrive_photos']));
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => json(r, ['calls', 'gdrive_photos', 'life'])); // OPS-생활주간운영자만(요청 4882번): 식물 넣기는 생활 키가 있는 계정만
     await page.route(u => u.origin === CDN, png);
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', r => {
       const b = r.request().postDataJSON();

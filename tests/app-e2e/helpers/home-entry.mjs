@@ -20,7 +20,7 @@ export async function openQuickBox(page){
   await expect(page.locator("#appView")).toHaveClass(/kptu-ui-ready/,{timeout:20000});
 }
 // 운영자 계정(명진)의 메뉴 기능: 통화·텔레그램·파일·아스날·News(MULTI-처음쓰는사람 ④ — 서버 허용 표의 키).
-export const OPERATOR_MENU_FEATURES = Object.freeze(['arsenal', 'calls', 'files', 'outside', 'telegram']);
+export const OPERATOR_MENU_FEATURES = Object.freeze(['arsenal', 'calls', 'files', 'life', 'outside', 'telegram', 'weekly_report']); // OPS-생활주간운영자만(요청 4882번): 생활·주간 보고도 운영자 키
 export async function openHome(
   page,
   { delay = 0, delays = {}, holds = {}, fail = "", connected = true, calendarWarning = "", query = "", milestones = true, beforeLoad = null, now = "2026-10-06T01:00:00Z", quickRest = false, features = OPERATOR_MENU_FEATURES, menuLayout = OPERATOR_MENU_LAYOUT, weeklyBase = true, repeatLine = false, resurfaceLine = false } = {},

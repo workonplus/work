@@ -14,3 +14,18 @@ export function withAiMonth(deps, month = AI_MONTH_UNDER) {
   };
   return {...deps, fetch};
 }
+// OPS-생활주간운영자만(요청 4882번): 주간 보고 AI(weekly_draft·weekly_review)는 운영자 기능 키 weekly_report가 있는 작업공간만이다.
+// 주간 보고 시험은 '그 키가 켜진 작업공간'을 흉내 내려고 기능 목록 함수(app_my_features) 답을 붙인다. 안쪽 가짜가 이미 답하는 시험에는 쓰지 않는다.
+export function withWeeklyFeature(deps, list = ['weekly_report']) {
+  const inner = deps.fetch ?? globalThis.fetch;
+  const fetch = async (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input.url);
+    if (url.pathname === '/rest/v1/rpc/app_my_features') {
+      const body = typeof list === 'function' ? list(init) : list;
+      if (body instanceof Response) return body;
+      return new Response(JSON.stringify(body), {status: 200, headers: {'Content-Type': 'application/json'}});
+    }
+    return inner(input, init);
+  };
+  return {...deps, fetch};
+}

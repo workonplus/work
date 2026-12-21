@@ -74,7 +74,7 @@ test('같은 때 그림 줄: 이야기가 빠뜨린 줄을 한 문장으로 묶�
   assert.equal(rr.laneCover({from:'2026-12-13', to:'2026-12-19'}, LANES, ''), '', '그 기간에 없는 줄은 쓰지 않는다');
 });
 
-test('같은 때 그림 줄: 주별 이야기에 빠진 투표 예정이 규칙 문장으로 들어간다(파싱 끝까지)', () => {
+test('같은 때 그림 줄: 서버는 이야기 글을 그대로 두고(채우기는 화면이 그릴 때, 뺀 줄이 바로 빠지게), 그림 줄은 돌려준다', () => {
   const diary = (day, text) => ({kind:'diary', day, name:'', text});
   const records = [diary('2026-12-20', '빨래를 했다.'), org('2026-12-20', '가상 노조', '20일 찬반투표 진행')];
   const material = rr.reviewMaterial(MONTH, records, [], TODAY);
@@ -83,7 +83,8 @@ test('같은 때 그림 줄: 주별 이야기에 빠진 투표 예정이 규칙 
   const raw = JSON.stringify({titles:[], lead:[], weeks:[{from:'2026-12-20', title:'', p1:[{text:'20일 가상 노조가 찬반투표를 했다.', facts:[1]}], p2:[{text:'빨래를 했다.', facts:[2]}]}], asks:[]});
   const r = rr.parseReviewReport(raw, {...ctx, facts, week:[], source:new Map(), fill:new Map(), asks:[]});
   const w = r.weeks.find(x => x.from === '2026-12-20');
-  assert.equal(w.text[0], '20일 가상 노조가 찬반투표를 했다. 나상 노조(21~22일)·다상 노조(21~23일)는 투표를 앞두고 있다.');
+  assert.equal(w.text[0], '20일 가상 노조가 찬반투표를 했다.');
+  assert.equal(rr.laneCover(w, LANES, w.text.join(' ')), '나상 노조(21~22일)·다상 노조(21~23일)는 투표를 앞두고 있다.');
 });
 
 test('합의 낱말(이슈 4879): 합의안을 도출·잠정합의안 도출·잠정합의안을 마련은 합의, 합의안 검토·제시 요구는 아니다', () => {
@@ -91,4 +92,35 @@ test('합의 낱말(이슈 4879): 합의안을 도출·잠정합의안 도출·�
     assert.deepEqual(rows(MONTH, [org('2026-12-10', '가상 노조', text)]), ['가상 노조 | ok12-10'], text);
   for (const text of ['합의안 검토', '합의안 제시 요구', '합의안 타결 시도', '합의안을 작성하여 제출'])
     assert.deepEqual(rows(MONTH, [org('2026-12-10', '가상 노조', text)]), [], text);
+});
+
+// ---- 2차(사용자 지적 2026-12-21: 실제 27~30일 투표가 주간에 '27일'로, 그 주 찬반투표가 그림에서 빠짐) ----
+test('날짜 하나로 적은 기록이 조직 단계·일정의 기간 안이면 기간을 쓴다(주·달 같다)', () => {
+  const recs = [org('2026-12-18', '가상 노조', '27일 찬반투표 예정')];
+  const stage = [{lane:'가상 노조', name:'임단협 찬반투표', day:'2026-12-27', to:'2026-12-30', ending:false}];
+  const ev = [{day:'2026-12-27', to:'2026-12-30', time:'', title:'가상 노조 찬반투표', skip:false}];
+  for (const period of [WEEK, MONTH]) {
+    assert.deepEqual(rows(period, recs, [], stage), ['가상 노조 | vote?12-27~30']);
+    assert.deepEqual(rows(period, recs, ev), ['가상 노조 | vote?12-27~30']);
+  }
+  assert.equal(rr.reviewLanes(WEEK, recs, ev, TODAY).to, '2026-12-30', '주 밖으로 뻗는 기간은 자르지 않고 그림을 넓힌다');
+});
+
+test('오늘 적은 날짜 없는 찬반투표(결과 말 없음)는 그날 투표로 그린다, 오늘 적은 합의는 그대로', () => {
+  assert.deepEqual(rows(WEEK, [org(TODAY, '나상 노조', '임단협 잠정합의안 찬반투표')]), ['나상 노조 | vote?12-21']);
+  assert.deepEqual(rows(WEEK, [org(TODAY, '나상 노조', '찬반투표 진행')]), ['나상 노조 | vote12-21']);
+  assert.deepEqual(rows(WEEK, [org(TODAY, '나상 노조', '잠정합의함')]), ['나상 노조 | ok12-21']);
+});
+
+test('뺀 줄·표시: 그림·글 재료(told)·찬성률에서 모두 빠진다', () => {
+  const recs = [org('2026-12-11', '가상 노조', '잠정합의함. 12/23~24 찬반투표 예정'), org('2026-12-11', '나상 노조', '잠정합의함')];
+  const all = rr.reviewLanes(MONTH, recs, [], TODAY);
+  assert.deepEqual(all.together, {day:'2026-12-11', n:2});
+  const lane = rr.reviewLanes(MONTH, recs, [], TODAY, [], [], ['나상 노조']);
+  assert.deepEqual(lane.lanes.map(l => l.name), ['가상 노조']); assert.equal(lane.together, null); assert.ok(!lane.told.some(t => t.text.includes('나상')));
+  const mark = rr.reviewLanes(MONTH, recs, [], TODAY, [], [], ['가상 노조|vote|2026-12-23|2026-12-24']);
+  assert.deepEqual(mark.lanes.find(l => l.name === '가상 노조').marks.map(m => m.kind), ['ok']); assert.ok(!mark.told.some(t => /투표/.test(t.text)));
+  const ok = rr.parseReviewReportRequest({kind:'review_report', unit:'week', from:'2026-12-20', diary:true, events:[], hide:['가상 노조']});
+  assert.deepEqual(ok.hide, ['가상 노조']);
+  assert.deepEqual(rr.parseReviewReportRequest({kind:'review_report', unit:'week', from:'2026-12-20', diary:true, events:[]}).hide, []);
 });

@@ -48,7 +48,7 @@ for(const width of [390,412]){
       // 하단바: 운영자는 저장한 메뉴 순서 그대로(옛 칸 이름은 합친 칸 한 자리), 일반 사용자는 기본 순서.
       const tiles=await page.locator('#appView .mobile-tabs > button:not(#mobileMenuTab)').evaluateAll(list=>list.map(el=>el.dataset.menuId||el.dataset.basketKindNav||el.dataset.view));
       if(operator)expect(tiles).toEqual(['home','note','calendar','team','files','life']);
-      else expect(tiles).toEqual(['home','note','calendar','life','files','team']);
+      else expect(tiles).toEqual(['home','note','calendar','files','team']); // OPS-생활주간운영자만(요청 4882번): 일반 사용자는 [생활] 칸 없음
 
       // 가로 넘침 없음(화면도 창도).
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

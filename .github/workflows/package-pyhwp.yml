@@ -2,9 +2,10 @@ name: Package pyhwp offline
 on:
   workflow_dispatch:
   push:
-    # 태그 push(예: basket-pc-v*)에는 돌지 않음. 브랜치 push 동작은 그대로.
-    tags-ignore:
-      - '**'
+    # 브랜치 push에만 돈다(branches-ignore만 두면 태그 push에는 돌지 않음). 기능 갈래(preview/**)는 작업 중 검사를 돌리지 않고
+    # 합칠 때 PR에서 한 번 본다(OPS-기능갈래미리보기, docs/command-center-ops.md 2-2절).
+    branches-ignore:
+      - 'preview/**'
     paths:
       - '.github/workflows/package-pyhwp.yml'
 permissions: {}

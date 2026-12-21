@@ -376,20 +376,21 @@ test('MULTI-처음쓰는사람 ④: 원장은 메뉴 목록에 없고, 저장된
   assert.ok(![...saved.bar, ...saved.rest, ...saved.tail, ...saved.hidden].includes('ledger'));
   assert.deepEqual(saved.bar, ['home', 'note', 'calendar', 'team']); assert.equal(saved.rest[0], 'files');
 });
-test('MULTI-처음쓰는사람 ④ → MENU125: withFeatures — 메뉴 칸은 모두에게, [노트] 안 읽기 운영자 줄(읽을 거리·아스날)만 서버 답으로 뺀다', () => {
+test('MULTI-처음쓰는사람 ④ → MENU125: withFeatures — [노트] 안 읽기 운영자 줄(읽을 거리·아스날)·[생활] 칸·[주간 보고] 줄은 서버 답으로 뺀다', () => {
   const d = defaultLayout();
-  assert.equal(ITEMS.some(i => i.feature), false, '메뉴 칸 자체에는 운영자 기능 키가 없다');
+  // OPS-생활주간운영자만(요청 4882번): 운영자 기능 키가 붙은 메뉴 칸은 [생활](life) 하나뿐이다.
+  assert.deepEqual(ITEMS.filter(i => i.feature).map(i => [i.id, i.feature]), [['life', 'life']]);
   const before = withFeatures(d, null);
   assert.deepEqual(before.off, []); assert.deepEqual(before.rest, d.rest); assert.deepEqual(before.tail, d.tail);
   assert.deepEqual(before.subs, {note: ['basket', 'outside', 'recs', 'reading', 'arsenal'], files: ['library', 'files', 'photos'], life: ['habits', 'wardrobe', 'plants'], team: ['team', 'meetings', 'weekly']}, '답 전(null)에는 빼지 않는다');
   assert.deepEqual(before.views, {note: null, files: 'library', life: 'habits', team: 'team'}); assert.equal(before.trimmed, false);
   const none = withFeatures(d, []);
-  assert.deepEqual(none.off, []);
-  assert.deepEqual({bar: none.bar, rest: none.rest, tail: none.tail, hidden: none.hidden}, d, '기능 키 없는 새 계정도 메뉴 칸은 같다');
-  assert.deepEqual(none.subs, {note: ['basket', 'reading'], files: ['library', 'files', 'photos'], life: ['habits', 'wardrobe', 'plants'], team: ['team', 'meetings', 'weekly']}, 'V93-FT1 보강: [파일] 하위 줄은 드라이브·업무 자료 둘 · NAV-조직사업하위줄: [조직·사업] 하위 줄도 모두에게');
+  assert.deepEqual(none.off, ['life'], 'OPS-생활주간운영자만: 키 없는 새 계정은 [생활] 칸이 목록에서 빠진다');
+  assert.deepEqual({bar: none.bar, rest: none.rest, tail: none.tail, hidden: none.hidden}, {...d, bar: d.bar.filter(id => id !== 'life')}, '[생활]만 빠지고 다른 칸은 같다');
+  assert.deepEqual(none.subs, {note: ['basket', 'reading'], files: ['library', 'files', 'photos'], life: [], team: ['team', 'meetings']}, 'V93-FT1 보강: [파일] 하위 줄은 드라이브·업무 자료 둘 · OPS-생활주간운영자만: [주간 보고] 줄은 weekly_report 키가 있을 때만');
   assert.deepEqual(none.views, {note: null, files: 'library', life: 'habits', team: 'team'}, '[노트]는 화면 이름이 없는 칸(노트 화면) — 누르면 노트가 열린다');
   assert.equal(none.trimmed, true);
-  const op = withFeatures(d, ['calls', 'telegram', 'files', 'gdrive_photos', 'arsenal', 'outside', 'family']);
+  const op = withFeatures(d, ['calls', 'telegram', 'files', 'gdrive_photos', 'arsenal', 'outside', 'family', 'life', 'weekly_report']);
   assert.deepEqual(op.off, []); assert.deepEqual({bar: op.bar, rest: op.rest, tail: op.tail, hidden: op.hidden}, d);
   assert.deepEqual(op.views, {note: null, files: 'library', life: 'habits', team: 'team'}); assert.equal(op.trimmed, false);
   // 일부만(예: 아스날 키만 있는 계정): 아스날 줄만 남고 읽기 줄은 저장한 글이 먼저.

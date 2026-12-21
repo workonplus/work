@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
 // 돌아보기 보고서(요청 #4182) 화면 쪽 계산: 사진 고르기·저장 모양·진행 그림 자리·달력 칸·덧붙인 글 지키기. 이름·글은 모두 가짜.
@@ -255,4 +256,24 @@ test('진행 그림: 다음 주 투표까지 늘어난 한 주와, 늘리지 않
   assert.equal(R.laneNow({...l, now:''}, '2026-12-19'), '', '다 지난 뒤 만든 것에는 오늘이 없다');
   const {now:_now, ...old} = {...lanes, to:week.to, lanes:[{...row('가상 노조', '2026-12-18'), marks:[{kind:'vote', from:'2026-12-18', to:'2026-12-18', plan:false}]}]};
   const kept = R.cleanLanes(old, week); assert.deepEqual(kept, old); assert.equal(R.lanesNote(kept, week.to), '12월 13일부터 12월 19일까지'); assert.equal(R.lanesNote(kept, week.to, week), '12월 13일부터 12월 19일까지'); assert.equal(R.laneNow(kept, '2026-12-16'), '2026-12-16');
+});
+
+test('진행 그림 빼기(요청 4878 "틀린거 삭제도"): 뺀 줄·표시는 그림·찬성률·함께 합의한 날·이야기 채우기 문장에서 빠지고, 거두면 돌아온다', () => {
+  const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
+  assert.equal(read('../app/review-cover.mjs'), read('../supabase/functions/_shared/review-cover.mjs'));
+  const week = {kind:'week', from:'2026-12-20', to:'2026-12-26'}, m = (kind, from, to = from, plan = false) => ({kind, from, to, plan});
+  const lanes = {from:'2026-12-20', to:'2026-12-30', now:'2026-12-21', headline:'', together:{day:'2026-12-20', n:2}, votes:[{name:'가상 노조', rate:82}],
+    lanes:[{name:'가상 노조', status:'투표', marks:[m('ok', '2026-12-20'), m('vote', '2026-12-20')]}, {name:'나상 노조', status:'27~30일 투표', marks:[m('ok', '2026-12-20'), m('vote', '2026-12-27', '2026-12-30', true)]}]};
+  const made = R.buildReport({period:week, answer:{today:'2026-12-21', lanes, report:{title:'한 주', lead:'여는 글', weeks:[{from:'2026-12-20', to:'2026-12-26', title:'', text:['가상 노조가 20일 투표했다.']}], days:[], quotes:[], asks:[]}}});
+  const shown = R.applyEdits(made, week);
+  assert.equal(shown.weeks[0].more, '나상 노조는 20일에 합의했다.', '같은 때 그림 줄을 이야기가 빠뜨리면 한 문장');
+  const key = R.laneKey('나상 노조', m('ok', '2026-12-20')); assert.equal(key, 'x:나상 노조|ok|2026-12-20|2026-12-20');
+  const one = R.withEdit(made, key, '', week), a = R.applyEdits(one, week);
+  assert.deepEqual(a.lanes.lanes.find(l => l.name === '나상 노조').marks.map(x => x.kind), ['vote']); assert.equal(a.lanes.together, null); assert.equal(a.weeks[0].more, '');
+  const gone = R.applyEdits(R.withEdit(made, R.laneKey('가상 노조'), '', week), week);
+  assert.deepEqual(gone.lanes.lanes.map(l => l.name), ['나상 노조']); assert.deepEqual(gone.lanes.votes, []);
+  assert.deepEqual(R.hiddenOf(one.edits), ['나상 노조|ok|2026-12-20|2026-12-20']);
+  const back = R.applyEdits(R.withEdit(one, key, null, week), week); assert.equal(back.lanes.lanes.length, 2); assert.equal(back.weeks[0].more, '나상 노조는 20일에 합의했다.');
+  // 저장된 보고서를 다시 읽어도 뺀 것이 남는다(값은 늘 빈 글, 이상한 열쇠는 버림)
+  assert.deepEqual(R.cleanEdits({[key]:'', 'x:가|vote|2026-12-20':'', 'x:나상 노조':'x'}, week), {[key]:''});
 });
