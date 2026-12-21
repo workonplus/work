@@ -3,7 +3,7 @@
 // 본 뒤에 새 줄이 생기면 그 줄만 다시 센다. 새로고침해도(서버 저장) 본 줄은 다시 세지 않는다. 서버는 흉내, 글은 모두 지어낸 것.
 import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
-import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
+import {installViewPrefsServer,leftoverDeviceKeys} from './helpers/view-prefs-server.mjs';
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const uid=n=>`10000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const base={workspace_id:'w',kind:'basket',title:null,created_at:'2026-10-06T00:00:00Z',updated_at:'2026-10-06T00:00:00Z',archived_at:null,ai_export_allowed:true,metadata:{},attachments:[]};
@@ -50,7 +50,7 @@ for(const width of [412,1280]){
     // 본 기록은 서버 화면 기억에(기기 저장 없음): 본 시각만, 줄 제목·id 없음.
     await expect.poll(()=>prefs.value?.forget_seen?.at||null).toBe('2026-10-06T01:00:00.000Z');
     expect(JSON.stringify(prefs.value.forget_seen)).not.toContain('지어낸');
-    expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/forget|seen/i.test(k)))).toEqual([]);
+    expect(await leftoverDeviceKeys(page)).toEqual([]);
     // 홈으로 돌아와도 0(잊지 말기 입구는 숫자 없이 그대로).
     await go(page,'home');
     await expect(page.locator('#homeView [data-home-forget-end]')).toHaveAttribute('data-home-forget-end','0');

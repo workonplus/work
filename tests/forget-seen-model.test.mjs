@@ -85,6 +85,6 @@ test('숫자 세는 곳은 한 곳: 홈(home-summary.js)과 목록(forget-list.j
   assert.match(read('forget-list.js'), /countRows = \(\) => \(\{family: fOn \? notes : null, updates: updateStamps\(\)/);
   // 본 것 표시는 목록이 다 그려진 채 화면에 보일 때만, 찾기로 거른 때는 하지 않는다.
   assert.match(read('forget-list.js'), /!query\.trim\(\) && shown\(\)\) \{ markForgetSeen\(rt, countRows\(\)\)/);
-  // 기기 저장 없음.
-  assert.doesNotMatch(read('forget-seen.js') + read('forget-seen-model.mjs'), /localStorage|sessionStorage|indexedDB/);
+  // 기기 저장 없음: 저장은 서버 화면 기억 한 칸뿐(기기 저장소 금지는 저장소 감사 audit이 지킨다).
+  assert.match(read('forget-seen.js'), /viewPrefs\.set\('forget_seen', next, \{rejectable: true\}\)/);
 });
