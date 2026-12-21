@@ -20,6 +20,11 @@ on:
       - '.github/workflows/**'
       - 'scripts/ops/**'
       - 'docs/main-pr-gate-ruleset.json'
+      # OPS-기능갈래미리보기: tests/security/feature-branch-preview.test.mjs가 보는 파일.
+      - 'scripts/build-previews.mjs'
+      - '.github/feature-previews.json'
+      - 'app/auth-service.js'
+      - 'cloudflare/**'
   pull_request:
     branches:
       - main
@@ -38,6 +43,11 @@ on:
       - '.github/workflows/**'
       - 'scripts/ops/**'
       - 'docs/main-pr-gate-ruleset.json'
+      # OPS-기능갈래미리보기: tests/security/feature-branch-preview.test.mjs가 보는 파일.
+      - 'scripts/build-previews.mjs'
+      - '.github/feature-previews.json'
+      - 'app/auth-service.js'
+      - 'cloudflare/**'
   workflow_dispatch:
 
 # 같은 PR에 다시 push하면 옛 시험 실행을 취소한다(PR 밖 이벤트는 취소하지 않음).
