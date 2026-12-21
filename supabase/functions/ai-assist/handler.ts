@@ -5473,8 +5473,19 @@ async function callWeeklyAi(ctx: Ctx, kind: "weekly_draft" | "weekly_review", de
   return result.raw;
 }
 
+// OPS-생활주간운영자만(요청 4882번): 주간 보고 AI(초안·환류)는 운영자 기능 키 weekly_report가 있는 작업공간만. call_refill과 같은 판정 —
+// 판정 함수가 없으면 503(준비 안 됨), 읽기 실패 503, 허용 없음 403. AI·자료 읽기보다 먼저 본다.
+export const WEEKLY_FEATURE = "weekly_report";
+async function needWeeklyFeature(ctx: Ctx): Promise<void> {
+  const features = await myFeatures(ctx);
+  if (features === "missing") throw new Fail(503, "weekly_not_ready");
+  if (features === "error") throw new Fail(503, "read_unavailable");
+  if (!features.has(WEEKLY_FEATURE)) throw new Fail(403, "forbidden");
+}
+
 // weekly_draft: 칸마다 새 줄을 돌려준다(저장하지 않음). mode=test 도 같은 길 — 화면이 저장하지 않고 이번 주 개인본과 견준다.
 async function runWeeklyDraft(ctx: Ctx, input: WeeklyDraftInput, deps: RadarDeps): Promise<Response> {
+  await needWeeklyFeature(ctx);
   const started = deps.now(), today = kstDay(started);
   if (input.week_start < addDays(today, -400) || input.week_start > addDays(today, 14)) throw new Fail(400, "invalid_request");
   const learn = learnFromRows(await readLearnRows(ctx, input.week_start), input.week_start, await formNamesOf(ctx));
@@ -5491,6 +5502,7 @@ async function runWeeklyDraft(ctx: Ctx, input: WeeklyDraftInput, deps: RadarDeps
 // 확정 규칙은 AI가 바꾸지 않는다(WEEKLY-규칙합의). 후보는 그 행 규칙 칸의 candidates 에 더해지고, 사람이 [ㅇ]해야 확정이 된다.
 // 고침 기록이 없으면 404 not_found(AI를 부르지 않음). 그사이 다른 기기가 저장했으면 다시 읽고 한 번 더(세 번까지), 끝내 못 쓰면 답만 돌려준다(saved:false).
 async function runWeeklyReview(ctx: Ctx, input: WeeklyReviewInput, deps: RadarDeps): Promise<Response> {
+  await needWeeklyFeature(ctx);
   const started = deps.now(), today = kstDay(started), week = input.week_start;
   if (week < addDays(today, -400) || week > addDays(today, 14)) throw new Fail(400, "invalid_request");
   let row = await readWeekDraftRow(ctx, week);

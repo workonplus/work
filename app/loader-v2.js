@@ -270,7 +270,10 @@
   const staticShellViews=new Set(['home','weekly','basket','calendar','tasks','diary','library','meetings','team']);
   await viewLoader.prepare(requested);
   window.KPTURouter?.noteAlias?.(rawRequested);
-  if(staticShellViews.has(requested)){
+  // OPS-생활주간운영자만(요청 4882번): 운영자 기능 키가 필요한 처음 모양 화면(주간 보고)은 기능 목록 답을 본 뒤에만 먼저 연다 —
+  // 키가 없는 작업공간에서 주간 보고 처음 모양이 잠깐 보였다가 홈으로 바뀌지 않게(답은 시작 때 이미 묻고 있어 기다림이 거의 없다).
+  const shellFirst=staticShellViews.has(requested)&&await (viewLoader.allowed?.(requested)??true);
+  if(shellFirst){
     app?.classList.add('kptu-shell-ready');
     window.KPTURouter?.go?.(requested,{scroll:false,source:'startup',updateUrl:false,allowUnloaded:true});
     startup?.mark('requestedShellVisible',{view:requested});
@@ -324,8 +327,8 @@
     if(denied)result=await viewLoader.load('home');
     if(lockedAtStart){
       app?.classList.add('kptu-shell-ready');
-      if(!staticShellViews.has(requested))window.KPTURouter?.go?.(requested,{scroll:false,source:'startup'});
-    }else if(denied||!staticShellViews.has(requested)){
+      if(!shellFirst)window.KPTURouter?.go?.(requested,{scroll:false,source:'startup'});
+    }else if(denied||!shellFirst){
       app?.classList.add('kptu-shell-ready');
       window.KPTURouter?.go?.(denied?'home':requested,{scroll:false,source:'startup',updateUrl:denied,replaceUrl:denied});
     }

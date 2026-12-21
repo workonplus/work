@@ -18,14 +18,16 @@ const send = (body, status = 200, type = 'application/json') => new Response(bod
 const LOOKS = [['이름', '하의', '이유'], ['가상 출근', 'P-01', '=HYPERLINK("http://x") <b>글</b>']];
 const ROWS = [['코드', '제품명', '어깨'], ['K-01', '가상 <img src=x onerror=alert(1)> & 니트', 47.5], ['', '', ''], ['K-02', '=IMPORTXML("http://x")', '']];
 
-function harness({ owner = true, connected = true, files = {}, xlsx = fakeXlsx({ '메모': [['이름'], ['비밀']], '전체목록': ROWS, '코디': LOOKS }, { deflate: true }), sheetMeta = { code: 'K-01', pic: PIC }, noted = [sheetMeta], original = undefined, broken = {} } = {}) {
+function harness({ owner = true, connected = true, files = {}, xlsx = fakeXlsx({ '메모': [['이름'], ['비밀']], '전체목록': ROWS, '코디': LOOKS }, { deflate: true }), sheetMeta = { code: 'K-01', pic: PIC }, noted = [sheetMeta], original = undefined, broken = {}, features = ['life'] } = {}) {
   const all = new Map(Object.entries({
     [SHEET]: { name: '가상 옷 시트', mimeType: SHEET_MIME, modifiedTime: '2026-12-01T00:00:00Z' }, [FOLDER]: { name: '가상 그림', mimeType: FOLDER_MIME, modifiedTime: '2026-12-01T00:00:00Z' },
     [PIC]: { name: 'K-01.png', mimeType: 'image/png', parents: [FOLDER], modifiedTime: '2026-12-02T00:00:00Z', size: '4' }, ...files }));
-  const calls = { logs: [], drive: [], notes: [], driveFor: [], auth: 0 };
+  const calls = { logs: [], drive: [], notes: [], driveFor: [], auth: 0, features: 0 };
   const fetch = async (url, init = {}) => {
     const u = new URL(url); assert.equal(init.method ?? 'GET', 'GET', '읽기만'); assert.equal(init.redirect, 'error'); assert.ok(init.signal, '시간 제한');
     if (u.href === `${SB}/auth/v1/user`) { calls.auth++; return [TOKEN, DELEGATED].includes(init.headers.Authorization.slice(7)) ? send({ id: OWNER }) : send({}, 401); }
+    // OPS-생활주간운영자만(요청 4882번): 운영자 기능 목록은 그 사람 로그인으로 GET(stable 함수). features가 Response면 그 답 그대로.
+    if (u.pathname === '/rest/v1/rpc/app_my_features') { calls.features++; assert.equal(init.headers.Authorization, 'Bearer ' + TOKEN); return features instanceof Response ? features : send(features); }
     if (u.pathname === '/rest/v1/app_notes') { calls.notes.push([u.searchParams, init.headers]);
       if (!u.searchParams.get('id')) { assert.deepEqual([u.searchParams.get('workspace_id'), u.searchParams.get('kind'), init.headers.Authorization], [`eq.${WS}`, 'eq.note', 'Bearer ' + TOKEN]); return send(noted.map(sheet => ({ sheet }))); }
       return send(u.searchParams.get('id') === `eq.${NOTE}` && u.searchParams.get('workspace_id') === `eq.${WS}` ? [{ id: NOTE, sheet: sheetMeta }] : []); }
@@ -187,4 +189,18 @@ test('로그·오류에는 코드만, 저장소 원문에 쓰기 호출이 없�
   const h = harness({ files: { [SHEET]: { name: '가상 옷 시트', mimeType: SHEET_MIME, exportStatus: 500 } } }); await h.req(READ); await h.req(PICTURE.replace(PIC, 'otherFileAAAAAAAAAAA')); assert.deepEqual(h.calls.logs, ['DRIVE_READ_FAILED', 'PICTURE_NOT_FOUND']);
   const src = ['handler.ts', 'index.ts', 'xlsx.mjs'].map(f => readFileSync(new URL('../../supabase/functions/wardrobe-sheet/' + f, import.meta.url), 'utf8')).join('\n').replace(/^\s*\/\/.*$/gm, '');
   assert.doesNotMatch(src, /method:\s*["']|\.insert\(|\.update\(|\.upsert\(|\.delete\(|\.rpc\(|\beval\b|new Function/);
+});
+
+// OPS-생활주간운영자만(요청 4882번): 옷장 표는 생활(운영자 기능 키 life)이 있는 작업공간만 — 없으면 403, 못 읽으면 502. 드라이브·노트는 부르지 않는다.
+test('생활 기능 키가 없는 작업공간은 드라이브·노트를 부르기 전에 거절', async () => {
+  for (const [features, status, error] of [[[], 403, 'FEATURE_OFF'], [['calls', 'weekly_report'], 403, 'FEATURE_OFF'], [() => send({}, 500), 502, 'FEATURE_UNAVAILABLE'], [() => send({ x: 1 }), 502, 'FEATURE_UNAVAILABLE']]) {
+    for (const q of [READ, PICTURE, 'action=pick&kind=sheet']) {
+      const h = harness({ features: typeof features === 'function' ? features() : features });
+      const got = await h.req(q);
+      assert.deepEqual([got.status, got.body], [status, { ok: false, error }], q);
+      assert.equal(h.calls.features, 1);
+      assert.deepEqual([h.calls.driveFor, h.calls.drive, h.calls.notes], [[], [], []]);
+    }
+  }
+  const ok = harness(); assert.equal((await ok.req(READ)).status, 200); assert.equal(ok.calls.features, 1);
 });
