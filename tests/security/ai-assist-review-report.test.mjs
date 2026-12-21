@@ -401,3 +401,23 @@ test('고정 문장: 진행 그림·달력·물음이 만드는 글에 높임말
   const text=[...l.told.map(t=>t.text),...l.asks.map(a=>a.why),...[...fill.values()].map(f=>f.text)].join('\n');
   assert.match(text,/투표했고 찬성률 80%로 가결됐다/);assert.match(text,/협약을 맺었다/);assert.ok(!/(습니다|입니다)/.test(text),text);
 });
+
+// ---- 요청 4878 2차(사용자 지적 2026-12-21, 이름·글은 가짜) ----
+test('review_report: 짧은 이름·다른 이름으로 적힌 회의도 그 조직 줄로 그린다',async()=>{
+  const h=harness();
+  h.db.app_suborganizations=[{id:id(20),workspace_id:WS,name:'가상교통공사노동조합',aliases:['가교노']}];
+  h.db.app_suborganization_updates=[];h.db.app_project_progress_updates=[];
+  h.db.app_meetings=[{id:id(40),workspace_id:WS,title:'가교노 임단협 교섭',series_name:null,round_no:null,meeting_at:'2026-12-08T06:00:00Z',deleted_at:null,transcript_text:'잠정합의함',decisions:null,project_id:null}];
+  const {status,body}=await post(h);
+  assert.equal(status,200);assert.deepEqual(body.lanes.lanes.map(l=>[l.name,l.marks.map(m=>m.kind+m.from.slice(5))]),[['가교노',['ok12-08']]]);
+});
+test('review_report: 사용자가 뺀 줄·표시는 그림과 글 재료에서 빠지고, 잘못된 뺄 목록은 받지 않는다',async()=>{
+  const h=harness();
+  const base=await post(h);assert.ok(base.body.lanes.lanes.some(l=>l.name==='가상 거래처'));
+  const lane=await post(harness(),{...REQ,hide:['가상 거래처']});
+  assert.equal(lane.status,200);assert.ok(!lane.body.lanes.lanes.some(l=>l.name==='가상 거래처'));
+  const one=base.body.lanes.lanes.find(l=>l.name==='가상 거래처').marks[0],h2=harness();
+  const mark=await post(h2,{...REQ,hide:[`가상 거래처|${one.kind}|${one.from}|${one.to}`]});
+  assert.ok(!mark.body.lanes.lanes.flatMap(l=>l.marks).some(m=>m.kind===one.kind&&m.from===one.from));
+  for(const hide of ['가상 거래처',[1],Array(101).fill('가'),['x'.repeat(101)]])assert.equal((await post(harness(),{...REQ,hide})).status,400,JSON.stringify(hide).slice(0,30));
+});

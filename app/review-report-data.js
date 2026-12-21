@@ -18,7 +18,7 @@ import {toPlain} from './ed-text.mjs';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {reviewPeriod, reviewOf, buildReviewMeta, periodOver} from './my-review-model.mjs';
 import {findReviewNote, ensureReviewFolder} from './my-review-data.js';
-import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, lineStats, bigOk, withEdit} from './review-report-model.mjs';
+import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, lineStats, bigOk, withEdit, hiddenOf} from './review-report-model.mjs';
 
 const enc = encodeURIComponent;
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
@@ -148,7 +148,8 @@ export function makeReport(kind, from, rt = window.KPTURuntime, {today = seoulDa
     const reserved = await reserve(period, await findReviewNote(kind, period.from, rt), rt, today), old = reportOf(reserved);
     const [events, photos, meals, matches] = await Promise.all([quiet(() => readEvents(period, rt), []), quiet(async () => markPaper(await readReportPhotos(period, rt, today), rt), []),
       quiet(() => (kind === 'week' || hidden('photos') ? [] : readMeals(period, rt)), []), quiet(() => (kind === 'week' ? [] : readMatches(rt)), [])]);
-    const got = await callAiAssist({kind:'review_report', unit:kind, from:period.from, diary:!hidden('diary'), events}, {rt, timeoutMs:REPORT_TIMEOUT_MS}, TEXT);
+    const hide = hiddenOf(old?.edits); // 진행 그림에서 뺀 줄·표시는 서버 글 재료에서도 뺀다
+    const got = await callAiAssist({kind:'review_report', unit:kind, from:period.from, diary:!hidden('diary'), events, ...(hide.length ? {hide} : {})}, {rt, timeoutMs:REPORT_TIMEOUT_MS}, TEXT);
     const answer = got.ok ? got.data : {today, report:null, reason:got.code, message:TEXT[got.code] || TEXT.internal_error, lanes:null, asks:[]};
     let report = buildReport({period, answer, photos, meals, matches, edits:old?.edits});
     // 새 글을 못 받았는데 전에 쓴 글이 있으면 전 보고서를 그대로 둔다(까닭만 알린다).
