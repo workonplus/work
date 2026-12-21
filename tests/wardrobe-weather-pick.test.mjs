@@ -62,7 +62,7 @@ test('세 벌의 윗옷은 제 종류 줄에: 니트 안에는 셔츠·티셔츠
   for (let d = 1; d <= 28; d++) for (const l of pick({today: `2026-12-${String(d).padStart(2, '0')}`})) { for (const r of l.rows) assert.equal(r.layer, kind.get(r.note_id)); assert.ok(shownSlots(l.rows).knit.length <= 1); }
 });
 
-test('다시 고르기(shuffle): 0은 기존과 같고, 다르면 세 벌이 바뀌며, 맞지 않는 옷은 안 나오고, avoid가 겹침을 줄인다', () => {
+test('다시 선택(shuffle): 0은 기존과 같고, 다르면 세 벌이 바뀌며, 맞지 않는 옷은 안 나오고, avoid가 겹침을 줄인다', () => {
   const base = pick(), same = (a, b) => JSON.stringify(a.map(ids)) === JSON.stringify(b.map(ids));
   assert.deepEqual(pick({shuffle: 0, avoid: []}), base);
   let changed = 0; for (let k = 1; k <= 20; k++) { const got = pick({shuffle: k * 7919}); assert.equal(got.length, 3); assert.deepEqual(pick({shuffle: k * 7919}), got); if (!same(got, base)) changed++; }

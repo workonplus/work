@@ -29,9 +29,9 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     await sky(page).locator('button').click(); await expect(page.locator('#rowMenu button')).toHaveText(['지역 바꾸기', '날씨 자료: Open-Meteo']); s.sky = { feed: [day({ tmin: 24, tmax: 31, feel: 26 })] }; await page.locator('#rowMenu').getByText('지역 바꾸기').click(); await expect(panel.getByRole('button', { name: '마포구' })).toHaveAttribute('aria-pressed', 'true'); await panel.getByRole('button', { name: '부산', exact: true }).click(); await panel.getByRole('button', { name: '해운대구' }).click();
     await expect(sky(page)).toHaveText('화 · 해운대구 · 맑음 · 아침 24° 낮 31°'); const hot = await worn(page); expect(hot).toContain('반팔'); expect(hot).not.toMatch(/패딩|재킷|니트/); expect(errors).toEqual([]);
   });
-  test('다시 고르기: 누르면 세 벌이 새로 골라지고(맞지 않는 옷은 그대로 안 나옴), 다시 열면 그날 기본 세 벌, 가로로 넘치지 않음', async ({ page }) => {
+  test('다시 선택: 누르면 세 벌이 새로 골라지고(맞지 않는 옷은 그대로 안 나옴), 다시 열면 그날 기본 세 벌, 가로로 넘치지 않음', async ({ page }) => {
     const { errors } = await open(page, width, height, { region: REGION, weather: { feed: [day()] } }); await expect(looks(page)).toHaveCount(3); await expect(sky(page)).toHaveText('화 · 마포구 · 맑음 · 아침 −3° 낮 4°');
-    const btn = home(page).locator('[data-lo-shuffle]'); await expect(btn).toHaveText('↻ 다시 고르기'); const first = await worn(page), seen = new Set([first]);
+    const btn = home(page).locator('[data-lo-shuffle]'); await expect(btn).toHaveText('↻ 다시 선택'); const first = await worn(page), seen = new Set([first]);
     for (let i = 0; i < 6; i++) { await btn.click(); await expect(looks(page)).toHaveCount(3); const now = await worn(page); expect(now).not.toMatch(/반팔|반바지/); seen.add(now); }
     expect(seen.size).toBeGreaterThanOrEqual(4); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     await page.reload(); await expect(looks(page)).toHaveCount(3); expect(await worn(page)).toBe(first); expect(errors).toEqual([]);

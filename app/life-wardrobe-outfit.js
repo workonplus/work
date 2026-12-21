@@ -308,7 +308,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   }
   const rowsAt = i => H.mine.get(i) || H.looks[i]?.rows || [];
   const savedLike = rows => items(true).find(n => sameLook(outfitOf(n), rows)) || null;
-  const homeHtml = n => `<div class="lo-dayrow"><div class="lo-day" data-lo-day></div><button type="button" class="row-act lo-shuffle" data-lo-shuffle>↻ 다시 고르기</button></div><div class="lo-rail" data-lo-rail role="group" aria-label="오늘 코디 ${n}벌" data-no-tab-swipe>${Array.from({length: n}, (_, i) => `<div class="lo-look" data-lo-look="${i}"><button type="button" class="row-act lo-look-pic" data-lo-at="${i}"></button><div class="lo-look-name"></div><div class="lo-look-txt"><span class="lo-why"></span>${orderHtml}<button type="button" class="row-act" data-lo-wear="${i}"></button></div></div>`).join('')}</div>`
+  const homeHtml = n => `<div class="lo-dayrow"><div class="lo-day" data-lo-day></div><button type="button" class="row-act lo-shuffle" data-lo-shuffle>↻ 다시 선택</button></div><div class="lo-rail" data-lo-rail role="group" aria-label="오늘 코디 ${n}벌" data-no-tab-swipe>${Array.from({length: n}, (_, i) => `<div class="lo-look" data-lo-look="${i}"><button type="button" class="row-act lo-look-pic" data-lo-at="${i}"></button><div class="lo-look-name"></div><div class="lo-look-txt"><span class="lo-why"></span>${orderHtml}<button type="button" class="row-act" data-lo-wear="${i}"></button></div></div>`).join('')}</div>`
     + `<div class="lo-dots" aria-hidden="true">${n > 1 ? '<i></i>'.repeat(n) : ''}</div><div class="lo-swap-head">${wornHtml}<span class="lo-swap-alt">${tuckHtml}${againHtml}</span><button type="button" class="row-act" data-lo-save></button></div><div class="lo-slots" data-lo-slots></div><p class="lw-sec lo-mine">내 코디</p>`;
   // 값만 맞춘다(틀은 세 벌 수가 바뀔 때만 다시 만든다).
   function syncHome(go = false) {
@@ -376,7 +376,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     const id = note.id, on = !wornDays(note).includes(todayKey()), clean = () => { const now = noteOf(id); if (now && auto.get(id) === JSON.stringify([nameOf(now), outfitOf(now)]) && wornDays(now).length === 0) { auto.delete(id); void remove([id]); return true; } return false; };
     wear(id, on, {undone: clean, quiet: !on && clean});
   }
-  // [다시 고르기]: 세 벌을 새로 고르고 손댄 칸도 비운다. 무작위 수는 여기서만 정하고(계산 파일은 같은 입력 → 같은 출력), 화면이 열려 있는 동안만 쓴다.
+  // [다시 선택]: 세 벌을 새로 고르고 손댄 칸도 비운다. 무작위 수는 여기서만 정하고(계산 파일은 같은 입력 → 같은 출력), 화면이 열려 있는 동안만 쓴다.
   function shuffleLooks() {
     const buf = new Uint32Array(1); crypto.getRandomValues(buf); H.avoid = H.looks.flatMap(l => l.rows.map(r => r.note_id)); H.shuffle = (buf[0] % 1000000) + 1;
     H.mine.clear(); H.lay.clear(); H.at = 0; redraw();
