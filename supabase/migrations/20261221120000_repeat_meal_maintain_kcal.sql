@@ -8,14 +8,14 @@ begin;
 -- 기존 행: 한 줄도 바꾸지 않는다(새 검사는 앞 판이 받던 값을 모두 받는다).
 -- 권한: 새 함수 = authenticated 실행만. PUBLIC·anon·service_role 없음. 정책·표 권한 변경 없음.
 -- 안 하는 것: 새 표·새 칸, SECURITY DEFINER, rtw_* 객체, 기록 줄(entries) 검사 변경.
--- 적용 경로: 승인형 DB workflow 확장 규칙. 짝: docs/20261221090000_repeat_meal_maintain_kcal.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
+-- 적용 경로: 승인형 DB workflow 확장 규칙. 짝: docs/20261221120000_repeat_meal_maintain_kcal.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
 do $$
 begin
-  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261221090000')
-     or not exists (select 1 from supabase_migrations.schema_migrations where version = '20261214160000' and name = 'repeat_check_goal')
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261221120000')
+     or not exists (select 1 from supabase_migrations.schema_migrations where version = '20261221090000' and name = 'repeat_steps')
      or to_regclass('public.app_repeat_tracks') is null
      or to_regprocedure('private.app_repeat_goal_ok(jsonb)') is null
      or to_regprocedure('private.app_repeat_check_goal_ok(jsonb)') is null
@@ -24,6 +24,7 @@ begin
          and conname = 'app_repeat_tracks_fields_check' and contype = 'c'
          and pg_get_constraintdef(oid) like '%app_repeat_goal_ok%'
          and pg_get_constraintdef(oid) like '%app_repeat_check_goal_ok%'
+         and pg_get_constraintdef(oid) like '%steps%'
          and pg_get_constraintdef(oid) not like '%app_repeat_meal_goal_v2_ok%') <> 1
      or (select count(*) from pg_policy where polrelid = to_regclass('public.app_repeat_tracks') and polpermissive) <> 1 then
     raise exception 'REPEAT_MEAL_MAINTAIN_PREREQUISITE_CHANGED; stop';
@@ -77,7 +78,8 @@ alter table public.app_repeat_tracks add constraint app_repeat_tracks_fields_che
   and (not fields ? 'minutes' or fields -> 'minutes' = 'true'::jsonb)
   and (not fields ? 'memo' or fields -> 'memo' = 'true'::jsonb)
   and (not fields ? 'goal' or (shape = 'meal' and private.app_repeat_meal_goal_v2_ok(fields -> 'goal'))
-       or (shape = 'check' and fields ? 'number_unit' and private.app_repeat_check_goal_ok(fields -> 'goal'))));
+       or (shape = 'check' and fields ? 'number_unit' and private.app_repeat_check_goal_ok(fields -> 'goal'))
+       or (shape = 'steps' and private.app_repeat_check_goal_ok(fields -> 'goal'))));
 
 -- 사후 확인: 정책·권한 그대로, 새 함수 INVOKER·search_path 고정·authenticated만, 검사가 새 함수와 걷기 목표 함수를 쓴다. 다르면 전체 취소.
 do $$
@@ -99,5 +101,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261221090000', 'repeat_meal_maintain_kcal', array['Request 4886: app_repeat_tracks.fields accepts maintain_kcal (1-10000) next to the four meal goals via private.app_repeat_meal_goal_v2_ok. Invoker function, authenticated execute only, no policy or table grant change; check goal rules unchanged.']);
+values ('20261221120000', 'repeat_meal_maintain_kcal', array['Request 4886: app_repeat_tracks.fields accepts maintain_kcal (1-10000) next to the four meal goals via private.app_repeat_meal_goal_v2_ok. Invoker function, authenticated execute only, no policy or table grant change; check goal rules unchanged.']);
 commit;
