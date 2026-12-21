@@ -1,9 +1,10 @@
 (()=>{
   'use strict';
   if(window.KPTUAuth)return;
-  const marker='/app/';
-  const markerAt=location.pathname.indexOf(marker);
-  const rootPath=markerAt>=0?location.pathname.slice(0,markerAt+marker.length):'/work/app/';
+  // OPS-기능갈래미리보기: 기능 갈래 미리보기(…/app/preview/<이름>/, scripts/build-previews.mjs)에서는 그 미리보기 폴더가 앱 뿌리다
+  // (로그인 화면·돌아올 주소가 운영 앱으로 새지 않게). 운영 주소에서는 전과 같이 첫 '/app/'까지.
+  const rootMatch=location.pathname.match(/^(.*?\/app\/(?:preview\/[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?\/)?)/);
+  const rootPath=rootMatch?rootMatch[1]:'/work/app/';
   const APP_ROOT=new URL(rootPath,location.origin).href;
   const rt=window.KPTURuntime;
   if(!rt)throw new Error('KPTURuntime is required before KPTUAuth');

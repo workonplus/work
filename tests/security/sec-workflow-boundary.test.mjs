@@ -258,11 +258,12 @@ test('only the intended workflows start on a tag push', () => {
   assert.deepEqual(startsOnTag, TAG_WORKFLOWS);
 });
 
-test('workflows that ignore tag pushes still run on branch pushes', () => {
+// OPS-기능갈래미리보기: 이 네 workflow는 모든 브랜치 push에 돌되 기능 갈래(preview/**)만 뺀다. branches-ignore만 두면 태그 push에는 돌지 않는다.
+test('workflows that skip tag pushes still run on branch pushes, except feature-branch previews', () => {
   for (const name of ['authz-security-check.yml', 'build-android-app.yml', 'package-pyhwp.yml', 'runtime-recovery-e2e.yml']) {
     const push = pushBlock(workflow(name));
-    assert.match(push, /^    tags-ignore:\n      - '\*\*'\n    paths:/m, name);
-    assert.doesNotMatch(push, /branches/, name);
+    assert.match(push, /^    branches-ignore:\n      - 'preview\/\*\*'\n    paths:/m, name);
+    assert.doesNotMatch(push, /^    (?:branches|tags|tags-ignore):/m, name);
   }
 });
 
