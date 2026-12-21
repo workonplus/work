@@ -6,7 +6,7 @@
 import {PLANT_MARKS, PLANT_DEF, photoDayText} from './life-plants-model.mjs';
 import {attachPlantPhoto, attachPlantVideo, saveDayEntries} from './life-plants-data.js';
 import {addNoteTimeline, editNoteTimeline, timelinePieces} from './note-timeline-data.js';
-import {entryBody, notePhotoFiles, noteVideoFiles, photoDays} from './note-timeline-model.mjs';
+import {entryBody, notePhotoFiles, noteVideoFiles, photoDays, MARKS_MAX} from './note-timeline-model.mjs';
 import {piecesOf, pieceBlocks, movePiece, splitPieces, cleanPieces, isMedia} from './note-timeline-pieces.mjs';
 import {isVideoFile, videoPicture, videoTime, VIDEO_MAX_BYTES, VIDEO_TOO_BIG} from './note-video.js';
 import {photoTaken} from './photo-taken-model.mjs';
@@ -77,7 +77,9 @@ export function openPlantRecord(ctx) {
   }
   function paintHead() {
     dayIn.value = F.day;
-    for (const b of p.querySelectorAll('[data-lr-mark]')) b.setAttribute('aria-pressed', String(F.on.has(b.dataset.lrMark)));
+    // 표시는 서버 한도(MARKS_MAX)까지만: 옛 물·비료처럼 더는 못 고르는 표시도 그 기록에 남아 있으면 한도에 센다. 한도에 닿으면 안 고른 칩은 흐리게 눌리지 않는다.
+    const old = (row?.marks || []).filter(k => !marks.some(m => m.key === k)).length, full = [...F.on].filter(k => marks.some(m => m.key === k)).length + old >= MARKS_MAX;
+    for (const b of p.querySelectorAll('[data-lr-mark]')) { const on = F.on.has(b.dataset.lrMark); b.setAttribute('aria-pressed', String(on)); b.disabled = full && !on; }
     for (const r of p.querySelectorAll('[data-lr-num-row]')) { r.hidden = !F.on.has(r.dataset.lrNumRow); r.querySelector('input').value = F.nums[r.dataset.lrNumRow] || ''; }
   }
   const paint = focus => { paintPieces(focus); paintPicks(); void followPhotos(); };

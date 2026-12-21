@@ -83,7 +83,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await expect(card(page, 207).locator('.lp-last')).toHaveText('');
     await openPlant(page, 206); await detail(page).locator('[data-lp-back]').click(); await expect(names(page)).toHaveText(['가상 로즈마리']);
     await expect.poll(() => saved(206).reason).toBe(null); expect(row(U(206)).props).toMatchObject({ [PL.place]: HOME, [PL.state]: GOOD, [PL.start]: '2025-02-01' });
-    await view(page).locator('[data-lp-past-close]').click(); await expect(names(page)).toHaveText(['가상 몬스테라', '가상 고무나무', '가상 선인장', '가상 율마']); await expect(view(page).locator('[data-lw-kind]').nth(1)).toHaveText('집 거실 3'); await expect(view(page).locator(`[data-lp-last="${U(206)}"]`)).toHaveText('물 기록 없음');
+    await view(page).locator('[data-lp-past-close]').click(); await expect(names(page)).toHaveText(['가상 몬스테라', '가상 고무나무', '가상 선인장', '가상 율마']); await expect(view(page).locator('[data-lw-kind]').nth(1)).toHaveText('집 거실 3');
     await undo(page); await expect(names(page)).toHaveCount(3); await expect.poll(() => saved(206)).toEqual({ reason: '나눔', day: '2026-05-03', memo: '가상 이웃에게' }); expect(errors).toEqual([]);
   });
 

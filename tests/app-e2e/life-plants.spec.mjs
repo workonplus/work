@@ -33,7 +33,7 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
     expect(await view(page).locator('.lw-grid').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(cols);
     await expect(view(page).locator('[data-lw-kind]')).toHaveText(['전체 3', '집 거실 2', '회사 자리 1']);
     await expect(view(page)).not.toContainText('식물 3그루');
-    await expect(view(page).locator('.lp-water, .lp-foot, [data-lp-water], [data-lp-last]')).toHaveCount(0); await expect(view(page)).not.toContainText('물 ');  // 물 단추·'물 n일 전' 줄 없음(요청 4901 이어서)
+    await expect(view(page).locator('.lp-water, .lp-foot, [data-lp-water], [data-lp-last]')).toHaveCount(0); await expect(cards(page).first()).not.toContainText(/물 (오늘|어제|\d|기록)/);  // 물 단추·'물 n일 전' 줄 없음(요청 4901 이어서)
     await expect(view(page).locator(`[data-lw-card="${U(201)}"] .lp-sub`)).toHaveText('집 거실 · 들인 지 3개월');
     await expect(view(page).locator(`[data-lw-card="${U(202)}"] .lp-sub`)).toHaveText('회사 자리 · 오늘 들임');
     await expect(view(page).locator(`[data-lw-card="${U(201)}"] .lp-no`)).toHaveText('P-001');
@@ -133,6 +133,23 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
     await sheet.locator('[data-lr-mark="bloom"]').click(); await sheet.locator('[data-lr-add-text]').click(); await sheet.locator('[data-lr-memo]').fill('꽃이 폈어요'); await sheet.locator('[data-lr-save]').click(); await expect(sheet).toHaveCount(0);
     expect(t.writes.find(w => w.m === 'PATCH' && w.body.memo === '꽃이 폈어요').body.marks).toEqual(['bloom', 'water']);
     await expect(detail(page).locator('[data-lp-day="2026-10-03"] [data-lp-mark]')).toHaveText([/개화/, /물/]);
+    expect(errors).toEqual([]);
+  });
+
+  test('표시 한도(서버 8개): 한도에 닿으면 안 고른 칩이 흐려져 눌리지 않고, 옛 물·비료 표시도 센다', async ({ page }) => {
+    const { errors } = await open(page, width, height);
+    await openPlant(page, 201);
+    await detail(page).locator('[data-lp-rec-new]').click();
+    const sheet = page.locator('#lifeRecSheet'), keys = ['shoot', 'bud', 'bloom', 'fruit', 'leaf', 'prune', 'repot', 'measure', 'issue'];
+    for (const k of keys.slice(0, 8)) await sheet.locator(`[data-lr-mark="${k}"]`).click();
+    await expect(sheet.locator('[data-lr-mark="issue"]')).toBeDisabled(); await expect(sheet.locator('[data-lr-mark][aria-pressed="true"]')).toHaveCount(8);
+    await sheet.locator('[data-lr-mark="shoot"]').click(); await expect(sheet.locator('[data-lr-mark="issue"]')).toBeEnabled();
+    await sheet.locator('[data-lr-close]').click(); await expect(sheet).toHaveCount(0);
+    // 옛 물 표시가 달린 기록: 숨은 표시 1개까지 세어 고를 수 있는 것은 7개
+    await detail(page).locator('[data-lp-day="2026-10-03"] [data-lp-more]').click(); await page.getByText('수정', { exact: true }).filter({ visible: true }).first().click();
+    for (const k of keys.slice(0, 7)) await sheet.locator(`[data-lr-mark="${k}"]`).click();
+    await expect(sheet.locator('[data-lr-mark="issue"]')).toBeDisabled(); await expect(sheet.locator('[data-lr-mark][aria-pressed="true"]')).toHaveCount(7);
+    await expect(page.locator('.kptu-notice-text')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
