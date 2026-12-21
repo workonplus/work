@@ -169,7 +169,9 @@ const place = (page, id) => page.evaluate(id => {
   const R = e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
   const host = document.querySelector('#journalRoot [data-journal-repeat]'), c = R(host.querySelector(`[data-repeat-chip="${id}"]`)), line = R(host.querySelector('[data-repeat-chips]')), box = host.querySelector(`[data-repeat-field="${id}"]`);
   const inputs = [...box.querySelectorAll('input')].map(R), save = box.querySelector('[data-repeat-save]'), parts = [...box.querySelectorAll('input,button,span')].map(R);
-  return { mid: (Math.max(c.l, line.l) + Math.min(c.r, line.r)) / 2, chipB: c.b, l: inputs[0].l, r: save ? R(save).r : inputs.at(-1).r, t: inputs[0].t, minL: Math.min(...parts.map(p => p.l)), maxR: Math.max(...parts.map(p => p.r)), host: R(host), first: inputs[0],
+  // 요청 4890번: 그림만 보이는 칩(host data-icons)은 폭이 좁아 줄 왼쪽 끝 가까이에서는 입력 칸을 가운데에 맞출 수 없다(입력 앞 글자가 왼쪽 끝부터 시작) — 그때는 칩 가운데가 칸 상자 안(boxL~boxR)인지를 본다.
+  const bx = R(box);
+  return { icons: host.hasAttribute('data-icons'), boxL: bx.l, boxR: bx.r, mid: (Math.max(c.l, line.l) + Math.min(c.r, line.r)) / 2, chipB: c.b, l: inputs[0].l, r: save ? R(save).r : inputs.at(-1).r, t: inputs[0].t, minL: Math.min(...parts.map(p => p.l)), maxR: Math.max(...parts.map(p => p.r)), host: R(host), first: inputs[0],
     oneRow: new Set(inputs.concat(save ? [R(save)] : []).map(p => Math.round((p.t + p.b) / 2 / 6))).size === 1 };
 }, id);
 for (const [width, height] of [[344, 882], [412, 915], [884, 1104], [1280, 900]]) {
@@ -179,8 +181,8 @@ for (const [width, height] of [[344, 882], [412, 915], [884, 1104], [1280, 900]]
       await chip(page, id).click(); // 화면 밖 칩은 줄이 옆으로 넘어간 뒤 눌린다
       await expect(line(page).locator(`[data-repeat-field="${id}"]`)).toBeVisible();
       const p = await place(page, id);
-      expect(p.mid, `${id} 이름 가운데 ≥ 칸 왼쪽`).toBeGreaterThanOrEqual(p.l - 1);
-      expect(p.mid, `${id} 이름 가운데 ≤ 칸 오른쪽`).toBeLessThanOrEqual(p.r + 1);
+      expect(p.mid, `${id} 이름 가운데 ≥ 칸 왼쪽`).toBeGreaterThanOrEqual((p.icons ? p.boxL : p.l) - 1);
+      expect(p.mid, `${id} 이름 가운데 ≤ 칸 오른쪽`).toBeLessThanOrEqual((p.icons ? p.boxR : p.r) + 1);
       expect(p.t - p.chipB, `${id} 이름 바로 아래`).toBeLessThan(16);
       expect(p.minL, `${id} 왼쪽 안`).toBeGreaterThanOrEqual(p.host.l - 1);
       expect(p.maxR, `${id} 오른쪽 안`).toBeLessThanOrEqual(p.host.r + 1);
@@ -243,10 +245,11 @@ test('1280: 칸 폭이 소수여도 오른쪽 끝 이름의 입력과 [저장]�
 
 // HOME-오늘한장: '그날 일정' 칸을 다시 그려도(일정·할 일 값이 늦게 와서) 습관 줄은 떼었다 붙이지 않는다 — 떼면 넘친 칩 줄의 옆 밀림이 0으로 돌아가
 // 입력 칸만 예전 자리에 남는다(CI 글꼴처럼 칩 줄이 많이 넘칠 때 1280 끝 칩에서 칸이 이름 왼쪽에 남던 원인).
+// 요청 4890번: 그림만으로 줄에 들어가는 폭(300)에서는 밀 일이 없어 200으로 줄여, 그림만으로도 넘쳐 옛 좌우 밀기가 남는 경우를 지킨다.
 test('1280: 일정 칸을 다시 그려도 습관 줄 밀림·입력 칸 자리 그대로', async ({ page }) => {
   const f = await boot(page, 1280, 900, { tracks: ROW });
   const host = page.locator('#journalRoot [data-journal-repeat]');
-  await host.evaluate(el => { el.style.maxWidth = '300px'; });
+  await host.evaluate(el => { el.style.maxWidth = '200px'; });
   await chip(page, 'w').click();
   await expect(line(page).locator('[data-repeat-field="w"]')).toBeVisible();
   const before = await line(page).locator('[data-repeat-chips]').evaluate(el => el.scrollLeft);

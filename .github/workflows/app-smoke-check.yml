@@ -1213,8 +1213,11 @@ jobs:
       - name: Check home is the work journal (summary line numbers, screen order, menu, due text)
         run: node --test tests/home-summary.test.mjs
 
-      - name: Check home urgent line model (HOME-급한것 요청 #4510 — 지남·오늘 마감·약속 숫자·다음 일정, 다 받은 뒤 한 번에)
+      - name: Check home urgent line model (HOME-급한것 요청 #4510 — 지남·오늘 마감·다음 일정 없음, 다 받은 뒤 한 번에)
         run: node --test tests/home-urgent-model.test.mjs
+
+      - name: Check forget-list past promises group model (요청 4890번 — 홈 약속 지남을 잊지 말기 안 '지난 약속'으로, 5줄·그 밖 n건·숫자에 안 셈)
+        run: node --test tests/forget-promise-model.test.mjs
 
       - name: Check business week placeholder matches the first paint (BIZ-주간칸밀림)
         run: node --test tests/biz-week-skeleton.test.mjs

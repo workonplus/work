@@ -1,6 +1,6 @@
 // HOME-오늘한장 TODAY-1(요청 4215, 설계 docs/design/today-sheet.md B안, 사용자 결정 2026-12-12 20:54):
 // 홈 [하루] 맨 위 '그날 일정' 칸을 '오늘 한 장'으로 넓힌다. 일정 목록은 펼친 채 맨 위(journal.js renderSchedule), 그 아래 이 부품이 만드는 줄들:
-//   ① 습관(home-repeat.js가 그리는 한 줄 — 자리만 여기, 사용자 결정 8 '이 칸 2번 자리')
+//   ① (요청 4890번, 2026-12-21 사용자 결정: 습관 한 줄은 이 칸을 나와 홈 맨 위 독립 한 줄 — journal.js [data-journal-repeat]. 이 칸에는 없다)
 //   ② 기억할 것 n · 첫 줄 ›  — 펼치면 업무·가족 기억할 것(잊지 말기 화면과 같은 family-remind.js 부품, 사용자 결정 3 '가족도 펼쳐 둠')
 //   ③ 못 한 것 n · 가장 오래된 것 ›  — 기한 지난 할 일 전부(사용자 결정 4), 펼치면 할 일 줄 부품 그대로(체크·⋯)
 //   ④ 요일 줄(일·월 '지난주 돌아보기' — journal.js renderReviewLine이 그리는 한 줄, 자리만 여기)
@@ -20,7 +20,7 @@ import {waitInlineHtml, failHtml} from './wait-state.js';
 export const SHEET_ROWS = Object.freeze({remind: 'today_remind', missed: 'today_missed'});
 const NAMES = Object.freeze({remind: '기억할 것', missed: '못 한 것'});
 
-export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, onHide = () => {}, repeatHost = null, reviewSlot = null, forgetSlot = null, onRemind = () => {}} = {}) {
+export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, onHide = () => {}, reviewSlot = null, forgetSlot = null, onRemind = () => {}} = {}) {
   const el = document.createElement('div');
   el.className = 'journal-sheet'; el.dataset.todaySheet = '';
   el.setAttribute('role', 'group'); el.setAttribute('aria-label', '오늘 한 장');
@@ -125,8 +125,8 @@ export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, 
       } else body.replaceChildren();
     }
     for (const id of Object.keys(rows)) if (!want.includes(id) && rows[id].open) { rows[id].open = false; if (open === id) open = ''; }
-    // 줄 차례: 습관 → 기억할 것 → 못 한 것 → 요일 줄 → 잊지 말기. 같은 줄 묶음이면 DOM을 옮기지 않는다(초점·펼침 그대로).
-    const kids = [repeatHost, ...want.map(id => rows[id]), today ? reviewSlot : null, forgetSlot].filter(Boolean);
+    // 줄 차례: 기억할 것 → 못 한 것 → 요일 줄 → 잊지 말기. 같은 줄 묶음이면 DOM을 옮기지 않는다(초점·펼침 그대로).
+    const kids = [...want.map(id => rows[id]), today ? reviewSlot : null, forgetSlot].filter(Boolean);
     shownIds = want;
     const same = kids.length === el.children.length && kids.every((k, i) => el.children[i] === k);
     if (!same) el.replaceChildren(...kids);

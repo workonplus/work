@@ -33,6 +33,10 @@
 //   업무 달력의 내일 일정(하루 전 아침부터 '준비할 것') + 기한이 내일인 할 일('곧 기한'), 시각 순. 반복 회의·하루 종일 일정은 뺀다. AI 호출 없음.
 //   줄 = 같은 공용 부품 rowHtml(acts로 버튼만 [준비됨][알림 끄기] / [했음][기한 바꾸기]). 읽기·상태는 forget-upcoming.js, 표시 상태는 서버 화면 기억 view_prefs.upcoming_done(FW112, 서버가 받지 않으면 상태 줄로 알림 — FGUPC).
 //   재료(일정·할 일)를 다 읽은 뒤 한 번에 그린다(묶음이 늦게 끼어드는 깜박임 없음). 숫자는 홈 숫자와 같은 함수(inbox-count.js forgetOpenCount) 한 곳.
+// - FORGETPROMISE(요청 4890번, 사용자 결정 2026-12-21 "약속 지남 저거 너무 부담스러워 / 잊지 말기 안으로"): 홈 맨 위 급한 것 줄의 '약속 지남 n'을 이 목록 안 한 묶음 '지난 약속 n'으로 옮겼다
+//   (원장 기한 지난 약속, 한 줄씩 확인일·제목·상대, 5줄까지 + '그 밖 n건', 보기만 — 빨간 강조 없이 다른 묶음과 같은 톤). 읽기·줄 계산은 forget-promise-model.mjs 한 곳.
+//   잊지 말기 숫자(forgetOpenCount)에는 세지 않는다(보기만 하는 줄이라 처리해서 줄일 수 없고, 세면 홈 숫자가 부담으로 되돌아온다).
+//   읽기가 끝나기 전에는 목록을 그리지 않는다(묶음이 끼어드는 깜박임 방지), 못 읽으면 그 묶음만 빠진다.
 // 이 파일이 이 목록 자리의 유일한 renderer다. 기기 저장 없음.
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
 import {bindRowMenuInput} from './row-menu.js';
@@ -53,6 +57,7 @@ import {upcomingLine} from './forget-upcoming-model.mjs';
 import {readWaiting, setWaiting} from './forget-waiting.js';
 import {waitingGroups, waitingLine, waitingLateCount, remindChoices} from './forget-waiting-model.mjs';
 import {askChoice} from './small-notice.js';
+import {readPromises, promiseGroup, seoulDay} from './forget-promise-model.mjs';
 
 export const UPC_REFUSED = '표시를 저장하지 못했어요. 다시 열면 이 줄이 또 보여요';
 // 줄 앞 흐린 출처 꼬리표(거르기가 아니라 어디서 왔는지 보이기만). FORGETWORK: 업무 제안 출처(텔레그램·소식·AI 제안·상대 약속)는 목록에 없다.
@@ -87,6 +92,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   const upcoming = createUpcoming({rt, win, onChange: () => paint(), onRefused: () => say(UPC_REFUSED)});
   // FORGETWORK ①-c(요청 4411): '기다리는 것' — 상대가 나에게 한 약속(app_waiting_items). 읽기가 끝나기 전에는 목록을 그리지 않는다(묶음이 끼어드는 깜박임 방지).
   let waiting = [], wLoaded = false, wWs = '';
+  // FORGETPROMISE(요청 4890번): 원장 기한 지난 약속(보기만). 읽기가 끝나기 전에는 목록을 그리지 않는다.
+  let promises = {status: 'failed'}, pLoaded = false, pWs = '';
   let fKnown = false; // 가족 기능 판정이 끝났나 — 끝나기 전에는 목록을 그리지 않는다(한 목록이었다가 두 묶음으로 바뀌는 깜박임 방지)
   const shutMem = new Map(); // 묶음 접힘: 서버 view_prefs.forget_shut이 기준, 서버가 거절하면 이번 접속만 이 메모리(기기 저장 없음)
   const groupShut = name => shutMem.has(name) ? shutMem.get(name) : !!viewPrefs.getForgetShut?.(name);
@@ -138,13 +145,18 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
       attrs: `data-forget-src="waiting"${late ? '' : ' data-wait-pending'}`});
     const wRows = [...wg.late.map(w => wRow(w, true)), ...wg.wait.map(w => wRow(w, false))];
     const waitGroup = wRows.length ? {html: groupHtml({key: 'waiting', kind: 'waiting', label: '기다리는 것', count: wg.late.length, rows: wRows, open: !shutMem.get('waiting')})} : null;
-    if (!fOn && !upcGroup && !waitGroup) return sorted;
-    if (!fOn) return [upcGroup, waitGroup, sorted.length && {html: groupHtml({key: 'work', kind: 'work', label: '업무 · 잊지 말기 제안', count: sorted.length, rows: sorted.map(x => x.html), open: !groupShut('work')})}].filter(Boolean);
+    // FORGETPROMISE: 지난 약속 — 기다리는 것 바로 아래. 줄은 보기만(버튼 없음), 5줄까지 + '그 밖 n건'.
+    const today = seoulDay(), pg = promiseGroup(promises, today);
+    const pRows = pg ? [...pg.rows.filter(r => hit(r.title, r.meta)).map(r => rowHtml({id: `g:${r.id}`, body: r.title, meta: r.meta, src: '', dots: false, acts: [], attrs: 'data-forget-src="past"'})),
+      ...(pg.more && !q ? [rowHtml({id: 'g:more', body: pg.more, src: '', dots: false, acts: [], attrs: 'data-forget-src="past" data-promise-more'})] : [])] : [];
+    const promGroup = pRows.length ? {html: groupHtml({key: 'promise', kind: 'promise', label: '지난 약속', count: pg.countText, rows: pRows, open: !shutMem.get('promise')})} : null;
+    if (!fOn && !upcGroup && !waitGroup && !promGroup) return sorted;
+    if (!fOn) return [upcGroup, waitGroup, promGroup, sorted.length && {html: groupHtml({key: 'work', kind: 'work', label: '업무 · 잊지 말기 제안', count: sorted.length, rows: sorted.map(x => x.html), open: !groupShut('work')})}].filter(Boolean);
     // V90-HM5 FORGET-색으로묶기(2026-12-08 사용자 결정 이슈 3776, 시안 docs/design/approved/home-forget-color-groups.html): 머리 줄 글자는 기억할 것 상자 머리와 같은 꼴
     // '업무 · 잊지 말기 제안 n'·'가족 · 잊지 말기 제안 n'(앞 표시 ■·● 없음). 업무·가족은 바탕색으로 가른다. 위·아래 기억할 것 상자와의 순서·색은 CSS 한 곳(ui-standard.css)이 정한다.
     // FORGETWORK: 업무 제안이 없어져 묶음은 줄이 있는 것만 그린다(업무 묶음 = 처리 전 업데이트가 있을 때만).
     const fam = newestFirst(famOut), shown = (kind, label, rowsIn) => ({html: groupHtml({key: kind, kind, label: `${label} · 잊지 말기 제안`, count: rowsIn.length, rows: rowsIn.map(x => x.html), open: !groupShut(kind)})});
-    return [upcGroup, waitGroup, sorted.length && shown('work', '업무', sorted), fam.length && shown('family', '가족', fam)].filter(Boolean);
+    return [upcGroup, waitGroup, promGroup, sorted.length && shown('work', '업무', sorted), fam.length && shown('family', '가족', fam)].filter(Boolean);
   }
   // FILES-다시그리기메뉴자리: 메뉴가 열린 채 다시 그려도(재조회·다른 화면 알림) 열린 ⋯ 메뉴는 같은 줄의 새 칸에 붙는다(공용 keepMenus).
   function paint() { return keepMenus([more], {attrs:['data-forget-more']}, paintNow); }
@@ -154,10 +166,10 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     const list = items(), u = updates();
     const focus = host.contains(document.activeElement) ? {row: document.activeElement.closest('[data-nbx-row]')?.dataset.nbxRow, act: document.activeElement.dataset.nbxAct || ''} : null;
     // 화면을 열 때 한 번에 최종 모양: 업데이트 줄 읽기가 끝나기 전에는 묶음을 그리지 않는다(가족 묶음만 먼저 그렸다가 업무 묶음이 끼어드는 깜박임 방지).
-    if (list.length && fKnown && upcoming.loaded && wLoaded && !u.loading) host.innerHTML = list.map(x => x.html).join('');
+    if (list.length && fKnown && upcoming.loaded && wLoaded && pLoaded && !u.loading) host.innerHTML = list.map(x => x.html).join('');
     // 업데이트를 읽는 동안의 기다림은 정리함의 상태 줄(basket.js)이 보인다. 여기서는 가족 기능 판정만 기다릴 때 그린다(기다림 표시 하나).
-    else if (u.loading && fKnown && upcoming.loaded && wLoaded) host.innerHTML = '';
-    else if (!fKnown || !upcoming.loaded || !wLoaded) host.innerHTML = `<li>${waitHtml({rows: 2})}</li>`;
+    else if (u.loading && fKnown && upcoming.loaded && wLoaded && pLoaded) host.innerHTML = '';
+    else if (!fKnown || !upcoming.loaded || !wLoaded || !pLoaded) host.innerHTML = `<li>${waitHtml({rows: 2})}</li>`;
     else host.innerHTML = `<li>${emptyHtml('없음', {attrs: 'data-forget-empty'})}</li>`;
     if (statusEl) statusEl.textContent = status;
     if (focus?.row) host.querySelector(`[data-nbx-row="${CSS.escape(focus.row)}"] ${focus.act ? `[data-nbx-act="${CSS.escape(focus.act)}"]` : 'button'}`)?.focus({preventScroll: true});
@@ -178,7 +190,14 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     if (workspace !== ws()) return;
     waiting = got; wLoaded = true; paint();
   }
-  const refresh = () => Promise.all([loadFamily(), upcoming.refresh(), loadWaiting()]);
+  async function loadPromises() {
+    const workspace = ws(), day = seoulDay();
+    if (pWs !== workspace) { pWs = workspace; pLoaded = false; promises = {status: 'failed'}; }
+    const got = workspace ? await readPromises({rt, workspaceId: workspace, today: day}) : {status: 'failed'};
+    if (workspace !== ws()) return;
+    promises = got; pLoaded = true; paint();
+  }
+  const refresh = () => Promise.all([loadFamily(), upcoming.refresh(), loadWaiting(), loadPromises()]);
 
   // ── FORGET-업무노트 [가족 노트에]: 고르기 창 없이 그 노트 맨 위 한 줄 → 그 줄을 처리한 것으로(되돌리기는 노트의 그 줄까지 뺀다) ──
   // 넣은 줄은 {kind: 'line', noteId, line}. (업데이트 줄의 [업무 노트에]·[가족 노트에]는 basket.js updateAct가 한다.)
@@ -200,7 +219,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   // 묶음 접힘(V89-HM2): 업무·가족 묶음의 접힘은 서버(view_prefs.forget_shut)에 기억한다. 그릴 때 생기는 toggle은 값이 같아 저장하지 않는다.
   host.addEventListener('toggle', e => {
     const b = e.target?.closest?.('[data-nbx-group]'), kind = b?.dataset.nbxKind;
-    if (kind === 'upcoming' || kind === 'waiting') { shutMem.set(kind, !e.target.open); return; } // 다가오는 것·기다리는 것: 이번 접속만 접힘(서버 접힘 칸은 업무·가족 둘뿐)
+    if (kind === 'upcoming' || kind === 'waiting' || kind === 'promise') { shutMem.set(kind, !e.target.open); return; } // 다가오는 것·기다리는 것·지난 약속: 이번 접속만 접힘(서버 접힘 칸은 업무·가족 둘뿐)
     if (kind && FORGET_GROUPS.includes(kind) && groupShut(kind) === !!e.target.open) { shutMem.set(kind, !e.target.open); void viewPrefs.setForgetShut?.(kind, !e.target.open); }
   }, true);
 
