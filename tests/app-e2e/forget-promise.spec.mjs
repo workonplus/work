@@ -26,8 +26,9 @@ for(const width of [412,1280])test(`${width}px: 잊지 말기 안 '지난 약속
   await expect(rows(page).nth(0).locator('.nbx-body')).toHaveText('가상 약속 1');
   await expect(rows(page).nth(0).locator('.nbx-meta')).toHaveText('10-03(3일 지남) · 가상회사 1');
   await expect(rows(page).nth(1).locator('.nbx-meta')).toHaveText('10-05(1일 지남)');
-  // 보기만: 줄에 버튼·열기·메뉴가 없다.
-  await expect(group(page).locator('.nbx-item button')).toHaveCount(0);
+  // 요청 4905번: 줄마다 [지킴][됐어] 버튼 두 개뿐(열기·⋯ 메뉴 없음). 누른 뒤 동작은 forget-promise-close.spec.mjs.
+  await expect(rows(page).nth(0).locator('button')).toHaveText(['지킴','됐어']);
+  await expect(group(page).locator('[data-forget-more],.nbx-more')).toHaveCount(0);
   // 빨간 강조 없음: 머리·줄 글자색이 위험(빨강) 색이 아니라 다른 묶음(기다리는 것·업무 묶음)과 같은 톤 변수다.
   const colors=await page.evaluate(()=>{const g=document.querySelector('#basketView [data-nbx-group="promise"]'),danger=getComputedStyle(document.documentElement).getPropertyValue('--kptu-danger').trim();const c=e=>getComputedStyle(e).color;return {danger:danger,head:c(g.querySelector('summary')),body:c(g.querySelector('.nbx-body')),meta:c(g.querySelector('.nbx-meta')),rowBg:getComputedStyle(g.querySelector('.nbx-item')).backgroundColor,headBg:getComputedStyle(g.querySelector('summary')).backgroundColor}});
   const probe=await page.evaluate(()=>{const s=document.createElement('span');s.style.color='var(--kptu-danger)';document.body.append(s);const v=getComputedStyle(s).color;s.remove();return v;});
@@ -43,7 +44,7 @@ test('줄은 5줄까지, 나머지는 그 밖 n건(머리 숫자는 전체)',asy
   await expect(rows(page)).toHaveCount(6);
   await expect(rows(page).nth(4)).toContainText('가상 약속 5');
   await expect(rows(page).nth(5)).toHaveText('그 밖 2건');
-  await expect(group(page).locator('.nbx-item button')).toHaveCount(0);
+  await expect(rows(page).nth(5).locator('button')).toHaveCount(0);
 });
 
 test('잊지 말기 숫자(홈 메뉴 숫자·입구 줄)에는 세지 않는다 · 약속이 없거나 못 읽으면 묶음이 없다',async({page})=>{

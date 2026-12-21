@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readPromises, promiseGroup, PROMISE_CAP, PROMISE_ROWS} from '../app/forget-promise-model.mjs';
+import {readPromises, promiseGroup, PROMISE_CAP, PROMISE_ROWS, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, PROMISE_CLOSE_RPC, PROMISE_UNDO_RPC, withoutPromise, withPromise, PROMISE_DONE_TEXT} from '../app/forget-promise-model.mjs';
 import {overdueRecordsPath} from '../app/ledger-browse-model.mjs';
 import {forgetOpenCount} from '../app/inbox-count.js';
 
@@ -52,7 +52,7 @@ test('읽기: 원장 안 지킨 약속과 같은 경로(제목·상대·확인�
   assert.deepEqual(await readPromises({rt, workspaceId: '', today: TODAY}), {status: 'failed'});
 });
 
-test('잊지 말기 숫자에는 세지 않는다(보기만 하는 줄) — forgetOpenCount는 약속을 받지 않는다', () => {
+test('잊지 말기 숫자에는 세지 않는다([지킴]·[됐어]가 생겨도 그대로) — forgetOpenCount는 약속을 받지 않는다', () => {
   assert.equal(forgetOpenCount({family: null, updates: 1, upcoming: 2, waiting: 1, promises: 9}), 4);
   const src = readFileSync(new URL('../app/inbox-count.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(src, /promise/i);
@@ -61,4 +61,77 @@ test('잊지 말기 숫자에는 세지 않는다(보기만 하는 줄) — forg
 test('모델은 순수: DOM·기기 저장을 쓰지 않는다', () => {
   const src = readFileSync(new URL('../app/forget-promise-model.mjs', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(src, /document\.|window\.|Storage\b/);
+});
+
+// 요청 4905번(2026-12-21 사용자 결정 "지난 약속을 개발툴 통해서만 없앨 수 있는게 좀 불편"): 줄 버튼 [지킴]·[됐어].
+test('[지킴]·[됐어] 두 버튼, 상태 값은 지킴=fulfilled·됐어=cancelled, 그 밖의 동작은 없음', () => {
+  assert.deepEqual(PROMISE_ACTS.map(([, label]) => label), ['지킴', '됐어']);
+  assert.equal(promiseCloseTo('promise-kept'), 'fulfilled');
+  assert.equal(promiseCloseTo('promise-dropped'), 'cancelled');
+  assert.equal(promiseCloseTo('promise-broken'), '');
+  assert.equal(promiseCloseTo('delete'), '');
+  assert.equal(PROMISE_DONE_TEXT.fulfilled, '지킨 약속으로 옮겼어요.');
+  assert.equal(PROMISE_DONE_TEXT.cancelled, '기다리지 않기로 했어요.');
+});
+
+test('고치는 길: 서버 함수 한 번(옛 약속 대체됨 + 새 약속) — 표를 직접 고치지 않고 작업공간 값을 보내지 않음', async () => {
+  assert.equal(PROMISE_CLOSE_RPC, '/rest/v1/rpc/app_ledger_commitment_close');
+  assert.equal(PROMISE_UNDO_RPC, '/rest/v1/rpc/app_ledger_commitment_close_undo');
+  const asked = [];
+  const rt = {api: async (p, opts) => { asked.push([p, opts]); return p === PROMISE_CLOSE_RPC ? {ok: true, id: 'n-1', ledger_id: 'COM-9', replaced: 'COM-1', status: opts.body.p_to} : {ok: true, id: 'r-1'}; }};
+  assert.equal(await closePromise({rt, id: 'r-1', to: 'fulfilled'}), 'n-1');
+  assert.equal(asked[0][0], PROMISE_CLOSE_RPC);
+  assert.equal(asked[0][1].method, 'POST');
+  assert.deepEqual(asked[0][1].body, {p_record_id: 'r-1', p_to: 'fulfilled'});
+  assert.equal(await closePromise({rt, id: 'r-1', to: 'cancelled'}), 'n-1');
+  assert.deepEqual(asked[1][1].body, {p_record_id: 'r-1', p_to: 'cancelled'});
+  // 되돌리기: 새 약속 id 하나만.
+  await undoClosePromise({rt, newId: 'n-1'});
+  assert.equal(asked[2][0], PROMISE_UNDO_RPC);
+  assert.equal(asked[2][1].method, 'POST');
+  assert.deepEqual(asked[2][1].body, {p_new_id: 'n-1'});
+  assert.equal(asked.length, 3);
+  for (const [, o] of asked) assert.ok(!('prefer' in o) && o.method !== 'PATCH');
+  // 모델 원문에 원장 표 직접 고치기(PATCH·app_ledger_records 쓰기)가 없다.
+  const src = readFileSync(new URL('../app/forget-promise-model.mjs', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  assert.doesNotMatch(src, /PATCH|commitment_status:/);
+});
+
+test('허용 밖 값·서버 답이 성공이 아님·서버 거절은 실패로 던진다', async () => {
+  const rt = r => ({api: async () => r});
+  for (const to of ['waiting', 'broken', '', undefined])
+    await assert.rejects(closePromise({rt: rt({ok: true, id: 'n'}), id: 'r', to}), /bad/);
+  await assert.rejects(closePromise({rt: rt({ok: true, id: 'n'}), id: '', to: 'fulfilled'}), /bad/);
+  await assert.rejects(closePromise({rt: rt(null), id: 'r', to: 'fulfilled'}), /not saved/);
+  await assert.rejects(closePromise({rt: rt({ok: true}), id: 'r', to: 'fulfilled'}), /not saved/);
+  await assert.rejects(closePromise({rt: rt([]), id: 'r', to: 'fulfilled'}), /not saved/);
+  await assert.rejects(closePromise({rt: {api: async () => { throw new Error('LEDGER_CLOSE_CHANGED'); }}, id: 'r', to: 'fulfilled'}), /LEDGER_CLOSE_CHANGED/);
+  await assert.rejects(undoClosePromise({rt: rt({ok: true}), newId: ''}), /bad target/);
+  await assert.rejects(undoClosePromise({rt: rt({}), newId: 'n'}), /not saved/);
+  await assert.rejects(undoClosePromise({rt: {api: async () => { throw new Error('LEDGER_CLOSE_UNDO_CHANGED'); }}, newId: 'n'}), /UNDO_CHANGED/);
+});
+
+test('줄 빼기·제자리 넣기: 숫자도 함께, 원래 재료는 그대로, 같은 줄은 두 번 넣지 않음', () => {
+  const items = Array.from({length: 7}, (_, i) => row(`p${i}`, `약속 ${i}`, '상대', '2026-12-10'));
+  const base = {status: 'ok', count: 7, items};
+  const cut = withoutPromise(base, 'p2');
+  assert.equal(cut.index, 2);
+  assert.equal(cut.item.id, 'p2');
+  assert.equal(cut.promises.count, 6);
+  assert.deepEqual(cut.promises.items.map(x => x.id), ['p0', 'p1', 'p3', 'p4', 'p5', 'p6']);
+  assert.equal(base.items.length, 7);
+  // 빠진 자리를 다음 줄이 채운다(5줄 + 그 밖 1건).
+  const g = promiseGroup(cut.promises, TODAY);
+  assert.deepEqual(g.rows.map(r => r.id), ['p0', 'p1', 'p3', 'p4', 'p5']);
+  assert.equal(g.more, '그 밖 1건');
+  const back = withPromise(cut.promises, cut.item, cut.index);
+  assert.deepEqual(back.items.map(x => x.id), items.map(x => x.id));
+  assert.equal(back.count, 7);
+  assert.equal(withPromise(back, cut.item, 0), back);
+  assert.equal(withoutPromise(base, 'none').item, null);
+  assert.equal(withoutPromise({status: 'failed'}, 'p1').item, null);
+  // 마지막 한 줄을 빼면 묶음이 없어지고, 되돌리면 다시 생긴다.
+  const one = withoutPromise({status: 'ok', count: 1, items: [items[0]]}, 'p0');
+  assert.equal(promiseGroup(one.promises, TODAY), null);
+  assert.equal(promiseGroup(withPromise(one.promises, one.item, 0), TODAY).count, 1);
 });

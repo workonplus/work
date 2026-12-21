@@ -34,8 +34,9 @@
 //   줄 = 같은 공용 부품 rowHtml(acts로 버튼만 [준비됨][알림 끄기] / [했음][기한 바꾸기]). 읽기·상태는 forget-upcoming.js, 표시 상태는 서버 화면 기억 view_prefs.upcoming_done(FW112, 서버가 받지 않으면 상태 줄로 알림 — FGUPC).
 //   재료(일정·할 일)를 다 읽은 뒤 한 번에 그린다(묶음이 늦게 끼어드는 깜박임 없음). 숫자는 홈 숫자와 같은 함수(inbox-count.js forgetOpenCount) 한 곳.
 // - FORGETPROMISE(요청 4890번, 사용자 결정 2026-12-21 "약속 지남 저거 너무 부담스러워 / 잊지 말기 안으로"): 홈 맨 위 급한 것 줄의 '약속 지남 n'을 이 목록 안 한 묶음 '지난 약속 n'으로 옮겼다
-//   (원장 기한 지난 약속, 한 줄씩 확인일·제목·상대, 5줄까지 + '그 밖 n건', 보기만 — 빨간 강조 없이 다른 묶음과 같은 톤). 읽기·줄 계산은 forget-promise-model.mjs 한 곳.
-//   잊지 말기 숫자(forgetOpenCount)에는 세지 않는다(보기만 하는 줄이라 처리해서 줄일 수 없고, 세면 홈 숫자가 부담으로 되돌아온다).
+//   (원장 기한 지난 약속, 한 줄씩 확인일·제목·상대, 5줄까지 + '그 밖 n건' — 빨간 강조 없이 다른 묶음과 같은 톤). 읽기·줄 계산은 forget-promise-model.mjs 한 곳.
+//   요청 4905번(2026-12-21 사용자 결정): 줄마다 [지킴][됐어] — 서버 함수로 '옛 약속 대체됨 + 상태만 바꾼 새 약속'(설계 A3.1), 줄은 바로 빠지며 [되돌리기](promiseAct).
+//   잊지 말기 숫자(forgetOpenCount)에는 세지 않는다(요청 4905번 [지킴]·[됐어]가 생겼어도 그대로 — 세면 홈 숫자가 부담으로 되돌아온다).
 //   읽기가 끝나기 전에는 목록을 그리지 않는다(묶음이 끼어드는 깜박임 방지), 못 읽으면 그 묶음만 빠진다.
 // 이 파일이 이 목록 자리의 유일한 renderer다. 기기 저장 없음.
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
@@ -57,7 +58,7 @@ import {upcomingLine} from './forget-upcoming-model.mjs';
 import {readWaiting, setWaiting} from './forget-waiting.js';
 import {waitingGroups, waitingLine, waitingLateCount, remindChoices} from './forget-waiting-model.mjs';
 import {askChoice} from './small-notice.js';
-import {readPromises, promiseGroup, seoulDay} from './forget-promise-model.mjs';
+import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT} from './forget-promise-model.mjs';
 
 export const UPC_REFUSED = '표시를 저장하지 못했어요. 다시 열면 이 줄이 또 보여요';
 // 줄 앞 흐린 출처 꼬리표(거르기가 아니라 어디서 왔는지 보이기만). FORGETWORK: 업무 제안 출처(텔레그램·소식·AI 제안·상대 약속)는 목록에 없다.
@@ -92,7 +93,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   const upcoming = createUpcoming({rt, win, onChange: () => paint(), onRefused: () => say(UPC_REFUSED)});
   // FORGETWORK ①-c(요청 4411): '기다리는 것' — 상대가 나에게 한 약속(app_waiting_items). 읽기가 끝나기 전에는 목록을 그리지 않는다(묶음이 끼어드는 깜박임 방지).
   let waiting = [], wLoaded = false, wWs = '';
-  // FORGETPROMISE(요청 4890번): 원장 기한 지난 약속(보기만). 읽기가 끝나기 전에는 목록을 그리지 않는다.
+  // FORGETPROMISE(요청 4890번): 원장 기한 지난 약속(줄 버튼 [지킴]·[됐어], 요청 4905번). 읽기가 끝나기 전에는 목록을 그리지 않는다.
   let promises = {status: 'failed'}, pLoaded = false, pWs = '';
   let fKnown = false; // 가족 기능 판정이 끝났나 — 끝나기 전에는 목록을 그리지 않는다(한 목록이었다가 두 묶음으로 바뀌는 깜박임 방지)
   const shutMem = new Map(); // 묶음 접힘: 서버 view_prefs.forget_shut이 기준, 서버가 거절하면 이번 접속만 이 메모리(기기 저장 없음)
@@ -145,9 +146,10 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
       attrs: `data-forget-src="waiting"${late ? '' : ' data-wait-pending'}`});
     const wRows = [...wg.late.map(w => wRow(w, true)), ...wg.wait.map(w => wRow(w, false))];
     const waitGroup = wRows.length ? {html: groupHtml({key: 'waiting', kind: 'waiting', label: '기다리는 것', count: wg.late.length, rows: wRows, open: !shutMem.get('waiting')})} : null;
-    // FORGETPROMISE: 지난 약속 — 기다리는 것 바로 아래. 줄은 보기만(버튼 없음), 5줄까지 + '그 밖 n건'.
+    // FORGETPROMISE: 지난 약속 — 기다리는 것 바로 아래. 5줄까지 + '그 밖 n건'.
+    // 요청 4905번: 줄마다 [지킴][됐어](같은 목록 '기다리는 것'·'다가오는 것' 묶음처럼 줄 버튼, ⋯·메뉴 없음). '그 밖 n건' 줄은 버튼 없음.
     const today = seoulDay(), pg = promiseGroup(promises, today);
-    const pRows = pg ? [...pg.rows.filter(r => hit(r.title, r.meta)).map(r => rowHtml({id: `g:${r.id}`, body: r.title, meta: r.meta, src: '', dots: false, acts: [], attrs: 'data-forget-src="past"'})),
+    const pRows = pg ? [...pg.rows.filter(r => hit(r.title, r.meta)).map(r => rowHtml({id: `g:${r.id}`, body: r.title, meta: r.meta, src: '', dots: false, acts: PROMISE_ACTS.map(a => [...a]), attrs: 'data-forget-src="past"'})),
       ...(pg.more && !q ? [rowHtml({id: 'g:more', body: pg.more, src: '', dots: false, acts: [], attrs: 'data-forget-src="past" data-promise-more'})] : [])] : [];
     const promGroup = pRows.length ? {html: groupHtml({key: 'promise', kind: 'promise', label: '지난 약속', count: pg.countText, rows: pRows, open: !shutMem.get('promise')})} : null;
     if (!fOn && !upcGroup && !waitGroup && !promGroup) return sorted;
@@ -317,11 +319,30 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
       }});
     } catch { busy.delete(key); say('바꾸지 못했어요. 다시 눌러 주세요'); }
   }
+  // 요청 4905번 지난 약속 줄 [지킴]·[됐어]: 줄이 바로 빠지고(기다리지 않음) 서버 함수 한 번(옛 약속 대체됨 + 상태만 바꾼 새 약속). 실패하면 제자리 + 상태 줄 한 줄.
+  // 성공하면 공용 되돌리기 알림(offerUndoNotice) — 되돌리기는 서버 함수가 새 약속을 폐기하고 옛 약속을 기다림으로 돌리며, 줄을 제자리에 넣는다.
+  async function promiseAct(id, act) {
+    const to = promiseCloseTo(act), workspaceId = ws(), key = `g:${id}`;
+    if (!to || !workspaceId || busy.has(key)) return;
+    const cut = withoutPromise(promises, id);
+    if (!cut.item) return;
+    busy.add(key); status = ''; promises = cut.promises; paint();
+    let newId = '';
+    try { newId = await closePromise({rt, id, to}); }
+    catch { busy.delete(key); if (workspaceId === ws()) { promises = withPromise(promises, cut.item, cut.index); say(PROMISE_FAIL_TEXT); } return; }
+    busy.delete(key);
+    offerUndoNotice({text: PROMISE_DONE_TEXT[to], onUndo: async () => {
+      try { await undoClosePromise({rt, newId}); } catch { return {status: 'failed', message: '되돌리지 못했어요. 다시 시도해 주세요.'}; }
+      if (workspaceId === ws()) { promises = withPromise(promises, cut.item, cut.index); status = ''; paint(); }
+      return {status: 'done', message: '되돌렸어요.'};
+    }});
+  }
   // 줄 버튼과 ⋯ 메뉴 항목이 함께 쓰는 한 길(UI-잊지말기줄단추). anchor = 누른 줄 버튼 또는 그 줄의 ⋯(작은 창·고르기 창이 그 옆에 뜬다).
   function rowAct(row, act, anchor) {
     const [kind, id] = [row.slice(0, 1), row.slice(2)];
     if (kind === 'p') { upcomingAct(id, act); return; }
     if (kind === 'w') { void waitingAct(id, act, anchor); return; }
+    if (kind === 'g') { void promiseAct(id, act); return; }
     if (kind === 'u') { onUpdateAct(id, act, anchor); return; }
     if (kind === 'f') { const n = notes.find(x => x.id === id); if (n) void familyAct(n, act, anchor); }
   }
