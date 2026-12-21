@@ -22,36 +22,16 @@ export function inPhotoLane(job, {front = false} = {}) {
   });
 }
 
-// 칸이 속한 가장 가까운 안쪽 스크롤 칸(PC 식물·옷장 상세 칸처럼 자기 스크롤이 있는 곳)을 찾는다 — 화면 전체를 기준으로 보면
-// 그 칸 아래로 잘려 나간 사진은 가까이 와도 "보이지 않음"으로 남아, 스크롤하기 전까지 받지 않았다.
-function scrollHost(box) {
-  if (typeof getComputedStyle !== 'function') return null;
-  for (let el = box.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
-    const oy = getComputedStyle(el).overflowY;
-    if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) return el;
-  }
-  return null;
-}
-const observers = new Map(); // 스크롤 칸(없으면 null=화면) → 관찰기 하나씩
+let observer = null;
 const starts = new WeakMap();
-function observerFor(root) {
-  let o = observers.get(root);
-  if (!o) {
-    o = new IntersectionObserver(entries => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        o.unobserve(e.target);
-        const go = starts.get(e.target); starts.delete(e.target); go?.();
-      }
-    }, {root, rootMargin: NEAR_MARGIN});
-    observers.set(root, o);
-  }
-  return o;
-}
 export function whenNear(box, start) {
   if (typeof IntersectionObserver !== 'function') { start(); return; }
-  starts.set(box, start);
-  const watch = () => { if (starts.has(box)) observerFor(box.isConnected ? scrollHost(box) : null).observe(box); };
-  // 칸은 만들어진 직후엔 아직 화면에 붙기 전이라, 붙은 뒤(다음 그리기 전)에 어느 스크롤 칸 안인지 본다.
-  if (box.isConnected !== false || typeof requestAnimationFrame !== 'function') watch(); else requestAnimationFrame(watch);
+  observer ||= new IntersectionObserver(entries => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      observer.unobserve(e.target);
+      const go = starts.get(e.target); starts.delete(e.target); go?.();
+    }
+  }, {rootMargin: NEAR_MARGIN});
+  starts.set(box, start); observer.observe(box);
 }
