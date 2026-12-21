@@ -201,7 +201,7 @@ for (const viewport of [{ width: 412, height: 915 }, { width: 1280, height: 900 
     await q.locator('input[type="file"]').setInputFiles([txt('안건.txt'), png('칠판.png')]);
     await q.locator('[data-quick-input]').fill('안건 보내기');
     const release = gate();
-    await q.locator('[data-quick-save]').click();
+    await q.locator('[data-quick-input]').press('Enter');
     await expect.poll(() => state.calls.attach.length).toBe(1);
     await expect(q.locator('[data-quick-input]')).toHaveValue('');
     await expect(q.locator('[data-quick-input]')).toBeEnabled();

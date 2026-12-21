@@ -18,9 +18,10 @@ export function inputLineSaveHtml({label = '저장', attrs = '', type = 'button'
 }
 
 // input·tools·left·save는 부르는 화면이 만든 HTML 조각. below(상태 글 줄 등)는 meta 줄 아래.
+// save가 없으면 칸 아래 줄(meta)을 아예 그리지 않는다 — 입력칸 한 칸만(할 일 빠른 입력: 엔터로 저장, 카드가 늘 한 줄 높이).
 export function inputLineHtml({input, tools = '', left = '', save, below = '', className = ''}) {
   return `<div class="ds-iline${className ? ' ' + className : ''}" data-iline><div class="ds-iline-box">${input}<span class="ds-iline-tools">${tools}</span></div>`
-    + `<div class="ds-iline-meta"><span class="ds-iline-left">${left}</span>${save}</div>${below}</div>`;
+    + (save ? `<div class="ds-iline-meta"><span class="ds-iline-left">${left}</span>${save}</div>` : '') + `${below}</div>`;
 }
 
 // 글이 비면 [저장]을 흐리게(누를 수는 있다 — 지금 화면의 빈 글 안내가 그대로 나온다). 글이 바뀌는 모든 길(입력·불러오기·저장 뒤 비우기)이 부른다.
