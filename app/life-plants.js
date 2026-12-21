@@ -1,15 +1,15 @@
 // LIFE-L3 생활 › 식물(요청 4634·4187번, 설계 docs/design/life-tab.md 3-2절, 확정 docs/design/approved/life-tab.md 3번, 기록 모양 = 노트 기록 C① '날짜 머리 + 사진 크게').
 // #plantsView 안 [data-life-plants] 자리의 유일한 상태 주인·renderer. 계산은 life-plants-model.mjs·note-timeline-model.mjs, 서버 길은 life-plants-data.js(식물 = 노트 그대로, 기록 = app_note_timeline).
-// - 목록: 장소 칩 한 줄(전체 n · 장소 n) + [＋ 새 식물] + 사진 카드(폰 2열·폴드 3열·PC 4열) + 카드 아래 '물 n일 전' [물]. 자료를 다 받은 뒤 한 번 그린다(첫 그림 약속 __KPTU_PLANTS_READY__, view-loader screen()).
-// - 한 그루: 폰은 목록 자리에, PC는 오른쪽 칸. 사진 → 이름 → 한 줄 → [물 줬음] [＋ 기록] → 상태 칩 → 더 적기 → 기록(타임라인: 왼쪽 선과 동그라미, 글·사진·영상을 저장한 차례대로). 기록 쓰는 판은 life-plants-record.js. 칸은 그 자리에서 고치면 화면부터, 서버는 뒤에서(quick-act, 실패하면 되돌림).
-// - 지난 식물(보관함): 내 식물 안에서 [지난 식물 n]으로 연다. 카드 = 사유·보낸 날·함께한 기간, 사유 칩으로 거르기. 물·장소 셈에는 들어가지 않는다.
+// - 목록: 장소 칩 한 줄(전체 n · 장소 n) + [＋ 새 식물] + 사진 카드(폰 2열·폴드 3열·PC 4열). 자료를 다 받은 뒤 한 번 그린다(첫 그림 약속 __KPTU_PLANTS_READY__, view-loader screen()).
+// - 한 그루: 폰은 목록 자리에, PC는 오른쪽 칸. 사진 → 이름 → 한 줄 → [＋ 기록] → 상태 칩 → 더 적기 → 기록(타임라인: 왼쪽 선과 동그라미, 글·사진·영상을 저장한 차례대로). 기록 쓰는 판은 life-plants-record.js. 칸은 그 자리에서 고치면 화면부터, 서버는 뒤에서(quick-act, 실패하면 되돌림).
+// - 지난 식물(보관함): 내 식물 안에서 [지난 식물 n]으로 연다. 카드 = 사유·보낸 날·함께한 기간, 사유 칩으로 거르기. 장소 셈에는 들어가지 않는다.
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → 한 그루 → 지난 식물 → 앞 화면, 한 겹씩. 기기 저장 없음(새 사진 미리보기는 화면 메모리).
-import {plantFolder, plantItems, placeChips, placeOptions, plantProp, placeOf, factsOf, numberOf, waterText, lastWater, lastMeasure, stateChips, newPlantInput, PLANT_MARKS, PLANT_DEF, PLACE, STARTED, STATE, KIND, ISSUE, isSeen, seenLine, photoDayText, MINE, SEEN, PAST, PAST_MEMO, pastOf, isPast, pastLine, togetherText, reasonNames, reasonChips, goneState, pastPatch, backPatch} from './life-plants-model.mjs';
+import {plantFolder, plantItems, placeChips, placeOptions, plantProp, placeOf, factsOf, numberOf, lastMeasure, stateChips, newPlantInput, PLANT_MARKS, PLANT_DEF, PLACE, STARTED, STATE, KIND, ISSUE, isSeen, seenLine, photoDayText, MINE, SEEN, PAST, PAST_MEMO, pastOf, isPast, pastLine, togetherText, reasonNames, reasonChips, goneState, pastPatch, backPatch} from './life-plants-model.mjs';
 import {createPastMover, openPastSheet} from './life-past.js';
 import {readPlants, createPlant, readLogSummary, moveFirst, ensureSeen, ensurePast, attachPlantPhoto, recordPlantPhotos} from './life-plants-data.js';
 import {openPlantRecord, clearPlantDrafts} from './life-plants-record.js';
 import {readNoteFolders} from './note-folders-data.js';
-import {listNoteTimeline, addNoteTimeline, editNoteTimeline, trashNoteTimeline, restoreNoteTimeline} from './note-timeline-data.js';
+import {listNoteTimeline, editNoteTimeline, trashNoteTimeline, restoreNoteTimeline} from './note-timeline-data.js';
 import {groupByDay, dayHead, entryBody, entryLine, markOf, mergeInput, notePhotoFiles, noteVideoFiles, photoDays, seoulDay} from './note-timeline-model.mjs';
 import {piecesOf, pieceBlocks, gridCols} from './note-timeline-pieces.mjs';
 import {videoElement} from './note-video.js';
@@ -42,6 +42,7 @@ import {createPlantAsks} from './life-plant-asks.js';
 import {createPlantInfo} from './life-plant-info.js';
 import {joinPlants, openJoinSheet} from './life-plants-join.js';
 import {mountLifeSplit} from './life-split.js';
+import {registerScreenFind, finderOf} from './screen-find.js';
 
 const VIEW = 'plants', EMPTY = '아직 식물이 없어요', EMPTY_HINT = '위 [＋ 새 식물]로 사진부터 넣어요';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -50,7 +51,7 @@ const ico = (name, cls = 'lw-act-ico') => markIconHtml(name, cls);
 const numText = (n, unit = '') => (typeof n === 'number' ? `${n.toLocaleString('ko-KR', {maximumFractionDigits: 10})}${unit}` : '');
 
 export function mountPlants(el, rt = window.KPTURuntime) {
-  const S = {phase: 'idle', folders: [], notes: [], place: null, seen: false, past: false, reason: null, open: null, fresh: [], seq: 0, scope: '', water: new Map(), size: new Map(), logs: new Map(), last: new Map(), tl: 'ok', picked: null, boot: false};
+  const S = {phase: 'idle', folders: [], notes: [], place: null, seen: false, past: false, reason: null, open: null, fresh: [], seq: 0, scope: '', size: new Map(), logs: new Map(), last: new Map(), tl: 'ok', picked: null, boot: false, find: ''};
   const previews = new Map(), photos = new Map(); // 식물 id → 방금 고른 사진(이번 접속 미리보기) / 'id:파일:크기' → 이미 만든 사진 요소
   const dirty = new Map();                        // 식물 id → 서버에 아직 안 간 칸 열쇠
   const lines = new Map();                        // 식물 하나의 서버 쓰기 줄(판 확인이 서로 부딪히지 않게 한 번에 하나)
@@ -72,8 +73,8 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   const propsOf = () => { const r = root(); return r ? effectiveProps(r.id, S.folders) : []; };
   const hidden = note => lock.noteHidden(note);
   function takeSummary(rows) {
-    if (rows === null) { S.tl = 'missing'; S.water = new Map(); S.size = new Map(); return; }
-    S.tl = 'ok'; S.water = lastWater(rows);
+    if (rows === null) { S.tl = 'missing'; S.size = new Map(); return; }
+    S.tl = 'ok';
     const by = new Map(); for (const r of rows) (by.get(r.note_id) || by.set(r.note_id, []).get(r.note_id)).push(r);
     S.last = new Map([...by].map(([id, list]) => [id, list.reduce((d, r) => (r.day > d ? r.day : d), '')]));
     S.size = new Map([...by].map(([id, list]) => [id, lastMeasure(list)]).filter(([, m]) => m));
@@ -108,13 +109,20 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     if (S.picked) { notify(`식물 폴더 ${S.picked.total}개 중 ${S.picked.name}를 생활에서 관리해요`, {record: false}); S.picked = null; }
   }
   function reset(scope = '') {
-    S.scope = scope; S.phase = 'idle'; S.folders = []; S.notes = []; S.place = null; S.seen = false; S.past = false; S.reason = null; S.last = new Map(); S.open = null; S.fresh = []; S.water = new Map(); S.size = new Map(); S.logs = new Map(); S.tl = 'ok';
+    S.scope = scope; S.find = ''; S.phase = 'idle'; S.folders = []; S.notes = []; S.place = null; S.seen = false; S.past = false; S.reason = null; S.last = new Map(); S.open = null; S.fresh = []; S.size = new Map(); S.logs = new Map(); S.tl = 'ok';
     pastLayer.sync(false); pick.stop(); for (const url of previews.values()) URL.revokeObjectURL(url);
     previews.clear(); photos.clear(); dirty.clear(); lines.clear(); clearPlantDrafts();
   }
 
   // ---------- 그리기: 목록 ----------
-  function items() {
+  // 맨 위 찾기 칸('식물에서'): 식물 이름·번호·장소·종류로 지금 보는 목록(내 식물·길에서 본·지난 식물)을 거른다. 공용 판정(screen-find.js)·서버 검색 없음.
+  const find = finderOf('plants', () => S.find);
+  const kindText = (n, props) => { const p = plantProp(props, KIND), v = p ? n.props?.[p.id] : ''; return typeof v !== 'string' ? '' : (p.options || []).find(o => o.id === v)?.name || v; };
+  const matchText = n => { const props = propsOf(); return [noteLineTitle(n), numberOf(n, props), placeOf(n, props)?.name, kindText(n, props)]; };
+  const finding = () => !!String(S.find || '').trim();
+  const narrow = rows => { if (!finding()) return rows; const f = find(); return f.empty ? rows : f.rank(rows.filter(n => !hidden(n)), matchText); };
+  function items() { const rows = allItems(); return narrow(rows); }
+  function allItems() {
     const r = root(); if (!r) return [];
     if (S.past) return pastItems().filter(n => !S.reason || pastOf(n, propsOf())?.reason === S.reason);
     const rows = plantItems({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, place: S.seen ? null : S.place, seen: S.seen, past: false});
@@ -135,13 +143,11 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   };
   const seenOf = note => isSeen(note, propsOf());
   const seenText = note => seenLine(notePhotoFiles(note).length, S.last.get(note.id));
-  const waterTextOf = id => (S.tl === 'missing' ? '' : waterText(S.water.get(id) || null, today()));
   function cardHtml(note) {
     const locked = hidden(note), name = locked ? '잠김' : noteLineTitle(note), props = propsOf(), on = pick.active ? pick.has(note.id) : S.open === note.id;
     const past = locked ? null : pastOf(note, props), sub = locked ? '' : past ? pastLine(past) || PAST : S.seen ? seenText(note) : factsOf(note, props, today()).join(' · '), no = locked || S.seen ? '' : numberOf(note, props);
     const dots = !pick.active && !locked && rowDotsShown({touchPath: true}) ? `<button type="button" class="icon-btn lw-more" data-lw-more="${esc(note.id)}" aria-label="${esc(name)} 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button>` : '';
-    const done = S.water.get(note.id) === today();
-    const foot = past && !pick.active ? `<div class="lp-foot"><span class="lp-last">${esc(togetherText(note, props))}</span></div>` : locked || S.past || S.seen || S.tl === 'missing' || pick.active ? '' : `<div class="lp-foot"><span class="lp-last" data-lp-last="${esc(note.id)}">${esc(waterTextOf(note.id))}</span><button type="button" class="row-act lp-water" data-lp-water="${esc(note.id)}" aria-pressed="${done}" aria-label="${esc(name)} 물 줬음">${ico('drop')}물</button></div>`;
+    const foot = past && !pick.active ? `<div class="lp-foot"><span class="lp-last">${esc(togetherText(note, props))}</span></div>` : '';
     return `<div class="lw-card lp-card${on ? ' is-on' : ''}" data-lw-card="${esc(note.id)}"${locked ? ' data-lw-locked' : ''}>${dots}<button type="button" class="row-act lw-open" data-lw-open="${esc(note.id)}"${pick.active ? ` aria-pressed="${on}"` : on ? ' aria-current="true"' : ''}>`
       + `<span class="lw-pic">${locked ? markIconHtml('sprout', 'lw-ico') : picHtml(note)}</span><span class="lw-name"><span class="lw-t">${esc(name)}</span>${no ? `<span class="lp-no">${esc(no)}</span>` : ''}</span><span class="lp-sub">${esc(sub) || '&nbsp;'}</span></button>${foot}</div>`;
   }
@@ -171,9 +177,9 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const rows = items();
     pick.prune(pickable(rows));
     const chipsAt = list.querySelector('.lw-chips')?.scrollLeft || 0;
-    const held = list.contains(document.activeElement) ? document.activeElement.closest('[data-lw-open],[data-lw-kind],[data-lp-water],[data-lp-group],[data-lp-reason]') : null;
-    const back = held?.matches('[data-lp-reason]') ? `[data-lp-reason="${CSS.escape(held.dataset.lpReason)}"]` : held?.matches('[data-lp-group]') ? `[data-lp-group="${held.dataset.lpGroup}"]` : held?.matches('[data-lw-open]') ? `[data-lw-open="${CSS.escape(held.dataset.lwOpen)}"]` : held?.matches('[data-lp-water]') ? `[data-lp-water="${CSS.escape(held.dataset.lpWater)}"]` : held ? `[data-lw-kind="${CSS.escape(held.dataset.lwKind)}"]` : '';
-    const body = rows.length ? `<div class="lw-grid" role="group" aria-label="식물 ${rows.length}그루">${rows.map(cardHtml).join('')}</div>` : emptyHtml(S.notes.length ? (S.past ? `${PAST} 없음` : S.seen ? '길에서 본 식물 없음' : S.place ? '이 장소의 식물 없음' : '내 식물 없음') : EMPTY, {hint: S.notes.length ? '' : EMPTY_HINT});
+    const held = list.contains(document.activeElement) ? document.activeElement.closest('[data-lw-open],[data-lw-kind],[data-lp-group],[data-lp-reason]') : null;
+    const back = held?.matches('[data-lp-reason]') ? `[data-lp-reason="${CSS.escape(held.dataset.lpReason)}"]` : held?.matches('[data-lp-group]') ? `[data-lp-group="${held.dataset.lpGroup}"]` : held?.matches('[data-lw-open]') ? `[data-lw-open="${CSS.escape(held.dataset.lwOpen)}"]` : held ? `[data-lw-kind="${CSS.escape(held.dataset.lwKind)}"]` : '';
+    const body = rows.length ? `<div class="lw-grid" role="group" aria-label="식물 ${rows.length}그루">${rows.map(cardHtml).join('')}</div>` : emptyHtml(S.notes.length ? (finding() ? '찾는 식물이 없어요' : S.past ? `${PAST} 없음` : S.seen ? '길에서 본 식물 없음' : S.place ? '이 장소의 식물 없음' : '내 식물 없음') : EMPTY, {hint: S.notes.length ? '' : EMPTY_HINT});
     list.innerHTML = headHtml(rows) + body;
     const chipBox = list.querySelector('.lw-chips'); if (chipBox) chipBox.scrollLeft = chipsAt;
     for (const slot of list.querySelectorAll('[data-lw-photo]')) fillPhoto(slot, noteOf(slot.dataset.lwPhoto), 'small');
@@ -189,13 +195,8 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     slot.replaceChildren(pic);
   }
   const cardEl = id => list.querySelector(`[data-lw-card="${CSS.escape(id)}"]`);
-  // 물 한 줄·물 단추 눌림만 맞춘다(카드를 다시 만들지 않아 이어 누르는 동안 손가락 자리가 흔들리지 않는다).
-  function syncWater(id) {
-    const done = S.water.get(id) === today(), card = cardEl(id);
-    const last = card?.querySelector('[data-lp-last]'); if (last) last.textContent = waterTextOf(id);
-    card?.querySelector('[data-lp-water]')?.setAttribute('aria-pressed', String(done));
-    if (S.open === id) syncDetail(noteOf(id));
-  }
+  // 기록이 바뀐 뒤 열린 한 그루 머리 줄(키 등)만 맞춘다(카드를 다시 만들지 않는다).
+  function syncOpen(id) { if (S.open === id) syncDetail(noteOf(id)); }
 
   // ---------- 그리기: 한 그루 ----------
   const fieldRow = (label, inner) => `<div class="lw-field"><span class="lw-label">${esc(label)}</span><span class="lw-value">${inner}</span></div>`;
@@ -214,7 +215,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
       + `<input type="text" class="lw-title" data-lw-title value="${esc(noteLineTitle(note))}" maxlength="200" aria-label="이름" autocomplete="off">`
       + '<div class="lp-info" data-lp-info></div>'
       + `<p class="lw-facts" data-lw-facts></p>${past ? '<p class="lp-memo" data-lp-past-memo hidden></p>' : ''}`
-      + `<div class="lw-acts">${past ? `<button type="button" class="row-act" data-lp-back>${iconSvg('undo')}다시 기르기</button>` : ''}${S.tl === 'missing' ? '' : `${seen || past ? '' : `<button type="button" class="row-act" data-lp-water-open>${ico('drop')}물 줬음</button>`}<button type="button" class="row-act" data-lp-rec-new>${ico('note')}＋ 기록</button>`}</div>`
+      + `<div class="lw-acts">${past ? `<button type="button" class="row-act" data-lp-back>${iconSvg('undo')}다시 기르기</button>` : ''}${S.tl === 'missing' ? '' : `<button type="button" class="row-act" data-lp-rec-new>${ico('note')}＋ 기록</button>`}</div>`
       + (state && chips.length ? fieldRow('상태', `<span class="lw-seasons" role="group" aria-label="상태">${chips.map(o => `<button type="button" class="ds-chip" data-lp-state="${esc(o.id)}" aria-pressed="false">${esc(o.name)}</button>`).join('')}</span>`) : '')
       + `<details class="lw-more-box"><summary>더 적기 · ${seen ? '종류' : '장소·들인 날·종류'}</summary>${more.map(p => fieldRow(p.name === STARTED ? '들인 날' : p.name, propHtml(p, note))).join('')}</details>`
       + (S.tl === 'missing' ? '' : '<p class="lw-sec">기록</p><div class="lp-log" data-lp-log></div>');
@@ -239,9 +240,8 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     }
     const props = propsOf(), size = S.size.get(note.id), past = pastOf(note, props), memo = detail.querySelector('[data-lp-past-memo]');
     if (memo) { memo.textContent = past?.memo || ''; memo.hidden = !past?.memo; }
-    detail.querySelector('[data-lw-facts]').innerHTML = (past ? [numberOf(note, props), pastLine(past) || PAST, togetherText(note, props), placeOf(note, props)?.name] : seenOf(note) ? seenText(note).split(' · ') : [numberOf(note, props), ...factsOf(note, props, today()), S.tl === 'missing' ? '' : waterTextOf(note.id), size ? `키 ${numText(size.cm, 'cm')}` : ''])
+    detail.querySelector('[data-lw-facts]').innerHTML = (past ? [numberOf(note, props), pastLine(past) || PAST, togetherText(note, props), placeOf(note, props)?.name] : seenOf(note) ? seenText(note).split(' · ') : [numberOf(note, props), ...factsOf(note, props, today()), size ? `키 ${numText(size.cm, 'cm')}` : ''])
       .filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('');
-    const wbtn = detail.querySelector('[data-lp-water-open]'); wbtn?.setAttribute('aria-pressed', String(S.water.get(note.id) === today()));
     const state = plantProp(props, STATE, 'status');
     for (const b of detail.querySelectorAll('[data-lp-state]')) b.setAttribute('aria-pressed', String(!!state && note.props?.[state.id] === b.dataset.lpState));
     const put = (input, value) => { if (input && input !== document.activeElement && input.value !== value) input.value = value; };
@@ -251,6 +251,9 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     drawLog(note.id);
     if (S.tl === 'missing' || S.logs.has(note.id)) asks.sync(detail, note); // 기록을 그린 뒤에(줄이 밀리지 않게)
   }
+  // 맨 위 칸 = 식물 찾기(요청: 식물 검색이 안 됨 — 화면 안 글자 찾기는 칠하기만 해서 목록이 그대로였다). 목록 보기에서만 쓴다.
+  registerScreenFind('plants', {label: '식물에서 찾기', active: () => here(), value: () => S.find, marks: '#plantsView .lw-card .lw-t',
+    apply: (raw, {again} = {}) => { const next = String(raw ?? ''); if (next === S.find && !again) return; S.find = next; drawList(); }});
   function draw() { drawList(); drawDetail(); }
 
   // ---------- 기록(한 그루 화면 아래) ----------
@@ -259,16 +262,15 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     try {
       const rows = await listNoteTimeline(id, rt);
       if (rows === null) { S.tl = 'missing'; draw(); return; }
-      S.logs.set(id, rows); touchSummary(id); drawLog(id); if (here()) syncWater(id);
+      S.logs.set(id, rows); touchSummary(id); drawLog(id); if (here()) syncOpen(id);
     } catch { if (S.open === id) { S.logs.set(id, S.logs.get(id) || []); drawLog(id); notify('기록을 불러오지 못했어요.', {error: true, record: false}); } }
   }
   function touchSummary(id) {
-    const rows = S.logs.get(id) || [], day = lastWater(rows).get(id), size = lastMeasure(rows), end = groupByDay(rows)[0]?.day;
+    const rows = S.logs.get(id) || [], size = lastMeasure(rows), end = groupByDay(rows)[0]?.day;
     if (end) S.last.set(id, end); else S.last.delete(id);
-    if (day) S.water.set(id, day); else S.water.delete(id);
     if (size) S.size.set(id, size); else S.size.delete(id);
   }
-  const setLog = (id, fn) => { S.logs.set(id, fn(S.logs.get(id) || [])); touchSummary(id); drawLog(id); syncWater(id); };
+  const setLog = (id, fn) => { S.logs.set(id, fn(S.logs.get(id) || [])); touchSummary(id); drawLog(id); syncOpen(id); };
   // 타임라인(사용자 12/20): 왼쪽에 이어지는 선, 기록마다 동그라미(문제·영상·사진·표시 그림, 글만이면 점), 동그라미 옆 한 줄에 날짜·표시·⋯, 그 아래 저장한 차례대로 글과 사진 카드. 해가 바뀌면 연도 줄.
   function dotHtml(row, list) {
     const marks = row.marks || [], icon = marks.includes('issue') ? 'warn' : list.some(p => p.t === 'video') ? 'play' : list.some(p => p.t === 'photo') ? 'camera' : marks[0] ? 'mark' : '';
@@ -306,42 +308,6 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     for (const g of [...groupByDay(rows)].reverse()) for (const r of [...g.rows].reverse()) for (const fid of r.photo_files || []) if (files.has(fid) && !order.includes(fid)) order.push(fid);
     const file = files.get(btn.dataset.lpPhoto); if (file) openPhotoView({row: note, file, files: order.map(fid => files.get(fid)), trigger: btn, rt});
   }
-  const recBody = day => ({day, marks: ['water'], nums: {}, memo: null, photo_files: []});
-
-  // ---------- 물 줬음 ----------
-  function water(id) {
-    const note = noteOf(id), day = today(); if (!note || S.tl === 'missing') return;
-    if (S.water.get(id) === day) { notify('오늘 물 준 기록이 이미 있어요', {record: false, actions: [{label: '빼기', run: ({close}) => { close(); void unwater(id); }}]}); return; }
-    const had = S.water.get(id) ?? null, temp = {id: `tmp-${Date.now()}`, note_id: id, day, marks: ['water'], nums: {}, memo: null, photo_files: [], source: 'app', version: 1, created_at: new Date().toISOString(), deleted_at: null};
-    const act = quickAct({key: `plant:${id}:water`, apply: () => { S.water.set(id, day); if (S.logs.has(id)) setLog(id, rows => [temp, ...rows]); else syncWater(id); },
-      revert: () => { if (had) S.water.set(id, had); else S.water.delete(id); if (S.logs.has(id)) setLog(id, rows => rows.filter(r => r.id !== temp.id)); else syncWater(id); },
-      send: async () => { const saved = await addNoteTimeline(id, recBody(day), rt); if (S.logs.has(id)) setLog(id, rows => rows.some(r => r.id === temp.id) ? rows.map(r => r.id === temp.id ? saved : r) : rows.some(r => r.id === saved.id) ? rows : [saved, ...rows]); return saved; }});
-    notify(`물 줬어요 · ${noteLineTitle(note)}`, {record: true, undo: async () => {
-      const done = await act; if (!done?.ok || !done.value) return false;
-      const row = (await listNoteTimeline(id, rt) || []).find(r => r.id === done.value.id); if (!row) return false;
-      const left = await dropWater(row);
-      if (S.logs.has(id)) setLog(id, rows => rows.flatMap(r => r.id === row.id ? left || [] : [r])); else { if (had) S.water.set(id, had); else S.water.delete(id); syncWater(id); }
-      return true;
-    }});
-  }
-  // 물 표시 빼기: 물뿐인 기록은 휴지통으로, 그 기록에 사진·글·다른 표시가 있으면 물 표시만 뺀다(그 날 기록에 더한 사진이 함께 사라지지 않게). 남은 기록 또는 null.
-  async function dropWater(row) {
-    const marks = (row.marks || []).filter(k => k !== 'water');
-    if (!marks.length && !piecesOf(row).length) { await trashNoteTimeline(row.id, rt); return null; }
-    return editNoteTimeline(row, {marks}, rt);
-  }
-  // 오늘 물 기록 빼기. 기록 줄을 서버에서 다시 읽어 오늘 물 줄만 옮긴다.
-  async function unwater(id) {
-    try {
-      const rows = await listNoteTimeline(id, rt); if (rows === null) return;
-      const mine = rows.filter(r => r.day === today() && r.marks?.length === 1 && r.marks[0] === 'water' && !piecesOf(r).length);
-      const hit = mine[0] || rows.find(r => r.day === today() && r.marks?.includes('water')); if (!hit) { await refreshWater(id); return; }
-      const left = await dropWater(hit); S.logs.set(id, rows.flatMap(r => r.id === hit.id ? left || [] : [r])); touchSummary(id); drawLog(id); syncWater(id);
-      notify('오늘 물 기록을 뺐어요', {record: false});
-    } catch { notify('물 기록을 빼지 못했어요. 다시 시도해 주세요.', {error: true, record: false}); }
-  }
-  async function refreshWater(id) { try { const rows = await listNoteTimeline(id, rt); if (rows) { S.logs.set(id, rows); touchSummary(id); drawLog(id); syncWater(id); } } catch { /* 다음에 열 때 다시 읽는다 */ } }
-
   // ---------- 열기·닫기 ----------
   let scrollAt = 0;
   function show(id, {focus = true} = {}) {
@@ -412,7 +378,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
       send: () => inLine(id, async () => { const row = await renameNoteTitle(id, title, rt); merge(id, row); return row; })});
   }
 
-  // 여러 그루의 칸 값 바꾸기, 지난 식물로 보내기·사유 고치기·다시 기르기(life-past.js): 칸 값만 바꾼다(사진·기록·물 준 날은 그대로).
+  // 여러 그루의 칸 값 바꾸기, 지난 식물로 보내기·사유 고치기·다시 기르기(life-past.js): 칸 값만 바꾼다(사진·기록은 그대로).
   const {putMany, move: movePast} = createPastMover({S, rt, noteOf, inLine, merge, redraw: () => { if (here()) draw(); }});
   const nameOrCount = ids => (ids.length === 1 ? noteLineTitle(noteOf(ids[0])) : `${ids.length}그루`);
   async function growAgain(ids) {
@@ -663,7 +629,6 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const b = e.target.closest?.('button'); if (!b || !list.contains(b)) return;
     if (b.matches('[data-lw-retry]')) { void load(); return; }
     if (b.matches('[data-lw-new]')) { openNew(b); return; }
-    if (b.dataset.lpWater) { water(b.dataset.lpWater); return; }
     if (b.hasAttribute('data-lw-kind')) { const id = b.dataset.lwKind || null; S.place = id === S.place ? null : id; drawList(); return; }
     if (b.matches('[data-lw-pick-close]')) { pick.stop(); drawList(); return; }
     if (b.matches('[data-lw-pick-all]')) { const ids = idsNow(); pick.items = ids.every(id => pick.has(id)) ? new Set() : new Set(ids); drawList(); return; }
@@ -689,7 +654,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   const dropHold = () => { clearTimeout(hold?.timer); hold = null; };
   list.addEventListener('pointerdown', e => {
     dropHold(); held = false;
-    const card = e.pointerType === 'touch' && e.isPrimary && !e.target.closest('[data-lw-more],[data-lp-water]') ? e.target.closest('[data-lw-card]') : null; if (!card || card.hasAttribute('data-lw-locked')) return;
+    const card = e.pointerType === 'touch' && e.isPrimary && !e.target.closest('[data-lw-more]') ? e.target.closest('[data-lw-card]') : null; if (!card || card.hasAttribute('data-lw-locked')) return;
     hold = {x: e.clientX, y: e.clientY, timer: setTimeout(() => { hold = null; held = true; try { navigator.vibrate?.(10); } catch { /* 진동 없음 */ } pick.hold([card.dataset.lwCard]); drawList(); }, LONG_PRESS_MS)};
   });
   window.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > LONG_PRESS_MOVE) dropHold(); }, {passive: true});
@@ -712,7 +677,6 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const b = e.target.closest?.('button'), id = S.open; if (!b || !id) return;
     if (b.matches('[data-lw-back]')) shut();
     else if (b.matches('[data-lw-photo-set]')) askCover(id, b);
-    else if (b.matches('[data-lp-water-open]')) water(id);
     else if (b.matches('[data-lp-back]')) void growAgain([id]);
     else if (b.matches('[data-lp-rec-new]')) openRecord(null, b);
     else if (b.dataset.lwMore) plantMenu(b, id);

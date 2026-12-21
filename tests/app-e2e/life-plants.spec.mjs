@@ -5,7 +5,7 @@ import { plantsServer, garden, plants, PL, OFFICE, GOOD, TODAY } from './helpers
 import { folder, note, U, PNG } from './helpers/wardrobe-server.mjs';
 
 // LIFE-L3 생활 › 식물(요청 #4634·#4187, 설계 docs/design/life-tab.md 3-2절, 확정 docs/design/approved/life-tab.md 3번).
-// 사진 카드 + [물]·장소 칩·[＋ 새 식물] 판·한 그루(사진 크게, 그 자리 고치기, [물 줬음]·[＋ 기록], 타임라인 기록)·지우기·노트 목록에서 빠지고 찾기에는 '생활'. 가짜 서버·가짜 식물만. 시계 2026-10-06 10:00(서울).
+// 사진 카드 + 장소 칩·[＋ 새 식물] 판·한 그루(사진 크게, 그 자리 고치기, [＋ 기록], 타임라인 기록)·지우기·노트 목록에서 빠지고 찾기에는 '생활'. 가짜 서버·가짜 식물만. 시계 2026-10-06 10:00(서울).
 const SIZES = [['폰 412', 412, 860, true, 2], ['폴드 접힘 344', 344, 780, true, 2], ['PC 1280', 1280, 900, false, 4]];
 const view = page => page.locator('#plantsView');
 const cards = page => view(page).locator('[data-lw-card]');
@@ -13,8 +13,6 @@ const names = page => cards(page).locator('.lw-t');
 const detail = page => view(page).locator('[data-lw-detail]');
 const now = page => page.evaluate(() => window.KPTURouter?.current);
 const over = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-const water = (page, n) => view(page).locator(`[data-lp-water="${U(n)}"]`);
-const last = (page, n) => view(page).locator(`[data-lp-last="${U(n)}"]`);
 
 async function open(page, width, height, { query = '?view=plants', ...server } = {}) {
   await page.setViewportSize({ width, height });
@@ -29,20 +27,19 @@ const openPlant = async (page, n) => { await view(page).locator(`[data-lw-open="
 for (const [label, width, height, touch, cols] of SIZES) test.describe(label, () => {
   test.use({ hasTouch: touch });
 
-  test('처음 열 때 한 번에 최종 모양: 카드 열 수·장소 칩 줄(전체 n · 장소 n)·물 줄·사진/아이콘 자리 같은 크기, 다른 노트는 빠짐, 가로 넘침 없음', async ({ page }) => {
+  test('처음 열 때 한 번에 최종 모양: 카드 열 수·장소 칩 줄(전체 n · 장소 n)·사진/아이콘 자리 같은 크기, 다른 노트는 빠짐, 가로 넘침 없음', async ({ page }) => {
     const { errors, s, t } = await open(page, width, height);
     await expect(names(page)).toHaveText(['가상 몬스테라', '가상 고무나무', '가상 선인장']);
     expect(await view(page).locator('.lw-grid').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(cols);
     await expect(view(page).locator('[data-lw-kind]')).toHaveText(['전체 3', '집 거실 2', '회사 자리 1']);
     await expect(view(page)).not.toContainText('식물 3그루');
-    await expect(last(page, 201)).toHaveText('물 3일 전'); await expect(last(page, 202)).toHaveText('물 기록 없음'); await expect(last(page, 203)).toHaveText('물 5일 전');
+    await expect(view(page).locator('.lp-water, .lp-foot, [data-lp-water], [data-lp-last]')).toHaveCount(0); await expect(cards(page).first()).not.toContainText(/물 (오늘|어제|\d|기록)/);  // 물 단추·'물 n일 전' 줄 없음(요청 4901 이어서)
     await expect(view(page).locator(`[data-lw-card="${U(201)}"] .lp-sub`)).toHaveText('집 거실 · 들인 지 3개월');
     await expect(view(page).locator(`[data-lw-card="${U(202)}"] .lp-sub`)).toHaveText('회사 자리 · 오늘 들임');
     await expect(view(page).locator(`[data-lw-card="${U(201)}"] .lp-no`)).toHaveText('P-001');
     await expect(view(page).locator(`[data-lw-card="${U(201)}"] .lw-photo img`)).toHaveCount(1); await expect(view(page).locator(`[data-lw-card="${U(202)}"] svg.lw-ico`)).toHaveCount(1);
     const pics = await cards(page).locator('.lw-pic').evaluateAll(els => els.map(e => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)]; }));
     for (const [w, h] of pics) { expect(w).toBe(pics[0][0]); expect(h).toBe(pics[0][1]); expect(Math.abs(w / h - 4 / 3)).toBeLessThan(0.05); }
-    for (const b of await view(page).locator('.lp-water').all()) expect((await b.boundingBox()).height).toBeLessThan(60);
     const chips = view(page).locator('[data-lw-kind]');
     await chips.nth(1).click(); await expect(cards(page)).toHaveCount(2); await chips.nth(1).click(); await expect(cards(page)).toHaveCount(3);
     expect(await over(page)).toBeLessThanOrEqual(0); expect(s.writes).toEqual([]); expect(t.writes).toEqual([]); expect(s.views).toEqual([]); expect(errors).toEqual([]);
@@ -56,32 +53,7 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
     expect(asked.length).toBe(n); expect(errors).toEqual([]);
   });
 
-  test('카드 [물]: 한 번 = 오늘 물 한 줄(화면부터), 여러 그루 이어 누르기, 두 번째 누름 = 이미 적혀 있어요 [빼기], 알림 [되돌리기]', async ({ page }) => {
-    const { errors, t, live } = await open(page, width, height);
-    await water(page, 202).click();
-    await expect(last(page, 202)).toHaveText('물 오늘'); await expect(water(page, 202)).toHaveAttribute('aria-pressed', 'true');
-    await water(page, 203).click(); await expect(last(page, 203)).toHaveText('물 오늘');
-    await expect.poll(() => t.writes.filter(w => w.m === 'POST').length).toBe(2);
-    expect(t.writes.find(w => w.m === 'POST').body).toMatchObject({ note_id: U(202), day: TODAY, marks: ['water'] });
-    expect(live(U(202)).length).toBe(1);
-    await water(page, 202).click(); await expect(page.locator('.kptu-notice-text').first()).toContainText('이미 있어요'); expect(t.writes.filter(w => w.m === 'POST').length).toBe(2);
-    await page.locator('.kptu-notice-action', { hasText: '빼기' }).click();
-    await expect(last(page, 202)).toHaveText('물 기록 없음'); expect(live(U(202)).length).toBe(0);
-    await water(page, 202).click(); await expect(last(page, 202)).toHaveText('물 오늘');
-    await page.getByRole('button', { name: '되돌리기' }).last().click();
-    await expect(last(page, 202)).toHaveText('물 기록 없음'); expect(live(U(202)).length).toBe(0);
-    expect(errors).toEqual([]);
-  });
-
-  test('카드 [물] 서버가 거절하면 이전 모양으로 되돌리고 알림', async ({ page }) => {
-    const { errors, t } = await open(page, width, height);
-    t.fail.add('POST'); await water(page, 202).click();
-    await expect(page.locator('.kptu-notice-text').first()).toContainText('저장하지 못했어요');
-    await expect(last(page, 202)).toHaveText('물 기록 없음'); await expect(water(page, 202)).toHaveAttribute('aria-pressed', 'false');
-    expect(errors).toEqual([]);
-  });
-
-  test('한 그루: 사진 크게·이름·한 줄·[물 줬음]·[＋ 기록]·상태 칩·더 적기, 기록은 날짜 머리 + 사진 크게(최신 위), 뒤로가기 = 목록 → 앞 화면', async ({ page }) => {
+  test('한 그루: 사진 크게·이름·한 줄·[＋ 기록]·상태 칩·더 적기, 기록은 날짜 머리 + 사진 크게(최신 위), 뒤로가기 = 목록 → 앞 화면', async ({ page }) => {
     const { errors } = await open(page, width, height, { query: '?view=home' });
     await page.evaluate(() => window.KPTURouter.go('plants', { source: 'delegated' }));
     await expect(cards(page)).toHaveCount(3);
@@ -91,9 +63,9 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
     await expect(detail(page).locator('.lw-hero img')).toHaveCount(1);
     const facts = detail(page).locator('[data-lw-facts]');
     await expect(facts).toContainText('P-001'); await expect(facts).toContainText('집 거실'); await expect(facts).toContainText('들인 지 3개월');
-    await expect(facts).toContainText('물 3일 전'); await expect(facts).toContainText('키 40cm');
+    await expect(facts).not.toContainText('물 '); await expect(facts).toContainText('키 40cm');
     await expect(detail(page)).not.toContainText('본문이 없는 노트'); await expect(detail(page)).not.toContainText('관련');
-    await expect(detail(page).locator('[data-lp-water-open]')).toBeVisible(); await expect(detail(page).locator('[data-lp-rec-new]')).toBeVisible();
+    await expect(detail(page).locator('[data-lp-water-open]')).toHaveCount(0); await expect(detail(page).locator('[data-lp-rec-new]')).toBeVisible();
     await expect(detail(page).locator('[data-lp-state]')).toHaveText(['좋음', '보통', '나쁨']);
     await expect(detail(page).locator('.lp-day-head')).toHaveText(['2026. 10. 3. (토)', '2026. 9. 20. (일)']);
     await expect(detail(page).locator('[data-lp-day="2026-09-20"] .lp-memo')).toHaveText('새 잎이 났어요');
@@ -164,15 +136,20 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
     expect(errors).toEqual([]);
   });
 
-  test('한 그루 [물 줬음]: 오늘 💧 한 줄, 같은 날 두 번이면 이미 적혀 있어요, 카드의 물 줄이 같이 바뀜', async ({ page }) => {
-    const { errors, t } = await open(page, width, height);
-    await openPlant(page, 202);
-    await expect(detail(page).locator('[data-lp-day]')).toHaveCount(0); await expect(detail(page)).toContainText('아직 기록이 없어요');
-    await detail(page).locator('[data-lp-water-open]').click();
-    await expect(detail(page).locator('[data-lp-day="2026-10-06"] [data-lp-mark="water"]')).toHaveCount(1); await expect(detail(page).locator('[data-lw-facts]')).toContainText('물 오늘');
-    await detail(page).locator('[data-lp-water-open]').click(); await expect(page.locator('.kptu-notice-text').first()).toContainText('이미 있어요');
-    expect(t.writes.filter(w => w.m === 'POST').length).toBe(1);
-    await page.keyboard.press('Escape'); await expect(last(page, 202)).toHaveText('물 오늘');
+  test('표시 한도(서버 8개): 한도에 닿으면 안 고른 칩이 흐려져 눌리지 않고, 옛 물·비료 표시도 센다', async ({ page }) => {
+    const { errors } = await open(page, width, height);
+    await openPlant(page, 201);
+    await detail(page).locator('[data-lp-rec-new]').click();
+    const sheet = page.locator('#lifeRecSheet'), keys = ['shoot', 'bud', 'bloom', 'fruit', 'leaf', 'prune', 'repot', 'measure', 'issue'];
+    for (const k of keys.slice(0, 8)) await sheet.locator(`[data-lr-mark="${k}"]`).click();
+    await expect(sheet.locator('[data-lr-mark="issue"]')).toBeDisabled(); await expect(sheet.locator('[data-lr-mark][aria-pressed="true"]')).toHaveCount(8);
+    await sheet.locator('[data-lr-mark="shoot"]').click(); await expect(sheet.locator('[data-lr-mark="issue"]')).toBeEnabled();
+    await sheet.locator('[data-lr-close]').click(); await expect(sheet).toHaveCount(0);
+    // 옛 물 표시가 달린 기록: 숨은 표시 1개까지 세어 고를 수 있는 것은 7개
+    await detail(page).locator('[data-lp-day="2026-10-03"] [data-lp-more]').click(); await page.getByText('수정', { exact: true }).filter({ visible: true }).first().click();
+    for (const k of keys.slice(0, 7)) await sheet.locator(`[data-lr-mark="${k}"]`).click();
+    await expect(sheet.locator('[data-lr-mark="issue"]')).toBeDisabled(); await expect(sheet.locator('[data-lr-mark][aria-pressed="true"]')).toHaveCount(7);
+    await expect(page.locator('.kptu-notice-text')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
@@ -250,7 +227,7 @@ test('사진 바꾸기: 새 사진이 대표(맨 앞)가 되고 옛 사진은 �
   await expect.poll(() => noteRow(U(203)).attachments.map(a => a.drive_file_id)).toEqual(['up2', 'f3']);
 });
 
-test('기록 표가 아직 없으면(DB 적용 전) 물·기록 단추 없이 식물 목록만 보임', async ({ page }) => {
+test('기록 표가 아직 없으면(DB 적용 전) 기록 단추 없이 식물 목록만 보임', async ({ page }) => {
   const { errors, t } = await (async () => { await page.setViewportSize({ width: 412, height: 860 }); const srv = plantsServer(page); srv.t.missing = true; const errs = []; page.on('pageerror', e => errs.push(e.message));
     await openHome(page, { menuLayout: null, query: '?view=plants', beforeLoad: srv.install }); return { ...srv, errors: errs }; })();
   await expect(cards(page)).toHaveCount(3); await expect(view(page).locator('.lp-water')).toHaveCount(0); await expect(view(page).locator('.lp-foot')).toHaveCount(0);

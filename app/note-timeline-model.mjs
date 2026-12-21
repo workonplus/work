@@ -131,7 +131,7 @@ export function entryBody(input, {today, def = null, photoIds = [], videoIds = [
   if (day < '2000-01-01') throw new Error('날짜를 확인해 주세요.');
   if (today && day > today) throw new Error('오늘 뒤 날짜는 선택할 수 없어요.');
   const marks = [...new Set((input?.marks || []).map(String))];
-  if (marks.length > MARKS_MAX || marks.some(k => !MARK_RE.test(k))) throw new Error(`아이콘은 ${MARKS_MAX}개까지예요.`);
+  if (marks.length > MARKS_MAX || marks.some(k => !MARK_RE.test(k))) throw new Error(`표시는 ${MARKS_MAX}개까지예요.`);
   const numKeys = new Set((def?.marks || []).filter(m => m.num).map(m => m.key)), nums = {};
   for (const [k, v] of Object.entries(input?.nums || {})) {
     if (!marks.includes(k) || !numKeys.has(k)) continue; // 켜지 않은 아이콘 숫자는 버림
