@@ -3,7 +3,8 @@
 //   ① 바깥 아무 곳 누름(마우스 왼쪽·오른쪽, 폰 터치) = 닫기만. 그 누름은 다른 동작을 일으키지 않는다(보드 빈 곳 = 새 상자·사각형 고르기 없음,
 //      브라우저 메뉴 없음). 예외: 다른 메뉴 단추(⋯·aria-haspopup·data-menu-trigger)를 누르면 앞 메뉴를 닫고 그 단추는 제 일을 한다(④).
 //   ② Esc = 맨 위 메뉴 닫기. 폰 뒤로가기 = 닫기(back 이름을 주면 라우터 겹 하나 — 메뉴가 스스로 기록을 다루면 주지 않는다).
-//   ③ 바깥 스크롤·휠·창 크기 바뀜·화면 이동(kptu:view-changed) = 닫기.
+//   ③ 바깥 스크롤·휠·창 크기 바뀜·화면 이동(kptu:view-changed) = 닫기. 스크롤은 사람이 민 것만(메뉴가 열린 뒤의 손가락 밀기·자판 스크롤 키 — 휠은 바로 닫음).
+//      화면이 스스로 옮긴 스크롤(늦게 온 자료로 다시 그려 쪽 높이가 바뀜·자리 맞춤·부드러운 스크롤)은 닫지 않는다(STAB-메뉴닫힘, 흔들림 묶음 B).
 //   ④ 한 번에 하나: 새 메뉴를 붙이면 앞 메뉴는 닫힌다.
 // 창 단계(window) capture에서 먼저 받으므로, 판이 pointerdown을 막아도(노트 보드 캔버스의 preventDefault·stopPropagation·포인터 잡기) 닫힌다.
 // 쓰는 법: 열 때 const release = holdMenu(panel, {close(reason) {...}, keep?(target), back?}), 닫을 때(어느 길로든) release() — 겹 뒤로가기 약속을 돌려준다.
@@ -20,7 +21,14 @@ export const menusSettling = () => {
   return settling.size || router ? Promise.all([...settling, ...(router ? [router] : [])]) : null;
 };
 const now = () => (globalThis.performance?.now?.() ?? Date.now());
-const SCROLL_GRACE = 300; // 열면서 생기는 스크롤(초점 옮김·자리 맞춤)은 닫지 않는다
+// STAB-메뉴닫힘(흔들림 묶음 B, 이슈 4866): 전에는 '연 뒤 0.3초 지난 스크롤 = 바깥 스크롤'로 보았다. 그러나 메뉴가 열린 뒤 늦게 온 자료로
+// 화면을 다시 그리면 쪽 높이가 바뀌어 브라우저가 스크롤 자리를 옮기고(사람 손 없이 scroll 알림), 바쁜 기기에서는 그 알림이 0.3초 뒤에 와
+// 방금 연 메뉴를 닫았다(일기 날짜 우클릭 메뉴가 보인 뒤 사라짐, 주간 정리 줄 메뉴 이슈 3929). 시간이 아니라 '사람이 스크롤을 일으켰나'로 가른다:
+// 메뉴가 열린 뒤 손가락 밀기(touchmove)·자판 스크롤 키가 있었을 때의 scroll만 바깥 스크롤이다. 휠은 아래에서 바로 닫고,
+// 막대 끌기·마우스로 시작한 끌기는 바깥 누름(①)이 이미 닫는다.
+let scrollInputAt = -Infinity;
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Spacebar']);
+const EDITABLE = 'input,textarea,select,[contenteditable]:not([contenteditable="false"])';
 const MORE = new Set(['\u22EF', '\u22EE']); // ⋯ ⋮ 글자 단추(그리는 파일이 아니라 알아보기만 — context-menu-sites 검사 대상 아님)
 const NOT_OUTSIDE = '.kptu-ask'; // 메뉴 항목이 띄운 작은 확인창 안은 바깥이 아니다
 
@@ -126,10 +134,18 @@ if (typeof window !== 'undefined' && window.addEventListener && !window.__KPTU_M
   }, true);
   // ③ 바깥 스크롤·휠·창 크기·화면 이동.
   window.addEventListener('wheel', e => { if (!held.length) return; const path = e.composedPath(), t = e.target instanceof Element ? e.target : null; for (const x of [...held].reverse()) if (!inside(x, path, t)) shut(x, 'scroll'); }, {capture: true, passive: true});
+  // 사람이 스크롤을 일으키는 입력(메뉴 안 스크롤도 적지만, 그 scroll은 아래에서 메뉴 안이라 닫지 않는다).
+  window.addEventListener('touchmove', () => { if (held.length) scrollInputAt = now(); }, {capture: true, passive: true});
+  // 자판 스크롤 키: 메뉴·입력 칸이 제 일로 쓴 키(defaultPrevented — 메뉴 안 위아래 옮기기 등)는 스크롤이 아니다. 그래서 거품 단계에서 본다.
+  window.addEventListener('keydown', e => {
+    if (!held.length || e.defaultPrevented || !SCROLL_KEYS.has(e.key)) return;
+    if (e.target instanceof Element && e.target.closest(EDITABLE)) return;
+    scrollInputAt = now();
+  });
   window.addEventListener('scroll', e => {
     if (!held.length) return;
     const t = e.target instanceof Node ? e.target : null;
-    for (const x of [...held].reverse()) if (now() - x.openedAt > SCROLL_GRACE && !(t && t !== document && x.panel.contains(t))) shut(x, 'scroll');
+    for (const x of [...held].reverse()) if (scrollInputAt >= x.openedAt && !(t && t !== document && x.panel.contains(t))) shut(x, 'scroll');
   }, {capture: true, passive: true});
   let size = `${window.innerWidth}x${window.innerHeight}`;
   window.addEventListener('resize', () => {
