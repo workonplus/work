@@ -1,7 +1,8 @@
 // X2-2 노트 기록 계산(app/note-timeline-model.mjs): 폴더 물려받기·날짜 묶음·한 문장 요약·저장 몸통 검사(서버 검사와 같은 규칙).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {timelineDefOf, groupByDay, timelineSummary, dayHead, entryBody, validateTimelineDef, timelineTemplate, notePhotoFiles, entryLine, parseNum, mergeInput, photoDays, placeEntry} from '../app/note-timeline-model.mjs';
+import {TIMELINE_ICON_NAMES} from '../app/note-timeline-icons.mjs';
+import {liveMarks, markOf, timelineDefOf, groupByDay, timelineSummary, dayHead, entryBody, validateTimelineDef, timelineTemplate, notePhotoFiles, entryLine, parseNum, mergeInput, photoDays, placeEntry} from '../app/note-timeline-model.mjs';
 
 const PLANT = timelineTemplate('plant');
 
@@ -89,4 +90,16 @@ test('사진 기록을 어디에 쓸지: 같은 날 기록에 더함, 든 사진
   assert.equal(placeEntry([old], body({marks: ['water'], photo_files: []})).row, null); // 사진 없는 기록은 늘 새 기록
   const full = {...old, photo_files: Array.from({length: 20}, (_, i) => `p${i}`)};
   assert.equal(placeEntry([full], body()).row, null);
+});
+
+test('plant marks (request 4901): life-cycle marks, water/feed hidden but still readable on old rows', () => {
+  const live = PLANT.marks.filter(m => !m.hidden).map(m => [m.key, m.label]);
+  assert.deepEqual(live, [['shoot', '새순'], ['bud', '꽃눈'], ['bloom', '개화'], ['fruit', '열매'], ['leaf', '낙엽'], ['prune', '가지치기'], ['repot', '분갈이'], ['measure', '키'], ['issue', '문제']]);
+  assert.deepEqual(PLANT.marks.filter(m => m.hidden).map(m => m.key), ['water', 'feed']);
+  assert.ok(PLANT.marks.every(m => [...m.label].length <= 6));
+  assert.doesNotThrow(() => validateTimelineDef(PLANT)); // 서버 폴더 설정 검사와 같은 규칙(20개·숫자 3개 이하)
+  assert.equal(liveMarks(PLANT).length, 9);
+  assert.equal(markOf(PLANT, 'water').label, '물'); assert.equal(markOf(PLANT, 'feed').label, '비료'); // 옛 기록의 표시가 그대로 보임
+  assert.equal(entryLine({day: '2026-10-03', marks: ['water', 'bloom'], nums: {}, memo: null, photo_files: []}, PLANT).includes('물'), true);
+  assert.ok(PLANT.marks.every(m => TIMELINE_ICON_NAMES.includes(m.icon))); // 모든 표시 그림이 아이콘 한 벌에 있음
 });

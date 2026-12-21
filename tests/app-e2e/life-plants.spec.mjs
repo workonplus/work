@@ -145,6 +145,25 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
     expect(errors).toEqual([]);
   });
 
+  test('기록 표시(요청 4901): 고르는 칩은 새순~문제 아홉 개, 물·비료는 없지만 옛 기록에는 그대로 보이고 고쳐 저장해도 남음', async ({ page }) => {
+    const { errors, t } = await open(page, width, height);
+    await openPlant(page, 201);
+    await expect(detail(page).locator('[data-lp-day="2026-10-03"] [data-lp-mark="water"]')).toContainText('물'); // 옛 기록의 물 표시는 그대로
+    await detail(page).locator('[data-lp-rec-new]').click();
+    const sheet = page.locator('#lifeRecSheet');
+    await expect(sheet.locator('[data-lr-mark]')).toHaveText(['새순', '꽃눈', '개화', '열매', '낙엽', '가지치기', '분갈이', '키', '문제']);
+    await expect(sheet.locator('[data-lr-mark="water"], [data-lr-mark="feed"]')).toHaveCount(0);
+    for (const k of ['shoot', 'bud', 'bloom', 'fruit', 'leaf', 'prune', 'repot', 'measure', 'issue']) await expect(sheet.locator(`[data-lr-mark="${k}"] svg`)).toHaveCount(1);
+    const box = await sheet.boundingBox(); expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+    expect(await sheet.locator('.lw-chips').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.goBack(); await expect(sheet).toHaveCount(0);
+    await detail(page).locator('[data-lp-day="2026-10-03"] [data-lp-more]').click(); await page.getByText('수정', { exact: true }).filter({ visible: true }).first().click();
+    await sheet.locator('[data-lr-mark="bloom"]').click(); await sheet.locator('[data-lr-add-text]').click(); await sheet.locator('[data-lr-memo]').fill('꽃이 폈어요'); await sheet.locator('[data-lr-save]').click(); await expect(sheet).toHaveCount(0);
+    expect(t.writes.find(w => w.m === 'PATCH' && w.body.memo === '꽃이 폈어요').body.marks).toEqual(['bloom', 'water']);
+    await expect(detail(page).locator('[data-lp-day="2026-10-03"] [data-lp-mark]')).toHaveText([/개화/, /물/]);
+    expect(errors).toEqual([]);
+  });
+
   test('한 그루 [물 줬음]: 오늘 💧 한 줄, 같은 날 두 번이면 이미 적혀 있어요, 카드의 물 줄이 같이 바뀜', async ({ page }) => {
     const { errors, t } = await open(page, width, height);
     await openPlant(page, 202);

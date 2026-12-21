@@ -38,7 +38,7 @@ export function openPlantRecord(ctx) {
   const html = `<form class="lw-form" data-lr-form novalidate><div class="bottom-sheet-head lw-form-head"><b>${row ? '기록 수정' : '기록'}</b><button type="button" class="icon-btn" data-lr-close aria-label="닫기">✕</button><button type="submit" class="primary" data-lr-save>저장</button></div>`
     + '<p class="lp-when" data-lr-kept hidden>쓰던 내용을 이어 써요 <button type="button" class="row-act" data-lr-fresh>새로 쓰기</button></p>'
     + `<label class="lw-field"><span class="lw-label">날짜</span><input type="date" data-lr-day max="${today()}" min="2000-01-01" aria-label="날짜"></label>`
-    + `<div class="lw-field"><span class="lw-label">표시</span><span class="lw-value lw-chips" role="group" aria-label="표시">${marks.map(m => `<button type="button" class="ds-chip${m.warn ? ' is-warn' : ''}" data-lr-mark="${esc(m.key)}">${markIconHtml(m.icon, 'lw-act-ico')}${esc(m.label)}</button>`).join('')}</span></div>`
+    + `<div class="lw-field"><span class="lw-label">표시</span><span class="lw-value lw-chips lp-wrap" role="group" aria-label="표시">${marks.map(m => `<button type="button" class="ds-chip${m.warn ? ' is-warn' : ''}" data-lr-mark="${esc(m.key)}">${markIconHtml(m.icon, 'lw-act-ico')}${esc(m.label)}</button>`).join('')}</span></div>`
     + marks.filter(m => m.num).map(m => `<label class="lw-field" data-lr-num-row="${esc(m.key)}"><span class="lw-label">${esc(m.label)}</span><span class="lw-unit"><input type="text" inputmode="decimal" data-lr-num="${esc(m.key)}" aria-label="${esc(m.label)}(${esc(m.unit || '')})" autocomplete="off"><em>${esc(m.unit || '')}</em></span></label>`).join('')
     + '<div class="lp-pieces" role="group" aria-label="글·사진·영상" data-lr-pieces></div>'
     + `<div class="lp-adds" role="group" aria-label="더하기"><button type="button" class="row-act" data-lr-add-text>＋ 글</button><button type="button" class="row-act" data-lr-add>＋ 사진</button>${timelinePieces() ? '<button type="button" class="row-act" data-lr-add-video>＋ 영상</button>' : ''}</div>`
@@ -171,7 +171,7 @@ export function openPlantRecord(ctx) {
   q('[data-lr-form]').addEventListener('submit', async e => {
     e.preventDefault(); if (busy) return;
     busy = true; await followPhotos(); busy = false;
-    const pieces = cleanPieces(F.list), input = {day: F.day, marks: marks.map(m => m.key).filter(k => F.on.has(k)), nums: F.nums};
+    const pieces = cleanPieces(F.list), input = {day: F.day, marks: [...marks.map(m => m.key).filter(k => F.on.has(k)), ...(row?.marks || []).filter(k => !marks.some(m => m.key === k))], nums: F.nums}; // 옛 표시(물·비료 등 더는 못 고르는 것)는 고쳐도 그대로 남긴다
     // 찍은 날이 다른 사진·영상은 날짜마다 기록 하나로 나눈다. 표시·숫자·글은 날짜 칸의 날 기록에만, 설명은 그 사진을 따라간다.
     const rest = F.picked ? [] : photoDays(shots(), {today: today()}).groups.filter(g => g.day !== F.day), {stay, days} = splitPieces(pieces, rest);
     const ctx2 = {today: today(), def: PLANT_DEF, photoIds: notePhotoFiles(now()).map(f => f.drive_file_id), videoIds: noteVideoFiles(now()).map(f => f.drive_file_id)};
