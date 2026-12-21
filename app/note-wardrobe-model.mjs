@@ -81,22 +81,41 @@ export const SHAPE_PATHS = Object.freeze({
   hanger:'M12 4a2 2 0 012 2c0 1-1 1.5-2 2.5L3 15v2h18v-2l-9-6.5',
 });
 
-// 코디의 옷 이름 앞에 붙는 종류 아이콘(요청 4868번): 같은 상의라도 니트·셔츠를 가른다. 종류 폴더 이름을 먼저, 없으면 옷 이름으로. 선만 그린다(채우지 않음).
+// 코디의 옷 이름 앞에 붙는 종류 아이콘(요청 4868번): 같은 상의라도 니트·셔츠·티셔츠를 가른다. 선만 그린다(채우지 않음).
 export const KIND_ICONS = Object.freeze({
   outer:'M9 3L4 5.5 2.5 20H6V10M15 3l5 2.5L21.5 20H18V10M6 10v11h5V9L9 3M18 10v11h-5V9l2-6',
   shirt:'M8.5 3L3 6l2 4.5 2-1V21h10V9.5l2 1L21 6l-5.5-3M8.5 3L12 6.5 15.5 3M8.5 3L9.5 8.5 12 6.5l2.5 2L15.5 3M12 6.5V21',
   knit:'M8.5 3L4 5.5 2.5 17H6V10M15.5 3L20 5.5 21.5 17H18V10M6 10v11h12V10M8.5 3c.5 1.8 1.8 2.7 3.5 2.7s3-.9 3.5-2.7M6 18h12M9 18v3M12 18v3M15 18v3',
-  top:'M8.5 3L3 6l2 4.5 2-1V21h10V9.5l2 1L21 6l-5.5-3c-.5 1.8-1.8 2.7-3.5 2.7S9 4.8 8.5 3z',
+  tee:'M8.5 3L3 6l2 4.5 2-1V21h10V9.5l2 1L21 6l-5.5-3c-.5 1.8-1.8 2.7-3.5 2.7S9 4.8 8.5 3z',
   bottom:'M6 3h12l1 18h-5l-2-11-2 11H5L6 3zM5.8 6.5h12.4',
   shoes:'M3 15c0-3 1-6 3-6l2 3c2 1 5 1 8 2 3 1 5 2 5 4v1H3v-4zM3 17h18',
   hat:'M4 15c0-6 3-9 7-9s7 3 7 8c2 .3 4 1.3 4 2.5-3 1.5-7 1-10 .2-3 .8-6 .3-8-1.7z',
   acc:'M7 8a5 5 0 0110 0h2l1 12H4L5 8h2zm2 0h6a3 3 0 00-6 0z',
 });
-const TOP_KINDS = [['shirt', /(?<!티|티\s|스웨트|스웨트\s|맨투맨\s)셔츠|남방|블라우스|버튼\s?다운/], ['knit', /니트|스웨터|가디건|카디건|터틀|목폴라/]];
-export function kindIconOf(kindName, name = '') {
-  const shape = shapeOf(kindName), own = shape === 'hanger' ? shapeOf(name) : shape; if (own !== 'top') return KIND_ICONS[own] ? own : 'top';
+// 윗옷 종류(요청 4868·4873번) — 종류 아이콘과 코디의 [니트]·[셔츠]·[티셔츠] 줄이 같이 쓰는 판별 한 곳.
+// 종류 폴더 이름(가까운 폴더와 옷장 바로 아래 종류 폴더)에서 먼저 찾고, 폴더가 '상의'처럼 가르지 못할 때만 옷 이름 낱말로 돕는다.
+// 셋 다 아닌 윗옷(맨투맨·후디·집업·조끼 등)은 니트 줄에 함께 둔다 — 니트 자리 = 맨 위 윗옷 중간층(사용자가 바꿀 수 있게 PR에 적은 결정).
+const TOP_KINDS = [
+  ['shirt', /(?<!티|스웨트|스웨트\s|스웻|스웻\s|맨투맨\s)셔츠|남방|블라우스|버튼\s?다운|(?<!t-?|sweat)shirt|blouse/i],
+  ['knit', /니트|스웨터|가디건|카디건|터틀|목폴라|knit|sweater|cardigan/i],
+  ['tee', /티셔츠|반팔|반소매|긴팔|긴소매|민소매|나시|슬리브리스|탱크|폴로|카라티|피케|이너|히트텍|런닝|(?:^|\s)티(?:$|\s)|\btee\b|\bt-?shirt/i],
+];
+export const TOPS = Object.freeze(['tee', 'shirt', 'knit']); // 안 → 밖
+export function topKindOf(kindName, name = '') {
   for (const text of [kindName, name]) { const hit = TOP_KINDS.find(([, re]) => re.test(String(text || ''))); if (hit) return hit[0]; }
-  return 'top';
+  return 'knit';
+}
+// 옷 한 벌의 자리 종류: outer·knit·shirt·tee·bottom·shoes·hat·acc 또는 hanger(종류 폴더가 없거나 모르는 이름). 윗옷만 topKindOf로 더 가른다.
+export function clothKindOf(kindName, name = '') { const shape = shapeOf(kindName); return shape === 'top' ? topKindOf(kindName, name) : shape; }
+// 옷 한 벌의 종류 이름: 옷이 든 폴더와 옷장 바로 아래 종류 폴더의 이름(같으면 하나). 옷장 바로 안이면 ''. 코디 줄·아이콘·시트 코디 탭이 같이 쓴다.
+export function kindNameIn(folderId, rootId, folders = []) {
+  const name = id => (folders || []).find(f => f.id === id)?.name, k = kindOf(folderId, rootId, folders);
+  return [...new Set([folderId !== rootId && name(folderId), k && name(k)].filter(Boolean))].join(' ');
+}
+// 아이콘: 종류 폴더로 모르면 옷 이름으로.
+export function kindIconOf(kindName, name = '') {
+  const own = shapeOf(kindName) === 'hanger' ? shapeOf(name) : shapeOf(kindName);
+  return own === 'top' ? topKindOf(kindName, name) : KIND_ICONS[own] ? own : 'tee';
 }
 
 // '색' 칸 값 → 아이콘 색. 칸 이름이 '색'인 고르기 칸의 항목 이름을 보고 정한다(사람이 더한 색 이름은 기본 색).

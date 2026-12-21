@@ -4,15 +4,14 @@
 // - 펼친 코디는 손으로 옮기고 돌린다(life-wardrobe-hand.js). 자리는 코디 노트에(metadata.wardrobe.lay), 아직 저장하지 않은 오늘 코디는 그 코디의 옷 한 벌 노트에(lays) 서버 저장 — 계산은 wardrobe-lay-model.mjs.
 // - 고른 옷의 이름·정보는 줄마다 늘 보이고, 그림의 옷·옷 칸은 이름표(life-wardrobe-tip.js)로 보인다.
 // - [바꿔 보기] 줄은 오늘 코디와 저장한 코디가 같은 부품이다: 오늘 코디는 그림만 바뀌고, 저장한 코디는 바로 저장된다.
-import {KIND_ICONS, kindIconOf, PAST_CLOTH, colorOfItem, propNamed, shapeOf, wardrobeItems, traitsOf, wornDays, CONDITION, FAVORITE, SEASONS, wardrobeWorn, wardrobeWornView} from './note-wardrobe-model.mjs';
+import {KIND_ICONS, TOPS, clothKindOf, kindIconOf, kindNameIn, PAST_CLOTH, colorOfItem, propNamed, wardrobeItems, traitsOf, wornDays, CONDITION, FAVORITE, SEASONS, wardrobeWorn, wardrobeWornView} from './note-wardrobe-model.mjs';
 import {sheetFile} from './wardrobe-sheet-model.mjs';
-import {SLOT_NAMES, accSpot, outfitOf as storedOutfit, sameLook, setSlot, shownSlots} from './wardrobe-outfit-model.mjs';
+import {SLOT_NAMES, accSpot, kindRows, outfitOf as storedOutfit, sameLook, setSlot, shownSlots} from './wardrobe-outfit-model.mjs';
 import {anchorOf, carryLay, cleanLay, layFrom, layIn, nextSeed, putLay, sameLay, seedOf, setKey} from './wardrobe-lay-model.mjs';
 import {pickLooks, seasonOf} from './wardrobe-weather-pick.mjs';
 import {createOutfit, readWeather, saveRegion, saveWorn} from './life-wardrobe-data.js';
 import {createFlats} from './life-wardrobe-flat.js';
 import {wornSay} from './wardrobe-worn-model.mjs';
-import {isShirt} from './wardrobe-worn-clip.mjs';
 import {bindHands, createTurn} from './life-wardrobe-hand.js';
 import {createNameTip} from './life-wardrobe-tip.js';
 import {saveWardrobeNote} from './basket-data.js';
@@ -34,8 +33,9 @@ import {esc} from './list-edit.mjs';
 export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf, propsOf, noteOf, hidden, gone, inLine, patchNote, merge, takeFolders, openCloth, picHtml, fillPhotos, wear, remove, redraw}) {
   const nameOf = note => noteLineTitle(note), seen = id => { const n = noteOf(id); return n && !hidden(n) ? n : null; };
   const infoOf = note => [...(gone(note) ? [PAST_CLOTH] : []), ...traitsOf(note, propsOf(note))], live = id => { const n = seen(id); return n && !gone(n) ? n : null; }, fullOf = note => [nameOf(note), ...infoOf(note)].join(' · ');
-  const kindNameOf = note => S.folders.find(f => f.id === folderOf(note))?.name || ''; // folderOf는 폴더 id
-  const flats = createFlats({rt, shown: () => syncWorn(), about: note => ({kind: kindFolderOf(note)?.name || '', css: colorOfItem(note, folderOf(note), S.folders)?.css || null, shirt: isShirt(`${kindNameOf(note) || ''} ${nameOf(note)}`)})});
+  // 종류 이름: 옷이 든 폴더와 옷장 바로 아래 종류 폴더의 이름(folderOf는 폴더 id). 종류 아이콘과 코디 줄이 같은 판별(note-wardrobe-model.mjs clothKindOf)을 쓴다.
+  const kindNameOf = note => kindNameIn(folderOf(note), root()?.id, S.folders);
+  const flats = createFlats({rt, shown: () => syncWorn(), about: note => ({kind: kindFolderOf(note)?.name || '', css: colorOfItem(note, folderOf(note), S.folders)?.css || null})});
   const wornOf = rows => Object.values(shownSlots(rows)).flat().map(seen).filter(Boolean), namesOf = rows => wornOf(rows).map(nameOf);
   // 그림 아래 옷 이름: 앞에 종류 아이콘(요청 4868번).
   const nameHtml = note => `<span><svg class="lo-kind" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${KIND_ICONS[kindIconOf(kindNameOf(note), nameOf(note))]}"/></svg><span class="lw-t">${esc(nameOf(note))}</span></span>`;
@@ -64,9 +64,11 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     void quickAct({key: 'wardrobe:worn', apply: () => put(wardrobeWornView(r, on)), revert: () => put(before), send: () => saveWorn(r, on, rt)});
   }
   const items = outfit => { const r = root(); return r ? wardrobeItems({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, outfit, past: false, title: nameOf}).map(x => x.note).filter(n => !hidden(n)) : []; };
-  const shapeFor = note => { const s = shapeOf(kindFolderOf(note)?.name); return s === 'hanger' || s === 'acc' ? (accSpot(nameOf(note)) === 'head' ? 'hat' : 'acc') : s; }; // 소품 폴더에 둔 모자도 모자 자리로
-  // 모자 자리가 생기기 전에 소품으로 넣은 모자 하나는 모자 자리로 읽는다(저장은 다음에 옷을 바꿀 때).
-  const outfitOf = note => { const rows = storedOutfit(note), i = rows.some(r => r.layer === 'hat') ? -1 : rows.findIndex(r => r.layer === 'acc' && !r.hidden && noteOf(r.note_id) && shapeFor(noteOf(r.note_id)) === 'hat'); return i < 0 ? rows : rows.map((r, n) => (n === i ? {...r, layer: 'hat', order: 0} : r)); };
+  // 옷의 자리 = 종류(요청 4873번): 겉옷·니트·셔츠·티셔츠·하의·신발·모자·소품. 소품 폴더에 둔 모자도 모자 자리로.
+  const slotFor = note => { const s = clothKindOf(kindNameOf(note), nameOf(note)); return s === 'hanger' || s === 'acc' ? (accSpot(nameOf(note)) === 'head' ? 'hat' : 'acc') : s; };
+  const topOf = id => { const n = noteOf(id), s = n && slotFor(n); return TOPS.includes(s) ? s : null; };
+  // 읽을 때 맞춘다(저장은 다음에 옷을 바꿀 때 새 형식으로): 옛 위치 자리(안쪽·바깥 상의)와 종류가 바뀐 윗옷은 그 옷의 지금 종류 줄로, 모자 자리가 생기기 전에 소품으로 넣은 모자 하나는 모자 자리로.
+  const outfitOf = note => { const rows = kindRows(storedOutfit(note), topOf), i = rows.some(r => r.layer === 'hat') ? -1 : rows.findIndex(r => r.layer === 'acc' && !r.hidden && noteOf(r.note_id) && slotFor(noteOf(r.note_id)) === 'hat'); return i < 0 ? rows : rows.map((r, n) => (n === i ? {...r, layer: 'hat', order: 0} : r)); };
   const seasonsOf = note => { const props = propsOf(note); return SEASONS.filter(s => note.props?.[propNamed(props, s, 'check')?.id] === true); };
 
   // ---------- 코디 저장 ----------
@@ -105,15 +107,15 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   }
 
   // ---------- 옷 바꾸는 줄([바꿔 보기]) ----------
-  // 자리마다 그 종류 옷을 좌우로 넘긴다. 줄 머리에는 지금 고른 옷의 이름·정보 — 그 줄의 옷 이름을 모두 보이지 않게 겹쳐 두어(.lo-now i) 어느 옷을 골라도 줄 높이가 같다. 상의·안쪽 상의는 같은 옷들이되 그 자리에 흔한 옷과 제철 옷을 앞에 둔다.
+  // 자리마다 그 종류 옷만 좌우로 넘긴다(요청 4873번: 니트 줄에는 니트만, 셔츠 줄에는 셔츠만). 줄 머리에는 지금 고른 옷의 이름·정보 — 그 줄의 옷 이름을 모두 보이지 않게 겹쳐 두어(.lo-now i) 어느 옷을 골라도 줄 높이가 같다. 제철 옷을 앞에 둔다.
   // rows = 저장한 코디의 옷들: 그 안의 지난 옷은 제 줄 맨 앞에 표시를 달고 나온다.
   // [없이] 칸(요청 4873번): 모든 자리 줄 맨 앞에 같은 '없음' 아이콘(동그라미에 사선). 읽기 이름은 '없이'.
   const NONE_ICON = '<svg class="lo-none-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><path d="M6.3 6.3l11.4 11.4"/></svg>';
   function slotsHtml(rows) {
-    const all = items(false), now = shownSlots(rows), season = seasonOf(todayKey()), shirt = /셔츠|남방|블라우스|티셔츠|폴로|이너|히트텍|shirt|tee\b/i;
+    const all = items(false), now = shownSlots(rows), season = seasonOf(todayKey());
     return Object.keys(SLOT_NAMES).map(slot => {
-      const rank = n => { const s = seasonsOf(n), off = s.length && !s.includes(season) ? 1 : 0; return off + (slot === 'inner' && !shirt.test(nameOf(n)) ? 2 : 0) + (slot === 'top' && shirt.test(nameOf(n)) && !/스웨트/.test(nameOf(n)) ? .5 : 0); };
-      const own = [...now[slot].map(seen).filter(n => n && gone(n)), ...all.filter(n => shapeFor(n) === (slot === 'inner' ? 'top' : slot)).sort((a, b) => rank(a) - rank(b))]; if (!own.length) return '';
+      const rank = n => { const s = seasonsOf(n); return s.length && !s.includes(season) ? 1 : 0; };
+      const own = [...now[slot].map(seen).filter(n => n && gone(n)), ...all.filter(n => slotFor(n) === slot).sort((a, b) => rank(a) - rank(b))]; if (!own.length) return '';
       const tile = n => `<button type="button" class="row-act lo-pick" data-lo-pick="${esc(n.id)}" aria-pressed="false" aria-label="${esc(fullOf(n))}"><span class="lw-pic">${picHtml(n, slot)}</span>${gone(n) ? `<span class="lo-gone">${PAST_CLOTH}</span>` : ''}</button>`;
       return `<div class="lo-slot" data-lo-slot="${slot}"><div class="lo-slot-head"><span class="lw-label">${SLOT_NAMES[slot]}</span><span class="lo-now${slot === 'acc' && own.length > 1 ? ' is-two' : ''}"><span data-lo-now></span>${own.map(n => `<i data-t="${esc(fullOf(n))}"></i>`).join('')}</span></div><div class="lo-strip" role="group" aria-label="${SLOT_NAMES[slot]}" data-no-tab-swipe><button type="button" class="row-act lo-pick lo-none" data-lo-pick="" aria-pressed="false" aria-label="없이"><span class="lw-pic">${NONE_ICON}</span></button>${own.map(tile).join('')}</div></div>`;
     }).join('');
@@ -132,7 +134,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     for (const line of box.querySelectorAll('[data-lo-slot]')) {
       const slot = line.dataset.loSlot, strip = line.lastElementChild, name = line.querySelector('[data-lo-now]'), says = nowHtml(now[slot].map(seen).filter(Boolean)); let first = null;
       if (name.loHtml !== says) { name.innerHTML = says; name.loHtml = says; }
-      for (const b of strip.children) { const id = b.dataset.loPick, on = id ? now[slot].includes(id) : !now[slot].length; b.setAttribute('aria-pressed', String(on)); if (on) first ||= b; b.disabled = slot === 'inner' && !!id && now.top.includes(id); }
+      for (const b of strip.children) { const id = b.dataset.loPick, on = id ? now[slot].includes(id) : !now[slot].length; b.setAttribute('aria-pressed', String(on)); if (on) first ||= b; }
       if (off) continue;
       if (fresh && at.has(slot)) strip.scrollLeft = at.get(slot);
       if ((roll || !at.has(slot)) && first && strip !== grip) { const x = first.offsetLeft - strip.offsetLeft; if (x < strip.scrollLeft || x + first.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = x - first.offsetWidth; }
@@ -298,7 +300,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     const today = todayKey(); if (H.day !== today) { H.day = today; H.sig = ''; H.mine.clear(); H.lay.clear(); H.at = 0; }
     const clothes = items(false).map(n => {
       const props = propsOf(n), text = name => { const p = propNamed(props, name), v = p && n.props?.[p.id]; return (p?.type === 'select' ? optionOf(p, v)?.name : typeof v === 'string' ? v : '') || ''; };
-      return {id: n.id, name: nameOf(n), shape: shapeFor(n), seasons: seasonsOf(n), color: colorOfItem(n, folderOf(n), S.folders)?.name || '', thick: text('두께'), text: `${text('재질')} ${text('특이사항')}`.trim(), broken: text(CONDITION) === '수선 필요', favorite: n.props?.[propNamed(props, FAVORITE, 'check')?.id] === true, worn: wornDays(n).filter(d => d < today)};
+      return {id: n.id, name: nameOf(n), shape: slotFor(n), seasons: seasonsOf(n), color: colorOfItem(n, folderOf(n), S.folders)?.name || '', thick: text('두께'), text: `${text('재질')} ${text('특이사항')}`.trim(), broken: text(CONDITION) === '수선 필요', favorite: n.props?.[propNamed(props, FAVORITE, 'check')?.id] === true, worn: wornDays(n).filter(d => d < today)};
     }).sort((a, b) => (a.id < b.id ? -1 : 1));
     const saved = items(true).map(n => ({name: nameOf(n), rows: outfitOf(n), made: n.created_at ? seoulDateKey(new Date(n.created_at)) : ''})).filter(s => s.made < today), w = sky?.day, weather = w ? {tmin: w.tmin, tmax: w.tmax, feel: w.feel, pop: w.pop, rain: w.rain, wind: w.wind, wet: w.wet} : null, sig = JSON.stringify([clothes, saved, weather]);
     if (sig !== H.sig) { H.sig = sig; H.looks = pickLooks({clothes, saved, today, weather}); for (const [i, rows] of H.mine) if (i >= H.looks.length || rows.some(r => !live(r.note_id))) H.mine.delete(i); for (const i of H.lay.keys()) if (!H.mine.has(i)) H.lay.delete(i); H.at = Math.min(H.at, Math.max(0, H.looks.length - 1)); }

@@ -382,7 +382,8 @@ class QuickPhotoTest {
         // S48-60(0.4.15): 사진 위치 정보(ACCESS_MEDIA_LOCATION) 하나가 더해져 13. S49-51(0.5.0): [파일] '이 폰' 모든 파일 접근 하나가 더해져 14.
         // S67-38: 뒤에서 올리기(BackUpload)의 앞쪽 작업 종류 dataSync 하나가 더해져 15. 위젯 [사진](QuickPhoto)은 그대로 알림 없이 토스트.
         // 2026-12-09: 앱 안 녹음 삭제(사용자 결정)로 마이크·앞쪽 서비스(마이크) 둘이 빠져 13.
-        assertEquals(13, Regex("<uses-permission ").findAll(manifest).count())
+        // HLTH-걷기(요청 4321번): Health Connect 읽기 셋(걸음·거리·운동 기록)이 더해져 16. 위젯 [사진]은 그대로 권한을 늘리지 않는다.
+        assertEquals(16, Regex("<uses-permission ").findAll(manifest).count())
     }
 
     @Test

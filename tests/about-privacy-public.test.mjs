@@ -62,6 +62,11 @@ test('폰 앱 권한 표가 AndroidManifest.xml의 권한 전부와 같다', () 
   const table = page.slice(start, page.indexOf('</table>', start));
   const listed = [...table.matchAll(/<code>([A-Z_]+)<\/code>/g)].map(m => m[1]).sort();
   assert.deepEqual(listed, requested, '처리방침 권한 표와 앱 권한이 다름');
+  // HLTH-걷기(요청 4321번): Health Connect 권한(android.permission.health.*)은 전체 이름으로 표에 적고, 건강 숫자 절이 있다.
+  const health = [...manifest.matchAll(/<uses-permission android:name="(android\.permission\.health\.[A-Z_]+)"/g)].map(m => m[1]).sort();
+  const healthListed = [...table.matchAll(/<code>(android\.permission\.health\.[A-Z_]+)<\/code>/g)].map(m => m[1]).sort();
+  assert.deepEqual(healthListed, health, '처리방침 권한 표와 앱의 Health Connect 권한이 다름');
+  if (health.length) assert.match(page, /<h3 id="health">/);
 });
 
 test('코드가 부르는 AI 처리 업체가 처리방침에 모두 적혀 있다', () => {

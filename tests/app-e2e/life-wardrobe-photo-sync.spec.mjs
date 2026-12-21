@@ -15,7 +15,7 @@ const PICS = (k = 'a1', d = 'a1') => [pic(KNIT, 'K-01.png', k), pic(PANTS, 'K-03
 const CLOTHES = () => [cloth(101, '가상 니트', 2, { code: 'K-01', pic: KNIT, ver: { pic: 'a1' } }), cloth(102, '가상 셔츠', 2, { code: 'K-02', photo: PHOTO, ver: { photo: 'p1' } }), cloth(103, '가상 바지', 3, { code: 'K-03', pic: PANTS, ver: { pic: 'a1' } }),
   cloth(104, '가상 판 니트', 2, { code: 'K-04', pic: SOLD, ver: { pic: 'a1' } }, { props: { [PAST.id]: 'o_past0001' } }),
   note(U(201), '가상 코디', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit: [[U(103), 'bottom'], [U(101), 'top_in']].map(([note_id, layer]) => ({ note_id, layer, order: 0, dx: 0, dy: 0, hidden: false, tuck: false })) } } })];
-const FOLDERS = () => closet({ wardrobe: { on: true, source: { sheet: SHEET_ID, folder: FOLDER_ID, stamp: 'a3:s1' } }, life: 'wardrobe' }).map(f => [U(2), U(3)].includes(f.id) ? { ...f, props_def: [PAST] } : f);
+const FOLDERS = () => closet({ wardrobe: { on: true, source: { sheet: SHEET_ID, folder: FOLDER_ID, stamp: 'a4:s1' } }, life: 'wardrobe' }).map(f => [U(2), U(3)].includes(f.id) ? { ...f, props_def: [PAST] } : f);
 
 async function open(page, width, height, { query = '', notes = CLOTHES() } = {}) {
   await page.setViewportSize({ width, height }); const errors = []; page.on('pageerror', e => errors.push(e.message));
@@ -43,7 +43,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await page.evaluate(ids => { window.__empty = 0; const look = () => { for (const i of ids) { const imgs = [...document.querySelectorAll(`[data-lw-card="${i}"] .lw-pic img`)]; if (!imgs.some(x => x.complete && x.naturalWidth && getComputedStyle(x).visibility === 'visible' && +getComputedStyle(x).opacity > 0)) window.__empty++; } window.__watch = requestAnimationFrame(look); }; look(); }, [U(101), U(102), U(103)]);
     await later(page, 61000); await back(page); await is(card(page, 101), 'blue'); await is(card(page, 102), 'blue'); await page.waitForTimeout(400); expect(await page.evaluate(() => { cancelAnimationFrame(window.__watch); return window.__empty; })).toBe(0);
     await expect(card(page, 103).locator('.diary-photo')).toHaveAttribute('data-same', '1'); expect(got(PANTS).length).toBe(pants); await expect(notice(page)).toHaveCount(0);
-    expect(row(U(101)).metadata.wardrobe.sheet.ver).toEqual({ pic: 'a2' }); expect(got(PHOTO).at(-1).v).toBe('p2'); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a3:s2');
+    expect(row(U(101)).metadata.wardrobe.sheet.ver).toEqual({ pic: 'a2' }); expect(got(PHOTO).at(-1).v).toBe('p2'); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a4:s2');
     await card(page, 101).locator('[data-lw-open]').click(); await is(detail(page).locator('[data-lw-art]'), 'blue'); await detail(page).locator('[data-lw-back]').click(); await card(page, 102).locator('[data-lw-open]').click(); await is(detail(page).locator('[data-lw-hero]'), 'blue'); await detail(page).locator('[data-lw-back]').click();
     await view(page).locator('[data-lw-past-open]').click(); await is(card(page, 104), 'blue');
     // 새로고침해도 새 그림(작은 사본도 새것), 그대로면 다시 받지 않음
@@ -54,7 +54,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   test('코디: 내 코디 카드와 [바꿔 보기] 칸도 새 그림', async ({ page }) => {
     const { s, errors, pictures } = await open(page, width, height, { query: '&outfit=all' }), look = card(page, 201).locator('.lo-flat'), piece = look.locator(`[data-lo-g="${U(101)}"] img`);
     await expect(look).toHaveAttribute('data-state', 'ready'); await expect.poll(() => color(piece)).toBe('red'); await card(page, 201).locator('[data-lw-open]').click();
-    const tile = detail(page).locator(`[data-lo-slot="top"] [data-lo-pick="${U(101)}"]`), board = detail(page).locator(`.lo-board [data-lo-g="${U(101)}"] img`); await tile.scrollIntoViewIfNeeded(); await is(tile, 'red'); await expect.poll(() => color(board)).toBe('red');
+    const tile = detail(page).locator(`[data-lo-slot="knit"] [data-lo-pick="${U(101)}"]`), board = detail(page).locator(`.lo-board [data-lo-g="${U(101)}"] img`); await tile.scrollIntoViewIfNeeded(); await is(tile, 'red'); await expect.poll(() => color(board)).toBe('red');
     pictures[KNIT] = box(BLUE); s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2') }; await later(page, 61000); await back(page);
     await expect.poll(() => color(board)).toBe('blue'); await is(tile, 'blue'); await detail(page).locator('[data-lw-back]').first().click(); await expect.poll(() => color(piece)).toBe('blue'); expect(errors).toEqual([]);
   });
@@ -63,7 +63,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     const { s, row, errors, pictures } = await open(page, width, height); await is(card(page, 102), 'red'); const sheetNow = () => row(U(102)).metadata.wardrobe.sheet;
     pictures[PHOTO2] = box(BLUE); s.sheet = { ...s.sheet, stamp: 's2', links: [{ id: PHOTO, now: PHOTO2, v: 'p9' }] }; await later(page, 61000); await back(page);
     await is(card(page, 102), 'blue'); expect(sheetNow()).toMatchObject({ photo: PHOTO2, from: { photo: PHOTO }, ver: { photo: 'p9' } });
-    s.sheet = { ...s.sheet, stamp: 's3', links: [{ id: PHOTO2, v: 'p9' }] }; await page.reload(); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a3:s3'); expect(sheetNow().photo).toBe(PHOTO2); await is(card(page, 102), 'blue');
+    s.sheet = { ...s.sheet, stamp: 's3', links: [{ id: PHOTO2, v: 'p9' }] }; await page.reload(); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a4:s3'); expect(sheetNow().photo).toBe(PHOTO2); await is(card(page, 102), 'blue');
     const third = id('H'); pictures[third] = box(RED); s.sheet = { ...s.sheet, stamp: 's4', rows: ROWS.map(r => r[0] === 'K-02' ? ['K-02', '가상 셔츠', link(third)] : r) }; await later(page, 61000); await back(page);
     await is(card(page, 102), 'red'); expect([sheetNow().photo, sheetNow().from]).toEqual([third, undefined]); expect(errors).toEqual([]);
   });
@@ -83,7 +83,7 @@ test('작은 사본을 못 지우면 새 지문을 적지 않고 다음에 다�
   await page.route(u => u.pathname === '/rest/v1/app_photo_thumbs', r => (bad && r.request().method() === 'DELETE' ? r.fulfill({ status: 500, body: '{}' }) : r.fallback()));
   pictures[KNIT] = box(BLUE); s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2') }; await later(page, 61000); await back(page); await expect.poll(reads).toBe(2); await page.waitForTimeout(300); expect(row(U(101)).metadata.wardrobe.sheet.ver).toEqual({ pic: 'a1' }); await expect(notice(page)).toHaveCount(0);
   bad = false; await later(page, 61000); await back(page); await is(card(page, 101), 'blue');
-  s.sheet = { stamp: 's3', rows: ROWS, pics: PICS().map(({ v: _, ...p }) => p) }; const writes = s.writes.length; await later(page, 61000); await back(page); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a3:s3'); expect(s.writes.length).toBe(writes); await is(card(page, 101), 'blue'); expect(errors).toEqual([]);
+  s.sheet = { stamp: 's3', rows: ROWS, pics: PICS().map(({ v: _, ...p }) => p) }; const writes = s.writes.length; await later(page, 61000); await back(page); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a4:s3'); expect(s.writes.length).toBe(writes); await is(card(page, 101), 'blue'); expect(errors).toEqual([]);
 });
 
 for (const [label, width, height, touch] of SIZES) test.describe(`바뀐 직후 · ${label}`, () => {
@@ -92,7 +92,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(`바뀐 직후 
   test('구글이 아직 옛 줄인 그림을 줄 때 돌아와도 새 그림·새 사본. 서버가 확인하지 못하면 사본으로 남기지 않고 다음에 다시 받는다', async ({ page }) => {
     const { s, errors, pictures } = await open(page, width, height); for (const n of [101, 102]) await is(card(page, n), 'red'); await expect.poll(() => s.thumbs.has(KNIT) && s.thumbs.has(PHOTO)).toBe(true); const copies = () => [KNIT, PHOTO].map(f => s.thumbs.get(f)?.image || ''), old = copies();
     s.shrunk = new Map([[KNIT, pictures[KNIT]], [PHOTO, pictures[PHOTO]]]); pictures[KNIT] = box(BLUE); pictures[PHOTO] = box(BLUE); s.unsure = true;
-    s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2'), links: [{ id: PHOTO, v: 'p2' }] }; await later(page, 61000); await back(page); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a3:s2'); await page.waitForTimeout(600);
+    s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2'), links: [{ id: PHOTO, v: 'p2' }] }; await later(page, 61000); await back(page); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a4:s2'); await page.waitForTimeout(600);
     for (const n of [101, 102]) await is(card(page, n), 'red'); expect(copies()).toEqual(['', '']); // 옛 그림이 왔지만 확정하지 않음
     s.unsure = false; await later(page, 61000); await back(page); for (const n of [101, 102]) await is(card(page, n), 'blue'); await expect.poll(() => copies().every(Boolean)).toBe(true); expect(copies().some((x, i) => x === old[i])).toBe(false);
     await page.reload(); for (const n of [101, 102]) await is(card(page, n), 'blue'); expect(errors).toEqual([]);
@@ -111,7 +111,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(`바뀐 직후 
 
   test('코디 그림을 못 받으면 앞 그림이 남고 다음에 돌아오면 새 그림', async ({ page }) => {
     const { s, errors, pictures } = await open(page, width, height, { query: '&outfit=all' }), look = card(page, 201).locator('.lo-flat'), piece = look.locator(`[data-lo-g="${U(101)}"] img`); await expect(look).toHaveAttribute('data-state', 'ready'); await expect.poll(() => color(piece)).toBe('red');
-    pictures[KNIT] = box(BLUE); s.picBad = true; s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2') }; await later(page, 61000); await back(page); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a3:s2'); await page.waitForTimeout(600); await expect.poll(() => color(piece)).toBe('red');
+    pictures[KNIT] = box(BLUE); s.picBad = true; s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2') }; await later(page, 61000); await back(page); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a4:s2'); await page.waitForTimeout(600); await expect.poll(() => color(piece)).toBe('red');
     s.picBad = false; await later(page, 61000); await back(page); await expect.poll(() => color(piece)).toBe('blue'); expect(errors).toEqual([]);
   });
 

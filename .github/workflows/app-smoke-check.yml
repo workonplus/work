@@ -1247,7 +1247,7 @@ jobs:
         run: node --test tests/repeat-exercise-model.test.mjs
 
       - name: Check repeat meal and drink model (HAB-식사음주 요청 4184 — meal slot by hour, day totals, amount scaling, ref rows, drink +1 merge, week sums)
-        run: node --test tests/repeat-meal-model.test.mjs tests/repeat-meal-paste.test.mjs tests/repeat-goal-class-split.test.mjs tests/repeat-meal-photos.test.mjs tests/habit-view-model.test.mjs tests/photo-taken-model.test.mjs
+        run: node --test tests/repeat-meal-model.test.mjs tests/repeat-meal-paste.test.mjs tests/repeat-goal-class-split.test.mjs tests/repeat-meal-photos.test.mjs tests/habit-view-model.test.mjs tests/repeat-meal-band.test.mjs tests/photo-taken-model.test.mjs
 
       - name: Check quick act (UI-바로반영 #3885 — press shows the final screen at once, server write in the background, last intent wins, revert and notice on failure)
         run: node --test tests/quick-act.test.mjs
