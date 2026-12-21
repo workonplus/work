@@ -6,7 +6,7 @@
 import {PLANT_MARKS, PLANT_DEF, photoDayText} from './life-plants-model.mjs';
 import {attachPlantPhoto, attachPlantVideo, saveDayEntries} from './life-plants-data.js';
 import {addNoteTimeline, editNoteTimeline, timelinePieces} from './note-timeline-data.js';
-import {entryBody, notePhotoFiles, noteVideoFiles, photoDays, MARKS_MAX} from './note-timeline-model.mjs';
+import {entryBody, notePhotoFiles, noteVideoFiles, livePhotoFiles, photoDays, MARKS_MAX} from './note-timeline-model.mjs';
 import {piecesOf, pieceBlocks, movePiece, splitPieces, cleanPieces, isMedia} from './note-timeline-pieces.mjs';
 import {isVideoFile, videoPicture, videoTime, VIDEO_MAX_BYTES, VIDEO_TOO_BIG} from './note-video.js';
 import {photoTaken} from './photo-taken-model.mjs';
@@ -24,9 +24,9 @@ const NAME = {text: '글', photo: '사진', video: '영상'};
 const drafts = new Map(); // '식물 id:기록 id | new' → 닫힌 판의 쓰던 내용(F)
 export const clearPlantDrafts = () => drafts.clear();
 
-// ctx: {id, row(고칠 기록 | null), trigger, rt, today(), noteOf(id), inLine(id, job), merge(id, 노트 줄), setLog(id, fn), loadLog(id), isCurrent(), host}
+// ctx: {id, row(고칠 기록 | null), trigger, rt, today(), noteOf(id), inLine(id, job), merge(id, 노트 줄), setLog(id, fn), loadLog(id), logs()(살아 있는 기록들), isCurrent(), host}
 export function openPlantRecord(ctx) {
-  const {id, row = null, trigger = null, rt, today, noteOf, inLine, merge, setLog, loadLog, isCurrent, host} = ctx;
+  const {id, row = null, trigger = null, rt, today, noteOf, inLine, merge, setLog, loadLog, logs = () => undefined, isCurrent, host} = ctx;
   const note = noteOf(id); if (!note) return;
   const key = `${id}:${row?.id || 'new'}`, kept = drafts.get(key), draft = kept && (!row || kept.version === row.version) ? kept : null; drafts.delete(key);
   let seq = draft?.seq || 0; const keyed = p => ({...p, k: `p${++seq}`});
@@ -67,7 +67,7 @@ export function openPlantRecord(ctx) {
     if (focus) box.querySelector(focus)?.focus({preventScroll: true});
   }
   function paintPicks() {
-    const files = notePhotoFiles(now()), on = new Set(F.list.map(x => x.id)), shown = q('[data-lr-picks]');
+    const files = livePhotoFiles(now(), logs(), F.list.filter(x => x.t === 'photo').map(x => x.id)), on = new Set(F.list.map(x => x.id)), shown = q('[data-lr-picks]');
     q('[data-lr-had]').hidden = !files.length; q('[data-lr-had] summary').textContent = `이 식물 사진 ${files.length}장에서 선택`;
     const have = new Map([...shown.children].map(b => [b.dataset.lrPick, b]));
     shown.replaceChildren(...files.map(file => {

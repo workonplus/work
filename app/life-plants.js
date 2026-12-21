@@ -10,7 +10,7 @@ import {readPlants, createPlant, readLogSummary, moveFirst, ensureSeen, ensurePa
 import {openPlantRecord, clearPlantDrafts} from './life-plants-record.js';
 import {readNoteFolders} from './note-folders-data.js';
 import {listNoteTimeline, editNoteTimeline, trashNoteTimeline, restoreNoteTimeline} from './note-timeline-data.js';
-import {groupByDay, dayHead, entryBody, entryLine, markOf, mergeInput, notePhotoFiles, noteVideoFiles, photoDays, seoulDay} from './note-timeline-model.mjs';
+import {groupByDay, dayHead, entryBody, entryLine, markOf, mergeInput, notePhotoFiles, livePhotoFiles, noteVideoFiles, photoDays, seoulDay} from './note-timeline-model.mjs';
 import {piecesOf, pieceBlocks, gridCols} from './note-timeline-pieces.mjs';
 import {videoElement} from './note-video.js';
 import {photoTaken} from './photo-taken-model.mjs';
@@ -439,10 +439,10 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   }
   // 사진이 두 장 이상이면 [대표 사진] 판에서 고르거나 새 사진을 넣고, 한 장 이하면 바로 파일을 고른다. only = 그 기록의 사진만.
   function askCover(id, trigger = null, only = null) {
-    const note = noteOf(id), files = new Map(notePhotoFiles(note).map(f => [f.drive_file_id, f])); if (!note) return;
+    const note = noteOf(id); if (!note) return;
+    const live = livePhotoFiles(note, S.logs.get(id)), files = new Map(live.map(f => [f.drive_file_id, f]));
     if (files.size < 2) { askPhoto(id); return; }
-    const inLog = groupByDay(S.logs.get(id) || []).flatMap(g => g.rows).flatMap(r => r.photo_files || []);
-    const order = (only || [...new Set([...inLog, ...files.keys()])]).filter(fid => files.has(fid)), now = firstPhoto(note)?.drive_file_id;
+    const order = (only || [...files.keys()]).filter(fid => files.has(fid)), now = firstPhoto(note)?.drive_file_id;
     const html = `<div class="bottom-sheet-head lw-form-head"><b>대표 사진</b><button type="button" class="icon-btn" data-lc-close aria-label="닫기">✕</button><button type="button" class="row-act" data-lc-new>＋ 새 사진</button></div><div class="lp-picks" role="group" aria-label="대표 사진 선택" data-lc-picks></div>`;
     const sheet = openBottomSheet({id: 'lifeCoverSheet', className: 'lw-sheet', label: '대표 사진', html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => {
       if (b.matches('[data-lc-close]')) void sheet.close();
@@ -588,7 +588,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   // ---------- [＋ 기록]·수정 판(life-plants-record.js) ----------
   function openRecord(row = null, trigger = null) {
     if (!S.open || S.tl === 'missing') return;
-    const scope = S.scope; openPlantRecord({id: S.open, row, trigger, rt, today, noteOf, inLine, merge, setLog, loadLog, isCurrent: () => S.scope === scope && scope === ownerScope(rt), host: document.querySelector('#appView') || document.body});
+    const scope = S.scope, id = S.open; openPlantRecord({id, row, trigger, rt, today, noteOf, inLine, merge, setLog, loadLog, logs: () => S.logs.get(id), isCurrent: () => S.scope === scope && scope === ownerScope(rt), host: document.querySelector('#appView') || document.body});
   }
 
   // ---------- 누르기 ----------
