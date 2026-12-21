@@ -44,6 +44,7 @@ const ALLOWED=new Set([
  'tests/app-e2e/forget-btn-slim.spec.mjs','tests/app-e2e/helpers/row-menu-screens.mjs',
  'tests/app-e2e/forget-color-groups.spec.mjs', // V90-HM5(#3783): 가짜 서버 응답 흉내(시험 파일)
  'tests/app-e2e/date-prefill.spec.mjs', // 요청 #4814(글 속 날짜로 창 열기): 가짜 서버 응답 흉내(시험 파일)
+ 'tests/app-e2e/forget-send-clears.spec.mjs', // 요청 4917 뒤(#4919): 가짜 서버 응답 흉내(시험 파일)
  // S62-12 NEWS-모두에게열기 ① DB: 뉴스방 함수 둘(DEFINER)이 가족 방을 거절하려고 방 표(source_ref 앞머리)가 있는지만 본다(내용 칸은 읽지 않음). DB 시험 하나.
  'supabase/migrations/20261115100000_news_for_all.sql','tests/auth-handoff/news-for-all-db.test.mjs',
  // FORGET-참고함: 가족 줄 상태 검사식에 noted(참고함) 한 값만 더하는 DB 변경과 그 짝 파일(행 개수·카탈로그만 읽음, 내용 칸은 읽지 않음).
