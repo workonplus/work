@@ -89,8 +89,11 @@ export const WEB2_REFERRER_POLICY = 'strict-origin-when-cross-origin';
 
 // 이 정책을 붙이는 Web2 화면: 첫 화면과 로그인 화면만. 공유 페이지(/work/share/)는 자기 meta CSP가 있고, 다른 app/*.html은 범위 밖.
 const CSP_PAGES = new Set(['/work/app/', '/work/app/index.html', '/work/app/login/', '/work/app/login/index.html']);
+// OPS-기능갈래미리보기: 기능 갈래 미리보기(/work/app/preview/<이름>/, scripts/build-previews.mjs)의 첫 화면·로그인 화면도 운영과 같은 정책을 받는다
+// (같은 주소에서 미리보기만 보호가 얇아지지 않게).
+export const PREVIEW_CSP_PAGE = /^\/work\/app\/preview\/[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?\/(?:index\.html|login\/(?:index\.html)?)?$/;
 export function web2CspPage(pathname) {
-  return CSP_PAGES.has(pathname);
+  return CSP_PAGES.has(pathname) || PREVIEW_CSP_PAGE.test(pathname);
 }
 
 // SEC-보안헤더: Web2(/work/app/**) 모든 응답에 붙이는 막는 헤더. 위 보고 전용 CSP와 별개로 지금 바로 적용한다.

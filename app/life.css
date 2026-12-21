@@ -12,6 +12,8 @@
 .lw-field[hidden]{ display:none; }
 .lw-chips{ flex:1 1 0; display:flex; flex-wrap:nowrap; min-width:0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
 .lw-chips::-webkit-scrollbar{ display:none; }
+/* 식물 기록 시트의 표시 줄(요청 4901): 아홉 개라 가로로 밀어야 보이면 뒤쪽(키·문제)이 숨으므로 줄을 바꿔 모두 보인다. */
+.lw-chips.lp-wrap{ flex-wrap:wrap; overflow:visible; gap:var(--ds-chip-row-gap); }
 #appView .lw button.lw-add,#appView .lw .lw-acts button.row-act,#appView .lw-pick button.row-act{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 .lw-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--ds-gap-bar); padding:var(--ds-gap-bar); }
 @media (min-width:600px){ .lw-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); } }

@@ -67,7 +67,7 @@ jobs:
         run: npm ci --prefix scripts --ignore-scripts --no-audit --no-fund
       - name: Test build scripts
         if: steps.scope.outputs.needed == 'true'
-        run: node --test scripts/build-pages.test.mjs scripts/build-pages-repo.test.mjs scripts/compare-pages.test.mjs scripts/brand-face.test.mjs scripts/check-girok-words.test.mjs scripts/production-face.test.mjs
+        run: node --test scripts/build-pages.test.mjs scripts/build-pages-repo.test.mjs scripts/compare-pages.test.mjs scripts/brand-face.test.mjs scripts/check-girok-words.test.mjs scripts/production-face.test.mjs scripts/build-previews.test.mjs
       - name: Build Jekyll output
         if: steps.scope.outputs.needed == 'true'
         run: node scripts/build-pages.mjs _site "$RUNNER_TEMP/pages-out"
