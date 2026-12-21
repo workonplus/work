@@ -76,3 +76,13 @@ test('다시 선택(shuffle): 0은 기존과 같고, 다르면 세 벌이 바뀌
   for (let k = 1; k <= 20; k++) { const prev = new Set(base.flatMap(ids)), a = used(pick({shuffle: k}), prev), b = used(pick({shuffle: k, avoid: [...prev]}), prev); if (b < a) less++; if (b > a) more++; }
   assert.ok(less > more, `avoid 효과 ${less} vs ${more}`);
 });
+
+test('다시 선택: 추운 날 shuffle 1~200 모두 반팔·반바지 없음, 더운 날 니트 없음, 맞는 옷이 없는 종류는 감점 방식으로 남음', () => {
+  const cold = [U(15), U(16), U(17), U(23)], knits = [U(11), U(12)];
+  for (let k = 1; k <= 200; k++) {
+    for (const l of pick({shuffle: k, weather: {tmin: -2, tmax: 6}})) assert.ok(!cold.some(x => ids(l).includes(x)), `추움 ${k}`);
+    for (const l of pick({shuffle: k, weather: {tmin: 12, tmax: 16}})) assert.ok(!cold.some(x => ids(l).includes(x)), `쌀쌀 ${k}`);
+    for (const l of pick({today: '2026-07-10', shuffle: k, weather: {tmin: 25, tmax: 33}})) assert.ok(!knits.some(x => ids(l).includes(x)), `더움 ${k}`);
+  }
+  const onlyShorts = CLOSET.filter(x => x.shape !== 'bottom' || x.id === U(23)); assert.ok(pick({clothes: onlyShorts, shuffle: 5, weather: {tmin: -2, tmax: 6}}).length >= 1);
+});

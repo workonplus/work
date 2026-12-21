@@ -32,6 +32,17 @@ export function planFor({today, weather = null}) {
   return {temp, season, seasons: ok ? seasons : [season], outer: swing && at === 3 ? 'need' : outer, inner, thick, rain, snow, wind: ok && weather.wind >= 7, swing, fromWeather: ok};
 }
 
+// 그날 맞지 않는 옷(계절 칸이 안 맞음·17도 아래 반팔·반바지·시원한 재질·23도 이상 니트·망가짐) — 판정은 이 한 곳. 점수의 큰 감점과 [다시 선택]의 후보 거르기가 같이 쓴다.
+function unfit(c, plan) {
+  const text = `${c.name} ${c.text || ''}`, has = re => re.test(text);
+  return !!(c.broken || (c.seasons?.length && !c.seasons.some(s => plan.seasons.includes(s))) || (plan.temp < 17 && (has(W.half) || W.shorts.test(c.name) || has(W.cool))) || (plan.temp >= 23 && W.knit.test(c.name)));
+}
+// [다시 선택]이면 맞지 않는 옷은 후보에서 뺀다(그 종류에 맞는 옷이 하나도 없으면 그대로 두고 감점으로만). 흔들림은 맞는 옷 사이 순서만 바꾼다.
+function candidates(clothes, plan) {
+  const kind = c => /^(knit|shirt|tee)$/.test(c.shape) ? 'top' : c.shape, fits = new Set(); // 니트·셔츠·티셔츠는 같은 윗옷 종류
+  for (const c of clothes) if (!unfit(c, plan)) fits.add(kind(c));
+  return clothes.filter(c => !unfit(c, plan) || !fits.has(kind(c)));
+}
 // 옷 한 벌이 그날에 맞는 정도. cloth = {id, name, shape(자리 종류: outer·knit·shirt·tee·bottom·shoes·hat·acc), seasons, color, thick, text, broken, favorite, worn}
 // 윗옷은 종류 자리(요청 4873번)로 고른다: 맨 위 윗옷(top) 하나 + 니트 줄 옷이면 그 안에 셔츠·티셔츠 하나(inner).
 function fit(c, plan, today, shuffle = 0) {
@@ -62,7 +73,9 @@ export function rowsOf({outer, top, inner, bottom, shoes}) {
  */
 // shuffle = [다시 고르기]를 누를 때 화면이 정한 정수(0이면 그날 기본 세 벌), avoid = 바로 앞 세 벌에 쓴 옷 id(되도록 다른 조합).
 export function pickLooks({clothes, saved = [], today, weather = null, count = LOOKS, shuffle = 0, avoid = []}) {
-  const plan = planFor({today, weather}), prior = new Set(avoid), score = new Map(clothes.map(c => [c.id, fit(c, plan, today, shuffle)])), byId = new Map(clothes.map(c => [c.id, c]));
+  const plan = planFor({today, weather}), prior = new Set(avoid);
+  if (shuffle) clothes = candidates(clothes, plan);
+  const score = new Map(clothes.map(c => [c.id, fit(c, plan, today, shuffle)])), byId = new Map(clothes.map(c => [c.id, c]));
   const best = (list, n) => [...list].sort((a, b) => score.get(b.id) - score.get(a.id) || (a.id < b.id ? -1 : 1)).slice(0, n), of = shape => clothes.filter(c => c.shape === shape);
   const tops = [...of('knit'), ...of('shirt'), ...of('tee')], worn = c => c.shape === 'knit', mains = best(tops.filter(c => !W.under.test(c.name)), 8), inners = best(tops.filter(c => !worn(c)), 4);
   const outers = best(of('outer'), 6), bottoms = best(of('bottom'), 6), shoes = best(of('shoes'), 4);
