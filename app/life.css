@@ -157,6 +157,9 @@
 .lo-meta{ overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); line-height:1.3; white-space:nowrap; text-overflow:ellipsis; }
 /* 오늘 코디 세 벌: 폰은 옆으로 넘기고(다음 벌이 조금 보임), 넓으면 셋이 나란히. */
 .lo-home{ max-width:60em; padding:0 var(--ds-gap-bar); }
+.lo-dayrow{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); }
+.lo-dayrow > .lo-day{ flex:1 1 auto; min-width:0; overflow:hidden; }
+#appView .lo-home .lo-dayrow > .lo-shuffle{ flex:none; margin-left:auto; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 .lo-day{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-height:var(--ds-chip-row-height); margin:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); white-space:nowrap; }
 #appView .lo-home .lo-day button.row-act{ flex:none; min-width:0; color:var(--kptu-ink); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); }
 .lo-day > button:first-child{ margin-left:-4px; }

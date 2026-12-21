@@ -6,6 +6,7 @@ import {putItems, putChunks, putHandAll, putMerge, putStrip, putDoneText, putRea
 import {trackUpload, mountUploadRows, announceDock} from './upload-progress.js'; // UI-올리기진행표시 ②: 기기 → 클라우드 올리기의 막대·%
 import {requestLibraryDocument} from './basket-library-send.js';
 import {slotBox, slotImg, slotFailed} from './img-slot.js';
+import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 폭 규칙 한 곳
 import {lookLayout, lookOf, lookValue, stepLook, lookCols, thumbWanted, FILES_LOOK_KEY} from './files-look-model.mjs';
 import {SOURCES, SOURCE_NAME, SHELVES, SHELF_NAME, SYNC_EVERY_MS, SHELF_LIMIT, FIND_LIMIT, FIND_WAIT_MS,
   TEXT_PREVIEW_BYTES, PDF_FIRST_PAGES, SORTS, SORT_KEYS, SORT_NAME, SORT_DESC_FIRST, kindOf, kindLabel, kindIcon, kindSvg, previewKind, sizeText, folderCountText, isLockedItem, dayText, fullTime,
@@ -1815,7 +1816,7 @@ function mountThumbs(list) {
   const boxes = list.querySelectorAll('[data-fx-thumb]');
   if (!boxes.length) return;
   const io = typeof IntersectionObserver === 'function'
-    ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); wantThumb(e.target); } }, {rootMargin: '240px'}) : null;
+    ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); wantThumb(e.target); } }, nearOptions('240px')) : null;
   list._fxIo = io;
   for (const box of boxes) {
     slotBox(box);

@@ -12,6 +12,7 @@ import {placeOf} from './time-photos-model.mjs'; // S48-58: 찍은 곳(lat·lon)
 import {createThumbLoader, retryDelay, ThumbError, VISIBLE, NEAR, IDLE, GATHER_MS} from './od-thumb-loader.js';
 import {holdPhotoBlob, holdPhotoMaker, forgetPhotoBlob, localImageBlob, readyPhotoBlob} from './photo-share.js';
 import {slotBox, slotLoading, slotShown, slotFailed, slotPreview, slotTiming} from './img-slot.js';
+import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 폭 규칙 한 곳
 import {within, isLoadTimeout} from './load-deadline.js';
 
 export const OD_FN = '/functions/v1/onedrive-photos';
@@ -746,13 +747,15 @@ function warmHttp(url) {
 }
 
 // 화면에 보이는지(VISIBLE)와 곧 보일지(NEAR: 아래로 한 화면, 위로 조금)를 두 관찰자로 본다. 칸마다의 처리기는 WeakMap(떼어 낸 칸은 저절로 놓인다).
+// NEAR 여유 폭은 photo-queue.mjs nearOptions 규칙(어디서 스크롤되든 같은 폭 한 번, 따로 스크롤되는 상자 안에서도).
+const NEAR_OD_MARGIN = '200px 0px 100% 0px';
 const watchers = new WeakMap();
 let views = null;
 function observers() {
   if (typeof IntersectionObserver !== 'function') return null;
   if (!views) {
     const route = kind => entries => { for (const e of entries) watchers.get(e.target)?.[kind](e.isIntersecting); };
-    views = {view: new IntersectionObserver(route('view')), near: new IntersectionObserver(route('near'), {rootMargin: '200px 0px 100% 0px'})};
+    views = {view: new IntersectionObserver(route('view')), near: new IntersectionObserver(route('near'), nearOptions(NEAR_OD_MARGIN))};
   }
   return views;
 }

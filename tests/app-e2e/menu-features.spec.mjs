@@ -30,7 +30,8 @@ for(const width of [1280,760,412]){
     const p=await placed(page);
     // MENU-폰막대(요청 4123번): 폰 하단바는 어느 폭이든 숨긴 메뉴 뺀 모든 메뉴, [메뉴] 창에는 메뉴 줄이 없다.
     expect(p.sheet).toEqual([]); // NAV-잊지말기메뉴뺌: 잊지 말기 칸 없음(홈 줄로만). // NAV-파일안브리핑: 브리핑 룸은 [파일] 안. // S71-61: HWP 편집은 메뉴가 아님(노트 안).
-    expect(p.bar).toEqual(['home','note','calendar','life','files','team']); // LIFE-L1
+    expect(p.bar).toEqual(['home','note','calendar','files','team']); // OPS-생활주간운영자만(요청 4882번): [생활]은 운영자 기능 키 life가 있는 계정만
+    expect(p.pc).not.toContain('life');
     // MENU125: 읽기 줄은 [노트] 칸 아래다(저장한 글은 모두에게). 그 안 운영자 줄(읽을 거리·아스날)만 빠지고, 칸 자체는 노트 화면을 연다.
     await expect(page.locator('#appView [data-menu-id="read"],#appView [data-menu-id="photos"]')).toHaveCount(0);
     await expect(page.locator('#appNav [data-menu-id="note"]')).toHaveAttribute('data-basket-kind-nav','note');
@@ -44,6 +45,7 @@ for(const width of [1280,760,412]){
     expect(rows.filter(v=>OP.includes(v)||v==='ledger')).toEqual([]);
     await expect(modal).not.toContainText('통화');
     await expect(modal).not.toContainText('원장');
+    await expect(modal).not.toContainText('생활'); // OPS-생활주간운영자만: 메뉴 편집에도 없다
     await page.screenshot({path:`docs/design/screens/s61-41/menu-new-${width}.png`});
     expect(errors).toEqual([]);
   });

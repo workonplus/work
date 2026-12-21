@@ -63,7 +63,7 @@ test('web CORS echoes only the six owned origins (ORGMOVE2: Pages is workonplus.
 const FN = new URL('../../supabase/functions/', import.meta.url);
 const WRAPPED = ['account-delete', 'ai-assist', 'arsenal-photo', 'record-backup', 'basket-files', 'cloud-files', 'collector-feed', 'csp-report', 'document-actions', 'document-ai-index', 'drive-summary', 'event-media', 'gdrive-photos',
   'google-calendar', 'google-tasks', 'library-files', 'meeting-ai-draft', 'meeting-ai-ingest', 'meeting-files', 'meeting-transcribe', 'mcp-read', 'news-feed',
-  'note-import', 'onedrive-photos', 'outside-feed', 'page-ai-draft', 'phone-push', 'photo-looks-drive', 'release-notes-sync', 'share-page-media', 'tg-send', 'wardrobe-sheet', 'weather-feed', 'workspace-drive'];
+  'note-import', 'onedrive-photos', 'outside-feed', 'page-ai-draft', 'phone-push', 'photo-looks-drive', 'plant-info', 'release-notes-sync', 'share-page-media', 'tg-send', 'wardrobe-sheet', 'weather-feed', 'workspace-drive'];
 // 자기 출처 목록을 따로 가진 공개·로그인 전달 함수, 그리고 410만 돌려주는 퇴역 함수.
 const OWN_ORIGINS = ['auth-handoff', 'public-policy-drive', 'share-page-read', 'push-notifications'];
 
