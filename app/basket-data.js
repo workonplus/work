@@ -561,6 +561,16 @@ export async function saveWardrobeNote(id, build, rt = window.KPTURuntime) {
   }
   throw Object.assign(new Error('옷이 그사이 바뀌었어요. 다시 읽어 주세요.'), {code:'note_changed'});
 }
+// 식물 정보 카드(요청 4910번, 설계 docs/design/plant-info.md): 식물 노트의 정보는 기존 metadata jsonb 한 열쇠(metadata.plant, 새 칸·DB 변경 없음).
+// change(지금 plant 또는 null) → 새 plant 객체(null이면 쓰지 않음). 고치기가 아니라 updated_at은 그대로, 다른 metadata 칸도 그대로(읽고-지키며-쓰기).
+export function setNotePlant(note, change, rt = window.KPTURuntime) {
+  return patchNoteMetadata(note, metadata => {
+    const next = change(plainObject(metadata.plant) ? metadata.plant : null);
+    if (!plainObject(next)) return null;
+    metadata.plant = next;
+    return metadata;
+  }, rt);
+}
 // NOTE-링크원문: 링크 노트 위 '원문을 가져올까요?'에서 [괜찮아요] — 그 노트에서는 다시 묻지 않는다(metadata.link_import='no', 새 칸·DB 변경 없음,
 // 고치기가 아니라 updated_at은 그대로).
 export function setNoteLinkAskOff(note, rt = window.KPTURuntime) {

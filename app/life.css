@@ -394,3 +394,22 @@
   .lw-list{ overflow-y:auto; overscroll-behavior:contain; }
   .lw-detail{ position:static; max-height:none; overflow-y:auto; overscroll-behavior:contain; }
 }
+
+/* 식물 정보 카드(life-plant-info.js, 요청 4910번, 확정 시안 docs/design/approved/plant-info.html): 이름 아래 작은 카드 6줄 + 자세히 + 이야기(2줄 접힘) + 맨 아래 한 줄. 토큰만. */
+.lp-info-card{ margin:var(--ds-gap-bar) 0; padding:var(--ds-gap-bar) var(--ds-row-pad-x); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); background:var(--kptu-surface); }
+.lp-info-row{ display:grid; grid-template-columns:var(--ds-habit-num-w) minmax(0,1fr); gap:var(--ds-button-gap); align-items:start; padding:var(--ds-chip-mark-gap) 0; font-size:var(--ds-text-row); line-height:1.45; }
+.lp-info-k{ color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.6; }
+#appView .lw button.lp-info-v,#appView .lw button.lp-info-story-text{ display:block; width:100%; min-height:0; margin:0; padding:0; border:0; background:none; color:var(--kptu-ink); font:inherit; font-size:var(--ds-text-row); text-align:left; overflow-wrap:anywhere; cursor:text; }
+.lp-info-none{ color:var(--kptu-faint); }
+.lp-info-links a{ color:var(--kptu-primary-text); }
+.lp-info-edit{ display:flex; flex-wrap:wrap; gap:var(--ds-chip-row-gap); min-width:0; }
+#appView .lw .lp-info-edit :is(input,select,textarea){ flex:1 1 8em; min-width:0; min-height:var(--ds-field-height); margin:0; padding:0 var(--ds-chip-mark-gap); border:0; border-radius:0; background:transparent; box-shadow:inset 0 -1.5px 0 var(--kptu-primary); color:var(--kptu-ink); font:inherit; font-size:var(--ds-text-row); }
+#appView .lw .lp-info-edit :is(input[data-pi-f="tmin"],input[data-pi-f="tmax"]){ flex:0 1 5em; }
+#appView .lw .lp-info-edit textarea{ flex-basis:100%; resize:vertical; }
+.lp-info-story{ margin-top:var(--ds-gap-bar); }
+#appView .lw button.lp-info-story-text{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; line-height:1.6; }
+#appView .lw .lp-info-story.is-open button.lp-info-story-text{ -webkit-line-clamp:5; }
+#appView .lw button.lp-info-more{ min-height:0; margin:0; padding:0; border:0; background:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.lp-info-foot{ display:flex; align-items:center; justify-content:space-between; gap:var(--ds-button-gap); margin-top:var(--ds-chip-row-gap); padding-top:var(--ds-chip-row-gap); border-top:var(--ds-line-width) solid var(--ds-line); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.lp-info-ai{ padding:0 var(--ds-chip-row-gap); border-radius:var(--ds-chip-radius); background:var(--ds-goal-over-bg); color:var(--ds-goal-over-ink); }
+#appView .lw .lp-info-foot button.row-act{ flex:none; min-height:0; padding:var(--ds-chip-mark-gap) var(--ds-chip-row-pad-x); font-size:var(--ds-text-meta); }

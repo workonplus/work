@@ -39,6 +39,7 @@ import {iconSvg} from './tree-icons.js';
 import {notify} from './small-notice.js';
 import * as lock from './feature-lock.js';
 import {createPlantAsks} from './life-plant-asks.js';
+import {createPlantInfo} from './life-plant-info.js';
 
 const VIEW = 'plants', EMPTY = '아직 식물이 없어요', EMPTY_HINT = '위 [＋ 새 식물]로 사진부터 넣어요';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -59,6 +60,8 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   const pick = createSelectMode({layer: 'plants-select', onBack: () => drawList()});
   const today = () => seoulDay();
   const asks = createPlantAsks({rt, noteOf: id => noteOf(id)}); // 상세 맨 아래 '이 식물 같은 사진 n장'(요청 4187, 물음이 있을 때만)
+  // 이름 아래 식물 정보 카드(요청 4910번, life-plant-info.js). 저장은 노트 metadata.plant — 받은 값만 이 화면 목록에 맞춘다.
+  const info = createPlantInfo({rt, noteOf: id => noteOf(id), put: (id, metadata) => { S.notes = S.notes.map(n => n.id === id ? {...n, metadata} : n); if (here() && S.open === id) info.sync(detail, noteOf(id)); }});
 
   // ---------- 읽기 ----------
   const root = () => plantFolder(S.folders);
@@ -93,6 +96,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     }
     if (S.open && !noteOf(S.open)) shut();
     draw();
+    if (S.phase === 'ready') { const props = propsOf(); info.queue(S.notes.filter(n => !hidden(n) && !isPast(n, props))); } // 빈 식물 정보를 하루 상한 안에서 차례로
   }
   // 열 곳(찾기에서 온 한 그루·마지막에 보던 한 그루)은 화면이 보인 뒤에만 연다(보이기 전에 뒤로가기 층을 쌓지 않음).
   function resolveOpen() {
@@ -206,6 +210,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     return `<div class="lw-top"><button type="button" class="icon-btn" data-lw-back aria-label="목록으로">‹</button><span class="lw-top-name"></span><button type="button" class="icon-btn" data-lw-more="${esc(note.id)}" data-ctx="area" aria-label="이 식물 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button></div>`
       + '<div data-lw-hero></div>'
       + `<input type="text" class="lw-title" data-lw-title value="${esc(noteLineTitle(note))}" maxlength="200" aria-label="이름" autocomplete="off">`
+      + '<div class="lp-info" data-lp-info></div>'
       + `<p class="lw-facts" data-lw-facts></p>${past ? '<p class="lp-memo" data-lp-past-memo hidden></p>' : ''}`
       + `<div class="lw-acts">${past ? `<button type="button" class="row-act" data-lp-back>${iconSvg('undo')}다시 기르기</button>` : ''}${S.tl === 'missing' ? '' : `${seen || past ? '' : `<button type="button" class="row-act" data-lp-water-open>${ico('drop')}물 줬음</button>`}<button type="button" class="row-act" data-lp-rec-new>${ico('note')}＋ 기록</button>`}</div>`
       + (state && chips.length ? fieldRow('상태', `<span class="lw-seasons" role="group" aria-label="상태">${chips.map(o => `<button type="button" class="ds-chip" data-lp-state="${esc(o.id)}" aria-pressed="false">${esc(o.name)}</button>`).join('')}</span>`) : '')
@@ -239,6 +244,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     for (const b of detail.querySelectorAll('[data-lp-state]')) b.setAttribute('aria-pressed', String(!!state && note.props?.[state.id] === b.dataset.lpState));
     const put = (input, value) => { if (input && input !== document.activeElement && input.value !== value) input.value = value; };
     put(detail.querySelector('[data-lw-title]'), noteLineTitle(note));
+    info.sync(detail, note);
     for (const input of detail.querySelectorAll('[data-lw-prop]')) put(input, String(note.props?.[input.dataset.lwProp] ?? ''));
     drawLog(note.id);
     if (S.tl === 'missing' || S.logs.has(note.id)) asks.sync(detail, note); // 기록을 그린 뒤에(줄이 밀리지 않게)
@@ -612,6 +618,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
         if (scope !== ownerScope(rt)) return;
         const file = F.file, id = got.note.id;
         S.folders = got.folders; S.notes = [got.note, ...S.notes]; S.fresh = [id, ...S.fresh]; S.phase = 'ready'; S.place = null;
+        info.fresh(id); // 새 식물 정보를 이름으로 한 번 채운다
         await sheet.close({focus: false});
         if (file) setPhoto(id, file); else draw();
         cardEl(id)?.querySelector('[data-lw-open]')?.focus({preventScroll: true});
