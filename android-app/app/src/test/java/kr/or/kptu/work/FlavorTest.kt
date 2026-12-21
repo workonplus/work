@@ -47,6 +47,8 @@ class FlavorTest {
         // S70-45: 플레이 판은 앞쪽 서비스·폰 사진 전체 보기를 쓰지 않는다. github 판은 그대로.
         assertEquals(!play, BuildConfig.FG_SERVICES)
         assertEquals(!play, BuildConfig.PHONE_GALLERY)
+        // HLTH-걷기: Health Connect 읽기도 github 판만.
+        assertEquals(!play, BuildConfig.HEALTH)
         if (play) assertEquals("photos:state:{\"access\":\"none\",\"off\":true}", PhoneMediaRules.OFF_MESSAGE)
     }
 
@@ -69,11 +71,25 @@ class FlavorTest {
                 "android.permission.READ_EXTERNAL_STORAGE",
                 "android.permission.ACCESS_MEDIA_LOCATION",
                 "android.permission.MANAGE_MEDIA",
+                // HLTH-걷기(요청 4321번): Health Connect 읽기 셋은 github 판만.
+                "android.permission.health.READ_STEPS",
+                "android.permission.health.READ_DISTANCE",
+                "android.permission.health.READ_EXERCISE",
             ),
             removed,
         )
         // 앱 구성 요소(화면·서비스·받는 곳)는 판마다 지우지 않는다. 뒤에서 올리기 서비스의 앞쪽 서비스 종류 속성만 지운다.
-        assertFalse(text.contains("<activity") || text.contains("<receiver") || text.contains("<provider"))
+        // HLTH-걷기만 예외: 권한 설명 화면 두 입구(화면·별칭)와 앱 보기 목록 두 패키지를 판에서 지운다(그 밖 구성 요소는 그대로).
+        val removedParts = Regex("""<(activity|activity-alias|package) android:name="([^"]+)" tools:node="remove" />""").findAll(text).map { it.groupValues[1] + ":" + it.groupValues[2] }.toSet()
+        assertEquals(
+            setOf(
+                "activity:.HealthRationaleActivity", "activity-alias:ViewPermissionUsageActivity",
+                "package:com.google.android.apps.healthdata", "package:com.sec.android.app.shealth",
+            ),
+            removedParts,
+        )
+        val rest = Regex("""<(activity|activity-alias) android:name="[^"]+" tools:node="remove" />""").replace(text, "")
+        assertFalse(rest.contains("<activity") || text.contains("<receiver") || text.contains("<provider"))
         assertFalse(Regex("""<service[^>]*tools:node=""").containsMatchIn(text))
         val stripped = Regex("""<service\s+android:name="([^"]+)"\s+tools:remove="android:foregroundServiceType" />""").findAll(text).map { it.groupValues[1] }.toSet()
         assertEquals(setOf("androidx.work.impl.foreground.SystemForegroundService"), stripped)

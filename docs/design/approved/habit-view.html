@@ -17,6 +17,7 @@
   --ds-kind-journal-soft:#e3f1e6;--ds-kind-journal-ink:#2a6537;--ds-kind-diary-soft:#eee8f8;--ds-kind-diary-ink:#5a3d8f;
   --ds-kind-task-soft:#e1f5ee;--ds-kind-task-ink:#0f6e56;--ds-kind-other-soft:#efede6;--ds-kind-other-ink:#55534a;
   /* 목표 대비 세 상태(시안 값 — 적용 때 theme-tokens.css에 --ds-goal-* 로 더함) */
+  --ds-project-green:#2f9254;--ds-project-red:#c8372b;
   --st-under-bg:#e6edf4;--st-under-ink:#3d5a78;--st-ok-bg:#e3f1e6;--st-ok-ink:#2a6537;--st-over-bg:#f6ead2;--st-over-ink:#7a5410;
 }
 [data-theme=dark]{
@@ -25,6 +26,7 @@
   --ds-kind-basket-soft:#3a2816;--ds-kind-basket-ink:#f3b77e;--ds-kind-note-soft:#1b2a3d;--ds-kind-note-ink:#9fc4f0;
   --ds-kind-journal-soft:#1c3022;--ds-kind-journal-ink:#9fd2a9;--ds-kind-diary-soft:#2b2440;--ds-kind-diary-ink:#c8b5ee;
   --ds-kind-task-soft:#16332b;--ds-kind-task-ink:#8ad6bd;--ds-kind-other-soft:#2d2c27;--ds-kind-other-ink:#cbc8bd;
+  --ds-project-green:#6cc28a;--ds-project-red:#ef867c;
   --st-under-bg:#1d2a37;--st-under-ink:#9dbbd8;--st-ok-bg:#1c3022;--st-ok-ink:#9fd2a9;--st-over-bg:#372c17;--st-over-ink:#e2b866;
 }
 *{box-sizing:border-box}
@@ -211,6 +213,19 @@ details.more[open]>summary{margin-bottom:4px}
 .cal .cd.today{outline:1px solid var(--kptu-ink);outline-offset:-1px}
 .cal .cd span{color:var(--kptu-faint)}
 .cal .cd b{font-weight:var(--ds-weight-medium);color:var(--hc-ink);font-size:10px}
+.mlg-x{--mb-down:var(--ds-project-green);--mb-up:var(--ds-project-red)}
+.mb-down1,.cal .cd.mb-down1{background:color-mix(in srgb,var(--ds-project-green) 16%,var(--kptu-surface))}
+.mb-down2,.cal .cd.mb-down2{background:color-mix(in srgb,var(--ds-project-green) 31%,var(--kptu-surface))}
+.mb-down3,.cal .cd.mb-down3{background:color-mix(in srgb,var(--ds-project-green) 46%,var(--kptu-surface))}
+.mb-up1,.cal .cd.mb-up1{background:color-mix(in srgb,var(--ds-project-red) 16%,var(--kptu-surface))}
+.mb-up2,.cal .cd.mb-up2{background:color-mix(in srgb,var(--ds-project-red) 31%,var(--kptu-surface))}
+.mb-up3,.cal .cd.mb-up3{background:color-mix(in srgb,var(--ds-project-red) 46%,var(--kptu-surface))}
+.cal .cd.mb span,.cal .cd.mb b{color:var(--kptu-ink)}
+.mlg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:var(--ds-tab-text);color:var(--kptu-muted)}
+.mlg-c{display:inline-flex;align-items:center;gap:2px}
+.mlg-c i{display:inline-block;width:1.1em;height:1.1em;border-radius:2px}
+.mlg-c i.mb-keep{background:none;border:1px solid var(--kptu-border)}
+.mlg-c i:last-of-type{margin-right:3px}
 .mock-tip{margin:8px 12px 0;font-size:var(--ds-tab-text);color:var(--kptu-faint)}
 /* 설정(수정) 화면 */
 .ed{padding:2px 12px 16px;display:flex;flex-direction:column}
@@ -499,6 +514,15 @@ function weekTable() {
   }
   return h + '</div><p class="mock-tip">줄을 누르면 그 습관 세부(가안 카드 그림 + 달력). 식사 칸 아래 작은 네모 셋 = 탄수·단백질·지방(초록 좋음·노랑 안 좋음·파랑 덜 먹음).</p>';
 }
+// 요청 4886: 식사 달력 구간(기준 ±10% 유지, 감량 10·20·30%, 증가 10·25·40%) — 앱 repeat-model.mjs mealBand와 같은 규칙.
+function mealBand(kcal, base) {
+  if (!(kcal > 0) || !(base > 0)) return null;
+  const pct = Math.round((kcal - base) / base * 1e8) / 1e6;
+  if (Math.abs(pct) <= 10) return {band: 'keep', level: 0};
+  const [band, steps, mag] = pct < 0 ? ['down', [10, 20, 30], -pct] : ['up', [10, 25, 40], pct];
+  return {band, level: steps.filter(t => mag >= t).length};
+}
+const mealLegend = '<div class="mlg" data-hv-meal-legend><span class="mlg-c"><i class="mb-down1"></i><i class="mb-down2"></i><i class="mb-down3"></i>감량</span><span class="mlg-c"><i class="mb-keep"></i>유지</span><span class="mlg-c"><i class="mb-up1"></i><i class="mb-up2"></i><i class="mb-up3"></i>증가</span></div>';
 function calHtml(h) {
   const first = S.month + '-01', last = add(S.month === '2026-12' ? '2027-01-01' : '2026-12-01', -1);
   let x = '<div class="cal">' + WD.map(w => `<span class="wd">${w}</span>`).join('');
@@ -506,9 +530,10 @@ function calHtml(h) {
     const val = ({meal: () => MEAL[d] && k1(MEAL[d][0]), drink: () => DRINK[d] && DL[DRINK[d]], distance: () => RUN[d] && RUN[d].km + 'km', sets: () => SETS[d] && '○', check: () => h.goal ? STEPS[d] != null && k1(STEPS[d]) : STRETCH.has(d) && '✓'}[h.shape] || (() => ''))();
     if (h.shape === 'drink' || h.shape === 'sets' || h.shape === 'read') { const tap = h.shape !== 'read' && d <= TODAY && d.slice(0,7) === S.month ? ` data-${h.shape === 'drink' ? 'dd' : 'sd'}="${d}"` : '', tag = tap ? 'button' : 'span';
       x += `<${tag}${tap ? ' type="button"' : ''}${tap} class="cd dc ${h.shape === 'drink' ? dlv(DRINK[d]) : (h.shape === 'read' ? STRETCH.has(d) : SETS[d]) ? 'on lv3' : ''}${d.slice(0,7)!==S.month?' out':''}${d>TODAY?' fut':''}${d===TODAY?' today':''}" style="height:auto;align-items:flex-start;justify-content:flex-start"><span style="color:inherit">${+d.slice(8)}</span></${tag}>`; continue; }
-    x += `<span class="cd${d.slice(0,7)!==S.month?' out':''}${d>TODAY?' fut':''}${val?' on':''}${d===TODAY?' today':''}"><span>${+d.slice(8)}</span>${val?`<b>${val}</b>`:''}</span>`;
+    const mb = h.shape === 'meal' && val ? mealBand(MEAL[d][0], MEAL_KEYS[0].g) : null;
+    x += `<span class="cd${d.slice(0,7)!==S.month?' out':''}${d>TODAY?' fut':''}${mb ? ' mb mb-' + mb.band + (mb.level || '') : val?' on':''}${d===TODAY?' today':''}"><span>${+d.slice(8)}</span>${val?`<b>${val}</b>`:''}</span>`;
   }
-  return x + '</div>';
+  return x + '</div>' + (h.shape === 'meal' ? mealLegend : '');
 }
 function render() {
   const f = document.getElementById('frame'), sh = document.getElementById('sheet');
@@ -534,6 +559,7 @@ function editHtml(h) {
   b += edRow('이름', `<input class="ed-in" data-f="name" value="${esc(e.name)}" maxlength="20" aria-label="이름">`);
   b += edRow('적는 것', `<span>${KIND[h.shape]}</span>`, '띠 색은 종류마다 저절로 정해져요');
   if (h.shape === 'meal') b += edRow('하루 목표', `<div class="ed-goals">${MEAL_KEYS.map((k,i) => `<label class="ed-g"><span>${k.n}</span><input class="ed-in num" inputmode="numeric" data-f="g${i}" value="${e['g'+i]}" aria-label="${k.n} 목표"><i>${k.u}${k.min ? ' 이상' : ''}</i></label>`).join('')}</div>`, '목표 ±10% 안이면 알맞음(초록). 단백질은 모자라면 노랑, 나머지는 넘치면 노랑 · 덜 먹으면 파랑');
+  if (h.shape === 'meal') b += edRow('유지 칼로리', `<input class="ed-in num" inputmode="numeric" data-f="maint" value="${e.maint}" aria-label="유지 칼로리"><i class="ed-u">kcal</i>`, '하루 이만큼 먹으면 몸무게가 그대로예요. 달력 색의 기준이고, 비우면 위 열량 목표가 기준이에요');
   if (h.shape === 'drink') {
     b += edRow('목표', '<span>정하지 않음</span>', '최근 7일을 그 전 7일과 견줘요');
     b += edRow('적는 법', `<span class="ed-lv">${[1,2,3].map(n => `<span class="dc on${n > 1 ? ' lv' + n : ''}">${DL[n]}</span>`).join('')}</span>`, '달력 칸을 누를 때마다 조금 → 적당히 → 많이 → 안 마심');
@@ -546,7 +572,7 @@ function editHtml(h) {
   return `<div class="sheet-grip"></div><div class="detail-head card" data-shape="${h.shape}" style="border-left:0"><button type="button" class="row-act" data-ed-cancel>‹ ${esc(h.name)}</button><b class="c-name">설정</b><span class="c-sp"></span></div>`
     + `<div class="ed card" data-shape="${h.shape}" style="border-left:0">${b}<div class="ed-foot"><button type="button" class="ed-del">휴지통으로</button><span class="c-sp"></span><button type="button" class="ed-btn" data-ed-cancel>취소</button><button type="button" class="ed-btn pri" data-ed-save>저장</button></div></div>`;
 }
-function openEdit(id) { const h = HABITS.find(x => x.id === id); S.ed = {name: h.name, per: h.per || 3, goal: h.goal || 10000, cad: h.cad || 'daily', c0: true, c1: true}; MEAL_KEYS.forEach((k,i) => { S.ed['g'+i] = k.g; }); S.edit = id; render(); }
+function openEdit(id) { const h = HABITS.find(x => x.id === id); S.ed = {name: h.name, per: h.per || 3, goal: h.goal || 10000, cad: h.cad || 'daily', c0: true, c1: true, maint: ''}; MEAL_KEYS.forEach((k,i) => { S.ed['g'+i] = k.g; }); S.edit = id; render(); }
 function edSync() { document.querySelectorAll('#sheet [data-f]').forEach(i => { S.ed[i.dataset.f] = i.type === 'checkbox' ? i.checked : i.value; }); }
 const posInt = v => { const n = Math.round(+String(v).replace(/[^0-9]/g, '')); return n > 0 ? n : null; };
 function saveEdit() {

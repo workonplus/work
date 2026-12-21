@@ -33,6 +33,10 @@ PLAY_REMOVED = [
     'android.permission.READ_EXTERNAL_STORAGE',
     'android.permission.ACCESS_MEDIA_LOCATION',
     'android.permission.MANAGE_MEDIA',
+    # HLTH-걷기(요청 4321번): Health Connect 읽기 셋은 github 판만.
+    'android.permission.health.READ_STEPS',
+    'android.permission.health.READ_DISTANCE',
+    'android.permission.health.READ_EXERCISE',
 ]
 
 # 어느 판에도 없어야 하는 권한(플레이 제한 권한·신고서 대상). 라이브러리가 끌어와도 여기서 잡힌다.
@@ -66,6 +70,25 @@ NEVER = [
     # 앱 안 녹음 삭제(2026-12-09 사용자 결정, 녹음은 앱 밖에서만). 라이브러리가 끌어와도 잡는다.
     'android.permission.RECORD_AUDIO',
     'android.permission.FOREGROUND_SERVICE_MICROPHONE',
+    # HLTH-걷기(설계 docs/design/health-steps.md 6절): 건강 자료는 읽기 셋만. 쓰기·뒤에서 읽기·옛 기록 읽기·다른 건강 자료는 어느 판에도 없다.
+    'android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND',
+    'android.permission.health.READ_HEALTH_DATA_HISTORY',
+    'android.permission.health.WRITE_STEPS',
+    'android.permission.health.WRITE_DISTANCE',
+    'android.permission.health.WRITE_EXERCISE',
+    'android.permission.health.READ_HEART_RATE',
+    'android.permission.health.READ_SLEEP',
+    'android.permission.health.READ_EXERCISE_ROUTES',
+]
+
+# HLTH-걷기(요청 4321번): 플레이 판에 없어야 하는 걷기 구성 요소(권한 설명 화면 두 입구·앱 보기 두 패키지). github 판에는 있어야 한다.
+HEALTH_PARTS = [
+    'HealthRationaleActivity',
+    'ViewPermissionUsageActivity',
+    'androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE',
+    'android.intent.category.HEALTH_PERMISSIONS',
+    'com.google.android.apps.healthdata',
+    'com.sec.android.app.shealth',
 ]
 
 # 있으면 플레이 콘솔 '광고 ID' 질문의 답이 달라진다. 실패로 보지 않고 알려만 준다.
@@ -92,11 +115,12 @@ def read(aapt2, apk):
     authorities = set(re.findall(r'android:authorities\([^)]*\)="([^"]+)"', tree))
     # aapt2 xmltree는 foregroundServiceType을 숫자(0x...)로 적는다. 있는지만 본다.
     fgs_types = len(re.findall(r'android:foregroundServiceType\(', tree))
-    return package, perms, authorities, fgs_types
+    health = [p for p in HEALTH_PARTS if p in tree]
+    return package, perms, authorities, fgs_types, health
 
 
 def check(aapt2, apk, flavor):
-    package, perms, authorities, fgs_types = read(aapt2, apk)
+    package, perms, authorities, fgs_types, health = read(aapt2, apk)
     want = PLAY_ID if flavor == 'play' else GITHUB_ID
     if package != want:
         fail(f'{flavor} 판 앱 ID가 {want}가 아닙니다: {package or "(없음)"}')
@@ -112,6 +136,10 @@ def check(aapt2, apk, flavor):
         fail(f'play 판에 앞쪽 서비스 종류(foregroundServiceType)가 {fgs_types}개 남았습니다')
     if flavor == 'github' and fgs_types < 1:
         fail(f'github 판의 앞쪽 서비스 종류(dataSync)가 빠졌습니다: {fgs_types}')
+    if flavor == 'play' and health:
+        fail(f'play 판에 걷기 구성 요소가 남았습니다: {", ".join(health)}')
+    if flavor == 'github' and len(health) != len(HEALTH_PARTS):
+        fail(f'github 판에서 걷기 구성 요소가 빠졌습니다: {", ".join(p for p in HEALTH_PARTS if p not in health)}')
     if f'{want}.shareout' not in authorities:
         fail(f'{flavor} 판 FileProvider 이름이 {want}.shareout이 아닙니다')
     for p in NOTICE:
