@@ -138,4 +138,30 @@ test(`폰 ${width}: 꾹 누르기 [고정] → 맨 위 칸, 폴더를 선택하�
  expect(rpc(f,'app_feed_room_pin')).toEqual([{p_room_key:'room-a',p_pinned:true},{p_room_key:'room-b',p_pinned:true},{p_room_key:'room-a',p_pinned:false}]);
  expect(f.errors).toEqual([]);
 });
+// STAB-메뉴닫힘(흔들림 묶음 B, main 실행 50621599979 tg-room-pin 884 [고정] 누르기 30초 초과): 첫 [고정]의 서버 답이 늦게 와
+// 다음 꾹 누르기 메뉴가 열린 뒤 목록을 다시 그리면, 공용 keepMenus가 새로 그린 숨은 ⋯(펼침 표시 전이라 안 그려짐)를 '안 보임'으로 보고
+// 메뉴를 닫았다. 답을 메뉴가 열린 뒤로 붙잡아 같은 차례를 만든다(시간이 아니라 순서로): 다시 그린 뒤에도 메뉴가 같은 자리에 남고 [고정]이 된다.
+test(`폰 ${width}: [고정] 답이 다음 꾹 누르기 메뉴가 열린 뒤 와서 목록을 다시 그려도 메뉴는 그대로`,async({page})=>{
+ const f=await fixture(page,{width});
+ let release;const gate=new Promise(r=>{release=r});let held=0;
+ await page.route(u=>u.pathname==='/rest/v1/rpc/app_feed_room_pin',async r=>{if(held++===0)await gate;await r.fallback();});
+ await openTelegram(page,width);
+ const view=page.locator('#telegramView'),menu=page.locator('#tgRowMenu');
+ await hold(page,rd(view,A6).locator('.feed-rl'));
+ await menu.getByRole('button',{name:'고정',exact:true}).tap();
+ await expect.poll(()=>pinKeys(view)).toEqual([A6]); // 화면은 곧바로(서버 답 전)
+ await hold(page,rd(view,B6).locator('.feed-rl'));
+ await expect(menu).toBeVisible();
+ const at=await menu.boundingBox();
+ // 목록 줄에 표시를 달고 답을 놓는다 → 표시가 사라짐 = 다시 그렸음.
+ await rd(view,B6).evaluate(el=>{el.dataset.before='1';});
+ release();
+ await expect(view.locator('[data-tg-rd][data-before]')).toHaveCount(0);
+ await expect(menu).toBeVisible();
+ expect(await menu.boundingBox()).toEqual(at);
+ await menu.getByRole('button',{name:'고정',exact:true}).tap();
+ await expect.poll(()=>pinKeys(view)).toEqual([A6,B6]);
+ expect(rpc(f,'app_feed_room_pin')).toEqual([{p_room_key:'room-a',p_pinned:true},{p_room_key:'room-b',p_pinned:true}]);
+ expect(f.errors).toEqual([]);
+});
 });
