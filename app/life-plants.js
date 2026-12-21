@@ -33,6 +33,8 @@ import {bindMarquee} from './marquee-select.js';
 import {SB_ICON, sbActHtml, sbAllHtml, sbCloseHtml} from './select-bar-model.mjs';
 import {fitSelectBar, bindSelectBarMenu} from './select-bar.js';
 import {LONG_PRESS_MS, LONG_PRESS_MOVE} from './photo-longpress.js';
+import {attachThumbPhotoMenu, copyShownPhoto, copyablePhoto} from './photo-thumb-menu.js';
+import {PHOTO_ACT_TEXT} from './photo-menu-items.mjs';
 import {rowDotsShown, mouseOnly, anyMouse} from './input-kind.mjs';
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 import {iconSvg} from './tree-icons.js';
@@ -447,6 +449,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
       else if (b.matches('[data-lc-new]')) { void sheet.close({focus: false}); askPhoto(id); }
       else if (b.dataset.lcPick) { void sheet.close(); setCover(id, b.dataset.lcPick); }
     }});
+    attachThumbPhotoMenu(sheet.panel);
     sheet.panel.querySelector('[data-lc-picks]').replaceChildren(...order.map(fid => {
       const file = files.get(fid), b = document.createElement('button'); b.type = 'button'; b.className = 'lp-pick'; b.dataset.lcPick = fid;
       b.setAttribute('aria-pressed', String(fid === now)); b.setAttribute('aria-label', file.file_name || '사진');
@@ -476,8 +479,9 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   function recMenu(trigger, rowId, at = null) {
     const id = S.open, row = (S.logs.get(id) || []).find(r => r.id === rowId); if (!row) return;
     const on = new Set(notePhotoFiles(noteOf(id)).map(f => f.drive_file_id)), shots = (row.photo_files || []).filter(fid => on.has(fid));
-    openRowMenu(trigger, {key: `plantrec:${rowId}`, label: '기록 메뉴', at, row: trigger.closest?.('[data-lp-item]') || null, items: [{id: 'edit', label: '수정'}, ...(shots.length ? [{id: 'cover', label: shots.length > 1 ? '대표 사진 선택' : '대표 사진으로'}] : []), ...((S.logs.get(id) || []).length > 1 ? [{id: 'merge', label: '다른 기록 합치기'}] : []), {id: 'delete', label: '삭제', sep: true, last: true}],
-      run: act => { if (act === 'edit') openRecord(row, trigger); else if (act === 'cover') { if (shots.length > 1) askCover(id, trigger, shots); else setCover(id, shots[0]); } else if (act === 'merge') openMerge(id, row, trigger); else void trashRec(id, row); }});
+    const rowEl = trigger.closest?.('[data-lp-item]') || detail.querySelector(`[data-lp-item="${CSS.escape(rowId)}"]`);
+    openRowMenu(trigger, {key: `plantrec:${rowId}`, label: '기록 메뉴', at, row: trigger.closest?.('[data-lp-item]') || null, items: [{id: 'edit', label: '수정'}, ...(shots.length ? [{id: 'cover', label: shots.length > 1 ? '대표 사진 선택' : '대표 사진으로'}] : []), ...(rowEl && copyablePhoto(rowEl) ? [{id: 'copy', label: PHOTO_ACT_TEXT.copy}] : []), ...((S.logs.get(id) || []).length > 1 ? [{id: 'merge', label: '다른 기록 합치기'}] : []), {id: 'delete', label: '삭제', sep: true, last: true}],
+      run: act => { if (act === 'copy') void copyShownPhoto(rowEl); else if (act === 'edit') openRecord(row, trigger); else if (act === 'cover') { if (shots.length > 1) askCover(id, trigger, shots); else setCover(id, shots[0]); } else if (act === 'merge') openMerge(id, row, trigger); else void trashRec(id, row); }});
   }
   // 다른 기록 합치기: 고른 기록의 사진·글을 이 기록으로 모으고(계산 = mergeInput) 고른 기록은 휴지통으로. 모으기가 저장된 뒤에만 옮기므로 중간에 끊겨도 잃는 것이 없다.
   function openMerge(id, row, trigger = null) {
@@ -491,6 +495,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
       else if (b.dataset.lmPick && !busy) { const k = b.dataset.lmPick; if (!chosen.delete(k)) chosen.add(k); b.setAttribute('aria-pressed', String(chosen.has(k))); q('[data-lm-save]').disabled = !chosen.size; }
     }});
     const q = s => sheet.panel.querySelector(s);
+    attachThumbPhotoMenu(sheet.panel);
     for (const r of rest) {
       const file = files.get((r.photo_files || []).find(fid => files.has(fid)));
       if (file) q(`[data-lm-pick="${CSS.escape(r.id)}"] .lp-merge-pic`).append(photoElement(note, file, 'small', {label: file.file_name || '사진', rt, link: false, lazy: true}));
@@ -653,8 +658,9 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     else if (b.dataset.lpPhoto) openPhoto(b);
     else if (b.dataset.lpState) { const prop = plantProp(propsOf(), STATE, 'status'); if (prop) setProps(id, {[prop.id]: noteOf(id)?.props?.[prop.id] === b.dataset.lpState ? null : b.dataset.lpState}); }
   });
+  attachThumbPhotoMenu(detail); // 기록 줄 사진 꾹 누르기(PC 우클릭) = 공용 사진 메뉴. 그 우클릭은 줄 메뉴보다 먼저 사진 메뉴가 받는다
   detail.addEventListener('contextmenu', e => {
-    const item = e.target.closest?.('[data-lp-item]'); if (!item || e.pointerType === 'touch') return;
+    const item = e.target.closest?.('[data-lp-item]'); if (!item || e.pointerType === 'touch' || e.defaultPrevented) return;
     const at = appMenuPoint(e, item, {rowOnly: true}); if (!at) return; e.preventDefault(); recMenu(item, item.dataset.lpItem, at);
   });
   detail.addEventListener('keydown', e => {
