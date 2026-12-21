@@ -1,7 +1,7 @@
 -- SELECT only. pg_catalog·migration 기록·허용 행 개수만 읽는다(작업공간 id 값은 보이지 않음). 적용 뒤 모두 예, 되돌린 뒤·dry-run 뒤에도 모두 예.
 -- 적용 뒤: 기록 1행 + 키 22개 + 허용 행 2개(calls 작업공간). 되돌린 뒤·dry-run 뒤: 기록 없음 + 키 20개(life·weekly_report 없음) + 허용 행 0개.
 with o as (select to_regclass('public.app_operator_features') as r),
-history as (select count(*) filter(where name='life_weekly_features') as named,count(*) as n from supabase_migrations.schema_migrations where version='20261221090000'),
+history as (select count(*) filter(where name='life_weekly_features') as named,count(*) as n from supabase_migrations.schema_migrations where version='20261221110000'),
 chk as (select count(*) filter(where pg_get_constraintdef(oid) ~ '''life''' and pg_get_constraintdef(oid) ~ '''weekly_report''' and length(regexp_replace(pg_get_constraintdef(oid),'[^'']','','g'))=44) as on22,
   count(*) filter(where pg_get_constraintdef(oid) !~ '''(life|weekly_report)''' and length(regexp_replace(pg_get_constraintdef(oid),'[^'']','','g'))=40) as on20,count(*) as n
   from pg_constraint where conrelid=(select r from o) and conname='app_operator_features_feature_check'),

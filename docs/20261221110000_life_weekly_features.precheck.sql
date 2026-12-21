@@ -8,7 +8,7 @@
 -- expect: weekly_report rows = 0
 -- expect: recent migrations = 기록
 select 'prerequisite recorded' as item,case when exists(select 1 from supabase_migrations.schema_migrations where version='20261218110000' and name='ledger_commitment_cols') then '예' else '아니오' end as value
-union all select 'new migration absent',case when not exists(select 1 from supabase_migrations.schema_migrations where version='20261221090000') then '예' else '아니오' end
+union all select 'new migration absent',case when not exists(select 1 from supabase_migrations.schema_migrations where version='20261221110000') then '예' else '아니오' end
 union all select 'feature check has 20 keys without life/weekly_report',case when (select count(*) from pg_constraint where conrelid=to_regclass('public.app_operator_features')
   and conname='app_operator_features_feature_check' and pg_get_constraintdef(oid) ~ '''ledger_tidy''' and pg_get_constraintdef(oid) !~ '''(life|weekly_report)'''
   and length(regexp_replace(pg_get_constraintdef(oid),'[^'']','','g'))=40)=1 then '예' else '아니오' end

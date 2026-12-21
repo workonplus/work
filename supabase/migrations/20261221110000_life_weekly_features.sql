@@ -7,14 +7,14 @@ begin;
 -- 권한: 바꾸지 않는다. app_operator_features는 RLS 켬·정책 없음·API 역할 권한 없음 그대로. 표·함수·정책·트리거·권한 변경 없음.
 -- 안 하는 것: 기존 허용 행·생활·주간 보고 자료(노트·주간 보고 표) 변경, rtw_* 객체.
 -- 순서: 이 DB 적용이 앱(같은 PR의 화면·Edge)보다 먼저다 — 운영자가 생활·주간 보고를 잠깐이라도 잃지 않게.
--- 짝: docs/20261221090000_life_weekly_features.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
+-- 짝: docs/20261221110000_life_weekly_features.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 lock table public.app_operator_features in access exclusive mode;
 
 do $$
 begin
-  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261221090000')
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261221110000')
      or (select count(*) from supabase_migrations.schema_migrations where version = '20261218110000' and name = 'ledger_commitment_cols') <> 1
      or to_regclass('public.app_operator_features') is null
      or to_regprocedure('public.app_my_features()') is null
@@ -67,5 +67,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261221090000', 'life_weekly_features', array['OPS life/weekly: feature check adds life and weekly_report (old 20 keys kept); one allow row each on the single calls workspace; no grants, policies, functions or table changes']);
+values ('20261221110000', 'life_weekly_features', array['OPS life/weekly: feature check adds life and weekly_report (old 20 keys kept); one allow row each on the single calls workspace; no grants, policies, functions or table changes']);
 commit;
