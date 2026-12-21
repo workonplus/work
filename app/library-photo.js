@@ -3,6 +3,7 @@
 // 받은 그림은 이 화면(메모리)에서만 쓰고 브라우저 저장소에 두지 않는다. 로그인한 소유자가 바뀌면 비운다.
 import {fileKindOf} from './library-tree.js';
 import {slotBox, slotImg, slotFailed} from './img-slot.js';
+import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 폭 규칙 한 곳
 
 const SIZES = new Set(['small', 'large']);
 const DOC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -68,6 +69,6 @@ export function hydrateLibraryThumbs(root) {
   if (typeof IntersectionObserver !== 'function') { cells.forEach(fill); return; }
   watcher ||= new IntersectionObserver(entries => {
     for (const entry of entries) if (entry.isIntersecting) { watcher.unobserve(entry.target); if (!entry.target.dataset.state) fill(entry.target); }
-  }, {rootMargin: '200px', scrollMargin: '200px'});
+  }, nearOptions('200px'));
   cells.forEach(el => watcher.observe(el));
 }
