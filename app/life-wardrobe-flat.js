@@ -63,7 +63,7 @@ export function createFlats({rt, about, shown = () => {}}) {
   // 셔츠를 넣어 입을 수 있는 코디면 그 셔츠 id(wardrobe-worn-clip.mjs). 셔츠인지는 자리(셔츠 줄)가 말한다.
   const shirtOf = list => tuckable(list.map(({slot, note}) => ({id: note.id, slot})));
   function fillWorn(el, list, lay) {
-    const body = ready.get(bodyKey(list[0].note)), rows = wornOrder(list).map(x => ({id: x.note.id, slot: x.slot, pic: ready.get(wearKey(x.note))})), v = wornView(body.box, rows.map(x => x.pic.box)), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null);
+    const body = ready.get(bodyKey(list[0].note)), rows = wornOrder(list).map(x => ({id: x.note.id, slot: x.slot, pic: ready.get(wearKey(x.note))})), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null), v = wornView(body.box, on.rows.map(x => x.pic.box)); // 보일 자리는 줄인 뒤의 자리로
     const at = {left: -v.x / v.w, top: -v.y / v.h, width: WORN.w / v.w, height: WORN.h / v.h}, part = b => ({x: b.x0 / WORN.w, y: b.y0 / WORN.h, w: (b.x1 - b.x0) / WORN.w, h: (b.y1 - b.y0) / WORN.h});
     const clothes = on.rows.map(x => piece(at, x.pic, part(x.pic.box), x.id, x.art)); if (on.front) clothes.splice(on.at, 0, piece(at, body, part(body.box), '', on.front)); // 얼굴·손은 옷 위, 모자·소품 아래
     frame(el, 'worn', [piece(at, body, part(body.box), '', on.body), ...clothes], `aspect-ratio:${v.w}/${v.h}`);

@@ -9,10 +9,10 @@ const [KNIT, SHIRT, BIG, PANTS, JEANS, COAT, SHOES] = [101, 102, 103, 104, 105, 
 const file = (kind, n) => `${kind}File${String(n).padStart(18, 'A')}`, BODY = file('body', 1), wearOf = n => file('wear', n), art = n => file('flat', n);
 const tall = (...boxes) => artPng(boxes, 100, 150), BLUE = [60, 80, 130], GRAY = [140, 140, 146];
 const PICTURES = { [BODY]: tall([40, 6, 20, 20, [222, 184, 150]], [30, 28, 40, 45, [222, 184, 150]], [34, 73, 32, 72, [222, 184, 150]]),
-  [wearOf(1)]: tall([29, 30, 42, 46, GRAY]), [wearOf(2)]: tall([29, 29, 42, 48, [235, 235, 240]]), [wearOf(3)]: tall([18, 30, 64, 50, [200, 90, 60]]), [wearOf(4)]: tall([33, 72, 34, 70, [200, 180, 140]]),
+  [wearOf(1)]: tall([29, 30, 42, 46, GRAY]), [wearOf(2)]: tall([29, 29, 42, 48, [235, 235, 240]]), [wearOf(3)]: tall([10, 30, 80, 50, [200, 90, 60]]), [wearOf(4)]: tall([33, 72, 34, 70, [200, 180, 140]]),
   [wearOf(6)]: tall([28, 29, 12, 85, BLUE], [60, 29, 12, 85, BLUE]), [wearOf(7)]: tall([33, 139, 14, 8, [40, 40, 40]], [53, 139, 14, 8, [40, 40, 40]]), ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(n => [art(n), artPng([[20, 15, 60, 70, n === 4 ? [200, 180, 140] : GRAY]])])) };
 const FOLDERS = (wardrobe = {}) => [...closet({ wardrobe: { on: true, ...wardrobe }, life: 'wardrobe' }), folder(6, '겉옷', U(1)), folder(7, '신발', U(1))];
-// n = 그림 번호. 청바지(5)는 입은 그림이 없고, 큰 맨투맨(3)은 입은 그림이 몸보다 훨씬 넓다.
+// n = 그림 번호. 청바지(5)는 입은 그림이 없고, 큰 맨투맨(3)은 입은 그림이 몸의 2배로 넓어 줄여도 안 맞는다(1.15배 넘는 그림은 줄여서 겹치고, 원래의 0.6배보다 작아져야 하면 다시 그릴 그림).
 const cloth = (id, title, f, n, wear = true) => note(id, title, U(f), { created_at: '2026-01-01T00:00:00Z', metadata: { folder_id: U(f), wardrobe: { sheet: { code: `A-0${n}`, last: {}, pic: art(n), ...(wear ? { wear: wearOf(n), body: BODY } : {}) } } } });
 const CLOTHES = () => [cloth(KNIT, '가상 회색 니트', 2, 1), cloth(SHIRT, '가상 셔츠', 2, 2), cloth(BIG, '가상 큰 맨투맨', 2, 3), cloth(PANTS, '가상 바지', 3, 4), cloth(JEANS, '가상 청바지', 3, 5, false), cloth(COAT, '가상 코트', 6, 6), cloth(SHOES, '가상 운동화', 7, 7)];
 const line = (id, layer) => ({ note_id: id, layer, order: 0, dx: 0, dy: 0, hidden: false, tuck: false }), FULL = [line(PANTS, 'bottom'), line(SHIRT, 'top_in'), line(KNIT, 'top_out'), line(COAT, 'outer'), line(SHOES, 'shoes')];

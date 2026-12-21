@@ -50,14 +50,23 @@ const wide = b => b.x1 - b.x0;
 // pic = {ratio(가로/세로), box}. 크기가 2:3이 아니거나, 비었거나, 배경이 안 뚫린 그림은 못 쓴다.
 const sound = pic => !!pic?.box && Math.abs(pic.ratio - WORN.w / WORN.h) <= RATIO_OFF && pic.box.clear > .2;
 export const bodyFits = pic => sound(pic) && wide(pic.box) >= 200 && wide(pic.box) <= 700 && pic.box.y1 - pic.box.y0 >= 1000;
-// 상의·겉옷은 몸(어깨·팔) 너비의 1.15배까지, 목 자리(옷 위 끝)와 좌우 가운데가 크게 어긋나지 않아야 한다.
+// 상의·겉옷은 목 자리(옷 위 끝)와 좌우 가운데가 크게 어긋나지 않아야 하고, 몸(어깨·팔) 너비의 1.15배를 넘으면 앱이 줄여서 겹친다(wornFit, 요청 4885번 — 2026-12-21 사용자 결정).
+// 줄여도 원래의 FIT_MIN배보다 작아져야 맞는 그림은 'big'(다시 그릴 그림).
 // 안 맞는 까닭: 'big'(몸보다 너무 넓음) | 'off'(자리·크기·배경이 다름) | 맞으면 ''.
+export const FIT_MIN = .6;
 export function wornFault(slot, pic, body) {
   if (!sound(pic)) return 'off';
   if (![...UPPER, 'outer'].includes(slot)) return '';
   const b = pic.box;
-  if (wide(b) > wide(body.box) * WIDE_MAX + .5) return 'big';
-  return b.y0 >= NECK[0] && b.y0 <= NECK[1] && Math.abs((b.x0 + b.x1 - body.box.x0 - body.box.x1) / 2) <= MID_OFF ? '' : 'off';
+  if (!(b.y0 >= NECK[0] && b.y0 <= NECK[1] && Math.abs((b.x0 + b.x1 - body.box.x0 - body.box.x1) / 2) <= MID_OFF)) return 'off';
+  return (wornFit(slot, pic, body)?.s ?? 1) < FIT_MIN ? 'big' : '';
+}
+// 몸보다 넓은 상의·겉옷을 줄이는 법: 목 자리(옷 위 끝 y0)는 그대로, 좌우 가운데는 몸 가운데로, 가로세로 같은 비율 s로.
+// 점 (x, y) → (to + (x − from) × s, y0 + (y − y0) × s). 줄일 것이 없으면 null.
+export function wornFit(slot, pic, body) {
+  if (![...UPPER, 'outer'].includes(slot) || !pic?.box || !body?.box) return null;
+  const b = pic.box, most = wide(body.box) * WIDE_MAX; if (wide(b) <= most + .5) return null;
+  return {s: most / wide(b), from: (b.x0 + b.x1) / 2, to: (body.box.x0 + body.box.x1) / 2, y0: b.y0};
 }
 export const wornFits = (slot, pic, body) => !wornFault(slot, pic, body);
 
