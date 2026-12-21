@@ -257,8 +257,8 @@
 .lp-sub{ min-width:0; overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); line-height:1.3; white-space:nowrap; text-overflow:ellipsis; }
 .lp-foot{ display:flex; align-items:center; justify-content:space-between; gap:var(--ds-chip-row-gap); min-height:var(--ds-bar-touch); }
 .lp-last{ min-width:0; overflow:hidden; color:var(--kptu-muted); font-size:var(--ds-text-meta); white-space:nowrap; text-overflow:ellipsis; }
-#appView .lp button.lp-water,#appView .lp .lw-acts button.row-act{ display:inline-flex; flex:none; align-items:center; gap:var(--ds-chip-row-gap); color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
-#appView .lp button.lp-water[aria-pressed="true"],#appView .lp .lw-acts button[aria-pressed="true"]{ color:var(--kptu-primary-text); }
+#appView .lp .lw-acts button.row-act{ display:inline-flex; flex:none; align-items:center; gap:var(--ds-chip-row-gap); color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
+#appView .lp .lw-acts button[aria-pressed="true"]{ color:var(--kptu-primary-text); }
 .lp .lw-ico{ width:34%; height:34%; fill:none; }
 .lp-log{ --lp-rail:calc(var(--ds-gap-pane) * 3); display:flex; flex-direction:column; min-width:0; }
 /* 타임라인(사용자 12/20): 왼쪽에 이어지는 선 2px, 기록마다 동그라미 20px(글만이면 점 12px, 문제는 주황). 선은 기록마다 한 토막씩이라 첫 기록은 동그라미부터 시작한다. */

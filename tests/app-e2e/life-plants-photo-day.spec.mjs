@@ -123,12 +123,11 @@ test('기록에 넣기가 실패하면 사진은 남고 [다시 시도]로 다�
   await expect.poll(() => days(live(U(202)))).toEqual([['2026-08-02', 1]]); expect(s.uploads).toBe(1);
 });
 
-test('오늘 물 기록에 사진이 더해졌으면 [빼기]는 물 표시만 빼고 사진은 남김', async ({ page }) => {
+test('옛 물 표시가 있는 날에 사진을 더해도 그 표시는 그대로 남고 [물 줬음]은 없음', async ({ page }) => {
   const notes = plants(), { live } = await open(page, 412, 860, 203, { notes, rows: [...logs(), row(8, U(203), TODAY)] }), sheet = await record(page);
   await add(sheet, NONE, 1); await save(sheet);
   expect(live(U(203)).filter(r => r.day === TODAY).map(r => [r.marks, r.photo_files.length])).toEqual([[['water'], 1]]);
-  await detail(page).locator('[data-lp-water-open]').click(); await page.getByRole('button', { name: '빼기' }).click();
-  await expect.poll(() => live(U(203)).filter(r => r.day === TODAY).map(r => [r.marks, r.photo_files.length])).toEqual([[[], 1]]);
+  await expect(detail(page).locator('[data-lp-water-open]')).toHaveCount(0);
 });
 
 test('PC 끌어 놓기: 여러 장을 놓아도 찍은 날대로 나뉨', async ({ page }) => {

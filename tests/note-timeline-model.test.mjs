@@ -36,7 +36,7 @@ test('entry body: keeps only checked marks numbers, note photos, trims memo; ref
     [{day: '2026-10-07', marks: ['water']}, /오늘 뒤/], [{day: '2026-02-30', marks: ['water']}, /날짜/], [{day: '', marks: ['water']}, /날짜/],
     [{day: '2026-10-01'}, /하나는/], [{day: '2026-10-01', marks: ['measure'], nums: {measure: 'abc'}}, /숫자/],
     [{day: '2026-10-01', photos: ['other']}, /붙은 사진/], [{day: '2026-10-01', memo: 'x'.repeat(1001)}, /1,000자/],
-    [{day: '2026-10-01', marks: ['Bad']}, /아이콘/],
+    [{day: '2026-10-01', marks: ['Bad']}, /표시는/],
   ];
   for (const [input, re] of bad) assert.throws(() => entryBody(input, ctx), re, JSON.stringify(input));
 });
