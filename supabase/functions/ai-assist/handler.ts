@@ -186,7 +186,7 @@ import {
   parseShareBody, parseShareDraft, shareMaterial, shareSources, SHARE_DRAFT_INSTRUCTIONS, SHARE_DRAFT_SCHEMA, SHARE_LIMITS, type ShareInput, type ShareRow,
 } from "./share-draft.ts";
 import {
-  AHEAD_DAYS, calendarFill, inPeriod, LANE_BACK, numberFacts, parseReviewFacts, parseReviewReport, parseReviewReportRequest, recordAsks, reviewLanes, reviewMaterial, writeMaterial,
+  AHEAD_DAYS, calendarFill, inPeriod, laneReadFrom, numberFacts, parseReviewFacts, parseReviewReport, parseReviewReportRequest, recordAsks, reviewLanes, reviewMaterial, writeMaterial,
   type ReviewOrg, type ReviewRecord, type ReviewReportRequest, type ReviewStage, type WeekFacts,
   REVIEW_FACTS_INSTRUCTIONS, REVIEW_FACTS_SCHEMA, REVIEW_REPORT_BODY_BYTES, REVIEW_REPORT_LIMITS, REVIEW_WRITE_INSTRUCTIONS, REVIEW_WRITE_SCHEMA,
 } from "./review-report.ts";
@@ -3530,7 +3530,7 @@ async function reviewRunsToday(ctx: Ctx, today: string): Promise<number> {
 }
 async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ records: ReviewRecord[]; orgs: ReviewOrg[]; stages: ReviewStage[]; partial: boolean }> {
   // 조직·사업 기록은 진행 그림이 앞뒤를 알 만큼 더 넓게 읽는다. 글 재료·달력·물음에는 inPeriod로 기간 안만 쓴다.
-  const { to, from } = input.period, start = addDays(from, -LANE_BACK), end = addDays(to, AHEAD_DAYS + 1), ws = encodeURIComponent(ctx.workspaceId);
+  const { to, from } = input.period, start = laneReadFrom(from), end = addDays(to, AHEAD_DAYS + 1), ws = encodeURIComponent(ctx.workspaceId);
   const iso = (day: string) => encodeURIComponent(seoulMidnight(day));
   const mine = (r: Record<string, unknown>) => String(r.workspace_id).toLowerCase() === ctx.workspaceId;
   const flags = { partial: false };

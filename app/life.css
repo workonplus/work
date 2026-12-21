@@ -189,12 +189,15 @@
 @media (min-width:600px){ .lo-rail{ overflow:hidden; } .lo-look,.lo-look:only-child{ flex:0 1 calc((100% - var(--ds-gap-bar) * 2) / 3); } .lo-look.is-on .lo-flat{ outline:2px solid var(--kptu-primary); outline-offset:-2px; } .lo-dots{ display:none; } .has-worn .lo-look-pic .lo-flat{ aspect-ratio:2/3; } }
 .lo-swap-head{ display:flex; align-items:center; justify-content:space-between; min-height:var(--ds-bar-touch); font-size:var(--ds-text-row); }
 .lo-views{ flex:none; }
-.lo-swap-alt{ flex:1; display:grid; align-items:center; } /* [넣어 입기](입은 모습)와 [다시 놓기](펼친 그림)는 함께 보이지 않아 한 칸을 같이 쓴다 */
+.lo-tucks{ display:inline-flex; align-items:center; gap:var(--ds-button-gap); flex:none; }
+#appView .lw .lo-tucks button.row-act{ flex:none; color:var(--kptu-faint); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
+#appView .lw .lo-tucks button.row-act[aria-pressed="true"]{ color:var(--kptu-ink); font-weight:var(--ds-weight-strong); }
+.lo-swap-alt{ flex:1; display:grid; align-items:center; } /* [넣어 입기] [빼서 입기](입은 모습)와 [다시 놓기](펼친 그림)는 함께 보이지 않아 한 칸을 같이 쓴다 */
 .lo-swap-alt > *{ grid-area:1/1; justify-self:end; }
-.lo-swap-alt > [data-lo-tuck]{ justify-self:start; margin-left:var(--ds-gap-bar); }
+.lo-swap-alt > [data-lo-tucks]{ justify-self:start; margin-left:var(--ds-gap-bar); }
 #appView .lw [data-lo-worn][aria-disabled="true"]{ color:var(--kptu-faint); }
 .lo-swap-sec{ display:flex; align-items:center; gap:var(--ds-gap-bar); min-height:var(--ds-chip-row-height); }
-#appView .lw :is([data-lo-views],[data-lo-tuck],[data-lo-again])[data-off]{ visibility:hidden; }
+#appView .lw :is([data-lo-views],[data-lo-tucks],[data-lo-again])[data-off]{ visibility:hidden; }
 .lo-slots{ position:relative; }
 .lo-slot{ min-width:0; padding-top:var(--ds-chip-row-gap); border-top:var(--ds-line-width) solid var(--ds-line); }
 .lo-slot-head{ display:flex; align-items:baseline; gap:var(--ds-chip-row-gap); min-width:0; }
@@ -211,6 +214,7 @@
 #appView .lw button.lo-pick{ flex:none; display:block; width:3.6rem; padding:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }
 .lo-pick .lw-pic{ background:var(--lo-bg); }
 .lo-none .lw-pic{ background:var(--kptu-surface-subtle); }
+.lo-none-icon{ flex:none; width:1.6em; height:1.6em; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; } /* [없이] 칸 아이콘 — 종류 아이콘(.lo-kind)과 같은 선 굵기 */
 @media (prefers-color-scheme:dark){ .lo-look.is-on .lo-flat{ outline-color:var(--kptu-surface); outline-offset:-4px; } } /* 밝은 바탕 위라 밝은 테두리는 안 보인다 */
 #appView .lw button.lo-none[aria-pressed="true"]{ color:var(--kptu-primary-text); }
 #appView .lw button.lo-pick:disabled{ opacity:.35; }

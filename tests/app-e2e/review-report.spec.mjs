@@ -39,7 +39,11 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       const both = view(page).locator('.rr-lane').filter({hasText:'라 거래처'}), [a, b] = await Promise.all(['.rr-ok', '.rr-done'].map(x => both.locator(x).boundingBox()));
       expect(b.x + b.width / 2 - (a.x + a.width / 2)).toBeGreaterThanOrEqual(15); await expect(both.locator('.rr-d')).toHaveText(['14']);
       await expect(view(page).locator('.rr-lane-head span').filter({hasText:'마무리'})).toHaveCount(3); await expect(view(page).locator('.rr-lane-head span').filter({hasText:'투표'})).toHaveCount(4); // 제목의 숫자와 같다
-      await expect(view(page).locator('.rr-vote b')).toHaveText(['89.6%', '72.8%']);
+      // 찬성률은 그 줄 오른쪽 글자에, 같은 조직을 아래에 한 번 더 쓰지 않는다(요청 4878)
+      await expect(view(page).locator('.rr-lane-head span').filter({hasText:/찬성 \d/})).toHaveText([/찬성 89\.6%$/, /찬성 72\.8%$/]); await expect(view(page).locator('.rr-votes')).toHaveCount(0);
+      // 함께 합의한 날 띠는 그날 합의 표시가 있는 줄에만, 오늘 점선은 그림에 하나(요청 4878)
+      for (const lane of await view(page).locator('.rr-lane').all()) if (await lane.locator('.rr-hi').count()) await expect(lane.locator('.rr-ok')).not.toHaveCount(0);
+      await expect(view(page).locator('[data-rr-lanes] .rr-now')).toHaveCount(1); await expect(view(page).locator('.rr-track .rr-now')).toHaveCount(0);
       await expect(view(page).locator('.rr-quotes li')).toHaveCount(6);
       await expect(view(page)).not.toContainText('누르면'); // 사용법 안내 글을 두지 않는다
       await expect(view(page).locator('[data-rr-quotes]')).not.toContainText('행복'); // 원문에 없는 인용은 서버가 버린다
@@ -340,17 +344,20 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await expect(box.locator('.rr-lane-head span')).toHaveText(['21일 투표', '21~22일 투표', '21~23일 투표']);
       await expect(box.locator('.rr-d')).toHaveText(['21', '21–22', '21–23']);
       await expect(box.locator('.rr-track .rr-m.rr-plan')).toHaveCount(3); await expect(box.locator('.rr-track .rr-m:not(.rr-plan)')).toHaveCount(0);
-      await expect(box.locator('.rr-why')).toHaveText('12월 13일부터 12월 23일까지 · 점선이 오늘');
+      await expect(box.locator('.rr-why')).toHaveText('12월 13일부터 12월 19일까지(그림은 12월 13일~12월 23일) · 세로 점선이 오늘');
       await expect(box).not.toContainText('마무리');
-      // 글자는 그림 칸 안에, 오늘 점선은 표시보다 왼쪽(20일)에
+      // 글자는 그림 칸 안에, 오늘 점선(그림에 하나)은 표시보다 왼쪽(20일)에
+      await expect(box.locator('.rr-now')).toHaveCount(1); await expect(box.locator('.rr-now b')).toHaveText('오늘');
+      const now = await box.locator('.rr-now').boundingBox(), list = await box.locator('.rr-lane-box ul').boundingBox();
+      expect(now.y).toBeLessThan(list.y); expect(now.y + now.height).toBeGreaterThanOrEqual(list.y + list.height - 1); // 그림 위에서 아래까지 한 줄
       for (const row of await box.locator('.rr-track').all()) {
-        const [track, day, mark, now] = await Promise.all([row, row.locator('.rr-d'), row.locator('.rr-m'), row.locator('.rr-now')].map(x => x.boundingBox()));
+        const [track, day, mark] = await Promise.all([row, row.locator('.rr-d'), row.locator('.rr-m')].map(x => x.boundingBox()));
         expect(day.x).toBeGreaterThanOrEqual(track.x - 1); expect(day.x + day.width).toBeLessThanOrEqual(track.x + track.width + 1);
-        expect(mark.x + mark.width).toBeLessThanOrEqual(track.x + track.width + 1); expect(now.x).toBeLessThan(Math.min(mark.x, day.x)); expect(now.y + now.height).toBeLessThanOrEqual(day.y + 1); // 점선은 날짜 글자 줄까지 내려오지 않는다
+        expect(mark.x + mark.width).toBeLessThanOrEqual(track.x + track.width + 1); expect(now.x).toBeLessThan(Math.min(mark.x, day.x));
       }
       await noOverflow(page);
       await page.reload(); await ready(page);
-      await expect(box.locator('.rr-why')).toHaveText('12월 13일부터 12월 23일까지 · 점선이 오늘'); // 저장된 것도 같은 모양
+      await expect(box.locator('.rr-why')).toHaveText('12월 13일부터 12월 19일까지(그림은 12월 13일~12월 23일) · 세로 점선이 오늘'); // 저장된 것도 같은 모양
       expect(seen.ai).toHaveLength(1);
       expect(seen.errors).toEqual([]);
     });
