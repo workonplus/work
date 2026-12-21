@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readPromises, promiseGroup, PROMISE_CAP, PROMISE_ROWS, PROMISE_ACTS, promiseCloseTo, promisePatchPath, movePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT} from '../app/forget-promise-model.mjs';
+import {readPromises, promiseGroup, PROMISE_CAP, PROMISE_ROWS, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, PROMISE_CLOSE_RPC, PROMISE_UNDO_RPC, withoutPromise, withPromise, PROMISE_DONE_TEXT} from '../app/forget-promise-model.mjs';
 import {overdueRecordsPath} from '../app/ledger-browse-model.mjs';
 import {forgetOpenCount} from '../app/inbox-count.js';
 
@@ -74,36 +74,41 @@ test('[지킴]·[됐어] 두 버튼, 상태 값은 지킴=fulfilled·됐어=canc
   assert.equal(PROMISE_DONE_TEXT.cancelled, '기다리지 않기로 했어요.');
 });
 
-test('고치는 길: 주인 작업공간·그 약속 하나·지금 상태가 맞을 때만(덮어쓰기 막기), 바꾸는 칸은 상태 하나', async () => {
-  assert.equal(promisePatchPath('ws-1', 'r-1', 'waiting'), '/rest/v1/app_ledger_records?id=eq.r-1&workspace_id=eq.ws-1&kind=eq.commitment&commitment_status=eq.waiting&select=id');
-  assert.equal(promisePatchPath('', 'r-1', 'waiting'), '');
-  assert.equal(promisePatchPath('ws-1', '', 'waiting'), '');
-  assert.equal(promisePatchPath('ws-1', 'r-1', 'broken'), '');
-  assert.equal(promisePatchPath('ws-1', 'r-1', 'waiting&x=1'), '');
+test('고치는 길: 서버 함수 한 번(옛 약속 대체됨 + 새 약속) — 표를 직접 고치지 않고 작업공간 값을 보내지 않음', async () => {
+  assert.equal(PROMISE_CLOSE_RPC, '/rest/v1/rpc/app_ledger_commitment_close');
+  assert.equal(PROMISE_UNDO_RPC, '/rest/v1/rpc/app_ledger_commitment_close_undo');
   const asked = [];
-  const rt = {api: async (p, opts) => { asked.push([p, opts]); return [{id: 'r-1'}]; }};
-  await movePromise({rt, workspaceId: 'ws-1', id: 'r-1', from: 'waiting', to: 'fulfilled'});
-  assert.equal(asked[0][0], promisePatchPath('ws-1', 'r-1', 'waiting'));
-  assert.equal(asked[0][1].method, 'PATCH');
-  assert.equal(asked[0][1].prefer, 'return=representation');
-  assert.deepEqual(asked[0][1].body, {commitment_status: 'fulfilled'});
-  // 되돌리기: 내가 바꾼 그 상태인 것만 기다림으로.
-  await movePromise({rt, workspaceId: 'ws-1', id: 'r-1', from: 'fulfilled', to: 'waiting'});
-  assert.match(asked[1][0], /commitment_status=eq\.fulfilled/);
-  assert.deepEqual(asked[1][1].body, {commitment_status: 'waiting'});
-  await movePromise({rt, workspaceId: 'ws-1', id: 'r-1', from: 'waiting', to: 'cancelled'});
-  await movePromise({rt, workspaceId: 'ws-1', id: 'r-1', from: 'cancelled', to: 'waiting'});
-  assert.equal(asked.length, 4);
+  const rt = {api: async (p, opts) => { asked.push([p, opts]); return p === PROMISE_CLOSE_RPC ? {ok: true, id: 'n-1', ledger_id: 'COM-9', replaced: 'COM-1', status: opts.body.p_to} : {ok: true, id: 'r-1'}; }};
+  assert.equal(await closePromise({rt, id: 'r-1', to: 'fulfilled'}), 'n-1');
+  assert.equal(asked[0][0], PROMISE_CLOSE_RPC);
+  assert.equal(asked[0][1].method, 'POST');
+  assert.deepEqual(asked[0][1].body, {p_record_id: 'r-1', p_to: 'fulfilled'});
+  assert.equal(await closePromise({rt, id: 'r-1', to: 'cancelled'}), 'n-1');
+  assert.deepEqual(asked[1][1].body, {p_record_id: 'r-1', p_to: 'cancelled'});
+  // 되돌리기: 새 약속 id 하나만.
+  await undoClosePromise({rt, newId: 'n-1'});
+  assert.equal(asked[2][0], PROMISE_UNDO_RPC);
+  assert.equal(asked[2][1].method, 'POST');
+  assert.deepEqual(asked[2][1].body, {p_new_id: 'n-1'});
+  assert.equal(asked.length, 3);
+  for (const [, o] of asked) assert.ok(!('prefer' in o) && o.method !== 'PATCH');
+  // 모델 원문에 원장 표 직접 고치기(PATCH·app_ledger_records 쓰기)가 없다.
+  const src = readFileSync(new URL('../app/forget-promise-model.mjs', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
+  assert.doesNotMatch(src, /PATCH|commitment_status:/);
 });
 
-test('허용 밖 움직임·0줄(그사이 바뀜·남의 것)·서버 거절은 실패로 던진다', async () => {
-  const rt = rows => ({api: async () => rows});
-  for (const [from, to] of [['waiting', 'broken'], ['fulfilled', 'cancelled'], ['broken', 'waiting'], ['waiting', 'waiting'], ['', 'fulfilled']])
-    await assert.rejects(movePromise({rt: rt([{id: 'r'}]), workspaceId: 'ws', id: 'r', from, to}), new RegExp('bad'));
-  await assert.rejects(movePromise({rt: rt([]), workspaceId: 'ws', id: 'r', from: 'waiting', to: 'fulfilled'}), /not saved/);
-  await assert.rejects(movePromise({rt: rt([{id: 'r'}, {id: 's'}]), workspaceId: 'ws', id: 'r', from: 'waiting', to: 'fulfilled'}), /not saved/);
-  await assert.rejects(movePromise({rt: {api: async () => { throw new Error('403'); }}, workspaceId: 'ws', id: 'r', from: 'waiting', to: 'fulfilled'}), /403/);
-  await assert.rejects(movePromise({rt: rt([{id: 'r'}]), workspaceId: '', id: 'r', from: 'waiting', to: 'fulfilled'}), /bad target/);
+test('허용 밖 값·서버 답이 성공이 아님·서버 거절은 실패로 던진다', async () => {
+  const rt = r => ({api: async () => r});
+  for (const to of ['waiting', 'broken', '', undefined])
+    await assert.rejects(closePromise({rt: rt({ok: true, id: 'n'}), id: 'r', to}), /bad/);
+  await assert.rejects(closePromise({rt: rt({ok: true, id: 'n'}), id: '', to: 'fulfilled'}), /bad/);
+  await assert.rejects(closePromise({rt: rt(null), id: 'r', to: 'fulfilled'}), /not saved/);
+  await assert.rejects(closePromise({rt: rt({ok: true}), id: 'r', to: 'fulfilled'}), /not saved/);
+  await assert.rejects(closePromise({rt: rt([]), id: 'r', to: 'fulfilled'}), /not saved/);
+  await assert.rejects(closePromise({rt: {api: async () => { throw new Error('LEDGER_CLOSE_CHANGED'); }}, id: 'r', to: 'fulfilled'}), /LEDGER_CLOSE_CHANGED/);
+  await assert.rejects(undoClosePromise({rt: rt({ok: true}), newId: ''}), /bad target/);
+  await assert.rejects(undoClosePromise({rt: rt({}), newId: 'n'}), /not saved/);
+  await assert.rejects(undoClosePromise({rt: {api: async () => { throw new Error('LEDGER_CLOSE_UNDO_CHANGED'); }}, newId: 'n'}), /UNDO_CHANGED/);
 });
 
 test('줄 빼기·제자리 넣기: 숫자도 함께, 원래 재료는 그대로, 같은 줄은 두 번 넣지 않음', () => {
