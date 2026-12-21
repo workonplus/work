@@ -3,6 +3,7 @@
 // 누가(verify_jwt=true + 함수 코드에서 다시 확인, photo-looks-drive와 같은 차례 — 동작 이름·방법을 보기 전에 먼저):
 // - Authorization: Bearer <사용자 로그인>을 Auth 서버(/auth/v1/user)로 확인한다. Claude 위임 열쇠는 거절한다.
 // - 그 사람이 owner인 작업공간이 정확히 하나일 때만 받는다. 작업공간은 서버가 정한다(요청 값 안 읽음).
+// - 그 작업공간에 운영자 기능 키 life(생활)가 있을 때만 받는다(요청 4882번 — 생활은 운영자 전용).
 // - 드라이브는 그 작업공간의 연결만 쓴다. 새 Google 권한·비밀값 없음, DB·드라이브에 아무것도 쓰지 않는다(드라이브 호출은 GET뿐).
 // 입구(모두 GET):
 //   ?action=pick&kind=sheet|folder[&q=이름][&id=지금 고른 것]  → {files:[{id,name}]}  내 것만, 최근 고친 차례 30개(지금 고른 것은 맨 앞)
@@ -19,6 +20,8 @@
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { openBook } from "./xlsx.mjs";
 
+// OPS-생활주간운영자만(요청 4882번): 생활의 운영자 기능 키(서버 허용 표 app_operator_features와 같은 글자).
+export const LIFE_FEATURE = "life";
 export type SheetDeps = {
   env: (name: string) => string | undefined;
   ownerWorkspace: (userId: string) => Promise<string | null>;
@@ -93,7 +96,17 @@ export function createWardrobeSheetHandler(deps: SheetDeps) {
     if (!userId || isDelegatedToken(auth)) throw new Fail(401, "UNAUTHORIZED");
     const workspaceId = await deps.ownerWorkspace(userId).catch(() => null);
     if (!workspaceId || !UUID.test(workspaceId)) throw new Fail(403, "FORBIDDEN");
+    await needLife(auth);
     return { workspaceId, auth };
+  }
+  // OPS-생활주간운영자만(요청 4882번): 옷장은 생활 화면의 것 — 운영자 기능 키 life가 있는 작업공간만 받는다(서버 허용 표, 그 사람 로그인으로
+  // app_my_features()를 GET으로 읽음 — stable 함수, 서버 키 없음). 못 읽으면 닫는다(502), 키가 없으면 403. 드라이브는 부르기 전이다.
+  async function needLife(auth: string): Promise<void> {
+    const res = await call(`${SB}/rest/v1/rpc/app_my_features`, { apikey: ANON, Authorization: auth, Accept: "application/json" }, "FEATURE_UNAVAILABLE");
+    if (!res.ok) { try { await res.body?.cancel(); } catch { /* ignore */ } throw new Fail(502, "FEATURE_UNAVAILABLE"); }
+    const list = await res.json().catch(() => null);
+    if (!Array.isArray(list)) throw new Fail(502, "FEATURE_UNAVAILABLE");
+    if (!list.includes(LIFE_FEATURE)) throw new Fail(403, "FEATURE_OFF");
   }
   async function bearer(workspaceId: string): Promise<Record<string, string>> {
     try { return { Authorization: `Bearer ${await deps.driveToken(workspaceId)}` }; }

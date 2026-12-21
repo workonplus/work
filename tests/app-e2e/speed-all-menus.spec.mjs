@@ -11,7 +11,7 @@ const DELAYS = {...REAL_DELAYS, calendarEvents: 300, calendarStatus: 200, tasks:
 async function start(page, width) {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width, height: 900});
-  await installSpeedServer(page, {real: true, delays: DELAYS, features: ['outside', 'files']});
+  await installSpeedServer(page, {real: true, delays: DELAYS, features: ['outside', 'files', 'life', 'weekly_report']}); // OPS-생활주간운영자만(요청 4882번): 주간 보고·생활은 그 키가 있는 계정만
   const log = trackRequests(page);
   await page.goto(`${appOrigin}/app/login/?return=${encodeURIComponent(`${appOrigin}/app/`)}`);
   await signInWithSession(page); await homeTodayShown(page, 60000);

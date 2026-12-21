@@ -102,7 +102,7 @@ for (const width of [412, 1280]) test(`${width}: 기능 없는 계정 — 계정
   expect(names).not.toContain('통화');
   expect(names).not.toContain('텔레그램 소식');
   await openProfile(page, width);
-  await expect(page.locator('#psRoot .sl-group-title')).toHaveText(['앱', '자료', '업무']); // 업무 = 요청 3838 LB5 '주간 보고 폴더'
+  await expect(page.locator('#psRoot .sl-group-title')).toHaveText(['앱', '자료']); // OPS-생활주간운영자만(요청 4882번): '업무'(주간 보고 폴더)는 weekly_report 키가 있을 때만
   await expect(page.locator('#psRoot [data-ps-goto]')).toHaveCount(0);
   await expect(page.locator('#psRoot')).not.toContainText('통화');
   expect(await page.evaluate(() => window.__psFeeds)).toEqual({ first: 0, max: 0 });
