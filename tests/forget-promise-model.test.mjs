@@ -53,7 +53,7 @@ test('읽기: 원장 안 지킨 약속과 같은 경로(제목·상대·확인�
 });
 
 test('잊지 말기 숫자에는 세지 않는다([지킴]·[됐어]가 생겨도 그대로) — forgetOpenCount는 약속을 받지 않는다', () => {
-  assert.equal(forgetOpenCount({family: null, updates: 1, upcoming: 2, waiting: 1, promises: 9}), 4);
+  assert.equal(forgetOpenCount({family: null, updates: [''], upcoming: [{kind: 'event', id: 'a', day: '2026-12-21'}, {kind: 'task', id: 'b', day: '2026-12-21'}], waiting: [{id: 'w', said: '2026-12-01'}], promises: [{}, {}, {}]}), 4);
   const src = readFileSync(new URL('../app/inbox-count.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(src, /promise/i);
 });

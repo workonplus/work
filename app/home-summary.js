@@ -6,12 +6,14 @@
 // - RADAR-AI없앰(2026-12-12 사용자 결정): 그날 처음 홈을 열 때 서버에 한 번 하던 잊지 말기 찾기(ai-assist todo_radar)는 없앴다 — 홈은 AI를 부르지 않는다.
 // - FORGETWORK(2026-12-14 사용자 결정, 요청 4411): 업무 쪽 잊지 말기 제안(챙길 것 후보·통화·텔레그램 소식)은 세지 않고, 소식 고르기(ai-assist journal_memorable)도
 //   부르지 않는다 — 홈은 AI를 부르지 않는다. 셈 재료 = 미분류 업데이트 + 가족 제안.
+// - 잊지 말기 숫자 '새 것만'(사용자 결정 2026-12-21): 숫자는 처리 전 줄 가운데 잊지 말기 목록에서 아직 안 본 줄만 센다(본 기록 forget-seen.js).
 // 기기 저장 없음. 가족 줄은 세기만 한다(내용을 이 화면에 그리지 않음).
 import {readForgetCount, readInboxParts} from './inbox-count.js';
 import {setHomeAsks} from './home-asks.js';
 import {hasFamily, readNotes} from './family-notes-data.js';
-import {readUpcomingCount} from './forget-upcoming.js';
-import {readWaitingCount} from './forget-waiting.js'; // FORGETWORK ①-c: 기다리는 것(지난 것만)
+import {readUpcomingItems} from './forget-upcoming.js';
+import {readWaitingLate} from './forget-waiting.js'; // FORGETWORK ①-c: 기다리는 것(지난 것만)
+import {readSeenFresh} from './forget-seen.js'; // 잊지 말기 숫자 '새 것만': 본 기록(서버 화면 기억)
 
 export function mountHomeSummary({root, rt = window.KPTURuntime}) {
   if (!root) return null;
@@ -31,11 +33,12 @@ export function mountHomeSummary({root, rt = window.KPTURuntime}) {
     const mine = ++run, owner = scope();
     const parts = early?.parts || readInboxParts(rt); // 가족 줄 읽기와 함께 시작한다(실패는 readForgetCount가 받는다)
     parts.catch(() => {});
-    // FW111-4a: 다가오는 것 줄 수(일정·할 일 읽기는 잊지 말기 묶음과 같은 재료·같은 읽기 한 번, 못 읽으면 0). 가족 줄 읽기와 함께 시작한다.
-    const upcomingRead = readUpcomingCount(rt, undefined, early?.tasks || null).catch(() => 0), waitingRead = readWaitingCount(rt).catch(() => 0);
+    // FW111-4a: 다가오는 것 줄(일정·할 일 읽기는 잊지 말기 묶음과 같은 재료·같은 읽기 한 번, 못 읽으면 빈 목록). 가족 줄 읽기와 함께 시작한다.
+    // 잊지 말기 숫자 '새 것만'(사용자 결정 2026-12-21): 본 기록(다른 기기에서 본 것 포함)도 함께 읽고, 셈은 안 본 줄만(inbox-count.js forgetOpenCount 한 곳).
+    const upcomingRead = readUpcomingItems(rt, undefined, early?.tasks || null).catch(() => []), waitingRead = readWaitingLate(rt).catch(() => []), seenRead = readSeenFresh(rt).catch(() => null);
     const family = await familyRows();
-    const upcoming = await upcomingRead, waiting = await waitingRead;
-    const count = await readForgetCount(rt, {parts, family, upcoming, waiting});
+    const upcoming = await upcomingRead, waiting = await waitingRead, seen = await seenRead;
+    const count = await readForgetCount(rt, {parts, family, upcoming, waiting, seen});
     if (mine !== run || owner !== scope()) return;
     // HOME-잊지말기한줄: 셈이 실패해도 '받음(0)'으로 둔다 — 틀린 숫자 대신 줄 없음, 홈 할 일 칸이 숫자를 끝없이 기다리지 않게.
     paint(Number.isInteger(count) ? count : 0);

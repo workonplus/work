@@ -44,6 +44,7 @@ import {bindRowMenuInput} from './row-menu.js';
 import {rowDotsShown} from './input-kind.mjs'; // PCM2: 넓은 화면이면 줄 ⋯ 없이 줄 우클릭·꾹 누르기
 import {setHomeAsks} from './home-asks.js';
 import {forgetOpenCount} from './inbox-count.js';
+import {seenValue, markForgetSeen} from './forget-seen.js'; // 잊지 말기 숫자 '새 것만': 본 기록(서버 화면 기억)
 import {esc, rowHtml, groupHtml, forgetMenu, soloItem, menuHtml, sendHtml, openFromMeta, NB_NOTE_ACTS, NB_SEND_ACT} from './notice-box.mjs';
 import {createChoiceSheet} from './choice-sheet.js';
 import {waitHtml, emptyHtml} from './wait-state.js';
@@ -56,7 +57,7 @@ import {decide as decideFamily, hasFamily, readNotes} from './family-notes-data.
 import {createUpcoming} from './forget-upcoming.js';
 import {upcomingLine} from './forget-upcoming-model.mjs';
 import {readWaiting, setWaiting} from './forget-waiting.js';
-import {waitingGroups, waitingLine, waitingLateCount, remindChoices} from './forget-waiting-model.mjs';
+import {waitingGroups, waitingLine, isLate, remindChoices} from './forget-waiting-model.mjs';
 import {askChoice} from './small-notice.js';
 import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT} from './forget-promise-model.mjs';
 
@@ -84,7 +85,8 @@ export function openForgetSend(trigger, {send = [], hint = '', onPick = () => {}
 // host: 줄을 그릴 <ul>(바깥 칸은 notice-box 'list' 톤). statusEl: 목록 아래 상태 줄.
 // updates(): {loading, items:[{id, at, body, meta, below, tail, attrs, open}]} — basket.js가 처리 전(미분류) 업데이트 줄 재료를 준다.
 // onUpdateAct(id, act, button): 업데이트 줄 버튼(task·event·note·note-work·note-family·done·noted·dismissed).
-export function mountForgetList(host, {rt = window.KPTURuntime, win = window, statusEl = null, updates = () => ({loading: false, items: []}), onUpdateAct = () => {}, updateCount = () => null} = {}) {
+// updateStamps(): 처리 전 업데이트 줄의 만든 때 목록(읽는 중이면 null). shown(): 이 목록이 지금 화면에 보이는가(잊지 말기 화면이 열려 있음).
+export function mountForgetList(host, {rt = window.KPTURuntime, win = window, statusEl = null, updates = () => ({loading: false, items: []}), onUpdateAct = () => {}, updateStamps = () => null, shown = () => false} = {}) {
   if (!host) return null;
   let notes = [], fOn = false, fWs = '', status = '', scope = radarScope(rt);
   let query = ''; // S70-57 UI-메뉴별검색: '잊지 말기에서 찾기' 글자(맨 위 칸, basket.js가 setQuery로 넘김). 메모리만, 거르기는 아래 items() 한 곳.
@@ -163,8 +165,6 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   // FILES-다시그리기메뉴자리: 메뉴가 열린 채 다시 그려도(재조회·다른 화면 알림) 열린 ⋯ 메뉴는 같은 줄의 새 칸에 붙는다(공용 keepMenus).
   function paint() { return keepMenus([more], {attrs:['data-forget-more']}, paintNow); }
   function paintNow() {
-    // UI-앱안알림 3단계(A4) → S52-20: 메뉴 '홈' 표시는 홈 '잊지 말기' 한 줄과 같은 숫자(처리 안 한 수, 새 읽기 없음).
-    { const n = api.openCount(updateCount()); if (n !== null) setHomeAsks(n); }
     const list = items(), u = updates();
     const focus = host.contains(document.activeElement) ? {row: document.activeElement.closest('[data-nbx-row]')?.dataset.nbxRow, act: document.activeElement.dataset.nbxAct || ''} : null;
     // 화면을 열 때 한 번에 최종 모양: 업데이트 줄 읽기가 끝나기 전에는 묶음을 그리지 않는다(가족 묶음만 먼저 그렸다가 업무 묶음이 끼어드는 깜박임 방지).
@@ -175,6 +175,12 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     else host.innerHTML = `<li>${emptyHtml('없음', {attrs: 'data-forget-empty'})}</li>`;
     if (statusEl) statusEl.textContent = status;
     if (focus?.row) host.querySelector(`[data-nbx-row="${CSS.escape(focus.row)}"] ${focus.act ? `[data-nbx-act="${CSS.escape(focus.act)}"]` : 'button'}`)?.focus({preventScroll: true});
+    // UI-앱안알림 3단계(A4) → S52-20: 메뉴 '홈' 표시는 홈 '잊지 말기' 한 줄과 같은 숫자(새 읽기 없음).
+    // 잊지 말기 숫자 '새 것만'(사용자 결정 2026-12-21): 숫자는 안 본 줄만. 목록이 다 그려진 채 화면에 보이면(찾기로 거르지 않은 때) 지금 줄을 모두 본 것으로
+    //   서버 화면 기억에 남기고(forget-seen.js, 안 본 줄이 있을 때만 씀) 숫자는 0이 된다. 줄은 목록에 그대로 남는다.
+    let n = api.openCount();
+    if (n > 0 && !u.loading && fKnown && upcoming.loaded && wLoaded && pLoaded && !query.trim() && shown()) { markForgetSeen(rt, countRows()); n = api.openCount(); }
+    if (n !== null) setHomeAsks(n);
   }
 
   async function loadFamily() {
@@ -199,6 +205,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     if (workspace !== ws()) return;
     promises = got; pLoaded = true; paint();
   }
+  // 숫자 재료: 이 목록이 그리는 처리 전 줄(지난 약속은 세지 않음). 모르는 것은 null.
+  const countRows = () => ({family: fOn ? notes : null, updates: updateStamps(), upcoming: upcoming.loaded ? upcoming.items() : null, waiting: wLoaded ? waiting.filter(w => isLate(w)) : null});
   const refresh = () => Promise.all([loadFamily(), upcoming.refresh(), loadWaiting(), loadPromises()]);
 
   // ── FORGET-업무노트 [가족 노트에]: 고르기 창 없이 그 노트 맨 위 한 줄 → 그 줄을 처리한 것으로(되돌리기는 노트의 그 줄까지 뺀다) ──
@@ -368,8 +376,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     noteActs: kind => noteActsFor(kind, fOn),
     // S70-57: 맨 위 칸 '잊지 말기에서 찾기'(basket.js registerScreenFind)가 부른다. 같은 글자면 다시 그리지 않는다.
     query: () => query, setQuery: (raw, {again} = {}) => { const next = String(raw ?? ''); if (next === query && !again) return; query = next; paint(); },
-    // 처리 전 줄 수(HOME-점잊지말기만): 홈 점·PC 숫자와 같은 공용 forgetOpenCount(inbox-count.js) — 이 목록이 그리는 처리 전 줄의 출처만. 모르면 null.
-    openCount: count => forgetOpenCount({family: fOn ? notes : null, updates: count, upcoming: upcoming.loaded ? upcoming.items().length : null, waiting: wLoaded ? waitingLateCount(waiting) : null})};
+    // 잊지 말기 숫자(HOME-점잊지말기만): 홈 점·PC 숫자와 같은 공용 forgetOpenCount(inbox-count.js) — 이 목록이 그리는 처리 전 줄 가운데 안 본 줄만(본 기록 forget-seen.js). 모르면 null.
+    openCount: () => forgetOpenCount({...countRows(), seen: seenValue(rt)})};
   paint();
   return api;
 }

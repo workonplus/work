@@ -6,21 +6,22 @@ import {readFileSync} from 'node:fs';
 globalThis.window ??= {KPTURuntime: null, addEventListener() {}};
 const {forgetOpenCount} = await import('../app/inbox-count.js');
 await import('../app/home-summary.js');
+const S = n => Array.from({length: n}, (_, i) => `2026-12-0${(i % 9) + 1}T00:00:00Z`); // 만든 때 목록(가짜)
 const read = rel => readFileSync(new URL('../app/' + rel, import.meta.url), 'utf8');
 
 test('HOME-점잊지말기만: 홈 숫자 = 잊지 말기 목록 처리 전 줄 수(공용 forgetOpenCount 한 곳); 모르면 숨김', () => {
   // FORGETWORK(2026-12-14 사용자 결정, 요청 4411): 업무 제안(챙길 것 후보·소식)은 세지 않는다 — 미분류 업데이트 + 가족 제안만.
-  assert.equal(forgetOpenCount({updates: 4}), 4);
-  assert.equal(forgetOpenCount({updates: 0, family: [{}, {}]}), 2);
-  assert.equal(forgetOpenCount({updates: 1, family: null}), 1);
-  assert.equal(forgetOpenCount({updates: 1, candidates: [{status: 'open'}], news: [{status: 'suggested', kind: 'ask'}]}), 1, '옛 재료를 넘겨도 세지 않는다');
+  assert.equal(forgetOpenCount({updates: S(4)}), 4);
+  assert.equal(forgetOpenCount({updates: S(0), family: [{}, {}]}), 2);
+  assert.equal(forgetOpenCount({updates: S(1), family: null}), 1);
+  assert.equal(forgetOpenCount({updates: S(1), candidates: [{status: 'open'}], news: [{status: 'suggested', kind: 'ask'}]}), 1, '옛 재료를 넘겨도 세지 않는다');
   assert.equal(forgetOpenCount({updates: null}), null);
   assert.equal(forgetOpenCount({}), null);
   // 홈은 소식 고르기(AI)를 부르지 않는다.
   assert.doesNotMatch(read('home-summary.js').replace(/\/\/.*$/gm, ''), /forget-news-data|readNewsForCount|journal_memorable/);
   // 홈과 목록이 같은 함수를 쓴다(옛 forgetCount·readInboxCount 따로 세기 없음).
   assert.match(read('home-summary.js'), /readForgetCount\(rt,/);
-  assert.match(read('forget-list.js'), /openCount: count => forgetOpenCount\(/);
+  assert.match(read('forget-list.js'), /openCount: \(\) => forgetOpenCount\(/);
   assert.doesNotMatch(read('home-summary.js') + read('forget-list.js') + read('inbox-count.js'), /forgetCount\(|readInboxCount|openTodos|inboxCount\(/);
 });
 
