@@ -34,12 +34,12 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   test.use({ hasTouch: hand });
   test('입은 모습 → 옷 바꾸기 → 그림 없는 옷(펼친 코디로) → 저장 → 새로고침, 자리 안 움직임·가로 넘침·하단바 가림 없음', async ({ page }) => {
     const srv = await open(page, width, height), { s, errors } = srv; await is(card(page), 'worn'); await openLook(page); await is(board(page), 'worn'); const D = detail(page);
-    expect(await idsOf(board(page))).toEqual([PANTS, SHOES, SHIRT, KNIT, COAT]); await expect(board(page).locator('.lo-on > :first-child')).toHaveClass('lo-g-body'); await expect(board(page).locator('img,canvas')).toHaveCount(6);
+    expect(await idsOf(board(page))).toEqual([SHOES, PANTS, SHIRT, KNIT, COAT]); await expect(board(page).locator('.lo-on > :first-child')).toHaveClass('lo-g-body'); await expect(board(page).locator('img,canvas')).toHaveCount(6);
     // 모두 같은 칸에 그대로 겹치고, 사람이 그림 칸 높이를 채우며 잘리지 않는다
     const spots = await board(page).locator('.lo-on > div').evaluateAll(els => [...new Set(els.map(e => e.style.cssText))].length); expect(spots).toBe(1);
     const fit = await board(page).evaluate(el => { const f = el.getBoundingClientRect(); return [...el.querySelectorAll('.lo-on > div')].map(g => { const r = g.getBoundingClientRect(), b = g.loBox; return [r.x + b.x * r.width - f.x, f.right - r.x - (b.x + b.w) * r.width, r.y + b.y * r.height - f.y, f.bottom - r.y - (b.y + b.h) * r.height, r.width / r.height]; }); }); for (const [l, r, t, b, ratio] of fit) { expect(Math.min(l, r, t, b)).toBeGreaterThanOrEqual(0); expect(ratio).toBeCloseTo(2 / 3, 2); }
     const where = async () => [await board(page).boundingBox(), await D.locator('[data-lo-slots]').boundingBox()].map(b => [b.x, b.y, b.width, b.height].map(Math.round)), top = async () => { await D.evaluate(el => el.scrollTo(0, 0)); await page.evaluate(() => scrollTo(0, 0)); }; await top(); const before = await where(); await expect(chip(D)).toBeVisible();
-    await pick(D, 'shirt').click(); await expect.poll(() => idsOf(board(page))).toEqual([PANTS, SHOES, KNIT, COAT]); await is(board(page), 'worn');
+    await pick(D, 'shirt').click(); await expect.poll(() => idsOf(board(page))).toEqual([SHOES, PANTS, KNIT, COAT]); await is(board(page), 'worn');
     await pick(D, 'bottom', JEANS).click(); await is(board(page), 'flat'); await blocked(page, D, '입은 그림 없음: 가상 청바지'); expect((await idsOf(board(page))).sort()).toEqual([KNIT, JEANS, COAT, SHOES]); await top(); expect(await where()).toEqual(before);
     await expect.poll(() => srv.row(LOOK).metadata.wardrobe.outfit.map(r => r.note_id)).toEqual([JEANS, KNIT, COAT, SHOES]); await reload(page); await expect(board(page)).toHaveAttribute('data-state', 'ready'); await is(board(page), 'flat'); await pick(D, 'bottom', PANTS).click(); await is(board(page), 'worn'); await expect(chip(D)).toBeVisible();
     // 그림의 옷을 누르면 맨 위 옷이 열린다(겉옷 사이로 보이는 니트)

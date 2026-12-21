@@ -45,8 +45,8 @@ test('어느 옷을 넣나(셔츠 줄의 옷만, 티셔츠는 아님), 그리는
   const row = slot => ({id: slot, slot}), P = row('bottom');
   assert.equal(m.tuckable([row('shirt'), P]), 'shirt'); assert.equal(m.tuckable([row('knit'), row('shirt'), row('tee'), P]), 'shirt'); assert.equal(m.tuckable([row('knit'), row('tee'), P]), null, '셔츠 없음 — 티셔츠는 넣입 대상 아님');
   assert.equal(m.tuckable([row('shirt')]), null, '하의 없음'); assert.equal(m.tuckable([row('knit'), P]), null); assert.equal('isShirt' in m, false);
-  const rows = ['bottom', 'shoes', 'tee', 'shirt', 'knit', 'outer'].map(row), order = id => m.tuckOrder(rows, id).map(x => x.slot);
-  assert.deepEqual(order('shirt'), ['tee', 'shirt', 'bottom', 'shoes', 'knit', 'outer']); assert.deepEqual(order(null), rows.map(x => x.slot));
+  const rows = ['shoes', 'bottom', 'tee', 'shirt', 'knit', 'outer'].map(row), order = id => m.tuckOrder(rows, id).map(x => x.slot);
+  assert.deepEqual(order('shirt'), ['tee', 'shirt', 'shoes', 'bottom', 'knit', 'outer']); assert.deepEqual(order(null), rows.map(x => x.slot));
 });
 test('저장: 놓은 자리와 함께 적히고, 옷을 바꿔도 이어지며, 옛 값은 빼 입기', () => {
   const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, lay = {seed: 4, at: {[U(1)]: [40, 50, 5]}, z: [U(1)]};
@@ -74,4 +74,17 @@ test('얼굴·손 맨 위: 턱 위 얼굴과 몸에서 떨어진 손끝만 고�
   const collar = draw([40, 20, 20, 12]), pants = draw([37, 70, 26, 70]); assert.equal(m.frontOver(front, [collar]), front, '깃이 턱을 덮으면 올림'); assert.equal(m.frontOver(front, [pants]), null, '덮은 데 없으면 그리지 않음');
   const stuck = draw([40, 8, 20, 14], [46, 25, 8, 6], [30, 31, 40, 10], [37, 41, 26, 45], [28, 34, 9, 56], [63, 34, 9, 56], [37, 86, 10, 58], [53, 86, 10, 58]); const s = m.frontMask(stuck, C, R); assert.equal(s[85 * C + 30], 0, '몸에 붙은 손은 찾지 않음');
   assert.equal(m.frontMask(new Uint8Array(C * R), C, R), null);
+});
+test('바지 밑단: 신발 위 끝에서 조금 아래까지만 남기고, 신발 없는 곳은 발바닥까지, 짧은 바지는 그대로', () => {
+  const body = draw([40, 8, 20, 20], [37, 30, 26, 110], [38, 140, 10, 6], [52, 140, 10, 6]), shoes = draw([36, 138, 13, 9], [51, 138, 13, 9]), long = draw([37, 70, 26, 80]);
+  const hem = m.hemMask(long, shoes, body, C, R), on = (x, y) => hem[y * C + x] === 255;
+  assert.ok(on(40, 120) && on(40, 140), '신발 위 끝 조금 아래까지는 남김(밑단이 신발 등을 덮음)'); assert.equal(on(40, 143), false, '신발 위 끝에서 4칸 넘게 내려간 밑단'); assert.equal(on(50, 147), false, '발바닥 아래');
+  assert.equal(m.hemMask(draw([37, 70, 26, 60]), shoes, body, C, R), null, '짧은 바지는 자를 것 없음');
+  assert.equal(m.hemMask(long, null, body, C, R)[148 * C + 40], 0, '신발이 없으면 발바닥 아래만');
+});
+test('목 빈틈: 목보다 넓게 파인 깃과 목 사이 빈칸만 고르고, 어깨 위 하늘·목·옷은 고르지 않는다', () => {
+  const body = draw([42, 8, 16, 18], [46, 26, 8, 8], [33, 32, 34, 60]), knit = draw([30, 30, 12, 50], [58, 30, 12, 50], [30, 36, 40, 44]);
+  const gap = m.neckGap(body, [knit], C, R), on = (x, y) => gap?.[y * C + x] === 255;
+  assert.ok(on(43, 30) && on(56, 31), '목 양옆 빈틈'); assert.equal(on(50, 32), false, '목'); assert.equal(on(43, 28), false, '깃 위(어깨 위 하늘)'); assert.equal(on(35, 40), false, '옷');
+  assert.equal(m.neckGap(body, [draw([30, 32, 40, 48])], C, R), null, '깃이 목에 붙으면 메울 것 없음');
 });

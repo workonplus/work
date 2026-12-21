@@ -3,8 +3,8 @@
 // 그림은 다른 AI가 그려 옷 그림과 같은 드라이브 폴더에 넣는다. 앱은 만들거나 고치지 않고, 몸과 안 맞는 그림은 쓰지 않는다(펼친 코디로).
 export const WORN = Object.freeze({w: 1000, h: 1500, mid: 500}), BODY_NAME = 'BODY-01';
 // 겹치는 차례(아래 → 위). 몸은 이보다 먼저.
-// 윗옷은 종류 자리(요청 4873번): 티셔츠(맨 안) → 셔츠 → 니트 → 겉옷.
-export const WORN_ORDER = Object.freeze(['bottom', 'shoes', 'tee', 'shirt', 'knit', 'outer', 'hat', 'acc']);
+// 윗옷은 종류 자리(요청 4873번): 티셔츠(맨 안) → 셔츠 → 니트 → 겉옷. 바지 밑단은 신발 위(요청 4885번 이음새 ⑤ — 신발 → 하의).
+export const WORN_ORDER = Object.freeze(['shoes', 'bottom', 'tee', 'shirt', 'knit', 'outer', 'hat', 'acc']);
 const UPPER = ['tee', 'shirt', 'knit'];
 
 // ---------- 파일 이름 ----------

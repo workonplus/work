@@ -137,6 +137,38 @@ export function frontMask(body, cols, rows) {
 // 그중 옷이 실제로 덮은 자리가 있을 때만 다시 올린다(덮은 게 없으면 null — 그릴 것 없음). worn = 입은 옷들의 (자른 뒤) 알파.
 export function frontOver(front, worn) { if (!front) return null; for (const a of worn) for (let i = 0; i < a.length; i++) if (front[i] && a[i] >= SOLID) return front; return null; }
 
+// ---------- 바지 밑단 ----------
+// 바지는 신발 위에 그린다(밑단이 신발 등을 조금 덮음). 그림마다 길이가 달라 너무 긴 밑단은 자른다: 신발이 있는 세로줄은 신발 위 끝에서 OVER칸 아래까지, 그 밖은 몸의 발바닥(맨 아래 줄)까지.
+// pants·shoes(없으면 null)·body = 알파 → 바지를 남길 자리 0/255 또는 null(자를 것 없음).
+const OVER = 25, SOLE = 4;
+export function hemMask(pants, shoes, body, cols, rows) {
+  const k = cols / WORN.w, ky = rows / WORN.h; let sole = -1; for (let i = body.length - 1; i >= 0; i--) if (body[i] >= SOLID) { sole = Math.floor(i / cols); break; }
+  const out = new Uint8Array(cols * rows).fill(255); let any = false; if (sole < 0) return null;
+  for (let x = 0; x < cols; x++) {
+    let top = -1; if (shoes) for (let y = 0; y < rows; y++) if (shoes[y * cols + x] >= SOLID) { top = y; break; }
+    const end = top >= 0 ? Math.min(top + OVER * ky, sole + SOLE * ky) : sole + SOLE * ky;
+    for (let y = Math.max(0, Math.ceil(end)); y < rows; y++) if (pants[y * cols + x] > 0) { out[y * cols + x] = 0; any = true; }
+  }
+  return any ? out : null;
+}
+
+// ---------- 목 빈틈 ----------
+// 깃이 몸의 목보다 넓게 파이면 목과 깃 사이로 배경이 보인다 → 옷 안쪽 색으로 메울 자리. 목 둘레(가운데 GAP_SIDE칸, 옷 위 끝에서 GAP_DOWN칸)의 빈칸 가운데
+// 같은 줄 양옆과 바로 아래가 옷인 칸만(어깨 위 하늘은 들지 않음). body·worn = 기준 몸·입은 옷들의 (자른 뒤) 알파 → 0/255 또는 null.
+const GAP_SIDE = 130, GAP_DOWN = 120;
+export function neckGap(body, worn, cols, rows) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, a = Math.max(0, Math.floor(mid - GAP_SIDE * k)), b = Math.min(cols, Math.ceil(mid + GAP_SIDE * k)), dress = new Uint8Array(cols * rows);
+  for (const w of worn) for (let i = 0; i < w.length; i++) if (w[i] >= SOLID) dress[i] = 1;
+  let top = rows; for (let x = a; x < b; x++) for (let y = 0; y < top; y++) if (dress[y * cols + x]) { top = y; break; } if (top >= rows) return null;
+  const out = new Uint8Array(cols * rows), empty = i => !dress[i] && body[i] < 24; let any = false;
+  for (let y = top; y < Math.min(rows, top + GAP_DOWN * ky); y++) for (let x = a; x < b; x++) {
+    const i = y * cols + x; if (!empty(i)) continue;
+    let l = x; while (l >= a && !dress[y * cols + l]) l--; let r = x; while (r < b && !dress[y * cols + r]) r++; let d = y; while (d < rows && d < top + GAP_DOWN * ky && !dress[d * cols + x]) d++;
+    if (l >= a && r < b && d < rows && dress[d * cols + x]) { out[i] = 255; any = true; }
+  }
+  return any ? out : null;
+}
+
 // ---------- 넣어 입기 ----------
 // 이 코디에서 넣어 입을 셔츠: 하의와 셔츠 줄의 옷이 있을 때 그 옷 id(셔츠인지는 옷 종류 한 곳 — note-wardrobe-model.mjs topKindOf, 요청 4873번). 티셔츠는 넣어 입기 대상이 아니다.
 // 셔츠보다 안쪽 옷(티셔츠)도 함께 들어간다. list = [{id, slot}]

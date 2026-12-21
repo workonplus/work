@@ -36,7 +36,7 @@ test('몸보다 큰 그림 줄이기: 목 자리(위 끝)는 그대로, 좌우 �
   assert.equal(m.wornFault('outer', pic(100, 900, 500, 1000), BODY), 'off', '목 자리가 어긋나면 줄이지 않고 안 맞음');
 });
 test('입은 모습은 상의·하의가 있고 모든 옷에 그림이 있을 때만, 신발은 없으면 없이, 겹치는 차례는 하의 → 신발 → 안쪽 상의 → 상의 → 겉옷', () => {
-  assert.equal(m.wornBlock(ALL), null); assert.deepEqual(m.wornOrder(ALL).map(x => x.slot), ['bottom', 'shoes', 'tee', 'shirt', 'knit', 'outer']);
+  assert.equal(m.wornBlock(ALL), null); assert.deepEqual(m.wornOrder(ALL).map(x => x.slot), ['shoes', 'bottom', 'tee', 'shirt', 'knit', 'outer']);
   for (const slot of ['shoes', 'outer', 'knit', 'shirt', 'tee']) assert.equal(m.wornBlock(ALL.filter(x => x.slot !== slot)), null, slot);
   for (const up of ['knit', 'shirt', 'tee']) assert.equal(m.wornBlock([row(up), row('bottom')]), null, up);
   for (const slot of ['outer', 'knit', 'shirt', 'tee', 'shoes', 'bottom']) assert.deepEqual(m.wornBlock(ALL.map(x => x.slot === slot ? {...x, wear: false, body: false} : x)), {why: 'none', ids: [`n-${slot}`]}, slot);
