@@ -297,6 +297,29 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       expect(seen.errors).toEqual([]);
     });
 
+    test('진행 그림 ⋯ → 줄·표시 빼기(요청 4878), 되돌리기, 새로고침·다시 만들기에도 빠진 채로', async ({page}) => {
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
+      await ready(page);
+      const menu = id => page.locator(`#rowMenu [data-row-item="${id}"]`), lanes = view(page).locator('.rr-lane'), n = await lanes.count();
+      const name = (await lanes.first().locator('.rr-lane-head b').textContent()).trim();
+      await lanes.first().locator('.rr-lane-menu').click(); await menu('lane').click();
+      await expect(lanes).toHaveCount(n - 1); await expect(view(page).locator('.rr-lane-head b', {hasText:name})).toHaveCount(0);
+      await page.getByRole('button', {name:'되돌리기'}).click();
+      await expect(lanes).toHaveCount(n);
+      await lanes.first().locator('.rr-lane-menu').click(); await menu('lane').click();
+      await expect.poll(() => Object.keys(seen.patches.at(-1)?.metadata.review.report.edits || {})).toEqual([`x:${name}`]);
+      // 표시 하나만 빼기: 그 줄의 표시가 하나 준다
+      const second = lanes.first(), marks = await second.locator('.rr-track .rr-m').count();
+      if (marks > 1) { await second.locator('.rr-lane-menu').click(); await menu('m0').click(); await expect(second.locator('.rr-track .rr-m')).toHaveCount(marks - 1); await page.getByRole('button', {name:'되돌리기'}).click(); await expect(second.locator('.rr-track .rr-m')).toHaveCount(marks); }
+      await page.reload(); await ready(page);
+      await expect(lanes).toHaveCount(n - 1); await expect(view(page).locator('.rr-lane-head b', {hasText:name})).toHaveCount(0);
+      await view(page).locator('[data-rr-again]').click();
+      await expect.poll(() => seen.ai.length).toBe(2); expect(seen.ai.at(-1).hide).toEqual([name]);
+      await expect(view(page).locator('[data-rr-again]')).toBeEnabled({timeout:15000});
+      await expect(view(page).locator('.rr-lane-head b', {hasText:name})).toHaveCount(0);
+      expect(seen.errors).toEqual([]);
+    });
+
     test('빠진 것 물음에 답 쓰기 → 그날 하루 기록 끝에 한 줄, 보고서에는 답한 것으로', async ({page}) => {
       const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
       await ready(page);
@@ -315,9 +338,10 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       expect(seen.errors).toEqual([]);
     });
 
-    test('주: 짧은 모양(이레 사진 줄 → 움직인 줄 → 이야기 → 마디 셋까지 → 빠진 것 둘까지), [주|달]로 오간다', async ({page}) => {
+    test('주: 짧은 모양(이레 사진 줄 → 움직인 줄 → 이야기 → 마디 셋까지 → 빠진 것 둘까지), [주|월]로 오간다', async ({page}) => {
       const {seen} = await openReviewHome(page, {query:'?view=review&rp=week.2026-12-13'});
       await ready(page);
+      await expect(view(page).locator('[data-rr-unit]')).toHaveText(['주', '월']); // 단위 고르기는 주|월(요청 4878 사용자 결정)
       await expect(view(page).locator('[data-rr-name]')).toHaveText('12월 3주');
       await expect(view(page).locator('[data-rr-day]')).toHaveCount(7);
       expect(await sections(page)).toEqual(['lead', 'calendar', 'lanes', 'weeks', 'quotes', 'foot']);

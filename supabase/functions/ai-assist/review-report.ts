@@ -11,7 +11,7 @@ import { CONTROL, EMAIL, PHONE, chars, scrub } from "./evidence.ts";
 import { looksSecret, maskSecret } from "./note-secret.ts";
 import { privateLine } from "../_shared/review-private.mjs";
 import { AHEAD_DAYS, cut, datesIn, isRealDay, num, oneLine, plusDays, type ReviewPeriod, reviewPeriodOf, sayDay, squeeze, WEEK, weekday } from "./review-dates.ts";
-import { laneCover, laneKnows, type LaneResult, type MarkKind, type ReviewAsk, type ReviewEvent, type ReviewRecord, type ReviewRecordKind } from "./review-lanes.ts";
+import { laneKnows, type LaneResult, type MarkKind, type ReviewAsk, type ReviewEvent, type ReviewRecord, type ReviewRecordKind } from "./review-lanes.ts";
 import { type CalendarFill, sentences } from "./review-rules.ts";
 
 export { AHEAD_DAYS, datesIn, isRealDay, LANE_BACK, laneReadFrom, plusDays, reviewPeriodOf, type ReviewPeriod, type ReviewUnit } from "./review-dates.ts";
@@ -26,15 +26,19 @@ export const REVIEW_REPORT_LIMITS = Object.freeze({
   title: 40, lead: 360, weekTitle: 30, weekText: 320, dayWord: 8, dayText: 140, quoteMin: 4, quote: 40, quoteNote: 24, askTitle: 40, askWhy: 90, factText: 120,
   facts: 14, quotesWeekly: 5, quotesMonth: 6, quotesWeek: 3, asksMonth: 3, asksWeek: 2,
   factTokens: 3500, writeTokens: 4500, factTimeoutMs: 55000, writeTimeoutMs: 60000,
-  daily: 10,
+  daily: 10, hide: 100,
 });
 export const REVIEW_REPORT_BODY_BYTES = REVIEW_REPORT_LIMITS.bodyBytes;
 
 // ---- 요청 ----
 // {kind, unit, from, diary, events:[{day, to, time, title, skip}]}. diary:false = 하루 기록을 잠근 사람(잠근 글이 보고서 화면에 드러나지 않게 서버가 읽지도 않는다).
-export type ReviewReportRequest = { period: ReviewPeriod; diary: boolean; events: ReviewEvent[] };
+// hide = 사용자가 돌아보기 진행 그림에서 뺀 줄(조직 이름)·표시(이름|종류|시작|끝). 그림·글 재료에서 뺀다(원본 기록은 그대로, 요청 4878).
+export type ReviewReportRequest = { period: ReviewPeriod; diary: boolean; events: ReviewEvent[]; hide: string[] };
 export function parseReviewReportRequest(b: Record<string, unknown>): ReviewReportRequest | null {
-  if (Object.keys(b).sort().join(",") !== "diary,events,from,kind,unit") return null;
+  const keys = Object.keys(b).sort().join(",");
+  if (keys !== "diary,events,from,kind,unit" && keys !== "diary,events,from,hide,kind,unit") return null;
+  const hide = b.hide ?? [];
+  if (!Array.isArray(hide) || hide.length > REVIEW_REPORT_LIMITS.hide || !hide.every((h) => typeof h === "string" && h.trim() && chars(h) <= 100)) return null;
   const period = reviewPeriodOf(b.unit, b.from);
   if (!period || typeof b.diary !== "boolean" || !Array.isArray(b.events) || b.events.length > REVIEW_REPORT_LIMITS.events) return null;
   const events: ReviewEvent[] = [];
@@ -49,7 +53,7 @@ export function parseReviewReportRequest(b: Record<string, unknown>): ReviewRepo
     const title = oneLine(e.title);
     if (title) events.push({ day: e.day, to: e.to, time: e.time, title, skip: e.skip });
   }
-  return { period, diary: b.diary, events };
+  return { period, diary: b.diary, events, hide: [...new Set(hide.map((h) => oneLine(h)))] };
 }
 
 // 진행 그림 말고 다른 칸(글 재료·달력·물음)이 쓰는 기록과 일정: 기간 밖 일은 뺀다.
@@ -325,9 +329,7 @@ export function parseReviewReport(raw: string, input: CheckContext & { facts: Fa
       if (flat(text.join("")).includes(flat(f.text)) || chars(text[i]) + chars(f.text) > L.weekText) continue;
       text[i] = [text[i], f.text].filter(Boolean).join(" "); used.add(f.id);
     }
-    // 같은 기간 그림 줄(투표·합의 등)을 이야기가 빠뜨렸으면 규칙 문장으로 채운다. 넘치면 AI 문장을 뒤에서부터 덜어 낸다.
-    const cover = laneCover(slot, input.lanes, `${text.join(" ")} ${w.title ?? ""}`);
-    if (cover && chars(cover) <= L.weekText) { const kept = splitSentences(text[0]); while (kept.length && chars([...kept, cover].join(" ")) > L.weekText) kept.pop(); text[0] = [...kept, cover].join(" "); }
+    // 같은 기간 그림 줄을 이야기가 빠뜨린 것은 화면이 그릴 때 규칙 문장으로 채운다(_shared/review-cover.mjs — 사용자가 그림에서 뺀 줄은 바로 빠지게).
     const shown = text.filter(Boolean), name = label(w.title, L.weekTitle, input, inSlot.map((f) => f.day));
     if (shown.length) weeks.push({ from: slot.from, to: slot.to, title: name && ownTitle(name, inSlot, input, 1) ? name : "", text: shown });
   }

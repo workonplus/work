@@ -13,7 +13,7 @@ import {notify} from './small-notice.js';
 import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, REVIEW_MINE} from './my-review-model.mjs';
 import {openReport, makeReport, making, saveEdit, answerAsk, readReportPhotos} from './review-report-data.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
-import {applyEdits, ANSWER_MAX, calendarCells, cleanText, dayNo, dayName, firstPick, gamesTitle, heroLabel, humanNodes, laneNow, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, weekRange, withEdit, xOf} from './review-report-model.mjs';
+import {applyEdits, ANSWER_MAX, calendarCells, cleanText, dayNo, dayName, firstPick, gamesTitle, heroLabel, humanNodes, laneNow, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, weekRange, withEdit, xOf, laneKey} from './review-report-model.mjs';
 
 const rt = window.KPTURuntime;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -40,7 +40,7 @@ function navHtml(period) {
   const name = period.kind === 'month' ? `${period.year}년 ${period.month}월` : period.name;
   return `<div class="rr-nav"><button type="button" class="icon-btn" data-rr-go="-1" aria-label="지난${unit}">‹</button><b data-rr-name>${esc(name)}</b>`
     + `<button type="button" class="icon-btn" data-rr-go="1" aria-label="다음 ${unit}"${next.from > today() ? ' disabled' : ''}>›</button>`
-    + `<span class="ds-seg rr-seg" role="group" aria-label="돌아보기 단위">${[['week', '주'], ['month', '달']].map(([k, t]) => `<button type="button" class="ds-seg-btn" data-rr-unit="${k}" aria-pressed="${k === period.kind}">${t}</button>`).join('')}</span></div>`;
+    + `<span class="ds-seg rr-seg" role="group" aria-label="돌아보기 단위">${[['week', '주'], ['month', '월']].map(([k, t]) => `<button type="button" class="ds-seg-btn" data-rr-unit="${k}" aria-pressed="${k === period.kind}">${t}</button>`).join('')}</span></div>`;
 }
 function heroHtml(period, r) {
   const head = `<small data-rr-when>${esc(heroLabel(period, r.today))}</small><h1 data-rr-title ${edit('title', '제목')}>${esc(r.title || `${period.kind === 'month' ? period.month + '월' : period.name} 돌아보기`)}</h1>`;
@@ -54,7 +54,7 @@ function lanesHtml(r, period) {
   const day = laneNow(l, r.today), now = day ? `<u class="rr-now" style="left:${xOf(day, l).toFixed(2)}%"><b>오늘</b></u>` : '', t = l.together;
   const hi = x => (t && x.marks.some(m => m.kind === 'ok' && !m.plan && m.from <= t.day && m.to >= t.day) ? `<u class="rr-hi" style="left:${xOf(t.day, l).toFixed(2)}%"></u>` : '');
   const rate = new Map(l.votes.map(v => [v.name, v.rate])); // 찬성률은 그 줄 오른쪽 글자에(같은 조직을 아래에 한 번 더 쓰지 않는다)
-  const rows = l.lanes.map(x => `<li class="rr-lane"><div class="rr-lane-head"><b>${esc(x.name)}</b><span>${esc(x.status)}${rate.has(x.name) ? ` · 찬성 ${esc(rate.get(x.name))}%` : ''}</span></div><div class="rr-track">${hi(x)}${x.marks.map((m, i, all) => {
+  const rows = l.lanes.map(x => `<li class="rr-lane"><div class="rr-lane-head"><b>${esc(x.name)}</b><span>${esc(x.status)}${rate.has(x.name) ? ` · 찬성 ${esc(rate.get(x.name))}%` : ''}</span><button type="button" class="icon-btn rr-lane-menu" data-rr-lane="${esc(x.name)}" aria-haspopup="menu" aria-label="${esc(x.name)} 메뉴">⋯</button></div><div class="rr-track">${hi(x)}${x.marks.map((m, i, all) => {
     const b = markBox(m, l), push = (x.shift ||= markShift(all))[i], at = left => `left:${push ? `calc(${left.toFixed(2)}% + ${push}px)` : `${left.toFixed(2)}%`}`, wide = m.kind === 'vote' || m.to > m.from, say = `${markLabel(m, month)} ${MARK_NAME[m.kind]}${m.plan ? ' 예정' : ''}`;
     return `<i class="rr-m rr-${m.kind}${m.plan ? ' rr-plan' : ''}" role="img" aria-label="${esc(say)}" title="${esc(say)}" style="${at(b.left)}${wide ? `;width:${b.width.toFixed(2)}%` : ''}"></i>${all.slice(0, i).some(o => o.from === m.from && o.to === m.to) ? '' : `<i class="rr-d" aria-hidden="true" style="${all.some((o, k) => k !== i && o.from === m.from && o.to === m.to) ? `left:${Math.min(97, Math.max(3, b.left)).toFixed(2)}%` : at(Math.min(97, Math.max(3, b.left)))}">${esc(markLabel(m, month))}</i>`}`; // 같은 날 둘이면 날짜는 한 번
   }).join('')}</div></li>`).join('');
@@ -77,7 +77,7 @@ function weeksHtml(r) {
   if (!r.weeks.length) return '';
   return `<div class="rr-weeks" data-rr-weeks>${r.weeks.map(w => {
     const pics = w.photos.length ? `<div class="rr-pics${w.photos.length > 1 ? ' is-two' : ''}">${w.photos.map(p => `<figure>${photo(p.ref, '', p.cap || dayName(p.day), `p:w:${w.from}:${p.at}`)}<figcaption>${esc([`${dayNo(p.day)}일`, p.cap].filter(Boolean).join(', '))}</figcaption></figure>`).join('')}</div>` : '';
-    return `<article class="rr-week${pics ? '' : ' no-ph'}" data-rr-week="${w.from}">${pics}<div><small>${esc(weekRange(w))}</small>${w.title ? `<h3 ${edit(`w:${w.from}:title`, '이야기 제목')}>${esc(w.title)}</h3>` : ''}${w.text.map(x => `<p ${edit(`w:${w.from}:${x.at}`, '이야기')}>${esc(x.t)}</p>`).join('')}${[0, 1].map(i => putPhoto(`p:w:${w.from}:${i}`)).join('')}</div></article>`;
+    return `<article class="rr-week${pics ? '' : ' no-ph'}" data-rr-week="${w.from}">${pics}<div><small>${esc(weekRange(w))}</small>${w.title ? `<h3 ${edit(`w:${w.from}:title`, '이야기 제목')}>${esc(w.title)}</h3>` : ''}${w.text.map(x => `<p ${edit(`w:${w.from}:${x.at}`, '이야기')}>${esc(x.t)}</p>`).join('')}${w.more ? `<p class="rr-more" data-rr-more>${esc(w.more)}</p>` : ''}${[0, 1].map(i => putPhoto(`p:w:${w.from}:${i}`)).join('')}</div></article>`;
   }).join('')}</div>`;
 }
 const quotesHtml = r => (r.quotes.length ? `<section data-rr-quotes><h2>하루 기록 속 ${native(r.quotes.length)} 마디</h2><ul class="rr-quotes">${r.quotes.map(q => `<li><time>${dayNo(q.day)}일</time><div><b>“${esc(q.text)}”</b>${q.note ? `<span>${esc(q.note)}</span>` : ''}</div></li>`).join('')}</ul></section>` : '');
@@ -166,6 +166,15 @@ function editText(el) {
   box.addEventListener('keydown', e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); end(false); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); end(true); } });
   if (day) box.style.setProperty('--rr-after-day', `${Math.max(0, el.getClientRects()[0].left - el.parentElement.getBoundingClientRect().left - parseFloat(getComputedStyle(el.parentElement).paddingLeft))}px`); // 첫 줄은 날짜 뒤 제자리에서
   el.classList.remove('is-empty'); el.removeAttribute('role'); el.replaceChildren(box); fitAll(el); box.focus(); box.setSelectionRange(was.length, was.length);
+}
+// 진행 그림의 줄·표시 빼기(요청 4878 "틀린거 삭제도"): 돌아보기 화면에서만 빠지고 원본 기록은 그대로. [다시 만들기]에도 빠진 채로.
+function laneMenu(button) {
+  if (locked()) return;
+  const lane = st.report.lanes?.lanes.find(l => l.name === button.dataset.rrLane); if (!lane) return;
+  const month = Number(period().from.slice(5, 7)), say = m => `${markLabel(m, month)} ${MARK_NAME[m.kind]}${m.plan ? ' 예정' : ''}`;
+  const items = [...lane.marks.map((m, i) => ({id:`m${i}`, label:`${say(m)} 빼기`})), {id:'lane', label:'이 줄 빼기', last:true}];
+  void import('./row-menu.js').then(({openRowMenu}) => openRowMenu(button, {key:`lane:${lane.name}`, label:lane.name, row:button.closest('.rr-lane'), items,
+    run:id => { const m = id === 'lane' ? null : lane.marks[Number(id.slice(1))]; void change(laneKey(lane.name, m), '', m ? `${say(m)} 표시를 뺐어요.` : `${lane.name} 줄을 뺐어요.`); }}));
 }
 function photoMenu(slot) {
   if (locked()) return;
@@ -294,6 +303,7 @@ root.addEventListener('click', event => {
   }
   if (b.dataset.rrPut) { void pickPhoto(b.dataset.rrPut, b); return; }
   if (b.dataset.rrAnswer) { askAnswer(b); return; }
+  if (b.dataset.rrLane !== undefined) { laneMenu(b); return; }
   if (b.dataset.rrSlot) photoMenu(b);
 });
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-edit]'); if (el && !String(getSelection?.() || '')) editText(el); }); // 글자를 긁어 고르는 중이면 수정하지 않는다
