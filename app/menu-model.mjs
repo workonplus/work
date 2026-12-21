@@ -105,7 +105,7 @@ export const ITEMS = Object.freeze([
   // (ownTabs: 그 줄의 renderer는 org-biz-tabs.js — 짧은 이름·주간 보고 한 줄 머리·보기 메뉴를 그 줄이 맡아 menu-sub-tabs.js는 그리지 않는다).
   // firstSub: 칸을 누르면 첫 하위 줄 [조직 관리](view team) — 전과 같다. 이름은 고친 이름 칸(word(…, 'tab'))을 거친다.
   {id: 'team', label: '조직·사업', view: 'team', firstSub: true, ownTabs: true, group: ['team', 'meetings', 'projects', 'weekly'], icon: ICON.team,
-    // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "주간 보고도 명진 전용"): [주간 보고] 하위 줄은 운영자 기능 키 weekly_report가 있는 작업공간에만 있다
+    // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "주간 보고도 운영자 전용"): [주간 보고] 하위 줄은 운영자 기능 키 weekly_report가 있는 작업공간에만 있다
     // (PC 왼쪽 하위 줄·폰 큰 탭 줄이 같이 빠진다 — org-biz-tabs.mjs visibleTabs). 주소 ?view=weekly는 view-loader.js VIEW_FEATURES가 홈으로, AI 초안은 ai-assist가 403으로 막는다.
     sub: Object.freeze([sub('team', '조직 관리', null, '조직', 'tab'), sub('meetings', '사업 관리', null, '사업', 'tab'), sub('weekly', '주간 보고', WEEKLY_FEATURE, null, 'tab')])},
   // S71-61 HWP-노트안으로(2026-11-26 사용자 결정 "노트 안에서만 열게 하자"): [HWP 편집]은 메뉴 항목이 아니다(PC 왼쪽 메뉴·폰 하단바·[메뉴] 창·메뉴 수정 어디에도 없음).
@@ -114,7 +114,7 @@ export const ITEMS = Object.freeze([
   // MULTI-처음쓰는사람 ④·LEDGER-화면에서빼기(2026-11-25): [원장] 메뉴·화면은 없다(옛 주소는 홈). 저장된 메뉴 순서의 'ledger'는 모르는 이름이라 버려진다.
   // LIFE-L1(요청 4634번, 2026-12-17 사용자 결정 "생활 추천대로", docs/design/approved/life-tab.md): [생활] 한 칸 아래 하위 줄 [습관][옷장][식물].
   // 하위 탭 줄은 [파일]처럼 하단바 바로 위(subDock). 하단바는 9칸 그대로(일정 뒤) — 기본 구성에서 [생활]은 일정 바로 뒤.
-  // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "생활 메뉴는 명진 전용"): [생활] 칸과 하위 줄은 운영자 기능 키 life가 있는 작업공간에만 있다
+  // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "생활 메뉴는 운영자 전용"): [생활] 칸과 하위 줄은 운영자 기능 키 life가 있는 작업공간에만 있다
   // (withFeatures가 목록에서 뺀다 — 숨김이 아니라 빼기). 주소 ?view=habits·wardrobe·plants는 view-loader.js VIEW_FEATURES가 홈으로, 옷장 표 서버(wardrobe-sheet)는 403으로 막는다.
   {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants'], subDock: 'bottom', icon: ICON.life,
     sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE)])}
