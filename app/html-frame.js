@@ -23,7 +23,7 @@ export const HTML_FRAME_TEXT = Object.freeze({
 });
 const OLD_SERVER = new Set(['document_id가 필요합니다.', 'Unknown action']);
 const MIN_HEIGHT = 120, MAX_HEIGHT = 20000;
-const OWN_LOADS = 2, GRACE_MS = 2000; // 스스로 내는 load: 안쪽 문서 자체 + HTML을 써 넣은 뒤(show() 설명). GRACE_MS: 짝이 되는 신호를 기다리는 시간
+const OWN_LOADS = 2; // 안쪽 문서 자체 + HTML을 써 넣은 뒤(show() 설명)
 const FRAME_HOST_URL = new URL('./html-frame-host.html', import.meta.url).href;
 const fail = (kind, message) => Object.assign(new Error(message), {kind});
 
@@ -132,38 +132,30 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
     frame.title = title;
     frame.className = 'html-frame-view';
     frame.style.height = was ? Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(was * ratio))) + 'px' : '360px';
-    // 같은 칸막이가 '스스로' 내는 load는 두 번이다: ① 안쪽 문서(host) 자체 ② 넘겨받은 HTML을 document.write로 쓴 뒤.
-    // 시간 맞춤에 따라 ②가 ①에 합쳐지거나 따로 나므로(예전엔 둘째 load를 '이동'으로 오판해 칸막이를 지웠다, 이슈 4934번) load '횟수'로는 이동을 가릴 수 없다.
-    // 그래서 짝을 센다: 안쪽 문서(host)가 자기 load 끝에 보내는 준비 신호(ready) 1번 + 써 넣은 문서가 자기 load 끝에 보내는 신호(loaded) 1번 = 스스로 낸 load 2번.
-    // 보낸 창이 이 iframe일 때만 센다. load는 났는데 짝이 되는 신호가 끝내 없으면(곧바로 이동·새로고침 등 다른 문서의 load) 이동으로 보고 닫는다.
-    // 신호가 load보다 조금 늦게 와도 되게 확인은 GRACE_MS 뒤에 한다. 신호를 더 보내거나(준비 두 번째) load가 세 번째면 바로 닫는다.
-    let loads = 0, readies = 0, drawn = 0, checkTimer = 0;
+    // 이 칸막이가 스스로 내는 load는 정확히 두 번이다: ① 안쪽 문서(host) 자체 ② 넘겨받은 HTML을 document.write/close로 쓴 뒤.
+    // host는 자기 load가 끝난 뒤에야 준비 신호를 보내므로(html-frame-host.js) ①이 끝난 다음에야 HTML을 넘긴다 → ①·②가 하나로 합쳐지지 않는다(이슈 4934번의 원인이 이 순서였다).
+    // 세 번째 load(이동·새로고침·다시 열어 쓰기)나 두 번째 준비 신호(안쪽 문서가 다시 만들어짐)면 닫는다. 안쪽 HTML이 보내는 신호는 판정에 '허용' 근거로 쓰지 않는다.
+    // 남는 한계: 써 넣은 문서가 자기 load가 나기 전에 곧바로 이동하면 ②가 취소되고 이동한 문서의 load가 두 번째가 되어 닫히지 않는다. 경계는 sandbox·칸막이 CSP다.
+    let loads = 0, readies = 0;
     const view = frame;
     const leave = () => {
       if (frame !== view) return;
-      stopWaiting(); clearTimeout(checkTimer); frames.delete(frame); frame.remove(); frame = null;
+      stopWaiting(); frames.delete(frame); frame.remove(); frame = null;
       note.textContent = HTML_FRAME_TEXT.left;
       again.hidden = false;
     };
-    frame.addEventListener('load', () => {
-      if (++loads > OWN_LOADS) return leave();
-      clearTimeout(checkTimer);
-      checkTimer = setTimeout(() => { if (loads > readies + drawn) leave(); }, GRACE_MS);
-    });
+    frame.addEventListener('load', () => { if (++loads > OWN_LOADS) leave(); });
     // OPS1(요청 3646): srcdoc이 아니라 같은 주소의 안쪽 문서를 열고, 그 문서가 준비됐다고 알리면 HTML을 한 번 넘긴다(html-frame-host.js).
     // srcdoc은 Web2 화면의 CSP를 물려받아 화면이 스크립트를 막으면 HTML 속 스크립트도 막히기 때문이다.
     const doc = frameDocument(html, {zoom: zoomScale(shownZoom)});
     const onSignal = event => {
-      if (event.source !== view.contentWindow) return;
-      const type = event.data?.type;
-      if (type === 'web2-html-frame-ready') {
-        if (++readies > 1) return leave(); // 안쪽 문서가 다시 만들어졌다(새로고침 등)
-        view.contentWindow.postMessage({type: 'web2-html-frame', html: doc}, '*');
-      } else if (type === 'web2-html-frame-loaded') drawn = 1;
+      if (event.source !== view.contentWindow || event.data?.type !== 'web2-html-frame-ready') return;
+      if (++readies > 1) return leave();
+      view.contentWindow.postMessage({type: 'web2-html-frame', html: doc}, '*');
     };
     const stopWaiting = () => window.removeEventListener('message', onSignal);
     window.addEventListener('message', onSignal);
-    stopWaitingNow = () => { stopWaiting(); clearTimeout(checkTimer); };
+    stopWaitingNow = stopWaiting;
     frame.src = FRAME_HOST_URL;
     frames.add(frame);
     again.hidden = true;

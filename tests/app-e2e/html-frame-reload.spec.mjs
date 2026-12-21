@@ -57,9 +57,23 @@ test('진짜 이동은 여전히 닫힌다: 문서가 그려지자마자 스스�
   await expect(page.locator('.html-frame-note')).toContainText('다른 주소로 이동하려 해서 닫았어요');
 });
 
-test('진짜 이동은 여전히 닫힌다: 문서가 쓰이자마자 곧바로 이동(자기 load가 나기 전)', async ({page}) => {
+// 안쪽 HTML은 믿을 수 없다: 칸막이 신호를 흉내 내도 이동하면 닫혀야 한다(자기 load가 난 뒤의 이동).
+for (const forged of [['web2-html-frame-loaded'], ['web2-html-frame-loaded', 'web2-html-frame-ready']]) {
+  test(`신호를 흉내 낸 뒤 이동해도 닫힌다: ${forged.join(' + ')}`, async ({page}) => {
+    await mountPage(page);
+    const doc = `<!doctype html><body>x<script>addEventListener('load',function(){${forged.map(type => `parent.postMessage({type:'${type}'},'*');`).join('')}setTimeout(function(){location.href='about:blank'},50)})</script>`;
+    await page.evaluate(list => window.__mount(list), [doc]);
+    await expect(page.locator('#hf-root iframe')).toHaveCount(0, {timeout: 15000});
+    await expect(page.locator('.html-frame-note')).toContainText('다른 주소로 이동하려 해서 닫았어요');
+  });
+}
+
+test('그리는 동안 스스로 document.write 하는 HTML은 남는다(load 두 번 그대로)', async ({page}) => {
   await mountPage(page);
-  await page.evaluate(list => window.__mount(list), ['<!doctype html><body>x<script>location.href="about:blank"</script>']);
-  await expect(page.locator('#hf-root iframe')).toHaveCount(0, {timeout: 15000});
-  await expect(page.locator('.html-frame-note')).toContainText('다른 주소로 이동하려 해서 닫았어요');
+  const doc = '<!doctype html><body><script>document.write("<div id=\\"card\\">쓴 카드</div>")</script>';
+  await page.evaluate(list => window.__mount(list), [doc]);
+  await expect.poll(async () => (await inner(page, 0))?.locator('#card').textContent().catch(() => ''), {timeout: 15000}).toBe('쓴 카드');
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#hf-root iframe')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__loads)).toEqual([2]);
 });
