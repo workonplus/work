@@ -35,6 +35,7 @@ import {notify, askConfirm} from './small-notice.js';
 import {failHtml, waitHtml} from './wait-state.js';
 import {noteDraft} from './repeat-day-model.mjs'; // HAB-보기 C①(요청 4184): 그날 기록 → 새 노트 글
 import {createAnchoredMenu} from './anchored-menu.js';
+import {featuresNow, myFeaturesOrNull} from './my-features.js'; // 요청 4890번·#4883: 습관(생활)은 운영자 기능 'life'가 있는 작업공간만
 import {habitData, cardHtml, cardsHtml, listHeadHtml, detailHtml, drinkLevelOf, nextDrinkLevel, DRINK_LEVELS, editDraft, editHtml, editValue} from './habit-view.mjs'; // HABITAPPLY: 확정 시안 그대로의 카드·세부 글
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -148,8 +149,22 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     draw(); paintSheet();
   }
 
+  // 요청 4890번(2026-12-21 사용자 결정 "생활 메뉴는 명진 전용", 습관은 생활의 일부, #4883 줄 세우기): 홈 습관 줄도 운영자 기능 'life'가 있어야 그린다(서버 허용 표, 화면은 줄을 그릴지만 정함).
+  // 기능 목록 답을 받기 전에는 줄도 읽기도 없고(자리도 안 만듦 — 줄이 생겼다 사라지는 깜박임 없음), 받은 뒤 한 번에 정한다. 목록을 못 읽었으면 빼지 않는다(메뉴와 같은 규칙).
+  let gateFailed = false, lastOpts = {};
+  function gate() {
+    const got = featuresNow(rt);
+    if (Array.isArray(got)) return got.includes('life');
+    if (gateFailed) return true;
+    void myFeaturesOrNull(rt).then(list => { if (!Array.isArray(list)) gateFailed = true; render(S.day, lastOpts); });
+    return null;
+  }
   function render(day, {hidden = false} = {}) {
-    S.day = day;
+    S.day = day; lastOpts = {hidden};
+    if (!hidden && !isOff()) {
+      const allowed = gate();
+      if (allowed !== true) { S.field = ''; dropBack(); host.hidden = true; host.replaceChildren(); return; }
+    }
     if (hidden || isOff()) { S.field = ''; dropBack(); host.hidden = true; host.replaceChildren(); return; }
     const fresh = S.status === 'ok' && S.key === scope() && day >= S.from && day <= S.to;
     if (!fresh && S.status !== 'loading') void load(day); // 받는 동안에는 줄 자리만 — 받으면 load가 그린다

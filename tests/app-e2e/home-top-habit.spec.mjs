@@ -9,11 +9,12 @@ const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const NAMES=['달리기','근력 운동','음주','식사','걷기'];
 const P2=[{id:'p1',title:'가상 견적 회신',counterparty:'가상회사 담당',follow_up_on:'2026-10-03'}];
 const repeat=page=>page.locator('#journalRoot [data-journal-repeat]');
-async function boot(page,width,{names=NAMES,delay=0}={}){
+async function boot(page,width,{names=NAMES,features}={}){
   await page.setViewportSize({width,height:width===1280?800:900});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const srv=repeatServer(page,{tracks:names.map((n,i)=>T('t'+i,n,{sort:i}))});
-  await openHome(page,{repeatLine:true,beforeLoad:async()=>{await srv.install();await page.route(SB+'/rest/v1/app_ledger_records**',r=>r.fulfill({json:P2}));}});
+  await openHome(page,{repeatLine:true,...(features?{features}:{}),beforeLoad:async()=>{await srv.install();await page.route(SB+'/rest/v1/app_ledger_records**',r=>r.fulfill({json:P2}));}});
+  if(features&&!features.includes('life'))return {srv,errors};
   await expect(repeat(page).locator('[data-repeat-chip]')).toHaveCount(names.length);
   return {srv,errors};
 }
@@ -83,4 +84,23 @@ test('처음 그릴 때 구성 안 바뀜: 습관 줄이 늦게 와도 줄 순�
   // 급한 것 줄이 그려진 뒤로 습관 줄·급한 것 줄·하루 칸의 위쪽 자리가 한 번도 움직이지 않는다(줄이 끼어들어 밀지 않음).
   expect(seen.length).toBe(1);
   expect(seen[0].startsWith('-1')).toBe(false);
+});
+
+// 요청 4890번 + #4883 뒤(2026-12-21 사용자 결정 "생활 메뉴는 명진 전용" — 습관은 생활의 일부): 홈 습관 줄도 운영자 기능 'life'가 있는 계정만.
+// 기능이 없는 계정은 줄 자체가 없고(숨김 아님) 처음부터 한 번도 안 보이며 습관을 읽지도 않는다. 운영자 흉내는 그대로.
+for(const width of [412,1280])test(`${width}px: 'life' 기능이 없는 계정은 홈 습관 줄이 처음부터 한 번도 안 보이고 습관 표도 읽지 않는다`,async({page})=>{
+  await page.setViewportSize({width,height:900});
+  await page.addInitScript(()=>{window.__seenRepeat=false;const look=()=>{const h=document.querySelector('#journalRoot [data-journal-repeat]');if(h&&(!h.hidden||h.childElementCount>0||h.getClientRects().length>0))window.__seenRepeat=true;requestAnimationFrame(look);};requestAnimationFrame(look);});
+  const srv=repeatServer(page,{tracks:NAMES.map((n,i)=>T('t'+i,n,{sort:i}))});
+  await openHome(page,{repeatLine:true,features:['calls','files'],beforeLoad:async()=>{await srv.install();await page.route(SB+'/rest/v1/app_ledger_records**',r=>r.fulfill({json:P2}));}});
+  await expect(page.locator('#homeView [data-journal-urgent-toggle]')).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(await page.evaluate(()=>window.__seenRepeat)).toBe(false);
+  await expect(repeat(page)).toBeHidden();
+  await expect(page.locator('#journalRoot [data-repeat-chip], #journalRoot [data-repeat-line]')).toHaveCount(0);
+  expect(srv.state.calls.length).toBe(0);
+});
+test("운영자 흉내('life' 있음)는 그대로 — 줄이 보이고, 처음 그린 뒤 움직이지 않는다",async({page})=>{
+  await boot(page,412,{features:['calls','files','life']});
+  await expect(repeat(page)).toBeVisible();
 });
