@@ -166,7 +166,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const press = drink ? ' aria-haspopup="dialog"' : ` aria-pressed="${done}"`, exp = hasPanel(t) ? ` aria-expanded="${open}"${open ? ' data-open="true"' : ''}` : '';
     const label = drink ? `${t.name} ${lv ? DRINK_LEVELS[lv] : '안 마심'}` : `${t.name}${done ? ' 했음' : ''}`;
     const ik = habitIconKey(t);
-    return `<button type="button" class="ds-chip hrp-chip" data-repeat-chip="${esc(t.id)}" data-shape="${esc(t.shape)}" data-ic="${ik}" data-rec="${done}"${lv ? ` data-lv="${lv}"` : ''}${press}${exp} aria-label="${esc(label)}">${habitIconSvg(ik)}${esc(t.name)}</button>`;
+    return `<button type="button" class="ds-chip hrp-chip" data-repeat-chip="${esc(t.id)}" data-shape="${esc(t.shape)}" data-ic="${ik}" data-rec="${done}"${lv ? ` data-lv="${lv}"` : ''}${press}${exp} aria-label="${esc(label)}">${habitIconSvg(ik)}<span class="hrp-name">${esc(t.name)}</span></button>`;
   }
   const hasPanel = t => EXERCISE_SHAPES.has(t.shape) || MD_SHAPES.has(t.shape) || Object.keys(t.fields || {}).length > 0;
   // '했음' 없이도 칸이 먼저 열리는 종류: 식사·음주(기록 줄이 했음을 만듦)와 적을 칸이 있는 체크(요청 4707·4732).
@@ -220,6 +220,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const focusChip = document.activeElement?.closest?.('[data-repeat-chip]')?.dataset.repeatChip;
     host.innerHTML = `<div class="hrp-line" data-repeat-line role="group" aria-label="습관" aria-busy="${S.status === 'loading'}"><span class="hrp-head">습관</span>${body}</div>${ft ? fieldHtml(ft, day) : ''}`;
     const chips = host.querySelector('[data-repeat-chips]'); if (chips) chips.scrollLeft = keep;
+    fitChips();
     placeField();
     md.mount(host); // MEALPHOTO: 식사 기록 줄 사진 칸에 그림 붙이기
     if (focusChip) host.querySelector(`[data-repeat-chip="${CSS.escape(focusChip)}"]`)?.focus({preventScroll: true});
@@ -247,8 +248,16 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     box.toggleAttribute('data-tail-first', S.at.flip);
     box.style.setProperty('--hrp-at', `${Math.max(0, Math.min(S.at.left, wide - w))}px`);
   }
-  // 창 크기뿐 아니라 이 칸의 폭만 바뀌어도(오늘 한 장 옆 칸이 생기거나 빠질 때) 다시 잰다.
-  new ResizeObserver(() => { if (S.field) placeField(); }).observe(host);
+  // 요청 4890번(홈 맨 위 독립 한 줄): 칩이 한 줄에 다 안 들어가면 가로로 밀게 두지 않고 이름을 감추고 그림만 남긴다(이름은 읽어 주는 이름·시트에 그대로).
+  // 그린 같은 차례 안에서 재서 정하므로 이름이 보였다 사라지는 깜박임이 없고, 폭이 바뀔 때(폴드 펼침·창 크기)만 다시 잰다.
+  function fitChips() {
+    host.removeAttribute('data-icons');
+    const chips = host.querySelector('[data-repeat-chips]');
+    if (chips && chips.scrollWidth > chips.clientWidth + 1) host.setAttribute('data-icons', '');
+  }
+  // 창 크기뿐 아니라 이 칸의 폭만 바뀌어도(폴드 펼침·창 크기) 다시 잰다.
+  let seenW = -1;
+  new ResizeObserver(() => { const w = Math.round(host.getBoundingClientRect().width); if (w !== seenW) { seenW = w; fitChips(); } if (S.field) placeField(); }).observe(host);
 
   async function toggle(id, day, {from = 'line'} = {}) {
     const t = S.tracks.find(x => x.id === id); if (!t) return;
