@@ -8,7 +8,7 @@
 // - 지난 옷(요청 4851번, 설계 docs/design/wardrobe.md 12절): 팔았거나 준 옷의 보관함. [옷] 보기의 [지난 옷 n]으로 열고, 보내는 판·되돌리기는 지난 식물과 같은 life-past.js.
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → (코디에서 연 옷 →) 한 벌 → (지난 옷 →) 앞 화면, 한 겹씩. 기기 저장 없음(고른 종류·새 사진 미리보기는 화면 메모리).
 import {wardrobeFolder, wardrobeItems, kindChips, kindChoices, kindOf, drawingOf, drawingSrc, firstPhoto, shapeOf, SHAPE_PATHS, colorOfItem, colorCss, propNamed, SEASONS, wornDays, cleanWorn, agoText, parsePrice, priceText, wardrobeLook, wardrobeLookView, detailLine, CONDITION, CONDITIONS, FAVORITE, FIT, FITS, MEASURE_MEMO, measureNames, measureText, parseMeasure, PAST_CLOTH, PAST_NAMES, BOUGHT_DAY, BOUGHT_PRICE, CLOTH_PAST_PROPS, clothPastProps, clothProps, pastCloth, clothBackPatch, dealText, dealSum} from './note-wardrobe-model.mjs';
-import {readWardrobe, createCloth, moveCloth, releaseFolder, saveLook, ensureDetailProps, ensurePastCloth} from './life-wardrobe-data.js';
+import {readWardrobe, createCloth, moveCloth, saveLook, ensureDetailProps, ensurePastCloth} from './life-wardrobe-data.js';
 import {createPastMover, openPastSheet} from './life-past.js';
 import {PAST_DAY, PAST_MEMO, PAST_PRICE, REASON, reasonCounts, reasonNames, sentPatch} from './life-past-model.mjs';
 import {createWardrobeSheet} from './life-wardrobe-sheet.js';
@@ -28,6 +28,7 @@ import {takeLifeOpen} from './basket-note-tasks.js';
 import {quickAct, freshRead, isPending} from './quick-act.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
+import {attachThumbPhotoMenu} from './photo-thumb-menu.js';
 import {createBackLayer, createSelectMode} from './select-mode.js';
 import {bindSelectKeys, bindEscClear} from './select-keys.js';
 import {bindMarquee} from './marquee-select.js';
@@ -592,16 +593,8 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   }
   function screenMenu(trigger) {
     const on = sheet.connected(), asks = sheet.askCount();
-    openRowMenu(trigger, {key: 'wardrobe', label: '옷장', items: [...(on ? [{id: 'read', label: '시트 다시 읽기'}] : []), ...(asks ? [{id: 'ask', label: `이을 옷 선택 ${asks}`}] : []), {id: 'connect', label: '시트 연결'}, ...(root() ? [{id: 'release', label: '노트 폴더로 되돌리기', icon: 'folder'}] : [])],
-      run: act => { if (act === 'read') void sheet.read({manual: true}); else if (act === 'ask') sheet.openAsk(trigger); else if (act === 'connect') sheet.openConnect(trigger); else void release(); }});
-  }
-  async function release() {
-    const r = root(); if (!r) return;
-    try {
-      await releaseFolder(r, rt);
-      S.notes = []; S.open = null; S.past = false; await load();
-      notify(`'${r.name}' 폴더를 노트로 되돌렸어요. 옷은 그대로 있어요.`, {record: false});
-    } catch { notify('되돌리지 못했어요. 다시 시도해 주세요.', {error: true, record: false}); }
+    openRowMenu(trigger, {key: 'wardrobe', label: '옷장', items: [...(on ? [{id: 'read', label: '시트 다시 읽기'}] : []), ...(asks ? [{id: 'ask', label: `이을 옷 선택 ${asks}`}] : []), {id: 'connect', label: '시트 연결'}],
+      run: act => { if (act === 'read') void sheet.read({manual: true}); else if (act === 'ask') sheet.openAsk(trigger); else sheet.openConnect(trigger); }});
   }
 
   // ---------- [＋ 새 옷] 판 ----------
@@ -738,6 +731,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const step = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols}[e.key]; if (!step) return;
     const next = cards[cards.indexOf(now) + step]; if (next) { e.preventDefault(); next.focus(); }
   });
+  attachThumbPhotoMenu(detail); // 옷·입은 모습 사진 꾹 누르기(PC 우클릭) = 공용 사진 메뉴
   detail.addEventListener('click', e => {
     const b = e.target.closest?.('button'), id = S.open; if (!b || !id) return;
     if (outfits.click(b)) return;

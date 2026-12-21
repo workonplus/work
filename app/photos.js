@@ -1,4 +1,5 @@
 import {waitHtml, waitInlineHtml, failHtml, emptyHtml, barHtml} from './wait-state.js';
+import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 폭 규칙 한 곳
 // PHOTO-사진메뉴(docs/design/photo-menu.md, 시안 photo-menu-mock.html): '사진' 메뉴(?view=photos). #photosView의 유일한 그리기 주인.
 // 원드라이브 사진·동영상 색인(Edge onedrive-photos, PR 1410: library·months·days·media-url·photo-delete·trash-*)을 읽어 갤러리처럼 보여 준다.
 // - 위 칩 줄: [사진] [달력] [휴지통] · 오른쪽 끝 거르기(전체·★·동영상·스크린샷)·[－][＋]·원드라이브 아이콘(od-link.js).
@@ -1508,7 +1509,7 @@ async function renderZoom({focusYear = 0} = {}) {
   };
   const rows = [...wrap.querySelectorAll('.photos-zrow')];
   if (globalThis.IntersectionObserver) {
-    zio = new IntersectionObserver(entries => { for (const e of entries) if (e.isIntersecting) { zio?.unobserve(e.target); fill(e.target); } }, {rootMargin:'300px 0px'});
+    zio = new IntersectionObserver(entries => { for (const e of entries) if (e.isIntersecting) { zio?.unobserve(e.target); fill(e.target); } }, nearOptions('300px 0px'));
     rows.forEach(el => zio.observe(el));
   } else rows.forEach(fill);
   if (focusYear) requestAnimationFrame(() => document.getElementById(`photosZy${focusYear}`)?.scrollIntoView({block:'start'}));

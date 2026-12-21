@@ -69,7 +69,8 @@ export function marksIn(text: string, day: string, today: string, head = ""): Fo
     const decided = hit.kind === "vote" && DECIDED.test(piece), notYet = !decided && NOT_YET.test(piece), base = { kind: hit.kind, said: day, word, strike: hit.kind === "vote" && STRIKE.test(piece) };
     if (!date) {
       // 날짜가 글에 없으면 기록한 날. 앞날 날짜로 적어 둔 투표·체결은 그날의 예정이다('투표 준비 회의'는 아님).
-      if (day > today) { if (!decided && (hit.kind === "vote" || hit.kind === "done") && (!notYet || /예정/.test(piece))) out.push({ ...base, from: day, to: day, plan: true, dated: true, word: "", bare: true }); continue; }
+      // 오늘·앞날 날짜로 적은 투표·체결(결과 말 없음)은 그날의 예정이다(요청 4878: 오늘 적은 '찬반투표'가 그림에서 통째로 빠지던 것).
+      if (day > today || (day === today && (hit.kind === "vote" || hit.kind === "done") && !decided && !VOTED.test(piece))) { if (!decided && (hit.kind === "vote" || hit.kind === "done") && (!notYet || /예정/.test(piece))) out.push({ ...base, from: day, to: day, plan: true, dated: true, word: "", bare: true }); continue; }
       if (notYet || (hit.kind === "vote" && !VOTED.test(piece))) continue;
       out.push({ ...base, from: day, to: day, plan: false, dated: false });
       continue;
@@ -126,7 +127,10 @@ export function laneHeadline(list: { name: string; state: LaneState }[]): string
   return `${places(list.length)} 중 ${parts.map(([s, n], i) => places(n) + SAY[s][i === parts.length - 1 ? 1 : 0]).join(", ")}`;
 }
 
-export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], events: ReviewEvent[], realToday: string, orgs: ReviewOrg[] = [], stages: ReviewStage[] = []): LaneResult {
+// hide = 사용자가 돌아보기에서 뺀 줄(화면 이름) 또는 표시('이름|종류|시작|끝'). 그림·글 재료(told)·제목·찬성률에서 모두 뺀다(원본 기록은 그대로).
+export const markKey = (name: string, m: Pick<LaneMark, "kind" | "from" | "to">) => `${name}|${m.kind}|${m.from}|${m.to}`;
+export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], events: ReviewEvent[], realToday: string, orgs: ReviewOrg[] = [], stages: ReviewStage[] = [], hide: readonly string[] = []): LaneResult {
+  const hidden = new Set(hide);
   // 그림은 그 기간이 끝난 때(아직 안 끝났으면 오늘)에서 본 모양이다. 지난주 것을 며칠 뒤 다시 만들어도 그때 앞두고 있던 투표는 예정으로 남는다.
   const { laneFrom: from, to } = period, month = mon(period.from), today = realToday < to ? realToday : to, ahead = plusDays(to, AHEAD_DAYS);
   const inside = (m: Dated) => m.to >= from && m.from <= to;
@@ -170,6 +174,7 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
   const askDay = (d: string) => (d < period.from ? period.from : d > today ? today : d);
   for (const [full, l] of byName) {
     const name = shown(full);
+    if (hidden.has(name) || hidden.has(full)) continue;
     const real = l.marks.filter((m) => !m.plan && m.from <= today), plans = l.marks.filter((m) => m.plan);
     const differ = (kind: MarkKind, a: string, b: string, why: string) => { if (inside({ from: a < b ? a : b, to: a < b ? b : a }) && !asks.some((x) => x.title.startsWith(`${name}, `))) asks.push({ title: `${name}, ${ASK_WORD[kind]}`, why, day: askDay(a < b ? a : b) }); };
     // 체결은 한 번뿐인 일: 기록 두 곳의 날짜가 다르면 묻는다(그리는 날은 먼저 적힌 쪽이 아니라 나중 기록 — 고쳐 적은 것일 때가 많다).
@@ -208,7 +213,9 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
       if (!end) continue;
       // 날짜 하나로 다시 말한 것(결과 공고·마감 날)이 앞서 적은 기간 안이면 그 기간이 맞다. 기간 밖이면 미뤄진 것으로 본다.
       const wide = !end.bare && end.from === end.to ? own.filter((m) => m.to > m.from && m.from <= end.from && m.to >= end.to).pop() : undefined;
-      const last = wide || (end.bare && own.findLast((m) => !m.bare && overlap(m, end))) || end; // '21~23일 투표'라고 적어 둔 것이 있으면 21일 날짜로만 적은 기록보다 그것이 먼저
+      const picked = wide || (end.bare && own.findLast((m) => !m.bare && overlap(m, end))) || end;
+      // 거울 방향: 고른 것이 날짜 하나인데 다른 출처(조직 단계·일정)에 그날을 품은 기간이 있으면 그 기간(요청 4878: 기록엔 '27일', 단계엔 27~30일).
+      const last = picked.from === picked.to ? all.filter((m) => m.to > m.from && m.from <= picked.from && m.to >= picked.to).sort((a, b) => tier(b) - tier(a) || b.said.localeCompare(a.said))[0] ?? picked : picked; // '21~23일 투표'라고 적어 둔 것이 있으면 21일 날짜로만 적은 기록보다 그것이 먼저
       // 기록 글과 조직 단계·일정의 날이 겹치지 않으면 기록대로 그리고 묻는다.
       const other = all.find((m) => tier(m) < top && !m.bare && !overlap(m, last));
       if (other && last.to > today) differ(kind, last.from, other.from, `기록에는 ${span(last, month)}, ${other.src === "stage" ? "조직 단계" : "일정"}에는 ${span(other, month)}로 적혀 있다.`);
@@ -230,7 +237,7 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
       agreed = true; return true;
     });
     // 끝난 줄에 남은 옛 예정은 그리지 않는다.
-    const end = kept.filter((m) => m.kind === "done" && !m.plan).pop(), seen = kept.filter((m) => visible(m) && !(m.plan && end && m.kind !== "done" && m.from >= end.from));
+    const end = kept.filter((m) => m.kind === "done" && !m.plan).pop(), seen = kept.filter((m) => visible(m) && !(m.plan && end && m.kind !== "done" && m.from >= end.from) && !hidden.has(markKey(name, m)));
     if (!seen.some((m) => m.to >= period.from)) continue;
     const state = stateOf(seen), plan = seen.find((m) => m.plan), tail = seen.filter((m) => !m.plan).pop(), ended = seen.filter((m) => m.kind === "done" && !m.plan).pop();
     const word = (ended ?? tail)?.word ?? "";
@@ -265,28 +272,4 @@ export function reviewLanes(period: ReviewPeriod, records: ReviewRecord[], event
 }
 export const laneKnows = (lanes: LaneResult, kind: MarkKind, day: string) => lanes.lanes.some((l) => l.marks.some((m) => m.kind === kind && m.from <= day && m.to >= day));
 
-// 이야기 글이 같은 기간의 그림 줄을 빠뜨리면 규칙으로 한 문장을 더한다(요청 4878: 같은 때 세 곳의 투표 가운데 한 곳만 쓰던 것).
-// 같은 종류·같은 처지(한 일/앞둔 일)는 한 문장으로 묶고, 이미 이름이 나온 줄은 다시 쓰지 않는다. 날짜는 그림의 날짜 그대로다.
-const DID: Record<MarkKind, string> = { ok: "합의했다", no: "협의가 결렬됐다", vote: "투표했다", done: "마무리됐다" };
-const AHEAD_WORD: Record<MarkKind, string> = { ok: "합의를 앞두고 있다", no: "", vote: "투표를 앞두고 있다", done: "체결을 앞두고 있다" };
-export function laneCover(slot: Dated, lanes: Pick<LaneResult, "lanes">, have: string): string {
-  const said = squeeze(have), month = mon(slot.from), groups = new Map<string, { kind: MarkKind; plan: boolean; rows: { name: string; m: LaneMark }[] }>();
-  for (const l of lanes.lanes) {
-    if (said.includes(squeeze(l.name))) continue;
-    for (const m of l.marks) {
-      if (!overlap(m, slot) || (m.plan && !AHEAD_WORD[m.kind])) continue;
-      const key = `${m.plan ? "p" : "d"}${m.kind}`;
-      if (!groups.has(key)) groups.set(key, { kind: m.kind, plan: m.plan, rows: [] });
-      const g = groups.get(key)!;
-      if (!g.rows.some((r) => r.name === l.name)) g.rows.push({ name: l.name, m });
-    }
-  }
-  const order = ["dno", "dok", "dvote", "ddone", "pok", "pvote", "pdone"];
-  return [...groups].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).map(([, g]) => {
-    const spans = g.rows.map((r) => span(r.m, month)), same = spans.every((x) => x === spans[0]), last = g.rows[g.rows.length - 1].name;
-    const who = g.rows.map((r, i) => (same ? r.name : `${r.name}(${spans[i]})`)).join("·");
-    const subject = same ? josa(last, "은", "는").slice(last.length) : "는";
-    return `${who}${subject} ${same ? spans[0] + (g.plan ? " " : "에 ") : ""}${g.plan ? AHEAD_WORD[g.kind] : DID[g.kind]}.`;
-  }).join(" ");
-}
-
+export { laneCover } from "../_shared/review-cover.mjs";
