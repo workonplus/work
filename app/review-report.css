@@ -37,7 +37,7 @@
 #reviewView .rr-lane{ padding-top:8px; border-top:1px solid var(--kptu-border); }
 #reviewView .rr-lane-head{ display:flex; justify-content:space-between; gap:10px; font-size:var(--ds-text-head); }
 #reviewView .rr-lane-head b{ font-weight:700; }
-#reviewView .rr-lane-head span{ flex:none; color:var(--kptu-muted); text-align:right; }
+#reviewView .rr-lane-head > span{ flex:none; color:var(--kptu-muted); text-align:right; }
 #reviewView .rr-lane-head b{ flex:1 1 auto; min-width:0; }
 /* 줄 ⋯(빼기, 요청 4878): 줄 높이를 늘리지 않게 위아래를 겹쳐 둔다 */
 #reviewView .rr .rr-lane-menu{ flex:none; width:var(--ds-compact-height); min-width:0; height:var(--ds-compact-height); min-height:0; margin:calc(var(--ds-compact-height) / -4) calc(var(--ds-compact-height) / -4) calc(var(--ds-compact-height) / -4) 0; padding:0; border:0; background:none; box-shadow:none; color:var(--kptu-muted); }

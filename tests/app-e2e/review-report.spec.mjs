@@ -38,9 +38,9 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       // 같은 날 합의와 체결은 둘 다 보인다(서로 덮지 않음), 날짜 글자는 한 번
       const both = view(page).locator('.rr-lane').filter({hasText:'라 거래처'}), [a, b] = await Promise.all(['.rr-ok', '.rr-done'].map(x => both.locator(x).boundingBox()));
       expect(b.x + b.width / 2 - (a.x + a.width / 2)).toBeGreaterThanOrEqual(15); await expect(both.locator('.rr-d')).toHaveText(['14']);
-      await expect(view(page).locator('.rr-lane-head span').filter({hasText:'마무리'})).toHaveCount(3); await expect(view(page).locator('.rr-lane-head span').filter({hasText:'투표'})).toHaveCount(4); // 제목의 숫자와 같다
+      await expect(view(page).locator('.rr-lane-head > span').filter({hasText:'마무리'})).toHaveCount(3); await expect(view(page).locator('.rr-lane-head > span').filter({hasText:'투표'})).toHaveCount(4); // 제목의 숫자와 같다
       // 찬성률은 그 줄 오른쪽 글자에, 같은 조직을 아래에 한 번 더 쓰지 않는다(요청 4878)
-      await expect(view(page).locator('.rr-lane-head span').filter({hasText:/찬성 \d/})).toHaveText([/찬성 89\.6%$/, /찬성 72\.8%$/]); await expect(view(page).locator('.rr-votes')).toHaveCount(0);
+      await expect(view(page).locator('.rr-lane-head > span').filter({hasText:/찬성 \d/})).toHaveText([/찬성 89\.6%$/, /찬성 72\.8%$/]); await expect(view(page).locator('.rr-votes')).toHaveCount(0);
       // 함께 합의한 날 띠는 그날 합의 표시가 있는 줄에만, 오늘 점선은 그림에 하나(요청 4878)
       for (const lane of await view(page).locator('.rr-lane').all()) if (await lane.locator('.rr-hi').count()) await expect(lane.locator('.rr-ok')).not.toHaveCount(0);
       await expect(view(page).locator('[data-rr-lanes] .rr-now')).toHaveCount(1); await expect(view(page).locator('.rr-track .rr-now')).toHaveCount(0);
@@ -174,7 +174,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       const ratio = await view(page).evaluate(root => {
         const lum = c => { const v = c.match(/[\d.]+/g).slice(0, 3).map(x => x / 255).map(x => (x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
         const bg = e => { for (let n = e; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (!/rgba\(.*, 0\)|transparent/.test(c)) return c; } return 'rgb(255,255,255)'; };
-        return [...root.querySelectorAll('.rr-lead,.rr-why,h2,.rr-lane-head b,.rr-lane-head span,.rr-d,.rr-day:not(.has-ph) .rr-word,.rr-say,.rr-week p,.rr-week small,.rr-quotes b,.rr-quotes span,.rr-games b,.rr-games div,.rr-asks span')].filter(e => e.textContent.trim())
+        return [...root.querySelectorAll('.rr-lead,.rr-why,h2,.rr-lane-head b,.rr-lane-head > span,.rr-d,.rr-day:not(.has-ph) .rr-word,.rr-say,.rr-week p,.rr-week small,.rr-quotes b,.rr-quotes span,.rr-games b,.rr-games div,.rr-asks span')].filter(e => e.textContent.trim())
           .map(e => { const a = lum(getComputedStyle(e).color), b = lum(bg(e)); return [(Math.max(a, b) + .05) / (Math.min(a, b) + .05), e.className || e.tagName, e.textContent.slice(0, 12)]; }).filter(x => x[0] < 4.5);
       });
       expect(ratio).toEqual([]);
@@ -365,7 +365,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await ready(page);
       const box = view(page).locator('[data-rr-lanes]');
       await expect(box.locator('h2')).toHaveText('세 곳 모두 투표를 앞두고 있다');
-      await expect(box.locator('.rr-lane-head span')).toHaveText(['21일 투표', '21~22일 투표', '21~23일 투표']);
+      await expect(box.locator('.rr-lane-head > span')).toHaveText(['21일 투표', '21~22일 투표', '21~23일 투표']);
       await expect(box.locator('.rr-d')).toHaveText(['21', '21–22', '21–23']);
       await expect(box.locator('.rr-track .rr-m.rr-plan')).toHaveCount(3); await expect(box.locator('.rr-track .rr-m:not(.rr-plan)')).toHaveCount(0);
       await expect(box.locator('.rr-why')).toHaveText('12월 13일부터 12월 19일까지(그림은 12월 13일~12월 23일) · 세로 점선이 오늘');
