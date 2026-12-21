@@ -91,12 +91,12 @@ export function bodyMask(body, worn, cols, rows) {
 }
 
 // ---------- 넣어 입기 ----------
-// 셔츠 이름인가(티셔츠·스웨트셔츠는 아님). 옷 종류 칸이 따로 없어 이름으로 안다.
-export const isShirt = name => /셔츠|남방|블라우스|버튼\s?다운|shirt|blouse/i.test(String(name || '').replace(/(티|스웨트\s?|스웻\s?|맨투맨\s?)셔츠|\b(t|sweat)[-\s]?shirts?/gi, ''));
-// 이 코디에서 넣어 입을 셔츠: 하의가 있고 안쪽(없으면 바깥) 상의가 셔츠일 때 그 옷 id. 그보다 안쪽 옷도 함께 들어간다. list = [{id, slot, shirt}]
-export function tuckable(list) { return list.some(x => x.slot === 'bottom') && (list.find(x => x.slot === 'inner' && x.shirt) || list.find(x => x.slot === 'top' && x.shirt))?.id || null; }
+// 이 코디에서 넣어 입을 셔츠: 하의와 셔츠 줄의 옷이 있을 때 그 옷 id(셔츠인지는 옷 종류 한 곳 — note-wardrobe-model.mjs topKindOf, 요청 4873번). 티셔츠는 넣어 입기 대상이 아니다.
+// 셔츠보다 안쪽 옷(티셔츠)도 함께 들어간다. list = [{id, slot}]
+export function tuckable(list) { return list.some(x => x.slot === 'bottom') && list.find(x => x.slot === 'shirt')?.id || null; }
 // 넣은 옷은 하의보다 먼저(아래에) 그린다. rows = wornOrder 결과.
-export function tuckOrder(rows, id) { const n = rows.findIndex(x => x.id === id); if (n < 0) return rows; const slots = ['inner', 'top'], most = slots.indexOf(rows[n].slot), inside = rows.filter(x => slots.includes(x.slot) && slots.indexOf(x.slot) <= most); return [...inside, ...rows.filter(x => !inside.includes(x))]; }
+export const UPPER = Object.freeze(['tee', 'shirt', 'knit']); // 안 → 밖
+export function tuckOrder(rows, id) { const n = rows.findIndex(x => x.id === id); if (n < 0) return rows; const slots = UPPER, most = slots.indexOf(rows[n].slot), inside = rows.filter(x => slots.includes(x.slot) && slots.indexOf(x.slot) <= most); return [...inside, ...rows.filter(x => !inside.includes(x))]; }
 // 하의와 셔츠의 알파 → 넣은 모양. 허리 위 70칸(소매와 떨어진 줄부터) 동안 셔츠 몸통을 바지 허리 폭까지 부드럽게 줄이고, 허리 아래 몸통은 지운다. 소매는 그대로.
 // → {from, waist, cut(이 아래 몸통 지움), sides: 줄마다 [몸통 왼쪽 끝, 오른쪽 끝] (소매와의 틈 가운데), l, r(허리에서 왼쪽·오른쪽 반폭을 줄일 비율)} — 모두 1000 × 1500 칸 값, sides만 잰 줄마다. 못 재면 null.
 const PUFF = 70;

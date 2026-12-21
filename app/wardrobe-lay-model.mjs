@@ -4,14 +4,14 @@
 // ② 실제 그림의 투명하지 않은 곳으로 가림 규칙을 확인해, 지키는 첫 후보를 쓴다.
 // 칸은 가로 100 × 세로 118. 자리 = {x, y(옷 가운데), r(도)}. 사람이 옮긴 자리는 코디에 저장한다(cleanLay).
 export const LAY = Object.freeze({w: 100, h: 118}), RULE = Object.freeze({hide: .24, key: .08, small: .08, over: .3, edge: 12});
-const SMALL = new Set(['shoes', 'hat', 'acc']), SLOT_ORDER = ['outer', 'top', 'inner', 'bottom', 'shoes', 'hat', 'acc'];
+const SMALL = new Set(['shoes', 'hat', 'acc']), SLOT_ORDER = ['outer', 'knit', 'shirt', 'tee', 'bottom', 'shoes', 'hat', 'acc'];
 export const isSmall = slot => SMALL.has(slot);
 // 자리마다 옷이 들어가는 크기(칸 단위). 옷은 비율 그대로 이 안에 맞춘다 — 소매가 짧아도 몸통이 커지지 않는다.
-const SIZE = {outer: [46, 49], top: [44, 40], inner: [42, 38], bottom: [29, 56], shoes: [23, 15], hat: [21, 14], acc: [19, 19]};
+const SIZE = {outer: [46, 49], knit: [44, 40], shirt: [43, 39], tee: [42, 38], bottom: [29, 56], shoes: [23, 15], hat: [21, 14], acc: [19, 19]};
 // 본 모양(0~1 칸의 다각형).
 const BODY = [[.34, 0], [.5, .06], [.66, 0], [.82, .06], [.93, .24], [1, .76], [.87, .8], [.78, .42], [.78, 1], [.22, 1], [.22, .42], [.13, .8], [0, .76], [.07, .24], [.18, .06]];
 const ROUND = Array.from({length: 16}, (_, i) => [.5 + Math.cos(i * Math.PI / 8) / 2, .5 + Math.sin(i * Math.PI / 8) / 2]);
-const SHAPE = {outer: BODY, top: BODY, inner: BODY, bottom: [[.1, 0], [.9, 0], [1, 1], [.6, 1], [.5, .35], [.4, 1], [0, 1]], shoes: [[0, 0], [1, 0], [1, 1], [0, 1]], hat: ROUND, acc: ROUND};
+const SHAPE = {outer: BODY, knit: BODY, shirt: BODY, tee: BODY, bottom: [[.1, 0], [.9, 0], [1, 1], [.6, 1], [.5, .35], [.4, 1], [0, 1]], shoes: [[0, 0], [1, 0], [1, 1], [0, 1]], hat: ROUND, acc: ROUND};
 const inside = (poly, x, y) => { let on = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [c, d] = poly[j]; if (b > y !== d > y && x < (c - a) * (y - b) / (d - b) + a) on = !on; } return on; };
 const CELLS = 32, whole = {cols: 1, rows: 1, bits: new Uint8Array([1])}, shapes = new Map();
 const shapeFor = slot => { if (!shapes.has(slot)) { const bits = new Uint8Array(CELLS * CELLS); for (let i = 0; i < bits.length; i++) bits[i] = inside(SHAPE[slot], (i % CELLS + .5) / CELLS, ((i / CELLS | 0) + .5) / CELLS) ? 1 : 0; shapes.set(slot, {cols: CELLS, rows: CELLS, bits}); } return shapes.get(slot); };
@@ -132,7 +132,7 @@ export const layFrom = (seed, rows) => cleanLay({seed, at: Object.fromEntries(ro
 export function carryLay(lay, before, after) {
   if (!lay?.at) return lay; const tuck = lay.tuck ? {tuck: true} : {};
   const pairs = new Map(); for (const slot of SLOT_ORDER) { const a = before[slot] || [], b = after[slot] || []; if (a.length !== b.length) return {seed: lay.seed, ...tuck}; const gone = a.filter(id => !b.includes(id)), came = b.filter(id => !a.includes(id)); gone.forEach((id, i) => pairs.set(id, came[i])); }
-  // 상의 ↔ 안쪽 상의처럼 자리를 맞바꾼 옷은 새로 놓지 않고 제 자리를 지킨다
+  // 자리를 맞바꾼 옷은 새로 놓지 않고 제 자리를 지킨다
   const to = id => pairs.get(id) || id, at = {}; for (const [id, p] of Object.entries(lay.at)) at[to(id)] = p; for (const id of Object.values(after).flat()) if (lay.at[id]) at[id] = lay.at[id];
   return cleanLay({seed: lay.seed, ...tuck, at, ...(lay.z ? {z: lay.z.map(to)} : {})});
 }

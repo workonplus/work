@@ -155,6 +155,7 @@
 | RC7-18 | 모아 보여 주는 화면(보고서·홈 칸)은 사진을 글 안에 넣은 것과 첨부 모두에서 모으고, 시험 자료는 실제로 쌓이는 줄 모양(글 안 사진, 괄호 속 날짜, 점 붙은 범위, 주어 없는 메모)으로 만든다: 깔끔한 가짜 자료만 통과하고 실제 한 달에서 사진 17장 중 2장만 나온 일이 있었다 | 1 | #4182 | — | `review-report.spec.mjs`, `review-report-model.test.mjs`, `ai-assist-review-report.test.mjs` |
 | RC7-19 | 바뀐 것이 없으면 다시 읽지 않는 자료(시트 판·시각 비교)를 앱이 더 많이 읽게 되면, 읽는 방법의 번호도 올려 같은 판이어도 한 번은 다시 읽는다: 사용자가 앱보다 먼저 새 열을 채워 두면 새 열을 영영 놓친다 | 1 | 요청 4851번 | — | `life-wardrobe-past.spec.mjs`(같은 판에서 세 벌), `wardrobe-sheet-model.test.mjs` |
 | RC7-20 | 앱이 저절로 칸을 더하는 기능은 서버 상한(폴더마다 칸 20개)이 이미 찬 폴더로 시험한다: 칸이 몇 개뿐인 가짜 폴더에서만 통과하면 실제 폴더에서 저장이 거절된다 | 1 | 요청 4851번 | — | `life-wardrobe-past.spec.mjs`, `wardrobe-sheet-model.test.mjs`(꽉 찬 옷장 폴더) |
+| RC7-21 | 고르는 줄을 '안쪽·바깥'처럼 자리(위치)로 나누지 않고 물건의 종류로 나눈다: 위치 줄은 한 줄을 비우면 다른 줄의 물건이 그 자리로 올라오고 서로 다른 종류가 한 줄에 섞인다. 종류 판별은 아이콘·줄이 같이 쓰는 한 곳에서 하고, 옛 저장 모양은 읽을 때 옮긴다 | 1 | 요청 4873번 | `wardrobe-outfit.md` 종류 | `life-wardrobe-tuck.spec.mjs`(줄은 종류), `wardrobe-outfit-model.test.mjs`, `note-wardrobe-model.test.mjs` |
 
 ## 8. 휴지통·지우기
 

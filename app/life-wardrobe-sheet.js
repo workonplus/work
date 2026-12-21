@@ -44,8 +44,8 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
     const before = S.folders, titles = new Map(S.notes.map(n => [n.id, n.title]));
     const out = await applySheet(before, jobs, {line: inLine, isCurrent: () => scope === ownerScope(rt), news: seen.news}, rt);
     if (scope !== ownerScope(rt)) return null;
-    const ids = new Map(); for (const n of [...clothes(), ...out.rows.map(r => r.row)]) { const s = sheetOf(n); if (s) ids.set(codeKey(s.code), n.id); }
-    const worn = await applyOutfits(out.folders, planOutfits(seen.outfits || [], listed(true), noteLineTitle), ids, {gone: source()?.gone, line: inLine, isCurrent: () => scope === ownerScope(rt)}, rt)
+    const ids = new Map(), all = [...clothes(), ...out.rows.map(r => r.row)]; for (const n of all) { const s = sheetOf(n); if (s) ids.set(codeKey(s.code), n.id); }
+    const worn = await applyOutfits(out.folders, planOutfits(seen.outfits || [], listed(true), noteLineTitle), ids, {gone: source()?.gone, line: inLine, isCurrent: () => scope === ownerScope(rt), clothes: all}, rt)
       .catch(() => ({folders: out.folders, rows: [], failed: 1, gone: [], skipped: 0})); // 코디를 못 넣어도 옷은 들어간 대로 보인다
     if (scope !== ownerScope(rt)) return null;
     const old = new Set(before); takeFolders(worn.folders.filter(f => !old.has(f))); // 이 일이 더한 폴더와 칸만

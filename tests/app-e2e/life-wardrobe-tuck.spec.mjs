@@ -34,7 +34,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   test.use({ hasTouch: hand });
   test('겉옷 밖으로 안의 옷이 안 보임: 작은 그림·코디 한 벌·오늘 코디가 모두 같다', async ({ page }) => {
     const { errors } = await open(page, width, height); await is(card(page), 'worn'); await sees(card(page), COVERED);
-    const H = home(page); for (const [slot, id] of [['outer', COAT], ['top', KNIT], ['inner', SHIRT], ['bottom', PANTS]]) if (await pick(H, slot, id).getAttribute('aria-pressed') !== 'true') await pick(H, slot, id).click(); await is(today(page), 'worn'); await sees(today(page), COVERED);
+    const H = home(page); for (const [slot, id] of [['outer', COAT], ['knit', KNIT], ['shirt', SHIRT], ['bottom', PANTS]]) if (await pick(H, slot, id).getAttribute('aria-pressed') !== 'true') await pick(H, slot, id).click(); await is(today(page), 'worn'); await sees(today(page), COVERED);
     await openLook(page); await sees(board(page), COVERED); // 잘린 자리(소매 틈)를 눌러도 안의 옷 이름표가 뜨지 않는다
     const at = await board(page).evaluate(el => { const r = el.querySelector('.lo-on > div').getBoundingClientRect(), f = el.getBoundingClientRect(); return { x: r.x - f.x + r.width * .355, y: r.y - f.y + r.height * .405 }; }); await board(page).click({ position: at }); await expect(detail(page).locator('[data-lo-tip]')).toHaveCount(0);
     expect(errors).toEqual([]);
@@ -52,10 +52,10 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
 
   test('오늘 코디: 넣어 입기가 새로고침해도 그대로이고 코디로 저장하면 이어진다. 단추가 나와도 옆 단추·아래 줄은 안 움직임', async ({ page }) => {
     const { s, errors } = await open(page, width, height, { outfit: [line(KNIT, 'top_in'), line(PANTS, 'bottom')] }), H = home(page);
-    const look = async () => { for (const [slot, id] of [['outer', ''], ['inner', ''], ['top', SHIRT], ['bottom', PANTS]]) { const b = pick(H, slot, id); if (await b.getAttribute('aria-pressed') !== 'true') await b.click(); } await is(today(page), 'worn'); }; await look(); await sees(today(page), OUTSIDE); await expect(chip(H)).toBeVisible();
+    const look = async () => { for (const [slot, id] of [['outer', ''], ['knit', ''], ['shirt', SHIRT], ['bottom', PANTS]]) { const b = pick(H, slot, id); if (await b.getAttribute('aria-pressed') !== 'true') await b.click(); } await is(today(page), 'worn'); }; await look(); await sees(today(page), OUTSIDE); await expect(chip(H)).toBeVisible();
     const spots = async () => Promise.all([worn(H), H.locator('[data-lo-slots]'), H.locator('.lo-swap-head')].map(async x => { const b = await x.boundingBox(); return [b.x, b.y, b.width, b.height].map(Math.round); })), before = await spots(), gap = await H.locator('.lo-swap-head').evaluate(el => { const r = [...el.querySelectorAll('b,[data-lo-worn],[data-lo-tuck],[data-lo-save]')].map(x => x.getBoundingClientRect()); return { apart: r.slice(1).every((q, i) => q.left >= r[i].right - 1), over: Math.round(r.at(-1).right - el.getBoundingClientRect().right), edges: r.map(q => [Math.round(q.left), Math.round(q.right)]) }; }); expect(gap.apart, JSON.stringify(gap)).toBe(true); expect(gap.over, JSON.stringify(gap)).toBeLessThanOrEqual(0);
     await chip(H).click(); await sees(today(page), INSIDE); await expect.poll(() => s.notes.some(n => n.metadata.wardrobe?.lays?.[0]?.tuck === true)).toBe(true); expect(await spots()).toEqual(before);
-    await pick(H, 'top', KNIT).click(); await expect(chip(H)).toBeHidden(); expect(await spots()).toEqual(before); await look(); await sees(today(page), INSIDE); await reload(page); await is(today(page), 'worn'); await look(); await sees(today(page), INSIDE); await expect(chip(H)).toHaveAttribute('aria-pressed', 'true');
+    await pick(H, 'knit', KNIT).click(); await pick(H, 'shirt').click(); await expect(chip(H)).toBeHidden(); expect(await spots()).toEqual(before); await look(); await sees(today(page), INSIDE); await reload(page); await is(today(page), 'worn'); await look(); await sees(today(page), INSIDE); await expect(chip(H)).toHaveAttribute('aria-pressed', 'true');
     await H.locator('[data-lo-save]').click(); await expect.poll(() => s.notes.some(n => /^코디 \d+$/.test(n.title) && n.metadata.wardrobe.lay?.tuck === true)).toBe(true); await sees(today(page), INSIDE); expect(errors).toEqual([]);
   });
 });
@@ -63,7 +63,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
 test('니트 밑의 셔츠를 넣으면 니트 아래로 안 나오고 깃은 그대로. 단추는 셔츠와 하의를 입은 모습으로 볼 때만', async ({ page }) => {
   const { errors } = await open(page, 412, 860), D = detail(page); await openLook(page); await pick(D, 'outer').click(); await sees(board(page), [[[50, 80], 'blue', '셔츠 밑단'], [[50, 29], 'blue', '깃'], [[34, 60], 'red', '소매'], [[36, 60], 'none', '틈'], [[50, 60], 'red', '니트']]);
   await chip(D).click(); await sees(board(page), [[[50, 80], 'tan', '바지'], [[50, 29], 'blue', '깃'], [[50, 60], 'red', '니트'], [[50, 75], 'red', '니트 밑단은 바지 위']]);
-  await spread(D).click(); await is(board(page), 'flat'); await expect(chip(D)).toBeHidden(); await worn(D).click(); await is(board(page), 'worn'); await expect(chip(D)).toBeVisible(); await pick(D, 'inner').click(); await expect(chip(D)).toBeHidden(); await sees(board(page), [[[50, 75], 'red', '니트는 빼 입기']]); expect(errors).toEqual([]);
+  await spread(D).click(); await is(board(page), 'flat'); await expect(chip(D)).toBeHidden(); await worn(D).click(); await is(board(page), 'worn'); await expect(chip(D)).toBeVisible(); await pick(D, 'shirt').click(); await expect(chip(D)).toBeHidden(); await sees(board(page), [[[50, 75], 'red', '니트는 빼 입기']]); expect(errors).toEqual([]);
 });
 test('펼친 그림은 그대로: 넣어 입기를 켜도 놓인 자리가 같고, 자리를 다시 놓아도 넣어 입기가 남는다', async ({ page }) => {
   const srv = await open(page, 1280, 900, { lay: { seed: 7, at: { [SHIRT]: [30, 40, 12], [PANTS]: [66, 70, -8] }, z: [PANTS, SHIRT] }, outfit: ONLY }), D = detail(page); await openLook(page); await spread(D).click(); await is(board(page), 'flat'); const was = await laidIn(board(page));
@@ -72,7 +72,7 @@ test('펼친 그림은 그대로: 넣어 입기를 켜도 놓인 자리가 같�
 });
 test('깜박임 없음: 안 자른 그림이 먼저 보이지 않는다(그림이 늦게 와도, 옷을 바꿔도)', async ({ page }) => {
   const { errors } = await open(page, 412, 860, { before: () => page.addInitScript(() => { window.raw = 0; window.seen = 0; new MutationObserver(() => { for (const on of document.querySelectorAll('.lo-on')) { const g = [...on.querySelectorAll('.lo-g')]; if (g.length === 4) { window.seen++; if (g.slice(1, 3).some(x => !x.querySelector('canvas'))) window.raw++; } } }).observe(document, { childList: true, subtree: true }); }) });
-  await is(card(page), 'worn'); await openLook(page); await pick(detail(page), 'inner').click(); await pick(detail(page), 'inner', SHIRT).click(); await sees(board(page), COVERED); expect(await page.evaluate(() => [window.seen > 0, window.raw])).toEqual([true, 0]); expect(errors).toEqual([]);
+  await is(card(page), 'worn'); await openLook(page); await pick(detail(page), 'shirt').click(); await pick(detail(page), 'shirt', SHIRT).click(); await sees(board(page), COVERED); expect(await page.evaluate(() => [window.seen > 0, window.raw])).toEqual([true, 0]); expect(errors).toEqual([]);
 });
 
 test('이름에 셔츠가 없어도 종류가 셔츠면 [넣어 입기]가 나오고, 오늘 코디 이름 앞 아이콘이 종류마다 다르다', async ({ page }) => {
@@ -87,7 +87,7 @@ test('이름에 셔츠가 없어도 종류가 셔츠면 [넣어 입기]가 나�
 for (const [label, width, height, hand] of [['폴드 344', 344, 800, true], ...SIZES]) test(`넣어 입기·빼서 입기 단추 ${label}: 기본은 빼서 입기, 고르면 서버 저장·새로고침 뒤 유지, 한 줄 안 잘림`, async ({ page }) => {
     const srv = await open(page, width, height, { outfit: ONLY }), { errors } = srv, D = detail(page), H = home(page), lay = () => srv.row(LOOK).metadata.wardrobe.lay;
   const pressed = async (box, sel) => box.locator(sel).evaluateAll(els => els.map(e => e.getAttribute('aria-pressed'))), style = box => box.locator('[data-lo-tuck]').evaluateAll(els => els.map(e => { const c = getComputedStyle(e); return [c.fontSize, c.minHeight, Math.round(e.getBoundingClientRect().height)].join('/'); }));
-  for (const [slot, id] of [['outer', COAT], ['inner', ''], ['top', SHIRT], ['bottom', PANTS]]) { const b = pick(H, slot, id); if (await b.getAttribute('aria-pressed') !== 'true') await b.click(); } await is(today(page), 'worn');
+  for (const [slot, id] of [['outer', COAT], ['knit', ''], ['shirt', SHIRT], ['bottom', PANTS]]) { const b = pick(H, slot, id); if (await b.getAttribute('aria-pressed') !== 'true') await b.click(); } await is(today(page), 'worn');
   await expect(H.locator('[data-lo-tucks]')).toBeVisible(); expect(await pressed(H, '[data-lo-tuck]')).toEqual(['false', 'true']);
   for (const [box, at] of [[H, 'home'], [null, 'detail']]) {
     if (!box) await openLook(page); const B = box ?? D, seg = B.locator('[data-lo-tucks]'); await expect(seg).toBeVisible(); expect(await pressed(B, '[data-lo-tuck]')).toEqual(['false', 'true']);
@@ -111,6 +111,24 @@ test('없이 칸은 모든 자리 줄 맨 앞에 아이콘으로 있고(글자 �
   for (let i = 0; i < n; i++) { const none = slots.nth(i).locator('.lo-strip > button').first(); await expect(none).toHaveAttribute('data-lo-pick', ''); await expect(none).toHaveAttribute('aria-label', '없이'); await expect(none).toHaveText(''); await expect(none.locator('svg.lo-none-icon circle')).toHaveCount(1); }
   const icon = D.locator('[data-lo-slot="outer"] .lo-none svg'), box = await icon.boundingBox(); expect(box.width).toBeGreaterThan(10);
   await D.locator('[data-lo-slot="outer"] .lo-none').click(); await expect(D.locator('[data-lo-slot="outer"] .lo-none')).toHaveAttribute('aria-pressed', 'true'); await expect(D.locator('[data-lo-slot="outer"] [data-lo-now]')).toHaveText('없이'); await sees(board(page), [[[50, 60], 'red', '니트(점퍼 빠짐)']]);
-  await D.locator('[data-lo-slot="inner"] .lo-none').click(); await expect(chip(D)).toBeHidden(); await sees(board(page), [[[50, 75], 'red', '니트 밑에 셔츠 없음']]);
-  await pick(D, 'inner', SHIRT).click(); await expect(chip(D)).toBeVisible(); expect(errors).toEqual([]);
+  await D.locator('[data-lo-slot="shirt"] .lo-none').click(); await expect(chip(D)).toBeHidden(); await sees(board(page), [[[50, 75], 'red', '니트 밑에 셔츠 없음']]);
+  await pick(D, 'shirt', SHIRT).click(); await expect(chip(D)).toBeVisible(); expect(errors).toEqual([]);
+});
+
+// 자리는 종류(요청 4873번): 겉옷·니트·셔츠·티셔츠·하의 줄, 줄마다 그 종류만. 니트를 [없이]로 해도 셔츠는 셔츠 줄 그대로(위로 안 올라감). 입은 모습 겹침은 티셔츠(맨 안) → 셔츠 → 니트 → 겉옷.
+const TEE = U(105), withTee = () => [...CLOTHES(), cloth(TEE, '가상 흰 티셔츠', 2, 2)];
+test('줄은 종류: 이름·차례, 니트 줄엔 니트만·셔츠 줄엔 셔츠만, 옛 코디(안쪽·바깥 상의)도 제 종류 줄에', async ({ page }) => {
+  const { s, errors } = await open(page, 412, 860, { outfit: ALL, clothes: withTee() }), D = detail(page); await openLook(page);
+  await expect(D.locator('[data-lo-slot] .lo-slot-head .lw-label')).toHaveText(['겉옷', '니트', '셔츠', '티셔츠', '하의']);
+  for (const [slot, has, not] of [['knit', [KNIT], [SHIRT, TEE]], ['shirt', [SHIRT], [KNIT, TEE]], ['tee', [TEE], [KNIT, SHIRT]]]) { for (const id of has) await expect(pick(D, slot, id)).toHaveCount(1); for (const id of not) await expect(pick(D, slot, id)).toHaveCount(0); }
+  await expect(pick(D, 'knit', KNIT)).toHaveAttribute('aria-pressed', 'true'); await expect(pick(D, 'shirt', SHIRT)).toHaveAttribute('aria-pressed', 'true'); await expect(pick(D, 'tee')).toHaveAttribute('aria-pressed', 'true'); expect(s.writes).toEqual([]);
+  // 니트 [없이]: 셔츠는 셔츠 줄에 남고 니트 줄은 비어 있다. 저장은 새 형식(종류 자리)
+  await pick(D, 'knit').click(); await expect(pick(D, 'knit')).toHaveAttribute('aria-pressed', 'true'); await expect(pick(D, 'shirt', SHIRT)).toHaveAttribute('aria-pressed', 'true'); await expect(D.locator('[data-lo-slot="knit"] [data-lo-now]')).toHaveText('없이');
+  await expect.poll(() => s.notes.find(n => n.id === LOOK).metadata.wardrobe.outfit.map(r => [r.note_id, r.layer])).toEqual([[PANTS, 'bottom'], [SHIRT, 'shirt'], [COAT, 'outer']]); expect(errors).toEqual([]);
+});
+test('티셔츠는 셔츠 안쪽: 입은 모습에서 하의 → 티셔츠 → 셔츠 → 니트 → 겉옷 차례로 겹치고, 티셔츠만으로는 넣어 입기가 없다', async ({ page }) => {
+  const { errors } = await open(page, 412, 860, { outfit: [...ALL, line(TEE, 'tee')], clothes: withTee() }), D = detail(page); await openLook(page);
+  const order = () => board(page).locator('.lo-on .lo-g').evaluateAll(els => els.map(e => e.dataset.loG));
+  await expect.poll(order).toEqual([PANTS, TEE, SHIRT, KNIT, COAT]); await expect(chip(D)).toBeVisible();
+  await pick(D, 'shirt').click(); await expect.poll(order).toEqual([PANTS, TEE, KNIT, COAT]); await expect(chip(D)).toBeHidden(); expect(errors).toEqual([]);
 });

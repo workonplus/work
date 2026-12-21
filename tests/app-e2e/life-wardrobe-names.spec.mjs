@@ -42,18 +42,20 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
 
   test('남색 상의 다섯 벌에서 고르기: 줄에 이름·재질·핏·색, 누르면 바로 바뀌고 줄은 안 움직임, 긴 이름은 두 줄, 빈 정보는 이름만', async ({ page }) => {
     const { s, errors } = await open(page, width, height, { notes: [...TOPS(), ...REST()] }), H = home(page), before = await ys(H);
-    for (const [n, says] of [[101, '가상 남색 니트 · 울 · 핏 큼 · 남색'], [102, '가상 남색 셔츠 · 면 · 핏 딱 · 남색'], [103, '가상 남색 셔츠 · 린넨 · 핏 큼 · 남색'], [105, '가상 무지 상의']]) {
-      await tile(H, 'top', n).click(); await expect(now(H, 'top')).toHaveText(says); await expect(tile(H, 'top', n)).toHaveAttribute('aria-label', says); expect(await ys(H)).toEqual(before);
+    // 니트 줄엔 니트(와 셔츠·티셔츠가 아닌 윗옷), 셔츠 줄엔 셔츠만(요청 4873번)
+    for (const [slot, n, says] of [['knit', 101, '가상 남색 니트 · 울 · 핏 큼 · 남색'], ['shirt', 102, '가상 남색 셔츠 · 면 · 핏 딱 · 남색'], ['shirt', 103, '가상 남색 셔츠 · 린넨 · 핏 큼 · 남색'], ['knit', 105, '가상 무지 상의']]) {
+      await tile(H, slot, n).click(); await expect(now(H, slot)).toHaveText(says); await expect(tile(H, slot, n)).toHaveAttribute('aria-label', says); expect(await ys(H)).toEqual(before);
     }
-    await tile(H, 'top', 104).click(); await expect(now(H, 'top')).toContainText(LONG); expect(await ys(H)).toEqual(before);
+    for (const n of [102, 103]) await expect(tile(H, 'knit', n)).toHaveCount(0); for (const n of [101, 104, 105]) await expect(tile(H, 'shirt', n)).toHaveCount(0);
+    await tile(H, 'knit', 104).click(); await expect(now(H, 'knit')).toContainText(LONG); expect(await ys(H)).toEqual(before);
     // 긴 이름이 잘리지 않고 다 보인다(정보만 잘릴 수 있음)
-    expect(await now(H, 'top').evaluate(el => { const r = document.createRange(); r.selectNodeContents(el.firstChild); return r.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1; })).toBe(true);
-    await tile(H, 'outer', 0).click(); await expect(now(H, 'outer')).toHaveText('없이'); await tile(H, 'inner', 102).click(); await expect(now(H, 'inner')).toHaveText('가상 남색 셔츠 · 면 · 핏 딱 · 남색'); expect(await ys(H)).toEqual(before);
+    expect(await now(H, 'knit').evaluate(el => { const r = document.createRange(); r.selectNodeContents(el.firstChild); return r.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom + 1; })).toBe(true);
+    await tile(H, 'outer', 0).click(); await expect(now(H, 'outer')).toHaveText('없이'); await tile(H, 'shirt', 0).click(); await expect(now(H, 'shirt')).toHaveText('없이'); await expect(now(H, 'knit')).toContainText(LONG); await tile(H, 'shirt', 102).click(); await expect(now(H, 'shirt')).toHaveText('가상 남색 셔츠 · 면 · 핏 딱 · 남색'); expect(await ys(H)).toEqual(before);
     expect(s.writes).toEqual([]); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
   });
 
   test('옷 40벌: 열 때·넘길 때·다시 들어올 때 고른 옷이 보이는 자리, 밀어 본 줄과 누른 직후는 그대로', async ({ page }) => {
-    const { errors } = await open(page, width, height), H = home(page), strip = H.locator('[data-lo-slot="top"] .lo-strip'), at = () => strip.evaluate(el => Math.round(el.scrollLeft)); await all(H);
+    const { errors } = await open(page, width, height), H = home(page), strip = H.locator('[data-lo-slot="shirt"] .lo-strip'), at = () => strip.evaluate(el => Math.round(el.scrollLeft)); await all(H);
     for (const i of [1, 2, 0]) { await H.locator(`[data-lo-at="${i}"]`).evaluate(el => el.focus()); await page.keyboard.press(i === 0 ? 'ArrowLeft' : 'ArrowRight'); if (i === 0) await page.keyboard.press('ArrowLeft'); await expect(H.locator(`[data-lo-look="${i}"]`)).toHaveClass(/is-on/); await all(H); }
     // 사람이 민 자리에서 누르면 그 자리 그대로, 저장·다시 그리기에도 그대로
     await strip.evaluate(el => { el.scrollLeft = el.scrollWidth / 2; }); await page.waitForTimeout(100); const mine = await at(), id = await strip.evaluate(el => [...el.children].find(b => b.getBoundingClientRect().left > el.getBoundingClientRect().left + 10 && b.getAttribute('aria-pressed') === 'false').dataset.loPick);
@@ -76,28 +78,28 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
     // 저장한 코디 한 벌
     await openLook(page); const D = detail(page), board = D.locator('.lo-board'); await press(page, hand, board, 101); await expect(T).toContainText('가상 남색 니트 · 울 · 핏 큼 · 남색'); await press(page, hand, board, 113); await expect(T).toContainText('가상 바지 · 면 · 핏 큼 · 남색');
     await press(page, hand, board, 113); await expect(T).toHaveCount(0); await press(page, hand, board, 113); await T.click(); await expect(D.locator('[data-lw-title]')).toHaveValue('가상 바지'); await page.goBack(); await expect(D.locator('[data-lw-title]')).toHaveValue('가을 출근'); await expect(T).toHaveCount(0);
-    for (const [slot, says] of [['outer', '가상 코트'], ['top', '가상 남색 니트'], ['inner', '가상 남색 셔츠'], ['bottom', '가상 바지'], ['shoes', '없이']]) await expect(now(D, slot)).toContainText(says);
+    for (const [slot, says] of [['outer', '가상 코트'], ['knit', '가상 남색 니트'], ['shirt', '가상 남색 셔츠'], ['bottom', '가상 바지'], ['shoes', '없이']]) await expect(now(D, slot)).toContainText(says);
     await page.goBack(); await expect(D).toBeHidden(); expect(errors).toEqual([]);
   });
 
   test('고르지 않고 이름 보기: 폰은 꾹 누르는 동안 이름 → 떼면 이름이 머리인 메뉴, PC는 올리면 이름표, 고른 옷은 그대로', async ({ page }) => {
-    const { s, errors } = await open(page, width, height, { notes: [...TOPS(), ...REST(), look(FOUR)] }), H = home(page), T = tip(page), was = await now(H, 'top').textContent(), n = was.includes('린넨') ? 102 : 103, says = `가상 남색 셔츠 · ${n === 102 ? '면 · 핏 딱' : '린넨 · 핏 큼'} · 남색`, el = tile(H, 'top', n);
+    const { s, errors } = await open(page, width, height, { notes: [...TOPS(), ...REST(), look(FOUR)] }), H = home(page), T = tip(page), was = await now(H, 'shirt').textContent(), n = was.includes('린넨') ? 102 : 103, says = `가상 남색 셔츠 · ${n === 102 ? '면 · 핏 딱' : '린넨 · 핏 큼'} · 남색`, el = tile(H, 'shirt', n);
     await el.evaluate(x => x.scrollIntoView({ block: 'center', inline: 'center' })); await page.waitForTimeout(100); const b = await el.boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
     if (hand) {
       const put = await touch(page); await put('touchStart', x, y); await expect(T).toHaveText(says); expect((await T.boundingBox()).y + (await T.boundingBox()).height).toBeLessThanOrEqual(b.y); await put('touchEnd'); await expect(T).toHaveCount(0);
       const menu = page.locator('#rowMenu'); await expect(menu).toContainText('가상 남색 셔츠'); await expect(menu).toContainText(n === 102 ? '면 · 핏 딱' : '린넨 · 핏 큼'); await page.goBack(); await expect(menu).toBeHidden();
     } else {
       await page.mouse.move(x, y); await expect(T).toHaveText(says); await page.mouse.move(x, 5); await expect(T).toHaveCount(0);
-      await H.locator('[data-lo-slot="top"] [data-lo-pick]').first().focus(); await page.keyboard.press('ArrowRight'); await expect(T).toHaveCount(1); await page.keyboard.press('Tab');
+      await H.locator('[data-lo-slot="shirt"] [data-lo-pick]').first().focus(); await page.keyboard.press('ArrowRight'); await expect(T).toHaveCount(1); await page.keyboard.press('Tab');
       const card = view(page).locator(`[data-lw-card="${LOOK}"]`), p = await (async () => { await card.scrollIntoViewIfNeeded(); return spot(card, 111); })(); await page.mouse.move(p.x, p.y); await expect(T).toContainText('가상 코트 · 울 · 남색');
       await view(page).locator('[data-lw-tab="cloth"]').click(); await view(page).locator(`[data-lw-card="${U(102)}"] .lw-pic`).hover(); await expect(T).toHaveText('가상 남색 셔츠 · 면 · 핏 딱 · 남색'); await view(page).locator('[data-lw-tab="outfit"]').click();
     }
-    await expect(now(H, 'top')).toHaveText(was); expect(s.writes).toEqual([]); expect(errors).toEqual([]);
+    await expect(now(H, 'shirt')).toHaveText(was); expect(s.writes).toEqual([]); expect(errors).toEqual([]);
   });
 });
 
 test('손가락으로 줄을 밀고 있는 동안에는 벌이 바뀌어도 그 줄은 움직이지 않는다', async ({ browser }) => {
-  const page = await browser.newPage({ hasTouch: true }), { errors } = await open(page, 412, 860), H = home(page), strip = H.locator('[data-lo-slot="top"] .lo-strip'), at = () => strip.evaluate(el => Math.round(el.scrollLeft));
+  const page = await browser.newPage({ hasTouch: true }), { errors } = await open(page, 412, 860), H = home(page), strip = H.locator('[data-lo-slot="shirt"] .lo-strip'), at = () => strip.evaluate(el => Math.round(el.scrollLeft));
   await strip.evaluate(el => { el.scrollIntoView({ block: 'center' }); el.scrollLeft = el.scrollWidth; }); await page.waitForTimeout(100); const b = await strip.boundingBox(), put = await touch(page); await put('touchStart', b.x + 60, b.y + 30); const mine = await at();
   await H.locator('[data-lo-at="0"]').evaluate(el => { el.focus({ preventScroll: true }); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); }); await expect(H.locator('[data-lo-look="1"]')).toHaveClass(/is-on/); expect(await at()).toBe(mine); await put('touchEnd'); expect(errors).toEqual([]); await page.close();
 });
