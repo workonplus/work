@@ -67,6 +67,7 @@ test('the whole limit fits every key filled to its own cap with realistic length
     col_widths:Object.fromEntries(Array.from({length:12},(_,i)=>['screen_'+i,{name:240,day:90,size:80,kind:70,where:120}])),
     resurface:{seen:Object.fromEntries(Array.from({length:14},(_,i)=>[day(-i),Array.from({length:5},(_,j)=>key(i*10+j))])),skip:Array.from({length:30},(_,i)=>key(500+i))},
     upcoming_done:Array.from({length:20},(_,i)=>doneKey('o','e'+i,TODAY)),
+    forget_seen:{at:'2026-12-21T01:02:03.456Z',keys:Array.from({length:20},(_,i)=>`ab12cd${String(i).padStart(2,'0')}:${TODAY}`)},
     files_pins:Array.from({length:12},(_,i)=>'gd:1FakeDriveFolderId_'+String(i).padStart(10,'0')),
     files_dest_recent:Array.from({length:3},(_,i)=>({source:'gd',id:'1FakeDriveFolderId_'+i,name:'가'.repeat(20)})),
     org_order:{groups:Array.from({length:12},(_,i)=>({name:'가상 묶음 '+i,orgs:Array.from({length:4},(_,j)=>'가상 조직 '+i+'-'+j)})),hidden:Array.from({length:40},(_,i)=>'가상 숨긴 조직 '+i)},

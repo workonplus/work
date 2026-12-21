@@ -40,10 +40,15 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 // READ-추천 ③: rec_size(20261201170100)는 화면 허용 목록에도 더했다(읽기 › 추천 하루 개수, 적용 전에는 개수 기억만 이번 접속).
 const DB_ONLY = ['brief_lens'];
 test('허용 칸이 DB 검사(마지막 migration, THEME-흙빛·탭색 판 = NOTE-펼침기억 note_open 판, VIEW-탭거르기통일 pick_tone, UI-폴더줄크기 row_size·NOTE-목록표머리 note_list_sort 판 위에 NOTE-목록표머리 note_cols·READ-두칸보기 reading·FILES-상세칸정리 files_prev_shut·BRIEF-두칸폴더 brief_sort·NOTE-보드배경색 note_board_bg·SHARE-노트로 share_folder)와 같다', () => {
-  const sql = read('supabase/migrations/20261221150000_profile_view_prefs_split_life.sql'); // 생활 두 칸: 마지막 판(size_limit 판 위, 두 칸 화면 이름 plants·wardrobe 더함). 앞 판의 칸 규칙은 그대로 담고 있다
+  const sql = read('supabase/migrations/20261221170000_profile_view_prefs_forget_seen.sql'); // 잊지 말기 본 기록: 마지막 판(split_life 판 위, forget_seen 더함). 앞 판의 칸 규칙은 그대로 담고 있다
   const listed = [...sql.match(/strict \$\.keyvalue\(\) \? \(!\(([^)]*)\)\)/)[1].matchAll(/@\.key == "([a-z_]+)"/g)].map(m => m[1]);
   assert.deepEqual([...KEYS, ...DB_ONLY].sort(), listed.sort());
-  assert.equal(KEYS.length, 78);
+  assert.equal(KEYS.length, 79);
+  // 잊지 말기 숫자 '새 것만': forget_seen = {at: ISO 시각, keys?: '<해시 8자>:<날짜>' 1~20개} — DB 검사와 같은 규칙.
+  assert.match(sql, /jsonb_array_length\(view_prefs -> 'forget_seen' -> 'keys'\) > 20/);
+  const SK = i => `ab12cd${String(i).padStart(2, '0')}:2026-12-21`;
+  for (const v of [{at: '2026-12-21T01:02:03.456Z'}, {at: '2026-12-21T01:02:03Z', keys: ['ab12cd34:2026-12-22']}, {at: '2026-12-21T01:02:03.000Z', keys: Array.from({length: 20}, (_, i) => SK(i))}]) assert.equal(validValue('forget_seen', v), true, JSON.stringify(v));
+  for (const v of [null, {}, [], 'x', {at: '2026-12-21'}, {at: '2026-12-21T01:02:03+09:00'}, {at: '2026-12-21T01:02:03Z', keys: []}, {at: '2026-12-21T01:02:03Z', keys: ['AB12CD34:2026-12-22']}, {at: '2026-12-21T01:02:03Z', keys: ['ab12cd34']}, {at: '2026-12-21T01:02:03Z', keys: Array.from({length: 21}, (_, i) => SK(i))}, {at: '2026-12-21T01:02:03Z', title: '가상'}]) assert.equal(validValue('forget_seen', v), false, JSON.stringify(v));
   // FW112: upcoming_done = 잊지 말기 '다가오는 것' 표시 열쇠 '<d|o>:<해시 8자>:<날짜>' 1~20개 — DB 검사와 같은 규칙.
   assert.match(sql, /jsonb_array_length\(view_prefs -> 'upcoming_done'\) > 20/);
   const K = i => `d:ab12cd${String(i).padStart(2, '0')}:2026-12-15`;
