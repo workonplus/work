@@ -28,6 +28,7 @@ import {takeLifeOpen} from './basket-note-tasks.js';
 import {quickAct, freshRead, isPending} from './quick-act.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
+import {attachThumbPhotoMenu} from './photo-thumb-menu.js';
 import {createBackLayer, createSelectMode} from './select-mode.js';
 import {bindSelectKeys, bindEscClear} from './select-keys.js';
 import {bindMarquee} from './marquee-select.js';
@@ -739,6 +740,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const step = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols}[e.key]; if (!step) return;
     const next = cards[cards.indexOf(now) + step]; if (next) { e.preventDefault(); next.focus(); }
   });
+  attachThumbPhotoMenu(detail); // 옷·입은 모습 사진 꾹 누르기(PC 우클릭) = 공용 사진 메뉴
   detail.addEventListener('click', e => {
     const b = e.target.closest?.('button'), id = S.open; if (!b || !id) return;
     if (outfits.click(b)) return;
