@@ -302,6 +302,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await ready(page);
       const menu = id => page.locator(`#rowMenu [data-row-item="${id}"]`), lanes = view(page).locator('.rr-lane'), n = await lanes.count();
       const name = (await lanes.first().locator('.rr-lane-head b').textContent()).trim();
+      if (size.width >= 761) { await lanes.first().click({button:'right'}); await expect(menu('lane')).toBeVisible(); await page.keyboard.press('Escape'); await expect(menu('lane')).toBeHidden(); } // PC 우클릭 = 같은 메뉴
       await lanes.first().locator('.rr-lane-menu').click(); await menu('lane').click();
       await expect(lanes).toHaveCount(n - 1); await expect(view(page).locator('.rr-lane-head b', {hasText:name})).toHaveCount(0);
       await page.getByRole('button', {name:'되돌리기'}).click();
