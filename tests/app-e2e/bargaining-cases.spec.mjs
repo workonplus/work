@@ -271,11 +271,11 @@ for(const width of [412,1280])test(`교섭 건 파일 칸: 종류 7줄·기기�
  await expect(win.locator('[data-bg-fk="demand"] .bg-fa')).toHaveText('2026 요구안');
  await expect(win.locator('[data-bg-group="files"] .bg-gist')).toHaveText('1개 · 요구안');
  expect(db.uploads).toHaveLength(1);
- expect(db.docPatches).toEqual([expect.objectContaining({id:'dn1',organization_id:'oa'})]); // 조직 자료로도 붙음 → 조직 [자료]에 그대로 보임
- expect(db.folderPosts).toEqual([expect.objectContaining({parent_id:'forg',name:'2026 임금교섭',workspace_id:'w'})]); // 조직 폴더 › 교섭 건 하위 폴더
+ await expect.poll(()=>db.docPatches).toEqual([expect.objectContaining({id:'dn1',organization_id:'oa'})]); // 조직 자료로도 붙음 → 조직 [자료]에 그대로 보임
+ await expect.poll(()=>db.folderPosts).toEqual([expect.objectContaining({parent_id:'forg',name:'2026 임금교섭',workspace_id:'w'})]); // 조직 폴더 › 교섭 건 하위 폴더
  await expect.poll(()=>db.patches).toContainEqual(expect.objectContaining({table:'cases',id:'c1',folder_id:'fcase1'}));
- expect(db.itemPosts).toEqual([expect.objectContaining({document_id:'dn1',folder_id:'fcase1'})]);
- expect(db.filePosts).toEqual([expect.objectContaining({case_id:'c1',document_id:'dn1',file_kind:'demand',workspace_id:'w'})]);
+ await expect.poll(()=>db.itemPosts).toEqual([expect.objectContaining({document_id:'dn1',folder_id:'fcase1'})]);
+ await expect.poll(()=>db.filePosts).toEqual([expect.objectContaining({case_id:'c1',document_id:'dn1',file_kind:'demand',workspace_id:'w'})]);
  // 두 번째 파일(합의서)은 이미 이은 하위 폴더를 다시 쓴다(폴더를 또 만들지 않음).
  await win.locator('[data-bg-file-add="agreement"]').click();
  const chooser2=page.waitForEvent('filechooser');
@@ -283,7 +283,7 @@ for(const width of [412,1280])test(`교섭 건 파일 칸: 종류 7줄·기기�
  await (await chooser2).setFiles({name:'잠정 합의서.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 가짜')});
  await expect(win.locator('[data-bg-fk="agreement"] .bg-fa')).toHaveText('잠정 합의서');
  expect(db.folderPosts).toHaveLength(1);
- expect(db.itemPosts.at(-1)).toEqual(expect.objectContaining({document_id:'dn2',folder_id:'fcase1'}));
+ await expect.poll(()=>db.itemPosts.at(-1)).toEqual(expect.objectContaining({document_id:'dn2',folder_id:'fcase1'}));
  await noOverflow(page);
  expect(await oneLine(page)).toEqual([]);
  const plusRight=await win.locator('[data-bg-file-add="demand"]').evaluate(b=>{const r=b.getBoundingClientRect(),card=b.closest('.bg-body').getBoundingClientRect();return r.right<=card.right+0.5});
@@ -291,7 +291,7 @@ for(const width of [412,1280])test(`교섭 건 파일 칸: 종류 7줄·기기�
  // [끊기]: 연결 줄만 지운다.
  await win.locator('[data-bg-fk="demand"] [data-bg-file-unlink]').click();
  await expect(win.locator('[data-bg-fk="demand"] [data-wait-empty]')).toHaveText('없음');
- expect(db.fileDeletes).toEqual(['cfn1']);
+ await expect.poll(()=>db.fileDeletes).toEqual(['cfn1']); // 화면의 '없음'은 줄을 지운 뒤 바로 나오고, 서버 삭제 요청은 그 뒤에 닿는다 → 요청이 닿기를 기다린다
  expect(db.deletes).toEqual([]);
  expect(errors).toEqual([]);
 });
@@ -317,7 +317,7 @@ for(const width of [412,1280])test(`교섭 건 파일 칸: 한 종류 파일 2�
  await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
  await expect(win.locator(`[data-bg-file-unlink="${upper}"]`)).toHaveCount(0);
  await expect(btns).toHaveCount(1);
- expect(db.fileDeletes).toEqual([upper]);
+ await expect.poll(()=>db.fileDeletes).toEqual([upper]);
  expect(errors).toEqual([]);
 });
 
