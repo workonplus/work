@@ -28,7 +28,14 @@
     <uses-permission android:name="android.permission.health.READ_STEPS" tools:node="remove" />
     <uses-permission android:name="android.permission.health.READ_DISTANCE" tools:node="remove" />
     <uses-permission android:name="android.permission.health.READ_EXERCISE" tools:node="remove" />
+    <!-- HLTH-걷기: 걷기 기능의 구성 요소도 플레이 판에서는 뺀다(권한 셋과 같은 방식) — 권한 설명 화면 두 입구와 앱 보기 목록의 두 패키지. -->
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" tools:node="remove" />
+        <package android:name="com.sec.android.app.shealth" tools:node="remove" />
+    </queries>
     <application>
+        <activity android:name=".HealthRationaleActivity" tools:node="remove" />
+        <activity-alias android:name="ViewPermissionUsageActivity" tools:node="remove" />
         <!-- 앞쪽 서비스 종류만 지운다(구성 요소는 그대로 둬 코드 이름이 두 판에서 같다). -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

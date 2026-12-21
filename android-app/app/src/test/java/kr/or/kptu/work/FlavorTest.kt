@@ -79,7 +79,17 @@ class FlavorTest {
             removed,
         )
         // 앱 구성 요소(화면·서비스·받는 곳)는 판마다 지우지 않는다. 뒤에서 올리기 서비스의 앞쪽 서비스 종류 속성만 지운다.
-        assertFalse(text.contains("<activity") || text.contains("<receiver") || text.contains("<provider"))
+        // HLTH-걷기만 예외: 권한 설명 화면 두 입구(화면·별칭)와 앱 보기 목록 두 패키지를 판에서 지운다(그 밖 구성 요소는 그대로).
+        val removedParts = Regex("""<(activity|activity-alias|package) android:name="([^"]+)" tools:node="remove" />""").findAll(text).map { it.groupValues[1] + ":" + it.groupValues[2] }.toSet()
+        assertEquals(
+            setOf(
+                "activity:.HealthRationaleActivity", "activity-alias:ViewPermissionUsageActivity",
+                "package:com.google.android.apps.healthdata", "package:com.sec.android.app.shealth",
+            ),
+            removedParts,
+        )
+        val rest = Regex("""<(activity|activity-alias) android:name="[^"]+" tools:node="remove" />""").replace(text, "")
+        assertFalse(rest.contains("<activity") || text.contains("<receiver") || text.contains("<provider"))
         assertFalse(Regex("""<service[^>]*tools:node=""").containsMatchIn(text))
         val stripped = Regex("""<service\s+android:name="([^"]+)"\s+tools:remove="android:foregroundServiceType" />""").findAll(text).map { it.groupValues[1] }.toSet()
         assertEquals(setOf("androidx.work.impl.foreground.SystemForegroundService"), stripped)
