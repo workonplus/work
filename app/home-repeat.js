@@ -248,12 +248,16 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     box.toggleAttribute('data-tail-first', S.at.flip);
     box.style.setProperty('--hrp-at', `${Math.max(0, Math.min(S.at.left, wide - w))}px`);
   }
-  // 요청 4890번(홈 맨 위 독립 한 줄): 칩이 한 줄에 다 안 들어가면 가로로 밀게 두지 않고 이름을 감추고 그림만 남긴다(이름은 읽어 주는 이름·시트에 그대로).
+  // 요청 4890번(홈 맨 위 독립 한 줄): 칩이 한 줄에 다 안 들어가면 가로로 밀게 두지 않고 이름을 감추고 그림만 남긴다(이름은 읽어 주는 이름·시트에 그대로). 그림만으로도 안 들어가면 이름을 되돌리고 좌우 밀기.
   // 그린 같은 차례 안에서 재서 정하므로 이름이 보였다 사라지는 깜박임이 없고, 폭이 바뀔 때(폴드 펼침·창 크기)만 다시 잰다.
   function fitChips() {
+    const chips = host.querySelector('[data-repeat-chips]'), keep = chips ? chips.scrollLeft : 0; // 재는 동안 폭이 바뀌어도 옆으로 밀린 자리는 그대로
     host.removeAttribute('data-icons');
-    const chips = host.querySelector('[data-repeat-chips]');
-    if (chips && chips.scrollWidth > chips.clientWidth + 1) host.setAttribute('data-icons', '');
+    if (!chips || chips.scrollWidth <= chips.clientWidth + 1) { if (chips) chips.scrollLeft = keep; return; }
+    host.setAttribute('data-icons', '');
+    // 그림만으로도 안 들어갈 만큼 습관이 아주 많으면 이름을 되돌리고 마지막 수단으로 좌우 밀기를 남긴다(그림만 남겨도 못 고치는 줄에서 이름까지 잃지 않게).
+    if (chips.scrollWidth > chips.clientWidth + 1) host.removeAttribute('data-icons');
+    chips.scrollLeft = keep;
   }
   // 창 크기뿐 아니라 이 칸의 폭만 바뀌어도(폴드 펼침·창 크기) 다시 잰다.
   let seenW = -1;
