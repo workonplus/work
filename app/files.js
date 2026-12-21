@@ -1815,7 +1815,7 @@ function mountThumbs(list) {
   const boxes = list.querySelectorAll('[data-fx-thumb]');
   if (!boxes.length) return;
   const io = typeof IntersectionObserver === 'function'
-    ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); wantThumb(e.target); } }, {rootMargin: '240px'}) : null;
+    ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); wantThumb(e.target); } }, {rootMargin: '240px', scrollMargin: '240px'}) : null;
   list._fxIo = io;
   for (const box of boxes) {
     slotBox(box);

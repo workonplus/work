@@ -88,7 +88,7 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
     if (typeof IntersectionObserver !== 'function') { boxes.slice(0, 20).forEach(fillThumb); return; }
     observer = new IntersectionObserver(entries => {
       for (const entry of entries) if (entry.isIntersecting) { observer.unobserve(entry.target); fillThumb(entry.target); }
-    }, {rootMargin:'200px 0px'});
+    }, {rootMargin:'200px 0px', scrollMargin:'200px 0px'});
     boxes.forEach(box => observer.observe(box));
   }
   function odMonthOf(key) {

@@ -135,7 +135,7 @@ export function gdPhotoElement(item, size, {label = '', rt = window.KPTURuntime,
     if (!box.isConnected && state !== 'loading') { io.disconnect(); return; }
     if (on) load(); else if (job && state === 'loading') { job.cancel(); }
     if (state === 'shown') io.disconnect();
-  }, {rootMargin:'400px 0px'});
+  }, {rootMargin:'400px 0px', scrollMargin:'400px 0px'});
   io.observe(box);
   return box;
 }

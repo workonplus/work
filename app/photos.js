@@ -1506,7 +1506,7 @@ async function renderZoom({focusYear = 0} = {}) {
   };
   const rows = [...wrap.querySelectorAll('.photos-zrow')];
   if (globalThis.IntersectionObserver) {
-    zio = new IntersectionObserver(entries => { for (const e of entries) if (e.isIntersecting) { zio?.unobserve(e.target); fill(e.target); } }, {rootMargin:'300px 0px'});
+    zio = new IntersectionObserver(entries => { for (const e of entries) if (e.isIntersecting) { zio?.unobserve(e.target); fill(e.target); } }, {rootMargin:'300px 0px', scrollMargin:'300px 0px'});
     rows.forEach(el => zio.observe(el));
   } else rows.forEach(fill);
   if (focusYear) requestAnimationFrame(() => document.getElementById(`photosZy${focusYear}`)?.scrollIntoView({block:'start'}));

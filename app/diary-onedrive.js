@@ -746,13 +746,15 @@ function warmHttp(url) {
 }
 
 // 화면에 보이는지(VISIBLE)와 곧 보일지(NEAR: 아래로 한 화면, 위로 조금)를 두 관찰자로 본다. 칸마다의 처리기는 WeakMap(떼어 낸 칸은 저절로 놓인다).
+// NEAR는 따로 스크롤되는 상자(두 칸 상세 등) 안에서도 같은 폭으로 본다(scrollMargin, photo-queue.mjs whenNear와 같은 규칙).
+const NEAR_OD_MARGIN = '200px 0px 100% 0px';
 const watchers = new WeakMap();
 let views = null;
 function observers() {
   if (typeof IntersectionObserver !== 'function') return null;
   if (!views) {
     const route = kind => entries => { for (const e of entries) watchers.get(e.target)?.[kind](e.isIntersecting); };
-    views = {view: new IntersectionObserver(route('view')), near: new IntersectionObserver(route('near'), {rootMargin: '200px 0px 100% 0px'})};
+    views = {view: new IntersectionObserver(route('view')), near: new IntersectionObserver(route('near'), {rootMargin: NEAR_OD_MARGIN, scrollMargin: NEAR_OD_MARGIN})};
   }
   return views;
 }

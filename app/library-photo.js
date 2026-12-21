@@ -68,6 +68,6 @@ export function hydrateLibraryThumbs(root) {
   if (typeof IntersectionObserver !== 'function') { cells.forEach(fill); return; }
   watcher ||= new IntersectionObserver(entries => {
     for (const entry of entries) if (entry.isIntersecting) { watcher.unobserve(entry.target); if (!entry.target.dataset.state) fill(entry.target); }
-  }, {rootMargin: '200px'});
+  }, {rootMargin: '200px', scrollMargin: '200px'});
   cells.forEach(el => watcher.observe(el));
 }
