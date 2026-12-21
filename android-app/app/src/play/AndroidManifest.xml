@@ -9,6 +9,8 @@
        (앱 안 녹음과 그 마이크 권한·녹음 서비스는 2026-12-09 사용자 결정으로 두 판 모두에서 없앴다.)
      - READ_MEDIA_IMAGES·READ_MEDIA_VIDEO·READ_MEDIA_VISUAL_USER_SELECTED·READ_EXTERNAL_STORAGE·ACCESS_MEDIA_LOCATION·MANAGE_MEDIA:
        사진 메뉴 '폰 사진'(폰 사진 폴더 전체 보기)을 끈다(BuildConfig.PHONE_GALLERY=false). 사진 넣기는 안드로이드 사진 고르기(권한 없음) 그대로.
+     HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 2-1절): Health Connect 읽기 셋(READ_STEPS·READ_DISTANCE·READ_EXERCISE).
+       플레이 판은 건강 앱 신고서·처리방침 심사 전이라 뺀다(BuildConfig.HEALTH=false → 다리가 'off'로 알려 웹이 가져오기를 하지 않음).
      github 판 매니페스트는 바뀌지 않는다(main 매니페스트 그대로). 빠졌는지는 android-app/scripts/check-flavor-manifests.py가 빌드된 APK·AAB로 본다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -23,6 +25,9 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" tools:node="remove" />
     <uses-permission android:name="android.permission.MANAGE_MEDIA" tools:node="remove" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" tools:node="remove" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" tools:node="remove" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" tools:node="remove" />
     <application>
         <!-- 앞쪽 서비스 종류만 지운다(구성 요소는 그대로 둬 코드 이름이 두 판에서 같다). -->
         <service

@@ -98,6 +98,17 @@
 - 앱 안 녹음(사업 보고 [녹음], 녹음 앞쪽 서비스·알림줄, 홈 위젯 [녹음] 칸, 웹과의 `rec:` 다리·`__rec` 가로채기, 마이크·앞쪽 서비스(마이크) 권한)은 0.5.41에서 없앴다. 녹음은 앱 밖(폰 녹음 앱 등)에서만 한다.
 - 이미 서버에 올라간 녹음·받아쓴 글·회의 기록은 그대로다(서버 쪽은 바꾸지 않음). 옛 판이 앱 전용 공간(`noBackupFilesDir/rec/`)에 남긴 못 올린 조각은 지우지 않고 그대로 두며(앱을 지우면 함께 사라짐), 옛 '녹음' 알림 종류만 폰 설정에서 지운다.
 
+## 걷기 숫자 가져오기 (0.5.61, HLTH-걷기 — 요청 4321번)
+
+설계: [docs/design/health-steps.md](../docs/design/health-steps.md). 결정 D2(운동 시간 = 운동 기록 시간 합)·D3(지금은 앱 열 때만).
+
+- 앱은 Health Connect(안드로이드 공용 건강 자료함)에서 **읽기만** 한다: `READ_STEPS`·`READ_DISTANCE`·`READ_EXERCISE` 셋. 쓰기·뒤에서 읽기·옛 기록 읽기 권한은 없다(`HealthRulesTest`·`check-flavor-manifests.py`가 지킴). 삼성 헬스와 직접 붙지 않는다.
+- 웹 꾸준히 '걷기' 카드가 다리로 묻는다(`HealthRules`, 다리 `health:`): `health:state`·`health:ask`(사용자가 [허용]을 누를 때만 권한 화면)·`health:get:<시작일>:<끝일>`(최대 31일, 오늘까지, 30일 전까지)·`health:settings`·`health:install`. 답은 `health:state:<상태>`·`health:days:<JSON>`·`health:none:<이유>`.
+- 읽기는 날짜별 합계 묻기(`aggregateGroupByPeriod`)만 — 여러 앱이 겹쳐 넣은 걸음을 두 번 세지 않는다. 숫자는 폰에 저장하지 않고 다리 글로만 넘긴다. 서버 저장은 웹의 로그인 세션이 한다(앱은 토큰을 보지 않음).
+- 권한 설명 화면(`HealthRationaleActivity`, 13 이하 `ACTION_SHOW_PERMISSIONS_RATIONALE`·14 이상 `VIEW_PERMISSION_USAGE`)은 개인정보 처리방침 건강 절을 연다.
+- 웹은 사용자 에이전트의 ` KPTUHealth/1` 표시로 가져오기를 할지 안다. 플레이 판은 권한을 빼고(`src/play`) `BuildConfig.HEALTH=false`라 표시가 없다(건강 앱 신고서 전).
+- 실기기 확인 필요(D4): 삼성 헬스 → 설정 → Health Connect 연결이 켜져 있는지, 거리·워치 걸음이 넘어오는지.
+
 ## 말로 남기기 (0.5.58, REC-말로남기기 — 요청 #4213)
 
 - 빠른 쓰기 위젯 4×1 맨 끝 [말] 칸, 한 칸 위젯 고르기 '말로 남기기', 앱 아이콘을 꾹 누르면 나오는 바로가기 '말로 남기기'.
@@ -167,6 +178,7 @@
 | `app/src/main/java/kr/or/kptu/work/MainActivity.kt` | WebView 껍데기 |
 | `app/src/main/java/kr/or/kptu/work/PullRefreshLayout.kt` | 당겨서 새로고침(손가락 움직임만 웹 판정으로 막음 `ShellRules.pullBlocked`, 옆으로 가는 손가락은 가로채지 않음 `ShellRules.pullAxis`) |
 | `app/src/main/java/kr/or/kptu/work/ShellRules.kt` | 주소 판정·로그인 복귀 값·바 색·버전 비교·공유 번호·목록 JSON 규칙(단위 시험 대상) |
+| `app/src/main/java/kr/or/kptu/work/HealthRules.kt`·`HealthRead.kt`·`HealthRationaleActivity.kt` | 걷기 숫자 다리 글 규칙(단위 시험 대상)·Health Connect 하루 합계 읽기·권한 설명 화면 |
 | `app/src/main/java/kr/or/kptu/work/ShareIntake.kt` | 공유 받기(메모리 보관·`__share` 가로채기) |
 | `app/src/main/java/kr/or/kptu/work/UpdateCheck.kt` | 공개 릴리스 `phone-app-v*` 최신 버전 확인 |
 | `app/src/main/java/kr/or/kptu/work/UpdateRules.kt` | 앱 스스로 업데이트 규칙(릴리스 고르기·허용 주소·넘김·크기·버전·서명 비교·상태 줄, 단위 시험 대상) |

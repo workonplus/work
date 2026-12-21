@@ -47,6 +47,8 @@ class FlavorTest {
         // S70-45: 플레이 판은 앞쪽 서비스·폰 사진 전체 보기를 쓰지 않는다. github 판은 그대로.
         assertEquals(!play, BuildConfig.FG_SERVICES)
         assertEquals(!play, BuildConfig.PHONE_GALLERY)
+        // HLTH-걷기: Health Connect 읽기도 github 판만.
+        assertEquals(!play, BuildConfig.HEALTH)
         if (play) assertEquals("photos:state:{\"access\":\"none\",\"off\":true}", PhoneMediaRules.OFF_MESSAGE)
     }
 
@@ -69,6 +71,10 @@ class FlavorTest {
                 "android.permission.READ_EXTERNAL_STORAGE",
                 "android.permission.ACCESS_MEDIA_LOCATION",
                 "android.permission.MANAGE_MEDIA",
+                // HLTH-걷기(요청 4321번): Health Connect 읽기 셋은 github 판만.
+                "android.permission.health.READ_STEPS",
+                "android.permission.health.READ_DISTANCE",
+                "android.permission.health.READ_EXERCISE",
             ),
             removed,
         )

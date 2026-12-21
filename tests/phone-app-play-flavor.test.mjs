@@ -52,6 +52,10 @@ const PLAY_REMOVED = [
   'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
   'android.permission.REQUEST_INSTALL_PACKAGES',
   'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION',
+  // HLTH-걷기(요청 4321번): Health Connect 읽기 셋은 github 판만(플레이 건강 앱 신고서 전).
+  'android.permission.health.READ_DISTANCE',
+  'android.permission.health.READ_EXERCISE',
+  'android.permission.health.READ_STEPS',
 ];
 
 test('play 판 매니페스트는 정한 권한만 빼고, github 판(main)은 그대로 둔다', () => {

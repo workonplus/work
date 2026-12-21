@@ -33,6 +33,10 @@ PLAY_REMOVED = [
     'android.permission.READ_EXTERNAL_STORAGE',
     'android.permission.ACCESS_MEDIA_LOCATION',
     'android.permission.MANAGE_MEDIA',
+    # HLTH-걷기(요청 4321번): Health Connect 읽기 셋은 github 판만.
+    'android.permission.health.READ_STEPS',
+    'android.permission.health.READ_DISTANCE',
+    'android.permission.health.READ_EXERCISE',
 ]
 
 # 어느 판에도 없어야 하는 권한(플레이 제한 권한·신고서 대상). 라이브러리가 끌어와도 여기서 잡힌다.
@@ -66,6 +70,15 @@ NEVER = [
     # 앱 안 녹음 삭제(2026-12-09 사용자 결정, 녹음은 앱 밖에서만). 라이브러리가 끌어와도 잡는다.
     'android.permission.RECORD_AUDIO',
     'android.permission.FOREGROUND_SERVICE_MICROPHONE',
+    # HLTH-걷기(설계 docs/design/health-steps.md 6절): 건강 자료는 읽기 셋만. 쓰기·뒤에서 읽기·옛 기록 읽기·다른 건강 자료는 어느 판에도 없다.
+    'android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND',
+    'android.permission.health.READ_HEALTH_DATA_HISTORY',
+    'android.permission.health.WRITE_STEPS',
+    'android.permission.health.WRITE_DISTANCE',
+    'android.permission.health.WRITE_EXERCISE',
+    'android.permission.health.READ_HEART_RATE',
+    'android.permission.health.READ_SLEEP',
+    'android.permission.health.READ_EXERCISE_ROUTES',
 ]
 
 # 있으면 플레이 콘솔 '광고 ID' 질문의 답이 달라진다. 실패로 보지 않고 알려만 준다.
