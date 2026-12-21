@@ -12,5 +12,7 @@
     document.close();
   }
   addEventListener('message', take);
-  parent.postMessage({type: 'web2-html-frame-ready'}, '*');
+  // 준비 신호는 이 문서 자체의 load가 끝난 뒤에 보낸다: 부모가 세는 load(안쪽 문서 자체, HTML을 쓴 뒤)가 시간 맞춤에 따라 한 번으로 합쳐지지 않게.
+  function ready() { parent.postMessage({type: 'web2-html-frame-ready'}, '*'); }
+  if (document.readyState === 'complete') ready(); else addEventListener('load', ready);
 })();

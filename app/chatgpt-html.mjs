@@ -64,7 +64,7 @@ export const FRAME_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-
 export const FRAME_HOST_CSP = FRAME_CSP.replace("script-src 'unsafe-inline'", "script-src 'self' 'unsafe-inline'");
 
 // Runs inside the sandbox; it can only tell the parent its own height. The parent checks the sender frame.
-const HEIGHT_SCRIPT = '<script>(function(){var last=0;function send(){var d=document.documentElement,b=document.body;var h=Math.ceil(Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0));if(h&&h!==last){last=h;try{parent.postMessage({type:"web2-html-height",height:h},"*")}catch(e){}}}addEventListener("load",send);addEventListener("resize",send);try{new ResizeObserver(send).observe(document.documentElement)}catch(e){setInterval(send,1000)}send()})()</script>';
+const HEIGHT_SCRIPT = '<script>(function(){var last=0;function send(){var d=document.documentElement,b=document.body;var h=Math.ceil(Math.max(d?d.scrollHeight:0,b?b.scrollHeight:0));if(h&&h!==last){last=h;try{parent.postMessage({type:"web2-html-height",height:h},"*")}catch(e){}}}addEventListener("load",function(){send();try{parent.postMessage({type:"web2-html-frame-loaded"},"*")}catch(e){}});addEventListener("resize",send);try{new ResizeObserver(send).observe(document.documentElement)}catch(e){setInterval(send,1000)}send()})()</script>';
 
 // The policy comes first so it covers everything in the document. A leading doctype stays first (standards mode).
 // zoom: NOTE-내용확대축소 — 칸막이 안 문서 전체 배율(1 = 그대로). 문서 맨 앞 정책·높이 스크립트 다음에 인라인 style 하나(CSP가 이미 허용하는 inline style)로만 넣는다.
