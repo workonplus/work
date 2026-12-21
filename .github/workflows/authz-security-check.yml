@@ -2,9 +2,10 @@ name: Authorization security check
 
 on:
   push:
-    # 태그 push(예: basket-pc-v*)에는 돌지 않음. 브랜치 push 동작은 그대로.
-    tags-ignore:
-      - '**'
+    # 브랜치 push에만 돈다(branches-ignore만 두면 태그 push에는 돌지 않음). 기능 갈래(preview/**)는 작업 중 검사를 돌리지 않고
+    # 합칠 때 PR에서 한 번 본다(OPS-기능갈래미리보기, docs/command-center-ops.md 2-2절).
+    branches-ignore:
+      - 'preview/**'
     paths:
       - 'supabase/**'
       - 'app/project-catalog-model.mjs'
@@ -20,6 +21,12 @@ on:
       - '.github/workflows/**'
       - 'scripts/ops/**'
       - 'docs/main-pr-gate-ruleset.json'
+      # OPS-기능갈래미리보기: tests/security/feature-branch-preview.test.mjs가 보는 파일.
+      - 'scripts/build-previews.mjs'
+      - 'scripts/preview-model.mjs'
+      - '.github/feature-previews.json'
+      - 'app/auth-service.js'
+      - 'cloudflare/**'
   pull_request:
     branches:
       - main
@@ -38,6 +45,12 @@ on:
       - '.github/workflows/**'
       - 'scripts/ops/**'
       - 'docs/main-pr-gate-ruleset.json'
+      # OPS-기능갈래미리보기: tests/security/feature-branch-preview.test.mjs가 보는 파일.
+      - 'scripts/build-previews.mjs'
+      - 'scripts/preview-model.mjs'
+      - '.github/feature-previews.json'
+      - 'app/auth-service.js'
+      - 'cloudflare/**'
   workflow_dispatch:
 
 # 같은 PR에 다시 push하면 옛 시험 실행을 취소한다(PR 밖 이벤트는 취소하지 않음).

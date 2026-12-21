@@ -98,6 +98,12 @@ jobs:
       # S67-56: WORK ON 화면 글자에 노조 색 글자가 없는지(pages-build-check.yml과 같은 검사, 배포 전 한 번 더).
       - name: Check WORK ON screen words
         run: node scripts/check-girok-words.mjs "$RUNNER_TEMP/pages-out"
+      # OPS-기능갈래미리보기(docs/command-center-ops.md '기능 갈래·미리보기'): main의 허용 목록(.github/feature-previews.json, CC만 고침)에 적힌
+      # 기능 갈래(가지 preview/<이름>)만, 그 갈래 최신 커밋의 app/을 main의 빌드 스크립트로 구워 배포물 app/preview/<이름>/에 더한다(같은 주소·같은 로그인).
+      # 운영 검사가 모두 끝난 뒤에 더하고, 미리보기가 실패하면 그 미리보기만 빠진다(스크립트가 0으로 끝남 — 운영 배포를 막지 않음).
+      # 갈래에 push하면 preview-rebuild.yml이 이 workflow를 main에서 다시 돌린다(같은 concurrency라 운영 배포와 겹치지 않음).
+      - name: Add feature-branch previews
+        run: node scripts/build-previews.mjs .github/feature-previews.json "$RUNNER_TEMP/pages-out" --face=girok
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
         with:
