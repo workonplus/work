@@ -133,7 +133,7 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
     expect(t.writes.find(w => w.m === 'POST').body).toMatchObject({ day: TODAY, marks: ['measure'], nums: { measure: 64.5 }, memo: '가지가 뻗었어요', photo_files: ['f3'] });
     await expect(detail(page).locator('.lp-day-head').first()).toHaveText('2026. 10. 6. (화)');
     await expect(detail(page).locator('[data-lp-day="2026-10-06"] [data-lp-mark="measure"]')).toContainText('키 64.5cm'); await expect(detail(page).locator('[data-lw-facts]')).toContainText('키 64.5cm');
-    await expect(detail(page).locator('[data-lp-day="2026-10-06"] .lp-photo img')).toHaveCount(1);
+    await expect(detail(page).locator('[data-lp-day="2026-10-06"] .lp-photo img:not(.img-slot-preview)')).toHaveCount(1); // 사진 한 장(아래쪽이라 아직 읽는 중이면 미리보기 그림이 하나 더 붙는다 — 식물 정보 카드가 위에 생긴 뒤)
     // 수정
     await detail(page).locator('[data-lp-day="2026-10-06"] [data-lp-more]').click(); await page.getByText('수정', { exact: true }).filter({ visible: true }).first().click();
     await sheet.locator('[data-lr-memo]').fill('가지가 많이 뻗었어요'); await sheet.locator('[data-lr-save]').click(); await expect(sheet).toHaveCount(0);
@@ -142,6 +142,25 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
     await detail(page).locator('[data-lp-day="2026-10-06"] [data-lp-more]').click(); await page.getByText('삭제', { exact: true }).filter({ visible: true }).first().click();
     await expect(detail(page).locator('[data-lp-day="2026-10-06"]')).toHaveCount(0); expect(live(U(203)).length).toBe(1);
     await page.getByRole('button', { name: '되돌리기' }).last().click(); await expect(detail(page).locator('[data-lp-day="2026-10-06"]')).toHaveCount(1);
+    expect(errors).toEqual([]);
+  });
+
+  test('기록 표시(요청 4901): 고르는 칩은 새순~문제 아홉 개, 물·비료는 없지만 옛 기록에는 그대로 보이고 고쳐 저장해도 남음', async ({ page }) => {
+    const { errors, t } = await open(page, width, height);
+    await openPlant(page, 201);
+    await expect(detail(page).locator('[data-lp-day="2026-10-03"] [data-lp-mark="water"]')).toContainText('물'); // 옛 기록의 물 표시는 그대로
+    await detail(page).locator('[data-lp-rec-new]').click();
+    const sheet = page.locator('#lifeRecSheet');
+    await expect(sheet.locator('[data-lr-mark]')).toHaveText(['새순', '꽃눈', '개화', '열매', '낙엽', '가지치기', '분갈이', '키', '문제']);
+    await expect(sheet.locator('[data-lr-mark="water"], [data-lr-mark="feed"]')).toHaveCount(0);
+    for (const k of ['shoot', 'bud', 'bloom', 'fruit', 'leaf', 'prune', 'repot', 'measure', 'issue']) await expect(sheet.locator(`[data-lr-mark="${k}"] svg`)).toHaveCount(1);
+    const box = await sheet.boundingBox(); expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+    expect(await sheet.locator('.lw-chips').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.goBack(); await expect(sheet).toHaveCount(0);
+    await detail(page).locator('[data-lp-day="2026-10-03"] [data-lp-more]').click(); await page.getByText('수정', { exact: true }).filter({ visible: true }).first().click();
+    await sheet.locator('[data-lr-mark="bloom"]').click(); await sheet.locator('[data-lr-add-text]').click(); await sheet.locator('[data-lr-memo]').fill('꽃이 폈어요'); await sheet.locator('[data-lr-save]').click(); await expect(sheet).toHaveCount(0);
+    expect(t.writes.find(w => w.m === 'PATCH' && w.body.memo === '꽃이 폈어요').body.marks).toEqual(['bloom', 'water']);
+    await expect(detail(page).locator('[data-lp-day="2026-10-03"] [data-lp-mark]')).toHaveText([/개화/, /물/]);
     expect(errors).toEqual([]);
   });
 
@@ -358,4 +377,30 @@ test('장소를 저장하는 중에 누른 상태가 저장에 실패하면 상�
   await expect(good).toHaveAttribute('aria-pressed', 'false'); await expect(bad).toHaveAttribute('aria-pressed', 'true');
   await expect(d.locator(`[data-lw-prop="${PL.place}"]`)).toHaveValue(OFFICE);
   expect(noteRow(U(201)).props).toMatchObject({ [PL.state]: 'o_state003', [PL.place]: OFFICE });
+});
+
+// 식물 통째로 합치기(life-plants-join.js): 고른 식물의 기록·사진이 이 식물로 오고, 고른 식물은 휴지통, 되돌리기로 모두 제자리. 가짜 식물만.
+test('식물 합치기: ⋯ [다른 식물 합치기] → 고르면 기록·사진이 이 식물로, 고른 식물은 휴지통, [되돌리기]로 제자리', async ({ page }) => {
+  const { s, t, live, row: noteRow, errors } = await open(page, 1280, 900), sheet = page.locator('#lifeJoinSheet');
+  await openPlant(page, 202);
+  await detail(page).locator('[data-lw-more]').click(); await page.getByText('다른 식물 합치기', { exact: true }).filter({ visible: true }).first().click();
+  await expect(sheet.locator('[data-lj-pick]')).toHaveCount(2); await expect(sheet.locator('[data-lj-save]')).toBeDisabled();
+  await sheet.locator('[data-lj-find]').fill('몬스'); await expect(sheet.locator('[data-lj-item]:visible')).toHaveCount(1);
+  await sheet.locator(`[data-lj-pick="${U(201)}"]`).click(); await sheet.locator('[data-lj-save]').click(); await expect(sheet).toHaveCount(0);
+  await expect(page.locator('body')).toContainText('가상 고무나무에 합쳤어요. 기록 2개를 옮기고 합친 식물은 휴지통으로 옮겼어요');
+  await expect.poll(() => live(U(202)).length).toBe(2); expect(live(U(201)).length).toBe(0);
+  expect(noteRow(U(202)).attachments.map(f => f.drive_file_id)).toEqual(['f1', 'f2']); expect(noteRow(U(202)).props[PL.place]).toBe(OFFICE); expect(s.trash.map(n => n.id)).toEqual([U(201)]);
+  await expect(cards(page)).toHaveCount(2);
+  await page.getByRole('button', { name: '되돌리기' }).last().click();
+  await expect(cards(page)).toHaveCount(3); await expect.poll(() => live(U(201)).length).toBe(2); await expect.poll(() => live(U(202)).length).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('식물 합치기: 기록을 옮기다 막히면 사진·칸은 모아 두고 아무것도 잃지 않는다', async ({ page }) => {
+  const { s, t, live } = await open(page, 1280, 900), sheet = page.locator('#lifeJoinSheet');
+  await openPlant(page, 202);
+  await detail(page).locator('[data-lw-more]').click(); await page.getByText('다른 식물 합치기', { exact: true }).filter({ visible: true }).first().click();
+  t.fail.add('POST'); await sheet.locator(`[data-lj-pick="${U(201)}"]`).click(); await sheet.locator('[data-lj-save]').click();
+  await expect(page.locator('body')).toContainText('기록을'); await expect(cards(page)).toHaveCount(3);
+  expect(live(U(201)).length).toBe(2); expect(s.trash.length).toBe(0);
 });

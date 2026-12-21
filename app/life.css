@@ -12,10 +12,12 @@
 .lw-field[hidden]{ display:none; }
 .lw-chips{ flex:1 1 0; display:flex; flex-wrap:nowrap; min-width:0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
 .lw-chips::-webkit-scrollbar{ display:none; }
+/* 식물 기록 시트의 표시 줄(요청 4901): 아홉 개라 가로로 밀어야 보이면 뒤쪽(키·문제)이 숨으므로 줄을 바꿔 모두 보인다. */
+.lw-chips.lp-wrap{ flex-wrap:wrap; overflow:visible; gap:var(--ds-chip-row-gap); }
 #appView .lw button.lw-add,#appView .lw .lw-acts button.row-act,#appView .lw-pick button.row-act{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 .lw-grid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--ds-gap-bar); padding:var(--ds-gap-bar); }
 @media (min-width:600px){ .lw-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
-@media (min-width:761px){ .lw-grid{ grid-template-columns:repeat(6,minmax(0,1fr)); } .lw.has-detail .lw-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media (min-width:761px){ .lw-grid{ grid-template-columns:repeat(6,minmax(0,1fr)); } .lw.has-detail .lw-grid{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
 .lw-card{ position:relative; min-width:0; -webkit-touch-callout:none; user-select:none; }
 #appView .lw button.lw-open{ display:flex; flex-direction:column; align-items:stretch; gap:var(--ds-chip-mark-gap); width:100%; padding:0; text-align:left; color:var(--kptu-ink); }
 .lw-pic{ position:relative; display:flex; align-items:center; justify-content:center; width:100%; aspect-ratio:1/1; border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); overflow:hidden; }
@@ -235,7 +237,7 @@
 #appView #plantsView .life-body{ padding:0 0 var(--ds-bar-touch); }
 .lp .lw-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); }
 @media (min-width:600px){ .lp .lw-grid{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
-@media (min-width:761px){ .lp .lw-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); } .lp.has-detail .lw-grid{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (min-width:761px){ .lp .lw-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); } .lp.has-detail .lw-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .lp .lw-pic{ aspect-ratio:4/3; }
 .lp .lw-name{ justify-content:space-between; }
 .lp-past-t{ font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); }
@@ -393,6 +395,11 @@
   .lw{ --lw-top:var(--lw-above,24px); align-items:stretch; height:calc(100dvh - var(--kptu-stick-top,0px) - var(--lw-top)); min-height:0; }
   .lw-list{ overflow-y:auto; overscroll-behavior:contain; }
   .lw-detail{ position:static; max-height:none; overflow-y:auto; overscroll-behavior:contain; }
+}
+@media (min-width:761px){
+  /* 한 개를 고르면 상세는 넓게·목록은 좁게(기본 1:2, 경계를 끌어 바꿈 — life-split.js가 --ds-split-list·detail에 fr 값을 넣는다). */
+  .lw.has-detail{ display:grid; grid-template-columns:minmax(var(--ds-split-list-min),var(--ds-split-list)) minmax(0,var(--ds-split-detail)); column-gap:var(--ds-gap-pane); }
+  .lw.has-detail .lw-list,.lw.has-detail .lw-detail{ min-width:0; }
 }
 
 /* 식물 정보 카드(life-plant-info.js, 요청 4910번, 확정 시안 docs/design/approved/plant-info.html): 이름 아래 작은 카드 6줄 + 자세히 + 이야기(2줄 접힘) + 맨 아래 한 줄. 토큰만. */

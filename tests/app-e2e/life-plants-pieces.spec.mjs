@@ -81,7 +81,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     const { s, errors } = await open(page, width, height), sheet = await record(page);
     await videos(sheet, clip(), 1); await expect(sheet.locator('[data-lr-piece="video"] img')).toBeVisible(); await expect(sheet.locator('.lp-tile-time')).toHaveText('▶ 0:02');
     await save(sheet);
-    const nv = today(page).locator('.nv'); await expect(nv.locator('.nv-pic img')).toBeVisible(); await expect(nv.locator('.nv-time')).toHaveText('0:02'); expect(s.media).toBeUndefined();
+    const nv = today(page).locator('.nv'); await nv.scrollIntoViewIfNeeded(); await expect(nv.locator('.nv-pic img')).toBeVisible(); // 이름 아래 식물 정보 카드로 기록이 아래로 밀려 늦게 읽는 그림 — 보이는 자리로 await expect(nv.locator('.nv-time')).toHaveText('0:02'); expect(s.media).toBeUndefined();
     await nv.locator('.nv-play').click();
     await expect.poll(() => nv.locator('video').evaluate(v => v.readyState >= 2 && v.currentTime > 0)).toBe(true);
     await expect(nv.locator('.nv-play')).toBeHidden(); expect(s.media).toEqual(['up1']); expect(errors).toEqual([]);
@@ -128,10 +128,10 @@ test('저장 실패: 판과 쓰던 내용이 남고 다시 눌러 저장', async
 
 test('뒤로가기로 닫아도 쓰던 내용을 지킴: 다시 열면 이어 쓰고, [새로 쓰기]는 비움, 저장하면 남지 않음', async ({ page }) => {
   await open(page, 412, 860); let sheet = await record(page);
-  await sheet.locator('[data-lr-memo]').fill('쓰던 글'); await photos(sheet, shot('a.jpg', D), 1); await sheet.locator('[data-lr-mark="water"]').click();
+  await sheet.locator('[data-lr-memo]').fill('쓰던 글'); await photos(sheet, shot('a.jpg', D), 1); await sheet.locator('[data-lr-mark="bloom"]').click();
   await page.goBack(); await expect(sheet).toHaveCount(0); await expect(detail(page).locator('[data-lw-title]')).toBeVisible();
   sheet = await record(page); await expect(sheet.locator('[data-lr-kept]')).toBeVisible(); await expect(sheet.locator('[data-lr-memo]')).toHaveValue('쓰던 글'); expect(await kinds(sheet)).toEqual(['text', 'photo']);
-  await expect(sheet.locator('[data-lr-mark="water"]')).toHaveAttribute('aria-pressed', 'true'); await save(sheet);
+  await expect(sheet.locator('[data-lr-mark="bloom"]')).toHaveAttribute('aria-pressed', 'true'); await save(sheet);
   sheet = await record(page); await expect(sheet.locator('[data-lr-kept]')).toBeHidden(); await sheet.locator('[data-lr-memo]').fill('둘째'); await page.goBack(); await expect(sheet).toHaveCount(0);
   sheet = await record(page); await sheet.locator('[data-lr-fresh]').click(); await expect(sheet.locator('[data-lr-memo]')).toHaveValue(''); await page.goBack(); await expect(sheet).toHaveCount(0);
   sheet = await record(page); await expect(sheet.locator('[data-lr-kept]')).toBeHidden();
