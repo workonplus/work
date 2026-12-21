@@ -114,7 +114,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     return S.fresh.length ? [...rows].sort((a, b) => at(a.note) - at(b.note)) : rows; // 방금 넣은 옷은 맨 앞(이번 접속)
   }
   // 시트 그림(드라이브 그림 폴더)이 있으면 사진 대신 보인다. 사진은 한 벌 안에 남는다.
-  // spot = 한 화면에 같은 옷이 두 번 보일 때(바꿔 보기의 상의·안쪽 상의) 그 자리 이름 — 사진 요소를 서로 빼앗지 않게.
+  // spot = 한 화면에 같은 옷이 두 번 보일 때(옷 목록과 바꿔 보기 줄) 그 자리 이름 — 사진 요소를 서로 빼앗지 않게.
   // 자리에 적는 그림 이름표: 파일이나 내용이 바뀌면 글자가 달라져, 글자로 견주는 줄([바꿔 보기])도 새로 채운다.
   const markOf = note => { const mark = picMark(note, sheetFile(note, 'pic') ? 'pic' : firstPhoto(note) ? '' : 'photo'); return mark ? ` data-lw-mark="${esc(mark)}"` : ''; };
   function picHtml(note, spot = '') {

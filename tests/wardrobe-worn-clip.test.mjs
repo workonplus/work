@@ -41,16 +41,17 @@ test('바지 앞 허리선: 안쪽이 그려진 그림에서만 찾고, 민무�
   const lines = low => Array.from({length: 23}, (_, i) => { const x = 380 + 240 * (i + 1) / 24, u = Math.abs(x - 500) / 120, rim = Math.round(22 - 16 * u * u); return {x, top: 686, lum: Array.from({length: 60}, (_, y) => (y < 2 || (low && (y === rim || y === rim + 1)) ? 30 : 150))}; });
   const got = m.frontRim(lines(true), [380, 620]); assert.ok(Math.abs(got.mid - 708) < 3, String(got.mid)); assert.ok(got.end < got.mid - 8); assert.equal(m.frontRim(lines(false), [380, 620]), null); assert.equal(m.frontRim([], [380, 620]), null);
 });
-test('무엇이 셔츠인가, 어느 옷을 넣나, 그리는 차례', () => {
-  for (const n of ['가상 체크 셔츠', '가상 남방', '옥스포드 버튼다운', 'Linen Shirt', '시티 셔츠']) assert.equal(m.isShirt(n), true, n); for (const n of ['가상 티셔츠', '스웨트셔츠', '스웨트 셔츠', '가상 니트', 'T-shirt', 'sweatshirt', '폴로', '', null]) assert.equal(m.isShirt(n), false, String(n));
-  const row = (slot, shirt = false) => ({id: slot, slot, shirt}), P = row('bottom');
-  assert.equal(m.tuckable([row('top', true), P]), 'top'); assert.equal(m.tuckable([row('top'), row('inner', true), P]), 'inner'); assert.equal(m.tuckable([row('top', true), row('inner', true), P]), 'inner'); assert.equal(m.tuckable([row('top', true), row('inner'), P]), 'top'); assert.equal(m.tuckable([row('top', true)]), null, '하의 없음'); assert.equal(m.tuckable([row('top'), P]), null, '셔츠 없음');
-  const rows = ['bottom', 'shoes', 'inner', 'top', 'outer'].map(s => row(s)), order = id => m.tuckOrder(rows, id).map(x => x.slot); assert.deepEqual(order('inner'), ['inner', 'bottom', 'shoes', 'top', 'outer']); assert.deepEqual(order('top'), ['inner', 'top', 'bottom', 'shoes', 'outer']); assert.deepEqual(order(null), rows.map(x => x.slot));
+test('어느 옷을 넣나(셔츠 줄의 옷만, 티셔츠는 아님), 그리는 차례(셔츠 안쪽 티셔츠도 함께)', () => {
+  const row = slot => ({id: slot, slot}), P = row('bottom');
+  assert.equal(m.tuckable([row('shirt'), P]), 'shirt'); assert.equal(m.tuckable([row('knit'), row('shirt'), row('tee'), P]), 'shirt'); assert.equal(m.tuckable([row('knit'), row('tee'), P]), null, '셔츠 없음 — 티셔츠는 넣입 대상 아님');
+  assert.equal(m.tuckable([row('shirt')]), null, '하의 없음'); assert.equal(m.tuckable([row('knit'), P]), null); assert.equal('isShirt' in m, false);
+  const rows = ['bottom', 'shoes', 'tee', 'shirt', 'knit', 'outer'].map(row), order = id => m.tuckOrder(rows, id).map(x => x.slot);
+  assert.deepEqual(order('shirt'), ['tee', 'shirt', 'bottom', 'shoes', 'knit', 'outer']); assert.deepEqual(order(null), rows.map(x => x.slot));
 });
 test('저장: 놓은 자리와 함께 적히고, 옷을 바꿔도 이어지며, 옛 값은 빼 입기', () => {
   const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, lay = {seed: 4, at: {[U(1)]: [40, 50, 5]}, z: [U(1)]};
   assert.equal('tuck' in cleanLay(lay), false); assert.equal(cleanLay({...lay, tuck: true}).tuck, true); for (const v of [false, 1, 'true', null]) assert.equal('tuck' in cleanLay({...lay, tuck: v}), false);
   assert.equal(sameLay(lay, {...lay, tuck: true}), false); assert.equal(sameLay(lay, {...lay, tuck: false}), true);
-  for (const after of [{top: [U(2)]}, {top: [U(1)], bottom: [U(3)]}]) assert.equal(carryLay({...lay, tuck: true}, {top: [U(1)]}, after).tuck, true); assert.equal(carryLay({seed: 1, tuck: true}, {}, {top: [U(1)]}).tuck, true); assert.equal('tuck' in carryLay(lay, {top: [U(1)]}, {top: [U(2)]}), false);
+  for (const after of [{shirt: [U(2)]}, {shirt: [U(1)], bottom: [U(3)]}]) assert.equal(carryLay({...lay, tuck: true}, {shirt: [U(1)]}, after).tuck, true); assert.equal(carryLay({seed: 1, tuck: true}, {}, {shirt: [U(1)]}).tuck, true); assert.equal('tuck' in carryLay(lay, {shirt: [U(1)]}, {shirt: [U(2)]}), false);
   assert.deepEqual(layIn({lays: putLay({}, [U(1)], {seed: 2, tuck: true})}, [U(1)]), {seed: 2, tuck: true});
 });
