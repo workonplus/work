@@ -4,6 +4,7 @@
 // 날짜·상태·찬성률은 서버 규칙이 준 것을 그대로 그린다. 이 파일은 자리 계산만 한다.
 import {reviewPeriod, reviewOf, nodeSig, nodeText, docContent, textContent, dayLabel, REVIEW_MINE} from './my-review-model.mjs';
 import {seoulParts} from './meeting-time.js';
+import {laneCover} from './review-cover.mjs';
 
 export const REPORT_V = 1;
 export const LANES_MAX = 12, LOW_MAX = 80; // LANES_MAX = 서버 review-lanes.ts와 같은 값
@@ -45,6 +46,17 @@ export function refParts(ref) {
 const D = '\\d{4}-\\d{2}-\\d{2}';
 const TEXT_KEY = new RegExp(`^(title|lead|w:${D}:(title|0|1)|d:${D}:(w|t))$`), PHOTO_KEY = new RegExp(`^p:(hero|w:${D}:(0|1)|d:${D}|f:${D})$`);
 export const isTextKey = k => TEXT_KEY.test(k), isPhotoKey = k => PHOTO_KEY.test(k);
+// 진행 그림에서 뺀 것: x:<줄 이름>(줄 통째) · x:<줄 이름>|<종류>|<시작>|<끝>(표시 하나). 값은 늘 ''. 원본 기록은 그대로이고 다시 만들 때 서버에도 알려 글 재료에서 뺀다.
+const LANE_KEY = new RegExp(`^x:[^|\\n]{1,40}(\\|(ok|no|vote|done)\\|${D}\\|${D})?$`);
+export const laneKey = (name, m = null) => `x:${name}${m ? `|${m.kind}|${m.from}|${m.to}` : ''}`;
+export const hiddenOf = edits => Object.keys(edits || {}).filter(k => LANE_KEY.test(k)).map(k => k.slice(2));
+// 뺀 줄·표시를 지운 그림. 줄에 표시가 하나도 안 남으면 줄도 뺀다. 함께 합의한 날·찬성률도 남은 줄로 다시 센다.
+export function lanesWithout(lanes, edits) {
+  if (!lanes) return lanes;
+  const e = edits || {}, out = lanes.lanes.filter(l => !(laneKey(l.name) in e)).map(l => ({...l, marks:l.marks.filter(m => !(laneKey(l.name, m) in e))})).filter(l => l.marks.length);
+  const t = lanes.together, n = t ? out.filter(l => l.marks.some(m => m.kind === 'ok' && !m.plan && m.from <= t.day && m.to >= t.day)).length : 0, names = new Set(out.map(l => l.name));
+  return {...lanes, lanes:out, together:n >= 2 ? {...t, n} : null, votes:lanes.votes.filter(v => names.has(v.name))};
+}
 export const textMax = k => (k === 'title' ? 80 : k.endsWith(':title') ? 60 : k.endsWith(':w') ? 12 : k.endsWith(':t') ? 400 : 1200);
 export const ASK_KEY_MAX = 82, ANSWER_MAX = 250;
 export function cleanEdits(raw, period) {
@@ -53,6 +65,7 @@ export function cleanEdits(raw, period) {
     if (TEXT_KEY.test(k) && inside(k) && typeof v === 'string') out[k] = cleanText(k, v);
     else if (PHOTO_KEY.test(k) && inside(k)) { if (v === '') out[k] = ''; else if (plain(v) && cleanRef(v.ref) && within(v.day, period.from, period.to)) out[k] = {ref:v.ref, day:v.day, cap:str(v.cap, 60)}; }
     else if (/^a:./.test(k) && k.length <= ASK_KEY_MAX && typeof v === 'string' && str(v, ANSWER_MAX)) out[k] = str(v, ANSWER_MAX);
+    else if (LANE_KEY.test(k) && v === '') out[k] = ''; // 진행 그림에서 뺀 줄·표시(요청 4878)
   }
   return out;
 }
@@ -70,10 +83,14 @@ export function applyEdits(report, period) {
     if (c) { if (e[k]) cover[c] = e[k].ref; else delete cover[c]; }
   }
   for (const d of Object.keys(days)) { days[d] = {...days[d], w:text(`d:${d}:w`, days[d].w), t:text(`d:${d}:t`, days[d].t)}; if (!days[d].w && !days[d].t && !days[d].c) delete days[d]; }
-  return {...report, title:text('title', report.title), lead:text('lead', report.lead), days, cover, hero:pic('p:hero', report.hero),
-    weeks:[...weeks.values()].sort((a, b) => a.from.localeCompare(b.from)).map(w => ({...w, title:text(`w:${w.from}:title`, w.title),
-      text:[0, 1].map(at => ({at, t:text(`w:${w.from}:${at}`, w.text[at] || '')})).filter(x => x.t),
-      photos:[0, 1].map(at => { const p = pic(`p:w:${w.from}:${at}`, w.photos[at] || null); return p && {...p, at}; }).filter(Boolean)})).filter(w => w.text.length || w.photos.length),
+  const lanes = lanesWithout(report.lanes, e);
+  return {...report, title:text('title', report.title), lead:text('lead', report.lead), days, cover, hero:pic('p:hero', report.hero), lanes,
+    weeks:[...weeks.values()].sort((a, b) => a.from.localeCompare(b.from)).map(w => {
+      const title = text(`w:${w.from}:title`, w.title), shown = [0, 1].map(at => ({at, t:text(`w:${w.from}:${at}`, w.text[at] || '')})).filter(x => x.t);
+      // 같은 때 그림 줄을 이야기가 빠뜨렸으면 규칙 문장 하나(이야기 글이 남은 주만. 고치는 글이 아니라 그림에서 나온 글 — 그림에서 빼면 같이 빠진다)
+      const more = lanes && shown.length ? laneCover({from:w.from, to:w.to}, lanes, [title, ...shown.map(x => x.t)].join(' ')) : '';
+      return {...w, title, text:shown, more, photos:[0, 1].map(at => { const p = pic(`p:w:${w.from}:${at}`, w.photos[at] || null); return p && {...p, at}; }).filter(Boolean)};
+    }).filter(w => w.text.length || w.photos.length),
     foods:report.foods.map(f => { const x = pic(`p:f:${f.day}`, f); return x && {day:f.day, ref:x.ref, name:x.cap || (x.ref === f.ref ? f.name : '')}; }).filter(Boolean),
     asks:report.asks.map(a => ({...a, answer:e[`a:${a.title}`] || ''}))};
 }

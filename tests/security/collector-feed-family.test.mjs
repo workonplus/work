@@ -188,23 +188,23 @@ test('family_tg: 최근에 제안한 줄은 재료에 붙고, 같은 글자 줄�
 // S51-26 ⑩: 주어 '상대' → 가족 이름(서버 설정 FAMILY_NAME). 이름은 지어낸 값. AI에는 이름이 가지 않고, 저장 줄에만 들어간다.
 test('family_tg: FAMILY_NAME이 있으면 저장 줄의 주어만 이름으로(받침 맞춤), AI 재료·로그에는 이름 없음',async()=>{
   const NAME='가상민준';
-  const h=harness({env:{FAMILY_NAME:NAME},ai:[aiNotes([{kind:'ask',body:'상대가 퇴근길에 우유 사 와 달라고 함',said_when:'',firmness:'firm'},{kind:'like',body:'상대는 상대적으로 단 것을 좋아함',said_when:'',firmness:'firm'}])],
+  const h=harness({env:{FAMILY_NAME:NAME},ai:[aiNotes([{kind:'ask',body:'상대가 퇴근길에 우유 사 와 달라고 함',said_when:'',firmness:'firm',speaker:'partner'},{kind:'like',body:'상대는 상대적으로 단 것을 좋아함',said_when:'',firmness:'firm',speaker:'partner'}])],
     notes:[{workspace_id:WS,kind:'plan',body:`${NAME}이 토요일 산책 가자고 함`,source_ref:'fam:tg:0000000000000000:old:1',status:'kept',created_at:'2026-10-20T00:00:00Z'}]});
   const out=await (await h.send('family_tg',famBody())).json();
   assert.equal(out.kept,2);
   const saved=h.db.app_family_notes.filter(r=>r.status==='new').map(r=>r.body);
-  assert.deepEqual(saved,[`${NAME}이 퇴근길에 우유 사 와 달라고 함`,`${NAME}은 상대적으로 단 것을 좋아함`]);
+  assert.deepEqual(saved,[`${NAME}이 퇴근길에 우유 사 와 달라고 함`,`${NAME}이 상대적으로 단 것을 좋아함`]);
   assert.doesNotMatch(JSON.stringify(h.calls.openai),new RegExp(NAME));
   assert.match(h.calls.openai[0].input[1].content,/- plan: 상대가 토요일 산책 가자고 함/);
   assert.doesNotMatch(h.calls.logs.join('\n'),new RegExp(NAME));
 });
 test('family_tg: FAMILY_NAME이 없거나 모양이 틀리면 상대 그대로, 이미 넣은 이름 줄과 같은 내용은 다시 넣지 않는다',async()=>{
   for(const bad of [undefined,'<b>x</b>','https://x.io','상대']){
-    const h=harness({env:bad===undefined?{}:{FAMILY_NAME:bad},ai:[aiNotes([{kind:'ask',body:'상대가 우유 부탁함',said_when:'',firmness:'firm'}])]});
+    const h=harness({env:bad===undefined?{}:{FAMILY_NAME:bad},ai:[aiNotes([{kind:'ask',body:'상대가 우유 부탁함',said_when:'',firmness:'firm',speaker:'partner'}])]});
     await h.send('family_tg',famBody());
     assert.deepEqual(h.db.app_family_notes.map(r=>r.body),['상대가 우유 부탁함']);
   }
-  const h=harness({env:{FAMILY_NAME:'가상민준'},ai:[aiNotes([{kind:'ask',body:'상대가 우유 부탁함',said_when:'',firmness:'firm'}])],
+  const h=harness({env:{FAMILY_NAME:'가상민준'},ai:[aiNotes([{kind:'ask',body:'상대가 우유 부탁함',said_when:'',firmness:'firm',speaker:'partner'}])],
     notes:[{workspace_id:WS,kind:'ask',body:'가상민준이 우유 부탁함',source_ref:'fam:tg:0000000000000000:old:1',status:'new',created_at:'2026-10-20T00:00:00Z'}]});
   const out=await (await h.send('family_tg',famBody())).json();
   assert.equal(out.kept,0);
@@ -301,7 +301,7 @@ const spouseBody=(o={})=>({ref:'SRCFAKE0010zz',analysis_md:spouseMd(o),transcrip
 
 test('call + family: FAMILY_NAME이 있으면 제목·핵심내용·전문 화자 이름표의 배우자 표기를 이름으로, 상대 칸은 늘 이름(말한 글은 그대로)',async()=>{
   const NAME='가상하나';
-  const h=harness({env:{FAMILY_NAME:NAME},ai:[aiNotes([{kind:'ask',body:'배우자가 우유 부탁함',said_when:'',firmness:'firm'}])]});
+  const h=harness({env:{FAMILY_NAME:NAME},ai:[aiNotes([{kind:'ask',body:'배우자가 우유 부탁함',said_when:'',firmness:'firm',speaker:'partner'}])]});
   const r=await h.send('call',spouseBody());
   assert.equal(r.status,200);
   const row=h.db.app_call_personal[0];
@@ -362,4 +362,84 @@ test("family_tg: 메시지가 모두 '나'면 상대 부탁·잊지 마 줄은 0
   assert.deepEqual(familyDropSelfOnly(notes,[{at:1,self:true,text:'a'}]).notes.map(n=>n.kind),['like']);
   assert.equal(familyDropSelfOnly(notes,[{at:1,self:true,text:'a'},{at:2,self:false,text:'b'}]).dropped,0);
   assert.equal(familyDropSelfOnly(notes,[]).dropped,0);
+});
+
+// 요청 4917번(말한 사람 바꿔 적기): 내가 한 말을 상대가 한 말·부탁으로 적지 않는다. 사람·대화는 모두 지어낸 값이다.
+// 말한 사람은 자료가 가를 수 있을 때(통화 전사 '나' 표시, 텔레그램 내 표시)만 믿고, 주어는 서버가 붙인다.
+test('요청 4917: 통화 전사에 나 표시가 없으면 말한 사람 모름 — AI가 상대 부탁이라 해도 주어 없이 저장',async()=>{
+  const NAME='가상하나';
+  const h=harness({env:{FAMILY_NAME:NAME},ai:[aiNotes([
+    {kind:'ask',body:'상대가 가상 물건을 주문해 퇴근길에 사다 달라고 함',said_when:'',firmness:'firm',speaker:'partner'},
+    {kind:'ask',body:'배우자가 나에게 가상 문서 의견을 말해 달라고 함',said_when:'',firmness:'firm',speaker:'partner'},
+  ])]});
+  const r=await h.send('call',callBody());
+  assert.equal(r.status,200);
+  const material=h.calls.openai[0].input[1].content;
+  assert.match(material,/말한 사람: 모름/);
+  assert.deepEqual(h.db.app_family_notes.map(n=>n.body),['가상 물건을 주문해 퇴근길에 사다 달라고 함','가상 문서 의견을 말해 달라고 함']);
+  for(const n of h.db.app_family_notes)assert.doesNotMatch(n.body,new RegExp(`${NAME}|상대|배우자|나에게`));
+  assert.doesNotMatch(h.calls.openai[0].input[0].content,/사람 이름 대신 '상대'를 쓴다/);
+  assert.match(h.calls.openai[0].input[0].content,/speaker/);
+  // 한 문단 전사(화자 줄 없음)도 모름.
+  const one=harness({ai:[aiNotes([{kind:'ask',body:'상대가 우유 사 와 달라고 함',said_when:'',firmness:'firm',speaker:'partner'}])]});
+  await one.send('call',callBody({body:{transcript:`우유 좀 사 와 응 알았어 ${RAW_MARK}`}}));
+  assert.match(one.calls.openai[0].input[1].content,/말한 사람: 모름/);
+  assert.deepEqual(one.db.app_family_notes.map(n=>n.body),['우유 사 와 달라고 함']);
+});
+
+test('요청 4917: 분석 화자 이름표로 나·상대를 가르면 상대 말만 상대 주어, 내 말은 저장하지 않음, AI 재료에는 이름 없이 나/상대',async()=>{
+  const NAME='가상하나';
+  const h=harness({env:{FAMILY_NAME:NAME},ai:[aiNotes([
+    {kind:'ask',body:'가상 물건을 주문해 퇴근길에 사다 달라고 함',said_when:'',firmness:'firm',speaker:'me'},
+    {kind:'ask',body:'상대가 우유 사 와 달라고 함',said_when:'',firmness:'firm',speaker:'partner'},
+    {kind:'plan',body:'토요일에 같이 산책하기로 함',said_when:'토요일',firmness:'firm',speaker:'both'},
+  ])]});
+  const r=await h.send('call',spouseBody());
+  assert.equal(r.status,200);
+  const material=h.calls.openai[0].input[1].content;
+  assert.match(material,/말한 사람: 나·상대 표시 있음/);
+  assert.match(material,/\n나: 저녁 뭐 먹을까/);assert.match(material,/\n상대: 우리 와이프가/);
+  assert.doesNotMatch(material,/화자1|화자2|배우자:/);
+  assert.deepEqual(h.db.app_family_notes.map(n=>n.body),[`${NAME}가 우유 사 와 달라고 함`,'토요일에 같이 산책하기로 함']);
+  assert.match(h.calls.logs.join('\n'),/family_speaker_adjusted.*"self":1/);
+  assert.doesNotMatch(JSON.stringify(h.calls.openai)+h.calls.logs.join('\n'),new RegExp(NAME));
+});
+
+test('요청 4917: 텔레그램 — 내 표시 없이 두 사람이 말하면 모름(A·B 그대로), 내 메시지뿐이면 상대 말로 적지 않음',async()=>{
+  const unk=harness({ai:[aiNotes([{kind:'ask',body:'상대가 퇴근길에 우유 사 와 달라고 함',said_when:'',firmness:'firm',speaker:'partner'}])]});
+  await unk.send('family_tg',famBody({self:undefined}));
+  const m=unk.calls.openai[0].input[1].content;
+  assert.match(m,/말한 사람: 모름/);assert.match(m,/ A: 토요일/);assert.match(m,/ B: 좋아/);assert.doesNotMatch(m,/ 나: | 상대: /);
+  assert.deepEqual(unk.db.app_family_notes.map(n=>n.body),['퇴근길에 우유 사 와 달라고 함']);
+  // 내 메시지뿐: AI가 partner라 해도 상대 말이 없으니 내 말 → 저장하지 않음(부탁이 아닌 종류도).
+  const own=harness({ai:[aiNotes([{kind:'like',body:'상대는 단 것을 좋아함',said_when:'',firmness:'firm',speaker:'partner'}])]});
+  const out=await (await own.send('family_tg',famBody({self:['A','B']}))).json();
+  assert.equal(out.kept,0);assert.equal(own.db.app_family_notes.length,0);
+  // 상대 한 사람만 말한 묶음(내 표시 없음, 보낸 사람 하나)은 상대 말로 본다.
+  const solo=harness({ai:[aiNotes([{kind:'ask',body:'우유 사 와 달라고 함',said_when:'',firmness:'firm',speaker:'partner'}])]});
+  await solo.send('family_tg',famBody({self:undefined,messages:famBody().messages.filter(x=>x.sender==='A')}));
+  assert.match(solo.calls.openai[0].input[1].content,/말한 사람: 나·상대 표시 있음/);
+  assert.deepEqual(solo.db.app_family_notes.map(n=>n.body),['상대가 우유 사 와 달라고 함']);
+});
+
+test('요청 4917: 주어 걷어 내기·말한 사람 고치기·사람 표시를 뺀 같은 줄 거르기',async()=>{
+  const {familyStripSubject,familyFinish,familyCallSpeakers}=await import('../../supabase/functions/collector-feed/family.ts');
+  assert.equal(familyStripSubject('상대가 우유 사 와 달라고 함','partner'),'우유 사 와 달라고 함');
+  assert.equal(familyStripSubject('내가 상대에게 우유 사 와 달라고 함','unknown'),'우유 사 와 달라고 함');
+  assert.equal(familyStripSubject('상대는 상대적으로 단 것을 좋아함','partner'),'상대적으로 단 것을 좋아함');
+  assert.equal(familyStripSubject('토요일에 아내가 산책 가자고 함','unknown'),'토요일에 산책 가자고 함');
+  assert.equal(familyStripSubject('스와이프가 고장 남','unknown'),'스와이프가 고장 남');
+  const n=(o)=>({kind:'ask',body:'상대가 우유 부탁함',said_when:null,firmness:'firm',speaker:'partner',...o});
+  assert.deepEqual(familyFinish([n()],{known:false,me:false,partner:false}).notes.map(x=>[x.speaker,x.body]),[['unknown','우유 부탁함']]);
+  assert.deepEqual(familyFinish([n()],{known:true,me:true,partner:true}).notes.map(x=>[x.speaker,x.body]),[['partner','상대가 우유 부탁함']]);
+  assert.equal(familyFinish([n({speaker:'me'})],{known:true,me:true,partner:true}).self,1);
+  assert.deepEqual(familyFinish([n({speaker:'me'})],{known:true,me:false,partner:true}).notes.map(x=>x.speaker),['partner']);
+  // 이미 제안한 줄(주어 있음)과 주어 없는 새 줄은 같은 줄로 본다.
+  assert.equal(familyFinish([n()],{known:false,me:false,partner:false},[{kind:'ask',body:'상대가 우유 부탁함'}]).repeated,1);
+  // 전사 화자 바꾸기: 나 이름표가 없으면 모름, 있으면 나/상대.
+  assert.equal(familyCallSpeakers('화자1: 가\n화자2: 나','---\nanalysis_version: "3.5"\n---\n').who.known,false);
+  const md='---\nspeaker_labels: \'{"화자1": "가상 직함", "화자2": "나"}\'\n---\n';
+  const sp=familyCallSpeakers('화자1: 우유 사 와\n화자2: 응',md);
+  assert.deepEqual(sp.who,{known:true,me:true,partner:true});assert.equal(sp.text,'상대: 우유 사 와\n나: 응');
+  assert.equal(familyCallSpeakers('나: 우유 사 와 줘\n가상 이름: 응','').text,'나: 우유 사 와 줘\n상대: 응');
 });

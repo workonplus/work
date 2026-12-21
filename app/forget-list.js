@@ -35,7 +35,7 @@
 //   재료(일정·할 일)를 다 읽은 뒤 한 번에 그린다(묶음이 늦게 끼어드는 깜박임 없음). 숫자는 홈 숫자와 같은 함수(inbox-count.js forgetOpenCount) 한 곳.
 // - FORGETPROMISE(요청 4890번, 사용자 결정 2026-12-21 "약속 지남 저거 너무 부담스러워 / 잊지 말기 안으로"): 홈 맨 위 급한 것 줄의 '약속 지남 n'을 이 목록 안 한 묶음 '지난 약속 n'으로 옮겼다
 //   (원장 기한 지난 약속, 한 줄씩 확인일·제목·상대, 5줄까지 + '그 밖 n건' — 빨간 강조 없이 다른 묶음과 같은 톤). 읽기·줄 계산은 forget-promise-model.mjs 한 곳.
-//   요청 4905번(2026-12-21 사용자 결정): 줄마다 [지킴][됐어] — 약속 상태 칸 하나만 바꾸고 바로 빠지며 [되돌리기](promiseAct).
+//   요청 4905번(2026-12-21 사용자 결정): 줄마다 [지킴][됐어] — 서버 함수로 '옛 약속 대체됨 + 상태만 바꾼 새 약속'(설계 A3.1), 줄은 바로 빠지며 [되돌리기](promiseAct).
 //   잊지 말기 숫자(forgetOpenCount)에는 세지 않는다(요청 4905번 [지킴]·[됐어]가 생겼어도 그대로 — 세면 홈 숫자가 부담으로 되돌아온다).
 //   읽기가 끝나기 전에는 목록을 그리지 않는다(묶음이 끼어드는 깜박임 방지), 못 읽으면 그 묶음만 빠진다.
 // 이 파일이 이 목록 자리의 유일한 renderer다. 기기 저장 없음.
@@ -59,7 +59,7 @@ import {upcomingLine} from './forget-upcoming-model.mjs';
 import {readWaiting, setWaiting} from './forget-waiting.js';
 import {waitingGroups, waitingLine, isLate, remindChoices} from './forget-waiting-model.mjs';
 import {askChoice} from './small-notice.js';
-import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, movePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT} from './forget-promise-model.mjs';
+import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT} from './forget-promise-model.mjs';
 
 export const UPC_REFUSED = '표시를 저장하지 못했어요. 다시 열면 이 줄이 또 보여요';
 // 줄 앞 흐린 출처 꼬리표(거르기가 아니라 어디서 왔는지 보이기만). FORGETWORK: 업무 제안 출처(텔레그램·소식·AI 제안·상대 약속)는 목록에 없다.
@@ -327,19 +327,20 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
       }});
     } catch { busy.delete(key); say('바꾸지 못했어요. 다시 눌러 주세요'); }
   }
-  // 요청 4905번 지난 약속 줄 [지킴]·[됐어]: 줄이 바로 빠지고(기다리지 않음) 서버에 '기다림 → 지킴·됐어' 한 번. 실패하면 제자리 + 상태 줄 한 줄.
-  // 성공하면 공용 되돌리기 알림(offerUndoNotice) — 되돌리기는 내가 바꾼 그 상태인 것만 '기다림'으로 돌리고 줄을 제자리에 넣는다.
+  // 요청 4905번 지난 약속 줄 [지킴]·[됐어]: 줄이 바로 빠지고(기다리지 않음) 서버 함수 한 번(옛 약속 대체됨 + 상태만 바꾼 새 약속). 실패하면 제자리 + 상태 줄 한 줄.
+  // 성공하면 공용 되돌리기 알림(offerUndoNotice) — 되돌리기는 서버 함수가 새 약속을 폐기하고 옛 약속을 기다림으로 돌리며, 줄을 제자리에 넣는다.
   async function promiseAct(id, act) {
     const to = promiseCloseTo(act), workspaceId = ws(), key = `g:${id}`;
     if (!to || !workspaceId || busy.has(key)) return;
     const cut = withoutPromise(promises, id);
     if (!cut.item) return;
     busy.add(key); status = ''; promises = cut.promises; paint();
-    try { await movePromise({rt, workspaceId, id, from: 'waiting', to}); }
+    let newId = '';
+    try { newId = await closePromise({rt, id, to}); }
     catch { busy.delete(key); if (workspaceId === ws()) { promises = withPromise(promises, cut.item, cut.index); say(PROMISE_FAIL_TEXT); } return; }
     busy.delete(key);
     offerUndoNotice({text: PROMISE_DONE_TEXT[to], onUndo: async () => {
-      try { await movePromise({rt, workspaceId, id, from: to, to: 'waiting'}); } catch { return {status: 'failed', message: '되돌리지 못했어요. 다시 시도해 주세요.'}; }
+      try { await undoClosePromise({rt, newId}); } catch { return {status: 'failed', message: '되돌리지 못했어요. 다시 시도해 주세요.'}; }
       if (workspaceId === ws()) { promises = withPromise(promises, cut.item, cut.index); status = ''; paint(); }
       return {status: 'done', message: '되돌렸어요.'};
     }});

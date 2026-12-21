@@ -55,7 +55,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await expect.poll(() => saved(201)).toEqual({ reason: '나눔', day: '2026-10-01', memo: '가상 이웃에게' });
     for (const k of Object.keys(before.props)) expect(row(U(201)).props[k]).toEqual(before.props[k]); // 쓰던 칸 값은 그대로
     await opener(page).click(); await expect(names(page)).toHaveText(['가상 몬스테라']);
-    await expect(card(page, 201).locator('.lp-sub')).toHaveText('나눔 · 2026. 10. 1.'); await expect(card(page, 201).locator('.lp-last')).toHaveText('3개월 함께함'); await expect(view(page).locator('[data-lp-water]')).toHaveCount(0); expect(await over(page)).toBeLessThanOrEqual(0);
+    await expect(card(page, 201).locator('.lp-sub')).toHaveText('나눔 · 2026. 10. 1.'); await expect(card(page, 201).locator('.lp-last')).toHaveText('3개월 함께함'); expect(await over(page)).toBeLessThanOrEqual(0);
     await openPlant(page, 201); await expect(detail(page).locator('[data-lw-facts]')).toHaveText(/나눔 · 2026\. 10\. 1\..*3개월 함께함/); await expect(detail(page).locator('[data-lp-past-memo]')).toHaveText('가상 이웃에게');
     await expect(detail(page).locator('[data-lp-day]')).toHaveCount(2); await expect(detail(page).locator('.lp-photo')).toHaveCount(1); await expect(detail(page).locator('[data-lp-water-open],[data-lp-state]')).toHaveCount(0);
     expect(t.writes).toEqual([]); expect(errors).toEqual([]);
@@ -83,7 +83,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await expect(card(page, 207).locator('.lp-last')).toHaveText('');
     await openPlant(page, 206); await detail(page).locator('[data-lp-back]').click(); await expect(names(page)).toHaveText(['가상 로즈마리']);
     await expect.poll(() => saved(206).reason).toBe(null); expect(row(U(206)).props).toMatchObject({ [PL.place]: HOME, [PL.state]: GOOD, [PL.start]: '2025-02-01' });
-    await view(page).locator('[data-lp-past-close]').click(); await expect(names(page)).toHaveText(['가상 몬스테라', '가상 고무나무', '가상 선인장', '가상 율마']); await expect(view(page).locator('[data-lw-kind]').nth(1)).toHaveText('집 거실 3'); await expect(view(page).locator(`[data-lp-last="${U(206)}"]`)).toHaveText('물 기록 없음');
+    await view(page).locator('[data-lp-past-close]').click(); await expect(names(page)).toHaveText(['가상 몬스테라', '가상 고무나무', '가상 선인장', '가상 율마']); await expect(view(page).locator('[data-lw-kind]').nth(1)).toHaveText('집 거실 3');
     await undo(page); await expect(names(page)).toHaveCount(3); await expect.poll(() => saved(206)).toEqual({ reason: '나눔', day: '2026-05-03', memo: '가상 이웃에게' }); expect(errors).toEqual([]);
   });
 

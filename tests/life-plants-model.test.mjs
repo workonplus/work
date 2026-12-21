@@ -1,7 +1,7 @@
 // LIFE-L3(요청 #4634): 생활 › 식물 계산(app/life-plants-model.mjs) — 화면 없는 시험. 자료는 가짜.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {plantFolder, plantCandidates, plantsOnView, plantItems, placeChips, ageLine, waterText, lastWater, lastMeasure, stateChips, newPlantInput, factsOf, numberOf, isSeen, seenLine, GROUP_PROP, PAST_PROPS, pastOf, pastLine, togetherText, reasonNames, reasonChips, pastPatch, backPatch, pastInput} from '../app/life-plants-model.mjs';
+import {plantFolder, plantCandidates, plantsOnView, plantItems, placeChips, ageLine, lastMeasure, stateChips, newPlantInput, factsOf, numberOf, isSeen, seenLine, GROUP_PROP, PAST_PROPS, pastOf, pastLine, togetherText, reasonNames, reasonChips, pastPatch, backPatch, pastInput} from '../app/life-plants-model.mjs';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const DEF = [{id: 'p_plant000', name: '번호', type: 'autonum', prefix: 'P-', digits: 3}, {id: 'p_plant002', name: '심은 때', type: 'date', age: true},
@@ -29,20 +29,18 @@ test('목록·장소 칩: 맨 위 노트만, 그루가 있는 장소만, 전체 
   assert.deepEqual(plantItems({rootId: U(1), folders, notes, folderOf, place: 'o_place002'}).map(n => n.id), [U(13)]);
 });
 
-test('한 줄 글: 들인 지 n(오늘이면 오늘 들임), 물 n일 전·물 기록 없음, 번호', () => {
+test('한 줄 글: 들인 지 n(오늘이면 오늘 들임), 번호', () => {
   const note = {props: {p_plant000: 'P-001', p_plant002: '2026-07-01', p_plant003: 'o_place001'}};
   assert.equal(ageLine(note, DEF, '2026-10-06'), '들인 지 3개월');
   assert.equal(ageLine({props: {p_plant002: '2026-10-06'}}, DEF, '2026-10-06'), '오늘 들임');
   assert.equal(ageLine({props: {}}, DEF, '2026-10-06'), '');
   assert.deepEqual(factsOf(note, DEF, '2026-10-06'), ['집 거실', '들인 지 3개월']);
   assert.equal(numberOf(note, DEF), 'P-001');
-  assert.equal(waterText('2026-10-03', '2026-10-06'), '물 3일 전'); assert.equal(waterText('2026-10-06', '2026-10-06'), '물 오늘'); assert.equal(waterText(null, '2026-10-06'), '물 기록 없음');
 });
 
-test('기록 줄에서 마지막 물 준 날·가장 최근 키(휴지통 줄 제외)', () => {
+test('기록 줄에서 가장 최근 키(휴지통 줄 제외)', () => {
   const rows = [{note_id: 'a', day: '2026-10-01', marks: ['water']}, {note_id: 'a', day: '2026-10-04', marks: ['water', 'feed']}, {note_id: 'a', day: '2026-10-05', marks: ['water'], deleted_at: 'x'}, {note_id: 'b', day: '2026-09-01', marks: ['feed']},
     {note_id: 'a', day: '2026-09-20', marks: ['measure'], nums: {measure: 40}}, {note_id: 'a', day: '2026-10-02', marks: ['measure'], nums: {measure: 44.5}, created_at: '1'}];
-  assert.deepEqual([...lastWater(rows)], [['a', '2026-10-04']]);
   assert.deepEqual(lastMeasure(rows.filter(r => r.note_id === 'a')), {day: '2026-10-02', cm: 44.5}); assert.equal(lastMeasure([]), null);
 });
 
