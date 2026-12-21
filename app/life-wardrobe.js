@@ -41,6 +41,7 @@ import {iconSvg} from './tree-icons.js';
 import {notify} from './small-notice.js';
 import {fitAll} from './auto-grow.js';
 import * as lock from './feature-lock.js';
+import {mountLifeSplit} from './life-split.js';
 
 const VIEW = 'wardrobe', EMPTY = '아직 옷이 없어요', EMPTY_HINT = '위 [＋ 새 옷]으로 사진부터 넣어요', EMPTY_OUTFIT = '아직 코디가 없어요', EMPTY_OUTFIT_HINT = '마음에 드는 모양을 [코디로 저장]해요';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -293,7 +294,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   }
   function drawDetail() {
     const note = S.open ? noteOf(S.open) : null, on = !!note && S.phase === 'ready';
-    frame.classList.toggle('has-detail', on); detail.hidden = !on;
+    frame.classList.toggle('has-detail', on); detail.hidden = !on; mountLifeSplit(frame, 'wardrobe');
     if (!on) { detail.replaceChildren(); delete detail.dataset.lwId; return; }
     const kindId = `${kindFolderOf(note)?.id || ''}${pastNow(note) ? ':past' : ''}`, same = detail.dataset.lwId === note.id;
     // 종류가 바뀌면 그 종류의 실측 칸으로 다시 만든다(보던 자리·종류 칸 초점은 그대로).

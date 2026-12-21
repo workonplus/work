@@ -43,4 +43,19 @@ test.describe('PC 두 칸: 목록·상세 따로 스크롤', () => {
     await expect.poll(async () => (await m()).d).toBeGreaterThan(100);
     const b = await m(); expect(b.l).toBe(0); expect(b.p).toBe(0);
   });
+
+  test('식물: 한 개를 고르면 상세가 더 넓고 목록은 2열, 경계를 끌면 폭이 바뀜', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const srv = plantsServer(page, { folders: garden(), notes: many(), rows: [] });
+    await openHome(page, { menuLayout: null, query: '?view=plants', beforeLoad: srv.install });
+    const v = page.locator('#plantsView');
+    await expect(v.locator('[data-lw-card]').first()).toBeVisible();
+    await v.locator(`[data-lw-open="${U(300)}"]`).click();
+    await expect(v.locator('[data-lw-title]')).toBeVisible();
+    const w = () => page.evaluate(() => ({ l: document.querySelector('#plantsView [data-lw-list]').getBoundingClientRect().width, d: document.querySelector('#plantsView [data-lw-detail]').getBoundingClientRect().width, c: getComputedStyle(document.querySelector('#plantsView .lw-grid')).gridTemplateColumns.split(' ').length }));
+    const a = await w(); expect(a.d).toBeGreaterThan(a.l * 1.5); expect(a.c).toBe(2);
+    const h = v.locator('.split-resize-handle'); await expect(h).toBeVisible();
+    const b = await h.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + 200); await page.mouse.down(); await page.mouse.move(b.x + 200, b.y + 200, { steps: 6 }); await page.mouse.up();
+    const c = await w(); expect(c.l).toBeGreaterThan(a.l + 100);
+  });
 });
