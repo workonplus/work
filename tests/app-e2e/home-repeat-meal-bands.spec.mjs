@@ -73,6 +73,9 @@ test('설정에서 유지 칼로리를 넣고 저장하면 서버 목표에 담�
   await box.locator('[data-hv-f="maint"]').fill('2300');
   await box.locator('[data-hv-ed-save]').click();
   await expect.poll(() => b.state.tracks.find(t => t.id === 'm').fields.goal).toEqual({ kcal: 1850, maintain_kcal: 2300 });
-  const item = await gotoRepeatDetail(sheetBox(page), 'm');
+  await expect(box).toHaveCount(0);
+  const item = page.locator('[data-repeat-item="m"]'); // 저장 뒤 화면은 세부 또는 목록(둘 다 받음)
+  await expect(item.or(sheetBox(page).locator('[data-repeat-card="m"]')).first()).toBeVisible();
+  if (!(await item.count())) await sheetBox(page).locator('[data-repeat-card="m"]').click();
   await expect(cellOf(item, '02')).toHaveClass(/hv-mb-down1/);
 });
