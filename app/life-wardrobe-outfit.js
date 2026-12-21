@@ -294,21 +294,21 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
 
   // ---------- 오늘 코디 세 벌 ----------
   // H.looks = 오늘 고른 세 벌, H.mine = 바꿔 본 모양(번호 → 줄). 날이 바뀌면 처음부터.
-  const H = {day: '', sig: '', looks: [], mine: new Map(), lay: new Map(), at: 0}, sending = new Map(), auto = new Map(); // 보내는 중인 모양 → 'save'|'wear' / [오늘 입음]이 만든 코디 → 만들 때 모양
+  const H = {day: '', sig: '', shuffle: 0, looks: [], mine: new Map(), lay: new Map(), at: 0}, sending = new Map(), auto = new Map(); // 보내는 중인 모양 → 'save'|'wear' / [오늘 입음]이 만든 코디 → 만들 때 모양
   const textOf = rows => Object.values(shownSlots(rows)).flat().sort().join();
   function looks() {
-    const today = todayKey(); if (H.day !== today) { H.day = today; H.sig = ''; H.mine.clear(); H.lay.clear(); H.at = 0; }
+    const today = todayKey(); if (H.day !== today) { H.day = today; H.sig = ''; H.shuffle = 0; H.avoid = []; H.mine.clear(); H.lay.clear(); H.at = 0; }
     const clothes = items(false).map(n => {
       const props = propsOf(n), text = name => { const p = propNamed(props, name), v = p && n.props?.[p.id]; return (p?.type === 'select' ? optionOf(p, v)?.name : typeof v === 'string' ? v : '') || ''; };
       return {id: n.id, name: nameOf(n), shape: slotFor(n), seasons: seasonsOf(n), color: colorOfItem(n, folderOf(n), S.folders)?.name || '', thick: text('두께'), text: `${text('재질')} ${text('특이사항')}`.trim(), broken: text(CONDITION) === '수선 필요', favorite: n.props?.[propNamed(props, FAVORITE, 'check')?.id] === true, worn: wornDays(n).filter(d => d < today)};
     }).sort((a, b) => (a.id < b.id ? -1 : 1));
-    const saved = items(true).map(n => ({name: nameOf(n), rows: outfitOf(n), made: n.created_at ? seoulDateKey(new Date(n.created_at)) : ''})).filter(s => s.made < today), w = sky?.day, weather = w ? {tmin: w.tmin, tmax: w.tmax, feel: w.feel, pop: w.pop, rain: w.rain, wind: w.wind, wet: w.wet} : null, sig = JSON.stringify([clothes, saved, weather]);
-    if (sig !== H.sig) { H.sig = sig; H.looks = pickLooks({clothes, saved, today, weather}); for (const [i, rows] of H.mine) if (i >= H.looks.length || rows.some(r => !live(r.note_id))) H.mine.delete(i); for (const i of H.lay.keys()) if (!H.mine.has(i)) H.lay.delete(i); H.at = Math.min(H.at, Math.max(0, H.looks.length - 1)); }
+    const saved = items(true).map(n => ({name: nameOf(n), rows: outfitOf(n), made: n.created_at ? seoulDateKey(new Date(n.created_at)) : ''})).filter(s => s.made < today), w = sky?.day, weather = w ? {tmin: w.tmin, tmax: w.tmax, feel: w.feel, pop: w.pop, rain: w.rain, wind: w.wind, wet: w.wet} : null, sig = JSON.stringify([clothes, saved, weather, H.shuffle]);
+    if (sig !== H.sig) { H.sig = sig; H.looks = pickLooks({clothes, saved, today, weather, shuffle: H.shuffle, avoid: H.avoid || []}); for (const [i, rows] of H.mine) if (i >= H.looks.length || rows.some(r => !live(r.note_id))) H.mine.delete(i); for (const i of H.lay.keys()) if (!H.mine.has(i)) H.lay.delete(i); H.at = Math.min(H.at, Math.max(0, H.looks.length - 1)); }
     return H.looks;
   }
   const rowsAt = i => H.mine.get(i) || H.looks[i]?.rows || [];
   const savedLike = rows => items(true).find(n => sameLook(outfitOf(n), rows)) || null;
-  const homeHtml = n => `<div class="lo-day" data-lo-day></div><div class="lo-rail" data-lo-rail role="group" aria-label="오늘 코디 ${n}벌" data-no-tab-swipe>${Array.from({length: n}, (_, i) => `<div class="lo-look" data-lo-look="${i}"><button type="button" class="row-act lo-look-pic" data-lo-at="${i}"></button><div class="lo-look-name"></div><div class="lo-look-txt"><span class="lo-why"></span>${orderHtml}<button type="button" class="row-act" data-lo-wear="${i}"></button></div></div>`).join('')}</div>`
+  const homeHtml = n => `<div class="lo-dayrow"><div class="lo-day" data-lo-day></div><button type="button" class="row-act lo-shuffle" data-lo-shuffle>↻ 다시 고르기</button></div><div class="lo-rail" data-lo-rail role="group" aria-label="오늘 코디 ${n}벌" data-no-tab-swipe>${Array.from({length: n}, (_, i) => `<div class="lo-look" data-lo-look="${i}"><button type="button" class="row-act lo-look-pic" data-lo-at="${i}"></button><div class="lo-look-name"></div><div class="lo-look-txt"><span class="lo-why"></span>${orderHtml}<button type="button" class="row-act" data-lo-wear="${i}"></button></div></div>`).join('')}</div>`
     + `<div class="lo-dots" aria-hidden="true">${n > 1 ? '<i></i>'.repeat(n) : ''}</div><div class="lo-swap-head">${wornHtml}<span class="lo-swap-alt">${tuckHtml}${againHtml}</span><button type="button" class="row-act" data-lo-save></button></div><div class="lo-slots" data-lo-slots></div><p class="lw-sec lo-mine">내 코디</p>`;
   // 값만 맞춘다(틀은 세 벌 수가 바뀔 때만 다시 만든다).
   function syncHome(go = false) {
@@ -376,10 +376,16 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
     const id = note.id, on = !wornDays(note).includes(todayKey()), clean = () => { const now = noteOf(id); if (now && auto.get(id) === JSON.stringify([nameOf(now), outfitOf(now)]) && wornDays(now).length === 0) { auto.delete(id); void remove([id]); return true; } return false; };
     wear(id, on, {undone: clean, quiet: !on && clean});
   }
+  // [다시 고르기]: 세 벌을 새로 고르고 손댄 칸도 비운다. 무작위 수는 여기서만 정하고(계산 파일은 같은 입력 → 같은 출력), 화면이 열려 있는 동안만 쓴다.
+  function shuffleLooks() {
+    const buf = new Uint32Array(1); crypto.getRandomValues(buf); H.avoid = H.looks.flatMap(l => l.rows.map(r => r.note_id)); H.shuffle = (buf[0] % 1000000) + 1;
+    H.mine.clear(); H.lay.clear(); H.at = 0; redraw();
+  }
   // 목록 칸의 단추. 받았으면 true.
   function homeClick(b, e) {
     const d = b.dataset; if (!home.contains(b)) return false;
-    if ('loRegion' in d) openRegion(b);
+    if ('loShuffle' in d) shuffleLooks();
+    else if ('loRegion' in d) openRegion(b);
     else if ('loSky' in d) skyMenu(b);
     else if (d.loAt) { const i = +d.loAt, stays = i === H.at || rail().scrollWidth <= rail().clientWidth + 1; toLook(i); if (stays && e.detail) tapPicture(`look:${i}`, b.parentElement, e); } // 폰에서 옆 벌을 누르면 넘기기만
     else if (d.loWear) { toLook(+d.loWear); void wearLook(rowsAt(+d.loWear)); }
@@ -417,5 +423,5 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   detail.addEventListener('click', e => { const board = e.target.closest?.('[data-lo-board]'); if (board?.firstChild) tapPicture(`board:${S.open}`, board, e); });
 
   return {lost: () => flats.lost(), readSky, skyReady: () => sky?.key === skyFor(), boardHtml, swapHtml, sync, click, homeClick, held, place, settle, card: note => flat(`card:${note.id}`, outfitOf(note), noteLay(note)),
-    reset: () => { sky = null; skyTurn++; flats.reset(); base.clear(); era.clear(); sending.clear(); auto.clear(); Object.assign(H, {day: '', sig: '', looks: [], at: 0}); H.mine.clear(); H.lay.clear(); home.dataset.loHome = ''; home.replaceChildren(); tip.hide(); }};
+    reset: () => { sky = null; skyTurn++; flats.reset(); base.clear(); era.clear(); sending.clear(); auto.clear(); Object.assign(H, {day: '', sig: '', shuffle: 0, avoid: [], looks: [], at: 0}); H.mine.clear(); H.lay.clear(); home.dataset.loHome = ''; home.replaceChildren(); tip.hide(); }};
 }

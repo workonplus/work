@@ -34,7 +34,7 @@ export function planFor({today, weather = null}) {
 
 // 옷 한 벌이 그날에 맞는 정도. cloth = {id, name, shape(자리 종류: outer·knit·shirt·tee·bottom·shoes·hat·acc), seasons, color, thick, text, broken, favorite, worn}
 // 윗옷은 종류 자리(요청 4873번)로 고른다: 맨 위 윗옷(top) 하나 + 니트 줄 옷이면 그 안에 셔츠·티셔츠 하나(inner).
-function fit(c, plan, today) {
+function fit(c, plan, today, shuffle = 0) {
   const text = `${c.name} ${c.text || ''}`, cold = plan.temp < 12, hot = plan.temp >= 23, has = re => re.test(text); let n = 0;
   if (c.seasons?.length) n += c.seasons.some(s => plan.seasons.includes(s)) ? 2 : -6;
   const level = THICK.indexOf(c.thick); if (level >= 0 && c.shape !== 'shoes') { const gap = Math.abs(level - plan.thick); n += gap ? -1.5 * gap : 1; }
@@ -46,7 +46,7 @@ function fit(c, plan, today) {
   if (plan.wind && c.shape === 'outer' && has(W.wind)) n += 2;
   const rest = restOf(c, today);
   n += rest === null ? 2 : rest <= 3 ? -6 : rest <= 7 ? -2 : Math.min(rest, REST_DAYS) / 10 + (rest >= REST_DAYS ? 1 : 0);
-  return n + (c.broken ? -8 : 0) + (c.favorite ? 1 : 0) + turn(`${today}:${c.id}`) * 1.5;
+  return n + (c.broken ? -8 : 0) + (c.favorite ? 1 : 0) + (shuffle ? turn(`${today}:${shuffle}:${c.id}`) * 6 : turn(`${today}:${c.id}`) * 1.5);
 }
 // 마지막으로 입은 날부터 며칠(오늘 적은 것은 빼고). 적은 적이 없으면 null.
 function restOf(c, today) { const last = (c.worn || []).filter(d => DAY.test(d) && d < today).sort().at(-1); return last ? daysFrom(last, today) : null; }
@@ -60,8 +60,9 @@ export function rowsOf({outer, top, inner, bottom, shoes}) {
  * clothes(위 모양), saved = 저장한 코디 [{name, rows, made(만든 날)}] → [{rows, why}] 세 벌까지.
  * 세 벌은 서로 겹치는 옷이 2벌 이하. 상의나 하의가 없으면 있는 옷으로 한 벌만, 입을 옷이 없으면 빈 목록.
  */
-export function pickLooks({clothes, saved = [], today, weather = null, count = LOOKS}) {
-  const plan = planFor({today, weather}), score = new Map(clothes.map(c => [c.id, fit(c, plan, today)])), byId = new Map(clothes.map(c => [c.id, c]));
+// shuffle = [다시 고르기]를 누를 때 화면이 정한 정수(0이면 그날 기본 세 벌), avoid = 바로 앞 세 벌에 쓴 옷 id(되도록 다른 조합).
+export function pickLooks({clothes, saved = [], today, weather = null, count = LOOKS, shuffle = 0, avoid = []}) {
+  const plan = planFor({today, weather}), prior = new Set(avoid), score = new Map(clothes.map(c => [c.id, fit(c, plan, today, shuffle)])), byId = new Map(clothes.map(c => [c.id, c]));
   const best = (list, n) => [...list].sort((a, b) => score.get(b.id) - score.get(a.id) || (a.id < b.id ? -1 : 1)).slice(0, n), of = shape => clothes.filter(c => c.shape === shape);
   const tops = [...of('knit'), ...of('shirt'), ...of('tee')], worn = c => c.shape === 'knit', mains = best(tops.filter(c => !W.under.test(c.name)), 8), inners = best(tops.filter(c => !worn(c)), 4);
   const outers = best(of('outer'), 6), bottoms = best(of('bottom'), 6), shoes = best(of('shoes'), 4);
@@ -75,6 +76,7 @@ export function pickLooks({clothes, saved = [], today, weather = null, count = L
     if (!slots.outer) n -= plan.outer === 'need' && outers.length ? 5 : plan.outer === 'maybe' && !slots.inner ? 2 : 0;
     if (!slots.inner) n -= (plan.inner === 'need' ? 1.5 : 0) + (/가디건|카디건|조끼|베스트/.test(slots.top.name) && inners.length ? 3 : 0);
     if (slots.top.color && slots.top.color === slots.bottom.color) n -= .5;
+    if (prior.size) n -= list.filter(c => prior.has(c.id)).length * 1.5;
     all.push({slots, n: n + (from ? 1.5 : 0), from, key: list.map(c => c.id).join()});
   };
   for (const outer of plan.outer === 'no' ? [null] : plan.outer === 'need' && outers.length ? outers : [null, ...outers]) for (const top of mains)
