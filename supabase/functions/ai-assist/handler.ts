@@ -3578,14 +3578,15 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
     const name = projects.get(String(u.project_id).toLowerCase());
     if (name && typeof u.summary === "string" && u.summary.trim() && typeof u.effective_on === "string" && DAY_RE.test(u.effective_on)) records.push({ kind: "project", day: u.effective_on, name, lane: name, text: u.summary });
   }
-  const orgNames = [...orgs.values()].filter((n) => chars(n) >= 2).sort((a, b) => b.length - a.length);
+  // 회의 제목은 짧은 이름·다른 이름으로 적힐 때가 많다: 조직의 모든 이름으로 찾고, 긴 이름부터(요청 4878: 짧은 이름으로 적힌 회의가 그림에서 빠지던 것).
+  const orgNames = named.flatMap((o) => o.names.map((n) => ({ n, name: o.name }))).filter((x) => chars(x.n) >= 2).sort((a, b) => b.n.length - a.n.length);
   for (const m of meetings.flat()) {
     const at = timeOf(m.meeting_at);
     if (!mine(m) || !Number.isFinite(at)) continue;
     const round = Number(m.round_no), head = [m.series_name, m.title].find((v) => typeof v === "string" && v.trim());
     const title = `${String(head ?? "").trim()}${m.round_no != null && Number.isFinite(round) ? ` ${round}차` : ""}`.trim();
     const body = [m.decisions, m.transcript_text].filter((v) => typeof v === "string" && v.trim()).join("\n");
-    const lane = orgNames.find((n) => title.includes(n)) ?? projects.get(String(m.project_id ?? "").toLowerCase());
+    const lane = orgNames.find((x) => title.includes(x.n))?.name ?? projects.get(String(m.project_id ?? "").toLowerCase());
     if (title || body) records.push({ kind: "meeting", day: kstDay(at), name: title, text: [...body].slice(0, 4000).join(""), ...(lane ? { lane } : {}) });
   }
   records.sort((a, b) => a.day.localeCompare(b.day));
@@ -3595,7 +3596,7 @@ async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDe
   const started = deps.now(), today = kstDay(started), { period } = input, month = period.unit === "month";
   if (period.from > today) throw new Fail(400, "invalid_request");
   const { records: wide, orgs, stages, partial } = await loadReviewRecords(ctx, input);
-  const lanes = reviewLanes(period, wide, input.events, today, orgs, stages);
+  const lanes = reviewLanes(period, wide, input.events, today, orgs, stages, input.hide);
   const { records, events } = inPeriod(period, wide, input.events);
   const material = reviewMaterial(period, records, events, today), check = { period, today, lanes, material };
   const fill = calendarFill(period, records, events, lanes, today, orgs), missing = recordAsks(period, records, events, today);
