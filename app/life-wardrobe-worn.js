@@ -1,7 +1,7 @@
 // 생활 › 옷장의 입은 모습에서 안의 옷을 다듬어 그리는 곳(요청 4862번, 설계 docs/design/wardrobe-worn.md 3-1·3-2절). 어디를 남길지는 wardrobe-worn-clip.mjs가 정하고, 여기는 받은 그림을 작은 캔버스에 그린다.
 // 그림·저장값은 바꾸지 않는다. 같은 조합의 계산은 기억해 두고(화면 메모리), 다 그린 캔버스를 한 번에 돌려주므로 안 자른 모양이 먼저 보이지 않는다.
 import {WORN, wornOrder} from './wardrobe-worn-model.mjs';
-import {UPPER, bodyMask, coverMask, frontRim, tuckAlpha, tuckEase, tuckOrder, tuckPlan} from './wardrobe-worn-clip.mjs';
+import {UPPER, bodyMask, coverMask, frontMask, frontOver, frontRim, tuckAlpha, tuckEase, tuckOrder, tuckPlan} from './wardrobe-worn-clip.mjs';
 
 // 안의 옷은 그 바깥 옷들 밖으로 안 나온다(층마다): 티셔츠 < 셔츠 < 니트 < 겉옷.
 const COVERS = {tee: ['shirt', 'knit', 'outer'], shirt: ['knit', 'outer'], knit: ['outer']}, KEPT = 160;
@@ -52,11 +52,16 @@ export function createWornArt() {
     }
     c.style.cssText = `position:absolute;left:${x0 / w * 100}%;top:${y0 / h * 100}%;width:${cw / w * 100}%;height:${ch / h * 100}%`; return c;
   }
-  // list = [{id, slot, pic}], body = 잰 기준 몸 → {body: 그린 캔버스 또는 null, rows: 아래부터 위로 [{id, pic(누른 자리를 아는 알파), art: 그린 캔버스 또는 null(그림 그대로)}]}. tuck = 넣어 입을 셔츠 id 또는 null.
+  // list = [{id, slot, pic}], body = 잰 기준 몸 → {body: 그린 캔버스 또는 null, rows: 아래부터 위로 [{id, pic(누른 자리를 아는 알파), art: 그린 캔버스 또는 null(그림 그대로)}],
+  //   front: 옷 위에 다시 올릴 얼굴·손 캔버스 또는 null(덮인 곳이 없음), at: front를 놓을 rows 자리(모자·소품보다 아래)}. tuck = 넣어 입을 셔츠 id 또는 null.
+  const fronts = new WeakMap(), ON_TOP = ['hat', 'acc'];
+  const frontOf = body => { if (!fronts.has(body)) fronts.set(body, frontMask(body.alpha, body.cols, body.rows)); return fronts.get(body); };
   function dress(list, body, tuck = null) {
     const rows = wornOrder(list), got = (tuck ? tuckOrder(rows, tuck) : rows).map(row => ({row, cut: cutOf(row, rows, tuck)})), key = ['body', body, ...rows.map(x => x.pic)].map(x => (typeof x === 'string' ? x : nameOf(x))).join() + (tuck ? ':in' : '');
     const skin = once(key, () => { const {cols, rows: high} = body, mask = bodyMask(body.alpha, got.map(({row, cut}) => cut?.alpha || row.pic.alpha), cols, high); return mask && {mask: stencil(mask, cols, high)}; });
-    return {body: skin && draw({pic: body}, skin), rows: got.map(({row, cut}) => ({id: row.id, pic: cut ? {...row.pic, alpha: cut.alpha} : row.pic, art: cut ? draw(row, cut) : null}))};
+    const lift = once(key + ':front', () => { const worn = got.filter(({row}) => !ON_TOP.includes(row.slot)).map(({row, cut}) => cut?.alpha || row.pic.alpha), mask = frontOver(frontOf(body), worn); return mask && {mask: stencil(mask, body.cols, body.rows)}; });
+    const at = got.findIndex(({row}) => ON_TOP.includes(row.slot));
+    return {body: skin && draw({pic: body}, skin), front: lift && draw({pic: body}, lift), at: at < 0 ? got.length : at, rows: got.map(({row, cut}) => ({id: row.id, pic: cut ? {...row.pic, alpha: cut.alpha} : row.pic, art: cut ? draw(row, cut) : null}))};
   }
   return {dress, reset: () => cuts.clear()};
 }

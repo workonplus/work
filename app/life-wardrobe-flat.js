@@ -65,7 +65,8 @@ export function createFlats({rt, about, shown = () => {}}) {
   function fillWorn(el, list, lay) {
     const body = ready.get(bodyKey(list[0].note)), rows = wornOrder(list).map(x => ({id: x.note.id, slot: x.slot, pic: ready.get(wearKey(x.note))})), v = wornView(body.box, rows.map(x => x.pic.box)), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null);
     const at = {left: -v.x / v.w, top: -v.y / v.h, width: WORN.w / v.w, height: WORN.h / v.h}, part = b => ({x: b.x0 / WORN.w, y: b.y0 / WORN.h, w: (b.x1 - b.x0) / WORN.w, h: (b.y1 - b.y0) / WORN.h});
-    frame(el, 'worn', [piece(at, body, part(body.box), '', on.body), ...on.rows.map(x => piece(at, x.pic, part(x.pic.box), x.id, x.art))], `aspect-ratio:${v.w}/${v.h}`);
+    const clothes = on.rows.map(x => piece(at, x.pic, part(x.pic.box), x.id, x.art)); if (on.front) clothes.splice(on.at, 0, piece(at, body, part(body.box), '', on.front)); // 얼굴·손은 옷 위, 모자·소품 아래
+    frame(el, 'worn', [piece(at, body, part(body.box), '', on.body), ...clothes], `aspect-ratio:${v.w}/${v.h}`);
   }
   // 옷 한 벌을 놓인 자리({x, y, r, w, h} — 옷이 있는 자리 기준)에. 그림 여백이 달라도 옷 가운데가 x·y이고 그 점을 중심으로 돈다.
   const layAt = (g, p) => { const b = g.loBox, w = p.w / b.w, h = p.h / b.h; g.style.cssText = `left:${(p.x - p.w / 2 - b.x * w) / LAY.w * 100}%;top:${(p.y - p.h / 2 - b.y * h) / LAY.h * 100}%;width:${w / LAY.w * 100}%;height:${h / LAY.h * 100}%;transform-origin:${(b.x + b.w / 2) * 100}% ${(b.y + b.h / 2) * 100}%;transform:rotate(${p.r}deg)`; };

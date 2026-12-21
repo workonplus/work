@@ -42,7 +42,25 @@ export function coverShape(alpha, cols, rows) {
   const neck = {y: top.y, l: Math.max(mid - NECK_MAX * k, top.l - NECK * k), r: Math.min(mid + NECK_MAX * k, top.r + NECK * k)};
   // 몸통 폭: 밑단 조금 위에서. 소매와 붙어 있는 줄이면 몸통이 가질 수 있는 폭까지만.
   const at = body(Math.max(first, Math.round(hem - 50 * k))), torso = at.length ? [Math.max(mid - TORSO * k, at[0][0]), Math.min(mid + TORSO * k, at.at(-1)[1])] : [mid - 100 * k, mid + 100 * k];
-  return {open, neck, hem, torso, first};
+  return {open, neck, hem, torso, first, arms: armsOf(lines, first, hem, torso, k, mid)};
+}
+// 겉옷이 팔을 실제로 덮나(한쪽씩): '겉옷이 있음'이 아니라 '덮는 자리'로 가린다(조끼 + 긴팔 상의, 요청 4885번).
+// 팔 자리(가운데에서 SLEEVE칸 바깥)에 닿는 줄이 없으면 소매 없음 → 위부터 열림, 소매가 SHORT칸 안에서 끝나면 반소매 → 소매 끝 아래부터 열림, 그 밖(긴 소매)은 null(지금처럼 가림).
+// → {l, r}: {from(이 줄부터), edge: 줄마다 겉옷 바깥 끝(이보다 바깥이 열림)} 또는 null.
+const SLEEVE = 180, SHORT = 300, STRAP = 30;
+function armsOf(lines, first, hem, torso, k, mid) {
+  const out = {};
+  for (const side of ['l', 'r']) {
+    const left = side === 'l', far = (a, b) => (left ? a < mid - SLEEVE * k : b > mid + SLEEVE * k), outer = y => { const r = lines[y].filter(([a, b]) => (left ? a < mid : b > mid)); return r.length ? (left ? r[0][0] : r.at(-1)[1]) : null; };
+    let last = -1; for (let y = first; y < lines.length; y++) if (lines[y].some(([a, b]) => far(a, b))) last = y;
+    if (last >= 0 && last - first >= SHORT * k) { out[side] = null; continue; }
+    const from = last < 0 ? 0 : last + 1, near = left ? torso[0] : torso[1], edge = new Float32Array(lines.length), tops = [];
+    for (let y = first; y < Math.min(hem, first + STRAP * k); y++) { const e = outer(y); if (e !== null) tops.push(e); }
+    const strap = tops.length ? (left ? Math.min(...tops) : Math.max(...tops)) : near;
+    for (let y = 0; y < lines.length; y++) edge[y] = y < first ? strap : y > hem ? near : outer(y) ?? near;
+    out[side] = {from, edge};
+  }
+  return out;
 }
 /** 덮는 옷의 알파 → 안의 옷이 보여도 되는 자리(0~255, cols × rows). 가려 주는 옷 밑으로는 조금 파고들어 가장자리가 덮는 옷의 선 그대로 보인다. 몸통이 없는 그림이면 null(자르지 않음). */
 export function coverMask(alpha, cols, rows) {
@@ -54,7 +72,8 @@ export function coverMask(alpha, cols, rows) {
   for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
     if (solid(i)) continue; const c = x + .5, o = s.open[y];
     const front = o && c > o[0] && c < o[1], above = c > s.neck.l && c < s.neck.r && (y < s.neck.y || (y < high[x] && y < s.neck.y + DROP * k)), below = c > tl && c < tr && y > (low[x] < s.hem - CURVE * k ? s.hem : low[x]);
-    kind[i] = front || above || below ? 1 : 2;
+    const arm = (s.arms.l && y >= s.arms.l.from && c < s.arms.l.edge[y]) || (s.arms.r && y >= s.arms.r.from && c > s.arms.r.edge[y]);
+    kind[i] = front || above || below || arm ? 1 : 2;
   }
   const deep = spread(kind, 2, Math.max(1, Math.round(UNDER * k)), cols, rows), keep = spread(kind, 1, Math.max(1, Math.round(EDGE * k)), cols, rows);
   for (let i = 0; i < out.length; i++) out[i] = kind[i] === 1 || (kind[i] === 0 && (keep[i] || !deep[i])) ? 255 : 0;
@@ -89,6 +108,34 @@ export function bodyMask(body, worn, cols, rows) {
   for (const c of thumbs) if (!c.cut) for (const [a, b] of c.cells) hide.fill(0, a, b);
   const wide = spread(hide, 1, Math.max(1, Math.round(EDGE * k)), cols, rows); return hide.map((v, i) => (v || (wide[i] && (dress[i] || body[i] < 24)) ? 0 : 255));
 }
+
+// ---------- 맨 위로 다시 올리는 몸(얼굴·손) ----------
+// 입은 그림은 따로 그려져 깃·모자·소매 끝이 얼굴이나 손가락을 덮기도 한다 → 기준 몸에서 얼굴(턱 위)과 손(손목 아래)만 골라 옷 위에 한 번 더 그린다(요청 4885번 이음새 ①·③).
+// 턱: 머리가 가장 넓은 줄 아래로 목 폭 가까이 좁아진 첫 줄. 손: 몸통·다리와 떨어진 팔 줄기의 끝에서 HAND칸 — 다리에 붙은 손은 찾지 않는다(못 찾으면 그쪽 손은 그대로).
+// body = 기준 몸 알파 → 0/255(cols × rows) 또는 null(못 찾음).
+const HEAD = 320, TIP = 40, CHIN = .3, ARM = 120, ARM_FREE = 40, HAND = 110;
+export function frontMask(body, cols, rows) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, out = new Uint8Array(cols * rows), lines = Array.from({length: rows}, (_, y) => runsOf(body, cols, y, 24)), center = y => lines[y].find(([a, b]) => a <= mid + 30 * k && b >= mid - 30 * k), wide = y => { const r = center(y); return r ? r[1] - r[0] : 0; };
+  let top = 0; while (top < rows && !center(top)) top++; if (top >= rows) return null;
+  // 어깨: 머리 맨 위에서 TIP칸 지난 뒤 폭이 머리의 1.5배를 넘는 첫 줄. 그 위에서 가장 넓은 줄(머리)과 그 아래 가장 좁은 줄(목).
+  let crown = top, shoulder = top; while (shoulder < Math.min(rows, top + HEAD * ky) && !(shoulder > top + TIP * ky && wide(shoulder) > wide(crown) * 1.5)) { if (wide(shoulder) > wide(crown)) crown = shoulder; shoulder++; }
+  const most = wide(crown); let neck = crown; for (let y = crown; y < shoulder; y++) if (wide(y) < wide(neck)) neck = y;
+  let chin = crown; while (chin < neck && wide(chin) > wide(neck) + (most - wide(neck)) * CHIN) chin++;
+  if (shoulder >= Math.min(rows, top + HEAD * ky)) chin = top; // 어깨를 못 찾으면 얼굴은 두지 않는다
+  for (let y = top; y < chin; y++) { const [a, b] = center(y); out.fill(255, y * cols + a, y * cols + b); }
+  let any = chin > top;
+  for (const left of [true, false]) {
+    // 팔 줄기: 가운데에서 ARM칸 넘게 바깥이고 몸통 쪽으로 ARM_FREE칸 넘게 떨어진 맨 바깥 덩이. 바로 아래 줄에 그 자리가 비어야 손끝이다.
+    const arm = y => { const r = lines[y], x = left ? r[0] : r.at(-1); if (!x || r.length < 2) return null; return (left ? x[1] < mid - ARM_FREE * k && (x[0] + x[1]) / 2 < mid - ARM * k : x[0] > mid + ARM_FREE * k && (x[0] + x[1]) / 2 > mid + ARM * k) ? x : null; };
+    let tip = -1; for (let y = rows - 1; y > chin; y--) if (arm(y)) { tip = y; break; }
+    if (tip < 0) continue;
+    const [a, b] = arm(tip); if (tip + 1 < rows && lines[tip + 1].some(([p, q]) => p < b && q > a)) continue;
+    let run = [a, b]; for (let y = tip; y > tip - HAND * ky && y >= 0; y--) { const r = lines[y].find(([p, q]) => p < run[1] && q > run[0]); if (!r) break; run = r; out.fill(255, y * cols + r[0], y * cols + r[1]); any = true; }
+  }
+  return any ? out : null;
+}
+// 그중 옷이 실제로 덮은 자리가 있을 때만 다시 올린다(덮은 게 없으면 null — 그릴 것 없음). worn = 입은 옷들의 (자른 뒤) 알파.
+export function frontOver(front, worn) { if (!front) return null; for (const a of worn) for (let i = 0; i < a.length; i++) if (front[i] && a[i] >= SOLID) return front; return null; }
 
 // ---------- 넣어 입기 ----------
 // 이 코디에서 넣어 입을 셔츠: 하의와 셔츠 줄의 옷이 있을 때 그 옷 id(셔츠인지는 옷 종류 한 곳 — note-wardrobe-model.mjs topKindOf, 요청 4873번). 티셔츠는 넣어 입기 대상이 아니다.

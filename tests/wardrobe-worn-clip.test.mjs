@@ -55,3 +55,23 @@ test('저장: 놓은 자리와 함께 적히고, 옷을 바꿔도 이어지며, 
   for (const after of [{shirt: [U(2)]}, {shirt: [U(1)], bottom: [U(3)]}]) assert.equal(carryLay({...lay, tuck: true}, {shirt: [U(1)]}, after).tuck, true); assert.equal(carryLay({seed: 1, tuck: true}, {}, {shirt: [U(1)]}).tuck, true); assert.equal('tuck' in carryLay(lay, {shirt: [U(1)]}, {shirt: [U(2)]}), false);
   assert.deepEqual(layIn({lays: putLay({}, [U(1)], {seed: 2, tuck: true})}, [U(1)]), {seed: 2, tuck: true});
 });
+test('조끼(소매 없는 겉옷): 암홀 밖 이너 소매는 손목까지 보이고, 몸판 뒤·밑단 바깥 몸통 옆은 그대로 가린다', () => {
+  const VEST = [[43, 29, 4, 8], [53, 29, 4, 8], [36, 34, 10, 52], [54, 34, 10, 52]], mask = m.coverMask(draw(...VEST), C, R);
+  all(mask, true, [[31, 40, '왼쪽 이너 어깨 끝'], [31, 60, '왼팔 이너 소매'], [31, 78, '왼쪽 손목 소매'], [68, 60, '오른팔 이너 소매'], [35, 65, '팔과 몸판 사이'], [50, 40, '앞자리']]);
+  all(m.coverMask(draw(...COAT), C, R), false, [[31, 78, '같은 자리라도 긴 소매 겉옷이면 가림'], [35, 65, '긴 소매 겉옷의 팔과 몸통 사이']]);
+  const shape = m.coverShape(draw(...VEST), C, R); assert.ok(shape.arms.l && shape.arms.r, '양쪽 다 소매 없음'); assert.equal(m.coverShape(draw(...COAT), C, R).arms.l, null, '긴 소매 겉옷은 지금처럼 가림');
+});
+test('반소매 겉옷: 소매 끝 아래로만 이너 소매가 보이고, 소매 안은 가린다', () => {
+  const mask = m.coverMask(draw([28, 34, 6, 12], [66, 34, 6, 12], [28, 34, 18, 12], [54, 34, 18, 12], [43, 29, 4, 8], [53, 29, 4, 8], [36, 34, 10, 52], [54, 34, 10, 52]), C, R);
+  all(mask, false, [[26, 40, '반소매 바깥(옆선 밖)'], [74, 40, '오른쪽 반소매 바깥']]); all(mask, true, [[31, 60, '반소매 아래 이너 소매'], [69, 70, '오른쪽 아래']]);
+});
+test('얼굴·손 맨 위: 턱 위 얼굴과 몸에서 떨어진 손끝만 고르고, 옷이 덮었을 때만 다시 올린다', () => {
+  // 머리(넓은 얼굴 → 좁은 턱) · 목 · 어깨와 몸통 · 떨어져 내려온 두 팔(손끝 y 89) · 다리
+  const body = draw([40, 8, 20, 14], [43, 22, 14, 3], [46, 25, 8, 6], [30, 31, 40, 10], [37, 41, 26, 45], [28, 34, 6, 56], [66, 34, 6, 56], [38, 86, 10, 58], [52, 86, 10, 58]);
+  const front = m.frontMask(body, C, R), on = (x, y) => front[y * C + x] === 255;
+  assert.ok(on(50, 10) && on(41, 15), '얼굴'); assert.equal(on(50, 27), false, '목은 옷(깃·터틀넥) 아래'); assert.equal(on(50, 60), false, '몸통');
+  assert.ok(on(30, 85) && on(69, 89), '손끝'); assert.equal(on(30, 50), false, '팔 위쪽은 소매 아래'); assert.equal(on(40, 120), false, '다리');
+  const collar = draw([40, 20, 20, 12]), pants = draw([37, 70, 26, 70]); assert.equal(m.frontOver(front, [collar]), front, '깃이 턱을 덮으면 올림'); assert.equal(m.frontOver(front, [pants]), null, '덮은 데 없으면 그리지 않음');
+  const stuck = draw([40, 8, 20, 14], [46, 25, 8, 6], [30, 31, 40, 10], [37, 41, 26, 45], [28, 34, 9, 56], [63, 34, 9, 56], [37, 86, 10, 58], [53, 86, 10, 58]); const s = m.frontMask(stuck, C, R); assert.equal(s[85 * C + 30], 0, '몸에 붙은 손은 찾지 않음');
+  assert.equal(m.frontMask(new Uint8Array(C * R), C, R), null);
+});
