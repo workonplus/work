@@ -1,15 +1,13 @@
 // 옷장 › 오늘 코디 세 벌(요청 4756번, 설계 docs/design/wardrobe.md 4-4·docs/design/wardrobe-outfit.md 2절) — 화면·네트워크·AI 없는 계산 한 곳.
 // 날씨 숫자(없으면 날짜의 계절)와 옷 칸(종류·계절·두께·재질·색·입은 날)만으로 고른다. 같은 날·같은 자료면 늘 같은 세 벌이다.
 // 오늘 적은 입은 날과 오늘 만든 코디는 셈에 넣지 않는다 — [오늘 입음]을 눌러도 보던 세 벌이 바뀌지 않게.
-import {entry, cleanOutfit, shownSlots} from './wardrobe-outfit-model.mjs';
+import {SLOT_NAMES, entry, cleanOutfit, shownSlots} from './wardrobe-outfit-model.mjs';
 
 export const LOOKS = 3, SHARED_MAX = 2, REST_DAYS = 30;
 const DAY = /^\d{4}-\d{2}-\d{2}$/, THICK = ['얇음', '중간', '두꺼움', '아주 두꺼움'];
-const LABEL = {outer: '겉옷', top: '상의', inner: '안쪽 상의', bottom: '하의', shoes: '신발'};
 // 옷 이름·재질에서 읽는 말(칸이 없을 때의 도움일 뿐, 모르면 셈에 넣지 않는다).
 const W = {
   knit: /니트|스웨터|맨투맨|스웨트|후드|가디건|카디건|조끼|베스트|플리스|sweat|knit|hood|cardigan|vest|fleece/i,
-  shirt: /셔츠|남방|블라우스|티\b|티$|티 |폴로|피케|터틀|목폴라|shirt|tee\b|oxford|polo/i,
   under: /이너|내의|히트텍|발열|런닝|언더/i, half: /반팔|반소매|민소매|나시|half|short sleeve/i, shorts: /반바지|쇼츠|버뮤다|shorts/i,
   warm: /울|니트|기모|다운|패딩|캐시미어|코듀로이|골덴|플란넬|플리스|털|wool|down|cashmere|corduroy|flannel/i, cool: /린넨|리넨|마 |시어서커|쿨|메쉬|linen/i,
   wet: /방수|레인|고어텍스|왁스|장화|rain|gore|waterproof|waxed/i, wind: /바람막이|방풍|윈드|wind/i, stain: /스웨이드|세무|suede/i,
@@ -34,7 +32,8 @@ export function planFor({today, weather = null}) {
   return {temp, season, seasons: ok ? seasons : [season], outer: swing && at === 3 ? 'need' : outer, inner, thick, rain, snow, wind: ok && weather.wind >= 7, swing, fromWeather: ok};
 }
 
-// 옷 한 벌이 그날에 맞는 정도. cloth = {id, name, shape, seasons, color, thick, text, broken, favorite, worn}
+// 옷 한 벌이 그날에 맞는 정도. cloth = {id, name, shape(자리 종류: outer·knit·shirt·tee·bottom·shoes·hat·acc), seasons, color, thick, text, broken, favorite, worn}
+// 윗옷은 종류 자리(요청 4873번)로 고른다: 맨 위 윗옷(top) 하나 + 니트 줄 옷이면 그 안에 셔츠·티셔츠 하나(inner).
 function fit(c, plan, today) {
   const text = `${c.name} ${c.text || ''}`, cold = plan.temp < 12, hot = plan.temp >= 23, has = re => re.test(text); let n = 0;
   if (c.seasons?.length) n += c.seasons.some(s => plan.seasons.includes(s)) ? 2 : -6;
@@ -54,7 +53,7 @@ function restOf(c, today) { const last = (c.worn || []).filter(d => DAY.test(d) 
 
 const idsOf = look => Object.values(look.slots).filter(Boolean).map(c => c.id);
 export function rowsOf({outer, top, inner, bottom, shoes}) {
-  return cleanOutfit([bottom && entry(bottom.id, 'bottom'), inner && entry(inner.id, 'top_in'), top && entry(top.id, inner ? 'top_out' : 'top_in'), outer && entry(outer.id, 'outer'), shoes && entry(shoes.id, 'shoes')].filter(Boolean));
+  return cleanOutfit([bottom && entry(bottom.id, 'bottom'), inner && entry(inner.id, inner.shape), top && entry(top.id, top.shape), outer && entry(outer.id, 'outer'), shoes && entry(shoes.id, 'shoes')].filter(Boolean));
 }
 
 /**
@@ -64,7 +63,7 @@ export function rowsOf({outer, top, inner, bottom, shoes}) {
 export function pickLooks({clothes, saved = [], today, weather = null, count = LOOKS}) {
   const plan = planFor({today, weather}), score = new Map(clothes.map(c => [c.id, fit(c, plan, today)])), byId = new Map(clothes.map(c => [c.id, c]));
   const best = (list, n) => [...list].sort((a, b) => score.get(b.id) - score.get(a.id) || (a.id < b.id ? -1 : 1)).slice(0, n), of = shape => clothes.filter(c => c.shape === shape);
-  const tops = of('top'), worn = c => W.knit.test(c.name), mains = best(tops.filter(c => !W.under.test(c.name)), 8), inners = best(tops.filter(c => !worn(c) && (W.shirt.test(c.name) || W.under.test(c.name))), 4);
+  const tops = [...of('knit'), ...of('shirt'), ...of('tee')], worn = c => c.shape === 'knit', mains = best(tops.filter(c => !W.under.test(c.name)), 8), inners = best(tops.filter(c => !worn(c)), 4);
   const outers = best(of('outer'), 6), bottoms = best(of('bottom'), 6), shoes = best(of('shoes'), 4);
   if (!mains.length || !bottoms.length) {
     const slots = {outer: plan.outer === 'no' ? null : outers[0], top: mains[0] || inners[0], bottom: bottoms[0], shoes: shoes[0]}; if (!slots.outer && !slots.top) slots.outer = outers[0];
@@ -83,8 +82,8 @@ export function pickLooks({clothes, saved = [], today, weather = null, count = L
   // 사람이 저장해 둔 조합도 후보(오늘 만든 것은 내일부터). 그날 안 입을 겉옷이 든 것은 뺀다.
   for (const s of saved) {
     if (s.made >= today) continue;
-    const at = shownSlots(s.rows), one = k => byId.get(at[k].at(-1)) || null, slots = {outer: one('outer'), top: one('top'), inner: one('inner'), bottom: one('bottom'), shoes: one('shoes')};
-    if (Object.values(at).flat().some(id => !byId.has(id)) || !slots.top || !slots.bottom || at.acc.length || at.hat.length || (plan.outer === 'no' && slots.outer) || ['outer', 'top', 'inner', 'bottom', 'shoes'].some(k => at[k].length > 1)) continue;
+    const at = shownSlots(s.rows), ups = [...at.knit, ...at.shirt, ...at.tee], one = k => byId.get(at[k].at(-1)) || null, slots = {outer: one('outer'), top: byId.get(ups[0]) || null, inner: byId.get(ups[1]) || null, bottom: one('bottom'), shoes: one('shoes')};
+    if (Object.values(at).flat().some(id => !byId.has(id)) || !slots.top || !slots.bottom || at.acc.length || at.hat.length || (plan.outer === 'no' && slots.outer) || ups.length > 2 || ['outer', 'knit', 'shirt', 'tee', 'bottom', 'shoes'].some(k => at[k].length > 1)) continue;
     push(slots, s.name);
   }
   all.sort((a, b) => b.n - a.n || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.from ? -1 : 1));
@@ -107,9 +106,9 @@ export function pickLooks({clothes, saved = [], today, weather = null, count = L
 }
 // 고른 이유 한 줄: 계산에서 나온 사실만. 세 벌이 같은 말을 되풀이하지 않게 아직 안 쓴 것부터.
 function whyOf({slots, from}, {plan, today, used, history}) {
-  const list = ['outer', 'top', 'bottom', 'shoes', 'inner'].filter(k => slots[k]).map(k => ({k, c: slots[k], rest: restOf(slots[k], today)})), wet = ['outer', 'shoes'].find(k => slots[k] && W.wet.test(`${slots[k].name} ${slots[k].text || ''}`));
-  const says = [from && `내 코디 · ${from}`, plan.rain && wet && `비 오는 날 ${LABEL[wet]}`,
-    ...list.filter(x => x.rest >= 7).sort((a, b) => b.rest - a.rest).map(x => `${LABEL[x.k]} ${x.rest}일째 안 입음`), ...(history ? list.filter(x => x.rest === null).map(x => `${LABEL[x.k]} 아직 안 입음`) : []),
+  const name = c => SLOT_NAMES[c.shape] || '옷', list = ['outer', 'top', 'bottom', 'shoes', 'inner'].filter(k => slots[k]).map(k => ({k, c: slots[k], rest: restOf(slots[k], today)})), wet = ['outer', 'shoes'].find(k => slots[k] && W.wet.test(`${slots[k].name} ${slots[k].text || ''}`));
+  const says = [from && `내 코디 · ${from}`, plan.rain && wet && `비 오는 날 ${name(slots[wet])}`,
+    ...list.filter(x => x.rest >= 7).sort((a, b) => b.rest - a.rest).map(x => `${name(x.c)} ${x.rest}일째 안 입음`), ...(history ? list.filter(x => x.rest === null).map(x => `${name(x.c)} 아직 안 입음`) : []),
     slots.outer ? (slots.inner ? '겉옷까지 세 겹' : '겉옷 하나 걸치기') : slots.inner ? '겉옷 없이 두 겹' : '한 겹으로',
     slots.top?.color && slots.bottom?.color && `${slots.top.color} 상의에 ${slots.bottom.color} 하의`, list.every(x => x.c.seasons?.includes(plan.season)) && `모두 ${plan.season} 옷`, slots.outer?.thick && `겉옷 두께 ${slots.outer.thick}`].filter(Boolean);
   const say = says.find(s => !used.has(s)) || says[0]; used.add(say); return say;

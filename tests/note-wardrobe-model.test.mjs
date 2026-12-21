@@ -130,3 +130,14 @@ test('지난 옷(요청 4851번): 옷 목록·종류 칩에서 빠지고, 산 �
   assert.equal(w.dealText(full), '2025. 3. 5. · 39,000원 → 2026. 12. 1. · 20,000원'); assert.equal(w.dealText(read({[id('판 값')]: 0})), '→ 0원'); assert.equal(w.dealText(read({[id('가격')]: 5000})), '5,000원'); assert.equal(w.dealText(read({})), ''); assert.equal(w.dealText(read({[id('가격')]: 0, [id('판 값')]: 7000})), '0원 → 7,000원'); assert.equal(w.dealSum([read({[id('가격')]: 0})]), '산 값 0원');
   assert.equal(w.dealSum([full, read({[id('판 값')]: 5000})]), '산 값 39,000원 · 판 값 25,000원'); assert.equal(w.dealSum([read({[id('판 값')]: 5000})]), '판 값 5,000원'); assert.equal(w.dealSum([read({})]), '');
 });
+
+test('윗옷 종류 한 곳(요청 4873번): 종류 폴더 이름이 먼저, 가르지 못하는 폴더면 옷 이름, 셋 다 아니면 니트 줄', async () => {
+  const {topKindOf, clothKindOf, kindIconOf} = await import('../app/note-wardrobe-model.mjs');
+  for (const n of ['가상 체크 셔츠', '가상 남방', '옥스포드 버튼다운', 'Linen Shirt', '시티 셔츠', '가상 블라우스']) assert.equal(topKindOf('상의', n), 'shirt', n);
+  for (const n of ['가상 니트', '가상 카디건', '터틀넥', 'Wool Sweater']) assert.equal(topKindOf('상의', n), 'knit', n);
+  for (const n of ['가상 티셔츠', '반팔 티', 'T-shirt', '가상 폴로', '히트텍 이너', '긴팔 티셔츠']) assert.equal(topKindOf('상의', n), 'tee', n);
+  for (const n of ['스웨트셔츠', '스웨트 셔츠', 'sweatshirt', '가상 맨투맨', '가상 후디', '가상 집업', '']) assert.equal(topKindOf('상의', n), 'knit', `${n} — 니트 줄`);
+  assert.equal(topKindOf('셔츠', '가상 니트'), 'shirt', '종류 폴더가 셔츠면 이름보다 폴더'); assert.equal(topKindOf('니트 상의', '가상 셔츠'), 'knit'); assert.equal(topKindOf('티셔츠', ''), 'tee');
+  assert.deepEqual(['겉옷', '하의', '신발', '모자', '소품', ''].map(k => clothKindOf(k, '가상 셔츠')), ['outer', 'bottom', 'shoes', 'hat', 'acc', 'hanger']);
+  assert.equal(clothKindOf('상의', '가상 셔츠'), 'shirt'); assert.equal(kindIconOf('상의', '가상 티셔츠'), 'tee'); assert.equal(kindIconOf('', '가상 니트'), 'knit'); assert.equal(kindIconOf('', '가상 우산'), 'tee');
+});

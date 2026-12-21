@@ -1185,6 +1185,21 @@
 .hv .hv-card[data-shape=read] .hv-cal button.hv-cd.hv-on{font-weight:var(--ds-weight-medium)}
 .hv .hv-cal .hv-cd span{color:var(--kptu-faint)}
 .hv .hv-cal .hv-cd b{font-weight:var(--ds-weight-medium);color:var(--hc-ink);font-size:var(--ds-habit-cal-text)}
+/* 요청 4886: 식사 달력 구간 색 — 감량 초록·증가 빨강(많이 벗어날수록 진하게), 유지는 칠하지 않음. 글자는 늘 본문 색(대비 4.5 이상). */
+.hv{--hv-mb-down:var(--ds-project-green);--hv-mb-up:var(--ds-project-red)}
+.hv .hv-mb-down1,.hv .hv-cal .hv-cd.hv-mb-down1{background:color-mix(in srgb,var(--hv-mb-down) 16%,var(--kptu-surface))}
+.hv .hv-mb-down2,.hv .hv-cal .hv-cd.hv-mb-down2{background:color-mix(in srgb,var(--hv-mb-down) 31%,var(--kptu-surface))}
+.hv .hv-mb-down3,.hv .hv-cal .hv-cd.hv-mb-down3{background:color-mix(in srgb,var(--hv-mb-down) 46%,var(--kptu-surface))}
+.hv .hv-mb-up1,.hv .hv-cal .hv-cd.hv-mb-up1{background:color-mix(in srgb,var(--hv-mb-up) 16%,var(--kptu-surface))}
+.hv .hv-mb-up2,.hv .hv-cal .hv-cd.hv-mb-up2{background:color-mix(in srgb,var(--hv-mb-up) 31%,var(--kptu-surface))}
+.hv .hv-mb-up3,.hv .hv-cal .hv-cd.hv-mb-up3{background:color-mix(in srgb,var(--hv-mb-up) 46%,var(--kptu-surface))}
+.hv .hv-cal .hv-cd.hv-mb span,.hv .hv-cal .hv-cd.hv-mb b{color:var(--kptu-ink)}
+.hv .hv-mlg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:var(--ds-tab-text);color:var(--kptu-muted)}
+.hv .hv-mlg-c{display:inline-flex;align-items:center;gap:2px}
+.hv .hv-mlg-c i{display:inline-block;width:1.1em;height:1.1em;border-radius:2px}
+.hv .hv-mlg-c i.hv-mb-keep{background:none;border:1px solid var(--kptu-border)}
+.hv .hv-mlg-c i:last-of-type{margin-right:3px}
+
 .hv .hrp-pick{ margin-top:0; }
 /* 설정(수정) 화면 */
 .hv .hv-ed{padding:2px 12px 16px;display:flex;flex-direction:column}

@@ -1,9 +1,10 @@
 // 생활 › 옷장의 입은 모습에서 안의 옷을 다듬어 그리는 곳(요청 4862번, 설계 docs/design/wardrobe-worn.md 3-1·3-2절). 어디를 남길지는 wardrobe-worn-clip.mjs가 정하고, 여기는 받은 그림을 작은 캔버스에 그린다.
 // 그림·저장값은 바꾸지 않는다. 같은 조합의 계산은 기억해 두고(화면 메모리), 다 그린 캔버스를 한 번에 돌려주므로 안 자른 모양이 먼저 보이지 않는다.
 import {WORN, wornOrder} from './wardrobe-worn-model.mjs';
-import {bodyMask, coverMask, frontRim, tuckAlpha, tuckEase, tuckOrder, tuckPlan} from './wardrobe-worn-clip.mjs';
+import {UPPER, bodyMask, coverMask, frontRim, tuckAlpha, tuckEase, tuckOrder, tuckPlan} from './wardrobe-worn-clip.mjs';
 
-const COVERS = {inner: ['top', 'outer'], top: ['outer']}, KEPT = 160;
+// 안의 옷은 그 바깥 옷들 밖으로 안 나온다(층마다): 티셔츠 < 셔츠 < 니트 < 겉옷.
+const COVERS = {tee: ['shirt', 'knit', 'outer'], shirt: ['knit', 'outer'], knit: ['outer']}, KEPT = 160;
 const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 // 칸 알파 → 그림에 대고 남길 자리를 파는 본.
 const stencil = (mask, cols, rows) => { const c = sheet(cols, rows), ctx = c.getContext('2d'), data = ctx.createImageData(cols, rows); for (let i = 0; i < mask.length; i++) data.data[i * 4 + 3] = mask[i]; ctx.putImageData(data, 0, 0); return c; };
@@ -24,7 +25,7 @@ export function createWornArt() {
   }
   // 이 옷에 무엇을 할지(계산만). 손댈 것이 없으면 null.
   function cutOf(row, rows, tuck) {
-    const over = rows.filter(x => COVERS[row.slot]?.includes(x.slot) && maskOf(x.pic)), low = tuck && rows.find(x => x.slot === 'bottom'), slots = ['inner', 'top'], into = low && slots.includes(row.slot) && slots.indexOf(row.slot) <= slots.indexOf(rows.find(x => x.id === tuck).slot), waist = low === row;
+    const over = rows.filter(x => COVERS[row.slot]?.includes(x.slot) && maskOf(x.pic)), low = tuck && rows.find(x => x.slot === 'bottom'), slots = UPPER, into = low && slots.includes(row.slot) && slots.indexOf(row.slot) <= slots.indexOf(rows.find(x => x.id === tuck).slot), waist = low === row;
     if (!over.length && !into && !waist) return null;
     const key = [row.pic, ...over.map(x => x.pic), ...(into ? [low.pic] : [])].map(nameOf).join() + (waist ? ':waist' : into ? ':in' : '');
     return once(key, () => {

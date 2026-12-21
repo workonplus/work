@@ -149,6 +149,7 @@ export const monthLabel = month => `${+month.slice(0, 4)}년 ${+month.slice(5, 7
 // ---- MEALPHOTO: 식사 하루 목표(kcal·탄·단·지). 저장 자리 = 기존 fields 칸의 goal(식사 모양만). ----
 export const MEAL_GOAL_KEYS = Object.freeze(['kcal', 'carb_g', 'protein_g', 'fat_g']);
 export const MEAL_GOAL_NAMES = Object.freeze({kcal: 'kcal', carb_g: '탄', protein_g: '단', fat_g: '지'});
+export const MEAL_MAINT_KEY = 'maintain_kcal';
 export const MEAL_GOAL_MAX = Object.freeze({kcal: 10000, carb_g: 2000, protein_g: 2000, fat_g: 2000});
 // 칸 글 → {goal}(빈 칸만이면 goal null = 목표 없음) 또는 {error}. 숫자는 소수 한 자리까지.
 export function cleanMealGoal(raw) {
@@ -161,6 +162,13 @@ export function cleanMealGoal(raw) {
     if (!Number.isFinite(n) || n < 1 || n > MEAL_GOAL_MAX[k]) return {error: `하루 목표 ${MEAL_GOAL_NAMES[k]}는 1~${MEAL_GOAL_MAX[k].toLocaleString('ko-KR')}${unit}로 넣어 주세요.`};
     out[k] = Math.round(n * 10) / 10;
   }
+  // 요청 4886: 유지 칼로리(하루 이만큼 먹으면 몸무게 유지) — 식사 달력 색 구간의 기준. 목표 칸(kcal·탄·단·지)과 따로 저장한다.
+  const m = raw?.[MEAL_MAINT_KEY];
+  if (m !== '' && m != null) {
+    const n = typeof m === 'number' ? m : Number(String(m).replace(/,/g, '').trim());
+    if (!Number.isFinite(n) || n < 1 || n > MEAL_GOAL_MAX.kcal) return {error: `유지 칼로리는 1~${MEAL_GOAL_MAX.kcal.toLocaleString('ko-KR')}kcal로 넣어 주세요.`};
+    out[MEAL_MAINT_KEY] = Math.round(n * 10) / 10;
+  }
   return {goal: Object.keys(out).length ? out : null};
 }
 // 저장된 목표 읽기(이상한 값은 버림). 없으면 null.
@@ -168,8 +176,25 @@ export function mealGoalOf(track) {
   if (track?.shape !== 'meal') return null;
   const g = track?.fields?.goal;
   if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
-  const got = cleanMealGoal(Object.fromEntries(MEAL_GOAL_KEYS.filter(k => typeof g[k] === 'number').map(k => [k, g[k]])));
+  const got = cleanMealGoal(Object.fromEntries([...MEAL_GOAL_KEYS, MEAL_MAINT_KEY].filter(k => typeof g[k] === 'number').map(k => [k, g[k]])));
   return got.goal || null;
+}
+
+// ---- 요청 4886: 식사 달력 색 구간. 기준 = 유지 칼로리(없으면 목표 kcal). 기준 ±10% 안 = 유지(색 없음), 넘게 적음 = 감량(초록 1~3), 넘게 많음 = 증가(빨강 1~3). ----
+export const MEAL_KEEP_PCT = 10;
+export const MEAL_DOWN_STEPS = Object.freeze([10, 20, 30]); // 기준보다 이만큼(%) 넘게 적으면 1·2·3단계(경계값은 윗 단계)
+export const MEAL_UP_STEPS = Object.freeze([10, 25, 40]);   // 기준보다 이만큼(%) 넘게 많으면 1·2·3단계
+export function mealBaseOf(goal) {
+  const n = [goal?.[MEAL_MAINT_KEY], goal?.kcal].find(v => typeof v === 'number' && v > 0);
+  return n ?? null;
+}
+// 그날 kcal·기준 → {band: 'down'|'keep'|'up', level: 0~3}. 기록 없음(0 이하)·기준 없음 = null(색 없음·옛 모양).
+export function mealBand(kcal, base) {
+  if (!(kcal > 0) || !(base > 0)) return null;
+  const pct = Math.round((kcal - base) / base * 1e8) / 1e6; // 기준 대비 %(부동소수 오차 제거)
+  if (Math.abs(pct) <= MEAL_KEEP_PCT) return {band: 'keep', level: 0};
+  const [band, steps, mag] = pct < 0 ? ['down', MEAL_DOWN_STEPS, -pct] : ['up', MEAL_UP_STEPS, pct];
+  return {band, level: steps.filter(t => mag >= t).length};
 }
 
 // ---- 요청 4424: 숫자 칸(했음 줄 number_unit)이 있는 '했다·안 했다' 습관의 하루 목표(예: 걸음 10,000보). 저장 자리 = 기존 fields.goal 의 num 하나. ----
