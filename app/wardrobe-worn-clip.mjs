@@ -142,7 +142,7 @@ export function frontMask(body, cols, rows) {
     let tip = -1; for (let y = rows - 1; y > chin; y--) if (arm(y)) { tip = y; break; }
     if (tip < 0) continue;
     const [a, b] = arm(tip); if (tip + 1 < rows && lines[tip + 1].some(([p, q]) => p < b && q > a)) continue;
-    let run = [a, b]; for (let y = tip; y > tip - HAND * ky && y >= 0; y--) { const r = lines[y].find(([p, q]) => p < run[1] && q > run[0]); if (!r) break; run = r; out.fill(255, y * cols + r[0], y * cols + r[1]); any = true; }
+    let run = [a, b]; for (let y = tip; y > tip - HAND * ky && y >= 0; y--) { const r = lines[y].find(([p, q]) => p < run[1] && q > run[0]); if (!r || (left ? r[1] >= mid - ARM_FREE * k : r[0] <= mid + ARM_FREE * k)) break; /* 몸통에 붙은 줄부터는 손이 아니다 */ run = r; out.fill(255, y * cols + r[0], y * cols + r[1]); any = true; }
   }
   return any ? out : null;
 }

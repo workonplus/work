@@ -15,7 +15,7 @@ export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 // 투명 배경 그림(100 × 100). boxes = [[x, y, 폭, 높이, [r,g,b]]]. 시트 그림처럼 옷이 그림의 일부만 차지한다.
 export function artPng(boxes, n = 100, high = n) {
   const raw = Buffer.alloc(high * (n * 4 + 1));
-  for (const [x, y, w, h, [r, g, b]] of boxes) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) raw.set([r, g, b, 255], j * (n * 4 + 1) + 1 + i * 4);
+  for (const [x, y, w, h, [r, g, b, a = 255]] of boxes) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) raw.set([r, g, b, a], j * (n * 4 + 1) + 1 + i * 4);
   const table = Array.from({ length: 256 }, (_, k) => { for (let i = 0; i < 8; i++) k = k & 1 ? 0xedb88320 ^ (k >>> 1) : k >>> 1; return k >>> 0; });
   const chunk = (name, data) => { const body = Buffer.concat([Buffer.from(name), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE((body.reduce((c, v) => table[(c ^ v) & 255] ^ (c >>> 8), 0xffffffff) ^ 0xffffffff) >>> 0, body.length + 4); return out; };
   const head = Buffer.alloc(13); head.writeUInt32BE(n, 0); head.writeUInt32BE(high, 4); head.set([8, 6, 0, 0, 0], 8);

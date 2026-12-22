@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as m from '../app/wardrobe-worn-clip.mjs';
+import {cutoutRgba} from '../app/wardrobe-cutout.mjs';
 import {carryLay, cleanLay, layIn, putLay, sameLay} from '../app/wardrobe-lay-model.mjs';
 
 const C = 100, R = 150, draw = (...boxes) => { const a = new Uint8Array(C * R); for (const [x, y, w, h, v = 255] of boxes) for (let j = y; j < y + h; j++) a.fill(v, j * C + x, j * C + x + w); return a; };
@@ -97,6 +98,16 @@ for (const [name, body, face, neck] of PEOPLE) test(`얼굴 맨 위(${name}): �
 });
 test('얼굴 맨 위: 머리와 어깨를 가를 수 없는 그림은 얼굴을 올리지 않고 손만 올린다', () => {
   const front = m.frontMask(draw([40, 8, 20, 37], ...LIMBS), C, R); assert.equal(front[15 * C + 50], 0); assert.equal(front[88 * C + 32], 255);
+});
+test('몸 그림에 떨어진 무늬·점·선: 받을 때 거르는 길(wardrobe-cutout.mjs)을 지나면 양손을 찾고, 가장자리 옅은 칸은 그대로', () => {
+  const person = [[41, 6, 18, 20], [45, 26, 10, 6], [30, 32, 40, 13], ...LIMBS, [40, 6, 1, 20, 90], [39, 6, 1, 20, 12]], clean = draw(...person), dirty = draw(...person, [83, 130, 5, 6, 131], [10, 120, 1, 1], [5, 20, 1, 60], [72, 60, 2, 2]);
+  const hands = a => { const f = m.frontMask(a, C, R); return [32, 67].map(x => f[88 * C + x] === 255); }; assert.deepEqual(hands(dirty), [false, false], '거르지 않으면 무늬를 손끝으로 잡는다');
+  const rgba = new Uint8ClampedArray(C * R * 4); dirty.forEach((v, i) => { rgba[i * 4 + 3] = v; }); assert.ok(cutoutRgba(rgba, C, R) > 0);
+  const got = Uint8Array.from(dirty, (_, i) => rgba[i * 4 + 3]); assert.deepEqual(got, clean); assert.deepEqual(hands(got), [true, true]);
+});
+test('손 맨 위: 손 바로 위에서 팔이 몸통에 붙은 몸은 떨어진 손만 올리고 허리·몸통은 옷 아래에 둔다', () => {
+  const front = m.frontMask(draw([41, 6, 18, 20], [45, 26, 10, 6], [30, 32, 40, 52], [30, 84, 6, 6], [64, 84, 6, 6], [38, 84, 24, 60]), C, R), on = (x, y) => front[y * C + x] === 255;
+  assert.ok(on(32, 88) && on(67, 88), '손'); for (const y of [81, 83, 88]) assert.equal(on(50, y), false, `허리 ${y}`); assert.equal(on(32, 82), false, '몸통에 붙은 팔');
 });
 test('바지 밑단: 신발 위 끝에서 조금 아래까지만 남기고, 신발 없는 곳은 발바닥까지, 짧은 바지는 그대로', () => {
   const body = draw([40, 8, 20, 20], [37, 30, 26, 110], [38, 140, 10, 6], [52, 140, 10, 6]), shoes = draw([36, 138, 13, 9], [51, 138, 13, 9]), long = draw([37, 70, 26, 80]);
