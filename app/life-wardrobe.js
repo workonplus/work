@@ -7,6 +7,7 @@
 // - [옷 | 코디](요청 4756번, 설계 docs/design/wardrobe-outfit.md): [코디]는 오늘 코디 세 벌 + [바꿔 보기] + 내 코디. 내 코디 목록과 코디 판은 같은 목록·한 벌 틀을 쓴다. 코디만의 것은 life-wardrobe-outfit.js.
 // - 지난 옷(요청 4851번, 설계 docs/design/wardrobe.md 12절): 팔았거나 준 옷의 보관함. [옷] 보기의 [지난 옷 n]으로 열고, 보내는 판·되돌리기는 지난 식물과 같은 life-past.js.
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → (코디에서 연 옷 →) 한 벌 → (지난 옷 →) 앞 화면, 한 겹씩. 기기 저장 없음(고른 종류·새 사진 미리보기는 화면 메모리).
+import {autoLink} from './video-embed.mjs';
 import {wardrobeFolder, wardrobeItems, kindChips, kindChoices, kindOf, drawingOf, drawingSrc, firstPhoto, shapeOf, SHAPE_PATHS, colorOfItem, colorCss, propNamed, SEASONS, wornDays, cleanWorn, agoText, parsePrice, priceText, wardrobeLook, wardrobeLookView, detailLine, CONDITION, CONDITIONS, FAVORITE, FIT, FITS, MEASURE_MEMO, measureNames, measureText, parseMeasure, PAST_CLOTH, PAST_NAMES, BOUGHT_DAY, BOUGHT_PRICE, CLOTH_PAST_PROPS, clothPastProps, clothProps, pastCloth, clothBackPatch, dealText, dealSum} from './note-wardrobe-model.mjs';
 import {readWardrobe, createCloth, moveCloth, saveLook, ensureDetailProps, ensurePastCloth} from './life-wardrobe-data.js';
 import {createPastMover, openPastSheet} from './life-past.js';
@@ -28,6 +29,7 @@ import {takeLifeOpen} from './basket-note-tasks.js';
 import {quickAct, freshRead, isPending} from './quick-act.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
+import {attachThumbPhotoMenu} from './photo-thumb-menu.js';
 import {createBackLayer, createSelectMode} from './select-mode.js';
 import {bindSelectKeys, bindEscClear} from './select-keys.js';
 import {bindMarquee} from './marquee-select.js';
@@ -299,7 +301,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     // 종류가 바뀌면 그 종류의 실측 칸으로 다시 만든다(보던 자리·종류 칸 초점은 그대로).
     if (!same || detail.dataset.lwKindNow !== kindId) {
       const at = same ? detail.scrollTop : 0, onKind = same && document.activeElement?.matches?.('[data-lw-kind-set]');
-      detail.innerHTML = isOutfit(note) ? outfitHtml(note) : detailHtml(note); detail.dataset.lwId = note.id; detail.dataset.lwKindNow = kindId; detail.scrollTop = at;
+      detail.innerHTML = isOutfit(note) ? outfitHtml(note) : detailHtml(note); detail.dataset.lwId = note.id; detail.dataset.lwKindNow = kindId; detail.scrollTop = at; detail.querySelectorAll('.lw-memo-read').forEach(autoLink);
       if (onKind) detail.querySelector('[data-lw-kind-set]')?.focus({preventScroll: true});
     }
     syncDetail(note);
@@ -730,6 +732,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const step = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols}[e.key]; if (!step) return;
     const next = cards[cards.indexOf(now) + step]; if (next) { e.preventDefault(); next.focus(); }
   });
+  attachThumbPhotoMenu(detail); // 옷·입은 모습 사진 꾹 누르기(PC 우클릭) = 공용 사진 메뉴
   detail.addEventListener('click', e => {
     const b = e.target.closest?.('button'), id = S.open; if (!b || !id) return;
     if (outfits.click(b)) return;

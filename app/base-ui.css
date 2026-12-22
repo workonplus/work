@@ -646,3 +646,6 @@ html.anchored-drag-active,html.anchored-drag-active *{user-select:none;-webkit-u
 /* WEEKLY-일정정돈(결정 docs/design/approved/weekly-tidy.md ⑤ B·⑥): 줄 [수정]을 누르면 그 줄 자리에 뜨는 작은 수정 상자의 틀 한 곳.
    주간보고 줄 수정(weekly-hq-schedule.js dayRowForm)·조직 기록 줄 수정(record-window-view.js)이 이 틀 하나를 같이 쓴다 — 안쪽 줄 배치만 각 화면 CSS. */
 .row-edit-box{box-sizing:border-box;padding:4px 6px;border:1px solid var(--ds-select-line);border-radius:var(--ds-radius-control);background:var(--kptu-surface);font-weight:var(--ds-weight-regular)}
+
+/* 요청 4944: 글 속 주소를 저절로 링크로 바꾼 것(video-embed.mjs autoLink). 긴 주소는 칸 안에서 접힌다(글자·주소는 그대로). */
+a.auto-link{color:var(--kptu-link);text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}

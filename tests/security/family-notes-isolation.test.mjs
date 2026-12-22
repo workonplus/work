@@ -44,6 +44,7 @@ const ALLOWED=new Set([
  'tests/app-e2e/forget-btn-slim.spec.mjs','tests/app-e2e/helpers/row-menu-screens.mjs',
  'tests/app-e2e/forget-color-groups.spec.mjs', // V90-HM5(#3783): 가짜 서버 응답 흉내(시험 파일)
  'tests/app-e2e/date-prefill.spec.mjs', // 요청 #4814(글 속 날짜로 창 열기): 가짜 서버 응답 흉내(시험 파일)
+ 'tests/app-e2e/forget-send-clears.spec.mjs', // #4919(잊지 말기 보낸 줄 빠짐): 가짜 서버 응답 흉내(시험 파일)
  // S62-12 NEWS-모두에게열기 ① DB: 뉴스방 함수 둘(DEFINER)이 가족 방을 거절하려고 방 표(source_ref 앞머리)가 있는지만 본다(내용 칸은 읽지 않음). DB 시험 하나.
  'supabase/migrations/20261115100000_news_for_all.sql','tests/auth-handoff/news-for-all-db.test.mjs',
  // FORGET-참고함: 가족 줄 상태 검사식에 noted(참고함) 한 값만 더하는 DB 변경과 그 짝 파일(행 개수·카탈로그만 읽음, 내용 칸은 읽지 않음).
@@ -91,8 +92,12 @@ test('잊지 말기 자료는 홈 한 줄(숫자만)과 잊지 말기 한 목록
  assert.match(hs,/return await readNotes\(rt, ws\);/);
  // HOME-점잊지말기만: 가족 줄은 공용 셈(inbox-count.js forgetOpenCount)으로 넘겨 줄 수만 센다 — 내용은 읽지 않는다.
  const ic=readFileSync(join(root,'app/inbox-count.js'),'utf8');
- assert.match(ic,/Array\.isArray\(family\) \? family\.length : 0/);
+ assert.match(ic,/freshCount\(\{family, updates, upcoming, waiting\}, seen\)/);
  assert.doesNotMatch(ic,/family\.(?!length)|\.body\b|metaLine|noteLine/,'셈 함수는 가족 줄 내용을 보지 않는다');
+ // 잊지 말기 숫자 '새 것만': 셈(forget-seen-model.mjs)은 가족 줄의 만든 때(at)와 줄 수만 본다.
+ const fs=readFileSync(join(root,'app/forget-seen-model.mjs'),'utf8');
+ assert.match(fs,/list\(family\)\.filter\(n => after\(ms\(n\?\.at\)\)\)/);
+ assert.doesNotMatch(fs,/\.body\b|metaLine|noteLine|said_when|firmness/,'셈은 가족 줄 내용을 보지 않는다');
  assert.doesNotMatch(hs,/n\.body|\.body\b|metaLine|noteLine/,'홈 한 줄은 가족 줄 내용을 그리지 않는다');
  const list=readFileSync(join(root,'app/forget-list.js'),'utf8');
  assert.doesNotMatch(list,/ai-assist|basket-ai|weekly|ledger-|journal-data|journal-hwpx|\/export|ai_export/i,'잊지 말기 한 목록은 가족 줄을 AI·원장·주간보고·내보내기 길에 넘기지 않는다');

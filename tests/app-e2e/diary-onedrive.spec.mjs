@@ -322,6 +322,39 @@ for (const width of [390, 1280]) {
     await expect.poll(() => f.edge.filter(b => b.action === 'photos').length).toBeGreaterThan(before);
     expect(f.errors).toEqual([]);
   });
+  // STAB-메뉴닫힘(흔들림 묶음 B, 이슈 4821 — 뒤로가기 뒤 다시 연 창에서 '봄 하위 폴더' 30초 초과): 폴더 목록 답이 늦은 채 창을 뒤로가기로 닫고
+  // 바로 다시 열면, 전에는 앞 창의 읽기가 끝날 때까지 '바쁨'이 남아 [하위 폴더 켜고 끄기]가 아무 일도 하지 않았다. 앞 창의 답을 붙잡아
+  // 같은 차례를 만든다(시간이 아니라 순서로): 다시 연 창은 곧바로 뜨고, 앞 창의 늦은 답이 와도 새 창은 그대로다.
+  test(`설정 창: 폴더 목록 답이 오기 전에 뒤로가기로 닫고 다시 열어도 창이 뜬다(앞 창의 늦은 답은 새 창에 닿지 않음) ${width}`, async ({ page }) => {
+    const f = await fixture(page, { width });
+    f.tree = TREE();
+    let release; const gate = new Promise(r => { release = r; }); let trees = 0;
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', async r => {
+      if (r.request().postDataJSON()?.action === 'folders-tree' && trees++ === 0) await gate;
+      await r.fallback();
+    });
+    await openDiary(page, width);
+    const panel = page.locator('#diaryRoot [data-diary-od]'), sheet = panel.locator('[data-od-modal] [role="dialog"]');
+    await odPick(page, '하위 폴더 켜고 끄기');
+    await expect(sheet).toBeVisible(); // 창은 뜨고 폴더 목록은 아직(답을 붙잡음)
+    await expect(sheet.locator('.diary-od-row')).toHaveCount(0);
+    await page.goBack();
+    await expect(sheet).toHaveCount(0);
+    await odPick(page, '하위 폴더 켜고 끄기');
+    await expect(sheet.locator('.diary-od-row')).toHaveCount(2);
+    await sheet.getByRole('button', { name: '봄 하위 폴더' }).click();
+    await expect(sheet.locator('.diary-od-row')).toHaveCount(3);
+    // 앞 창의 답을 놓는다: 새 창(펼친 하위 폴더·단추)은 그대로, 바쁨 표시 없음.
+    const answered = page.waitForResponse(r => r.url().includes('/functions/v1/onedrive-photos') && r.request().postDataJSON()?.action === 'folders-tree');
+    release(); await answered;
+    await expect(sheet.locator('.diary-od-row')).toHaveCount(3);
+    await sheet.getByRole('switch', { name: '봄 여행 사진 보기' }).click();
+    await expect(sheet.getByRole('switch', { name: '봄 여행 사진 보기' })).toHaveAttribute('aria-checked', 'false');
+    await sheet.getByRole('button', { name: '저장' }).click();
+    await expect(sheet).toHaveCount(0);
+    expect(f.toggles).toEqual([{ action: 'folder-toggle', folder_id: 'A1', enabled: false }]);
+    expect(f.errors).toEqual([]);
+  });
 }
 
 test('사진 목록 받는 중: 429면 retry_after초 뒤, 409면 몇 초 뒤 다시 부르고 more:false에서 멈춘다. 화면을 떠나면 반복이 멈춘다', async ({ page }) => {

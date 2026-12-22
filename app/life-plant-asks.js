@@ -11,8 +11,7 @@ import {fitSelectBar} from './select-bar.js';
 import {LONG_PRESS_MS, LONG_PRESS_MOVE, CLICK_SWALLOW_MS} from './photo-longpress.js';
 import {odPhotoElement} from './diary-onedrive.js';
 import {photoElement, ownerScope} from './diary-data.js';
-import {firstPhoto} from './note-wardrobe-model.mjs';
-import {dayHead} from './note-timeline-model.mjs';
+import {dayHead, plantCover} from './note-timeline-model.mjs';
 import {noteLineTitle} from './note-tree.mjs';
 import {doneText} from './photo-plant-model.mjs';
 import {askTitle, chunks, putBack, PUT_MAX} from './life-plant-asks-model.mjs';
@@ -120,7 +119,7 @@ export function createPlantAsks({rt = window.KPTURuntime, noteOf}) {
     function paintBig() {
       one.hidden = !big; if (!big) { one.replaceChildren(); delete one.dataset.key; return; }
       if (one.dataset.key === big) return;
-      const item = itemOf(big), at = a.items.indexOf(item), note = noteOf(a.id), cover = note && firstPhoto(note), held = one.contains(document.activeElement) ? Object.keys(document.activeElement.dataset)[0] : '';
+      const item = itemOf(big), at = a.items.indexOf(item), note = noteOf(a.id), cover = note && plantCover(note), held = one.contains(document.activeElement) ? Object.keys(document.activeElement.dataset)[0] : '';
       one.dataset.key = big;
       const step = (d, name, sign) => `<button type="button" class="icon-btn" data-pa-step="${d}" aria-label="${name}"${a.items[at + d] ? '' : ' disabled'}>${sign}</button>`;
       const fig = (name, mark) => `<figure><button type="button" class="row-act lp-ask-pic" data-pa-zoom aria-pressed="false" aria-label="${esc(name)} 더 크게"><span class="lp-ask-shot"></span></button><figcaption>${esc(name)}</figcaption></figure>`.replace('<figure>', `<figure ${mark}>`);

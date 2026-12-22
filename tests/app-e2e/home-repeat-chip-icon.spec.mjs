@@ -91,13 +91,27 @@ test('412: 칩 5개는 한 줄(높이·글자 유지), 줄 안에 다 안 들어
   expect(f.errors).toEqual([]);
 });
 
-test('412: 칩 줄 좌우 밀기 유지 — 좁은 폭에서 넘치면 가로로 밀림(칩 위에서도)', async ({ page }) => {
+// 요청 4890번(2026-12-21 사용자 결정 "습관은 오히려 맨위 한줄로 독립", '넘치면 가로 스크롤 아니라 줄임표나 아이콘만'): 폰 320처럼 좁아 칩 5개가 다 안 들어가면
+// 가로로 밀지 않고 이름을 감추고 그림만 보인다(읽어 주는 이름은 그대로). 칩이 아주 많아 그림만으로도 안 들어갈 때만 이름을 되돌리고 마지막 수단으로 옛 좌우 밀기가 남는다.
+test('320: 칩 5개가 다 안 들어가면 밀지 않고 그림만(이름은 읽어 주는 이름에 그대로) — 넘침 0', async ({ page }) => {
   const f = await boot(page, 320, 700);
-  const m = await page.evaluate(() => { const b = document.querySelector('[data-repeat-chips]'); return { ox: getComputedStyle(b).overflowX, scroll: b.scrollWidth > b.clientWidth }; });
-  expect(m.ox).toBe('auto');
-  expect(m.scroll, '320폭에서는 다 안 들어가 밀림').toBe(true);
-  const before = await page.evaluate(() => document.querySelector('[data-repeat-chips]').scrollLeft);
-  await page.evaluate(() => { document.querySelector('[data-repeat-chips]').scrollLeft = 80; });
-  expect(await page.evaluate(() => document.querySelector('[data-repeat-chips]').scrollLeft)).toBeGreaterThan(before);
+  const m = await page.evaluate(() => { const b = document.querySelector('[data-repeat-chips]'), h = document.querySelector('[data-journal-repeat]'); return { icons: h.hasAttribute('data-icons'), over: b.scrollWidth - b.clientWidth, names: [...b.children].map(c => c.getAttribute('aria-label')), nameBoxes: [...b.querySelectorAll('.hrp-name')].map(n => { const r = n.getBoundingClientRect(); return r.width <= 1 && r.height <= 1; }) }; });
+  expect(m.icons).toBe(true);
+  expect(m.over, '가로로 밀 일이 없다').toBeLessThanOrEqual(0);
+  expect(m.names).toEqual(['달리기', '근력 운동', '음주 안 마심', '식사', '걷기']);
+  expect(m.nameBoxes.every(Boolean), '이름 글자는 눈에 안 보인다').toBe(true);
   expect(f.errors).toEqual([]);
+});
+test('320: 칩이 아주 많아 그림만으로도 안 들어가면 이름을 되돌리고 마지막 수단으로 좌우 밀기가 남는다', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const many = Array.from({ length: 12 }, (_, i) => T(`x${i}`, `가상 습관 ${i}`, { sort: i }));
+  const srv = repeatServer(page, { tracks: many });
+  await openHome(page, { repeatLine: true, beforeLoad: srv.install });
+  await expect(line(page).locator('[data-repeat-chip]')).toHaveCount(12);
+  const m = await page.evaluate(() => { const b = document.querySelector('[data-repeat-chips]'); return { ox: getComputedStyle(b).overflowX, scroll: b.scrollWidth > b.clientWidth, icons: document.querySelector('[data-journal-repeat]').hasAttribute('data-icons') }; });
+  expect(m.icons, '그림만으로도 못 고치면 이름은 그대로').toBe(false);
+  expect(m.ox).toBe('auto');
+  expect(m.scroll).toBe(true);
+  await page.evaluate(() => { document.querySelector('[data-repeat-chips]').scrollLeft = 80; });
+  expect(await page.evaluate(() => document.querySelector('[data-repeat-chips]').scrollLeft)).toBeGreaterThan(0);
 });

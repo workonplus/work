@@ -12,7 +12,7 @@ import {
   WEEKLY_LINE_CHARS as LINE_CHARS, WEEKLY_MAX_LINES as MAX_LINES,
 } from "../_shared/weekly-lines.mjs";
 // '내 양식' → 엔진 profile 은 앱 app/weekly-hwpx/form-profile.mjs 와 바이트까지 같은 사본(앱이 issued 를 적을 때와 같은 규칙).
-import { profileOf } from "../_shared/weekly-form-profile.mjs";
+import { boxProfile, profileOf } from "../_shared/weekly-form-profile.mjs";
 
 // 개인 확정본 분류(S53-16 WEEKLY-분류이름바뀜): 이름 글자가 아니라 역할로 찾는다 — 앱 app/document-categories.js weeklyCategoryOf('personal')와 같은 차례.
 //   ① 내 프로필 화면 기억 view_prefs.category_roles.weekly_personal(표식) ② 알려진 이름(지금 이름 → 소분류 합치기 이름 → 옛 큰 분류 이름).
@@ -65,7 +65,8 @@ export const weeklyLines = (text: string, profile: WeeklyProfile): WeeklyLine[] 
 // 자리가 모자라거나 모양이 틀리면 null(그 작업공간은 개인본을 이번에 건너뜀).
 export function weeklyProfileOf(form: unknown): WeeklyProfile | null {
   try {
-    return (profileOf(form, { allowNoBoxes: true }) as WeeklyProfile | null) ?? null;
+    // 요청 4949: 앱과 같은 회의 결과 상자 칸 이름(새 네 칸 + 옛 이름)을 칸 이름으로 알아보게(boxProfile — 앱 weekly-engine-form.js와 같은 함수).
+    return (boxProfile(profileOf(form, { allowNoBoxes: true })) as WeeklyProfile | null) ?? null;
   } catch {
     return null;
   }

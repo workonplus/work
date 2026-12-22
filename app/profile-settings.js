@@ -173,7 +173,13 @@ const loadMcpRead=()=>loadPart('mcp','#psMcpReadPanel',host=>import('./mcp-read-
 // TGSEND PR4(요청 4380): '텔레그램 보내기' 장은 tg-send-settings.js. 서버 화면 확인이 참인 작업공간에서만 첫 화면 줄이 있다.
 const loadTgSend=()=>loadPart('tgsend','#psTgSendPanel',host=>import('./tg-send-settings.js').then(m=>m.mountTgSendSettings(host,{rt,onSummary:summaryTo('tgsend')})));
 // 요청 3838 LB5: '주간 보고 폴더' 장(weekly-folder-settings.js — LB4와 같은 서버 칸 weekly_folder). 못 불러오면 줄 없이 첫 화면을 그린다.
-const loadWeekly=()=>loadPart('weekly','#psWeeklyFolderPanel',host=>import('./weekly-folder-settings.js').then(m=>m.mountWeeklyFolderSettings(host,{rt,onSummary:summaryTo('weekly')})));
+// OPS-생활주간운영자만(요청 4882번): 주간 보고는 운영자 기능 키 weekly_report가 있는 작업공간만 — 키가 없다는 답이면 이 장을 붙이지 않고 줄도 없다
+// (목록에서 빼기, 서버 칸은 그대로). 답을 못 읽었으면(null) 지금처럼 붙인다(메뉴와 같은 규칙).
+const weeklyAllowed=()=>Promise.all([import('./my-features.js'),import('./menu-model.mjs')]).then(([f,m])=>f.myFeaturesOrNull(rt).then(got=>!Array.isArray(got)||got.includes(m.WEEKLY_FEATURE))).catch(()=>true);
+const loadWeekly=async()=>{
+  if(!(await weeklyAllowed())){setSummary('weekly',{show:false});return}
+  return loadPart('weekly','#psWeeklyFolderPanel',host=>import('./weekly-folder-settings.js').then(m=>m.mountWeeklyFolderSettings(host,{rt,onSummary:summaryTo('weekly')})));
+};
 // S67-52 HOME-칸끄기: '홈 칸' 장(끌 수 있는 칸마다 스위치 — 서버 화면 기억 view_prefs.home_off에 바로 저장)은 home-off.js.
 const loadHomeOff=()=>loadPart('home','#psHomeOffPanel',host=>import('./home-off.js').then(m=>m.mountHomeOffSettings(host,{onSummary:summaryTo('home')})));
 // EDGRIP2(요청 4326): '글쓰기 손잡이' 장(폰 노트 편집기 줄 손잡이 왼쪽·오른쪽 켜고 끄기 — 서버 화면 기억 view_prefs.ed_grips_off에 바로 저장)은 ed-grips.js.

@@ -5,6 +5,7 @@
 import {reportRuntime} from './report-links.js';
 import {libraryPhotoUrl,clearLibraryPhotoCache} from './library-photo.js';
 import {slotBox,slotImg,slotFailed} from './img-slot.js';
+import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 폭 규칙 한 곳
 import {reportIdChunks,groupReportPhotos,stripPlan,moreLabel} from './report-photos-model.mjs';
 
 const enc=encodeURIComponent;
@@ -46,6 +47,6 @@ export function mountReportPhotos(root,{rt=reportRuntime(),isCurrent=()=>true}={
     },()=>{cell.dataset.state='empty';slotFailed(cell,again,'photo',{passive})});
   };
   if(typeof IntersectionObserver!=='function'){cells.forEach(fill);return}
-  const watch=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){watch.unobserve(e.target);fill(e.target)}},{rootMargin:'120px'});
+  const watch=new IntersectionObserver(entries=>{for(const e of entries)if(e.isIntersecting){watch.unobserve(e.target);fill(e.target)}},nearOptions('120px'));
   cells.forEach(cell=>watch.observe(cell));
 }

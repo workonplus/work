@@ -213,5 +213,5 @@ for (const features of [[], ['arsenal', 'calls', 'files', 'outside', 'telegram']
   await page.waitForTimeout(800);
   const seen = await page.evaluate(() => [...new Set(window.__menuSeen)]);
   expect(seen).toHaveLength(1);
-  expect(seen[0]).toBe(features.length ? '6:6:note:' : '6:5:note:'); // NAV-파일안브리핑: 브리핑 룸 칸 없음 · NAV-잊지말기홈맨아래: 잊지 말기 칸 없음(메뉴 칸 6 — MENU125) · MENU-폰막대: [메뉴] 창 메뉴 줄 없음
+  expect(seen[0]).toBe(features.length ? '5:6:note:' : '5:5:note:'); // OPS-생활주간운영자만(요청 4882번): 두 경우 모두 생활 키가 없어 [생활] 칸이 처음부터 없다(메뉴 칸 5) // NAV-파일안브리핑: 브리핑 룸 칸 없음 · NAV-잊지말기홈맨아래: 잊지 말기 칸 없음(메뉴 칸 6 — MENU125) · MENU-폰막대: [메뉴] 창 메뉴 줄 없음
 });

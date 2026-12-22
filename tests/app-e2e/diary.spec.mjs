@@ -919,6 +919,33 @@ test('1280 하루 기록 날짜 칸 우클릭: 그날을 고르고 그날 하루
  expect(await page.evaluate(()=>window.__kept.at(-1))).toBe(true);
  expect(f).toBeTruthy();
 });
+// STAB-메뉴닫힘(흔들림 묶음 B, 이슈 4866 — 보인 메뉴가 곧 사라짐): 그달 별표·원드라이브 사진 답이 우클릭 메뉴가 열린 뒤 오면 그날 상세를
+// 다시 그리는데, 전에는 머리줄을 통째로 새로 그려 열린 메뉴가 사라졌다. 별표 답을 메뉴가 열린 뒤로 붙잡아 같은 차례를 만든다(시간이 아니라 순서로).
+test('1280 하루 기록 날짜 칸 우클릭 메뉴: 늦게 온 별표 답으로 그날 상세를 다시 그려도 메뉴는 같은 자리·같은 항목으로 남는다',async({page})=>{
+ const f=await fixture(page,{width:1280});
+ let release;const gate=new Promise(r=>{release=r});
+ await page.route(u=>u.pathname==='/rest/v1/app_diary_stars',async r=>{await gate;await r.fallback();});
+ await openDiary(page,1280);
+ const menu=page.locator('#diaryDetailMenu'),detail=page.locator('#diaryRoot [data-diary-detail]');
+ await expect(cell(page,'2026-10-03')).toHaveAttribute('aria-label',/, (사진|글)/);
+ const b=await cell(page,'2026-10-03').boundingBox(),x=Math.round(b.x+b.width/2),y=Math.round(b.y+b.height/2);
+ await page.mouse.click(x,y,{button:'right'});
+ await expect(detail.locator('[data-diary-text-view]')).toHaveText('가을 산책 DIARY_TEXT_SECRET');
+ await expect(menu).toBeVisible();
+ const at=await menu.boundingBox(),items=await menu.locator('button').allTextContents();
+ // 상세 글 칸에 표시를 달고 답을 놓는다 → 표시가 사라짐 = 그날 상세를 다시 그렸음.
+ await detail.locator('[data-diary-text-view]').evaluate(el=>{el.dataset.before='1';});
+ release();
+ await expect(detail.locator('[data-diary-text-view][data-before]')).toHaveCount(0);
+ await expect(menu).toBeVisible();
+ expect(await menu.boundingBox()).toEqual(at);
+ expect(await menu.locator('button').allTextContents()).toEqual(items);
+ await expect(page.locator('#diaryDetailMenu')).toHaveCount(1);
+ // 메뉴는 그대로 쓰인다: Esc로 닫히고, 다시 그린 ⋯가 펼침 표시를 돌려받는다.
+ await page.keyboard.press('Escape');await expect(menu).toBeHidden();
+ await expect(detail.locator('[data-diary-head-more]')).toHaveAttribute('aria-expanded','false');
+ expect(f.errors).toEqual([]);
+});
 
 // STAB111(#4417): 낮은 창(1280×520)에서는 날짜 칸 우클릭으로 고른 날의 상세가 화면 아래 멀리 있다. 상세를 들이는 스크롤이 길어도
 // 방금 연 메뉴가 그 스크롤 때문에 닫히지 않는다(전: 부드러운 스크롤이 공용 '바깥 스크롤 = 닫기' 유예 0.3초를 넘겨 메뉴가 닫힘 — 이 창에서 매번).

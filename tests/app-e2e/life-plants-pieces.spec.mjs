@@ -112,6 +112,20 @@ test('옛 기록: 코멘트는 사진 카드 아래 설명, 고치지 않으면 
   await expect(detail(page).locator('[data-lp-day="2025-12-30"] .lp-dot')).toHaveClass(/is-text/); await expect(detail(page).locator('.lp-year')).toHaveText('2025'); expect(t.writes).toEqual([]);
 });
 
+test('기록 메모 안 링크 우클릭은 브라우저 링크 메뉴, 링크 밖 우클릭은 줄 메뉴(RC1-07)', async ({ page }) => {
+  const rows = [row(1, U(203), '2026-09-20', { marks: [], memo: '잎을 봤어요 https://example.org/a' })];
+  await open(page, 1280, 900, { rows });
+  const memo = detail(page).locator('[data-lp-day="2026-09-20"] .lp-memo'), link = memo.locator('a[href]');
+  await expect(link).toHaveCount(1);
+  // 앱이 막지 않은(기본 동작이 살아 있는) 우클릭 = 브라우저 메뉴.
+  await page.evaluate(() => window.addEventListener('contextmenu', e => { window.__native = !e.defaultPrevented; }));
+  const edit = page.getByText('수정', { exact: true }).filter({ visible: true });
+  await link.click({ button: 'right' });
+  expect(await page.evaluate(() => window.__native)).toBe(true); await expect(edit).toHaveCount(0);
+  await memo.click({ button: 'right', position: { x: 4, y: 6 } });
+  expect(await page.evaluate(() => window.__native)).toBe(false); await expect(edit.first()).toBeVisible();
+});
+
 test('올리다 실패: 된 것은 남고 [다시 시도]로 못 올린 것만 이어 올림', async ({ page }) => {
   const { s, mine } = await open(page, 412, 860), sheet = await record(page);
   await sheet.locator('[data-lr-memo]').fill('글은 그대로'); s.fail.add('upload'); await sheet.locator('[data-lr-video]').setInputFiles(clip());
@@ -128,10 +142,10 @@ test('저장 실패: 판과 쓰던 내용이 남고 다시 눌러 저장', async
 
 test('뒤로가기로 닫아도 쓰던 내용을 지킴: 다시 열면 이어 쓰고, [새로 쓰기]는 비움, 저장하면 남지 않음', async ({ page }) => {
   await open(page, 412, 860); let sheet = await record(page);
-  await sheet.locator('[data-lr-memo]').fill('쓰던 글'); await photos(sheet, shot('a.jpg', D), 1); await sheet.locator('[data-lr-mark="water"]').click();
+  await sheet.locator('[data-lr-memo]').fill('쓰던 글'); await photos(sheet, shot('a.jpg', D), 1); await sheet.locator('[data-lr-mark="bloom"]').click();
   await page.goBack(); await expect(sheet).toHaveCount(0); await expect(detail(page).locator('[data-lw-title]')).toBeVisible();
   sheet = await record(page); await expect(sheet.locator('[data-lr-kept]')).toBeVisible(); await expect(sheet.locator('[data-lr-memo]')).toHaveValue('쓰던 글'); expect(await kinds(sheet)).toEqual(['text', 'photo']);
-  await expect(sheet.locator('[data-lr-mark="water"]')).toHaveAttribute('aria-pressed', 'true'); await save(sheet);
+  await expect(sheet.locator('[data-lr-mark="bloom"]')).toHaveAttribute('aria-pressed', 'true'); await save(sheet);
   sheet = await record(page); await expect(sheet.locator('[data-lr-kept]')).toBeHidden(); await sheet.locator('[data-lr-memo]').fill('둘째'); await page.goBack(); await expect(sheet).toHaveCount(0);
   sheet = await record(page); await sheet.locator('[data-lr-fresh]').click(); await expect(sheet.locator('[data-lr-memo]')).toHaveValue(''); await page.goBack(); await expect(sheet).toHaveCount(0);
   sheet = await record(page); await expect(sheet.locator('[data-lr-kept]')).toBeHidden();
@@ -144,12 +158,12 @@ test('영상을 받지 못하면 까닭과 Drive에서 열기, 다시 누르면 
   await nv.locator('.nv-play').click(); await expect(nv.locator('video')).toHaveCount(1); await expect(nv.locator('.nv-say')).toHaveText(''); expect(await shown(page)).toEqual(['영상:흔들림']);
 });
 
-test('영상도 찍은 날 기록으로 나뉘고, 물 [빼기]는 영상이 든 기록을 지우지 않음', async ({ page }) => {
-  const { live, mine } = await open(page, 412, 860, { rows: [...logs(), row(8, U(203), TODAY)] }), sheet = await record(page);
+test('영상도 찍은 날 기록으로 나뉘고, 옛 물 표시가 있는 날에는 그 표시가 그대로 남음', async ({ page }) => {
+  const { live } = await open(page, 412, 860, { rows: [...logs(), row(8, U(203), TODAY)] }), sheet = await record(page);
   await videos(sheet, [clip('20260802_101500.webm'), clip('20261006_090000.webm')], 2);
   await expect(sheet.locator('[data-lr-when]')).toHaveText('2일로 나눠 넣어요 · 10. 6. 1개, 8. 2. 1개'); await save(sheet);
   expect(live(U(203)).filter(r => r.pieces).map(r => [r.day, r.marks, r.pieces.length]).sort()).toEqual([['2026-08-02', [], 1], [TODAY, ['water'], 1]]);
-  await detail(page).locator('[data-lp-water-open]').click(); await page.getByRole('button', { name: '빼기' }).click(); await expect.poll(() => mine().map(r => [r.marks, r.pieces?.length])).toEqual([[[], 1]]);
+  await expect(detail(page).locator('[data-lp-water-open]')).toHaveCount(0);
 });
 
 test('서버에 조각 칸이 아직 없으면 옛 방식: 글과 사진은 저장되고 [＋ 영상]은 없음', async ({ page }) => {

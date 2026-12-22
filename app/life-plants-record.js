@@ -6,13 +6,14 @@
 import {PLANT_MARKS, PLANT_DEF, photoDayText} from './life-plants-model.mjs';
 import {attachPlantPhoto, attachPlantVideo, saveDayEntries} from './life-plants-data.js';
 import {addNoteTimeline, editNoteTimeline, timelinePieces} from './note-timeline-data.js';
-import {entryBody, notePhotoFiles, noteVideoFiles, photoDays} from './note-timeline-model.mjs';
+import {entryBody, notePhotoFiles, noteVideoFiles, livePhotoFiles, photoDays, MARKS_MAX} from './note-timeline-model.mjs';
 import {piecesOf, pieceBlocks, movePiece, splitPieces, cleanPieces, isMedia} from './note-timeline-pieces.mjs';
 import {isVideoFile, videoPicture, videoTime, VIDEO_MAX_BYTES, VIDEO_TOO_BIG} from './note-video.js';
 import {photoTaken} from './photo-taken-model.mjs';
 import {markIconHtml} from './note-timeline-icons.mjs';
 import {readNoteDoc} from './basket-data.js';
 import {photoElement} from './diary-data.js';
+import {attachThumbPhotoMenu} from './photo-thumb-menu.js';
 import {openBottomSheet} from './bottom-sheet.js';
 import {mountReorder, dropIndexGrid} from './reorder-drag.js';
 import {notify} from './small-notice.js';
@@ -23,9 +24,9 @@ const NAME = {text: '글', photo: '사진', video: '영상'};
 const drafts = new Map(); // '식물 id:기록 id | new' → 닫힌 판의 쓰던 내용(F)
 export const clearPlantDrafts = () => drafts.clear();
 
-// ctx: {id, row(고칠 기록 | null), trigger, rt, today(), noteOf(id), inLine(id, job), merge(id, 노트 줄), setLog(id, fn), loadLog(id), isCurrent(), host}
+// ctx: {id, row(고칠 기록 | null), trigger, rt, today(), noteOf(id), inLine(id, job), merge(id, 노트 줄), setLog(id, fn), loadLog(id), logs()(살아 있는 기록들), isCurrent(), host}
 export function openPlantRecord(ctx) {
-  const {id, row = null, trigger = null, rt, today, noteOf, inLine, merge, setLog, loadLog, isCurrent, host} = ctx;
+  const {id, row = null, trigger = null, rt, today, noteOf, inLine, merge, setLog, loadLog, logs = () => undefined, isCurrent, host} = ctx;
   const note = noteOf(id); if (!note) return;
   const key = `${id}:${row?.id || 'new'}`, kept = drafts.get(key), draft = kept && (!row || kept.version === row.version) ? kept : null; drafts.delete(key);
   let seq = draft?.seq || 0; const keyed = p => ({...p, k: `p${++seq}`});
@@ -38,14 +39,14 @@ export function openPlantRecord(ctx) {
   const html = `<form class="lw-form" data-lr-form novalidate><div class="bottom-sheet-head lw-form-head"><b>${row ? '기록 수정' : '기록'}</b><button type="button" class="icon-btn" data-lr-close aria-label="닫기">✕</button><button type="submit" class="primary" data-lr-save>저장</button></div>`
     + '<p class="lp-when" data-lr-kept hidden>쓰던 내용을 이어 써요 <button type="button" class="row-act" data-lr-fresh>새로 쓰기</button></p>'
     + `<label class="lw-field"><span class="lw-label">날짜</span><input type="date" data-lr-day max="${today()}" min="2000-01-01" aria-label="날짜"></label>`
-    + `<div class="lw-field"><span class="lw-label">표시</span><span class="lw-value lw-chips" role="group" aria-label="표시">${marks.map(m => `<button type="button" class="ds-chip${m.warn ? ' is-warn' : ''}" data-lr-mark="${esc(m.key)}">${markIconHtml(m.icon, 'lw-act-ico')}${esc(m.label)}</button>`).join('')}</span></div>`
+    + `<div class="lw-field"><span class="lw-label">표시</span><span class="lw-value lw-chips lp-wrap" role="group" aria-label="표시">${marks.map(m => `<button type="button" class="ds-chip${m.warn ? ' is-warn' : ''}" data-lr-mark="${esc(m.key)}">${markIconHtml(m.icon, 'lw-act-ico')}${esc(m.label)}</button>`).join('')}</span></div>`
     + marks.filter(m => m.num).map(m => `<label class="lw-field" data-lr-num-row="${esc(m.key)}"><span class="lw-label">${esc(m.label)}</span><span class="lw-unit"><input type="text" inputmode="decimal" data-lr-num="${esc(m.key)}" aria-label="${esc(m.label)}(${esc(m.unit || '')})" autocomplete="off"><em>${esc(m.unit || '')}</em></span></label>`).join('')
     + '<div class="lp-pieces" role="group" aria-label="글·사진·영상" data-lr-pieces></div>'
     + `<div class="lp-adds" role="group" aria-label="더하기"><button type="button" class="row-act" data-lr-add-text>＋ 글</button><button type="button" class="row-act" data-lr-add>＋ 사진</button>${timelinePieces() ? '<button type="button" class="row-act" data-lr-add-video>＋ 영상</button>' : ''}</div>`
     + '<details class="lw-more-box lp-had" data-lr-had><summary></summary><div class="lp-picks" role="group" aria-label="이 식물 사진 선택" data-lr-picks></div></details>'
     + '<input type="file" accept="image/*" multiple hidden data-lr-file><input type="file" accept="video/*" multiple hidden data-lr-video><p class="lp-when" data-lr-when role="status"></p><p class="lw-form-say" data-lr-say role="alert"></p><button type="button" class="row-act" data-lr-again hidden>다시 시도</button></form>';
   const sheet = openBottomSheet({id: 'lifeRecSheet', className: 'lw-sheet', label: row ? '기록 수정' : '기록', html, trigger, host, onClick: b => click(b), onClose: () => { reorder.destroy(); if (!done && isCurrent() && (busy || look(F) !== start)) drafts.set(key, Object.assign(F, {seq})); }});
-  const p = sheet.panel, q = s => p.querySelector(s), box = q('[data-lr-pieces]'), dayIn = q('[data-lr-day]'), say = q('[data-lr-say]');
+  const p = sheet.panel; attachThumbPhotoMenu(p); const q = s => p.querySelector(s), box = q('[data-lr-pieces]'), dayIn = q('[data-lr-day]'), say = q('[data-lr-say]');
   const now = () => noteOf(id) || note, find = k => F.list.findIndex(x => x.k === k);
 
   // ---------- 그리기 ----------
@@ -66,7 +67,7 @@ export function openPlantRecord(ctx) {
     if (focus) box.querySelector(focus)?.focus({preventScroll: true});
   }
   function paintPicks() {
-    const files = notePhotoFiles(now()), on = new Set(F.list.map(x => x.id)), shown = q('[data-lr-picks]');
+    const files = livePhotoFiles(now(), logs(), F.list.filter(x => x.t === 'photo').map(x => x.id)), on = new Set(F.list.map(x => x.id)), shown = q('[data-lr-picks]');
     q('[data-lr-had]').hidden = !files.length; q('[data-lr-had] summary').textContent = `이 식물 사진 ${files.length}장에서 선택`;
     const have = new Map([...shown.children].map(b => [b.dataset.lrPick, b]));
     shown.replaceChildren(...files.map(file => {
@@ -77,7 +78,9 @@ export function openPlantRecord(ctx) {
   }
   function paintHead() {
     dayIn.value = F.day;
-    for (const b of p.querySelectorAll('[data-lr-mark]')) b.setAttribute('aria-pressed', String(F.on.has(b.dataset.lrMark)));
+    // 표시는 서버 한도(MARKS_MAX)까지만: 옛 물·비료처럼 더는 못 고르는 표시도 그 기록에 남아 있으면 한도에 센다. 한도에 닿으면 안 고른 칩은 흐리게 눌리지 않는다.
+    const old = (row?.marks || []).filter(k => !marks.some(m => m.key === k)).length, full = [...F.on].filter(k => marks.some(m => m.key === k)).length + old >= MARKS_MAX;
+    for (const b of p.querySelectorAll('[data-lr-mark]')) { const on = F.on.has(b.dataset.lrMark); b.setAttribute('aria-pressed', String(on)); b.disabled = full && !on; }
     for (const r of p.querySelectorAll('[data-lr-num-row]')) { r.hidden = !F.on.has(r.dataset.lrNumRow); r.querySelector('input').value = F.nums[r.dataset.lrNumRow] || ''; }
   }
   const paint = focus => { paintPieces(focus); paintPicks(); void followPhotos(); };
@@ -171,7 +174,7 @@ export function openPlantRecord(ctx) {
   q('[data-lr-form]').addEventListener('submit', async e => {
     e.preventDefault(); if (busy) return;
     busy = true; await followPhotos(); busy = false;
-    const pieces = cleanPieces(F.list), input = {day: F.day, marks: marks.map(m => m.key).filter(k => F.on.has(k)), nums: F.nums};
+    const pieces = cleanPieces(F.list), input = {day: F.day, marks: [...marks.map(m => m.key).filter(k => F.on.has(k)), ...(row?.marks || []).filter(k => !marks.some(m => m.key === k))], nums: F.nums}; // 옛 표시(물·비료 등 더는 못 고르는 것)는 고쳐도 그대로 남긴다
     // 찍은 날이 다른 사진·영상은 날짜마다 기록 하나로 나눈다. 표시·숫자·글은 날짜 칸의 날 기록에만, 설명은 그 사진을 따라간다.
     const rest = F.picked ? [] : photoDays(shots(), {today: today()}).groups.filter(g => g.day !== F.day), {stay, days} = splitPieces(pieces, rest);
     const ctx2 = {today: today(), def: PLANT_DEF, photoIds: notePhotoFiles(now()).map(f => f.drive_file_id), videoIds: noteVideoFiles(now()).map(f => f.drive_file_id)};

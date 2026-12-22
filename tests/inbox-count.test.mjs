@@ -19,7 +19,7 @@ test('update count: unclassified only (classified and 보류 are not counted)', 
 
 // FORGETWORK(2026-12-14 사용자 결정, 요청 4411): 업무 쪽 잊지 말기 제안(챙길 것 후보·소식)은 세지 않는다 — 후보 표를 읽지도 않는다.
 test('readForgetCount: 미분류 업데이트 + 가족 제안만 센다(후보 표는 읽지 않음), 읽기 실패는 null', async () => {
-  assert.equal(count.forgetOpenCount({updates: count.unsortedUpdates([note(1)], [])}), 1);
+  assert.equal(count.forgetOpenCount({updates: count.unsortedUpdateStamps([note(1)], [])}), 1);
   const calls = [];
   const rtWith = api => ({context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w'}})}, session: {ensure: async () => true, read: () => ({access_token: 't'}), epoch: () => 1}, api: async (path, opts) => { calls.push(path); return api(path, opts); }});
   const ok = rtWith(async path => path.includes('app_todo_candidates') ? [cand(1), cand(2)] : []);

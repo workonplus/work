@@ -57,6 +57,22 @@ export function profileOf(form, {allowNoBoxes = false} = {}) {
     formLabels: Object.freeze([...new Set(Object.values(heads).flat())])});
 }
 
+// 요청 4949(사용자 결정 2026-12-22): 회의 결과 상자 칸 = 제목 · 일시/장소 · 참석자 · 회의 내용(앱 화면·한글 파일이 늘 이 이름을 쓴다).
+// 상자 칸 이름의 유일한 정의 — 앱(weekly-detail-tables.mjs FIELDS)과 Edge ai-assist(원장 개인본 줄 나누기)가 이 파일 사본으로 같이 쓴다.
+// also = 같은 칸의 다른 이름(옛 양식·팀 자료집), OLD_NEXT_LABELS = 없앤 '차기일정' 칸의 옛 이름. 읽을 때 모두 상자 칸 이름으로 알아본다.
+// 저장된 '내 양식'의 칸 이름은 그대로 두고, 엔진·줄 나누기에 넘기는 profile 에만 더한다(boxProfile).
+export const MEETING_BOX = Object.freeze([
+  Object.freeze({key: 'title', label: '제목', also: Object.freeze(['회의제목'])}),
+  Object.freeze({key: 'when', label: '일시/장소', also: Object.freeze([])}),
+  Object.freeze({key: 'who', label: '참석자', also: Object.freeze(['참석'])}),
+  Object.freeze({key: 'body', label: '회의 내용', also: Object.freeze(['내용', '논의결과'])}),
+]);
+export const OLD_NEXT_LABELS = Object.freeze(['차기일정', '*차기회의', '차기회의']);
+export const BOX_WORDS = Object.freeze([...new Set([...MEETING_BOX.flatMap(f => [f.label, ...f.also]), ...OLD_NEXT_LABELS])]);
+// profile 에 상자 칸 이름(BOX_WORDS)을 더한다. 이미 다 있으면 그대로, profile 이 없으면 그대로(null).
+export const boxProfile = profile => (profile && Array.isArray(profile.boxLabels) && !BOX_WORDS.every(w => profile.boxLabels.includes(w))
+  ? Object.freeze({...profile, boxLabels: Object.freeze([...new Set([...profile.boxLabels, ...BOX_WORDS])])}) : profile);
+
 // 엔진 함수가 profile 을 꼭 받는다(⑤-3a — 기본값 없음). 빠지면 몰래 다른 양식으로 돌지 않고 멈춘다.
 export function needProfile(profile) {
   if (!profile?.titles || !profile?.heads || !Array.isArray(profile?.boxLabels) || !Array.isArray(profile?.formLabels)) throw new Error('엔진 양식(profile)이 없음');

@@ -190,6 +190,11 @@ import {
   type ReviewOrg, type ReviewRecord, type ReviewReportRequest, type ReviewStage, type WeekFacts,
   REVIEW_FACTS_INSTRUCTIONS, REVIEW_FACTS_SCHEMA, REVIEW_REPORT_BODY_BYTES, REVIEW_REPORT_LIMITS, REVIEW_WRITE_INSTRUCTIONS, REVIEW_WRITE_SCHEMA,
 } from "./review-report.ts";
+import {
+  lineFacts, parseRewrite, parseWebzineReport, photoList, REVIEW_REWRITE_INSTRUCTIONS, REVIEW_REWRITE_SCHEMA, REVIEW_THEMES_INSTRUCTIONS,
+  REVIEW_THEMES_SCHEMA, rewriteMaterial, THEME_LIMITS, themesMaterial,
+} from "./review-themes.ts";
+import type { ReviewPhoto } from "./review-webzine-request.ts";
 
 export type Env = (name: string) => string | undefined;
 export type Log = (code: string, detail?: Record<string, unknown>) => void;
@@ -3517,7 +3522,7 @@ async function runOrgNow(ctx: Ctx, input: OrgNowInput, deps: RadarDeps): Promise
   return json({ ...base, text: parsed.text, parts: parsed.parts, evidence: parsed.evidence, key, at, partial });
 }
 
-// ---- 쓰임: 돌아보기 보고서(review_report, 요청 #4182, review-report.ts) -------------------------------------------
+// ---- 쓰임: 돌아보기 보고서(review_report, 요청 #4182, review-report.ts, 웹진 v:2 = review-themes.ts 요청 4878) -------
 // 하루 기록 전문·조직 기록·사업 보고·프로젝트 기록을 호출한 사람의 로그인으로 읽어(owner RLS + 작업공간 확인) 진행 그림(규칙)과 글(AI)을 돌려준다.
 // AI를 못 쓰거나 답이 나쁘면 report는 null이고 reason·message에 까닭을 적는다 — 진행 그림·물음(규칙)은 그대로 보낸다. 서버는 사용량 숫자만 저장한다.
 // 하루 횟수: 화면이 만들기 전에 돌아보기 노트(metadata.review.runs = {day, n})에 적어 둔 오늘 횟수 합계로 센다(새 표 없음). 그 위에 모든 쓰임 하루 합계·월 한도가 있다.
@@ -3528,7 +3533,7 @@ async function reviewRunsToday(ctx: Ctx, today: string): Promise<number> {
     return sum + (runs?.day === today ? tokenCount(runs.n) : 0);
   }, 0);
 }
-async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ records: ReviewRecord[]; orgs: ReviewOrg[]; stages: ReviewStage[]; partial: boolean }> {
+async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ records: ReviewRecord[]; orgs: ReviewOrg[]; stages: ReviewStage[]; partial: boolean; diaryNotes: Map<string, string> }> {
   // 조직·사업 기록은 진행 그림이 앞뒤를 알 만큼 더 넓게 읽는다. 글 재료·달력·물음에는 inPeriod로 기간 안만 쓴다.
   const { to, from } = input.period, start = laneReadFrom(from), end = addDays(to, AHEAD_DAYS + 1), ws = encodeURIComponent(ctx.workspaceId);
   const iso = (day: string) => encodeURIComponent(seoulMidnight(day));
@@ -3539,7 +3544,7 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
   const [orgRows, spaceRows, diary] = await Promise.all([
     readList(ctx, `app_suborganizations?workspace_id=eq.${ws}&select=id,workspace_id,name,aliases&order=id.asc&limit=500`),
     readList(ctx, `app_spaces?workspace_id=eq.${ws}&select=id,workspace_id,name&order=id.asc&limit=500`),
-    input.diary ? readList(ctx, `app_notes?workspace_id=eq.${ws}&kind=eq.diary&journal_day=gte.${from}&journal_day=lte.${to}&select=workspace_id,kind,journal_day,raw_text&order=journal_day.asc&limit=40`) : Promise.resolve([]),
+    input.diary ? readList(ctx, `app_notes?workspace_id=eq.${ws}&kind=eq.diary&journal_day=gte.${from}&journal_day=lte.${to}&select=id,workspace_id,kind,journal_day,raw_text&order=journal_day.asc&limit=40`) : Promise.resolve([]),
   ]);
   const nameMap = (rows: Record<string, unknown>[]) => new Map(rows.filter((o) => mine(o) && isUuid(o.id) && typeof o.name === "string" && o.name.trim()).map((o) => [String(o.id).toLowerCase(), String(o.name).trim()]));
   // 화면 이름은 다른 이름(aliases) 중 가장 짧은 것(app/feed-model.mjs orgShort와 같은 규칙). 없으면 정식 이름.
@@ -3578,33 +3583,49 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
     const name = projects.get(String(u.project_id).toLowerCase());
     if (name && typeof u.summary === "string" && u.summary.trim() && typeof u.effective_on === "string" && DAY_RE.test(u.effective_on)) records.push({ kind: "project", day: u.effective_on, name, lane: name, text: u.summary });
   }
-  const orgNames = [...orgs.values()].filter((n) => chars(n) >= 2).sort((a, b) => b.length - a.length);
+  // 회의 제목은 짧은 이름·다른 이름으로 적힐 때가 많다: 조직의 모든 이름으로 찾고, 긴 이름부터(요청 4878: 짧은 이름으로 적힌 회의가 그림에서 빠지던 것).
+  const orgNames = named.flatMap((o) => o.names.map((n) => ({ n, name: o.name }))).filter((x) => chars(x.n) >= 2).sort((a, b) => b.n.length - a.n.length);
   for (const m of meetings.flat()) {
     const at = timeOf(m.meeting_at);
     if (!mine(m) || !Number.isFinite(at)) continue;
     const round = Number(m.round_no), head = [m.series_name, m.title].find((v) => typeof v === "string" && v.trim());
     const title = `${String(head ?? "").trim()}${m.round_no != null && Number.isFinite(round) ? ` ${round}차` : ""}`.trim();
     const body = [m.decisions, m.transcript_text].filter((v) => typeof v === "string" && v.trim()).join("\n");
-    const lane = orgNames.find((n) => title.includes(n)) ?? projects.get(String(m.project_id ?? "").toLowerCase());
+    const lane = orgNames.find((x) => title.includes(x.n))?.name ?? projects.get(String(m.project_id ?? "").toLowerCase());
     if (title || body) records.push({ kind: "meeting", day: kstDay(at), name: title, text: [...body].slice(0, 4000).join(""), ...(lane ? { lane } : {}) });
   }
   records.sort((a, b) => a.day.localeCompare(b.day));
-  return { records, orgs: named, stages, partial: flags.partial };
+  const diaryNotes = new Map(diary.filter((r) => mine(r) && r.kind === "diary").map((r) => [String(r.id).toLowerCase(), String(r.journal_day)]));
+  return { records, orgs: named, stages, partial: flags.partial, diaryNotes };
+}
+// 웹진 요청의 사진은 내 것만 쓴다: 첨부는 그 날짜의 내 하루 기록 노트, 원드라이브는 그 날짜의 내 별표. 아니면 AI에 알리지 않고 답에도 싣지 않는다.
+async function ownReviewPhotos(ctx: Ctx, input: ReviewReportInput, diaryNotes: ReadonlyMap<string, string>): Promise<{ photos: ReviewPhoto[]; partial: boolean }> {
+  const asked = input.webzine?.photos ?? [], flags = { partial: false }, { from, to } = input.period;
+  const stars = asked.some((p) => p.ref.startsWith("od:"))
+    ? await softList(ctx, `app_diary_stars?workspace_id=eq.${encodeURIComponent(ctx.workspaceId)}&source=eq.onedrive&taken_day=gte.${from}&taken_day=lte.${to}&select=workspace_id,item_key,taken_day&order=taken_day.asc&limit=1000`, flags)
+    : [];
+  const starred = new Set(stars.filter((r) => String(r.workspace_id).toLowerCase() === ctx.workspaceId).map((r) => `od:${r.item_key}|${r.taken_day}`));
+  const photos = asked.filter((p) => (p.ref.startsWith("att:") ? diaryNotes.get(p.ref.slice(4, 40).toLowerCase()) === p.day : starred.has(`${p.ref}|${p.day}`)));
+  return { photos: photoList(photos), partial: flags.partial };
 }
 async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDeps): Promise<Response> {
   const started = deps.now(), today = kstDay(started), { period } = input, month = period.unit === "month";
   if (period.from > today) throw new Fail(400, "invalid_request");
-  const { records: wide, orgs, stages, partial } = await loadReviewRecords(ctx, input);
-  const lanes = reviewLanes(period, wide, input.events, today, orgs, stages);
+  const { records: wide, orgs, stages, partial: unread, diaryNotes } = await loadReviewRecords(ctx, input);
+  const webzine = input.webzine, rewrite = webzine?.rewrite ?? null;
+  const own = webzine ? await ownReviewPhotos(ctx, input, diaryNotes) : { photos: [], partial: false }, partial = unread || own.partial;
+  const lanes = reviewLanes(period, wide, input.events, today, orgs, stages, input.hide);
   const { records, events } = inPeriod(period, wide, input.events);
   const material = reviewMaterial(period, records, events, today), check = { period, today, lanes, material };
   const fill = calendarFill(period, records, events, lanes, today, orgs), missing = recordAsks(period, records, events, today);
   const { asks, told: _told, ...drawn } = lanes;
-  const reply = (extra: Record<string, unknown>) => json({ ok: true, kind: "review_report", unit: period.unit, from: period.from, to: period.to, today, lanes: drawn, partial: partial || material.partial, ...extra });
+  const reply = (extra: Record<string, unknown>) => json({ ok: true, kind: "review_report", unit: period.unit, from: period.from, to: period.to, today, lanes: drawn, partial: partial || material.partial, ...(webzine ? { v: 2 } : {}), ...extra });
+  const ruleAsks = () => [...asks.slice(0, 1), ...missing, ...asks.slice(1)].slice(0, month ? REVIEW_REPORT_LIMITS.asksMonth : REVIEW_REPORT_LIMITS.asksWeek);
   // 글을 못 써도 진행 그림·달력 칸·물음(규칙)은 그대로 보낸다.
   const without = (code: string, shown?: string) => {
     deps.log("review_report_no_text", { reason: code });
-    return reply({ report: null, fill: [...fill.values()], asks: [...asks.slice(0, 1), ...missing, ...asks.slice(1)].slice(0, month ? REVIEW_REPORT_LIMITS.asksMonth : REVIEW_REPORT_LIMITS.asksWeek), reason: code, message: shown ?? MESSAGES[code] ?? MESSAGES.internal_error });
+    const why = { reason: code, message: shown ?? MESSAGES[code] ?? MESSAGES.internal_error };
+    return rewrite ? reply({ rewrite: null, ...why }) : reply({ report: null, fill: [...fill.values()], asks: ruleAsks(), ...why });
   };
   if (!material.weeks.length) return without("review_empty");
   const config = aiConfig(deps.env);
@@ -3633,6 +3654,17 @@ async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDe
     return result;
   };
   const closing = async () => { if (used.input || used.output) { try { await writeUsageAfterAi(ctx, budget, used, config.model, deps.now()); } catch { deps.log("usage_record_failed"); } } };
+  // 덩어리 하나 다시 쓰기: 그 기간 기록 줄을 근거로 AI 한 번.
+  if (rewrite) {
+    const facts = lineFacts(check);
+    const result = await ask("review_rewrite", REVIEW_REWRITE_INSTRUCTIONS, REVIEW_REWRITE_SCHEMA, rewriteMaterial(facts, check, own.photos, rewrite), THEME_LIMITS.rewriteTokens, REVIEW_REPORT_LIMITS.writeTimeoutMs);
+    await closing();
+    if (!result.ok) return without(result.code);
+    const next = parseRewrite(outputText(result.raw) ?? "", check, facts, own.photos, rewrite);
+    if (!next) return without("review_rewrite_empty", "기록으로 확인되는 글을 만들지 못했어요. 요청을 바꿔 다시 눌러 주세요.");
+    deps.log("review_report_rewritten", { rows: facts.length, photos: own.photos.length });
+    return reply({ rewrite: next });
+  }
   const diary = new Map(records.filter((r) => r.kind === "diary").map((r) => [r.day, r.text]));
   // ① 주마다 그 주 재료만 보낸다(다른 주 일이 섞이지 않게). 한 주라도 못 읽으면 반쪽 보고서를 만들지 않고 까닭을 알린다(전에 쓴 글은 화면이 지킨다).
   let failed = "ai_invalid_response";
@@ -3645,6 +3677,16 @@ async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDe
   if (read.length < weeks.length) { await closing(); return without(failed); }
   // ② 검사를 지난 사실만으로 글을 쓴다.
   const facts = numberFacts(read, check);
+  if (webzine) {
+    const result = await ask("review_themes", REVIEW_THEMES_INSTRUCTIONS, REVIEW_THEMES_SCHEMA, themesMaterial(facts, check, own.photos, webzine.keep), THEME_LIMITS.writeTokens, REVIEW_REPORT_LIMITS.writeTimeoutMs);
+    await closing();
+    if (!result.ok) return without(result.code);
+    const report = parseWebzineReport(outputText(result.raw) ?? "", { ...check, facts, week: read, fill, photos: own.photos, keep: webzine.keep });
+    if (!report) return without("ai_invalid_response");
+    const sizes = { rows: material.lines, facts: facts.length, moved: lanes.lanes.length, themes: report.themes.length, heads: report.titles.length, days: Object.keys(report.days).length, photos: own.photos.length };
+    deps.log("review_report_done", sizes);
+    return reply({ report, fill: [], asks: ruleAsks() });
+  }
   const result = await ask("review_report", REVIEW_WRITE_INSTRUCTIONS, REVIEW_WRITE_SCHEMA, writeMaterial(facts, check), REVIEW_REPORT_LIMITS.writeTokens, REVIEW_REPORT_LIMITS.writeTimeoutMs);
   await closing();
   if (!result.ok) return without(result.code);
@@ -5473,8 +5515,19 @@ async function callWeeklyAi(ctx: Ctx, kind: "weekly_draft" | "weekly_review", de
   return result.raw;
 }
 
+// OPS-생활주간운영자만(요청 4882번): 주간 보고 AI(초안·환류)는 운영자 기능 키 weekly_report가 있는 작업공간만. call_refill과 같은 판정 —
+// 판정 함수가 없으면 503(준비 안 됨), 읽기 실패 503, 허용 없음 403. AI·자료 읽기보다 먼저 본다.
+export const WEEKLY_FEATURE = "weekly_report";
+async function needWeeklyFeature(ctx: Ctx): Promise<void> {
+  const features = await myFeatures(ctx);
+  if (features === "missing") throw new Fail(503, "weekly_not_ready");
+  if (features === "error") throw new Fail(503, "read_unavailable");
+  if (!features.has(WEEKLY_FEATURE)) throw new Fail(403, "forbidden");
+}
+
 // weekly_draft: 칸마다 새 줄을 돌려준다(저장하지 않음). mode=test 도 같은 길 — 화면이 저장하지 않고 이번 주 개인본과 견준다.
 async function runWeeklyDraft(ctx: Ctx, input: WeeklyDraftInput, deps: RadarDeps): Promise<Response> {
+  await needWeeklyFeature(ctx);
   const started = deps.now(), today = kstDay(started);
   if (input.week_start < addDays(today, -400) || input.week_start > addDays(today, 14)) throw new Fail(400, "invalid_request");
   const learn = learnFromRows(await readLearnRows(ctx, input.week_start), input.week_start, await formNamesOf(ctx));
@@ -5491,6 +5544,7 @@ async function runWeeklyDraft(ctx: Ctx, input: WeeklyDraftInput, deps: RadarDeps
 // 확정 규칙은 AI가 바꾸지 않는다(WEEKLY-규칙합의). 후보는 그 행 규칙 칸의 candidates 에 더해지고, 사람이 [ㅇ]해야 확정이 된다.
 // 고침 기록이 없으면 404 not_found(AI를 부르지 않음). 그사이 다른 기기가 저장했으면 다시 읽고 한 번 더(세 번까지), 끝내 못 쓰면 답만 돌려준다(saved:false).
 async function runWeeklyReview(ctx: Ctx, input: WeeklyReviewInput, deps: RadarDeps): Promise<Response> {
+  await needWeeklyFeature(ctx);
   const started = deps.now(), today = kstDay(started), week = input.week_start;
   if (week < addDays(today, -400) || week > addDays(today, 14)) throw new Fail(400, "invalid_request");
   let row = await readWeekDraftRow(ctx, week);

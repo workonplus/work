@@ -306,6 +306,7 @@ on:
       - 'tests/summary-note-model.test.mjs'
       - 'tests/my-review-model.test.mjs'
       - 'tests/review-report-model.test.mjs'
+      - 'tests/review-day-model.test.mjs'
       - 'tests/summary-menu-route.test.mjs'
       - 'tests/summary-ai-note.test.mjs'
       - 'tests/brief-to-summary-notes-sql.test.mjs'
@@ -736,6 +737,7 @@ on:
       - 'tests/summary-note-model.test.mjs'
       - 'tests/my-review-model.test.mjs'
       - 'tests/review-report-model.test.mjs'
+      - 'tests/review-day-model.test.mjs'
       - 'tests/summary-menu-route.test.mjs'
       - 'tests/summary-ai-note.test.mjs'
       - 'tests/brief-to-summary-notes-sql.test.mjs'
@@ -1213,8 +1215,14 @@ jobs:
       - name: Check home is the work journal (summary line numbers, screen order, menu, due text)
         run: node --test tests/home-summary.test.mjs
 
-      - name: Check home urgent line model (HOME-급한것 요청 #4510 — 지남·오늘 마감·약속 숫자·다음 일정, 다 받은 뒤 한 번에)
+      - name: Check home urgent line model (HOME-급한것 요청 #4510 — 지남·오늘 마감·다음 일정 없음, 다 받은 뒤 한 번에)
         run: node --test tests/home-urgent-model.test.mjs
+
+      - name: Check forget-list past promises group model (요청 4890번 — 홈 약속 지남을 잊지 말기 안 '지난 약속'으로, 5줄·그 밖 n건·숫자에 안 셈)
+        run: node --test tests/forget-promise-model.test.mjs
+
+      - name: Check forget count counts only unseen rows (잊지 말기 숫자 새 것만 — 본 줄은 숫자에서 빠지고 새 줄·다시 떠오른 줄만 셈)
+        run: node --test tests/forget-seen-model.test.mjs
 
       - name: Check business week placeholder matches the first paint (BIZ-주간칸밀림)
         run: node --test tests/biz-week-skeleton.test.mjs
@@ -1227,6 +1235,9 @@ jobs:
 
       - name: 날짜 타임라인 '그날 줄' 목록 모델 시험 (DAY-타임라인 요청 #4520 — 서버 줄 + Google 줄 시각순·칩 묶음·한 줄 요약)
         run: node --test tests/day-timeline-model.test.mjs
+
+      - name: 돌아보기 '그날 돌아보기' 묶음 규칙 시험 (요청 4878 웹진 ② — 그날 것만·종류 꼬리표·자리 크기)
+        run: node --test tests/review-day-model.test.mjs
 
       - name: Check repeat tracks model (HAB-홈 요청 4184 — due today n/m, streak, week counts, month grid, create form rules)
         run: node --test tests/repeat-model.test.mjs

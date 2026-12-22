@@ -40,10 +40,15 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 // READ-추천 ③: rec_size(20261201170100)는 화면 허용 목록에도 더했다(읽기 › 추천 하루 개수, 적용 전에는 개수 기억만 이번 접속).
 const DB_ONLY = ['brief_lens'];
 test('허용 칸이 DB 검사(마지막 migration, THEME-흙빛·탭색 판 = NOTE-펼침기억 note_open 판, VIEW-탭거르기통일 pick_tone, UI-폴더줄크기 row_size·NOTE-목록표머리 note_list_sort 판 위에 NOTE-목록표머리 note_cols·READ-두칸보기 reading·FILES-상세칸정리 files_prev_shut·BRIEF-두칸폴더 brief_sort·NOTE-보드배경색 note_board_bg·SHARE-노트로 share_folder)와 같다', () => {
-  const sql = read('supabase/migrations/20261214180000_profile_view_prefs_upcoming_done.sql'); // FW112: 마지막 판(EDGRIP2 ed_grips_off 판 위). 앞 판의 칸 규칙은 그대로 담고 있다
+  const sql = read('supabase/migrations/20261221170000_profile_view_prefs_forget_seen.sql'); // 잊지 말기 본 기록: 마지막 판(split_life 판 위, forget_seen 더함). 앞 판의 칸 규칙은 그대로 담고 있다
   const listed = [...sql.match(/strict \$\.keyvalue\(\) \? \(!\(([^)]*)\)\)/)[1].matchAll(/@\.key == "([a-z_]+)"/g)].map(m => m[1]);
   assert.deepEqual([...KEYS, ...DB_ONLY].sort(), listed.sort());
-  assert.equal(KEYS.length, 78);
+  assert.equal(KEYS.length, 79);
+  // 잊지 말기 숫자 '새 것만': forget_seen = {at: ISO 시각, keys?: '<해시 8자>:<날짜>' 1~20개} — DB 검사와 같은 규칙.
+  assert.match(sql, /jsonb_array_length\(view_prefs -> 'forget_seen' -> 'keys'\) > 20/);
+  const SK = i => `ab12cd${String(i).padStart(2, '0')}:2026-12-21`;
+  for (const v of [{at: '2026-12-21T01:02:03.456Z'}, {at: '2026-12-21T01:02:03Z', keys: ['ab12cd34:2026-12-22']}, {at: '2026-12-21T01:02:03.000Z', keys: Array.from({length: 20}, (_, i) => SK(i))}]) assert.equal(validValue('forget_seen', v), true, JSON.stringify(v));
+  for (const v of [null, {}, [], 'x', {at: '2026-12-21'}, {at: '2026-12-21T01:02:03+09:00'}, {at: '2026-12-21T01:02:03Z', keys: []}, {at: '2026-12-21T01:02:03Z', keys: ['AB12CD34:2026-12-22']}, {at: '2026-12-21T01:02:03Z', keys: ['ab12cd34']}, {at: '2026-12-21T01:02:03Z', keys: Array.from({length: 21}, (_, i) => SK(i))}, {at: '2026-12-21T01:02:03Z', title: '가상'}]) assert.equal(validValue('forget_seen', v), false, JSON.stringify(v));
   // FW112: upcoming_done = 잊지 말기 '다가오는 것' 표시 열쇠 '<d|o>:<해시 8자>:<날짜>' 1~20개 — DB 검사와 같은 규칙.
   assert.match(sql, /jsonb_array_length\(view_prefs -> 'upcoming_done'\) > 20/);
   const K = i => `d:ab12cd${String(i).padStart(2, '0')}:2026-12-15`;
@@ -71,10 +76,15 @@ test('허용 칸이 DB 검사(마지막 migration, THEME-흙빛·탭색 판 = NO
   assert.match(sql, /jsonb_array_length\(view_prefs -> 'forget_shut'\) > 2/);
   for (const v of [['work'], ['family'], ['work', 'family'], ['family', 'work']]) assert.equal(validValue('forget_shut', v), true, JSON.stringify(v));
   for (const v of [null, [], 'work', {work: true}, ['Work'], ['other'], [''], [1], ['work', 'work'], ['work', 'family', 'work'], true]) assert.equal(validValue('forget_shut', v), false, JSON.stringify(v));
-  // UI-칸접기: split_shut = split_ratio 화면 이름(SPLIT_SCREENS) 1~17개, 겹침 없음(겹침은 화면 쪽만 막는다 — DB는 길이·이름).
+  // UI-칸접기: split_shut = split_ratio 화면 이름(SPLIT_SCREENS) 1~19개, 겹침 없음(겹침은 화면 쪽만 막는다 — DB는 길이·이름).
   const shutNames = [...sql.match(/strict \$\.split_shut\[\*\] \? \(@\.type\(\) != "string" \|\| !\(([^)]*)\)\)/)[1].matchAll(/@ == "([a-z0-9]+)"/g)].map(m => m[1]);
   assert.deepEqual(shutNames, [...SPLIT_SCREENS]);
-  assert.match(sql, /jsonb_array_length\(view_prefs -> 'split_shut'\) > 17/); assert.equal(SPLIT_SCREENS.length, 17);
+  assert.match(sql, /jsonb_array_length\(view_prefs -> 'split_shut'\) > 19/); assert.equal(SPLIT_SCREENS.length, 19);
+  // 생활 두 칸(식물·옷장): split_ratio 화면 이름도 DB 목록과 같다 — plants·wardrobe 받음, 모르는 이름 거절.
+  const ratioNames = [...sql.match(/strict \$\.split_ratio\.keyvalue\(\) \? \(!\(([^)]*)\)\)/)[1].matchAll(/@\.key == "([a-z0-9]+)"/g)].map(m => m[1]);
+  assert.deepEqual(ratioNames, [...SPLIT_SCREENS]);
+  for (const name of ['plants', 'wardrobe']) { assert.equal(validValue('split_ratio', {[name]: 0.35}), true, name); assert.equal(validValue('split_shut', [name]), true, name); }
+  for (const name of ['plant', 'closet', 'Plants']) { assert.equal(validValue('split_ratio', {[name]: 0.35}), false, name); assert.equal(validValue('split_shut', [name]), false, name); }
   for (const v of [['brief'], ['brief', 'files'], [...SPLIT_SCREENS]]) assert.equal(validValue('split_shut', v), true, JSON.stringify(v));
   for (const v of [null, [], 'brief', {brief: true}, ['Brief'], ['briefs'], [''], [1], ['brief', 'brief'], true]) assert.equal(validValue('split_shut', v), false, JSON.stringify(v));
   // NOTE-펼침기억: note_open = {tree?, pane?} — 칸마다 소문자 uuid 1~NOTE_OPEN_MAX개(DB 검사 크기 한도와 같은 수).
@@ -102,7 +112,7 @@ test('허용 칸이 DB 검사(마지막 migration, THEME-흙빛·탭색 판 = NO
   assert.deepEqual(briefKeys, ['name', 'modified', 'size', 'kind']);
   for (const key of briefKeys) for (const dir of ['asc', 'desc']) assert.equal(validValue('brief_sort', {key, dir}), true, key + dir);
   for (const v of [null, {}, 'name', {key: 'name'}, {key: 'path', dir: 'asc'}, {key: 'name', dir: 'up'}, {key: 'name', dir: 'asc', x: 1}]) assert.equal(validValue('brief_sort', v), false, JSON.stringify(v));
-  assert.match(sql, /@\.key == "reading" \|\| @\.key == "brief"\)\)/);
+  assert.match(sql, /@\.key == "reading" \|\| @\.key == "brief" \|\| @\.key == "plants" \|\| @\.key == "wardrobe"\)\)/);
   assert.match(sql, /jsonb_typeof\(view_prefs -> 'files_prev_shut'\) = 'boolean'/);
   for (const v of [true, false]) assert.equal(validValue('files_prev_shut', v), true);
   for (const v of [null, 'true', 1, 0, {}, [true]]) assert.equal(validValue('files_prev_shut', v), false, JSON.stringify(v));

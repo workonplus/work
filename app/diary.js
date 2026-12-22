@@ -25,6 +25,7 @@ import {odStatusCached, odTakeWarmMonth, odDelete, odPhotos, odPhotoElement, cov
 // ED③ 일기: the day's text is the new editor (ed-editor.js) inside this panel; the read view draws its saved form (ed-render). The photos,
 // their comments, the calendar and the swipe stay as they were. Letters (raw_text) are still saved with it for every other reader.
 import {renderDoc} from './ed-render.mjs';
+import {autoLink} from './video-embed.mjs';
 import {createWaitLine} from './note-wait-photos.js';
 import {fillWaitPhotos} from './ed-wait-model.mjs';
 import {mountLineWidth} from './line-width.js';
@@ -69,7 +70,7 @@ const $ = selector => root.querySelector(selector);
 const cal = $('[data-diary-cal]'), days = $('[data-diary-days]'), detail = $('[data-diary-detail]'), list = $('[data-diary-list]'), editor = $('[data-diary-editor]'), status = $('[data-diary-status]');
 
 let cursor = seoulParts(new Date()), rows = new Map(), loadedMonth = '', epoch = 0, owner = ownerScope(rt);
-let selected = null, source = 'all', dayLayer = null;
+let selected = null, source = 'all', dayLayer = null, headMenuDay = null; // headMenuDay: 열린 그날 ⋯ 메뉴의 날(keepHeadMenu)
 // JOURNAL-일기원드라이브 2단계: 연결 상태·이 달의 원드라이브 사진·이 달의 별표. 모두 메모리에만 둔다(저장은 서버).
 const OD_NONE = {configured:false, connected:false, folder:null, canDelete:false};
 let od = {...OD_NONE}, odStatusFlight = null, odMonth = null, odMessage = '';
@@ -316,13 +317,16 @@ function renderDetail() {
   if (!selected) return;
   sendWhere(longDay(selected));
   const row = rows.get(selected), text = diaryText(row), hasPhotos = dayItems(selected, row, odShown()).length + phoneShown(selected).length > 0;
-  detail.hidden = false; list.hidden = true; if (!allHost.hidden) listView.hide();
+  const keep = keepHeadMenu(!!(row || hasPhotos)); detail.hidden = false; list.hidden = true; if (!allHost.hidden) listView.hide(); // keep: 열린 그날 ⋯ 메뉴는 다시 그려도 그대로
   detail.innerHTML = `<div class="diary-panel-head"><span class="diary-head-ends">${row || hasPhotos ? detailMenuHtml() : ''}<button type="button" class="icon-btn" data-diary-detail-close aria-label="날짜 닫기">×</button></span></div>${row || hasPhotos ? `<div class="diary-photo-bar"><div class="diary-source ds-seg" role="group" aria-label="사진 보기"><button type="button" class="ds-seg-btn" data-diary-source="all" aria-pressed="${source === 'all'}">전체</button><button type="button" class="ds-seg-btn" data-diary-source="star" aria-pressed="${source === 'star'}">별표</button></div>${SIZE_BUTTONS}</div><div data-diary-photos></div>${hasPhotos ? '<div class="diary-ctx-slot" data-diary-context-slot></div>' : ''}` : ''}${row ? `${text ? `<div class="diary-text${diaryHasDoc(row) ? ' is-doc' : ''}" data-diary-text-view>${diaryHasDoc(row) ? '' : esc(text)}</div>` : ''}<div class="diary-actions"><button type="button" class="secondary" data-diary-edit>수정</button><button type="button" class="secondary diary-danger" data-diary-delete>하루 기록 삭제</button></div>` : emptyHtml('하루 기록 없음')}`;
+  keep.put();
   syncDetailTitle();
   fillDetailMenu(row, hasPhotos);
+  keep.refocus();
   const view = detail.querySelector('[data-diary-text-view]');
   // S67-20 본문 사진: 글 안 사진은 노트와 같은 길(fillPhotos — 그 일기 첨부의 본인 전용 사진 보기)로 글 안에만 그린다.
   if (view && diaryHasDoc(row)) { view.replaceChildren(renderDoc(row.doc, null, {videos: true})); fillPhotos(view, row, {rt}); paintDiaryWaits(); }
+  else autoLink(view); // 요청 4944: 글자만 있는 일기도 주소는 눌러 연다
   // NOTE-글폭(S61-21): 일기 읽기 글 줄도 노트와 같은 기본 폭(한 줄 약 40자)·같은 손잡이·같은 서버 값.
   diaryGrip?.destroy(); diaryGrip = view ? mountLineWidth({host:view, target:view}) : null;
   renderPhotos();
@@ -1384,17 +1388,36 @@ async function commitDiaryDelete(job) {
 function detailMenuHtml() {
   return `<span class="diary-head-menu-wrap"><button type="button" class="icon-btn diary-head-more" data-diary-head-more data-ctx="area" aria-haspopup="true" aria-expanded="false" aria-controls="diaryDetailMenu" aria-label="이 날 하루 기록 메뉴"><span class="more-dots" aria-hidden="true">⋯</span></button><span id="diaryDetailMenu" class="diary-lv-menu diary-head-menu" role="group" aria-label="이 날 하루 기록 메뉴" data-diary-head-menu hidden></span></span>`;
 }
+// STAB-메뉴닫힘(흔들림 묶음 B, 이슈 4866): 그날 ⋯ 메뉴가 열린 채 늦게 온 자료(별표·원드라이브 사진·다시 읽은 달)로 renderDetail이 다시 그리면
+// 머리줄이 새로 그려져 열린 메뉴가 사라졌다(우클릭으로 연 메뉴가 보인 뒤 없어짐). 같은 날을 다시 그리는 동안은 ⋯와 메뉴 칸(같은 노드 —
+// 누른 자리 고정·바깥 닫기 지킴이 등록 그대로)을 새 머리줄로 옮기고, 항목만 지금 자료로 맞춘다(fillDetailMenu). 다른 날이거나 ⋯가 없어지면 닫는다.
+// 다시 그리기 전에 부르고, 돌려준 put()은 새 머리줄을 그린 뒤, refocus()는 항목을 맞춘 뒤 부른다.
+function keepHeadMenu(hasMore) {
+  const open = detail.querySelector('[data-diary-head-menu]:not([hidden])');
+  const wrap = open && hasMore && headMenuDay === selected ? open.parentElement : null;
+  const focus = wrap?.contains(document.activeElement) ? document.activeElement : null;
+  if (open && !wrap) toggleEditorMenu(open.previousElementSibling, false);
+  return {
+    put() { if (wrap) detail.querySelector('.diary-head-menu-wrap')?.replaceWith(wrap); },
+    refocus() { if (focus) (focus.isConnected ? focus : wrap.querySelector('[data-diary-head-menu] button'))?.focus({preventScroll:true}); },
+  };
+}
 // 메뉴 항목은 버튼 6가지 모양이 아니라 작은 메뉴(diary-lv-menu) 줄 모양이라 이름표 없이 만든다(쓰기 창 머리줄 메뉴와 같은 모양).
+// 열린 메뉴를 다시 그릴 때(renderDetail이 옮겨 둔 메뉴) 항목이 같으면 그대로 둔다(누르는 중인 단추·초점이 바뀌지 않게).
 function fillDetailMenu(row, hasPhotos) {
   const menu = detail.querySelector('[data-diary-head-menu]'); if (!menu) return;
   const item = (label, mark, danger = false) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute(mark, ''); if (danger) b.className = 'diary-menu-danger'; b.textContent = label; return b; };
-  menu.replaceChildren(item(row ? '수정' : '하루 기록 쓰기', 'data-diary-menu-edit'), ...(hasPhotos ? [item('그날 사진 크게 보기', 'data-diary-view-photos')] : []), ...(row ? [item('하루 기록 삭제', 'data-diary-menu-delete', true)] : []));
+  const items = [item(row ? '수정' : '하루 기록 쓰기', 'data-diary-menu-edit'), ...(hasPhotos ? [item('그날 사진 크게 보기', 'data-diary-view-photos')] : []), ...(row ? [item('하루 기록 삭제', 'data-diary-menu-delete', true)] : [])];
+  const now = [...menu.children];
+  if (now.length === items.length && now.every((b, i) => b.outerHTML === items[i].outerHTML)) return;
+  menu.replaceChildren(...items);
 }
 const HEAD_MENU = '[data-diary-head-menu]'; // 요청 3791 MU2-7: 쓰기 창 머리 ⋯(하나짜리 [하루 기록 삭제])는 없앴다 — 창 아래 줄 [삭제]
 function toggleEditorMenu(button, open = !button.nextElementSibling || button.nextElementSibling.hidden) {
   const menu = button.nextElementSibling;
   if (!menu?.matches?.(HEAD_MENU)) return;
   menu.hidden = !open; button.setAttribute('aria-expanded', String(open));
+  headMenuDay = open ? selected : null;
   if (open) { menu.querySelector('button')?.focus({preventScroll:true}); window.KPTUMenuLayer?.opened(menu, () => toggleEditorMenu(button, false)); }
   else window.KPTUMenuLayer?.closed(menu);
 }
