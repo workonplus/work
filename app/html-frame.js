@@ -23,6 +23,9 @@ export const HTML_FRAME_TEXT = Object.freeze({
 });
 const OLD_SERVER = new Set(['document_id가 필요합니다.', 'Unknown action']);
 const MIN_HEIGHT = 120, MAX_HEIGHT = 20000;
+const OWN_LOADS = 2; // 안쪽 문서 자체 + HTML을 써 넣은 뒤(show() 설명)
+// 써 넣은 문서의 load 뒤 'drawn'을 기다리는 여유. 'drawn'은 그 load를 내는 도중에 보내므로 보통 바로 온다(바쁜 기기 시험: html-frame-reload.spec).
+const DRAWN_WAIT_MS = 1500;
 const FRAME_HOST_URL = new URL('./html-frame-host.html', import.meta.url).href;
 const fail = (kind, message) => Object.assign(new Error(message), {kind});
 
@@ -99,7 +102,7 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
   box.className = 'html-frame'; bar.className = 'html-frame-bar'; note.className = 'html-frame-note'; note.setAttribute('role', 'status');
   const name = document.createElement('b');
   name.className = 'html-frame-title'; name.textContent = title;
-  let frame = null, full = false, shownZoom = noteZoom();
+  let frame = null, full = false, shownZoom = noteZoom(), stopWaitingNow = () => {};
   const big = button('크게 보기', () => setFull(!full));
   const zoom = zoomControl(); zoom.node.classList.add('html-frame-zoom');
   const unbindKeys = bindZoomKeys(box, {active: () => full});
@@ -123,7 +126,7 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
     // 다시 그릴 때 높이는 배율 비율만큼 미리 맞춰 둔다(안 문서가 새 높이를 보내면 그 값으로).
     const was = frame ? parseFloat(frame.style.height) || 360 : 0, ratio = noteZoom() / shownZoom;
     shownZoom = noteZoom();
-    frame?.remove(); frames.delete(frame);
+    stopWaitingNow(); frame?.remove(); frames.delete(frame);
     frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('referrerpolicy', 'no-referrer');
@@ -131,24 +134,41 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
     frame.title = title;
     frame.className = 'html-frame-view';
     frame.style.height = was ? Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(was * ratio))) + 'px' : '360px';
-    // The first load is our document. Any later load means the page navigated itself: close it.
-    let loads = 0;
-    frame.addEventListener('load', () => {
-      if (++loads < 2) return;
-      frames.delete(frame); frame.remove(); frame = null;
+    // 이 칸막이가 스스로 내는 load는 정확히 두 번이다: ① 안쪽 문서(host) 자체 ② 넘겨받은 HTML을 document.write/close로 쓴 뒤.
+    // host는 자기 load가 끝난 뒤에야 준비 신호를 보내므로(html-frame-host.js) ①·②가 하나로 합쳐지지 않는다(이슈 4934번의 원인이 이 순서였다).
+    // 세 번째 load(이동·새로고침·다시 열어 쓰기)나 두 번째 준비 신호(안쪽 문서가 다시 만들어짐)면 바로 닫는다.
+    // 두 번째 load가 써 넣은 문서의 것인지는 host에만 넘긴 MessagePort의 'drawn'으로 안다. 써 넣은 문서가 자기 load 전에 이동하면
+    // 'drawn'이 오지 않으므로 DRAWN_WAIT_MS 뒤에 닫는다. 창 message로 오는 신호는 안쪽 HTML이 흉내 낼 수 있어 쓰지 않는다.
+    let loads = 0, readies = 0, drawn = false, port = null, drawnTimer = 0;
+    const view = frame;
+    const stopWaiting = () => { window.removeEventListener('message', onReady); clearTimeout(drawnTimer); port?.close(); };
+    const leave = () => {
+      if (frame !== view) return;
+      stopWaiting(); frames.delete(frame); frame.remove(); frame = null;
       note.textContent = HTML_FRAME_TEXT.left;
       again.hidden = false;
+    };
+    frame.addEventListener('load', () => {
+      if (++loads > OWN_LOADS) return leave();
+      if (loads === OWN_LOADS && !drawn) drawnTimer = setTimeout(leave, DRAWN_WAIT_MS);
     });
     // OPS1(요청 3646): srcdoc이 아니라 같은 주소의 안쪽 문서를 열고, 그 문서가 준비됐다고 알리면 HTML을 한 번 넘긴다(html-frame-host.js).
-    // srcdoc은 Web2 화면의 CSP를 물려받아 화면이 스크립트를 막으면 HTML 속 스크립트도 막히기 때문이다. 첫 load는 넘긴 HTML까지 그린 뒤 한 번 난다.
-    const doc = frameDocument(html, {zoom: zoomScale(shownZoom)}), view = frame;
+    // srcdoc은 Web2 화면의 CSP를 물려받아 화면이 스크립트를 막으면 HTML 속 스크립트도 막히기 때문이다.
+    const doc = frameDocument(html, {zoom: zoomScale(shownZoom)});
     const onReady = event => {
       if (event.source !== view.contentWindow || event.data?.type !== 'web2-html-frame-ready') return;
-      window.removeEventListener('message', onReady);
-      view.contentWindow.postMessage({type: 'web2-html-frame', html: doc}, '*');
+      if (++readies > 1) return leave();
+      const channel = new MessageChannel();
+      port = channel.port1;
+      // {type:'drawn'} 한 번만 인정한다.
+      port.onmessage = ({data}) => {
+        if (data?.type !== 'drawn') return;
+        drawn = true; clearTimeout(drawnTimer); port.close();
+      };
+      view.contentWindow.postMessage({type: 'web2-html-frame', html: doc}, '*', [channel.port2]);
     };
     window.addEventListener('message', onReady);
-    frame.addEventListener('load', () => window.removeEventListener('message', onReady), {once: true});
+    stopWaitingNow = stopWaiting;
     frame.src = FRAME_HOST_URL;
     frames.add(frame);
     again.hidden = true;
@@ -161,7 +181,7 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
   box.append(bar, note);
   host.replaceChildren(box);
   show();
-  return {close() { if (full) setFull(false); frames.delete(frame); window.removeEventListener(NOTE_ZOOM_EVENT, onZoom); zoom.destroy(); unbindKeys(); box.remove(); }};
+  return {close() { if (full) setFull(false); stopWaitingNow(); frames.delete(frame); window.removeEventListener(NOTE_ZOOM_EVENT, onZoom); zoom.destroy(); unbindKeys(); box.remove(); }};
 }
 
 
