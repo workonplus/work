@@ -75,17 +75,7 @@ function protoTable(tbl) {
   return out;
 }
 
-// 회의 결과 상자 견본: 2열, 칸 이름 칸 + 내용 칸 한 줄(둘 다 빈칸).
-function protoBoxTable(tbl, {row = 0} = {}) {
-  const first = kids(tbl, 'hp:tr')[row];
-  const [label, body] = kids(first, 'hp:tc');
-  const widths = [label, body].map(tc => Number(kid(tc, 'hp:cellSz').attrs.width));
-  const out = el('hp:tbl', {...tbl.attrs, rowCnt: '1', colCnt: '2'});
-  for (const name of ['hp:sz', 'hp:pos', 'hp:outMargin', 'hp:inMargin']) { const n = kid(tbl, name); if (n) out.children.push(clone(n)); }
-  out.children.push(el('hp:tr', {}, [protoCell(label, 0, 0, 1, widths[0]), protoCell(body, 0, 1, 1, widths[1])]));
-  return out;
-}
-// 회의 결과 상자 기본 모양(요청 4949). 바탕(지난 확정본)에 상자가 없을 때 쓴다 — 전에는 투쟁 사업장·산하조직 표 칸을 빌려 왼쪽 열이 넓고
+// 회의 결과 상자 기본 모양(요청 4949). 새 파일의 상자는 늘 이 모양이다 — 전에는 바탕에 상자가 없으면 투쟁 사업장·산하조직 표 칸을 빌려 왼쪽 열이 넓고
 // (47.21mm) 바깥 왼쪽·오른쪽 선이 없고 여백 0·다른 글자(그 표 칸 글자)로 나와, 같은 자료집의 다른 상자와 모양이 달랐다.
 // 값 = 팀 자료집의 다른 상자를 잰 모양(구조만): 표 168.98mm 에 왼쪽 열 19.03mm, 네 변 실선, 칸 여백 위·아래 0.5mm·왼쪽·오른쪽 1.8mm,
 // 글자는 양식의 표내부 스타일(docs/hwp-style-map.md). 단위는 HWPUNIT(1mm ≈ 283.465). 바탕 표 폭이 다르면 같은 비율로 나눈다.
@@ -157,10 +147,12 @@ export function extractBlankTemplate(source, {profile} = {}) {
     for (const p of top) for (const t of tablesIn(p)) if (head.every((label, i) => headTexts(t)[i] === label)) return [p, t];
     throw new Error(`표 머리가 '${head.join(' | ')}'인 표가 없음`);
   };
-  // 회의 결과 상자가 없는 주(회의 결과를 안 쓴 확정본)도 있다. 그때는 다른 표 칸을 빌리지 않고 기본 모양(MEETING_BOX_SHAPE)으로 상자 견본을
-  // 만든다(요청 4949). 표 위치·바깥 여백만 요약 표에서 빌린다. 네 변 실선 칸 모양이 양식 머리에 없을 때만 하나 더한다.
+  // 회의 결과 상자 견본(요청 4949, CC 결정 2026-12-22 '상자 모양의 원본은 개인본이 아니다'): 바탕(지난주 개인본·확정본) 안의 상자는
+  // 모양 견본으로 쓰지 않는다 — 앱이 옛 규칙으로 빌려 만든 상자(왼쪽 열 넓음·여백 0)가 개인본·확정본에 들어 있으면 그 모양이 매주 이어졌다.
+  // 바탕의 상자는 칸 글 위치를 읽는 데만 쓰고(report.mjs findTables isBoxTable), 견본은 늘 기본 모양(MEETING_BOX_SHAPE).
+  // 바탕 밖의 팀 서식 원본은 지금 없다(빈 서식은 바탕에서만 뽑음) — 생기면 그 서식의 상자를 여기서 먼저 쓴다.
+  // 표 위치·바깥 여백만 요약 표에서 빌린다. 네 변 실선 칸 모양이 양식 머리에 없을 때만 하나 더한다.
   const findBox = () => {
-    for (const p of top) for (const t of tablesIn(p)) if (isBoxTable(t, profile)) return [p, t, protoBoxTable];
     const head = profile.heads.summaryTable;
     for (const p of top) for (const t of tablesIn(p)) {
       if (headTexts(t).join('|') !== head.join('|')) continue;
