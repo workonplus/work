@@ -5,6 +5,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.net.HttpURLConnection
@@ -64,5 +65,13 @@ class WidgetHttpTest {
         assertEquals(200, conn.responseCode)
         conn.inputStream.close()
         assertNull(origin.get())
+    }
+
+    /** 요청 #4954: 직접 받기는 https만, 구간이 바르게 와야 한다(로그인 머리글을 받을 칸이 없다). */
+    @Test
+    fun directRefusesPlainHttpAndBadRange() {
+        val http = OkHttpWidgetHttp(OkHttpClient.Builder().proxy(Proxy.NO_PROXY).build())
+        assertTrue(runCatching { http.direct(url(), 0, 1) }.isFailure)
+        assertTrue(runCatching { http.direct("https://a.1drv.com/x", 5, 1) }.isFailure)
     }
 }

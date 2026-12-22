@@ -81,13 +81,13 @@ test('PC 1440: 한글 파일 미리보기 = 쪽 그림(blob: SVG <img>), 화면 
   await expect(pageImg).toBeVisible({ timeout: 60000 });
   expect(await pageImg.getAttribute('src')).toMatch(/^blob:/);
   expect(await pageImg.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
-  expect(server.calls.some(c => c.what === 'edge' && c.action === 'media' && c.body.id === 'OD!60')).toBe(true); // 흉내 서버가 시험용 한글 파일을 줌
+  expect(server.calls.some(c => c.what === 'edge' && c.action === 'media-url' && c.body.id === 'OD!60')).toBe(true); // 흉내 서버가 시험용 한글 파일을 줌
   // 30MB 넘는 한글은 받지 않고 한 줄.
-  const before = server.calls.filter(c => c.what === 'edge' && c.action === 'media').length;
+  const before = server.calls.filter(c => c.what === 'edge' && c.action === 'media-url').length;
   await row(page, 'od:OD!61').click();
   await expect(prev(page)).toContainText('30MB가 넘는 한글 파일은 여기서 보지 않아요');
   await expect(prev(page).locator('img.fx-hwp-page')).toHaveCount(0);
-  expect(server.calls.filter(c => c.what === 'edge' && c.action === 'media').length).toBe(before);
+  expect(server.calls.filter(c => c.what === 'edge' && c.action === 'media-url').length).toBe(before);
   expect(errors).toEqual([]);
 });
 
@@ -110,7 +110,7 @@ test('PC 1440: 여러 개 선택한 뒤 ⋯(우클릭) [여러 개 받기] = 파
   const names = readZip(new Uint8Array(bytes), { inflateRaw: () => { throw new Error('압축 없음'); } }).map(e => e.name);
   expect(names.sort()).toEqual(['가짜 메모 (2).txt', '가짜 메모.txt', '가짜 안내문.pdf'].sort());
   await expect(page.getByText('3개를 zip 하나로 받았어요 (폴더 1개는 뺐어요)').first()).toBeVisible();
-  expect(server.calls.filter(c => c.what === 'edge' && c.action === 'media').length).toBe(3);
+  expect(server.calls.filter(c => c.what === 'edge' && c.action === 'media-url').length).toBe(3);
   expect(errors).toEqual([]);
 });
 
