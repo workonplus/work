@@ -350,7 +350,7 @@ async function bytes(body, {range = ''} = {}) {
   return body.action === 'thumb' ? within(job, BYTES_MS).catch(e => { throw isLoadTimeout(e) ? Object.assign(new Error('timeout'), {code: 'timeout'}) : e; }) : job();
 }
 const BYTES_MS = 60000;
-// 원드라이브 원본(요청 #4954): 서버는 권한만 보고 짧게 사는 주소를 주고, 바이트는 화면이 원드라이브에서 바로 받는다(전에는 서버 함수를 거쳐 한 달 전송량을 넘김).
+// 원드라이브 원본(요청 4954): 서버는 권한만 보고 짧게 사는 주소를 주고, 바이트는 화면이 원드라이브에서 바로 받는다(전에는 서버 함수를 거쳐 한 달 전송량을 넘김).
 // 주소는 이 함수 안에서만 쓰고 어디에도 남기지 않는다. 못 받으면 direct_failed로 알린다 — 서버를 거치는 옛 길로 돌아가지 않는다(다시 새지 않게).
 // head = 앞 몇 바이트만(글 미리보기): 그만큼 읽고 끊는다(Range 머리글을 보내지 않아 브라우저 사전 확인이 생기지 않는다).
 async function odOriginal(id, head = 0) {

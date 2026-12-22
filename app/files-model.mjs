@@ -309,7 +309,7 @@ export function findSummary(rows) {
   const list = rows || [], name = list.filter(r => r.match_in === 'name').length, text = list.filter(r => r.match_in === 'text').length;
   return `찾은 것 ${list.length}${text ? ` · 이름 ${name} · 업무 자료 글자 ${text}` : ''}`;
 }
-// ---------- 원드라이브 원본 직접 받기(요청 #4954) ----------
+// ---------- 원드라이브 원본 직접 받기(요청 4954) ----------
 // 서버(cloud-files media-url)가 준 주소가 Microsoft 파일 배달 주소일 때만 쓴다(서버 DIRECT_HOSTS·화면 CSP ONEDRIVE_MEDIA와 같은 묶음, 시험이 맞춰 본다).
 export const DIRECT_HOSTS = Object.freeze(['.sharepoint.com', '.1drv.com', '.livefilestore.com', '.microsoftpersonalcontent.com', '.svc.ms']);
 export function directUrl(v) {
