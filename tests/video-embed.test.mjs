@@ -53,3 +53,24 @@ test('the reader file keeps to syntax older Samsung Internet parses (the Web1 re
   const code = src.replace(/^\s*\/\/.*$/gm, '');
   for (const bad of ['?.', '??', 'replaceChildren', 'structuredClone', '.at(']) assert.equal(code.includes(bad), false, bad);
 });
+
+// 요청 4956 ①: 주소 바로 뒤에 띄지 않고 쓴 한글(조사·맺음말)은 링크에 넣지 않는다. 한글 경로·검색어는 그대로.
+test('auto link: Korean particles glued to the end of an address stay outside the link', async () => {
+  const {recordLinkParts} = await import('../app/video-embed.mjs');
+  const url = line => recordLinkParts(line).find(p => p.url)?.url;
+  for (const [line, want] of [
+    ['https://example.org/a/page에서 확인', 'https://example.org/a/page'],
+    ['https://example.org/view?id=12를', 'https://example.org/view?id=12'],
+    ['https://example.org/a/page/에서', 'https://example.org/a/page/'],
+    ['https://example.org/n/77입니다.', 'https://example.org/n/77'],
+    ['https://example.org/a/page으로부터는', 'https://example.org/a/page'],
+    ['(https://example.org/doc)에', 'https://example.org/doc'],
+    ['https://example.org/wiki/A_(b)는', 'https://example.org/wiki/A_(b)'],
+    ['https://example.org/page에서…', 'https://example.org/page'],
+    ['https://example.org에서', 'https://example.org'],
+  ]) assert.equal(url(line), want, line);
+  for (const keep of [
+    'https://example.org/wiki/서울', 'https://example.org/wiki/의', 'https://example.org/search?q=노동', 'https://example.org/a/가상_문서를',
+    'https://example.org/wiki/2026년', 'https://example.org/a?q=3도', 'https://example.org/a?q=5만', 'https://example.org/post/first-글', 'https://example.org/wiki/K리그',
+  ]) assert.equal(url(keep + ' 참고'), keep, keep);
+});
