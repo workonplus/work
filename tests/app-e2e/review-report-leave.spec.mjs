@@ -81,6 +81,29 @@ for (const [label, size] of [['폰 412', {width:412, height:900}], ['PC 1280', {
       expect(seen.errors).toEqual([]);
     });
 
+    test('저장이 늦게 실패한 사이 다녀왔으면: 그 뒤에 쓴 글과 치던 칸을 옛 글로 되돌리지 않는다', async ({page}) => {
+      const {seen, state} = await monthThenWeek(page);
+      const week = state.notes.find(n => n.metadata.review.kind === 'week').id;
+      let release, held = false; const hold = new Promise(r => { release = r; });
+      await page.route(`${SB}/rest/v1/app_notes**`, async r => {
+        if (held || r.request().method() !== 'PATCH' || !r.request().url().includes(week)) return r.fallback();
+        held = true; await hold; await r.fulfill({status:500, contentType:'application/json', body:'{"message":"x"}'});
+      });
+      await type(page, at(page, 'title'), '첫 글'); await at(page, 'title').locator('textarea').press('Control+Enter');
+      await expect.poll(() => held).toBe(true);
+      await back(page);
+      await page.goForward(); await expect(name(page)).toHaveText(WEEK); await ready(page);
+      await type(page, at(page, 'title'), '둘째 글'); await at(page, 'title').locator('textarea').press('Control+Enter');
+      await type(page, at(page, 'lead'), '치는 중');
+      release();
+      await expect.poll(() => edits(state, 'week')).toEqual({title:'둘째 글'});
+      await quiet(page);
+      await expect(at(page, 'title')).toHaveText('둘째 글');
+      await expect(at(page, 'lead').locator('textarea')).toBeFocused();
+      await expect(at(page, 'lead').locator('textarea')).toHaveValue('치는 중');
+      expect(seen.errors.filter(e => !/500/.test(String(e)))).toEqual([]);
+    });
+
     test('다음 기간을 읽는 동안: 쓰던 글은 쓴 기간에 저장되고, 늦게 끝난 저장이 새 화면을 덮지 않는다', async ({page}) => {
       const {seen, state} = await monthThenWeek(page);
       let release; const hold = new Promise(r => { release = r; });

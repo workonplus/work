@@ -145,13 +145,14 @@ const locked = () => !st.note || !shows(st.note) || !!making(st.kind, st.from, r
 // el = 그 자리에서 글만 바꾼 칸: 화면을 다시 그리지 않는다(쓰고 나서 바로 누른 다른 단추의 첫 누름을 잃지 않게).
 // at = 고치기 시작한 노트와 그때의 보고서. 쓰는 채로 뒤로가기 하면 화면을 다시 그리며 칸이 닫히므로, 그때의 st는 이미 다른 기간이다.
 async function change(key, value, label, el = null, at = {note:st.note, made:st.made}) {
-  const {note} = at, before = (shows(note) ? st.made : at.made).edits[key];
+  const {note} = at, run = st.run, before = (shows(note) ? st.made : at.made).edits[key];
   const set = (v, draw = true) => { if (!shows(note)) return; st.made = withEdit(st.made, key, v, periodOf(note)); if (draw) paint(); else st.report = applyEdits(st.made, periodOf(note)); };
   set(value, !el);
   const write = async v => { const got = await saveEdit(note, key, v, rt); if (shows(note)) st.note = got.note; return got; };
   const undo = async () => { set(before ?? null); try { await write(before ?? null); return {status:'done'}; } catch { return false; } };
   try { await write(value); notify(label, {label, undo}); }
-  catch (error) { set(before ?? null); notify(error?.message || '저장하지 못했어요.', {error:true}); }
+  // 그사이 기간을 다시 열었으면 화면은 이미 서버에서 읽은 글이다: 되돌려 그리면 그 뒤에 쓴 글과 치던 칸을 덮는다.
+  catch (error) { if (live(run)) set(before ?? null); notify(error?.message || '저장하지 못했어요.', {error:true}); }
 }
 // Enter는 어느 칸에서나 줄바꿈(요청 4844번 — 폰에서도 줄을 바꿀 수 있게). 끝내기 = 바깥 누르기·Ctrl+Enter, Esc = 취소.
 function editText(el) {
@@ -222,9 +223,9 @@ function askAnswer(button) {
   form.querySelector('[data-rr-answer-close]').addEventListener('click', () => paint());
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    const text = box.value.replace(/\s+/g, ' ').trim(), note = st.note; if (!text || form.dataset.busy) return;
+    const text = box.value.replace(/\s+/g, ' ').trim(), note = st.note, run = st.run; if (!text || form.dataset.busy) return;
     form.dataset.busy = '1'; for (const b of form.querySelectorAll('button')) b.disabled = true;
-    try { const got = await answerAsk(note, ask, text, rt); if (shows(note)) { st.note = got.note; st.made = got.report; paint(); } notify(`${dayName(ask.day)} 하루 기록에 더했어요.`); }
+    try { const got = await answerAsk(note, ask, text, rt); if (live(run) && shows(note)) { st.note = got.note; st.made = got.report; paint(); } notify(`${dayName(ask.day)} 하루 기록에 더했어요.`); }
     catch (error) { delete form.dataset.busy; for (const b of form.querySelectorAll('button')) b.disabled = false; notify(error?.message || '저장하지 못했어요.', {error:true}); } // 쓴 글은 그대로
   });
   button.replaceWith(form); box.focus();
