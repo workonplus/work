@@ -2428,14 +2428,18 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     ++openAsk;
     if (!selected) listScroll = window.scrollY;
     const downFrom = layer && selected && noteParentReady() && selected.id !== id && childrenOf(notes, selected.id).some(k => k.id.toLowerCase() === String(id).toLowerCase()) ? selected.id : null;
+    const other = selected?.id !== id;
     selected = notes.find(n => n.id === id); if (!selected) return;
     if (downFrom) pushSubLayer(downFrom, selected.id);
     showDetail();
+    // 다른 노트를 열면 맨 위(머리 아래 '놓인 곳' 줄)에서 시작한다. 밑줄·메모 자리로 가는 열기는 이 뒤에 그 자리로 굴리고,
+    // 뒤로 돌아온 화면의 읽던 자리는 라우터(restoreScroll)가 다시 맞춘다.
+    if (other) window.scrollTo({top:0, behavior:'instant'});
     paintRead(); paintMeta(); paintMode(); lineGrip?.place();
     void loadHighlights().catch(() => {}); // 노트 밑줄(S62-17) — 읽히면 onHighlights가 칠한다
     noteComments.attach(detail.querySelector('[data-note-comments]'), {type:'note', id:selected.id, title:lineTitle(selected)}); memoPanel.paintCount();
     if (splitOpen()) renderList(); // 왼쪽 나무에 지금 연 노트 표시
-    if (focus) readFocus().focus();
+    if (focus) readFocus().focus({preventScroll:true}); // 긴 본문에 초점을 주며 화면이 굴러 머리 줄이 밀려나지 않게
   }
   // S69-27: 두 칸에서 노트를 연 채 왼쪽 나무의 다른 노트를 누르면 그 노트로 바꾼다(고치던 글이 있으면 먼저 묻는다). 열린 노트가 없으면 그냥 열기.
   async function switchNote(id, anchor) {
