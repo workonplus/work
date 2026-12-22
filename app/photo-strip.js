@@ -91,6 +91,7 @@ export const photoStripPlantsChanged = () => viewer?.plantsChanged?.();
 //  (PLANTPICK, 선택) plant(item, 단추): [공유] 메뉴 [식물에 넣기]. plants(item) → [{id, name, open}] | Promise: 정보 칸 '식물' 줄(없으면 줄 없음).
 //   길이 길면 앞을 '…'로 줄이고 '…'를 누르면 전체, 길을 누르면 open()(그 폴더 열기 — 크게 보기는 닫는다). open이 없으면 글자만.
 //  isStarred(item), toggleStar(item): 별표(서버 저장은 부르는 쪽)
+//  (선택) ahead:false = 앞뒤 장을 미리 만들지 않고 보는 장만 받는다(돌아보기). deletable을 안 주면 [지우기] 단추가 없다.
 //  deletable(item) → {ok, title, remain?}, take(item) → token|null(목록에서 빼고 다시 그림), restore(token), commit(token, {keepalive}) → Promise,
 //  errorText(error, act), onError(text): 실패 알림 글. act = 'delete'(지우기) | 'play'(재생) — 글 머리는 동작별(stripFailText, 요청 4246). onClose({starChanged, restore})
 //  (PHOTO-사진메뉴 2차, 선택) play(item) → Promise<주소 | {url, next}>: item.video면 칸 위 ▶를 누를 때 받아 <video>로 재생(주소는 메모리에만, 닫으면 버림).
@@ -111,7 +112,7 @@ export const stripPrio = (d, dir = 1) => stripPrioOf(d, dir);
 export function openPhotoStrip(opts) {
   const {host, list, index, title, layerName = 'diary-photo', element, label, when, caption = () => '', info, original, isStarred, toggleStar,
     deletable, take, restore, commit, errorText = (error, act = 'delete') => stripFailText(act), onError, onClose, play = null, download = null, badge = () => '', hires = null,
-    editable = null, edit = null, choose = null, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null} = opts;
+    editable = null, edit = null, choose = null, ahead = true, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null} = opts;
   const first = list();
   if (!first[index] || viewer) return null;
   let items = first.slice(), at = index, noteTimer = null, dir = 1, near = new Set();
@@ -537,6 +538,7 @@ export function openPhotoStrip(opts) {
       const b = actBtn(id); if (!b) continue;
       let a = {hidden:false};
       // S53-7: 못 지우는 사진도 [지우기]를 눌리게 두고(흐리게·aria-disabled) 누르면 이유를 한 줄 보인다 — 폰에서는 title(마우스 올림)이 안 보여 무반응처럼 보였다.
+      if (id === 'delete' && !deletable) { b.hidden = true; continue; }
       if (id === 'delete') { const d = deletable(item); b.title = d.title; b.hidden = false; b.disabled = false; b.setAttribute('aria-disabled', String(!d.ok)); continue; }
       else if (id === 'edit' && !acts) a = {hidden:!(editable && edit && editable(item))};
       else if (acts && (id === 'edit' || id === 'more')) {
@@ -555,7 +557,7 @@ export function openPhotoStrip(opts) {
     // PHOTO-폰사진선명빨리(S73-139): 넘기는 쪽을 먼저 미리 받는다(stripOrder). 가까운 범위(앞뒤 두 장)를 벗어난 칸에는 STRIP_IDLE을 보내
     // 아직 받는 중이면 취소하게 한다(폰 원본 칸이 듣는다, 원드라이브 대기열은 순서를 당기기만 하므로 그대로).
     const nowNear = new Set();
-    for (const step of stripOrder(dir)) {
+    for (const step of ahead ? stripOrder(dir) : [0]) {
       const i = at + step;
       if (!strip.children[i]) continue;
       nowNear.add(i);

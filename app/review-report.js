@@ -162,15 +162,47 @@ function keptPhotos(scope) {
   for (const slot of scope.querySelectorAll('[data-rr-photo][data-on]')) { const el = slot.querySelector(':scope > .diary-photo'); if (el) { const k = keyOf(slot); if (!had.has(k)) had.set(k, []); had.get(k).push(el); } }
   return had;
 }
+// 크게 보기는 사진 화면·하루 기록과 같은 부품(photo-strip.js): 위로 밀기·[별표] = 별표, 아래로 밀기 = 닫기. 여기서는 지우기가 없다.
+// 별표 읽기: 사진마다 별표를 둘 자리(starTargets)를 만들고 그 달들의 별표를 읽는다.
+async function readPhotoStars(items, od, diary, starTargets) {
+  const notes = [...new Set(items.map(x => refParts(x.ref)).filter(p => p?.src === 'att').map(p => p.note))];
+  const rows = new Map((notes.length ? await diary.readDiaryRowsById(notes, rt) : []).map(r => [r.id, r]));
+  const targets = new Map(items.map(x => [x.ref, starTargets(x.ref, x.day, rows.get(refParts(x.ref)?.note))]));
+  const months = [...new Set([...targets.values()].flat().map(t => t.day.slice(0, 7)))];
+  const stars = (await Promise.all(months.map(m => od.readStars(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, rt)))).flat();
+  return {targets, set:new Set(stars.map(s => od.starKey(s.source, s.item_key)))};
+}
+// 화면에 있는 사진의 날(별표를 저장할 때의 날짜).
+function photoDays() {
+  const r = st.report, list = [...(st.day?.full?.photos || []), ...r.themes.flatMap(th => th.body.filter(x => x.t === 'photo').map(x => x.photo)), ...r.foods, ...(r.hero ? [r.hero] : [])];
+  return new Map(list.filter(p => p.day).map(p => [p.ref, p.day]));
+}
 async function viewPhoto(slot) {
   // 넘기기: 그날 펼침 안 사진은 그날 것끼리, 나머지는 화면의 큰 사진끼리
-  const strip = slot.closest('.rr-strip'), all = [...(strip || root).querySelectorAll('button[data-rr-photo]')].filter(b => !!b.closest('.rr-strip') === !!strip), at = all.indexOf(slot), refs = all.map(b => b.dataset.rrPhoto);
-  const names = all.map(b => b.getAttribute('aria-label'));
-  // 크게 보는 그림은 그 장을 펼칠 때 만든다(그날 사진이 많아도 원본을 한꺼번에 받지 않게).
-  const [{openDocumentPhotoView}, mods] = await Promise.all([import('./photo-view.js'), Promise.all(refs.map(ref => moduleOf(ref)?.().catch(() => null)))]);
-  const boxes = new Map(), box = i => boxes.get(i) || boxes.set(i, mods[i] ? elementOf(mods[i], refs[i], 'large') : document.createElement('span')).get(i);
-  const item = i => ({file:{name:names[i]}, make:() => ({shown:names[i], box:box(i)})});
-  openDocumentPhotoView({...item(Math.max(0, at)), trigger:slot, nav:refs.length > 1 ? {count:refs.length, index:at, item} : null});
+  const strip = slot.closest('.rr-strip'), all = [...(strip || root).querySelectorAll('button[data-rr-photo]')].filter(b => !!b.closest('.rr-strip') === !!strip), at = all.indexOf(slot);
+  const days = photoDays(), items = all.map(b => ({kind:'review', id:b.dataset.rrPhoto, ref:b.dataset.rrPhoto, name:b.getAttribute('aria-label'), day:days.get(b.dataset.rrPhoto) || ''}));
+  const [viewer, od, diary, model, mods] = await Promise.all([import('./photo-strip.js'), load.od(), load.diary(), import('./review-photo-model.mjs'), Promise.all(items.map(x => moduleOf(x.ref)?.().catch(() => null)))]);
+  if (window.KPTURouter?.current !== 'review' || viewer.photoStripOpen()) return;
+  let stars = null, failed = false;
+  const busy = new Set(), targetsOf = item => stars?.targets.get(item.ref) || [];
+  const isStarred = item => targetsOf(item).some(t => stars.set.has(od.starKey(t.source, t.key)));
+  async function toggleStar(item) {
+    if (!stars) { viewer.photoStripNote(failed ? '별표를 지금은 쓸 수 없어요' : '별표를 아직 못 읽었어요. 잠시 뒤 다시 눌러 주세요.'); return; }
+    if (!targetsOf(item).length) { viewer.photoStripNote('이 사진은 별표를 못 해요.'); return; }
+    if (busy.has(item.ref)) return;
+    busy.add(item.ref);
+    const saved = await od.saveStars({set:stars.set, targets:targetsOf(item), on:!isStarred(item), rt, paint:viewer.photoStripRefresh});
+    busy.delete(item.ref);
+    viewer.photoStripNote(saved ? '' : '별표를 저장하지 못했어요. 다시 눌러 주세요.');
+  }
+  const order = new Map(items.map((x, i) => [x, i])), when = item => (item.day ? dayName(item.day) : '');
+  slot.focus({preventScroll:true}); // 닫으면 초점이 누른 사진으로 돌아온다(우클릭 메뉴에서 연 때도)
+  viewer.openPhotoStrip({host:document.getElementById('reviewView'), list:() => items, index:Math.max(0, at), title:'돌아보기 사진', layerName:'review-photo', ahead:false,
+    element:(item, size, opts) => { const mod = mods[order.get(item)]; return mod ? elementOf(mod, item.ref, size, {label:opts.label}) : Object.assign(document.createElement('span'), {className:'diary-photo'}); },
+    label:item => item.name, when, caption:item => item.name,
+    info:item => [['찍은 때', when(item)], ['출처', {att:'하루 기록', od:'원드라이브', ph:'폰'}[refParts(item.ref)?.src]]],
+    isStarred, toggleStar});
+  void readPhotoStars(items, od, diary, model.starTargets).then(got => { stars = got; viewer.photoStripRefresh(); }, () => { failed = true; });
 }
 
 // ---- 고치기 ----
@@ -764,7 +796,7 @@ window.KPTURouter?.on?.('review', () => {
 // 이 화면 안에서 메뉴 [돌아보기]를 또 누르면 기록 칸이 하나 는다. 뒤로가기로 앞 칸에 오면 그 칸의 기간을 다시 그린다(라우터가 자리를 다 고쳐 쓴 다음에 본다).
 window.addEventListener('resize', foldDay);
 // 다른 화면으로 간다: 쓰던 글은 저장하고 위치 맞추기는 그만둔다(숨은 화면에 남지 않게).
-window.addEventListener('kptu:view-changed', event => { if (event.detail?.view === 'review') return; adjusting?.cancel(); commitOpen(); edits.leave(); });
+window.addEventListener('kptu:view-changed', event => { if (event.detail?.view === 'review') return; if (document.querySelector('#reviewView > .diary-viewer')) void import('./photo-strip.js').then(m => m.closePhotoStrip({fromBack:true, restore:false})); adjusting?.cancel(); commitOpen(); edits.leave(); });
 window.addEventListener('popstate', () => setTimeout(() => {
   const at = window.KPTURouter?.current === 'review' ? reviewPlace(window.KPTURouter.place?.('review')?.rp) : null;
   if (at && placeOf(at.kind, at.from) !== placeOf(st.kind, st.from)) void show(at.kind, at.from);
