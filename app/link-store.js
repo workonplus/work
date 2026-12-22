@@ -16,12 +16,11 @@ window.addEventListener('kptu:session-changed', () => cache.clear());
 
 // 사업 보고의 app_record_links(노트 → 이 보고). 노트 이름·잠금 판정 칸을 함께.
 async function linkRowsOfMeeting(id) {
-  const links = await list(`/rest/v1/app_record_links?workspace_id=eq.${enc(ws())}&meeting_id=eq.${enc(id)}&note_id=not.is.null&status=eq.confirmed&select=id,note_id&order=id.asc`);
-  const notes = await byIds('app_notes', links.map(l => l.note_id), 'id,title,raw_text,kind,record_kind,metadata', '&deleted_at=is.null');
-  const byId = new Map(notes.map(n => [n.id, n]));
+  // 연결 줄과 그 노트를 한 번에 읽는다.
+  const links = await list(`/rest/v1/app_record_links?workspace_id=eq.${enc(ws())}&meeting_id=eq.${enc(id)}&note_id=not.is.null&status=eq.confirmed&select=id,note_id,note:app_notes(id,title,raw_text,kind,record_kind,metadata,deleted_at)&order=id.asc`);
   return links.flatMap(l => {
-    const n = byId.get(l.note_id);
-    if (!n || (n.kind && n.kind !== 'note') || n.record_kind === 'report') return [];
+    const n = l.note;
+    if (!n || n.deleted_at || (n.kind && n.kind !== 'note') || n.record_kind === 'report') return [];
     return [{table: 'links', id: l.id, noteId: n.id, column: 'meeting_id', type: 'note', ref: n.id, state: 'live', title: n.title || n.raw_text || '', note: n}];
   });
 }

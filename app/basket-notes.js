@@ -2127,7 +2127,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const folder = folderName(folderOf(selected));
     // S67-48: #태그 칩(이름 = [태그] 보기로, × = 빼기)과 [+ 태그]. 태그가 없어도 [+ 태그]는 보인다.
     const hash = tagChipsHtml(tagsOfNote(selected), {addOpen:!!readPick?.isOpen()});
-    box.innerHTML = `${folder ? `<span class="note-meta-folder" data-note-meta-folder>폴더 ${esc(folder)}</span>` : ''}<span class="note-meta-tags" data-note-meta-tags>${hash}</span>${tags ? `<span class="basket-note-state">${tags}</span>` : places.length || linked ? '' : `<span class="basket-note-state"><span class="basket-state-text">${esc(noteState(selected, links).status === '확정' ? '분류 완료' : '연결 없음')}</span></span>`}${noteDaysHtml(selected)}${newsItemOf(selected) ? '<button type="button" class="note-meta-news" data-note-news>기사로 가기</button>' : ''}`;
+    // '연결 없음'은 두지 않는다: 연결은 아래 '연결' 줄이 보여 준다(여기서는 이은 기록을 다 알 수 없어 틀린 말이 됐다).
+    const done = !places.length && !linked && noteState(selected, links).status === '확정';
+    box.innerHTML = `${folder ? `<span class="note-meta-folder" data-note-meta-folder>폴더 ${esc(folder)}</span>` : ''}<span class="note-meta-tags" data-note-meta-tags>${hash}</span>${tags ? `<span class="basket-note-state">${tags}</span>` : done ? '<span class="basket-note-state"><span class="basket-state-text">분류 완료</span></span>' : ''}${noteDaysHtml(selected)}${newsItemOf(selected) ? '<button type="button" class="note-meta-news" data-note-news>기사로 가기</button>' : ''}`;
     // NEWS-클리핑 C2: 뉴스 클리핑 기사 메모(metadata.news_item_id)인 노트는 [기사로 가기] → 뉴스 클리핑 화면에 그 기사를 연다.
     box.querySelector('[data-note-day]')?.addEventListener('change', e => void changeNoteDay(e.currentTarget));
     paintProps();
@@ -2259,6 +2261,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
         if (selected?.id !== id || owner !== scope() || !settled) return;
         const same = tied && tied.size === keys.size && [...keys].every(k => tied.has(k));
         if (!same) { tied = keys; paintRelatedNow(); }
+        settleBack(id);
       },
       newNote:{create:async title => {
         const saved = await createNoteDoc({title:String(title || '새 노트').slice(0, 120), raw_text:''}, rt);
@@ -2273,9 +2276,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const row = rowById(id);
     if (row && pinLock.noteHidden(row)) { pinLock.askNotes(); return true; }
     if (!row) return false;
+    const y = window.scrollY; // 뒤로 오면 누르던 자리
     noteComments.detach(); closeMenu(); manual.reset();
     if (!await openReady(id, {focus:false}) || selected?.id !== id) return true;
-    if (subLayers[subLayers.length - 1]?.from !== from) pushSubLayer(from, id, after);
+    // 돌아갈 칸의 자리는 여기서 맞춘다(브라우저의 자동 스크롤 복원이 뒤에 덮지 않게, 그 칸만 manual).
+    if (subLayers[subLayers.length - 1]?.from !== from) { pageOwnsScroll(true); pushSubLayer(from, id, after, y); pageOwnsScroll(false); }
     window.scrollTo({top:0, behavior:'instant'}); readFocus().focus({preventScroll:true});
     return true;
   }
@@ -2492,19 +2497,29 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (!(await askConfirm(anchor, {text, ok:textDirty() ? '저장 안 함' : '삭제', danger:true})) || busy || selected?.id !== id) return false;
     return close({force:true});
   }
-  function pushSubLayer(from, childId, after = null) {
+  function pushSubLayer(from, childId, after = null, y = null) {
     const entry = {from, h:null, resume:resumeParent && resumeParent.from === from ? resumeParent : null};
     entry.h = window.KPTURouter?.layer?.open(`basket-notesub-${subLayers.length + 1}`, {
       close: () => {
         if (busy) return false;
         const text = closeText().replace('목록으로', '상위 노트로'); if (text && !confirmLeave(text)) return false;
         const at = subLayers.indexOf(entry); if (at >= 0) subLayers.splice(at);
-        if (notes.some(n => n.id === from)) { void openReady(from).then(ok => { if (ok) { void resumeEdit(entry.resume); after?.(); } }); } else close({focus:false, force:true, fromBack:true});
+        if (notes.some(n => n.id === from)) { void openReady(from).then(ok => { if (ok) { if (y !== null) backTo(from, y); void resumeEdit(entry.resume); after?.(); } }); } else close({focus:false, force:true, fromBack:true});
         return true;
       },
       reopen: () => open(childId),
     }) || null;
     if (entry.h) subLayers.push(entry);
+  }
+  // 연결 줄로 떠났던 노트로 돌아오면 읽던 자리로. 아래 칸(연결·관련)이 늦게 차서 덜 내려갔으면 연결 줄을 다 읽은 때 한 번 더 맞춘다.
+  let backSpot = null;
+  function backTo(id, y) {
+    window.scrollTo({top:y, behavior:'instant'});
+    backSpot = window.scrollY < y - 1 ? {id, y, at:window.scrollY} : null;
+  }
+  function settleBack(id) {
+    const spot = backSpot; backSpot = null;
+    if (spot?.id === id && Math.abs(window.scrollY - spot.at) < 2) window.scrollTo({top:spot.y, behavior:'instant'});
   }
   // 겹 모두(맨 위부터)를 라우터에 돌려준다 — 노트를 닫거나 화면을 비울 때.
   function releaseSubLayers() { const subs = subLayers; subLayers = []; for (let k = subs.length - 1; k >= 0; k--) subs[k].h.close(); }

@@ -31,17 +31,13 @@ export function mountLinkLine(host, opts) {
   mounted.set(host, inst);
   return inst;
 }
-// 창을 띄우기 전에 줄을 미리 읽어 둔다(보고 창처럼 아래에 붙은 창은 뒤늦게 줄이 늘면 내용이 통째로 밀린다). 늦거나 실패해도 창은 연다.
-export const preloadLinks = me => Promise.race([
-  readConnections(me).then(got => { cache.set(linkKey(me), got); }, () => {}),
-  new Promise(done => setTimeout(done, 2000)),
-]);
 export function detachLinkLine(host) { const was = mounted.get(host); was?.detach(); mounted.delete(host); if (host) { host.replaceChildren(); host.hidden = true; } }
 
 function createLine(host, first) {
   let opts = first, alive = true, run = 0, settled = false, failed = false, drawn = '';
   const me = first.me, id = linkKey(me);
   let data = cache.get(id) || null;
+  const self = {};
   const hidden = new Set();
   host.hidden = false;
   host.classList.add('link-box');
@@ -83,14 +79,15 @@ function createLine(host, first) {
     forget(me);
     if (touchedLinks) { window.dispatchEvent(new Event('kptu:basket-links-changed')); await opts.reloadLinks?.().catch(() => {}); }
     if (alive) await load();
+    window.dispatchEvent(new CustomEvent('kptu:ties-changed', {detail: {from: self}})); // 아래에 열려 있는 다른 연결 줄도 다시 읽게
   }
   async function add(others) {
-    let done = 0, links = false, problem = null;
+    let done = 0, lost = 0, links = false, problem = null;
     for (const other of others) {
       try { const r = await addConnection(me, other); done++; links ||= r.table === 'links'; hidden.delete(linkKey(other)); }
-      catch (e) { problem = e; }
+      catch (e) { problem = e; lost++; }
     }
-    if (problem) notify(linkErrorText(problem), {error: true});
+    if (problem) notify(done ? `${done}개 연결했어요 · ${lost}개는 못 했어요` : linkErrorText(problem), {error: true});
     else if (done) notify(done > 1 ? `${done}개 연결했어요` : '연결했어요', {record: false});
     if (done) await changed(links);
     return done;
@@ -134,12 +131,14 @@ function createLine(host, first) {
   host.addEventListener('click', onClick);
   const onLock = () => { drawn = ''; paint(); };
   window.addEventListener('kptu:feature-lock-changed', onLock);
+  const onTies = e => { if (e.detail?.from !== self && host.isConnected) void load(); };
+  window.addEventListener('kptu:ties-changed', onTies);
   paint();
   void load();
   return {
     id,
     update(next) { opts = next; paint(); },
-    detach() { alive = false; host.removeEventListener('click', onClick); window.removeEventListener('kptu:feature-lock-changed', onLock); },
+    detach() { alive = false; host.removeEventListener('click', onClick); window.removeEventListener('kptu:feature-lock-changed', onLock); window.removeEventListener('kptu:ties-changed', onTies); },
   };
 }
 
@@ -166,10 +165,18 @@ function ensureSheet() {
   });
   return sheet;
 }
+// 만들었는데 잇기가 실패한 노트는 다음에 그것으로 다시 잇는다(누를 때마다 빈 노트가 생기지 않게).
+const unlinked = new Map(); // 끝점 열쇠 → 저장한 노트
+window.addEventListener('kptu:session-changed', () => unlinked.clear());
 async function createAndLink(p) {
+  const at = linkKey(p.me);
   try {
-    const saved = await p.newNote.create(p.title);
-    if (saved?.id && await p.add([{type: 'note', ref: saved.id}])) p.newNote.open(saved);
+    let saved = unlinked.get(at);
+    if (saved && p.found?.note && !p.found.failed.includes('note') && !p.found.note.some(n => n.ref === saved.id)) saved = null; // 그사이 지운 노트
+    saved ||= await p.newNote.create(p.title);
+    if (!saved?.id) return;
+    unlinked.set(at, saved);
+    if (await p.add([{type: 'note', ref: saved.id}])) { unlinked.delete(at); p.newNote.open(saved); }
   } catch { notify('새 노트를 만들지 못했어요. 다시 눌러 주세요.', {error: true}); }
 }
 function view() {

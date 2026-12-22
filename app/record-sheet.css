@@ -1,6 +1,5 @@
 /* UI-모바일업데이트겹쳐보기: a linked record shown as a card over project/organization detail on a phone (record-sheet.js).
    It rises from just above the bottom tabs (like the menu sheet and write window) and never reaches a wide screen. */
-.modal.record-sheet{z-index:60}
 .record-sheet-card{display:flex;flex-direction:column;width:min(100%,560px);max-height:min(82dvh,720px);padding:0;overflow:hidden;transition:transform .18s ease}
 .record-sheet-card.dragging{transition:none}
 .record-sheet-head{flex:none;padding:6px var(--kptu-space-4) var(--kptu-space-2);border-bottom:1px solid var(--kptu-border);touch-action:none;cursor:grab;user-select:none}
@@ -62,4 +61,3 @@
 /* 작은 그림(40px)의 가운데 누르기(크게 보기)가 ⋯ 칸에 가리지 않게 기록 띠 사진 칸의 ⋯는 18px(우클릭·꾹 누르기도 같은 ⋯를 연다). */
 :is(#ps3DetailModal,#wdModal) .record-photo-thumbs .photo-fold-tile.record-photo>details>summary{width:18px;height:18px;min-width:0;min-height:0}
 /* LINK-서로연결(요청 4325): 기록 글 아래 연결 줄 자리를 미리 잡는다(줄 모양은 link-line.css). */
-.record-sheet-links { min-height: var(--ds-compact-height); }

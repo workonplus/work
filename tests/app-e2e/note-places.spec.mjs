@@ -90,7 +90,7 @@ test('놓인 곳이 없으면 줄도 안내도 없다(확정 전 제안은 세�
   await expect(d.locator('[data-note-places]')).toBeHidden();
   await expect(d.locator('[data-note-place-add]')).toHaveCount(0);
   await expect(d.locator('[data-note-read]')).not.toContainText('놓인 곳');
-  await expect(d.locator('[data-note-meta]')).toContainText('연결 없음');
+  await expect(d.locator('[data-note-meta]')).not.toContainText('연결 없음');
   expect(f.errors).toEqual([]);
 });
 
