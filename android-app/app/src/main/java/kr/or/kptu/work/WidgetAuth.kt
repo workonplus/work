@@ -59,8 +59,8 @@ object WidgetRules {
     const val LIBRARY_FILES = "$SUPABASE/functions/v1/library-files"
 
     /**
-     * APP-뒤에서받기 ①(요청 #4226, BackDown.kt): [파일] 클라우드 → 이 폰 받기. 물음표 없는 정확한 주소에 JSON 두 모양만 보낸다(BackDownRules.allowedBody):
-     * media(원본 읽기, Range) 하나, 또는 trash(옮기기 원본 휴지통, confirm) 하나. 웹 화면이 쓰는 같은 서버 요청이다. 그 밖의 action·multipart는 보내지 않는다.
+     * APP-뒤에서받기 ①(요청 #4226, BackDown.kt): [파일] 클라우드 → 이 폰 받기. 물음표 없는 정확한 주소에 JSON 세 모양만 보낸다(BackDownRules.allowedBody):
+     * media(원본 읽기, Range) 하나, media-url(원드라이브 직접 받기 주소, 요청 #4954) 하나, 또는 trash(옮기기 원본 휴지통, confirm) 하나. 웹 화면이 쓰는 같은 서버 요청이다. 그 밖의 action·multipart는 보내지 않는다.
      * APP-뒤에서올리기 ②(요청 #4226 ②, BackPut.kt): 이 폰 → 클라우드 올리기의 upload_open·upload_resume·upload_progress·upload_done 네 모양(BackPutRules.allowedBody)도.
      */
     const val CLOUD_FILES = "$SUPABASE/functions/v1/cloud-files"
@@ -282,6 +282,7 @@ class WidgetSession(
         workspace = null
         access = null
         accessUntil = 0L
+        direct = null
         vault.clear()
     }
 
@@ -682,11 +683,12 @@ class WidgetSession(
     // ── 뒤에서 받기(APP-뒤에서받기 ①, 요청 #4226, BackDown.kt) ──
 
     /**
-     * 클라우드 파일의 [start, end] 바이트(cloud-files media, Range). 앱 메모리에만 잠깐(한 조각 4MB). 401이면 토큰을 버리고 한 번만 다시.
+     * 클라우드 파일의 [start, end] 바이트(구글 드라이브 = cloud-files media, Range · 원드라이브 = 직접, 아래 directPiece). 앱 메모리에만 잠깐(한 조각 4MB). 401이면 토큰을 버리고 한 번만 다시.
      * 읽기라 다시 보내도 겹치지 않는다. 작업공간·색인 확인은 서버가 로그인 사용자로 한다(요청에 작업공간 id 없음).
      */
     fun cloudPiece(source: String, id: String, start: Long, end: Long): BackDownRules.Piece {
         require(start in 0..end && end - start < BackDownRules.PIECE)
+        if (source == "od") return directPiece(id, start, end)
         val body = BackDownRules.mediaBody(source, id)
         for (attempt in 0..1) {
             val token = when (val t = accessToken()) {
@@ -719,6 +721,72 @@ class WidgetSession(
             return BackDownRules.Piece.Got(res.bytes, if (res.status == 206) BackDownRules.rangeTotal(res.contentRange) else null)
         }
         return BackDownRules.Piece.SignedOut
+    }
+
+    /** 지금 받는 원드라이브 파일의 직접 받기 주소 하나(메모리에만, 로그·기록에 없음). */
+    @Volatile
+    private var direct: BackDownRules.Direct? = null
+
+    /**
+     * 요청 #4954: 원드라이브 파일의 [start, end]를 원드라이브에서 바로(서버는 주소만). 주소가 끝났거나 거절되면 새 주소로 한 번만 다시,
+     * 그래도 안 되면 까닭을 돌려준다 — 서버를 거치는 media로 돌아가지 않는다.
+     */
+    private fun directPiece(id: String, start: Long, end: Long): BackDownRules.Piece {
+        for (attempt in 0..1) {
+            val had = direct?.takeIf { it.id == id && now() < it.until }
+            val at = had ?: when (val a = askDirect(id)) {
+                is Ask.Ok -> a.value.also { direct = it }
+                is Ask.No -> return a.piece
+            }
+            val res = try {
+                http.direct(at.url, start, end)
+            } catch (_: IOException) {
+                return BackDownRules.Piece.Failed(BackDownRules.NETWORK, true)
+            }
+            if (res.status == 200 || res.status == 206) {
+                return BackDownRules.Piece.Got(res.bytes, if (res.status == 206) BackDownRules.rangeTotal(res.contentRange) else null)
+            }
+            direct = null
+            if (res.status == 429 || res.status >= 500) break
+        }
+        return BackDownRules.Piece.Failed(BackDownRules.SERVER, true)
+    }
+
+    private sealed class Ask {
+        class Ok(val value: BackDownRules.Direct) : Ask()
+        class No(val piece: BackDownRules.Piece) : Ask()
+    }
+
+    /** 직접 받을 주소 묻기(cloud-files media-url). 로그인·작업공간 주인·색인 확인은 서버가 한다. 401이면 토큰을 버리고 한 번만 다시. */
+    private fun askDirect(id: String): Ask {
+        for (attempt in 0..1) {
+            val token = when (val t = accessToken()) {
+                is Outcome.Ok -> t.value
+                is Outcome.SignedOut -> return Ask.No(BackDownRules.Piece.SignedOut)
+                is Outcome.Failed -> return Ask.No(BackDownRules.Piece.Failed(if (t.reason == "network") BackDownRules.NETWORK else BackDownRules.SERVER, true))
+            }
+            val headers = mapOf("Authorization" to "Bearer $token", "apikey" to WidgetRules.PUBLIC_KEY, "Content-Type" to "application/json")
+            val res = try {
+                send(WidgetRequest("POST", WidgetRules.CLOUD_FILES, headers, BackDownRules.directBody(id)))
+            } catch (_: IOException) {
+                return Ask.No(BackDownRules.Piece.Failed(BackDownRules.NETWORK, true))
+            }
+            if (res.status == 401) {
+                synchronized(lock) {
+                    if (access == token) {
+                        access = null
+                        accessUntil = 0L
+                    }
+                }
+                if (attempt == 0) continue
+                return Ask.No(BackDownRules.Piece.SignedOut)
+            }
+            if (res.status != 200) return Ask.No(BackDownRules.pieceFailed(res.status))
+            val body = try { MiniJson.parse(res.body) } catch (_: Exception) { null }
+            val got = BackDownRules.direct(id, body, now()) ?: return Ask.No(BackDownRules.Piece.Failed(BackDownRules.REFUSED, false))
+            return Ask.Ok(got)
+        }
+        return Ask.No(BackDownRules.Piece.SignedOut)
     }
 
     /** 옮기기: 다 받은 원본을 그 클라우드 휴지통으로(cloud-files trash, 화면과 같은 요청). 이미 없는 것(404)은 간 것으로 센다. */

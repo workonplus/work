@@ -10,6 +10,8 @@ import { servePagesCors } from './hwp-editor.mjs';
 // S52-44 ③: 한글 파일 미리보기는 저장소 한글 엔진(칸막이 iframe)이 읽는다 — 흉내 서버는 진짜 시험용 한글 파일을 돌려준다.
 const HWP = readFileSync(new URL('../../fixtures/hwp-lab/sample.hwp', import.meta.url)), HWPX = readFileSync(new URL('../../fixtures/hwp-lab/sample.hwpx', import.meta.url));
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
+// 요청 #4954: 원드라이브 원본은 서버가 준 이 주소에서 화면이 바로 받는다. 서버(Edge)로 원드라이브 원본을 달라면 흉내 서버가 거절한다.
+export const DIRECT_HOST = 'https://fake.files.1drv.com';
 export const UPLOAD_HOST = 'https://upload.example.test';
 // 시계는 2026-10-06 10:00 서울(home-entry.mjs).
 const item = o => ({ parent_id: null, is_folder: false, mime: null, size_bytes: 1000, modified_at: '2026-10-01T01:00:00Z', hash: null, trashed: false, starred: false, library_doc_id: null, ...o });
@@ -45,7 +47,7 @@ export function fakePdf() {
 export async function filesServer(page, { connected = { od: true, gd: true }, prefs = [], prefsFail = false, prefsMissing = false, slowMs = 0, starFail = false } = {}) {
   // findFail: {status, message} — 찾기·묶음 읽기를 그 오류로 실패시킨다(서버 시간 초과 흉내 등).
   const server = { items: ITEMS(), calls: [], pendingSync: null, directItems: [], findFail: null, jobs: [], jobSeq: 0, jobsHold: false, jobFail: '',
-    slots: {}, upChunk: 4, slotHold: false, puts: [], prefs: prefs.map(x => ({ ...x })), prefCalls: [], prefReads: 0 };
+    slots: {}, upChunk: 4, slotHold: false, puts: [], direct: [], directFail: '', prefs: prefs.map(x => ({ ...x })), prefCalls: [], prefReads: 0 };
   // 흉내 클라우드 이어 올리기 자리(브라우저가 조각을 직접 보냄, CORS 머리 포함). slotHold면 조각 응답을 붙잡아 둔다(멈춤·숨김 시험).
   await page.route(UPLOAD_HOST + '/**', async route => {
     const req = route.request(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT', 'access-control-allow-headers': 'content-range' };
@@ -61,6 +63,16 @@ export async function filesServer(page, { connected = { od: true, gd: true }, pr
     const reply = o => route.fulfill(o).catch(() => {});
     if (slot.bytes < slot.size) return reply({ status: 308, headers: cors });
     return reply({ status: 201, headers: cors, contentType: 'application/json', body: JSON.stringify({ id: 'cloudNew' + (Object.keys(server.slots).indexOf(req.url()) + 1) }) });
+  });
+  const original = it => (it?.mime === 'text/plain' ? { contentType: 'text/plain; charset=utf-8', body: '가짜 메모 첫 줄\n둘째 줄' }
+    : /\.hwpx?$/i.test(it?.name || '') ? { contentType: 'application/octet-stream', body: /x$/i.test(it.name) ? HWPX : HWP } : { contentType: 'application/pdf', body: fakePdf() });
+  // directFail: 'abort'(막힘·끊김) | 'expired'(주소 기한 지남 403).
+  await page.route(DIRECT_HOST + '/**', async route => {
+    const req = route.request(), u = new URL(req.url()), id = decodeURIComponent(u.pathname.slice(1)), headers = { 'access-control-allow-origin': '*' };
+    server.direct.push({ id, method: req.method(), auth: req.headers().authorization || '', apikey: req.headers().apikey || '', referer: req.headers().referer || '' });
+    if (server.directFail === 'abort') return route.abort();
+    if (server.directFail) return route.fulfill({ status: 403, headers, body: 'expired' });
+    return route.fulfill({ status: 200, headers, ...original(server.items.find(i => i.source === 'od' && i.item_id === id)) });
   });
   const trail = (source, id) => {
     const out = [];
@@ -92,10 +104,10 @@ export async function filesServer(page, { connected = { od: true, gd: true }, pr
       if (a === 'preview') return route.fulfill({ status: 200, contentType: 'application/pdf', body: fakePdf() });
       if (a === 'media') {
         const it = server.items.find(i => i.source === body.source && i.item_id === body.id);
-        if (it?.mime === 'text/plain') return route.fulfill({ status: 206, contentType: 'text/plain; charset=utf-8', body: '가짜 메모 첫 줄\n둘째 줄' });
-        if (/\.hwpx?$/i.test(it?.name || '')) return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: /x$/i.test(it.name) ? HWPX : HWP });
-        return route.fulfill({ status: 200, contentType: 'application/pdf', body: fakePdf() });
+        if (body.source === 'od') return ok({ ok: false, error: 'od_bytes_through_edge' }, 502);
+        return route.fulfill({ status: 200, ...original(it) });
       }
+      if (a === 'media-url') return body.source === 'od' ? ok({ ok: true, url: `${DIRECT_HOST}/${encodeURIComponent(body.id)}?tempauth=fake-short-lived`, expires_in: 3000, size: null }) : ok({ ok: false, error: 'direct_unsupported' }, 415);
       if (a === 'open-url') return ok({ ok: true, url: 'https://example.org/fake-open' });
       // S69-62 휴지통 보기: server.gdTrash(구글 휴지통 흉내, 2개씩 쪽 나눔) · 원드라이브는 목록 없이 웹 휴지통 주소만 · 되살리기는 confirm:true만.
       if (a === 'trash_list') {

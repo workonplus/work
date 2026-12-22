@@ -65,7 +65,7 @@ test('폰 412 나무: 파일 줄 누르기 = 상세 창 없이 바로 열기 · 
   await file.locator('[data-fx-tmenu]').click();
   await menu(page).getByRole('button', { name: '내려받기', exact: true }).click();
   expect((await dl).url()).toMatch(/^blob:/);
-  expect(edgeCalls(server, 'media').some(c => c.body.id === 'OD!11')).toBe(true);
+  expect(edgeCalls(server, 'media-url').some(c => c.body.id === 'OD!11')).toBe(true);
   // ⑤ 폴더 줄 누르기는 그대로(그 자리 펼치기·접기) — 열기를 부르지 않는다.
   const opens = edgeCalls(server, 'open-url').length;
   await od.locator('[data-fx-fold="od:OD!1"] .ft-main').click();

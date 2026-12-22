@@ -154,7 +154,7 @@ test('메뉴·화면 연결: [파일] 칸(하위 줄 업무 자료)은 하단바
   // 읽기: 색인 읽기 함수 3개 + Edge 읽기 동작. 쓰기(S48-45): Edge write()로 다섯 가지만(confirm:true를 붙임). 표에 직접 쓰지 않는다.
   assert.deepEqual([...new Set([...js.matchAll(/rpc\('(\w+)'/g)].map(m => m[1]))].sort(), ['app_cloud_find_in', 'app_cloud_list', 'app_cloud_trail']);
   // S51-20 ③: 같은 저장소 옮기기 알림의 [되돌리기]는 사람이 누른 것만 같은 move(confirm:true)로 원래 폴더에 보낸다.
-  assert.deepEqual([...new Set([...js.matchAll(/(?:edge\('|action: (?:kind === 'office' \? )?')([\w-]+)'/g)].map(m => m[1]))].sort(), ['folder', 'job_add', 'job_cancel', 'job_list', 'job_pause', 'media', 'mkdir', 'move', 'open-url', 'preview', 'rename', 'star', 'status', 'sync', 'thumb',
+  assert.deepEqual([...new Set([...js.matchAll(/(?:edge\('|action: (?:kind === 'office' \? )?')([\w-]+)'/g)].map(m => m[1]))].sort(), ['folder', 'job_add', 'job_cancel', 'job_list', 'job_pause', 'media', 'media-url', 'mkdir', 'move', 'open-url', 'preview', 'rename', 'star', 'status', 'sync', 'thumb',
     'upload_done', 'upload_open', 'upload_progress', 'upload_resume']);
   // S52-43 ②: 이름 바꾸기 [되돌리기](원래 이름으로 rename)·폴더째 다른 저장소로(받을 곳에 같은 폴더 모양 mkdir)도 사람이 누른 것만 confirm:true.
   assert.match(js, /body: \{action: 'rename', source: r\.source, id: r\.item_id, name: r\.name, confirm: true\}/);
@@ -555,4 +555,17 @@ test('DBSIZE130: 텔레그램 수집 달 폴더(messages 아래 YYYY-MM, 구글)
   for (const [s, t] of [['od', at('2026-12', 'messages')], ['gd', at('2026-12', '가상 자료')], ['gd', at('2026-13', 'messages')], ['gd', at('files', 'messages')], ['gd', [{ depth: 0, name: '2026-12' }]], ['gd', null], ['gd', []]]) assert.equal(isPieceFolder(s, t), false);
   // 서버 판정과 같은 폴더 이름
   for (const m of ['2026-01', '2026-12', '2026-00', '2026-1', '12026-12']) assert.equal(isPieceFolder('gd', at(m, PIECE_HOME)), PIECE_MONTH.test(m), m);
+});
+
+test('원드라이브 원본 직접 받기(요청 #4954): Microsoft 배달 주소만, 위험한 종류는 받기용으로, 옛 길로 돌아가지 않음', async () => {
+  const {directUrl, directType, DIRECT_HOSTS, errorText: say} = await import('../app/files-model.mjs');
+  const {ONEDRIVE_MEDIA} = await import('../cloudflare/web2-csp.mjs');
+  assert.deepEqual([...DIRECT_HOSTS].sort(), ONEDRIVE_MEDIA.map(x => x.replace('https://*', '')).sort(), '화면 CSP보다 넓지 않게');
+  assert.equal(directUrl('https://a.files.1drv.com/x?t=1'), 'https://a.files.1drv.com/x?t=1');
+  for (const bad of ['http://a.1drv.com/x', 'https://a.1drv.com.evil.test/x', 'https://u:p@a.1drv.com/x', 'https://a.1drv.com:8443/x', 'https://evil.example/x', 'blob:https://a.1drv.com/x', '', null, {}]) assert.equal(directUrl(bad), '', String(bad));
+  assert.equal(directType('image/JPEG; x=1'), 'image/jpeg');
+  for (const bad of ['text/html', 'image/svg+xml', 'application/xhtml+xml', '', null]) assert.equal(directType(bad), 'application/octet-stream', String(bad));
+  assert.match(say('direct_failed'), /원드라이브에서 바로 받지 못했어요/);
+  const js = readFileSync(new URL('../app/files.js', import.meta.url), 'utf8');
+  assert.match(js, /if \(r\.source === 'od'\) return odOriginal\(r\.item_id, range\);\n  return bytes\(\{action: 'media'/);
 });

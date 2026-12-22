@@ -147,6 +147,8 @@ import { memosNow, memoState, loadMemos, onMemos, memoExists, resetMemos } from 
 import { createMemoThread, memoChipsHtml } from './memo-thread.js';
 import { memoRowHtml, bindMemoLines } from './memo-lines.js'; // MML1: 메모 모아 보기 줄 = 밑줄 목록 줄과 같은 공용 줄 부품 + ⋯ 메뉴
 import { paintRelated } from './note-related.js'; // S69-98 NOTE-에버노트 ⑦ 관련 노트
+import { kindTagHtml, notePlaces } from './link-kinds.mjs'; // LINK-서로연결 1-나: 놓인 곳 칩·두 글자 꼬리표
+import { openPlace } from './place-open.js';
 import { requestLibraryDocument } from './basket-library-send.js';
 import { sourceLine, sourceSlot, findSummaryFolder } from './summary-note-model.mjs';
 import { openReview, keepsPlain, dropPlain } from './review-open.js'; // 돌아보기 노트는 보고서 화면으로(요청 4182)
@@ -458,7 +460,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   onHighlights(() => { if (loaded && !selected && !marksRun && !dragging && view === 'comment') renderList(); });
   // UI-노트고정: pinned notes first, then by last change.
   const sorted = () => sortNotes(notes);
-  const chips = note => links.filter(l => l.note_id === note.id && l.status === 'confirmed').map(link => {
+  // LINK 1-나(요청 4325): 조직·사업(그 자체)은 노트 머리 '놓인 곳' 줄(paintPlaces)에만 — 정보 줄에는 그 밖의 연결만(같은 것을 두 번 보이지 않음).
+  const chips = note => links.filter(l => l.note_id === note.id && l.status === 'confirmed' && !(l.organization_id && l.organization?.name) && !(l.project_id && l.project?.name)).map(link => {
     const [kind, label] = chipKinds.find(([key]) => link[key + '_id']) || ['other', '연결'];
     const name = link[kind]?.name || link[kind]?.title || link[kind]?.series_name || '연결 대상 없음';
     return `<span class="basket-chip" data-chip-kind="${esc(kind)}"><span class="basket-chip-dot ui-color-dot" aria-hidden="true"></span><span class="a11y-only">${esc(label)}: </span>${esc(name)}</span>`;
@@ -2098,15 +2101,27 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (on && !top.childElementCount) { top.innerHTML = '<button type="button" class="row-act" data-mr-report>보고서로 보기</button>'; top.firstElementChild.addEventListener('click', () => void openReview(selected.metadata.review.kind, selected.metadata.review.from, rt)); }
     top.hidden = !on;
   }
+  // '놓인 곳' 칩 줄의 그리기 주인. 연결은 노트를 열기 전에 읽어 두므로(canOpen) 첫 그림에 함께 선다. 놓인 곳이 없으면 줄 없음.
+  function paintPlaces(places) {
+    const host = detail.querySelector('[data-note-places]'); if (!host) return;
+    const html = places.length ? '<span class="note-place-label">놓인 곳</span>' + places.map(p => {
+      const body = `${kindTagHtml(p.kind)}<span class="note-place-name">${esc(p.name)}</span>`;
+      const main = p.open ? `<button type="button" class="row-act basket-chip-open" data-note-place="${p.kind}" data-note-place-id="${esc(p.id)}">${body}</button>` : `<span class="basket-chip-name">${body}</span>`;
+      return `<span class="basket-chip" data-chip-kind="${p.kind}">${main}</span>`;
+    }).join('') + `<button type="button" class="ds-chip note-place-add" data-note-place-add>${word('+ 조직·사업')}</button>` : '';
+    host.hidden = !places.length;
+    if (host.innerHTML !== html) host.innerHTML = html; // 같으면 다시 그리지 않는다(초점 유지)
+  }
   function paintMeta() {
     if (!selected) return;
     paintSource();
     paintReview();
-    const box = detail.querySelector('[data-note-meta]'), tags = chips(selected);
+    const box = detail.querySelector('[data-note-meta]'), tags = chips(selected), places = notePlaces(selected.id, links);
+    paintPlaces(places);
     const folder = folderName(folderOf(selected));
     // S67-48: #태그 칩(이름 = [태그] 보기로, × = 빼기)과 [+ 태그]. 태그가 없어도 [+ 태그]는 보인다.
     const hash = tagChipsHtml(tagsOfNote(selected), {addOpen:!!readPick?.isOpen()});
-    box.innerHTML = `${folder ? `<span class="note-meta-folder" data-note-meta-folder>폴더 ${esc(folder)}</span>` : ''}<span class="note-meta-tags" data-note-meta-tags>${hash}</span>${tags ? `<span class="basket-note-state">${tags}</span>` : `<span class="basket-note-state"><span class="basket-state-text">${esc(noteState(selected, links).status === '확정' ? '분류 완료' : '연결 없음')}</span></span>`}${noteDaysHtml(selected)}${newsItemOf(selected) ? '<button type="button" class="note-meta-news" data-note-news>기사로 가기</button>' : ''}`;
+    box.innerHTML = `${folder ? `<span class="note-meta-folder" data-note-meta-folder>폴더 ${esc(folder)}</span>` : ''}<span class="note-meta-tags" data-note-meta-tags>${hash}</span>${tags ? `<span class="basket-note-state">${tags}</span>` : places.length ? '' : `<span class="basket-note-state"><span class="basket-state-text">${esc(noteState(selected, links).status === '확정' ? '분류 완료' : '연결 없음')}</span></span>`}${noteDaysHtml(selected)}${newsItemOf(selected) ? '<button type="button" class="note-meta-news" data-note-news>기사로 가기</button>' : ''}`;
     // NEWS-클리핑 C2: 뉴스 클리핑 기사 메모(metadata.news_item_id)인 노트는 [기사로 가기] → 뉴스 클리핑 화면에 그 기사를 연다.
     box.querySelector('[data-note-day]')?.addEventListener('change', e => void changeNoteDay(e.currentTarget));
     paintProps();
@@ -2294,7 +2309,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     memoPanel.close(); ++epoch; dropField(); editing = false; editFrom = rest = null; linkOpen = false; placeDetail(); onOpenChange(true);
     // UI-엔터저장: title Enter / body Ctrl+Enter (PC) save through the shared rule (enter-save.js).
     detail.dataset.enterSave = '[data-note-save]';
-    detail.innerHTML = `<div class="basket-detail-head">${basketBackHtml(selected?.id, NOTE_BACK, rt)}<div class="note-head-main ds-doc-icons" data-note-head-main>${NOTE_HEAD_ICONS}</div></div><div class="basket-read note-read" data-note-read><nav class="note-crumb" data-note-crumb aria-label="상위 노트" hidden></nav><p class="note-pub-line" data-note-pub-line hidden></p><p class="note-pub-line note-alarm-line" data-note-alarm-line hidden><button type="button" class="row-act note-pub-act" data-note-alarm-open></button></p><div class="ni" data-note-source hidden></div><p class="note-source-line" data-note-summary-source hidden></p><section class="mr-top line-w" data-note-review aria-label="돌아보기" hidden></section><div class="basket-read-text line-w" data-basket-read-text tabindex="-1" role="region" aria-label="노트 본문"></div><section class="note-sub-box" data-note-subs aria-label="하위 노트" hidden></section><div class="basket-html-views" data-basket-html-views tabindex="-1" role="region" aria-label="HTML 첨부 화면"></div><div class="note-photos" data-note-photos tabindex="-1" role="region" aria-label="사진" hidden></div><p class="basket-note-meta" data-note-meta></p><div class="note-props" data-note-props role="group" aria-label="속성" hidden></div><div data-note-tag-pick hidden></div><section class="note-rel-box" data-note-related aria-label="연결·관련 노트" hidden></section><section class="memo-th" data-note-comments aria-label="메모"></section></div><div class="basket-editor note-editor" data-note-editor hidden><label class="basket-text-label">노트 제목<textarea rows="1" data-note-title-input data-autogrow data-enter-field="single" autocomplete="off" enterkeyhint="done"></textarea></label><div class="note-body-field" data-note-body-field role="group" aria-label="본문"></div><div class="note-edit-tags" data-note-edit-tags role="group" aria-label="태그"><span class="note-meta-tags" data-note-edit-tag-chips></span><div data-note-edit-tag-pick hidden></div></div></div><div data-note-attachments class="note-files" tabindex="-1" role="region" aria-label="첨부 파일"></div><button type="button" data-note-reload hidden>노트 최신화</button><div data-basket-manual hidden></div><div class="basket-actions note-edit-actions save-row save-row-sticky" data-note-edit-actions hidden><button type="button" class="secondary save-row-start" data-note-big-write>큰 창에서 수정</button><span class="ds-doc-icons save-row-start">${noteMemoBtn()}</span><button type="button" class="secondary" data-note-cancel>취소</button><button type="button" class="primary" data-note-save>저장</button></div><p data-basket-status role="status"></p>`;
+    detail.innerHTML = `<div class="basket-detail-head">${basketBackHtml(selected?.id, NOTE_BACK, rt)}<div class="note-head-main ds-doc-icons" data-note-head-main>${NOTE_HEAD_ICONS}</div></div><div class="basket-read note-read" data-note-read><nav class="note-crumb" data-note-crumb aria-label="상위 노트" hidden></nav><div class="note-places" data-note-places role="group" aria-label="놓인 곳" hidden></div><p class="note-pub-line" data-note-pub-line hidden></p><p class="note-pub-line note-alarm-line" data-note-alarm-line hidden><button type="button" class="row-act note-pub-act" data-note-alarm-open></button></p><div class="ni" data-note-source hidden></div><p class="note-source-line" data-note-summary-source hidden></p><section class="mr-top line-w" data-note-review aria-label="돌아보기" hidden></section><div class="basket-read-text line-w" data-basket-read-text tabindex="-1" role="region" aria-label="노트 본문"></div><section class="note-sub-box" data-note-subs aria-label="하위 노트" hidden></section><div class="basket-html-views" data-basket-html-views tabindex="-1" role="region" aria-label="HTML 첨부 화면"></div><div class="note-photos" data-note-photos tabindex="-1" role="region" aria-label="사진" hidden></div><p class="basket-note-meta" data-note-meta></p><div class="note-props" data-note-props role="group" aria-label="속성" hidden></div><div data-note-tag-pick hidden></div><section class="note-rel-box" data-note-related aria-label="연결·관련 노트" hidden></section><section class="memo-th" data-note-comments aria-label="메모"></section></div><div class="basket-editor note-editor" data-note-editor hidden><label class="basket-text-label">노트 제목<textarea rows="1" data-note-title-input data-autogrow data-enter-field="single" autocomplete="off" enterkeyhint="done"></textarea></label><div class="note-body-field" data-note-body-field role="group" aria-label="본문"></div><div class="note-edit-tags" data-note-edit-tags role="group" aria-label="태그"><span class="note-meta-tags" data-note-edit-tag-chips></span><div data-note-edit-tag-pick hidden></div></div></div><div data-note-attachments class="note-files" tabindex="-1" role="region" aria-label="첨부 파일"></div><button type="button" data-note-reload hidden>노트 최신화</button><div data-basket-manual hidden></div><div class="basket-actions note-edit-actions save-row save-row-sticky" data-note-edit-actions hidden><button type="button" class="secondary save-row-start" data-note-big-write>큰 창에서 수정</button><span class="ds-doc-icons save-row-start">${noteMemoBtn()}</span><button type="button" class="secondary" data-note-cancel>취소</button><button type="button" class="primary" data-note-save>저장</button></div><p data-basket-status role="status"></p>`;
     manual.attach(detail.querySelector('[data-basket-manual]'));
     makeTagPicks();
     // NOTE-내용확대축소(S61-16 ③): 읽기 머리 줄 [−] 100% [+] — 노트 글(--note-zoom)과 HTML 첨부(html-frame.js가 다시 그림)만 바뀐다.
@@ -2357,14 +2372,18 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     ++openAsk;
     if (!selected) listScroll = window.scrollY;
     const downFrom = layer && selected && noteParentReady() && selected.id !== id && childrenOf(notes, selected.id).some(k => k.id.toLowerCase() === String(id).toLowerCase()) ? selected.id : null;
+    const other = selected?.id !== id;
     selected = notes.find(n => n.id === id); if (!selected) return;
     if (downFrom) pushSubLayer(downFrom, selected.id);
     showDetail();
+    // 다른 노트를 열면 맨 위(머리 아래 '놓인 곳' 줄)에서 시작한다. 밑줄·메모 자리로 가는 열기는 이 뒤에 그 자리로 굴리고,
+    // 뒤로 돌아온 화면의 읽던 자리는 라우터(restoreScroll)가 다시 맞춘다.
+    if (other) window.scrollTo({top:0, behavior:'instant'});
     paintRead(); paintMeta(); paintMode(); lineGrip?.place();
     void loadHighlights().catch(() => {}); // 노트 밑줄(S62-17) — 읽히면 onHighlights가 칠한다
     noteComments.attach(detail.querySelector('[data-note-comments]'), {type:'note', id:selected.id, title:lineTitle(selected)}); memoPanel.paintCount();
     if (splitOpen()) renderList(); // 왼쪽 나무에 지금 연 노트 표시
-    if (focus) readFocus().focus();
+    if (focus) readFocus().focus({preventScroll:true}); // 긴 본문에 초점을 주며 화면이 굴러 머리 줄이 밀려나지 않게
   }
   // S69-27: 두 칸에서 노트를 연 채 왼쪽 나무의 다른 노트를 누르면 그 노트로 바꾼다(고치던 글이 있으면 먼저 묻는다). 열린 노트가 없으면 그냥 열기.
   async function switchNote(id, anchor) {
@@ -2699,6 +2718,13 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const row = notes.find(n => n.id.toLowerCase() === target);
     if (!row || pinLock.noteHidden(row)) { showToast(row ? '잠긴 노트예요.' : '연결한 노트를 찾지 못했어요. 삭제됐을 수 있어요.'); return; }
     if (!busy) open(row.id);
+  });
+  // '놓인 곳' 칩 = 그 조직·사업 화면을 노트 위에 연다(뒤로가기 한 번 = 이 노트). [+ 조직·사업] = ⋯ [연결하기]와 같은 고르기.
+  detail.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-note-place],[data-note-place-add]'); if (!b || busy) return;
+    const id = selected?.id;
+    if (b.hasAttribute('data-note-place-add')) { void manual.open('link', b).then(message => { if (selected?.id === id) say(message || ''); }); return; }
+    openPlace(b.dataset.notePlace, b.dataset.notePlaceId).catch(() => showToast(word('화면을 열지 못했어요. 다시 눌러 주세요.')));
   });
   const photosFor = id => ({...notePhotos({rt, getNote:() => selected?.id === id ? selected : null, upload:noteUpload(id)}), waiting:token => waitLine.state(token), dropWait:token => waitLine.forget(token)});
   // S87-05: [저장]을 눌렀을 때 아직 다 못 올린 사진은 편집창을 닫은 뒤 뒤에서 올리고, 끝나면 글의 사진 자리(image.wait)를 한 번에 채운다(note-wait-photos.js).
