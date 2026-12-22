@@ -143,7 +143,7 @@ const records = (page, workCalendar) => async () => {
   await page.route(`${SB}/rest/v1/app_notes**`, r => {
     const q = new URL(r.request().url()).searchParams, kind = q.get('kind');
     // 줄을 눌렀을 때 '아직 있는가' 읽기
-    if (r.request().method() === 'GET' && q.get('select') === 'id' && /^eq\.a[12]0{6}-/.test(q.get('id') || '')) return r.fulfill({json:[{id:q.get('id').slice(3)}]});
+    if (r.request().method() === 'GET' && (q.get('select') || '').startsWith('id') && q.get('limit') === '1' && /^eq\.a[12]0{6}-/.test(q.get('id') || '')) return r.fulfill({json:[{id:q.get('id').slice(3)}]});
     if (r.request().method() === 'GET' && q.get('occurred_at') && kind === 'eq.note') return r.fulfill({json:[{id:'a1000000-0000-4000-8000-000000000001', title:'가상 그날 노트', raw_text:'', occurred_at:at('16:00'), metadata:{}}]});
     if (r.request().method() === 'GET' && q.get('occurred_at') && kind === 'eq.basket') return r.fulfill({json:[{id:'a2000000-0000-4000-8000-000000000001', raw_text:'가상 업데이트 줄', occurred_at:at('09:00'), attachments:[], metadata:{}}]});
     return r.fallback();

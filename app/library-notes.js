@@ -338,9 +338,8 @@ export async function openWorkNote(id, {rt = globalThis.window?.KPTURuntime, onS
 }
 // 노트에서 보기: 노트 화면 그 노트로.
 export async function viewWorkNote(id, rt = globalThis.window?.KPTURuntime) {
-  const tasks = await import('./basket-note-tasks.js');
-  tasks.requestNoteDocOpen(id, rt);
-  window.KPTURouter?.go?.('basket', {source: 'delegated'});
+  const {openNote} = await import('./source-open.js');
+  await openNote(id, {rt});
 }
 // 삭제: 노트 휴지통 + 되돌리기(노트 화면과 같은 길). 휴지통에 들어갔으면 true.
 export async function trashWorkNote(id, rt = globalThis.window?.KPTURuntime) {
