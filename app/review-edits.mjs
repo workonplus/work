@@ -62,10 +62,12 @@ export function createEdits(host) {
   // 가는 중인 고침까지 얹은 보고서(고친 곳만, 그리기 전).
   function made(book) {
     return book.jobs.reduce((report, job) => {
-      if (job.undone || job.wait) return report;
+      if (job.undone || job.wait || stored(job, report)) return report;
       try { const v = valueOf(job, report, applied(book, report)); return v === undefined ? report : withEdit(report, job.key, v, book.period); } catch { return report; }
     }, book.saved);
   }
+  // 가는 중인 고침이 읽은 것에 벌써 들어 있다(서버는 저장했고 답이 아직 안 왔다): 한 번 더 얹지 않는다.
+  const stored = (job, report) => job.sent && !same(job.before, job.after) && same(report.edits[job.key], job.after);
   // 화면에 보일 보고서. 글 칸이 남았는데 그 테마가 없어졌으면(다시 만들기·빼기·저장 못 한 새 테마) 그 글만 든 빈 테마를 뒤에 둔다(loose) — [저장]하면 테마가 된다.
   function shown(book) {
     const report = made(book), out = applied(book, report), names = new Map();
@@ -94,11 +96,11 @@ export function createEdits(host) {
   }
   async function run(job) {
     const {book} = job;
-    let got = null, sent = false;
+    let got = null;
     const make = report => {
       const now = applied(book, report), v = valueOf(job, report, now);
       job.shownBefore = job.theme ? now.themes.find(t => t.id === job.theme) || null : null;
-      job.before = report.edits[job.key]; job.after = v === undefined ? job.before : withEdit(report, job.key, v, book.period).edits[job.key]; sent = v !== undefined;
+      job.before = report.edits[job.key]; job.after = v === undefined ? job.before : withEdit(report, job.key, v, book.period).edits[job.key]; job.sent = v !== undefined;
       return v;
     };
     try { got = await host.write(book.note, job.key, make); }
@@ -106,7 +108,7 @@ export function createEdits(host) {
       // 답을 못 받았어도 서버에는 저장됐을 수 있다: 서버 값을 다시 읽어 맞춘다(못 읽으면 전에 알던 값).
       job.why = error;
       const now = error?.now || await Promise.resolve().then(() => host.read(book.note)).catch(() => null);
-      if (now && !error?.now && sent && !same(job.before, job.after) && same(now.report.edits[job.key], job.after)) got = now;
+      if (now && !error?.now && stored(job, now.report)) got = now;
       else if (now) adopt(book, now);
     }
     settle(job, got);

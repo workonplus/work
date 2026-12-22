@@ -1,3 +1,4 @@
+import {autoLink} from './video-embed.mjs';
 import {waitHtml, waitInlineHtml, emptyHtml} from './wait-state.js';
 import {floatingWindowOpen} from './open-window.mjs'; // ★LIB-바깥파일놓기안됨 전수: 다른 화면 칸에 붙은 창은 위에 뜬 창이 아니다
 import {swatchHtml} from './color-swatch.mjs'; // UI-색고르기통일: 프로젝트 색 칸도 공용 부품
@@ -440,7 +441,7 @@ function basketRecord(b,{open=false}={}){const text=recordShownText(b);return `<
 // UI-기록줄균일(S70-85): 기록 줄 = 본문 두 줄 높이 고정 + 펼칠 것이 있는 줄만 ⋯ 아래 꺾쇠, 본문 글자를 누르면 그 자리에서 펴고 접기(text-clamp.js 공용,
 // 조직 관리 기록과 같은 부품). 펼칠 것이 없는 줄의 글자를 누르면 지금처럼 그 기록을 연다. 그리기 뒤마다 ps3PaintFiles가 잰다.
 const PS3_FOLD={row:'[data-ps3-records]>[data-basket-link]',text:'.ps3-rec-text',slot:row=>row};
-function ps3PaintFiles(){const host=$('#ps3Body');if(!host||!detail)return;paintRecordFiles(host,detail.basketLinks||[],rt);bindRecordFiles(host,()=>detail?.basketLinks||[],{rt,onError:text=>toast(text)});bindRecordFold(host,PS3_FOLD,{click:false});syncRecordFold(host,PS3_FOLD)}
+function ps3PaintFiles(){const host=$('#ps3Body');if(!host||!detail)return;host.querySelectorAll('.ps3-content-body,.ps3-summary p').forEach(autoLink);/* 요청 4944 */paintRecordFiles(host,detail.basketLinks||[],rt);bindRecordFiles(host,()=>detail?.basketLinks||[],{rt,onError:text=>toast(text)});bindRecordFold(host,PS3_FOLD,{click:false});syncRecordFold(host,PS3_FOLD)}
 // MTG-프로젝트합치기 결정 ⑥(10/28 19:38 '지난 진행 기록 화면 없음'): 옛 진행 기록(app_project_progress_updates)·기록 없는 진행 항목
 // 줄은 이 목록에 그리지 않는다(기록은 사업 보고 한 곳, 표·데이터는 보존). 정리함 업데이트·노트 연결 줄(결정 ⑦)만 날짜순으로 남는다.
 function recordItems(d){return (d.basketLinks||[]).map(b=>({key:keyOf(b.occurred_at),at:Date.parse(b.occurred_at)||0,html:basketRecord(b)})).sort((a,b)=>b.key.localeCompare(a.key)||b.at-a.at)}
@@ -627,7 +628,7 @@ async function saveBlock(form){
     state.textContent='저장 완료';form.dataset.dirty='false';
     Object.assign(b,body);
     const node=form.closest('[data-ps3-block]');
-    if(node){node.querySelector('h5').textContent=b.title||'제목 없음';node.querySelector('.ps3-content-body').innerHTML=blockBody(b)}
+    if(node){node.querySelector('h5').textContent=b.title||'제목 없음';node.querySelector('.ps3-content-body').innerHTML=blockBody(b);autoLink(node.querySelector('.ps3-content-body'))}
     await refreshDetail({preserveOpenEditors:true});
   }catch(e){if(form.isConnected){state.textContent=`저장 실패: ${e.message||e}`;button.disabled=false}else toast('저장했어요. 화면을 다시 그리지 못했어요.')}
 }

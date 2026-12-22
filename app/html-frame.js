@@ -142,13 +142,23 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
     let loads = 0, readies = 0, drawn = false, port = null, drawnTimer = 0;
     const view = frame;
     const stopWaiting = () => { window.removeEventListener('message', onReady); clearTimeout(drawnTimer); port?.close(); };
+    // 부모 화면이 칸막이를 옮겨 붙이면(폴드 펼침·창 폭: 노트 상세 칸이 두 칸 ↔ 한 화면 자리로 옮겨 감, 요청 4945번) 브라우저는 iframe 창을 버리고 새 창으로
+    // 다시 불러온다. 이것은 문서의 이동이 아니라서, 새 칸막이로 처음 HTML을 다시 그린다. 창 객체(WindowProxy)는 안쪽 문서가 어디로 이동해도 같고
+    // 부모 DOM에서 떼었다 붙일 때만 바뀐다. 안쪽 문서(고유 origin)는 부모 DOM에 손댈 수 없어 이 판정을 만들어 낼 수 없다.
+    let shell = null;
+    const redrawIfMoved = () => {
+      if (frame !== view || !view.isConnected || !shell || view.contentWindow === shell) return false;
+      show();
+      return true;
+    };
     const leave = () => {
-      if (frame !== view) return;
+      if (frame !== view || redrawIfMoved()) return;
       stopWaiting(); frames.delete(frame); frame.remove(); frame = null;
       note.textContent = HTML_FRAME_TEXT.left;
       again.hidden = false;
     };
     frame.addEventListener('load', () => {
+      if (frame !== view || redrawIfMoved()) return;
       if (++loads > OWN_LOADS) return leave();
       if (loads === OWN_LOADS && !drawn) drawnTimer = setTimeout(leave, DRAWN_WAIT_MS);
     });
@@ -173,6 +183,7 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
     frames.add(frame);
     again.hidden = true;
     box.append(frame);
+    shell = view.contentWindow;
   }
   const again = button('다시 보기', show);
   again.hidden = true;

@@ -36,6 +36,9 @@ test('기다리는 것: [다시 알림] 시각이 지나 다시 떠오르면 다
   assert.equal(m.freshCount({updates: [], waiting: [wait({due: '2026-12-20'})]}, seen), 0);
   assert.equal(m.waitingSurface(wait({due: '2026-12-21'})), Date.parse('2026-12-22T00:00:00+09:00'));
   assert.equal(m.freshCount({updates: [], waiting: [wait({created: '2026-12-21T03:30:00Z'})]}, seen), 1, '본 뒤에 새로 들어온 기다림');
+  // 요청 #4960: 같은 약속이 다시 나오면 새 줄 대신 있던 줄(만든 때 그대로)의 기한이 바뀐다 — 본 줄은 새 숫자로 뜨지 않고, 새 기한이 지나면 그때 다시 센다.
+  assert.equal(m.freshCount({updates: [], waiting: [wait({due: '2026-12-20', said: '2026-12-21'})]}, seen), 0, '이미 지난 기한 그대로면 다시 세지 않음');
+  assert.ok(m.waitingSurface(wait({due: '2026-12-23', said: '2026-12-21'})) > Date.parse(SEEN_AT), '새 기한이 지나는 날 다시 떠오름');
 });
 
 test('다가오는 것: 본 열쇠로 가린다 — 새 일정·같은 일정의 다른 날은 새 줄', () => {

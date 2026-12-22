@@ -12,7 +12,7 @@ export const lifeFolder = (folders, kind) => (folders || []).find(f => lifeOf(f)
 // 그래서 칸 값도 답의 것으로 바꾸고, 이 화면에서 아직 보내지 않은 칸(mark)만 화면 값을 남긴다. 옷장·식물이 함께 쓴다.
 export function mergeSaved(note, row, mark = null) {
   if (!row) return note;
-  const out = {...note, updated_at: row.updated_at || note.updated_at, ...(row.attachments ? {attachments: row.attachments} : {})};
+  const out = {...note, updated_at: row.updated_at || note.updated_at, ...(row.attachments ? {attachments: row.attachments} : {}), ...(row.metadata ? {metadata: row.metadata} : {})};
   if (!('props' in row)) return out;
   const props = {...(row.props || {})};
   for (const k of mark || []) { const v = note.props?.[k]; if (v == null) delete props[k]; else props[k] = v; }

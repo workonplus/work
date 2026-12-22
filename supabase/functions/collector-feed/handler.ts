@@ -927,31 +927,30 @@ async function earlierItems(db: Db, ws: string, input: TelegramInput, log: Log):
   }
 }
 // ---- 기다리는 것(FORGETWORK ①-b, 요청 4411) --------------------------------------------------------------------------
-// 표 app_waiting_items(migration 20261216200000, service_role은 칸별 넣기만). 누가 = 약속 메시지를 보낸 사람의 이름표 열쇠(앱 스크립트 HMAC, 번호 원문 아님)와
+// 표 app_waiting_items(migration 20261216200000)에 넣는 길은 서버 함수 app_waiting_save(20261222180000) 하나다(요청 #4960): 같은 사람의 같은 약속이
+// 기다리는 중이면 새 줄 대신 그 줄의 기한·말한 날을 새로 하고, 옛 메시지·이미 닫은 약속은 다시 넣지 않는다. 판정·잠금은 모두 DB가 한다. 누가 = 약속 메시지를 보낸 사람의 이름표 열쇠(앱 스크립트 HMAC, 번호 원문 아님)와
 // 표시 이름(손 이름 → 요청 이름 → 라벨). 무엇·기한은 AI가 고른 한 줄. 원문은 넣지 않는다(출처 소식은 source_ref로 이어짐).
 // 표가 아직 없거나(DB 적용 전) 쓰기에 실패해도 소식 저장은 그대로 두고 개수만 로그에 남긴다.
 export const WAITING_TABLE = "app_waiting_items";
-export type WaitingRow = { workspace_id: string; origin: "telegram"; who_key: string | null; who_name: string; what: string; due_day: string | null; said_day: string; source_ref: string };
+export const WAITING_SAVE_FN = "app_waiting_save";
+export type WaitingRow = { origin: "telegram"; who_key: string | null; who_name: string; what: string; due_day: string | null; said_day: string; said_at: string; source_ref: string };
 const WHO_KEY = /^[A-Za-z0-9_.:-]{1,80}$/;
-export function waitingRow(ws: string, input: TelegramInput, p: TgPromise, feedRef: string, names: ReadonlyMap<string, string>, keyOf: ReadonlyMap<string, string>): WaitingRow | null {
+export function waitingRow(input: TelegramInput, p: TgPromise, feedRef: string, names: ReadonlyMap<string, string>, keyOf: ReadonlyMap<string, string>): WaitingRow | null {
   const m = input.messages[p.quote];
   if (!m) return null;
   const key = keyOf.get(m.sender) ?? null;
   const who = [...(cleanName(names.get(m.sender) ?? "") || m.sender)].slice(0, 40).join("");
   const ref = `wait:${feedRef}`;
   if (!who || !/^wait:(tg|call):[A-Za-z0-9_.:-]{1,190}$/.test(ref)) return null;
-  return { workspace_id: ws, origin: "telegram", who_key: key && WHO_KEY.test(key) ? key : null, who_name: who, what: p.what, due_day: p.due, said_day: input.day, source_ref: ref };
+  return { origin: "telegram", who_key: key && WHO_KEY.test(key) ? key : null, who_name: who, what: p.what, due_day: p.due, said_day: input.day, said_at: new Date(m.at).toISOString(), source_ref: ref };
 }
-export async function saveWaiting(db: Db, rows: WaitingRow[], log: Log) {
+export async function saveWaiting(db: Db, ws: string, rows: WaitingRow[], log: Log) {
   if (!rows.length) return 0;
-  try {
-    const saved = await db.insertIgnore(WAITING_TABLE, "workspace_id,source_ref", rows, "id");
-    log("telegram_waiting_saved", { count: saved });
-    return saved;
-  } catch {
-    log("telegram_waiting_failed", { count: rows.length });
-    return 0;
-  }
+  const r = await db.rpcObject(WAITING_SAVE_FN, { p_workspace: ws, p_rows: rows });
+  if (!r.ok) { log("telegram_waiting_failed", { count: rows.length, stage: r.code }); return 0; }
+  const added = num(r.value.added);
+  log("telegram_waiting_saved", { count: added, renewed: num(r.value.renewed), skipped: num(r.value.skipped) });
+  return added;
 }
 
 // FORGETWORK ①-b2 저절로 닫힘(요청 4411, 설계 2-2절): 이 묶음에 '나'가 아닌 보낸 사람의 이름표 열쇠가 있으면, 그 사람이 전에 한 약속 중 아직 기다리는 것(최근 20줄)을
@@ -1108,7 +1107,7 @@ async function runTelegram(db: Db, ws: string, input: TelegramInput, nowMs: numb
       if (item.ask && item.ask.to === "all" && !allowAll) groupAsksSkipped++;
       else if (item.ask) asksFound++; // FORGETWORK: 후보로 넣지 않고 개수만(글·이름·번호 없음)
       // FORGETWORK ①-b: 상대가 나에게 한 약속은 '기다리는 것' 한 줄로(저장된 소식마다 하나, 같은 소식이면 다시 넣지 않음).
-      const w = item.promise ? waitingRow(ws, input, item.promise, `${prefix}${n + 1}`, names, keyOf) : null;
+      const w = item.promise ? waitingRow(input, item.promise, `${prefix}${n + 1}`, names, keyOf) : null;
       if (w) waiting.push(w);
     }
   }
@@ -1122,8 +1121,9 @@ async function runTelegram(db: Db, ws: string, input: TelegramInput, nowMs: numb
   if (personal) await autoDoneOtherRooms(db, ws, input.room_key, replyMsgs, deps.log);
   if (asksFound) deps.log("telegram_ask_not_saved", { count: asksFound });
   if (parsedAi.promiseDropped) deps.log("telegram_promise_dropped", { count: parsedAi.promiseDropped });
-  await saveWaiting(db, waiting, deps.log);
+  // 먼저 '왔다'고 한 옛 약속을 닫고, 그다음 새 약속을 넣는다(거꾸로면 받은 뒤 새로 한 같은 약속이 옛 줄에 합쳐진 채 함께 닫힌다).
   await closeKeptWaiting(db, ws, open, parsedAi.kept, nowMs, deps.log);
+  await saveWaiting(db, ws, waiting, deps.log);
   return callResult({ kept });
 }
 

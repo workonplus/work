@@ -1429,6 +1429,8 @@ html .doc-kind-pick > select.cc-kind-select.is-on{ color:var(--kptu-ink); font-w
 .basket-photo-more-btn::-webkit-details-marker{display:none}
 .basket-photo-more-panel{position:absolute;right:0;top:100%;z-index:3;display:flex;flex-direction:column;min-width:140px;padding:4px;border-radius:var(--ds-radius-control);background:var(--ds-photo-stage);border:1px solid var(--ds-photo-ink)}
 .basket-photo-more-panel :is(a,button){display:block;min-height:44px;padding:0 12px;border:0;background:transparent;color:var(--ds-photo-ink);font-size:var(--ds-text-row);text-align:left;text-decoration:none;line-height:44px;cursor:pointer}
+.basket-photo-more-panel :is(a,button).is-danger{color:var(--kptu-bar-danger)}
+.basket-photo-more-panel :is(a,button).is-danger:not(:first-child){border-top:var(--ds-line-width,1px) solid var(--kptu-bar-line);border-radius:0}
 .basket-photo-note{position:absolute;left:0;right:0;bottom:8px;z-index:2;margin:0;padding:0 16px;text-align:center;font-size:var(--ds-text-row);pointer-events:none}
 .basket-photo-note:empty{display:none}
 .basket-photo-note:not(:empty){text-shadow:0 0 4px var(--ds-photo-stage)}
