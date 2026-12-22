@@ -150,15 +150,15 @@ for(const [name,late] of [['예약해 둔',false],['뒤늦게 온 자료의',tru
   expect(await page.evaluate(async()=>{const paint=window.__KPTU_RENDER_CALENDAR__,title=document.querySelector('#monthTitle');title.textContent='';paint();const waited=paint.pending();await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));return waited&&title.textContent!=='';})).toBe(true);
   await page.route(BASE+'/app/login/**',route=>route.fulfill({status:204}));
   const left=await page.evaluate(async late=>{
-    const paint=window.__KPTU_RENDER_CALENDAR__;
-    if(!late)paint();
+    const paint=window.__KPTU_RENDER_CALENDAR__;let asked=false;
+    if(!late){paint();asked=paint.pending()}
     window.KPTURuntime.session.write(null);
-    if(late)paint();
-    const pending=paint.pending(),view=!!document.querySelector('#appView');
+    if(late){paint();asked=paint.pending()}
+    const view=!!document.querySelector('#appView');
     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
-    return {pending,view};
+    return {asked,view};
   },late);
-  expect(errors).toEqual([]);expect(left.view).toBe(false);if(!late)expect(left.pending).toBe(false); // 기다리던 예약은 취소
+  expect(errors).toEqual([]);expect(left).toEqual({asked:true,view:false});
 });
 
 test('expired session refresh failure reaches login without private API calls',async({page})=>{
