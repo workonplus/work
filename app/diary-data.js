@@ -375,6 +375,8 @@ const PHOTO_WAIT_MS = 60000;
 const photoCache = new Map();
 // PHOTO-크게보기빨리: 이미 다 받은 그림 주소(같은 키). 크게 보기가 큰 그림을 받는 동안 작은 그림을 바로 띄울 때 쓴다(요청 없음).
 const photoReady = new Map();
+// 화면이 못 그린 그림의 키: 다음 읽기는 브라우저가 들고 있던 것을 쓰지 않고 새로 받는다.
+const rereads = new Set();
 // ver(옷장 시트 그림, 요청 4857번) = 원본 내용의 지문. 드라이브에서 같은 파일의 내용이 바뀌면 지문이 달라져 다른 그림으로 다룬다(옛 그림 주소·브라우저가 들고 있던 것을 쓰지 않음).
 const photoKey = (noteId, fileId, size, ver = '') => `${noteId}:${fileId}:${size}${ver ? `:${ver}` : ''}`;
 export const readyDiaryPhotoUrl = (noteId, fileId, size = 'small', ver = '') => photoReady.get(photoKey(noteId, fileId, size, ver)) || '';
@@ -391,13 +393,13 @@ export function photoSessionChanged(session) {
   return true;
 }
 globalThis.window?.addEventListener?.('kptu:session-changed', event => { photoSessionChanged(event?.detail?.session || null); });
-export function clearPhotoCache() { for (const flight of photoCache.values()) flight.then(url => URL.revokeObjectURL(url), () => {}); photoCache.clear(); photoReady.clear(); loosePhotos.clear(); }
+export function clearPhotoCache() { for (const flight of photoCache.values()) flight.then(url => URL.revokeObjectURL(url), () => {}); photoCache.clear(); photoReady.clear(); loosePhotos.clear(); rereads.clear(); }
 // The browser could not draw this cached photo (revoked or undecodable): forget it so the next read fetches again.
 // Only the cached copy that failed is dropped (another photo element may already have read a fresh one).
 export function forgetDiaryPhoto(noteId, fileId, size, failedUrl, ver = '') {
   const key = photoKey(noteId, fileId, size, ver), flight = photoCache.get(key);
   if (!flight) return Promise.resolve();
-  return flight.then(url => { if (url === failedUrl && photoCache.get(key) === flight) { photoCache.delete(key); photoReady.delete(key); URL.revokeObjectURL(url); } }, () => {});
+  return flight.then(url => { if (url === failedUrl && photoCache.get(key) === flight) { rereads.add(key); photoCache.delete(key); photoReady.delete(key); URL.revokeObjectURL(url); } }, () => {});
 }
 // via(옷장 시트, 요청 4756): 'pic'·'photo'·'wear'(입은 그림)·'body'(기준 몸)면 노트 첨부가 아니라 옷 노트에 적힌 시트 그림·사진이다 — 그 권한을 따로 보는 서버 함수 wardrobe-sheet에서 받는다.
 export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTURuntime, fetcher = globalThis.fetch, via = '', keep = false, ver = ''} = {}) {
@@ -414,7 +416,10 @@ export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTUR
     const token = rt.session.read()?.access_token;
     if (!token) throw new Error('session');
     const query = new URLSearchParams({...(via ? {action:'picture', which:via} : {action:'photo'}), note_id:noteId, file_id:fileId, size, ...(via ? {exact:'1'} : {}), ...(ver ? {v:ver} : {})}); // exact: 구글이 줄여 둔 그림은 방금 바뀐 파일이면 옛 그림일 수 있어 원본에서 받는다
-    const response = await fetcher(`${rt.config.url}/functions/v1/${via ? 'wardrobe-sheet' : 'basket-files'}?${query}`, {headers:{apikey:rt.config.key, Authorization:'Bearer ' + token}, signal:AbortSignal.timeout(PHOTO_WAIT_MS), ...(fresh ? {cache:'reload'} : {})});
+    // 첨부의 작은 그림은 내용이 바뀌지 않는다(바꾸면 파일 id가 바뀜): 한 번 받았으면 브라우저 HTTP 캐시 것을 쓰고 서버에 다시 달라고 하지 않는다(요청 4954).
+    // 서버의 주인 확인은 처음 받을 때 거친다. 지운 사진·다른 사람의 사진은 목록에 없어 부르지 않는다.
+    const cache = fresh || rereads.has(key) ? 'reload' : !via && size === 'small' ? 'force-cache' : '';
+    const response = await fetcher(`${rt.config.url}/functions/v1/${via ? 'wardrobe-sheet' : 'basket-files'}?${query}`, {headers:{apikey:rt.config.key, Authorization:'Bearer ' + token}, signal:AbortSignal.timeout(PHOTO_WAIT_MS), ...(cache ? {cache} : {})});
     const type = response.headers.get('content-type') || '';
     if (!response.ok || !/^image\//.test(type)) throw new Error('photo');
     loose = !!via && response.headers.get('X-Photo-Exact') === '0'; // 머리글이 없으면 예전 서버 함수

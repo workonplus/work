@@ -94,11 +94,12 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
     // 옷장 시트(요청 4756번): s.sheet = {rows, pics, links, stamp, error}. 서버 함수 wardrobe-sheet의 답 모양 그대로.
     // 작은 사본 표: s.thumbs = Map(파일 id → {image, created_at}).
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_thumbs', r => {
-      const req = r.request(), q = new URL(req.url()).searchParams, ids = (q.get('file_id') || '').match(/^in\.\((.*)\)$/)?.[1].split(',');
+      const req = r.request(), q = new URL(req.url()).searchParams, f = q.get('file_id') || '', ids = f.startsWith('eq.') ? [f.slice(3)] : f.match(/^in\.\((.*)\)$/)?.[1].split(','), made = q.get('created_at')?.slice(3);
       s.thumbCalls.push({ m: req.method(), ids });
-      if (req.method() === 'POST') { const b = req.postDataJSON(); if (!s.thumbs.has(b.file_id)) s.thumbs.set(b.file_id, { image: b.image, created_at: '2026-12-10T00:00:00Z' }); return r.fulfill({ status: 201, body: '' }); }
+      if (req.method() === 'POST') { const b = req.postDataJSON(); if (!s.thumbs.has(b.file_id)) s.thumbs.set(b.file_id, { image: b.image, created_at: new Date(Date.parse('2026-12-10T00:00:00Z') + s.thumbCalls.length).toISOString() }); return r.fulfill({ status: 201, body: '' }); }
       if (req.method() === 'DELETE') { for (const id of ids) s.thumbs.delete(id); return r.fulfill({ status: 204, body: '' }); }
-      return json(r, [...s.thumbs].filter(([id]) => !ids || ids.includes(id)).map(([file_id, v]) => ({ file_id, ...v })));
+      const cols = (q.get('select') || 'file_id,image,created_at').split(',');
+      return json(r, [...s.thumbs].filter(([id, v]) => (!ids || ids.includes(id)) && (!made || v.created_at === made)).map(([file_id, v]) => Object.fromEntries(cols.map(c => [c, c === 'file_id' ? file_id : v[c]]))));
     });
     // 오늘 날씨(요청 #4756): s.sky = {fresh, days, feed(받으면 들어올 줄), delay, error}. 없으면 아직 DB·함수를 적용하지 않은 서버(404). 지역은 옷장 폴더 보기 설정에서.
     const skyNow = () => ({ region: s.folders.find(f => f.table_view?.life === 'wardrobe')?.table_view.wardrobe?.region || null, fresh: s.sky.fresh === true, days: s.sky.days || [] });

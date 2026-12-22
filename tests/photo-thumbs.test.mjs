@@ -3,16 +3,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const T = await import('../app/photo-thumbs.js');
 const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(30, 1)]).toString('base64');
-function runtime(answer) { const calls = []; let ws = 'w1'; return {calls, move: v => { ws = v; }, context: {read: () => ({workspace: {id: ws}})}, api: async (url, opt = {}) => { calls.push({url, ...opt}); return answer(url, opt); }}; }
+const login = {config: {url: 'https://x.test', key: 'k'}, session: {ensure: async () => true, read: () => ({access_token: 't'})}};
+// 사본 본문은 rt.api가 아니라 fetch로 받는다(브라우저 HTTP 캐시).
+function serve(t, body) { const asked = [], old = globalThis.fetch; globalThis.fetch = async (url, opt) => { asked.push({url: String(url), cache: opt.cache, auth: opt.headers.Authorization}); return body(String(url), opt); }; t.after(() => { globalThis.fetch = old; }); return asked; }
+const image = text => new Response(JSON.stringify(text ? [{image: text}] : []));
+function runtime(answer) { const calls = []; let ws = 'w1'; return {calls, ...login, move: v => { ws = v; }, context: {read: () => ({workspace: {id: ws}})}, api: async (url, opt = {}) => { calls.push({url, ...opt}); return answer(url, opt); }}; }
 
-test('같은 순간에 찾는 그림은 한 번에 읽고, 없는 그림은 null', async () => {
-  const rt = runtime(() => [{file_id: 'a', image: WEBP}]);
+test('같은 순간에 찾는 그림은 있는지를 한 번에 묻고, 본문은 만든 시각이 든 주소로 HTTP 캐시를 써서 받는다. 없는 그림은 null', async t => {
+  const asked = serve(t, () => image(WEBP)), rt = runtime(() => [{file_id: 'a', created_at: '2026-12-01T00:00:00+00:00'}]);
   const [a, again, b] = await Promise.all([T.findThumb('a', rt), T.findThumb('a', rt), T.findThumb('b', rt)]);
-  assert.equal(rt.calls.length, 1); assert.match(rt.calls[0].url, /workspace_id=eq\.w1&file_id=in\.\(a,b\)/);
+  assert.equal(rt.calls.length, 1); assert.match(rt.calls[0].url, /workspace_id=eq\.w1&file_id=in\.\(a,b\)&select=file_id,created_at$/);
+  assert.deepEqual(asked, [{url: 'https://x.test/rest/v1/app_photo_thumbs?workspace_id=eq.w1&file_id=eq.a&created_at=eq.2026-12-01T00%3A00%3A00%2B00%3A00&select=image', cache: 'force-cache', auth: 'Bearer t'}]);
   assert.equal(a.type, 'image/webp'); assert.equal(again.size, 34); assert.equal(b, null);
 });
 test('표가 없거나 읽지 못하면 null(원본 길로)', async () => {
   assert.equal(await T.findThumb('a', runtime(() => { throw Object.assign(new Error('x'), {status: 404}); })), null);
+});
+test('받아 둔 것이 그림이 아니면 한 번 새로 받고, 그래도 안 되면 null. 묻는 사이 계정이 바뀌면 본문을 받지 않는다', async t => {
+  let good = false; const asked = serve(t, (_u, o) => o.cache === 'reload' && good ? image(WEBP) : new Response('x', {status: 500}));
+  const row = [{file_id: 'a', created_at: '2026-12-01T00:00:00Z'}];
+  assert.equal(await T.findThumb('a', runtime(() => row)), null); assert.deepEqual(asked.map(a => a.cache), ['force-cache', 'reload']);
+  good = true; assert.equal((await T.findThumb('a', runtime(() => row))).size, 34);
+  asked.length = 0; const moved = runtime(() => { moved.move('w2'); return row; }); assert.equal(await T.findThumb('a', moved), null); assert.equal(asked.length, 0);
 });
 test('사본 넣기는 겹치면 그대로 두고, 너무 크거나 계정이 바뀌었으면 넣지 않는다', async () => {
   const rt = runtime(() => null), small = new Blob([Buffer.from(WEBP, 'base64')]);
@@ -45,9 +57,19 @@ test('시트 그림은 원본에서(exact) 받고 지문이 다르면 새 주소
   assert.equal(posts.length, 2, '확인한 것과 예전 서버 함수(머리글 없음)만'); m.clearPhotoCache();
 });
 
-test('keep한 첨부 사진은 사본이 있으면 서버 사진 길을 부르지 않고, keep이 아니면 사본을 찾지 않는다', async () => {
+test('첨부의 작은 그림만 HTTP 캐시 것을 쓰고, 화면이 못 그린 그림은 새로 받는다', async () => {
+  const m = await import('../app/diary-data.js'), modes = [];
+  const rt = {...login, context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w7'}})}};
+  const fetcher = async (_u, o) => { modes.push(o.cache || ''); return new Response(new Blob(['x']), {headers: {'content-type': 'image/jpeg'}}); };
+  const url = await m.diaryPhotoUrl('n', 'f', 'small', {rt, fetcher}); await m.diaryPhotoUrl('n', 'f', 'large', {rt, fetcher});
+  await m.forgetDiaryPhoto('n', 'f', 'small', url); await m.diaryPhotoUrl('n', 'f', 'small', {rt, fetcher});
+  assert.deepEqual(modes, ['force-cache', '', 'reload']); m.clearPhotoCache();
+});
+
+test('keep한 첨부 사진은 사본이 있으면 서버 사진 길을 부르지 않고, keep이 아니면 사본을 찾지 않는다', async t => {
   const m = await import('../app/diary-data.js'), calls = [];
-  const rt = {config: {url: 'https://x.test', key: 'k'}, context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w9'}})}, session: {ensure: async () => true, read: () => ({access_token: 't'})}, api: async url => { calls.push(url); return [{file_id: 'cover', image: WEBP}]; }};
+  const rt = {config: {url: 'https://x.test', key: 'k'}, context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w9'}})}, session: {ensure: async () => true, read: () => ({access_token: 't'})}, api: async url => { calls.push(url); return [{file_id: 'cover', created_at: '2026-12-01T00:00:00Z'}]; }};
+  serve(t, () => image(WEBP));
   let fetched = 0; const fetcher = async () => { fetched++; return new Response(new Blob(['x']), {headers: {'content-type': 'image/jpeg'}}); };
   await m.diaryPhotoUrl('n', 'cover', 'small', {rt, fetcher, keep: true}); assert.equal(fetched, 0); assert.equal(calls.length, 1);
   await m.diaryPhotoUrl('n', 'other', 'small', {rt, fetcher}); await m.diaryPhotoUrl('n', 'cover', 'large', {rt, fetcher, keep: true});
