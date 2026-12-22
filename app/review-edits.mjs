@@ -1,0 +1,186 @@
+// 돌아보기 고치기의 주인 한 곳(요청 4878). 화면(review-report.js)은 그리기만, 서버 길(review-report-data.js)은 읽고 쓰기만 한다.
+// - 책(book) = 노트 하나. 서버에 저장돼 있는 보고서(saved) + 가는 중인 고침(jobs, 누른 차례) + 저장하지 못했거나 쓰는 중인 글 칸(cells) + 쓰던 답(asks). 다른 기간에 다녀와도 그대로 있다(화면 메모리만).
+// - 고침(job) 하나는 제 책에 묶이고 '가는 중 → 됨/안 됨'을 스스로 든다. 값이 아니라 '그때의 보고서를 보고 고치는 법'(make)이라, 앞 고침이 실패하거나 다른 기기에서 바뀌어도 제 자리만 고친다.
+// - 보이는 값 = saved 위에 jobs를 차례로 얹은 것. 실패하면 그 고침만 빠지므로 옛 값으로 되돌려 쓰는 일이 없다.
+// - 되돌리기 기록은 누른 순간 올린다(저장이 끝난 뒤가 아니라). 되돌리기도 고침 하나라 같은 줄에 서고, 실패하면 기록이 제 차례로 돌아온다.
+import {applyEdits, withEdit, themeKey, PARAS_MAX} from './review-report-model.mjs';
+
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const GONE = '테마가 빠져 저장하지 못했어요.', CHANGED = '그사이 바뀌어 그대로 두었어요.';
+export const newThemeId = () => `u-${Math.random().toString(36).slice(2, 10)}`;
+const dropped = report => report.edits?.['t-order']?.drop || [];
+
+// ---- 고치는 법 ----
+export const put = (key, value) => ({key, make:() => value});
+// 덩어리 하나: work(지금 덩어리) → 새 덩어리(null = 고칠 것이 없음). create = 그 덩어리가 아직 없으면 만든다. back = 이 고침만 거꾸로 하는 법(뒤에 같은 덩어리의 다른 곳을 고쳤을 때).
+export function themeEdit(id, work, {create = false, back = null, gone = GONE} = {}) {
+  return {key:themeKey(id), theme:id, back, make:(report, shown) => {
+    const th = shown.themes.find(t => t.id === id);
+    if (!th && (!(create || id.startsWith('u-')) || dropped(report).includes(id))) throw new Error(gone);
+    const next = work(th || {id, title:'', body:[]});
+    return next ? {title:next.title, body:next.body} : undefined;
+  }};
+}
+export const dropTheme = id => ({key:'t-order', make:(report, shown) => ({order:shown.themes.map(t => t.id).filter(x => x !== id), drop:[...new Set([...dropped(report), id])]})});
+export const moveTheme = (id, to) => ({key:'t-order', make:(report, shown) => {
+  const ids = shown.themes.map(t => t.id), from = ids.indexOf(id);
+  return from < 0 ? undefined : {order:movedTo(ids, from, Math.min(to, ids.length - 1)), drop:dropped(report)};
+}});
+export const movedTo = (list, from, to) => { const next = [...list], [x] = next.splice(from, 1); next.splice(to, 0, x); return next; };
+// 문단은 차례가 아니라 글로 찾는다(at = 먼저 볼 자리). was null = 새 문단, text '' = 빼기. 찾는 문단이 없어졌으면 덮지 않고 그 자리에 더한다.
+export const findPara = (body, text, at) => (body[at]?.t === 'text' && body[at].text === text ? at : body.findIndex(x => x.t === 'text' && x.text === text));
+export function setPara(body, {was, text, at}) {
+  const i = was === null ? -1 : findPara(body, was, at);
+  if (i >= 0) return text ? body.map((x, k) => (k === i ? {t:'text', text} : x)) : body.filter((_, k) => k !== i);
+  if (!text || (was !== null && findPara(body, text, at) >= 0)) return body;
+  if (body.filter(x => x.t === 'text').length >= PARAS_MAX) throw new Error(`문단은 ${PARAS_MAX}개까지예요.`);
+  const next = [...body]; next.splice(was === null ? body.length : Math.min(at, body.length), 0, {t:'text', text}); return next;
+}
+// 글 칸 하나의 고침. spot = {kind:'h'|'b'|그 밖, id, key, at, was, text, create}
+export function textEdit(spot) {
+  const {kind, id, key, at, create} = spot;
+  if (kind === 'h') return themeEdit(id, th => ({...th, title:spot.text}), {create, back:th => (th.title === spot.text ? {...th, title:spot.was} : null)});
+  if (kind !== 'b') return put(key, spot.text);
+  return themeEdit(id, th => ({...th, body:setPara(th.body, spot)}), {create, back:th => {
+    if (spot.text && findPara(th.body, spot.text, at) < 0) return null;
+    return {...th, body:spot.text ? setPara(th.body, {was:spot.text, text:spot.was || '', at}) : setPara(th.body, {was:null, text:spot.was, at})};
+  }});
+}
+
+// ---- 주인 ----
+// host = {write(note, key, make), read(note), inLine(work), changed(book, job), refuse(job), hold({label, undo}), drop(entry), say(text, {entry, error}), hide(), here()}
+export function createEdits(host) {
+  const books = new Map();
+  let tracks = [], seq = 0; // tracks = 되돌리기 기록에 올라 있는 고침(누른 차례)
+  function open(period, note, report) {
+    const book = books.get(note.id) || {id:note.id, kind:period.kind, from:period.from, period, note, saved:report, jobs:[], cells:new Set(), asks:new Map()};
+    books.set(note.id, book); adopt(book, {note, report}); return book;
+  }
+  const adopt = (book, now) => { book.note = now.note; book.saved = now.report; };
+  const valueOf = (job, report, shown) => (job.target ? restore(job.target, report, shown) : job.make(report, shown));
+  const applied = (book, report) => applyEdits(report, book.period);
+  // 가는 중인 고침까지 얹은 보고서(고친 곳만, 그리기 전).
+  function made(book) {
+    return book.jobs.reduce((report, job) => {
+      if (job.undone || job.wait) return report;
+      try { const v = valueOf(job, report, applied(book, report)); return v === undefined ? report : withEdit(report, job.key, v, book.period); } catch { return report; }
+    }, book.saved);
+  }
+  // 화면에 보일 보고서. 글 칸이 남았는데 그 테마가 없어졌으면(다시 만들기·빼기·저장 못 한 새 테마) 그 글만 든 빈 테마를 뒤에 둔다(loose) — [저장]하면 테마가 된다.
+  function shown(book) {
+    const report = made(book), out = applied(book, report), names = new Map();
+    for (const cell of book.cells) {
+      if ((cell.kind !== 'h' && cell.kind !== 'b') || out.themes.some(t => t.id === cell.id)) continue;
+      if (dropped(report).includes(cell.id)) { if (!names.has(cell.id)) names.set(cell.id, newThemeId()); cell.id = names.get(cell.id); if (cell.kind === 'h') cell.key = `h:${cell.id}`; } // 뺀 테마의 이름으로 저장하면 뺀 채로 숨는다
+      cell.create = true;
+      if (!out.themes.some(t => t.id === cell.id)) out.themes.push({id:cell.id, title:'', body:[], done:false, more:'', loose:true});
+    }
+    return out;
+  }
+
+  // ---- 저장 ----
+  // edit = 고치는 법, cell = 손으로 쓴 글의 자리(저장에 실패하면 칸으로 남긴다), gate = 알림을 미룰 약속(앞 알림의 단추를 누르는 중), wait = 저장된 뒤에만 보인다
+  function submit(book, edit, {label = '', cell = null, undo = true, tell = true, inPlace = false, gate = null, wait = false} = {}) {
+    const job = {...edit, book, label, cell, tell, gate, wait, seq:++seq, state:'going', undone:false, entry:null};
+    if (tell && !gate) host.hide(); // 앞 일의 알림은 지금 내린다(새 알림은 저장이 끝나야 뜬다)
+    if (undo && host.here()) { tracks.push(job); hold(job); }
+    return start(job, inPlace);
+  }
+  function start(job, inPlace = false) {
+    job.book.jobs.push(job);
+    host.changed(job.book, inPlace ? job : null);
+    job.done = host.inLine(() => run(job));
+    return job;
+  }
+  async function run(job) {
+    const {book} = job;
+    let got = null, sent = false;
+    const make = report => {
+      const now = applied(book, report), v = valueOf(job, report, now);
+      job.shownBefore = job.theme ? now.themes.find(t => t.id === job.theme) || null : null;
+      job.before = report.edits[job.key]; job.after = v === undefined ? job.before : withEdit(report, job.key, v, book.period).edits[job.key]; sent = v !== undefined;
+      return v;
+    };
+    try { got = await host.write(book.note, job.key, make); }
+    catch (error) {
+      // 답을 못 받았어도 서버에는 저장됐을 수 있다: 서버 값을 다시 읽어 맞춘다(못 읽으면 전에 알던 값).
+      job.why = error;
+      const now = error?.now || await Promise.resolve().then(() => host.read(book.note)).catch(() => null);
+      if (now && !error?.now && sent && !same(job.before, job.after) && same(now.report.edits[job.key], job.after)) got = now;
+      else if (now) adopt(book, now);
+    }
+    settle(job, got);
+    return job.state;
+  }
+  function settle(job, got) {
+    const {book, target} = job;
+    book.jobs.splice(book.jobs.indexOf(job), 1);
+    job.state = got ? 'saved' : 'failed'; job.skipped = !!got?.skipped;
+    if (got) adopt(book, got);
+    if (target) { if (!got) target.undone = false; host.changed(book, null); return; }
+    const later = !got && !job.undone && job.cell && keep(book, job.cell);
+    if (!got || job.skipped) forget(job);
+    host.changed(book, null);
+    if (!job.tell || job.undone || later) return;
+    const say = () => {
+      if (!got) host.say(job.why?.message || '저장하지 못했어요.', {error:true});
+      else if (job.skipped) host.say(CHANGED, {error:true});
+      else if (!job.undone) host.say(job.label, {entry:job.entry});
+    };
+    if (job.gate) void job.gate.then(say); else say();
+  }
+  // 저장하지 못한 글을 칸으로 남긴다. 같은 자리에 더 나중에 쓴 것이 있으면 그것이 이 글을 잇는다: 가는 중이면 그대로 가고(true), 열어 둔 칸이면 '저장 안 됨'이 된다.
+  const sameSpot = (later, spot) => later.kind === spot.kind && (spot.kind === 'b' ? later.id === spot.id && later.was === spot.text : later.key === spot.key);
+  function keep(book, spot) {
+    const next = book.jobs.find(j => !j.undone && j.cell && sameSpot(j.cell, spot));
+    if (next) { next.cell.was = spot.was; return true; }
+    const open = [...book.cells].find(c => sameSpot(c, spot));
+    if (open) { open.was = spot.was; open.state = 'unsaved'; } else if (spot.text) book.cells.add({...spot, state:'unsaved'});
+    return false;
+  }
+
+  // ---- 되돌리기 ----
+  function hold(job) { job.entry = host.hold({label:job.label, undo:() => undo(job)}); }
+  function forget(job) { if (job.entry) host.drop(job.entry); job.entry = null; tracks = tracks.filter(j => j !== job); }
+  // 되돌리지 못한 고침을 되돌리기 기록의 제 차례에 다시 넣는다(그 뒤에 한 일이 위에 남게).
+  function again(job) {
+    if (!host.here()) return false;
+    const later = tracks.filter(j => j.seq > job.seq && j.entry);
+    for (const j of later) host.drop(j.entry);
+    tracks = [...tracks.filter(j => j.seq < job.seq), job, ...later];
+    for (const j of [job, ...later]) hold(j);
+    return true;
+  }
+  // 고침 하나를 거둔 값. 그 뒤로 그 자리가 바뀌었으면 이 고침만 거꾸로 하고, 그럴 수 없으면 덮지 않는다(conflict).
+  function restore(job, report, now) {
+    if (job.state !== 'saved') return undefined; // 아직 가는 중이면 그 고침을 안 얹은 것으로 충분하고, 안 됐으면 되돌릴 것이 없다
+    const {key, before, after, theme} = job, cur = report.edits[key];
+    if (same(cur, before)) return undefined;
+    if (same(cur, after)) {
+      // 고치기 전의 만든 덩어리가 그사이 없어졌으면(다시 만들기) 그때 보이던 덩어리를 되살린다
+      if (theme && before === undefined && job.shownBefore && !applied(job.book, withEdit(report, key, null, job.book.period)).themes.some(t => t.id === theme)) return {title:job.shownBefore.title, body:job.shownBefore.body};
+      return before ?? null;
+    }
+    const th = job.back && now.themes.find(t => t.id === theme), next = th && job.back(th);
+    if (next) return {title:next.title, body:next.body};
+    throw Object.assign(new Error('conflict'), {code:'conflict'});
+  }
+  async function undo(job) {
+    forget(job);
+    if (job.undone || job.state === 'failed') return {silent:true};
+    const no = host.refuse(job);
+    if (no) { again(job); host.say(no, {entry:job.entry}); return {silent:true}; }
+    job.undone = true;
+    const back = start({key:job.key, book:job.book, target:job, seq:++seq, state:'going'});
+    if (await back.done === 'saved' || job.state === 'failed') return {status:'done'};
+    if (back.why?.code === 'conflict') {
+      if (!tracks.some(j => j.seq > job.seq && j.book === job.book && j.key === job.key) || !again(job)) return {status:'conflict'};
+      host.say(`그 뒤에 또 수정해서 되돌리지 않았어요: ${job.label}`, {error:true}); return {silent:true};
+    }
+    if (!again(job)) return false;
+    host.say(`되돌리지 못했어요: ${job.label}`, {error:true, entry:job.entry}); return {silent:true};
+  }
+  // 다른 화면으로 가면 되돌리기 기록이 비워진다(small-notice.js). 가는 중인 저장은 그대로 끝난다.
+  function leave() { for (const j of tracks) j.entry = null; tracks = []; }
+  return {open, shown, submit, leave};
+}

@@ -44,7 +44,7 @@ export function openAdjust(slot, {save, done = () => {}}) {
   layer.className = 'rr-adjust'; layer.tabIndex = 0;
   layer.setAttribute('role', 'group'); layer.setAttribute('data-no-tab-swipe', '');
   layer.setAttribute('aria-label', '사진 위치 맞추기 (끌기·화살표 키로 이동, 두 손가락·휠·+ − 키로 확대·축소)');
-  layer.innerHTML = '<div class="rr-adjust-bar"><button type="button" data-a="reset">처음으로</button><button type="button" data-a="cancel">취소</button><button type="button" data-a="save">저장</button></div>';
+  layer.innerHTML = '<div class="rr-adjust-bar save-row"><button type="button" class="secondary" data-a="reset">처음으로</button><button type="button" class="secondary" data-a="cancel">취소</button><button type="button" class="primary" data-a="save">저장</button></div>';
   const fit = () => Object.assign(layer.style, {left:`${slot.offsetLeft}px`, top:`${slot.offsetTop}px`, width:`${slot.offsetWidth}px`, height:`${slot.offsetHeight}px`});
   const show = next => {
     pos = next; moved = true; reset = false;
