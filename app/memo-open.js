@@ -70,6 +70,9 @@ const OPENERS = {
   },
 };
 
+// 메모 아닌 줄(돌아보기 '그날 업무 기록')이 같은 원문 여는 길을 쓴다. request = MEMO_OPEN의 request 이름.
+export const openSource = (request, id) => OPENERS[request]({id});
+
 // 메모 하나의 원문 열기. inPlace(o) = 지금 화면이 스스로 열 수 있으면 true를 돌려준다(노트 화면 안의 노트 메모 등).
 // 돌려줌: 열었으면 true, 원문이 없거나 여는 곳이 없으면 false(줄은 '원래 기록이 없어요'로 링크가 꺼져 있다).
 export function openMemoSource(memo, {exists = () => undefined, inPlace = null} = {}) {

@@ -1,7 +1,7 @@
 // 돌아보기 '그날 돌아보기' 묶음 규칙(요청 4878, app/review-day-model.mjs). 가짜 기록만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {composeReviewDay, dayRecords, reviewDaySize, dayPhotoList} from '../app/review-day-model.mjs';
+import {composeReviewDay, dayRecords, reviewDaySize, dayPhotoList, lineOpens} from '../app/review-day-model.mjs';
 
 const DAY = '2026-12-11';
 const at = clock => `${DAY}T${clock}:00+09:00`;
@@ -56,4 +56,23 @@ test('하루 기록의 사진 자리글은 빼고, 그것뿐이면 하루 기록
   assert.equal(reviewDaySize({diary:only}).diaryLines, 0);
   assert.deepEqual(composeReviewDay(DAY, {diary:mixed}).diary.lines, ['산에 올랐다']);
   assert.equal(reviewDaySize({diary:mixed}).diaryLines, 1);
+});
+
+test('업무 기록 줄: 가리킬 원본이 있는 줄만 눌러 연다(사업 기록 줄은 사업 번호까지)', () => {
+  const lines = dayRecords('2026-12-10', {business:[{key:'b1', space:'s1', day:'2026-12-10', text:'가상 사업 줄'}, {key:'b2', day:'2026-12-10', text:'사업 없는 줄'}],
+    notes:[{id:'n1', title:'가상 노트', occurred_at:'2026-12-10T10:00:00+09:00', metadata:{}}], events:[{title:'번호 없는 일정', start:'2026-12-10T11:00:00+09:00'}]});
+  assert.deepEqual(lines.map(l => [l.title, lineOpens(l)]), [['가상 사업 줄', true], ['사업 없는 줄', false], ['가상 노트', true], ['번호 없는 일정', false]].sort((a, b) => lines.findIndex(l => l.title === a[0]) - lines.findIndex(l => l.title === b[0])));
+});
+
+test('업무 캘린더가 아닌 일정은 따로, (취소)·(연기)는 흐리게 — 설정이 없으면 모두 업무(주간보고와 같은 규칙)', async () => {
+  const ev = (id, title, calendarName) => ({id, title, calendarId:id, calendarName, start:'2026-12-10T10:00:00+09:00'});
+  const events = [ev('a', '가상 업무 회의', '가상 업무'), ev('b', '가상 개인 약속', '가상 개인'), ev('c', '(취소) 가상 방문', ' 가상  업무 '), ev('d', '가상 저녁 （연기）', ''), ev('e', '가상 연기 수업', '가상 업무')];
+  const got = dayRecords('2026-12-10', {events, workCalendar:'가상 업무'});
+  const pick = key => got.filter(r => r[key]).map(r => r.open.ref).sort();
+  assert.deepEqual(pick('other'), ['b', 'd']);
+  assert.deepEqual(pick('off'), ['c', 'd']);
+  const {isReportCalendar} = await import('../app/journal-weekly.js');
+  assert.deepEqual(events.filter(e => !isReportCalendar(e, '가상 업무')).map(e => e.id), ['b', 'd']);
+  assert.deepEqual(dayRecords('2026-12-10', {events}).filter(r => r.other), []);
+  assert.deepEqual(reviewDaySize({records:got}), {diaryLines:0, records:3, photos:0, events:2});
 });

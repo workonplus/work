@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createEdits, put, themeEdit, textEdit, dropTheme, setPara} from '../app/review-edits.mjs';
-import {cleanReport, withEdit} from '../app/review-report-model.mjs';
+import {cleanReport, withEdit, applyEdits} from '../app/review-report-model.mjs';
 import {reviewPeriod} from '../app/my-review-model.mjs';
 
 const period = reviewPeriod('month', '2026-12-01'), p = text => ({t:'text', text});
@@ -20,6 +20,7 @@ function setup() {
       if (v === undefined) return {note, report:server[note.id], skipped:true};
       if (fail === 'down') throw new Error('끊김');
       server[note.id] = withEdit(server[note.id], key, v, period);
+      if (net.after) await net.after;
       if (fail === 'lost') throw new Error('답 없음');
       return {note, report:server[note.id]};
     },
@@ -139,4 +140,58 @@ test('테마가 다른 기기에서 빠졌으면 저장하지 않고 글을 칸�
   assert.equal([...a.cells][0].text, '가가'); assert.equal(edits.shown(a).themes.at(-1).loose, true);
   assert.equal(await edits.submit(a, themeEdit('t1', th => th), {label:'x'}).done, 'failed');
   assert.equal(await edits.submit(a, put('sub', '부제'), {label:'x'}).done, 'saved');
+});
+
+const stored = report => paras(applyEdits(report, period));
+test('답을 잃은 저장: 다음에 서버를 읽으면 그 자리로 판정해 칸을 거둔다', async () => {
+  const {server, net, edits, a, write} = setup();
+  net.fail = 'lost'; net.reads = false;
+  await write(a, {kind:'b', id:'t1', key:'b:t1:new', was:null, at:2, text:'새 글'}).done;
+  assert.equal(a.cells.size, 1);
+  net.fail = ''; net.reads = true;
+  await write(a, {kind:'b', id:'t1', key:'b:t1:new', was:null, at:3, text:'다음 글'}).done;
+  assert.equal(a.cells.size, 0);
+  assert.deepEqual(stored(server.n1), ['가', '나', '새 글', '다음 글']);
+  assert.deepEqual(paras(edits.shown(a)), ['가', '나', '새 글', '다음 글']);
+});
+
+test('답을 잃은 문단을 가는 중에 또 고치면: 서버에 들어간 그 문단을 고친다(두 번 안 들어감)', async () => {
+  const {server, net, edits, a, write, gate} = setup();
+  net.fail = 'lost'; net.reads = false;
+  const open = gate(); const first = write(a, {kind:'b', id:'t1', key:'b:t1:0', was:'가', at:0, text:'가1'});
+  await Promise.resolve(); await Promise.resolve(); net.gate = null; net.fail = '';
+  const second = write(a, {kind:'b', id:'t1', key:'b:t1:0', was:'가1', at:0, text:'가2'});
+  open(); await first.done; await second.done;
+  assert.deepEqual(stored(server.n1), ['가2', '나']);
+  assert.equal(a.cells.size, 0); assert.deepEqual(paras(edits.shown(a)), ['가2', '나']);
+});
+
+test('저장이 안 된 것은 같은 글이 다른 문단에 저장돼도 거두지 않는다', async () => {
+  const {server, net, a, write} = setup();
+  net.fail = 'down'; net.reads = false;
+  await write(a, {kind:'b', id:'t1', key:'b:t1:new', was:null, at:2, text:'같은 글'}).done;
+  net.fail = ''; net.reads = true;
+  await write(a, {kind:'b', id:'t1', key:'b:t1:0', was:'가', at:0, text:'같은 글'}).done;
+  assert.equal(a.cells.size, 1);
+  assert.deepEqual(stored(server.n1), ['같은 글', '나']);
+});
+
+test('가는 중인 새 문단이 읽은 것에 벌써 들어 있으면 두 번 보이지 않는다', async () => {
+  const {server, net, edits, a, write} = setup();
+  let answer; net.after = new Promise(r => { answer = r; }); // 서버는 저장했고 답은 아직
+  const job = write(a, {kind:'b', id:'t1', key:'b:t1:new', was:null, at:2, text:'새 글'});
+  await new Promise(r => setImmediate(r));
+  edits.open(period, {id:'n1'}, server.n1); // 그사이 다시 읽음
+  assert.deepEqual(paras(edits.shown(a)), ['가', '나', '새 글']);
+  answer(); await job.done;
+});
+
+test('새 문단 둘이 저장 안 되고 뒤의 것부터 저장해도 차례는 쓴 순서', async () => {
+  const {server, net, edits, a, write} = setup();
+  const one = {kind:'b', id:'t1', key:'b:t1:new', was:null, at:2, ord:1, text:'ㄱ'}, two = {...one, ord:2, text:'ㄴ'};
+  net.fail = 'down';
+  await write(a, one).done; await write(a, two).done; net.fail = '';
+  const cells = [...a.cells];
+  for (const cell of [cells[1], cells[0]]) { a.cells.delete(cell); const spot = {...cell}; delete spot.state; await edits.submit(a, textEdit(spot), {label:'x', cell:spot}).done; }
+  assert.deepEqual(stored(server.n1), ['가', '나', 'ㄱ', 'ㄴ']);
 });

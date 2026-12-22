@@ -25,6 +25,7 @@ import {odStatusCached, odTakeWarmMonth, odDelete, odPhotos, odPhotoElement, cov
 // ED③ 일기: the day's text is the new editor (ed-editor.js) inside this panel; the read view draws its saved form (ed-render). The photos,
 // their comments, the calendar and the swipe stay as they were. Letters (raw_text) are still saved with it for every other reader.
 import {renderDoc} from './ed-render.mjs';
+import {autoLink} from './video-embed.mjs';
 import {createWaitLine} from './note-wait-photos.js';
 import {fillWaitPhotos} from './ed-wait-model.mjs';
 import {mountLineWidth} from './line-width.js';
@@ -325,6 +326,7 @@ function renderDetail() {
   const view = detail.querySelector('[data-diary-text-view]');
   // S67-20 본문 사진: 글 안 사진은 노트와 같은 길(fillPhotos — 그 일기 첨부의 본인 전용 사진 보기)로 글 안에만 그린다.
   if (view && diaryHasDoc(row)) { view.replaceChildren(renderDoc(row.doc, null, {videos: true})); fillPhotos(view, row, {rt}); paintDiaryWaits(); }
+  else autoLink(view); // 요청 4944: 글자만 있는 일기도 주소는 눌러 연다
   // NOTE-글폭(S61-21): 일기 읽기 글 줄도 노트와 같은 기본 폭(한 줄 약 40자)·같은 손잡이·같은 서버 값.
   diaryGrip?.destroy(); diaryGrip = view ? mountLineWidth({host:view, target:view}) : null;
   renderPhotos();

@@ -3237,7 +3237,7 @@ for(const width of [412,884,1280])test(`[주간 정리] 2) 세부 내용(전환 
  await loadB.dispatchEvent('click');
  await page.waitForTimeout(300);
  expect(one).toEqual([]);expect(f.exec.calls.slice(calls).filter(c=>c.body?.draft?.hand)).toEqual([]); // 회의 읽기도 표 쓰기도 없음
- // [넣기] → (1) 표, 회의제목·일시/장소만.
+ // [넣기] → (1) 표, 제목·일시/장소만.
  await rowB.locator('[data-wdt-put]').click();
  await expect(tables).toHaveCount(1);
  await expect(tables.first().locator('.wdt-no')).toHaveText('(1) 가상 간담회');
@@ -3254,8 +3254,9 @@ for(const width of [412,884,1280])test(`[주간 정리] 2) 세부 내용(전환 
  await expect(t2.locator('.wdt-no')).toHaveText('(2) 가상 교섭 회의');
  await expect(cell(t2,'when')).toHaveValue('11.17.(화) 14:00 / 가상 장소');
  await expect(cell(t2,'who')).toHaveValue('가상 참석 갑, 을');
- await expect(cell(t2,'body')).toHaveValue('1. 가상 안건 하나\n2. 가상 결정 둘');
- await expect(cell(t2,'next')).toHaveValue('- 가상 다음 모임');
+ // 요청 4949: 차기 일정 칸은 없고, 회의 내용 끝 한 줄.
+ await expect(cell(t2,'body')).toHaveValue('1. 가상 안건 하나\n2. 가상 결정 둘\n- 차기 회의 : 가상 다음 모임');
+ await expect(cell(t2,'next')).toHaveCount(0);
  expect(one).toEqual([WDT.a]);
  // (n) 머리 바로 밑에 그 표.
  expect(await t2.evaluate(li=>li.querySelector('.wdt-head').nextElementSibling?.matches('table.wdt-box'))).toBe(true);
@@ -3272,7 +3273,7 @@ for(const width of [412,884,1280])test(`[주간 정리] 2) 세부 내용(전환 
  await expect(tables).toHaveCount(3);
  const t3=tables.nth(2);
  await expect(t3.locator('.wdt-no')).toHaveText('(3)');
- expect(await t3.locator('textarea').evaluateAll(a=>a.map(x=>[x.placeholder,x.value]))).toEqual([['회의제목',''],['일시/장소',''],['참석자',''],['내용',''],['차기일정','']]);
+ expect(await t3.locator('textarea').evaluateAll(a=>a.map(x=>[x.placeholder,x.value]))).toEqual([['제목',''],['일시/장소',''],['참석자',''],['회의 내용','']]);
  await cell(t3,'title').fill('가상 손 회의');
  await cell(t3,'body').click(); // 칸을 떠나면 그 칸만 저장
  await expect(t3.locator('.wdt-no')).toHaveText('(3) 가상 손 회의');
@@ -3312,10 +3313,10 @@ for(const width of [412,884,1280])test(`[주간 정리] 2) 세부 내용(전환 
  await expect(page.locator('#journalRoot [data-biz-summary-box] table').first()).toBeVisible();
  const [download]=await Promise.all([page.waitForEvent('download'),draftGet(page)]);
  const {report}=await savedHwpReport(download);
- expect(report.details.map(d=>[d.heading,d.box.map(b=>b.label)])).toEqual([1,2,3].map(n=>[[`(1) 가상 간담회`,`(2) 가상 손 회의`,`(3) 가상 교섭 회의`][n-1],['회의제목','일시/장소','참석자','내용','차기일정']]));
+ expect(report.details.map(d=>[d.heading,d.box.map(b=>b.label)])).toEqual([1,2,3].map(n=>[[`(1) 가상 간담회`,`(2) 가상 손 회의`,`(3) 가상 교섭 회의`][n-1],['제목','일시/장소','참석자','회의 내용']]));
  const txt=b=>b.lines.map(l=>typeof l==='string'?l:l.text);
- expect(report.details[1].box.map(txt)).toEqual([['가상 손 회의'],[],[],['가상 손 내용'],[]]);
- expect(report.details[2].box.map(txt)).toEqual([['가상 교섭 회의'],['11.17.(화) 14:00 / 가상 장소'],['가상 참석 갑, 을'],['1. 가상 안건 하나','2. 가상 결정 둘'],['- 가상 다음 모임']]);
+ expect(report.details[1].box.map(txt)).toEqual([['가상 손 회의'],[],[],['가상 손 내용']]);
+ expect(report.details[2].box.map(txt)).toEqual([['가상 교섭 회의'],['11.17.(화) 14:00 / 가상 장소'],['가상 참석 갑, 을'],['1. 가상 안건 하나','2. 가상 결정 둘','- 차기 회의 : 가상 다음 모임']]);
  expect(f.errors.filter(e=>!/400/.test(e))).toEqual([]);
 });
 
@@ -3337,14 +3338,14 @@ for(const width of [412,1280])test(`[주간 정리] 2) 세부 내용 표 칸에�
  for(let i=0;i<3;i++){
   if(i===1)slow=false;
   await part.locator('[data-wdt-add]').click();await expect(tables).toHaveCount(i+1);
-  const t=tables.nth(i);await cell(t,'title').fill(`가상 표 ${i+1}`);await cell(t,'body').fill(long);await cell(t,'next').click();
+  const t=tables.nth(i);await cell(t,'title').fill(`가상 표 ${i+1}`);await cell(t,'body').fill(long);await cell(t,'who').click();
   await expect.poll(()=>saved()[i]?.body).toBe(long);
   await expect(cell(t,'body')).toHaveValue(long);expect(saved()[i].title).toBe(`가상 표 ${i+1}`);
  }
  const drawn=()=>part.locator('[data-wdt]').getAttribute('data-wdt-saved'),serverAt=()=>f.exec.rows.find(r=>r.week_start==='2026-11-16')?.draft_saved_at;
  await expect.poll(async()=>(await drawn())===serverAt()).toBe(true);
  await page.waitForTimeout(800); // 앞 저장 뒤 한글 상자 맞춤까지 끝난 다음부터 잰다
- const last=tables.nth(2),body=cell(last,'body'),next=cell(last,'next');
+ const last=tables.nth(2),body=cell(last,'body'),next=cell(last,'who'); // 요청 4949: 차기일정 칸이 없어 다른 칸(참석자)으로 옮긴다
  await body.scrollIntoViewIfNeeded();await body.click();
  await page.evaluate(()=>{for(const x of document.querySelectorAll('[data-wdt-cell],[data-wdt]'))x.__keep=1;});
  const now=()=>page.evaluate(()=>{const a=document.activeElement;return {cell:a?.dataset?.wdtCell?.split(':')[1]??'',same:!!a?.__keep,root:!!document.querySelector('[data-wdt]')?.__keep,top:Math.round(a?.getBoundingClientRect().top??-1),sel:[a?.selectionStart,a?.selectionEnd],y:Math.round(document.scrollingElement.scrollTop)};});
@@ -3355,7 +3356,7 @@ for(const width of [412,1280])test(`[주간 정리] 2) 세부 내용 표 칸에�
  const typed=await body.inputValue();
  // 다음 칸으로 옮겨(앞 칸 저장) 그 칸에서도 쓰고 붙여넣는 사이에 저장이 돌아온다.
  await next.click();const before=await now();
- expect(before.cell).toBe('next');expect(before.same).toBe(true);
+ expect(before.cell).toBe('who');expect(before.same).toBe(true);
  await page.keyboard.type('가상 다음 ');await page.keyboard.press('ControlOrMeta+v');
  await expect.poll(()=>saved()[2]?.body).toBe(typed);
  await expect.poll(async()=>(await drawn())===serverAt()).toBe(true);
@@ -3367,7 +3368,7 @@ for(const width of [412,1280])test(`[주간 정리] 2) 세부 내용 표 칸에�
  await expect(body).toHaveValue(typed);
  // 이 칸도 떠나면 그 칸만 저장, 그래도 화면 자리 그대로.
  await body.click();const b2=await now();
- await expect.poll(()=>saved()[2]?.next).toBe('가상 다음 가상 내용 줄 6 가상 덧붙임');
+ await expect.poll(()=>saved()[2]?.who).toBe('가상 다음 가상 내용 줄 6 가상 덧붙임');
  await page.waitForTimeout(800);
  expect(await now()).toEqual(b2);
  expect(b2.same).toBe(true);

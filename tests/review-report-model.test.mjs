@@ -317,3 +317,19 @@ test('진행 그림 빼기(요청 4878 "틀린거 삭제도"): 뺀 줄·표시�
   // 저장된 보고서를 다시 읽어도 뺀 것이 남는다(값은 늘 빈 글, 이상한 열쇠는 버림)
   assert.deepEqual(R.cleanEdits({[key]:'', 'x:가|vote|2026-12-20':'', 'x:나상 노조':'x'}, week), {[key]:''});
 });
+
+test('그림을 살펴볼 차례: 날마다 첫 장을 먼저 — 한도가 모자라도 뒤쪽 날이 빠지지 않는다', () => {
+  const photos = ['01', '01', '01', '02', '02', '03'].map((d, i) => ({day:`2026-12-${d}`, ref:`att:${i}`}));
+  assert.deepEqual(R.lookOrder(photos, {perDay:2, max:4}).map(p => p.ref), ['att:0', 'att:3', 'att:5', 'att:1']);
+});
+
+test('표지가 그날 자동 대표 그대로면 그날 대표를 바꿀 때 따라간다(따로 고른 표지는 그대로)', () => {
+  const period = M.reviewPeriod('month', '2026-12-01'), ref = n => `od:${n}`, day = '2026-12-13';
+  const base = R.cleanReport({v:1, today:day, weeks:[], days:{}, hero:{day, ref:ref('a'), cap:''}, cover:{[day]:ref('a')}}, period);
+  const withRep = R.withEdit(base, `p:d:${day}`, {ref:ref('b'), day, cap:''}, period);
+  assert.equal(R.applyEdits(withRep, period).hero.ref, ref('b'));
+  assert.equal(R.applyEdits(R.withEdit(withRep, 'p:hero', {ref:ref('c'), day, cap:''}, period), period).hero.ref, ref('c'));
+  assert.equal(R.applyEdits(R.withEdit(base, `p:d:${day}`, '', period), period).hero.ref, ref('a'));
+  const moved = R.withEdit(withRep, 'p:hero', {ref:ref('b'), pos:{x:0.2, y:0.3, s:1.2}}, period);
+  assert.deepEqual([R.applyEdits(moved, period).hero.ref, !!R.applyEdits(moved, period).hero.pos], [ref('b'), true]);
+});

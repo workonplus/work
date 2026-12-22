@@ -18,7 +18,7 @@ import {toPlain} from './ed-text.mjs';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {reviewPeriod, reviewOf, buildReviewMeta, periodOver} from './my-review-model.mjs';
 import {findReviewNote, ensureReviewFolder} from './my-review-data.js';
-import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, lineStats, bigOk, withEdit, hiddenOf, aiPhotos, keepThemes, rewriteAsk, applyRewrite} from './review-report-model.mjs';
+import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, lineStats, bigOk, withEdit, hiddenOf, aiPhotos, keepThemes, rewriteAsk, applyRewrite, lookOrder} from './review-report-model.mjs';
 
 const enc = encodeURIComponent;
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
@@ -97,7 +97,7 @@ async function lookPaper(url) {
   return looksPaper({...look, ...lineStats(g.getImageData(0, 0, w, h).data, w, h)});
 }
 async function markPaper(photos, rt) {
-  const count = {}, todo = photos.filter(p => p.ref.startsWith('att:') && bigOk(p) && (count[p.day] = (count[p.day] || 0) + 1) <= LOOK_PER_DAY).slice(0, LOOK_MAX);
+  const todo = lookOrder(photos.filter(p => p.ref.startsWith('att:') && bigOk(p)), {perDay:LOOK_PER_DAY, max:LOOK_MAX});
   const seen = new Set(todo); for (const p of photos) if (p.ref.startsWith('att:') && bigOk(p) && !seen.has(p)) p.unsure = true; // 그림을 못 본 사진은 본 사진 뒤로
   let at = 0;
   const lane = async () => { while (at < todo.length) { const p = todo[at++], [, note, file] = p.ref.split(':'); p.paper = await quiet(async () => lookPaper(await diaryPhotoUrl(note, file, 'small', {rt})), null); if (p.paper === null) p.unsure = true; } };
@@ -108,7 +108,11 @@ async function markPaper(photos, rt) {
 // ---- 노트 행 ----
 const letters = doc => [...toPlain(doc)].slice(0, NOTE_TEXT_MAX).join('');
 const rawReview = note => (note?.metadata?.review && typeof note.metadata.review === 'object' ? note.metadata.review : {});
+const written = new Map(); // 노트 id → 이 화면에서 보낸 저장이 끝난 횟수(됨·안 됨 모두). 읽는 사이 끝난 저장이 있었는지 본다.
 async function write(note, body, rt) {
+  try { return await patch(note, body, rt); } finally { written.set(note.id, (written.get(note.id) || 0) + 1); }
+}
+async function patch(note, body, rt) {
   const rows = await rt.api(`/rest/v1/app_notes?id=eq.${enc(note.id)}&workspace_id=eq.${enc(ws(rt))}&kind=eq.note&updated_at=eq.${enc(note.updated_at)}&select=${FIELDS}`,
     {method:'PATCH', prefer:'return=representation', body:{...body, updated_at:new Date().toISOString()}});
   if (!Array.isArray(rows) || rows.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 눌러 주세요.'), {code:'note_changed'});
@@ -138,11 +142,11 @@ let line = Promise.resolve();
 export function inLine(work) { const run = line.then(work, work); line = run.catch(() => {}); return run; }
 // ready = 읽은 뒤 그리기 전에 더 기다릴 일(그사이 선 저장도 놓치지 않게 여기서 함께 기다린다).
 export async function openReport(kind, from, rt = window.KPTURuntime, ready = async () => {}) {
-  for (;;) { // 가는 중인 저장이 끝난 뒤에 읽고, 읽는 사이 또 저장이 섰으면 다시 읽는다(옛 글을 보지 않게)
-    const at = line; await at;
+  for (;;) { // 가는 중인 저장은 기다리지 않는다(화면이 그 고침을 얹어 그린다). 읽는 사이 그 노트의 저장이 끝났으면 다시 읽는다(옛 글을 보지 않게).
+    const before = new Map(written);
     const note = await findReviewNote(kind, from, rt), report = note ? reportOf(note) : null;
     if (report) await ready(report);
-    if (at === line) return {note, report};
+    if (!note || before.get(note.id) === written.get(note.id)) return {note, report};
   }
 }
 const hasWriting = r => !!(r.lead || r.weeks.some(w => w.text.length) || r.themes?.length || Object.keys(r.edits).some(k => k.startsWith('t:')));

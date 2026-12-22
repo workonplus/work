@@ -6,7 +6,7 @@
 //   이 기기 사진 출처 켜고 끄기(폰 앱 기본은 원드라이브 끔)는 따르지 않는다. 겹친 사진은 하나로.
 //   업데이트·노트만 그날 것으로 좁힌 app_notes 읽기(있던 읽기는 전체를 받는다).
 // 잠금(하루 기록·사진·노트 폴더)은 지금 화면과 같은 판단(KPTUFeatureLock)을 따른다. 못 읽은 갈래는 failed에 이름을 남기고 나머지는 보인다.
-import {checkDay, todayKey, weekStart, readWeekEvents, readWeekMeetings, readOrgUpdates, eventsOn, meetingsOn, meetingName, activityTag, firstLine, memoLine} from './journal-data.js';
+import {checkDay, todayKey, weekStart, readWeekEvents, readCalendarNames, readWeekMeetings, readOrgUpdates, eventsOn, meetingsOn, meetingName, activityTag, firstLine, memoLine} from './journal-data.js';
 import {readDiaryDay} from './diary-data.js';
 import {readStars} from './diary-onedrive.js';
 import {readWeekRecords} from './business-now-data.js';
@@ -14,6 +14,7 @@ import {readReportPhotos} from './review-report-data.js';
 import {diaryPhotoItems} from './review-photo-model.mjs';
 import {composeReviewDay, dayRecords, reviewDaySize, dayPhotoList} from './review-day-model.mjs';
 import {seoulDateKey, addSeoulDays} from './meeting-time.js';
+import {reportCalendarName} from './report-calendar.mjs';
 
 const enc = encodeURIComponent;
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
@@ -25,6 +26,11 @@ const dayRows = (rt, day, kind, fields, extra = '') => {
   return rowsOf(rt, `/rest/v1/app_notes?workspace_id=eq.${enc(ws(rt))}&kind=eq.${kind}${extra}&occurred_at=gte.${enc(from)}&occurred_at=lt.${enc(to)}&select=${fields}&order=occurred_at.asc,id.asc&limit=60`);
 };
 
+// 업무 캘린더를 정해 둔 사람만 캘린더 이름을 읽어 붙인다(일정에는 캘린더 번호만 있다). 이름을 못 읽으면 주간보고처럼 일정 읽기 실패 — 업무가 아닌 것이 섞이지 않게.
+async function readEvents(day, rt, workCalendar) {
+  const [events, names] = await Promise.all([readWeekEvents(day, rt, {days:1}), workCalendar ? readCalendarNames(rt) : null]);
+  return eventsOn(events, day).map(e => (names ? {...e, calendarName:names.get(e.calendarId) ?? ''} : e));
+}
 const readMeetings = async (day, rt) => meetingsOn(await readWeekMeetings(day, rt, {days:1}), day).map(m => ({...m,
   name:meetingName(m).slice(activityTag(m).length), summary:firstLine(m.link_summaries?.[0]) || firstLine(m.transcript_text) || firstLine(m.decisions)}));
 // '날짜 없음' 조직 기록은 그날 일이 아니다. 그 칸을 못 읽으면 그대로 둔다.
@@ -58,16 +64,17 @@ export function openReviewDay(day, rt = window.KPTURuntime, {today = todayKey(),
   checkDay(day);
   const failed = [], read = (name, work, empty) => Promise.resolve().then(work).catch(() => { failed.push(name); return empty; });
   const ready = Promise.resolve().then(() => lock()?.ready?.()).catch(() => {});
+  const workCalendar = reportCalendarName(); // 주간보고 '주요 일정'이 쓰는 그 설정
   const after = (name, work, empty) => read(name, () => ready.then(work), empty);
   const text = Promise.all([
     after('diary', () => (hidden('diary') ? null : readDiaryDay(day, rt)), null),
-    after('events', async () => eventsOn(await readWeekEvents(day, rt, {days:1}), day), []),
+    after('events', () => readEvents(day, rt, workCalendar), []),
     after('meetings', () => readMeetings(day, rt), []),
     after('orgs', () => readOrgs(day, rt), []),
     after('business', async () => (await readWeekRecords(rt, weekStart(day), ws(rt))).items, []),
     after('notes', () => readNotes(day, rt), []),
     after('updates', () => readUpdates(day, rt), []),
-  ]).then(([diary, events, meetings, orgs, business, notes, updates]) => ({diary, events, meetings, orgs, business, notes, updates}));
+  ]).then(([diary, events, meetings, orgs, business, notes, updates]) => ({diary, events, meetings, orgs, business, notes, updates, workCalendar}));
   const photos = after('photos', () => readReportPhotos({from:day, to:day}, rt, today), []);
   const size = text.then(async got => reviewDaySize({diary:got.diary, records:dayRecords(day, got), photos:await photoCount(day, got.diary, rt, today)}));
   const base = Promise.all([text, photos, size]).then(([got, pictures]) => ({row:got.diary, full:composeReviewDay(day, {...got, photos:pictures, failed})})); // size가 늘 먼저

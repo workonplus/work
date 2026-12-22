@@ -3,12 +3,13 @@
 // 칸을 넣고 빼고 바꿀 때마다 holdRow로 누른 날짜의 화면 위치를 지킨다(자동 스크롤로 펼침 칸을 끌어오지 않는다).
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 import {dayName, dayNo} from './review-report-model.mjs';
+import {lineOpens} from './review-day-model.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const bone = w => `<i class="rr-bone" style="width:${w}%"></i>`;
 export const dayTitle = day => `${dayNo(day)}일 ${dayName(day).split(' ')[1]}`;
 
-// 자리: size = {diaryLines, records, photos}. 사진은 작은 정사각 칸(받은 뒤와 같은 크기·접기), 글은 줄 수만큼.
+// 자리: size = {diaryLines, records, photos, events?}. 사진은 작은 정사각 칸(받은 뒤와 같은 크기·접기), 글은 줄 수만큼.
 // 사진 줄의 접기 단추(넓은 화면에서 두 줄이 넘을 때만 foldStrip이 보인다).
 const moreBtn = '<button type="button" class="row-act" data-rr-more hidden></button>';
 // 넓은 화면(줄이 접히는 화면)은 두 줄까지만 보이고 나머지는 [n장 더 보기]. 좁은 화면은 한 줄을 옆으로 민다. all = 더 보기를 눌렀음.
@@ -26,8 +27,8 @@ export function dayBoneHtml(size) {
   if (!size) return waitHtml({rows:2});
   const pics = size.photos ? `<h3>사진 ${size.photos}장</h3><div class="rr-strip" aria-hidden="true">${'<figure><span class="rr-ph"></span></figure>'.repeat(Math.min(60, size.photos))}</div><div class="rr-add">${moreBtn}<span class="row-act rr-ghost">대표 사진 바꾸기</span></div>` : '';
   const diary = size.diaryLines ? `<h3>하루 기록</h3><div>${Array.from({length:Math.min(30, size.diaryLines)}, () => `<p>${bone(80)}</p>`).join('')}</div>` : '';
-  const work = size.records ? `<h3>그날 업무 기록 ${size.records}</h3><ul class="rr-work">${Array.from({length:Math.min(60, size.records)}, () => `<li>${bone(70)}</li>`).join('')}</ul>` : '';
-  return `<div aria-busy="true">${pics}${diary}${work}</div>`;
+  const rows = (name, n) => (n ? `<h3>${name} ${n}</h3><ul class="rr-work">${Array.from({length:Math.min(60, n)}, () => `<li>${bone(70)}</li>`).join('')}</ul>` : '');
+  return `<div aria-busy="true">${pics}${diary}${rows('그날 업무 기록', size.records)}${rows('그날 일정', size.events)}</div>`;
 }
 // 사진 칸. 원드라이브·폰 사진이 아직 오는 중(pending)이면 줄 자리와 빈 칸 하나를 잡아 둔다. 늦게 오면 이 칸만 다시 그린다.
 // 원드라이브가 안 되면 한 줄만. 그날에 아무것도 없을 때의 '기록 없음'도 여기(늦게 사진이 오면 같이 사라진다).
@@ -43,10 +44,16 @@ export function dayPhotosHtml(full, rep, photo) {
   const none = !n && !wait && !od && !full.diary && !full.records.length && !full.failed.length;
   return pics + od + (none ? emptyHtml('기록 없음') : '');
 }
+function lineHtml(r) {
+  const inner = `<span class="rr-kind">${esc(r.label)}</span><span>${r.time ? `<time>${esc(r.time)}</time> ` : ''}${esc(r.title)}</span>`;
+  const li = r.off ? '<li class="is-off">' : '<li>';
+  return lineOpens(r) ? `${li}<div class="rr-line" role="link" tabindex="0" data-rr-open="${esc(r.key)}">${inner}</div></li>` : `${li}${inner}</li>`;
+}
 // 받은 내용. rep = 달력 대표 사진 ref, photo(ref, label) = 사진 칸 글자.
 export function dayFullHtml(full, rep, photo) {
   const diary = full.diary ? `<h3>하루 기록</h3><div>${full.diary.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
-  const work = full.records.length ? `<h3>그날 업무 기록 ${full.records.length}</h3><ul class="rr-work">${full.records.map(r => `<li><span class="rr-kind">${esc(r.label)}</span><span>${r.time ? `<time>${esc(r.time)}</time> ` : ''}${esc(r.title)}</span></li>`).join('')}</ul>` : '';
+  const rows = (name, list) => (list.length ? `<h3>${name} ${list.length}</h3><ul class="rr-work">${list.map(lineHtml).join('')}</ul>` : '');
+  const work = rows('그날 업무 기록', full.records.filter(r => !r.other)) + rows('그날 일정', full.records.filter(r => r.other));
   return `<div data-rr-day-photos>${dayPhotosHtml(full, rep, photo)}</div>` + diary + work + (full.failed.length ? failHtml({retry:'data-rr-day-retry', text:'일부를 불러오지 못했어요'}) : '');
 }
 // 펼침 칸 통째. v = 그날 달력 값({w, t}), body = 안쪽 글자.

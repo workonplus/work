@@ -170,7 +170,7 @@
 /* 그날 사진: 작은 정사각 칸, 주·월·사진 수와 상관없이 같은 크기(요청 4878: 달력 하루 칸보다 작게). 좁은 화면은 옆으로 밀고 넓은 화면은 줄을 바꾼다(foldStrip이 두 줄로 접음). */
 #reviewView .rr-strip{ --rr-thumb:84px; display:flex; gap:6px; margin-top:6px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; }
 #reviewView .rr .rr-strip > figure{ position:relative; flex:0 0 var(--rr-thumb); width:var(--rr-thumb); margin:0; scroll-snap-align:start; }
-#reviewView .rr .rr-strip .rr-ph{ aspect-ratio:1; border-radius:6px; }
+#reviewView .rr .rr-strip .rr-ph{ aspect-ratio:1; border-radius:6px; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; } /* 꾹 누르기·우클릭 = 대표 사진 메뉴 */
 @container (min-width:640px){ #reviewView .rr-strip{ --rr-thumb:76px; flex-wrap:wrap; overflow:visible; scroll-snap-type:none; } }
 @container (min-width:900px){ #reviewView .rr-strip{ --rr-thumb:96px; } }
 #reviewView .rr [data-rr-more][hidden]{ display:none; }
@@ -178,8 +178,14 @@
 #reviewView .rr-ghost{ visibility:hidden; }
 #reviewView .rr .rr-work li{ display:flex; gap:8px; align-items:baseline; padding:4px 0; border-top:1px solid var(--kptu-border); }
 #reviewView .rr .rr-work li:first-child{ border-top:0; }
-#reviewView .rr-work li > span:last-child{ flex:1; min-width:0; }
+#reviewView .rr-work li > span:last-child,#reviewView .rr-line > span:last-child{ flex:1; min-width:0; }
+/* 누르면 원래 기록이 열리는 줄: 글자 모양은 그대로 두고 줄 전체가 누르는 칸 */
+#reviewView .rr .rr-work li:has(> .rr-line){ padding:0; }
+#reviewView .rr .rr-line{ display:flex; flex:1; gap:8px; align-items:baseline; min-width:0; padding:4px 0; border-radius:4px; cursor:pointer; }
+#reviewView .rr .rr-line:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:-2px; }
+@media (hover:hover){ #reviewView .rr .rr-line:hover > span:last-child{ text-decoration:underline; text-underline-offset:3px; } }
 #reviewView .rr-work time{ color:var(--kptu-muted); font-variant-numeric:tabular-nums; }
+#reviewView .rr-work li.is-off{ opacity:.55; } /* 제목이 (취소)·(연기)인 일정 */
 #reviewView .rr-kind{ flex:none; padding:0 5px; border-radius:4px; background:var(--rr-shade); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 #reviewPhotoModal [data-rrp-drop]{ justify-self:start; margin-top:8px; }
 #reviewPhotoModal [data-rrp-drop][hidden]{ display:none; }
@@ -197,7 +203,9 @@
 #reviewView .rr-lost-item > small{ display:block; font-size:var(--ds-report-note); }
 #reviewView .rr-lost-item > p{ margin:3px 5px; }
 #reviewView .rr .rr-unsaved{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); margin-top:4px; font-size:var(--ds-report-note); font-weight:400; line-height:1.5; letter-spacing:normal; }
-#reviewView .rr-hero .rr-unsaved .row-act{ color:inherit; }
+/* 켜진 [저장]·[취소]는 본문 글자색 — 꺼진 것(공용 줄 버튼: 회색 + 흐림)과 어두운 화면에서도 갈린다 */
+#reviewView .rr .rr-unsaved .row-act:not(:disabled){ color:var(--kptu-ink); }
+#reviewView .rr .rr-hero .rr-unsaved .row-act{ color:inherit; }
 /* 아주 어두운 사진 위에서도 초점 테두리가 보이게: 밝은 테두리 + 어두운 바깥 띠 */
 #reviewView .rr .rr-menu.rr-on-photo:focus-visible{ outline:2px solid var(--ds-photo-ink); outline-offset:0; box-shadow:0 0 0 4px var(--ds-photo-stage); }
 /* 문단 덩어리(글 + ⋯)에서는 [저장]·[취소] 줄을 글 아래로 */
