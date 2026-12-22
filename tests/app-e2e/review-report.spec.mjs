@@ -331,21 +331,24 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
         for (let i = 1; i <= 12; i++) await touch('touchMove', y + (end - y) * i / 12);
         await touch('touchEnd'); await cdp.detach();
       };
+      const base = seen.patches.length, saved = k => expect.poll(() => seen.patches.length).toBe(base + k);
       const paras = arts.nth(1).locator('p[data-rr-edit]'), before = await paras.allTextContents();
       await drag(arts.nth(1).locator('div.rr-block').nth(0), arts.nth(1).locator('div.rr-block').nth(1));
       await expect(paras).toHaveText([before[1], before[0], ...before.slice(2)]);
       await expect(view(page).locator('textarea')).toHaveCount(0); // 끌고 놓은 누름은 수정으로 열지 않는다
+      await saved(1);
       await drag(arts.nth(0).locator('.rr-art-head'), arts.nth(0).locator('.rr-block').first()); // 다음 머리 줄을 넘지 않는 만큼
       await expect(heads).toHaveText(['앓고 일어난 초순', '한꺼번에 온 합의', '고향에서 쉬고']); // 다음 머리 줄을 넘지 않으면 그대로
       // 테마 머리 줄을 위 테마 머리 줄 위로 끌면 차례가 바뀐다
       await arts.nth(0).locator('.rr-art-head').evaluate(e => scrollBy(0, e.getBoundingClientRect().top - 120));
       await drag(arts.nth(1).locator('.rr-art-head'), arts.nth(0).locator('.rr-art-head'), true);
       await expect(heads).toHaveText(['한꺼번에 온 합의', '앓고 일어난 초순', '고향에서 쉬고']);
+      await saved(2);
       await heads.nth(0).focus(); await page.keyboard.press('Alt+ArrowDown');
       await expect(heads).toHaveText(['앓고 일어난 초순', '한꺼번에 온 합의', '고향에서 쉬고']);
       await heads.nth(1).focus(); await page.keyboard.press('Alt+ArrowUp');
       await expect(heads).toHaveText(['한꺼번에 온 합의', '앓고 일어난 초순', '고향에서 쉬고']);
-      await expect.poll(() => seen.patches.at(-1)?.metadata.review.report.edits['t-order']).toBeTruthy();
+      await saved(4);
       await page.reload(); await ready(page);
       await expect(heads).toHaveText(['한꺼번에 온 합의', '앓고 일어난 초순', '고향에서 쉬고']);
       await expect(arts.nth(0).locator('p[data-rr-edit]')).toHaveText([before[1], before[0], ...before.slice(2)]);
@@ -443,15 +446,16 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       const menu = id => page.locator(`#rowMenu [data-row-item="${id}"]`), lanes = view(page).locator('.rr-lane'), n = await lanes.count();
       const name = (await lanes.first().locator('.rr-lane-head b').textContent()).trim();
       if (size.width >= 761) { await lanes.first().click({button:'right'}); await expect(menu('lane')).toBeVisible(); await page.keyboard.press('Escape'); await expect(menu('lane')).toBeHidden(); } // PC 우클릭 = 같은 메뉴
-      await lanes.first().locator('.rr-lane-menu').click(); await menu('lane').click();
+      const base = seen.patches.length, saved = k => expect.poll(() => seen.patches.length).toBe(base + k); // 저장이 끝나야 알림이 뜬다: 다음 누름 전에 기다린다(늦게 뜬 알림이 누름을 가로채지 않게)
+      await lanes.first().locator('.rr-lane-menu').click(); await menu('lane').click(); await saved(1);
       await expect(lanes).toHaveCount(n - 1); await expect(view(page).locator('.rr-lane-head b', {hasText:name})).toHaveCount(0);
       await page.getByRole('button', {name:'되돌리기'}).click();
-      await expect(lanes).toHaveCount(n);
-      await lanes.first().locator('.rr-lane-menu').click(); await menu('lane').click();
+      await expect(lanes).toHaveCount(n); await saved(2);
+      await lanes.first().locator('.rr-lane-menu').click(); await menu('lane').click(); await saved(3);
       await expect.poll(() => Object.keys(seen.patches.at(-1)?.metadata.review.report.edits || {})).toEqual([`x:${name}`]);
       // 표시 하나만 빼기: 그 줄의 표시가 하나 준다
       const second = lanes.first(), marks = await second.locator('.rr-track .rr-m').count();
-      if (marks > 1) { await second.locator('.rr-lane-menu').click(); await menu('m0').click(); await expect(second.locator('.rr-track .rr-m')).toHaveCount(marks - 1); await page.getByRole('button', {name:'되돌리기'}).click(); await expect(second.locator('.rr-track .rr-m')).toHaveCount(marks); }
+      if (marks > 1) { await second.locator('.rr-lane-menu').click(); await menu('m0').click(); await expect(second.locator('.rr-track .rr-m')).toHaveCount(marks - 1); await saved(4); await page.getByRole('button', {name:'되돌리기'}).click(); await expect(second.locator('.rr-track .rr-m')).toHaveCount(marks); await saved(5); }
       await page.reload(); await ready(page);
       await expect(lanes).toHaveCount(n - 1); await expect(view(page).locator('.rr-lane-head b', {hasText:name})).toHaveCount(0);
       await view(page).locator('[data-rr-again]').click();
