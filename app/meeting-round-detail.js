@@ -5,7 +5,8 @@ const mrdMemoThread=createMemoThread();
 // LINK-서로연결(요청 4325): 메모 칸 위 '연결' 줄(공용 link-line.js). 못 받아도 보고 본문·첨부는 그대로.
 // 연결 줄(link-line.js)은 창을 막지 않는다: 머리 줄은 창과 함께 뜨고, 줄은 답이 온 뒤 그 칸 안에만 채운다. 열 때마다 새로 읽는다.
 import {mountLinkLine,detachLinkLine} from './link-line.js';
-function mrdPaintLinks(m){const host=document.querySelector('#mrdLinks');if(!host)return;const back=()=>mrdOpenMeeting(m.id);document.querySelector('#meetingRoundDetailModal').kptuReopen=back;detachLinkLine(host);mountLinkLine(host,{me:{type:'meeting',ref:m.id},title:m.title||'',from:{kind:'meeting',back}})}
+import {MEETING_LINKS} from './link-store.js'; // 연결된 노트 줄은 보고 읽기에 함께(요청 하나)
+function mrdPaintLinks(m,links,reuse){const host=document.querySelector('#mrdLinks');if(!host)return;const back=(opts)=>mrdOpenMeeting(m.id,{reuse:true,...opts});document.querySelector('#meetingRoundDetailModal').kptuReopen=back;detachLinkLine(host);mountLinkLine(host,{me:{type:'meeting',ref:m.id},title:m.title||'',from:{kind:'meeting',back},links,reuse})}
 import {notify,askConfirm} from './small-notice.js'; // UI-알림창정리: 브라우저 기본 알림창 대신 공용 작은 알림
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {meetingInputValue,toMeetingISO,seoulDateKey} from './meeting-time.js';
@@ -356,14 +357,14 @@ function mrdRenderMeetingInfo(m){
     void window.KPTUMeetingJoin?.paintDetail?.(document.querySelector('#mrdJoinTools'),m);
 }
 // 사업 보고 한 건을 읽어 창 안(보기 면)에 채운다. 팝업으로 열든 세 번째 칸에 붙이든 같은 길이다.
-async function mrdLoadMeeting(id,epoch){
+async function mrdLoadMeeting(id,epoch,{still=null,reuse=false}={}){
   const [mr,docs,tasks]=await Promise.all([
-    mrdApi('/rest/v1/app_meetings?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'),
+    mrdApi('/rest/v1/app_meetings?id=eq.'+encodeURIComponent(id)+'&select=*,'+MEETING_LINKS+'&limit=1'),
     mrdApi('/rest/v1/app_documents?meeting_id=eq.'+encodeURIComponent(id)+'&select=*&order=created_at.asc'),
     mrdReadTasks(id)
   ]);
-  if(epoch!==mrdRequestEpoch)return false;
-  const m=mr?.[0];if(!m)throw new Error(word('사업 보고를 찾을 수 없어요.'));
+  if(epoch!==mrdRequestEpoch||still&&!still())return false;
+  const {note_links:links,...m}=mr?.[0]||{};if(!m.id)throw new Error(word('사업 보고를 찾을 수 없어요.'));
   mrdCurrent=m;mrdTasks=tasks?.tasks||[];{const ps=document.querySelector('#mrdPhotoStatus');if(ps){ps.textContent='';ps.className='status'}}
   const modal=document.querySelector('#meetingRoundDetailModal');modal.dataset.meetingId=id;
   mrdRenderMeetingInfo(m);
@@ -371,23 +372,24 @@ async function mrdLoadMeeting(id,epoch){
   mrdRenderMaterials(docs);
   // S69-95 NOTE-메모넓히기: 보고 창 맨 아래 메모 칸(노트·저장한 글과 같은 부품). 원문 제목 사본은 보고 이름 · 날짜.
   mrdMemoThread.attach(document.querySelector('#mrdMemos'),{type:'meeting',id:m.id,title:[mrdMeetingName(m)||word('사업 보고'),formatMeetingWhen(m,{year:'numeric'})].filter(Boolean).join(' · ')});
-  mrdPaintLinks(m);
+  mrdPaintLinks(m,links,reuse);
   document.querySelector('#mrdStatus').textContent='';
   mrdResetTaskForm();mrdSetEdit(false);
   return true;
 }
-async function mrdOpenMeeting(id){
+// still() = 받는 사이 떠났으면 거짓 → 늦은 답으로 창을 띄우지 않는다. reuse = 뒤로 와서 다시 여는 것(연결 줄은 읽어 둔 것으로).
+async function mrdOpenMeeting(id,{still=null,reuse=false}={}){
   // PC 사업 보고 화면(세 칸·두 칸)이 떠 있으면 팝업을 열지 않고 그 칸에서 고른다(team.js reveal). 다른 화면 위·폰은 지금처럼 팝업.
   if(window.KPTUMeetingColumns?.reveal?.(id))return;
   const epoch=++mrdRequestEpoch;
   mrdUndock();mrdEditSequence++;mrdEditor=null;
   try{
     mrdInstallModal();
-    if(!(await mrdLoadMeeting(id,epoch)))return;
+    if(!(await mrdLoadMeeting(id,epoch,{still,reuse})))return;
     mrdOpen();mrdTodos?.open();
     // BIZ-주간보고접기: 창(팝업)으로 보고 하나를 열었음을 알린다 — 사업 보고 화면이면 위 '이번 주 주간보고' 칸이 접힌다(닫으면 kptu:report-pane-free로 다시 펼침).
     window.dispatchEvent(new CustomEvent('kptu:report-open',{detail:{meeting_id:id}}));
-  }catch(e){if(epoch===mrdRequestEpoch)notify(e.message||String(e),{error:true})}
+  }catch(e){if(epoch===mrdRequestEpoch&&(!still||still()))notify(e.message||String(e),{error:true})}
 }
 // 열려 있는 사업 보고를 다시 읽는다(할 일 완료·삭제 뒤). 칸에 붙어 있으면 창을 다시 열지 않고 칸 안에서만 다시 채운다.
 async function mrdReload(id){

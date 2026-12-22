@@ -138,6 +138,6 @@ test('head back: the list keeps its own button; opened from another screen it is
 });
 test('the note and update screens draw one back in the head; no separate return line is inserted',()=>{
   const read=f=>readFileSync(new URL('../app/'+f,import.meta.url),'utf8');
-  for(const f of ['basket.js','basket-notes.js']){const s=read(f);assert.match(s,/<div class="basket-detail-head">\$\{basketBackHtml\(selected\??\.id, (BASKET|NOTE)_BACK, rt\)\}/);assert.doesNotMatch(s,/basketReturnHtml|insertAdjacentHTML\('afterend', basket/);}
+  for(const f of ['basket.js','basket-notes.js']){const s=read(f);assert.match(s,/<div class="basket-detail-head">\$\{(?:linkedNote\(\) \? LINKED_BACK : )?basketBackHtml\(selected\??\.id, (BASKET|NOTE)_BACK, rt\)\}/);assert.doesNotMatch(s,/basketReturnHtml|insertAdjacentHTML\('afterend', basket/);}
   assert.doesNotMatch(read('ui-standard.css'),/basket-return-btn/);
 });

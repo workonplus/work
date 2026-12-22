@@ -46,7 +46,7 @@ function install(){
 // S69-95 NOTE-메모넓히기: memo = {type,id,title}이면 글 아래에 같은 메모 칸(memo-thread.js)을 붙인다(자료실 자료 창·담당조직 기록 창).
 // 글이 비었고 메모 칸이 있으면 '없음' 대신 글 칸을 뺀다. fullLabel = 아래 [열기] 단추 글자(주면 그 글자, 없으면 기록 종류에 따른 옛 글자).
 let memoThread=null;
-export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title:ownTitle=null,meta=null,summaryLabel='기록 요약',memo=null,fullLabel=null,history:back=false}={}){
+export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title:ownTitle=null,meta=null,summaryLabel='기록 요약',memo=null,fullLabel=null,history:back=false,reuse=false}={}){
   if(!row)return false;
   row=shownRecord(row); // S69 보드잠금가림 전수: 잠긴 폴더 노트면 제목·요약·원문 대신 '잠김'만
   const sheet=install();if(state)close({focus:false,immediate:true});
@@ -70,8 +70,8 @@ export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title
   // LINK-서로연결(요청 4325): 담당조직 기록 맨 아래 '연결' 줄(공용 link-line.js). 기록 글은 그대로, 이 칸만 읽는다.
   // 머리 줄은 창이 뜨는 그때 최종 모양이고 줄만 읽은 뒤 그 칸 안에 채운다.
   const again={row,place,onOpenFull,title:ownTitle,meta,summaryLabel,memo,fullLabel,history:back};
-  sheet.kptuReopen=()=>openRecordSheet(again); // 담긴 기록을 다시 열기(link-open.js: 이 창에 다른 기록을 담았다 돌아올 때)
-  if(ties)mountLinkLine(sheet.querySelector('[data-record-sheet-links]'),{me:{type:'org_record',ref:memo.id},title:memo.title,from:{kind:'sheet',back:sheet.kptuReopen}});
+  sheet.kptuReopen=()=>openRecordSheet({...again,reuse:true}); // 담긴 기록을 다시 열기(link-open.js: 이 창에 다른 기록을 담았다 돌아올 때)
+  if(ties)mountLinkLine(sheet.querySelector('[data-record-sheet-links]'),{me:{type:'org_record',ref:memo.id},title:memo.title,from:{kind:'sheet',back:sheet.kptuReopen},reuse});
   if(memo){const host=sheet.querySelector('[data-record-sheet-memos]'),mine=state;void import('./memo-thread.js').then(m=>{if(state!==mine||!host.isConnected)return;memoThread||=m.createMemoThread();memoThread.attach(host,memo)}).catch(()=>{if(host.isConnected)host.textContent='메모를 읽지 못했어요.'})}
   return true;
 }

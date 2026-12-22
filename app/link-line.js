@@ -20,6 +20,7 @@ window.addEventListener('kptu:session-changed', () => { folded = false; });
 /**
  * opts: {me:{type,ref}, title, noteLinks()=>app_record_links 줄|null, from:{kind,id,back}, onState(keys, settled),
  *        newNote:{create(title)=>저장한 노트, open(saved)} — 고르기 창 [＋ 새 노트 만들어 잇기](없으면 그 단추 없음)}
+ * links = 그 기록을 읽을 때 함께 받은 app_record_links 줄(첫 읽기에만). reuse = 읽어 둔 줄이 있으면 다시 읽지 않는다(뒤로 온 것).
  * 같은 끝점으로 다시 부르면 줄만 다시 맞춘다(읽지 않음).
  */
 export function mountLinkLine(host, opts) {
@@ -63,10 +64,10 @@ function createLine(host, first) {
     if (html !== drawn) { drawn = html; list.innerHTML = html; } // 같으면 다시 그리지 않는다(초점 유지)
     opts.onState?.(new Set(all.map(r => r.key)), settled);
   }
-  async function load() {
+  async function load(given = null) {
     const mine = ++run;
     try {
-      const got = await readConnections(me, {noteLinks: opts.noteLinks?.() || null});
+      const got = await readConnections(me, {noteLinks: opts.noteLinks?.() || null, links: given});
       if (!alive || mine !== run) return;
       data = got; failed = false; cache.set(id, got);
     } catch {
@@ -134,8 +135,9 @@ function createLine(host, first) {
   window.addEventListener('kptu:feature-lock-changed', onLock);
   const onTies = e => { if (e.detail?.from !== self && host.isConnected) void load(); };
   window.addEventListener('kptu:ties-changed', onTies);
+  if (first.reuse && data) settled = true; // 뒤로 와서 다시 그리는 것: 잇기·끊기가 있었으면 읽어 둔 것이 비워져 있다(changed)
   paint();
-  void load();
+  if (!settled) void load(first.links);
   return {
     id,
     update(next) { opts = next; paint(); },

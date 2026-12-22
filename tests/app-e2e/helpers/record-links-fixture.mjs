@@ -10,6 +10,21 @@ export const O=U(3,1),N1=U(7,1),N2=U(7,2),NL=U(7,3),NM=U(7,4),NO=U(7,5),R1=U(5,1
 const note=(id,title,over={})=>({id,workspace_id:'w',kind:'note',title,raw_text:`${title} 본문`,doc:null,attachments:[],ai_export_allowed:true,archived_at:null,deleted_at:null,occurred_at:stamp,created_at:stamp,updated_at:stamp,tags:[],metadata:{},parent_note_id:null,record_kind:null,record_ref:null,...over});
 const meeting=(id,title)=>({id,workspace_id:'w',title,series_name:title,meeting_at:stamp,project_id:P1,transcript_text:'가상 보고 결과',notes:'',deleted_at:null,created_at:stamp,updated_at:stamp,created_by:'home-test'});
 
+// 서버처럼 select에 적은 칸만 준다(받은 크기를 잴 수 있게, 빠뜨린 칸이 시험에서 드러나게). 이름이 다른 표 끼워 읽기는 row[이름]을 그대로 쓴다.
+const cols=text=>{const out=[];let depth=0,at='';for(const c of text){if(c===','&&!depth){out.push(at);at='';continue;}if(c==='(')depth++;if(c===')')depth--;at+=c;}if(at)out.push(at);return out;};
+function project(row,select){
+  if(!row||!select)return row;
+  const out={};
+  for(const one of cols(select)){
+    if(one==='*'){Object.assign(out,Object.fromEntries(Object.entries(row).filter(([,v])=>v===null||typeof v!=='object'||Array.isArray(v)||Object.getPrototypeOf(v)===Object.prototype)));continue;}
+    const m=one.match(/^(?:([a-z_]+):)?([^(]+)(?:\((.*)\))?$/s);if(!m)continue;
+    const [,alias,name,inner]=m,key=alias||name.split('!')[0].split('->').pop();
+    if(inner!==undefined){const v=row[key];out[key]=Array.isArray(v)?v.map(x=>project(x,inner)):project(v,inner)??null;continue;}
+    const path=name.split(/->>?/);out[key]=path.slice(1).reduce((v,k)=>v?.[k]??null,row[path[0]]??null);
+  }
+  return out;
+}
+
 export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail=false,locks=null}={}){
   await page.setViewportSize({width,height:width>900?800:900});
   await openHome(page);
@@ -77,10 +92,11 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail
         return {...r,note:tables.app_notes.find(n=>n.id===r.note_id),project:s?{name:s.name,status:s.status}:null,organization:o?{name:o.name}:null,meeting:m?{title:m.title,series_name:m.series_name}:null,document:d?{title:d.title}:null};});
     }else if(Object.hasOwn(tables,table)){
       rows=matching(tables[table],url.searchParams);
+      if(table==='app_meetings'&&url.searchParams.get('select')?.includes('note_links:'))rows=rows.map(m=>({...m,note_links:db.links.filter(l=>l.meeting_id===m.id&&l.note_id&&l.status==='confirmed').map(l=>({...l,note:tables.app_notes.find(n=>n.id===l.note_id)||null}))}));
       if(table==='app_suborganization_updates')rows=rows.map(r=>({...r,organization:{name:'가상지부',workspace_id:'w'}}));
     }else return route.fallback();
     const offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||rows.length||1);
-    return route.fulfill({json:rows.slice(offset,offset+limit)});
+    return route.fulfill({json:rows.slice(offset,offset+limit).map(r=>project(r,url.searchParams.get('select')))});
   });
   if(locks)await locks(page);
   return {errors,db,tables};

@@ -237,13 +237,73 @@ const TRIPS=[
   ['노트→보고→조직 기록→노트',[n1,r1,o1,n1]],['노트→조직 기록→보고→노트',[n1,o1,r1,n1]],['노트→노트→보고→노트',[n1,n2,r1,n1]],['노트→보고→보고→노트',[n1,r1,r2,n1]],
   ['노트→노트→조직 기록→보고→같은 노트',[n1,n2,o1,r1,n2]],['보고→조직 기록→다른 보고→노트',[n1,r1,o1,r2,n1]],['두 번 왕복',[n1,r1,n1,r1,n1]],
 ];
-for(const width of [412,1280])for(const [name,path] of TRIPS)test(`되돌아가는 왕복 ${name} (${width})`,async({page})=>{
+// 돌아가는 방법: 무엇으로 돌아가든 한 번에 한 칸. 창 위에서는 화살표·폰 단추가 가려져 있어 그 자리의 ✕로 닫는다.
+const closeOf=page=>page.locator('.modal:not(.hidden) :is(#mrdClose,[data-record-sheet-close])').last();
+const appBack=page=>page.evaluate(()=>window.KPTURouter.back()); // 폰 앱의 KPTUNativeBack.handle()이 부르는 곳
+const WAYS={
+  '뒤로':page=>page.goBack(),
+  'Esc':page=>page.keyboard.press('Escape'),
+  '화살표':async(page,at)=>at.kind==='note'?page.locator('[data-history-step="back"]').click():closeOf(page).click(),
+  '폰 단추':async(page,at)=>at.kind==='note'?page.locator('[data-note-detail] [data-note-back]').click():closeOf(page).click(),
+  '폰 앱 뒤로':appBack,
+};
+const waysOf=width=>width<761?['뒤로','Esc','폰 단추','폰 앱 뒤로']:['뒤로','Esc','화살표'];
+for(const width of [412,1280])for(const [name,path] of TRIPS)test(`되돌아가는 왕복 ${name}: ${waysOf(width).join('·')} (${width})`,async({page})=>{
+  test.setTimeout(150000);
   const f=await linkFixture(page,width,every());second(f);
   await openNotes(page);await openNote(page,N1);
-  for(let i=1;i<path.length;i++){await go(boxOf(page,path[i-1]),path[i].key);await isAt(page,path[i]);}
-  for(let i=path.length-2;i>=0;i--){await page.goBack();await isAt(page,path[i]);}
+  for(const way of waysOf(width))await test.step(way,async()=>{
+    for(let i=1;i<path.length;i++){await go(boxOf(page,path[i-1]),path[i].key);await isAt(page,path[i]);}
+    for(let i=path.length-2;i>=0;i--){
+      await WAYS[way](page,path[i+1]);await isAt(page,path[i]);
+      await expect.poll(()=>page.evaluate(()=>document.activeElement!==document.body)).toBe(true); // 초점이 길을 잃지 않아 다음 Esc가 먹는다
+    }
+  });
   expect(f.errors).toEqual([]);
 });
+
+for(const width of [412,1280]){
+  for(const way of waysOf(width))test(`긴 노트에서 갔다 ${way}로 와도 누르던 자리 (${width})`,async({page})=>{
+    const f=await linkFixture(page,width,every());second(f);
+    f.tables.app_notes[0].raw_text='가상 첫 노트 본문\n'+Array.from({length:150},(_,i)=>`가상 줄 ${i+1}`).join('\n\n');
+    await openNotes(page);await openNote(page,N1);
+    const link=row(linksOf(page),n2.key).locator('[data-link-go]');await link.scrollIntoViewIfNeeded();
+    const before=await page.evaluate(()=>window.scrollY);expect(before).toBeGreaterThan(500);
+    await link.click();await isAt(page,n2);await WAYS[way](page,n2);await isAt(page,n1);
+    await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(before-20);
+    expect(f.errors).toEqual([]);
+  });
+  // 늦게 뜨는 창: 떠난 화면 위에 뜨지 않는다. 보고 읽기를 늦춰 두고, 다 온 뒤에도 창이 없는지 본다.
+  const slow=async page=>{let on=false,done=0,asked=0;await page.route(SB+'/rest/v1/app_meetings**',async r=>{if(!on)return r.fallback();asked++;await new Promise(x=>setTimeout(x,3000));await r.fallback();done++;});
+    return {start:()=>{on=true;},settled:async()=>{await expect.poll(()=>asked&&done===asked).toBe(true);await page.waitForTimeout(400);}};};
+  for(const [name,path,gap] of [['노트→보고→다른 노트, 0.05초',[n1,r1,n2],50],['노트→보고→다른 노트, 0.9초',[n1,r1,n2],900],['노트→보고→같은 노트, 0.9초',[n1,r1,n1],900]])test(`뒤로를 빠르게 두 번(${name}) 눌러 목록이면 보고 창이 늦게 뜨지 않는다 (${width})`,async({page})=>{
+    const f=await linkFixture(page,width,every());second(f);const late=await slow(page);
+    await openNotes(page);await openNote(page,N1);
+    for(let i=1;i<path.length;i++){await go(boxOf(page,path[i-1]),path[i].key);await isAt(page,path[i]);}
+    late.start();await page.evaluate(gap=>{history.back();return new Promise(r=>setTimeout(()=>{history.back();r();},gap));},gap);
+    await expect(detailOf(page)).toBeHidden();await page.waitForTimeout(3600);
+    await expect(report(page)).toBeHidden();await expect(detailOf(page)).toBeHidden();
+    expect(f.errors).toEqual([]);
+  });
+  test(`보고가 열리는 사이 홈으로 가면 홈 위에 뜨지 않는다: 뒤로 와서 열릴 때·처음 누를 때 (${width})`,async({page})=>{
+    const f=await linkFixture(page,width,every());second(f);const late=await slow(page);
+    await openNotes(page);await openNote(page,N1);await go(linksOf(page),r1.key);await isAt(page,r1);await go(inReport(page),n2.key);await isAt(page,n2);
+    late.start();await page.goBack();await page.waitForTimeout(600);await page.evaluate(()=>window.KPTURouter.go('home'));
+    await late.settled();await expect(page.locator('#homeView')).toBeVisible();await expect(report(page)).toBeHidden();
+    await openNotes(page);await openNote(page,N1);await go(linksOf(page),r1.key);await page.waitForTimeout(600);await page.evaluate(()=>window.KPTURouter.go('home'));
+    await late.settled();await expect(page.locator('#homeView')).toBeVisible();await expect(report(page)).toBeHidden();
+    expect(f.errors).toEqual([]);
+  });
+  test(`창에서 누른 노트를 못 열면 말로 알리고 그 창이 남는다 (${width})`,async({page})=>{
+    const f=await linkFixture(page,width,every());second(f);await page.route(SB+'/rest/v1/app_notes**',r=>{const q=decodeURIComponent(r.request().url());return q.includes(U(7,77))&&q.includes('raw_text')?r.fulfill({status:500,json:{message:'QA'}}):r.fallback();});
+    f.tables.app_notes.push({...f.tables.app_notes[1],id:U(7,77),title:'가상 새 노트',raw_text:'가상 새 노트 본문'});f.db.ties.push({id:U('a',77),a:['org_record',UP],b:['note',U(7,77)],origin:'manual'});
+    await openNotes(page);await openNote(page,N1);await go(linksOf(page),o1.key);await isAt(page,o1);
+    await go(inRec(page),`note:${U(7,77)}`);
+    await expect(page.locator('.kptu-notice').filter({hasText:'노트를 열지 못했어요'})).toBeVisible();await isAt(page,o1);
+    await page.goBack();await isAt(page,n1);
+    expect(f.errors).toEqual([]);
+  });
+}
 
 for(const width of [412,1280]){
   test(`✕로 하나씩 닫으면 초점이 아래 창으로 가서 Esc가 먹는다 (${width})`,async({page})=>{
@@ -270,3 +330,13 @@ for(const width of [412,1280]){
     expect(f.errors).toEqual([]);
   });
 }
+
+for(const width of [412,1280])for(const way of ['뒤로','Esc',...(width<761?['폰 단추']:['화살표'])])test(`다른 화면 위 기록 창에서 연 노트도 ${way} 한 번이면 그 창 (${width})`,async({page})=>{
+  const f=await linkFixture(page,width,every());second(f);
+  await page.evaluate(()=>window.KPTURouter.go('calendar',{source:'delegated'}));await expect(page.locator('#calendarView')).toBeVisible();
+  await page.evaluate(ref=>window.KPTULinkOpen({type:'org_record',ref},{kind:'note'}),UP);await isAt(page,o1);
+  await go(inRec(page),n2.key);await isAt(page,n2);
+  await WAYS[way](page,n2);await isAt(page,o1);await expect(page.locator('#calendarView')).toBeVisible();
+  await page.goBack();await expect(rec(page)).toBeHidden();await expect(page.locator('#calendarView')).toBeVisible();
+  expect(f.errors).toEqual([]);
+});
