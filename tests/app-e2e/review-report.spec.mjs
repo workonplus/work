@@ -802,7 +802,7 @@ test.describe('그날 찍은 사진 모두', () => {
   test('원드라이브를 못 읽으면 한 줄만, 나머지는 보이고 [다시]로 받는다. 연결이 없어도 한 줄', async ({page}) => {
     const {seen, state} = await open(page, {od:{days:DAYS, fail:true}});
     await cell(page, D13).click();
-    await expect(panelOf(page)).toContainText('원드라이브 사진을 불러오지 못했어요');
+    await expect(panelOf(page)).toContainText('원드라이브를 불러오지 못했어요');
     await expect(panelOf(page)).toContainText('산에 올랐다');
     expect(await refs(page)).toEqual(['green_2', 'green_1']);
     state.od.fail = false;

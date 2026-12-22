@@ -39,7 +39,7 @@ export function dayPhotosHtml(full, rep, photo) {
   const pick = full.photos.some(p => !p.ref.startsWith('ph:'));
   const pics = n || wait ? `<h3>${n ? `사진 ${n}장` : '사진'}</h3><div class="rr-strip" aria-label="${esc(dayTitle(full.day))} 사진"${wait ? ' aria-busy="true"' : ''}>${figures}</div>`
     + `<div class="rr-add">${moreBtn}${pick || wait ? `<button type="button" class="row-act" data-rr-rep="${full.day}"${wait ? ' disabled' : ''}>대표 사진 바꾸기</button>` : ''}</div>` : '';
-  const od = full.odState === 'failed' ? failHtml({retry:'data-rr-day-retry', text:'원드라이브 사진을 불러오지 못했어요'}) : full.odState === 'off' ? emptyHtml('원드라이브가 연결돼 있지 않아요') : '';
+  const od = full.odState === 'failed' ? failHtml({retry:'data-rr-day-retry', text:'원드라이브를 불러오지 못했어요'}) : full.odState === 'off' ? emptyHtml('원드라이브가 연결돼 있지 않아요') : '';
   const none = !n && !wait && !od && !full.diary && !full.records.length && !full.failed.length;
   return pics + od + (none ? emptyHtml('기록 없음') : '');
 }

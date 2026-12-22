@@ -51,7 +51,7 @@ test('날짜 하나 펼치기 자료: 그날 것만 모이고, 자리 크기가 
     ['', '사업', '가상 사업 줄'], ['', '조직', '가상지부 · 가상 현장 방문'],
     ['09:00', '잊지 말기', '가상 업데이트'], ['10:00', '일정', '가상 일정'], ['14:00', '회의', '가상 회의'], ['16:00', '노트', '가상 노트'],
   ]);
-  expect(got.day.photos.map(p => p.ref)).toEqual(['att:d1:a1', 'od:od1']);
+  expect(got.day.photos.map(p => p.ref)).toEqual(['od:od1', 'att:d1:a1']); // 별표 먼저(요청 4878)
   expect(got.size).toEqual({diaryLines:2, records:6, photos:2});
   // 좁힌 읽기: 업데이트·노트는 그날(서울) 범위만 묻는다
   expect(reads.filter(u => /app_notes\?.*kind=eq\.(basket|note)&.*occurred_at=gte\.2026-10-04T15/.test(decodeURIComponent(u))).length).toBeGreaterThanOrEqual(2);
