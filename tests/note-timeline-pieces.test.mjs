@@ -1,3 +1,4 @@
+import {dropPhoto, putPhotoBack} from '../app/note-timeline-pieces.mjs';
 // 식물 기록 조각(app/note-timeline-pieces.mjs, 요청 4187): 글만·사진만·글+사진·영상만·글+영상, 차례, 옛 기록, 묶기, 옛 칸(memo·photo_files) 함께 채우기, 합치기.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -69,4 +70,18 @@ test('서버에 조각 칸이 없으면 옛 칸만으로 읽고 쓴다', async (
   assert.deepEqual(await listNoteTimeline('n', rt), [{id: '1', memo: '옛'}]); assert.equal(timelinePieces(), false);
   await addNoteTimeline('n', body([T('글'), P('a')]), rt);
   assert.deepEqual(calls.at(-1)[1], {note_id: 'n', day: today, marks: [], nums: {}, memo: '글', photo_files: ['a']}); assert.equal(calls.filter(c => /pieces/.test(c[0])).length, 1);
+});
+
+// 요청 4942: 사진 한 장 빼기·되돌리기
+const ph = (id, memo) => ({t: 'photo', id, ...(memo ? {memo} : {})});
+test('사진 한 장 빼기: 나머지 순서 유지, 설명은 앞 사진이나 글로 남는다', () => {
+  assert.deepEqual(dropPhoto([ph('a'), ph('b'), ph('c', '설명')], 'b'), [ph('a'), ph('c', '설명')]);
+  assert.deepEqual(dropPhoto([ph('a'), ph('b', '설명')], 'b'), [ph('a', '설명')]);
+  assert.deepEqual(dropPhoto([ph('a', '가'), ph('b', '나')], 'b'), [ph('a', '가'), {t: 'text', text: '나'}]);
+  assert.equal(dropPhoto([ph('a')], 'x'), null);
+});
+test('되돌리기: 그대로면 원래대로, 그사이 바뀌었으면 그 사진만 다시 넣는다', () => {
+  const before = [ph('a'), ph('b', '설명')], after = dropPhoto(before, 'b');
+  assert.equal(putPhotoBack(after, before, after, 'b'), before);
+  assert.deepEqual(putPhotoBack([...after, ph('z')], before, after, 'b'), [ph('a'), ph('b', '설명'), ph('z')]);
 });
