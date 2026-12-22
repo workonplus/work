@@ -309,6 +309,18 @@ export function findSummary(rows) {
   const list = rows || [], name = list.filter(r => r.match_in === 'name').length, text = list.filter(r => r.match_in === 'text').length;
   return `찾은 것 ${list.length}${text ? ` · 이름 ${name} · 업무 자료 글자 ${text}` : ''}`;
 }
+// ---------- 원드라이브 원본 직접 받기(요청 #4954) ----------
+// 서버(cloud-files media-url)가 준 주소가 Microsoft 파일 배달 주소일 때만 쓴다(서버 DIRECT_HOSTS·화면 CSP ONEDRIVE_MEDIA와 같은 묶음, 시험이 맞춰 본다).
+export const DIRECT_HOSTS = Object.freeze(['.sharepoint.com', '.1drv.com', '.livefilestore.com', '.microsoftpersonalcontent.com', '.svc.ms']);
+export function directUrl(v) {
+  let u; try { u = new URL(typeof v === 'string' ? v : ''); } catch { return ''; }
+  return u.protocol === 'https:' && !u.username && !u.password && !u.port && DIRECT_HOSTS.some(h => u.hostname.toLowerCase().endsWith(h)) ? u.href : '';
+}
+// 받은 바이트에 붙일 종류: 그림·동영상·소리·PDF·글만 그대로, 나머지(HTML·SVG 등)는 받기용으로(서버 servedType과 같은 규칙).
+export function directType(raw) {
+  const t = String(raw || '').split(';')[0].trim().toLowerCase();
+  return /^(image\/(jpeg|png|webp|gif|heic|heif|bmp)|video\/[a-z0-9.+-]{1,40}|audio\/[a-z0-9.+-]{1,40}|application\/pdf|text\/plain)$/.test(t) ? t : 'application/octet-stream';
+}
 // 서버 오류 코드 → 한 줄.
 export function errorText(code) {
   const c = String(code || '');
@@ -318,6 +330,7 @@ export function errorText(code) {
   if (/not_connected|not_configured|reconnect|auth_expired|scope_missing|cloud_denied/.test(c)) return '클라우드 연결을 다시 해야 합니다';
   if (c === 'cloud_throttled') return '클라우드가 잠시 바쁩니다. 조금 뒤 다시 보세요';
   if (c === 'preview_unsupported' || c === 'media_unsupported') return '미리보기가 없는 파일입니다';
+  if (c.startsWith('direct_')) return '원드라이브에서 바로 받지 못했어요. 잠시 뒤 다시 해 주세요';
   if (c === 'preview_too_large') return '너무 커서 미리보기를 하지 않습니다';
   if (c === 'not_in_index' || c === 'not_found' || c === 'http_404') return '목록에 없는 파일입니다. 잠시 뒤 다시 보세요';
   return '불러오지 못했어요';
