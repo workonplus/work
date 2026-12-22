@@ -1967,6 +1967,13 @@ async function toggleStar(item) {
   if (!(await p)) { paintStars(); photoStripNote('별표를 저장하지 못했어요. 다시 눌러 주세요.'); }
 }
 const starsChanged = () => { if (filter === 'star') monthsFor = ''; calData.clear(); phStarItems = null; };
+// 다른 화면(돌아보기·하루 기록)에서 바꾼 별표를 이미 읽어 둔 별표에도 맞춘다.
+window.addEventListener('kptu:stars-changed', event => {
+  const {targets, on, set} = event.detail;
+  if (set === starSet) return;
+  for (const t of targets) if (on) { starSet.add(starKey(t.source, t.key)); starDay.set(t.key, t.day); } else starSet.delete(starKey(t.source, t.key));
+  starsChanged(); paintStars();
+});
 
 // ---- 크게 보기 ----
 const whenText = item => `${dayHead(item.day)}${takenLabel(item) ? ' ' + takenLabel(item) : ''}`;

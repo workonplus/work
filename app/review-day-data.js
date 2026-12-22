@@ -15,6 +15,8 @@ import {diaryPhotoItems} from './review-photo-model.mjs';
 import {composeReviewDay, dayRecords, reviewDaySize, dayPhotoList} from './review-day-model.mjs';
 import {seoulDateKey, addSeoulDays} from './meeting-time.js';
 import {reportCalendarName} from './report-calendar.mjs';
+import {readNoteFolders} from './note-folders-data.js';
+import {lifeFolderMap, splitLife} from './life-folders.mjs';
 
 const enc = encodeURIComponent;
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
@@ -41,9 +43,21 @@ async function readOrgs(day, rt) {
   const skip = new Set(none.map(r => r.id));
   return rows.filter(r => !skip.has(r.id));
 }
+// 생활이 관리하는 노트(옷·식물)는 그날 업무 기록이 아니다: 노트 화면과 같은 판단(life-folders.mjs)으로 뺀다.
+// 옷이 많은 날에도 업무 노트가 60줄 상한에 밀리지 않게 서버 조건으로 먼저 거르고, 같은 판단으로 한 번 더 본다.
+// 폴더 목록을 못 읽으면 가릴 수 없으므로 노트 갈래 전체를 실패로 둔다('일부를 불러오지 못했어요' + [다시]) — 옷을 섞지도, 업무 노트를 말없이 없애지도 않는다.
+const quoted = name => `"${String(name).replace(/[\\"]/g, '\\$&')}"`;
+function notLife(folders) {
+  const map = lifeFolderMap(folders), life = folders.filter(f => map.has(f.id)); if (!life.length) return '';
+  const names = life.filter(f => !f.parent_id).map(f => quoted(f.name)); // 폴더 id 없이 이름만 적힌 옛 노트
+  const byName = names.length ? `and(metadata->>folder_id.is.null,or(metadata->>folder.is.null,metadata->>folder.not.in.(${names.join(',')})))` : 'metadata->>folder_id.is.null';
+  return `&or=${enc(`(metadata->>folder_id.not.in.(${life.map(f => f.id).join(',')}),${byName})`)}`;
+}
 async function readNotes(day, rt) {
-  const rows = await dayRows(rt, day, 'note', 'id,title,raw_text,occurred_at,metadata', '&record_kind=is.null'); // 기록을 비추는 노트는 뺀다
-  return rows.filter(n => !lock()?.noteHidden?.(n));
+  const got = await readNoteFolders(rt);
+  if (!got.ready && !got.missing) throw new Error('folders'); // missing = 폴더 표가 없는 서버: 생활 폴더도 없다
+  const rows = await dayRows(rt, day, 'note', 'id,title,raw_text,occurred_at,metadata', `&record_kind=is.null${notLife(got.folders)}`); // 기록을 비추는 노트는 뺀다
+  return splitLife(rows, got.folders).notes.filter(n => !lock()?.noteHidden?.(n));
 }
 async function readUpdates(day, rt) {
   const rows = await dayRows(rt, day, 'basket', 'id,raw_text,occurred_at,attachments,metadata');

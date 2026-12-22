@@ -95,7 +95,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     }
     const asked = takeLifeOpen(rt), at = router()?.place?.(VIEW) || {}, want = asked || (S.open ? null : at.cloth || at.outfit);
     if (!asked && !S.open && at.outfit) S.tab = 'outfit';
-    if (want && noteOf(want)) { if (asked) S.kind = null; show(want, {focus: !!asked}); return; }
+    if (want && noteOf(want)) { if (asked) S.kind = null; show(want, {focus: !!asked, landed: asked ? 'asked' : 'place'}); return; }
     if (asked) notify('옷을 찾지 못했어요. 휴지통에 있을 수 있어요', {error: true, record: false});
     if (S.from && !noteOf(S.from)) S.from = null;
     if (S.open && !noteOf(S.open)) shut();
@@ -349,11 +349,12 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   // ---------- 열기·닫기 ----------
   let scrollAt = 0;
   // from = 이 옷을 연 코디(뒤로가기 한 번 = 그 코디로). stay = [코디]에서 옷을 열었다 닫으면 다시 [코디].
-  function show(id, {focus = true, from = null, stay = false} = {}) {
+  // landed: 다른 화면에서 이 옷을 바로 열었으면 'asked'(보관함 겹 없음 — 뒤로가기 한 번 = 그 화면), 주소·기록에 적힌 자리로 돌아왔으면 'place'(적혀 있던 겹만).
+  function show(id, {focus = true, from = null, stay = false, landed = ''} = {}) {
     const note = noteOf(id); if (!note) return;
     if (hidden(note)) { draw(); lock.askNotes(); return; }
     if (!S.open) scrollAt = window.scrollY;
-    if (!from && !stay) { const past = !!pastNow(note); if (past !== S.past) { S.past = past; S.reason = null; pastLayer.sync(past); } } // 지난 옷은 보관함 위에 열려 뒤로가기 = 지난 옷 → 옷장
+    if (!from && !stay) { const past = !!pastNow(note); if (past !== S.past) { S.past = past; S.reason = null; if (!past || landed !== 'asked') pastLayer.sync(past, {adoptOnly: !!landed}); } } // 여기서 연 지난 옷은 보관함 위에 열려 뒤로가기 = 지난 옷 → 옷장
     S.from = from; if (!from) { if (!stay) S.tab = isOutfit(note) ? 'outfit' : 'cloth'; if (inner.isOpen) inner.close(); }
     S.open = id; S.month = null; layer.sync(true); if (from) inner.sync(true); setPlace(); draw();
     if (detail.offsetWidth >= frame.offsetWidth - 1) window.scrollTo(0, 0); else detail.scrollTop = 0;
@@ -766,6 +767,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   window.addEventListener('kptu:basket-notes-restored', () => { if (S.phase === 'ready') { if (here()) void load(); else S.phase = 'idle'; } });
   window.addEventListener('kptu:feature-lock-changed', () => { if (here() && S.phase === 'ready') { if (S.open && hidden(noteOf(S.open))) shut(); draw(); } });
   window.addEventListener('kptu:session-changed', () => { reset(''); if (here()) void load(); });
-  window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; S.open = null; S.from = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
+  // 화면을 떠나면 라우터가 이 화면의 겹을 잊는다: 손잡이도 놓아야 다시 와서 연 상세가 제 겹을 얻는다(안 놓으면 ‹가 듣지 않음).
+  window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; inner.close(); layer.close(); pastLayer.close(); S.open = null; S.from = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
   return {enter: () => { void load().then(() => { if (!here()) return; if (S.phase === 'ready') retryPics(); void sheet.read(); }); }};
 }

@@ -101,6 +101,7 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
       if (req.method() === 'GET') {
         if (kind === 'eq.diary') {
           const day = q.get('journal_day');
+          const ids = q.get('id'); if (ids?.startsWith('in.(')) return r.fulfill({json:rows().filter(x => ids.slice(4, -1).split(',').includes(x.id))});
           if (day?.startsWith('eq.')) return r.fulfill({json:rows().filter(x => x.journal_day === day.slice(3))});
           if (!(q.getAll('journal_day')[0] || '').startsWith('gte.2026-12')) return r.fulfill({json:[]});
           return r.fulfill({json:rows()});

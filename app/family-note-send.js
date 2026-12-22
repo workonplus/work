@@ -39,8 +39,8 @@ export async function readListNotes(rt, kind = 'family') {
 export async function openListNote(rt) {
   let id = '';
   try { id = (await readListNotes(rt))[0]?.id || ''; } catch { id = ''; }
-  const tasks = await import('./basket-note-tasks.js');
-  if (id) tasks.requestNoteDocOpen(id, rt); else tasks.requestBasketKind('note', rt);
+  if (id) { await (await import('./source-open.js')).openNote(id, {rt}); return; }
+  (await import('./basket-note-tasks.js')).requestBasketKind('note', rt);
   window.KPTURouter?.go?.('basket', {source: 'delegated'});
 }
 
