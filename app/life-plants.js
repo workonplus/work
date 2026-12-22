@@ -4,6 +4,7 @@
 // - 한 그루: 폰은 목록 자리에, PC는 오른쪽 칸. 사진 → 이름 → 한 줄 → [＋ 기록] → 상태 칩 → 더 적기 → 기록(타임라인: 왼쪽 선과 동그라미, 글·사진·영상을 저장한 차례대로). 기록 쓰는 판은 life-plants-record.js. 칸은 그 자리에서 고치면 화면부터, 서버는 뒤에서(quick-act, 실패하면 되돌림).
 // - 지난 식물(보관함): 내 식물 안에서 [지난 식물 n]으로 연다. 카드 = 사유·보낸 날·함께한 기간, 사유 칩으로 거르기. 장소 셈에는 들어가지 않는다.
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → 한 그루 → 지난 식물 → 앞 화면, 한 겹씩. 기기 저장 없음(새 사진 미리보기는 화면 메모리).
+import {autoLink} from './video-embed.mjs';
 import {plantFolder, plantItems, placeChips, placeOptions, plantProp, placeOf, factsOf, numberOf, lastMeasure, stateChips, newPlantInput, PLANT_MARKS, PLANT_DEF, PLACE, STARTED, STATE, KIND, ISSUE, isSeen, seenLine, photoDayText, MINE, SEEN, PAST, PAST_MEMO, pastOf, isPast, pastLine, togetherText, reasonNames, reasonChips, goneState, pastPatch, backPatch} from './life-plants-model.mjs';
 import {createPastMover, openPastSheet} from './life-past.js';
 import {readPlants, createPlant, readLogSummary, moveFirst, ensureSeen, ensurePast, attachPlantPhoto, recordPlantPhotos} from './life-plants-data.js';
@@ -234,7 +235,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
       const big = hero.querySelector('[data-lw-big]'); if (big) fillPhoto(big, note, 'large');
     }
     const props = propsOf(), size = S.size.get(note.id), past = pastOf(note, props), memo = detail.querySelector('[data-lp-past-memo]');
-    if (memo) { memo.textContent = past?.memo || ''; memo.hidden = !past?.memo; }
+    if (memo) { memo.textContent = past?.memo || ''; autoLink(memo); memo.hidden = !past?.memo; }
     detail.querySelector('[data-lw-facts]').innerHTML = (past ? [numberOf(note, props), pastLine(past) || PAST, togetherText(note, props), placeOf(note, props)?.name] : seenOf(note) ? seenText(note).split(' · ') : [numberOf(note, props), ...factsOf(note, props, today()), size ? `키 ${numText(size.cm, 'cm')}` : ''])
       .filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('');
     const state = plantProp(props, STATE, 'status');
@@ -284,6 +285,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     box.innerHTML = groups.length ? groups.map((g, i) => `${i && g.day.slice(0, 4) !== groups[i - 1].day.slice(0, 4) ? `<p class="lp-year">${esc(g.day.slice(0, 4))}</p>` : ''}<section class="lp-day" data-lp-day="${esc(g.day)}">${g.rows.map(r => itemHtml(r, g.day)).join('')}</section>`).join('') : emptyHtml('아직 기록이 없어요');
+    box.querySelectorAll('.lp-memo').forEach(autoLink); // 요청 4944
     for (const card of box.querySelectorAll('[data-lp-shot]')) {
       const row = rows.find(r => r.id === card.closest('[data-lp-item]').dataset.lpItem), items = pieceBlocks(piecesOf(row))[card.dataset.lpShot].items, holder = card.querySelector('.lp-photos');
       const figs = items.filter(x => files.has(x.id)).map(x => {
@@ -675,7 +677,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   });
   attachThumbPhotoMenu(detail, {removeOf: shots.removeOf}); // 기록 줄 사진 꾹 누르기(PC 우클릭) = 공용 사진 메뉴. 그 우클릭은 줄 메뉴보다 먼저 사진 메뉴가 받는다
   detail.addEventListener('contextmenu', e => {
-    const item = e.target.closest?.('[data-lp-item]'); if (!item || e.pointerType === 'touch' || e.defaultPrevented) return;
+    const item = e.target.closest?.('[data-lp-item]'); if (!item || e.pointerType === 'touch' || e.defaultPrevented || e.target.closest('a[href]')) return; // 링크 위는 브라우저 메뉴(RC1-07)
     const at = appMenuPoint(e, item, {rowOnly: true}); if (!at) return; e.preventDefault(); recMenu(item, item.dataset.lpItem, at);
   });
   detail.addEventListener('keydown', e => {

@@ -54,7 +54,7 @@ test('the editor loads only same-origin files; readers never load the editor bun
 });
 
 test('the Web1 reader modules keep to syntax older Samsung Internet parses and never say "share" in class names',()=>{
-  for(const file of ['app/ed-render.mjs','app/ed-schema.mjs']){
+  for(const file of ['app/ed-render.mjs','app/ed-schema.mjs','app/video-embed.mjs']){
     const src=readFileSync(file,'utf8').replace(/^\s*\/\/.*$/gm,'');
     assert.doesNotMatch(src,/\?\.|\?\?|replaceChildren|structuredClone|\.at\(/,file);
   }

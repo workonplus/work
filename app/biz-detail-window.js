@@ -3,6 +3,7 @@
 // - 줄 = 그 주 사업 기록 + 그 주 사업 보고를 사업별로 묶음(규칙은 biz-detail-model.mjs). 사업 보고 결과 본문이 있으면 기본 '상세 포함'(줄 아래 본문).
 // - 줄 ⋯ = [수정](보고용 글)(작은 ✓)·[원래 글로]·[이번 보고에서 빼기]·[한 줄만 ↔ 상세 포함](본문 있는 사업 보고만)·[기록 열기](사업 보고 줄은 [보고 열기])(+ 홈에서는 [이 종류 늘 빼기]).
 //   보고에만 다른 것은 app_report_line_marks(section 'biz_detail', '그 주부터' 이어짐)에 한 행. 원래 사업 기록·사업 보고는 바꾸지 않는다.
+import {autoLink} from './video-embed.mjs';
 import {windowSaveKey} from './enter-save.js';
 // - ORG-빠진일2차 3번(S59-3, 명진 결정 11/11 '가'): 사업 기록(한 줄 글) 줄 ⋯ 맨 아래에만 빨간 [삭제]. TRASH-사업기록 ②(이슈 3636번): 묻지 않고 휴지통으로 +
 //   '사업 기록을 휴지통으로 옮겼어요 · [되돌리기]'(K1). 서버 길은 project-record-delete.js 하나(기존 owner RLS DELETE를 서버 트리거가 휴지통 표시로 바꿈).
@@ -151,6 +152,7 @@ export function createBizDetailBox({rt = window.KPTURuntime, kinds = false, onRe
   }
   function render() {
     el.innerHTML = html();
+    el.querySelectorAll('.bd-body').forEach(autoLink); // 요청 4944
     for (const slot of el.querySelectorAll('[data-wl-more]')) {
       let spec = null; try { spec = JSON.parse(slot.dataset.wlMore); } catch { /* 깨진 자리표는 ⋯ 없이 */ }
       if (spec) slot.replaceWith(rowMore(document, spec)); else slot.remove();
