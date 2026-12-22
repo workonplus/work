@@ -102,14 +102,15 @@ export function swapOf(news, id, code) {
   const same = [...news.now].filter(([, to]) => to === next).map(([from]) => from), codes = new Set(same.flatMap(from => [...news.who.get(from) || []]));
   return same.length > 1 && codes.size > 1 ? null : next;
 }
-// 작은 사본을 다시 만들어야 할 파일: changed = 적어 둔 지문과 다른 것(지문을 모르던 사본은 무엇으로 만들었는지 알 수 없으니 한 번 새로), ask = 서버가 지문을 안 준 것(예전 함수) — 고친 시각으로 본다 [{id, time}].
+// 작은 사본을 다시 만들어야 할 파일: changed = 적어 둔 지문과 다른 것(지문을 모르던 사본은 무엇으로 만들었는지 알 수 없으니 한 번 새로), ask = 서버가 지문을 안 준 것(예전 함수) — 고친 시각으로 본다 [{id, time}],
+// was = 이제 쓰지 않는 지문 [{id, ver}](그 지문으로 남긴 사본을 치운다).
 export function staleFiles(notes = [], news) {
-  const changed = new Set(), ask = new Map();
+  const changed = new Set(), ask = new Map(), was = new Map();
   for (const n of notes) for (const which of PICS) {
     const id = sheetFile(n, which), had = sheetOf(n)?.ver?.[which], v = id && news.ver.get(id); if (!id) continue;
-    if (v ? had !== v : news.now.has(id)) changed.add(id); else if (!v && news.time.has(id)) ask.set(id, news.time.get(id));
+    if (v ? had !== v : news.now.has(id)) { changed.add(id); if (had) was.set(`${id} ${had}`, {id, ver: had}); } else if (!v && news.time.has(id)) ask.set(id, news.time.get(id));
   }
-  return {changed: [...changed], ask: [...ask].filter(([id]) => !changed.has(id)).map(([id, time]) => ({id, time}))};
+  return {changed: [...changed], ask: [...ask].filter(([id]) => !changed.has(id)).map(([id, time]) => ({id, time})), was: [...was.values()]};
 }
 
 // 시트 글자 줄들(첫 줄 = 제목) → {items:[{code, key, values, pic, photo}], noCode, twice, ready}. 제목은 이름으로만 찾는다(차례·빠진 열·모르는 열 상관없음).
