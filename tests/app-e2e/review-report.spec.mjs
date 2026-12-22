@@ -687,3 +687,45 @@ test.describe('기다리는 동안 고친 글', () => {
     await expect(hero).toHaveCSS('background-color', rest);
   });
 });
+
+// 사용자 지적(2026-12-22 "주간 돌아보기 날짜 클릭했는데 사진이 안보이네?"): 펼침 칸을 그릴 때 달력 칸·기사에 붙어 있던 그림을 가져가지 않는다.
+test.describe('그날을 펼쳐도 다른 칸의 사진은 그대로', () => {
+  test.use({viewport:{width:412, height:900}, hasTouch:true});
+  for (const [name, query] of [['월', 'month.2026-12-01'], ['주', 'week.2026-12-13']]) test(`${name}: 펼치고 접고 다시 눌러도 달력·표지·기사 사진이 남는다`, async ({page}) => {
+    const {seen} = await openReviewHome(page, {query:`?view=review&rp=${query}`});
+    await ready(page);
+    const panel = view(page).locator('[data-rr-day-panel]');
+    const empty = () => view(page).locator('[data-rr-photo]').evaluateAll(els => els.filter(e => !e.querySelector(':scope > .diary-photo')).map(e => `${e.closest('.rr-strip') ? '펼침' : e.closest('.rr-day') ? '달력' : '기사'} ${e.dataset.rrPhoto.split(':').at(-1)}`));
+    const all = () => expect.poll(empty).toEqual([]);
+    await all();
+    const days = await view(page).locator('.rr-day.has-ph').evaluateAll(els => els.map(e => e.dataset.rrDay));
+    expect(days.length).toBeGreaterThan(1);
+    const press = async day => { await view(page).locator(`[data-rr-day="${day}"]`).click(); await expect(panel.locator('[aria-busy="true"]')).toHaveCount(0); };
+    for (const day of [days[0], days[0], days[1], days[0]]) { // 펼침 → 접기 → 다른 날 → 다시
+      await press(day);
+      if (await panel.count()) await expect(panel.locator('.rr-strip [data-rr-photo] > .diary-photo')).not.toHaveCount(0);
+      await all();
+    }
+    await panel.locator('[data-rr-day-close]').click(); await expect(panel).toHaveCount(0);
+    await all();
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('사진을 못 받으면 칸에 ↻: 큰 사진 칸은 눌러 다시 받고, 달력 칸은 표시만', async ({page}) => {
+    let down = true;
+    const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', beforeLoad:async () => {
+      await page.route(`${SB}/functions/v1/basket-files?**`, r => (down && new URL(r.request().url()).searchParams.get('action') === 'photo' ? r.fulfill({status:500, json:{error:'x'}}) : r.fallback()));
+    }});
+    await ready(page);
+    const hero = view(page).locator('.rr-hero [data-rr-photo]');
+    await expect(hero.locator('[data-img-retry]')).toBeVisible({timeout:20000});
+    const cell = view(page).locator('.rr-day.has-ph').first();
+    await cell.scrollIntoViewIfNeeded(); // 달력 칸 그림은 가까이 왔을 때 받는다
+    await expect(cell.locator('[data-img-retry].is-passive')).toBeVisible();
+    down = false;
+    await hero.locator('[data-img-retry]').click();
+    await expect(hero.locator('[data-img-state="shown"]')).toHaveCount(1);
+    await expect(page.locator('[role="dialog"]:visible')).toHaveCount(0); // ↻는 크게 보기를 열지 않는다
+    expect(seen.errors).toEqual([]);
+  });
+});

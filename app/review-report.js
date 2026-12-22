@@ -136,16 +136,19 @@ async function element(ref, size, {label = '', retry = true, link = false} = {})
   return (await load.phone()).element({kind:'phone', phoneId:p.id}, size, {label});
 }
 const sizeOf = slot => (slot.hasAttribute('data-rr-big') && !slot.closest('.rr-strip') ? 'large' : 'small');
-const keyOf = slot => `${sizeOf(slot)}:${slot.dataset.rrPhoto}`;
-function mountPhotos(had = new Map()) { // had = 다시 그리기 전 그림 칸(글 하나 고쳤다고 사진을 새로 받거나 깜박이지 않게)
+// 누르는 칸(BUTTON)과 달력 칸 바탕(SPAN)은 같은 사진이어도 그림을 바꿔 쓰지 않는다(↻ 모양·누름이 다르다).
+const keyOf = slot => `${slot.tagName}:${sizeOf(slot)}:${slot.dataset.rrPhoto}`;
+function mountPhotos(had = new Map()) { // had = keptPhotos(지금 없앨 칸)에서 모은 그림(글 하나 고쳤다고 사진을 새로 받거나 깜박이지 않게)
   for (const slot of root.querySelectorAll('[data-rr-photo]:not([data-on])')) {
     slot.dataset.on = '1';
     const key = keyOf(slot), kept = had.get(key)?.shift();
     if (kept) { slot.prepend(kept); continue; }
-    void element(slot.dataset.rrPhoto, sizeOf(slot), {label:slot.getAttribute('aria-label') || '', retry:false}).then(el => { if (el && slot.isConnected) slot.prepend(el); }).catch(() => {});
+    // 못 받으면 ↻: 사진 칸은 ↻를 눌러 다시 받고, 달력 칸은 누르면 그날이 열리므로 표시만.
+    void element(slot.dataset.rrPhoto, sizeOf(slot), {label:slot.getAttribute('aria-label') || '', retry:slot.tagName === 'BUTTON'}).then(el => { if (el && slot.isConnected) slot.prepend(el); }).catch(() => {});
   }
 }
-function keptPhotos(scope = root) {
+// scope = 지금 없애고 새로 그릴 칸. 화면에 남는 칸의 그림은 모으지 않는다(옮겨 가면 남는 칸이 빈다).
+function keptPhotos(scope) {
   const had = new Map();
   for (const slot of scope.querySelectorAll('[data-rr-photo][data-on]')) { const el = slot.querySelector(':scope > .diary-photo'); if (el) { const k = keyOf(slot); if (!had.has(k)) had.set(k, []); had.get(k).push(el); } }
   return had;
@@ -442,7 +445,7 @@ function loadDay(day) {
   const still = () => live(run) && st.open === day && st.day === data;
   const fill = () => {
     const body = root.querySelector(`[data-rr-day-panel="${day}"] [data-rr-day-body]`); if (!body) return;
-    const had = keptPhotos();
+    const had = keptPhotos(body);
     holdAt(day, () => { body.innerHTML = data.full ? dayFullHtml(data.full, st.report.cover[day], (ref, label) => photo(ref, '', label)) : dayBoneHtml(data.size); });
     mountPhotos(had);
   };
@@ -482,7 +485,7 @@ function paint() {
   const p = period();
   if (st.phase === 'wait') { root.innerHTML = waitHtml(p); return; }
   if (st.phase === 'fail') { root.innerHTML = navHtml(p) + failHtml({retry:'data-rr-retry'}); return; }
-  const human = humanNodes(st.note), had = keptPhotos(), hold = root.querySelector('[data-rr-hold]')?.style.height || '';
+  const human = humanNodes(st.note), had = keptPhotos(root), hold = root.querySelector('[data-rr-hold]')?.style.height || '';
   st.report = applyEdits(st.made, p);
   root.innerHTML = reportHtml(p, st.report, human);
   root.querySelector('[data-rr-hold]').style.height = hold;
