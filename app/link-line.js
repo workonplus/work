@@ -76,7 +76,7 @@ function createLine(host, first) {
   // 저장 뒤: 노트 화면 등 app_record_links를 들고 있는 곳이 다시 읽게 알리고, 이 칸도 다시 읽는다.
   async function changed(touchedLinks) {
     forget(me);
-    if (touchedLinks) window.dispatchEvent(new Event('kptu:basket-links-changed'));
+    if (touchedLinks) { window.dispatchEvent(new Event('kptu:basket-links-changed')); await opts.reloadLinks?.().catch(() => {}); }
     if (alive) await load();
   }
   async function add(others) {
@@ -145,7 +145,7 @@ function ensureSheet() {
   sheet = createChoiceSheet({id: 'linkPickSheet', titleId: 'linkPickTitle', historyKey: 'kptuLinkPick', saveLabel: '연결하기',
     canOpen: () => !!window.KPTURuntime?.context?.read?.()?.user?.id,
     choices: async () => { pick.found = await readCandidates(); },
-    onError: () => notify('고를 목록을 읽지 못했어요. 다시 눌러 주세요.', {error: true, record: false}),
+    onError: () => notify('선택할 목록을 읽지 못했어요. 다시 눌러 주세요.', {error: true, record: false}),
     render: () => view(),
     multi: () => ({pressed: v => pick.chosen.has(v), label: `${pick.chosen.size}개 선택`}),
     onSelect: (_kind, v) => { if (!pick.chosen.delete(v)) pick.chosen.add(v); },

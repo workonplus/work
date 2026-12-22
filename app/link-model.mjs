@@ -59,7 +59,7 @@ export function rowTitle(row, {locked = false} = {}) {
   if (locked) return row.type === 'note' ? '잠긴 노트' : '잠김';
   const own = row.type === 'highlight' || row.type === 'memo' ? row.quote || row.title : row.title || row.quote;
   const line = own ? previewText(String(own), 120) || String(own) : '';
-  if (row.state === 'gone') return `지워진 ${GONE_NAMES[row.type] || '기록'}${line ? ` · ${line}` : ''}`;
+  if (row.state === 'gone') return `지워진 ${GONE_NAMES[row.type] || '기록'}${line ? ` · ${line}` : ''}`; // ui-words-ok 설계 3-2 회색 줄 낱말('지워진 밑줄')
   if (row.type === 'event') return EVENT_TITLE;
   return line || '제목 없음';
 }

@@ -2252,6 +2252,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (pinLock.noteHidden(note)) { detachLinkLine(host); return; }
     const me = endpointOfNote(note), owner = scope();
     mountLinkLine(host, {me, title:lineTitle(note), from:{kind:'note'},
+      // 노트↔보고·자료(app_record_links)를 바꾸면 이 노트의 줄만 다시 읽어 칩·연결 줄을 맞춘다.
+      reloadLinks:async () => { linkOne.delete(id); await readLinksOf(id); if (selected?.id === id && owner === scope() && !editing && !busy) paintMeta(); },
       noteLinks:me.type === 'note' ? () => links.filter(l => l.note_id === id) : null,
       onState:(keys, settled) => {
         if (selected?.id !== id || owner !== scope() || !settled) return;
@@ -2265,7 +2267,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       }, open:saved => { if (owner === scope()) void openLinked(saved.id); }}});
   }
   // 연결 줄에서 노트 → 노트: 겹 하나를 쌓아 뒤로 한 번 = 누르던 노트.
-  async function openLinked(id) {
+  async function openLinked(id, after = null) {
     const from = selected?.id;
     if (!from || from === id || busy || editing) return false;
     const row = rowById(id);
@@ -2273,13 +2275,13 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (!row) return false;
     noteComments.detach(); closeMenu(); manual.reset();
     if (!await openReady(id, {focus:false}) || selected?.id !== id) return true;
-    if (subLayers[subLayers.length - 1]?.from !== from) pushSubLayer(from, id);
+    if (subLayers[subLayers.length - 1]?.from !== from) pushSubLayer(from, id, after);
     window.scrollTo({top:0, behavior:'instant'}); readFocus().focus({preventScroll:true});
     return true;
   }
-  window.KPTUNoteLinks = {open:id => {
+  window.KPTUNoteLinks = {open:(id, after = null) => {
     if (window.KPTURouter?.current !== 'basket' || !selected || editing || !rowById(id)) return false;
-    void openLinked(id); return true;
+    void openLinked(id, after); return true;
   }};
   // S69-98 NOTE-에버노트 ⑦: 읽기 화면 아래 관련 노트·자료(note-related.js가 그 칸의 유일한 renderer). 잠긴 노트는 제목을 보이지 않는다.
   function paintRelatedNow() {
@@ -2486,14 +2488,14 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (!(await askConfirm(anchor, {text, ok:textDirty() ? '저장 안 함' : '삭제', danger:true})) || busy || selected?.id !== id) return false;
     return close({force:true});
   }
-  function pushSubLayer(from, childId) {
+  function pushSubLayer(from, childId, after = null) {
     const entry = {from, h:null, resume:resumeParent && resumeParent.from === from ? resumeParent : null};
     entry.h = window.KPTURouter?.layer?.open(`basket-notesub-${subLayers.length + 1}`, {
       close: () => {
         if (busy) return false;
         const text = closeText().replace('목록으로', '상위 노트로'); if (text && !confirmLeave(text)) return false;
         const at = subLayers.indexOf(entry); if (at >= 0) subLayers.splice(at);
-        if (notes.some(n => n.id === from)) { void openReady(from).then(ok => { if (ok) void resumeEdit(entry.resume); }); } else close({focus:false, force:true, fromBack:true});
+        if (notes.some(n => n.id === from)) { void openReady(from).then(ok => { if (ok) { void resumeEdit(entry.resume); after?.(); } }); } else close({focus:false, force:true, fromBack:true});
         return true;
       },
       reopen: () => open(childId),

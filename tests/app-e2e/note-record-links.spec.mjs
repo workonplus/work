@@ -83,7 +83,19 @@ test('기록 창에서 노트를 열면 뒤로 한 번에 그 기록 창으로',
   const rec=page.locator('#kptuRecordSheet');await expect(rec).toBeVisible();
   await row(rec.locator('[data-record-sheet-links]'),`note:${N2}`).locator('[data-link-go]').click();
   await expect(rec).toBeHidden();await onNote(page,'가상 둘째 노트');
-  await page.goBack();await onNote(page,'가상 첫 노트');
+  await page.goBack();await onNote(page,'가상 첫 노트');await expect(rec).toBeVisible();
+  expect(f.errors).toEqual([]);
+});
+
+test('사업 보고 창에서 노트를 열고 뒤로 한 번이면 그 보고 창',async({page})=>{
+  const f=await linkFixture(page,412,{links:[{note_id:N1,meeting_id:R1},{note_id:N2,meeting_id:R1}]}),box=linksOf(page);
+  await openNotes(page);await openNote(page,N1);
+  await row(box,`meeting:${R1}`).locator('[data-link-go]').click();
+  const modal=page.locator('#meetingRoundDetailModal');await expect(modal).toBeVisible();
+  await row(page.locator('#mrdLinks'),`note:${N2}`).locator('[data-link-go]').click();
+  await expect(modal).toBeHidden();await onNote(page,'가상 둘째 노트');
+  await page.goBack();await expect(modal).toBeVisible();
+  await page.goBack();await expect(modal).toBeHidden();
   expect(f.errors).toEqual([]);
 });
 

@@ -44,6 +44,7 @@ export async function openLinkTarget(row, from = {}) {
   const toNote = id => leave(() => {
     const here = window.KPTUNoteLinks;
     if (from.kind === 'note' && here?.open(id)) return;
+    if (from.kind === 'sheet' && here?.open(id, from.back)) return; // 노트 화면 위 기록 창: 뒤로 한 번 = 그 노트 + 기록 창
     requestNoteDocOpen(id);
     void router()?.openFrom?.('basket', null, {back: from.back || null}).catch(failed);
   });
