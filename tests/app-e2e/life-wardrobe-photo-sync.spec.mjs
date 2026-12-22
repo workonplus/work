@@ -28,6 +28,8 @@ async function open(page, width, height, { query = '', notes = CLOTHES() } = {})
 // 보이는 그림 한가운데 색.
 const color = img => img.evaluate(async i => { await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 9; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 9, 9); const [r, , b, a] = x.getImageData(4, 4, 1, 1).data; return a < 200 ? 'none' : r > b ? 'red' : 'blue'; }).catch(() => 'none');
 const shot = box => box.locator('.diary-photo[data-state="shown"] > img:not(.img-slot-preview)').first(), is = (box, want) => expect.poll(() => color(shot(box)), { timeout: 15000 }).toBe(want);
+// 작은 사본 줄은 '파일 id--지문'(photo-thumbs.js thumbKey).
+const thumbOf = (s, file) => [...s.thumbs].find(([key]) => key.startsWith(`${file}--`))?.[1];
 const later = (page, ms) => page.evaluate(ms => { const now = Date.now.bind(Date); Date.now = () => now() + ms; }, ms);
 const back = page => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
@@ -72,14 +74,14 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
 test('다른 기기가 먼저 읽어 새 지문을 적어 둠: 옷장에 다시 들어오면 새 그림. 앱에서 넣은 사진은 드라이브 사진이 바뀌어도 그대로', async ({ page }) => {
   const mine = CLOTHES().map(n => n.id === U(102) ? { ...n, attachments: [{ drive_file_id: 'f1', file_name: 'a.png', mime_type: 'image/png', size: 70 }] } : n);
   const { s, row, errors, pictures, got } = await open(page, 412, 860, { notes: mine }); await is(card(page, 101), 'red'); await expect(card(page, 102).locator('[data-diary-photo="f1"]')).toBeVisible();
-  pictures[KNIT] = box(BLUE); s.thumbs.delete(KNIT); for (const [n, ver] of [[101, { pic: 'a2' }], [102, { photo: 'p2' }]]) { const m = row(U(n)).metadata; row(U(n)).metadata = { ...m, wardrobe: { ...m.wardrobe, sheet: { ...m.wardrobe.sheet, ver } } }; }
+  pictures[KNIT] = box(BLUE); /* 옛 사본은 남아 있다 */ for (const [n, ver] of [[101, { pic: 'a2' }], [102, { photo: 'p2' }]]) { const m = row(U(n)).metadata; row(U(n)).metadata = { ...m, wardrobe: { ...m.wardrobe, sheet: { ...m.wardrobe.sheet, ver } } }; }
   s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2'), links: [{ id: PHOTO, v: 'p2' }] };
   await page.evaluate(() => window.KPTURouter.go('home', { source: 'delegated' })); await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await is(card(page, 101), 'blue');
   await expect(card(page, 102).locator('[data-diary-photo="f1"]')).toBeVisible(); expect(got(PHOTO)).toEqual([]); expect(errors).toEqual([]);
 });
 
 test('작은 사본을 못 지우면 새 지문을 적지 않고 다음에 다시 한다 · 예전 서버 함수(지문 없음)로도 옷장은 그대로', async ({ page }) => {
-  const { s, row, errors, pictures, reads } = await open(page, 412, 860); await is(card(page, 101), 'red'); await expect.poll(() => s.thumbs.has(KNIT)).toBe(true); let bad = true;
+  const { s, row, errors, pictures, reads } = await open(page, 412, 860); await is(card(page, 101), 'red'); await expect.poll(() => !!thumbOf(s, KNIT)).toBe(true); let bad = true;
   await page.route(u => u.pathname === '/rest/v1/app_photo_thumbs', r => (bad && r.request().method() === 'DELETE' ? r.fulfill({ status: 500, body: '{}' }) : r.fallback()));
   pictures[KNIT] = box(BLUE); s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2') }; await later(page, 61000); await back(page); await expect.poll(reads).toBe(2); await page.waitForTimeout(300); expect(row(U(101)).metadata.wardrobe.sheet.ver).toEqual({ pic: 'a1' }); await expect(notice(page)).toHaveCount(0);
   bad = false; await later(page, 61000); await back(page); await is(card(page, 101), 'blue');
@@ -90,7 +92,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(`바뀐 직후 
   test.use({ hasTouch: touch });
 
   test('구글이 아직 옛 줄인 그림을 줄 때 돌아와도 새 그림·새 사본. 서버가 확인하지 못하면 사본으로 남기지 않고 다음에 다시 받는다', async ({ page }) => {
-    const { s, errors, pictures } = await open(page, width, height); for (const n of [101, 102]) await is(card(page, n), 'red'); await expect.poll(() => s.thumbs.has(KNIT) && s.thumbs.has(PHOTO)).toBe(true); const copies = () => [KNIT, PHOTO].map(f => s.thumbs.get(f)?.image || ''), old = copies();
+    const { s, errors, pictures } = await open(page, width, height); for (const n of [101, 102]) await is(card(page, n), 'red'); await expect.poll(() => !!thumbOf(s, KNIT) && !!thumbOf(s, PHOTO)).toBe(true); const copies = () => [KNIT, PHOTO].map(f => thumbOf(s, f)?.image || ''), old = copies();
     s.shrunk = new Map([[KNIT, pictures[KNIT]], [PHOTO, pictures[PHOTO]]]); pictures[KNIT] = box(BLUE); pictures[PHOTO] = box(BLUE); s.unsure = true;
     s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2'), links: [{ id: PHOTO, v: 'p2' }] }; await later(page, 61000); await back(page); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a4:s2'); await page.waitForTimeout(600);
     for (const n of [101, 102]) await is(card(page, n), 'red'); expect(copies()).toEqual(['', '']); // 옛 그림이 왔지만 확정하지 않음

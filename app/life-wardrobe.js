@@ -88,7 +88,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     try {
       const [got] = await Promise.all([freshRead(() => readWardrobe(rt)), lock.ready()]);
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
-      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready';
+      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; S.loaded = seq; // 이번에 새로 읽었다(시트 반영이 본다)
     } catch {
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
       if (S.phase !== 'ready') { S.phase = 'fail'; draw(); return; }
@@ -768,5 +768,5 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   window.addEventListener('kptu:feature-lock-changed', () => { if (here() && S.phase === 'ready') { if (S.open && hidden(noteOf(S.open))) shut(); draw(); } });
   window.addEventListener('kptu:session-changed', () => { reset(''); if (here()) void load(); });
   window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; S.open = null; S.from = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
-  return {enter: () => { void load().then(() => { if (!here()) return; if (S.phase === 'ready') retryPics(); void sheet.read(); }); }};
+  return {enter: () => { const loading = load(), seq = S.seq; void loading.then(() => { if (!here()) return; if (S.phase === 'ready') retryPics(); void sheet.read({fresh: S.loaded === seq}); }); }};
 }

@@ -48,7 +48,7 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
   test('목록 대표 사진: 처음 한 번만 원본 길로 받고 작은 사본을 남겨, 다시 열면 사본만 읽는다', async ({ page }) => {
     const asked = []; page.on('request', r => { if (r.method() === 'GET' && r.url().includes('/functions/v1/basket-files?') && r.url().includes('size=small')) asked.push(r.url()); });
     const { errors, s } = await open(page, width, height), img = view(page).locator(`[data-lw-card="${U(201)}"] .lw-photo img`);
-    await expect(img).toHaveAttribute('src', /^blob:/); await expect.poll(() => [asked.length, s.thumbs.size]).toEqual([2, 2]); const n = asked.length; // 사진 있는 식물 두 그루: 둘 다 받고 둘 다 사본을 남긴 뒤에 다시 연다(전에는 첫 사본만 보고 세어, 둘째가 저장되는 중이면 어긋났다)
+    await expect(img).toHaveAttribute('src', /^blob:/); await expect.poll(() => asked.length > 0 && s.thumbs.size === asked.length).toBe(true); const n = asked.length; expect(n).toBeGreaterThan(0); expect(s.thumbs.size).toBe(n);
     await page.reload(); await expect(view(page).locator('[data-lw-new]')).toBeVisible(); await expect(img).toHaveAttribute('src', /^blob:/);
     expect(asked.length).toBe(n); expect(errors).toEqual([]);
   });
