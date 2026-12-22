@@ -218,6 +218,12 @@ const rowsByIds = async (ids, fields, rt) => {
 };
 // 노트 글 묶음(한 번에 100개까지 — 부르는 쪽이 나눔). 판(updated_at)을 함께 받아, 화면이 가진 줄과 같은 판일 때만 합친다.
 export const readNoteBodies = (ids, rt = window.KPTURuntime) => rowsByIds(ids, 'id,updated_at,raw_text,doc', rt);
+// 노트 판(updated_at)만 100개씩 — 화면이 든 줄이 서버와 같은 판인지 한 번에 견줄 때(옷장 시트, 요청 4954).
+export async function readNoteVersions(ids, rt = window.KPTURuntime) {
+  const out = new Map();
+  for (let at = 0; at < ids.length; at += PAGE_SIZE) for (const row of await rowsByIds(ids.slice(at, at + PAGE_SIZE), 'id,updated_at', rt)) out.set(row.id, row.updated_at);
+  return out;
+}
 // 그사이 다른 곳에서 바뀐 노트는 줄 전체를 다시 읽는다.
 export const readNoteRows = (ids, rt = window.KPTURuntime) => rowsByIds(ids, noteFields(), rt);
 // 노트들의 연결(사업·조직·회의·자료) — 100개씩.
