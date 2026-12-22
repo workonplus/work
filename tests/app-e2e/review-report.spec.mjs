@@ -12,6 +12,20 @@ const sections = page => view(page).locator('.rr-body > *').evaluateAll(els => e
 const MADE = {timeout:20000};
 const ready = page => expect(view(page).locator('[data-rr-made]')).toBeVisible({timeout:20000});
 
+// 별표 서버(app_diary_stars): 읽기·넣기·지우기를 기억한다. fail이면 저장만 거절.
+async function starServer(page) {
+  const state = {rows:[], reads:0, fail:false};
+  await page.route(`${SB}/rest/v1/app_diary_stars**`, r => {
+    const req = r.request(), q = new URL(req.url()).searchParams;
+    if (req.method() === 'GET') { state.reads++; return r.fulfill({json:state.rows}); }
+    if (state.fail) return r.fulfill({status:500, json:{message:'x'}});
+    if (req.method() === 'POST') { state.rows.push(req.postDataJSON()); return r.fulfill({json:[req.postDataJSON()]}); }
+    state.rows = state.rows.filter(x => `eq.${x.item_key}` !== q.get('item_key') || `eq.${x.source}` !== q.get('source'));
+    return r.fulfill({json:[]});
+  });
+  return state;
+}
+
 for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800', {width:800, height:900}], ['PC 1280', {width:1280, height:900}]]) {
   test.describe(name, () => {
     test.use({viewport:size, hasTouch:size.width < 1000});
@@ -229,12 +243,63 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       const pic = view(page).locator('[data-rr-theme] figure [data-rr-photo]').first();
       await pic.scrollIntoViewIfNeeded(); const y = await page.evaluate(() => scrollY);
       await pic.click();
-      await expect(page.locator('.basket-photo-stage')).toBeVisible();
+      await expect(page.locator('.diary-viewer')).toBeVisible();
       await page.goBack();
-      await expect(page.locator('.basket-photo-stage')).toHaveCount(0);
+      await expect(page.locator('.diary-viewer')).toHaveCount(0);
       expect(await current(page)).toBe('review');
       expect(Math.abs(await page.evaluate(() => scrollY) - y)).toBeLessThanOrEqual(2);
       expect(seen.errors).toEqual([]);
+    });
+
+    test('크게 보기 별표: 위로 밀기·[별표]가 사진 화면과 같은 자리(source·key·day)에 저장, 실패하면 되돌림, 지우기 없음, 뒤로가기 제자리', async ({page}) => {
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
+      const stars = await starServer(page);
+      await ready(page);
+      await view(page).locator('[data-rr-day="2026-12-13"]').click();
+      await expect(view(page).locator('[data-rr-day-panel]')).toContainText('산에 올랐다');
+      await expect(view(page).locator('[data-rr-day-panel] [aria-busy]')).toHaveCount(0);
+      const pic = view(page).locator('.rr-strip button[data-rr-photo]').first(), ref = await pic.getAttribute('data-rr-photo');
+      const key = ref.startsWith('att:') ? ref.split(':')[2] : ref.slice(3), source = ref.startsWith('att:') ? 'upload' : 'onedrive';
+      await pic.scrollIntoViewIfNeeded(); const y = await page.evaluate(() => scrollY);
+      await pic.click();
+      const viewer = page.locator('.diary-viewer'), star = viewer.locator('[data-diary-star]');
+      await expect(viewer).toBeVisible();
+      await expect(viewer.locator('[data-od-delete]')).toBeHidden();
+      await expect(viewer.locator('[data-diary-viewer-caption]')).not.toBeEmpty();
+      await expect.poll(() => stars.reads).toBeGreaterThan(0);
+      // 별표: 폰은 위로 밀기, PC는 단추
+      const toggle = async () => {
+        if (size.width >= 1000) return star.click();
+        const box = await viewer.locator('[data-diary-viewer-strip]').boundingBox(), cdp = await page.context().newCDPSession(page), x = box.x + box.width / 2, from = box.y + box.height * .7;
+        await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x, y:from}]});
+        for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x, y:from - i * 30}]});
+        await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+      };
+      await toggle();
+      await expect(star).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(() => stars.rows.find(r => r.item_key === key)).toMatchObject({source, item_key:key, taken_day:'2026-12-13'});
+      // 저장 실패: 되돌리고 안내
+      stars.fail = true;
+      await toggle();
+      await expect(viewer.locator('[data-diary-viewer-note]')).toContainText('별표를 저장하지 못했어요');
+      await expect(star).toHaveAttribute('aria-pressed', 'true');
+      stars.fail = false;
+      // 뒤로가기 한 번 = 크게 보기만 닫힘, 펼친 날·스크롤·초점 제자리
+      await page.goBack();
+      await expect(viewer).toHaveCount(0);
+      expect(await current(page)).toBe('review');
+      await expect(view(page).locator('[data-rr-day-panel="2026-12-13"]')).toBeVisible();
+      await expect(pic).toBeFocused();
+      expect(Math.abs(await page.evaluate(() => scrollY) - y)).toBeLessThanOrEqual(2);
+      // 다시 열면 켜져 있고, 끄면 지워진다
+      await pic.click();
+      await expect(star).toHaveAttribute('aria-pressed', 'true');
+      await toggle();
+      await expect(star).toHaveAttribute('aria-pressed', 'false');
+      await expect.poll(() => stars.rows.some(r => r.item_key === key)).toBe(false);
+      await page.keyboard.press('Escape');
+      await expect(viewer).toHaveCount(0);
+      expect(seen.errors.filter(e => !/500/.test(String(e)))).toEqual([]);
     });
 
     test('표지 제목 고르기·짓기, 부제·문단·테마 제목·달력 짧은 글 고치기: 새로고침·다시 만들기에도 그대로', async ({page}) => {

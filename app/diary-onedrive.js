@@ -933,6 +933,22 @@ export async function removeStar({source, key}, rt = window.KPTURuntime) {
   if (!STAR_SOURCES.includes(source) || !key) throw new Error('별표를 풀 사진을 확인해 주세요.');
   await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.${source}&item_key=eq.${encode(key)}`, {method: 'DELETE', prefer: 'return=representation'});
 }
+// 별표 켜기·끄기(하루 기록·돌아보기 크게 보기 공용). targets = [{source, key, day}]. set(starKey 모음)을 먼저 바꾸고 paint()한 뒤 서버에 저장한다.
+// 하나라도 저장하지 못하면 화면과 서버를 누르기 전으로 되돌리고 false. 저장됐으면 'kptu:stars-changed'로 다른 화면이 이미 읽어 둔 별표를 맞춘다.
+export async function saveStars({set, targets, on, rt = window.KPTURuntime, paint = () => {}}) {
+  const todo = targets.filter(t => set.has(starKey(t.source, t.key)) !== on);
+  const mark = value => { for (const t of todo) if (value) set.add(starKey(t.source, t.key)); else set.delete(starKey(t.source, t.key)); paint(); };
+  mark(on);
+  const results = await Promise.allSettled(todo.map(t => (on ? addStar(t, rt) : removeStar(t, rt))));
+  if (results.some(r => r.status !== 'fulfilled')) {
+    await Promise.allSettled(todo.filter((_, i) => results[i].status === 'fulfilled').map(t => (on ? removeStar(t, rt) : addStar(t, rt))));
+    mark(!on);
+    return false;
+  }
+  warm.stars.clear();
+  window.dispatchEvent(new CustomEvent('kptu:stars-changed', {detail:{targets:todo, on, set}}));
+  return true;
+}
 
 // ---- 그날의 사진 목록: 직접 올린 사진 먼저, 그 뒤 원드라이브(찍은 시각 순) ----
 export function dayItems(day, row, odMonth) {
