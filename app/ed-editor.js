@@ -275,7 +275,7 @@ const MORE = [
   // S71-65 노트 서식: [넣기 ▾] 안 [서식 불러오기] (only where the opener gives `forms`: a new note's window). It opens the opener's own picker.
   // V91-NM1(2026-12-08 사용자 "서식으로 새 노트는 없애고 노트 편집화면에서 서식 불러오기로 대체"): 이름만 [서식 불러오기]로(같은 기능).
   ['form', '서식 불러오기', '서식 불러오기'],
-  // #4981: '[['·'/' 없이 넣는 입구(여는 곳이 noteLinks를 줄 때만). 기록·글을 잇는 항목은 이 줄과 GROUPS 넣기·WIDE_MORE·MORE_NEEDS에 한 낱말씩 더한다.
+  // 요청 4981: '[['·'/' 없이 넣는 입구(여는 곳이 noteLinks를 줄 때만). 기록·글을 잇는 항목은 이 줄과 GROUPS 넣기·WIDE_MORE·MORE_NEEDS에 한 낱말씩 더한다.
   ['noteLink', '노트 연결', null], ['subnote', '하위 노트', null],
 ];
 const ALIGNS = [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽'], ['justify', '양쪽']];

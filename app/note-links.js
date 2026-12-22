@@ -1,4 +1,4 @@
-// 노트를 쓰는 창(note-window.js: 새 노트 · 큰 창에서 수정)이 편집기에 주는 노트 연결 재료(noteLinks) 한 곳(#4981).
+// 노트를 쓰는 창(note-window.js: 새 노트 · 큰 창에서 수정)이 편집기에 주는 노트 연결 재료(noteLinks) 한 곳(요청 4981).
 // 전에는 노트 화면(basket-notes.js)이 연 수정 창만 재료를 받아, 새 노트 창 등에서는 '[['가 아무 반응이 없었다.
 // 여는 곳이 제 노트 목록을 이미 갖고 있으면(노트 화면) 그것을 그대로 쓰고, 없으면 windowNoteLinks가 처음 쓸 때 한 번 읽는다(목록은 가벼운 줄).
 import {readNoteList, readNoteBodies, createNoteDoc, noteParentReady, renameNoteTitle} from './basket-data.js';

@@ -2704,7 +2704,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     box.hidden = !drew;
     return drew;
   }
-  // #4981: 읽던 글 안의 하위 노트·연결한 노트로 건너간다. 겹 하나를 쌓아(하위 노트는 open이 이미 쌓는다) 뒤로가기 한 번 = 읽던 노트의 그 자리.
+  // 요청 4981: 읽던 글 안의 하위 노트·연결한 노트로 건너간다. 겹 하나를 쌓아(하위 노트는 open이 이미 쌓는다) 뒤로가기 한 번 = 읽던 노트의 그 자리.
   async function goLinked(id) {
     const from = selected?.id, y = window.scrollY;
     if (!from || from === id) return;

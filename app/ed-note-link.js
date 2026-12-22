@@ -1,7 +1,7 @@
 // S69-98 NOTE-에버노트 ⑧ 노트 연결 [[ ]]: 노트 편집기에서 '[[' 를 치면 그 자리 아래에 노트 고르기 목록이 뜬다('[[' 뒤 글자로 제목을 거름).
 // ↑↓로 고르고 Enter·Tab(또는 누르기) = '[[찾는말'이 그 노트 제목 링크로 바뀐다(주소는 note-link-model.mjs noteLinkHref — 보통 링크 하나, 새 칸 없음).
 // Esc = 목록만 닫고 친 글자는 그대로. 여는 곳이 noteLinks를 줄 때만(노트) 붙는다. 목록 모양은 '/' 목록(ed-blocks.js)과 같은 .ed-menu.ed-pop.ed-slash.
-// #4981 기호 없이: [넣기 ▾] › [노트 연결](pick) = 같은 목록이 맨 위 찾기 칸과 함께 커서 자리에 뜬다. 고르면 커서 자리에 같은 링크가 들어간다.
+// 요청 4981 기호 없이: [넣기 ▾] › [노트 연결](pick) = 같은 목록이 맨 위 찾기 칸과 함께 커서 자리에 뜬다. 고르면 커서 자리에 같은 링크가 들어간다.
 import {linkTyping, pickNotes, noteLinkHref} from './note-link-model.mjs';
 import {placeAtCaret, followView} from './caret-pop.js';
 import {waitInlineHtml, failHtml} from './wait-state.js';
@@ -52,7 +52,7 @@ export function mountNoteLink({pm, view, schema, bar, noteLinks, insertBlock, ch
     items = list; if (!same) active = 0;
     if (!have) rows.innerHTML = failed ? failHtml({text: '노트를 불러오지 못했어요', retry: 'data-ed-notelink-retry'}) : waitInlineHtml();
     else rows.replaceChildren(...(list.length ? list.map((it, i) => {
-      const b = make('button', i === active ? 'is-active' : '', it.title);
+      const b = make('button', i === active ? 'ed-slash-opt is-active' : 'ed-slash-opt', it.title);
       b.type = 'button'; b.dataset.edNoteLink = it.id; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(i === active));
       return b;
     }) : [make('p', 'ed-notelink-none', '맞는 노트가 없어요')]));

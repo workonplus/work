@@ -952,7 +952,7 @@ export function mountBlocks({pm, view, schema, root, box, bar = root, handles = 
     slashBox.replaceChildren(...rows);
     const was = slashBox.hidden;
     slashBox.hidden = false;
-    placeAtCaret(slashBox, view.coordsAtPos(at.to)); // V89-BM1 · #4981: 늘 하단바·자판 위에 다 보이게(caret-pop.js 한 곳)
+    placeAtCaret(slashBox, view.coordsAtPos(at.to)); // V89-BM1 · 요청 4981: 늘 하단바·자판 위에 다 보이게(caret-pop.js 한 곳)
     slashBox.querySelector('.is-active')?.scrollIntoView?.({block: 'nearest'});
     if (was) changed();
   }

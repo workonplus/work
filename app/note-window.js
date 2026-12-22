@@ -18,7 +18,7 @@ import {toPlain} from './ed-text.mjs';
 import {mountUploadRows} from './upload-progress.js'; // UI-올리기진행표시: 저장 뒤 올라가는 글 안 사진·파일의 막대 + %
 import {iconNode} from './tree-icons.js';
 import {readImportUrl} from './note-import-model.mjs'; // NOTE-주소로 가져오기: 주소 칸 앞 확인(읽기·저장은 note-import.js가 뒤에서)
-import {windowNoteLinks, withSubnotes} from './note-links.js'; // #4981: '[['·[넣기 ▾] › 노트 연결·하위 노트의 재료 한 곳
+import {windowNoteLinks, withSubnotes} from './note-links.js'; // 요청 4981: '[['·[넣기 ▾] › 노트 연결·하위 노트의 재료 한 곳
 import {viewPrefs} from './view-prefs.js'; // NOTE-블록모드찾기: 새 노트 [블록 모드]의 내 기본값(view_prefs.note_blocks, 서버 저장)
 
 export function toast(message) {
@@ -196,7 +196,7 @@ export async function finishNewNote(note, {rt = window.KPTURuntime, noteFolder =
 // A picked form goes into the text (an empty text: the form as it is; else after what is written) and its name into an empty title box.
 // NOTE-블록모드찾기 blocks: true = the editor's [블록 모드] for a new note (no target). Before the save it starts from, and changes, my default
 // (view_prefs.note_blocks, as the note screen's own switch does); the save keeps the state then on the new note (metadata.block_edit).
-// noteLinks(#4981): 여는 곳이 이미 읽어 둔 노트 목록 재료(노트 화면). 없으면 이 창이 처음 쓸 때 읽는다(note-links.js) — 어디서 열든 '[['가 된다.
+// noteLinks(요청 4981): 여는 곳이 이미 읽어 둔 노트 목록 재료(노트 화면). 없으면 이 창이 처음 쓸 때 읽는다(note-links.js) — 어디서 열든 '[['가 된다.
 // 하위 노트는 새 노트로만 저장하는 창(target 없음)에 있다: 상위 노트가 서버에 있어야 하므로 쓰던 글을 먼저 저장(savePart — [저장]과 같은 createNoteDoc)하고
 // 하위 노트를 만든 뒤 이 창에서 이어 쓴다. 그 뒤 [저장]은 같은 노트를 고쳐 저장(saveNoteDoc)하고, 뒤로가기로 닫으면 쓰던 글을 뒤에서 저장한다.
 // onClose의 saved.subs = 이 창에서 만든 하위 노트 줄들.

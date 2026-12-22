@@ -551,9 +551,8 @@
 .ed-bar .ed-notelink{overflow:hidden}
 .ed-notelink-rows{display:flex;flex-direction:column;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .ed-notelink-rows>*{flex-shrink:0}
-.ed-bar .ed-notelink button.is-active{background:var(--kptu-primary-soft)}
 .ed-notelink-none{margin:0;padding:var(--ds-chip-row-pad-x,6px) 12px;color:var(--kptu-muted);font-size:var(--ds-text-row,13px)}
-/* #4981 [넣기 ▾] › [노트 연결]: 목록 맨 위 찾기 칸(목록만 구르고 이 칸은 그대로). */
+/* 요청 4981 [넣기 ▾] › [노트 연결]: 목록 맨 위 찾기 칸(목록만 구르고 이 칸은 그대로). */
 .ed-notelink-find{flex:0 0 auto;box-sizing:border-box;width:calc(100% - 16px);height:var(--ds-field-height);min-height:0;margin:4px 8px;padding:0 8px;border:var(--ds-line-width,1px) solid var(--kptu-border-strong);border-radius:var(--ds-radius-control,8px);background:var(--kptu-surface);color:var(--kptu-ink);font:inherit}
 .ed-slash .ed-slash-help{padding:6px 12px;border-top:var(--ds-line-width,1px) solid var(--ds-line,var(--kptu-border));font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
 /* NOTE-노트편집기PC ②(2026-12-01 사용자 승인 "A 좋음"): 서식 창 — 고른 글 바로 위에 뜨는 작은 한 줄. 테두리 없는 단추, 묶음 사이 얇은 세로선. */

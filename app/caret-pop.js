@@ -1,6 +1,6 @@
 // 글 커서 옆에 뜨는 작은 목록('/' 목록 ed-blocks.js · '[[' 노트 연결 목록 ed-note-link.js)의 자리 계산 한 곳.
 // 커서 바로 아래, 모자라면 위. 어느 쪽이든 상자 전체가 보이는 범위(visibleRoom — 하단바·자판 위) 안에 든다: 커서 줄 자체가 자판에 가려 있어도
-// (자판이 화면 위를 덮기만 하는 폰, #4981) 목록은 자판 위 끝에 붙는다. 저장 없음.
+// (자판이 화면 위를 덮기만 하는 폰, 요청 4981) 목록은 자판 위 끝에 붙는다. 저장 없음.
 import {visibleRoom} from './anchored-popup.js';
 
 // 순수 계산: caret {top, bottom}, room {top, bottom}, height = 상자 본디 높이 → {top, max}.
