@@ -204,3 +204,20 @@ test('폰 읽기 화면: 연결한 노트를 누르고 뒤로 한 번 = 읽던 �
  await expect.poll(async()=>Math.abs(await page.evaluate(()=>scrollY)-y)).toBeLessThan(40);
  expect(f.errors).toEqual([]);
 });
+test('폰: 노트 화면 밖에서 연 노트 창(새 글·업무 자료 노트)도 스스로 노트를 읽어 [[ 와 하위 노트가 된다 (412)',async({page})=>{
+ test.setTimeout(120000);
+ const f=await phone(page,412),pop=page.locator('.ed-notelink');
+ await page.evaluate(async()=>{(await import('/app/note-window.js')).openNoteWindow({title:'새 글'});});
+ await expect(page.locator(NEW)).toBeVisible();await page.locator(NEW).click();
+ await page.keyboard.type('[[');await expect(pop.locator('[data-ed-note-link]')).toHaveCount(3);
+ await page.keyboard.press('Backspace');await page.keyboard.press('Backspace');await expect(pop).toBeHidden();
+ await insert(page,'#edWindow','subnote');
+ await expect.poll(()=>f.posts.length).toBe(2); // 빈 새 글이어도 상위 노트가 먼저
+ expect(f.posts[1].parent_note_id).toBe(f.notes.find(n=>n.parent_note_id===null&&n.created_at.startsWith('2026-11-22')).id);
+ await page.locator('#edWindow [data-edw-save]').click();await expect(page.locator('#edWindow')).toHaveCount(0);
+ expect(f.posts.length).toBe(2);expect(JSON.stringify(f.writes.at(-1).body.doc)).toContain('"subnote"');
+ await page.evaluate(async id=>{await (await import('/app/library-notes.js')).openWorkNote(id);},A);
+ await expect(page.locator(NEW)).toContainText('오늘 회의 정리');await page.locator(NEW).click();await page.keyboard.press('Control+End');
+ await page.keyboard.type(' [[임금 교');await expect(pop.locator('[data-ed-note-link]')).toHaveText(['임금 교섭 일정']);
+ expect(f.errors).toEqual([]);
+});
