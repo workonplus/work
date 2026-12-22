@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 
 // S48-12b ③: 실제 cloud-files handler를 지어낸 Supabase(PostgREST)·원드라이브(Graph)·구글 드라이브로 돌린다. 네트워크 없음.
 // 비밀값·토큰·계정·파일 이름은 모두 고정 가짜 글자다.
-const {createCloudFilesHandler,odRow,gdRow,lastById,lastDeltaItems,safeOpenUrl,servedType,FRESH_MS,cleanName,idList,uniqueName,safeUploadUrl,safeMonitorUrl,ACROSS_MAX_BYTES,COPY_TREE_MAX,SYNC_BUDGET_MS}=await import('../../supabase/functions/cloud-files/handler.ts');
+const {createCloudFilesHandler,odRow,gdRow,lastById,lastDeltaItems,safeOpenUrl,servedType,FRESH_MS,cleanName,idList,uniqueName,safeUploadUrl,safeMonitorUrl,safeDirectUrl,DIRECT_HOSTS,ACROSS_MAX_BYTES,COPY_TREE_MAX,SYNC_BUDGET_MS}=await import('../../supabase/functions/cloud-files/handler.ts');
 const {createHash}=await import('node:crypto');
 const {tickSign,TICK_HEADER,BIG_BYTES,JOB_STEP_MS,CRON_HEADER,LEASE_MS,cronSecretMatches}=await import('../../supabase/functions/cloud-files/jobs.mjs');
 const {isPiece}=await import('../../supabase/functions/cloud-files/pieces.mjs');
@@ -17,7 +17,7 @@ const JWT='synthetic-user-jwt',JWT2='synthetic-other-jwt',GD_ACCESS='synthetic-g
 const ENV={SUPABASE_URL:SB,SUPABASE_SERVICE_ROLE_KEY:'synthetic-service-key',SUPABASE_ANON_KEY:'synthetic-anon-key',
  ONEDRIVE_CLIENT_ID:'synthetic-client',ONEDRIVE_CLIENT_SECRET:'synthetic-secret-0123456789',ONEDRIVE_TENANT:'common',
  CLOUD_FILES_CRON_SECRET:'synthetic-cron-secret-0123456789abcdef'};
-const DL='https://dl.example-1drv.test/x';
+const DL='https://dl.example-1drv.test/x',DIRECT='https://my.microsoftpersonalcontent.com/personal/x/download.aspx?tempauth=synthetic-pre-auth';
 
 function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files.ReadWrite offline_access User.Read',odConn=true,env=ENV}={}){
  let clock=Date.parse('2026-11-02T08:00:00Z');
@@ -198,6 +198,8 @@ function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files
    if(/\/content$/.test(P)){assert.equal(init.redirect,'manual');const iid=/items\/([^/]+)\//.exec(P)?.[1]||'';
     return new Response(null,{status:302,headers:{location:DL+'?i='+iid+(u.searchParams.get('format')?'&pdf':'')}});}
    const m=/^\/me\/drive\/items\/([^/]+)$/.exec(P);
+   if(m&&(u.searchParams.get('$select')||'').includes('downloadUrl')){const iid=decodeURIComponent(m[1]);
+    return ok({id:iid,size:5,...(od.noFile?{}:{file:{mimeType:'image/jpeg'}}),'@microsoft.graph.downloadUrl':od.directUrl??DIRECT});}
    if(m)return ok({id:decodeURIComponent(m[1]),webUrl:'https://onedrive.live.com/?id=x'});
   }
   if(url.startsWith(DL)){assert.equal(h.Authorization,undefined,'pre-authenticated URL gets no token');
@@ -1252,6 +1254,65 @@ test('S54-16: access tokens kept per source+workspace+refresh fingerprint; gate 
  // 연결을 끊으면(갱신 토큰 행 없음) 기억한 토큰이 있어도 거절한다.
  w.db.conn.length=0;
  assert.equal((await w.post({action:'media',source:'od',id:'OH!4'})).status,424);
+});
+
+// 요청 #4954: 원드라이브 원본은 주소만 준다(바이트는 Edge를 거치지 않음).
+test('media-url: OneDrive only, same gate as media, one short-lived address, no bytes through Edge',async()=>{
+ const w=world();
+ await w.post({action:'sync'});
+ const before=w.calls.length;
+ const r=await w.post({action:'media-url',source:'od',id:'OH!4'});
+ assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
+ const text=await r.text();
+ assert.deepEqual(JSON.parse(text),{ok:true,url:DIRECT,expires_in:3000,size:5});
+ for(const secret of [OD_ACCESS,'synthetic-refresh',ENV.SUPABASE_SERVICE_ROLE_KEY])assert.ok(!text.includes(secret),'no token in reply');
+ // 파일 바이트 요청(/content·받기 주소)이 이 함수에서 나가지 않는다.
+ const mine=w.calls.slice(before);
+ assert.ok(mine.some(c=>c.host==='graph.microsoft.com'));
+ assert.ok(!mine.some(c=>/\/content$/.test(c.path||'')||c.host==='my.microsoftpersonalcontent.com'||c.host==='dl.example-1drv.test'));
+ // 주소는 DB에 쓰지 않는다.
+ assert.ok(!JSON.stringify(w.db).includes('tempauth'));
+});
+
+test('media-url: refusals — no login, expired login, other workspace, not indexed, folder, Google, odd ids, no connection',async()=>{
+ const w=world();
+ await w.post({action:'sync'});
+ const graph=()=>w.calls.filter(c=>c.host==='graph.microsoft.com').length,g0=graph();
+ const ask=(b,...a)=>w.post({action:'media-url',...b},...a);
+ const none=await w.handler(new Request('https://fn.example.test/cloud-files',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'media-url',source:'od',id:'OH!4'})}));
+ assert.deepEqual(await j(none),{status:401,body:{ok:false,error:'session_required'}});
+ assert.deepEqual(await j(await ask({source:'od',id:'OH!4'},'synthetic-expired-jwt')),{status:401,body:{ok:false,error:'session_required'}});
+ assert.deepEqual(await j(await ask({source:'od',id:'OH!4'},JWT2)),{status:404,body:{ok:false,error:'not_in_index'}});
+ // 화면이 보낸 작업공간 값은 쓰지 않는다.
+ assert.equal((await ask({source:'od',id:'OH!4',workspace_id:WS},JWT2)).status,404);
+ assert.deepEqual(await j(await ask({source:'od',id:'NOPE!1'})),{status:404,body:{ok:false,error:'not_in_index'}});
+ assert.deepEqual(await j(await ask({source:'gd',id:'GA'})),{status:415,body:{ok:false,error:'direct_unsupported'}});
+ assert.equal((await ask({source:'od',id:'../x'})).status,400);
+ assert.equal((await ask({source:'xx',id:'OH!4'})).status,400);
+ assert.equal(graph(),g0,'refused before asking Microsoft');
+ w.db.conn.length=0;
+ assert.equal((await ask({source:'od',id:'OH!4'})).status,424);
+});
+
+test('media-url: an address outside the Microsoft delivery hosts is refused and never logged',async()=>{
+ const lines=[],keep={};
+ for(const k of ['log','info','warn','error']){keep[k]=console[k];console[k]=(...a)=>lines.push(a.join(' '));}
+ try{
+  const w=world();
+  await w.post({action:'sync'});
+  await w.post({action:'media-url',source:'od',id:'OH!4'});
+  for(const bad of ['https://evil.example.test/x?tempauth=leak','http://my.microsoftpersonalcontent.com/x','https://my.microsoftpersonalcontent.com.evil.test/x','https://u:p@a.1drv.com/x','https://a.1drv.com:8443/x','']){
+   w.od.directUrl=bad;
+   assert.deepEqual(await j(await w.post({action:'media-url',source:'od',id:'OH!4'})),{status:502,body:{ok:false,error:'direct_unavailable'}},bad);
+   assert.equal(safeDirectUrl(bad),null);
+  }
+  w.od.noFile=true;
+  assert.equal((await w.post({action:'media-url',source:'od',id:'OH!4'})).status,415);
+ }finally{Object.assign(console,keep);}
+ assert.ok(!lines.join('\n').match(/tempauth|1drv|microsoftpersonalcontent|OH!4/),'no address or id in logs');
+ // 화면 CSP가 여는 호스트 묶음과 같다(더 넓지 않게).
+ const {ONEDRIVE_MEDIA}=await import('../../cloudflare/web2-csp.mjs');
+ assert.deepEqual([...DIRECT_HOSTS].sort(),ONEDRIVE_MEDIA.map(x=>x.replace('https://*','')).sort());
 });
 
 // S69-62 휴지통 보기: 구글 휴지통 목록(읽기만, 내 파일·직접 지운 것만, 쪽 이어 받기) · 되살리기(confirm:true, 휴지통에 있는 내 파일만, 색인에 넣음) ·
