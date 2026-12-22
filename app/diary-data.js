@@ -9,7 +9,7 @@ import {uploadBasketFile, driveFileUrl} from './basket-upload.js';
 import {trackUpload} from './upload-progress.js';
 import {cutoutPicBlob} from './wardrobe-cutout-blob.js';
 import {inPhotoLane, whenNear} from './photo-queue.mjs';
-import {findThumb, makeThumb, saveThumb} from './photo-thumbs.js';
+import {clearThumbCopies, findThumb, makeThumb, saveThumb, NOTE_VER} from './photo-thumbs.js';
 import {holdPhotoMaker, forgetPhotoBlob, localImageBlob} from './photo-share.js';
 import {slotBox, slotLoading, slotShown, slotFailed, slotPreview, slotTiming} from './img-slot.js';
 import {diaryDocToStore, diaryDocError, docPhotoIds} from './diary-doc.mjs';
@@ -389,7 +389,7 @@ let cacheSessionOwner = globalThis.window?.KPTURuntime?.session?.read?.()?.user?
 export function photoSessionChanged(session) {
   const next = session?.user?.id || '';
   if (next && next === cacheSessionOwner) return false;
-  cacheSessionOwner = next; clearPhotoCache();
+  cacheSessionOwner = next; clearPhotoCache(); void clearThumbCopies();
   return true;
 }
 globalThis.window?.addEventListener?.('kptu:session-changed', event => { photoSessionChanged(event?.detail?.session || null); });
@@ -410,6 +410,7 @@ export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTUR
   // 동시에 몇 장까지만(photo-queue.mjs): 사진이 많은 화면이 서버를 한꺼번에 붙잡아 다른 읽기를 밀지 않게. 답 없는 요청은 PHOTO_WAIT_MS에 자리를 놓는다.
   const art = ['pic', 'wear', 'body'].includes(via), fresh = !!via && !ver; // 지문을 모르는 시트 그림은 브라우저가 들고 있던 옛 그림을 쓰지 않는다(지문이 있으면 주소가 달라 섞이지 않음)
   const kept = size === 'small' && (!!via || keep); // keep: 늘 같은 목록 대표 사진(식물 카드)도 작은 사본을 남겨 한 번에 읽는다. 첨부 사진은 내용이 바뀌지 않는다
+  const again = rereads.delete(key), mark = ver || (via ? '' : NOTE_VER); // mark: 이 기기에 둘 사본의 판(지문을 모르는 시트 그림은 두지 않음)
   let loose = false;
   const receive = () => inPhotoLane(async () => {
     if (!(await rt.session.ensure())) throw new Error('session');
@@ -418,7 +419,7 @@ export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTUR
     const query = new URLSearchParams({...(via ? {action:'picture', which:via} : {action:'photo'}), note_id:noteId, file_id:fileId, size, ...(via ? {exact:'1'} : {}), ...(ver ? {v:ver} : {})}); // exact: 구글이 줄여 둔 그림은 방금 바뀐 파일이면 옛 그림일 수 있어 원본에서 받는다
     // 첨부의 작은 그림은 내용이 바뀌지 않는다(바꾸면 파일 id가 바뀜): 한 번 받았으면 브라우저 HTTP 캐시 것을 쓰고 서버에 다시 달라고 하지 않는다(요청 4954).
     // 서버의 주인 확인은 처음 받을 때 거친다. 지운 사진·다른 사람의 사진은 목록에 없어 부르지 않는다.
-    const cache = fresh || rereads.has(key) ? 'reload' : !via && size === 'small' ? 'force-cache' : '';
+    const cache = fresh || again ? 'reload' : !via && size === 'small' ? 'force-cache' : '';
     const response = await fetcher(`${rt.config.url}/functions/v1/${via ? 'wardrobe-sheet' : 'basket-files'}?${query}`, {headers:{apikey:rt.config.key, Authorization:'Bearer ' + token}, signal:AbortSignal.timeout(PHOTO_WAIT_MS), ...(cache ? {cache} : {})});
     const type = response.headers.get('content-type') || '';
     if (!response.ok || !/^image\//.test(type)) throw new Error('photo');
@@ -429,9 +430,9 @@ export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTUR
   // 시트 그림의 작은 것: 저장해 둔 작은 사본 먼저, 없으면 원본을 한 번 받아 줄여 쓰고 사본을 남긴다(photo-thumbs.js).
   const flight = (async () => {
     if (!kept) return receive();
-    const had = await findThumb(fileId, rt); if (had) return had;
+    const had = await findThumb(fileId, rt, {ver: mark, again}); if (had) return had;
     const whole = await receive(), small = await makeThumb(whole);
-    if (small && !loose && scope === ownerScope(rt)) void saveThumb(fileId, small, rt).catch(() => {}); // 못 남겨도 그림은 보인다(다음에 다시 만든다)
+    if (small && !loose && scope === ownerScope(rt)) void saveThumb(fileId, small, rt, undefined, {ver: mark}).catch(() => {}); // 못 남겨도 그림은 보인다(다음에 다시 만든다)
     return small || whole;
   })().then(blob => { if (loose && photoCache.get(key) === flight) loosePhotos.add(key); return URL.createObjectURL(blob); });
   photoCache.set(key, flight);

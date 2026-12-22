@@ -3,28 +3,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const T = await import('../app/photo-thumbs.js');
 const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(30, 1)]).toString('base64');
-const login = {config: {url: 'https://x.test', key: 'k'}, session: {ensure: async () => true, read: () => ({access_token: 't'})}};
-// 사본 본문은 rt.api가 아니라 fetch로 받는다(브라우저 HTTP 캐시).
-function serve(t, body) { const asked = [], old = globalThis.fetch; globalThis.fetch = async (url, opt) => { asked.push({url: String(url), cache: opt.cache, auth: opt.headers.Authorization}); return body(String(url), opt); }; t.after(() => { globalThis.fetch = old; }); return asked; }
-const image = text => new Response(JSON.stringify(text ? [{image: text}] : []));
-function runtime(answer) { const calls = []; let ws = 'w1'; return {calls, ...login, move: v => { ws = v; }, context: {read: () => ({workspace: {id: ws}})}, api: async (url, opt = {}) => { calls.push({url, ...opt}); return answer(url, opt); }}; }
+function runtime(answer) { const calls = []; let ws = 'w1'; return {calls, move: v => { ws = v; }, context: {read: () => ({workspace: {id: ws}})}, api: async (url, opt = {}) => { calls.push({url, ...opt}); return answer(url, opt); }}; }
 
-test('같은 순간에 찾는 그림은 있는지를 한 번에 묻고, 본문은 만든 시각이 든 주소로 HTTP 캐시를 써서 받는다. 없는 그림은 null', async t => {
-  const asked = serve(t, () => image(WEBP)), rt = runtime(() => [{file_id: 'a', created_at: '2026-12-01T00:00:00+00:00'}]);
+test('같은 순간에 찾는 그림은 한 번에 읽고, 없는 그림은 null', async () => {
+  const rt = runtime(() => [{file_id: 'a', image: WEBP}]);
   const [a, again, b] = await Promise.all([T.findThumb('a', rt), T.findThumb('a', rt), T.findThumb('b', rt)]);
-  assert.equal(rt.calls.length, 1); assert.match(rt.calls[0].url, /workspace_id=eq\.w1&file_id=in\.\(a,b\)&select=file_id,created_at$/);
-  assert.deepEqual(asked, [{url: 'https://x.test/rest/v1/app_photo_thumbs?workspace_id=eq.w1&file_id=eq.a&created_at=eq.2026-12-01T00%3A00%3A00%2B00%3A00&select=image', cache: 'force-cache', auth: 'Bearer t'}]);
+  assert.equal(rt.calls.length, 1); assert.match(rt.calls[0].url, /workspace_id=eq\.w1&file_id=in\.\(a,b\)/);
   assert.equal(a.type, 'image/webp'); assert.equal(again.size, 34); assert.equal(b, null);
 });
 test('표가 없거나 읽지 못하면 null(원본 길로)', async () => {
   assert.equal(await T.findThumb('a', runtime(() => { throw Object.assign(new Error('x'), {status: 404}); })), null);
-});
-test('받아 둔 것이 그림이 아니면 한 번 새로 받고, 그래도 안 되면 null. 묻는 사이 계정이 바뀌면 본문을 받지 않는다', async t => {
-  let good = false; const asked = serve(t, (_u, o) => o.cache === 'reload' && good ? image(WEBP) : new Response('x', {status: 500}));
-  const row = [{file_id: 'a', created_at: '2026-12-01T00:00:00Z'}];
-  assert.equal(await T.findThumb('a', runtime(() => row)), null); assert.deepEqual(asked.map(a => a.cache), ['force-cache', 'reload']);
-  good = true; assert.equal((await T.findThumb('a', runtime(() => row))).size, 34);
-  asked.length = 0; const moved = runtime(() => { moved.move('w2'); return row; }); assert.equal(await T.findThumb('a', moved), null); assert.equal(asked.length, 0);
 });
 test('사본 넣기는 겹치면 그대로 두고, 너무 크거나 계정이 바뀌었으면 넣지 않는다', async () => {
   const rt = runtime(() => null), small = new Blob([Buffer.from(WEBP, 'base64')]);
@@ -57,21 +45,70 @@ test('시트 그림은 원본에서(exact) 받고 지문이 다르면 새 주소
   assert.equal(posts.length, 2, '확인한 것과 예전 서버 함수(머리글 없음)만'); m.clearPhotoCache();
 });
 
-test('첨부의 작은 그림만 HTTP 캐시 것을 쓰고, 화면이 못 그린 그림은 새로 받는다', async () => {
-  const m = await import('../app/diary-data.js'), modes = [];
-  const rt = {...login, context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w7'}})}};
-  const fetcher = async (_u, o) => { modes.push(o.cache || ''); return new Response(new Blob(['x']), {headers: {'content-type': 'image/jpeg'}}); };
-  const url = await m.diaryPhotoUrl('n', 'f', 'small', {rt, fetcher}); await m.diaryPhotoUrl('n', 'f', 'large', {rt, fetcher});
-  await m.forgetDiaryPhoto('n', 'f', 'small', url); await m.diaryPhotoUrl('n', 'f', 'small', {rt, fetcher});
-  assert.deepEqual(modes, ['force-cache', '', 'reload']); m.clearPhotoCache();
-});
-
-test('keep한 첨부 사진은 사본이 있으면 서버 사진 길을 부르지 않고, keep이 아니면 사본을 찾지 않는다', async t => {
+test('keep한 첨부 사진은 사본이 있으면 서버 사진 길을 부르지 않고, keep이 아니면 사본을 찾지 않는다', async () => {
   const m = await import('../app/diary-data.js'), calls = [];
-  const rt = {config: {url: 'https://x.test', key: 'k'}, context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w9'}})}, session: {ensure: async () => true, read: () => ({access_token: 't'})}, api: async url => { calls.push(url); return [{file_id: 'cover', created_at: '2026-12-01T00:00:00Z'}]; }};
-  serve(t, () => image(WEBP));
+  const rt = {config: {url: 'https://x.test', key: 'k'}, context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w9'}})}, session: {ensure: async () => true, read: () => ({access_token: 't'})}, api: async url => { calls.push(url); return [{file_id: 'cover', image: WEBP}]; }};
   let fetched = 0; const fetcher = async () => { fetched++; return new Response(new Blob(['x']), {headers: {'content-type': 'image/jpeg'}}); };
   await m.diaryPhotoUrl('n', 'cover', 'small', {rt, fetcher, keep: true}); assert.equal(fetched, 0); assert.equal(calls.length, 1);
   await m.diaryPhotoUrl('n', 'other', 'small', {rt, fetcher}); await m.diaryPhotoUrl('n', 'cover', 'large', {rt, fetcher, keep: true});
   assert.equal(fetched, 2); assert.equal(calls.length, 1); m.clearPhotoCache();
+});
+
+// ---- 한 번 받은 사본은 이 기기에(요청 4954). 지어낸 보관함(Map)만 쓴다. ----
+function shelf(t) {
+  const stores = new Map(), url = k => typeof k === 'string' ? k : k.url, saved = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+  const make = () => { const rows = new Map(); return {rows, match: async k => rows.get(url(k))?.clone(), put: async (k, v) => { rows.delete(url(k)); rows.set(url(k), v.clone()); }, delete: async k => rows.delete(url(k)), keys: async () => [...rows.keys()].map(u => ({url: u}))}; };
+  const fake = {open: async n => { if (!stores.has(n)) stores.set(n, make()); return stores.get(n); }, delete: async n => stores.delete(n)};
+  Object.defineProperty(globalThis, 'caches', {configurable: true, writable: true, value: fake});
+  t.after(() => { delete globalThis.caches; if (saved) Object.defineProperty(globalThis, 'caches', saved); });
+  return Object.assign(() => [...stores.get('photo-thumb-v1')?.rows.keys() || []].map(u => new URL(u).pathname), {fake});
+}
+const tick = () => new Promise(r => setTimeout(r, 5));
+const person = (user, ws, have, {onAsk} = {}) => { const calls = [], who = {user: {id: user}, workspace: {id: ws}}; return {calls, who, context: {read: () => who}, api: async (u, o = {}) => { calls.push({u, m: o.method || 'GET'}); onAsk?.(who); return o.method ? null : u.match(/in\.\((.*)\)/)[1].split(',').filter(id => have.has(id)).map(id => ({file_id: id, image: WEBP})); }}; };
+
+test('둔 사본은 다시 묻지 않고, 없는 것만 한 번에 묶어 묻는다. 판이 달라지거나 판을 모르면 서버에 묻는다', async t => {
+  shelf(t); const rt = person('u1', 'ws1', new Set(['a', 'b', 'c'])), get = (id, ver) => T.findThumb(id, rt, {ver});
+  assert.ok((await Promise.all([get('a', 'v1'), get('b', T.NOTE_VER)])).every(Boolean)); await tick(); assert.equal(rt.calls.length, 1);
+  assert.ok((await Promise.all([get('a', 'v1'), get('b', T.NOTE_VER)])).every(Boolean)); assert.equal(rt.calls.length, 1, '다시 열기 0번');
+  await Promise.all([get('a', 'v1'), get('b', T.NOTE_VER), get('c', 'v1')]); assert.equal(rt.calls.length, 2); assert.match(rt.calls[1].u, /in\.\(c\)/); await tick();
+  await get('a', 'v2'); assert.equal(rt.calls.length, 3); await get('a', ''); await get('a', ''); assert.equal(rt.calls.length, 5);
+});
+test('다른 사람은 앞 사람의 사본을 받지 못하고, 키에는 주인·판·파일 id만 있다. 로그아웃하면 모두 지운다', async t => {
+  const keys = shelf(t), a = person('u1', 'ws1', new Set(['a'])), b = person('u2', 'ws2', new Set());
+  await T.findThumb('a', a, {ver: 'v1'}); await tick(); assert.deepEqual(keys(), ['/__photo-thumb/v1/u1%3Aws1/small/v1/a']);
+  assert.equal(await T.findThumb('a', b, {ver: 'v1'}), null); assert.equal(b.calls.length, 1); await tick(); assert.deepEqual(keys(), [], '다음 사람이 쓸 때 앞 사람 것은 치운다');
+  await T.findThumb('a', a, {ver: 'v1'}); await tick(); assert.equal(keys().length, 1);
+  const D = await import('../app/diary-data.js'); D.photoSessionChanged({user: {id: 'u1'}}); await tick(); await T.findThumb('a', a, {ver: 'v1'}); await tick(); assert.equal(keys().length, 1);
+  assert.equal(D.photoSessionChanged({user: {id: 'u1'}}), false); await tick(); assert.equal(keys().length, 1, '로그인 새로 고침만으로는 지우지 않는다');
+  D.photoSessionChanged(null); await tick(); assert.deepEqual(keys(), []);
+});
+test('받는 사이 계정이 바뀌면 그 그림을 두지 않는다', async t => {
+  const keys = shelf(t), rt = person('u1', 'ws1', new Set(['a']), {onAsk: who => { who.user = {id: 'u2'}; who.workspace = {id: 'ws2'}; }});
+  await T.findThumb('a', rt, {ver: 'v1'}); await tick(); assert.deepEqual(keys(), []);
+});
+test('못 그린 사본은 버리고 서버 것을 받고, 지운 그림의 사본은 이 기기에서도 지운다', async t => {
+  const keys = shelf(t), rt = person('u1', 'ws1', new Set(['a']));
+  await T.findThumb('a', rt, {ver: 'v1'}); await tick(); assert.ok(await T.findThumb('a', rt, {ver: 'v1', again: true})); assert.equal(rt.calls.length, 2); await tick(); assert.equal(keys().length, 1);
+  await T.dropThumbs(['a'], rt); assert.deepEqual(keys(), []);
+});
+test('사본 칸이 망가졌거나 답이 없어도 서버에서 받아 보인다', async t => {
+  const {fake} = shelf(t), rt = person('u1', 'ws1', new Set(['a']));
+  fake.open = async () => { throw new Error('blocked'); }; assert.ok(await T.findThumb('a', rt, {ver: 'v1'}));
+  fake.open = () => new Promise(() => {}); assert.ok(await T.findThumb('a', rt, {ver: 'v1'})); assert.equal(rt.calls.length, 2);
+});
+test('사본 칸의 상한: 받은 지 30일이 지나면 쓰지 않고, 장수·바이트를 넘으면 오래된 것부터 지운다', async t => {
+  const keys = shelf(t); let now = 0; const s = globalThis.ODThumbCache.create({space: 'photo', now: () => now, limits: {maxEntries: 3, maxBytes: 25}}), pic = () => new Blob([new Uint8Array(10)], {type: 'image/webp'}), day = 86400000;
+  await s.put('u:w', 'a', 'small', 'v', pic()); now = 30 * day; assert.ok(await s.get('u:w', 'a', 'small', 'v')); now += 1; assert.equal(await s.get('u:w', 'a', 'small', 'v'), null); assert.deepEqual(keys(), []);
+  for (const id of ['b', 'c', 'd', 'e']) await s.put('u:w', id, 'small', 'v', pic());
+  await s.prune('u:w'); assert.equal(keys().length, 3); await s.prune('u:w', {full: true}); assert.deepEqual(keys().map(k => k.slice(-1)), ['d', 'e']); now += 31 * day; await s.prune('u:w', {full: true}); assert.deepEqual(keys(), []);
+  const big = globalThis.ODThumbCache.create({space: 'photo'}); assert.equal(big.limits.maxEntries, 1500); assert.equal(big.limits.maxBytes, 60 * 1024 * 1024);
+  assert.equal(await big.put('u:w', 'x', 'small', 'bad/ver', pic()), false); assert.equal(await big.put('u:w', 'x', 'small', 'v', new Blob(['x'], {type: 'text/html'})), false);
+});
+test('첨부의 작은 그림만 브라우저가 받아 둔 것을 쓰고, 화면이 못 그린 그림은 한 번 새로 받는다', async () => {
+  const m = await import('../app/diary-data.js'), modes = [];
+  const rt = {config: {url: 'https://x.test', key: 'k'}, context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w7'}})}, session: {ensure: async () => true, read: () => ({access_token: 't'})}};
+  const fetcher = async (_u, o) => { modes.push(o.cache || ''); return new Response(new Blob(['x']), {headers: {'content-type': 'image/jpeg'}}); };
+  const url = await m.diaryPhotoUrl('n', 'f', 'small', {rt, fetcher}); await m.diaryPhotoUrl('n', 'f', 'large', {rt, fetcher});
+  await m.forgetDiaryPhoto('n', 'f', 'small', url); await m.diaryPhotoUrl('n', 'f', 'small', {rt, fetcher});
+  assert.deepEqual(modes, ['force-cache', '', 'reload']); m.clearPhotoCache();
 });
