@@ -76,11 +76,28 @@ const BACKFILL_DEFINERS = ['private.app_record_note_backfill'];
 // TRASH-30일자동비우기(20261212100000): 예약 전용 DEFINER(어떤 API 역할에도 실행권 없음). 세 표에서 휴지통 행(deleted_at is not null)만,
 // 30일 지난 것만 지우고 지운 개수 하나만 돌려준다(내용·작업공간 없음). 주인 확인 대신 실행권이 아예 없다(아래 검사).
 const AUTO_PURGE_DEFINERS = ['private.app_trash_auto_purge'];
+// LINK-서로잇기(20261222233000_record_ties, 요청 #4325): 도우미 둘은 헤더가 INVOKER지만 DEFINER 공개 함수(app_tie_*) 안에서만 돌아 숨김 정책이 닿지 않는다.
+// 일부러 휴지통 행을 읽어 '휴지통(줄 숨김)'과 '영구 삭제(글 사본)'를 가른다. 작업공간은 부른 사람이 주인인 것만, 휴지통이면 상태만 답하고 글은 비운다(아래 검사).
+const TIE_HELPERS = ['private.app_tie_end', 'private.app_tie_home_trashed'];
 
 test('세 표를 읽는 DB 함수: INVOKER 7개(숨김 정책이 거른다) + 휴지통 DEFINER 4개(주인·휴지통 행만)', () => {
   const readers = [...latestFunctions()].filter(([, f]) => TABLE_RX.test(f.body));
   const definers = readers.filter(([, f]) => /security\s+definer/i.test(f.header));
-  const invokers = readers.filter(([, f]) => !/security\s+definer/i.test(f.header));
+  const invokers = readers.filter(([n, f]) => !/security\s+definer/i.test(f.header) && !TIE_HELPERS.includes(n));
+  for (const name of TIE_HELPERS) {
+    const f = new Map(readers).get(name), sql = read(`supabase/migrations/${f.file}`);
+    assert.match(sql, new RegExp(`revoke all on function ${name.replace('.', '\\.')}\\([^)]*\\) from public, anon, authenticated, service_role;`), `${name}: 직접 실행 못 함`);
+    assert.doesNotMatch(sql, new RegExp(`grant[^;]*${name.replace('.', '\\.')}`, 'i'), name);
+    assert.match(f.body, /o\.workspace_id = (any \(p_ws\)|p_ws)/, `${name}: 부른 사람 작업공간만`);
+    assert.match(f.body, /u\.deleted_at is not null or o\.deleted_at is not null/, `${name}: 기록·조직 휴지통을 가림`);
+  }
+  const tieEnd = new Map(readers).get('private.app_tie_end').body;
+  for (const key of ['title', 'quote', 'at']) assert.match(tieEnd, new RegExp(`'${key}', case when not r\\.trashed then`), `휴지통이면 ${key} 비움`);
+  const all = latestFunctions();
+  for (const [name, guard] of [['public.app_ties_read', /->> 'state' = 'trash' then\s+continue;/], ['public.app_tie_add', /->> 'state' <> 'live'/], ['public.app_tie_move', /->> 'state' <> 'live'/]]) {
+    assert.match(all.get(name).body, guard, `${name}: 휴지통 기록을 내보내지도 새로 잇지도 않음`);
+    assert.match(all.get(name).body, /v_mine uuid\[\] := array\(select private\.app_my_owner_workspaces\(\)\)/, `${name}: 작업공간은 서버가 정함`);
+  }
   assert.deepEqual(invokers.map(([n]) => n).sort(), [...KNOWN_READERS, ...LATER_READERS].sort(),
     '세 표를 읽는 함수가 바뀌었다: INVOKER면 이 목록과 migration 사전 확인 목록에 더하고, DEFINER면 deleted_at is null 거르기를 넣는다');
   for (const [name, f] of invokers) assert.match(f.header, /security\s+invoker/i, `${name}(${f.file}): INVOKER여야 숨김 정책이 닿는다`);

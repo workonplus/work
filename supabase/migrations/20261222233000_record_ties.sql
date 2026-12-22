@@ -167,7 +167,7 @@ as $$
 $$;
 
 -- 끝점 하나를 원문에서 읽는다. p_ws(부른 사람이 주인인 작업공간) 밖이거나 없으면 null — '없음'과 '남의 것'이 같은 답.
--- {ws, type, ref, state 'live'|'trash', title, quote, at, home_type, home_ref}. 사업 보고 거울 노트는 meeting으로 바꿔 답한다.
+-- {ws, type, ref, state 'live'|'trash', title, quote, at, home_type, home_ref}. 휴지통 기록은 상태만 답하고 글은 비운다. 사업 보고 거울 노트는 meeting으로 바꿔 답한다.
 -- home = 밑줄이 그어진·메모가 달린 기록(그것과는 이을 수 없고, 화면이 여는 데 쓴다).
 create function private.app_tie_end(p_ws uuid[], p_type text, p_ref text)
 returns jsonb
@@ -227,7 +227,8 @@ begin
   end if;
   return pg_catalog.jsonb_build_object('ws', r.ws, 'type', v_type, 'ref', v_id::text,
     'state', case when r.trashed then 'trash' else 'live' end,
-    'title', private.app_tie_line(r.title), 'quote', private.app_tie_line(r.quote), 'at', r.at,
+    'title', case when not r.trashed then private.app_tie_line(r.title) end,
+    'quote', case when not r.trashed then private.app_tie_line(r.quote) end, 'at', case when not r.trashed then r.at end,
     'home_type', r.home_type, 'home_ref', r.home_id::text);
 end
 $$;
