@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 // FORGETWORK ①-b(요청 4411, 설계 docs/design/forget-work-repurpose.md 2절): 텔레그램 소식을 고르는 같은 AI 호출의 promise_to_me 칸 —
 // 상대가 '나'에게 한 약속을 '기다리는 것'(app_waiting_items) 한 줄로 넣는다. 추가 AI 호출 없음. 원문·이름표 번호 원문은 넣지 않는다.
 // 지어낸 Supabase·OpenAI로 실제 handler를 돌린다. 네트워크 없음. 이름·글은 지어낸 것이다.
-const {createCollectorFeedHandler,NAMES_FN,ROOM_DAY_CONTEXT_FN,WAITING_TABLE}=await import('../../supabase/functions/collector-feed/handler.ts');
+const {createCollectorFeedHandler,NAMES_FN,ROOM_DAY_CONTEXT_FN,WAITING_TABLE,WAITING_SAVE_FN}=await import('../../supabase/functions/collector-feed/handler.ts');
 const {parseTelegram,TELEGRAM_INSTRUCTIONS,TELEGRAM_SCHEMA}=await import('../../supabase/functions/collector-feed/telegram.ts');
 
 const SB='https://synthetic.supabase.test',FN=`${SB}/functions/v1/collector-feed`;
@@ -14,27 +14,27 @@ const respond=(body,status=200)=>new Response(typeof body==='string'?body:JSON.s
 const NO_ASK={ask:false,to:'me',request:'',quote:'',due:''};
 const NO_PROMISE={promise:false,what:'',quote:'',due:''};
 const item=(promise_to_me=NO_PROMISE,o={})=>({title:'자료 약속',summary:'가상 위원장이 자료를 보내 주기로 함.',refs:['m1','m2'],organization:'',project:'',ask_me:NO_ASK,promise_to_me,...o});
-const aiOk=items=>respond({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({day:{headline:'',lines:[]},items})}]}],usage:{input_tokens:100,output_tokens:50}});
+const aiOk=(items,kept=[])=>respond({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({day:{headline:'',lines:[]},items,kept_promises:kept})}]}],usage:{input_tokens:100,output_tokens:50}});
 
-function harness({items=[item()],names=[{label:'A',name:'가상 위원장'},{label:'B',name:'나',is_self:true}],waiting='ok'}={}){
-  const calls={items:[],waiting:[],logs:[]};
+function harness({items=[item()],names=[{label:'A',name:'가상 위원장'},{label:'B',name:'나',is_self:true}],waiting='ok',saved=null,open=[],kept=[]}={}){
+  const calls={items:[],waiting:[],logs:[],order:[]};
   const doFetch=async(input,init={})=>{
     const url=new URL(String(input)),method=init.method||'GET';
-    if(url.origin==='https://api.openai.com')return aiOk(items);
+    if(url.origin==='https://api.openai.com')return aiOk(items,kept);
     assert.equal(url.origin,SB);
     const path=url.pathname.replace('/rest/v1/','');
     if(path==='rpc/app_operator_feature_workspace')return respond(JSON.stringify(WS));
-    if(path.startsWith('rpc/')){const fn=path.slice(4);if(fn===NAMES_FN)return respond(names);if(fn===ROOM_DAY_CONTEXT_FN)return respond([]);return respond({code:'PGRST202'},404);}
+    if(path.startsWith('rpc/')){const fn=path.slice(4);if(fn===NAMES_FN)return respond(names);if(fn===ROOM_DAY_CONTEXT_FN)return respond([]);
+      if(fn===WAITING_SAVE_FN){if(waiting==='missing')return respond({code:'PGRST202'},404);const b=JSON.parse(init.body);assert.equal(b.p_workspace,WS);calls.waiting.push(...b.p_rows);calls.order.push('save');return respond(saved||{added:b.p_rows.length,renewed:0,skipped:0});}
+      return respond({code:'PGRST202'},404);}
     if(path==='app_workspaces')return respond([{id:WS}]);
     if(path==='app_suborganizations'||path==='app_spaces')return respond([]);
     if(path==='app_feed_items'){if(method==='GET')return respond([]);calls.items.push(JSON.parse(init.body));return new Response(null,{status:201});}
     if(path==='app_feed_days'){if(method==='GET')return respond([]);return new Response(null,{status:201});}
     if(path===WAITING_TABLE){
-      if(method==='GET')return respond([]);
-      assert.equal(method,'POST');
-      assert.equal(url.searchParams.get('on_conflict'),'workspace_id,source_ref');
-      if(waiting==='missing')return respond({code:'42P01'},404);
-      const rows=JSON.parse(init.body);calls.waiting.push(...rows);return respond(rows.map((_,i)=>({id:'w'+i})),201);
+      if(method==='GET')return respond(open);
+      assert.equal(method,'PATCH','표에 직접 넣지 않는다(요청 #4960: 넣는 길은 서버 함수 하나)');
+      calls.order.push('close');return respond([{id:open[0].id}]);
     }
     throw new Error('unexpected '+method+' '+path);
   };
@@ -65,8 +65,8 @@ test('상대 약속 → 기다리는 것 한 줄: 누가(이름표 열쇠·표�
   assert.equal(h.calls.items.length,1);
   assert.equal(h.calls.waiting.length,1);
   const w=h.calls.waiting[0];
-  assert.deepEqual(Object.keys(w).sort(),['due_day','origin','said_day','source_ref','what','who_key','who_name','workspace_id']);
-  assert.deepEqual({...w,source_ref:undefined},{workspace_id:WS,origin:'telegram',who_key:'a0b1c2d3e4f5a6b7c8d9',who_name:'가상 위원장',what:'요구안 초안 보내 주기',due_day:'2026-10-30',said_day:TODAY,source_ref:undefined});
+  assert.deepEqual(Object.keys(w).sort(),['due_day','origin','said_at','said_day','source_ref','what','who_key','who_name']);
+  assert.deepEqual({...w,source_ref:undefined},{origin:'telegram',who_key:'a0b1c2d3e4f5a6b7c8d9',who_name:'가상 위원장',what:'요구안 초안 보내 주기',due_day:'2026-10-30',said_day:TODAY,said_at:'2026-10-24T00:10:00.000Z',source_ref:undefined});
   assert.equal(w.source_ref,'wait:'+h.calls.items[0].source_ref,'출처 소식과 이어짐');
   assert.doesNotMatch(JSON.stringify(h.calls.waiting),/보내 드릴게요|감사합니다/,'원문 없음');
   assert.ok(h.calls.logs.some(l=>l.includes('"telegram_waiting_saved","count":1')));
@@ -85,11 +85,25 @@ test('내가 한 약속(quote가 나)·없는 참조·빈 글은 버리고 소�
   assert.ok(h.calls.logs.some(l=>l.includes('"telegram_promise_dropped","count":2')));
 });
 
-test('표가 아직 없으면(DB 적용 전) 소식 저장은 그대로, 개수만 로그', async ()=>{
+test('서버 함수가 아직 없으면(DB 적용 전) 소식 저장은 그대로, 개수만 로그', async ()=>{
   const h=harness({items:[item({promise:true,what:'자료 보내 주기',quote:'m1',due:''})],waiting:'missing'});
   const r=await h.send();assert.equal(r.status,200);
   assert.equal(h.calls.items.length,1);
   assert.ok(h.calls.logs.some(l=>l.includes('"telegram_waiting_failed","count":1')));
+});
+
+test('요청 #4960: 약속을 말한 메시지 시각을 함께 보내고, 새로 고친 수는 개수만 로그에', async ()=>{
+  const h=harness({items:[item({promise:true,what:'요구안 초안 보내 주기',quote:'m1',due:'2026-10-30'})],saved:{added:0,renewed:1,skipped:0}});
+  await h.send();
+  assert.equal(h.calls.waiting[0].said_at,'2026-10-24T00:10:00.000Z');
+  assert.ok(h.calls.logs.some(l=>l.includes('"telegram_waiting_saved","count":0,"renewed":1,"skipped":0')));
+});
+
+test('요청 #4960: 받은 옛 약속을 먼저 닫고 새 약속을 넣는다(같은 글의 새 약속이 함께 닫히지 않게)', async ()=>{
+  const h=harness({items:[item({promise:true,what:'요구안 초안 보내 주기',quote:'m1',due:''})],kept:['w1'],
+    open:[{id:'11111111-1111-4111-8111-111111111111',who_key:'a0b1c2d3e4f5a6b7c8d9',what:'요구안 초안 보내 주기',due_day:null}]});
+  await h.send();
+  assert.deepEqual(h.calls.order,['close','save']);
 });
 
 test('약속이 없으면 표에 쓰지 않는다, 이름표 열쇠 모양이 다르면 열쇠 없이', async ()=>{
