@@ -696,6 +696,27 @@ test.describe('기다리는 동안 고친 글', () => {
     expect(seen.errors).toEqual([]);
   });
 
+  // 새 알림은 저장이 끝나야 뜬다: 그사이 앞 일의 [되돌리기]가 남아 있으면 방금 한 것까지 옛 값으로 덮인다(반복 시험에서 고친 곳이 하나 모자랐던 까닭).
+  test('저장이 가는 동안에는 앞 알림의 [되돌리기]를 누를 수 없고, 새 [되돌리기]는 방금 한 일만 되돌린다', async ({page}) => {
+    const {seen, menu} = await setup(page);
+    const g = gate(), hero = view(page).locator('.rr-hero [data-rr-photo]'), dots = view(page).locator('[data-rr-menu="p:hero"]'), undo = page.locator('.kptu-notice-undo');
+    await dots.click(); await menu('other').click(); await page.locator('#reviewPhotoModal [data-rrp-ref$="red_1"]').click();
+    await expect(undo).toBeVisible();
+    await page.route(`${SB}/rest/v1/app_notes**`, async r => {
+      if (r.request().method() === 'PATCH' && r.request().postDataJSON().metadata?.review?.report?.edits?.['p:hero'] === '') await g.wait;
+      return r.fallback();
+    });
+    await undo.hover(); // 앞 알림의 2초를 다시 재게 해 두고 누른다
+    await dots.click(); await menu('drop').click();
+    await expect(hero).toHaveCount(0);
+    expect(await undo.count()).toBe(0); // 기다리면 2초 뒤 저절로 사라지므로 지금 바로 센다
+    g.open();
+    await undo.click();
+    await expect(hero).toHaveAttribute('data-rr-photo', /red_1$/);
+    await expect.poll(() => seen.patches.at(-1).metadata.review.report.edits['p:hero']?.ref).toMatch(/red_1$/);
+    expect(seen.errors).toEqual([]);
+  });
+
   test('아주 어두운 사진 위에서도 ⋯ 초점 테두리가 보인다', async ({page}) => {
     await setup(page);
     const ink = await page.evaluate(() => { const i = document.createElement('i'); i.style.color = 'var(--ds-photo-ink)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });

@@ -13,7 +13,7 @@ import {failHtml, emptyHtml, waitHtml as waitHtmlRows} from './wait-state.js';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {fitAll} from './auto-grow.js';
 import {mountReorder, dropIndex} from './reorder-drag.js';
-import {notify} from './small-notice.js';
+import {notify, hideSmallNotices} from './small-notice.js';
 import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, REVIEW_MINE} from './my-review-model.mjs';
 import {openReport, makeReport, making, saveEdit, answerAsk, readReportPhotos, rewriteTheme} from './review-report-data.js';
 import {openReviewDay} from './review-day-data.js';
@@ -206,6 +206,8 @@ async function change(key, value, label, el = null, spot = null) {
   const note = st.note, kind = st.kind, from = st.from, before = st.made.edits[key], theme = key.startsWith('t:') ? key.slice(2) : '';
   const here = () => shows(note, kind, from);
   const set = (v, draw = true) => { st.made = withEdit(st.made, key, v, period()); st.report = applyEdits(st.made, period()); if (draw) { if (theme) redrawTheme(theme); else paint(); } };
+  // 앞 일의 알림은 지금 내린다: 새 알림은 저장이 끝나야 떠서, 그사이 앞 [되돌리기]를 누르면 방금 한 것까지 옛 값으로 덮였다(Ctrl+Z 기록은 그대로).
+  hideSmallNotices();
   set(value, !el);
   const mine = JSON.stringify(st.made.edits[key]); // 저장에 실패했을 때, 그 뒤에 같은 자리를 또 고쳤으면 되돌리지 않는다
   if (el) sync(key);
