@@ -71,6 +71,6 @@ test('auto link: Korean particles glued to the end of an address stay outside th
   ]) assert.equal(url(line), want, line);
   for (const keep of [
     'https://example.org/wiki/서울', 'https://example.org/wiki/의', 'https://example.org/search?q=노동', 'https://example.org/a/가상_문서를',
-    'https://example.org/wiki/2026년', 'https://example.org/a?q=3도', 'https://example.org/a?q=5만', 'https://example.org/post/first-글', 'https://example.org/wiki/K리그',
+    'https://example.org/wiki/2026년', 'https://example.org/a?q=2024가을', 'https://example.org/w/A도로', 'https://example.org/a?q=3도', 'https://example.org/a?q=5만', 'https://example.org/post/first-글', 'https://example.org/wiki/K리그',
   ]) assert.equal(url(keep + ' 참고'), keep, keep);
 });
