@@ -46,6 +46,16 @@ export async function oldMonthNote(page, {id = N_OLD, from = '2026-12-01', to = 
     ai_export_allowed:true, attachments:[], metadata:{review:{v:1, kind:'month', from, to, made_at:`${F.TODAY}T01:00:00.000Z`, final:false, blocks, gone:[], counts:{}, top:[], photos:{}, suggest:[], dismissed:[]}}};
 }
 
+// 웹진 앞 모양(여는 글·주별 이야기, 테마 없음)으로 저장된 보고서 노트.
+export async function oldReportNote(page, {id = N_PLAIN} = {}) {
+  const report = {v:1, made_at:'2026-12-18T01:00:00.000Z', today:'2026-12-18', reason:'', message:'', title:'옛 AI 제목', lead:'옛 여는 글이다.',
+    weeks:[{from:'2026-12-06', to:'2026-12-12', title:'옛 주 제목', text:['옛 첫 문단이다.', '옛 둘째 문단이다.'], photos:[]}], days:{'2026-12-09':{w:'산책', t:'옛 하루 글', m:''}}, cover:{}, hero:null,
+    quotes:[], asks:[], lanes:null, edits:{'w:2026-12-06:title':'내가 고친 옛 제목'}, low:[], foods:[], games:[]};
+  const note = await oldMonthNote(page, {id});
+  note.metadata.review = {...note.metadata.review, report};
+  return note;
+}
+
 // opts: ai 'ok'|'limit'|'down'|'bad', soon = 다음 주 투표를 앞둔 주, photos·records false면 그 재료 없음, hold(서버 답을 붙드는 약속)
 export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], soon = false, beforeLoad = null, calendar = false} = {}) {
   const pics = calendar ? {...PHOTOS, ...CALENDAR} : PHOTOS;

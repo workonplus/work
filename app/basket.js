@@ -443,7 +443,8 @@ window.addEventListener('kptu:view-changed',paintNavKind);
 forget=mountForgetList(root.querySelector('[data-basket-rows]'),{rt,statusEl:root.querySelector('[data-forget-status]'),
   updates:()=>({loading:!!loadingRun&&!notes.length,items:updateItems()}),
   onUpdateAct:(id,act,button)=>void updateAct(id,act,button),
-  updateCount:()=>loadingRun&&!notes.length?null:visibleNotes(notes,links,'unclassified',docs).length});
+  updateStamps:()=>loadingRun&&!notes.length?null:visibleNotes(notes,links,'unclassified',docs).map(n=>String(n.created_at||'')),
+  shown:()=>window.KPTURouter?.current==='basket'&&kind==='memo'&&!list.hidden&&document.visibilityState==='visible'});
 void forget.refresh();
 // S70-57 UI-메뉴별검색(명진 11/26 "메뉴별 검색창은 '<메뉴>에서 찾기'로 통일"): [잊지 말기] 목록이 보일 때 맨 위 칸 = '잊지 말기에서 찾기'.
 // 거르기는 목록의 유일한 renderer(forget-list.js items())가 한다. [노트] 쪽은 basket-notes.js의 '노트에서 찾기'(kind로 갈림).

@@ -9,6 +9,8 @@ import {laneCover} from './review-cover.mjs';
 export const REPORT_V = 1;
 export const LANES_MAX = 12, LOW_MAX = 80; // LANES_MAX = 서버 review-lanes.ts와 같은 값
 export const FOOD_MAX = 4, GAME_MAX = 8, WEEK_PHOTOS = 2, WEEK_PARAS = 2;
+// 웹진(v:2, 요청 4878, docs/design/review-week-days.md): 제목 후보·주제 덩어리. 문단·사진·덩어리 수와 서버에 보내는 것의 상한은 서버 review-webzine-request.ts와 같은 값.
+export const TITLES_MAX = 5, THEMES_MAX = 24, PARAS_MAX = 8, THEME_PHOTOS_MAX = 12, KEEP_MAX = 12, AI_PHOTOS_MAX = 80, ABOUT_MAX = 80, ASK_MAX = 80;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const arr = v => (Array.isArray(v) ? v : []);
@@ -42,9 +44,10 @@ export function refParts(ref) {
 
 // ---- 사용자가 고친 곳 ----
 // edits = {자리: 값}. 글 자리 값은 글(빈 글 = 그 자리를 뺌), 사진 자리 값은 {ref, day, cap}(빈 글 = 그 사진을 뺌). 만든 값은 건드리지 않고 따로 적어,
-// 다시 만들어도 고친 곳이 그대로 남는다. 자리: title · lead · w:<주 시작>:title|0|1 · d:<날>:w|t · p:hero · p:w:<주 시작>:0|1 · p:d:<날> · p:f:<날> · a:<물음>(답).
+// 다시 만들어도 고친 곳이 그대로 남는다. 자리: title(사람만 짓는 제목) · sub(부제) · t:<덩어리 id>(덩어리 통째 {title, body}, 있으면 '마무리') ·
+// t-order({order:[id], drop:[id]}) · d:<날>:w|t · p:hero · p:d:<날> · p:f:<날> · a:<물음>(답). 옛 보고서의 lead · w:<주 시작>:title|0|1 · p:w:<주 시작>:0|1도 읽는다.
 const D = '\\d{4}-\\d{2}-\\d{2}';
-const TEXT_KEY = new RegExp(`^(title|lead|w:${D}:(title|0|1)|d:${D}:(w|t))$`), PHOTO_KEY = new RegExp(`^p:(hero|w:${D}:(0|1)|d:${D}|f:${D})$`);
+const TEXT_KEY = new RegExp(`^(title|sub|lead|w:${D}:(title|0|1)|d:${D}:(w|t))$`), PHOTO_KEY = new RegExp(`^p:(hero|w:${D}:(0|1)|d:${D}|f:${D})$`);
 export const isTextKey = k => TEXT_KEY.test(k), isPhotoKey = k => PHOTO_KEY.test(k);
 // 진행 그림에서 뺀 것: x:<줄 이름>(줄 통째) · x:<줄 이름>|<종류>|<시작>|<끝>(표시 하나). 값은 늘 ''. 원본 기록은 그대로이고 다시 만들 때 서버에도 알려 글 재료에서 뺀다.
 const LANE_KEY = new RegExp(`^x:[^|\\n]{1,40}(\\|(ok|no|vote|done)\\|${D}\\|${D})?$`);
@@ -57,17 +60,49 @@ export function lanesWithout(lanes, edits) {
   const t = lanes.together, n = t ? out.filter(l => l.marks.some(m => m.kind === 'ok' && !m.plan && m.from <= t.day && m.to >= t.day)).length : 0, names = new Set(out.map(l => l.name));
   return {...lanes, lanes:out, together:n >= 2 ? {...t, n} : null, votes:lanes.votes.filter(v => names.has(v.name))};
 }
-export const textMax = k => (k === 'title' ? 80 : k.endsWith(':title') ? 60 : k.endsWith(':w') ? 12 : k.endsWith(':t') ? 400 : 1200);
+const THEME_ID = /^[A-Za-z0-9_-]{1,40}$/;
+export const themeKey = id => `t:${id}`;
+export const textMax = k => (k === 'title' || k === 'sub' ? 80 : k.endsWith(':title') ? 60 : k.endsWith(':w') ? 12 : k.endsWith(':t') ? 400 : 1200);
 export const ASK_KEY_MAX = 82, ANSWER_MAX = 250;
 export function cleanEdits(raw, period) {
   const out = {}, inside = k => { const d = /\d{4}-\d{2}-\d{2}/.exec(k)?.[0]; return !d || within(d, period.from, period.to); };
   for (const [k, v] of Object.entries(plain(raw) ? raw : {}).slice(0, 400)) {
-    if (TEXT_KEY.test(k) && inside(k) && typeof v === 'string') out[k] = cleanText(k, v);
+    if (k.startsWith('t:') && THEME_ID.test(k.slice(2))) { const th = cleanTheme(v, period); if (th) out[k] = th; }
+    else if (k === 't-order' && plain(v)) { const ids = x => [...new Set(arr(x).filter(i => typeof i === 'string' && THEME_ID.test(i)))].slice(0, THEMES_MAX * 2); out[k] = {order:ids(v.order), drop:ids(v.drop)}; }
+    else if (TEXT_KEY.test(k) && inside(k) && typeof v === 'string') out[k] = cleanText(k, v);
     else if (PHOTO_KEY.test(k) && inside(k)) { if (v === '') out[k] = ''; else if (plain(v) && cleanRef(v.ref) && within(v.day, period.from, period.to)) out[k] = {ref:v.ref, day:v.day, cap:str(v.cap, 60)}; }
     else if (/^a:./.test(k) && k.length <= ASK_KEY_MAX && typeof v === 'string' && str(v, ANSWER_MAX)) out[k] = str(v, ANSWER_MAX);
     else if (LANE_KEY.test(k) && v === '') out[k] = ''; // 진행 그림에서 뺀 줄·표시(요청 4878)
   }
   return out;
+}
+// 덩어리 하나: 제목 + 내용(문단·사진이 놓인 차례). 문단의 빈 글·기간 밖 사진은 버린다.
+export function cleanTheme(v, period) {
+  if (!plain(v)) return null;
+  const body = [];
+  let paras = 0, pics = 0;
+  for (const b of arr(v.body)) {
+    if (b?.t === 'text') { const text = cleanText('lead', b.text); if (text && paras < PARAS_MAX) { paras++; body.push({t:'text', text}); } }
+    else if (b?.t === 'photo') { const p = b.photo; if (pics < THEME_PHOTOS_MAX && plain(p) && cleanRef(p.ref) && within(p.day, period.from, period.to)) { pics++; body.push({t:'photo', photo:{ref:p.ref, day:p.day, cap:str(p.cap, 60)}}); } }
+  }
+  return {title:cleanText('t:title', v.title), body};
+}
+// 화면에 보일 덩어리 [{id, title, body, done, more}]. 새 보고서는 서버가 쓴 덩어리, 옛 보고서(lead·weeks)는 여는 글과 주 이야기를 덩어리 하나씩으로 바꿔 보인다.
+// 고친 덩어리(t:<id>)가 그 위를 덮고 '마무리'가 된다. 사람이 더한 덩어리와, 다시 만들어 서버 초안에 없는 마무리 덩어리도 여기서 나온다. 차례·뺀 것은 t-order.
+function themesOf(report, edits, shown) {
+  const map = new Map();
+  if (report.themes) for (const th of report.themes) map.set(th.id, {...th, done:false, more:''});
+  else {
+    if (shown.lead) map.set('old-lead', {id:'old-lead', title:'', body:[{t:'text', text:shown.lead}], done:'lead' in edits, more:''});
+    for (const w of shown.weeks) {
+      const id = `w-${w.from}`, touched = Object.keys(edits).some(k => k.startsWith(`w:${w.from}:`) || k.startsWith(`p:w:${w.from}:`));
+      map.set(id, {id, title:w.title, body:[...w.photos.map(p => ({t:'photo', photo:{ref:p.ref, day:p.day, cap:p.cap}})), ...w.text.map(x => ({t:'text', text:x.t}))], done:touched, more:w.more});
+    }
+  }
+  for (const [k, v] of Object.entries(edits)) if (k.startsWith('t:')) map.set(k.slice(2), {...v, id:k.slice(2), done:true, more:''});
+  const order = edits['t-order']?.order || [], drop = new Set(edits['t-order']?.drop || []);
+  const at = id => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
+  return [...map.values()].filter(th => !drop.has(th.id)).sort((a, b) => at(a.id) - at(b.id)); // 차례에 없는 것은 원래 차례로 뒤에
 }
 export const weekSlots = period => (period.kind === 'month' ? period.weeks.map(w => ({from:w.from, to:w.to})) : [{from:period.from, to:period.to}]);
 // 만든 보고서 + 고친 곳 → 화면에 보일 보고서. 새로 만든 글에 그 주·그날이 빠져도 고친 글은 제자리에 남는다.
@@ -84,7 +119,7 @@ export function applyEdits(report, period) {
   }
   for (const d of Object.keys(days)) { days[d] = {...days[d], w:text(`d:${d}:w`, days[d].w), t:text(`d:${d}:t`, days[d].t)}; if (!days[d].w && !days[d].t && !days[d].c) delete days[d]; }
   const lanes = lanesWithout(report.lanes, e);
-  return {...report, title:text('title', report.title), lead:text('lead', report.lead), days, cover, hero:pic('p:hero', report.hero), lanes,
+  const out = {...report, title:text('title', report.title), lead:text('lead', report.lead), days, cover, hero:pic('p:hero', report.hero), lanes,
     weeks:[...weeks.values()].sort((a, b) => a.from.localeCompare(b.from)).map(w => {
       const title = text(`w:${w.from}:title`, w.title), shown = [0, 1].map(at => ({at, t:text(`w:${w.from}:${at}`, w.text[at] || '')})).filter(x => x.t);
       // 같은 때 그림 줄을 이야기가 빠뜨렸으면 규칙 문장 하나(이야기 글이 남은 주만. 고치는 글이 아니라 그림에서 나온 글 — 그림에서 빼면 같이 빠진다)
@@ -93,10 +128,13 @@ export function applyEdits(report, period) {
     }).filter(w => w.text.length || w.photos.length),
     foods:report.foods.map(f => { const x = pic(`p:f:${f.day}`, f); return x && {day:f.day, ref:x.ref, name:x.cap || (x.ref === f.ref ? f.name : '')}; }).filter(Boolean),
     asks:report.asks.map(a => ({...a, answer:e[`a:${a.title}`] || ''}))};
+  // 표지 제목은 사람이 짓는다(head). AI 제목은 후보(titles)일 뿐 — 옛 보고서의 AI 제목도 후보로.
+  return {...out, head:e.title || '', sub:e.sub || '', titles:report.themes ? report.titles : [report.title].filter(Boolean), themes:themesOf(report, e, out)};
 }
 // 만든 글(고치기 전).
 export function madeText(report, key) {
-  if (key === 'title' || key === 'lead') return report[key] || '';
+  if (key === 'title' || key === 'sub') return '';
+  if (key === 'lead') return report[key] || '';
   const [kind, at, part] = key.split(':');
   if (kind === 'd') return report.days[at]?.[part] || '';
   const w = report.weeks.find(x => x.from === at); return (part === 'title' ? w?.title : w?.text[Number(part)]) || '';
@@ -136,7 +174,10 @@ export function cleanReport(raw, period) {
   const weeks = arr(raw.weeks).filter(w => plain(w) && inside(w.from) && inside(w.to) && w.to >= w.from).slice(0, 6)
     .map(w => ({from:w.from, to:w.to, title:str(w.title, 60), text:arr(w.text).map(t => str(t, 1200)).filter(Boolean).slice(0, WEEK_PARAS), photos:arr(w.photos).map(shot).filter(Boolean).slice(0, WEEK_PHOTOS)}))
     .filter(w => w.text.length || w.photos.length);
+  const titles = [...new Set(arr(raw.titles).map(t => str(t, 40)).filter(Boolean))].slice(0, TITLES_MAX);
+  const themes = Array.isArray(raw.themes) ? raw.themes.filter(t => plain(t) && THEME_ID.test(t.id || '')).map(t => ({id:t.id, ...cleanTheme(t, period)})).filter(t => t.body.length).slice(0, THEMES_MAX) : null;
   return {
+    ...(themes ? {themes, titles} : {}),
     v:REPORT_V, made_at:typeof raw.made_at === 'string' && Number.isFinite(Date.parse(raw.made_at)) ? raw.made_at : '', today:inside(raw.today) ? raw.today : to,
     reason:str(raw.reason, 40), message:str(raw.message, 200), title:str(raw.title, 80), lead:str(raw.lead, 1200), weeks, days, cover, hero:shot(raw.hero),
     quotes:arr(raw.quotes).filter(q => plain(q) && inside(q.day) && str(q.text, 120)).slice(0, 6).map(q => ({day:q.day, text:str(q.text, 120), note:str(q.note, 40)})),
@@ -151,7 +192,7 @@ export function cleanReport(raw, period) {
 // ---- 사진 고르기 ----
 // items: [{day, ref, starred, cap(사진 설명), shot(화면 갈무리 이름), words(사진에서 읽은 글자 수), paper(그림을 보고 종이·갈무리 같음), unsure(아직 글자도 낱말도 읽지 않았거나 그림을 못 봄), meal(식사 사진), kind(review-photo-model.mjs subjectOf), food(음식 이름)}]
 // — 하루 기록 사진(글 안 사진 + 첨부)이 먼저, 그날 사진이 없을 때만 별표한 사진.
-// 큰 자리(맨 위·주별)에는 글자 사진·화면 갈무리·영수증·포스터처럼 보이는 것을 쓰지 않는다. 달력 칸도 그런 것만 있는 날은 사진 대신 짧은 말로 둔다.
+// 큰 자리(표지)에는 글자 사진·화면 갈무리·영수증·포스터처럼 보이는 것을 쓰지 않는다. 달력 칸도 그런 것만 있는 날은 사진 대신 짧은 말로 둔다.
 // 차례: 사람·반려동물·풍경 → 무엇인지 모르는 사진 → 음식. 음식은 다른 것이 없을 때만 큰 자리에 쓴다. 같은 종류에서는 아직 읽지 않은 사진(unsure)이 읽은 사진 뒤다 — 모자라면 쓴다.
 export const WORDS_MAX = 40;
 export const bigOk = p => !!p && !p.shot && !p.paper && p.kind !== 'paper' && !(Number(p.words) > WORDS_MAX);
@@ -200,26 +241,14 @@ export function lineStats(data, w, h) {
   return {base:base / n, calm:calm / n, ruled:count(rows, w) + count(cols, h)};
 }
 const score = (p, moods) => (p.starred ? 4 : 0) + (p.cap ? 2 : 0) + (moods[p.day] === 'good' ? 2 : 0);
-export function pickPhotos({items, weeks, moods = {}}) {
+export function pickPhotos({items, moods = {}}) {
   const by = new Map();
   for (const p of arr(items)) if (cleanRef(p?.ref)) { if (!by.has(p.day)) by.set(p.day, []); by.get(p.day).push(p); }
-  const best = (list, not = new Set()) => list.map((p, i) => ({p, i, s:score(p, moods)})).filter(x => bigOk(x.p) && !not.has(x.p.ref)).sort((a, b) => Number(!!a.p.extra) - Number(!!b.p.extra) || rank(a.p) - rank(b.p) || b.s - a.s || a.i - b.i)[0]?.p || null;
+  const best = list => list.map((p, i) => ({p, i, s:score(p, moods)})).filter(x => bigOk(x.p)).sort((a, b) => Number(!!a.p.extra) - Number(!!b.p.extra) || rank(a.p) - rank(b.p) || b.s - a.s || a.i - b.i)[0]?.p || null;
   const daily = [...by].map(([day, list]) => ({day, p:best(list)})).filter(x => x.p);
-  const out = p => ({day:p.day, ref:p.ref, cap:str(p.cap, 60)});
-  // 맨 위: 무엇을 찍었는지 → 별표·설명·좋은 날, 같으면 나중 날.
+  // 표지: 무엇을 찍었는지 → 별표·설명·좋은 날, 같으면 나중 날.
   const top = daily.slice().sort((a, b) => rank(a.p) - rank(b.p) || score(b.p, moods) - score(a.p, moods) || b.day.localeCompare(a.day))[0]?.p || null;
-  const used = new Set(top ? [top.ref] : []);
-  const weekPhotos = {};
-  for (const w of arr(weeks)) {
-    const own = [...by].filter(([d]) => d >= w.from && d <= w.to);
-    const all = own.flatMap(([, l]) => { const one = best(l, used), two = one && best(l, new Set([...used, one.ref])); return [one && {p:one, n:0}, two && !two.extra && {p:two, n:1}]; }).filter(Boolean);
-    const fresh = all.filter(x => !isFood(x.p)), from = fresh.length ? fresh : all.slice(0, 1); // 서로 다른 날 먼저, 그 주에 하루뿐이면 같은 날 둘째 장까지
-    const list = from.sort((a, b) => a.n - b.n || rank(a.p) - rank(b.p) || score(b.p, moods) - score(a.p, moods) || a.p.day.localeCompare(b.p.day)).slice(0, WEEK_PHOTOS).map(x => x.p);
-    if (!list.length && own.some(([, l]) => l.some(p => p.ref === top?.ref))) list.push(top); // 그 주에 그 사진 하나뿐이면 맨 위 사진을 다시 쓴다
-    for (const p of list) used.add(p.ref);
-    if (list.length) weekPhotos[w.from] = list.sort((a, b) => a.day.localeCompare(b.day)).map(out);
-  }
-  return {hero:top ? out(top) : null, weeks:weekPhotos, cover:Object.fromEntries(daily.map(({day, p}) => [day, p.ref]))};
+  return {hero:top ? {day:top.day, ref:top.ref, cap:str(top.cap, 60)} : null, cover:Object.fromEntries(daily.map(({day, p}) => [day, p.ref]))};
 }
 // 먹은 것: 식사 기록의 사진과 하루 기록의 음식 사진에서 서로 다른 날·서로 다른 음식으로 넷까지, 날짜 차례. 이름을 모르는 음식 사진은 날짜만.
 export function pickFoods(meals, {today, from, to, used = new Set()}) {
@@ -258,22 +287,70 @@ export function gamesTitle(games) {
   return `${US} ${[['win', '승'], ['draw', '무'], ['loss', '패']].map(([r, w]) => (n(r) ? `${n(r)}${w}` : '')).filter(Boolean).join(' ')}`;
 }
 
-// ---- 서버 답 + 사진 → 저장할 보고서 ----
+// ---- 서버 답(v:2) + 사진 → 저장할 보고서 ----
 export function buildReport({period, answer, photos = [], meals = [], matches = [], edits = {}, now = new Date()}) {
   const r = plain(answer?.report) ? answer.report : {}, today = answer?.today && answer.today < period.to ? answer.today : period.to;
-  const moods = Object.fromEntries(arr(r.days).filter(plain).map(d => [d.day, d.mood]));
-  const month = period.kind === 'month', weeksAll = weekSlots(period); // 먹은 것·경기는 달 보고서에만(주는 짧은 모양)
+  const moods = plain(r.moods) ? r.moods : {}, cont = new Set(arr(r.cont));
+  const month = period.kind === 'month'; // 먹은 것·경기는 달 보고서에만(주는 짧은 모양)
   const eaten = new Set(arr(meals).map(m => m.ref)), items = photos.map(p => ({...p, meal:p.meal || eaten.has(p.ref)}));
-  const pics = pickPhotos({items, weeks:weeksAll, moods}), big = new Set([pics.hero, ...Object.values(pics.weeks).flat()].filter(Boolean).map(p => p.ref));
+  const pics = pickPhotos({items, moods});
   const dishes = items.filter(p => p.kind === 'food' && bigOk(p) && !eaten.has(p.ref)).map(p => ({day:p.day, ref:p.ref, name:p.food || ''}));
+  const caps = new Map(items.map(p => [p.ref, p.cap || ''])); // 사진 설명은 그 사진에 붙은 말만 쓴다(AI가 짓지 않음)
+  const themes = arr(r.themes).map(th => ({...th, body:arr(th?.body).map(x => (x?.t === 'photo' && x.photo ? {t:'photo', photo:{...x.photo, cap:caps.get(x.photo.ref) || ''}} : x))}));
+  const big = new Set([pics.hero?.ref, ...themes.flatMap(t => t.body.map(x => x.photo?.ref))].filter(Boolean));
   const foods = month ? pickFoods([...arr(meals), ...dishes], {today, from:period.from, to:period.to, used:big}) : [];
-  // 글을 못 받아도 규칙으로 채운 달력 칸(fill)은 그대로 쓴다. 사진 설명은 그 사진에 붙은 말만 쓴다(그날의 짧은 말을 붙이지 않는다).
-  const words = Object.fromEntries([...arr(r.days), ...arr(answer?.fill)].filter(plain).map(d => [d.day, {w:d.word, t:d.text, m:d.mood, c:d.cont === true}]));
-  return cleanReport({v:REPORT_V, made_at:now.toISOString(), today, reason:answer?.reason || '', message:answer?.message || '', title:r.title, lead:r.lead,
-    weeks:weeksAll.filter(w => w.from <= today).map(w => { const own = arr(r.weeks).find(x => x?.from === w.from) || {}; return {...w, to:w.to < today ? w.to : today, title:own.title, text:own.text, photos:pics.weeks[w.from] || []}; })
-      .filter(w => arr(w.text).length || w.photos.length),
-    days:words, quotes:r.quotes, asks:answer?.asks, lanes:answer?.lanes, hero:pics.hero, cover:pics.cover, foods, low:items.filter(p => !bigOk(p)).map(p => p.ref),
+  // 글을 못 받아도 규칙으로 채운 달력 칸(fill)은 그대로 쓴다.
+  const days = Object.fromEntries(Object.entries(plain(r.days) ? r.days : {}).map(([d, w]) => [d, {w, m:moods[d]}]));
+  for (const d of cont) days[d] = {...days[d], c:true};
+  for (const d of Object.keys(moods)) days[d] = {...days[d], m:moods[d]};
+  for (const d of arr(answer?.fill).filter(plain)) days[d.day] = {w:d.word, t:d.text, m:d.mood, c:d.cont === true};
+  return cleanReport({v:REPORT_V, made_at:now.toISOString(), today, reason:answer?.reason || '', message:answer?.message || '', titles:r.titles, themes, weeks:[],
+    days, asks:answer?.asks, lanes:answer?.lanes, hero:pics.hero, cover:pics.cover, foods, low:items.filter(p => !bigOk(p)).map(p => p.ref),
     games:month ? pickGames(matches, {from:period.from, to:period.to, today}) : [], edits}, period);
+}
+
+// ---- 서버에 보낼 것과 받은 것 ----
+const KIND_ABOUT = {life:'사람·반려동물', view:'풍경', food:'음식'};
+const points = (v, max) => [...String(v || '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
+// AI가 덩어리에 넣을 사진 후보(하루 기록 첨부·원드라이브만, 영수증·갈무리 제외). 넘치면 날마다 돌아가며 고른다. first = 꼭 넣을 것(지금 덩어리의 사진), skip = 뺄 것.
+export function aiPhotos(photos, {skip = new Set(), first = []} = {}) {
+  const must = new Set(first), rows = arr(photos).filter(p => /^(att|od):/.test(p.ref) && !skip.has(p.ref) && (must.has(p.ref) || bigOk(p))), by = new Map(), out = [], seen = new Set();
+  const take = p => { if (p && !seen.has(p.ref) && out.length < AI_PHOTOS_MAX) { seen.add(p.ref); out.push({ref:p.ref, day:p.day, about:points(p.cap || p.food || KIND_ABOUT[p.kind] || '', ABOUT_MAX)}); } };
+  for (const ref of must) take(rows.find(p => p.ref === ref));
+  for (const p of rows) { if (!by.has(p.day)) by.set(p.day, []); by.get(p.day).push(p); }
+  for (let i = 0; out.length < AI_PHOTOS_MAX && [...by.values()].some(l => l.length > i); i++) for (const l of by.values()) take(l[i]);
+  return out;
+}
+// 다시 만들기: 마무리한 덩어리는 그대로 고친 곳에 담아 앞에 두고, 서버에는 keep으로 알려 다시 쓰지 않게 한다. 나머지 덩어리의 고친 곳·차례·뺀 것은 버린다.
+export function keepThemes(report, period) {
+  const edits = {...report?.edits};
+  if (!report) return {edits, keep:[], refs:new Set()};
+  const done = applyEdits(report, period).themes.filter(t => t.done);
+  for (const k of Object.keys(edits)) if (k.startsWith('t:') || k === 't-order') delete edits[k];
+  for (const t of done) edits[themeKey(t.id)] = {title:t.title, body:t.body};
+  if (done.length) edits['t-order'] = {order:done.map(t => t.id), drop:[]};
+  return {edits, keep:done.slice(0, KEEP_MAX).map(t => ({id:t.id, title:points(t.title, 60)})), refs:new Set(done.flatMap(t => t.body.map(x => x.photo?.ref).filter(Boolean)))};
+}
+// 덩어리 하나 다시 쓰기 요청의 rewrite 칸. part = 문단 차례(문단만 센다).
+export function rewriteAsk(theme, {ask, part = null}, photos) {
+  const sent = new Set(photos.map(p => p.ref));
+  return {id:theme.id, ask:points(ask, ASK_MAX), title:points(theme.title, 60), text:theme.body.filter(x => x.t === 'text').map(x => x.text).slice(0, PARAS_MAX),
+    refs:theme.body.filter(x => x.t === 'photo' && sent.has(x.photo.ref)).map(x => x.photo.ref).slice(0, THEME_PHOTOS_MAX), ...(part === null ? {} : {part})};
+}
+// 받은 답 → 새 덩어리. 서버에 보내지 않은 사진(폰 사진첩 등)은 AI 답에 없으니 뒤에 그대로 둔다.
+export function applyRewrite(theme, got, asked) {
+  if (got.part !== undefined) {
+    // 문단 하나만: 그 문단만 바꾼다. 그사이 자리가 밀렸으면 보낸 글로 찾고, 그 글이 없어졌으면(고쳤거나 뺌) 덮지 않는다.
+    const texts = theme.body.filter(x => x.t === 'text').map(x => x.text), was = asked.text?.[got.part];
+    const at = was === undefined || texts[got.part] === was ? got.part : texts.indexOf(was);
+    if (at < 0) throw new Error('그 문단이 그사이 바뀌어 다시 쓴 글을 넣지 않았어요.');
+    let n = -1;
+    return {title:theme.title, body:theme.body.map(x => (x.t === 'text' && ++n === at ? {t:'text', text:got.text} : x))};
+  }
+  const caps = new Map(theme.body.filter(x => x.t === 'photo').map(x => [x.photo.ref, x.photo.cap])), sent = new Set(asked.refs);
+  const body = arr(got.body).map(x => (x?.t === 'photo' && x.photo ? {t:'photo', photo:{...x.photo, cap:caps.get(x.photo.ref) || ''}} : x));
+  const used = new Set(body.map(x => x.photo?.ref));
+  return {title:got.title, body:[...body, ...theme.body.filter(x => x.t === 'photo' && !sent.has(x.photo.ref) && !used.has(x.photo.ref))]};
 }
 // [다른 사진] 목록: 영수증·화면 갈무리·글자 사진은 뒤로. 차례는 그대로.
 export const sortPick = (items, low = []) => { const back = new Set(low), bad = p => back.has(p.ref) || !bigOk(p); return [...items.filter(p => !bad(p)), ...items.filter(bad)]; };
@@ -321,18 +398,11 @@ export function calendarCells(period, report, today) {
   return {lead:seoulParts(period.from).weekday, days:Array.from({length:count}, (_, i) => new Date(ms(period.from) + i * DAY_MS).toISOString().slice(0, 10))
     .map(day => ({day, n:dayNo(day), word:report?.days[day]?.w || '', ref:day <= today ? report?.cover[day] || '' : '', mood:day <= today ? report?.days[day]?.m || '' : '', future:day > today, cont:!!report?.days[day]?.c}))};
 }
-// 처음 보일 날: 여러 곳이 함께 합의한 날 → 마지막으로 이야기가 있는 지난 날 → 이야기가 있는 첫날.
-export function firstPick(report) {
-  const told = Object.keys(report?.days || {}).filter(d => report.days[d].t).sort();
-  if (report?.lanes?.together && report.days[report.lanes.together.day]?.t) return report.lanes.together.day;
-  return told.filter(d => d <= report.today).at(-1) || told[0] || '';
-}
 export function heroLabel(period, today) {
   const p = seoulParts(period.from), name = period.kind === 'month' ? `${p.year}년 ${p.month + 1}월` : `${period.name} · ${period.range}`;
   if (period.kind === 'week') return name;
   return today >= period.from && today < period.to ? `${name} · ${dayNo(today)}일까지` : name;
 }
-export const weekRange = w => (w.from === w.to ? `${dayNo(w.from)}일` : monthNo(w.from) === monthNo(w.to) ? `${dayNo(w.from)}–${dayNo(w.to)}일` : `${monthNo(w.from)}/${dayNo(w.from)}–${monthNo(w.to)}/${dayNo(w.to)}`);
 export const dayName = dayLabel;
 
 // ---- 노트 본문(찾기·내보내기에 쓰이는 같은 글) + 사람이 덧붙인 글 지키기 ----
@@ -343,10 +413,10 @@ export function reportNodes(made, period) {
   if (!made) return [];
   const report = applyEdits(made, period);
   const out = [];
-  if (report.title) out.push(para(report.title, true));
-  if (report.lead) out.push(para(report.lead));
+  if (report.head) out.push(para(report.head, true));
+  if (report.sub) out.push(para(report.sub));
   for (const l of report.lanes?.lanes || []) out.push(para(`${l.name}: ${l.status}`));
-  for (const w of report.weeks) { if (!w.text.length) continue; out.push(para(`${weekRange(w)}${w.title ? ' ' + w.title : ''}`, true), ...w.text.map(x => para(x.t))); }
+  for (const th of report.themes) { if (th.title) out.push(para(th.title, true)); for (const x of th.body) if (x.t === 'text') out.push(para(x.text)); if (th.more) out.push(para(th.more)); }
   for (const [d, v] of Object.entries(report.days).sort(([a], [b]) => a.localeCompare(b))) if (v.t) out.push(para(`${dayLabel(d)} ${v.t}`));
   for (const a of report.asks) if (a.answer) out.push(para(`${a.title} ${a.answer}`));
   for (const q of report.quotes) out.push(para(`${dayLabel(q.day)} “${q.text}”`));

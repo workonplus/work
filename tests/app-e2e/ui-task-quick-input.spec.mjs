@@ -31,8 +31,8 @@ for(const width of [390,1280]){
  test(`입력 → [추가] → 오늘 날짜로 [오늘]에 보임, 빈 글 무시, [할 일]엔 [+] 없음 ${width}`,async({page})=>{
   const f=await fixture(page,{width});
   await go(page,'tasks');
-  const q=quick(page),input=q.locator('[data-quick-input]'),add=q.locator('[data-quick-save]');
-  await expect(input).toBeVisible();await expect(add).toHaveText('추가');
+  const q=quick(page),input=q.locator('[data-quick-input]');
+  await expect(input).toBeVisible();await expect(q.locator('[data-quick-save]')).toHaveCount(0);
   await expect(input).toHaveAttribute('placeholder','할 일을 입력하세요');await expect(input).toHaveAttribute('aria-label','오늘 할 일 입력');
   // The same shared box as the basket memo input, without the mode buttons, project·date row or basket link.
   // TASK-추가창파일(2026-10-22): the clip shows too once the task-file table answers (this fixture answers [] for it).
@@ -42,13 +42,13 @@ for(const width of [390,1280]){
   // No [+] on [할 일].
   await expect(page.locator('#newTaskBtn')).toHaveCount(0);
   // UI-PC버튼36: PC(≥1024) input and [추가] are the input height 36px (touch area 44px), phone keeps 46px.
-  const h=40;expect((await input.boundingBox()).height).toBe(h);expect((await add.boundingBox()).height).toBe(32);/* CAMPOS(요청 4407): 입력칸 40px, [추가]는 칸 아래 글자 단추 32px */
+  const h=40;expect((await input.boundingBox()).height).toBe(h);/* QUICK-한줄: 입력칸 40px, [추가] 단추 없음 */
   // Empty or blank text sends nothing.
-  await add.click();await input.fill('   ');await add.click();await input.press('Enter');
+  await input.press('Enter');await input.fill('   ');await input.press('Enter');
   await expect(todayGroup(page)).toContainText('오늘 항목');
   expect(f.creates).toEqual([]);
   // Add → one create due today (KST), then it shows under [오늘].
-  await input.fill('보도자료 초안 보내기');await add.click();
+  await input.fill('보도자료 초안 보내기');await input.press('Enter');
   await expect.poll(()=>f.creates.length).toBe(1);
   expect(f.creates[0]).toMatchObject({action:'create',title:'보도자료 초안 보내기',due:'2026-10-06',links:[]});
   await expect(input).toHaveValue('');
@@ -66,12 +66,12 @@ for(const width of [390,1280]){
   await page.route(SB+'/functions/v1/google-tasks?action=create',r=>{f.creates.push(r.request().postDataJSON());return r.fulfill({status:500,json:{message:'QA error'}});});
   await go(page,'tasks');
   const q=quick(page),input=q.locator('[data-quick-input]');
-  await input.fill('실패하는 할 일');await q.locator('[data-quick-save]').click();
+  await input.fill('실패하는 할 일');await q.locator('[data-quick-input]').press('Enter');
   await expect(q.locator('[data-quick-status]')).toContainText('QA error');
   await expect(input).toHaveValue('실패하는 할 일');await expect(input).toBeEnabled();
   await expect(q.getByRole('button',{name:'할 일 목록에서 확인',exact:true})).toBeVisible();
   // A second [추가] does not create a duplicate before the earlier result is checked.
-  const sent=f.creates.length;await q.locator('[data-quick-save]').click();
+  const sent=f.creates.length;await q.locator('[data-quick-input]').press('Enter');
   await expect(q.locator('[data-quick-status]')).toContainText('앞선 저장 결과를 먼저 확인해 주세요');
   expect(f.creates.length).toBe(sent);
   await expect(todayGroup(page)).not.toContainText('실패하는 할 일');
@@ -132,7 +132,7 @@ if(REVIEW){
    await fixture(page,{width,scheme});
    await go(page,'tasks');await expect(todayGroup(page)).toBeVisible();
    await page.screenshot({path:`${REVIEW}/tasks-${width}-${scheme}.png`});
-   const input=quick(page).locator('[data-quick-input]');await input.fill('보도자료 초안 보내기');await quick(page).locator('[data-quick-save]').click();
+   const input=quick(page).locator('[data-quick-input]');await input.fill('보도자료 초안 보내기');await quick(page).locator('[data-quick-input]').press('Enter');
    await expect(todayGroup(page).locator('.gt-row',{hasText:'보도자료 초안 보내기'})).toBeVisible();
    await page.screenshot({path:`${REVIEW}/tasks-added-${width}-${scheme}.png`});
    if(width<761){await input.focus();await keyboard(page,true);await expect(page.locator('#appView > .mobile-tabs')).toBeHidden();await page.screenshot({path:`${REVIEW}/tasks-keyboard-${width}-${scheme}.png`});}

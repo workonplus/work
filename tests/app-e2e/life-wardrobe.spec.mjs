@@ -196,13 +196,13 @@ test('다른 기기가 그사이 고친 옷: 내 칸만 얹고 그쪽 칸은 남
   await expect.poll(() => row(U(101)).props).toMatchObject({ [P.size.id]: '95', [P.brand.id]: '가상상회', [P.price.id]: 39000 });
 });
 
-test('예전에 노트에서 켠 옷장 폴더는 열 때 저절로 생활 것이 되고, [노트 폴더로 되돌리기]로 표시만 뗌', async ({ page }) => {
+test('예전에 노트에서 켠 옷장 폴더는 열 때 저절로 생활 것이 되고, 옷장 ⋯ 메뉴에 [노트 폴더로 되돌리기]는 없음', async ({ page }) => {
   const { s } = await open(page, 1280, 900, { folders: closet({ wardrobe: { on: true }, cols: ['x'] }) });
   await expect(cards(page)).toHaveCount(3);
   expect(s.views).toEqual([{ p_id: U(1), p_view: { cols: ['x'], wardrobe: { on: true }, life: 'wardrobe' } }]);
-  await view(page).locator('[data-lw-screen]').click(); await page.getByText('노트 폴더로 되돌리기', { exact: true }).click();
-  await expect(view(page)).toContainText('아직 옷이 없어요');
-  expect(s.folders.find(f => f.id === U(1)).table_view).toEqual({ cols: ['x'] }); expect(s.notes.length).toBe(5);
+  await view(page).locator('[data-lw-screen]').click(); await expect(page.getByText('시트 연결', { exact: true })).toBeVisible();
+  await expect(page.getByText('노트 폴더로 되돌리기')).toHaveCount(0);
+  expect(s.folders.find(f => f.id === U(1)).table_view).toEqual({ cols: ['x'], wardrobe: { on: true }, life: 'wardrobe' });
 });
 
 test('두 기기가 같이 처음 저장: 서버가 이미 옷장이 있다고 하면 그 옷장에 넣고 빈 폴더를 남기지 않음', async ({ page }) => {

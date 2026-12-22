@@ -59,7 +59,7 @@ test('over the limit, only record-type keys shrink, oldest first; settings never
 test('the whole limit fits every key filled to its own cap with realistic lengths (why 16000)',()=>{
   const uuid=i=>`0a1b2c3d-4e5f-4a6b-8c7d-${String(i).padStart(12,'0')}`;
   const v={theme:'mocha',nav_collapsed:true,calendar_view:'week',home_quick_mode:'task',note_folder:'f:'+'가'.repeat(20),
-    split_ratio:Object.fromEntries(['tasks','projects','team','reports','telegram','calls','refs','reports3','photos','arsenal','notes','noteboard','now','files','library','reading','brief'].map(k=>[k,0.3333])),
+    split_ratio:Object.fromEntries(['tasks','projects','team','reports','telegram','calls','refs','reports3','photos','arsenal','notes','noteboard','now','files','library','reading','brief','plants','wardrobe'].map(k=>[k,0.3333])),
     menu_layout:{bar:Array.from({length:6},(_,i)=>'menu'+i),rest:Array.from({length:24},(_,i)=>'menu-item-'+i)},home_cards:Array.from({length:24},(_,i)=>'card-name-'+i),home_off:Array.from({length:12},(_,i)=>'card-off-'+i),
     note_boards:Array.from({length:12},(_,i)=>({id:'b'+String(i).padStart(8,'0'),name:'가'.repeat(20)})),note_board_bg:Object.fromEntries(Array.from({length:12},(_,i)=>['b'+String(i).padStart(8,'0'),'sand'])),
     phone_folders_off:Array.from({length:80},(_,i)=>`DCIM/가상 폴더 이름 ${String(i).padStart(2,'0')}/`),phone_folders_known:Array.from({length:120},(_,i)=>(0x10000000+i).toString(16)),
@@ -67,6 +67,7 @@ test('the whole limit fits every key filled to its own cap with realistic length
     col_widths:Object.fromEntries(Array.from({length:12},(_,i)=>['screen_'+i,{name:240,day:90,size:80,kind:70,where:120}])),
     resurface:{seen:Object.fromEntries(Array.from({length:14},(_,i)=>[day(-i),Array.from({length:5},(_,j)=>key(i*10+j))])),skip:Array.from({length:30},(_,i)=>key(500+i))},
     upcoming_done:Array.from({length:20},(_,i)=>doneKey('o','e'+i,TODAY)),
+    forget_seen:{at:'2026-12-21T01:02:03.456Z',keys:Array.from({length:20},(_,i)=>`ab12cd${String(i).padStart(2,'0')}:${TODAY}`)},
     files_pins:Array.from({length:12},(_,i)=>'gd:1FakeDriveFolderId_'+String(i).padStart(10,'0')),
     files_dest_recent:Array.from({length:3},(_,i)=>({source:'gd',id:'1FakeDriveFolderId_'+i,name:'가'.repeat(20)})),
     org_order:{groups:Array.from({length:12},(_,i)=>({name:'가상 묶음 '+i,orgs:Array.from({length:4},(_,j)=>'가상 조직 '+i+'-'+j)})),hidden:Array.from({length:40},(_,i)=>'가상 숨긴 조직 '+i)},

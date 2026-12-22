@@ -49,10 +49,10 @@ export function readUpcomingMaterial(rt = window.KPTURuntime, {fresh = false, no
   return promise;
 }
 export const dropUpcomingMaterial = () => { shared = null; };
-// 홈 숫자용: 지금 보이는 '다가오는 것' 줄 수(재료를 못 읽으면 0).
-export async function readUpcomingCount(rt = window.KPTURuntime, now = () => new Date(), read = null) {
+// 홈 숫자용: 지금 보이는 '다가오는 것' 줄(재료를 못 읽으면 빈 목록). 숫자는 이 줄 가운데 안 본 것만 센다(forget-seen-model.mjs).
+export async function readUpcomingItems(rt = window.KPTURuntime, now = () => new Date(), read = null) {
   const {events, tasks} = await readUpcomingMaterial(rt, {now, tasks: read});
-  return upcomingItems({events, tasks, now: now(), calName: reportCalendarName(), marks: marksOf(now())}).length;
+  return upcomingItems({events, tasks, now: now(), calName: reportCalendarName(), marks: marksOf(now())});
 }
 
 async function readEvents(rt, now, fresh = false) {

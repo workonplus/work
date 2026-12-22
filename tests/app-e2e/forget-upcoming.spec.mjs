@@ -44,7 +44,8 @@ for(const width of [412,1280])test(`${width}px: 업무 달력의 내일 일정 +
   await expect(rows(page).nth(1)).toContainText('내일 10:00 가상 회의 ev1');
   await expect(rows(page).nth(1).locator('[data-nbx-act]')).toHaveText(['준비됨','알림 끄기']);
   await expect(rows(page).nth(0).locator('[data-nbx-act]')).toHaveText(['했음','기한 바꾸기']);
-  await expect(page.locator('#appView')).toHaveAttribute('data-home-asks','2'); // 홈 숫자와 같은 수
+  // 잊지 말기 숫자 '새 것만'(사용자 결정 2026-12-21): 목록을 열어 본 줄은 홈 숫자에서 빠진다(줄은 그대로).
+  await expect(page.locator('#appView')).not.toHaveAttribute('data-home-asks');
 });
 test('일정 준비 줄은 하루 전 아침 6시 전에는 아직 없다(할 일 줄만)',async({page})=>{
   await open(page,{width:1280,now:'2026-12-13T20:59:00Z'}); // 한국 12/14 05:59 — 내일(12/15) 일정이지만 아직 아침 전
@@ -58,7 +59,7 @@ test('일정 준비 줄은 하루 전 아침 6시 정각부터 보인다',async(
   await expect(group(page).locator('> details > summary')).toHaveText('다가오는 것 2');await expect(group(page)).toContainText('가상 회의 ev1');
 });
 const DONE_RE=/^d:[0-9a-z]{8}:2026-12-15$/;
-for(const width of [412,1280])test(`${width}px: [준비됨]을 누르면 줄이 사라지고, 다른 화면에 갔다 와도·새로 고쳐도 그대로·홈 숫자도 줄어든다(서버 저장, 기기 저장 없음)`,async({page})=>{
+for(const width of [412,1280])test(`${width}px: [준비됨]을 누르면 줄이 사라지고, 다른 화면에 갔다 와도·새로 고쳐도 그대로·본 줄은 홈 숫자에 세지 않는다(서버 저장, 기기 저장 없음)`,async({page})=>{
   const h=await open(page,{width});await goBasket(page);
   await rows(page).nth(1).getByRole('button',{name:'준비됨'}).click();
   await expect(rows(page)).toHaveCount(1);
@@ -67,11 +68,12 @@ for(const width of [412,1280])test(`${width}px: [준비됨]을 누르면 줄이 
   await expect.poll(()=>h.prefs.value?.upcoming_done).toEqual([expect.stringMatching(DONE_RE)]);
   expect(JSON.stringify(h.prefs.value)).not.toMatch(/가상|ev1/);
   await page.evaluate(()=>window.KPTURouter.go('home'));
-  await expect(page.locator('#appView')).toHaveAttribute('data-home-asks','1');
+  // 잊지 말기 숫자 '새 것만'(사용자 결정 2026-12-21): 목록에서 이미 본 줄은 세지 않는다 — 남은 줄 1도 본 줄이라 숫자 없음.
+  await expect(page.locator('#appView')).not.toHaveAttribute('data-home-asks');
   await goBasket(page);
   await expect(rows(page)).toHaveCount(1);await expect(group(page)).not.toContainText('가상 회의 ev1');
   await page.reload();await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/);
-  await expect(page.locator('#appView')).toHaveAttribute('data-home-asks','1');
+  await expect(page.locator('#appView')).not.toHaveAttribute('data-home-asks'); // 본 기록도 서버에 남아 새로 고쳐도 그대로
   await goBasket(page);
   await expect(group(page).locator('> details > summary')).toHaveText('다가오는 것 1');
   await expect(group(page)).not.toContainText('가상 회의 ev1');
@@ -87,7 +89,7 @@ test('다른 기기(같은 서버 값)에서도 준비됨 일정은 없다, 지�
   await goBasket(other);
   await expect(group(other).locator('> details > summary')).toHaveText('다가오는 것 2'); // 할 일 + 14시 일정, 준비됨 ev1은 없다
   await expect(group(other)).not.toContainText('가상 회의 ev1');
-  await expect(other.locator('#appView')).toHaveAttribute('data-home-asks','2');
+  await expect(other.locator('#appView')).not.toHaveAttribute('data-home-asks'); // 목록을 열어 본 줄은 세지 않는다(잊지 말기 숫자 '새 것만')
   await rows(other).nth(1).getByRole('button',{name:'알림 끄기'}).click();
   await expect(rows(other)).toHaveCount(1);
   await expect.poll(()=>h.prefs.value?.upcoming_done).toEqual([mark,expect.stringMatching(/^o:[0-9a-z]{8}:2026-12-15$/)]); // 12/01 열쇠는 빠짐
@@ -132,12 +134,12 @@ test('[알림 끄기]도 그 일정 줄을 뺀다',async({page})=>{
   await rows(page).nth(1).getByRole('button',{name:'알림 끄기'}).click();
   await expect(rows(page)).toHaveCount(1);
 });
-for(const width of [412,1280])test(`${width}px: 할 일 줄 [했음]을 누르면 그 줄이 빠지고 홈 숫자도 준다`,async({page})=>{
+for(const width of [412,1280])test(`${width}px: 할 일 줄 [했음]을 누르면 그 줄이 빠지고 홈 숫자도 없다(본 줄)`,async({page})=>{
   await open(page,{width});await goBasket(page);
   await rows(page).nth(0).getByRole('button',{name:'했음'}).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(group(page)).not.toContainText('가상 비교표 정리');
-  await expect(page.locator('#appView')).toHaveAttribute('data-home-asks','1');
+  await expect(page.locator('#appView')).not.toHaveAttribute('data-home-asks'); // 남은 줄은 이미 본 줄(잊지 말기 숫자 '새 것만')
 });
 // FGUPC 같은 종류: [기한 바꾸기]로 기한을 옮기면(할 일 창 저장) 화면을 다시 열지 않아도 그 줄이 빠진다(전에는 다시 들어올 때까지 남았다).
 for(const width of [412,1280])test(`${width}px: 할 일 줄 [기한 바꾸기]로 기한을 옮기면 그 줄이 바로 빠진다`,async({page})=>{

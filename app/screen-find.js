@@ -93,7 +93,7 @@ export function pageViewName(view) {
 }
 // 자기 걸러 내기(registerScreenFind)를 가진 화면. 그 화면 모듈이 늦게 등록해도 처음 그림부터 글자 찾기 칸을 먼저 그렸다 바꾸지 않게 이름으로 둔다
 // (목록이 가려진 상세 상태 등 자기 찾기가 꺼진 동안은 지금처럼 칸이 없다). tests/screen-page-find.test.mjs가 등록한 화면이 모두 여기 있는지 본다.
-export const OWN_FIND_VIEWS = Object.freeze(['basket', 'calendar', 'tasks', 'diary', 'files', 'library', 'photos', 'outside', 'reading', 'arsenal', 'team', 'meetings', 'telegram', 'calls', 'updates']);
+export const OWN_FIND_VIEWS = Object.freeze(['basket', 'calendar', 'tasks', 'diary', 'files', 'library', 'photos', 'outside', 'reading', 'arsenal', 'plants', 'team', 'meetings', 'telegram', 'calls', 'updates']);
 function pageScope() {
   const view = window.KPTURouter?.current;
   if (OWN_FIND_VIEWS.includes(view)) return null;

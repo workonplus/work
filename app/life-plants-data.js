@@ -48,7 +48,7 @@ export async function adoptFolder(id, folders, rt = window.KPTURuntime) {
   if (!effectiveProps(id, next).length) next = replace(next, id, {props_def: await setNoteFolderProps(id, templateDef(next.find(f => f.id === id)?.props_def, 'plant'), rt)});
   return next;
 }
-// 식물은 '노트 폴더로 되돌리기'가 없다: 식물 틀 칸이 깔린 옛 폴더는 life 표시가 없어도 열 때 다시 붙는 길(readPlants)이라, 표시만 떼어서는 되돌려지지 않는다(옷장과 달리 되돌림을 남길 DB 칸이 없음 — PR 본문 '남은 위험').
+// 식물에는 '노트 폴더로 되돌리기'가 없다(옷장에서도 개발 흔적이라 뺐다): 식물 틀 칸이 깔린 옛 폴더는 life 표시가 없어도 열 때 다시 붙는 길(readPlants)이다.
 
 // 식물 폴더가 없으면 만든다. 표시를 못 붙이면(다른 기기가 먼저 만들었거나 저장 실패) 방금 만든 빈 폴더는 지우고, 서버에 식물 폴더가 있으면 그것을 쓴다.
 async function ensureRoot(folders, rt) {

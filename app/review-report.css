@@ -2,7 +2,7 @@
    글자 크기는 theme-tokens.css --ds-report-*, 색은 화면 색(테마) 값만 써서 어두운 화면에서도 그대로 읽힌다. 폭 기준은 화면이 아니라 이 칸(PC 왼쪽 메뉴를 뺀 폭). */
 #appView #reviewView.view-panel{ padding-bottom:calc(var(--kptu-switch-dock,0px) + 16px + env(safe-area-inset-bottom))!important; }
 #reviewView .rr{ --rr-go:var(--ds-kind-journal-ink);--rr-go-soft:var(--ds-kind-journal-soft);--rr-no:var(--kptu-danger);--rr-no-soft:var(--kptu-danger-soft);--rr-vote:var(--ds-kind-basket-ink);--rr-shade:var(--kptu-primary-soft);
-  container-type:inline-size; max-width:1040px; margin:0 auto; color:var(--kptu-ink); font-size:var(--ds-report-body); line-height:1.65; word-break:keep-all; overflow-wrap:anywhere; }
+  container-type:inline-size; max-width:1040px; margin:0 auto; color:var(--kptu-ink); font-size:var(--ds-report-body); line-height:1.65; word-break:keep-all; overflow-wrap:anywhere; overflow-anchor:none; } /* 그날 펼침 자리는 holdRow가 지킨다 */
 #reviewView .rr :is(h1,h2,h3,p,figure,ul){ margin:0; padding:0; }
 #reviewView .rr ul{ list-style:none; }
 #reviewView .rr :is(h1,h2,h3){ line-height:1.25; font-weight:800; letter-spacing:-.02em; text-wrap:balance; color:inherit; }
@@ -24,8 +24,6 @@
 #reviewView .rr-hero.is-wait{ height:min(112cqw,600px); background:var(--rr-shade); color:var(--kptu-ink); }
 #reviewView .rr-hero.is-wait .rr-hero-text{ background:none; }
 #reviewView .rr-body{ padding:0 2px; }
-#reviewView .rr .rr-lead{ max-width:40em; padding:22px 0 0; font-size:var(--ds-report-lead); line-height:1.7; }
-#reviewView .rr .rr-lead.is-why{ font-size:var(--ds-report-body); color:var(--kptu-muted); }
 #reviewView .rr-body > section{ padding:40px 0 0; }
 #reviewView .rr .rr-why{ max-width:42em; margin-top:6px; color:var(--kptu-muted); }
 #reviewView .rr-bone{ display:block; height:1em; margin:.35em 0; border-radius:4px; background:var(--rr-shade); }
@@ -74,20 +72,7 @@
 #reviewView .rr .rr-day.is-next{ border:1px dashed var(--kptu-border-strong); background:transparent; color:var(--kptu-muted); }
 /* 여러 날 일정: 첫날은 이름, 다음 날부터는 칸 가운데를 잇는 띠 */
 #reviewView .rr .rr-day.is-cont::after{ content:""; position:absolute; inset:36% 0 auto; width:auto; height:3px; min-width:0; min-height:0; margin:0; transform:none; border-radius:0; background:var(--kptu-border-strong); }
-#reviewView .rr .rr-day[aria-pressed="true"],#reviewView .rr button.rr-day:focus-visible{ outline:3px solid var(--rr-no); outline-offset:-1px; }
-#reviewView .rr-say{ min-height:calc(3 * 1.65em + 24px); margin-top:8px; padding:12px 14px; border-radius:8px; background:var(--kptu-surface); }
-#reviewView .rr-say b{ margin-right:8px; }
-/* 주별 이야기 */
-#reviewView .rr-week{ display:grid; gap:14px; margin-top:40px; }
-#reviewView .rr-pics{ display:grid; gap:6px; align-items:start; }
-#reviewView .rr-pics.is-two{ grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); }
-#reviewView .rr-pics .rr-ph{ aspect-ratio:1.15; }
-#reviewView .rr-pics.is-two figure:first-child .rr-ph{ aspect-ratio:.72; }
-#reviewView .rr-pics.is-two figure:last-child .rr-ph{ aspect-ratio:.576; }
-#reviewView .rr figcaption{ padding-top:4px; font-size:var(--ds-report-small); color:var(--kptu-muted); }
-#reviewView .rr-week small{ font-size:var(--ds-report-note); font-weight:700; color:var(--rr-no); }
-#reviewView .rr-week h3{ font-size:var(--ds-report-h3); }
-#reviewView .rr .rr-week p{ max-width:40em; margin-top:8px; }
+#reviewView .rr .rr-day[aria-expanded="true"],#reviewView .rr button.rr-day:focus-visible{ outline:3px solid var(--rr-no); outline-offset:-1px; }
 /* 마디·먹은 것·경기·빠진 것 */
 #reviewView .rr .rr-quotes{ margin-top:18px; border-top:1px solid var(--kptu-border); }
 #reviewView .rr-quotes li{ display:grid; grid-template-columns:48px minmax(0,1fr); gap:10px; padding:12px 0; border-bottom:1px solid var(--kptu-border); }
@@ -111,11 +96,7 @@
 #reviewView .rr-status{ flex:1 1 auto; text-align:right; }
 @container (min-width:640px){
   #reviewView .rr .rr-hero-ph,#reviewView .rr-hero.is-wait{ height:560px; }
-  #reviewView .rr-week:not(.no-ph){ grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:28px; align-items:center; }
-  #reviewView .rr-week:not(.no-ph):nth-child(odd) .rr-pics{ order:2; }
-  #reviewView .rr .rr-pics .rr-ph{ max-height:460px; }
   #reviewView .rr-cal{ gap:6px; }
-  #reviewView .rr-say{ min-height:78px; }
   #reviewView .rr .rr-day{ aspect-ratio:1.12; padding:8px 10px; }
   #reviewView .rr-day b{ font-size:var(--ds-text-head); }
   #reviewView .rr-foods{ grid-template-columns:repeat(4,minmax(0,1fr)); }
@@ -124,16 +105,12 @@
 }
 /* 고치기: 글을 누르면 그 자리가 입력 칸. 글자 크기·줄 높이는 그 글 그대로. */
 #reviewView .rr-seg{ margin-left:auto; }
-#reviewView .rr-hero-text > [data-rr-edit],#reviewView .rr-hero-text .rr-put{ pointer-events:auto; }
 #reviewView .rr [data-rr-edit]{ border-radius:4px; cursor:text; white-space:pre-line; } /* 사람이 넣은 줄바꿈을 그대로 보인다 */
 #reviewView .rr [data-rr-edit]:focus-visible{ outline:2px solid currentColor; outline-offset:3px; }
 @media (hover:hover){ #reviewView .rr [data-rr-edit]:hover{ box-shadow:0 0 0 4px color-mix(in srgb,currentColor 9%,transparent); } }
-#reviewView .rr-say .is-empty{ color:var(--kptu-muted); }
-#reviewView .rr-say .row-act{ margin-left:8px; }
 #reviewView .rr .rr-input{ display:block; box-sizing:border-box; width:100%; min-height:calc(1lh + 6px); margin:0; padding:2px 4px; resize:none; border:1px solid currentColor; border-radius:4px; background:transparent; color:inherit; font:inherit; letter-spacing:inherit; box-shadow:none; }
 /* 그 자리 입력 칸: 테두리와 여백만큼 밖으로 내어, 글자의 폭·줄·높이가 다 고친 모양과 같다(누르거나 끝낼 때 아래가 움직이지 않게). */
 #reviewView .rr [data-rr-edit] > .rr-input{ width:calc(100% + 10px); min-height:calc(1lh + 6px); margin:-3px -5px; text-wrap:inherit; }
-#reviewView .rr .rr-say > [data-rr-edit] > .rr-input{ margin-top:calc(-1lh - 3px); text-indent:var(--rr-after-day,0px); } /* 하루 글은 날짜 바로 뒤에서 시작한다 */
 #reviewView .rr-answer-form{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:8px; }
 #reviewView .rr-answer-form span{ flex:1 1 auto; }
 #reviewView .rr .rr-answer{ margin-top:4px; }
@@ -145,3 +122,61 @@
 /* 주: 이레 사진 줄은 세로로 길게 */
 #reviewView .rr .rr-cal.is-week .rr-day{ aspect-ratio:.6; }
 @container (min-width:640px){ #reviewView .rr .rr-cal.is-week .rr-day{ aspect-ratio:.78; } }
+/* 표지: 사람이 짓는 제목·부제와 AI 제목 후보 */
+#reviewView .rr-hero-text > *{ pointer-events:auto; }
+#reviewView .rr-hero-text > [data-rr-sub]{ margin-top:6px; font-size:var(--ds-report-lead); line-height:1.5; }
+#reviewView .rr-hero-text .is-empty{ opacity:.7; }
+#reviewView .rr-chips{ display:flex; flex-wrap:wrap; gap:var(--ds-chip-row-gap); margin-top:10px; }
+#reviewView .rr .rr-chip{ max-width:100%; height:auto; white-space:normal; text-align:left; border:1px solid color-mix(in srgb,currentColor 45%,transparent); background:color-mix(in srgb,var(--ds-photo-stage) 35%,transparent); color:inherit; }
+#reviewView .rr-hero.is-plain .rr-chip{ background:var(--kptu-surface); }
+#reviewView .rr-chip small{ margin-right:4px; font-weight:700; opacity:.75; }
+/* ⋯: 글 옆은 연한 글자, 사진 위는 어두운 동그라미 */
+#reviewView .rr .rr-menu{ flex:none; width:var(--ds-compact-height); min-width:0; height:var(--ds-compact-height); min-height:0; margin:0; padding:0; border:0; background:none; box-shadow:none; color:var(--kptu-muted); }
+#reviewView .rr .rr-menu.rr-on-photo{ position:absolute; top:6px; right:6px; z-index:1; border-radius:50%; background:color-mix(in srgb,var(--ds-photo-stage) 55%,transparent); color:var(--ds-photo-ink); }
+/* 테마 기사 */
+#reviewView .rr-art{ padding:30px 0 8px; border-bottom:1px solid var(--kptu-border); }
+#reviewView .rr-art-head{ display:flex; gap:var(--ds-chip-row-gap); align-items:flex-start; }
+#reviewView .rr-art-head > div{ flex:1; min-width:0; }
+#reviewView .rr .rr-art h2{ font-size:var(--ds-report-h3); }
+#reviewView .rr-tag{ display:inline-block; margin-bottom:4px; padding:0 6px; border-radius:4px; font-size:var(--ds-text-meta); font-weight:600; line-height:1.6; background:var(--rr-shade); color:var(--kptu-muted); }
+#reviewView .rr-tag.is-done{ background:var(--rr-go-soft); color:var(--rr-go); }
+#reviewView .rr-art-body{ max-width:40em; }
+#reviewView .rr-art-body > *{ margin-top:12px; }
+#reviewView .rr .rr-art-body .rr-block{ position:relative; margin:12px 0 0; }
+#reviewView .rr-art-body div.rr-block{ display:flex; align-items:flex-start; gap:4px; }
+#reviewView .rr-art-body div.rr-block > p{ flex:1; min-width:0; }
+#reviewView .rr .rr-art-ph{ aspect-ratio:4/3; }
+@media (min-width:761px){ #reviewView .rr .rr-art-ph{ aspect-ratio:16/9; } }
+/* 끌어 차례 바꾸기: 잡는 곳은 글자가 골라지지 않게, 놓을 자리는 선 */
+#reviewView .rr :is(.rr-art-head,figure.rr-block){ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+#reviewView .rr figure.rr-block img{ -webkit-user-drag:none; }
+@media (pointer:coarse){ #reviewView .rr div.rr-block{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; } }
+#reviewView .rr .re-dragging{ opacity:.5; }
+#reviewView .rr .re-drop-before{ box-shadow:0 -2px 0 var(--kptu-primary); }
+#reviewView .rr .re-drop-end{ box-shadow:0 2px 0 var(--kptu-primary); }
+#reviewView .rr-add{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); margin-top:14px; }
+#reviewView .rr :is(.rr-why-none,.rr-writing){ color:var(--kptu-muted); font-size:var(--ds-report-note); }
+#reviewView .rr .rr-why-none{ padding-top:22px; }
+/* 다시 쓰는 덩어리: 그 덩어리만 흐리게(수정·끌기 안 됨). '다시 쓰는 중이에요' 줄은 흐리지 않는다. */
+#reviewView .rr .rr-art.is-writing :is(.rr-art-head,.rr-art-body){ opacity:.5; }
+#reviewView .rr .rr-art.is-writing [data-rr-edit]{ cursor:default; box-shadow:none; }
+/* 그날 돌아보기: 누른 날짜 줄 바로 아래 */
+#reviewView .rr-dayp{ grid-column:1/-1; min-width:0; margin:4px 0 8px; padding:12px; border-left:3px solid var(--rr-no); border-radius:8px; background:var(--kptu-surface); }
+#reviewView .rr-dayp-head{ display:flex; align-items:flex-start; gap:var(--ds-chip-row-gap); }
+#reviewView .rr-dayp-head > b{ flex:1; min-width:0; }
+#reviewView .rr-dayp .is-empty{ color:var(--kptu-muted); }
+#reviewView .rr .rr-dayp h3{ margin-top:14px; font-size:var(--ds-report-small); font-weight:600; letter-spacing:0; color:var(--kptu-muted); }
+#reviewView .rr .rr-dayp p{ margin-top:4px; }
+#reviewView .rr-strip{ display:flex; gap:8px; margin-top:6px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; }
+#reviewView .rr .rr-strip > figure{ position:relative; flex:0 0 min(70%,220px); scroll-snap-align:start; }
+#reviewView .rr .rr-strip .rr-ph{ aspect-ratio:1; }
+#reviewView .rr-strip figcaption{ overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#reviewView .rr-star{ position:absolute; top:6px; left:6px; padding:0 6px; border-radius:4px; background:var(--rr-go); color:var(--kptu-surface); font-size:var(--ds-text-meta); line-height:1.6; }
+#reviewView .rr-ghost{ visibility:hidden; }
+#reviewView .rr .rr-work li{ display:flex; gap:8px; align-items:baseline; padding:4px 0; border-top:1px solid var(--kptu-border); }
+#reviewView .rr .rr-work li:first-child{ border-top:0; }
+#reviewView .rr-work li > span:last-child{ flex:1; min-width:0; }
+#reviewView .rr-work time{ color:var(--kptu-muted); font-variant-numeric:tabular-nums; }
+#reviewView .rr-kind{ flex:none; padding:0 5px; border-radius:4px; background:var(--rr-shade); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+#reviewPhotoModal [data-rrp-drop]{ justify-self:start; margin-top:8px; }
+#reviewPhotoModal [data-rrp-drop][hidden]{ display:none; }

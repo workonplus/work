@@ -57,10 +57,10 @@ test('홈: 잊지 말기 띠 줄·칩 없음(입력 막대째 지움). 숫자 = 
   assert.doesNotMatch(quick, /home-quick-head|home-forget-slot|data-home-summary|잊지 말기 전체 보기|home-basket-link/);
   assert.doesNotMatch(hs, /forgetChipHtml|home-forget-chip|data-home-forget-open/);
   assert.match(hs, /setHomeAsks\(count\)/);
-  assert.equal(forgetOpenCount({updates: 2, family: [{}]}), 3);
-  assert.equal(forgetOpenCount({updates: 0}), 0);
+  assert.equal(forgetOpenCount({updates: ['', ''], family: [{}]}), 3);
+  assert.equal(forgetOpenCount({updates: []}), 0);
   assert.equal(forgetOpenCount({updates: null}), null);
-  assert.equal(forgetOpenCount({updates: 1, family: null}), 1, '가족 기능 없음·못 읽음은 0');
+  assert.equal(forgetOpenCount({updates: [''], family: null}), 1, '가족 기능 없음·못 읽음은 0');
   assert.match(nb.headHtml({title: 'x', badge: 120}), /<span class="nbx-badge" data-nbx-badge>99\+<\/span>/);
   // LEDGER-화면에서빼기(2026-11-25): '내일 약속 n ›'(원장으로) 없음.
   assert.doesNotMatch(hs, /data-goto="ledger"|home-forget-promises|tomorrowCommitmentsPath/);

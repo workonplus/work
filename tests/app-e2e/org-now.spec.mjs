@@ -64,11 +64,18 @@ for(const width of [412,1280]){
   });
 
   test(`${width}: 펼침은 키보드·터치로 열리고 다음 일정·약속 줄이 나온다(지난 일정은 흐리게, 원장 약속은 '원장')`,async({page})=>{
-    const st=makeState();const {errors}=await fixture(page,width,st);
+    const st=makeState(),g=gate();st.gateFacts=g.p;const {errors}=await fixture(page,width,st);
     await openOrg(page);
     const sum=nowBox(page).locator('[data-now-more] summary');
     await expect(nowBox(page).locator('[data-now-next]')).toBeHidden();
+    // 재료 읽기 답이 오면 앱이 이 칸을 한 번 더 통째로 다시 그린다(초점·펼침이 사라짐). 그 마지막 다시 그리기가 끝난 뒤에 키를 누른다 —
+    // 답을 붙잡아 두고(gate) 다시 그리기를 지켜본 뒤 푼다. 그냥 누르면 다시 그리는 사이에 눌러 펼침이 거꾸로 되거나 초점이 사라진다.
+    await page.evaluate(()=>{window.__nowRepaint=new Promise(res=>{const mo=new MutationObserver(()=>{mo.disconnect();res(true)});mo.observe(document.querySelector('#wdNow'),{childList:true,subtree:true})})});
+    g.open();await expect.poll(()=>st.factReads).toBeGreaterThanOrEqual(1);
+    await page.evaluate(()=>window.__nowRepaint);
+    await expect(sum).toBeVisible();
     await sum.focus();await page.keyboard.press('Enter');
+    await expect(nowBox(page).locator('[data-now-next]')).toBeVisible();
     await expect(nowBox(page).locator('[data-now-next] li')).toHaveCount(2);
     await expect(nowBox(page).locator('[data-now-next] li').first()).toContainText('10.9.');
     await expect(nowBox(page).locator('[data-now-next] li.wd-now-past')).toContainText('사전 협의(지남)');

@@ -115,6 +115,8 @@ import { paintNotePhotos } from './note-photos.js'; // NOTE-사진만보기: 사
 import { diaryPhotoUrl } from './diary-data.js';
 // LIFE-L2(요청 4634, 확정 6번): 생활이 관리하는 폴더(옷장)와 그 안 노트는 노트 자료 모델에서 뺀다 — 찾기에서만 '생활' 줄로 보이고 누르면 생활 화면.
 import { LIFE_VIEWS, lifeFolder, withoutLife, splitLife } from './life-folders.mjs';
+import { featureShown } from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): 폴더 ⋯ [생활 옷장으로]는 생활(운영자 기능 키 life)이 있는 작업공간에만
+import { LIFE_FEATURE } from './menu-model.mjs';
 import { PAST, isPast } from './life-plants-model.mjs'; // 찾기의 지난 식물 표시
 import { PAST_CLOTH, isPastCloth } from './note-wardrobe-model.mjs'; // 찾기의 지난 옷 표시
 import { noteTreeRowHtml } from './note-tree-row.js';
@@ -1809,7 +1811,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       const wf = folderById(folderId), mirror = isWorkFolder(wf), mirrorRoot = isWorkRoot(wf);
       const workOpen = mirror ? [['data-nx-open-work', WORK_OPEN_LABEL]] : [];
       return [['data-nx-enter', '이 폴더로 들어가기'], ['data-nx-new-note', '새 노트'], ['data-nx-select', '선택'], ...backToChanged(folderId), ...(canEditFolders() ? [['data-nx-new-in', '새 폴더'], ['data-nx-rename', '이름 바꾸기'], ['data-nx-color', '색 선택…'],
-        ...(lockable ? [['data-nx-props', '속성 칸…'], ...(lifeFolder(allFolders, 'wardrobe') ? [] : [['data-nx-wardrobe', '생활 옷장으로']])] : []), ...(mirrorRoot ? [] : [['data-nx-move-folder', '옮기기…']]), ...lockItem, ...workOpen, ...(mirrorRoot ? [] : [['data-nx-delete-folder', '삭제', 'basket-menu-danger']])] : [])];
+        ...(lockable ? [['data-nx-props', '속성 칸…'], ...(lifeFolder(allFolders, 'wardrobe') || !featureShown(LIFE_FEATURE, rt) ? [] : [['data-nx-wardrobe', '생활 옷장으로']])] : []), ...(mirrorRoot ? [] : [['data-nx-move-folder', '옮기기…']]), ...lockItem, ...workOpen, ...(mirrorRoot ? [] : [['data-nx-delete-folder', '삭제', 'basket-menu-danger']])] : [])];
     }
     // PRESS-성명초안삭제(11/09 명진 결정): [성명·보도자료 초안] 메뉴는 기능째 삭제했다(저장해 둔 초안 노트·폴더는 그대로).
     // V91-NM1(2026-12-08 사용자 "서식으로 새 노트는 없애고 … 이 폴더에 새폴더 … 걍 새 폴더로 통일 / 위 폴더로 … 없애 / 노트 정렬: 내가 정한 순서로 이것도 없애 /
@@ -2079,7 +2081,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       }});
   }
   // LIFE-L2 폴더 ⋯ [생활 옷장으로](생활이 관리하는 옷장이 아직 없을 때만 보임): 그 폴더에 생활 표시를 붙이고(칸이 없으면 옷장 틀 칸까지) 생활 › 옷장을 연다.
-  // 폴더·노트는 그대로다. 되돌리는 자리는 생활 › 옷장 ⋯ [노트 폴더로 되돌리기] 한 곳.
+  // 폴더·노트는 그대로다.
   async function toLifeWardrobe(folderId) {
     const f = folderById(folderId); if (!f || !canEditFolders() || busy) return;
     try {

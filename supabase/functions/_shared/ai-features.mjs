@@ -61,6 +61,7 @@ export const FUNCTION_FEATURES = Object.freeze({
   'collector-feed': 'telegram',      // 텔레그램 판정·가족 기록 뽑기
   'news-feed': 'news',               // 뉴스 요약·제목·[번역]
   'outside-feed': 'news',            // 사회운동 [번역]·찾는 말 넓히기
+  'plant-info': 'other',             // 식물 정보 채우기(이름 → 학명·원산지·겨울나기 등)
 });
 
 /** @param {unknown} kind */

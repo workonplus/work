@@ -203,8 +203,6 @@ for(const width of [390,1440])for(const [theme,color] of Object.entries(primary)
   };
   for(const [view,selector,property,expected] of [
    ['calendar','#calendarCard','backgroundColor',surface[theme]],
-   // UI-할일입력: [할 일]의 채운 버튼은 늘 보이는 입력 칸의 [추가].
-   ['tasks','#tasksView .home-quick [data-quick-save]','backgroundColor','rgba(0, 0, 0, 0)'], // CAMPOS(요청 4407): [추가]는 글자 단추(바탕 없음)
    // AREA-추가버튼잘림(11/09): 폰·폴드 접힘의 사업영역 관리 [+]는 사업 보고 [+]처럼 채우지 않은 작은 아이콘(투명 바탕·muted)이라 계정 색 바탕이 아니다. PC의 채운 [+ 사업영역]은 그대로 계정 색을 본다.
    ['projects','#newProjectBtn','backgroundColor',width<=760?'rgba(0, 0, 0, 0)':color],
    ['library','#libraryListCard','backgroundColor',surface[theme]],

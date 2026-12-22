@@ -986,12 +986,14 @@
 /* HAB-홈(요청 4184, 시안 docs/design/mockups/repeat-tracks.html ①②④): [하루] 카드 위 '습관' 한 줄(home-repeat.js).
    줄 높이는 [하루]를 그릴 때부터 고정(--ds-compact-height) — 목록이 늦게 와도 아래 카드가 밀리지 않는다. 칩은 공용 칩(button.ds-chip), 넘치면 가로 밀기.
    했음 칩은 공용 선택 표시 색(aria-pressed). 큰 단추·카드 없음, 글자는 --ds-text-meta. */
-#appView #homeView .journal-repeat{ margin:0 0 var(--ds-gap-pane); padding:2px var(--ds-row-pad-x,10px); background:var(--kptu-surface); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-box); }
+#appView #homeView .journal-repeat{ box-sizing:border-box; max-width:100%; min-width:0; margin:0 0 var(--ds-gap-pane); padding:2px var(--ds-row-pad-x,10px); background:var(--kptu-surface); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-box); }
 #appView #homeView .journal-repeat[hidden]{ display:none; }
 #appView #homeView .hrp-line{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-height:var(--ds-compact-height); min-width:0; }
 #appView #homeView .hrp-head{ flex:none; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); color:var(--ds-kind-journal-ink,var(--kptu-primary-ink)); }
 #appView #homeView .hrp-chips{ display:flex; align-items:center; gap:var(--ds-habit-chips-gap); flex:1 1 auto; min-width:0; flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; }
 #appView #homeView .hrp-chips::-webkit-scrollbar{ display:none; }
+/* 요청 4890번: 한 줄에 다 안 들어가면 이름을 감추고 그림만(home-repeat.js fitChips). 이름은 읽어 주는 이름(aria-label)에 그대로. */
+#appView #homeView .journal-repeat[data-icons] .hrp-name{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 #appView #homeView .hrp-chip{ -webkit-touch-callout:none; user-select:none; padding:0 var(--ds-habit-chip-pad-x); gap:var(--ds-habit-chip-gap); font-size:var(--ds-text-row); }
 /* HABITCHIPC(명진 결정 12/16 '칩은 크고 아침 점심 저녁은 작게'): ① 칩 글자 = --ds-text-row(13px). 폰 412에서 5개가 한 줄을 넘으면 칩 줄을 가로로 밀어 본다(마지막 칩이 잘려 보여 밀 수 있음을 알림, 줄 높이·간격 그대로).
    열린 칸 안(입력·+ 항목·끼니 단추)은 모두 --ds-text-meta(12px) 한 단계 — 끼니 단추는 공용 보기 탭의 작은 글자 판(.ds-seg-meta)으로, 화면 CSS가 덮어쓰지 않는다.
@@ -1283,13 +1285,11 @@
 .hrp-spark{ display:inline-flex; align-items:flex-end; gap:2px; height:var(--ds-chip-row-height); margin-left:auto; padding:2px 0; box-sizing:border-box; }
 .hrp-spark i{ display:block; width:5px; background:var(--kptu-border); border-radius:1px; }
 .hrp-spark i.hrp-spark-now{ background:var(--ds-kind-journal-ink,var(--kptu-primary-ink)); }
-/* HOME-오늘한장 TODAY-1(요청 #4215, 설계 docs/design/today-sheet.md B안, 사용자 결정 2026-12-12): '그날 일정' 칸 아래 한 줄씩 — 습관 · 기억할 것 · 못 한 것 · 요일 줄 · 잊지 말기.
+/* HOME-오늘한장 TODAY-1(요청 #4215, 설계 docs/design/today-sheet.md B안, 사용자 결정 2026-12-12): '그날 일정' 칸 아래 한 줄씩 — 기억할 것 · 못 한 것 · 요일 줄 · 잊지 말기(습관 줄은 요청 4890번으로 홈 맨 위 독립 한 줄).
    줄마다 가는 위 선 하나(카드 겹침 없음), 흐린 작은 글자(--ds-text-meta), 누르는 높이 --kptu-touch-target. 접힌 줄은 한 줄 말줄임, 펼치면 그 자리 아래에 내용(한 번에 하나).
-   습관 줄은 home-repeat.js 그대로 — 이 칸 안에서는 따로 테두리 상자를 두지 않고 같은 줄 모양. */
+   */
 #appView #homeView .journal-sheet{ display:flex; flex-direction:column; min-width:0; margin-top:var(--ds-gap-bar); }
 #appView #homeView .journal-sheet > *{ min-width:0; border-top:var(--ds-line-width) solid var(--ds-line); }
-#appView #homeView .journal-sheet > .journal-repeat{ margin:0; padding:0 2px; background:transparent; border-width:var(--ds-line-width) 0 0; border-radius:0; }
-#appView #homeView .journal-sheet > .journal-repeat[hidden],
 #appView #homeView .journal-sheet > .journal-review-slot[hidden]{ display:none; }
 #appView #homeView .journal-sheet > .journal-review-slot > .journal-review-line{ border-top:0; }
 #appView #homeView .journal-sheet > .journal-forget-end-slot > .journal-forget-line{ border-top:0; }
@@ -1386,5 +1386,4 @@
 #appView #homeView .journal-urgent-list{ padding:0 var(--ds-row-pad-x,10px) 4px; border-top:var(--ds-line-width) solid var(--ds-line); }
 #appView #homeView .journal-urgent-list[hidden]{ display:none; }
 #appView #homeView .journal-urgent-late{ color:var(--kptu-danger); font-size:var(--ds-text-meta); }
-#appView #homeView .journal-urgent-promise .journal-item-open{ color:var(--kptu-danger); cursor:default; }
 #appView #homeView .journal-review-line + .journal-review-line{ border-top:var(--ds-line-width) solid var(--ds-line); }
