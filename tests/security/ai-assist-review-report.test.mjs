@@ -258,7 +258,7 @@ function harness({openai=null,usage=[],env={},notes=[],broken=[],now=NOW}={}){
     app_suborganizations:[{id:id(20),workspace_id:WS,name:'가상 거래처'},{id:id(29),workspace_id:OTHER_WS,name:'남의 거래처'}],
     app_suborganization_updates:[{id:id(21),organization_id:id(20),occurred_at:'2026-12-11T06:00:00Z',raw_text:'잠정합의함. 22일 투표 예정',detail_text:null}],
     app_dispute_stages:[{id:id(60),workspace_id:WS,name:'협약체결',is_ending:true},{id:id(61),workspace_id:OTHER_WS,name:'남의 단계',is_ending:true}],app_suborganization_dispute_stages:[],
-    app_spaces:[{id:id(30),workspace_id:WS,name:'가상 사업'}],app_project_progress_updates:[{id:id(31),project_id:id(30),summary:'12/14 사업 종료',effective_on:'2026-12-14'}],
+    app_diary_stars:[],app_spaces:[{id:id(30),workspace_id:WS,name:'가상 사업'}],app_project_progress_updates:[{id:id(31),project_id:id(30),summary:'12/14 사업 종료',effective_on:'2026-12-14'}],
     app_meetings:[{id:id(40),workspace_id:WS,title:'가상 거래처 협의',series_name:null,round_no:2,meeting_at:'2026-12-08T06:00:00Z',deleted_at:null,transcript_text:'협의 결렬',decisions:null,project_id:null}],
     app_profiles:[],app_ai_daily_usage:structuredClone(usage),app_ai_usage_events:[]};
   const users={'owner-token':OWNER,'stranger-token':STRANGER},wsOwner={[WS]:OWNER,[OTHER_WS]:STRANGER};
@@ -420,4 +420,89 @@ test('review_report: 사용자가 뺀 줄·표시는 그림과 글 재료에서 
   const mark=await post(h2,{...REQ,hide:[`가상 거래처|${one.kind}|${one.from}|${one.to}`]});
   assert.ok(!mark.body.lanes.lanes.flatMap(l=>l.marks).some(m=>m.kind===one.kind&&m.from===one.from));
   for(const hide of ['가상 거래처',[1],Array(101).fill('가'),['x'.repeat(101)]])assert.equal((await post(harness(),{...REQ,hide})).status,400,JSON.stringify(hide).slice(0,30));
+});
+
+// ---- 웹진(v:2, 요청 4878, review-themes.ts): 제목 후보·주제 기사·기사 속 사진·부분 다시 쓰기 ----
+const rt=await import('../../supabase/functions/ai-assist/review-themes.ts');
+const PHOTO=(n,day,about='')=>({ref:`att:${id(n)}:f${n}`,day,about}); // 노트 id(n) = harness의 n번째 하루 기록(1=12/3, 2=12/11)
+const PHOTOS=[PHOTO(1,'2026-12-03','누운 방 창밖'),PHOTO(2,'2026-12-11','저녁 밥상')];
+const V2={...REQ,v:2,photos:PHOTOS};
+const factIds=prompt=>{const list=[...prompt.matchAll(/^#(\d+) \| .*\| (.+)$/gm)];return h=>Number(list.find(m=>m[2].includes(h))?.[1]??999);};
+const tx=(text,...facts)=>({kind:'text',text,photo:0,facts}),ph=n=>({kind:'photo',text:'',photo:n,facts:[]});
+const themesOf=(prompt,patch={})=>{const n=factIds(prompt),t=(text,...h)=>({text,facts:h.map(n)});return {
+  titles:[t('누워 있다 일어나 소식을 맞았다','종일 누워','세 곳에서'),t('일도 쉼도 놓치지 않은 한 달','종일 누워'),t('누워 지낸 끝에 온 소식','종일 누워','세 곳에서'),t('가상 거래처 합의와 투표 앞','11일에 합의','22일에 투표')],
+  themes:[{title:'누워 지낸 날',body:[tx('3일은 종일 누워 있었다.',n('종일 누워')),ph(1),ph(1),ph(9),tx('근거 없는 문장이었다.'),tx('17일에 합의했다.',n('종일 누워'))]},
+    {title:'소식이 온 주',body:[tx('11일에 가상 거래처가 합의했다.',n('11일에 합의')),ph(2),tx('22일에 투표할 예정이다.',n('22일에 투표'))]},
+    {title:'빈 기사',body:[ph(2),tx('22일에 투표를 마쳤다.',n('22일에 투표'))]}],...patch};};
+const fake=(write,rewrite)=>body=>{const name=body.text.format.name,text=body.input[1].content;
+  if(name==='review_facts')return respond(answer(FACTS[/이 묶음: (\S+)/.exec(text)[1]]??facts3));
+  return respond(answer(name==='review_themes'?write(text):rewrite(text)));};
+
+test('웹진: 제목 후보와 주제 기사·기사 속 사진·날짜별 짧은 말을 주고, 검사에 걸린 문장·모르는 사진 번호는 버린다',async()=>{
+  const h=harness({openai:fake(t=>themesOf(t))}),{status,body}=await post(h,V2);
+  assert.equal(status,200);assert.equal(body.v,2);const r=body.report;
+  assert.deepEqual(Object.keys(r).sort(),['cont','days','moods','themes','titles']);
+  assert.ok(r.titles.length>=3&&r.titles.length<=5,String(r.titles));assert.ok(!r.titles.includes('일도 쉼도 놓치지 않은 한 달'));
+  assert.deepEqual(r.themes.map(x=>x.title),['누워 지낸 날','소식이 온 주'],'글이 다 버려진 기사는 없다');
+  assert.ok(r.themes.every(x=>/^t[0-9a-f]{10}$/.test(x.id)));assert.equal(new Set(r.themes.map(x=>x.id)).size,2);
+  assert.deepEqual(r.themes[0].body,[{t:'text',text:'3일은 종일 누워 있었다.'},{t:'photo',photo:{ref:PHOTOS[0].ref,day:'2026-12-03'}}]);
+  assert.deepEqual(r.themes[1].body.map(b=>b.t),['text','photo','text']);
+  assert.equal(r.days['2026-12-03'],'앓음');assert.equal(r.moods['2026-12-03'],'hard');
+  assert.equal(h.calls.openai.length,4);const sent=h.calls.openai[3].input[1].content;
+  assert.match(sent,/## 사진\nP1 = 1 \| 12월 3일/);assert.ok(!sent.includes('att:')&&!sent.includes(id(1)),'AI에는 ref·DB id를 보내지 않는다');
+  assert.equal(h.db.app_ai_usage_events[0].calls,4);
+});
+test('웹진: 기간 밖·모르는 모양의 ref는 요청째 거절하고, 내 것이 아닌 ref는 AI에도 답에도 싣지 않는다',async()=>{
+  for(const bad of [PHOTO(1,'2026-11-30'),{...PHOTOS[0],ref:'ph:12'},{...PHOTOS[0],ref:'https://x.test/a.jpg'},{...PHOTOS[0],ref:'att:abc:f1'},{...PHOTOS[0],x:1},{...PHOTOS[0],about:'가'.repeat(81)}])
+    assert.equal((await post(harness(),{...V2,photos:[bad]})).status,400,JSON.stringify(bad).slice(0,60));
+  assert.equal((await post(harness(),{...V2,diary:false})).status,400,'하루 기록을 잠갔으면 첨부 사진은 받지 않는다');
+  assert.equal((await post(harness(),{...REQ,photos:PHOTOS})).status,400,'옛 모양 요청에는 새 칸이 없다');
+  assert.equal((await post(harness(),{...REQ,v:2})).status,400,'v:2는 사진 목록이 있어야 한다');
+  const OD={ref:'od:star-1',day:'2026-12-11',about:'별표한 사진'},STRAY={ref:'od:star-2',day:'2026-12-11',about:'별표 없는 사진'};
+  // 남의 노트(9) · 날짜가 다른 내 노트 · 없는 노트
+  const strangers=[PHOTO(9,'2026-12-11','남의 사진'),PHOTO(1,'2026-12-04','날짜 다른 사진'),PHOTO(77,'2026-12-11','없는 노트'),STRAY];
+  const h=harness({openai:fake(t=>themesOf(t,{themes:[{title:'',body:[tx('3일은 종일 누워 있었다.',factIds(t)('종일 누워')),ph(1),ph(2),ph(3)]}]}))});
+  h.db.app_diary_stars.push({workspace_id:WS,source:'onedrive',item_key:'star-1',taken_day:'2026-12-11'},{workspace_id:OTHER_WS,source:'onedrive',item_key:'star-2',taken_day:'2026-12-11'});
+  const {body}=await post(h,{...V2,photos:[...strangers,OD]});
+  assert.deepEqual(body.report.themes[0].body.filter(b=>b.t==='photo'),[{t:'photo',photo:{ref:'od:star-1',day:'2026-12-11'}}]);
+  const sent=h.calls.openai.at(-1).input[1].content;assert.ok(!/남의 사진|날짜 다른|없는 노트|별표 없는/.test(sent));
+});
+test('웹진: 사람이 마무리한 덩어리는 다시 쓰지 않고 그 id를 새로 쓰지 않는다',async()=>{
+  const h=harness({openai:fake(t=>themesOf(t))}),{body}=await post(h,{...V2,keep:[{id:'t-mine',title:'누워 지낸 날'}]});
+  assert.match(h.calls.openai.at(-1).input[1].content,/## 사람이 마무리한 기사\(다시 쓰지 않는다\)\n- 누워 지낸 날/);
+  assert.deepEqual(body.report.themes.map(x=>x.title),['소식이 온 주']);assert.ok(body.report.themes.every(x=>x.id!=='t-mine'));
+  // 모두 마무리해 새 덩어리가 없어도 제목 후보·날짜 말은 온다
+  const all=await post(harness({openai:fake(t=>themesOf(t,{themes:[]}))}),{...V2,keep:[{id:'t-mine',title:''}]});assert.deepEqual(all.body.report.themes,[]);assert.ok(all.body.report.titles.length);
+  for(const keep of [[{id:'a b',title:''}],[{id:'a'}],'x'])assert.equal((await post(harness(),{...V2,keep})).status,400);
+});
+test('웹진: 기사가 다 빠지면 사실 문장으로 채우고, 빠뜨린 큰 일은 가까운 기사에 더한다',async()=>{
+  const none=await post(harness({openai:fake(t=>themesOf(t,{themes:[]}))}),V2);
+  assert.deepEqual(none.body.report.themes[0].body,[{t:'text',text:'종일 누워 있었습니다.'}]);
+  const miss=await post(harness({openai:fake(t=>themesOf(t,{themes:[{title:'',body:[tx('11일에 가상 거래처가 합의했다.',factIds(t)('11일에 합의'))]}]}))}),V2);
+  assert.ok(miss.body.report.themes[0].body.some(b=>b.text==='종일 누워 있었습니다.'));
+});
+const REWRITE={id:'t-a',ask:'더 짧게',title:'누워 지낸 날',text:['3일은 종일 누워 있었다.','오래 앓았다.'],refs:[PHOTOS[0].ref]};
+const lineId=(t,h)=>factIds(t)(h);
+test('웹진: 덩어리 하나 다시 쓰기는 AI 한 번, 같은 검사를 지나고 넣어 둔 사진은 잃지 않는다',async()=>{
+  const h=harness({openai:fake(null,t=>({title:'앓은 날',body:[tx('3일은 누워 보냈다.',lineId(t,'겨우 일어났다')),tx('22일에 투표를 마쳤다.',lineId(t,'22일 투표'))]}))});
+  const {status,body}=await post(h,{...V2,rewrite:REWRITE});
+  assert.equal(status,200);assert.equal(body.report,undefined);assert.equal(h.calls.openai.length,1);assert.equal(h.calls.openai[0].text.format.name,'review_rewrite');
+  assert.equal(body.rewrite.id,'t-a');assert.deepEqual(body.rewrite.body,[{t:'text',text:'3일은 누워 보냈다.'},{t:'photo',photo:{ref:PHOTOS[0].ref,day:'2026-12-03'}}]);
+  const sent=h.calls.openai[0].input[1].content;assert.match(sent,/요청: 더 짧게/);assert.match(sent,/지금 들어 있는 사진: 1/);assert.ok(!sent.includes('att:')&&!sent.includes('남의'));
+});
+test('웹진: 문단 하나만 다시 쓰기, 확인되는 글이 없으면 지금 글을 두고 까닭만 알린다',async()=>{
+  const one=await post(harness({openai:fake(null,t=>({title:'',body:[tx('3일은 누워 보냈다.',lineId(t,'겨우 일어났다'))]}))}),{...V2,rewrite:{...REWRITE,part:1}});
+  assert.deepEqual(one.body.rewrite,{id:'t-a',part:1,text:'3일은 누워 보냈다.'});
+  const none=await post(harness({openai:fake(null,()=>({title:'x',body:[tx('근거 없는 문장이었다.')]}))}),{...V2,rewrite:REWRITE});
+  assert.equal(none.body.rewrite,null);assert.equal(none.body.reason,'review_rewrite_empty');assert.ok(none.body.message);
+  for(const patch of [{ask:''},{ask:'가'.repeat(81)},{part:2},{part:-1},{refs:['od:unknown']},{id:'a b'},{x:1}])
+    assert.equal((await post(harness(),{...V2,rewrite:{...REWRITE,...patch}})).status,400,JSON.stringify(patch));
+});
+test('웹진: 옛 화면 요청(v 없음)은 지금 모양 그대로다',async()=>{
+  const {body}=await post(harness());
+  assert.equal(body.v,undefined);assert.ok(body.report.lead&&Array.isArray(body.report.weeks));assert.equal(body.report.themes,undefined);
+});
+test('웹진 지시문: 일기 말투·근거 번호·사진 번호·부제 없음',()=>{
+  for(const text of [rt.REVIEW_THEMES_INSTRUCTIONS,rt.REVIEW_REWRITE_INSTRUCTIONS]){assert.match(text,/~했다/);assert.match(text,/근거 사실 번호/);assert.match(text,/지시/);}
+  assert.match(rt.REVIEW_THEMES_INSTRUCTIONS,/부제는 쓰지 않는다/);
 });
