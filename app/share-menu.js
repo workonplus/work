@@ -82,7 +82,8 @@ function ensureMenu() {
     // 크게 보기(dialog) 안에서 연 메뉴는 그 dialog 안에 둔다(가려지지 않게).
     parent:trigger => trigger.closest('[role="dialog"]') || document.body,
     key:() => 'share',
-    render:() => (ctx?.rows || []).map(id => `<button type="button" data-share-act="${id}">${esc(SHARE_ROW_TEXT[id])}</button>`).join(''),
+    // [삭제]는 공용 지우기 모양(base-ui.css RC1-06: 경고색 + 위 구분선).
+    render:() => (ctx?.rows || []).map(id => `<button type="button"${id === 'delete' ? ' class="od-link-danger"' : ''} data-share-act="${id}">${esc(SHARE_ROW_TEXT[id])}</button>`).join(''),
     onAction:button => runRow(button.dataset.shareAct)});
   return menu;
 }

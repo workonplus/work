@@ -10,6 +10,7 @@ import {holdPhotoMaker, forgetPhotoBlob, imageElementBlob, preparePhotoBlob, sha
 import {shareFrom} from './share-menu.js';
 import {attachPhotoLongPress, pointAnchor} from './photo-longpress.js';
 import {notify} from './small-notice.js';
+import {MENU_WORDS} from './menu-words.mjs';
 import {slotBox, slotLoading, slotShown, slotFailed, slotPreview} from './img-slot.js';
 import {attachStageSwipe} from './photo-view-swipe.js';
 import {attachPhotoZoom} from './photo-zoom-gesture.js';
@@ -153,6 +154,7 @@ export function openDocumentPhotoView({file, getUrl, driveHref = '', preview = n
       if (action.href) { el = document.createElement('a'); el.href = action.href; el.target = '_blank'; el.rel = 'noopener noreferrer'; }
       else { el = document.createElement('button'); el.type = 'button'; el.dataset.photoAction = String(i); }
       el.textContent = action.label; panel.append(el);
+      if (action.label === MENU_WORDS.delete) el.className = 'is-danger'; // RC1-06: [삭제]는 모든 메뉴에서 경고색·구분선
       if (!action.href) el.addEventListener('click', async () => {
         more.removeAttribute('open');
         const removed = await action.run(item);

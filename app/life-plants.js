@@ -11,14 +11,13 @@ import {openPlantRecord, clearPlantDrafts} from './life-plants-record.js';
 import {createPlantShots} from './life-plants-shot.js';
 import {readNoteFolders} from './note-folders-data.js';
 import {listNoteTimeline, editNoteTimeline, trashNoteTimeline, restoreNoteTimeline} from './note-timeline-data.js';
-import {groupByDay, dayHead, entryBody, entryLine, markOf, mergeInput, notePhotoFiles, livePhotoFiles, noteVideoFiles, photoDays, seoulDay} from './note-timeline-model.mjs';
+import {groupByDay, dayHead, entryBody, entryLine, markOf, mergeInput, notePhotoFiles, livePhotoFiles, noteVideoFiles, photoDays, seoulDay, plantCover} from './note-timeline-model.mjs';
 import {piecesOf, pieceBlocks, gridCols} from './note-timeline-pieces.mjs';
 import {videoElement} from './note-video.js';
 import {photoTaken} from './photo-taken-model.mjs';
 import {markIconHtml} from './note-timeline-icons.mjs';
 import {effectiveProps, setValue, TEXT_MAX} from './note-props-model.mjs';
 import {mergeSaved} from './life-folders.mjs';
-import {firstPhoto} from './note-wardrobe-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
 import {saveNoteProps, renameNoteTitle, readNoteDoc} from './basket-data.js';
 import {trashSubnotes} from './basket-record-delete.js';
@@ -136,7 +135,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   const pastNow = note => pastOf(note, propsOf());
   const picHtml = note => {
     if (previews.has(note.id)) return `<span class="lw-photo"><img alt="" src="${esc(previews.get(note.id))}"></span>`;
-    return firstPhoto(note) ? `<span class="lw-photo" data-lw-photo="${esc(note.id)}"></span>` : markIconHtml('sprout', 'lw-ico');
+    return plantCover(note) ? `<span class="lw-photo" data-lw-photo="${esc(note.id)}"></span>` : markIconHtml('sprout', 'lw-ico');
   };
   const seenOf = note => isSeen(note, propsOf());
   const seenText = note => seenLine(notePhotoFiles(note).length, S.last.get(note.id));
@@ -185,7 +184,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     if (back) list.querySelector(back)?.focus({preventScroll: true});
   }
   function fillPhoto(slot, note, size) {
-    const file = note && firstPhoto(note); if (!file) return;
+    const file = note && plantCover(note); if (!file) return;
     const key = `${note.id}:${file.drive_file_id}:${size}`;
     let pic = photos.get(key);
     if (!pic || pic.isConnected) { pic = photoElement({id: note.id}, file, size, {rt, label: noteLineTitle(note), link: false, retry: size === 'large', keep: size === 'small'}); photos.set(key, pic); }
@@ -227,7 +226,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   // 열린 한 그루의 값만 맞춘다(칸을 다시 만들지 않아 쓰던 글·초점이 남는다). 글 쓰는 칸은 초점이 없을 때만 바꾼다.
   function syncDetail(note) {
     if (!note || detail.dataset.lwId !== note.id) return;
-    const hero = detail.querySelector('[data-lw-hero]'), photo = firstPhoto(note), look = previews.get(note.id) || photo?.drive_file_id || 'none';
+    const hero = detail.querySelector('[data-lw-hero]'), photo = plantCover(note), look = previews.get(note.id) || photo?.drive_file_id || 'none';
     if (hero.dataset.look !== look) {
       hero.dataset.look = look;
       const inner = previews.has(note.id) ? `<span class="lw-photo"><img alt="${esc(noteLineTitle(note))}" src="${esc(previews.get(note.id))}"></span>` : photo ? '<span class="lw-photo" data-lw-big></span>' : '';
@@ -446,10 +445,11 @@ export function mountPlants(el, rt = window.KPTURuntime) {
 
   // 대표 사진 = 노트 첨부의 맨 앞 사진. 이미 있는 사진(기록 사진 포함) 중 하나를 맨 앞으로 옮긴다 — 올리지도 빼지도 않는다.
   function setCover(id, fileId) {
-    const note = noteOf(id), before = note && firstPhoto(note)?.drive_file_id; if (!before || before === fileId) return;
+    const note = noteOf(id), before = note && plantCover(note)?.drive_file_id; if (!note || before === fileId) return;
     const front = key => n => ({...n, attachments: [...(n.attachments || [])].sort((a, b) => (b?.drive_file_id === key) - (a?.drive_file_id === key))});
     const move = (key, back) => quickAct({key: `plant:${id}:cover`, apply: () => patchNote(id, front(key)), revert: () => patchNote(id, front(back)), send: () => inLine(id, async () => { const row = await moveFirst(id, key, rt); merge(id, row); return row; })});
-    const act = move(fileId, before);
+    const act = move(fileId, before || fileId);
+    if (!before) return; // 대표가 없던 식물: 되돌릴 옛 대표가 없다
     notify('대표 사진을 바꿨어요.', {label: '대표 사진 바꾸기', undo: async () => { if (!(await act)?.ok) return false; return !!(await move(before, fileId))?.ok; }});
   }
   // 사진이 두 장 이상이면 [대표 사진] 판에서 고르거나 새 사진을 넣고, 한 장 이하면 바로 파일을 고른다. only = 그 기록의 사진만.
@@ -457,7 +457,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const note = noteOf(id); if (!note) return;
     const live = livePhotoFiles(note, S.logs.get(id)), files = new Map(live.map(f => [f.drive_file_id, f]));
     if (files.size < 2) { askPhoto(id); return; }
-    const order = (only || [...files.keys()]).filter(fid => files.has(fid)), now = firstPhoto(note)?.drive_file_id;
+    const order = (only || [...files.keys()]).filter(fid => files.has(fid)), now = plantCover(note)?.drive_file_id;
     const html = `<div class="bottom-sheet-head lw-form-head"><b>대표 사진</b><button type="button" class="icon-btn" data-lc-close aria-label="닫기">✕</button><button type="button" class="row-act" data-lc-new>＋ 새 사진</button></div><div class="lp-picks" role="group" aria-label="대표 사진 선택" data-lc-picks></div>`;
     const sheet = openBottomSheet({id: 'lifeCoverSheet', className: 'lw-sheet', label: '대표 사진', html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => {
       if (b.matches('[data-lc-close]')) void sheet.close();
@@ -488,7 +488,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   function plantMenu(trigger, id, at = null) {
     const note = noteOf(id); if (!note || hidden(note)) return;
     const past = !!pastNow(note), seen = seenOf(note);
-    openRowMenu(trigger, {key: `plant:${id}`, label: noteLineTitle(note), at, row: cardEl(id), items: [{id: 'photo', label: firstPhoto(note) ? '사진 바꾸기' : '사진 넣기', icon: SB_ICON.upload}, ...(past ? [{id: 'past', label: '사유·날짜 수정', icon: SB_ICON.edit}, {id: 'back', label: '다시 기르기', icon: SB_ICON.undo}] : [...(seen ? [] : [{id: 'past', label: `${PAST}로`, icon: SB_ICON.archive}]), {id: 'group', label: seen ? `${MINE}로 옮기기` : `${SEEN}로 옮기기`, icon: SB_ICON.move}]), {id: 'delete', label: '삭제', last: true}],
+    openRowMenu(trigger, {key: `plant:${id}`, label: noteLineTitle(note), at, row: cardEl(id), items: [{id: 'photo', label: plantCover(note) ? '사진 바꾸기' : '사진 넣기', icon: SB_ICON.upload}, ...(past ? [{id: 'past', label: '사유·날짜 수정', icon: SB_ICON.edit}, {id: 'back', label: '다시 기르기', icon: SB_ICON.undo}] : [...(seen ? [] : [{id: 'past', label: `${PAST}로`, icon: SB_ICON.archive}]), {id: 'group', label: seen ? `${MINE}로 옮기기` : `${SEEN}로 옮기기`, icon: SB_ICON.move}]), {id: 'delete', label: '삭제', last: true}],
       run: act => { if (act === 'photo') askCover(id, trigger); else if (act === 'past') openSend([id], trigger); else if (act === 'back') void growAgain([id]); else if (act === 'group') void setSeen([id], !seen); else void remove([id]); }});
   }
   function recMenu(trigger, rowId, at = null) {
