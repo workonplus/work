@@ -17,7 +17,7 @@ import {notify} from './small-notice.js';
 import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, REVIEW_MINE} from './my-review-model.mjs';
 import {openReport, makeReport, making, saveEdit, answerAsk, readReportPhotos, rewriteTheme} from './review-report-data.js';
 import {openReviewDay} from './review-day-data.js';
-import {dayPanelHtml, dayBoneHtml, dayFullHtml, dayTitle, insertAfterRow, holdRow} from './review-day-panel.js';
+import {dayPanelHtml, dayBoneHtml, dayFullHtml, dayPhotosHtml, foldStrip, dayTitle, insertAfterRow, holdRow} from './review-day-panel.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
 import {applyEdits, ANSWER_MAX, ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, gamesTitle, heroLabel, humanNodes, laneNow, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, themeKey, withEdit, xOf, laneKey} from './review-report-model.mjs';
 
@@ -129,16 +129,20 @@ function waitHtml(period) {
 // ---- 사진 칸 채우기: 자리는 이미 잡혀 있고 그림만 붙인다(공용 사진 부품, 못 받으면 부품의 ↻) ----
 const kit = {diary:null, od:null, phone:null};
 const load = {diary:() => (kit.diary ||= import('./diary-data.js')), od:() => (kit.od ||= import('./diary-onedrive.js')), phone:() => (kit.phone ||= import('./phone-photos.js').then(m => m.phonePhotos()))};
-async function element(ref, size, {label = '', retry = true, link = false} = {}) {
-  const p = refParts(ref); if (!p) return null;
-  if (p.src === 'att') return (await load.diary()).photoElement({id:p.note}, {drive_file_id:p.file, file_name:label || '하루 기록 사진', mime_type:'image/jpeg'}, size, {label, rt, retry, link, lazy:true});
-  if (p.src === 'od') return (await load.od()).odPhotoElement({id:p.id, name:label}, size, {label, rt, retry});
-  return (await load.phone()).element({kind:'phone', phoneId:p.id}, size, {label});
+const moduleOf = ref => ({att:load.diary, od:load.od, ph:load.phone})[refParts(ref)?.src];
+// 모듈을 받은 뒤(moduleOf)에는 바로 칸을 만든다.
+function elementOf(mod, ref, size, {label = '', retry = true, link = false} = {}) {
+  const p = refParts(ref);
+  if (p.src === 'att') return mod.photoElement({id:p.note}, {drive_file_id:p.file, file_name:label || '하루 기록 사진', mime_type:'image/jpeg'}, size, {label, rt, retry, link, lazy:true});
+  if (p.src === 'od') return mod.odPhotoElement({id:p.id, name:label}, size, {label, rt, retry});
+  return mod.element({kind:'phone', phoneId:p.id}, size, {label});
 }
+async function element(ref, size, options) { const get = moduleOf(ref); return get ? elementOf(await get(), ref, size, options) : null; }
 const sizeOf = slot => (slot.hasAttribute('data-rr-big') && !slot.closest('.rr-strip') ? 'large' : 'small');
 // 누르는 칸(BUTTON)과 달력 칸 바탕(SPAN)은 같은 사진이어도 그림을 바꿔 쓰지 않는다(↻ 모양·누름이 다르다).
 const keyOf = slot => `${slot.tagName}:${sizeOf(slot)}:${slot.dataset.rrPhoto}`;
 function mountPhotos(had = new Map()) { // had = keptPhotos(지금 없앨 칸)에서 모은 그림(글 하나 고쳤다고 사진을 새로 받거나 깜박이지 않게)
+  foldDay();
   for (const slot of root.querySelectorAll('[data-rr-photo]:not([data-on])')) {
     slot.dataset.on = '1';
     const key = keyOf(slot), kept = had.get(key)?.shift();
@@ -155,10 +159,12 @@ function keptPhotos(scope) {
 }
 async function viewPhoto(slot) {
   // 넘기기: 그날 펼침 안 사진은 그날 것끼리, 나머지는 화면의 큰 사진끼리
-  const box = slot.closest('.rr-strip'), all = [...(box || root).querySelectorAll('button[data-rr-photo]')].filter(b => !!b.closest('.rr-strip') === !!box), at = all.indexOf(slot), refs = all.map(b => b.dataset.rrPhoto);
+  const strip = slot.closest('.rr-strip'), all = [...(strip || root).querySelectorAll('button[data-rr-photo]')].filter(b => !!b.closest('.rr-strip') === !!strip), at = all.indexOf(slot), refs = all.map(b => b.dataset.rrPhoto);
   const names = all.map(b => b.getAttribute('aria-label'));
-  const [{openDocumentPhotoView}, els] = await Promise.all([import('./photo-view.js'), Promise.all(refs.map(ref => element(ref, 'large').catch(() => null)))]);
-  const item = i => ({file:{name:names[i]}, make:() => ({shown:names[i], box:els[i] || document.createElement('span')})});
+  // 크게 보는 그림은 그 장을 펼칠 때 만든다(그날 사진이 많아도 원본을 한꺼번에 받지 않게).
+  const [{openDocumentPhotoView}, mods] = await Promise.all([import('./photo-view.js'), Promise.all(refs.map(ref => moduleOf(ref)?.().catch(() => null)))]);
+  const boxes = new Map(), box = i => boxes.get(i) || boxes.set(i, mods[i] ? elementOf(mods[i], refs[i], 'large') : document.createElement('span')).get(i);
+  const item = i => ({file:{name:names[i]}, make:() => ({shown:names[i], box:box(i)})});
   openDocumentPhotoView({...item(Math.max(0, at)), trigger:slot, nav:refs.length > 1 ? {count:refs.length, index:at, item} : null});
 }
 
@@ -387,7 +393,7 @@ function photoMenu(slot) {
     run:id => { if (id === 'view') void viewPhoto(slot); else if (id === 'other') void pickPhoto(slot, {key, apply:x => change(key, x, '사진을 다른 것으로 했어요.')}); else void change(key, '', '사진을 뺐어요.'); }}));
 }
 // 사진 고르기: 그 자리의 날(대표 사진·먹은 것) 또는 기간 전체(표지·테마) 사진에서. 그날에 한 장뿐이면 기간 전체를 보인다. drop = 대표 사진 빼기 버튼.
-async function pickPhoto(trigger, {key, apply, drop = null}) {
+async function pickPhoto(trigger, {key, apply, drop = null, extra = []}) {
   const p = period(), note = st.note, day = /^p:[df]:(\d{4}-\d{2}-\d{2})$/.exec(key)?.[1];
   let modal = document.getElementById('reviewPhotoModal');
   if (!modal) {
@@ -407,9 +413,10 @@ async function pickPhoto(trigger, {key, apply, drop = null}) {
     const b = e.target.closest('[data-rrp-ref]'); if (!b) return;
     close(); void apply({ref:b.dataset.rrpRef, day:b.dataset.rrpDay, cap:b.dataset.rrpCap});
   };
-  const all = await readReportPhotos(p, rt, today()).catch(() => null);
+  const read = await readReportPhotos(p, rt, today()).catch(() => null);
   if (modal.classList.contains('hidden')) return;
-  if (!all) { grid.innerHTML = failHtml(); return; }
+  if (!read) { grid.innerHTML = failHtml(); return; }
+  const have = new Set(read.map(x => x.ref)), all = [...read, ...extra.filter(x => !have.has(x.ref))]; // extra = 펼친 날에 보이는 원드라이브 사진
   const near = all.filter(x => !day || x.day === day), list = sortPick(near.length > 1 || !day ? near : all, st.report.low);
   if (!list.length) { grid.innerHTML = emptyHtml('이 기간에 넣을 사진이 없어요'); return; }
   grid.replaceChildren(...list.map(x => { const b = document.createElement('button'); b.type = 'button'; b.className = 'icon-btn rrp-item'; b.dataset.rrpRef = x.ref; b.dataset.rrpDay = x.day; b.dataset.rrpCap = x.cap; b.setAttribute('aria-label', [dayName(x.day), x.cap].filter(Boolean).join(' ')); b.innerHTML = `<span class="rrp-pic"></span><span>${dayNo(x.day)}일</span>`; void element(x.ref, 'small', {retry:false}).then(el => el && b.firstChild.append(el)).catch(() => {}); return b; }));
@@ -423,11 +430,14 @@ function addPhoto(button, id) {
 function repPhoto(button, day) {
   if (locked()) return;
   const key = `p:d:${day}`;
-  void pickPhoto(button, {key, apply:x => change(key, x, '대표 사진을 바꿨어요.'), drop:st.report.cover[day] ? () => change(key, '', '대표 사진을 뺐어요.') : null});
+  const extra = (st.day?.day === day ? st.day.full?.photos || [] : []).filter(x => !x.ref.startsWith('ph:'));
+  void pickPhoto(button, {key, extra, apply:x => change(key, x, '대표 사진을 바꿨어요.'), drop:st.report.cover[day] ? () => change(key, '', '대표 사진을 뺐어요.') : null});
 }
 
 // ---- 날짜 누르기 → 그날 돌아보기 ----
 const cellOf = day => () => root.querySelector(`[data-rr-day="${day}"]`);
+// 펼친 날 사진 줄 접기(그릴 때마다·창 크기가 바뀔 때).
+function foldDay() { const panel = st.open && root.querySelector('[data-rr-day-panel]'); if (panel) foldStrip(panel, st.day?.all); }
 const holdAt = (day, work) => holdRow(cellOf(day), root.querySelector('[data-rr-hold]'), work);
 function toggleDay(day) {
   holdAt(day, () => {
@@ -439,19 +449,23 @@ function toggleDay(day) {
   });
   if (st.open) loadDay(day);
 }
-// 자리(size)를 먼저 잡고, 다 받으면 안쪽만 한 번에 바꾼다. 그사이 다른 날을 눌렀거나 닫았으면 버린다.
-function loadDay(day) {
+// 자리(size)를 먼저 잡고, 다 받으면 안쪽만 한 번에 바꾼다. 늦게 오는 원드라이브·폰 사진은 사진 칸만 바꾼다. 그사이 다른 날을 눌렀거나 닫았으면 버린다.
+const dayPhoto = (ref, label) => photo(ref, '', label);
+function loadDay(day, {ask = false} = {}) {
   const data = st.day = {day, size:null, full:null}, run = st.run;
   const still = () => live(run) && st.open === day && st.day === data;
   const fill = () => {
     const body = root.querySelector(`[data-rr-day-panel="${day}"] [data-rr-day-body]`); if (!body) return;
-    const had = keptPhotos(body);
-    holdAt(day, () => { body.innerHTML = data.full ? dayFullHtml(data.full, st.report.cover[day], (ref, label) => photo(ref, '', label)) : dayBoneHtml(data.size); });
+    const pics = data.full && body.querySelector(':scope > [data-rr-day-photos]'), box = pics || body; // 새로 그릴 칸
+    const had = keptPhotos(box), left = box.querySelector('.rr-strip')?.scrollLeft || 0;
+    holdAt(day, () => { box.innerHTML = !data.full ? dayBoneHtml(data.size) : pics ? dayPhotosHtml(data.full, st.report.cover[day], dayPhoto) : dayFullHtml(data.full, st.report.cover[day], dayPhoto); foldDay(); });
     mountPhotos(had);
+    const strip = box.querySelector('.rr-strip'); if (strip && left) strip.scrollLeft = left;
   };
-  const job = openReviewDay(day, rt, {today:today()});
+  const got = full => { if (!still()) return; data.full = full; fill(); };
+  const job = openReviewDay(day, rt, {today:today(), alive:still, ask, onPhotos:got});
   void job.size.then(size => { if (!still() || data.full) return; data.size = size; fill(); }).catch(() => {});
-  void job.full.then(full => { if (!still()) return; data.full = full; fill(); }).catch(() => { if (still()) { data.full = {day, diary:null, photos:[], records:[], failed:['day']}; fill(); } });
+  void job.full.then(got).catch(() => got({day, diary:null, photos:[], records:[], failed:['day']}));
 }
 
 function askAnswer(button) {
@@ -539,7 +553,8 @@ root.addEventListener('click', event => {
   const b = event.target.closest?.('button'); if (!b || b.disabled) return;
   if (b.dataset.rrDay) { toggleDay(b.dataset.rrDay); return; }
   if (b.hasAttribute('data-rr-day-close')) { const day = st.open; toggleDay(day); cellOf(day)()?.focus({preventScroll:true}); return; }
-  if (b.hasAttribute('data-rr-day-retry')) { loadDay(st.open); return; }
+  if (b.hasAttribute('data-rr-more')) { if (st.day) { st.day.all = true; foldDay(); } return; }
+  if (b.hasAttribute('data-rr-day-retry')) { loadDay(st.open, {ask:true}); return; }
   if (b.dataset.rrRep) { repPhoto(b, b.dataset.rrRep); return; }
   if (b.dataset.rrMenu) { openMenu(b); return; }
   if (b.dataset.rrPick !== undefined) { if (!locked()) void change('title', st.report.titles[Number(b.dataset.rrPick)], '제목을 정했어요.'); return; }
@@ -578,6 +593,7 @@ window.KPTURouter?.on?.('review', () => {
   first = false; void enter();
 });
 // 이 화면 안에서 메뉴 [돌아보기]를 또 누르면 기록 칸이 하나 는다. 뒤로가기로 앞 칸에 오면 그 칸의 기간을 다시 그린다(라우터가 자리를 다 고쳐 쓴 다음에 본다).
+window.addEventListener('resize', foldDay);
 window.addEventListener('popstate', () => setTimeout(() => {
   const at = window.KPTURouter?.current === 'review' ? reviewPlace(window.KPTURouter.place?.('review')?.rp) : null;
   if (at && placeOf(at.kind, at.from) !== placeOf(st.kind, st.from)) void show(at.kind, at.from);

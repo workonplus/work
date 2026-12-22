@@ -57,9 +57,10 @@ export async function oldReportNote(page, {id = N_PLAIN} = {}) {
 }
 
 // opts: ai 'ok'|'limit'|'down'|'bad', soon = 다음 주 투표를 앞둔 주, photos·records false면 그 재료 없음, hold(서버 답을 붙드는 약속)
-export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], soon = false, beforeLoad = null, calendar = false} = {}) {
+export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], soon = false, beforeLoad = null, calendar = false, od = {}, origins = {}} = {}) {
   const pics = calendar ? {...PHOTOS, ...CALENDAR} : PHOTOS;
-  const seen = {diary:[], ai:[], posts:[], patches:[], photos:[], errors:[]}, state = {notes:[...notes], ai, hold};
+  // od = {days:{'2026-12-13':[{id, name, taken_at}]}, connected, fail, hold} — 원드라이브 그날 사진. origins = {하루 기록 파일 id: 'onedrive:<id>'}.
+  const seen = {diary:[], ai:[], posts:[], patches:[], photos:[], errors:[], od:[]}, state = {notes:[...notes], ai, hold, od:{days:{}, connected:true, fail:false, hold:null, ...od}};
   page.on('pageerror', e => seen.errors.push(e.message));
   // 하루 기록 행(글은 시험 중에 고쳐질 수 있다)
   const texts = {...(rich ? F.DIARY : {'2026-12-03':F.DIARY['2026-12-03']})};
@@ -68,9 +69,21 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
     return {v:'ed1', doc:{type:'doc', content:text.split('\n').flatMap((line, i) => [{type:'paragraph', attrs:{style:'body2'}, content:[{type:'text', text:line}]}, ...body.filter(f => f.body === i).map(f => ({type:'image', attrs:{src:`drive:${f.drive_file_id}`}}))])}};
   };
   const rows = () => Object.entries(texts).map(([d, text]) => ({id:diaryId(d), journal_day:d, raw_text:text, doc:docOf(d, text), updated_at:F.NOW, attachments:photos ? (pics[d] || []).map(({body:_body, ...f}) => f) : [],
-    metadata:{body_photos:(pics[d] || []).filter(f => f.body !== undefined).map(f => f.drive_file_id), photo_comments:Object.fromEntries((pics[d] || []).filter(f => COMMENTS[f.drive_file_id]).map(f => [f.drive_file_id, COMMENTS[f.drive_file_id]]))}}));
+    metadata:{photo_origins:origins, body_photos:(pics[d] || []).filter(f => f.body !== undefined).map(f => f.drive_file_id), photo_comments:Object.fromEntries((pics[d] || []).filter(f => COMMENTS[f.drive_file_id]).map(f => [f.drive_file_id, COMMENTS[f.drive_file_id]]))}}));
   const routes = async () => {
     await farSession(page); // 시각이 12월이라 기본 가짜 로그인은 이미 끝난 것이 된다
+    await page.route('https://od-thumb.example.test/**', r => r.fulfill({contentType:'image/svg+xml', headers:{'access-control-allow-origin':'*'}, body:art('hill')}));
+    await page.route(`${SB}/functions/v1/onedrive-photos**`, async r => {
+      const body = r.request().postDataJSON(); seen.od.push(body.action === 'photos' ? `photos:${body.month}` : body.action);
+      if (body.action === 'status') return r.fulfill({json:{configured:true, connected:state.od.connected, folder:state.od.connected ? {name:'카메라'} : null, whole:true}});
+      if (body.action === 'photos') {
+        await state.od.hold;
+        if (state.od.fail) return r.fulfill({status:502, json:{error:'onedrive_unavailable'}});
+        return r.fulfill({json:{month:body.month, days:Object.fromEntries(Object.entries(state.od.days).filter(([d]) => d.startsWith(body.month))), truncated:false}});
+      }
+      if (body.action === 'photo-urls') return r.fulfill({json:{urls:Object.fromEntries(body.ids.map(id => [id, `https://od-thumb.example.test/${id}.svg`])), failed:{}}});
+      return r.fulfill({json:{}});
+    });
     await page.route('**/arsenal/matches.js*', r => r.fulfill({contentType:'text/javascript', body:`window.ARSENAL_MATCHES=${JSON.stringify(MATCHES)};`}));
     await page.route(`${SB}/rest/v1/app_note_folders**`, r => (r.request().method() === 'GET' ? r.fulfill({json:[]}) : r.fulfill({json:[{id:`f400000${Math.random().toString().slice(2, 3)}-0000-4000-8000-000000000000`, ...r.request().postDataJSON(), created_at:F.NOW}]})));
     await page.route(`${SB}/rest/v1/app_record_links?**`, r => (new URL(r.request().url()).searchParams.has('note_id') ? r.fulfill({json:[]}) : r.fallback()));
