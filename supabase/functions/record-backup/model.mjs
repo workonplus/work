@@ -43,6 +43,7 @@ export const CATEGORIES = Object.freeze([
     { name: 'app_note_board_texts', label: '보드 글 상자', ...ws },
     { name: 'app_note_comments', label: '옛 노트 메모', ...ws },
     { name: 'app_memos', label: '메모', ...ws }, // S69-94 NOTE-메모통일: 노트·읽을 거리·저장한 글 메모(표가 아직 없으면 handler가 건너뜀)
+    { name: 'app_record_ties', label: '서로 이은 기록', ...ws }, // 요청 #4325: 이은 짝(표가 아직 없으면 handler가 건너뜀)
   ] },
   { key: 'reports', label: '조직 보고 · 사업 보고', tables: [
     { name: 'app_suborganizations', label: '담당조직', ...ws },
