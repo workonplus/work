@@ -8,6 +8,7 @@ import {plantFolder, plantItems, placeChips, placeOptions, plantProp, placeOf, f
 import {createPastMover, openPastSheet} from './life-past.js';
 import {readPlants, createPlant, readLogSummary, moveFirst, ensureSeen, ensurePast, attachPlantPhoto, recordPlantPhotos} from './life-plants-data.js';
 import {openPlantRecord, clearPlantDrafts} from './life-plants-record.js';
+import {createPlantShots} from './life-plants-shot.js';
 import {readNoteFolders} from './note-folders-data.js';
 import {listNoteTimeline, editNoteTimeline, trashNoteTimeline, restoreNoteTimeline} from './note-timeline-data.js';
 import {groupByDay, dayHead, entryBody, entryLine, markOf, mergeInput, notePhotoFiles, livePhotoFiles, noteVideoFiles, photoDays, seoulDay} from './note-timeline-model.mjs';
@@ -300,8 +301,11 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const id = S.open, note = noteOf(id), rows = S.logs.get(id) || []; if (!note) return;
     const files = new Map(notePhotoFiles(note).map(f => [f.drive_file_id, f])), order = [];
     for (const g of [...groupByDay(rows)].reverse()) for (const r of [...g.rows].reverse()) for (const fid of r.photo_files || []) if (files.has(fid) && !order.includes(fid)) order.push(fid);
-    const file = files.get(btn.dataset.lpPhoto); if (file) openPhotoView({row: note, file, files: order.map(fid => files.get(fid)), trigger: btn, rt});
+    const file = files.get(btn.dataset.lpPhoto); if (file) openPhotoView({row: note, file, files: order.map(fid => files.get(fid)), trigger: btn, rt, actions: shots.viewActions(btn)});
   }
+  // 기록 줄 사진 한 장의 메뉴·[삭제](life-plants-shot.js)
+  const shots = createPlantShots({rt, box: detail, noteOf: id => noteOf(id), openId: () => S.open, logs: id => S.logs.get(id) || [], inLine: (id, job) => inLine(id, job), setLog: (id, fn) => setLog(id, fn), loadLog: id => loadLog(id),
+    moved: (id, row) => { merge(id, row); if (here()) draw(); }});
   // ---------- 열기·닫기 ----------
   let scrollAt = 0;
   function show(id, {focus = true} = {}) {
@@ -669,7 +673,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     else if (b.dataset.lpPhoto) openPhoto(b);
     else if (b.dataset.lpState) { const prop = plantProp(propsOf(), STATE, 'status'); if (prop) setProps(id, {[prop.id]: noteOf(id)?.props?.[prop.id] === b.dataset.lpState ? null : b.dataset.lpState}); }
   });
-  attachThumbPhotoMenu(detail); // 기록 줄 사진 꾹 누르기(PC 우클릭) = 공용 사진 메뉴. 그 우클릭은 줄 메뉴보다 먼저 사진 메뉴가 받는다
+  attachThumbPhotoMenu(detail, {removeOf: shots.removeOf}); // 기록 줄 사진 꾹 누르기(PC 우클릭) = 공용 사진 메뉴. 그 우클릭은 줄 메뉴보다 먼저 사진 메뉴가 받는다
   detail.addEventListener('contextmenu', e => {
     const item = e.target.closest?.('[data-lp-item]'); if (!item || e.pointerType === 'touch' || e.defaultPrevented) return;
     const at = appMenuPoint(e, item, {rowOnly: true}); if (!at) return; e.preventDefault(); recMenu(item, item.dataset.lpItem, at);

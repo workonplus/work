@@ -63,15 +63,18 @@ function showPhotoBox(shown, content, trigger) {
 // row: 사진이 붙은 노트(id 필요), file: 그 노트의 첨부 한 개.
 // PHOTO-크게보기넘기기(S71-72): files(선택) = 같은 노트·같은 기록 줄에 붙은 사진 목록(누른 사진 포함, 보이는 순서). 두 장 이상이면
 // 사업 보고 사진 줄과 같은 넘기기(밀기·‹ ›·←→·'1/2')를 openDocumentPhotoView의 nav 그대로 쓴다 — 넘기기 구현은 이 파일에 하나.
-export function openPhotoView({row, file, files = null, trigger = null, rt = window.KPTURuntime}) {
+// actions(선택) = (첨부 한 개) → openDocumentPhotoView의 ⋯ 메뉴 항목. 주면 크게 보기에 ⋯가 생긴다(식물 기록 사진 [삭제]).
+export function openPhotoView({row, file, files = null, trigger = null, rt = window.KPTURuntime, actions = null}) {
   if (!row?.id || !file || current) return false;
   const list = Array.isArray(files) ? files.filter(f => f?.drive_file_id) : [];
   const at = list.findIndex(f => f.drive_file_id === file.drive_file_id);
   if (list.length > 1 && at >= 0) {
-    const itemOf = i => { const f = list[i], shown = attachmentName(f, '사진'); return {file: {name: shown}, make: () => ({shown, box: photoElement(row, f, 'large', {label: shown, rt})})}; };
+    const more = actions && {actions: item => actions(item.source)}; // ⋯ 메뉴(부르는 쪽이 줄 때)는 첫 장과 함께 넘긴다
+    const itemOf = i => { const f = list[i], shown = attachmentName(f, '사진'); return {...more, file: {name: shown}, source: f, make: () => ({shown, box: photoElement(row, f, 'large', {label: shown, rt})})}; };
     return openDocumentPhotoView({...itemOf(at), trigger, nav: {count: list.length, index: at, item: itemOf}});
   }
   const shown = attachmentName(file, '사진');
+  if (actions) return openDocumentPhotoView({file: {name: shown}, make: () => ({shown, box: photoElement(row, file, 'large', {label: shown, rt})}), trigger, actions: () => actions(file)});
   return showPhotoBox(shown, photoElement(row, file, 'large', {label: shown, rt}), trigger);
 }
 
@@ -179,6 +182,13 @@ export function openDocumentPhotoView({file, getUrl, driveHref = '', preview = n
   if (nav) Object.assign(current.hooks, {at: () => index, count: () => nav.count, goTo: to => { if (to < 0 || to >= nav.count || to === index) return false; step(to - index); return true; }});
   prev.addEventListener('click', () => step(-1)); next.addEventListener('click', () => step(1));
   box.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); } else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); } });
+  // Delete 키 = ⋯ 메뉴의 deleteKey 항목(있을 때만).
+  if (actions) box.addEventListener('keydown', async e => {
+    if (e.key !== 'Delete' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const action = (actions(item) || []).find(a => a.deleteKey); if (!action) return;
+    e.preventDefault();
+    if (await action.run(item) === true && current?.box === box) closePhotoView();
+  });
   paint(first);
   return true;
 }

@@ -77,6 +77,26 @@ export function splitPieces(list, groups) {
   const away = new Set(groups.flatMap(g => g.photos));
   return {stay: list.filter(p => !away.has(p.id)), days: groups.map(g => ({day: g.day, pieces: list.filter(p => g.photos.includes(p.id))}))};
 }
+// 사진 한 장 빼기(요청 4942번). 그 사진의 설명은 버리지 않는다: 같은 묶음의 앞 사진(설명 없음)이 이어받고, 앞 사진이 없으면 그 자리에 글로 남는다. 그 사진이 없으면 null.
+export function dropPhoto(list, id) {
+  const at = (list || []).findIndex(p => p.t === 'photo' && p.id === id); if (at < 0) return null;
+  const {memo} = list[at], out = list.filter((_, i) => i !== at);
+  if (memo) { const prev = out[at - 1]; if (prev?.t === 'photo' && !prev.memo) out[at - 1] = {...prev, memo}; else out.splice(at, 0, {t: 'text', text: memo}); }
+  return out;
+}
+// 빼기 되돌리기. before = 빼기 전, after = 뺀 직후. 그 뒤 달라진 것이 없으면 before 그대로, 그사이 기록이 바뀌었으면 지금 것(current)에 그 사진만 원래 자리에 다시 넣는다(옮겨 간 설명도 돌려놓음).
+export function putPhotoBack(current, before, after, id) {
+  if (JSON.stringify(cleanPieces(current)) === JSON.stringify(cleanPieces(after))) return before;
+  const at = (before || []).findIndex(p => p.t === 'photo' && p.id === id);
+  if (at < 0 || current.some(p => p.id === id)) return current;
+  const {memo} = before[at]; let out = [...current];
+  if (memo) {
+    const moved = out.findIndex(p => (p.t === 'text' ? p.text === memo : p.memo === memo));
+    if (moved >= 0) out = out[moved].t === 'text' ? out.filter((_, i) => i !== moved) : out.map((p, i) => { if (i !== moved) return p; const {memo: _, ...rest} = p; return rest; });
+  }
+  out.splice(Math.min(at, out.length), 0, before[at]);
+  return out;
+}
 // 앞에 붙일 말(합친 기록의 날짜·표시)을 첫 글(글 조각 또는 설명) 앞에 붙인다. 글이 없으면 마지막 사진·영상의 설명으로, 조각이 없으면 글 하나로.
 export function prefixPieces(list, head, glue) {
   if (!head) return list;
