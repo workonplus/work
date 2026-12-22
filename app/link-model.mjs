@@ -53,14 +53,14 @@ export function mergeRows(me, ...lists) {
 }
 
 const GONE_NAMES = {highlight: '밑줄', memo: '메모', note: '노트', org_record: '기록', meeting: '보고', document: '파일', event: '일정'};
-const EVENT_TITLE = '일정';
+const EVENT_TITLE = '일정 (열 수 없음)';
 // 줄 제목 한 줄. 밑줄·메모는 그 글, 잠긴 노트는 '잠긴 노트', 영구 삭제는 '지워진 …'(남은 사본).
 export function rowTitle(row, {locked = false} = {}) {
   if (locked) return row.type === 'note' ? '잠긴 노트' : '잠김';
   const own = row.type === 'highlight' || row.type === 'memo' ? row.quote || row.title : row.title || row.quote;
   const line = own ? previewText(String(own), 120) || String(own) : '';
   if (row.state === 'gone') return `지워진 ${GONE_NAMES[row.type] || '기록'}${line ? ` · ${line}` : ''}`; // ui-words-ok 설계 3-2 회색 줄 낱말('지워진 밑줄')
-  if (row.type === 'event') return EVENT_TITLE;
+  if (row.type === 'event') return row.title || EVENT_TITLE;
   return line || '제목 없음';
 }
 

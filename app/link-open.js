@@ -57,11 +57,19 @@ async function openMarkSource(homeType, homeRef, ref, from) {
   await router()?.openFrom?.('outside', null, {back});
 }
 
+// 일정: 일정 화면의 기존 상세(수정 창). 뒤로 한 번 = 연결을 누르던 자리.
+async function openEvent(id, calendar, from) {
+  const open = async () => { await window.__KPTU_CALENDAR_INTERACTIONS_READY__; window.KPTUCalendarEvents?.open(id, calendar, {history: true}); return true; };
+  if (router()?.current === 'calendar') return open();
+  return router()?.openFrom?.('calendar', open, {back: from.back || null});
+}
+
 // from: {kind:'note'|'meeting'|'sheet', id, back(), trigger}. 돌려줌 없음(실패는 알림).
 export async function openLinkTarget(row, from = {}) {
   const {type, ref, homeType, homeRef} = row;
   // 창에서 다른 화면으로 나갈 때: 기록 창은 먼저 닫고(기록 칸 정리 뒤) 옮긴다. 사업 보고 창은 openFrom이 닫는다.
-  const leave = next => { if (from.kind === 'sheet') closeRecordSheet({focus: false, then: next}); else next(); };
+  // 일정 창에서 나갈 때도 창을 닫고 옮긴다.
+  const leave = next => { if (from.kind === 'sheet') closeRecordSheet({focus: false, then: next}); else if (from.kind === 'event') { from.close?.(); next(); } else next(); };
   const toNote = id => leave(() => {
     const here = window.KPTUNoteLinks;
     if (from.kind === 'note' && here?.open(id)) return;
@@ -70,6 +78,7 @@ export async function openLinkTarget(row, from = {}) {
     void router()?.openFrom?.('basket', null, {back: from.back || null}).catch(failed);
   });
   try {
+    if (from.blocked?.() && type !== 'org_record' && type !== 'meeting') return;
     if (type === 'note') return toNote(ref);
     if (type === 'meeting') return await openMeeting(ref);
     if (type === 'org_record') return await openOrgRecord(ref, {trigger: from.trigger});
@@ -79,6 +88,7 @@ export async function openLinkTarget(row, from = {}) {
         void router()?.openFrom?.('library', async () => (await import('./library-memo.js')).openDocumentMemo(ref), {back: from.back || null}).catch(failed);
       });
     }
+    if (type === 'event') return leave(() => void openEvent(ref, row.calendar, from).catch(failed));
     if (type === 'highlight' && homeType === 'note') { requestNoteMarkOpen(homeRef, ref); return toNote(homeRef); }
     if (type === 'highlight' && homeRef && ['reading', 'news', 'outside', 'telegram'].includes(homeType)) return leave(() => void openMarkSource(homeType, homeRef, ref, from).catch(failed));
     if ((type === 'highlight' || type === 'memo') && homeType && homeRef) {

@@ -2,6 +2,7 @@
 //  - 노트 ↔ 사업 보고·업무 자료 = app_record_links(기존 표), 그 밖 = app_tie_add·app_ties_read·app_tie_remove(app_record_ties).
 //  - 저장은 서버만. 기기에 아무것도 두지 않고, 읽은 줄은 이 화면 메모리에만 잠깐 둔다(다시 열 때 먼저 그리기).
 import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey} from './link-model.mjs';
+import {seoulDateKey} from './meeting-time.js';
 
 const rtOf = () => window.KPTURuntime;
 const ws = () => rtOf()?.context?.read?.()?.workspace?.id || '';
@@ -23,15 +24,15 @@ export async function moveTies(type, from, to) {
 export const cache = new Map(); // 끝점 열쇠 → 마지막으로 읽은 줄
 window.addEventListener('kptu:session-changed', () => cache.clear());
 
-// 사업 보고의 app_record_links(노트 → 이 보고). 노트 이름·잠금 판정 칸을 함께.
-async function linkRowsOfMeeting(id) {
-  const links = await list(`/rest/v1/app_record_links?workspace_id=eq.${enc(ws())}&meeting_id=eq.${enc(id)}&note_id=not.is.null&status=eq.confirmed&select=id,note_id&order=id.asc`);
+// 사업 보고·업무 자료의 app_record_links(노트 → 이 기록). 노트 이름·잠금 판정 칸을 함께.
+async function linkRowsOfTarget(column, id) {
+  const links = await list(`/rest/v1/app_record_links?workspace_id=eq.${enc(ws())}&${column}=eq.${enc(id)}&note_id=not.is.null&status=eq.confirmed&select=id,note_id&order=id.asc`);
   const notes = await byIds('app_notes', links.map(l => l.note_id), 'id,title,raw_text,kind,record_kind,metadata', '&deleted_at=is.null');
   const byId = new Map(notes.map(n => [n.id, n]));
   return links.flatMap(l => {
     const n = byId.get(l.note_id);
     if (!n || (n.kind && n.kind !== 'note') || n.record_kind === 'report') return [];
-    return [{table: 'links', id: l.id, noteId: n.id, column: 'meeting_id', type: 'note', ref: n.id, state: 'live', title: n.title || n.raw_text || '', note: n}];
+    return [{table: 'links', id: l.id, noteId: n.id, column, type: 'note', ref: n.id, state: 'live', title: n.title || n.raw_text || '', note: n}];
   });
 }
 
@@ -43,17 +44,45 @@ async function withNoteFolders(rows) {
   const byId = new Map((await byIds('app_notes', ids, 'id,metadata')).map(n => [n.id, n]));
   return rows.map(r => need.includes(r) ? {...r, note: byId.get(r.type === 'note' ? r.ref : r.homeRef) || null} : r);
 }
+// 일정 줄의 제목·날짜는 저장하지 않고 그때 내 Google에서 읽는다(설계 9-3). 못 읽으면 '열 수 없음' 줄.
+const gcal = query => api(`/functions/v1/google-calendar?${query}`, {singleFlight: false});
+export const eventLine = e => {
+  const at = String(e?.start || ''), day = /^\d{4}-\d{2}-\d{2}$/.test(at) ? at : Number.isFinite(Date.parse(at)) ? seoulDateKey(new Date(at)) : '';
+  return [day && `${Number(day.slice(5, 7))}.${Number(day.slice(8, 10))}`, String(e?.title || '').trim() || '제목 없음'].filter(Boolean).join(' ');
+};
+async function withEvents(rows) {
+  return Promise.all(rows.map(async r => {
+    if (r.type !== 'event') return r;
+    try {
+      const got = await gcal(`action=event&eventId=${enc(r.ref)}&calendarId=${enc(r.calendar || 'primary')}`);
+      if (got?.event?.id && got.event.status !== 'cancelled') return {...r, title: eventLine(got.event)};
+    } catch { /* 아래 '열 수 없음' */ }
+    return {...r, state: 'closed', title: ''};
+  }));
+}
+// 고르기 창 '일정': 내 Google 캘린더 앞뒤 두 달(저장하지 않는다). 늦으면 그 칸만 못 읽음.
+const EVENT_WAIT = 4000, DAY = 86400000;
+async function eventCandidates() {
+  const now = Date.now();
+  const got = await Promise.race([
+    gcal(`action=events&timeMin=${enc(new Date(now - 62 * DAY).toISOString())}&timeMax=${enc(new Date(now + 62 * DAY).toISOString())}`),
+    new Promise((_, no) => setTimeout(() => no(new Error('slow')), EVENT_WAIT)),
+  ]);
+  if (!Array.isArray(got?.events) || (got.warning && !got.events.length)) throw new Error('unexpected');
+  return got.events.filter(e => e?.id).map(e => ({ref: e.id, calendar: e.calendarId || 'primary', title: eventLine(e)}));
+}
 export const rowLocked = row => (row.type === 'note' || row.homeType === 'note') && !!row.note && !!window.KPTUFeatureLock?.noteHidden?.(row.note);
 
 // me의 연결 줄. noteLinks = 노트 화면이 이미 읽은 app_record_links 줄(있으면 다시 읽지 않는다). 실패하면 던진다(부른 쪽이 한 줄로 알림).
 export async function readConnections(me, {noteLinks = null} = {}) {
   const [ties, links] = await Promise.all([
     rpc('app_ties_read', {p_refs: [{type: me.type, ref: me.ref}]}),
-    me.type === 'meeting' ? linkRowsOfMeeting(me.ref)
+    me.type === 'meeting' ? linkRowsOfTarget('meeting_id', me.ref)
+      : me.type === 'document' ? linkRowsOfTarget('document_id', me.ref)
       : me.type === 'note' && !noteLinks ? list(`/rest/v1/app_record_links?workspace_id=eq.${enc(ws())}&note_id=eq.${enc(me.ref)}&status=eq.confirmed&select=id,note_id,status,meeting_id,document_id,meeting:app_meetings!app_record_links_meeting_id_fkey(title,series_name),document:app_documents(title)`).then(rows => rowsFromNoteLinks(me.ref, rows))
       : Promise.resolve([]),
   ]);
-  const rows = await withNoteFolders(rowsFromTies(Array.isArray(ties?.rows) ? ties.rows : []));
+  const rows = await withEvents(await withNoteFolders(rowsFromTies(Array.isArray(ties?.rows) ? ties.rows : [])));
   return {ties: rows, links};
 }
 
@@ -71,7 +100,7 @@ export async function addConnection(me, other, {origin = 'manual'} = {}) {
     announce();
     return {table: 'links'};
   }
-  const answer = await rpc('app_tie_add', {p_a: {type: me.type, ref: me.ref}, p_b: {type: other.type, ref: other.ref, ...(other.calendar ? {calendar: other.calendar} : {})}, p_origin: origin, p_dismiss: false});
+  const answer = await rpc('app_tie_add', {p_a: {type: me.type, ref: me.ref, ...(me.calendar ? {calendar: me.calendar} : {})}, p_b: {type: other.type, ref: other.ref, ...(other.calendar ? {calendar: other.calendar} : {})}, p_origin: origin, p_dismiss: false});
   announce();
   return {table: 'ties', id: answer?.id};
 }
@@ -94,7 +123,7 @@ export const forget = me => cache.delete(linkKey(me));
 
 // 고르기 창 후보. 종류마다 최근 것부터 LIMIT개(제목만). 한 종류를 못 읽어도 나머지는 보인다.
 export const PICK_LIMIT = 300;
-export const PICK_KINDS = Object.freeze(['note', 'org_record', 'meeting', 'document', 'highlight', 'memo']);
+export const PICK_KINDS = Object.freeze(['note', 'org_record', 'meeting', 'document', 'highlight', 'memo', 'event']);
 export async function readCandidates() {
   const w = enc(ws()), tail = `&limit=${PICK_LIMIT}`;
   const hidden = n => !!window.KPTUFeatureLock?.noteHidden?.(n);
@@ -116,10 +145,11 @@ export async function readCandidates() {
       .then(rows => shownHomes(rows, 'source_type', 'source_id')).then(rows => rows.map(r => ({ref: r.id, title: r.quote}))),
     memo: list(`/rest/v1/app_memos?workspace_id=eq.${w}&select=id,body,target_type,target_id&order=created_at.desc,id.desc${tail}`)
       .then(rows => shownHomes(rows, 'target_type', 'target_id')).then(rows => rows.map(r => ({ref: r.id, title: r.body}))),
+    event: eventCandidates(),
   };
   const out = {failed: []};
   await Promise.all(PICK_KINDS.map(async type => {
-    try { out[type] = (await jobs[type]).map(r => ({type, ref: r.ref, title: String(r.title || '제목 없음').replace(/\s+/g, ' ').trim().slice(0, 120)})); }
+    try { out[type] = (await jobs[type]).map(r => ({type, ref: r.ref, ...(r.calendar ? {calendar: r.calendar} : {}), title: String(r.title || '제목 없음').replace(/\s+/g, ' ').trim().slice(0, 120)})); }
     catch { out[type] = []; out.failed.push(type); }
   }));
   return out;

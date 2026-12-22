@@ -58,7 +58,7 @@ function createLine(host, first) {
     host.querySelector('[data-link-fail]').hidden = !failed;
     list.hidden = folded || !all.length;
     const html = all.map(r => {
-      const locked = rowLocked(r), title = rowTitle(r, {locked}), gone = r.state === 'gone';
+      const locked = rowLocked(r), title = rowTitle(r, {locked}), gone = r.state === 'gone' || r.state === 'closed'; // closed = 못 읽는 일정(✕는 그대로)
       // 밑줄에서 이어 쓴 노트의 그 밑줄 줄(설계 3-3).
       const sub = me.type === 'note' && r.origin === 'continue' && (r.type === 'highlight' || r.type === 'memo') ? '이어 쓴 계기' : LINK_KINDS[r.type]?.sub || '';
       const inner = `${kindTagHtml(r.type)}<span class="link-title">${esc(title)}</span>${sub ? `<small class="link-sub">${esc(sub)}</small>` : ''}`;
@@ -187,8 +187,9 @@ async function createAndLink(p) {
   } catch { notify('새 노트를 만들지 못했어요. 다시 눌러 주세요.', {error: true}); }
 }
 function view() {
-  const chips = [[ALL, '전체'], ...PICK_KINDS.map(t => [t, LINK_KINDS[t].name])];
-  const types = pick.chip ? [pick.chip] : PICK_KINDS;
+  const chips = [[ALL, '전체'], ...(pick.me.type === 'event' ? PICK_KINDS.filter(t => t !== 'event') : PICK_KINDS).map(t => [t, LINK_KINDS[t].name])];
+  const kinds = pick.me.type === 'event' ? PICK_KINDS.filter(t => t !== 'event') : PICK_KINDS; // 일정끼리는 잇지 않는다(서버)
+  const types = pick.chip ? [pick.chip] : kinds;
   const self = linkKey(pick.me);
   const items = types.flatMap(t => pick.found?.[t] || []).filter(x => linkKey(x) !== self).map(x => {
     const key = linkKey(x), inner = `${kindTagHtml(x.type)}<span class="home-choice-name">${esc(x.title)}</span>`;
@@ -196,7 +197,7 @@ function view() {
       ? `<div class="home-choice-row link-pick-row link-pick-done" data-sheet-item data-link-done="${esc(key)}">${inner}<small>연결됨</small></div>`
       : orgRow({id: key, name: x.title}, pick.chosen.has(key), esc, {lead: kindTagHtml(x.type)});
   }).join('');
-  const lost = types.some(t => pick.found?.failed.includes(t));
+  const lost = types.some(t => pick.found?.failed.includes(t) && (t !== 'event' || pick.chip === 'event')); // Google을 안 이은 사람에게 '전체'에서 알리지 않는다
   return {title: '연결하기', search: '찾기', searchAlways: true,
     html: `<div class="link-chips" role="group" aria-label="종류">${chips.map(([v, label]) => `<button type="button" class="ds-chip link-chip" data-link-chip="${v}" aria-pressed="${pick.chip === v}">${esc(label)}</button>`).join('')}</div>${pick.chip === 'note' && pick.newNote ? '<button type="button" class="row-act link-new" data-link-new>＋ 새 노트 만들어 잇기</button>' : ''}${lost ? '<p class="link-pick-lost" role="status">일부 목록을 읽지 못했어요.</p>' : ''}<div class="link-pick-list">${items || (lost ? '' : emptyHtml('맞는 항목 없음'))}</div>`};
 }

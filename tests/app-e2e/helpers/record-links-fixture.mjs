@@ -13,7 +13,7 @@ const meeting=(id,title)=>({id,workspace_id:'w',title,series_name:title,meeting_
 export const highlight=(id,over={})=>({id,workspace_id:'w',source_type:'note',source_id:N1,quote:'가상 첫 노트',quote_prefix:'',quote_suffix:'',memo:null,source_title:'가상 첫 노트',source_media:'노트',source_date:stamp,source_url:'',created_at:stamp,updated_at:stamp,...over});
 export const memo=(id,over={})=>({id,workspace_id:'w',target_type:'note',target_id:N1,target_title:'가상 첫 노트',body:'가상 메모 글',quote:null,kind:null,created_at:stamp,updated_at:stamp,...over});
 
-export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],readFail=false,locks=null}={}){
+export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],events=[],readFail=false,locks=null}={}){
   await page.setViewportSize({width,height:width>900?800:900});
   await openHome(page);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -50,7 +50,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
       const [a,b]=ends(t),mine=same(a,me)?a:same(b,me)?b:null;if(!mine)continue;
       const other=mine===a?b:a,now=one(other.type,other.ref);
       if(now?.state==='trash')continue;
-      rows.push({id:t.id,for:me,other:{...other,state:now?'live':'gone',title:now?.title??t.title??null,quote:now?.quote??t.quote??null,home_type:now?.home_type,home_ref:now?.home_ref},origin:t.origin,started:mine===a,created_at:stamp});
+      rows.push({id:t.id,for:me,other:{...other,state:other.type==='event'?'event':now?'live':'gone',...(other.type==='event'?{calendar:t.calendar||'primary'}:{}),title:now?.title??t.title??null,quote:now?.quote??t.quote??null,home_type:now?.home_type,home_ref:now?.home_ref},origin:t.origin,started:mine===a,created_at:stamp});
     }
     return route.fulfill({json:{rows,more:false}});
   });
@@ -72,6 +72,13 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
     const b=route.request().postDataJSON();db.calls.push(['move',b.p_type,b.p_from,b.p_to]);
     let moved=0;for(const t of db.ties)for(const k of ['a','b'])if(t[k][0]===b.p_type&&t[k][1]===b.p_from){t[k]=[b.p_type,b.p_to];moved++;}
     return route.fulfill({json:{ok:true,moved,merged:0}});
+  });
+  // 가짜 Google 캘린더(읽기만). events에 없는 id는 없는 일정.
+  await page.route('**/functions/v1/google-calendar**',route=>{
+    const q=new URL(route.request().url()).searchParams,action=q.get('action');db.calls.push(['google',action]);
+    if(action==='events')return route.fulfill({json:{events,colors:{}}});
+    if(action==='event'){const e=events.find(x=>x.id===q.get('eventId'));return e?route.fulfill({json:{event:e,eventColors:{}}}):route.fulfill({status:404,json:{error:'not found',code:'not_found'}});}
+    return route.fulfill({json:{connected:true,enabled:true,selected:['primary'],calendars:[{id:'primary',summary:'가상 캘린더',primary:true,accessRole:'owner'}],colors:{},eventColors:{}}});
   });
   const matching=(rows,query)=>rows.filter(row=>[...query].every(([key,value])=>!(key in row)||(value.startsWith('eq.')?String(row[key]??'')===value.slice(3):value.startsWith('in.(')?value.slice(4,-1).split(',').includes(String(row[key])):value==='is.null'?row[key]==null:value==='not.is.null'?row[key]!=null:true)));
   await page.route(SB+'/rest/v1/**',async route=>{

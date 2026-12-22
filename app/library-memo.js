@@ -25,7 +25,11 @@ export async function openDocumentMemo(id, {doc = null, trigger = null} = {}) {
   if (!d) { try { d = await readDocument(id); } catch { d = null; } }
   if (!d) return false;
   const title = documentTitle(d), meta = ['업무 자료', d.category || '', dayOf(d.document_date || d.created_at)].filter(Boolean).join(' · ');
+  const tie = {type: 'document', ref: d.id, title};
+  // LINK(요청 4325): 메모 위 '연결' 줄. 창을 띄우기 전에 읽어 두어 줄이 뒤늦게 끼어들지 않게.
+  await import('./link-line.js').then(line => line.preloadLinks(tie)).catch(() => {});
   return openRecordSheet({
+    tie,
     row: {raw_text: String(d.description || ''), occurred_at: null},
     title, meta, trigger,
     memo: {type: 'document', id: d.id, title},
