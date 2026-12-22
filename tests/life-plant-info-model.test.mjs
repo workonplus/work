@@ -48,6 +48,38 @@ test('빈 식물 차례 채우기: 오늘 채운 수만큼 하루 상한에서 �
   assert.deepEqual(m.backlog(empty, {today, tried: new Set(['e0'])}), ['e1', 'e2', 'e3', 'e4']);
 });
 
+test('저절로 묻기: 오늘 물어본 식물은 실패했어도 다음 날(서울)까지 다시 묻지 않고, 이름을 바꾸면 묻는다', () => {
+  const tried = m.markTry(null, {name: '남천', now: '2026-12-21T14:00:00Z'}); // 서울 12-21 23시
+  assert.equal(m.canTry(note('남천'), {today: '2026-12-21'}), true);
+  assert.equal(m.canTry(note('남천', tried), {today: '2026-12-21'}), false);
+  assert.equal(m.canTry(note('남천', tried), {today: '2026-12-22'}), true);
+  assert.equal(m.canTry(note('호야', tried), {today: '2026-12-21'}), true);
+  const filled = m.mergeFill(m.readInfo(note('남천', tried)), AI, {name: '남천', now: '2026-12-21T14:01:00Z'});
+  assert.equal(m.canTry(note('남천', filled), {today: '2026-12-25'}), false); assert.equal(filled.tried, tried.tried);
+  const kept = m.markTry(m.readInfo(note('남천', {...filled, mine: ['size']})), {name: '호야', now: '2026-12-23T00:00:00Z'}); // 적기만 하고 다른 칸은 그대로
+  assert.equal(kept.sci, AI.sci); assert.deepEqual(kept.mine, ['size']);
+});
+
+test('하루 상한: 실패한 시도도 세고, 안 물어본 식물이 먼저, 실패한 식물은 오래된 것부터', () => {
+  const today = '2026-12-21', plant = (id, tried) => ({id, title: id, metadata: tried ? {plant: {tried, tq: id}} : {}});
+  const failed = Array.from({length: 7}, (_, i) => plant('f' + i, '2026-12-21T02:00:00Z'));
+  assert.equal(m.triesOn(failed.map(n => m.readInfo(n)), today), 7);
+  assert.equal(m.triesOn([{tried: '2026-12-20T14:59:00Z', at: null}, {tried: null, at: '2026-12-20T15:00:00Z'}], today), 1);
+  assert.deepEqual(m.backlog([...failed, plant('o2', '2026-12-20T01:00:00Z'), plant('o1', '2026-12-19T01:00:00Z'), plant('n1'), plant('n2')], {today}), ['n1', 'n2', 'o1']);
+});
+
+test('줄 수정: 연 때와 달라진 칸만, 기온이 뒤집히면 둘 다 내 값', () => {
+  assert.deepEqual(m.changedValues({sci: '', family: '', tmin: ''}, {sci: '', family: '가상과', tmin: ''}), {family: '가상과'});
+  assert.deepEqual(m.editInfo({...m.readInfo(note('남천', {tmin: 0, tmax: 10})), mine: []}, {tmin: '20'}).mine.sort(), ['tmax', 'tmin']);
+});
+
+test('합치기: 남는 식물의 빈 칸만 채우고, 사람이 비운 칸과 한쪽만 있는 기온은 그대로', () => {
+  const from = m.mergeFill(null, AI, {name: '남천'}), keep = m.readInfo(note('호야', {sci: 'Hoya', tmin: 5, mine: ['size']}));
+  const got = m.joinInfo(keep, {...from, mine: ['family']});
+  assert.equal(got.sci, 'Hoya'); assert.equal(got.family, AI.family); assert.equal(got.size, ''); assert.equal(got.tmin, 5); assert.equal(got.tmax, null); assert.deepEqual(got.mine.sort(), ['family', 'size']);
+  assert.equal(m.joinInfo(from, from), null); assert.equal(m.joinInfo(keep, null), null);
+});
+
 test('사람 입력 검사: 기온 글·긴 글·없는 장소', () => {
   assert.equal(m.tempIn('−15℃'), -15); assert.equal(m.tempIn('abc'), null); assert.equal(m.tempIn('99'), null);
   const e = m.editInfo(null, {winter: '온실', size: 'ㄱ'.repeat(100), tmin: '20', tmax: '5'});

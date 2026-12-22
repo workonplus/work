@@ -44,6 +44,21 @@ test.describe('PC 두 칸: 목록·상세 따로 스크롤', () => {
     const b = await m(); expect(b.l).toBe(0); expect(b.p).toBe(0);
   });
 
+  test('한 칸(목록만)일 때는 페이지가 굴러가고, 아래쪽 카드를 열면 두 칸이 되며 그 카드가 목록 칸에 보이고, 닫으면 보던 자리', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const srv = plantsServer(page, { folders: garden(), notes: many(), rows: [] });
+    await openHome(page, { menuLayout: null, query: '?view=plants', beforeLoad: srv.install });
+    const v = page.locator('#plantsView'), last = v.locator(`[data-lw-card="${U(339)}"]`);
+    await expect(v.locator('[data-lw-card]')).toHaveCount(40);
+    await v.locator('[data-lw-card]').first().hover(); await page.mouse.wheel(0, 5000);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300); const at = await page.evaluate(() => scrollY);
+    await last.locator('[data-lw-open]').click(); await expect(v.locator('[data-lw-title]')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(1);
+    await expect(last).toBeInViewport({ ratio: 0.9 });
+    await v.locator('[data-lw-back]').click(); await expect(v.locator('[data-lw-title]')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(at => Math.abs(scrollY - at) < 2, at)).toBe(true);
+  });
+
   test('식물: 한 개를 고르면 상세가 더 넓고 목록은 2열, 경계를 끌면 폭이 바뀜', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const srv = plantsServer(page, { folders: garden(), notes: many(), rows: [] });

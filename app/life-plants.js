@@ -44,7 +44,7 @@ import * as lock from './feature-lock.js';
 import {createPlantAsks} from './life-plant-asks.js';
 import {createPlantInfo} from './life-plant-info.js';
 import {joinPlants, openJoinSheet} from './life-plants-join.js';
-import {mountLifeSplit} from './life-split.js';
+import {syncLifePanes} from './life-split.js';
 import {registerScreenFind, finderOf} from './screen-find.js';
 
 const VIEW = 'plants', EMPTY = '아직 식물이 없어요', EMPTY_HINT = '위 [＋ 새 식물]로 사진부터 넣어요';
@@ -225,7 +225,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   }
   function drawDetail() {
     const note = S.open ? noteOf(S.open) : null, on = !!note && S.phase === 'ready';
-    frame.classList.toggle('has-detail', on); detail.hidden = !on; mountLifeSplit(frame, 'plants');
+    syncLifePanes(frame, 'plants', on);
     if (!on) { detail.replaceChildren(); delete detail.dataset.lwId; return; }
     const side = seenOf(note) ? 'seen' : pastNow(note) ? 'past' : 'mine';
     if (detail.dataset.lwId !== note.id || detail.dataset.lpSide !== side) { detail.innerHTML = detailHtml(note); detail.dataset.lwId = note.id; detail.dataset.lpSide = side; detail.scrollTop = 0; void loadLog(note.id); }
@@ -508,7 +508,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     openJoinSheet({keepName: noteLineTitle(note), others, rt, trigger, subOf: n => placeOf(n, props)?.name || '', onJoin: async pickedId => {
       const from = noteOf(pickedId); if (!from) return;
       await Promise.all([id, pickedId].map(x => lines.get(x)));
-      const res = await joinPlants({keep: note, from, skip, keepName: noteLineTitle(note), fromName: noteLineTitle(from), rt, onKeep: row => merge(id, row), onDone: () => void load({quiet: true})});
+      const res = await joinPlants({keep: note, from, skip, keepName: noteLineTitle(note), fromName: noteLineTitle(from), rt, onKeep: row => merge(id, row), onDone: () => { S.logs.delete(pickedId); void load({quiet: true}); if (S.open) void loadLog(S.open); }});
       if (res.ok) { S.notes = S.notes.filter(n => n.id !== pickedId); S.logs.delete(pickedId); void loadLog(id); if (here()) draw(); }
     }});
   }

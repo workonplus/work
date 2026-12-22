@@ -48,7 +48,7 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
   test('목록 대표 사진: 처음 한 번만 원본 길로 받고 작은 사본을 남겨, 다시 열면 사본만 읽는다', async ({ page }) => {
     const asked = []; page.on('request', r => { if (r.method() === 'GET' && r.url().includes('/functions/v1/basket-files?') && r.url().includes('size=small')) asked.push(r.url()); });
     const { errors, s } = await open(page, width, height), img = view(page).locator(`[data-lw-card="${U(201)}"] .lw-photo img`);
-    await expect(img).toHaveAttribute('src', /^blob:/); await expect.poll(() => s.thumbs.size).toBeGreaterThan(0); const n = asked.length; expect(n).toBeGreaterThan(0); expect(s.thumbs.size).toBe(n);
+    await expect(img).toHaveAttribute('src', /^blob:/); await expect.poll(() => [asked.length, s.thumbs.size]).toEqual([2, 2]); const n = asked.length; // 사진 있는 식물 두 그루: 둘 다 받고 둘 다 사본을 남긴 뒤에 다시 연다(전에는 첫 사본만 보고 세어, 둘째가 저장되는 중이면 어긋났다)
     await page.reload(); await expect(view(page).locator('[data-lw-new]')).toBeVisible(); await expect(img).toHaveAttribute('src', /^blob:/);
     expect(asked.length).toBe(n); expect(errors).toEqual([]);
   });
@@ -379,6 +379,25 @@ test('식물 합치기: 기록을 옮기다 막히면 사진·칸은 모아 두�
   await detail(page).locator('[data-lw-more]').click(); await page.getByText('다른 식물 합치기', { exact: true }).filter({ visible: true }).first().click();
   t.fail.add('POST'); await sheet.locator(`[data-lj-pick="${U(201)}"]`).click(); await sheet.locator('[data-lj-save]').click();
   await expect(page.locator('body')).toContainText('기록을'); await expect(cards(page)).toHaveCount(3);
+  expect(live(U(201)).length).toBe(2); expect(s.trash.length).toBe(0);
+});
+
+test('식물 합치기: 옛 기록을 휴지통으로 보낸 답만 끊겨도 합치기가 끝나고 기록이 이 식물에 다 보인다', async ({ page }) => {
+  const { s, t, live } = await open(page, 1280, 900), sheet = page.locator('#lifeJoinSheet');
+  await openPlant(page, 202);
+  await detail(page).locator('[data-lw-more]').click(); await page.getByText('다른 식물 합치기', { exact: true }).filter({ visible: true }).first().click();
+  t.lose = ({ m, body }) => m === 'PATCH' && !!body.deleted_at;
+  await sheet.locator(`[data-lj-pick="${U(201)}"]`).click(); await sheet.locator('[data-lj-save]').click();
+  await expect(page.locator('body')).toContainText('가상 고무나무에 합쳤어요'); expect(live(U(202)).length).toBe(2); expect(live(U(201)).length).toBe(0); expect(s.trash.map(n => n.id)).toEqual([U(201)]);
+  await expect(detail(page).locator('[data-lp-item]')).toHaveCount(2);
+});
+
+test('식물 합치기: 첫 저장이 막히면 일상어로 알리고 서버 글은 보이지 않는다', async ({ page }) => {
+  const { s, live } = await open(page, 1280, 900), sheet = page.locator('#lifeJoinSheet');
+  await openPlant(page, 202);
+  await detail(page).locator('[data-lw-more]').click(); await page.getByText('다른 식물 합치기', { exact: true }).filter({ visible: true }).first().click();
+  await sheet.locator(`[data-lj-pick="${U(201)}"]`).click(); s.fail.add('patch'); await sheet.locator('[data-lj-save]').click();
+  await expect(page.locator('.kptu-notice-text')).toHaveText('사진과 칸을 모으지 못했어요. 다시 시도해 주세요.');
   expect(live(U(201)).length).toBe(2); expect(s.trash.length).toBe(0);
 });
 

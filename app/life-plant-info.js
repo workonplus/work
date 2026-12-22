@@ -4,13 +4,16 @@
 // - 저장: 식물 노트 metadata.plant(basket-data.js setNotePlant — 기존 노트 저장 길, 주인만 RLS, 새 칸 없음).
 // - AI 채우기: Edge plant-info(이름 + 사람이 적은 학명만 보냄). 한 번에 하나씩 줄을 서고, 실패해도 조용히 넘어간다([다시 채우기]만 알림).
 //   저절로: 정보가 비었거나 이름이 바뀐 식물을 열 때 한 번 · 새 식물을 넣었을 때 한 번 · 목록을 읽은 뒤 빈 식물을 하루 10그루까지 차례로.
-//   사람이 고친 칸(mine)은 덮지 않는다. 이번 접속에서 해 본 식물·이름은 다시 하지 않는다(기기 저장 없음).
-// - 줄을 누르면 그 자리에서 수정(Enter·칸 밖으로 나가면 저장, Esc 취소). 화면부터 바꾸고 서버가 거절하면 되돌린다.
-import {setNotePlant} from './basket-data.js';
+//   사람이 고친 칸(mine)은 덮지 않는다. 묻기 전에 시도한 때를 그 식물 기록에 먼저 적고(metadata.plant.tried), 못 적으면 묻지 않는다 — 하루 10그루와
+//   '실패하면 다음 날 다시'가 새로고침·다른 기기에서도 지켜진다(기기 저장 없음). [다시 채우기]는 사람이 누른 것이라 간격을 보지 않는다.
+// - 줄을 누르면 그 자리에서 수정(연 때와 달라진 칸만 저장, Enter·칸 밖으로 나가면 저장, Esc 취소). 화면부터 바꾸고 서버가 거절하면 되돌린다.
+import {setNotePlant, readPlantTries} from './basket-data.js';
 import {ownerScope} from './diary-data.js';
 import {noteLineTitle} from './note-tree.mjs';
 import {notify} from './small-notice.js';
-import {ROWS, FIELD_LABEL, TEXT_FIELDS, WINTER_PLACES, readInfo, hasFacts, needsFill, mergeFill, editInfo, rowParts, infoLinks, backlog, nameKey, seoulDayOf} from './life-plant-info-model.mjs';
+import {fitAll} from './auto-grow.js';
+import {waitInlineHtml} from './wait-state.js';
+import {ROWS, FIELD_LABEL, TEXT_FIELDS, WINTER_PLACES, readInfo, BG_DAILY, hasFacts, canTry, markTry, triesOn, mergeFill, editInfo, changedValues, rowParts, infoLinks, backlog, nameKey, seoulDayOf} from './life-plant-info-model.mjs';
 
 const FN = '/functions/v1/plant-info';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -32,7 +35,7 @@ export function createPlantInfo({rt = window.KPTURuntime, noteOf, put}) {
   // ---------- 그리기 ----------
   function valueHtml(info, row, filling) {
     const parts = rowParts(info, row.key);
-    if (!parts.length) return `<span class="lp-info-none">${filling ? '찾는 중…' : '비어 있음'}</span>`;
+    if (!parts.length) return filling ? `<span class="lp-info-none" aria-hidden="true">${waitInlineHtml()}</span>` : '<span class="lp-info-none">비어 있음</span>';
     return parts.map(p => (p.sci ? `<i>${esc(p.text)}</i>` : esc(p.text))).join(' · ');
   }
   function cardHtml(note) {
@@ -40,7 +43,7 @@ export function createPlantInfo({rt = window.KPTURuntime, noteOf, put}) {
     const rows = ROWS.map(r => `<div class="lp-info-row" data-pi-row="${r.key}"><span class="lp-info-k">${esc(r.label)}</span><button type="button" class="lp-info-v" data-pi-edit="${r.key}" aria-label="${esc(r.label)} 수정">${valueHtml(info, r, filling)}</button></div>`).join('');
     const links = infoLinks(name, info).map(l => `<a href="${esc(l.href)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(' · ');
     const storyHtml = story ? `<div class="lp-info-story" data-pi-story-box><button type="button" class="lp-info-story-text" data-pi-edit="story" aria-label="이야기 수정">${esc(story)}</button><button type="button" class="lp-info-more" data-pi-more aria-expanded="false">더 보기</button></div>` : '';
-    const say = filling ? '이름으로 찾는 중…' : hasFacts(info) && info.at ? '이름으로 찾아 채움 · 줄을 눌러 수정' : '줄을 눌러 수정';
+    const say = filling ? waitInlineHtml() : hasFacts(info) && info.at ? '이름으로 찾아 채움 · 줄을 눌러 수정' : '줄을 눌러 수정';
     return `<div class="lp-info-card">${rows}${links ? `<div class="lp-info-row"><span class="lp-info-k">자세히</span><span class="lp-info-links">${links}</span></div>` : ''}${storyHtml}`
       + `<div class="lp-info-foot"><span>${info?.at || filling ? '<span class="lp-info-ai">AI</span> ' : ''}${say}</span><button type="button" class="row-act" data-pi-refill${filling ? ' disabled' : ''}>${info?.at ? '다시 채우기' : '채우기'}</button></div></div>`;
   }
@@ -66,16 +69,16 @@ export function createPlantInfo({rt = window.KPTURuntime, noteOf, put}) {
     if (box !== slot) { slot = box; slot.dataset.id = note.id; delete slot.dataset.sign; bind(box); }
     if (slot.dataset.id !== note.id) { slot.dataset.id = note.id; delete slot.dataset.sign; slot.replaceChildren(); }
     paint(note);
-    if (needsFill(note)) want(note.id, {front: true});
+    if (canTry(note, {today: today()})) want(note.id, {front: true});
   }
 
   // ---------- 채우기 줄 ----------
-  const triedKey = note => `${note.id}:${nameKey(note.title)}`;
-  function want(id, {front = false, manual = false} = {}) {
+  const triedKey = note => `${note.id}:${nameKey(note.title)}:${today()}`;
+  function want(id, {front = false, manual = false, bg = false} = {}) {
     const note = noteOf(id); if (!note || !nameKey(note.title)) return;
     if (!manual && tried.has(triedKey(note))) return;
     tried.add(triedKey(note));
-    const job = {id, manual, scope: scope()};
+    const job = {id, manual, bg, scope: scope()};
     const at = waiting.findIndex(j => j.id === id); if (at >= 0) waiting.splice(at, 1);
     if (front) waiting.unshift(job); else waiting.push(job);
     void run();
@@ -86,10 +89,16 @@ export function createPlantInfo({rt = window.KPTURuntime, noteOf, put}) {
   }
   async function fill(job) {
     if (job.scope !== scope()) return;
-    const note = noteOf(job.id); if (!note) return;
-    const old = readInfo(note), name = noteLineTitle(note), sci = old?.mine?.includes('sci') ? old.sci : '';
-    busy.add(job.id); paint(noteOf(job.id));
+    if (job.bg && !await roomToday()) { for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i].bg) waiting.splice(i, 1); return; }
+    const note = noteOf(job.id); if (!note || job.scope !== scope()) return;
+    const name = noteLineTitle(note); let go = false;
+    busy.add(job.id); paint(note);
     try {
+      const marked = await setNotePlant(note, cur => { const n = asNote(note, cur); go = job.manual || canTry(n, {today: today()}); return go ? markTry(readInfo(n), {name}) : null; }, rt);
+      if (job.scope !== scope()) return;
+      put(job.id, marked.metadata);
+      if (!go) return; // 다른 기기가 이미 채웠거나 오늘 물어봤다
+      const old = readInfo(asNote(note, marked.metadata?.plant)), sci = old?.mine?.includes('sci') ? old.sci : '';
       const got = await askPlantInfo({name, sci}, rt);
       const now = noteOf(job.id); if (!now || job.scope !== scope() || nameKey(now.title) !== nameKey(name)) return; // 그사이 이름이 바뀜 → 새 이름으로 다시 줄을 선다
       const row = await setNotePlant(now, cur => mergeFill(readInfo(asNote(now, cur)), got, {name}), rt);
@@ -100,10 +109,12 @@ export function createPlantInfo({rt = window.KPTURuntime, noteOf, put}) {
       busy.delete(job.id); const n = noteOf(job.id); if (n) paint(n, {force: !slot?.querySelector('[data-pi-editor]')});
     }
   }
+  // 하루 상한은 서버에 적힌 시도로 센다. 확인하지 못하면 저절로 채우지 않는다.
+  const roomToday = () => readPlantTries(rt).then(rows => triesOn(rows, today()) < BG_DAILY, () => false);
   // 목록을 읽은 뒤: 빈 식물을 하루 10그루까지 차례로(사용자 화면에 단추 없음).
   function queue(notes) {
     const ids = backlog(notes, {today: today(), tried: new Set(notes.filter(n => tried.has(triedKey(n))).map(n => n.id))});
-    for (const id of ids) want(id);
+    for (const id of ids) want(id, {bg: true});
   }
   const fresh = id => want(id, {front: true});
 
@@ -114,32 +125,33 @@ export function createPlantInfo({rt = window.KPTURuntime, noteOf, put}) {
       const v = info?.[f] ?? '';
       if (f === 'winter') return `<select data-pi-f="winter" aria-label="${FIELD_LABEL.winter}"><option value="">비어 있음</option>${WINTER_PLACES.map(p => `<option${p === v ? ' selected' : ''}>${p}</option>`).join('')}</select>`;
       if (f === 'tmin' || f === 'tmax') return `<input type="text" inputmode="numeric" data-pi-f="${f}" value="${esc(v ?? '')}" placeholder="${FIELD_LABEL[f]}" aria-label="${FIELD_LABEL[f]}" maxlength="4" autocomplete="off">`;
-      if (f === 'story') return `<textarea data-pi-f="story" rows="5" maxlength="${TEXT_FIELDS.story}" aria-label="${FIELD_LABEL.story}">${esc(v)}</textarea>`;
+      if (f === 'story') return `<textarea data-pi-f="story" rows="5" data-autogrow maxlength="${TEXT_FIELDS.story}" aria-label="${FIELD_LABEL.story}">${esc(v)}</textarea>`;
       return `<input type="text" data-pi-f="${f}" value="${esc(v)}" placeholder="${FIELD_LABEL[f]}" aria-label="${FIELD_LABEL[f]}" maxlength="${TEXT_FIELDS[f]}" autocomplete="off">`;
     };
     return `<span class="lp-info-edit" data-pi-editor="${key}">${fields.map(input).join('')}</span>`;
   }
+  let opened = {}; // 고치는 칸을 열 때 들어 있던 글
+  const valuesOf = ed => Object.fromEntries([...ed.querySelectorAll('[data-pi-f]')].map(f => [f.dataset.piF, f.value]));
   function openEditor(btn) {
     const note = noteOf(slot.dataset.id); if (!note) return;
     const key = btn.dataset.piEdit, wrap = document.createElement('span');
     wrap.innerHTML = editorHtml(key, readInfo(note)); const ed = wrap.firstElementChild;
-    ed.dataset.was = btn.outerHTML; btn.replaceWith(ed);
+    opened = valuesOf(ed); btn.replaceWith(ed); fitAll(ed);
     ed.querySelector('[data-pi-f]')?.focus();
   }
   function closeEditor(ed, save) {
     if (!ed?.isConnected || ed.dataset.closing) return; ed.dataset.closing = '1';
-    const id = slot.dataset.id, note = noteOf(id), values = {};
-    for (const f of ed.querySelectorAll('[data-pi-f]')) values[f.dataset.piF] = f.value;
+    const id = slot.dataset.id, note = noteOf(id), values = changedValues(opened, valuesOf(ed));
     ed.remove();
     if (!note) return;
     const before = readInfo(note), next = editInfo(before, values);
-    const same = before && Object.keys(values).every(k => JSON.stringify(before[k] ?? null) === JSON.stringify(next[k] ?? null));
+    const same = Object.keys(values).every(k => (before?.[k] || before?.[k] === 0 ? before[k] : null) === (next[k] || next[k] === 0 ? next[k] : null));
     if (!save || same) { paint(note, {force: true}); return; }
     const was = note.metadata?.plant ?? null, scoped = scope();
     put(id, {...(note.metadata || {}), plant: next}); paint(noteOf(id), {force: true});
     setNotePlant(note, cur => editInfo(readInfo(asNote(note, cur)), values), rt).then(row => { if (scoped === scope()) put(id, row.metadata); }, () => {
       if (scoped !== scope()) return;
-      const n = noteOf(id); if (n) put(id, {...(n.metadata || {}), plant: was});
+      const n = noteOf(id); if (n?.metadata?.plant === next) put(id, {...n.metadata, plant: was}); // 그사이 서버 값이 새로 왔으면 그대로 둔다
       notify('저장하지 못했어요. 다시 해 주세요.', {error: true, record: false});
     });
   }

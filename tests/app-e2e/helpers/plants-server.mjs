@@ -26,13 +26,13 @@ export const logs = () => [row(1, U(201), '2026-10-03'), row(2, U(201), '2026-09
 // 식물 정보 채우기(Edge plant-info, 요청 4910번): plantInfo = {이름: 칸} 이 있을 때만 답하고, 없으면 503(배포 전과 같음 — 화면은 조용히 넘어간다).
 export function plantsServer(page, { folders = garden(), notes = plants(), rows = logs(), noPieces = false, plantInfo = null, ...rest } = {}) {
   const base = wardrobeServer(page, { folders, notes, ...rest }); base.s.video = VIDEO;
-  const t = { rows, writes: [], fail: new Set(), missing: false, noPieces, asks: [] };
+  const t = { rows, writes: [], fail: new Set(), missing: false, noPieces, asks: [], askHold: null };
   let seq = 0, clock = 0;
   const json = (r, data, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
   const install = async () => {
     await base.install();
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/plant-info', async r => {
-      const body = r.request().postDataJSON?.() || {}; t.asks.push(body);
+      const body = r.request().postDataJSON?.() || {}; t.asks.push(body); if (t.askHold) await t.askHold;
       const info = plantInfo?.[body.name];
       return info ? json(r, { ok: true, info, searched: true }) : json(r, { ok: false, error: 'ai_not_configured' }, 503);
     });
@@ -49,13 +49,15 @@ export function plantsServer(page, { folders = garden(), notes = plants(), rows 
       const body = req.postDataJSON?.() || {};
       t.writes.push({ m, id: eq('id'), body });
       if (t.fail.delete(m)) return json(r, { message: 'x' }, 500);
+      // 운영 트리거와 같이 휴지통에 있는 식물의 기록은 더하지도 고치지도 못한다. t.lose(일) = 반영하고 답만 잃는다.
+      const owner = m === 'POST' ? body.note_id : t.rows.find(x => x.id === eq('id'))?.note_id; if (base.s.trash.some(n => n.id === owner)) return json(r, { code: '42501', message: 'NOTE_TIMELINE_NOTE' }, 403);
       if (m === 'POST') {
         if (body.day > TODAY) return json(r, { code: '23514', message: 'NOTE_TIMELINE_DAY' }, 400);
         const made = { ...row(++seq + 50, body.note_id, body.day), ...body, id: U(950 + seq), created_at: `${TODAY}T01:00:${String(++clock % 60).padStart(2, '0')}.000Z` }; t.rows.unshift(made); return json(r, [made], 201);
       }
       const hit = t.rows.find(x => x.id === eq('id') && (!q.get('version') || String(x.version) === eq('version')));
       if (!hit) return json(r, []);
-      Object.assign(hit, body, { version: hit.version + (Object.keys(body).every(k => k === 'deleted_at') ? 0 : 1) }); return json(r, [hit]);
+      Object.assign(hit, body, { version: hit.version + (Object.keys(body).every(k => k === 'deleted_at') ? 0 : 1) }); return t.lose?.({ m, body }) ? r.abort() : json(r, [hit]);
     });
   };
   return { ...base, install, t, live: id => t.rows.filter(x => x.note_id === id && !x.deleted_at) };
