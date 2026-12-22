@@ -76,7 +76,7 @@ function themeHtml(th) {
     + `<div class="rr-add"><button type="button" class="row-act" data-rr-add-text="${esc(th.id)}"${off(busy)}>문단 추가</button><button type="button" class="row-act" data-rr-add-photo="${esc(th.id)}"${off(busy)}>사진 넣기</button>`
     + `<span class="rr-writing" role="status">${busy ? '다시 쓰는 중이에요' : ''}</span></div></article>`;
 }
-const themesHtml = r => `<div class="rr-themes" data-rr-themes>${!r.themes.length && r.message ? `<p class="rr-why-none" data-rr-why role="status">${esc(r.message)}</p>` : ''}${r.themes.map(themeHtml).join('')}<div class="rr-add"><button type="button" class="row-act" data-rr-add-theme>테마 추가</button></div></div>`;
+const themesHtml = r => `<div class="rr-themes" data-rr-themes>${!r.themes.length && r.message ? `<p class="rr-why-none" data-rr-why role="status">${esc(r.message)}</p>` : ''}${r.themes.map(themeHtml).join('')}<div class="rr-add"><button type="button" class="row-act" data-rr-add-theme>테마 추가</button><button type="button" class="row-act" data-rr-again${off(anyWriting() || moving())}>다시 만들기</button><span class="rr-status" data-rr-status role="status" aria-live="polite"></span></div></div>`;
 function lanesHtml(r, period) {
   const l = r.lanes; if (!l) return '';
   const month = Number(period.from.slice(5, 7)), kinds = new Set(l.lanes.flatMap(x => x.marks.map(m => (m.plan ? 'plan' : m.kind))));
@@ -118,8 +118,8 @@ const madeText = iso => (iso ? `${dayName(seoulDateKey(iso))} ${seoulClock(iso)}
 function reportHtml(period, r, human) {
   return navHtml(period) + heroHtml(period, r) + `<div class="rr-body">${themesHtml(r)}${calendarHtml(r, period)}${lanesHtml(r, period)}${quotesHtml(r)}${foodsHtml(r)}${gamesHtml(r)}${asksHtml(r)}`
     + (human.length ? `<section data-rr-mine><h2>${REVIEW_MINE}</h2><div data-rr-mine-doc></div></section>` : '')
-    + `<footer class="rr-foot"><span data-rr-made>${esc(madeText(r.made_at))}</span><span class="rr-status" data-rr-status role="status" aria-live="polite"></span>`
-    + `<button type="button" class="row-act" data-rr-note>노트로 보기</button><button type="button" class="row-act" data-rr-again${off(anyWriting() || moving())}>다시 만들기</button></footer></div><div data-rr-hold aria-hidden="true"></div>`;
+    + `<footer class="rr-foot"><span data-rr-made>${esc(madeText(r.made_at))}</span>`
+    + `<button type="button" class="row-act" data-rr-note>노트로 보기</button></footer></div><div data-rr-hold aria-hidden="true"></div>`;
 }
 // 처음 만드는 동안의 자리: 최종 모양과 같은 차례(표지 → 테마 → 달력).
 function waitHtml(period) {
@@ -506,7 +506,7 @@ async function pickPhoto(trigger, {key, apply, drop = null, extra = []}) {
   const p = period(), book = st.book, day = /^p:[df]:(\d{4}-\d{2}-\d{2})$/.exec(key)?.[1];
   let modal = document.getElementById('reviewPhotoModal');
   if (!modal) {
-    document.body.insertAdjacentHTML('beforeend', '<div id="reviewPhotoModal" class="modal hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="reviewPhotoTitle"><div class="modal-card medium-card"><div class="modal-head"><h2 id="reviewPhotoTitle">사진 선택</h2><button type="button" class="icon-btn" data-rrp-close aria-label="닫기">×</button></div><div class="rrp-grid" data-rrp-grid></div><button type="button" class="row-act" data-rrp-drop></button></div></div>');
+    document.body.insertAdjacentHTML('beforeend', '<div id="reviewPhotoModal" data-kptu-history-all="1" class="modal hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="reviewPhotoTitle"><div class="modal-card medium-card"><div class="modal-head"><h2 id="reviewPhotoTitle">사진 선택</h2><button type="button" class="icon-btn" data-rrp-close data-close="reviewPhotoModal" aria-label="닫기">×</button></div><div class="rrp-grid" data-rrp-grid></div><button type="button" class="row-act" data-rrp-drop></button></div></div>');
     modal = document.getElementById('reviewPhotoModal');
   }
   const grid = modal.querySelector('[data-rrp-grid]'), off = modal.querySelector('[data-rrp-drop]'), a11y = window.KPTUA11y?.dialog;
