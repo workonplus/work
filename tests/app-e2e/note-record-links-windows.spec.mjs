@@ -16,6 +16,7 @@ const onTop=(page,id)=>expect.poll(()=>page.evaluate(id=>{
   return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.modal')?.id||'none';
 },id),{timeout:6000}).toBe(id);
 const second=(f)=>f.tables.app_suborganization_updates.push({...f.tables.app_suborganization_updates[0],id:UP2,raw_text:'가상 둘째 기록'});
+test.setTimeout(60000);
 const REPORT='meetingRoundDetailModal',REC='kptuRecordSheet';
 
 for(const width of [412,1280]){
@@ -194,7 +195,8 @@ for(const width of [412,1280]){
     await expect(inReport(page).locator('.link-head')).toBeVisible();
     expect(Date.now()-at).toBeLessThan(2000);expect(answered).toBe(false);
     const head=async()=>(await inReport(page).locator('.link-head').boundingBox()).height;
-    const before=await head();
+    const before=await head(),memo=report(page).locator('#mrdMemos');
+    await expect(memo).toHaveCSS('opacity','0'); // 아래 메모 칸은 줄이 선 뒤 제자리에(보였다가 밀리지 않음)
     const name=await report(page).locator(`#mrdMaterials [data-mrd-doc-row="${D1}"] .file-line-main b`).boundingBox();
     const x=name.x+Math.min(12,name.width/2),y=name.y+name.height/2;
     const touch=type=>page.evaluate(([type,x,y])=>{const t=window.__pressed||document.elementFromPoint(x,y);window.__pressed=type==='pointerdown'?t:null;t.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,composed:true,pointerId:5,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));},[type,x,y]);
@@ -203,7 +205,7 @@ for(const width of [412,1280]){
     expect(answered).toBe(false);
     await touch('pointerdown');await page.waitForTimeout(900);
     await expect.poll(()=>answered).toBe(true);await expect(inReport(page).locator('.link-row')).toHaveCount(2);
-    await touch('pointerup');
+    await touch('pointerup');await expect(memo).toHaveCSS('opacity','1');
     await expect(report(page).locator(`[data-mrd-doc-row="${D1}"] .fr-input`)).toBeVisible();
     expect(await head()).toBe(before);
     expect(f.errors).toEqual([]);

@@ -2,6 +2,8 @@
    노트 화면의 넓은 단추 모양(basket.css·ui-standard.css의 #basketView button)이 덮지 않게 단추 규칙만 :is()로 한 단계 세게 둔다. */
 .link-box { min-width: 0; margin: 4px 0 2px; border-top: 1px solid var(--kptu-border); padding-top: 2px; }
 .link-box[hidden] { display: none; }
+/* 줄을 읽는 동안 바로 아래 메모 칸은 아직 보이지 않는다: 보였다가 줄에 밀려 내려가지 않게(줄이 서거나 읽기에 실패하면 보임). 쓰는 중이면 그대로 보인다. */
+.link-box[data-link-wait]:not([hidden]) ~ .memo-th:not(:focus-within) { opacity: 0; }
 .link-box .link-head { display: flex; align-items: center; gap: 4px; min-height: var(--ds-compact-height); }
 :is(.link-box, #appView #basketView .link-box) .link-toggle, :is(.link-box, #appView #basketView .link-box) .link-add, :is(.link-box, #appView #basketView .link-box) .link-retry { display: inline-flex; align-items: center; gap: 4px; width: auto; min-width: 0; height: var(--ds-compact-height); min-height: var(--ds-compact-height); margin: 0; padding: 0 6px; border: 0; border-radius: var(--kptu-radius-sm); background: transparent; box-shadow: none; color: var(--kptu-muted); font: inherit; font-size: var(--ds-text-meta); white-space: nowrap; cursor: pointer; }
 :is(.link-box, #appView #basketView .link-box) .link-toggle { padding-left: 4px; font-size: var(--ds-text-section); }

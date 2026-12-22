@@ -31,7 +31,7 @@ export function mountLinkLine(host, opts) {
   mounted.set(host, inst);
   return inst;
 }
-export function detachLinkLine(host) { const was = mounted.get(host); was?.detach(); mounted.delete(host); if (host) { host.replaceChildren(); host.hidden = true; } }
+export function detachLinkLine(host) { const was = mounted.get(host); was?.detach(); mounted.delete(host); if (host) { host.removeAttribute('data-link-wait'); host.replaceChildren(); host.hidden = true; } }
 
 function createLine(host, first) {
   let opts = first, alive = true, run = 0, settled = false, failed = false, drawn = '';
@@ -47,6 +47,7 @@ function createLine(host, first) {
   function paint() {
     if (!alive) return;
     const all = rows(), known = settled || !!data;
+    host.toggleAttribute('data-link-wait', !known); // 아래 메모 칸은 줄이 선 뒤 제자리에 보인다(link-line.css)
     const count = host.querySelector('[data-link-count]');
     count.textContent = all.length && known ? String(all.length) : '';
     host.classList.toggle('link-none', !all.length);
