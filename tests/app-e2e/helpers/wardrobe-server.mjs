@@ -55,7 +55,8 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       const body = req.postDataJSON?.() || null;
       if (m === 'POST' && body?.kind !== 'note') return r.fallback();
       // 식물 정보를 AI에 묻기 직전 '시도한 때'만 적는 저장은 화면이 뒤에서 하는 일이라 사람의 저장(writes)·한 번 거절(fail)과 따로 센다(tries).
-      const at = s.notes.find(n => n.id === id), mark = m === 'PATCH' && !!body?.metadata?.plant?.tried && body.metadata.plant.tried !== at?.metadata?.plant?.tried;
+      const rest = p => JSON.stringify(Object.entries(p || {}).filter(([k, v]) => !['tried', 'tq', 'rev'].includes(k) && v != null && v !== '' && String(v) !== '').sort());
+      const mark = m === 'PATCH' && !!body?.metadata?.plant?.tried && rest(body.metadata.plant) === rest(s.notes.find(n => n.id === id)?.metadata?.plant);
       (mark ? s.tries : s.writes).push({ m, id, body });
       if (s.hold) await s.hold;
       if (m === 'POST') { if (failed('create')) return json(r, { message: 'x' }, 500); if (body.id && [...s.notes, ...s.trash].some(n => n.id === body.id)) return json(r, { code: '23505', message: 'duplicate key' }, 409); const row = note(U(++seq), body.title, null, { ...body, updated_at: stamp(), created_at: stamp() }); s.notes.unshift(row); return json(r, [row], 201); }

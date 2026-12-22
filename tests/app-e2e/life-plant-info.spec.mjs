@@ -48,7 +48,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   });
 
   test('줄 수정은 서버에 저장되고 [다시 채우기]가 덮지 않는다 · Esc는 취소', async ({ page }) => {
-    const { errors, s } = await open(page, width, height, { plantInfo: { '가상 몬스테라': INFO } });
+    const answers = { '가상 몬스테라': INFO }, { errors, s } = await open(page, width, height, { plantInfo: answers });
     await openPlant(page, 201); await expect(row(page, 'size')).toContainText('화분 1–2m');
     await row(page, 'size').locator('[data-pi-edit]').click();
     const input = row(page, 'size').locator('[data-pi-f="size"]'); await expect(input).toBeFocused();
@@ -57,11 +57,11 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await expect.poll(() => metaPatches(s).at(-1)?.body.metadata.plant.mine).toEqual(['size']);
     await row(page, 'year').locator('[data-pi-edit]').click(); await row(page, 'year').locator('input').fill('바뀌면 안 됨'); await row(page, 'year').locator('input').press('Escape');
     await expect(row(page, 'year')).toContainText('꽃 5–6월 연노랑');
-    const before = metaPatches(s).length;
+    const before = metaPatches(s).length; answers['가상 몬스테라'] = { ...INFO, size: '덮으면 안 됨', grow: '가상 새 번식' };
     await card(page).locator('[data-pi-refill]').click();
     await expect.poll(() => metaPatches(s).length).toBe(before + 1);
     expect(metaPatches(s).at(-1).body.metadata.plant.size).toBe('가상 키 80cm');
-    await expect(row(page, 'size')).toContainText('가상 키 80cm');
+    await expect(row(page, 'size')).toContainText('가상 키 80cm'); await expect(row(page, 'grow')).toContainText('가상 새 번식');
     expect(errors).toEqual([]);
   });
 

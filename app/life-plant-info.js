@@ -40,9 +40,9 @@ export function createPlantInfo({rt = window.KPTURuntime, noteOf, put}) {
   }
   function cardHtml(note) {
     const info = readInfo(note), name = noteLineTitle(note), filling = busy.has(note.id), story = info?.story || '';
-    const rows = ROWS.map(r => `<div class="lp-info-row" data-pi-row="${r.key}"><span class="lp-info-k">${esc(r.label)}</span><button type="button" class="lp-info-v" data-pi-edit="${r.key}" aria-label="${esc(r.label)} 수정">${valueHtml(info, r, filling)}</button></div>`).join('');
+    const rows = ROWS.map(r => `<div class="lp-info-row" data-pi-row="${r.key}"><span class="lp-info-k">${esc(r.label)}</span><button type="button" class="row-act lp-info-v" data-pi-edit="${r.key}" aria-label="${esc(r.label)} 수정">${valueHtml(info, r, filling)}</button></div>`).join('');
     const links = infoLinks(name, info).map(l => `<a href="${esc(l.href)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(' · ');
-    const storyHtml = story ? `<div class="lp-info-story" data-pi-story-box><button type="button" class="lp-info-story-text" data-pi-edit="story" aria-label="이야기 수정">${esc(story)}</button><button type="button" class="lp-info-more" data-pi-more aria-expanded="false">더 보기</button></div>` : '';
+    const storyHtml = story ? `<div class="lp-info-story" data-pi-story-box><button type="button" class="row-act lp-info-story-text" data-pi-edit="story" aria-label="이야기 수정">${esc(story)}</button><button type="button" class="row-act lp-info-more" data-pi-more aria-expanded="false">더 보기</button></div>` : '';
     const say = filling ? waitInlineHtml() : hasFacts(info) && info.at ? '이름으로 찾아 채움 · 줄을 눌러 수정' : '줄을 눌러 수정';
     return `<div class="lp-info-card">${rows}${links ? `<div class="lp-info-row"><span class="lp-info-k">자세히</span><span class="lp-info-links">${links}</span></div>` : ''}${storyHtml}`
       + `<div class="lp-info-foot"><span>${info?.at || filling ? '<span class="lp-info-ai">AI</span> ' : ''}${say}</span><button type="button" class="row-act" data-pi-refill${filling ? ' disabled' : ''}>${info?.at ? '다시 채우기' : '채우기'}</button></div></div>`;
