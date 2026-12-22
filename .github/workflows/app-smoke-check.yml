@@ -306,6 +306,7 @@ on:
       - 'tests/summary-note-model.test.mjs'
       - 'tests/my-review-model.test.mjs'
       - 'tests/review-report-model.test.mjs'
+      - 'tests/review-day-model.test.mjs'
       - 'tests/summary-menu-route.test.mjs'
       - 'tests/summary-ai-note.test.mjs'
       - 'tests/brief-to-summary-notes-sql.test.mjs'
@@ -736,6 +737,7 @@ on:
       - 'tests/summary-note-model.test.mjs'
       - 'tests/my-review-model.test.mjs'
       - 'tests/review-report-model.test.mjs'
+      - 'tests/review-day-model.test.mjs'
       - 'tests/summary-menu-route.test.mjs'
       - 'tests/summary-ai-note.test.mjs'
       - 'tests/brief-to-summary-notes-sql.test.mjs'
@@ -1233,6 +1235,9 @@ jobs:
 
       - name: 날짜 타임라인 '그날 줄' 목록 모델 시험 (DAY-타임라인 요청 #4520 — 서버 줄 + Google 줄 시각순·칩 묶음·한 줄 요약)
         run: node --test tests/day-timeline-model.test.mjs
+
+      - name: 돌아보기 '그날 돌아보기' 묶음 규칙 시험 (요청 4878 웹진 ② — 그날 것만·종류 꼬리표·자리 크기)
+        run: node --test tests/review-day-model.test.mjs
 
       - name: Check repeat tracks model (HAB-홈 요청 4184 — due today n/m, streak, week counts, month grid, create form rules)
         run: node --test tests/repeat-model.test.mjs
