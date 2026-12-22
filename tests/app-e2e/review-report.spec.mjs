@@ -873,3 +873,166 @@ for (const [w, size] of [[1280, 96], [800, 76], [412, 84]]) test(`${w}: 그날 �
   }
   expect(seen.errors).toEqual([]);
 });
+
+// 사진 위치 맞추기(2026-12-22 사용자 요청 "여기 올라가는 사진 위치 조절 및 확대 축소 등"): 표지·기사 사진을 그 자리에서 끌고 벌려 맞춘다.
+// 가짜 그림: 얼굴(노란 동그라미)이 위쪽에 있는 세로 사진·가로·정사각. 원본은 그대로, 값(가운데 올 점 + 배율)만 노트의 report.edits에 저장.
+const face = (w, h) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#4f6b4f"/>${Array.from({length:9}, (_, i) => `<rect y="${h / 9 * i}" width="${w}" height="3" fill="#c4ccd0"/>`).join('')}<circle cx="${w / 2}" cy="${h * 0.16}" r="${Math.min(w, h) * 0.13}" fill="#e2b15a"/><circle cx="${w / 2 - Math.min(w, h) * 0.05}" cy="${h * 0.15}" r="${Math.min(w, h) * 0.018}" fill="#222"/><circle cx="${w / 2 + Math.min(w, h) * 0.05}" cy="${h * 0.15}" r="${Math.min(w, h) * 0.018}" fill="#222"/><rect x="${w * 0.3}" y="${h * 0.27}" width="${w * 0.4}" height="${h * 0.73}" rx="40" fill="#a32f2f"/></svg>`;
+for (const [name, size, shape] of [['PC 1280 세로 사진', {width:1280, height:900}, [900, 1600]], ['폰 412 세로 사진', {width:412, height:900}, [900, 1600]], ['PC 1280 가로 사진', {width:1280, height:900}, [1600, 900]], ['폰 412 정사각 사진', {width:412, height:900}, [1200, 1200]]]) {
+  test.describe(`위치 맞추기 · ${name}`, () => {
+    const touch = size.width < 1000, tallShape = shape[1] > shape[0];
+    test.use({viewport:size, hasTouch:touch});
+    const hero = page => view(page).locator('.rr-hero-ph');
+    const layer = page => view(page).locator('.rr-adjust');
+    const img = slot => slot.locator('.diary-photo img:not(.img-slot-preview)');
+    const rect = slot => img(slot).evaluate(e => { const a = e.getBoundingClientRect(), b = e.closest('.rr-ph').getBoundingClientRect(); return {x:a.x - b.x, y:a.y - b.y, w:a.width, h:a.height, W:b.width, H:b.height}; });
+    const covered = async slot => { const r = await rect(slot); expect(r.x).toBeLessThanOrEqual(0.5); expect(r.y).toBeLessThanOrEqual(0.5); expect(r.x + r.w).toBeGreaterThanOrEqual(r.W - 0.5); expect(r.y + r.h).toBeGreaterThanOrEqual(r.H - 0.5); };
+    const edits = seen => seen.patches.at(-1)?.metadata.review.report.edits || {};
+    const setup = async page => {
+      const got = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', beforeLoad:async () => {
+        await page.route(`${SB}/functions/v1/basket-files?**`, r => (new URL(r.request().url()).searchParams.get('action') === 'photo' ? r.fulfill({contentType:'image/svg+xml', headers:{'access-control-allow-origin':'*'}, body:face(...shape)}) : r.fallback()));
+      }});
+      await ready(page);
+      await expect(img(hero(page))).toBeVisible();
+      const open = async (more = view(page).locator('.rr-hero [data-rr-menu]')) => {
+        await more.click();
+        await page.locator('#rowMenu [data-row-item="frame"]').click();
+        await expect(layer(page)).toBeVisible();
+      };
+      // 끌기: 마우스는 진짜 끌기, 폰은 CDP 손가락
+      const cdp = touch ? await page.context().newCDPSession(page) : null;
+      const fingers = async (from, to) => {
+        const points = list => list.map((p, id) => ({x:p[0], y:p[1], id}));
+        await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:points(from)});
+        for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:points(from.map((p, k) => [p[0] + (to[k][0] - p[0]) * i / 8, p[1] + (to[k][1] - p[1]) * i / 8]))});
+        await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+      };
+      const mid = async () => { const b = await layer(page).boundingBox(); return [b.x + b.width / 2, Math.min(b.y + b.height / 2, size.height - 250)]; };
+      const drag = async (dx, dy) => {
+        const [x, y] = await mid();
+        if (touch) return fingers([[x, y]], [[x + dx, y + dy]]);
+        await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx, y + dy, {steps:8}); await page.mouse.up();
+      };
+      const bar = a => layer(page).locator(`[data-a="${a}"]`);
+      return {...got, open, drag, fingers, mid, bar};
+    };
+
+    test('⋯ [위치 맞추기]: 끌고 확대해 저장 — 늘 꽉 차고, 새로 열어도 그대로, [처음으로]로 되돌린다', async ({page}) => {
+      const {seen, open, drag, fingers, mid, bar} = await setup(page);
+      const before = await rect(hero(page)), ref = await hero(page).getAttribute('data-rr-photo');
+      await view(page).locator('.rr-hero [data-rr-menu]').click();
+      await expect(page.locator('#rowMenu [data-row-item]')).toHaveText(['크게 보기', '다른 사진', '위치 맞추기', '빼기']);
+      await page.keyboard.press('Escape');
+      await open();
+      const scrolled = await page.evaluate(() => scrollY);
+      expect(await rect(hero(page))).toEqual(before); // 열 때 튀지 않는다
+      const n = seen.patches.length;
+      await drag(0, 2000); // 얼굴 쪽(위)이 보이게 끝까지
+      if (tallShape) expect(Math.abs((await rect(hero(page))).y)).toBeLessThan(1); // 가장자리에서 멈춘다
+      await covered(hero(page));
+      // 확대: 폰은 두 손가락, PC는 휠
+      const w0 = (await rect(hero(page))).w, [cx, cy] = await mid();
+      if (touch) await fingers([[cx - 40, cy], [cx + 40, cy]], [[cx - 80, cy], [cx + 80, cy]]);
+      else { await page.mouse.move(cx, cy); await page.mouse.wheel(0, -300); }
+      await expect.poll(async () => (await rect(hero(page))).w / w0).toBeGreaterThan(1.5);
+      await covered(hero(page));
+      await drag(-60, 30); await covered(hero(page));
+      expect(await page.evaluate(() => scrollY)).toBe(scrolled); // 끄는 동안 화면은 굴러가지 않는다
+      expect(seen.patches.length).toBe(n); // [저장] 전에는 저장하지 않는다
+      const shown = await rect(hero(page));
+      await bar('save').click();
+      await expect(layer(page)).toHaveCount(0);
+      await expect.poll(() => edits(seen)['p:hero']).toBeTruthy();
+      const saved = edits(seen)['p:hero'];
+      expect(saved.ref).toBe(ref); expect(saved.day).toBeUndefined(); // AI가 고른 표지는 자리만
+      expect(saved.pos.s).toBeGreaterThan(1.5); expect(saved.pos.y).toBeGreaterThanOrEqual(0); expect(saved.pos.y).toBeLessThanOrEqual(1);
+      expect(await current(page)).toBe('review');
+      await page.reload(); await ready(page);
+      await expect.poll(async () => (await rect(hero(page))).w).toBeCloseTo(shown.w, 0);
+      expect((await rect(hero(page))).y).toBeCloseTo(shown.y, 0);
+      // 다른 폭에서도 맞춘 점이 가운데(가장자리에서만 멈춤)
+      await page.setViewportSize({width:touch ? 1280 : 412, height:900});
+      const at = (center, scaled, box) => Math.min(0, Math.max(box - scaled, box / 2 - center * scaled));
+      await expect.poll(async () => { const r = await rect(hero(page)); return Math.abs(r.x - at(saved.pos.x, r.w, r.W)) + Math.abs(r.y - at(saved.pos.y, r.h, r.H)); }).toBeLessThan(1);
+      await covered(hero(page));
+      await page.setViewportSize(size);
+      // 다시 만들어도 같은 사진이면 그대로
+      await view(page).locator('[data-rr-again]').click();
+      await expect.poll(() => seen.ai.length, MADE).toBe(2);
+      await expect(view(page).locator('[data-rr-again]')).toBeEnabled({timeout:15000});
+      await expect.poll(async () => (await rect(hero(page))).w).toBeCloseTo(shown.w, 0);
+      // [처음으로] → [저장] = 값이 없어지고 처음 모양
+      await view(page).locator('.rr-hero').scrollIntoViewIfNeeded(); await page.evaluate(() => scrollTo(0, 0));
+      await open(); await bar('reset').click();
+      expect(await rect(hero(page))).toEqual(before);
+      await bar('save').click();
+      await expect.poll(() => 'p:hero' in edits(seen)).toBe(false);
+      expect(seen.errors).toEqual([]);
+    });
+
+    test('취소 세 가지(단추·Esc·뒤로가기)와 끼어들지 않기, 키보드, 다른 사진은 처음 자리', async ({page}) => {
+      const {seen, open, drag, bar} = await setup(page);
+      const before = await rect(hero(page)), n = seen.patches.length;
+      for (const cancel of [() => bar('cancel').click(), () => page.keyboard.press('Escape'), () => page.goBack()]) {
+        await open(); await drag(0, 80); await page.keyboard.press('+');
+        expect((await rect(hero(page))).w).toBeGreaterThan(before.w + 1);
+        await cancel();
+        await expect(layer(page)).toHaveCount(0);
+        await expect.poll(() => rect(hero(page))).toEqual(before);
+        expect(await current(page)).toBe('review'); // 뒤로가기는 맞추기만 닫는다
+      }
+      // 맞추는 동안: 제목·달력·달 넘기기·크게 보기가 끼어들지 않는다
+      await open();
+      await view(page).locator('[data-rr-title]').click({force:true}); // 판 아래 글
+      await view(page).locator('[data-rr-go="-1"]').click();
+      await view(page).locator('[data-rr-day="2026-12-13"]').click();
+      await expect(view(page).locator('textarea')).toHaveCount(0);
+      await expect(view(page).locator('[data-rr-day-panel]')).toHaveCount(0);
+      await expect(view(page).locator('[data-rr-name]')).toHaveText('2026년 12월');
+      await expect(page.locator('[role="dialog"]:visible')).toHaveCount(0);
+      await expect(layer(page)).toBeVisible();
+      expect(seen.patches.length).toBe(n);
+      // 키보드: 화살표 이동, +/- 배율, Enter = 저장
+      await layer(page).focus();
+      for (const key of ['+', '+', 'ArrowDown', 'ArrowDown', 'ArrowRight', '-']) await page.keyboard.press(key);
+      await covered(hero(page));
+      expect((await rect(hero(page))).w).toBeGreaterThan(before.w + 1);
+      await page.keyboard.press('Enter');
+      await expect.poll(() => edits(seen)['p:hero']?.pos?.s).toBeCloseTo(1.15, 2);
+      // [다른 사진]으로 바꾸면 자리는 처음으로
+      await view(page).locator('.rr-hero [data-rr-menu]').click();
+      await page.locator('#rowMenu [data-row-item="other"]').click();
+      await page.locator('#reviewPhotoModal [data-rrp-ref]').nth(2).click();
+      await expect.poll(() => edits(seen)['p:hero']?.day).toBeTruthy();
+      expect(edits(seen)['p:hero'].pos).toBeUndefined();
+      // 내가 고른 표지의 자리는 그 값에 함께
+      await expect(img(hero(page))).toBeVisible();
+      await open(); await layer(page).focus(); await page.keyboard.press('+'); await bar('save').click();
+      await expect.poll(() => edits(seen)['p:hero']?.pos?.s).toBeCloseTo(1.15, 2);
+      expect(edits(seen)['p:hero'].day).toBeTruthy();
+      expect(seen.errors).toEqual([]);
+    });
+
+    test('테마 기사 사진도 같은 부품: 끌어도 차례가 바뀌지 않고, 그 덩어리에 저장된다', async ({page}) => {
+      const {seen, open, drag, bar} = await setup(page);
+      const art = view(page).locator('[data-rr-theme]').first(), slot = art.locator('.rr-art-ph').first(), fig = slot.locator('xpath=..');
+      await slot.evaluate(e => e.scrollIntoView({block:'center'}));
+      await expect(img(slot)).toBeVisible();
+      const order = await art.locator('.rr-block').evaluateAll(els => els.map(e => e.tagName));
+      await open(fig.locator('[data-rr-menu]'));
+      await page.keyboard.press('+'); await page.keyboard.press('+');
+      await drag(0, 60);
+      await covered(slot);
+      const shown = await rect(slot);
+      await bar('save').click();
+      const themeEdit = () => Object.entries(edits(seen)).find(([k]) => k.startsWith('t:'))?.[1];
+      await expect.poll(() => themeEdit()?.body.find(b => b.t === 'photo')?.photo.pos?.s).toBeCloseTo(1.323, 2);
+      expect(await art.locator('.rr-block').evaluateAll(els => els.map(e => e.tagName))).toEqual(order);
+      await expect(art.locator('.rr-tag')).toHaveText('마무리');
+      await page.reload(); await ready(page);
+      await slot.evaluate(e => e.scrollIntoView({block:'center'}));
+      await expect.poll(async () => (await rect(slot)).w).toBeCloseTo(shown.w, 0);
+      expect((await rect(slot)).y).toBeCloseTo(shown.y, 0);
+      expect(seen.errors).toEqual([]);
+    });
+  });
+}

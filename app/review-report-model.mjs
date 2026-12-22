@@ -5,6 +5,7 @@
 import {reviewPeriod, reviewOf, nodeSig, nodeText, docContent, textContent, dayLabel, REVIEW_MINE} from './my-review-model.mjs';
 import {seoulParts} from './meeting-time.js';
 import {laneCover} from './review-cover.mjs';
+import {cleanPos} from './review-photo-pos.mjs';
 
 export const REPORT_V = 1;
 export const LANES_MAX = 12, LOW_MAX = 80; // LANES_MAX = 서버 review-lanes.ts와 같은 값
@@ -43,7 +44,8 @@ export function refParts(ref) {
 }
 
 // ---- 사용자가 고친 곳 ----
-// edits = {자리: 값}. 글 자리 값은 글(빈 글 = 그 자리를 뺌), 사진 자리 값은 {ref, day, cap}(빈 글 = 그 사진을 뺌). 만든 값은 건드리지 않고 따로 적어,
+// edits = {자리: 값}. 글 자리 값은 글(빈 글 = 그 자리를 뺌), 사진 자리 값은 {ref, day, cap, pos?}(빈 글 = 그 사진을 뺌). pos = 칸에서 보이는 자리(review-photo-pos.mjs, 테마 사진은 덩어리 안 photo.pos).
+// 표지는 AI가 고른 사진의 자리만 맞추면 {ref, pos}(날 없음): 그 사진이 표지일 때만 얹는다(사진을 붙박지 않음). 만든 값은 건드리지 않고 따로 적어,
 // 다시 만들어도 고친 곳이 그대로 남는다. 자리: title(사람만 짓는 제목) · sub(부제) · t:<덩어리 id>(덩어리 통째 {title, body}, 있으면 '마무리') ·
 // t-order({order:[id], drop:[id]}) · d:<날>:w|t · p:hero · p:d:<날> · p:f:<날> · a:<물음>(답). 옛 보고서의 lead · w:<주 시작>:title|0|1 · p:w:<주 시작>:0|1도 읽는다.
 const D = '\\d{4}-\\d{2}-\\d{2}';
@@ -70,12 +72,13 @@ export function cleanEdits(raw, period) {
     if (k.startsWith('t:') && THEME_ID.test(k.slice(2))) { const th = cleanTheme(v, period); if (th) out[k] = th; }
     else if (k === 't-order' && plain(v)) { const ids = x => [...new Set(arr(x).filter(i => typeof i === 'string' && THEME_ID.test(i)))].slice(0, THEMES_MAX * 2); out[k] = {order:ids(v.order), drop:ids(v.drop)}; }
     else if (TEXT_KEY.test(k) && inside(k) && typeof v === 'string') out[k] = cleanText(k, v);
-    else if (PHOTO_KEY.test(k) && inside(k)) { if (v === '') out[k] = ''; else if (plain(v) && cleanRef(v.ref) && within(v.day, period.from, period.to)) out[k] = {ref:v.ref, day:v.day, cap:str(v.cap, 60)}; }
+    else if (PHOTO_KEY.test(k) && inside(k)) { if (v === '') out[k] = ''; else if (plain(v) && cleanRef(v.ref) && within(v.day, period.from, period.to)) out[k] = shotOf(v); else if (k === 'p:hero' && plain(v) && v.day === undefined && cleanRef(v.ref) && cleanPos(v.pos)) out[k] = {ref:v.ref, pos:cleanPos(v.pos)}; }
     else if (/^a:./.test(k) && k.length <= ASK_KEY_MAX && typeof v === 'string' && str(v, ANSWER_MAX)) out[k] = str(v, ANSWER_MAX);
     else if (LANE_KEY.test(k) && v === '') out[k] = ''; // 진행 그림에서 뺀 줄·표시(요청 4878)
   }
   return out;
 }
+const shotOf = p => { const pos = cleanPos(p.pos); return {ref:p.ref, day:p.day, cap:str(p.cap, 60), ...(pos ? {pos} : {})}; }; // 사진 자리 값 하나
 // 덩어리 하나: 제목 + 내용(문단·사진이 놓인 차례). 문단의 빈 글·기간 밖 사진은 버린다.
 export function cleanTheme(v, period) {
   if (!plain(v)) return null;
@@ -83,7 +86,7 @@ export function cleanTheme(v, period) {
   let paras = 0, pics = 0;
   for (const b of arr(v.body)) {
     if (b?.t === 'text') { const text = cleanText('lead', b.text); if (text && paras < PARAS_MAX) { paras++; body.push({t:'text', text}); } }
-    else if (b?.t === 'photo') { const p = b.photo; if (pics < THEME_PHOTOS_MAX && plain(p) && cleanRef(p.ref) && within(p.day, period.from, period.to)) { pics++; body.push({t:'photo', photo:{ref:p.ref, day:p.day, cap:str(p.cap, 60)}}); } }
+    else if (b?.t === 'photo') { const p = b.photo; if (pics < THEME_PHOTOS_MAX && plain(p) && cleanRef(p.ref) && within(p.day, period.from, period.to)) { pics++; body.push({t:'photo', photo:shotOf(p)}); } }
   }
   return {title:cleanText('t:title', v.title), body};
 }
@@ -109,7 +112,8 @@ export const weekSlots = period => (period.kind === 'month' ? period.weeks.map(w
 // 주별 글·사진에는 자리 번호(at)를 남긴다: 앞 문단을 빼도 다음 문단의 고친 글이 제자리를 찾는다.
 export function applyEdits(report, period) {
   if (!report) return report;
-  const e = report.edits || {}, text = (k, v) => (k in e ? e[k] : v), pic = (k, v) => (k in e ? (e[k] ? {...e[k]} : null) : v);
+  const e = report.edits || {}, text = (k, v) => (k in e ? e[k] : v);
+  const pic = (k, v) => { if (!(k in e)) return v; const x = e[k]; if (!x) return null; return x.day ? {...x} : v?.ref === x.ref ? {...v, pos:x.pos} : v; };
   const days = {...report.days}, cover = {...report.cover}, weeks = new Map(report.weeks.map(w => [w.from, w]));
   for (const k of Object.keys(e)) {
     const d = /^d:(.{10}):/.exec(k)?.[1], w = /^(?:p:)?w:(.{10}):/.exec(k)?.[1], c = /^p:d:(.{10})$/.exec(k)?.[1];
@@ -347,8 +351,8 @@ export function applyRewrite(theme, got, asked) {
     let n = -1;
     return {title:theme.title, body:theme.body.map(x => (x.t === 'text' && ++n === at ? {t:'text', text:got.text} : x))};
   }
-  const caps = new Map(theme.body.filter(x => x.t === 'photo').map(x => [x.photo.ref, x.photo.cap])), sent = new Set(asked.refs);
-  const body = arr(got.body).map(x => (x?.t === 'photo' && x.photo ? {t:'photo', photo:{...x.photo, cap:caps.get(x.photo.ref) || ''}} : x));
+  const had = new Map(theme.body.filter(x => x.t === 'photo').map(x => [x.photo.ref, x.photo])), sent = new Set(asked.refs);
+  const body = arr(got.body).map(x => { if (x?.t !== 'photo' || !x.photo) return x; const old = had.get(x.photo.ref); return {t:'photo', photo:{...x.photo, cap:old?.cap || '', ...(old?.pos ? {pos:old.pos} : {})}}; }); // 같은 사진은 맞춘 자리도 그대로
   const used = new Set(body.map(x => x.photo?.ref));
   return {title:got.title, body:[...body, ...theme.body.filter(x => x.t === 'photo' && !sent.has(x.photo.ref) && !used.has(x.photo.ref))]};
 }

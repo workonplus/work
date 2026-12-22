@@ -183,3 +183,12 @@
 #reviewView .rr-kind{ flex:none; padding:0 5px; border-radius:4px; background:var(--rr-shade); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 #reviewPhotoModal [data-rrp-drop]{ justify-self:start; margin-top:8px; }
 #reviewPhotoModal [data-rrp-drop][hidden]{ display:none; }
+/* 사진 위치 맞추기: 사진 칸 위를 덮는 끌기 판 + 작은 단추 셋. 아래 글은 비쳐 보이되 눌리지 않는다. */
+#reviewView .rr-adjust{ position:absolute; z-index:2; box-sizing:border-box; border:2px dashed var(--ds-photo-ink); touch-action:none; overscroll-behavior:contain; cursor:grab; scroll-margin:64px 0 80px; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+#reviewView .rr-adjust:active{ cursor:grabbing; }
+#reviewView .rr-adjust:focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:0; }
+#reviewView .rr-adjust-bar{ position:absolute; top:6px; right:6px; display:flex; gap:var(--ds-chip-row-gap); }
+#reviewView .rr .rr-adjust-bar button{ width:auto; min-width:0; height:var(--ds-compact-height); min-height:0; margin:0; padding:0 var(--ds-compact-pad-x); border:0; border-radius:6px; background:color-mix(in srgb,var(--ds-photo-stage) 70%,transparent); color:var(--ds-photo-ink); font-size:var(--ds-compact-text); box-shadow:none; }
+#reviewView .rr .rr-adjust-bar button[data-a="save"]{ background:var(--ds-photo-ink); color:var(--ds-photo-stage); }
+@media (pointer:coarse){ #reviewView .rr .rr-adjust-bar button{ height:var(--kptu-touch-target); min-width:var(--kptu-touch-target); } }
+#reviewView .rr .is-adjusting .rr-menu{ visibility:hidden; }
