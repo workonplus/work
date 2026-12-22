@@ -10,6 +10,7 @@
 import {failHtml, emptyHtml, waitHtml as waitHtmlRows} from './wait-state.js';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {fitAll} from './auto-grow.js';
+import {mountReorder, dropIndex} from './reorder-drag.js';
 import {notify} from './small-notice.js';
 import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, REVIEW_MINE} from './my-review-model.mjs';
 import {openReport, makeReport, making, saveEdit, answerAsk, readReportPhotos, rewriteTheme} from './review-report-data.js';
@@ -55,14 +56,14 @@ function heroHtml(period, r) {
 }
 // ---- 테마 기사 ----
 function blockHtml(th, x, i, n) {
-  if (x.t === 'text') return `<div class="rr-block" data-rr-block="${i}">${field('p', `b:${th.id}:${i}`, '문단', x.text, '문단 쓰기')}${more(`b:${th.id}:${i}`, `${n}번째 문단`)}</div>`;
+  if (x.t === 'text') return `<div class="rr-block" data-rr-block="${i}" data-reorder-id="${esc(th.id)}:${i}">${field('p', `b:${th.id}:${i}`, '문단', x.text, '문단 쓰기')}${more(`b:${th.id}:${i}`, `${n}번째 문단`)}</div>`;
   const cap = [`${dayNo(x.photo.day)}일`, x.photo.cap].filter(Boolean).join(', ');
-  return `<figure class="rr-block" data-rr-block="${i}">${photo(x.photo.ref, 'rr-art-ph', x.photo.cap || dayName(x.photo.day))}${more(`b:${th.id}:${i}`, `${cap} 사진`, ' rr-on-photo')}<figcaption>${esc(cap)}</figcaption></figure>`;
+  return `<figure class="rr-block" data-rr-block="${i}" data-reorder-id="${esc(th.id)}:${i}">${photo(x.photo.ref, 'rr-art-ph', x.photo.cap || dayName(x.photo.day))}${more(`b:${th.id}:${i}`, `${cap} 사진`, ' rr-on-photo')}<figcaption>${esc(cap)}</figcaption></figure>`;
 }
 function themeHtml(th) {
   let n = 0;
-  return `<article class="rr-art" data-rr-theme="${esc(th.id)}"><div class="rr-art-head"><div><span class="rr-tag${th.done ? ' is-done' : ''}">${th.done ? '마무리' : '초안'}</span>${field('h2', `h:${th.id}`, '테마 제목', th.title, '제목 쓰기')}</div>${more(`h:${th.id}`, th.title || '테마')}</div>`
-    + `<div class="rr-art-body">${th.body.map((x, i) => blockHtml(th, x, i, x.t === 'text' ? ++n : n)).join('') || '<p class="rr-none">내용이 없어요</p>'}${th.more ? `<p class="rr-more" data-rr-more>${esc(th.more)}</p>` : ''}</div>`
+  return `<article class="rr-art" data-rr-theme="${esc(th.id)}"><div class="rr-art-head" data-reorder-id="${esc(th.id)}"><div><span class="rr-tag${th.done ? ' is-done' : ''}">${th.done ? '마무리' : '초안'}</span>${field('h2', `h:${th.id}`, '테마 제목', th.title, '제목 쓰기')}</div>${more(`h:${th.id}`, th.title || '테마')}</div>`
+    + `<div class="rr-art-body" data-reorder-list="${esc(th.id)}">${th.body.map((x, i) => blockHtml(th, x, i, x.t === 'text' ? ++n : n)).join('') || emptyHtml('내용 없음')}${th.more ? `<p class="rr-more" data-rr-more>${esc(th.more)}</p>` : ''}</div>`
     + `<div class="rr-add"><button type="button" class="row-act" data-rr-add-text="${esc(th.id)}">문단 추가</button><button type="button" class="row-act" data-rr-add-photo="${esc(th.id)}">사진 넣기</button>`
     + `<span class="rr-writing" role="status">${st.writing === th.id ? '다시 쓰는 중이에요' : ''}</span></div></article>`;
 }
@@ -216,7 +217,7 @@ function editText(el) {
       if (value) {
         const body = add ? [...th.body, {t:'text', text:value}] : th.body.map((x, k) => (k === i ? {t:'text', text:value} : x));
         show(value);
-        if (add) { el.dataset.rrEdit = `b:${id}:${i}`; const block = el.closest('.rr-block'); block.dataset.rrBlock = i; block.insertAdjacentHTML('beforeend', more(`b:${id}:${i}`, '문단')); }
+        if (add) { el.dataset.rrEdit = `b:${id}:${i}`; const block = el.closest('.rr-block'); block.dataset.rrBlock = i; block.dataset.reorderId = `${id}:${i}`; block.insertAdjacentHTML('beforeend', more(`b:${id}:${i}`, '문단')); }
         void saveTheme(id, {...th, body}, label, el); return;
       }
       void saveTheme(id, {...th, body:th.body.filter((_, k) => k !== i)}, label); return; // 문단이 빠지면 다시 그린다
@@ -232,7 +233,7 @@ function addText(id) {
   if (locked()) return;
   const art = root.querySelector(`[data-rr-theme="${CSS.escape(id)}"]`), th = themeOf(id);
   if (th.body.filter(x => x.t === 'text').length >= PARAS_MAX) { notify(`문단은 ${PARAS_MAX}개까지예요.`); return; }
-  art.querySelector('.rr-art-body > .rr-none')?.remove();
+  art.querySelector('.rr-art-body > [data-wait-empty]')?.remove();
   if (!art.querySelector(`[data-rr-edit="b:${CSS.escape(id)}:new"]`)) art.querySelector('.rr-art-body').insertAdjacentHTML('beforeend', `<div class="rr-block">${field('p', `b:${id}:new`, '문단', '', '문단 쓰기')}</div>`);
   editText(art.querySelector(`[data-rr-edit="b:${CSS.escape(id)}:new"]`));
 }
@@ -253,33 +254,55 @@ function openMenu(button) {
     run = a => { if (a === 'view') void viewPhoto(slot); else if (a === 'other') void pickPhoto(button, {key, apply:x => change(key, x, '사진을 다른 것으로 했어요.')}); else void change(key, '', '사진을 뺐어요.'); };
   } else {
     const list = st.report.themes, i = list.findIndex(t => t.id === id), th = list[i];
-    const move = (arr, a, b) => { const next = [...arr]; [next[a], next[b]] = [next[b], next[a]]; return next; };
-    const arrows = (n, len) => [n > 0 && {id:'up', label:'위로', sep:true}, n < len - 1 && {id:'down', label:'아래로', sep:n === 0}];
     if (kind === 'h') {
       row = button.closest('.rr-art-head');
-      items = [{id:'edit', label:'제목 수정'}, {id:'ai', label:'다시 쓰기', popup:true}, ...arrows(i, list.length), {id:'drop', label:'테마 빼기', last:true}];
+      items = [{id:'edit', label:'제목 수정'}, {id:'ai', label:'다시 쓰기', popup:true}, {id:'drop', label:'테마 빼기', last:true}];
       run = a => {
         if (a === 'edit') editText(root.querySelector(`[data-rr-edit="h:${CSS.escape(id)}"]`));
         else if (a === 'ai') void rewrite(button, id);
         else if (a === 'drop') void saveOrder(list.map(t => t.id).filter(x => x !== id), [...dropped(), id], '테마를 뺐어요.');
-        else void saveOrder(move(list.map(t => t.id), i, i + (a === 'up' ? -1 : 1)), dropped(), '차례를 바꿨어요.');
       };
     } else {
       const n = Number(at), block = th.body[n], pic = block.t === 'photo', part = th.body.slice(0, n).filter(x => x.t === 'text').length;
       row = button.closest('.rr-block');
-      items = [...(pic ? [{id:'view', label:'크게 보기'}, {id:'other', label:'다른 사진'}] : [{id:'edit', label:'수정'}, {id:'ai', label:'다시 쓰기', popup:true}]), ...arrows(n, th.body.length), {id:'drop', label:'빼기', last:true}];
+      items = [...(pic ? [{id:'view', label:'크게 보기'}, {id:'other', label:'다른 사진'}] : [{id:'edit', label:'수정'}, {id:'ai', label:'다시 쓰기', popup:true}]), {id:'drop', label:'빼기', last:true}];
       run = a => {
         if (a === 'view') void viewPhoto(row.querySelector('[data-rr-photo]'));
         else if (a === 'other') void pickPhoto(button, {key, apply:x => saveTheme(id, {...th, body:th.body.map((b, k) => (k === n ? {t:'photo', photo:x} : b))}, '사진을 다른 것으로 했어요.')});
         else if (a === 'edit') editText(row.querySelector('[data-rr-edit]'));
         else if (a === 'ai') void rewrite(button, id, part);
         else if (a === 'drop') void saveTheme(id, {...th, body:th.body.filter((_, k) => k !== n)}, '뺐어요.');
-        else void saveTheme(id, {...th, body:move(th.body, n, n + (a === 'up' ? -1 : 1))}, '차례를 바꿨어요.');
       };
     }
   }
   void import('./row-menu.js').then(({openRowMenu}) => openRowMenu(button, {key, label, row, items, run}));
 }
+// ---- 차례: 끌기(PC 마우스·폰 꾹 눌러)와 Alt+↑↓만(기준표 D6). 테마는 머리 줄, 문단·사진은 덩어리를 잡는다(같은 테마 안에서). ----
+const movedTo = (list, from, to) => { const next = [...list], [x] = next.splice(from, 1); next.splice(to, 0, x); return next; };
+function moveTheme(id, to) {
+  if (locked()) return;
+  const ids = st.report.themes.map(t => t.id), from = ids.indexOf(id);
+  if (from < 0 || to < 0 || to >= ids.length || to === from) return;
+  void saveOrder(movedTo(ids, from, to), dropped(), '차례를 바꿨어요.');
+  root.querySelector(`[data-rr-edit="h:${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+}
+function moveBlock(key, to) {
+  if (locked()) return;
+  const [id, at] = key.split(':'), th = themeOf(id), from = Number(at);
+  if (!th?.body[from] || to < 0 || to >= th.body.length || to === from) return;
+  void saveTheme(id, {...th, body:movedTo(th.body, from, to)}, '차례를 바꿨어요.');
+  root.querySelector(`[data-reorder-id="${CSS.escape(`${id}:${to}`)}"] :is([data-rr-edit], [data-rr-photo])`)?.focus({preventScroll:true});
+}
+mountReorder(root, {listSelector:'.rr-themes', itemSelector:'.rr-art-head', handleSelector:'.rr-art-head', altStep:true, escape:true, canDrag:() => !locked(),
+  ghost:(el, id) => themeOf(id)?.title || '테마', onDrop:({id, index}) => moveTheme(id, index), onStep:(id, dir) => moveTheme(id, st.report.themes.findIndex(t => t.id === id) + dir)});
+mountReorder(root, {listSelector:'.rr-art-body', itemSelector:'.rr-block[data-reorder-id]', whole:true, wholeExcept:'.rr-menu', altStep:true, escape:true, canDrag:() => !locked(),
+  ghost:el => el.querySelector('p')?.textContent.slice(0, 20) || '사진',
+  resolve:(x, y, el) => { // 같은 테마 안에서만
+    const box = el.parentElement, r = box.getBoundingClientRect(); if (y < r.top - 40 || y > r.bottom + 40) return null;
+    const items = [...box.querySelectorAll(':scope > .rr-block')].filter(b => b !== el), index = dropIndex(items.map(b => { const c = b.getBoundingClientRect(); return c.top + c.height / 2; }), y);
+    return {listId:box.dataset.reorderList, index, before:items[index] || null, after:items.at(-1) || null};
+  },
+  onDrop:({id, index}) => moveBlock(id, index), onStep:(id, dir) => moveBlock(id, Number(id.split(':')[1]) + dir)});
 // 덩어리(또는 문단 하나) 다시 쓰기: 한 줄 요청을 받아 서버가 다시 쓴다. 다 오기 전까지 지금 글은 그대로 보인다.
 async function rewrite(trigger, id, part = null) {
   const {askText} = await import('./small-notice.js');

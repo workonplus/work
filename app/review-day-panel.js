@@ -1,7 +1,7 @@
 // 돌아보기 '그날 돌아보기' 펼침 칸(요청 4878, 웹진 ③)의 글자와 자리. 그리기 주인은 review-report.js, 읽기는 review-day-data.js.
 // 화면이 튀지 않게(사용자 지적 "날짜를 누르면 화면이 튄다"): 누른 날짜 줄 아래에만 펼치고, 자리를 size로 먼저 잡고, 내용은 받은 뒤 한 번에 그린다.
 // 칸을 넣고 빼고 바꿀 때마다 holdRow로 누른 날짜의 화면 위치를 지킨다(자동 스크롤로 펼침 칸을 끌어오지 않는다).
-import {waitHtml, failHtml} from './wait-state.js';
+import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 import {dayName, dayNo} from './review-report-model.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -23,7 +23,7 @@ export function dayFullHtml(full, rep, photo) {
     + `<div class="rr-add"><button type="button" class="row-act" data-rr-rep="${full.day}">대표 사진 바꾸기</button></div>` : '';
   const diary = full.diary ? `<h3>하루 기록</h3><div>${full.diary.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
   const work = full.records.length ? `<h3>그날 업무 기록 ${full.records.length}</h3><ul class="rr-work">${full.records.map(r => `<li><span class="rr-kind">${esc(r.label)}</span><span>${r.time ? `<time>${esc(r.time)}</time> ` : ''}${esc(r.title)}</span></li>`).join('')}</ul>` : '';
-  return pics + diary + work + (none ? '<p class="rr-none">기록 없음</p>' : '') + (full.failed.length ? failHtml({retry:'data-rr-day-retry', text:'일부를 불러오지 못했어요'}) : '');
+  return pics + diary + work + (none ? emptyHtml('기록 없음') : '') + (full.failed.length ? failHtml({retry:'data-rr-day-retry', text:'일부를 불러오지 못했어요'}) : '');
 }
 // 펼침 칸 통째. v = 그날 달력 값({w, t}), body = 안쪽 글자.
 export function dayPanelHtml(day, v, body) {

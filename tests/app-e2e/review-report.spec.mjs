@@ -284,7 +284,11 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await ready(page);
       const arts = view(page).locator('[data-rr-theme]'), heads = arts.locator('h2'), menu = id => page.locator(`#rowMenu [data-row-item="${id}"]`);
       const open = async i => { await arts.nth(i).locator('.rr-art-head [data-rr-menu]').click(); };
-      await open(0); await menu('down').click();
+      await open(0);
+      await expect(page.locator('#rowMenu [data-row-item="drop"]')).toBeVisible();
+      await expect(page.locator('#rowMenu [data-row-item="up"], #rowMenu [data-row-item="down"]')).toHaveCount(0); // 차례는 끌기·Alt+↑↓만(D6)
+      await page.keyboard.press('Escape');
+      await heads.nth(0).focus(); await page.keyboard.press('Alt+ArrowDown');
       await expect(heads).toHaveText(['한꺼번에 온 합의', '앓고 일어난 초순', '고향에서 쉬고']);
       await open(2); await menu('drop').click();
       await expect(arts).toHaveCount(2);
@@ -311,6 +315,40 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await page.reload(); await ready(page);
       await expect(heads).toHaveText(['산에 오른 날', '앓고 일어난 초순', '새 테마']);
       await expect(arts.last()).toContainText('따로 적은 일.');
+      expect(seen.errors).toEqual([]);
+    });
+
+    test('차례 끌기: 테마 머리 줄·문단 덩어리(PC 마우스, 폰·폴드 꾹 눌러). 새로고침 뒤 그대로', async ({page}) => {
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
+      await ready(page);
+      const arts = view(page).locator('[data-rr-theme]'), heads = arts.locator('h2');
+      const drag = async (from, to, up = false) => {
+        if (!up) await from.evaluate(e => e.scrollIntoView({block:'center'}));
+        const a = await from.boundingBox(), b = await to.boundingBox(), x = a.x + 20, y = a.y + a.height / 2, end = up ? b.y + 2 : b.y + b.height - 2;
+        if (size.width >= 1000) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, end, {steps:12}); await page.mouse.up(); return; }
+        const cdp = await page.context().newCDPSession(page), touch = (type, ty) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints:ty === undefined ? [] : [{x, y:ty}]});
+        await touch('touchStart', y); await page.waitForTimeout(650);
+        for (let i = 1; i <= 12; i++) await touch('touchMove', y + (end - y) * i / 12);
+        await touch('touchEnd'); await cdp.detach();
+      };
+      const paras = arts.nth(1).locator('p[data-rr-edit]'), before = await paras.allTextContents();
+      await drag(arts.nth(1).locator('div.rr-block').nth(0), arts.nth(1).locator('div.rr-block').nth(1));
+      await expect(paras).toHaveText([before[1], before[0], ...before.slice(2)]);
+      await expect(view(page).locator('textarea')).toHaveCount(0); // 끌고 놓은 누름은 수정으로 열지 않는다
+      await drag(arts.nth(0).locator('.rr-art-head'), arts.nth(0).locator('.rr-block').first()); // 다음 머리 줄을 넘지 않는 만큼
+      await expect(heads).toHaveText(['앓고 일어난 초순', '한꺼번에 온 합의', '고향에서 쉬고']); // 다음 머리 줄을 넘지 않으면 그대로
+      // 테마 머리 줄을 위 테마 머리 줄 위로 끌면 차례가 바뀐다
+      await arts.nth(0).locator('.rr-art-head').evaluate(e => scrollBy(0, e.getBoundingClientRect().top - 120));
+      await drag(arts.nth(1).locator('.rr-art-head'), arts.nth(0).locator('.rr-art-head'), true);
+      await expect(heads).toHaveText(['한꺼번에 온 합의', '앓고 일어난 초순', '고향에서 쉬고']);
+      await heads.nth(0).focus(); await page.keyboard.press('Alt+ArrowDown');
+      await expect(heads).toHaveText(['앓고 일어난 초순', '한꺼번에 온 합의', '고향에서 쉬고']);
+      await heads.nth(1).focus(); await page.keyboard.press('Alt+ArrowUp');
+      await expect(heads).toHaveText(['한꺼번에 온 합의', '앓고 일어난 초순', '고향에서 쉬고']);
+      await expect.poll(() => seen.patches.at(-1)?.metadata.review.report.edits['t-order']).toBeTruthy();
+      await page.reload(); await ready(page);
+      await expect(heads).toHaveText(['한꺼번에 온 합의', '앓고 일어난 초순', '고향에서 쉬고']);
+      await expect(arts.nth(0).locator('p[data-rr-edit]')).toHaveText([before[1], before[0], ...before.slice(2)]);
       expect(seen.errors).toEqual([]);
     });
 

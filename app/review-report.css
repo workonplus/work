@@ -147,8 +147,15 @@
 #reviewView .rr-art-body div.rr-block > p{ flex:1; min-width:0; }
 #reviewView .rr .rr-art-ph{ aspect-ratio:4/3; }
 @media (min-width:761px){ #reviewView .rr .rr-art-ph{ aspect-ratio:16/9; } }
+/* 끌어 차례 바꾸기: 잡는 곳은 글자가 골라지지 않게, 놓을 자리는 선 */
+#reviewView .rr :is(.rr-art-head,figure.rr-block){ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+#reviewView .rr figure.rr-block img{ -webkit-user-drag:none; }
+@media (pointer:coarse){ #reviewView .rr div.rr-block{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; } }
+#reviewView .rr .re-dragging{ opacity:.5; }
+#reviewView .rr .re-drop-before{ box-shadow:0 -2px 0 var(--kptu-primary); }
+#reviewView .rr .re-drop-end{ box-shadow:0 2px 0 var(--kptu-primary); }
 #reviewView .rr-add{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); margin-top:14px; }
-#reviewView .rr :is(.rr-none,.rr-why-none,.rr-writing){ color:var(--kptu-muted); font-size:var(--ds-report-note); }
+#reviewView .rr :is(.rr-why-none,.rr-writing){ color:var(--kptu-muted); font-size:var(--ds-report-note); }
 #reviewView .rr .rr-why-none{ padding-top:22px; }
 /* 그날 돌아보기: 누른 날짜 줄 바로 아래 */
 #reviewView .rr-dayp{ grid-column:1/-1; min-width:0; margin:4px 0 8px; padding:12px; border-left:3px solid var(--rr-no); border-radius:8px; background:var(--kptu-surface); }
