@@ -141,6 +141,8 @@ const records = (page, workCalendar) => async () => {
   });
   await page.route(`${SB}/rest/v1/app_notes**`, r => {
     const q = new URL(r.request().url()).searchParams, kind = q.get('kind');
+    // 줄을 눌렀을 때 '아직 있는가' 읽기
+    if (r.request().method() === 'GET' && q.get('select') === 'id' && /^eq\.a[12]0{6}-/.test(q.get('id') || '')) return r.fulfill({json:[{id:q.get('id').slice(3)}]});
     if (r.request().method() === 'GET' && q.get('occurred_at') && kind === 'eq.note') return r.fulfill({json:[{id:'a1000000-0000-4000-8000-000000000001', title:'가상 그날 노트', raw_text:'', occurred_at:at('16:00'), metadata:{}}]});
     if (r.request().method() === 'GET' && q.get('occurred_at') && kind === 'eq.basket') return r.fulfill({json:[{id:'a2000000-0000-4000-8000-000000000001', raw_text:'가상 업데이트 줄', occurred_at:at('09:00'), attachments:[], metadata:{}}]});
     return r.fallback();
@@ -198,6 +200,43 @@ for (const [size, viewport] of [['PC 1280', {width:1280, height:900}], ['폰 412
       await expect(panel(page)).toHaveAttribute('data-rr-day-panel', D13);
       await expect.poll(async () => Math.abs(await y() - before)).toBeLessThanOrEqual(2);
       await expect(answer).toHaveValue('가상 답 쓰는 중');
+    }
+    expect(seen.errors).toEqual([]);
+  });
+});
+
+// 줄을 읽은 뒤 원래 기록이 지워진 경우: 한 줄 알리고 돌아보기에 그대로 있는다.
+const MEETING = 'a3000000-0000-4000-8000-000000000001', ORG = 'a4000000-0000-4000-8000-000000000001', ORG_UPDATE = 'a5000000-0000-4000-8000-000000000001';
+const gone = page => async () => {
+  await records(page, '')();
+  const list = (table, rows) => page.route(`${SB}/rest/v1/${table}?**`, r => {
+    if (r.request().method() !== 'GET') return r.fallback();
+    const q = new URL(r.request().url()).searchParams;
+    return r.fulfill({json:q.has('day_none') || q.get('id')?.startsWith('eq.') ? [] : rows});
+  });
+  await list('app_meetings', [{id:MEETING, title:'가상 지운 회의', meeting_at:at('13:00')}]);
+  await list('app_suborganizations', [{id:ORG, name:'가상지부', active:true}]);
+  await list('app_suborganization_updates', [{id:ORG_UPDATE, organization_id:ORG, occurred_at:at('14:00'), raw_text:'가상 지운 조직 기록', detail_text:''}]);
+  await page.route(`${SB}/rest/v1/app_notes**`, r => {
+    const q = new URL(r.request().url()).searchParams;
+    return r.request().method() === 'GET' && q.get('id')?.startsWith('eq.') ? r.fulfill({json:[]}) : r.fallback();
+  });
+};
+for (const [size, viewport] of [['PC 1280', {width:1280, height:900}], ['폰 412', {width:412, height:900}]]) test.describe(size, () => {
+  test.use({viewport, hasTouch:viewport.width < 1000});
+  test('지워진 회의·조직 기록·노트·업데이트를 누르면 알리고 돌아보기에 머문다', async ({page}) => {
+    const {seen} = await openReviewHome(page, {query:'?view=review&rp=week.2026-12-13', beforeLoad:gone(page)});
+    await ready(page); await cell(page, D13).click();
+    for (const text of ['가상 지운 회의', '가상 지운 조직 기록', '가상 그날 노트', '가상 업데이트 줄']) {
+      const line = panel(page).locator('.rr-line', {hasText:text});
+      await line.click();
+      const notice = page.locator('.kptu-notice');
+      await expect(notice).toContainText('원래 기록이 없어요');
+      await expect(notice).not.toContainText('메모');
+      expect(await page.evaluate(() => window.KPTURouter.current)).toBe('review');
+      await expect(panel(page)).toHaveAttribute('data-rr-day-panel', D13);
+      await page.evaluate(async () => (await import('./small-notice.js')).hideSmallNotices());
+      await expect(page.locator('.kptu-notice:visible')).toHaveCount(0);
     }
     expect(seen.errors).toEqual([]);
   });

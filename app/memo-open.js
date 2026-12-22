@@ -22,7 +22,7 @@ const go = view => openOnScreen(view);
 const rt = () => window.KPTURuntime;
 const wsId = () => rt()?.context?.read?.()?.workspace?.id || '';
 // 열어 보니 원문이 없으면: 링크를 끄고(모아 보기 줄이 '원래 기록이 없어요'로) 한 줄 알린다. 메모는 그대로.
-function gone(o) { noteExists(o.type, o.id, false); notify(`${GONE_LINE} · 메모는 그대로 있어요`, {record: false}); return false; }
+function gone(o) { noteExists(o.type, o.id, false); notify(o.bare ? GONE_LINE : `${GONE_LINE} · 메모는 그대로 있어요`, {record: false}); return false; }
 // 열기 일(request 이름 → 그 화면에 요청 남기기). 새 종류는 MEMO_OPEN 한 줄 + 여기 한 줄.
 const OPENERS = {
   note: o => { requestNoteDocOpen(o.id); return go('basket'); },
@@ -70,8 +70,8 @@ const OPENERS = {
   },
 };
 
-// 메모 아닌 줄(돌아보기 '그날 업무 기록')이 같은 원문 여는 길을 쓴다. request = MEMO_OPEN의 request 이름.
-export const openSource = (request, id) => OPENERS[request]({id});
+// 메모 아닌 줄(돌아보기 '그날 업무 기록')이 같은 원문 여는 길을 쓴다. request = MEMO_OPEN의 request 이름. 원문이 없을 때 '메모' 말은 붙이지 않는다(bare).
+export const openSource = (request, id) => OPENERS[request]({id, bare: true});
 
 // 메모 하나의 원문 열기. inPlace(o) = 지금 화면이 스스로 열 수 있으면 true를 돌려준다(노트 화면 안의 노트 메모 등).
 // 돌려줌: 열었으면 true, 원문이 없거나 여는 곳이 없으면 false(줄은 '원래 기록이 없어요'로 링크가 꺼져 있다).
