@@ -2018,9 +2018,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const line = sourceLine(note), known = line ? docGone.get(goneKey(line.doc)) : undefined;
     const slot = sourceSlot(note, known ?? null);
     if (!slot) { box.hidden = true; box.textContent = ''; return; }
-    const draw = s => { box.innerHTML = sourceHtml(s); box.dataset.state = s.kind; box.hidden = false; box.classList.remove('is-pending'); };
+    // 같은 모양이면 칩을 새로 만들지 않는다 — 다시 그릴 때마다 버튼이 바뀌면 칩에 있던 키보드 초점이 사라진다.
+    const fill = s => { const key = `${note.id}\n${sourceHtml(s)}`; if (box.sourceKey !== key || !box.firstChild) { box.innerHTML = sourceHtml(s); box.sourceKey = key; } };
+    const draw = s => { fill(s); box.dataset.state = s.kind; box.hidden = false; box.classList.remove('is-pending'); };
     if (slot.kind !== 'open' || known === false) { draw(slot); return; }
-    box.classList.add('is-pending'); box.innerHTML = sourceHtml(slot); box.hidden = false; // 자리만 잡고 가림(visibility)
+    box.classList.add('is-pending'); fill(slot); box.hidden = false; // 자리만 잡고 가림(visibility)
     readDocGone(line.doc).then(gone => { docGone.set(goneKey(line.doc), gone); return gone; }, () => null).then(gone => {
       if (run !== sourceRun || owner !== scope() || selected?.id !== note.id) return;
       draw(sourceSlot(note, gone === true ? true : null));

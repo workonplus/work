@@ -91,8 +91,8 @@ test('서로 다른 옷의 사진 이름이 같아도 섞이지 않음: 살아 �
 test('작은 사본 다시 만들 파일: 적어 둔 지문과 다른 것(몰랐던 것도 한 번), 예전 서버 함수면 고친 시각으로', () => {
   const n = (sheet) => ({metadata: {wardrobe: {sheet: {code: 'K', ...sheet}}}}), id = c => 'picFile' + c.repeat(15), time = '2026-12-01T00:00:00Z';
   const news = m.fileNews([{id: id('A'), name: 'a.png', v: '1', time}, {id: id('B'), name: 'b.png', v: '2', time}, {id: id('C'), name: 'c.png', v: '3', time}, {id: id('P'), name: 'p.png', v: '9', time}], [{id: id('D'), now: id('E'), v: '5', time}]);
-  assert.deepEqual(m.staleFiles([n({pic: id('A'), ver: {pic: '1'}}), n({pic: id('B'), ver: {pic: 'x'}}), n({pic: id('C')}), n({pic: id('D'), ver: {pic: '4'}}), n({photo: id('P'), ver: {photo: '8'}})], news), {changed: [id('B'), id('C'), id('D'), id('P')], ask: []});
-  assert.deepEqual(m.staleFiles([n({pic: id('A'), ver: {pic: '1'}}), n({pic: id('C')})], m.fileNews([{id: id('A'), name: 'a.png', time}, {id: id('C'), name: 'c.png', time}])), {changed: [], ask: [{id: id('A'), time}, {id: id('C'), time}]});
+  assert.deepEqual(m.staleFiles([n({pic: id('A'), ver: {pic: '1'}}), n({pic: id('B'), ver: {pic: 'x'}}), n({pic: id('C')}), n({pic: id('D'), ver: {pic: '4'}}), n({photo: id('P'), ver: {photo: '8'}})], news), {changed: [id('B'), id('C'), id('D'), id('P')], ask: [], was: [{id: id('B'), ver: 'x', which: 'pic'}, {id: id('D'), ver: '4', which: 'pic'}, {id: id('P'), ver: '8', which: 'photo'}]});
+  assert.deepEqual(m.staleFiles([n({pic: id('A'), ver: {pic: '1'}}), n({pic: id('C')})], m.fileNews([{id: id('A'), name: 'a.png', time}, {id: id('C'), name: 'c.png', time}])), {changed: [], ask: [{id: id('A'), time}, {id: id('C'), time}], was: []});
 });
 test('종류·색 낱말: 같은 이름 → 같은 계열 → 모르면 건드리지 않음', () => {
   const kinds = [{id: 't', name: '상의'}, {id: 'b', name: '하의'}, {id: null, name: '겉옷'}];
