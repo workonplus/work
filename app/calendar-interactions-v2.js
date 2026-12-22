@@ -91,7 +91,7 @@ async function ciOpenGoogle(eventId,calendarId,{fresh=false,fallback=null}={}){
     if(!active())return;
     ciGoogleAreaRows=areaRows;const areaIds=areaRows?[...new Set(areaRows.map(x=>x.project_id))]:null;window.__KPTU_GOOGLE_EDIT_AREAS_PENDING__=areaIds;
     window.__KPTU_EDIT_GOOGLE_ORGS__?.(e.organizationIds||[],{areas:areaIds});if(pending){ciWait('#ciGoogleStatus');await pending.done;if(!active())return;}if(confirmed){ciWait('#ciGoogleStatus');const r=await confirmed;if(!active())return;if(r==='gone'){ciGoneEvent(eventId,calendarId);return}}if(ciGoogleGoneSeq===seq)return {seq,readFailed};ciGoogleReadySeq=seq;ciStatus('#ciGoogleStatus','');document.querySelector('#ciGoogleSave').disabled=ciGoogleSavePending;ciLockEventActions(ciGoogleSavePending);
-    void ciShowLinks(e,calendarId,ciDraft(),active); // LINK: 칸이 다 채워진 뒤의 값이 '바뀌지 않음'의 기준
+    void ciShowLinks(e,calendarId,ciDraft(false),active); // LINK: 칸이 다 채워진 뒤의 값이 '바뀌지 않음'의 기준
     return {seq,readFailed};
   }catch(e){if(active())ciStatus('#ciGoogleStatus',e.message||String(e),true)}
 }
@@ -102,13 +102,16 @@ async function ciShowLinks(e,calendarId,loaded,active){
   try{
     const line=await import('./link-line.js');
     if(!active()||ciGoogleCurrent!==e)return;
-    const shut=()=>document.querySelector('#ciGoogleClose')?.click();
+    // ✕와 같은 닫기. 창의 뒤로가기 칸이 정리된 뒤에 next(다음 화면)를 연다(겹쳐 옮기면 뒤로가기가 새 화면을 되돌린다).
+    const shut=next=>{const m=document.querySelector('#ciGoogleModal');ciGoogleOpenSeq++;ciGoogleCurrent=null;const done=()=>{ciClose('#ciGoogleModal');next()};if(window.KPTUMobileModalHistory)window.KPTUMobileModalHistory.closeThen(m,done);else done()};
     line.mountLinkLine(document.querySelector('#ciGoogleLinks'),{me,title:e.title||'',from:{kind:'event',close:shut,back:()=>window.KPTUCalendarEvents.open(me.ref,me.calendar,{history:true}),
       // 창을 닫고 다른 화면으로 가면 쓰던 값이 사라진다 → 바뀐 것이 있으면 열지 않는다.
-      blocked:()=>{if(ciDraft()===loaded)return false;ciStatus('#ciGoogleStatus','수정한 내용을 먼저 저장해 주세요.',true);return true}}});
+      blocked:()=>{if(ciDraft(false)===loaded&&!ciPicksChanged(e))return false;ciStatus('#ciGoogleStatus','수정한 내용을 먼저 저장해 주세요.',true);return true}}});
   }catch{}
 }
-function ciDraft(){return JSON.stringify([...['ciGoogleCalendar','ciGoogleTitle','ciGoogleMemo','ciGoogleLocation','ciGoogleStartDate','ciGoogleStartTime','ciGoogleEndDate','ciGoogleEndTime'].map(id=>document.getElementById(id).value),document.getElementById('ciGoogleAllDay').checked,window.KPTUCalendarColors?.value?.('#ciGoogleColor'),window.__KPTU_SELECTED_GOOGLE_EDIT_ORGS__?.()||[],window.__KPTU_SELECTED_GOOGLE_EDIT_AREAS__?.()??null])}
+function ciDraft(picks=true){return JSON.stringify([...['ciGoogleCalendar','ciGoogleTitle','ciGoogleMemo','ciGoogleLocation','ciGoogleStartDate','ciGoogleStartTime','ciGoogleEndDate','ciGoogleEndTime'].map(id=>document.getElementById(id).value),document.getElementById('ciGoogleAllDay').checked,window.KPTUCalendarColors?.value?.('#ciGoogleColor'),...(picks?[window.__KPTU_SELECTED_GOOGLE_EDIT_ORGS__?.()||[],window.__KPTU_SELECTED_GOOGLE_EDIT_AREAS__?.()??null]:[])])}
+// 조직·사업영역 고르기는 창보다 늦게 채워질 수 있어, 읽어 온 값과 견준다(아직 안 채워진 칸은 바뀐 것이 아니다).
+function ciPicksChanged(e){const differs=(now,was)=>Array.isArray(now)&&now.length>0&&JSON.stringify([...now].sort())!==JSON.stringify([...was].sort());return differs(window.__KPTU_SELECTED_GOOGLE_EDIT_ORGS__?.(),e.organizationIds||[])||differs(window.__KPTU_SELECTED_GOOGLE_EDIT_AREAS__?.(),(ciGoogleAreaRows||[]).map(x=>x.project_id).filter((v,i,a)=>a.indexOf(v)===i))}
 const ciSameSession=r=>r.owner===ciRuntime().session.read()?.user?.id&&r.epoch===ciRuntime().session.epoch();
 const ciSaveActive=r=>ciSaveRequest===r&&ciSameSession(r)&&r.seq===ciGoogleOpenSeq&&ciGoogleCurrent===r.current&&!document.querySelector('#ciGoogleModal').classList.contains('hidden');
 const ciUncertainKey=(id,calendar)=>JSON.stringify([ciRuntime().session.epoch(),ciRuntime().session.read()?.user?.id,id,calendar]);

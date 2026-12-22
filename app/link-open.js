@@ -69,7 +69,7 @@ export async function openLinkTarget(row, from = {}) {
   const {type, ref, homeType, homeRef} = row;
   // 창에서 다른 화면으로 나갈 때: 기록 창은 먼저 닫고(기록 칸 정리 뒤) 옮긴다. 사업 보고 창은 openFrom이 닫는다.
   // 일정 창에서 나갈 때도 창을 닫고 옮긴다.
-  const leave = next => { if (from.kind === 'sheet') closeRecordSheet({focus: false, then: next}); else if (from.kind === 'event') { from.close?.(); next(); } else next(); };
+  const leave = next => { if (from.kind === 'sheet') closeRecordSheet({focus: false, then: next}); else if (from.kind === 'event' && from.close) from.close(next); else next(); };
   const toNote = id => leave(() => {
     const here = window.KPTUNoteLinks;
     if (from.kind === 'note' && here?.open(id)) return;
