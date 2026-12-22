@@ -8,6 +8,8 @@ const view = page => page.locator('#reviewView');
 const current = page => page.evaluate(() => window.KPTURouter.current);
 const noOverflow = async page => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 const sections = page => view(page).locator('.rr-body > *').evaluateAll(els => els.map(e => ['themes', 'lanes', 'calendar', 'quotes', 'foods', 'games', 'asks', 'mine'].find(k => e.hasAttribute(`data-rr-${k}`)) || (e.classList.contains('rr-foot') ? 'foot' : '?')));
+// AI 요청은 재료(일정·사진 살펴보기)를 다 읽은 뒤에 나간다: 기계가 바쁘면 기본 5초를 넘는다(ready와 같은 상한).
+const MADE = {timeout:20000};
 const ready = page => expect(view(page).locator('[data-rr-made]')).toBeVisible({timeout:20000});
 
 for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800', {width:800, height:900}], ['PC 1280', {width:1280, height:900}]]) {
@@ -21,7 +23,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await expect(wait).toBeVisible({timeout:20000});
       await expect(wait.locator('.rr-day')).toHaveCount(31);
       const heroWait = await wait.locator('.rr-hero').boundingBox();
-      await expect.poll(() => seen.ai.length).toBe(1);
+      await expect.poll(() => seen.ai.length, MADE).toBe(1);
       expect(seen.ai[0]).toMatchObject({unit:'month', from:'2026-12-01', diary:true});
       expect(seen.ai[0].events.map(e => e.title)).not.toContain('매주 도는 회의'); // 반복·남의 구독 일정은 보내지 않는다
       expect(seen.ai[0].events.map(e => e.title)).not.toContain('남의 구독 일정');
@@ -135,7 +137,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await expect(view(page).locator('[data-rr-day-panel]')).toContainText('산에 올랐다');
       await view(page).locator('[data-rr-again]').click();
       await expect(view(page).locator('[data-rr-status]')).toHaveText('다시 쓰는 중이에요');
-      await expect.poll(() => seen.ai.length).toBe(2);
+      await expect.poll(() => seen.ai.length, MADE).toBe(2);
       await expect(view(page).locator('[data-rr-again]')).toBeEnabled({timeout:15000});
       await expect(view(page).locator('[data-rr-day-panel]')).toContainText('산에 올랐다'); // 펼친 날은 다시 써도 그대로
       expect(seen.patches.at(-1).metadata.review.runs).toEqual({day:'2026-12-19', n:2});
@@ -265,7 +267,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       expect(seen.patches.at(-1).metadata.review.report.edits).toMatchObject({title:'내가 지은 제목', sub:'추운 달이었다', 'd:2026-12-09:w':'긴 산책'});
       expect(seen.patches.at(-1).raw_text).toContain('내가 지은 제목');
       await view(page).locator('[data-rr-again]').click();
-      await expect.poll(() => seen.ai.length).toBe(2);
+      await expect.poll(() => seen.ai.length, MADE).toBe(2);
       await expect(view(page).locator('[data-rr-again]')).toBeEnabled({timeout:15000});
       expect(seen.ai[1].keep).toHaveLength(3); // 마무리한 덩어리는 지켜 달라고 보낸다
       for (const check of [false, true]) {
@@ -434,7 +436,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await expect(pics).toHaveCount(n + 1);
       await expect.poll(() => Object.keys(seen.patches.at(-1).metadata.review.report.edits).length).toBeGreaterThanOrEqual(3);
       await view(page).locator('[data-rr-again]').click();
-      await expect.poll(() => seen.ai.length).toBe(2);
+      await expect.poll(() => seen.ai.length, MADE).toBe(2);
       await expect(view(page).locator('[data-rr-again]')).toBeEnabled({timeout:15000});
       await expect(hero).toHaveAttribute('data-rr-photo', /red_1$/);
       expect(seen.errors).toEqual([]);
@@ -459,7 +461,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await page.reload(); await ready(page);
       await expect(lanes).toHaveCount(n - 1); await expect(view(page).locator('.rr-lane-head b', {hasText:name})).toHaveCount(0);
       await view(page).locator('[data-rr-again]').click();
-      await expect.poll(() => seen.ai.length).toBe(2); expect(seen.ai.at(-1).hide).toEqual([name]);
+      await expect.poll(() => seen.ai.length, MADE).toBe(2); expect(seen.ai.at(-1).hide).toEqual([name]);
       await expect(view(page).locator('[data-rr-again]')).toBeEnabled({timeout:15000});
       await expect(view(page).locator('.rr-lane-head b', {hasText:name})).toHaveCount(0);
       expect(seen.errors).toEqual([]);
@@ -535,7 +537,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await expect(view(page).locator('[data-rr-go="1"]')).toBeDisabled();
       await view(page).locator('[data-rr-go="-1"]').click();
       await expect(view(page).locator('[data-rr-name]')).toHaveText('2026년 11월');
-      await expect.poll(() => seen.ai.at(-1)?.from).toBe('2026-11-01');
+      await expect.poll(() => seen.ai.at(-1)?.from, MADE).toBe('2026-11-01');
       await expect(page).toHaveURL(/rp=month\.2026-11-01/);
       expect(seen.errors).toEqual([]);
     });
@@ -563,7 +565,7 @@ test.describe('기다리는 동안 고친 글', () => {
     const before = await paras(0).allTextContents(), titles = await arts.locator('h2').allTextContents(), g = gate();
     state.hold = g.wait;
     await askRewrite(paraMenu(0));
-    await expect.poll(() => seen.ai.length).toBe(2);
+    await expect.poll(() => seen.ai.length, MADE).toBe(2);
     const art = arts.first();
     await expect(art).toHaveClass(/is-writing/); await expect(art.locator('.rr-writing')).toHaveText('다시 쓰는 중이에요');
     for (const b of await art.locator('[data-rr-menu], [data-rr-add-text], [data-rr-add-photo]').all()) await expect(b).toBeDisabled();
@@ -600,7 +602,7 @@ test.describe('기다리는 동안 고친 글', () => {
     await arts.first().locator('textarea').fill('열어 둔 채 쓴 글.');
     await askRewrite(paraMenu(0));
     await expect(arts.first()).not.toHaveClass(/is-writing/);
-    await expect.poll(() => seen.ai.length).toBe(2);
+    await expect.poll(() => seen.ai.length, MADE).toBe(2);
     expect(seen.ai.at(-1).rewrite.text).toContain('열어 둔 채 쓴 글.');
     await expect(paras(0).last()).toHaveText('열어 둔 채 쓴 글.'); await saved('열어 둔 채 쓴 글.');
     const kept = await paras(0).allTextContents(), g = gate();
@@ -619,7 +621,7 @@ test.describe('기다리는 동안 고친 글', () => {
     const head = arts.first().locator('h2'), g = gate();
     state.hold = g.wait;
     await askRewrite(arts.first().locator('.rr-art-head [data-rr-menu]'));
-    await expect.poll(() => seen.ai.length).toBe(2);
+    await expect.poll(() => seen.ai.length, MADE).toBe(2);
     state.hold = null;
     await view(page).locator('[data-rr-go="-1"]').click();
     await expect(view(page).locator('[data-rr-name]')).toHaveText('2026년 11월'); await ready(page);
