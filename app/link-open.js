@@ -1,8 +1,8 @@
 // LINK-서로연결 1단계 화면(요청 4325): 연결 줄을 누르면 그 기록을 연다. 뒤로 한 번이면 누르던 자리.
-//  - 창(사업 보고·기록 창)은 누르던 화면·창 위에 겹쳐 연다(겹침·뒤로 규칙은 아래 '창 위에 창'). 다른 화면(노트·자료)으로 가면 라우터 openFrom(기록 한 칸)이고, 창에서 눌렀으면 back으로 그 창을 다시 연다.
+//  - 창(사업 보고·기록 창)은 누르던 화면·창 위에 겹쳐 연다. 다른 화면(노트·자료)으로 가면 라우터 openFrom(기록 한 칸)이고, 창에서 눌렀으면 back으로 그 창을 다시 연다.
 //  - 노트 화면에서 노트 → 노트는 화면이 겹 하나를 쌓는다(basket-notes.js KPTUNoteLinks).
 import {openReport} from './report-open.js';
-import {openRecordSheet, closeRecordSheet} from './record-sheet.js';
+import {openRecordSheet} from './record-sheet.js';
 import {requestNoteDocOpen, requestNoteMarkOpen} from './basket-note-tasks.js';
 import {requestLibraryDocument} from './basket-library-send.js';
 import {openMemoSource, requestMemoReveal} from './memo-open.js';
@@ -15,81 +15,65 @@ const MEETING_MODAL = 'meetingRoundDetailModal';
 const RECORD_SHEET = 'kptuRecordSheet';
 const failed = () => notify('기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false});
 
-// ── 창 위에 창 ──
-// 공용 규칙: 창(.modal)은 z-index가 같고 문서에서 뒤에 있는 것이 위다(여는 쪽이 끝으로 옮긴다, 뒤로가기도 맨 뒤부터 닫는다).
-// 연결 줄로 겹치는 창은 기록 창·사업 보고 창 두 개이고 요소가 하나씩이라:
-//  - 열려 있지 않으면 끝으로 옮겨 연다.
-//  - 아래에 같은 기록이 열려 있으면 그 위 창을 닫는다(= 뒤로).
-//  - 열려 있는 창에 다른 기록을 담을 때는 라우터 겹 하나를 쌓아, 뒤로·닫기 한 번이면 누르던 기록으로 돌아온다.
-const win = id => document.getElementById(id);
+// ── 창 위에 창 ── 새 규칙을 두지 않는다: 뒤에 연 .modal이 위(문서 차례), 뒤로 한 번 = 맨 위 하나(mobile-modal-history.js·라우터 겹).
+// 다만 기록 창·사업 보고 창은 요소가 하나씩이라, 이미 떠 있는 창에 다른 기록을 담을 때만 라우터 겹 하나를 쌓는다:
+// 그 창을 맨 위로 올려 담고, 그 겹이 닫히면(뒤로·×·Esc·바깥) 담겨 있던 기록과 창 차례를 되돌린다.
+const WINDOWS = `#${RECORD_SHEET},#${MEETING_MODAL}`;
 const popup = m => !!m && !m.classList.contains('hidden') && m.getAttribute('role') !== 'region';
-const linkWindows = () => [...document.querySelectorAll(`#${RECORD_SHEET},#${MEETING_MODAL}`)].filter(popup); // 문서 차례 = 아래→위
+const openWindows = () => [...document.querySelectorAll(WINDOWS)].filter(popup); // 문서 차례 = 아래→위
+const report = () => window.KPTUMeetingRoundDetail;
 let steps = [], stepNo = 0;
-window.addEventListener('kptu:view-changed', () => { steps = []; });
-const dropSteps = modalId => {
-  const gone = steps.filter(s => !modalId || s.modalId === modalId);
-  steps = steps.filter(s => !gone.includes(s));
-  return Promise.all(gone.reverse().map(s => s.handle.close()));
-};
-const unsavedOk = modal => new Promise(done => {
-  if (modal.id !== MEETING_MODAL || !window.KPTUMeetingRoundDetail?.guardLeave) done();
-  else window.KPTUMeetingRoundDetail.guardLeave(done);
-});
-async function closeWindow(modal) {
-  await unsavedOk(modal);
-  await dropSteps(modal.id);
-  await new Promise(done => {
-    if (modal.id === RECORD_SHEET) { closeRecordSheet({focus: false, then: done}); return; }
-    const waits = modal.dataset.kptuHistoryOpen === '1' && history.state?.kptuOverlay === modal.id;
-    if (waits) window.addEventListener('popstate', () => queueMicrotask(done), {once: true});
-    modal.querySelector('#mrdClose').click();
-    if (!waits) done();
-  });
+function setSteps(next) {
+  steps = next;
+  document.querySelectorAll(WINDOWS).forEach(m => { m.kptuStep = steps.some(s => s.modal === m) ? () => history.back() : null; }); // 그 창의 닫기 = 뒤로 한 번
 }
-const closeWindows = async windows => { for (const m of [...windows].reverse()) await closeWindow(m); };
-
-async function openWindow(modalId, ref, load, from) {
-  const modal = win(modalId);
+['kptu:view-changed', 'kptu:session-changed'].forEach(type => window.addEventListener(type, () => setSteps([])));
+// 겹과 창을 모두 닫고 기록 칸이 정리된 뒤에 끝난다(다른 화면·노트로 나갈 때).
+async function closeWindows() {
+  const gone = steps.slice().reverse(), at = m => Number(m.dataset.kptuHistoryIndex ?? -1);
+  setSteps([]);
+  await Promise.all(gone.map(s => s.handle?.close()));
+  for (const m of openWindows().sort((a, b) => at(b) - at(a))) await new Promise(done => window.KPTUMobileModalHistory.closeThen(m, done));
+}
+// load() → 담았으면 true.
+async function openWindow(id, load, trigger) {
+  const modal = document.getElementById(id);
   if (!popup(modal)) return load();
-  const all = linkWindows(), above = all.slice(all.indexOf(modal) + 1);
-  const shown = modalId === MEETING_MODAL ? modal.dataset.meetingId : modal.dataset.tieRef;
-  const reopen = modalId === MEETING_MODAL ? () => window.KPTUMeetingRoundDetail.open(shown) : modal.kptuReopen;
-  await closeWindows(above);
-  if (shown === ref) return true;
-  if (!above.length) await unsavedOk(modal);
-  // 누른 곳이 위에 있던 창이면 뒤로: 아래 창을 되돌리고 그 창을 다시 위에 연다.
-  const restore = above.length ? async () => { await reopen?.(); from.back?.(); } : (from.back || reopen);
-  // 이 창의 기록 칸이 아직 없으면(PC에서 다른 길로 연 창) 먼저 쌓는다.
-  modal.dataset.kptuHistoryAll = '1'; modal.setAttribute('aria-hidden', 'false');
-  if (await load() === false) return false;
-  const step = {modalId, handle: null};
-  step.handle = router()?.layer?.open(`link-step-${++stepNo}`, {
-    close: () => {
-      const at = steps.indexOf(step);
-      if (at < 0) return true;
-      steps.splice(at, 1);
-      // [×]로 닫아 온 것이면 지금 선 칸이 이 창의 칸이다: 다시 띄울 때 칸을 또 쌓지 않는다.
-      if (modal.classList.contains('hidden') && history.state?.kptuOverlay === modalId) modal.dataset.kptuHistoryOpen = '1';
-      void Promise.resolve(restore?.()).catch(failed);
-      return true;
-    },
-    reopen: () => { void load(); },
-  });
-  if (step.handle) steps.push(step);
+  const restore = modal.kptuReopen, name = `link-step-${++stepNo}`;
+  const open = openWindows(), under = open.slice(open.indexOf(modal) + 1).at(-1); // 지금 맨 위 창(이 창이 맨 위면 없음)
+  if (!await load()) return false;
+  const step = {modal};
+  const raise = () => { if (openWindows().at(-1) !== modal) document.body.append(modal); modal.querySelector('#mrdClose,[data-record-sheet-close]').focus({preventScroll: true}); };
+  const stand = () => {
+    step.handle = router().layer.open(name, {
+      close: () => {
+        let asked = false; // 고치던 보고면 그 자리에서 묻고, 고른 뒤에 같은 뒤로가기를 다시 한다
+        if (id === MEETING_MODAL && !report().guardLeave(() => { if (asked) history.back(); })) { asked = true; return false; }
+        setSteps(steps.filter(s => s !== step));
+        void restore?.();
+        if (popup(under)) { under.before(modal); if (trigger?.isConnected) trigger.focus({preventScroll: true}); }
+        return true;
+      },
+      reopen: () => { if (popup(modal)) { stand(); void load().then(raise); } }, // 앞으로
+    });
+    setSteps([...steps, step]);
+  };
+  stand(); raise();
   return true;
 }
 
-function openMeeting(id, from = {}) {
-  // 누른 창 위에 뜨도록 문서 끝으로 옮긴다. PC에서도 뒤로 한 번 = 창 닫기.
-  const lift = () => { const modal = win(MEETING_MODAL); if (!modal) return; if (modal.getAttribute('role') !== 'region') { modal.dataset.kptuHistoryAll = '1'; if (modal.classList.contains('hidden') && modal !== document.body.lastElementChild) document.body.append(modal); } };
-  return openWindow(MEETING_MODAL, id, async () => {
-    lift();
+function openMeeting(id, trigger) {
+  return openWindow(MEETING_MODAL, async () => {
     await window.KPTUViewLoader?.prepare?.('meetings');
     await import('./meeting-round-detail.js');
     await window.__KPTU_MEETING_ROUND_DETAIL_READY__;
-    lift();
+    const modal = document.getElementById(MEETING_MODAL);
+    // PC 사업 보고 화면은 창이 아니라 옆 칸에서 고른다 — 위에 뜬 기록 창이 가리지 않게 먼저 닫는다.
+    if (modal?.getAttribute('role') === 'region') await closeWindows();
+    if (modal) modal.dataset.kptuHistoryAll = '1'; // PC에서도 뒤로 한 번 = 창 닫기
     await openReport(id);
-  }, from);
+    return document.getElementById(MEETING_MODAL)?.dataset.meetingId === id;
+  }, trigger);
 }
 
 export async function openOrgRecord(id, {trigger = null} = {}) {
@@ -103,37 +87,39 @@ export async function openOrgRecord(id, {trigger = null} = {}) {
     memo: {type: 'org_record', id: row.id, title: [name, line].filter(Boolean).join(' · ')}});
 }
 
-// from: {kind:'note'|'meeting'|'sheet', id, back(), trigger}. 돌려줌 없음(실패는 알림).
+// from: {kind:'note'|'meeting'|'sheet', back(), trigger}. 돌려줌 없음(실패는 알림).
 export async function openLinkTarget(row, from = {}) {
-  const {type, ref, homeType, homeRef} = row;
-  // 창에서 다른 화면으로 나갈 때: 겹친 창을 위부터 모두 닫고(기록 칸 정리 뒤) 옮긴다.
+  const {type, ref, homeType, homeRef} = row, trigger = from.trigger;
   const inWindow = from.kind === 'sheet' || from.kind === 'meeting';
-  const leave = async next => { await closeWindows(linkWindows()); await dropSteps(); next(); };
-  const toNote = id => leave(() => {
-    const here = window.KPTUNoteLinks;
-    if (from.kind === 'note' && here?.open(id)) return;
-    if (inWindow && here?.open(id, from.back)) return; // 노트 화면 위 창: 뒤로 한 번 = 그 노트 + 그 창
+  const go = async (view, open) => { if (await router().openFrom(view, open, {back: from.back || null}) === null) from.back?.(); }; // null = 쓰던 글 확인에서 [머물기]
+  const toNote = async id => {
+    if (inWindow) await closeWindows();
+    if (window.KPTUNoteLinks?.open(id, inWindow ? from.back : null)) return; // 노트 화면: 뒤로 한 번 = 누르던 노트(+ 그 창)
     requestNoteDocOpen(id);
-    void router()?.openFrom?.('basket', null, {back: from.back || null}).catch(failed);
-  });
-  const record = id => openWindow(RECORD_SHEET, id, () => openOrgRecord(id, {trigger: from.trigger}), from);
+    await go('basket', null);
+  };
   try {
-    if (type === 'note') return toNote(ref);
-    if (type === 'meeting') return await openMeeting(ref, from);
-    if (type === 'org_record') return await record(ref);
+    if (from.kind === 'meeting') await report().leaveEdit(); // 고치던 보고면 먼저 묻는다
+    // PC에서 다른 길로 연 창은 기록 칸이 없다: 그 위에 쌓기 전에 붙인다(mobile-modal-history.js가 이 표시를 본다).
+    for (const m of openWindows()) { m.dataset.kptuHistoryAll = '1'; m.setAttribute('aria-hidden', 'false'); }
+    await null;
+    if (type === 'highlight' && homeType === 'note') requestNoteMarkOpen(homeRef, ref);
+    if (type === 'note' || type === 'highlight' && homeType === 'note') return await toNote(type === 'note' ? ref : homeRef);
+    if (type === 'org_record') return void await openWindow(RECORD_SHEET, () => openOrgRecord(ref, {trigger}), trigger);
+    if (type === 'meeting') return void await openMeeting(ref, trigger);
     if (type === 'document') {
-      return leave(() => {
-        requestLibraryDocument(ref);
-        void router()?.openFrom?.('library', async () => (await import('./library-memo.js')).openDocumentMemo(ref), {back: from.back || null}).catch(failed);
-      });
+      if (inWindow) await closeWindows();
+      requestLibraryDocument(ref);
+      return await go('library', async () => (await import('./library-memo.js')).openDocumentMemo(ref));
     }
-    if (type === 'highlight' && homeType === 'note') { requestNoteMarkOpen(homeRef, ref); return toNote(homeRef); }
-    if ((type === 'highlight' || type === 'memo') && homeType === 'meeting' && homeRef) {
-      if (type === 'memo') requestMemoReveal(homeType, homeRef, ref);
-      return await openMeeting(homeRef, from);
-    }
-    if ((type === 'highlight' || type === 'memo') && homeType && homeRef) {
-      return leave(() => { if (!openMemoSource({target_type: homeType, target_id: homeRef, ...(type === 'memo' ? {id: ref} : {})})) notify('원래 기록이 없어요', {record: false}); });
+    if ((type === 'highlight' || type === 'memo') && homeRef) {
+      if (homeType === 'meeting') {
+        if (type === 'memo') requestMemoReveal(homeType, homeRef, ref);
+        return void await openMeeting(homeRef, trigger);
+      }
+      if (inWindow) await closeWindows();
+      if (!openMemoSource({target_type: homeType, target_id: homeRef, ...(type === 'memo' ? {id: ref} : {})})) notify('원래 기록이 없어요', {record: false});
+      return;
     }
     notify('이 기록은 아직 여기서 열 수 없어요', {record: false});
   } catch { failed(); }

@@ -69,10 +69,9 @@ export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title
   sheet.querySelector('[data-record-sheet-close]').focus({preventScroll:true});
   // LINK-서로연결(요청 4325): 담당조직 기록 맨 아래 '연결' 줄(공용 link-line.js). 기록 글은 그대로, 이 칸만 읽는다.
   // 머리 줄은 창이 뜨는 그때 최종 모양이고 줄만 읽은 뒤 그 칸 안에 채운다.
-  if(ties){const host=sheet.querySelector('[data-record-sheet-links]'),mine=state,again={row,place,trigger:null,onOpenFull,title:ownTitle,meta,summaryLabel,memo,fullLabel,history:true};
-    const reopen=()=>openRecordSheet(again);sheet.dataset.tieRef=memo.id;sheet.kptuReopen=reopen; // 연결 줄로 창이 겹칠 때 '지금 담긴 기록'(link-open.js)
-    mountLinkLine(host,{me:{type:'org_record',ref:memo.id},title:memo.title,from:{kind:'sheet',back:reopen}})}
-  else{delete sheet.dataset.tieRef;sheet.kptuReopen=null}
+  const again={row,place,onOpenFull,title:ownTitle,meta,summaryLabel,memo,fullLabel,history:back};
+  sheet.kptuReopen=()=>openRecordSheet(again); // 담긴 기록을 다시 열기(link-open.js: 이 창에 다른 기록을 담았다 돌아올 때)
+  if(ties)mountLinkLine(sheet.querySelector('[data-record-sheet-links]'),{me:{type:'org_record',ref:memo.id},title:memo.title,from:{kind:'sheet',back:sheet.kptuReopen}});
   if(memo){const host=sheet.querySelector('[data-record-sheet-memos]'),mine=state;void import('./memo-thread.js').then(m=>{if(state!==mine||!host.isConnected)return;memoThread||=m.createMemoThread();memoThread.attach(host,memo)}).catch(()=>{if(host.isConnected)host.textContent='메모를 읽지 못했어요.'})}
   return true;
 }
@@ -88,8 +87,9 @@ function finish(){
 }
 // then: runs after the sheet's history entry (if any) has been popped, so the next step starts from the detail's own entry.
 export function closeRecordSheet({focus=true,then=null,immediate=false}={}){return close({focus,then,immediate})}
-function close({focus=true,then=null}={}){
+function close({focus=true,then=null,immediate=false}={}){
   const sheet=document.getElementById(ID);if(!state||!sheet){then?.();return}
+  if(!immediate&&!then&&sheet.kptuStep){sheet.kptuStep();return} // 앞 기록 위에 담은 것이면 닫기 = 그 기록으로(link-open.js)
   state.focus=focus;
   const waitBack=sheet.dataset.kptuHistoryOpen==='1'&&history.state?.kptuOverlay===ID;
   if(then&&waitBack)window.addEventListener('popstate',()=>queueMicrotask(then),{once:true});
@@ -121,5 +121,5 @@ function onUp(e){const d=state?.drag;if(!d||d.id!==e.pointerId)return;state.drag
 function onCancel(e){const d=state?.drag;if(!d||d.id!==e.pointerId)return;state.drag=null;const c=card();if(c){c.classList.remove('dragging');c.style.transform=''}}
 
 // The detail under the sheet is gone (another tab, sign-out): the sheet goes with it.
-window.addEventListener('kptu:view-changed',()=>{if(state)close({focus:false})});
-window.addEventListener('kptu:session-changed',()=>{if(state)close({focus:false})});
+window.addEventListener('kptu:view-changed',()=>{if(state)close({focus:false,immediate:true})});
+window.addEventListener('kptu:session-changed',()=>{if(state)close({focus:false,immediate:true})});

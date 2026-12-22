@@ -76,7 +76,7 @@ function createLine(host, first) {
   }
   // 저장 뒤: 노트 화면 등 app_record_links를 들고 있는 곳이 다시 읽게 알리고, 이 칸도 다시 읽는다.
   async function changed(touchedLinks) {
-    forget(me);
+    cache.clear(); // 상대 쪽에서 열 때도 옛 줄을 먼저 그리지 않게 모두 비운다
     if (touchedLinks) { window.dispatchEvent(new Event('kptu:basket-links-changed')); await opts.reloadLinks?.().catch(() => {}); }
     if (alive) await load();
     window.dispatchEvent(new CustomEvent('kptu:ties-changed', {detail: {from: self}})); // 아래에 열려 있는 다른 연결 줄도 다시 읽게

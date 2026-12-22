@@ -24,10 +24,12 @@ for(const width of [412,1280]){
     await openNotes(page);await openNote(page,N1);
     await go(linksOf(page),`org_record:${UP}`);await onTop(page,REC);
     await go(inRec(page),`meeting:${R1}`);await onTop(page,REPORT);await expect(report(page)).toHaveAttribute('data-meeting-id',R1);
-    // 보고 → 기록(아래에 열려 있던 것) → 맨 위는 기록, 보고는 닫힘
-    await go(inReport(page),`org_record:${UP}`);await onTop(page,REC);await expect(report(page)).toBeHidden();
-    // 기록 → 보고 → 다른 곳 없이 한 번에 뒤로
+    // 보고 → 기록(아래에 열려 있던 것) → 맨 위는 기록
+    await go(inReport(page),`org_record:${UP}`);await onTop(page,REC);
     await go(inRec(page),`meeting:${R2}`);await onTop(page,REPORT);await expect(report(page)).toHaveAttribute('data-meeting-id',R2);
+    // 뒤로 한 번에 하나씩, 온 길 그대로
+    await page.goBack();await onTop(page,REC);await expect(report(page)).toHaveAttribute('data-meeting-id',R1);
+    await page.goBack();await onTop(page,REPORT);await expect(report(page)).toHaveAttribute('data-meeting-id',R1);
     await page.goBack();await onTop(page,REC);await expect(report(page)).toBeHidden();
     await page.goBack();await expect(rec(page)).toBeHidden();await onNote(page,'가상 첫 노트');
     expect(f.errors).toEqual([]);
@@ -71,6 +73,41 @@ for(const width of [412,1280]){
     expect(f.errors).toEqual([]);
   });
 
+  test(`다른 기록을 담은 창은 Esc·×로도 앞 기록으로, 앞으로 가면 다시 그 기록 (${width})`,async({page})=>{
+    const f=await linkFixture(page,width,{links:[{note_id:N1,meeting_id:R1}],ties:[{a:['meeting',R1],b:['org_record',UP]},{a:['org_record',UP],b:['meeting',R2]},{a:['org_record',UP],b:['org_record',UP2]}]});second(f);
+    await openNotes(page);await openNote(page,N1);
+    await go(linksOf(page),`meeting:${R1}`);await go(inReport(page),`org_record:${UP}`);await onTop(page,REC);
+    await go(inRec(page),`meeting:${R2}`);await onTop(page,REPORT);await expect(report(page)).toHaveAttribute('data-meeting-id',R2);
+    await page.keyboard.press('Escape');await onTop(page,REC);await expect(report(page)).toHaveAttribute('data-meeting-id',R1);
+    await page.goForward();await onTop(page,REPORT);await expect(report(page)).toHaveAttribute('data-meeting-id',R2);
+    await report(page).locator('#mrdClose').click();await onTop(page,REC);await expect(report(page)).toHaveAttribute('data-meeting-id',R1);
+    await go(inRec(page),`org_record:${UP2}`);await expect(rec(page).locator('[data-record-sheet-text]')).toContainText('가상 둘째 기록');
+    await page.keyboard.press('Escape');await expect(rec(page).locator('[data-record-sheet-text]')).toContainText('가상 간담회 기록');await onTop(page,REC);
+    await page.keyboard.press('Escape');await onTop(page,REPORT);await expect(rec(page)).toBeHidden();
+    await page.goBack();await expect(report(page)).toBeHidden();await onNote(page,'가상 첫 노트');
+    expect(f.errors).toEqual([]);
+  });
+
+  test(`고치던 보고에서 연결을 누르면 묻고, [저장 안 함]이면 열리고 뒤로 한 번이면 그 보고 (${width})`,async({page})=>{
+    const f=await linkFixture(page,width,{links:[{note_id:N1,meeting_id:R1}],ties:[{a:['meeting',R1],b:['org_record',UP]},{a:['meeting',R1],b:['meeting',R2]}]});
+    await openNotes(page);await openNote(page,N1);
+    const edit=async()=>{await report(page).locator('#mrdMore').click();await page.locator('#mrdMoreMenu [data-mrd-more="edit"]').click();await expect(report(page).locator('#mrdEditor')).toBeVisible();await report(page).locator('#mrdEditTitle').fill('가상 고친 이름');};
+    await go(linksOf(page),`meeting:${R1}`);await onTop(page,REPORT);await edit();
+    await go(inReport(page),`org_record:${UP}`);await expect(report(page).locator('#mrdLeave')).toBeVisible();await expect(rec(page)).toBeHidden();
+    await report(page).locator('#mrdLeaveDiscard').click();await onTop(page,REC);
+    await page.goBack();await onTop(page,REPORT);
+    // 같은 창에 담은 보고를 고치다 뒤로: 먼저 묻고, 버리면 앞 보고
+    await go(inReport(page),`meeting:${R2}`);await expect(report(page)).toHaveAttribute('data-meeting-id',R2);
+    await go(inReport(page),`meeting:${R1}`);await expect(report(page)).toHaveAttribute('data-meeting-id',R1);await edit();
+    await page.goBack();await expect(report(page).locator('#mrdLeave')).toBeVisible();await expect(report(page)).toHaveAttribute('data-meeting-id',R1);
+    await report(page).locator('#mrdLeaveDiscard').click();
+    if(width===412){await expect(report(page).locator('#mrdView')).toBeVisible();await page.goBack();}
+    await expect(report(page)).toHaveAttribute('data-meeting-id',R2);await onTop(page,REPORT);
+    await page.goBack();await expect(report(page)).toHaveAttribute('data-meeting-id',R1);await onTop(page,REPORT);
+    await page.goBack();await expect(report(page)).toBeHidden();await onNote(page,'가상 첫 노트');
+    expect(f.errors).toEqual([]);
+  });
+
   test(`보고를 다시 열면 연결 줄을 새로 읽는다 (${width})`,async({page})=>{
     const f=await linkFixture(page,width,{links:[{note_id:N1,meeting_id:R1}]});
     await openNotes(page);await openNote(page,N1);
@@ -101,6 +138,16 @@ for(const width of [412,1280]){
     expect(f.errors).toEqual([]);
   });
 }
+
+test('사업 보고 화면(PC 옆 칸)에서 연 기록 창의 보고 줄은 창을 닫고 옆 칸에서 고른다',async({page})=>{
+  const f=await linkFixture(page,1280,{ties:[{a:['meeting',R1],b:['org_record',UP]},{a:['org_record',UP],b:['meeting',R2]}]});
+  await page.evaluate(()=>window.KPTURouter.go('meetings',{source:'delegated'}));
+  await page.locator(`#meetingList [data-meeting-id="${R1}"],#meetingList [data-mrd-meeting="${R1}"],#meetingList [data-mcol-meeting="${R1}"]`).first().click();
+  await expect(report(page)).toHaveAttribute('data-meeting-id',R1);await expect(report(page)).toHaveAttribute('role','region');
+  await go(inReport(page),`org_record:${UP}`);await onTop(page,REC);
+  await go(inRec(page),`meeting:${R2}`);await expect(rec(page)).toBeHidden();await expect(report(page)).toHaveAttribute('data-meeting-id',R2);
+  expect(f.errors).toEqual([]);
+});
 
 test('여럿 중 하나만 실패하면 사실대로 알리고 된 것은 보인다',async({page})=>{
   const f=await linkFixture(page,412);second(f);
