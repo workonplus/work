@@ -1,6 +1,7 @@
 // 돌아보기 '그날 돌아보기' 펼침 칸의 손길(주·월): 작은 사진 메뉴(대표 사진으로·빼기), 업무 기록 줄 열기, 업무·그 밖 일정 나누기. 가짜 자료만.
 import {test, expect} from '@playwright/test';
-import {openReviewHome} from './helpers/review-report-server.mjs';
+import {openReviewHome, SB} from './helpers/review-report-server.mjs';
+import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
 
 const view = page => page.locator('#reviewView');
 const ready = page => expect(view(page).locator('[data-rr-made]')).toBeVisible({timeout:20000});
@@ -123,5 +124,59 @@ test.describe('폰 412', () => {
     await expect(rep(page)).toHaveAttribute('data-rr-photo', before);
     expect(saved(seen)).toBeUndefined();
     await context.close();
+  });
+});
+
+// ---- 업무 기록 줄 열기 · 업무 일정과 그 밖의 일정 ----
+const at = clock => `${D13}T${clock}:00+09:00`;
+const ev = (id, title, calendarId, clock) => ({id, title, calendarId, start:at(clock), end:at(clock.replace(/^(\d+)/, h => String(Number(h) + 1).padStart(2, '0'))), recurring:false, mine:true});
+const EVENTS = [ev('e1', '가상 업무 회의 준비', 'c', '10:00'), ev('e2', '가상 개인 약속', 'p', '12:00'), ev('e3', '(취소) 가상 업무 방문', 'c', '15:00'), ev('e4', '가상 저녁 (연기)', 'p', '19:00')];
+const records = (page, workCalendar) => async () => {
+  if (workCalendar) await installViewPrefsServer(page, {report_calendar:workCalendar});
+  await page.route(`${SB}/functions/v1/google-calendar**`, r => {
+    const action = new URL(r.request().url()).searchParams.get('action');
+    if (action === 'status') return r.fulfill({json:{connected:true, authorized:true, calendars:[{id:'c', summary:'가상 업무', primary:true, selected:true, accessRole:'owner'}, {id:'p', summary:'가상 개인', selected:true, accessRole:'owner'}]}});
+    if (action === 'events') return r.fulfill({json:{connected:true, authorized:true, events:EVENTS}});
+    return r.fallback();
+  });
+  await page.route(`${SB}/rest/v1/app_notes**`, r => {
+    const q = new URL(r.request().url()).searchParams, kind = q.get('kind');
+    if (r.request().method() === 'GET' && q.get('occurred_at') && kind === 'eq.note') return r.fulfill({json:[{id:'a1000000-0000-4000-8000-000000000001', title:'가상 그날 노트', raw_text:'', occurred_at:at('16:00'), metadata:{}}]});
+    if (r.request().method() === 'GET' && q.get('occurred_at') && kind === 'eq.basket') return r.fulfill({json:[{id:'a2000000-0000-4000-8000-000000000001', raw_text:'가상 업데이트 줄', occurred_at:at('09:00'), attachments:[], metadata:{}}]});
+    return r.fallback();
+  });
+};
+
+for (const [size, viewport] of [['PC 1280', {width:1280, height:900}], ['폰 412', {width:412, height:900}]]) test.describe(size, () => {
+  test.use({viewport, hasTouch:viewport.width < 1000});
+  test('업무 기록 줄 누르기: 원래 기록이 열리고, 닫으면 펼친 날·스크롤·쓰던 답이 그대로', async ({page}) => {
+    const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', beforeLoad:records(page, '가상 업무')});
+    await ready(page);
+    await view(page).locator('[data-rr-answer]').first().click();
+    const answer = view(page).locator('.rr-answer-form textarea');
+    await answer.fill('가상 답 쓰는 중');
+    await cell(page, D13).click();
+    const line = text => panel(page).locator('button.rr-line', {hasText:text});
+    await expect(line('가상 업무 회의 준비')).toBeVisible();
+    await line('가상 업무 회의 준비').scrollIntoViewIfNeeded();
+    const y = () => page.evaluate(() => Math.round(scrollY));
+    let before = await y();
+    await line('가상 업무 회의 준비').focus(); await page.keyboard.press('Enter');
+    await expect(page.locator('#ciGoogleModal')).toBeVisible({timeout:20000});
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#ciGoogleModal')).toBeHidden();
+    await expect(line('가상 업무 회의 준비')).toBeFocused();
+    expect(await y()).toBe(before);
+    for (const [text, to] of [['가상 그날 노트', 'basket'], ['가상 업데이트 줄', 'basket']]) {
+      await line(text).scrollIntoViewIfNeeded(); before = await y();
+      await line(text).click();
+      await expect.poll(() => page.evaluate(() => window.KPTURouter.current)).toBe(to);
+      await page.goBack();
+      await expect.poll(() => page.evaluate(() => window.KPTURouter.current)).toBe('review');
+      await expect(panel(page)).toHaveAttribute('data-rr-day-panel', D13);
+      await expect.poll(async () => Math.abs(await y() - before)).toBeLessThanOrEqual(2);
+      await expect(answer).toHaveValue('가상 답 쓰는 중');
+    }
+    expect(seen.errors).toEqual([]);
   });
 });

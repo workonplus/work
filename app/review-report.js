@@ -631,6 +631,12 @@ async function sendAnswer(book, a) {
   } catch (error) { a.busy = false; if (shows(book)) restoreCells(); notify(error?.message || '저장하지 못했어요.', {error:true}); } // 쓴 글은 그대로
 }
 
+async function openLine(key) {
+  const line = st.day?.full?.records.find(r => r.key === key); if (!line) return;
+  try { await (await import('./review-day-open.js')).openDayRecord(line.open, rt); }
+  catch { notify('원래 기록을 열지 못했어요. 다시 눌러 주세요.', {error:true}); }
+}
+
 // ---- 상태 → 화면 ----
 const live = run => run === st.run;
 const period = () => (st.phase === 'shown' ? st.book.period : reviewPeriod(st.kind, st.from));
@@ -715,6 +721,7 @@ root.addEventListener('click', event => {
   if (b.hasAttribute('data-rr-more')) { if (st.day) { st.day.all = true; foldDay(); } return; }
   if (b.hasAttribute('data-rr-day-retry')) { loadDay(st.open, {ask:true}); return; }
   if (b.dataset.rrRep) { repPhoto(b, b.dataset.rrRep); return; }
+  if (b.dataset.rrOpen) { void openLine(b.dataset.rrOpen); return; }
   if (b.dataset.rrMenu) { openMenu(b); return; }
   if (b.dataset.rrPick !== undefined) { if (!locked()) change(st.book, 'title', st.report.titles[Number(b.dataset.rrPick)], '제목을 정했어요.'); return; }
   if (b.dataset.rrAddText) { addText(b.dataset.rrAddText); return; }

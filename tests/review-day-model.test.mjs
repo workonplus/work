@@ -1,7 +1,7 @@
 // 돌아보기 '그날 돌아보기' 묶음 규칙(요청 4878, app/review-day-model.mjs). 가짜 기록만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {composeReviewDay, dayRecords, reviewDaySize, dayPhotoList} from '../app/review-day-model.mjs';
+import {composeReviewDay, dayRecords, reviewDaySize, dayPhotoList, lineOpens} from '../app/review-day-model.mjs';
 
 const DAY = '2026-12-11';
 const at = clock => `${DAY}T${clock}:00+09:00`;
@@ -56,4 +56,10 @@ test('하루 기록의 사진 자리글은 빼고, 그것뿐이면 하루 기록
   assert.equal(reviewDaySize({diary:only}).diaryLines, 0);
   assert.deepEqual(composeReviewDay(DAY, {diary:mixed}).diary.lines, ['산에 올랐다']);
   assert.equal(reviewDaySize({diary:mixed}).diaryLines, 1);
+});
+
+test('업무 기록 줄: 가리킬 원본이 있는 줄만 눌러 연다(사업 기록 줄은 사업 번호까지)', () => {
+  const lines = dayRecords('2026-12-10', {business:[{key:'b1', space:'s1', day:'2026-12-10', text:'가상 사업 줄'}, {key:'b2', day:'2026-12-10', text:'사업 없는 줄'}],
+    notes:[{id:'n1', title:'가상 노트', occurred_at:'2026-12-10T10:00:00+09:00', metadata:{}}], events:[{title:'번호 없는 일정', start:'2026-12-10T11:00:00+09:00'}]});
+  assert.deepEqual(lines.map(l => [l.title, lineOpens(l)]), [['가상 사업 줄', true], ['사업 없는 줄', false], ['가상 노트', true], ['번호 없는 일정', false]].sort((a, b) => lines.findIndex(l => l.title === a[0]) - lines.findIndex(l => l.title === b[0])));
 });

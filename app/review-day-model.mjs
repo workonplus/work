@@ -36,13 +36,17 @@ export function dayRecords(day, {events = [], meetings = [], orgs = [], business
     ...list(meetings).filter(m => onDay(m.meeting_at, day)).map(m => ({kind:'report', sub:reportKindOf(m), ref:m.id, at:timed(m.meeting_at), title:m.name, more:m.summary})),
     ...list(orgs).filter(o => onDay(o.occurred_at, day)).map(o => ({kind:'org', sub:o.organization?.name || '', ref:o.id, at:timed(o.occurred_at),
       title:[o.organization?.name, short(o.raw_text) || short(o.detail_text) || '(빈 글)'].filter(Boolean).join(' · ')})),
-    ...list(business).filter(b => b.day <= day && (b.end_day || b.day) >= day && !copyOfUpdate(b, upd)).map(b => ({kind:'business', ref:b.key, at:null, title:b.text})),
+    ...list(business).filter(b => b.day <= day && (b.end_day || b.day) >= day && !copyOfUpdate(b, upd)).map(b => ({kind:'business', sub:b.space, ref:b.key, at:null, title:b.text})),
     ...list(notes).filter(n => onDay(n.occurred_at, day) && !n.metadata?.review) // 돌아보기 노트 자신은 그날 기록이 아니다
       .map(n => ({kind:'note', ref:n.id, at:n.occurred_at, title:String(n.title || '').trim() || short(n.raw_text)})),
     ...upd,
   ];
   return timelineLines({server, events});
 }
+
+// 눌러서 원래 기록을 열 수 있는 줄(여는 길은 review-day-open.js). 가리킬 것이 없는 줄은 글자로만 보인다.
+const OPENS = new Set(['event', 'report', 'org', 'note', 'update', 'business']);
+export const lineOpens = r => OPENS.has(r?.open?.kind) && !!r.open.ref && (r.open.kind !== 'business' || !!r.open.sub);
 
 // 펼침 칸의 사진(요청 4878 "그날 찍은 사진이 모두 나오게"): 하루 기록 사진(+별표한 원드라이브) base에 그날 원드라이브·폰 사진 items를 더한다.
 // 하루 기록에 넣을 때 가져온 원본(row의 사진 출처, 또는 이름·찍은 때가 같은 것)은 한 번만. 빼는 것은 겹친 것뿐이다.
