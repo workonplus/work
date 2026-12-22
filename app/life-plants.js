@@ -505,7 +505,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   function openJoin(id, trigger = null) {
     const note = noteOf(id); if (!note) return; const props = propsOf();
     const others = S.notes.filter(n => n.id !== id && !hidden(n) && !pastNow(n) && !seenOf(n)), skip = props.filter(p => p.type === 'autonum').map(p => p.id);
-    openJoinSheet({keepName: noteLineTitle(note), others, rt, trigger, subOf: n => placeOf(n, props) || '', onJoin: async pickedId => {
+    openJoinSheet({keepName: noteLineTitle(note), others, rt, trigger, subOf: n => placeOf(n, props)?.name || '', onJoin: async pickedId => {
       const from = noteOf(pickedId); if (!from) return;
       await Promise.all([id, pickedId].map(x => lines.get(x)));
       const res = await joinPlants({keep: note, from, skip, keepName: noteLineTitle(note), fromName: noteLineTitle(from), rt, onKeep: row => merge(id, row), onDone: () => void load({quiet: true})});

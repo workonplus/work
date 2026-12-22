@@ -381,3 +381,15 @@ test('식물 합치기: 기록을 옮기다 막히면 사진·칸은 모아 두�
   await expect(page.locator('body')).toContainText('기록을'); await expect(cards(page)).toHaveCount(3);
   expect(live(U(201)).length).toBe(2); expect(s.trash.length).toBe(0);
 });
+
+test('식물 합치기: 대표에서 뺀 사진은 고르는 판에 안 보이고, 합친 뒤에도 대표로 되살아나지 않는다', async ({ page }) => {
+  const { row: noteRow, errors } = await open(page, 1280, 900), sheet = page.locator('#lifeJoinSheet');
+  Object.assign(noteRow(U(201)), { metadata: { ...noteRow(U(201)).metadata, plant_cover_off: ['f1'] } });
+  await page.reload(); await openPlant(page, 202);
+  await detail(page).locator('[data-lw-more]').click(); await page.getByText('다른 식물 합치기', { exact: true }).filter({ visible: true }).first().click();
+  await expect(sheet.locator(`[data-lj-pick="${U(201)}"] .lp-merge-text span`)).toHaveText('집 거실'); // 장소 이름(객체 글자 아님)
+  await expect(sheet.locator(`[data-lj-pick="${U(201)}"] [data-diary-photo]`)).toHaveAttribute('data-diary-photo', 'f2');
+  await sheet.locator(`[data-lj-pick="${U(201)}"]`).click(); await sheet.locator('[data-lj-save]').click(); await expect(sheet).toHaveCount(0);
+  await expect.poll(() => noteRow(U(202)).metadata?.plant_cover_off).toEqual(['f1']);
+  expect(errors).toEqual([]);
+});

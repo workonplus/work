@@ -8,7 +8,7 @@ import {trashSubnotes} from './basket-record-delete.js';
 import {notify} from './small-notice.js';
 import {openBottomSheet} from './bottom-sheet.js';
 import {photoElement} from './diary-data.js';
-import {notePhotoFiles} from './note-timeline-model.mjs';
+import {plantCover, coverOff} from './note-timeline-model.mjs';
 import {noteLineTitle} from './note-tree.mjs';
 
 const empty = v => v == null || v === '' || (Array.isArray(v) && !v.length);
@@ -21,12 +21,15 @@ export function joinFill(keep, from, skip = []) {
   const add = (Array.isArray(from?.attachments) ? from.attachments : []).filter(f => f?.drive_file_id && !ids.has(f.drive_file_id));
   const props = {...(keep?.props || {})}; let changed = false;
   for (const [k, v] of Object.entries(from?.props || {})) if (!skip.includes(k) && empty(props[k]) && !empty(v)) { props[k] = v; changed = true; }
-  return {attachments: [...have, ...add], added: add.length, props: changed ? props : null};
+  // 합칠 식물에서 대표에서 뺀 번호(기록에서 지운 사진)는 따라온다 — 안 그러면 지운 사진이 이 식물 대표로 되살아난다.
+  const off = new Set(coverOff(from)), moved = add.map(f => f.drive_file_id).filter(x => off.has(x));
+  const metadata = moved.length ? {...(keep?.metadata || {}), plant_cover_off: [...new Set([...coverOff(keep), ...moved])]} : null;
+  return {attachments: [...have, ...add], added: add.length, props: changed ? props : null, metadata};
 }
 
-async function saveFiles(id, row, files, rt) {
-  const saved = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&updated_at=eq.${encodeURIComponent(row.updated_at)}&select=id,updated_at,attachments,props`,
-    {method: 'PATCH', prefer: 'return=representation', body: {attachments: files, updated_at: new Date().toISOString()}, singleFlight: false});
+async function saveFiles(id, row, files, metadata, rt) {
+  const saved = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&updated_at=eq.${encodeURIComponent(row.updated_at)}&select=id,updated_at,attachments,props,metadata`,
+    {method: 'PATCH', prefer: 'return=representation', body: {attachments: files, ...(metadata ? {metadata} : {}), updated_at: new Date().toISOString()}, singleFlight: false});
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('식물이 그사이 바뀌었어요. 다시 열어 주세요.'), {code: 'note_changed'});
   return saved[0];
 }
@@ -44,7 +47,7 @@ export async function joinPlants({keep, from, skip = [], keepName, fromName, rt,
   const plan = joinFill(nowKeep, nowFrom, skip);
   try {
     let row = nowKeep;
-    if (plan.added) row = {...row, ...await saveFiles(keep.id, row, plan.attachments, rt)};
+    if (plan.added) row = {...row, ...await saveFiles(keep.id, row, plan.attachments, plan.metadata, rt)};
     if (plan.props && !same(plan.props, row.props)) row = {...row, ...await saveNoteProps(keep.id, {props: plan.props, version: row.updated_at}, rt)};
     onKeep(row);
   } catch (e) { return fail(e?.message || '사진과 칸을 모으지 못했어요.'); }
@@ -88,7 +91,7 @@ export function openJoinSheet({keepName, others, subOf = () => '', trigger = nul
   }});
   q('[data-lj-find]').addEventListener('input', e => { const t = e.target.value.trim().toLowerCase(); for (const it of sheet.panel.querySelectorAll('[data-lj-item]')) { const n = others.find(o => o.id === it.dataset.ljItem); it.hidden = !!t && !noteLineTitle(n).toLowerCase().includes(t); } });
   for (const n of others) {
-    const file = notePhotoFiles(n)[0];
+    const file = plantCover(n);
     if (file) q(`[data-lj-pick="${CSS.escape(n.id)}"] .lp-merge-pic`).append(photoElement(n, file, 'small', {label: file.file_name || '사진', rt, link: false, lazy: true}));
   }
 }
