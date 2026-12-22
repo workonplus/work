@@ -3,6 +3,7 @@
 // 로그인한 사람·작업공간이 바뀌면 목록을 버리고 새로 읽는다. 원문이 아직 있는지(노트 밖 종류)는 처음 한 번 id만 읽어 둔다(memoExists).
 import {readMemos, addMemo, updateMemo, deleteMemo, existingTargets} from './memo-data.js';
 import {memoKey, MEMO_OPEN, titleCopy} from './memo-model.mjs';
+import {moveTies} from './link-store.js';
 
 const rt = () => window.KPTURuntime;
 const scopeNow = () => { const c = rt()?.context?.read?.(); return c?.workspace?.id ? `${c.user?.id || ''}:${c.workspace.id}` : ''; };
@@ -86,6 +87,9 @@ export async function removeMemo(id) {
   return was;
 }
 export async function restoreMemo(was) {
-  return leaveMemo({type: was.target_type, id: was.target_id, title: was.target_title}, was.body, {quote: was.quote || null, kind: was.kind || null});
+  const saved = await leaveMemo({type: was.target_type, id: was.target_id, title: was.target_title}, was.body, {quote: was.quote || null, kind: was.kind || null});
+  // LINK(요청 4325): 되살린 메모는 새 id — 이은 연결을 옮긴다. 못 옮겨도 메모는 그대로.
+  await moveTies('memo', was.id, saved?.id).catch(() => {});
+  return saved;
 }
 export function resetMemos() { s = fresh(scopeNow()); emit(); }

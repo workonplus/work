@@ -15,6 +15,8 @@ import {notify, askText} from './small-notice.js';
 import {copyText} from './copy-text.js';
 import {partStyles} from './part-styles.js';
 import {memoInlineHtml} from './memo-body.mjs'; // 요청 4324: 줄바꿈 그대로
+import {countOf} from './link-counts.js';
+import {MENU_WORDS} from './menu-words.mjs';
 
 await partStyles('memo-lines');
 
@@ -39,7 +41,8 @@ export function memoRowHtml(m, {titleOf = x => x.target_title || '', exists = ()
     + `<span><time class="row-tail" datetime="${esc(m.created_at || '')}">${esc(shortDay(m.created_at))}</time></span>`
     + `<span class="row-tail memo-title"><span class="a11y-only">원문: </span>${esc(title)}</span>`
     + `${link.gone ? `<span class="nh-gone row-tail memo-gone" data-memo-gone>${esc(GONE_LINE)}</span>` : ''}</span>`;
-  const inner = text + quote + meta;
+  const ties = locked ? 0 : countOf('memo', m.id);
+  const inner = text + quote + (ties ? meta.replace(/<\/span>$/, `<span><b class="nh-ties">연결 ${ties}</b></span></span>`) : meta);
   const cls = `nh-row memo-line${color ? ` nh-pen ${color}` : ' memo-plain'}${link.open ? '' : ' memo-line-off'}`;
   const main = link.open
     ? `<button type="button" class="ghost nh-open memo-line-open" data-memo-open="${esc(m.id)}">${inner}</button>`
@@ -56,13 +59,16 @@ export function bindMemoLines(root, {openLine, exists = () => undefined} = {}) {
   function openMenu(row, trigger, at = null) {
     const m = memoOf(row?.dataset?.memoLine);
     if (!m) return;
-    const items = memoMenuItems({open: !!memoLink(m, exists).open, edit: !memoState().legacy});
+    const base = memoMenuItems({open: !!memoLink(m, exists).open, edit: !memoState().legacy}), n = countOf('memo', m.id);
+    // LINK(요청 4325): [연결 N개 보기](맨 위)·[연결하기](삭제 위).
+    const items = [...(n ? [{id: 'ties', label: `연결 ${n}개 보기`}] : []), ...base.slice(0, -1), {id: 'link', label: MENU_WORDS.link}, ...base.slice(-1)];
     openRowMenu(trigger, {key: `memo:${m.id}`, label: '메모', items, at, row, run: id => {
       const now = memoOf(m.id); if (!now) return;
       if (id === 'open') openLine?.(now.id);
       else if (id === 'edit') void edit(now, trigger);
       else if (id === 'copy') void copy(now);
       else if (id === 'delete') void remove(now);
+      else if (id === 'link' || id === 'ties') void tieMenu(id, now, trigger).catch(() => notify('연결을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}));
     }});
   }
   root.addEventListener('click', e => {
@@ -74,6 +80,14 @@ export function bindMemoLines(root, {openLine, exists = () => undefined} = {}) {
   return bindRowMenuInput(root, {item: '[data-memo-line]', enabled: el => !!el.querySelector('[data-memo-more]'), open: (row, at) => openMenu(row, row, at)});
 }
 
+async function tieMenu(act, m, anchor) {
+  const me = {type: 'memo', ref: m.id}, title = String(m.body || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  const line = await import('./link-line.js');
+  if (act === 'link') return void await line.openLinkPickerFor(anchor, {me, title});
+  const {openRecordSheet} = await import('./record-sheet.js');
+  await line.preloadLinks(me);
+  openRecordSheet({row: {raw_text: String(m.body || ''), summary: null}, title: '메모', meta: m.target_title || '', trigger: anchor, history: true, tie: {...me, title}});
+}
 // 메모 수정: 같은 자리 작은 글 입력창(여러 줄 — 메모는 줄바꿈이 들 수 있다). 고치면 메모 목록이 바뀌어 줄이 저절로 다시 그려진다.
 async function edit(m, anchor) {
   const value = await askText(anchor, {text: '메모 수정', value: m.body || '', max: MEMO_LIMITS.body, ok: '저장', lines: 4});

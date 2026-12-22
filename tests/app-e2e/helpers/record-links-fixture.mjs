@@ -10,7 +10,10 @@ export const O=U(3,1),N1=U(7,1),N2=U(7,2),NL=U(7,3),NM=U(7,4),NO=U(7,5),R1=U(5,1
 const note=(id,title,over={})=>({id,workspace_id:'w',kind:'note',title,raw_text:`${title} 본문`,doc:null,attachments:[],ai_export_allowed:true,archived_at:null,deleted_at:null,occurred_at:stamp,created_at:stamp,updated_at:stamp,tags:[],metadata:{},parent_note_id:null,record_kind:null,record_ref:null,...over});
 const meeting=(id,title)=>({id,workspace_id:'w',title,series_name:title,meeting_at:stamp,project_id:P1,transcript_text:'가상 보고 결과',notes:'',deleted_at:null,created_at:stamp,updated_at:stamp,created_by:'home-test'});
 
-export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail=false,locks=null}={}){
+export const highlight=(id,over={})=>({id,workspace_id:'w',source_type:'note',source_id:N1,quote:'가상 첫 노트',quote_prefix:'',quote_suffix:'',memo:null,source_title:'가상 첫 노트',source_media:'노트',source_date:stamp,source_url:'',created_at:stamp,updated_at:stamp,...over});
+export const memo=(id,over={})=>({id,workspace_id:'w',target_type:'note',target_id:N1,target_title:'가상 첫 노트',body:'가상 메모 글',quote:null,kind:null,created_at:stamp,updated_at:stamp,...over});
+
+export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],readFail=false,locks=null}={}){
   await page.setViewportSize({width,height:width>900?800:900});
   await openHome(page);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -27,13 +30,15 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail
     app_meetings:[meeting(R1,'가상 교섭 회의'),meeting(R2,'가상 다른 회의')],
     app_spaces:[{id:P1,workspace_id:'w',owner_id:'home-test',created_by:'home-test',name:'가상 임금 교섭',status:'active',visibility:'private',sort_order:10,parent_id:null,created_at:stamp,updated_at:stamp,metadata:{project_system:'v2'}}],
     app_documents:[{id:D1,workspace_id:'w',title:'가상 초안 파일',file_name:'draft.pdf',deleted_at:null,created_at:stamp}],
-    app_news_highlights:[],app_memos:[],app_project_modules:[],app_project_workstreams:[],app_project_progress_updates:[],app_project_milestones:[],app_project_comments:[],
+    app_news_highlights:[...highlights],app_memos:[...memos],app_project_modules:[],app_project_workstreams:[],app_project_progress_updates:[],app_project_milestones:[],app_project_comments:[],
   };
   const one=(type,ref)=>{
     if(type==='note'){const n=tables.app_notes.find(x=>x.id===ref);return n&&{title:n.title,state:n.deleted_at?'trash':'live'};}
     if(type==='meeting'){const m=tables.app_meetings.find(x=>x.id===ref);return m&&{title:m.title,state:'live'};}
     if(type==='org_record'){const u=tables.app_suborganization_updates.find(x=>x.id===ref);return u&&{title:'가상지부 · '+u.raw_text,state:'live'};}
     if(type==='document'){const d=tables.app_documents.find(x=>x.id===ref);return d&&{title:d.title,state:'live'};}
+    if(type==='highlight'){const h=tables.app_news_highlights.find(x=>x.id===ref);return h&&{title:h.quote,quote:h.quote,state:'live',home_type:h.source_type,home_ref:h.source_id};}
+    if(type==='memo'){const m=tables.app_memos.find(x=>x.id===ref);return m&&{title:m.body,quote:m.body,state:'live',home_type:m.target_type,home_ref:m.target_id};}
     return null;
   };
   const ends=t=>[t.a,t.b].map(([type,ref])=>({type,ref}));
@@ -45,7 +50,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail
       const [a,b]=ends(t),mine=same(a,me)?a:same(b,me)?b:null;if(!mine)continue;
       const other=mine===a?b:a,now=one(other.type,other.ref);
       if(now?.state==='trash')continue;
-      rows.push({id:t.id,for:me,other:{...other,state:now?'live':'gone',title:now?.title??t.title??null,quote:t.quote??null},origin:t.origin,started:mine===a,created_at:stamp});
+      rows.push({id:t.id,for:me,other:{...other,state:now?'live':'gone',title:now?.title??t.title??null,quote:now?.quote??t.quote??null,home_type:now?.home_type,home_ref:now?.home_ref},origin:t.origin,started:mine===a,created_at:stamp});
     }
     return route.fulfill({json:{rows,more:false}});
   });
@@ -63,12 +68,21 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail
     const before=db.ties.length;db.ties=db.ties.filter(t=>t.id!==p_id);
     return route.fulfill({json:{ok:true,removed:before-db.ties.length}});
   });
+  await page.route(SB+'/rest/v1/rpc/app_tie_move',route=>{
+    const b=route.request().postDataJSON();db.calls.push(['move',b.p_type,b.p_from,b.p_to]);
+    let moved=0;for(const t of db.ties)for(const k of ['a','b'])if(t[k][0]===b.p_type&&t[k][1]===b.p_from){t[k]=[b.p_type,b.p_to];moved++;}
+    return route.fulfill({json:{ok:true,moved,merged:0}});
+  });
   const matching=(rows,query)=>rows.filter(row=>[...query].every(([key,value])=>!(key in row)||(value.startsWith('eq.')?String(row[key]??'')===value.slice(3):value.startsWith('in.(')?value.slice(4,-1).split(',').includes(String(row[key])):value==='is.null'?row[key]==null:value==='not.is.null'?row[key]!=null:true)));
   await page.route(SB+'/rest/v1/**',async route=>{
     const req=route.request(),url=new URL(req.url()),table=url.pathname.split('/').pop();
     if(url.pathname.includes('/rpc/'))return route.fallback();
     if(table==='app_record_links'&&req.method()==='POST'){const b=req.postDataJSON();db.calls.push(['link',b]);db.links.push({id:U(8,100+db.calls.length),organization_id:null,project_id:null,meeting_id:null,document_id:null,summary:null,source_meeting_id:null,...b});return route.fulfill({status:201,json:[]});}
     if(table==='app_record_links'&&req.method()==='DELETE'){db.calls.push(['unlink']);const gone=matching(db.links,url.searchParams);db.links=db.links.filter(l=>!gone.includes(l));return route.fulfill({json:[]});}
+    if(table==='app_notes'&&req.method()==='POST'){const b=req.postDataJSON(),row=note(U(7,100+db.calls.length),b.title,{...b,workspace_id:'w'});db.calls.push(['note',b]);tables.app_notes.push(row);return route.fulfill({status:201,json:[row]});}
+    if(table==='app_news_highlights'&&req.method()==='POST'){const b=req.postDataJSON(),row={...highlight(U(6,100+db.calls.length)),...b};db.calls.push(['highlight',row.id]);tables.app_news_highlights.push(row);return route.fulfill({status:201,json:[row]});}
+    if(table==='app_news_highlights'&&req.method()==='DELETE'){const gone=matching(tables.app_news_highlights,url.searchParams);tables.app_news_highlights=tables.app_news_highlights.filter(x=>!gone.includes(x));return route.fulfill({status:204,body:''});}
+    if(table==='app_notes'&&req.method()==='DELETE'){db.calls.push(['trash-note']);for(const n of matching(tables.app_notes,url.searchParams))n.deleted_at=stamp;return route.fulfill({json:[]});}
     if(req.method()!=='GET')return route.fallback();
     let rows;
     if(table==='app_record_links'){

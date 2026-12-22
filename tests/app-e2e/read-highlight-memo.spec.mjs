@@ -416,7 +416,7 @@ test.describe('폰 412 손가락', () => {
     const menu = page.locator('#hlMarkMenu');
     await mark.first().tap();
     await expect(menu).toBeVisible();
-    await expect(menu.locator('button.row-act')).toHaveText(['메모 달기', '복사', '삭제']);
+    await expect(menu.locator('button.row-act')).toHaveText(['메모 달기', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/hl-pen-menu-412.png` });
     await menu.getByRole('button', { name: '메모 달기' }).tap();
     const field = page.locator('#kptuAskField');
@@ -429,7 +429,7 @@ test.describe('폰 412 손가락', () => {
     await expect(prose(page).locator('p').first().locator('.hl-memo-line')).toHaveAttribute('data-memo', '칠에 단 메모');
     // 메모가 있으면 같은 자리 메뉴는 [메모 수정] — 그 메모를 고친다.
     await mark.first().tap();
-    await expect(menu.locator('button.row-act')).toHaveText(['메모 수정', '복사', '삭제']);
+    await expect(menu.locator('button.row-act')).toHaveText(['메모 수정', '노트로 이어 쓰기', '연결하기', '복사', '삭제']);
     await menu.getByRole('button', { name: '메모 수정' }).tap();
     await expect(field).toHaveValue('칠에 단 메모');
     await field.fill('칠 메모 고침');

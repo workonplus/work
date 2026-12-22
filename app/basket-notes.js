@@ -148,6 +148,7 @@ import { createMemoThread, memoChipsHtml } from './memo-thread.js';
 import { memoRowHtml, bindMemoLines } from './memo-lines.js'; // MML1: 메모 모아 보기 줄 = 밑줄 목록 줄과 같은 공용 줄 부품 + ⋯ 메뉴
 import { paintRelated } from './note-related.js'; // S69-98 NOTE-에버노트 ⑦ 관련 노트
 import { kindTagHtml, notePlaces } from './link-kinds.mjs'; // LINK-서로연결 1-나: 놓인 곳 칩·두 글자 꼬리표
+import { onCounts } from './link-counts.js';
 import { mountLinkLine, detachLinkLine } from './link-line.js'; // LINK-서로연결 1단계: 노트 아래 '연결' 줄
 import { endpointOfNote } from './link-model.mjs';
 import { isMirrorNote, readMirrorPlaces } from './link-store.js';
@@ -461,6 +462,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   onMemos(() => { if (loaded && !selected && !marksRun && !dragging && view === 'comment') renderList(); });
   // MML1: 메모 줄 색 막대 = 그 메모가 달린 형광 줄 색 — 형광 줄이 바뀌면(색 바꾸기·지우기) [메모] 보기도 같은 규칙으로 다시 그린다.
   onHighlights(() => { if (loaded && !selected && !marksRun && !dragging && view === 'comment') renderList(); });
+  onCounts(() => { if (loaded && !selected && !marksRun && !dragging && view === 'comment') renderList(); }); // 메모 줄 '연결 N'
   // UI-노트고정: pinned notes first, then by last change.
   const sorted = () => sortNotes(notes);
   // LINK 1-나(요청 4325): 조직·사업(그 자체)은 노트 머리 '놓인 곳' 줄(paintPlaces)에만 — 정보 줄에는 그 밖의 연결만(같은 것을 두 번 보이지 않음).
@@ -2282,6 +2284,20 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   window.KPTUNoteLinks = {open:(id, after = null) => {
     if (window.KPTURouter?.current !== 'basket' || !selected || editing || !rowById(id)) return false;
     void openLinked(id, after); return true;
+  },
+  // [노트로 이어 쓰기]: 방금 만든 노트를 목록에 넣고, 노트 화면에 있으면 연다(열린 노트가 있으면 뒤로 한 번 = 그 노트).
+  show:saved => {
+    if (!loaded || !saved?.id || !saved.workspace_id) return false;
+    takeNote(saved, {reveal:true});
+    if (window.KPTURouter?.current !== 'basket' || editing || busy) { if (!selected) renderList(); return false; }
+    if (selected) void openLinked(saved.id); else open(saved.id);
+    return true;
+  },
+  drop:id => {
+    if (!loaded || !rowById(id)) return;
+    notes = notes.filter(n => n.id !== id);
+    if (selected?.id === id) { window.history.back(); return; }
+    if (!selected) renderList();
   }};
   // S69-98 NOTE-에버노트 ⑦: 읽기 화면 아래 관련 노트·자료(note-related.js가 그 칸의 유일한 renderer). 잠긴 노트는 제목을 보이지 않는다.
   function paintRelatedNow() {

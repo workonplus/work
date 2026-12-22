@@ -36,11 +36,11 @@ export async function openTelegramSource(room, day, item = '', {highlight = '', 
   }, {back});
 }
 // 텔레그램 소식 하나(id만 아는 곳: 잊지 말기 소식 줄·News [밑줄] 탭). 방·날은 눌렀을 때 읽는다(내 작업공간 것만, 소유자 RLS 그대로). 없으면 false.
-export async function openTelegramItem(id, {highlight = '', rt = window.KPTURuntime} = {}) {
+export async function openTelegramItem(id, {highlight = '', back = null, rt = window.KPTURuntime} = {}) {
   const ws = rt?.context?.read?.()?.workspace?.id;
   if (!id || !ws) return false;
   const found = await rt.api(`/rest/v1/app_feed_items?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&source=eq.telegram&select=id,room_key,day&limit=1`);
   const item = Array.isArray(found) ? found[0] : null;
   if (item?.id !== id || !item.room_key || !item.day) return false;
-  return openTelegramSource(item.room_key, item.day, id, {highlight});
+  return openTelegramSource(item.room_key, item.day, id, {highlight, back});
 }

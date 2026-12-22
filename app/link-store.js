@@ -11,6 +11,15 @@ const rpc = (name, body) => api(`/rest/v1/rpc/${name}`, {method: 'POST', body, s
 const list = async path => { const rows = await api(path, {singleFlight: false}); if (!Array.isArray(rows)) throw new Error('unexpected'); return rows; };
 const byIds = (table, ids, select, extra = '') => ids.length ? list(`/rest/v1/${table}?workspace_id=eq.${enc(ws())}&id=in.(${[...new Set(ids)].map(enc).join(',')})${extra}&select=${select}`) : Promise.resolve([]);
 
+export const readTieRows = async refs => { const got = await rpc('app_ties_read', {p_refs: refs}); return Array.isArray(got?.rows) ? got.rows : []; };
+const announce = () => window.dispatchEvent(new Event('kptu:links-changed'));
+// 밑줄·메모를 [되돌리기]해 새 id가 되면 연결을 옮긴다(설계 4-4). 옮길 것이 없으면 서버가 0.
+export async function moveTies(type, from, to) {
+  if (!from || !to || from === to) return 0;
+  const got = await rpc('app_tie_move', {p_type: type, p_from: from, p_to: to});
+  if (got?.moved || got?.merged) announce();
+  return got?.moved || 0;
+}
 export const cache = new Map(); // 끝점 열쇠 → 마지막으로 읽은 줄
 window.addEventListener('kptu:session-changed', () => cache.clear());
 
@@ -59,9 +68,11 @@ export async function addConnection(me, other, {origin = 'manual'} = {}) {
     if (had.length) {
       if (had[0].status !== 'confirmed') await api(`/rest/v1/app_record_links?${where}`, {method: 'PATCH', body: {status: 'confirmed'}});
     } else await api('/rest/v1/app_record_links', {method: 'POST', body: {workspace_id: ws(), note_id: pair.noteId, [pair.column]: pair.targetId, status: 'confirmed'}});
+    announce();
     return {table: 'links'};
   }
   const answer = await rpc('app_tie_add', {p_a: {type: me.type, ref: me.ref}, p_b: {type: other.type, ref: other.ref, ...(other.calendar ? {calendar: other.calendar} : {})}, p_origin: origin, p_dismiss: false});
+  announce();
   return {table: 'ties', id: answer?.id};
 }
 
@@ -71,6 +82,7 @@ export async function removeConnection(row) {
     if (one.table === 'links') await api(`/rest/v1/app_record_links?id=eq.${enc(one.id)}&workspace_id=eq.${enc(ws())}`, {method: 'DELETE'});
     else await rpc('app_tie_remove', {p_id: one.id});
   }
+  announce();
 }
 export async function restoreConnection(me, row) {
   const other = {type: row.type, ref: row.ref, calendar: row.calendar};

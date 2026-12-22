@@ -59,7 +59,8 @@ function createLine(host, first) {
     list.hidden = folded || !all.length;
     const html = all.map(r => {
       const locked = rowLocked(r), title = rowTitle(r, {locked}), gone = r.state === 'gone';
-      const sub = LINK_KINDS[r.type]?.sub || '';
+      // 밑줄에서 이어 쓴 노트의 그 밑줄 줄(설계 3-3).
+      const sub = me.type === 'note' && r.origin === 'continue' && (r.type === 'highlight' || r.type === 'memo') ? '이어 쓴 계기' : LINK_KINDS[r.type]?.sub || '';
       const inner = `${kindTagHtml(r.type)}<span class="link-title">${esc(title)}</span>${sub ? `<small class="link-sub">${esc(sub)}</small>` : ''}`;
       return `<li class="link-row" data-link-key="${esc(r.key)}" data-link-state="${esc(r.state)}">${gone ? `<span class="link-open link-gone">${inner}</span>` : `<button type="button" class="row-act link-open" data-link-go>${inner}</button>`}<button type="button" class="icon-btn link-x" data-link-x aria-label="${esc(`연결 끊기: ${title}`)}" title="연결 끊기">✕</button></li>`;
     }).join('');
@@ -85,13 +86,7 @@ function createLine(host, first) {
     if (alive) await load();
   }
   async function add(others) {
-    let done = 0, links = false, problem = null;
-    for (const other of others) {
-      try { const r = await addConnection(me, other); done++; links ||= r.table === 'links'; hidden.delete(linkKey(other)); }
-      catch (e) { problem = e; }
-    }
-    if (problem) notify(linkErrorText(problem), {error: true});
-    else if (done) notify(done > 1 ? `${done}개 연결했어요` : '연결했어요', {record: false});
+    const {done, links} = await addMany(me, others, other => hidden.delete(linkKey(other)));
     if (done) await changed(links);
     return done;
   }
@@ -141,6 +136,25 @@ function createLine(host, first) {
     update(next) { opts = next; paint(); },
     detach() { alive = false; host.removeEventListener('click', onClick); window.removeEventListener('kptu:feature-lock-changed', onLock); },
   };
+}
+
+// 여러 개 잇기 + 알림 한 줄(연결 줄·밑줄 메뉴가 함께 쓴다).
+async function addMany(me, others, each) {
+  let done = 0, links = false, problem = null;
+  for (const other of others) {
+    try { const r = await addConnection(me, other); done++; links ||= r.table === 'links'; each?.(other); }
+    catch (e) { problem = e; }
+  }
+  if (problem) notify(linkErrorText(problem), {error: true});
+  else if (done) notify(done > 1 ? `${done}개 연결했어요` : '연결했어요', {record: false});
+  return {done, links};
+}
+// 연결 줄이 없는 곳(밑줄·메모 메뉴)의 [연결하기]: 이미 이은 것을 읽은 뒤 같은 고르기 창.
+export async function openLinkPickerFor(trigger, {me, title = '', newNote = null}) {
+  let connected = new Set();
+  try { connected = new Set(merged(me, await readConnections(me)).map(r => r.key)); }
+  catch { /* 못 읽어도 고를 수 있다(이미 이은 짝은 서버가 그대로 둔다) */ }
+  await openPicker(trigger, {me, title, connected, add: async others => (await addMany(me, others)).done, newNote});
 }
 
 // ── 고르기 창(choice-sheet.js 모양): 찾기 칸 + 종류 칩 + 여러 개 고르기 → [연결하기] ──

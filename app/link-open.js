@@ -36,6 +36,27 @@ export async function openOrgRecord(id, {trigger = null} = {}) {
     memo: {type: 'org_record', id: row.id, title: [name, line].filter(Boolean).join(' · ')}});
 }
 
+// 노트 밖 원문의 밑줄: 그 글을 열고 그 밑줄 자리로(각 화면의 있는 길 — 16절 J). 뒤로 한 번 = 연결을 누르던 자리.
+async function openMarkSource(homeType, homeRef, ref, from) {
+  const back = from.back || null;
+  const gone = () => notify('원래 기록이 없어요', {record: false});
+  if (homeType === 'reading') {
+    if (router()?.current === 'reading' && window.KPTUReading?.open) return void window.KPTUReading.open(homeRef, {highlight: ref});
+    window.KPTUReadingOpen = {id: homeRef, highlight: ref};
+    return void await router()?.openFrom?.('reading', null, {back});
+  }
+  if (homeType === 'telegram') {
+    const {openTelegramItem} = await import('./source-open.js');
+    if (!(await openTelegramItem(homeRef, {highlight: ref, back}))) gone();
+    return;
+  }
+  // 옮기기 전 글 id로 그은 밑줄은 공용 글 id로(text-highlights.js toArticleIds와 같은 지도).
+  const [{articleOf}, {requestNewsOpen}] = await Promise.all([import('./feed-shared.js'), import('./news-request.mjs')]);
+  const id = (await articleOf(homeType, [homeRef]).catch(() => null))?.get(homeRef) || homeRef;
+  if (!requestNewsOpen({type: homeType, id, highlight: ref})) return gone();
+  await router()?.openFrom?.('outside', null, {back});
+}
+
 // from: {kind:'note'|'meeting'|'sheet', id, back(), trigger}. 돌려줌 없음(실패는 알림).
 export async function openLinkTarget(row, from = {}) {
   const {type, ref, homeType, homeRef} = row;
@@ -59,6 +80,7 @@ export async function openLinkTarget(row, from = {}) {
       });
     }
     if (type === 'highlight' && homeType === 'note') { requestNoteMarkOpen(homeRef, ref); return toNote(homeRef); }
+    if (type === 'highlight' && homeRef && ['reading', 'news', 'outside', 'telegram'].includes(homeType)) return leave(() => void openMarkSource(homeType, homeRef, ref, from).catch(failed));
     if ((type === 'highlight' || type === 'memo') && homeType && homeRef) {
       return leave(() => { if (!openMemoSource({target_type: homeType, target_id: homeRef, ...(type === 'memo' ? {id: ref} : {})})) notify('원래 기록이 없어요', {record: false}); });
     }

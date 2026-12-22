@@ -45,12 +45,13 @@ function install(){
 // S69-95 NOTE-메모넓히기: memo = {type,id,title}이면 글 아래에 같은 메모 칸(memo-thread.js)을 붙인다(자료실 자료 창·담당조직 기록 창).
 // 글이 비었고 메모 칸이 있으면 '없음' 대신 글 칸을 뺀다. fullLabel = 아래 [열기] 단추 글자(주면 그 글자, 없으면 기록 종류에 따른 옛 글자).
 let memoThread=null,links=null;
-export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title:ownTitle=null,meta=null,summaryLabel='기록 요약',memo=null,fullLabel=null,history:back=false}={}){
+export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title:ownTitle=null,meta=null,summaryLabel='기록 요약',memo=null,fullLabel=null,tie=null,history:back=false}={}){
   if(!row)return false;
   row=shownRecord(row); // S69 보드잠금가림 전수: 잠긴 폴더 노트면 제목·요약·원문 대신 '잠김'만
   const sheet=install();if(state)close({focus:false,immediate:true});
   if(back)sheet.dataset.kptuHistoryAll='1';else delete sheet.dataset.kptuHistoryAll; // LINK: 연결에서 연 창·담당조직 기록 창은 PC에서도 뒤로 한 번 = 닫기
-  const ties=memo?.type==='org_record';
+  // LINK(요청 4325): 아래 '연결' 줄의 끝점 — 담당조직 기록, 또는 부른 쪽이 준 것(밑줄·메모의 [연결 N개 보기]·업무 자료).
+  const ties=tie||(memo?.type==='org_record'?{type:'org_record',ref:memo.id,title:memo.title}:null);
   const note=isNoteRecord(row),summary=recordText(row)||'',raw=String(row.raw_text??''),title=note&&String(row.title||'').trim()?row.title:(note?'노트':'기록');
   const date=Number.isFinite(Date.parse(row.occurred_at))?formatSeoulTime(row.occurred_at,{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'}):'';
   sheet.querySelector('[data-record-sheet-title]').innerHTML=ownTitle!=null?`<span>${escape(ownTitle)}</span>`:(note?`${noteMark('record-sheet-mark')} <span>${escape(title)}</span>`:`<span>${escape(title)}</span>`);
@@ -67,8 +68,8 @@ export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title
   sheet.classList.remove('hidden');sheet.setAttribute('aria-hidden','false');
   sheet.querySelector('[data-record-sheet-close]').focus({preventScroll:true});
   // LINK-서로연결(요청 4325): 담당조직 기록 맨 아래 '연결' 줄(공용 link-line.js). 기록 글은 그대로, 이 칸만 읽는다.
-  if(ties){const host=sheet.querySelector('[data-record-sheet-links]'),mine=state,again={row,place,trigger:null,onOpenFull,title:ownTitle,meta,summaryLabel,memo,fullLabel,history:true};
-    void import('./link-line.js').then(m=>{if(state!==mine||!host.isConnected)return;links=m;m.mountLinkLine(host,{me:{type:'org_record',ref:memo.id},title:memo.title,from:{kind:'sheet',back:()=>openRecordSheet(again)}})}).catch(()=>{if(host.isConnected)host.textContent='연결을 읽지 못했어요.'})}
+  if(ties){const host=sheet.querySelector('[data-record-sheet-links]'),mine=state,again={row,place,trigger:null,onOpenFull,title:ownTitle,meta,summaryLabel,memo,fullLabel,tie,history:true};
+    void import('./link-line.js').then(m=>{if(state!==mine||!host.isConnected)return;links=m;m.mountLinkLine(host,{me:{type:ties.type,ref:ties.ref},title:ties.title,from:{kind:'sheet',back:()=>openRecordSheet(again)}})}).catch(()=>{if(host.isConnected)host.textContent='연결을 읽지 못했어요.'})}
   if(memo){const host=sheet.querySelector('[data-record-sheet-memos]'),mine=state;void import('./memo-thread.js').then(m=>{if(state!==mine||!host.isConnected)return;memoThread||=m.createMemoThread();memoThread.attach(host,memo)}).catch(()=>{if(host.isConnected)host.textContent='메모를 읽지 못했어요.'})}
   return true;
 }
