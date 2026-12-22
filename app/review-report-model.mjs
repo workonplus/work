@@ -123,7 +123,11 @@ export function applyEdits(report, period) {
   }
   for (const d of Object.keys(days)) { days[d] = {...days[d], w:text(`d:${d}:w`, days[d].w), t:text(`d:${d}:t`, days[d].t)}; if (!days[d].w && !days[d].t && !days[d].c) delete days[d]; }
   const lanes = lanesWithout(report.lanes, e);
-  const out = {...report, title:text('title', report.title), lead:text('lead', report.lead), days, cover, hero:pic('p:hero', report.hero), lanes,
+  // 표지가 그날 자동 대표 사진 그대로면, 그날 대표를 바꿨을 때 표지도 따라간다(표지를 따로 고른 것이 있으면 그대로).
+  const rep = report.hero && e[`p:d:${report.hero.day}`], own = e['p:hero'];
+  const follow = rep?.ref && report.cover[report.hero.day] === report.hero.ref && (own === undefined || (own && !own.day && own.ref === rep.ref));
+  const made = follow ? {day:report.hero.day, ref:rep.ref, cap:rep.cap, ...(rep.pos ? {pos:rep.pos} : {})} : report.hero;
+  const out = {...report, title:text('title', report.title), lead:text('lead', report.lead), days, cover, hero:pic('p:hero', made), lanes,
     weeks:[...weeks.values()].sort((a, b) => a.from.localeCompare(b.from)).map(w => {
       const title = text(`w:${w.from}:title`, w.title), shown = [0, 1].map(at => ({at, t:text(`w:${w.from}:${at}`, w.text[at] || '')})).filter(x => x.t);
       // 같은 때 그림 줄을 이야기가 빠뜨렸으면 규칙 문장 하나(이야기 글이 남은 주만. 고치는 글이 아니라 그림에서 나온 글 — 그림에서 빼면 같이 빠진다)
@@ -289,6 +293,12 @@ export function pickGames(matches, {from, to, today}) {
 export function gamesTitle(games) {
   const n = r => games.filter(g => g.res === r).length;
   return `${US} ${[['win', '승'], ['draw', '무'], ['loss', '패']].map(([r, w]) => (n(r) ? `${n(r)}${w}` : '')).filter(Boolean).join(' ')}`;
+}
+
+// 그림을 살펴볼 차례: 날마다 첫 장을 모두 본 뒤 둘째 장… — 사진이 많은 달에도 뒤쪽 날이 살펴보지 못한 채 남지 않는다.
+export function lookOrder(photos, {perDay, max}) {
+  const count = {};
+  return arr(photos).map((p, i) => ({p, i, n:(count[p.day] = (count[p.day] || 0) + 1)})).filter(x => x.n <= perDay).sort((a, b) => a.n - b.n || a.i - b.i).slice(0, max).map(x => x.p);
 }
 
 // ---- 서버 답(v:2) + 사진 → 저장할 보고서 ----

@@ -22,6 +22,7 @@ import {openReviewDay} from './review-day-data.js';
 import {dayPanelHtml, dayBoneHtml, dayFullHtml, dayPhotosHtml, foldStrip, dayTitle, insertAfterRow, holdRow} from './review-day-panel.js';
 import {posAttr, watchFrame, placeFrame, openAdjust} from './review-photo-frame.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
+import {bindRowMenuInput, openRowMenu} from './row-menu.js';
 import {ANSWER_MAX, ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, gamesTitle, heroLabel, humanNodes, laneNow, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, themeKey, xOf, laneKey} from './review-report-model.mjs';
 
 const rt = window.KPTURuntime;
@@ -544,6 +545,24 @@ function repPhoto(button, day) {
   void pickPhoto(button, {key, extra, apply:x => change(book, key, x, '대표 사진을 바꿨어요.'), drop:st.report.cover[day] ? () => change(book, key, '', '대표 사진을 뺐어요.') : null});
 }
 
+// 그날 작은 사진의 메뉴(우클릭·Shift+F10·꾹 누르기): 대표 사진으로 / 빼기. 저장·되돌리기는 [대표 사진 바꾸기]와 같은 고침 길.
+function thumbMenu(slot, at) {
+  if (locked()) return;
+  const book = st.book, day = st.open, ref = slot.dataset.rrPhoto, key = `p:d:${day}`, mine = st.report.cover[day] === ref;
+  const shot = st.day?.day === day ? st.day.full?.photos.find(p => p.ref === ref) : null; if (!shot) return;
+  const phone = ref.startsWith('ph:'); // 폰 사진첩 사진은 다른 기기에서 안 보인다
+  const done = () => root.querySelector(`.rr-strip [data-rr-photo="${CSS.escape(ref)}"]`)?.focus({preventScroll:true});
+  openRowMenu(slot, {key:`rep:${ref}`, label:'사진', at, row:slot, items:[mine ? {id:'unrep', label:'대표 사진 빼기'} : {id:'rep', label:'대표 사진으로', off:phone}],
+    run:id => {
+      if (!shows(book)) return;
+      if (id === 'unrep') change(book, key, '', '대표 사진을 뺐어요.');
+      else if (phone) { notify('폰에만 있는 사진은 대표로 고를 수 없어요.'); return; }
+      else change(book, key, {ref, day, cap:shot.cap || ''}, '대표 사진을 바꿨어요.');
+      done();
+    }});
+}
+bindRowMenuInput(root, {item:'.rr-strip button[data-rr-photo]', open:thumbMenu});
+
 // ---- 날짜 누르기 → 그날 돌아보기 ----
 const cellOf = day => () => root.querySelector(`[data-rr-day="${day}"]`);
 // 펼친 날 사진 줄 접기(그릴 때마다·창 크기가 바뀔 때).
@@ -622,6 +641,7 @@ function paint() {
   if (st.phase === 'wait') { root.innerHTML = waitHtml(p); return; }
   if (st.phase === 'fail') { root.innerHTML = navHtml(p) + failHtml({retry:'data-rr-retry'}); return; }
   const human = humanNodes(st.book.note), had = keptPhotos(root), hold = root.querySelector('[data-rr-hold]')?.style.height || '';
+  const side = root.querySelector('[data-rr-day-panel] .rr-strip')?.scrollLeft || 0; // 옆으로 밀어 둔 그날 사진 줄의 자리
   st.report = edits.shown(st.book);
   root.innerHTML = reportHtml(p, st.report, human);
   root.querySelector('[data-rr-hold]').style.height = hold;
@@ -629,6 +649,7 @@ function paint() {
   if (human.length) void import('./ed-render.mjs').then(({renderDoc}) => root.querySelector('[data-rr-mine-doc]')?.replaceChildren(renderDoc({v:'ed1', doc:{type:'doc', content:human}})));
   mountPhotos(had);
   restoreCells();
+  const strip = side && root.querySelector('[data-rr-day-panel] .rr-strip'); if (strip) strip.scrollLeft = side;
 }
 const status = text => { const el = root.querySelector('[data-rr-status]'); if (el) el.textContent = text; };
 async function phoneOn() { // 폰 앱에서만 폰 사진첩 사진을 그린다(그리기 전에 안다 — 나중에 칸이 빠지지 않게)

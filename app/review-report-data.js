@@ -18,7 +18,7 @@ import {toPlain} from './ed-text.mjs';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {reviewPeriod, reviewOf, buildReviewMeta, periodOver} from './my-review-model.mjs';
 import {findReviewNote, ensureReviewFolder} from './my-review-data.js';
-import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, lineStats, bigOk, withEdit, hiddenOf, aiPhotos, keepThemes, rewriteAsk, applyRewrite} from './review-report-model.mjs';
+import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, lineStats, bigOk, withEdit, hiddenOf, aiPhotos, keepThemes, rewriteAsk, applyRewrite, lookOrder} from './review-report-model.mjs';
 
 const enc = encodeURIComponent;
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
@@ -97,7 +97,7 @@ async function lookPaper(url) {
   return looksPaper({...look, ...lineStats(g.getImageData(0, 0, w, h).data, w, h)});
 }
 async function markPaper(photos, rt) {
-  const count = {}, todo = photos.filter(p => p.ref.startsWith('att:') && bigOk(p) && (count[p.day] = (count[p.day] || 0) + 1) <= LOOK_PER_DAY).slice(0, LOOK_MAX);
+  const todo = lookOrder(photos.filter(p => p.ref.startsWith('att:') && bigOk(p)), {perDay:LOOK_PER_DAY, max:LOOK_MAX});
   const seen = new Set(todo); for (const p of photos) if (p.ref.startsWith('att:') && bigOk(p) && !seen.has(p)) p.unsure = true; // 그림을 못 본 사진은 본 사진 뒤로
   let at = 0;
   const lane = async () => { while (at < todo.length) { const p = todo[at++], [, note, file] = p.ref.split(':'); p.paper = await quiet(async () => lookPaper(await diaryPhotoUrl(note, file, 'small', {rt})), null); if (p.paper === null) p.unsure = true; } };
