@@ -11,21 +11,13 @@
 // 브라우저 저장소에 아무것도 두지 않는다. 내용은 업무 글이라 로그에 쓰지 않는다.
 import {nextPlanLines} from './business-area-model.mjs';
 import {resultLines} from './biz-detail-model.mjs';
+import {MEETING_BOX, OLD_NEXT_LABELS, BOX_WORDS, boxProfile} from './weekly-hwpx/form-profile.mjs';
 
 export const TABLES_MAX = 30;
-export const FIELDS = Object.freeze([
-  Object.freeze({key: 'title', label: '제목', also: ['회의제목'], max: 200, multi: false}),
-  Object.freeze({key: 'when', label: '일시/장소', also: [], max: 200, multi: false}),
-  Object.freeze({key: 'who', label: '참석자', also: ['참석'], max: 300, multi: true}),
-  Object.freeze({key: 'body', label: '회의 내용', also: ['내용', '논의결과'], max: 6000, multi: true}),
-]);
-// 없앤 '차기일정' 칸의 옛 이름(옛 보고서·지난 확정본의 상자를 다시 읽을 때 상자 칸으로 알아보게).
-export const OLD_NEXT_LABELS = Object.freeze(['차기일정', '*차기회의', '차기회의']);
-// 상자 칸으로 알아볼 이름 전부(지금 이름 + 같은 칸의 다른 이름 + 없앤 칸의 옛 이름).
-export const BOX_WORDS = Object.freeze([...new Set([...FIELDS.flatMap(f => [f.label, ...f.also]), ...OLD_NEXT_LABELS])]);
-// 한글 파일 엔진 profile 에 상자 칸 이름(BOX_WORDS)을 더한다(앱이 쓰는 이름을 엔진이 상자로 알아보게 — 엔진 코드에는 양식 글자를 두지 않는다, ⑤-3a).
-export const boxProfile = profile => (profile && Array.isArray(profile.boxLabels) && !BOX_WORDS.every(w => profile.boxLabels.includes(w))
-  ? Object.freeze({...profile, boxLabels: Object.freeze([...new Set([...profile.boxLabels, ...BOX_WORDS])])}) : profile);
+// 칸 이름·별칭은 공용 정의 한 곳(weekly-hwpx/form-profile.mjs MEETING_BOX — Edge 원장 줄 나누기와 같은 사본)에서 온다. 여기는 길이·여러 줄만 더한다.
+const LIMITS = Object.freeze({title: [200, false], when: [200, false], who: [300, true], body: [6000, true]});
+export const FIELDS = Object.freeze(MEETING_BOX.map(f => Object.freeze({key: f.key, label: f.label, also: [...f.also], max: LIMITS[f.key][0], multi: LIMITS[f.key][1]})));
+export {OLD_NEXT_LABELS, BOX_WORDS, boxProfile};
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const REF = /^meeting:[A-Za-z0-9_-]{1,64}$/;
 const one = s => String(s ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
