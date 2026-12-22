@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { openHome } from './helpers/home-entry.mjs';
 
 // 작은 사진을 다시 받지 않기(요청 4954): 처음 열 때 요청 수는 전과 같고(묶음), 다시 열 때는 이 기기의 사본을 써서 요청이 없다.
 // page.route는 HTTP 캐시를 끄므로 가짜 서버를 진짜로 띄워 요청 수와 바이트를 센다(가짜 자료만).
@@ -84,15 +85,12 @@ test('새로 더한 한 장만 청한다. 지운 그림의 사본은 이 기기�
   expect((await copies(page)).includes(ids[0])).toBe(false);
 });
 
-test('계정을 바꾸면 앞 사람의 사본이 보이지 않고, 로그아웃하면 화면이 바로 넘어가도 기기에 남지 않는다', async ({ page }) => {
+test('계정을 바꾸면 앞 사람의 사본이 보이지 않고, 앞 사람 것은 치운다', async ({ page }) => {
   await page.goto(origin); await show(page, { notes: [] }); count(); expect(await copies(page)).toHaveLength(60);
   // 로그아웃을 거치지 않고 다른 사람이 같은 파일 id를 찾는 나쁜 경우: 앞 사람 사본 대신 서버에 묻고, 앞 사람 것은 치운다.
   await page.reload(); await page.route(u => u.pathname === '/functions/v1/basket-files', r => r.abort());
   expect(await show(page, { notes: [], user: 'b' })).toBe(0); expect(count().table).toBe(2);
   await expect.poll(() => copies(page)).toEqual([]);
-  await page.reload(); await show(page, { notes: [] }); expect(await copies(page)).toHaveLength(60);
-  await page.evaluate(() => { dispatchEvent(new CustomEvent('kptu:session-changed', { detail: { session: null } })); location.replace('/?login'); });
-  await page.waitForURL('**/?login'); await expect.poll(() => copies(page)).toEqual([]);
 });
 
 test('사본 칸을 못 쓰거나 망가진 사본이 들어 있어도 사진이 보인다', async ({ page }) => {
@@ -113,4 +111,14 @@ test('화면 밖 첨부 사진은 받지 않는다', async ({ page }) => {
     document.body.replaceChildren(of('nearPhotoFile'), Object.assign(document.createElement('div'), { style: 'height:5000px' }), of('farPhotoFile0'));
   });
   await expect(page.locator('.diary-photo[data-state=shown]')).toHaveCount(1); expect(count().note).toBe(1);
+});
+
+test('사진 화면을 연 적 없는 새 페이지에서 로그아웃해도 작은 사본이 모두 지워지고, 토큰만 새로 받으면 남는다. 원드라이브 칸은 그대로', async ({ page }) => {
+  await openHome(page, { menuLayout: null, query: '?view=calendar' });
+  const left = () => page.evaluate(async () => { await import('/app/od-thumb-cache.js'); return [await ODThumbCache.create({ space: 'photo' }).count('u:w'), await ODThumbCache.create().count('u:w')]; });
+  await page.evaluate(async () => { await import('/app/od-thumb-cache.js'); const pic = () => new Blob([new Uint8Array(9)], { type: 'image/webp' }), photo = ODThumbCache.create({ space: 'photo' }); for (let i = 0; i < 6; i++) await photo.put('u:w', `fake${i}`, 'small', 'v1', pic()); await ODThumbCache.create().put('u:w', 'od1', 'small', '2026-12', pic()); });
+  await page.reload(); await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 });
+  expect(await page.evaluate(() => performance.getEntriesByType('resource').some(r => /\/app\/diary-data\.js/.test(r.name)))).toBe(false);
+  await page.evaluate(() => { const s = window.KPTURuntime.session.read(); window.KPTURuntime.session.write({ ...s, refresh_token: 'renewed' }); }); await page.waitForTimeout(300); expect(await left()).toEqual([6, 1]);
+  await page.evaluate(() => { void window.KPTUTeamAuth.logout(); }); await page.waitForURL('**/app/login/**'); expect(await left()).toEqual([0, 1]);
 });

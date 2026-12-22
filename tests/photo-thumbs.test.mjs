@@ -78,6 +78,7 @@ test('시트 그림: 이 기기의 사본과 서버 줄의 판이 늘 같다. �
   assert.ok(await T.findThumb('f', rt, {ver: 'v1'})); await tick(); assert.match(rt.calls[0].u, /in\.\(f--v1\)/); assert.deepEqual(keys(), ['/__photo-thumb/v1/u1%3Aws1/small/v1/f']);
   assert.equal(await T.findThumb('f', rt, {ver: 'v2'}), null, '서버에 옛 지문·지문 없는 줄만 있으면 없는 것'); await tick(); assert.equal(keys().length, 1);
   assert.ok(await T.findThumb('f', rt)); await tick(); assert.match(rt.calls[2].u, /in\.\(f\)/); assert.equal(keys().length, 1);
+  assert.equal(T.thumbVer('wear', 'v1'), 'v1-w'); assert.equal(T.thumbVer('body', ''), ''); assert.equal(T.thumbVer('pic', 'v1'), 'v1'); assert.equal(T.thumbVer('', ''), T.NOTE_VER); assert.deepEqual(['wear', 'body', 'pic', 'photo', ''].map(T.thumbEdge), [640, 640, 480, 480, 480]);
   const both = person('u1', 'ws1', new Set(['g--v1', 'g--v2'])), got = await Promise.all(['v1', 'v2'].map(ver => T.findThumb('g', both, {ver}))); assert.ok(got.every(Boolean)); assert.equal(both.calls.length, 1, '판이 달라도 한 번에 묶는다');
   await tick(); await T.dropThumbs(['g', 'g--v1'], both); assert.deepEqual(keys(), ['/__photo-thumb/v1/u1%3Aws1/small/v1/f']);
   const n = both.calls.length; await T.saveThumb('g', new Blob([Buffer.from(WEBP, 'base64')], {type: 'image/webp'}), both, undefined, {ver: 'v2'}); assert.deepEqual(both.calls.slice(n).map(c => c.m), ['POST'], '넣을 때 더 나가는 요청 없음');
@@ -87,9 +88,8 @@ test('다른 사람은 앞 사람의 사본을 받지 못하고, 키에는 주�
   await T.findThumb('a', a, {ver: 'v1'}); await tick(); assert.deepEqual(keys(), ['/__photo-thumb/v1/u1%3Aws1/small/v1/a']);
   assert.equal(await T.findThumb('a', b, {ver: 'v1'}), null); assert.equal(b.calls.length, 1); await tick(); assert.deepEqual(keys(), [], '다음 사람이 쓸 때 앞 사람 것은 치운다');
   await T.findThumb('a', a, {ver: 'v1'}); await tick(); assert.equal(keys().length, 1);
-  const D = await import('../app/diary-data.js'); D.photoSessionChanged({user: {id: 'u1'}}); await tick(); await T.findThumb('a', a, {ver: 'v1'}); await tick(); assert.equal(keys().length, 1);
-  assert.equal(D.photoSessionChanged({user: {id: 'u1'}}), false); await tick(); assert.equal(keys().length, 1, '로그인 새로 고침만으로는 지우지 않는다');
-  D.photoSessionChanged(null); await tick(); assert.deepEqual(keys(), []);
+  await globalThis.ODThumbCache.clearPhotos(); assert.deepEqual(keys(), []);
+  const slow = globalThis.ODThumbCache.create({space: 'photo'}), late = slow.put('u1:ws1', 'z', 'small', 'v1', new Blob(['x'], {type: 'image/webp'})); await globalThis.ODThumbCache.clearPhotos(); await late; assert.deepEqual(keys(), [], '비우기 전에 넣기 시작한 그림도 남지 않는다');
 });
 test('받는 사이 계정이 바뀌면 그 그림을 두지 않는다', async t => {
   const keys = shelf(t), rt = person('u1', 'ws1', new Set(['a--v1']), {onAsk: who => { who.user = {id: 'u2'}; who.workspace = {id: 'ws2'}; }});
@@ -104,6 +104,7 @@ test('사본 칸이 망가졌거나 답이 없어도 서버에서 받아 보인�
   const {fake} = shelf(t), rt = person('u1', 'ws1', new Set(['a--v1']));
   fake.open = async () => { throw new Error('blocked'); }; assert.ok(await T.findThumb('a', rt, {ver: 'v1'}));
   fake.open = () => new Promise(() => {}); assert.ok(await T.findThumb('a', rt, {ver: 'v1'})); assert.equal(rt.calls.length, 2);
+  assert.equal(await T.dropThumbs(['a'], rt), 1, '답이 없어도 지우기는 끝난다');
 });
 test('사본 칸의 상한: 받은 지 30일이 지나면 쓰지 않고, 장수·바이트를 넘으면 오래된 것부터 지운다', async t => {
   const keys = shelf(t); let now = 0; const s = globalThis.ODThumbCache.create({space: 'photo', now: () => now, limits: {maxEntries: 3, maxBytes: 25}}), pic = () => new Blob([new Uint8Array(10)], {type: 'image/webp'}), day = 86400000;
@@ -144,7 +145,7 @@ async function drive(run) {
 test('사본을 지운 직후 옛 지문을 든 화면이 옛 그림을 다시 넣어도, 새 지문으로는 새 그림이 보이고 그 뒤로는 사본을 쓴다', () => drive(async ({see, file, asked, rt}) => {
   assert.equal(await see('old1'), 'RED');
   Object.assign(file, {v: 'new2', body: 'BLACK'});
-  await T.dropThumbs(['pictureFileA', 'pictureFileA--old1'], rt); // 시트를 읽은 기기가 옛 사본을 지움
+  await T.dropThumbs(['pictureFileA', 'pictureFileA--old1-w'], rt); // 시트를 읽은 기기가 옛 사본을 지움
   assert.equal(await see('old1'), 'RED'); // 아직 옛 지문을 든 화면: 브라우저가 들고 있던 옛 그림으로 사본을 다시 넣는다
   assert.equal(await see('new2'), 'BLACK');
   const n = asked.length; assert.equal(await see('new2'), 'BLACK'); assert.equal(asked.length, n);
@@ -152,7 +153,7 @@ test('사본을 지운 직후 옛 지문을 든 화면이 옛 그림을 다시 �
 test('사본을 지울 기회가 없었어도(이음이 빠졌다 돌아온 입은 그림) 지문이 다르면 새 그림. 지문 없이 적힌 예전 줄은 쓰지도 지우지도 않는다(예전 판 앱이 쓰는 동안)', () => drive(async ({see, rows, file}) => {
   rows.set('pictureFileA', Buffer.from('RED'.padEnd(16)).toString('base64'));
   Object.assign(file, {v: 'new2', body: 'BLACK'});
-  assert.equal(await see('new2'), 'BLACK'); assert.deepEqual([...rows.keys()], ['pictureFileA', 'pictureFileA--new2']);
+  assert.equal(await see('new2'), 'BLACK'); assert.deepEqual([...rows.keys()], ['pictureFileA', 'pictureFileA--new2-w']);
 }));
 test('사본 줄 이름은 표가 받는 글자·길이 안에서만, 넘으면 사본 없이', async () => {
   assert.equal(T.thumbKey('abc'), 'abc'); assert.equal(T.thumbKey('abc', T.NOTE_VER), 'abc', '첨부는 파일 id 그대로'); assert.match(T.thumbKey('A_-'.repeat(11), 'a'.repeat(12)), /^[A-Za-z0-9_-]{10,128}$/);

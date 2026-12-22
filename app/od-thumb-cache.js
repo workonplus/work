@@ -40,6 +40,7 @@
     return {owner, size, month, id};
   }
 
+  let wiped = 0; // photo 칸을 비운 횟수: 비우기 전에 넣기 시작한 그림이 비운 뒤에 다시 남지 않게
   // month 자리 = 묶음: od는 찍은 달, photo는 판.
   function create({origin, now = () => Date.now(), limits = {}, space = 'od'} = {}) {
     const {name: NAME, prefix: PREFIX, group: monthRe, limits: base0} = SPACES[space];
@@ -83,8 +84,9 @@
     async function put(owner, id, size, month, blob) {
       if (!valid(owner, size, month, id)) return false;
       if (!blob || typeof blob.size !== 'number' || !/^image\//.test(blob.type || '') || blob.size <= 0 || blob.size > L.maxItemBytes) return false;
+      const was = wiped;
       try {
-        const cache = await open(); if (!cache) return false;
+        const cache = await open(); if (!cache || (space === 'photo' && was !== wiped)) return false;
         await cache.put(keyOf(owner, size, month, id), response(blob, now()));
         if (++puts % L.pruneEvery === 0) await prune(owner);
         return true;
@@ -151,10 +153,13 @@
     }
     // [비우기]: 그림 사본만 통째로 지운다(서버 기록과는 무관).
     async function clear() {
+      if (space === 'photo') wiped++;
       try { return available() ? await caches.delete(NAME) : false; } catch { return false; }
     }
     return Object.freeze({get, put, monthIds, remove, reconcileMonth, prune, count, clear, available, keyOf, limits: L});
   }
 
-  root.ODThumbCache = Object.freeze({NAME, PREFIX, LIMITS, SPACES, SIZES, create, tagUrl, untag});
+  // 로그아웃·다른 사람으로 바뀜: 옷장·식물 작은 사본을 모두 지운다. 부르는 곳은 늘 불러오는 loader-v2.js 한 곳(사진 화면을 연 적이 없어도). 원드라이브 칸은 그대로.
+  const clearPhotos = () => create({space: 'photo'}).clear();
+  root.ODThumbCache = Object.freeze({clearPhotos, NAME, PREFIX, LIMITS, SPACES, SIZES, create, tagUrl, untag});
 })(typeof self !== 'undefined' ? self : globalThis);

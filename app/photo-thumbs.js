@@ -12,8 +12,14 @@
 //   그래서 처음 열 때 요청 수는 그대로이고 다시 열 때는 요청이 없다. 언제든 지워져도 되는 사본이고 기록은 계속 서버에만 있다.
 //   ver(판)를 준 그림만 둔다: 시트 그림은 내용 지문, 첨부는 NOTE_VER(내용이 바뀌면 파일 id가 바뀜). 판을 모르는 그림은 늘 서버에 묻는다.
 import './od-thumb-cache.js';
-export const THUMB_EDGE = 480; // 목록 칸(약 130~190px × 화면 배율 2~3)에 맞는 크기. 서버 함수의 작은 그림(480)과 같다. 이미 저장한 640 사본은 그대로 쓴다.
+// 사본의 긴 변: 목록용(옷 그림·사진·식물)은 목록 칸(약 130~190px × 화면 배율 2~3)에 맞는 480(서버 함수의 작은 그림과 같음). 입은 모습(wear·body)은 큰 칸에 겹쳐 그리므로 640.
+// 첨부(식물)의 이미 저장한 640 사본은 그대로 쓴다.
+export const THUMB_EDGE = 480, WORN_EDGE = 640;
 export const NOTE_VER = 'note';
+const isWorn = via => via === 'wear' || via === 'body';
+export const thumbEdge = via => isWorn(via) ? WORN_EDGE : THUMB_EDGE;
+// 사본의 판: 첨부 = NOTE_VER, 시트 그림 = 내용 지문(모르면 ''), 입은 모습은 지문 뒤에 '-w' — 같은 파일을 두 크기로 써도 줄과 기기 사본이 따로다.
+export const thumbVer = (via, ver) => !via ? ver || NOTE_VER : ver && isWorn(via) ? `${ver}-w` : ver;
 const TABLE = '/rest/v1/app_photo_thumbs', BATCH = 40, MAX_TEXT = 120000;
 const wsOf = rt => rt.context.read()?.workspace?.id || '';
 const inList = ids => `in.(${ids.map(encodeURIComponent).join(',')})`;
@@ -33,8 +39,7 @@ function copies(owner) { // 이 기기의 사본 칸. 사람마다 처음 쓸 �
 const SHELF_MS = 1500; // 사본 칸이 답하지 않으면(브라우저 고장) 기다리지 않고 서버로 간다
 const within = work => { let timer; return Promise.race([work, new Promise(done => { timer = setTimeout(done, SHELF_MS, null); })]).finally(() => clearTimeout(timer)); };
 const keepCopy = (rt, owner, fileId, ver, blob) => { if (owner && ver && owner === ownerOf(rt)) void copies(owner).put(owner, fileId, 'small', ver, blob); };
-// 로그아웃·다른 사람으로 바뀜: 사본을 모두 치운다(키에 주인이 들어 있어, 다 못 치워도 다른 사람에게는 보이지 않는다).
-export function clearThumbCopies() { tidied = ''; return copies('').clear(); }
+// 로그아웃·다른 사람으로 바뀜: 사본은 loader-v2.js가 모두 지운다(od-thumb-cache.js clearPhotos). 다 못 지워도 키에 주인이 들어 있어 다른 사람에게는 보이지 않는다.
 
 let gather = null; // {rt, ws, asks: Map(사본 줄 이름 → [{id, done, ver, again}])}
 async function flush({rt, ws, asks}) {
@@ -76,9 +81,9 @@ async function toText(blob) {
   return btoa(out);
 }
 // 줄인 WebP(투명 유지). 이 기기가 WebP를 못 만들면 null(받은 그림을 그대로 쓴다).
-export async function makeThumb(blob) {
+export async function makeThumb(blob, edge = THUMB_EDGE) {
   try {
-    const bitmap = await createImageBitmap(blob), scale = Math.min(1, THUMB_EDGE / Math.max(bitmap.width, bitmap.height)), canvas = document.createElement('canvas');
+    const bitmap = await createImageBitmap(blob), scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height)), canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const ctx = canvas.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close?.();
     // 사진은 그림보다 커서, 표에 들어갈 크기가 될 때까지 조금씩 더 줄인다.
@@ -96,7 +101,7 @@ export async function saveThumb(fileId, blob, rt = window.KPTURuntime, ws = wsOf
 export async function dropThumbs(ids, rt = window.KPTURuntime) {
   const ws = wsOf(rt), list = [...new Set(ids)]; if (!ws) return 0;
   for (let i = 0; i < list.length; i += BATCH) await rt.api(`${TABLE}?workspace_id=eq.${ws}&file_id=${inList(list.slice(i, i + BATCH))}`, {method: 'DELETE', prefer: 'return=minimal', singleFlight: false});
-  const owner = ownerOf(rt); if (owner && list.length) await copies(owner).remove(owner, list);
+  const owner = ownerOf(rt); if (owner && list.length) await within(copies(owner).remove(owner, list));
   return list.length;
 }
 // pics = 시트를 읽을 때 함께 온 그림 [{id, time}]. 물을 파일만 묶어 묻는다(표 전체를 훑지 않음). 사본보다 나중에 고친 원본의 사본만 지운다.

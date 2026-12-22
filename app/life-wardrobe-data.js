@@ -12,7 +12,7 @@ import {outfitFolders, outfitGone, outfitId, mergeOutfit, readOutfits} from './w
 import {REASON, reasonProp} from './life-past-model.mjs';
 import {savePastProps} from './life-past-data.js';
 import {lifeOf} from './life-folders.mjs';
-import {dropOldThumbs, dropThumbs, thumbKey} from './photo-thumbs.js';
+import {dropOldThumbs, dropThumbs, thumbKey, thumbVer} from './photo-thumbs.js';
 
 export const WARDROBE_NAME = '옷장';
 const sortOrder = (folders, parentId) => nextSortOrder(folderSiblings(folders, {free: true, parentId: parentId || null}));
@@ -122,7 +122,7 @@ export async function readSheet(source, {force = false, notes = []} = {}, rt = w
   if (got?.same === true) return {same: true};
   if (!Array.isArray(got?.rows) || typeof got.stamp !== 'string') throw new Error('시트를 읽지 못했어요.');
   const read = readItems(got.rows, got.pics), news = fileNews(got.pics, got.links, {items: read.items, notes}), stale = staleFiles(notes, news);
-  await Promise.all([dropThumbs([...stale.changed, ...stale.was.map(x => thumbKey(x.id, x.ver)).filter(Boolean)], rt), dropOldThumbs(stale.ask, rt).catch(() => {})]);
+  await Promise.all([dropThumbs([...stale.changed, ...stale.was.map(x => thumbKey(x.id, thumbVer(x.which, x.ver))).filter(Boolean)], rt), dropOldThumbs(stale.ask, rt).catch(() => {})]);
   return {stamp: got.stamp, news, over: got.over === true, outfits: readOutfits(got.outfits), ...read};
 }
 // 연결 저장. 옷장 폴더가 아직 없으면 만든다. 바뀐 폴더 목록을 돌려준다.
