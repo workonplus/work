@@ -112,18 +112,29 @@ export function bodyMask(body, worn, cols, rows) {
 
 // ---------- 맨 위로 다시 올리는 몸(얼굴·손) ----------
 // 입은 그림은 따로 그려져 깃·모자·소매 끝이 얼굴이나 손가락을 덮기도 한다 → 기준 몸에서 얼굴(턱 위)과 손(손목 아래)만 골라 옷 위에 한 번 더 그린다(요청 4885번 이음새 ①·③).
-// 턱: 머리가 가장 넓은 줄 아래로 목 폭 가까이 좁아진 첫 줄. 손: 몸통·다리와 떨어진 팔 줄기의 끝에서 HAND칸 — 다리에 붙은 손은 찾지 않는다(못 찾으면 그쪽 손은 그대로).
+// 턱: chinOf. 손: 몸통·다리와 떨어진 팔 줄기의 끝에서 HAND칸 — 다리에 붙은 손은 찾지 않는다(못 찾으면 그쪽 손은 그대로).
 // body = 기준 몸 알파 → 0/255(cols × rows) 또는 null(못 찾음).
-const HEAD = 320, TIP = 40, CHIN = .3, ARM = 120, ARM_FREE = 40, HAND = 110;
+const HEAD = 320, TIP = 40, CHIN = .15, SKULL = 150, NARROW = .8, BROAD = 1.15, SLOPE = .25, NAPE = 60, ARM = 120, ARM_FREE = 40, HAND = 110;
+// 턱 줄(이 줄 위까지가 얼굴): 머리 맨 위 top에서 HEAD칸 안의 폭만 본다. 머리·어깨를 가를 수 없으면 top(얼굴을 두지 않음).
+// 목은 '위(머리)도 아래(어깨)도 자기보다 넓은' 가장 깊은 골이다 — 어깨가 한 줄에 넓어지든 조금씩 넓어지든 같고, 어깨 윗줄을 머리로 세지 않는다.
+function chinOf(wide, top, rows, ky) {
+  const end = Math.min(rows, Math.round(top + HEAD * ky)), tip = Math.round(top + TIP * ky), below = new Float32Array(end + 1); for (let y = end - 1; y >= top; y--) below[y] = Math.max(below[y + 1], wide(y));
+  let neck = -1, deep = 0; for (let y = top, above = 0; y < end; y++) { const w = wide(y); above = Math.max(above, w); const d = Math.min(above, below[y]) - w; if (y > tip && w > 0 && w <= above * NARROW && d > deep) { deep = d; neck = y; } }
+  if (neck >= 0) { // 머리가 가장 넓은 줄 아래로 목 폭 가까이 좁아진 첫 줄
+    let crown = top; for (let y = top; y < neck; y++) if (wide(y) > wide(crown)) crown = y;
+    let chin = crown; while (chin < neck && wide(chin) > wide(neck) + (wide(crown) - wide(neck)) * CHIN) chin++; return chin;
+  }
+  // 머리카락이 목을 가린 몸(골이 없음): 머리 폭(위 SKULL칸)에서 어깨 폭 쪽으로 넓어지기 시작한 줄이 어깨, 턱은 거기서 목 길이(NAPE)만큼 위.
+  const skull = Math.min(end, Math.round(top + SKULL * ky)); let head = 0; for (let y = top; y < skull; y++) head = Math.max(head, wide(y));
+  if (below[top] < head * BROAD) return top;
+  let shoulder = skull; while (shoulder < end && wide(shoulder) <= head + (below[top] - head) * SLOPE) shoulder++;
+  return Math.max(top, Math.round(shoulder - NAPE * ky));
+}
 export function frontMask(body, cols, rows) {
   const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, out = new Uint8Array(cols * rows), lines = Array.from({length: rows}, (_, y) => runsOf(body, cols, y, 24)), center = y => lines[y].find(([a, b]) => a <= mid + 30 * k && b >= mid - 30 * k), wide = y => { const r = center(y); return r ? r[1] - r[0] : 0; };
   let top = 0; while (top < rows && !center(top)) top++; if (top >= rows) return null;
-  // 어깨: 머리 맨 위에서 TIP칸 지난 뒤 폭이 머리의 1.5배를 넘는 첫 줄. 그 위에서 가장 넓은 줄(머리)과 그 아래 가장 좁은 줄(목).
-  let crown = top, shoulder = top; while (shoulder < Math.min(rows, top + HEAD * ky) && !(shoulder > top + TIP * ky && wide(shoulder) > wide(crown) * 1.5)) { if (wide(shoulder) > wide(crown)) crown = shoulder; shoulder++; }
-  const most = wide(crown); let neck = crown; for (let y = crown; y < shoulder; y++) if (wide(y) < wide(neck)) neck = y;
-  let chin = crown; while (chin < neck && wide(chin) > wide(neck) + (most - wide(neck)) * CHIN) chin++;
-  if (shoulder >= Math.min(rows, top + HEAD * ky)) chin = top; // 어깨를 못 찾으면 얼굴은 두지 않는다
-  for (let y = top; y < chin; y++) { const [a, b] = center(y); out.fill(255, y * cols + a, y * cols + b); }
+  const chin = chinOf(wide, top, rows, ky);
+  for (let y = top; y < chin; y++) { const r = center(y); if (r) out.fill(255, y * cols + r[0], y * cols + r[1]); }
   let any = chin > top;
   for (const left of [true, false]) {
     // 팔 줄기: 가운데에서 ARM칸 넘게 바깥이고 몸통 쪽으로 ARM_FREE칸 넘게 떨어진 맨 바깥 덩이. 바로 아래 줄에 그 자리가 비어야 손끝이다.

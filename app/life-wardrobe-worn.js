@@ -6,8 +6,8 @@ import {UPPER, bodyMask, coverMask, frontMask, frontOver, frontRim, hemMask, nec
 // 안의 옷은 그 바깥 옷들 밖으로 안 나온다(층마다): 티셔츠 < 셔츠 < 니트 < 겉옷.
 const COVERS = {tee: ['shirt', 'knit', 'outer'], shirt: ['knit', 'outer'], knit: ['outer']}, KEPT = 160;
 const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-// 칸 알파 → 그림에 대고 남길 자리를 파는 본.
-const stencil = (mask, cols, rows) => { const c = sheet(cols, rows), ctx = c.getContext('2d'), data = ctx.createImageData(cols, rows); for (let i = 0; i < mask.length; i++) data.data[i * 4 + 3] = mask[i]; ctx.putImageData(data, 0, 0); return c; };
+// 칸 알파 → 그림에 대고 남길 자리를 파는 본. ink = 칸을 채울 색 [빨강, 초록, 파랑](그림에서 읽은 색으로 메울 때, 없으면 검정).
+const stencil = (mask, cols, rows, ink = [0, 0, 0]) => { const c = sheet(cols, rows), ctx = c.getContext('2d'), data = ctx.createImageData(cols, rows); for (let i = 0; i < mask.length; i++) { const j = i * 4; [data.data[j], data.data[j + 1], data.data[j + 2]] = ink; data.data[j + 3] = mask[i]; } ctx.putImageData(data, 0, 0); return c; };
 
 const sizeOf = img => ({w: img.naturalWidth || img.width, h: img.naturalHeight || img.height});
 // 몸보다 큰 그림을 줄여 겹친 사본(wornFit): 그림은 캔버스로, 알파·자리도 같은 비율로. 원본 그림·저장값은 그대로.
@@ -55,7 +55,7 @@ export function createWornArt() {
     const sum = [0, 0, 0]; let n = 0;
     for (let x = 0; x < cols; x++) { let y = 0; while (y < high && !gap[y * cols + x]) y++; if (y >= high) continue; while (y < high && gap[y * cols + x]) y++; const top = [...layers].reverse().find(l => l.alpha[y * cols + x] >= 128); if (!top) continue; const d = pixelsOf(top.pic), i = (y * cols + x) * 4; for (let j = 0; j < 3; j++) sum[j] += d[i + j]; n++; }
     if (!n) return null;
-    const c = sheet(cols, high), ctx = c.getContext('2d'); ctx.drawImage(stencil(gap, cols, high), 0, 0); ctx.globalCompositeOperation = 'source-in'; ctx.fillStyle = `rgb(${sum.map(v => Math.round(v / n * .6)).join()})`; ctx.fillRect(0, 0, cols, high);
+    const c = stencil(gap, cols, high, sum.map(v => Math.round(v / n * .6)));
     c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%'; return c;
   }
   function draw({pic}, cut) {
