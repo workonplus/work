@@ -18,7 +18,7 @@ import {toPlain} from './ed-text.mjs';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {reviewPeriod, reviewOf, buildReviewMeta, periodOver} from './my-review-model.mjs';
 import {findReviewNote, ensureReviewFolder} from './my-review-data.js';
-import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, lineStats, bigOk, withEdit, hiddenOf} from './review-report-model.mjs';
+import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, lineStats, bigOk, withEdit, hiddenOf, aiPhotos, keepThemes, rewriteAsk, applyRewrite} from './review-report-model.mjs';
 
 const enc = encodeURIComponent;
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
@@ -28,7 +28,7 @@ const shift = (day, n) => seoulDateKey(new Date(Date.parse(`${day}T00:00:00+09:0
 const hidden = feature => !!globalThis.window?.KPTUFeatureLock?.anyHidden?.(feature);
 // 서버는 AI를 두 번(사실 뽑기 55초·글쓰기 60초까지) 기다린다. 화면은 그보다 조금 더.
 export const REPORT_TIMEOUT_MS = 145000;
-const TEXT = {...AI_SUMMARY_TEXT, not_ready:'보고서 쓰기는 아직 준비 중이에요.', monthly_limit:'이번 달 AI 한도에 닿아 글을 쓰지 못했어요.', daily_limit:'오늘 보고서를 만들 수 있는 횟수를 다 썼어요.'};
+const TEXT = {...AI_SUMMARY_TEXT, not_ready:'보고서 쓰기는 아직 준비 중이에요.', monthly_limit:'이번 달 AI 한도에 닿아 글을 쓰지 못했어요.', review_rewrite_empty:'기록으로 확인되는 글을 만들지 못했어요. 요청을 바꿔 다시 눌러 주세요.', daily_limit:'오늘 보고서를 만들 수 있는 횟수를 다 썼어요.'};
 
 // ---- 재료 ----
 const LANE_LEAD = 9, AHEAD_DAYS = 7, EVENTS_MAX = 220, TITLE_MAX = 120; // 서버 review-report.ts REVIEW_REPORT_LIMITS와 같은 값
@@ -137,6 +137,7 @@ export async function openReport(kind, from, rt = window.KPTURuntime) {
   const note = await findReviewNote(kind, from, rt);
   return {note, report:note ? reportOf(note) : null};
 }
+const hasWriting = r => !!(r.lead || r.weeks.some(w => w.text.length) || r.themes?.length || Object.keys(r.edits).some(k => k.startsWith('t:')));
 const flights = new Map(); // 같은 기간을 두 번 만들지 않는다(화면을 나갔다 와도 이어서 기다림)
 const flightKey = (kind, from, rt) => `${rt.context.read()?.user?.id || ''}:${ws(rt)}:${kind}:${from}`;
 export const making = (kind, from, rt = window.KPTURuntime) => flights.get(flightKey(kind, from, rt)) || null;
@@ -149,11 +150,13 @@ export function makeReport(kind, from, rt = window.KPTURuntime, {today = seoulDa
     const [events, photos, meals, matches] = await Promise.all([quiet(() => readEvents(period, rt), []), quiet(async () => markPaper(await readReportPhotos(period, rt, today), rt), []),
       quiet(() => (kind === 'week' || hidden('photos') ? [] : readMeals(period, rt)), []), quiet(() => (kind === 'week' ? [] : readMatches(rt)), [])]);
     const hide = hiddenOf(old?.edits); // 진행 그림에서 뺀 줄·표시는 서버 글 재료에서도 뺀다
-    const got = await callAiAssist({kind:'review_report', unit:kind, from:period.from, diary:!hidden('diary'), events, ...(hide.length ? {hide} : {})}, {rt, timeoutMs:REPORT_TIMEOUT_MS}, TEXT);
+    const kept = keepThemes(old, period); // 마무리한 덩어리는 다시 쓰지 않는다(거기 넣은 사진도 후보에서 뺀다)
+    const got = await callAiAssist({kind:'review_report', unit:kind, from:period.from, diary:!hidden('diary'), events, ...(hide.length ? {hide} : {}),
+      v:2, photos:aiPhotos(photos, {skip:kept.refs}), ...(kept.keep.length ? {keep:kept.keep} : {})}, {rt, timeoutMs:REPORT_TIMEOUT_MS}, TEXT);
     const answer = got.ok ? got.data : {today, report:null, reason:got.code, message:TEXT[got.code] || TEXT.internal_error, lanes:null, asks:[]};
-    let report = buildReport({period, answer, photos, meals, matches, edits:old?.edits});
     // 새 글을 못 받았는데 전에 쓴 글이 있으면 전 보고서를 그대로 둔다(까닭만 알린다).
-    if (!answer.report && old && (old.lead || old.weeks.some(w => w.text.length))) return {note:reserved, report:old, kept:report.message || TEXT.internal_error};
+    if (!answer.report && old && hasWriting(old)) return {note:reserved, report:old, kept:answer.message || TEXT.internal_error};
+    let report = buildReport({period, answer, photos, meals, matches, edits:kept.edits});
     if (!got.ok && old?.lanes && !report.lanes) report = {...report, lanes:old.lanes};
     // 만드는 사이 노트에 글을 덧붙였으면(판이 다름) 다시 읽어 그 글을 지킨 채 한 번 더 저장한다.
     try { return {note:await saveReport(reserved, report, rt, {today}), report}; }
@@ -167,6 +170,18 @@ export function makeReport(kind, from, rt = window.KPTURuntime, {today = seoulDa
   })().finally(() => flights.delete(key));
   flights.set(key, flight);
   return flight;
+}
+
+// ---- 덩어리 하나 다시 쓰기 ----
+// 그 기간 기록을 근거로 서버가 덩어리(또는 문단 하나, part)를 다시 쓴다. 저장은 부른 쪽이 고친 곳(t:<id>)으로. 확인되는 글이 없으면 까닭을 던진다.
+export async function rewriteTheme(kind, from, theme, {ask, part = null}, rt = window.KPTURuntime, {today = seoulDateKey(new Date())} = {}) {
+  const period = reviewPeriod(kind, from), refs = theme.body.filter(x => x.t === 'photo').map(x => x.photo.ref);
+  const [events, all] = await Promise.all([quiet(() => readEvents(period, rt), []), quiet(() => readReportPhotos(period, rt, today), [])]);
+  const photos = aiPhotos(all, {first:refs}), rewrite = rewriteAsk(theme, {ask, part}, photos);
+  const got = await callAiAssist({kind:'review_report', unit:kind, from:period.from, diary:!hidden('diary'), events, v:2, photos, rewrite}, {rt, timeoutMs:REPORT_TIMEOUT_MS}, TEXT);
+  if (!got.ok) throw new Error(TEXT[got.code] || TEXT.internal_error);
+  if (!got.data.rewrite) throw new Error(got.data.message || TEXT.internal_error);
+  return applyRewrite(theme, got.data.rewrite, rewrite);
 }
 
 // ---- 고치기 ----
