@@ -197,7 +197,9 @@
 #reviewView .rr-lost-item > small{ display:block; font-size:var(--ds-report-note); }
 #reviewView .rr-lost-item > p{ margin:3px 5px; }
 #reviewView .rr .rr-unsaved{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); margin-top:4px; font-size:var(--ds-report-note); font-weight:400; line-height:1.5; letter-spacing:normal; }
-#reviewView .rr-hero .rr-unsaved .row-act{ color:inherit; }
+/* 켜진 [저장]·[취소]는 본문 글자색 — 꺼진 것(공용 줄 버튼: 회색 + 흐림)과 어두운 화면에서도 갈린다 */
+#reviewView .rr .rr-unsaved .row-act:not(:disabled){ color:var(--kptu-ink); }
+#reviewView .rr .rr-hero .rr-unsaved .row-act{ color:inherit; }
 /* 아주 어두운 사진 위에서도 초점 테두리가 보이게: 밝은 테두리 + 어두운 바깥 띠 */
 #reviewView .rr .rr-menu.rr-on-photo:focus-visible{ outline:2px solid var(--ds-photo-ink); outline-offset:0; box-shadow:0 0 0 4px var(--ds-photo-stage); }
 /* 문단 덩어리(글 + ⋯)에서는 [저장]·[취소] 줄을 글 아래로 */

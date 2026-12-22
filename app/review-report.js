@@ -119,7 +119,7 @@ function reportHtml(period, r, human) {
   return navHtml(period) + heroHtml(period, r) + `<div class="rr-body">${themesHtml(r)}${calendarHtml(r, period)}${lanesHtml(r, period)}${quotesHtml(r)}${foodsHtml(r)}${gamesHtml(r)}${asksHtml(r)}`
     + (human.length ? `<section data-rr-mine><h2>${REVIEW_MINE}</h2><div data-rr-mine-doc></div></section>` : '')
     + `<footer class="rr-foot"><span data-rr-made>${esc(madeText(r.made_at))}</span><span class="rr-status" data-rr-status role="status" aria-live="polite"></span>`
-    + `<button type="button" class="row-act" data-rr-note>노트로 보기</button><button type="button" class="row-act" data-rr-again${off(anyWriting())}>다시 만들기</button></footer></div><div data-rr-hold aria-hidden="true"></div>`;
+    + `<button type="button" class="row-act" data-rr-note>노트로 보기</button><button type="button" class="row-act" data-rr-again${off(anyWriting() || moving())}>다시 만들기</button></footer></div><div data-rr-hold aria-hidden="true"></div>`;
 }
 // 처음 만드는 동안의 자리: 최종 모양과 같은 차례(표지 → 테마 → 달력).
 function waitHtml(period) {
@@ -191,8 +191,11 @@ function saveHeroPos(book, pos) {
 }
 // 그 책이 지금 화면에 보이는가. 기다린 뒤에는 이것으로 본다(다른 기간에 다녀와도 같은 노트면 같은 책이다).
 const shows = book => st.phase === 'shown' && st.book === book;
+// 다른 기간을 읽는 중(주소는 가려는 기간, 화면은 아직 보던 것). 그동안 [다시 만들기]는 누를 수 없다.
+const moving = () => !!st.book && placeOf(st.book.kind, st.book.from) !== placeOf(st.kind, st.from);
 const edits = createEdits({inLine, write:(note, key, make) => writeEdit(note, key, make, rt), read:note => readReport(note, rt),
   changed:(book, job) => { if (shows(book)) redraw(job); },
+  healed:book => { if (shows(book)) paint(); }, // 저장 안 됨으로 남겼던 글이 서버에 있었다
   refuse:job => (job.theme && writing.has(`${job.book.id}:${job.theme}`) ? '다시 쓰는 중이라 되돌리지 않았어요.' : remaking(job.book) ? '다시 만드는 중이라 되돌리지 않았어요.' : ''),
   hold:holdUndo, drop:entry => dropUndo(entry.id), say:(text, {entry = null, error = false} = {}) => notify(text, {error, ...(entry ? {entry} : {})}), hide:hideSmallNotices,
   here:() => window.KPTURouter?.current === 'review'});
@@ -219,7 +222,7 @@ function redrawTheme(id) {
   art.outerHTML = themeHtml(th);
   mountPhotos(had);
   restoreCells();
-  const again = root.querySelector('[data-rr-again]'); if (again && !remaking(st.book)) again.disabled = anyWriting();
+  const again = root.querySelector('[data-rr-again]'); if (again && !remaking(st.book)) again.disabled = anyWriting() || moving();
 }
 const fieldEl = key => root.querySelector(`[data-rr-edit="${CSS.escape(key)}"]`);
 const showText = (el, key, value) => { el.textContent = value || holderOf(key); el.setAttribute('role', 'button'); el.classList.toggle('is-empty', !value); };
@@ -234,11 +237,16 @@ function lift(scope) {
     c.box = c.row = c.el = null; mounted.delete(c);
   }
 }
-function newBlock(id) {
+// ord = 그 칸을 쓴 차례: 뒤에 쓴 새 문단(저장됐든 아직 칸이든) 앞에 둔다.
+function newBlock(id, ord = Infinity) {
   const body = root.querySelector(`[data-rr-theme="${CSS.escape(id)}"] .rr-art-body`); if (!body) return null;
   body.querySelector(':scope > [data-wait-empty]')?.remove();
-  body.insertAdjacentHTML('beforeend', `<div class="rr-block">${field('p', `b:${id}:new`, '문단', '', '문단 쓰기')}</div>`);
-  return body.lastElementChild.firstElementChild;
+  const at = edits.placeOf(st.book, id, ord, themeOf(id)?.body || []);
+  const next = [...body.querySelectorAll(':scope > .rr-block')].find(b => (b.dataset.rrOrd ? Number(b.dataset.rrOrd) > ord : Number(b.dataset.rrBlock) >= at));
+  const block = document.createElement('div'); block.className = 'rr-block'; if (ord !== Infinity) block.dataset.rrOrd = ord;
+  block.innerHTML = field('p', `b:${id}:new`, '문단', '', '문단 쓰기');
+  body.insertBefore(block, next || null);
+  return block.firstElementChild;
 }
 const DAY_NAMES = {w:'짧은 글', t:'이야기'};
 // 제자리가 지금 화면에 없는 글(접어 둔 날, 다시 만들며 빠진 물음)은 달력 아래에 같은 칸 모양으로 둔다.
@@ -252,7 +260,7 @@ function slotOf(c) {
   if (c.kind === 'b') { // 문단은 차례가 아니라 저장돼 있는 글로 찾는다. 그 문단이 바뀌었거나 빠졌으면 새 문단 칸으로.
     const i = c.was === null ? -1 : findPara(themeOf(c.id)?.body || [], c.was, c.at), el = i < 0 ? null : fieldEl(`b:${c.id}:${i}`);
     if (el && !el.querySelector('textarea')) { c.at = i; return el; }
-    c.was = null; return newBlock(c.id);
+    c.was = null; return newBlock(c.id, c.ord);
   }
   const el = fieldEl(c.key); if (el && !el.querySelector('textarea')) return el;
   const [kind, day, part] = c.key.split(':');
@@ -262,7 +270,7 @@ function slotOf(c) {
 function restoreCells() {
   if (st.phase !== 'shown') return;
   const lost = root.querySelector('[data-rr-lost]'); if (lost) { lift(lost); lost.remove(); }
-  for (const c of [...st.book.cells]) {
+  for (const c of [...st.book.cells].sort((a, b) => a.ord - b.ord)) {
     if (c.box) { if (c.state === 'unsaved' && !c.row) addRow(c); continue; }
     if (c.state === 'open' && c.key.startsWith('d:') && !fieldEl(c.key)) { st.book.cells.delete(c); const spot = {...c}; edits.submit(st.book, textEdit(spot), {label:'글을 수정했어요.', cell:spot}); continue; } // 쓰던 채 날을 접었다 = 바깥 누르기
     const el = slotOf(c); if (el) mountCell(c, el);
@@ -320,7 +328,8 @@ function editText(el) {
   const key = el.dataset.rrEdit, [kind, id, at] = key.split(':');
   if ((kind === 'h' || kind === 'b') && isWriting(id)) return;
   const add = kind === 'b' && at === 'new', was = add ? null : textValue(key);
-  const c = {kind, id, at:add ? 0 : Number(at) || 0, key, was, text:was || '', state:'open', create:!!themeOf(id)?.loose};
+  const c = {kind, id, at:add ? 0 : Number(at) || 0, key, was, text:was || '', state:'open', create:!!themeOf(id)?.loose, ord:edits.nextOrd()};
+  if (add) el.closest('.rr-block').dataset.rrOrd = c.ord;
   c.caret = [c.text.length, c.text.length];
   st.book.cells.add(c); mountCell(c, el);
 }
@@ -353,12 +362,14 @@ function endCell(c, save, gate = null) {
     if (fresh) block.remove(); else showText(el, c.key, was);
     redraw(); return; // 글 칸 때문에 두었던 빈 테마·달력 아래 칸도 걷는다
   }
-  const spot = {kind, id, at:c.at, key:c.key, was:fresh ? null : was, text:value, create:c.create}, inPlace = !lost && !(kind === 'b' && !value);
+  const spot = {kind, id, at:c.at, key:c.key, was:fresh ? null : was, text:value, create:c.create, ord:c.ord};
+  const body = fresh ? themeOf(id).body : null; // 뒤에 쓴 새 문단이 먼저 저장돼 있으면 그 앞에 들어가니 덩어리를 다시 그린다
+  const inPlace = !lost && !(kind === 'b' && !value) && !(fresh && edits.placeOf(book, id, c.ord, body) < body.length);
   if (inPlace) {
     showText(el, c.key, value);
     if (fresh) { // 새 문단은 맨 뒤에 붙는다: 칸에도 그 차례를 적는다
       const i = spot.at = themeOf(id).body.length;
-      el.dataset.rrEdit = `b:${id}:${i}`; block.dataset.rrBlock = i; block.dataset.reorderId = `${id}:${i}`; block.insertAdjacentHTML('beforeend', more(`b:${id}:${i}`, '문단'));
+      el.dataset.rrEdit = `b:${id}:${i}`; delete block.dataset.rrOrd; block.dataset.rrBlock = i; block.dataset.reorderId = `${id}:${i}`; block.insertAdjacentHTML('beforeend', more(`b:${id}:${i}`, '문단'));
     }
   }
   edits.submit(book, textEdit(spot), {label:value ? '글을 수정했어요.' : '글을 뺐어요.', cell:spot, inPlace, gate});
@@ -629,6 +640,7 @@ async function show(kind, from) {
   commitOpen(); // 쓰던 글은 보던 노트의 것이다: 기간이 바뀌기 전에 저장한다
   Object.assign(st, {kind, from});
   window.KPTURouter?.setPlace?.('review', {rp:placeOf(kind, from)});
+  const againButton = root.querySelector('[data-rr-again]'); if (againButton && moving()) againButton.disabled = true;
   const busy = making(kind, from, rt);
   try {
     if (!busy) {
@@ -667,7 +679,7 @@ function again(on) {
   status(on ? '다시 쓰는 중이에요' : ''); syncLocks();
 }
 function remake() {
-  if (st.phase !== 'shown' || remaking(st.book) || anyWriting()) return;
+  if (st.phase !== 'shown' || moving() || remaking(st.book) || anyWriting()) return;
   commitOpen(); // 쓰던 글의 저장이 끝난 뒤에 만든다(makeReport가 그 차례 뒤에 선다)
   const flight = makeReport(st.book.kind, st.book.from, rt);
   again(true); // 보던 보고서는 그대로 두고, 다 되면 한 번에 바꾼다

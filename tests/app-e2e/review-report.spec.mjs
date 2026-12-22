@@ -958,6 +958,113 @@ for (const [name, use] of [['PC 1280', {viewport:{width:1280, height:900}}], ['�
     expect(seen.errors).toEqual([]);
   });
 
+  // 서버는 저장했는데 답도, 바로 뒤의 다시 읽기도 못 받는다.
+  const loseReplies = async (page, state) => {
+    const net = {lost:0, unread:0};
+    await page.route(`${SB}/rest/v1/app_notes**`, async r => {
+      const req = r.request();
+      if (req.method() === 'GET' && net.unread) { net.unread--; return r.abort('internetdisconnected'); }
+      if (req.method() !== 'PATCH' || !net.lost) return r.fallback();
+      net.lost--; net.unread = 1;
+      const row = state.notes.find(n => `eq.${n.id}` === new URL(req.url()).searchParams.get('id'));
+      Object.assign(row, req.postDataJSON(), {updated_at:new Date(Date.parse(row.updated_at) + 1000).toISOString()});
+      return r.abort('internetdisconnected');
+    });
+    return net;
+  };
+  const texts = async where => (await where.allTextContents());
+
+  for (const fresh of [true, false]) test(`저장됐는데 답을 못 받은 ${fresh ? '새 문단' : '고친 문단'}: 다른 것이 저장되면 '저장 안 됨'이 걷히고, 서버에 한 번만`, async ({page}) => {
+    const {state, v, arts, paras, tap, write, edits, rows, kept} = await setup(page);
+    const net = await loseReplies(page, state), id = await arts.first().getAttribute('data-rr-theme');
+    const server = () => (edits()[`t:${id}`]?.body || []).filter(b => b.t === 'text').map(b => b.text);
+    const add = async text => { await tap(arts.first().locator('[data-rr-add-text]')); const box = arts.first().locator('textarea:not(.is-unsaved)'); await box.fill(text); await box.press('Control+Enter'); };
+    net.lost = 1;
+    if (fresh) await add('답을 잃은 글'); else await write(paras(0).first(), '답을 잃은 글');
+    await expect(rows).toHaveCount(1); await expect(kept).toHaveValue('답을 잃은 글');
+    await add('다른 새 글');
+    await expect.poll(server).toContain('다른 새 글');
+    await expect(rows).toHaveCount(0); await expect(v.locator('textarea')).toHaveCount(0);
+    const want = server();
+    expect(want.filter(t => t === '답을 잃은 글')).toHaveLength(1);
+    await expect.poll(() => texts(paras(0))).toEqual(want);
+    await page.reload(); await ready(page);
+    expect(await texts(paras(0))).toEqual(want);
+  });
+
+  test('답을 못 받은 제목: 다른 달에 다녀오면 저장된 것으로 보인다', async ({page}) => {
+    const {state, title, write, rows, away} = await setup(page);
+    const net = await loseReplies(page, state);
+    net.lost = 1; await write(title, '답을 잃은 제목'); await expect(rows).toHaveCount(1);
+    await away();
+    await expect(rows).toHaveCount(0); await expect(title).toHaveText('답을 잃은 제목');
+  });
+
+  test('정말 같은 글을 두 문단에 쓰면 지우지 않는다: 저장 못 한 것은 칸에 남고 [저장]하면 둘 다', async ({page}) => {
+    const {net, v, arts, paras, tap, write, edits, rows, kept, button} = await setup(page);
+    const id = await arts.first().getAttribute('data-rr-theme');
+    const server = () => (edits()?.[`t:${id}`]?.body || []).filter(b => b.text === '같은 글').length;
+    const add = async text => { await tap(arts.first().locator('[data-rr-add-text]')); const box = arts.first().locator('textarea:not(.is-unsaved)'); await box.fill(text); await box.press('Control+Enter'); };
+    net.down = true; await add('같은 글'); await expect(rows).toHaveCount(1); net.down = false;
+    await write(paras(0).first(), '같은 글'); await expect.poll(server).toBe(1);
+    await expect(rows).toHaveCount(1); await expect(kept).toHaveValue('같은 글');
+    await tap(button(rows, '저장')); await expect.poll(server).toBe(2);
+    await expect(rows).toHaveCount(0); await expect(v.locator('p[data-rr-edit]', {hasText:'같은 글'})).toHaveCount(2);
+  });
+
+  test('저장 안 된 새 문단 둘 중 뒤의 것부터 [저장]해도 화면과 서버의 차례가 같다', async ({page}) => {
+    const {seen, net, v, arts, paras, tap, edits, rows, button} = await setup(page);
+    const id = await arts.first().getAttribute('data-rr-theme'), before = await texts(paras(0));
+    const server = () => (edits()?.[`t:${id}`]?.body || []).filter(b => b.t === 'text').map(b => b.text);
+    const shown = () => arts.first().locator('.rr-art-body > .rr-block > p').evaluateAll(els => els.map(p => p.querySelector('textarea')?.value ?? p.textContent));
+    const add = async text => { await tap(arts.first().locator('[data-rr-add-text]')); const box = arts.first().locator('textarea:not(.is-unsaved)'); await box.fill(text); await box.press('Control+Enter'); };
+    net.down = true; await add('새 문단 가'); await expect(rows).toHaveCount(1); await add('새 문단 나'); await expect(rows).toHaveCount(2); net.down = false;
+    const all = [...before, '새 문단 가', '새 문단 나'];
+    expect(await shown()).toEqual(all);
+    await tap(button(rows.nth(1), '저장')); await expect.poll(server).toEqual([...before, '새 문단 나']);
+    await expect(rows).toHaveCount(1); await expect.poll(shown).toEqual(all);
+    await tap(button(rows, '저장')); await expect.poll(server).toEqual(all);
+    await expect(rows).toHaveCount(0); await expect.poll(shown).toEqual(all);
+    await page.reload(); await ready(page);
+    expect(await shown()).toEqual(all);
+    expect(seen.errors).toEqual([]);
+    await expect(v.locator('textarea')).toHaveCount(0);
+  });
+
+  test('앞 달이 뜨기 전에는 [다시 만들기]가 꺼져 있고, 다 뜨면 주소와 화면이 같은 달', async ({page}) => {
+    const {seen, v, tap, named, away} = await setup(page);
+    await away(); // 11월 보고서를 만들어 둔다
+    let release; const hold = new Promise(r => { release = r; });
+    await page.route(`${SB}/rest/v1/app_notes**`, async r => { if (r.request().method() === 'GET' && r.request().url().includes('eq.2026-11-01')) await hold; await r.fallback(); });
+    const n = seen.ai.length;
+    await tap(v.locator('[data-rr-go="-1"]'));
+    await expect.poll(() => page.url()).toContain('rp=month.2026-11-01');
+    await expect(v.locator('[data-rr-again]')).toBeDisabled();
+    await v.locator('[data-rr-again]').click({force:true});
+    release();
+    await named('2026년 11월'); await ready(page);
+    await expect(v.locator('[data-rr-again]')).toBeEnabled();
+    expect(seen.ai.length).toBe(n);
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('꺼진 [저장]·[취소]는 켜진 것과 구별된다(밝은·어두운 화면)', async ({page}) => {
+    const {state, net, v, title, tap, write, rows, button} = await setup(page);
+    net.down = true; await write(title, '남은 제목'); await write(v.locator('[data-rr-theme] p[data-rr-edit]').first(), '남은 문단'); await expect(rows).toHaveCount(2); net.down = false;
+    const look = b => b.evaluate(e => { const s = getComputedStyle(e); return {color:s.color, opacity:Number(s.opacity)}; });
+    const para = v.locator('.rr-art .rr-unsaved');
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({colorScheme:scheme});
+      await page.evaluate(t => { document.documentElement.dataset.theme = t; }, scheme);
+      const on = await look(button(para, '저장'));
+      let go; state.hold = new Promise(r => { go = r; });
+      await tap(v.locator('[data-rr-again]')); await expect(button(para, '저장')).toBeDisabled();
+      const off = await look(button(para, '저장'));
+      expect(on.opacity).toBe(1); expect(off.opacity).toBeLessThanOrEqual(.5); expect(off.color).not.toBe(on.color);
+      go(); state.hold = null; await expect(v.locator('[data-rr-again]')).toBeEnabled(MADE);
+    }
+  });
+
   test('글 칸을 연 채 [다시 만들기]: 그 저장이 끝난 뒤 만들고, 쓴 글이 남는다', async ({page}) => {
     const {seen, net, v, title, tap, fill, edits, hold} = await setup(page);
     const open = hold(), n = seen.ai.length;
