@@ -1,11 +1,11 @@
-// LINK-서로연결 1단계 화면(요청 #4325, 설계 3-2·3-3·3-5): 공용 '연결' 줄 — 기록 맨 아래 접는 줄 `연결 N  + 연결하기`와 고르기 창.
+// LINK-서로연결 1단계 화면(요청 4325, 설계 3-2·3-3·3-5): 공용 '연결' 줄 — 기록 맨 아래 접는 줄 `연결 N  + 연결하기`와 고르기 창.
 // 이 칸의 그리기 주인은 이 모듈 하나. 노트·사업 보고 창·담당조직 기록 창이 같은 부품을 쓴다.
 //  - 머리 줄은 붙는 즉시 최종 모양(늦게 끼어들지 않음), 줄은 읽은 뒤 한 번에. 읽기 실패는 이 칸 한 줄로만(본문은 그대로).
 //  - 줄 누르기 = 그 기록(link-open.js). ✕ = 끊기 + 5초 [되돌리기]. 원문이 영구 삭제된 회색 줄은 되돌리기 시간이 지난 뒤에 실제로 지운다(11-4).
 import {LINK_KINDS, kindTagHtml} from './link-kinds.mjs';
 import {linkKey, rowTitle, linkErrorText} from './link-model.mjs';
 import {cache, readConnections, merged, addConnection, removeConnection, restoreConnection, readCandidates, rowLocked, PICK_KINDS, forget} from './link-store.js';
-import {createChoiceSheet} from './choice-sheet.js';
+import {createChoiceSheet, orgRow} from './choice-sheet.js';
 import {notify, NOTICE_DELETE_MS} from './small-notice.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {emptyHtml} from './wait-state.js';
@@ -40,7 +40,7 @@ function createLine(host, first) {
   let data = cache.get(id) || null;
   const hidden = new Set();
   host.hidden = false;
-  host.innerHTML = `<div class="link-head"><button type="button" class="link-toggle" data-link-toggle aria-expanded="${!folded}"><span>연결</span><span class="link-count" data-link-count></span>${chevHtml(false)}</button><button type="button" class="link-add" data-link-add aria-haspopup="dialog" aria-expanded="false">+ 연결하기</button><span class="link-fail" data-link-fail role="status" hidden>연결을 못 읽었어요 <button type="button" class="link-retry" data-link-retry>다시</button></span></div><ul class="link-list" data-link-list></ul>`;
+  host.innerHTML = `<div class="link-head"><button type="button" class="row-act link-toggle" data-link-toggle aria-expanded="${!folded}"><span>연결</span><span class="link-count" data-link-count></span>${chevHtml(false)}</button><button type="button" class="row-act link-add" data-link-add aria-haspopup="dialog" aria-expanded="false">+ 연결하기</button><span class="link-fail" data-link-fail role="status" hidden>연결을 못 읽었어요 <button type="button" class="row-act link-retry" data-link-retry>다시</button></span></div><ul class="link-list" data-link-list></ul>`;
   const list = host.querySelector('[data-link-list]'), toggle = host.querySelector('[data-link-toggle]');
   const rows = () => merged(me, data, opts.noteLinks?.() || null).filter(r => !hidden.has(r.key));
   function paint() {
@@ -56,7 +56,7 @@ function createLine(host, first) {
       const locked = rowLocked(r), title = rowTitle(r, {locked}), gone = r.state === 'gone';
       const sub = LINK_KINDS[r.type]?.sub || '';
       const inner = `${kindTagHtml(r.type)}<span class="link-title">${esc(title)}</span>${sub ? `<small class="link-sub">${esc(sub)}</small>` : ''}`;
-      return `<li class="link-row" data-link-key="${esc(r.key)}" data-link-state="${esc(r.state)}">${gone ? `<span class="link-open link-gone">${inner}</span>` : `<button type="button" class="link-open" data-link-go>${inner}</button>`}<button type="button" class="link-x" data-link-x aria-label="${esc(`연결 끊기: ${title}`)}" title="연결 끊기">✕</button></li>`;
+      return `<li class="link-row" data-link-key="${esc(r.key)}" data-link-state="${esc(r.state)}">${gone ? `<span class="link-open link-gone">${inner}</span>` : `<button type="button" class="row-act link-open" data-link-go>${inner}</button>`}<button type="button" class="icon-btn link-x" data-link-x aria-label="${esc(`연결 끊기: ${title}`)}" title="연결 끊기">✕</button></li>`;
     }).join('');
     if (html !== drawn) { drawn = html; list.innerHTML = html; } // 같으면 다시 그리지 않는다(초점 유지)
     opts.onState?.(new Set(all.map(r => r.key)), settled);
@@ -123,7 +123,8 @@ function createLine(host, first) {
     if (t.hasAttribute('data-link-x')) { cut(row); return; }
     if (rowLocked(row)) { window.KPTUFeatureLock?.askHere?.({title: '노트 잠김', from: t}); return; }
     const from = {...(opts.from || {}), trigger: t};
-    void import('./link-open.js').then(m => m.openLinkTarget(row, from)).catch(() => notify('기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}));
+    // 여는 길은 loader-v2.js가 둔 KPTULinkOpen(누를 때 link-open.js를 부름). 여기서 직접 부르면 여는 화면들과 순환 참조가 된다.
+    void Promise.resolve().then(() => window.KPTULinkOpen(row, from)).catch(() => notify('기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}));
   };
   host.addEventListener('click', onClick);
   const onLock = () => { drawn = ''; paint(); };
@@ -174,11 +175,11 @@ function view() {
     const key = linkKey(x), inner = `${kindTagHtml(x.type)}<span class="home-choice-name">${esc(x.title)}</span>`;
     return pick.connected.has(key)
       ? `<div class="home-choice-row link-pick-row link-pick-done" data-sheet-item data-link-done="${esc(key)}">${inner}<small>연결됨</small></div>`
-      : `<button type="button" class="home-choice-row home-choice-pick link-pick-row" data-sheet-value="${esc(key)}" aria-pressed="${pick.chosen.has(key)}"><span class="home-choice-check" aria-hidden="true"></span>${inner}</button>`;
+      : orgRow({id: key, name: x.title}, pick.chosen.has(key), esc, {lead: kindTagHtml(x.type)});
   }).join('');
   const lost = types.some(t => pick.found?.failed.includes(t));
   return {title: '연결하기', search: '찾기', searchAlways: true,
-    html: `<div class="link-chips" role="group" aria-label="종류">${chips.map(([v, label]) => `<button type="button" class="ds-chip link-chip" data-link-chip="${v}" aria-pressed="${pick.chip === v}">${esc(label)}</button>`).join('')}</div>${pick.chip === 'note' && pick.newNote ? '<button type="button" class="home-choice-row link-new" data-link-new>＋ 새 노트 만들어 잇기</button>' : ''}${lost ? '<p class="link-pick-lost" role="status">일부 목록을 읽지 못했어요.</p>' : ''}<div class="link-pick-list">${items || (lost ? '' : emptyHtml('맞는 항목 없음'))}</div>`};
+    html: `<div class="link-chips" role="group" aria-label="종류">${chips.map(([v, label]) => `<button type="button" class="ds-chip link-chip" data-link-chip="${v}" aria-pressed="${pick.chip === v}">${esc(label)}</button>`).join('')}</div>${pick.chip === 'note' && pick.newNote ? '<button type="button" class="row-act link-new" data-link-new>＋ 새 노트 만들어 잇기</button>' : ''}${lost ? '<p class="link-pick-lost" role="status">일부 목록을 읽지 못했어요.</p>' : ''}<div class="link-pick-list">${items || (lost ? '' : emptyHtml('맞는 항목 없음'))}</div>`};
 }
 async function openPicker(trigger, {me, title, connected, add, newNote}) {
   ensureSheet();

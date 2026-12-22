@@ -149,7 +149,7 @@ export function linkRecordHtml(row,{extra=''}={}){
 // 사업 관리 기록(project-system-v3.js)이 모두 이 표를 그린다. 날짜는 [수정] 안에서 고친다(날짜 고치는 칸을 따로 두지 않음). 출처별 항목(원문 보기·노트 열기·
 // 원문 삭제·연결 해제·요약 수정)은 없다. 줄 밀기 칸(공용 row-swipe)은 이 중 [수정][삭제].
 export const RECORD_ACTIONS=Object.freeze([Object.freeze(['edit','수정']),Object.freeze(['memo','메모']),Object.freeze(['delete','삭제'])]);
-export function recordMenuHtml(attr,{memo='메모',danger='basket-link-danger',link=''}={}){return RECORD_ACTIONS.map(([a,t])=>`<button type="button"${a==='delete'?` class="${danger}"`:''} data-${attr}="${a}">${escape(a==='memo'?memo:t)}</button>${a==='memo'&&link?`<button type="button" data-${attr}="link">${escape(link)}</button>`:''}`).join('');}
+export function recordMenuHtml(attr,{memo='메모',danger='basket-link-danger',link=''}={}){const actions=link?RECORD_ACTIONS.flatMap(x=>x[0]==='memo'?[x,['link',link]]:[x]):RECORD_ACTIONS;return actions.map(([a,t])=>`<button type="button"${a==='delete'?` class="${danger}"`:''} data-${attr}="${a}">${escape(a==='memo'?memo:t)}</button>`).join('');}
 // 연결 기록의 메모 자리: 노트 연결은 그 노트(memo target note), 그 밖 연결 기록은 그 연결 줄(record_link — DB 대상 종류).
 export const linkMemoTarget=row=>row?.note_kind==='note'||row?.dataset?.basketLinkNoteKind==='note'?{type:'note',id:row.note_id||row.dataset?.basketLinkNote}:{type:'record_link',id:row?.id||row?.dataset?.basketLink};
 let memosNowRef=null;

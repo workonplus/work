@@ -1,4 +1,4 @@
-// LINK-서로연결 1단계 화면(요청 #4325): 연결을 읽고·잇고·끊는 한 곳. 화면마다 저장 길을 고르지 않는다(설계 4-0).
+// LINK-서로연결 1단계 화면(요청 4325): 연결을 읽고·잇고·끊는 한 곳. 화면마다 저장 길을 고르지 않는다(설계 4-0).
 //  - 노트 ↔ 사업 보고·업무 자료 = app_record_links(기존 표), 그 밖 = app_tie_add·app_ties_read·app_tie_remove(app_record_ties).
 //  - 저장은 서버만. 기기에 아무것도 두지 않고, 읽은 줄은 이 화면 메모리에만 잠깐 둔다(다시 열 때 먼저 그리기).
 import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey} from './link-model.mjs';

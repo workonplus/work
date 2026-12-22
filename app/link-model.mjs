@@ -1,4 +1,4 @@
-// LINK-서로연결 1단계 화면(요청 #4325, docs/design/highlight-note-link.md 4-0·11절): '연결' 줄의 순수 계산 — DOM·네트워크 없음.
+// LINK-서로연결 1단계 화면(요청 4325, docs/design/highlight-note-link.md 4-0·11절): '연결' 줄의 순수 계산 — DOM·네트워크 없음.
 // 짝마다 저장 자리 하나: 노트 ↔ 사업 보고·업무 자료 = app_record_links, 그 밖 = app_record_ties(app_tie_add).
 import {previewText} from './note-preview.mjs';
 

@@ -3,7 +3,7 @@ import {waitHtml, waitInlineHtml, failHtml} from './wait-state.js';
 import {createMemoThread} from './memo-thread.js'; // S69-95 NOTE-메모넓히기: 보고 창 맨 아래 메모 칸
 const mrdMemoThread=createMemoThread();
 // LINK-서로연결(요청 4325): 메모 칸 위 '연결' 줄(공용 link-line.js). 못 받아도 보고 본문·첨부는 그대로.
-function mrdPaintLinks(m){const host=document.querySelector('#mrdLinks');if(!host)return;const title=m.title||'',id=m.id;void import('./link-line.js').then(x=>{if(mrdCurrent?.id!==id)return;x.mountLinkLine(host,{me:{type:'meeting',ref:id},title,from:{kind:'meeting',back:()=>void import('./report-open.js').then(r=>r.openReport(id))}})}).catch(()=>{})}
+function mrdPaintLinks(m){const host=document.querySelector('#mrdLinks');if(!host)return;const title=m.title||'',id=m.id;void import('./link-line.js').then(x=>{if(mrdCurrent?.id!==id)return;x.mountLinkLine(host,{me:{type:'meeting',ref:id},title,from:{kind:'meeting',back:()=>void window.KPTUMeetingRoundDetail.open(id)}})}).catch(()=>{})}
 import {notify,askConfirm} from './small-notice.js'; // UI-알림창정리: 브라우저 기본 알림창 대신 공용 작은 알림
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {meetingInputValue,toMeetingISO,seoulDateKey} from './meeting-time.js';

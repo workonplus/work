@@ -13,6 +13,9 @@ for(const width of [412,1280]){
     await expect(row(box,`note:${N2}`)).toContainText('가상 둘째 노트');
     await expect(row(box,`note:${N2}`).locator('.link-kind')).toHaveText('노트');
     await expect(box.locator('[data-link-count]')).toHaveText('1');
+    // 노트 화면의 넓은 단추 모양에 덮이지 않는다: 테두리 없는 왼쪽 글자 줄.
+    await expect(row(box,`note:${N2}`).locator('[data-link-go]')).toHaveCSS('border-top-width','0px');
+    await expect(row(box,`note:${N2}`).locator('[data-link-go]')).toHaveCSS('text-align','left');
     // 이미 이은 것은 '연결됨'
     await box.locator('[data-link-add]').click();
     await expect(sheet(page).locator(`[data-link-done="note:${N2}"]`)).toContainText('연결됨');
