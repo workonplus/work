@@ -8,12 +8,15 @@ import {googleSaveFailure,unknownRetryText,addressConfirmedText,calendarName,log
 import {updateBody,createBody,same as ciSameTimes} from './calendar-drag-model.js';
 import {clickSlot,allDaySlot,dateSlot,minuteAtY} from './calendar-create-slot.js';
 import {word} from './brand/brand.mjs';
+import {goneEventError as ciGoneError,goneEvent} from './calendar-gone.mjs'; // 지워진 일정 판정 한 곳
 import {eventAreaRows,syncEventAreas} from './quick-save.js'; // CAL-일정사업영역: 일정의 사업영역 = 사업영역 주요 일정 행
 import {loadReportPlans,eventPlan,eventPlanById,setEventPlan,syncEventCopy,dropEventPlan} from './report-plan-data.js'; // BIZ-보고할일정: '보고할 일정' 표시(서버 저장)
 import {mountEventFiles,sendEventFilesBehind} from './event-files.js'; // CAL-일정첨부: [메모] 아래 [사진·파일] 칸(원본 Drive + Google 캘린더 첨부)
 let ciFiles=null,ciGoogleAreaRows=null,ciEndLink=null,ciGoogleCurrent=null,ciGoogleSavePending=false,ciGoogleOpenSeq=0,ciGoogleReadySeq=0,ciGoogleOwner=null,ciSaveRequest=null;const ciUncertain=new Map(),ciPendingWrites=new Map();
 function ciRuntime(){const rt=window.KPTURuntime;if(!rt?.session||!rt?.api)throw new Error('앱 런타임을 불러오지 못했어요.');return rt}
-async function ciGoogleCall(action,{method='GET',body=null,params=null,expectedSessionEpoch=null}={}){const rt=ciRuntime();if(!(await rt.session.ensure()))throw new Error('로그인이 필요합니다.');const u=new URL(rt.config.url+'/functions/v1/google-calendar');if(action)u.searchParams.set('action',action);if(params)Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,String(v)));const d=await rt.api(u.toString(),{method,body,expectedSessionEpoch});if(d?.error)throw new Error(d.error||'Google Calendar 요청 실패');return d}
+async function ciGoogleCall(action,{method='GET',body=null,params=null,expectedSessionEpoch=null}={}){const rt=ciRuntime();if(!(await rt.session.ensure()))throw new Error('로그인이 필요합니다.');const u=new URL(rt.config.url+'/functions/v1/google-calendar');if(action)u.searchParams.set('action',action);if(params)Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,String(v)));const d=await rt.api(u.toString(),{method,body,expectedSessionEpoch});if(d?.error)throw new Error(d.error||'Google Calendar 요청 실패');
+  // 'cancelled'로 답한 일정도 404·410과 같은 '삭제된 항목' 길(서버 거절과 같은 꼴의 오류로).
+  if(action==='event'&&goneEvent(d?.event))throw Object.assign(new Error('Google Calendar 요청 실패 (410)'),{status:400});return d}
 function ciPad(n){return String(n).padStart(2,'0')}
 function ciLocal(v){return seoulInputValue(v)}
 function ciParts(v){return {date:seoulDateKey(v),time:seoulClock(v)}}
@@ -47,8 +50,6 @@ function ciPopulateGoogleCalendars(event){
   // UI-전수디자인점검 F18: 캘린더 목록을 아직 못 받았으면(빈 목록) '쓰기 가능한 캘린더가 없습니다'를 띄우지 않는다. 목록을 받았는데 쓸 수 있는 것이 없을 때만.
   document.querySelector('#ciGoogleCalendarHint').textContent=event.recurring?'반복 일정은 Google 캘린더에서 옮겨 주세요':!rows.length&&(state.calendars||[]).length?'쓰기 가능한 캘린더가 없어요.':'';
 }
-// Google answers 404 Not Found / 410 "Resource has been deleted" for an event that is gone; the Edge passes the message on.
-const ciGoneError=e=>/not ?found|has been deleted|\bdeleted\b/i.test(String(e?.message||e||''));
 let ciGoogleGoneSeq=-1;
 // 저장된 일정이 있어야 되는 아래 줄 버튼([삭제]·[결과 남기기])의 잠금은 여기 한 곳. 읽는 동안·저장 중에는 [변경사항 저장]과 같이 잠가,
 // 누른 것이 말없이 버려지지 않게 한다(눌리는 모양인데 아무 일도 안 하는 버튼을 두지 않는다).
