@@ -21,7 +21,9 @@ import java.security.SecureRandom
  * - (앱 → 웹) up:djob:{"id","mode","total","done","failed","left","state","reason","first","kept","got","size","dirs":[…]}
  * - up:hello 답(up:state)의 kinds에 "down", downs:[djob…]
  * 넘기는 것은 클라우드 id·이름·크기·받을 폰 폴더뿐이다. 로그인 정보·토큰은 웹↔앱 어느 쪽으로도 넘기지 않는다.
- * 서버 입구는 지금 것(cloud-files의 media·trash, 웹 화면이 쓰는 그대로). 서버·DB·Edge 변경 없음.
+ * 서버 입구는 지금 것(cloud-files의 media·media-url·trash, 웹 화면이 쓰는 그대로).
+ * 요청 #4954: 원드라이브 원본은 서버를 거치지 않는다 — 서버(media-url)는 권한을 보고 짧게 사는 주소만 주고, 조각은 그 주소에서 바로 받는다(로그인 머리글 없음).
+ *   주소는 앱 메모리에만 하나 두고(기록·다리 글·알림에 없음), 못 받으면 까닭을 알리고 멈춘다. 서버를 거치는 옛 길로 돌아가지 않는다. 구글 드라이브는 그런 주소가 없어 media 그대로.
  * 로그·다리 글·알림에 파일 이름·id·토큰·응답 원문을 싣지 않는다(다리 글은 개수·바이트·폴더 경로만 — 폴더 경로는 화면이 넘긴 것 그대로 돌려준다).
  */
 object BackDownRules {
@@ -76,11 +78,40 @@ object BackDownRules {
         return Job(mode, whole, items)
     }
 
-    // ── 서버 요청 모양(WidgetRules가 cloud-files에 이 두 모양만 보낸다) ──
+    // ── 서버 요청 모양(WidgetRules가 cloud-files에 이 세 모양만 보낸다) ──
 
     fun mediaBody(source: String, id: String): String {
         require(isId(source, id))
         return "{\"action\":\"media\",\"source\":" + ShellRules.jsonString(source) + ",\"id\":" + ShellRules.jsonString(id) + "}"
+    }
+
+    /** 원드라이브 원본을 직접 받을 주소 묻기(요청 #4954). 원드라이브만. */
+    fun directBody(id: String): String {
+        require(isId("od", id))
+        return "{\"action\":\"media-url\",\"source\":\"od\",\"id\":" + ShellRules.jsonString(id) + "}"
+    }
+
+    /** 직접 받는 주소는 Microsoft 파일 배달 주소일 때만 따라간다(서버 DIRECT_HOSTS·웹 directUrl과 같은 규칙). 로그인 머리글은 싣지 않는다. */
+    private val DIRECT_HOSTS = listOf(".sharepoint.com", ".1drv.com", ".livefilestore.com", ".microsoftpersonalcontent.com", ".svc.ms")
+
+    fun isDirectUrl(url: String?): Boolean {
+        if (url == null || url.length > 8000) return false
+        val u = try { java.net.URI(url) } catch (_: Exception) { return false }
+        if (u.scheme != "https" || u.rawUserInfo != null || u.port != -1) return false
+        val h = u.host?.lowercase() ?: return false
+        return DIRECT_HOSTS.any { h.endsWith(it) }
+    }
+
+    /** 직접 받을 주소 하나(메모리에만). until까지만 쓰고 다시 묻는다. */
+    class Direct(val id: String, val url: String, val until: Long)
+
+    /** media-url 답 → 주소. 모양이 다르면 null. 서버가 알린 수명보다 1분 일찍, 길어도 50분까지만 쓴다. */
+    fun direct(id: String, body: Any?, now: Long): Direct? {
+        val o = MiniJson.obj(body) ?: return null
+        val url = MiniJson.str(o["url"])
+        if (o["ok"] != true || !isDirectUrl(url)) return null
+        val live = (MiniJson.num(o["expires_in"]) ?: 0.0).coerceIn(0.0, 3000.0).toLong() - 60
+        return Direct(id, url!!, now + live.coerceAtLeast(0) * 1000)
     }
 
     fun trashBody(source: String, ids: List<String>): String {
@@ -89,13 +120,14 @@ object BackDownRules {
             ",\"ids\":[" + ids.joinToString(",") { ShellRules.jsonString(it) } + "]}"
     }
 
-    /** cloud-files에 보내도 되는 본문인지: media(읽기) 하나, 또는 trash(원본 휴지통, confirm) 하나. 그 밖의 action·칸은 거절. */
+    /** cloud-files에 보내도 되는 본문인지: media(읽기) 하나, media-url(원드라이브 주소 묻기) 하나, 또는 trash(원본 휴지통, confirm) 하나. 그 밖의 action·칸은 거절. */
     fun allowedBody(body: String?): Boolean {
         val o = try { MiniJson.obj(MiniJson.parse(body)) } catch (_: Exception) { null } ?: return false
         val source = MiniJson.str(o["source"])
         if (source !in SOURCES) return false
         return when (MiniJson.str(o["action"])) {
             "media" -> o.keys == setOf("action", "source", "id") && isId(source, MiniJson.str(o["id"]))
+            "media-url" -> o.keys == setOf("action", "source", "id") && source == "od" && isId("od", MiniJson.str(o["id"]))
             "trash" -> {
                 val ids = MiniJson.list(o["ids"]) ?: return false
                 o.keys == setOf("action", "confirm", "source", "ids") && o["confirm"] == true && ids.size in 1..TRASH_CHUNK &&

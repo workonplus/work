@@ -63,7 +63,7 @@ test('PC 1280: 상세 칸에 동작 단추 없음 · 줄 우클릭으로 열기�
   const dl = page.waitForEvent('download');
   await menu(page).getByRole('button', { name: '내려받기', exact: true }).click();
   expect((await dl).url()).toMatch(/^blob:/); // 상세 칸 [받기]와 같은 download 함수(a.download = 파일 이름)
-  expect(edgeCalls(server, 'media').some(c => c.body.id === 'OD!11')).toBe(true);
+  expect(edgeCalls(server, 'media-url').some(c => c.body.id === 'OD!11')).toBe(true);
   // [공유] = 공유 창에 그 파일.
   await file.click({ button: 'right' });
   await menu(page).getByRole('button', { name: '공유', exact: true }).click();

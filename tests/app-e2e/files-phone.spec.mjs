@@ -178,6 +178,7 @@ test.describe('폰 앱 412', () => {
     const prev = root(page).locator('[data-fx-prev]');
     await expect(prev.locator('.fx-pv-text')).toHaveText(TEXT);
     expect(edgeCalls(server, 'media')).toEqual([]);
+    expect(edgeCalls(server, 'media-url')).toEqual([]);
     expect(st.reads).toContain('files/raw?path=Download%2F%EA%B0%80%EC%A7%9C+%EB%A9%94%EB%AA%A8%EC%9E%A5.txt');
     await expect(prev.locator('.fx-pv-meta, .fx-pv-acts, [data-fx-twins], [data-fx-star-one]')).toHaveCount(0);
     await expect(prev.locator('.fx-pv-head button')).toHaveCount(1); // [‹] 닫기만
@@ -276,7 +277,7 @@ test.describe('폰 앱 412', () => {
       await unpick();
     }
     expect(st.saved).toEqual({ 'Download/가짜 메모.txt': '가짜 메모 첫 줄\n둘째 줄', 'Download/가짜 메모 (2).txt': '가짜 메모 첫 줄\n둘째 줄' });
-    expect(edgeCalls(server, 'media').length).toBe(2); // 받기 2번(S73-121부터 고르기만 하면 미리보기를 받지 않음)
+    expect(edgeCalls(server, 'media-url').length).toBe(2); // 받기 2번(S73-121부터 고르기만 하면 미리보기를 받지 않음)
     // 폰 폴더 경로는 서버에 기억하지 않는다('최근 보낸 곳'은 클라우드만), 클라우드 쓰기도 없음.
     expect(JSON.stringify(server.calls)).not.toContain('Download');
     expect(edgeCalls(server, 'job_add')).toEqual([]);

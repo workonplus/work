@@ -36,20 +36,20 @@ test('PC 1440: 미리보기 ← → 단추·키 = 같은 목록의 앞·다음 �
   await expect(row(page, files[2])).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('ArrowLeft');
   await expect(row(page, files[1])).toHaveAttribute('aria-selected', 'true');
-  // 동영상: Edge media로 받아 화면 메모리(blob:)에서 재생 칸.
+  // 동영상: 원드라이브에서 바로 받아 화면 메모리(blob:)에서 재생 칸.
   await row(page, 'od:OD!40').click();
   const video = prev(page).locator('video[data-fx-media]');
   await expect(video).toBeVisible();
   expect(await video.getAttribute('src')).toMatch(/^blob:/);
-  expect(edgeCalls(server, 'media').some(c => c.body.id === 'OD!40')).toBe(true);
+  expect(edgeCalls(server, 'media-url').some(c => c.body.id === 'OD!40')).toBe(true);
   await row(page, 'od:OD!42').click();
   await expect(prev(page).locator('audio[data-fx-media]')).toBeVisible();
   // 200MB 넘는 동영상은 받지 않고 한 줄 + [열기].
-  const before = edgeCalls(server, 'media').length;
+  const before = edgeCalls(server, 'media-url').length;
   await row(page, 'od:OD!41').click();
   await expect(prev(page)).toContainText('200MB가 넘어 여기서는 재생하지 않아요');
   await expect(prev(page).locator('[data-fx-media]')).toHaveCount(0);
-  expect(edgeCalls(server, 'media').length).toBe(before);
+  expect(edgeCalls(server, 'media-url').length).toBe(before);
   expect(errors).toEqual([]);
 });
 

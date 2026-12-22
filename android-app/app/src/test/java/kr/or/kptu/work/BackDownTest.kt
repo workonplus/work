@@ -155,20 +155,104 @@ class BackDownTest {
         sent.clear()
         answers.add { WidgetBytes(401, ByteArray(0), null) }
         answers.add { WidgetBytes(206, byteArrayOf(1, 2), "bytes 10-11/40") }
-        val p = session.cloudPiece("od", "ABC!12", 10, 11)
+        val p = session.cloudPiece("gd", "ABC_12", 10, 11)
         assertTrue(p is BackDownRules.Piece.Got)
         assertEquals(40L, (p as BackDownRules.Piece.Got).total)
         val media = sent.filter { it.url == url }
         assertEquals(2, media.size)
         assertEquals("bytes=10-11", media[1].headers["Range"])
         assertEquals("Bearer a2", media[1].headers["Authorization"])
-        assertEquals(BackDownRules.mediaBody("od", "ABC!12"), media[1].body)
+        assertEquals(BackDownRules.mediaBody("gd", "ABC_12"), media[1].body)
         answers.add { WidgetBytes(502, ByteArray(0), null) }
-        assertEquals(BackDownRules.Piece.Failed(BackDownRules.SERVER, true), session.cloudPiece("od", "ABC!12", 0, 1))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.SERVER, true), session.cloudPiece("gd", "ABC_12", 0, 1))
         answers.add { throw IOException("x") }
-        assertEquals(BackDownRules.Piece.Failed(BackDownRules.NETWORK, true), session.cloudPiece("od", "ABC!12", 0, 1))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.NETWORK, true), session.cloudPiece("gd", "ABC_12", 0, 1))
         answers.add { WidgetBytes(403, ByteArray(0), null) }
-        assertEquals(BackDownRules.Piece.Failed(BackDownRules.FORBIDDEN, false), session.cloudPiece("od", "ABC!12", 0, 1))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.FORBIDDEN, false), session.cloudPiece("gd", "ABC_12", 0, 1))
+    }
+
+    /** 요청 #4954: 원드라이브는 서버에서 주소만 받고 조각은 그 주소에서(로그인 머리글 없음). 실패해도 media로 돌아가지 않는다. */
+    @Test
+    fun oneDrivePiecesComeStraightFromOneDrive() {
+        val sent = ArrayList<WidgetRequest>()
+        val got = ArrayList<Triple<String, Long, Long>>()
+        val direct = ArrayDeque<() -> WidgetBytes>()
+        val replies = ArrayDeque<WidgetResponse>()
+        val http = object : WidgetHttp {
+            override fun send(request: WidgetRequest): WidgetResponse {
+                sent.add(request)
+                return when {
+                    request.url == url -> replies.removeFirst()
+                    request.url.contains("/auth/v1/token") -> WidgetResponse(200, """{"access_token":"a2","refresh_token":"r2","expires_in":3600,"user":{"id":"$user"}}""")
+                    else -> WidgetResponse(200, """{"session":{"access_token":"a1","refresh_token":"r1","expires_in":3600,"user":{"id":"$user"}}}""")
+                }
+            }
+            override fun download(request: WidgetRequest, max: Long): WidgetBytes = throw AssertionError("원드라이브 바이트는 서버로 받지 않는다")
+            override fun direct(url: String, start: Long, end: Long): WidgetBytes {
+                got.add(Triple(url, start, end))
+                return direct.removeFirst()()
+            }
+        }
+        val vault = object : WidgetVault {
+            var v: String? = null
+            override fun exists() = v != null
+            override fun read() = v
+            override fun write(value: String) { v = value }
+            override fun clear() { v = null }
+        }
+        val session = WidgetSession(http, vault) { clock }
+        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789") is WidgetSession.Outcome.Ok)
+        sent.clear()
+        fun address(n: Int) = WidgetResponse(200, """{"ok":true,"url":"https://a$n.files.1drv.com/x?tempauth=t$n","expires_in":3000,"size":40}""")
+        fun piece() = WidgetBytes(206, byteArrayOf(1, 2), "bytes 10-11/40")
+        // 토큰이 끝났으면(401) 한 번 새로 받아 주소를 묻고, 같은 파일의 다음 조각은 그 주소를 다시 쓴다.
+        replies.add(WidgetResponse(401, "{}")); replies.add(address(1))
+        direct.add { piece() }; direct.add { piece() }
+        val p = session.cloudPiece("od", "ABC!12", 10, 11)
+        assertTrue(p is BackDownRules.Piece.Got)
+        assertEquals(40L, (p as BackDownRules.Piece.Got).total)
+        assertTrue(session.cloudPiece("od", "ABC!12", 10, 11) is BackDownRules.Piece.Got)
+        val asked = sent.filter { it.url == url }
+        assertEquals(2, asked.size)
+        assertEquals("Bearer a2", asked[1].headers["Authorization"])
+        assertEquals(BackDownRules.directBody("ABC!12"), asked[1].body)
+        assertEquals(listOf("https://a1.files.1drv.com/x?tempauth=t1"), got.map { it.first }.distinct())
+        // 주소가 끝나면(403) 새 주소로 한 번만 다시.
+        direct.add { WidgetBytes(403, ByteArray(0), null) }; direct.add { piece() }
+        replies.add(address(2))
+        assertTrue(session.cloudPiece("od", "ABC!12", 10, 11) is BackDownRules.Piece.Got)
+        assertEquals("https://a2.files.1drv.com/x?tempauth=t2", got.last().first)
+        // 그래도 거절되면 까닭을 알린다(서버 중계로 돌아가지 않음 — download가 불리면 시험이 깨진다).
+        direct.add { WidgetBytes(403, ByteArray(0), null) }; direct.add { WidgetBytes(403, ByteArray(0), null) }
+        replies.add(address(3))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.SERVER, true), session.cloudPiece("od", "ABC!12", 0, 1))
+        replies.add(address(4)); direct.add { throw IOException("x") }
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.NETWORK, true), session.cloudPiece("od", "ABC!12", 0, 1))
+        // 다른 파일은 새 주소. 서버가 거절하면(남의 것·색인 밖·옛 서버) 원드라이브로 가지 않는다.
+        val before = got.size
+        for ((status, code) in listOf(403 to BackDownRules.FORBIDDEN, 404 to BackDownRules.GONE, 400 to BackDownRules.REFUSED)) {
+            replies.add(WidgetResponse(status, "{}"))
+            assertEquals(BackDownRules.Piece.Failed(code, false), session.cloudPiece("od", "OTHER!$status", 0, 1))
+        }
+        replies.add(WidgetResponse(200, """{"ok":true,"url":"https://evil.example/x","expires_in":3000}"""))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.REFUSED, false), session.cloudPiece("od", "OTHER!9", 0, 1))
+        assertEquals(before, got.size)
+        assertTrue(sent.none { it.body?.contains("\"media\"") == true })
+    }
+
+    @Test
+    fun directAddressIsOnlyOneDriveDelivery() {
+        assertTrue(BackDownRules.isDirectUrl("https://my.microsoftpersonalcontent.com/x?tempauth=a"))
+        assertTrue(BackDownRules.isDirectUrl("https://x-my.sharepoint.com/y"))
+        for (bad in listOf(null, "", "http://a.1drv.com/x", "https://a.1drv.com.evil.example/x", "https://u:p@a.1drv.com/x", "https://a.1drv.com:8443/x", "https://graph.microsoft.com/x")) {
+            assertFalse(bad ?: "null", BackDownRules.isDirectUrl(bad))
+        }
+        assertTrue(WidgetRules.allowedParts("POST", url, BackDownRules.directBody("ABC!12"), null))
+        assertFalse(WidgetRules.allowedParts("POST", url, """{"action":"media-url","source":"gd","id":"abc"}""", null))
+        assertFalse(WidgetRules.allowedParts("POST", url, """{"action":"media-url","source":"od","id":"a","workspace_id":"b"}""", null))
+        // 수명보다 1분 일찍 다시 묻는다.
+        val body = MiniJson.parse("""{"ok":true,"url":"https://a.1drv.com/x","expires_in":3000}""")
+        assertEquals(1000L + 2940_000L, BackDownRules.direct("A", body, 1000L)!!.until)
     }
 
     // ── 받기 ──

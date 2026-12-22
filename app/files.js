@@ -10,7 +10,7 @@ import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 �
 import {lookLayout, lookOf, lookValue, stepLook, lookCols, thumbWanted, FILES_LOOK_KEY} from './files-look-model.mjs';
 import {SOURCES, SOURCE_NAME, SHELVES, SHELF_NAME, SYNC_EVERY_MS, SHELF_LIMIT, FIND_LIMIT, FIND_WAIT_MS,
   TEXT_PREVIEW_BYTES, PDF_FIRST_PAGES, SORTS, SORT_KEYS, SORT_NAME, SORT_DESC_FIRST, kindOf, kindLabel, kindIcon, kindSvg, previewKind, sizeText, folderCountText, isLockedItem, dayText, fullTime,
-  syncDue, syncFailStep, syncOk, applySyncReply, sortRows, validSort, rowKey, applyChanges, touchesCounts, trailNames, trailIds, pathText, folderKey, treeRows,
+  directUrl, directType, syncDue, syncFailStep, syncOk, applySyncReply, sortRows, validSort, rowKey, applyChanges, touchesCounts, trailNames, trailIds, pathText, folderKey, treeRows,
   placeOf, whereOf, cleanQuery, findSummary, errorText, failReason, moveCheck, pickRange, groupBySource, touchedFolders, moveTargetOk,
   trashAsk, writeDoneText, writeErrorText, twinRows, TWIN_LIMIT, xferPlan, xferBig, sameNameRows, sameNameAsk, bigAsk, destTitle, destButton, destName,
   pushRecentDest, recentDestOf, xferLine, xferPercent, xferDoneText, XFER_BIG_HOW,
@@ -350,6 +350,24 @@ async function bytes(body, {range = ''} = {}) {
   return body.action === 'thumb' ? within(job, BYTES_MS).catch(e => { throw isLoadTimeout(e) ? Object.assign(new Error('timeout'), {code: 'timeout'}) : e; }) : job();
 }
 const BYTES_MS = 60000;
+// 원드라이브 원본(요청 4954): 서버는 권한만 보고 짧게 사는 주소를 주고, 바이트는 화면이 원드라이브에서 바로 받는다(전에는 서버 함수를 거쳐 한 달 전송량을 넘김).
+// 주소는 이 함수 안에서만 쓰고 어디에도 남기지 않는다. 못 받으면 direct_failed로 알린다 — 서버를 거치는 옛 길로 돌아가지 않는다(다시 새지 않게).
+// 원드라이브가 다른 배달 주소로 넘기면 따라간다(photos.js 원본 받기와 같음). 갈 수 있는 곳은 화면 CSP connect-src가 묶는다.
+// head = 앞 몇 바이트만(글 미리보기): 그만큼 읽고 끊는다(Range 머리글을 보내지 않아 브라우저 사전 확인이 생기지 않는다).
+async function odOriginal(id, head = 0) {
+  const d = await edge('media-url', {source: 'od', id}), url = directUrl(d?.url);
+  if (!url) throw new Error('direct_unavailable');
+  try {
+    const res = await fetch(url, {credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store'});
+    if (!res.ok) { res.body?.cancel().catch(() => {}); throw new Error('direct_failed'); }
+    const type = directType(res.headers.get('content-type'));
+    if (!head) return new Blob([await res.blob()], {type});
+    const reader = res.body.getReader(), parts = [];
+    for (let got = 0; got < head;) { const {done, value} = await reader.read(); if (done) break; parts.push(value); got += value.length; }
+    reader.cancel().catch(() => {});
+    return new Blob(parts, {type}).slice(0, head, type);
+  } catch { throw new Error('direct_failed'); }
+}
 
 // ---------- 상태·목록 읽기 ----------
 function resetIfOwnerChanged() {
@@ -2211,7 +2229,7 @@ function selectRow(key, {show = true} = {}) {
   for (const b of paneEl(p)?.querySelectorAll('[data-fx-row]') || []) b.setAttribute('aria-selected', String(b.dataset.fxRow === key || p.picked.has(b.dataset.fxRow)));
   if (show && !r.is_folder) fileTap(r);
 }
-// 줄 바이트: 클라우드는 Edge(thumb·media·preview), 이 폰은 앱 다리(폰 안에서 읽음). range = 앞 몇 바이트만(글 미리보기).
+// 줄 바이트: 원드라이브 원본은 원드라이브에서 바로(odOriginal), 작은 그림·미리보기 PDF·구글 드라이브는 Edge(thumb·preview·media), 이 폰은 앱 다리(폰 안에서 읽음). range = 앞 몇 바이트만(글 미리보기).
 async function rowBlob(r, what, {range = 0} = {}) {
   // 내 PC(FILES-내PC쓰기 ①): 바구니 문에서 4MB씩 읽어 화면 메모리로(미리보기·클라우드로 보내기). 글은 앞부분만, 오피스 변환은 없다.
   if (r.source === PC) {
@@ -2224,6 +2242,7 @@ async function rowBlob(r, what, {range = 0} = {}) {
   }
   if (what === 'thumb') return bytes({action: 'thumb', source: r.source, id: r.item_id, size: 'large'});
   if (what === 'preview') return bytes({action: 'preview', source: r.source, id: r.item_id});
+  if (r.source === 'od') return odOriginal(r.item_id, range);
   return bytes({action: 'media', source: r.source, id: r.item_id}, range ? {range: `bytes=0-${range - 1}`} : {});
 }
 // 내 PC 미리보기(S52-43 ①): 0.4.0+ 문(read)이면 사진·PDF·글을 클라우드와 같은 칸에(50MB까지, 오피스는 없음). 아니면 이름·크기만.
@@ -3934,7 +3953,7 @@ const libStub = (r, owner) => {
   return {name: r.name, size: Number(r.size_bytes) || 0, type: r.mime || '', lastModified, load: async () => {
     if (scopeOf() !== owner) throw gone();
     let blob;
-    try { blob = await rowBlob(r, 'media'); } // 이 폰 = 앱 다리, 내 PC = 바구니 문, 원드라이브 = Edge media
+    try { blob = await rowBlob(r, 'media'); } // 이 폰 = 앱 다리, 내 PC = 바구니 문, 원드라이브 = 원드라이브에서 바로
     catch (e) { throw Object.assign(new Error('file_fetch_failed'), {code: 'file_fetch_failed', text: `${r.name}: ${errorText(codeOf(e))}`, cause: e}); }
     if (scopeOf() !== owner) throw gone();
     return new File([blob], r.name, {type: r.mime || blob.type || '', lastModified});
