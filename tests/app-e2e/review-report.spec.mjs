@@ -485,6 +485,22 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       expect(seen.errors).toEqual([]);
     });
 
+    test('빠진 것 물음의 답은 그날 기록에 글 안 사진이 있어도 끝에 더해지고, 있던 블록은 그대로', async ({page}) => {
+      const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', formatted:['2026-12-04']});
+      await ready(page);
+      const li = view(page).locator('[data-rr-asks] li').filter({hasText:'병원에는 다시 갔나요?'});
+      await li.locator('[data-rr-answer]').click();
+      await li.locator('textarea').fill('아직.');
+      await li.getByRole('button', {name:'저장'}).click();
+      await expect(li.locator('.rr-answer')).toHaveText('아직.');
+      expect(seen.diary).toHaveLength(1);
+      expect(seen.diary[0].text).toMatch(/\n\n병원에는 다시 갔나요\? 아직\.$/);
+      const blocks = seen.diary[0].doc.doc.content;
+      expect(blocks.filter(b => b.type === 'image')).toEqual([{type:'image', attrs:{src:'drive:fake_inline'}}]);
+      expect(blocks.at(-1).content[0].text).toBe('병원에는 다시 갔나요? 아직.');
+      expect(seen.errors).toEqual([]);
+    });
+
     test('주: 짧은 모양(테마 → 이레 사진 달력 → 움직인 줄 → 마디 셋까지 → 빠진 것 둘까지), [주|월]로 오간다', async ({page}) => {
       const {seen} = await openReviewHome(page, {query:'?view=review&rp=week.2026-12-13'});
       await ready(page);
