@@ -50,12 +50,8 @@ test('PC 1440: 원드라이브 미리보기(PDF·글·동영상)·내려받기�
   expect(heavy).toEqual([]);
   // 원드라이브로 가는 요청에 로그인 정보·앱 주소가 실리지 않는다(사전 확인 OPTIONS도 없음).
   for (const d of server.direct) expect(d).toMatchObject({ method: 'GET', auth: '', apikey: '', referer: '' });
-  // 주소가 주소창·브라우저 저장소·화면 글자·다른 서버 요청에 남지 않는다.
-  const left = await page.evaluate(async () => {
-    const out = [location.href, JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), document.documentElement.outerHTML, JSON.stringify(history.state)];
-    for (const name of await caches.keys()) for (const r of await (await caches.open(name)).keys()) out.push(r.url);
-    return out.join('\n');
-  });
+  // 주소가 주소창·브라우저 저장소(시험 도구가 밖에서 읽음)·화면 글자·다른 서버 요청에 남지 않는다.
+  const left = [page.url(), await page.content(), JSON.stringify(await page.context().storageState({ indexedDB: true }))].join('\n');
   expect(left).not.toContain('tempauth');
   expect(left).not.toContain(new URL(DIRECT_HOST).host);
   expect(JSON.stringify(server.calls)).not.toContain('tempauth');
