@@ -51,6 +51,7 @@ on:
       - 'tests/weekly-own-form-profile.test.mjs'
       - 'tests/weekly-screen-titles.test.mjs'
       - 'tests/weekly-detail-tables.test.mjs'
+      - 'tests/weekly-meeting-box-shape.test.mjs'
       - 'app/weekly-detail-tables.mjs'
       - 'tests/fixtures/weekly-screen-titles.mjs'
       - 'app/weekly-screen-titles.mjs'
@@ -104,6 +105,7 @@ on:
       - 'tests/weekly-own-form-profile.test.mjs'
       - 'tests/weekly-screen-titles.test.mjs'
       - 'tests/weekly-detail-tables.test.mjs'
+      - 'tests/weekly-meeting-box-shape.test.mjs'
       - 'app/weekly-detail-tables.mjs'
       - 'tests/fixtures/weekly-screen-titles.mjs'
       - 'app/weekly-screen-titles.mjs'
@@ -134,7 +136,7 @@ jobs:
           package-manager-cache: false
 
       - name: Unit tests (zip·XML·빈 서식·보고서·바뀐 줄)
-        run: node --test tests/weekly-hwpx.test.mjs tests/weekly-weekend-shade.test.mjs tests/weekly-hwpx-draft.test.mjs tests/weekly-hwpx-site-stages.test.mjs tests/org-dispute-stage-model.test.mjs tests/weekly-exec-requests.test.mjs tests/weekly-output.test.mjs tests/weekly-hwp-polish.test.mjs tests/org-name-match.test.mjs tests/weekly-schedule-polish.test.mjs tests/weekly-draft-store.test.mjs tests/weekly-issued-lines.test.mjs tests/weekly-layout.test.mjs tests/weekly-schedule-memory.test.mjs tests/weekly-schedule-rows.test.mjs tests/hwp-roundtrip-compare.test.mjs tests/weekly-own-form.test.mjs tests/weekly-own-form-profile.test.mjs tests/weekly-screen-titles.test.mjs tests/weekly-detail-tables.test.mjs tests/weekly-engine-form.test.mjs tests/weekly-discuss-doc.test.mjs tests/weekly-hwpx-colors.test.mjs
+        run: node --test tests/weekly-hwpx.test.mjs tests/weekly-meeting-box-shape.test.mjs tests/weekly-weekend-shade.test.mjs tests/weekly-hwpx-draft.test.mjs tests/weekly-hwpx-site-stages.test.mjs tests/org-dispute-stage-model.test.mjs tests/weekly-exec-requests.test.mjs tests/weekly-output.test.mjs tests/weekly-hwp-polish.test.mjs tests/org-name-match.test.mjs tests/weekly-schedule-polish.test.mjs tests/weekly-draft-store.test.mjs tests/weekly-issued-lines.test.mjs tests/weekly-layout.test.mjs tests/weekly-schedule-memory.test.mjs tests/weekly-schedule-rows.test.mjs tests/hwp-roundtrip-compare.test.mjs tests/weekly-own-form.test.mjs tests/weekly-own-form-profile.test.mjs tests/weekly-screen-titles.test.mjs tests/weekly-detail-tables.test.mjs tests/weekly-engine-form.test.mjs tests/weekly-discuss-doc.test.mjs tests/weekly-hwpx-colors.test.mjs
 
       # 편집기와 같은 rhwp 엔진(@rhwp/core, 고정 버전·무결성은 scripts/hwp-lab/rhwp-pin.json)으로 만든 .hwpx를 다시 연다.
       - name: Fetch pinned rhwp engine
