@@ -10,9 +10,8 @@ import {DAY_PROP, MEMO_PROP, PAST_DAY, PAST_MEMO, PAST_PRICE, PRICE_PROP, REASON
 export const isWardrobeFolder = folder => folder?.table_view?.wardrobe?.on === true;
 export const wardrobeFolder = (folders = []) => lifeFolder(folders, 'wardrobe')
   || folders.filter(isWardrobeFolder).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))[0] || null;
-// 생활에서 관리하기 시작 / 노트 폴더로 되돌리기의 보기 설정(다른 칸 설정은 그대로). 되돌릴 때 옷장 켬도 함께 빼야 다음에 열 때 다시 붙지 않는다.
+// 생활에서 관리하기 시작하는 보기 설정(다른 칸 설정은 그대로).
 export const wardrobeOnView = folder => patchTableView(folder?.table_view, {wardrobe:{...(folder?.table_view?.wardrobe || {}), on:true}, life:'wardrobe'});
-export const wardrobeOffView = folder => patchTableView(folder?.table_view, {wardrobe:null, life:null});
 
 // 옷장 바로 아래 하위 폴더 = 종류 칩(폴더 정렬 차례). '코디' 폴더는 옷이 아니라 코디 보기(LIFE-L4) 자리라 뺀다.
 export const OUTFIT_FOLDER = '코디';

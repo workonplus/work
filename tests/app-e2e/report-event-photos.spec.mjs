@@ -172,7 +172,9 @@ for (const [name, files] of [['옛 서버(일정에 첨부 칸 없음)', null], 
 }
 
 // 일정 창 [결과 남기기]도 같은 길: 그 일정의 사진이 쓰기 창 줄에 뜬다(달력 화면 흉내는 일정 첨부 시험과 같은 도구).
-test('일정 창 [결과 남기기] → 쓰기 창에도 같은 줄(그 일정의 사진만, 안 고른 상태)', async ({page}) => {
+// 일정 창은 일정을 마저 읽는 동안(담당조직·사업영역)에도 먼저 뜬다. 그때 [결과 남기기]는 [삭제]·[변경사항 저장]처럼 잠겨 있어야
+// 누른 것이 말없이 버려지지 않는다. '늦게'는 그 읽기(사업영역 연결 줄)의 답을 잡아 두어 늘 그 차례를 만든다.
+for (const late of [false, true]) test(`일정 창 [결과 남기기] → 쓰기 창에도 같은 줄(그 일정의 사진만, 안 고른 상태)${late ? ' · 일정 창의 읽기가 늦어도 누른 것이 살아 있음' : ''}`, async ({page}) => {
   const {openEmphasisFixture} = await import('./helpers/calendar-task-emphasis.mjs');
   const errors = watch(page);
   await page.setViewportSize({width: 412, height: 915});
@@ -188,10 +190,22 @@ test('일정 창 [결과 남기기] → 쓰기 창에도 같은 줄(그 일정�
     if (action === 'event') { seen.reads++; return route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify({event: ev, eventColors: {}})}); }
     return route.fallback();
   });
+  let release, asked = 0;
+  const held = new Promise(resolve => { release = resolve; });
+  if (late) await page.route(u => new URL(u).pathname === '/rest/v1/app_project_milestones' && new URL(u).searchParams.get('google_event_id') === 'eq.att-1', async route => {
+    asked++; await held; return route.fallback();
+  });
   await page.locator('#calendarGrid [data-google-event="att-1"]').first().click();
   await expect(page.locator('#ciGoogleModal')).toBeVisible();
-  await expect(page.locator('#ciGoogleReport')).toBeEnabled();
-  await page.locator('#ciGoogleReport').click();
+  let press;
+  if (late) {
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    press = page.locator('#ciGoogleReport').click(); // 읽는 중에 누른다 — 누를 수 있게 될 때까지 기다렸다가 눌려야 한다
+    await page.waitForTimeout(300);
+    await expect(page.locator('#ciGoogleReport')).toBeDisabled();
+    release();
+  } else press = page.locator('#ciGoogleReport').click();
+  await press;
   await page.locator('#reportKindSheet [data-sheet-value="meeting"]').click();
   await expect(page.locator('#meetingModal')).toBeVisible();
   await expect(tiles(page)).toHaveCount(2);

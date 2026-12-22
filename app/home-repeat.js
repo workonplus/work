@@ -35,6 +35,7 @@ import {notify, askConfirm} from './small-notice.js';
 import {failHtml, waitHtml} from './wait-state.js';
 import {noteDraft} from './repeat-day-model.mjs'; // HAB-보기 C①(요청 4184): 그날 기록 → 새 노트 글
 import {createAnchoredMenu} from './anchored-menu.js';
+import {featuresNow, myFeaturesOrNull} from './my-features.js'; // 요청 4890번·4883번 PR: 습관(생활)은 운영자 기능 'life'가 있는 작업공간만
 import {habitData, cardHtml, cardsHtml, listHeadHtml, detailHtml, drinkLevelOf, nextDrinkLevel, DRINK_LEVELS, editDraft, editHtml, editValue} from './habit-view.mjs'; // HABITAPPLY: 확정 시안 그대로의 카드·세부 글
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -148,8 +149,22 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     draw(); paintSheet();
   }
 
+  // 요청 4890번(2026-12-21 사용자 결정 "생활 메뉴는 운영자 전용", 습관은 생활의 일부, 4883번 PR 뒤로 줄 세우기): 홈 습관 줄도 운영자 기능 'life'가 있어야 그린다(서버 허용 표, 화면은 줄을 그릴지만 정함).
+  // 기능 목록 답을 받기 전에는 줄도 읽기도 없고(자리도 안 만듦 — 줄이 생겼다 사라지는 깜박임 없음), 받은 뒤 한 번에 정한다. 목록을 못 읽었으면 빼지 않는다(메뉴와 같은 규칙).
+  let gateFailed = false, lastOpts = {};
+  function gate() {
+    const got = featuresNow(rt);
+    if (Array.isArray(got)) return got.includes('life');
+    if (gateFailed) return true;
+    void myFeaturesOrNull(rt).then(list => { if (!Array.isArray(list)) gateFailed = true; render(S.day, lastOpts); });
+    return null;
+  }
   function render(day, {hidden = false} = {}) {
-    S.day = day;
+    S.day = day; lastOpts = {hidden};
+    if (!hidden && !isOff()) {
+      const allowed = gate();
+      if (allowed !== true) { S.field = ''; dropBack(); host.hidden = true; host.replaceChildren(); return; }
+    }
     if (hidden || isOff()) { S.field = ''; dropBack(); host.hidden = true; host.replaceChildren(); return; }
     const fresh = S.status === 'ok' && S.key === scope() && day >= S.from && day <= S.to;
     if (!fresh && S.status !== 'loading') void load(day); // 받는 동안에는 줄 자리만 — 받으면 load가 그린다
@@ -166,7 +181,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const press = drink ? ' aria-haspopup="dialog"' : ` aria-pressed="${done}"`, exp = hasPanel(t) ? ` aria-expanded="${open}"${open ? ' data-open="true"' : ''}` : '';
     const label = drink ? `${t.name} ${lv ? DRINK_LEVELS[lv] : '안 마심'}` : `${t.name}${done ? ' 했음' : ''}`;
     const ik = habitIconKey(t);
-    return `<button type="button" class="ds-chip hrp-chip" data-repeat-chip="${esc(t.id)}" data-shape="${esc(t.shape)}" data-ic="${ik}" data-rec="${done}"${lv ? ` data-lv="${lv}"` : ''}${press}${exp} aria-label="${esc(label)}">${habitIconSvg(ik)}${esc(t.name)}</button>`;
+    return `<button type="button" class="ds-chip hrp-chip" data-repeat-chip="${esc(t.id)}" data-shape="${esc(t.shape)}" data-ic="${ik}" data-rec="${done}"${lv ? ` data-lv="${lv}"` : ''}${press}${exp} aria-label="${esc(label)}">${habitIconSvg(ik)}<span class="hrp-name">${esc(t.name)}</span></button>`;
   }
   const hasPanel = t => EXERCISE_SHAPES.has(t.shape) || MD_SHAPES.has(t.shape) || Object.keys(t.fields || {}).length > 0;
   // '했음' 없이도 칸이 먼저 열리는 종류: 식사·음주(기록 줄이 했음을 만듦)와 적을 칸이 있는 체크(요청 4707·4732).
@@ -220,6 +235,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const focusChip = document.activeElement?.closest?.('[data-repeat-chip]')?.dataset.repeatChip;
     host.innerHTML = `<div class="hrp-line" data-repeat-line role="group" aria-label="습관" aria-busy="${S.status === 'loading'}"><span class="hrp-head">습관</span>${body}</div>${ft ? fieldHtml(ft, day) : ''}`;
     const chips = host.querySelector('[data-repeat-chips]'); if (chips) chips.scrollLeft = keep;
+    fitChips();
     placeField();
     md.mount(host); // MEALPHOTO: 식사 기록 줄 사진 칸에 그림 붙이기
     if (focusChip) host.querySelector(`[data-repeat-chip="${CSS.escape(focusChip)}"]`)?.focus({preventScroll: true});
@@ -247,8 +263,20 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     box.toggleAttribute('data-tail-first', S.at.flip);
     box.style.setProperty('--hrp-at', `${Math.max(0, Math.min(S.at.left, wide - w))}px`);
   }
-  // 창 크기뿐 아니라 이 칸의 폭만 바뀌어도(오늘 한 장 옆 칸이 생기거나 빠질 때) 다시 잰다.
-  new ResizeObserver(() => { if (S.field) placeField(); }).observe(host);
+  // 요청 4890번(홈 맨 위 독립 한 줄): 칩이 한 줄에 다 안 들어가면 가로로 밀게 두지 않고 이름을 감추고 그림만 남긴다(이름은 읽어 주는 이름·시트에 그대로). 그림만으로도 안 들어가면 이름을 되돌리고 좌우 밀기.
+  // 그린 같은 차례 안에서 재서 정하므로 이름이 보였다 사라지는 깜박임이 없고, 폭이 바뀔 때(폴드 펼침·창 크기)만 다시 잰다.
+  function fitChips() {
+    const chips = host.querySelector('[data-repeat-chips]'), keep = chips ? chips.scrollLeft : 0; // 재는 동안 폭이 바뀌어도 옆으로 밀린 자리는 그대로
+    host.removeAttribute('data-icons');
+    if (!chips || chips.scrollWidth <= chips.clientWidth + 1) { if (chips) chips.scrollLeft = keep; return; }
+    host.setAttribute('data-icons', '');
+    // 그림만으로도 안 들어갈 만큼 습관이 아주 많으면 이름을 되돌리고 마지막 수단으로 좌우 밀기를 남긴다(그림만 남겨도 못 고치는 줄에서 이름까지 잃지 않게).
+    if (chips.scrollWidth > chips.clientWidth + 1) host.removeAttribute('data-icons');
+    chips.scrollLeft = keep;
+  }
+  // 창 크기뿐 아니라 이 칸의 폭만 바뀌어도(폴드 펼침·창 크기) 다시 잰다.
+  let seenW = -1;
+  new ResizeObserver(() => { const w = Math.round(host.getBoundingClientRect().width); if (w !== seenW) { seenW = w; fitChips(); } if (S.field) placeField(); }).observe(host);
 
   async function toggle(id, day, {from = 'line'} = {}) {
     const t = S.tracks.find(x => x.id === id); if (!t) return;

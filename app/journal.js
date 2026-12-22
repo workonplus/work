@@ -62,7 +62,7 @@ import {applyHomeCells} from './home-cells.mjs'; // HOME-줄마다두칸(요청 
 import {createTodaySheet} from './home-today-sheet.js'; // HOME-오늘한장 TODAY-1: 일정 칸 아래 습관·기억할 것·못 한 것·요일 줄·잊지 말기 입구(줄 틀만, 그리는 때는 renderSchedule)
 import {mountDayFill} from './home-day-fill.js'; // HOME-하루채우기: 오늘 사진·읽을 만한 글·이런 기록은 어때요?(세 칸의 renderer)
 import {readDayPicks, askDayPicks, markSuggestDone, setSuggestDone} from './home-day-picks-data.js'; // HOME-하루채우기 ②·③ 서버 결과(ai-assist·owner 표)
-import {urgentLine, readUrgentPromises} from './home-urgent-model.mjs'; // HOME-급한것(요청 4510): 홈 맨 위 '급한 것' 한 줄 계산은 이 모델 하나
+import {urgentLine} from './home-urgent-model.mjs'; // HOME-급한것(요청 4510): 홈 맨 위 '급한 것' 한 줄 계산은 이 모델 하나
 import {homeCardOff, hideHomeCard, HOME_OFF_EVENT} from './home-off.js'; // S67-52 HOME-칸끄기: 끈 칸은 그리지도 AI에 묻지도 않는다(서버 화면 기억 view_prefs.home_off)
 import {myFeaturesOrNull} from './my-features.js';
 import {notify} from './small-notice.js';
@@ -115,6 +115,7 @@ const length = text => [...String(text ?? '')].length;
 //   주간 쪽 내용·확정 막대·동작은 그대로이고, 그 위 큰 탭 줄은 org-biz-tabs.js가 그린다(머리 아이콘·찾기는 폰 머리줄과 겹쳐 주간 쪽에서 뺀다, journal.css).
 root.innerHTML = `<div class="journal-head">${HEAD_MARK_HTML}<b class="journal-day-title" data-journal-title aria-live="polite"></b><div class="journal-week-nav"><button type="button" class="icon-btn" data-journal-prev aria-label="이전 주">‹</button><div class="journal-days" data-journal-days role="group" aria-label="이번 주 날짜"></div><button type="button" class="icon-btn" data-journal-next aria-label="다음 주">›</button><button type="button" class="secondary" data-journal-today>이번 주</button></div><button type="button" class="journal-find" data-journal-find aria-label="전체 검색"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"/></svg></button></div>
 <p class="journal-status" data-journal-status role="status" aria-live="polite"></p>
+<div class="journal-repeat" data-journal-repeat hidden></div>
 <div class="journal-urgent" data-journal-urgent hidden></div>
 <section class="journal-day" data-journal-day>
 <div class="journal-top-cols" data-journal-top-cols><section class="journal-group journal-schedule" data-journal-schedule aria-label="그날 일정"></section><section class="journal-tasks" data-journal-tasks aria-label="할 일"></section></div>
@@ -138,13 +139,13 @@ const $ = selector => root.querySelector(selector);
 // HOME-업무일지홈: 잊지 말기 숫자(메뉴 '홈' 표시)·그날 첫 찾기(home-summary.js). 화면에 그리는 것은 없다.
 const homeTop = mountHomeSummary({root:document.querySelector('#homeView') || root, rt});
 // HAB-홈(요청 4184, 설계 docs/design/repeat-tracks.md 6절 가안): 고른 날의 '습관' 한 줄. 칸 끄기('repeat')면 그리지도 읽지도 않는다.
-// HOME-오늘한장 TODAY-1(사용자 결정 8): 습관 줄은 '오늘 한 장' 칸 2번 자리(일정 바로 아래). 줄의 자리(요소)는 여기서 한 번 만들고 칸이 붙인다.
-const repeatHost = document.createElement('div'); repeatHost.className = 'journal-repeat'; repeatHost.dataset.journalRepeat = ''; repeatHost.hidden = true;
+// 요청 4890번(2026-12-21 사용자 결정 "습관은 오히려 맨위 한줄로 독립"): 습관 줄은 '오늘 한 장' 칸 안이 아니라 홈 맨 위(급한 것 줄 위) 독립 한 줄이다. 줄의 자리(요소)는 위 틀이 한 번 만들고 여기서 잡는다.
+const repeatHost = $('[data-journal-repeat]');
 const reviewSlot = document.createElement('div'); reviewSlot.className = 'journal-review-slot'; reviewSlot.dataset.journalReview = ''; reviewSlot.hidden = true;
 const forgetSlot = document.createElement('div'); forgetSlot.className = 'journal-forget-end-slot'; forgetSlot.dataset.journalForgetEnd = '';
 // 기억할 것 값이 온 때: 칸이 그 값을 기다리던 중이면 그때 한 번 그린다(이미 그린 뒤면 부품이 그 줄의 값만 채운다).
 let sheetOn = false, remindLate = false, remindTimer = 0;
-const sheet = createTodaySheet({rt, isOff:id => homeCardOff(id), onHide:id => hideHomeCard(id), repeatHost, reviewSlot, forgetSlot,
+const sheet = createTodaySheet({rt, isOff:id => homeCardOff(id), onHide:id => hideHomeCard(id), reviewSlot, forgetSlot,
   onRemind:() => { if (sheetOn && $('[data-journal-schedule] [data-journal-sheet-wait]')) renderSchedule(currentCard()); }});
 const repeatLine = mountHomeRepeat({host:repeatHost, rt, today:() => todayKey(), scope:() => ownerScope(rt), isOff:() => homeCardOff('repeat'), onHide:() => hideHomeCard('repeat')});
 window.addEventListener(HOME_OFF_EVENT, () => repeatLine.render(selected, {hidden:mode === 'week'}));
@@ -588,32 +589,18 @@ window.addEventListener('kptu:calendar-changed', () => {
   if (!$('[data-journal-schedule]')) return;
   for (const key of ['events', 'upcoming', 'milestones']) if (materials[key]?.status === 'ok') void loadGroup(key, undefined, undefined, true);
 });
-// HOME-급한것(요청 4510·4696, 고른 안 docs/design/approved/home-urgent.md): 홈(오늘) 맨 위 한 줄 `지남 n · 오늘 마감 n · 약속 지남 n ▾`. 급한 것이 없으면 줄 자체를 그리지 않는다. 일정은 아래 '오늘 일정' 카드에만.
+// HOME-급한것(요청 4510·4696·4890, 고른 안 docs/design/approved/home-urgent.md): 홈(오늘) 맨 위 한 줄 `지남 n · 오늘 마감 n ▾`. 급한 것이 없으면 줄 자체를 그리지 않는다. 일정은 아래 '오늘 일정' 카드에만.
 // 누르면 그 자리에서 항목이 펼쳐지고, 항목 줄은 아래 할 일 칸과 같은 줄(○ 끝냄·글 = 열기·⋯ 메뉴, taskRow)이다. 새 카드 없음.
-// 처음 그리기: 할 일·원장 약속을 다 받을 때까지는 같은 높이의 빈 줄만 두고, 다 받은 뒤 한 번에 그린다(숫자가 0→2로 바뀌는 깜박임 없음).
-// 할 일을 못 받았으면 '급한 것 없음'이라고 말하지 않고 확인 못 함 한 줄. 약속을 못 받으면 그 칸만 뺀다. 펼친 약속은 한 줄씩 보기만(열기·고치기 없음).
+// 처음 그리기: 할 일을 다 받을 때까지는 같은 높이의 빈 줄만 두고, 다 받은 뒤 한 번에 그린다(숫자가 0→2로 바뀌는 깜박임 없음).
+// 할 일을 못 받았으면 '급한 것 없음'이라고 말하지 않고 확인 못 함 한 줄. 원장 '약속 지남'은 요청 4890번으로 이 줄에서 빠지고 잊지 말기 안 '지난 약속' 묶음이 됐다(forget-list.js).
 // 펼침 여부는 이 화면 메모리(urgentOpen) — 항목을 열었다 뒤로 오면 그대로. (서버 저장은 view_prefs 칸 추가 = DB 변경이라 이 PR 범위 밖.)
-let urgentOpen = false, urgentPromises = {key:'', status:'loading', count:0, at:0};
-function ensureUrgentPromises() {
-  const today = todayKey(), key = `${ownerScope(rt)}:${today}`;
-  if (urgentPromises.key === key && (urgentPromises.status === 'loading' || Date.now() - urgentPromises.at < 60000)) return;
-  // 같은 날 다시 읽을 때는 옛 숫자를 그대로 두고(깜박임 없음) 뒤에서 새로 읽는다.
-  urgentPromises = urgentPromises.key === key ? {...urgentPromises, at:Date.now()} : {key, status:'loading', count:0, at:Date.now()};
-  const workspaceId = rt.context.read()?.workspace?.id;
-  void readUrgentPromises({rt, workspaceId, today}).then(got => {
-    if (urgentPromises.key !== key) return;
-    const changed = got.status !== urgentPromises.status || got.count !== urgentPromises.count;
-    urgentPromises = {key, ...got, at:Date.now()};
-    if (changed && $('[data-journal-urgent]')) renderUrgent(currentCard());
-  });
-}
+let urgentOpen = false;
 function renderUrgent(card) {
   const host = $('[data-journal-urgent]'); if (!host) return;
   const show = mode === 'day' && selected === todayKey();
   host.hidden = !show;
   if (!show) return;
-  ensureUrgentPromises();
-  const line = urgentLine({tasks:card.tasks, promises:urgentPromises, today:todayKey()});
+  const line = urgentLine({tasks:card.tasks, today:todayKey()});
   if (!line.ready) { host.setAttribute('aria-busy', 'true'); host.innerHTML = '<div class="journal-urgent-line is-wait" data-journal-urgent-wait aria-hidden="true"></div>'; return; }
   host.removeAttribute('aria-busy');
   const tasksFailed = !!card.tasks.failed;
@@ -628,7 +615,6 @@ function renderUrgent(card) {
   const list = document.createElement('div'); list.id = 'journalUrgentList'; list.className = 'journal-urgent-list'; list.dataset.journalUrgentList = '';
   const ul = document.createElement('ul'); ul.className = 'journal-items';
   for (const item of line.items) {
-    if (item.key === 'promise' || item.key === 'promise-more') { const li = document.createElement('li'); li.className = 'journal-item journal-urgent-promise'; li.dataset.journalUrgentItem = item.key; li.innerHTML = `<div class="journal-item-body"><span class="journal-item-open">${esc(item.text)}</span></div>`; ul.append(li); continue; }
     const li = taskRow({id:item.id, text:item.text, task:item.task, open:item.open}, {pending:true}); li.dataset.journalUrgentItem = item.key;
     if (item.dayText && item.key === 'over') li.querySelector('.journal-item-body')?.insertAdjacentHTML('beforeend', `<small class="journal-urgent-late" data-journal-urgent-late>${esc(item.dayText)}</small>`);
     ul.append(li);

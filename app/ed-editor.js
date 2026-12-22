@@ -1946,7 +1946,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   }
   // NTR2: 기록 블록 하나 = 읽기 화면과 같은 모양(ed-render)의 읽기 전용 덩이. 안쪽 글은 편집기가 다루지 않는다(contentDOM 없음).
   function recordView(node) {
-    const drawn = renderDoc({v: 'ed1', doc: {type: 'doc', content: [node.toJSON()]}}).firstElementChild || document.createElement('div');
+    const drawn = renderDoc({v: 'ed1', doc: {type: 'doc', content: [node.toJSON()]}}, null, {links: false}).firstElementChild || document.createElement('div');
     drawn.contentEditable = 'false';
     drawn.classList.add('ed-rec-locked');
     drawn.title = '기록 화면에서 고칩니다';

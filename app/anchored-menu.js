@@ -15,12 +15,17 @@ export const anyMenuOpen=()=>openMenus.size>0;
 // STAB-파일나무메뉴(main 시험 깨짐 이슈 4247): 앞 메뉴 닫기·앞 겹의 늦은 뒤로가기를 기다렸다 여는 동안 그 칸을 그리는 쪽이 목록을 다시 그리면(늦게 온 목록·설정)
 // 누른 ⋯가 문서에서 떨어진다. 전에는 그때 아무 말 없이 열지 않아 '눌렀는데 메뉴가 안 뜸'이 되었다. 이제 누른 칸과 같은 표시(data-* 이름=값 모두)의
 // 새 칸이 화면에 하나 보이면 그 칸에 연다. 없거나(줄이 사라짐) 둘 이상이면(어느 것인지 모름) 전처럼 열지 않는다.
+// STAB-메뉴닫힘(흔들림 묶음 B): 다시 그린 칸이 화면에 있는지. 꾹 누르기(폰)로 연 메뉴의 주인은 줄 안의 숨은 ⋯다 — 폰은 늘 숨고,
+// 넓은 화면은 메뉴가 열린 동안만 펼침 표시(aria-expanded="true")로 보인다. 그래서 새로 그린 ⋯(아직 펼침 표시 없음)는 그려지지 않아,
+// 늦게 온 자료로 목록을 다시 그리면 '새 칸이 안 보임'으로 보고 방금 연 메뉴를 닫았다(tg-room-pin 흔들림, 고정 답이 늦게 온 다시 그리기).
+// ⋯ 자체가 그려지지 않았으면 그 ⋯가 든 줄(부모)이 그려졌는지로 본다. 줄까지 안 보이면(접힌 폴더·걸러진 줄) 전처럼 화면 밖.
+export const onScreen=el=>!!el&&(el.getClientRects().length>0||!!el.parentElement?.getClientRects().length);
 export function liveTrigger(trigger){
   if(!trigger||trigger.isConnected)return trigger||null;
   const sig=[...trigger.attributes].filter(a=>a.name.startsWith('data-'));
   if(!sig.length)return null;
   const sel=trigger.localName+sig.map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('');
-  const all=[...document.querySelectorAll(sel)].filter(x=>x.getClientRects().length);
+  const all=[...document.querySelectorAll(sel)].filter(onScreen);
   return all.length===1?all[0]:null;
 }
 export function whenMenusClosed(fn){if(!openMenus.size){fn();return}afterClose.push(fn)}
@@ -83,7 +88,7 @@ function open(trigger,{at=null}={}){
   function follow(find){
     if(!active||active.trigger.isConnected)return;
     const next=find(active.id,active.trigger);
-    if(!next||!next.isConnected||!next.getClientRects().length){close();return}
+    if(!next||!next.isConnected||!onScreen(next)){close();return}
     moveMenuTrigger(active.trigger,next);active.trigger=next;if(!active.at)active.row=row(next)||null;position();
   }
   // 이슈 4795: 메뉴 글이 늦게 오는 값(연결 상태 등)에 달린 화면이 그 값을 받은 뒤 부른다. 열려 있으면 닫지 않고 그 자리에서 새 글로 바꾼다
@@ -114,8 +119,8 @@ export function menuSpot(trigger,{attrs,zones=[]}){
   return {trigger,attr,value:trigger.getAttribute(attr),zones:zones.map(z=>zoneKey(trigger.closest(z)))};
 }
 export function findSpot(spot,{zones=[],root=document}={}){
-  const all=[...root.querySelectorAll(`[${spot.attr}]`)].filter(x=>x.getAttribute(spot.attr)===spot.value&&x.getClientRects().length);
-  return all.find(x=>zones.every((z,i)=>zoneKey(x.closest(z))===spot.zones[i]))||all[0]||null;
+  const all=[...root.querySelectorAll(`[${spot.attr}]`)].filter(x=>x.getAttribute(spot.attr)===spot.value&&onScreen(x));
+  return all.find(x=>zones.every((z,i)=>zoneKey(x.closest(z))===spot.zones[i]))||all.find(x=>x.getClientRects().length)||all[0]||null;
 }
 export function keepMenus(menus,opts,paint){
   const spots=menus.map(m=>m?.active?menuSpot(m.active.trigger,opts):null);

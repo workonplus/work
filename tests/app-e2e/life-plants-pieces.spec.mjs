@@ -112,6 +112,20 @@ test('옛 기록: 코멘트는 사진 카드 아래 설명, 고치지 않으면 
   await expect(detail(page).locator('[data-lp-day="2025-12-30"] .lp-dot')).toHaveClass(/is-text/); await expect(detail(page).locator('.lp-year')).toHaveText('2025'); expect(t.writes).toEqual([]);
 });
 
+test('기록 메모 안 링크 우클릭은 브라우저 링크 메뉴, 링크 밖 우클릭은 줄 메뉴(RC1-07)', async ({ page }) => {
+  const rows = [row(1, U(203), '2026-09-20', { marks: [], memo: '잎을 봤어요 https://example.org/a' })];
+  await open(page, 1280, 900, { rows });
+  const memo = detail(page).locator('[data-lp-day="2026-09-20"] .lp-memo'), link = memo.locator('a[href]');
+  await expect(link).toHaveCount(1);
+  // 앱이 막지 않은(기본 동작이 살아 있는) 우클릭 = 브라우저 메뉴.
+  await page.evaluate(() => window.addEventListener('contextmenu', e => { window.__native = !e.defaultPrevented; }));
+  const edit = page.getByText('수정', { exact: true }).filter({ visible: true });
+  await link.click({ button: 'right' });
+  expect(await page.evaluate(() => window.__native)).toBe(true); await expect(edit).toHaveCount(0);
+  await memo.click({ button: 'right', position: { x: 4, y: 6 } });
+  expect(await page.evaluate(() => window.__native)).toBe(false); await expect(edit.first()).toBeVisible();
+});
+
 test('올리다 실패: 된 것은 남고 [다시 시도]로 못 올린 것만 이어 올림', async ({ page }) => {
   const { s, mine } = await open(page, 412, 860), sheet = await record(page);
   await sheet.locator('[data-lr-memo]').fill('글은 그대로'); s.fail.add('upload'); await sheet.locator('[data-lr-video]').setInputFiles(clip());

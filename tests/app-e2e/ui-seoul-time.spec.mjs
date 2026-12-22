@@ -20,7 +20,7 @@ for(const timezoneId of ['Asia/Seoul','Europe/Rome','America/Los_Angeles'])for(c
       const other=id==='early'?'late':id==='late'?'early':'late';await expect(page.locator(`#calendarDayList [data-google-event="${other}"]`)).toHaveCount(0);
       await page.locator('#calendarDayModal [data-close]').click();
     }
-    expect(s.ranges.length).toBeGreaterThan(0);await expect.poll(()=>s.ranges.some(r=>r.min==='2026-09-26T15:00:00.000Z'&&r.max==='2026-10-31T15:00:00.000Z')).toBe(true);
+    await expect.poll(()=>s.ranges.some(r=>r.min==='2026-09-26T15:00:00.000Z'&&r.max==='2026-10-31T15:00:00.000Z')).toBe(true);
     expect(await page.locator('#calendarGrid [data-google-event="boundary"]').first().evaluate(el=>el.style.gridColumn)).toBe('4 / span 2');
     await page.evaluate(()=>{const date=new Date('2026-10-01T00:00:00+09:00');window.KPTUCalendarDayOverflow.open(date,window.KPTUCalendarMonthView.dayEvents(date))});
     await expect(page.locator('#calendarDayList [data-google-event="boundary"]')).toBeVisible();await expect(page.locator('#calendarDayList [data-google-event="midnight-end"]')).toHaveCount(0);await page.locator('#calendarDayModal [data-close]').click();

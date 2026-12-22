@@ -11,13 +11,13 @@ const N = (id, title, folder, extra = {}) => ({id, title, metadata: {folder_id: 
 const notes = [N('1', '나 니트', 't'), N('2', '가 바지', 'b'), N('3', '다 셔츠', 'tt'), N('4', '코디 1', 'c'), N('5', '다른', 'x'), N('6', '종류 없는 옷', 'r')];
 const folderOf = n => n.metadata.folder_id;
 
-test('생활 옷장 폴더: life 표시가 먼저, 없으면 예전에 켠 폴더 · 붙이기·되돌리기 값은 다른 설정을 남김', () => {
+test('생활 옷장 폴더: life 표시가 먼저, 없으면 예전에 켠 폴더 · 붙이기 값은 다른 설정을 남김', () => {
   assert.equal(m.wardrobeFolder(folders).id, 'r');
   assert.equal(m.wardrobeFolder([...folders, F('life', null, '새 옷장', {table_view: {life: 'wardrobe'}})]).id, 'life');
   assert.equal(m.wardrobeFolder([F('x', null, '다른 폴더', {table_view: {wardrobe: {on: 'yes'}}})]), null);
   assert.deepEqual(m.wardrobeOnView({table_view: {cols: ['a'], wardrobe: {on: false, region: '가상구'}}}), {cols: ['a'], wardrobe: {on: true, region: '가상구'}, life: 'wardrobe'});
-  assert.deepEqual(m.wardrobeOffView({table_view: {cols: ['a'], wardrobe: {on: true}, life: 'wardrobe'}}), {cols: ['a']});
-  assert.equal(m.wardrobeOffView({table_view: {wardrobe: {on: true}, life: 'wardrobe'}}), null);
+  // 되돌리기(끄기) 값은 더 이상 없다 — 옷장 ⋯ 메뉴에서 뺐다
+  assert.equal(m.wardrobeOffView, undefined);
   // 노트 화면이 표 설정을 고쳐도 생활 표시는 지워지지 않는다
   assert.deepEqual(patchTableView({life: 'plants', wardrobe: {on: true}}, {cols: ['a']}), {life: 'plants', wardrobe: {on: true}, cols: ['a']});
 });

@@ -1868,6 +1868,25 @@ for (const [name, widths, panelOf, open] of MENU_SCREENS) for (const width of wi
     await b.quiet(sel0);
     expect(b.errors).toEqual([]);
   });
+  // ③ 스크롤은 사람이 민 것만 닫는다(STAB-메뉴닫힘, 흔들림 묶음 B): 메뉴가 열린 뒤 화면이 스스로 옮긴 스크롤(늦게 온 자료로 쪽 높이가 바뀜 —
+  // 여기서는 쪽 끝에 칸을 붙이고 스크롤 자리를 옮겨 흉내)은 닫지 않는다. 전에는 연 뒤 0.3초가 지나면 그런 스크롤도 '바깥 스크롤'로 닫았다
+  // (일기 우클릭 메뉴가 보인 뒤 사라짐 #4866). 그 0.3초를 넘긴 뒤에 옮긴다. 자판 스크롤 키(PageDown)로 민 스크롤은 그대로 닫는다.
+  test('화면이 스스로 옮긴 스크롤은 닫지 않고, 자판으로 민 바깥 스크롤은 닫는다', async ({ page }) => {
+    const b = await c8Board(page, width);
+    await open(page); await expect(panelOf(page)).toBeVisible();
+    const at = await page.evaluate(() => performance.now());
+    await page.waitForFunction(t => performance.now() - t > 400, at);
+    const y = await page.evaluate(() => new Promise(done => {
+      const tall = document.createElement('div'); tall.dataset.c8Tall = ''; tall.style.height = '3000px'; document.body.append(tall);
+      window.scrollTo({ top: 200, behavior: 'instant' });
+      requestAnimationFrame(() => requestAnimationFrame(() => done(window.scrollY))); // scroll 알림은 다음 그리기 차례 안에 온다
+    }));
+    await expect(panelOf(page)).toBeVisible();
+    expect(y).toBe(200);
+    await page.keyboard.press('PageDown');
+    await expect(panelOf(page)).toBeHidden();
+    expect(b.errors).toEqual([]);
+  });
 });
 // ④ 한 번에 하나: 선 작은 창을 연 채 다른 ⋯ 메뉴(보드 칩 ⋯)를 열면 선 창은 닫힌다(PC는 상자 우클릭 메뉴 → ⋯도).
 // V91-NM1: 노트 화면 머리 ⋯는 없어져, 두 번째 메뉴 단추는 보드 이름 칩의 ⋯([data-nbb-cur-more])다.

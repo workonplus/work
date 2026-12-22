@@ -276,8 +276,10 @@ for(const {width,count,upDelay} of [{width:412,count:4,upDelay:600},{width:1280,
   await expect(f.field.locator('figure.ed-photo img.ed-photo-img')).toHaveCount(count,{timeout:1500});
   // 요청 3669 2단계: 3장까지 함께 올라가므로 첫 장이 끝날 때 여러 장이 한꺼번에 끝날 수 있다(남은 사진이 있는 채로 저장).
   await expect.poll(()=>f.uploads.length,{timeout:5000}).toBeGreaterThanOrEqual(1);
+  // #toast 알림은 2초 뒤 사라지는 한순간의 표시라 한 번 읽어 맞추면 늦게 읽은 쪽이 놓친다 → 저장 누르기 전에 #toast 글이 바뀌는 것을 모두 기록해 두고, 그 기록에서 저장 알림이 나왔는지 기다린다.
+  await page.evaluate(()=>{window.__toastLog=[];const t=document.querySelector('#toast');new MutationObserver(()=>{if(t.textContent)window.__toastLog.push(t.textContent)}).observe(t,{childList:true,characterData:true,subtree:true})});
   await page.locator('[data-note-detail] [data-note-save]').click();
-  await expect(page.locator('#toast')).toContainText('노트를 저장했습니다.');
+  await expect.poll(()=>page.evaluate(()=>window.__toastLog.join('|')),{timeout:15000}).toContain('노트를 저장했습니다.');
   await expect(f.box).toBeHidden();
   expect(f.writes.some(w=>w.body?.doc&&JSON.stringify(w.body.doc).includes('"wait"')||w.body?.doc&&JSON.stringify(w.body.doc).includes('drive:photo_'))).toBe(true); // 저장된 글에 사진 자리(또는 올라간 사진)가 있다
   await expect.poll(()=>f.uploads.map(u=>u.name).sort(),{timeout:20000}).toEqual([...names].sort());

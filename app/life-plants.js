@@ -4,20 +4,21 @@
 // - 한 그루: 폰은 목록 자리에, PC는 오른쪽 칸. 사진 → 이름 → 한 줄 → [＋ 기록] → 상태 칩 → 더 적기 → 기록(타임라인: 왼쪽 선과 동그라미, 글·사진·영상을 저장한 차례대로). 기록 쓰는 판은 life-plants-record.js. 칸은 그 자리에서 고치면 화면부터, 서버는 뒤에서(quick-act, 실패하면 되돌림).
 // - 지난 식물(보관함): 내 식물 안에서 [지난 식물 n]으로 연다. 카드 = 사유·보낸 날·함께한 기간, 사유 칩으로 거르기. 장소 셈에는 들어가지 않는다.
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → 한 그루 → 지난 식물 → 앞 화면, 한 겹씩. 기기 저장 없음(새 사진 미리보기는 화면 메모리).
+import {autoLink} from './video-embed.mjs';
 import {plantFolder, plantItems, placeChips, placeOptions, plantProp, placeOf, factsOf, numberOf, lastMeasure, stateChips, newPlantInput, PLANT_MARKS, PLANT_DEF, PLACE, STARTED, STATE, KIND, ISSUE, isSeen, seenLine, photoDayText, MINE, SEEN, PAST, PAST_MEMO, pastOf, isPast, pastLine, togetherText, reasonNames, reasonChips, goneState, pastPatch, backPatch} from './life-plants-model.mjs';
 import {createPastMover, openPastSheet} from './life-past.js';
 import {readPlants, createPlant, readLogSummary, moveFirst, ensureSeen, ensurePast, attachPlantPhoto, recordPlantPhotos} from './life-plants-data.js';
 import {openPlantRecord, clearPlantDrafts} from './life-plants-record.js';
+import {createPlantShots} from './life-plants-shot.js';
 import {readNoteFolders} from './note-folders-data.js';
 import {listNoteTimeline, editNoteTimeline, trashNoteTimeline, restoreNoteTimeline} from './note-timeline-data.js';
-import {groupByDay, dayHead, entryBody, entryLine, markOf, mergeInput, notePhotoFiles, noteVideoFiles, photoDays, seoulDay} from './note-timeline-model.mjs';
+import {groupByDay, dayHead, entryBody, entryLine, markOf, mergeInput, notePhotoFiles, livePhotoFiles, noteVideoFiles, photoDays, seoulDay, plantCover} from './note-timeline-model.mjs';
 import {piecesOf, pieceBlocks, gridCols} from './note-timeline-pieces.mjs';
 import {videoElement} from './note-video.js';
 import {photoTaken} from './photo-taken-model.mjs';
 import {markIconHtml} from './note-timeline-icons.mjs';
 import {effectiveProps, setValue, TEXT_MAX} from './note-props-model.mjs';
 import {mergeSaved} from './life-folders.mjs';
-import {firstPhoto} from './note-wardrobe-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
 import {saveNoteProps, renameNoteTitle, readNoteDoc} from './basket-data.js';
 import {trashSubnotes} from './basket-record-delete.js';
@@ -141,7 +142,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   const pastNow = note => pastOf(note, propsOf());
   const picHtml = note => {
     if (previews.has(note.id)) return `<span class="lw-photo"><img alt="" src="${esc(previews.get(note.id))}"></span>`;
-    return firstPhoto(note) ? `<span class="lw-photo" data-lw-photo="${esc(note.id)}"></span>` : markIconHtml('sprout', 'lw-ico');
+    return plantCover(note) ? `<span class="lw-photo" data-lw-photo="${esc(note.id)}"></span>` : markIconHtml('sprout', 'lw-ico');
   };
   const seenOf = note => isSeen(note, propsOf());
   const seenText = note => seenLine(notePhotoFiles(note).length, S.last.get(note.id));
@@ -190,7 +191,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     if (back) list.querySelector(back)?.focus({preventScroll: true});
   }
   function fillPhoto(slot, note, size) {
-    const file = note && firstPhoto(note); if (!file) return;
+    const file = note && plantCover(note); if (!file) return;
     const key = `${note.id}:${file.drive_file_id}:${size}`;
     let pic = photos.get(key);
     if (!pic || pic.isConnected) { pic = photoElement({id: note.id}, file, size, {rt, label: noteLineTitle(note), link: false, retry: size === 'large', keep: size === 'small'}); photos.set(key, pic); }
@@ -233,7 +234,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   // 열린 한 그루의 값만 맞춘다(칸을 다시 만들지 않아 쓰던 글·초점이 남는다). 글 쓰는 칸은 초점이 없을 때만 바꾼다.
   function syncDetail(note) {
     if (!note || detail.dataset.lwId !== note.id) return;
-    const hero = detail.querySelector('[data-lw-hero]'), photo = firstPhoto(note), look = previews.get(note.id) || photo?.drive_file_id || 'none';
+    const hero = detail.querySelector('[data-lw-hero]'), photo = plantCover(note), look = previews.get(note.id) || photo?.drive_file_id || 'none';
     if (hero.dataset.look !== look) {
       hero.dataset.look = look;
       const inner = previews.has(note.id) ? `<span class="lw-photo"><img alt="${esc(noteLineTitle(note))}" src="${esc(previews.get(note.id))}"></span>` : photo ? '<span class="lw-photo" data-lw-big></span>' : '';
@@ -241,7 +242,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
       const big = hero.querySelector('[data-lw-big]'); if (big) fillPhoto(big, note, 'large');
     }
     const props = propsOf(), size = S.size.get(note.id), past = pastOf(note, props), memo = detail.querySelector('[data-lp-past-memo]');
-    if (memo) { memo.textContent = past?.memo || ''; memo.hidden = !past?.memo; }
+    if (memo) { memo.textContent = past?.memo || ''; autoLink(memo); memo.hidden = !past?.memo; }
     detail.querySelector('[data-lw-facts]').innerHTML = (past ? [numberOf(note, props), pastLine(past) || PAST, togetherText(note, props), placeOf(note, props)?.name] : seenOf(note) ? seenText(note).split(' · ') : [numberOf(note, props), ...factsOf(note, props, today()), size ? `키 ${numText(size.cm, 'cm')}` : ''])
       .filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('');
     const state = plantProp(props, STATE, 'status');
@@ -292,6 +293,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     box.innerHTML = groups.length ? groups.map((g, i) => `${i && g.day.slice(0, 4) !== groups[i - 1].day.slice(0, 4) ? `<p class="lp-year">${esc(g.day.slice(0, 4))}</p>` : ''}<section class="lp-day" data-lp-day="${esc(g.day)}">${g.rows.map(r => itemHtml(r, g.day)).join('')}</section>`).join('') : emptyHtml('아직 기록이 없어요');
+    box.querySelectorAll('.lp-memo').forEach(autoLink); // 요청 4944
     for (const card of box.querySelectorAll('[data-lp-shot]')) {
       const row = rows.find(r => r.id === card.closest('[data-lp-item]').dataset.lpItem), items = pieceBlocks(piecesOf(row))[card.dataset.lpShot].items, holder = card.querySelector('.lp-photos');
       const figs = items.filter(x => files.has(x.id)).map(x => {
@@ -308,8 +310,11 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const id = S.open, note = noteOf(id), rows = S.logs.get(id) || []; if (!note) return;
     const files = new Map(notePhotoFiles(note).map(f => [f.drive_file_id, f])), order = [];
     for (const g of [...groupByDay(rows)].reverse()) for (const r of [...g.rows].reverse()) for (const fid of r.photo_files || []) if (files.has(fid) && !order.includes(fid)) order.push(fid);
-    const file = files.get(btn.dataset.lpPhoto); if (file) openPhotoView({row: note, file, files: order.map(fid => files.get(fid)), trigger: btn, rt});
+    const file = files.get(btn.dataset.lpPhoto); if (file) openPhotoView({row: note, file, files: order.map(fid => files.get(fid)), trigger: btn, rt, actions: shots.viewActions(btn)});
   }
+  // 기록 줄 사진 한 장의 메뉴·[삭제](life-plants-shot.js)
+  const shots = createPlantShots({rt, box: detail, noteOf: id => noteOf(id), openId: () => S.open, logs: id => S.logs.get(id) || [], inLine: (id, job) => inLine(id, job), setLog: (id, fn) => setLog(id, fn), loadLog: id => loadLog(id),
+    moved: (id, row) => { merge(id, row); if (here()) draw(); }});
   // ---------- 열기·닫기 ----------
   let scrollAt = 0;
   function show(id, {focus = true} = {}) {
@@ -450,18 +455,19 @@ export function mountPlants(el, rt = window.KPTURuntime) {
 
   // 대표 사진 = 노트 첨부의 맨 앞 사진. 이미 있는 사진(기록 사진 포함) 중 하나를 맨 앞으로 옮긴다 — 올리지도 빼지도 않는다.
   function setCover(id, fileId) {
-    const note = noteOf(id), before = note && firstPhoto(note)?.drive_file_id; if (!before || before === fileId) return;
+    const note = noteOf(id), before = note && plantCover(note)?.drive_file_id; if (!note || before === fileId) return;
     const front = key => n => ({...n, attachments: [...(n.attachments || [])].sort((a, b) => (b?.drive_file_id === key) - (a?.drive_file_id === key))});
     const move = (key, back) => quickAct({key: `plant:${id}:cover`, apply: () => patchNote(id, front(key)), revert: () => patchNote(id, front(back)), send: () => inLine(id, async () => { const row = await moveFirst(id, key, rt); merge(id, row); return row; })});
-    const act = move(fileId, before);
+    const act = move(fileId, before || fileId);
+    if (!before) return; // 대표가 없던 식물: 되돌릴 옛 대표가 없다
     notify('대표 사진을 바꿨어요.', {label: '대표 사진 바꾸기', undo: async () => { if (!(await act)?.ok) return false; return !!(await move(before, fileId))?.ok; }});
   }
   // 사진이 두 장 이상이면 [대표 사진] 판에서 고르거나 새 사진을 넣고, 한 장 이하면 바로 파일을 고른다. only = 그 기록의 사진만.
   function askCover(id, trigger = null, only = null) {
-    const note = noteOf(id), files = new Map(notePhotoFiles(note).map(f => [f.drive_file_id, f])); if (!note) return;
+    const note = noteOf(id); if (!note) return;
+    const live = livePhotoFiles(note, S.logs.get(id)), files = new Map(live.map(f => [f.drive_file_id, f]));
     if (files.size < 2) { askPhoto(id); return; }
-    const inLog = groupByDay(S.logs.get(id) || []).flatMap(g => g.rows).flatMap(r => r.photo_files || []);
-    const order = (only || [...new Set([...inLog, ...files.keys()])]).filter(fid => files.has(fid)), now = firstPhoto(note)?.drive_file_id;
+    const order = (only || [...files.keys()]).filter(fid => files.has(fid)), now = plantCover(note)?.drive_file_id;
     const html = `<div class="bottom-sheet-head lw-form-head"><b>대표 사진</b><button type="button" class="icon-btn" data-lc-close aria-label="닫기">✕</button><button type="button" class="row-act" data-lc-new>＋ 새 사진</button></div><div class="lp-picks" role="group" aria-label="대표 사진 선택" data-lc-picks></div>`;
     const sheet = openBottomSheet({id: 'lifeCoverSheet', className: 'lw-sheet', label: '대표 사진', html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => {
       if (b.matches('[data-lc-close]')) void sheet.close();
@@ -492,7 +498,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   function plantMenu(trigger, id, at = null) {
     const note = noteOf(id); if (!note || hidden(note)) return;
     const past = !!pastNow(note), seen = seenOf(note);
-    openRowMenu(trigger, {key: `plant:${id}`, label: noteLineTitle(note), at, row: cardEl(id), items: [{id: 'photo', label: firstPhoto(note) ? '사진 바꾸기' : '사진 넣기', icon: SB_ICON.upload}, ...(past ? [{id: 'past', label: '사유·날짜 수정', icon: SB_ICON.edit}, {id: 'back', label: '다시 기르기', icon: SB_ICON.undo}] : [...(seen ? [] : [{id: 'past', label: `${PAST}로`, icon: SB_ICON.archive}]), {id: 'group', label: seen ? `${MINE}로 옮기기` : `${SEEN}로 옮기기`, icon: SB_ICON.move}, ...(seen ? [] : [{id: 'join', label: '다른 식물 합치기', icon: SB_ICON.move}])]), {id: 'delete', label: '삭제', last: true}],
+    openRowMenu(trigger, {key: `plant:${id}`, label: noteLineTitle(note), at, row: cardEl(id), items: [{id: 'photo', label: plantCover(note) ? '사진 바꾸기' : '사진 넣기', icon: SB_ICON.upload}, ...(past ? [{id: 'past', label: '사유·날짜 수정', icon: SB_ICON.edit}, {id: 'back', label: '다시 기르기', icon: SB_ICON.undo}] : [...(seen ? [] : [{id: 'past', label: `${PAST}로`, icon: SB_ICON.archive}]), {id: 'group', label: seen ? `${MINE}로 옮기기` : `${SEEN}로 옮기기`, icon: SB_ICON.move}, ...(seen ? [] : [{id: 'join', label: '다른 식물 합치기', icon: SB_ICON.move}])]), {id: 'delete', label: '삭제', last: true}],
       run: act => { if (act === 'photo') askCover(id, trigger); else if (act === 'past') openSend([id], trigger); else if (act === 'back') void growAgain([id]); else if (act === 'group') void setSeen([id], !seen); else if (act === 'join') openJoin(id, trigger); else void remove([id]); }});
   }
   // 다른 식물 합치기(life-plants-join.js): 이 식물에 고른 식물의 기록·사진·빈 칸을 모으고 고른 식물은 휴지통으로.
@@ -619,7 +625,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   // ---------- [＋ 기록]·수정 판(life-plants-record.js) ----------
   function openRecord(row = null, trigger = null) {
     if (!S.open || S.tl === 'missing') return;
-    const scope = S.scope; openPlantRecord({id: S.open, row, trigger, rt, today, noteOf, inLine, merge, setLog, loadLog, isCurrent: () => S.scope === scope && scope === ownerScope(rt), host: document.querySelector('#appView') || document.body});
+    const scope = S.scope, id = S.open; openPlantRecord({id, row, trigger, rt, today, noteOf, inLine, merge, setLog, loadLog, logs: () => S.logs.get(id), isCurrent: () => S.scope === scope && scope === ownerScope(rt), host: document.querySelector('#appView') || document.body});
   }
 
   // ---------- 누르기 ----------
@@ -689,9 +695,9 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     else if (b.dataset.lpPhoto) openPhoto(b);
     else if (b.dataset.lpState) { const prop = plantProp(propsOf(), STATE, 'status'); if (prop) setProps(id, {[prop.id]: noteOf(id)?.props?.[prop.id] === b.dataset.lpState ? null : b.dataset.lpState}); }
   });
-  attachThumbPhotoMenu(detail); // 기록 줄 사진 꾹 누르기(PC 우클릭) = 공용 사진 메뉴. 그 우클릭은 줄 메뉴보다 먼저 사진 메뉴가 받는다
+  attachThumbPhotoMenu(detail, {removeOf: shots.removeOf}); // 기록 줄 사진 꾹 누르기(PC 우클릭) = 공용 사진 메뉴. 그 우클릭은 줄 메뉴보다 먼저 사진 메뉴가 받는다
   detail.addEventListener('contextmenu', e => {
-    const item = e.target.closest?.('[data-lp-item]'); if (!item || e.pointerType === 'touch' || e.defaultPrevented) return;
+    const item = e.target.closest?.('[data-lp-item]'); if (!item || e.pointerType === 'touch' || e.defaultPrevented || e.target.closest('a[href]')) return; // 링크 위는 브라우저 메뉴(RC1-07)
     const at = appMenuPoint(e, item, {rowOnly: true}); if (!at) return; e.preventDefault(); recMenu(item, item.dataset.lpItem, at);
   });
   detail.addEventListener('keydown', e => {

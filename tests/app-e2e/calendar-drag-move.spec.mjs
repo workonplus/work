@@ -68,13 +68,22 @@ async function drag(page,from,dx,dy,box){
   for(let i=1;i<=5;i++)await page.mouse.move(x+dx*i/5,y+dy*i/5);
   return async()=>page.mouse.up();
 }
-const colWidth=async page=>(await page.locator('.cwv-day').first().boundingBox()).width;
+// 시작 중 달력이 여러 번 다시 그려져 .cwv-day가 잠깐 없을 수 있다: 그리기가 멈춘 뒤 한 번에 잰다(#3383 흔들림 원인).
+const colWidth=async page=>{
+  await expect(page.locator('#calendarWeek .cwv-day').first()).toBeVisible();
+  await settle(page,'#calendarWeek');
+  let w=0;await expect.poll(async()=>{w=(await rects(page,['#calendarWeek .cwv-day']))[0]?.width||0;return w}).toBeGreaterThan(0);
+  return w;
+};
 
 test('주간 시간 일정: 아래로 1시간·옆으로 하루 끌면 같은 update-event로 저장되고 되돌리기는 원래 시간으로',async({page})=>{
   const state=await open(page);
   const card=page.locator('#calendarWeek .cwv-timeline [data-google-event="timed"]');
   await expect(card).toHaveAttribute('data-drag','timed');
-  const release=await drag(page,card,await colWidth(page),48+5);
+  const w=await colWidth(page);
+  await settle(page,'#calendarWeek');
+  const [cb]=await rects(page,['#calendarWeek .cwv-timeline [data-google-event="timed"]']);expect(cb).not.toBeNull();
+  const release=await drag(page,card,w,48+5,cb);
   await expect(page.locator('.cwv-drag-preview')).toHaveText('11:00–12:00');
   await page.screenshot({path:'test-results/cal-drag-week-preview.png'}).catch(()=>{});
   await release();
@@ -133,12 +142,16 @@ test('종일 띠: 옆으로 끌면 날짜, 오른쪽 끝을 끌면 기간',async
   const state=await open(page);const w=await colWidth(page);
   const band=page.locator('.cwv-bands [data-google-event="band"]');
   await expect(band).toHaveAttribute('data-drag','band');
-  let release=await drag(page,band,w,0);await release(); // WEEK-일요일시작: 토요일(10/24)이 끝 칸이라 하루만 옮겨 오른쪽 끝을 늘릴 자리를 둔다
+  await settle(page,'#calendarWeek');
+  const [bb]=await rects(page,['.cwv-bands [data-google-event="band"]']);expect(bb).not.toBeNull();
+  let release=await drag(page,band,w,0,bb);await release(); // WEEK-일요일시작: 토요일(10/24)이 끝 칸이라 하루만 옮겨 오른쪽 끝을 늘릴 자리를 둔다
   await expect.poll(()=>state.writes.length).toBe(1);
   expect(state.writes[0]).toMatchObject({all_day:true,start_date:'2026-10-23',end_date:'2026-10-23'});
   await page.locator('[data-undo-notice]').waitFor();
   const moved=page.locator('.cwv-bands [data-google-event="band"]');await expect(moved).toHaveAttribute('data-date','2026-10-23');
-  const b=await moved.boundingBox();await page.mouse.move(b.x+b.width-2,b.y+b.height/2);await page.mouse.down();
+  await settle(page,'#calendarWeek');
+  const [b]=await rects(page,['.cwv-bands [data-google-event="band"]']);expect(b).not.toBeNull();
+  await page.mouse.move(b.x+b.width-2,b.y+b.height/2);await page.mouse.down();
   for(let i=1;i<=4;i++)await page.mouse.move(b.x+b.width-2+i*w/4,b.y+b.height/2);
   await page.mouse.up();
   await expect.poll(()=>state.writes.length).toBe(2);
