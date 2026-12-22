@@ -8,7 +8,6 @@ import { splitFileName } from './file-rename-name.mjs';
 import {syncRecordFold,bindRecordFold} from './text-clamp.js';
 import {markFound} from './found-mark.js';
 import {recordLines,markdownSource,writtenText} from './note-preview.mjs';
-import {MENU_WORDS} from './menu-words.mjs';
 import {recordOneLine} from './record-oneline.mjs'; // RECORD-한줄: 기록 목록도 날짜 + 한 줄(저장된 AI 한 줄 one_line이 있으면 그 값)
 import {formatSeoulTime,seoulParts,seoulDateKey} from './meeting-time.js';
 import {openLinkMemo,readLinkRecords,readRecordPages,linkRecordHtml,mountLinkSummaryEditor,linkMenuFollower,linkRowAction,recordMenuHtml} from './basket-link-records.js';
@@ -380,15 +379,15 @@ async function wdSaveRecord(x,{text,value}){
 // S69-95 NOTE-메모넓히기: 기록 ⋯ [메모] = 기록 창(record-sheet.js — 기록 글 그대로 + 노트와 같은 메모 칸). 메모가 있으면 [메모 n].
 // 노트 › 메모 모아 보기에서 담당조직 메모 줄을 누르면(memo-open.js) 그 조직을 열고(wdOpenMemo) 같은 창으로 그 메모까지 내려간다.
 function wdMemoLabel(id){const n=memosNow().filter(m=>m.target_type==='org_record'&&m.target_id===id).length;return n?`메모 ${n}`:'메모'}
-function wdRecordMemo(id,trigger=null,{tie=false}={}){const x=wdUpdates.find(u=>u.id===id);if(!x||!wdOrg)return false;const line=recordOneLine({raw_text:x.raw_text,one_line:x.one_line})||'기록';return openRecordSheet({row:{raw_text:String(x.raw_text??''),summary:null},title:'기록',meta:[wdOrg.name,dayCell(x)].filter(Boolean).join(' · '),trigger,history:true,tieFocus:tie,memo:{type:'org_record',id:x.id,title:[wdOrg.name,line].filter(Boolean).join(' · ')}})}
+function wdRecordMemo(id,trigger=null){const x=wdUpdates.find(u=>u.id===id);if(!x||!wdOrg)return false;const line=recordOneLine({raw_text:x.raw_text,one_line:x.one_line})||'기록';return openRecordSheet({row:{raw_text:String(x.raw_text??''),summary:null},title:'기록',meta:[wdOrg.name,dayCell(x)].filter(Boolean).join(' · '),trigger,history:true,memo:{type:'org_record',id:x.id,title:[wdOrg.name,line].filter(Boolean).join(' · ')}})}
 // SEARCH-결과원문으로(S71-15): 전체 검색 결과(조직 기록·타임라인 한 줄)를 누르면 그 조직을 열고 그 기록 하나로 간다 — 접힌 '지난 기록'·타임라인을 펴고,
 // 잘린 글은 [펼치기]와 같은 길로 펴고(한 줄 기록은 원문), 화면 가운데에 맞추고 찾은 낱말을 칠한다(found-mark.js). 기록이 없으면 false(조직은 열린 채).
 async function wdOpenRecord(orgId,rec,find={}){await wdOpen(orgId);const has=()=>wdOrg?.id===orgId&&(rec?.kind==='timeline'?wdTimeline:wdUpdates).some(u=>u.id===rec?.id);for(let i=0;i<80&&!has();i++)await new Promise(r=>setTimeout(r,50));if(!has())return false;await new Promise(r=>requestAnimationFrame(()=>r()));let row;if(rec.kind==='timeline'){const d=document.querySelector('#wdTime');if(d)d.open=true;row=document.querySelector(`#wdTimeline [data-wd-time="${CSS.escape(rec.id)}"]`)}else{row=document.querySelector(`#wdUpdates [data-wd-up="${CSS.escape(rec.id)}"]`);const older=row?.closest('[data-wd-log-older]');if(older){older.open=true;wdOlderOpen=orgId}wdClampSync();row?.querySelectorAll('[data-rec-fold][aria-expanded="false"]').forEach(b=>b.click())}if(!row)return false;await new Promise(r=>requestAnimationFrame(()=>r()));row.scrollIntoView({block:'center'});markFound(row,find.words||[],{also:find.also||[]});return true}
 async function wdOpenMemo(orgId,recordId){await wdOpen(orgId);for(let i=0;i<80&&!(wdOrg?.id===orgId&&wdUpdates.some(u=>u.id===recordId));i++)await new Promise(r=>setTimeout(r,50));if(wdOrg?.id!==orgId||!wdUpdates.some(u=>u.id===recordId))return false;const row=document.querySelector(`#wdUpdates [data-wd-up="${CSS.escape(recordId)}"]`);row?.closest('details')?.setAttribute('open','');row?.scrollIntoView({block:'center'});return wdRecordMemo(recordId,row?.querySelector('[data-wd-up-menu]')||null)}
 function wdUpMenuInstall(){if(wdUpMenu)return wdUpMenu;wdUpMenu=createAnchoredMenu({id:'wdUpMenu',className:'basket-link-menu wd-up-menu',label:'기록 관리',historyKey:'kptuWdUpMenu',parent:document.querySelector('#wdModal')||document.body,
   key:t=>t.dataset.wdUpMenu,canOpen:t=>!!wdOrg?.canEdit&&!t.disabled&&!t.closest('[data-wd-up]')?.querySelector('[data-wd-up-edit]'),
-  render:id=>recordMenuHtml('wd-up-action',{memo:wdMemoLabel(id),link:MENU_WORDS.link}),
-  onAction:(button,active)=>{const id=active.id,a=button.dataset.wdUpAction;if(a==='edit')wdUpEdit(id);else if(a==='memo')wdRecordMemo(id,active.trigger);else if(a==='link')wdRecordMemo(id,active.trigger,{tie:true});else if(a==='delete')void wdDelUpdate(id,active.trigger)}});return wdUpMenu}
+  render:id=>recordMenuHtml('wd-up-action',{memo:wdMemoLabel(id)}),
+  onAction:(button,active)=>{const id=active.id,a=button.dataset.wdUpAction;if(a==='edit')wdUpEdit(id);else if(a==='memo')wdRecordMemo(id,active.trigger);else if(a==='delete')void wdDelUpdate(id,active.trigger)}});return wdUpMenu}
 // RECORD-기록하나로(S71-71, 사용자 결정 2026-11-26 "날짜 수정 - 이건 수정에 넣어 같이 수정할 때 날짜랑 내용 다 수정 가능하게"): [수정] 칸 = 날짜(record-day-edit.js
 // mountDayField — [하루|기간|없음] + 달력) + 글. [저장] 한 번에 바뀐 것만 같은 owner RLS PATCH 한 번(occurred_at·end_day·day_none·raw_text). 날짜가 바뀌면 같은 탭
 // 조직보고 표·주간보고 창은 kptu:record-window-changed로 다시 읽는다. 열린 칸마다 날짜 자리 하나(폼이 지워지면 함께 사라짐).

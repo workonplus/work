@@ -32,7 +32,6 @@ export function mountLinkLine(host, opts) {
   return inst;
 }
 export function detachLinkLine(host) { const was = mounted.get(host); was?.detach(); mounted.delete(host); if (host) { host.replaceChildren(); host.hidden = true; } }
-export const focusLinkAdd = host => host?.querySelector('[data-link-add]')?.focus({preventScroll: true});
 
 function createLine(host, first) {
   let opts = first, alive = true, run = 0, settled = false, failed = false, drawn = '';
