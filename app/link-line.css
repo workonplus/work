@@ -1,0 +1,30 @@
+/* LINK-서로연결(요청 #4325): 기록 아래 '연결' 줄(link-line.js). 테두리 없는 글자 줄, 높이·글자는 공용 --ds-* 만. */
+.link-box { min-width: 0; margin: 4px 0 2px; border-top: 1px solid var(--kptu-border); padding-top: 2px; }
+.link-box[hidden] { display: none; }
+.link-box .link-head { display: flex; align-items: center; gap: 4px; min-height: var(--ds-compact-height); }
+.link-box .link-toggle, .link-box .link-add, .link-box .link-retry { display: inline-flex; align-items: center; gap: 4px; width: auto; min-width: 0; height: var(--ds-compact-height); min-height: var(--ds-compact-height); margin: 0; padding: 0 6px; border: 0; border-radius: var(--kptu-radius-sm); background: transparent; box-shadow: none; color: var(--kptu-muted); font: inherit; font-size: var(--ds-text-meta); white-space: nowrap; cursor: pointer; }
+.link-box .link-toggle { padding-left: 4px; font-size: var(--ds-text-section); }
+.link-box.link-none .link-toggle svg { visibility: hidden; }
+.link-box .link-fail { display: inline-flex; align-items: center; min-width: 0; margin-left: auto; color: var(--kptu-muted); font-size: var(--ds-text-meta); }
+.link-box .link-fail[hidden] { display: none; }
+.link-box .link-list { list-style: none; margin: 0; padding: 0; }
+.link-box .link-list[hidden] { display: none; }
+.link-box .link-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.link-box .link-open { display: flex; flex: 1 1 auto; align-items: center; gap: 6px; width: 100%; min-width: 0; height: var(--ds-bar-touch); min-height: var(--ds-bar-touch); margin: 0; padding: 0 4px; border: 0; border-radius: var(--kptu-radius-sm); background: transparent; box-shadow: none; color: var(--kptu-ink); font: inherit; font-size: var(--ds-text-row); text-align: left; cursor: pointer; }
+.link-box .link-open.link-gone { cursor: default; color: var(--kptu-muted); }
+.link-box .link-gone .link-kind { filter: grayscale(1); }
+.link-box .link-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.link-box .link-sub { flex: none; color: var(--kptu-muted); font-size: var(--ds-text-meta); }
+.link-box .link-x { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--ds-compact-height); min-width: var(--ds-compact-height); height: var(--ds-compact-height); min-height: var(--ds-compact-height); margin: 0; padding: 0; border: 0; border-radius: var(--kptu-radius-sm); background: transparent; box-shadow: none; color: var(--kptu-muted); font: inherit; font-size: var(--ds-text-meta); cursor: pointer; }
+.link-box button:is(:hover, :focus-visible) { background: var(--kptu-surface-subtle); color: var(--kptu-ink); }
+@media (hover: hover) and (pointer: fine) { .link-box .link-x { opacity: .35; } .link-box .link-row:hover .link-x, .link-box .link-x:focus-visible { opacity: 1; } }
+/* 고르기 창 */
+#linkPickSheet .link-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+#linkPickSheet .link-chip[aria-pressed="true"] { background: var(--kptu-primary-soft); color: var(--kptu-primary-ink); font-weight: var(--ds-weight-strong); }
+#linkPickSheet .link-pick-row { display: flex; align-items: center; gap: 6px; }
+#linkPickSheet .link-pick-row[hidden] { display: none; }
+#linkPickSheet .link-pick-row .home-choice-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#linkPickSheet .link-pick-done { color: var(--kptu-muted); }
+#linkPickSheet .link-pick-done small { flex: none; font-size: var(--ds-text-meta); }
+#linkPickSheet .link-new { color: var(--kptu-primary-ink); }
+#linkPickSheet .link-pick-lost { margin: 4px 0; color: var(--kptu-muted); font-size: var(--ds-text-meta); }

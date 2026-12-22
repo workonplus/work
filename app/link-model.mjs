@@ -1,0 +1,76 @@
+// LINK-서로연결 1단계 화면(요청 #4325, docs/design/highlight-note-link.md 4-0·11절): '연결' 줄의 순수 계산 — DOM·네트워크 없음.
+// 짝마다 저장 자리 하나: 노트 ↔ 사업 보고·업무 자료 = app_record_links, 그 밖 = app_record_ties(app_tie_add).
+import {previewText} from './note-preview.mjs';
+
+export const linkKey = end => `${end?.type}:${String(end?.ref || '').toLowerCase()}`;
+
+// 노트 줄 → 연결의 끝점. 사업 보고의 거울 노트는 그 사업 보고와 같은 기록이다(서버 app_tie_end와 같은 규칙).
+export function endpointOfNote(note) {
+  if (!note?.id) return null;
+  if (note.record_kind === 'report' && note.record_ref) return {type: 'meeting', ref: note.record_ref};
+  return {type: 'note', ref: note.id};
+}
+
+// 두 끝점이 app_record_links에 가야 하는 짝이면 {noteId, column, targetId}, 아니면 null(app_record_ties).
+const LINK_COLUMNS = {meeting: 'meeting_id', document: 'document_id'};
+export function recordLinkPair(a, b) {
+  for (const [note, other] of [[a, b], [b, a]]) {
+    if (note?.type === 'note' && Object.hasOwn(LINK_COLUMNS, other?.type)) return {noteId: note.ref, column: LINK_COLUMNS[other.type], targetId: other.ref};
+  }
+  return null;
+}
+
+// 노트 화면이 이미 읽어 둔 app_record_links 줄(basket-data.js linksOf) → 그 노트의 연결 줄. 휴지통·읽지 못하는 도착(임베드 없음)은 뺀다.
+export function rowsFromNoteLinks(noteId, links) {
+  const out = [];
+  for (const link of links || []) {
+    if (link.note_id !== noteId || link.status !== 'confirmed') continue;
+    if (link.meeting_id && link.meeting) out.push({table: 'links', id: link.id, noteId, column: 'meeting_id', type: 'meeting', ref: link.meeting_id, state: 'live', title: link.meeting.title || link.meeting.series_name || ''});
+    else if (link.document_id && link.document) out.push({table: 'links', id: link.id, noteId, column: 'document_id', type: 'document', ref: link.document_id, state: 'live', title: link.document.title || ''});
+  }
+  return out;
+}
+
+// app_ties_read 답 → 연결 줄.
+export function rowsFromTies(rows) {
+  return (rows || []).filter(r => r?.id && r.other?.type && r.other?.ref).map(r => ({
+    table: 'ties', id: r.id, origin: r.origin, started: !!r.started, type: r.other.type, ref: r.other.ref, state: r.other.state || 'live',
+    title: r.other.title || '', quote: r.other.quote || '', homeType: r.other.home_type || '', homeRef: r.other.home_ref || '', calendar: r.other.calendar || '',
+  }));
+}
+
+// 두 표를 합쳐 한 목록: 같은 상대는 한 번(먼저 온 줄), 자기 자신은 뺀다. 같은 상대의 다른 줄은 twins에 둔다(끊을 때 함께).
+export function mergeRows(me, ...lists) {
+  const seen = new Map(), mine = linkKey(me);
+  for (const row of lists.flat()) {
+    const key = linkKey(row);
+    if (key === mine) continue;
+    const first = seen.get(key);
+    if (!first) seen.set(key, {...row, key, twins: []});
+    else if (first.id !== row.id) first.twins.push(row);
+  }
+  return [...seen.values()];
+}
+
+const GONE_NAMES = {highlight: '밑줄', memo: '메모', note: '노트', org_record: '기록', meeting: '보고', document: '파일', event: '일정'};
+const EVENT_TITLE = '일정';
+// 줄 제목 한 줄. 밑줄·메모는 그 글, 잠긴 노트는 '잠긴 노트', 영구 삭제는 '지워진 …'(남은 사본).
+export function rowTitle(row, {locked = false} = {}) {
+  if (locked) return row.type === 'note' ? '잠긴 노트' : '잠김';
+  const own = row.type === 'highlight' || row.type === 'memo' ? row.quote || row.title : row.title || row.quote;
+  const line = own ? previewText(String(own), 120) || String(own) : '';
+  if (row.state === 'gone') return `지워진 ${GONE_NAMES[row.type] || '기록'}${line ? ` · ${line}` : ''}`;
+  if (row.type === 'event') return EVENT_TITLE;
+  return line || '제목 없음';
+}
+
+const MESSAGES = {
+  TIE_SAME_RECORD: '같은 기록이라 연결할 수 없어요.',
+  TIE_NOT_FOUND: '그 기록을 찾지 못했어요. 삭제됐을 수 있어요.',
+  TIE_LIMIT: '한 기록에 연결할 수 있는 수를 넘었어요.',
+};
+export function linkErrorText(error) {
+  const text = `${error?.code || ''} ${error?.message || ''}`;
+  const key = Object.keys(MESSAGES).find(k => text.includes(k));
+  return key ? MESSAGES[key] : '연결하지 못했어요. 다시 눌러 주세요.';
+}
