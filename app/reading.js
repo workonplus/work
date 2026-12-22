@@ -936,7 +936,7 @@ async function openNews(link, {edit = false} = {}) {
   const item = {type: link.type, id: link.id};
   const ok = await router.openFrom('outside', () => window.KPTUOutside?.openItem?.(item, {edit}) ?? false,
     {ready: () => window.KPTUOutside?.prepareItem?.(item) ?? false}).catch(() => false);
-  if (ok === false) window.KPTUOutside?.dropItem?.();
+  if (ok === false || ok === null) window.KPTUOutside?.dropItem?.(); // null = 쓰던 글 확인에서 [머물기]
   if (ok === false && window.KPTURouter?.current === 'reading') notify('읽을 거리에서 열지 못했어요 · 잠시 뒤 다시', {error: true, record: false});
 }
 // News에서 보낸 줄 [삭제]: News 줄 ★·밀기와 같은 dropSaved — 서버 함수가 이 줄을 지우고 News 쪽 표시도 끈다. 5초 [되돌리기]는 원래 저장 시각으로.

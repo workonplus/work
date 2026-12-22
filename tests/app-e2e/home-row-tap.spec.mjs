@@ -18,7 +18,7 @@ async function calendarRoutes(page, { milestone = null } = {}) {
     if (action === "events") return route.fulfill({ json: { events: EVENTS } });
     if (action === "event") {
       const event = EVENTS.find((e) => e.id === u.searchParams.get("eventId"));
-      return event ? route.fulfill({ json: { event: { ...event, recurring: false } } }) : route.fulfill({ status: 404, json: { error: "Not Found" } });
+      return event ? route.fulfill({ json: { event: { ...event, recurring: false } } }) : route.fulfill({ status: 400, json: { error: "Google Calendar 요청 실패 (404)" } });
     }
     return route.fallback();
   });

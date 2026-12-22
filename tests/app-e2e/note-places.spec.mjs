@@ -126,11 +126,10 @@ for(const width of [412,1280])test(`남기지 않은 메모가 있을 때 조직
   const ask=page.getByRole('button',{name:'나가기',exact:true});
   await expect(ask).toBeVisible();await ask.click();
   await expect(page.locator('#wdModal')).toBeVisible();await expect(page.locator('#wdTitle')).toHaveText('가상지부');
-  // 확인 창을 거친 길은 라우터가 '눌렀던 자리'를 따로 잡지 않는다(다른 화면 이동과 같음): 폰은 뒤로 = 조직 창 → 조직 목록 → 노트.
+  // 확인 창을 거쳐도 뒤로 한 번이면 그 노트(요청 #4973: 라우터 openFrom이 [나가기] 뒤까지 이어 준다).
   await page.goBack();
   await expect(page.locator('#wdModal')).toBeHidden();
-  if(width<=760){await expect(page.locator('#soOrganizationList')).toBeVisible();await page.goBack();}
-  await expect(d.locator('[data-basket-read-text]')).toBeVisible();
+  await stillOnNote(page);
   expect(f.errors).toEqual([]);
 });
 
@@ -158,4 +157,26 @@ test('칩이 두 줄이어도 윗줄 칩은 맨 아래 끝까지 윗줄 칩이 �
     return {wrapped:next.top>r.bottom,taken:[r.bottom-1,r.bottom-4].map(y=>document.elementFromPoint(r.left+r.width/2,y)?.closest('[data-note-place]')!==first)};
   });
   expect(hit).toEqual({wrapped:true,taken:[false,false]});
+});
+
+// 요청 #4973: 라우터 openFrom 자체 — 쓰던 글 물음 뒤 [머물기]면 null(열지 않음·글 그대로), [나가기]면 open()을 부르고 뒤로 한 번에 그 노트.
+for(const width of [412,1280])test(`openFrom: 쓰던 글 확인 뒤 [머물기]는 null, [나가기]는 열고 뒤로 한 번에 제자리 (${width})`,async({page})=>{
+  const f=await fixture(page,width),d=detailOf(page),box=d.locator('[data-note-comments] textarea');
+  await openNote(page,N1);
+  await box.fill('남기지 않은 가상 메모');
+  const start=()=>page.evaluate(()=>{window.__opened=0;window.__answer=undefined;void window.KPTURouter.openFrom('team',()=>{window.__opened++;return true;}).then(v=>{window.__answer=v;});});
+  await start();
+  await page.getByRole('button',{name:'머물기',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.__answer)).toBe(null);
+  expect(await page.evaluate(()=>window.__opened)).toBe(0);
+  await expect(box).toHaveValue('남기지 않은 가상 메모');
+  const at=await page.evaluate(()=>navigation.currentEntry.index);
+  await start();
+  await page.getByRole('button',{name:'나가기',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.__answer)).toBe(true);
+  expect(await page.evaluate(()=>[window.__opened,window.KPTURouter.current,navigation.currentEntry.index])).toEqual([1,'team',at+1]);
+  await page.goBack();
+  await stillOnNote(page);
+  expect(await page.evaluate(()=>navigation.currentEntry.index)).toBe(at);
+  expect(f.errors).toEqual([]);
 });

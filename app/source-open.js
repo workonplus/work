@@ -42,5 +42,6 @@ export async function openTelegramItem(id, {highlight = '', rt = window.KPTURunt
   const found = await rt.api(`/rest/v1/app_feed_items?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&source=eq.telegram&select=id,room_key,day&limit=1`);
   const item = Array.isArray(found) ? found[0] : null;
   if (item?.id !== id || !item.room_key || !item.day) return false;
-  return openTelegramSource(item.room_key, item.day, id, {highlight});
+  // 쓰던 글 확인에서 [머물기](null)는 '못 찾음'이 아니다 — 부르는 곳의 실패 안내를 띄우지 않는다.
+  return (await openTelegramSource(item.room_key, item.day, id, {highlight})) !== false;
 }
