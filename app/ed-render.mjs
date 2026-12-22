@@ -9,7 +9,7 @@
 // The Web1 reader imports this file, so it keeps to syntax older Samsung Internet parses: no ?. ?? replaceChildren
 // structuredClone .at( (BUG-공유페이지삼성). Class and id names never contain "share".
 import {cleanDoc, safeHref, widthsOfRow, tableLayout, pagePhotoId, fileHref, fileSizeText, PHOTO_STACK_LINES, leadShape, quoteSourceIds} from './ed-schema.mjs';
-import {addVideoBoxes} from './video-embed.mjs';
+import {addVideoBoxes, autoLink} from './video-embed.mjs';
 
 function make(tag, className, text) {
   var node = document.createElement(tag);
@@ -329,6 +329,7 @@ function blocks(parent, list) {
 // The document as one <div class="ed-doc">. A value that is not a document draws an empty box.
 // media: {photo id: https address} for the photos of this page, or nothing.
 // options.videos: true draws the YouTube video boxes (NOTE-유튜브보기). Off by default (the Web1 reader passes only media).
+// options.links: false = 편집기 안에 그리는 덩이(쓰는 중인 글은 글자 그대로). 그 밖에는 링크 표시 없는 http(s) 주소도 누를 수 있다(video-embed.mjs autoLink, 요청 4944).
 // options.subnote: NTB2 — a function (note id → title, or null to leave the block out). Without it no subnote block is drawn.
 var TASKS = false, SUBNOTE = null, QSRC = null;
 export function renderDoc(value, media, options) {
@@ -339,6 +340,7 @@ export function renderDoc(value, media, options) {
   QSRC = clean ? quoteSourceIds(clean.doc.content) : null;
   SUBNOTE = options && typeof options.subnote === 'function' ? options.subnote : null;
   try { if (clean) blocks(box, clean.doc.content); } finally { MEDIA = null; TASKS = false; SUBNOTE = null; QSRC = null; }
+  if (!options || options.links !== false) autoLink(box);
   if (options && options.videos === true) addVideoBoxes(box);
   return box;
 }

@@ -168,3 +168,125 @@ export function addVideoBoxes(root, options) {
   }
   return list.length;
 }
+
+// 요청 4944: '노트 모양'으로 읽는 글 속 인터넷 주소(http·https만)를 누를 수 있는 링크로 바꾸는 한 곳.
+// 주소를 가려내는 규칙(끝 문장부호·괄호)도 여기 한 곳이다(record-links.mjs가 가져다 쓴다).
+// 이미 그려진 글자 마디를 잘라 <a> 요소로 감쌀 뿐이라 글자는 한 자도 바뀌지 않고, 글을 HTML로 다시 읽지 않는다(innerHTML 없음).
+// - 새 탭 + noopener noreferrer. javascript:·data: 같은 다른 주소는 아래 linkHost가 주소로 치지 않는다.
+// - 굵게·밑줄·형광펜 때문에 한 주소가 여러 마디로 갈린 때는 마디마다 같은 주소로 감싼다. 줄바꿈(<br>·다음 문단)은 넘지 않는다.
+// - 이미 링크인 글, 단추, 입력·고치기 칸, 코드 상자 안은 건드리지 않는다.
+// 공유 페이지(Web1 읽기 화면)·블로그가 ed-render.mjs를 거쳐 이 파일을 읽는다. 그 화면이 받는 파일 목록(bokdoong-router)이
+// 정해져 있어 새 파일을 늘리지 않고 여기에 둔다. 그러므로 옛 삼성 인터넷 문법만 쓴다(?. ?? replaceChildren 없음).
+var URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
+var TRAIL = /[.,;:!?'"’”」』>\]}]+$/;
+
+export function linkHost(url) {
+  try {
+    var u = new URL(String(url == null ? '' : url));
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+    return u.hostname.replace(/^www\./i, '');
+  } catch (e) { return ''; }
+}
+
+function trimUrl(raw) {
+  var url = raw;
+  for (;;) {
+    var next = url.replace(TRAIL, '');
+    var closes = (next.match(/\)/g) || []).length, opens = (next.match(/\(/g) || []).length;
+    var cut = next.endsWith(')') && closes > opens ? next.slice(0, -1) : next;
+    if (cut === url) return url;
+    url = cut;
+  }
+}
+
+export function recordLinkParts(line) {
+  var text = String(line == null ? '' : line), parts = [], at = 0, m;
+  URL_RE.lastIndex = 0;
+  while ((m = URL_RE.exec(text))) {
+    var url = trimUrl(m[0]);
+    if (!linkHost(url)) continue;
+    if (m.index > at) parts.push({text: text.slice(at, m.index)});
+    parts.push({url: url});
+    at = m.index + url.length;
+  }
+  if (at < text.length) parts.push({text: text.slice(at)});
+  return parts;
+}
+
+var JOIN = {SPAN: 1, STRONG: 1, EM: 1, U: 1, S: 1, B: 1, I: 1, MARK: 1, SMALL: 1, FONT: 1, Q: 1};
+var SKIP = {A: 1, BUTTON: 1, TEXTAREA: 1, INPUT: 1, SELECT: 1, PRE: 1, CODE: 1, SVG: 1, STYLE: 1, SCRIPT: 1, IFRAME: 1};
+
+function anchor(url) {
+  var a = document.createElement('a');
+  a.className = 'auto-link';
+  a.setAttribute('href', url);
+  a.setAttribute('target', '_blank');
+  a.setAttribute('rel', 'noopener noreferrer');
+  a.setAttribute('data-autolink', '');
+  return a;
+}
+
+// 한 줄로 이어지는 글자 마디들에서 주소 자리를 찾아 감싼다.
+function linkRun(nodes) {
+  var text = '', i;
+  for (i = 0; i < nodes.length; i++) text += nodes[i].nodeValue || '';
+  if (!/https?:\/\//i.test(text)) return 0;
+  var parts = recordLinkParts(text), ranges = [], at = 0, count = 0;
+  for (i = 0; i < parts.length; i++) {
+    var piece = parts[i].url || parts[i].text;
+    if (parts[i].url) ranges.push({from: at, to: at + piece.length, url: parts[i].url});
+    at += piece.length;
+  }
+  var start = 0;
+  for (i = 0; i < nodes.length; i++) {
+    var node = nodes[i], length = (node.nodeValue || '').length;
+    // 뒤에서부터 자르면 앞 자리 번호가 그대로다.
+    for (var r = ranges.length - 1; r >= 0; r--) {
+      var from = Math.max(ranges[r].from - start, 0), to = Math.min(ranges[r].to - start, length);
+      if (from >= to) continue;
+      if (to < node.nodeValue.length) node.splitText(to);
+      var middle = from > 0 ? node.splitText(from) : node;
+      var a = anchor(ranges[r].url);
+      middle.parentNode.insertBefore(a, middle);
+      a.appendChild(middle);
+      count++;
+      if (from === 0) break;
+    }
+    start += length;
+  }
+  return count;
+}
+
+export function autoLink(root) {
+  if (!root || !root.childNodes || root.isContentEditable) return 0;
+  var runs = [], run = [];
+  function cut() { if (run.length) runs.push(run); run = []; }
+  function walk(node) {
+    for (var child = node.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType === 3) { run.push(child); continue; }
+      if (child.nodeType !== 1) continue;
+      var tag = String(child.tagName).toUpperCase();
+      if (JOIN[tag] === 1) { walk(child); continue; }
+      cut();
+      if (SKIP[tag] !== 1 && child.getAttribute('contenteditable') === null) walk(child);
+      cut();
+    }
+  }
+  walk(root);
+  cut();
+  var count = 0;
+  for (var i = 0; i < runs.length; i++) count += linkRun(runs[i]);
+  return count;
+}
+
+// autoLink가 만든 링크만 다시 글자로(접힌 기록 줄은 누르면 펴지는 글이라 링크를 두지 않는다 — text-clamp.js).
+export function removeAutoLinks(root) {
+  if (!root || !root.querySelectorAll) return;
+  var list = root.querySelectorAll('a[data-autolink]');
+  for (var i = 0; i < list.length; i++) {
+    var a = list[i], parent = a.parentNode;
+    while (a.firstChild) parent.insertBefore(a.firstChild, a);
+    parent.removeChild(a);
+    parent.normalize();
+  }
+}
