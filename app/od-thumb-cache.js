@@ -5,7 +5,7 @@
 //   이 사이트 안의 가짜 주소(/__od-thumb/v1/...)이며 실제로 불리지 않는다. 다시 받을 수 있는 캐시라 언제 지워져도 된다.
 // - 상한: 장수(maxEntries)와 바이트(maxBytes). 넘으면 오래 안 쓴 것부터 지운다(쓸 때 하루에 한 번 다시 넣어 순서를 뒤로 보낸다).
 // - 한 달 목록을 받으면 그 달에 없는 사진(원드라이브에서 지움·폴더를 끔)을 지운다(reconcileMonth).
-// - 칸 둘(요청 4954, 두 번째 칸은 사용자 결정을 받은 뒤에만 main에 넣는다): od = 위 원드라이브 작은 그림. photo = 옷장·식물 목록의 작은 사본(app/photo-thumbs.js).
+// - 칸 둘(요청 4954, 두 번째 칸은 2026-12-23 사용자 결정 — docs/design-decisions.md OD-폰보관 '둘째 예외'): od = 위 원드라이브 작은 그림. photo = 옷장·식물 목록의 작은 사본(app/photo-thumbs.js).
 //   photo의 키는 주인/크기/판/파일 id(판 = 내용 지문 또는 '첨부'). 그림이 바뀌면 판이나 파일 id가 달라져 옛 사본을 부르지 않는다. 받은 지 maxAgeMs가 지난 것은 쓰지 않고 지운다.
 // 이 파일은 화면(import)과 서비스 워커(importScripts) 양쪽에서 읽는다. 그래서 export 없이 self.ODThumbCache에 얹는다.
 (function (root) {
