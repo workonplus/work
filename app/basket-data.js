@@ -70,7 +70,7 @@ export async function updateNote(id, changes, rt = window.KPTURuntime) {
 // 요청 4488: 여러 쪽 읽기는 공용 page-reads.mjs 한 곳(첫 쪽이 꽉 찼을 때만 다음 쪽들을 함께, 하나라도 실패하면 전체 실패).
 const pages = (path, rt, {key = '', onPage = null} = {}) => readPages(offset => rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset}`), {size: PAGE_SIZE, key, onPage});
 // 이 글들의 연결(링크 줄)만 읽는다(할 일 연결은 아님).
-const linksOf = (ids, rt) => pages(`/rest/v1/app_record_links?workspace_id=eq.${workspace(rt)}&note_id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,note_id,status,summary,origin,project_id,organization_id,meeting_id,document_id,bundle_id,project:app_spaces(name),organization:app_suborganizations(name),meeting:app_meetings!app_record_links_meeting_id_fkey(title,series_name),document:app_documents(title,category),bundle:app_reference_bundles(name)&order=id.asc`, rt);
+const linksOf = (ids, rt) => pages(`/rest/v1/app_record_links?workspace_id=eq.${workspace(rt)}&note_id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,note_id,status,summary,origin,project_id,organization_id,meeting_id,document_id,bundle_id,project:app_spaces(name,status),organization:app_suborganizations(name),meeting:app_meetings!app_record_links_meeting_id_fkey(title,series_name),document:app_documents(title,category),bundle:app_reference_bundles(name)&order=id.asc`, rt);
 // app_notes also holds notes, work lines and diary rows (MEMO-노트·JOURNAL-일지); each list reads one kind only.
 async function readKind(kind, fields, order, rt) {
   const scope = `workspace_id=eq.${workspace(rt)}`;
