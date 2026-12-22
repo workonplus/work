@@ -10,7 +10,7 @@ import {failHtml, emptyHtml, waitHtml as waitHtmlRows} from './wait-state.js';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {fitAll} from './auto-grow.js';
 import {notify} from './small-notice.js';
-import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, REVIEW_MINE} from './my-review-model.mjs';
+import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, reviewOf, REVIEW_MINE} from './my-review-model.mjs';
 import {openReport, makeReport, making, saveEdit, answerAsk, readReportPhotos} from './review-report-data.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
 import {applyEdits, ANSWER_MAX, calendarCells, cleanText, dayNo, dayName, firstPick, gamesTitle, heroLabel, humanNodes, laneNow, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, weekRange, withEdit, xOf, laneKey} from './review-report-model.mjs';
@@ -137,21 +137,27 @@ async function viewPhoto(slot) {
 }
 
 // ---- 고치기 ----
-const locked = () => st.phase !== 'shown' || !!making(st.kind, st.from, rt); // 다시 쓰는 동안에는 고치지 않는다
+// 지금 화면이 그 노트의 보고서인가. 고치기·저장은 칸을 연 때의 노트에 하고, 화면과 st는 그 노트를 보고 있을 때만 바꾼다(옮겨 간 뒤 늦게 오는 저장이 다른 기간을 덮지 않게).
+const periodOf = note => { const m = reviewOf(note); return reviewPeriod(m.kind, m.from); };
+const shows = note => st.phase === 'shown' && st.note?.id === note.id && periodOf(note).kind === st.kind && periodOf(note).from === st.from;
+const locked = () => !st.note || !shows(st.note) || !!making(st.kind, st.from, rt); // 다음 기간을 읽는 동안·다시 쓰는 동안에는 고치지 않는다
 // 화면에 바로 반영하고 저장은 뒤에서. 실패하면 되돌려 그리고 알린다.
 // el = 그 자리에서 글만 바꾼 칸: 화면을 다시 그리지 않는다(쓰고 나서 바로 누른 다른 단추의 첫 누름을 잃지 않게).
-async function change(key, value, label, el = null) {
-  const before = st.made.edits[key], run = st.run, set = (v, draw = true) => { st.made = withEdit(st.made, key, v, period()); if (draw) paint(); else st.report = applyEdits(st.made, period()); };
+// at = 고치기 시작한 노트와 그때의 보고서. 쓰는 채로 뒤로가기 하면 화면을 다시 그리며 칸이 닫히므로, 그때의 st는 이미 다른 기간이다.
+async function change(key, value, label, el = null, at = {note:st.note, made:st.made}) {
+  const {note} = at, run = st.run, before = (shows(note) ? st.made : at.made).edits[key];
+  const set = (v, draw = true) => { if (!shows(note)) return; st.made = withEdit(st.made, key, v, periodOf(note)); if (draw) paint(); else st.report = applyEdits(st.made, periodOf(note)); };
   set(value, !el);
-  const write = async v => { const got = await saveEdit(st.note, key, v, rt); if (live(run)) st.note = got.note; return got; };
-  const undo = async () => { if (live(run)) set(before ?? null); try { await write(before ?? null); return {status:'done'}; } catch { return false; } };
+  const write = async v => { const got = await saveEdit(note, key, v, rt); if (shows(note)) st.note = got.note; return got; };
+  const undo = async () => { set(before ?? null); try { await write(before ?? null); return {status:'done'}; } catch { return false; } };
   try { await write(value); notify(label, {label, undo}); }
+  // 그사이 기간을 다시 열었으면 화면은 이미 서버에서 읽은 글이다: 되돌려 그리면 그 뒤에 쓴 글과 치던 칸을 덮는다.
   catch (error) { if (live(run)) set(before ?? null); notify(error?.message || '저장하지 못했어요.', {error:true}); }
 }
 // Enter는 어느 칸에서나 줄바꿈(요청 4844번 — 폰에서도 줄을 바꿀 수 있게). 끝내기 = 바깥 누르기·Ctrl+Enter, Esc = 취소.
 function editText(el) {
   if (locked() || el.querySelector('textarea')) return;
-  const key = el.dataset.rrEdit, day = /^d:(.{10}):t$/.exec(key)?.[1], was = day ? st.report.days[day]?.t || '' : key === 'title' ? st.report.title : el.textContent, before = el.textContent;
+  const key = el.dataset.rrEdit, day = /^d:(.{10}):t$/.exec(key)?.[1], was = day ? st.report.days[day]?.t || '' : key === 'title' ? st.report.title : el.textContent, before = el.textContent, at = {note:st.note, made:st.made};
   const box = document.createElement('textarea');
   box.className = 'rr-input'; box.rows = 1; box.dataset.autogrow = ''; box.value = was; box.maxLength = textMax(key); box.enterKeyHint = 'enter'; box.setAttribute('aria-label', el.getAttribute('aria-label'));
   let done = false;
@@ -159,8 +165,8 @@ function editText(el) {
     if (done) return; done = true;
     const value = cleanText(key, box.value);
     const shown = save ? value : was, stay = !!shown || was === value;
-    if (stay) { box.remove(); el.replaceChildren(shown || before); el.setAttribute('role', 'button'); el.classList.toggle('is-empty', !!day && !shown && !st.report.days[day]?.w); }
-    if (save && value !== was) void change(key, value, value ? '글을 수정했어요.' : '글을 뺐어요.', stay ? el : null);
+    if (stay) { box.remove(); el.replaceChildren(shown || before); el.setAttribute('role', 'button'); el.classList.toggle('is-empty', !!day && !shown && !at.made.days[day]?.w); }
+    if (save && value !== was) void change(key, value, value ? '글을 수정했어요.' : '글을 뺐어요.', stay ? el : null, at);
   };
   box.addEventListener('blur', () => end(true));
   box.addEventListener('keydown', e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); end(false); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); end(true); } });
@@ -217,9 +223,9 @@ function askAnswer(button) {
   form.querySelector('[data-rr-answer-close]').addEventListener('click', () => paint());
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    const text = box.value.replace(/\s+/g, ' ').trim(), run = st.run; if (!text || form.dataset.busy) return;
+    const text = box.value.replace(/\s+/g, ' ').trim(), note = st.note, run = st.run; if (!text || form.dataset.busy) return;
     form.dataset.busy = '1'; for (const b of form.querySelectorAll('button')) b.disabled = true;
-    try { const got = await answerAsk(st.note, ask, text, rt); if (live(run)) { st.note = got.note; st.made = got.report; paint(); } notify(`${dayName(ask.day)} 하루 기록에 더했어요.`); }
+    try { const got = await answerAsk(note, ask, text, rt); if (live(run) && shows(note)) { st.note = got.note; st.made = got.report; paint(); } notify(`${dayName(ask.day)} 하루 기록에 더했어요.`); }
     catch (error) { delete form.dataset.busy; for (const b of form.querySelectorAll('button')) b.disabled = false; notify(error?.message || '저장하지 못했어요.', {error:true}); } // 쓴 글은 그대로
   });
   button.replaceWith(form); box.focus();
