@@ -181,8 +181,15 @@ var URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
 var TRAIL = /[.,;:!?'"’”」』>\]}…‥·。、，．！？：；】〉》〕］｝]+$/;
 // 닫는 괄호는 주소 안에 짝이 없을 때만 뺀다.
 var PAIRS = [['(', ')'], ['（', '）']];
-// 도메인(과 포트)만 쓴 주소 바로 뒤의 한글은 조사다(영문 최상위 도메인에 한글이 붙을 수 없다). '/' 뒤의 한글은 진짜 경로와 가릴 수 없어 둔다.
+// 도메인(과 포트)만 쓴 주소 바로 뒤의 한글은 조사다(영문 최상위 도메인에 한글이 붙을 수 없다).
 var HOST_THEN_HANGUL = /^(https?:\/\/(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?)[가-힣]+$/i;
+// 요청 4956 ①: 경로 뒤에 붙여 쓴 한글은 '끝 한글 덩이 전부가 조사·맺음말'일 때만 뺀다(한글 경로·검색어는 그대로).
+// 영문·숫자·닫는 괄호 뒤에서는 아래 조사 모두, '/' 뒤에서는 문서 이름으로 보기 어려운 두 글자 이상만. '='·'_'·'-' 뒤는 늘 주소의 일부.
+// 한 글자 조사는 맨 끝에 하나만 뗀다 — 겹치면 낱말이다('가을'·'도로', #4976 검증).
+var AFTER_WORD = /([a-z0-9)\]）])(?:(?:에서|에게|에는|에도|에선|으로|까지|부터|처럼|보다|이랑|이라고|이라는|라고|라는|입니다|이에요|예요|이고|이며|참고|참조|확인)+(?:에|로|을|를|은|는|이|가|의|와|과|도|만|랑)?|에|로|을|를|은|는|이|가|의|와|과|도|만|랑)$/i;
+// 숫자 뒤의 '도'·'만' 한 글자는 단위로 읽힐 수 있어 둔다(?q=3도, 5만).
+function keepUnit(all, head) { return /\d$/.test(head) && /^[도만]$/.test(all.slice(head.length)) ? all : head; }
+var AFTER_SLASH = /([^\/]\/)(?:에서|에게|에는|에도|에선|으로|까지|부터|처럼|이라고|이라는|라고|라는|입니다|이에요|예요)+$/;
 
 export function linkHost(url) {
   try {
@@ -196,7 +203,7 @@ function trimUrl(raw) {
   var url = raw;
   for (;;) {
     var next = url.replace(TRAIL, '');
-    var cut = next.replace(HOST_THEN_HANGUL, '$1');
+    var cut = next.replace(HOST_THEN_HANGUL, '$1').replace(AFTER_WORD, keepUnit).replace(AFTER_SLASH, '$1');
     for (var i = 0; i < PAIRS.length; i++) {
       if (cut.slice(-1) === PAIRS[i][1] && cut.split(PAIRS[i][1]).length > cut.split(PAIRS[i][0]).length) cut = cut.slice(0, -1);
     }

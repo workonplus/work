@@ -45,9 +45,9 @@ async function mock(page,state){
       }
       if(action==='event'){
         const id=url.searchParams.get('eventId'),e=state.events.find(x=>x.id===id)||state.trashed.find(x=>x.id===id);
-        return e?ok({event:e,eventColors:{}}):ok({error:'Not Found'},400);
+        return e?ok({event:e,eventColors:{}}):ok({error:'Google Calendar 요청 실패 (404)'},400);
       }
-      if(action==='update-event'){const e=state.events.find(x=>x.id===body.event_id);if(!e)return ok({error:'Not Found'},400);e.title=body.title;return ok({ok:true,event:e})}
+      if(action==='update-event'){const e=state.events.find(x=>x.id===body.event_id);if(!e)return ok({error:'Google Calendar 요청 실패 (404)'},400);e.title=body.title;return ok({ok:true,event:e})}
       if(action==='delete-event'){state.deleted.push(body.event_id);state.events=state.events.filter(e=>e.id!==body.event_id);return ok({ok:true})}
       return ok({});
     }
@@ -276,6 +276,33 @@ for(const viewport of [{width:390,height:844},{width:1280,height:900}])test.desc
     await expect(page.locator('#ciGoogleSave')).toBeDisabled();
     await expect(page.locator('#ciGoogleDelete')).toBeDisabled();
     await expect.poll(()=>copiedIds(page)).toEqual(['keep']);
+  });
+
+  // 서버가 실제로 보내는 꼴(400 + 'Google Calendar 요청 실패 (n)')과 status 'cancelled' 껍데기(시작·끝 없음)는 모두 삭제된 항목.
+  for(const [name,answer] of [['404',{status:400,body:{error:'Google Calendar 요청 실패 (404)'}}],['410',{status:400,body:{error:'Google Calendar 요청 실패 (410)'}}],['cancelled',{status:200,body:{event:{id:'gone',title:'(제목 없음)',calendarId:'primary'},eventColors:{}}}]]){
+    test(`opening a deleted event (${name}) from the saved copy shows 삭제된 항목, not an empty form with an error`,async({page})=>{
+      const state=newState();await mock(page,state);
+      await signIn(page,'calendar');
+      await expect(listEvent(page,'gone')).toBeVisible();
+      await page.route(u=>u.pathname==='/functions/v1/google-calendar'&&u.searchParams.get('action')==='event',r=>r.fulfill({status:answer.status,contentType:'application/json',body:JSON.stringify(answer.body)}));
+      state.hold=true;await page.reload();await ready(page);
+      await listEvent(page,'gone').click();
+      await expect(page.locator('#ciGoogleStatus')).toContainText('삭제된 항목');
+      await expect(page.locator('#ciGoogleSave')).toBeDisabled();
+      await expect(listEvent(page,'gone')).toHaveCount(0);
+      release(state);
+    });
+  }
+  test('another Google failure (500) keeps the event in the list',async({page})=>{
+    const state=newState();await mock(page,state);
+    await signIn(page,'calendar');
+    await expect(listEvent(page,'gone')).toBeVisible();
+    await page.route(u=>u.pathname==='/functions/v1/google-calendar'&&u.searchParams.get('action')==='event',r=>r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'Google Calendar 요청 실패 (500)'})}));
+    state.hold=true;await page.reload();await ready(page);
+    await listEvent(page,'gone').click();
+    await expect(page.locator('#ciGoogleStatus')).toContainText('(500)');
+    await expect(listEvent(page,'gone')).toHaveCount(1);
+    release(state);
   });
 
   test('editing an event in Web2 updates the copy at once',async({page})=>{

@@ -252,6 +252,8 @@ on:
       - 'tests/record-doc.test.mjs'
       - 'tests/home-read-model.test.mjs'
       - 'tests/event-milestone-model.test.mjs'
+      - 'tests/calendar-gone.test.mjs'
+      - 'app/calendar-gone.mjs'
       - 'tests/event-color.test.mjs'
       - 'tests/menu-model.test.mjs'
       - 'tests/note-six.test.mjs'
@@ -683,6 +685,8 @@ on:
       - 'tests/record-doc.test.mjs'
       - 'tests/home-read-model.test.mjs'
       - 'tests/event-milestone-model.test.mjs'
+      - 'tests/calendar-gone.test.mjs'
+      - 'app/calendar-gone.mjs'
       - 'tests/event-color.test.mjs'
       - 'tests/menu-model.test.mjs'
       - 'tests/note-six.test.mjs'
@@ -1187,7 +1191,7 @@ jobs:
         run: node --test tests/meeting-draft-parser.test.mjs
 
       - name: Check home KST day and week boundaries
-        run: node --test tests/home-read-model.test.mjs tests/event-milestone-model.test.mjs tests/event-color.test.mjs tests/data-freshness.test.mjs tests/collection-status.test.mjs tests/multi-owner-ledger.test.mjs tests/collection-cadence.test.mjs
+        run: node --test tests/home-read-model.test.mjs tests/event-milestone-model.test.mjs tests/calendar-gone.test.mjs tests/event-color.test.mjs tests/data-freshness.test.mjs tests/collection-status.test.mjs tests/multi-owner-ledger.test.mjs tests/collection-cadence.test.mjs
 
       - name: Check telegram hourly send (new messages only, night rest, cumulative day summary)
         run: node --test tests/tg-feed-hourly.test.mjs

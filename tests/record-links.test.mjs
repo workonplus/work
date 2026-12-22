@@ -20,7 +20,7 @@ test('끝의 말줄임·가운뎃점·전각 문장부호는 주소에서 뺀다
     assert.deepEqual(recordLinkParts(kept),[{url:kept}],kept);
   assert.deepEqual(recordLinkParts('（https://example.org/a）'),[{text:'（'},{url},{text:'）'}]);
 });
-test('도메인만 쓴 주소 뒤에 붙은 한글은 뺀다. 경로·물음표 뒤와 한글 도메인의 한글은 그대로',()=>{
+test('도메인만 쓴 주소 뒤에 붙은 한글은 뺀다. 한글 경로·숫자 단위와 한글 도메인의 한글은 그대로(경로 뒤 조사는 video-embed.test)',()=>{
   assert.deepEqual(recordLinkParts('https://example.org를 보세요'),[{url:'https://example.org'},{text:'를 보세요'}]);
   assert.deepEqual(recordLinkParts('http://news.example.co.kr:8080에서'),[{url:'http://news.example.co.kr:8080'},{text:'에서'}]);
   for(const kept of ['https://example.org/서울','https://example.org/a?q=3도','https://example.org/#가','https://한글.한국','https://www.example.한국'])
