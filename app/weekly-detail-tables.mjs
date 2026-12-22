@@ -2,8 +2,11 @@
 // - 자료: 그 주 주간보고 행(app_weekly_exec_requests, 주마다 1행)의 임시저장 칸 draft.hand.tables [{id, title, when, who, body, next, from?}] (순서 = 화면·파일 순서).
 //   5. 주요 일정 손 줄(draft.hand.calendar)과 같은 자리·같은 쓰기(weekly-draft-store.js changeWeekDocs)라 DB 모양은 바뀌지 않는다(draft 안쪽 모양은 화면이 검사).
 //   from = 불러온·넣은 회의(겹침 참조 'meeting:<id>'). 그 회의는 제안에서 빠진다.
-// - 표 칸 = 실제 주간보고 한글 서식의 회의 결과 상자 칸(docs/design/weekly-hwpx-draft.md 92행 사실, 5줄 모양): 회의제목 · 일시/장소 · 참석자 · 내용 · 차기일정.
-//   한글 파일에는 그 사람 양식(profile.boxLabels)에 있는 칸 이름을 쓴다(같은 칸의 다른 이름 — 제목·회의 내용·*차기회의 — 만 있으면 그 이름). 다시 읽을 때 상자로 알아보게(template.mjs isBoxTable, 세 줄 이상).
+// - 표 칸 = 회의 결과 상자 네 칸(요청 4949 사용자 결정 2026-12-22): 제목 · 일시/장소 · 참석자 · 회의 내용. 한글 파일에도 늘 이 이름을 쓴다
+//   (팀 자료집의 다른 상자와 같은 이름 — 전에는 사람마다 양식 칸 이름을 따라 '회의제목·내용·차기일정' 다섯 칸으로 나와 한 사람만 달랐다).
+//   '차기일정' 칸은 없앴다 — 차기 일정 글은 '회의 내용' 칸 끝에 한 줄('- 차기 회의 : …', 팀 자료집에서 가장 많이 쓰는 모양)로 넣는다.
+//   옛 칸 이름(회의제목·내용·차기일정·*차기회의 등)은 읽을 때 같은 칸의 다른 이름으로 계속 알아본다(BOX_WORDS → boxProfile).
+//   옛 임시저장의 next 칸은 읽을 때 '회의 내용' 끝 한 줄로 옮긴다(cleanTable — DB 모양은 그대로, 다음 저장 때 next 칸이 빠진다).
 // - 제안: 이번 주 회의·활동(weekly 모델 meetings 줄 — 한 줄 기록·늘 빼는 종류는 이미 빠짐) 가운데 아직 표로 넣지 않고 빼지 않은 것. 답 저장은 지금 길(동작 기록 picks 칸 'details', take·drop·none).
 // 브라우저 저장소에 아무것도 두지 않는다. 내용은 업무 글이라 로그에 쓰지 않는다.
 import {nextPlanLines} from './business-area-model.mjs';
@@ -11,24 +14,43 @@ import {resultLines} from './biz-detail-model.mjs';
 
 export const TABLES_MAX = 30;
 export const FIELDS = Object.freeze([
-  Object.freeze({key: 'title', label: '회의제목', also: ['제목'], max: 200, multi: false}),
+  Object.freeze({key: 'title', label: '제목', also: ['회의제목'], max: 200, multi: false}),
   Object.freeze({key: 'when', label: '일시/장소', also: [], max: 200, multi: false}),
-  Object.freeze({key: 'who', label: '참석자', also: [], max: 300, multi: true}),
-  Object.freeze({key: 'body', label: '내용', also: ['회의 내용'], max: 6000, multi: true}),
-  Object.freeze({key: 'next', label: '차기일정', also: ['*차기회의'], max: 1000, multi: true}),
+  Object.freeze({key: 'who', label: '참석자', also: ['참석'], max: 300, multi: true}),
+  Object.freeze({key: 'body', label: '회의 내용', also: ['내용', '논의결과'], max: 6000, multi: true}),
 ]);
+// 없앤 '차기일정' 칸의 옛 이름(옛 보고서·지난 확정본의 상자를 다시 읽을 때 상자 칸으로 알아보게).
+export const OLD_NEXT_LABELS = Object.freeze(['차기일정', '*차기회의', '차기회의']);
+// 상자 칸으로 알아볼 이름 전부(지금 이름 + 같은 칸의 다른 이름 + 없앤 칸의 옛 이름).
+export const BOX_WORDS = Object.freeze([...new Set([...FIELDS.flatMap(f => [f.label, ...f.also]), ...OLD_NEXT_LABELS])]);
+// 한글 파일 엔진 profile 에 상자 칸 이름(BOX_WORDS)을 더한다(앱이 쓰는 이름을 엔진이 상자로 알아보게 — 엔진 코드에는 양식 글자를 두지 않는다, ⑤-3a).
+export const boxProfile = profile => (profile && Array.isArray(profile.boxLabels) && !BOX_WORDS.every(w => profile.boxLabels.includes(w))
+  ? Object.freeze({...profile, boxLabels: Object.freeze([...new Set([...profile.boxLabels, ...BOX_WORDS])])}) : profile);
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const REF = /^meeting:[A-Za-z0-9_-]{1,64}$/;
 const one = s => String(s ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim();
 const multi = s => String(s ?? '').replace(/\r\n?|[\u2028\u2029]/g, '\n').split('\n').map(one).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 const cutTo = (text, n) => [...text].slice(0, n).join('').trim();
 export const cleanField = (f, v) => cutTo(f.multi ? multi(v) : one(v), f.max);
+// 차기 일정 줄들 → '회의 내용' 끝 한 줄. 줄 앞 '- '·'※'는 떼고 ' / '로 잇는다. 없으면 ''.
+export const NEXT_PREFIX = '- 차기 회의 : ';
+export function nextLine(text) {
+  const parts = String(text ?? '').split(/\r\n?|\n/).map(l => one(l).replace(/^(?:[-·※*]\s*)+/, '').trim()).filter(Boolean);
+  return parts.length ? `${NEXT_PREFIX}${parts.join(' / ')}` : '';
+}
+// 본문 끝에 차기 일정 한 줄(이미 같은 줄이 있으면 그대로).
+export function withNextLine(body, next) {
+  const line = nextLine(next), b = String(body ?? '');
+  if (!line || b.split('\n').map(one).includes(line)) return b;
+  return b.trim() ? `${b.replace(/\s+$/, '')}\n${line}` : line;
+}
 
 // 표 하나를 모양대로(모르는 칸은 버림). id가 틀리면 null. 빈 표도 남는다([+ 표 추가] 빈 표).
 export function cleanTable(t) {
   if (!t || typeof t !== 'object' || Array.isArray(t) || typeof t.id !== 'string' || !ID.test(t.id)) return null;
   const out = {id: t.id};
-  for (const f of FIELDS) { const v = cleanField(f, t[f.key]); if (v) out[f.key] = v; }
+  const src = typeof t.next === 'string' && t.next.trim() ? {...t, body: withNextLine(t.body, t.next)} : t; // 옛 next 칸 → 회의 내용 끝 한 줄
+  for (const f of FIELDS) { const v = cleanField(f, src[f.key]); if (v) out[f.key] = v; }
   if (typeof t.from === 'string' && REF.test(t.from)) out.from = t.from;
   return out;
 }
@@ -38,8 +60,8 @@ export function readTables(list) {
   return out;
 }
 export const isBlank = t => FIELDS.every(f => !t?.[f.key]);
-// 불러오기 전에 물을까: 회의제목·일시/장소 밖 칸(참석자·내용·차기일정)에 글이 있으면.
-export const hasWritten = t => ['who', 'body', 'next'].some(k => !!t?.[k]);
+// 불러오기 전에 물을까: 제목·일시/장소 밖 칸(참석자·회의 내용)에 글이 있으면.
+export const hasWritten = t => ['who', 'body'].some(k => !!t?.[k]);
 
 // 더하기·바꾸기(순수). 넘치면 null.
 export function withTable(list, table) {
@@ -80,7 +102,7 @@ export const hasResult = m => !!resultOf(m).trim();
 export function tableOf(m, {full = false, nameOf = x => String(x?.series_name || x?.title || '')} = {}) {
   const out = {title: one(nameOf(m)), when: whenText(m?.meeting_at, m?.location), ...(m?.id ? {from: `meeting:${String(m.id).toLowerCase()}`} : {})};
   if (!full) return out;
-  return {...out, who: one(m?.attendees), body: resultLines(m).join('\n'), next: nextPlanLines(m?.next_plan).map(t => `- ${t}`).join('\n')};
+  return {...out, who: one(m?.attendees), body: withNextLine(resultLines(m).join('\n'), nextPlanLines(m?.next_plan).join('\n'))};
 }
 
 // ---- 제안 ----
@@ -100,17 +122,12 @@ export const dotDay = day => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(d
 export const meetingIdOf = ref => (REF.test(String(ref ?? '')) ? String(ref).slice(8) : '');
 
 // ---- 한글 파일·[확정] 사진 ----
-// 양식 칸 이름: 그 칸 이름이 양식(boxLabels)에 있으면 그것, 없으면 같은 칸의 다른 이름 가운데 양식에 있는 것, 그것도 없으면 기본 이름.
-export function fileLabels(boxLabels) {
-  const have = new Set(Array.isArray(boxLabels) ? boxLabels.map(one) : []);
-  return Object.fromEntries(FIELDS.map(f => [f.key, have.has(f.label) || !have.size ? f.label : f.also.find(a => have.has(a)) ?? f.label]));
-}
 const lines = v => String(v ?? '').split('\n');
-// 표마다 '(n) 회의제목' 소제목 + 회의 결과 상자(다섯 칸, 빈 칸도 칸은 둔다 — 다시 읽을 때 상자로 알아보게). 빈 표는 넣지 않는다.
-export function fileDetails(tables, boxLabels) {
-  const label = fileLabels(boxLabels);
+// 표마다 '(n) 제목' 소제목 + 회의 결과 상자(네 칸, 빈 칸도 칸은 둔다 — 다시 읽을 때 상자로 알아보게). 빈 표는 넣지 않는다.
+// 칸 이름은 늘 FIELDS 이름(요청 4949 — 사람 양식의 옛 이름을 따르지 않는다).
+export function fileDetails(tables) {
   return readTables(tables).filter(t => !isBlank(t)).map((t, i) => ({heading: `(${i + 1}) ${t.title ?? ''}`.trim(),
-    box: FIELDS.map(f => ({label: label[f.key], lines: t[f.key] ? lines(t[f.key]) : []}))}));
+    box: FIELDS.map(f => ({label: f.label, lines: t[f.key] ? lines(t[f.key]) : []}))}));
 }
 export const SECTION = 'biz_detail';
 // [확정] 사진 한 칸(section 'biz_detail' — 전에 사업 묶음 사진이 쓰던 칸 이름 그대로): 표 하나 = 한 행, 칸마다 한 줄 묶음.
