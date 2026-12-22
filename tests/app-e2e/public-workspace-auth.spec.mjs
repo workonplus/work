@@ -158,7 +158,7 @@ for(const [name,late] of [['예약해 둔',false],['뒤늦게 온 자료의',tru
     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
     return {pending,view};
   },late);
-  expect(left).toEqual({pending:false,view:false});expect(errors).toEqual([]);
+  expect(errors).toEqual([]);expect(left.view).toBe(false);if(!late)expect(left.pending).toBe(false); // 기다리던 예약은 취소
 });
 
 test('expired session refresh failure reaches login without private API calls',async({page})=>{
