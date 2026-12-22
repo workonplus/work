@@ -10,7 +10,7 @@
 //   - details_edits: 같은 묶음의 원래 줄(회의·사업 보고, 열쇠 = 겹침 참조 'meeting:…') 고침 [{ref, text}] · 빼기 [{ref, drop:true}].
 //     원래 기록은 그대로 두고 이 주 보고 글만 바뀐다(데이터 보존). 화면·복사 글에 입힌다(한글 파일은 세부 내용 칸을 비우므로 영향 없음).
 //     WEEKLY-세부내용표: 이제는 2) 세부 내용 제안 [빼기](이번 주 제안에서 뺌)도 이 칸의 {ref, drop:true}다(되돌리기 = 그 항목 지움).
-//   - tables(WEEKLY-세부내용표, 2026-11-29 사용자 결정): 2) 세부 내용 회의 결과 표 [{id, title, when, who, body, next, from?}] — 모양 검사는 weekly-detail-tables.mjs.
+//   - tables(WEEKLY-세부내용표, 2026-11-29 사용자 결정): 2) 세부 내용 회의 결과 표 [{id, title, when, who, body, from?}](옛 next 칸은 읽을 때 body 끝 한 줄로) — 모양 검사는 weekly-detail-tables.mjs.
 //     details(옛 손 줄)는 지우지 않고 읽은 그대로 둔다(데이터 보존). 새 주 화면은 tables만 그린다.
 // - 동작 기록: 더하기·고치기·지우기는 같은 쓰기에 draft.picks 항목(kind 'line', 칸 'calendar'·'notes', act add·fix·cut — weekly-draft-store.js withLinePick).
 // 브라우저 저장소에 아무것도 두지 않는다. 내용은 업무 글이라 로그에 쓰지 않는다.

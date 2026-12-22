@@ -1265,7 +1265,7 @@ export function mountWeeklyHwpx(host, {getWeek, onCarry, onMemory, onDraft, onFl
     // WEEKLY-세부내용표(2026-11-29): 전환 주부터 2. 2) 세부 내용 = 화면 2. 2) 회의 결과 표(그 주 임시저장 draft.hand.tables) — 표마다 '(n) 회의제목' + 회의 결과 상자.
     const det = fresh ? (getWeek().detail?.() ?? {status:'loading'}) : null;
     if (det && det.status !== 'ready') throw Object.assign(new Error(det.status === 'error' ? '세부 내용 표를 불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.' : '세부 내용 표가 아직 다 나오지 않았어요. 잠시 뒤 다시 눌러 주세요.'), {code:'wait'});
-    const detDetails = det ? detailFileRows(det.tables, state.profile?.boxLabels) : null;
+    const detDetails = det ? detailFileRows(det.tables) : null;
     const weekRows = !fresh && orgs0.length ? await readWeekLines({rt, workspaceId:rt.context.read()?.workspace?.id, week:s0.start, orgIds:orgs0.map(o => o.id)}).then(r => r.missing ? null : r.rows).catch(() => s0.context.weekRows ?? null) : null;
     if (state !== s0) throw Object.assign(new Error('주가 바뀌었어요. 다시 눌러 주세요.'), {code:'stale'});
     const siteNames = arrangeSites(siteRows(state), state.layout).shown.map(r => r.org); // S52-25: 3장 구성이 바뀌면 다시 만든다
