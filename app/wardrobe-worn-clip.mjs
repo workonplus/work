@@ -48,8 +48,9 @@ export function coverShape(alpha, cols, rows) {
 // 팔 자리(가운데에서 SLEEVE칸 바깥)에 닿는 줄이 없으면 소매 없음 → 위부터 열림, 소매가 SHORT칸 안에서 끝나면 반소매 → 소매 끝 아래부터 열림, 그 밖(긴 소매)은 null(지금처럼 가림).
 // → {l, r}: {from(이 줄부터), edge: 줄마다 겉옷 바깥 끝(이보다 바깥이 열림)} 또는 null.
 const SLEEVE = 180, SHORT = 300, STRAP = 30;
-function armsOf(lines, first, hem, torso, k, mid) {
-  const out = {};
+// 가는 선(THIN칸까지 — 소매를 지운 그림에 남은 테두리·잔선)은 소매로 세지 않는다.
+function armsOf(all, first, hem, torso, k, mid) {
+  const out = {}, lines = all.map(r => r.filter(([a, b]) => b - a > THIN * k));
   for (const side of ['l', 'r']) {
     const left = side === 'l', far = (a, b) => (left ? a < mid - SLEEVE * k : b > mid + SLEEVE * k), outer = y => { const r = lines[y].filter(([a, b]) => (left ? a < mid : b > mid)); return r.length ? (left ? r[0][0] : r.at(-1)[1]) : null; };
     let last = -1; for (let y = first; y < lines.length; y++) if (lines[y].some(([a, b]) => far(a, b))) last = y;
