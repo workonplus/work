@@ -134,6 +134,7 @@ export async function saveReport(note, report, rt = window.KPTURuntime, {today =
 
 // ---- 열기·만들기 ----
 export async function openReport(kind, from, rt = window.KPTURuntime) {
+  await line; // 아직 가는 중인 저장이 끝난 뒤에 읽는다(다른 기간에 다녀왔을 때 옛 글을 보지 않게)
   const note = await findReviewNote(kind, from, rt);
   return {note, report:note ? reportOf(note) : null};
 }
@@ -173,7 +174,8 @@ export function makeReport(kind, from, rt = window.KPTURuntime, {today = seoulDa
 }
 
 // ---- 덩어리 하나 다시 쓰기 ----
-// 그 기간 기록을 근거로 서버가 덩어리(또는 문단 하나, part)를 다시 쓴다. 저장은 부른 쪽이 고친 곳(t:<id>)으로. 확인되는 글이 없으면 까닭을 던진다.
+// 그 기간 기록을 근거로 서버가 덩어리(또는 문단 하나, part)를 다시 쓴다. 확인되는 글이 없으면 까닭을 던진다.
+// 돌려주는 것은 '지금 덩어리 → 새 덩어리' 함수: 기다리기 전의 덩어리로 덮지 않게, 저장은 부른 쪽이 그 순간의 덩어리에 얹어 고친 곳(t:<id>)으로.
 export async function rewriteTheme(kind, from, theme, {ask, part = null}, rt = window.KPTURuntime, {today = seoulDateKey(new Date())} = {}) {
   const period = reviewPeriod(kind, from), refs = theme.body.filter(x => x.t === 'photo').map(x => x.photo.ref);
   const [events, all] = await Promise.all([quiet(() => readEvents(period, rt), []), quiet(() => readReportPhotos(period, rt, today), [])]);
@@ -181,11 +183,11 @@ export async function rewriteTheme(kind, from, theme, {ask, part = null}, rt = w
   const got = await callAiAssist({kind:'review_report', unit:kind, from:period.from, diary:!hidden('diary'), events, v:2, photos, rewrite}, {rt, timeoutMs:REPORT_TIMEOUT_MS}, TEXT);
   if (!got.ok) throw new Error(TEXT[got.code] || TEXT.internal_error);
   if (!got.data.rewrite) throw new Error(got.data.message || TEXT.internal_error);
-  return applyRewrite(theme, got.data.rewrite, rewrite);
+  return latest => applyRewrite(latest, got.data.rewrite, rewrite);
 }
 
 // ---- 고치기 ----
-// 자리 하나를 고쳐 저장한다(value null = 만든 값으로). 그사이 다른 곳에서 바뀌었으면 새로 읽어 그 위에 이 자리만 다시 고친다. 저장은 누른 차례대로 하나씩.
+// 자리 하나를 고쳐 저장한다(value null = 만든 값으로, 함수 = 읽은 보고서를 보고 값을 정함 — undefined면 저장하지 않음). 그사이 다른 곳에서 바뀌었으면 새로 읽어 그 위에 이 자리만 다시 고친다. 저장은 누른 차례대로 하나씩.
 let line = Promise.resolve();
 export function saveEdit(note, key, value, rt = window.KPTURuntime) {
   const work = async () => {
@@ -193,7 +195,9 @@ export function saveEdit(note, key, value, rt = window.KPTURuntime) {
     for (let attempt = 0; ; attempt++) {
       const now = await findReviewNote(meta.kind, meta.from, rt), report = now && reportOf(now);
       if (!report) throw new Error('보고서를 찾지 못했어요.');
-      const next = withEdit(report, key, value, period);
+      const v = typeof value === 'function' ? value(report) : value;
+      if (v === undefined && typeof value === 'function') return {note:now, report, skipped:true};
+      const next = withEdit(report, key, v, period);
       try { return {note:await saveReport(now, next, rt), report:next}; }
       catch (error) { if (error?.code !== 'note_changed' || attempt) throw error; }
     }

@@ -242,12 +242,26 @@ test('덩어리 다시 쓰기: 보낸 문단·사진, 답을 덩어리에 — �
   assert.equal(R.rewriteAsk(theme, {ask:'x', part:1}, []).part, 1);
   assert.deepEqual(R.applyRewrite(theme, {id:'t-a', part:1, text:'둘을 새로'}, asked).body.map(x => x.text || x.t), ['하나', 'photo', 'photo', '둘을 새로']);
 });
+test('문단 하나 다시 쓰기: 받은 순간의 덩어리에서 그 문단만 — 자리가 밀렸으면 그 글을 찾고, 그 글이 바뀌었으면 덮지 않는다(요청 4878)', () => {
+  const theme = {id:'t-a', title:'제목', body:[{t:'text', text:'하나'}, {t:'text', text:'둘'}]};
+  const asked = R.rewriteAsk(theme, {ask:'x', part:1}, []), got = {id:'t-a', part:1, text:'둘을 새로'};
+  const moved = {title:'고친 제목', body:[{t:'text', text:'새 문단'}, {t:'text', text:'하나 고침'}, {t:'text', text:'둘'}]};
+  assert.deepEqual(R.applyRewrite(moved, got, asked), {title:'고친 제목', body:[moved.body[0], moved.body[1], {t:'text', text:'둘을 새로'}]});
+  assert.throws(() => R.applyRewrite({title:'제목', body:[theme.body[0], {t:'text', text:'사람이 고친 둘'}]}, got, asked), /바뀌어/);
+});
 test('고친 글의 줄바꿈(요청 4844번): 넣은 줄은 살리고 빈칸·빈 줄만 다듬는다, 제목은 네 줄까지, 낱말은 한 줄', () => {
   assert.equal(R.cleanText('lead', '\n\n  첫  줄 \r\n둘째\t줄  \n\n\n\n 셋째 \n\n'), '첫 줄\n둘째 줄\n\n셋째');
   for (const k of ['title', 't:title']) assert.equal(R.cleanText(k, '하나\n\n둘 \n셋\n넷\n다섯'), '하나\n둘\n셋\n넷 다섯');
   assert.equal(R.cleanText('d:2026-12-11:w', '쉰\n날'), '쉰 날'); assert.equal(R.cleanText('title', ' \n '), ''); assert.equal(R.cleanText('title', null), '');
   assert.equal(R.cleanText('title', `${'가'.repeat(79)}\n나`), '가'.repeat(79), '상한에서 잘려도 끝에 빈 줄이 남지 않는다');
   assert.equal([...put(report, 'title', '가'.repeat(200)).edits.title].length, R.textMax('title'));
+});
+test('문단 하나 다시 쓰기: 받은 순간의 덩어리에서 그 문단만 — 자리가 밀렸으면 그 글을 찾고, 그 글이 바뀌었으면 덮지 않는다(요청 4878)', () => {
+  const theme = {id:'t-a', title:'제목', body:[{t:'text', text:'하나'}, {t:'text', text:'둘'}]};
+  const asked = R.rewriteAsk(theme, {ask:'x', part:1}, []), got = {id:'t-a', part:1, text:'둘을 새로'};
+  const moved = {title:'고친 제목', body:[{t:'text', text:'새 문단'}, {t:'text', text:'하나 고침'}, {t:'text', text:'둘'}]};
+  assert.deepEqual(R.applyRewrite(moved, got, asked), {title:'고친 제목', body:[moved.body[0], moved.body[1], {t:'text', text:'둘을 새로'}]});
+  assert.throws(() => R.applyRewrite({title:'제목', body:[theme.body[0], {t:'text', text:'사람이 고친 둘'}]}, got, asked), /바뀌어/);
 });
 test('고친 글의 줄바꿈(요청 4844번): 노트 본문에는 줄바꿈 마디로 담겨 찾기 글·목록에서 이어 붙지 않고, 덧붙인 글로 세지 않는다', async () => {
   const {toPlain} = await import('../app/ed-text.mjs'), {cleanDoc} = await import('../app/ed-schema.mjs'), {previewText} = await import('../app/note-preview.mjs');

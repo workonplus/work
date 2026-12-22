@@ -157,6 +157,9 @@
 #reviewView .rr-add{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); margin-top:14px; }
 #reviewView .rr :is(.rr-why-none,.rr-writing){ color:var(--kptu-muted); font-size:var(--ds-report-note); }
 #reviewView .rr .rr-why-none{ padding-top:22px; }
+/* 다시 쓰는 덩어리: 그 덩어리만 흐리게(수정·끌기 안 됨). '다시 쓰는 중이에요' 줄은 흐리지 않는다. */
+#reviewView .rr .rr-art.is-writing :is(.rr-art-head,.rr-art-body){ opacity:.5; }
+#reviewView .rr .rr-art.is-writing [data-rr-edit]{ cursor:default; box-shadow:none; }
 /* 그날 돌아보기: 누른 날짜 줄 바로 아래 */
 #reviewView .rr-dayp{ grid-column:1/-1; min-width:0; margin:4px 0 8px; padding:12px; border-left:3px solid var(--rr-no); border-radius:8px; background:var(--kptu-surface); }
 #reviewView .rr-dayp-head{ display:flex; align-items:flex-start; gap:var(--ds-chip-row-gap); }

@@ -340,8 +340,12 @@ export function rewriteAsk(theme, {ask, part = null}, photos) {
 // 받은 답 → 새 덩어리. 서버에 보내지 않은 사진(폰 사진첩 등)은 AI 답에 없으니 뒤에 그대로 둔다.
 export function applyRewrite(theme, got, asked) {
   if (got.part !== undefined) {
+    // 문단 하나만: 그 문단만 바꾼다. 그사이 자리가 밀렸으면 보낸 글로 찾고, 그 글이 없어졌으면(고쳤거나 뺌) 덮지 않는다.
+    const texts = theme.body.filter(x => x.t === 'text').map(x => x.text), was = asked.text?.[got.part];
+    const at = was === undefined || texts[got.part] === was ? got.part : texts.indexOf(was);
+    if (at < 0) throw new Error('그 문단이 그사이 바뀌어 다시 쓴 글을 넣지 않았어요.');
     let n = -1;
-    return {title:theme.title, body:theme.body.map(x => (x.t === 'text' && ++n === got.part ? {t:'text', text:got.text} : x))};
+    return {title:theme.title, body:theme.body.map(x => (x.t === 'text' && ++n === at ? {t:'text', text:got.text} : x))};
   }
   const caps = new Map(theme.body.filter(x => x.t === 'photo').map(x => [x.photo.ref, x.photo.cap])), sent = new Set(asked.refs);
   const body = arr(got.body).map(x => (x?.t === 'photo' && x.photo ? {t:'photo', photo:{...x.photo, cap:caps.get(x.photo.ref) || ''}} : x));

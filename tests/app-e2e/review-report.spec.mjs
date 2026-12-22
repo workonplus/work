@@ -2,7 +2,7 @@
 // 글·사진 고치기, 물음에 답 쓰기, 주의 짧은 모양. 처음 만들기 → 열기 → 날짜 누르기 → 다시 만들기 → 새로고침 → 뒤로가기, 자료 적은 달·사진 없는 달·AI 실패, 가로 넘침·하단바 가림·열 때 자리 튐·어두운 화면.
 // 자료는 실제 길이(기록 400줄 안팎)의 가짜 한 달이고, 서버 답은 진짜 서버 규칙에 가짜 AI 답을 넣어 만든다(helpers/review-report-server.mjs).
 import {test, expect} from '@playwright/test';
-import {openReviewHome, oldMonthNote, oldReportNote, MEMO, N_OLD} from './helpers/review-report-server.mjs';
+import {openReviewHome, oldMonthNote, oldReportNote, MEMO, N_OLD, SB} from './helpers/review-report-server.mjs';
 
 const view = page => page.locator('#reviewView');
 const current = page => page.evaluate(() => window.KPTURouter.current);
@@ -541,3 +541,147 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
     });
   });
 }
+
+// 요청 4878 검증 지적: 기다리는 동안(AI 다시 쓰기·저장) 사람이 고친 글이 옛 값으로 덮이지 않는다. 다시 쓰는 덩어리만 잠긴다.
+test.describe('기다리는 동안 고친 글', () => {
+  test.use({viewport:{width:1280, height:900}});
+  const gate = () => { let open; const wait = new Promise(r => { open = r; }); return {wait, open}; };
+  const setup = async page => {
+    const got = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
+    await ready(page);
+    const arts = view(page).locator('[data-rr-theme]'), menu = id => page.locator(`#rowMenu [data-row-item="${id}"]`);
+    const paras = i => arts.nth(i).locator('p[data-rr-edit]');
+    const askRewrite = async (opener) => { await opener.click(); await menu('ai').click(); await page.locator('#kptuAskField').fill('더 짧게'); await page.locator('#kptuAskField').press('Enter'); };
+    const paraMenu = i => arts.nth(i).locator('div.rr-block [data-rr-menu]').first();
+    const write = async (where, text) => { await where.click(); const box = where.locator('textarea'); await box.fill(text); await box.evaluate(e => e.blur()); };
+    const saved = text => expect.poll(() => got.seen.patches.at(-1).raw_text.includes(text)).toBe(true);
+    return {...got, arts, menu, paras, askRewrite, paraMenu, write, saved};
+  };
+
+  test('문단 다시 쓰기 중: 그 덩어리만 잠기고, 다른 덩어리에 쓰던 칸·제목은 그대로, 그 문단만 바뀐다', async ({page}) => {
+    const {seen, state, arts, paras, askRewrite, paraMenu, write, saved} = await setup(page);
+    const before = await paras(0).allTextContents(), titles = await arts.locator('h2').allTextContents(), g = gate();
+    state.hold = g.wait;
+    await askRewrite(paraMenu(0));
+    await expect.poll(() => seen.ai.length).toBe(2);
+    const art = arts.first();
+    await expect(art).toHaveClass(/is-writing/); await expect(art.locator('.rr-writing')).toHaveText('다시 쓰는 중이에요');
+    for (const b of await art.locator('[data-rr-menu], [data-rr-add-text], [data-rr-add-photo]').all()) await expect(b).toBeDisabled();
+    await expect(view(page).locator('[data-rr-again]')).toBeDisabled();
+    await paras(0).first().click(); await art.locator('h2').click();
+    await expect(art.locator('textarea')).toHaveCount(0);
+    await art.locator('h2').focus(); await page.keyboard.press('Alt+ArrowDown');
+    await expect(arts.locator('h2')).toHaveText(titles);
+    // 다른 곳은 고칠 수 있다. 다시 그려도(다른 덩어리의 문단 빼기) 잠금 표시는 남는다
+    await write(view(page).locator('[data-rr-sub]'), '기다리며 쓴 부제'); await saved('기다리며 쓴 부제');
+    await write(paras(1).first(), '기다리며 고친 문단.'); await saved('기다리며 고친 문단.');
+    await view(page).locator('[data-rr-add-theme]').click();
+    await arts.last().locator('h2 textarea').fill('새 테마'); await arts.last().locator('h2 textarea').evaluate(e => e.blur()); await saved('새 테마');
+    await expect(art).toHaveClass(/is-writing/); await expect(art.locator('.rr-writing')).toHaveText('다시 쓰는 중이에요');
+    // 결과가 올 때 열어 둔 수정 칸은 그대로
+    await paras(2).first().click(); const box = paras(2).first().locator('textarea'); await box.fill('아직 쓰는 중인 글');
+    g.open(); state.hold = null;
+    await expect(art).not.toHaveClass(/is-writing/);
+    await expect(paras(0).first()).not.toHaveText(before[0]);
+    expect(await paras(0).allTextContents()).toEqual([expect.any(String), ...before.slice(1)]);
+    await expect(box).toBeFocused(); await expect(box).toHaveValue('아직 쓰는 중인 글');
+    await box.evaluate(e => e.blur()); await saved('아직 쓰는 중인 글');
+    await expect(view(page).locator('[data-rr-again]')).toBeEnabled();
+    await page.reload(); await ready(page);
+    await expect(view(page).locator('[data-rr-sub]')).toHaveText('기다리며 쓴 부제');
+    await expect(paras(1).first()).toHaveText('기다리며 고친 문단.');
+    await expect(paras(2).first()).toHaveText('아직 쓰는 중인 글');
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('수정 칸을 열어 둔 채 다시 쓰기: 쓰던 글을 먼저 저장하고 남긴다. 실패하면 잠금이 풀린다', async ({page}) => {
+    const {seen, state, arts, paras, askRewrite, paraMenu, saved} = await setup(page);
+    await arts.first().locator('[data-rr-add-text]').click(); // 새 문단을 쓰던 칸을 열어 둔 채
+    await arts.first().locator('textarea').fill('열어 둔 채 쓴 글.');
+    await askRewrite(paraMenu(0));
+    await expect(arts.first()).not.toHaveClass(/is-writing/);
+    await expect.poll(() => seen.ai.length).toBe(2);
+    expect(seen.ai.at(-1).rewrite.text).toContain('열어 둔 채 쓴 글.');
+    await expect(paras(0).last()).toHaveText('열어 둔 채 쓴 글.'); await saved('열어 둔 채 쓴 글.');
+    const kept = await paras(0).allTextContents(), g = gate();
+    state.hold = g.wait; state.ai = 'down';
+    await askRewrite(paraMenu(0));
+    await expect(arts.first()).toHaveClass(/is-writing/);
+    g.open(); state.hold = null;
+    await expect(arts.first()).not.toHaveClass(/is-writing/);
+    await expect(paraMenu(0)).toBeEnabled(); await expect(view(page).locator('[data-rr-again]')).toBeEnabled();
+    expect(await paras(0).allTextContents()).toEqual(kept);
+    expect(seen.errors).toEqual([]);
+  });
+
+  for (const back of [true, false]) test(`다시 쓰는 중 다른 기간으로: ${back ? '돌아와도 잠겨 있고 결과가 들어온다' : '떠나 있는 동안 끝나도 그 달에 저장된다'}`, async ({page}) => {
+    const {seen, state, arts, askRewrite} = await setup(page);
+    const head = arts.first().locator('h2'), g = gate();
+    state.hold = g.wait;
+    await askRewrite(arts.first().locator('.rr-art-head [data-rr-menu]'));
+    await expect.poll(() => seen.ai.length).toBe(2);
+    state.hold = null;
+    await view(page).locator('[data-rr-go="-1"]').click();
+    await expect(view(page).locator('[data-rr-name]')).toHaveText('2026년 11월'); await ready(page);
+    if (back) {
+      await view(page).locator('[data-rr-go="1"]').click();
+      await expect(view(page).locator('[data-rr-name]')).toHaveText('2026년 12월'); await ready(page);
+      await expect(arts.first()).toHaveClass(/is-writing/);
+      await expect(view(page).locator('[data-rr-again]')).toBeDisabled();
+      g.open();
+      await expect(head).toHaveText('산에 오른 날');
+    } else {
+      g.open();
+      await expect.poll(() => seen.patches.some(p => p.metadata.review.from === '2026-12-01' && p.raw_text?.includes('산에 오른 날'))).toBe(true);
+      await view(page).locator('[data-rr-go="1"]').click();
+      await expect(view(page).locator('[data-rr-name]')).toHaveText('2026년 12월'); await ready(page);
+      await expect(head).toHaveText('산에 오른 날');
+    }
+    await expect(arts.first()).not.toHaveClass(/is-writing/);
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('답 저장이 가는 동안 고친 문단은 답이 돌아와도 남는다', async ({page}) => {
+    const {seen, paras, write, saved} = await setup(page);
+    const g = gate(); let held = 0;
+    await page.route(`${SB}/rest/v1/app_notes**`, async r => {
+      const body = r.request().method() === 'PATCH' ? r.request().postDataJSON() : null;
+      if (!held && Object.keys(body?.metadata?.review?.report?.edits || {}).some(k => k.startsWith('a:'))) { held = 1; await g.wait; }
+      return r.fallback();
+    });
+    const li = view(page).locator('[data-rr-asks] li').filter({hasText:'병원에는 다시 갔나요?'});
+    await li.locator('[data-rr-answer]').click();
+    await li.locator('textarea').fill('좋았다');
+    await li.getByRole('button', {name:'저장'}).click();
+    await expect.poll(() => held).toBe(1);
+    await write(paras(1).first(), '답을 보내며 고친 문단.');
+    g.open();
+    await expect(view(page).locator('.rr-answer')).toHaveText('좋았다');
+    await expect(paras(1).first()).toHaveText('답을 보내며 고친 문단.');
+    await saved('답을 보내며 고친 문단.');
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('다른 기간으로 옮긴 뒤 누른 [되돌리기]는 고쳤던 그 달을 되돌린다', async ({page}) => {
+    const {seen, write, saved} = await setup(page);
+    await write(view(page).locator('[data-rr-title]'), '되돌릴 제목'); await saved('되돌릴 제목');
+    await view(page).locator('[data-rr-go="-1"]').click();
+    await expect(view(page).locator('[data-rr-name]')).toHaveText('2026년 11월'); await ready(page);
+    const n = seen.patches.length;
+    await page.keyboard.press('Control+z'); // 알림은 그사이 사라질 수 있다
+    await expect.poll(() => seen.patches.length).toBeGreaterThan(n);
+    expect(seen.patches.at(-1).metadata.review.from).toBe('2026-12-01');
+    expect(seen.patches.at(-1).metadata.review.report.edits.title).toBeUndefined();
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('사진 위 ⋯ 점은 사진 위 글자색(마우스를 올려도)', async ({page}) => {
+    await setup(page);
+    const ink = await page.evaluate(() => { const i = document.createElement('i'); i.style.color = 'var(--ds-photo-ink)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
+    for (const dot of await view(page).locator('.rr-on-photo > .more-dots').all()) await expect(dot).toHaveCSS('color', ink);
+    const hero = view(page).locator('.rr-hero .rr-on-photo'), rest = await hero.evaluate(e => getComputedStyle(e).backgroundColor);
+    await hero.hover();
+    await expect(hero.locator('.more-dots')).toHaveCSS('color', ink);
+    await expect(hero).toHaveCSS('background-color', rest);
+  });
+});
