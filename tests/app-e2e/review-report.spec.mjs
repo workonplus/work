@@ -936,7 +936,7 @@ for (const [name, use] of [['PC 1280', {viewport:{width:1280, height:900}}], ['�
     await expect.poll(() => edits()).toEqual({sub:'열린 칸에 쓴 부제'});
     await write(title, '하나'); await expect.poll(() => edits().title).toBe('하나'); await expect(undo).toBeVisible();
     await fill(title, '둘'); await tap(undo);
-    await expect(notice).toContainText('그 뒤에 또 고쳐서 되돌리지 않았어요');
+    await expect(notice).toContainText('그 뒤에 또 수정해서 되돌리지 않았어요');
     await expect(title).toHaveText('둘'); await expect.poll(() => edits().title).toBe('둘');
     await page.keyboard.press('Control+z'); await expect.poll(() => edits().title).toBe('하나');
     expect(seen.errors).toEqual([]);

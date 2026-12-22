@@ -175,7 +175,7 @@ export function createEdits(host) {
     if (await back.done === 'saved' || job.state === 'failed') return {status:'done'};
     if (back.why?.code === 'conflict') {
       if (!tracks.some(j => j.seq > job.seq && j.book === job.book && j.key === job.key) || !again(job)) return {status:'conflict'};
-      host.say(`그 뒤에 또 고쳐서 되돌리지 않았어요: ${job.label}`, {error:true}); return {silent:true};
+      host.say(`그 뒤에 또 수정해서 되돌리지 않았어요: ${job.label}`, {error:true}); return {silent:true};
     }
     if (!again(job)) return false;
     host.say(`되돌리지 못했어요: ${job.label}`, {error:true, entry:job.entry}); return {silent:true};

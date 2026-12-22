@@ -298,7 +298,7 @@ function sync(key) {
 // ---- 덩어리 고치기: 고친 덩어리 통째를 t:<id>에 둔다. 메뉴·사진 고르기처럼 기다린 뒤에도 그때의 덩어리를 고친다(work). ----
 const themeOf = id => st.report.themes.find(t => t.id === id);
 function editTheme(book, id, work, label) {
-  if (writing.has(`${book.id}:${id}`)) { notify('다시 쓰는 중이라 고치지 않았어요.', {error:true}); return; }
+  if (writing.has(`${book.id}:${id}`)) { notify('다시 쓰는 중이라 수정하지 않았어요.', {error:true}); return; }
   edits.submit(book, themeEdit(id, work, {create:shows(book) && !!themeOf(id)?.loose}), {label});
 }
 // 글 자리 키 → 지금 값. 문단 b:<id>:<차례>, 테마 제목 h:<id>.

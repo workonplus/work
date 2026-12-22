@@ -114,7 +114,7 @@ test('앞 알림의 되돌리기는 뒤에 고친 같은 테마의 다른 문단
   await write(a, {kind:'b', id:'t1', key:'b:t1:1', at:1, was:'나', text:'나나'}).done;
   assert.deepEqual(await first.undo(), {status:'done'}); assert.deepEqual(paras(edits.shown(a)), ['가', '나나']);
   await write(a, {key:'title', text:'하나'}).done; const one = stack.at(-1); await write(a, {key:'title', text:'둘'}).done;
-  assert.deepEqual(await one.undo(), {silent:true}); assert.match(said.at(-1)[0], /또 고쳐서/);
+  assert.deepEqual(await one.undo(), {silent:true}); assert.match(said.at(-1)[0], /또 수정해서/);
   assert.equal(server.n1.edits.title, '둘'); assert.deepEqual(stack.slice(-2).map(e => e.label), ['하나', '둘']);
 });
 
