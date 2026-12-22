@@ -3,7 +3,8 @@ import {waitHtml, waitInlineHtml, failHtml} from './wait-state.js';
 import {createMemoThread} from './memo-thread.js'; // S69-95 NOTE-메모넓히기: 보고 창 맨 아래 메모 칸
 const mrdMemoThread=createMemoThread();
 // LINK-서로연결(요청 4325): 메모 칸 위 '연결' 줄(공용 link-line.js). 못 받아도 보고 본문·첨부는 그대로.
-function mrdPaintLinks(m){const host=document.querySelector('#mrdLinks');if(!host)return;const title=m.title||'',id=m.id;void import('./link-line.js').then(x=>{if(mrdCurrent?.id!==id)return;x.mountLinkLine(host,{me:{type:'meeting',ref:id},title,from:{kind:'meeting',back:()=>void window.KPTUMeetingRoundDetail.open(id)}})}).catch(()=>{})}
+const mrdLinkLine=id=>import('./link-line.js').then(async x=>{await x.preloadLinks({type:'meeting',ref:id});return x}).catch(()=>null); // 연결 줄은 창이 뜨기 전에 읽어 둔다
+function mrdPaintLinks(m,x){const host=document.querySelector('#mrdLinks');if(!host||!x)return;const title=m.title||'',id=m.id;x.mountLinkLine(host,{me:{type:'meeting',ref:id},title,from:{kind:'meeting',back:()=>void window.KPTUMeetingRoundDetail.open(id)}})}
 import {notify,askConfirm} from './small-notice.js'; // UI-알림창정리: 브라우저 기본 알림창 대신 공용 작은 알림
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {meetingInputValue,toMeetingISO,seoulDateKey} from './meeting-time.js';
@@ -355,10 +356,11 @@ function mrdRenderMeetingInfo(m){
 }
 // 사업 보고 한 건을 읽어 창 안(보기 면)에 채운다. 팝업으로 열든 세 번째 칸에 붙이든 같은 길이다.
 async function mrdLoadMeeting(id,epoch){
-  const [mr,docs,tasks]=await Promise.all([
+  const [mr,docs,tasks,linkLine]=await Promise.all([
     mrdApi('/rest/v1/app_meetings?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'),
     mrdApi('/rest/v1/app_documents?meeting_id=eq.'+encodeURIComponent(id)+'&select=*&order=created_at.asc'),
-    mrdReadTasks(id)
+    mrdReadTasks(id),
+    mrdLinkLine(id)
   ]);
   if(epoch!==mrdRequestEpoch)return false;
   const m=mr?.[0];if(!m)throw new Error(word('사업 보고를 찾을 수 없어요.'));
@@ -369,7 +371,7 @@ async function mrdLoadMeeting(id,epoch){
   mrdRenderMaterials(docs);
   // S69-95 NOTE-메모넓히기: 보고 창 맨 아래 메모 칸(노트·저장한 글과 같은 부품). 원문 제목 사본은 보고 이름 · 날짜.
   mrdMemoThread.attach(document.querySelector('#mrdMemos'),{type:'meeting',id:m.id,title:[mrdMeetingName(m)||word('사업 보고'),formatMeetingWhen(m,{year:'numeric'})].filter(Boolean).join(' · ')});
-  mrdPaintLinks(m);
+  mrdPaintLinks(m,linkLine);
   document.querySelector('#mrdStatus').textContent='';
   mrdResetTaskForm();mrdSetEdit(false);
   return true;

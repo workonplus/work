@@ -31,6 +31,11 @@ export function mountLinkLine(host, opts) {
   mounted.set(host, inst);
   return inst;
 }
+// 창을 띄우기 전에 줄을 미리 읽어 둔다(보고 창처럼 아래에 붙은 창은 뒤늦게 줄이 늘면 내용이 통째로 밀린다). 늦거나 실패해도 창은 연다.
+export const preloadLinks = me => Promise.race([
+  readConnections(me).then(got => { cache.set(linkKey(me), got); }, () => {}),
+  new Promise(done => setTimeout(done, 2000)),
+]);
 export function detachLinkLine(host) { const was = mounted.get(host); was?.detach(); mounted.delete(host); if (host) { host.replaceChildren(); host.hidden = true; } }
 
 function createLine(host, first) {
@@ -39,6 +44,7 @@ function createLine(host, first) {
   let data = cache.get(id) || null;
   const hidden = new Set();
   host.hidden = false;
+  host.classList.add('link-box');
   host.innerHTML = `<div class="link-head"><button type="button" class="row-act link-toggle" data-link-toggle aria-expanded="${!folded}"><span>연결</span><span class="link-count" data-link-count></span>${chevHtml(false)}</button><button type="button" class="row-act link-add" data-link-add aria-haspopup="dialog" aria-expanded="false">+ 연결하기</button><span class="link-fail" data-link-fail role="status" hidden>연결을 못 읽었어요 <button type="button" class="row-act link-retry" data-link-retry>다시</button></span></div><ul class="link-list" data-link-list></ul>`;
   const list = host.querySelector('[data-link-list]'), toggle = host.querySelector('[data-link-toggle]');
   const rows = () => merged(me, data, opts.noteLinks?.() || null).filter(r => !hidden.has(r.key));
