@@ -10,7 +10,7 @@ import {readPlants, createPlant} from './life-plants-data.js';
 import {plantItems, plantProp, newPlantInput, MINE, SEEN, KIND, PAST, pastOf, pastLine} from './life-plants-model.mjs';
 import {effectiveProps} from './note-props-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
-import {notePhotoFiles, seoulDay} from './note-timeline-model.mjs';
+import {plantCover, seoulDay} from './note-timeline-model.mjs';
 import {markIconHtml} from './note-timeline-icons.mjs';
 import {photoElement, ownerScope} from './diary-data.js';
 import {requestLifeOpen} from './basket-note-tasks.js';
@@ -126,7 +126,7 @@ export function openPlantPick(trigger, {items, rt = window.KPTURuntime, fileOf, 
       return `<div class="pp-item"><button type="button" class="row-act lp-merge-row" data-pp-pick="${esc(n.id)}"><span class="lp-merge-pic pp-pic"></span><span class="lp-merge-text"><b>${esc(noteLineTitle(n))}</b>${has ? '<span>이미 있어요</span>' : subOf(g, n) ? `<span>${esc(subOf(g, n))}</span>` : ''}</span></button></div>`;
     }).join('')}</div>`)).join('') : emptyHtml(any ? '찾는 식물 없음' : '아직 식물이 없어요')) + (P.locked ? `<p class="pp-locked">잠긴 식물 ${P.locked}그루는 빠졌어요</p>` : '');
     for (const g of shown) for (const n of g.notes) {
-      const file = notePhotoFiles(n)[0], slot = list.querySelector(`[data-pp-pick="${CSS.escape(n.id)}"] .pp-pic`);
+      const file = plantCover(n), slot = list.querySelector(`[data-pp-pick="${CSS.escape(n.id)}"] .pp-pic`);
       if (!file) { slot.innerHTML = markIconHtml('sprout', 'lw-ico'); continue; }
       if (!pics.has(n.id)) pics.set(n.id, photoElement({id: n.id}, file, 'small', {label: '', rt, link: false, retry: false, keep: true}));
       slot.append(pics.get(n.id));
