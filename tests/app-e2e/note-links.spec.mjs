@@ -9,9 +9,9 @@ test.use({hasTouch:true});
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const A='a6900000-0000-4000-8000-000000000001',B='a6900000-0000-4000-8000-000000000002',L='a6900000-0000-4000-8000-000000000009';
 const note=(id,title,raw,at,extra={})=>({id,workspace_id:'w',kind:'note',title,raw_text:raw,occurred_at:at,created_at:at,updated_at:at,archived_at:null,ai_export_allowed:true,attachments:[],metadata:{},doc:null,...extra});
-async function fixture(page,width){
+async function fixture(page,width,extra=[]){
  await page.setViewportSize({width,height:900});
- const notes=[note(A,'회의 메모','오늘 회의 정리','2026-11-20T01:00:00Z'),note(B,'임금 교섭 일정','교섭 날짜','2026-11-19T01:00:00Z'),note(L,'임금 비밀','잠긴 글','2026-11-18T01:00:00Z')];
+ const notes=[note(A,'회의 메모','오늘 회의 정리','2026-11-20T01:00:00Z'),note(B,'임금 교섭 일정','교섭 날짜','2026-11-19T01:00:00Z'),note(L,'임금 비밀','잠긴 글','2026-11-18T01:00:00Z'),...extra];
  const writes=[],errors=[];let stamp=10;
  page.on('pageerror',e=>errors.push(e.message));
  await openHome(page);
@@ -101,5 +101,106 @@ test('[[ 목록 부품이 늦게 와도 편집기가 보이자마자 친 [[ 는 
  await page.keyboard.type(' [[');
  await expect(page.locator('.ed-notelink')).toBeVisible();
  await expect(page.locator('.ed-notelink [data-ed-note-link]')).toHaveCount(2);
+ expect(f.errors).toEqual([]);
+});
+
+// #4981 폰: 새 노트 창에도 '[[' 목록 · 목록은 자판 위 · [넣기 ▾] › [노트 연결]·[하위 노트] · 읽기 화면 링크에서 뒤로 한 번. 폰 412·폴드 폭 700, 터치, 자판 흉내(보이는 화면 520).
+const KB=520,D='a6900000-0000-4000-8000-000000000004';
+async function phone(page,width,extra=[]){
+ const f=await fixture(page,width,extra);
+ for(const n of f.notes)n.parent_note_id=null;
+ const posts=f.posts=[];
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes',async r=>{
+  const req=r.request();if(req.method()!=='POST')return r.fallback();
+  const body=req.postDataJSON(),at=`2026-11-22T00:00:0${posts.length}Z`,row=note(`a6900000-0000-4000-8000-0000000001${String(posts.length).padStart(2,'0')}`,body.title,body.raw_text,at,{parent_note_id:null,...body});
+  posts.push(body);f.notes.unshift(row);return r.fulfill({json:[structuredClone(row)]});
+ });
+ return f;
+}
+const keyboard=(page,on)=>page.evaluate(([on,h])=>{const vv=window.visualViewport;if(on)Object.defineProperty(vv,'height',{configurable:true,get:()=>h});else delete vv.height;vv.dispatchEvent(new Event('resize'));},[on,KB]);
+const NEW='#edWindow .ProseMirror';
+async function newWindow(page){await page.locator('[data-note-new]:visible').first().click();await expect(page.locator(NEW)).toBeVisible();await page.locator(NEW).click();}
+const insert=async(page,root,key)=>{await page.locator(`${root} .ed-tools [data-ed-cmd="gInsert"]`).click();await page.locator(`${root} [data-ed-panel="gInsert"] [data-ed-cmd="${key}"]`).click();};
+// 상자가 다 보인다: 자판 위, 화면 안, 맨 위 겹.
+const inSight=async(page,sel)=>expect.poll(()=>page.locator(sel).evaluate((b,h)=>{const r=b.getBoundingClientRect(),t=document.elementFromPoint(r.left+r.width/2,r.bottom-6);return r.top>=0&&r.bottom<=h&&r.left>=0&&r.right<=innerWidth&&b.contains(t);},KB)).toBe(true);
+for(const width of [412,700]){
+ test(`폰 새 노트 창: [[ (자판 넣기·전각·미리 닫힌 괄호·조합) → 고르면 링크로 저장 (${width})`,async({page})=>{
+  test.setTimeout(120000);
+  const f=await phone(page,width);
+  await newWindow(page);await keyboard(page,true);
+  const pop=page.locator('.ed-notelink'),field=page.locator(NEW);
+  await page.keyboard.insertText('［［');
+  await expect(pop.locator('[data-ed-note-link]')).toHaveCount(3);await inSight(page,'.ed-notelink');
+  await page.keyboard.press('Backspace');await page.keyboard.press('Backspace');await expect(pop).toBeHidden();
+  // 자판이 ']]'를 미리 넣는 경우: 고르면 ']]'도 함께 바뀐다.
+  await page.keyboard.insertText('[[]]');await page.keyboard.press('ArrowLeft');await page.keyboard.press('ArrowLeft');
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition',{text:'임금 교',selectionStart:4,selectionEnd:4});
+  await expect(pop.locator('[data-ed-note-link]')).toHaveText(['임금 교섭 일정']);
+  await pop.locator('[data-ed-note-link]').tap();
+  await expect(field.locator('a')).toHaveText('임금 교섭 일정');
+  await expect.poll(async()=>(await field.innerText()).trim()).toBe('임금 교섭 일정');
+  await keyboard(page,false);
+  await page.locator('#edWindow [data-edw-save]').click();
+  await expect.poll(()=>f.posts.length).toBe(1);
+  expect(JSON.stringify(f.posts[0].doc)).toContain(`?view=basket&note=${B}`);
+  expect(f.errors).toEqual([]);
+ });
+ test(`폰 고치기: 커서 줄이 자판에 가려도 [[·/ 목록은 자판 위 · [노트 연결]은 찾기 칸으로 (${width})`,async({page})=>{
+  test.setTimeout(120000);
+  const f=await phone(page,width,[note(D,'긴 노트',Array.from({length:40},(_,i)=>`줄 ${i}`).join('\n'),'2026-11-21T01:00:00Z')]);
+  await page.locator(`[data-note-row="${D}"]`).click();
+  await noteMenuAction(page,'data-note-edit',{width});
+  const root='[data-note-detail]',field=page.locator(`${root} [data-note-body-field] .ProseMirror`),pop=page.locator('.ed-notelink');
+  await expect(field).toBeVisible();await field.click();await page.keyboard.press('Control+End');await page.keyboard.press('Enter');
+  await page.keyboard.type('[[');await expect(pop).toBeVisible();
+  await keyboard(page,true);await inSight(page,'.ed-notelink'); // 목록이 뜬 뒤에 자판이 올라와도
+  await page.keyboard.press('Backspace');await page.keyboard.press('Backspace');
+  await page.keyboard.type('/');await inSight(page,'.ed-slash[aria-label="넣을 블록"]');await page.keyboard.press('Backspace');
+  await insert(page,root,'noteLink');
+  const find=pop.locator('.ed-notelink-find');await expect(find).toBeFocused();await inSight(page,'.ed-notelink');
+  await expect(pop.locator('[data-ed-note-link]')).toHaveCount(3);
+  await page.keyboard.insertText('교섭');await expect(pop.locator('[data-ed-note-link]')).toHaveCount(1);
+  await pop.locator('[data-ed-note-link]').tap();
+  await expect(pop).toBeHidden();await expect(field.locator('a')).toHaveText('임금 교섭 일정');await expect(field).toBeFocused();
+  expect(f.errors).toEqual([]);
+ });
+}
+test('폰 새 노트에서 하위 노트: 쓰던 글을 먼저 저장 → 하위 노트 → 이어 쓰고 뒤로가도 글이 남는다 (412)',async({page})=>{
+ test.setTimeout(120000);
+ const f=await phone(page,412);
+ await newWindow(page);await page.keyboard.type('쓰던 글');await page.keyboard.press('Enter');
+ await insert(page,'#edWindow','subnote');
+ await expect.poll(()=>f.posts.length).toBe(2);
+ expect(f.posts[0].raw_text).toContain('쓰던 글');expect(f.posts[0].parent_note_id).toBeUndefined();
+ const parent=f.notes.find(n=>n.raw_text.includes('쓰던 글')).id,child=f.notes.find(n=>n.parent_note_id===parent).id;
+ const name=page.locator('#edWindow .ed-subnote-input');await expect(name).toBeFocused();
+ await page.keyboard.insertText('첫 하위');await page.keyboard.press('Enter');
+ await expect.poll(()=>f.notes.find(n=>n.id===child).title).toBe('첫 하위');
+ await page.locator(NEW).locator('p').last().click();await page.keyboard.type('뒤에 쓴 글');
+ await page.goBack();
+ await expect(page.locator('#edWindow')).toHaveCount(0);
+ const read=page.locator('[data-note-detail] [data-basket-read-text]');
+ await expect(read).toContainText('뒤에 쓴 글');
+ expect(f.posts.length).toBe(2);
+ await read.locator('.ed-subnote',{hasText:'첫 하위'}).tap();
+ await expect(page.locator('[data-note-crumb]')).toContainText('첫 하위');
+ await page.goBack();
+ await expect(read).toContainText('뒤에 쓴 글');
+ expect(f.errors).toEqual([]);
+});
+test('폰 읽기 화면: 연결한 노트를 누르고 뒤로 한 번 = 읽던 자리 (412)',async({page})=>{
+ test.setTimeout(120000);
+ const p=content=>({type:'paragraph',attrs:{style:'body'},content});
+ const doc={v:'ed1',doc:{type:'doc',content:[...Array.from({length:50},(_,i)=>p([{type:'text',text:`줄 ${i}`}])),p([{type:'text',text:'임금 교섭 일정',marks:[{type:'link',attrs:{href:`https://work.example.com/app/?view=basket&note=${B}`}}]}])]}};
+ const f=await phone(page,412,[note(D,'긴 노트','줄','2026-11-21T01:00:00Z',{doc,parent_note_id:null})]);
+ await page.locator(`[data-note-row="${D}"]`).click();
+ const read=page.locator('[data-note-detail] [data-basket-read-text]'),link=read.locator('a',{hasText:'임금 교섭 일정'});
+ await link.scrollIntoViewIfNeeded();await page.waitForTimeout(200);
+ const y=await page.evaluate(()=>scrollY);expect(y).toBeGreaterThan(200);
+ await link.tap();await expect(read).toContainText('교섭 날짜');
+ await page.goBack();
+ await expect(link).toBeVisible();
+ await expect.poll(async()=>Math.abs(await page.evaluate(()=>scrollY)-y)).toBeLessThan(40);
  expect(f.errors).toEqual([]);
 });

@@ -262,7 +262,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   }
   function requestClose({fromBack = false} = {}) {
     if (closed) return;
-    if (fromBack || saving || !changed()) { close(); return; }
+    if (fromBack || saving || !changed()) { close({back: fromBack}); return; }
     ask();
   }
   function onTab(e) {
@@ -304,7 +304,8 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   }
 
   // ── close ──
-  function close({silent = false, saved = false} = {}) {
+  // back: 뒤로가기로 닫힘(묻지 않고 닫는 길) — 여는 곳이 저장 안 된 글을 어떻게 할지 정할 때 쓴다.
+  function close({silent = false, saved = false, back = false} = {}) {
     if (closed) return;
     closed = true;
     WIDE.removeEventListener('change', onWide); PHONE.removeEventListener('change', placeBesideNav); window.removeEventListener('resize', placeBesideNav);
@@ -312,7 +313,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     if (share.getAttribute('aria-expanded') === 'true') exportSheet?.dismiss();
     if (leavingTab) { leavingTab = null; closeSheet?.dismiss(); }
     if (!asking && closeSheet && current === handle) closeSheet.dismiss();
-    const value = now(), mine = own(), result = {saved: (saved || savedOnce) && !isChanged(baseValue(), value) && !mine, changed: (isChanged(baseValue(), value) && !!editor) || mine, value, text: toPlain(value), spot: editor?.caretSpot() || null};
+    const value = now(), mine = own(), result = {saved: (saved || savedOnce) && !isChanged(baseValue(), value) && !mine, changed: (isChanged(baseValue(), value) && !!editor) || mine, back, value, text: toPlain(value), spot: editor?.caretSpot() || null};
     if (boxLayer) { const layer = boxLayer; boxLayer = null; layer.close(); }
     shell.classList.add('hidden'); shell.setAttribute('aria-hidden', 'true');
     window.KPTUA11y?.dialog.deactivate?.(shell, {restoreFocus: false});

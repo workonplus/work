@@ -2410,9 +2410,10 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (newDraft.owner !== owner) newDraft = {owner, text:''};
     const {openNoteWindow} = await import('./note-window.js');
     if (owner !== scope() || selected || bigWriter) return;
-    bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), open:trigger => openAddPicker(trigger)}, onClose:({saved, text:letters}) => {
+    bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}), onClose:({saved, text:letters}) => {
       bigWriter = null;
       if (owner !== scope()) return;
+      if (saved?.subs) notes = [...saved.subs, ...notes]; // 새 노트 창에서 만든 하위 노트
       if (!dropped) newDraft = {owner, text:saved ? '' : String(letters || '')};
       // NOTE-주소로 가져오기: [가져오기]로 만든 노트는 폴더까지 넣은 채 만들어졌고 목록 줄은 아래 syncImported가 올린다(열지 않고 목록에 둔다).
       if (saved?.kind === 'note' && !saved.imported) { noteAdded(saved, {open:true}); return; }
@@ -2654,6 +2655,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   async function resumeEdit(r) {
     if (!r || busy || selected?.id !== r.from || editing) return;
+    if (r.read) { window.scrollTo({top:r.y, behavior:'instant'}); return; }
     await startEdit();
     if (selected?.id !== r.from) return;
     window.scrollTo({top:r.y, behavior:'instant'}); if (editFrom) editFrom = {spot:field?.screenSpot() || null, y:r.y};
@@ -2702,13 +2704,23 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     box.hidden = !drew;
     return drew;
   }
+  // #4981: 읽던 글 안의 하위 노트·연결한 노트로 건너간다. 겹 하나를 쌓아(하위 노트는 open이 이미 쌓는다) 뒤로가기 한 번 = 읽던 노트의 그 자리.
+  async function goLinked(id) {
+    const from = selected?.id, y = window.scrollY;
+    if (!from || from === id) return;
+    pageOwnsScroll(true); // 떠나는 칸의 자리는 돌아올 때 resumeEdit이 맞춘다(브라우저의 자동 복원이 뒤에 덮지 않게) — 새 칸은 다시 자동
+    if (!await openReady(id)) return;
+    if (subLayers[subLayers.length - 1]?.from !== from) pushSubLayer(from, id);
+    pageOwnsScroll(false);
+    const top = subLayers[subLayers.length - 1]; if (top?.from === from) top.resume ||= {from, y, read:true};
+  }
   // 블록을 누르면 그 하위 노트로(잠긴 노트는 한 줄 알림). 블록은 그 노트로 가는 링크라 아래 노트 연결 링크 누르기보다 먼저 받고 거기서 멈춘다.
   detail.addEventListener('click', e => {
     const b = e.target.closest?.('[data-note-read] a.ed-subnote[data-subnote]'); if (!b) return;
     e.preventDefault(); e.stopImmediatePropagation(); if (busy) return;
     const row = findNote(b.dataset.subnote);
     if (!row || pinLock.noteHidden(row)) { showToast(row ? '잠긴 노트예요.' : '하위 노트를 찾지 못했어요. 삭제됐을 수 있어요.'); return; }
-    open(row.id);
+    void goLinked(row.id);
   });
   // 읽기 화면에서 노트 연결 링크를 누르면 새 창이 아니라 이 화면에서 그 노트를 연다(목록에 없거나 잠겼으면 한 줄 알림).
   detail.addEventListener('click', e => {
@@ -2717,7 +2729,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     e.preventDefault();
     const row = notes.find(n => n.id.toLowerCase() === target);
     if (!row || pinLock.noteHidden(row)) { showToast(row ? '잠긴 노트예요.' : '연결한 노트를 찾지 못했어요. 삭제됐을 수 있어요.'); return; }
-    if (!busy) open(row.id);
+    if (!busy) void goLinked(row.id);
   });
   // '놓인 곳' 칩 = 그 조직·사업 화면을 노트 위에 연다(뒤로가기 한 번 = 이 노트). [+ 조직·사업] = ⋯ [연결하기]와 같은 고르기.
   detail.addEventListener('click', e => {

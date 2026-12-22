@@ -18,6 +18,7 @@ import {toPlain} from './ed-text.mjs';
 import {mountUploadRows} from './upload-progress.js'; // UI-올리기진행표시: 저장 뒤 올라가는 글 안 사진·파일의 막대 + %
 import {iconNode} from './tree-icons.js';
 import {readImportUrl} from './note-import-model.mjs'; // NOTE-주소로 가져오기: 주소 칸 앞 확인(읽기·저장은 note-import.js가 뒤에서)
+import {windowNoteLinks, withSubnotes} from './note-links.js'; // #4981: '[['·[넣기 ▾] › 노트 연결·하위 노트의 재료 한 곳
 import {viewPrefs} from './view-prefs.js'; // NOTE-블록모드찾기: 새 노트 [블록 모드]의 내 기본값(view_prefs.note_blocks, 서버 저장)
 
 export function toast(message) {
@@ -195,9 +196,14 @@ export async function finishNewNote(note, {rt = window.KPTURuntime, noteFolder =
 // A picked form goes into the text (an empty text: the form as it is; else after what is written) and its name into an empty title box.
 // NOTE-블록모드찾기 blocks: true = the editor's [블록 모드] for a new note (no target). Before the save it starts from, and changes, my default
 // (view_prefs.note_blocks, as the note screen's own switch does); the save keeps the state then on the new note (metadata.block_edit).
-export function openNoteWindow({text = '', title = '새 노트', rt = window.KPTURuntime, upload = null, noteFolder = null, target = null, dropped = null, heading: firstHeading = '', blocks = false, onClose = () => {}} = {}) {
+// noteLinks(#4981): 여는 곳이 이미 읽어 둔 노트 목록 재료(노트 화면). 없으면 이 창이 처음 쓸 때 읽는다(note-links.js) — 어디서 열든 '[['가 된다.
+// 하위 노트는 새 노트로만 저장하는 창(target 없음)에 있다: 상위 노트가 서버에 있어야 하므로 쓰던 글을 먼저 저장(savePart — [저장]과 같은 createNoteDoc)하고
+// 하위 노트를 만든 뒤 이 창에서 이어 쓴다. 그 뒤 [저장]은 같은 노트를 고쳐 저장(saveNoteDoc)하고, 뒤로가기로 닫으면 쓰던 글을 뒤에서 저장한다.
+// onClose의 saved.subs = 이 창에서 만든 하위 노트 줄들.
+export function openNoteWindow({text = '', title = '새 노트', rt = window.KPTURuntime, upload = null, noteFolder = null, target = null, dropped = null, heading: firstHeading = '', blocks = false, noteLinks = null, onClose = () => {}} = {}) {
   const owner = rt.session.read()?.user?.id;
-  let own = upload ? null : createUploadBatch(), saved = null, busy = false, handle = null;
+  let own = upload ? null : createUploadBatch(), saved = null, busy = false, handle = null, made = null, making = null, asParent = false;
+  const subs = [];
   const media = waitingMedia();
   const batch = () => upload ? upload.getBatch() : own;
   const say = message => handle?.say(message);
@@ -282,20 +288,48 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
       return {ok: false, message: error?.message && /[가-힣]/.test(error.message) ? error.message : '저장하지 못했어요. 다시 눌러 주세요.'};
     } finally { busy = false; }
   }
+  // 노트 줄 한 번 쓰기: 처음이면 새 노트, 하위 노트를 만들며 이미 저장했으면 그 노트를 고친다.
+  async function writeNote({title: heading, raw_text, doc}) {
+    if (made) made = {...made, ...await saveNoteDoc(made.id, {title: heading, raw_text, doc: doc || null, version: made.updated_at}, rt)};
+    else {
+      const folderId = asParent ? noteFolder?.get?.() || null : null; // 하위 노트의 상위로 먼저 저장할 때는 폴더까지 한 번에(하위 노트도 같은 폴더)
+      const note = await createNoteDoc({title: heading, raw_text, markdown: false, doc: doc || null, ...(folderId ? {folder: {id: folderId, name: noteFolder.label()}} : {}), ...(blockSwitch ? {block_edit: blockOn} : {})}, rt);
+      if (asParent) made = note;
+      return note;
+    }
+    return made;
+  }
+  const bareOf = value => { const waits = waitingSrcs(value); return {waits, bare: waits.length ? swapWaiting(value, {}) : value}; };
+  // 하위 노트의 상위가 될 이 노트: 아직 서버에 없으면 지금까지 쓴 글로 저장한다(글 안 사진·파일은 [저장] 때 올린다).
+  async function parentNote() {
+    if (made) return made;
+    if (busy || !handle?.editor || rt.session.read()?.user?.id !== owner) return null;
+    const {bare} = bareOf(handle.editor.getValue()), letters = toPlain(bare), heading = head.input.value;
+    asParent = true;
+    try {
+      const note = await writeNote({title: heading.trim() ? heading : noteTitleFromText(letters) || '새 노트', raw_text: letters, doc: letters.trim() ? bare : null});
+      saved = {kind: 'note', id: note.id, subs};
+      return note;
+    } finally { asParent = false; }
+  }
+  const supply = noteLinks || windowNoteLinks({rt}), linked = {...supply, self: () => made?.id || ''};
+  const withSubs = target ? null : withSubnotes(linked, {rt, parent: parentNote, say: toast, made: subs});
+  const links = withSubs ? {...withSubs, subnote: () => (making = withSubs.subnote().finally(() => { making = null; }))} : linked;
   async function run({value, text: typed}) {
+    if (making) await making;
     if (rt.session.read()?.user?.id !== owner) return {ok: false, message: '로그인 정보가 바뀌었어요. 다시 열어 주세요.'};
     if (custom()) return addTo({value, typed, heading: head.input.value});
     const list = batch(), count = files.pending(), heading = head.input.value;
     if (count && (list.blocked || list.note_id)) return {ok: false, message: '앞선 글의 첨부 저장 결과를 먼저 확인해 주세요.'};
     // NOTE-파일그림넣기: waiting pictures·files are made first without their cards (they go in after the upload, sendNewNoteFiles).
-    const waits = waitingSrcs(value), bare = waits.length ? swapWaiting(value, {}) : value, letters = waits.length ? toPlain(bare) : typed;
-    if (!letters.trim() && !heading.trim() && !count && !waits.length) return {ok: false, message: '제목이나 본문을 써 주세요.'};
+    const {waits, bare} = bareOf(value), letters = waits.length ? toPlain(bare) : typed;
+    if (!made && !letters.trim() && !heading.trim() && !count && !waits.length) return {ok: false, message: '제목이나 본문을 써 주세요.'};
     busy = true; files.picker.render();
     let warning = '', sending = false;
     try {
       const first = media.file(waits[0])?.name || list.entries.find(entry => entry.kind !== 'success')?.file?.name;
-      const note = await createNoteDoc({title: heading.trim() ? heading : noteTitleFromText(letters) || fileTitle(first), raw_text: letters, markdown: false, doc: letters.trim() || waits.length ? bare : null, ...(blockSwitch ? {block_edit: blockOn} : {})}, rt);
-      saved = {kind: 'note', id: note.id};
+      const note = await writeNote({title: heading.trim() ? heading : noteTitleFromText(letters) || (made ? made.title : fileTitle(first)), raw_text: letters, doc: made || letters.trim() || waits.length ? bare : null});
+      saved = {kind: 'note', id: note.id, ...(subs.length ? {subs} : {})};
       // BIZ-저장먼저닫기 2차(S59-8): 글이 저장되면 폴더에 넣고 창을 닫는다. 글 속 사진·파일과 [📎 첨부]는 그 노트의 뒤 줄에서 끝까지 올라간다(화면을 옮겨도).
       // 글 저장이 실패하면(위 createNoteDoc) 창은 닫히지 않고 아무것도 보내지 않는다.
       warning = await finishNewNote(note, {rt, noteFolder, aiTitle: !waits.length});
@@ -310,9 +344,14 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
   handle = openEdWindow({title, text, draft: true, limit: NOTE_TEXT_MAX, head: headNode, foot: family ? null : files.node, shortcuts: true,
     dirty: () => (!head.input.hidden && !!head.input.value.trim()) || (!custom() && files.pending() > 0),
     photos: family ? null : media.photos, files: family ? null : media.files,
-    blocks: blockSwitch, forms: form,
+    blocks: blockSwitch, forms: form, noteLinks: links,
     placeholder: '노트 본문을 쓰세요', save: {aria: target ? '노트에 저장' : '새 노트로 저장', run},
-    onClose: ({text: letters}) => { waitingRows.destroy(); media.clear(); noteFolder?.close?.(); target?.close?.(); onClose({saved, text: letters}); }});
+    onClose: ({text: letters, value, changed, back, saved: done}) => {
+      const end = () => { waitingRows.destroy(); media.clear(); noteFolder?.close?.(); target?.close?.(); onClose({saved, text: letters}); };
+      // 하위 노트를 만들며 이미 저장한 노트: 뒤로가기는 묻지 않으므로 그 뒤에 쓴 글을 버리지 않고 저장한 다음 닫는다. 못 하면 알리고 글을 여는 곳에 넘긴다.
+      if (!made || !back || !changed || done) { end(); return; }
+      void run({value, text: letters}).then(result => { if (!result.ok) { toast(result.message); saved = null; } end(); });
+    }});
   if (handle) {
     handle.paintFolder = head.paint;
     if (dropped?.length) { files.picker.add(dropped); void handle.ready?.then(h => { if (h && !h.closed) h.editor?.focus(); }); }
@@ -331,8 +370,9 @@ export function openNoteEditWindow({value, photos, files: edFiles = null, save, 
   const head = titleRow({value: title, folder, placeholder: '제목'});
   head.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); handle?.editor?.focus(); } });
   const files = attach ? attachRow({id: 'edwNoteEditAttach', getBatch: attach.getBatch, isBusy: attach.isBusy, going: attach.going || null, say: message => handle?.say(message), existing: true}) : null;
+  const links = noteLinks || windowNoteLinks({});
   const extra = () => ({title: head.input.value, folder: folder ? (folder.get() || null) : undefined});
-  handle = openEdWindow({title: '큰 창에서 수정', doc: value, keepOpen: true, limit: NOTE_TEXT_MAX, head: head.row, foot: files?.node || null, shortcuts: true, photos, files: edFiles, blocks, noteLinks, tasks, spot,
+  handle = openEdWindow({title: '큰 창에서 수정', doc: value, keepOpen: true, limit: NOTE_TEXT_MAX, head: head.row, foot: files?.node || null, shortcuts: true, photos, files: edFiles, blocks, noteLinks: links, tasks, spot,
     dirty: () => (files?.pending() || 0) > 0 || head.input.value !== savedTitle || (!!folder && (folder.get() || null) !== savedFolder), placeholder: '노트 본문을 쓰세요',
     save: {aria: '노트 저장', run: async ({value: next, text}) => {
       const sent = extra(), result = await save(next, text, sent);
