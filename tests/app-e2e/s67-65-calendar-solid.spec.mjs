@@ -96,6 +96,28 @@ test('하루 목록 창: 일정 반영 직후 달력이 지난 값으로 먼저 
   await expect(page.locator('#calendarDayList [data-wait]')).toHaveCount(0);
 });
 
+// STAB136(merge 줄 간헐 2회): 일정이 온 순간 '그날을 안다'는 바로 참이 되지만 달력은 다음 프레임에 그린다. 그 사이 누르면 아직 지난 그림이라
+// 넘겨받는 줄이 0개인데 '안다'로 보고 '일정 없음'을 확정해, 곧 그려진 새 일정으로도 창이 채워지지 않았다. 같은 순서를 확정적으로 만든다:
+// 일정을 넘겨받은 바로 그 자리(다시 그리기 전)에서 날짜를 누른다. 월 보기 날짜와 주 보기 [이날 하루 보기] 길(그날 줄을 넘겨 여는 다른 길)을 함께 본다.
+for(const [name,view,width,press] of [
+  ['월 보기 날짜','month',412,()=>document.querySelector('.cal-cell[data-date="2026-11-10"] .cmv-date-list').click()],
+  ['주 보기 그날 줄','week',1280,()=>{const date=new Date('2026-11-10T00:00:00+09:00');window.KPTUCalendarDayOverflow.open(date,window.KPTUCalendarView.dayItems(date))}]
+])test(`하루 목록 창: 일정이 왔지만 달력을 다시 그리기 전에 열어도 새 일정으로 채워진다 (${name})`,async({page})=>{
+  let release;const gate=new Promise(r=>{release=r});
+  await open(page,{width,view,hold:p=>p.route(u=>u.pathname==='/functions/v1/google-calendar'&&u.searchParams.get('action')==='events',async r=>{await gate;return r.fallback()})});
+  await expect(page.locator('#calendarView [data-google-event]')).toHaveCount(0);
+  await page.evaluate(source=>{
+    const press=(0,eval)('('+source+')'),sync=window.__KPTU_SYNC_GOOGLE_EVENTS__;
+    window.__KPTU_SYNC_GOOGLE_EVENTS__=next=>{const out=sync(next);if(next.length&&!window.__pressed){window.__pressed=true;press();window.__firstRows=document.querySelectorAll('#calendarDayList [data-google-event]').length}return out};
+  },press.toString());
+  release();
+  await expect(page.locator('#calendarDayModal')).toBeVisible();
+  expect(await page.evaluate(()=>window.__firstRows)).toBe(0); // 누른 순간은 지난 그림(일정 0개)이었다 = 이 시험이 그 순서를 실제로 만들었다
+  await expectSolid(page,'#calendarDayList','done1',COLORS.done1);
+  await expectSolid(page,'#calendarDayList','todo2',COLORS.todo2);
+  await expect(page.locator('#calendarDayList [data-wait]')).toHaveCount(0);
+});
+
 test('목록 보기: 색 띠는 같은 톤 낮춘 색',async({page})=>{
   await open(page,{width:412,view:'list'});
   const stripe=page.locator('#calendarList [data-google-event="done1"] .clv-color').first();
