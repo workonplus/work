@@ -187,10 +187,8 @@
 #reviewView .rr-adjust{ position:absolute; z-index:2; box-sizing:border-box; border:2px dashed var(--ds-photo-ink); touch-action:none; overscroll-behavior:contain; cursor:grab; scroll-margin:64px 0 80px; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 #reviewView .rr-adjust:active{ cursor:grabbing; }
 #reviewView .rr-adjust:focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:0; }
-#reviewView .rr-adjust-bar{ position:absolute; top:6px; right:6px; display:flex; gap:var(--ds-chip-row-gap); }
-#reviewView .rr .rr-adjust-bar button{ width:auto; min-width:0; height:var(--ds-compact-height); min-height:0; margin:0; padding:0 var(--ds-compact-pad-x); border:0; border-radius:6px; background:color-mix(in srgb,var(--ds-photo-stage) 70%,transparent); color:var(--ds-photo-ink); font-size:var(--ds-compact-text); box-shadow:none; }
-#reviewView .rr .rr-adjust-bar button[data-a="save"]{ background:var(--ds-photo-ink); color:var(--ds-photo-stage); }
-@media (pointer:coarse){ #reviewView .rr .rr-adjust-bar button{ height:var(--kptu-touch-target); min-width:var(--kptu-touch-target); } }
+/* 단추 모양은 공용 창 아래 버튼 줄(.save-row, ui-standard.css) 그대로. 여기는 자리와, 어떤 사진 위에서도 읽히게 하는 줄 바탕만. */
+#reviewView .rr-adjust-bar{ position:absolute; top:6px; right:6px; flex-wrap:nowrap; gap:var(--ds-chip-row-gap); margin:0; padding:var(--kptu-space-1); border-radius:var(--ds-radius-control); background:var(--kptu-surface); }
 #reviewView .rr .is-adjusting .rr-menu{ visibility:hidden; }
 /* 저장하지 못한 글: 칸은 점선, 아래 한 줄에 [저장]·[취소] */
 #reviewView .rr .rr-input.is-unsaved{ border-style:dashed; }
