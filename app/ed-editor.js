@@ -1364,7 +1364,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     view.dispatch(view.state.tr.setNodeAttribute(pos, 'wide', node.attrs.wide === true ? null : true));
   };
   // '/' › 하위 노트와 [넣기 ▾] › 하위 노트가 같이 쓴다.
-  const addSubnote = noteLinks?.subnote ? async () => {
+  const makeSubnote = noteLinks?.subnote ? async () => {
     // NTB2: 링크 줄 대신 하위 노트 블록(커서 자리)을 넣는다.
     const made = await noteLinks.subnote().catch(() => null);
     if (!made?.id || !view.dom.isConnected) return;
@@ -1374,6 +1374,10 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     const nameBox = [...view.dom.querySelectorAll('.ed-subnote-input')].find(el => el.closest('.ed-subnote')?.dataset.subnote === String(made.id).toLowerCase());
     if (nameBox) { nameBox.focus(); nameBox.select(); } else view.focus();
   } : null;
+  // 만드는 중인 하위 노트가 글에 자리를 잡을 때까지(settle) — 저장은 이것을 기다린 뒤의 글을 쓴다(요청 4981).
+  const placing = new Set();
+  const addSubnote = makeSubnote ? () => { const p = makeSubnote().finally(() => placing.delete(p)); placing.add(p); return p; } : null;
+  const settle = async () => { while (placing.size) await Promise.allSettled([...placing]); };
   // NOTE-노션편집 ①(나): the block parts (handle ⋮⋮ and its menu, the '/' list). Made for the openers that ask (notes); none elsewhere.
   if (blocks || slash) {
     blockPart = mountBlocks({pm, view, schema, root, box, bar, handles: !!blocks?.on, grab: !!blocks, slash,
@@ -3922,7 +3926,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       if (!endsOpen(st.doc)) st = st.apply(st.tr.insert(st.doc.content.size, N.paragraph.create({style: DEFAULT_BODY})).setMeta('addToHistory', false));
       view.updateState(st); paint(); void gtaskPart?.sync(); return true;
     },
-    focus: () => view.focus(),
+    focus: () => view.focus(), settle, settling: () => placing.size > 0,
     // NRS1 읽던 자리: caretSpot = 커서가 있는 글줄, screenSpot = 지금 화면에 보이는 글줄, goTo = 커서를 그 글에 두고 같은 높이에 보이게(제목·서식 줄에 가리지 않게).
     // 고치던 줄이 지금 화면 밖이면(글 아래 [저장]을 누르러 내려옴) 높이는 마지막으로 고칠 때의 높이.
     caretSpot() {

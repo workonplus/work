@@ -19,7 +19,7 @@ export function mountNoteLink({pm, view, schema, bar, noteLinks, insertBlock, ch
   bar.append(box);
   // picking: [넣기 ▾]로 연 목록(찾기 칸이 글자를 받는다). 아니면 글 속 '[[찾는말'이 목록을 연다.
   let picking = false, items = [], active = 0, dismissed = null, at = null, gone = false, waiting = null, failed = false;
-  // 커서 앞 '[[찾는말' → {from, to, query} (코드 블록·고른 범위에서는 없음). 자판이 닫는 괄호를 미리 넣어 '[[|]]'이면 그 ']]'까지 바꿀 자리다.
+  // 커서 앞 '[[찾는말' → {from, to, query} (코드 블록·고른 범위에서는 없음). 자판이 닫는 괄호를 미리 넣어 '[[|]]'이면 그 ']]' 둘까지 바꿀 자리다(하나뿐인 ']'는 원래 있던 글자).
   const typing = st => {
     const sel = st.selection;
     if (!sel.empty) return null;
@@ -27,7 +27,7 @@ export function mountNoteLink({pm, view, schema, bar, noteLinks, insertBlock, ch
     if (!p.isTextblock || p.type === N.code_block) return null;
     const hit = linkTyping(p.textBetween(0, $f.parentOffset, null, '￼'));
     if (!hit) return null;
-    const after = /^[\]］]{1,2}/.exec(p.textBetween($f.parentOffset, p.content.size, null, '￼'));
+    const after = /^[\]］]{2}/.exec(p.textBetween($f.parentOffset, p.content.size, null, '￼'));
     return {from: $f.pos - hit.length, to: $f.pos, end: $f.pos + (after ? after[0].length : 0), query: hit.query};
   };
   // 읽는 중이면 기다렸다가 다시 그린다. true = 목록이 있다.

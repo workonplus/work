@@ -2405,18 +2405,19 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 브라우저 저장소 쓰지 않음). 파일 놓기로 연 창은 제 글만 쓰고 이 글을 건드리지 않는다. 계정·작업공간이 바뀌면 버린다.
   let newDraft = {owner:'', text:''};
   async function openNew(dropped = null) {
+    if (bigWriter?.closed) { showToast('앞서 쓴 노트를 저장하는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return; }
     if (selected || busy || bigWriter || bigWindowOpen()) return;
     const owner = scope();
     if (newDraft.owner !== owner) newDraft = {owner, text:''};
     const {openNoteWindow} = await import('./note-window.js');
     if (owner !== scope() || selected || bigWriter) return;
-    bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}), onClose:({saved, text:letters}) => {
-      bigWriter = null;
+    const mine = bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}), onClose:({saved, text:letters, late, folder}) => {
+      if (!late || bigWriter === mine) bigWriter = null;
       if (owner !== scope()) return;
       if (saved?.subs) notes = [...saved.subs, ...notes]; // 새 노트 창에서 만든 하위 노트
       if (!dropped) newDraft = {owner, text:saved ? '' : String(letters || '')};
       // NOTE-주소로 가져오기: [가져오기]로 만든 노트는 폴더까지 넣은 채 만들어졌고 목록 줄은 아래 syncImported가 올린다(열지 않고 목록에 둔다).
-      if (saved?.kind === 'note' && !saved.imported) { noteAdded(saved, {open:true}); return; }
+      if (saved?.kind === 'note' && !saved.imported) { noteAdded(saved, {open:!late || (!selected && window.KPTURouter?.current === 'basket'), into:late ? folder : addTarget()}); return; }
       const again = host.querySelector('[data-note-new]'); if (again?.getClientRects().length) again.focus({preventScroll:true});
     }});
     if (bigWriter) bigWriter.paint = () => bigWriter?.paintFolder?.();
@@ -2425,8 +2426,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // unless another one was picked there. It then opens.
   // NOTE-바로보이기(2026-11-30 사용자 "새로고침 안 해도 방금 추가한 노트가 보였으면 함"): 목록 전체를 다시 읽지 않고 서버가 돌려준 새 줄을
   // 목록 자료에 넣어(takeNote) 한 번 그린다. 그 노트가 든 폴더는 왼쪽 나무·오른쪽 칸에서 펼쳐 새 줄이 바로 보인다.
-  function noteAdded(saved, {open}) {
-    void putNewNote(saved, addTarget(), scope(), open);
+  function noteAdded(saved, {open, into = addTarget()}) {
+    void putNewNote(saved, into, scope(), open);
   }
   const closeText = () => textDirty() ? '수정하던 노트를 저장하지 않고 목록으로 돌아갈까요?' : manual.hasDraft() ? '작성 중인 연결 입력을 삭제하고 목록으로 돌아갈까요?' : '';
   // S48-28: 화면 안 버튼·Esc로 닫을 때는 공용 작은 확인창으로 묻는다. 기다리는 사이 다른 노트가 열렸거나 작업이 시작됐으면 그대로 둔다.
@@ -2706,10 +2707,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   // 요청 4981: 읽던 글 안의 하위 노트·연결한 노트로 건너간다. 겹 하나를 쌓아(하위 노트는 open이 이미 쌓는다) 뒤로가기 한 번 = 읽던 노트의 그 자리.
   async function goLinked(id) {
-    const from = selected?.id, y = window.scrollY;
+    const from = selected?.id; let y = 0, was = '';
     if (!from || from === id) return;
-    pageOwnsScroll(true); // 떠나는 칸의 자리는 돌아올 때 resumeEdit이 맞춘다(브라우저의 자동 복원이 뒤에 덮지 않게) — 새 칸은 다시 자동
-    if (!await openReady(id)) return;
+    // 열기 바로 앞에서만: 떠나는 칸의 자리는 돌아올 때 resumeEdit이 맞춘다(브라우저의 자동 복원이 뒤에 덮지 않게) — 새 칸은 다시 자동. 열지 못하면 있던 값으로
+    const ok = await openReady(id, {ready:() => { y = window.scrollY; was = history.scrollRestoration; pageOwnsScroll(true); }});
+    if (!ok) { if (was) pageOwnsScroll(was === 'manual'); return; }
     if (subLayers[subLayers.length - 1]?.from !== from) pushSubLayer(from, id);
     pageOwnsScroll(false);
     const top = subLayers[subLayers.length - 1]; if (top?.from === from) top.resume ||= {from, y, read:true};
@@ -2828,6 +2830,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const pendingFiles = () => bigFiles ? bigFiles.entries.filter(entry => entry.kind !== 'success').length : 0;
   async function openBigWriter() {
     const id = selected?.id;
+    if (bigWriter?.closed) bigWriter = null; // 떠난 새 노트 창이 뒤에서 저장하는 중
     if (!selected || !editing || busy || !field || bigWriter || bigWindowOpen()) return;
     const same = () => editing && selected?.id === id && !!field;
     bigFiles = createUploadBatch(id, selected.attachments || []);
