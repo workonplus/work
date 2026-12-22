@@ -557,6 +557,42 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await expect(page).toHaveURL(/rp=month\.2026-11-01/);
       expect(seen.errors).toEqual([]);
     });
+
+    test('확정 시안: [다시 만들기]는 테마 기사 아래, 사진 설명은 작은 회색, 초안 표시는 마무리·바탕과 다른 색', async ({page}) => {
+      await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
+      await ready(page);
+      await expect(view(page).locator('.rr-themes [data-rr-again]')).toHaveCount(1);
+      await expect(view(page).locator('.rr-themes [data-rr-status]')).toHaveCount(1);
+      await expect(view(page).locator('.rr-foot [data-rr-again]')).toHaveCount(0);
+      const look = loc => loc.first().evaluate(e => { const s = getComputedStyle(e); return {size:s.fontSize, color:s.color, back:s.backgroundColor}; });
+      const why = await look(view(page).locator('.rr-why'));
+      for (const caption of ['.rr-art figcaption', '.rr-foods figcaption']) expect(await look(view(page).locator(caption))).toMatchObject({size:'13px', color:why.color});
+      const tag = await look(view(page).locator('.rr-tag:not(.is-done)'));
+      expect(tag.color).not.toBe(why.color);
+      const [r, g, b] = tag.color.match(/\d+/g).map(Number); expect(r).toBeGreaterThan(g); expect(g).toBeGreaterThan(b); // 주황 계열
+    });
+
+    test('사진 고르기 창을 연 채 뒤로가기: 창만 닫히고 돌아보기에 남는다', async ({page}) => {
+      const {seen} = await openReviewHome(page, {query:''});
+      await page.evaluate(async () => { const {openReview} = await import(new URL('review-open.js', location.href).href); await openReview('month', '2026-12-01'); });
+      await ready(page);
+      const modal = page.locator('#reviewPhotoModal'), day = view(page).locator('[data-rr-day="2026-12-13"]');
+      await day.click();
+      const rep = view(page).locator('[data-rr-rep="2026-12-13"]');
+      await rep.click();
+      await expect(modal.locator('[data-rrp-ref]')).not.toHaveCount(0);
+      await page.goBack();
+      await expect(modal).toBeHidden();
+      expect(await current(page)).toBe('review');
+      await expect(view(page).locator('[data-rr-day-panel="2026-12-13"]')).toBeVisible();
+      // 닫기·고르기로 닫은 뒤의 뒤로가기 한 번은 들어온 자리(홈)
+      await rep.click(); await modal.locator('[data-rrp-close]').click(); await expect(modal).toBeHidden();
+      await rep.click(); await modal.locator('[data-rrp-ref]').first().click(); await expect(modal).toBeHidden();
+      await expect.poll(() => page.evaluate(() => history.state?.kptuOverlay || '')).toBe('');
+      await page.goBack();
+      await expect.poll(() => current(page)).toBe('home');
+      expect(seen.errors).toEqual([]);
+    });
   });
 }
 
