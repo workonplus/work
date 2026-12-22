@@ -184,6 +184,9 @@
   --ds-kind-diary-soft:#eee8f8;--ds-kind-diary-ink:#5a3d8f;
   --ds-kind-task-soft:#e1f5ee;--ds-kind-task-ink:#0f6e56;
   --ds-kind-other-soft:#efede6;--ds-kind-other-ink:#55534a;
+  /* LINK-서로연결(설계 highlight-note-link.md 10절): 두 글자 종류 꼬리표 크기, 위 종류 색에 없는 밑줄(노랑)·메모(분홍). */
+  --ds-link-tag-width:32px;--ds-link-tag-height:18px;
+  --ds-link-highlight-soft:#fbf0c4;--ds-link-highlight-ink:#6b5200;--ds-link-memo-soft:#fbe6ee;--ds-link-memo-ink:#8c2f55;
   /* HABITAPPLY(확정 시안 docs/design/approved/habit-view.html): 습관 카드의 목표 대비 세 상태(덜함 파랑 · 알맞음 초록 · 넘침·모자람 노랑)와 습관 시트 작은 글자·칸.
      눈금 글자 9.5px·달력 칸 값 10px·설정 입력 16px(폰 확대 막기)·설정 −/+ 단추 32×28은 시안 값 그대로. */
   --ds-goal-under-bg:#e6edf4;--ds-goal-under-ink:#3d5a78;--ds-goal-ok-bg:#e3f1e6;--ds-goal-ok-ink:#2a6537;--ds-goal-over-bg:#f6ead2;--ds-goal-over-ink:#7a5410;
@@ -351,6 +354,7 @@
     --ds-kind-diary-soft:#2b2440;--ds-kind-diary-ink:#c8b5ee;
     --ds-kind-task-soft:#16332b;--ds-kind-task-ink:#8ad6bd;
     --ds-kind-other-soft:#2d2c27;--ds-kind-other-ink:#cbc8bd;
+    --ds-link-highlight-soft:#35300f;--ds-link-highlight-ink:#e6d27a;--ds-link-memo-soft:#3a1f2b;--ds-link-memo-ink:#eeaac4;
     --ds-goal-under-bg:#1d2a37;--ds-goal-under-ink:#9dbbd8;--ds-goal-ok-bg:#1c3022;--ds-goal-ok-ink:#9fd2a9;--ds-goal-over-bg:#372c17;--ds-goal-over-ink:#e2b866;
     /* S51-8 News 매체 색·꼬리표 어두운 값: 같은 색 계열, 어두운 바탕에서 읽히게 밝게. */
     --ds-news-labor-1:#e59a8a;--ds-news-labor-2:#e8909a;--ds-news-labor-3:#e6a07e;--ds-news-labor-4:#d19a8c;
