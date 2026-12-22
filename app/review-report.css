@@ -185,6 +185,7 @@
 #reviewView .rr .rr-line:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:-2px; }
 @media (hover:hover){ #reviewView .rr .rr-line:hover > span:last-child{ text-decoration:underline; text-underline-offset:3px; } }
 #reviewView .rr-work time{ color:var(--kptu-muted); font-variant-numeric:tabular-nums; }
+#reviewView .rr-work li.is-off{ opacity:.55; } /* 제목이 (취소)·(연기)인 일정 */
 #reviewView .rr-kind{ flex:none; padding:0 5px; border-radius:4px; background:var(--rr-shade); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 #reviewPhotoModal [data-rrp-drop]{ justify-self:start; margin-top:8px; }
 #reviewPhotoModal [data-rrp-drop][hidden]{ display:none; }

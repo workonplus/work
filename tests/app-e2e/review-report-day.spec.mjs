@@ -132,7 +132,7 @@ const at = clock => `${D13}T${clock}:00+09:00`;
 const ev = (id, title, calendarId, clock) => ({id, title, calendarId, start:at(clock), end:at(clock.replace(/^(\d+)/, h => String(Number(h) + 1).padStart(2, '0'))), recurring:false, mine:true});
 const EVENTS = [ev('e1', '가상 업무 회의 준비', 'c', '10:00'), ev('e2', '가상 개인 약속', 'p', '12:00'), ev('e3', '(취소) 가상 업무 방문', 'c', '15:00'), ev('e4', '가상 저녁 (연기)', 'p', '19:00')];
 const records = (page, workCalendar) => async () => {
-  if (workCalendar) await installViewPrefsServer(page, {report_calendar:workCalendar});
+  await installViewPrefsServer(page, {report_calendar:workCalendar}); // '' = 업무 캘린더를 정하지 않은 사람
   await page.route(`${SB}/functions/v1/google-calendar**`, r => {
     const action = new URL(r.request().url()).searchParams.get('action');
     if (action === 'status') return r.fulfill({json:{connected:true, authorized:true, calendars:[{id:'c', summary:'가상 업무', primary:true, selected:true, accessRole:'owner'}, {id:'p', summary:'가상 개인', selected:true, accessRole:'owner'}]}});
@@ -146,9 +146,31 @@ const records = (page, workCalendar) => async () => {
     return r.fallback();
   });
 };
+const work = page => panel(page).locator('h3:has-text("그날 업무 기록") + ul.rr-work > li');
+const personal = page => panel(page).locator('h3:has-text("그날 일정") + ul.rr-work > li');
 
 for (const [size, viewport] of [['PC 1280', {width:1280, height:900}], ['폰 412', {width:412, height:900}]]) test.describe(size, () => {
   test.use({viewport, hasTouch:viewport.width < 1000});
+  for (const [name, query] of PERIODS) test(`${name}: 업무 캘린더가 아닌 일정은 '그날 일정'으로 따로, 취소·연기는 흐리게`, async ({page}) => {
+    const {seen} = await openReviewHome(page, {query:`?view=review&rp=${query}`, beforeLoad:records(page, '가상 업무')});
+    await ready(page); await cell(page, D13).click();
+    await expect(personal(page)).toHaveText([/가상 개인 약속/, /가상 저녁/]);
+    await expect(work(page).filter({hasText:'가상 업무 회의 준비'})).toHaveCount(1);
+    await expect(work(page).filter({hasText:'가상 개인'})).toHaveCount(0);
+    await expect(panel(page).locator('h3', {hasText:'그날 일정'})).toHaveText('그날 일정 2');
+    await expect(panel(page).locator('.rr-work li.is-off')).toHaveText([/\(취소\) 가상 업무 방문/, /\(연기\)/]);
+    const opacity = text => panel(page).locator('.rr-work li', {hasText:text}).evaluate(e => Number(getComputedStyle(e).opacity));
+    expect(await opacity('(취소)')).toBeLessThan(await opacity('회의 준비'));
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('업무 캘린더 설정이 없으면 모든 일정이 업무 기록', async ({page}) => {
+    await openReviewHome(page, {query:'?view=review&rp=week.2026-12-13', beforeLoad:records(page, '')});
+    await ready(page); await cell(page, D13).click();
+    await expect(work(page).filter({hasText:'가상 개인 약속'})).toHaveCount(1);
+    await expect(panel(page).locator('h3', {hasText:'그날 일정'})).toHaveCount(0);
+  });
+
   test('업무 기록 줄 누르기: 원래 기록이 열리고, 닫으면 펼친 날·스크롤·쓰던 답이 그대로', async ({page}) => {
     const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', beforeLoad:records(page, '가상 업무')});
     await ready(page);

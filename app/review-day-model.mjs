@@ -8,6 +8,7 @@ import {diaryPhotoItems} from './review-photo-model.mjs';
 import {samePhoto} from './photo-taken-model.mjs';
 import {isShot, takenMs} from './home-day-photos-model.mjs';
 import {seoulClock, seoulDateKey} from './meeting-time.js';
+import {calendarKey} from './report-calendar.mjs';
 
 const SHORT = 80;
 // 글에서 뽑은 사진 자리글('[사진]'·'[사진: 설명]', ed-text.mjs)은 펼침 칸에 글로 보이지 않는다(사진은 사진 줄에 있다).
@@ -30,7 +31,11 @@ const copyOfUpdate = (record, updates) => record.source_kind === 'update' && upd
 //   events  = 그날에 걸친 Google 일정   meetings = 그날 사업 보고(회의 포함, {…, name, summary})
 //   orgs    = 그날 조직 기록            business = 사업 기록 줄(business-now-model bizRecordItem)
 //   notes   = 그날 쓴 노트              updates  = 그날 업데이트({…, line})
-export function dayRecords(day, {events = [], meetings = [], orgs = [], business = [], notes = [], updates = []} = {}) {
+// workCalendar = 업무 캘린더 이름(주간보고와 같은 설정·규칙: 이름이 없으면 모든 일정이 업무, 있으면 그 캘린더만 — journal-weekly.js isReportCalendar).
+//   업무가 아닌 일정 줄은 other(펼침 칸의 '그날 일정'), 제목에 (취소)·(연기)가 붙은 일정 줄은 off(흐리게).
+const CALLED_OFF = /[(（\[［]\s*(취소|연기)(됨|함)?\s*[)）\]］]/;
+const eventKey = e => `event:${e.calendarId || 'primary'}:${e.id ?? ''}`;
+export function dayRecords(day, {events = [], meetings = [], orgs = [], business = [], notes = [], updates = [], workCalendar = ''} = {}) {
   const upd = list(updates).filter(u => onDay(u.occurred_at, day)).map(u => ({kind:'update', ref:u.id, at:u.occurred_at, title:u.line}));
   const server = [
     ...list(meetings).filter(m => onDay(m.meeting_at, day)).map(m => ({kind:'report', sub:reportKindOf(m), ref:m.id, at:timed(m.meeting_at), title:m.name, more:m.summary})),
@@ -41,7 +46,8 @@ export function dayRecords(day, {events = [], meetings = [], orgs = [], business
       .map(n => ({kind:'note', ref:n.id, at:n.occurred_at, title:String(n.title || '').trim() || short(n.raw_text)})),
     ...upd,
   ];
-  return timelineLines({server, events});
+  const work = calendarKey(workCalendar), other = new Set(work ? list(events).filter(e => calendarKey(e?.calendarName) !== work).map(eventKey) : []);
+  return timelineLines({server, events}).map(l => (l.group !== 'event' ? l : {...l, ...(other.has(l.key) ? {other:true} : {}), ...(CALLED_OFF.test(l.title) ? {off:true} : {})}));
 }
 
 // 눌러서 원래 기록을 열 수 있는 줄(여는 길은 review-day-open.js). 가리킬 것이 없는 줄은 글자로만 보인다.
@@ -80,4 +86,7 @@ export function composeReviewDay(day, {diary = null, photos = [], failed = [], .
 }
 
 // 펼칠 자리 크기: 하루 기록 줄 수·업무 기록 줄 수·사진 수.
-export const reviewDaySize = ({diary = null, records = [], photos = 0} = {}) => ({diaryLines:diaryShown(diary).length, records:records.length, photos});
+export const reviewDaySize = ({diary = null, records = [], photos = 0} = {}) => {
+  const events = records.filter(r => r.other).length; // '그날 일정'으로 따로 갈 줄 수
+  return {diaryLines:diaryShown(diary).length, records:records.length - events, photos, ...(events ? {events} : {})};
+};
