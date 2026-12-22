@@ -677,6 +677,34 @@ test.describe('기다리는 동안 고친 글', () => {
     expect(seen.errors).toEqual([]);
   });
 
+  test('다시 쓰는 중에 거절된 [되돌리기]는 기록이 남아, 끝난 뒤 다시 되돌릴 수 있다', async ({page}) => {
+    const {seen, state, arts, paras, askRewrite, paraMenu, write, saved} = await setup(page);
+    const before = await paras(0).first().textContent(), g = gate();
+    await write(paras(0).first(), '되돌릴 문단.'); await saved('되돌릴 문단.');
+    state.hold = g.wait; state.ai = 'down';
+    await askRewrite(arts.first().locator('.rr-art-head [data-rr-menu]'));
+    await expect(arts.first()).toHaveClass(/is-writing/);
+    await page.keyboard.press('Control+z');
+    // 알림은 2초면 사라진다: 글과 [되돌리기]를 한 번에 본다
+    await expect(page.locator('.kptu-notice').filter({hasText:'다시 쓰는 중이라 되돌리지 않았어요.'}).locator('.kptu-notice-undo')).toHaveCount(1);
+    await expect(paras(0).first()).toHaveText('되돌릴 문단.');
+    g.open(); state.hold = null;
+    await expect(arts.first()).not.toHaveClass(/is-writing/);
+    await page.keyboard.press('Control+z');
+    await expect(paras(0).first()).toHaveText(before);
+    await expect.poll(() => seen.patches.at(-1).metadata.review.report.edits).toEqual({});
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('아주 어두운 사진 위에서도 ⋯ 초점 테두리가 보인다', async ({page}) => {
+    await setup(page);
+    const ink = await page.evaluate(() => { const i = document.createElement('i'); i.style.color = 'var(--ds-photo-ink)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
+    const hero = view(page).locator('.rr-hero .rr-on-photo');
+    await hero.focus(); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Tab');
+    await expect(hero).toBeFocused();
+    await expect(hero).toHaveCSS('outline-style', 'solid'); await expect(hero).toHaveCSS('outline-color', ink);
+  });
+
   test('사진 위 ⋯ 점은 사진 위 글자색(마우스를 올려도)', async ({page}) => {
     await setup(page);
     const ink = await page.evaluate(() => { const i = document.createElement('i'); i.style.color = 'var(--ds-photo-ink)'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; });
@@ -685,6 +713,83 @@ test.describe('기다리는 동안 고친 글', () => {
     await hero.hover();
     await expect(hero.locator('.more-dots')).toHaveCSS('color', ink);
     await expect(hero).toHaveCSS('background-color', rest);
+  });
+});
+
+// 저장에 실패해도 손으로 쓴 글은 사라지지 않는다: 쓴 글이 든 칸이 [저장]·[취소]와 함께 남는다. 다른 곳에서 고친 것은 그대로.
+for (const [name, use] of [['PC 1280', {viewport:{width:1280, height:900}}], ['폰 412', {viewport:{width:412, height:900}, hasTouch:true, isMobile:true}]]) test.describe(`저장 실패 · ${name}`, () => {
+  test.use(use);
+  const setup = async page => {
+    const got = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
+    await ready(page);
+    const net = {down:false, failed:0};
+    await page.route(`${SB}/rest/v1/app_notes**`, r => (net.down && r.request().method() === 'PATCH' ? (net.failed++, r.fulfill({status:500, json:{message:'x'}})) : r.fallback()));
+    const arts = view(page).locator('[data-rr-theme]'), paras = i => arts.nth(i).locator('p[data-rr-edit]');
+    const tap = async where => { await (use.hasTouch ? where.tap() : where.click()); };
+    const write = async (where, text) => { await tap(where); const box = where.locator('textarea'); await box.fill(text); await box.evaluate(e => e.blur()); };
+    const saved = text => expect.poll(() => got.seen.patches.at(-1)?.raw_text.includes(text)).toBe(true);
+    const kept = view(page).locator('textarea.is-unsaved'), rows = view(page).locator('.rr-unsaved');
+    const values = () => kept.evaluateAll(els => els.map(e => e.value).sort());
+    return {...got, net, arts, paras, tap, write, saved, kept, rows, values};
+  };
+
+  test('제목·부제·테마 제목·문단·새 문단·짧은 글: 쓴 글이 칸에 남고, [저장]으로 다시 저장된다. 다른 고친 곳은 그대로', async ({page}) => {
+    const {seen, net, arts, paras, tap, write, saved, kept, rows, values} = await setup(page);
+    await write(paras(1).first(), '먼저 저장된 문단.'); await saved('먼저 저장된 문단.');
+    const count = await paras(0).count(), tag = await arts.first().locator('.rr-tag').textContent();
+    net.down = true;
+    await write(view(page).locator('[data-rr-title]'), '남아야 할 제목');
+    await expect(rows).toHaveCount(1); await expect(kept).toHaveValue('남아야 할 제목');
+    await expect(page.locator('.kptu-notice')).toContainText(/저장|x/);
+    await write(view(page).locator('[data-rr-sub]'), '남아야 할 부제'); await expect(rows).toHaveCount(2);
+    await write(arts.first().locator('h2'), '남아야 할 테마 제목'); await expect(rows).toHaveCount(3);
+    await write(paras(0).first(), '남아야 할 문단.'); await expect(rows).toHaveCount(4);
+    await tap(arts.first().locator('[data-rr-add-text]'));
+    const fresh = arts.first().locator('textarea:not(.is-unsaved)'); await fresh.fill('남아야 할 새 문단.'); await fresh.evaluate(e => e.blur()); await expect(rows).toHaveCount(5);
+    await tap(view(page).locator('[data-rr-day="2026-12-13"]'));
+    await write(view(page).locator('[data-rr-edit="d:2026-12-13:w"]'), '남을 말'); await expect(rows).toHaveCount(6);
+    const all = ['남아야 할 제목', '남아야 할 부제', '남아야 할 테마 제목', '남아야 할 문단.', '남아야 할 새 문단.', '남을 말'].sort();
+    expect(await values()).toEqual(all);
+    await expect(arts.first().locator('.rr-tag')).toHaveText(tag);
+    await expect(paras(1).first()).toHaveText('먼저 저장된 문단.');
+    // 다른 곳을 고쳐 화면이 다시 그려져도 남는다
+    net.down = false;
+    await tap(view(page).locator('.rr-hero .rr-menu')); await tap(page.locator('#rowMenu [data-row-item="drop"]'));
+    await expect(view(page).locator('.rr-hero-ph')).toHaveCount(0);
+    await expect(rows).toHaveCount(6); expect(await values()).toEqual(all);
+    while (await rows.count()) { const n = await rows.count(); await tap(rows.first().getByRole('button', {name:'저장', exact:true})); await expect(rows).toHaveCount(n - 1); }
+    for (const t of all) await expect.poll(() => seen.patches.some(x => x.raw_text?.includes(t) || JSON.stringify(x.metadata.review.report.edits).includes(t))).toBe(true);
+    await page.reload(); await ready(page);
+    await expect(view(page).locator('[data-rr-title]')).toHaveText('남아야 할 제목');
+    await expect(view(page).locator('[data-rr-sub]')).toHaveText('남아야 할 부제');
+    await expect(arts.first().locator('h2')).toHaveText('남아야 할 테마 제목');
+    await expect(paras(0).first()).toHaveText('남아야 할 문단.');
+    await expect(paras(0)).toHaveCount(count + 1); await expect(paras(0).last()).toHaveText('남아야 할 새 문단.');
+    await expect(paras(1).first()).toHaveText('먼저 저장된 문단.');
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('새 테마 제목 저장 실패 → 남고 저장된다. [취소]는 저장돼 있는 글로. 다른 달에 다녀와도 남는다', async ({page}) => {
+    const {seen, net, arts, paras, tap, write, saved, kept, rows} = await setup(page);
+    const themes = await arts.count(), first = await paras(0).first().textContent();
+    net.down = true;
+    await tap(view(page).locator('[data-rr-add-theme]'));
+    await expect.poll(() => net.failed).toBe(1);
+    const box = arts.last().locator('h2 textarea'); await box.fill('남아야 할 새 테마'); await box.evaluate(e => e.blur());
+    await expect(kept).toHaveValue('남아야 할 새 테마'); await expect(arts).toHaveCount(themes + 1);
+    net.down = false;
+    await tap(rows.getByRole('button', {name:'저장', exact:true})); await saved('남아야 할 새 테마'); await expect(rows).toHaveCount(0);
+    net.down = true;
+    await write(paras(0).first(), '다녀와도 남는 글.'); await expect(rows).toHaveCount(1);
+    net.down = false; // 11월 보고서는 저장해야 만들어진다
+    await tap(view(page).locator('[data-rr-go="-1"]')); await expect(view(page).locator('[data-rr-name]')).toHaveText('2026년 11월'); await ready(page);
+    await expect(rows).toHaveCount(0);
+    await tap(view(page).locator('[data-rr-go="1"]')); await expect(view(page).locator('[data-rr-name]')).toHaveText('2026년 12월'); await ready(page);
+    await expect(kept).toHaveValue('다녀와도 남는 글.');
+    await tap(rows.getByRole('button', {name:'취소', exact:true}));
+    await expect(rows).toHaveCount(0); await expect(paras(0).first()).toHaveText(first);
+    await expect(arts.last().locator('h2')).toHaveText('남아야 할 새 테마');
+    expect(seen.errors).toEqual([]);
   });
 });
 

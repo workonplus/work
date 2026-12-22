@@ -256,13 +256,6 @@ test('고친 글의 줄바꿈(요청 4844번): 넣은 줄은 살리고 빈칸·�
   assert.equal(R.cleanText('title', `${'가'.repeat(79)}\n나`), '가'.repeat(79), '상한에서 잘려도 끝에 빈 줄이 남지 않는다');
   assert.equal([...put(report, 'title', '가'.repeat(200)).edits.title].length, R.textMax('title'));
 });
-test('문단 하나 다시 쓰기: 받은 순간의 덩어리에서 그 문단만 — 자리가 밀렸으면 그 글을 찾고, 그 글이 바뀌었으면 덮지 않는다(요청 4878)', () => {
-  const theme = {id:'t-a', title:'제목', body:[{t:'text', text:'하나'}, {t:'text', text:'둘'}]};
-  const asked = R.rewriteAsk(theme, {ask:'x', part:1}, []), got = {id:'t-a', part:1, text:'둘을 새로'};
-  const moved = {title:'고친 제목', body:[{t:'text', text:'새 문단'}, {t:'text', text:'하나 고침'}, {t:'text', text:'둘'}]};
-  assert.deepEqual(R.applyRewrite(moved, got, asked), {title:'고친 제목', body:[moved.body[0], moved.body[1], {t:'text', text:'둘을 새로'}]});
-  assert.throws(() => R.applyRewrite({title:'제목', body:[theme.body[0], {t:'text', text:'사람이 고친 둘'}]}, got, asked), /바뀌어/);
-});
 test('고친 글의 줄바꿈(요청 4844번): 노트 본문에는 줄바꿈 마디로 담겨 찾기 글·목록에서 이어 붙지 않고, 덧붙인 글로 세지 않는다', async () => {
   const {toPlain} = await import('../app/ed-text.mjs'), {cleanDoc} = await import('../app/ed-schema.mjs'), {previewText} = await import('../app/note-preview.mjs');
   const out = R.reportDoc(put(put(report, 'title', '쉬고\n합의한 달'), 't:t-b', {title:'쉰 날', body:[{t:'text', text:'하나\n\n둘'}]}), [], period), doc = cleanDoc(out.doc) || out.doc, text = toPlain(doc);

@@ -197,11 +197,12 @@ function redrawTheme(id) {
   const had = keptPhotos(art);
   art.outerHTML = themeHtml(th);
   mountPhotos(had);
+  restoreDrafts();
   const again = root.querySelector('[data-rr-again]'); if (again && !making(st.kind, st.from, rt)) again.disabled = anyWriting();
 }
 // 화면에 바로 반영하고 저장은 뒤에서. 실패하면 되돌려 그리고 알린다.
 // el = 그 자리에서 글만 바꾼 칸: 화면을 다시 그리지 않는다(쓰고 나서 바로 누른 다른 단추의 첫 누름을 잃지 않게).
-async function change(key, value, label, el = null) {
+async function change(key, value, label, el = null, spot = null) {
   const note = st.note, kind = st.kind, from = st.from, before = st.made.edits[key], theme = key.startsWith('t:') ? key.slice(2) : '';
   const here = () => shows(note, kind, from);
   const set = (v, draw = true) => { st.made = withEdit(st.made, key, v, period()); st.report = applyEdits(st.made, period()); if (draw) { if (theme) redrawTheme(theme); else paint(); } };
@@ -210,12 +211,83 @@ async function change(key, value, label, el = null) {
   if (el) sync(key);
   const write = async v => { const got = await saveEdit(note, key, v, rt); if (here()) st.note = got.note; return got; };
   const undo = async () => {
-    if (theme && writing.has(`${note.id}:${theme}`)) return {status:'failed', message:'다시 쓰는 중이라 되돌리지 않았어요.'};
+    // 거절해도 되돌리기 기록은 남긴다(다시 쓰기가 끝난 뒤 누를 수 있게).
+    if (theme && writing.has(`${note.id}:${theme}`)) { notify('다시 쓰는 중이라 되돌리지 않았어요.', {label, undo}); return {silent:true}; }
     if (here()) set(before ?? null);
     try { await write(before ?? null); return {status:'done'}; } catch { return false; }
   };
-  try { await write(value); notify(label, {label, undo}); }
-  catch (error) { if (here() && JSON.stringify(st.made.edits[key]) === mine) set(before ?? null); notify(error?.message || '저장하지 못했어요.', {error:true}); }
+  const slot = `${note.id}:${key}`;
+  let why = null;
+  const saved = write(value).then(() => true, error => { why = error; return false; });
+  lastSave.set(slot, saved);
+  if (await saved) { notify(label, {label, undo}); return; }
+  // 손으로 쓴 글(spot): 쓴 글이 든 칸을 다시 연다. 같은 덩어리를 그 뒤에 또 저장했고 그것이 됐으면 이 글도 함께 저장된 것.
+  if (spot) {
+    if (lastSave.get(slot) !== saved && await lastSave.get(slot)) return;
+    keepDraft(note, key, spot, before, here());
+  } else if (here() && JSON.stringify(st.made.edits[key]) === mine) {
+    // 방금 더한 빈 테마의 제목을 쓰고 있으면 거두지 않는다(그 칸에서 저장하면 테마째 저장된다).
+    const writingNew = theme && before === undefined && !value?.title && !value?.body?.length && root.querySelector(`[data-rr-theme="${CSS.escape(theme)}"] .rr-input`);
+    if (!writingNew) set(before ?? null);
+  }
+  notify(why?.message || '저장하지 못했어요.', {error:true});
+}
+// ---- 저장하지 못한 글: 그 자리의 칸에 남겨 두고 [저장]·[취소]. 다시 그려도, 다른 기간에 다녀와도 남는다(화면 메모리만). ----
+const lastSave = new Map(); // '<노트 id>:<자리 키>' → 마지막 저장의 성공 여부
+const drafts = new Set(); // {note, key, kind, id, orig(저장돼 있는 글, 새 문단은 null), text, el, box}
+// 자리 하나만 저장돼 있는 값으로 돌린다(다시 그리지 않아, 다른 곳에 열어 둔 칸·고친 것은 그대로).
+function keepDraft(note, key, spot, before, shown) {
+  const same = [...drafts].find(d => d.note === note.id && d.kind === spot.kind && d.id === spot.id && (spot.kind === 'b' ? d.orig === spot.text : d.key === spot.key));
+  const put = v => { st.made = withEdit(st.made, key, v, period()); st.report = applyEdits(st.made, period()); };
+  if (shown) {
+    if (!key.startsWith('t:')) put(before ?? null);
+    else {
+      const th = themeOf(spot.id), i = th && spot.kind === 'b' ? th.body.findIndex(x => x.t === 'text' && x.text === spot.text) : -1;
+      const next = !th ? null : spot.kind === 'h' ? (th.title === spot.text ? {title:spot.orig, body:th.body} : null)
+        : i < 0 ? null : {title:th.title, body:spot.orig === null ? th.body.filter((_, k) => k !== i) : th.body.map((x, k) => (k === i ? {t:'text', text:spot.orig} : x))};
+      if (next) {
+        const old = applyEdits(withEdit(st.made, key, before ?? null, period()), period()).themes.find(t => t.id === spot.id);
+        put(old && JSON.stringify([old.title, old.body]) === JSON.stringify([next.title, next.body]) ? before ?? null : next);
+      }
+    }
+    unsync(key, spot);
+  }
+  if (same) { same.orig = spot.orig; return; } // 같은 자리에 더 나중에 쓴 글이 남아 있다
+  drafts.add({...spot, note:note.id});
+  restoreDrafts();
+}
+// sync로 따라 바꿨던 것을 저장돼 있는 값에 맞춘다.
+function unsync(key, spot) {
+  if (spot.kind === 'b' && spot.orig === null && spot.el?.isConnected) {
+    const block = spot.el.closest('.rr-block');
+    spot.el.dataset.rrEdit = `b:${spot.id}:new`; delete block.dataset.rrBlock; delete block.dataset.reorderId; block.querySelector('.rr-menu')?.remove();
+  }
+  if (!key.startsWith('t:')) { sync(key); return; }
+  const art = root.querySelector(`[data-rr-theme="${CSS.escape(spot.id)}"]`), th = themeOf(spot.id), tag = art?.querySelector('.rr-tag');
+  if (!tag || !th) return;
+  tag.classList.toggle('is-done', !!th.done); tag.textContent = th.done ? '마무리' : '초안';
+  if (th.more && !art.querySelector('[data-rr-more]')) art.querySelector('.rr-art-body').insertAdjacentHTML('beforeend', `<p class="rr-more" data-rr-more>${esc(th.more)}</p>`);
+}
+function newBlock(id) {
+  const body = root.querySelector(`[data-rr-theme="${CSS.escape(id)}"] .rr-art-body`); if (!body) return null;
+  body.querySelector(':scope > [data-wait-empty]')?.remove();
+  body.insertAdjacentHTML('beforeend', `<div class="rr-block">${field('p', `b:${id}:new`, '문단', '', '문단 쓰기')}</div>`);
+  return body.lastElementChild.firstElementChild;
+}
+// 다시 그린 뒤 남겨 둔 글의 칸을 다시 연다(초점은 옮기지 않는다).
+function restoreDrafts() {
+  if (st.phase !== 'shown' || !st.note) return;
+  for (const d of drafts) {
+    if (d.note !== st.note.id || d.box?.isConnected) continue;
+    let el = null;
+    if (d.kind === 'b') { // 문단은 차례가 아니라 저장돼 있는 글로 찾는다. 그 문단이 바뀌었거나 빠졌으면 새 문단 칸으로.
+      const th = themeOf(d.id); if (!th || isWriting(d.id)) continue;
+      const i = d.orig === null ? -1 : th.body.findIndex(x => x.t === 'text' && x.text === d.orig);
+      if (i >= 0) el = root.querySelector(`[data-rr-edit="b:${CSS.escape(d.id)}:${i}"]`);
+      else { d.orig = null; el = d.el?.isConnected && d.el.dataset.rrEdit.endsWith(':new') && !d.el.querySelector('textarea') ? d.el : newBlock(d.id); }
+    } else if (!(d.kind === 'h' && isWriting(d.id))) el = root.querySelector(`[data-rr-edit="${CSS.escape(d.key)}"]`);
+    if (el) editText(el, d);
+  }
 }
 // 그 자리에서 글만 바꾼 뒤 따라 바뀌는 것만 고친다(제목 후보 칩, '마무리' 표시, 달력 칸의 짧은 글, 더한 테마의 첫 저장).
 function sync(key) {
@@ -232,7 +304,7 @@ function sync(key) {
 }
 // ---- 덩어리 고치기: 고친 덩어리 통째를 t:<id>에 둔다 ----
 const themeOf = id => st.report.themes.find(t => t.id === id);
-const saveTheme = (id, next, label, el = null) => change(themeKey(id), {title:next.title, body:next.body}, label, el);
+const saveTheme = (id, next, label, el = null, spot = null) => change(themeKey(id), {title:next.title, body:next.body}, label, el, spot);
 // 메뉴·사진 고르기처럼 기다린 뒤에 고칠 때: 열 때 잡아 둔 덩어리가 아니라 지금 덩어리를 고친다.
 function editTheme(id, work, label) {
   const th = themeOf(id); if (!th || isWriting(id)) return;
@@ -254,46 +326,55 @@ function textValue(key) {
 const HOLDER = {title:'제목 짓기', sub:'부제 쓰기', h:'제목 쓰기', b:'문단 쓰기', w:'짧은 글 쓰기'};
 const holderOf = key => HOLDER[key] || (key.startsWith('d:') ? HOLDER[key.split(':')[2]] : HOLDER[key.split(':')[0]]) || '';
 // Enter는 어느 칸에서나 줄바꿈(요청 4844번 — 폰에서도 줄을 바꿀 수 있게). 끝내기 = 바깥 누르기·Ctrl+Enter, Esc = 취소.
-function editText(el) {
+function editText(el, draft = null) {
   if (locked() || el.querySelector('textarea')) return;
   const key = el.dataset.rrEdit, [kind, id, at] = key.split(':');
   if ((kind === 'h' || kind === 'b') && isWriting(id)) return;
   const add = kind === 'b' && at === 'new', was = add ? '' : textValue(key);
   const limit = kind === 'h' ? 't:title' : kind === 'b' ? 'lead' : key;
   const box = document.createElement('textarea');
-  box.className = 'rr-input'; box.rows = 1; box.dataset.autogrow = ''; box.value = was; box.maxLength = textMax(limit); box.enterKeyHint = 'enter'; box.setAttribute('aria-label', el.getAttribute('aria-label'));
-  let done = false;
+  box.className = 'rr-input'; box.rows = 1; box.dataset.autogrow = ''; box.value = draft ? draft.text : was; box.maxLength = textMax(limit); box.enterKeyHint = 'enter'; box.setAttribute('aria-label', el.getAttribute('aria-label'));
+  let done = false, row = null;
   const show = value => { box.remove(); el.textContent = value || holderOf(key); el.setAttribute('role', 'button'); el.classList.toggle('is-empty', !value); };
   const end = save => {
-    if (done) return; done = true;
+    if (done || (draft && locked())) return; done = true;
     const value = save ? cleanText(limit, box.value) : was;
+    if (draft) { drafts.delete(draft); row.remove(); }
+    const spot = {key:el.dataset.rrEdit, kind, id, orig:add ? null : was, text:value, el};
     if (value === was) { if (add) el.closest('.rr-block').remove(); else show(was); return; }
     const label = value ? '글을 수정했어요.' : '글을 뺐어요.';
     if (kind === 'h' || kind === 'b') {
       const th = themeOf(id), i = add ? th.body.length : Number(at);
-      if (kind === 'h') { show(value); void saveTheme(id, {...th, title:value}, label, el); return; }
+      if (kind === 'h') { show(value); void saveTheme(id, {...th, title:value}, label, el, spot); return; }
       if (value) {
         const body = add ? [...th.body, {t:'text', text:value}] : th.body.map((x, k) => (k === i ? {t:'text', text:value} : x));
         show(value);
         if (add) { el.dataset.rrEdit = `b:${id}:${i}`; const block = el.closest('.rr-block'); block.dataset.rrBlock = i; block.dataset.reorderId = `${id}:${i}`; block.insertAdjacentHTML('beforeend', more(`b:${id}:${i}`, '문단')); }
-        void saveTheme(id, {...th, body}, label, el); return;
+        spot.key = el.dataset.rrEdit; void saveTheme(id, {...th, body}, label, el, spot); return;
       }
       void saveTheme(id, {...th, body:th.body.filter((_, k) => k !== i)}, label); return; // 문단이 빠지면 다시 그린다
     }
     show(value);
-    void change(key, value, label, el);
+    void change(key, value, label, el, spot);
   };
-  box.addEventListener('blur', () => end(true));
+  if (!draft) box.addEventListener('blur', () => end(true)); // 저장하지 못한 글은 [저장]·Ctrl+Enter로만 다시 보낸다(다시 그릴 때 저절로 나가지 않게)
+  else box.addEventListener('input', () => { draft.text = box.value; });
   box.addEventListener('keydown', e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); end(false); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); end(true); } });
-  el.classList.remove('is-empty'); el.removeAttribute('role'); el.replaceChildren(box); fitAll(el); box.focus(); box.setSelectionRange(was.length, was.length);
+  el.classList.remove('is-empty'); el.removeAttribute('role'); el.replaceChildren(box); fitAll(el);
+  if (!draft) { box.focus(); box.setSelectionRange(was.length, was.length); return; }
+  draft.box = box; draft.el = el; box.classList.add('is-unsaved');
+  row = document.createElement('span'); row.className = 'rr-unsaved';
+  row.innerHTML = '<span role="status">저장 안 됨</span><button type="button" class="row-act">저장</button><button type="button" class="row-act">취소</button>';
+  const [ok, no] = row.querySelectorAll('button');
+  ok.addEventListener('click', e => { e.stopPropagation(); end(true); }); no.addEventListener('click', e => { e.stopPropagation(); end(false); });
+  el.after(row);
 }
 function addText(id) {
   if (locked() || isWriting(id)) return;
   const art = root.querySelector(`[data-rr-theme="${CSS.escape(id)}"]`), th = themeOf(id);
   if (th.body.filter(x => x.t === 'text').length >= PARAS_MAX) { notify(`문단은 ${PARAS_MAX}개까지예요.`); return; }
-  art.querySelector('.rr-art-body > [data-wait-empty]')?.remove();
-  if (!art.querySelector(`[data-rr-edit="b:${CSS.escape(id)}:new"]`)) art.querySelector('.rr-art-body').insertAdjacentHTML('beforeend', `<div class="rr-block">${field('p', `b:${id}:new`, '문단', '', '문단 쓰기')}</div>`);
-  editText(art.querySelector(`[data-rr-edit="b:${CSS.escape(id)}:new"]`));
+  const open = [...art.querySelectorAll(`[data-rr-edit="b:${CSS.escape(id)}:new"]`)].find(el => !el.nextElementSibling?.matches('.rr-unsaved'));
+  editText(open || newBlock(id));
 }
 function addTheme() {
   if (locked()) return;
@@ -317,7 +398,7 @@ function openMenu(button) {
       row = button.closest('.rr-art-head');
       items = [{id:'edit', label:'제목 수정'}, {id:'ai', label:'다시 쓰기', popup:true}, {id:'drop', label:'테마 빼기', last:true}];
       run = a => {
-        if (a === 'edit') editText(root.querySelector(`[data-rr-edit="h:${CSS.escape(id)}"]`));
+        if (a === 'edit') { const h = root.querySelector(`[data-rr-edit="h:${CSS.escape(id)}"]`); editText(h); h.querySelector('textarea')?.focus(); }
         else if (a === 'ai') void rewrite(button, id);
         else if (a === 'drop') void saveOrder(list.map(t => t.id).filter(x => x !== id), [...dropped(), id], '테마를 뺐어요.');
       };
@@ -334,7 +415,7 @@ function openMenu(button) {
           const {pos:_old, ...shot} = now.body[i].photo;
           return {...now, body:now.body.map((b, k) => (k === i ? {t:'photo', photo:{...shot, ...(pos ? {pos} : {})}} : b))};
         }, movedPhoto(pos)));
-        else if (a === 'edit') editText(row.querySelector('[data-rr-edit]'));
+        else if (a === 'edit') { const p = row.querySelector('[data-rr-edit]'); editText(p); p.querySelector('textarea')?.focus(); }
         else if (a === 'ai') void rewrite(button, id, part);
         else if (a === 'drop') editTheme(id, now => { const i = find(now.body); return i < 0 ? null : {...now, body:now.body.filter((_, k) => k !== i)}; }, '뺐어요.');
       };
@@ -469,6 +550,7 @@ function toggleDay(day) {
     for (const b of root.querySelectorAll('[data-rr-day]')) b.setAttribute('aria-expanded', String(b.dataset.rrDay === st.open));
     if (st.open) insertAfterRow(root.querySelector('.rr-cal'), day, dayHtml());
   });
+  restoreDrafts();
   if (st.open) loadDay(day);
 }
 // 자리(size)를 먼저 잡고, 다 받으면 안쪽만 한 번에 바꾼다. 늦게 오는 원드라이브·폰 사진은 사진 칸만 바꾼다. 그사이 다른 날을 눌렀거나 닫았으면 버린다.
@@ -482,6 +564,7 @@ function loadDay(day, {ask = false} = {}) {
     const had = keptPhotos(box), left = box.querySelector('.rr-strip')?.scrollLeft || 0;
     holdAt(day, () => { box.innerHTML = !data.full ? dayBoneHtml(data.size) : pics ? dayPhotosHtml(data.full, st.report.cover[day], dayPhoto) : dayFullHtml(data.full, st.report.cover[day], dayPhoto); foldDay(); });
     mountPhotos(had);
+    restoreDrafts();
     const strip = box.querySelector('.rr-strip'); if (strip && left) strip.scrollLeft = left;
   };
   const got = full => { if (!still()) return; data.full = full; fill(); };
@@ -529,6 +612,7 @@ function paint() {
   if (st.open) insertAfterRow(root.querySelector('.rr-cal'), st.open, dayHtml()); // 펼친 날은 다시 그려도 그대로(읽은 것 재사용)
   if (human.length) void import('./ed-render.mjs').then(({renderDoc}) => root.querySelector('[data-rr-mine-doc]')?.replaceChildren(renderDoc({v:'ed1', doc:{type:'doc', content:human}})));
   mountPhotos(had);
+  restoreDrafts();
 }
 const status = text => { const el = root.querySelector('[data-rr-status]'); if (el) el.textContent = text; };
 async function phoneOn() { // 폰 앱에서만 폰 사진첩 사진을 그린다(그리기 전에 안다 — 나중에 칸이 빠지지 않게)

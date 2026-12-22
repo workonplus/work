@@ -192,3 +192,12 @@
 #reviewView .rr .rr-adjust-bar button[data-a="save"]{ background:var(--ds-photo-ink); color:var(--ds-photo-stage); }
 @media (pointer:coarse){ #reviewView .rr .rr-adjust-bar button{ height:var(--kptu-touch-target); min-width:var(--kptu-touch-target); } }
 #reviewView .rr .is-adjusting .rr-menu{ visibility:hidden; }
+/* 저장하지 못한 글: 칸은 점선, 아래 한 줄에 [저장]·[취소] */
+#reviewView .rr .rr-input.is-unsaved{ border-style:dashed; }
+#reviewView .rr .rr-unsaved{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-chip-row-gap); margin-top:4px; font-size:var(--ds-report-note); font-weight:400; line-height:1.5; letter-spacing:normal; }
+#reviewView .rr-hero .rr-unsaved .row-act{ color:inherit; }
+/* 아주 어두운 사진 위에서도 초점 테두리가 보이게: 밝은 테두리 + 어두운 바깥 띠 */
+#reviewView .rr .rr-menu.rr-on-photo:focus-visible{ outline:2px solid var(--ds-photo-ink); outline-offset:0; box-shadow:0 0 0 4px var(--ds-photo-stage); }
+/* 문단 덩어리(글 + ⋯)에서는 [저장]·[취소] 줄을 글 아래로 */
+#reviewView .rr-art-body div.rr-block:has(> .rr-unsaved){ flex-wrap:wrap; }
+#reviewView .rr-art-body div.rr-block > .rr-unsaved{ order:1; flex-basis:100%; }
