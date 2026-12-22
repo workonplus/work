@@ -18,6 +18,7 @@ import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, REVIEW_MINE}
 import {openReport, makeReport, making, saveEdit, answerAsk, readReportPhotos, rewriteTheme} from './review-report-data.js';
 import {openReviewDay} from './review-day-data.js';
 import {dayPanelHtml, dayBoneHtml, dayFullHtml, dayPhotosHtml, foldStrip, dayTitle, insertAfterRow, holdRow} from './review-day-panel.js';
+import {posAttr, watchFrame, placeFrame, openAdjust} from './review-photo-frame.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
 import {applyEdits, ANSWER_MAX, ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, gamesTitle, heroLabel, humanNodes, laneNow, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, themeKey, withEdit, xOf, laneKey} from './review-report-model.mjs';
 
@@ -41,7 +42,7 @@ const writing = new Set(); // 다시 쓰는 중인 덩어리 '<노트 id>:<덩�
 const isWriting = id => writing.has(`${st.note?.id}:${id}`), anyWriting = () => [...writing].some(k => k.startsWith(`${st.note?.id}:`));
 
 // ---- 그리기(글자만, 서버를 기다리지 않음) ----
-const photo = (ref, cls, label, key = '') => `<button type="button" class="icon-btn rr-ph${cls ? ` ${cls}` : ''}" data-rr-photo="${esc(ref)}" data-rr-big${key ? ` data-rr-slot="${key}"` : ''} aria-label="${esc(label || '사진')}"></button>`;
+const photo = (ref, cls, label, key = '', pos = null) => `<button type="button" class="icon-btn rr-ph${cls ? ` ${cls}` : ''}" data-rr-photo="${esc(ref)}" data-rr-big${key ? ` data-rr-slot="${key}"` : ''}${posAttr(pos)} aria-label="${esc(label || '사진')}"></button>`;
 const edit = (key, label) => `data-rr-edit="${key}" tabindex="0" role="button" aria-label="${label} 수정"`; // 글 자리: 누르거나 Enter = 그 자리에서 수정
 const field = (tag, key, label, value, holder, attr = '') => `<${tag} ${attr} ${edit(key, label)}${value ? '' : ' class="is-empty"'}>${esc(value || holder)}</${tag}>`;
 const off = busy => (busy ? ' disabled' : '');
@@ -57,13 +58,13 @@ function navHtml(period) {
 const chipsHtml = r => (!r.head && r.titles.length ? `<div class="rr-chips" role="group" aria-label="AI 제목 후보">${r.titles.map((t, i) => `<button type="button" class="ds-chip rr-chip" data-rr-pick="${i}"><small>AI</small> ${esc(t)}</button>`).join('')}</div>` : '');
 function heroHtml(period, r) {
   const head = `<small data-rr-when>${esc(heroLabel(period, r.today))}</small>${field('h1', 'title', '제목', r.head, '제목 짓기', 'data-rr-title')}${field('p', 'sub', '부제', r.sub, '부제 쓰기', 'data-rr-sub')}`;
-  return `<header class="rr-hero${r.hero ? '' : ' is-plain'}">${r.hero ? photo(r.hero.ref, 'rr-hero-ph', r.hero.cap || dayName(r.hero.day), 'p:hero') + more('p:hero', '표지 사진', ' rr-on-photo') : ''}<div class="rr-hero-text">${head}${chipsHtml(r)}${putPhoto('p:hero')}</div></header>`;
+  return `<header class="rr-hero${r.hero ? '' : ' is-plain'}">${r.hero ? photo(r.hero.ref, 'rr-hero-ph', r.hero.cap || dayName(r.hero.day), 'p:hero', r.hero.pos) + more('p:hero', '표지 사진', ' rr-on-photo') : ''}<div class="rr-hero-text">${head}${chipsHtml(r)}${putPhoto('p:hero')}</div></header>`;
 }
 // ---- 테마 기사 ----
 function blockHtml(th, x, i, n, busy) {
   if (x.t === 'text') return `<div class="rr-block" data-rr-block="${i}" data-reorder-id="${esc(th.id)}:${i}">${field('p', `b:${th.id}:${i}`, '문단', x.text, '문단 쓰기')}${more(`b:${th.id}:${i}`, `${n}번째 문단`, '', busy)}</div>`;
   const cap = [`${dayNo(x.photo.day)}일`, x.photo.cap].filter(Boolean).join(', ');
-  return `<figure class="rr-block" data-rr-block="${i}" data-reorder-id="${esc(th.id)}:${i}">${photo(x.photo.ref, 'rr-art-ph', x.photo.cap || dayName(x.photo.day))}${more(`b:${th.id}:${i}`, `${cap} 사진`, ' rr-on-photo', busy)}<figcaption>${esc(cap)}</figcaption></figure>`;
+  return `<figure class="rr-block" data-rr-block="${i}" data-reorder-id="${esc(th.id)}:${i}">${photo(x.photo.ref, 'rr-art-ph', x.photo.cap || dayName(x.photo.day), '', x.photo.pos)}${more(`b:${th.id}:${i}`, `${cap} 사진`, ' rr-on-photo', busy)}<figcaption>${esc(cap)}</figcaption></figure>`;
 }
 function themeHtml(th) {
   let n = 0;
@@ -146,9 +147,11 @@ function mountPhotos(had = new Map()) { // had = keptPhotos(지금 없앨 칸)�
   for (const slot of root.querySelectorAll('[data-rr-photo]:not([data-on])')) {
     slot.dataset.on = '1';
     const key = keyOf(slot), kept = had.get(key)?.shift();
-    if (kept) { slot.prepend(kept); continue; }
+    const framed = slot.matches('.rr-hero-ph, .rr-art-ph'); // 위치를 맞추는 칸
+    if (kept) { slot.prepend(kept); if (framed) watchFrame(slot); continue; }
+    if (framed) watchFrame(slot);
     // 못 받으면 ↻: 사진 칸은 ↻를 눌러 다시 받고, 달력 칸은 누르면 그날이 열리므로 표시만.
-    void element(slot.dataset.rrPhoto, sizeOf(slot), {label:slot.getAttribute('aria-label') || '', retry:slot.tagName === 'BUTTON'}).then(el => { if (el && slot.isConnected) slot.prepend(el); }).catch(() => {});
+    void element(slot.dataset.rrPhoto, sizeOf(slot), {label:slot.getAttribute('aria-label') || '', retry:slot.tagName === 'BUTTON'}).then(el => { if (el && slot.isConnected) { slot.prepend(el); if (framed) placeFrame(slot); } }).catch(() => {});
   }
 }
 // scope = 지금 없애고 새로 그릴 칸. 화면에 남는 칸의 그림은 모으지 않는다(옮겨 가면 남는 칸이 빈다).
@@ -169,7 +172,20 @@ async function viewPhoto(slot) {
 }
 
 // ---- 고치기 ----
-const locked = () => st.phase !== 'shown' || !!making(st.kind, st.from, rt); // 다시 쓰는 동안에는 고치지 않는다
+let adjusting = null; // 사진 위치를 맞추는 중(그동안 다른 것은 움직이지 않는다)
+const locked = () => st.phase !== 'shown' || !!adjusting || !!making(st.kind, st.from, rt); // 다시 쓰는 동안에는 고치지 않는다
+function adjust(slot, button, save) {
+  if (locked() || !slot?.isConnected) return;
+  adjusting = openAdjust(slot, {save, done:() => { adjusting = null; if (button.isConnected) button.focus({preventScroll:true}); }});
+  if (!adjusting) notify('사진을 불러온 뒤에 눌러 주세요.');
+}
+const movedPhoto = pos => (pos ? '사진 위치를 맞췄어요.' : '사진 위치를 처음으로 했어요.');
+function saveHeroPos(pos) {
+  const cur = st.report.hero, had = st.made.edits['p:hero']; if (!cur) return;
+  // 사람이 고른 표지면 그 값에 자리를, AI가 고른 표지면 자리만(사진은 붙박지 않는다)
+  const value = had?.day ? {ref:had.ref, day:had.day, cap:had.cap, ...(pos ? {pos} : {})} : pos ? {ref:cur.ref, pos} : null;
+  void change('p:hero', value, movedPhoto(pos));
+}
 // 그 노트의 그 기간이 지금 화면에 보이는가. 기다린 뒤에는 이것으로 본다(다른 기간에 다녀와도 같은 노트면 화면에 반영).
 const shows = (note, kind, from) => st.phase === 'shown' && st.note?.id === note.id && st.kind === kind && st.from === from;
 // 덩어리 하나만 다시 그린다: 다른 덩어리·제목에 열어 둔 수정 칸과 초점은 그대로.
@@ -177,6 +193,7 @@ function redrawTheme(id) {
   st.report = applyEdits(st.made, period());
   const art = root.querySelector(`[data-rr-theme="${CSS.escape(id)}"]`), th = themeOf(id);
   if (!art || !th) { paint(); return; }
+  if (adjusting && art.contains(adjusting.box)) adjusting.cancel();
   const had = keptPhotos(art);
   art.outerHTML = themeHtml(th);
   mountPhotos(had);
@@ -292,8 +309,8 @@ function openMenu(button) {
   let items, run, row, label = button.getAttribute('aria-label').replace(/ 메뉴$/, '');
   if (key === 'p:hero') {
     const slot = root.querySelector('.rr-hero-ph'); row = button.closest('.rr-hero');
-    items = [{id:'view', label:'크게 보기'}, {id:'other', label:'다른 사진'}, {id:'drop', label:'빼기', last:true}];
-    run = a => { if (a === 'view') void viewPhoto(slot); else if (a === 'other') void pickPhoto(button, {key, apply:x => change(key, x, '사진을 다른 것으로 했어요.')}); else void change(key, '', '사진을 뺐어요.'); };
+    items = [{id:'view', label:'크게 보기'}, {id:'other', label:'다른 사진'}, {id:'frame', label:'위치 맞추기'}, {id:'drop', label:'빼기', last:true}];
+    run = a => { if (a === 'view') void viewPhoto(slot); else if (a === 'frame') adjust(slot, button, saveHeroPos); else if (a === 'other') void pickPhoto(button, {key, apply:x => change(key, x, '사진을 다른 것으로 했어요.')}); else void change(key, '', '사진을 뺐어요.'); };
   } else {
     const list = st.report.themes, i = list.findIndex(t => t.id === id), th = list[i];
     if (kind === 'h') {
@@ -308,10 +325,15 @@ function openMenu(button) {
       const n = Number(at), block = th.body[n], pic = block.t === 'photo', part = th.body.slice(0, n).filter(x => x.t === 'text').length;
       const is = b => JSON.stringify(b) === JSON.stringify(block), find = body => (is(body[n]) ? n : body.findIndex(is)); // 고르는 사이 바뀌어도 누른 그 덩어리
       row = button.closest('.rr-block');
-      items = [...(pic ? [{id:'view', label:'크게 보기'}, {id:'other', label:'다른 사진'}] : [{id:'edit', label:'수정'}, {id:'ai', label:'다시 쓰기', popup:true}]), {id:'drop', label:'빼기', last:true}];
+      items = [...(pic ? [{id:'view', label:'크게 보기'}, {id:'other', label:'다른 사진'}, {id:'frame', label:'위치 맞추기'}] : [{id:'edit', label:'수정'}, {id:'ai', label:'다시 쓰기', popup:true}]), {id:'drop', label:'빼기', last:true}];
       run = a => {
         if (a === 'view') void viewPhoto(row.querySelector('[data-rr-photo]'));
         else if (a === 'other') void pickPhoto(button, {key, apply:x => editTheme(id, now => { const i = find(now.body); return i < 0 ? null : {...now, body:now.body.map((b, k) => (k === i ? {t:'photo', photo:x} : b))}; }, '사진을 다른 것으로 했어요.')});
+        else if (a === 'frame') adjust(row.querySelector('[data-rr-photo]'), button, pos => editTheme(id, now => {
+          const i = find(now.body); if (i < 0) return null;
+          const {pos:_old, ...shot} = now.body[i].photo;
+          return {...now, body:now.body.map((b, k) => (k === i ? {t:'photo', photo:{...shot, ...(pos ? {pos} : {})}} : b))};
+        }, movedPhoto(pos)));
         else if (a === 'edit') editText(row.querySelector('[data-rr-edit]'));
         else if (a === 'ai') void rewrite(button, id, part);
         else if (a === 'drop') editTheme(id, now => { const i = find(now.body); return i < 0 ? null : {...now, body:now.body.filter((_, k) => k !== i)}; }, '뺐어요.');
@@ -496,6 +518,7 @@ function askAnswer(button) {
 const live = run => run === st.run;
 const period = () => reviewPeriod(st.kind, st.from);
 function paint() {
+  adjusting?.cancel();
   const p = period();
   if (st.phase === 'wait') { root.innerHTML = waitHtml(p); return; }
   if (st.phase === 'fail') { root.innerHTML = navHtml(p) + failHtml({retry:'data-rr-retry'}); return; }
@@ -549,6 +572,8 @@ function remake() {
   again(true); // 보던 보고서는 그대로 두고, 다 되면 한 번에 바꾼다
   void finish(makeReport(st.kind, st.from, rt), st.run);
 }
+// 위치를 맞추는 동안에는 그 밖의 누름을 받지 않는다(달 넘기기·글 수정·크게 보기).
+root.addEventListener('click', event => { if (adjusting && !adjusting.box.contains(event.target)) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
 root.addEventListener('click', event => {
   const b = event.target.closest?.('button'); if (!b || b.disabled) return;
   if (b.dataset.rrDay) { toggleDay(b.dataset.rrDay); return; }
