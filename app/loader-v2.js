@@ -48,6 +48,13 @@
     delete window.__KPTU_AUTHENTICATED_BOOT_SESSION__;
   };
   const loginUrl=()=>window.KPTUAuth.loginUrl(location.href);
+  // 로그아웃·다른 사람으로 바뀜: 이 기기의 작은 사진 사본(od-thumb-cache.js photo 칸)을 지운 다음 화면을 넘긴다. 어느 화면에서 나가도 여기 한 곳이 지운다.
+  // 내용은 이미 가렸으므로 잠깐 기다리되, 저장 칸이 답하지 않으면 LEAVE_MS 뒤에 그냥 넘어간다(키에 주인이 있어 남아도 다른 사람에게 보이지 않음).
+  const LEAVE_MS=1000;
+  const leaveAfterClear=go=>{
+    const cleared=import('./od-thumb-cache.js').then(()=>window.ODThumbCache.clearPhotos()).catch(()=>{});
+    void Promise.race([cleared,new Promise(done=>setTimeout(done,LEAVE_MS))]).then(go);
+  };
   const redirectToLogin=()=>{
     lockPrivateUi();
     location.replace(loginUrl());
@@ -64,11 +71,14 @@
   window.KPTUAuthGate={lock:lockPrivateUi,loginUrl,redirect:redirectToLogin};
 
   startup?.mark('sessionCheckStart');
+  const hadSession=!!window.KPTURuntime.session.read();
   const authenticated=await window.KPTURuntime.session.ensure().catch(()=>false);
   startup?.mark('sessionCheckComplete',{authenticated});
   if(!authenticated){
     startup?.mark('routeResolved',{route:'login'});
-    redirectToLogin();
+    // 여는 사이 로그인이 끝난 것으로 확인됨(저장된 로그인이 지워짐)도 로그아웃과 같다. 처음 온 사람·잠깐 끊긴 연결은 그대로 바로 넘긴다.
+    if(hadSession&&!window.KPTURuntime.session.read()){lockPrivateUi();leaveAfterClear(()=>location.replace(loginUrl()))}
+    else redirectToLogin();
     return;
   }
   // 로그인 확인 뒤: 다음 묶음(앱 바탕·사업 공간 확인 — 로그인한 누구나 받는 것)은 첫 묶음과 함께 받아만 둔다.
@@ -84,8 +94,10 @@
     if(next&&nextOwner&&nextOwner===bootOwner)return;
     lockPrivateUi();
     try{window.KPTURouter?.dropPlaces?.()}catch{}
-    if(next&&nextOwner){markReopen('session');location.reload()}
-    else location.replace(loginUrl());
+    leaveAfterClear(()=>{
+      if(next&&nextOwner){markReopen('session');location.reload()}
+      else location.replace(loginUrl());
+    });
   };
   window.addEventListener('kptu:session-changed',event=>handleIdentityChange(event.detail?.session||null));
   window.addEventListener('storage',event=>{

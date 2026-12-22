@@ -40,12 +40,13 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
     S.folders = S.folders.map(f => f.id === id ? {...f, table_view: view} : f); return true;
   }
   async function keep(change) { const now = source(); if (now) await store({...now, ...change}); }
-  async function apply(jobs, scope) {
-    const before = S.folders, titles = new Map(S.notes.map(n => [n.id, n.title]));
-    const out = await applySheet(before, jobs, {line: inLine, isCurrent: () => scope === ownerScope(rt), news: seen.news}, rt);
+  // fresh = 옷 목록을 방금 읽었나(화면을 열 때). 아니면 저장 전에 판을 견준다(life-wardrobe-data.js).
+  async function apply(jobs, scope, fresh = false) {
+    const before = S.folders, titles = new Map(S.notes.map(n => [n.id, n.title])), held = id => S.notes.find(n => n.id === id);
+    const out = await applySheet(before, jobs, {line: inLine, isCurrent: () => scope === ownerScope(rt), news: seen.news, held, fresh}, rt);
     if (scope !== ownerScope(rt)) return null;
     const ids = new Map(), all = [...clothes(), ...out.rows.map(r => r.row)]; for (const n of all) { const s = sheetOf(n); if (s) ids.set(codeKey(s.code), n.id); }
-    const worn = await applyOutfits(out.folders, planOutfits(seen.outfits || [], listed(true), noteLineTitle), ids, {gone: source()?.gone, line: inLine, isCurrent: () => scope === ownerScope(rt), clothes: all}, rt)
+    const worn = await applyOutfits(out.folders, planOutfits(seen.outfits || [], listed(true), noteLineTitle), ids, {gone: source()?.gone, line: inLine, isCurrent: () => scope === ownerScope(rt), clothes: all, held, fresh}, rt)
       .catch(() => ({folders: out.folders, rows: [], failed: 1, gone: [], skipped: 0})); // 코디를 못 넣어도 옷은 들어간 대로 보인다
     if (scope !== ownerScope(rt)) return null;
     const old = new Set(before); takeFolders(worn.folders.filter(f => !old.has(f))); // 이 일이 더한 폴더와 칸만
@@ -67,7 +68,7 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
   }
   // 돌려줌: 읽기를 했으면 true(실패해도), 건너뛰었으면 false.
   // back = 앱으로 돌아와서(1분에 한 번까지). 이을 옷이 남아 판을 못 적은 시트는 이번 접속에 반영한 판(done)으로 견주어, 그대로면 다시 받지 않는다.
-  function read({manual = false, back = false} = {}) {
+  function read({manual = false, back = false, fresh = false} = {}) {
     if (S.phase !== 'ready' || !source() || (back && Date.now() - tried < BACK_MS)) return Promise.resolve(false);
     tried = Date.now();
     return only(async () => {
@@ -78,7 +79,7 @@ export function createWardrobeSheet({rt, S, root, folderOf, kindFolderOf, propsO
         if (got.same) return;
         if (!got.ready) throw new Error('NO_CODE');
         seen = got; const p = plan(); asks = p.ask;
-        const out = await apply([...p.linked, ...p.fresh.map(item => ({item, id: null}))], scope); if (!out) return;
+        const out = await apply([...p.linked, ...p.fresh.map(item => ({item, id: null}))], scope, fresh); if (!out) return;
         done = out.failed || out.worn.failed ? '' : got.stamp;
         report(out, {manual, extra: got.noCode + got.twice});
         await settle(out).catch(() => {}); // 판을 못 적으면 다음에 열 때 한 번 더 읽을 뿐이다

@@ -228,12 +228,19 @@ test('network abort is silent and a later focus check recovers',async({page})=>{
 
 test('session loss removes notice and stops checks',async({page})=>{
   await page.clock.install();await boot(page);await response(page,current+1);await visible(page);await expect(notice(page)).toBeVisible();
-  // Loader redirects on real session loss; cancel navigation so the cleanup itself can be inspected.
-  await page.route(origin+'/app/login/**',r=>r.abort());
-  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kptu:session-changed',{detail:{session:null}})));
-  await expect(notice(page)).toHaveCount(0);
+  // 로그인 화면으로 가는 이동은 빈 답(204)으로 받아 이 화면에 머물게 한다 — abort는 오류 화면으로 넘어가 버려, 정리된 화면이 아니라 빈 화면을 보게 되고 그 이동이 아래 evaluate와 겹친다.
+  await page.route(origin+'/app/login/**',r=>r.fulfill({status:204}));
+  await advance(page,CHECK_GAP); // 확인 최소 간격이 지난 뒤라, 멈추지 않았으면 아래 신호에 바로 확인한다
   let count=0;await page.route(origin+'/app/index.html',r=>{count++;return r.fulfill({body:'bad'})});
-  await visible(page);await page.clock.runFor(600000);expect(count).toBe(0);
+  // 세션을 잃은 순간부터(넘어가기를 기다리는 동안에도) 알림이 없고 확인하지 않는다.
+  const leaving=page.waitForRequest(r=>r.url().startsWith(origin+'/app/login/'));
+  expect(await page.evaluate(()=>{
+    window.dispatchEvent(new CustomEvent('kptu:session-changed',{detail:{session:null}}));
+    document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'));
+    return document.querySelectorAll('#versionNotice').length;
+  })).toBe(0);
+  await leaving;await expect(notice(page)).toHaveCount(0);
+  await visible(page);await advance(page,600000);expect(await page.evaluate(()=>!!window.__versionChecks)).toBe(true);expect(count).toBe(0);
 });
 
 test('same owner token refresh keeps deployment checks alive',async({page})=>{

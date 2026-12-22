@@ -140,6 +140,27 @@ test('logout clears the session and back or forward cannot restore private DOM',
   await expect(page.locator('#privateSentinel,#appView')).toHaveCount(0);
 });
 
+// 로그인 화면으로 넘어가기 전 잠깐, 떼어 낸 화면에 예약해 둔(또는 뒤늦게 온 자료가 예약한) 달력 그리기가 돌면 오류가 났다.
+// 이동은 빈 답(204)으로 받아 그 화면에 머물게 하고, 두 경우를 같은 순서로 만든 뒤 두 프레임을 기다려 본다.
+for(const [name,late] of [['예약해 둔',false],['뒤늦게 온 자료의',true]])test(`로그인이 끝나면 ${name} 달력 그리기가 떼어 낸 화면에 돌지 않는다`,async({page})=>{
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await mockSignedIn(page);await signIn(page,APP+'?view=calendar');
+  await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/,{timeout:20000});
+  // 예약한 그리기가 정말 도는지부터 본다(이 시험이 헛돌지 않게).
+  expect(await page.evaluate(async()=>{const paint=window.__KPTU_RENDER_CALENDAR__,title=document.querySelector('#monthTitle');title.textContent='';paint();const waited=paint.pending();await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));return waited&&title.textContent!=='';})).toBe(true);
+  await page.route(BASE+'/app/login/**',route=>route.fulfill({status:204}));
+  const left=await page.evaluate(async late=>{
+    const paint=window.__KPTU_RENDER_CALENDAR__;let asked=false;
+    if(!late){paint();asked=paint.pending()}
+    window.KPTURuntime.session.write(null);
+    if(late){paint();asked=paint.pending()}
+    const view=!!document.querySelector('#appView');
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    return {asked,view};
+  },late);
+  expect(errors).toEqual([]);expect(left).toEqual({asked:true,view:false});
+});
+
 test('expired session refresh failure reaches login without private API calls',async({page})=>{
   const calls=trackSupabase(page);
   await page.route(`${SB}/auth/v1/token?grant_type=refresh_token`,route=>route.fulfill({status:401,contentType:'application/json',body:'{"message":"expired"}'}));
