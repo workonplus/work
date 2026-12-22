@@ -594,7 +594,7 @@ async function sendAnswer(book, a) {
   a.busy = true; syncLocks();
   try {
     if (a.told !== text) { await addAnswer(ask, text, rt); a.told = text; } // 보고서 저장만 실패했으면 [저장]을 다시 눌러도 하루 기록에 두 번 더하지 않는다
-    const job = edits.submit(book, put(`a:${ask.title}`, text), {undo:false, tell:false});
+    const job = edits.submit(book, put(`a:${ask.title}`, text), {undo:false, tell:false, wait:true});
     if (await job.done !== 'saved') throw job.why;
     book.asks.delete(ask.title); mounted.delete(a); a.box = null;
     notify(`${dayName(ask.day)} 하루 기록에 더했어요.`);

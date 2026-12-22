@@ -814,6 +814,191 @@ for (const [name, use] of [['PC 1280', {viewport:{width:1280, height:900}}], ['�
   });
 });
 
+// 요청 4878 검증 지적: 고침 하나가 어느 노트의 것이고 가는 중·됨·안 됨인지를 한 곳(app/review-edits.mjs)이 든다. 쓴 글은 칸을 연 노트에 저장되고, 말없이 사라지거나 다른 자리를 덮지 않는다.
+for (const [name, use] of [['PC 1280', {viewport:{width:1280, height:900}}], ['폰 412', {viewport:{width:412, height:900}, hasTouch:true, isMobile:true}]]) test.describe(`쓴 글의 주인 · ${name}`, () => {
+  test.use(use);
+  const setup = async page => {
+    const got = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
+    await ready(page);
+    const net = {down:false, failed:0, gate:null, held:0}; // down = 저장 실패, gate = 저장을 붙듦
+    await page.route(`${SB}/rest/v1/app_notes**`, async r => {
+      if (r.request().method() !== 'PATCH') return r.fallback();
+      const {down, gate} = net; if (gate) { net.held++; await gate; }
+      return down ? (net.failed++, r.fulfill({status:500, json:{message:'x'}})) : r.fallback();
+    });
+    const v = view(page), arts = v.locator('[data-rr-theme]'), title = v.locator('[data-rr-title]'), sub = v.locator('[data-rr-sub]'), paras = i => arts.nth(i).locator('p[data-rr-edit]');
+    const tap = where => (use.hasTouch ? where.tap() : where.click());
+    const fill = async (where, text) => { await tap(where); await where.locator('textarea').fill(text); };
+    const write = async (where, text) => { await fill(where, text); await where.locator('textarea').press('Control+Enter'); };
+    const edits = (from = '2026-12-01', kind = 'month') => got.state.notes.find(n => n.metadata?.review?.from === from && n.metadata.review.kind === kind)?.metadata.review.report?.edits;
+    const hold = () => { let open; net.held = 0; net.gate = new Promise(r => { open = r; }); return () => { net.gate = null; open(); }; };
+    const undo = page.locator('.kptu-notice-undo'), notice = page.locator('.kptu-notice'), rows = v.locator('.rr-unsaved'), kept = v.locator('textarea.is-unsaved');
+    const named = text => expect(v.locator('[data-rr-name]')).toHaveText(text);
+    const button = (row, text) => row.getByRole('button', {name:text, exact:true});
+    const away = async () => { await tap(v.locator('[data-rr-go="-1"]')); await named('2026년 11월'); await ready(page); await tap(v.locator('[data-rr-go="1"]')); await named('2026년 12월'); await ready(page); };
+    return {...got, net, v, arts, title, sub, paras, tap, fill, write, edits, hold, undo, notice, rows, kept, named, button, away};
+  };
+
+  test('주 보고서에서 쓰는 채로 뒤로가기: 그 주에 저장되고 달 보고서의 제목·문단은 그대로', async ({page}) => {
+    const {seen, v, title, paras, tap, fill, write, edits, named} = await setup(page);
+    await write(title, '달에 지은 제목'); await expect.poll(() => edits().title).toBe('달에 지은 제목');
+    const before = await paras(0).first().textContent();
+    const week = async () => { await tap(page.locator('[data-view="review"]:visible').first()); await expect(v.locator('[data-rr-name]')).not.toHaveText('2026년 12월', MADE); await ready(page); };
+    await week();
+    await fill(title, '주에 쓰던 제목'); await page.goBack(); await named('2026년 12월'); await ready(page);
+    await expect(title).toHaveText('달에 지은 제목');
+    const from = () => seen.patches.map(p => p.metadata.review).find(r => r.kind === 'week')?.from;
+    await expect.poll(() => edits(from(), 'week')?.title).toBe('주에 쓰던 제목');
+    await week(); await expect(title).toHaveText('주에 쓰던 제목');
+    await fill(paras(0).first(), '주에 쓰던 문단.'); await page.goBack(); await named('2026년 12월'); await ready(page);
+    await expect(paras(0).first()).toHaveText(before);
+    await expect.poll(() => JSON.stringify(edits(from(), 'week'))).toContain('주에 쓰던 문단.');
+    expect(edits()).toEqual({title:'달에 지은 제목'});
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('저장 안 된 글은 [다시 만들기]로 테마가 없어져도, 날을 접어도 보이고 [저장]·[취소]된다', async ({page}) => {
+    const {seen, net, v, arts, paras, tap, write, edits, rows, kept, button, away} = await setup(page);
+    net.down = true;
+    await write(arts.first().locator('h2'), '못 저장한 테마 제목'); await write(paras(1).first(), '못 저장한 문단.');
+    await tap(v.locator('[data-rr-day="2026-12-13"]')); await write(v.locator('[data-rr-edit="d:2026-12-13:w"]'), '남은 말'); await expect(rows).toHaveCount(3);
+    net.down = false;
+    const values = () => kept.evaluateAll(els => els.map(e => e.value).sort()), all = ['남은 말', '못 저장한 문단.', '못 저장한 테마 제목'];
+    const ids = await arts.evaluateAll(els => els.map(e => e.dataset.rrTheme)), made = v.locator('[data-rr-status]');
+    await tap(v.locator('[data-rr-again]')); await expect(made).toHaveText('다시 쓰는 중이에요');
+    await expect.poll(() => arts.evaluateAll(els => els[0]?.dataset.rrTheme), MADE).not.toBe(ids[0]); await expect(made).toHaveText('');
+    expect(await values()).toEqual(all);
+    await tap(v.locator('[data-rr-day="2026-12-13"]')); // 접으면 달력 아래에
+    await expect(v.locator('[data-rr-lost] textarea')).toHaveValue('남은 말'); expect(await values()).toEqual(all);
+    await away(); expect(await values()).toEqual(all);
+    await noOverflow(page);
+    for (const text of ['못 저장한 테마 제목', '못 저장한 문단.']) {
+      const row = arts.filter({has:page.locator('textarea.is-unsaved')}), at = await row.evaluateAll((els, t) => els.findIndex(e => [...e.querySelectorAll('textarea')].some(b => b.value === t)), text);
+      await tap(button(row.nth(at).locator('.rr-unsaved'), '저장'));
+      await expect.poll(() => JSON.stringify(edits())).toContain(text);
+    }
+    await expect(rows).toHaveCount(1);
+    await tap(button(rows, '취소')); await expect(rows).toHaveCount(0); await expect(v.locator('[data-rr-lost]')).toHaveCount(0);
+    await page.reload(); await ready(page);
+    await expect(arts.locator('h2', {hasText:'못 저장한 테마 제목'})).toHaveCount(1); await expect(v.locator('p[data-rr-edit]', {hasText:'못 저장한 문단.'})).toHaveCount(1);
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('저장 못 한 새 테마의 제목: 다른 달에 다녀와도 남고, [저장]하면 테마가 된다', async ({page}) => {
+    const {seen, net, v, arts, tap, edits, rows, kept, button, away} = await setup(page);
+    const n = await arts.count();
+    net.down = true;
+    await tap(v.locator('[data-rr-add-theme]')); await expect.poll(() => net.failed).toBe(1);
+    await arts.last().locator('h2 textarea').fill('새 테마에 쓴 글'); await arts.last().locator('h2 textarea').press('Control+Enter');
+    await expect(rows).toHaveCount(1); net.down = false;
+    await away();
+    await expect(kept).toHaveValue('새 테마에 쓴 글'); await expect(arts).toHaveCount(n + 1);
+    await tap(button(rows, '저장')); await expect(rows).toHaveCount(0);
+    await expect.poll(() => Object.values(edits()).map(x => x.title)).toEqual(['새 테마에 쓴 글']);
+    await page.reload(); await ready(page); await expect(arts.last().locator('h2')).toHaveText('새 테마에 쓴 글');
+    expect(seen.errors).toEqual([]);
+  });
+
+  for (const same of [false, true]) test(`저장이 가는 중 Ctrl+Z는 방금 고친 것을 되돌린다: ${same ? '같은 칸' : '다른 칸'}`, async ({page}) => {
+    const {seen, net, title, sub, write, edits, hold} = await setup(page);
+    await write(title, '먼저 쓴 제목'); await expect.poll(() => edits().title).toBe('먼저 쓴 제목');
+    const second = same ? title : sub, open = hold();
+    await write(second, '방금 쓴 글'); await expect.poll(() => net.held).toBe(1);
+    await page.keyboard.press('Control+z');
+    await expect(second).toHaveText(same ? '먼저 쓴 제목' : '부제 쓰기'); // 저장을 기다리지 않는다
+    const n = seen.patches.length; open();
+    await expect.poll(() => seen.patches.length).toBe(n + 2);
+    await expect.poll(() => edits()).toEqual({title:'먼저 쓴 제목'});
+    await expect(title).toHaveText('먼저 쓴 제목');
+    await page.keyboard.press('Control+z'); await expect.poll(() => edits()).toEqual({}); await expect(title).toHaveText('제목 짓기');
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('되돌리기 저장이 실패하면 화면은 서버 값 그대로, 그 되돌리기를 다시 할 수 있다', async ({page}) => {
+    const {seen, net, title, write, edits, undo, notice} = await setup(page);
+    await write(title, '옛 값'); await expect.poll(() => edits().title).toBe('옛 값');
+    await write(title, '새 값'); await expect.poll(() => edits().title).toBe('새 값');
+    net.down = true; await page.keyboard.press('Control+z');
+    await expect(notice.filter({hasText:'되돌리지 못했어요'}).locator('.kptu-notice-undo')).toHaveCount(1);
+    await expect(title).toHaveText('새 값'); expect(edits().title).toBe('새 값');
+    net.down = false; await undo.click();
+    await expect.poll(() => edits().title).toBe('옛 값'); await expect(title).toHaveText('옛 값');
+    net.down = true; await page.keyboard.press('Control+z'); await expect(notice.filter({hasText:'되돌리지 못했어요'})).toBeVisible(); await expect(title).toHaveText('옛 값');
+    net.down = false; await page.keyboard.press('Control+z'); await expect.poll(() => edits()).toEqual({});
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('글 칸을 고친 채 앞 알림의 [되돌리기]: 쓴 글은 저장되고 그 앞의 일이 되돌려진다. 같은 글이면 덮지 않고 알린다', async ({page}) => {
+    const {seen, title, sub, tap, fill, write, edits, undo, notice} = await setup(page);
+    await write(title, '되돌릴 제목'); await expect(undo).toBeVisible();
+    await fill(sub, '열린 칸에 쓴 부제'); await tap(undo);
+    await expect(title).toHaveText('제목 짓기'); await expect(sub).toHaveText('열린 칸에 쓴 부제');
+    await expect.poll(() => edits()).toEqual({sub:'열린 칸에 쓴 부제'});
+    await write(title, '하나'); await expect.poll(() => edits().title).toBe('하나'); await expect(undo).toBeVisible();
+    await fill(title, '둘'); await tap(undo);
+    await expect(notice).toContainText('그 뒤에 또 고쳐서 되돌리지 않았어요');
+    await expect(title).toHaveText('둘'); await expect.poll(() => edits().title).toBe('둘');
+    await page.keyboard.press('Control+z'); await expect.poll(() => edits().title).toBe('하나');
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('글 칸을 연 채 [다시 만들기]: 그 저장이 끝난 뒤 만들고, 쓴 글이 남는다', async ({page}) => {
+    const {seen, net, v, title, tap, fill, edits, hold} = await setup(page);
+    const open = hold(), n = seen.ai.length;
+    await fill(title, '만들기 직전 제목'); await tap(v.locator('[data-rr-again]'));
+    await expect(v.locator('[data-rr-status]')).toHaveText('다시 쓰는 중이에요'); await expect.poll(() => net.held).toBe(1);
+    open();
+    await expect.poll(() => seen.ai.length, MADE).toBe(n + 1);
+    await expect(v.locator('[data-rr-status]')).toHaveText('', MADE); await expect(v.locator('[data-rr-again]')).toBeEnabled();
+    await expect(title).toHaveText('만들기 직전 제목'); expect(edits().title).toBe('만들기 직전 제목');
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('다시 만들기·위치 맞추기 중에는 저장 안 된 글의 [저장]·[취소]가 꺼져 보인다', async ({page}) => {
+    const {seen, state, net, v, title, tap, write, edits, rows, button} = await setup(page);
+    net.down = true; await write(title, '남은 제목'); await expect(rows).toHaveCount(1); net.down = false;
+    const both = async on => { for (const t of ['저장', '취소']) await (on ? expect(button(rows, t)).toBeEnabled() : expect(button(rows, t)).toBeDisabled()); };
+    await both(true);
+    let go; state.hold = new Promise(r => { go = r; });
+    await tap(v.locator('[data-rr-again]')); await both(false);
+    go(); state.hold = null; await expect(v.locator('[data-rr-again]')).toBeEnabled(MADE); await both(true);
+    const adjust = async () => { await tap(v.locator('.rr-hero .rr-menu')); await tap(page.locator('#rowMenu [data-row-item="frame"]')); await expect(v.locator('.rr-adjust')).toBeVisible(); };
+    await adjust(); await both(false);
+    await v.locator('.rr-adjust [data-a="cancel"]').click(); await both(true);
+    await tap(button(rows, '저장')); await expect.poll(() => edits().title).toBe('남은 제목');
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('위치 맞추기 중 메뉴로 다른 화면에 가면 맞추기 판이 남지 않는다', async ({page}) => {
+    const {seen, v, tap} = await setup(page);
+    await tap(v.locator('.rr-hero .rr-menu')); await tap(page.locator('#rowMenu [data-row-item="frame"]')); await expect(v.locator('.rr-adjust')).toBeVisible();
+    const next = use.hasTouch ? 'calendar' : 'tasks'; await tap(page.locator(`[data-view="${next}"]:visible`).first());
+    await expect.poll(() => current(page)).toBe(next); await expect(page.locator('.rr-adjust')).toHaveCount(0); await expect(page.locator('.is-adjusting')).toHaveCount(0);
+    await page.goBack(); await expect.poll(() => current(page)).toBe('review'); await ready(page);
+    await expect(v.locator('.rr-adjust')).toHaveCount(0);
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('쓰는 채 다른 화면으로·기간을 빠르게 넘기기·쓰던 답: 쓴 글은 제 노트에 남는다', async ({page}) => {
+    const {seen, v, title, sub, tap, fill, edits, named} = await setup(page);
+    await fill(title, '넘기며 쓴 제목');
+    await v.locator('[data-rr-go="-1"]').evaluate(b => { b.click(); b.click(); }); // 11월을 읽기 전에 또
+    await named('2026년 10월'); await ready(page);
+    await expect.poll(() => edits().title).toBe('넘기며 쓴 제목'); expect(edits('2026-10-01')).toEqual({}); await expect(title).toHaveText('제목 짓기');
+    await tap(v.locator('[data-rr-go="1"]')); await named('2026년 11월'); await ready(page); await expect(title).toHaveText('제목 짓기');
+    await tap(v.locator('[data-rr-go="1"]')); await named('2026년 12월'); await ready(page); await expect(title).toHaveText('넘기며 쓴 제목');
+    const li = v.locator('[data-rr-asks] li').filter({hasText:'병원에는 다시 갔나요?'});
+    await tap(li.locator('[data-rr-answer]')); await li.locator('textarea').fill('쓰던 답');
+    await fill(sub, '떠나며 쓴 부제');
+    await page.evaluate(() => window.KPTURouter.go('calendar')); await expect.poll(() => edits().sub).toBe('떠나며 쓴 부제');
+    await page.goBack(); await expect.poll(() => current(page)).toBe('review'); await ready(page);
+    await expect(sub).toHaveText('떠나며 쓴 부제'); await expect(li.locator('textarea')).toHaveValue('쓰던 답');
+    await tap(v.locator('.rr-hero .rr-menu')); await tap(page.locator('#rowMenu [data-row-item="drop"]')); await expect(v.locator('.rr-hero-ph')).toHaveCount(0);
+    await expect(li.locator('textarea')).toHaveValue('쓰던 답');
+    expect(seen.errors).toEqual([]);
+  });
+});
+
 // 사용자 지적(2026-12-22 "주간 돌아보기 날짜 클릭했는데 사진이 안보이네?"): 펼침 칸을 그릴 때 달력 칸·기사에 붙어 있던 그림을 가져가지 않는다.
 test.describe('그날을 펼쳐도 다른 칸의 사진은 그대로', () => {
   test.use({viewport:{width:412, height:900}, hasTouch:true});

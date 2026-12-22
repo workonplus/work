@@ -62,7 +62,7 @@ export function createEdits(host) {
   // 가는 중인 고침까지 얹은 보고서(고친 곳만, 그리기 전).
   function made(book) {
     return book.jobs.reduce((report, job) => {
-      if (job.undone) return report;
+      if (job.undone || job.wait) return report;
       try { const v = valueOf(job, report, applied(book, report)); return v === undefined ? report : withEdit(report, job.key, v, book.period); } catch { return report; }
     }, book.saved);
   }
@@ -79,9 +79,9 @@ export function createEdits(host) {
   }
 
   // ---- 저장 ----
-  // edit = 고치는 법, cell = 손으로 쓴 글의 자리(저장에 실패하면 칸으로 남긴다), gate = 알림을 미룰 약속(앞 알림의 단추를 누르는 중)
-  function submit(book, edit, {label = '', cell = null, undo = true, tell = true, inPlace = false, gate = null} = {}) {
-    const job = {...edit, book, label, cell, tell, gate, seq:++seq, state:'going', undone:false, entry:null};
+  // edit = 고치는 법, cell = 손으로 쓴 글의 자리(저장에 실패하면 칸으로 남긴다), gate = 알림을 미룰 약속(앞 알림의 단추를 누르는 중), wait = 저장된 뒤에만 보인다
+  function submit(book, edit, {label = '', cell = null, undo = true, tell = true, inPlace = false, gate = null, wait = false} = {}) {
+    const job = {...edit, book, label, cell, tell, gate, wait, seq:++seq, state:'going', undone:false, entry:null};
     if (tell && !gate) host.hide(); // 앞 일의 알림은 지금 내린다(새 알림은 저장이 끝나야 뜬다)
     if (undo && host.here()) { tracks.push(job); hold(job); }
     return start(job, inPlace);
