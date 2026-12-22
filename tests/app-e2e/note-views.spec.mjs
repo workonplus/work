@@ -216,6 +216,7 @@ for (const width of [412, 884]) {
       return null;
     });
     // 판 빈 곳을 왼쪽으로 밀면 판이 따라 움직인다. 카드 자리(판 좌표)는 그대로, 저장 없음.
+    await expect(page.locator('[data-nb-card="n2"]')).toBeVisible(); // 판은 보드가 보이기 전부터 크기 0으로 붙어 있다 — 그때 빈 곳을 찾으면 없다
     const blank = await blankOf();
     expect(blank).not.toBeNull();
     const v0 = await viewOf(page), card = page.locator('[data-nb-card="n2"]'), at0 = await cardAt(card);
