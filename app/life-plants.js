@@ -673,7 +673,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   });
   attachThumbPhotoMenu(detail); // 기록 줄 사진 꾹 누르기(PC 우클릭) = 공용 사진 메뉴. 그 우클릭은 줄 메뉴보다 먼저 사진 메뉴가 받는다
   detail.addEventListener('contextmenu', e => {
-    const item = e.target.closest?.('[data-lp-item]'); if (!item || e.pointerType === 'touch' || e.defaultPrevented) return;
+    const item = e.target.closest?.('[data-lp-item]'); if (!item || e.pointerType === 'touch' || e.defaultPrevented || e.target.closest('a[href]')) return; // 링크 위는 브라우저 메뉴(RC1-07)
     const at = appMenuPoint(e, item, {rowOnly: true}); if (!at) return; e.preventDefault(); recMenu(item, item.dataset.lpItem, at);
   });
   detail.addEventListener('keydown', e => {

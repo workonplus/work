@@ -178,7 +178,11 @@ export function addVideoBoxes(root, options) {
 // 공유 페이지(Web1 읽기 화면)·블로그가 ed-render.mjs를 거쳐 이 파일을 읽는다. 그 화면이 받는 파일 목록(bokdoong-router)이
 // 정해져 있어 새 파일을 늘리지 않고 여기에 둔다. 그러므로 옛 삼성 인터넷 문법만 쓴다(?. ?? replaceChildren 없음).
 var URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
-var TRAIL = /[.,;:!?'"’”」』>\]}]+$/;
+var TRAIL = /[.,;:!?'"’”」』>\]}…‥·。、，．！？：；】〉》〕］｝]+$/;
+// 닫는 괄호는 주소 안에 짝이 없을 때만 뺀다.
+var PAIRS = [['(', ')'], ['（', '）']];
+// 도메인(과 포트)만 쓴 주소 바로 뒤의 한글은 조사다(영문 최상위 도메인에 한글이 붙을 수 없다). '/' 뒤의 한글은 진짜 경로와 가릴 수 없어 둔다.
+var HOST_THEN_HANGUL = /^(https?:\/\/(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?)[가-힣]+$/i;
 
 export function linkHost(url) {
   try {
@@ -192,8 +196,10 @@ function trimUrl(raw) {
   var url = raw;
   for (;;) {
     var next = url.replace(TRAIL, '');
-    var closes = (next.match(/\)/g) || []).length, opens = (next.match(/\(/g) || []).length;
-    var cut = next.endsWith(')') && closes > opens ? next.slice(0, -1) : next;
+    var cut = next.replace(HOST_THEN_HANGUL, '$1');
+    for (var i = 0; i < PAIRS.length; i++) {
+      if (cut.slice(-1) === PAIRS[i][1] && cut.split(PAIRS[i][1]).length > cut.split(PAIRS[i][0]).length) cut = cut.slice(0, -1);
+    }
     if (cut === url) return url;
     url = cut;
   }
