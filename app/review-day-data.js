@@ -2,6 +2,8 @@
 // 읽어 한 묶음으로 돌려준다. 새 표·새 RPC·새 저장 없음. 모두 로그인한 사람의 권한(소유자 RLS)과 지금 있는 읽기 길:
 //   일정·회의 = '그날 맥락'·업무일지와 같은 readWeekEvents·readWeekMeetings를 그날 하루만(기억해 두지 않아 펼칠 때마다 새 값),
 //   조직 기록 readOrgUpdates, 사업 기록 readWeekRecords, 사진 readReportPhotos, 하루 기록 readDiaryDay.
+//   그날 찍은 원드라이브·폰 사진은 홈 '오늘 사진'과 같은 길(home-day-fill.js readDayPhotos: 달 목록 기억·폰 사진첩). 홈과 달리 '모두 나오게'(요청 4878)라
+//   이 기기 사진 출처 켜고 끄기(폰 앱 기본은 원드라이브 끔)는 따르지 않는다. 겹친 사진은 하나로.
 //   업데이트·노트만 그날 것으로 좁힌 app_notes 읽기(있던 읽기는 전체를 받는다).
 // 잠금(하루 기록·사진·노트 폴더)은 지금 화면과 같은 판단(KPTUFeatureLock)을 따른다. 못 읽은 갈래는 failed에 이름을 남기고 나머지는 보인다.
 import {checkDay, todayKey, weekStart, readWeekEvents, readWeekMeetings, readOrgUpdates, eventsOn, meetingsOn, meetingName, activityTag, firstLine, memoLine} from './journal-data.js';
@@ -10,7 +12,7 @@ import {readStars} from './diary-onedrive.js';
 import {readWeekRecords} from './business-now-data.js';
 import {readReportPhotos} from './review-report-data.js';
 import {diaryPhotoItems} from './review-photo-model.mjs';
-import {composeReviewDay, dayRecords, reviewDaySize} from './review-day-model.mjs';
+import {composeReviewDay, dayRecords, reviewDaySize, dayPhotoList} from './review-day-model.mjs';
 import {seoulDateKey, addSeoulDays} from './meeting-time.js';
 
 const enc = encodeURIComponent;
@@ -49,8 +51,10 @@ async function photoCount(day, diary, rt, today) {
 
 // 펼칠 때 한 번 부른다. {size, full} 두 약속:
 //   size = {diaryLines, records, photos} — full보다 늘 먼저 온다. 글 읽기만 끝나면 사진 낱말 등 사진 읽기를 기다리지 않는다(화면이 자리를 먼저 잡는다).
-//   full = {day, diary:{id, lines}|null, photos:[readReportPhotos 모양], records:[timelineLines 모양], failed:[갈래 이름]}
-export function openReviewDay(day, rt = window.KPTURuntime, {today = todayKey()} = {}) {
+//   full = {day, diary:{id, lines}|null, photos:[{day, ref, cap, …}], records:[timelineLines 모양], failed:[갈래 이름], pending, odState}
+// full은 원드라이브·폰 사진을 기다리지 않는다(pending). 그것이 오면 onPhotos(새 full)로 알린다(먼저 온 것 → 끝, 끝은 pending:false).
+// alive() = 이 칸을 아직 보고 있는가(거짓이면 사진 읽기를 멈춘다), ask = [다시]라서 원드라이브를 다시 묻는다.
+export function openReviewDay(day, rt = window.KPTURuntime, {today = todayKey(), alive = () => true, ask = false, onPhotos = () => {}} = {}) {
   checkDay(day);
   const failed = [], read = (name, work, empty) => Promise.resolve().then(work).catch(() => { failed.push(name); return empty; });
   const ready = Promise.resolve().then(() => lock()?.ready?.()).catch(() => {});
@@ -66,6 +70,18 @@ export function openReviewDay(day, rt = window.KPTURuntime, {today = todayKey()}
   ]).then(([diary, events, meetings, orgs, business, notes, updates]) => ({diary, events, meetings, orgs, business, notes, updates}));
   const photos = after('photos', () => readReportPhotos({from:day, to:day}, rt, today), []);
   const size = text.then(async got => reviewDaySize({diary:got.diary, records:dayRecords(day, got), photos:await photoCount(day, got.diary, rt, today)}));
-  const full = Promise.all([text, photos, size]).then(([got, pictures]) => composeReviewDay(day, {...got, photos:pictures, failed})); // size가 늘 먼저
+  const base = Promise.all([text, photos, size]).then(([got, pictures]) => ({row:got.diary, full:composeReviewDay(day, {...got, photos:pictures, failed})})); // size가 늘 먼저
+  let more = null; // 원드라이브·폰에서 지금까지 온 것
+  const merged = ({row, full}, want) => ({...full, photos:dayPhotoList(day, {base:full.photos, row, items:more?.items, starred:more?.starred}), pending:want && (more?.pending ?? true), odState:more?.odState || ''});
+  const got = out => { more = out; void base.then(b => onPhotos(merged(b, true))); };
+  const extra = ready.then(async () => {
+    if (hidden('photos') || day > today) return false;
+    const {readDayPhotos} = await import('./home-day-fill.js');
+    void readDayPhotos(day, rt, {alive, ask, wait:true, diary:false, allSources:true, onPart:out => got({...out, pending:true})})
+      .then(out => out && got({...out, pending:false}))
+      .catch(() => got({items:[], starred:new Set(), pending:false, odState:'failed'}));
+    return true;
+  }).catch(() => false);
+  const full = Promise.all([base, extra]).then(([b, want]) => merged(b, want));
   return {size, full};
 }

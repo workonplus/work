@@ -167,11 +167,14 @@
 #reviewView .rr-dayp .is-empty{ color:var(--kptu-muted); }
 #reviewView .rr .rr-dayp h3{ margin-top:14px; font-size:var(--ds-report-small); font-weight:600; letter-spacing:0; color:var(--kptu-muted); }
 #reviewView .rr .rr-dayp p{ margin-top:4px; }
-#reviewView .rr-strip{ display:flex; gap:8px; margin-top:6px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; }
-#reviewView .rr .rr-strip > figure{ position:relative; flex:0 0 min(70%,220px); scroll-snap-align:start; }
-#reviewView .rr .rr-strip .rr-ph{ aspect-ratio:1; }
-#reviewView .rr-strip figcaption{ overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-#reviewView .rr-star{ position:absolute; top:6px; left:6px; padding:0 6px; border-radius:4px; background:var(--rr-go); color:var(--kptu-surface); font-size:var(--ds-text-meta); line-height:1.6; }
+/* 그날 사진: 작은 정사각 칸, 주·월·사진 수와 상관없이 같은 크기(요청 4878: 달력 하루 칸보다 작게). 좁은 화면은 옆으로 밀고 넓은 화면은 줄을 바꾼다(foldStrip이 두 줄로 접음). */
+#reviewView .rr-strip{ --rr-thumb:84px; display:flex; gap:6px; margin-top:6px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory; }
+#reviewView .rr .rr-strip > figure{ position:relative; flex:0 0 var(--rr-thumb); width:var(--rr-thumb); margin:0; scroll-snap-align:start; }
+#reviewView .rr .rr-strip .rr-ph{ aspect-ratio:1; border-radius:6px; }
+@container (min-width:640px){ #reviewView .rr-strip{ --rr-thumb:76px; flex-wrap:wrap; overflow:visible; scroll-snap-type:none; } }
+@container (min-width:900px){ #reviewView .rr-strip{ --rr-thumb:96px; } }
+#reviewView .rr [data-rr-more][hidden]{ display:none; }
+#reviewView .rr-star{ position:absolute; top:3px; left:3px; padding:0 4px; border-radius:4px; background:var(--rr-go); color:var(--kptu-surface); font-size:var(--ds-text-meta); line-height:1.35; pointer-events:none; }
 #reviewView .rr-ghost{ visibility:hidden; }
 #reviewView .rr .rr-work li{ display:flex; gap:8px; align-items:baseline; padding:4px 0; border-top:1px solid var(--kptu-border); }
 #reviewView .rr .rr-work li:first-child{ border-top:0; }

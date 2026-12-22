@@ -1,7 +1,7 @@
 // 돌아보기 '그날 돌아보기' 묶음 규칙(요청 4878, app/review-day-model.mjs). 가짜 기록만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {composeReviewDay, dayRecords, reviewDaySize} from '../app/review-day-model.mjs';
+import {composeReviewDay, dayRecords, reviewDaySize, dayPhotoList} from '../app/review-day-model.mjs';
 
 const DAY = '2026-12-11';
 const at = clock => `${DAY}T${clock}:00+09:00`;
@@ -36,4 +36,24 @@ test('그날 묶음: 하루 기록 줄·그날 사진만·못 읽은 갈래, 아
 test('자리 크기: 하루 기록 줄 수·기록 줄 수·사진 수', () => {
   assert.deepEqual(reviewDaySize({diary:{raw_text:'가\n나'}, records:dayRecords(DAY, read), photos:3}), {diaryLines:2, records:7, photos:3});
   assert.deepEqual(reviewDaySize(), {diaryLines:0, records:0, photos:0});
+});
+
+test('펼침 사진: 별표 → 하루 기록에 넣은 것 → 찍은 시각 순, 캡처 맨 뒤. 겹친 것만 한 번, 나머지는 빼지 않는다(요청 4878)', () => {
+  const row = {id:'d0000000-0000-4000-8000-000000000001', journal_day:DAY, attachments:[{drive_file_id:'f1', file_name:'가.jpg', mime_type:'image/jpeg'}, {drive_file_id:'f2', file_name:'나.jpg', mime_type:'image/jpeg', taken_at:at('08:00')}], metadata:{photo_origins:{f1:'onedrive:FROM'}}};
+  const att = id => `att:${row.id}:${id}`, base = [{day:DAY, ref:att('f1'), cap:''}, {day:DAY, ref:att('f2'), cap:''}, {day:DAY, ref:'od:FROM', cap:'', starred:true}, {day:'2026-12-10', ref:'od:OTHER', cap:''}];
+  const od = (id, clock, name = `${id}.jpg`) => ({kind:'od', source:'onedrive', key:id, id, name, taken_at:at(clock)});
+  const phone = (n, clock, more = {}) => ({kind:'phone', source:'phone', key:`ms:${n}`, phoneId:String(n), name:`IMG_${n}.jpg`, taken_at:at(clock), ...more});
+  const items = [od('LATE', '20:00'), od('EARLY', '07:00'), od('BURST', '07:00'), od('FROM', '09:00'), od('SAME', '08:00', '나.jpeg'), od('STAR', '23:00'), od('SHOT', '06:00', 'Screenshot_1.png'), phone(5, '12:00'), phone(6, '05:00', {screenshot:true})];
+  const got = dayPhotoList(DAY, {base, row, items, starred:new Set(['onedrive:STAR'])});
+  assert.deepEqual(got.map(p => p.ref), ['od:STAR', att('f1'), att('f2'), 'od:EARLY', 'od:BURST', 'ph:5', 'od:LATE', 'ph:6', 'od:SHOT']);
+  assert.ok(got.every(p => p.day === DAY));
+  assert.deepEqual(dayPhotoList(DAY, {base, row}).map(p => p.ref), [att('f1'), att('f2')]);
+});
+
+test('하루 기록의 사진 자리글은 빼고, 그것뿐이면 하루 기록 묶음이 없다(자리 줄 수도 같이)', () => {
+  const only = {id:'x', raw_text:'[사진]\n[사진: 정상]', doc:null}, mixed = {id:'x', raw_text:'산에 올랐다 [사진: 정상]\n[사진]', doc:null};
+  assert.equal(composeReviewDay(DAY, {diary:only}).diary, null);
+  assert.equal(reviewDaySize({diary:only}).diaryLines, 0);
+  assert.deepEqual(composeReviewDay(DAY, {diary:mixed}).diary.lines, ['산에 올랐다']);
+  assert.equal(reviewDaySize({diary:mixed}).diaryLines, 1);
 });

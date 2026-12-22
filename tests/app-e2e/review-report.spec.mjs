@@ -729,3 +729,147 @@ test.describe('그날을 펼쳐도 다른 칸의 사진은 그대로', () => {
     expect(seen.errors).toEqual([]);
   });
 });
+
+// 요청 4878 사용자 결정(2026-12-22 "그날 찍은 사진이 모두 나오게"): 펼침 칸 = 하루 기록 사진 + 원드라이브 그날 사진 전부 + 폰 앱은 폰 사진첩.
+test.describe('그날 찍은 사진 모두', () => {
+  test.use({viewport:{width:412, height:900}, hasTouch:true});
+  const shot = (id, day, clock, name = `${id}.jpg`) => ({id, name, taken_at:`${day}T${clock}:00+09:00`, approx:false});
+  const D13 = '2026-12-13';
+  const DAYS = {[D13]:[shot('LATE', D13, '20:00'), shot('CAP', D13, '06:00', 'Screenshot_1.png'), shot('EARLY', D13, '07:00'), shot('COPY', D13, '09:00')], '2026-12-16':[shot('OTHER', '2026-12-16', '10:00')], '2026-11-30':[shot('NOV', '2026-11-30', '10:00')]};
+  const refs = page => view(page).locator('.rr-strip [data-rr-photo]').evaluateAll(els => els.map(e => e.dataset.rrPhoto.split(':').at(-1)));
+  const panelOf = page => view(page).locator('[data-rr-day-panel]');
+  const cell = (page, day) => view(page).locator(`[data-rr-day="${day}"]`);
+  const open = async (page, opts = {}, query = 'month.2026-12-01') => {
+    const got = await openReviewHome(page, {query:`?view=review&rp=${query}`, od:{days:DAYS}, origins:{green_1:'onedrive:COPY'}, ...opts});
+    await ready(page);
+    return got;
+  };
+  // 달 목록 요청 수. 다른 달은 앱의 미리 받기(od-warm)가 뒤에서 따로 묻는다.
+  const asked = (seen, month = '2026-12') => seen.od.filter(a => a === `photos:${month}`).length;
+
+  test('별표 안 한 원드라이브 사진까지, 넣은 원본은 한 번, 캡처 맨 뒤. 같은 달 다른 날은 목록을 다시 받지 않는다', async ({page}) => {
+    const {seen} = await open(page);
+    await cell(page, D13).click();
+    await expect.poll(() => refs(page)).toEqual(['green_2', 'green_1', 'EARLY', 'LATE', 'CAP']); // 글 속 사진 → 첨부 → 찍은 시각 → 캡처
+    await expect(panelOf(page).locator('h3').first()).toHaveText('사진 5장');
+    await expect(panelOf(page).locator('.rr-strip figure')).toHaveCount(5);
+    await expect(panelOf(page).locator('.rr-strip [data-rr-photo] > .diary-photo')).toHaveCount(5);
+    const before = asked(seen);
+    await cell(page, '2026-12-16').click();
+    await expect.poll(() => refs(page)).toEqual(['train_1', 'OTHER']); // 별표 먼저
+    expect(asked(seen)).toBe(before);
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('늦게 오는 원드라이브: 하루 기록 사진이 먼저, 붙을 때 누른 날짜는 제자리(2px)', async ({page}) => {
+    let open_; const hold = new Promise(r => { open_ = r; });
+    const {seen} = await open(page, {od:{days:DAYS, hold}});
+    await cell(page, D13).evaluate(e => e.scrollIntoView({block:'center'}));
+    await cell(page, D13).click();
+    await expect.poll(() => refs(page)).toEqual(['green_2', 'green_1']);
+    await expect(panelOf(page).locator('.rr-strip[aria-busy="true"]')).toHaveCount(1);
+    await expect(panelOf(page).locator('[data-rr-rep]')).toBeDisabled();
+    await page.waitForTimeout(300);
+    const top = () => cell(page, D13).evaluate(e => e.getBoundingClientRect().top), y = await top();
+    open_();
+    await expect.poll(() => refs(page)).toHaveLength(5);
+    await expect(panelOf(page).locator('[aria-busy="true"]')).toHaveCount(0);
+    expect(Math.abs(await top() - y)).toBeLessThanOrEqual(2);
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('원드라이브 사진을 대표로: 고르는 목록에 있고 새로고침 뒤에도 남는다', async ({page}) => {
+    const {seen} = await open(page);
+    await cell(page, D13).click();
+    await expect.poll(() => refs(page)).toHaveLength(5);
+    await view(page).locator(`[data-rr-rep="${D13}"]`).click();
+    await page.locator('#reviewPhotoModal [data-rrp-ref="od:EARLY"]').click();
+    await expect(cell(page, D13).locator('[data-rr-photo]')).toHaveAttribute('data-rr-photo', 'od:EARLY');
+    await expect.poll(() => seen.patches.at(-1)?.metadata.review.report.edits[`p:d:${D13}`]?.ref).toBe('od:EARLY');
+    await page.reload(); await ready(page);
+    await expect(cell(page, D13).locator('[data-rr-photo]')).toHaveAttribute('data-rr-photo', 'od:EARLY');
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('지난달 날짜(주 보기)도 그날 원드라이브 사진이 나온다', async ({page}) => {
+    const {seen} = await open(page, {}, 'week.2026-11-29');
+    await cell(page, '2026-11-30').click();
+    await expect.poll(() => refs(page)).toEqual(['NOV']);
+    expect(asked(seen, '2026-11')).toBeGreaterThan(0);
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('원드라이브를 못 읽으면 한 줄만, 나머지는 보이고 [다시]로 받는다. 연결이 없어도 한 줄', async ({page}) => {
+    const {seen, state} = await open(page, {od:{days:DAYS, fail:true}});
+    await cell(page, D13).click();
+    await expect(panelOf(page)).toContainText('원드라이브 사진을 불러오지 못했어요');
+    await expect(panelOf(page)).toContainText('산에 올랐다');
+    expect(await refs(page)).toEqual(['green_2', 'green_1']);
+    state.od.fail = false;
+    await panelOf(page).locator('[data-rr-day-retry]').click();
+    await expect.poll(() => refs(page)).toHaveLength(5);
+    await expect(panelOf(page)).not.toContainText('불러오지 못했어요');
+    state.od.connected = false;
+    await page.reload(); await ready(page);
+    await cell(page, D13).click();
+    await expect(panelOf(page)).toContainText('원드라이브가 연결돼 있지 않아요');
+    await expect(panelOf(page)).toContainText('산에 올랐다');
+    expect(seen.errors).toEqual([]);
+  });
+
+  for (const app of [true, false]) test(app ? '폰 앱: 폰 사진첩의 그날 사진도 나오고 대표로는 고를 수 없다' : '브라우저: 폰 사진은 읽지 않는다', async ({browser}) => {
+    const context = await browser.newContext({viewport:{width:412, height:900}, hasTouch:true, serviceWorkers:'block', ...(app ? {userAgent:'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Chrome/141.0 Mobile Safari/537.36 KPTUAndroid/0.4.1'} : {})});
+    const page = await context.newPage(), reads = [];
+    await page.addInitScript(() => {
+      const listeners = [], key = 'PhoneKeyForTest_0123456789';
+      window.KPTUAppShell = {postMessage(m) { if (m === 'photos:hello') setTimeout(() => listeners.forEach(fn => fn({data:`photos:state:{"access":"full","key":"${key}","trash":true}`})), 0); }, addEventListener(type, fn) { if (type === 'message') listeners.push(fn); }};
+    });
+    const {seen} = await open(page, {beforeLoad:async () => {
+      await page.route('**/__phone/**', r => {
+        const path = new URL(r.request().url()).pathname; reads.push(path);
+        if (path.endsWith('/page')) return r.fulfill({json:{items:[{id:'7', name:'IMG_7.jpg', day:D13, taken_at:`${D13}T12:00:00+09:00`, kind:'photo', size_bytes:7, width:10, height:10}], next:null, total:1}});
+        return r.fulfill({contentType:'image/svg+xml', body:'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>'});
+      });
+    }});
+    await cell(page, D13).click();
+    await expect.poll(() => refs(page)).toEqual(app ? ['green_2', 'green_1', 'EARLY', '7', 'LATE', 'CAP'] : ['green_2', 'green_1', 'EARLY', 'LATE', 'CAP']);
+    await view(page).locator(`[data-rr-rep="${D13}"]`).click();
+    await expect(page.locator('#reviewPhotoModal [data-rrp-ref="od:EARLY"]')).toHaveCount(1);
+    await expect(page.locator('#reviewPhotoModal [data-rrp-ref^="ph:"]')).toHaveCount(0);
+    if (!app) expect(reads).toEqual([]);
+    expect(seen.errors).toEqual([]);
+    await context.close();
+  });
+});
+
+// 사용자 지적 2026-12-22(PC 주간 화면): 섬네일은 달력 하루 칸보다 작게, 사진 밑에 본문 문장을 되풀이하지 않는다.
+for (const [w, size] of [[1280, 96], [800, 76], [412, 84]]) test(`${w}: 그날 사진은 주·월 같은 작은 정사각, ${w < 640 ? '옆으로 밀기' : '두 줄까지 보이고 더 보기'}`, async ({page}) => {
+  await page.setViewportSize({width:w, height:900});
+  const day = '2026-12-13', many = {[day]:Array.from({length:30}, (_, i) => ({id:`P${i}`, name:`P${i}.jpg`, taken_at:`${day}T10:${String(i).padStart(2, '0')}:00+09:00`}))};
+  const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', od:{days:many}});
+  const panel = view(page).locator('[data-rr-day-panel]'), figures = panel.locator('.rr-strip > figure:visible');
+  for (const unit of ['month.2026-12-01', 'week.2026-12-13']) {
+    if (unit.startsWith('week')) await openReviewHome(page, {query:`?view=review&rp=${unit}`, od:{days:many}});
+    await ready(page);
+    const cell = view(page).locator(`[data-rr-day="${day}"]`);
+    await cell.click();
+    await expect(panel.locator('h3').first()).toHaveText('사진 32장');
+    const box = await figures.first().locator('[data-rr-photo]').boundingBox();
+    expect(Math.round(box.width)).toBe(size); expect(Math.round(box.height)).toBe(size);
+    if (w >= 640) expect(box.width).toBeLessThan((await cell.boundingBox()).width);
+    await expect(panel.locator('figcaption')).toHaveCount(0);
+    const strip = await panel.locator('.rr-strip').evaluate(e => ({scroll:e.scrollWidth - e.clientWidth, rows:new Set([...e.children].filter(f => !f.hidden).map(f => f.offsetTop)).size}));
+    if (w < 640) { expect(strip.scroll).toBeGreaterThan(0); expect(strip.rows).toBe(1); await expect(figures).toHaveCount(32); await expect(panel.locator('[data-rr-more]')).toBeHidden(); }
+    else {
+      expect(strip.scroll).toBeLessThanOrEqual(0); expect(strip.rows).toBe(2);
+      const shown = await figures.count();
+      await expect(panel.locator('[data-rr-more]')).toHaveText(`${32 - shown}장 더 보기`);
+      const top = () => cell.evaluate(e => e.getBoundingClientRect().top), y = await top();
+      await panel.locator('[data-rr-more]').click();
+      await expect(figures).toHaveCount(32);
+      await expect(panel.locator('[data-rr-more]')).toBeHidden();
+      expect(Math.abs(await top() - y)).toBeLessThanOrEqual(2);
+    }
+  }
+  expect(seen.errors).toEqual([]);
+});

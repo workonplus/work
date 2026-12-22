@@ -8,22 +8,46 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&l
 const bone = w => `<i class="rr-bone" style="width:${w}%"></i>`;
 export const dayTitle = day => `${dayNo(day)}일 ${dayName(day).split(' ')[1]}`;
 
-// 자리: size = {diaryLines, records, photos}. 사진은 정사각 칸 한 줄, 글은 줄 수만큼.
+// 자리: size = {diaryLines, records, photos}. 사진은 작은 정사각 칸(받은 뒤와 같은 크기·접기), 글은 줄 수만큼.
+// 사진 줄의 접기 단추(넓은 화면에서 두 줄이 넘을 때만 foldStrip이 보인다).
+const moreBtn = '<button type="button" class="row-act" data-rr-more hidden></button>';
+// 넓은 화면(줄이 접히는 화면)은 두 줄까지만 보이고 나머지는 [n장 더 보기]. 좁은 화면은 한 줄을 옆으로 민다. all = 더 보기를 눌렀음.
+export function foldStrip(box, all) {
+  const strip = box.querySelector('.rr-strip'), more = box.querySelector('[data-rr-more]'); if (!strip || !more) return;
+  const figures = [...strip.children], style = getComputedStyle(strip), width = figures[0]?.getBoundingClientRect().width || 0;
+  for (const f of figures) f.hidden = false;
+  const first = figures[0]?.getBoundingClientRect().width || width, gap = parseFloat(style.columnGap) || 0;
+  const limit = style.flexWrap === 'wrap' && !all && first ? 2 * Math.max(1, Math.floor((strip.clientWidth + gap) / (first + gap))) : figures.length;
+  figures.forEach((f, i) => { f.hidden = i >= limit; });
+  const rest = figures.slice(limit).filter(f => !f.hasAttribute('aria-hidden')).length;
+  more.hidden = !rest; more.textContent = rest ? `${rest}장 더 보기` : '';
+}
 export function dayBoneHtml(size) {
   if (!size) return waitHtml({rows:2});
-  const pics = size.photos ? `<h3>사진 ${size.photos}장</h3><div class="rr-strip" aria-hidden="true">${'<figure><span class="rr-ph"></span><figcaption>&nbsp;</figcaption></figure>'.repeat(Math.min(6, size.photos))}</div><div class="rr-add"><span class="row-act rr-ghost">대표 사진 바꾸기</span></div>` : '';
+  const pics = size.photos ? `<h3>사진 ${size.photos}장</h3><div class="rr-strip" aria-hidden="true">${'<figure><span class="rr-ph"></span></figure>'.repeat(Math.min(60, size.photos))}</div><div class="rr-add">${moreBtn}<span class="row-act rr-ghost">대표 사진 바꾸기</span></div>` : '';
   const diary = size.diaryLines ? `<h3>하루 기록</h3><div>${Array.from({length:Math.min(30, size.diaryLines)}, () => `<p>${bone(80)}</p>`).join('')}</div>` : '';
   const work = size.records ? `<h3>그날 업무 기록 ${size.records}</h3><ul class="rr-work">${Array.from({length:Math.min(60, size.records)}, () => `<li>${bone(70)}</li>`).join('')}</ul>` : '';
   return `<div aria-busy="true">${pics}${diary}${work}</div>`;
 }
+// 사진 칸. 원드라이브·폰 사진이 아직 오는 중(pending)이면 줄 자리와 빈 칸 하나를 잡아 둔다. 늦게 오면 이 칸만 다시 그린다.
+// 원드라이브가 안 되면 한 줄만. 그날에 아무것도 없을 때의 '기록 없음'도 여기(늦게 사진이 오면 같이 사라진다).
+export function dayPhotosHtml(full, rep, photo) {
+  const n = full.photos.length, wait = !!full.pending;
+  const figures = full.photos.map(p => `<figure>${photo(p.ref, p.note || dayName(full.day))}${p.ref === rep ? '<span class="rr-star">대표</span>' : ''}</figure>`).join('')
+    + (wait ? '<figure aria-hidden="true"><span class="rr-ph"></span></figure>' : '');
+  // 대표 사진은 다른 기기에서도 보이는 사진만(폰 사진첩 'ph:'은 아님).
+  const pick = full.photos.some(p => !p.ref.startsWith('ph:'));
+  const pics = n || wait ? `<h3>${n ? `사진 ${n}장` : '사진'}</h3><div class="rr-strip" aria-label="${esc(dayTitle(full.day))} 사진"${wait ? ' aria-busy="true"' : ''}>${figures}</div>`
+    + `<div class="rr-add">${moreBtn}${pick || wait ? `<button type="button" class="row-act" data-rr-rep="${full.day}"${wait ? ' disabled' : ''}>대표 사진 바꾸기</button>` : ''}</div>` : '';
+  const od = full.odState === 'failed' ? failHtml({retry:'data-rr-day-retry', text:'원드라이브 사진을 불러오지 못했어요'}) : full.odState === 'off' ? emptyHtml('원드라이브가 연결돼 있지 않아요') : '';
+  const none = !n && !wait && !od && !full.diary && !full.records.length && !full.failed.length;
+  return pics + od + (none ? emptyHtml('기록 없음') : '');
+}
 // 받은 내용. rep = 달력 대표 사진 ref, photo(ref, label) = 사진 칸 글자.
 export function dayFullHtml(full, rep, photo) {
-  const none = !full.photos.length && !full.diary && !full.records.length && !full.failed.length;
-  const pics = full.photos.length ? `<h3>사진 ${full.photos.length}장</h3><div class="rr-strip" aria-label="${esc(dayTitle(full.day))} 사진">${full.photos.map(p => `<figure>${photo(p.ref, p.cap || dayName(full.day))}${p.ref === rep ? '<span class="rr-star">대표</span>' : ''}<figcaption>${esc(p.cap) || '&nbsp;'}</figcaption></figure>`).join('')}</div>`
-    + `<div class="rr-add"><button type="button" class="row-act" data-rr-rep="${full.day}">대표 사진 바꾸기</button></div>` : '';
   const diary = full.diary ? `<h3>하루 기록</h3><div>${full.diary.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
   const work = full.records.length ? `<h3>그날 업무 기록 ${full.records.length}</h3><ul class="rr-work">${full.records.map(r => `<li><span class="rr-kind">${esc(r.label)}</span><span>${r.time ? `<time>${esc(r.time)}</time> ` : ''}${esc(r.title)}</span></li>`).join('')}</ul>` : '';
-  return pics + diary + work + (none ? emptyHtml('기록 없음') : '') + (full.failed.length ? failHtml({retry:'data-rr-day-retry', text:'일부를 불러오지 못했어요'}) : '');
+  return `<div data-rr-day-photos>${dayPhotosHtml(full, rep, photo)}</div>` + diary + work + (full.failed.length ? failHtml({retry:'data-rr-day-retry', text:'일부를 불러오지 못했어요'}) : '');
 }
 // 펼침 칸 통째. v = 그날 달력 값({w, t}), body = 안쪽 글자.
 export function dayPanelHtml(day, v, body) {

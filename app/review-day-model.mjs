@@ -4,11 +4,17 @@ import {timelineLines} from './day-timeline-model.mjs';
 import {dayLines} from './day-lines-model.mjs';
 import {plainLines} from './note-preview.mjs';
 import {reportKindOf} from './report-kinds.mjs';
+import {diaryPhotoItems} from './review-photo-model.mjs';
+import {samePhoto} from './photo-taken-model.mjs';
+import {isShot, takenMs} from './home-day-photos-model.mjs';
 import {seoulClock, seoulDateKey} from './meeting-time.js';
 
 const SHORT = 80;
+// 글에서 뽑은 사진 자리글('[사진]'·'[사진: 설명]', ed-text.mjs)은 펼침 칸에 글로 보이지 않는다(사진은 사진 줄에 있다).
+const unphoto = text => String(text ?? '').replace(/\[사진(?::[^\]\n]*)?\]/g, '').trim();
+const diaryShown = row => dayLines(row).map(unphoto).filter(Boolean);
 const short = text => {
-  const first = plainLines(String(text ?? '').replace(/\u2028|\u2029/g, '\n'))[0] || '';
+  const first = plainLines(unphoto(text).replace(/\u2028|\u2029/g, '\n'))[0] || '';
   return [...first].length > SHORT ? `${[...first].slice(0, SHORT).join('')}…` : first;
 };
 // 조직 기록·사업 보고의 00:00은 '시각 없음'이다('그날 줄' 서버 함수와 같은 규칙).
@@ -38,11 +44,36 @@ export function dayRecords(day, {events = [], meetings = [], orgs = [], business
   return timelineLines({server, events});
 }
 
+// 펼침 칸의 사진(요청 4878 "그날 찍은 사진이 모두 나오게"): 하루 기록 사진(+별표한 원드라이브) base에 그날 원드라이브·폰 사진 items를 더한다.
+// 하루 기록에 넣을 때 가져온 원본(row의 사진 출처, 또는 이름·찍은 때가 같은 것)은 한 번만. 빼는 것은 겹친 것뿐이다.
+// 차례: 별표 → 하루 기록에 넣은 것 → 그 밖(찍은 시각 순) → 화면 캡처. 폰 사진의 ref는 'ph:<번호>'(다른 기기에서 못 보여 대표로 고르지 않는다).
+export function dayPhotoList(day, {base = [], row = null, items = [], starred = new Set()} = {}) {
+  const mine = row ? diaryPhotoItems(row) : [];
+  const keys = list => list.map(t => `${t.source}:${t.key}`);
+  const origin = new Set(mine.flatMap(p => keys(p.targets)));
+  const files = new Map(mine.map(p => [`att:${row.id}:${p.id}`, p])), list = new Map();
+  for (const p of base) {
+    if (p.day !== day || (p.ref.startsWith('od:') && origin.has(`onedrive:${p.ref.slice(3)}`))) continue;
+    const own = files.get(p.ref);
+    list.set(p.ref, {...p, note:own?.note || '', starred:!!p.starred || !!own?.targets.some(t => starred.has(`${t.source}:${t.key}`)), taken_at:own?.file.taken_at || ''});
+  }
+  for (const it of items) {
+    if (it.kind !== 'od' && it.kind !== 'phone') continue;
+    const ref = it.kind === 'od' ? `od:${it.id}` : `ph:${it.phoneId}`, had = list.get(ref);
+    const facts = {taken_at:it.taken_at || '', shot:isShot(it)};
+    if (had) { list.set(ref, {...had, ...facts}); continue; }
+    if (origin.has(`${it.source}:${it.key}`) || samePhoto(mine.map(p => p.file), {name:it.name, iso:it.taken_at, size:it.size_bytes || 0})) continue;
+    list.set(ref, {day, ref, cap:'', starred:starred.has(`${it.source}:${it.key}`), ...facts});
+  }
+  const tier = p => (p.starred ? 0 : p.shot ? 3 : p.ref.startsWith('att:') ? 1 : 2), at = p => takenMs(p) ?? -Infinity;
+  return [...list.values()].sort((a, b) => tier(a) - tier(b) || (tier(a) === 1 ? 0 : at(a) - at(b))); // 하루 기록에 넣은 것은 넣은 차례 그대로
+}
+
 // 그날 묶음. diary = 그날 하루 기록 행(없으면 null), photos = readReportPhotos 모양(그날 것만 남긴다).
 export function composeReviewDay(day, {diary = null, photos = [], failed = [], ...rest} = {}) {
-  const lines = dayLines(diary);
+  const lines = diaryShown(diary);
   return {day, diary:diary && lines.length ? {id:diary.id, lines} : null, photos:list(photos).filter(p => p.day === day), records:dayRecords(day, rest), failed:[...failed]};
 }
 
 // 펼칠 자리 크기: 하루 기록 줄 수·업무 기록 줄 수·사진 수.
-export const reviewDaySize = ({diary = null, records = [], photos = 0} = {}) => ({diaryLines:dayLines(diary).length, records:records.length, photos});
+export const reviewDaySize = ({diary = null, records = [], photos = 0} = {}) => ({diaryLines:diaryShown(diary).length, records:records.length, photos});
