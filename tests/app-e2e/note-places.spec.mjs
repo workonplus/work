@@ -8,11 +8,11 @@ import {expectProjectTitle} from './helpers/screen-title.mjs';
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co',stamp='2026-10-06T01:00:00Z';
 const U=(a,n)=>`${a}0000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const O=U(3,1),P=U(2,1),PA=U(2,2),N1=U(7,1),N2=U(7,2);
-const note=(id,title)=>({id,workspace_id:'w',kind:'note',title,raw_text:'가상 본문 첫 줄',doc:null,attachments:[],ai_export_allowed:true,archived_at:null,occurred_at:stamp,created_at:stamp,updated_at:stamp,tags:[],metadata:{},parent_note_id:null,record_kind:null});
+const note=(id,title,body='가상 본문 첫 줄')=>({id,workspace_id:'w',kind:'note',title,raw_text:body,doc:null,attachments:[],ai_export_allowed:true,archived_at:null,occurred_at:stamp,created_at:stamp,updated_at:stamp,tags:[],metadata:{},parent_note_id:null,record_kind:null});
 const link=(n,note_id,over)=>({id:U(8,n),workspace_id:'w',note_id,organization_id:null,project_id:null,status:'confirmed',summary:null,...over});
 
-async function fixture(page,width){
-  await page.setViewportSize({width,height:width>900?800:900});
+async function fixture(page,width,{body='가상 본문 첫 줄',height}={}){
+  await page.setViewportSize({width,height:height||(width>900?800:900)});
   await openHome(page);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const space=(id,name,status='active')=>({id,workspace_id:'w',owner_id:'home-test',created_by:'home-test',name,status,visibility:'private',sort_order:10,parent_id:null,created_at:stamp,updated_at:stamp,metadata:{project_system:'v2'}});
@@ -20,7 +20,7 @@ async function fixture(page,width){
     app_spaces:[space(P,'가상 임금 교섭'),space(PA,'가상 지난 행사','archived')],
     app_suborganizations:[{id:O,workspace_id:'w',name:'가상지부',active:true,created_by:'home-test'}],
     app_suborganization_assignees:[{organization_id:O,user_id:'home-test'}],
-    app_notes:[note(N1,'가상 놓인 노트'),note(N2,'가상 외톨이 노트')],
+    app_notes:[note(N1,'가상 놓인 노트',body),note(N2,'가상 외톨이 노트')],
     // 놓인 곳: 조직·사업·보관한 사업. 제안 줄(확정 아님)은 보이지 않는다.
     app_record_links:[link(1,N1,{project_id:P}),link(2,N1,{organization_id:O}),link(3,N1,{project_id:PA}),link(4,N2,{organization_id:O,status:'suggested'})],
     app_documents:[],app_project_modules:[],app_project_workstreams:[],app_project_progress_updates:[],app_project_milestones:[],app_project_comments:[],app_suborganization_updates:[],
@@ -92,4 +92,70 @@ test('놓인 곳이 없으면 줄도 안내도 없다(확정 전 제안은 세�
   await expect(d.locator('[data-note-read]')).not.toContainText('놓인 곳');
   await expect(d.locator('[data-note-meta]')).toContainText('연결 없음');
   expect(f.errors).toEqual([]);
+});
+
+// 화면보다 긴 노트도 열 때는 맨 위(칩이 보이는 자리)에서 시작한다.
+const LONG=Array.from({length:60},(_,i)=>`가상 본문 ${i+1}째 줄`).join('\n\n');
+const inView=page=>page.evaluate(()=>{const r=document.querySelector('[data-note-places]').getBoundingClientRect(),h=document.querySelector('[data-note-detail] .basket-detail-head').getBoundingClientRect();return {top:r.top,bottom:r.bottom,head:h.top<0?0:h.bottom,vh:window.innerHeight,y:window.scrollY};});
+for(const [width,height] of [[412,900],[720,840],[884,1000],[1280,800]])test(`긴 노트를 열면 '놓인 곳' 줄이 화면 안 (${width})`,async({page})=>{
+  const f=await fixture(page,width,{body:LONG,height});
+  await openNote(page,N1);await expect(detailOf(page).locator('[data-note-places]')).toBeVisible();await page.waitForTimeout(600);
+  const r=await inView(page);
+  expect(r.top,JSON.stringify(r)).toBeGreaterThanOrEqual(r.head-1);expect(r.bottom).toBeLessThanOrEqual(r.vh);
+  expect(f.errors).toEqual([]);
+});
+
+for(const width of [412,1280])test(`조직 칩에서 뒤로 오면 읽던 스크롤 그대로 (${width})`,async({page})=>{
+  const f=await fixture(page,width,{body:LONG}),d=detailOf(page);
+  await openNote(page,N1);await page.waitForTimeout(600);
+  await page.evaluate(()=>window.scrollTo({top:10,behavior:'instant'}));
+  await d.locator('[data-note-place="organization"]').click();
+  await expect(page.locator('#wdTitle')).toHaveText('가상지부');await expect(page.locator('#wdModal')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('#wdModal')).toBeHidden();await stillOnNote(page);
+  await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBe(10);
+  await page.waitForTimeout(600);expect(await page.evaluate(()=>window.scrollY)).toBe(10);
+  expect(f.errors).toEqual([]);
+});
+
+for(const width of [412,1280])test(`남기지 않은 메모가 있을 때 조직 칩: [나가기]면 그 조직이 열린다 (${width})`,async({page})=>{
+  const f=await fixture(page,width),d=detailOf(page);
+  await openNote(page,N1);
+  await d.locator('[data-note-comments] textarea').fill('남기지 않은 가상 메모');
+  await d.locator('[data-note-place="organization"]').click();
+  const ask=page.getByRole('button',{name:'나가기',exact:true});
+  await expect(ask).toBeVisible();await ask.click();
+  await expect(page.locator('#wdModal')).toBeVisible();await expect(page.locator('#wdTitle')).toHaveText('가상지부');
+  // 확인 창을 거친 길은 라우터가 '눌렀던 자리'를 따로 잡지 않는다(다른 화면 이동과 같음): 폰은 뒤로 = 조직 창 → 조직 목록 → 노트.
+  await page.goBack();
+  await expect(page.locator('#wdModal')).toBeHidden();
+  if(width<=760){await expect(page.locator('#soOrganizationList')).toBeVisible();await page.goBack();}
+  await expect(d.locator('[data-basket-read-text]')).toBeVisible();
+  expect(f.errors).toEqual([]);
+});
+
+test('[나가기] 대신 남으면, 나중에 조직·사업 메뉴로 가도 그 조직이 저절로 열리지 않는다',async({page})=>{
+  const f=await fixture(page,412),d=detailOf(page);
+  await openNote(page,N1);
+  await d.locator('[data-note-comments] textarea').fill('남기지 않은 가상 메모');
+  await d.locator('[data-note-place="organization"]').click();
+  await expect(page.getByRole('button',{name:'나가기',exact:true})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:'나가기',exact:true})).toBeHidden();
+  await d.locator('[data-note-comments] textarea').fill('');
+  await page.evaluate(()=>window.KPTURouter.go('team'));
+  await expect(page.locator('#soOrganizationList')).toBeVisible();await page.waitForTimeout(600);
+  await expect(page.locator('#wdModal')).toBeHidden();
+  expect(f.errors).toEqual([]);
+});
+
+test('칩이 두 줄이어도 윗줄 칩은 맨 아래 끝까지 윗줄 칩이 눌린다',async({page})=>{
+  await fixture(page,412);await openNote(page,N1);
+  const hit=await page.evaluate(()=>{
+    const row=document.querySelector('[data-note-places]'),first=row.querySelector('[data-note-place="organization"]');
+    row.style.maxWidth='200px'; // 칩이 줄마다 하나씩 놓이게
+    const chips=[...row.querySelectorAll('.basket-chip')],r=first.getBoundingClientRect(),next=chips[1].getBoundingClientRect();
+    return {wrapped:next.top>r.bottom,taken:[r.bottom-1,r.bottom-4].map(y=>document.elementFromPoint(r.left+r.width/2,y)?.closest('[data-note-place]')!==first)};
+  });
+  expect(hit).toEqual({wrapped:true,taken:[false,false]});
 });
