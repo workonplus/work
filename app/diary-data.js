@@ -424,9 +424,9 @@ export function diaryPhotoUrl(noteId, fileId, size = 'small', {rt = window.KPTUR
   // 시트 그림의 작은 것: 저장해 둔 작은 사본 먼저, 없으면 원본을 한 번 받아 줄여 쓰고 사본을 남긴다(photo-thumbs.js).
   const flight = (async () => {
     if (!kept) return receive();
-    const had = await findThumb(fileId, rt); if (had) return had;
+    const had = await findThumb(fileId, rt, {ver}); if (had) return had;
     const whole = await receive(), small = await makeThumb(whole);
-    if (small && !loose && scope === ownerScope(rt)) void saveThumb(fileId, small, rt).catch(() => {}); // 못 남겨도 그림은 보인다(다음에 다시 만든다)
+    if (small && !loose && scope === ownerScope(rt)) void saveThumb(fileId, small, rt, undefined, {ver}).catch(() => {}); // 못 남겨도 그림은 보인다(다음에 다시 만든다)
     return small || whole;
   })().then(blob => { if (loose && photoCache.get(key) === flight) loosePhotos.add(key); return URL.createObjectURL(blob); });
   photoCache.set(key, flight);

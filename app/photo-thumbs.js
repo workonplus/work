@@ -3,12 +3,16 @@
 // - 식물 목록의 대표 사진도 같은 표를 쓴다(2026-12-19 사용자 결정, diary-data.js keep).
 // - 같은 순간에 찾는 그림은 한 번에 묶어 읽는다(서버 함수·드라이브를 거치지 않음, 주인만 RLS).
 // - 사본이 없으면 부르는 쪽이 원본을 받아 makeThumb으로 줄이고, 화면에 쓴 뒤 뒤에서 saveThumb으로 넣는다. 다음부터는 어느 기기든 작은 사본을 받는다.
-// - 원본이 바뀌면 그 줄을 지워 새로 만들게 한다: 내용 지문이 달라진 것은 dropThumbs, 지문을 아직 모르는 것은 고친 시각으로 dropOldThumbs.
+// - 시트 그림은 같은 파일 id로 내용이 바뀐다. 그래서 줄 이름을 '파일 id--내용 지문'(thumbKey)으로 두어, 지문이 다른 사본은 절대 쓰지 않고 새로 만든다.
+//   전에는 id 하나뿐이라, 옛 사본을 지운 직후 옛 지문을 든 화면·다른 기기가 옛 그림을 다시 넣으면 그대로 굳었다. id만 적힌 예전 줄은 새 사본을 넣을 때 지운다.
+// - 쓰지 않게 된 줄은 dropThumbs로 치우고, 지문을 아직 모르는 것(예전 서버 함수)은 고친 시각으로 dropOldThumbs.
 // 표가 없거나 읽지 못하면 사본 없이 원본 길로 간다(그림은 늘 보인다). 기기 저장 없음.
 export const THUMB_EDGE = 640;
 const TABLE = '/rest/v1/app_photo_thumbs', BATCH = 40, MAX_TEXT = 120000;
 const wsOf = rt => rt.context.read()?.workspace?.id || '';
 const inList = ids => `in.(${ids.map(encodeURIComponent).join(',')})`;
+// 사본 줄의 이름. ver = 내용 지문(첨부처럼 내용이 안 바뀌는 그림은 없음 → 파일 id 그대로). 표가 받는 글자·길이를 넘으면 ''(사본 없이 원본 길로).
+export const thumbKey = (fileId, ver = '') => { const key = ver ? `${fileId}--${ver}` : fileId; return key.length <= 128 ? key : ''; };
 
 let gather = null; // {rt, ws, asks: Map(파일 id → [resolve])}
 async function flush({rt, ws, asks}) {
@@ -20,8 +24,8 @@ async function flush({rt, ws, asks}) {
     for (const id of part) { const blob = toBlob(got.get(id)); for (const done of asks.get(id)) done(blob); }
   }
 }
-export function findThumb(fileId, rt = window.KPTURuntime) {
-  const ws = wsOf(rt); if (!ws) return Promise.resolve(null);
+export function findThumb(id, rt = window.KPTURuntime, {ver = ''} = {}) {
+  const ws = wsOf(rt), fileId = thumbKey(id, ver); if (!ws || !fileId) return Promise.resolve(null);
   return new Promise(done => {
     if (!gather || gather.rt !== rt || gather.ws !== ws) { const mine = gather = {rt, ws, asks: new Map()}; queueMicrotask(() => { if (gather === mine) gather = null; void flush(mine); }); }
     const list = gather.asks.get(fileId) || []; list.push(done); gather.asks.set(fileId, list);
@@ -47,9 +51,10 @@ export async function makeThumb(blob) {
     return out;
   } catch { return null; }
 }
-export async function saveThumb(fileId, blob, rt = window.KPTURuntime, ws = wsOf(rt)) {
-  const image = await toText(blob); if (!ws || ws !== wsOf(rt) || image.length > MAX_TEXT) return false;
-  await rt.api(`${TABLE}?on_conflict=workspace_id,file_id`, {method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: {workspace_id: ws, file_id: fileId, image}, singleFlight: false});
+export async function saveThumb(fileId, blob, rt = window.KPTURuntime, ws = wsOf(rt), {ver = ''} = {}) {
+  const image = await toText(blob), key = thumbKey(fileId, ver); if (!ws || !key || ws !== wsOf(rt) || image.length > MAX_TEXT) return false;
+  await rt.api(`${TABLE}?on_conflict=workspace_id,file_id`, {method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: {workspace_id: ws, file_id: key, image}, singleFlight: false});
+  if (ver) await dropThumbs([fileId], rt).catch(() => {}); // 지문 없이 적힌 예전 줄(무엇으로 만들었는지 모름)
   return true;
 }
 export async function dropThumbs(ids, rt = window.KPTURuntime) {

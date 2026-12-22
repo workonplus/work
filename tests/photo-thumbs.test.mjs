@@ -53,3 +53,41 @@ test('keep한 첨부 사진은 사본이 있으면 서버 사진 길을 부르�
   await m.diaryPhotoUrl('n', 'other', 'small', {rt, fetcher}); await m.diaryPhotoUrl('n', 'cover', 'large', {rt, fetcher, keep: true});
   assert.equal(fetched, 2); assert.equal(calls.length, 1); m.clearPhotoCache();
 });
+
+// 사본 표(파일 id당 한 줄, 겹치면 먼저 것)와 내용이 바뀌는 드라이브 파일 하나를 흉내 낸다. 그림 줄이기는 받은 글자를 그대로 담는다.
+async function drive(run) {
+  const m = await import('../app/diary-data.js'), rows = new Map(), file = {v: 'old1', body: 'RED'}, asked = [];
+  const api = async (u, o = {}) => {
+    if (o.method === 'POST') { if (!rows.has(o.body.file_id)) rows.set(o.body.file_id, o.body.image); return null; }
+    const ids = decodeURIComponent(u.match(/file_id=in\.\(([^)]*)\)/)[1]).split(',');
+    if (o.method === 'DELETE') { for (const id of ids) rows.delete(id); return null; }
+    return ids.filter(id => rows.has(id)).map(file_id => ({file_id, image: rows.get(file_id)}));
+  };
+  const rt = {config: {url: 'https://x.test', key: 'k'}, context: {read: () => ({user: {id: 'u'}, workspace: {id: 'wv'}})}, session: {ensure: async () => true, read: () => ({access_token: 't'})}, api};
+  // 브라우저가 들고 있던 그림: 같은 주소(지문 포함)면 파일이 바뀐 뒤에도 그때 내용이 온다(immutable).
+  const http = new Map(), fetcher = async u => { const q = new URL(u).searchParams; asked.push(q.get('v')); if (!http.has(u)) http.set(u, [file.body, q.get('v') === file.v ? '1' : '0']); const [body, sure] = http.get(u); return new Response(new Blob([body]), {headers: {'content-type': 'image/png', 'X-Photo-Exact': sure}}); };
+  const kept = [globalThis.createImageBitmap, globalThis.document]; let last = null;
+  globalThis.createImageBitmap = async blob => ({width: 10, height: 10, text: await blob.text(), close() {}});
+  globalThis.document = {createElement: () => ({getContext: () => ({drawImage(b) { last = b.text; }}), toBlob: done => done(new Blob([last.padEnd(16)], {type: 'image/webp'}))})};
+  // 새로 연 화면(다른 기기): 메모리에 든 그림 없이.
+  const see = async (ver, via = 'wear') => { m.clearPhotoCache(); const url = await m.diaryPhotoUrl('n', 'pictureFileA', 'small', {rt, fetcher, via, ver}); const text = (await (await fetch(url)).text()).trim(); await new Promise(r => setTimeout(r, 10)); return text; };
+  try { await run({see, rows, file, asked, rt}); } finally { [globalThis.createImageBitmap, globalThis.document] = kept; m.clearPhotoCache(); }
+}
+test('사본을 지운 직후 옛 지문을 든 화면이 옛 그림을 다시 넣어도, 새 지문으로는 새 그림이 보이고 그 뒤로는 사본을 쓴다', () => drive(async ({see, file, asked, rt}) => {
+  assert.equal(await see('old1'), 'RED');
+  Object.assign(file, {v: 'new2', body: 'BLACK'});
+  await T.dropThumbs(['pictureFileA', 'pictureFileA--old1'], rt); // 시트를 읽은 기기가 옛 사본을 지움
+  assert.equal(await see('old1'), 'RED'); // 아직 옛 지문을 든 화면: 브라우저가 들고 있던 옛 그림으로 사본을 다시 넣는다
+  assert.equal(await see('new2'), 'BLACK');
+  const n = asked.length; assert.equal(await see('new2'), 'BLACK'); assert.equal(asked.length, n);
+}));
+test('사본을 지울 기회가 없었어도(이음이 빠졌다 돌아온 입은 그림) 지문이 다르면 새 그림. 지문 없이 적힌 예전 줄은 쓰지 않고 치운다', () => drive(async ({see, rows, file}) => {
+  rows.set('pictureFileA', Buffer.from('RED'.padEnd(16)).toString('base64'));
+  Object.assign(file, {v: 'new2', body: 'BLACK'});
+  assert.equal(await see('new2'), 'BLACK'); assert.deepEqual([...rows.keys()], ['pictureFileA--new2']);
+}));
+test('사본 줄 이름은 표가 받는 글자·길이 안에서만, 넘으면 사본 없이', async () => {
+  assert.equal(T.thumbKey('abc'), 'abc'); assert.match(T.thumbKey('A_-'.repeat(11), 'a'.repeat(12)), /^[A-Za-z0-9_-]{10,128}$/);
+  const rt = runtime(() => []), long = 'a'.repeat(120); assert.equal(T.thumbKey(long, 'b'.repeat(12)), '');
+  assert.equal(await T.findThumb(long, rt, {ver: 'b'.repeat(12)}), null); assert.equal(await T.saveThumb(long, new Blob(['x']), rt, undefined, {ver: 'b'.repeat(12)}), false); assert.equal(rt.calls.length, 0);
+});
