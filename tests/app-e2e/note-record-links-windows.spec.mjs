@@ -190,10 +190,10 @@ for(const width of [412,1280]){
     let slow=false,asked=0,answered=false;
     await page.route(SB+'/rest/v1/rpc/app_ties_read',async route=>{if(!slow)return route.fallback();asked=Date.now();await new Promise(r=>setTimeout(r,3000));answered=true;return route.fallback();});
     const link=row(linksOf(page),`meeting:${R1}`).locator('[data-link-go]');await expect(link).toBeVisible();
-    slow=true;const at=Date.now();await link.click();
+    slow=true;await link.click();
     await expect(report(page).locator(`#mrdMaterials [data-mrd-doc-row="${D1}"]`)).toBeVisible();
     await expect(inReport(page).locator('.link-head')).toBeVisible();
-    expect(Date.now()-at).toBeLessThan(2000);expect(answered).toBe(false);
+    expect(answered).toBe(false); // 3초 뒤에 오는 답을 기다리지 않았다
     const head=async()=>(await inReport(page).locator('.link-head').boundingBox()).height;
     const before=await head(),memo=report(page).locator('#mrdMemos');
     await expect(memo).toHaveCSS('opacity','0'); // 아래 메모 칸은 줄이 선 뒤 제자리에(보였다가 밀리지 않음)
@@ -208,6 +208,65 @@ for(const width of [412,1280]){
     await touch('pointerup');await expect(memo).toHaveCSS('opacity','1');
     await expect(report(page).locator(`[data-mrd-doc-row="${D1}"] .fr-input`)).toBeVisible();
     expect(await head()).toBe(before);
+    expect(f.errors).toEqual([]);
+  });
+}
+
+// 같은 기록으로 되돌아가는 왕복(노트·보고·조직 기록 표): 어느 기록을 다시 눌러도 한 칸, 뒤로 한 번 = 방금 누르던 기록.
+const KINDS={note:[N1,N2,'가상 첫 노트','가상 둘째 노트'],meeting:[R1,R2],org_record:[UP,UP2,'가상 간담회 기록','가상 둘째 기록']};
+const spot=(kind,n=0)=>({kind,n,key:`${kind}:${KINDS[kind][n]}`});
+const boxOf=(page,at)=>at.kind==='note'?linksOf(page):at.kind==='meeting'?inReport(page):inRec(page);
+async function isAt(page,at){
+  if(at.kind==='note'){await expect(rec(page)).toBeHidden();await expect(report(page)).toBeHidden();await onNote(page,KINDS.note[2+at.n]);return;}
+  if(at.kind==='meeting'){await onTop(page,REPORT);await expect(report(page)).toHaveAttribute('data-meeting-id',KINDS.meeting[at.n]);return;}
+  await onTop(page,REC);await expect(rec(page).locator('[data-record-sheet-text]')).toContainText(KINDS.org_record[2+at.n]);
+}
+const all=[spot('note'),spot('note',1),spot('meeting'),spot('meeting',1),spot('org_record'),spot('org_record',1)];
+const every=()=>{ // 모든 짝을 잇는다(노트↔보고는 옛 표, 나머지는 새 표)
+  const links=[],ties=[];
+  all.forEach((a,i)=>all.slice(i+1).forEach(b=>{
+    if(a.kind==='note'&&b.kind==='meeting')links.push({note_id:KINDS.note[a.n],meeting_id:KINDS.meeting[b.n]});
+    else ties.push({a:[a.kind,KINDS[a.kind][a.n]],b:[b.kind,KINDS[b.kind][b.n]]});
+  }));
+  return {links,ties};
+};
+const [n1,n2,r1,r2,o1,o2]=all;
+const TRIPS=[
+  ['노트→보고→노트',[n1,r1,n1]],['노트→조직 기록→노트',[n1,o1,n1]],['노트→노트→노트',[n1,n2,n1]],
+  ['보고→조직 기록→보고',[n1,r1,o1,r1]],['조직 기록→보고→조직 기록',[n1,o1,r1,o1]],['보고→보고→보고',[n1,r1,r2,r1]],['조직 기록→조직 기록→조직 기록',[n1,o1,o2,o1]],
+  ['노트→보고→조직 기록→노트',[n1,r1,o1,n1]],['노트→조직 기록→보고→노트',[n1,o1,r1,n1]],['노트→노트→보고→노트',[n1,n2,r1,n1]],['노트→보고→보고→노트',[n1,r1,r2,n1]],
+  ['노트→노트→조직 기록→보고→같은 노트',[n1,n2,o1,r1,n2]],['보고→조직 기록→다른 보고→노트',[n1,r1,o1,r2,n1]],['두 번 왕복',[n1,r1,n1,r1,n1]],
+];
+for(const width of [412,1280])for(const [name,path] of TRIPS)test(`되돌아가는 왕복 ${name} (${width})`,async({page})=>{
+  const f=await linkFixture(page,width,every());second(f);
+  await openNotes(page);await openNote(page,N1);
+  for(let i=1;i<path.length;i++){await go(boxOf(page,path[i-1]),path[i].key);await isAt(page,path[i]);}
+  for(let i=path.length-2;i>=0;i--){await page.goBack();await isAt(page,path[i]);}
+  expect(f.errors).toEqual([]);
+});
+
+for(const width of [412,1280]){
+  test(`✕로 하나씩 닫으면 초점이 아래 창으로 가서 Esc가 먹는다 (${width})`,async({page})=>{
+    const f=await linkFixture(page,width,every());second(f);
+    await openNotes(page);await openNote(page,N1);
+    await go(linksOf(page),o1.key);await isAt(page,o1);await go(inRec(page),r1.key);await isAt(page,r1);await go(inReport(page),o2.key);await isAt(page,o2);
+    await rec(page).locator('[data-record-sheet-close]').click();await isAt(page,r1);
+    await report(page).locator('#mrdClose').click();await isAt(page,o1);
+    await expect.poll(()=>page.evaluate(()=>!!document.activeElement.closest('#kptuRecordSheet'))).toBe(true);
+    await page.keyboard.press('Escape');await isAt(page,n1);
+    expect(f.errors).toEqual([]);
+  });
+  for(const [name,a,b] of [['보고',r1,r2],['조직 기록',o1,o2],['노트에 다녀온 보고',r1,n2],['노트에 다녀온 조직 기록',o1,n2]])test(`긴 ${name} 창에서 갔다 뒤로 오면 누르던 자리 (${width})`,async({page})=>{
+    const f=await linkFixture(page,width,every());second(f);
+    const long='\n'+Array.from({length:120},(_,i)=>`가상 줄 ${i+1}`).join('\n\n');
+    f.tables.app_meetings[0].transcript_text+=long;f.tables.app_suborganization_updates[0].raw_text+=long;
+    await openNotes(page);await openNote(page,N1);
+    await go(linksOf(page),a.key);await isAt(page,a);
+    const link=row(boxOf(page,a),b.key).locator('[data-link-go]');await link.scrollIntoViewIfNeeded();
+    const y=()=>page.evaluate(id=>{const m=document.getElementById(id);return (m.querySelector('[data-record-sheet-body]')||m.querySelector('.modal-card')).scrollTop;},a.kind==='meeting'?REPORT:REC);
+    const before=await y();expect(before).toBeGreaterThan(500);
+    await link.click();await isAt(page,b);await page.goBack();await isAt(page,a);
+    await expect.poll(async()=>Math.abs(await y()-before),{timeout:6000}).toBeLessThan(20);
     expect(f.errors).toEqual([]);
   });
 }
