@@ -13,6 +13,30 @@ export function openOnScreen(view, open = null) {
   if (r?.openFrom) return Promise.resolve(r.openFrom(view, open)).catch(() => false);
   return Promise.resolve(!!r?.go?.(view, {source: 'delegated'}));
 }
+// 노트 하나를 여는 한 곳. 생활이 관리하는 노트(옷·식물)는 노트 화면을 거치지 않고 처음부터 그 화면의 그 상세를 연다 —
+// 노트 화면에 먼저 가면 이동 기록이 한 칸 더 남아 뒤로가기가 노트 폴더 목록에 멈춘다. 어느 쪽인지는 누를 때 읽는다(못 읽으면 노트 화면).
+// mark: 그 노트의 밑줄 자리로. gone: 지워진 노트면 옮기지 않고 이것을 부른다(없으면 노트 화면으로).
+async function noteHome(id, rt) {
+  const ws = rt?.context?.read?.()?.workspace?.id; if (!ws) return {};
+  const [{readNoteFolders}, {splitLife, LIFE_VIEWS}] = await Promise.all([import('./note-folders-data.js'), import('./life-folders.mjs')]);
+  const [rows, got] = await Promise.all([
+    rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&select=id,metadata&limit=1`, {singleFlight: false}),
+    readNoteFolders(rt),
+  ]);
+  if (!Array.isArray(rows)) return {};
+  const note = rows.find(n => n.id === id);
+  if (!note) return {gone: true};
+  return {view: got.ready ? LIFE_VIEWS[splitLife([note], got.folders).life[0]?.kind] : null};
+}
+export async function openNote(id, {mark = '', gone = null, rt = window.KPTURuntime} = {}) {
+  const r = router(), token = r?.askGo?.();
+  const [tasks, home] = await Promise.all([import('./basket-note-tasks.js'), noteHome(id, rt).catch(() => ({}))]);
+  if (token !== undefined && !r.stillLatest(token)) return false; // 읽는 사이 다른 곳으로 갔다
+  if (home.gone && gone) return gone();
+  if (home.view) { tasks.requestLifeOpen(id, rt); return openOnScreen(home.view); }
+  if (mark) tasks.requestNoteMarkOpen(id, mark, rt); else tasks.requestNoteDocOpen(id, rt);
+  return openOnScreen('basket');
+}
 // back: 창(조직 상세 같은 .modal) 안의 줄에서 열 때, 뒤로가기 한 번으로 그 창을 그 자리로 다시 여는 함수(라우터 openFrom의 back, S61-53).
 // 통화 한 건(업무·개인 통화함 어느 쪽이든). workOnly: 업무 통화만 여는 기존 길(KPTUCallFeed.open — 원장 근거·전체 검색). 열었으면 true.
 export async function openCallSource(id, {workOnly = false, back = null} = {}) {

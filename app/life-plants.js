@@ -101,7 +101,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   // 열 곳(찾기에서 온 한 그루·마지막에 보던 한 그루)은 화면이 보인 뒤에만 연다(보이기 전에 뒤로가기 층을 쌓지 않음).
   function resolveOpen() {
     const asked = takeLifeOpen(rt), want = asked || (S.open ? null : router()?.place?.(VIEW)?.plant);
-    if (want && noteOf(want)) { if (asked) S.place = null; show(want, {focus: !!asked}); return; }
+    if (want && noteOf(want)) { if (asked) S.place = null; show(want, {focus: !!asked, landed: asked ? 'asked' : 'place'}); return; }
     if (asked) notify('식물을 찾지 못했어요. 휴지통에 있을 수 있어요', {error: true, record: false});
     if (S.picked) { notify(`식물 폴더 ${S.picked.total}개 중 ${S.picked.name}를 생활에서 관리해요`, {record: false}); S.picked = null; }
   }
@@ -309,11 +309,12 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     moved: (id, row) => { merge(id, row); if (here()) draw(); }});
   // ---------- 열기·닫기 ----------
   let scrollAt = 0;
-  function show(id, {focus = true} = {}) {
+  // landed: 다른 화면에서 이 식물을 바로 열었으면 'asked'(보관함 겹 없음 — 뒤로가기 한 번 = 그 화면), 주소·기록에 적힌 자리로 돌아왔으면 'place'(적혀 있던 겹만).
+  function show(id, {focus = true, landed = ''} = {}) {
     const note = noteOf(id); if (!note) return;
     if (hidden(note)) { draw(); lock.askNotes(); return; }
     if (!S.open) scrollAt = window.scrollY;
-    const past = !!pastNow(note); if (past !== S.past) { S.past = past; S.reason = null; pastLayer.sync(past); } // 지난 식물은 보관함 위에 열려 뒤로가기 = 보관함 → 내 식물
+    const past = !!pastNow(note); if (past !== S.past) { S.past = past; S.reason = null; if (!past || landed !== 'asked') pastLayer.sync(past, {adoptOnly: !!landed}); } // 여기서 연 지난 식물은 보관함 위에 열려 뒤로가기 = 보관함 → 내 식물
     S.seen = seenOf(note); // 찾기에서 온 식물도 그 식물이 있는 쪽 목록으로
     S.open = id; layer.sync(true); router()?.setPlace?.(VIEW, {plant: id}); draw();
     if (detail.offsetWidth >= frame.offsetWidth - 1) window.scrollTo(0, 0);
@@ -699,7 +700,8 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   window.addEventListener('kptu:plant-photos', () => { if (S.phase === 'ready' && here()) void load({quiet: true}).then(() => { if (S.open) void loadLog(S.open); }); });
   window.addEventListener('kptu:feature-lock-changed', () => { if (here() && S.phase === 'ready') { if (S.open && hidden(noteOf(S.open))) shut(); draw(); } });
   window.addEventListener('kptu:session-changed', () => { reset(''); if (here()) void load(); });
-  window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; S.open = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
+  // 화면을 떠나면 라우터가 이 화면의 겹을 잊는다: 손잡이도 놓아야 다시 와서 연 상세가 제 겹을 얻는다(안 놓으면 ‹가 듣지 않음).
+  window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; layer.close(); pastLayer.close(); S.open = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
 
   // 첫 그림 약속: 화면 불러오기(view-loader screen())가 이 약속을 기다린 뒤에야 화면을 보인다. 그래서 처음 보일 때 목록은 받은 자료로 한 번에 그려져 있다.
   const ready = load().then(() => { S.boot = true; });

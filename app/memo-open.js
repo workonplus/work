@@ -2,12 +2,11 @@
 // 여는 방법은 memo-model.mjs MEMO_OPEN 표(한 곳)를 따른다. 여기는 그 표의 request 이름마다 그 화면에 "이 기록을 열어 줘"를 남기는 일만 한다.
 // 메모 자리 찾기는 그 원문의 메모 칸(memo-thread.js)이 붙을 때 takeMemoReveal로 꺼내 한다(화면 메모리만, 기기 저장 없음).
 import {memoLink, memoKey, memoFeature, GONE_LINE} from './memo-model.mjs';
-import {requestNoteDocOpen} from './basket-note-tasks.js';
 import {requestNewsOpen} from './news-request.mjs';
 import {requestLibraryDocument} from './basket-library-send.js';
 import {noteExists} from './memo-store.js';
 import {notify} from './small-notice.js';
-import {openOnScreen} from './source-open.js';
+import {openNote, openOnScreen} from './source-open.js';
 
 export {requestMemoReveal, takeMemoReveal, pendingMemoTarget} from './memo-reveal.js';
 import {requestMemoReveal} from './memo-reveal.js';
@@ -25,7 +24,7 @@ const wsId = () => rt()?.context?.read?.()?.workspace?.id || '';
 function gone(o) { noteExists(o.type, o.id, false); notify(o.bare ? GONE_LINE : `${GONE_LINE} · 메모는 그대로 있어요`, {record: false}); return false; }
 // 열기 일(request 이름 → 그 화면에 요청 남기기). 새 종류는 MEMO_OPEN 한 줄 + 여기 한 줄.
 const OPENERS = {
-  note: o => { requestNoteDocOpen(o.id); return go('basket'); },
+  note: o => openNote(o.id, {gone: () => gone(o)}),
   news: o => { if (requestNewsOpen({type: o.type, id: o.id})) return go('outside'); },
   reading: o => { if (window.KPTUReading?.open) window.KPTUReading.open(o.id); else { window.KPTUReadingOpen = {id: o.id}; return go('reading'); } },
   // S69-95 자료실 파일: 자료실에서 그 줄을 보이고(기존 '자료실에서 보기' 길) 그 자료 창(이름·종류·날짜·설명 + 메모 칸)을 연다.

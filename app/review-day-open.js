@@ -5,8 +5,8 @@ import {GONE_LINE} from './memo-model.mjs';
 import {notify} from './small-notice.js';
 
 const memo = request => async o => (await import('./memo-open.js')).openSource(request, o.ref);
-// 노트·업데이트 화면은 없는 글이면 말없이 목록을 보인다: 넘어가기 전에 아직 있는지 본다(휴지통 것은 RLS가 가린다).
-async function noteThere(id, rt) {
+// 업데이트 화면은 없는 글이면 말없이 목록을 보인다: 넘어가기 전에 아직 있는지 본다(휴지통 것은 RLS가 가린다).
+async function updateThere(id, rt) {
   const ws = rt.context.read()?.workspace?.id || '';
   const rows = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&select=id&limit=1`, {singleFlight:false});
   if (!Array.isArray(rows)) throw new Error('read');
@@ -17,8 +17,8 @@ const OPENERS = {
   event: async o => (await import('./event-open.js')).openGoogleEvent(o.ref, o.sub),
   report: memo('meeting'),
   org: memo('org_record'),
-  note: async (o, rt) => (await noteThere(o.ref, rt)) && memo('note')(o),
-  update: async (o, rt) => { if (!await noteThere(o.ref, rt)) return false; (await import('./basket-note-tasks.js')).requestBasketNoteFrom(o.ref, null, rt); return openOnScreen('basket'); },
+  note: memo('note'),
+  update: async (o, rt) => { if (!await updateThere(o.ref, rt)) return false; (await import('./basket-note-tasks.js')).requestBasketNoteFrom(o.ref, null, rt); return openOnScreen('basket'); },
   business: async o => { // 사업영역 관리 창(돌아보기 위, 업무일지와 같은 창)
     await window.KPTUViewLoader.load('projects');
     await window.KPTUAreaWindow.open({id:o.sub});
