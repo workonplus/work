@@ -48,7 +48,7 @@ for (const [label, width, height, touch, cols] of SIZES) test.describe(label, ()
   test('목록 대표 사진: 처음 한 번만 원본 길로 받고 작은 사본을 남겨, 다시 열면 사본만 읽는다', async ({ page }) => {
     const asked = []; page.on('request', r => { if (r.method() === 'GET' && r.url().includes('/functions/v1/basket-files?') && r.url().includes('size=small')) asked.push(r.url()); });
     const { errors, s } = await open(page, width, height), img = view(page).locator(`[data-lw-card="${U(201)}"] .lw-photo img`);
-    await expect(img).toHaveAttribute('src', /^blob:/); await expect.poll(() => s.thumbs.size).toBeGreaterThan(0); const n = asked.length; expect(n).toBeGreaterThan(0); expect(s.thumbs.size).toBe(n);
+    await expect(img).toHaveAttribute('src', /^blob:/); await expect.poll(() => asked.length > 0 && s.thumbs.size === asked.length).toBe(true); const n = asked.length; expect(n).toBeGreaterThan(0); expect(s.thumbs.size).toBe(n);
     await page.reload(); await expect(view(page).locator('[data-lw-new]')).toBeVisible(); await expect(img).toHaveAttribute('src', /^blob:/);
     expect(asked.length).toBe(n); expect(errors).toEqual([]);
   });
