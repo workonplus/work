@@ -122,3 +122,30 @@ test('목 빈틈: 목보다 넓게 파인 깃과 목 사이 빈칸만 고르고,
   assert.ok(on(43, 30) && on(56, 31), '목 양옆 빈틈'); assert.equal(on(50, 32), false, '목'); assert.equal(on(43, 28), false, '깃 위(어깨 위 하늘)'); assert.equal(on(35, 40), false, '옷');
   assert.equal(m.neckGap(body, [draw([30, 32, 40, 48])], C, R), null, '깃이 목에 붙으면 메울 것 없음');
 });
+
+// 신발 속 발(3-3 '발목'): 발목 폭 6, 발은 바깥으로 벌어진다(왼발 34~46, 오른발 54~66), 발가락 끝은 발목보다 좁다. 신발이 있으면 신발 밖으로 맨발이 안 나온다.
+const LEGS = [[38, 60, 8, 62], [40, 122, 6, 12], [38, 134, 8, 2], [36, 136, 10, 2], [34, 138, 10, 5], [37, 143, 4, 1], [54, 60, 8, 62], [54, 122, 6, 12], [54, 134, 8, 2], [54, 136, 10, 2], [56, 138, 10, 5], [59, 143, 4, 1]], both = boxes => boxes.flatMap(([x, y, w, h]) => [[x, y, w, h], [100 - x - w, y, w, h]]);
+const FOOTWEAR = [
+  ['목이 짧고 위가 평평한 워커', both([[37, 138, 11, 2], [36, 140, 12, 2], [33, 142, 14, 5]]), 138],
+  ['낮은 운동화(가운데 혀가 높음)', both([[41, 135, 4, 4], [38, 139, 9, 2], [35, 141, 12, 5]]), 139],
+  ['발목이 높은 신발', both([[39, 118, 8, 20], [37, 138, 10, 4], [33, 142, 14, 5]]), 118],
+  ['발등이 파인 신발', both([[36, 136, 2, 5], [46, 136, 2, 5], [35, 141, 13, 5]]), 136],
+  ['발보다 작은 신발', both([[39, 137, 8, 5]]), 137],
+  ['발보다 큰 신발', both([[33, 136, 15, 10]]), 136]
+];
+for (const [name, boxes, top] of FOOTWEAR) test(`신발 속 발(${name}): 신발 밖으로 맨발이 안 나오고, 발목과 신발 사이는 비지 않는다`, () => {
+  const body = draw(...LEGS), shoes = draw(...boxes), mask = m.footMask(body, shoes, C, R), seen = (x, y) => body[y * C + x] > 0 && (!mask || mask[y * C + x] > 0);
+  for (let y = top; y < R; y++) for (const [a, b] of [[0, 50], [50, 100]]) { const at = []; for (let x = a; x < b; x++) if (shoes[y * C + x]) at.push(x); for (let x = a; x < b; x++) if (seen(x, y)) assert.ok(at.length && x >= at[0] && x <= at.at(-1), `신발 밖 맨발 (${x}, ${y})`); }
+  for (const x of [42, 57]) for (let y = 60; y < 141; y++) assert.ok(seen(x, y) || shoes[y * C + x], `발목 빈틈 (${x}, ${y})`);
+  for (const [x, y] of [[40, 125], [45, 125], [39, 100], [61, 100]]) if (y < top) assert.ok(seen(x, y), `다리는 그대로 (${x}, ${y})`);
+});
+test('신발 속 발: 바짓단이 발목을 덮은 줄에서는 바지 밖으로 벌어진 발등도 가리고, 바지가 안 닿는 줄은 신발 입구까지', () => {
+  const body = draw(...LEGS), shoes = draw(...both([[36, 139, 11, 4], [33, 143, 14, 4]])), feet = pants => { const f = m.footMask(body, shoes, C, R, pants); return (x, y) => f[y * C + x] > 0; };
+  const long = feet(draw(...both([[37, 70, 10, 67]]))); assert.equal(long(36, 136), false, '바짓단 옆 발등'); assert.ok(long(42, 136) && long(36, 138), '발목, 바짓단 아래 발등'); assert.ok(feet(draw(...both([[37, 70, 10, 20]])))(36, 136), '짧은 바지');
+});
+test('신발 속 발: 발등이 신발 입구보다 먼저 벌어지면 입구 폭까지만, 좌우는 따로, 신발이 없으면 맨발 그대로', () => {
+  const body = draw(...LEGS), left = m.footMask(body, draw([39, 138, 8, 4], [33, 142, 14, 5]), C, R), on = (x, y) => left[y * C + x] > 0;
+  assert.equal(on(36, 137), false, '입구 밖 발등'); assert.ok(on(42, 137), '입구 안 발목'); assert.ok(on(64, 139) && on(63, 137), '신발 없는 쪽 발은 그대로');
+  assert.equal(m.footMask(body, null, C, R), null); assert.equal(m.footMask(body, new Uint8Array(C * R), C, R), null);
+  const bare = draw([38, 60, 8, 80], [54, 60, 8, 80]); assert.equal(m.footMask(bare, draw(...both([[35, 136, 13, 10]])), C, R), null, '나온 발이 없으면 자를 것 없음');
+});
