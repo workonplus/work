@@ -86,6 +86,7 @@ test.describe('PC 1280', () => {
 test.describe('폰 412', () => {
   test.use({viewport:{width:412, height:900}, hasTouch:true});
   const hold = async (page, locator) => {
+    await locator.scrollIntoViewIfNeeded(); // 손가락은 화면 안에 있는 것만 누를 수 있다
     const box = await locator.boundingBox(), cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:box.x + box.width / 2, y:box.y + box.height / 2}]});
     await page.waitForTimeout(650);
