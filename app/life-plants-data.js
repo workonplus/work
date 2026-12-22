@@ -10,7 +10,7 @@ import {plantFolder, plantCandidates, plantsOnView, treeIds, plantProp, seenValu
 import {savePastProps} from './life-past-data.js';
 import {lifeOf} from './life-folders.mjs';
 import {listNoteTimeline, addNoteTimeline, editNoteTimeline} from './note-timeline-data.js';
-import {entryBody, photoDays, placeEntry} from './note-timeline-model.mjs';
+import {entryBody, photoDays, placeEntry, coverOff} from './note-timeline-model.mjs';
 import {photoTaken, samePhoto} from './photo-taken-model.mjs';
 import {uploadDiaryPhoto, shrinkPhoto} from './diary-data.js';
 import {videoLook, keepLook} from './note-video.js';
@@ -114,15 +114,29 @@ export async function readLogSummary(noteIds, rt = window.KPTURuntime) {
   } catch (error) { if (missing(error)) return null; throw error; }
 }
 // 새 사진을 식물 노트에 붙이고(기록 사진은 그 노트 첨부만 가리킴) 대표 사진으로 맨 앞에 둔다 — 옛 사진은 기록이 쓰므로 빼지 않는다.
+const coverPatch = async (id, row, body, rt) => {
+  const saved = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&updated_at=eq.${encodeURIComponent(row.updated_at)}&select=id,updated_at,attachments,metadata`,
+    {method: 'PATCH', prefer: 'return=representation', body: {...body, updated_at: new Date().toISOString()}, singleFlight: false});
+  if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요.'), {code: 'note_changed'});
+  return saved[0];
+};
+// 대표에서 뺀 번호(metadata.plant_cover_off)를 바꾼 몸통 조각. 바뀔 것이 없으면 {}. 다른 metadata 칸은 그대로 둔다.
+const offBody = (row, {add = [], remove = []}) => {
+  const now = coverOff(row), next = [...new Set([...now, ...add])].filter(x => !remove.includes(x));
+  return next.length === now.length && next.every((x, i) => x === now[i]) ? {} : {metadata: {...(row.metadata || {}), plant_cover_off: next}};
+};
 export async function moveFirst(id, fileId, rt = window.KPTURuntime) {
   const row = await readNoteDoc(id, rt), files = Array.isArray(row?.attachments) ? row.attachments : [];
   if (!row || !files.some(f => f?.drive_file_id === fileId)) throw new Error('사진을 찾지 못했어요.');
-  const next = [...files].sort((a, b) => (b?.drive_file_id === fileId) - (a?.drive_file_id === fileId));
-  if (next.every((f, i) => f === files[i])) return row;
-  const saved = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&updated_at=eq.${encodeURIComponent(row.updated_at)}&select=id,updated_at,attachments`,
-    {method: 'PATCH', prefer: 'return=representation', body: {attachments: next, updated_at: new Date().toISOString()}, singleFlight: false});
-  if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요.'), {code: 'note_changed'});
-  return saved[0];
+  const next = [...files].sort((a, b) => (b?.drive_file_id === fileId) - (a?.drive_file_id === fileId)), off = offBody(row, {remove: [fileId]});
+  if (next.every((f, i) => f === files[i]) && !off.metadata) return row;
+  return coverPatch(id, row, {attachments: next, ...off}, rt);
+}
+// 대표 사진에서 빼기(add)·되돌리기(remove). 첨부·파일은 건드리지 않는다.
+export async function setCoverOff(id, change, rt = window.KPTURuntime) {
+  const row = await readNoteDoc(id, rt); if (!row) throw new Error('사진을 찾지 못했어요.');
+  const body = offBody(row, change);
+  return body.metadata ? coverPatch(id, row, body, rt) : row;
 }
 
 // ---- 사진 → 찍은 날 기록(요청 4187 '사진 기록은 사진 날짜로') ----
@@ -133,7 +147,8 @@ export async function attachPlantPhoto(id, file, {known = null, taken = null, is
   const at = taken || await photoTaken(file, {known}), [row, small] = await Promise.all([readNoteDoc(id, rt), shrinkPhoto(file)]);
   if (!row) throw new Error('missing');
   const has = samePhoto(row.attachments, {name: known?.name || file.name, iso: at.iso, size: small.size});
-  if (has) return {fileId: has.drive_file_id, taken: at, row};
+  // 대표에서 뺐던 사진을 다시 넣으면 다시 대표가 될 수 있다.
+  if (has) return {fileId: has.drive_file_id, taken: at, row: await setCoverOff(id, {remove: [has.drive_file_id]}, rt)};
   const sent = await uploadDiaryPhoto(row, small, {rt, source: file, ownEnd: true, isCurrent, taken: at.iso});
   if (!sent.added) throw new Error('missing');
   return {fileId: sent.added.drive_file_id, taken: at, row: {updated_at: row.updated_at, attachments: sent.attachments}};

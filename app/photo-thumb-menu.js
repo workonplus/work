@@ -2,6 +2,7 @@
 // 새 메뉴를 만들지 않는다 — 꾹 누르기 부품(photo-longpress.js)과 공유 메뉴(share-menu.js)를 그대로 쓴다.
 // - 대상: root 안의 사진 칸(.diary-photo). 크게 보기 창(.basket-photo-view)·사진 보기 띠 안의 사진은 그쪽이 이미 붙어 있어 건너뛴다.
 // - 사진이 안 떴거나(링크·빠짐 표시) 동영상이면 메뉴를 열지 않는다. 바이트는 이 화면 메모리에만 둔다(photo-share.js).
+// - removeOf(사진 칸)이 함수를 주면 메뉴 맨 아래 [삭제]가 생긴다(식물 기록 사진, 요청 4942번). 그때는 사진이 안 떴어도 메뉴가 열린다(깨진 사진도 지울 수 있게).
 // - 줄 ⋯ 메뉴의 [사진 복사]는 copyShownPhoto: 그 줄 안에서 지금 보이는 첫 사진 한 장을 복사한다.
 import {attachPhotoLongPress, pointAnchor} from './photo-longpress.js';
 import {shareFrom, copyImage, SHARE_NOTE} from './share-menu.js';
@@ -20,22 +21,22 @@ export function copyablePhoto(scope) {
 }
 
 // 누른 자리가 복사할 수 있는 사진이면 그 사진 칸.
-function photoAtTarget(root, target) {
+function photoAtTarget(root, target, removeOf) {
   const el = target?.closest?.('.diary-photo');
   if (!el || !root.contains(el) || el.closest(SKIP) || target.closest('a,video')) return null;
-  return copyablePhoto({querySelectorAll: () => [el]});
+  return removeOf?.(el) ? el : copyablePhoto({querySelectorAll: () => [el]});
 }
 
-export function attachThumbPhotoMenu(root) {
+export function attachThumbPhotoMenu(root, {removeOf = null} = {}) {
   if (!root) return () => {};
   let last = null; // 꾹 누르기 부품은 누른 자리를 photoAt에서만 묻고 open에는 좌표만 넘긴다 — 방금 물은 사진 칸을 붙들어 둔다
   return attachPhotoLongPress(root, {
-    photoAt: target => { last = photoAtTarget(root, target); return !!last; },
+    photoAt: target => { last = photoAtTarget(root, target, removeOf); return !!last; },
     open: (x, y) => {
       const el = last; if (!el?.isConnected) return;
       const live = () => root.isConnected && el.isConnected, note = (text, ms = 0) => { if (text) notify(text, {ms}); };
       preparePhotoBlob(el);
-      shareFrom(pointAnchor(root, x, y), {count: 1, note, getFiles: () => photoFilesFor(el, nameOf, {alive: live, note}), native: () => sharePhotoElement(el, nameOf, {alive: live, note})}, {wide: true});
+      shareFrom(pointAnchor(root, x, y), {count: 1, note, getFiles: () => photoFilesFor(el, nameOf, {alive: live, note}), native: () => sharePhotoElement(el, nameOf, {alive: live, note}), remove: removeOf?.(el)}, {wide: true});
     }});
 }
 

@@ -72,7 +72,9 @@ import {planMarkOf,planMarkEl,planMarkSuffix} from './report-plan-mark.js';
     const list=document.querySelector('#calendarDayList'),title=document.querySelector('#calendarDayTitle');
     title.textContent=formatSeoulTime(date,{month:'long',day:'numeric',weekday:'long'});
     list.replaceChildren();
-    const known=knownDay(date);
+    // STAB136: 받은 줄(events)은 누른 화면이 지난번에 그린 값이다. 새 자료를 받고 다시 그리기를 기다리는 중이면(다음 프레임) 그 줄은 옛 값일 수 있어
+    // '안다'로 확정하지 않고 대답 전에 연 창처럼 둔다 — 곧 오는 그 그리기가 한 번 다시 채운다(refresh). 전에는 0줄을 '일정 없음'으로 확정해 비어 있었다.
+    const known=knownDay(date)&&!window.__KPTU_RENDER_CALENDAR__?.pending?.();
     list.append(...dayRows(events,known));
     // STAB-main간헐: 구글 일정이 그날을 아직 대답하지 않았을 때 연 창은 자료가 온 뒤 첫 그리기에서 한 번 다시 채운다(refresh).
     // 대답을 받은 뒤 연 창은 지금처럼 그대로 둔다(창 안 할 일 완료·되돌리기·고치기는 calendar-tasks.js가 줄을 직접 고친다).

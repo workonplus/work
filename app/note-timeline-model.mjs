@@ -110,12 +110,16 @@ export function timelineSummary(rows, today) {
 export const notePhotoFiles = note => (Array.isArray(note?.attachments) ? note.attachments : [])
   .filter(f => f && PHOTO_ID_RE.test(String(f.drive_file_id || '')) && /^image\//i.test(String(f.mime_type || '')));
 
+// 대표 사진 = 첨부의 맨 앞 사진. 다만 metadata.plant_cover_off(식물 기록 사진을 모두 삭제해 대표에서 뺀 번호, 요청 4942)에 든 것은 건너뛴다. 없으면 null(대표 없음).
+export const coverOff = note => (Array.isArray(note?.metadata?.plant_cover_off) ? note.metadata.plant_cover_off : []);
+export const plantCover = note => { const off = new Set(coverOff(note)); return notePhotoFiles(note).find(f => !off.has(f.drive_file_id)) || null; };
+
 // 지금 보이는 사진 = 살아 있는 기록(rows)에 있는 사진 + also(판에서 막 더한 사진) + 대표 사진(첨부 맨 앞). 기록에서 뺀·휴지통 간 기록의 사진은 첨부(연결)에 남아 있어도 여기서 거른다(파일·연결은 지우지 않음).
 // rows를 아직 못 불렀으면(undefined) 거르지 않는다. 순서: 기록 순서대로, 기록에 없는 대표 사진은 뒤.
 export function livePhotoFiles(note, rows, also = []) {
   const files = notePhotoFiles(note); if (!Array.isArray(rows)) return files;
   const by = new Map(files.map(f => [f.drive_file_id, f])), order = [];
-  for (const id of [...rows.flatMap(r => r.photo_files || []), ...also, files[0]?.drive_file_id]) if (by.has(id) && !order.includes(id)) order.push(id);
+  for (const id of [...rows.flatMap(r => r.photo_files || []), ...also, plantCover(note)?.drive_file_id]) if (by.has(id) && !order.includes(id)) order.push(id);
   return order.map(id => by.get(id));
 }
 
