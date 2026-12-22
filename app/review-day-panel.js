@@ -47,7 +47,7 @@ export function dayPhotosHtml(full, rep, photo) {
 function lineHtml(r) {
   const inner = `<span class="rr-kind">${esc(r.label)}</span><span>${r.time ? `<time>${esc(r.time)}</time> ` : ''}${esc(r.title)}</span>`;
   const li = r.off ? '<li class="is-off">' : '<li>';
-  return lineOpens(r) ? `${li}<button type="button" class="rr-line" data-rr-open="${esc(r.key)}">${inner}</button></li>` : `${li}${inner}</li>`;
+  return lineOpens(r) ? `${li}<div class="rr-line" role="link" tabindex="0" data-rr-open="${esc(r.key)}">${inner}</div></li>` : `${li}${inner}</li>`;
 }
 // 받은 내용. rep = 달력 대표 사진 ref, photo(ref, label) = 사진 칸 글자.
 export function dayFullHtml(full, rep, photo) {

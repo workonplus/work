@@ -22,7 +22,6 @@ import {openReviewDay} from './review-day-data.js';
 import {dayPanelHtml, dayBoneHtml, dayFullHtml, dayPhotosHtml, foldStrip, dayTitle, insertAfterRow, holdRow} from './review-day-panel.js';
 import {posAttr, watchFrame, placeFrame, openAdjust} from './review-photo-frame.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
-import {bindRowMenuInput, openRowMenu} from './row-menu.js';
 import {ANSWER_MAX, ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, gamesTitle, heroLabel, humanNodes, laneNow, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, themeKey, xOf, laneKey} from './review-report-model.mjs';
 
 const rt = window.KPTURuntime;
@@ -552,16 +551,16 @@ function thumbMenu(slot, at) {
   const shot = st.day?.day === day ? st.day.full?.photos.find(p => p.ref === ref) : null; if (!shot) return;
   const phone = ref.startsWith('ph:'); // 폰 사진첩 사진은 다른 기기에서 안 보인다
   const done = () => root.querySelector(`.rr-strip [data-rr-photo="${CSS.escape(ref)}"]`)?.focus({preventScroll:true});
-  openRowMenu(slot, {key:`rep:${ref}`, label:'사진', at, row:slot, items:[mine ? {id:'unrep', label:'대표 사진 빼기'} : {id:'rep', label:'대표 사진으로', off:phone}],
+  void import('./row-menu.js').then(({openRowMenu}) => openRowMenu(slot, {key:`rep:${ref}`, label:'사진', at, row:slot, items:[mine ? {id:'unrep', label:'대표 사진 빼기'} : {id:'rep', label:'대표 사진으로', off:phone}],
     run:id => {
       if (!shows(book)) return;
       if (id === 'unrep') change(book, key, '', '대표 사진을 뺐어요.');
-      else if (phone) { notify('폰에만 있는 사진은 대표로 고를 수 없어요.'); return; }
+      else if (phone) { notify('폰에만 있는 사진은 대표로 정할 수 없어요.'); return; }
       else change(book, key, {ref, day, cap:shot.cap || ''}, '대표 사진을 바꿨어요.');
       done();
-    }});
+    }}));
 }
-bindRowMenuInput(root, {item:'.rr-strip button[data-rr-photo]', open:thumbMenu});
+void import('./row-menu.js').then(({bindRowMenuInput}) => bindRowMenuInput(root, {item:'.rr-strip button[data-rr-photo]', open:thumbMenu}));
 
 // ---- 날짜 누르기 → 그날 돌아보기 ----
 const cellOf = day => () => root.querySelector(`[data-rr-day="${day}"]`);
@@ -723,7 +722,6 @@ root.addEventListener('click', event => {
   if (b.hasAttribute('data-rr-more')) { if (st.day) { st.day.all = true; foldDay(); } return; }
   if (b.hasAttribute('data-rr-day-retry')) { loadDay(st.open, {ask:true}); return; }
   if (b.dataset.rrRep) { repPhoto(b, b.dataset.rrRep); return; }
-  if (b.dataset.rrOpen) { void openLine(b.dataset.rrOpen); return; }
   if (b.dataset.rrMenu) { openMenu(b); return; }
   if (b.dataset.rrPick !== undefined) { if (!locked()) change(st.book, 'title', st.report.titles[Number(b.dataset.rrPick)], '제목을 정했어요.'); return; }
   if (b.dataset.rrAddText) { addText(b.dataset.rrAddText); return; }
@@ -747,6 +745,9 @@ root.addEventListener('click', event => {
   if (b.dataset.rrSlot?.startsWith('p:f:')) { photoMenu(b); return; }
   if (b.hasAttribute('data-rr-photo')) void viewPhoto(b); // 표지·테마·그날 사진 = 크게 보기(바꾸기·빼기는 ⋯)
 });
+// 그날 줄(원래 기록 열기): 누르거나 Enter.
+root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-open]'); if (el && !String(getSelection?.() || '')) void openLine(el.dataset.rrOpen); });
+root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-rr-open]')) { event.preventDefault(); void openLine(event.target.dataset.rrOpen); } });
 root.addEventListener('click', event => { const el = event.target.closest?.('[data-rr-edit]'); if (el && !String(getSelection?.() || '')) editText(el); }); // 글자를 긁어 고르는 중이면 수정하지 않는다
 root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('[data-rr-edit]')) { event.preventDefault(); editText(event.target); } });
 

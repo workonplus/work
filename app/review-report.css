@@ -181,7 +181,7 @@
 #reviewView .rr-work li > span:last-child,#reviewView .rr-line > span:last-child{ flex:1; min-width:0; }
 /* 누르면 원래 기록이 열리는 줄: 글자 모양은 그대로 두고 줄 전체가 누르는 칸 */
 #reviewView .rr .rr-work li:has(> .rr-line){ padding:0; }
-#reviewView .rr .rr-line{ display:flex; flex:1; gap:8px; align-items:baseline; justify-content:flex-start; width:100%; min-width:0; height:auto; min-height:0; margin:0; padding:4px 0; border:0; border-radius:4px; background:none; box-shadow:none; color:inherit; font:inherit; letter-spacing:inherit; text-align:left; cursor:pointer; }
+#reviewView .rr .rr-line{ display:flex; flex:1; gap:8px; align-items:baseline; min-width:0; padding:4px 0; border-radius:4px; cursor:pointer; }
 #reviewView .rr .rr-line:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:-2px; }
 @media (hover:hover){ #reviewView .rr .rr-line:hover > span:last-child{ text-decoration:underline; text-underline-offset:3px; } }
 #reviewView .rr-work time{ color:var(--kptu-muted); font-variant-numeric:tabular-nums; }

@@ -120,7 +120,7 @@ test.describe('폰 412', () => {
     await hold(page, thumb(page, 'ph:7'));
     await expect(item(page, 'rep')).toHaveAttribute('aria-disabled', 'true');
     await item(page, 'rep').click({force:true});
-    await expect(page.locator('.kptu-notice')).toContainText('폰에만 있는 사진은 대표로 고를 수 없어요');
+    await expect(page.locator('.kptu-notice')).toContainText('폰에만 있는 사진은 대표로 정할 수 없어요');
     await expect(rep(page)).toHaveAttribute('data-rr-photo', before);
     expect(saved(seen)).toBeUndefined();
     await context.close();
@@ -178,7 +178,7 @@ for (const [size, viewport] of [['PC 1280', {width:1280, height:900}], ['폰 412
     const answer = view(page).locator('.rr-answer-form textarea');
     await answer.fill('가상 답 쓰는 중');
     await cell(page, D13).click();
-    const line = text => panel(page).locator('button.rr-line', {hasText:text});
+    const line = text => panel(page).locator('.rr-line', {hasText:text});
     await expect(line('가상 업무 회의 준비')).toBeVisible();
     await line('가상 업무 회의 준비').scrollIntoViewIfNeeded();
     const y = () => page.evaluate(() => Math.round(scrollY));
