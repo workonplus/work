@@ -23,13 +23,19 @@ export const plants = () => [
 export const row = (n, noteId, day, extra = {}) => ({ id: U(900 + n), note_id: noteId, day, marks: ['water'], nums: {}, memo: null, photo_files: [], pieces: null, source: 'app', version: 1, created_at: `${day}T01:00:0${n % 10}.000Z`, updated_at: `${day}T01:00:00.000Z`, deleted_at: null, ...extra });
 export const logs = () => [row(1, U(201), '2026-10-03'), row(2, U(201), '2026-09-20', { marks: ['measure'], nums: { measure: 40 }, memo: '새 잎이 났어요', photo_files: ['f2'] }), row(3, U(203), '2026-10-01')];
 
-export function plantsServer(page, { folders = garden(), notes = plants(), rows = logs(), noPieces = false, ...rest } = {}) {
+// 식물 정보 채우기(Edge plant-info, 요청 4910번): plantInfo = {이름: 칸} 이 있을 때만 답하고, 없으면 503(배포 전과 같음 — 화면은 조용히 넘어간다).
+export function plantsServer(page, { folders = garden(), notes = plants(), rows = logs(), noPieces = false, plantInfo = null, ...rest } = {}) {
   const base = wardrobeServer(page, { folders, notes, ...rest }); base.s.video = VIDEO;
-  const t = { rows, writes: [], fail: new Set(), missing: false, noPieces };
+  const t = { rows, writes: [], fail: new Set(), missing: false, noPieces, asks: [] };
   let seq = 0, clock = 0;
   const json = (r, data, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
   const install = async () => {
     await base.install();
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/plant-info', async r => {
+      const body = r.request().postDataJSON?.() || {}; t.asks.push(body);
+      const info = plantInfo?.[body.name];
+      return info ? json(r, { ok: true, info, searched: true }) : json(r, { ok: false, error: 'ai_not_configured' }, 503);
+    });
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_note_timeline', async r => {
       const req = r.request(), q = new URL(req.url()).searchParams, m = req.method(), eq = k => (q.get(k) || '').replace(/^eq\./, '');
       if (t.missing) return json(r, { code: 'PGRST205', message: 'Could not find the table app_note_timeline' }, 404);
