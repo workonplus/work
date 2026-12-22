@@ -648,6 +648,7 @@ function paint() {
   if (st.phase === 'fail') { root.innerHTML = navHtml(p) + failHtml({retry:'data-rr-retry'}); return; }
   const human = humanNodes(st.book.note), had = keptPhotos(root), hold = root.querySelector('[data-rr-hold]')?.style.height || '';
   const side = root.querySelector('[data-rr-day-panel] .rr-strip')?.scrollLeft || 0; // 옆으로 밀어 둔 그날 사진 줄의 자리
+  const on = root.contains(document.activeElement) && document.activeElement.closest('.rr-strip') ? document.activeElement.dataset.rrPhoto : ''; // 초점이 있던 그날 사진
   st.report = edits.shown(st.book);
   root.innerHTML = reportHtml(p, st.report, human);
   root.querySelector('[data-rr-hold]').style.height = hold;
@@ -656,6 +657,7 @@ function paint() {
   mountPhotos(had);
   restoreCells();
   const strip = side && root.querySelector('[data-rr-day-panel] .rr-strip'); if (strip) strip.scrollLeft = side;
+  if (on) root.querySelector(`.rr-strip [data-rr-photo="${CSS.escape(on)}"]`)?.focus({preventScroll:true});
 }
 const status = text => { const el = root.querySelector('[data-rr-status]'); if (el) el.textContent = text; };
 async function phoneOn() { // 폰 앱에서만 폰 사진첩 사진을 그린다(그리기 전에 안다 — 나중에 칸이 빠지지 않게)
