@@ -25,7 +25,7 @@
 #reviewView .rr-hero.is-wait .rr-hero-text{ background:none; }
 #reviewView .rr-body{ padding:0 2px; }
 #reviewView .rr-body > section{ padding:40px 0 0; }
-#reviewView .rr .rr-why{ max-width:42em; margin-top:6px; color:var(--kptu-muted); }
+#reviewView .rr .rr-why{ margin-top:6px; color:var(--kptu-muted); }
 #reviewView .rr-bone{ display:block; height:1em; margin:.35em 0; border-radius:4px; background:var(--rr-shade); }
 /* 일의 진행 그림 */
 #reviewView .rr-lanes{ margin-top:18px; padding:14px 14px 10px; border:1px solid var(--kptu-border); border-radius:10px; background:var(--kptu-surface); }
@@ -141,14 +141,22 @@
 #reviewView .rr-tag{ display:inline-block; margin-bottom:4px; padding:0 6px; border-radius:4px; font-size:var(--ds-text-meta); font-weight:600; line-height:1.6; background:var(--rr-shade); color:var(--kptu-muted); }
 #reviewView .rr-tag:not(.is-done){ background:var(--ds-kind-basket-soft); color:var(--ds-kind-basket-ink); }
 #reviewView .rr-tag.is-done{ background:var(--rr-go-soft); color:var(--rr-go); }
-#reviewView .rr-art-body{ max-width:40em; }
 #reviewView .rr-art-body > *{ margin-top:12px; }
 #reviewView .rr .rr-art-body .rr-block{ position:relative; margin:12px 0 0; }
 #reviewView .rr-art-body div.rr-block{ display:flex; align-items:flex-start; gap:4px; }
 #reviewView .rr-art-body div.rr-block > p{ flex:1; min-width:0; }
-#reviewView .rr .rr-art-ph{ aspect-ratio:4/3; }
+#reviewView .rr .rr-art-ph{ aspect-ratio:4/3; max-height:70vh; }
 @media (min-width:761px){ #reviewView .rr .rr-art-ph{ aspect-ratio:16/9; } }
 /* 사진 설명(기사 속·맛있었던 것): 작은 회색 */
+/* 하루하루: 상자 없이 이어지는 글. 사진 자리는 비율로 먼저 잡아 늦게 와도 글이 밀리지 않는다. */
+#reviewView .rr-body > section.rr-days:empty{ display:none; }
+#reviewView .rr .rr-story + .rr-story{ margin-top:32px; }
+#reviewView .rr .rr-story h3{ font-size:var(--ds-report-h3); }
+#reviewView .rr-story time{ margin-right:var(--ds-chip-row-gap); color:var(--kptu-muted); font-variant-numeric:tabular-nums; }
+#reviewView .rr .rr-story p{ margin-top:8px; }
+#reviewView .rr .rr-story-pic{ position:relative; margin-top:12px; }
+#reviewView .rr .rr-story-ph{ aspect-ratio:4/3; max-height:70vh; }
+@media (min-width:761px){ #reviewView .rr .rr-story-ph{ aspect-ratio:16/9; } }
 #reviewView .rr figcaption{ padding-top:4px; font-size:var(--ds-report-small); line-height:1.4; color:var(--kptu-muted); }
 /* 끌어 차례 바꾸기: 잡는 곳은 글자가 골라지지 않게, 놓을 자리는 선 */
 #reviewView .rr :is(.rr-art-head,figure.rr-block){ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }

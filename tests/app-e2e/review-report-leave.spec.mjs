@@ -8,7 +8,8 @@ const ready = page => expect(view(page).locator('[data-rr-made]')).toBeVisible({
 const name = page => view(page).locator('[data-rr-name]');
 const MONTH = '2026년 12월', WEEK = '12월 3주';
 const edits = (state, kind) => state.notes.find(n => n.metadata.review.kind === kind)?.metadata.review.report.edits;
-const at = (page, key) => view(page).locator(`[data-rr-edit="${key}"]`);
+// 그날 짧은 글은 펼침 칸과 하루하루 두 곳에 있다: 여기서는 펼침 칸의 것.
+const at = (page, key) => view(page).locator(`${key.startsWith('d:') ? '[data-rr-day-panel] ' : ''}[data-rr-edit="${key}"]`);
 const firstTheme = page => view(page).locator('[data-rr-theme]').first().getAttribute('data-rr-theme');
 const menu = (page, id) => page.locator(`#rowMenu [data-row-item="${id}"]`);
 const quiet = page => page.waitForTimeout(700); // 저장이 있다면 끝났을 시간

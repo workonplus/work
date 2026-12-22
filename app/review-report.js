@@ -1,6 +1,7 @@
 // 돌아보기 보고서 화면(?view=review, 요청 4182·4878, 설계 docs/design/review-week-days.md, 눌러 본 모양 docs/design/prototypes/review-week-days/). #reviewView의 유일한 그리기 주인.
 // 들어오는 길: 메뉴 [일정] › [돌아보기](늘 이번 주), 홈 '지난주·지난달 돌아보기' 줄, 노트 '돌아보기' 폴더의 노트(basket-notes.js openReportOf), 이 화면의 ‹ ›·[주|달]. 뒤로가기 한 번 = 들어온 자리.
-// - 차례: 표지(사진·제목·부제) → 테마 기사 → 사진 달력(날짜를 누르면 그 줄 아래 그날 돌아보기) → 진행 그림·마디·먹은 것·경기·빠진 것. 주·월 같은 한 부품.
+// - 차례: 표지(사진·제목·부제) → 한눈에 보기(사진 달력, 날짜를 누르면 그 줄 아래 그날 돌아보기) → 하루하루(날짜순 제목·글·사진) → 테마 기사 → 진행 그림·마디·먹은 것·경기·빠진 것. 주·월 같은 한 부품.
+//   하루하루의 제목·글·사진은 달력 칸·그날 펼침과 같은 값(d:<날>:w·t, p:d:<날>)이라 한쪽을 고치면 다른 쪽도 바로 같다.
 // - 저장된 보고서는 노트 읽기 한 번으로 통째로 그린다(사진 칸은 크기를 먼저 잡고 그림만 나중에 채움).
 // - 처음 만드는 동안은 같은 차례의 자리를 잡아 두고, 다 받은 뒤 한 번에 바꾼다. 새로 쓰기는 [다시 만들기]와 덩어리의 [다시 쓰기…]뿐.
 // - AI는 초안(제목 후보·테마 덩어리), 사람이 마무리: 글을 누르면 그 자리에서 쓰고(Enter = 줄바꿈) 바깥을 누르면 저장(Esc = 취소), 차례·빼기·사진은 ⋯.
@@ -25,6 +26,7 @@ import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-
 import {ANSWER_MAX, ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, gamesTitle, heroLabel, humanNodes, laneNow, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, themeKey, xOf, laneKey} from './review-report-model.mjs';
 
 const rt = window.KPTURuntime;
+const GLANCE = '한눈에 보기';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const today = () => seoulDateKey(new Date());
 function install() {
@@ -104,8 +106,45 @@ function calendarHtml(r, period) {
     return `<${tag}${future ? '' : ' type="button"'} class="${future ? '' : 'icon-btn '}rr-day${d.ref ? ' has-ph' : ''}${d.mood ? ` is-${d.mood}` : ''}${future ? ' is-next' : ''}${d.cont ? ' is-cont' : ''}" ${future ? 'data-rr-next' : 'data-rr-day'}="${d.day}"${future ? '' : ` aria-expanded="${d.day === st.open}" aria-label="${esc(`${dayName(d.day)}${d.word ? ' ' + d.word : ''}${d.cont ? ' 일정 이어짐' : ''}`)}"`}>`
       + `${d.ref ? `<span class="rr-ph" data-rr-photo="${esc(d.ref)}"></span>` : ''}<b>${d.n}</b><span class="rr-word">${esc(d.word)}</span></${tag}>`;
   }).join('');
-  return `<section data-rr-calendar><h2>${week ? '날마다' : '한 달을 한눈에'}</h2>`
+  return `<section data-rr-calendar><h2>${GLANCE}</h2>`
     + `<div class="rr-cal${week ? ' is-week' : ''}">${[...'일월화수목금토'].map(w => `<i aria-hidden="true">${w}</i>`).join('')}${'<span></span>'.repeat(week ? 0 : c.lead)}${cells}</div></section>`;
+}
+// ---- 하루하루: 날짜순으로 하루 한 토막(날짜·제목 → 글 → 사진). 셋 다 없는 날과 앞날은 뺀다. 값은 달력 칸·그날 펼침과 같은 것. ----
+function storyList(r, period) {
+  const now = today();
+  return calendarCells(period, r, r.today).days.filter(d => d.day <= now).map(d => {
+    const key = `p:d:${d.day}`, ref = d.ref.startsWith('ph:') && !st.phone ? '' : d.ref; // 폰 사진첩 사진은 폰 앱에서만
+    return {day:d.day, w:d.word, t:r.days[d.day]?.t || '', ref, pos:ref ? r.edits[key]?.pos || null : null, put:!ref && r.edits[key] === ''};
+  }).filter(x => x.w || x.t || x.ref);
+}
+const storySig = x => JSON.stringify([!!x.w, !!x.t, x.ref, x.pos, x.put]);
+function storyHtml(x) {
+  const key = `p:d:${x.day}`;
+  return `<article class="rr-story" data-rr-story="${x.day}" data-rr-sig="${esc(storySig(x))}"><h3><time datetime="${x.day}">${dayTitle(x.day)}</time>${x.w ? ` ${field('span', `d:${x.day}:w`, '짧은 글', x.w, '')}` : ''}</h3>`
+    + (x.t ? field('p', `d:${x.day}:t`, '그날 이야기', x.t, '') : '')
+    + (x.ref ? `<figure class="rr-story-pic">${photo(x.ref, 'rr-story-ph', dayName(x.day), key, x.pos)}${more(key, `${dayNo(x.day)}일 사진`, ' rr-on-photo')}</figure>` : '')
+    + (x.put ? putPhoto(key) : '') + `</article>`;
+}
+const daysHtml = (r, period) => `<section class="rr-days" data-rr-days aria-label="하루하루">${storyList(r, period).map(storyHtml).join('')}</section>`;
+// 달라진 날의 토막만 넣고 빼고 다시 그린다(글만 바뀐 것은 fieldText가 그 자리에서).
+function syncStories() {
+  const section = root.querySelector('[data-rr-days]'); if (!section) return;
+  const want = new Map(storyList(st.report, period()).map(x => [x.day, x])), have = new Map([...section.children].map(el => [el.dataset.rrStory, el]));
+  let changed = false;
+  for (const [day, el] of have) {
+    const x = want.get(day); if (x && el.dataset.rrSig === storySig(x)) continue;
+    if (adjusting && el.contains(adjusting.box)) adjusting.cancel();
+    const had = keptPhotos(el); lift(el); changed = true;
+    if (!x) { el.remove(); have.delete(day); continue; }
+    el.outerHTML = storyHtml(x); mountPhotos(had);
+  }
+  for (const [day, x] of want) {
+    if (have.has(day)) continue;
+    const next = [...section.children].find(el => el.dataset.rrStory > day);
+    if (next) next.insertAdjacentHTML('beforebegin', storyHtml(x)); else section.insertAdjacentHTML('beforeend', storyHtml(x));
+    changed = true; mountPhotos();
+  }
+  if (changed) restoreCells();
 }
 const quotesHtml = r => (r.quotes.length ? `<section data-rr-quotes><h2>하루 기록 속 ${native(r.quotes.length)} 마디</h2><ul class="rr-quotes">${r.quotes.map(q => `<li><time>${dayNo(q.day)}일</time><div><b>“${esc(q.text)}”</b>${q.note ? `<span>${esc(q.note)}</span>` : ''}</div></li>`).join('')}</ul></section>` : '');
 function foodsHtml(r) {
@@ -116,7 +155,7 @@ const gamesHtml = r => (r.games.length ? `<section data-rr-games><h2>${esc(games
 const asksHtml = r => (r.asks.length ? `<section data-rr-asks><h2>기록에 빠진 것 ${native(r.asks.length)} 가지</h2><ul class="rr-asks">${r.asks.map((a, i) => `<li><b>${esc(a.title)}</b>${a.why ? `<span>${esc(a.why)}</span>` : ''}${a.answer ? `<p class="rr-answer">${esc(a.answer)}</p>` : a.day ? `<button type="button" class="row-act rr-ask-btn" data-rr-answer="${i}">답 쓰기</button>` : ''}</li>`).join('')}</ul></section>` : '');
 const madeText = iso => (iso ? `${dayName(seoulDateKey(iso))} ${seoulClock(iso)} 만듦` : '');
 function reportHtml(period, r, human) {
-  return navHtml(period) + heroHtml(period, r) + `<div class="rr-body">${themesHtml(r)}${calendarHtml(r, period)}${lanesHtml(r, period)}${quotesHtml(r)}${foodsHtml(r)}${gamesHtml(r)}${asksHtml(r)}`
+  return navHtml(period) + heroHtml(period, r) + `<div class="rr-body">${calendarHtml(r, period)}${daysHtml(r, period)}${themesHtml(r)}${lanesHtml(r, period)}${quotesHtml(r)}${foodsHtml(r)}${gamesHtml(r)}${asksHtml(r)}`
     + (human.length ? `<section data-rr-mine><h2>${REVIEW_MINE}</h2><div data-rr-mine-doc></div></section>` : '')
     + `<footer class="rr-foot"><span data-rr-made>${esc(madeText(r.made_at))}</span>`
     + `<button type="button" class="row-act" data-rr-note>노트로 보기</button></footer></div><div data-rr-hold aria-hidden="true"></div>`;
@@ -124,9 +163,9 @@ function reportHtml(period, r, human) {
 // 처음 만드는 동안의 자리: 최종 모양과 같은 차례(표지 → 테마 → 달력).
 function waitHtml(period) {
   const week = period.kind === 'week', c = calendarCells(period, null, today()), line = w => `<i class="rr-bone" style="width:${w}%"></i>`;
-  const cal = `<section><h2>${week ? '날마다' : '한 달을 한눈에'}</h2><div class="rr-cal${week ? ' is-week' : ''}">${[...'일월화수목금토'].map(w => `<i aria-hidden="true">${w}</i>`).join('')}${'<span></span>'.repeat(week ? 0 : c.lead)}${c.days.map(d => `<span class="rr-day${d.future ? ' is-next' : ''}"><b>${d.n}</b></span>`).join('')}</div></section>`;
+  const cal = `<section><h2>${GLANCE}</h2><div class="rr-cal${week ? ' is-week' : ''}">${[...'일월화수목금토'].map(w => `<i aria-hidden="true">${w}</i>`).join('')}${'<span></span>'.repeat(week ? 0 : c.lead)}${c.days.map(d => `<span class="rr-day${d.future ? ' is-next' : ''}"><b>${d.n}</b></span>`).join('')}</div></section>`;
   return navHtml(period) + `<div data-rr-wait aria-busy="true"><header class="rr-hero is-wait"><div class="rr-hero-text"><small>${esc(heroLabel(period, today() < period.to ? today() : period.to))}</small><h1 role="status">기록을 읽고 쓰는 중이에요</h1></div></header>`
-    + `<div class="rr-body"><div class="rr-themes"><article class="rr-art"><h2>${line(62)}</h2><p>${line(96)}${line(90)}${line(58)}</p></article></div>${cal}</div></div>`;
+    + `<div class="rr-body">${cal}<div class="rr-themes"><article class="rr-art"><h2>${line(62)}</h2><p>${line(96)}${line(90)}${line(58)}</p></article></div></div></div>`;
 }
 
 // ---- 사진 칸 채우기: 자리는 이미 잡혀 있고 그림만 붙인다(공용 사진 부품, 못 받으면 부품의 ↻) ----
@@ -149,7 +188,7 @@ function mountPhotos(had = new Map()) { // had = keptPhotos(지금 없앨 칸)�
   for (const slot of root.querySelectorAll('[data-rr-photo]:not([data-on])')) {
     slot.dataset.on = '1';
     const key = keyOf(slot), kept = had.get(key)?.shift();
-    const framed = slot.matches('.rr-hero-ph, .rr-art-ph'); // 위치를 맞추는 칸
+    const framed = slot.matches('.rr-hero-ph, .rr-art-ph, .rr-story-ph'); // 위치를 맞추는 칸
     if (kept) { slot.prepend(kept); if (framed) watchFrame(slot); continue; }
     if (framed) watchFrame(slot);
     // 못 받으면 ↻: 사진 칸은 ↻를 눌러 다시 받고, 달력 칸은 누르면 그날이 열리므로 표시만.
@@ -174,7 +213,7 @@ async function readPhotoStars(items, od, diary, starTargets) {
 }
 // 화면에 있는 사진의 날(별표를 저장할 때의 날짜).
 function photoDays() {
-  const r = st.report, list = [...(st.day?.full?.photos || []), ...r.themes.flatMap(th => th.body.filter(x => x.t === 'photo').map(x => x.photo)), ...r.foods, ...(r.hero ? [r.hero] : [])];
+  const r = st.report, list = [...Object.entries(r.cover).map(([day, ref]) => ({day, ref})), ...(st.day?.full?.photos || []), ...r.themes.flatMap(th => th.body.filter(x => x.t === 'photo').map(x => x.photo)), ...r.foods, ...(r.hero ? [r.hero] : [])];
   return new Map(list.filter(p => p.day).map(p => [p.ref, p.day]));
 }
 async function viewPhoto(slot) {
@@ -221,6 +260,11 @@ function saveHeroPos(book, pos) {
   const value = had?.day ? {ref:had.ref, day:had.day, cap:had.cap, ...(pos ? {pos} : {})} : pos ? {ref:cur.ref, pos} : null;
   change(book, 'p:hero', value, movedPhoto(pos));
 }
+function saveDayPos(book, day, pos) {
+  const ref = st.report.cover[day], had = st.report.edits[`p:d:${day}`]; if (!ref || st.book !== book) return;
+  const value = had?.ref ? {ref:had.ref, day, cap:had.cap, ...(pos ? {pos} : {})} : pos ? {ref, day, cap:'', pos} : null;
+  change(book, `p:d:${day}`, value, movedPhoto(pos));
+}
 // 그 책이 지금 화면에 보이는가. 기다린 뒤에는 이것으로 본다(다른 기간에 다녀와도 같은 노트면 같은 책이다).
 const shows = book => st.phase === 'shown' && st.book === book;
 // 다른 기간을 읽는 중(주소는 가려는 기간, 화면은 아직 보던 것). 그동안 [다시 만들기]는 누를 수 없다.
@@ -240,7 +284,8 @@ function redraw(job = null) {
   if (job && text(was.themes.map(t => t.id)) === text(now.themes.map(t => t.id))) { sync(job.key); return; }
   if (frame(was) !== frame(now) || !days.every(wordOnly)) { paint(); return; }
   for (const key of ['title', 'sub']) if (textOf(was, key) !== textOf(now, key)) { fieldText(key); sync(key); }
-  for (const d of days) { fieldText(`d:${d}:w`); sync(`d:${d}:w`); }
+  for (const d of days) sync(`d:${d}:w`);
+  syncStories();
   now.themes.forEach((th, i) => { if (text(th) !== text(was.themes[i])) redrawTheme(th.id); });
   restoreCells();
 }
@@ -258,13 +303,15 @@ function redrawTheme(id) {
 }
 const fieldEl = key => root.querySelector(`[data-rr-edit="${CSS.escape(key)}"]`);
 const showText = (el, key, value) => { el.textContent = value || holderOf(key); el.setAttribute('role', 'button'); el.classList.toggle('is-empty', !value); };
-function fieldText(key) { const el = fieldEl(key); if (el && !el.querySelector('textarea')) showText(el, key, textValue(key)); }
+// 같은 글(그날 짧은 글·이야기)은 펼침 칸과 하루하루 두 곳에 있을 수 있다: 모두 맞춘다.
+function fieldText(key) { for (const el of root.querySelectorAll(`[data-rr-edit="${CSS.escape(key)}"]`)) if (!el.querySelector('textarea')) showText(el, key, textValue(key)); }
 // ---- 글 칸(cell): 쓰는 중(open)이거나 저장하지 못한(unsaved) 글 하나. 주인은 책(book.cells)이고, 화면의 입력 칸은 그것을 보여 줄 뿐이라 다시 그려도, 다른 기간에 다녀와도 남는다. ----
 const mounted = new Set(); // 지금 입력 칸이 붙어 있는 글 칸·답 칸
 // 없앨 칸(scope) 안의 입력 칸을 거둔다: 쓴 글과 커서를 옮겨 적고, 칸이 사라지며 나는 blur는 저장이 아니게 한다.
 function lift(scope) {
   for (const c of mounted) {
     if (!scope.contains(c.box)) continue;
+    c.story = !!c.box.closest('[data-rr-days]'); // 하루하루에서 쓰던 칸은 다시 그려도 거기에
     c.text = c.box.value; c.caret = document.activeElement === c.box ? [c.box.selectionStart, c.box.selectionEnd] : null;
     c.box = c.row = c.el = null; mounted.delete(c);
   }
@@ -294,7 +341,7 @@ function slotOf(c) {
     if (el && !el.querySelector('textarea')) { c.at = i; return el; }
     c.was = null; return newBlock(c.id, c.ord);
   }
-  const el = fieldEl(c.key); if (el && !el.querySelector('textarea')) return el;
+  const el = (c.story && root.querySelector(`[data-rr-days] [data-rr-edit="${CSS.escape(c.key)}"]`)) || fieldEl(c.key); if (el && !el.querySelector('textarea')) return el;
   const [kind, day, part] = c.key.split(':');
   return lostSlot(kind === 'd' ? `${dayName(day)} ${DAY_NAMES[part] || '글'}` : HOLDER[kind] || '글', field('p', c.key, '글', '', '글 쓰기'));
 }
@@ -332,8 +379,11 @@ function sync(key) {
     const tag = root.querySelector(`[data-rr-theme="${CSS.escape(key.slice(2))}"] .rr-tag`);
     if (tag) { tag.classList.add('is-done'); tag.textContent = '마무리'; tag.closest('.rr-art').querySelector('[data-rr-more]')?.remove(); }
   }
-  const day = /^d:(.{10}):w$/.exec(key)?.[1];
-  if (day) { const cell = root.querySelector(`[data-rr-day="${day}"] .rr-word`); if (cell) cell.textContent = st.report.days[day]?.w || ''; }
+  const day = /^d:(.{10}):[wt]$/.exec(key)?.[1];
+  if (day) {
+    const cell = root.querySelector(`[data-rr-day="${day}"] .rr-word`); if (cell) cell.textContent = st.report.days[day]?.w || '';
+    fieldText(`d:${day}:w`); fieldText(`d:${day}:t`); syncStories();
+  }
 }
 // ---- 덩어리 고치기: 고친 덩어리 통째를 t:<id>에 둔다. 메뉴·사진 고르기처럼 기다린 뒤에도 그때의 덩어리를 고친다(work). ----
 const themeOf = id => st.report.themes.find(t => t.id === id);
@@ -439,6 +489,10 @@ function openMenu(button) {
     const slot = root.querySelector('.rr-hero-ph'); row = button.closest('.rr-hero');
     items = [{id:'view', label:'크게 보기'}, {id:'other', label:'다른 사진'}, {id:'frame', label:'위치 맞추기'}, {id:'drop', label:'빼기', last:true}];
     run = a => { if (a === 'view') void viewPhoto(slot); else if (a === 'frame') adjust(slot, button, pos => saveHeroPos(book, pos)); else if (a === 'other') void pickPhoto(button, {key, apply:x => change(book, key, x, '사진을 다른 것으로 했어요.')}); else change(book, key, '', '사진을 뺐어요.'); };
+  } else if (key.startsWith('p:d:')) { // 하루하루의 그날 사진(달력 칸의 대표 사진과 같은 것)
+    const day = key.slice(4), slot = root.querySelector(`[data-rr-slot="${key}"]`); row = button.closest('.rr-story-pic');
+    items = [{id:'view', label:'크게 보기'}, {id:'other', label:'다른 사진'}, {id:'frame', label:'위치 맞추기'}, {id:'drop', label:'빼기', last:true}];
+    run = a => { if (a === 'view') void viewPhoto(slot); else if (a === 'frame') adjust(slot, button, pos => saveDayPos(book, day, pos)); else if (a === 'other') void pickPhoto(button, {key, apply:x => change(book, key, x, '사진을 다른 것으로 했어요.')}); else change(book, key, '', '사진을 뺐어요.'); };
   } else {
     const th = themeOf(id);
     if (kind === 'h') {

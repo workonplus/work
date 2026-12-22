@@ -7,7 +7,7 @@ import {openReviewHome, oldMonthNote, oldReportNote, MEMO, N_OLD, SB} from './he
 const view = page => page.locator('#reviewView');
 const current = page => page.evaluate(() => window.KPTURouter.current);
 const noOverflow = async page => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-const sections = page => view(page).locator('.rr-body > *').evaluateAll(els => els.map(e => ['themes', 'lanes', 'calendar', 'quotes', 'foods', 'games', 'asks', 'mine'].find(k => e.hasAttribute(`data-rr-${k}`)) || (e.classList.contains('rr-foot') ? 'foot' : '?')));
+const sections = page => view(page).locator('.rr-body > *').evaluateAll(els => els.map(e => ['themes', 'lanes', 'calendar', 'days', 'quotes', 'foods', 'games', 'asks', 'mine'].find(k => e.hasAttribute(`data-rr-${k}`)) || (e.classList.contains('rr-foot') ? 'foot' : '?')));
 // AI 요청은 재료(일정·사진 살펴보기)를 다 읽은 뒤에 나간다: 기계가 바쁘면 기본 5초를 넘는다(ready와 같은 상한).
 const MADE = {timeout:20000};
 const ready = page => expect(view(page).locator('[data-rr-made]')).toBeVisible({timeout:20000});
@@ -53,7 +53,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await expect(view(page).locator('[data-rr-sub]')).toHaveText('부제 쓰기');
       await expect(view(page).locator('[data-rr-pick]').first()).toContainText('합의가 한꺼번에 왔고, 고향에서 쉬었다');
       await expect(view(page).locator('[data-rr-when]')).toHaveText('2026년 12월 · 19일까지');
-      expect(await sections(page)).toEqual(['themes', 'calendar', 'lanes', 'foods', 'games', 'asks', 'foot']);
+      expect(await sections(page)).toEqual(['calendar', 'days', 'themes', 'lanes', 'foods', 'games', 'asks', 'foot']);
       await expect(view(page).locator('[data-rr-theme] h2')).toHaveText(['앓고 일어난 초순', '한꺼번에 온 합의', '고향에서 쉬고']);
       await expect(view(page).locator('[data-rr-theme] .rr-tag')).toHaveText(['초안', '초안', '초안']);
       await expect(view(page).locator('[data-rr-theme] figure [data-rr-photo]')).not.toHaveCount(0);
@@ -181,7 +181,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       const {seen, state} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01', ai:'limit'});
       await ready(page);
       await expect(view(page).locator('[data-rr-why]')).toHaveText(/AI/);
-      expect(await sections(page)).toEqual(['themes', 'calendar', 'lanes', 'foods', 'games', 'asks', 'foot']);
+      expect(await sections(page)).toEqual(['calendar', 'days', 'themes', 'lanes', 'foods', 'games', 'asks', 'foot']);
       await expect(view(page).locator('[data-rr-theme]')).toHaveCount(0);
       await expect(view(page).locator('.rr-day.has-ph')).not.toHaveCount(0);
       await expect(view(page).locator('[data-rr-next="2026-12-30"]')).toContainText('종무식'); // 규칙으로 채운 앞날 칸은 AI 없이도 있다
@@ -398,6 +398,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
         for (let i = 1; i <= 12; i++) await touch('touchMove', y + (end - y) * i / 12);
         await touch('touchEnd'); await cdp.detach();
       };
+      if (size.width >= 1000) await page.setViewportSize({width:size.width, height:1800}); // 마우스로 끄는 두 머리 줄이 한 화면에
       const base = seen.patches.length, saved = k => expect.poll(() => seen.patches.length).toBe(base + k);
       const paras = arts.nth(1).locator('p[data-rr-edit]'), before = await paras.allTextContents();
       await drag(arts.nth(1).locator('div.rr-block').nth(0), arts.nth(1).locator('div.rr-block').nth(1));
@@ -566,13 +567,13 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       expect(seen.errors).toEqual([]);
     });
 
-    test('주: 짧은 모양(테마 → 이레 사진 달력 → 움직인 줄 → 마디 셋까지 → 빠진 것 둘까지), [주|월]로 오간다', async ({page}) => {
+    test('주: 짧은 모양(이레 사진 달력 → 하루하루 → 테마 → 움직인 줄 → 마디 셋까지 → 빠진 것 둘까지), [주|월]로 오간다', async ({page}) => {
       const {seen} = await openReviewHome(page, {query:'?view=review&rp=week.2026-12-13'});
       await ready(page);
       await expect(view(page).locator('[data-rr-unit]')).toHaveText(['주', '월']); // 단위 고르기는 주|월(요청 4878 사용자 결정)
       await expect(view(page).locator('[data-rr-name]')).toHaveText('12월 3주');
       await expect(view(page).locator('[data-rr-day]')).toHaveCount(7);
-      expect(await sections(page)).toEqual(['themes', 'calendar', 'lanes', 'foot']);
+      expect(await sections(page)).toEqual(['calendar', 'days', 'themes', 'lanes', 'foot']);
       const tops = await view(page).locator('[data-rr-day]').evaluateAll(els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().top)))]);
       expect(tops).toHaveLength(1); // 이레가 한 줄
       await noOverflow(page);
@@ -885,7 +886,7 @@ for (const [name, use] of [['PC 1280', {viewport:{width:1280, height:900}}], ['�
     await tap(arts.first().locator('[data-rr-add-text]'));
     const fresh = arts.first().locator('textarea:not(.is-unsaved)'); await fresh.fill('남아야 할 새 문단.'); await fresh.evaluate(e => e.blur()); await expect(rows).toHaveCount(5);
     await tap(view(page).locator('[data-rr-day="2026-12-13"]'));
-    await write(view(page).locator('[data-rr-edit="d:2026-12-13:w"]'), '남을 말'); await expect(rows).toHaveCount(6);
+    await write(view(page).locator('[data-rr-day-panel] [data-rr-edit="d:2026-12-13:w"]'), '남을 말'); await expect(rows).toHaveCount(6);
     const all = ['남아야 할 제목', '남아야 할 부제', '남아야 할 테마 제목', '남아야 할 문단.', '남아야 할 새 문단.', '남을 말'].sort();
     expect(await values()).toEqual(all);
     await expect(arts.first().locator('.rr-tag')).toHaveText(tag);
@@ -978,7 +979,7 @@ for (const [name, use] of [['PC 1280', {viewport:{width:1280, height:900}}], ['�
     const {seen, net, v, arts, paras, tap, write, edits, rows, kept, button, away} = await setup(page);
     net.down = true;
     await write(arts.first().locator('h2'), '못 저장한 테마 제목'); await write(paras(1).first(), '못 저장한 문단.');
-    await tap(v.locator('[data-rr-day="2026-12-13"]')); await write(v.locator('[data-rr-edit="d:2026-12-13:w"]'), '남은 말'); await expect(rows).toHaveCount(3);
+    await tap(v.locator('[data-rr-day="2026-12-13"]')); await write(v.locator('[data-rr-day-panel] [data-rr-edit="d:2026-12-13:w"]'), '남은 말'); await expect(rows).toHaveCount(3);
     net.down = false;
     const values = () => kept.evaluateAll(els => els.map(e => e.value).sort()), all = ['남은 말', '못 저장한 문단.', '못 저장한 테마 제목'];
     const ids = await arts.evaluateAll(els => els.map(e => e.dataset.rrTheme)), made = v.locator('[data-rr-status]');
@@ -986,7 +987,7 @@ for (const [name, use] of [['PC 1280', {viewport:{width:1280, height:900}}], ['�
     await expect.poll(() => arts.evaluateAll(els => els[0]?.dataset.rrTheme), MADE).not.toBe(ids[0]); await expect(made).toHaveText('');
     expect(await values()).toEqual(all);
     await tap(v.locator('[data-rr-day="2026-12-13"]')); // 접으면 달력 아래에
-    await expect(v.locator('[data-rr-lost] textarea')).toHaveValue('남은 말'); expect(await values()).toEqual(all);
+    await expect(v.locator('[data-rr-days] textarea.is-unsaved')).toHaveValue('남은 말'); // 접으면 하루하루의 그날 자리에 expect(await values()).toEqual(all);
     await away(); expect(await values()).toEqual(all);
     await noOverflow(page);
     for (const text of ['못 저장한 테마 제목', '못 저장한 문단.']) {
@@ -1399,6 +1400,7 @@ for (const [w, size] of [[1280, 96], [800, 76], [412, 84]]) test(`${w}: 그날 �
       expect(strip.scroll).toBeLessThanOrEqual(0); expect(strip.rows).toBe(2);
       const shown = await figures.count();
       await expect(panel.locator('[data-rr-more]')).toHaveText(`${32 - shown}장 더 보기`);
+      await panel.locator('[data-rr-more]').scrollIntoViewIfNeeded(); // 누르려고 굴러가는 것은 재지 않는다
       const top = () => cell.evaluate(e => e.getBoundingClientRect().top), y = await top();
       await panel.locator('[data-rr-more]').click();
       await expect(figures).toHaveCount(32);
@@ -1571,3 +1573,64 @@ for (const [name, size, shape] of [['PC 1280 세로 사진', {width:1280, height
     });
   });
 }
+
+// 한눈에 보기(달력)가 맨 위, 그 밑에 하루하루(날짜순 제목·글·사진). PC에서 글은 구역 폭을 다 쓴다.
+for (const [name, size] of [['폰 412', {width:412, height:900}], ['PC 1280', {width:1280, height:900}]]) test.describe(`${name} 하루하루`, () => {
+  test.use({viewport:size, hasTouch:size.width < 1000});
+  test('차례와 이름, 날짜순·빈 날 빠짐, 한쪽 고침이 달력과 같이, 글 폭 = 구역 폭, 넘침 없음', async ({page}) => {
+    const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
+    await ready(page);
+    await expect(view(page).locator('[data-rr-calendar] h2')).toHaveText('한눈에 보기');
+    expect((await sections(page)).slice(0, 3)).toEqual(['calendar', 'days', 'themes']);
+    const stories = view(page).locator('[data-rr-story]');
+    const days = await stories.evaluateAll(els => els.map(e => e.dataset.rrStory));
+    expect(days.length).toBeGreaterThan(5);
+    expect(days).toEqual([...days].sort());
+    expect(days.every(d => d <= '2026-12-19')).toBe(true);
+    expect(await stories.evaluateAll(els => els.every(e => e.querySelector('[data-rr-edit], [data-rr-photo]') && !e.querySelector('[data-wait-empty], .is-empty')))).toBe(true);
+    await expect(view(page).locator('[data-rr-story="2026-12-13"] h3')).toContainText('13일 일');
+    // 글은 구역 폭을 다 쓴다
+    const widths = await view(page).evaluate(root => [...root.querySelectorAll('.rr-story p, .rr-art-body > .rr-block, .rr-why')].map(e => e.parentElement.clientWidth - e.getBoundingClientRect().width));
+    expect(widths.length).toBeGreaterThan(3);
+    expect(Math.max(...widths)).toBeLessThanOrEqual(1);
+    await noOverflow(page);
+    // 하루하루에서 고치면 달력 칸·펼침 칸도, 펼침 칸에서 고치면 하루하루도
+    const story = view(page).locator('[data-rr-story="2026-12-13"]'), cell = view(page).locator('[data-rr-day="2026-12-13"]'), panel = view(page).locator('[data-rr-day-panel]');
+    await cell.click();
+    await expect(panel.locator('[aria-busy]')).toHaveCount(0);
+    const write = async (target, text) => { await target.click(); await view(page).locator('textarea.rr-input').fill(text); await view(page).locator('textarea.rr-input').press('Control+Enter'); };
+    await write(story.locator('[data-rr-edit="d:2026-12-13:w"]'), '뒷산');
+    await expect(cell.locator('.rr-word')).toHaveText('뒷산');
+    await expect(panel.locator('[data-rr-edit="d:2026-12-13:w"]')).toHaveText('뒷산');
+    await write(panel.locator('[data-rr-edit="d:2026-12-13:w"]'), '앞산');
+    await expect(story.locator('[data-rr-edit="d:2026-12-13:w"]')).toHaveText('앞산');
+    await expect(cell.locator('.rr-word')).toHaveText('앞산');
+    await expect.poll(() => seen.patches.at(-1)?.metadata.review.report.edits['d:2026-12-13:w']).toBe('앞산');
+    // 사진 빼기 → 달력 칸에서도 빠지고, [사진 넣기]가 남는다
+    const ref = await story.locator('[data-rr-photo]').getAttribute('data-rr-photo');
+    await expect(cell.locator('.rr-ph')).toHaveAttribute('data-rr-photo', ref);
+    await story.locator('[data-rr-menu="p:d:2026-12-13"]').click();
+    await expect(page.locator('#rowMenu [data-row-item]')).toHaveText(['크게 보기', '다른 사진', '위치 맞추기', '빼기']);
+    await page.locator('#rowMenu [data-row-item]').filter({hasText:'빼기'}).click();
+    await expect(story.locator('[data-rr-photo]')).toHaveCount(0);
+    await expect(cell.locator('.rr-ph')).toHaveCount(0);
+    await expect(story.locator('[data-rr-put]')).toHaveText('사진 넣기');
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('사진은 화면 가까이 온 것만 받고, 자리는 먼저 잡혀 있다', async ({page}) => {
+    const {seen} = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
+    await ready(page);
+    const pics = view(page).locator('.rr-story-ph');
+    expect(await pics.count()).toBeGreaterThan(5);
+    const heights = await pics.evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().height)));
+    expect(Math.min(...heights)).toBeGreaterThan(100);
+    expect(Math.max(...heights)).toBeLessThanOrEqual(size.height * .7 + 1);
+    await page.waitForTimeout(800);
+    const loaded = () => pics.evaluateAll(els => els.map(e => !!e.querySelector('img[src]:not(.img-slot-preview)')));
+    expect((await loaded()).at(-1)).toBe(false);
+    await pics.last().scrollIntoViewIfNeeded();
+    await expect.poll(async () => (await loaded()).at(-1)).toBe(true);
+    expect(seen.errors).toEqual([]);
+  });
+});
