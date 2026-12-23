@@ -50,7 +50,7 @@ for (const width of [412, 1280]) {
     await fake.click();
     await expect(pick).toBeHidden();
     await expect(dd).toHaveText('매체: Fake Wire');
-    expect(server.calls.filter(c => c.what === 'app_news_articles').at(-1).query).toContain('source_key=in.(news-fake-en)');
+    await expect.poll(() => server.calls.filter(c => c.what === 'app_news_articles').at(-1).query).toContain('source_key=in.(news-fake-en)');
     // ④ 다시 열면 고른 매체의 묶음이 열려 있고, 그 줄에 '선택됨'.
     await dd.click();
     await expect(pick.locator('[data-lu-move-pane="r:foreign"]')).toHaveAttribute('aria-expanded', 'true');
