@@ -4,7 +4,9 @@ import {copyText} from './copy-text.js';
 import {articleOf, knownArticleId} from './feed-shared.js';
 import {notify, askText, askConfirm} from './small-notice.js';
 import {highlightBody, edgesOf, markRanges, spotOf, jumpDelta, noteOf, copyOf, cleanMemo, draftOf, replyNoteOf, MEMO_MAX, MARK_COLORS, MARK_COLOR_NAMES, markColor, markToken, isNewColor, memoQuote, memoSpots, memosUnderMark, isHighlight, isCollected, lastColor, highlightAt, memosOfRow, locate, PART_BODY, markPart, partOf, memoPart} from './text-highlights-model.mjs';
-import {loadMemos, memosNow, memoState, onMemos, leaveMemo, removeMemo, restoreMemo, editMemo as rewriteMemo} from './memo-store.js';
+import {loadMemos, memosNow, memoState, onMemos, leaveMemo, removeMemo, restoreMemo} from './memo-store.js';
+import {editMemoAsk} from './memo-edit.js';
+import {saveColumns, saveAsking, askAndSave} from './save-guard.mjs'; // 앱 점검 03: 고치는 사이 다른 곳에서 바뀐 메모를 덮지 않는다
 import {takeBodyMemo, keepBodyMemo, memoToThread, onMemoReveal} from './memo-reveal.js';
 import {openRowMenu, bindRowMenuInput} from './row-menu.js';
 import {MEMO_TYPES} from './memo-model.mjs';
@@ -101,9 +103,12 @@ export async function addHighlight(source, quote, edges, memo = null, mark = nul
   emit();
   return row;
 }
-export async function setMemo(id, memo) {
-  const saved = await rt().api(`/rest/v1/app_news_highlights?id=eq.${q(id)}&workspace_id=eq.${q(workspaceOf())}`, {method: 'PATCH', prefer: 'return=representation', body: {memo: cleanMemo(memo), updated_at: new Date().toISOString()}, singleFlight: false});
-  const row = withArticleId(Array.isArray(saved) ? saved[0] : null);
+// base = 메모 칸을 열 때의 밑줄 줄. 그 메모가 그사이 다른 곳에서 바뀌었으면 저장하지 않는다(note_changed).
+export async function setMemo(id, memo, base = highlightById(id)) {
+  let saved;
+  try { saved = await saveColumns({api: (p, o) => rt().api(p, o), at: `/rest/v1/app_news_highlights?id=eq.${q(id)}&workspace_id=eq.${q(workspaceOf())}`, base, body: {memo: cleanMemo(memo), updated_at: new Date().toISOString()}}); }
+  catch (e) { throw e?.code === 'note_missing' ? Object.assign(new Error('gone'), {code: 'gone'}) : e; }
+  const row = withArticleId(saved);
   if (!row?.id) throw Object.assign(new Error('gone'), {code: 'gone'});
   rows = (rows || []).map(h => (h.id === id ? row : h));
   emit();
@@ -148,10 +153,17 @@ export function openNewNote(note) {
   void Promise.resolve().then(() => window.KPTULinkOpen?.({type: 'note', ref: note.id}, {})).catch(() => {});
 }
 export async function editMemo(h, anchor) {
-  const value = await askText(anchor, {text: h.memo ? '메모 수정' : '메모 달기', value: h.memo || '', placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX, ok: '저장'});
-  if (value === null || (value.trim() || null) === (h.memo || null)) return null;
-  try { const row = await setMemo(h.id, value); notify(row.memo ? '메모를 저장했어요' : '메모를 삭제했어요', {record: false}); return row; }
-  catch (e) { notify(e?.code === 'gone' ? '이미 삭제한 밑줄이에요' : failNote(e), {error: true, record: false}); if (e?.code === 'gone') void loadHighlights({force: true}).catch(() => {}); return null; }
+  let row = null;
+  await askAndSave(anchor, {text: h.memo ? '메모 수정' : '메모 달기', value: h.memo || '', placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX, ok: '저장'}, async value => {
+    if ((value.trim() || null) === (h.memo || null)) return true;
+    try { row = await saveAsking(base => setMemo(h.id, value, base), h, anchor); notify(row.memo ? '메모를 저장했어요' : '메모를 삭제했어요', {record: false}); return true; }
+    catch (e) {
+      notify(e?.code === 'gone' ? '이미 삭제한 밑줄이에요' : e?.fresh ? '저장하지 않았어요. 쓴 글은 입력창에 남아 있어요.' : failNote(e), {error: true, record: false});
+      if (e?.code === 'gone' || e?.fresh) void loadHighlights({force: true}).catch(() => {});
+      return e?.code === 'gone';
+    }
+  });
+  return row;
 }
 export async function copyHighlight(h) {
   const ok = await copyText(copyOf(h));
@@ -459,13 +471,13 @@ const MEMO_HINT = '생각을 적어요', MEMO_ROWS = 4;
 const memoById = id => (memosNow() || []).find(m => m.id === id) || null;
 async function editMemoRow(m, anchor) {
   if (!m?.id) return null;
-  const value = await askText(anchor, {text: '메모 수정', value: m.body || '', placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX, ok: '저장'});
-  if (value === null) return null;
-  const body = cleanMemo(value);
-  if (!body) return removeMemoRow(m); // 비우고 저장 = 메모 삭제(옛 밑줄 메모와 같다) — 되돌리기 있음
-  if (body === m.body) return null;
-  try { const row = await rewriteMemo(m.id, body); notify('메모를 저장했어요', {record: false}); return row; }
-  catch { notify('메모를 수정하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); return null; }
+  let removed = null;
+  const row = await editMemoAsk(m, anchor, {placeholder: MEMO_HINT, lines: MEMO_ROWS, max: MEMO_MAX}, async value => {
+    const body = cleanMemo(value);
+    if (body) return body;
+    removed = await removeMemoRow(m); return {done: true}; // 비우고 저장 = 메모 삭제(옛 밑줄 메모와 같다) — 되돌리기 있음
+  });
+  return row || removed;
 }
 const removeMemoRow = m => dropMemo(m);
 // 요청 4324(2026-12-13 사용자 "긴 메모를 누르면 메모 전체가 보여야 되는데 지금 수정창이 뜨네"): 메모 줄 누르기·Enter·Space = 그 자리에서 전체 펼침/접기(수정 창 아님 — HLM1 변경).

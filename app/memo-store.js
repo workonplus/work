@@ -68,9 +68,12 @@ export async function leaveMemo(target, body, {quote = null, kind = null} = {}) 
   emit();
   return saved;
 }
-export async function editMemo(id, body) {
+// 그사이 바뀐 메모를 보기로 했을 때: 서버에서 읽은 줄을 목록에 넣는다.
+export function takeMemo(row) { const x = own(); x.memos = x.memos.map(m => (m.id === row?.id ? {...m, ...row} : m)); emit(); }
+// base = 고치기를 시작할 때의 메모(목록이 뒤에서 새로 와도 이것과 견준다).
+export async function editMemo(id, body, base) {
   const x = own();
-  const saved = await updateMemo(id, body, rt());
+  const saved = await updateMemo(id, body, base, rt());
   if (s !== x) return saved;
   x.memos = x.memos.map(m => (m.id === id ? {...m, ...saved} : m));
   emit();
