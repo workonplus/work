@@ -1,5 +1,6 @@
 import { appOrigin } from './helpers/test-origin.mjs';
 import {test,expect} from '@playwright/test';
+import {fakeGoogle,pressGoogle} from './helpers/fake-google.mjs';
 
 const BASE=appOrigin;
 const EDGE='https://xmlkxfjeagycwttklxjw.supabase.co/functions/v1/auth-handoff';
@@ -32,27 +33,43 @@ test('Android callback success emits only sealed handoff on the existing query t
   expect(await page.locator('#backToApp').getAttribute('href')).not.toMatch(/payload|synthetic-|access_token|refresh_token/);
 });
 
-for(const started of [true,false])test(`actual loader scrubs mixed handoff/OAuth before bootstrap and cannot replay after reload (${started?'이 브라우저가 시작한 로그인, 전달 실패':'시작하지 않은 로그인은 무시'})`,async({page})=>{
-  let consumes=0,refreshes=0;
-  await page.route('https://xmlkxfjeagycwttklxjw.supabase.co/**',async route=>{
-    const url=new URL(route.request().url());
-    if(url.pathname==='/functions/v1/auth-handoff'){
-      consumes++;
-      expect(page.url()).not.toMatch(/handoff|synthetic-/);
-      return route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'handoff_unavailable'})});
-    }
-    if(url.pathname==='/auth/v1/token')refreshes++;
-    return route.fulfill({status:401,contentType:'application/json',body:'{}'});
-  });
-  // 표시는 로그인 버튼과 같은 함수로 세운다(저장소를 직접 만지지 않음).
-  await page.goto(`${BASE}/app/login/`,{waitUntil:'domcontentloaded'});
-  if(started)await page.evaluate(()=>{window.KPTURuntime.login.begin()});
-  await page.goto(`${BASE}/app/?handoff=opaque#access_token=synthetic-access&refresh_token=synthetic-refresh`,{waitUntil:'domcontentloaded'});
-  await expect(page).toHaveURL(/\/app\/login\//);
-  expect(await page.evaluate(key=>localStorage.getItem(key),SESSION)).toBeNull();
-  await page.reload({waitUntil:'domcontentloaded'});
-  await expect(page.locator('#googleLoginBtn')).toBeVisible();
-  expect(consumes).toBe(started?1:0);
-  expect(refreshes).toBe(0);
-  expect(page.url()).not.toMatch(/handoff|synthetic-/);
+test('돌아온 코드와 번호는 요청 없이 앱의 두 칸으로 넘긴다',async({page})=>{
+  let calls=0;
+  await page.route('https://xmlkxfjeagycwttklxjw.supabase.co/**',route=>{calls++;return route.abort()});
+  const code='11111111-2222-4333-8444-555555555555',lr='synthetic-number-01';
+  await page.goto(`${BASE}/app/native-callback.html?code=${code}&lr=${lr}&native=android`,{waitUntil:'domcontentloaded'});
+  await expect(page.locator('#backToApp')).toHaveAttribute('href',`intent://auth?handoff=${code}&reason=${lr}#Intent;scheme=kptuwork;package=kr.or.kptu.work;end`);
+  expect(page.url()).toBe(`${BASE}/app/native-callback.html?native=android`);
+  expect(calls).toBe(0);
+});
+
+for(const started of [true,false])test(`폰 앱 안 화면이 앱의 두 칸으로 받은 코드 (${started?'이 화면이 시작한 로그인: 한 번 내고 로그인':'시작하지 않은 로그인은 무시'})`,async({browser})=>{
+  const context=await browser.newContext({userAgent:'Mozilla/5.0 Android WebView KPTUAndroid/0.5.17'});
+  const page=await context.newPage();
+  const requests=[];
+  await page.route('https://xmlkxfjeagycwttklxjw.supabase.co/**',route=>{requests.push(new URL(route.request().url()).pathname);return route.fulfill({status:503,contentType:'application/json',body:'{}'})}); // 401이면 앱이 로그인이 끝난 것으로 보고 세션을 지운다
+  const google=await fakeGoogle(page,{id:'u1',email:'member@example.org'},{auto:false});
+  let code='11111111-2222-4333-8444-555555555555',lr='synthetic-number-01';
+  await page.goto(`${BASE}/app/login/`);
+  if(started){
+    await pressGoogle(page);
+    await expect(page).toHaveTitle('fake google');
+    const back=new URL(google.backs[0]);
+    expect(back.pathname).toBe('/app/native-callback.html');
+    code=back.searchParams.get('code');lr=back.searchParams.get('lr');
+  }
+  await page.goto(`${BASE}/app/?handoff=${code}&reason=${lr}`,{waitUntil:'domcontentloaded'});
+  if(started){
+    await expect.poll(()=>google.posts.length).toBe(1);
+    expect(google.posts[0].auth_code).toBe(code);
+    expect(google.posts[0].at).toBe(`${BASE}/app/`);
+    await expect.poll(()=>page.evaluate(()=>window.KPTURuntime?.session.read()?.user?.id)).toBe('u1');
+  }else{
+    await expect(page).toHaveURL(/\/app\/login\//);
+    expect(await page.evaluate(key=>localStorage.getItem(key),SESSION)).toBeNull();
+    expect(google.posts).toEqual([]);
+    expect(requests).toEqual([]);
+  }
+  expect(page.url()).not.toMatch(/handoff|reason/);
+  await context.close();
 });

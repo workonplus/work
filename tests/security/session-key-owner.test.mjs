@@ -33,11 +33,11 @@ test('the login marker name lives only in runtime-client.js',()=>{
 
 test('sign-in, handoff and session checks go through KPTURuntime.session',()=>{
   const read=rel=>readFileSync(join(root,rel),'utf8');
-  for(const rel of ['app/auth-bootstrap.js','app/auth-handoff-client.js','app/session-resilience.js','app/team.js','app/library-upload.js']){
+  for(const rel of ['app/auth-bootstrap.js','app/auth-service.js','app/login/login.js','app/session-resilience.js','app/team.js','app/library-upload.js']){
     assert.doesNotMatch(read(rel),/\blocalStorage\b/,rel+' must not touch browser storage for the session');
   }
-  assert.match(read('app/auth-bootstrap.js'),/window\.KPTURuntime\.session\.write\(session\)/);
-  assert.match(read('app/auth-handoff-client.js'),/window\.KPTURuntime\.session\.write\(s\)/);
+  // 로그인에서 돌아온 값도 runtime-client.js만 읽는다.
+  for(const rel of ['app/auth-bootstrap.js','app/loader-v2.js','app/login/login.js'])assert.doesNotMatch(read(rel),/session\.write|get\('(?:code|handoff|access_token)'\)/,rel);
 });
 
 test('logout clears the stored session through the runtime store',()=>{
@@ -51,5 +51,5 @@ test('the login page and the loader load the runtime before the session modules'
   const login=readFileSync(join(root,'app/login/index.html'),'utf8'),loader=readFileSync(join(root,'app/loader-v2.js'),'utf8');
   assert.ok(login.indexOf('runtime-client.js')<login.indexOf('auth-bootstrap.js'));
   const ready=loader.indexOf('await runtimeReady');
-  assert.ok(ready>0&&ready<loader.indexOf("import('./auth-handoff-client.js')")&&ready<loader.indexOf("import('./auth-bootstrap.js')"));
+  assert.ok(ready>0&&loader.indexOf('await window.KPTURuntime.login.ready')>ready&&loader.indexOf('await window.KPTURuntime.login.ready')<loader.indexOf("import('./auth-bootstrap.js')"));
 });
