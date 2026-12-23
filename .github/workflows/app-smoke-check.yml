@@ -178,6 +178,7 @@ on:
       - 'tests/phone-push-settings.test.mjs'
       - 'tests/family-notes-model.test.mjs'
       - 'tests/when-in-text.test.mjs'
+      - 'tests/input-draft-model.test.mjs'
       - 'tests/family-remind-model.test.mjs'
       - 'tests/resurface-model.test.mjs'
       - 'tests/ed-grips-model.test.mjs'
@@ -614,6 +615,7 @@ on:
       - 'tests/phone-push-settings.test.mjs'
       - 'tests/family-notes-model.test.mjs'
       - 'tests/when-in-text.test.mjs'
+      - 'tests/input-draft-model.test.mjs'
       - 'tests/family-remind-model.test.mjs'
       - 'tests/resurface-model.test.mjs'
       - 'tests/ed-grips-model.test.mjs'
@@ -1725,7 +1727,7 @@ jobs:
         run: node --test tests/phone-push-settings.test.mjs tests/my-features.test.mjs
 
       - name: Check home forget-not box rules (FAMILY-잊지말기 4단계)
-        run: node --test tests/family-notes-model.test.mjs tests/when-in-text.test.mjs
+        run: node --test tests/family-notes-model.test.mjs tests/when-in-text.test.mjs tests/input-draft-model.test.mjs
 
       - name: Check family remind rules (FAMILY-기억알림)
         run: node --test tests/family-remind-model.test.mjs
