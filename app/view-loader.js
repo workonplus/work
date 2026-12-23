@@ -224,7 +224,12 @@ async function life(){ await module('./life.js'); return {ok:true} }
 // LIFE-L3: 식물은 첫 그림 약속(__KPTU_PLANTS_READY__)을 기다린 뒤에야 화면을 보인다 — 목록은 받은 자료로 한 번에 그린다(RULE-한번에그리기).
 async function plants(){ await module('./life.js'); await screen('./life-plants.js','__KPTU_PLANTS_READY__'); return {ok:true} }
 // MIND-TAB: 마음챙김도 첫 그림 약속(__KPTU_MIND_READY__)을 기다린 뒤에 보인다 — 첫 화면은 받은 자료로 한 번에 그린다.
-async function mind(){ await module('./life.js'); await screen('./mind.js','__KPTU_MIND_READY__'); return {ok:true} }
+// 표가 아직 없거나(DB 적용 전) 서버가 거절하면(__KPTU_MIND_MISSING__) 기능 키가 없을 때와 같이 홈으로 보내고 불러온 것으로 치지 않는다.
+async function mind(){
+  await module('./life.js'); await screen('./mind.js','__KPTU_MIND_READY__');
+  if(window.__KPTU_MIND_MISSING__){ window.KPTURouter?.go?.('home',{replaceUrl:true}); return {ok:false,denied:true} }
+  return {ok:true}
+}
 async function files(){ await screen('./files.js','__KPTU_FILES_READY__'); return {ok:true} }
 // UI-업데이트기록입구: [업데이트 기록](?view=updates, 계정 메뉴 [내 프로필] 아래). loadAll에 넣지 않고 열 때만 불러온다(모듈이 #updatesView를 만든다).
 // UPDATE-기록숨김: 지금은 아래 VIEW_ALIAS·라우터가 updates를 홈으로 돌려 이 불러오기가 불리지 않는다(다시 켤 때를 위해 둔다).

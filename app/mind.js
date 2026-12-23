@@ -33,8 +33,8 @@ async function load({fresh = false} = {}) {
   S.loading = (async () => {
     try {
       const got = await readMind(S.rt || window.KPTURuntime);
-      if (!got) { S.state = 'missing'; return 'missing'; }
-      S.d = got; S.state = 'ready';
+      if (!got) { S.state = 'missing'; window.__KPTU_MIND_MISSING__ = true; return 'missing'; }
+      S.d = got; S.state = 'ready'; window.__KPTU_MIND_MISSING__ = false;
       if (!S.mood.dirty) { const today = got.moods.find(m => m.day === dayKey(now())); S.mood = {words: today ? [...today.words] : [], line: today?.line || '', dirty: false}; }
       return 'ready';
     } catch (error) { console.error('mind read', error?.name || 'Error'); if (S.state !== 'ready') S.state = 'failed'; return S.state; }
@@ -378,12 +378,15 @@ export function mountMind(box, rt = window.KPTURuntime) {
   if (!box.dataset.mindBound) { box.dataset.mindBound = '1'; box.addEventListener('click', onClick); box.addEventListener('input', onInput); box.addEventListener('keydown', onKey); }
   return {enter: enterMind};
 }
+// 표가 없거나 서버가 거절한 작업공간: 이 칸에 머물지 않고 홈으로. 화면 바꾸기가 아직 끝나지 않았으면(라우터가 옮기는 중) 끝났다는 알림
+// (kptu:view-changed, 아래)에서 다시 본다.
+function leaveIfMissing() { if (S.state === 'missing' && window.KPTURouter?.current === 'mind') window.KPTURouter.go?.('home', {source: 'delegated'}); }
 /** 칸에 들어올 때마다: 새로 읽고 그린다. 서버가 거절하거나 표가 없으면 아무것도 그리지 않고 홈으로. */
 export async function enterMind() {
   renderHome();
   const state = await load({fresh: S.state === 'ready'});
   renderHome();
-  if (state === 'missing' && window.KPTURouter?.current === 'mind') window.KPTURouter.go?.('home', {source: 'delegated'});
+  leaveIfMissing();
   return state;
 }
 /** 잠깐 멈춤 적기 겹을 연다(첫 화면 [멈춤]·어느 화면에서나 머리 줄 ‖). 닫으면 보던 화면 그 자리. */
@@ -405,7 +408,7 @@ window.addEventListener('keydown', event => {
   event.preventDefault(); pop();
 });
 // 다른 화면으로 가면 겹을 닫는다(겹은 보던 화면 위의 한 겹이다). 로그인이 바뀌면 받은 것을 버린다.
-window.addEventListener('kptu:view-changed', () => { if (S.layers.length) closeAll(); });
+window.addEventListener('kptu:view-changed', event => { if (S.layers.length) closeAll(); if (event.detail?.view === 'mind') leaveIfMissing(); });
 window.addEventListener('kptu:session-changed', () => { closeAll(); S.drafts = {pause: null, done: null}; S.state = 'idle'; S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; });
 // 화면 불러오기(view-loader mind)가 기다리는 첫 그림 약속: life.js가 만든 자리에 붙고, 자료를 다 받은 뒤 한 번 그린다.
 const firstBox = typeof document !== 'undefined' ? document.querySelector('#mindView [data-life-mind]') : null;
