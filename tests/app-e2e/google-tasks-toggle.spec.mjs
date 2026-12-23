@@ -68,7 +68,7 @@ test('completing a Google task shows at once, saves in the background and does n
   // Shown as completed while the save is still in flight.
   await expect(row(page,'a')).toHaveClass(/completed/);
   await expect(row(page,'a').locator('[data-gt-toggle]')).toHaveAttribute('aria-label','완료 취소');
-  expect(calls.toggles).toEqual([expect.objectContaining({action:'toggle',task_id:'a',task_list_id:'l1',completed:true})]);
+  await expect.poll(()=>calls.toggles).toEqual([expect.objectContaining({action:'toggle',task_id:'a',task_list_id:'l1',completed:true})]);
   hold.open();
   await expect.poll(()=>page.evaluate(()=>document.querySelector('#gtTaskSection [data-gt-sync]').textContent)).toBe('');
   await page.waitForTimeout(300);
@@ -185,11 +185,11 @@ test('completing keeps the checked and struck row in place for three seconds, th
   await expect(row(page,'a')).toHaveClass(/gt-settle/);
   await expect(row(page,'a')).toHaveClass(/gt-anim-on/);
   expect(await order(page)).toEqual(['a','b']);
-  expect(calls.toggles).toHaveLength(1);
   const look=await row(page,'a').evaluate(r=>({check:getComputedStyle(r.querySelector('.gt-check'),'::after').content,strike:getComputedStyle(r.querySelector('.gt-main b')).textDecorationLine,animations:r.getAnimations({subtree:true}).map(a=>a.animationName).sort()}));
   expect(look.check).toBe('""');
   expect(look.strike).toBe('line-through');
   expect(look.animations).toEqual(expect.arrayContaining(['gt-draw','gt-fill','gt-settle','gt-strike']));
+  await expect.poll(()=>calls.toggles.length).toBe(1); // 화면이 먼저 바뀌고 저장 요청은 그 뒤에 나간다
   await page.waitForTimeout(2200);
   expect(await order(page)).toEqual(['a','b']);
   await expect(row(page,'a')).toBeVisible();

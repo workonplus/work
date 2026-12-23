@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import {expectRenameBoxInside} from './helpers/rename-buttons.mjs';
 import { openSignedIn } from './helpers/session-login.mjs';
 import { answerAsk } from './helpers/small-notice.mjs';
+import { laidOutBox } from './helpers/laid-out.mjs';
 
 // TASK-파일붙이기: ⋯ → 파일 붙이기 on the task screen. File names sit small under the task and open Drive; the dialog attaches
 // one file per request and detaches without touching Drive. Without the table (migration not applied) all of it stays hidden.
@@ -13,7 +14,7 @@ const ok=(route,data,status=200)=>route.fulfill({status,contentType:'application
 const row=(page,id)=>page.locator(`#gtTaskBody [data-google-task="${id}"]`);
 const line=(id,name)=>`첨부: ${name} https://drive.google.com/file/d/${id}/view`;
 
-async function openTasks(browser,{viewport={width:900,height:800},supported=true,files=[],notes='원래 메모',drive='trashed'}={}){
+async function openTasks(browser,{viewport={width:900,height:800},supported=true,files=[],notes='원래 메모',drive='trashed',filesWait=null}={}){
   const context=await browser.newContext({timezoneId:'Asia/Seoul',viewport,hasTouch:viewport.width<600,isMobile:viewport.width<600});
   const page=await context.newPage();
   await page.clock.setFixedTime(new Date(NOW));
@@ -31,6 +32,7 @@ async function openTasks(browser,{viewport={width:900,height:800},supported=true
     if(p==='/functions/v1/google-tasks'&&action==='overview')return ok(route,{connected:true,authorized:true,tasks:Object.values(google).map(t=>({...t}))});
     if(p==='/rest/v1/app_task_attachments'){
       const q=u.searchParams.get('google_task_id')||'';state.calls.files.push(q);
+      if(filesWait)await filesWait;
       // Before the migration PostgREST has no such table.
       if(!supported)return ok(route,{code:'PGRST205',message:'Could not find the table'},404);
       const ids=(q.match(/^in\.\((.*)\)$/)?.[1]||'').split(',');
@@ -90,6 +92,24 @@ test('before the table exists there is no file menu item and no file names',asyn
   await expect(page.locator('#gtTaskMenu [data-gt-menu-action="edit"]')).toBeVisible();
   await expect(page.locator('#gtTaskMenu [data-gt-menu-action="files"]')).toHaveCount(0);
   await expect(page.locator('#gtTaskBody .gt-files')).toHaveCount(0);
+  await context.close();
+});
+
+// 이슈 #3383: 첨부 목록 답이 오기 전에 연 ⋯ 메뉴에는 [파일 붙이기]가 없었고, 답이 와도 닫았다 다시 열 때까지 그대로였다.
+for(const supported of [true,false])test(`첨부 목록 답이 늦어도 열어 둔 ⋯ 메뉴의 [파일 붙이기]가 그 자리에서 ${supported?'쓸 수 있게 된다':'빠진다'}`,async({browser})=>{
+  let answer;const filesWait=new Promise(r=>{answer=r});
+  const {context,page}=await openTasks(browser,{supported,filesWait});
+  await openMenu(page,'a');
+  const item=page.locator('#gtTaskMenu [data-gt-menu-action="files"]'),del=page.locator('#gtTaskMenu [data-gt-menu-action="delete"]');
+  await expect(item).toBeDisabled();
+  const before=await laidOutBox(del);
+  answer();
+  if(supported){
+    await expect(item).toBeEnabled();
+    expect((await laidOutBox(del)).y).toBe(before.y); // 누르려던 [삭제]가 밀리지 않는다
+    await item.click();
+    await expect(page.locator('#gtFilesModal')).toBeVisible();
+  }else await expect(item).toHaveCount(0);
   await context.close();
 });
 
