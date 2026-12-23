@@ -4,7 +4,7 @@
 //  - 줄 누르기 = 그 기록(link-open.js). ✕ = 끊기 + 5초 [되돌리기]. 원문이 영구 삭제된 회색 줄은 되돌리기 시간이 지난 뒤에 실제로 지운다(11-4).
 import {LINK_KINDS, kindTagHtml} from './link-kinds.mjs';
 import {linkKey, rowTitle, linkErrorText} from './link-model.mjs';
-import {cache, readConnections, merged, addConnection, removeConnection, restoreConnection, readCandidates, rowLocked, lockType, PICK_KINDS, forget, dressEvents, readEventLines} from './link-store.js';
+import {cache, readConnections, merged, addConnection, removeConnection, restoreConnection, readCandidates, rowLocked, lockType, PICK_KINDS, forget, dressEvents, readEventLines, staleEvents} from './link-store.js';
 import {tiesChanged} from './link-ties.js';
 import {lockedTitle} from './source-lock.js';
 import {createChoiceSheet, orgRow} from './choice-sheet.js';
@@ -20,6 +20,7 @@ const live = () => { for (const [host, line] of mounted) if (!host.isConnected) 
 // 듣는 귀는 이 모듈에 하나씩만(칸마다 붙이지 않는다).
 window.addEventListener('kptu:feature-lock-changed', () => { for (const line of live()) line.repaint(); if (pick) sheet?.render(); });
 window.addEventListener('kptu:ties-changed', e => { for (const line of live()) if (line.self !== e.detail?.from) line.reload(); });
+window.addEventListener('kptu:calendar-changed', e => { staleEvents(e.detail?.id); for (const line of live()) line.retitle(); }); // 이 앱에서 일정을 저장·삭제함
 const opening = new Set(); // 누른 뒤 아직 열리지 않은 줄
 let folded = false; // 접힘 기억(이 화면 메모리만)
 window.addEventListener('kptu:session-changed', () => { folded = false; });
@@ -43,7 +44,7 @@ export function mountLinkLine(host, opts) {
 export function detachLinkLine(host) { const was = mounted.get(host); was?.detach(); mounted.delete(host); if (host) { host.removeAttribute('data-link-wait'); host.replaceChildren(); host.hidden = true; } }
 
 function createLine(host, first) {
-  let opts = first, alive = true, run = 0, settled = false, failed = false, drawn = '';
+  let opts = first, alive = true, run = 0, settled = false, failed = false, titled = false, drawn = '';
   const me = first.me, id = linkKey(me);
   let data = cache.get(id) || null;
   const self = {id};
@@ -72,6 +73,7 @@ function createLine(host, first) {
     }).join('');
     if (html !== drawn) { drawn = html; list.innerHTML = html; } // 같으면 다시 그리지 않는다(초점 유지)
     opts.onState?.(new Set(all.map(r => r.key)), settled);
+    if (settled && !failed && !folded && !titled) { titled = true; void readEventLines(all).then(asked => { if (asked) paint(); }); } // 줄 수·자리는 그대로, 일정 제목만 찬다. 접혀 있으면 펼 때 묻는다
   }
   async function load(given = null) {
     const mine = ++run;
@@ -83,8 +85,7 @@ function createLine(host, first) {
       if (!alive || mine !== run) return;
       failed = true;
     }
-    settled = true; paint();
-    if (!failed && await readEventLines(rows()) && mine === run) paint(); // 줄 수·자리는 그대로, 일정 제목만 찬다
+    settled = true; titled = false; paint();
   }
   // 저장 뒤: 노트 화면 등 app_record_links를 들고 있는 곳이 다시 읽게 알리고, 이 칸도 다시 읽는다.
   async function changed(touchedLinks) {
@@ -147,6 +148,7 @@ function createLine(host, first) {
     update(next) { opts = next; paint(); },
     repaint() { drawn = ''; paint(); },
     reload() { void load(); },
+    retitle() { titled = false; paint(); },
     detach() { alive = false; host.removeEventListener('click', onClick); },
   };
 }

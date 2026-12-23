@@ -9,6 +9,7 @@ import {readNoteFolders} from './note-folders-data.js';
 import {splitLife} from './life-folders.mjs';
 import {readTieRows} from './link-ties.js';
 import {seoulDateKey} from './meeting-time.js';
+import {goneEventError, goneEvent} from './calendar-gone.mjs';
 import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey} from './link-model.mjs';
 
 const rtOf = () => window.KPTURuntime;
@@ -20,7 +21,7 @@ const list = async path => { const rows = await api(path, {singleFlight: false})
 const byIds = (table, ids, select, extra = '') => ids.length ? list(`/rest/v1/${table}?workspace_id=eq.${enc(ws())}&id=in.(${[...new Set(ids)].map(enc).join(',')})${extra}&select=${select}`) : Promise.resolve([]);
 
 export const cache = new Map(); // 끝점 열쇠 → 마지막으로 읽은 줄
-window.addEventListener('kptu:session-changed', () => { cache.clear(); eventLines.clear(); });
+window.addEventListener('kptu:session-changed', () => { cache.clear(); eventScope(); });
 window.addEventListener('kptu:ties-changed', e => { const keep = e.detail?.from?.id; for (const key of [...cache.keys()]) if (key !== keep) cache.delete(key); }); // 방금 스스로 다시 읽은 줄만 남긴다
 
 // 노트에서 받는 것은 이름과 잠금 판정에 쓰는 폴더 두 칸뿐(글·metadata 전체를 받지 않는다). 노트 화면이 이미 들고 있으면 그것을 쓴다.
@@ -58,32 +59,66 @@ async function withNoteFolders(rows) {
   return rows.map(r => need.includes(r) ? {...r, note: byId.get(r.type === 'note' ? r.ref : r.homeRef) || null} : r);
 }
 // 일정 줄의 제목·날짜는 저장하지 않고 그때 내 Google에서 읽는다(설계 9-3). 줄은 먼저 서고 제목만 뒤에 온다 — Google이 늦거나 잠깐 안 돼도 다른 줄은 그대로.
-// 지워졌거나 없는 일정(404·취소)만 '열 수 없음'. 늦음·잠깐의 오류는 '일정'으로 두고 누르면 열어 본다.
+// 지워졌거나 없는 일정(calendar-gone.mjs 판정)만 '열 수 없음'. 늦음·로그인 풀림·잠깐의 오류는 '일정'으로 두고 누르면 열어 본다.
 const gcal = query => api(`/functions/v1/google-calendar?${query}`, {singleFlight: false});
 const EVENT_WAIT = 4000, DAY = 86400000;
 const inTime = work => { let timer; return Promise.race([work, new Promise((_, no) => { timer = setTimeout(() => no(new Error('slow')), EVENT_WAIT); })]).finally(() => clearTimeout(timer)); };
-const eventLines = new Map(); // 일정 열쇠 → {state, title}(이 화면 메모리만)
+// 읽은 일정 줄(메모리만). 5분 안에는 다시 묻지 않고, '없음'은 30초만 믿는다. at 0 = 이 앱에서 그 일정이 바뀜(다음에 다시 묻는다).
+const EVENT_KEEP = 5 * 60000, GONE_KEEP = 30000;
+const eventLines = new Map(); // 일정 열쇠 → {ref, state, title, at}
+const eventAsks = new Map(); // 일정 열쇠 → 지금 묻는 중인 약속(같은 일정은 하나로)
+let eventOwner = '';
+// 사람·작업공간이 바뀌었으면 비운다(같은 사람의 로그인 갱신에는 그대로).
+function eventScope() {
+  const now = rtOf()?.context?.read?.(), owner = now?.user?.id ? `${now.user.id}|${now.workspace?.id || ''}` : '';
+  if (owner !== eventOwner) { eventOwner = owner; eventLines.clear(); eventAsks.clear(); }
+}
+const eventFresh = line => !!line && Date.now() - line.at < (line.state === 'closed' ? GONE_KEEP : EVENT_KEEP);
+// 이 앱에서 일정을 저장·삭제했다(kptu:calendar-changed). id가 있으면 그 일정만, 없으면 어느 것인지 몰라 모두. 묻는 중이던 옛 답은 버린다.
+export function staleEvents(id = '') {
+  for (const line of eventLines.values()) if (!id || line.ref === id) line.at = 0;
+  for (const [key, ask] of eventAsks) if (!id || ask.ref === id) eventAsks.delete(key);
+}
 const eventKey = r => `${r.calendar || 'primary'}/${r.ref}`;
 export const eventLine = e => {
   const at = String(e?.start || ''), day = /^\d{4}-\d{2}-\d{2}$/.test(at) ? at : Number.isFinite(Date.parse(at)) ? seoulDateKey(new Date(at)) : '';
   return [day && `${Number(day.slice(5, 7))}.${Number(day.slice(8, 10))}`, String(e?.title || '').trim() || '제목 없음'].filter(Boolean).join(' ');
 };
 // 읽어 둔 일정 제목을 줄에 입힌다. 이미 지워진 줄(gone)은 그대로.
-export const dressEvents = rows => rows.map(r => r.type === 'event' && r.state !== 'gone' ? {...r, ...(eventLines.get(eventKey(r)) || {title: ''})} : r);
-// 줄에 있는 일정의 제목을 읽는다. 바뀐 것이 있으면 true.
-export async function readEventLines(rows) {
-  const need = new Map(rows.filter(r => r.type === 'event' && r.state !== 'gone').map(r => [eventKey(r), r])), owner = ws();
-  const read = await Promise.all([...need].map(async ([key, r]) => {
+export const dressEvents = rows => {
+  eventScope();
+  return rows.map(r => {
+    if (r.type !== 'event' || r.state === 'gone') return r;
+    const line = eventLines.get(eventKey(r));
+    return {...r, title: line?.title || '', ...(line ? {state: line.state} : {})};
+  });
+};
+function askEvent(key, r) {
+  const had = eventAsks.get(key);
+  if (had) return had.work;
+  const ask = {ref: r.ref};
+  ask.work = (async () => {
     let line = null;
     try {
-      const got = await inTime(gcal(`action=event&eventId=${enc(r.ref)}&calendarId=${enc(r.calendar || 'primary')}`));
-      if (got?.event?.id) line = got.event.status === 'cancelled' ? {state: 'closed', title: ''} : {state: 'event', title: eventLine(got.event)};
-    } catch (e) { if (e?.status === 404 || e?.status === 410) line = {state: 'closed', title: ''}; }
-    const had = eventLines.get(key);
-    if (!line || owner !== ws() || (had?.state === line.state && had?.title === line.title)) return false;
-    eventLines.set(key, line); return true;
-  }));
-  return read.some(Boolean);
+      const got = await gcal(`action=event&eventId=${enc(r.ref)}&calendarId=${enc(r.calendar || 'primary')}`);
+      if (goneEvent(got?.event)) line = {state: 'closed', title: ''};
+      else if (got?.event?.id) line = {state: 'event', title: eventLine(got.event)};
+    } catch (e) { if (goneEventError(e)) line = {state: 'closed', title: ''}; }
+    eventScope();
+    if (eventAsks.get(key) !== ask) return; // 그사이 일정이나 사람이 바뀌었다
+    eventAsks.delete(key);
+    if (line) eventLines.set(key, {...line, ref: r.ref, at: Date.now()});
+    else if (eventLines.get(key)?.state === 'closed') eventLines.delete(key); // 다시 확인하지 못한 '없음'은 붙들지 않는다
+  })();
+  eventAsks.set(key, ask);
+  return ask.work;
+}
+// 줄에 있는 일정 가운데 새로 물어야 하는 것만 읽는다. 물은 것이 있으면 true(부른 쪽이 다시 그린다).
+export async function readEventLines(rows) {
+  eventScope();
+  const need = new Map(rows.filter(r => r.type === 'event' && r.state !== 'gone' && !eventFresh(eventLines.get(eventKey(r)))).map(r => [eventKey(r), r]));
+  await Promise.all([...need].map(([key, r]) => inTime(askEvent(key, r)).catch(() => {}))); // 늦은 답은 메모리에 남아 다음 그리기에 쓰인다
+  return need.size > 0;
 }
 // 고르기 창 '일정': 내 Google 캘린더 앞뒤 두 달(저장하지 않는다). 늦으면 그 칸만 못 읽음.
 async function eventCandidates() {

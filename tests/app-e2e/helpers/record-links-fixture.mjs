@@ -88,11 +88,17 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
     let moved=0;for(const t of db.ties)for(const k of ['a','b'])if(t[k][0]===b.p_type&&t[k][1]===b.p_from){t[k]=[b.p_type,b.p_to];moved++;}
     return route.fulfill({json:{ok:true,moved,merged:0}});
   });
-  // 가짜 Google 캘린더(읽기만). events에 없는 id는 없는 일정.
+  // 가짜 Google 캘린더. events에 없는 id는 없는 일정: 실제 함수처럼 HTTP 400 + 글로 답한다(app/calendar-gone.mjs).
   await page.route('**/functions/v1/google-calendar**',route=>{
-    const q=new URL(route.request().url()).searchParams,action=q.get('action');db.calls.push(['google',action]);
+    if(route.request().method()==='POST'){ // 일정 창의 저장·삭제
+      const b=route.request().postDataJSON(),at=events.findIndex(x=>x.id===b.event_id);db.calls.push(['google-write',b.action,b.event_id]);
+      if(b.action==='update-event'&&at>=0){events[at]={...events[at],title:b.title,location:b.location||'',description:b.memo||''};return route.fulfill({json:{ok:true,event:events[at]}});}
+      if(b.action==='delete-event'){if(at>=0)events.splice(at,1);return route.fulfill({json:{ok:true}});}
+      return route.fulfill({json:{ok:true}});
+    }
+    const q=new URL(route.request().url()).searchParams,action=q.get('action');db.calls.push(['google',action,q.get('eventId')]);
     if(action==='events')return route.fulfill({json:{events,colors:{}}});
-    if(action==='event'){const e=events.find(x=>x.id===q.get('eventId'));return e?route.fulfill({json:{event:e,eventColors:{}}}):route.fulfill({status:404,json:{error:'not found',code:'not_found'}});}
+    if(action==='event'){const e=events.find(x=>x.id===q.get('eventId'));return e?route.fulfill({json:{event:e,eventColors:{}}}):route.fulfill({status:400,json:{error:'Google Calendar 요청 실패 (404)'}});}
     return route.fulfill({json:{connected:true,enabled:true,selected:['primary'],calendars:[{id:'primary',summary:'가상 캘린더',primary:true,accessRole:'owner'}],colors:{},eventColors:{}}});
   });
   const matching=(rows,query)=>rows.filter(row=>[...query].every(([key,value])=>!(key in row)||(value.startsWith('eq.')?String(row[key]??'')===value.slice(3):value.startsWith('in.(')?value.slice(4,-1).split(',').includes(String(row[key])):value==='is.null'?row[key]==null:value==='not.is.null'?row[key]!=null:true)));
