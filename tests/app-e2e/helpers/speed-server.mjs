@@ -23,6 +23,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 // 묶음 = 표 이름·함수 이름(rpc/…, functions/…). 노트 표는 종류별로 나눈다(app_notes:note·app_notes:basket, 종류 없이 id로 읽으면 app_notes:id).
 export function egressGroup(address) {
   const url = new URL(address), path = url.pathname.replace(/^\/(rest|auth)\/v1\//, (_, kind) => kind === 'auth' ? 'auth/' : '').replace(/^\/functions\/v1\//, 'functions/');
+  if (path === 'app_meetings') return /^id,workspace_id,/.test(url.searchParams.get('select') || '') ? 'app_meetings:list' : path;
   if (path !== 'app_notes') return path;
   const kind = /^eq\.(\w+)$/.exec(url.searchParams.get('kind') || '')?.[1];
   return 'app_notes:' + (kind || 'id');
@@ -34,7 +35,8 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
   // counts: 주소별 요청 수(처음부터 끝까지). take(): 지난번 뒤로 나간 묶음별 {counts, bytes}를 돌려주고 비운다. pending: 답을 기다리는 요청 수. last: 마지막 답 시각.
   let span = {counts: {}, bytes: {}};
   const state = {counts: {}, pending: 0, last: Date.now(), take() { const got = span; span = {counts: {}, bytes: {}}; return got; }};
-  const tables = real ? realFor(SPEED_WS.id, SPEED_USER.id) : null;
+  // tables: 다른 기기에서 바뀐 것을 흉내 낼 때 시험이 직접 고친다. gate(요청 주소, 몸): 답하기 직전에 기다리게 하거나(약속) 'cut'을 주면 망이 끊긴 것처럼 끝낸다.
+  const tables = state.tables = real ? realFor(SPEED_WS.id, SPEED_USER.id) : null;
   const bodyOf = request => { try { return JSON.parse(request.postData || 'null'); } catch { return null; } };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Fetch.enable', {patterns: [{urlPattern: `${SPEED_SB}/*`, requestStage: 'Request'}, ...(real ? [{urlPattern: 'https://od-thumb.example.test/*', requestStage: 'Request'}] : [])]});
@@ -54,6 +56,7 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
     const ok = data => reply(requestId, request.url, data);
     state.pending++;
     state.counts[path] = (state.counts[path] || 0) + 1;
+    if (state.gate && await state.gate(url, bodyOf(request)) === 'cut') { state.pending--; return cdp.send('Fetch.failRequest', {requestId, errorReason: 'InternetDisconnected'}).catch(() => {}); }
     if (path.startsWith('/auth/v1/')) {
       await wait(delays.auth);
       if (path === '/auth/v1/token') return ok({access_token: 'speed-access', refresh_token: 'speed-refresh', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: SPEED_USER});
