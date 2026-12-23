@@ -155,3 +155,12 @@ test('닫은 뒤 줄 글(E 조용히): 첫 일이 있으면 이름까지, 닫지
   assert.equal(M.shutText({plan, today: TODAY, all: []}), '오늘은 닫았어요', '이름을 못 찾으면 이름 없이');
   assert.equal(M.shutText({plan, today: '2026-12-25', all}), '');
 });
+
+test("주간 정리 재료: 하루 기록 줄을 모으는 한 곳(journal-weekly.js)이 '내일의 나에게:' 머리말 줄을 뺀다", async () => {
+  const src = readFileSync(new URL('../app/journal-weekly.js', import.meta.url), 'utf8');
+  assert.match(src, /perDay\('lines', \(read, day\) => withoutNoteLines\(workLines\(read\?\.get\?\.\(day\)\)\)\)/);
+  assert.equal((src.match(/workLines\(read/g) || []).length, 1, '하루 기록 줄을 재료로 모으는 곳은 하나뿐');
+  // 실제 계산으로도: 머리말 줄이 든 하루 기록 행에서 재료 줄에는 한 일만 남는다.
+  const {dayLines} = await import('../app/day-lines-model.mjs');
+  assert.deepEqual(M.withoutNoteLines(dayLines({raw_text: '가상회사 통화\n\n내일의 나에게: 시안은 2안으로\n자료 정리'})), ['가상회사 통화', '자료 정리']);
+});

@@ -1414,3 +1414,11 @@
 @media(hover:hover){ #appView #homeView .journal-day-plan-act:hover, #appView #homeView .journal-day-plan-entry:hover span:first-child{ text-decoration:underline; text-underline-offset:3px; } }
 #appView #homeView .journal-day-plan-foot{ display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:var(--ds-compact-height); margin-top:6px; }
 #appView #homeView .journal-day-plan-full{ color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+/* 퇴근 전 정리: 줄 단추 셋(내일로·기한 바꾸기·안 하기)은 좁으면 제목 아래로 내려간다(가로 넘침 없음). 한 줄 칸은 공용 입력 모양 그대로 폭만 채운다.
+   닫은 뒤 줄 글은 보통 글자색 한 줄(색·표시 없음), 길면 말줄임. */
+#appView #homeView .journal-day-plan-left{ flex-wrap:wrap; }
+#appView #homeView .journal-day-plan-acts{ flex:none; display:inline-flex; align-items:center; gap:2px; margin-left:auto; }
+@media(max-width:599px){ #appView #homeView .journal-day-plan-left .journal-item-body{ flex:1 1 60%; } }
+#appView #homeView .journal-day-plan-input{ display:block; box-sizing:border-box; width:100%; margin:0; font:inherit; font-size:var(--ds-text-row); }
+#appView #homeView .journal-day-plan-full.is-error{ color:var(--kptu-danger); }
+#appView #homeView .journal-day-plan-shut{ flex:1 1 auto; min-width:0; padding:0 var(--ds-row-pad-x,10px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--ds-text-row); }
