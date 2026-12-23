@@ -188,3 +188,10 @@ test('겉옷 깃보다 높은 터틀넥은 겉옷 안에서도 목 앞이 잘리
   const coat = draw(...COLLARS(32)), inner = m.neckOf(draw(...TURTLE, [45, 28, 10, 5]), C, R).wrap; assert.equal(inner, 28); assert.equal(m.neckOf(draw(...ROUND), C, R), null);
   all(m.coverMask(coat, C, R, {collared: true, inner}), true, [[50, 29, '터틀넥 앞'], [47, 29, '터틀넥 옆']]); all(m.coverMask(coat, C, R, {collared: true, inner}), false, [[50, 26, '그 위'], [40, 30, '겉옷 깃 바깥']]); all(m.coverMask(coat, C, R, {collared: true}), false, [[47, 29, '셔츠 깃']]);
 });
+
+// 모자·소품은 몸에 걸친 옷이 아니다: 어깨·팔·목을 재는 계산은 있으나 없으나 같다(요청 4885번 검증).
+test('어깨 윤곽: 바지·신발과 함께 입어도 어깨 높이는 윗옷만으로 재고, 윗옷이 없으면 감출 어깨도 없다', () => {
+  const body = draw([41, 6, 18, 20], [45, 26, 10, 8], [30, 33, 40, 13], ...LIMBS), shirt = draw([29, 34, 42, 12], [29, 34, 7, 50], [64, 34, 7, 50], [36, 34, 28, 34]), pants = draw([37, 70, 26, 70]), tall = draw([37, 5, 26, 135]);
+  const shown = (worn, tops) => { const f = m.bodyMask(body, worn, C, R, tops); return [32, 38, 62, 68].map(x => !f || f[33 * C + x] > 0); };
+  assert.deepEqual(shown([shirt, pants], [shirt]), [false, false, false, false]); assert.deepEqual(shown([shirt, tall], [shirt]), [false, false, false, false], '윗옷이 아닌 것이 머리까지 올라와도'); assert.deepEqual(shown([pants], []), [true, true, true, true]);
+});
