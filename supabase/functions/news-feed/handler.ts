@@ -1304,9 +1304,11 @@ export function shareTitle(raw: unknown): string | null {
   const out = cut(newsTitle(t), SHARE_TITLE_MAX).trim();
   return out || null;
 }
-type SaveOut = { ok: true; status: "saved" | "no_body"; id: string };
-async function userSave(db: Db, ws: string, url: string, key: string, page: Row | null): Promise<Row> {
-  const v = await db.rpcValue("app_news_user_save", { p_workspace: ws, p_url: url, p_url_key: key, p_page: page });
+// reading(요청 4992): 화면·폰 앱이 저장한 글에 먼저 넣은 줄의 id. 오면 새 줄을 만들지 않고 그 줄에 기사를 잇는다(app_news_share_link — 그 작업공간의 줄인지 DB가 다시 본다).
+type SaveOut = { ok: true; status: "saved" | "no_body"; id: string; linked?: boolean };
+async function userSave(db: Db, ws: string, url: string, key: string, page: Row | null, reading: string | null = null): Promise<Row> {
+  const args = { p_workspace: ws, p_url: url, p_url_key: key, p_page: page };
+  const v = reading ? await db.rpcValue("app_news_share_link", { ...args, p_reading: reading }) : await db.rpcValue("app_news_user_save", args);
   if (!v || typeof v !== "object" || (v as Row).ok !== true) throw new Fail(503, "STORE_UNAVAILABLE");
   return v as Row;
 }
@@ -1314,16 +1316,16 @@ async function savedOut(db: Db, r: Row): Promise<SaveOut> {
   const id = typeof r.article_id === "string" && UUID.test(r.article_id) ? r.article_id : null;
   if (!id) throw new Fail(503, "STORE_UNAVAILABLE");
   const art = (await db.get(`app_news_articles?id=eq.${id}&select=body_kind&limit=1`))[0];
-  return { ok: true, status: art?.body_kind ? "saved" : "no_body", id };
+  return { ok: true, status: art?.body_kind ? "saved" : "no_body", id, ...(typeof r.linked === "boolean" ? { linked: r.linked } : {}) };
 }
-async function saveUrl(db: Db, readers: Readers, log: FeedLog, ws: string, raw: unknown, nowMs: number, sharedTitle: string | null = null): Promise<SaveOut> {
+async function saveUrl(db: Db, readers: Readers, log: FeedLog, ws: string, raw: unknown, nowMs: number, sharedTitle: string | null = null, reading: string | null = null): Promise<SaveOut> {
   const target = saveTarget(raw);
   if (!target) throw new Fail(400, "URL_REFUSED");
   await useDaily(db, ws, "save_n", SAVE_DAILY, nowMs);
   // 채널 스크랩(운영자 전용) 줄과 같은 주소면 서버 함수가 운영자 밖을 거절한다 — 그때는 409(저장소 장애와 구별).
   const have = (await db.get(`app_news_articles?url_key=eq.${encodeURIComponent(target.key)}&select=origin&limit=1`))[0];
   const call = async (url: string, key: string, page: Row | null) => {
-    try { return await userSave(db, ws, url, key, page); }
+    try { return await userSave(db, ws, url, key, page, reading); }
     catch (e) { if (e instanceof Fail && have?.origin === "tg_scrap") throw new Fail(409, "UNAVAILABLE"); throw e; }
   };
   const first = await call(target.url, target.key, null);
@@ -1684,9 +1686,12 @@ export function createNewsFeedHandler(deps: NewsFeedDeps) {
       }
       if (action === "save_url") {
         // {url} 또는 {url, title}(S67-10: 공유 창이 넘긴 제목, 글자 SHARE_TITLE_IN_MAX자까지).
-        if (!exactKeys(b, ["url"]) && !exactKeys(b, ["url", "title"])) throw new Fail(400, "INVALID_BODY");
+        // reading(요청 4992): 저장한 글에 이미 넣은 줄 id — 그 줄에 기사를 잇는다(새 줄 없음). 하루 SAVE_DAILY번·주소 규칙은 같다.
+        const { reading = null, ...rest } = b;
+        if ("reading" in b && (typeof reading !== "string" || !UUID.test(reading))) throw new Fail(400, "INVALID_BODY");
+        if (!exactKeys(rest, ["url"]) && !exactKeys(rest, ["url", "title"])) throw new Fail(400, "INVALID_BODY");
         if ("title" in b && b.title !== null && (typeof b.title !== "string" || b.title.length > SHARE_TITLE_IN_MAX)) throw new Fail(400, "INVALID_BODY");
-        return json(await saveUrl(db, readers, log, who.workspaceId, b.url, nowMs, shareTitle(b.title)));
+        return json(await saveUrl(db, readers, log, who.workspaceId, b.url, nowMs, shareTitle(b.title), reading as string | null));
       }
       // NEWS-모두에게열기 E3: open·translate는 공용 기사 한 줄에 읽고 쓴다(기사마다 원문 읽기·번역 1번). 하루 한도·AI 사용량은 누른 사람 작업공간.
       const reads = makeUserReads(sb, deps.env("SUPABASE_ANON_KEY") ?? "", auth!.slice("Bearer ".length), doFetch);
