@@ -116,13 +116,21 @@
     for(const key of keys){const value=params.get(key);if(value&&PLACE_VALUE.test(value))out[key]=value;}
     return out;
   }
+  let overlayPlace=null;
   function setPlace(view,values={}){
     const keys=PLACE_PARAMS[view];
     if(!keys||api.current!==view)return false;
-    holdForWindow();
-    // A layer or a window is closing (its history.back() has not arrived yet): the place is written on the entry the screen ends on, after it.
-    // (주간 점검 12/13 1번, 요청 4386 A: a write now would only change the closed window's entry, and a reload would open it again.)
+    // A layer is closing (its history.back() has not arrived yet): the place is written on the entry the screen ends on, after it.
     if(releasing){pendingPlace={view,values:{...(pendingPlace?.view===view?pendingPlace.values:{}),...values}};return true}
+    // 주간 점검 12/13 1번(요청 4386 A): a phone window (mobile-modal-history.js) is closing — its own entry is still the current one and its
+    // history.back() comes right after. The place is written on the entry the screen ends on once that back arrives (a write now would only
+    // change the window's entry, and the screen's entry would keep the old place, so a reload reopened the closed window).
+    const overlay=history.state?.kptuOverlay,overlayEl=typeof overlay==='string'?document.getElementById(overlay):null;
+    if(overlayEl?.dataset.kptuHistoryOpen==='1'&&overlayEl.classList.contains('hidden')){
+      if(!overlayPlace)window.addEventListener('popstate',()=>queueMicrotask(()=>{const p=overlayPlace;overlayPlace=null;if(p)setPlace(p.view,p.values)}),{once:true});
+      overlayPlace={view,values:{...(overlayPlace?.view===view?overlayPlace.values:{}),...values}};
+      return true;
+    }
     if(viewFromUrl()!==view||!authenticatedShellReady())return false;
     const u=new URL(location.href);
     for(const [key,value] of Object.entries(values)){
@@ -198,7 +206,6 @@
   // NAV-PC뒤로직전2: picks:true = a base layer a PC '목록 | 상세' list sits on (a tab of a screen kept as one layer, e.g. 사진 [폴더]).
   // Picks made on it are steps above its entry (recordPick), so ‹ goes item by item and then closes the layer as before.
   function openLayer(name,{close,reopen=null,adoptOnly=false,picks=false}){
-    holdForWindow();
     const fromSource=adoptSourceEntry(name,{close,reopen});
     if(fromSource)return fromSource;
     const known=layers.find(layer=>layer.name===name);
@@ -251,7 +258,6 @@
   }
   function leaveClosed(){
     const batch=closing;closing=null;
-    if(!batch)return; // 그사이 화면이 바뀌어 겹을 모두 잊었다(forgetLayers)
     const entry=here();
     // Still-open layers below stay: go back only to just above the highest of them.
     const keep=layers.filter(layer=>!deferred.includes(layer)&&layerAlive(layer)).reduce((max,layer)=>Math.max(max,layer.index),-1);
@@ -264,37 +270,9 @@
   function settleReleased(){const list=released;released=[];list.forEach(resolve=>queueMicrotask(resolve))}
   // STAB-흔들림 3654: 닫은 겹의 뒤로가기가 아직 오지 않았으면 그 약속(없으면 null). 제 기록 칸을 넣는 메뉴·작은 창(menu-dismiss.js menusSettling)이
   // 그 뒤에 열어야, 늦게 온 뒤로가기가 막 연 메뉴의 칸을 지워 메뉴를 닫지 않는다.
-  function layerSettling(){holdForWindow();return releasing?new Promise(resolve=>released.push(resolve)):null}
+  function layerSettling(){return releasing?new Promise(resolve=>released.push(resolve)):null}
   // A view change ends the layers of the view left; their owners close them on kptu:view-changed.
-  function forgetLayers(){layers.length=0;deferred=[];releasing=0;closing=null;landing=null;lateStep=null;windowHeld=false;pendingSub=null;pendingPlace=null;settleReleased()}
-  // 닫힌 창(.modal)·겹의 뒤로가기가 아직 오지 않은 사이의 화면 이동: 화면은 바로 바꾸고, 주소(기록 칸)는 그 뒤로가기가 온 뒤에 적는다.
-  // 먼저 적으면 늦게 온 뒤로가기가 새 칸을 지워 떠난 화면으로 되돌아간다(새 노트 [저장] 직후 다른 화면으로 가면 노트로 돌아가던 것).
-  // 기다리는 동안 새 화면의 자리·겹은 겹 닫기와 같은 길(releasing)로 함께 미뤄진다.
-  let lateStep=null,windowHeld=false;
-  // 창의 뒤로가기는 mobile-modal-history.js가 부른다. 그것도 '닫는 중인 겹' 하나로 센다: 그 사이의 이동·자리·새 겹이 모두 도착한 뒤에 적힌다.
-  function holdForWindow(){
-    const windows=window.KPTUMobileModalHistory,entry=here();
-    if(windowHeld||!windows?.leaving?.())return;
-    if(entry&&layers.some(layer=>layer.key===entry.key))return; // 지금 칸은 창 위에 아직 열린 겹의 것이다
-    windowHeld=true;releasing++;
-    if(entry&&!closing)landing=standIndex(entry)-1;
-    // 숨긴 직후라 아직 부르지 않았을 수 있다. 끝내 부르지 않으면(창의 주인이 제 기록 칸을 직접 치움) 기다리지 않는다.
-    queueMicrotask(()=>{
-      if(!windowHeld||windows.leaving())return;
-      windowHeld=false;
-      if(Number.isInteger(landing))landing++;
-      if(--releasing)return;
-      landing=null;writeLateStep();flushPending();settleReleased();
-    });
-  }
-  function writeLateStep(){
-    const step=lateStep;lateStep=null;
-    if(!step)return false;
-    if(!step.replace)rememberScroll(here()?.key,step.y); // 떠난 화면의 자리는 뒤로가기가 닿은 그 화면의 칸에
-    if(api.current===step.view)syncUrl(step.view,{replace:step.replace,sub:step.sub});
-    rememberRoute();
-    return true;
-  }
+  function forgetLayers(){layers.length=0;deferred=[];releasing=0;closing=null;landing=null;pendingSub=null;pendingPlace=null;settleReleased()}
   function flushPending(){
     const step=pendingSub,where=pendingPlace;pendingSub=null;pendingPlace=null;
     if(step&&api.current===step.view)writeSub(step.view,step.sub,{replace:step.replace});
@@ -381,10 +359,8 @@
     if(layerReturn){layerReturn=false;return}
     if(releasing){
       releasing--;
-      // 미뤄 둔 이동이 있으면 뒤로가기는 닫힌 창·겹의 칸을 치운 것뿐이다: 새 화면의 주소를 적고 화면은 그대로 둔다.
-      const stepped=!!lateStep;
-      if(!releasing){landing=null;windowHeld=false;writeLateStep();flushPending();}
-      if(!stepped)restoreFromUrl('popstate');
+      if(!releasing){landing=null;flushPending();}
+      restoreFromUrl('popstate');
       if(!releasing)settleReleased();
       return;
     }
@@ -581,9 +557,6 @@
       try{fine=(await ready())!==false}catch(err){console.error('open ready',view,err)}
       if(!fine||!stillLatest(token))return false;
     }
-    // 방금 닫은 창·겹의 뒤로가기가 아직 오는 중이면 그것부터 받는다: 새 화면의 칸(sourceEntry·돌아올 자리)은 도착한 칸을 기준으로 정한다.
-    const settling=layerSettling();
-    if(settling){await settling;if(!stillLatest(token))return false}
     const hadWindow=!!windowHere(),from=api.current;
     if(hadWindow){
       // Closing the window is a traversal of its own (the screens may step on it): the line stays asked while the screen is the same.
@@ -826,23 +799,18 @@
       return false;
     }
     const changing=!!api.current&&api.current!==view;
-    const writes=updateUrl&&(appReady()||authenticatedShellReady());
-    holdForWindow();
-    const held=windowHeld,late=writes&&source!=='popstate'&&(changing||lateStep)?releasing-(closing?1:0):0;
     if(changing){
       // The screen left keeps its scroll position on its own entry: the entry shown now (a step), or the one just left (Back/Forward).
       if(source==='popstate'){if(fromEntry)rememberScroll(fromEntry.key,fromEntry.y)}
       else rememberScroll(entry?.key,window.scrollY);
     }
-    const leftStep=lateStep,leftY=window.scrollY;
     if(api.current!==view){forgetLayers();pickNow=null}
-    if(late>0){releasing=late;windowHeld=held;lateStep={view,sub,replace:replaceUrl||source==='api',y:leftStep?leftStep.y:leftY}}
     document.querySelectorAll('#appView .view-panel').forEach(panel=>panel.classList.toggle('hidden',panel!==target));
     syncNavigationState(view);
     api.current=view;api.sub=sub;
     const navBehavior=['restore','ready','session','popstate'].includes(source)?'auto':'smooth';
     requestAnimationFrame(()=>keepActiveNavigationVisible(view,{behavior:navBehavior}));
-    if(writes&&!(late>0))syncUrl(view,{replace:replaceUrl||source==='api',sub});
+    if(updateUrl&&(appReady()||authenticatedShellReady()))syncUrl(view,{replace:replaceUrl||source==='api',sub});
     rememberRoute();
     if(scroll)window.scrollTo({top:0,behavior:'instant'});
     const detail={view,source,sub,...(before.detail.retainBasketDraft?{retainBasketDraft:true}:{}),...(areas?{areas:true}:{}),...(hold?{hold:true}:{})};
@@ -948,7 +916,6 @@
   function setSub(view,sub,{replace=false}={}){
     if(api.current!==view||!SUB_PARAMS[view]||!authenticatedShellReady())return false;
     sub=subName(view,sub);
-    holdForWindow();
     if(releasing){pendingSub={view,sub,replace:replace&&pendingSub?.replace!==false};return true}
     return writeSub(view,sub,{replace});
   }
