@@ -9,7 +9,7 @@ const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const T0 = Date.parse('2026-10-06T01:00:00Z');
 
 function lockServer({ pin = null, features = [], relock = '5m' } = {}) {
-  const s = { pin, features, relock, fail: 0, blocked: null, calls: [], diaryReads: 0 };
+  const s = { pin, features, relock, fail: 0, blocked: null, calls: [], diaryReads: 0, weekReads: 0 };
   const read = () => ({ has_pin: !!s.pin, features: s.features, relock: s.relock, left: s.blocked ? 0 : 5 - s.fail, blocked_until: s.blocked });
   const tryPin = p => {
     if (s.blocked) return { ok: false, left: 0, blocked_until: s.blocked };
@@ -40,7 +40,7 @@ function lockServer({ pin = null, features = [], relock = '5m' } = {}) {
       return route.fulfill({ status: 404, body: '' });
     });
     // 하루 기록 자료 읽기(app_notes kind=diary)를 센다 — 잠긴 동안 0이어야 한다.
-    page.on('request', req => { const u = req.url(); if (u.startsWith(SB + '/rest/v1/app_notes') && /kind=eq\.diary/.test(u)) s.diaryReads++; });
+    page.on('request', req => { const u = req.url(); if (u.startsWith(SB + '/rest/v1/app_notes') && /kind=eq\.diary/.test(u)) { s.diaryReads++; if (new URL(u).searchParams.get('limit') === '7') s.weekReads++; } });
   };
   return s;
 }
@@ -79,9 +79,11 @@ test('켜기 → PIN 정하기 → 하루 기록 잠김(자료 안 읽음) → �
   // 화면이 PIN·풀림 상태를 기기 저장소에 남기지 않는 것은 저장소 검사(browser-storage-audit)가 앱 코드 전체에서 본다. 아래 새로고침 = 다시 잠김.
 
   // 방금 PIN을 넣었으니 풀린 채 — 잠금 화면을 떠난 뒤 5분이 지나면 잠긴다.
+  // 홈으로 돌아오면 홈 '오늘 한 일'이 같은 표(하루 기록)를 이레 치(limit=7) 한 번 읽는다. 아직 풀려 있는 때의 정당한 읽기다.
+  // 그 요청이 실제로 나간 것을 본 뒤에 잠그고 센다 — 느린 기계에서 뒤로 밀려 '잠긴 동안 읽음'으로 섞이지 않게. 잠긴 동안은 어떤 읽기도 0이어야 한다.
+  const weekBefore = server.weekReads;
   await go(page, 'home');
-  // 홈 '오늘 사진'은 하루 기록이 잠겨도 그날 넣은 사진 칸만 읽는다(S67-69). 그 읽기가 끝난 뒤(건수 글자)에 센다 — 홈 읽기가 늦게 나가
-  // 아래 '잠긴 동안 읽지 않음' 수에 섞이지 않게(TODAYPHOTO: 사진 모듈이 하나 늘어 첫 홈 읽기가 조금 늦어짐).
+  await expect.poll(() => server.weekReads).toBe(weekBefore + 1);
   await expect(page.locator('#journalRoot [data-journal-photos-count]')).not.toHaveText('');
   await page.clock.setFixedTime(new Date(T0 + 6 * 60 * 1000));
   const readsBefore = server.diaryReads;

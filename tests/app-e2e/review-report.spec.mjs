@@ -308,10 +308,19 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await page.getByRole('button', {name:'되돌리기'}).click();
       await expect(lanes).toHaveCount(n);
       await lanes.first().locator('.rr-lane-menu').click(); await menu('lane').click();
+      await expect(lanes).toHaveCount(n - 1); // 서버 값만 보면 첫 번째 빼기 때 값으로 지나가, 아직 안 빠진 줄을 세게 된다
       await expect.poll(() => Object.keys(seen.patches.at(-1)?.metadata.review.report.edits || {})).toEqual([`x:${name}`]);
       // 표시 하나만 빼기: 그 줄의 표시가 하나 준다
       const second = lanes.first(), marks = await second.locator('.rr-track .rr-m').count();
-      if (marks > 1) { await second.locator('.rr-lane-menu').click(); await menu('m0').click(); await expect(second.locator('.rr-track .rr-m')).toHaveCount(marks - 1); await page.getByRole('button', {name:'되돌리기'}).click(); await expect(second.locator('.rr-track .rr-m')).toHaveCount(marks); }
+      if (marks > 1) {
+        await second.locator('.rr-lane-menu').click(); await menu('m0').click();
+        await expect(second.locator('.rr-track .rr-m')).toHaveCount(marks - 1);
+        // 표시는 바로 빠지고 알림은 저장된 뒤에 뜬다. 그 전에는 앞 알림('… 줄을 뺐어요')의 [되돌리기]가 남아 있어 줄이 되살아난다 — 이 표시의 알림을 보고 누른다.
+        await expect(page.getByText(/표시를 뺐어요\.?$/).last()).toBeVisible();
+        await page.getByRole('button', {name:'되돌리기'}).click();
+        await expect(second.locator('.rr-track .rr-m')).toHaveCount(marks);
+        await expect.poll(() => Object.keys(seen.patches.at(-1)?.metadata.review.report.edits || {})).toEqual([`x:${name}`]); // 되돌린 것이 저장된 뒤 새로 고친다
+      }
       await page.reload(); await ready(page);
       await expect(lanes).toHaveCount(n - 1); await expect(view(page).locator('.rr-lane-head b', {hasText:name})).toHaveCount(0);
       await view(page).locator('[data-rr-again]').click();

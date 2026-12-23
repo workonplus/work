@@ -26,7 +26,7 @@ const flows={
   },
 };
 const N=Number(process.env.DIAG_N||100);
-for(const name of Object.keys(flows))for(const hold of [true,false])for(let i=0;i<N;i++)test(`진단 ${name} ${hold?'붙잡음':'걸기만'} ${i}`,async({page})=>{
+for(const name of ['할일'])for(const hold of [true,false])for(let i=0;i<(hold?N*4:N);i++)test(`진단 ${name} ${hold?'붙잡음':'걸기만'} ${i}`,async({page})=>{
   const {log,add}=await start(page);let bad='';
   try{const act=await flows[name](page,hold);add('부름');await act();add('답 옴')}catch(e){bad=String(e).split('\n')[0];add('오류 '+bad)}
   await page.waitForTimeout(bad?1500:200);
