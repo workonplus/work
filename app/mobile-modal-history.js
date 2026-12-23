@@ -38,11 +38,9 @@
   // 닫힌 창의 뒤로가기가 아직 오지 않았는가: 이미 불렀거나(leavingBack), 숨긴 직후라 위 sync가 곧 부를 때.
   // 그 사이의 화면 이동은 app-router.js가 이 값을 보고 주소 적기를 뒤로가기가 온 뒤로 미룬다(늦은 뒤로가기가 이동을 되돌리지 않게).
   let leavingBack='';
-  window.addEventListener('popstate',event=>{if(event.state?.kptuOverlay!==leavingBack)leavingBack=''}); // 창 위 작은 겹의 뒤로가기가 먼저 오면 아직 창의 칸이다
+  window.addEventListener('popstate',event=>{if(event.state?.kptuOverlay!==leavingBack)leavingBack=''},true); // 창 위 작은 겹의 뒤로가기가 먼저 오면 아직 창의 칸이다
   function leaving(){
-    // popstate를 듣는 차례(라우터가 먼저일 수 있음)에 기대지 않게, 지금 칸이 아직 그 창의 것인지로 정한다.
-    if(leavingBack&&history.state?.kptuOverlay===leavingBack)return true;
-    leavingBack='';
+    if(leavingBack)return true;
     const id=history.state?.kptuOverlay,modal=id&&document.getElementById(id);
     return !!modal&&modal.dataset.kptuHistoryOpen==='1'&&modal.dataset.kptuHistoryClosing!=='pop'&&tracks(modal)&&!isVisible(modal);
   }
