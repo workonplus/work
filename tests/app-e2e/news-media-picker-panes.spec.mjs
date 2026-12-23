@@ -13,6 +13,8 @@ for (const width of [412, 1280]) {
     const { errors, server } = await start(page, width);
     server.sources.set('news-fake-en', { source_key: 'news-fake-en', enabled: true, last_ok_at: '2026-10-06T00:07:00Z', last_error: null }); // 국제 묶음도 켜 둔다
     await openNews(page, width);
+    // 화면을 열 때 같은 목록을 두 번 읽는다(둘째가 늦게 나간다). 둘 다 나간 뒤부터 세야 아래 '서버에 새 글 요청 없음'이 그 읽기와 섞이지 않는다.
+    await expect.poll(() => server.calls.filter(c => c.what === 'app_news_articles' && c.query.includes('order=kst_day')).length).toBe(2);
     const dd = page.locator('.sf-tools [data-nw-media]');
     await dd.click();
     const pick = mediaPicker(page);
