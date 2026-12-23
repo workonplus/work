@@ -32,7 +32,7 @@ test('Android callback success emits only sealed handoff on the existing query t
   expect(await page.locator('#backToApp').getAttribute('href')).not.toMatch(/payload|synthetic-|access_token|refresh_token/);
 });
 
-test('actual loader scrubs mixed handoff/OAuth on failure before bootstrap and cannot replay after reload',async({page})=>{
+for(const started of [true,false])test(`actual loader scrubs mixed handoff/OAuth before bootstrap and cannot replay after reload (${started?'이 브라우저가 시작한 로그인, 전달 실패':'시작하지 않은 로그인은 무시'})`,async({page})=>{
   let consumes=0,refreshes=0;
   await page.route('https://xmlkxfjeagycwttklxjw.supabase.co/**',async route=>{
     const url=new URL(route.request().url());
@@ -44,12 +44,15 @@ test('actual loader scrubs mixed handoff/OAuth on failure before bootstrap and c
     if(url.pathname==='/auth/v1/token')refreshes++;
     return route.fulfill({status:401,contentType:'application/json',body:'{}'});
   });
+  // 표시는 로그인 버튼과 같은 함수로 세운다(저장소를 직접 만지지 않음).
+  await page.goto(`${BASE}/app/login/`,{waitUntil:'domcontentloaded'});
+  if(started)await page.evaluate(()=>{window.KPTURuntime.login.begin()});
   await page.goto(`${BASE}/app/?handoff=opaque#access_token=synthetic-access&refresh_token=synthetic-refresh`,{waitUntil:'domcontentloaded'});
   await expect(page).toHaveURL(/\/app\/login\//);
   expect(await page.evaluate(key=>localStorage.getItem(key),SESSION)).toBeNull();
   await page.reload({waitUntil:'domcontentloaded'});
   await expect(page.locator('#googleLoginBtn')).toBeVisible();
-  expect(consumes).toBe(1);
+  expect(consumes).toBe(started?1:0);
   expect(refreshes).toBe(0);
   expect(page.url()).not.toMatch(/handoff|synthetic-/);
 });

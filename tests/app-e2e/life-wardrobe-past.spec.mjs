@@ -20,10 +20,10 @@ const notice = page => page.locator('.kptu-notice-text'), over = page => page.ev
 const menu = (page, text) => page.getByText(text, { exact: true }).filter({ visible: true }).last(), reason = (page, name) => sheet(page).locator('[data-lt-reason]', { hasText: name }), undo = page => page.getByRole('button', { name: '되돌리기' }).last().click();
 const field = (page, label) => detail(page).getByLabel(label, { exact: true });
 
-async function open(page, width, height, { query = '?view=wardrobe', ...server } = {}) {
+async function open(page, width, height, { query = '?view=wardrobe&cloth=all', ...server } = {}) {
   await page.setViewportSize({ width, height }); const errors = []; page.on('pageerror', e => errors.push(e.message));
   const srv = wardrobeServer(page, { folders: rooms(), ...server }); await openHome(page, { menuLayout: null, query, beforeLoad: srv.install });
-  if (query === '?view=wardrobe') await expect(view(page).locator('[data-lw-screen]')).toBeVisible();
+  if (query === '?view=wardrobe&cloth=all') await expect(view(page).locator('[data-lw-screen]')).toBeVisible();
   const defs = () => srv.s.folders.filter(f => [U(1), U(2), U(3)].includes(f.id)).flatMap(f => f.props_def || []), prop = name => defs().find(p => p.name === name);
   const saved = n => { const row = srv.row(U(n)), r = prop('보낸 사유'), v = name => row.props?.[prop(name)?.id] ?? null; return { reason: r?.options.find(o => o.id === row.props?.[r.id])?.name ?? null, day: v('보낸 날'), price: v('판 값'), memo: v('보낸 한마디') }; };
   return { ...srv, errors, prop, saved };
@@ -66,7 +66,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
 
   test('뒤로가기: 판 → 한 벌 → 지난 옷 → 옷장 → 앞 화면, 한 겹씩', async ({ page }) => {
     const { errors } = await open(page, width, height, { query: '?view=home', folders: withDefs(), notes: [...clothes(), ...gone()] });
-    await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await expect(names(page)).toHaveCount(3); await opener(page).click(); await ask(page, 111, '사유·날짜 수정');
+    await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await view(page).locator('[data-lw-tab="cloth"]').click(); await expect(names(page)).toHaveCount(3); await opener(page).click(); await ask(page, 111, '사유·날짜 수정');
     await expect(reason(page, '당근')).toHaveAttribute('aria-pressed', 'true'); await expect(sheet(page).locator('[data-lt-price]')).toHaveValue('20,000'); await expect(sheet(page).locator('[data-lt-day]')).toHaveValue('2026-09-01');
     await page.goBack(); await expect(sheet(page)).toHaveCount(0); await expect(detail(page)).toBeVisible(); await page.goBack(); await expect(detail(page)).toBeHidden(); await expect(names(page)).toHaveText(['가상 줄무늬 니트', '가상 체크 바지']);
     await page.goBack(); await expect(names(page)).toHaveCount(3); expect(await now(page)).toBe('wardrobe'); await page.goBack(); await expect.poll(() => now(page)).toBe('home'); expect(errors).toEqual([]);
