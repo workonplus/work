@@ -35,7 +35,7 @@ for(const [label,width] of [['pc',1280],['phone',390]]){
   await expect(row.locator('[data-wd-up-edit]')).toHaveCount(0);
   await expect(row.locator('.wd-log-main p').first()).toHaveText('기존 조직 기록\n둘째 줄');
   const patches=await page.evaluate(()=>window.__detailState.patches);expect(patches).toHaveLength(1);
-  expect(patches[0].body).toEqual({raw_text:'기존 조직 기록\n둘째 줄'});expect(patches[0].path).toContain('id=eq.old-log');expect(patches[0].path).toContain('organization_id=eq.'+await page.evaluate(()=>window.__detailState.ids.org));
+  expect(patches[0].body).toEqual({raw_text:'기존 조직 기록\n둘째 줄',updated_at:expect.any(String)});expect(patches[0].path).toContain('id=eq.old-log');expect(patches[0].path).toContain('organization_id=eq.'+await page.evaluate(()=>window.__detailState.ids.org));
   await expect(row.locator('[data-wd-up-menu]')).toBeFocused();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  });
