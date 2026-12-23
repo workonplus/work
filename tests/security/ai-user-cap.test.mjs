@@ -63,3 +63,50 @@ test('news·outside: old news month limit first, then the per-person cap; unread
   assert.equal(await aiMonthStop(db([],{...base,openai_input_tokens:30_000_000,exempt:true}),'ws-1',NOW),null);
   assert.equal(await aiMonthStop(db([],base,true),'ws-1',NOW),'USAGE_UNAVAILABLE');
 });
+
+// 이용자 기능 줄이기(이슈 #5071): DB가 허용 없는 작업공간에 cap_krw 0 + ai_off를 준다. 0을 '한도 없음'이나 기본값(3,000원)으로 읽는 곳이 없어야 한다.
+const OFF={...base,cap_krw:0,ai_off:true};
+test('ai off (cap 0): shared judge, reader, news stop and the screen line all read 0 as 0',async()=>{
+  assert.deepEqual(cap.judgeAiMonth(OFF),{month:'2026-11',exempt:false,cap_krw:0,used_krw:0,capped:true});
+  const refused={ok:false,status:429,code:'ai_monthly_cap',message:cap.aiCapMessage(0)};
+  assert.match(refused.message,/한도\(0원\)/);
+  assert.deepEqual(await cap.checkAiUserCap(async()=>OFF),refused);
+  assert.deepEqual(await cap.checkAiUserCap(async()=>({...OFF,cap_krw:'0'})),refused,'글자 0도 0');
+  // 한도 칸이 비어 와도(null·없음) 열리지 않는다.
+  assert.equal((await cap.checkAiUserCap(async()=>({...OFF,cap_krw:null}))).ok,false);
+  assert.equal((await cap.checkAiUserCap(async()=>({...OFF,cap_krw:undefined}))).code,'usage_unavailable');
+  await assert.rejects(cap.assertAiUserCap({rpc:async()=>({data:OFF,error:null})},'ws-1'),e=>e.code==='ai_monthly_cap'&&e.status===429);
+  const db={get:async p=>p.startsWith('rpc/')?[OFF]:[],send:async()=>[]};
+  assert.equal(await aiMonthStop(db,'ws-1',Date.parse('2026-11-13T03:00:00Z')),'AI_MONTHLY_CAP');
+  assert.equal(app.isAiCap(refused),true);
+  assert.equal(app.aiCapText(refused.message),refused.message,'화면도 0원을 3,000원으로 바꾸지 않는다');
+  assert.deepEqual(app.aiMonthLine({ok:true,exempt:false,used_krw:0,cap_krw:0,capped:true}),{text:refused.message,capped:true});
+  assert.equal(app.aiMonthLine({ok:true,exempt:true,used_krw:0,cap_krw:0,capped:false}),null);
+});
+
+// 입구 전수: AI 주소를 가진 서버 함수는 이 목록뿐이고, 부르는 곳마다 앞에 한도 판정이 있다(새 함수·새 호출이 판정 없이 들어오면 깨진다).
+test('every edge function that can call AI passes the cap (or is operator-only)',async()=>{
+  const {readdirSync,readFileSync}=await import('node:fs');
+  const dir=new URL('../../supabase/functions/',import.meta.url);
+  const src=p=>readFileSync(new URL(p,dir),'utf8');
+  const files=readdirSync(dir,{recursive:true}).map(f=>String(f).split('\\').join('/')).filter(f=>/\.(ts|mjs|js)$/.test(f)&&!f.includes('node_modules/'));
+  const callers=files.filter(f=>/https:\/\/(api\.openai\.com|generativelanguage\.googleapis\.com|api\.anthropic\.com)/.test(src(f).replace(/^\s*\/\/.*$/gm,''))).sort();
+  assert.deepEqual(callers,['ai-assist/handler.ts','collector-feed/handler.ts','document-actions/brief.ts','document-ai-index/index.ts','library-files/index.ts',
+    'meeting-ai-draft/index.ts','meeting-ai-ingest/index.ts','meeting-transcribe/index.ts','news-feed/handler.ts','outside-feed/handler.ts','page-ai-draft/index.ts','plant-info/handler.ts']);
+  for(const f of callers.filter(f=>f!=='collector-feed/handler.ts'))assert.match(src(f),/checkAiUserCap\(|assertAiUserCap\(|aiMonthStop\(/,f);
+  // 수집 함수는 작업공간을 서버가 운영자 기능에서 정한다(이용자 작업공간으로는 돌지 않음).
+  assert.match(src('collector-feed/handler.ts'),/FEATURE_WORKSPACE_FN = "app_operator_feature_workspace"/);
+  for(const f of ['news-feed/handler.ts','outside-feed/handler.ts'])assert.match(src(f),/if \(!newsAllowed\(who\.workspaceId, [^\n]*throw new Fail\(403, "FEATURE_OFF"\)/,f);
+  // ai-assist: AI 호출마다 같은 함수 안 앞쪽에 checkBudget이 있다.
+  const a=src('ai-assist/handler.ts');
+  const starts=[...a.matchAll(/^(?:export )?(?:async )?function (\w+)/gm)].map(m=>[m.index,m[1]]);
+  const calls=[...a.matchAll(/await callOpenAi\(/g)].map(m=>m.index);
+  assert.ok(calls.length>=30);
+  for(const at of calls){const [from,name]=starts.filter(([i])=>i<at).at(-1);assert.match(a.slice(from,at),/await checkBudget\(/,name);}
+  assert.match(src('ai-assist/now-detail.ts'),/budget = await kit\.budget\([\s\S]*await kit\.ai\(/);
+  // 회의에 이어 붙이기: 만들 때와 단계마다(돌던 작업·[다시]) 판정.
+  const t=src('meeting-transcribe/index.ts');
+  assert.match(t,/async function stepOnce\([^\n]*\n\s*await userCap\(job\.workspace_id\);/);
+  assert.match(t,/insertJoin: async [^\n]*\n\s*await userCap\(String\(row\.workspace_id\)\);/);
+  assert.match(t,/TRANSCRIBE_OFF_ACTIONS = new Set\(\['upload', 'transcribe', 'job_start', 'job_retry'\]\)/);
+});

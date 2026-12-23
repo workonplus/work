@@ -189,3 +189,16 @@ test('AI-사람별한도: kind=ai_month gives only my own month line (no AI call
   await post(s.handler,{kind:'ai_month'},'stranger-token');
   assert.deepEqual(seen.at(-1),{p_workspace:OTHER_WS},'the stranger reads only the stranger workspace');
 });
+
+// 이용자 기능 줄이기(이슈 #5071): DB가 한도 0원 + ai_off를 주면(이번 달 사용 0이어도) 지금 서버 코드가 첫 요청부터 거절한다. 0을 3,000원으로 읽지 않는다.
+test('AI off (cap 0, nothing used yet): 429 ai_monthly_cap, no AI call, no usage written; the operator answer still works',async()=>{
+  const off={...AI_MONTH_UNDER,cap_krw:0,ai_off:true};
+  const {handler,calls,db}=harness({aiMonth:off});
+  const res=await post(handler,{kind:'note_title',id:id(1)});
+  assert.equal(res.status,429);assert.equal((await res.json()).error,'ai_monthly_cap');
+  assert.equal(calls.openai.length,0);assert.deepEqual(db.app_ai_daily_usage,[]);assert.equal(calls.rest.filter(c=>c.method!=='GET').length,0);
+  const month=await (await post(handler,{kind:'ai_month'})).json();
+  assert.deepEqual([month.cap_krw,month.capped,month.exempt],[0,true,false]);
+  const op=harness({aiMonth:{...AI_MONTH_UNDER,exempt:true,ai_off:false}});
+  assert.equal((await post(op.handler,{kind:'note_title',id:id(1)})).status,200);assert.equal(op.calls.openai.length,1);
+});
