@@ -8,7 +8,7 @@ const isLoginCallback=location.pathname.endsWith('/native-callback.html')||
 // 문법·실행 오류로 이 파일 전체를 멈춰 '돌아가는 중' 글만 남겼다 — 옛 브라우저도 읽는 문법만 쓴다.
 const androidPackage={android:'kr.or.kptu.work','android-play':'com.workonplus.app'};
 const knownAndroid=typeof native==='string'&&Object.prototype.hasOwnProperty.call(androidPackage,native);
-if((knownAndroid||native==='windows')&&isLoginCallback){
+if(knownAndroid&&isLoginCallback){
   window.__KPTU_NATIVE_BRIDGE__=true;
   const access=p.get('access_token')||q.get('access_token');
   const refresh=p.get('refresh_token')||q.get('refresh_token');
@@ -21,9 +21,7 @@ if((knownAndroid||native==='windows')&&isLoginCallback){
     history.replaceState({},'',location.pathname+(query?'?'+query:''));
     cleaned=true;
   }catch(e){}
-  const appTarget=params=>native==='windows'
-    ?'kptuwork://auth?'+params
-    :'intent://auth?'+params+'#Intent;scheme=kptuwork;package='+androidPackage[native]+';end';
+  const appTarget=params=>'intent://auth?'+params+'#Intent;scheme=kptuwork;package='+androidPackage[native]+';end';
   document.documentElement.innerHTML='<head><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="font-family:system-ui,sans-serif;padding:28px;line-height:1.6"><h2>WORK ON+ 앱으로 돌아가는 중입니다.</h2><p id="handoffStatus">로그인 정보를 안전하게 전달하고 있습니다.</p><p><a id="backToApp" style="display:none;padding:12px 16px;border-radius:10px;background:#17324d;color:#fff;text-decoration:none;font-weight:700">앱으로 돌아가기</a></p></body>';
   (async()=>{
     const st=document.querySelector('#handoffStatus');

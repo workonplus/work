@@ -12,9 +12,11 @@ function decodeJwt(token){
 function parseOAuthHash(){
   if(!location.hash || !location.hash.includes('access_token=')) return false;
   const p=new URLSearchParams(location.hash.slice(1));
+  // 주소에서 먼저 지운다. 로그인 버튼을 누른 브라우저에만 있는 표시(runtime-client.js login)가 없으면 돌아온 값을 읽지 않는다.
+  history.replaceState({},'',location.pathname+location.search);
   const access_token=p.get('access_token');
   const refresh_token=p.get('refresh_token');
-  if(!access_token || !refresh_token) return false;
+  if(!access_token || !refresh_token || !window.KPTURuntime.login.take()) return false;
   const expires_in=Number(p.get('expires_in')||3600);
   const payload=decodeJwt(access_token)||{};
   const session={
@@ -33,7 +35,6 @@ function parseOAuthHash(){
     }
   };
   window.KPTURuntime.session.write(session);
-  history.replaceState({},'',location.pathname+location.search);
   return true;
 }
 
