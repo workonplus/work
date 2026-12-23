@@ -3,8 +3,9 @@ begin;
 --   아침에 고른 꼭 할 것 셋, 저녁에 하루를 닫은 때·넘긴 일·내일 첫 일을 내 프로필 화면 기억(view_prefs)에 둔다(기기 저장 없음). 그 칸(day_plan)을 검사가 받게 한다.
 -- 바뀌는 것: 화면 기억 검사(app_profiles_view_prefs_check)에 칸 이름 day_plan 하나와 그 모양 규칙만 더한다. 허용 값 넓히기만.
 --   다른 칸 규칙·전체 한도 16000바이트는 20261221170000 profile_view_prefs_forget_seen 판 그대로(지우고 같은 이름으로 다시 만듦). 기존 행은 고쳐 쓰지 않는다.
---   더하기: 운영자 작업공간 전용 문 — 트리거 app_profiles_day_plan_gate + 함수 private.app_profile_day_plan_gate()(허용 표 full_app 줄이 없으면 day_plan 쓰기 거절).
--- 권한: grant·정책·RLS·새 열·외래 키 변경 없음(새 함수의 실행권 회수 한 줄뿐). 프로필 정책은 task12a 두 개 그대로(내 행만). 쓰기를 더 좁히기만 한다.
+--   더하기: 운영자 작업공간 전용 문 — 판정 private.app_day_plan_allowed(uuid) 한 곳 + 트리거 app_profiles_day_plan_gate(허용 표 full_app 줄이 없으면 day_plan 쓰기 거절)
+--   + 화면이 입구를 그릴지 묻는 public.app_day_plan_on()(로그인한 자신만, 참/거짓).
+-- 권한: 정책·RLS·새 열·외래 키 변경 없음. 새 함수 셋의 실행권 회수와 app_day_plan_on의 authenticated 실행권 하나뿐(anon·PUBLIC 없음). 프로필 정책은 task12a 두 개 그대로(내 행만). 쓰기를 더 좁히기만 한다.
 -- 적용은 커맨드센터가 docs/ops-db-workflow.md "승인 한 번 흐름"으로만 한다(이 브랜치는 적용 직전 정지).
 -- 앞 단계: 20261221170000_profile_view_prefs_forget_seen 기록이 있어야 한다(없으면 멈춘다). 그 뒤 다른 화면 기억 단계가 먼저 들어가면 사전 확인에서 멈추므로 그 판 위로 다시 줄 세운다.
 -- 짝: docs/20261226140000_profile_view_prefs_day_plan.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
@@ -28,7 +29,8 @@ begin
          where attrelid = 'public.app_profiles'::regclass and not attisdropped and attname = 'view_prefs') <> 1
      or exists (select 1 from pg_class where oid = 'public.app_profiles'::regclass and not relrowsecurity)
      or exists (select 1 from pg_class where oid = 'public.app_profiles'::regclass and relacl::text ~ '(^|[{,])(anon)?=')
-     or to_regprocedure('private.app_profile_day_plan_gate()') is not null
+     or to_regprocedure('private.app_profile_day_plan_gate()') is not null or to_regprocedure('private.app_day_plan_allowed(uuid)') is not null or to_regprocedure('public.app_day_plan_on()') is not null
+     or to_regprocedure('auth.uid()') is null
      or exists (select 1 from pg_trigger where tgrelid = 'public.app_profiles'::regclass and tgname = 'app_profiles_day_plan_gate')
      or to_regclass('public.app_operator_features') is null or to_regclass('public.app_workspace_members') is null
      or (select count(*) from pg_policy where polrelid = 'public.app_profiles'::regclass) <> 2
@@ -443,6 +445,22 @@ alter table public.app_profiles
 -- 화면 숨김이 아니라 서버가 거절한다(검사 위반과 같은 코드 23514 → 화면은 400으로 받아 그 칸만 되돌린다). 허용 표를 못 찾거나 줄이 없으면 닫힌다.
 -- 값이 그대로인 저장(다른 칸만 바꿈)과 칸을 지우는 저장은 막지 않는다 — 허용이 빠진 뒤에도 다른 화면 기억 저장이 막히지 않게.
 -- 허용 표(app_operator_features)는 API 역할에 권한이 없어 DEFINER로 읽는다(search_path 고정, 돌려주는 자료 없음 — 통과 또는 거절뿐).
+create function private.app_day_plan_allowed(p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_user is not null and exists (
+    select 1
+    from public.app_workspace_members m
+    join public.app_operator_features f on f.workspace_id = m.workspace_id and f.feature = 'full_app'
+    where m.user_id = p_user and m.role = 'owner'
+  )
+$$;
+revoke all on function private.app_day_plan_allowed(uuid) from public, anon, authenticated, service_role;
+
 create function private.app_profile_day_plan_gate()
 returns trigger
 language plpgsql
@@ -453,18 +471,26 @@ begin
   if tg_op = 'UPDATE' and (old.view_prefs -> 'day_plan') is not distinct from (new.view_prefs -> 'day_plan') then
     return new;
   end if;
-  if not exists (
-    select 1
-    from public.app_workspace_members m
-    join public.app_operator_features f on f.workspace_id = m.workspace_id and f.feature = 'full_app'
-    where m.user_id = new.user_id and m.role = 'owner'
-  ) then
+  if not private.app_day_plan_allowed(new.user_id) then
     raise exception 'DAY_PLAN_NOT_ALLOWED' using errcode = '23514';
   end if;
   return new;
 end
 $$;
 revoke all on function private.app_profile_day_plan_gate() from public, anon, authenticated, service_role;
+
+-- 화면이 입구를 그릴지 묻는 한 곳: 로그인한 사람 자신에 대해서만 참/거짓(남의 것은 물을 수 없다 — 인자 없음). 이 함수가 없으면(적용 전) 화면은 입구를 만들지 않는다.
+create function public.app_day_plan_on()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.app_day_plan_allowed((select auth.uid()))
+$$;
+revoke all on function public.app_day_plan_on() from public, anon, authenticated, service_role;
+grant execute on function public.app_day_plan_on() to authenticated;
 
 create trigger app_profiles_day_plan_gate before insert or update of view_prefs on public.app_profiles
   for each row when (new.view_prefs ? 'day_plan')
@@ -474,8 +500,11 @@ do $$
 begin
   if (select count(*) from pg_trigger where tgrelid = 'public.app_profiles'::regclass and tgname = 'app_profiles_day_plan_gate' and tgenabled = 'O' and not tgisinternal
         and tgfoid = to_regprocedure('private.app_profile_day_plan_gate()')) <> 1
-     or (select count(*) from pg_proc where oid = to_regprocedure('private.app_profile_day_plan_gate()') and prosecdef and proconfig = array['search_path=""']
-        and coalesce(proacl::text, '') !~ '(^|[{,])(anon|authenticated|service_role)?=') <> 1
+     or (select count(*) from pg_proc where oid in (to_regprocedure('private.app_profile_day_plan_gate()'), to_regprocedure('private.app_day_plan_allowed(uuid)'))
+        and prosecdef and proconfig = array['search_path=""'] and coalesce(proacl::text, '') !~ '(^|[{,])(anon|authenticated|service_role)?=') <> 2
+     or (select count(*) from pg_proc where oid = to_regprocedure('public.app_day_plan_on()') and prosecdef and proconfig = array['search_path=""']
+        and has_function_privilege('authenticated', oid, 'execute') and not has_function_privilege('anon', oid, 'execute')
+        and coalesce(proacl::text, '') !~ '(^|[{,])(anon|service_role)?=') <> 1
      or exists (select 1 from pg_class where oid = 'public.app_profiles'::regclass and not relrowsecurity)
      or exists (select 1 from pg_class where oid = 'public.app_profiles'::regclass and relacl::text ~ '(^|[{,])(anon)?=')
      or (select count(*) from pg_policy where polrelid = 'public.app_profiles'::regclass) <> 2
@@ -491,5 +520,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261226140000', 'profile_view_prefs_day_plan', array['DAY plan: app_profiles_view_prefs_check rebuilt on the profile_view_prefs_forget_seen version with one more key day_plan (object: open = day + up to 3 hashed picks, close = day + optional UTC ISO at, hashed first, 1-20 hashed moved); every other key rule and the 16000 byte limit unchanged; new gate trigger app_profiles_day_plan_gate + definer function private.app_profile_day_plan_gate() refuse day_plan writes unless the owner workspace has operator feature full_app; no grant, policy, RLS or row change']);
+values ('20261226140000', 'profile_view_prefs_day_plan', array['DAY plan: app_profiles_view_prefs_check rebuilt on the profile_view_prefs_forget_seen version with one more key day_plan (object: open = day + up to 3 hashed picks, close = day + optional UTC ISO at, hashed first, 1-20 hashed moved); every other key rule and the 16000 byte limit unchanged; new gate trigger app_profiles_day_plan_gate + definer functions private.app_profile_day_plan_gate() and private.app_day_plan_allowed(uuid) refuse day_plan writes unless the owner workspace has operator feature full_app; new public.app_day_plan_on() (authenticated only, boolean about the caller) tells the screen whether to draw the entry; no policy, RLS or row change']);
 commit;

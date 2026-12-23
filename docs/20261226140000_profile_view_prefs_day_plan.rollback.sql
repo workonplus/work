@@ -18,7 +18,9 @@ begin
 end
 $$;
 drop trigger if exists app_profiles_day_plan_gate on public.app_profiles;
+drop function if exists public.app_day_plan_on();
 drop function if exists private.app_profile_day_plan_gate();
+drop function if exists private.app_day_plan_allowed(uuid);
 alter table public.app_profiles drop constraint app_profiles_view_prefs_check;
 alter table public.app_profiles
   add constraint app_profiles_view_prefs_check check (

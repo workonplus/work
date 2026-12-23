@@ -245,8 +245,13 @@ test('view prefs day plan: plan, dry-run, apply, own-row writes, CHECK and guard
    assert.equal((await write(STRANGER,STRANGER,{theme:'ink'})).rowCount,1,'other keys are still writable');
    await assert.rejects(write(STRANGER,STRANGER,{theme:'ink',day_plan:PLAN}),{code:'23514',message:/DAY_PLAN_NOT_ALLOWED/});
    assert.deepEqual(await saved_(STRANGER),{theme:'ink'});
-   // 문 함수는 API 역할이 직접 부를 수 없다.
-   for(const role of ['anon','authenticated','service_role'])assert.equal((await pool.query("select has_function_privilege($1,'private.app_profile_day_plan_gate()','execute') ok",[role])).rows[0].ok,false,role);
+   // 문 함수·판정 함수는 API 역할이 직접 부를 수 없다. 화면용 물음(app_day_plan_on)은 로그인한 사람만, 자기 것만 답한다.
+   for(const role of ['anon','authenticated','service_role'])for(const fn of ['private.app_profile_day_plan_gate()','private.app_day_plan_allowed(uuid)'])
+    assert.equal((await pool.query("select has_function_privilege($1,$2,'execute') ok",[role,fn])).rows[0].ok,false,role+' '+fn);
+   const on=sub=>as('authenticated',sub,async c=>(await c.query('select public.app_day_plan_on() ok')).rows[0].ok);
+   assert.equal(await on(OWNER),true);assert.equal(await on(STRANGER),false);assert.equal(await on(OUTSIDER),false,'a non-owner member of the operator workspace is not allowed');
+   await assert.rejects(as('anon','',c=>c.query('select public.app_day_plan_on()')),{code:'42501'});
+   await assert.rejects(as('service_role','',c=>c.query('select public.app_day_plan_on()')),{code:'42501'});
    // 허용이 빠진 뒤: 값이 그대로인 저장(다른 칸만 바꿈)과 칸 지우기는 되고, 바꾸기·새로 쓰기는 거절.
    await write(OWNER,OWNER,{theme:'ink',day_plan:PLAN});
    await pool.query("delete from public.app_operator_features where workspace_id=$1 and feature='full_app'",[WS_A]);

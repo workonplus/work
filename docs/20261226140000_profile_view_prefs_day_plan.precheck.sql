@@ -26,7 +26,7 @@ union all select 'view prefs check with 16000 limit and without day_plan',case w
   and pg_get_constraintdef(oid) ~ '<= 16000\D' and pg_get_constraintdef(oid) ~ 'upcoming_done' and pg_get_constraintdef(oid) ~ 'split_shut' and pg_get_constraintdef(oid) ~ '"plants"' and pg_get_constraintdef(oid) ~ '"wardrobe"'
   and pg_get_constraintdef(oid) ~ 'forget_seen' and pg_get_constraintdef(oid) !~ 'day_plan')=1 then '예' else '아니오' end
 union all select 'day plan saved',count(*)::text from public.app_profiles where view_prefs ? 'day_plan'
-union all select 'day plan gate absent',case when to_regprocedure('private.app_profile_day_plan_gate()') is null and not exists(select 1 from pg_trigger where tgrelid=to_regclass('public.app_profiles') and tgname='app_profiles_day_plan_gate') then '예' else '아니오' end
+union all select 'day plan gate absent',case when to_regprocedure('private.app_profile_day_plan_gate()') is null and to_regprocedure('private.app_day_plan_allowed(uuid)') is null and to_regprocedure('public.app_day_plan_on()') is null and not exists(select 1 from pg_trigger where tgrelid=to_regclass('public.app_profiles') and tgname='app_profiles_day_plan_gate') then '예' else '아니오' end
 union all select 'allow table and member table present',case when to_regclass('public.app_operator_features') is not null and to_regclass('public.app_workspace_members') is not null then '예' else '아니오' end
 union all select 'RLS enabled',case when exists(select 1 from pg_class where oid=to_regclass('public.app_profiles') and relrowsecurity) then '예' else '아니오' end
 union all select 'anon or public table privilege',case when has_table_privilege('anon','public.app_profiles','select,insert,update,delete')

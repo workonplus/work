@@ -20,7 +20,11 @@ select 'view prefs check and history agree' as item,case when checks.n=1 and che
 union all select 'day plan gate and history agree',case when (select count(*) from supabase_migrations.schema_migrations where version='20261226140000')
   = (select count(*) from pg_trigger where tgrelid=to_regclass('public.app_profiles') and tgname='app_profiles_day_plan_gate' and tgenabled='O' and not tgisinternal and tgfoid=to_regprocedure('private.app_profile_day_plan_gate()'))
   and (select count(*) from supabase_migrations.schema_migrations where version='20261226140000')
-  = (select count(*) from pg_proc where oid=to_regprocedure('private.app_profile_day_plan_gate()') and prosecdef and proconfig=array['search_path=""'] and coalesce(proacl::text,'') !~ '(^|[{,])(anon|authenticated|service_role)?=') then '예' else '아니오' end
+  = (select count(*) from pg_proc where oid=to_regprocedure('private.app_profile_day_plan_gate()') and prosecdef and proconfig=array['search_path=""'] and coalesce(proacl::text,'') !~ '(^|[{,])(anon|authenticated|service_role)?=')
+  and (select count(*) from supabase_migrations.schema_migrations where version='20261226140000')
+  = (select count(*) from pg_proc where oid=to_regprocedure('private.app_day_plan_allowed(uuid)') and prosecdef and proconfig=array['search_path=""'] and coalesce(proacl::text,'') !~ '(^|[{,])(anon|authenticated|service_role)?=')
+  and (select count(*) from supabase_migrations.schema_migrations where version='20261226140000')
+  = (select count(*) from pg_proc where oid=to_regprocedure('public.app_day_plan_on()') and prosecdef and proconfig=array['search_path=""'] and has_function_privilege('authenticated',oid,'execute') and not has_function_privilege('anon',oid,'execute') and coalesce(proacl::text,'') !~ '(^|[{,])(anon|service_role)?=') then '예' else '아니오' end
 union all select 'RLS still enabled',case when exists(select 1 from pg_class where oid=to_regclass('public.app_profiles') and relrowsecurity) then '예' else '아니오' end
 union all select 'two owner policies',case when (select count(*) from pg_policy where polrelid=to_regclass('public.app_profiles'))=2 then '예' else '아니오' end
 union all select 'no anon or public table privilege',case when not has_table_privilege('anon','public.app_profiles','select,insert,update,delete')
