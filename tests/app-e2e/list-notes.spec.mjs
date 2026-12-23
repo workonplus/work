@@ -77,6 +77,17 @@ for (const width of [412, 1280]) {
     await expect(line(page, 2)).toContainText('다른 기기에서 고친 이름'); expect(t.errors).toEqual([]);
   });
 
+  test(`${width}: 줄을 끄는 중이거나 노트를 고치는 중에는 답이 와도 다시 그리지 않고, 끝난 뒤 맞춰진다`, async ({ page }) => {
+    const t = await start(page, width);
+    await page.evaluate(() => { void import('/app/basket-data.js').then(m => m.readNoteList(window.KPTURuntime)).then(() => { window.__read = true; }); });
+    await expect.poll(() => page.evaluate(() => window.__read)).toBe(true); await t.settled(); await t.wait(); otherDevice(t);
+    const release = t.hold(); await t.go('note'); await enter(page);
+    const drag = on => page.evaluate(on => document.querySelector('#basketView [data-note-list]').parentElement.classList.toggle('re-active', on), on); // 공용 끌기 부품이 끄는 동안 붙이는 표시
+    await drag(true); release(); await t.settled(); await expect(line(page, 2)).toContainText('가상 노트 3'); await expect(line(page, 4)).toBeVisible();
+    await line(page, 0).click(); await page.locator('[data-note-detail] [data-note-more]').dispatchEvent('click'); await page.locator('#noteDocMenu').getByRole('button', {name: '수정', exact: true}).click(); const title = page.locator('#basketView [data-note-title-input]'); await title.fill('고치던 제목'); await drag(false); await page.waitForTimeout(900);
+    await expect(title).toHaveValue('고치던 제목'); expect(t.errors).toEqual([]);
+  });
+
   test(`${width}: 노트 고르기 창: 다시 열면 바로 보이고, 펼친 폴더·찾는 말·초점을 지킨 채 맞춰지며, 고른 노트의 마지막 두 줄은 새 글`, async ({ page }) => {
     const t = await start(page, width);
     await page.evaluate(() => { void import('/app/note-pick.js').then(({createNoteTarget}) => {
