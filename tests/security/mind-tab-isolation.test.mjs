@@ -12,7 +12,7 @@ const ALLOWED=new Set([
  MIGRATION,
  'docs/20261226130000_mind_tab.precheck.sql','docs/20261226130000_mind_tab.snapshot.sql','docs/20261226130000_mind_tab.postcheck.sql',
  'docs/20261226130000_mind_tab.rollback.sql','docs/20261226130000_mind_tab.summary.md',
- 'docs/migration-history.md','docs/design/mind-tab.md','docs/design/approved/mind-tab.md',
+ 'docs/migration-history.md','docs/design/mind-tab.md','docs/design/approved/mind-tab.md','app/ARCHITECTURE.md',
  'tests/auth-handoff/mind-tab-db.test.mjs','tests/security/mind-tab-isolation.test.mjs',
  // 내 기록 백업: '담지 않는 표' 목록에 까닭과 함께 이름만 적는다(읽지 않음).
  BACKUP,
