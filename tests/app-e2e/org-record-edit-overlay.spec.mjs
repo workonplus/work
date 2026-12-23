@@ -35,7 +35,7 @@ for(const [label,width] of [['pc',1280],['phone',390]]){
   await expect(row.locator('[data-wd-up-edit]')).toHaveCount(0);
   await expect(row.locator('.wd-log-main p').first()).toHaveText('기존 조직 기록\n둘째 줄');
   const patches=await page.evaluate(()=>window.__detailState.patches);expect(patches).toHaveLength(1);
-  expect(patches[0].body).toEqual({raw_text:'기존 조직 기록\n둘째 줄'});expect(patches[0].path).toContain('id=eq.old-log');expect(patches[0].path).toContain('organization_id=eq.'+await page.evaluate(()=>window.__detailState.ids.org));
+  expect(patches[0].body).toEqual({raw_text:'기존 조직 기록\n둘째 줄',updated_at:expect.any(String)});expect(patches[0].path).toContain('id=eq.old-log');expect(patches[0].path).toContain('organization_id=eq.'+await page.evaluate(()=>window.__detailState.ids.org));
   await expect(row.locator('[data-wd-up-menu]')).toBeFocused();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  });
@@ -101,10 +101,14 @@ test('phone: organization linked record ⋯ [메모] opens the record card over 
  await page.evaluate(()=>history.back());await expect(sheet).toBeHidden();await expect(modal).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>history.state?.kptuOverlay)).toBe('wdModal');
  // Swipe the card's top down: a short pull snaps back, a long one closes.
- await openCard();const grab=await sheet.locator('[data-record-sheet-grab]').boundingBox();
- const x=grab.x+40,y=grab.y+12;
+ // 카드는 메모 칸이 늦게 붙으며 위로 커진다. 다 붙은 뒤 재고, 제자리로 돌아왔는지는 높이가 아니라 끌린 만큼(transform)으로 본다.
+ await openCard();await expect(sheet.locator('[data-record-sheet-memos]')).not.toBeEmpty();
+ const head=sheet.locator('[data-record-sheet-grab]'),card=sheet.locator('[data-record-sheet-card]');
+ const spot=async()=>{const grab=await head.boundingBox();return[grab.x+40,grab.y+12];};
+ let [x,y]=await spot();
  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+30,{steps:4});await page.mouse.up();await expect(sheet).toBeVisible();
- const head=sheet.locator('[data-record-sheet-grab]');await expect.poll(async()=>Math.round((await head.boundingBox()).y)).toBe(Math.round(grab.y));
+ await expect.poll(()=>card.evaluate(el=>new DOMMatrixReadOnly(getComputedStyle(el).transform).m42)).toBe(0);
+ [x,y]=await spot();
  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+160,{steps:8});await page.mouse.up();
  await expect(sheet).toBeHidden();await expect(modal).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>history.state?.kptuOverlay)).toBe('wdModal');

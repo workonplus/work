@@ -89,7 +89,7 @@ for(const width of [412,1280])test(`조직 상세 기록 ⋯ [수정] 칸 날짜
  await form.locator('[data-wdue-field="day"]').fill('2026-09-12');
  await form.locator('[data-wd-up-save]').click();
  await expect(form).toHaveCount(0);
- expect(db.patches.at(-1)).toEqual({id:rec(11).id,occurred_at:'2026-09-12T12:00:00+09:00',end_day:null,day_none:false});
+ expect(db.patches.at(-1)).toEqual({id:rec(11).id,occurred_at:'2026-09-12T12:00:00+09:00',end_day:null,day_none:false,updated_at:expect.any(String)});
  await expect(row(page,11).locator('.wd-log-day')).toHaveText('9.12.');
  await expect(row(page,11).locator('.wd-log-main')).toContainText('합성 기록 11');
  // 없음

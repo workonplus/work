@@ -15,6 +15,8 @@ import {readPages, eachLane} from './page-reads.mjs';
 import {readList} from './list-sync.mjs';
 import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteListPath} from './view-first-reads.mjs';
 import {DOC_GEN} from './ed-schema.mjs';
+import {sameRecord} from './record-doc.mjs';
+import {saveIfSame, versionGuard} from './save-guard.mjs'; // 앱 점검 03: 고치려는 글이 그사이 바뀌었으면 저장하지 않는다
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
 const PAGE_SIZE = 100;
 // 기록 넣기 01(docs/design/note-record-embed.md 2-4): 노트 본문을 보내는 세 곳(saveNoteDoc·saveImportedNote·createNoteDoc)이 블록 세대 표시 g를 찍는다.
@@ -67,10 +69,28 @@ export async function updateNote(id, changes, rt = window.KPTURuntime) {
   const body = {updated_at:new Date().toISOString()};
   // ED③ 노트 (설계 3.1·11.3): this is a letters-only edit (the update screen's text box). A row that carries a saved form (doc, e.g. a note
   // moved back to the basket) would then keep a form that no longer matches its letters, so the form is dropped with the same write.
-  if (Object.hasOwn(changes, 'raw_text')) { body.raw_text = validateNoteText(changes.raw_text); body.doc = null; }
+  // 앱 점검 03: 글을 바꾸는 호출은 방금 읽은 판(version, updated_at)을 함께 준다 — 그 판일 때만 고친다(아니면 note_changed). 화면은 saveUpdateText를 부른다.
+  let guard = '';
+  if (Object.hasOwn(changes, 'raw_text')) {
+    body.raw_text = validateNoteText(changes.raw_text); body.doc = null;
+    if (changes.version === undefined) throw Object.assign(new Error('글을 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
+    guard = versionGuard(changes.version);
+  }
   if (Object.hasOwn(changes, 'ai_export_allowed')) body.ai_export_allowed = changes.ai_export_allowed;
   if (Object.hasOwn(changes, 'archived_at')) body.archived_at = changes.archived_at;
-  return savedRow(await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}`, {method:'PATCH', prefer:'return=representation', body}));
+  const rows = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}${guard}`, {method:'PATCH', prefer:'return=representation', body});
+  if (guard && Array.isArray(rows) && !rows.length) throw Object.assign(new Error('글이 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
+  return savedRow(rows);
+}
+// 앱 점검 03: 잊지 말기 글 저장 한 곳(글 칸·큰 창). base = 고치기를 시작할 때의 글·서식. 저장 직전 다시 읽어 글·서식이 그대로면 그 판에 저장하고,
+// 첨부·보류처럼 다른 칸만 바뀌었으면 막지 않는다. 글이 바뀌었으면 저장하지 않고 note_changed(error.fresh = 지금 글).
+export async function saveUpdateText(id, {raw_text, doc = null, base}, rt = window.KPTURuntime) {
+  validateNoteText(raw_text);
+  return saveIfSame({
+    read: () => readBasketNote(id, rt),
+    same: fresh => sameRecord(fresh, base, 'raw_text') || sameRecord(fresh, {raw_text, doc}, 'raw_text'), // 뒤쪽: 답이 끊겼던 내 저장
+    write: fresh => doc ? saveUpdateDoc(id, {raw_text, doc, version:fresh.updated_at}, rt) : updateNote(id, {raw_text, version:fresh.updated_at ?? null}, rt),
+  });
 }
 // 요청 4488: 여러 쪽 읽기는 공용 page-reads.mjs 한 곳(첫 쪽이 꽉 찼을 때만 다음 쪽들을 함께, 하나라도 실패하면 전체 실패).
 const pages = (path, rt, {key = '', onPage = null} = {}) => readPages(offset => rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset}`), {size: PAGE_SIZE, key, onPage});
