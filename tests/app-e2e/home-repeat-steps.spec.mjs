@@ -91,7 +91,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
     await pick.locator('[data-walk-save]').click();
     await expect.poll(() => live(f, '2026-10-05')[0].data).toEqual({ steps: 9500, m: 6000, min: 41, edited: ['steps'], app: APP });
     expect(entryWrites(f).length).toBe(2); // 칸을 떠나며 저장 + [저장] = 한 번만
-    await expect(pick.locator('[data-walk-src]')).toContainText('고침');
+    await expect(pick.locator('[data-walk-src]')).toContainText('수정함');
     await expect(item.locator('[data-repeat-day="2026-10-05"] b')).toHaveText('9,500');
     // 다음 가져오기: 걸음은 그대로, 거리만 새 숫자.
     await page.clock.setFixedTime(new Date('2026-10-06T01:11:00Z'));
@@ -155,7 +155,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
 // 상황마다 한 줄(설계 5-3절).
 for (const [name, app, text, extra] of [
   ['브라우저·숫자 없음', { ua: '' }, '폰 앱에서 가져와요'],
-  ['옛 앱', { ua: 'old' }, '폰 앱을 새 판으로 올리면 걸음이 저절로 들어와요'],
+  ['옛 앱', { ua: 'old' }, '폰 앱을 업데이트하면 걸음이 저절로 들어와요'],
   ['Health Connect 없음', { state: 'no-app' }, 'Health Connect 앱이 있어야 해요설치'],
   ['거리·운동 시간은 꺼짐', { fields: 'steps' }, '거리·운동 시간 읽기는 꺼져 있어요설정 열기'],
   ['7일 내내 0', { days: DAYS.map(d => ({ ...d, steps: 0, m: 0, min: 0 })) }, '삼성 헬스에서 Health Connect 연결을 켜 주세요순서 보기'],

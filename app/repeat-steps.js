@@ -141,7 +141,7 @@ export function createSteps(ctx) {
 
   // ---- 그날 칸(숫자 셋) ----
   const canAgain = (v, day) => !!v?.edited?.length && phoneHealthState().state === 'ready' && day <= lastDay() && day >= addDays(lastDay(), -STEP_BACK_DAYS);
-  const srcHtml = (v, day) => (!v ? '' : `<span>${v.edited?.length ? (fromPhone(v) || v.app ? '고침' : '') : esc(v.app || '')}</span>${canAgain(v, day) ? '<button type="button" class="row-act" data-walk-again>다시 가져오기</button>' : ''}`);
+  const srcHtml = (v, day) => (!v ? '' : `<span>${v.edited?.length ? (fromPhone(v) || v.app ? '수정함' : '') : esc(v.app || '')}</span>${canAgain(v, day) ? '<button type="button" class="row-act" data-walk-again>다시 가져오기</button>' : ''}`);
   const inputText = (k, v) => (k === 'm' ? kmInput(v?.m) : v?.[k] ?? '');
   function panelHtml(t, day) {
     const v = valueOf(t.id, day), memo = ctx.checkOf(t.id, day)?.memo;

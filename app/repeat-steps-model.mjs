@@ -124,10 +124,10 @@ export function pickWalk(tracks) {
 // app = healthApp(), state·fields = 앱이 알린 상태(받기 전 ''), walk = 이미 걷기 습관인가, any = 숫자가 하나라도 있나,
 // denied = 물어봤는데 꺼져 있음(또는 전에 들어오던 숫자가 있는데 꺼짐), zero = 7일 내내 0, fail = 마지막 가져오기 실패.
 export function noteLine({app, state = '', fields = [], walk = true, any = false, denied = false, zero = false, fail = false}) {
-  if (app === 'old') return {text: '폰 앱을 새 판으로 올리면 걸음이 저절로 들어와요'};
+  if (app === 'old') return {text: '폰 앱을 업데이트하면 걸음이 저절로 들어와요'};
   if (app !== 'yes' || state === 'off') return walk && !any ? {text: '폰 앱에서 가져와요'} : null;
   if (state === 'no-app') return {text: 'Health Connect 앱이 있어야 해요', act: 'install', label: '설치'};
-  if (state === 'update') return {text: 'Health Connect를 새 판으로 올려야 해요', act: 'install', label: '올리기'};
+  if (state === 'update') return {text: 'Health Connect를 업데이트해야 해요', act: 'install', label: '업데이트'};
   if (state === 'ask') return denied ? {text: '폰 건강 자료 읽기가 꺼져 있어요', act: 'settings', label: '설정 열기'}
     : {text: '걸음·거리·운동 기록을 폰에서 읽어요', act: 'ask', label: '허용'};
   if (state === 'failed' || fail) return {text: '걸음을 가져오지 못했어요', act: 'again', label: '다시'};
