@@ -18,6 +18,12 @@ export const KEEPALIVE_BYTES = 60000;
 export const DROP_TRIES = 5, DROP_GAP_MS = 3000, JUST_WRITTEN_MS = 15000, LATE_SAVE_MS = 2000;
 const ANSWERS = new Set(['saved', 'stale', 'closed', 'other', 'full', 'too_big']);
 
+// 새 글 [저장]이 던진 오류로 본 결과: 서버가 받지 않은 것이 분명하면 'refused', 됐는지 모르면(끊김·시간 초과·서버 오류) 'unknown'.
+// 보내기 전에 멈춘 것(글 검사·로그인 없음)은 status도 이 code도 없다.
+export function saveOutcome(error) {
+  const status = Number(error?.status) || 0;
+  return status >= 500 || [408, 425, 429].includes(status) || (!status && ['timeout', 'network_error', 'aborted'].includes(error?.code)) ? 'unknown' : 'refused';
+}
 export const bytesOf = value => new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value)).length;
 export const oneLine = (text, max = 80) => [...String(text ?? '').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
 

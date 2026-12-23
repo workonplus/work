@@ -27,7 +27,7 @@ function makeState(at = new Date()) {
   for (let k = 1; k <= 5; k++) docs.push(doc(10 + k, M1));
   docs.push(doc(21, M2), doc(31, M5));
   return {
-    year: y, month: mo - 1, photoCalls: [], meetingOpens: [], patches: [], docs,
+    at, year: y, month: mo - 1, photoCalls: [], meetingOpens: [], patches: [], docs,
     user: {id: 'user-1', email: 'owner@example.org', user_metadata: {display_name: '관리자'}},
     workspace: {id: 'workspace-1', slug: 'team', name: '웹2'},
     meetings: [meeting(M1, '○○ 대표자 회의', 'meeting', today), meeting(M2, '□□ 실무 회의', 'meeting', today), meeting(M3, '△△ 점검 회의', 'meeting', today),
@@ -84,6 +84,7 @@ async function mock(page, state) {
 async function open(page, state, width, prefsInitial = null, prefsOptions = {}) {
   await page.setViewportSize({width, height: 900});
   const prefs = await installViewPrefsServer(page, prefsInitial, prefsOptions);
+  await page.clock.setFixedTime(state.at); // 화면의 '오늘'은 늘 시험 자료의 '오늘' — 한국 시각 자정을 넘기며 돌아도 어긋나지 않는다(이슈 3383)
   await mock(page, state);
   await page.goto(`${appOrigin}/app/?view=meetings&chip=meeting`);
   await enterLogin(page);
