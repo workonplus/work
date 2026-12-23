@@ -94,6 +94,8 @@ for(const width of [1280,884])test(`파일 ${width} 두 칸 목록: 명진 예 �
   expect(seen.head).toMatch(/fx-drop-on/);expect(seen.head).toMatch(/fx-drop-head/);expect(seen.memo).toMatch(/fx-drop-group/);expect(seen.label).toContain('여기에 놓기');
   await expect.poll(()=>server.items.find(i=>i.item_id==='OD!22').parent_id).toBe('OD!1');
   await expect(page.locator('#filesRoot .fx-drop-on,#filesRoot .fx-drop-group')).toHaveCount(0);
+  // 서버가 받은 뒤에도 답을 받아 목록에 넣는 동안은 다음 옮기기를 받지 않는다(files.js xferRun의 state.run). '1개 옮김'이 보이면 받을 수 있다(자료실 시험과 같은 까닭).
+  await expect(page.locator('#kptuNotice')).toContainText('1개 옮김');
   // 사진함 묶음 끝 [사진 1] 위에 문서함 '안내문'을 놓으면 사진함.
   const fold=list.locator('[data-fx-photos="od:OD!2"]');await expect(fold).toBeVisible();
   await dragByName(row('od:OD!11'), fold);
