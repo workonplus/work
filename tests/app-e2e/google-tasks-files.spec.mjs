@@ -102,6 +102,9 @@ for(const supported of [true,false])test(`첨부 목록 답이 늦어도 열어 
   await openMenu(page,'a');
   const item=page.locator('#gtTaskMenu [data-gt-menu-action="files"]'),del=page.locator('#gtTaskMenu [data-gt-menu-action="delete"]');
   await expect(item).toBeDisabled();
+  // 흐린 단추가 있어도 Tab·Shift+Tab은 쓸 수 있는 단추만 차례로 돈다(가운데서 갇히지 않는다).
+  const usable=await page.locator('#gtTaskMenu button:not(:disabled)').count(),focused=()=>page.evaluate(()=>[...document.querySelectorAll('#gtTaskMenu button:not(:disabled)')].indexOf(document.activeElement));
+  for(const key of ['Tab','Shift+Tab']){const seen=new Set();for(let i=0;i<usable;i++){await page.keyboard.press(key);seen.add(await focused())}expect(seen.size).toBe(usable);expect(seen.has(-1)).toBe(false)}
   const before=await laidOutBox(del);
   answer();
   if(supported){
