@@ -67,6 +67,7 @@ class ShareSaveActivity : Activity() {
 object ShareSave {
     const val KEY = "key"
     const val WAITED = "waited"
+    const val LINK = "link"
     private const val DIR = "share-save"
     private const val CHANNEL = "share_save"
 
@@ -82,6 +83,16 @@ object ShareSave {
         if (waited) builder.setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         else if (WidgetRefresh.expedite(Build.VERSION.SDK_INT)) builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         WorkManager.getInstance(context).enqueueUniqueWork("share-save-${if (waited) "wait-" else ""}$key", ExistingWorkPolicy.KEEP, builder.build())
+    }
+
+    /** 넣은 줄을 읽을 거리 기사에 잇기(요약·시사점·번역). 저장·알림과 따로 뒤에서, 인터넷이 있을 때. */
+    fun enqueueLink(context: Context, key: String) {
+        val req = OneTimeWorkRequest.Builder(ShareSaveWorker::class.java)
+            .setInputData(Data.Builder().putString(KEY, key).putBoolean(LINK, true).build())
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork("share-save-link-$key", ExistingWorkPolicy.KEEP, req)
     }
 
     /** 앱을 열어 웹이 넣는 길. 내보내지 않는 이름(ShareToReadingOpen)이라 다른 앱은 부를 수 없다. */
@@ -126,11 +137,22 @@ class ShareSaveWorker(context: Context, params: WorkerParameters) : Worker(conte
         if (!ShareSaveRules.isKey(key)) return Result.success()
         val store = ShareSave.store(ctx)
         val item = WidgetGuard.get { store.get(key!!) } ?: return Result.success() // 이미 끝난 것
+        if (inputData.getBoolean(ShareSave.LINK, false)) {
+            if (item.row.isEmpty()) return Result.success() // 그사이 같은 글을 다시 공유함 — 그 넣기가 이어서 잇는다
+            val linked = WidgetGuard.get { WidgetHub.session(ctx).linkReading(item) } ?: ShareSaveRules.Got.BUSY
+            if (ShareSaveRules.linkAgain(linked, runAttemptCount)) return Result.retry()
+            store.drop(key!!)
+            return Result.success()
+        }
         val waited = inputData.getBoolean(ShareSave.WAITED, false)
-        val got = WidgetGuard.get { WidgetHub.session(ctx).saveReading(item) } ?: ShareSaveRules.Got.BUSY
+        val saved = WidgetGuard.get { WidgetHub.session(ctx).saveReading(item) } ?: ShareSaveRules.Saved(ShareSaveRules.Got.BUSY)
+        val got = saved.got
         when (val next = ShareSaveRules.next(got, runAttemptCount, waited, item.tried)) {
             ShareSaveRules.Next.SAVED, ShareSaveRules.Next.EXISTS -> {
-                store.drop(key!!)
+                if (saved.row.isEmpty()) store.drop(key!!) else {
+                    store.put(item.copy(row = saved.row))
+                    ShareSave.enqueueLink(ctx, key!!)
+                }
                 QuickPhoto.toast(ctx, if (next == ShareSaveRules.Next.SAVED) ShareSaveRules.SAVED else ShareSaveRules.EXISTS)
             }
             ShareSaveRules.Next.WAIT -> {

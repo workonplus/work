@@ -5,13 +5,57 @@ import java.security.MessageDigest
 
 /**
  * 화면을 띄우지 않고 저장한 글에 넣기(요청 4992)의 규칙. 안드로이드 API 없이 시험한다(ShareSaveTest).
- * 보내는 요청은 저장한 글 표에 한 줄 넣기(웹 reading-data.js addItem과 같은 표·같은 칸) 하나뿐이고, 권한은 서버의 소유자 규칙(RLS)이 정한다.
+ * 보내는 요청은 셋뿐이고 권한은 서버가 정한다(소유자 RLS·기능 목록):
+ * ① 저장한 글 표에 한 줄 넣기(웹 reading-data.js addItem과 같은 표·같은 칸, 돌려받는 것은 줄 id) ② 이미 있으면 그 줄 id 찾기
+ * ③ 그 줄을 읽을 거리 기사에 잇기(웹 linkShared와 같은 서버 길 — 요약·시사점·번역이 열린다. 하루 한도·원문 읽기는 서버, AI는 부르지 않음).
  */
 object ShareSaveRules {
-    const val URL = WidgetRules.SUPABASE + "/rest/v1/app_reading_items"
-    const val PREFER = "return=minimal"
+    private const val TABLE = WidgetRules.SUPABASE + "/rest/v1/app_reading_items"
+    const val URL = "$TABLE?select=id"
+    const val PREFER = "return=representation"
+    const val LINK = WidgetRules.SUPABASE + "/functions/v1/news-feed?action=save_url"
 
-    data class Item(val url: String, val title: String, val tried: Boolean = false)
+    /** row: 넣은 줄 id('' = 아직 넣기 전). 있으면 남은 일은 잇기뿐이다. */
+    data class Item(val url: String, val title: String, val tried: Boolean = false, val row: String = "")
+
+    /** 넣기 답: 결과 + 그 줄 id(모르면 ''). */
+    data class Saved(val got: Got, val row: String = "")
+
+    fun findUrl(workspace: String, url: String): String {
+        require(WidgetRules.isUserId(workspace) && ShareUrlRules.normalize(url) == url)
+        return "$TABLE?workspace_id=eq.$workspace&url=eq." + java.net.URLEncoder.encode(url, "UTF-8") + "&select=id&limit=1"
+    }
+
+    fun isFindUrl(value: String): Boolean {
+        val m = FIND.matchEntire(value) ?: return false
+        val url = try { java.net.URLDecoder.decode(m.groupValues[2], "UTF-8") } catch (_: IllegalArgumentException) { return false }
+        return WidgetRules.isUserId(m.groupValues[1]) && ShareUrlRules.normalize(url) == url && findUrl(m.groupValues[1], url) == value
+    }
+
+    private val FIND = Regex("^" + Regex.escape(TABLE) + "\\?workspace_id=eq\\.([0-9A-Fa-f-]{36})&url=eq\\.([^&]+)&select=id&limit=1$")
+
+    /** 답 한 줄의 id. */
+    fun rowId(body: String): String =
+        MiniJson.str(MiniJson.obj(MiniJson.list(MiniJson.parse(body))?.firstOrNull())?.get("id"))?.takeIf { WidgetRules.isUserId(it) } ?: ""
+
+    fun linkBody(item: Item): String =
+        "{\"url\":${ShellRules.jsonString(item.url)},\"reading\":${ShellRules.jsonString(item.row)}" +
+            (if (item.title.isEmpty()) "" else ",\"title\":${ShellRules.jsonString(item.title)}") + "}"
+
+    fun allowedLink(body: String?): Boolean {
+        val m = MiniJson.obj(MiniJson.parse(body)) ?: return false
+        if (m.keys != setOf("url", "reading") && m.keys != setOf("url", "reading", "title")) return false
+        val url = MiniJson.str(m["url"]) ?: return false
+        return ShareUrlRules.normalize(url) == url && WidgetRules.isUserId(MiniJson.str(m["reading"])) && (!m.containsKey("title") || m["title"] is String)
+    }
+
+    /** 잇기는 덤이다: 일시 오류만 몇 번 다시 하고, 거절(기능 없음·하루 한도 등)이면 알리지 않고 그만둔다. */
+    fun linkAgain(got: Got, attempt: Int): Boolean = (got == Got.OFFLINE || got == Got.BUSY) && attempt < BUSY_MAX
+    fun linkGot(status: Int): Got = when {
+        status == 200 -> Got.SAVED
+        status == 429 -> Got.REFUSED // 하루 한도
+        else -> got(status, "")
+    }
 
     /** 서버 답 하나. */
     enum class Got { SAVED, EXISTS, SIGNED_OUT, OFFLINE, BUSY, REFUSED }
@@ -82,7 +126,7 @@ class ShareSaveStore(private val dir: File) {
         val key = ShareSaveRules.key(item.url)
         dir.mkdirs()
         val tmp = File(dir, "$key.tmp")
-        tmp.writeText((if (item.tried) "1" else "0") + "\n" + item.url + "\n" + item.title.replace('\n', ' '))
+        tmp.writeText((if (item.tried) "1" else "0") + "\n" + item.url + "\n" + item.title.replace('\n', ' ') + "\n" + item.row)
         if (!tmp.renameTo(file(key))) throw java.io.IOException("rename")
         return key
     }
@@ -90,8 +134,8 @@ class ShareSaveStore(private val dir: File) {
     @Synchronized
     fun get(key: String): ShareSaveRules.Item? {
         val lines = try { file(key).readText().split('\n') } catch (_: java.io.IOException) { return null }
-        if (lines.size != 3 || ShareUrlRules.normalize(lines[1]) != lines[1]) return null
-        return ShareSaveRules.Item(lines[1], lines[2], lines[0] == "1")
+        if (lines.size != 4 || ShareUrlRules.normalize(lines[1]) != lines[1]) return null
+        return ShareSaveRules.Item(lines[1], lines[2], lines[0] == "1", lines[3])
     }
 
     @Synchronized

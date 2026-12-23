@@ -76,6 +76,8 @@ object WidgetRules {
         if (url == PhotoWordsRules.URL) return parts == null && method == "POST" && PhotoWordsRules.allowedBody(body)
         // 요청 4992: 저장한 글 한 줄 넣기는 정해진 네 칸만(ShareSaveRules.allowedBody).
         if (url == ShareSaveRules.URL) return parts == null && method == "POST" && ShareSaveRules.allowedBody(body)
+        // 그 줄을 읽을 거리 기사에 잇기(주소·줄 id·제목만).
+        if (url == ShareSaveRules.LINK) return parts == null && method == "POST" && ShareSaveRules.allowedLink(body)
         // PHO5 ⑤: 사진 생김새 숫자 묶음·닮은 사진은 정해진 줄 모양·주소만(PhotoLooksRules.allowedBody).
         PhotoLooksRules.allowedBody(method, url, body)?.let { return parts == null && it }
         // APP-뒤에서올리기 ②(요청 #4226 ②): 이 폰 → 클라우드 올리기 네 모양(BackPutRules.allowedBody)도 같은 주소에.
@@ -122,8 +124,8 @@ object WidgetRules {
     /** 위젯이 보내도 되는 요청인지. 이 밖의 주소·방식은 보내지 않는다. */
     fun allowed(method: String, url: String): Boolean = PhotoLooksRules.allowed(method, url) || when (method) {
         "POST" -> url == HANDOFF || url == TOKEN || url == LOGOUT || url == NOTES || url == TASK_CREATE || url == BASKET_FILES || url == LIBRARY_FILES ||
-            url == PhotoWordsRules.URL || url == CLOUD_FILES || url == ShareSaveRules.URL
-        "GET" -> url == TASKS || url == FEATURES || isCalendarUrl(url) || isWorkspaceUrl(url) || PhotoWordsRules.isMineUrl(url)
+            url == PhotoWordsRules.URL || url == CLOUD_FILES || url == ShareSaveRules.URL || url == ShareSaveRules.LINK
+        "GET" -> url == TASKS || url == FEATURES || isCalendarUrl(url) || isWorkspaceUrl(url) || PhotoWordsRules.isMineUrl(url) || ShareSaveRules.isFindUrl(url)
         else -> false
     }
 
@@ -436,33 +438,71 @@ class WidgetSession(
      * 공유한 글 주소 하나를 내 저장한 글에 넣는다(웹 addItem과 같은 표, 소유자 RLS 그대로). 작업공간은 이 세션 사용자의 것만.
      * 401이면 접근 토큰을 버리고 한 번만 다시. 같은 주소가 이미 있으면 서버의 고유 제약이 막아 두 줄이 되지 않는다.
      */
-    fun saveReading(item: ShareSaveRules.Item): ShareSaveRules.Got = synchronized(lock) {
+    fun saveReading(item: ShareSaveRules.Item): ShareSaveRules.Saved = synchronized(lock) {
         saveReadingOnce(item) ?: run {
             access = null
             accessUntil = 0L
-            saveReadingOnce(item) ?: ShareSaveRules.Got.SIGNED_OUT
+            saveReadingOnce(item) ?: ShareSaveRules.Saved(ShareSaveRules.Got.SIGNED_OUT)
         }
     }
 
-    private fun saveReadingOnce(item: ShareSaveRules.Item): ShareSaveRules.Got? {
+    private fun saveReadingOnce(item: ShareSaveRules.Item): ShareSaveRules.Saved? {
         val token = when (val t = tokenLocked()) {
             is Outcome.Ok -> t.value
-            is Outcome.SignedOut -> return ShareSaveRules.Got.SIGNED_OUT
-            is Outcome.Failed -> return if (t.reason == "network") ShareSaveRules.Got.OFFLINE else ShareSaveRules.Got.BUSY
+            is Outcome.SignedOut -> return ShareSaveRules.Saved(ShareSaveRules.Got.SIGNED_OUT)
+            is Outcome.Failed -> return ShareSaveRules.Saved(if (t.reason == "network") ShareSaveRules.Got.OFFLINE else ShareSaveRules.Got.BUSY)
         }
-        val user = stored()?.first ?: return ShareSaveRules.Got.SIGNED_OUT
+        val user = stored()?.first ?: return ShareSaveRules.Saved(ShareSaveRules.Got.SIGNED_OUT)
         val headers = mapOf("Authorization" to "Bearer $token", "apikey" to WidgetRules.PUBLIC_KEY)
         return try {
             val ws = when (val w = workspaceLocked(user, headers)) {
                 is Ws.Id -> w.id
                 Ws.Unauthorized -> return null
-                Ws.Missing -> return ShareSaveRules.Got.BUSY
+                Ws.Missing -> return ShareSaveRules.Saved(ShareSaveRules.Got.BUSY)
             }
             val r = send(WidgetRequest("POST", ShareSaveRules.URL, json(headers, ShareSaveRules.PREFER), ShareSaveRules.body(ws, item)))
-            if (r.status == 401) null else ShareSaveRules.got(r.status, r.body)
+            if (r.status == 401) return null
+            when (val got = ShareSaveRules.got(r.status, r.body)) {
+                ShareSaveRules.Got.SAVED -> ShareSaveRules.Saved(got, ShareSaveRules.rowId(r.body))
+                // 이미 있는 글: 저장은 끝난 것이라, 줄 id를 못 찾아도 결과는 그대로다(잇기만 건너뜀).
+                ShareSaveRules.Got.EXISTS -> ShareSaveRules.Saved(got, findReading(ws, item.url, headers))
+                else -> ShareSaveRules.Saved(got)
+            }
         } catch (_: IOException) {
-            ShareSaveRules.Got.OFFLINE
+            ShareSaveRules.Saved(ShareSaveRules.Got.OFFLINE)
         }
+    }
+
+    private fun findReading(ws: String, url: String, headers: Map<String, String>): String = try {
+        val r = send(WidgetRequest("GET", ShareSaveRules.findUrl(ws, url), headers))
+        if (r.status == 200) ShareSaveRules.rowId(r.body) else ""
+    } catch (_: IOException) {
+        ""
+    }
+
+    /** 넣은 줄을 읽을 거리 기사에 잇는다(서버가 원문을 읽는 동안 기다리므로 잠금 밖에서). 401이면 토큰을 버리고 한 번만 다시. */
+    fun linkReading(item: ShareSaveRules.Item): ShareSaveRules.Got {
+        for (attempt in 0..1) {
+            val token = when (val t = accessToken()) {
+                is Outcome.Ok -> t.value
+                is Outcome.SignedOut -> return ShareSaveRules.Got.SIGNED_OUT
+                is Outcome.Failed -> return if (t.reason == "network") ShareSaveRules.Got.OFFLINE else ShareSaveRules.Got.BUSY
+            }
+            val headers = mapOf("Authorization" to "Bearer $token", "apikey" to WidgetRules.PUBLIC_KEY, "Content-Type" to "application/json")
+            val res = try {
+                send(WidgetRequest("POST", ShareSaveRules.LINK, headers, ShareSaveRules.linkBody(item), slow = true))
+            } catch (_: IOException) {
+                return ShareSaveRules.Got.OFFLINE
+            }
+            if (res.status != 401) return ShareSaveRules.linkGot(res.status)
+            synchronized(lock) {
+                if (access == token) {
+                    access = null
+                    accessUntil = 0L
+                }
+            }
+        }
+        return ShareSaveRules.Got.SIGNED_OUT
     }
 
     // ── 사진 찾는 말(S73-132 PHOTO-찾는말 ④) ──

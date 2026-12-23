@@ -12,6 +12,7 @@ import java.io.IOException
 class ShareSaveTest {
     private val user = "11111111-2222-4333-8444-555555555555"
     private val ws = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+    private val row = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff"
     private val item = ShareSaveRules.Item("https://news.example.org/a/9", "합성 \"기사\" 제목")
 
     private class MemoryVault : WidgetVault {
@@ -86,14 +87,14 @@ class ShareSaveTest {
     fun savesOneRowInOwnWorkspace() {
         signIn()
         http.answers.add(reply(200, """[{"workspace_id":"$ws"}]"""))
-        http.answers.add(reply(201))
-        assertEquals(ShareSaveRules.Got.SAVED, session.saveReading(item))
+        http.answers.add(reply(201, """[{"id":"$row"}]"""))
+        assertEquals(ShareSaveRules.Saved(ShareSaveRules.Got.SAVED, row), session.saveReading(item))
         val r = http.sent.last()
         assertEquals("POST", r.method)
-        assertEquals("https://xmlkxfjeagycwttklxjw.supabase.co/rest/v1/app_reading_items", r.url)
+        assertEquals("https://xmlkxfjeagycwttklxjw.supabase.co/rest/v1/app_reading_items?select=id", r.url)
         assertEquals("{\"workspace_id\":\"$ws\",\"url\":\"https://news.example.org/a/9\",\"title\":\"합성 \\\"기사\\\" 제목\",\"site\":\"news.example.org\"}", r.body)
         assertEquals("Bearer a1", r.headers["Authorization"])
-        assertEquals("return=minimal", r.headers["Prefer"])
+        assertEquals("return=representation", r.headers["Prefer"])
         assertFalse(http.sent.any { it.url.contains("example.org") })
     }
 
@@ -102,32 +103,38 @@ class ShareSaveTest {
         signIn()
         http.answers.add(reply(200, """[{"workspace_id":"$ws"}]"""))
         http.answers.add(reply(409, """{"code":"23505","message":"duplicate key"}"""))
-        assertEquals(ShareSaveRules.Got.EXISTS, session.saveReading(item))
+        http.answers.add(reply(200, """[{"id":"$row"}]"""))
+        assertEquals(ShareSaveRules.Saved(ShareSaveRules.Got.EXISTS, row), session.saveReading(item))
+        assertTrue(WidgetRules.allowed("GET", http.sent.last().url))
+        // 줄 id를 못 찾아도 '이미 있음'은 그대로.
+        http.answers.add(reply(409, """{"code":"23505"}"""))
         http.answers.add(offline)
-        assertEquals(ShareSaveRules.Got.OFFLINE, session.saveReading(item))
+        assertEquals(ShareSaveRules.Saved(ShareSaveRules.Got.EXISTS), session.saveReading(item))
+        http.answers.add(offline)
+        assertEquals(ShareSaveRules.Got.OFFLINE, session.saveReading(item).got)
         http.answers.add(reply(503))
-        assertEquals(ShareSaveRules.Got.BUSY, session.saveReading(item))
+        assertEquals(ShareSaveRules.Got.BUSY, session.saveReading(item).got)
         http.answers.add(reply(403, """{"code":"42501"}"""))
-        assertEquals(ShareSaveRules.Got.REFUSED, session.saveReading(item))
+        assertEquals(ShareSaveRules.Got.REFUSED, session.saveReading(item).got)
         // 접근 토큰만 끝났으면 새로 받아 한 번 더.
         http.answers.add(reply(401))
         http.answers.add(reply(200, tokens))
         http.answers.add(reply(201))
-        assertEquals(ShareSaveRules.Got.SAVED, session.saveReading(item))
+        assertEquals(ShareSaveRules.Got.SAVED, session.saveReading(item).got)
         assertTrue(http.answers.isEmpty())
     }
 
     @Test
     fun signedOutSendsNothing() {
         assertFalse(session.signedIn())
-        assertEquals(ShareSaveRules.Got.SIGNED_OUT, session.saveReading(item))
+        assertEquals(ShareSaveRules.Got.SIGNED_OUT, session.saveReading(item).got)
         assertTrue(http.sent.isEmpty())
         // 로그인이 끝난 것(새로고침 거절)이면 주소를 보내지 않고 열쇠를 버린다 → 다음 공유부터 앱을 연다.
         signIn()
         http.answers.add(reply(200, """[{"workspace_id":"$ws"}]"""))
         http.answers.add(reply(401))
         http.answers.add(reply(400, """{"error":"invalid_grant"}"""))
-        assertEquals(ShareSaveRules.Got.SIGNED_OUT, session.saveReading(item))
+        assertEquals(ShareSaveRules.Got.SIGNED_OUT, session.saveReading(item).got)
         assertFalse(session.signedIn())
     }
 
@@ -136,7 +143,7 @@ class ShareSaveTest {
         val url = ShareSaveRules.URL
         assertTrue(WidgetRules.allowed("POST", url))
         for (m in listOf("GET", "PATCH", "DELETE", "PUT")) assertFalse(m, WidgetRules.allowed(m, url))
-        assertFalse(WidgetRules.allowed("POST", "$url?on_conflict=url"))
+        for (bad in listOf("$url&on_conflict=url", url.substringBefore('?'), "$url,body")) assertFalse(bad, WidgetRules.allowed("POST", bad))
         val ok = ShareSaveRules.body(ws, item)
         assertTrue(WidgetRules.allowedParts("POST", url, ok, null))
         assertTrue(WidgetRules.allowedParts("POST", url, ShareSaveRules.body(ws, item.copy(title = "")), null))
@@ -170,11 +177,53 @@ class ShareSaveTest {
             assertTrue(ShareSaveRules.isKey(key))
             assertFalse(key.contains("example"))
             assertEquals(ShareSaveRules.Item(item.url, "다른 제목", true), store.get(key))
+            store.put(item.copy(row = row))
+            assertEquals(row, store.get(key)!!.row)
             store.drop(key)
             assertNull(store.get(key))
             assertEquals(0, dir.listFiles()!!.size)
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun linksTheSavedRowToTheArticle() {
+        signIn()
+        val saved = item.copy(row = row)
+        http.answers.add(reply(200, """{"ok":true,"linked":true}"""))
+        assertEquals(ShareSaveRules.Got.SAVED, session.linkReading(saved))
+        val r = http.sent.last()
+        assertEquals("https://xmlkxfjeagycwttklxjw.supabase.co/functions/v1/news-feed?action=save_url", r.url)
+        assertEquals("{\"url\":\"https://news.example.org/a/9\",\"reading\":\"$row\",\"title\":\"합성 \\\"기사\\\" 제목\"}", r.body)
+        assertTrue(r.slow)
+        // 기능 없음·하루 한도는 조용히 그만, 서버·인터넷 문제만 몇 번 다시.
+        for ((code, got) in listOf(403 to ShareSaveRules.Got.REFUSED, 429 to ShareSaveRules.Got.REFUSED, 400 to ShareSaveRules.Got.REFUSED, 503 to ShareSaveRules.Got.BUSY)) {
+            http.answers.add(reply(code))
+            assertEquals(got, session.linkReading(saved))
+            assertEquals(got == ShareSaveRules.Got.BUSY, ShareSaveRules.linkAgain(got, 0))
+        }
+        http.answers.add(offline)
+        assertTrue(ShareSaveRules.linkAgain(session.linkReading(saved), 0))
+        assertFalse(ShareSaveRules.linkAgain(ShareSaveRules.Got.OFFLINE, ShareSaveRules.BUSY_MAX))
+        http.answers.add(reply(401))
+        http.answers.add(reply(200, tokens))
+        http.answers.add(reply(200))
+        assertEquals(ShareSaveRules.Got.SAVED, session.linkReading(saved))
+    }
+
+    @Test
+    fun onlyTheLinkAndFindShapesAreAllowed() {
+        val link = ShareSaveRules.LINK
+        val ok = ShareSaveRules.linkBody(item.copy(row = row))
+        assertTrue(WidgetRules.allowed("POST", link))
+        assertTrue(WidgetRules.allowedParts("POST", link, ok, null))
+        assertFalse(WidgetRules.allowed("GET", link))
+        for (a in listOf("open", "translate", "hand_fill", "catalog", "run")) assertFalse(a, WidgetRules.allowed("POST", link.replace("save_url", a)))
+        for (bad in listOf(null, "{}", ShareSaveRules.linkBody(item), ok.replace("https://", "http://"), ok.replace("}", ",\"x\":1}"))) assertFalse(bad, WidgetRules.allowedParts("POST", link, bad, null))
+        val find = ShareSaveRules.findUrl(ws, item.url)
+        assertTrue(WidgetRules.allowed("GET", find))
+        for (bad in listOf(find.replace("select=id", "select=*"), find.replace("&limit=1", ""), find.replace(ws, "x"), find.replace("url=eq.", "url=like."), "$find&or=(id.gt.0)")) assertFalse(bad, WidgetRules.allowed("GET", bad))
+        for (m in listOf("POST", "PATCH", "DELETE")) assertFalse(m, WidgetRules.allowed(m, find))
     }
 }
