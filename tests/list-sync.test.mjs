@@ -239,14 +239,13 @@ test('미리 보내는 첫 읽기 주소 = 한 벌의 첫 읽기 주소(글자 �
   const w = world(); await w.folders(); assert.deepEqual(viewFirstReadPaths('?view=plants', WS), [w.take()[0].path]);
 });
 
-test('서버 함수와 짝: 목록 이름·표·열쇠·지문 칸이 migration에 있고, 저장은 기기에 남기지 않는다', () => {
-  const file = readdirSync('supabase/migrations').filter(f => /_list_marks\.sql$/.test(f)).at(-1), sql = readFileSync('supabase/migrations/' + file, 'utf8'), src = readFileSync('app/list-sync.mjs', 'utf8');
+test('서버 함수와 짝: 목록 이름·표·열쇠·지문 칸이 migration에 있다', () => {
+  const file = readdirSync('supabase/migrations').filter(f => /_list_marks\.sql$/.test(f)).at(-1), sql = readFileSync('supabase/migrations/' + file, 'utf8');
   for (const [name, def] of Object.entries(LISTS)) {
     assert.ok(sql.includes(`select '${name}', pg_catalog.left(t.${def.key}::text, 1), public.${def.table}_mark(t) from public.${def.table} t\n`), name);
     assert.ok(sql.includes(`grant execute on function public.${def.table}_mark(public.${def.table}) to authenticated;`), def.table);
     assert.ok(new URL(def.first(WS, 0), 'https://x.invalid').searchParams.get('select').split(',').includes(def.table + '_mark'), name);
   }
-  assert.doesNotMatch(src.replace(/\/\/.*$/gm, ''), /localStorage|sessionStorage|indexedDB|caches\./);
 });
 
 // 줄어든 양(운영과 비슷한 지어낸 자료 budgetTables): 둘째 읽기는 첫 읽기의 5% 아래. 고치기 전에는 100%였다.

@@ -1,4 +1,14 @@
 {
-  "first": {"total": 100000000},
+  "first": {
+    "total": 17558000,
+    "app_documents": 5494000,
+    "app_notes:basket": 5449000,
+    "app_notes:note": 3548000,
+    "app_record_links": 936000,
+    "app_meetings": 721000,
+    "app_library_folder_items": 654500,
+    "app_note_folders": 161900,
+    "app_library_folders": 10800
+  },
   "second_ratio": {"app_note_folders": 0.05, "app_library_folders": 0.05, "app_library_folder_items": 0.05}
 }
