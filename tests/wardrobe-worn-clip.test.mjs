@@ -202,3 +202,10 @@ test('겉옷 깃: 깃 윗끝이 몸의 목 뿌리보다 낮아도 깃으로 본�
   const bare = m.coverMask(low(35), C, R, {collared: false}); all(bare, true, [[44, 33, '왼쪽 셔츠 깃'], [55, 33, '오른쪽 셔츠 깃'], [50, 40, '앞자리']]);
   all(m.coverMask(draw(...COLLARS(30)), C, R, {collared: false}), false, [[43, 28, '깃 없는 옷이라 해도 그림에 깃이 서 있으면 깃으로']]);
 });
+
+test('겉옷에 깃이 있나: 그림에 양쪽 깃이 서 있으면 이름과 상관없이 있음, 아니면 이름, 이름도 모르면 소매 없는 것(조끼)은 깃 없음·소매 있는 것은 있음', () => {
+  const vest = (l, r = l) => draw([36, 34, 10, 50], [54, 34, 10, 50], [41, l, 5, 6], [54, r, 5, 6]), jacket = draw(...ARMS, [28, 34, 18, 14], [54, 34, 18, 14], [36, 34, 10, 50], [54, 34, 10, 50]), has = (a, neck) => m.outerCollar(a, C, R, neck);
+  assert.deepEqual([has(vest(33), ''), has(vest(33), 'bare'), has(vest(33), 'collar')], [false, false, true], '깃 없는 조끼'); assert.deepEqual([has(jacket, ''), has(jacket, 'bare'), has(jacket, 'collar')], [true, false, true], '소매 있는 겉옷');
+  assert.deepEqual([has(vest(31), 'hood'), has(vest(35), 'hood'), has(jacket, 'hood')], [true, false, true], '모자는 목 뿌리 위까지 올라왔을 때 깃처럼');
+  assert.equal(has(draw(...COLLARS(28)), 'bare'), true, '그림에 깃이 서 있음'); assert.equal(has(vest(33, 31), ''), false, '한쪽 끝만 조금 솟은 조끼는 깃이 아님');
+});

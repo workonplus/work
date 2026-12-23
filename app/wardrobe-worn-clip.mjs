@@ -65,14 +65,20 @@ function armsOf(all, first, hem, torso, k, mid) {
 }
 // 덮는 옷의 목이 안의 깃을 어디까지 내보이나(그림 모양으로만, 요청 4885번): {wrap: 목 앞의 윗줄} 목을 감쌈(터틀넥·끝까지 올린 집업 — 안의 옷은 목 위에 안 보임) |
 // {l, r, ly, ry} 깃이 있음(겉옷·셔츠·깃 선 집업 — 안의 깃은 좌우 깃의 윗끝보다 아래, 그 사이에서만) | null 라운드·브이넥처럼 깃이 없음(셔츠 깃이 목선 위로 그대로 섬).
-// ROOT = 기준 몸에서 목이 어깨로 넓어지는 줄. 깃 윗끝은 목 옆(가운데에서 COLLAR칸 안)의 가장 높은 줄. 깃이 있는 종류(collared: 겉옷·셔츠)는 깃이 얼마나 낮든 그 윗끝이 경계다. 그 밖(니트·티셔츠·깃 없는 겉옷)은 윗끝이 ROOT 위이고 그 옷의 어깨(가운데에서 SHOULDERS칸)보다 STAND칸 넘게 서 있어야 깃으로 본다. 감쌈 = 목 앞(WRAP칸 안)의 여덟 할이 ROOT에서 LOW칸 안까지 올라와 덮임.
+// ROOT = 기준 몸에서 목이 어깨로 넓어지는 줄. 깃 윗끝은 목 옆(가운데에서 COLLAR칸 안)의 가장 높은 줄. 깃이 있는 종류(collared: 겉옷·셔츠)는 깃이 얼마나 낮든 그 윗끝이 경계다. 그 밖(니트·티셔츠·깃 없는 겉옷)은 윗끝이 ROOT 위이고 양쪽 모두 그 옷의 어깨(가운데에서 SHOULDERS칸)보다 STAND칸 넘게 서 있어야 깃으로 본다. 감쌈 = 목 앞(WRAP칸 안)의 여덟 할이 ROOT에서 LOW칸 안까지 올라와 덮임.
 const ROOT = 335, COLLAR = [35, 85], WRAP = 40, LOW = 18, STAND = 15, SHOULDERS = 120;
 export function neckOf(alpha, cols, rows, collared = false) {
   const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, high = x => { for (let y = 0; y < rows; y++) if (alpha[y * cols + x] >= SOLID) return y; return rows; };
   const peak = side => { let best = null; for (let d = COLLAR[0] * k; d <= COLLAR[1] * k; d++) { const x = Math.floor(mid + side * d), y = high(x); if (!best || y < best.y) best = {x, y}; } return best; }, l = peak(-1), r = peak(1), top = Math.min(l.y, r.y);
-  if (top >= rows || (!collared && (top > ROOT * ky || Math.min(high(Math.floor(mid - SHOULDERS * k)), high(Math.floor(mid + SHOULDERS * k))) - top < STAND * ky))) return null;
+  if (top >= rows || (!collared && (top > ROOT * ky || high(Math.floor(mid - SHOULDERS * k)) - l.y < STAND * ky || high(Math.floor(mid + SHOULDERS * k)) - r.y < STAND * ky))) return null;
   const front = []; for (let x = Math.ceil(mid - WRAP * k); x < mid + WRAP * k; x++) front.push(high(x)); if (front.filter(y => y <= (ROOT + LOW) * ky).length >= front.length * .8) return {wrap: front.sort((a, b) => a - b)[front.length >> 1]};
   return {l: l.x, r: r.x + 1, ly: l.y, ry: r.y};
+}
+// 겉옷에 깃이 있나: ① 그림에 양쪽 깃이 서 있으면 있음 ② 아니면 이름(neck = note-wardrobe-model.mjs outerNeckOf의 'collar'·'bare'. 'hood'는 모자가 목 뿌리 ROOT 위까지 올라왔을 때 깃처럼 — 모자가 목을 둘러 셔츠 깃 뒤쪽을 가린다) ③ 이름도 모르면 소매로 — 소매 없는 겉옷(조끼)은 없음, 소매 있는 겉옷은 있음(자켓·코트·점퍼는 거의 모두 깃이 있다).
+export function outerCollar(alpha, cols, rows, neck = '') {
+  if (neckOf(alpha, cols, rows)) return true; if (neck === 'collar' || neck === 'bare') return neck === 'collar';
+  if (neck === 'hood') { const n = neckOf(alpha, cols, rows, true); if (n && (n.wrap ?? Math.min(n.ly, n.ry)) <= ROOT * rows / WORN.h) return true; }
+  const arms = coverShape(alpha, cols, rows)?.arms; return !(arms?.l?.from === 0 && arms?.r?.from === 0);
 }
 /** 덮는 옷의 알파 → 안의 옷이 보여도 되는 자리(0~255, cols × rows). 가려 주는 옷 밑으로는 조금 파고들어 가장자리가 덮는 옷의 선 그대로 보인다. 몸통이 없는 그림이면 null(자르지 않음). collared = 깃이 있는 종류(겉옷·셔츠), inner = 안의 옷이 목을 감싸면 그 목 앞의 윗줄(겉옷 깃보다 높은 터틀넥은 자르지 않게). */
 export function coverMask(alpha, cols, rows, {collared = false, inner = null} = {}) {

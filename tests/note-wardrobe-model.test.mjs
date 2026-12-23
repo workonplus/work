@@ -146,6 +146,14 @@ import {neckWordOf} from '../app/note-wardrobe-model.mjs';
 test('목 모양을 말하는 낱말: 감싼 목·깃·깃 없음, 비슷하게 생긴 다른 말은 아님', () => {
   for (const n of ['가상 캐시미어 터틀넥', '가상 목폴라', '가상 목 폴라', '가상 폴라 니트', '폴라티', '가상 반폴라', '가상 지퍼 니트', '가상 하프지퍼 니트', '가상 풀집 니트', '가상 하프 집업', '가상 스탠드카라 니트', '가상 스탠드 칼라 니트', '가상 하이넥', '가상 mock neck knit', '집업 카디건']) assert.equal(neckWordOf(n), 'wrap', n);
   for (const n of ['가상 카라티', '가상 카라 티셔츠', '가상 피케 티셔츠', '가상 칼라 티셔츠', '가상 숄칼라 카디건', '가상 폴로 티셔츠', '가상 라운드카라 코트']) assert.equal(neckWordOf(n), 'collar', n);
-  for (const n of ['가상 울 카디건', '가상 가디건', '가상 노카라 코트', '가상 노칼라 재킷', '가상 칼라리스 재킷', '가상 라운드 니트', '가상 브이넥 니트', '가상 crew neck']) assert.equal(neckWordOf(n), 'bare', n);
+  for (const n of ['가상 울 카디건', '가상 가디건', '가상 노카라 코트', '가상 무카라 코트', '가상 무칼라 재킷', '가상 노칼라 재킷', '가상 칼라리스 재킷', '가상 라운드 니트', '가상 브이넥 니트', '가상 crew neck']) assert.equal(neckWordOf(n), 'bare', n);
   for (const n of ['가상 카라멜 티셔츠', '가상 카라멜색 니트', '가상 칼라블록 티셔츠', '가상 칼라 블록 티', '가상 칼라풀 티', '가상 투칼라 티셔츠', '가상 폴라플리스', '가상 폴라 플리스', '가상 폴라텍 집', '가상 폴라베어 니트', '가상 폴로 니트', '가상 점퍼', '']) assert.equal(neckWordOf(n), '', n);
+});
+
+test('겉옷의 깃을 이름으로: 조끼라는 종류를 먼저 보고(집업 조끼도 깃 없음), 깃이라고 말하는 조끼만 깃 있음. 말이 없으면 모름', async () => {
+  const {outerNeckOf} = await import('../app/note-wardrobe-model.mjs');
+  for (const n of ['가상 패딩 조끼', '가상 베스트', '가상 퀼팅베스트', '가상 집업 조끼', '가상 down vest', '가상 질레', '가상 민소매 재킷', '가상 무카라 코트', '가상 울 카디건', '집업 카디건', '가상 노카라 조끼']) assert.equal(outerNeckOf(n), 'bare', n);
+  for (const n of ['가상 카라 조끼', '가상 스탠드카라 베스트', '가상 코듀로이칼라 패딩 조끼', '가상 숄칼라 카디건', '가상 라운드카라 코트']) assert.equal(outerNeckOf(n), 'collar', n);
+  for (const n of ['가상 후드 베스트', '가상 후드퀼팅베스트', '가상 후드 집업', '가상 hooded vest']) assert.equal(outerNeckOf(n), 'hood', n);
+  for (const n of ['가상 점퍼', '가상 집업', '가상 베스트셀러 코트', '가상 하베스트 재킷', '가상 칼라블록 바람막이', '']) assert.equal(outerNeckOf(n), '', n);
 });
