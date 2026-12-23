@@ -78,6 +78,8 @@ async function world() {
     w.outside.push(u.split('?')[0]);
     return json({ error: 'not connected' }, 401);
   };
+  // 기능 모듈이 전역 fetch로 바깥(구글)을 부르는 길도 가짜로 막는다 — 시험이 실제 망에 나가지 않게.
+  globalThis.fetch = w.fetch;
   w.bot = createTgBot({ env: ENV, fetchImpl: w.fetch, now: () => new Date('2026-12-24T01:00:00Z'), commands, features: FEATURES, engine, log: (code, detail) => w.logs.push({ code, ...detail }), sleep: async () => {} });
   return w;
 }
@@ -95,6 +97,8 @@ const LINES = {
 };
 const BAD_LOGS = new Set(['handle_failed', 'command_failed', 'action_failed', 'webhook_failed', 'buttons_failed', 'db_failed']);
 const report = [];
+const realFetch = globalThis.fetch;
+test.after(() => { globalThis.fetch = realFetch; });
 
 test('통합: 등록된 명령이 모두 명령 규칙에 있고, 이름이 겹치지 않는다', () => {
   const known = new Set(commands.COMMANDS.map((c) => c.name));
