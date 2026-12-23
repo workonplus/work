@@ -18,7 +18,8 @@ const place = page => page.evaluate(() => { const q = new URLSearchParams(locati
 const on = async (page, key, at) => { await expect(tab(page, key)).toHaveAttribute('aria-pressed', 'true'); if (at) await expect.poll(() => place(page)).toEqual(at); };
 // 장면마다 골라진 칸과 머리 글자를 적는다: 앞 칸이 잠깐 보이거나 칸 수가 바뀌면 남는다.
 const watch = page => page.evaluate(() => { window.__tabs = new Set(); const look = () => { const v = document.querySelector('#wardrobeView'); if (v && !v.classList.contains('hidden')) { const all = [...v.querySelectorAll('[data-lw-tab]')]; if (all.length) window.__tabs.add(all.map(b => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('|')); } window.__look = requestAnimationFrame(look); }; look(); });
-const seen = page => page.evaluate(() => { cancelAnimationFrame(window.__look); return [...window.__tabs]; });
+// 마지막에 그린 장면까지 적힌 뒤에 센다 — 느린 기계에서는 화면이 나온 것을 확인한 때가 살피기(다음 장면)보다 빨라 빈 목록이 됐다(#3383).
+const seen = page => page.evaluate(async () => { for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); cancelAnimationFrame(window.__look); return [...window.__tabs]; });
 async function open(page, width, height, { query = '?view=wardrobe', ...server } = {}) {
   await page.setViewportSize({ width, height }); const errors = []; page.on('pageerror', e => errors.push(e.message));
   const srv = wardrobeServer(page, { folders: FOLDERS(), notes: NOTES(), ...server }); await openHome(page, { menuLayout: null, query, beforeLoad: srv.install }); return { ...srv, errors };
