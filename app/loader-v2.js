@@ -8,15 +8,14 @@
   const preload=paths=>{for(const path of paths){const link=document.createElement('link');link.rel='modulepreload';link.href=path;document.head.appendChild(link)}};
   const runtimeReady=import('./runtime-client.js');
   // 로그인 확인에 쓰는 파일(기능 모듈 아님): 차례로 실행하되 받기는 처음에 한꺼번에.
-  preload(/*static-chain*/['./auth-handoff-client.js','./auth-bootstrap.js','./auth-service.js']);
+  preload(/*static-chain*/['./auth-bootstrap.js','./auth-service.js']);
   await Promise.all([
     import('./native-auth-bridge.js'),
     import('./calendar-return-bridge.js')
   ]);
   if(window.__KPTU_NATIVE_BRIDGE__||window.__KPTU_CALENDAR_BRIDGE__)return;
   await runtimeReady;
-  // Scrub/finish a handoff before OAuth bootstrap can inspect mixed URL input.
-  await import('./auth-handoff-client.js');
+  await window.KPTURuntime.login.ready; // 돌아온 로그인 값 처리와 주소 정리를 다른 무엇보다 먼저 끝낸다.
   await Promise.all([
     import('./auth-bootstrap.js'),
     import('./auth-service.js')

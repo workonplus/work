@@ -2,6 +2,7 @@ import { appOrigin } from './helpers/test-origin.mjs';
 import {clickView,accountButton} from './helpers/shell-navigation.mjs';
 import {test,expect} from '@playwright/test';
 import { signInWithSession } from './helpers/session-login.mjs';
+import { fakeGoogle, pressGoogle } from './helpers/fake-google.mjs';
 
 const BASE=appOrigin;
 const APP=`${BASE}/app/`;
@@ -276,67 +277,63 @@ test('authenticated workspace initialization failure is explicit and retryable',
   await expect(page.locator('#appView')).toBeVisible({timeout:20000});
 });
 
-const oauthReturn=(sub,view='')=>{
-  const part=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-  const token=`${part({alg:'none',typ:'JWT'})}.${part({sub,email:`${sub}@example.org`,role:'authenticated',aud:'authenticated'})}.signature`;
-  return `${APP}${view}#access_token=${encodeURIComponent(token)}&refresh_token=oauth-refresh&expires_in=3600&token_type=bearer`;
-};
 const signedInUser=async page=>{await page.waitForFunction(()=>!!window.KPTURuntime);return page.evaluate(()=>window.KPTURuntime.session.read()?.user?.id||null)};
-// 구글 자리: 로그인 버튼이 가려는 주소(redirect_to)를 받아 두고, 구글 화면 대신 빈 장을 보인다.
-async function fakeGoogle(page){
-  const asked=[];
-  await page.route(`${SB}/auth/v1/authorize**`,route=>{asked.push(new URL(route.request().url()).searchParams.get('redirect_to'));return route.fulfill({status:200,contentType:'text/html',body:'<title>fake google</title>'})});
-  return asked;
-}
-async function pressGoogle(page,returnTo=APP){
-  await page.goto(`${APP}login/?return=${encodeURIComponent(returnTo)}`);
-  // 로그인 확인이 끝나 버튼에 동작이 붙은 뒤에 누른다.
-  await page.waitForFunction(()=>!!document.querySelector('#googleLoginBtn')?.onclick);
-  await page.locator('#googleLoginBtn').click();
-  await expect(page).toHaveTitle('fake google');
-}
+const U1={id:'u1',email:'member@example.org'};
 
 test('로그인 버튼을 누르고 돌아오면 로그인되고 원래 보던 곳으로 간다',async({page})=>{
   await mockSignedIn(page);
-  const asked=await fakeGoogle(page);
-  await pressGoogle(page,`${APP}?view=calendar`);
-  expect(asked).toEqual([`${APP}?view=calendar`]);
-  await page.goto(oauthReturn('u1','?view=calendar'));
+  const google=await fakeGoogle(page,U1);
+  await page.goto(`${APP}login/?return=${encodeURIComponent(`${APP}?view=calendar`)}`);
+  await pressGoogle(page);
   await expect(page.locator('#appView')).toBeVisible({timeout:20000});
   await expect(page).toHaveURL(`${APP}?view=calendar`);
-  expect(await signedInUser(page)).toBe('u1');
+  await expect.poll(()=>signedInUser(page)).toBe('u1');
+  expect(google.posts).toHaveLength(1);
 });
 
 test('시작하지 않은 로그인 값은 무시한다: 로그인 전이면 로그인 화면, 로그인돼 있으면 그대로',async({page})=>{
   await mockSignedIn(page);
-  await page.goto(oauthReturn('u2'));
-  await expect(page).toHaveURL(/\/app\/login\//);
-  expect(page.url()).not.toContain('access_token');
-  expect(await signedInUser(page)).toBeNull();
+  const google=await fakeGoogle(page,{id:'u2',email:'other@example.org'});
+  const strays=['#access_token=synthetic-access&refresh_token=synthetic-refresh&expires_in=3600&token_type=bearer','?code=11111111-2222-4333-8444-555555555555&lr=synthetic-number-01'];
+  for(const stray of strays){
+    await page.goto('about:blank');
+    await page.goto(APP+stray);
+    await expect(page).toHaveURL(/\/app\/login\//);
+    expect(page.url()).not.toMatch(/access_token|code/);
+    expect(await signedInUser(page)).toBeNull();
+  }
   await signIn(page);
-  await page.goto('about:blank');
-  await page.goto(oauthReturn('u2'));
-  await expect(page.locator('#appView')).toBeVisible({timeout:20000});
-  await expect(page).toHaveURL(APP);
-  expect(await signedInUser(page)).toBe('u1');
+  for(const stray of strays){
+    await page.goto('about:blank');
+    await page.goto(APP+stray);
+    await expect(page.locator('#appView')).toBeVisible({timeout:20000});
+    await expect(page).toHaveURL(APP);
+    expect(await signedInUser(page)).toBe('u1');
+  }
+  expect(google.posts).toEqual([]);
 });
 
 test('뒤로 와서 다시 누르기와 두 탭에서 함께 로그인하기',async({page,context})=>{
   await mockSignedIn(page);
-  await fakeGoogle(page);
+  const google=await fakeGoogle(page,U1,{auto:false});
+  await page.goto(`${APP}login/`);
   await pressGoogle(page);
-  await page.goBack();
-  await page.waitForFunction(()=>!!document.querySelector('#googleLoginBtn')?.onclick);
-  await page.locator('#googleLoginBtn').click();
   await expect(page).toHaveTitle('fake google');
+  await page.goBack();
+  await pressGoogle(page);
+  await expect(page).toHaveTitle('fake google');
+  expect(google.backs).toHaveLength(2);
   const other=await context.newPage();
   await mockSignedIn(other);
-  await fakeGoogle(other);
+  const second=await fakeGoogle(other,U1,{auto:false});
+  await other.goto(`${APP}login/`);
   await pressGoogle(other);
-  for(const tab of [other,page]){
-    await tab.goto(oauthReturn('u1'));
+  await expect(other).toHaveTitle('fake google');
+  for(const [tab,seen] of [[other,second],[page,google]]){
+    await tab.goto(seen.backs.at(-1));
     await expect(tab.locator('#appView')).toBeVisible({timeout:20000});
-    expect(await signedInUser(tab)).toBe('u1');
+    await expect.poll(()=>signedInUser(tab)).toBe('u1');
+    expect(seen.posts).toHaveLength(1);
   }
   await other.close();
 });
@@ -351,7 +348,7 @@ test('Android app Google login still targets the native auth callback',async({br
   await expect.poll(()=>authorizeUrl).not.toBe('');
   const target=new URL(authorizeUrl);
   expect(target.searchParams.get('provider')).toBe('google');
-  expect(target.searchParams.get('redirect_to')).toBe(`${APP}native-callback.html?native=android`);
+  expect(target.searchParams.get('redirect_to').replace(/&lr=[A-Za-z0-9_-]{22}$/,'&lr=')).toBe(`${APP}native-callback.html?native=android&lr=`);
   await context.close();
 });
 
