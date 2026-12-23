@@ -60,6 +60,29 @@ for (const width of [1280, 412]) {
   });
 }
 
+test('1280: 큰 폴더를 처음 열면 첫 쪽을 먼저 보이고(개수는 n+), 다 받은 뒤 한 번에 전체 개수로 바뀐다', async ({ page }) => {
+  test.setTimeout(120000);
+  const { errors, server } = await begin(page, 1280);
+  for (let i = 1; i <= 3; i++) server.items.push(photo(9000 + i, { name: `가짜 기록 ${i}.pdf`, mime: 'application/pdf' }));
+  // 둘째 쪽부터(주소에 '이름부터' 조건이 붙은 요청) 붙잡아 둔다.
+  let release; const gate = new Promise(r => { release = r; });
+  let held = 0;
+  await page.route('**/rest/v1/rpc/app_cloud_list**', async route => {
+    const b = route.request().postDataJSON?.() || {};
+    if (b.p_parent_id === 'OD!2' && new URL(route.request().url()).searchParams.has('name')) { held++; await gate; }
+    return route.fallback();
+  });
+  await intoPhotos(page, 1280);
+  await expect.poll(() => held).toBe(1);
+  // 첫 쪽(이름 순 앞 500줄)의 줄이 이미 보이고, [사진 n]은 아직 더 있다는 표시.
+  await expect(row(page, 'od:OD!P9001')).toBeVisible();
+  await expect(fold(page)).toHaveText(/^사진 \d+\+$/);
+  release();
+  await expect(fold(page)).toHaveText(/사진 2,?301$/, { timeout: 20000 });
+  await expect(row(page, 'od:OD!P9001')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('1280: 1,000번째 뒤 이름의 파일을 올리면 성공 알림과 함께 목록에 보인다(다시 읽어도 남는다)', async ({ page }) => {
   test.setTimeout(120000);
   const notices = await recordNotices(page);

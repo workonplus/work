@@ -558,6 +558,7 @@ function setWhere(p, where, {keepPreview = false, down = false} = {}) {
 async function loadList(p, {quiet = false} = {}) {
   const where = p.where, scope = state.scope, seq = ++p.seq;
   if (!where) return;
+  p.part = false; // 첫 쪽만 그린 표시는 그 읽기(seq)의 것 — 새 읽기가 시작되면 지운다(다른 폴더로 옮긴 칸에 남지 않게)
   if (p.loaded && !p.fresh) { p.fresh = true; paintTop(); }
   try {
     let rows, trail = [];
