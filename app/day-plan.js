@@ -198,7 +198,7 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
         if (item.late && item.dayText) li.querySelector('.journal-item-body')?.insertAdjacentHTML('beforeend', `<small class="journal-urgent-late" data-journal-urgent-late>${esc(item.dayText)}</small>`);
         const acts = document.createElement('span'); acts.className = 'journal-day-plan-acts';
         const name = esc(item.text), id = esc(item.id);
-        acts.innerHTML = `<button type="button" class="journal-day-plan-act" data-day-plan-move="tomorrow" data-task="${id}" aria-label="${name} 내일로">내일로</button><button type="button" class="journal-day-plan-act" data-day-plan-move="pick" data-task="${id}" aria-label="${name} 기한 바꾸기">기한 바꾸기</button><button type="button" class="journal-day-plan-act" data-day-plan-move="none" data-task="${id}" aria-label="${name} 안 하기">안 하기</button>`;
+        acts.innerHTML = `<button type="button" class="ds-chip journal-day-plan-act" data-day-plan-move="tomorrow" data-task="${id}" aria-label="${name} 내일로">내일로</button><button type="button" class="ds-chip journal-day-plan-act" data-day-plan-move="pick" data-task="${id}" aria-label="${name} 기한 바꾸기">기한 바꾸기</button><button type="button" class="ds-chip journal-day-plan-act" data-day-plan-move="none" data-task="${id}" aria-label="${name} 안 하기">안 하기</button>`;
         li.insertBefore(acts, li.querySelector('.task-inline-more'));
         ul.append(li);
       }
@@ -208,7 +208,7 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
       const sec = document.createElement('div'); sec.className = 'journal-day-plan-part'; sec.dataset.dayPlanPart = 'moved';
       sec.innerHTML = `<h4 class="journal-heading">넘긴 일</h4><ul class="journal-items">${s.moved.map(m => {
         const on = s.first === m.key;
-        return `<li class="journal-item journal-day-plan-row" data-day-plan-moved-row="${esc(m.key)}"><div class="journal-item-body"><span class="journal-item-open">${esc(m.text)}</span></div><button type="button" class="journal-day-plan-act${on ? ' is-on' : ''}" data-day-plan-first="${esc(m.key)}" aria-pressed="${on ? 'true' : 'false'}" aria-label="${esc(m.text)} 내일 첫 일">첫 일</button></li>`;
+        return `<li class="journal-item journal-day-plan-row" data-day-plan-moved-row="${esc(m.key)}"><div class="journal-item-body"><span class="journal-item-open">${esc(m.text)}</span></div><button type="button" class="ds-chip journal-day-plan-act" data-day-plan-first="${esc(m.key)}" aria-pressed="${on ? 'true' : 'false'}" aria-label="${esc(m.text)} 내일 첫 일">첫 일</button></li>`;
       }).join('')}</ul>`;
       right.append(sec);
     }
