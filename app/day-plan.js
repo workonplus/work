@@ -71,6 +71,8 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
   }
   // 어제 남긴 한 줄을 찾을 날(어제 닫았을 때만 그 날짜, 아니면 '').
   const lastDay = () => { const d = plan()?.close?.day, t = today(); return allowed() && d && d === new Date(Date.parse(`${t}T00:00:00Z`) - 86400000).toISOString().slice(0, 10) ? d : ''; };
+  // 허용 답을 아직 못 받았나. 받기 전에는 홈이 할 일 칸을 기다림 모양으로 둔다(답이 온 뒤 줄 차례가 바뀌지 않게 — 한 번에 그리기).
+  const pending = () => allowed() === undefined;
   const isPicked = id => !!(allowed() && picksToday(plan(), today())?.includes(taskKey(id)));
 
   // 줄 끝 입구 단추. 누르면 그 자리에서 펼치고 접는다(창·알림 없음).
@@ -194,6 +196,6 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
     win.document.querySelector(`[data-day-plan-entry="${key}"]`)?.focus?.({preventScroll: true});
     return true;
   }
-  return {line, openPanel, entryButton, onClick, onEscape, pickedFirst, isPicked, lastDay, reset: () => { fold(); refused = false; },
+  return {line, openPanel, entryButton, onClick, onEscape, pickedFirst, isPicked, lastDay, pending, reset: () => { fold(); refused = false; },
     get sheet() { return sheet; }};
 }

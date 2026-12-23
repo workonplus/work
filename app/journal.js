@@ -483,7 +483,8 @@ function renderTasksNow(card) {
   const box = document.createElement('section');
   box.className = 'journal-group journal-task-col'; box.dataset.journalGroup = 'todo';
   const head = document.createElement('div'); head.className = 'journal-schedule-head';
-  const waiting = part.loading;
+  // DAY-열고닫기: 오늘 칸은 허용 답까지 받은 뒤 한 번에 그린다(고른 것이 맨 위로 오는 차례가 나중에 바뀌지 않게). 답은 앱을 열 때 받는 기능 목록에서 바로 정해지고, 허용된 작업공간만 한 번 더 묻는다.
+  const waiting = part.loading || (selected === todayKey() && dayPlan.pending());
   // HOME-기한지남펼침: 머리 숫자는 그날 할 일만 센다(기한 지난 것 수는 그 목록 자기 머리 줄에).
   const count = waiting || (part.failed && !part.todo?.length) ? '' : String((part.todo || []).length); // 못 읽었으면 '0'이라고 하지 않는다(요청 4823)
   head.innerHTML = `<span class="journal-head-name"><h4 class="journal-heading">${selected === todayKey() ? '오늘 할 일' : '할 일'}</h4><small class="journal-head-count" data-journal-todo-count>${count}</small></span><button type="button" class="journal-schedule-cal" data-journal-tasks-open aria-label="할 일 화면 열기">할 일 ›</button>`;

@@ -104,16 +104,23 @@ for(const width of [412,884,1280])test(`준비: 입구 → 그 자리에서 펼�
 test('처음 그리기: 허용 답이 늦어도 줄은 한 번에 그린다(숫자 칸이 먼저 나오고 입구가 나중에 붙지 않는다)',async({page})=>{
  await page.setViewportSize({width:412,height:900});
  let release;const gate=new Promise(r=>{release=r;});
+ await installViewPrefsServer(page,{day_plan:{open:{day:'2026-10-06',picks:[taskKey('t-c')]}}}); // 오늘 이미 [시작]한 계정: 고른 것(회의실 예약)이 할 일 칸 맨 위여야 한다
  await openHome(page,{features:FULL,beforeLoad:server(page,{gate})});
  const {urgent,toggle,entry}=parts(page);
  await expect(page.locator('#homeView [data-journal-schedule] .journal-event').first()).toBeVisible();
  // 할 일은 다 받았지만 허용 답 전: 같은 높이 빈 줄뿐(숫자 칸도 입구도 없음).
  await expect(urgent.locator('[data-journal-urgent-wait]')).toHaveCount(1);await expect(toggle).toHaveCount(0);await expect(entry).toHaveCount(0);
+ // 할 일 칸도 답 전에는 기다림 모양(원래 차례로 먼저 그렸다가 고른 것이 위로 튀지 않게).
+ const col=page.locator('#homeView [data-journal-tasks]');
+ await expect(col.locator('.journal-task-item')).toHaveCount(0);await expect(col.locator('[data-wait]').first()).toBeAttached();
  const waitBox=await urgent.boundingBox();
  // 줄이 바뀌는 순간을 모두 적는다: 숫자 칸만 있고 입구가 없는 모양이 한 번도 없어야 한다.
- await page.evaluate(()=>{window.__seen=[];const host=document.querySelector('#homeView [data-journal-urgent]');new MutationObserver(()=>{window.__seen.push([!!host.querySelector('[data-journal-urgent-toggle]'),!!host.querySelector('[data-day-plan-entry]')].join());}).observe(host,{childList:true,subtree:true});});
+ await page.evaluate(()=>{window.__seen=[];const host=document.querySelector('#homeView [data-journal-urgent]');new MutationObserver(()=>{window.__seen.push([!!host.querySelector('[data-journal-urgent-toggle]'),!!host.querySelector('[data-day-plan-entry]')].join());}).observe(host,{childList:true,subtree:true});
+  window.__firstTask=[];const tasks=document.querySelector('#homeView [data-journal-tasks]');new MutationObserver(()=>{const li=tasks.querySelector('.journal-task-item');if(li)window.__firstTask.push(li.querySelector('.journal-item-open')?.textContent||'');}).observe(tasks,{childList:true,subtree:true});});
  release();
- await expect(entry).toBeVisible();await expect(toggle).toHaveText('지남 1 · 오늘 마감 3');
+ await expect(entry).toBeVisible();await expect(toggle).toHaveText('지남 1 · 오늘 마감 3 · 꼭 할 것 0/1');
+ await expect(col.locator('.journal-task-item').first()).toContainText('회의실 예약');
+ expect(new Set(await page.evaluate(()=>window.__firstTask))).toEqual(new Set(['회의실 예약']));
  expect((await page.evaluate(()=>window.__seen)).filter(s=>s==='true,false')).toEqual([]);
  const box=await urgent.boundingBox();expect(Math.abs(box.height-waitBox.height)).toBeLessThan(3);expect(Math.abs(box.y-waitBox.y)).toBeLessThan(1);
 });
