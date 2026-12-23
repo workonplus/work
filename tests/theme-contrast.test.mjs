@@ -290,7 +290,7 @@ test('오늘 표시 규칙: 오늘 모양(네모 선)·고른 날(옅은 바탕)
   assert.deepEqual(badSel,[],'고른 날 표시는 .ds-day-sel 공용 규칙(ui-standard.css)만 쓴다');
   for(const file of ['journal.js','diary.js','report-views.js']){const js=readFileSync('app/'+file,'utf8');assert.ok(js.includes('ds-day-sel'),file+': 고른 날 .ds-day-sel');assert.ok(js.includes('ds-day-num'),file+': 날짜 숫자 .ds-day-num');}
   // 오늘을 표시하는 달력은 모두 공용 클래스를 붙인다(칸 + 날짜 숫자).
-  for(const file of ['calendar-month-view.js','calendar-week-view.js','diary.js','journal.js','report-views.js','photos.js']){
+  for(const file of ['calendar-week-row.js','calendar-week-view.js','diary.js','journal.js','report-views.js','photos.js']){
     const js=readFileSync('app/'+file,'utf8');
     assert.ok(js.includes('ds-today')&&js.includes('ds-today-num'),file+': .ds-today + .ds-today-num');
   }

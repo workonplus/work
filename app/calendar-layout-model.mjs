@@ -1,4 +1,4 @@
-import {seoulParts,seoulDayStart,addSeoulDays} from './meeting-time.js';
+import {seoulParts,seoulDate,seoulDayStart,addSeoulDays} from './meeting-time.js';
 import {eventColor} from './home-read-model.js';
 import {eventInk,toneColor,DEFAULT_GOOGLE} from './event-color.mjs';
 // CALBLK ①(요청 4349, docs/design/note-calendar-block.md 3절): 달력 월 보기의 계산만 모은 모듈. DOM·전역을 쓰지 않는다.
@@ -65,4 +65,25 @@ export function segmentWeeks(events,range){
     result.push({week:w,start:ws,segments,laneCount:lanes.length});
   }
   return result;
+}
+// 월 보기가 보이는 기간(그 달 첫 주 일요일부터 5~6주). 노트 달력 블록의 한 달 보기도 같다.
+export function monthRange(year,month){
+  const first=seoulDate(year,month),weekday=seoulParts(first).weekday,start=addSeoulDays(first,-weekday),days=seoulParts(seoulDate(year,month+1,0)).day;
+  const weeks=Math.max(5,Math.min(6,Math.ceil((weekday+days)/7)));
+  return {start,end:addSeoulDays(start,weeks*7),weeks,days:weeks*7};
+}
+// 한 주에서 날마다 보일 줄 수(caps[0..6])만큼만 남긴 막대 조각(runs)과, 날마다 숨은 개수(hidden). 한 막대가 일부 날에서만 넘치면 보이는 날들만 조각으로 남긴다.
+export function clipWeek(week,caps){
+  const runs=[],hidden=Array(7).fill(0);
+  for(const seg of week.segments){
+    let run=null;
+    for(let col=seg.startCol;col<=seg.endCol;col++){
+      if(seg.lane>=caps[col]){if(run)runs.push(run);run=null;hidden[col]++;continue}
+      if(run){run.endCol=col;run.span++}
+      else run={...seg,startCol:col,endCol:col,span:1,continuesLeft:seg.continuesLeft||col>seg.startCol};
+      run.continuesRight=seg.continuesRight||col<seg.endCol;
+    }
+    if(run)runs.push(run);
+  }
+  return {runs,hidden};
 }

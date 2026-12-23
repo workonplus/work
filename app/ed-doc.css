@@ -609,6 +609,11 @@
 .ed-input .ed-subnote-open{flex:0 0 auto;margin:0;padding:.1em .6em;min-height:var(--ds-field-height);border:var(--ds-line-width,1px) solid var(--kptu-border-strong);border-radius:var(--ds-radius-control,8px);background:transparent;color:var(--kptu-ink);font:inherit;font-size:.85em;cursor:pointer}
 .ed-input .ed-subnote-open:hover,.ed-input .ed-subnote-open:focus-visible{background:var(--kptu-surface-subtle)}
 @media (pointer:coarse){.ed-input .ed-subnote-input,.ed-input .ed-subnote-open{min-height:var(--kptu-touch-target)}}
+/* 노트 달력 블록(요청 4349, docs/design/note-calendar-block.md): 틀과 칸 크기 값. 안쪽 모양은 note-calendar-block.css(주인의 노트 화면에서만 부른다). 공유 페이지는 자리 한 줄(.is-place). */
+.ed-doc .ed-cal{--cmv-head-height:1.4rem;--cmv-date-header-height:1.25rem;--cmv-lane-step:1.2rem;--ed-cal-lines:3;--ed-cal-row:var(--ds-compact-height-sm);--ed-cal-headline:2.25rem;--ed-cal-footline:1.75rem;--ed-cal-bars:var(--ed-cal-headline) + var(--ed-cal-footline);box-sizing:border-box;margin:.5em 0;border:var(--ds-line-width,1px) solid var(--kptu-border);border-radius:var(--ds-radius-control,8px);background:var(--kptu-surface);color:var(--kptu-ink);font-size:var(--ds-text-row);line-height:1.4;overflow:hidden}
+.ed-doc .ed-cal.is-week{--ed-cal-lines:5}
+@media(pointer:coarse){.ed-doc .ed-cal{--ed-cal-row:var(--ds-compact-height)}}
+.ed-doc .ed-cal.is-place{padding:.7em;color:var(--kptu-muted);font-size:var(--ds-text-meta);text-align:center}
 /* 기록 넣기 01(docs/design/note-record-embed.md): 편집기에서 넣은 기록의 자리를 지키는 한 줄. */
 .ed-input .ed-embed{display:flex;align-items:center;gap:.45em;box-sizing:border-box;margin:.15em 0;padding:.2em .3em;border:var(--ds-line-width,1px) solid var(--kptu-border-strong);border-radius:var(--ds-radius-control,8px);color:var(--kptu-muted);line-height:1.5;cursor:default}
 /* QUOTEJUMP(요청 4474, docs/design/quotejump.md): 인용한 원래 글은 옅은 점선 밑줄(늘), 인용 칸을 눌러 오면 형광(--ds-project-yellow-soft)으로 잠깐 깜박인다.

@@ -195,7 +195,7 @@ const HOLDS = {
   horizontal_rule:'none', vertical_rule:'none', image:'none', file:'none', photo_row:'image',
   columns:'column', column:'block',
   record_line:'inline', record_detail:'block', record_body:'block', date_line:'inline',
-  subnote:'none', record_embed:'none',
+  subnote:'none', record_embed:'none', calendar:'none',
 };
 // NTB2 하위 노트 블록(docs/design/note-child-blocks.md 3절): 본문 속 한 줄 = 하위 노트 하나. id(소문자 uuid)만 든다 — 제목은 그릴 때마다
 // 노트 목록에서 읽는다. 관계의 진실은 노트의 상위 노트 칸(parent_note_id)이고 이 블록은 '어디에 보일지' 자리뿐이다. 맨 위 단과 접기 안에만 놓인다
@@ -251,7 +251,19 @@ const PUBLIC_DEPTH = 100;
 export function publicText(text) {
   return typeof text === 'string' && text.indexOf('rec=') >= 0 ? text.replace(REC_URL, EMBED_TEXT) : text;
 }
-// 노트 달력 블록(요청 #4349, docs/design/note-calendar-block.md 8절): 공개 글에는 '달력이 있던 자리'와 보기 종류(한 달·한 주·하루)만 남긴다.
+// 노트 달력 블록(요청 #4349, docs/design/note-calendar-block.md 2절): 어떤 달력을 어떤 범위로 보여 줄지 설정만 든다(일정 내용은 저장하지 않는다 — 열 때마다 구글에서 읽는다).
+// 맨 위 단에만 놓인다. 허용 값이 아니면 기본값으로, 모르는 칸은 버린다. cals = 고른 캘린더의 짧은 키(id의 sha-256 앞 12자, 메일 주소 꼴 id를 넣지 않게).
+export const CALENDAR_CALS_MAX = 20;
+const CALENDAR_KEY = /^[0-9a-f]{12}$/;
+export function calendarOf(n) {
+  if (!isObject(n) || n.type !== 'calendar') return null;
+  var a = isObject(n.attrs) ? n.attrs : {}, cals = [], day = typeof a.anchor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.anchor) ? Date.parse(a.anchor + 'T00:00:00Z') : NaN;
+  if (Array.isArray(a.cals)) for (var i = 0; i < a.cals.length && cals.length < CALENDAR_CALS_MAX; i++) if (typeof a.cals[i] === 'string' && CALENDAR_KEY.test(a.cals[i]) && cals.indexOf(a.cals[i]) < 0) cals.push(a.cals[i]);
+  return {type:'calendar', attrs:{view:CALENDAR_VIEWS.indexOf(a.view) >= 0 ? a.view : 'month',
+    anchor:isFinite(day) && new Date(day).toISOString().slice(0, 10) === a.anchor ? a.anchor : 'today',
+    cals:cals.length ? cals : 'all', weekShape:a.weekShape === 'list' ? 'list' : 'row', open:a.open === true}};
+}
+// 8절: 공개 글에는 '달력이 있던 자리'와 보기 종류(한 달·한 주·하루)만 남긴다.
 // 기준 날짜·고른 캘린더 키·모양·펼침과 그 밖의 어떤 칸도 나가지 않는다(허용 목록 방식 — 뒤에 칸이 늘어도 새지 않게).
 export const CALENDAR_VIEWS = ['month', 'week', 'day'];
 function publicCalendar(n) {
@@ -512,6 +524,10 @@ function cleanChildren(parentType, list, depth, budget, folds) {
       if (n.type === 'record_embed') {
         var em = (parentType === 'doc' || parentType === 'toggle') ? embedOf(n) : null;
         if (em) { budget.nodes++; out.push(em); }
+        continue;
+      }
+      if (n.type === 'calendar') {
+        if (parentType === 'doc') { budget.nodes++; out.push(calendarOf(n)); }
         continue;
       }
       // TGN1: 상한보다 깊은 접기는 펼쳐 그 자리에(머리 줄 + 안쪽 블록).
