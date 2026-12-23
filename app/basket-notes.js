@@ -1703,6 +1703,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       if (marksRun === run) marksRun = 0;
       if (run !== epoch && owner === scope() && lastRead === run) missedRead = true;
       if (run !== epoch || owner !== scope()) return;
+      if (late) { missedRead = true; return; } // 뒤에서 맞추기 실패: 보던 목록 그대로 두고 다음에
       notes = []; lifeNotes = []; links = []; loaded = false; waiting = false; linksKnown = false; bodies.reset(); host.querySelector('[data-note-rows]').replaceChildren();
       status.textContent = '노트를 불러오지 못했어요. 다시 시도해 주세요.';
       host.querySelector('[data-note-retry]').hidden = false;
