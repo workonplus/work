@@ -45,12 +45,15 @@ object PhotoWords {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** 스위치(기본 켬). */
+    fun isOn(context: Context): Boolean = available && prefs(context).getBoolean(KEY_ON, true)
+
     /**
-     * 스위치(기본 켬). 앱 쪽 로그인을 앱이 저절로 만든 것뿐이면(요청 4992, AccountGate quiet) 기본은 끔 —
-     * 로그인을 미리 갖춘다고 사진 낱말이 새로 나가기 시작하지 않는다. 직접 켜고 끈 값은 그대로.
+     * 요청 4992: 앱이 저절로 갖춘 로그인(AccountGate quiet)뿐이고 스위치를 직접 만진 적이 없으면 아직 '로그인 전'으로 친다 —
+     * 공유 저장을 위해 로그인을 미리 갖춘다고 사진 낱말이 새로 나가기 시작하지 않게. 직접 켜거나 위젯 로그인·뒤에서 올리기를 쓰면 지금까지처럼 돈다.
      */
-    fun isOn(context: Context): Boolean = available &&
-        prefs(context).getBoolean(KEY_ON, WidgetGuard.get { WidgetHub.session(context.applicationContext).gate.state.quiet } != true)
+    private fun onlyQuiet(context: Context): Boolean =
+        !prefs(context).contains(KEY_ON) && WidgetHub.session(context.applicationContext).gate.state.quiet
 
     fun setOn(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_ON, on).apply()
@@ -117,7 +120,7 @@ object PhotoWords {
 
     fun ready(context: Context): String = when {
         PhoneMedia.access(context) == PhoneMediaRules.Access.NONE -> "access"
-        !BackUpload.signedIn(context) -> "signin"
+        !BackUpload.signedIn(context) || onlyQuiet(context) -> "signin"
         else -> "ok"
     }
 
