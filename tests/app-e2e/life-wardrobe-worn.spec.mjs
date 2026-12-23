@@ -57,6 +57,16 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   });
 });
 
+test('신발을 신으면 신발 옆으로 맨발이 안 나오고 발목은 이어지며, 신발을 빼면 맨발이 그대로 보인다', async ({ page }) => {
+  const SKIN = [222, 184, 150], BLACK = [40, 40, 40], both = boxes => boxes.flatMap(([x, y, w, h, c]) => [[x, y, w, h, c], [100 - x - w, y, w, h, c]]), DEEP = [200, 180, 140];
+  const pictures = { ...PICTURES, [BODY]: tall([40, 6, 20, 20, SKIN], [30, 28, 40, 45, SKIN], ...both([[38, 73, 9, 57, SKIN], [40, 130, 6, 4, SKIN], [38, 134, 8, 2, SKIN], [36, 136, 10, 2, SKIN], [34, 138, 10, 5, SKIN]])), [wearOf(4)]: tall([37, 72, 26, 20, DEEP], ...both([[37, 92, 10, 38, DEEP]])), [wearOf(7)]: tall(...both([[37, 138, 11, 3, BLACK], [35, 141, 12, 2, BLACK], [33, 143, 14, 4, BLACK]])) };
+  const { errors } = await open(page, 412, 860, { pictures, outfit: [line(PANTS, 'bottom'), line(SHIRT, 'top_in'), line(SHOES, 'shoes')] }); await openLook(page); await is(board(page), 'worn');
+  const seen = points => board(page).evaluate((el, points) => { const c = document.createElement('canvas'); c.width = 400; c.height = 600; const x = c.getContext('2d', { willReadFrequently: true }), box = el.querySelector('.lo-on > div').getBoundingClientRect(), k = 400 / box.width; for (const art of el.querySelectorAll('.lo-on img,.lo-on canvas')) { const r = art.getBoundingClientRect(); x.drawImage(art, (r.x - box.x) * k, (r.y - box.y) * k, r.width * k, r.height * k); }
+    return points.map(([px, py]) => { const d = x.getImageData(px * 4 + 2, py * 4 + 2, 1, 1).data; return d[3] < 60 ? 'none' : d[0] > 120 ? 'skin' : 'shoe'; }); }, points);
+  const at = [[34, 139], [65, 139], [35, 137], [64, 137], [42, 132], [57, 132], [42, 136], [57, 136], [42, 139], [57, 139]];
+  await expect.poll(() => seen(at)).toEqual(['none', 'none', 'none', 'none', 'skin', 'skin', 'skin', 'skin', 'shoe', 'shoe']);
+  await pick(detail(page), 'shoes').click(); await expect.poll(() => seen([[34, 139], [65, 139], [42, 139]])).toEqual(['skin', 'skin', 'skin']); expect(errors).toEqual([]);
+});
 test('안 맞는 그림(몸보다 훨씬 넓음)이 든 코디와 기준 몸이 안 맞는 옷장은 펼친 코디이고 흐린 단추를 누르면 까닭을 알린다. 신발을 빼면 신발 없이 입은 모습', async ({ page }) => {
   const srv = await open(page, 412, 860), { s, errors } = srv, D = detail(page); await openLook(page); await expect(chip(D)).toHaveAttribute('aria-disabled', 'false'); await pick(D, 'knit', BIG).click(); await is(board(page), 'flat'); await blocked(page, D, '그림이 몸보다 큼: 가상 큰 맨투맨'); await pick(D, 'knit', KNIT).click(); await is(board(page), 'worn'); // 두 번의 저장이 서버에 다 닿은 뒤 자료를 바꾼다
   await expect.poll(() => srv.patches(LOOK).length && srv.row(LOOK).metadata.wardrobe.outfit.map(r => r.note_id)).toEqual(FULL.map(r => r.note_id)); await page.waitForLoadState('networkidle');

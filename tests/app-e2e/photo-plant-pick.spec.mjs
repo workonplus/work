@@ -182,3 +182,16 @@ test('지난 식물(PLANTPAST): 맨 아래 접힌 묶음, 내 식물 수에는 �
   await sheet(page).locator('[data-pp-find]').fill('율마'); await expect(pick(page, 207)).toBeVisible(); await pick(page, 207).click();
   await expect(notice(page)).toContainText('가상 율마에 넣었어요'); expect(srv.row(U(207)).props).toEqual({ [R]: 'o_past0002', [D]: '2026-05-03' }); expect(srv.errors).toEqual([]);
 });
+
+// 요청 #4942 뒤: 대표에서 뺀 사진(metadata.plant_cover_off)은 고르는 판에도 대표로 보이지 않는다 — 목록·상세와 같은 읽기(plantCover).
+test('식물 고르는 판: 대표에서 뺀 사진은 안 보이고 다음 사진, 모두 뺐으면 새싹 그림', async ({ page }) => {
+  const att = id => ({ drive_file_id: id, file_name: `${id}.png`, mime_type: 'image/png', size: 70 });
+  const notes = plants2().map(n => (n.id === U(201) ? { ...n, attachments: [att('x1'), att('x2')], metadata: { ...n.metadata, plant_cover_off: ['x1'] } }
+    : n.id === U(202) ? { ...n, attachments: [att('x3')], metadata: { ...n.metadata, plant_cover_off: ['x3'] } } : n));
+  const srv = await photoPlant(page, { notes });
+  await openShot(page, 'O2'); await openPickFromViewer(page);
+  await expect(pick(page, 201).locator('[data-diary-photo]')).toHaveAttribute('data-diary-photo', 'x2');
+  await expect(pick(page, 202).locator('[data-diary-photo]')).toHaveCount(0);
+  await expect(pick(page, 202).locator('.pp-pic svg')).toHaveCount(1);
+  expect(srv.errors).toEqual([]);
+});
