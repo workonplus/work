@@ -1,8 +1,11 @@
 // S69-20 ③④⑤·S70-76: 자료실 앱 폴더 = 드라이브 폴더 규칙(supabase/functions/_shared/library-mirror.mjs). 가짜 드라이브·가짜 DB, 값은 모두 가짜.
 // S70-76 LIB-드라이브늘같게: 갈래는 'auto' 하나. 맞춤 표시가 없는 옛 자료실도 'auto'가 기존 자료까지 맞추고, 드라이브 실패는 멈추지 않고 대기로 센다.
-import test from 'node:test';
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
-import { DriveFail, FOLDER_MIME, MIRROR_MARK, mirrorLibrary, parseMirrorBody, topDown } from '../supabase/functions/_shared/library-mirror.mjs';
+import { DriveFail, FOLDER_MIME, MIRROR_MARK, TODO_FILES, mirrorLibrary as realMirror, parseMirrorBody, topDown } from '../supabase/functions/_shared/library-mirror.mjs';
+import { fakeTodo, twoPaths } from './helpers/mirror-two-paths.mjs';
+// 요청 #4954 07: 모든 판을 옛 길·새 길 둘 다로.
+const { test, mirrorLibrary } = twoPaths(nodeTest, realMirror);
 
 const LIB = 'libraryFolder0001';
 let seq = 0;
@@ -241,4 +244,89 @@ test('V93-LB2 내 파일이 아닌 원본은 드라이브에서 옮기지 않음
   assert.deepEqual(drive.items.get('file0000000002').parents, ['pairA00000000001']);
   assert.equal(r.not_owned, 1); assert.equal(r.files_moved, 1);
   assert.equal(drive.calls.some(c => c[0] === 'patch' && c[1] === 'file0000000001'), false);
+});
+
+// ── 요청 #4954 07: 어긋난 자료만 받기 — 덜 온 목록·틀린 답으로 자료를 옮기거나 폴더를 휴지통에 보내지 않는다(반례). ──
+const OLD_AT = '2026-01-01T00:00:00Z';
+// 자료 1: '가' 폴더 자료인데 드라이브는 지운 폴더 안(남의 파일이라 못 옮김) → 지운 폴더는 드라이브 휴지통에 가면 안 된다. 자료 2: '가' 폴더 자료, 드라이브도 제자리.
+const guardWorld = () => {
+  const drive = fakeDrive({ [LIB]: libMeta(true), pairA00000000001: folder('가', LIB), pairGone0000001: folder('지운 폴더', LIB),
+    fileLive0000001: { ...file('산 자료.pdf', 'pairGone0000001'), ownedByMe: false }, fileHome0000001: file('제자리.pdf', 'pairA00000000001') });
+  const db = fakeDb({ folders: [{ id: F(1), parent_id: null, name: '가', sort_order: 1, drive_folder_id: 'pairA00000000001' }],
+    items: [{ document_id: D(1), folder_id: F(1), moved_at: OLD_AT }, { document_id: D(2), folder_id: F(1), moved_at: OLD_AT }],
+    documents: [{ id: D(1), file_id: 'fileLive0000001' }, { id: D(2), file_id: 'fileHome0000001' }] });
+  db.trashedFolders = async () => [{ id: F(9), drive_folder_id: 'pairGone0000001' }];
+  return { drive, db };
+};
+const touched = drive => drive.calls.filter(c => c[0] === 'patch' && ('trashed' in c[2] || c[2].addParents));
+
+nodeTest('07 반례: DB 답이 비었거나 덜 왔거나 틀리면 그 부름은 멈춘다 — 옮긴 자료 0, 휴지통 보낸 폴더 0, 옛 길로 넘어가지도 않음', async () => {
+  const full = { todo: [{ d: D(1), f: 'fileLive0000001', folder: F(1), moved_at: OLD_AT }], live: ['fileLive0000001'], asked: 2, asked_gone: 1 };
+  const { drive: ok, db: okDb } = guardWorld();
+  const good = await realMirror({ libraryId: LIB, db: { ...okDb, todo: async () => full }, drive: ok });
+  assert.deepEqual([good.ok, good.not_owned, good.trash_kept, good.folders_trashed], [true, 1, 1, 0], '온전한 답이면 지금과 같게 폴더를 남긴다');
+  const answers = { '빈 묶음': {}, '없음': undefined, '빈 목록': [], '두 목록 다 빔(보낸 수 없음)': { todo: [], live: [] }, '보낸 파일 수가 다름': { ...full, asked: 1 }, '휴지통 쪽 수가 다름': { ...full, asked_gone: 0 },
+    'live 없음': { todo: [], asked: 2, asked_gone: 1 }, '묻지 않은 파일': { ...full, todo: [{ d: D(3), f: 'fileOther000001', folder: null, moved_at: null }] },
+    '폴더 칸이 빠진 줄(폴더 밖으로 읽으면 맨 위로 옮겨짐)': { ...full, todo: [{ d: D(1), f: 'fileLive0000001' }] } };
+  for (const [name, answer] of Object.entries(answers)) {
+    const { drive, db } = guardWorld(); let fullReads = 0;
+    await assert.rejects(realMirror({ libraryId: LIB, db: { ...db, todo: async () => answer, items: async () => { fullReads++; return []; }, documents: async () => { fullReads++; return []; } }, drive }), /incomplete/, name);
+    assert.deepEqual(touched(drive), [], name); assert.equal(fullReads, 0, name);
+  }
+  // 권한 잃음(403)·시간 초과·서버 오류: 던진 오류 그대로 멈춘다.
+  for (const status of [401, 403, 500, 0]) {
+    const { drive, db } = guardWorld();
+    await assert.rejects(realMirror({ libraryId: LIB, db: { ...db, todo: async () => { throw Object.assign(new Error('rest'), { status }); } }, drive }));
+    assert.deepEqual(touched(drive), [], String(status));
+  }
+});
+
+nodeTest('07 반례: 드라이브 목록이 끝까지 안 왔으면(쪽 끊김·한 묶음 실패) 폴더를 휴지통에 보내지 않는다, 다 오면 보낸다', async () => {
+  for (const less of [false, true]) {
+    const make = () => { const w = guardWorld(); w.db = less ? { ...w.db, todo: fakeTodo(w.db) } : w.db; return w; };
+    // 지운 폴더 안의 산 자료가 잘린 쪽에 있어 안 보인다.
+    const { drive, db } = make(), children = drive.children;
+    drive.children = async p => { const all = await children.call(drive, p); return p === 'pairGone0000001' ? Object.assign([], { cut: true }) : all; };
+    const cut = await realMirror({ libraryId: LIB, db, drive });
+    assert.deepEqual([cut.folders_trashed, cut.trash_kept, touched(drive).length], [0, 1, 0], `쪽 끊김, 새 길 ${less}`);
+    // 지운 폴더 목록 읽기 실패.
+    const f = make(), kids = f.drive.children;
+    f.drive.children = async p => { if (p === 'pairGone0000001') throw new DriveFail(500); return kids.call(f.drive, p); };
+    const failed = await realMirror({ libraryId: LIB, db: f.db, drive: f.drive });
+    assert.deepEqual([failed.folders_trashed, touched(f.drive).length, failed.pending > 0], [0, 0, true], `읽기 실패, 새 길 ${less}`);
+    // 산 자료가 없으면 지금처럼 보낸다.
+    const g = make(); g.drive.items.delete('fileLive0000001');
+    const done = await realMirror({ libraryId: LIB, db: g.db, drive: g.drive });
+    assert.equal(done.folders_trashed, 1); assert.equal(g.drive.items.get('pairGone0000001').trashed, true);
+  }
+});
+
+nodeTest('07 반례: 맞추는 사이 되살린 폴더의 자료는 산 자료 — 짝 폴더를 휴지통에 보내지 않는다(옛 길은 이번 부름의 폴더 목록만 봄)', async () => {
+  const drive = fakeDrive({ [LIB]: libMeta(true), pairGone0000001: folder('되살린 폴더', LIB), fileIn000000001: file('안 자료.pdf', 'pairGone0000001') });
+  const row = { id: F(1), parent_id: null, name: '되살린 폴더', sort_order: 1, drive_folder_id: 'pairGone0000001' };
+  let restored = false;
+  const base = { ...fakeDb({ items: [{ document_id: D(1), folder_id: F(1), moved_at: OLD_AT }], documents: [{ id: D(1), file_id: 'fileIn000000001' }] }), folders: async () => restored ? [row] : [] };
+  base.trashedFolders = async () => { restored = true; return [{ id: F(1), drive_folder_id: 'pairGone0000001' }]; }; // 휴지통 목록을 읽은 바로 뒤 되살림
+  const r = await realMirror({ libraryId: LIB, db: { ...base, todo: fakeTodo(base) }, drive });
+  assert.deepEqual([r.folders_trashed, r.trash_kept], [0, 1]);
+});
+
+nodeTest('07 파일이 많으면 나눠 묻고 답을 모두 받은 뒤에만 옮긴다(차례는 자료 id 그대로), 함수가 없으면(null) 옛 길', async () => {
+  const id = n => `d0000000-0000-4000-8000-${String(n).padStart(12, '0')}`, fid = n => `manyFile${String(99999 - n).padStart(8, '0')}`;
+  const n = TODO_FILES * 2 + 5, wrong = [3, TODO_FILES + 7, n - 1];
+  const init = { [LIB]: libMeta(true), pairA00000000001: folder('가', LIB) };
+  for (let i = 0; i < n; i++) init[fid(i)] = file('f', wrong.includes(i) ? 'pairA00000000001' : LIB);
+  const run = async mode => {
+    const drive = fakeDrive(structuredClone(init)), calls = [];
+    const db = fakeDb({ folders: [{ id: F(1), parent_id: null, name: '가', sort_order: 1, drive_folder_id: 'pairA00000000001' }], documents: Array.from({ length: n }, (_, i) => ({ id: id(i), file_id: fid(i) })) });
+    const todo = fakeTodo(db);
+    if (mode !== 'old') db.todo = async (...a) => { calls.push(Object.values(a[0]).flat().length); assert.deepEqual(touched(drive), [], '다 묻기 전에는 옮기지 않음'); if (mode === 'missing') return null; if (mode === 'breaks' && calls.length === 3) throw new Error('rest 500'); return todo(...a); };
+    const r = await realMirror({ libraryId: LIB, db, drive, budgetMs: 60000 }).catch(e => e);
+    return { r, calls, moved: touched(drive).map(c => c[1]) };
+  };
+  const old = await run('old'), less = await run('less'), missing = await run('missing'), breaks = await run('breaks');
+  assert.deepEqual(less.calls, [TODO_FILES, TODO_FILES, 5]);
+  assert.deepEqual(old.moved, wrong.map(fid)); assert.deepEqual(less.moved, old.moved); assert.deepEqual(less.r, old.r);
+  assert.deepEqual([missing.moved, missing.r], [old.moved, old.r]);
+  assert.ok(breaks.r instanceof Error); assert.deepEqual(breaks.moved, [], '마지막 묶음이 실패하면 앞 묶음 것도 옮기지 않음');
 });

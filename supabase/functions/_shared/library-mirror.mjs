@@ -172,9 +172,12 @@ export function topDown(folders) {
  *  db.folders() → [{id,parent_id,name,sort_order,drive_folder_id}] (owner RLS, 휴지통 숨김)
  *  db.items() → [{document_id, folder_id, moved_at?}] (S71-05 moved_at: 드라이브에서 옮긴 것을 덮지 않는 판정 followTarget)
  *  db.documents() → [{id, file_id}]
+ *  db.todo?(where, pairs, libraryId, goneFiles) → {todo,live,asked,asked_gone} | null(DB 함수가 아직 없음) — 어긋난 자료만 받기(요청 #4954 07).
+ *    있으면 items()·documents()를 부르지 않는다. 답이 모자라거나 틀리면 throw(그 부름에서는 아무 자료도 옮기지 않고 폴더도 휴지통에 보내지 않음).
  *  db.setDrive(id, drive, expect) → {ok, taken?}
  *  drive.get(id) → meta|null, drive.children(parentId) → [{id,name,mimeType,parents}], drive.createFolder(name,parent) → id,
  *  drive.list?(parentIds[]) → 그 부모들 바로 아래 전부(한 번에 묻기, 없으면 children을 하나씩),
+ *    list·children 답 배열에 cut:true가 붙으면 '끝까지 못 읽은 목록' — 그 부름에서는 어떤 폴더도 드라이브 휴지통에 보내지 않는다.
  *  drive.patch(id, {name?, addParents?, removeParents?, appProperties?, trashed?}) — 실패는 DriveFail(status) throw.
  *  db.renameFolder?(id, name), db.moveFolder?(id, parentId|null) — S69-52 드라이브에서 바뀐 것을 자료실이 따라갈 때(없으면 따라가지 않고 conflicts로 셈).
  *  drive.createFolder(name, parent, appProperties?) — S69-52 새 짝 폴더에 처음부터 표식.
@@ -214,6 +217,34 @@ export async function withMirrorLock(lock, { sleep = pause, tries = LOCK_TRIES, 
 }
 const emptyOut = () => ({ ok: true, state: 'not_aligned', folders_made: 0, folders_fixed: 0, files_moved: 0, cant: 0, pending: 0, left: 0, more: false, stopped: false, stage: null, app_renamed: 0, app_moved: 0, conflicts: 0, stamped: 0, drive_wins: 0, not_owned: 0, folders_trashed: 0, folders_restored: 0, trash_kept: 0 });
 
+/** 한 번에 DB 함수에 묻는 파일 수. 넘으면 나눠 묻고 답을 모두 받은 뒤에만 쓴다. */
+export const TODO_FILES = 2000;
+/**
+ * 어긋난 자료만 받기(요청 #4954 07, DB 함수 app_library_mirror_todo). 답 {docs, itemOf, live} — 옛 길의 자료·연결 줄 가운데 어긋난 것만 담은 같은 모양.
+ * null이면 함수가 아직 없음(옛 길로). 보낸 수와 답의 수가 다르거나 모양이 틀리면 throw — '빈 답'을 '지킬 자료 없음'으로 읽지 않는다.
+ * where: Map(파일 id → 지금 드라이브 폴더 id) · pairs: {보이는 자료실 폴더 id: 짝 드라이브 id | null}
+ */
+export async function misplacedOnly(db, { where, pairs, libraryId, goneFiles, size = TODO_FILES }) {
+  if (typeof db.todo !== 'function') return null;
+  const files = [...where], docs = [], itemOf = new Map(), live = new Set();
+  const bad = () => { throw new Error('mirror todo answer incomplete'); };
+  for (let i = 0; i < files.length || i < goneFiles.length; i += size) {
+    const part = files.slice(i, i + size), gone = goneFiles.slice(i, i + size), asked = new Set(part.map(([file]) => file)), spots = {};
+    for (const [file, folder] of part) (spots[folder] ||= []).push(file);
+    const r = await db.todo(spots, pairs, libraryId, gone);
+    if (r === null) return null;
+    if (!r || !Array.isArray(r.todo) || !Array.isArray(r.live) || r.asked !== part.length || r.asked_gone !== gone.length) bad();
+    for (const t of r.todo) {
+      if (typeof t?.d !== 'string' || !asked.has(t.f) || !(t.folder === null || typeof t.folder === 'string')) bad();
+      docs.push({ id: t.d, file_id: t.f });
+      if (t.folder !== null) itemOf.set(t.d, { document_id: t.d, folder_id: t.folder, moved_at: t.moved_at });
+    }
+    for (const f of r.live) live.add(f);
+  }
+  docs.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0); // 옛 길과 같은 차례(자료 id)
+  return { docs, itemOf, live };
+}
+
 async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.now, budgetMs = MIRROR_BUDGET_MS }) {
   const started = now();
   const out = emptyOut();
@@ -229,16 +260,18 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
 
   // 부모 드라이브 폴더 → 바로 아래(폴더·파일). 여러 부모를 한 번에 묻는다.
   const kids = new Map();
+  let partial = false; // 드라이브 목록을 끝까지 못 읽음(실패·쪽 끊김) → 이번에는 폴더를 휴지통에 보내지 않는다
   async function listMany(parents) {
     const need = [...new Set(parents)].filter(p => !kids.has(p));
     for (let i = 0; i < need.length; i += PARENTS_PER_LIST) {
       const batch = need.slice(i, i + PARENTS_PER_LIST);
       if (typeof drive.list === 'function') {
         const all = await drive.list(batch);
+        if (!Array.isArray(all) || all.cut) partial = true;
         for (const p of batch) kids.set(p, []);
         for (const c of Array.isArray(all) ? all : []) for (const p of Array.isArray(c.parents) ? c.parents : []) if (kids.has(p) && batch.includes(p)) kids.get(p).push(c);
       } else {
-        for (const p of batch) kids.set(p, await drive.children(p));
+        for (const p of batch) { const all = await drive.children(p); if (all?.cut) partial = true; kids.set(p, all); }
       }
     }
   }
@@ -327,14 +360,17 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
       try { gone = [...new Set((await db.trashedFolders()).map(f => f?.drive_folder_id).filter(d => isDriveId(d) && d !== libraryId && !used.has(d)))]; }
       catch (e) { failed(e, 'trash'); gone = null; }
     }
-    try { await listMany([...managed, ...(gone || [])]); } catch (e) { failed(e, 'list'); }
+    try { await listMany([...managed, ...(gone || [])]); } catch (e) { partial = true; failed(e, 'list'); }
     if (!out.stopped) {
       const where = new Map(), parentsOf = new Map(), notOwned = new Set();
       for (const folderId of [...managed, ...(gone || [])]) for (const c of childrenOf(folderId)) if (c.mimeType !== FOLDER_MIME) { where.set(c.id, folderId); parentsOf.set(c.id, Array.isArray(c.parents) && c.parents.length ? c.parents : [folderId]); if (c.ownedByMe === false) notOwned.add(c.id); }
-      const itemOf = new Map((await db.items()).map(i => [i.document_id, i]));
+      // 어긋난 자료만 DB에서 받는다. DB 함수가 아직 없으면(null) 지금까지처럼 연결 줄·자료를 모두 읽는다. 뒤의 규칙은 두 길이 같다.
+      const goneFiles = [...new Set((gone || []).flatMap(d => childrenOf(d).filter(c => c.mimeType !== FOLDER_MIME).map(c => c.id)))];
+      const less = await misplacedOnly(db, { where, pairs: Object.fromEntries(folders.map(f => [f.id, pair.get(f.id) ?? null])), libraryId, goneFiles });
+      const itemOf = less ? less.itemOf : new Map((await db.items()).map(i => [i.document_id, i]));
       const followNow = clock(); // 옮긴 시각과 견주는 실제 시각(now는 시간 한도용 — 시험이 작은 수로 돌림)
       const todo = [];
-      const docs = await db.documents();
+      const docs = less ? less.docs : await db.documents();
       for (const doc of docs) {
         const file = doc.file_id, cur = where.get(file);
         if (!file || !cur) continue; // 자료실 나무 밖 파일(회의자료·바구니 등)은 그대로
@@ -359,9 +395,9 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
       }
       // LIBX2: 휴지통 폴더의 짝을 드라이브 휴지통으로. 보이는 자료 파일이 아직 남은 폴더(옮기기 실패·남의 파일)는 이번에 보내지 않는다(keep).
       if (gone && !out.more && !out.stopped) {
-        const liveDocs = new Set(), inTree = new Set();
+        const liveDocs = less ? less.live : new Set(), inTree = new Set();
         for (const list of kids.values()) for (const c of list) inTree.add(c.id);
-        for (const doc of docs) {
+        if (!less) for (const doc of docs) {
           const it = itemOf.get(doc.id) || null;
           if (doc.file_id && (!it?.folder_id || visible.has(it.folder_id))) liveDocs.add(doc.file_id);
         }
@@ -369,6 +405,7 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
           if (late()) { out.more = true; break; }
           // 자료실 나무 목록(드라이브 휴지통 제외)에 보이는 것만 — 이미 드라이브 휴지통이거나(위 폴더째 포함) 나무 밖이면 그대로(부를 때마다 따로 묻지 않음).
           if (!kids.has(d) || !inTree.has(d)) continue;
+          if (partial) { out.trash_kept++; continue; } // 덜 읽은 목록으로는 '안에 산 자료가 없다'고 말할 수 없다
           if (childrenOf(d).some(c => c.mimeType !== FOLDER_MIME && where.get(c.id) === d && liveDocs.has(c.id))) { out.trash_kept++; continue; }
           try { await drive.patch(d, { trashed: true }); out.folders_trashed++; for (const c of childrenOf(d)) inTree.delete(c.id); }
           catch (e) { if (!cantFail(e)) failed(e, 'trash'); }
