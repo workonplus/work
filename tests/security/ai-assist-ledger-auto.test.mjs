@@ -1,5 +1,6 @@
 import test from 'node:test';
 import {withAiMonth} from './helpers/ai-month-fake.mjs';
+import {unseenFake} from './helpers/ledger-unseen-fake.mjs';
 import assert from 'node:assert/strict';
 import {FIXTURE_FORM} from '../fixtures/weekly-engine-core.mjs';
 
@@ -22,8 +23,8 @@ const respond=(body,status=200)=>new Response(typeof body==='string'?body:JSON.s
 const item=(over={})=>({kind:'event',title:'가 지부 임금교섭 시작.',summary:'가 지부와 임금교섭 시작 합의.',date:'2026-10-20',sensitivity:'S1',source:'r1',event:'',same_as:'',counterparty:'',follow_up_on:'',decision_type:'',sure:true,reference:false,...over});
 const run={kind:'ledger_auto'};
 
-function harness({feed=[],callsReady=true,feedFail=false,openai=null,runs=[{id:id(500),workspace_id:WS,status:'done',started_at:FIRST_RUN,tokens_in:1,tokens_out:1}],seen=[],usage=[],ledgerMissing=false,recordReply=null,beginError=null,fail={},edits=[],features=null,biz=[],documents=[],weeklyRows=[],forms=undefined,profiles=[],stage1=false,topics=[],outbox=[],evidencePrefix=true,changes=[],mcpLog=[]}={}){
-  const calls={openai:[],rest:[],rpc:[],logs:[]};
+function harness({feed=[],callsReady=true,feedFail=false,openai=null,runs=[{id:id(500),workspace_id:WS,status:'done',started_at:FIRST_RUN,tokens_in:1,tokens_out:1}],seen=[],usage=[],ledgerMissing=false,recordReply=null,beginError=null,fail={},edits=[],features=null,biz=[],documents=[],weeklyRows=[],forms=undefined,profiles=[],stage1=false,topics=[],outbox=[],evidencePrefix=true,changes=[],mcpLog=[],unseenReply=null}={}){
+  const calls={openai:[],rest:[],rpc:[],logs:[],unseen:[],read:[]};
   const db={
     app_workspace_members:[{workspace_id:WS,user_id:OWNER,role:'owner'},{workspace_id:OTHER_WS,user_id:STRANGER,role:'owner'},{workspace_id:WS,user_id:MEMBER,role:'member'}],
     app_notes:[
@@ -105,7 +106,17 @@ function harness({feed=[],callsReady=true,feedFail=false,openai=null,runs=[{id:i
     return true;
   };
   // DB functions (shape of 20261024120000_ledger_auto_record.sql): owner check, 16/day, one running, record = one transaction.
+  // 받은 양 재기: PostgREST처럼 고른 칸(select)만 남긴 JSON 글자의 바이트.
+  const sent=(table,rows,select)=>{const cols=select?.split(',');calls.read.push({table,rows:rows.length,bytes:Buffer.byteLength(JSON.stringify(cols?rows.map(r=>Object.fromEntries(cols.map(c=>[c,r[c]??null]))):rows))});};
   const rpc=(name,args,uid)=>{
+    // 안 본 글 고르기(읽기 함수)는 쓰는 함수 둘과 따로 센다.
+    if(name==='app_auto_ledger_unseen'){
+      calls.unseen.push(structuredClone(args));
+      if(unseenReply)return unseenReply();
+      if(wsOwner[args.p_workspace_id]!==uid)return respond({code:'42501',message:'LEDGER_AUTO_NOT_OWNER'},403);
+      const out=unseenFake(table=>db[table].filter(row=>visible(table,row,uid)),args,uid);
+      sent('rpc/'+name,[out]);return respond(out);
+    }
     calls.rpc.push({name,args:structuredClone(args)});
     if(name==='app_auto_ledger_begin'){
       if(beginError)return respond({code:'P0001',message:beginError+' synthetic detail'},400);
@@ -153,7 +164,7 @@ function harness({feed=[],callsReady=true,feedFail=false,openai=null,runs=[{id:i
     assert.ok(!['app_ledger_records','app_ledger_organizations','app_ledger_sources','app_ledger_links','app_ledger_record_sources','app_ledger_record_changes','app_ledger_auto_sources'].includes(table)||method==='GET','no direct ledger writes');
     assert.notEqual(method,'DELETE','nothing is deleted');
     const rows=db[table];assert.ok(rows,'unexpected table '+table);
-    if(method==='GET')return respond(rows.filter(r=>visible(table,r,uid)&&matches(r,url)).slice(0,Number(url.searchParams.get('limit')||1e9)));
+    if(method==='GET'){const got=rows.filter(r=>visible(table,r,uid)&&matches(r,url)).slice(0,Number(url.searchParams.get('limit')||1e9));sent(table,got,url.searchParams.get('select'));return respond(got);}
     if(method==='PATCH'){
       assert.equal(table,'app_ledger_auto_runs','only the run row is closed by PATCH');
       const body=JSON.parse(init.body);assert.deepEqual(Object.keys(body).sort(),['fail_code','finished_at','status','tokens_in','tokens_out']);
@@ -631,7 +642,8 @@ test('LEDGER-사업기록재료: 사업 기록을 재료로 읽고(옮긴 줄·�
   assert.equal(r.type,'사업 기록');assert.equal(r.place,'다 프로젝트');assert.equal(r.date,TODAY);
   // 읽기: 로그인 토큰, 내 작업공간·내 사업, 옮긴 줄 제외 조건, 본 뒤 고친 것만.
   const q=h.calls.rest.find(c=>c.table==='app_business_records');
-  assert.equal(q.uid,OWNER);assert.match(q.query,new RegExp(`workspace_id=eq\\.${WS}`));assert.match(q.query,new RegExp(`space_id=in\\.\\(${PROJECT}\\)`));
+  assert.equal(q.uid,OWNER);assert.match(q.query,new RegExp(`workspace_id=eq\\.${WS}`));assert.ok(q.query.includes(`&id=in.(${id(70)},${id(71)})&`),'안 본 줄만');
+  assert.ok(h.calls.rest.find(c=>c.table==='app_spaces').query.includes(`owner_id=eq.${OWNER}`),'내 사업만');
   assert.match(q.query,/source_kind=neq\.progress/);assert.match(q.query,/updated_at=gte\./);
   const b=batchOf(h);
   const seen=b.sources.filter(s=>s.kind==='biz_record').map(s=>s.id).sort();
@@ -834,4 +846,95 @@ test('#4696: 약속이 100건을 넘으면 이번 글과 같은 조직의 약속
   for(let n=200;n<=300;n++)h.db.app_ledger_records.push(promiseRow(n,{ledger_id:`COM-0${n}`}));
   h.db.app_ledger_links.push({id:id(43),workspace_id:WS,record_id:id(300),target_organization_id:id(30)});
   assert.equal((await post(h.handler,run)).status,200);assert.equal(batchOf(h).counts.commitments_cut,1);
+});
+
+// 요청 #4954(나가는 데이터 줄이기): 이미 본 글의 본문은 다시 내려받지 않는다. 고른 것·기록되는 것은 그대로다.
+// 자료 크기는 이슈에 적힌 하루 줄 수(노트 1만·회의 2,500·업데이트 4,800줄 = 50번 × 200·50·96줄)에 맞춘 가짜다. 글 길이는 짐작한 값이다.
+const BODY_TABLES=['app_notes','app_meetings','app_suborganization_updates','app_project_progress_updates','app_business_records','app_feed_items','app_documents'];
+const bodyRows=reads=>reads.filter(r=>BODY_TABLES.includes(r.table)).reduce((n,r)=>n+r.rows,0);
+const total=reads=>({rows:reads.reduce((n,r)=>n+r.rows,0),bytes:reads.reduce((n,r)=>n+r.bytes,0),requests:reads.length});
+const minute=n=>new Date(Date.parse('2026-10-24T02:50:00.000Z')-n*30000).toISOString();
+const real=(extra={})=>{
+  const h=harness({feed:[],...extra});
+  const say=(tag,n)=>`${tag} 가상 글 `+'가나다라 마바사 '.repeat(Math.ceil(n/9));
+  h.db.app_notes.splice(0,Infinity,...Array.from({length:200},(_,i)=>({id:id(10000+i),workspace_id:WS,kind:['basket','note','diary'][i%3],title:null,raw_text:say('N'+i,700),occurred_at:minute(i),created_at:minute(i),updated_at:minute(i),journal_day:null,archived_at:null,ai_export_allowed:true,metadata:{}})));
+  h.db.app_meetings.splice(0,Infinity,...Array.from({length:50},(_,i)=>({id:id(20000+i),workspace_id:WS,title:'가 회의',series_name:null,meeting_at:minute(i),transcript_text:say('M'+i,2500),activity_kind:'meeting',created_at:minute(i),updated_at:minute(i)})));
+  h.db.app_suborganization_updates.splice(0,Infinity,...Array.from({length:96},(_,i)=>({id:id(30000+i),organization_id:ORG,occurred_at:minute(i),created_at:minute(i),raw_text:say('U'+i,300)})));
+  h.db.app_project_progress_updates.length=0;
+  return h;
+};
+const markSeen=h=>{
+  const put=(kind,rows,at)=>h.db.app_ledger_auto_sources.push(...rows.map(r=>({workspace_id:WS,source_kind:kind,source_id:r.id,seen_updated_at:r[at],last_run_id:id(500)})));
+  for(const k of ['basket','note','diary'])put(k==='diary'?'work':k,h.db.app_notes.filter(r=>r.kind===k),'updated_at');
+  put('meeting',h.db.app_meetings,'updated_at');put('org_update',h.db.app_suborganization_updates,'occurred_at');
+  return h;
+};
+const drain=async(h,max=12)=>{const batches=[];for(let i=0;i<max;i++){const b=await (await post(h.handler,run)).json();if(b.skipped)return batches;assert.equal(b.ok,true);batches.push(h.calls.rpc.filter(c=>c.name==='app_auto_ledger_record').at(-1).args.p_batch);}throw new Error('never drained');};
+
+test('#4954 새 것이 없을 때: 본문 0줄, 5KB 아래, 실행도 AI도 없음',async t=>{
+  const h=markSeen(real());
+  const b=await (await post(h.handler,run)).json();
+  assert.equal(b.skipped,true);assert.equal(h.calls.openai.length,0);assert.equal(h.calls.rpc.length,0);
+  const n=total(h.calls.read);t.diagnostic('새 것 없음 '+JSON.stringify(n));
+  assert.equal(bodyRows(h.calls.read),0,'본문을 받지 않는다');
+  assert.ok(n.bytes<5000,`${n.bytes} bytes`);
+});
+
+test('#4954 하나 바뀜: 그 글 한 줄만 본문을 읽고, 본 때는 읽은 판의 시각으로 적는다. 다음 번에는 다시 읽지 않는다',async t=>{
+  const h=markSeen(real({openai:[o=>respond(answer([item({source:refOf(o,'N7 고침'),title:'가상 노트 고침.'})]))]}));
+  const n7=h.db.app_notes[7];n7.raw_text='N7 고침: 가 지부와 다시 만나기로 함';n7.updated_at='2026-10-24T02:55:00.000Z';
+  const b=await (await post(h.handler,run)).json();assert.equal(b.ok,true);assert.equal(b.sources_seen,1);
+  assert.equal(bodyRows(h.calls.read),1);
+  const n=total(h.calls.read);t.diagnostic('하나 바뀜 '+JSON.stringify(n));assert.ok(n.bytes<20000,`${n.bytes} bytes`);
+  assert.deepEqual(batchOf(h).sources.map(s=>[s.id,s.updated_at]),[[n7.id,'2026-10-24T02:55:00.000Z']]);
+  assert.equal((await (await post(h.handler,run)).json()).skipped,true);
+});
+
+test('#4954 고른 뒤 읽기 전에 글이 또 고쳐지면: 읽은 판의 시각을 적어 두 번 기록하지도 빠뜨리지도 않는다',async()=>{
+  const h=markSeen(real({openai:[()=>respond(answer([]))]}));
+  const n=h.db.app_notes[3];n.updated_at='2026-10-24T02:55:00.000Z';
+  const push=h.calls.unseen.push;h.calls.unseen.push=function(...a){queueMicrotask(()=>{n.updated_at='2026-10-24T02:56:00.000Z';n.raw_text='마지막 판';});return push.apply(this,a);};
+  await post(h.handler,run);h.calls.unseen.push=push;
+  assert.equal(h.calls.unseen.length,1);
+  assert.equal(batchOf(h).sources[0].updated_at,'2026-10-24T02:56:00.000Z');assert.ok(h.calls.openai[0].input[1].content.includes('마지막 판'));
+  assert.equal((await (await post(h.handler,run)).json()).skipped,true);
+});
+
+test('#4954 많이 밀림: 여러 번에 나눠 모두 한 번씩만 본다(빠뜨림·두 번 없음)',async t=>{
+  const h=real({openai:[()=>respond(answer([]))]});
+  const want=[...h.db.app_notes,...h.db.app_meetings,...h.db.app_suborganization_updates].map(r=>r.id).sort();
+  const batches=await drain(h);t.diagnostic(`밀린 ${want.length}줄 → ${batches.length}번`);
+  assert.ok(batches.length>1);
+  assert.deepEqual(batches.flatMap(b=>b.sources.map(s=>s.id)).sort(),want);
+});
+
+test('#4954 중간 실패(AI 오류·DB 거절·본문 읽기 실패) 뒤 다시 돌면 같은 글을 다시 보고, 본 것으로 적히는 것은 한 번뿐이다',async()=>{
+  let bad=true;
+  const h=markSeen(real({openai:[()=>bad?respond({error:{message:'x'}},400):respond(answer([]))]}));
+  const n=h.db.app_notes[5];n.updated_at='2026-10-24T02:55:00.000Z';
+  assert.notEqual((await post(h.handler,run)).status,200);
+  assert.ok(!h.calls.rpc.some(c=>c.name==='app_auto_ledger_record'));bad=false;
+  assert.deepEqual((await drain(h)).map(b=>b.sources.map(s=>s.id)),[[n.id]]);
+  for(const over of [{recordReply:()=>({ok:false,error:'LEDGER_AUTO_BAD_ITEM'})},{fail:{app_notes:'GET'}}]){
+    const f=markSeen(real({openai:[()=>respond(answer([]))],...over}));f.db.app_notes[5].updated_at='2026-10-24T02:55:00.000Z';
+    const seen=JSON.stringify(f.db.app_ledger_auto_sources);
+    assert.equal((await post(f.handler,run)).status,503);
+    assert.equal(JSON.stringify(f.db.app_ledger_auto_sources),seen,'실패한 실행은 본 것으로 적지 않는다');
+  }
+});
+
+test('#4954 글이 빈 노트·회의는 본문을 받지 않는다. 개인본 양식이 없으면 개인본 글을 받지 않는다',async()=>{
+  const h=markSeen(real({documents:[wDoc(1)],forms:[]}));
+  h.db.app_notes[0]={...h.db.app_notes[0],id:id(10999),title:null,raw_text:''};h.db.app_meetings[0]={...h.db.app_meetings[0],id:id(20999),transcript_text:null};
+  assert.equal((await (await post(h.handler,run)).json()).skipped,true);
+  assert.equal(bodyRows(h.calls.read),0);
+  assert.ok(h.calls.logs.some(l=>l.code==='ledger_auto_weekly_compare'&&l.detail.reason==='no_form'));
+});
+
+test('#4954 DB 함수가 없거나 답 모양이 틀리면 본문을 읽지 않고 멈춘다(본 것으로 적지 않음)',async()=>{
+  for(const [reply,code] of [[()=>respond({code:'PGRST202'},404),'ledger_not_ready'],[()=>respond([]),'ledger_unavailable'],[()=>respond({unseen:{other:[id(1)]},partial:false}),'ledger_unavailable'],[()=>respond({message:'x'},500),'ledger_unavailable']]){
+    const h=real({unseenReply:reply});
+    await expectError(await post(h.handler,run),503,code);
+    assert.equal(bodyRows(h.calls.read),0);assert.equal(h.calls.openai.length,0);assert.equal(h.calls.rpc.length,0);
+  }
 });
