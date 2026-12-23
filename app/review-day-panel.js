@@ -32,14 +32,15 @@ export function dayBoneHtml(size) {
 }
 // 사진 칸. 원드라이브·폰 사진이 아직 오는 중(pending)이면 줄 자리와 빈 칸 하나를 잡아 둔다. 늦게 오면 이 칸만 다시 그린다.
 // 원드라이브가 안 되면 한 줄만. 그날에 아무것도 없을 때의 '기록 없음'도 여기(늦게 사진이 오면 같이 사라진다).
-export function dayPhotosHtml(full, rep, photo) {
+// read = 보는 모드(바꾸는 단추 없음)
+export function dayPhotosHtml(full, rep, photo, read = false) {
   const n = full.photos.length, wait = !!full.pending;
   const figures = full.photos.map(p => `<figure>${photo(p.ref, p.note || dayName(full.day))}${p.ref === rep ? '<span class="rr-star">대표</span>' : ''}</figure>`).join('')
     + (wait ? '<figure aria-hidden="true"><span class="rr-ph"></span></figure>' : '');
   // 대표 사진은 다른 기기에서도 보이는 사진만(폰 사진첩 'ph:'은 아님).
   const pick = full.photos.some(p => !p.ref.startsWith('ph:'));
   const pics = n || wait ? `<h3>${n ? `사진 ${n}장` : '사진'}</h3><div class="rr-strip" aria-label="${esc(dayTitle(full.day))} 사진"${wait ? ' aria-busy="true"' : ''}>${figures}</div>`
-    + `<div class="rr-add">${moreBtn}${pick || wait ? `<button type="button" class="row-act" data-rr-rep="${full.day}"${wait ? ' disabled' : ''}>대표 사진 바꾸기</button>` : ''}</div>` : '';
+    + `<div class="rr-add">${moreBtn}${!read && (pick || wait) ? `<button type="button" class="row-act" data-rr-rep="${full.day}"${wait ? ' disabled' : ''}>대표 사진 바꾸기</button>` : ''}</div>` : '';
   const od = full.odState === 'failed' ? failHtml({retry:'data-rr-day-retry', text:'원드라이브를 불러오지 못했어요'}) : full.odState === 'off' ? emptyHtml('원드라이브가 연결돼 있지 않아요') : '';
   const none = !n && !wait && !od && !full.diary && !full.records.length && !full.failed.length;
   return pics + od + (none ? emptyHtml('기록 없음') : '');
@@ -50,14 +51,15 @@ function lineHtml(r) {
   return lineOpens(r) ? `${li}<div class="rr-line" role="link" tabindex="0" data-rr-open="${esc(r.key)}">${inner}</div></li>` : `${li}${inner}</li>`;
 }
 // 받은 내용. rep = 달력 대표 사진 ref, photo(ref, label) = 사진 칸 글자.
-export function dayFullHtml(full, rep, photo) {
+export function dayFullHtml(full, rep, photo, read = false) {
   const diary = full.diary ? `<h3>하루 기록</h3><div>${full.diary.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>` : '';
   const rows = (name, list) => (list.length ? `<h3>${name} ${list.length}</h3><ul class="rr-work">${list.map(lineHtml).join('')}</ul>` : '');
   const work = rows('그날 업무 기록', full.records.filter(r => !r.other)) + rows('그날 일정', full.records.filter(r => r.other));
-  return `<div data-rr-day-photos>${dayPhotosHtml(full, rep, photo)}</div>` + diary + work + (full.failed.length ? failHtml({retry:'data-rr-day-retry', text:'일부를 불러오지 못했어요'}) : '');
+  return `<div data-rr-day-photos>${dayPhotosHtml(full, rep, photo, read)}</div>` + diary + work + (full.failed.length ? failHtml({retry:'data-rr-day-retry', text:'일부를 불러오지 못했어요'}) : '');
 }
 // 펼침 칸 통째. v = 그날 달력 값({w, t}), body = 안쪽 글자.
-export function dayPanelHtml(day, v, body) {
+export function dayPanelHtml(day, v, body, read = false) {
+  if (read) return `<div class="rr-dayp" data-rr-day-panel="${day}" role="region" aria-label="${esc(dayName(day))} 돌아보기"><div class="rr-dayp-head"><b>${dayTitle(day)}${v?.w ? ` · ${esc(v.w)}` : ''}</b><button type="button" class="row-act" data-rr-day-close>접기</button></div>${v?.t ? `<p class="rr-dayp-say">${esc(v.t)}</p>` : ''}<div data-rr-day-body>${body}</div></div>`;
   return `<div class="rr-dayp" data-rr-day-panel="${day}" role="region" aria-label="${esc(dayName(day))} 돌아보기">`
     + `<div class="rr-dayp-head"><b>${dayTitle(day)} · <span data-rr-edit="d:${day}:w" tabindex="0" role="button" aria-label="짧은 글 수정"${v?.w ? '' : ' class="is-empty"'}>${esc(v?.w || '짧은 글 쓰기')}</span></b>`
     + `<button type="button" class="row-act" data-rr-day-close>접기</button></div>`

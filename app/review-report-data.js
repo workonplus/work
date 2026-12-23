@@ -18,6 +18,8 @@ import {toPlain} from './ed-text.mjs';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {reviewPeriod, reviewOf, buildReviewMeta, periodOver} from './my-review-model.mjs';
 import {findReviewNote, ensureReviewFolder} from './my-review-data.js';
+import {KEPT, keptNow, keptOf, keptWith} from './review-keep-model.mjs';
+import {noteSaved} from './review-keep-data.js';
 import {buildReport, humanNodes, reportDoc, reportOf, nextRuns, looksPaper, pixelStats, lineStats, bigOk, withEdit, hiddenOf, aiPhotos, keepThemes, rewriteAsk, applyRewrite, lookOrder} from './review-report-model.mjs';
 
 const enc = encodeURIComponent;
@@ -110,7 +112,7 @@ const letters = doc => [...toPlain(doc)].slice(0, NOTE_TEXT_MAX).join('');
 const rawReview = note => (note?.metadata?.review && typeof note.metadata.review === 'object' ? note.metadata.review : {});
 const written = new Map(); // 노트 id → 이 화면에서 보낸 저장이 끝난 횟수(됨·안 됨 모두). 읽는 사이 끝난 저장이 있었는지 본다.
 async function write(note, body, rt) {
-  try { return await patch(note, body, rt); } finally { written.set(note.id, (written.get(note.id) || 0) + 1); }
+  try { const saved = await patch(note, body, rt); noteSaved(saved, rt); return saved; } finally { written.set(note.id, (written.get(note.id) || 0) + 1); }
 }
 async function patch(note, body, rt) {
   const rows = await rt.api(`/rest/v1/app_notes?id=eq.${enc(note.id)}&workspace_id=eq.${enc(ws(rt))}&kind=eq.note&updated_at=eq.${enc(note.updated_at)}&select=${FIELDS}`,
@@ -134,7 +136,7 @@ async function reserve(period, note, rt, today) {
 export async function saveReport(note, report, rt = window.KPTURuntime, {today = seoulDateKey(new Date())} = {}) {
   const meta = reviewOf(note), period = reviewPeriod(meta.kind, meta.from), made = reportDoc(report, humanNodes(note), period), lanes = rawReview(note).report?.lanes;
   const review = {...buildReviewMeta({kind:period.kind, from:period.from, to:period.to, made_at:report.made_at, final:periodOver(period, today), blocks:made.blocks}), runs:rawReview(note).runs, report:{...report, ...(lanes ? {lanes} : {})}};
-  return write(note, {raw_text:letters(made.doc), doc:made.doc, metadata:{...note.metadata, review}}, rt);
+  return write(note, {raw_text:letters(made.doc), doc:made.doc, metadata:{...note.metadata, review, ...keptWith(note, report, period)}}, rt); // 확정한 때는 그대로, 표지에 쓰는 것은 이 보고서로
 }
 
 // ---- 열기·만들기 ----
@@ -217,6 +219,18 @@ export async function writeEdit(note, key, value, rt = window.KPTURuntime) {
     if (v === undefined) return {...now, skipped:true};
     const next = withEdit(now.report, key, v, period);
     try { return {note:await saveReport(now.note, next, rt), report:next}; }
+    catch (error) { if (error?.code !== 'note_changed' || attempt) throw error; }
+  }
+}
+// 확정(on)·확정 취소. 고치기와 같은 판 확인: 그사이 다른 기기에서 바뀌었으면 새로 읽어 그 위에 확정 칸만 다시 적는다. 벌써 그 상태면 저장하지 않는다(먼저 확정한 때를 지킨다).
+export async function writeKept(note, on, rt = window.KPTURuntime, {at = new Date().toISOString(), today = seoulDateKey(new Date())} = {}) {
+  const meta = reviewOf(note), period = reviewPeriod(meta.kind, meta.from);
+  if (on && !periodOver(period, today)) throw new Error('아직 끝나지 않아 확정할 수 없어요.');
+  for (let attempt = 0; ; attempt++) {
+    const now = await readReport(note, rt);
+    if (!!keptOf(now.note) === on) return now;
+    const metadata = {...now.note.metadata}; if (on) metadata[KEPT] = keptNow(now.report, period, at); else delete metadata[KEPT];
+    try { return {note:await write(now.note, {metadata}, rt), report:now.report}; }
     catch (error) { if (error?.code !== 'note_changed' || attempt) throw error; }
   }
 }

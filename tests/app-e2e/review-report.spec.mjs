@@ -553,7 +553,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
     test('주: 짧은 모양(이레 사진 달력 → 하루하루 → 테마 → 움직인 줄 → 마디 셋까지 → 빠진 것 둘까지), [주|월]로 오간다', async ({page}) => {
       const {seen} = await openReviewHome(page, {query:'?view=review&rp=week.2026-12-13'});
       await ready(page);
-      await expect(view(page).locator('[data-rr-unit]')).toHaveText(['주', '월']); // 단위 고르기는 주|월(요청 4878 사용자 결정)
+      await expect(view(page).locator('[data-rr-unit]')).toHaveText(['주', '월', '모음']); // 단위 고르기는 주|월(요청 4878 사용자 결정) + 확정한 것의 모음
       await expect(view(page).locator('[data-rr-name]')).toHaveText('12월 3주');
       await expect(view(page).locator('[data-rr-day]')).toHaveCount(7);
       expect(await sections(page)).toEqual(['calendar', 'days', 'themes', 'foot']);

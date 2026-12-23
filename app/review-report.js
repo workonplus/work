@@ -1,5 +1,5 @@
 // 돌아보기 보고서 화면(?view=review, 요청 4182·4878, 설계 docs/design/review-week-days.md, 눌러 본 모양 docs/design/prototypes/review-week-days/). #reviewView의 유일한 그리기 주인.
-// 들어오는 길: 메뉴 [일정] › [돌아보기](늘 이번 주), 홈 '지난주·지난달 돌아보기' 줄, 노트 '돌아보기' 폴더의 노트(basket-notes.js openReportOf), 이 화면의 ‹ ›·[주|달]. 뒤로가기 한 번 = 들어온 자리.
+// 들어오는 길: 메뉴 [일정] › [돌아보기](늘 이번 주), 홈 '지난주·지난달 돌아보기' 줄, 노트 '돌아보기' 폴더의 노트(basket-notes.js openReportOf), 이 화면의 ‹ ›·[주|월|모음]. 뒤로가기 한 번 = 들어온 자리.
 // - 차례: 표지(사진·제목·부제) → 한눈에 보기(사진 달력, 날짜를 누르면 그 줄 아래 그날 돌아보기) → 하루하루(날짜순 제목·글·사진) → 테마 기사 → 마디·먹은 것·경기·빠진 것. 주·월 같은 한 부품.
 //   하루하루의 제목·글·사진은 달력 칸·그날 펼침과 같은 값(d:<날>:w·t, p:d:<날>)이라 한쪽을 고치면 다른 쪽도 바로 같다.
 // - 저장된 보고서는 노트 읽기 한 번으로 통째로 그린다(사진 칸은 크기를 먼저 잡고 그림만 나중에 채움).
@@ -11,17 +11,24 @@
 // - 보는 책(st.book)은 새 기간을 다 읽은 뒤에 바뀐다. 가려는 기간(st.kind·from)만 먼저 바뀌므로, 그사이 고친 것도 보던 노트의 것이다.
 // - 빠진 것 물음에 답을 쓰면 그날 하루 기록 끝에 한 줄로 더해진다.
 // - 재료가 없는 칸은 그리지 않는다. AI를 못 썼으면 사진 달력은 그대로 두고 글 자리에 까닭 한 줄.
+// - 확정한 것(metadata.review_kept)은 보는 모드(웹진)로 열리고, [수정]으로 들어간 수정 모드(st.edit, 뒤로가기 한 겹)에서 전처럼 고친다. [모음](st.via 'list')은 확정한 것의 표지 목록이고,
+//   거기서 연 것(st.via 'read')의 ‹ ›·밀기·화살표는 앞뒤 확정본이다(기준 docs/design/approved/review-keep.md, 글자는 review-keep-view.js).
 import {failHtml, emptyHtml, waitHtml as waitHtmlRows} from './wait-state.js';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {fitAll} from './auto-grow.js';
 import {mountReorder, dropIndex} from './reorder-drag.js';
-import {notify, holdUndo, dropUndo, hideSmallNotices} from './small-notice.js';
-import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, REVIEW_MINE} from './my-review-model.mjs';
-import {openReport, makeReport, making, inLine, readReport, writeEdit, addAnswer, readReportPhotos, rewriteTheme} from './review-report-data.js';
+import {notify, askConfirm, holdUndo, dropUndo, hideSmallNotices} from './small-notice.js';
+import {reviewPeriod, reviewMonth, shiftReviewPeriod, weekForMonth, periodOver, REVIEW_MINE} from './my-review-model.mjs';
+import {openReport, makeReport, making, inLine, readReport, writeEdit, addAnswer, readReportPhotos, rewriteTheme, writeKept} from './review-report-data.js';
 import {createEdits, put, themeEdit, textEdit, dropTheme, moveTheme as themeTo, movedTo, findPara, newThemeId} from './review-edits.mjs';
 import {openReviewDay} from './review-day-data.js';
 import {dayPanelHtml, dayBoneHtml, dayFullHtml, dayPhotosHtml, foldStrip, dayTitle, insertAfterRow, holdRow} from './review-day-panel.js';
 import {posAttr, watchFrame, placeFrame, openAdjust} from './review-photo-frame.js';
+import {bindSideSwipe} from './side-swipe.js';
+import {claimGesture} from './gesture-claim.js';
+import {coverOf, keptBeside, keptItems, keptLabel, keptOf} from './review-keep-model.mjs';
+import {heldKeeps, readKeeps} from './review-keep-data.js';
+import {coverHtml, editNavHtml, keepPlace, listHtml, morph, mountTiles, openingHtml, readNavHtml, readStoryHtml, readThemeHtml, tilePhotos, unitSeg} from './review-keep-view.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
 import {ANSWER_MAX, ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, gamesTitle, heroLabel, humanNodes, native, sortPick, refParts, textMax, themeKey} from './review-report-model.mjs';
 
@@ -41,7 +48,8 @@ function install() {
 install();
 const root = document.querySelector('#reviewView [data-rr]');
 const st = {kind:'month', from:'' /* 가려는 기간 */, book:null /* 보고 있는 노트의 책(review-edits.mjs) */, report:null /* 화면에 그린 값 */, phase:'', run:0, phone:false,
-  open:'' /* 펼친 날 */, day:null /* 펼친 날의 읽은 것 {day, size, full} */};
+  open:'' /* 펼친 날 */, day:null /* 펼친 날의 읽은 것 {day, size, full} */,
+  via:'' /* 'list' = 모음, 'read' = 모음에서 연 확정본 */, edit:false /* 확정한 것의 수정 모드 */, filter:'all', items:null /* 모음의 것 */, failed:false, cover:null /* 글을 받는 동안 먼저 보일 표지 */, listY:0};
 const writing = new Set(); // 다시 쓰는 중인 덩어리 '<노트 id>:<덩어리 id>' — 다른 기간에 다녀와도 남는다
 const isWriting = id => writing.has(`${st.book?.id}:${id}`), anyWriting = () => [...writing].some(k => k.startsWith(`${st.book?.id}:`));
 
@@ -53,11 +61,13 @@ const off = busy => (busy ? ' disabled' : '');
 const more = (key, label, cls = '', busy = false) => `<button type="button" class="icon-btn rr-menu${cls}" data-rr-menu="${key}" aria-haspopup="menu" aria-label="${esc(label)} 메뉴"${off(busy)}><span class="more-dots" aria-hidden="true">⋯</span></button>`;
 const putPhoto = key => (st.report?.edits[key] === '' ? `<button type="button" class="row-act rr-put" data-rr-put="${key}">사진 넣기</button>` : ''); // 사진을 뺀 자리에만
 function navHtml(period) {
+  if (st.edit && st.phase === 'shown') return editNavHtml(period);
+  if (st.via === 'read') return readNavHtml(period, {...besides(), ready:false});
   const next = shiftReviewPeriod(period.kind, period.from, 1), unit = period.kind === 'month' ? '달' : '주';
   const name = period.kind === 'month' ? `${period.year}년 ${period.month}월` : period.name;
   return `<div class="rr-nav"><button type="button" class="icon-btn" data-rr-go="-1" aria-label="지난${unit}">‹</button><b data-rr-name>${esc(name)}</b>`
     + `<button type="button" class="icon-btn" data-rr-go="1" aria-label="다음 ${unit}"${next.from > today() ? ' disabled' : ''}>›</button>`
-    + `<span class="ds-seg rr-seg" role="group" aria-label="돌아보기 단위">${[['week', '주'], ['month', '월']].map(([k, t]) => `<button type="button" class="ds-seg-btn" data-rr-unit="${k}" aria-pressed="${k === period.kind}">${t}</button>`).join('')}</span></div>`;
+    + `${unitSeg(period.kind)}</div>`;
 }
 const chipsHtml = r => (!r.head && r.titles.length ? `<div class="rr-chips" role="group" aria-label="AI 제목 후보">${r.titles.map((t, i) => `<button type="button" class="ds-chip rr-chip" data-rr-pick="${i}"><small>AI</small> ${esc(t)}</button>`).join('')}</div>` : '');
 function heroHtml(period, r) {
@@ -78,11 +88,11 @@ function themeHtml(th) {
     + `<div class="rr-add"><button type="button" class="row-act" data-rr-add-text="${esc(th.id)}"${off(busy)}>문단 추가</button><button type="button" class="row-act" data-rr-add-photo="${esc(th.id)}"${off(busy)}>사진 넣기</button>`
     + `<span class="rr-writing" role="status">${busy ? '다시 쓰는 중이에요' : ''}</span></div></article>`;
 }
-const themesHtml = r => `<div class="rr-themes" data-rr-themes>${!r.themes.length && r.message ? `<p class="rr-why-none" data-rr-why role="status">${esc(r.message)}</p>` : ''}${r.themes.map(themeHtml).join('')}<div class="rr-add"><button type="button" class="row-act" data-rr-add-theme>테마 추가</button><button type="button" class="row-act" data-rr-again${off(anyWriting() || moving())}>다시 만들기</button><span class="rr-status" data-rr-status role="status" aria-live="polite"></span></div></div>`;
+const themesHtml = r => `<div class="rr-themes" data-rr-themes>${!r.themes.length && r.message ? `<p class="rr-why-none" data-rr-why role="status">${esc(r.message)}</p>` : ''}${r.themes.map(themeHtml).join('')}<div class="rr-add"><button type="button" class="row-act" data-rr-add-theme>테마 추가</button><button type="button" class="row-act" data-rr-again${off(anyWriting() || moving() || remaking(st.book))}>다시 만들기</button><span class="rr-status" data-rr-status role="status" aria-live="polite">${remaking(st.book) ? '다시 쓰는 중이에요' : ''}</span></div></div>`;
 // ---- 사진 달력과 그날 펼침 ----
 function dayHtml() {
   const d = st.day?.day === st.open ? st.day : null;
-  return dayPanelHtml(st.open, st.report.days[st.open], d?.full ? dayFullHtml(d.full, st.report.cover[st.open], (ref, label) => photo(ref, '', label)) : dayBoneHtml(d?.size));
+  return dayPanelHtml(st.open, st.report.days[st.open], d?.full ? dayFullHtml(d.full, st.report.cover[st.open], (ref, label) => photo(ref, '', label), reading()) : dayBoneHtml(d?.size), reading());
 }
 function calendarHtml(r, period) {
   const c = calendarCells(period, r, r.today), week = period.kind === 'week', now = today();
@@ -140,11 +150,16 @@ function foodsHtml(r) {
 const gamesHtml = r => (r.games.length ? `<section data-rr-games><h2>${esc(gamesTitle(r.games))}</h2><div class="rr-games">${r.games.map(g => `<div class="is-${g.res}">${dayNo(g.day)}일<b>${esc(g.score)}</b>${esc(g.vs)}</div>`).join('')}</div></section>` : '');
 const asksHtml = r => (r.asks.length ? `<section data-rr-asks><h2>기록에 빠진 것 ${native(r.asks.length)} 가지</h2><ul class="rr-asks">${r.asks.map((a, i) => `<li><b>${esc(a.title)}</b>${a.why ? `<span>${esc(a.why)}</span>` : ''}${a.answer ? `<p class="rr-answer">${esc(a.answer)}</p>` : a.day ? `<button type="button" class="row-act rr-ask-btn" data-rr-answer="${i}">답 쓰기</button>` : ''}</li>`).join('')}</ul></section>` : '');
 const madeText = iso => (iso ? `${dayName(seoulDateKey(iso))} ${seoulClock(iso)} 만듦` : '');
+const mineHtml = human => (human.length ? `<section data-rr-mine><h2>${REVIEW_MINE}</h2><div data-rr-mine-doc></div></section>` : '');
+const HOLD = '<div data-rr-hold aria-hidden="true"></div>'; // 그날 펼침이 닫혀 문서가 짧아질 때의 빈 자리
 function reportHtml(period, r, human) {
-  return navHtml(period) + heroHtml(period, r) + `<div class="rr-body">${calendarHtml(r, period)}${daysHtml(r, period)}${themesHtml(r)}${quotesHtml(r)}${foodsHtml(r)}${gamesHtml(r)}${asksHtml(r)}`
-    + (human.length ? `<section data-rr-mine><h2>${REVIEW_MINE}</h2><div data-rr-mine-doc></div></section>` : '')
-    + `<footer class="rr-foot"><span data-rr-made>${esc(madeText(r.made_at))}</span>`
-    + `<button type="button" class="row-act" data-rr-note>노트로 보기</button></footer></div><div data-rr-hold aria-hidden="true"></div>`;
+  const at = keptAt(st.book);
+  if (reading()) return readNavHtml(period, {...besides(), lost:lostCount(st.book)}) + `<div class="rk-mag">${coverHtml(coverOf(r), period, {big:true})}<div class="rr-body">${calendarHtml(r, period)}`
+    + `<section class="rr-days" data-rr-days aria-label="하루하루">${storyList(r, period).map(readStoryHtml).join('')}</section><div class="rr-themes">${r.themes.filter(th => th.title || th.body.length).map(readThemeHtml).join('')}</div>${quotesHtml(r)}${foodsHtml(r)}${gamesHtml(r)}${mineHtml(human)}`
+    + `<footer class="rr-foot"><span data-rr-made>${esc(keptLabel(at, seoulDateKey))}</span><button type="button" class="row-act" data-rr-fix>수정</button></footer></div></div>${HOLD}`;
+  return navHtml(period) + heroHtml(period, r) + `<div class="rr-body">${calendarHtml(r, period)}${daysHtml(r, period)}${themesHtml(r)}${quotesHtml(r)}${foodsHtml(r)}${gamesHtml(r)}${asksHtml(r)}${mineHtml(human)}`
+    + `<footer class="rr-foot"><span data-rr-made>${esc(at ? keptLabel(at, seoulDateKey) : madeText(r.made_at))}</span>`
+    + (at ? '' : `<button type="button" class="row-act" data-rr-note>노트로 보기</button>${periodOver(period, today()) ? `<button type="button" class="row-act rk-keep" data-rr-keep${off(moving() || remaking(st.book))}>확정</button>` : ''}`) + `</footer></div>${HOLD}`;
 }
 // 처음 만드는 동안의 자리: 최종 모양과 같은 차례(표지 → 테마 → 달력).
 function waitHtml(period) {
@@ -159,9 +174,9 @@ const kit = {diary:null, od:null, phone:null};
 const load = {diary:() => (kit.diary ||= import('./diary-data.js')), od:() => (kit.od ||= import('./diary-onedrive.js')), phone:() => (kit.phone ||= import('./phone-photos.js').then(m => m.phonePhotos()))};
 const moduleOf = ref => ({att:load.diary, od:load.od, ph:load.phone})[refParts(ref)?.src];
 // 모듈을 받은 뒤(moduleOf)에는 바로 칸을 만든다.
-function elementOf(mod, ref, size, {label = '', retry = true, link = false} = {}) {
+function elementOf(mod, ref, size, {label = '', retry = true, link = false, keep = false} = {}) { // keep = 작은 사진을 기기 사본으로도 남긴다(모음 표지: 늘 같은 사진)
   const p = refParts(ref);
-  if (p.src === 'att') return mod.photoElement({id:p.note}, {drive_file_id:p.file, file_name:label || '하루 기록 사진', mime_type:'image/jpeg'}, size, {label, rt, retry, link, lazy:true});
+  if (p.src === 'att') return mod.photoElement({id:p.note}, {drive_file_id:p.file, file_name:label || '하루 기록 사진', mime_type:'image/jpeg'}, size, {label, rt, retry, link, keep, lazy:true});
   if (p.src === 'od') return mod.odPhotoElement({id:p.id, name:label}, size, {label, rt, retry});
   return mod.element({kind:'phone', phoneId:p.id}, size, {label});
 }
@@ -174,7 +189,7 @@ function mountPhotos(had = new Map()) { // had = keptPhotos(지금 없앨 칸)�
   for (const slot of root.querySelectorAll('[data-rr-photo]:not([data-on])')) {
     slot.dataset.on = '1';
     const key = keyOf(slot), kept = had.get(key)?.shift();
-    const framed = slot.matches('.rr-hero-ph, .rr-art-ph, .rr-story-ph'); // 위치를 맞추는 칸
+    const framed = slot.matches('.rr-hero-ph, .rr-art-ph, .rr-story-ph, .rk-pic'); // 위치를 맞추는 칸
     if (kept) { slot.prepend(kept); if (framed) watchFrame(slot); continue; }
     if (framed) watchFrame(slot);
     // 못 받으면 ↻: 사진 칸은 ↻를 눌러 다시 받고, 달력 칸은 누르면 그날이 열리므로 표시만.
@@ -233,7 +248,7 @@ async function viewPhoto(slot) {
 // ---- 고치기 ----
 let adjusting = null; // 사진 위치를 맞추는 중(그동안 다른 것은 움직이지 않는다)
 const remaking = book => !!book && !!making(book.kind, book.from, rt); // 다시 만드는 동안에는 고치지 않는다
-const locked = () => st.phase !== 'shown' || !!adjusting || remaking(st.book);
+const locked = () => st.phase !== 'shown' || reading() || !!adjusting || remaking(st.book);
 function adjust(slot, button, save) {
   if (locked() || !slot?.isConnected) return;
   adjusting = openAdjust(slot, {save, done:() => { adjusting = null; syncLocks(); if (button.isConnected) button.focus({preventScroll:true}); }});
@@ -264,6 +279,7 @@ const edits = createEdits({inLine, write:(note, key, make) => writeEdit(note, ke
 const change = (book, key, value, label) => edits.submit(book, put(key, value), {label});
 // 고침·저장 결과를 화면에: 달라진 곳만 다시 그린다(다른 곳에서 막 누르려던 단추의 첫 누름을 잃지 않게). job = 그 자리에서 글만 바꾼 고침(칸은 이미 그 글이다).
 function redraw(job = null) {
+  if (reading()) { if (readSig() !== st.sig) paint(); return; }
   const was = st.report, now = st.report = edits.shown(st.book), text = v => JSON.stringify(v);
   const wordOnly = d => text({...was.days[d], w:''}) === text({...now.days[d], w:''}), days = [...new Set([...Object.keys(was.days), ...Object.keys(now.days)])].filter(d => text(was.days[d]) !== text(now.days[d]));
   const frame = r => text({...r, edits:0, made_at:0, title:0, head:0, sub:0, titles:0, days:0, themes:r.themes.map(t => [t.id, !!t.loose])});
@@ -333,7 +349,7 @@ function slotOf(c) {
 }
 // 화면에 없는 글 칸을 모두 다시 붙인다(초점은 있던 칸에만).
 function restoreCells() {
-  if (st.phase !== 'shown') return;
+  if (st.phase !== 'shown' || reading()) return; // 보는 모드에는 칸이 없다: 저장 못 한 글은 책에 남고 위 줄에 '저장 안 된 글 n'
   const lost = root.querySelector('[data-rr-lost]'); if (lost) { lift(lost); lost.remove(); }
   for (const c of [...st.book.cells].sort((a, b) => a.ord - b.ord)) {
     if (c.box) { if (c.state === 'unsaved' && !c.row) addRow(c); continue; }
@@ -651,7 +667,7 @@ function loadDay(day, {ask = false} = {}) {
     const pics = data.full && body.querySelector(':scope > [data-rr-day-photos]'), box = pics || body; // 새로 그릴 칸
     const had = keptPhotos(box), left = box.querySelector('.rr-strip')?.scrollLeft || 0;
     lift(box);
-    holdAt(day, () => { box.innerHTML = !data.full ? dayBoneHtml(data.size) : pics ? dayPhotosHtml(data.full, st.report.cover[day], dayPhoto) : dayFullHtml(data.full, st.report.cover[day], dayPhoto); foldDay(); });
+    holdAt(day, () => { box.innerHTML = !data.full ? dayBoneHtml(data.size) : pics ? dayPhotosHtml(data.full, st.report.cover[day], dayPhoto, reading()) : dayFullHtml(data.full, st.report.cover[day], dayPhoto, reading()); foldDay(); });
     mountPhotos(had);
     restoreCells();
     const strip = box.querySelector('.rr-strip'); if (strip && left) strip.scrollLeft = left;
@@ -699,19 +715,142 @@ async function openLine(key) {
   catch { notify('원래 기록을 열지 못했어요. 다시 눌러 주세요.', {error:true}); }
 }
 
+// ---- 확정·보는 모드·수정 모드·모음(요청 4878) ----
+const keeping = new Map(); // 책 id → 저장하는 중인 확정한 때('' = 확정 취소): 누른 즉시 화면에 보이고, 실패하면 걷힌다
+const keptAt = book => (keeping.has(book?.id) ? keeping.get(book.id) : keptOf(book?.note)?.at || '');
+const reading = () => st.phase === 'shown' && !st.edit && !!keptAt(st.book);
+// 저장하지 못한 글과 쓰다 만 답. 보는 모드에는 칸이 없으니 위 줄에 수로 보이고, 누르면 수정 모드의 제 칸으로 간다.
+const lostCount = book => book.cells.size + [...book.asks.values()].filter(a => (a.box ? a.box.value : a.text).trim()).length;
+const readSig = () => JSON.stringify([edits.shown(st.book), lostCount(st.book), keptAt(st.book)]);
+let editLayer = null, readLayer = null; // 뒤로가기 한 겹씩: 수정 모드 → 보는 모드 → 모음
+const inLayer = name => (history.state?.kptuLayers || []).includes(name);
+const openLayer = (name, close, reopen, adoptOnly = false) => window.KPTURouter?.layer?.open(name, {close, reopen, adoptOnly}) || null;
+const writePlace = () => window.KPTURouter?.setPlace?.('review', st.via === 'list' ? {rp:null, rv:'list'} : {rp:placeOf(st.kind, st.from), rv:st.via || null});
+const layEdit = only => openLayer('review-edit', () => { editLayer = null; leaveEdit(); return true; }, () => { editLayer = layEdit(false); if (reading()) { st.edit = true; keepPlace(root, paint); } }, only);
+const layRead = only => openLayer('review-read', () => { readLayer = null; toList({y:st.listY}); return true; }, () => { readLayer = layRead(false); }, only);
+// 새로고침·다른 화면에 다녀온 뒤: 이 기록 칸이 들고 있던 겹을 다시 잇는다.
+function adoptLayers() { if (inLayer('review-read')) readLayer = layRead(true) || readLayer; if (inLayer('review-edit')) editLayer = layEdit(true) || editLayer; }
+
+function startEdit(button) {
+  if (!reading()) return;
+  editLayer = layEdit(false); st.edit = true;
+  keepPlace(root, paint, button.closest('.rr-foot') ? 'foot' : '');
+  if (!button.classList.contains('rk-lost')) { root.querySelector('[data-rr-done]')?.focus({preventScroll:true}); return; }
+  const box = root.querySelector('.rr-input'); box?.scrollIntoView({block:'center'}); box?.focus({preventScroll:true});
+}
+// 쓰던 글은 먼저 저장한다. 저장에 실패하면 그 글은 책에 남아 위 줄에 '저장 안 된 글 n'으로 보인다.
+function leaveEdit() {
+  if (!st.edit) return;
+  commitOpen(); st.edit = false;
+  if (st.phase === 'shown') keepPlace(root, paint);
+}
+function endEdit() { const l = editLayer; editLayer = null; leaveEdit(); void l?.close(); root.querySelector('[data-rr-fix]:not(.rk-lost)')?.focus({preventScroll:true}); }
+// at = 확정할 때, '' = 확정 취소. 돌려줌: 됐는가.
+async function setKept(book, at, {tell = true} = {}) {
+  if (!shows(book) || remaking(book) || keeping.has(book.id)) return false;
+  commitOpen();
+  const was = keptAt(book), foot = !!document.activeElement?.closest?.('.rr-foot');
+  keeping.set(book.id, at);
+  if (!at) { const l = editLayer; editLayer = null; st.edit = false; void l?.close(); if (st.via === 'read') st.via = ''; writePlace(); }
+  keepPlace(root, paint, foot ? 'foot' : '');
+  if (foot) root.querySelector('.rr-foot button')?.focus({preventScroll:true});
+  let got = null, why = null;
+  try { got = await inLine(() => writeKept(book.note, !!at, rt, {...(at ? {at} : {}), today:today()})); } catch (error) { why = error; }
+  keeping.delete(book.id);
+  if (got) edits.open(book.period, got.note, got.report);
+  if (shows(book) && (!got || readSig() !== st.sig)) keepPlace(root, paint);
+  if (!got) notify(why?.message || '저장하지 못했어요.', {error:true});
+  else if (!at && tell) notify('확정을 취소했어요.', {undo:async () => await setKept(book, was, {tell:false}) || {status:'failed'}});
+  return !!got;
+}
+function pageMenu(button) {
+  const book = st.book;
+  void import('./row-menu.js').then(({openRowMenu}) => openRowMenu(button, {key:'review-page', label:'돌아보기', row:button.closest('.rr-nav'), items:[{id:'note', label:'노트로 보기'}, {id:'unkeep', label:'확정 취소', last:true}],
+    run:id => { if (!shows(book)) return; if (id === 'note') void showReviewNote(book.id, rt); else void setKept(book, ''); }}));
+}
+// ---- 모음 ----
+const keptList = () => keptItems(st.items || heldKeeps(rt) || [], st.filter);
+const besides = () => ({list:st.via === 'read', beside:st.via === 'read' ? [-1, 1].map(dir => !!keptBeside(keptList(), st.kind, st.from, dir)) : [true, shiftReviewPeriod(st.kind, st.from, 1).from <= today()]});
+function paintList() {
+  const had = tilePhotos(root), on = root.contains(document.activeElement) ? document.activeElement.dataset : {};
+  root.innerHTML = listHtml({items:st.items, filter:st.filter, today:today(), failed:st.failed});
+  mountTiles(root, ref => element(ref, 'small', {retry:false, keep:true}), had);
+  const again = on.rkOpen ? `[data-rk-open="${on.rkOpen}"]` : on.rkFilter ? `[data-rk-filter="${on.rkFilter}"]` : on.rrUnit ? `[data-rr-unit="${on.rrUnit}"]` : '';
+  if (again) root.querySelector(again)?.focus({preventScroll:true});
+}
+// 받아 둔 목록으로 먼저 그리고 뒤에서 맞춘다. 달라졌을 때만 다시 그린다.
+async function refreshList() {
+  try {
+    const items = await readKeeps(rt), changed = JSON.stringify(items) !== JSON.stringify(st.items);
+    Object.assign(st, {items, failed:false});
+    if (st.phase === 'list') { if (changed) paint(); }
+    else if (st.via === 'read' && !st.edit) besides().beside.forEach((on, i) => { const b = root.querySelector(`[data-rr-go="${i ? 1 : -1}"]`); if (b) b.disabled = !on; });
+  } catch {
+    if (st.phase !== 'list') return;
+    if (st.items) notify('모음을 새로 불러오지 못했어요.', {error:true}); else { st.failed = true; paint(); }
+  }
+}
+// 모음을 보인다. 확정본에서 돌아왔으면 보던 자리에서, 앞뒤로 옮겨 다녔으면 마지막에 본 표지가 보이게.
+function toList({y = 0} = {}) {
+  commitOpen(); st.run++;
+  const back = st.via === 'read' && st.phase !== 'list' ? placeOf(st.kind, st.from) : '', tile = () => (back ? root.querySelector(`[data-rk-open="${back}"]`) : null);
+  const big = back && window.scrollY < 300 ? root.querySelector('.rk-cover.is-big') : null;
+  Object.assign(st, {via:'list', phase:'list', edit:false, cover:null, items:heldKeeps(rt) || st.items, failed:false}); writePlace();
+  morph(big, () => {
+    if (st.phase !== 'list') return;
+    paint(); window.scrollTo({top:y, behavior:'instant'});
+    const el = tile(); if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.bottom < 120 || r.top > window.innerHeight - 170) el.scrollIntoView({block:'center', behavior:'instant'});
+    el.focus({preventScroll:true});
+  }, tile);
+  void refreshList();
+}
+// [모음]: 모음에서 연 것이면 그 겹을 닫고 보던 자리로, 아니면 이 자리에서 모음으로 바꾼다.
+function closeToList() {
+  const l = inLayer('review-read') ? readLayer : null; readLayer = null;
+  void l?.close(); toList({y:l ? st.listY : 0});
+}
+// 표지나 '확정 안 한 것'을 눌렀다. 확정한 것은 이미 가진 표지를 바로 보이고 글을 받는다.
+function openFromList(key, tile = null) {
+  const at = reviewPlace(key), x = keptItems(st.items || []).find(i => i.key === key); if (!at) return;
+  st.listY = window.scrollY; readLayer = layRead(false);
+  if (tile && x) { Object.assign(st, {...at, via:'read', phase:'open', cover:x.kept}); morph(tile, () => { if (st.phase === 'list') return; paint(); window.scrollTo(0, 0); }, () => root.querySelector('.rk-cover.is-big')); }
+  else { st.via = ''; window.scrollTo(0, 0); }
+  void show(at.kind, at.from);
+}
+function stepKept(dir) {
+  const x = keptBeside(keptList(), st.kind, st.from, dir); if (!x || st.edit) return;
+  const on = document.activeElement?.dataset?.rrGo;
+  Object.assign(st, {kind:x.kind, from:x.from, phase:'open', cover:x.kept, open:'', day:null}); window.scrollTo(0, 0); paint();
+  root.querySelector('.rk-mag')?.classList.add(dir < 0 ? 'rk-in-left' : 'rk-in-right');
+  if (on) (root.querySelector(`[data-rr-go="${on}"]:not(:disabled)`) || root.querySelector('[data-rr-go]:not(:disabled)'))?.focus({preventScroll:true});
+  void show(x.kind, x.from);
+}
+const flipping = () => window.KPTURouter?.current === 'review' && st.via === 'read' && (reading() || st.phase === 'open');
+bindSideSwipe(root, {key:'rkSwipe', enabled:flipping, onSwipe:dir => { claimGesture(); stepKept(dir); }}); // 앞뒤가 없어도 이 손짓은 여기 것이다(아래 탭으로 넘어가지 않게)
+document.addEventListener('keydown', event => {
+  const dir = {ArrowLeft:-1, ArrowRight:1}[event.key];
+  if (!dir || !flipping() || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.target.closest?.('input,textarea,select,[contenteditable],[role="menu"],[role="dialog"],.diary-viewer') || document.querySelector('#reviewView > .diary-viewer, .kptu-ask, .modal:not(.hidden)')) return;
+  event.preventDefault(); stepKept(dir);
+});
+
 // ---- 상태 → 화면 ----
 const live = run => run === st.run;
 const period = () => (st.phase === 'shown' ? st.book.period : reviewPeriod(st.kind, st.from));
 function paint() {
   adjusting?.cancel();
   lift(root);
+  if (st.phase === 'list') { paintList(); return; }
   const p = period();
+  if (st.phase === 'open') { const had = keptPhotos(root); root.innerHTML = openingHtml(p, st.cover, besides()); mountPhotos(had); return; }
   if (st.phase === 'wait') { root.innerHTML = waitHtml(p); return; }
   if (st.phase === 'fail') { root.innerHTML = navHtml(p) + failHtml({retry:'data-rr-retry'}); return; }
   const human = humanNodes(st.book.note), had = keptPhotos(root), hold = root.querySelector('[data-rr-hold]')?.style.height || '';
   const side = root.querySelector('[data-rr-day-panel] .rr-strip')?.scrollLeft || 0; // 옆으로 밀어 둔 그날 사진 줄의 자리
   const on = root.contains(document.activeElement) && document.activeElement.closest('.rr-strip') ? document.activeElement.dataset.rrPhoto : ''; // 초점이 있던 그날 사진
-  st.report = edits.shown(st.book);
+  st.report = edits.shown(st.book); st.sig = readSig();
   root.innerHTML = reportHtml(p, st.report, human);
   root.querySelector('[data-rr-hold]').style.height = hold;
   if (st.open) insertAfterRow(root.querySelector('.rr-cal'), st.open, dayHtml()); // 펼친 날은 다시 그려도 그대로(읽은 것 재사용)
@@ -730,7 +869,7 @@ async function show(kind, from) {
   const run = ++st.run;
   commitOpen(); // 쓰던 글은 보던 노트의 것이다: 기간이 바뀌기 전에 저장한다
   Object.assign(st, {kind, from});
-  window.KPTURouter?.setPlace?.('review', {rp:placeOf(kind, from)});
+  writePlace();
   const againButton = root.querySelector('[data-rr-again]'); if (againButton && moving()) againButton.disabled = true;
   const busy = making(kind, from, rt);
   try {
@@ -738,6 +877,7 @@ async function show(kind, from) {
       const got = await openReport(kind, from, rt, async report => { if (live(run) && report.foods.some(f => f.ref.startsWith('ph:'))) st.phone = await phoneOn(); });
       if (!live(run)) return;
       if (got.report) { turn(got); return; }
+      if (st.via === 'read') { closeToList(); notify('돌아보기를 찾지 못했어요.', {error:true}); return; } // 그사이 없어진 것을 새로 만들지 않는다
     }
     commitOpen(); Object.assign(st, {book:null, report:null, phase:'wait'}); paint();
     void finish(busy || makeReport(kind, from, rt), run);
@@ -749,7 +889,12 @@ function turn({note, report}) {
   if (st.book?.id !== note.id) commitOpen();
   const book = edits.open(period0(), note, report);
   if (book !== lastBook) Object.assign(st, {open:'', day:null});
-  lastBook = book; Object.assign(st, {book, phase:'shown'}); paint();
+  lastBook = book; Object.assign(st, {book, phase:'shown'});
+  const kept = !!keptAt(book);
+  st.edit = kept && !!editLayer && inLayer('review-edit');
+  if (!kept && editLayer && inLayer('review-edit')) { const l = editLayer; editLayer = null; void l.close(); } // 다른 기기에서 확정을 취소했다
+  if (!kept && st.via === 'read') { st.via = ''; writePlace(); }
+  paint();
 }
 const period0 = () => reviewPeriod(st.kind, st.from); // 가려는 기간
 async function finish(flight, run) {
@@ -759,15 +904,21 @@ async function finish(flight, run) {
     if (made.report.foods.some(f => f.ref.startsWith('ph:'))) st.phone = await phoneOn();
     if (!live(run)) return;
     turn(made);
-    if (made.kept) status(made.kept);
+    if (made.kept) { if (reading()) notify(made.kept, {error:true}); else status(made.kept); }
   } catch (error) {
     if (!live(run)) return;
-    if (st.phase === 'shown') { again(false); status(error?.message || '다시 만들지 못했어요.'); } else { st.phase = 'fail'; paint(); }
+    if (st.phase === 'shown') { again(false); if (reading()) notify(error?.message || '다시 만들지 못했어요.', {error:true}); else status(error?.message || '다시 만들지 못했어요.'); } else { st.phase = 'fail'; paint(); }
   }
 }
 function again(on) {
   for (const b of root.querySelectorAll('[data-rr-again],[data-rr-note],[data-rr-go]')) { if (on) { b.dataset.was = b.disabled ? '1' : ''; b.disabled = true; } else { b.disabled = b.dataset.was === '1'; delete b.dataset.was; } }
   status(on ? '다시 쓰는 중이에요' : ''); syncLocks();
+}
+// 확정한 것은 다시 만들기 전에 한 번 묻는다. 손댄 것과 확정은 남는다.
+async function askRemake(button) {
+  const book = st.book;
+  if (keptAt(book) && !await askConfirm(button, {text:'다시 만들까요?', note:'손댄 것은 그대로 남아요', ok:'다시 만들기'})) return;
+  if (shows(book)) remake();
 }
 function remake() {
   if (st.phase !== 'shown' || moving() || remaking(st.book) || anyWriting()) return;
@@ -790,21 +941,32 @@ root.addEventListener('click', event => {
   if (b.dataset.rrAddText) { addText(b.dataset.rrAddText); return; }
   if (b.dataset.rrAddPhoto) { addPhoto(b, b.dataset.rrAddPhoto); return; }
   if (b.hasAttribute('data-rr-add-theme')) { addTheme(); return; }
+  if (b.hasAttribute('data-rr-fix')) { startEdit(b); return; }
+  if (b.hasAttribute('data-rr-done')) { endEdit(); return; }
+  if (b.hasAttribute('data-rr-keep')) { void setKept(st.book, new Date().toISOString()); return; }
+  if (b.hasAttribute('data-rk-menu')) { pageMenu(b); return; }
+  if (b.dataset.rkOpen) { openFromList(b.dataset.rkOpen, b); return; }
+  if (b.dataset.rkWait) { openFromList(b.dataset.rkWait); return; }
+  if (b.dataset.rkFilter) { st.filter = b.dataset.rkFilter; paint(); window.scrollTo(0, 0); root.querySelector(`[data-rk-filter="${st.filter}"]`)?.focus({preventScroll:true}); return; }
+  if (b.hasAttribute('data-rk-retry')) { st.failed = false; paint(); void refreshList(); return; }
+  if (b.dataset.rrGo && st.via === 'read') { stepKept(Number(b.dataset.rrGo)); return; }
   if (b.dataset.rrGo) { window.scrollTo(0, 0); void show(st.kind, shiftReviewPeriod(st.kind, st.from, Number(b.dataset.rrGo)).from); return; }
-  if (b.hasAttribute('data-rr-again')) { remake(); return; }
+  if (b.hasAttribute('data-rr-again')) { void askRemake(b); return; }
   if (b.hasAttribute('data-rr-note')) { void showReviewNote(st.book.id, rt); return; }
   if (b.hasAttribute('data-rr-retry')) { void show(st.kind, st.from); return; }
   if (b.dataset.rrUnit) {
-    if (b.dataset.rrUnit === st.kind) return;
+    if (b.dataset.rrUnit === 'list') { if (st.phase === 'list') window.scrollTo(0, 0); else closeToList(); return; }
+    const same = b.dataset.rrUnit === st.kind; if (same && !st.via) return;
     const p = period0(), now = today();
-    window.scrollTo(0, 0);
+    st.via = ''; window.scrollTo(0, 0);
+    if (same) { void show(st.kind, st.from); return; }
     // 주 → 달: 그 주가 오늘을 품으면 오늘의 달, 아니면 그 주 토요일의 달. 달 → 주: 오늘이 든 주, 지난 달이면 마지막 주.
     if (b.dataset.rrUnit === 'month') void show('month', reviewMonth(now >= p.from && now <= p.to ? now : p.to).from); else void show('week', weekForMonth(p, now).from);
     return;
   }
   if (b.dataset.rrPut) { const key = b.dataset.rrPut, book = st.book; if (!locked()) void pickPhoto(b, {key, apply:x => change(book, key, x, '사진을 넣었어요.')}); return; }
   if (b.dataset.rrAnswer) { askAnswer(b); return; }
-  if (b.dataset.rrSlot?.startsWith('p:f:')) { photoMenu(b); return; }
+  if (b.dataset.rrSlot?.startsWith('p:f:') && !reading()) { photoMenu(b); return; }
   if (b.hasAttribute('data-rr-photo')) void viewPhoto(b); // 표지·테마·그날 사진 = 크게 보기(바꾸기·빼기는 ⋯)
 });
 // 그날 줄(원래 기록 열기): 누르거나 Enter.
@@ -815,20 +977,29 @@ root.addEventListener('keydown', event => { if (event.key === 'Enter' && event.t
 
 // 들어온 자리: 부르는 화면이 남긴 요청 → 주소(새로고침·뒤로가기) → 이번 주. 메뉴로 열면 요청도 주소의 기간도 없어 늘 이번 주다(전에 본 주·달을 기억해 열지 않는다).
 function enter() {
-  const want = takeReviewRequest(rt) || reviewPlace(window.KPTURouter?.place?.('review')?.rp) || {kind:'week', from:today()};
+  const at = window.KPTURouter?.place?.('review') || {}, asked = takeReviewRequest(rt);
+  adoptLayers();
+  if (!asked && at.rv === 'list') { if (!st.from) Object.assign(st, {kind:'week', from:reviewPeriod('week', today()).from}); toList({y:st.listY}); return Promise.resolve(); }
+  const place = reviewPlace(at.rp), want = asked || place || {kind:'week', from:today()};
+  st.via = !asked && place && at.rv === 'read' ? 'read' : '';
+  if (st.via) void refreshList(); // 앞뒤 확정본
   return show(want.kind, reviewPeriod(want.kind, want.from > today() ? today() : want.from).from);
 }
 let first = true;
 window.KPTURouter?.on?.('review', () => {
-  if (first && window.KPTUViewLoader?.justLoaded?.('review')) { first = false; window.KPTURouter.setPlace('review', {rp:placeOf(st.kind, st.from)}); return; } // 모듈을 불러오며 막 그린 첫 들어오기
+  if (first && window.KPTUViewLoader?.justLoaded?.('review')) { first = false; adoptLayers(); writePlace(); return; } // 모듈을 불러오며 막 그린 첫 들어오기
   first = false; void enter();
 });
 // 이 화면 안에서 메뉴 [돌아보기]를 또 누르면 기록 칸이 하나 는다. 뒤로가기로 앞 칸에 오면 그 칸의 기간을 다시 그린다(라우터가 자리를 다 고쳐 쓴 다음에 본다).
 window.addEventListener('resize', foldDay);
 // 다른 화면으로 간다: 쓰던 글은 저장하고 위치 맞추기는 그만둔다(숨은 화면에 남지 않게).
-window.addEventListener('kptu:view-changed', event => { if (event.detail?.view === 'review') return; if (document.querySelector('#reviewView > .diary-viewer')) void import('./photo-strip.js').then(m => m.closePhotoStrip({fromBack:true, restore:false})); adjusting?.cancel(); commitOpen(); edits.leave(); });
+window.addEventListener('kptu:view-changed', event => { if (event.detail?.view === 'review') return; if (document.querySelector('#reviewView > .diary-viewer')) void import('./photo-strip.js').then(m => m.closePhotoStrip({fromBack:true, restore:false})); adjusting?.cancel(); commitOpen(); edits.leave(); st.edit = false; editLayer = readLayer = null; });
 window.addEventListener('popstate', () => setTimeout(() => {
-  const at = window.KPTURouter?.current === 'review' ? reviewPlace(window.KPTURouter.place?.('review')?.rp) : null;
-  if (at && placeOf(at.kind, at.from) !== placeOf(st.kind, st.from)) void show(at.kind, at.from);
+  if (window.KPTURouter?.current !== 'review') return;
+  const at = window.KPTURouter.place?.('review') || {}, place = reviewPlace(at.rp), via = at.rv === 'read' ? 'read' : '';
+  if (st.edit && !inLayer('review-edit')) { editLayer = null; leaveEdit(); } // 수정 모드의 기록 칸을 떠났다
+  if (at.rv === 'list') { if (st.phase !== 'list') toList({y:st.listY}); return; }
+  if (!place || (placeOf(place.kind, place.from) === placeOf(st.kind, st.from) && st.phase !== 'list')) return;
+  st.via = via; void show(place.kind, place.from);
 }));
 window.__KPTU_REVIEW_READY__ = enter();

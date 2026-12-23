@@ -25,6 +25,7 @@ const KNOWN = [
   'text-highlights.js' /* 요청 #4324 글 속 메모 줄을 펼치면 끝에 ⋯([메모 수정]·[메모 삭제]) — 줄 안 shadow 칸이라 공용 우클릭이 못 보고, 우클릭·Shift+F10·꾹 누르기는 그 줄이 직접 같은 메뉴(row-menu.js bindRowMenuInput, tests/app-e2e/read-highlight-memo.spec.mjs) */,
   'note-trash.js' /* S69-27 노트 휴지통: 지운 노트 줄 ⋯([영구 삭제], <details>) — 줄(role listitem) 우클릭은 공용 context-menu.js가 그 ⋯을 연다(tests/app-e2e/note-folder-tree-read.spec.mjs) */,
   'text-select-bar.js' /* V89-HL2 읽기 형광펜·메모: 고른 글 줄 ⋯([복사]·[공유]·[노트로]·[삭제], data-ctx="off" — 고른 글 위에 뜨는 도구 줄이라 우클릭 메뉴 없음, tests/app-e2e/read-highlight-memo.spec.mjs) */,
+  'review-keep-view.js' /* 요청 4878 돌아보기 수정 모드의 위 줄 ⋯(노트로 보기·확정 취소) — 줄이 아니라 화면 하나의 메뉴라 우클릭할 대상이 없다 */,
   'review-report.js' /* 요청 4878 돌아보기 덩어리·문단·사진·그날 이야기 ⋯ — 우클릭·꾹 누르기도 같은 메뉴(tests/app-e2e/review-report.spec.mjs) */,
   'weekly-own-form-edit.js' /* S62-28 WEEKLY-내양식자유변형 ③: 내 양식 확인 화면 항목 줄 ⋯([위로]·[아래로]·[빼기] 펼침, data-ctx="off" — 양식 고치는 창 안이라 우클릭 메뉴 없음) */
 ];

@@ -1,6 +1,6 @@
 // 돌아보기 모음·보는 모드의 글자(요청 4878, 기준 docs/design/approved/review-keep.md). 자료 → HTML과 자리 지키기만, 그리기 주인은 review-report.js.
 import {failHtml, emptyHtml, waitHtml} from './wait-state.js';
-import {posAttr} from './review-photo-frame.js';
+import {posAttr, watchFrame} from './review-photo-frame.js';
 import {dayName, dayNo} from './review-report-model.mjs';
 import {dayTitle} from './review-day-panel.js';
 import {coverColor, coverText, issueName, issueSpan, keepGroups, keptItems, periodName, waitingItems} from './review-keep-model.mjs';
@@ -14,7 +14,7 @@ export const unitSeg = on => `<span class="ds-seg rr-seg" role="group" aria-labe
 // 모음 칸(big 아님)의 사진은 화면에 가까워지면 붙인다(data-rk-photo). 첫 화면은 큰 사진, 받는 동안은 사진 부품이 받아 둔 작은 사진을 먼저 보인다.
 export function coverHtml(cover, period, {big = false} = {}) {
   const {title, sub, lines} = coverText(cover, period, {big}), T = big ? 'h1' : 'span', h = cover.hero;
-  const pic = h ? `<span class="rk-pic" ${big ? 'data-rr-photo' : 'data-rk-photo'}="${esc(h.ref)}"${big ? ' data-rr-big' : ''}${posAttr(h.pos)} aria-label="${esc(dayName(h.day))} 사진"></span>` : '';
+  const pic = h ? `<span class="rk-pic" ${big ? 'data-rr-photo' : 'data-rk-photo'}="${esc(h.ref)}"${big ? ' data-rr-big' : ''}${posAttr(h.pos)} ${big ? `aria-label="${esc(dayName(h.day))} 사진"` : 'aria-hidden="true"'}></span>` : '';
   const inner = `${pic}<span class="rk-in"><span class="rk-top"><b>${esc(issueName(period))}</b><i>${esc(issueSpan(period))}</i></span><span class="rk-tx"><${T} class="rk-ti"${big ? ' data-rr-title' : ''}>${esc(title)}</${T}>`
     + `${sub ? `<span class="rk-su">${esc(sub)}</span>` : ''}${lines.length ? `<span class="rk-st">${lines.map(t => `<span>${esc(t)}</span>`).join('')}</span>` : ''}</span></span>`;
   const cls = `rk-cover is-${period.kind} rk-c${coverColor(period)}${h ? '' : ' is-plain'}`;
@@ -34,6 +34,16 @@ export function listHtml({items, filter, today, failed = false}) {
   }).join('') : emptyHtml('확정한 돌아보기 없음'));
 }
 
+// 표지 사진 붙이기: 화면에 가까워진 것부터. 다시 그린 때는 붙어 있던 그림(tilePhotos)을 그대로 옮긴다. photo(ref) → 사진 요소의 약속.
+export const tilePhotos = root => new Map([...root.querySelectorAll('[data-rk-photo]')].map(slot => [slot.dataset.rkPhoto, slot.querySelector(':scope > .diary-photo')]).filter(([, el]) => el));
+let near = null;
+export function mountTiles(root, photo, had = new Map()) {
+  near?.disconnect();
+  const fill = slot => void photo(slot.dataset.rkPhoto).then(el => { if (!el || !slot.isConnected) return; for (const img of el.querySelectorAll('img')) img.alt = ''; slot.prepend(el); watchFrame(slot); }).catch(() => {});
+  near = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); fill(e.target); } }, {rootMargin:'300px 0px'});
+  for (const slot of root.querySelectorAll('[data-rk-photo]')) { const el = had.get(slot.dataset.rkPhoto); if (el) { had.delete(slot.dataset.rkPhoto); slot.prepend(el); watchFrame(slot); } else near.observe(slot); }
+}
+
 // ---- 보는 모드(웹진) ----
 // 위 줄: ‹ 이름 › [수정] [주|월|모음]. list = 모음에서 연 것(앞뒤 = 확정본끼리), beside = 앞뒤가 있는가, lost = 저장 못 한 글 수.
 export function readNavHtml(period, {list, beside, lost = 0, ready = true}) {
@@ -48,7 +58,7 @@ export const editNavHtml = period => `<div class="rr-nav rk-bar"><b data-rr-name
 const figure = p => `<figure><button type="button" class="icon-btn rr-ph rr-art-ph" data-rr-photo="${esc(p.ref)}" data-rr-big${posAttr(p.pos)} aria-label="${esc(p.cap || dayName(p.day))}"></button><figcaption>${esc([`${dayNo(p.day)}일`, p.cap].filter(Boolean).join(', '))}</figcaption></figure>`;
 export const readStoryHtml = x => `<article class="rr-story" data-rr-story="${x.day}"><h3><time datetime="${x.day}">${dayTitle(x.day)}</time>${x.w ? ` <span>${esc(x.w)}</span>` : ''}</h3>${x.t ? `<p>${esc(x.t)}</p>` : ''}`
   + (x.ref ? `<div class="rr-story-pic"><button type="button" class="icon-btn rr-ph rr-story-ph" data-rr-photo="${esc(x.ref)}" data-rr-big data-rr-slot="p:d:${x.day}"${posAttr(x.pos)} aria-label="${esc(dayName(x.day))}"></button></div>` : '') + '</article>';
-export const readThemeHtml = th => `<article class="rr-art" data-rr-theme="${esc(th.id)}">${th.title ? `<h2>${esc(th.title)}</h2>` : ''}<div class="rr-art-body">${th.body.map(x => (x.t === 'text' ? `<p>${esc(x.text)}</p>` : figure(x.photo))).join('')}${th.more ? `<p>${esc(th.more)}</p>` : ''}</div></article>`;
+export const readThemeHtml = th => `<article class="rr-art" data-rr-theme="${esc(th.id)}">${th.title ? `<h2>${esc(th.title)}</h2>` : ''}<div class="rr-art-body">${th.body.map(x => (x.t === 'text' ? `<p>${esc(x.text)}</p>` : figure(x.photo))).join('')}</div></article>`;
 // 표지만 먼저: 모음에서 눌렀을 때 목록이 이미 가진 표지를 바로 보이고, 글은 자리만 잡는다.
 export const openingHtml = (period, cover, nav) => `${readNavHtml(period, {...nav, ready:false})}<div class="rk-mag" aria-busy="true">${coverHtml(cover, period, {big:true})}<div class="rr-body"><div role="status" aria-label="불러오는 중">${[62, 96, 90, 58].map(w => `<i class="rr-bone" style="width:${w}%"></i>`).join('')}</div></div></div>`;
 

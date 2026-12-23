@@ -37,11 +37,16 @@
 #reviewView .rr .rk-grid .rk-cover{ aspect-ratio:3/4; box-shadow:0 1px 5px color-mix(in srgb,var(--ds-photo-stage) 22%,transparent); }
 #reviewView .rr .rk-grid .rk-cover.is-month{ grid-column:1/-1; aspect-ratio:4/5; }
 @media (hover:hover) and (prefers-reduced-motion:no-preference){ #reviewView .rk-grid .rk-cover{ transition:transform .15s; } #reviewView .rk-grid .rk-cover:hover{ transform:translateY(-3px); } }
+@media (max-width:760px){ #reviewView .rr{ --rk-edge:12px; } #appView:has(> #reviewView:not(.hidden) .rk-mag){ overflow-clip-margin:12px; } } /* 폰 화면 옆 여백만큼 밖으로(앱 칸은 옆을 자르므로 그만큼만 푼다) */
 /* ---- 위 줄 ---- */
 #reviewView .rr-nav b{ white-space:nowrap; }
 #reviewView .rk-acts{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); margin-left:auto; min-width:0; }
 #reviewView .rk-acts + .rr-seg{ margin-left:0; }
-#reviewView .rr .rk-lost{ color:var(--kptu-danger); }
+/* 이 화면의 작은 단추 넷([수정]·[수정 끝내기]·[확정]·'저장 안 된 글'): 줄 단추 모양에 글자만 읽히는 크기로. 하던 일을 끝내는 둘은 가는 테두리 */
+#reviewView .rr :is([data-rr-fix],.rk-done,.rk-keep){ font-size:var(--ds-compact-text); color:var(--kptu-ink); }
+#reviewView .rr :is(.rk-done,.rk-keep){ padding:0 var(--ds-seg-pad-x); border-radius:var(--ds-radius-control); background:var(--kptu-surface); box-shadow:inset 0 0 0 var(--ds-line-width,1px) var(--kptu-border-strong); }
+#reviewView .rr .rk-keep{ margin-left:auto; }
+#reviewView .rr .rr-nav .rk-lost{ color:var(--kptu-danger); }
 #reviewView .rk-bar{ position:sticky; top:var(--kptu-stick-top,0px); z-index:3; box-sizing:content-box; padding:var(--ds-gap-bar) 0; background:var(--kptu-bg); border-bottom:var(--ds-line-width,1px) solid var(--kptu-border); }
 /* ---- 보는 모드(웹진) ---- */
 #reviewView .rr .rk-cover.is-big{ height:clamp(420px,calc(100svh - 190px),820px); border-radius:0; }
@@ -63,6 +68,7 @@
 @keyframes rk-from-left{ from{ transform:translateX(-36px); opacity:.3; } }
 @keyframes rk-from-right{ from{ transform:translateX(36px); opacity:.3; } }
 @media (prefers-reduced-motion:no-preference){ #reviewView .rk-in-left{ animation:rk-from-left .18s ease-out; } #reviewView .rk-in-right{ animation:rk-from-right .18s ease-out; } }
+::view-transition{ pointer-events:none; } /* 바뀌는 동안 누른 것도 받는다 */
 ::view-transition-old(rk-cover),::view-transition-new(rk-cover){ height:100%; object-fit:cover; overflow:clip; }
 @container (max-width:639px){ /* 폰: 첫 화면 표지와 기사 사진은 화면 끝까지 */
   #reviewView .rr .rk-cover.is-big{ width:calc(100% + var(--rk-edge,0px)*2); margin-inline:calc(var(--rk-edge,0px)*-1); }
