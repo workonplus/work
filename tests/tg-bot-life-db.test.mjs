@@ -140,6 +140,14 @@ test('tg-bot life DB: 적용 파일·다섯 도구 동작·되돌리기', { time
     });
 
     for (const name of TOOLS) await pool.query(stub(name));
+    // 되돌리기(tgb_undo)의 바탕 판: 생활 migration이 원문 해시를 보고 같은 서명으로 다시 만든다. 바탕 파일의 원문을 그대로 싣는다
+    //   (습관·식물 되돌리기 동작은 진짜 문지기·호출 기록이 있는 tests/auth-handoff/tg-bot-db-all.test.mjs가 본다).
+    {
+      const baseSql = await read('supabase/migrations/20261226000000_tg_bot_db.sql');
+      const i = baseSql.indexOf('create function private.app_mcp_w_tgb_undo(p_args jsonb)'), j = baseSql.indexOf('\n$$;', i);
+      assert.ok(i > 0 && j > i);
+      await pool.query(baseSql.slice(i, j + 4) + '\nrevoke all on function private.app_mcp_w_tgb_undo(jsonb) from public, anon, service_role; grant execute on function private.app_mcp_w_tgb_undo(jsonb) to authenticated;');
+    }
     await pool.query(seed);
     await yes('precheck.sql');
     await pool.query(await read('docs/20261226040000_tg_bot_life.snapshot.sql'));

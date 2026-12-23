@@ -90,7 +90,7 @@ test('server-key functions: service role only, never touch record tables, cipher
     assert.ok(code.includes(`revoke all on table public.${tbl} from public, anon, authenticated, service_role;`),tbl);
   }
   const tableGrants=[...code.matchAll(/^grant [^;]* on table public\.(app_tg_bot_[a-z]+) to ([a-z_]+);/gm)].map(m=>m[0].replace(/\s+/g,' '));
-  assert.deepEqual(tableGrants,['grant select (workspace_id, enabled, linked_at, paired_at, disconnected_at, broken_at, last_direct_at, updated_at) on table public.app_tg_bot_links to authenticated;',
+  assert.deepEqual(tableGrants,['grant select (workspace_id, enabled, linked_at, paired_at, disconnected_at, broken_at, last_direct_at, locked_at, updated_at) on table public.app_tg_bot_links to authenticated;',
     'grant select on table public.app_tg_bot_updates to authenticated;']);
   assert.deepEqual([...code.matchAll(/^create policy ([a-z_]+) on public\.(app_tg_bot_[a-z]+) for ([a-z]+) to ([a-z]+)/gm)].map(m=>m.slice(1).join(' ')),
     ['app_tg_bot_links_owner_select app_tg_bot_links select authenticated','app_tg_bot_updates_owner_select app_tg_bot_updates select authenticated']);

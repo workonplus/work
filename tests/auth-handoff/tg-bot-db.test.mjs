@@ -502,7 +502,7 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
 
   let pairCode;
   await t.test('link and pairing: codes only from a normal login, once, 10 minutes; link_save needs the bot row and never flips its switches',async()=>{
-   assert.deepEqual(await app(normal(),'app_tg_bot_status'),{available:true,state:'off',client_id:BOT,enabled:true,linked_at:null,paired_at:null});
+   assert.deepEqual(await app(normal(),'app_tg_bot_status'),{available:true,state:'off',locked:false,client_id:BOT,enabled:true,linked_at:null,paired_at:null});
    assert.deepEqual(await app(normal(STRANGER),'app_tg_bot_status'),{available:false,state:'off'});
    // 기능 줄이 없으면(봇 줄만 있으면) 화면 함수도 닫힌다.
    await pool.query("delete from public.app_operator_features where feature='tg_bot'");
@@ -549,7 +549,7 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
    assert.doesNotMatch(JSON.stringify(s),/700001/);
    assert.deepEqual(await svc('app_tg_bot_links_active'),[{workspace_id:WS_A,user_id:OWNER,tg_chat_id:TG_A}]);
    // 주인은 연결 상태의 시각만 읽는다(번호·암호문 없음). 남은 못 본다.
-   assert.equal((await as('authenticated',normal(),'select workspace_id, enabled, linked_at, paired_at, disconnected_at, broken_at, last_direct_at, updated_at from public.app_tg_bot_links')).length,1);
+   assert.equal((await as('authenticated',normal(),'select workspace_id, enabled, linked_at, paired_at, disconnected_at, broken_at, last_direct_at, locked_at, updated_at from public.app_tg_bot_links')).length,1);
    assert.equal((await as('authenticated',normal(STRANGER),'select workspace_id from public.app_tg_bot_links')).length,0);
   });
 
@@ -707,9 +707,24 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
    assert.equal(await count("select count(*)::int n from public.app_tg_bot_links where workspace_id=$1 and last_direct_at < now()-interval '30 days'",[WS_A]),1);
    await pool.query(job.command);
    assert.equal(await count('select count(*)::int n from public.app_tg_bot_keys where workspace_id=$1',[WS_A]),0);
-   assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_A),{status:'NONE'});                              // 번호도 비워져 다시 묶어야 한다
+   // 잠긴 연결: 등록된 그 사람이 그 방에서 말을 걸면 LOCKED(작업공간·사용자 값 없음 — Edge가 '앱에서 다시 연결' 안내만 보낸다). 다른 사람·다른 방은 NONE 그대로.
+   assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_A),{status:'LOCKED'});
+   assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_B),{status:'NONE'});assert.deepEqual(await svc('app_tg_bot_link_find',700009,700009),{status:'NONE'});
+   // 잠긴 동안에는 다른 서버 함수가 모두 OFF이고(단추·열쇠·받은 번호), 잠금 말고 다른 까닭으로도 꺼져 있으면 OFF 그대로다.
+   assert.deepEqual(await svc('app_tg_bot_key_take',WS_A),{status:'OFF'});assert.deepEqual(await svc('app_tg_bot_update_claim',WS_A,9750,true),{status:'OFF'});
+   assert.deepEqual(await svc('app_tg_bot_button_use',TG_A,TG_A,sha('c2')),{status:'OFF'});
+   assert.equal(await count('select count(*)::int n from public.app_tg_bot_buttons where workspace_id=$1',[WS_A]),0);
+   await pool.query("update public.app_mcp_clients set enabled=false where workspace_id=$1 and kind='bot'",[WS_A]);
+   assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_A),{status:'OFF'});                               // 스위치를 끈 연결
+   await pool.query("update public.app_mcp_clients set enabled=true, revoked_before=now() where workspace_id=$1 and kind='bot'",[WS_A]);
+   assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_A),{status:'OFF'});                               // 끊은 연결
+   await pool.query("update public.app_mcp_clients set revoked_before=null where workspace_id=$1 and kind='bot'",[WS_A]);
+   await pool.query("delete from public.app_operator_features where workspace_id=$1 and feature='tg_bot'",[WS_A]);
+   assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_A),{status:'OFF'});                               // 기능 줄이 없는 작업공간
+   await pool.query("insert into public.app_operator_features values ($1,'tg_bot')",[WS_A]);
+   assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_A),{status:'LOCKED'});
    assert.deepEqual(await svc('app_tg_bot_links_active'),[{workspace_id:WS_B,user_id:STRANGER,tg_chat_id:TG_B}]);   // 알림도 멈춤(남의 연결은 그대로)
-   assert.equal((await app(normal(),'app_tg_bot_status')).state,'broken');
+   const lockedState=await app(normal(),'app_tg_bot_status');assert.equal(lockedState.state,'broken');assert.equal(lockedState.locked,true);
    assert.deepEqual(await app(normal(),'app_tg_bot_code_start','pair'),{status:'NOT_LINKED'});                  // 앱에서 다시 동의부터
    assert.equal(await count('select count(*)::int n from public.app_notes'),notes);assert.equal(await count('select count(*)::int n from public.app_suborganization_updates'),orgRecords);   // 기록은 지우지 않는다
    // 다시 묶고, 직접 한 번 쓰면 다시 30일.
@@ -717,8 +732,17 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
    await pool.query("update public.app_tg_bot_links set last_direct_at=now()-interval '31 days' where workspace_id=$1",[WS_A]);
    assert.deepEqual(await svc('app_tg_bot_update_claim',WS_A,9701,true),{status:'ok'});
    await pool.query(job.command);assert.equal((await svc('app_tg_bot_link_find',TG_A,TG_A)).status,'ok');
-   // 갱신 열쇠가 거절됐을 때(key_broken)도 같은 상태.
-   assert.deepEqual(await svc('app_tg_bot_key_broken',WS_A),{status:'ok'});assert.equal((await app(normal(),'app_tg_bot_status')).state,'broken');
+   // 다시 묶으면 잠금 표시가 지워진다. 갱신 열쇠가 거절됐을 때(key_broken)는 잠금이 아니라 고장: 번호를 비우므로 NONE.
+   assert.equal((await app(normal(),'app_tg_bot_status')).locked,false);
+   assert.deepEqual(await svc('app_tg_bot_key_broken',WS_A),{status:'ok'});const brokenState=await app(normal(),'app_tg_bot_status');
+   assert.equal(brokenState.state,'broken');assert.equal(brokenState.locked,false);
+   assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_A),{status:'NONE'});
+   // 끊기는 잠긴 연결의 번호도 비운다(그 뒤에는 LOCKED도 없다).
+   await svc('app_tg_bot_link_save',OWNER,BOT,CT);const code3=(await app(normal(),'app_tg_bot_code_start','pair')).code;await svc('app_tg_bot_pair_claim',sha(code3),TG_A,TG_A);
+   await pool.query("update public.app_tg_bot_links set last_direct_at=now()-interval '31 days' where workspace_id=$1",[WS_A]);await pool.query(job.command);
+   assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_A),{status:'LOCKED'});
+   await pool.query("update public.app_mcp_clients set revoked_before=null where workspace_id=$1 and kind='bot'",[WS_A]);
+   assert.deepEqual(await app(normal(),'app_tg_bot_unlink'),{ok:true,state:'off'});
    assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_A),{status:'NONE'});
   });
 

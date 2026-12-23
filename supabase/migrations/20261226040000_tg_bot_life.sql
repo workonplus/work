@@ -15,7 +15,9 @@ begin;
 --     ([더하기]·[바꾸기]는 그 판(base_version·base_count)이 그대로일 때만 — 그사이 바뀌었으면 CHANGED).
 --   · 기록 줄 모양은 표 검사(private.app_repeat_data_ok)를 먼저 불러 틀리면 BAD_INPUT(모르는 칸·범위 밖 숫자는 만들지 않음).
 --   · 쓰기마다 private.app_mcp_write_note로 기록 1행(kind habit·plant_record·note, 본문 없음).
--- 안 하는 것: 되돌리기(봇 전용 좁은 길은 다른 갈래), 식물 폴더·칸 만들기(앱에서 한 번 열면 생김), 번호(P-00n) 붙이기, 사진 올리기(Edge), anon·PUBLIC 권한, rtw 객체.
+--   · 되돌리기: 바탕의 private.app_mcp_w_tgb_undo를 같은 서명으로 다시 만들어 습관·식물 갈래를 더한다(이 연결이 방금 더한 줄만·10분·바뀌었으면 CHANGED).
+--     습관 '했음' 줄은 앱에서 체크를 푸는 것과 같이 그 날짜 줄을 지우고(이 표에는 휴지통이 없음), 습관 기록 줄·식물 기록 줄은 휴지통으로.
+-- 안 하는 것: 식물 폴더·칸 만들기(앱에서 한 번 열면 생김), 번호(P-00n) 붙이기, 사진 올리기(Edge), anon·PUBLIC 권한, rtw 객체.
 -- 짝: docs/20261226040000_tg_bot_life.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
@@ -32,6 +34,15 @@ begin
            to_regprocedure('private.app_mcp_w_tgb_plants_list(jsonb)'), to_regprocedure('private.app_mcp_w_tgb_plant_add(jsonb)'),
            to_regprocedure('private.app_mcp_w_tgb_plant_record_add(jsonb)'))
            and not p.prosecdef and p.proconfig = array['search_path=""'] and p.prosrc like '%NOT_READY%') <> 5
+     -- 되돌리기(tgb_undo)는 바탕 판 원문 그대로여야 한다(습관·식물 갈래를 더해 같은 서명으로 다시 만든다).
+     or (select count(*) from pg_proc p where p.oid = to_regprocedure('private.app_mcp_w_tgb_undo(jsonb)') and not p.prosecdef
+           and p.proconfig = array['search_path=""'] and md5(p.prosrc) = '8b4e9678702f04e6a553784ca6662f0a') <> 1
+     or (select count(*) from pg_attribute a where a.attrelid = to_regclass('public.app_repeat_checks') and not a.attisdropped
+           and a.attname in ('track_id', 'workspace_id', 'day', 'updated_at')) <> 4
+     or (select count(*) from pg_attribute a where a.attrelid = to_regclass('public.app_repeat_entries') and not a.attisdropped
+           and a.attname in ('id', 'workspace_id', 'deleted_at', 'updated_at')) <> 4
+     or (select count(*) from pg_attribute a where a.attrelid = to_regclass('public.app_note_timeline') and not a.attisdropped
+           and a.attname in ('id', 'workspace_id', 'deleted_at', 'updated_at')) <> 4
      or to_regprocedure('private.app_mcp_tgb_read_gate(text)') is null
      or to_regprocedure('private.app_mcp_write_gate(text)') is null
      or to_regprocedure('private.app_workspace_has_feature(uuid,text)') is null
@@ -604,6 +615,131 @@ $$;
 revoke all on function private.app_mcp_w_tgb_plant_record_add(jsonb) from public, anon, service_role;
 grant execute on function private.app_mcp_w_tgb_plant_record_add(jsonb) to authenticated;
 
+-- 되돌리기(바탕 20261226000000의 tgb_undo)에 습관·식물 갈래를 더한다. 같은 이름·인자·INVOKER·search_path ''·실행권, 노트·조직 기록·사업 기록·보고 갈래는 한 줄도 바꾸지 않는다.
+--   사용자 결정(방금 만든 것만·10분): 이 연결이 방금 더한 줄만, 그 뒤 바뀌었으면 CHANGED. 습관 '했음'은 앱에서 체크를 푸는 것과 같은 처리(그 날짜 줄 지우기),
+--   습관 기록 줄·식물 기록 줄은 휴지통(deleted_at). [바꾸기]·[더하기]로 고친 것은 되돌리지 않는다(없는 것으로 답함).
+create or replace function private.app_mcp_w_tgb_undo(p_args jsonb)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_ws uuid;
+  v_kind text;
+  v_id uuid;
+  v_log public.app_mcp_write_log%rowtype;
+  v_n integer := 0;
+  v_day date;
+begin
+  perform private.app_mcp_w_keys(p_args, array['kind', 'id', 'version', 'day']);
+  v_ws := private.app_mcp_write_gate('tgb_undo');
+  v_kind := private.app_mcp_w_text(p_args, 'kind', 20, false);
+  if v_kind is null or v_kind not in ('note', 'update', 'org_record', 'business_record', 'report', 'habit', 'plant_record') then
+    raise exception using errcode = '22023', message = 'BAD_INPUT';
+  end if;
+  v_id := private.app_mcp_uuid(private.app_mcp_w_text(p_args, 'id', 36, false));
+  -- 습관·식물 기록(생활): 생활 기능이 켜진 작업공간만. 봇이 방금 더한 줄만 되돌린다 — 고친 것([바꾸기]·[더하기]로 바뀐 줄)은 되돌리지 않는다.
+  if v_kind in ('habit', 'plant_record') then
+    if not private.app_workspace_has_feature(v_ws, 'life') then
+      raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+    end if;
+    v_day := private.app_mcp_w_tgb_life_day(p_args, 'day');
+    -- 이 연결이 10분 안에 남긴 '새로 더함' 기록의 가장 새 줄: 습관 '했음'(set — 대상 = 습관 id + 날짜), 습관 기록 줄(create·add — 대상 = 기록 줄 id),
+    --   식물 기록 줄(create — 대상 = 기록 줄 id). 날짜를 주면 그 날짜의 것만.
+    select l.* into v_log
+      from public.app_mcp_write_log l
+      join public.app_mcp_clients c on c.workspace_id = l.workspace_id and c.client_key = l.client_key
+     where l.workspace_id = v_ws and l.target_id = v_id and l.kind = v_kind
+       and l.tool = case v_kind when 'habit' then 'tgb_habit_set' else 'tgb_plant_record_add' end
+       and l.action in ('set', 'create', 'add') and (v_kind = 'habit' or l.action = 'create')
+       and (v_day is null or l.target_day = v_day)
+       and l.undone_at is null and l.after_version is not null
+       and l.called_at > pg_catalog.now() - interval '10 minutes'
+       and c.client_id = coalesce((select auth.jwt()) ->> 'client_id', '') and c.kind = 'bot'
+     order by l.called_at desc limit 1;
+    if v_log.id is null then
+      raise exception using errcode = 'P0002', message = 'NOT_FOUND';
+    end if;
+    if v_kind = 'habit' and v_log.action = 'set' then
+      -- 습관 '했음' 한 줄: 앱에서 체크를 푸는 것과 같은 처리(그 날짜의 했음 줄 지우기 — 이 표에는 휴지통이 없다). 그 뒤 바뀌었으면(판이 다르면) 손대지 않는다.
+      if v_log.target_day is null then
+        raise exception using errcode = 'P0002', message = 'NOT_FOUND';
+      end if;
+      delete from public.app_repeat_checks k
+       where k.track_id = v_id and k.day = v_log.target_day and k.workspace_id = v_ws and k.updated_at = v_log.after_version;
+      get diagnostics v_n = row_count;
+    elsif v_kind = 'habit' then
+      -- 습관 기록 줄(거리·식사 등): 휴지통으로(앱의 지우기와 같은 길).
+      update public.app_repeat_entries e set deleted_at = pg_catalog.now()
+       where e.id = v_id and e.workspace_id = v_ws and e.deleted_at is null and e.updated_at = v_log.after_version;
+      get diagnostics v_n = row_count;
+    else
+      -- 식물 기록 줄: 휴지통으로(앱의 지우기와 같은 길).
+      update public.app_note_timeline t set deleted_at = pg_catalog.now()
+       where t.id = v_id and t.workspace_id = v_ws and t.deleted_at is null and t.updated_at = v_log.after_version;
+      get diagnostics v_n = row_count;
+    end if;
+    if v_n <> 1 then
+      raise exception using errcode = '40001', message = 'CHANGED';
+    end if;
+    perform private.app_mcp_write_note(v_ws, 'tgb_undo', v_kind, v_id, v_log.target_day, 'undo', null, 0, 0, v_log.after_version);
+    return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'kind', v_kind, 'id', v_id, 'action', 'undo'));
+  end if;
+  -- 이 연결(client_key)이 만든 기록의 가장 새 만들기 줄. 10분이 지났거나 다른 연결·앱이 만든 것은 없는 것으로 답한다.
+  select l.* into v_log
+    from public.app_mcp_write_log l
+    join public.app_mcp_clients c on c.workspace_id = l.workspace_id and c.client_key = l.client_key
+   where l.workspace_id = v_ws and l.target_id = v_id and l.kind = v_kind and l.action = 'create'
+     and l.undone_at is null and l.after_version is not null
+     and l.called_at > pg_catalog.now() - interval '10 minutes'
+     and c.client_id = coalesce((select auth.jwt()) ->> 'client_id', '') and c.kind = 'bot'
+   order by l.called_at desc limit 1;
+  if v_log.id is null then
+    raise exception using errcode = 'P0002', message = 'NOT_FOUND';
+  end if;
+  -- 가로챈 삭제(휴지통 트리거)는 0줄로 세어지므로, 지우기 전에 그 판의 기록이 보이는지 세고 지운 뒤에도 그 판이 보이면 바뀐 것으로 본다(앱 되돌리기와 같은 길).
+  if v_kind in ('note', 'update') then
+    select pg_catalog.count(*)::integer into v_n from public.app_notes n
+     where n.id = v_id and n.workspace_id = v_ws and n.deleted_at is null and n.updated_at = v_log.after_version
+       and n.kind = case v_kind when 'note' then 'note' else 'basket' end;
+    if v_n = 1 then
+      delete from public.app_notes n where n.id = v_id and n.workspace_id = v_ws and n.updated_at = v_log.after_version;
+      if exists (select 1 from public.app_notes n where n.id = v_id and n.deleted_at is null) then v_n := 0; end if;
+    end if;
+  elsif v_kind = 'org_record' then
+    select pg_catalog.count(*)::integer into v_n from public.app_suborganization_updates u
+     where u.id = v_id and u.deleted_at is null and u.updated_at = v_log.after_version;
+    if v_n = 1 then
+      delete from public.app_suborganization_updates u where u.id = v_id and u.updated_at = v_log.after_version;
+      if exists (select 1 from public.app_suborganization_updates u where u.id = v_id and u.deleted_at is null) then v_n := 0; end if;
+    end if;
+  elsif v_kind = 'report' then
+    -- 사업 보고(회의 한 건): 앱 [삭제]와 같은 길 — 삭제 가로채기 트리거가 휴지통으로 보낸다.
+    select pg_catalog.count(*)::integer into v_n from public.app_meetings m
+     where m.id = v_id and m.workspace_id = v_ws and m.deleted_at is null and m.updated_at = v_log.after_version;
+    if v_n = 1 then
+      delete from public.app_meetings m where m.id = v_id and m.workspace_id = v_ws and m.updated_at = v_log.after_version;
+      if exists (select 1 from public.app_meetings m where m.id = v_id and m.deleted_at is null) then v_n := 0; end if;
+    end if;
+  else
+    select pg_catalog.count(*)::integer into v_n from public.app_business_records r
+     where r.id = v_id and r.workspace_id = v_ws and r.deleted_at is null and r.updated_at = v_log.after_version;
+    if v_n = 1 then
+      delete from public.app_business_records r where r.id = v_id and r.workspace_id = v_ws and r.updated_at = v_log.after_version;
+      if exists (select 1 from public.app_business_records r where r.id = v_id and r.deleted_at is null) then v_n := 0; end if;
+    end if;
+  end if;
+  if v_n <> 1 then
+    raise exception using errcode = '40001', message = 'CHANGED';
+  end if;
+  perform private.app_mcp_write_note(v_ws, 'tgb_undo', v_kind, v_id, null, 'undo', null, 0, 0, v_log.after_version);
+  return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'kind', v_kind, 'id', v_id, 'action', 'undo'));
+end
+$$;
+revoke all on function private.app_mcp_w_tgb_undo(jsonb) from public, anon, service_role;
+grant execute on function private.app_mcp_w_tgb_undo(jsonb) to authenticated;
+
 do $$
 begin
   if (select count(*) from pg_proc p where p.oid in (
@@ -617,12 +753,17 @@ begin
      or (select count(*) from pg_proc p where p.proname in ('app_mcp_w_tgb_habits_week', 'app_mcp_w_tgb_habit_set', 'app_mcp_w_tgb_plants_list',
            'app_mcp_w_tgb_plant_add', 'app_mcp_w_tgb_plant_record_add') and p.pronamespace = 'private'::regnamespace
            and p.prosrc like '%app_workspace_has_feature(v_ws, ''life'')%'
-           and (p.prosrc like '%app_mcp_tgb_read_gate(%' or p.prosrc like '%app_mcp_write_gate(%')) <> 5 then
+           and (p.prosrc like '%app_mcp_tgb_read_gate(%' or p.prosrc like '%app_mcp_write_gate(%')) <> 5
+     or (select count(*) from pg_proc p where p.oid = to_regprocedure('private.app_mcp_w_tgb_undo(jsonb)') and not p.prosecdef
+           and p.proconfig = array['search_path=""'] and p.prosrc not like '%NOT_READY%' and p.prosrc like '%app_repeat_checks%'
+           and p.prosrc like '%app_mcp_write_gate(''tgb_undo'')%' and p.prosrc like '%interval ''10 minutes''%'
+           and has_function_privilege('authenticated', p.oid, 'execute')
+           and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('service_role', p.oid, 'execute')) <> 1 then
     raise exception 'TG_BOT_LIFE_POSTCHECK_FAILED; stop';
   end if;
 end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261226040000', 'tg_bot_life', array['TGBOT-9-life: fills five bot tool functions left as NOT_READY by 20261226000000 (private.app_mcp_w_tgb_habits_week, _tgb_habit_set, _tgb_plants_list, _tgb_plant_add, _tgb_plant_record_add; same name, args, SECURITY INVOKER, empty search_path, authenticated execute only) plus two invoker helpers (private.app_mcp_w_tgb_life_day, private.app_mcp_w_tgb_plant_ctx). First statement is the bot gate (read gate for the two read tools, write gate for the three write tools) followed by the operator feature check life. Rows are written through the caller owner RLS and column grants into app_repeat_checks, app_repeat_entries, app_notes and app_note_timeline in the same shape the app writes; replace moves old entry rows to trash (deleted_at), nothing is deleted. Same-day rows are never overwritten without the version the caller read (CHANGED). No new table, column, policy, grant on existing objects, definer function, anon/PUBLIC/service_role privilege or rtw object.']);
+values ('20261226040000', 'tg_bot_life', array['TGBOT-9-life: fills five bot tool functions left as NOT_READY by 20261226000000 (private.app_mcp_w_tgb_habits_week, _tgb_habit_set, _tgb_plants_list, _tgb_plant_add, _tgb_plant_record_add; same name, args, SECURITY INVOKER, empty search_path, authenticated execute only) plus two invoker helpers (private.app_mcp_w_tgb_life_day, private.app_mcp_w_tgb_plant_ctx), and recreates private.app_mcp_w_tgb_undo with the same signature after a source md5 check to add habit and plant record undo (only what this bot connection just added, 10 minutes, CHANGED if edited; a habit check row is removed like unchecking in the app, entry and plant rows go to trash). First statement is the bot gate (read gate for the two read tools, write gate for the three write tools) followed by the operator feature check life. Rows are written through the caller owner RLS and column grants into app_repeat_checks, app_repeat_entries, app_notes and app_note_timeline in the same shape the app writes; replace moves old entry rows to trash (deleted_at), nothing is deleted. Same-day rows are never overwritten without the version the caller read (CHANGED). No new table, column, policy, grant on existing objects, definer function, anon/PUBLIC/service_role privilege or rtw object.']);
 commit;
