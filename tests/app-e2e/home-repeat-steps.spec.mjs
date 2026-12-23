@@ -134,6 +134,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
     await field.locator('[data-walk-save]').click();
     await expect.poll(() => live(f, TODAY)[0]?.data).toEqual({ steps: 7200, m: 4500, edited: ['steps', 'm'] });
     expect(live(f, TODAY).length).toBe(1);
+    expect(entryWrites(f).length).toBe(1); // 칸 셋을 옮겨 다녀도 한 번에 저장
     await expect(chip(page, '걷기')).toHaveAttribute('data-rec', 'true');
     await expect(line(page).locator('[data-walk-note]')).toBeHidden();
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

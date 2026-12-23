@@ -19,7 +19,7 @@ const phoneDay = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 //       setTrack(row), roots(), dayOf(el), changed(id), redraw(), reload(), flush(), showSaved(id, day), saveFail(what, retry)}
 export function createSteps(ctx) {
   const flags = {want: false, asked: false, denied: false, zero: false, fail: false, busy: false};
-  let syncing = null;
+  let syncing = null, cleared = ''; // cleared = 방금 비워서 삭제한 날(같은 누름의 [저장]이 삭제 알림을 덮지 않게, 한 번만)
   const queue = new Map(); // 'id|날짜' → 보내는 중 Promise(같은 날은 한 줄로)
   const keyOf = (id, day) => `${id}|${day}`;
   const entryOf = (id, day) => ctx.entries().find(e => e.track_id === id && e.day === day && e.kind === 'steps') || null;
@@ -172,6 +172,7 @@ export function createSteps(ctx) {
     }
     if (!Object.keys(changes).length) {
       if (!button) return true;
+      if (cleared === keyOf(t.id, day)) { cleared = ''; return true; }
       await queue.get(keyOf(t.id, day));
       if (valueOf(t.id, day)) { ctx.showSaved(t.id, day); notify('저장했어요.'); } else notify('숫자를 넣어 주세요.');
       return true;
@@ -179,6 +180,7 @@ export function createSteps(ctx) {
     return commit(t, day, changes, {button});
   }
   async function commit(t, day, changes, {button = false} = {}) {
+    cleared = '';
     const next = editDay(valueOf(t.id, day), changes);
     if (!next) return clear(t, day);
     const was = entryOf(t.id, day);
@@ -219,6 +221,7 @@ export function createSteps(ctx) {
     await queue.get(keyOf(t.id, day));
     const e = entryOf(t.id, day), c = ctx.checkOf(t.id, day);
     if (!e && !c) return true;
+    cleared = keyOf(t.id, day);
     ctx.setEntries(list => list.filter(x => x !== e)); ctx.dropCheck(t.id, day);
     const ok = await send(t.id, day, async () => { if (e) await trashEntry(e.id, ctx.rt); if (c) await removeCheck(t.id, day, ctx.rt); });
     if (!ok) {

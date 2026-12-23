@@ -115,7 +115,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     redraw: () => { draw(); paintSheet(); }, chip: id => { redrawChip(id); paintSheet({keepPick: true}); }, focus,
     saveFail, hour: () => seoulHour(), today});
   const steps = createSteps({rt, today, scope, ready: () => S.status === 'ok' && S.key === scope(), visible: () => !!(sheet?.page ? sheet.panel : host).offsetParent,
-    tracks: () => S.tracks, entries: () => S.entries, setEntries: fn => { S.entries = fn(S.entries); }, checkOf, putCheck: c => putCheck(c), dropCheck: (id, day) => dropCheck(id, day),
+    tracks: () => S.tracks, entries: () => S.entries, setEntries: fn => { S.entries = fn(S.entries); }, checkOf: (id, day) => checkOf(id, day), putCheck: c => putCheck(c), dropCheck: (id, day) => dropCheck(id, day),
     hasHand: id => [...(S.checks.get(id)?.values() || [])].some(c => c.num != null), setTrack: row => { S.tracks = S.tracks.map(x => (x.id === row.id ? row : x)); },
     roots: () => [host, sheet?.panel].filter(Boolean), dayOf: el => dayOf(el), changed: id => { redrawChip(id); paintSheet({keepPick: true}); steps.refresh(id); },
     redraw: () => { draw(); paintSheet(); }, reload: () => { S.status = 'idle'; render(S.day); }, showSaved: (id, day) => showSaved(id, day), saveFail,
@@ -449,7 +449,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     return false;
   }
   function fieldChange(event) {
-    const wEl = event.target.closest?.('[data-walk-in]'); if (wEl) { const t = trackOf(wEl); if (t) void steps.saveBox(wEl, t); return true; }
+    if (event.target.matches?.('[data-walk-in]')) return true; // 걷기 숫자 셋은 칸 묶음을 떠날 때 한 번에(fieldOut)
     const mdEl = event.target.closest?.('.hrp-md input,.hrp-md select');
     if (mdEl) { const t = trackOf(mdEl); if (t && md.onChange(mdEl, t, dayOf(mdEl))) return true; }
     const exEl = event.target.closest?.('.hrp-ex [data-ex-new],.hrp-ex [data-ex-kg],.hrp-ex [data-ex-reps],.hrp-ex [data-ex-dist],.hrp-ex [data-ex-time]');
@@ -458,6 +458,11 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     return false;
   }
   const fieldDown = () => { cleared = ''; }; // 새로 누르기 시작하면 앞서 비운 것과는 다른 누름이다(saveField)
+  // 걷기 숫자 셋: 같은 묶음 안에서 칸을 옮기는 동안은 보내지 않고, 묶음을 떠날 때 한 번만 저장한다([저장]은 그 단추가 저장).
+  function fieldOut(event) {
+    const el = event.target.closest?.('[data-walk-in]'), box = el?.closest('[data-repeat-field]'); if (!box?.hasAttribute('data-dirty') || box.contains(event.relatedTarget)) return;
+    const t = trackOf(el); if (t) void steps.saveBox(el, t);
+  }
   function fieldInput(event) {
     const rin = event.target.closest?.('[data-repeat-input],[data-walk-in]'); if (rin) { rin.closest('[data-repeat-field]')?.setAttribute('data-dirty', ''); return; } // 아직 안 보낸 값 표시(flushInputs)
     const el = event.target.closest?.('.hrp-md [data-meal-q]'); if (!el) return;
@@ -491,6 +496,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   });
   host.addEventListener('pointerdown', fieldDown);
   host.addEventListener('change', fieldChange);
+  host.addEventListener('focusout', fieldOut);
   host.addEventListener('input', fieldInput);
   host.addEventListener('compositionend', fieldInput); // 조합이 끝나면 찾기 글 다듬기(onInput)
   host.addEventListener('beforeinput', fieldBeforeInput);
@@ -674,6 +680,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     sheet.panel.addEventListener('input', e => { onSheetInput(e); fieldInput(e); });
     sheet.panel.addEventListener('change', e => { if (fieldChange(e)) draw(); });
     sheet.panel.addEventListener('pointerdown', fieldDown);
+    sheet.panel.addEventListener('focusout', fieldOut);
     sheet.panel.addEventListener('keydown', fieldKey);
     sheet.panel.addEventListener('compositionend', fieldInput);
     sheet.panel.addEventListener('beforeinput', fieldBeforeInput);
