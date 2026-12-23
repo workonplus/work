@@ -101,7 +101,12 @@ export function startVersionNotice(scriptUrl){
     return detail.otherDraft?'ask':true;
   }
   // S48-28: 쓰던 내용이 있으면 공용 작은 확인창으로 묻는다(브라우저 기본 확인창 대신, 화면을 멈추지 않음). 예 = true.
-  const askDiscard=anchor=>askConfirm(anchor,{text:'저장하지 않은 내용이 있습니다. 저장하지 않고 최신화할까요?',ok:'저장 안 함',danger:true});
+  const askDiscard=async anchor=>{
+    const yes=await askConfirm(anchor,{text:'저장하지 않은 내용이 있습니다. 저장하지 않고 최신화할까요?',ok:'저장 안 함',danger:true});
+    // INPUT-쓰던글임시저장: 버리기로 한 글을 새 화면에서 또 묻지 않는다(input-draft.js). 화면이 바로 새로 열리면 지우기가 떠나지 못할 수 있어, 닿을 때까지(길어도 1.5초) 기다린다.
+    if(yes){const waits=[];window.dispatchEvent(new CustomEvent('kptu:drafts-discard',{detail:{waits}}));if(waits.length)await Promise.race([Promise.allSettled(waits),new Promise(done=>setTimeout(done,1500))])}
+    return yes;
+  };
   async function reloadAllowed(anchor){const ok=allowReload();return ok==='ask'?askDiscard(anchor):ok}
   // APP-당겨서새로고침: 폰 앱 '당겨서 새로고침'도 같은 확인을 쓴다(phone-pull-refresh.js). 확인 길을 하나로 둔다.
   // 그쪽은 답을 바로(동기로) 받아야 하므로, 물어야 하면 일단 막고(false) 작은 확인창에서 [버리기]를 고르면 같은 표시로 새로고침한다.
@@ -109,7 +114,9 @@ export function startVersionNotice(scriptUrl){
     const ok=allowReload();if(ok!=='ask')return ok;
     void askDiscard(null).then(yes=>{if(!yes)return;try{window.KPTUAppShell?.postMessage?.('reopen:mark:pull')}catch{}location.reload()});
     return false;
-  }};
+  },
+  // SHARE-저장하나: 폰 공유가 화면을 옮겨도 되나(share-land.js) — 저절로 새 판으로 바꾸기와 같은 판정, 묻지 않음. 찾기 칸 글자는 쓰던 글이 아니다.
+  clean(){const el=document.activeElement;return !(typing()&&(modalOf(el)||viewText(el)))&&allowReload(true)===true}};
   // UPD1(요청 이슈 3724, docs/design/update-auto-swap.md 추천안 A): 새 판을 알고 있고 쓰던 내용이 하나도 없으면, 떠났다가 돌아왔을 때
   // 저절로 새 판으로 바꾼다(UPDKEEP부터: 오래 — AWAY_SWAP_MS 이상 — 떠났을 때만, 떠나는 순간에는 바꾸지 않음. 아래 UPDKEEP). 보고 있는 동안에는 바꾸지 않는다(읽던 화면이 갑자기 깜박이지 않게 — 그동안은 위 한 줄만).
   // 쓰던 내용이 있으면 바꾸지 않고 줄을 그대로 두며, 저장(또는 비우기)한 뒤 다음에 떠나거나 돌아올 때 바꾼다. 묻는 창은 띄우지 않는다(quiet).

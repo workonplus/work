@@ -71,7 +71,11 @@ for(const width of [390,884,1280]){
   test.setTimeout(120000);
   await page.setViewportSize({width,height:900});
   await openHome(page);
-  for(const v of ['tasks','calendar','basket','library','meetings','team','projects','files','photos','diary','home']){await go(page,v);await page.waitForTimeout(300);}
+  // 창은 그 화면 모듈이 붙은 뒤에 만들어진다. 화면마다 맨 나중에 생기는 창이 붙은 것을 보고 다음 화면으로 간다(없는 화면은 옮겨 간 것만).
+  const made={tasks:'gtTaskModal',calendar:'ciGoogleModal',library:'libraryEditModal',meetings:'meetingRoundDetailModal',team:'warDraftModal',projects:'ps3MilestoneModal'};
+  for(const v of ['tasks','calendar','basket','library','meetings','team','projects','files','photos','diary','home']){await go(page,v);
+   if(made[v])await expect(page.locator(`#${made[v]} :is(.modal-action-footer,.save-row)`).first(),`${v} 창`).toBeAttached();else await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).toBe(v);}
+  for(const id of ['eventModal','taskModal','documentModal','meetingModal','soGroupModal','soEditModal','soAssignModal','wdAffModal','wdTimeModal','ps3CreateModal','ps3WorkstreamModal'])await expect(page.locator(`#${id} :is(.modal-action-footer,.save-row)`).first(),id).toBeAttached();
   const ids=await page.evaluate(()=>{const out=[];let i=0;for(const f of document.querySelectorAll('.modal .modal-action-footer,.modal .save-row')){
    if(f.parentElement.closest('.modal-action-footer,.save-row'))continue;f.dataset.footProbe=String(++i);out.push({i,host:f.closest('.modal').id});}return out});
   expect(ids.length,'창 아래 줄 수').toBeGreaterThanOrEqual(15);

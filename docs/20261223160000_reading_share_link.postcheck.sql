@@ -1,0 +1,7 @@
+-- SELECT only. 정책 개수는 precheck와 같아야 한다.
+select 'migration recorded' as item, case when exists (select 1 from supabase_migrations.schema_migrations where version = '20261223160000' and name = 'reading_share_link') then '예' else '아니오' end as value
+union all select 'link function definer, empty search_path, service_role only', case when (select count(*) from pg_proc where oid = to_regprocedure('public.app_news_share_link(uuid,text,text,jsonb,uuid)') and prosecdef and proconfig = array['search_path=""'] and has_function_privilege('service_role', oid, 'execute') and not has_function_privilege('authenticated', oid, 'execute') and not has_function_privilege('anon', oid, 'execute')) = 1 then '예' else '아니오' end
+union all select 'save function is the one store version', case when exists (select 1 from pg_proc where oid = to_regprocedure('public.app_news_user_save(uuid,text,text,jsonb)') and prosecdef and position('app_reading_keep_row' in prosrc) > 0) then '예' else '아니오' end
+union all select 'reading row level security on', case when (select relrowsecurity from pg_class where oid = to_regclass('public.app_reading_items')) then '예' else '아니오' end
+union all select 'service_role has no reading table rights', case when not has_table_privilege('service_role', 'public.app_reading_items', 'select,insert,update,delete') then '예' else '아니오' end
+union all select 'reading policies', (select count(*) from pg_policy where polrelid = to_regclass('public.app_reading_items'))::text;

@@ -20,9 +20,9 @@ export function projectRows(rows,selected,esc){
 // UI-고르기창개선 A → UPD-여러곳고르기 ①: organizations by group (organization-order.js), the same look as the project list: the
 // group name is a small heading and its organizations follow one per line (a row with a check box, drawn by row(o)). When no
 // organization falls in a named group (only the "그 외" tail), the rows are one plain group with no heading.
-export function orgRow(o,pressed,esc,{extra=''}={}){
+export function orgRow(o,pressed,esc,{extra='',lead=''}={}){
   const name=o.name||word('이름 없는 조직');
-  return `<button type="button" class="home-choice-row home-choice-pick" style="--home-choice-depth:0" data-depth="0" data-sheet-value="${esc(o.id)}" aria-pressed="${!!pressed}" title="${esc(name)}" ${extra}><span class="home-choice-check" aria-hidden="true"></span><span class="home-choice-name">${esc(name)}</span></button>`;
+  return `<button type="button" class="home-choice-row home-choice-pick" style="--home-choice-depth:0" data-depth="0" data-sheet-value="${esc(o.id)}" aria-pressed="${!!pressed}" title="${esc(name)}" ${extra}><span class="home-choice-check" aria-hidden="true"></span>${lead}<span class="home-choice-name">${esc(name)}</span></button>`;
 }
 export function orgGroupRows(groups,row){
   const order=window.KPTUOrganizationOrder,list=(groups||[]).filter(g=>g.length);

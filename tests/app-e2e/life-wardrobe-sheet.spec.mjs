@@ -27,7 +27,7 @@ function cutoutPng() {
 
 async function open(page, width, height, server) {
   await page.setViewportSize({ width, height }); const errors = []; page.on('pageerror', e => errors.push(e.message));
-  const srv = wardrobeServer(page, server); await openHome(page, { menuLayout: null, query: '?view=wardrobe', beforeLoad: srv.install });
+  const srv = wardrobeServer(page, server); await openHome(page, { menuLayout: null, query: '?view=wardrobe&cloth=all', beforeLoad: srv.install });
   await expect(view(page).locator('[data-lw-new]')).toBeVisible(); return { ...srv, errors };
 }
 const menu = async (page, name) => { await view(page).locator('[data-lw-screen]').click(); await page.getByText(name).click(); };

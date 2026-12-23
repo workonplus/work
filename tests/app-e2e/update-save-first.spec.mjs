@@ -174,8 +174,10 @@ test('글 저장이 실패하면 업데이트 큰 창은 닫히지 않고 파일
   await expect(win.locator('.ed-window-status')).not.toHaveText('');
   await expect(win).toBeVisible();
   await expect(win.locator('[data-basket-file]')).toContainText('남는 파일.pdf');
+  // 상태 글은 '저장 중…'부터 바뀌므로 저장 요청이 서버에 닿은 것(거절)을 본 뒤 파일이 안 갔는지 본다.
+  await expect.poll(() => f.writes.length).toBe(1);
+  await expect(win.locator('[data-edw-save]')).toBeEnabled();
   expect(f.uploads).toEqual([]);
-  expect(f.writes).toHaveLength(1);
 });
 
 // QUICK-입력정리(2026-11-28): 홈 빠른 입력칸은 지웠다 — 조직 기록 입력칸만 본다.

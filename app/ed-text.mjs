@@ -4,7 +4,8 @@
 //   toTelegram(doc) — the same, lists "• ", a blank line after a heading (md-telegram.mjs look).
 //   toHangul(doc)   — {text, html} for 한글: text/plain (tables tab-separated) + text/html (heading·bold·underline·table·center).
 // Typed marks such as "1." or "-" are never read as format: they are letters in a paragraph.
-import {cleanDoc, bulletGlyph, orderedLabel, fileSizeText} from './ed-schema.mjs';
+import {cleanDoc, bulletGlyph, orderedLabel, fileSizeText, EMBED_TEXT, EMBED_KINDS} from './ed-schema.mjs';
+import {LINK_KINDS} from './link-kinds.mjs';
 
 export const RULE_TEXT = '────';
 export const VRULE_TEXT = '│';
@@ -20,6 +21,13 @@ const photoText = node => `[사진${node.attrs?.alt ? ': ' + node.attrs.alt : ''
 // S48-21: a file card as letters "[파일: 이름 (크기)]"; a photo row is its photos, one line each.
 const fileText = node => { const size = fileSizeText(node.attrs?.size); return `[파일: ${node.attrs?.name || '이름 없음'}${size ? ` (${size})` : ''}]`; };
 
+// 기록 넣기 01: 넣은 기록 한 칸 = '[넣은 기록]' 한 줄. toPlain(raw_text — 찾기·AI 재료)에는 늘 이 고정 낱말만 넣는다(제목·종류·id 없음).
+// titleOf(toTelegram·toHangul의 선택 인자): ({kind, id}) → 제목 글자(모르면 빈 값). 제목을 알면 '[사업 보고] 제목'.
+const embedText = (node, titleOf) => {
+  const {kind, id} = node.attrs, title = typeof titleOf === 'function' && EMBED_KINDS.includes(kind) ? String(titleOf({kind, id}) || '').replace(/\s+/g, ' ').trim() : '';
+  return title ? `[${LINK_KINDS[kind]?.name || '저장한 글'}] ${title}` : EMBED_TEXT;
+};
+
 // The text before one list item (ED-서식줄펼침). 'plain' (raw_text for search and AI) keeps the old "- " and "1. " unless the
 // list has a marker saved on it; 'telegram' and 'hangul' always show the shape the editor shows (• ◦ ▪ / 1. 1) (1) ① 가.),
 // automatic by how deep the list is nested.
@@ -34,7 +42,7 @@ const markFor = (node, style, depth, n, item = null) => {
 const deeper = (depth, node) => node.type === 'ordered_list' ? {...depth, ordered: depth.ordered + 1} : {...depth, bullet: depth.bullet + 1};
 
 // Lines of one block list. style: 'plain' | 'telegram' | 'hangul'. indent: list nesting prefix. depth: lists around this one.
-function linesOf(blocks, style, indent = '', depth = {bullet: 0, ordered: 0}) {
+function linesOf(blocks, style, indent = '', depth = {bullet: 0, ordered: 0}, titleOf = null) {
   const out = [];
   const push = (lines, gapAfter = true) => { out.push({lines, gapAfter}); };
   for (const node of blocks || []) {
@@ -47,9 +55,10 @@ function linesOf(blocks, style, indent = '', depth = {bullet: 0, ordered: 0}) {
       case 'image': push([indent + photoText(node)]); break;
       case 'photo_row': push((node.content || []).map(p => indent + photoText(p))); break;
       case 'file': push([indent + fileText(node)]); break;
+      case 'record_embed': push([indent + embedText(node, titleOf)]); break;
       case 'blockquote': push(flat(linesOf(node.content, style, indent, depth))); break;
       // NOTE-노션편집 ①(나) 접기: its first line, then what folds under it (folded or not, the letters are all there; no fold sign in letters).
-      case 'toggle': push(flat(linesOf(node.content, style, indent, depth))); break;
+      case 'toggle': push(flat(linesOf(node.content, style, indent, depth, titleOf))); break;
       // 좌우 칸(요청 3681): 글자로는 왼쪽 칸, 그다음 오른쪽 칸 차례(세로선은 글자에 없음).
       case 'columns': case 'column': push(flat(linesOf(node.content, style, indent, depth))); break;
       // NTR2 기록 노트: 날짜 줄은 '날짜 한 줄', 상세·결과는 안의 블록 그대로.
@@ -88,9 +97,9 @@ export function toPlain(value) {
   const clean = cleanDoc(value);
   return clean ? tidy(flat(linesOf(clean.doc.content, 'plain'))) : '';
 }
-export function toTelegram(value) {
+export function toTelegram(value, titleOf = null) {
   const clean = cleanDoc(value);
-  return clean ? tidy(flat(linesOf(clean.doc.content, 'telegram'))) : '';
+  return clean ? tidy(flat(linesOf(clean.doc.content, 'telegram', '', undefined, titleOf))) : '';
 }
 
 // ── 한글 ──
@@ -116,7 +125,7 @@ function inlineHtml(node) {
   }).join(''));
 }
 const alignCss = node => node.attrs?.align === 'center' ? ';text-align:center' : '';
-function blocksHtml(blocks, pad = '', depth = {bullet: 0, ordered: 0}) {
+function blocksHtml(blocks, pad = '', depth = {bullet: 0, ordered: 0}, titleOf = null) {
   return (blocks || []).map(node => {
     switch (node.type) {
       case 'paragraph': return `<p style="${P}${alignCss(node)}">${pad}${inlineHtml(node) || '<br>'}</p>`;
@@ -127,6 +136,7 @@ function blocksHtml(blocks, pad = '', depth = {bullet: 0, ordered: 0}) {
       case 'image': return `<p style="${P};text-align:${node.attrs?.align === 'left' || node.attrs?.align === 'right' ? node.attrs.align : 'center'}">${esc(photoText(node))}</p>`;
       case 'photo_row': return `<p style="${P};text-align:center">${esc((node.content || []).map(photoText).join(' '))}</p>`;
       case 'file': return `<p style="${P}">${pad}${esc(fileText(node))}</p>`;
+      case 'record_embed': return `<p style="${P}">${pad}${esc(embedText(node, titleOf))}</p>`;
       case 'blockquote': return blocksHtml(node.content, pad + '&nbsp;&nbsp;', depth);
       case 'columns': case 'column': return blocksHtml(node.content, pad, depth);
       case 'record_line': case 'date_line': return `<p style="${P}">${pad}${node.attrs?.date ? esc(node.attrs.date) + ' ' : ''}${inlineHtml(node) || '<br>'}</p>`;
@@ -136,7 +146,7 @@ function blocksHtml(blocks, pad = '', depth = {bullet: 0, ordered: 0}) {
         // TGH1: a heading ▸ line goes to 한글 as the same heading (size·bold) as anywhere else.
         const line = first && (first.type === 'paragraph' || first.type === 'heading');
         const head = !line ? '' : first.type === 'heading' ? blocksHtml([first], pad, depth) : `<p style="${P}">${pad}${inlineHtml(first)}</p>`;
-        return head + blocksHtml(line ? rest : node.content, pad + '&nbsp;&nbsp;', depth);
+        return head + blocksHtml(line ? rest : node.content, pad + '&nbsp;&nbsp;', depth, titleOf);
       }
       case 'bullet_list': case 'ordered_list': {
         const start = node.type === 'ordered_list' ? (node.attrs?.order ?? 1) : 0;
@@ -156,15 +166,15 @@ function blocksHtml(blocks, pad = '', depth = {bullet: 0, ordered: 0}) {
     }
   }).join('');
 }
-export function toHangul(value) {
+export function toHangul(value, titleOf = null) {
   const clean = cleanDoc(value);
   if (!clean) return {text:'', html:''};
   // Plain text for 한글: table cells tab-separated so [표 만들기] makes a table again.
-  const plain = flat(linesOf(clean.doc.content, 'hangul').map(b => b)).join('\n');
+  const plain = flat(linesOf(clean.doc.content, 'hangul', '', undefined, titleOf).map(b => b)).join('\n');
   const tabbed = clean.doc.content.some(n => n.type === 'table')
     ? tidy(flat(clean.doc.content.map(n => n.type === 'table'
       ? {lines:(n.content || []).map(row => (row.content || []).map(c => textOf({content:c.content}).replace(/\n/g, ' ')).join('\t'))}
-      : linesOf([n], 'hangul')[0]).filter(Boolean)))
+      : linesOf([n], 'hangul', '', undefined, titleOf)[0]).filter(Boolean)))
     : tidy(plain.split('\n'));
-  return {text:tabbed, html:blocksHtml(clean.doc.content)};
+  return {text:tabbed, html:blocksHtml(clean.doc.content, '', undefined, titleOf)};
 }

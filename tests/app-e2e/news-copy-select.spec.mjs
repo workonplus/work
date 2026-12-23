@@ -112,7 +112,11 @@ for (const width of [412, 884, 1440]) {
 
     // 글을 열 때의 예전 메모 노트 찾기(feed-shared.js readMemoNote: 이 글 것 → 없으면 메모 노트 목록)가 끝난 뒤부터 센다
     // (늦게 오면 [복사]가 부른 요청처럼 섞여 아래 '추가 요청 없음' 검사가 흔들린다).
-    await expect.poll(() => s.calls.some(c => c.startsWith('app_notes?') && c.includes('=not.is.null'))).toBe(true);
+    // 넓은 화면은 맨 위 글을 스스로 먼저 연다 — 그 글의 찾기만 보고 넘어가지 않게, 연 글마다 '이 글 것' → '목록'이 짝으로 다 나갔는지 본다.
+    await expect.poll(() => {
+      const memo = s.calls.filter(c => c.startsWith('app_notes?') && c.includes('metadata->>outside_post_id=')), list = memo.filter(c => c.includes('=not.is.null'));
+      return memo.some(c => c.includes(`=eq.${EN}`)) && list.length === memo.length - list.length;
+    }).toBe(true);
     // [복사]: 제목 / 매체 · 날짜 / 문단 그대로(사진·캡션 빼고) / 원래 주소.
     const before = s.calls.length;
     await copy.click();
