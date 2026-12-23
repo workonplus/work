@@ -56,13 +56,13 @@ function placeRow() {
 // fileRecord (ORG-기록첨부): true only for an organization's record input — files without letters still make that record (update-places.js).
 // own: {place, name} the opener's own record, kept chosen. upload: {getBatch(), isBusy(), onChange(), reset()} the opener's file batch.
 // onSaved({kind:'update', place, places, name}) after a save.
-// onClose(text, {saved, places, value}) when it closes: text/value = what was written (letters / saved form), saved = it was saved.
+// onClose(text, {saved, places, value, saving}) when it closes (saving = its save is still going): text/value = what was written (letters / saved form), saved = it was saved.
 export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft = true, place = null, rt = window.KPTURuntime,
   own = null, upload = null, fileRecord = false, resume = null, onSaved = () => {}, onClose = () => {}} = {}) {
   const owner = rt.session.read()?.user?.id;
   // INPUT-쓰던글임시저장: 이 탭 메모리에 둔 글이 '쓰던 글'로도 남아 있으면 같은 글로 이어 쓴다. 그 줄에서 이미 이어 썼거나 버린 글은 다시 꺼내지 않는다.
   const kept = own || upload || !draft || resume ? null : takeKept('update', text);
-  if (kept?.gone) { text = ''; doc = null; }
+  if (kept?.gone) { text = ''; doc = null; } // 이미 저장된 글, 또는 저장이 아직 도는 글(saving): 빈 창으로 연다
   else if (kept) { resume = kept.resume; place ||= resume.body?.places || null; }
   let handle = null, saved = null, flight = null, closed = false, busy = false, ownBatch = upload ? null : createUploadBatch();
   const batch = () => upload ? upload.getBatch() : ownBatch;
@@ -136,8 +136,9 @@ export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft
   const keep = own || upload || !draft ? null : value => ({kind:'update', body:{label:oneLine(toPlain(value)), doc:value, places:[...state.chosen], files:files.pending()}});
   handle = openEdWindow({title, doc, text, draft, keep, resume, saveUnchanged:true, limit:() => files.pending() ? UPDATE_TEXT_MAX : textLimitFor(state.chosen), head:head.row, foot:files.node, onFiles:list => files.picker.add(list),
     dirty:() => files.pending() > 0, placeholder:'남길 것을 입력하세요', save:{aria:'잊지 말기에 저장', run},
-    onClose:({text: letters, value}) => { closed = true; if (active === state) active = null; sheet?.dismiss(); onClose(letters, {saved, places:[...state.chosen], value}); }});
+    onClose:({text: letters, value, saving}) => { closed = true; if (active === state) active = null; sheet?.dismiss(); onClose(letters, {saved, places:[...state.chosen], value, saving}); }});
   if (!handle) return null;
+  if (kept?.saving) void handle.ready?.then(h => { if (!h.closed) h.say('앞서 쓴 글은 저장하는 중이에요.'); }, () => {});
   active = state;
   if (state.chosen.length && !state.places) void state.load().catch(() => {});
   return handle;

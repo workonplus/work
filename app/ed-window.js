@@ -26,7 +26,8 @@
 //   spot — where to start (read-spot.js: the cursor and the scroll go to these letters); onClose gives back the place the cursor was at.
 //   onClose({saved, changed, value, text, spot}) — when it closes (not when silent): saved = the last save is still the latest, changed = there
 //                  are edits not saved, value/text = what was written, so the opener can keep an unsaved draft in this tab's memory.
-//                  left = 묻지 않고 닫혀 서버에 '쓰던 글'로 남긴 것 {drop()}(없으면 null): 여는 곳이 뒤늦게 저장했으면 drop()으로 지운다.
+//                  left = 묻지 않고 닫혀 서버에 '쓰던 글'로 남긴 것(없으면 null, input-draft.js leave): 저장 중에 닫혔으면 이 창이 그 저장의 끝에 지우거나 알린다.
+//                  여는 곳이 닫힌 뒤에도 이어 저장하면 onClose에서 바로 left.own()을 부르고, 끝에 drop()(저장됨) 또는 keep()(못 함)을 부른다.
 // Opening and closing without a change never calls save (설계 결정 D). One check for "a big window is open": big-window-open.js.
 import './enter-save.js';
 import {createChoiceSheet} from './choice-sheet.js';
@@ -208,7 +209,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     if (editor.settling()) {
       saving = true; saveButton.disabled = true; say('저장 중…');
       await editor.settle();
-      if (closed) return;
+      if (closed) { left?.fail(); return; }
       saving = false; saveButton.disabled = false; say('');
     }
     const value = editor.getValue();
@@ -224,7 +225,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     let result;
     try { result = await save.run({value: prep.value, text: prep.text, textOnly}); } catch (error) { result = {ok: false, message: error?.message}; }
     saving = false;
-    if (closed) { if (result?.ok) left?.drop(); return; } // 저장 중에 닫혀 남겨 둔 글: 저장됐으니 지운다
+    if (closed) { if (result?.ok) left?.drop(); else left?.fail(); return; } // 저장 중에 닫혀 남겨 둔 글: 저장됐으면 지우고, 못 했으면 줄을 띄우고 알린다
     saveButton.disabled = false;
     if (result?.ok && keepOpen) { baseline = JSON.stringify(value); savedOnce = true; say(result.message || '저장했어요'); if (draft) draft = false; }
     else if (result?.ok) { savedOnce = true; baseline = JSON.stringify(value); draft = false; close({saved: true}); }
@@ -323,7 +324,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     if (closed) return;
     // 저장했거나 사람이 물음에서 닫기를 골랐다: 맡긴 글을 지운다. 묻지 않고 닫히는 길(뒤로가기, 저장 중 닫기, 다른 창에 밀려 말없이 닫힘)은
     // 지금 글까지 서버에 남긴다. 창을 치우기 전에 해야 마지막 글이 담긴다.
-    if ((silent || back || saving) && !saved && changed()) left = draftKeep?.leave(toPlain(now())) || null; else void draftKeep?.end();
+    if ((silent || back || saving) && !saved && changed()) left = draftKeep?.leave(toPlain(now()), {saving}) || null; else void draftKeep?.end();
     closed = true;
     WIDE.removeEventListener('change', onWide); PHONE.removeEventListener('change', placeBesideNav); window.removeEventListener('resize', placeBesideNav);
     window.removeEventListener('click', onTab, true); navSize?.disconnect();

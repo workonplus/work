@@ -4,6 +4,8 @@
 //   .modal 창(사업 보고·일정·할 일)은 창이 열리고 닫히는 공용 알림(kptu:dialog-opened·closed)을 듣고 여기서 붙인다.
 //   저장은 [저장] 성공이든 닫기든 창이 닫힐 때 지운다(저장이 실패하면 창이 열린 채라 그대로 남는다).
 //   묻지 않고 닫히는 길(폰 뒤로가기, 다른 창에 밀림)은 지우지 않고 마지막 글까지 남긴다(leave) → 그 자리에서 한 줄이 뜬다.
+//   저장이 도는 중에 닫힌 창(leave의 saving)은 남기되 줄은 미룬다: 저장이 됐으면 지우고, 못 했으면 그때 줄을 띄우고 알린다.
+//   어느 저장인지는 창의 주인이 준 그 저장의 끝(약속)으로만 안다 — 경로로 짐작하지 않는다.
 //   이어 쓰는 글의 줄은 창이 그 글을 받아 보인 뒤에야 끝난다: 창이 글을 보이지 못하고 닫히면 줄이 다시 나온다.
 // - 앱을 열 때 한 번 남은 글 목록(글 본문 없음)을 묻고, 있으면 맨 위 알림 줄(notice-bar.js)에 한 줄. 여러 개면 줄마다 하나(그 줄의 '1/2'로 넘김).
 //   목록을 다시 읽는 때는 둘뿐: 줄이 있을 때 앱으로 돌아오면 한 번, 방금 고친 글이 있으면 12초 뒤 한 번(다른 기기에서 쓰는 중이면 줄을 미룬다). 되풀이해 묻지 않는다.
@@ -25,7 +27,8 @@ const newId = () => crypto.randomUUID();
 let mode = 'on', owner = uid(), rows = [], started = false;
 const live = new Set();   // 지금 이 화면에서 열려 있는 창들의 임시 저장
 const pairs = new Map();  // 답을 못 받은 이어받기: 옛 열쇠 → 새 열쇠(다시 누르면 같은 짝으로)
-const kept = new Map();   // 묻지 않고 닫힌 창이 남긴 글: 종류 → {letters, entry, gone} (같은 창을 다시 열면 그 열쇠로 이어 쓴다)
+const kept = new Map();   // 묻지 않고 닫힌 창이 남긴 글: 종류 → {letters, entry, gone} (같은 창을 다시 열면 그 열쇠로 이어 쓴다. gone = 이미 저장됐거나 줄에서 끝낸 글)
+const holding = new Set(); // 남겼지만 그 창의 저장이 아직 도는 글: 저장이 끝날 때까지 줄로 알리지 않는다(이어 쓰면 두 번 저장된다)
 let read = null, away = new Set(), checkTimer = null, reading = false, edits = 0; // read: 마지막으로 읽은 {now, rows}, away: 다른 곳에서 쓰는 중이라 미룬 줄
 
 const refusal = message => Object.assign(new Error(message), {refused: true});
@@ -59,7 +62,8 @@ const dropper = createDropper({call});
 export function watchDraft({look, el, resume = null, fill = null, say = text => notify(text, {error: true})}) {
   let toldFull = false, toldBig = false;
   const askKey = `${KEY}-ask-${newId()}`;
-  let leaving = false;
+  let leaving = false, settled = false, owned = false;
+  const who = owner;
   const tell = text => leaving ? notify(text, {error: true}) : say(text);
   const keeper = createDraftKeeper({look, call, newId, resume, drop: dropper.drop, on: {
     moved: id => forget(id),
@@ -88,7 +92,7 @@ export function watchDraft({look, el, resume = null, fill = null, say = text => 
     let list = [];
     try { ({rows: list} = await readRows()); } catch { return; }
     if (keeper.ended) return;
-    const mine = new Set([...live].map(k => k.id)), old = list.filter(r => !mine.has(r.id)).slice(-FULL_DROP);
+    const mine = new Set([...live, ...holding].map(k => k.id)), old = list.filter(r => !mine.has(r.id)).slice(-FULL_DROP);
     if (!old.length) return;
     const yes = await askConfirm(document.activeElement, {text: `맡겨 둔 글이 ${list.length}개로 가득 차 이 글은 맡기지 못했어요.`,
       note: '오래된 글을 삭제하면 이 글을 맡겨 둘 수 있어요.', ok: `오래된 글 ${old.length}개 삭제`, cancel: '그대로 두기', danger: true});
@@ -106,31 +110,47 @@ export function watchDraft({look, el, resume = null, fill = null, say = text => 
     end() { off(); live.delete(entry); const done = keeper.end(); paint(); return done; },
     stop() { off(); live.delete(entry); keeper.stop(); paint(); },
     // 묻지 않고 닫힌다: 지금 글까지 서버에 남긴다. 닿을 때까지는 live에 있어 화면이 숨겨질 때 한 번 더 보낸다. letters = 여는 곳이 이 탭 메모리에 함께 둔 글자.
-    leave(letters = null) {
+    // saving: 이 창의 저장이 도는 중에 닫힌다. 그 저장을 아는 곳이 돌려받은 것으로 끝을 알린다: drop() 저장됨 · fail(결과) 못 함(줄 + 알림) · keep() 줄만.
+    // own(): 부른 쪽이 끝(drop·keep)과 알림을 맡는다(노트: 닫힌 뒤에도 이어 저장한다) — 그 뒤 fail()은 아무것도 하지 않는다.
+    leave(letters = null, {saving = false} = {}) {
       off(); leaving = true;
+      if (saving) holding.add(entry);
       void keeper.leave();
       if (keeper.leaving && letters !== null) kept.set(keeper.key.kind, {letters, entry, gone: false});
       if (keeper.ended) { live.delete(entry); paint(); }
-      return {drop: () => entry.discard()};
+      return {drop: () => entry.discard(), keep: () => entry.keep(), own: () => { owned = true; holding.add(entry); paint(); },
+        fail: result => { if (!owned) entry.failed(result); }};
     },
-    // 남겼던 글이 뒤늦게 저장됐다: 지운다.
+    // 그 창의 저장이 끝났는데 저장되지 않았다: 미뤄 둔 줄을 띄운다.
+    keep() { if (settled) return; settled = true; holding.delete(entry); if (who === owner) paint(); },
+    failed(result) {
+      if (settled || who !== owner || uid() !== owner) return;
+      entry.keep();
+      const name = KINDS[keeper.key?.kind], left = keeper.leaving && result !== 'unknown' ? ' 쓰던 글은 남겨 두었어요.' : '';
+      notify(`${name ? name + ' — ' : ''}${result === 'unknown' ? '저장됐는지 확인하지 못했어요. 목록을 먼저 봐 주세요.' : '저장하지 못했어요.' + left}`, {error: true});
+    },
+    // 남겼던 글이 뒤늦게 저장됐다: 지운다. 여는 곳이 이 탭 메모리에 둔 같은 글도 다시 꺼내지 않게 표시한다(gone).
+    // 그사이 다른 창이 이 열쇠로 이어 쓰고 있으면(hand) 그 창의 글이므로 지우지 않는다.
     discard() {
-      if (!keeper.leaving) return;
-      for (const [kind, at] of kept) if (at.entry === entry) kept.delete(kind);
+      if (settled || who !== owner) return;
+      settled = true; holding.delete(entry);
+      for (const at of kept.values()) if (at.entry === entry) at.gone = true;
+      if (!keeper.leaving) { paint(); return; }
       live.delete(entry);
       if (keeper.ended) { forget(keeper.id); void dropper.drop(keeper.id); } else void keeper.end();
       paint();
     },
-    hand() { live.delete(entry); return keeper.hand(); },
+    hand() { settled = true; live.delete(entry); holding.delete(entry); return keeper.hand(); },
   };
   live.add(entry); paint();
   return entry;
 }
 // 같은 탭 메모리에 둔 글(letters)로 창을 다시 연다: 그 글이 '쓰던 글'로도 남아 있으면 그 열쇠로 이어 쓴다(글이 둘이 되지 않게).
-// 답: {resume} · {gone: true}(그 줄에서 이미 이어 썼거나 버림) · null(남긴 것이 아님)
+// 답: {resume} · {gone: true}(이미 저장됐거나, 그 줄에서 이어 썼거나 버림) · {gone: true, saving: true}(그 글의 저장이 아직 도는 중: 빈 창으로 연다 — 같은 글을 또 저장하지 않게) · null(남긴 것이 아님)
 export function takeKept(kind, letters) {
   const at = kept.get(kind);
-  if (!letters || !at || at.letters !== letters) return null;
+  if (!letters || !at || at.letters !== letters) { if (at?.gone) kept.delete(kind); return null; }
+  if (holding.has(at.entry)) return {gone: true, saving: true};
   kept.delete(kind);
   return at.gone ? {gone: true} : {resume: at.entry.hand()};
 }
@@ -147,27 +167,31 @@ window.addEventListener('pagehide', flushAll);
 window.addEventListener('kptu:drafts-discard', e => { for (const entry of [...live]) if (!entry.leaving) { const done = entry.end(); e.detail?.waits?.push(done); } });
 
 // ── .modal 창(사업 보고·일정·할 일): 창의 주인이 draft()로 쓰던 글을, fillDraft(body)로 넣는 길을 준다 ──
+// saving(): 지금 이 창에서 누른 [저장]이 아직 기록을 만들지 못했으면 그 저장의 끝('saved'·'refused' 안 됨·'unknown' 모름), 아니면 null.
 const MODALS = {
-  meetingModal: () => window.KPTUReportEntry?.draft?.(),
-  eventModal: () => window.KPTUCalendarPlus?.draft?.(),
+  meetingModal: () => window.KPTUReportEntry,
+  eventModal: () => window.KPTUCalendarPlus,
 };
 const modals = new Map();
 let opening = null; // 이어 쓰려고 열고 있는 창 {id, resume, filled}
 function modalOpened(modal) {
-  const read = MODALS[modal?.id];
-  if (!read) return;
+  const host = MODALS[modal?.id];
+  if (!host) return;
   void modals.get(modal.id)?.end();
   const mine = opening?.id === modal.id ? opening : null;
-  modals.set(modal.id, watchDraft({el: modal, resume: mine?.resume || null, look: () => mine && !mine.filled ? undefined : read()}));
+  modals.set(modal.id, watchDraft({el: modal, resume: mine?.resume || null, look: () => mine && !mine.filled ? undefined : host()?.draft?.()}));
 }
 window.addEventListener('kptu:dialog-opened', e => modalOpened(e.detail?.modal));
 window.addEventListener('kptu:dialog-closed', e => {
   const entry = modals.get(e.detail?.modal?.id);
   if (!entry) return;
   modals.delete(e.detail.modal.id);
-  // 폰 뒤로가기는 일정·할 일 창을 묻지 않고 닫는다: 버리기로 한 것이 아니므로 남긴다. 저장 중이면 지금처럼 둔다(저장이 끝까지 간다).
-  const modal = e.detail.modal, back = modal.dataset.kptuHistoryClosing === 'pop' && !modal.querySelector('#saveEventBtn[aria-busy="true"]');
-  if (uid() !== owner) entry.stop(); else if (back) entry.leave(); else void entry.end();
+  // 저장이 도는 중에 닫혔다(✕·뒤로가기): 그 저장이 끝까지 가므로 남겨 두고 끝을 기다린다. 저장이 되어 스스로 닫는 창은 saving()이 없다.
+  // 폰 뒤로가기는 일정·할 일 창을 묻지 않고 닫는다: 버리기로 한 것이 아니므로 남긴다.
+  const modal = e.detail.modal, saving = MODALS[modal.id]()?.saving?.();
+  if (uid() !== owner) entry.stop();
+  else if (saving) { const left = entry.leave(null, {saving: true}); void saving.then(result => result === 'saved' ? left.drop() : left.fail(result)); }
+  else if (modal.dataset.kptuHistoryClosing === 'pop') entry.leave(); else void entry.end();
 });
 for (const id of Object.keys(MODALS)) { const modal = document.getElementById(id); if (modal && !modal.classList.contains('hidden')) modalOpened(modal); }
 
@@ -233,8 +257,8 @@ function line(key, text, {priority = PRIORITY, resume, discard}) {
 }
 const shown = new Map(); // 지금 떠 있는 줄: 이름 → 글(그대로인 줄은 다시 만들지 않는다)
 function forget(id) { if (!rows.some(r => r.id === id)) return; edits++; rows = rows.filter(r => r.id !== id); paint(); }
-// 줄로 알릴 글: 지금 창에 열려 있는 것은 뺀다.
-function waitingRows() { const mine = new Set([...live].map(k => k.id)); return rows.filter(r => !mine.has(r.id)); }
+// 줄로 알릴 글: 지금 창에 열려 있는 것과 저장이 아직 도는 것은 뺀다.
+function waitingRows() { const mine = new Set([...live, ...holding].map(k => k.id)); return rows.filter(r => !mine.has(r.id)); }
 function paint() {
   const list = waitingRows().filter(r => !away.has(r.id)), many = list.length > 1;
   const want = new Map(list.map(row => [`${KEY}-${row.id}`, {row, text: many ? `쓰던 글이 있어요 — ${[KINDS[row.kind], oneLine(row.label, 20)].filter(Boolean).join(' · ')}` : '쓰던 글이 있어요'}]));
@@ -296,7 +320,7 @@ window.addEventListener('kptu:session-changed', () => {
   const now = uid();
   if (now === owner) return;
   for (const entry of [...live]) entry.stop();
-  modals.clear(); pairs.clear(); kept.clear(); dropper.clear(); clearTimeout(checkTimer); read = null; away = new Set(); edits++; rows = []; paint();
+  modals.clear(); pairs.clear(); kept.clear(); holding.clear(); dropper.clear(); clearTimeout(checkTimer); read = null; away = new Set(); edits++; rows = []; paint();
   owner = now; mode = 'on'; started = false;
   if (now) void startInputDrafts();
 });

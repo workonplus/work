@@ -386,6 +386,7 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     onClose({saved, text: hold ? '' : letters, ...(late ? {late, folder: folderAt?.id || ''} : {})});
   }
   async function closeLate({value, text: letters, changed, back, saving, left}) {
+    left?.own(); // 닫힌 뒤의 저장까지 여기서 끝낸다: 그때까지 '쓰던 글' 줄을 띄우지 않는다
     const before = new Set(subs.map(n => n.id)); last = null; folderAt = folderNow();
     await links.pending?.();
     while (line) await line.catch(() => {});
@@ -395,7 +396,7 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     const full = added.length ? placeSubnotes(value, subs.filter(n => inText.has(String(n.id).toLowerCase()) || added.includes(n))).value : value;
     let result = last;
     if (!result && (saving || (made && back && (changed || added.length)))) result = await run({value: full, text: added.length ? toPlain(full) : letters});
-    if (made) left?.drop(); // 노트로 저장됐다: 쓰던 글로 남긴 것은 지운다
+    if (made) left?.drop(); else left?.keep(); // 노트로 저장됐으면 쓰던 글로 남긴 것은 지운다
     if (!result) { if (!back) tellKept(); }
     else if (!result.ok) {
       toast(plain ? '저장하지 못했어요. 새 노트를 열면 쓰던 글이 그대로 있어요.' : result.message);

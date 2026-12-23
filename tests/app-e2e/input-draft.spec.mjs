@@ -308,3 +308,79 @@ for (const writing of [true, false]) test(`④ 방금 고친 글은 12초쯤 뒤
   await page.waitForTimeout(14000); expect(counted(state, 'list')).toBe(before + 1); // 되풀이하지 않는다
   if (writing) { await hide(page); await show(page); await lineCount(page, 1); }
 });
+
+// ── ⑤ 저장이 도는 중에 닫힌 창(#5024 재검토에서 나온 두 가지, 2026-12-23) ──
+const POSTS = {report: '**/rest/v1/app_meetings**', update: '**/rest/v1/app_notes**', note: '**/rest/v1/app_notes**', task: '**/functions/v1/google-tasks**', event: '**/functions/v1/google-calendar**', diary: '**/rest/v1/app_notes**'};
+// 다음 만들기(POST) 한 번을 붙들어 둔다. go(true) = 저장됨, go(400) = 서버가 거절, go(500) = 됐는지 모름.
+async function holdSave(page, kind) {
+  let go, seen = 0; const wait = new Promise(r => { go = r; });
+  await page.route(POSTS[kind], async route => {
+    if (route.request().method() !== 'POST' || seen) return route.fallback();
+    seen++; const answer = await wait;
+    if (answer === true) return route.fallback();
+    return route.fulfill({status: kind === 'task' && answer === 400 ? 403 : answer, contentType: 'application/json', body: JSON.stringify(kind === 'task' && answer === 400 ? {error: 'TASKS_SCOPE_REQUIRED'} : {message: 'synthetic', error: 'synthetic'})});
+  });
+  return {go, seen: () => seen};
+}
+async function saveHeld(page, w, text = TEXT) {
+  await open(page, w);
+  if (w.kind === 'report') await page.locator('#meetingTitle').evaluate(el => { el.value = '가상 회의'; });
+  await write(page, w, text); const held = await holdSave(page, w.kind);
+  await page.locator(SAVE[w.kind]).click(); await expect.poll(held.seen).toBe(1);
+  return held;
+}
+const texts = state => JSON.stringify(state.live().map(r => r.body));
+const notice = page => page.locator('#kptuNotice');
+for (const kind of ['report', 'update', 'note', 'task', 'event']) for (const how of ['✕', '뒤로가기']) for (const ok of [true, false])
+  test(`⑤ ${kind}: 저장 중에 ${how}로 닫고 저장이 ${ok ? '되면 남지 않고 줄도 안 뜬다' : '안 되면 글이 남아 줄이 뜨고 알린다'}`, async ({page}) => {
+    const {state, errors} = await start(page, SIZES[1][1]), w = WINDOWS.find(x => x.kind === kind); await installRecords(page);
+    const held = await saveHeld(page, w); // 아직 한 번도 맡기기 전에 [저장]
+    if (how === '✕') await page.locator(w.close).first().click(); else await page.goBack();
+    await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(1); expect(texts(state)).toContain(TEXT);
+    await page.waitForTimeout(300); await lineCount(page, 0); // 저장이 도는 동안은 이어 쓰라고 하지 않는다(두 번 저장)
+    held.go(ok ? true : 400);
+    if (ok) {
+      await expect.poll(() => state.live().length).toBe(0); await page.waitForTimeout(300); await lineCount(page, 0);
+      await open(page, w); expect(await textOf(page.locator(w.field).first())).toBe(''); // 저장된 글을 같은 창이 다시 채우지 않는다
+    } else {
+      await lineCount(page, 1); expect(texts(state)).toContain(TEXT); expect(counted(state, 'drop')).toBe(0);
+      if (kind === 'note') await expect(page.locator('#toast')).toContainText('저장하지 못했어요'); else await expect(notice(page)).toContainText('저장하지 못했어요');
+      // 이어 써서 다시 저장하면 끝난다.
+      await bar(page).getByRole('button', {name: '이어 쓰기'}).click(); await expect.poll(() => textOf(page.locator(w.field).first())).toBe(TEXT);
+      await page.locator(SAVE[kind]).click(); await expect(page.locator(w.box)).toBeHidden({timeout: 15000}); await expect.poll(() => state.live().length).toBe(0); await lineCount(page, 0);
+    }
+    expect(errors).toEqual([]);
+  });
+test('⑤ 하루 기록: 저장 중에는 닫히지 않고, 저장이 안 되면 창과 맡긴 글이 그대로다', async ({page}) => {
+  const {state} = await start(page, SIZES[1][1]), w = diary; await installRecords(page);
+  await open(page, w); await write(page, w); await hide(page); await expect.poll(() => state.live().length).toBe(1); await show(page);
+  const held = await holdSave(page, 'diary'); await page.locator(SAVE.diary).click(); await expect.poll(held.seen).toBe(1);
+  await page.goBack(); await page.waitForTimeout(300); await expect(page.locator(w.box)).toBeVisible(); expect(state.live()).toHaveLength(1);
+  held.go(400); await expect(page.locator('[data-diary-editor-status]')).not.toHaveText(''); await expect.poll(() => textOf(page.locator(w.field).first())).toBe(TEXT); expect(state.live()).toHaveLength(1);
+});
+test('⑤ 저장됐는지 모르면(서버 오류) 글을 남기고 목록을 먼저 보라고 한다', async ({page}) => {
+  const {state} = await start(page, SIZES[1][1]), w = WINDOWS.find(x => x.kind === 'event'); await installRecords(page);
+  const held = await saveHeld(page, w); await page.goBack(); await expect(page.locator(w.box)).toBeHidden(); held.go(500);
+  await lineCount(page, 1); await expect(notice(page)).toContainText('저장됐는지 확인하지 못했어요'); expect(state.live()).toHaveLength(1);
+});
+for (const ok of [true, false]) test(`⑤ 저장 중에 닫은 잊지 말기를 바로 다시 열어 더 써도, 앞 저장이 ${ok ? '되면서' : '안 되면서'} 지금 쓰는 글을 지우지 않는다`, async ({page}) => {
+  const {state} = await start(page, SIZES[1][1]), w = WINDOWS.find(x => x.kind === 'update'); await installRecords(page);
+  const held = await saveHeld(page, w, '앞 글'); await page.goBack(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(1);
+  await open(page, w); await expect(page.locator(w.field)).toHaveText(''); await expect(page.locator('#edWindow .ed-window-status')).toContainText('저장하는 중'); // 저장 중인 글을 또 저장하지 않게 빈 창
+  await write(page, w, '더 쓴 글'); await hide(page); await expect.poll(() => state.live().length).toBe(2); await show(page);
+  held.go(ok ? true : 400);
+  await expect.poll(() => state.live().map(r => r.body.label).sort()).toEqual(ok ? ['더 쓴 글'] : ['더 쓴 글', '앞 글']); await page.waitForTimeout(400);
+  expect(state.live().map(r => r.body.label)).toContain('더 쓴 글'); await expect(page.locator(w.field)).toHaveText('더 쓴 글');
+  await reopen(page); await lineCount(page, 1); await expect(bar(page)).toContainText(ok ? '쓰던 글이 있어요' : '더 쓴 글');
+});
+for (const kind of ['task', 'report']) test(`⑤ ${kind}: 앞 창의 저장은 새로 연 창의 것이 아니다 — 새 창을 닫지도, 새 창의 글을 지우지도 않는다`, async ({page}) => {
+  const {state} = await start(page, SIZES[1][1]), w = WINDOWS.find(x => x.kind === kind); await installRecords(page);
+  const held = await saveHeld(page, w, '앞 글'); await page.locator(w.close).first().click(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(1);
+  // 사업 보고 [+]는 저장 중에 눌리지 않지만, 일정·조직·사업영역 화면의 [보고 쓰기]는 이 길로 새 창을 연다.
+  if (kind === 'report') await page.evaluate(() => window.KPTUReportEntry.open({kind: 'meeting'})); else await open(page, w);
+  await write(page, w, '새 창 글'); await hide(page); await expect.poll(() => state.live().length).toBe(2); await show(page);
+  held.go(true); await expect.poll(() => texts(state).includes('앞 글')).toBe(false); await page.waitForTimeout(600);
+  await expect(page.locator(w.box)).toBeVisible(); expect(await textOf(page.locator(w.field).first())).toBe('새 창 글'); expect(texts(state)).toContain('새 창 글'); expect(state.live()).toHaveLength(1);
+  await page.goBack(); if (kind === 'report') { await page.locator('.kptu-ask').getByRole('button', {name: '닫기'}).click(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(0); }
+  else { await expect(page.locator(w.box)).toBeHidden(); await lineCount(page, 1); expect(texts(state)).toContain('새 창 글'); }
+});
