@@ -6,6 +6,7 @@
 // Typed marks such as "1." or "-" are never read as format: they are letters in a paragraph.
 import {cleanDoc, bulletGlyph, orderedLabel, fileSizeText, EMBED_TEXT, EMBED_KINDS} from './ed-schema.mjs';
 import {LINK_KINDS} from './link-kinds.mjs';
+import {calendarText} from './note-calendar-text.mjs';
 
 export const RULE_TEXT = '────';
 export const VRULE_TEXT = '│';
@@ -56,6 +57,7 @@ function linesOf(blocks, style, indent = '', depth = {bullet: 0, ordered: 0}, ti
       case 'photo_row': push((node.content || []).map(p => indent + photoText(p))); break;
       case 'file': push([indent + fileText(node)]); break;
       case 'record_embed': push([indent + embedText(node, titleOf)]); break;
+      case 'calendar': push([indent + calendarText(node.attrs)]); break; // 노트 달력 블록: 보기와 기간만(일정 내용 없음)
       case 'blockquote': push(flat(linesOf(node.content, style, indent, depth))); break;
       // NOTE-노션편집 ①(나) 접기: its first line, then what folds under it (folded or not, the letters are all there; no fold sign in letters).
       case 'toggle': push(flat(linesOf(node.content, style, indent, depth, titleOf))); break;
@@ -137,6 +139,7 @@ function blocksHtml(blocks, pad = '', depth = {bullet: 0, ordered: 0}, titleOf =
       case 'photo_row': return `<p style="${P};text-align:center">${esc((node.content || []).map(photoText).join(' '))}</p>`;
       case 'file': return `<p style="${P}">${pad}${esc(fileText(node))}</p>`;
       case 'record_embed': return `<p style="${P}">${pad}${esc(embedText(node, titleOf))}</p>`;
+      case 'calendar': return `<p style="${P}">${pad}${esc(calendarText(node.attrs))}</p>`;
       case 'blockquote': return blocksHtml(node.content, pad + '&nbsp;&nbsp;', depth);
       case 'columns': case 'column': return blocksHtml(node.content, pad, depth);
       case 'record_line': case 'date_line': return `<p style="${P}">${pad}${node.attrs?.date ? esc(node.attrs.date) + ' ' : ''}${inlineHtml(node) || '<br>'}</p>`;
