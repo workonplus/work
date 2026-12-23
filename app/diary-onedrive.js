@@ -289,6 +289,22 @@ export async function odPhotos(rt, year, month) {
   return {days, truncated: d?.truncated === true};
 }
 
+// 달별 사진 장수(요청 #4954): {months:{'YYYY-MM': 장수}}. 미리 받기가 기기에 든 장수와 다른 달만 목록을 받는 데 쓴다. 모양이 맞는 것만 받는다.
+// 서버가 아직 이 동작을 모르면(배포 전·되돌린 뒤) null을 주고, 앱을 다시 열 때까지 다시 묻지 않는다. 그 밖의 실패는 그대로 던진다.
+let monthsUnknown = false;
+export async function odPhotoMonths(rt) {
+  if (monthsUnknown) return null;
+  let d;
+  try { d = await odCall(rt, {action: 'photo-months'}, {back: true}); }
+  catch (error) {
+    if (String(error?.message || '') !== 'action_invalid') throw error;
+    monthsUnknown = true;
+    return null;
+  }
+  if (!d?.months || typeof d.months !== 'object' || Array.isArray(d.months)) return null;
+  return {months: Object.fromEntries(Object.entries(d.months).filter(([ym, n]) => /^\d{4}-(0[1-9]|1[0-2])$/.test(ym) && Number.isInteger(n) && n > 0))};
+}
+
 // ---- OD-미리받기(2026-10-28): 앱을 켠 뒤 한가할 때 받아 둔 연결 상태·이번 달 목록 ----
 // od-warm.js가 첫 화면이 다 뜬 뒤 odWarm()을 한 번 부른다. 받아 둔 것은 이 탭 메모리에만 있고(기기 저장 없음), 로그인한 사람이 바뀌면 버린다.
 // 일기·일기 목록은 처음 열 때 이것을 먼저 쓰고(기다리던 요청이면 그 요청을 함께 기다린다), 다시 읽기(force)는 늘 서버에 묻는다.
@@ -555,7 +571,7 @@ export async function odKeepClear() { odStopPrefetch(); return (await keepStore(
 export function odKeepForOwner(rt = window.KPTURuntime) { const owner = ownerScope(rt); return owner && owner !== ':' ? keepStore()?.prune(owner) : keepStore()?.clear(); }
 
 // ---- OD-폰보관: 미리 받기 ----
-// 색인된 사진을 최근 달부터 거꾸로(켠 폴더만 — 서버 photos가 켠 폴더만 준다), 화면이 열려 있으면 한가할 때 하나씩 받는다.
+// 달별 장수(photo-months)를 한 번 물어, 기기에 든 장수와 다른 달만 최근부터 거꾸로(켠 폴더만 — 서버 photos가 켠 폴더만 준다), 화면이 열려 있으면 한가할 때 하나씩 받는다.
 // 화면이 가려지면(앱 닫기·다른 앱) 이미 주소를 받아 둔 다음 몫(최대 100장)을 Background Fetch로 넘긴다(지원 브라우저만). 그 사이 이 반복은 쉰다.
 // 데이터 절약·배터리로 멈추는 장치는 두지 않는다(명진 결정). 주소는 메모리에만 잠시 두고 넘긴 뒤 버린다.
 // recentBig(PHOTO-미리받기앱시작): 가장 최근 100장은 큰 그림도 받아 둔다(크게 보기가 바로 뜨게). 큰 그림은 폰 보관(OD-폰보관은 작은 그림만) 밖이라
@@ -645,24 +661,58 @@ export async function bytesThumb(rt, id, fetcher = globalThis.fetch) {
   finally { URL.revokeObjectURL(local); }
 }
 async function prefetchLoop(my, rt, owner, year, month, first) {
-  const store = keepStore(), l = odThumbLoader(rt);
-  let y = year, m = month, empty = 0, big = 0, kept = await store.count(owner);
+  const store = keepStore(), l = odThumbLoader(rt), start = monthParam(year, month);
+  let big = 0, kept = await store.count(owner);
   const live = () => pf.run === my;
-  for (let i = 0; i < PREFETCH.maxMonths && empty < PREFETCH.emptyStop; i++, m = m === 0 ? 11 : m - 1, y = m === 11 ? y - 1 : y) {
-    if (!live()) return;
-    const ym = monthParam(y, m);
-    let data = i === 0 ? first : null;
-    if (!data) {
-      await untilVisible(); await idle();
+  // 받아 둔 이번 달 목록이 있으면 묻지 않고 그 달부터 받는다.
+  if (first && await takeMonth(start, first) === 'stop') return;
+  if (!await ready()) return;
+  let counts;
+  try { counts = await odPhotoMonths(rt); } catch { return; } // 연결 풀림·요청 많음 등: 이번 미리 받기는 멈춘다(다음에 앱을 열면 다시).
+  if (!live()) return;
+  if (counts) {
+    // 사진이 있는 달만 최근부터(요청 #4954). 기기에 든 장수가 서버 장수와 같은 달은 목록을 받지 않는다. 그 달의 사본 정리는 그 달을 열 때 한다.
+    // 최근 100장(recentBig)이 찰 때까지의 달은 큰 그림을 받으려고 장수가 같아도 목록을 받는다.
+    const keptByMonth = await store.monthCounts(owner, KEEP_SIZE);
+    for (const ym of Object.keys(counts.months).filter(k => k < start || (k === start && !first)).sort().reverse()) {
       if (!live()) return;
-      await rt.quiet?.();
-      if (!live()) return;
-      try { data = await odPhotos(rt, y, m); } catch { return; } // 연결 풀림·요청 많음 등: 이번 미리 받기는 멈춘다(다음에 앱을 열면 다시).
-      if (!live()) return;
-      if (!data.truncated) await store.reconcileMonth(owner, ym, new Set(prefetchOrder(data, ym).map(p => p.id)));
+      if (big >= PREFETCH.recentBig) {
+        if (keptByMonth.get(ym) === counts.months[ym]) continue;
+        if (kept >= store.limits.maxEntries) return; // 상한까지 찼다: 받아도 넣지 않을 목록을 묻지 않는다.
+      }
+      if (await askMonth(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1) === 'stop') return;
     }
+    return;
+  }
+  // 서버가 달별 장수를 모를 때: 예전처럼 한 달씩 거꾸로 묻고, 빈 달이 24번 이어지면 멈춘다.
+  let y = year, m = month, empty = first && !prefetchOrder(first, start).length ? 1 : 0;
+  for (let i = 0; i < PREFETCH.maxMonths && empty < PREFETCH.emptyStop; i++, m = m === 0 ? 11 : m - 1, y = m === 11 ? y - 1 : y) {
+    if (i === 0 && first) continue;
+    const got = await askMonth(y, m);
+    if (got === 'stop') return;
+    empty = got === 'empty' ? empty + 1 : 0;
+  }
+  // 화면이 보이고 한가하고 다른 읽기가 끝날 때까지 기다린다. 멈췄으면 false.
+  async function ready() {
+    if (!live()) return false;
+    await untilVisible(); await idle();
+    if (!live()) return false;
+    await rt.quiet?.();
+    return live();
+  }
+  // 달 목록을 물어 그 달 사본을 맞추고 없는 그림을 받는다. 'stop' | 'empty'(사진 없는 달) | 'go'.
+  async function askMonth(y, m) {
+    if (!await ready()) return 'stop';
+    const ym = monthParam(y, m);
+    let data;
+    try { data = await odPhotos(rt, y, m); } catch { return 'stop'; }
+    if (!live()) return 'stop';
+    if (!data.truncated) await store.reconcileMonth(owner, ym, new Set(prefetchOrder(data, ym).map(p => p.id)));
+    return takeMonth(ym, data);
+  }
+  async function takeMonth(ym, data) {
     const list = prefetchOrder(data, ym);
-    empty = list.length ? 0 : empty + 1;
+    if (!list.length) return 'empty';
     const have = await store.monthIds(owner, KEEP_SIZE, ym);
     // 최근 100장(PREFETCH.recentBig): 작은 그림 → 큰 그림 순으로 먼저, 그다음 이 달의 나머지 작은 그림.
     const recent = list.slice(0, Math.max(0, PREFETCH.recentBig - big));
@@ -670,9 +720,9 @@ async function prefetchLoop(my, rt, owner, year, month, first) {
     const recentIds = new Set(recent.map(p => p.id));
     const want = list.filter(p => !have.has(p.id));
     const wantRecent = want.filter(p => recentIds.has(p.id)), wantRest = want.filter(p => !recentIds.has(p.id));
-    if (await smallParts(wantRecent, ym) === 'stop') return;
-    if (recent.length && await bigParts(recent) === 'stop') return;
-    if (await smallParts(wantRest, ym) === 'stop') return;
+    if (await smallParts(wantRecent, ym) === 'stop') return 'stop';
+    if (recent.length && await bigParts(recent) === 'stop') return 'stop';
+    return smallParts(wantRest, ym);
   }
   async function smallParts(want, ym) {
     for (let at = 0; at < want.length; at += PREFETCH.chunk) {
