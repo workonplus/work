@@ -87,7 +87,7 @@ export function coverMask(alpha, cols, rows) {
 // 어깨: 옷 어깨선이 몸보다 조금 낮으면 몸의 윤곽선이 옷 위로 비어져 나온다 → 바로 아래가 옷이고 바로 위가 빈 몸의 윗면이 SLIVER칸까지면 감춘다(옷 맨 위에서 SHOULDER칸 안만 — 허리 맨살·발은 아님).
 // SLIVER = 10: 몸 그림의 윤곽선 굵기가 4~5칸, 실제 윗옷에서 남은 두께가 가장 커도 6칸이고(200칸으로 재면 두 칸까지 걸친다), 목이 시작되는 자리는 11칸부터다. 목·민소매 어깨는 이보다 두꺼워 그대로 남는다.
 const MOSTLY = .6, AHEAD = 40, MIDDLE = 90, THUMB = {wide: 8, long: 90}, SLIVER = 10, SHOULDER = 150;
-export function bodyMask(body, worn, cols, rows) {
+export function bodyMask(body, worn, cols, rows, tops = worn) {
   const k = cols / WORN.w, mid = WORN.mid * k, dress = new Uint8Array(cols * rows), hide = new Uint8Array(cols * rows), step = Math.round(AHEAD * rows / WORN.h); let any = false; const thumbs = [];
   for (const a of worn) for (let i = 0; i < a.length; i++) if (a[i] >= SOLID) dress[i] = 1;
   const lines = Array.from({length: rows}, (_, y) => runsOf(body, cols, y, 24).map(([a, b]) => { let n = 0; for (let x = a; x < b; x++) n += dress[y * cols + x]; return {a, b, full: n >= (b - a) * MOSTLY}; }));
@@ -95,7 +95,7 @@ export function bodyMask(body, worn, cols, rows) {
     if (!full || !lines[y + step].some(r => r.full && r.a < b && r.b > a)) continue;
     for (let x = a; x < b; x++) { if (dress[y * cols + x]) continue; let e = x; while (e < b && !dress[y * cols + e]) e++; if (x > mid + MIDDLE * k || e < mid - MIDDLE * k) { hide.fill(1, y * cols + x, y * cols + e); any = true; } x = e; }
   }
-  const slivers = shoulderSlivers(body, dress, cols, rows); if (!any && !slivers.length) return null;
+  const slivers = shoulderSlivers(body, tops, cols, rows); if (!any && !slivers.length) return null;
   // 소매가 손까지 덮은 옷: 소매 옆으로 나온 손과 이어진 엄지는 잘리지 않게 위로 좁아질 때까지 그대로 둔다. 엄지보다 길게 이어지면 손이 아니라 팔이므로 감춘다.
   const bare = i => body[i] >= SOLID && !dress[i] && !hide[i], most = THUMB.long * rows / WORN.h; let below = [];
   for (let y = rows - step - 1; y >= 0; y--) {
@@ -113,9 +113,11 @@ export function bodyMask(body, worn, cols, rows) {
   const wide = spread(hide, 1, Math.max(1, Math.round(EDGE * k)), cols, rows); return hide.map((v, i) => (v || (wide[i] && (dress[i] || body[i] < 24)) ? 0 : 255));
 }
 
-function shoulderSlivers(body, dress, cols, rows) {
-  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, out = [], first = x => { for (let y = 0; y < rows; y++) if (dress[y * cols + x]) return y; return rows; };
+// tops = 윗옷(티셔츠·셔츠·니트·겉옷)만 — 모자·가방·바지로 어깨 높이를 재지 않는다.
+function shoulderSlivers(body, tops, cols, rows) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, out = [], first = x => { for (let y = 0; y < rows; y++) if (tops.some(a => a[y * cols + x] >= SOLID)) return y; return rows; };
   let top = rows; for (let x = Math.ceil(mid - SLEEVE * k); x < mid + SLEEVE * k; x++) top = Math.min(top, first(x));
+  if (top >= rows) return out;
   const bare = Array.from({length: cols}, (_, x) => { const at = first(x); let y = at; while (y > 0 && body[(y - 1) * cols + x] >= 24) y--; return {y, at, thick: at - y > SLIVER * ky}; }), beside = Math.round(SLIVER * k);
   // 목·민소매 팔처럼 두껍게 드러난 줄의 바로 옆은 그 살의 끝이라 남긴다
   bare.forEach(({y, at, thick}, x) => { if (thick || at >= top + SHOULDER * ky || bare.slice(Math.max(0, x - beside), x + beside + 1).some(b => b.thick)) return; for (let i = y; i < at; i++) out.push(i * cols + x); });

@@ -79,11 +79,13 @@ export function createWornArt() {
   const frontOf = body => { if (!fronts.has(body)) fronts.set(body, frontMask(body.alpha, body.cols, body.rows)); return fronts.get(body); };
   const fits = new WeakMap(); // 그림 → {body, pic}(같은 몸이면 같은 줄인 사본)
   const fitOf = (row, body) => { const fit = wornFit(row.slot, row.pic, body); if (!fit) return row; const had = fits.get(row.pic); if (had?.body !== body) fits.set(row.pic, {body, pic: fitted(row.pic, fit)}); return {...row, pic: fits.get(row.pic).pic}; };
+  // 몸에 걸친 옷(모자·소품 아님)과 윗옷만. 얼굴·어깨·목·팔을 재는 계산은 이것만 본다 — 모자나 가방이 있어도 없을 때와 같다.
+  const isTop = row => UPPER.includes(row.slot) || row.slot === 'outer', onBody = row => !ON_TOP.includes(row.slot), alphaOf = ({row, cut}) => cut?.alpha || row.pic.alpha;
   function dress(list, body, tuck = null) {
     const rows = wornOrder(list.map(row => fitOf(row, body))), got = (tuck ? tuckOrder(rows, tuck) : rows).map(row => ({row, cut: cutOf(row, rows, tuck, body)})), key = ['body', body, ...rows.map(x => x.pic)].map(x => (typeof x === 'string' ? x : nameOf(x))).join() + (tuck ? ':in' : '');
-    const skin = once(key, () => { const {cols, rows: high} = body, low = got.find(x => x.row.slot === 'bottom'), covered = bodyMask(body.alpha, got.map(({row, cut}) => cut?.alpha || row.pic.alpha), cols, high), feet = footMask(body.alpha, rows.find(x => x.slot === 'shoes')?.pic.alpha || null, cols, high, low && (low.cut?.alpha || low.row.pic.alpha)), mask = covered && feet ? covered.map((v, i) => Math.min(v, feet[i])) : covered || feet; return mask && {mask: stencil(mask, cols, high)}; });
-    const lift = once(key + ':front', () => { const worn = got.filter(({row}) => !ON_TOP.includes(row.slot)).map(({row, cut}) => cut?.alpha || row.pic.alpha), mask = frontOver(frontOf(body), worn); return mask && {mask: stencil(mask, body.cols, body.rows)}; });
-    const at = got.findIndex(({row}) => ON_TOP.includes(row.slot)), layers = got.map(({row, cut}) => ({pic: row.pic, alpha: cut?.alpha || row.pic.alpha}));
+    const skin = once(key, () => { const {cols, rows: high} = body, low = got.find(x => x.row.slot === 'bottom'), covered = bodyMask(body.alpha, got.filter(x => onBody(x.row)).map(alphaOf), cols, high, got.filter(x => isTop(x.row)).map(alphaOf)), feet = footMask(body.alpha, rows.find(x => x.slot === 'shoes')?.pic.alpha || null, cols, high, low && alphaOf(low)), mask = covered && feet ? covered.map((v, i) => Math.min(v, feet[i])) : covered || feet; return mask && {mask: stencil(mask, cols, high)}; });
+    const lift = once(key + ':front', () => { const worn = got.filter(x => onBody(x.row)).map(alphaOf), mask = frontOver(frontOf(body), worn); return mask && {mask: stencil(mask, body.cols, body.rows)}; });
+    const at = got.findIndex(({row}) => ON_TOP.includes(row.slot)), layers = got.filter(x => isTop(x.row)).map(x => ({pic: x.row.pic, alpha: alphaOf(x)}));
     const fill = once(key + ':gap', () => { const gap = neckGap(body.alpha, layers.map(l => l.alpha), body.cols, body.rows); return gap && {gap}; });
     return {body: skin && draw({pic: body}, skin), gap: fill && gapOf(fill.gap, layers, body.cols, body.rows), front: lift && draw({pic: body}, lift), at: at < 0 ? got.length : at, rows: got.map(({row, cut}) => ({id: row.id, pic: cut ? {...row.pic, alpha: cut.alpha} : row.pic, art: cut || row.pic.fit ? draw(row, cut || {}) : null}))};
   }

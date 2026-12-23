@@ -173,3 +173,10 @@ test('어깨 위로 얇게 남은 몸: 윤곽선 두께만큼은 감추고, 목�
   const wide = seen(low(36), pants); for (const x of [32, 38, 62]) assert.ok(wide(x, 34), `크게 드러난 어깨 ${x}`);
   const vest = seen(draw([38, 33, 5, 40], [57, 33, 5, 40], [38, 45, 24, 26]), pants); for (const [x, y] of [[32, 33], [35, 40], [67, 33], [50, 38]]) assert.ok(vest(x, y), `민소매 맨살 (${x}, ${y})`);
 });
+
+// 모자·소품은 몸에 걸친 옷이 아니다: 어깨·팔·목을 재는 계산은 있으나 없으나 같다(요청 4885번 검증).
+test('어깨 윤곽: 바지·신발과 함께 입어도 어깨 높이는 윗옷만으로 재고, 윗옷이 없으면 감출 어깨도 없다', () => {
+  const body = draw([41, 6, 18, 20], [45, 26, 10, 8], [30, 33, 40, 13], ...LIMBS), shirt = draw([29, 34, 42, 12], [29, 34, 7, 50], [64, 34, 7, 50], [36, 34, 28, 34]), pants = draw([37, 70, 26, 70]), tall = draw([37, 5, 26, 135]);
+  const shown = (worn, tops) => { const f = m.bodyMask(body, worn, C, R, tops); return [32, 38, 62, 68].map(x => !f || f[33 * C + x] > 0); };
+  assert.deepEqual(shown([shirt, pants], [shirt]), [false, false, false, false]); assert.deepEqual(shown([shirt, tall], [shirt]), [false, false, false, false], '윗옷이 아닌 것이 머리까지 올라와도'); assert.deepEqual(shown([pants], []), [true, true, true, true]);
+});
