@@ -29,10 +29,12 @@ const into = async page => { await enterRow(page, row(page, 'od:OD!2').first());
 const keys = page => root(page).locator('[data-fx-list]').first().evaluate(el => [...el.querySelectorAll('[data-fx-row]')].map(b => b.dataset.fxRow));
 // 이어 받기 줄이 없어질 때까지 내려간다(사람이 굴리는 것처럼 그 줄이 보이게 하고 다음 쪽을 기다린다).
 async function toEnd(page, rest = more(page), turns = 80) {
+  // 줄이 있는지와 글자를 한 번에 본다(사이에 없어져도 기다리지 않게).
+  const read = () => rest.evaluateAll(els => { els[0]?.scrollIntoView({ block: 'end' }); return els[0]?.textContent || ''; });
   for (let i = 0; i < turns; i++) {
-    const was = await rest.count() ? await rest.textContent() : '';
+    const was = await read();
     if (!was) return;
-    await expect.poll(async () => { if (!await rest.count()) return ''; await rest.evaluate(el => el.scrollIntoView({ block: 'end' })).catch(() => {}); return rest.count().then(n => (n ? rest.textContent() : '')); }, { timeout: 20000 }).not.toBe(was);
+    await expect.poll(read, { timeout: 20000 }).not.toBe(was);
   }
 }
 
@@ -57,8 +59,7 @@ for (const width of [1280, 700, 412]) {
     await toEnd(page, more(page), 3);
     all = await keys(page);
     expect(all.length).toBe(new Set(all).size); expect(all.length).toBeGreaterThanOrEqual(3000); expect(all.length).toBeLessThan(5000);
-    await row(page, all.at(-1)).evaluate(el => el.scrollIntoView({ block: 'end' }));
-    await expect(row(page, all.at(-1)).locator('[data-fx-thumb] > *').first()).toBeAttached({ timeout: 15000 });
+    await expect.poll(() => row(page, all[2500]).evaluate(el => { el.scrollIntoView({ block: 'center' }); return el.querySelector('[data-fx-thumb]')?.childElementCount || 0; }), { timeout: 20000 }).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 }

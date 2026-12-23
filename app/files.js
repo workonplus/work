@@ -2041,7 +2041,7 @@ function thumbPump() {
       if (scope !== state.scope) { if (v.url) URL.revokeObjectURL(v.url); return; }
       thumbs.set(k, v);
       while (thumbs.size > THUMB_KEEP) { const [old, ov] = thumbs.entries().next().value; thumbs.delete(old); if (ov.url) URL.revokeObjectURL(ov.url); }
-      for (const box of root?.querySelectorAll(`[data-fx-thumb="${CSS.escape(k)}"]`) || []) thumbShow(box, v);
+      for (const box of root?.querySelectorAll(`[data-fx-thumb="${CSS.escape(k)}"]`) || []) if (!box.querySelector('img')) thumbShow(box, v);
       thumbPump();
     });
   }
@@ -2050,10 +2050,18 @@ function wantThumb(box) {
   const k = box.dataset.fxThumb, b = box.closest('[data-fx-row]'), i = paneOfEl(box);
   // LIB-사진숨김: 폰 나무의 [사진 n] 작은 그림 칸은 나무 줄(state.treeRows)에서 찾는다.
   const t = !b ? box.closest('[data-fx-tfile]') : null;
-  if (!k || (!b && !t) || (b && i < 0) || thumbs.has(k) || thumbWait.has(k)) return;
+  if (!k || (!b && !t) || (b && i < 0) || thumbs.has(k) || box.querySelector('img')) return;
+  if (thumbWait.has(k)) { thumbQueue.find(q => q.k === k)?.boxes.add(box); return; }
   const r = t ? state.treeRows.get(t.dataset.fxTfile) : rowByKey(b.dataset.fxRow, state.panes[i]);
   if (!r) return;
-  thumbWait.add(k); thumbQueue.push({k, r}); thumbPump();
+  thumbWait.add(k); thumbQueue.push({k, r, boxes: new Set([box])}); thumbPump();
+}
+// 빠르게 지나간 칸은 받기 전이면 줄에서 뺀다(큰 폴더를 쭉 내리면 지나온 수백 장을 다 받은 뒤에야 지금 보는 칸 차례가 왔다). 다시 보이면 다시 줄을 선다.
+function dropThumb(box) {
+  const at = thumbQueue.findIndex(q => q.k === box.dataset.fxThumb);
+  if (at < 0) return;
+  thumbQueue[at].boxes.delete(box);
+  if (!thumbQueue[at].boxes.size) { thumbWait.delete(thumbQueue[at].k); thumbQueue.splice(at, 1); }
 }
 // added = 이어 받아 붙인 줄의 칸만(앞서 지켜보던 수천 칸은 그대로 두고 새 칸만 더한다).
 function mountThumbs(list, added = null) {
@@ -2061,7 +2069,7 @@ function mountThumbs(list, added = null) {
   const boxes = added || list.querySelectorAll('[data-fx-thumb]');
   if (!boxes.length) return;
   const io = added && list._fxIo ? list._fxIo : typeof IntersectionObserver === 'function'
-    ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); wantThumb(e.target); } }, nearOptions('240px')) : null;
+    ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) wantThumb(e.target); else dropThumb(e.target); }, nearOptions('240px')) : null;
   list._fxIo = io;
   for (const box of boxes) {
     slotBox(box);
