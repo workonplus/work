@@ -77,7 +77,11 @@ function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files
    if(name==='app_drive_connections'){const ws=p.get('workspace_id').slice(3);return ok(gdConn[ws]?[{google_refresh_token:gdConn[ws]}]:[]);}
    const t=T[name];assert.ok(t,name);
    const rep=/representation/.test(h.Prefer||'');
-   if(method==='GET'){const r=db[t].filter(x=>match(x,p));if(/count=exact/.test(h.Prefer||'')){const n=r.length,lim=Number(p.get('limit')||n);return ok(r.slice(0,lim),200,{'content-range':n?`0-${Math.min(n,lim)-1}/${n}`:'*/0'});}return ok(r);}
+   if(method==='GET'){let r=db[t].filter(x=>match(x,p));
+    // 운영 PostgREST처럼: order(한 칸 오름차순)·limit를 입히고, 답 하나는 1,000줄(db.maxRows)에서 말없이 자른다.
+    const ord=/^([a-z_]+)\.asc$/.exec(p.get('order')||'');if(ord)r=[...r].sort((a,b)=>String(a[ord[1]])<String(b[ord[1]])?-1:String(a[ord[1]])>String(b[ord[1]])?1:0);
+    if(!/count=exact/.test(h.Prefer||''))r=r.slice(0,Math.min(Number(p.get('limit'))||Infinity,db.maxRows||1000));
+    if(/count=exact/.test(h.Prefer||'')){const n=r.length,lim=Number(p.get('limit')||n);return ok(r.slice(0,lim),200,{'content-range':n?`0-${Math.min(n,lim)-1}/${n}`:'*/0'});}return ok(r);}
    if(method==='POST'){const ignore=/ignore-duplicates/.test(h.Prefer||'');const made=[];
     // 운영 Postgres와 같게: merge-duplicates(ON CONFLICT DO UPDATE) 한 묶음 안에 같은 키가 두 번이면 묶음 전체를 거절(21000, HTTP 500).
     if(/merge-duplicates/.test(h.Prefer||'')){const ks=[].concat(JSON.parse(init.body)).map(r=>key[t]?.(r));if(new Set(ks).size!==ks.length){db.rejected=(db.rejected||0)+1;return ok({code:'21000',message:'ON CONFLICT DO UPDATE command cannot affect row a second time'},500);}}
@@ -994,6 +998,20 @@ test('upload gate: confirm, login, owner, Web2 origin only, size rules, indexed 
   assert.equal((await w.post({action:a,confirm:true,id:'b0000000-0000-4000-8000-000000000001',name:'x',size:1,sent:0})).status,404,'no such device job');
  }
  assert.equal(w.db.jobs.length,0);assert.equal(w.db.jobup.length,0);assert.equal(Object.keys(w.uploads).length,0);assert.equal(w.writes.length,0);
+});
+
+test('over 1,000 siblings: the same-name check reads the whole folder (the store cuts one answer at 1,000 rows), so the upload gets a numbered name',async()=>{
+ const w=world();
+ await w.post({action:'sync'});
+ // 받을 폴더에 2,300줄. 같은 이름은 id 차례로도, 넣은 차례로도 1,000번째 뒤에 있다.
+ for(let i=0;i<2300;i++)w.db.items.push({workspace_id:WS,source:'od',item_id:'OP!'+String(10000+i),parent_id:'OF!2',name:i===2100?'가상 사진.jpg':`가상 사진 ${i}.jpg`,is_folder:false,trashed:false,size_bytes:5});
+ const r=await j(await upOpen(w,{to_source:'od',to:'OF!2',name:'가상 사진.jpg',size:12,mime:'image/jpeg'}));
+ assert.equal(r.status,200);
+ assert.equal(r.body.job.result_name,'가상 사진 (2).jpg');assert.equal(r.body.job.same_name,'numbered');
+ assert.equal(Object.values(w.uploads)[0].name,'가상 사진 (2).jpg','the cloud slot is opened with the free name');
+ const reads=w.calls.filter(c=>c.path==='/rest/v1/app_cloud_items'&&/trashed=eq\.false&select=item_id,name/.test(c.search));
+ assert.equal(reads.length,5,'2,304 rows in pages of 500');
+ assert.ok(reads.every(c=>/order=item_id\.asc&limit=500/.test(c.search))&&reads.slice(1).every(c=>/item_id=gt\./.test(c.search)),'keyset pages, no offset');
 });
 
 test('upload to Google: one slot per job, opened with the Web2 origin; slot address only in that reply (never in job_list); browser bytes verified by the cloud',async()=>{
