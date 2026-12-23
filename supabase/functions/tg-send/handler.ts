@@ -2,8 +2,9 @@
 // 텔레그램 라이브러리(GramJS)는 telegram.ts에만 있고, 여기서는 주입받은 TgConnect만 쓴다(시험은 가짜 클라이언트로).
 //
 // 길(action, 그 밖은 404):
-//   위임 열쇠(Claude 연결)만: mcp-find(받는 사람 찾기), mcp-send(1:1 바로 보내기 — 1단계, TGSEND2 PR7에서 닫음),
-//     mcp-prepare(초안 + 미리 보기 — 보내지 않음), mcp-confirm(대화 확인 — 보통 등급 초안만, DB가 정함)
+//   위임 열쇠(Claude 연결)만: mcp-find(받는 사람 찾기),
+//     mcp-prepare(초안 + 미리 보기 — 보내지 않음), mcp-confirm(대화 확인 — 보통 등급 초안만, DB가 정함),
+//     mcp-send(1단계 바로 보내기)는 TGSEND2 PR7에서 닫음 — 위임 열쇠 확인 뒤 USE_PREPARE로만 답한다(몸통·DB·서버 키·텔레그램 0건)
 //   일반 로그인 열쇠(WORK ON+ 화면)만: status, login-start, login-code, login-password, disconnect,
 //     app-confirm('보낼 글 확인' [보내기] — 엄격·보통 모두, 사람 단추. 위임 열쇠 401 + DB 함수도 위임 열쇠 거절),
 //     app-file(확인 칸의 첨부 그림 작은 보기 — 본인의 열린 초안에 서버가 적어 둔 파일만, 읽기만)
@@ -97,7 +98,7 @@ const MCP_ACTIONS = new Set(["mcp-find", "mcp-send", "mcp-prepare", "mcp-confirm
 const SCREEN_ACTIONS = new Set(["status", "login-start", "login-code", "login-password", "disconnect", "app-confirm", "app-file", "app-find"]);
 // DB 거절 문구 → 코드(DB 오류 원문은 내지 않는다).
 const DB_CODES = [
-  "NEEDS_APP_CONFIRM", "DRAFT_EXPIRED", "DRAFT_USED", "DRAFT_CANCELLED", "CHANGED",
+  "USE_PREPARE", "NEEDS_APP_CONFIRM", "DRAFT_EXPIRED", "DRAFT_USED", "DRAFT_CANCELLED", "CHANGED",
   "RATE_LIMITED", "DISCONNECTED", "WRITE_OFF", "TG_NOT_CONNECTED", "NOT_CONFIRMED", "DAILY_LIMIT", "BUSY", "DUPLICATE",
   "LOGIN_LIMIT", "LOGIN_EXPIRED", "ALREADY_CONNECTED", "NOT_FOUND", "BAD_INPUT", "NOT_ALLOWED",
 ];
@@ -106,7 +107,7 @@ const STATUS_OF: Record<string, number> = {
   LOGIN_EXPIRED: 409, NOT_FOUND: 404, BAD_INPUT: 400, BAD_PHONE: 400, BAD_CODE: 400, CODE_EXPIRED: 409, BAD_PASSWORD: 400,
   UPSTREAM_UNAVAILABLE: 503, TG_NOT_READY: 503, TG_ERROR: 502,
   FILE_TOO_LARGE: 413, NOT_OWNED: 403, BAD_FILE: 400, FILE_NOT_FOUND: 404, DRIVE_NOT_CONNECTED: 424, TEMP_FOLDER: 409,
-  NEEDS_APP_CONFIRM: 403, DRAFT_EXPIRED: 409, DRAFT_USED: 409, DRAFT_CANCELLED: 409, CHANGED: 409, GONE: 409, NOT_YET: 400,
+  USE_PREPARE: 410, NEEDS_APP_CONFIRM: 403, DRAFT_EXPIRED: 409, DRAFT_USED: 409, DRAFT_CANCELLED: 409, CHANGED: 409, GONE: 409, NOT_YET: 400,
 };
 const HASH = /^[0-9a-f]{64}$/;
 
@@ -475,30 +476,9 @@ export function createTgSendHandler(deps: TgSendDeps) {
     }
   }
 
-  // ---------------------------------------------------------------- Claude 길: 보내기 ----
+  // ---------------------------------------------------------------- 확인된 일 보내기 ----
   type Item = { item_id: string; user_id: string; name: string; access_hash: string | null; peer_kind?: string };
   type Shown = { user_id?: string; item_id?: string; name: string; username: string | null; status: string; reason: string | null; detail?: string };
-
-  async function mcpSend(token: string, args: Record<string, unknown>) {
-    const keys = Object.keys(args).sort();
-    const text = args.text, list = args.recipients;
-    if (keys.join(",") !== "recipients,text" || typeof text !== "string" || !text.trim() || [...text].length > TG_SEND_LIMITS.textChars ||
-        /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text) || !Array.isArray(list) || list.length < 1 ||
-        list.length > TG_SEND_LIMITS.recipients || list.some((v) => typeof v !== "string" || !TG_ID.test(v)) || new Set(list).size !== list.length) {
-      throw new Refusal(400, "BAD_INPUT");
-    }
-    if (!ready()) throw new Refusal(503, "TG_NOT_READY");
-    // ② 받는 사람 확인(찾은 지 60분 안의 후보만)·상한·중복·줄 세우기는 DB가 한 번에.
-    const db = await userRpc(token, "app_mcp_write", { p_tool: "web2_tg_send", p_args: { text, recipients: list } });
-    const job = String(db?.result?.job_id || "");
-    const queued = Array.isArray(db?.result?.recipients) ? db.result.recipients : [];
-    if (!UUID.test(job)) throw new Refusal(503, "UPSTREAM_UNAVAILABLE");
-    const shown: Shown[] = queued.map((r: Record<string, unknown>) => ({
-      user_id: String(r.user_id), name: String(r.name || ""), username: typeof r.username === "string" ? r.username : null,
-      status: String(r.status || "sending"), reason: typeof r.reason === "string" ? r.reason : null,
-    }));
-    return { ok: true, kind: "tg_send", action: "send", ...(await startJob(job, shown)) };
-  }
 
   // ③ 서버 키로 일을 잡는다(2분 안·줄 선 것만). 허용·연결이 없으면 DB가 멈춘 일로 끝낸다. 6초 안 결과 + 나머지는 뒤에서.
   async function startJob(job: string, shown: Shown[]) {
@@ -1000,6 +980,7 @@ export function createTgSendHandler(deps: TgSendDeps) {
       // ① 열쇠 확인(몸통은 그 뒤에만 읽는다).
       const userId = mcp ? await verifyDelegated(token) : await verifyLogin(token);
       if (!mcp && !SCREEN_ACTIONS.has(action)) throw new Refusal(404, "NOT_FOUND"); // 모르는 길도 로그인부터 본다(비로그인은 늘 401)
+      if (action === "mcp-send") throw new Refusal(410, "USE_PREPARE"); // 닫은 옛 길: 초안(mcp-prepare)부터
       const text = await readCapped(req, action === "mcp-prepare" ? TG_FILE_LIMITS.bodyBytes : TG_SEND_LIMITS.bodyBytes).catch(() => null);
       if (text === null) throw new Refusal(413, "BAD_INPUT");
       let args: unknown = {};
@@ -1009,7 +990,6 @@ export function createTgSendHandler(deps: TgSendDeps) {
       if (!args || typeof args !== "object" || Array.isArray(args)) throw new Refusal(400, "BAD_INPUT");
       const a = args as Record<string, unknown>;
       if (action === "mcp-find") return json({ ok: true, result: await mcpFind(token, a) });
-      if (action === "mcp-send") return json({ ok: true, result: await mcpSend(token, a) });
       if (action === "mcp-prepare") return json({ ok: true, result: await mcpPrepare(token, a) });
       if (action === "mcp-confirm") return json({ ok: true, result: await mcpConfirm(token, a) });
       if (action === "app-confirm") return json(await appConfirm(token, a));
