@@ -357,6 +357,8 @@
   }
   // SEARCH-전체검색: 첫 화면을 그린 뒤 검색칸(PC 상단 줄)·메뉴 검색 입구를 붙인다. 기다리지 않는다.
   viewLoader.load('search').catch(err=>console.warn('search load failed',err?.name||'Error'));
+  // LINK-서로연결(요청 4325): '연결' 줄(link-line.js)을 눌러 기록을 여는 길. 누를 때만 link-open.js를 받는다.
+  window.KPTULinkOpen=(row,from)=>import('./link-open.js').then(m=>m.openLinkTarget(row,from));
   // V93-RM1(2026-12-09 사용자 결정 '녹음 기능 전체 삭제, 녹음은 앱 밖에서만'): 노트북·폰 앱 녹음기는 불러오지 않는다(파일째 지움).
   // REC-한회의로잇기 PR-4: 보고 ⋯ [다른 보고에 합치기]·맨 위 합치는 중/합쳤어요 줄·되돌리기의 주인(meeting-join.js). 기다리지 않는다.
   import('./meeting-join.js').catch(err=>console.warn('meeting join load failed',err?.name||'Error'));

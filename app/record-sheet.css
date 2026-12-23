@@ -1,6 +1,5 @@
 /* UI-모바일업데이트겹쳐보기: a linked record shown as a card over project/organization detail on a phone (record-sheet.js).
    It rises from just above the bottom tabs (like the menu sheet and write window) and never reaches a wide screen. */
-.modal.record-sheet{z-index:60}
 .record-sheet-card{display:flex;flex-direction:column;width:min(100%,560px);max-height:min(82dvh,720px);padding:0;overflow:hidden;transition:transform .18s ease}
 .record-sheet-card.dragging{transition:none}
 .record-sheet-head{flex:none;padding:6px var(--kptu-space-4) var(--kptu-space-2);border-bottom:1px solid var(--kptu-border);touch-action:none;cursor:grab;user-select:none}
