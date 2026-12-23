@@ -1,7 +1,7 @@
 // 요청 #5020 쓰던 글 임시 저장: 창 하나의 규칙(app/input-draft-model.mjs, 설계 docs/design/input-resume.md 3-2·3-3절). 가짜 서버는 DB 함수와 같은 답을 낸다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDraftKeeper, createDropper, takeDraft, textMark, writtenElsewhere, justWritten, KEEPALIVE_BYTES, DRAFT_MAX_MS, DROP_TRIES} from '../app/input-draft-model.mjs';
+import {createDraftKeeper, createDropper, takeDraft, textMark, saveOutcome, writtenElsewhere, justWritten, KEEPALIVE_BYTES, DRAFT_MAX_MS, DROP_TRIES} from '../app/input-draft-model.mjs';
 
 function server() {
   const rows = new Map(), log = [];
@@ -153,4 +153,8 @@ test('다른 곳에서 쓰는 중: 읽은 뒤 또 바뀐 방금 글만. 앱이 �
   assert.deepEqual([...writtenElsewhere(before, read(112, {typing: 110, late: 101, same: 97, old: 60, fresh: 111}))], ['typing']);
   assert.deepEqual([...writtenElsewhere(before, read(200, {typing: 150}))], []); assert.deepEqual([...writtenElsewhere(null, before)], []);
   assert.equal(justWritten(before), true); assert.equal(justWritten(read(200, {a: 100})), false);
+});
+test('저장 결과 가르기: 끊김·시간 초과·서버 오류는 모름, 거절과 보내기 전에 멈춘 것은 저장 안 됨', () => {
+  for (const e of [{code: 'network_error', status: 0}, {code: 'timeout'}, {code: 'aborted'}, {status: 500}, {status: 503}, {status: 408}, {status: 429}]) assert.equal(saveOutcome(e), 'unknown', JSON.stringify(e));
+  for (const e of [new Error('글을 입력해 주세요.'), {status: 400}, {status: 403}, {status: 409}, {status: 401, code: 'session_required'}, {code: 'session_changed'}, null]) assert.equal(saveOutcome(e), 'refused', String(e?.status));
 });

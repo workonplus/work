@@ -17,8 +17,8 @@ import {attachRow} from './note-window.js';
 import {readPlaces, placeSources, placeSheetHtml, placeWriteIn, bindPlaceWriteIn, placeValue, keepPlaces, samePlace, placeList, togglePlace, choiceCountText, placesLabel, PLACE_LIMIT, saveUpdate, saveUpdateFilesBehind, rememberPlace, linkFailText, textLimitFor} from './update-places.js';
 import {word} from './brand/brand.mjs';
 import {toPlain} from './ed-text.mjs';
-import {oneLine} from './input-draft-model.mjs';
-import {takeKept} from './input-draft.js';
+import {oneLine, saveOutcome} from './input-draft-model.mjs';
+import {takeKept, PRIOR_SAVING} from './input-draft.js';
 
 export const UPDATE_TEXT_MAX = 20000;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -56,13 +56,13 @@ function placeRow() {
 // fileRecord (ORG-기록첨부): true only for an organization's record input — files without letters still make that record (update-places.js).
 // own: {place, name} the opener's own record, kept chosen. upload: {getBatch(), isBusy(), onChange(), reset()} the opener's file batch.
 // onSaved({kind:'update', place, places, name}) after a save.
-// onClose(text, {saved, places, value}) when it closes: text/value = what was written (letters / saved form), saved = it was saved.
+// onClose(text, {saved, places, value, saving}) when it closes (saving = its save is still going): text/value = what was written (letters / saved form), saved = it was saved.
 export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft = true, place = null, rt = window.KPTURuntime,
   own = null, upload = null, fileRecord = false, resume = null, onSaved = () => {}, onClose = () => {}} = {}) {
   const owner = rt.session.read()?.user?.id;
   // INPUT-쓰던글임시저장: 이 탭 메모리에 둔 글이 '쓰던 글'로도 남아 있으면 같은 글로 이어 쓴다. 그 줄에서 이미 이어 썼거나 버린 글은 다시 꺼내지 않는다.
   const kept = own || upload || !draft || resume ? null : takeKept('update', text);
-  if (kept?.gone) { text = ''; doc = null; }
+  if (kept?.gone) { text = ''; doc = null; } // 이미 저장된 글, 또는 저장이 아직 도는 글(saving): 빈 창으로 연다
   else if (kept) { resume = kept.resume; place ||= resume.body?.places || null; }
   let handle = null, saved = null, flight = null, closed = false, busy = false, ownBatch = upload ? null : createUploadBatch();
   const batch = () => upload ? upload.getBatch() : ownBatch;
@@ -127,7 +127,7 @@ export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft
       // UI-기록할곳되돌리기: places picked here (not the opener's own record alone) come first on the 최근 line next time.
       if (!(target.length === 1 && ownPlace && samePlace(target[0], ownPlace))) rememberPlace(target);
       if (!target.length) window.dispatchEvent(new CustomEvent('kptu:basket-note-created'));
-    } catch (error) { return {ok:false, message:error?.message || '저장하지 못했어요. 다시 눌러 주세요.'}; }
+    } catch (error) { return {ok:false, outcome:saveOutcome(error), message:error?.message || '저장하지 못했어요. 다시 눌러 주세요.'}; }
     finally { busy = false; if (!closed) files.picker.render(); }
     { const said = warning || (sending ? sendingMessage(saved, letters) : savedMessage(saved)); if (said) toast(said); } onSaved(saved);
     return {ok:true};
@@ -136,8 +136,9 @@ export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft
   const keep = own || upload || !draft ? null : value => ({kind:'update', body:{label:oneLine(toPlain(value)), doc:value, places:[...state.chosen], files:files.pending()}});
   handle = openEdWindow({title, doc, text, draft, keep, resume, saveUnchanged:true, limit:() => files.pending() ? UPDATE_TEXT_MAX : textLimitFor(state.chosen), head:head.row, foot:files.node, onFiles:list => files.picker.add(list),
     dirty:() => files.pending() > 0, placeholder:'남길 것을 입력하세요', save:{aria:'잊지 말기에 저장', run},
-    onClose:({text: letters, value}) => { closed = true; if (active === state) active = null; sheet?.dismiss(); onClose(letters, {saved, places:[...state.chosen], value}); }});
+    onClose:({text: letters, value, saving}) => { closed = true; if (active === state) active = null; sheet?.dismiss(); onClose(letters, {saved, places:[...state.chosen], value, saving}); }});
   if (!handle) return null;
+  if (kept?.saving) handle.prior(PRIOR_SAVING); // 앞 저장이 끝나면 input-draft.js가 지우거나 바꾼다
   active = state;
   if (state.chosen.length && !state.places) void state.load().catch(() => {});
   return handle;

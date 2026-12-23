@@ -1382,6 +1382,7 @@ function keepAnchor(fn) {
   // 여기서 옮긴 스크롤이든 브라우저가 스스로 맞춘 것(scroll anchoring, 그때 d = 0)이든 손으로 민 것이 아니다(요청 4203) — 머리 줄 보임/숨김 그대로.
   // 전에는 앞의 것만 알려, 달로 건너뛴 뒤 위쪽 사진이 붙는 순간 머리 줄과 [최신으로]가 저절로 숨었다.
   if (window.scrollY !== was) headReveal.rebase();
+  railSync(); // 자리를 맞춘 뒤의 '지금 보는 달'로 — 다음 스크롤 이벤트까지 미루면 그사이 손잡이가 딴 달에 가 있다
 }
 // 머리 줄 [↑ 최신으로]: 달·날로 건너뛰어 보는 동안만(맨 위 최신 사진부터 다시).
 function paintNewest() { const b = h$('[data-photos-newest]'); if (b) b.hidden = !(from && tab === 'all' && level === 'day'); }
@@ -1746,10 +1747,12 @@ function paintRail() {
   const probe = rail.appendChild(Object.assign(document.createElement('span'), {className:'photos-rail-year', textContent:'2026'}));
   const lh = probe.getBoundingClientRect().height || RAIL_YEAR_LABEL_H; probe.remove();
   for (const t of yearLabels(railBar(), h, Math.max(RAIL_YEAR_GAP, Math.ceil(lh * 2)), lh)) rail.append(Object.assign(document.createElement('span'), {className:'photos-rail-year', textContent:String(t.year), style:`top:${Math.round(t.pos)}px`}));
-  const top = items.length ? items[0].day.slice(0, 7) : (from ? from.cursor.t.slice(0, 7) : '');
-  const at = railBar().find(m => m.key === top) || railBar()[0];
+  // 손잡이는 언제나 지금 보는 달에 둔다. 아직 그린 날이 없을 때만 받은 첫 사진(건너뛰는 중이면 그 달) 자리.
+  // 전에는 다시 그릴 때마다 받은 첫 사진의 달로 갔다가 다음 스크롤 때 돌아와, 더 받기가 끝나는 순간 손잡이가 딴 달로 튀었다(그때 누르면 손잡이를 놓치고 아래 사진이 골라졌다).
+  const here = railHere(), top = items.length ? items[0].day.slice(0, 7) : (from ? from.cursor.t.slice(0, 7) : '');
+  const at = here >= 0 ? here : Math.max(0, railBar().findIndex(m => m.key === top));
   // 잡고 있는 동안 목록이 다시 그려져도(더 받기·달 눈금 도착·창 크기) 손잡이·말풍선은 손가락 자리 그대로 — 놓은 뒤에만 지금 달로.
-  if (railDrag) railPoint({clientY:railDrag.y}); else railAt(railBar().indexOf(at));
+  if (railDrag) railPoint({clientY:railDrag.y}); else railAt(at);
   // 다시 그리기만으로는 손잡이를 깨우지 않는다(S73-128: 열자마자·더 받을 때마다 깨면 넘기기 전 오른쪽 줄 사진 누르기를 손잡이가 가로챘다).
 }
 // 손잡이를 막대 위 y(px)에 둔다(위·아래 끝에서 삐져나오지 않게). 위치 줄·연월 이름표는 손잡이 가운데 높이.
@@ -1886,14 +1889,18 @@ document.documentElement.addEventListener('mouseleave', () => railHoverSet(false
 rail.addEventListener('focus', () => railWake(6000));
 // 스크롤하면 손잡이가 나타나고 지금 보는 달 자리로 간다.
 let railScrollRaf = 0;
-function railSync() {
-  railScrollRaf = 0;
-  if (rail.hidden || railDrag || !railBar().length) return;
+// 지금 보는 달(맨 위 줄 아래 처음 보이는 날의 달)이 막대에서 몇째인지. 그린 날이 없으면 -1.
+function railHere() {
   // S71-64: 폰 틀 머리 줄은 스크롤하면 화면 위로 올라가 bottom이 음수가 된다 → 화면 맨 위(0)보다 위는 보지 않는다(전에는 맨 첫 날을 '지금 달'로 잡았다).
   const edge = Math.max(0, headEdge());
   let key = '';
-  for (const d of fromEdge(edge + 1, '[data-photos-day]')) { if (d.getBoundingClientRect().bottom > edge + 1) { key = String(d.dataset.photosDay).slice(0, 7); break; } }
-  const k = railBar().findIndex(m => m.key === key);
+  for (const d of fromEdge(edge + 1, '[data-photos-day]')) { key = String(d.dataset.photosDay).slice(0, 7); if (d.getBoundingClientRect().bottom > edge + 1) break; } // 맨 끝까지 내려 아래에 날 줄이 없으면 마지막 날
+  return railBar().findIndex(m => m.key === key);
+}
+function railSync() {
+  railScrollRaf = 0;
+  if (rail.hidden || railDrag || !railBar().length) return;
+  const k = railHere();
   if (k >= 0) railAt(k);
 }
 window.addEventListener('scroll', () => { if (rail.hidden || railDrag) return; railWake(); markOn(); if (!railScrollRaf) railScrollRaf = requestAnimationFrame(railSync); }, {passive:true, capture:true});

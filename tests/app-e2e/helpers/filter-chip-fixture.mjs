@@ -173,7 +173,7 @@ async function mockApp(page,state){
         return ok(rows);
       }
       if(method==='POST'){const row={...(body||{}),id:`project-new-${state.spaces.length+1}`,created_at:now(),updated_at:now()};state.spaces.push(row);return ok([row])}
-      if(method==='PATCH'){const id=eq(url,'id'),row=state.spaces.find(x=>x.id===id);if(row)Object.assign(row,body||{},{updated_at:now()});return ok([])}
+      if(method==='PATCH'){const id=eq(url,'id'),row=state.spaces.find(x=>x.id===id);if(row)Object.assign(row,body||{},{updated_at:now()});return ok(row&&req.headers()['prefer']?.includes('return=representation')?[row]:[])}
     }
     if(path==='/rest/v1/app_meetings'&&method==='POST'){const row={...body,id:'new-meeting'};state.meetings.push(row);state.meetingWrites.push(body);return ok([row])}
     if(path==='/rest/v1/app_meetings'&&method==='PATCH'){
