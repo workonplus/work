@@ -38,13 +38,15 @@ globalThis.window?.addEventListener?.('kptu:session-changed', resetRelated);
  * host: 노트 읽기 화면의 [data-note-related] 칸. note: 열린 노트. notes: 노트 목록(이미 읽은 것).
  * opts: {tagsOf, folderOf, hidden(note)=잠긴 노트, titleOf, scope, isCurrent(), openNote(id), openDocument(id), fold('note'|'photo' — 접힘 기억 종류)}
  */
-export function paintRelated(host, note, notes, {tagsOf, folderOf, hidden = () => false, titleOf, scope = '', isCurrent = () => true, openNote, openDocument, fold = 'note'} = {}) {
+export function paintRelated(host, note, notes, {tagsOf, folderOf, hidden = () => false, titleOf, scope = '', isCurrent = () => true, openNote, openDocument, fold = 'note', tied = new Set()} = {}) {
   const kind = Object.hasOwn(FOLD_START, fold) ? fold : 'note';
   if (!host) return;
   const locked = hidden(note);
-  const back = locked ? [] : backlinks(note.id, notes, {hidden, titleOf});
+  // LINK-서로연결(요청 4325): 사람이 이은 것('연결' 줄)은 '가리키는 노트'·'관련'에 다시 보이지 않는다(같은 짝은 한 번).
+  const linked = (k, id) => tied.has(`${k}:${String(id).toLowerCase()}`);
+  const back = locked ? [] : backlinks(note.id, notes, {hidden, titleOf}).filter(b => !linked('note', b.id));
   let state = {ready: false, set: new Set()}, docs = [];
-  const skipped = (k, id) => state.set.has(hideKey(note.id, k, id));
+  const skipped = (k, id) => linked(k, id) || state.set.has(hideKey(note.id, k, id));
   // focusAt: ✕로 뺀 뒤 키보드 초점을 둘 줄 차례(그 자리의 다음 줄 ✕, 없으면 '관련' 머리).
   const draw = (focusAt = -1) => {
     if (!isCurrent()) return;

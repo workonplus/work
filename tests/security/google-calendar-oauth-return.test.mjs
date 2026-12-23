@@ -18,12 +18,12 @@ test('calendar event creation targets the calendar id supplied by the client', (
   assert.match(calendar, /calendars\/\$\{encodeURIComponent\(calendarId\)\}\/events/);
 });
 
-test('calendar callback preserves the canonical calendar view for success and failure', () => {
-  assert.match(callback, /function calendarRedirect\(result: 'connected' \| 'error'/);
-  assert.match(callback, /u\.searchParams\.set\('view', 'calendar'\)/);
-  assert.match(callback, /u\.searchParams\.set\('google', result\)/);
-  assert.match(callback, /calendarRedirect\('connected', state\)/);
-  assert.match(callback, /calendarRedirect\('error', state\)/);
+test('calendar callback preserves the canonical calendar view until the signed-in page finishes', () => {
+  assert.match(callback, /function appRedirect\(state: string \| null, reason: string, ticket = ''\)/);
+  assert.match(callback, /u\.searchParams\.set\('view', drive \? 'library' : 'calendar'\)/);
+  assert.match(callback, /if \(ticket\) u\.hash = 'gfin=' \+ ticket;/);
+  // 성공 주소(google=connected)는 마무리를 마친 화면만 만든다(app/google-connect-return.js).
+  assert.doesNotMatch(callback, /'connected'/);
 });
 
 test('callback keeps the same redirect_uri for Google authorization and token exchange', () => {

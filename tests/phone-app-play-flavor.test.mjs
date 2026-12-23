@@ -122,6 +122,8 @@ test('로그인 시작: 플레이 판 사용자 에이전트(WorkOnPlay)는 andr
   };
   assert.match(run('Mozilla/5.0 (Linux; Android 15; wv) KPTUAndroid/0.5.11 WorkOnPlay'), /native-callback\.html\?native=android-play$/);
   assert.match(run('Mozilla/5.0 (Linux; Android 15; wv) KPTUAndroid/0.5.11'), /native-callback\.html\?native=android$/);
+  // 옛 윈도우 앱 표시는 돌아올 주소를 바꾸지 않는다(일반 브라우저와 같음).
+  assert.equal(run('Mozilla/5.0 (Windows NT 10.0) KPTUWindows/0.1.0'), run('Mozilla/5.0 (Windows NT 10.0) Chrome'));
 });
 
 test('S69-10: 플레이 판은 새 앱 com.workonplus.app — 옛 초안 앱 ID는 코드·workflow·시험 어디에도 남지 않는다', () => {

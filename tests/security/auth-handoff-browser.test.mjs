@@ -10,14 +10,14 @@ function browser(url, fetch) {
   const location = new URL(url);
   const elements = Object.fromEntries(['#handoffStatus', '#backToApp', '#authStatus'].map(k => [k, { style: {}, textContent: '', removeAttribute(name) { delete this[name]; } }]));
   const storage = new Map();
-  let requests = 0;
+  let requests = 0, pending = false;
   const ctx = vm.createContext({ location, URL, URLSearchParams,
     history: { replaceState: (_, __, path) => { location.href = new URL(path, location).href; } },
     document: { documentElement: { innerHTML: '' }, querySelector: q => elements[q] },
     localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
     fetch: async (...args) => { requests++; return fetch(location, ...args); },
     // The handoff client stores the session only through the runtime session store (runtime-client.js owns the storage key).
-    setTimeout: fn => fn(), window: { KPTURuntime: { session: { write: v => { storage.set('session', JSON.stringify(v)); return v; } } } }, console
+    setTimeout: fn => fn(), window: { KPTURuntime: { session: { write: v => { storage.set('session', JSON.stringify(v)); return v; } }, login: { begin: () => { pending = true; }, take: () => { const was = pending; pending = false; return was; } } } }, console
   });
   return { ctx, elements, storage, location, requests: () => requests };
 }
@@ -43,9 +43,9 @@ test('native seal failure erases OAuth URL before network and never exposes raw 
   }
 });
 
-test('native success emits only opaque handoff through existing Android and Windows query contract', async () => {
-  for (const platform of ['android', 'windows']) {
-    const b = browser(callback.replace('android', platform) + '#access_token=synthetic-access&refresh_token=synthetic-refresh', async location => {
+test('native success emits only opaque handoff through the existing Android query contract', async () => {
+  for (const platform of ['android', 'android-play']) {
+    const b = browser(callback.replace('native=android', 'native=' + platform) + '#access_token=synthetic-access&refresh_token=synthetic-refresh', async location => {
       assert.doesNotMatch(location.href, /synthetic-/);
       return json({ token: 'opaque-sealed-handoff' });
     });
@@ -54,6 +54,16 @@ test('native success emits only opaque handoff through existing Android and Wind
     assert.match(b.elements['#backToApp'].href, /auth\?handoff=opaque-sealed-handoff/);
     assert.doesNotMatch(b.elements['#backToApp'].href, /payload|access_token|refresh_token|synthetic-/);
   }
+});
+
+test('쓰지 않는 옛 윈도우 앱 표시로는 앱을 열지 않는다', async () => {
+  const b = browser(callback.replace('native=android', 'native=windows') + '#access_token=synthetic-access&refresh_token=synthetic-refresh', () => { throw new Error('unexpected network'); });
+  vm.runInContext(bridge, b.ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(b.requests(), 0);
+  assert.equal(b.elements['#backToApp'].href, undefined);
+  assert.equal(b.ctx.window.__KPTU_NATIVE_BRIDGE__, undefined);
+  assert.doesNotMatch(bridge, /'kptuwork:/);
 });
 
 test('native malformed or denied OAuth callback is scrubbed without launching app', async () => {
@@ -72,6 +82,7 @@ test('consume removes handoff before request; failed consume cannot replay on re
       if (outcome === 'throw') throw new Error('synthetic-private');
       return outcome === 'error' ? json({ error: 'synthetic-private' }, false) : json({});
     });
+    b.ctx.window.KPTURuntime.login.begin();
     await vm.runInContext('(async()=>{' + client + '})()', b.ctx);
     await vm.runInContext('(async()=>{' + client + '})()', b.ctx);
     assert.equal(b.requests(), 1);
@@ -87,6 +98,7 @@ test('successful consume stores session once and leaves ordinary desktop OAuth u
     assert.equal(location.search, '');
     return json({ session: { access_token: 'synthetic-access', refresh_token: 'synthetic-refresh', expires_in: 3600, user: { id: 'synthetic-user' } } });
   });
+  b.ctx.window.KPTURuntime.login.begin();
   await vm.runInContext('(async()=>{' + client + '})()', b.ctx);
   assert.equal(b.storage.size, 1);
   assert.equal(b.requests(), 1);
@@ -123,4 +135,33 @@ test('Calendar return has one DOM owner regardless of bridge import ordering or 
       assert.equal(b.elements['#openKptuApp'].href, 'kptuwork://auth?google=connected');
     }
   }
+});
+
+test('Calendar return with a finish ticket goes to the app that started it, and leaves the address first', () => {
+  const ticket = 'T'.repeat(200) + '-_9';
+  for (const [query, reason] of [['?view=calendar&google=error&reason=not_finished&native=android', ticket], ['?view=library&google=error&reason=drive.not_finished&native=android', 'drive.' + ticket]]) {
+    const run = userAgent => {
+      const b = browser('https://desk.bokdoong.com/work/app/' + query + '#gfin=' + ticket, () => { throw new Error('unexpected network'); });
+      b.ctx.navigator = { userAgent };
+      b.ctx.setTimeout = () => {};
+      b.elements['#openKptuApp'] = {};
+      vm.runInContext('(()=>{' + calendar + '})()', b.ctx);
+      return b;
+    };
+    const b = run('Chrome');
+    assert.equal(b.ctx.window.__KPTU_CALENDAR_BRIDGE__, true);
+    assert.equal(b.elements['#openKptuApp'].href, 'kptuwork://auth?google=finish&reason=' + reason);
+    assert.equal(b.location.href, 'https://desk.bokdoong.com/work/app/');
+    assert.match(b.ctx.document.documentElement.innerHTML, /앱으로 돌아가 연결을 마무리합니다/);
+    assert.ok(!b.ctx.document.documentElement.innerHTML.includes(ticket));
+    // 폰 앱 안에서는 다리가 돌지 않는다(그 화면이 마무리한다).
+    const app = run('KPTUAndroid/0.5.62');
+    assert.equal(app.ctx.window.__KPTU_CALENDAR_BRIDGE__, undefined);
+    assert.ok(app.location.href.includes(ticket));
+  }
+  // 드라이브 실패도 앱으로 돌아간다.
+  const f = browser('https://desk.bokdoong.com/work/app/?view=library&google=error&reason=drive.invalid_state&native=android', () => {});
+  f.ctx.navigator = { userAgent: 'Chrome' }; f.ctx.setTimeout = () => {}; f.elements['#openKptuApp'] = {};
+  vm.runInContext('(()=>{' + calendar + '})()', f.ctx);
+  assert.equal(f.elements['#openKptuApp'].href, 'kptuwork://auth?google=error&reason=drive.invalid_state');
 });

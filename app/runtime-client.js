@@ -4,6 +4,7 @@
     url:'https://xmlkxfjeagycwttklxjw.supabase.co',
     key:'sb_publishable_X-0lXJztIQUriUidBZ1PLQ_QemTRSpA',
     sessionKey:'kptu_collab_session_v1',
+    loginKey:'kptu_login_pending_v1',
     timeoutMs:15000
   };
   let refreshPromise=null;
@@ -67,11 +68,34 @@
     const latest=read();
     return !!latest&&latest.access_token===expected?.access_token&&latest.refresh_token===expected?.refresh_token;
   }
+  // 기다리는 로그인: 로그인 버튼을 누른 브라우저(또는 폰 앱 안 화면)에만 있는 10분짜리 표시([{id,t}], 내용 없음).
+  // 돌아온 로그인 값은 이 표시가 있을 때만 받는다(auth-bootstrap.js·auth-handoff-client.js). 한 번 쓰면 모두 지운다.
+  const LOGIN_MS=10*60*1000,LOGIN_MAX=4;
+  function pendingLogins(){
+    let rows=null;
+    try{rows=JSON.parse(localStorage.getItem(config.loginKey)||'null')}catch{}
+    return Array.isArray(rows)?rows.filter(row=>typeof row?.id==='string'&&Math.abs(Date.now()-row.t)<=LOGIN_MS):[];
+  }
+  // 저장하지 못하면 던진다: 표시 없이 떠나면 돌아와도 로그인되지 않으므로 부르는 쪽이 이동하지 않는다.
+  function loginBegin(){
+    const id=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    const rows=[...pendingLogins(),{id,t:Date.now()}].slice(-LOGIN_MAX);
+    localStorage.setItem(config.loginKey,JSON.stringify(rows));
+    return {id};
+  }
+  function loginTake(){
+    const started=pendingLogins().length>0;
+    try{localStorage.removeItem(config.loginKey)}catch{return false}
+    return started;
+  }
   function write(value){
-    const beforeOwner=sessionOwner();
+    const before=read();
+    const beforeOwner=sessionOwner(before);
     const afterOwner=value?.user?.id||'';
     if(value)localStorage.setItem(config.sessionKey,JSON.stringify(value));
     else localStorage.removeItem(config.sessionKey);
+    // 로그아웃·세션 끝남이면 기다리는 로그인도 지운다. 지울 세션이 없던 부름(다른 탭의 늦은 401)은 지금 하고 있는 로그인을 건드리지 않는다.
+    if(!value&&before)loginTake();
     tellApp(value||null);
     if(beforeOwner!==afterOwner){
       clearOwnerCaches(afterOwner);
@@ -345,6 +369,7 @@
     RuntimeError,
     copyUploadFile,
     session:{read,write,refresh,ensure,epoch:()=>sessionEpoch},
+    login:{begin:loginBegin,take:loginTake},
     ownerCache:{prefix:OWNER_CACHE_PREFIX,clear:clearOwnerCaches,read:readOwnerCache},
     context:{read:contextRead,set:contextSet,clear:contextClear},
     api,
