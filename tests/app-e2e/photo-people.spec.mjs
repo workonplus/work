@@ -238,6 +238,9 @@ test.describe('크게 보기 할 일', () => {
   });
   test('서버 허용이 없으면 얼굴 줄도 요청도 없다', async ({page}) => {
     const s = crowd(); await start(page, 412, s, {features: []}); await cells(page).first().tap(); await expect(viewer(page)).toBeVisible(); await settle(page); await expect(page.locator('[data-diary-viewer-faces]')).toBeHidden(); expect(s.calls).toEqual([]);
+  });
+});
+
 // ---- 검토(#3460)에서 받은 고침 ----
 test.describe('검토 고침', () => {
   test.use({userAgent: ANDROID, viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul'});
