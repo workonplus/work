@@ -11,9 +11,9 @@ import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
-import { trackPool, closePool } from './auth-handoff/pg-close.mjs';
+import { trackPool, closePool } from './pg-close.mjs';
 
-const root = new URL('../', import.meta.url);
+const root = new URL('../../', import.meta.url);
 const read = p => readFile(new URL(p, root), 'utf8');
 for (const key of Object.keys(process.env)) if (key.startsWith('PG')) delete process.env[key];
 const WS = '11111111-1111-4111-8111-111111111111', OTHER = '22222222-2222-4222-8222-222222222222';
