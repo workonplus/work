@@ -18,14 +18,14 @@ const tok=Object.fromEntries(Object.keys(P).map((k,i)=>[k,(i+1).toString(16).pad
 const h=t=>createHash('sha256').update(Buffer.from(t,'hex')).digest('hex');
 const doc=content=>({v:'ed1',doc:{type:'doc',content}});
 
-function harness({pairFail=false}={}){
+function harness({pairFail=false,noteA={},oldBlocks=[{type:'summary',text:'옛 블록'}]}={}){
  const links=new Map(Object.entries(P).map(([k,id])=>[h(tok[k]),{page_id:id,token_hash:h(tok[k]),expires_at:null,disabled_at:null}]));
  const page=(id,status='published',blocks=[])=>[id,{id,title:'제목 사본',blocks,status}];
- const pages=new Map([page(P.note),page(P.stopped,'draft'),page(P.old,'published',[{type:'summary',text:'옛 블록'}]),page(P.trashed),page(P.purged),page(P.memo),page(P.plain),page(P.kept)]);
+ const pages=new Map([page(P.note),page(P.stopped,'draft'),page(P.old,'published',oldBlocks),page(P.trashed),page(P.purged),page(P.memo),page(P.plain),page(P.kept)]);
  const pairs=new Map([[P.note,N.a],[P.stopped,N.a],[P.trashed,N.trashed],[P.purged,null],[P.memo,N.memo],[P.plain,N.plain],[P.kept,N.kept]]);
  const note=(id,extra={})=>[id,{id,kind:'note',title:'회의 정리',raw_text:'',doc:null,deleted_at:null,archived_at:null,...extra}];
  const notes=new Map([
-  note(N.a,{doc:doc([{type:'paragraph',content:[{type:'text',text:'지금 글'}]},{type:'image',attrs:{src:'drive:FILEID123',alt:'현장',title:'x'}}])}),
+  note(N.a,{doc:doc([{type:'paragraph',content:[{type:'text',text:'지금 글'}]},{type:'image',attrs:{src:'drive:FILEID123',alt:'현장',title:'x'}}]),...noteA}),
   note(N.trashed,{deleted_at:'2026-11-24T00:00:00Z'}),note(N.memo,{kind:'basket'}),note(N.plain,{title:'  ',raw_text:'첫 줄\n\n셋째 줄'}),
   note(N.kept,{archived_at:'2026-11-24T00:00:00Z'}),note(N.secret,{title:'남의 노트',raw_text:'비밀'}),
  ]);
@@ -170,4 +170,33 @@ test('S86-01 a note photo keeps its width and align (also inside a photo row); b
  assert.deepEqual(c[1].content,[{type:'image',attrs:{width:150,align:'left'}},{type:'image',attrs:{}}]);
  assert.deepEqual(c.slice(2),[{type:'image',attrs:{}},{type:'image',attrs:{}},{type:'image',attrs:{}}]);
  assert.doesNotMatch(JSON.stringify(out),/drive:/);
+});
+
+// 기록 넣기 01(요청 #4980): 넣은 기록은 비공개 기록이다. 블록과 그 id는 공개 응답 어디에도(글·미리보기·옛 사본) 나가지 않는다.
+const EMB='e5000000-0000-4000-8000-000000000001',REC=`https://work.example.org/app/?view=basket&rec=meeting.${EMB}`;
+const embed={type:'record_embed',attrs:{kind:'meeting',id:EMB,look:'full'},content:[{type:'text',text:'속글자'}]};
+const noLeak=body=>assert.doesNotMatch(JSON.stringify(body),/record_embed|e5000000|rec=|속글자|"meeting"/i);
+const embedDoc=()=>({...doc([{type:'paragraph',content:[{type:'text',text:'기록 이름',marks:[{type:'link',attrs:{href:REC}},{type:'strong'}]}]},
+ embed,{type:'toggle',content:[{type:'paragraph',content:[{type:'text',text:'접기'}]},embed]},
+ {type:'table',content:[{type:'table_row',content:[{type:'table_cell',content:[embed,{type:'paragraph',content:[{type:'text',text:REC,marks:[{type:'link',attrs:{href:REC}}]}]}]}]}]}]),g:2});
+
+test('넣은 기록 블록과 그 id는 공유 글 응답에 없고, 기록 링크는 글자만 남는다',async()=>{
+ const {handler}=harness({noteA:{doc:embedDoc(),raw_text:'기록 이름\n[넣은 기록]'}});
+ const body=await (await post(handler,{token:tok.note})).json();
+ noLeak(body);
+ assert.deepEqual(body.page.blocks,[{type:'doc',doc:doc([{type:'paragraph',content:[{type:'text',text:'기록 이름',marks:[{type:'strong'}]}]},
+  {type:'toggle',content:[{type:'paragraph',content:[{type:'text',text:'접기'}]}]},
+  {type:'table',content:[{type:'table_row',content:[{type:'table_cell',content:[{type:'paragraph',content:[{type:'text',text:'[넣은 기록]'}]}]}]}]}])}]);
+ const preview=await (await post(handler,{token:tok.note,preview:true})).json();
+ noLeak(preview);assert.equal(preview.page.description,'기록 이름 접기');
+});
+test('넣은 기록만 있는 글·서식 없는 글·옛 공유 페이지의 응답과 미리보기에도 id가 없다',async()=>{
+ const only=harness({noteA:{doc:doc([embed]),raw_text:'[넣은 기록]'}});
+ const body=await (await post(only.handler,{token:tok.note})).json();
+ noLeak(body);assert.deepEqual(body.page.blocks,[{type:'doc',doc:doc([])}]);
+ assert.deepEqual(await (await post(only.handler,{token:tok.note,preview:true})).json(),{ok:true,page:{title:'회의 정리'}});
+ const letters=harness({noteA:{doc:null,raw_text:`주소 ${REC}\n끝`}});
+ for(const extra of [{},{preview:true}]){const got=await (await post(letters.handler,{token:tok.note,...extra})).json();noLeak(got);assert.match(JSON.stringify(got),/주소 \[넣은 기록\]/);}
+ const old=harness({oldBlocks:[{type:'doc',doc:embedDoc()}]});
+ for(const extra of [{},{preview:true}])noLeak(await (await post(old.handler,{token:tok.old,...extra})).json());
 });

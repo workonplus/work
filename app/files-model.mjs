@@ -122,7 +122,8 @@ export const isLockedItem = r => !!r && r.source === 'od' && !r.is_folder && !r.
 // 폴더 줄 개수: 그 폴더를 실제로 읽어 센 값(counts)이 있을 때만 글을 준다. 모르면 빈 글(색인 장수는 아직 안 읽은 폴더에서 0으로 나와 틀린다).
 // LIB-폴더개수: '폴더 n · 파일 m' 글자는 자료실과 같은 한 곳(folder-count.mjs).
 export function folderCountText(c) {
-  if (!c || !Number.isFinite(c.files) || !Number.isFinite(c.folders)) return '';
+  // files는 'n+'일 수 있다(한 폴더 5,000줄 상한에 닿아 더 있는 폴더 — 딱 떨어지는 수로 보이지 않는다).
+  if (!c || !(Number.isFinite(c.files) || /^\d+\+$/.test(String(c.files))) || !Number.isFinite(c.folders)) return '';
   return folderFileText(c.folders, c.files, {alone: n => `${countText(n)}개`});
 }
 export {countText};
@@ -329,6 +330,7 @@ export function errorText(code) {
   if (c === 'feature_required' || c === 'forbidden' || c === 'drive_owner_mismatch' || c === 'http_403') return '이 작업공간에서는 쓰지 않는 기능입니다';
   if (/not_connected|not_configured|reconnect|auth_expired|scope_missing|cloud_denied/.test(c)) return '클라우드 연결을 다시 해야 합니다';
   if (c === 'cloud_throttled') return '클라우드가 잠시 바쁩니다. 조금 뒤 다시 보세요';
+  if (c === 'folder_too_many') return '한 폴더에 5,000개가 넘게 든 폴더는 폴더째 보내지 못해요';
   if (c === 'preview_unsupported' || c === 'media_unsupported') return '미리보기가 없는 파일입니다';
   if (c.startsWith('direct_')) return '원드라이브에서 바로 받지 못했어요. 잠시 뒤 다시 해 주세요';
   if (c === 'preview_too_large') return '너무 커서 미리보기를 하지 않습니다';

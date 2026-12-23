@@ -13,8 +13,12 @@ import {attachEntry} from './same-file-model.mjs'; // DUP1: 붙일 노트 첨부
 import {cleanWorn} from './note-wardrobe-model.mjs'; // LIFE-L2 입은 날 목록 모양
 import {readPages, eachLane} from './page-reads.mjs';
 import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteListPath} from './view-first-reads.mjs';
+import {DOC_GEN} from './ed-schema.mjs';
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
 const PAGE_SIZE = 100;
+// 기록 넣기 01(docs/design/note-record-embed.md 2-4): 노트 본문을 보내는 세 곳(saveNoteDoc·saveImportedNote·createNoteDoc)이 블록 세대 표시 g를 찍는다.
+// 서버는 이 표시로 '넣은 기록 블록을 아는 판이 저장했다'를 안다. 읽을 때는 cleanDoc이 떨어뜨린다.
+const stampDoc = doc => ({...doc, g:DOC_GEN});
 export function validateNoteText(raw_text) {
   if (typeof raw_text !== 'string' || !raw_text.trim()) throw new Error('글을 입력해 주세요.');
   // PostgreSQL length(text) counts Unicode characters, not UTF-16 code units.
@@ -353,7 +357,7 @@ export async function createNoteDoc({title, raw_text, markdown, doc, ai_export_a
     // SUMMARY-자료요약노트 ①: 자료 요약 표시(metadata.summary = {doc?, by, name?, sig?}). 고정 모양으로만 만들어 쓴다(summary-note-model.mjs), 새 칸·DB 변경 없음.
     ...(buildSummaryMeta(summary) ? {summary:buildSummaryMeta(summary)} : {}),
     ...(plainObject(wardrobe) ? {wardrobe} : {})};
-  const body = {...(uuid(id) ? {id:uuid(id)} : {}), kind:'note', title:validateNoteTitle(title), raw_text:validateNoteBody(raw_text), ...(Object.keys(metadata).length ? {metadata} : {}), ...(doc ? {doc} : {}), ...(ai_export_allowed === false ? {ai_export_allowed:false} : {}), ...(uuid(parent_note_id) && parentColumn ? {parent_note_id:uuid(parent_note_id).toLowerCase()} : {}), ...(noteDayValue(day) ? {occurred_at:noteDayValue(day)} : {}), ...(props ? {props:validateProps(props)} : {})};
+  const body = {...(uuid(id) ? {id:uuid(id)} : {}), kind:'note', title:validateNoteTitle(title), raw_text:validateNoteBody(raw_text), ...(Object.keys(metadata).length ? {metadata} : {}), ...(doc ? {doc:stampDoc(doc)} : {}), ...(ai_export_allowed === false ? {ai_export_allowed:false} : {}), ...(uuid(parent_note_id) && parentColumn ? {parent_note_id:uuid(parent_note_id).toLowerCase()} : {}), ...(noteDayValue(day) ? {occurred_at:noteDayValue(day)} : {}), ...(props ? {props:validateProps(props)} : {})};
   const workspace_id = rt.context.read()?.workspace?.id;
   workspace(rt);
   return savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, ...body}}));
@@ -376,7 +380,7 @@ export async function saveNoteDoc(id, {title, raw_text, markdown, doc, version, 
     if (!doc || typeof doc !== 'object') throw new Error('노트 서식을 확인해 주세요.');
     if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) throw Object.assign(new Error('노트를 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
     const where = `/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note${aiExcluded ? '&ai_export_allowed=is.false' : ''}&updated_at=eq.${encodeURIComponent(version)}&select=${noteFields()}`;
-    const saved = await rt.api(where, {method:'PATCH', prefer:'return=representation', body:{...body, doc, updated_at:new Date().toISOString()}});
+    const saved = await rt.api(where, {method:'PATCH', prefer:'return=representation', body:{...body, doc:stampDoc(doc), updated_at:new Date().toISOString()}});
     if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
     return saved[0];
   }
@@ -614,7 +618,7 @@ export async function saveImportedNote(id, {title, raw_text, doc, source, check 
   const made = build ? build(fresh) : {title, raw_text, doc};
   if (!made) throw Object.assign(new Error('글이 너무 길어요.'), {code:'too_big'});
   if (made.doc !== undefined && (!made.doc || typeof made.doc !== 'object')) throw new Error('노트 서식을 확인해 주세요.');
-  const body = {title:validateNoteTitle(made.title), raw_text:validateNoteBody(made.raw_text), ...(made.doc ? {doc:made.doc} : {}), ...(build ? {ai_export_allowed:false} : {})};
+  const body = {title:validateNoteTitle(made.title), raw_text:validateNoteBody(made.raw_text), ...(made.doc ? {doc:stampDoc(made.doc)} : {}), ...(build ? {ai_export_allowed:false} : {})};
   const guard = `updated_at=eq.${encodeURIComponent(fresh.updated_at)}${metaGuardValue('pinned_at', old.pinned_at)}${metaGuardValue('folder', old.folder)}${metaGuardValue('folder_id', old.folder_id)}${requestsGuard(old)}${journalGuard(old)}${taskGuard(firstTaskId(old))}`;
   const saved = await rt.api(`${base}&${guard}&select=${noteFields()}`, {method:'PATCH', prefer:'return=representation', body:{...body, metadata:{...old, source}, updated_at:new Date().toISOString()}});
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
