@@ -132,7 +132,7 @@ const cmSaving=()=>cmRun&&!cmRun.written?cmRun.done:null;
 // 그 사이 새로 연 창의 칸·고른 파일·cmSaved는 읽지도 바꾸지도 않고, 로그인이 바뀌었으면 아무것도 하지 않는다. finished = 끝맺음을 이미 했다(두 번 하지 않게).
 const cmClosed=r=>!r.finished&&!cmActive(r)&&cmSameSession(r);
 function cmCreated(r,id){const f=r.onCreated;r.onCreated=null;if(!f)return;if(cmOnCreated===f)cmOnCreated=null;try{f(id)}catch{}}
-const cmEditLost=name=>cmNotify(name+' — 고친 내용이 저장됐는지 확인하지 못했어요. 목록을 먼저 봐 주세요.',{error:true});
+const cmEditLost=name=>cmNotify(name+' — 수정한 내용이 저장됐는지 확인하지 못했어요. 목록을 먼저 봐 주세요.',{error:true});
 function cmTaskClosed(r,attempt,body,attachFiles){
   if(!cmClosed(r))return;r.finished=true;
   const next=body.links[0]?.project_id||'';
