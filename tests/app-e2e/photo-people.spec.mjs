@@ -2,7 +2,7 @@
 // 폰 412·접은 폴드 344·펼친 폴드 884. 사람·얼굴은 가짜, 서버는 지어낸 답만.
 import {test, expect} from '@playwright/test';
 import {phonePhotosFixture, openPhotos, ANDROID} from './helpers/phone-photos-fixture.mjs';
-import {peopleServer, routePeople, A, B, G} from './helpers/photo-people-server.mjs';
+import {peopleServer, routePeople, uid, A, B, G} from './helpers/photo-people-server.mjs';
 
 const view = page => page.locator('[data-sf-tools="photos"] [data-photos-view]'), root = page => page.locator('#photosRoot');
 const options = page => view(page).locator('option');
@@ -53,7 +53,7 @@ for (const [name, width] of [['폰 412', 412], ['접은 폴드 344', 344], ['펼
     await expect(sec).toHaveCount(1); await expect(page.getByText('가온 사진에 4장을 넣었어요 · 1장은 뺐어요')).toBeVisible();
     await expect.poll(() => s.faces.filter(f => f.state === 'me' && f.person_id === A).length).toBe(4);
     expect(s.nots).toEqual([{face_id: out, person_id: A}]); expect(s.faces.find(f => f.id === out)).toMatchObject({state: 'pending', person_id: null, cand_person_id: null});
-    expect(s.calls.filter(c => /nots|PATCH/.test(c)).map(c => c.split(' ')[0])).toEqual(['POST', 'PATCH', 'PATCH']); // 아님 짝 → 비우기 → 맞는 얼굴
+    expect(s.calls.filter(c => /nots|PATCH/.test(c)).map(c => c.split(' ')[0])).toEqual(['POST', 'PATCH', 'DELETE', 'PATCH']); // 아님 짝 → 비우기 → 맞는 얼굴의 옛 아님 → 맞는 얼굴
     await page.getByRole('button', {name: '되돌리기', exact: true}).tap();
     await expect(sec).toHaveCount(2); await expect.poll(() => JSON.stringify(s.faces)).toBe(before); expect(s.nots).toEqual([]);
     await page.goBack(); await expect(root(page).locator('[data-pp-asks]')).toContainText('7'); expect(state.errors).toEqual([]);
@@ -192,5 +192,25 @@ test.describe('옮기기·합치기', () => {
     const s = peopleServer(); await start(page, 412, s); await inPerson(page, A, 4); await menu(page, 'delete'); await expect(page.getByText('이 사람(가온)을 삭제할까요?')).toBeVisible(); expect(s.people).toHaveLength(2); if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/del-412.png`});
     await page.locator('.kptu-ask').getByRole('button', {name: '삭제', exact: true}).tap(); await expect(root(page).locator('[data-pp-person]')).toHaveText(['나래2장']); await expect(page.getByText('삭제했어요')).toBeVisible(); await expect(page.getByRole('button', {name: '되돌리기', exact: true})).toHaveCount(0); await expect.poll(() => s.people.length).toBe(1); expect(s.faces.filter(x => x.state === 'pending' && !x.cand_person_id)).toHaveLength(5);
     await expect(root(page).locator('[data-pp-asks]')).toContainText('2');
+  });
+});
+
+// ---- 검토(#3460)에서 받은 고침 ----
+test.describe('검토 고침', () => {
+  test.use({userAgent: ANDROID, viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul'});
+  test('마지막 단계에서 끊긴 확인: 서버에서 다시 읽어 남은 얼굴만 묻고, 다시 저장하면 아님이 섞이지 않는다', async ({page}) => {
+    const s = peopleServer(); await start(page, 412, s); await people(page); await root(page).locator('[data-pp-asks]').tap(); const sec = root(page).locator('.photos-ask'), faces = sec.first().locator('[data-pp-face]'), wrong = await faces.nth(1).getAttribute('data-pp-face');
+    await faces.nth(1).tap(); s.fail = 'last'; await root(page).locator('[data-pp-judge]').first().tap(); await expect(page.getByText('저장하지 못했어요. 다시 눌러 주세요.')).toBeVisible();
+    await expect(sec).toHaveCount(2); await expect(faces).toHaveCount(4); await expect(sec.first().locator(`[data-pp-face="${wrong}"]`)).toHaveCount(0); await expect(sec.first().locator('[data-pp-judge]')).toHaveText('모두 맞아요');
+    s.fail = ''; await root(page).locator('[data-pp-judge]').first().tap(); await expect.poll(() => s.faces.filter(f => f.state === 'me' && f.person_id === A).length).toBe(4);
+    expect(s.nots).toEqual([{face_id: wrong, person_id: A}]); expect(s.faces.find(f => f.id === wrong)).toMatchObject({state: 'pending', cand_person_id: null, person_id: null});
+  });
+  test('한 쪽이 모두 못 쓰는 줄이어도 다음 쪽으로 넘어가 끝난다', async ({page}) => {
+    const s = peopleServer(); for (let i = 0; i < 300; i++) s.faces.push({...s.faces[0], id: uid(5000 + i), source: 'gdrive', item_key: `gd:${i}`, taken_day: '2026-12-01'}); await start(page, 412, s); await people(page); s.calls.length = 0; await root(page).locator(`[data-pp-person="${A}"]`).tap();
+    await expect(cells(page)).toHaveCount(4); await settle(page); expect(s.calls.filter(c => c.startsWith('faces'))).toHaveLength(2);
+  });
+  test('꺼진 사람이 tab=people 주소로 들어오면 [사진]을 보이고 주소의 그 글자도 없앤다', async ({page}) => {
+    const s = peopleServer(), state = await start(page, 412, s, {features: []}); const u = new URL(page.url()); u.searchParams.set('tab', 'people'); await page.goto(u.href);
+    await expect(root(page).locator('[data-photos-open]').first()).toBeVisible({timeout: 15000}); await expect(view(page)).toHaveValue('all'); await expect.poll(() => new URL(page.url()).searchParams.get('tab')).toBe(null); expect(s.calls).toEqual([]); expect(state.errors).toEqual([]);
   });
 });

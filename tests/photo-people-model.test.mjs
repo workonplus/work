@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {parsePeople, toFace, groupAsks, faceCrop, faceSize, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble} from '../app/photo-people-model.mjs';
-import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson, moveFaces, undoMove, notFaces, mergePeople, unmergePeople} from '../app/photo-people-data.js';
+import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson, tidyAsks, moveFaces, undoMove, notFaces, mergePeople, unmergePeople} from '../app/photo-people-data.js';
 import {validTab, TABS, PEOPLE_TAB} from '../app/photos-model.mjs';
 const id = n => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`, BOX = [100, 200, 300, 400];
 
@@ -39,11 +39,11 @@ test('글자와 달 묶기', () => {
 const rtOf = (answer = []) => { const calls = []; return {calls, context: {read: () => ({workspace: {id: id(77)}})}, api: async (path, o = {}) => { calls.push({path, method: o.method || 'GET', body: o.body}); if (answer instanceof Error) throw answer; return typeof answer === 'function' ? answer(path) : answer; }}; };
 test('확인 저장: 아님 짝 → 아닌 얼굴 비우기 → 맞는 얼굴 넣기. 그 사람인지 묻는 중인 줄만 바꾸고, 이름은 보내지 않는다', async () => {
   const rt = rtOf(); await judgeFaces(rt, id(1), [id(11), id(12)], [id(13)]);
-  assert.deepEqual(rt.calls.map(c => c.method), ['POST', 'PATCH', 'PATCH']); assert.deepEqual(rt.calls[0].body, [{workspace_id: id(77), face_id: id(13), person_id: id(1)}]);
-  assert.deepEqual(rt.calls[1].body, {cand_person_id: null}); assert.deepEqual(rt.calls[2].body, {state: 'me', person_id: id(1), cand_person_id: null});
-  for (const c of rt.calls.slice(1)) assert.match(c.path, new RegExp(`workspace_id=eq\\.${id(77)}&state=eq\\.pending&cand_person_id=eq\\.${id(1)}&id=in\\.`));
+  assert.deepEqual(rt.calls.map(c => c.method), ['POST', 'PATCH', 'DELETE', 'PATCH']); assert.deepEqual(rt.calls[0].body, [{workspace_id: id(77), face_id: id(13), person_id: id(1)}]);
+  assert.deepEqual(rt.calls[1].body, {cand_person_id: null}); assert.deepEqual(rt.calls[3].body, {state: 'me', person_id: id(1), cand_person_id: null}); assert.match(rt.calls[2].path, new RegExp(`app_photo_face_nots.*person_id=eq\\.${id(1)}&face_id=in\\.\\(${id(11)},${id(12)}\\)`), '맞는 얼굴의 옛 아님만 지운다');
+  for (const c of rt.calls.filter(c => c.method === 'PATCH')) assert.match(c.path, new RegExp(`workspace_id=eq\\.${id(77)}&state=eq\\.pending&cand_person_id=eq\\.${id(1)}&id=in\\.`));
   const back = rtOf(); await undoJudge(back, id(1), [id(11)], [id(13)]); assert.deepEqual(back.calls.map(c => c.method), ['PATCH', 'PATCH', 'DELETE']);
-  const many = rtOf(); await judgeFaces(many, id(1), Array.from({length: 200}, (_, i) => id(i)), []); assert.equal(many.calls.length, 3); assert.ok(many.calls.every(c => c.path.length < 4000), '주소가 너무 길지 않게 나눈다');
+  const many = rtOf(); await judgeFaces(many, id(1), Array.from({length: 200}, (_, i) => id(i)), []); assert.equal(many.calls.length, 6); assert.ok(many.calls.every(c => c.path.length < 4000), '주소가 너무 길지 않게 나눈다');
 });
 test('읽기: 얼굴 숫자값·모델 칸을 고르지 않는다, 목록 답이 이상하면 실패로 본다', async () => {
   const rt = rtOf(); await readAsks(rt); await readFaces(rt, {person: id(1)}); await readFaces(rt, {group: id(5)}, 300);
@@ -56,17 +56,60 @@ test('이름 다듬기·같은 이름은 한 번만 알림', () => {
   assert.equal(cleanName('  가\n온  울 '), '가 온 울'); assert.equal(cleanName(' \t'), ''); assert.equal([...cleanName('가'.repeat(40))].length, 30); assert.equal(cleanName('가'.normalize('NFD')), '가');
   const people = [{id: 'a', name: '가온'}]; assert.match(nameTrouble('', people), /적어/); assert.match(nameTrouble('가온', people), /같은 이름/); assert.equal(nameTrouble('가온', people, {told: '가온'}), ''); assert.equal(nameTrouble('가온', people, {self: 'a'}), ''); assert.equal(nameTrouble('나래', people), '');
 });
-test('이름 붙이기: 사람 → 얼굴(한 번에) → 빈 묶음. 되돌릴 때는 얼굴을 돌려놓은 다음에만 사람을 지운다. 이름은 주소에 없다', async () => {
-  const rt = rtOf(p => (/app_photo_faces.*select=id/.test(p) ? [{id: id(11)}] : [])), got = await nameGroup(rt, id(5), id(1), '가온');
-  assert.deepEqual(rt.calls.map(c => [c.method, c.path.split(/[?&]/)[0].split('/').pop()]), [['POST', 'app_photo_people'], ['PATCH', 'app_photo_faces'], ['DELETE', 'app_photo_clusters']]);
-  rt.calls.length = 0; await undoName(rt, got); assert.deepEqual(rt.calls.map(c => [c.method, c.path.split(/[?&]/)[0].split('/').pop()]), [['POST', 'app_photo_clusters'], ['PATCH', 'app_photo_faces'], ['DELETE', 'app_photo_people']]);
+// 얼굴·사람 줄을 들고 있는 작은 서버: 답은 1,000줄에서 자른다(실제 서버와 같음). fail(호출)이 참이면 그 요청은 실패.
+function mini({faces = [], nots = [], people = [], fail = () => false} = {}) {
+  const db = {faces, nots, people, clusters: [id(5)], calls: []};
+  db.rt = {context: {read: () => ({workspace: {id: id(77)}})}, api: async (path, o = {}) => {
+    const u = new URL('http://x' + path), table = u.pathname.split('/').pop(), m = o.method || 'GET', q = u.searchParams; db.calls.push(`${m} ${table}`); if (fail(m, table, db)) throw new Error('x');
+    const key = {app_photo_faces: 'faces', app_photo_people: 'people', app_photo_face_nots: 'nots', app_photo_clusters: 'clusters'}[table];
+    const ok = r => [...q].every(([k, v]) => { if (['select', 'order', 'limit', 'offset', 'on_conflict', 'workspace_id'].includes(k)) return true; const x = r[k] ?? null; if (v === 'is.null') return x === null; if (v === 'not.is.null') return x !== null; if (v.startsWith('eq.')) return x === v.slice(3); if (v.startsWith('gt.')) return x > v.slice(3); return v.slice(4, -1).split(',').includes(x); });
+    if (key === 'clusters') return [];
+    if (m === 'POST') { for (const x of [o.body].flat()) if (key !== 'nots' || !db.nots.some(n => n.face_id === x.face_id && n.person_id === x.person_id)) db[key].push({...x}); return null; }
+    const hit = db[key].filter(ok);
+    if (m === 'PATCH') hit.forEach(r => Object.assign(r, o.body)); else if (m === 'DELETE') db[key] = db[key].filter(r => !hit.includes(r));
+    if (m === 'DELETE' && key === 'people') db.faces = db.faces.filter(f => !hit.some(p => p.id === f.person_id)); // 사람 줄을 지우면 그 사람 얼굴도
+    return (m === 'GET' ? [...hit].sort((a, b) => (a.id < b.id ? -1 : 1)) : hit).slice(0, Math.min(1000, Number(q.get('limit') || 1000))).map(r => ({...r}));
+  }};
+  return db;
+}
+const group = n => Array.from({length: n}, (_, i) => ({id: id(1000 + i), state: 'cluster', cluster_id: id(5), person_id: null, cand_person_id: null}));
+const asking = n => Array.from({length: n}, (_, i) => ({id: id(1000 + i), state: 'pending', cluster_id: null, person_id: null, cand_person_id: id(1)}));
+test('이름 붙이기 차례: 번호 읽기 → 사람 → 얼굴(한 번에) → 빈 묶음. 이름은 주소에 없다', async () => {
+  const rt = rtOf(p => (/app_photo_faces.*select=id/.test(p) ? [{id: id(11)}] : [])); await nameGroup(rt, id(5), id(1), '가온');
+  assert.deepEqual(rt.calls.map(c => `${c.method} ${c.path.split(/[?&]/)[0].split('/').pop()}`), ['GET app_photo_faces', 'POST app_photo_people', 'PATCH app_photo_faces', 'DELETE app_photo_clusters']);
   await renamePerson(rt, id(1), '가온'); for (const c of rt.calls) assert.doesNotMatch(decodeURIComponent(c.path), /가온/);
 });
-test('이름 붙이기 실패: 옮겨진 얼굴이 없으면 만든 사람만 지우고, 옮겨졌는지 모르면 지우지 않는다', async () => {
-  const calls = [], run = async read => { calls.length = 0; const rt = {context: {read: () => ({workspace: {id: id(77)}})}, api: async (path, o = {}) => { const m = o.method || 'GET'; calls.push(`${m} ${path.split(/[?&]/)[0].split('/').pop()}`); if (m === 'PATCH') throw new Error('x'); if (m === 'GET') return read(); return []; }}; await assert.rejects(nameGroup(rt, id(5), id(1), '가온')); };
-  await run(() => []); assert.equal(calls.at(-1), 'DELETE app_photo_people');
-  await run(() => { throw new Error('x'); }); assert.ok(!calls.includes('DELETE app_photo_people'));
-  await run(() => [{id: id(11)}]); assert.ok(!calls.includes('DELETE app_photo_people'), '얼굴이 딸린 사람은 돌려놓기가 실패하면 지우지 않는다');
+test('1,000개 넘는 묶음: 답이 잘려도 되돌리면 모두 묶음으로 돌아온다(있는 사람·새 사람)', async () => {
+  for (const name of ['', '가온']) {
+    const db = mini({faces: [...group(2300), {id: id(9), state: 'auto', person_id: id(1), cluster_id: null, cand_person_id: null}].slice(0, name ? 2300 : 2301), people: name ? [] : [{id: id(1)}]}), before = JSON.stringify([db.faces, db.people]);
+    const got = await nameGroup(db.rt, id(5), id(1), name); assert.equal(got.moved.length, 2300); assert.equal(db.faces.filter(f => f.cluster_id).length, 0);
+    await undoName(db.rt, got); assert.equal(JSON.stringify([db.faces, db.people]), before);
+  }
+});
+test('새 사람 되돌리기: 그사이 더해진 얼굴이 있으면 그 얼굴도 사람도 남는다(이름 붙이기·옮기기)', async () => {
+  const late = {id: id(8), state: 'auto', person_id: id(1), cluster_id: null, cand_person_id: null};
+  let db = mini({faces: group(3)}), got = await nameGroup(db.rt, id(5), id(1), '가온'); db.faces.push({...late}); await undoName(db.rt, got); assert.equal(db.faces.length, 4); assert.equal(db.faces.filter(f => f.cluster_id === id(5)).length, 3); assert.equal(db.people.length, 1);
+  db = mini({faces: [{...late, id: id(7), person_id: id(2)}], people: [{id: id(2)}]}); got = await moveFaces(db.rt, id(2), id(1), [{id: id(7), state: 'auto'}], '가온'); db.faces.push({...late}); await undoMove(db.rt, got); assert.deepEqual(db.faces.map(f => [f.id, f.person_id]), [[id(7), id(2)], [id(8), id(1)]]); assert.equal(db.people.length, 2);
+});
+test('이름 붙이기 실패: 만든 사람은 거두고 얼굴은 하나도 잃지 않는다. 얼굴이 남았는지 모르면 사람을 지우지 않는다', async () => {
+  let db = mini({faces: group(3), fail: (m, t) => m === 'PATCH' && t === 'app_photo_faces'}); await assert.rejects(nameGroup(db.rt, id(5), id(1), '가온')); assert.equal(db.faces.filter(f => f.cluster_id === id(5)).length, 3); assert.equal(db.people.length, 0, '옮겨진 얼굴이 없으면 빈 사람을 남기지 않는다');
+  db = mini({faces: group(3)}); const real = db.rt.api; let done = 0; db.rt.api = async (p, o) => { const m = o?.method, face = p.includes('app_photo_faces'); if (m === 'PATCH' && face && done++) throw new Error('x'); const r = await real(p, o); if (m === 'PATCH' && face) throw new Error('답이 끊김'); return r; }; await assert.rejects(nameGroup(db.rt, id(5), id(1), '가온')); assert.equal(db.faces.length, 3, '옮겨진 얼굴이 딸린 사람은 지우지 않는다'); assert.equal(db.people.length, 1);
+  let n = 0; db = mini({faces: group(3), fail: (m, t) => m === 'PATCH' && t === 'app_photo_faces' && n++ === 0}); await assert.rejects(nameGroup(db.rt, id(5), id(1), '가온')); assert.equal(db.people.length, 0); assert.equal(db.faces.length, 3);
+  db = mini(); await assert.rejects(nameGroup(db.rt, id(5), id(1), '가온')); assert.equal(db.people.length, 0, '묶음이 이미 없으면 사람도 만들지 않는다');
+});
+test('확인이 끊긴 뒤 거꾸로 바꿔 저장해도 맞는 얼굴에 아님이 남지 않는다(80개 넘는 묶음)', async () => {
+  const all = asking(200).map(f => f.id), no = all.slice(0, 100), yes = all.slice(100);
+  let patches = 0; const db = mini({faces: asking(200), people: [{id: id(1)}], fail: (m, t) => m === 'PATCH' && t === 'app_photo_faces' && ++patches === 2}); // 아닌 얼굴 비우기의 둘째 묶음에서 끊김
+  await assert.rejects(judgeFaces(db.rt, id(1), yes, no)); assert.equal(db.nots.length, 100); const left = db.faces.filter(f => f.cand_person_id === id(1)).map(f => f.id); assert.equal(left.length, 120);
+  await judgeFaces(db.rt, id(1), left, []); // 화면이 아직 묻는 얼굴로 모두 '맞아요'
+  assert.equal(db.faces.filter(f => f.state === 'me').length, 120); for (const f of db.faces) assert.equal(db.nots.some(x => x.face_id === f.id), f.state !== 'me', '넣은 얼굴에는 아님이 없고, 뺀 얼굴에는 있다');
+});
+test('끊긴 확인 뒷정리: 아님이 적힌 채 아직 묻는 얼굴만 자리 없는 얼굴로', async () => {
+  const db = mini({faces: asking(3)}); await tidyAsks(db.rt, db.faces.map((f, i) => ({...f, nots: i === 0 ? [{person_id: id(1)}] : i === 1 ? [{person_id: id(2)}] : []}))); assert.deepEqual(db.faces.map(f => f.cand_person_id), [null, id(1), id(1)]);
+  db.calls.length = 0; await tidyAsks(db.rt, [{id: id(1), cand_person_id: id(1), nots: []}]); assert.deepEqual(db.calls, []);
+});
+test('얼굴 한 쪽: 못 쓰는 줄도 읽은 수에 센다', async () => {
+  const got = await readFaces(rtOf(Array.from({length: 300}, (_, i) => ({id: id(i), source: 'gdrive', item_key: 'x', box: BOX}))), {person: id(1)}); assert.deepEqual([got.faces.length, got.more, got.read], [0, true, 300]);
 });
 const steps = calls => calls.map(c => `${c.method} ${c.path.split(/[?&]/)[0].split('/').pop()}`);
 test('옮기기: 그 사람에게 있던 얼굴만 me로, 되돌리면 폰이 넣은 것(auto)과 내가 정한 것(me)을 가려 돌린다', async () => {
@@ -74,9 +117,9 @@ test('옮기기: 그 사람에게 있던 얼굴만 me로, 되돌리면 폰이 �
   assert.deepEqual(steps(rt.calls), ['PATCH app_photo_faces', 'DELETE app_photo_face_nots']); assert.deepEqual(rt.calls[0].body, {state: 'me', person_id: id(2)}); assert.match(rt.calls[0].path, new RegExp(`person_id=eq\\.${id(1)}&`));
   rt.calls.length = 0; await undoMove(rt, got); assert.deepEqual(rt.calls.map(c => [c.body.state, /in\.\((.*)\)/.exec(c.path.split('&id=')[1])[1]]), [['auto', id(11)], ['me', id(12)]]);
 });
-test('새 사람으로 옮긴 것을 되돌릴 때 사람은 맨 나중에 지운다. 이 사람 아님은 짝을 먼저 적는다', async () => {
+test('새 사람으로 옮긴 것을 되돌릴 때 사람은 비었는지 본 뒤 맨 나중에 지운다. 이 사람 아님은 짝을 먼저 적는다', async () => {
   const rt = rtOf(), got = await moveFaces(rt, id(1), id(2), [{id: id(11), state: 'auto'}], '다온'); assert.deepEqual(steps(rt.calls), ['POST app_photo_people', 'PATCH app_photo_faces']); for (const c of rt.calls) assert.doesNotMatch(decodeURIComponent(c.path), /다온/);
-  rt.calls.length = 0; await undoMove(rt, got); assert.deepEqual(steps(rt.calls), ['PATCH app_photo_faces', 'PATCH app_photo_faces', 'DELETE app_photo_people']);
+  rt.calls.length = 0; await undoMove(rt, got); assert.deepEqual(steps(rt.calls), ['PATCH app_photo_faces', 'GET app_photo_faces', 'DELETE app_photo_people']);
   rt.calls.length = 0; await notFaces(rt, id(1), [{id: id(11), state: 'auto'}]); assert.deepEqual(steps(rt.calls), ['POST app_photo_face_nots', 'PATCH app_photo_faces']);
 });
 test('합치기는 서버 함수 하나, 고른 대표 얼굴은 되돌릴 때 다시 적는다', async () => {
