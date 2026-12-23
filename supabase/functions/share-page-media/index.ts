@@ -85,6 +85,11 @@ Deno.serve(withWebCors(createShareMediaHandler({
   // 보드 링크 공유(docs/design/board-share-security.md): 원본 읽기·공유 페이지·링크 쓰기는 호출자 토큰(owner RLS)으로만.
   // 서버 키는 사본 표(app_board_share_pages — 화면에는 쓰기 권한이 없다)의 넣기·고치기에만 쓴다.
   board: {
+    // 운영자 작업공간 전용: 호출자 토큰으로 서버 허용 표의 내 기능 목록을 읽는다(화면이 보낸 값이 아님). 'full_app'이 없거나 못 읽으면 거절.
+    async allowed(token) {
+      const { data, error } = await asUser(token).rpc("app_my_features");
+      return !error && Array.isArray(data) && data.includes("full_app");
+    },
     async boardRow(token, boardId) {
       const { data, error } = await asUser(token).from("app_note_boards").select("workspace_id,name,bg").eq("id", boardId).maybeSingle();
       if (error) throw new Error("board lookup failed");

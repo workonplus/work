@@ -40,6 +40,9 @@ export type MediaDeps = {
 export type BoardSource = { texts: unknown[]; links: unknown[]; notes: unknown[]; emptyBody: string[]; locks: unknown };
 export type BoardPair = { page_id: string; taken_at: string | null; source_hash: string | null; views: number };
 export type BoardDeps = {
+  // 운영자 작업공간 전용(이슈 #5071, docs/design/slim-users.md): 호출자의 기능 목록(app_my_features, 서버 허용 표)에 'full_app'이 있을 때만 참.
+  // 못 읽으면 거짓(닫힘 쪽). 화면 숨김이 아니라 여기서 거절한다.
+  allowed(token: string): Promise<boolean>;
   boardRow(token: string, boardId: string): Promise<{ workspace_id: string; name: string; bg: string | null } | null>;
   // 노트는 머리 칸만(id·kind·title·metadata·attachments·deleted_at·archived_at). 본문 칸(raw_text·doc)은 고르지 않는다.
   source(token: string, workspaceId: string, boardId: string): Promise<BoardSource>;
@@ -262,6 +265,10 @@ export function createShareMediaHandler(deps: MediaDeps, options: { newId?: () =
           await wipeMedia(pair.page_id, new Set());
           return reply({ ok: true }, 200);
         }
+        // 공유 창 열기·공유하기는 전체 기능 작업공간만(403 feature_off). 원본을 읽거나 무엇을 만들기 전에 거절한다. 공유 멈춤(위)은 닫는 쪽이라 늘 된다.
+        let full = false;
+        try { full = (await bd.allowed(token)) === true; } catch { full = false; }
+        if (!full) return reply({ error: "feature_off" }, 403);
         const row = await bd.boardRow(token, boardId);
         if (!row || !UUID.test(String(row.workspace_id))) return reply({ error: "not_found" }, 404);
         const src = await bd.source(token, row.workspace_id, boardId);

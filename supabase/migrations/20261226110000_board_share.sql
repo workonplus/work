@@ -7,7 +7,7 @@ begin;
 --   - 로그인 없는 읽기(share-page-read)는 링크 → 페이지 → 이 표의 사본만 읽는다(원본 보드 표를 읽지 않는다).
 --   - 공유 멈춤 = 페이지 status draft + 사본 비움. 보드를 지우면 board_id가 비고(on delete set null) 읽기 함수가 404로 본다.
 -- 보안(AGENTS.md 3절):
---   - RLS 켬. authenticated: owner 읽기 정책 하나, 그것도 snapshot 칸을 뺀 칸만. 넣기·고치기·지우기 권한 없음(화면이 사본을 직접 쓸 수 없다).
+--   - RLS 켬. authenticated: owner 읽기 정책 하나(한 번만 묻기: private.app_my_owner_workspaces), 그것도 snapshot 칸을 뺀 칸만. 넣기·고치기·지우기 권한 없음(화면이 사본을 직접 쓸 수 없다).
 --   - anon·PUBLIC 권한 없음. service_role: 필요한 칸만 읽기·넣기·고치기(지우기 없음).
 --   - 함수 app_board_share_seen: SECURITY INVOKER, search_path 고정, 실행권은 service_role만. 본 횟수 숫자 하나만 올린다(누가 봤는지 적지 않는다).
 -- 짝: docs/20261226110000_board_share.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
@@ -29,7 +29,7 @@ begin
      or not exists (select 1 from pg_class where oid = 'public.app_share_pages'::regclass and relrowsecurity)
      or not exists (select 1 from pg_class where oid = 'public.app_note_boards'::regclass and relrowsecurity)
      or not exists (select 1 from pg_proc
-         where oid = to_regprocedure('private.app_is_workspace_owner(uuid)') and prosecdef) then
+         where oid = to_regprocedure('private.app_my_owner_workspaces()') and prosecdef and proretset) then
     raise exception 'BOARD_SHARE_PREREQUISITE_CHANGED; stop';
   end if;
 end
@@ -70,7 +70,7 @@ grant insert (workspace_id, page_id, board_id) on table public.app_board_share_p
 grant update (snapshot, snapshot_bytes, taken_at, source_hash, views) on table public.app_board_share_pages to service_role;
 
 create policy board_share_pages_owner_read on public.app_board_share_pages for select to authenticated
-  using (private.app_is_workspace_owner(workspace_id));
+  using (workspace_id = any (array(select private.app_my_owner_workspaces())));
 
 -- 본 횟수 +1. 사본이 있는(공유 중인) 줄만. 누가·어디서·언제 봤는지는 적지 않는다.
 create function public.app_board_share_seen(p_page uuid)

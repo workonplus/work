@@ -20,7 +20,7 @@ union all select 'new table absent',case when to_regclass('public.app_board_shar
 union all select 'new function absent',case when to_regprocedure('public.app_board_share_seen(uuid)') is null then '예' else '아니오' end
 union all select 'server version 15 or later',case when current_setting('server_version_num')::integer>=150000 then '예' else '아니오' end
 union all select 'RLS on existing tables',case when (select count(*) from pg_class where oid in (to_regclass('public.app_share_pages'),to_regclass('public.app_share_page_links'),to_regclass('public.app_note_boards')) and relrowsecurity)=3 then '예' else '아니오' end
-union all select 'owner check function',case when exists(select 1 from pg_proc where oid=to_regprocedure('private.app_is_workspace_owner(uuid)') and prosecdef) then '예' else '아니오' end
+union all select 'owner check function',case when exists(select 1 from pg_proc where oid=to_regprocedure('private.app_my_owner_workspaces()') and prosecdef and proretset) then '예' else '아니오' end
 union all select 'existing tables columns hash',md5(coalesce(string_agg(attrelid::regclass::text||'.'||attname||':'||format_type(atttypid,atttypmod),',' order by attrelid::regclass::text,attname),''))
   from pg_attribute where attrelid in (to_regclass('public.app_share_pages'),to_regclass('public.app_share_page_links'),to_regclass('public.app_note_boards')) and attnum>0 and not attisdropped
 union all select 'existing tables constraints hash',md5(coalesce(string_agg(conrelid::regclass::text||'.'||conname||':'||pg_get_constraintdef(oid),',' order by conrelid::regclass::text,conname),''))
