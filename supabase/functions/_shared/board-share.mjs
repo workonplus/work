@@ -172,6 +172,7 @@ export function noteKind(note, emptyBody, locks) {
 }
 const byMade = (a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")) || String(a.id).localeCompare(String(b.id));
 
+/** @param {any} input @returns {any} — Edge(Deno) 형 검사용. 모양은 이 함수가 직접 확인한다. */
 export function buildBoard({ boardId, board, texts = [], links = [], notes = [], emptyBody = new Set(), locks = null, reveal = new Set(), photos = new Map(), rects = new Map(), at }) {
   if (!BOARD_ID.test(String(boardId)) || !plain(board)) return { ok: false, error: "bad_request" };
   const found = [], foundKey = new Set(), photoBoxes = [];

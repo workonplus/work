@@ -49,6 +49,7 @@ export type ShareReader = {
   // BLOG ①: 블로그 길 질의(없으면 블로그 요청은 모두 404).
   blog?: BlogReader;
 };
+type CleanBoard = { board: { title: string; boxes: Array<{ photo?: string; [key: string]: unknown }>; [key: string]: unknown }; media: Record<string, string> };
 export type BoardPairRow = { board_id: string | null; snapshot: unknown; taken_at: string | null };
 export type NotePairRow = { note_id: string | null };
 export type NoteRow = {
@@ -427,7 +428,7 @@ export function createShareReadHandler(
         try { bp = await reader.boardForPage(link.page_id); }
         catch { log("share_page_board_unavailable"); boardUnknown = true; }
         if (bp) {
-          const clean = typeof bp.board_id === "string" && bp.board_id ? cleanBoard(bp.snapshot) : null;
+          const clean = typeof bp.board_id === "string" && bp.board_id ? cleanBoard(bp.snapshot) as CleanBoard | null : null;
           if (!clean) return notFound();
           const title = clean.board.title || page.title;
           // 링크 미리보기에는 보드 이름만(상자 글·사진 없음).
@@ -437,7 +438,7 @@ export function createShareReadHandler(
           const keys = Object.keys(clean.media);
           if (keys.length) {
             try {
-              const signed = await signPhotos(reader, link.page_id, [...new Set(Object.values(clean.media))], SIGN_SECONDS);
+              const signed: Record<string, string> = await signPhotos(reader, link.page_id, [...new Set(Object.values(clean.media))], SIGN_SECONDS);
               for (const k of keys) if (Object.hasOwn(signed, clean.media[k])) photos[k] = signed[clean.media[k]];
             } catch { log("share_page_media_unavailable"); for (const k of Object.keys(photos)) delete photos[k]; }
           }
