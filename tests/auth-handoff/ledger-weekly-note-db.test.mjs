@@ -3,7 +3,7 @@
 // 시험 PostgreSQL에는 pg_cron이 없다 → 같은 이름·같은 모양의 가짜 cron 스키마(forget-auto-expire-db.test.mjs와 같음).
 // 함수가 읽고 쓰는 칸만 흉내 낸 앞선 표를 쓴다(원장·읽기 기록·노트·노트 폴더·허용 표).
 // - 파일: 확장 규칙(cron 포함) 통과, DEFINER·grant 없음, dry-run은 아무것도 안 바꿈, apply 뒤 사후 확인 모두 예, 두 번째 apply 거절.
-// - 켜기 전: 허용 줄이 없으면 노트가 생기지 않는다.
+// - 켜기 전: 허용 줄이 없으면 노트가 생기지 않는다. 운영자 전용: 키가 있어도 전체 기능 작업공간(full_app)이 아니면 서버가 거절.
 // - 숫자: 주 경계(서울 일~토)·내 작업공간만·셀 것만 센다. 글은 정해진 문장 그대로이고 기록 제목은 노트에 없다.
 // - 한 주에 하나: 두 번·동시에 불러도 하나. 손대지 않은 노트만 새 숫자로 다시 쓰고, 고친 노트·제목 바꾼 노트·휴지통 노트는 건드리지 않는다.
 // - 권한: 누구도 직접 부를 수 없다(예약만). rollback 뒤 예약·함수 없음, 노트는 남음, snapshot 같음, 다시 적용 가능.
@@ -24,7 +24,7 @@ const version='20261226100000',name='ledger_weekly_note',stem=version+'_'+name,J
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
-const KEYS22=['calls','telegram','gdrive_photos','files','dev_inbox','family','ai_no_cap','arsenal','outside','ppwu_forms','nojo_words','blog','photo_content','mcp_write','brief_plus','photo_people','bargaining','tg_send','ledger_tidy_dry','ledger_tidy','life','weekly_report'];
+const KEYS24=['calls','telegram','gdrive_photos','files','dev_inbox','family','ai_no_cap','arsenal','outside','ppwu_forms','nojo_words','blog','photo_content','mcp_write','brief_plus','photo_people','bargaining','tg_send','ledger_tidy_dry','ledger_tidy','life','weekly_report','ai_on','full_app'];
 const cronSetup=`
   create schema cron;
   create table cron.job(jobid bigserial primary key, schedule text not null, command text not null, nodename text default 'localhost', nodeport int default 5432,
@@ -39,12 +39,17 @@ const tables=`
   create role supabase_read_only_user login bypassrls;
   grant pg_read_all_data to supabase_read_only_user;
   grant authenticated to postgres; grant service_role to postgres; grant anon to postgres;
-  insert into supabase_migrations.schema_migrations(version,name) values('20261221110000','life_weekly_features');
+  insert into supabase_migrations.schema_migrations(version,name) values('20261225020000','slim_users_ai_off');
   create table public.app_operator_features(workspace_id uuid not null references public.app_workspaces(id), feature text not null, primary key(workspace_id,feature),
-    constraint app_operator_features_feature_check check (feature in (${KEYS22.map(k=>`'${k}'`).join(', ')})));
+    constraint app_operator_features_feature_check check (feature in (${KEYS24.map(k=>`'${k}'`).join(', ')})));
   alter table public.app_operator_features enable row level security;
   revoke all on public.app_operator_features from public, anon, authenticated, service_role;
-  insert into public.app_operator_features values('${WS_A}','calls');
+  insert into public.app_operator_features values('${WS_A}','calls'),('${WS_A}','full_app');
+  -- 20261225020000의 함수와 같은 본문(전체 기능 작업공간인가, service_role만).
+  create function public.app_workspace_is_full(p_workspace uuid) returns boolean language sql stable security definer set search_path = '' as
+    $f$ select p_workspace is not null and exists (select 1 from public.app_operator_features f where f.workspace_id = p_workspace and f.feature = 'full_app') $f$;
+  revoke all on function public.app_workspace_is_full(uuid) from public, anon, authenticated, service_role;
+  grant execute on function public.app_workspace_is_full(uuid) to service_role;
   create table public.app_note_folders(id uuid primary key default gen_random_uuid(), workspace_id uuid not null, parent_id uuid, name text not null,
     sort_order integer not null default 0, created_at timestamptz not null default now());
   create table public.app_notes(id uuid primary key default gen_random_uuid(), workspace_id uuid not null, kind text not null default 'basket', title text,
@@ -129,7 +134,15 @@ test('ledger weekly note: plan, off by default, counts, fixed text, one note per
     await assert.rejects(as(role,OWNER,c=>c.query('select '+call)),{code:'42501'},role+' '+call);
   });
 
-  await pool.query("insert into public.app_operator_features values($1,'ledger_weekly')",[WS_A]);
+  await pool.query("insert into public.app_operator_features values($1,'ledger_weekly'),($2,'ledger_weekly')",[WS_A,WS_B]);
+
+  await t.test('운영자 전용: 키가 켜져 있어도 전체 기능 작업공간이 아니면 서버가 만들지 않는다',async()=>{
+   await rec(WS_B,'event','2026-12-14T03:00:00Z');
+   assert.equal(await note(WS_B),'off');
+   assert.equal((await notes(WS_B)).length,0);
+   assert.equal((await pool.query('select count(*)::int n from public.app_note_folders')).rows[0].n,0);
+   await pool.query('delete from public.app_ledger_record_sources; delete from public.app_ledger_records');
+  });
 
   await t.test('숫자와 글: 주 경계·내 작업공간만, 정해진 문장, 기록 제목은 노트에 없다',async()=>{
    // 이번 주(12/13 일 00:00 ~ 12/20 일 00:00 서울 = 12/12 15:00Z ~ 12/19 15:00Z): 10건(사건 2·변화 5·결정 1·약속 2), 출처 없음 4.
@@ -240,9 +253,9 @@ test('ledger weekly note: plan, off by default, counts, fixed text, one note per
    const kst=new Date(Date.now()+9*3600e3),sunday=new Date(Date.UTC(kst.getUTCFullYear(),kst.getUTCMonth(),kst.getUTCDate()-kst.getUTCDay()-7)),week=sunday.toISOString().slice(0,10);
    const count=async()=>(await pool.query("select count(*)::int n from public.app_notes where workspace_id=$1 and metadata #>> '{ledger_weekly,week}'=$2",[WS_A,week])).rows[0].n;
    const had=await count();
-   assert.deepEqual((await pool.query(cmd)).rows[0].app_ledger_weekly_run,had?{created:0,refreshed:0,left:1}:{created:1,refreshed:0,left:0});
+   assert.deepEqual((await pool.query(cmd)).rows[0].app_ledger_weekly_run,had?{created:0,refreshed:0,left:2}:{created:1,refreshed:0,left:1});
    assert.equal(await count(),1);
-   assert.deepEqual((await pool.query(cmd)).rows[0].app_ledger_weekly_run,{created:0,refreshed:0,left:1});
+   assert.deepEqual((await pool.query(cmd)).rows[0].app_ledger_weekly_run,{created:0,refreshed:0,left:2});
    assert.equal(await count(),1);
    assert.equal((await notes(WS_B)).length,0);
   });

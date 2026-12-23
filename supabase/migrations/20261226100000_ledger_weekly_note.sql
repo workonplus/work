@@ -3,18 +3,22 @@ begin;
 -- 원장이 얼마나 잘 쓰이는지를 주마다 숫자와 정해진 글로 노트 한 장에 적는다. AI 호출 없음. 원장 화면·메뉴·경로 없음(AGENTS.md 2절 그대로).
 -- 노트에는 개수·비율·추이만 들어간다. 원장 기록의 제목·요지·상대 이름은 읽지도 적지도 않는다.
 -- 하는 것:
---   1) 운영자 기능 키 'ledger_weekly'를 허용 표 키 검사에 더한다(옛 키 22개 그대로). **허용 행은 넣지 않는다** — 켜기는 따로(SQL 한 줄, PR 글 '켜는 법').
+--   1) 운영자 기능 키 'ledger_weekly'를 허용 표 키 검사에 더한다(#5082 `20261225020000_slim_users_ai_off` 뒤의 키 24개 그대로 — ai_on·full_app 포함, 하나도 빼지 않음). **허용 행은 넣지 않는다** — 켜기는 따로(SQL 한 줄, PR 글 '켜는 법').
 --   2) 함수 4개(모두 private, SECURITY INVOKER, search_path 고정, 실행권 없음 — 예약만 부름):
 --      · app_ledger_weekly_numbers(작업공간, 주 시작 일요일) → 숫자만 든 묶음(새 기록·종류별·출처 없음·대체·출처만 더함·Claude 읽기·앱 AI 부른 횟수)
 --      · app_ledger_weekly_lines(작업공간, 주)   → 노트 글 줄들(결론 한 문장, 쌓인 기록, AI가 읽은 정도, 8주 추이, 바꿀 점). '## '로 시작하는 줄은 소제목
 --      · app_ledger_weekly_note(작업공간, 주)    → 그 주 노트 하나 만들기. 이미 있으면 새로 만들지 않는다(두 번 돌아도 하나).
 --          사람이 고친 노트(본문·제목이 우리가 쓴 것과 다름)와 휴지통에 든 노트는 건드리지 않는다. 손대지 않은 노트만 숫자가 달라졌을 때 다시 쓴다.
+--        운영자 전용: 허용 표에 'ledger_weekly' 줄이 있고 **전체 기능 작업공간(public.app_workspace_is_full)** 일 때만 만든다. 둘 중 하나라도 아니면 'off'.
 --      · app_ledger_weekly_run()                 → 허용 표에 'ledger_weekly'가 켜진 작업공간마다 '지난 주(일~토, 서울)' 노트를 만든다. 켜진 곳이 없으면 아무 일도 안 한다.
 --   3) 예약 1개 'web2_ledger_weekly_note'(UTC '37 21 * * 6' = 서울 일요일 06:37, 다른 예약 7·13·22·27·43·53분과 겹치지 않음) = select private.app_ledger_weekly_run()
 --   4) schema_migrations 기록 1행.
 -- 규칙: 주 = 일요일 00:00 ~ 토요일 24:00(서울). 제목 = '원장 점검 M월 D일~D일'. 폴더 = 맨 위 '원장 점검'(지난 점검 노트가 든 폴더가 있으면 그 폴더, 없으면 이름으로 찾고, 없으면 만든다).
 --       노트 날짜(occurred_at) = 그 주 다음 일요일 06:00(서울). 표시 = metadata.ledger_weekly {week, md5}.
 -- 안 하는 것: 원장 표·읽기 기록 표·노트 표의 구조·정책·권한 변경, 기존 허용 행 변경, 다른 예약 변경, rtw_* 객체, cron.timezone 변경, 새 표.
+-- 적용 차례: 20261225020000_slim_users_ai_off(#5082) → 이 파일. 그 기록이 없거나 키 목록이 24개가 아니면 멈춘다.
+--   봇 DB(20261226000000_tg_bot_db~)도 같은 키 검사를 다시 만든다. 둘 중 **나중에 적용되는 쪽**이 먼저 들어간 쪽의 키를 목록에 넣어 다시 맞춰야 한다
+--   (이 파일은 'tg_bot' 없는 24개를 기대한다 — 봇 DB가 먼저 들어가면 여기 목록·개수를 고친 뒤 적용).
 -- 적용: 승인형 DB workflow(apply·dry-run). 되돌리기(rollback)는 SQL Editor(폰 경로 C) — 승인형 rollback 모드는 cron 문을 받지 않는다.
 -- 짝: docs/20261226100000_ledger_weekly_note.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
@@ -24,7 +28,8 @@ lock table public.app_operator_features in access exclusive mode;
 do $$
 begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261226100000')
-     or (select count(*) from supabase_migrations.schema_migrations where version = '20261221110000' and name = 'life_weekly_features') <> 1
+     or (select count(*) from supabase_migrations.schema_migrations where version = '20261225020000' and name = 'slim_users_ai_off') <> 1
+     or to_regprocedure('public.app_workspace_is_full(uuid)') is null
      or to_regnamespace('private') is null
      or to_regprocedure('cron.schedule(text,text,text)') is null
      or to_regclass('cron.job') is null
@@ -42,9 +47,9 @@ begin
                  where n.nspname = 'private' and p.proname like 'app\_ledger\_weekly\_%')
      or (select count(*) from pg_constraint where conrelid = 'public.app_operator_features'::regclass
          and conname = 'app_operator_features_feature_check' and contype = 'c' and convalidated
-         and pg_get_constraintdef(oid) ~ '''weekly_report'''
+         and pg_get_constraintdef(oid) ~ '''full_app''' and pg_get_constraintdef(oid) ~ '''ai_on'''
          and pg_get_constraintdef(oid) !~ '''ledger_weekly'''
-         and length(regexp_replace(pg_get_constraintdef(oid), '[^'']', '', 'g')) = 44) <> 1 then
+         and length(regexp_replace(pg_get_constraintdef(oid), '[^'']', '', 'g')) = 48) <> 1 then
     raise exception 'LEDGER_WEEKLY_PREREQUISITE_CHANGED; stop';
   end if;
   if exists (select 1 from public.app_operator_features where feature::text = 'ledger_weekly') then
@@ -53,10 +58,10 @@ begin
 end
 $$;
 
--- 1) 키 목록 넓히기(옛 키 22개 그대로, 권한·정책 아님). 허용 행은 넣지 않는다.
+-- 1) 키 목록 넓히기(앞선 키 24개 그대로, 권한·정책 아님). 허용 행은 넣지 않는다.
 alter table public.app_operator_features drop constraint app_operator_features_feature_check;
 alter table public.app_operator_features add constraint app_operator_features_feature_check
-  check (feature in ('calls', 'telegram', 'gdrive_photos', 'files', 'dev_inbox', 'family', 'ai_no_cap', 'arsenal', 'outside', 'ppwu_forms', 'nojo_words', 'blog', 'photo_content', 'mcp_write', 'brief_plus', 'photo_people', 'bargaining', 'tg_send', 'ledger_tidy_dry', 'ledger_tidy', 'life', 'weekly_report', 'ledger_weekly'));
+  check (feature in ('calls', 'telegram', 'gdrive_photos', 'files', 'dev_inbox', 'family', 'ai_no_cap', 'arsenal', 'outside', 'ppwu_forms', 'nojo_words', 'blog', 'photo_content', 'mcp_write', 'brief_plus', 'photo_people', 'bargaining', 'tg_send', 'ledger_tidy_dry', 'ledger_tidy', 'life', 'weekly_report', 'ai_on', 'full_app', 'ledger_weekly'));
 
 -- 2-1) 숫자만: 한 주(일요일 00:00 ~ 다음 일요일 00:00, 서울)의 개수. 글은 한 글자도 읽어 내지 않는다.
 create function private.app_ledger_weekly_numbers(p_ws uuid, p_week date)
@@ -202,7 +207,9 @@ begin
   if p_ws is null or p_week is null or pg_catalog.date_part('dow', p_week) <> 0 then
     raise exception 'LEDGER_WEEKLY_BAD_WEEK: week must start on a Sunday';
   end if;
-  if not exists (select 1 from public.app_operator_features f where f.workspace_id = p_ws and f.feature = 'ledger_weekly') then
+  -- 운영자 전용(서버 확인): 전체 기능 작업공간이고 이 기능 줄이 켜져 있을 때만.
+  if not public.app_workspace_is_full(p_ws)
+     or not exists (select 1 from public.app_operator_features f where f.workspace_id = p_ws and f.feature = 'ledger_weekly') then
     return 'off';
   end if;
   -- 같은 작업공간·같은 주는 한 번에 하나만(동시에 두 번 불려도 노트는 하나).
@@ -304,7 +311,7 @@ revoke all on function private.app_ledger_weekly_run() from public, anon, authen
 -- 3) 매주 예약(서울 일요일 06:37).
 select cron.schedule('web2_ledger_weekly_note', '37 21 * * 6', $cmd$select private.app_ledger_weekly_run()$cmd$);
 
--- 사후 확인: 함수 4개 INVOKER·search_path 고정·실행권 없음, 키 23개, 허용 행 0개, 운영자 표 권한 그대로, 예약 1개. 다르면 전체 취소.
+-- 사후 확인: 함수 4개 INVOKER·search_path 고정·실행권 없음, 키 25개, 허용 행 0개, 운영자 표 권한 그대로, 예약 1개. 다르면 전체 취소.
 do $$
 begin
   if (select count(*) from pg_proc p where p.oid in (
@@ -322,8 +329,8 @@ begin
      or has_table_privilege('service_role', 'public.app_operator_features', 'select,insert,update,delete,truncate,references,trigger')
      or (select count(*) from pg_constraint where conrelid = 'public.app_operator_features'::regclass
          and conname = 'app_operator_features_feature_check' and contype = 'c' and convalidated
-         and pg_get_constraintdef(oid) ~ '''ledger_weekly'''
-         and length(regexp_replace(pg_get_constraintdef(oid), '[^'']', '', 'g')) = 46) <> 1
+         and pg_get_constraintdef(oid) ~ '''ledger_weekly''' and pg_get_constraintdef(oid) ~ '''full_app''' and pg_get_constraintdef(oid) ~ '''ai_on'''
+         and length(regexp_replace(pg_get_constraintdef(oid), '[^'']', '', 'g')) = 50) <> 1
      or exists (select 1 from public.app_operator_features where feature::text = 'ledger_weekly')
      or (select count(*) from cron.job where jobname = 'web2_ledger_weekly_note') <> 1
      or not exists (select 1 from cron.job where jobname = 'web2_ledger_weekly_note' and schedule = '37 21 * * 6' and active
@@ -334,5 +341,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261226100000', 'ledger_weekly_note', array['LEDGER weekly note #4505: feature check adds ledger_weekly (old 22 keys kept, no allow row); private.app_ledger_weekly_numbers/lines/note/run (security invoker, empty search_path, no execute grants; counts only, one note per workspace and week, edited or trashed notes left alone); pg_cron job web2_ledger_weekly_note weekly 21:37 UTC Saturday calling the run function; no table, policy, privilege or other job change']);
+values ('20261226100000', 'ledger_weekly_note', array['LEDGER weekly note #4505: feature check adds ledger_weekly (24 keys after slim_users_ai_off kept, no allow row); private.app_ledger_weekly_numbers/lines/note/run (security invoker, empty search_path, no execute grants; counts only, one note per workspace and week, only for full_app workspaces with the ledger_weekly row, edited or trashed notes left alone); pg_cron job web2_ledger_weekly_note weekly 21:37 UTC Saturday calling the run function; no table, policy, privilege or other job change']);
 commit;
