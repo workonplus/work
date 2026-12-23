@@ -183,7 +183,7 @@ export function openPropsEditor({folder, folders, trigger = null, save, onError 
         setMark(where ? {sel:where, ok:true} : null); say(opts.notice || '저장했어요');
         if (opts.notice) onNotice(opts.notice);
         return true;
-      } catch (error) { failAt(where, error?.message || '속성 칸을 저장하지 못했어요.'); return false; }
+      } catch (error) { const m = String(error?.message || ''); failAt(where, /[가-힣]/.test(m) ? m : '속성 칸을 저장하지 못했어요.'); return false; } // 서버 코드 글자는 그대로 보이지 않는다
       finally { busy = false; body()?.removeAttribute('aria-busy'); paint(); }
     })();
     last = run; return run;
