@@ -1,9 +1,9 @@
-// PHOTO-사람 ③-1(요청 3652번): 서버 답 거르기·얼굴 자르기·달 묶기·확인 저장 차례. 가짜 이름·번호만.
+// PHOTO-사람 ③-1·③-2(요청 3652번): 서버 답 거르기·얼굴 자르기·달 묶기·확인 저장 차례. 가짜 이름·번호만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parsePeople, toFace, groupAsks, faceCrop, faceSize, dayWord, byMonth, judgeWord, judgedWord} from '../app/photo-people-model.mjs';
-import {readPeople, readAsks, readFaces, judgeFaces, undoJudge} from '../app/photo-people-data.js';
+import {parsePeople, toFace, groupAsks, faceCrop, faceSize, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble} from '../app/photo-people-model.mjs';
+import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson} from '../app/photo-people-data.js';
 import {validTab, TABS, PEOPLE_TAB} from '../app/photos-model.mjs';
 const id = n => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`, BOX = [100, 200, 300, 400];
 
@@ -52,3 +52,19 @@ test('읽기: 얼굴 숫자값·모델 칸을 고르지 않는다, 목록 답이
   await assert.rejects(readPeople(rtOf({message: 'x'}))); await assert.rejects(readFaces(rtOf(null), {person: id(1)}));
 });
 test('[사람]은 늘 있는 보기가 아니지만 주소의 tab=people은 알아본다', () => { assert.ok(!TABS.includes(PEOPLE_TAB)); assert.equal(validTab('people'), 'people'); assert.equal(validTab('x'), 'all'); });
+test('이름 다듬기·같은 이름은 한 번만 알림', () => {
+  assert.equal(cleanName('  가\n온  울 '), '가 온 울'); assert.equal(cleanName(' \t'), ''); assert.equal([...cleanName('가'.repeat(40))].length, 30); assert.equal(cleanName('가'.normalize('NFD')), '가');
+  const people = [{id: 'a', name: '가온'}]; assert.match(nameTrouble('', people), /적어/); assert.match(nameTrouble('가온', people), /같은 이름/); assert.equal(nameTrouble('가온', people, {told: '가온'}), ''); assert.equal(nameTrouble('가온', people, {self: 'a'}), ''); assert.equal(nameTrouble('나래', people), '');
+});
+test('이름 붙이기: 사람 → 얼굴(한 번에) → 빈 묶음. 되돌릴 때는 얼굴을 돌려놓은 다음에만 사람을 지운다. 이름은 주소에 없다', async () => {
+  const rt = rtOf(p => (/app_photo_faces.*select=id/.test(p) ? [{id: id(11)}] : [])), got = await nameGroup(rt, id(5), id(1), '가온');
+  assert.deepEqual(rt.calls.map(c => [c.method, c.path.split(/[?&]/)[0].split('/').pop()]), [['POST', 'app_photo_people'], ['PATCH', 'app_photo_faces'], ['DELETE', 'app_photo_clusters']]);
+  rt.calls.length = 0; await undoName(rt, got); assert.deepEqual(rt.calls.map(c => [c.method, c.path.split(/[?&]/)[0].split('/').pop()]), [['POST', 'app_photo_clusters'], ['PATCH', 'app_photo_faces'], ['DELETE', 'app_photo_people']]);
+  await renamePerson(rt, id(1), '가온'); for (const c of rt.calls) assert.doesNotMatch(decodeURIComponent(c.path), /가온/);
+});
+test('이름 붙이기 실패: 옮겨진 얼굴이 없으면 만든 사람만 지우고, 옮겨졌는지 모르면 지우지 않는다', async () => {
+  const calls = [], run = async read => { calls.length = 0; const rt = {context: {read: () => ({workspace: {id: id(77)}})}, api: async (path, o = {}) => { const m = o.method || 'GET'; calls.push(`${m} ${path.split(/[?&]/)[0].split('/').pop()}`); if (m === 'PATCH') throw new Error('x'); if (m === 'GET') return read(); return []; }}; await assert.rejects(nameGroup(rt, id(5), id(1), '가온')); };
+  await run(() => []); assert.equal(calls.at(-1), 'DELETE app_photo_people');
+  await run(() => { throw new Error('x'); }); assert.ok(!calls.includes('DELETE app_photo_people'));
+  await run(() => [{id: id(11)}]); assert.ok(!calls.includes('DELETE app_photo_people'), '얼굴이 딸린 사람은 돌려놓기가 실패하면 지우지 않는다');
+});

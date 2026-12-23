@@ -409,3 +409,15 @@
 #appView #photosView .photos-ask-face[aria-pressed="true"]{ background:none; color:var(--kptu-danger); }
 #appView #photosView .photos-ask-face[aria-pressed="true"] .photos-face{ opacity:.28; }
 #appView #photosView .photos-ask-save{ margin-top:6px; }
+/* PHOTO-사람 ③-2: 이름 창(small-form-modal.js, body 바로 아래라 #photosView 밖). */
+.photos-name-modal .photos-face{ position:relative; display:block; flex:none; width:64px; aspect-ratio:1/1; overflow:hidden; border-radius:50%; background:var(--kptu-surface-subtle); }
+.photos-name-modal .photos-face img{ position:absolute; max-width:none; }
+.photos-name-modal .photos-name-faces{ display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
+.photos-name-modal .photos-name-same{ display:flex; flex-direction:column; }
+.photos-name-modal .photos-name-same:empty{ display:none; }
+.photos-name-modal .photos-name-add{ display:flex; align-items:center; gap:10px; width:100%; min-height:var(--kptu-touch-target,44px); height:auto; margin:0; padding:4px; border:0; border-radius:8px; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-row,13px); font-weight:400; text-align:left; }
+.photos-name-modal .photos-name-add:is(:hover,:active){ background:var(--kptu-surface-subtle); }
+.photos-name-modal .photos-name-add span:not(.photos-face){ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.photos-name-modal .photos-name-add .photos-face{ width:36px; }
+.photos-name-modal .photos-name-add small{ color:var(--kptu-muted); font-size:var(--ds-text-meta,12px); }
+.modal.photos-name-modal .sfm-foot .photos-name-hide.secondary{ margin-right:auto; }

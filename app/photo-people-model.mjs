@@ -53,3 +53,13 @@ export function byMonth(items) {
 /** 확인 단추 글자: 모두 맞아요 → n장 맞아요 · n장 아니에요 → 모두 아니에요. */
 export const judgeWord = (all, no) => (!no ? '모두 맞아요' : no === all ? '모두 아니에요' : `${all - no}장 맞아요 · ${no}장 아니에요`);
 export const judgedWord = (name, yes, no) => (yes ? `${name} 사진에 ${yes}장을 넣었어요${no ? ` · ${no}장은 뺐어요` : ''}` : `${no}장을 뺐어요`);
+
+// ---- ③-2 이름 ----
+export const NAME_MAX = 30;
+/** 적은 이름 다듬기(서버 검사와 같은 규칙: 앞뒤 빈칸·줄바꿈 없이 1~30자). 비면 ''. */
+export const cleanName = v => [...String(v ?? '').normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ').trim()].slice(0, NAME_MAX).join('').trim();
+/** 저장해도 되나: '' = 됨, 아니면 창에 쓸 한 줄. 같은 이름은 한 번 알리고, 같은 글자로 한 번 더 누르면 저장한다(told = 앞서 알린 이름). */
+export function nameTrouble(name, people, {self = '', told = ''} = {}) {
+  if (!name) return '이름을 적어 주세요.';
+  return told !== name && people.some(p => p.id !== self && p.name === name) ? '같은 이름이 있어요. 다른 사람이면 저장을 한 번 더 누르세요.' : '';
+}

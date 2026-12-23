@@ -41,3 +41,48 @@ export async function undoJudge(rt, person, yes, no) {
   if (yes.length) await patch(rt, yes, `state=eq.me&person_id=eq.${encodeURIComponent(person)}`, {state: 'pending', person_id: null, cand_person_id: person});
   if (no.length) { await patch(rt, no, 'state=eq.pending&cand_person_id=is.null', {cand_person_id: person}); await dropNots(rt, person, no); }
 }
+
+// ---- ③-2 이름 붙이기·바꾸기·안 모으기 ----
+const people = (rt, query = '') => `/rest/v1/app_photo_people${query ? `?workspace_id=eq.${encodeURIComponent(workspace(rt))}&${query}` : ''}`;
+const clusters = (rt, query) => `/rest/v1/app_photo_clusters?workspace_id=eq.${encodeURIComponent(workspace(rt))}&${query}`;
+const inGroup = group => `state=eq.cluster&cluster_id=eq.${encodeURIComponent(group)}`;
+const TO_GROUP = group => ({state: 'cluster', cluster_id: group, person_id: null, cand_person_id: null});
+const keepGroup = (rt, group) => rt.api('/rest/v1/app_photo_clusters?on_conflict=id', {method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: [{id: group, workspace_id: workspace(rt)}]});
+// 새로 만든 사람을 없던 일로: 얼굴을 모두 묶음으로 돌려놓은 다음에만 사람 줄을 지운다(사람 줄을 지우면 그 사람 얼굴도 지워진다).
+async function unmake(rt, group, person) {
+  await keepGroup(rt, group);
+  await rt.api(faces(rt, `state=in.(auto,me)&person_id=eq.${encodeURIComponent(person)}`), {method: 'PATCH', prefer: 'return=minimal', body: TO_GROUP(group)});
+  await rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'DELETE', prefer: 'return=minimal'});
+}
+// 옮기다 실패했을 때: 옮겨진 얼굴이 없으면 만든 사람만 지우고, 답만 끊기고 실제로 옮겨졌으면 돌려놓는다. 빈 사람이 목록에 남지 않게.
+async function takeBack(rt, group, person) {
+  const got = rows(await rt.api(faces(rt, `person_id=eq.${encodeURIComponent(person)}&select=id&limit=1`)));
+  if (got.length) return unmake(rt, group, person);
+  return rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'DELETE', prefer: 'return=minimal'});
+}
+/**
+ * 이름 없는 묶음을 한 사람으로: name이 있으면 새 사람(person = 새 번호)을 만들고, 없으면 있는 사람에 더한다. 되돌릴 것을 돌려준다.
+ * 얼굴 옮기기는 요청 하나라 일부만 옮겨지지 않는다. 새 사람을 만들고 옮기다 실패하면 만든 사람을 거둔다.
+ */
+export async function nameGroup(rt, group, person, name = '') {
+  if (name) await rt.api(people(rt), {method: 'POST', prefer: 'return=minimal', body: {id: person, workspace_id: workspace(rt), name}});
+  let moved;
+  try {
+    moved = rows(await rt.api(faces(rt, `${inGroup(group)}&select=id`), {method: 'PATCH', prefer: 'return=representation', body: {state: 'auto', person_id: person, cluster_id: null}})).map(r => r.id);
+    if (!moved.length) throw new Error('people');
+  } catch (error) { if (name) await takeBack(rt, group, person).catch(() => {}); throw error; }
+  // 뒷정리(실패해도 결과는 맞다): 이 사람이 아니라고 했던 짝과 빈 묶음 줄.
+  const nots = [];
+  if (!name) try { for (const part of parts(moved)) nots.push(...rows(await rt.api(`/rest/v1/app_photo_face_nots?workspace_id=eq.${encodeURIComponent(workspace(rt))}&person_id=eq.${encodeURIComponent(person)}&face_id=in.(${part.join(',')})&select=face_id`, {method: 'DELETE', prefer: 'return=representation'})).map(r => r.face_id)); } catch {}
+  await rt.api(clusters(rt, `id=eq.${encodeURIComponent(group)}`), {method: 'DELETE', prefer: 'return=minimal'}).catch(() => {});
+  return {group, person, made: !!name, moved, nots};
+}
+export async function undoName(rt, {group, person, made, moved, nots}) {
+  if (made) return unmake(rt, group, person);
+  await keepGroup(rt, group);
+  await patch(rt, moved, `state=eq.auto&person_id=eq.${encodeURIComponent(person)}`, TO_GROUP(group));
+  if (nots.length) await addNots(rt, person, nots);
+}
+export const renamePerson = (rt, person, name) => rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'PATCH', prefer: 'return=minimal', body: {name}});
+/** [안 모으기]: 묶음에 때만 적는다. 숫자값을 비우는 정리는 10분 뒤 폰 앱이 한다(photo-people-db-fix.md). */
+export const hideGroup = (rt, group, on) => rt.api(clusters(rt, `id=eq.${encodeURIComponent(group)}`), {method: 'PATCH', prefer: 'return=minimal', body: {hidden_at: on ? new Date().toISOString() : null}});

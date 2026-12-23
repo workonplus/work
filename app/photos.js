@@ -4925,10 +4925,11 @@ headMenu = createAnchoredMenu({id:'photosHeadMenu', className:'od-link-menu phot
   key:() => 'more',
   render:() => (tab === 'calendar' ? '' : `<div class="photos-menu-size"><span class="photos-menu-size-label" aria-hidden="true">크기</span>${SIZE_BUTTONS}</div>`)
     + (tucked() ? menuBtn('data-photos-tuck="sort"', esc(h$('[data-photos-sort]').title)) + menuBtn('data-photos-tuck="src"', esc(h$('[data-photos-src-pick]').title)) : '')
-    + (albumSizing() ? menuBtn('data-photos-al-new', '새 앨범') : ''),
+    + (albumSizing() ? menuBtn('data-photos-al-new', '새 앨범') : '') + (tab === PEOPLE_TAB && people?.who() ? menuBtn('data-photos-pp-rename', '이름 바꾸기') : ''),
   onOpen:() => paintSize(),
   onAction:(b, {trigger}) => {
     if (b.matches('[data-photos-al-new]')) return newAlbum();
+    if (b.matches('[data-photos-pp-rename]')) return people?.rename(trigger);
     if (b.dataset.photosTuck) return (b.dataset.photosTuck === 'sort' ? sortMenu : srcMenu).open(trigger);
   }});
 // PHOTO-연속묶기 스위치: 서버 view_prefs.photo_view.burst(사람별, 폰·PC 같음). 목록은 다시 받지 않고 칸 모양만 바꾼다.

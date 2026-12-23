@@ -7,7 +7,7 @@ export const A = uid(1), B = uid(2), G = uid(50);
 const COLORS = {[A]: '#c96f5f', [B]: '#3f5877', [G]: '#6f8f63'};
 export function peopleServer({asksA = 5, asksB = 2, photosA = 4} = {}) {
   const day = n => `2026-${String(10 - Math.floor(n / 28)).padStart(2, '0')}-${String(28 - (n % 28)).padStart(2, '0')}`;
-  const s = {people: [{id: A, name: '가온'}, {id: B, name: '나래'}], faces: [], nots: [], calls: [], fail: '', gone: new Set()};
+  const s = {people: [{id: A, name: '가온'}, {id: B, name: '나래'}], faces: [], nots: [], clusters: [{id: G, hidden_at: null}], calls: [], fail: '', urls: [], gone: new Set()};
   const add = (state, who, extra = {}) => { const n = s.faces.length + 1; s.faces.push({id: uid(1000 + n), source: 'phone', item_key: `ms:${100 + n}`, box: n % 2 ? [350, 200, 550, 470] : [600, 300, 720, 460], taken_day: day(n * 5), quality: 0.5, state, person_id: null, cluster_id: null, cand_person_id: null, color: COLORS[who] || '#999', ...extra}); };
   for (let i = 0; i < photosA; i++) add('auto', A, {person_id: A});
   for (let i = 0; i < 2; i++) add('me', B, {person_id: B});
@@ -16,7 +16,7 @@ export function peopleServer({asksA = 5, asksB = 2, photosA = 4} = {}) {
   for (let i = 0; i < 3; i++) add('cluster', G, {cluster_id: G});
   s.list = () => {
     const face = f => f && {id: f.id, s: f.source, k: f.item_key, b: f.box}, keys = l => new Set(l.map(f => f.item_key)).size, not = f => s.nots.some(x => x.face_id === f.id && x.person_id === f.cand_person_id);
-    const groups = [...new Set(s.faces.filter(f => f.state === 'cluster' && f.cluster_id).map(f => f.cluster_id))].map(id => [id, s.faces.filter(f => f.cluster_id === id)]).filter(([, l]) => keys(l) >= 3);
+    const groups = [...new Set(s.faces.filter(f => f.state === 'cluster' && s.clusters.some(c => c.id === f.cluster_id && !c.hidden_at)).map(f => f.cluster_id))].map(id => [id, s.faces.filter(f => f.cluster_id === id)]).filter(([, l]) => keys(l) >= 3);
     return {people: s.people.map(p => { const own = s.faces.filter(f => f.person_id === p.id); return {id: p.id, name: p.name, photos: keys(own), asks: s.faces.filter(f => f.cand_person_id === p.id && !not(f)).length, cover: face(own[0]) || null}; }).sort((a, b) => b.photos - a.photos),
       groups: groups.map(([id, l]) => ({id, photos: keys(l), faces: l.slice(0, 4).map(face)})), more: 0};
   };
@@ -43,13 +43,22 @@ export async function routePeople(page, s, {features = ['photo_people']} = {}) {
       const got = s.faces.filter(f => match(f, q)).sort((a, b) => b.taken_day.localeCompare(a.taken_day)), at = Number(q.get('offset') || 0);
       return r.fulfill({json: got.slice(at, at + Number(q.get('limit'))).map(f => ({id: f.id, source: f.source, item_key: f.item_key, box: f.box, taken_day: f.taken_day, cand_person_id: f.cand_person_id, nots: s.nots.filter(x => x.face_id === f.id).map(x => ({person_id: x.person_id}))}))});
     }
-    const body = req.postDataJSON(); s.calls.push(`${m} ${JSON.stringify(body)}`); if (s.fail === 'write') return r.fulfill({status: 500, json: {message: 'x'}});
-    s.faces.filter(f => match(f, q)).forEach(f => Object.assign(f, body)); return r.fulfill({status: 204, body: ''});
+    const body = req.postDataJSON(); s.calls.push(`${m} ${JSON.stringify(body)}`); if (s.fail === 'write' || s.fail === 'move') return r.fulfill({status: 500, json: {message: 'x'}});
+    const hit = s.faces.filter(f => match(f, q)); hit.forEach(f => Object.assign(f, body));
+    return /return=representation/.test(req.headers().prefer || '') ? r.fulfill({json: hit.map(f => ({id: f.id}))}) : r.fulfill({status: 204, body: ''});
+  });
+  // 사람·묶음 줄. 지우면 DB와 같이: 사람 = 그 사람 얼굴도 지워짐, 묶음 = 얼굴의 묶음 칸만 비움.
+  for (const [path, key] of [['app_photo_people', 'people'], ['app_photo_clusters', 'clusters']]) await page.route(u => u.origin === SB && u.pathname === `/rest/v1/${path}`, r => {
+    const req = r.request(), q = new URL(req.url()).searchParams, m = req.method(); s.urls.push(decodeURIComponent(req.url())); s.calls.push(`${m} ${key}`); if (s.fail === 'write') return r.fulfill({status: 500, json: {message: 'x'}});
+    if (m === 'POST') for (const x of [req.postDataJSON()].flat()) { if (!s[key].some(y => y.id === x.id)) s[key].push(key === 'people' ? {id: x.id, name: x.name} : {id: x.id, hidden_at: null}); }
+    else if (m === 'PATCH') s[key].filter(x => match(x, q)).forEach(x => Object.assign(x, req.postDataJSON()));
+    else for (const x of s[key].filter(y => match(y, q))) { s[key] = s[key].filter(y => y !== x); if (key === 'people') s.faces = s.faces.filter(f => f.person_id !== x.id); else s.faces.filter(f => f.cluster_id === x.id).forEach(f => { f.cluster_id = null; }); }
+    return r.fulfill({status: 204, body: ''});
   });
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_face_nots', r => {
     const req = r.request(), q = new URL(req.url()).searchParams; s.calls.push(`${req.method()} nots`); if (s.fail === 'write') return r.fulfill({status: 500, json: {message: 'x'}});
     if (req.method() === 'POST') for (const x of req.postDataJSON()) { if (!s.nots.some(y => y.face_id === x.face_id && y.person_id === x.person_id)) s.nots.push({face_id: x.face_id, person_id: x.person_id}); }
-    else s.nots = s.nots.filter(x => !match(x, q));
+    else { const cut = s.nots.filter(x => match(x, q)); s.nots = s.nots.filter(x => !cut.includes(x)); if (/return=representation/.test(req.headers().prefer || '')) return r.fulfill({json: cut.map(x => ({face_id: x.face_id}))}); }
     return r.fulfill({status: 204, body: ''});
   });
   await page.route('**/__phone/**', r => {

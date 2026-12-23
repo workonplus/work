@@ -1,4 +1,4 @@
-// PHOTO-사람 ③-1(요청 3652번, 고른 모양 docs/design/approved/photo-people.md): 사진 [사람] 보기 — 목록, 한 사람 사진, 한꺼번에 확인(아닌 것만 빼기), 되돌리기, 뒤로가기.
+// PHOTO-사람 ③-1·③-2(요청 3652번, 고른 모양 docs/design/approved/photo-people.md): 사진 [사람] 보기 — 목록, 한 사람 사진, 한꺼번에 확인(아닌 것만 빼기), 되돌리기, 뒤로가기.
 // 폰 412·접은 폴드 344·펼친 폴드 884. 사람·얼굴은 가짜, 서버는 지어낸 답만.
 import {test, expect} from '@playwright/test';
 import {phonePhotosFixture, openPhotos, ANDROID} from './helpers/phone-photos-fixture.mjs';
@@ -80,7 +80,6 @@ test.describe('폰 412', () => {
     await expect(root(page)).toContainText('사람 목록을 읽지 못했어요.'); s.fail = ''; await root(page).locator('[data-pp-retry]').tap(); await expect(root(page).locator('[data-pp-person]')).toHaveCount(2);
     s.gone.add('101'); await root(page).locator(`[data-pp-person="${A}"]`).tap();
     await expect(root(page).locator('[data-photos-open]')).toHaveCount(3); await expect(root(page)).toContainText('이 폰에 없는 사진 1장은 빼고 보여요.');
-    await page.goBack(); await root(page).locator(`[data-pp-group="${G}"]`).tap(); await expect(root(page).locator('.photos-pp-here')).toContainText('이름 없는 사람'); await expect(root(page).locator('[data-photos-open]')).toHaveCount(3);
     expect(s.select).not.toContain('embedding'); void B;
   });
   test('다른 보기로 갔다 오면 목록부터, 사람 화면에서 다른 보기로 가도 보던 사진이 섞이지 않는다', async ({page}) => {
@@ -91,5 +90,55 @@ test.describe('폰 412', () => {
   test('서버 허용이 없으면 보기 상자에 [사람]이 없고 서버에 묻지 않는다', async ({page}) => {
     const s = peopleServer(); await start(page, 412, s, {features: []}); await expect(root(page).locator('[data-photos-open]').first()).toBeVisible();
     await expect(options(page)).toHaveText(['사진', '달력', '폴더', '앨범', '휴지통']); expect(s.calls).toEqual([]);
+  });
+});
+
+// ---- ③-2 이름 붙이기·바꾸기·안 모으기 ----
+const box = page => page.locator('#photosPeopleName'), name = page => box(page).locator('[data-pp-name]'), save = page => box(page).locator('[data-sfm-ok]');
+const undo = page => page.getByRole('button', {name: '되돌리기', exact: true}).tap();
+const naming = async page => { await people(page); await root(page).locator(`[data-pp-group="${G}"]`).tap(); await expect(box(page)).toBeVisible(); };
+for (const [title, width] of [['폰 412', 412], ['접은 폴드 344', 344], ['펼친 폴드 884', 884]]) test.describe(`이름 ${title}`, () => {
+  test.use({userAgent: ANDROID, viewport: {width, height: 860}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul'});
+  test('새 이름: 바로 사람으로 옮겨 보이고, 되돌리면 처음 그대로', async ({page}) => {
+    const s = peopleServer(), state = await start(page, width, s), before = JSON.stringify([s.people, s.faces, s.clusters]);
+    await naming(page); await expect(box(page).locator('h2')).toHaveText('이름 붙이기 · 3장'); await expect(box(page).locator('.photos-name-faces .photos-face')).toHaveCount(3);
+    await save(page).tap(); await expect(box(page).locator('[data-sfm-status]')).toHaveText('이름을 적어 주세요.');
+    await name(page).fill('  다온 '); if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/name-${width}.png`});
+    expect(await box(page).locator('.modal-card').evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await save(page).tap(); await expect(box(page)).toHaveCount(0); await expect(page.getByText('다온 사진 3장을 모았어요')).toBeVisible();
+    await expect(root(page).locator('[data-pp-person]')).toHaveText(['가온4장', '다온3장', '나래2장']); await expect(root(page).locator('[data-pp-group]')).toHaveCount(0);
+    await expect.poll(() => s.clusters.length).toBe(0); const made = s.people.find(p => p.name === '다온'); expect(s.faces.filter(f => f.person_id === made.id && f.state === 'auto')).toHaveLength(3);
+    expect(s.urls.join()).not.toContain('다온'); // 이름은 주소에 싣지 않는다
+    await undo(page); await expect(root(page).locator('[data-pp-group]')).toHaveText(['3장']); await expect(root(page).locator('[data-pp-person]')).toHaveCount(2);
+    await expect.poll(() => JSON.stringify([s.people, s.faces, s.clusters])).toBe(before); expect(state.errors).toEqual([]);
+  });
+});
+test.describe('이름', () => {
+  test.use({userAgent: ANDROID, viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul'});
+  test('치면 있는 사람 [○○에 더하기]: 아니라고 했던 짝은 지우고, 되돌리면 짝까지 돌아온다', async ({page}) => {
+    const s = peopleServer(), g = s.faces.find(f => f.cluster_id === G); s.nots.push({face_id: g.id, person_id: A}); await start(page, 412, s); const before = JSON.stringify([s.people, s.faces, s.clusters, s.nots]);
+    await naming(page); await name(page).fill('ㄱㅇ'); await expect(box(page).locator('[data-pp-add]')).toHaveText(['가온에 더하기4장']); if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/add-412.png`});
+    await box(page).locator('[data-pp-add]').tap(); await expect(box(page)).toHaveCount(0); await expect(page.getByText('가온 사진에 3장을 넣었어요')).toBeVisible();
+    await expect(root(page).locator('[data-pp-person]')).toHaveText(['가온7장', '나래2장']); await expect.poll(() => s.clusters.length).toBe(0); expect(s.nots).toEqual([]); expect(s.people).toHaveLength(2);
+    await undo(page); await expect(root(page).locator('[data-pp-group]')).toHaveCount(1); await expect.poll(() => JSON.stringify([s.people, s.faces, s.clusters, s.nots])).toBe(before);
+  });
+  test('같은 이름은 한 번 알리고 한 번 더 누르면 저장한다. 뒤로가기는 창만 닫는다', async ({page}) => {
+    const s = peopleServer(); await start(page, 412, s); await naming(page); await page.goBack(); await expect(box(page)).toHaveCount(0); await expect(root(page).locator('[data-pp-group]')).toHaveCount(1); await expect(view(page)).toHaveValue('people');
+    await root(page).locator(`[data-pp-group="${G}"]`).tap(); await name(page).fill('가온'); await name(page).press('Enter'); await expect(box(page).locator('[data-sfm-status]')).toContainText('같은 이름이 있어요.'); expect(s.people).toHaveLength(2);
+    await name(page).press('Enter'); await expect(box(page)).toHaveCount(0); await expect.poll(() => s.people.filter(p => p.name === '가온').length).toBe(2);
+  });
+  test('안 모으기: 목록에서 빠지고 되돌리면 돌아온다', async ({page}) => {
+    const s = peopleServer(); await start(page, 412, s); await naming(page); await box(page).locator('[data-pp-hide]').tap(); await expect(box(page)).toHaveCount(0); await expect(root(page).locator('[data-pp-group]')).toHaveCount(0);
+    await expect.poll(() => !!s.clusters[0].hidden_at).toBe(true); await undo(page); await expect(root(page).locator('[data-pp-group]')).toHaveCount(1); await expect.poll(() => s.clusters[0].hidden_at).toBe(null);
+  });
+  test('옮기다 실패하면 알리고 묶음이 제자리, 얼굴은 하나도 사라지지 않는다', async ({page}) => {
+    const s = peopleServer(); await start(page, 412, s); const n = s.faces.length; await naming(page); s.fail = 'move'; await name(page).fill('다온'); await save(page).tap();
+    await expect(page.getByText('저장하지 못했어요. 다시 눌러 주세요.')).toBeVisible(); await expect(root(page).locator('[data-pp-group]')).toHaveCount(1); expect(s.faces).toHaveLength(n); expect(s.faces.filter(f => f.cluster_id === G)).toHaveLength(3); await expect.poll(() => s.people.length).toBe(2);
+  });
+  test('⋯ 이름 바꾸기와 되돌리기', async ({page}) => {
+    const s = peopleServer(), state = await start(page, 412, s); await people(page); await root(page).locator(`[data-pp-person="${B}"]`).tap();
+    const open = async () => { await page.locator('[data-photos-head-more]').first().tap(); await page.locator('[data-photos-pp-rename]').tap(); };
+    await open(); await expect(name(page)).toHaveValue('나래'); await name(page).fill('나래울'); await save(page).tap(); await expect(root(page).locator('.photos-pp-here')).toContainText('나래울 · 2장'); await expect.poll(() => s.people[1].name).toBe('나래울');
+    expect(s.urls.join()).not.toContain('나래'); await undo(page); await expect(root(page).locator('.photos-pp-here b')).toHaveText('나래'); expect(s.people[1].name).toBe('나래'); expect(state.errors).toEqual([]);
   });
 });
