@@ -119,11 +119,12 @@ test('읽기 화면: 보기·펼치기는 보는 동안만 바뀌고 ⋯·기준
   await title(page).click();
   await expect(page.getByRole('dialog', {name: '날짜 선택'}).locator('.ed-cal-popfoot button')).toHaveText(['오늘']);
   await page.keyboard.press('Escape');
-  await page.evaluate(() => window.repaint());
+  await page.evaluate(() => { void window.repaint(); });
   await expect(block(page).locator('.cmv-week')).toHaveCount(5);
 });
 
 for (const read of ['', '&read=1']) test(`일정이 오기 전후로 블록 높이가 그대로다(${read ? '읽기' : '편집'})`, async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 1600}); // 세 블록이 모두 화면에 보이게(화면 밖은 보일 때 묻는다)
   await open(page, [cal(), cal({view: 'week'}), cal({view: 'day'}), p('끝')], `&delay=700${read}`);
   const heights = () => page.locator('.ed-cal').evaluateAll(list => list.map(e => Math.round(e.getBoundingClientRect().height)));
   const first = await heights();
@@ -147,6 +148,25 @@ test('연결 안 됨·읽기 실패는 블록 안 한 줄로 알리고, 글과 �
   await act(page, '다시 읽기').click();
   await expect(block(page).getByRole('button', {name: '가상 행사'})).toBeVisible();
   expect(await saved(page)).toEqual([cal().attrs]);
+});
+
+test('서버 부름: 보기를 바꿔도 읽은 달 안이면 다시 묻지 않고, 화면 밖 블록은 보일 때 묻는다', async ({page}) => {
+  const asked = () => page.evaluate(() => window.asked.map(u => new URL(u, location.origin).searchParams.get('action')));
+  const far = Array.from({length: 40}, (_, i) => p(`글 ${i}`));
+  await open(page, [cal(), ...far, cal({view: 'day', anchor: '2027-02-10'}), p('끝')]);
+  await expect(block(page).getByRole('button', {name: '가상 행사'})).toBeVisible();
+  for (const name of ['한 주', '하루', '한 달']) await act(page, name).click();
+  await expect(block(page).getByRole('button', {name: '가상 행사'})).toBeVisible();
+  expect(await asked()).toEqual(['status', 'events']);
+  await block(page, 1).scrollIntoViewIfNeeded();
+  await expect.poll(asked).toEqual(['status', 'events', 'events']);
+});
+
+test('연결 안 됨: 일정은 묻지 않고 블록은 안내 한 줄 높이다', async ({page}) => {
+  await open(page, [cal(), p('끝')], '&status=off');
+  await expect(block(page).locator('.ed-cal-state')).toBeVisible();
+  expect(await page.evaluate(() => window.asked.length)).toBe(1);
+  expect(await block(page).evaluate(e => e.offsetHeight)).toBeLessThan(110);
 });
 
 test('Backspace 한 번은 고르기만, 두 번째에 지우고, 되돌리면 돌아온다. 잘라 붙여도 달력으로 남는다', async ({page}) => {

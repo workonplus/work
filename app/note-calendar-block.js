@@ -1,12 +1,12 @@
 // CALBLK ③ 노트 달력 블록 화면(요청 4349, 설계 docs/design/note-calendar-block.md 3~7절, 고른 모양 docs/design/approved/note-calendar-block.md).
-// 읽기 화면(note-body.js)과 편집기(ed-editor.js calendarView)가 같은 이 부품을 쓴다. 일정은 열 때마다 구글에서 읽고(note-calendar-data.mjs) 저장하지 않는다.
+// 읽기 화면(note-body.js)과 편집기(ed-editor.js calendarView)가 같은 이 부품을 쓴다. 일정은 화면에 보일 때 구글에서 읽고(note-calendar-data.mjs, 5분 안의 답은 다시 묻지 않음) 저장하지 않는다.
 // - 한 달·한 주(달력 한 줄)는 일정 화면 월 보기와 같은 그리기(calendar-week-row.js)·같은 모양(calendar-ui.css .cmv-*).
 // - ‹ ›·날짜 선택는 잠깐 옮겨 보기만. 저장은 save(바뀐 칸)를 준 곳(편집기)에서 [월|주|일]·기준·캘린더·주 모양·펼치기를 누를 때만.
 // - 높이는 보기·접힘에 맞춰 미리 잡고, 일정을 받은 뒤 한 번에 그린다.
 import {normalizeGoogle} from './calendar-layout-model.mjs';
 import {weekHead, weekRow, eventBar, WEEK_NAMES} from './calendar-week-row.js';
 import {VIEW_WORDS, FOLD_LINES, todayKey, anchorDay, rangeOf, titleOf, moveDay, shiftDay, samePlace, pinOf, pickCalendars, weeksOf, eventsOn, clockOn, bodyHeight, calendarRoom} from './note-calendar-model.mjs';
-import {readCalendar, dropCalendarReads} from './note-calendar-data.mjs';
+import {readCalendar, keptCalendar, dropCalendarReads, dropCalendarEvents} from './note-calendar-data.mjs';
 import {holdMenu} from './menu-dismiss.js';
 import {placeMenuBox, visibleRoom} from './anchored-popup.js';
 
@@ -31,7 +31,7 @@ function stylesReady() {
 // 화면에 있는 블록들: 일정이 바뀌면(일정 창에서 고침·지움) 한 번에 다시 읽는다. 떼어진 것은 그때 치운다.
 const live = new Set();
 globalThis.window?.addEventListener?.('kptu:calendar-changed', () => {
-  dropCalendarReads();
+  dropCalendarEvents();
   for (const it of [...live]) { if (it.host.isConnected) it.reload(); else if (it.wasShown()) live.delete(it); }
 });
 
@@ -63,7 +63,7 @@ function openPop(trigger, className, label, fill) {
 
 // host: 빈 요소(.ed-cal). attrs: 블록 설정(ed-schema.mjs calendarOf를 지난 값). save(바뀐 칸): 편집기만 준다. menu(단추): 블록 ⋯ 메뉴(편집기만).
 export function mountCalendarBlock(host, attrs, {rt = window.KPTURuntime, save = null, menu = null} = {}) {
-  let look = null, day = null, result = null, painted = '', askedKey = '', gone = false, shown = false, openLater = attrs.open;
+  let look = null, day = null, result = null, painted = '', askedKey = '', gone = false, shown = false, seen = typeof IntersectionObserver !== 'function', waiting = false, openLater = attrs.open;
   const view = () => look || attrs.view, base = () => anchorDay(attrs), at = () => day || base(), isOpen = () => (save ? attrs.open : openLater);
   const range = () => rangeOf(view(), at());
 
@@ -118,7 +118,7 @@ export function mountCalendarBlock(host, attrs, {rt = window.KPTURuntime, save =
   function paintBody() {
     const r = range(); body.style.minHeight = bodyHeight(view(), attrs.weekShape, r);
     line.hidden = true; foot.hidden = false;
-    if (result?.state === 'off') { foot.hidden = true; body.replaceChildren(stateBox('구글 캘린더를 연결하면 일정이 여기 보여요', '연결', () => { window.KPTURouter?.go?.('calendar'); })); return; }
+    if (result?.state === 'off') { foot.hidden = true; body.style.minHeight = ''; body.replaceChildren(stateBox('구글 캘린더를 연결하면 일정이 여기 보여요', '연결', () => { dropCalendarReads(); window.KPTURouter?.go?.('calendar'); })); return; }
     if (result?.state === 'fail') { foot.hidden = true; body.replaceChildren(stateBox('일정을 읽지 못했어요', '다시 읽기', () => reload())); return; }
     const picked = result ? pickCalendars(result.events, attrs.cals, result.keys) : {events: [], missing: false};
     const events = picked.events.map(e => normalizeGoogle(e, result.colors)).filter(e => Number.isFinite(e.start.getTime()) && Number.isFinite(e.end.getTime()));
@@ -135,13 +135,14 @@ export function mountCalendarBlock(host, attrs, {rt = window.KPTURuntime, save =
     body.replaceChildren(box);
   }
   const paint = () => { if (!gone) { paintHead(); paintBody(); } };
-  // 지금 기간을 읽는다. 5분 안에 읽은 답이 있으면 먼저 보이고, 새 답이 다를 때만 한 번 다시 그린다.
+  // 지금 기간을 보인다. 5분 안에 읽은 답이 있으면 그것으로 끝이고, 없으면 블록이 화면에 보일 때 묻는다(화면 밖·접힌 자리에서는 기다린다).
   const mark = out => JSON.stringify([out?.state, out?.partial, out?.events, out?.colors, out?.calendars]);
   function load() {
-    const r = range(), key = `${r.first}|${r.end}`, {cached, fresh} = readCalendar(rt, r.first, r.end);
-    if (askedKey !== key) { result = cached; painted = mark(cached); }
-    askedKey = key; paint();
-    void fresh.then(out => {
+    const r = range(), key = `${r.first}|${r.end}`, cached = keptCalendar(rt, r.first, r.end);
+    if (askedKey !== key || cached) { result = cached; painted = mark(cached); }
+    askedKey = key; waiting = !cached && !seen; paint();
+    if (cached || waiting) return;
+    void readCalendar(rt, r.first, r.end).then(out => {
       if (gone || askedKey !== key) return;
       if (out.state === 'stale') { if (host.isConnected) load(); return; }
       // 보이는 일정이 있는데 새로 읽기만 실패하면 보이는 것을 지우지 않고 알린다.
@@ -210,11 +211,13 @@ export function mountCalendarBlock(host, attrs, {rt = window.KPTURuntime, save =
   });
   const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(([entry]) => { const w = entry.contentRect.width; if (!w) return; host.classList.toggle('is-wide', w >= WIDE_PX); host.classList.toggle('is-narrow', w < NARROW_PX); }) : null;
   sized?.observe(host);
+  const sight = seen ? null : new IntersectionObserver(list => { seen = list[list.length - 1].isIntersecting; if (seen && waiting) load(); });
+  sight?.observe(host);
 
   const item = {host, reload, wasShown: () => shown};
   for (const it of [...live]) if (it.wasShown() && !it.host.isConnected) live.delete(it); // 떠난 읽기 화면의 블록
   live.add(item);
-  head.hidden = foot.hidden = line.hidden = true; host.style.minHeight = calendarRoom(attrs);
+  head.hidden = foot.hidden = line.hidden = true; host.style.minHeight = keptCalendar(rt, range().first, range().end)?.state === 'off' ? '' : calendarRoom(attrs);
   void stylesReady().then(() => { if (gone) return; head.hidden = false; host.style.minHeight = ''; shown = host.isConnected; load(); });
   return {
     // 저장된 설정이 바뀜(내가 누름·되돌리기). 보기·기준이 바뀌면 그 자리로.
@@ -227,6 +230,6 @@ export function mountCalendarBlock(host, attrs, {rt = window.KPTURuntime, save =
       ...(view() === 'week' ? [{key: 'cal-shape', text: `주 모양: ${attrs.weekShape === 'list' ? '목록' : '달력 한 줄'}`, run: () => save({weekShape: attrs.weekShape === 'list' ? 'row' : 'list'})}] : []),
       {key: 'cal-fold', text: attrs.open ? '접기' : '펼치기', run: () => setOpen(!attrs.open)},
     ],
-    destroy() { gone = true; live.delete(item); sized?.disconnect(); },
+    destroy() { gone = true; live.delete(item); sized?.disconnect(); sight?.disconnect(); },
   };
 }

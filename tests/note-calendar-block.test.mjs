@@ -7,7 +7,7 @@ import {cleanDoc, calendarOf, publicLetters, publicValue, CALENDAR_VIEWS} from '
 import {toPlain, toTelegram, toHangul} from '../app/ed-text.mjs';
 import {menuKeysFor, menuKindOf} from '../app/ed-block-menu-model.mjs';
 import {VIEW_WORDS, rangeOf, titleOf, moveDay, samePlace, pinOf, anchorDay, calendarText, pickCalendars, weeksOf, eventsOn, clockOn} from '../app/note-calendar-model.mjs';
-import {readCalendar, calendarKey, dropCalendarReads} from '../app/note-calendar-data.mjs';
+import {readCalendar, keptCalendar, calendarKey, dropCalendarReads, dropCalendarEvents} from '../app/note-calendar-data.mjs';
 import {normalizeGoogle, segmentWeeks, clipWeek, monthRange} from '../app/calendar-layout-model.mjs';
 
 const base = {view: 'month', anchor: 'today', cals: 'all', weekShape: 'row', open: false};
@@ -95,21 +95,32 @@ test('캘린더 고르기: 키로 거르고, 하나도 못 찾으면 전부 보�
 
 const rtOf = (answers, owner = 'u1') => { const asked = []; return {asked, session: {read: () => ({user: {id: owner}})}, api: async path => { asked.push(path); const a = path.includes('action=status') ? answers.status : answers.events; if (a instanceof Error) throw a; return a; }}; };
 const okAnswers = () => ({status: {connected: true, calendars: [{id: 'a@example.org', summary: '가'}, {id: 'b@example.org', summary: '나'}], selected: ['a@example.org']}, events: {events: [g('x', '2026-12-23', '2026-12-24', 'a@example.org')]}});
-test('읽기: 열 때마다 구글에 묻고, 같은 때 여럿이 물어도 한 번이며, 5분 안의 답은 먼저 준다', async () => {
-  dropCalendarReads(); const rt = rtOf(okAnswers()), one = readCalendar(rt, '2026-12-20', '2026-12-27'), two = readCalendar(rt, '2026-12-20', '2026-12-27');
-  assert.equal(one.cached, null); assert.equal((await one.fresh).state, 'ok'); assert.equal(await two.fresh, await one.fresh); assert.equal(rt.asked.length, 2);
-  const again = readCalendar(rt, '2026-12-20', '2026-12-27'); assert.equal(again.cached.events[0].id, 'x'); await again.fresh; assert.equal(rt.asked.length, 4);
-  const out = await one.fresh; assert.deepEqual(out.calendars, [{id: 'a@example.org', key: await calendarKey('a@example.org'), name: '가'}]);
+test('읽기: 한 번 읽은 답은 5분 동안 다시 묻지 않고, 그 안에 드는 기간도 같은 답에서 준다', async () => {
+  dropCalendarReads(); const rt = rtOf(okAnswers()), one = readCalendar(rt, '2026-11-29', '2027-01-03'), two = readCalendar(rt, '2026-11-29', '2027-01-03');
+  assert.equal(keptCalendar(rt, '2026-11-29', '2027-01-03'), null); assert.equal((await one).state, 'ok'); assert.equal(await two, await one); assert.equal(rt.asked.length, 2, '여럿이 물어도 연결 확인 1 + 일정 1');
+  const out = keptCalendar(rt, '2026-11-29', '2027-01-03'); assert.equal(out.events[0].id, 'x');
+  assert.deepEqual(keptCalendar(rt, '2026-12-20', '2026-12-27').events.map(e => e.id), ['x']); assert.deepEqual(keptCalendar(rt, '2026-12-24', '2026-12-25').events, [], '하루 일정은 다음 날에 없다');
+  assert.equal(keptCalendar(rt, '2026-12-27', '2027-01-31'), null, '삐져나온 기간은 새로 묻는다'); await readCalendar(rt, '2026-12-27', '2027-01-31'); assert.equal(rt.asked.length, 3, '연결 확인은 다시 하지 않는다');
+  assert.deepEqual(out.calendars, [{id: 'a@example.org', key: await calendarKey('a@example.org'), name: '가'}]);
   assert.match(out.calendars[0].key, /^[0-9a-f]{12}$/);
-  assert.equal(readCalendar(rtOf(okAnswers(), 'u2'), '2026-12-20', '2026-12-27').cached, null, '다른 사람의 답을 주지 않는다');
+  assert.equal(keptCalendar(rtOf(okAnswers(), 'u2'), '2026-12-20', '2026-12-27'), null, '다른 사람의 답을 주지 않는다');
+  dropCalendarEvents(); assert.equal(keptCalendar(rt, '2026-12-20', '2026-12-27'), null, '일정이 바뀌면 비운다'); await readCalendar(rt, '2026-12-20', '2026-12-27'); assert.equal(rt.asked.length, 4);
+  const now = Date.now; try { Date.now = () => now() + 5 * 60 * 1000 + 1; assert.equal(keptCalendar(rt, '2026-12-20', '2026-12-27'), null, '5분이 지나면 다시 묻는다'); } finally { Date.now = now; }
+});
+test('읽기: 연결이 없거나 풀렸으면 일정은 묻지 않고, 못 읽은 답·일부만 읽은 답은 두지 않는다', async () => {
+  const first = '2026-12-20', end = '2026-12-27', run = async status => { dropCalendarReads(); const rt = rtOf({...okAnswers(), status}); const out = await readCalendar(rt, first, end); return [out.state, rt.asked.length, keptCalendar(rt, first, end)?.state ?? null]; };
+  assert.deepEqual(await run({connected: false}), ['off', 1, 'off']);
+  assert.deepEqual(await run({connected: true, calendars: [], selected: ['primary'], warning: '권한 없음'}), ['fail', 1, null]);
+  assert.deepEqual(await run(new Error('x')), ['fail', 1, null]);
+  dropCalendarReads(); const part = okAnswers(); part.events.warning = '일부'; const rt = rtOf(part); assert.equal((await readCalendar(rt, first, end)).partial, true); assert.equal(keptCalendar(rt, first, end), null);
 });
 test('읽기: 연결 안 됨·실패·일부만·읽는 사이 바뀜을 가른다', async () => {
-  const read = async a => { dropCalendarReads(); return (await readCalendar(rtOf(a), '2026-12-20', '2026-12-27').fresh); }, ok = okAnswers();
+  const read = async a => { dropCalendarReads(); return (await readCalendar(rtOf(a), '2026-12-20', '2026-12-27')); }, ok = okAnswers();
   assert.equal((await read({status: {connected: false}, events: new Error('x')})).state, 'off');
   assert.equal((await read({...ok, events: new Error('x')})).state, 'fail'); assert.equal((await read({...ok, status: new Error('x')})).state, 'fail');
   assert.equal((await read({...ok, events: {events: [], warning: '오류'}})).state, 'fail'); assert.equal((await read({...ok, events: {...ok.events, warning: '일부'}})).partial, true);
-  dropCalendarReads(); const flight = readCalendar(rtOf(ok), '2026-12-20', '2026-12-27').fresh; dropCalendarReads(); assert.equal((await flight).state, 'stale');
-  assert.equal((await readCalendar({api: async () => ({})}, '2026-12-20', '2026-12-27').fresh).state, 'fail', '로그인한 사람을 모르면 묻지 않는다');
+  dropCalendarReads(); const flight = readCalendar(rtOf(ok), '2026-12-20', '2026-12-27'); dropCalendarReads(); assert.equal((await flight).state, 'stale');
+  assert.equal((await readCalendar({api: async () => ({})}, '2026-12-20', '2026-12-27')).state, 'fail', '로그인한 사람을 모르면 묻지 않는다');
 });
 // 기기 저장 부르기 이름은 조각으로 적는다(저장소 전체의 기기 저장 점검이 이 시험을 새 쓰임으로 세지 않게).
 const STORES = new RegExp(['local' + 'Storage', 'session' + 'Storage', 'indexed' + 'DB', 'ownerCache'].join('|'));
