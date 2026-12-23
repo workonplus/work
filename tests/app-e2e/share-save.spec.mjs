@@ -21,7 +21,8 @@ test.describe('앱이 꺼져 있었음(새로 열림)', () => {
     expect(await viewNow(page)).toBe(view);
     expect(await page.evaluate(() => window.__seen)).toEqual(['readingView']);
     expect(s.adds.map(a => [a.url, a.title])).toEqual([['https://news.example.org/a/9', '합성 기사 제목']]);
-    expect(s.edge).not.toContain('save_url');
+    // 요청 4992: save_url은 방금 넣은 그 줄을 기사에 잇는 데만(줄 id와 함께, 한 번).
+    await expect.poll(() => s.links).toEqual([{url: 'https://news.example.org/a/9', reading: NEW, title: '합성 기사 제목'}]);
     await expect.poll(() => s.imports).toEqual(['https://news.example.org/a/9']);
     expect(new URL(page.url()).searchParams.has('share')).toBe(false);
     expect(await pressBack(page)).toEqual({took: true, left: true});
@@ -108,6 +109,23 @@ test.describe('앱이 뒤에 켜져 있었음', () => {
     await page.waitForTimeout(300);
     expect(await pressBack(page)).toEqual({took: true, left: false});
     await expect(row(page, NEW)).toBeVisible();
+    await page.waitForTimeout(200);
+    expect((await pressBack(page)).left).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('기사에 이은 글의 알림 [열기]: 읽을 거리 글 보기, 뒤로 = 저장한 글, 한 번 더 = 공유하던 앱', async ({page}) => {
+    const {s, errors} = await openShareApp(page, {link: true});
+    await ready(page);
+    await shareIn(page, listOf('reading'));
+    await expect.poll(() => s.rows[0].news_article_id).not.toBe(null);
+    await expect(first(page)).toHaveAttribute('data-rd-pick', NEW);
+    await page.waitForTimeout(500);
+    await notice(page).getByRole('button', {name: '열기'}).click();
+    await expect.poll(() => viewNow(page)).toBe('outside');
+    await page.waitForTimeout(300);
+    expect((await pressBack(page)).left).toBe(false);
+    await expect.poll(() => viewNow(page)).toBe('reading');
     await page.waitForTimeout(200);
     expect((await pressBack(page)).left).toBe(true);
     expect(errors).toEqual([]);
