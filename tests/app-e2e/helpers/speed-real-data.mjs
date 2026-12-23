@@ -30,6 +30,28 @@ export function realTables(ws, user) {
     app_folder_prefs: [],
   };
 }
+// 바이트 예산(요청 #4954, docs/design/egress-budget.md): 줄 크기와 수를 실제에 가깝게 키운 묶음. 속도 시험이 쓰는 realTables·REAL_COUNTS는 그대로 둔다.
+// 자료 줄 약 0.9KB(목록 24칸), 노트 줄 약 0.8KB + 글 약 700자, 업데이트 1,200개, 노트 폴더 400개. 모두 지어낸 글이다.
+export const BUDGET_COUNTS = {folders: 400, notes: 1250, basket: 1200, documents: 2300, meetings: 300, links: 900};
+const words = (n, seed) => { const w = ['가상', '묶음', '시험', '자료', '정리', '확인', '모음', '예시']; let out = ''; for (let i = 0; out.length < n; i++) out += w[(seed * 7 + i * 3 + (i >> 2)) % w.length] + ' '; return out.slice(0, n); };
+export function budgetTables(ws, user) {
+  const base = realTables(ws, user), w = {workspace_id: ws}, C = BUDGET_COUNTS;
+  const folders = range(C.folders, i => ({...base.app_note_folders[0], id: id('f', i), parent_id: i < 40 ? null : id('f', i % 40), name: `가상 폴더 ${i + 1}`, sort_order: i, color: i % 9 || null, note_sort: i % 5 ? null : 'manual',
+    props_def: i % 4 ? null : [{id: `p${i}a`, name: '가상 상태', type: 'select', options: ['하나', '둘', '셋']}, {id: `p${i}b`, name: '가상 날짜', type: 'date'}], table_view: i % 4 ? null : {cols: [`p${i}a`, `p${i}b`], sort: {by: 'title', dir: 'asc'}}}));
+  const file = i => ({drive_file_id: `fakefile${i}`, name: `가상 첨부 ${i + 1}.pdf`, mime_type: 'application/pdf', size: 120000 + i, drive_url: `https://drive.example.test/file/d/fakefile${i}/view`});
+  const note = (kind, n, i) => ({...w, id: id(n, i), kind, title: kind === 'note' ? `가상 노트 ${i + 1}` : null, raw_text: words(kind === 'note' ? 700 : 240, i), doc: null, occurred_at: when(i), created_at: when(i), updated_at: when(i), archived_at: null,
+    ai_export_allowed: true, attachments: i % 3 ? [] : [file(i), file(i + 1)], metadata: kind === 'note' ? {folder_id: folders[i % 400].id, folder: folders[i % 400].name, order: i * 1024, summary: words(90, i)} : {source: 'quick', memo: words(30, i)},
+    tags: ['가상', '시험'], props: kind === 'note' ? {[`p${i % 400}a`]: '하나', [`p${i % 400}b`]: '2026-12-01'} : {}, parent_note_id: null, record_kind: null, record_ref: null});
+  return {...base,
+    app_note_folders: folders,
+    app_notes: [...range(C.notes, i => note('note', 'b', i)), ...range(C.basket, i => note('basket', 'c', i))],
+    app_documents: range(C.documents, i => ({...base.app_documents[i % base.app_documents.length], id: id('d', i), title: `가상 자료 ${i + 1}`, category: '회의자료', document_date: '2026-12-01', description: words(110, i), tags: ['가상', '시험', '모음'],
+      drive_url: `https://drive.example.test/file/d/fake${i}/view`, auto_classified: false, classification_note: words(40, i), field_origin: {category: 'ai', tags: 'ai'}, previous_files: i % 5 ? [] : [file(i)], reclassify_needed: false, extraction_status: 'ready'})),
+    app_meetings: range(C.meetings, i => ({...w, id: id('7', i), title: `가상 회의 ${i + 1}`, series_name: '가상 정기회의', round_no: i + 1, meeting_at: new Date(Date.parse('2026-12-01T01:30:00Z') - i * DAY).toISOString(), activity_kind: 'meeting', project_id: null, business_area_id: null,
+      business_area_none: true, location: '가상 회의실', attendees: '가나다, 라마바', next_plan: words(80, i), result_status: null, finalized_at: null, created_by: user, created_at: when(i), updated_at: when(i)})),
+    app_record_links: range(C.links, i => ({...w, id: id('6', i), note_id: id(i % 3 ? 'c' : 'b', i), task_id: null, status: 'confirmed', summary: null, origin: null, project_id: id('8', i % 14), organization_id: null, meeting_id: null, document_id: null, bundle_id: null})),
+  };
+}
 // PostgREST 읽기 흉내: 같음(eq)·목록(in)·범위 쪽(limit·offset)만. 모르는 조건은 거르지 않는다(속도 재기에는 줄 수만 맞으면 된다).
 export function selectRows(tables, table, params) {
   let rows = tables[table];

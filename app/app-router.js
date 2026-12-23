@@ -525,6 +525,13 @@
     returns.delete(key);returns.set(key,{view,back:typeof back==='function'?back:null});
     while(returns.size>50)returns.delete(returns.keys().next().value);
   }
+  // 화면을 옮기지 않고 같은 화면 안에서 여는 길(openFrom이 칸을 남기지 않는다): 지금 칸으로 뒤로 오면 back을 부른다. 돌려줌 = 못 열었을 때 거두는 함수.
+  function keepBack(back){
+    const key=here()?.key;
+    if(!key||typeof back!=='function')return ()=>{};
+    keepReturn(key,api.current,back);const mine=returns.get(key);
+    return ()=>{if(returns.get(key)===mine)returns.delete(key)};
+  }
   function returnHere(){
     const key=here()?.key,kept=key&&returns.get(key);
     if(!kept||api.current!==kept.view)return;
@@ -936,7 +943,7 @@
   // go() was asked meanwhile (then the late press must not take the screen back from it).
   const askGo=()=>++goSeq;
   const stillLatest=token=>token===goSeq;
-  const api={current:null,sub:null,panelOf,go,leaveToBrowser,askGo,stillLatest,setSub,place,setPlace,dropPlaces,on,noteAlias,takeEntry,detect,bind,restoreFromUrl,keepActiveNavigationVisible,back,forward,canBack,canForward,openFrom,adoptSourceWindow,layer:{open:openLayer,settling:layerSettling},pick:{record:recordPick,on:onPick},syncNavigation:()=>{if(api.current)syncNavigationState(api.current)}};
+  const api={current:null,sub:null,panelOf,go,leaveToBrowser,askGo,stillLatest,setSub,place,setPlace,dropPlaces,on,noteAlias,takeEntry,detect,bind,restoreFromUrl,keepActiveNavigationVisible,back,forward,canBack,canForward,openFrom,keepBack,adoptSourceWindow,layer:{open:openLayer,settling:layerSettling},pick:{record:recordPick,on:onPick},syncNavigation:()=>{if(api.current)syncNavigationState(api.current)}};
   legacyAddress(); // 첫 화면 이름을 정하는 loader-v2.js·화면 모듈이 주소를 읽기 전에
   window.KPTURouter=api;
   // NAV-PC앞뒤통일: one notice after the history position or the screen changed, so the top line repaints ‹ › from canBack/canForward.
