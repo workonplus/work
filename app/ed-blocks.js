@@ -389,7 +389,9 @@ export function mountBlocks({pm, view, schema, root, box, bar = root, handles = 
     const target = gapPos(t);
     if (target == null) return false;
     const node = b.node, tr = view.state.tr.delete(b.pos, b.pos + node.nodeSize);
-    const insertAt = tr.mapping.map(target);
+    const insertAt = tr.mapping.map(target), $in = tr.doc.resolve(insertAt);
+    // 노트 달력 블록은 맨 위 단에만 놓인다: 접기 안에 놓으면 받지 않는다(제자리).
+    if (node.type === N.calendar && !$in.parent.canReplaceWith($in.index(), $in.index(), node.type)) return false;
     tr.insert(insertAt, node);
     tr.setSelection(node.isTextblock || !node.isAtom ? pm.TextSelection.near(tr.doc.resolve(insertAt + 1)) : pm.NodeSelection.create(tr.doc, insertAt));
     view.dispatch(tr.scrollIntoView());

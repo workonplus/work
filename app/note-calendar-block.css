@@ -10,7 +10,8 @@
 .ed-cal .ed-cal-backmark{display:none}
 /* 좁은 폭(폴드 바깥·폰 편집): 단추 폭을 줄이고, 옮겨 본 동안은 ⋯ 자리에 ↺(기준으로)만 둔다. 블록 메뉴는 꾹 누르기·손잡이로도 열린다. */
 .ed-cal.is-narrow .ed-cal-head{gap:0;padding:0 2px}
-.ed-cal.is-narrow .ed-cal-views .ds-seg-btn{min-width:1.5rem;padding:0}
+.ed-cal.is-narrow .ed-cal-views{--ds-seg-inset:0px}
+.ed-cal.is-narrow .ed-cal-views .ds-seg-btn{min-width:1.5rem}
 .ed-cal.is-narrow .ed-cal-nav{width:1.35rem}
 .ed-cal.is-narrow .ed-cal-title{padding:0 2px;font-size:var(--ds-text-meta)}
 .ed-cal.is-narrow .ed-cal-backword,.ed-cal.is-narrow .ed-cal-back:not([hidden])~.ed-cal-more{display:none}

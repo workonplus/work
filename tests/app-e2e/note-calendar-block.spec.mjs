@@ -167,6 +167,16 @@ test('접기 안에서 넣어도 맨 위 단에 놓이고, 넣기를 주지 않�
   await page.getByRole('textbox', {name: '본문'}).getByText('안쪽').click(); await page.keyboard.press('End'); await page.keyboard.type(' /달력');
   await page.locator('[data-ed-slash="calendar"]').click();
   await expect.poll(() => page.evaluate(() => window.ed.getValue().doc.content.map(n => n.type))).toEqual(['toggle', 'calendar', 'paragraph']);
+  // 손잡이로 끌어 접기 안에 놓아도 받지 않는다(사라지지 않고 제자리).
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await open(page, [{type: 'toggle', content: [p('접기'), p('안쪽 하나'), p('안쪽 둘')]}, cal({view: 'day'}), p('끝')]);
+  await block(page).hover();
+  const grip = page.locator('.ed-grip:visible').first(), from = await grip.boundingBox(), to = await page.getByText('안쪽 둘').boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await page.mouse.down();
+  await page.mouse.move(to.x + 20, to.y + 3, {steps: 16});
+  await expect(page.locator('.ed-drop-line')).toHaveAttribute('data-ed-to', '0|2'); await page.mouse.up();
+  expect(await page.evaluate(() => window.ed.getValue().doc.content.map(n => [n.type, n.content?.length ?? 0]))).toEqual([['toggle', 3], ['calendar', 0], ['paragraph', 1]]);
+  expect(errors).toEqual([]);
   await open(page, [p()], '&nocal=1');
   await page.getByRole('textbox', {name: '본문'}).click(); await page.keyboard.type('/달');
   await expect(page.locator('[data-ed-slash="calendar"]')).toHaveCount(0);
