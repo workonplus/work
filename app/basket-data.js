@@ -15,7 +15,7 @@ import {readPages, eachLane} from './page-reads.mjs';
 import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteListPath} from './view-first-reads.mjs';
 import {DOC_GEN} from './ed-schema.mjs';
 import {sameRecord} from './record-doc.mjs';
-import {saveIfSame, versionGuard} from './save-guard.mjs'; // 앱 점검 03: 고치려는 글이 그사이 바뀌었으면 저장하지 않는다
+import {saveIfSame, saveColumns, versionGuard} from './save-guard.mjs'; // 앱 점검 03: 고치려는 글이 그사이 바뀌었으면 저장하지 않는다
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
 const PAGE_SIZE = 100;
 // 기록 넣기 01(docs/design/note-record-embed.md 2-4): 노트 본문을 보내는 세 곳(saveNoteDoc·saveImportedNote·createNoteDoc)이 블록 세대 표시 g를 찍는다.
@@ -342,6 +342,11 @@ export function suggestNoteTitle(note) {
 // Same owner-RLS PATCH as updateNote. The kind filter keeps each write on the row kind the screen showed.
 async function patchKind(id, kind, body, rt) {
   return savedRow(await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.${kind}`, {method:'PATCH', prefer:'return=representation', body:{...body, updated_at:new Date().toISOString()}}));
+}
+// 앱 점검 03: 서식 없는 노트의 글만 고친다(옷장 메모) — 제목은 보내지 않는다(다른 기기에서 바꾼 이름을 되돌리지 않게). base = 고치기 전 글·판, seen = 서버에 들어갔을 수 있는 내 앞 글.
+export async function saveNoteLetters(id, {raw_text, base, seen}, rt = window.KPTURuntime) {
+  return saveColumns({api:(p, o) => rt.api(p, o), at:`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note`, select:noteFields(),
+    base, body:{raw_text:validateNoteBody(raw_text), updated_at:new Date().toISOString()}, guard:'&doc=is.null', seen});
 }
 // A note written without a title (the [+] draft's empty title, menu [쓰기]) takes its first line, minus a heading mark.
 export function noteTitleFromText(text) {

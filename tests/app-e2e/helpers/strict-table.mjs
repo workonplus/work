@@ -4,8 +4,9 @@ const SKIP = new Set(['select', 'order', 'limit', 'offset', 'on_conflict']);
 const fits = (row, q) => [...q].every(([k, v]) => SKIP.has(k) || k.includes('.') || k === 'or' || (v === 'is.null' ? row[k] == null
   : v === 'not.is.null' ? row[k] != null : v.startsWith('eq.') ? String(row[k] ?? '\0') === v.slice(3) : v.startsWith('in.(') ? v.slice(4, -1).split(',').includes(String(row[k])) : true));
 export async function strictTable(page, name, rows, {read = null} = {}) {
-  const s = {rows, patches: [], fail: 0, cut: 0};
+  const s = {rows, patches: [], fail: 0, cut: 0, wait: null};
   await page.route(new RegExp(`/rest/v1/${name}(\\?|$)`), async route => {
+    await s.wait?.(); // 시험이 답을 붙잡아 둔다
     const req = route.request(), q = new URL(req.url()).searchParams, method = req.method();
     if (method === 'GET') { const out = read?.(q, s.rows); return route.fulfill({json: out ?? (Number(q.get('offset') || 0) ? [] : s.rows.filter(r => fits(r, q)))}); }
     if (method !== 'PATCH') return route.fallback();

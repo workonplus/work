@@ -103,10 +103,11 @@ test('a color the server check refuses goes back to the old value and is announc
     assert.equal(e.api.status(),'ok','later saves still work');
     e.api.set('theme','ink',{rejectable:true});await e.api.flush();
     assert.equal(e.api.get('theme'),'ink');assert.deepEqual(e.row,{theme:'ink',nav_collapsed:true});
-    // A refusal for a field that did not ask for the notice keeps the old quiet behavior (no revert, no announcement).
+    // 앱 점검 03: 거절 알림을 따로 청하지 않은 칸이 거절돼도 그 칸만 되돌리고, 함께 보낸 칸과 그 뒤에 바꾼 칸은 저장된다(전에는 그 접속의 뒤 변경까지 말없이 멈췄다).
     heard.length=0;const q=env({server:{},oldCheck:true});await q.api.load();
-    q.api.set('theme','mocha');await q.api.flush();
-    assert.equal(q.api.get('theme'),'mocha');assert.equal(q.api.status(),'pending');assert.equal(heard.some(h=>h[0]==='kptu:view-prefs-rejected'),false);
+    q.api.set('theme','mocha');q.api.set('nav_collapsed',true);await q.api.flush();
+    assert.equal(q.api.get('theme'),undefined);assert.equal(q.api.status(),'ok');assert.deepEqual(heard.find(h=>h[0]==='kptu:view-prefs-rejected')?.[1],{paths:['theme']});assert.deepEqual(q.row,{nav_collapsed:true});
+    q.api.set('calendar_view','week');await q.api.flush();assert.deepEqual(q.row,{nav_collapsed:true,calendar_view:'week'});
   }finally{if(had===undefined)delete globalThis.window;else globalThis.window=had}
 });
 test('a newer choice made while the refusal was on its way is not undone',async()=>{

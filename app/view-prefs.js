@@ -14,7 +14,7 @@
 // - 칸이 아직 없는 서버(적용 전)는 읽기·쓰기가 400이라 기본값으로 동작하고 기기 값은 건드리지 않는다.
 //   report_view(사업 보고 보기)는 DB 검사가 새로 허용하는 칸이라 그 적용 전에는 쓰기가 400(검사 위반)이고 같은 방식으로 기억만 건너뛴다.
 // - 거절 알림(UI-화면색10): set(..., {rejectable:true})로 바꾼 칸을 서버 검사가 거절하면(읽기는 되는데 쓰기만 400 — 새 색 6가지를 DB가 아직 모를 때)
-//   그 칸만 따로 다시 보내 다른 칸이 같이 거절되지 않게 하고, 서버 값으로 되돌린 뒤 kptu:view-prefs-rejected 알림({paths})을 보낸다. 화면은 원래 값으로 돌아가고 안내한다.
+//   칸마다 따로 다시 보내 다른 칸이 같이 거절되지 않게 하고(앱 점검 03: rejectable이 아닌 칸도 — 한 칸이 거절돼도 그 접속의 뒤 변경은 계속 저장된다), 거절된 칸만 서버 값으로 되돌린 뒤 kptu:view-prefs-rejected 알림({paths})을 보낸다. 화면은 원래 값으로 돌아가고 안내한다.
 // 화면 색 허용 목록은 여기 한 곳이다(UI-화면색10, 2026-10-27 재정리로 열 가지: 수수한 다섯 → 산뜻한 다섯 차례). 고르는 창·저장 확인·시험이 이 목록을 읽는다. DB 검사(app_profiles_view_prefs_check)와 같은 값이어야 한다.
 // 빠진 색(terracotta·sand·mugwort·rose·mustard) 이름이 서버에 남아 있으면 parsePrefs가 그 칸만 버려 기본(ink, 먹)으로 보이고, 다른 칸을 저장할 때 다시 쓰지 않는다.
 import {PICK_TONE_IDS} from './pick-tone-model.mjs';
@@ -449,7 +449,8 @@ const defaultStorage = () => { try { return globalThis.localStorage || null; } c
 const getPath = (prefs, path) => path.startsWith('split_ratio.') ? prefs.split_ratio?.[path.slice(12)] : path.startsWith('col_widths.') ? prefs.col_widths?.[colScreen(path)]
   : devKeyOf(path) ? prefs[devKeyOf(path)]?.[devOf(path)] : prefs[path];
 
-export function createViewPrefs({ runtime = () => globalThis.window?.KPTURuntime, storage = defaultStorage, setTimer = setTimeout, clearTimer = clearTimeout, delay = 400, retryDelay = 5000, loadTimeout = 4000, today = () => seoulDateKey(new Date()) } = {}) {
+const tellRefused = () => { if (globalThis.document) void import('./small-notice.js').then(m => m.notify('화면 설정 하나를 저장하지 못했어요. 다음에 열면 전 설정으로 보여요.', { error: true, record: false })).catch(() => {}); };
+export function createViewPrefs({ onRefused = tellRefused, runtime = () => globalThis.window?.KPTURuntime, storage = defaultStorage, setTimer = setTimeout, clearTimer = clearTimeout, delay = 400, retryDelay = 5000, loadTimeout = 4000, today = () => seoulDateKey(new Date()) } = {}) {
   // FORGET(요청 4686): 보낼 값은 이 한 곳에서 정리한다(지난 날짜 열쇠 버리기·전체 한도 넘으면 기록형 칸 줄이기, view-prefs-size.mjs).
   const outgoing = (base, part) => compactPrefs(applyChanges(base, part), today());
   let prefs = {};          // 화면이 쓰는 값(이번 접속). 서버 값 + 옮긴 기기 값 + 이번 접속에서 바꾼 값.
@@ -537,21 +538,19 @@ export function createViewPrefs({ runtime = () => globalThis.window?.KPTURuntime
               if (await send(server.prefs, batch)) { outcome = 'ok'; merged = applyChanges(server.prefs, batch); }
             } catch (error) {
               if (error?.status !== 400) throw error;
-              // 읽기는 됐는데 쓰기가 400 = 검사가 값을 거절. 거절 알림 칸은 하나씩 따로 보내 어느 값이 거절됐는지 가리고, 나머지는 묶어 다시 보낸다.
-              const alone = Object.keys(batch).filter(path => rejectable.has(path));
-              if (!alone.length) throw error;
+              // 읽기는 됐는데 쓰기가 400 = 검사가 값을 거절. 칸마다 하나씩 따로 보내 거절된 칸만 되돌리고 알린다(앱 점검 03: 거절 알림 칸이 하나도 없어도 —
+              // 전에는 그 접속의 뒤 변경까지 멈췄다). 거절된 것이 없던 칸은 그대로 저장된다.
+              const alone = Object.keys(batch);
               let base = server.prefs;
               for (const path of alone) {
                 try { if (await send(base, { [path]: batch[path] })) base = applyChanges(base, { [path]: batch[path] }); else throw Object.assign(new Error('x'), { status: 500 }); }
                 catch (inner) { if (inner?.status !== 400) throw inner; rejected.push(path); }
               }
-              const rest = Object.fromEntries(Object.entries(batch).filter(([path]) => !rejectable.has(path)));
-              if (Object.keys(rest).length) { if (await send(base, rest)) base = applyChanges(base, rest); else throw Object.assign(new Error('x'), { status: 500 }); }
               outcome = 'ok'; merged = base;
             }
           }
         }
-      } catch (error) { outcome = error?.status === 400 ? 'pending' : 'error'; }
+      } catch { outcome = 'error'; }
       if (outcome === 'ok') {
         retried = false; state = 'ok'; lastRead = merged;
         for (const path of Object.keys(batch)) { const keys = written.get(path); if (keys && !rejected.includes(path)) { removeKeys(keys); written.delete(path); } }
@@ -561,6 +560,8 @@ export function createViewPrefs({ runtime = () => globalThis.window?.KPTURuntime
         if (reverted.length) {
           prefs = applyChanges(prefs, Object.fromEntries(reverted.map(path => [path, getPath(merged, path) ?? null])));
           try { globalThis.window?.dispatchEvent?.(new CustomEvent('kptu:view-prefs-rejected', { detail: { paths: reverted } })); } catch { /* 알림만 */ }
+          // 거절을 스스로 알리지 않는 칸(rejectable이 아닌 칸)은 여기서 한 줄로 알린다.
+          if (reverted.some(path => !rejectable.has(path))) onRefused();
         }
       } else if (outcome === 'pending') { state = 'pending'; }
       else if (outcome === 'error') {

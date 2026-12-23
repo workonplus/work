@@ -26,7 +26,8 @@ import {renderKindPick,kindPickState,hiddenCategories,KIND_ALL} from './category
 import {lastSeen} from './split-last.js';
 import {bigWindowOpen} from './big-window-open.js';
 import {hasDoc,sameRecord} from './record-doc.mjs';
-import {saveIfSame,versionGuard,paintConflict,askMine,askShowNew,saveColumns,saveAsking,changedOnly,lostText} from './save-guard.mjs'; // 앱 점검 03: 그사이 바뀐 기록이면 저장하지 않고 고르게
+import {watchLate,keepLateEdit} from './late-edit.js'; // 앱 점검 03: 저장하는 중에 닫은 수정 창의 글을 잃지 않게
+import {saveIfSame,versionGuard,paintConflict,askShowNew,saveColumns,saveAsking,changedOnly,lostText} from './save-guard.mjs'; // 앱 점검 03: 그사이 바뀐 기록이면 저장하지 않고 고르게
 import {fillDocViews} from './record-view.js';
 import {mountSplitResize} from './split-resize.js';
 import {bindDropTarget} from './meeting-compact.js';
@@ -372,14 +373,16 @@ async function wdOpenRecordWindow(x,{text=x.raw_text??'',form=null,base=x,fieldO
   const orgId=wdOrg.id,id=x.id,m=await wdLoadRecordWindow();
   if(!m||!wdRecordCurrent(orgId)||bigWindowOpen())return;
   const same=()=>wdRecordCurrent(orgId)&&(!form||form.isConnected);
-  m.openRecordEditWindow({doc:hasDoc(base)?base.doc:null,text,title:'큰 창에서 수정',aria:'기록 저장',limit:WD_RECORD_MAX,
-    save:async({value,text:letters})=>{
+  const shape={title:'큰 창에서 수정',aria:'기록 저장',limit:WD_RECORD_MAX},put=({value,text:letters,base:from})=>wdSaveRecord(id,orgId,{text:letters,value,base:from});
+  // 저장 답이 오기 전에 창을 닫았는데 저장되지 않았으면 쓴 글을 들고 맨 위 줄로 알린다.
+  const late=watchLate((input,r)=>keepLateEdit({name:word('조직 기록'),...input,base,changed:!!r.fresh,put,open:o=>m.openRecordEditWindow({...shape,...o}),done:()=>{if(wdOrg?.id!==orgId)return;if(form?.isConnected)wdUpEditEnd(form,false);else if(!wdUpEditing(document.querySelector('#wdUpdates')||document))wdRenderUpdates()}}));
+  m.openRecordEditWindow({...shape,doc:hasDoc(base)?base.doc:null,text,
+    save:input=>late.run(input,async()=>{const {value,text:letters}=input;
       if(!same())return {ok:false,message:'기록 화면이 바뀌어 저장하지 못했어요.'};
       if(!letters.trim())return {ok:false,message:'내용을 입력해 주세요.'};
-      const put=from=>wdSaveRecord(id,orgId,{text:letters,value,base:from});
-      try{try{await put(base)}catch(e){if(!e?.fresh||!same()||!(await askMine(document.querySelector('#edWindow [data-edw-save]')))||!same())throw e;await put(e.fresh)}if(!same())return {ok:true};if(form?.isConnected)wdUpEditEnd(form,false);wdRenderUpdates();wdToast('기록을 수정했습니다.');return {ok:true}}
-      catch(e){return {ok:false,message:e?.message||'기록을 수정하지 못했어요. 다시 눌러 주세요.'}}},
-    onClose:({saved,text:letters})=>{if(!same())return;if(!saved&&fieldOnClose)fieldOnClose(letters)}})}
+      try{await saveAsking(from=>put({value,text:letters,base:from}),base,()=>document.querySelector('#edWindow [data-edw-save]'),()=>same()&&late.open);if(!same())return {ok:true};if(form?.isConnected)wdUpEditEnd(form,false);wdRenderUpdates();wdToast('기록을 수정했습니다.');return {ok:true}}
+      catch(e){return {ok:false,fresh:e?.fresh,message:e?.message||'기록을 수정하지 못했어요. 다시 눌러 주세요.'}}}),
+    onClose:({saved,text:letters})=>{late.closed();if(!same())return;if(!saved&&fieldOnClose)fieldOnClose(letters)}})}
 // 앱 점검 03: 조직 기록 고치기 저장 한 곳(글 칸 [저장]·큰 창). 저장 직전 그 기록을 다시 읽어, 고치려는 칸(글·서식 / 날짜)이 고치기를 시작할 때(base)와 같을 때만
 // 방금 읽은 판(updated_at)에 저장한다. AI 한 줄·다른 칸만 바뀐 것은 막지 않는다. updated_at도 함께 옮겨 AI 연결의 판 확인이 앱에서 고친 것을 알아본다.
 // text를 안 주면 날짜(days)만 고친다. 바뀌었으면 code note_changed(error.fresh).
