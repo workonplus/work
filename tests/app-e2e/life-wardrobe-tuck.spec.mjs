@@ -77,6 +77,19 @@ test('몸 그림에 떨어진 무늬·점·선이 남아도 양손이 소매 위
   await sees(board(page), [[[32, 86], 'skin', '왼손'], [[67, 86], 'skin', '오른손'], [[50, 86], 'tan', '손 사이 바지'], [[50, 24], 'skin', '턱'], [[50, 30], 'blue', '깃'], [[85, 133], 'none', '별 무늬'], [[23, 120], 'none', '점'], [[25, 100], 'none', '점 둘'], [[80, 30], 'none', '선']]);
   expect(await board(page).locator('.lo-on').evaluate(el => el.style.aspectRatio.split('/').map(v => Math.round(Number(v)))[0]), '무늬 때문에 그림 칸이 넓어지지 않음').toBe(500); expect(errors).toEqual([]);
 });
+test('목 둘레: 겉옷 깃 위·바깥으로 셔츠 깃이 안 솟고 깃 사이는 보이며, 터틀넥 위로는 안 보이고, 라운드 니트 위로는 그대로 보인다', async ({ page }) => {
+  const shirt = tall(INK.blue, [43, 29, 3, 8], [54, 29, 3, 8], [46, 32, 8, 6], [29, 34, 42, 10], ...arms(34, 45), [36, 32, 28, 50]), coat = tall(INK.green, [41, 32, 5, 6], [54, 32, 5, 6], [28, 35, 18, 10], [54, 35, 18, 10], ...arms(35, 45), [36, 35, 10, 52], [54, 35, 10, 52]);
+  const knit = (...neck) => tall(INK.red, [28, 35, 17, 12], [55, 35, 17, 12], ...arms(35, 45), [36, 41, 28, 38], ...neck), round = knit(), turtle = knit([43, 32, 14, 10]);
+  for (const [why, outer, wear, rows] of [
+    ['겉옷 + 라운드', true, round, [[[45, 30], 'skin', '왼쪽 깃 위 목'], [[54, 30], 'skin', '오른쪽 깃 위 목'], [[47, 36], 'blue', '깃 사이'], [[50, 60], 'red', '니트']]],
+    ['겉옷 + 터틀넥', true, turtle, [[[45, 30], 'skin', '왼쪽 깃 위 목'], [[54, 30], 'skin', '오른쪽 깃 위 목'], [[47, 36], 'red', '터틀넥']]],
+    ['터틀넥만', false, turtle, [[[43, 30], 'none', '터틀넥 위 왼쪽'], [[56, 30], 'none', '터틀넥 위 오른쪽'], [[50, 36], 'red', '터틀넥']]],
+    ['라운드만', false, round, [[[43, 30], 'blue', '왼쪽 깃'], [[56, 30], 'blue', '오른쪽 깃'], [[50, 37], 'blue', '목선 안'], [[50, 60], 'red', '니트']]]
+  ]) {
+    const at = await page.context().newPage(), { errors } = await open(at, 412, 860, { outfit: outer ? ALL : ALL.slice(0, 3), pictures: { [file('wear', 1)]: wear, [file('wear', 2)]: shirt, [file('wear', 4)]: coat } }); await openLook(at);
+    await sees(board(at), rows.map(([p, ink, name]) => [p, ink, `${why} ${name}`])); expect(errors).toEqual([]); await at.close();
+  }
+});
 test('넣어 입기: 앞 허리단이 맨 위인 바지는 허리단이 그대로 보이고, 뒤 허리단이 보이는 바지는 그 자리에 셔츠가 보인다', async ({ page }) => {
   // 400 × 600칸(한 칸 = 2.5). 허리단 바탕은 초록, 아래는 황토. band = 허리단 아래 선까지, dip = 앞 허리선이 가운데에서 처진 깊이(옆 끝은 윗선에서 만남)
   const DARK = [40, 30, 20], across = Array.from({ length: 104 }, (_, i) => 148 + i), sag = x => 1 - ((x + .5 - 200) / 52) ** 2;

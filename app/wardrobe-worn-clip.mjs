@@ -63,16 +63,28 @@ function armsOf(all, first, hem, torso, k, mid) {
   }
   return out;
 }
-/** 덮는 옷의 알파 → 안의 옷이 보여도 되는 자리(0~255, cols × rows). 가려 주는 옷 밑으로는 조금 파고들어 가장자리가 덮는 옷의 선 그대로 보인다. 몸통이 없는 그림이면 null(자르지 않음). */
-export function coverMask(alpha, cols, rows) {
+// 덮는 옷의 목이 안의 깃을 어디까지 내보이나(그림 모양으로만, 요청 4885번): {wrap: 목 앞의 윗줄} 목을 감쌈(터틀넥·끝까지 올린 집업 — 안의 옷은 목 위에 안 보임) |
+// {l, r, ly, ry} 깃이 있음(겉옷·셔츠·깃 선 집업 — 안의 깃은 좌우 깃의 윗끝보다 아래, 그 사이에서만) | null 라운드·브이넥처럼 깃이 없음(셔츠 깃이 목선 위로 그대로 섬).
+// ROOT = 기준 몸에서 목이 어깨로 넓어지는 줄. 깃 윗끝은 목 옆(가운데에서 COLLAR칸 안)의 가장 높은 줄. 깃이 있는 종류(겉옷·셔츠)가 아니면 깃이 그 옷의 어깨(가운데에서 SHOULDERS칸)보다 STAND칸 넘게 서 있어야 깃으로 본다. 감쌈 = 목 앞(WRAP칸 안)의 여덟 할이 ROOT에서 LOW칸 안까지 올라와 덮임.
+const ROOT = 335, COLLAR = [35, 85], WRAP = 40, LOW = 18, STAND = 15, SHOULDERS = 120;
+export function neckOf(alpha, cols, rows, collared = false) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, high = x => { for (let y = 0; y < rows; y++) if (alpha[y * cols + x] >= SOLID) return y; return rows; };
+  const peak = side => { let best = null; for (let d = COLLAR[0] * k; d <= COLLAR[1] * k; d++) { const x = Math.floor(mid + side * d), y = high(x); if (!best || y < best.y) best = {x, y}; } return best; }, l = peak(-1), r = peak(1), top = Math.min(l.y, r.y);
+  if (top > ROOT * ky || (!collared && Math.min(high(Math.floor(mid - SHOULDERS * k)), high(Math.floor(mid + SHOULDERS * k))) - top < STAND * ky)) return null;
+  const front = []; for (let x = Math.ceil(mid - WRAP * k); x < mid + WRAP * k; x++) front.push(high(x)); if (front.filter(y => y <= (ROOT + LOW) * ky).length >= front.length * .8) return {wrap: front.sort((a, b) => a - b)[front.length >> 1]};
+  return {l: l.x, r: r.x + 1, ly: l.y, ry: r.y};
+}
+/** 덮는 옷의 알파 → 안의 옷이 보여도 되는 자리(0~255, cols × rows). 가려 주는 옷 밑으로는 조금 파고들어 가장자리가 덮는 옷의 선 그대로 보인다. 몸통이 없는 그림이면 null(자르지 않음). collared = 깃이 있는 종류(겉옷·셔츠), inner = 안의 옷이 목을 감싸면 그 목 앞의 윗줄(겉옷 깃보다 높은 터틀넥은 자르지 않게). */
+export function coverMask(alpha, cols, rows, {collared = false, inner = null} = {}) {
   const s = coverShape(alpha, cols, rows); if (!s) return null;
-  const k = cols / WORN.w, out = new Uint8Array(cols * rows), low = new Int32Array(cols).fill(-1), high = new Int32Array(cols).fill(rows), solid = i => alpha[i] >= SOLID, [tl, tr] = [s.torso[0] - EDGE * k, s.torso[1] + EDGE * k];
+  const k = cols / WORN.w, ky = rows / WORN.h, out = new Uint8Array(cols * rows), low = new Int32Array(cols).fill(-1), high = new Int32Array(cols).fill(rows), solid = i => alpha[i] >= SOLID, [tl, tr] = [s.torso[0] - EDGE * k, s.torso[1] + EDGE * k];
   for (let y = 0; y <= s.hem; y++) for (let x = 0; x < cols; x++) if (solid(y * cols + x)) { low[x] = y; if (y < high[x]) high[x] = y; }
+  const collar = neckOf(alpha, cols, rows, collared), mid = WORN.mid * k, aboveNeck = (c, x, y) => collar?.wrap !== undefined ? false : collar ? c > collar.l && c < collar.r && y >= Math.min(inner ?? rows, c < mid ? collar.ly : collar.ry) && y < high[x] : c > s.neck.l && c < s.neck.r && (y < s.neck.y || (y < high[x] && y < s.neck.y + DROP * k));
   // 1 = 보여도 되는 빈 곳, 2 = 안 되는 빈 곳, 0 = 덮는 옷
   const kind = new Uint8Array(cols * rows);
   for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
     if (solid(i)) continue; const c = x + .5, o = s.open[y];
-    const front = o && c > o[0] && c < o[1], above = c > s.neck.l && c < s.neck.r && (y < s.neck.y || (y < high[x] && y < s.neck.y + DROP * k)), below = c > tl && c < tr && y > (low[x] < s.hem - CURVE * k ? s.hem : low[x]);
+    const front = o && c > o[0] && c < o[1] && !(collar?.wrap !== undefined && y <= (ROOT + LOW) * ky), above = aboveNeck(c, x, y), below = c > tl && c < tr && y > (low[x] < s.hem - CURVE * k ? s.hem : low[x]);
     const arm = (s.arms.l && y >= s.arms.l.from && c < s.arms.l.edge[y]) || (s.arms.r && y >= s.arms.r.from && c > s.arms.r.edge[y]);
     kind[i] = front || above || below || arm ? 1 : 2;
   }

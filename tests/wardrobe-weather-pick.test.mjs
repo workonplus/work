@@ -86,3 +86,14 @@ test('다시 선택: 추운 날 shuffle 1~200 모두 반팔·반바지 없음, �
   }
   const onlyShorts = CLOSET.filter(x => x.shape !== 'bottom' || x.id === U(23)); assert.ok(pick({clothes: onlyShorts, shuffle: 5, weather: {tmin: -2, tmax: 6}}).length >= 1);
 });
+
+test('목이 감싸인 니트(터틀넥·목폴라·집업) 안에는 깃 있는 셔츠·카라티를 받치지 않는다. 티셔츠와 라운드 니트의 셔츠는 그대로, 저장한 코디도 그대로', () => {
+  const base = CLOSET.filter(x => x.shape !== 'knit' && x.shape !== 'tee' && x.shape !== 'shirt'), shirts = [c(13, '가상 흰 셔츠', 'shirt'), c(14, '가상 하늘 셔츠', 'shirt')], under = (looks, shape) => looks.some(l => shownSlots(l.rows)[shape].length), all = clothes => Array.from({length: 40}, (_, k) => pick({clothes, shuffle: k})).flat();
+  for (const name of ['가상 캐시미어 터틀넥', '가상 목폴라', '가상 풀집 니트', '가상 하프집업 니트', '가상 mock neck knit']) {
+    const knit = c(11, name, 'knit', {favorite: true}), got = all([...base, knit, ...shirts, c(18, '가상 카라티', 'tee')]).filter(l => ids(l).includes(knit.id)); assert.ok(got.length, name); assert.ok(!under(got, 'shirt') && !under(got, 'tee'), name); assert.ok(got.every(l => shownSlots(l.rows).outer.length === 1), `${name}: 겉옷 + 니트 두 겹`); assert.ok(got.every(l => l.why !== '겉옷까지 세 겹'), name);
+    assert.ok(under(all([...base, knit, c(19, '가상 긴팔 티셔츠', 'tee')]), 'tee'), `${name}: 티셔츠는 받침`);
+  }
+  for (const name of ['가상 라운드 니트', '가상 폴라플리스', '가상 폴로 니트']) assert.ok(under(all([...base, c(11, name, 'knit'), ...shirts]).filter(l => shownSlots(l.rows).knit.length), 'shirt'), name);
+  const rows = [entry(U(22), 'bottom'), entry(U(13), 'shirt'), entry(U(11), 'knit'), entry(U(2), 'outer'), entry(U(31), 'shoes')], mine = [c(11, '가상 터틀넥', 'knit'), shirts[0], ...CLOSET.filter(x => [2, 22, 31].map(U).includes(x.id))];
+  assert.ok(pick({clothes: mine, saved: [{name: '가상 출근', rows, made: '2026-12-01'}]}).some(l => /가상 출근/.test(l.why) && shownSlots(l.rows).shirt.length === 1));
+});

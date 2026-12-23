@@ -11,16 +11,16 @@ const shows = (mask, x, y) => mask[y * C + x] === 255, all = (mask, want, points
 const OUT = [[30, 32, '어깨선 위'], [35, 65, '왼팔과 몸통 사이'], [65, 65, '오른팔과 몸통 사이'], [31, 80, '소매 끝'], [26, 50, '옆선 바깥'], [33, 90, '밑단 아래 왼쪽 바깥'], [67, 90, '밑단 아래 오른쪽 바깥']];
 
 test('열린 겉옷: 앞자리·목 위·밑단 아래 가운데만 남고 어깨·소매 틈·소매 끝·옆은 잘린다', () => {
-  const mask = m.coverMask(draw(...COAT), C, R); all(mask, false, OUT); all(mask, true, [[50, 40, '앞자리'], [47, 60, '앞자리 왼쪽 끝'], [52, 80, '앞자리 오른쪽 끝'], [50, 28, '목 위'], [50, 90, '밑단 아래 가운데'], [40, 88, '밑단 아래 앞판 밑'], [45, 60, '앞판 안쪽으로 파고든 한 칸']]);
+  const mask = m.coverMask(draw(...COAT), C, R); all(mask, false, OUT); all(mask, true, [[50, 40, '앞자리'], [47, 60, '앞자리 왼쪽 끝'], [52, 80, '앞자리 오른쪽 끝'], [50, 30, '깃 사이'], [50, 90, '밑단 아래 가운데'], [40, 88, '밑단 아래 앞판 밑'], [45, 60, '앞판 안쪽으로 파고든 한 칸']]);
 });
-test('앞이 닫힌 겉옷: 목 위와 밑단 아래만. 팔과 몸통 사이 틈을 열린 앞으로 보지 않는다', () => {
-  const mask = m.coverMask(draw(...ARMS, [28, 34, 44, 18], [43, 29, 14, 5], [36, 34, 28, 52]), C, R); all(mask, false, OUT); all(mask, true, [[50, 27, '목 위'], [50, 88, '밑단 아래']]); assert.ok(m.coverShape(draw([36, 34, 28, 52]), C, R).open.every(x => !x));
+test('앞이 닫힌 겉옷: 밑단 아래만. 팔과 몸통 사이 틈을 열린 앞으로 보지 않는다', () => {
+  const mask = m.coverMask(draw(...ARMS, [28, 34, 44, 18], [43, 29, 14, 5], [36, 34, 28, 52]), C, R); all(mask, false, OUT); all(mask, true, [[50, 88, '밑단 아래']]); assert.equal(shows(mask, 50, 27), false, '목까지 닫힌 겉옷은 깃 위로도 안 보임'); assert.ok(m.coverShape(draw([36, 34, 28, 52]), C, R).open.every(x => !x));
 });
 test('견디는 그림: 좁게 열림·한쪽으로 치우침·뒷깃이 가로지름(모자·선 깃)·가운데 단추 하나·늘어진 끈·한쪽 앞판이 짧음·짧은 겉옷에 긴 소매', () => {
   const body = (l, r, h = 52) => [...ARMS, [28, 34, 44 - 28 + 2, 14], [54, 34, 18, 14], [36, 34, l - 36, h], [r, 34, 64 - r, h]];
   all(m.coverMask(draw(...body(49, 50)), C, R), true, [[49, 60, '한 칸만 열림']]);
   const side = m.coverMask(draw(...body(40, 45), [45, 34, 10, 14]), C, R); all(side, true, [[42, 60, '왼쪽으로 치우침']]); all(side, false, [OUT[1], OUT[2]]);
-  const hood = m.coverMask(draw(...COAT, [40, 25, 20, 6]), C, R); all(hood, true, [[50, 45, '뒷깃 아래 앞자리'], [50, 24, '목 위']]); all(hood, false, OUT);
+  const hood = m.coverMask(draw(...COAT, [40, 25, 20, 6]), C, R); all(hood, true, [[50, 45, '뒷깃 아래 앞자리']]); all(hood, false, OUT);
   const button = m.coverMask(draw(...COAT, [46, 55, 8, 2]), C, R); all(button, true, [[50, 45, '단추 위'], [50, 70, '단추 아래']]); all(button, false, OUT);
   const string = m.coverMask(draw(...COAT, [49, 36, 1, 20]), C, R); all(string, true, [[47, 45, '끈 왼쪽'], [52, 45, '끈 오른쪽']]);
   const short = m.coverMask(draw(...ARMS, [28, 34, 18, 18], [54, 34, 18, 18], [36, 34, 10, 49], [54, 34, 10, 52]), C, R); all(short, true, [[50, 84, '한쪽이 끝난 뒤의 앞자리'], [40, 85, '짧은 앞판 밑']]); all(short, false, [[35, 70, '왼쪽 틈'], [33, 84, '왼쪽 바깥']]);
@@ -172,4 +172,19 @@ test('어깨 위로 얇게 남은 몸: 윤곽선 두께만큼은 감추고, 목�
   const round = seen(draw([29, 34, 15, 12], [56, 34, 15, 12], [36, 40, 28, 34]), pants); assert.ok(round(43, 33) && round(56, 33) && round(50, 36), '라운드 목선이 시작되는 자리'); assert.equal(round(36, 33), false, '라운드 옷의 어깨 윤곽');
   const wide = seen(low(36), pants); for (const x of [32, 38, 62]) assert.ok(wide(x, 34), `크게 드러난 어깨 ${x}`);
   const vest = seen(draw([38, 33, 5, 40], [57, 33, 5, 40], [38, 45, 24, 26]), pants); for (const [x, y] of [[32, 33], [35, 40], [67, 33], [50, 38]]) assert.ok(vest(x, y), `민소매 맨살 (${x}, ${y})`);
+});
+
+// 목 둘레(기준 몸: 목 폭 10, 어깨로 넓어지는 줄 33). 셔츠 깃은 겉옷 깃보다 높고 넓다(줄 30부터, 43~57).
+const ROUND = [...ARMS, [28, 34, 16, 12], [56, 34, 16, 12], [36, 40, 28, 40], [43, 36, 2, 5], [55, 36, 2, 5]], TURTLE = [...ARMS, [28, 34, 44, 12], [36, 40, 28, 40], [43, 32, 14, 4]], COLLARS = top => [...ARMS, [28, 34, 18, 18], [54, 34, 18, 18], [41, top, 5, 34 - top + 2], [54, top, 5, 34 - top + 2], [36, 34, 10, 52], [54, 34, 10, 52]];
+test('겉옷 깃: 안의 깃은 깃 위·바깥으로 안 나오고, 깃 사이와 앞자리에서는 그대로 보인다(깃 높이마다)', () => {
+  for (const top of [28, 31, 33]) { const mask = m.coverMask(draw(...COLLARS(top)), C, R, {collared: true}); all(mask, false, [[43, top - 2, '왼쪽 깃 위'], [56, top - 2, '오른쪽 깃 위'], [40, top, '왼쪽 깃 바깥'], [59, top, '오른쪽 깃 바깥'], [47, top - 2, '목 옆 깃보다 위']]); all(mask, true, [[47, top + 1, '깃 사이 왼쪽'], [52, top + 1, '깃 사이 오른쪽'], [50, 40, '앞자리'], [50, 60, '앞자리 아래']]); }
+});
+test('깃 없는 라운드 니트: 셔츠 깃이 목선 위로 그대로 선다', () => { all(m.coverMask(draw(...ROUND), C, R), true, [[44, 32, '왼쪽 깃'], [55, 32, '오른쪽 깃'], [50, 36, '목선 안'], [47, 38, '목선 안 왼쪽']]); });
+test('목을 감싼 옷(터틀넥·끝까지 올린 집업): 안의 깃이 목 위에 안 보인다. 집업을 열면 깃 사이로만', () => {
+  for (const [why, boxes, x] of [['터틀넥', TURTLE, 47], ['높은 터틀넥', [...TURTLE, [45, 28, 10, 5]], 44], ['올린 집업', [...TURTLE, [43, 29, 3, 4], [54, 29, 3, 4]], 50]]) { const mask = m.coverMask(draw(...boxes), C, R); all(mask, false, [[42, 31, `${why} 왼쪽`], [57, 31, `${why} 오른쪽`], [50, 27, `${why} 위`], [x, 30, `${why} 목 옆`]]); all(mask, true, [[50, 82, `${why} 밑단 아래`]]); }
+  const zip = m.coverMask(draw(...COLLARS(30)), C, R); all(zip, false, [[43, 28, '열린 집업 깃 위']]); all(zip, true, [[50, 40, '열린 집업 앞자리']]);
+});
+test('겉옷 깃보다 높은 터틀넥은 겉옷 안에서도 목 앞이 잘리지 않는다', () => {
+  const coat = draw(...COLLARS(32)), inner = m.neckOf(draw(...TURTLE, [45, 28, 10, 5]), C, R).wrap; assert.equal(inner, 28); assert.equal(m.neckOf(draw(...ROUND), C, R), null);
+  all(m.coverMask(coat, C, R, {collared: true, inner}), true, [[50, 29, '터틀넥 앞'], [47, 29, '터틀넥 옆']]); all(m.coverMask(coat, C, R, {collared: true, inner}), false, [[50, 26, '그 위'], [40, 30, '겉옷 깃 바깥']]); all(m.coverMask(coat, C, R, {collared: true}), false, [[47, 29, '셔츠 깃']]);
 });
