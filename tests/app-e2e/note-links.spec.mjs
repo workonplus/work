@@ -144,6 +144,11 @@ for(const width of [412,700]){
   await page.locator('#edWindow [data-edw-save]').click();
   await expect.poll(()=>f.posts.length).toBe(1);
   expect(JSON.stringify(f.posts[0].doc)).toContain(`?view=basket&note=${B}`);
+  // 저장하고 열린 새 노트에서 그 링크로 건너가면, 무엇으로 돌아가든 한 번에 새 노트로(요청 4325).
+  const read=page.locator('[data-note-detail] [data-basket-read-text]'),link=read.locator('a',{hasText:'임금 교섭 일정'});
+  for(const back of [()=>page.goBack(),()=>page.keyboard.press('Escape'),()=>page.locator('[data-note-detail] [data-note-back]').click(),()=>page.evaluate(()=>window.KPTURouter.back())]){
+   await link.tap();await expect(read).toContainText('교섭 날짜');await back();await expect(link).toBeVisible();
+  }
   expect(f.errors).toEqual([]);
  });
  test(`폰 고치기: 커서 줄이 자판에 가려도 [[·/ 목록은 자판 위 · [노트 연결]은 찾기 칸으로 (${width})`,async({page})=>{

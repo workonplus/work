@@ -105,11 +105,10 @@ TASK-팀AI삭제 1단계에서 조직 상세의 주간보고·타임라인 AI �
 - `native-auth-bridge.js`
 - `calendar-return-bridge.js`
 - `google-connect-return.js`(구글 연결에서 돌아왔을 때만)
-- `auth-handoff-client.js`
 - `auth-bootstrap.js`
 - `session-resilience.js`
 
-로그인에서 돌아온 값(`#` 뒤·`?handoff=`)은 이 브라우저(또는 폰 앱 안 화면)가 로그인 버튼을 눌러 시작한 로그인일 때만 받는다. 버튼이 `KPTURuntime.login.begin()`으로 10분짜리 표시를 남기고, 받는 쪽은 주소에서 값을 먼저 지운 뒤 `login.take()`가 참일 때만 이어 간다(표시는 한 번 쓰면 모두 지움, 로그아웃 때도 지움). 표시의 저장 이름은 `runtime-client.js`만 가진다.
+로그인은 PC 파일 올리기 앱과 같은 코드 교환 방식(PKCE)이다. 로그인 버튼(`KPTUAuth.googleStart`)이 `KPTURuntime.login.begin()`으로 한 번짜리 짝 값을 만들어 그 브라우저(폰 앱은 앱 안 화면)에 10분 두고, 주소에는 지문과 번호(`lr`)만 싣는다. 돌아온 값 처리는 `runtime-client.js` 한 곳: 불릴 때 바로 주소에서 지우고, 그 번호의 짝 값이 있을 때만 코드를 내어 로그인한다(`login.ready`, `session.ensure()`가 기다림). `#` 뒤에 실린 열쇠는 읽지 않고 지운다. 폰 앱은 바깥 브라우저의 `native-callback.html`(`native-auth-bridge.js`)이 코드와 번호를 앱의 정해진 두 칸(`handoff`·`reason`)으로 넘기고 앱 안 화면이 마무리한다. 순서: runtime(주소 지우기) → 다리 둘 → `login.ready` → `auth-bootstrap.js`·`auth-service.js` → 세션 확인.
 
 Android OAuth 복귀 경로는 별도 기능 수정과 섞지 않음. 인증 UI 변경 시 Android WebView와 일반 브라우저 흐름을 각각 확인함.
 
