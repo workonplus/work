@@ -36,3 +36,23 @@ export async function saveMood(row, rt = window.KPTURuntime) {
 }
 // 모두 삭제: 내 작업공간의 네 표 줄을 한 번에 지운다(서버 함수, 되돌릴 수 없음). 돌려줌 지운 줄 수.
 export const deleteAllMind = (rt = window.KPTURuntime) => rt.api('/rest/v1/rpc/app_mind_delete_all', {method: 'POST', body: {}, singleFlight: false});
+// 알림 켬(설정 한 줄, 기본 꺼짐). 표가 아직 없으면 null. 줄이 없으면 false.
+export async function readRemind(rt = window.KPTURuntime) {
+  const ws = wsId(rt);
+  if (!ws) return false;
+  try { const rows = await rt.api(`${T('prefs')}?workspace_id=eq.${enc(ws)}&select=remind&limit=1`); return Array.isArray(rows) && rows[0]?.remind === true; }
+  catch (error) { if (mindMissing(error)) return null; throw error; }
+}
+export async function saveRemind(on, rt = window.KPTURuntime) {
+  const at = `${T('prefs')}?workspace_id=eq.${enc(wsId(rt))}`, body = {remind: !!on, updated_at: new Date().toISOString()};
+  const got = await write(rt, at, 'PATCH', body);
+  if (Array.isArray(got) && got.length === 1) return got[0].remind === true;
+  return one(await write(rt, T('prefs'), 'POST', {...body, workspace_id: wsId(rt)})).remind === true;
+}
+// 아직 다시 보지 않은 글의 id와 다시 볼 때만(받은 말·답은 읽지 않는다). 표가 없으면 null.
+export async function readWaitTimes(rt = window.KPTURuntime) {
+  const ws = wsId(rt);
+  if (!ws) return [];
+  try { const rows = await rt.api(`${T('pauses')}?workspace_id=eq.${enc(ws)}&outcome=is.null&select=id,review_at&order=review_at.asc&limit=200`, {singleFlight: false}); return Array.isArray(rows) ? rows : []; }
+  catch (error) { if (mindMissing(error)) return null; throw error; }
+}

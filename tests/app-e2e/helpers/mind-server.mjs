@@ -10,21 +10,21 @@ export const U = k => `77000000-0000-4000-8000-${String(k).padStart(12, '0')}`;
 export const ago = min => new Date(Date.parse('2026-10-06T01:00:00Z') - min * 60000).toISOString();
 export const pause = (k, o = {}) => ({ id: U(k), workspace_id: WS, said: `가짜 받은 말 ${k}`, place: 'messenger', first: ['breath'], fact: '', took: '', other: '', unfair: false, reply: `가짜 답 ${k}`, final: '', review_at: ago(-10), outcome: null, helped: [], created_at: ago(5), updated_at: ago(5), ...o });
 
-export function mindServer(page, { pauses = [], controls = [], moods = [], texts = [], noTable = false, denied = false } = {}) {
-  const state = { pauses: [...pauses], controls: [...controls], moods: [...moods], texts: [...texts], calls: [], fail: new Set(), wiped: 0, hold: null };
+export function mindServer(page, { pauses = [], controls = [], moods = [], texts = [], prefs = [], noTable = false, denied = false } = {}) {
+  const state = { pauses: [...pauses], controls: [...controls], moods: [...moods], texts: [...texts], prefs: [...prefs], calls: [], fail: new Set(), wiped: 0, hold: null };
   const json = (r, data, status = 200) => r.fulfill({ status, json: data });
   const install = async () => {
-    await page.route(u => u.origin === SB && /^\/rest\/v1\/app_mind_(pauses|controls|moods|texts)$/.test(u.pathname), async r => {
+    await page.route(u => u.origin === SB && /^\/rest\/v1\/app_mind_(pauses|controls|moods|texts|prefs)$/.test(u.pathname), async r => {
       const req = r.request(), url = new URL(req.url()), name = url.pathname.split('app_mind_')[1], p = url.searchParams, method = req.method();
       state.calls.push({ method, name, query: url.search, body: method === 'GET' || method === 'DELETE' ? null : req.postDataJSON() });
       if (noTable) return json(r, { code: 'PGRST205', message: `Could not find the table 'public.app_mind_${name}'` }, 404);
       if (state.hold) await state.hold;
       if (state.fail.delete(`${method} ${name}`)) return json(r, { message: 'x' }, 500);
       const eq = k => (p.get(k) || '').replace(/^eq\./, ''), rows = state[name];
-      if (method === 'GET') return json(r, denied ? [] : rows);
+      if (method === 'GET') return json(r, denied ? [] : name === 'pauses' && p.get('outcome') === 'is.null' ? rows.filter(x => !x.outcome).map(({ id, review_at }) => ({ id, review_at })) : rows);
       if (denied) return json(r, { code: '42501', message: 'new row violates row-level security policy' }, 403);
       if (method === 'POST') { const body = req.postDataJSON(), row = { id: body.id || U(9000 + ++n), created_at: ago(0), ...body }; state[name] = [row, ...rows]; return json(r, [row], 201); }
-      const hit = x => (p.has('id') ? x.id === eq('id') : x.day === eq('day'));
+      const hit = x => (p.has('id') ? x.id === eq('id') : p.has('day') ? x.day === eq('day') : true);
       if (method === 'PATCH') { const i = rows.findIndex(hit); if (i < 0) return json(r, []); rows[i] = { ...rows[i], ...req.postDataJSON() }; return json(r, [rows[i]]); }
       if (method === 'DELETE') { const i = rows.findIndex(hit); if (i < 0) return json(r, []); const [gone] = rows.splice(i, 1); return json(r, [gone]); }
       return json(r, { message: 'x' }, 405);
@@ -33,8 +33,8 @@ export function mindServer(page, { pauses = [], controls = [], moods = [], texts
       state.calls.push({ method: 'RPC', name: 'delete_all' });
       if (noTable) return json(r, { code: 'PGRST202', message: 'Could not find the function' }, 404);
       if (denied) return json(r, { code: '42501', message: 'MIND_REFUSED' }, 403);
-      const count = state.pauses.length + state.controls.length + state.moods.length + state.texts.length;
-      state.pauses = []; state.controls = []; state.moods = []; state.texts = []; state.wiped++;
+      const count = state.pauses.length + state.controls.length + state.moods.length + state.texts.length + state.prefs.length;
+      state.pauses = []; state.controls = []; state.moods = []; state.texts = []; state.prefs = []; state.wiped++;
       return json(r, count);
     });
   };

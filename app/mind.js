@@ -8,9 +8,13 @@
 // - 전체 기능 작업공간 전용: 서버가 거절하면(또는 표가 아직 없으면) 칸에 아무것도 그리지 않고 홈으로 돌려보낸다. 메뉴·주소는 menu-model.mjs·view-loader.js가 같은 키로 뺀다.
 // - 쓰던 글: 서버의 쓰던 글 보관(input-draft)에는 이 칸 종류가 없어 쓰지 않는다(만들지 않음). 대신 적던 잠깐 멈춤·두 칸 글은 겹을 닫아도(뒤로가기·다른 화면)
 //   이 화면이 열려 있는 동안 그대로 두었다가 다시 열면 이어 쓴다(말없이 버리지 않음). 새로고침하면 사라진다(기기에 남기지 않는다).
-import {WORDS, PLACES, FIRST, HELPED, OTHERS, WHEN, OUT, CATS, MAX, TITLES, labelOf, dayKey, dayText, timeText, waiting, waitLine, pauseRow, newPause, controlRow, moodRow, phrasesOf, mineCount, keptIds, ownLines, candidates, lookOf, toggle} from './mind-model.mjs';
+import {WORDS, PLACES, FIRST, HELPED, OTHERS, WHEN, OUT, CATS, MAX, TITLES, labelOf, dayKey, dayText, timeText, waiting, waitLine, pauseRow, newPause, controlRow, moodRow, phrasesOf, mineCount, keptIds, ownLines, candidates, lookOf, toggle, NOTICE_TEXT} from './mind-model.mjs';
 import {LINE_CATS, lineOf, lineKind, linePool, nextLine} from './mind-lines.mjs';
-import {readMind, addRow, editRow, dropRow, saveMood, deleteAllMind} from './mind-data.js';
+import {readMind, addRow, editRow, dropRow, saveMood, deleteAllMind, readRemind, saveRemind} from './mind-data.js';
+import {partStyles} from './part-styles.js';
+
+// 어느 화면에서나 열리는 겹이라 모양 파일을 이 모듈이 스스로 부른다(화면별 모양 목록에 기대지 않는다).
+await partStyles('mind');
 import {createBackLayer} from './select-mode.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
 import {notify, askConfirm} from './small-notice.js';
@@ -19,7 +23,7 @@ import {waitHtml, failHtml} from './wait-state.js';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const uid = () => crypto.randomUUID();
 const wide = () => window.matchMedia('(min-width: 1100px)').matches;
-const S = {rt: null, box: null, state: 'idle', d: {pauses: [], controls: [], moods: [], texts: []}, layers: [], mood: {words: [], line: '', dirty: false}, loading: null, counts: null, seq: 0, drafts: {pause: null, done: null}};
+const S = {rt: null, box: null, state: 'idle', d: {pauses: [], controls: [], moods: [], texts: []}, layers: [], mood: {words: [], line: '', dirty: false}, loading: null, counts: null, seq: 0, remind: false, drafts: {pause: null, done: null}};
 let layerEl = null;
 const top = () => S.layers[S.layers.length - 1] || null;
 const now = () => new Date();
@@ -32,7 +36,8 @@ async function load({fresh = false} = {}) {
   if (S.state === 'ready' && !fresh) return 'ready';
   S.loading = (async () => {
     try {
-      const got = await readMind(S.rt || window.KPTURuntime);
+      const [got, remind] = await Promise.all([readMind(S.rt || window.KPTURuntime), readRemind(S.rt || window.KPTURuntime)]);
+      S.remind = remind === true;
       if (!got) { S.state = 'missing'; window.__KPTU_MIND_MISSING__ = true; return 'missing'; }
       S.d = got; S.state = 'ready'; window.__KPTU_MIND_MISSING__ = false;
       if (!S.mood.dirty) { const today = got.moods.find(m => m.day === dayKey(now())); S.mood = {words: today ? [...today.words] : [], line: today?.line || '', dirty: false}; }
@@ -256,19 +261,25 @@ function openOwn(L) {
     }});
   sheet.panel.querySelector('#mindOwnText')?.focus({preventScroll: true});
 }
-// 머리 ⋯: 지금은 [모두 삭제] 한 줄(알림 줄은 머리 줄 ‖ 단추 PR에서 더한다 — MENU_ROWS).
-export const MENU_ROWS = [];
+// 머리 ⋯: 두 줄 — [알림 켜기/끄기](기본 꺼짐, 서버 설정)와 [모두 삭제](경고색).
 function openMenu(anchor) {
-  const sheet = openBottomSheet({id: 'mindMenuSheet', label: '마음챙김', trigger: anchor, html: `<div class="mind mind-sheet mind-menu">${MENU_ROWS.map((r, i) => `<button type="button" class="row-act mind-mrow" data-mind-sheet="row" data-v="${i}">${esc(r.label())}</button>`).join('')}<button type="button" class="danger mind-mrow" data-mind-sheet="wipe">모두 삭제</button></div>`,
+  const sheet = openBottomSheet({id: 'mindMenuSheet', label: '마음챙김', trigger: anchor, html: `<div class="mind mind-sheet mind-menu"><button type="button" class="row-act mind-mrow" data-mind-sheet="remind">${S.remind ? '알림 끄기' : '알림 켜기'}</button><button type="button" class="danger mind-mrow" data-mind-sheet="wipe">모두 삭제</button></div>`,
     onClick: async button => {
       const act = button.dataset.mindSheet;
-      if (act === 'row') { await sheet.close(); MENU_ROWS[+button.dataset.v]?.run(); return; }
+      if (act === 'remind') {
+        await sheet.close();
+        const want = !S.remind;
+        try { S.remind = await saveRemind(want, S.rt); } catch (error) { fail(error); return; }
+        notify(S.remind ? `알림을 켰어요 · ‘${NOTICE_TEXT}’만 보여요` : '알림을 껐어요');
+        window.dispatchEvent(new CustomEvent('kptu:mind-remind', {detail: {on: S.remind}}));
+        return;
+      }
       if (act !== 'wipe') return;
       await sheet.close();
       if (!await askConfirm(anchor, {text: '마음챙김 칸에 적은 것을 모두 지워요. 되돌릴 수 없어요.', ok: '모두 삭제', danger: true})) return;
       try { await deleteAllMind(S.rt); } catch (error) { fail(error); return; }
-      closeAll(); S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; S.drafts = {pause: null, done: null};
-      render(); notify('모두 삭제했어요'); window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
+      closeAll(); S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; S.drafts = {pause: null, done: null}; S.remind = false;
+      render(); notify('모두 삭제했어요'); window.dispatchEvent(new CustomEvent('kptu:mind-remind', {detail: {on: false}})); window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
     }});
 }
 

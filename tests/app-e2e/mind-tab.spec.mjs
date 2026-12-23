@@ -216,7 +216,7 @@ test('폰 412: 마음챙김 돌아보기는 횟수만 · ⋯ [모두 삭제]는 
   await layer(page).locator('[data-mind="back"]').first().click();
   await home(page).locator('[data-mind="menu"]').click();
   const menu = page.locator('#mindMenuSheet');
-  await expect(menu.locator('button')).toHaveText(['모두 삭제']);
+  await expect(menu.locator('button')).toHaveText(['알림 켜기', '모두 삭제']);
   await menu.locator('[data-mind-sheet="wipe"]').click();
   await expect(page.getByText('마음챙김 칸에 적은 것을 모두 지워요. 되돌릴 수 없어요.')).toBeVisible();
   expect(srv.state.wiped).toBe(0);

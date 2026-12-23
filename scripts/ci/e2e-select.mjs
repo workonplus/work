@@ -124,6 +124,7 @@ export const SCREEN_VIEWS = new Map([
   ['standard-interactions.spec.mjs', ['basket', 'library', 'files', 'photos', 'brief', 'reading', 'outside', 'tasks']],
   ['life-tab.spec.mjs', ['habits', 'wardrobe', 'plants']],
   ['mind-tab.spec.mjs', ['mind']],
+  ['mind-anywhere.spec.mjs', ['mind']],
   ['life-plants-past.spec.mjs', ['plants']],
   ['life-wardrobe-past.spec.mjs', ['wardrobe']],
   ['life-plants.spec.mjs', ['plants']],

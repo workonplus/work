@@ -122,3 +122,15 @@ test('화면 글자: 판정·진단·예측 꼴과 보내기 단추가 없다, �
   for (const f of files.filter(x => x !== 'mind-data.js')) assert.doesNotMatch(read('app/' + f).replace(/^\s*\/\/.*$/gm, ''), /app_mind_/, f);
   assert.equal(M.NOTICE_TEXT, '다시 볼 글이 있어요');
 });
+test('머리 줄 ‖ 단추 모듈: 같은 기능 키·같은 고정 문장, 받은 말을 읽지 않고, 화면 프로그램을 미리 받지 않는다', async () => {
+  const src = read('app/mind-anywhere.js'), code = src.replace(/^\s*\/\/.*$/gm, '');
+  assert.match(code, /PAUSE_FEATURE = 'full_app'/); assert.match(code, /REMIND_TEXT = '다시 볼 글이 있어요'/);
+  assert.equal(M.NOTICE_TEXT, '다시 볼 글이 있어요');
+  assert.doesNotMatch(code, /^import .*mind\.js/m, 'mind.js는 누를 때만(import())');
+  assert.deepEqual([...code.matchAll(/^import .* from '(.+)';$/gm)].map(m => m[1]), ['./menu-layout.js']);
+  assert.doesNotMatch(code, /said|reply|final|\.body/);
+  assert.match(code, /Array\.isArray\(f\) && f\.includes\(PAUSE_FEATURE\)/, '기능 답을 모르면 만들지 않는다');
+  // 다시 볼 때 읽기는 id와 시각만
+  assert.match(read('app/mind-data.js'), /outcome=is\.null&select=id,review_at&/);
+  assert.match(read('app/topbar-actions.js'), /^import '\.\/mind-anywhere\.js';/m);
+});
