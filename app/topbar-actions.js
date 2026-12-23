@@ -343,10 +343,10 @@ async function openWriter(kind='update',resume=null){
     // (the letters, and the saved form so the formats come back) for the next time.
     const [{openUpdateWindow}]=await Promise.all([import('./update-window.js'),window.KPTUViewLoader?.prepare?.('basket')]);
     if(owner!==window.KPTURuntime?.session?.read?.()?.user?.id)return;
-    return !!openUpdateWindow({...(resume?{doc:resume.body?.doc||null,place:resume.body?.places||null,resume}:{text:writeDraft,doc:writeDraftDoc}),title:'쓰기',onClose:(text,{saved,value})=>{
+    return !!openUpdateWindow({...(resume?{doc:resume.body?.doc||null,place:resume.body?.places||null,resume}:{text:writeDraft,doc:writeDraftDoc}),title:'쓰기',onClose:(text,{saved,value,saving})=>{
       if(saved){writeDraft='';writeDraftDoc=null;return}
       writeDraft=text.trim()?text:'';writeDraftDoc=writeDraft?value:null;
-      if(writeDraft)writeToast('저장하지 않은 글은 같은 쓰기 창을 다시 열면 이어서 쓸 수 있어요.');
+      if(writeDraft&&!saving)writeToast('저장하지 않은 글은 같은 쓰기 창을 다시 열면 이어서 쓸 수 있어요.');
     }});
   }catch(error){console.error('menu write',error);writeToast('쓰기 화면을 열지 못했어요. 다시 시도해 주세요.')}
   finally{writerOpening=false}
