@@ -69,9 +69,15 @@ const hasMark = row => /^[0-9a-f]{16}$/.test(typeof row?.[MARK] === 'string' ? r
 
 // ── 저장소: 런타임마다 하나, 주인(사람:작업공간)이 바뀌면 새로 ──
 const states = new WeakMap();
+// direct: 그 표를 바로 고친 마지막 저장 번호(무엇을 고쳤는지 모르는 알림은 directAll = 모든 목록). 화면을 기다리게 할지만 정하고, 다시 묻는지는 모든 저장이 정한다.
+const direct = new Map(); let directAll = 0;
 let saves = 0; // 이 탭의 저장 번호. 읽기는 자기가 시작할 때의 번호를 기억해, 그 뒤 저장이 있었으면 앞 답을 믿지 않는다.
 /** 이 탭이 목록을 바꿨을 수 있다(저장 함수가 끝나면 — 실패했어도 — 부른다). 다음 읽기는 반드시 서버에 다시 묻는다. */
-export const listsChanged = () => { saves++; };
+export const listsChanged = event => {
+  saves++;
+  const path = event?.detail?.path;
+  if (!path) directAll = saves; else for (const {table} of Object.values(LISTS)) if (new RegExp(`/${table}(\\?|$)`).test(path)) direct.set(table, saves);
+};
 /** 저장 요청 하나: 성공·실패와 상관없이 끝나면 알린다(응답만 잃은 저장, 다른 기기가 먼저 고쳐 거절된 저장 뒤에도 새로 묻게). */
 export async function writeThenAsk(api, path, options) { try { return await api(path, options); } finally { listsChanged(); } }
 function ownerOf(rt) {
@@ -165,8 +171,8 @@ function sync(state, list, def, name, lane = 'front') {
 /**
  * 목록 한 벌을 서버와 맞춰 새 사본으로 돌려준다. null = 이 서버는 판을 모름 → 부른 쪽이 예전처럼 통째로 읽는다(이번 접속 동안).
  * 네트워크·로그인 실패는 그대로 던진다(가진 옛 목록을 새것처럼 주지 않는다).
- * onFresh를 주면 기다리지 않는 읽기: 가진 것이 있고 그 뒤 이 탭의 저장이 없으면 그것을 바로 주고, 뒤에서 맞춰 달라졌을 때만 onFresh(새 줄)를 한 번 부른다.
- * 저장이 있었으면 onFresh가 있어도 기다린다(방금 고친 것이 옛 모양으로 보이지 않게). 뒤에서 맞추기가 실패하면 부르지 않고, 다음 읽기가 다시 묻는다.
+ * onFresh를 주면 기다리지 않는 읽기: 가진 것이 있고 그 뒤 이 탭이 그 표를 바로 고친 저장이 없으면 그것을 바로 주고, 뒤에서 맞춰 달라졌을 때만 onFresh(새 줄)를 한 번 부른다.
+ * 그 표를 고쳤으면 onFresh가 있어도 기다린다(방금 고친 것이 옛 모양으로 보이지 않게). 뒤에서 맞추기가 실패하면 부르지 않고, 다음 읽기가 다시 묻는다.
  */
 export async function readList(name, {rt = globalThis.window?.KPTURuntime, onFresh = null} = {}) {
   const def = LISTS[name], state = def && stateOf(rt);
@@ -174,8 +180,8 @@ export async function readList(name, {rt = globalThis.window?.KPTURuntime, onFre
   let list = state.lists.get(name);
   if (!list) state.lists.set(name, list = {old: false, held: null, at: 0, saves: -1, run: null, reads: 0, notes: new Map()});
   if (list.old) return null;
-  const had = list.saves === saves ? list.held : null;
-  if (had && list.run?.saves !== saves && Date.now() - list.at < FRESH_MS) return give(list, had);
+  const had = list.saves >= Math.max(directAll, direct.get(def.table) || 0) ? list.held : null;
+  if (had && list.saves === saves && list.run?.saves !== saves && Date.now() - list.at < FRESH_MS) return give(list, had);
   if (had && onFresh) {
     void (async () => {
       // 뒤에서 맞추는 사이 이 탭이 저장했으면 그 답은 저장 전 것일 수 있다 — 다시 맞춘 것만 준다.

@@ -5,7 +5,7 @@
 //  - 목록의 '일시'는 저장 시각이 직접 고른 값이 아닐 때만 전문 앞부분에서 시각을 읽으므로(meeting-when.js) 그런 줄의 전문만 더 받는다.
 //  - 자료 글자(extracted_text)는 서버(검색·AI)만 읽는다.
 // 열이 서버에 없어 읽기가 거절되면(칸이 늘어나기 전 서버) 예전처럼 select=*로 한 번 더 읽는다.
-// 나가는 데이터 04(요청 #4954): 자료·사업 보고·사업 나무 목록은 앱에 한 벌(list-sync.mjs, 약속 docs/design/list-sync.md)이다. 처음만 전부 받고, 그다음부터는
+// 나가는 데이터 04(요청 4954): 자료·사업 보고·사업 나무 목록은 앱에 한 벌(list-sync.mjs, 약속 docs/design/list-sync.md)이다. 처음만 전부 받고, 그다음부터는
 // 바뀐 것이 있는지만 물어 바뀐 줄만 받는다. 이 파일의 읽기 함수를 부르는 화면은 모두 그 한 벌을 쓴다. 판을 모르는 서버면 아래 예전 길로 통째로 읽는다.
 import {storedTimeIsSet} from './meeting-when.js';
 import {readPages,listOf} from './page-reads.mjs';

@@ -5,7 +5,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {selectRows, stampLists} from './app-e2e/helpers/speed-real-data.mjs';
 const listeners = {};
 globalThis.window = {addEventListener: (name, fn) => (listeners[name] ||= []).push(fn), dispatchEvent: () => {}};
-const fire = name => (listeners[name] || []).forEach(fn => fn({}));
+const fire = (name, detail) => (listeners[name] || []).forEach(fn => fn({detail}));
 const {LISTS, sortRows, listInfo, readList} = await import('../app/list-sync.mjs');
 const {readDocuments, readMeetings, readSpaces, readChangedReports, TEXT_KEEP_MS, DOCUMENT_LIST_FIELDS, MEETING_LIST_FIELDS} = await import('../app/report-list-read.js');
 await import('../app/project-catalog.js');
@@ -117,6 +117,10 @@ test('기다리지 않는 읽기: 가진 것을 바로 주고, 바뀌었을 때�
   assert.equal(calls.length, 1); assert.deepEqual(calls[0], w.docTruth());
   // 이 탭이 방금 저장했으면 기다렸다가 새것을 준다.
   w.find(D, 3).title = '이 탭'; fire('kptu:api-saved'); assert.equal((await w.docs({onFresh})).find(d => d.id === uid(3)).title, '이 탭');
+  // 다른 표를 고친 저장·서버 함수 부름은 화면을 기다리게 하지 않되, 뒤에서 반드시 새로 묻는다(2초 안이라도).
+  w.take(); calls.length = 0; w.find(D, 3).title = '함수가 고침'; fire('kptu:api-saved', {path: '/functions/v1/library-files'}); assert.equal((await w.docs({onFresh})).find(d => d.id === uid(3)).title, '이 탭');
+  await new Promise(r => setTimeout(r, 30)); assert.equal(calls[0].find(d => d.id === uid(3)).title, '함수가 고침');
+  w.find(D, 3).title = '바로 고침'; fire('kptu:api-saved', {path: '/rest/v1/app_documents?id=eq.x'}); assert.equal((await w.docs({onFresh})).find(d => d.id === uid(3)).title, '바로 고침');
   // 뒤에서 맞추는 사이 저장: 저장 전 답은 주지 않고 다시 맞춘 것만.
   wait(5000); calls.length = 0; w.find(D, 3).title = '저장 전'; let once = true;
   w.state.before = ({path}) => { if (once && /id=in\./.test(path)) { once = false; return Promise.resolve().then(() => {}); } }; const run = w.docs({onFresh});
