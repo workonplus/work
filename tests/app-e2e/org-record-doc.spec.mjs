@@ -2,6 +2,7 @@ import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
 import {typeInto} from './helpers/note-editor.mjs';
+import {answerAsk} from './helpers/small-notice.mjs';
 // ED③ 기록(설계 11.4 순서 5): 담당조직 기록의 서식. 서식이 있는 기록(doc)은 목록에서 서식 그대로 보이고, [수정]은 새 큰 창에서만 연다.
 // 서식이 없는 옛 기록은 글자로 보이고, 인라인 칸의 ⤢로 새 창을 열어 저장하면 글자와 서식(doc)이 한 번에 저장된다(doc이 없는 줄에만 쓰기).
 // 저장 직전 그 기록을 다시 읽어 그사이 다른 곳에서 바뀌었으면 거절한다. 이름은 모두 합성 값이다.
@@ -88,7 +89,8 @@ test('그사이 다른 곳에서 바뀐 기록은 덮어쓰지 않고 안내한�
  state.updates.find(u=>u.id==='u-doc').raw_text='다른 기기에서 고친 글';
  await typeInto(page,text,'내가 고친 글');
  await win.locator('[data-edw-save]').click();
- await expect(win.locator('.ed-window-status')).toContainText('다른 곳에서 바뀐 기록이에요');
+ expect(await answerAsk(page,false)).toContain('내 글로 저장할까요?'); // 앱 점검 03: 고르게 묻고, 취소면 창과 글이 남는다
+ await expect(win.locator('.ed-window-status')).toContainText('다른 곳에서 바뀌어 저장하지 않았어요');await expect(text).toContainText('내가 고친 글');
  expect(state.patches).toEqual([]);await expect(win).toBeVisible();
  expect(errors).toEqual([]);
 });
