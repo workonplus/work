@@ -74,7 +74,7 @@ test('안내 한 줄: 상황마다 하나, 잘 들어오면 없음', () => {
   assert.equal(noteLine({app: ''}).text, '폰 앱에서 가져와요');
   assert.equal(noteLine({app: '', any: true}), null);
   assert.equal(noteLine({app: '', walk: false}), null);
-  assert.match(noteLine({app: 'old', any: true}).text, /업데이트하면/);
+  assert.match(noteLine({app: 'old', any: true}).text, /새 판으로/);
   assert.equal(t({state: 'ask'}).act, 'ask');
   assert.equal(t({state: 'ask', denied: true}).act, 'settings');
   assert.equal(t({state: 'no-app'}).act, 'install');
