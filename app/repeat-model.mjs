@@ -7,12 +7,13 @@ export const SHAPES = Object.freeze([
   Object.freeze({id: 'distance', name: '거리·시간', desc: '거리와 시간을 적어요', cadence: 'weekly_n', perWeek: 3}),
   Object.freeze({id: 'meal', name: '먹은 음식', desc: '먹은 음식을 적어요', cadence: 'log'}),
   Object.freeze({id: 'drink', name: '마신 술', desc: '마신 술을 적어요', cadence: 'log', logOnly: true}), // 음주 = 기록만 고정(설계 13절, 서버 제약 20261212213000)
+  Object.freeze({id: 'steps', name: '걸음 수', desc: '걸음·거리·운동 시간을 폰 앱이 가져와요', cadence: 'daily', presetOnly: true}), // HLTH-걷기(요청 4321번): 본보기로만 만든다(한 사람에 하나, 서버 20261221090000)
 ]);
 // 만들기 칸 본보기(요청 4312): 고르면 이름·기록 방식(서버 값 shape)·자주가 채워지고, 그 방식의 한 줄 설명만 보인다. '직접 만들기'만 방식을 직접 고른다.
 export const PRESETS = Object.freeze([
   Object.freeze({id: 'walk', name: '걷기·달리기', title: '걷기', shape: 'distance'}),
-  // 요청 4424: 걸음 수 본보기 = 했음 줄 숫자 칸(단위 '보') + 하루 목표(fields.goal.num, 서버 20261214150000). 새 저장소 없음.
-  Object.freeze({id: 'steps', name: '걸음 수', title: '걷기', shape: 'check', desc: '하루 걸음 수를 적어요', fields: Object.freeze({number_unit: '보', goal: Object.freeze({num: 10000})})}),
+  // 요청 4321번: 걸음 수 본보기 = 폰 앱이 삼성 헬스 걸음을 가져오는 'steps' 모양 + 하루 목표 7,000(fields.goal.num). 앞 본보기(숫자 칸 '보', 요청 4424)로 만든 습관은 그대로 쓰고, 폰에서 허용하면 이어 쓴다(repeat-steps.js).
+  Object.freeze({id: 'steps', name: '걸음 수', title: '걷기', shape: 'steps', fields: Object.freeze({goal: Object.freeze({num: 7000})})}),
   Object.freeze({id: 'strength', name: '근력 운동', title: '근력 운동', shape: 'sets'}),
   Object.freeze({id: 'meal', name: '식사', title: '식사', shape: 'meal'}),
   Object.freeze({id: 'drink', name: '음주', title: '음주', shape: 'drink'}),
@@ -199,6 +200,7 @@ export function mealBand(kcal, base) {
 
 // ---- 요청 4424: 숫자 칸(했음 줄 number_unit)이 있는 '했다·안 했다' 습관의 하루 목표(예: 걸음 10,000보). 저장 자리 = 기존 fields.goal 의 num 하나. ----
 export const CHECK_GOAL_MAX = 1000000;
+export const STEPS_GOAL = 7000; // 걷기 하루 목표를 비웠을 때(요청 4321번 D5)
 export function cleanCheckGoal(raw) {
   const v = raw?.num;
   if (v === '' || v == null) return {goal: null};
@@ -206,8 +208,9 @@ export function cleanCheckGoal(raw) {
   if (!Number.isFinite(n) || n < 1 || n > CHECK_GOAL_MAX) return {error: `하루 목표는 1~${CHECK_GOAL_MAX.toLocaleString('ko-KR')}로 넣어 주세요.`};
   return {goal: {num: Math.round(n * 10) / 10}};
 }
-// 저장된 목표 읽기(숫자 칸이 있는 했다·안 했다 습관만). 없으면 null.
+// 저장된 목표 읽기(숫자 칸이 있는 했다·안 했다 습관과 걷기). 없으면 null, 걷기는 기본 목표.
 export function checkGoalOf(track) {
+  if (track?.shape === 'steps') return cleanCheckGoal({num: track.fields?.goal?.num}).goal?.num ?? STEPS_GOAL;
   if (track?.shape !== 'check' || !track?.fields || !('number_unit' in track.fields)) return null;
   const g = track.fields.goal;
   if (!g || typeof g !== 'object' || Array.isArray(g) || typeof g.num !== 'number') return null;
@@ -234,6 +237,11 @@ export function trackDraft({name, shape = 'check', cadence, perWeek, weekdays, f
   // MEALPHOTO(요청 4344): 식사 모양만 하루 목표(fields.goal, 서버 검사 private.app_repeat_goal_ok와 같은 범위). 비운 칸 = 그 목표 없음.
   if (shape === 'meal' && fields?.goal) {
     const g = cleanMealGoal(fields.goal);
+    if (g.error) return {error: g.error};
+    if (g.goal) out.fields = {goal: g.goal};
+  }
+  if (shape === 'steps' && fields?.goal) {
+    const g = cleanCheckGoal(fields.goal);
     if (g.error) return {error: g.error};
     if (g.goal) out.fields = {goal: g.goal};
   }
