@@ -149,6 +149,8 @@
     if(next===current)return;
     const state={...(history.state||{}),kptuView:view};
     delete state[LAYERS];delete state[PICK];
+    // 새로 쌓는 칸은 창의 것이 아니다: 이름을 베끼면 앞 화면의 창이 닫힐 때 이 칸을 제 칸으로 알고 지워 화면이 되돌아간다.
+    if(!replace)delete state.kptuOverlay;
     if(replace)history.replaceState(state,'',next);
     else history.pushState(state,'',next);
   }
@@ -233,7 +235,7 @@
     if(alive===null){
       // Without entry positions (no Navigation API): the old rule, back only when the layer is the top of this entry.
       if(topOf(history.state)!==layer.name)return Promise.resolve();
-      releasing++;
+      releasing++;watchBacks();
       const done=new Promise(resolve=>released.push(resolve));
       history.back();
       return done;
@@ -244,7 +246,7 @@
     const done=new Promise(resolve=>released.push(resolve));
     if(!closing){
       closing={low:layer.index};
-      releasing++;
+      releasing++;watchBacks();
       queueMicrotask(leaveClosed);
     }else closing.low=Math.min(closing.low,layer.index);
     return done;
@@ -258,42 +260,58 @@
     const target=Math.max(batch.low-1,keep);
     const delta=entry?target-standIndex(entry):0;
     if(delta<0){landing=target;history.go(delta);return}
-    releasing--;
-    if(!releasing){landing=null;flushPending();settleReleased()}
+    if(!--releasing)backsDone();
+  }
+  // 부른 뒤로가기가 모두 왔다(또는 오지 않기로 했다): 미뤄 둔 이동 → 옆 칸·겹·자리 차례로 적고, 기다리던 곳에 알린다.
+  function backsDone({settle=true}={}){
+    releasing=0;landing=null;windowHeld=false;clearTimeout(backsTimer);
+    writeLateSteps();flushPending();
+    if(settle)settleReleased();
+  }
+  // 안전판(한 곳): 부른 뒤로가기가 끝내 오지 않는 브라우저·경우에도 주소·자리·겹이 미뤄진 채 멈추지 않게 푼다(small-notice.js의 0.4초와 같은 뜻).
+  // 보통은 수십 ms 안에 온다. 느린 기기에서 먼저 풀어 버리지 않게 넉넉히 둔다.
+  const BACK_GIVE_UP_MS=2000;let backsTimer=0;
+  function watchBacks(){
+    clearTimeout(backsTimer);
+    backsTimer=setTimeout(()=>{if(!releasing)return;window.KPTUMobileModalHistory?.giveUp?.();closing=null;backsDone()},BACK_GIVE_UP_MS);
   }
   function settleReleased(){const list=released;released=[];list.forEach(resolve=>queueMicrotask(resolve))}
   // STAB-흔들림 3654: 닫은 겹의 뒤로가기가 아직 오지 않았으면 그 약속(없으면 null). 제 기록 칸을 넣는 메뉴·작은 창(menu-dismiss.js menusSettling)이
   // 그 뒤에 열어야, 늦게 온 뒤로가기가 막 연 메뉴의 칸을 지워 메뉴를 닫지 않는다.
   function layerSettling(){holdForWindow();return releasing?new Promise(resolve=>released.push(resolve)):null}
   // A view change ends the layers of the view left; their owners close them on kptu:view-changed.
-  function forgetLayers(){layers.length=0;deferred=[];releasing=0;closing=null;landing=null;lateStep=null;windowHeld=false;pendingSub=null;pendingPlace=null;settleReleased()}
+  function forgetLayers(){layers.length=0;deferred=[];releasing=0;closing=null;landing=null;lateSteps=[];windowHeld=false;clearTimeout(backsTimer);pendingSub=null;pendingPlace=null;settleReleased()}
   // 닫힌 창(.modal)·겹의 뒤로가기가 아직 오지 않은 사이의 화면 이동: 화면은 바로 바꾸고, 주소(기록 칸)는 그 뒤로가기가 온 뒤에 적는다.
   // 먼저 적으면 늦게 온 뒤로가기가 새 칸을 지워 떠난 화면으로 되돌아간다(새 노트 [저장] 직후 다른 화면으로 가면 노트로 돌아가던 것).
   // 기다리는 동안 새 화면의 자리·겹은 겹 닫기와 같은 길(releasing)로 함께 미뤄진다.
-  let lateStep=null,windowHeld=false;
+  // 기다리는 동안 여러 번 옮기면 걸음을 차례로 모은다(주소만 바꿔 쓰는 걸음은 앞 걸음에 합친다 — 앞 걸음이 쌓을 칸은 그대로 쌓는다).
+  let lateSteps=[],windowHeld=false;
   // 창의 뒤로가기는 mobile-modal-history.js가 부른다. 그것도 '닫는 중인 겹' 하나로 센다: 그 사이의 이동·자리·새 겹이 모두 도착한 뒤에 적힌다.
   function holdForWindow(){
     const windows=window.KPTUMobileModalHistory,entry=here();
     if(windowHeld||!windows?.leaving?.())return;
     if(entry&&layers.some(layer=>layer.key===entry.key))return; // 지금 칸은 창 위에 아직 열린 겹의 것이다
-    windowHeld=true;releasing++;
+    windowHeld=true;releasing++;watchBacks();
     if(entry&&!closing)landing=standIndex(entry)-1;
     // 숨긴 직후라 아직 부르지 않았을 수 있다. 끝내 부르지 않으면(창의 주인이 제 기록 칸을 직접 치움) 기다리지 않는다.
     queueMicrotask(()=>{
       if(!windowHeld||windows.leaving())return;
       windowHeld=false;
       if(Number.isInteger(landing))landing++;
-      if(--releasing)return;
-      landing=null;writeLateStep();flushPending();settleReleased();
+      if(!--releasing)backsDone();
     });
   }
-  function writeLateStep(){
-    const step=lateStep;lateStep=null;
-    if(!step)return false;
-    if(!step.replace)rememberScroll(here()?.key,step.y); // 떠난 화면의 자리는 뒤로가기가 닿은 그 화면의 칸에
-    if(api.current===step.view)syncUrl(step.view,{replace:step.replace,sub:step.sub});
-    rememberRoute();
-    return true;
+  function writeLateSteps(){
+    const steps=lateSteps;lateSteps=[];
+    for(const step of steps){
+      if(!step.replace)rememberScroll(here()?.key,step.y); // 떠난 화면의 자리는 그 화면의 칸에
+      syncUrl(step.view,{replace:step.replace,sub:step.sub});
+    }
+    if(steps.length)rememberRoute();
+  }
+  function addLateStep(steps,step){
+    const last=steps.at(-1);
+    return last&&step.replace?[...steps.slice(0,-1),{...step,replace:last.replace,y:last.y}]:[...steps,step];
   }
   function flushPending(){
     const step=pendingSub,where=pendingPlace;pendingSub=null;pendingPlace=null;
@@ -382,8 +400,8 @@
     if(releasing){
       releasing--;
       // 미뤄 둔 이동이 있으면 뒤로가기는 닫힌 창·겹의 칸을 치운 것뿐이다: 새 화면의 주소를 적고 화면은 그대로 둔다.
-      const stepped=!!lateStep;
-      if(!releasing){landing=null;windowHeld=false;writeLateStep();flushPending();}
+      const stepped=lateSteps.length>0;
+      if(!releasing)backsDone({settle:false});else watchBacks();
       if(!stepped)restoreFromUrl('popstate');
       if(!releasing)settleReleased();
       return;
@@ -828,15 +846,15 @@
     const changing=!!api.current&&api.current!==view;
     const writes=updateUrl&&(appReady()||authenticatedShellReady());
     holdForWindow();
-    const held=windowHeld,late=writes&&source!=='popstate'&&(changing||lateStep)?releasing-(closing?1:0):0;
+    const held=windowHeld,late=writes&&source!=='popstate'&&(changing||lateSteps.length)?releasing-(closing?1:0):0;
     if(changing){
       // The screen left keeps its scroll position on its own entry: the entry shown now (a step), or the one just left (Back/Forward).
       if(source==='popstate'){if(fromEntry)rememberScroll(fromEntry.key,fromEntry.y)}
       else rememberScroll(entry?.key,window.scrollY);
     }
-    const leftStep=lateStep,leftY=window.scrollY;
+    const steps=lateSteps,leftY=window.scrollY;
     if(api.current!==view){forgetLayers();pickNow=null}
-    if(late>0){releasing=late;windowHeld=held;lateStep={view,sub,replace:replaceUrl||source==='api',y:leftStep?leftStep.y:leftY}}
+    if(late>0){releasing=late;windowHeld=held;lateSteps=addLateStep(steps,{view,sub,replace:replaceUrl||source==='api',y:leftY});watchBacks()}
     document.querySelectorAll('#appView .view-panel').forEach(panel=>panel.classList.toggle('hidden',panel!==target));
     syncNavigationState(view);
     api.current=view;api.sub=sub;
@@ -976,7 +994,7 @@
   // go() was asked meanwhile (then the late press must not take the screen back from it).
   const askGo=()=>++goSeq;
   const stillLatest=token=>token===goSeq;
-  const api={current:null,sub:null,panelOf,go,leaveToBrowser,askGo,stillLatest,setSub,place,setPlace,dropPlaces,on,noteAlias,takeEntry,detect,bind,restoreFromUrl,keepActiveNavigationVisible,back,forward,canBack,canForward,openFrom,keepBack,adoptSourceWindow,layer:{open:openLayer,settling:layerSettling},pick:{record:recordPick,on:onPick},syncNavigation:()=>{if(api.current)syncNavigationState(api.current)}};
+  const api={current:null,sub:null,panelOf,go,leaveToBrowser,askGo,stillLatest,setSub,place,setPlace,dropPlaces,on,noteAlias,takeEntry,detect,bind,restoreFromUrl,keepActiveNavigationVisible,back,forward,canBack,canForward,openFrom,keepBack,adoptSourceWindow,layer:{open:openLayer,settling:layerSettling,backs:()=>releasing-(closing?1:0)-(windowHeld?1:0)},pick:{record:recordPick,on:onPick},syncNavigation:()=>{if(api.current)syncNavigationState(api.current)}};
   legacyAddress(); // 첫 화면 이름을 정하는 loader-v2.js·화면 모듈이 주소를 읽기 전에
   window.KPTURouter=api;
   // NAV-PC앞뒤통일: one notice after the history position or the screen changed, so the top line repaints ‹ › from canBack/canForward.
@@ -999,7 +1017,8 @@
     rememberRoute();
     movedSoon();
   });
-  window.addEventListener('popstate',()=>{
+  window.addEventListener('popstate',event=>{
+    window.KPTUMobileModalHistory?.arrived?.(event);
     if(returningTo&&window.navigation?.currentEntry?.key===returningTo){returningTo=null;traverseDelta=0;rememberRoute();return;}
     onTraversal();
     traverseDelta=0;
