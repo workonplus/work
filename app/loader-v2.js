@@ -6,6 +6,10 @@
   // PERF-첫로딩 P4: /*static-chain*/ 목록에는 뿌리 파일만 적는다. Pages 빌드(scripts/build-pages.mjs fillStaticChains)가 그 정적 import 사슬 전체를 채운다
   // (modulepreload는 적힌 파일만 받으므로, 사슬을 단계마다 줄 서서 받지 않게).
   const preload=paths=>{for(const path of paths){const link=document.createElement('link');link.rel='modulepreload';link.href=path;document.head.appendChild(link)}};
+  // SHARE-저장하나(요청 4992): 폰 공유로 새로 열렸으면 공유한 칸을 앱에 미리 묻는다(아래 로그인 확인 뒤, 라우터가 주소를 읽기 전에 쓴다). 그 밖에는 아무것도 하지 않는다.
+  const firstSearch=location.search; // 아래 로그인 단계가 handoff를 주소에서 지우기 전 글자
+  const shareStart=/KPTUAndroid/i.test(navigator.userAgent||'')&&/[?&](share|handoff)=/.test(firstSearch)
+    ?import('./share-start.mjs').then(async m=>{const answer=await m.askShareStart(window,firstSearch);return()=>m.placeShareStart(window,answer)}).catch(()=>null):null;
   const runtimeReady=import('./runtime-client.js');
   // 로그인 확인에 쓰는 파일(기능 모듈 아님): 차례로 실행하되 받기는 처음에 한꺼번에.
   preload(/*static-chain*/['./auth-handoff-client.js','./auth-bootstrap.js','./auth-service.js']);
@@ -81,6 +85,7 @@
     else redirectToLogin();
     return;
   }
+  if(shareStart)(await shareStart)?.();
   // 로그인 확인 뒤: 다음 묶음(앱 바탕·사업 공간 확인 — 로그인한 누구나 받는 것)은 첫 묶음과 함께 받아만 둔다.
   // 화면 기능 모듈(view-loader·창 그릇 등)은 사업 공간 소유자로 확인된 뒤에만 받는다(비구성원은 거절 화면만, nonmember-access 시험).
   preload(/*static-chain*/['./action-labels.js','./topbar-actions.js','./context-menu.js','./select-menu.js','./date-field.js','./team.js']);

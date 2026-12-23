@@ -538,7 +538,7 @@
   // false (or a failure) stops: no step is taken and openFrom answers false.
   // 쓰던 글 물음(요청 4973): 화면 이동이 [나가기]를 묻느라 멈추면 openFrom은 답을 기다린다. [나가기]면 같은 걸음을 이어서
   // (누른 자리·상세 칸·open()·back 그대로) 뒤로가기 한 번 = 누른 자리, [머물기]면 null(실패가 아니라 남기로 함 — 부르는 곳은 실패 안내를 하지 않는다).
-  async function openFrom(view,open=null,{sub=null,back=null,ready=null}={}){
+  async function openFrom(view,open=null,{sub=null,back=null,ready=null,offer=true}={}){
     if(!sub&&ALIAS_SUB[view])sub=ALIAS_SUB[view];
     view=viewName(view);
     if(!view||!authenticatedShellReady())return false;
@@ -570,7 +570,8 @@
       if(!go(view,{source:'delegated',sub})&&api.current!==view){reopenWindow();return false}
     }
     const entry=here();
-    if(entry&&entry.key!==before&&!sourceEntry)sourceEntry={key:entry.key,view};
+    // offer:false (폰 공유로 옮기기, share-land.js): the screen itself is the destination, so no layer takes its entry.
+    if(offer&&entry&&entry.key!==before&&!sourceEntry)sourceEntry={key:entry.key,view};
     if(entry&&entry.key!==before)keepReturn(before,from,back);
     return typeof open==='function'?await open():true;
   }

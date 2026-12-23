@@ -119,18 +119,19 @@ async function paintFolders() {
 
 /**
  * 공유 하나를 창으로 연다. share = {target:'note'|'task', subject, text, items(넣을 파일 목록), skipped}.
+ * saved(row) = 저장한 뒤 한 번({id, folder} — 넣은 곳을 보이기).
  * receive() → {out:File[], failed, large, empty} (한 번만 부른다), release() = 앱에 끝났다고 알림, isCurrent() = 같은 로그인인가.
  */
 export function openShareTarget(share) {
   // 식물 고르는 판이 떠 있는데 새 공유가 오면 판부터 닫는다(뒤로가기 칸이 꼬이지 않게).
   const sheet = state?.sheet;
   if (sheet) { state.sheet = null; void sheet.close({focus:false}).then(() => openShareTarget(share)); return; }
-  const {target, subject = '', text = '', items = [], skipped = {}, receive, release, isCurrent = () => true} = share;
+  const {target, subject = '', text = '', items = [], skipped = {}, receive, release, isCurrent = () => true, saved = null} = share;
   ensureDialog();
   if (state) close();
   const kind = target === 'task' ? 'task' : 'note';
   const draft = kind === 'note' ? noteDraft({subject, text, files:items}) : taskDraft({subject, text, files:items});
-  state = {kind, draft, items, skipped, sheet:null, receive, release, isCurrent, run:++seq, saving:false, files:null, got:null, due:kind === 'task' ? newTaskDue(dueInText([draft.title, subject, text])) : '', week:false, folders:[], made:null};
+  state = {kind, draft, items, skipped, sheet:null, receive, release, isCurrent, saved, run:++seq, saving:false, files:null, got:null, due:kind === 'task' ? newTaskDue(dueInText([draft.title, subject, text])) : '', week:false, folders:[], made:null};
   $('#shareTargetTitle').textContent = WORDS[kind].title;
   const title = $('[data-st-title]');
   title.maxLength = kind === 'note' ? NOTE_TITLE_MAX : TASK_TITLE_MAX;
@@ -208,7 +209,7 @@ async function saveNote(s, title, extra) {
   if (!row?.id) throw new Error('저장한 노트를 확인하지 못했어요.');
   const folderId = $('[data-st-folder]').hidden ? '' : $('[data-st-folder]').value;
   const folder = folderId ? s.folders.find(f => f.id === folderId) : null;
-  if (folder) { try { await setNoteFolderRef(row, folder); } catch { notes.push('폴더에는 넣지 못했어요(폴더 밖에 있어요).'); } }
+  if (folder) { try { await setNoteFolderRef(row, folder); s.folderId = folder.id; } catch { notes.push('폴더에는 넣지 못했어요(폴더 밖에 있어요).'); } }
   // BIZ-저장먼저닫기 2차(S59-8): 노트(글)가 저장되면 창을 닫는다. 받은 사진·파일은 그 노트의 뒤 줄에서 끝까지 올라간다(화면을 옮겨도 —
   // 끝·못 올림은 하단바 위 한 줄, 못 올린 것은 [다시 올리기]). 받은 파일은 이 탭 메모리에만 있다.
   if (files.length) {
@@ -260,6 +261,7 @@ async function save() {
   }
   const lost = lostText(s);
   if (state === s) { s.saving = false; close(); }
+  if (s.made?.id) s.saved?.({id:s.made.id, folder:s.folderId || ''});
   // UX-알림하나로(S59-21): 사진·파일을 올리는 진행·끝은 하단바 위 한 줄 하나가 말한다(여기서 '올리는 중이에요'를 또 쓰지 않는다).
   if (s.sending && !notes.length && !lost) return;
   notify(WORDS[s.kind].saved, {note:[...notes, lost].filter(Boolean).join(' '), ms:notes.length || lost ? 12000 : 5000});

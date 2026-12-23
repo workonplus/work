@@ -948,8 +948,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 공유를 받으면 웹 바구니로 넘긴다. 웹2 화면이 이미 떠 있으면 다시 불러오지 않고 그 화면에 번호만 알리고(arrive),
-     * 아니면 ?view=basket&share=<번호>로 연다. 로그인 전이면 로그인 뒤 웹이 빈 번호로 다시 묻는다.
+     * 공유를 받으면 웹으로 넘긴다. 웹2 화면이 이미 떠 있으면 다시 불러오지 않고 번호만 알리고(arrive — 넣는 곳의 화면으로 옮기는 일은 웹이 한다),
+     * 아니면 넣는 곳의 화면 주소(ShellRules.shareHome)로 연다. 로그인 전이면 로그인 뒤 웹이 빈 번호로 다시 묻는다.
+     * 뒤로 가기 한 번 = 공유하던 앱: 웹(native-back-guard.js)이 옮겨 온 자리에서 share:back을 보내면 이 앱을 뒤로 보낸다(onShareMessage).
      */
     private fun deliverShare(intent: Intent) {
         val share = ShareIntake.receive(intent, contentResolver, packageName)
@@ -957,7 +958,7 @@ class MainActivity : ComponentActivity() {
             if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
             return
         }
-        val target = ShellRules.shareHome(share.id)
+        val target = ShellRules.shareHome(share.id, share.target)
         if (!ShellRules.isInternalApp(webView.url)) {
             load(target, "share")
             return

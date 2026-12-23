@@ -253,7 +253,11 @@ class ShellRulesTest {
         assertNull(ShellRules.shareRequest("https://desk.bokdoong.com/work/app/__share/$shareId/../0"))
         assertNull(ShellRules.shareRequest("https://desk.bokdoong.com/work/app/x/__share/$shareId/0"))
         assertNull(ShellRules.shareRequest(null))
-        assertEquals("https://workonplus.com/work/app/?view=basket&share=$shareId", ShellRules.shareHome(shareId))
+        val home = "https://workonplus.com/work/app/"
+        assertEquals("$home?view=reading&share=$shareId", ShellRules.shareHome(shareId, "reading"))
+        assertEquals("$home?view=tasks&share=$shareId", ShellRules.shareHome(shareId, "task"))
+        for (target in listOf("note", "basket", "trash")) assertEquals("$home?view=basket&pane=note&share=$shareId", ShellRules.shareHome(shareId, target))
+        for (target in ShellRules.SHARE_TARGETS) assertTrue(ShellRules.isInternalApp(ShellRules.shareHome(shareId, target)))
     }
 
     @Test
@@ -290,7 +294,7 @@ class ShellRulesTest {
     fun shareTargets() {
         assertEquals("note", ShellRules.shareTarget("kr.or.kptu.work.ShareToNote"))
         assertEquals("task", ShellRules.shareTarget("kr.or.kptu.work.ShareToTask"))
-        assertEquals("news", ShellRules.shareTarget("kr.or.kptu.work.ShareToNews"))
+        assertEquals("basket", ShellRules.shareTarget("kr.or.kptu.work.ShareToNews")) // 요청 4992: 없앤 칸
         assertEquals("reading", ShellRules.shareTarget("kr.or.kptu.work.ShareToReading"))
         assertEquals("basket", ShellRules.shareTarget("kr.or.kptu.work.MainActivity"))
         assertEquals("basket", ShellRules.shareTarget(null))

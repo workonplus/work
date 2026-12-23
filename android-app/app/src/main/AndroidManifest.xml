@@ -125,21 +125,10 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity-alias>
-        <!-- S62-22 APP-공유로뉴스보관: 네 번째 칸 'WORK ON+ 저장'(S68-35, 옛 이름 'News 보관' — 이미 설치된 폰에서 칸이 바뀌지 않게 name은 그대로). 같은 화면의 activity-alias, 받기 길(ShareIntake)도 같다. 새 권한 없음.
-             웹은 받은 글에서 기사 주소 하나만 서버로 보내 저장한 글에 넣는다(주소가 없으면 잊지 말기로 넣을지 묻는 알림만). -->
-        <activity-alias
-            android:name=".ShareToNews"
-            android:targetActivity=".MainActivity"
-            android:exported="true"
-            android:label="WORK ON+ 저장">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="*/*" />
-            </intent-filter>
-        </activity-alias>
-        <!-- S68-09 READ-읽을거리함: 다섯 번째 칸 'WORK ON+ 저장한 글'(S68-34, 옛 이름 'WORK ON+ 읽을 거리' — name은 그대로). 같은 화면의 activity-alias, 받기 길(ShareIntake)도 같다. 새 권한 없음.
-             웹은 받은 글에서 주소 하나만 골라 읽을 거리에 넣는다(주소가 없으면 안내 한 줄 + 잊지 말기로 넣을지 묻는 알림만). -->
+        <!-- 저장 칸은 이것 하나 'WORK ON+ 저장한 글'(S68-34, 옛 이름 'WORK ON+ 읽을 거리' — name은 그대로. 'WORK ON+ 저장'(ShareToNews)은 요청 4992로 없앰).
+             같은 화면의 activity-alias, 받기 길(ShareIntake)도 같다. 새 권한 없음. 웹은 받은 글에서 주소 하나만 골라 저장한 글에 넣는다(주소가 없으면 안내 한 줄 + 노트로 넣을지 묻는 알림만).
+             받는 종류는 글 전부(text/*): 브라우저·신문 앱은 거의 text/plain이지만 text/html이나 'text/plain; charset=…'으로 넘기는 앱도 있고, 그것은 없앤 칸(모든 종류)만 받았다.
+             사진·파일(image/* 등)은 주소가 없어 이 칸에 보이지 않게 둔다. -->
         <activity-alias
             android:name=".ShareToReading"
             android:targetActivity=".MainActivity"
@@ -148,7 +137,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/*" />
             </intent-filter>
         </activity-alias>
         <!-- HLTH-걷기: Health Connect가 요구하는 권한 설명 화면(안드로이드 13 이하). 그리지 않고 개인정보 처리방침 건강 절(고정 주소)을 연 뒤 닫는다.

@@ -13,9 +13,9 @@
 //   ② [삭제]는 News 줄 ★ 끄기와 같은 dropSaved(서버 함수 app_reading_keep — 이 줄을 지우고 News 쪽 표시도 끔, 5초 [되돌리기]). 이름은 똑같이 '삭제'.
 //   키가 없거나 답을 모르면 News 쪽 길은 부르지 않는다(연결된 줄도 이 화면 보기로 열고, 삭제는 읽을 거리 지우기).
 // - S68-33 READ-글자크기(명진 11/23 02:30 "+ - 버튼 텍스트 크기"): 글 보기 머리 단추줄 끝 [−][+] — 공용 text-size.js(News 글 상세와 같은 다섯 단계·서버 값 news_font).
-import {DEFAULT_FILTER, keepFilter, filterEntries, filterOptions, entriesOf, linkOf, emptyText, lineOf, stateLine, canRetry, requestLine, paragraphs, sourceOf, readingUrl, isId, refetchBatches, stopsAuto, readingNote, isNoteRow, noteText} from './reading-model.mjs';
+import {DEFAULT_FILTER, keepFilter, filterEntries, filterOptions, entriesOf, linkOf, emptyText, lineOf, stateLine, canRetry, requestLine, paragraphs, sourceOf, readingUrl, isId, refetchBatches, stopsAuto, readingNote, isNoteRow, noteText, pastedBody} from './reading-model.mjs';
 import {createEditBack} from './edit-back.js';
-import {CHANGED, listItems, getItem, addItem, setRead, setArea, setTitle, linkedTitleFixes, saveLinkedTitles, fetchBody, fetching, folderColumn, noteColumn, addNoteItem, removeItem, trashNote, readFolders, createFolder, renameFolder, deleteFolder, moveFolder, moveItems} from './reading-data.js';
+import {CHANGED, listItems, getItem, addItem, setRead, setArea, setTitle, linkedTitleFixes, saveLinkedTitles, fetchBody, fetching, folderColumn, noteColumn, addNoteItem, removeItem, trashNote, readFolders, createFolder, renameFolder, deleteFolder, moveFolder, moveItems, patchItem} from './reading-data.js';
 import {OUTSIDE, OUTSIDE_NAME, ALL, NAME_MAX, FOLDER_DEPTH_LIMIT, keepFolder, folderOfRow, inFolder, folderTreeRows, sortFolders, nextSort, folderName, nameTaken, parentOf, childrenOf, moveBlocked, canMakeIn} from './reading-folders-model.mjs';
 import {folderRowItems} from './folder-row-menu.mjs'; // V91-MU1 ③ 폴더 줄 ⋯ 한 표
 import {ftExplorePress, ftHoverExpander, ftKeepPlace, ftBindTreeArrows} from './folder-tree-press.mjs';
@@ -704,6 +704,7 @@ function settleReveal(prose, row) {
 }
 
 // 직접 넣은 줄 [수정] 칸: 제목·매체(사이트) 두 칸 + [취소][저장]. 칸 글자는 다시 그려도 그대로(쓰던 값·초점 유지).
+const needsBody = row => !isNoteRow(row) && row.body_state !== 'ok' && !fetching(row.id);
 function editForm(row) {
   const was = detailBox?.querySelector('[data-rd-edit-form]');
   const form = el('form', 'rd-form rd-edit');
@@ -720,6 +721,14 @@ function editForm(row) {
     return box;
   };
   form.append(field('title', '제목', row.title || '', 500), field('site', '매체', row.site || '', 120));
+  // SHARE-저장하나(요청 4992): 원문을 못 받은 글(유료·막힘)은 본문도 붙여 넣는다 — 옛 '저장' 칸으로 넣은 기사의 [직접 넣기]에 있던 일. 원문이 있으면 칸이 없다.
+  if (needsBody(row)) {
+    const box = el('label', 'rd-edit-f rd-edit-body'), area = el('textarea', 'rd-url'), old = was?.querySelector('textarea[name="body"]');
+    area.name = 'body'; area.rows = 6; area.dataset.autogrow = ''; area.disabled = state.editBusy; area.placeholder = '원래 페이지의 글을 붙여 넣기';
+    area.value = old ? old.value : '';
+    if (old && document.activeElement === old) queueMicrotask(() => { if (area.isConnected) area.focus({preventScroll: true}); });
+    box.append(el('span', null, '본문'), area); form.append(box);
+  }
   const end = el('div', 'rd-edit-end');
   if (state.editNote) { const n = el('span', 'rd-faint', state.editNote); n.setAttribute('role', 'status'); end.append(n); }
   const save = btn('mini primary', '저장'); save.type = 'submit'; save.disabled = state.editBusy;
@@ -877,9 +886,10 @@ async function saveEdit(form) {
   const id = form.dataset.rdEditForm, row = rowOf(id);
   if (!row || state.editBusy) return;
   const title = form.querySelector('input[name="title"]')?.value ?? '', site = form.querySelector('input[name="site"]')?.value ?? '';
+  const body = pastedBody(form.querySelector('textarea[name="body"]')?.value);
   state.editBusy = true; state.editNote = ''; drawDetail();
   titleHold.delete(id); // 사람이 고친 제목이 주인 — 맞춤 지킴 해제
-  try { Object.assign(row, await setTitle(id, title, site)); }
+  try { Object.assign(row, await setTitle(id, title, site)); if (body) { Object.assign(row, await patchItem(id, body)); state.body = body.body; state.bodyFor = id; } }
   catch { state.editBusy = false; state.editNote = '저장하지 못했어요 · 잠시 뒤 다시'; drawDetail(); return; }
   state.editBusy = false; state.editing = null; void editBack.off();
   notify('저장했어요', {record: false});
@@ -1194,4 +1204,15 @@ window.KPTURouter?.on?.('reading', () => {
   if (state.loaded) drawList(); void refresh().then(takeAsked);
 });
 window.__KPTU_READING_READY__ = firstDraw.then(takeAsked);
-window.KPTUReading = {refresh, open: (id, opts) => { window.KPTUReadingOpen = {id, ...(opts || {})}; if (window.KPTURouter?.current === 'reading') takeAsked(); else void openOnScreen('reading'); }};
+// SHARE-저장하나(share-land.js): 폰 공유로 방금 넣은 줄이 보이게 — 열린 글을 닫고, 거르기는 [전체], 폴더는 그 줄이 든 폴더(새 줄은 맨 위).
+async function landed(id) {
+  if (window.KPTURouter?.current !== 'reading') return;
+  if (state.open && !split()) closeDetail({fromBack: true}); // 기록 칸은 되돌리지 않는다 — 다른 화면에서 바로 연 글은 그 칸이 곧 화면 칸이라 앞 화면으로 돌아가 버린다
+  await window.KPTURouter?.layer?.settling?.();
+  await load();
+  const row = rowOf(id);
+  setFilter(DEFAULT_FILTER); setFolder(row?.folder_id || '');
+  draw();
+  if (split() && row && state.open !== id) await openItem(id, {auto: true});
+}
+window.KPTUReading = {refresh, landed, open: (id, opts) => { window.KPTUReadingOpen = {id, ...(opts || {})}; if (window.KPTURouter?.current === 'reading') takeAsked(); else void openOnScreen('reading'); }};
