@@ -2163,7 +2163,8 @@ function openViewer(index, own = null) {
     acts:{avail:(id, item) => (id === 'info' && (item?.kind !== 'phone' || !phone.canMeta()) ? {hidden:true} : actAvail(id, [item])), run:(id, item, btn) => runStripAct(id, item, btn)},
     // 요청 4246: 실패 글 머리는 동작별(재생 실패에 '삭제'가 붙지 않게, stripFailText 한 곳). 폰 휴지통 거절은 지우기 때만.
     errorText:(error, act = 'delete') => (act === 'delete' && error?.message === 'phone_trash_refused' ? phoneTrashText(error.phoneTrash || '') : stripFailText(act, mediaReason(error))), onError:note,
-    onClose:({starChanged, restore}) => { if (!own && starChanged && filter === 'star' && restore && shown === 'all') { setListFor('all', items.filter(isStarred)); paintList({full:true}); } }});
+    faces:peopleOn() ? personFaces : null,
+    onClose:({starChanged, restore}) => { people?.viewerClosed(); if (!own && starChanged && filter === 'star' && restore && shown === 'all') { setListFor('all', items.filter(isStarred)); paintList({full:true}); } }});
 }
 
 // ---- PHOTO-정보위치: 크게 보기 [정보] '위치' 줄 ----
@@ -4227,6 +4228,8 @@ function paintPeopleOption() {
 }
 // 처음 들어올 때 허용 목록을 받는다(메뉴가 이미 물었으면 그 답). 답이 늦으면 온 뒤 보기 상자를 맞춘다.
 function knowPeople() { const o = owner; return hasFeature(rt, PEOPLE_FEATURE).then(() => { if (o !== ownerScope(rt)) return; peopleKnown = true; paintPeopleOption(); if (tab === PEOPLE_TAB && !entering) render(); }); }
+// 크게 보기 얼굴 줄(③-4). 사람 화면을 아직 안 불러왔으면 불러온 뒤 다시 그린다. 못 불러오면 줄 없이.
+const personFaces = (item, near) => { if (people) return people.faces(item, near); if (!peopleFailed) void needPeople().then(() => photoStripRefresh()); return []; };
 function renderPeople() {
   io?.disconnect();
   if (!peopleOn()) { if (entering || !peopleKnown) body.innerHTML = waitHtml({rows:4, h:72}); else setTab('all'); return; }
@@ -4234,10 +4237,15 @@ function renderPeople() {
   if (peopleFailed) { body.innerHTML = failHtml({retry:'data-photos-people-retry'}); return; }
   if (people) { people.render(); return; }
   body.innerHTML = waitHtml({rows:4, h:72});
-  peopleLoad ||= import('./photo-people.js').then(m => {
+  void needPeople().then(() => { if (tab === PEOPLE_TAB) render(); });
+}
+function needPeople() {
+  return peopleLoad ||= import('./photo-people.js').then(m => {
     people = m.createPhotoPeople({rt, phone, host:body, newGrid, cell, notify, items:() => uItems, setItems:list => { uItems = list; }, shown:() => tab === PEOPLE_TAB,
-      finding:() => !!photoQ, hit:hitText, onStage:() => { select.stop(); paintSelect(); paintTools(); }});
-  }, () => { peopleFailed = true; }).then(() => { peopleLoad = null; if (tab === PEOPLE_TAB) render(); });
+      finding:() => !!photoQ, hit:hitText, onStage:() => { select.stop(); paintSelect(); paintTools(); },
+      phoneOf:item => { const p = mediaOrder(item)[0]; return p?.kind === 'phone' ? p : null; }, viewing:() => photoStripOpen(), redraw:() => photoStripRefresh(),
+      openPerson:id => { closePhotoStrip({restore:false}); setTab(PEOPLE_TAB); people.open(id); }});
+  }, () => { peopleFailed = true; }).then(() => { peopleLoad = null; });
 }
 
 // ---- 메뉴(공용 anchored-menu.js, 모양은 원드라이브 아이콘 메뉴와 같은 od-link-menu). PC 우클릭은 context-menu.js가 ⋯를 눌러 누른 자리에 연다. ----

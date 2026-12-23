@@ -24,9 +24,10 @@ export function peopleServer({asksA = 5, asksB = 2, photosA = 4} = {}) {
 }
 const eq = (q, k) => { const v = q.get(k); return v === null ? undefined : v; };
 function match(f, q) {
+  if (q.get('item_key') && !q.get('item_key').slice(4, -1).split(',').includes(`"${f.item_key}"`)) return false;
   for (const k of ['state', 'person_id', 'cluster_id', 'cand_person_id', 'id', 'face_id']) {
     const v = eq(q, k); if (v === undefined) continue;
-    if (v === 'is.null') { if (f[k] !== null) return false; } else if (v === 'not.is.null') { if (f[k] === null) return false; }
+    if (v.startsWith('neq.')) { if (f[k] === v.slice(4)) return false; } else if (v === 'is.null') { if (f[k] !== null) return false; } else if (v === 'not.is.null') { if (f[k] === null) return false; }
     else if (v.startsWith('eq.')) { if (f[k] !== v.slice(3)) return false; } else if (v.startsWith('in.(')) { if (!v.slice(4, -1).split(',').includes(f[k])) return false; } else throw new Error('filter ' + v);
   }
   return true;
@@ -39,9 +40,9 @@ export async function routePeople(page, s, {features = ['photo_people']} = {}) {
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_faces', r => {
     const req = r.request(), q = new URL(req.url()).searchParams, m = req.method();
     if (m === 'GET') {
-      s.calls.push('faces ' + (q.get('state') || '')); s.select = q.get('select'); if (s.fail === 'faces') return r.fulfill({status: 500, json: {message: 'x'}});
+      s.calls.push(q.get('item_key') ? 'photo-faces' : 'faces ' + (q.get('state') || '')); s.select = q.get('select'); if (s.fail === 'faces') return r.fulfill({status: 500, json: {message: 'x'}});
       const got = s.faces.filter(f => match(f, q)).sort((a, b) => b.taken_day.localeCompare(a.taken_day)), at = Number(q.get('offset') || 0);
-      return r.fulfill({json: got.slice(at, at + Number(q.get('limit'))).map(f => ({id: f.id, source: f.source, item_key: f.item_key, box: f.box, taken_day: f.taken_day, state: f.state, cand_person_id: f.cand_person_id, nots: s.nots.filter(x => x.face_id === f.id).map(x => ({person_id: x.person_id}))}))});
+      return r.fulfill({json: got.slice(at, at + Number(q.get('limit'))).map(f => ({id: f.id, source: f.source, item_key: f.item_key, box: f.box, taken_day: f.taken_day, state: f.state, person_id: f.person_id, cluster_id: f.cluster_id, cand_person_id: f.cand_person_id, nots: s.nots.filter(x => x.face_id === f.id).map(x => ({person_id: x.person_id}))}))});
     }
     const body = req.postDataJSON(); s.calls.push(`${m} ${JSON.stringify(body)}`); if (s.fail === 'write' || s.fail === 'move') return r.fulfill({status: 500, json: {message: 'x'}});
     const hit = s.faces.filter(f => match(f, q)); hit.forEach(f => Object.assign(f, body));

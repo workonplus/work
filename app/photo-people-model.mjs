@@ -63,3 +63,20 @@ export function nameTrouble(name, people, {self = '', told = ''} = {}) {
   if (!name) return '이름을 적어 주세요.';
   return told !== name && people.some(p => p.id !== self && p.name === name) ? '같은 이름이 있어요. 다른 사람이면 저장을 한 번 더 누르세요.' : '';
 }
+
+// ---- ③-4 크게 보기 얼굴 줄 ----
+/** 한 얼굴 줄 → {id, key, box, state, person, group, ask}(ask = 묻는 중인 사람, '아님'이라고 했으면 없음). 모르는 모양은 null. */
+export function toPlace(r) {
+  const f = toFace(r?.id, r?.source, r?.item_key, r?.box);
+  if (!f) return null;
+  const ask = r.state === 'pending' && r.cand_person_id && !(r.nots || []).some(n => n?.person_id === r.cand_person_id) ? r.cand_person_id : '';
+  return {...f, state: r.state, person: ['auto', 'me'].includes(r.state) ? r.person_id || '' : '', group: r.cluster_id || '', cand: r.cand_person_id || '', ask};
+}
+/** 사진 하나의 얼굴 이름표(왼쪽부터): [{face, name, kind: 'person'|'ask'|'none', person}]. 이름을 모르는(방금 삭제된) 사람은 '이름 없음'. */
+export function faceTags(list, people) {
+  const of = id => people.find(p => p.id === id);
+  return [...list].sort((a, b) => a.box[0] - b.box[0]).map(face => {
+    const p = of(face.person), q = !p && of(face.ask);
+    return p ? {face, name: p.name, kind: 'person', person: p} : q ? {face, name: `${q.name}?`, kind: 'ask', person: q} : {face, name: '이름 없음', kind: 'none', person: null};
+  });
+}
