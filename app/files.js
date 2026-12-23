@@ -779,7 +779,8 @@ function appendRows(key, sid, added) {
       at.remove();
       if (list) { list.fxHtml = ''; list.toggleAttribute('data-fx-many', p.rows.length > MANY_ROWS); }
       const host = list || $('[data-fx-tree]'), ids = new Set(added.map(thumbKey));
-      mountThumbs(host, [...host.querySelectorAll('[data-fx-thumb]')].slice(-3 * added.length).filter(x => ids.has(x.dataset.fxThumb) && !x.firstElementChild));
+      // 새 칸은 목록 끝이 아니라 그 폴더 자리에 붙는다(폰 나무는 아래에 다른 폴더의 사진이 펼쳐져 있을 수 있다) — 모두에서 찾는다.
+      mountThumbs(host, [...host.querySelectorAll('[data-fx-thumb]')].filter(x => ids.has(x.dataset.fxThumb) && !x.firstElementChild));
       if (p?.picked.size) paintPicks(p);
     });
   }

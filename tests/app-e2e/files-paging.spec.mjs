@@ -196,3 +196,26 @@ test('412: 폰 나무에서 펼친 큰 폴더도 [사진 n]은 전체 수, 내�
   await expect(tree.locator('[data-photo-tile]')).toHaveCount(3001);
   expect(errors).toEqual([]);
 });
+
+test('412: 폰 나무 아래쪽에 다른 큰 폴더의 사진이 펼쳐져 있어도, 위 폴더에 이어 붙은 사진에 작은 그림이 모두 뜬다', async ({ page }) => {
+  test.setTimeout(150000);
+  const { errors, server } = await start(page, 412);
+  const below = i => ({ ...photo(i), item_id: 'OD!Q' + i, parent_id: 'OD!9' });
+  server.items.push(...many(1200, photo), it({ item_id: 'OD!9', parent_id: null, name: '힣 가짜 아래 사진함', is_folder: true, mime: null, size_bytes: null }), ...many(1700, below));
+  await installViewPrefsServer(page);
+  await page.reload();
+  await openFiles(page, 412);
+  const tree = root(page).locator('[data-fx-tree]');
+  const unfold = async key => { await tree.locator(`[data-fx-tog="${key}"]`).click(); await tree.locator(`[data-fx-photos="${key}"]`).click(); };
+  await unfold('od:OD!9');
+  await toEnd(page, tree.locator('[data-fx-pmore="od:OD!9"]'));
+  await unfold('od:OD!2');
+  await toEnd(page, tree.locator('[data-fx-pmore="od:OD!2"]'));
+  // 이어 붙은 칸 가운데(전에는 여기가 빈 칸으로 남았다)로 내려가 보이는 칸이 모두 채워지는지.
+  for (const n of [300, 500, 800]) {
+    const tile = tree.locator('[data-photo-tile]').nth(n);
+    await tile.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await expect.poll(() => tree.locator('[data-photo-tile]').evaluateAll(all => all.filter(el => { const r = el.getBoundingClientRect(), th = el.matches('[data-fx-thumb]') ? el : el.querySelector('[data-fx-thumb]'); return r.bottom > 80 && r.top < innerHeight - 80 && th && !th.firstElementChild; }).length), { timeout: 15000 }).toBe(0);
+  }
+  expect(errors).toEqual([]);
+});
