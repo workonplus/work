@@ -294,12 +294,17 @@ for(const width of [412,1280]){
     await late.settled();await expect(page.locator('#homeView')).toBeVisible();await expect(report(page)).toBeHidden();
     expect(f.errors).toEqual([]);
   });
-  test(`창에서 누른 노트를 못 열면 말로 알리고 그 창이 남는다 (${width})`,async({page})=>{
-    const f=await linkFixture(page,width,every());second(f);await page.route(SB+'/rest/v1/app_notes**',r=>{const q=decodeURIComponent(r.request().url());return q.includes(U(7,77))&&q.includes('raw_text')?r.fulfill({status:500,json:{message:'QA'}}):r.fallback();});
-    f.tables.app_notes.push({...f.tables.app_notes[1],id:U(7,77),title:'가상 새 노트',raw_text:'가상 새 노트 본문'});f.db.ties.push({id:U('a',77),a:['org_record',UP],b:['note',U(7,77)],origin:'manual'});
-    await openNotes(page);await openNote(page,N1);await go(linksOf(page),o1.key);await isAt(page,o1);
-    await go(inRec(page),`note:${U(7,77)}`);
-    await expect(page.locator('.kptu-notice').filter({hasText:'노트를 열지 못했어요'})).toBeVisible();await isAt(page,o1);
+  // known: 목록에 있는 노트 / 목록을 읽은 뒤에 생긴 노트(목록 읽기부터 실패)
+  for(const at of [r1,o1])for(const known of [true,false])test(`${at.kind==='meeting'?'보고':'조직 기록'} 창에서 누른 ${known?'':'새로 생긴 '}노트를 못 열면 말로 알리고 그 창이 남는다 (${width})`,async({page})=>{
+    const f=await linkFixture(page,width,every());second(f);const X=U(7,77);let down=false;
+    await page.route(SB+'/rest/v1/app_notes**',r=>{const q=decodeURIComponent(r.request().url());return down||q.includes(X)&&q.includes('raw_text')?r.fulfill({status:500,json:{message:'QA'}}):r.fallback();});
+    const add=()=>f.tables.app_notes.push({...f.tables.app_notes[1],id:X,title:'가상 새 노트',raw_text:'가상 새 노트 본문'});
+    if(at.kind==='meeting')f.db.links.push({...f.db.links[0],id:U(8,77),note_id:X,meeting_id:R1});else f.db.ties.push({id:U('a',77),a:['org_record',UP],b:['note',X],origin:'manual'});
+    if(known)add();
+    await openNotes(page);await openNote(page,N1);if(!known)add();
+    await go(linksOf(page),at.key);await isAt(page,at);const line=row(boxOf(page,at),`note:${X}`).locator('[data-link-go]');await expect(line).toBeVisible();
+    down=!known;await line.click();
+    await expect(page.locator('.kptu-notice').filter({hasText:'노트를 열지 못했어요'})).toBeVisible();await isAt(page,at);
     await page.goBack();await isAt(page,n1);
     expect(f.errors).toEqual([]);
   });
@@ -338,5 +343,14 @@ for(const width of [412,1280])for(const way of ['뒤로','Esc',...(width<761?['�
   await go(inRec(page),n2.key);await isAt(page,n2);
   await WAYS[way](page,n2);await isAt(page,o1);await expect(page.locator('#calendarView')).toBeVisible();
   await page.goBack();await expect(rec(page)).toBeHidden();await expect(page.locator('#calendarView')).toBeVisible();
+  expect(f.errors).toEqual([]);
+});
+
+for(const width of [412,1280])test(`목록을 읽은 뒤에 생긴 노트도 창에서 열리고 뒤로 한 번이면 그 창 (${width})`,async({page})=>{
+  const f=await linkFixture(page,width,every());second(f);const X=U(7,78);
+  await openNotes(page);await openNote(page,N1);
+  f.tables.app_notes.push({...f.tables.app_notes[1],id:X,title:'가상 새 노트',raw_text:'가상 새 노트 본문'});f.db.ties.push({id:U('a',78),a:['org_record',UP],b:['note',X],origin:'manual'});
+  await go(linksOf(page),o1.key);await isAt(page,o1);await go(inRec(page),`note:${X}`);await onNote(page,'가상 새 노트');
+  await page.keyboard.press('Escape');await isAt(page,o1);await page.goBack();await isAt(page,n1);
   expect(f.errors).toEqual([]);
 });

@@ -2276,6 +2276,13 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   async function openLinked(id, after = null) {
     const from = selected?.id;
     if (!from || (from === id && !after) || busy || editing) return false;
+    if (!rowById(id)) { // 목록을 읽은 뒤에 생긴 노트: 목록을 한 번 새로 읽는다. 읽던 노트는 그대로 두고, 못 읽으면 말로 알린 뒤 누르던 창을 다시 연다.
+      const owner = scope(), still = () => owner === scope() && selected?.id === from && !editing && !busy;
+      await readAgain(owner, () => [], still).catch(() => {});
+      if (!still()) return true;
+      if (!rowById(id)) { notify('노트를 열지 못했어요. 다시 눌러 주세요.', {error:true, record:false}); after?.(() => selected?.id === from); return true; }
+      renderList();
+    }
     const row = rowById(id);
     if (row && pinLock.noteHidden(row)) { pinLock.askNotes(); return true; }
     if (!row) return false;
@@ -2284,7 +2291,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     // 돌아갈 칸의 자리는 여기서 맞춘다(브라우저의 자동 스크롤 복원이 뒤에 덮지 않게, 그 칸만 manual).
     const depth = subLayers.length; pageOwnsScroll(true);
     const opened = await openReady(id, {focus:false, ready:() => { cameByLink = true; }}); cameByLink = false; // 못 열면 openReady가 말로 알린다
-    if (!opened || selected?.id !== id) { pageOwnsScroll(false); if (selected?.id === from) after?.(() => selected?.id === from); return true; }
+    if (!opened || selected?.id !== id) { pageOwnsScroll(false); if (selected?.id === from && !canOpen(id)) after?.(() => selected?.id === from); return true; }
     if (subLayers.length === depth) pushSubLayer(from, id, after, y);
     else Object.assign(subLayers[subLayers.length - 1], {after, y}); // 하위 노트면 open()이 이미 쌓았다
     pageOwnsScroll(false);
@@ -2292,7 +2299,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     return true;
   }
   window.KPTUNoteLinks = {notes:() => loaded ? [...notes, ...lifeNotes.map(x => x.note)] : null, focus:() => { if (window.KPTURouter?.current === 'basket' && selected && !editing) readFocus().focus({preventScroll:true}); }, open:(id, after = null) => {
-    if (window.KPTURouter?.current !== 'basket' || !selected || editing || busy || !rowById(id)) return false;
+    if (window.KPTURouter?.current !== 'basket' || !selected || editing || busy) return false;
     void openLinked(id, after); return true;
   }};
   // S69-98 NOTE-에버노트 ⑦: 읽기 화면 아래 관련 노트·자료(note-related.js가 그 칸의 유일한 renderer). 잠긴 노트는 제목을 보이지 않는다.
