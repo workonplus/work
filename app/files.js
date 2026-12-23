@@ -1,5 +1,6 @@
 import {waitHtml, barHtml, failHtml, emptyHtml} from './wait-state.js';
 import {sendUpload} from './upload-send.mjs';
+import {readPages, LIST_CAP} from './files-pages.mjs';
 import {appUpload} from './app-upload.js'; // APP-뒤에서받기 ①(요청 4226): 클라우드 → 이 폰 받기를 폰 앱 뒤에서 받기에 맡김
 import {downItems, downChunks, downStrip, downDoneText, downReasonText} from './back-down-model.mjs';
 import {putItems, putChunks, putHandAll, putMerge, putStrip, putDoneText, putReasonText, PUT_MAX, PUT_HAND_TOTAL} from './back-put-model.mjs';
@@ -325,7 +326,8 @@ const frame = twoPaneFrame({root, attr: 'data-fx-pane-i', rowAttr: 'data-fx-row'
 const JOB_POLL_MS = 2000;
 
 // ---------- 서버 ----------
-const rpc = (name, body) => rt().api(`/rest/v1/rpc/${name}`, {method: 'POST', body, singleFlight: false});
+// query = 답 줄에 입히는 주소 조건(차례·limit — 쪽으로 나눠 읽는 app_cloud_list만 쓴다).
+const rpc = (name, body, query = '') => rt().api(`/rest/v1/rpc/${name}${query ? '?' + query : ''}`, {method: 'POST', body, singleFlight: false});
 const edge = (action, body = {}) => rt().api(FN, {method: 'POST', body: {action, ...body}, singleFlight: false, timeoutMs: 30000});
 const codeOf = e => String(e?.message || (e?.status ? 'http_' + e.status : '') || '');
 // 그림·PDF·글 바이트(썸네일·원본·미리보기 PDF). 응답이 JSON이면 서버 오류 코드.
@@ -570,9 +572,29 @@ async function loadList(p, {quiet = false} = {}) {
       rows = await pc.list(where.parent);
       trail = pcTrail(where.parent);
     } else {
-      [rows, trail] = await Promise.all([
-        indexList(where.source, where.parent),
-        where.parent ? rpc('app_cloud_trail', {p_source: where.source, p_item_id: where.parent}) : Promise.resolve([])]);
+      // 쪽이 여럿인 큰 폴더를 처음 열 때(기억한 줄 없음): 첫 쪽을 먼저 한 번 그리고, 나머지를 다 받은 뒤 한 번 더 그린다(쪽마다 다시 그리지 않음).
+      //   쪽 차례가 '폴더 먼저 · 이름 순(오름)'이라 그 정렬로 보는 칸만 — 다른 정렬은 줄이 뒤섞여 들어오므로 끝까지 받은 뒤 한 번에(이 폰 목록 phonePaged와 같은 규칙).
+      //   그동안 [사진 n]은 'n+'. 이미 줄을 보이고 있는 칸(기억한 목록·다시 읽기)은 줄어 보이지 않게 끝까지 받은 뒤에만 바꾼다.
+      const trailWait = where.parent ? rpc('app_cloud_trail', {p_source: where.source, p_item_id: where.parent}) : Promise.resolve([]);
+      const pk = listKey(where.source, where.parent);
+      let firstShown = false;
+      const onPart = p.loaded || !phonePaged(p) ? null : part => {
+        if (firstShown || seq !== p.seq || state.scope !== scope) return;
+        firstShown = true;
+        void trailWait.then(t => {
+          if (seq !== p.seq || state.scope !== scope || p.loaded) return;
+          p.rows = part; p.trail = Array.isArray(t) ? t : []; p.loaded = true; p.part = true; p.failed = ''; p.failedWhy = '';
+          listPart.add(pk);
+          paint();
+        }).catch(() => {});
+      };
+      try {
+        [rows, trail] = await Promise.all([indexList(where.source, where.parent, {onPart}), trailWait]);
+      } catch (e) {
+        // 첫 쪽만 그린 채 뒤 쪽을 못 받았다: 받다 만 줄을 그 폴더 전부처럼 두지 않는다(못 읽음으로).
+        if (p.part && seq === p.seq) { p.rows = []; p.loaded = false; }
+        throw e;
+      } finally { listPart.delete(pk); if (seq === p.seq) p.part = false; }
       if (where.parent) state.trails.set(folderKey(where.source, where.parent), Array.isArray(trail) ? trail : []);
     }
     if (seq !== p.seq || state.scope !== scope) return;
@@ -677,7 +699,7 @@ function phoneMoreHtml(key, depth = 0, {grid = false} = {}) {
   if (meta.more && !meta.counts && state.phoneNewApp) return `<div class="ft-row ft-item fx-xnote fx-pold" style="--ft-depth:${depth};--fx-xdepth:${depth}">${esc(PHONE_OLD_LIST_TEXT)}</div>`;
   return '';
 }
-const phonePhotoCount = (key, n) => (phoneMeta(key) ? phoneCountOf(phoneMeta(key), n, 'images') : n);
+const phonePhotoCount = (key, n) => (phoneMeta(key) ? phoneCountOf(phoneMeta(key), n, 'images') : listOpenEnded(key) ? `${n}+` : n);
 // 옛 앱 안내는 새 폰 앱(쪽 나눔을 아는 0.5.34+)이 나와 있을 때만(배포 때 정한 최신 판 phone-app.json과 비교).
 const PHONE_PAGE_APP = '0.5.34';
 let phoneNewAppAsked = false;
@@ -704,14 +726,31 @@ function watchPhoneMore() {
 // 이 탭이 한 번 받은 폴더 줄(state.children·state.files)·위치 줄(state.trails)은 같은 폴더를 다시 열 때 서버 응답을 기다리지 않고 바로 그린다.
 // 그다음 색인을 다시 읽고(+ 처음 여는 폴더는 클라우드 바로 읽기 directRead) 바뀐 줄만 제자리에서 고친다(공용 dom-patch.mjs).
 // 기기 저장(브라우저 저장소)은 쓰지 않는다. 같은 폴더 색인 읽기가 겹치면 하나로 묶는다(들어오기 전 미리 읽기와 첫 그리기가 같은 응답을 씀).
-const indexWait = new Map();
-function indexList(source, parent) {
+// FILES-천개넘는폴더: 서버는 답 하나를 1,000줄에서 말없이 자른다 → 한 번만 부르면 그 뒤 줄은 없는 것처럼 보였다. 쪽으로 나눠 끝까지 읽는다(files-pages.mjs).
+//   답은 늘 '그 폴더 전부'다(나무·같은 이름 검사·폴더째 보내기도 이 함수 하나). onPart(지금까지 받은 줄) = 뒤에 더 올 때 쪽마다 — 첫 그림을 앞당기려는 칸만 쓴다.
+//   DB 함수 상한(5,000줄)에 닿은 폴더는 listCapped에 적는다 — 개수는 'n+'로, 목록 위에 한 줄 안내(개수가 거짓말하지 않게).
+const indexWait = new Map(), indexParts = new Map(), listCapped = new Set(), listPart = new Set();
+const listKey = (source, parent) => state.scope + '|' + folderKey(source, parent);
+function indexList(source, parent, {onPart = null} = {}) {
   const k = state.scope + '|' + folderKey(source, parent);
+  if (onPart) { if (!indexParts.has(k)) indexParts.set(k, new Set()); indexParts.get(k).add(onPart); }
   if (indexWait.has(k)) return indexWait.get(k);
-  const run = rpc('app_cloud_list', {p_source: source, p_parent_id: parent}).finally(() => indexWait.delete(k));
+  const body = {p_source: source, p_parent_id: parent};
+  const run = readPages(q => rpc('app_cloud_list', body, q),
+    {onPart: rows => { for (const f of indexParts.get(k) || []) f(rows); }})
+    .then(d => { if (d.capped) listCapped.add(k); else listCapped.delete(k); return d.rows; })
+    .finally(() => { indexWait.delete(k); indexParts.delete(k); });
   indexWait.set(k, run);
   return run;
 }
+// 받을 폴더의 줄(같은 이름 묻기용): 지금 칸이 그 폴더를 다 읽어 보이고 있으면 그 줄을 쓰고(큰 폴더를 또 받지 않음), 아니면 색인에서 끝까지 읽는다.
+function folderRowsNow(source, parent) {
+  for (const q of panesOn()) if (q.loaded && !q.part && !q.query && !q.where?.shelf && q.where?.source === source && (q.where.parent || null) === (parent || null)) return Promise.resolve(q.rows);
+  return indexList(source, parent);
+}
+// [사진 n]·'파일 n'의 수: 아직 뒤 쪽을 읽는 중(첫 쪽만 그린 칸)이거나 상한에 닿은 폴더는 'n+'.
+const listOpenEnded = key => listPart.has(state.scope + '|' + key) || listCapped.has(state.scope + '|' + key);
+const LIST_CAP_TEXT = `이 폴더는 앞 ${LIST_CAP.toLocaleString('ko-KR')}개까지만 보여요`;
 // 위치 줄: 읽어 둔 것 → 이 폰·내 PC는 경로로 → 클라우드는 나무가 읽어 둔 줄의 부모를 따라 맨 위까지(하나라도 모르면 모름).
 function memTrail(source, parent) {
   if (!parent) return [];
@@ -789,7 +828,9 @@ function recordCounts(p, scope) {
   const where = p.where;
   if (!where?.source || where.shelf || !readOk.has(countKey(scope, where.source, where.parent))) return;
   const rows = p.rows.filter(r => !isLockedItem(r));
-  counts.set(countKey(scope, where.source, where.parent), {folders: rows.filter(r => r.is_folder).length, files: rows.filter(r => !r.is_folder).length + (pieceN.get(countKey(scope, where.source, where.parent)) || 0)});
+  if (p.part) return;
+  const files = rows.filter(r => !r.is_folder).length + (pieceN.get(countKey(scope, where.source, where.parent)) || 0);
+  counts.set(countKey(scope, where.source, where.parent), {folders: rows.filter(r => r.is_folder).length, files: listCapped.has(countKey(scope, where.source, where.parent)) ? `${files}+` : files});
 }
 const countOf = (source, id) => folderCountText(counts.get(countKey(state.scope, source, id)));
 // STAB110a(이슈 4130): 바로 읽기가 끝나기 전에 그 폴더를 떠났으면(위 폴더로 가기 등) 그 폴더를 보는 칸이 없어 위에서 개수를 적지 못했고,
@@ -1945,7 +1986,8 @@ const scanningNow = () => state.syncing || SOURCES.some(x => state.status?.[x]?.
 function paintList(p) { const v = keepFxMenus(() => paintListNow(p)); watchPhoneMore(); return v; }
 // FILES-기억목록: 새로 읽기에 실패했을 때 기억한 목록 위 한 줄(목록은 그대로). [다시] = 지금 칸 다시 읽기(data-fx-retry).
 const STALE_TEXT = '새로 불러오지 못해 전에 본 목록을 보여요';
-const staleHtml = p => (p.stale && p.loaded && !p.failed ? `<p class="fx-stale" role="status" data-fx-stale>${esc(STALE_TEXT)} <button type="button" class="mini" data-fx-retry>다시</button></p>` : '');
+const capHtml = p => (p.loaded && !p.query && p.where?.source && !p.where.shelf && listCapped.has(listKey(p.where.source, p.where.parent)) ? `<p class="fx-stale" role="status" data-fx-capped>${esc(LIST_CAP_TEXT)}</p>` : '');
+const staleHtml = p => capHtml(p) + (p.stale && p.loaded && !p.failed ? `<p class="fx-stale" role="status" data-fx-stale>${esc(STALE_TEXT)} <button type="button" class="mini" data-fx-retry>다시</button></p>` : '');
 function paintListNow(p) {
   const list = inPane(p, '[data-fx-list]');
   if (!list) return;
@@ -2729,15 +2771,27 @@ async function applyWrite(d, touched = []) {
   else if (state.preview) { const c = changed.find(x => rowKey(x) === state.preview.key); if (c) { state.preview.row = {...state.preview.row, ...c}; paintPreview(); } }
   for (const key of touched) if (state.children.has(key)) { const [source, ...rest] = key.split(':'); loadChildren(source, rest.join(':') || null); }
   const work = [];
+  let patched = false;
   for (const p of panesOn()) {
     if (p.query) { refind(p); continue; }
     const w = p.where;
     if (!w) continue;
     if (w.shelf || touchesCounts(p.rows, w, changed, removed)) { work.push(loadList(p, {quiet: true})); continue; }
     const next = applyChanges(p.rows, w, changed, removed);
-    if (next !== p.rows) { p.rows = next; paintList(p); }
+    // 바뀐 줄만 제자리에서 고친다(맞추기 sync와 같은 규칙): 그 폴더의 기억(나무 줄·다시 열 때 먼저 그리는 줄)과 개수도 같은 줄로 — 큰 폴더를 통째로 다시 받지 않는다.
+    if (next !== p.rows) {
+      p.rows = next;
+      if (w.source && !p.part) { rememberRows(w.source, w.parent, next); recordCounts(p, state.scope); patched = true; }
+      paintList(p);
+    }
   }
+  if (patched) paintTree();
   await Promise.all(work);
+}
+function rememberRows(source, parent, rows) {
+  const k = folderKey(source, parent);
+  state.children.set(k, rows.filter(r => r.is_folder));
+  state.files.set(k, rows.filter(r => !r.is_folder && !isLockedItem(r)));
 }
 async function write(action, body, label, {timeoutMs = 60000} = {}) {
   if (state.busy || state.run) return null;
@@ -3276,7 +3330,7 @@ async function xferRun(mode, rows, dest, {inSheet = false} = {}) {
   const plan = xferPlan(rows, dest, mode);
   if (!plan.ok.length) { notify(plan.reason, {error: true, record: false}); return false; }
   let destRows = [];
-  try { const v = await rpc('app_cloud_list', {p_source: dest.source, p_parent_id: dest.parent}); destRows = Array.isArray(v) ? v : []; } catch { /* 모르면 묻지 않고 서버가 번호를 붙인다 */ }
+  try { const v = await folderRowsNow(dest.source, dest.parent); destRows = Array.isArray(v) ? v : []; } catch { /* 모르면 묻지 않고 서버가 번호를 붙인다 */ }
   const verb = mode === 'move' ? '옮길까요' : '복사할까요';
   const same = new Set(sameNameRows(plan.ok, destRows).map(rowKey));
   const go = [], numbered = new Set(), bigGo = new Set(), sameSkip = [];
@@ -3384,7 +3438,9 @@ async function xferRun(mode, rows, dest, {inSheet = false} = {}) {
 const listIn = async (source, id) => {
   if (source === PC) return pc.list(id);
   if (source === PH) return phone.list(id);
-  const v = await rpc('app_cloud_list', {p_source: source, p_parent_id: id});
+  // 끝까지(쪽으로 이어) 읽는다 — 앞 1,000줄만 보내고 '다 보냄'이 되지 않게. 상한(5,000줄)에 닿은 폴더는 빠지는 것이 생기므로 보내지 않고 알린다.
+  const v = await indexList(source, id);
+  if (listCapped.has(listKey(source, id))) throw Object.assign(new Error('folder_too_many'), {serverCode: 'folder_too_many'});
   return Array.isArray(v) ? v : [];
 };
 // 개수 한도 없음(FILES-옮기기한도없앰 ②): 안을 끝까지 읽는다. 목록은 이 탭 메모리에만(이름·경로는 서버·로그에 남기지 않음).
@@ -3825,7 +3881,13 @@ async function devDrop(rows) {
   } catch { for (const id of ids) devDropping.delete(id); }
 }
 // 끝난 줄: 받은 곳(·옮기기면 원래 곳) 폴더를 색인에서 다시 읽는다(서버가 끝낼 때 색인에 넣었다).
-async function jobsLanded(list) {
+//   이 탭이 올린 기기 줄(upHere)은 서버 답(upload_done·upload_resume·upload_open의 changed)의 그 줄을 applyWrite가 보이는 칸·기억에 바로 입힌다 —
+//   파일 하나 올릴 때마다 큰 폴더를 통째로 다시 받지 않는다. 그 폴더를 보는 칸이 없을 때만 나무가 읽어 둔 그 폴더 줄을 다시 읽는다.
+async function jobsLanded(all) {
+  const shownIn = j => panesOn().some(p => p.loaded && !p.query && !p.where?.shelf && p.where?.source === j.dest_source && (p.where.parent || null) === (j.dest_parent || null));
+  for (const j of all) if (j.origin === 'device' && upHere.has(j.id) && !shownIn(j) && state.children.has(folderKey(j.dest_source, j.dest_parent))) loadChildren(j.dest_source, j.dest_parent);
+  const list = all.filter(j => !(j.origin === 'device' && upHere.has(j.id)));
+  if (!list.length) return;
   for (const j of list) {
     for (const [source, parent] of [[j.dest_source, j.dest_parent], ...(j.kind === 'move' ? [[j.src_source, null]] : [])]) {
       if (state.children.has(folderKey(source, parent))) loadChildren(source, parent);
@@ -4504,7 +4566,7 @@ async function upChoose(files, dest, {max} = {}) {
   if (plan.blocked.length) notify(plan.blocked[0].reason, {error: true, record: false});
   const scope = state.scope;
   let destRows = [];
-  try { const v = await rpc('app_cloud_list', {p_source: dest.source, p_parent_id: dest.parent}); destRows = Array.isArray(v) ? v : []; } catch { /* 모르면 묻지 않고 서버가 번호를 붙인다 */ }
+  try { const v = await folderRowsNow(dest.source, dest.parent); destRows = Array.isArray(v) ? v : []; } catch { /* 모르면 묻지 않고 서버가 번호를 붙인다 */ }
   const same = new Set(upSameName(plan.ok, destRows));
   const go = [];
   let sameAll = null, bigAll = null, skipped = plan.blocked.length;
@@ -4610,6 +4672,22 @@ async function upSendPieces(item, slot) {
     } catch { return fail('upload_failed'); }
   }
   const file = item.file, size = file.size, ctrl = new AbortController();
+  // 끝 맞추기: 서버가 클라우드에 직접 물어(받을 폴더·크기·이 줄을 연 뒤 만들어짐) 맞으면 '끝'으로 하고 그 줄을 목록에 넣는다. r = 마지막 조각의 답(없으면 서버가 이름·자리로 찾는다).
+  //   맞지 않으면(409 upload_mismatch) 던진다. 목록 고치기는 덧붙임이라 그 실패로 '올리지 못함'이 되지 않는다(파일은 이미 들어갔다).
+  const finish = async r => {
+    const d = await rt().api(FN, {method: 'POST', body: {action: 'upload_done', confirm: true, id: item.id, ...(upResultId(r) ? {item_id: upResultId(r)} : {})}, singleFlight: false, timeoutMs: 60000});
+    if (d?.job) setJobs(mergeJobs(state.jobs, [d.job]));
+    upFiles.delete(item.id);
+    try { await applyWrite(d); } catch { /* 다음 갱신이 맞춘다 */ }
+    return 'done';
+  };
+  // FILES-천개넘는폴더 ②: 마지막 조각을 보낸 뒤의 실패(답이 끊김·자리가 이미 끝남·다시 보낸 조각을 거절)는 '못 올림'이 아닐 수 있다 — 파일은 들어갔는데 답만 못 받은 것.
+  //   그때는 실패로 알리기 전에 서버에 한 번 묻고(끝 맞추기), 들어가 있으면 '끝'. 아니면(진짜 실패) 지금처럼 실패. 다시 올려도 같은 파일이 둘이 되지 않는다.
+  let lastTried = false;
+  const landedOr = async code => {
+    if (lastTried) { try { return await finish(null); } catch { /* 들어가지 않았다 */ } }
+    return fail(code);
+  };
   up.cur = {id: item.id, ctrl};
   let off = Math.max(0, Number(slot.offset) || 0), tries = 0;
   const job = upJob(item);
@@ -4622,12 +4700,15 @@ async function upSendPieces(item, slot) {
     try {
       // 조각 하나를 실제 보낸 양을 알리며 보낸다(XMLHttpRequest — 기본으로 로그인 정보·쿠키를 싣지 않는다). 마지막 조각을 다 보낸 뒤만 '마무리 중…'.
       const last = piece.end >= size, base = piece.start;
+      if (last) lastTried = true;
       const r = await sendUpload(slot.url, {method: 'PUT', headers: {'Content-Range': `bytes ${piece.start}-${piece.end - 1}/${size}`},
         body: file.slice(piece.start, piece.end), size: piece.end - piece.start, timeoutMs: 0, signal: ctrl.signal,
         onProgress: p => job.progress({loaded: base + (Number(p.loaded) || 0), total: size, phase: last && p.phase === 'finishing' ? 'finishing' : 'sending'})});
       res = {status: r.status, json: async () => JSON.parse(r.text)};
     } catch {
       if (ctrl.signal.aborted) return 'stop';
+      // 마지막 조각의 답이 끊겼으면 같은 조각을 다시 보내기 전에 먼저 묻는다(이미 들어갔으면 다시 보낸 조각은 거절된다).
+      if (lastTried) { try { return await finish(null); } catch { if (ctrl.signal.aborted) return 'stop'; } }
       if (++tries <= 2) { await new Promise(r => setTimeout(r, 1500 * tries)); if (ctrl.signal.aborted) return 'stop'; continue; }
       return fail('upload_failed');
     }
@@ -4642,16 +4723,14 @@ async function upSendPieces(item, slot) {
     }
     if (res.status === 200 || res.status === 201) {
       let r = null; try { r = await res.json(); } catch { /* 몸통을 못 읽으면 서버가 이름·자리로 찾는다 */ }
-      try {
-        const d = await rt().api(FN, {method: 'POST', body: {action: 'upload_done', confirm: true, id: item.id, ...(upResultId(r) ? {item_id: upResultId(r)} : {})}, singleFlight: false, timeoutMs: 60000});
-        if (d?.job) setJobs(mergeJobs(state.jobs, [d.job]));
-        upFiles.delete(item.id);
-        await applyWrite(d);
-        return 'done';
-      } catch { return fail('upload_failed'); }
+      // 끝 맞추기 요청이 끊기면(서버가 '맞지 않음'이라고 답한 것이 아니면) 한 번 더 묻는다 — 파일은 이미 들어가 있다.
+      try { return await finish(r); } catch (e) {
+        if (e?.status !== 409) { await new Promise(w => setTimeout(w, 1500)); try { return await finish(r); } catch { /* 아래에서 실패로 */ } }
+        return fail('upload_failed');
+      }
     }
     if ((res.status === 429 || res.status >= 500) && ++tries <= 2) { await new Promise(r => setTimeout(r, 2000 * tries)); continue; }
-    return fail(res.status === 404 || res.status === 410 ? 'session_expired' : res.status === 507 ? 'no_space' : res.status === 429 || res.status === 503 ? 'cloud_throttled' : 'upload_failed');
+    return landedOr(res.status === 404 || res.status === 410 ? 'session_expired' : res.status === 507 ? 'no_space' : res.status === 429 || res.status === 503 ? 'cloud_throttled' : 'upload_failed');
   }
 }
 // 화면을 숨기거나 닫을 때: 지금 조각을 멈추고 서버 줄을 '일시 정지'로(닫히는 화면에서도 가도록 keepalive). 큐는 메모리에 남는다.

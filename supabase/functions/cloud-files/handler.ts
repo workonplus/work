@@ -57,6 +57,7 @@ export const SYNC_MAX_PAGES = 15;
 export const CHANGED_MAX = 1000;
 // 폴더 직접 읽기: 클라우드 쪽 상한(원드라이브 200개×쪽, 구글 1000개×쪽).
 const FOLDER_MAX_PAGES = 10;
+const ROWS_ALL_PAGE = 500, ROWS_ALL_MAX_PAGES = 400;
 const PIECE_FOLDER_LANES = 8;
 const UPSERT_CHUNK = 500, IN_CHUNK = 100, MAX_DELETE_DEPTH = 40;
 const OD_SELECT = "id,name,size,file,folder,root,deleted,parentReference,lastModifiedDateTime,createdDateTime";
@@ -323,6 +324,21 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
     const v = await db(stage, path);
     return Array.isArray(v) ? v as Record<string, unknown>[] : [];
   };
+  // 색인 줄을 끝까지(FILES-천개넘는폴더): PostgREST는 답 하나를 정해 둔 줄 수(운영 1,000줄)에서 말없이 자른다 — limit=5000이라 적어도 1,000줄만 왔다.
+  //   item_id 차례로 '마지막으로 받은 id 다음부터' 이어 읽는다(건너뛰기 없음 — 읽는 사이 줄이 바뀌어도 빠짐·겹침 없음). path는 app_cloud_items 조건(select에 item_id 포함).
+  //   쪽 크기는 서버가 자르는 줄 수의 절반이라, 적게 온 것이 '끝'인지 '잘림'인지 헷갈리지 않는다.
+  const rowsAll = async (stage: string, path: string) => {
+    const out: Record<string, unknown>[] = [];
+    let after = "";
+    for (let turn = 0; turn < ROWS_ALL_MAX_PAGES; turn++) {
+      const part = await rows(stage, `${path}&order=item_id.asc&limit=${ROWS_ALL_PAGE}` + (after ? `&item_id=gt.${encodeURIComponent(after)}` : ""));
+      out.push(...part);
+      if (part.length < ROWS_ALL_PAGE) return out;
+      after = String(part[part.length - 1].item_id);
+    }
+    log(stage + "_too_many");
+    throw new Fail(503, "store_unavailable");
+  };
 
   // ---- 문: 로그인 → owner(정확히 1개). 연결은 그 작업공간 행으로만(gdToken·odToken) ----
   async function authorize(jwt: string) {
@@ -574,7 +590,7 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
         const gone = await db("items_delete", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}&item_id=${inList(part)}&select=item_id`,
           { method: "DELETE" }, "return=representation");
         for (const g of Array.isArray(gone) ? gone : []) removed.push(String(g.item_id));
-        const kids = await rows("items_children", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}&parent_id=${inList(part)}&select=item_id&limit=5000`);
+        const kids = await rowsAll("items_children", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}&parent_id=${inList(part)}&select=item_id`);
         for (const k of kids) next.push(String(k.item_id));
       }
       level = [...new Set(next)];
@@ -865,8 +881,9 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
     return v;
   }
   async function siblingNames(ws: string, source: Source, parent: string | null) {
-    const list = await rows("items_siblings", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}` +
-      `&parent_id=${parent ? "eq." + encodeURIComponent(parent) : "is.null"}&trashed=eq.false&select=item_id,name&limit=5000`);
+    // 같은 이름 검사는 그 폴더 전부를 봐야 한다: 앞 1,000줄만 보면 그 뒤에 있는 같은 이름을 놓쳐 번호를 붙이지 않고 올리다 클라우드가 거절한다.
+    const list = await rowsAll("items_siblings", `app_cloud_items?workspace_id=eq.${ws}&source=eq.${source}` +
+      `&parent_id=${parent ? "eq." + encodeURIComponent(parent) : "is.null"}&trashed=eq.false&select=item_id,name`);
     return list;
   }
   // 폴더 자기 자신이나 그 아래로 옮기지 않게: 옮길 곳에서 맨 위까지 올라가며 고른 것이 있는지 본다.
