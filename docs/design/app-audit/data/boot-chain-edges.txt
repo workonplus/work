@@ -1,0 +1,43 @@
+boot chain 114 1355KB
+   69KB   6 files view-prefs.js -> forget-seen-model.mjs   [forget-seen-model.mjs, forget-waiting-model.mjs, forget-upcoming-model.mjs, report-calendar.mjs, family-remind-model.mjs, ed-schema.mjs]
+   59KB   4 files forget-seen-model.mjs -> forget-upcoming-model.mjs   [forget-upcoming-model.mjs, report-calendar.mjs, family-remind-model.mjs, ed-schema.mjs]
+   51KB   2 files forget-upcoming-model.mjs -> family-remind-model.mjs   [family-remind-model.mjs, ed-schema.mjs]
+   49KB   4 files topbar-actions.js -> reorder-drag.js   [reorder-drag.js, drag-ghost.js, drag-edge-scroll.js, folder-look-model.mjs]
+   43KB   1 files family-remind-model.mjs -> ed-schema.mjs   [ed-schema.mjs]
+   41KB   3 files team.js -> upload-progress.js   [upload-progress.js, upload-send.mjs, upload-budget.mjs]
+   36KB   2 files team.js -> screen-find.js   [screen-find.js, find-match-model.mjs]
+   28KB   1 files team.js -> meeting-send.mjs   [meeting-send.mjs]
+   23KB   1 files team.js -> project-trash-model.mjs   [project-trash-model.mjs]
+   20KB   3 files area-window.js -> basket-note-tasks.js   [basket-note-tasks.js, update-journal.js, update-requests.js]
+   18KB   1 files team.js -> when-in-text.mjs   [when-in-text.mjs]
+   16KB   1 files reorder-drag.js -> drag-edge-scroll.js   [drag-edge-scroll.js]
+   14KB   2 files team.js -> report-filter-chip.js   [report-filter-chip.js, report-filter-chip-model.mjs]
+   14KB   1 files screen-find.js -> find-match-model.mjs   [find-match-model.mjs]
+   13KB   1 files brand/faces.mjs -> brand/girok-words.mjs   [brand/girok-words.mjs]
+   11KB   1 files team.js -> time-input.js   [time-input.js]
+   10KB   2 files tab-swipe.js -> side-swipe.js   [side-swipe.js, side-swipe-model.mjs]
+   10KB   3 files team.js -> report-list-read.js   [report-list-read.js, page-reads.mjs, meeting-when.js]
+   10KB   1 files reorder-drag.js -> folder-look-model.mjs   [folder-look-model.mjs]
+    9KB   1 files org-biz-tabs.js -> org-biz-tabs.mjs   [org-biz-tabs.mjs]
+    9KB   2 files upload-progress.js -> upload-send.mjs   [upload-send.mjs, upload-budget.mjs]
+    8KB   1 files topbar-actions.js -> menu-layout.js   [menu-layout.js]
+    7KB   2 files team.js -> meeting-compact.js   [meeting-compact.js, paste-files.mjs]
+    7KB   1 files topbar-actions.js -> keyboard-keys.js   [keyboard-keys.js]
+    6KB   1 files row-menu.js -> menu-words.mjs   [menu-words.mjs]
+    6KB   2 files topbar-actions.js -> pick-tone.js   [pick-tone.js, color-swatch.mjs]
+    5KB   1 files view-prefs.js -> view-prefs-size.mjs   [view-prefs-size.mjs]
+    5KB   1 files row-menu.js -> part-styles.js   [part-styles.js]
+    4KB   1 files basket-note-tasks.js -> update-journal.js   [update-journal.js]
+    4KB   1 files forget-seen-model.mjs -> forget-waiting-model.mjs   [forget-waiting-model.mjs]
+--- per boot root exclusive
+   34KB   1 loader-v2.js
+   65KB   1 app-router.js
+  161KB  14 topbar-actions.js
+   22KB   1 context-menu.js
+  373KB  24 team.js
+   23KB   1 menu-sub-tabs.js
+    0KB   0 view-prefs.js
+   33KB   1 view-loader.js
+   29KB   4 area-window.js
+   24KB   1 feature-lock.js
+   30KB   4 version-notice.js
