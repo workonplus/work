@@ -17,7 +17,8 @@ const when = (t, o) => parseWhen(t, NOW, o);
 test('COMMANDS: 설계 2절의 모든 명령이 있다', () => {
   const need = ['노트', '조직', '사업', '보고', '할일', '일정', '일지', '메모', '가족', '오늘', '내일', '이번주', '찾기', '교섭', '원장',
     '하루', '통화', '녹음', '텔레', '명령', '폴더', '파일', '노트목록', '열기', '근력', '음주', '달리기', '식사', '습관',
-    '알림', '알림설정', '추가', '수정', '삭제'];
+    '알림', '알림설정', '추가', '수정', '삭제',
+    '저장', '약속']; // 2.4 바로 넣기(기사 링크)·2.5 기다리는 약속을 글로도 닿게 더함
   const names = COMMANDS.map((c) => c.name);
   assert.deepEqual([...names].sort(), [...need].sort());
   assert.equal(new Set(names).size, names.length);
@@ -591,4 +592,26 @@ test('순수 모듈: import·fetch·Deno·console·시계 직접 읽기(now 기�
   assert.ok(!/^\s*import\s/m.test(src));
   for (const bad of ['fetch(', 'Deno.', 'console.', 'process.', 'localStorage', 'new Date()']) assert.ok(!src.includes(bad), bad);
   assert.ok(src.split('\n').filter((l) => l.includes('Date.now()')).every((l) => l.includes('?? Date.now()')));
+});
+
+test('약속·저장: 글로 닿는 명령이고, 흔한 낱말이라 헷갈리는 모양은 명령으로 보지 않는다', () => {
+  const p = (text, opts) => parseMessage(text, { now: new Date('2026-12-24T01:00:00Z'), ...opts });
+  // 약속: 줄 전체가 그 글자일 때만(뒤에 글이 붙으면 명령 없는 글).
+  assert.equal(p('약속').name, '약속');
+  assert.equal(p('/약속').name, '약속');
+  assert.equal(p('/promises').name, '약속');
+  for (const text of ['약속 잡기', '약속 내일 3시 가상회의', '약속했음', '약속은 지켰다']) assert.equal(p(text).name, null, text);
+  // 저장: 뒤의 글(주소)과 다음 줄(메모)을 그대로 넘긴다.
+  const save = p('저장 https://news.example/a1\n나중에 읽기');
+  assert.deepEqual([save.name, save.title, save.body], ['저장', 'https://news.example/a1', '나중에 읽기']);
+  assert.equal(p('/save https://news.example/a1').name, '저장');
+  for (const text of ['저장소 정리', '저장했어요', '저장됨']) assert.equal(p(text).name, null, text);
+  // 전달된 글 속 낱말은 실행되지 않는다.
+  assert.equal(p('저장 https://news.example/a1', { forwarded: true }).name, null);
+  assert.equal(p('약속', { forwarded: true }).name, null);
+  // 도움말과 '/' 목록에도 나온다.
+  assert.match(helpText(), /^저장 — /m);
+  assert.match(helpText(), /^약속 — /m);
+  const en = botCommandList().map((c) => c.command);
+  assert.ok(en.includes('save') && en.includes('promises'));
 });

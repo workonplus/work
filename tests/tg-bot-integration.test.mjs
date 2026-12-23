@@ -93,7 +93,7 @@ const LINES = {
   노트: '노트 가상회의 준비\n자료 챙기기', 조직: '조직 가상지부\n오늘 간담회', 사업: '사업 가상사업\n진행 내용', 보고: '보고 가상회의\n결과', 할일: '할일 내일 자료 보내기', 일정: '일정 12/28 14:00 가상회의 @회의실',
   일지: '일지 자료 정리함', 메모: '메모 전화 다시 하기', 가족: '가족', 오늘: '오늘', 내일: '내일', 이번주: '이번주', 찾기: '찾기 가상회의', 교섭: '교섭 가상지부', 원장: '원장 합의', 하루: '하루 12/20',
   통화: '통화', 녹음: '녹음', 텔레: '텔레 간담회', 명령: '명령', 폴더: '폴더', 파일: '파일 가상', 노트목록: '노트목록', 열기: '열기 가상회의 준비', 근력: '근력', 음주: '음주 조금', 달리기: '달리기 5.2', 식사: '식사 점심',
-  습관: '습관', 알림: '알림 15:00 전화하기', 알림설정: '알림설정',
+  습관: '습관', 알림: '알림 15:00 전화하기', 알림설정: '알림설정', 약속: '약속', 저장: '저장 https://news.example/a1\n나중에 읽기',
 };
 const BAD_LOGS = new Set(['handle_failed', 'command_failed', 'action_failed', 'webhook_failed', 'buttons_failed', 'db_failed']);
 const report = [];
@@ -106,6 +106,7 @@ test('통합: 등록된 명령이 모두 명령 규칙에 있고, 이름이 겹�
   const dup = []; const unknown = [];
   for (const f of FEATURES) for (const name of Object.keys(f.commands || {})) { if (owner.has(name)) dup.push(name); owner.set(name, f.id); if (!known.has(name)) unknown.push(`${name}(${f.id})`); }
   assert.deepEqual(dup, []);
+  assert.deepEqual(unknown, [], '기능이 등록한 명령은 모두 명령 규칙(COMMANDS)에 있어 글로 닿는다');
   report.push(`명령 ${owner.size}개, 겹침 0. 명령 규칙에 없어 글로는 닿지 않는 이름: ${unknown.join(', ') || '없음'}`);
   for (const name of Object.keys(LINES)) assert.ok(owner.has(name), `${name} 명령을 맡은 기능이 있다`);
 });
@@ -120,6 +121,8 @@ for (const [name, line] of Object.entries(LINES)) {
     const tools = [...new Set(w.calls.filter((c) => c.rpc && !c.service).map((c) => c.tool || c.rpc))];
     report.push(`${name}: ${bad.length ? `실패 로그 ${bad.map((l) => l.code).join(',')}` : '끝까지 돎'} · 답 "${(texts[0] || '(답 없음)').split('\n')[0].slice(0, 46)}" · 부른 도구 ${tools.join(',') || '없음'}${w.outside.length ? ` · 바깥 ${[...new Set(w.outside)].length}곳` : ''}`);
     assert.deepEqual(bad, [], JSON.stringify(bad));
+    // 구글·드라이브 연결 줄이 없는 상태다: Supabase와 텔레그램 말고는 어디도 부르지 않아야 한다(가짜 fetch가 바깥 주소로 불리면 실패).
+    assert.deepEqual(w.outside, [], `바깥 호출 ${w.outside.join(', ')}`);
     assert.ok(texts.length >= 1, '답을 하나는 보낸다');
     assert.ok(w.logs.some((l) => l.code === 'handled' && l.kind === 'command'), '명령으로 처리됐다');
     // 서버 키는 봇 상태 함수(고정 목록 + 구글·드라이브 연결 읽기)에만 쓰였다.
@@ -166,6 +169,7 @@ test('통합: 예약(tick) 한 번 — 알림 엔진까지 돈다', async () => 
   report.push(`tick: 연결 ${body.links}개, 보낸 알림 ${body.sent}개, 실패 로그 ${w.logs.filter((l) => l.code === 'tick_failed').length}`);
   assert.equal(body.ok, true);
   assert.equal(w.logs.filter((l) => l.code === 'tick_failed').length, 0);
+  assert.deepEqual(w.outside, [], '연결 줄이 없으면 예약도 바깥을 부르지 않는다');
 });
 
 test('통합: 결과 표', () => { console.log(`\n=== 통합 결과 ===\n${report.join('\n')}\n`); });

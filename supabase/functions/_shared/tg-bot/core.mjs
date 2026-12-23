@@ -224,6 +224,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     for (const [name, fn] of Object.entries((feature && feature.actions) || {})) if (!actionTable.has(name) && typeof fn === 'function') actionTable.set(name, fn);
   }
 
+  const lockedSeen = new Set(); // 자동 잠금 안내를 보낸 묶음 번호(최근 500개)
   const ready = () => Boolean(env.serviceKey && env.botToken && String(env.webhookSecret || '').length >= 16 && env.sessionKey && env.oauthClientId && /^https:\/\//.test(sb));
   const botName = () => (/^[A-Za-z0-9_]{3,40}$/.test(String(env.botUsername || '')) ? String(env.botUsername) : null);
 
@@ -801,6 +802,10 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       if (!link) { log('dropped', { why: 'link' }); return quiet(); }
       if (link.locked) {
         // 자동 잠금: 등록된 사람에게만 안내 한 줄 + [앱에서 열기]. 기록·열쇠는 건드리지 않는다.
+        // 잠긴 연결은 받은 번호를 DB에 적을 수 없어(연결이 꺼짐) 같은 묶음이 다시 와도 안내가 두 번 나가지 않게 여기서 잠깐 기억한다(번호만, 이 실행 환경 안에서만).
+        if (lockedSeen.has(update.update_id)) { log('duplicate'); return quiet(); }
+        lockedSeen.add(update.update_id);
+        if (lockedSeen.size > 500) lockedSeen.delete(lockedSeen.values().next().value);
         if (query) await tg('answerCallbackQuery', { callback_query_id: String(query.id) });
         await tg('sendMessage', { chat_id: person.chatId, text: '오래 안 써서 잠갔어요. 앱에서 다시 연결해 주세요.', reply_markup: { inline_keyboard: [[{ text: '앱에서 열기', url: appUrl('?view=profile') }]] } });
         log('locked');

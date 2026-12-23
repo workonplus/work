@@ -35,6 +35,8 @@ export const COMMANDS = frz([
   def('일지', 'write', 'log', '오늘 업무일지에 한 줄'),
   def('메모', 'write', 'memo', '빠른 메모'),
   def('가족', 'write', 'family', '가족 노트에 한 줄 · 내용 없이 쓰면 최근 줄'),
+  // 2.4 바로 넣기: 링크만 보내도 되지만(명령 없이), 글로 분명히 시킬 수도 있다.
+  def('저장', 'write', 'save', '기사 링크를 저장한 글에 넣기 (저장 https://… 다음 줄에 메모)'),
   // 2.2 읽기
   def('오늘', 'read', 'today', '오늘 일정과 할 일', { args: 'none' }),
   def('내일', 'read', 'tomorrow', '내일 일정과 할 일', { args: 'none' }),
@@ -62,6 +64,8 @@ export const COMMANDS = frz([
   // 2.5 알림
   def('알림', 'alert', 'alarm', '한 번 알림 (알림 15:00 전화하기) · 내용 없이 쓰면 예약된 알림'),
   def('알림설정', 'alert', 'alarms', '알림 종류마다 켜기·끄기와 시각', { forms: ['알림 설정'] }),
+  // '약속'은 흔한 낱말이라 줄 전체가 그 글자일 때만 명령이다(`약속 잡기`는 명령 없는 글).
+  def('약속', 'alert', 'promises', '기한이 지난 약속 보기', { args: 'none' }),
   // 2.6 고치기(답장으로만)
   def('추가', 'edit', 'add', '답장으로: 그 기록 끝에 붙이기', { replyOnly: true }),
   def('수정', 'edit', 'edit', '답장으로: 그 기록을 통째로 바꾸기', { replyOnly: true }),

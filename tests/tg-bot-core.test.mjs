@@ -186,6 +186,28 @@ test('자동 잠금: 묶인 사람에게 안내 한 줄과 [앱에서 열기]만
   assert.match(w.sent[0].reply_markup.inline_keyboard[0][0].url, /^https:\/\/app\.example\//);
 });
 
+test('자동 잠금 안내는 한 번만: 같은 묶음이 다시 와도, 단추를 눌러도 메시지 하나에 안내 하나', async () => {
+  const w = await world({ db: { app_tg_bot_link_find: () => ({ status: 'LOCKED' }) } });
+  const same = { update_id: 777001, message: msg('노트 가상회의') };
+  const send = () => w.bot.handle(new Request(`${SB}/functions/v1/tg-bot`, { method: 'POST', headers: { [SECRET_HEADER]: ENV.webhookSecret }, body: JSON.stringify(same) }));
+  assert.equal((await send()).status, 200);
+  assert.equal((await send()).status, 200); // 텔레그램이 같은 묶음을 다시 보냄
+  assert.equal(w.texts().length, 1, '같은 묶음에는 안내를 한 번만');
+  // 다른 메시지에는 그 메시지의 안내 하나, 단추를 눌러도 안내 하나(실행은 없음).
+  await w.bot.handle(hook({ message: msg('찾기 가상지부', { message_id: 502 }) }));
+  await w.bot.handle(hook({ callback_query: { id: 'q', from: { id: TG }, data: 'L'.repeat(22), message: { message_id: 9001, chat: { id: TG, type: 'private' } } } }));
+  assert.deepEqual(w.texts(), Array(3).fill('오래 안 써서 잠갔어요. 앱에서 다시 연결해 주세요.'));
+  // 잠긴 동안에는 열쇠·기록·단추·받은 번호 어느 것도 건드리지 않는다.
+  assert.deepEqual([...new Set(w.calls.filter((c) => c.rpc).map((c) => c.rpc))], ['app_tg_bot_link_find']);
+  assert.equal(w.calls.some((c) => c.url.includes('/auth/v1/')), false);
+  // 모르는 사람(NONE)·꺼진 연결(OFF)에는 안내도 나가지 않는다.
+  for (const status of ['NONE', 'OFF']) {
+    const quiet = await world({ db: { app_tg_bot_link_find: () => ({ status }) } });
+    await quiet.bot.handle(hook({ message: msg('노트 가상회의') }));
+    assert.equal(quiet.sent.length, 0);
+  }
+});
+
 test('노트 만들기: 위임 열쇠로 app_mcp_write 한 번, 답에 [열기]·[되돌리기], 단추 값에는 뜻 없는 값만', async () => {
   const w = await world();
   const res = await w.bot.handle(hook({ message: msg('노트 가상회의 준비\n자료 챙기기') }));

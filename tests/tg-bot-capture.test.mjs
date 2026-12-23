@@ -281,11 +281,20 @@ test('전달한 글 → 할 일: 다른 기능 파일을 부르지 않고 동작
   assert.equal(ctx.calls.length, 0); // capture는 구글에 직접 닿지 않는다
   assert.equal(out.text, '할 일 만들었어요 · 자료 보내기');
   assert.equal(out.expect, null);
-  // 아직 그 동작이 없으면(이 갈래의 빈 자리) 만들었다고 하지 않고 글을 계속 맡는다.
-  const reply2 = await A['capture.forward'](ctx, { input: fwd('자료 보내기') });
-  const none = await A['capture.pick'](ctx, press(reply2, '할 일'));
+  // 그 동작이 등록돼 있지 않으면 만들었다고 하지 않고 글을 계속 맡는다.
+  const lone = createFeature({ findAction: async () => null });
+  const reply2 = await lone.actions['capture.forward'](ctx, { input: fwd('자료 보내기') });
+  const none = await lone.actions['capture.pick'](ctx, press(reply2, '할 일'));
   assert.match(none.text, /아직 준비 중/);
   assert.equal(none.expect.data.s.i.length, 1);
+  // 기능이 다 모인 뒤(등록부에 할 일 기능이 있음): 기본 기능은 등록부에서 그 동작을 찾아 넘긴다.
+  // 구글 문지기를 못 지나면 그 기능이 "만들지 않았어요"라고 답하고, capture는 만들었다고 하지 않는다.
+  const gated = fakeCtx({ tgb_google_gate: { ok: false, code: 'NOT_ALLOWED' } });
+  const reply4 = await A['capture.forward'](gated, { input: fwd('자료 보내기') });
+  const refused = await A['capture.pick'](gated, press(reply4, '할 일'));
+  assert.deepEqual(gated.calls.map((c) => c.name), ['tgb_google_gate'], '할 일 기능까지 닿았고 다른 쓰기는 없다');
+  assert.match(refused.text, /할 일은 만들지 않았어요/);
+  assert.doesNotMatch(refused.text, /만들었어요/);
   // core가 ctx.act를 주면 그것으로 넘긴다.
   const ctx3 = fakeCtx();
   ctx3.act = async (name, data) => { ctx3.acts.push({ name, data }); return { text: 'ok' }; };
@@ -349,7 +358,9 @@ test('현장 사진: 여러 장을 한 번만 묻고, 고르기 전에는 저장
   assert.equal(ctx.fileCalls.length, 0);
   assert.equal(files.log.length, 0);
   assert.deepEqual(flat(reply).map((b) => b.label), ['가상지부', '다른 조직', '노트', '식물', '자료실', '버리기']);
-  assert.doesNotMatch(JSON.stringify(flat(reply).map((b) => b.data)), /f1|f2|현장 점검/);
+  // 묶음 번호(b)는 무작위 16진수 10자라 우연히 'f1'·'f2' 글자가 들 수 있다 — b는 모양으로 따로 보고, 나머지 칸에 파일 번호·설명이 없는지 본다.
+  for (const cell of flat(reply)) assert.match(String(cell.data.b), /^[0-9a-f]{10}$/);
+  assert.doesNotMatch(JSON.stringify(flat(reply).map(({ data: { b: _batch, ...rest } }) => rest)), /f1|f2|현장 점검/);
   assert.equal(reply.expect.data.s.i.length, 2);
   assert.match(reply.text, /사진 2장 · 어디에 넣을까요/);
   assert.match(reply.text, /파일로 보내기/);
@@ -413,10 +424,11 @@ test('현장 사진 → 자료실·버리기, 그리고 저장 함수가 아직 
   const drop = await f.actions['capture.pick'](ctx, nextText(reply, typed('버리기')));
   assert.equal(files.log.length, before);
   assert.match(drop.text, /버렸어요/);
-  // 이 갈래에는 files.mjs가 없다(7번 갈래 것) → 기본 기능은 준비 중이라고 답하고 아무것도 만들지 않는다.
+  // 파일 저장 함수가 없으면(모듈이 저장 함수를 내보내지 않음) 준비 중이라고 답하고 아무것도 만들지 않는다.
+  const bare = createFeature({ files: {} });
   const ctx2 = fakeCtx();
-  const r2 = await A['capture.photos'](ctx2, { input: typed('', { files: [photo('f1')] }) });
-  const wait = await A['capture.pick'](ctx2, press(r2, '노트'));
+  const r2 = await bare.actions['capture.photos'](ctx2, { input: typed('', { files: [photo('f1')] }) });
+  const wait = await bare.actions['capture.pick'](ctx2, press(r2, '노트'));
   assert.equal(writes(ctx2).length, 0);
   assert.match(wait.text, /아직 준비 중/);
 });
