@@ -164,6 +164,30 @@ export function hemMask(pants, shoes, body, cols, rows) {
   return any ? out : null;
 }
 
+// ---------- 신발 속 발 ----------
+// 신발을 신으면 몸의 맨발은 신발 속이다. 신발 그림이 발보다 좁거나 위가 평평하게 잘려 있으면 발이 옆으로 삐져나온다 → 한쪽씩 몸의 발을 가린다.
+// 발목 = 발에서 가장 넓은 줄(발바닥에서 FOOT칸 안) 위로 ANKLE칸 안의 가장 좁은 줄(발가락 끝의 좁은 줄은 발목이 아니다). 입구 = 신발이 발목 폭을 다 덮은 첫 줄(그 위로 솟은 혀·뒤축은 입구가 아니다).
+// 입구부터 아래: 그 줄 신발의 왼쪽 끝~오른쪽 끝 안만 남긴다(발등이 파인 신발은 파인 자리로 발이 보인다). 발목과 입구 사이: 벌어지기 시작한 발등을 입구 폭까지만, 바짓단이 발목을 덮은 줄은 바지 폭까지만. 발목 위 다리는 그대로.
+// body·shoes(없으면 null)·pants(자른 뒤, 없으면 null) = 알파 → 몸을 남길 자리 0/255 또는 null(신발 밖으로 나온 발이 없음). 손까지 닿지 않게 발바닥에서 LEG칸 안만 본다.
+const FOOT = 60, ANKLE = 160, FIT = 10, LEG = 450;
+export function footMask(body, shoes, cols, rows, pants = null) {
+  if (!shoes) return null; const k = cols / WORN.w, ky = rows / WORN.h, mid = Math.round(WORN.mid * k), out = new Uint8Array(cols * rows).fill(255); let any = false;
+  const ends = (alpha, solid, y, a, b) => { let l = -1, r = -1; for (let x = a; x < b; x++) if (alpha[y * cols + x] >= solid) { if (l < 0) l = x; r = x + 1; } return l < 0 ? null : [l, r]; };
+  for (const [a, b] of [[0, mid], [mid, cols]]) {
+    let sole = rows - 1; while (sole >= 0 && !ends(body, SOLID, sole, a, b)) sole--; if (sole < 0) continue;
+    const size = e => e[1] - e[0]; let ankle = sole, leg = ends(body, SOLID, sole, a, b);
+    for (let y = sole; y > sole - FOOT * ky && y >= 0; y--) { const e = ends(body, SOLID, y, a, b); if (e && size(e) > size(leg)) { ankle = y; leg = e; } }
+    for (let y = ankle; y > sole - ANKLE * ky && y >= 0; y--) { const e = ends(body, SOLID, y, a, b); if (e && size(e) < size(leg)) { ankle = y; leg = e; } }
+    const from = Math.max(0, Math.round(sole - LEG * ky)); const wraps = e => e && e[0] <= leg[0] + FIT * k && e[1] >= leg[1] - FIT * k; let open = from, mouth = null; for (; open < rows; open++) { const e = ends(shoes, SOLID, open, a, b); if (wraps(e)) { mouth = e; break; } }
+    if (!mouth) continue;
+    for (let y = Math.min(open, ankle); y < rows; y++) {
+      const hem = y < open && pants && ends(pants, SOLID, y, a, b), under = wraps(hem), e = y >= open ? ends(shoes, SOLID, y, a, b) : under ? [Math.max(mouth[0], hem[0]), Math.min(mouth[1], hem[1])] : mouth, edge = y < open && !under ? 0 : EDGE * k; // 신발 선 안쪽으로 조금 더 가려, 신발의 옅은 가장자리로 살색이 비치지 않게
+      for (let x = a; x < b; x++) { if (e && x >= e[0] + edge && x < e[1] - edge) continue; const i = y * cols + x; out[i] = 0; if (body[i] >= 24 && shoes[i] < SOLID) any = true; }
+    }
+  }
+  return any ? out : null;
+}
+
 // ---------- 목 빈틈 ----------
 // 깃이 몸의 목보다 넓게 파이면 목과 깃 사이로 배경이 보인다 → 옷 안쪽 색으로 메울 자리. 목 둘레(가운데 GAP_SIDE칸, 옷 위 끝에서 GAP_DOWN칸)의 빈칸 가운데
 // 같은 줄 양옆과 바로 아래가 옷인 칸만(어깨 위 하늘은 들지 않음). body·worn = 기준 몸·입은 옷들의 (자른 뒤) 알파 → 0/255 또는 null.
