@@ -8,7 +8,11 @@ import {sharePlace} from './share-start.mjs';
 import {flashRecord} from './record-flash.js';
 
 const router = () => window.KPTURouter;
+// 큰 쓰기 창(ed-window.js)에 글이 있으면 저장 여부를 따지지 않고 그대로 둔다 — 글을 잃지 않는 것이 먼저다.
+const writing = () => [...document.querySelectorAll('#edWindow [contenteditable="true"], #edWindow textarea, #edWindow input[type="text"]')]
+  .some(el => el.getClientRects().length && String(el.value ?? el.textContent).trim());
 export function canLand() {
+  if (writing()) return false;
   const clean = window.KPTUReloadGuard?.clean;
   if (typeof clean === 'function') return clean() === true;
   const detail = {projectDraft: false, otherDraft: false, quiet: true};
