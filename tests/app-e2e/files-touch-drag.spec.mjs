@@ -174,7 +174,7 @@ test('폰 390 나무: 꾹 누르는 동안 나무가 다시 그려져도 손가�
   const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
   let release, held = false;
   const gate = new Promise(r => { release = r; });
-  await page.route(SB + '/rest/v1/rpc/app_cloud_list', async r => {
+  await page.route(SB + '/rest/v1/rpc/app_cloud_list**', async r => {
     if (r.request().postDataJSON()?.p_source === 'gd') { held = true; await gate; }
     return r.fallback();
   });
