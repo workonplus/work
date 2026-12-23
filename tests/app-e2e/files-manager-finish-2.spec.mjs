@@ -120,7 +120,11 @@ test('PC 1440: 3000개 폴더 — 화면 밖 줄은 그리지 않고(content-vis
   const { errors } = await begin(page, { items: many });
   await treeGo(page, 'od', '');
   await enterRow(page, row(page, 'od:OD!2'));
-  await expect(row(page, 'od:OD!B0')).toBeVisible({ timeout: 30000 }); // 흉내 서버가 3000줄 개수를 세느라 느림(화면 시간 아님)
+  await expect(row(page, 'od:OD!B0')).toBeVisible({ timeout: 30000 });
+  // 드라이브 이어 받기: 처음에는 앞쪽 줄만 오고, 'n개 더 보기' 줄이 보일 때마다 다음 쪽이 붙는다. 사람처럼 끝까지 내린다.
+  const rest = root(page).locator('[data-fx-list] [data-fx-pmore]');
+  const left = () => rest.evaluateAll(els => { els[0]?.scrollIntoView({ block: 'end' }); return els[0]?.textContent || ''; });
+  await expect.poll(left, { timeout: 60000 }).toBe('');
   await expect(root(page).locator('[data-fx-list]')).toHaveAttribute('data-fx-many', '');
   // 폴더를 열면 색인 목록을 먼저 그리고, 클라우드에서 그 폴더를 바로 읽은 뒤(directRead) 목록을 한 번 더 통째로 그린다.
   // 줄을 잡은 뒤 따로 계산하면 그 사이 옛 줄이 빠져 빈 값('')이 나온다 — 찾기·계산을 한 번에(지금 붙어 있는 줄) 하고, 값이 될 때까지 상태로 기다린다.

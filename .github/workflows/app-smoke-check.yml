@@ -352,6 +352,9 @@ on:
       - 'tests/ci-e2e-shard.test.mjs'
       - 'scripts/ci/e2e-select.mjs'
       - 'tests/ci-e2e-select.test.mjs'
+      - 'tests/egress-static.mjs'
+      - 'tests/egress-static.test.mjs'
+      - 'tests/fixtures/egress-static-baseline.json'
       - 'tests/ci-e2e-signed-in.test.mjs'
       - 'tests/app-e2e/helpers/session-login.mjs'
       - 'tests/ci-e2e-draft-plan.test.mjs'
@@ -408,6 +411,7 @@ on:
       - 'tests/news-fold.test.mjs'
       - 'tests/news-find-model.test.mjs'
       - 'tests/files-model.test.mjs'
+      - 'tests/files-paged.test.mjs'
       - 'tests/files-remember-list.test.mjs'
       - 'app/dom-patch.mjs'
       - 'tests/folder-dest-sheet.test.mjs'
@@ -789,6 +793,9 @@ on:
       - 'tests/ci-e2e-shard.test.mjs'
       - 'scripts/ci/e2e-select.mjs'
       - 'tests/ci-e2e-select.test.mjs'
+      - 'tests/egress-static.mjs'
+      - 'tests/egress-static.test.mjs'
+      - 'tests/fixtures/egress-static-baseline.json'
       - 'tests/ci-e2e-signed-in.test.mjs'
       - 'tests/app-e2e/helpers/session-login.mjs'
       - 'tests/ci-e2e-draft-plan.test.mjs'
@@ -845,6 +852,7 @@ on:
       - 'tests/news-fold.test.mjs'
       - 'tests/news-find-model.test.mjs'
       - 'tests/files-model.test.mjs'
+      - 'tests/files-paged.test.mjs'
       - 'tests/files-remember-list.test.mjs'
       - 'app/dom-patch.mjs'
       - 'tests/folder-dest-sheet.test.mjs'
@@ -1179,6 +1187,8 @@ jobs:
 
       - name: Check related browser E2E selection (OPS-시험줄)
         run: node --test tests/ci-e2e-select.test.mjs
+      - name: Check whole-list reads do not grow (나가는 데이터 문지기)
+        run: node --test tests/egress-static.test.mjs
       - name: Check signed-in start helper and login-boundary specs (OPS-CI속도 ③)
         run: node --test tests/ci-e2e-signed-in.test.mjs
       - name: Check PR plan and main push queue (CI-PR관련만·CI-main연속merge)
@@ -1196,7 +1206,7 @@ jobs:
       - name: Check reading recommend DB shape and app_now_interests readers (S73-147 READ-추천 ①)
         run: node --test tests/read-recs-schema.test.mjs
       - name: Check cloud files explorer model (FILES-클라우드탐색기 ④)
-        run: node --test tests/files-model.test.mjs tests/files-remember-list.test.mjs tests/folder-dest-sheet.test.mjs tests/files-trash.test.mjs tests/trash-row.test.mjs tests/head-sort.test.mjs tests/files-sources-model.test.mjs tests/files-panes-model.test.mjs tests/library-two-pane-model.test.mjs tests/files-look-model.test.mjs tests/touch-drag.test.mjs tests/drag-edge-scroll.test.mjs tests/marquee-select.test.mjs tests/drop-open-folder-blank.test.mjs tests/phone-files-model.test.mjs tests/phone-app-trash-model.test.mjs tests/pc-files-model.test.mjs tests/files-pins-model.test.mjs tests/files-last-model.test.mjs tests/files-find-model.test.mjs tests/files-zip-model.test.mjs
+        run: node --test tests/files-model.test.mjs tests/files-paged.test.mjs tests/files-remember-list.test.mjs tests/folder-dest-sheet.test.mjs tests/files-trash.test.mjs tests/trash-row.test.mjs tests/head-sort.test.mjs tests/files-sources-model.test.mjs tests/files-panes-model.test.mjs tests/library-two-pane-model.test.mjs tests/files-look-model.test.mjs tests/touch-drag.test.mjs tests/drag-edge-scroll.test.mjs tests/marquee-select.test.mjs tests/drop-open-folder-blank.test.mjs tests/phone-files-model.test.mjs tests/phone-app-trash-model.test.mjs tests/pc-files-model.test.mjs tests/files-pins-model.test.mjs tests/files-last-model.test.mjs tests/files-find-model.test.mjs tests/files-zip-model.test.mjs
 
       - name: Check meeting draft parser
         run: node --test tests/meeting-draft-parser.test.mjs

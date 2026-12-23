@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { openHome } from './home-entry.mjs';
 import { fingerIfPhone } from './finger.mjs';
 import { servePagesCors } from './hwp-editor.mjs';
+import { fakePage, fakeNames } from './cloud-page-fake.mjs';
 // S52-44 ③: 한글 파일 미리보기는 저장소 한글 엔진(칸막이 iframe)이 읽는다 — 흉내 서버는 진짜 시험용 한글 파일을 돌려준다.
 const HWP = readFileSync(new URL('../../fixtures/hwp-lab/sample.hwp', import.meta.url)), HWPX = readFileSync(new URL('../../fixtures/hwp-lab/sample.hwpx', import.meta.url));
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -47,7 +48,7 @@ export function fakePdf() {
 export async function filesServer(page, { connected = { od: true, gd: true }, prefs = [], prefsFail = false, prefsMissing = false, slowMs = 0, starFail = false } = {}) {
   // findFail: {status, message} — 찾기·묶음 읽기를 그 오류로 실패시킨다(서버 시간 초과 흉내 등).
   const server = { items: ITEMS(), calls: [], pendingSync: null, directItems: [], findFail: null, jobs: [], jobSeq: 0, jobsHold: false, jobFail: '',
-    slots: {}, maxRows: 1000, lastPut: '', upChunk: 4, slotHold: false, puts: [], direct: [], directFail: '', prefs: prefs.map(x => ({ ...x })), prefCalls: [], prefReads: 0 };
+    slots: {}, maxRows: 1000, noPage: false, pageLog: [], lastPut: '', upChunk: 4, slotHold: false, puts: [], direct: [], directFail: '', prefs: prefs.map(x => ({ ...x })), prefCalls: [], prefReads: 0 };
   // 흉내 클라우드 이어 올리기 자리(브라우저가 조각을 직접 보냄, CORS 머리 포함). slotHold면 조각 응답을 붙잡아 둔다(멈춤·숨김 시험).
   await page.route(UPLOAD_HOST + '/**', async route => {
     const req = route.request(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT', 'access-control-allow-headers': 'content-range' };
@@ -294,6 +295,13 @@ export async function filesServer(page, { connected = { od: true, gd: true }, pr
     const name = p.slice('/rest/v1/rpc/'.length);
     server.calls.push({ what: name, body, auth: req.headers().authorization || '' });
     const live = server.items.filter(i => !i.trashed);
+    // 이어 받기 함수(DB 20261223200000). server.noPage = 아직 적용 전(없는 함수 답 404).
+    if (name === 'app_cloud_list_page' || name === 'app_cloud_names_in') {
+      if (server.noPage) return ok({ code: 'PGRST202', message: `Could not find the function public.${name} in the schema cache` }, 404);
+      const out = name === 'app_cloud_names_in' ? fakeNames(server.items, body) : fakePage(server.items, body), size = JSON.stringify(out).length;
+      server.pageLog.push({ parent: body.p_parent_id, sort: body.p_sort, offset: body.p_offset, limit: body.p_limit, names: name === 'app_cloud_names_in', rows: out.rows?.length ?? 0, same: out.same === true, bytes: size });
+      return ok(out);
+    }
     if (name === 'app_cloud_list') {
       // 운영 서버처럼: DB 함수는 '폴더 먼저 → 이름(소문자) → id' 차례로 5,000줄까지, 그 위에 주소의 조건·차례·limit를 입히고, 답 하나는 server.maxRows(1,000)줄에서 말없이 자른다.
       const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
