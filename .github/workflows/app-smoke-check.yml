@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - 'supabase/functions/tg-bot/**'
+      - 'supabase/functions/_shared/tg-bot/**'
+      - 'tests/tg-bot-*.test.mjs'
       - 'scripts/photo-clip/**'
       - '.github/workflows/photo-clip-build.yml'
       - 'tests/photo-clip-dict.test.mjs'
@@ -460,6 +463,9 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - 'supabase/functions/tg-bot/**'
+      - 'supabase/functions/_shared/tg-bot/**'
+      - 'tests/tg-bot-*.test.mjs'
       - 'scripts/photo-clip/**'
       - '.github/workflows/photo-clip-build.yml'
       - 'tests/photo-clip-dict.test.mjs'
@@ -923,6 +929,28 @@ jobs:
 
       - name: Check merge gate judgments for CC (OPS-넣기점검)
         run: node --test tests/cc-merge-check.test.mjs
+
+      # 텔레그램 봇 단위 시험(docs/design/tg-bot-build.md 1절: core 갈래가 한 번에 등록). 파일을 하나씩 적는다.
+      # 설정 화면 시험(tg-bot-settings)은 아래 화면 모델 묶음에서, DB 시험(tg-bot-*-db)은 PostgreSQL이 있는 단계에서 돈다 — 여기 넣지 않는다.
+      # 갈래마다 따로 합쳐지므로 아직 없는 파일은 건너뛴다(있는 파일이 하나도 없으면 실패).
+      - name: Check Telegram bot unit tests (TGBOT)
+        run: |
+          set -e
+          files=""
+          for f in \
+            tests/tg-bot-commands.test.mjs \
+            tests/tg-bot-core.test.mjs \
+            tests/tg-bot-records.test.mjs \
+            tests/tg-bot-google.test.mjs \
+            tests/tg-bot-alerts.test.mjs \
+            tests/tg-bot-browse.test.mjs \
+            tests/tg-bot-capture.test.mjs \
+            tests/tg-bot-life.test.mjs \
+            tests/tg-bot-reports.test.mjs; do
+            if [ -f "$f" ]; then files="$files $f"; fi
+          done
+          test -n "$files"
+          node --test $files
 
       - name: Check public privacy page matches requested Google scopes (MULTI D4)
         run: node --test tests/about-privacy-page.test.mjs
