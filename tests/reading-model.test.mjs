@@ -159,7 +159,7 @@ test('메뉴: [저장한 글](옛 이름 읽을 거리, S68-34)은 [읽기] 칸 
   assert.match(alias, /android:label="WORK ON\+ 저장한 글"/);
   assert.match(alias, /android:mimeType="text\/\*"/); // 요청 4992: text/html·charset 붙은 글도
   assert.doesNotMatch(alias, /android:permission=|uses-permission/);
-  assert.match(read('android-app/app/src/main/java/kr/or/kptu/work/ShellRules.kt'), /SHARE_TO_READING -> "reading"/);
+  assert.match(read('android-app/app/src/main/java/kr/or/kptu/work/ShellRules.kt'), /SHARE_TO_READING, SHARE_TO_READING_OPEN -> "reading"/);
   // 원문은 글자로만 그린다(HTML로 넣지 않음). 원문 받기는 기존 note-import 하나.
   const view = read('app/reading.js').replace(/^\s*\/\/.*$/gm, '');
   assert.doesNotMatch(view, /innerHTML\s*=|insertAdjacentHTML\('beforeend', *(state|row|para|l\.)/);
