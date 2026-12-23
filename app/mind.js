@@ -78,7 +78,7 @@ function pauseHtml(L) {
   const d = L.d, lines = phrasesOf('boundary', S.d.texts);
   return `<div class="mind-box"><div class="mind-bx">
     <label class="mind-lb" for="mindSaid">받은 말</label>
-    <textarea class="mind-ta" id="mindSaid" rows="2" maxlength="${MAX.said}" data-mind-bind="said">${esc(d.said)}</textarea>
+    <textarea class="mind-ta" data-autogrow="8" id="mindSaid" rows="2" maxlength="${MAX.said}" data-mind-bind="said">${esc(d.said)}</textarea>
     <div class="mind-footline mind-tight"><button type="button" class="row-act" data-mind="paste">붙여넣기</button><span class="mind-sp"></span><div class="mind-chips mind-one" role="group" aria-label="어디서">${PLACES.map(([k, l]) => chip('p-place', k, l, d.place === k)).join('')}</div></div>
     <span class="mind-lb">먼저</span>
     <div class="mind-chips" role="group" aria-label="먼저">${FIRST.map(([k, l]) => chip('p-first', k, l, d.first.includes(k))).join('')}</div>
@@ -89,7 +89,7 @@ function pauseHtml(L) {
     <div class="mind-chips mind-tight">${chip('p-unfair', '', '정말 부당한 말일 수도', d.unfair)}</div>
     ${d.unfair ? `<div class="mind-sub">${lines.map((p, i) => `<div class="mind-row mind-wrap mind-flat" role="button" tabindex="0" data-mind="p-line" data-v="${i}"><span class="mind-tx"><span class="mind-a">${esc(p.text)}</span></span><span class="mind-meta">답에 넣기</span></div>`).join('')}</div>` : ''}
     <label class="mind-lb" for="mindReply">지금 하고 싶은 답</label>
-    <textarea class="mind-ta" id="mindReply" rows="3" maxlength="${MAX.reply}" data-mind-bind="reply">${esc(d.reply)}</textarea>
+    <textarea class="mind-ta" data-autogrow="8" id="mindReply" rows="3" maxlength="${MAX.reply}" data-mind-bind="reply">${esc(d.reply)}</textarea>
     <div class="mind-footline"><span class="mind-meta">다시 보기</span><span class="ds-seg" role="group" aria-label="다시 보기">${WHEN.map(([k, l]) => `<button type="button" class="ds-seg-btn" data-mind="p-when" data-v="${k}" aria-pressed="${d.when === k}">${l}</button>`).join('')}</span><span class="mind-sp"></span><button type="button" class="primary" data-mind="p-save"${d.said.trim() || d.reply.trim() ? '' : ' disabled'}>넣어 두기</button></div>
   </div></div>`;
 }
@@ -103,7 +103,7 @@ function reviewHtml(L) {
   if (!p) return '';
   let h = `<div class="mind-box"><div class="mind-bx"><span class="mind-lb">받은 말 · ${esc(pauseHead(p))}</span>${quote(p.said)}${factsHtml(p)}</div></div><div class="mind-box"><div class="mind-bx">`;
   if (L.edit) {
-    h += `<label class="mind-lb" for="mindEdit">답</label><textarea class="mind-ta" id="mindEdit" rows="3" maxlength="${MAX.reply}" data-mind-bind="text">${esc(L.text)}</textarea>
+    h += `<label class="mind-lb" for="mindEdit">답</label><textarea class="mind-ta" data-autogrow="8" id="mindEdit" rows="3" maxlength="${MAX.reply}" data-mind-bind="text">${esc(L.text)}</textarea>
       <div class="mind-footline"><span class="mind-sp"></span><button type="button" class="row-act" data-mind="r-cancel">취소</button><button type="button" class="primary" data-mind="r-edit-save">저장</button></div>`;
   } else if (!p.outcome) {
     h += `<span class="mind-lb">그때 하고 싶던 답</span>${quote(p.reply)}
@@ -126,7 +126,7 @@ function doneHtml(L) {
     <label class="mind-lb" for="mindNext">다음에 할 작은 것 하나</label><input class="mind-in" type="text" id="mindNext" maxlength="${MAX.next}" data-mind-bind="next" value="${esc(d.next)}">
   </div></div>
   <div class="mind-box mind-sunk"><div class="mind-hd"><label class="mind-h" for="mindOut">그렇지 않은 것</label></div><div class="mind-bx mind-bx-top0">
-    <textarea class="mind-ta" id="mindOut" rows="2" maxlength="${MAX.outside}" data-mind-bind="outside">${esc(d.outside)}</textarea>
+    <textarea class="mind-ta" data-autogrow="8" id="mindOut" rows="2" maxlength="${MAX.outside}" data-mind-bind="outside">${esc(d.outside)}</textarea>
     <div class="mind-footline"><span class="mind-sp"></span><button type="button" class="primary" data-mind="c-save">저장</button></div></div></div>
   ${S.d.controls.length ? `<div class="mind-box">${S.d.controls.map(c => `<div class="mind-ctrl"><div class="mind-line"><span class="mind-meta mind-grow">${esc(dayText(c.day, now()))}${c.what && c.what !== '—' ? ' · ' + esc(c.what) : ''}</span><button type="button" class="icon-btn" data-mind="c-del" data-v="${c.id}" aria-label="삭제">✕</button></div>
     <div class="mind-two"><div><span class="mind-k">통제할 수 있는 것</span>${(c.did || []).map(esc).join('<br>') || '—'}${c.next ? `<span class="mind-k mind-k2">다음에 할 작은 것 하나</span>${esc(c.next)}` : ''}</div><div><span class="mind-k">그렇지 않은 것</span><span class="mind-dim">${esc(c.outside) || '—'}</span></div></div></div>`).join('')}</div>` : ''}`;
@@ -228,7 +228,7 @@ function removeRow(name, id, said = '삭제했어요') {
 // ── 아래 창 ──
 function openPhrase(L, i) {
   const rows = phrasesOf(L.cat, S.d.texts), p = i >= 0 ? rows[i] : null;
-  const sheet = openBottomSheet({id: 'mindPhraseSheet', label: labelOf(CATS, L.cat), html: `<div class="mind mind-sheet"><label class="mind-lb" for="mindPhrase">${esc(labelOf(CATS, L.cat))}</label><textarea class="mind-ta" id="mindPhrase" rows="3" maxlength="${MAX.phrase}">${esc(p?.text || '')}</textarea>
+  const sheet = openBottomSheet({id: 'mindPhraseSheet', label: labelOf(CATS, L.cat), html: `<div class="mind mind-sheet"><label class="mind-lb" for="mindPhrase">${esc(labelOf(CATS, L.cat))}</label><textarea class="mind-ta" data-autogrow="8" id="mindPhrase" rows="3" maxlength="${MAX.phrase}">${esc(p?.text || '')}</textarea>
     <div class="mind-footline">${p?.mine ? '<button type="button" class="danger" data-mind-sheet="del">삭제</button>' : ''}<span class="mind-sp"></span><button type="button" class="primary" data-mind-sheet="save">저장</button></div></div>`,
     onClick: button => {
       const act = button.dataset.mindSheet;
@@ -243,7 +243,7 @@ function openPhrase(L, i) {
   sheet.panel.querySelector('#mindPhrase')?.focus({preventScroll: true});
 }
 function openOwn(L) {
-  const sheet = openBottomSheet({id: 'mindOwnSheet', label: '내 구절', html: `<div class="mind mind-sheet"><label class="mind-lb" for="mindOwnText">구절</label><textarea class="mind-ta" id="mindOwnText" rows="3" maxlength="${MAX.own}"></textarea>
+  const sheet = openBottomSheet({id: 'mindOwnSheet', label: '내 구절', html: `<div class="mind mind-sheet"><label class="mind-lb" for="mindOwnText">구절</label><textarea class="mind-ta" data-autogrow="8" id="mindOwnText" rows="3" maxlength="${MAX.own}"></textarea>
     <label class="mind-lb" for="mindOwnSrc">누구 · 어디서</label><input class="mind-in" type="text" id="mindOwnSrc" maxlength="${MAX.source}">
     <div class="mind-footline"><span class="mind-sp"></span><button type="button" class="primary" data-mind-sheet="save">저장</button></div></div>`,
     onClick: button => {
