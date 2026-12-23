@@ -24,6 +24,7 @@ export const NOT_BACKED = Object.freeze({
   app_photo_thumbs: '옷 그림의 작은 사본. 원본은 드라이브에 있고 다시 만들어진다',
   app_input_drafts: '입력 창에 쓰던 글의 임시 보관. 저장·닫기 때 지우고 7일 뒤 사라지며, 저장한 글은 본 기록 표에 있다(표 권한이 없어 읽을 수도 없음)',
   app_photo_face_nots: "사진 '사람' 묶기의 '이 사람 아님' 표시. 얼굴 자료는 파일로 내보내지 않는다(docs/design/photo-people.md 4-4절)",
+  app_goals: "생활 '준비' 칸의 목표. 1판은 본인 로그인으로만 읽는 표라(서버 열쇠 권한 없음) 백업이 읽을 길이 없다 — 백업에 넣을지는 따로 정한다(docs/design/approved/goals-tab.md)",
 });
 export const KEEP_WEEKS = 4;            // 11/16 명진 확정: 최근 4주만 보관(오래된 날짜 폴더는 드라이브 휴지통으로)
 export const AUTO_EVERY_DAYS = 7;       // 매주 자동 백업
