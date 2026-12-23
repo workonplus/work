@@ -16,7 +16,6 @@ on:
       # tests/security/의 로그인·돌아오기 단위 시험이 보는 웹 파일.
       - 'app/runtime-client.js'
       - 'app/auth-bootstrap.js'
-      - 'app/auth-handoff-client.js'
       - 'app/native-auth-bridge.js'
       - 'app/phone-widget-auth.js'
       - 'app/login/**'
@@ -50,7 +49,6 @@ on:
       # tests/security/의 로그인·돌아오기 단위 시험이 보는 웹 파일.
       - 'app/runtime-client.js'
       - 'app/auth-bootstrap.js'
-      - 'app/auth-handoff-client.js'
       - 'app/native-auth-bridge.js'
       - 'app/phone-widget-auth.js'
       - 'app/login/**'

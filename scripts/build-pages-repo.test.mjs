@@ -43,7 +43,7 @@ test('the build fills the Web2 preload lists with whole static chains, and the p
   }
   const gate = filled['app/loader-v2.js'].indexOf('if(!authenticated)');
   assert.ok(gate > 0);
-  for (const { at, files } of loader) if (at < gate) assert.deepEqual(files, ['app/auth-handoff-client.js', 'app/auth-bootstrap.js', 'app/auth-service.js']);
+  for (const { at, files } of loader) if (at < gate) assert.deepEqual(files, ['app/auth-bootstrap.js', 'app/auth-service.js']);
   const views = lists('app/view-loader.js');
   const home = views.find(l => l.files[0] === 'app/journal.js');
   assert.ok(home && home.files.length > 30, '홈 첫 프로그램 사슬');
