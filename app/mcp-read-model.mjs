@@ -24,6 +24,43 @@ export function safeClaudeRedirect(raw) {
   } catch { return ''; }
 }
 
+// TGBOT(설계 docs/design/tg-bot-commands.md 4절, tg-bot-build.md 1절): 텔레그램 봇 연결도 같은 동의 화면을 쓴다.
+// 봇 연결은 연결 표(app_mcp_clients)의 kind 'bot' 줄이다. 화면은 그 줄의 client_id·redirect_uri와 글자 하나까지 같을 때만 봇 연결로 받는다.
+// 줄은 SQL로만 생기고(화면·API로 못 넣음) 주인 읽기 정책으로 읽으므로, 여기서 비교하는 값은 내 작업공간에 등록된 값뿐이다.
+export const BOT_KIND = 'bot';
+const plainHttps = raw => {
+  if (typeof raw !== 'string' || !raw || /[\s\u0000-\u001f]/.test(raw)) return null;
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && !u.username && !u.password && !u.hash && u.href === raw ? u : null;
+  } catch { return null; }
+};
+/** 연결 표 줄 → 동의 화면이 믿을 봇 연결 목록. 모양이 틀린 줄(다른 종류·https 아님·# 뒤가 있는 주소)은 뺀다. */
+export function botClients(rows) {
+  return (Array.isArray(rows) ? rows : []).filter(r => r && typeof r === 'object' && r.kind === BOT_KIND
+    && typeof r.client_id === 'string' && r.client_id && plainHttps(r.redirect_uri))
+    .map(r => ({clientId: r.client_id, name: String(r.name || '').slice(0, 40), redirectUri: r.redirect_uri}));
+}
+/** 동의 요청이 등록된 봇 연결이면 그 줄, 아니면 null. client_id가 정확히 같을 때만(이름·주소로 짐작하지 않는다). */
+export const botClientFor = (details, bots) => (details?.kind === 'ask' && details.clientId
+  ? (Array.isArray(bots) ? bots : []).find(b => b.clientId === details.clientId) || null : null);
+/** Auth가 준 되돌아갈 주소가 등록된 봇 주소(같은 곳·같은 길, 등록된 물음표 값도 그대로, 뒤에 code·state가 더 붙음)일 때만 그대로. 아니면 ''. */
+export function safeBotRedirect(raw, bots) {
+  if (typeof raw !== 'string' || !raw) return '';
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    for (const b of Array.isArray(bots) ? bots : []) {
+      const reg = plainHttps(b?.redirectUri);
+      if (reg && u.origin === reg.origin && u.pathname === reg.pathname
+        && [...reg.searchParams].every(([k, v]) => u.searchParams.getAll(k).length === 1 && u.searchParams.get(k) === v)) return u.href;
+    }
+    return '';
+  } catch { return ''; }
+}
+/** 되돌아갈 주소 한 곳 판정: claude.ai이거나 등록된 봇 주소. */
+export const safeConsentRedirect = (raw, bots) => safeClaudeRedirect(raw) || safeBotRedirect(raw, bots);
+
 /** 열쇠 몸통 읽기(서명 검사는 Auth 몫). 동의 화면은 일반 로그인 열쇠로만 연다 — 위임 열쇠(client_id 있음)면 거절. */
 export function tokenClaims(token) {
   try {
@@ -68,9 +105,9 @@ export function settingsState(rows) {
 }
 
 /** 동의 요청 정보(GET 응답) 정리. 이미 허락한 연결이면 Auth가 redirect_url만 준다. */
-export function readDetails(data) {
+export function readDetails(data, bots) {
   if (!data || typeof data !== 'object') return {kind: 'bad'};
-  if (typeof data.authorization_id !== 'string' && typeof data.redirect_url === 'string') return {kind: 'redirect', url: safeClaudeRedirect(data.redirect_url)};
+  if (typeof data.authorization_id !== 'string' && typeof data.redirect_url === 'string') return {kind: 'redirect', url: safeConsentRedirect(data.redirect_url, bots)};
   const client = data.client && typeof data.client === 'object' ? data.client : {};
   return {
     kind: 'ask',
@@ -91,12 +128,17 @@ export const REFUSE = Object.freeze({
   not_ready: '이 계정은 Claude 연결을 쓰지 않아요.',
   client: '등록된 Claude 연결이 아니에요. 허락하지 마세요.',
   redirect: '되돌아갈 곳이 claude.ai가 아니에요. 허락하지 마세요.',
+  bot_redirect: '되돌아갈 곳이 등록된 텔레그램 봇 주소가 아니에요. 허락하지 마세요.',
   failed: '연결 요청을 읽지 못했어요. claude.ai에서 다시 연결해 주세요.',
 });
 
-export function consentRefusal({details, owner, settings}) {
+export function consentRefusal({details, owner, settings, bots}) {
   if (!details || details.kind !== 'ask') return 'bad_request';
   if (!owner) return 'not_owner';
+  // 등록된 봇 연결(client_id 정확히 같음): 되돌아갈 곳도 등록된 주소와 정확히 같아야 한다. 봇은 Claude 설정 행이 없어도 된다(연결 줄이 따로).
+  const bot = botClientFor(details, bots);
+  if (bot) return details.redirectUri === bot.redirectUri ? '' : 'bot_redirect';
+  // 그 밖은 모두 Claude 검사 그대로(봇 주소로 돌아가려는 다른 클라이언트도 여기서 거절된다).
   if (!settings) return 'not_ready';
   if (details.redirectUri !== CLAUDE_CALLBACK) return 'redirect';
   if (settings.allowedClientId) { if (details.clientId !== settings.allowedClientId) return 'client'; }
