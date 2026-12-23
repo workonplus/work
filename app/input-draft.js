@@ -144,7 +144,8 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('online', () => dropper.again());
 window.addEventListener('pagehide', flushAll);
 // 사람이 '저장 안 함'을 고르고 화면을 새로 여는 길(version-notice.js): 이미 버리기로 했으니 맡긴 것도 지운다(다시 묻지 않게).
-window.addEventListener('kptu:drafts-discard', () => { for (const entry of [...live]) if (!entry.leaving) void entry.end(); });
+// 화면을 새로 여는 쪽이 지우기가 닿기를 잠깐 기다리게 detail.waits에 넣어 준다.
+window.addEventListener('kptu:drafts-discard', e => { for (const entry of [...live]) if (!entry.leaving) { const done = entry.end(); e.detail?.waits?.push(done); } });
 
 // ── .modal 창(사업 보고·일정·할 일): 창의 주인이 draft()로 쓰던 글을, fillDraft(body)로 넣는 길을 준다 ──
 const MODALS = {

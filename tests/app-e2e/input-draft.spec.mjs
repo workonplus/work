@@ -155,10 +155,12 @@ test("새로 고침 물음에서 '저장 안 함'을 고른 글은 새 화면에
   await serveBuiltShell(page, testOrigin); // 새 판 안내(KPTUReloadGuard)는 판 번호가 붙은 배포 모양에서만 켜진다
   const {state} = await start(page, SIZES[1][1]); const w = WINDOWS.find(x => x.kind === 'task');
   await open(page, w); await write(page, w); await hide(page); await expect.poll(() => state.live().length).toBe(1);
+  const order = []; await page.route('**/rest/v1/rpc/app_input_draft_drop', async route => { await new Promise(r => setTimeout(r, 400)); order.push('지움'); await route.fallback().catch(() => {}); });
+  page.on('request', r => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) order.push('새로 열기'); }); // 느린 망에서도 새 화면이 지우기를 앞지르지 않는다
   await page.evaluate(() => window.KPTUReloadGuard.allow());
   const loaded = page.waitForEvent('load'); await page.locator('.kptu-ask').getByRole('button', {name: '저장 안 함'}).click(); await loaded;
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, {timeout: 20000}); await page.waitForTimeout(500);
-  expect(state.live()).toHaveLength(0); await expect(bar(page)).toHaveCount(0);
+  expect(order).toEqual(['지움', '새로 열기']); expect(state.live()).toHaveLength(0); await expect(bar(page)).toHaveCount(0);
 });
 
 test('두 탭에서 각각 쓰던 새 글은 서로 덮지 않고, 다른 탭이 이어받아도 이 탭의 글은 새로 맡겨진다', async ({page, context}) => {

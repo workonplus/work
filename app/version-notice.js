@@ -103,7 +103,8 @@ export function startVersionNotice(scriptUrl){
   // S48-28: 쓰던 내용이 있으면 공용 작은 확인창으로 묻는다(브라우저 기본 확인창 대신, 화면을 멈추지 않음). 예 = true.
   const askDiscard=async anchor=>{
     const yes=await askConfirm(anchor,{text:'저장하지 않은 내용이 있습니다. 저장하지 않고 최신화할까요?',ok:'저장 안 함',danger:true});
-    if(yes)window.dispatchEvent(new Event('kptu:drafts-discard')); // INPUT-쓰던글임시저장: 버리기로 한 글을 새 화면에서 또 묻지 않는다(input-draft.js)
+    // INPUT-쓰던글임시저장: 버리기로 한 글을 새 화면에서 또 묻지 않는다(input-draft.js). 화면이 바로 새로 열리면 지우기가 떠나지 못할 수 있어, 닿을 때까지(길어도 1.5초) 기다린다.
+    if(yes){const waits=[];window.dispatchEvent(new CustomEvent('kptu:drafts-discard',{detail:{waits}}));if(waits.length)await Promise.race([Promise.allSettled(waits),new Promise(done=>setTimeout(done,1500))])}
     return yes;
   };
   async function reloadAllowed(anchor){const ok=allowReload();return ok==='ask'?askDiscard(anchor):ok}
