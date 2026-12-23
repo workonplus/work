@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, P, GRAY, NAVY, SVG, SHEET_ID, artPng } from './helpers/wardrobe-server.mjs';
-import { laidIn, spotOf } from './helpers/wardrobe-lay.mjs';
+import { laidIn, seeAll, spotOf } from './helpers/wardrobe-lay.mjs';
 
 // 옷장 코디(요청 #4756, 설계 docs/design/wardrobe-outfit.md): [코디] 첫 화면 = 오늘 코디 세 벌 → [바꿔 보기] → [코디로 저장]·[오늘 입음] → 내 코디, 저장한 코디 한 벌, 시트 '코디' 탭. 가짜 서버·가짜 옷·가짜 그림만. 시계 2026-10-06 10:00 KST(가을).
 const SIZES = [['폰 412', 412, 860, true], ['폴드 720', 720, 860, true], ['PC 1280', 1280, 900, false]], TODAY = '2026-10-06';
@@ -24,12 +24,12 @@ const board = page => detail(page).locator('.lo-flat'), worn3 = page => home(pag
 const notice = page => page.locator('.kptu-notice-text'), over = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 const idsOf = box => box.locator('.lo-g').evaluateAll(els => els.map(e => e.dataset.loG).sort()), three = async page => [await idsOf(worn3(page).nth(0)), await idsOf(worn3(page).nth(1)), await idsOf(worn3(page).nth(2))];
 const wornOf = (srv, id) => srv.row(id)?.metadata.wardrobe?.worn || [], saved = (srv, id = LOOK) => srv.row(id).metadata.wardrobe.outfit, madeIn = s => s.notes.filter(n => /^코디 \d+$/.test(n.title));
-const ready = async (page, box) => { await expect(box.locator('.lo-flat').first()).toBeVisible(); for (const f of await box.locator('.lo-flat').all()) await expect(f).toHaveAttribute('data-state', 'ready'); };
+const ready = async (page, box) => { await expect(box.locator('.lo-flat').first()).toBeVisible(); await seeAll(box); };
 async function open(page, width, height, server = {}, { tab = 'outfit', dark = false } = {}) {
   if (dark) await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width, height }); const errors = []; page.on('pageerror', e => errors.push(e.message));
   const srv = wardrobeServer(page, { folders: FOLDERS(), notes: [...CLOTHES(), look(LOOK, '가을 출근', FULL)], pictures: PICTURES, ...server }); await openHome(page, { menuLayout: null, query: '?view=wardrobe', beforeLoad: srv.install });
-  await expect(view(page).locator('[data-lw-new]')).toBeVisible(); if (tab === 'outfit') { await view(page).locator('[data-lw-tab="outfit"]').click(); await expect(view(page).locator('[data-lw-new]')).toHaveCount(0); }
+  await expect(view(page).locator('[data-lw-tab="outfit"]')).toHaveAttribute('aria-pressed', 'true'); if (tab === 'cloth') { await view(page).locator('[data-lw-tab="cloth"]').click(); await expect(view(page).locator('[data-lw-new]')).toBeVisible(); }
   return { ...srv, errors };
 }
 const openLook = async (page, id = LOOK) => { await view(page).locator(`[data-lw-open="${id}"]`).click(); await expect(board(page)).toHaveAttribute('data-state', 'ready'); };
@@ -42,7 +42,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   test.use({ hasTouch: hand });
 
   test('첫 화면: 오늘 코디 세 벌과 까닭, 넘기면 바꿔 보기가 그 벌을 따라가고 탭은 그대로, 새로고침해도 같은 세 벌', async ({ page }) => {
-    const { s, errors } = await open(page, width, height, { notes: MANY() }); await expect(worn3(page)).toHaveCount(3); await ready(page, home(page));
+    const { s, errors } = await open(page, width, height, { notes: MANY() }); await expect(worn3(page)).toHaveCount(3); await expect(view(page).locator('[data-lw-new]')).toHaveCount(0); await ready(page, home(page));
     await expect(home(page).locator('[data-lo-day]')).toHaveText('10월 6일 화 · 가을'); const first = await three(page); for (const ids of first) { expect(ids.length).toBeGreaterThanOrEqual(4); expect(ids).not.toContain(undefined); }
     for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) expect(first[a].filter(id => first[b].includes(id)).length).toBeLessThanOrEqual(2);
     for (const why of await home(page).locator('.lo-why').allTextContents()) expect(why).not.toBe('');
@@ -113,7 +113,7 @@ for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   });
 
   test('옷이 모자랄 때: 0벌은 안내만, 하의가 없으면 있는 옷으로 한 벌, 하단바가 내 코디를 가리지 않음', async ({ page }) => {
-    const { s, errors } = await open(page, width, height, { notes: [] }); await expect(view(page)).toContainText('아직 옷이 없어요'); await expect(home(page)).toHaveCount(0);
+    const { s, errors } = await open(page, width, height, { notes: [] }); await expect(view(page)).toContainText('아직 옷이 없어요'); await expect(home(page)).toHaveCount(0); await expect(view(page).locator('[data-lw-new]')).toBeVisible();
     s.notes = CLOTHES().filter(n => ![PANTS, JEANS].includes(n.id)); await page.reload(); await expect(worn3(page)).toHaveCount(1); await ready(page, home(page)); await expect(home(page).locator('.lo-why')).toHaveText('하의가 없어요'); await expect(home(page).locator('[data-lo-slot="bottom"]')).toHaveCount(0); await pick(home(page), 'outer').click(); await expect(chosen(home(page), 'outer')).toHaveAttribute('aria-label', '없이'); expect(await over(page)).toBeLessThanOrEqual(0);
     s.notes = [...MANY(), look(LOOK, '가을 출근', FULL)]; await page.reload(); await expect(worn3(page)).toHaveCount(3); await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); const last = await cards(page).last().boundingBox(), bar = await page.evaluate(() => Math.min(innerHeight, ...[...document.querySelectorAll('[data-menu-sub-tabs],.mobile-tabs,.kptu-mobile-tabs')].map(x => x.getBoundingClientRect()).filter(r => r.height && r.top > innerHeight / 2).map(r => r.top))); expect(last.y + last.height).toBeLessThanOrEqual(bar + 1); expect(errors).toEqual([]);
   });
