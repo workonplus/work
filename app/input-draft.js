@@ -8,7 +8,6 @@
 // - 앱을 열 때 한 번 남은 글 목록(글 본문 없음)을 묻고, 있으면 맨 위 알림 줄(notice-bar.js)에 한 줄. 여러 개면 줄마다 하나(그 줄의 '1/2'로 넘김).
 //   목록을 다시 읽는 때는 둘뿐: 줄이 있을 때 앱으로 돌아오면 한 번, 방금 고친 글이 있으면 12초 뒤 한 번(다른 기기에서 쓰는 중이면 줄을 미룬다). 되풀이해 묻지 않는다.
 // - 저장은 서버에만 한다. 이 기기에는 아무것도 두지 않는다. 사진·첨부는 맡기지 못한다(이어 쓸 때 그렇다고 말한다).
-// - 지울 때: 서버에 함수가 아직 없으면(404) 조용히 끈다(mode 'off'). 운영에 20261223190000_input_drafts가 적용된 것을 확인하면 그 가지를 지운다.
 import {putNotice, removeNotice} from './notice-bar.js';
 import {notify, askConfirm} from './small-notice.js';
 import {bigWindowOpen} from './big-window-open.js';
@@ -39,7 +38,7 @@ async function call(name, params = {}, {keepalive = false} = {}) {
   const how = name === 'list' ? {} : {method: 'POST', body: params, readOnly: true, keepalive};
   try { answer = await rt().api('/rest/v1/rpc/app_input_draft_' + name, {...how, singleFlight: false}); }
   catch (error) {
-    if (error?.status === 404 || error?.status === 403) mode = 'off'; // 함수가 아직 없음 · 쓸 수 없는 사람
+    if (error?.status === 403) mode = 'off'; // 쓸 수 없는 사람
     if (error?.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status)) throw refusal('draft refused ' + error.status);
     throw error;
   }

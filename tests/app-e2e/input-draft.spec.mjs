@@ -172,13 +172,13 @@ test('두 탭에서 각각 쓰던 새 글은 서로 덮지 않고, 다른 탭이
   await expect.poll(() => state.live().map(r => r.body.label).sort(), {timeout: 15000}).toEqual(['첫째 창 글', '첫째 창 글 더']);
 });
 
-test('서버가 실패하거나 함수가 아직 없어도 쓰던 창은 멀쩡하고, 없으면 다시 부르지 않는다', async ({page}) => {
+test('서버가 실패하거나 거절(403)해도 쓰던 창은 멀쩡하고, 거절이면 다시 부르지 않는다', async ({page}) => {
   const {state, errors} = await start(page, SIZES[1][1], {fail: true}); const w = WINDOWS.find(x => x.kind === 'note');
   await open(page, w); await write(page, w); await hide(page); await page.waitForTimeout(500);
   await expect(page.locator(w.box)).toBeVisible(); expect(await textOf(page.locator(w.field).first())).toBe(TEXT); await expect(page.locator('#kptuNotice:not([hidden])')).toHaveCount(0);
   // 앞 화면이 떠나며 보낸 저장이 섞이므로, 새 화면의 목록 부름부터만 센다.
   const lists = () => state.log.filter(x => x.name === 'list').length, before = lists();
-  Object.assign(state, {fail: false, absent: true}); await reopen(page); await expect.poll(lists).toBe(before + 1);
+  Object.assign(state, {fail: false, denied: true}); await reopen(page); await expect.poll(lists).toBe(before + 1);
   await open(page, w); await write(page, w); await hide(page); await page.waitForTimeout(500);
   expect(state.log.slice(state.log.findLastIndex(x => x.name === 'list')).map(x => x.name)).toEqual(['list']); expect(errors).toEqual([]);
 });
