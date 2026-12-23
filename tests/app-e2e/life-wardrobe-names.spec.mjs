@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, P, DEF, NAVY, GRAY, artPng } from './helpers/wardrobe-server.mjs';
-import { spotOf } from './helpers/wardrobe-lay.mjs';
+import { seeAll, spotOf } from './helpers/wardrobe-lay.mjs';
 
 // 옷장 코디: 고른 옷의 이름·정보(요청 #4756, 설계 docs/design/wardrobe-outfit.md 1-1절). 줄마다 이름, 그림의 옷을 누르면 이름표, 올리거나 꾹 누르면 고르지 않고 이름, 고른 옷이 보이는 자리로. 가짜 서버·가짜 옷·가짜 그림만. 시계 2026-10-06 10:00 KST(가을).
 const SIZES = [['폰 412', 412, 860, true], ['폴드 720', 720, 860, true], ['PC 1280', 1280, 900, false]];
@@ -19,7 +19,7 @@ const line = (n, layer) => ({ note_id: U(n), layer, order: 0, dx: 0, dy: 0, hidd
 const look = outfit => note(LOOK, '가을 출근', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit } } });
 const view = page => page.locator('#wardrobeView'), home = page => view(page).locator('[data-lo-home]'), detail = page => view(page).locator('[data-lw-detail]');
 const now = (box, slot) => box.locator(`[data-lo-slot="${slot}"] [data-lo-now]`), tile = (box, slot, n) => box.locator(`[data-lo-slot="${slot}"] [data-lo-pick="${n ? U(n) : ''}"]`), tip = page => view(page).locator('[data-lo-tip]');
-const ready = async box => { await expect(box.locator('.lo-flat').first()).toBeVisible(); for (const f of await box.locator('.lo-flat').all()) await expect(f).toHaveAttribute('data-state', 'ready'); };
+const ready = async box => { await expect(box.locator('.lo-flat').first()).toBeVisible(); await seeAll(box); };
 const ys = box => box.locator('[data-lo-slot]').evaluateAll(els => els.map(e => { const top = els[0].parentElement.getBoundingClientRect().top, r = e.getBoundingClientRect(); return [Math.round(r.top - top), Math.round(r.height)]; }));
 // 줄마다 고른 칸이 그 줄 안에 온전히 보이나.
 const inSight = box => box.locator('[data-lo-slot]').evaluateAll(els => els.map(line => { const s = line.querySelector('.lo-strip').getBoundingClientRect(), b = line.querySelector('[aria-pressed="true"]').getBoundingClientRect(); return b.left >= s.left - 1 && b.right <= s.right + 1; }));
