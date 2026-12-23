@@ -1,4 +1,4 @@
-// INPUT-쓰던글임시저장(요청 #5020, 2026-12-23 사용자 결정): 쓰던 글을 서버에 잠깐 맡겨 두고, 앱이 꺼졌다 켜지면 이어 쓰게 하는 공용 부품 하나.
+// INPUT-쓰던글임시저장(요청 5020번, 2026-12-23 사용자 결정): 쓰던 글을 서버에 잠깐 맡겨 두고, 앱이 꺼졌다 켜지면 이어 쓰게 하는 공용 부품 하나.
 // 설계 docs/design/input-resume.md 3절. 규칙(번호·닫힌 열쇠·겹침)은 input-draft-model.mjs, 이 파일은 서버 부르기·창에 붙이기·알림 한 줄이다.
 // - 창에 붙이기: watchDraft({look, el, resume}) → {end, stop, touch}. 큰 쓰기 창(ed-window.js)·하루 기록(diary.js)은 스스로 부르고,
 //   .modal 창(사업 보고·일정·할 일)은 창이 열리고 닫히는 공용 알림(kptu:dialog-opened·closed)을 듣고 여기서 붙인다.
@@ -47,13 +47,14 @@ async function readRows() {
 // ── 창 하나에 붙이기 ──
 // look: input-draft-model.mjs와 같음. el: 이 안에서 쓰고 고르면 살펴본다. resume: 이어 쓰는 창이면 takeDraft가 준 것.
 // fill(body): 이미 열린 창에서 [이어 쓰기]를 골랐을 때 맡겨 둔 글을 창에 넣는 길(고치던 기록이 있는 창만).
-export function watchDraft({look, el, resume = null, fill = null}) {
+// say(글): 이 창 자신의 상태 줄. 큰 쓰기 창(ed-window.js)은 화면을 덮어 작은 알림이 그 밑에 깔리므로 창 안에 말한다. 없으면 작은 알림.
+export function watchDraft({look, el, resume = null, fill = null, say = text => notify(text, {error: true})}) {
   let toldFull = false, toldBig = false;
   const askKey = `${KEY}-ask-${newId()}`;
   const keeper = createDraftKeeper({look, call, newId, resume, on: {
     other: (kind, target) => void askOther(kind, target),
     full: () => { if (!toldFull) { toldFull = true; void askFull(); } },
-    tooBig: () => { if (!toldBig) { toldBig = true; notify('글이 길어서 임시로 맡겨 두지 못했어요. [저장]을 눌러 두세요.', {error: true}); } },
+    tooBig: () => { if (!toldBig) { toldBig = true; say('글이 길어서 임시로 맡겨 두지 못했어요. [저장]을 눌러 두세요.'); } },
   }});
   // 그 기록에 다른 창에서 쓰던 글이 있다: 덮지 않고 그 자리에서 묻는다. 고를 때까지 이 창의 글은 서버에 없으므로 바로 묻는다.
   async function askOther(kind, target) {
@@ -67,7 +68,7 @@ export function watchDraft({look, el, resume = null, fill = null}) {
         const got = await takeDraft(call, row.id, keeper.id);
         if (keeper.ended) return;
         done();
-        if (got) { fill?.(got.body); keeper.adopt(); tellFiles(got.body); } else keeper.release();
+        if (got) { fill?.(got.body); keeper.adopt(); tellFiles(got.body, entry); } else keeper.release();
       },
       discard: async () => { await call('drop', {p_id: row.id}); done(); keeper.release(); }});
   }
@@ -78,7 +79,7 @@ export function watchDraft({look, el, resume = null, fill = null}) {
     const mine = new Set([...live].map(k => k.id)), old = list.filter(r => !mine.has(r.id)).slice(-FULL_DROP);
     if (!old.length) return;
     const yes = await askConfirm(document.activeElement, {text: `맡겨 둔 글이 ${list.length}개로 가득 차 이 글은 맡기지 못했어요.`,
-      note: '오래된 글을 버리면 이 글을 맡겨 둘 수 있어요.', ok: `오래된 글 ${old.length}개 버리기`, cancel: '그대로 두기', danger: true});
+      note: '오래된 글을 삭제하면 이 글을 맡겨 둘 수 있어요.', ok: `오래된 글 ${old.length}개 삭제`, cancel: '그대로 두기', danger: true});
     if (!yes) return;
     await Promise.all(old.map(r => call('drop', {p_id: r.id}).then(() => forget(r.id), () => {})));
     toldFull = false; keeper.again();
@@ -88,7 +89,7 @@ export function watchDraft({look, el, resume = null, fill = null}) {
   for (const type of TYPES) el?.addEventListener(type, touch, true);
   const off = () => { live.delete(entry); removeNotice(askKey); for (const type of TYPES) el?.removeEventListener(type, touch, true); };
   const entry = {
-    get id() { return keeper.id; }, touch, push: options => mode === 'on' ? keeper.push(options) : Promise.resolve(),
+    get id() { return keeper.id; }, say, touch, push: options => mode === 'on' ? keeper.push(options) : Promise.resolve(),
     end() { off(); return keeper.end(); }, stop() { off(); keeper.stop(); },
   };
   live.add(entry);
@@ -107,7 +108,7 @@ const MODALS = {
   eventModal: () => window.KPTUCalendarPlus?.draft?.(),
 };
 const modals = new Map();
-let opening = null; // 이어 쓰려고 여는 중인 창 {id, resume, filled}
+let opening = null; // 이어 쓰려고 열고 있는 창 {id, resume, filled}
 function modalOpened(modal) {
   const read = MODALS[modal?.id];
   if (!read) return;
@@ -136,7 +137,7 @@ async function inModal(id, resume, open, fill) {
 }
 async function openWritten(resume) {
   const {kind, body} = resume;
-  if (kind === 'note' || kind === 'update') return !!await window.KPTUQuickWrite?.open(kind, resume);
+  if (kind === 'note' || kind === 'update') return !!await window.KPTUQuickWrite?.resume?.(kind, resume);
   if (kind === 'task' || kind === 'event') {
     await window.KPTUDeferredFeatures?.loadView?.('calendar');
     await window.__KPTU_CALENDAR_PLUS_READY__;
@@ -157,15 +158,21 @@ async function openWritten(resume) {
   return false;
 }
 const windowOpen = () => bigWindowOpen() || !!document.querySelector('.modal:not(.hidden):not([role="region"])') || !!window.KPTUDiary?.editing?.();
-const tellFiles = body => { if (Number(body?.files) > 0) notify(LOST_FILES, {error: true}); };
+const tellFiles = (body, entry) => { if (Number(body?.files) > 0) (entry?.say || (text => notify(text, {error: true})))(LOST_FILES); };
 
 // ── 알림 한 줄 ──
 function line(key, text, {priority = PRIORITY, resume, discard}) {
   const el = document.createElement('aside');
   el.className = 'kptu-notice-line'; el.dataset.notice = KEY; el.setAttribute('aria-label', '쓰던 글 알림');
-  el.innerHTML = `${ICON}<span role="status"></span><button type="button" class="kptu-notice-line-action" data-draft-resume>이어 쓰기</button><button type="button" data-draft-discard>버리기</button>`;
+  el.innerHTML = `${ICON}<span role="status"></span>`;
   el.querySelector('[role="status"]').textContent = text;
-  const buttons = [...el.querySelectorAll('button')];
+  // 단추 말은 2026-12-23 사용자 결정 그대로([버리기]는 삭제와 달리 아직 저장하지 않은 글이다 — docs/design/ui-words.md).
+  const buttons = [['draftResume', '이어 쓰기', 'kptu-notice-line-action'], ['draftDiscard', '버리기', '']].map(([mark, name, look]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = name; b.className = look; b.dataset[mark] = '';
+    return b;
+  });
+  el.append(...buttons);
   const run = (fn, failed) => async () => {
     if (buttons.some(b => b.disabled)) return;
     for (const b of buttons) b.disabled = true;
@@ -173,7 +180,7 @@ function line(key, text, {priority = PRIORITY, resume, discard}) {
     finally { for (const b of buttons) b.disabled = false; }
   };
   buttons[0].onclick = run(resume, '쓰던 글을 불러오지 못했어요. 다시 눌러 주세요.');
-  buttons[1].onclick = run(discard, '버리지 못했어요. 다시 눌러 주세요.');
+  buttons[1].onclick = run(discard, '삭제하지 못했어요. 다시 눌러 주세요.');
   putNotice(key, {priority, element: el});
 }
 const shown = new Set();
@@ -195,10 +202,10 @@ async function resumeRow(row) {
   pairs.set(row.id, to);
   const got = await takeDraft(call, row.id, to); // 못 받으면 던진다 → 줄은 그대로, 다시 누르면 같은 짝으로
   pairs.delete(row.id);
-  if (!got) { forget(row.id); notify('이 글은 다른 곳에서 이어 썼거나 버렸어요.'); return; }
+  if (!got) { forget(row.id); notify('이 글은 다른 곳에서 이어 썼거나 삭제했어요.'); return; }
   let ok = false;
   try { ok = await openWritten(got); } catch (error) { console.warn('input draft open', error?.name || 'Error'); }
-  if (ok) { forget(row.id); tellFiles(got.body); return; }
+  if (ok) { forget(row.id); tellFiles(got.body, [...live].find(entry => entry.id === to)); return; }
   // 창을 열지 못했다: 글은 새 열쇠로 그대로 맡겨져 있다.
   rows = rows.map(r => r.id === row.id ? {...r, id: to} : r); paint();
   notify('쓰던 글을 열지 못했어요. 다시 눌러 주세요.', {error: true});

@@ -21,7 +21,7 @@
 //   head, foot   — ED③ 노트: the opener's own nodes above the text (a title row with [폴더 ▾]) and under it (the [📎 첨부] row). The opener owns them.
 //   dirty()      — ED③ 노트: the opener's own fields changed (title, chosen files). Counts as a change for saving and for the leave check.
 //   photos, files, shortcuts, forms — passed to the editor (ed-editor.js createDocEditor): [사진]·[파일] for this text, and the markdown line shortcuts.
-//   keep(value) — INPUT-쓰던글임시저장(요청 #5020): what to leave on the server while writing ({kind, target, base, body}, null = nothing); resume = the draft
+//   keep(value) — INPUT-쓰던글임시저장(요청 5020번): what to leave on the server while writing ({kind, target, base, body}, null = nothing); resume = the draft
 //                  taken over from an earlier window (input-draft.js). No keep → nothing is left there.
 //   spot — where to start (read-spot.js: the cursor and the scroll go to these letters); onClose gives back the place the cursor was at.
 //   onClose({saved, changed, value, text, spot}) — when it closes (not when silent): saved = the last save is still the latest, changed = there
@@ -155,7 +155,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   const changed = () => isChanged(baseValue(), now()) || own();
   const say = message => { if (!closed) status.textContent = message || ''; };
   // INPUT-쓰던글임시저장: 폰이 앱을 꺼도 이어 쓰게 쓰던 글을 서버에 맡긴다. 편집기가 실리기 전에는 아직 모르는 것(undefined)이라 건너뛴다.
-  const draftKeep = keep ? watchDraft({el: shell, resume, look: () => closed || !editor ? undefined : changed() ? keep(editor.getValue()) : null}) : null;
+  const draftKeep = keep ? watchDraft({el: shell, resume, say, look: () => closed || !editor ? undefined : changed() ? keep(editor.getValue()) : null}) : null;
 
   // 761px~: the app's own menu stays beside the window (side); the window takes only the rest.
   // NOTE-크게쓰기틀(S70-38, 2026-11-25 명진 "가"): the window sits in the body column's own frame — the same top and bottom as the menu card,

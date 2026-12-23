@@ -127,7 +127,7 @@ export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft
     { const said = warning || (sending ? sendingMessage(saved, letters) : savedMessage(saved)); if (said) toast(said); } onSaved(saved);
     return {ok:true};
   }
-  // INPUT-쓰던글임시저장(요청 #5020): 잊지 말기 새 글 창만(조직·사업 기록 칸이 연 창은 그 칸의 글이라 2단계에서).
+  // INPUT-쓰던글임시저장(요청 5020번): 잊지 말기 새 글 창만(조직·사업 기록 칸이 연 창은 그 칸의 글이라 2단계에서).
   const keep = own || upload || !draft ? null : value => ({kind:'update', body:{label:oneLine(toPlain(value)), doc:value, places:[...state.chosen], files:files.pending()}});
   handle = openEdWindow({title, doc, text, draft, keep, resume, saveUnchanged:true, limit:() => files.pending() ? UPDATE_TEXT_MAX : textLimitFor(state.chosen), head:head.row, foot:files.node, onFiles:list => files.picker.add(list),
     dirty:() => files.pending() > 0, placeholder:'남길 것을 입력하세요', save:{aria:'잊지 말기에 저장', run},

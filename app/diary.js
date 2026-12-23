@@ -49,7 +49,7 @@ import {dayEndMs, phoneDayItems} from './time-photos-model.mjs';
 import {phoneLocationParts} from './photo-location-model.mjs';
 // S70-57 UI-검색창하나로(명진 11/26 "메뉴별 검색창은 그 메뉴에서 찾기로 통일 / 검색창은 하나로만"): 목록 보기의 찾기는 맨 위 칸 '하루 기록에서 찾기'.
 import {registerScreenFind, refreshScreenFind} from './screen-find.js';
-import {watchDraft} from './input-draft.js'; // INPUT-쓰던글임시저장(요청 #5020)
+import {watchDraft} from './input-draft.js'; // INPUT-쓰던글임시저장(요청 5020번)
 import {textMark, oneLine} from './input-draft-model.mjs';
 
 (() => {
@@ -739,7 +739,7 @@ async function mountField(session) {
     if (told) setEditorStatus(told);
   } catch { if (edit === session) setEditorStatus('수정 화면을 불러오지 못했어요. 닫고 다시 열어 주세요.'); }
 }
-// ── INPUT-쓰던글임시저장(요청 #5020, 설계 docs/design/input-resume.md 3절): 쓰던 하루 기록을 서버에 맡긴다(input-draft.js) ──
+// ── INPUT-쓰던글임시저장(요청 5020번, 설계 docs/design/input-resume.md 3절): 쓰던 하루 기록을 서버에 맡긴다(input-draft.js) ──
 // 그날 기록이 이미 있으면 '고치던 기록'(target = 그 기록 id, base = 고치기 시작할 때 글의 지문). 이 창에서 사진을 붙들려고 만든 빈 기록(createdHere)은
 // 새 글로 본다. 지문은 글(raw_text·doc)만 본다 — 사진이 뒤에서 올라가며 판만 옮겨진 것은 '글이 바뀜'이 아니다([저장]의 기준과 같음).
 const draftBase = session => !session.row || session.createdHere ? {target:null, base:null} : {target:session.row.id, base:textMark(session.baseRaw ?? '', session.baseDoc ?? null)};

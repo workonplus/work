@@ -1,4 +1,4 @@
-// INPUT-쓰던글임시저장(요청 #5020, 설계 docs/design/input-resume.md 3절): 쓰던 글을 서버에 맡기는 규칙(DOM 없음, Node 시험이 그대로 돌린다).
+// INPUT-쓰던글임시저장(요청 5020번, 설계 docs/design/input-resume.md 3절): 쓰던 글을 서버에 맡기는 규칙(DOM 없음, Node 시험이 그대로 돌린다).
 // 화면에 붙이는 일·서버 부르기는 input-draft.js. 기기에는 아무것도 두지 않는다.
 //
 // createDraftKeeper: 입력 창 하나가 쓰는 임시 저장 하나.

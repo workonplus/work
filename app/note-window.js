@@ -355,7 +355,7 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     toast(warning || '노트로 저장했어요.');
     return {ok: true};
   }
-  // INPUT-쓰던글임시저장(요청 #5020): 새 노트로만 저장하는 창의 제목·글·폴더를 맡긴다. 아직 안 올린 사진·파일은 맡기지 못해 장수만 적는다.
+  // INPUT-쓰던글임시저장(요청 5020번): 새 노트로만 저장하는 창의 제목·글·폴더를 맡긴다. 아직 안 올린 사진·파일은 맡기지 못해 장수만 적는다.
   // 하위 노트를 만들며 이미 저장된 노트(made)는 노트 목록에 있으므로 따로 맡기지 않는다(이어 쓰면 노트가 둘이 된다).
   const keep = plain ? value => {
     if (made) return null;

@@ -787,7 +787,7 @@ async function settleOpenEntry(opts={}){
 }
 // 다른 화면(프로젝트·담당조직·캘린더·바구니·[+ 추가])이 사업 보고 입력 창을 여는 길: 화면을 불러온 뒤 칸 고르기(또는 정해진 칸) → 채워진 입력 창.
 // pick(trigger): 사업 관리 [+] › [새 사업 보고]와 같은 길(칸 고르기 '어느 칸에 남길까요?' → 쓰기 창). 맨 위 [+ 추가] › 사업 보고가 쓴다(BIZ-머리한줄).
-// INPUT-쓰던글임시저장(요청 #5020, input-draft.js): draft() = 이 창에 쓰던 것(닫기 전 묻기와 같은 '쓰던 글' 기준, 없으면 null), fillDraft(body) = 맡겨 둔 것을 연 창에 채움.
+// INPUT-쓰던글임시저장(요청 5020번, input-draft.js): draft() = 이 창에 쓰던 것(닫기 전 묻기와 같은 '쓰던 글' 기준, 없으면 null), fillDraft(body) = 맡겨 둔 것을 연 창에 채움.
 // 고른 사진·자료는 맡기지 못해 개수만 적는다. 서식 문서(서식 있는 글)는 글자와 함께 둔다.
 const val=id=>$('#'+id)?.value??'';
 function entryDraft(){

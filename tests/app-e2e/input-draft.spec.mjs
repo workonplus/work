@@ -3,6 +3,8 @@
 // 새 문서로 다시 열기(page.reload)가 '폰이 앱을 끔'이다: 이 탭의 메모리에 있던 글은 모두 사라진다.
 import {test, expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
+import {serveBuiltShell} from './helpers/built-shell.mjs';
+import {testOrigin} from './helpers/test-origin.mjs';
 import {installDraftServer} from './helpers/input-draft-server.mjs';
 
 const TEXT = '쓰던 글 하나 둘';
@@ -48,7 +50,7 @@ async function start(page, size, state = {}) {
 }
 
 for (const [label, size] of SIZES) for (const w of WINDOWS) {
-  test(`${label} ${w.name}: 글 → 숨김 → 새로 열기 → 한 줄 → [이어 쓰기] → 같은 글, 닫으면 남지 않음`, async ({page}) => {
+  test(`A2 ${label} ${w.name}: 글 → 숨김 → 새로 열기 → 한 줄 → [이어 쓰기] → 같은 글, 닫으면 남지 않음`, async ({page}) => {
     const {state, errors} = await start(page, size);
     await open(page, w); await write(page, w); await hide(page);
     await expect.poll(() => state.live().map(r => r.kind)).toEqual([w.kind]);
@@ -110,7 +112,7 @@ async function installRecords(page, notes = []) {
   return notes;
 }
 const SAVE = {report: '#saveMeetingBtn', update: '#edWindow [data-edw-save]', note: '#edWindow [data-edw-save]', task: '#saveEventBtn', event: '#saveEventBtn', diary: '#diaryView [data-diary-save]'};
-for (const w of WINDOWS) test(`${w.name}: [저장]하면 맡긴 글이 지워지고 다시 열어도 없다`, async ({page}) => {
+for (const w of WINDOWS) test(`A2 ${w.name}: [저장]하면 맡긴 글이 지워지고 다시 열어도 없다`, async ({page}) => {
   const {state} = await start(page, SIZES[1][1]); await installRecords(page);
   await open(page, w);
   if (w.kind === 'report') { const name = page.locator('#meetingNameSelect'); if (await name.count()) await name.selectOption('__other__').catch(() => {}); await page.locator('#meetingTitle').fill('가상 회의'); }
@@ -149,6 +151,16 @@ for (const pick of ['이어 쓰기', '버리기']) test(`고치는 기록에 다
   await expect.poll(() => state.live().map(r => r.body.doc.doc.content.map(p => p.content[0].text))).toEqual([all]);
 });
 
+test("새로 고침 물음에서 '저장 안 함'을 고른 글은 새 화면에서 다시 묻지 않는다", async ({page}) => {
+  await serveBuiltShell(page, testOrigin); // 새 판 안내(KPTUReloadGuard)는 판 번호가 붙은 배포 모양에서만 켜진다
+  const {state} = await start(page, SIZES[1][1]); const w = WINDOWS.find(x => x.kind === 'task');
+  await open(page, w); await write(page, w); await hide(page); await expect.poll(() => state.live().length).toBe(1);
+  await page.evaluate(() => window.KPTUReloadGuard.allow());
+  const loaded = page.waitForEvent('load'); await page.locator('.kptu-ask').getByRole('button', {name: '저장 안 함'}).click(); await loaded;
+  await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, {timeout: 20000}); await page.waitForTimeout(500);
+  expect(state.live()).toHaveLength(0); await expect(bar(page)).toHaveCount(0);
+});
+
 test('두 탭에서 각각 쓰던 새 글은 서로 덮지 않고, 다른 탭이 이어받아도 이 탭의 글은 새로 맡겨진다', async ({page, context}) => {
   const {state} = await start(page, SIZES[0][1]); const w = WINDOWS.find(x => x.kind === 'note');
   await open(page, w); await write(page, w, '첫째 창 글'); await hide(page); await expect.poll(() => state.live().length).toBe(1);
@@ -174,5 +186,5 @@ test('되찾지 못하는 사진·첨부는 이어 쓸 때 말하고, 다른 창
   await open(page, WINDOWS.find(x => x.kind === 'event')); await bar(page).getByRole('button', {name: '이어 쓰기'}).click();
   await expect(page.locator('#kptuNotice')).toContainText('열어 둔 창을 먼저'); expect(state.live()).toHaveLength(1); await expect(page.locator('#edWindow')).toHaveCount(0);
   await page.locator('#eventModal [data-close="eventModal"]').click(); await bar(page).getByRole('button', {name: '이어 쓰기'}).click();
-  await expect(page.locator('#edwNoteTitle')).toHaveValue('가상 제목'); await expect(page.locator('#kptuNotice')).toContainText('사진·첨부는 되찾지 못했어요');
+  await expect(page.locator('#edwNoteTitle')).toHaveValue('가상 제목'); await expect(page.locator('#edWindow .ed-window-status')).toContainText('사진·첨부는 되찾지 못했어요'); // 큰 창은 작은 알림을 덮으므로 창 안에 말한다
 });

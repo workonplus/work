@@ -331,7 +331,7 @@ async function openWriter(kind='update',resume=null){
       // NOTE-탐색기 후속 ⑤: the note window's [폴더 ▾] is the same folder tree picker as the note screen (note-folder-pick.js → library-move-picker.js).
       // It starts at the top folder named by the last viewed folder setting (server view settings; none = 폴더 밖). The chosen folder (id) is
       // written by the window right after the note is saved (pick.put → setNoteFolderRef).
-      const pick=createNoteFolderPick({...(resume?{initialId:resume.body?.folder||null}:{initial:lastViewedFolder()}),title:'새 노트를 넣을 폴더'});void pick.load();
+      const pick=createNoteFolderPick({initial:lastViewedFolder(),...(resume?{initial:null,initialId:resume.body?.folder||null}:{}),title:'새 노트를 넣을 폴더'});void pick.load();
       return !!openNoteWindow({text:'',title:'새 노트',blocks:true,resume,noteFolder:{label:pick.label,open:pick.open,get:pick.get,put:pick.put,watch:pick.watch,close:pick.close,write:true},onClose:({saved,late})=>{
         if(saved?.kind!=='note'||late)return; // late: 떠난 뒤에 저장이 끝남 — 화면을 옮기지 않는다
         requestNoteDocOpen(saved.id);
@@ -645,11 +645,13 @@ async function openEventWindow(task){
   }catch(error){console.error('quick add',error);writeToast('추가 창을 열지 못했어요. 다시 시도해 주세요.')}
 }
 // WIDGET-여러개 ①: 폰 앱 홈 위젯 [할 일]·[노트] 칸은 이 [+ 추가]와 같은 창을 연다(phone-widget-write.js가 부름). 새 저장 길 없음.
-window.KPTUQuickWrite={open(kind,resume=null){
-  if(kind==='update'||kind==='note')return openWriter(kind,resume);
+window.KPTUQuickWrite={open(kind){
+  if(kind==='update'||kind==='note')return openWriter(kind);
   if(kind==='task')return openEventWindow(true);
   return Promise.resolve();
-}};
+},
+// INPUT-쓰던글임시저장: 맡겨 둔 노트·잊지 말기 글을 같은 창에서 이어 쓴다. 열었으면 true.
+resume:openWriter};
 async function openScreenNewButton(view,selector,press=b=>b.click()){
   try{
     await window.KPTURouter?.go(view,{source:'delegated'});
@@ -678,7 +680,7 @@ if(addButton){
     addButton.addEventListener('click',()=>menu.open(addButton));
   }).catch(error=>console.error('quick add menu',error));
 }
-// INPUT-쓰던글임시저장(요청 #5020): 첫 화면이 보인 뒤 쓰던 글 부품을 받아, 앱이 꺼지며 남은 글이 있으면 맨 위 알림 한 줄로 알린다(input-draft.js).
+// INPUT-쓰던글임시저장(요청 5020번): 첫 화면이 보인 뒤 쓰던 글 부품을 받아, 앱이 꺼지며 남은 글이 있으면 맨 위 알림 한 줄로 알린다(input-draft.js).
 {const start=()=>{if(window.__KPTU_TEAM_READY_STATE__==='workspace')import('./input-draft.js').then(m=>m.startInputDrafts()).catch(error=>console.warn('input drafts load failed',error?.name||'Error'))};
 if(document.querySelector('#appView.kptu-ui-ready'))start();else window.addEventListener('kptu:app-ui-ready',start,{once:true})}
 // [내 프로필]: close the account menu, then the router (the one owner of screen changes) opens the screen; its module loads on first use.
