@@ -4249,7 +4249,7 @@ function paintPeopleFound(list) {
 const personFaces = (item, near) => { if (people) return people.faces(item, near); if (!peopleFailed) void needPeople().then(() => photoStripRefresh()); return []; };
 function renderPeople() {
   io?.disconnect();
-  if (!peopleOn()) { if (entering || !peopleKnown) body.innerHTML = waitHtml({rows:4, h:72}); else setTab('all'); return; }
+  if (!peopleOn()) { if (entering || !peopleKnown) body.innerHTML = waitHtml({rows:4, h:72}); else { setTab('all'); window.KPTURouter?.setPlace?.('photos', {tab:null}); } return; } // 주소로 들어온 tab=people도 지운다
   if (!phoneUsable()) { body.innerHTML = phoneAskHtml(); return; }
   if (peopleFailed) { body.innerHTML = failHtml({retry:'data-photos-people-retry'}); return; }
   if (people) { people.render(); return; }
@@ -5075,7 +5075,7 @@ window.addEventListener('kptu:session-changed', () => {
   batch = null; found = null; foundBar = []; wordSig = ''; contentSig = ''; findLate = contentBusy = listStale = false; wordRun++; clearTimeout(wordTimer); wordBusy = false; resetList(); syncAt = 0; od = {...OD_NONE}; odReady = false; odFault = false; odMessage = ''; tab = 'all'; filter = 'all'; colsSaved = null; prefsRead = false; sort = DEFAULT_SORT; burst = true; paintSortButton(); calCursor = null;
   trash = null; calData.clear(); starSet.clear(); starDay.clear(); starsReady = null; shareReady = null; settings.drop(); sources = parseSources(null); phStarItems = null;
   kept = null; keptLoading = null; pFolders = null; pFoldersFailed = ''; pAt = null; pFor = null; pItems = []; phoneOff = new Set(); pNewMem = null; manageAsked = false;
-  descById.clear(); descAsked.clear(); people?.reset();
+  descById.clear(); descAsked.clear(); people?.reset(); peopleKnown = peopleFailed = false; paintPeopleOption();
   gd = {allowed:false, problem:'', foldersOn:0, checked:false}; gdItems = []; gdEnded = false; gdCursor = null; gdSyncAt = 0; gdLevels.clear(); gdLevelFailed.clear(); gdAt = null; gdFFor = null; gdFItems = []; gdClear();
   if (gdPlayUrl) { URL.revokeObjectURL(gdPlayUrl); gdPlayUrl = ''; }
   fxInline.clear(); fxOpen.clear(); fxGroupShut.clear(); coverWait.length = 0; // 폴더 안 처음 몇 장·표지 기억은 그 사람 것이라 사람이 바뀌면 비운다

@@ -61,7 +61,8 @@ test('sameJson ignores key order (jsonb) and nothing else', () => {
 test('the 사업 보고 screens keep the saved form with the letters (create, edit, view)', () => {
   const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
   const team = read('app/team.js'), mrd = read('app/meeting-round-detail.js'), write = read('app/record-text-write.js'), loader = read('app/view-loader.js');
-  assert.match(team, /transcript_text:transcript,\.\.\.docPatch\(null,'transcript_text',recordDocOf\(\$\('#meetingTranscript'\)\)\)/);
+  assert.match(team, /transcript_text:transcript,\.\.\.docPatch\(null,'transcript_text',transcriptDoc\)/); // 서식 문서도 [저장]을 누른 순간의 것(그 뒤 닫고 새로 연 창의 칸을 읽지 않게)
+  assert.match(team, /transcriptDoc=recordDocOf\(\$\('#meetingTranscript'\)\),notesDoc=recordDocOf\(\$\('#meetingNotes'\)\)/);
   assert.match(mrd, /setRecordDoc\(document\.querySelector\('#mrdEditTranscript'\),\{text:mrdCurrent\.transcript_text\?\?'',doc:liveDoc\(mrdCurrent,'transcript_text'\)\}\)/);
   assert.match(mrd, /docPatch\(mrdCurrent,'transcript_text',recordDocOf\(document\.querySelector\('#mrdEditTranscript'\)\)\)/);
   assert.match(mrd, /paintRecordText\(document\.querySelector\('#mrdResult'\),text,\{isCurrent:same,doc:liveDoc\(m,'transcript_text'\)\}\)/);

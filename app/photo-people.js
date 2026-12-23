@@ -3,7 +3,7 @@
 // - 맞는지 확인: 사람마다 얼굴을 한꺼번에 보고 아닌 것만 눌러 뺀다(사용자 결정 2026-12-23). 단추 하나로 저장, [되돌리기].
 // - 사진 칸·크게 보기·고르기·알림은 사진 화면(photos.js)의 것을 그대로 쓴다(ctx로 받음). 얼굴은 폰의 작은 그림을 상자 자리로 잘라 그리고 저장하지 않는다.
 import {groupAsks, faceCrop, faceSize, phoneId, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, NAME_MAX, faceTags, splitNames} from './photo-people-model.mjs';
-import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson, hideGroup, moveFaces, undoMove, notFaces, undoNot, chooseCover, undoCover, mergePeople, unmergePeople, deletePerson, readPhotoFaces, placeFace, undoPlace, findPeoplePhotos, readWith} from './photo-people-data.js';
+import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, tidyAsks, nameGroup, undoName, renamePerson, hideGroup, moveFaces, undoMove, notFaces, undoNot, chooseCover, undoCover, mergePeople, unmergePeople, deletePerson, readPhotoFaces, placeFace, undoPlace, findPeoplePhotos, readWith} from './photo-people-data.js';
 import {askChoice, askConfirm} from './small-notice.js';
 import {openFormModal} from './small-form-modal.js';
 import {compileFind} from './find-match-model.mjs';
@@ -275,7 +275,7 @@ export function createPhotoPeople(ctx) {
       const days = new Map(); for (const f of got.faces) { const k = phoneId(f.key); if (!p.faces.has(k)) { p.faces.set(k, []); days.set(k, f.day); } p.faces.get(k).push(f); }
       const photos = days.size ? await phone.byIds([...days.keys()]) : [];
       if (page !== p) return;
-      p.with = near; p.offset += got.faces.length; p.done = !got.more; p.missing += days.size - photos.length;
+      p.with = near; p.offset += got.read; p.done = !got.more; p.missing += days.size - photos.length;
       const at_ = it => days.get(String(it.phoneId)) || it.day || '';
       photos.sort((a, b) => at_(b).localeCompare(at_(a)) || String(b.taken_at || '').localeCompare(String(a.taken_at || '')));
       ctx.setItems([...ctx.items(), ...photos]);
@@ -287,7 +287,7 @@ export function createPhotoPeople(ctx) {
     p.keys ||= ((await findPeoplePhotos(rt, {p_people: [[at.id], [at.w]], p_words: [], p_from: null, p_to: null, p_limit: 2000}))?.items || []).filter(x => x.s === 'phone').map(x => ({k: x.k, d: x.d || ''}));
     const part = p.keys.slice(p.at || 0, (p.at || 0) + 120), days = new Map(part.map(x => [x.k, x.d])); p.at = (p.at || 0) + part.length;
     const maps = await Promise.all([part.slice(0, 60), part.slice(60)].filter(l => l.length).map(l => readPhotoFaces(rt, l.map(x => x.k))));
-    return {faces: maps.flatMap(m => [...m.values()].flat()).filter(f => f.person === at.id).map(f => ({...f, day: days.get(f.key)})), more: p.at < p.keys.length};
+    return {faces: maps.flatMap(m => [...m.values()].flat()).filter(f => f.person === at.id).map(f => ({...f, day: days.get(f.key)})), more: p.at < p.keys.length, read: part.length};
   }
   function mates() {
     const l = (page.with || []).map(x => ({...x, p: list?.people.find(p => p.id === x.id)})).filter(x => x.p); if (!l.length) return [];
@@ -317,7 +317,7 @@ export function createPhotoPeople(ctx) {
   // ---- 맞는지 확인(한꺼번에 보고 아닌 것만 빼기) ----
   async function loadAsks() {
     const mine = asks = {loading: true, groups: []};
-    try { await sending; if (!list) list = await readPeople(rt); mine.groups = groupAsks(await readAsks(rt), list.people); } catch { mine.failed = true; }
+    try { await sending; if (!list) list = await readPeople(rt); const got = await readAsks(rt); mine.groups = groupAsks(got, list.people); sending = sending.then(() => tidyAsks(rt, got)).catch(() => {}); } catch { mine.failed = true; }
     mine.loading = false; if (asks === mine && ctx.shown()) paintAsks();
   }
   function askSection(g) {
@@ -343,16 +343,18 @@ export function createPhotoPeople(ctx) {
   }
   // 화면에 바로 반영하고 서버는 뒤에서. 저장은 차례대로 하나씩(되돌리기가 앞 저장을 앞지르지 않게). 실패하면 그 묶음을 제자리에 돌려놓는다.
   function count(g, yes, all) { edits++; list.asks = Math.max(0, list.asks + all); const p = list.people.find(x => x.id === g.person.id); if (p) { p.asks = Math.max(0, p.asks + all); p.photos = Math.max(0, p.photos + yes); } listAt = 0; }
+  // 서버에서 다시 읽는다: 저장이 중간에 끊겼으면 화면이 아는 모양과 서버가 다를 수 있다(누른 '아니에요'는 기억해 둔다).
+  const askAgain = () => { listAt = 0; edits++; asks = null; if (ctx.shown()) render(); };
   function judge(g) {
     const mine = asks, spot = mine.groups.indexOf(g); if (spot < 0) return;
     const out = g.faces.filter(f => no.has(f.id)).map(f => f.id), yes = g.faces.filter(f => !no.has(f.id)).map(f => f.id);
-    const put = () => { count(g, -yes.length, g.faces.length); mine.groups.splice(Math.min(spot, mine.groups.length), 0, g); if (asks === mine && ctx.shown()) paintAsks(); else if (ctx.shown() && at.k === 'home') paintHome(); };
+    const put = () => { count(g, -yes.length, g.faces.length); mine.groups.splice(Math.min(spot, mine.groups.length), 0, g); if (ctx.shown()) paintAsks(); };
     mine.groups.splice(spot, 1); count(g, yes.length, -g.faces.length); paintAsks();
     let ok = true;
-    sending = sending.then(() => judgeFaces(rt, g.person.id, yes, out)).catch(() => { ok = false; put(); ctx.notify('저장하지 못했어요. 다시 눌러 주세요.', {error: true}); });
+    sending = sending.then(() => judgeFaces(rt, g.person.id, yes, out)).catch(() => { ok = false; count(g, -yes.length, g.faces.length); askAgain(); ctx.notify('저장하지 못했어요. 다시 눌러 주세요.', {error: true}); });
     ctx.notify(judgedWord(g.person.name, yes.length, out.length), {label: '사람 확인', undo: () => {
-      const back = sending.then(async () => { if (!ok) return {silent: true}; await undoJudge(rt, g.person.id, yes, out); put(); return true; });
-      sending = back.catch(() => { listAt = 0; }); return back;
+      const back = sending.then(async () => { if (!ok) return {silent: true}; await undoJudge(rt, g.person.id, yes, out); if (asks === mine) put(); else { count(g, -yes.length, g.faces.length); askAgain(); } return true; });
+      sending = back.catch(askAgain); return back;
     }});
   }
 
