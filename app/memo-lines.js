@@ -7,7 +7,7 @@
 // 원문이 없으면 '원래 기록이 없어요'(누르는 링크만 꺼짐, 메뉴의 수정·복사·삭제는 그대로). 잠긴 줄은 글·제목 대신 '잠김'이고 메뉴 없음.
 // 바깥 글자는 모두 esc로만 그린다. 로그에 메모 글·제목을 남기지 않는다.
 import {memoLink, memoFeature, memoSource, memoDraft, memoMenuItems, MEMO_LIMITS, GONE_LINE} from './memo-model.mjs';
-import {memosNow, memoState, editMemo, removeMemo, restoreMemo} from './memo-store.js';
+import {memosNow, memoState, editMemo} from './memo-store.js';
 import {sourceMarks} from './text-highlights.js';
 import {markOfMemo, rowColorClass, shortDay} from './text-highlights-model.mjs'; // 날짜 = 밑줄 줄과 같은 'MM/DD'
 import {openRowMenu, bindRowMenuInput} from './row-menu.js';
@@ -15,6 +15,7 @@ import {notify, askText} from './small-notice.js';
 import {copyText} from './copy-text.js';
 import {partStyles} from './part-styles.js';
 import {memoInlineHtml} from './memo-body.mjs'; // 요청 4324: 줄바꿈 그대로
+import {memoTies, withMemoTies, runMemoTies, dropMemo} from './memo-ties.js'; // LINK(요청 4325)
 
 await partStyles('memo-lines');
 
@@ -39,7 +40,8 @@ export function memoRowHtml(m, {titleOf = x => x.target_title || '', exists = ()
     + `<span><time class="row-tail" datetime="${esc(m.created_at || '')}">${esc(shortDay(m.created_at))}</time></span>`
     + `<span class="row-tail memo-title"><span class="a11y-only">원문: </span>${esc(title)}</span>`
     + `${link.gone ? `<span class="nh-gone row-tail memo-gone" data-memo-gone>${esc(GONE_LINE)}</span>` : ''}</span>`;
-  const inner = text + quote + meta;
+  const ties = locked ? 0 : memoTies(m);
+  const inner = text + quote + (ties ? meta.replace(/<\/span>$/, `<span><b class="nh-ties">연결 ${ties}</b></span></span>`) : meta);
   const cls = `nh-row memo-line${color ? ` nh-pen ${color}` : ' memo-plain'}${link.open ? '' : ' memo-line-off'}`;
   const main = link.open
     ? `<button type="button" class="ghost nh-open memo-line-open" data-memo-open="${esc(m.id)}">${inner}</button>`
@@ -56,13 +58,14 @@ export function bindMemoLines(root, {openLine, exists = () => undefined} = {}) {
   function openMenu(row, trigger, at = null) {
     const m = memoOf(row?.dataset?.memoLine);
     if (!m) return;
-    const items = memoMenuItems({open: !!memoLink(m, exists).open, edit: !memoState().legacy});
+    const items = withMemoTies(memoMenuItems({open: !!memoLink(m, exists).open, edit: !memoState().legacy}), m);
     openRowMenu(trigger, {key: `memo:${m.id}`, label: '메모', items, at, row, run: id => {
       const now = memoOf(m.id); if (!now) return;
       if (id === 'open') openLine?.(now.id);
       else if (id === 'edit') void edit(now, trigger);
       else if (id === 'copy') void copy(now);
-      else if (id === 'delete') void remove(now);
+      else if (id === 'delete') void dropMemo(now);
+      else runMemoTies(id, now, trigger);
     }});
   }
   root.addEventListener('click', e => {
@@ -86,13 +89,4 @@ async function edit(m, anchor) {
 async function copy(m) {
   const ok = await copyText(String(m.body || ''));
   notify(ok ? '복사했어요' : '복사하지 못했어요. 다시 눌러 주세요.', {error: !ok, record: false});
-}
-// 삭제: 바로 지우고 '메모를 삭제했어요 · [되돌리기]'(원문 아래 메모 칸 ✕와 같은 규칙 — 같은 글로 다시 남김).
-async function remove(m) {
-  try {
-    const was = await removeMemo(m.id);
-    if (was) notify('메모를 삭제했어요', {deleted: true, undo: async () => {
-      try { await restoreMemo(was); } catch { notify('메모를 되돌리지 못했어요.', {error: true}); }
-    }});
-  } catch { notify('메모를 삭제하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
 }

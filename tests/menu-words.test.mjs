@@ -28,6 +28,7 @@ test('말 한 곳: 바꾸기로 한 말이 상수에 그대로', () => {
   assert.equal(MENU_WORDS.newFolder, '새 폴더');
   assert.equal(MENU_WORDS.moveToFolder, '폴더로 옮기기…');
   assert.equal(MENU_WORDS.toNote, '노트로');
+  assert.equal(MENU_WORDS.noteContinue, '노트로 이어 쓰기');
   assert.equal(MENU_WORDS.toDay, '하루 기록으로');
   assert.deepEqual([MENU_WORDS.link, MENU_WORDS.unlink, MENU_WORDS.disconnect], ['연결하기', '연결 해제', '연결 끊기']);
   assert.equal(MENU_WORDS.sortModified, '수정한 날');

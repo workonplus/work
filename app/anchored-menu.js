@@ -78,7 +78,7 @@ function open(trigger,{at=null}={}){
   panel.hidden=false;if(popover){try{panel.showPopover()}catch{popover=false;panel.removeAttribute('popover')}}
   position();trigger.setAttribute('aria-expanded','true');history.pushState({...history.state,[historyKey]:id},'',location.href);onOpen(trigger,panel);panel.querySelector('button')?.focus({preventScroll:true});
 }
-  document.addEventListener('keydown',e=>{if(!active)return;if(e.key==='Tab'){const buttons=[...panel.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);e.preventDefault();e.stopImmediatePropagation();buttons[(index+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus()}},true);
+  document.addEventListener('keydown',e=>{if(!active)return;if(e.key==='Tab'){const buttons=[...panel.querySelectorAll('button:not(:disabled)')],index=buttons.indexOf(document.activeElement);e.preventDefault();e.stopImmediatePropagation();buttons[(index+(e.shiftKey?-1:1)+buttons.length)%buttons.length]?.focus()}},true);
   // 뒤로가기로 이 메뉴의 기록 칸을 떠났을 때만 닫는다. 같은 뒤로가기 알림을 받는 도중에 막 열린 메뉴(앞 겹의 늦은 뒤로가기를 기다렸다 연 메뉴)는
   // 지금 기록 칸이 제 칸이므로 닫지 않는다(STAB-흔들림 3654).
   window.addEventListener('popstate',e=>{if(active&&e.state?.[historyKey]!==active.id&&history.state?.[historyKey]!==active.id)close(null,true)},true);

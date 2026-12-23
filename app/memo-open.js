@@ -25,7 +25,7 @@ function gone(o) { noteExists(o.type, o.id, false); notify(`${GONE_LINE} · 메�
 // 열기 일(request 이름 → 그 화면에 요청 남기기). 새 종류는 MEMO_OPEN 한 줄 + 여기 한 줄.
 const OPENERS = {
   note: o => { requestNoteDocOpen(o.id); return go('basket', o.back); },
-  news: o => { if (requestNewsOpen({type: o.type, id: o.id, highlight: o.mark})) return go('outside', o.back); },
+  news: o => requestNewsOpen({type: o.type, id: o.id, highlight: o.mark}) ? go('outside', o.back) : gone(o),
   reading: o => {
     const ask = {id: o.id, highlight: o.mark};
     if (window.KPTURouter?.current === 'reading') { window.KPTUReading?.open?.(o.id, {highlight: o.mark}); return true; }
@@ -35,7 +35,7 @@ const OPENERS = {
   document: async o => {
     requestLibraryDocument(o.id);
     const ok = await window.KPTURouter?.openFrom?.('library', async () => (await import('./library-memo.js')).openDocumentMemo(o.id), {back: o.back});
-    return ok === false ? gone(o) : true;
+    return ok === false ? gone(o) : ok;
   },
   // 사업 보고: 보고 창(지금 화면 위, 사업 관리 PC 칸이 떠 있으면 그 칸)을 열면 맨 아래 메모 칸이 그 메모로 내려간다.
   meeting: async o => {
@@ -54,7 +54,7 @@ const OPENERS = {
       if (!window.KPTUWorkplace?.openMemo) await window.KPTUWorkplace?.load?.(); // 조직 상세는 처음 열 때 받는다(suborganizations.js)
       return window.KPTUWorkplace?.openMemo?.(org, o.id);
     }, {back: o.back});
-    return ok === false ? gone(o) : true;
+    return ok === false ? gone(o) : ok;
   },
   // S71-71 연결 기록: 그 기록이 있는 조직(조직 관리)이나 사업(사업 관리)을 연다. 연결 줄은 내 작업공간 것만 읽는다(소유자 RLS 그대로).
   record_link: async o => {
@@ -64,12 +64,13 @@ const OPENERS = {
     const ok = r.organization_id
       ? await window.KPTURouter?.openFrom?.('team', async () => { if (!window.KPTUWorkplace?.open) await window.KPTUWorkplace?.load?.(); return window.KPTUWorkplace?.open?.(r.organization_id); }, {back: o.back})
       : await window.KPTURouter?.openFrom?.('projects', async () => window.KPTUProjects?.open?.(r.project_id), {back: o.back});
-    return ok === false ? gone(o) : true;
+    return ok === false ? gone(o) : ok;
   },
   // 텔레그램 소식: 그 방·날을 열고 그 소식 원문을 펼친다(원문 아래 메모 칸). 운영자 기능 검사·소유자 RLS는 그 화면 길 그대로.
   telegram: async o => {
     const {openTelegramItem} = await import('./source-open.js');
-    return (await openTelegramItem(o.id, {highlight: o.mark || '', back: o.back})) ? true : gone(o);
+    if (!await openTelegramItem(o.id, {highlight: o.mark || '', back: o.back})) return gone(o);
+    return window.KPTURouter?.current === 'telegram' ? true : null; // 쓰던 글 확인에서 [머물기]
   },
 };
 
@@ -82,13 +83,16 @@ export function openMemoSource(memo, {exists = () => undefined, inPlace = null, 
   if (inPlace?.(open)) return true;
   const run = OPENERS[open.request];
   if (!run) return false;
-  // 화면을 옮기지 못했으면(원문 없음·[머물기]·오류) 닫아 둔 창을 그 자리에 다시 연다.
-  const from = window.KPTURouter?.current, stayed = () => {
+  // 못 열었으면(false = 원문 없음·오류, null = [머물기]) 닫아 둔 창을 그 자리에 다시 연다. 판단은 여는 길의 답으로만 한다:
+  // 같은 화면 안에서 연 것(저장한 글 → 저장한 글 등)도 성공이고, 뒤로 오면 그 창이 다시 선다(keepBack).
+  const from = window.KPTURouter?.current, cancel = back ? window.KPTURouter?.keepBack?.(back) : null, at = window.navigation?.currentEntry?.key, stayed = ok => {
+    if (ok !== false && ok !== null) { requestAnimationFrame(() => { if (window.navigation?.currentEntry?.key === at) cancel?.(); }); return; } // 칸이 늘지 않았으면(두 칸 화면의 오른쪽만 바뀜) 돌아올 자리도 없다
+    cancel?.();
     if (window.KPTURouter?.current !== from) return;
     if (open.request === 'reading' && from !== 'reading') window.KPTUReadingOpen = null; // 못 갔으면 열기 부탁을 남기지 않는다
     if (open.request === 'news') takeNewsOpen();
     back?.();
   };
-  Promise.resolve().then(() => run({...open, back, mark})).then(stayed, () => { notify('원래 기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); stayed(); });
+  Promise.resolve().then(() => run({...open, back, mark})).then(stayed, () => { notify('원래 기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); stayed(false); });
   return true;
 }

@@ -109,7 +109,9 @@ export function startVersionNotice(scriptUrl){
     const ok=allowReload();if(ok!=='ask')return ok;
     void askDiscard(null).then(yes=>{if(!yes)return;try{window.KPTUAppShell?.postMessage?.('reopen:mark:pull')}catch{}location.reload()});
     return false;
-  }};
+  },
+  // SHARE-저장하나: 폰 공유가 화면을 옮겨도 되나(share-land.js) — 저절로 새 판으로 바꾸기와 같은 판정, 묻지 않음. 찾기 칸 글자는 쓰던 글이 아니다.
+  clean(){const el=document.activeElement;return !(typing()&&(modalOf(el)||viewText(el)))&&allowReload(true)===true}};
   // UPD1(요청 이슈 3724, docs/design/update-auto-swap.md 추천안 A): 새 판을 알고 있고 쓰던 내용이 하나도 없으면, 떠났다가 돌아왔을 때
   // 저절로 새 판으로 바꾼다(UPDKEEP부터: 오래 — AWAY_SWAP_MS 이상 — 떠났을 때만, 떠나는 순간에는 바꾸지 않음. 아래 UPDKEEP). 보고 있는 동안에는 바꾸지 않는다(읽던 화면이 갑자기 깜박이지 않게 — 그동안은 위 한 줄만).
   // 쓰던 내용이 있으면 바꾸지 않고 줄을 그대로 두며, 저장(또는 비우기)한 뒤 다음에 떠나거나 돌아올 때 바꾼다. 묻는 창은 띄우지 않는다(quiet).

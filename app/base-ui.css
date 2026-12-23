@@ -558,6 +558,8 @@ html .img-slot[data-img-preview="shown"]:not([data-img-state="shown"]){backgroun
 #appView .hl-bar .hl-bar-more .hl-bar-act:is(:hover,:focus-visible){background:var(--kptu-surface-subtle)}
 mark.hl-mark{background:var(--kptu-hl-mark-yellow);color:inherit;border-radius:2px;cursor:pointer;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 mark.hl-mark:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+/* LINK(요청 4325): 이어진 밑줄 끝의 작은 ↔N(글자만) */
+mark.hl-mark[data-tie]::after{content:attr(data-tie);margin-left:2px;font-size:var(--ds-text-meta);color:var(--kptu-muted);vertical-align:super;line-height:1;user-select:none}
 /* S70-16 형광 색(톤다운 — 바탕색에 섞어 어두운 바탕에서도 눈부시지 않게). V89-HL2: 옅은 넷(노랑·초록·파랑·분홍) + 진한 넷(주황·진한 초록·진한 파랑·진한 분홍).
    옛 밑줄 줄(모양 칸 비움)도 옅은 노랑 형광으로 보인다(결정 G '밑줄 기능 없음' — 자료는 그대로). */
 :root{--kptu-hl-yellow:#e8c84a;--kptu-hl-green:#7fb36a;--kptu-hl-blue:#6f9cc8;--kptu-hl-pink:#d68a9c}

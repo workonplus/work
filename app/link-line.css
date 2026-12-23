@@ -30,6 +30,7 @@
 #linkPickSheet :is(.link-pick-row, .home-choice-pick)[hidden] { display: none; }
 #linkPickSheet :is(.link-pick-row, .home-choice-pick) .home-choice-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #linkPickSheet .link-pick-done { color: var(--kptu-muted); }
+@media (min-width: 761px) { #linkPickSheet.home-choice-anchored .link-pick-done { height: 32px; border-top: 0; } } /* PC 창의 다른 줄과 같은 높이·선 없음 */
 #linkPickSheet .link-pick-done small { flex: none; font-size: var(--ds-text-meta); }
 #linkPickSheet .link-new { display: block; margin: 6px 0; padding: 4px; color: var(--kptu-primary-ink); font-size: var(--ds-text-row); text-align: left; }
 #linkPickSheet .link-pick-lost { margin: 4px 0; color: var(--kptu-muted); font-size: var(--ds-text-meta); }

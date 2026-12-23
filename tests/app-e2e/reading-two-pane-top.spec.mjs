@@ -54,7 +54,7 @@ test('저장한 글 글 보기: 테두리 단추 줄·안내문 없음, 동작�
   const { READ_ID } = await import('./helpers/doc-view.mjs');
   await expect(page.locator(`#readingView .rd-row[data-rd-open="${READ_ID}"]`)).not.toHaveClass(/is-unread/);
   await detail.locator('[data-rd-head-more]').click();
-  await expect(page.locator('#rdRowMenu button')).toHaveText(['수정', '노트로', '밑줄을 노트로', '안 읽음으로', '사업에 연결하기', '폴더로 옮기기', '공유', '삭제']);
+  await expect(page.locator('#rdRowMenu button')).toHaveText(['수정', '노트로', '밑줄 노트로 이어 쓰기', '안 읽음으로', '사업에 연결하기', '폴더로 옮기기', '공유', '삭제']);
   expect(errors).toEqual([]);
 });
 
