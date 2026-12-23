@@ -2,6 +2,11 @@
 //  - 노트 ↔ 사업 보고·업무 자료 = app_record_links(기존 표), 그 밖 = app_tie_add·app_ties_read·app_tie_remove(app_record_ties).
 //  - 저장은 서버만. 기기에 아무것도 두지 않고, 읽은 줄은 이 화면 메모리에만 잠깐 둔다(다시 열 때 먼저 그리기).
 import {memosNow, memoState} from './memo-store.js';
+import {sourceLocked} from './source-lock.js';
+import {visibleMarks, marksNewsOn} from './note-news-marks-model.mjs';
+import {myFeaturesOrNull} from './my-features.js';
+import {readNoteFolders} from './note-folders-data.js';
+import {splitLife} from './life-folders.mjs';
 import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey} from './link-model.mjs';
 
 const rtOf = () => window.KPTURuntime;
@@ -18,8 +23,7 @@ window.addEventListener('kptu:session-changed', () => cache.clear());
 // 노트에서 받는 것은 이름과 잠금 판정에 쓰는 폴더 두 칸뿐(글·metadata 전체를 받지 않는다). 노트 화면이 이미 들고 있으면 그것을 쓴다.
 const NOTE_FOLDER = 'folder_id:metadata->folder_id,folder:metadata->folder';
 const withMeta = n => n && ({...n, metadata: {folder_id: n.folder_id, folder: n.folder}});
-const heldNotes = () => window.KPTUNoteLinks?.notes?.() || null; // 노트 화면이 읽어 둔 목록(없으면 null)
-const heldNote = id => heldNotes()?.find(n => n.id === id) || null;
+const heldNote = id => [...(window.KPTUNoteLinks?.notes() || []), ...(window.KPTUNoteLinks?.life() || [])].find(n => n.id === id) || null; // 노트 화면이 읽어 둔 노트
 async function noteFolders(ids) {
   const need = [...new Set(ids)], held = need.map(heldNote).filter(Boolean), missing = need.filter(id => !held.some(n => n.id === id));
   const read = await byIds('app_notes', missing, `id,${NOTE_FOLDER}`);
@@ -50,7 +54,9 @@ async function withNoteFolders(rows) {
   const byId = await noteFolders(ids);
   return rows.map(r => need.includes(r) ? {...r, note: byId.get(r.type === 'note' ? r.ref : r.homeRef) || null} : r);
 }
-export const rowLocked = row => (row.type === 'note' || row.homeType === 'note') && !!row.note && !!window.KPTUFeatureLock?.noteHidden?.(row.note);
+// 잠긴 원문(노트 폴더·텔레그램 등)의 줄인가. 연결 줄과 고르기 창 후보가 같은 판정(source-lock.js)을 쓴다.
+export const lockType = row => row.type === 'highlight' || row.type === 'memo' ? row.homeType : row.type;
+export const rowLocked = row => sourceLocked(lockType(row), row.note);
 
 // me의 연결 줄. noteLinks = 노트 화면이 이미 읽은 app_record_links 줄(있으면 다시 읽지 않는다). 실패하면 던진다(부른 쪽이 한 줄로 알림).
 export async function readConnections(me, {noteLinks = null, links: given = null} = {}) {
@@ -99,9 +105,10 @@ export const forget = me => cache.delete(linkKey(me));
 // 고르기 창 후보. 종류마다 최근 것부터 LIMIT개(제목만). 한 종류를 못 읽어도 나머지는 보인다.
 export const PICK_LIMIT = 300;
 export const PICK_KINDS = Object.freeze(['note', 'org_record', 'meeting', 'document', 'highlight', 'memo']);
-// 서버에서 받은 후보는 잠깐(KEEP) 다시 쓴다: 이어서 여러 번 이을 때 같은 목록을 또 받지 않게. 새 기록을 저장하거나 로그인·잠금이 바뀌면 버린다.
+// 글이 딸린 후보(조직 기록·밑줄·메모)는 잠깐(KEEP) 다시 쓴다: 이어서 여러 번 이을 때 같은 글을 또 받지 않게. 새 기록을 저장하거나 로그인이 바뀌면 버린다.
+// 제목뿐인 것(노트·보고·파일)은 가벼우니 창을 열 때마다 읽는다 — 방금 만들거나 지운 것이 바로 맞게.
 const KEEP = 60000, kept = new Map();
-for (const type of ['kptu:session-changed', 'kptu:record-saved', 'kptu:feature-lock-changed', 'kptu:basket-links-changed']) window.addEventListener(type, () => kept.clear());
+for (const type of ['kptu:session-changed', 'kptu:record-saved', 'kptu:basket-links-changed']) window.addEventListener(type, () => kept.clear());
 function keep(kind, read) {
   const key = `${ws()}|${kind}`, had = kept.get(key);
   if (had && Date.now() - had.at < KEEP) return had.rows;
@@ -109,12 +116,15 @@ function keep(kind, read) {
   return rows;
 }
 const newest = (rows, key) => [...rows].sort((a, b) => String(b[key] || '').localeCompare(String(a[key] || '')) || String(b.id).localeCompare(String(a.id))).slice(0, PICK_LIMIT);
+// 후보마다 {type, ref, title, homeType, note}. 잠긴 것은 그릴 때 rowLocked로 뺀다(창이 떠 있는 사이 잠겨도 글이 남지 않게).
 export async function readCandidates() {
   const w = enc(ws()), tail = `&limit=${PICK_LIMIT}`;
-  const hidden = n => !!window.KPTUFeatureLock?.noteHidden?.(n);
-  const held = heldNotes(), memos = memoState();
+  await window.KPTUFeatureLock?.ready?.();
+  const held = window.KPTURouter?.current === 'basket' ? window.KPTUNoteLinks?.notes() : null, memos = memoState(); // 노트 화면이 떠 있을 때만 그 목록이 최신이다
+  // 생활(옷장·식물) 노트는 노트 목록과 같이 후보에 없다.
   const notes = held ? Promise.resolve(newest(held, 'updated_at'))
-    : keep('note', () => list(`/rest/v1/app_notes?workspace_id=eq.${w}&kind=eq.note&deleted_at=is.null&select=id,title,record_kind,${NOTE_FOLDER}&order=updated_at.desc,id.desc${tail}`).then(rows => rows.map(withMeta)));
+    : Promise.all([list(`/rest/v1/app_notes?workspace_id=eq.${w}&kind=eq.note&deleted_at=is.null&select=id,title,record_kind,${NOTE_FOLDER}&order=updated_at.desc,id.desc${tail}`), readNoteFolders(rtOf()).catch(() => null)])
+      .then(([rows, fold]) => splitLife(rows.map(withMeta), fold?.folders || []).notes);
   // 조직 기록: 저장된 한 줄(one_line)이 있으면 그 줄만, 없는 기록만 글을 받는다(한 줄이 없는 것은 대개 짧은 기록).
   const records = extra => list(`/rest/v1/app_suborganization_updates?deleted_at=is.null${extra}&organization.workspace_id=eq.${w}&order=occurred_at.desc,id.desc${tail}`);
   const orgs = () => Promise.all([records('&select=id,one_line,occurred_at,organization:app_suborganizations!inner(name,workspace_id)'), records('&one_line=is.null&select=id,raw_text,organization:app_suborganizations!inner(workspace_id)')])
@@ -123,21 +133,22 @@ export async function readCandidates() {
   // 메모는 메모 칸(memo-store.js)이 이미 다 들고 있으면 그것으로.
   const said = memos.loaded && memos.ready && !memos.legacy ? Promise.resolve(newest(memosNow(), 'created_at'))
     : keep('memo', () => list(`/rest/v1/app_memos?workspace_id=eq.${w}&select=id,body,target_type,target_id&order=created_at.desc,id.desc${tail}`));
-  // 밑줄·메모 중 잠긴 노트에 단 것은 후보에 두지 않는다(글이 드러남). 그 노트들의 폴더는 한 번에 묻는다.
+  // 밑줄·메모가 달린 노트의 폴더(잠금 판정용)는 한 번에 묻는다.
   const homes = Promise.all([marks.catch(() => []), said.catch(() => [])]).then(([m, s]) => noteFolders([...m.filter(r => r.source_type === 'note').map(r => r.source_id), ...s.filter(r => r.target_type === 'note').map(r => r.target_id)]));
   homes.catch(() => {});
-  const shownHomes = async (rows, typeKey, idKey) => { const home = await homes; return rows.filter(r => r[typeKey] !== 'note' || !hidden(home.get(r[idKey]))); };
+  const withHome = async (rows, typeKey, idKey, titleKey) => { const home = await homes; return rows.map(r => ({ref: r.id, title: r[titleKey], homeType: r[typeKey], note: r[typeKey] === 'note' ? home.get(r[idKey]) || null : null})); };
+  const features = myFeaturesOrNull().catch(() => null); // 밑줄은 모아 보기와 같은 것만(News 기능이 없으면 News·텔레그램 밑줄 없음)
   const jobs = {
-    note: notes.then(rows => rows.filter(n => n.record_kind !== 'report' && !hidden(n)).map(n => ({ref: n.id, title: n.title || '제목 없음'}))),
+    note: notes.then(rows => rows.filter(n => n.record_kind !== 'report').map(n => ({ref: n.id, title: n.title || '제목 없음', note: n}))),
     org_record: keep('org_record', orgs).then(rows => rows.map(r => ({ref: r.id, title: [r.organization?.name, r.line].filter(Boolean).join(' · ')}))),
-    meeting: keep('meeting', () => list(`/rest/v1/app_meetings?workspace_id=eq.${w}&deleted_at=is.null&select=id,title&order=meeting_at.desc.nullslast,id.desc${tail}`)).then(rows => rows.map(r => ({ref: r.id, title: r.title}))),
-    document: keep('document', () => list(`/rest/v1/app_documents?workspace_id=eq.${w}&deleted_at=is.null&select=id,title,file_name&order=created_at.desc,id.desc${tail}`)).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.file_name}))),
-    highlight: marks.then(rows => shownHomes(rows, 'source_type', 'source_id')).then(rows => rows.map(r => ({ref: r.id, title: r.quote}))),
-    memo: said.then(rows => shownHomes(rows, 'target_type', 'target_id')).then(rows => rows.map(r => ({ref: r.id, title: r.body}))),
+    meeting: list(`/rest/v1/app_meetings?workspace_id=eq.${w}&deleted_at=is.null&select=id,title&order=meeting_at.desc.nullslast,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title}))),
+    document: list(`/rest/v1/app_documents?workspace_id=eq.${w}&deleted_at=is.null&select=id,title,file_name&order=created_at.desc,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.file_name}))),
+    highlight: Promise.all([marks, features]).then(([rows, mine]) => withHome(visibleMarks(rows, {newsOn: marksNewsOn(mine)}), 'source_type', 'source_id', 'quote')),
+    memo: said.then(rows => withHome(rows, 'target_type', 'target_id', 'body')),
   };
   const out = {failed: []};
   await Promise.all(PICK_KINDS.map(async type => {
-    try { out[type] = (await jobs[type]).map(r => ({type, ref: r.ref, title: String(r.title || '제목 없음').replace(/\s+/g, ' ').trim().slice(0, 120)})); }
+    try { out[type] = (await jobs[type]).map(r => ({type, ref: r.ref, homeType: r.homeType || '', note: r.note || null, title: String(r.title || '제목 없음').replace(/\s+/g, ' ').trim().slice(0, 120)})); }
     catch { out[type] = []; out.failed.push(type); }
   }));
   return out;

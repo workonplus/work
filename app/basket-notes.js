@@ -2269,13 +2269,14 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
         const saved = await createNoteDoc({title:String(title || '새 노트').slice(0, 120), raw_text:''}, rt);
         if (owner === scope()) { notes = [saved, ...notes]; renderList(); }
         return saved;
-      }, open:saved => { if (owner === scope()) void openLinked(saved.id); }}});
+      }, open:saved => { if (owner === scope() && selected?.id === id && window.KPTURouter?.current === 'basket') void openLinked(saved.id); }}}); // 만드는 사이 다른 노트·화면으로 갔으면 끌고 가지 않는다
   }
   // 읽던 노트에서 다른 노트로 건너가는 길 하나: 연결 줄·글 속 연결한 노트·하위 노트 블록(sub)·창에서 누른 노트(after).
   // 겹 하나를 쌓아 뒤로 한 번 = 읽던 노트의 그 자리(+ after = 누르던 창). 창에서 온 것이면 같은 노트여도 한 칸 쌓는다.
-  async function openLinked(id, {after = null, sub = false} = {}) {
+  async function openLinked(id, {after = null, sub = false, mark = null, anchor = null} = {}) {
     const from = selected?.id;
     if (!from || (from === id && !after) || busy || editing) return;
+    if (!await askLeave(anchor)) { after?.(() => selected?.id === from); return; }
     if (!rowById(id)) { // 목록을 읽은 뒤에 생긴 노트: 목록을 한 번 새로 읽는다. 읽던 노트는 그대로 두고, 못 읽으면 말로 알린 뒤 누르던 창을 다시 연다.
       const owner = scope(), still = () => owner === scope() && selected?.id === from && !editing && !busy;
       await readAgain(owner, () => [], still).catch(() => {});
@@ -2286,18 +2287,24 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (pinLock.noteHidden(rowById(id))) { pinLock.askNotes(); return; }
     // 떠나는 칸의 자리는 돌아올 때 여기서 맞춘다(브라우저의 자동 스크롤 복원이 뒤에 덮지 않게, 그 칸만 manual). 열기 바로 앞에서만 — 못 열면 아무것도 바뀌지 않는다.
     const depth = subLayers.length, was = history.scrollRestoration; let y = 0;
-    const opened = await openReady(id, {focus:false, ready:() => { y = window.scrollY; pageOwnsScroll(true); noteComments.detach(); closeMenu(); manual.reset(); cameByLink = !sub; }});
+    const opened = await openReady(id, {focus:false, ready:() => { y = window.scrollY; pageOwnsScroll(true); noteComments.detach(); closeMenu(); manual.reset(); cameByLink = !sub; if (mark) hlReveal = mark; }});
     cameByLink = false;
     if (!opened || selected?.id !== id) { pageOwnsScroll(was === 'manual'); if (selected?.id === from && !canOpen(id)) after?.(() => selected?.id === from); return; } // 못 열면 openReady가 말로 알린다
     if (subLayers.length === depth) pushSubLayer(from, id); // 하위 노트면 open()이 이미 쌓았다
     const top = subLayers[subLayers.length - 1]; if (top) Object.assign(top, {after, y, linked:!sub});
     pageOwnsScroll(false);
-    window.scrollTo({top:0, behavior:'instant'}); readFocus().focus({preventScroll:true});
+    if (from === id && !mark) window.scrollTo({top:0, behavior:'instant'});
+    readFocus().focus({preventScroll:true}); // 맨 위에서 시작하는 것은 open()이, 밑줄·메모 자리로 가는 것은 그 칠하기·메모 칸이 한다
   }
-  window.KPTUNoteLinks = {notes:() => loaded ? [...notes, ...lifeNotes.map(x => x.note)] : null, focus:() => { if (window.KPTURouter?.current === 'basket' && selected && !editing) readFocus().focus({preventScroll:true}); }, open:(id, after = null) => {
-    if (window.KPTURouter?.current !== 'basket' || !selected || editing || busy) return false;
-    void openLinked(id, {after}); return true;
-  }};
+  // 연결 줄·고르기 창(link-open.js·link-store.js)이 노트 화면에 묻는 것 한 곳. notes = 목록에 보이는 노트(생활 노트는 life로 따로 — 후보에는 없고 잠금 판정에만 쓴다).
+  window.KPTUNoteLinks = {
+    notes:() => loaded ? notes : null, life:() => loaded ? lifeNotes.map(x => x.note) : [], isLife:id => lifeNotes.some(x => x.note.id === id),
+    askLeave:anchor => askLeave(anchor),
+    focus:() => { if (window.KPTURouter?.current === 'basket' && selected && !editing) readFocus().focus({preventScroll:true}); },
+    open:(id, {after = null, mark = null} = {}) => {
+      if (window.KPTURouter?.current !== 'basket' || !selected || editing || busy) return false;
+      void openLinked(id, {after, mark}); return true;
+    }};
   // S69-98 NOTE-에버노트 ⑦: 읽기 화면 아래 관련 노트·자료(note-related.js가 그 칸의 유일한 renderer). 잠긴 노트는 제목을 보이지 않는다.
   function paintRelatedNow() {
     const host = detail.querySelector('[data-note-related]'); if (!host || !selected) return;
@@ -2501,21 +2508,28 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   function noteAdded(saved, {open, into = addTarget()}) {
     void putNewNote(saved, into, scope(), open);
   }
-  const closeText = () => textDirty() ? '수정하던 노트를 저장하지 않고 목록으로 돌아갈까요?' : manual.hasDraft() ? '작성 중인 연결 입력을 삭제하고 목록으로 돌아갈까요?' : '';
+  // 읽던 노트를 떠날 때 묻는 말 하나. to = 어디로: 목록·상위 노트·앞 화면(연결로 온 노트)·다른 곳(연결을 눌러 건너갈 때).
+  const closeText = (to = '목록으로 돌아갈까요?') => textDirty() ? `수정하던 노트를 저장하지 않고 ${to}` : manual.hasDraft() ? `작성 중인 연결 입력을 삭제하고 ${to}` : '';
+  const upText = () => closeText(linkedNote() ? '앞 화면으로 돌아갈까요?' : '상위 노트로 돌아갈까요?');
+  // 묻고, 버리기로 했으면 쓰던 연결 입력을 비운다. 돌려줌: 떠나도 되나. 기다리는 사이 다른 노트가 열렸거나 작업이 시작됐으면 떠나지 않는다.
+  async function askLeave(anchor, text = closeText('다른 곳으로 갈까요?')) {
+    if (!selected || !text) return true;
+    const id = selected.id;
+    if (!(await askConfirm(anchor, {text, ok:textDirty() ? '저장 안 함' : '삭제', danger:true})) || busy || selected?.id !== id) return false;
+    if (!editing) manual.reset();
+    return true;
+  }
   // S48-28: 화면 안 버튼·Esc로 닫을 때는 공용 작은 확인창으로 묻는다. 기다리는 사이 다른 노트가 열렸거나 작업이 시작됐으면 그대로 둔다.
   async function askClose(anchor) {
     if (!selected) return true;
-    const text = closeText(), id = selected.id;
-    if (!text) return close();
-    if (!(await askConfirm(anchor, {text, ok:textDirty() ? '저장 안 함' : '삭제', danger:true})) || busy || selected?.id !== id) return false;
-    return close({force:true});
+    return await askLeave(anchor, closeText()) && close({force:true});
   }
   function pushSubLayer(from, childId) { // after·y·linked는 openLinked가 적는다
     const entry = {from, h:null, after:null, y:null, linked:false, resume:resumeParent && resumeParent.from === from ? resumeParent : null};
     entry.h = window.KPTURouter?.layer?.open(`basket-notesub-${subLayers.length + 1}`, {
       close: () => {
         if (busy) return false;
-        const text = closeText().replace('목록으로', '상위 노트로'); if (text && !confirmLeave(text)) return false;
+        const text = upText(); if (text && !confirmLeave(text)) return false;
         const at = subLayers.indexOf(entry); if (at >= 0) subLayers.splice(at);
         if (notes.some(n => n.id === from)) { returning = true; const going = openReady(from); returning = false; const depth = subLayers.length; void going.then(ok => { if (ok) { if (entry.y !== null) backTo(from, entry.y); void resumeEdit(entry.resume); entry.after?.(() => selected?.id === from && subLayers.length === depth); } }); } else close({focus:false, force:true, fromBack:true});
         return true;
@@ -2549,10 +2563,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // Esc·연결로 온 노트의 '‹ 노트': 맨 위 한 겹을 뒤로가기로 닫는다 — 돌아가는 일(상위 노트·읽던 자리·누르던 창)은 그 겹의 close 한 곳. 겹이 없으면 목록으로.
   async function askUp(anchor) {
     const top = subLayers[subLayers.length - 1]; if (!top) return askClose(anchor);
-    const text = closeText().replace('목록으로', '상위 노트로'), id = selected?.id;
-    if (text && (!(await askConfirm(anchor, {text, ok:textDirty() ? '저장 안 함' : '삭제', danger:true})) || busy || selected?.id !== id)) return false;
-    if (!subLayers.includes(top)) return false;
-    if (text) manual.reset(); // 버리기로 했다(고치는 중이면 Esc는 finishEdit로 간다) — 겹 닫기가 또 묻지 않게
+    if (!await askLeave(anchor, upText()) || !subLayers.includes(top)) return false; // 버리기로 했으면 입력은 비워져 겹 닫기가 또 묻지 않는다
     return !!window.KPTURouter?.back?.();
   }
   // 뒤로가기(겹 닫기)는 라우터가 그 자리에서 답을 받아야 해서 브라우저 기본 확인창을 그대로 쓴다(S48-28 예외).
@@ -2794,7 +2805,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     e.preventDefault(); e.stopImmediatePropagation(); if (busy) return;
     const row = findNote(b.dataset.subnote);
     if (!row || pinLock.noteHidden(row)) { showToast(row ? '잠긴 노트예요.' : '하위 노트를 찾지 못했어요. 삭제됐을 수 있어요.'); return; }
-    void openLinked(row.id, {sub:true});
+    void openLinked(row.id, {sub:true, anchor:b});
   });
   // 읽기 화면에서 노트 연결 링크를 누르면 새 창이 아니라 이 화면에서 그 노트를 연다(목록에 없거나 잠겼으면 한 줄 알림).
   detail.addEventListener('click', e => {
@@ -2803,7 +2814,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     e.preventDefault();
     const row = notes.find(n => n.id.toLowerCase() === target);
     if (!row || pinLock.noteHidden(row)) { showToast(row ? '잠긴 노트예요.' : '연결한 노트를 찾지 못했어요. 삭제됐을 수 있어요.'); return; }
-    if (!busy) void openLinked(row.id);
+    if (!busy) void openLinked(row.id, {anchor:e.target instanceof Element ? e.target : null});
   });
   // '놓인 곳' 칩 = 그 조직·사업 화면을 노트 위에 연다(뒤로가기 한 번 = 이 노트). [+ 조직·사업] = ⋯ [연결하기]와 같은 고르기.
   detail.addEventListener('click', e => {

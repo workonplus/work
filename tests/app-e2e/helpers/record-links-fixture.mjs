@@ -49,6 +49,8 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail
     if(type==='meeting'){const m=tables.app_meetings.find(x=>x.id===ref);return m&&{title:m.title,state:'live'};}
     if(type==='org_record'){const u=tables.app_suborganization_updates.find(x=>x.id===ref);return u&&{title:'가상지부 · '+u.raw_text,state:'live'};}
     if(type==='document'){const d=tables.app_documents.find(x=>x.id===ref);return d&&{title:d.title,state:'live'};}
+    if(type==='highlight'){const h=tables.app_news_highlights.find(x=>x.id===ref);return h&&{title:h.source_title||null,quote:h.quote,home_type:h.source_type,home_ref:h.source_id,state:'live'};}
+    if(type==='memo'){const m=tables.app_memos.find(x=>x.id===ref);return m&&{title:m.target_title||null,quote:m.body,home_type:m.target_type,home_ref:m.target_id,state:'live'};}
     return null;
   };
   const ends=t=>[t.a,t.b].map(([type,ref])=>({type,ref}));
@@ -60,7 +62,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail
       const [a,b]=ends(t),mine=same(a,me)?a:same(b,me)?b:null;if(!mine)continue;
       const other=mine===a?b:a,now=one(other.type,other.ref);
       if(now?.state==='trash')continue;
-      rows.push({id:t.id,for:me,other:{...other,state:now?'live':'gone',title:now?.title??t.title??null,quote:t.quote??null},origin:t.origin,started:mine===a,created_at:stamp});
+      rows.push({id:t.id,for:me,other:{...other,state:now?'live':'gone',title:now?.title??t.title??null,quote:now?.quote??t.quote??null,home_type:now?.home_type??null,home_ref:now?.home_ref??null},origin:t.origin,started:mine===a,created_at:stamp});
     }
     return route.fulfill({json:{rows,more:false}});
   });
@@ -105,6 +107,8 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail
 export const detailOf=page=>page.locator('[data-note-detail]');
 export const linksOf=page=>page.locator('[data-note-links]');
 export async function openNotes(page){
+  // 화면 묶음을 다 받은 뒤에 옮긴다: 받는 시간(기계가 바쁘면 몇 초)이 아래 '보임' 기다림에 섞이지 않게.
+  await page.evaluate(()=>window.KPTUViewLoader.load('basket'));
   await page.evaluate(()=>window.KPTURouter.go('basket'));
   await openKindMenu(page,'note');const kind=basketKindButton(page,'note');await expect(kind).toBeVisible();await kind.click();
   await expect(page.locator(`[data-note-row="${N1}"]`).first()).toBeVisible();
