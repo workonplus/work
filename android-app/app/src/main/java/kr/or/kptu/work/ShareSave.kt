@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 /**
  * 공유 창 'WORK ON+ 저장한 글'을 받는 보이지 않는 화면(요청 4992, 2026-12-23 사용자 결정: 보던 브라우저에 그대로 머물고 작은 알림만).
  * 주소·제목만 읽어 뒤에서 넣기를 맡기고 그리기 전에 닫는다. 아래면 지금까지처럼 앱을 열어 웹이 넣는다(ShareToReadingOpen → MainActivity):
- * 앱 쪽 로그인(위젯과 같은 것)이 없음 · 주소가 없음(사진·글만) · 여기서 다듬지 않는 주소 · 맡기기 실패.
+ * 앱 쪽 로그인(위젯과 같은 것)이 없거나 앱 화면에 로그인한 사람과 같은지 모름 · 주소가 없음(사진·글만) · 여기서 다듬지 않는 주소 · 맡기기 실패.
  * 다른 앱이 보낸 값은 믿지 않는다: SEND의 글·제목 글자만 읽고, http·https 주소 하나만 쓴다. 로그에 아무것도 남기지 않는다.
  */
 class ShareSaveActivity : Activity() {
@@ -44,8 +44,9 @@ class ShareSaveActivity : Activity() {
             from.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString(),
             from.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
         ) as? ShareUrlRules.Pick.Found ?: return false
-        if (!WidgetHub.session(applicationContext).signedIn()) return false
-        ShareSave.start(applicationContext, ShareSaveRules.Item(pick.url, pick.title))
+        val session = WidgetHub.session(applicationContext)
+        if (!session.sameAccount()) return false
+        ShareSave.start(applicationContext, ShareSaveRules.Item(pick.url, pick.title, owner = session.userId() ?: return false))
         return true
     }
 
@@ -104,28 +105,45 @@ object ShareSave {
             .putExtra(Intent.EXTRA_TEXT, text)
             .putExtra(Intent.EXTRA_SUBJECT, subject)
 
-    /** 폰 알림 하나(주소·제목은 적지 않음). 알림을 꺼 둔 폰은 토스트로만 알린다. */
-    fun failed(context: Context, key: String, item: ShareSaveRules.Item) {
+    /** 웹 화면에 로그인한 사람의 못 넣은 글. 누구인지 모르면 빈 목록. */
+    fun failedMessage(context: Context): String {
+        val who = WidgetHub.session(context.applicationContext).gate.state.user
+        return ShareSaveRules.failedMessage(if (who.isEmpty()) emptyList() else WidgetGuard.get { store(context).failed(who) }.orEmpty())
+    }
+
+    /** 웹이 다시 넣었거나 사용자가 지웠다. 지금 화면에 로그인한 사람 것만 지운다. */
+    fun dropFailed(context: Context, key: String) {
+        val who = WidgetHub.session(context.applicationContext).gate.state.user
+        WidgetGuard.run {
+            val store = store(context)
+            if (store.get(key)?.let { it.failed && it.owner.equals(who, ignoreCase = true) } == true) store.drop(key)
+            context.getSystemService(NotificationManager::class.java)?.cancel(CHANNEL, key.hashCode())
+        }
+    }
+
+    /** 폰 알림 하나(주소·제목은 적지 않음), 누르면 앱이 열리고 화면이 다시 넣기를 묻는다. 알림을 꺼 둔 폰은 토스트 — 글은 남아 있어 다음에 앱을 열 때 알린다. */
+    fun failed(context: Context, key: String, title: String, text: String) {
         val app = context.applicationContext
-        if (!PushSetup.canPost(app)) {
-            QuickPhoto.toast(app, ShareSaveRules.FAILED)
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val open = app.packageManager.getLaunchIntentForPackage(app.packageName)
+        if (nm == null || open == null || !PushSetup.canPost(app)) {
+            QuickPhoto.toast(app, title)
             return
         }
-        val nm = app.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "공유 저장", NotificationManager.IMPORTANCE_DEFAULT))
         val id = key.hashCode()
-        val tap = PendingIntent.getActivity(app, id, openIntent(app, item.url, item.title), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val tap = PendingIntent.getActivity(app, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val note = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_push)
-            .setContentTitle(ShareSaveRules.FAILED)
-            .setContentText(ShareSaveRules.FAILED_TAP)
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(tap)
             .setAutoCancel(true)
             .build()
         try {
             nm.notify(CHANNEL, id, note)
         } catch (_: SecurityException) {
-            QuickPhoto.toast(app, ShareSaveRules.FAILED)
+            QuickPhoto.toast(app, title)
         }
     }
 }
@@ -137,15 +155,17 @@ class ShareSaveWorker(context: Context, params: WorkerParameters) : Worker(conte
         if (!ShareSaveRules.isKey(key)) return Result.success()
         val store = ShareSave.store(ctx)
         val item = WidgetGuard.get { store.get(key!!) } ?: return Result.success() // 이미 끝난 것
+        if (item.failed) return Result.success() // 앱 화면이 다시 넣는다
+        val session = WidgetHub.session(ctx)
         if (inputData.getBoolean(ShareSave.LINK, false)) {
             if (item.row.isEmpty()) return Result.success() // 그사이 같은 글을 다시 공유함 — 그 넣기가 이어서 잇는다
-            val linked = WidgetGuard.get { WidgetHub.session(ctx).linkReading(item) } ?: ShareSaveRules.Got.BUSY
+            val linked = WidgetGuard.get { session.only(item.owner) { session.linkReading(item) } } ?: ShareSaveRules.Got.BUSY
             if (ShareSaveRules.linkAgain(linked, runAttemptCount)) return Result.retry()
             store.drop(key!!)
             return Result.success()
         }
         val waited = inputData.getBoolean(ShareSave.WAITED, false)
-        val saved = WidgetGuard.get { WidgetHub.session(ctx).saveReading(item) } ?: ShareSaveRules.Saved(ShareSaveRules.Got.BUSY)
+        val saved = WidgetGuard.get { session.only(item.owner) { session.saveReading(item) } } ?: ShareSaveRules.Saved(ShareSaveRules.Got.BUSY)
         val got = saved.got
         when (val next = ShareSaveRules.next(got, runAttemptCount, waited, item.tried)) {
             ShareSaveRules.Next.SAVED, ShareSaveRules.Next.EXISTS -> {
@@ -165,8 +185,10 @@ class ShareSaveWorker(context: Context, params: WorkerParameters) : Worker(conte
                 return Result.retry()
             }
             ShareSaveRules.Next.FAILED -> {
-                store.drop(key!!)
-                ShareSave.failed(ctx, key, item)
+                // 지우지 않는다: 그 사람이 앱을 열면 화면이 알리고 다시 넣는다(알림을 꺼 둔 폰도).
+                store.put(item.copy(failed = true))
+                val other = got == ShareSaveRules.Got.SIGNED_OUT && session.signedIn() && !item.owner.equals(session.userId(), ignoreCase = true)
+                ShareSave.failed(ctx, key!!, if (other) ShareSaveRules.OTHER else ShareSaveRules.FAILED, if (other) ShareSaveRules.OTHER_TAP else ShareSaveRules.FAILED_TAP)
             }
         }
         return Result.success()

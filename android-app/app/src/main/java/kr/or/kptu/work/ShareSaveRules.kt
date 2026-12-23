@@ -15,8 +15,11 @@ object ShareSaveRules {
     const val PREFER = "return=representation"
     const val LINK = WidgetRules.SUPABASE + "/functions/v1/news-feed?action=save_url"
 
-    /** row: 넣은 줄 id('' = 아직 넣기 전). 있으면 남은 일은 잇기뿐이다. */
-    data class Item(val url: String, val title: String, val tried: Boolean = false, val row: String = "")
+    /**
+     * row: 넣은 줄 id('' = 아직 넣기 전). 있으면 남은 일은 잇기뿐이다. owner: 공유할 때 로그인한 사람 — 이 사람의 로그인으로만 보낸다.
+     * failed: 끝내 못 넣음 — 지우지 않고 두었다가 그 사람이 앱을 열면 화면이 알리고 다시 넣는다.
+     */
+    data class Item(val url: String, val title: String, val tried: Boolean = false, val row: String = "", val owner: String = "", val failed: Boolean = false)
 
     /** 넣기 답: 결과 + 그 줄 id(모르면 ''). */
     data class Saved(val got: Got, val row: String = "")
@@ -67,13 +70,23 @@ object ShareSaveRules {
     const val EXISTS = "이미 저장한 글에 있어요"
     const val WAITING = "인터넷이 연결되면 저장한 글에 넣을게요"
     const val FAILED = "저장한 글에 넣지 못했어요"
-    const val FAILED_TAP = "누르면 앱에서 다시 넣어요"
+    const val FAILED_TAP = "앱을 열면 다시 넣을 수 있어요"
+    const val OTHER = "로그인 계정이 바뀌어 저장한 글에 넣지 않았어요"
+    const val OTHER_TAP = "공유할 때의 계정으로 앱을 열면 다시 넣을 수 있어요"
+    /** 못 넣은 글을 두는 날(그 뒤 지움). */
+    const val KEEP_MS = 30L * 24 * 60 * 60 * 1000
+    const val FAILED_MAX = 50
     const val BUSY_MAX = 3
     const val OFFLINE_MAX = 8
 
-    /** 같은 주소는 같은 열쇠(작업 이름) — 두 번 눌러도 한 번만. 주소를 작업 이름·기록에 그대로 적지 않는다. */
-    fun key(url: String): String =
-        MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8)).take(16).joinToString("") { "%02x".format(it) }
+    /** 같은 사람의 같은 주소는 같은 열쇠(작업 이름) — 두 번 눌러도 한 번만. 주소를 작업 이름·기록에 그대로 적지 않는다. */
+    fun key(item: Item): String =
+        MessageDigest.getInstance("SHA-256").digest((item.owner.lowercase() + "\n" + item.url).toByteArray(Charsets.UTF_8)).take(16).joinToString("") { "%02x".format(it) }
+
+    /** 웹에 알리는 못 넣은 글 목록(주소·제목·열쇠만, 이 화면에 로그인한 사람 것만). */
+    fun failedMessage(list: List<Item>): String = "share:failed:[" + list.take(FAILED_MAX).joinToString(",") {
+        "{\"key\":${ShellRules.jsonString(key(it))},\"url\":${ShellRules.jsonString(it.url)},\"title\":${ShellRules.jsonString(it.title)}}"
+    } + "]"
 
     fun isKey(value: String?): Boolean = value != null && Regex("^[0-9a-f]{32}$").matches(value)
 
@@ -115,7 +128,7 @@ object ShareSaveRules {
  * 넣기를 기다리는 주소·제목(백업에서 빠지는 앱 전용 폴더, 다른 앱이 못 읽음). 끝나면 바로 지운다.
  * 인터넷이 없거나 폰이 앱을 끝내도 이어서 넣으려고 둔다. 토큰은 없다.
  */
-class ShareSaveStore(private val dir: File) {
+class ShareSaveStore(private val dir: File, private val now: () -> Long = System::currentTimeMillis) {
     private fun file(key: String): File {
         require(ShareSaveRules.isKey(key))
         return File(dir, key)
@@ -123,10 +136,10 @@ class ShareSaveStore(private val dir: File) {
 
     @Synchronized
     fun put(item: ShareSaveRules.Item): String {
-        val key = ShareSaveRules.key(item.url)
+        val key = ShareSaveRules.key(item)
         dir.mkdirs()
         val tmp = File(dir, "$key.tmp")
-        tmp.writeText((if (item.tried) "1" else "0") + "\n" + item.url + "\n" + item.title.replace('\n', ' ') + "\n" + item.row)
+        tmp.writeText(listOf(if (item.tried) "1" else "0", item.url, item.title.replace('\n', ' '), item.row, item.owner, if (item.failed) "1" else "0").joinToString("\n"))
         if (!tmp.renameTo(file(key))) throw java.io.IOException("rename")
         return key
     }
@@ -134,12 +147,20 @@ class ShareSaveStore(private val dir: File) {
     @Synchronized
     fun get(key: String): ShareSaveRules.Item? {
         val lines = try { file(key).readText().split('\n') } catch (_: java.io.IOException) { return null }
-        if (lines.size != 4 || ShareUrlRules.normalize(lines[1]) != lines[1]) return null
-        return ShareSaveRules.Item(lines[1], lines[2], lines[0] == "1", lines[3])
+        if (lines.size != 6 || ShareUrlRules.normalize(lines[1]) != lines[1] || !WidgetRules.isUserId(lines[4])) return null
+        return ShareSaveRules.Item(lines[1], lines[2], lines[0] == "1", lines[3], lines[4], lines[5] == "1")
     }
 
     @Synchronized
     fun drop(key: String) {
         file(key).delete()
+    }
+
+    /** 이 사람이 못 넣은 글(오래된 것부터). 30일 지난 것은 누구 것이든 지운다. */
+    @Synchronized
+    fun failed(owner: String): List<ShareSaveRules.Item> {
+        val files = dir.listFiles().orEmpty().filter { ShareSaveRules.isKey(it.name) }
+        files.filter { now() - it.lastModified() > ShareSaveRules.KEEP_MS }.forEach { it.delete() }
+        return files.filter { it.isFile }.sortedBy { it.lastModified() }.mapNotNull { get(it.name) }.filter { it.failed && it.owner.equals(owner, ignoreCase = true) }
     }
 }

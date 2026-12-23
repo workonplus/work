@@ -11,6 +11,7 @@ import java.io.IOException
 /** 요청 4992: 화면을 띄우지 않고 저장한 글에 넣기 — 주소 고르기(웹과 같은 시험 자료)·로그인·오프라인·중복·주소 없음. */
 class ShareSaveTest {
     private val user = "11111111-2222-4333-8444-555555555555"
+    private val other = "99999999-2222-4333-8444-555555555555"
     private val ws = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
     private val row = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff"
     private val item = ShareSaveRules.Item("https://news.example.org/a/9", "합성 \"기사\" 제목")
@@ -167,24 +168,56 @@ class ShareSaveTest {
     }
 
     @Test
-    fun sameAddressIsOneWaitingItem() {
+    fun waitingItemsKeepTheirOwner() {
         val dir = java.nio.file.Files.createTempDirectory("share-save").toFile()
         try {
-            val store = ShareSaveStore(dir)
-            val key = store.put(item)
-            assertEquals(key, store.put(item.copy(title = "다른\n제목", tried = true)))
+            var at = System.currentTimeMillis()
+            val store = ShareSaveStore(dir) { at }
+            val mine = item.copy(owner = user)
+            val key = store.put(mine)
+            assertEquals(key, store.put(mine.copy(title = "다른\n제목", tried = true)))
             assertEquals(1, dir.listFiles()!!.size)
             assertTrue(ShareSaveRules.isKey(key))
             assertFalse(key.contains("example"))
-            assertEquals(ShareSaveRules.Item(item.url, "다른 제목", true), store.get(key))
-            store.put(item.copy(row = row))
+            assertEquals(mine.copy(title = "다른 제목", tried = true), store.get(key))
+            store.put(mine.copy(row = row))
             assertEquals(row, store.get(key)!!.row)
+            // 같은 주소라도 다른 사람이면 다른 글이다. 끝내 못 넣은 글은 남고, 그 사람에게만 보인다.
+            val theirs = store.put(item.copy(owner = other, failed = true))
+            assertFalse(key == theirs)
+            assertEquals(emptyList<ShareSaveRules.Item>(), store.failed(user))
+            store.put(mine.copy(failed = true))
+            assertEquals(listOf(mine.copy(failed = true)), store.failed(user.uppercase()))
+            assertEquals("share:failed:[{\"key\":\"$key\",\"url\":\"https://news.example.org/a/9\",\"title\":\"합성 \\\"기사\\\" 제목\"}]", ShareSaveRules.failedMessage(store.failed(user)))
+            assertEquals("share:failed:[]", ShareSaveRules.failedMessage(emptyList()))
             store.drop(key)
             assertNull(store.get(key))
-            assertEquals(0, dir.listFiles()!!.size)
+            assertEquals(1, store.failed(other).size)
+            at += ShareSaveRules.KEEP_MS + 60_000
+            assertEquals(0, store.failed(user).size + dir.listFiles()!!.size)
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun waitingItemOfAnotherPersonIsNotSent() {
+        signIn()
+        assertEquals(ShareSaveRules.Got.SIGNED_OUT, session.only(other) { session.saveReading(item) }.got)
+        assertEquals(ShareSaveRules.Got.SIGNED_OUT, session.only(other) { session.linkReading(item.copy(row = row)) })
+        assertTrue(http.sent.isEmpty())
+        assertTrue(session.signedIn()) // 지금 사람의 로그인은 그대로
+        http.answers.add(reply(200, """[{"workspace_id":"$ws"}]"""))
+        http.answers.add(reply(201, """[{"id":"$row"}]"""))
+        assertEquals(ShareSaveRules.Got.SAVED, session.only(user) { session.saveReading(item) }.got)
+    }
+
+    @Test
+    fun failedMessages() {
+        val key = ShareSaveRules.key(item.copy(owner = user))
+        assertEquals(ShellRules.ShareMessage.Failed, ShellRules.shareMessage("share:failed"))
+        assertEquals(ShellRules.ShareMessage.FailedDone(key), ShellRules.shareMessage("share:failed:done:$key"))
+        assertNull(ShellRules.shareMessage("share:failed:done:../x"))
     }
 
     @Test

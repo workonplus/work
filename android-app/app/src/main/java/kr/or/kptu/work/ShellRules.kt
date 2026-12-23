@@ -259,11 +259,15 @@ object ShellRules {
         data class Get(val id: String?) : ShareMessage()
         data class Done(val id: String) : ShareMessage()
         object Back : ShareMessage()
+        object Failed : ShareMessage()
+        data class FailedDone(val key: String) : ShareMessage()
     }
 
     fun shareMessage(data: String?): ShareMessage? {
         if (data == null) return null
         if (data == "share:back") return ShareMessage.Back
+        if (data == "share:failed") return ShareMessage.Failed
+        if (data.startsWith("share:failed:done:")) return data.substring("share:failed:done:".length).takeIf(ShareSaveRules::isKey)?.let { ShareMessage.FailedDone(it) }
         if (data.startsWith("share:get:")) {
             val id = data.substring("share:get:".length)
             return if (id.isEmpty()) ShareMessage.Get(null) else if (isShareId(id)) ShareMessage.Get(id) else null

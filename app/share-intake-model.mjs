@@ -134,3 +134,10 @@ export function cleanShareUrl(raw) {
 const PORTAL = '(?:네이버\\s*(?:뉴스|연예|엔터|스포츠)?|naver(?:\\s*(?:news|entertain|sports))?|다음\\s*(?:뉴스|연예|스포츠)?|daum(?:\\s*news)?|네이트\\s*(?:뉴스)?|nate(?:\\s*news)?|msn|google\\s*news|구글\\s*뉴스)';
 const PORTAL_TAIL = new RegExp(`\\s*[:|\\-–—]\\s*${PORTAL}\\s*$`, 'i'), PORTAL_HEAD = new RegExp(`^\\s*[\\[(【]\\s*${PORTAL}\\s*[\\])】]\\s*`, 'i');
 export const cleanShareTitle = title => { const t = String(title ?? '').trim(); return t.replace(PORTAL_HEAD, '').replace(PORTAL_TAIL, '').trim() || t; };
+
+/** 폰 앱이 뒤에서 넣다 끝내 못 넣은 글 목록('share:failed:' 뒤, 요청 4992). 모양이 틀린 줄은 버린다. 주소 확인은 넣을 때 한 번 더 한다. */
+export function parseFailedShares(text) {
+  let rows; try { rows = JSON.parse(text); } catch { return []; }
+  return (Array.isArray(rows) ? rows : []).filter(r => /^[0-9a-f]{32}$/.test(r?.key || '') && typeof r.url === 'string' && /^https?:\/\//.test(r.url) && r.url.length <= 2000)
+    .slice(0, 50).map(r => ({key: r.key, url: r.url, title: typeof r.title === 'string' ? r.title.slice(0, 300) : ''}));
+}

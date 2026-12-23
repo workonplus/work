@@ -288,6 +288,22 @@ export async function saveSharedReading(url, {title = '', isCurrent = () => true
   return id;
 }
 
+// 요청 4992: 폰 앱이 뒤에서 넣다 끝내 못 넣은 글들(앱이 지우지 않고 들고 있던 것)을 다시 넣는다. 넣은 것마다 done(key)로 앱에 알려 지운다. 못 넣은 수를 돌려준다.
+export async function saveFailedShares(list, {isCurrent = () => true, done}) {
+  let left = 0;
+  for (const {key, url, title} of list) {
+    if (!isCurrent()) return list.length;
+    const out = await addItem(url, title).catch(() => null);
+    if (!isCurrent()) return list.length;
+    if (!out?.row?.id) { left++; continue; }
+    done(key);
+    if (!out.dup && out.row.body_state === 'pending') void fetchShared(out.row, title).then(() => window.KPTUReading?.refresh?.());
+    else if (!linkOf(out.row)) void linkShared(out.row, title);
+  }
+  window.KPTUReading?.refresh?.();
+  return left;
+}
+
 // ---------- S70-83 저장한 글 폴더(app_reading_folders, owner RLS REST 길만) ----------
 // 표가 아직 없으면(DB 적용 전, 404/PGRST205/42P01) readFolders가 {ready:false} — 화면은 '폴더 없음' 한 줄만 보이고 만들기·옮기기를 두지 않는다.
 // 기기 저장 없음. 글이 어느 폴더에 있나는 저장한 글 한 줄의 folder_id(moveItems)가 적는다. 폴더를 지우면 서버가 그 글들의 칸만 비운다.

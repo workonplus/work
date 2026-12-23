@@ -50,6 +50,19 @@
   }
   // 지금 로그인한 사람의 사본 하나를 읽기만 한다(요청 4823 — 홈이 일정 화면의 저장본을 먼저 보일 때). 없거나 막혔으면 null.
   function readOwnerCache(name){const owner=sessionOwner();if(!owner)return null;try{return JSON.parse(localStorage.getItem(OWNER_CACHE_PREFIX+name+':'+owner)||'null')}catch{return null}}
+  // 요청 4992: 폰 앱에 지금 로그인한 사람의 id(또는 없음)만 알린다 — 앱 쪽 로그인(위젯·뒤에서 올리기·공유 저장)이 다른 사람으로 남지 않게.
+  // 로그아웃은 이 자리(세션 쓰기)에서 바로 나가므로 인터넷이 없어도, 로그인 화면을 못 열어도 전해진다. 토큰·메일은 보내지 않는다.
+  let toldApp=null;
+  function tellApp(value=read()){
+    if(!/KPTUAndroid/i.test(window.navigator?.userAgent||''))return;
+    const id=value?(sessionOwner(value)||tokenOwner(value.access_token)):'none';
+    if(!id||id===toldApp)return;
+    try{window.KPTUAppShell.postMessage('widget:user:'+id);toldApp=id}catch{/* 다리가 없는 옛 앱·바깥 화면 */}
+  }
+  function tokenOwner(token){
+    try{const id=JSON.parse(atob(String(token).split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))?.sub;return typeof id==='string'?id:''}catch{return ''}
+  }
+  tellApp();
   function matchesSessionSnapshot(expected){
     const latest=read();
     return !!latest&&latest.access_token===expected?.access_token&&latest.refresh_token===expected?.refresh_token;
@@ -59,6 +72,7 @@
     const afterOwner=value?.user?.id||'';
     if(value)localStorage.setItem(config.sessionKey,JSON.stringify(value));
     else localStorage.removeItem(config.sessionKey);
+    tellApp(value||null);
     if(beforeOwner!==afterOwner){
       clearOwnerCaches(afterOwner);
       sessionEpoch+=1;

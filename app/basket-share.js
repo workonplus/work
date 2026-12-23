@@ -15,7 +15,7 @@
 // SHARE-저장하나(요청 4992, 2026-12-23 사용자 결정): 저장 칸은 'WORK ON+ 저장한 글'(target reading) 하나. 이미 깔린 옛 앱의 'WORK ON+ 저장'(target news)도
 // 같은 길로 받는다. 글에서 주소 하나만 골라 저장한 글에 넣고(창 없음), 주소가 없으면 안내 한 줄 + [노트로 넣기](누를 때만 새 노트 길).
 // 공유로 들어오면 앱이 뒤에 켜져 있었어도 넣은 곳의 화면으로 간다(쓰던 글이 있을 때만 그대로 둠, share-land.js). 새로 열릴 때의 첫 화면은 share-start.mjs가 이미 정했다.
-import {isShareId, parseShareList, pickShareItems, shareSummary, skippedText, SHARE_MAX_BYTES} from './share-intake-model.mjs';
+import {isShareId, parseShareList, parseFailedShares, pickShareItems, shareSummary, skippedText, SHARE_MAX_BYTES} from './share-intake-model.mjs';
 import {noteDraft, linkedNoteDoc} from './share-target-model.mjs';
 import {notify} from './small-notice.js';
 import {coverNow, landOn, landed, backLeaves} from './share-land.js';
@@ -47,6 +47,7 @@ function start() {
 
   bridge.addEventListener('message', event => {
     const data = typeof event?.data === 'string' ? event.data : '';
+    if (data.startsWith('share:failed:')) { offerFailed(parseFailedShares(data.slice('share:failed:'.length))); return; }
     if (data === 'share:none') { arrived = false; dropCover(); return; }
     if (!data.startsWith('share:list:')) return;
     const list = parseShareList(data.slice('share:list:'.length));
@@ -199,6 +200,31 @@ function start() {
     next();
   }
 
+  // 앱이 화면을 띄우지 않고 넣다 끝내 못 넣은 글(폰 알림을 꺼 두어도 여기서 안다): 한 줄로 알리고 [다시 넣기]·[삭제].
+  // ✕로 닫으면 앱이 그대로 들고 있어 다음에 앱을 열 때 다시 알린다. 앱은 지금 로그인한 사람의 글만 알려 준다.
+  let offered = '';
+  function offerFailed(list) {
+    const keys = list.map(r => r.key).join();
+    if (!list.length) { offered = ''; return; }
+    if (keys === offered) return;
+    if (busy || arrived || document.querySelector('#kptuNotice:not([hidden])')) { setTimeout(askFailed, SAVED_MS); return; } // 지금 보이는 알림을 덮지 않는다
+    offered = keys;
+    const who = scope(), drop = key => send('share:failed:done:' + key), isCurrent = () => scope() === who;
+    notify(`저장한 글에 넣지 못한 글이 ${list.length}개 있어요`, {error:true, ms:WORKING_MS, actions:[
+      {label:'다시 넣기', run:({close}) => { close(); if (isCurrent()) void putFailed(list, isCurrent, drop); }},
+      {label:'삭제', run:({close}) => { close(); if (isCurrent()) list.forEach(r => drop(r.key)); }}]});
+  }
+  async function putFailed(list, isCurrent, drop) {
+    const working = notify('저장한 글에 넣는 중…', {ms:WORKING_MS, record:false});
+    let left = list.length;
+    try { left = await (await readingParts())[1].saveFailedShares(list, {isCurrent, done:drop}); } catch { /* 아래에서 알린다. */ }
+    working.close();
+    if (!isCurrent()) return;
+    if (left) { offered = ''; notify(`저장한 글에 ${left}개를 넣지 못했어요`, {error:true, ms:FAILED_MS, note:'앱을 다시 열면 이어서 넣을 수 있어요.'}); return; }
+    notify(`저장한 글에 ${list.length}개를 넣었어요`, {ms:SAVED_MS, actions:[{label:SHARE_NOTE_TEXT.open, run:({close}) => { close(); window.KPTURouter?.go?.('reading', {source:'delegated'}); }}]});
+  }
+  function askFailed() { if (!document.hidden) send('share:failed'); }
+
   function failed(message, canRetry) {
     const note = [message, canRetry ? '' : '보내지 못한 것은 폰에 따로 남기지 않아요.'].filter(Boolean).join(' ');
     notify('넣지 못했어요', {error:true, ms:FAILED_MS, note, actions:canRetry ? [{label:'다시', run:({close}) => { close(); void put(); }}] : []});
@@ -223,6 +249,8 @@ function start() {
   window.KPTUShareIntake = Object.freeze({arrive(id) { if (!isShareId(id)) return false; if (busy) waiting = id; else arrive(id); return true; }});
   // 로그인 복귀 등으로 주소에 번호가 없을 때도 앱이 들고 있는 공유가 있으면 이어서 넣는다(설계 4.3).
   ask(new URLSearchParams(location.search).get('share') || '');
+  askFailed();
+  document.addEventListener('visibilitychange', askFailed);
 }
 
 start();

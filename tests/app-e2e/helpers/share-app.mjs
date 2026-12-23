@@ -24,7 +24,9 @@ export async function openShareApp(page, {pending = null, query = '', failAdd = 
         if (m.startsWith('share:get:')) {
           const id = m.slice(10), data = p && (!id || id === p.id) ? 'share:list:' + JSON.stringify(p) : 'share:none';
           setTimeout(() => [...listeners].forEach(fn => fn({data})), 0);
-        } else if (p && m === 'share:done:' + p.id) window.__pending = null;
+        } else if (m === 'share:failed') setTimeout(() => [...listeners].forEach(fn => fn({data: 'share:failed:' + JSON.stringify(window.__failed || [])})), 0);
+        else if (m.startsWith('share:failed:done:')) window.__failed = (window.__failed || []).filter(r => r.key !== m.slice(18));
+        else if (p && m === 'share:done:' + p.id) window.__pending = null;
       },
       addEventListener(type, fn) { if (type === 'message') listeners.add(fn); },
       removeEventListener(type, fn) { listeners.delete(fn); },
