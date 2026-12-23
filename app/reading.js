@@ -1204,6 +1204,15 @@ window.KPTURouter?.on?.('reading', () => {
   if (state.loaded) drawList(); void refresh().then(takeAsked);
 });
 window.__KPTU_READING_READY__ = firstDraw.then(takeAsked);
+// SHARE-화면없이(요청 4992): 폰 앱은 'WORK ON+ 저장한 글' 공유를 화면을 띄우지 않고 뒤에서 넣는다(ShareSave.kt — 줄은 '대기', 원문은 아직 없음).
+// 이 화면을 켜 둔 채 다녀왔으면 돌아온 순간 다시 읽어 그 줄을 보이고 원문을 이어 받는다(refresh 끝의 autoRefetch). 다른 화면에서는 이 화면에 들어올 때 같은 일을 한다.
+let away = false;
+if (/KPTUAndroid/i.test(navigator.userAgent || '')) document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { away = true; return; }
+  if (!away) return;
+  away = false;
+  if (here() && state.loaded && !state.editing && !state.adding) void refresh();
+});
 // SHARE-저장하나(share-land.js): 폰 공유로 방금 넣은 줄이 보이게 — 열린 글을 닫고, 거르기는 [전체], 폴더는 그 줄이 든 폴더(새 줄은 맨 위).
 async function landed(id) {
   if (window.KPTURouter?.current !== 'reading') return;
