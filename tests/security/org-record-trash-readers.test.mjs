@@ -43,7 +43,8 @@ function latestFunctions() {
 
 // DAY-타임라인 ①(20261216210000_day_lines, 요청 #4520): 휴지통 migration 뒤에 생긴 INVOKER 읽기 함수. 숨김 정책이 거르고,
 // 함수도 조직 기록에 deleted_at is null을 직접 건다(아래 검사). 앞 migration의 사전 확인 목록(그때 있던 7개)과는 따로 둔다.
-const LATER_READERS = ['public.app_day_lines'];
+// 요청 #4954(20261223090000_ledger_auto_unseen): 안 본 글의 id만 주는 읽기 함수도 같은 규칙.
+const LATER_READERS = ['public.app_day_lines', 'public.app_auto_ledger_unseen'];
 
 const KNOWN_READERS = [
   'private.app_record_overlap_guard',
@@ -80,7 +81,7 @@ const AUTO_PURGE_DEFINERS = ['private.app_trash_auto_purge'];
 // 일부러 휴지통 행을 읽어 '휴지통(줄 숨김)'과 '영구 삭제(글 사본)'를 가른다. 작업공간은 부른 사람이 주인인 것만, 휴지통이면 상태만 답하고 글은 비운다(아래 검사).
 const TIE_HELPERS = ['private.app_tie_end', 'private.app_tie_home_trashed'];
 
-test('세 표를 읽는 DB 함수: INVOKER 7개(숨김 정책이 거른다) + 휴지통 DEFINER 4개(주인·휴지통 행만)', () => {
+test('세 표를 읽는 DB 함수: INVOKER 9개(숨김 정책이 거른다) + 휴지통 DEFINER 4개(주인·휴지통 행만)', () => {
   const readers = [...latestFunctions()].filter(([, f]) => TABLE_RX.test(f.body));
   const definers = readers.filter(([, f]) => /security\s+definer/i.test(f.header));
   const invokers = readers.filter(([n, f]) => !/security\s+definer/i.test(f.header) && !TIE_HELPERS.includes(n));
