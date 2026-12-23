@@ -20,7 +20,8 @@ function makeMedia(years) {
   }
   return out;
 }
-async function fixture(page, { width, years }) {
+// hold: 목록 답을 붙들 때 쓴다 — 요청마다 불러 돌려준 약속이 끝난 뒤 답한다.
+async function fixture(page, { width, years, hold = null }) {
   const media = makeMedia(years);
   await page.setViewportSize({ width, height: 900 });
   await page.addInitScript(() => { window.KPTUOdWarm = { run: () => null }; });
@@ -33,6 +34,7 @@ async function fixture(page, { width, years }) {
     if (body.action === 'status') return r.fulfill({ json: { configured: true, connected: true, folder: { name: '카메라' }, can_delete: true } });
     if (body.action === 'sync') return r.fulfill({ json: { more: false, indexing: false } });
     if (body.action === 'library') {
+      await hold?.();
       const c = body.cursor;
       const list = media.filter(m => !c || m.taken_at < c.t || (m.taken_at === c.t && m.id < c.id)).sort(newest);
       const items = list.slice(0, body.limit), more = list.length > body.limit;
@@ -247,6 +249,72 @@ test.describe('사진 막대 꾹 누르기 412 터치', () => {
     const boxes = await rail.locator('.photos-rail-year').evaluateAll(els => els.map(e => { const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect(); return [r.top, r.bottom]; }).sort((a, b) => a[0] - b[0]));
     expect(boxes.length).toBeGreaterThan(1);
     for (let i = 1; i < boxes.length; i++) expect(boxes[i][0], `연도 ${i}`).toBeGreaterThanOrEqual(boxes[i - 1][1]);
+  });
+});
+
+// 이슈 3383(12/23): 달로 건너뛴 뒤 위쪽 사진이 붙거나 아래로 더 받기가 끝나 목록을 다시 그리면, 손잡이가 받은 첫 사진의 달로 튀었다가 다음 스크롤 때에야 돌아왔다.
+// 그 사이 손잡이 자리를 누르면 손잡이를 놓치고 아래 사진이 골라졌다(막대는 숨음). 답을 붙들어 그 순간을 고정하고, 손잡이가 한 번도 딴 달로 가지 않는지 본다.
+test.describe('사진 막대 손잡이는 지금 보는 달에 머문다 412 터치', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  // 다시 그릴 때마다(손잡이 자리·막대 값이 바뀔 때마다) 화면에 남은 달을 적는다.
+  const watchMonth = rail => rail.evaluate(el => { const seen = window.__railMonths = [el.getAttribute('aria-valuetext')]; new MutationObserver(() => seen.push(el.getAttribute('aria-valuetext'))).observe(el, { attributes: true, attributeFilter: ['aria-valuetext', 'aria-valuenow'] }); });
+  const seenMonths = page => page.evaluate(() => [...new Set(window.__railMonths)]);
+  const gate = () => { let pass = Infinity, open = () => {}, wait = null; return { hold: () => (pass-- > 0 ? null : (wait ||= new Promise(done => { open = done; }))), after: n => { pass = n; }, held: () => !!wait, open: () => { pass = Infinity; open(); } }; };
+  const cells = page => root(page).locator('[data-photos-open]').count();
+
+  test('J4 달로 건너뛴 뒤 위쪽 사진이 붙어도 손잡이는 그 달, 그 자리를 꾹 누르면 잡힌다', async ({ page }) => {
+    const g = gate();
+    await fixture(page, { width: 412, years: 10, hold: g.hold });
+    await openPhotos(page, 412);
+    const rail = railOf(page);
+    await expect(root(page).locator('[data-photos-day]').first()).toBeVisible();
+    await expect(rail).toBeVisible();
+    g.after(1); // 건너뛴 달의 첫 묶음만 바로, 그 위·아래 묶음은 붙든다
+    await rail.focus();
+    for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowDown');
+    const label = await rail.getAttribute('aria-valuetext');
+    const [, yy, mm] = label.match(/^(\d{4})년 (\d{1,2})월$/);
+    await page.keyboard.press('Enter');
+    const day = root(page).locator(`[data-photos-day^="${yy}-${pad(Number(mm))}"]`).first();
+    await expect(day).toBeInViewport();
+    await expect.poll(g.held).toBe(true);
+    await scrollY(page);
+    const before = await cells(page);
+    await watchMonth(rail);
+    g.open();
+    await expect(root(page).locator('[data-photos-day]').first()).not.toHaveAttribute('data-photos-day', new RegExp(`^${yy}-${pad(Number(mm))}`)); // 위쪽(더 최근) 사진이 붙었다
+    expect(await cells(page)).toBeGreaterThan(before);
+    await scrollY(page);
+    await expect(day).toBeInViewport();
+    expect(await seenMonths(page)).toEqual([label]);
+    const mid = await thumbMid(page), r = await box(rail);
+    expect(await keepAwake(rail)).toBe(true);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(r.x + r.width - 20), y: mid }] });
+    await expect(rail).toHaveClass(/is-drag/);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(rail).not.toHaveClass(/is-drag/);
+  });
+
+  test('J4 내려가 멈춘 사이 더 받기가 끝나도 손잡이는 지금 보는 달에 있다', async ({ page }) => {
+    const g = gate();
+    await fixture(page, { width: 412, years: 30, hold: g.hold });
+    g.after(1); // 첫 묶음만 바로
+    await openPhotos(page, 412);
+    const rail = railOf(page);
+    await expect(root(page).locator('[data-photos-day]').first()).toBeVisible();
+    await expect(rail).toBeVisible();
+    const newestMonth = await rail.getAttribute('aria-valuetext');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await scrollY(page);
+    await expect.poll(g.held).toBe(true);
+    await expect(rail).not.toHaveAttribute('aria-valuetext', newestMonth);
+    const label = await rail.getAttribute('aria-valuetext'), before = await cells(page);
+    await watchMonth(rail);
+    g.open();
+    await expect.poll(() => cells(page)).toBeGreaterThan(before);
+    await scrollY(page);
+    expect(await seenMonths(page)).toEqual([label]);
   });
 });
 
