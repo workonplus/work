@@ -55,10 +55,6 @@
   "star": 8,
   "body": 0
  },
- "app/note-pick.js": {
-  "star": 0,
-  "body": 1
- },
  "app/note-templates.js": {
   "star": 0,
   "body": 1

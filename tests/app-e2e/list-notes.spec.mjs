@@ -47,7 +47,7 @@ for (const width of [412, 1280]) {
     const t = await start(page, width);
     await t.go('note'); await t.settled(); expect(t.whole()).toBe(2); await enter(page); await t.settled(); await t.wait(); await t.go('home'); await t.settled(); t.log.length = 0;
     const seen = await lines(page).catch(() => []); await page.evaluate(n => { window.__row = document.querySelector(`#basketView [data-note-rows] [data-nx-note="${n}"]`); }, id('b', 2));
-    await t.go('note'); await t.settled(); expect(t.whole()).toBe(0); expect(t.log.filter(p => /app_list_stamp/.test(p) && /notes/.test(p))).toHaveLength(1); expect(t.log.filter(p => /app_notes\?.*(_mark|raw_text)/.test(p))).toEqual([]);
+    await t.go('note'); await t.settled(); expect(t.whole()).toBe(0); expect(t.log.filter(p => /app_list_stamp/.test(p) && /notes/.test(p))).toHaveLength(1); expect(t.log.filter(p => /kind=eq\.note&(id=|.*_mark)/.test(p))).toEqual([]);
     expect(await page.evaluate(() => !!window.__row && window.__row.isConnected), '바뀐 것이 없으면 다시 그리지 않는다').toBe(true); expect(seen).toEqual([]);
     await t.wait(); await t.go('home'); await t.settled(); t.log.length = 0; otherDevice(t);
     const release = t.hold(), was = await (async () => { await t.go('note'); return lines(page); })(); expect(was).toContain(id('b', 4)); await expect(line(page, 2)).toContainText('가상 노트 3');
@@ -73,8 +73,7 @@ for (const width of [412, 1280]) {
     await expect.poll(() => page.evaluate(() => window.__read)).toBe(true); await t.settled(); await t.wait(); otherDevice(t);
     const release = t.hold(); await t.go('note'); await enter(page); await line(page, 3).click();
     const text = page.locator('#basketView [data-basket-read-text]'); await expect(text).toContainText('바뀐말'); release(); await t.settled();
-    await expect(text).toContainText('바뀐말'); if (width > 1000) await expect(line(page, 900)).toBeVisible();
-    else { await page.goBack(); await expect(line(page, 900)).toBeVisible(); }
+    await expect(text).toContainText('바뀐말'); await page.goBack(); await expect(line(page, 900)).toBeVisible();
     await expect(line(page, 2)).toContainText('다른 기기에서 고친 이름'); expect(t.errors).toEqual([]);
   });
 
