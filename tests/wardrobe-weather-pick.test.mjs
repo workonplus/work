@@ -97,3 +97,11 @@ test('목이 감싸인 니트(터틀넥·목폴라·집업) 안에는 깃 있는
   const rows = [entry(U(22), 'bottom'), entry(U(13), 'shirt'), entry(U(11), 'knit'), entry(U(2), 'outer'), entry(U(31), 'shoes')], mine = [c(11, '가상 터틀넥', 'knit'), shirts[0], ...CLOSET.filter(x => [2, 22, 31].map(U).includes(x.id))];
   assert.ok(pick({clothes: mine, saved: [{name: '가상 출근', rows, made: '2026-12-01'}]}).some(l => /가상 출근/.test(l.why) && shownSlots(l.rows).shirt.length === 1));
 });
+
+test('감싼 목의 니트도 깃 없는 티셔츠는 전처럼 받친다: 옷이 몇 벌 없을 때, 셔츠가 많을 때, 카라멜·칼라블록 티셔츠', () => {
+  const shoes = CLOSET.filter(x => [U(31), U(22), U(1)].includes(x.id)), warm = {tmin: -2, tmax: 6}, looks = (clothes, days = 60) => Array.from({length: days}, (_, k) => pick({clothes, shuffle: k, weather: warm})).flat(), knit = name => c(11, name, 'knit', {thick: '두꺼움'}), tee = name => c(19, name, 'tee');
+  const rate = clothes => { const all = looks(clothes).filter(l => shownSlots(l.rows).knit.length); return all.filter(l => shownSlots(l.rows).tee.length).length / all.length; };
+  for (const name of ['가상 긴팔 티셔츠', '가상 카라멜 티셔츠', '가상 칼라블록 티셔츠']) { const plain = rate([...shoes, knit('가상 라운드 니트'), tee(name)]), wrapped = rate([...shoes, knit('가상 터틀넥 니트'), tee(name)]); assert.ok(plain > .5, `${name} 라운드 ${plain}`); assert.equal(wrapped, plain, `${name} 터틀넥 ${wrapped}`); }
+  const shirts = Array.from({length: 6}, (_, i) => c(50 + i, `가상 셔츠 ${i}`, 'shirt', {favorite: true, seasons: W})), many = looks([...shoes, knit('가상 터틀넥 니트'), tee('가상 긴팔 티셔츠'), ...shirts]).filter(l => shownSlots(l.rows).knit.length); assert.ok(many.length); assert.ok(many.every(l => !shownSlots(l.rows).shirt.length)); assert.ok(many.some(l => shownSlots(l.rows).tee.length), '셔츠가 많아도 티셔츠가 후보에 남음');
+  for (const name of ['가상 폴라 니트', '가상 목 폴라', '가상 지퍼 니트', '가상 스탠드카라 니트']) assert.ok(!looks([...shoes, knit(name), ...shirts], 20).some(l => { const s = shownSlots(l.rows); return s.knit.length && s.shirt.length; }), name);
+});

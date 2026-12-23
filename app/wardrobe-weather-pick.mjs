@@ -1,6 +1,7 @@
 // 옷장 › 오늘 코디 세 벌(요청 4756번, 설계 docs/design/wardrobe.md 4-4·docs/design/wardrobe-outfit.md 2절) — 화면·네트워크·AI 없는 계산 한 곳.
 // 날씨 숫자(없으면 날짜의 계절)와 옷 칸(종류·계절·두께·재질·색·입은 날)만으로 고른다. 같은 날·같은 자료면 늘 같은 세 벌이다.
 // 오늘 적은 입은 날과 오늘 만든 코디는 셈에 넣지 않는다 — [오늘 입음]을 눌러도 보던 세 벌이 바뀌지 않게.
+import {neckWordOf} from './note-wardrobe-model.mjs';
 import {SLOT_NAMES, entry, cleanOutfit, shownSlots} from './wardrobe-outfit-model.mjs';
 
 export const LOOKS = 3, SHARED_MAX = 2, REST_DAYS = 30;
@@ -11,7 +12,6 @@ const W = {
   under: /이너|내의|히트텍|발열|런닝|언더/i, half: /반팔|반소매|민소매|나시|half|short sleeve/i, shorts: /반바지|쇼츠|버뮤다|shorts/i,
   warm: /울|니트|기모|다운|패딩|캐시미어|코듀로이|골덴|플란넬|플리스|털|wool|down|cashmere|corduroy|flannel/i, cool: /린넨|리넨|마 |시어서커|쿨|메쉬|linen/i,
   wet: /방수|레인|고어텍스|왁스|장화|rain|gore|waterproof|waxed/i, wind: /바람막이|방풍|윈드|wind/i, stain: /스웨이드|세무|suede/i,
-  neck: /터틀|목폴라|반폴라|폴라 ?(?:티|넥|니트)|모크 ?넥|하이 ?넥|집업|(?:풀|하프|반) ?집|turtle|mock ?neck|high ?neck|roll ?neck|zip/i, collar: /카라|피케|칼라|폴로 ?(?:티|셔츠)|collar|pique/i,
 };
 const NEUTRAL = /흰|화이트|아이보리|크림|검|블랙|회색|그레이|차콜|남색|네이비|베이지|갈색|브라운|카멜/;
 export const seasonOf = day => ['겨울', '봄', '여름', '가을'][Math.floor((+String(day).slice(5, 7) % 12) / 3)];
@@ -63,8 +63,9 @@ function fit(c, plan, today, shuffle = 0) {
 // 마지막으로 입은 날부터 며칠(오늘 적은 것은 빼고). 적은 적이 없으면 null.
 function restOf(c, today) { const last = (c.worn || []).filter(d => DAY.test(d) && d < today).sort().at(-1); return last ? daysFrom(last, today) : null; }
 
-// 목이 감싸인 니트(터틀넥·목폴라·집업)와 그 안에 받치지 않을 깃 있는 옷(셔츠·카라티). 추천에서만 본다 — 사람이 직접 고르거나 저장한 코디는 막지 않는다. 추천은 그림을 받기 전이라 옷 이름으로 본다.
-const wraps = c => c.shape === 'knit' && W.neck.test(c.name), collars = c => c.shape === 'shirt' || W.collar.test(c.name), goesUnder = (top, inner) => !inner || !wraps(top) || !collars(inner);
+// 목이 감싸인 니트(터틀넥·폴라·집업·스탠드카라)에는 깃 있는 옷(셔츠·카라티)을 받치지 않는다. 깃 없는 티셔츠는 어느 니트에나 받친다.
+// 추천에서만 본다 — 사람이 직접 고르거나 저장한 코디는 막지 않는다. 추천은 그림을 받기 전이라 옷 이름으로 본다(낱말은 note-wardrobe-model.mjs neckWordOf 한 곳).
+const goesUnder = (top, inner) => neckWordOf(top.name) !== 'wrap' || (inner.shape !== 'shirt' && !['collar', 'wrap'].includes(neckWordOf(inner.name)));
 
 const idsOf = look => Object.values(look.slots).filter(Boolean).map(c => c.id);
 export function rowsOf({outer, top, inner, bottom, shoes}) {
@@ -82,6 +83,8 @@ export function pickLooks({clothes, saved = [], today, weather = null, count = L
   const score = new Map(clothes.map(c => [c.id, fit(c, plan, today, shuffle)])), byId = new Map(clothes.map(c => [c.id, c]));
   const best = (list, n) => [...list].sort((a, b) => score.get(b.id) - score.get(a.id) || (a.id < b.id ? -1 : 1)).slice(0, n), of = shape => clothes.filter(c => c.shape === shape);
   const tops = [...of('knit'), ...of('shirt'), ...of('tee')], worn = c => c.shape === 'knit', mains = best(tops.filter(c => !W.under.test(c.name)), 8), inners = best(tops.filter(c => !worn(c)), 4);
+  // 그 니트 안에 받칠 옷 네 벌까지(받칠 수 있는 것 가운데서 고른다 — 셔츠가 많아도 티셔츠가 밀려나지 않게)
+  const under = new Map(mains.map(top => [top.id, worn(top) ? best(tops.filter(c => !worn(c) && goesUnder(top, c)), 4) : []]));
   const outers = best(of('outer'), 6), bottoms = best(of('bottom'), 6), shoes = best(of('shoes'), 4);
   if (!mains.length || !bottoms.length) {
     const slots = {outer: plan.outer === 'no' ? null : outers[0], top: mains[0] || inners[0], bottom: bottoms[0], shoes: shoes[0]}; if (!slots.outer && !slots.top) slots.outer = outers[0];
@@ -91,13 +94,13 @@ export function pickLooks({clothes, saved = [], today, weather = null, count = L
     const list = Object.values(slots).filter(Boolean), colors = new Set(list.map(c => c.color).filter(c => c && !NEUTRAL.test(c)));
     let n = list.reduce((s, c) => s + score.get(c.id), 0) / list.length * 2 + [1, 1, 0, -3, -4, -5][colors.size];
     if (!slots.outer) n -= plan.outer === 'need' && outers.length ? 5 : plan.outer === 'maybe' && !slots.inner ? 2 : 0;
-    if (!slots.inner) n -= (plan.inner === 'need' && !wraps(slots.top) ? 1.5 : 0) + (/가디건|카디건|조끼|베스트/.test(slots.top.name) && inners.length ? 3 : 0);
+    if (!slots.inner) n -= (plan.inner === 'need' && !(worn(slots.top) && inners.length && !under.get(slots.top.id)?.length) ? 1.5 : 0) + (/가디건|카디건|조끼|베스트/.test(slots.top.name) && inners.length ? 3 : 0);
     if (slots.top.color && slots.top.color === slots.bottom.color) n -= .5;
     if (prior.size) n -= list.filter(c => prior.has(c.id)).length * 1.5;
     all.push({slots, n: n + (from ? 1.5 : 0), from, key: list.map(c => c.id).join()});
   };
   for (const outer of plan.outer === 'no' ? [null] : plan.outer === 'need' && outers.length ? outers : [null, ...outers]) for (const top of mains)
-    for (const inner of plan.inner !== 'no' && worn(top) ? [null, ...inners].filter(x => goesUnder(top, x)) : [null]) for (const bottom of bottoms) for (const shoe of shoes.length ? shoes : [null]) push({outer, top, inner, bottom, shoes: shoe});
+    for (const inner of plan.inner !== 'no' && worn(top) ? [null, ...under.get(top.id)] : [null]) for (const bottom of bottoms) for (const shoe of shoes.length ? shoes : [null]) push({outer, top, inner, bottom, shoes: shoe});
   // 사람이 저장해 둔 조합도 후보(오늘 만든 것은 내일부터). 그날 안 입을 겉옷이 든 것은 뺀다.
   for (const s of saved) {
     if (s.made >= today) continue;

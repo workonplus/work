@@ -92,9 +92,10 @@ for (const [why, hatOn, bagOn] of [['없음', false, false], ['모자', true, fa
 const NECK = (() => {
   const shirt = tall(INK.blue, [43, 29, 3, 8], [54, 29, 3, 8], [46, 32, 8, 6], [29, 34, 42, 10], ...arms(34, 45), [36, 32, 28, 50]), coat = (top, y = top + 3) => tall(INK.green, [41, top, 5, 6], [54, top, 5, 6], [28, y, 18, 10], [54, y, 18, 10], ...arms(y, 45), [36, y, 10, 52], [54, y, 10, 52]);
   const knit = (...neck) => tall(INK.red, [28, 35, 17, 12], [55, 35, 17, 12], ...arms(35, 45), [36, 41, 28, 38], ...neck), round = knit(), turtle = knit([43, 32, 14, 10]), above = ink => [[[45, 30], ink, '왼쪽 깃 위'], [[54, 30], ink, '오른쪽 깃 위']];
-  return { shirt, cases: [
+  return { shirt, buttoned: tall(INK.blue, [43, 29, 3, 8], [54, 29, 3, 8], [45, 31, 10, 6], [29, 34, 42, 10], ...arms(34, 45), [36, 32, 28, 50]), cases: [
     ['겉옷 + 라운드 니트', coat(32), round, '가상 점퍼', [...above('skin'), [[47, 36], 'blue', '깃 사이'], [[50, 60], 'red', '니트']]],
     ['깃이 낮은 겉옷 + 라운드 니트', coat(35, 36), round, '가상 점퍼', [...above('skin'), [[47, 37], 'blue', '깃 사이'], [[50, 60], 'red', '니트']]],
+    ['깃이 낮은 겉옷 + 목까지 채운 셔츠', coat(35, 36), null, '가상 점퍼', [...above('skin'), [[50, 32], 'skin', '깃보다 위의 셔츠 앞'], [[50, 40], 'blue', '셔츠']]],
     ['깃 없는 겉옷(이름에 카디건) + 라운드 니트', coat(35, 36), round, '가상 울 카디건', [...above('blue'), [[47, 37], 'blue', '목선 안'], [[50, 60], 'red', '니트']]],
     ['겉옷 + 터틀넥', coat(32), turtle, '가상 점퍼', [...above('skin'), [[47, 36], 'red', '터틀넥']]],
     ['터틀넥만', null, turtle, '', [[[43, 30], 'none', '터틀넥 위 왼쪽'], [[56, 30], 'none', '터틀넥 위 오른쪽'], [[50, 36], 'red', '터틀넥']]],
@@ -102,7 +103,7 @@ const NECK = (() => {
   ] };
 })();
 for (const [why, coat, knit, name, rows] of NECK.cases) test(`목 둘레: ${why}`, async ({ page }) => {
-  const { errors } = await open(page, 412, 860, { outfit: coat ? ALL : ALL.slice(0, 3), clothes: CLOTHES().map(n => (n.id === COAT && name ? { ...n, title: name } : n)), pictures: { [file('wear', 1)]: knit, [file('wear', 2)]: NECK.shirt, ...(coat ? { [file('wear', 4)]: coat } : {}) } }); await openLook(page);
+  const { errors } = await open(page, 412, 860, { outfit: ALL.filter(r => (coat || r.note_id !== COAT) && (knit || r.note_id !== KNIT)), clothes: CLOTHES().map(n => (n.id === COAT && name ? { ...n, title: name } : n)), pictures: { ...(knit ? { [file('wear', 1)]: knit } : {}), [file('wear', 2)]: knit ? NECK.shirt : NECK.buttoned, ...(coat ? { [file('wear', 4)]: coat } : {}) } }); await openLook(page);
   await sees(board(page), rows); expect(errors).toEqual([]);
 });
 for (const [why, dip, want] of [['앞 허리단이 맨 위인 바지는 허리단이 그대로 보인다', 0, 'green'], ['뒤 허리단이 보이는 바지는 그 자리에 셔츠가 보인다', 6, 'blue']]) test(`넣어 입기: ${why}`, async ({ page }) => {

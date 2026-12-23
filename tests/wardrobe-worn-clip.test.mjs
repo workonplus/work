@@ -195,3 +195,10 @@ test('어깨 윤곽: 바지·신발과 함께 입어도 어깨 높이는 윗옷�
   const shown = (worn, tops) => { const f = m.bodyMask(body, worn, C, R, tops); return [32, 38, 62, 68].map(x => !f || f[33 * C + x] > 0); };
   assert.deepEqual(shown([shirt, pants], [shirt]), [false, false, false, false]); assert.deepEqual(shown([shirt, tall], [shirt]), [false, false, false, false], '윗옷이 아닌 것이 머리까지 올라와도'); assert.deepEqual(shown([pants], []), [true, true, true, true]);
 });
+
+test('겉옷 깃: 깃 윗끝이 몸의 목 뿌리보다 낮아도 깃으로 본다. 깃 없는 겉옷(카디건 등)은 라운드 니트처럼 셔츠 깃이 그대로 선다', () => {
+  const low = top => draw([41, top, 5, 6], [54, top, 5, 6], [28, top + 1, 18, 14], [54, top + 1, 18, 14], [36, top + 1, 10, 50], [54, top + 1, 10, 50]);
+  for (const top of [34, 35, 37, 39]) { const mask = m.coverMask(low(top), C, R, {collared: true}); all(mask, false, [[43, top - 2, '왼쪽 깃 위'], [56, top - 2, '오른쪽 깃 위'], [47, top - 2, '목 옆 깃보다 위'], [44, 29, '셔츠 깃 끝']]); all(mask, true, [[47, top + 1, '깃 사이'], [50, 60, '앞자리']]); }
+  const bare = m.coverMask(low(35), C, R, {collared: false}); all(bare, true, [[44, 33, '왼쪽 셔츠 깃'], [55, 33, '오른쪽 셔츠 깃'], [50, 40, '앞자리']]);
+  all(m.coverMask(draw(...COLLARS(30)), C, R, {collared: false}), false, [[43, 28, '깃 없는 옷이라 해도 그림에 깃이 서 있으면 깃으로']]);
+});

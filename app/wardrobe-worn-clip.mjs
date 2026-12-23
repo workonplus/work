@@ -65,12 +65,12 @@ function armsOf(all, first, hem, torso, k, mid) {
 }
 // 덮는 옷의 목이 안의 깃을 어디까지 내보이나(그림 모양으로만, 요청 4885번): {wrap: 목 앞의 윗줄} 목을 감쌈(터틀넥·끝까지 올린 집업 — 안의 옷은 목 위에 안 보임) |
 // {l, r, ly, ry} 깃이 있음(겉옷·셔츠·깃 선 집업 — 안의 깃은 좌우 깃의 윗끝보다 아래, 그 사이에서만) | null 라운드·브이넥처럼 깃이 없음(셔츠 깃이 목선 위로 그대로 섬).
-// ROOT = 기준 몸에서 목이 어깨로 넓어지는 줄. 깃 윗끝은 목 옆(가운데에서 COLLAR칸 안)의 가장 높은 줄. 깃이 있는 종류(겉옷·셔츠)가 아니면 깃이 그 옷의 어깨(가운데에서 SHOULDERS칸)보다 STAND칸 넘게 서 있어야 깃으로 본다. 감쌈 = 목 앞(WRAP칸 안)의 여덟 할이 ROOT에서 LOW칸 안까지 올라와 덮임.
+// ROOT = 기준 몸에서 목이 어깨로 넓어지는 줄. 깃 윗끝은 목 옆(가운데에서 COLLAR칸 안)의 가장 높은 줄. 깃이 있는 종류(collared: 겉옷·셔츠)는 깃이 얼마나 낮든 그 윗끝이 경계다. 그 밖(니트·티셔츠·깃 없는 겉옷)은 윗끝이 ROOT 위이고 그 옷의 어깨(가운데에서 SHOULDERS칸)보다 STAND칸 넘게 서 있어야 깃으로 본다. 감쌈 = 목 앞(WRAP칸 안)의 여덟 할이 ROOT에서 LOW칸 안까지 올라와 덮임.
 const ROOT = 335, COLLAR = [35, 85], WRAP = 40, LOW = 18, STAND = 15, SHOULDERS = 120;
 export function neckOf(alpha, cols, rows, collared = false) {
   const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, high = x => { for (let y = 0; y < rows; y++) if (alpha[y * cols + x] >= SOLID) return y; return rows; };
   const peak = side => { let best = null; for (let d = COLLAR[0] * k; d <= COLLAR[1] * k; d++) { const x = Math.floor(mid + side * d), y = high(x); if (!best || y < best.y) best = {x, y}; } return best; }, l = peak(-1), r = peak(1), top = Math.min(l.y, r.y);
-  if (top > ROOT * ky || (!collared && Math.min(high(Math.floor(mid - SHOULDERS * k)), high(Math.floor(mid + SHOULDERS * k))) - top < STAND * ky)) return null;
+  if (top >= rows || (!collared && (top > ROOT * ky || Math.min(high(Math.floor(mid - SHOULDERS * k)), high(Math.floor(mid + SHOULDERS * k))) - top < STAND * ky))) return null;
   const front = []; for (let x = Math.ceil(mid - WRAP * k); x < mid + WRAP * k; x++) front.push(high(x)); if (front.filter(y => y <= (ROOT + LOW) * ky).length >= front.length * .8) return {wrap: front.sort((a, b) => a - b)[front.length >> 1]};
   return {l: l.x, r: r.x + 1, ly: l.y, ry: r.y};
 }

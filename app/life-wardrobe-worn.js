@@ -23,10 +23,10 @@ export function createWornArt() {
   const names = new WeakMap(), masks = new WeakMap(), rims = new WeakMap(), cuts = new Map(); let n = 0;
   const nameOf = pic => { if (!names.has(pic)) names.set(pic, ++n); return names.get(pic); };
   const once = (key, job) => { if (!cuts.has(key)) { if (cuts.size >= KEPT) cuts.delete(cuts.keys().next().value); cuts.set(key, job()); } return cuts.get(key); };
-  const necks = new WeakMap(), collared = slot => slot === 'outer' || slot === 'shirt'; // 겉옷·셔츠는 깃이 있는 옷
-  const wrapOf = ({pic, slot}) => { if (!necks.has(pic)) necks.set(pic, neckOf(pic.alpha, pic.cols, pic.rows, collared(slot))?.wrap ?? null); return necks.get(pic); };
-  // 덮는 옷이 안의 옷(row)에게 내주는 자리. 안의 옷이 목을 감싸면 그 높이까지 다르므로 따로 기억한다.
-  const maskOf = (x, row) => { const inner = wrapOf(row), {pic, slot} = x; if (!masks.has(pic)) masks.set(pic, new Map()); const had = masks.get(pic); if (!had.has(inner)) had.set(inner, coverMask(pic.alpha, pic.cols, pic.rows, {collared: collared(slot), inner})); return had.get(inner); };
+  const necks = new WeakMap(), collared = ({slot, bare}) => (slot === 'outer' || slot === 'shirt') && !bare; // 겉옷·셔츠는 깃이 있는 옷. 이름이 깃 없다고 말하는 것(노카라·카디건 등, bare)만 니트처럼
+  const wrapOf = ({pic, slot}) => { if (slot === 'shirt' || slot === 'outer') return null; if (!necks.has(pic)) necks.set(pic, neckOf(pic.alpha, pic.cols, pic.rows)?.wrap ?? null); return necks.get(pic); };
+  // 덮는 옷이 안의 옷(row)에게 내주는 자리. 안의 옷이 목을 감싸면(터틀넥·집업 — 단추를 다 채운 셔츠는 아님) 그 높이까지 다르므로 따로 기억한다.
+  const maskOf = (x, row) => { const inner = wrapOf(row), {pic} = x, high = collared(x), way = `${high}:${inner}`; if (!masks.has(pic)) masks.set(pic, new Map()); const had = masks.get(pic); if (!had.has(way)) had.set(way, coverMask(pic.alpha, pic.cols, pic.rows, {collared: high, inner})); return had.get(way); };
   // 앞 허리선: 허리 둘레만 밝기를 읽는다.
   function rimOf(pic, plan) {
     if (rims.has(pic)) return rims.get(pic);
@@ -40,7 +40,7 @@ export function createWornArt() {
   function cutOf(row, rows, tuck, body) {
     const over = rows.filter(x => COVERS[row.slot]?.includes(x.slot) && maskOf(x, row)), low = tuck && rows.find(x => x.slot === 'bottom'), slots = UPPER, into = low && slots.includes(row.slot) && slots.indexOf(row.slot) <= slots.indexOf(rows.find(x => x.id === tuck).slot), waist = low === row, pants = row.slot === 'bottom', shoe = pants && rows.find(x => x.slot === 'shoes');
     if (!over.length && !into && !waist && !pants) return null;
-    const key = [row.pic, ...over.map(x => x.pic), ...(into ? [low.pic] : []), ...(pants ? [body, ...(shoe ? [shoe.pic] : [])] : [])].map(nameOf).join() + (waist ? ':waist' : into ? ':in' : '') + (pants ? ':hem' : '');
+    const key = [row.pic, ...over.map(x => x.pic), ...(into ? [low.pic] : []), ...(pants ? [body, ...(shoe ? [shoe.pic] : [])] : [])].map(nameOf).join() + (waist ? ':waist' : into ? ':in' : '') + (pants ? ':hem' : '') + over.map(x => (x.bare ? 'b' : '-')).join('');
     return once(key, () => {
       const {alpha, cols, rows: high} = row.pic, plan = into ? tuckPlan(alpha, low.pic.alpha, cols, high) : null, out = {}; let now = plan ? tuckAlpha(alpha, plan, cols, high) : alpha;
       if (waist) { const own = tuckPlan(alpha, alpha, cols, high), rim = own && rimOf(row.pic, own); if (rim) Object.assign(out, {rim, ends: own.ends, top: own.waist}); }
@@ -76,7 +76,7 @@ export function createWornArt() {
     }
     c.style.cssText = `position:absolute;left:${x0 / w * 100}%;top:${y0 / h * 100}%;width:${cw / w * 100}%;height:${ch / h * 100}%`; return c;
   }
-  // list = [{id, slot, pic}], body = 잰 기준 몸 → {body: 그린 캔버스 또는 null, rows: 아래부터 위로 [{id, pic(누른 자리를 아는 알파), art: 그린 캔버스 또는 null(그림 그대로)}],
+  // list = [{id, slot, pic, bare(이름이 깃 없다고 말하는 옷)}], body = 잰 기준 몸 → {body: 그린 캔버스 또는 null, rows: 아래부터 위로 [{id, pic(누른 자리를 아는 알파), art: 그린 캔버스 또는 null(그림 그대로)}],
   //   front: 옷 위에 다시 올릴 얼굴·손 캔버스 또는 null(덮인 곳이 없음), at: front를 놓을 rows 자리(모자·소품보다 아래)}. tuck = 넣어 입을 셔츠 id 또는 null.
   const fronts = new WeakMap(), ON_TOP = ['hat', 'acc'];
   const frontOf = body => { if (!fronts.has(body)) fronts.set(body, frontMask(body.alpha, body.cols, body.rows)); return fronts.get(body); };
@@ -85,7 +85,7 @@ export function createWornArt() {
   // 몸에 걸친 옷(모자·소품 아님)과 윗옷만. 얼굴·어깨·목·팔을 재는 계산은 이것만 본다 — 모자나 가방이 있어도 없을 때와 같다.
   const isTop = row => UPPER.includes(row.slot) || row.slot === 'outer', onBody = row => !ON_TOP.includes(row.slot), alphaOf = ({row, cut}) => cut?.alpha || row.pic.alpha;
   function dress(list, body, tuck = null) {
-    const rows = wornOrder(list.map(row => fitOf(row, body))), got = (tuck ? tuckOrder(rows, tuck) : rows).map(row => ({row, cut: cutOf(row, rows, tuck, body)})), key = ['body', body, ...rows.map(x => x.pic)].map(x => (typeof x === 'string' ? x : nameOf(x))).join() + (tuck ? ':in' : '');
+    const rows = wornOrder(list.map(row => fitOf(row, body))), got = (tuck ? tuckOrder(rows, tuck) : rows).map(row => ({row, cut: cutOf(row, rows, tuck, body)})), key = ['body', body, ...rows.map(x => x.pic)].map(x => (typeof x === 'string' ? x : nameOf(x))).join() + rows.map(x => (x.bare ? 'b' : '-')).join('') + (tuck ? ':in' : '');
     const skin = once(key, () => { const {cols, rows: high} = body, low = got.find(x => x.row.slot === 'bottom'), covered = bodyMask(body.alpha, got.filter(x => onBody(x.row)).map(alphaOf), cols, high, got.filter(x => isTop(x.row)).map(alphaOf)), feet = footMask(body.alpha, rows.find(x => x.slot === 'shoes')?.pic.alpha || null, cols, high, low && alphaOf(low)), mask = covered && feet ? covered.map((v, i) => Math.min(v, feet[i])) : covered || feet; return mask && {mask: stencil(mask, cols, high)}; });
     const lift = once(key + ':front', () => { const worn = got.filter(x => onBody(x.row)).map(alphaOf), mask = frontOver(frontOf(body), worn); return mask && {mask: stencil(mask, body.cols, body.rows)}; });
     const at = got.findIndex(({row}) => ON_TOP.includes(row.slot)), layers = got.filter(x => isTop(x.row)).map(x => ({pic: x.row.pic, alpha: alphaOf(x)}));
