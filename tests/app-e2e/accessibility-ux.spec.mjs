@@ -222,6 +222,7 @@ test('saving exposes busy and polite status semantics, then releases them on suc
   await boot(page,{width:1024,height:768},{eventSaveGate:gate.promise});
   await clickView(page,'calendar');
   await page.locator('#newEventBtn').click();
+  await expect(page.locator('#eventGoogleCalendar')).toHaveValue('primary'); // 캘린더 목록이 오기 전의 [저장]은 '캘린더를 선택해 주세요'로 끝나 저장 중이 되지 않는다
   await page.locator('#eventTitle').fill('접근성 일정');
   await page.locator('#eventStartDate').fill('2026-09-18');
   await page.locator('#eventStartTime').fill('10:00');
@@ -247,6 +248,7 @@ test('failed save releases busy state and announces the error',async({page})=>{
   await boot(page,{width:1024,height:768},{eventSaveGate:gate.promise,failEventSave:true});
   await clickView(page,'calendar');
   await page.locator('#newEventBtn').click();
+  await expect(page.locator('#eventGoogleCalendar')).toHaveValue('primary'); // 캘린더 목록이 오기 전의 [저장]은 '캘린더를 선택해 주세요'로 끝나 저장 중이 되지 않는다
   await page.locator('#eventTitle').fill('실패 일정');
   await page.locator('#eventStartDate').fill('2026-09-18');
   await page.locator('#eventStartTime').fill('11:00');
