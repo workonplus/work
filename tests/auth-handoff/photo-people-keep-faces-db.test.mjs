@@ -206,6 +206,10 @@ test('photo people keep faces: plan, move rejected rows, delete keeps other face
    assert.equal((await pool.query('select count(*)::int n from public.app_photo_faces')).rows[0].n,count);
    assert.equal((await has(s.free)).state,'rejected');assert.ok((await has(s.free)).cand_person_id);assert.equal((await has(lone)).cluster_id,lone);
    assert.equal((await run('apply','9986')).ok,true,'되돌린 뒤 다시 적용');
+   // 앞선 되돌리기가 만든 묶음이 빈 채 남아 있고 그 얼굴이 다시 자리 없는 얼굴이어도 두 번째 되돌리기가 멈추지 않는다.
+   await owner(c=>c.query('update public.app_photo_faces set cluster_id=null where id=$1',[lone]));
+   await pool.query(rollbackSQL);assert.deepEqual((await pool.query(snapshot)).rows,before);assert.equal((await has(lone)).cluster_id,lone);
+   assert.equal((await pool.query('select count(*)::int n from public.app_photo_faces')).rows[0].n,count);
   });
  }finally{
   await closePool(pool);
