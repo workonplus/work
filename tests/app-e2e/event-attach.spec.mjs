@@ -233,6 +233,7 @@ for (const [what, late] of [['저장', false], ['기다리는 사이 창을 닫�
     await page.locator('#eventTaskFiles [data-gt-pick-input]').setInputFiles({name: '바로 저장.png', mimeType: 'image/png', buffer: PNG});
     await expect.poll(() => asked).toBeGreaterThan(0);
     await page.locator('#saveEventBtn').click(); await page.waitForTimeout(300);
+    await expect(page.locator('#eventStatus')).toHaveText('Google Calendar에 저장 중…'); // 찾기를 기다리는 동안에도 상태가 보인다
     expect(state.calls.filter(c => c.action === 'create-event')).toHaveLength(0);
     if (late) { await page.evaluate(() => { const m = document.querySelector('#eventModal'); m.classList.add('hidden'); m.setAttribute('aria-hidden', 'true'); }); go(); await page.waitForTimeout(500); expect(state.calls.filter(c => c.action === 'create-event')).toHaveLength(0); return; }
     go();

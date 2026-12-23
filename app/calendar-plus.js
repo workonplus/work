@@ -153,9 +153,10 @@ function cmTaskClosed(r,attempt,body,attachFiles){
   if(next&&!r.linked)cmNotify(word('할 일은 추가했어요. 사업영역 연결은 확인하지 못했어요. 할 일을 열어 확인해 주세요.'),{error:true});else if(!r.handed)cmToast('할 일을 추가했습니다.');
 }
 // STAB-갈래4흔들림: 고른 파일의 같은 파일 찾기가 끝난 뒤에 파일을 읽는다(빠진 채 저장되지 않게). 할 일·일정 같은 길. 기다리는 사이 창이 닫혔거나 새로 열렸으면 false(저장하지 않는다).
+const CM_SAVING={task:'할 일 저장 중…',event:'Google Calendar에 저장 중…'};
 async function cmFilesSettled(){
   const w=cmFiles?.settled?.();if(!w)return true;
-  const seq=cmFormEpoch;await w;
+  const seq=cmFormEpoch;cmStatus(CM_SAVING[cmMode]);await w; // 기다리는 동안에도 저장 중임을 보인다
   return seq===cmFormEpoch&&!document.querySelector('#eventModal').classList.contains('hidden');
 }
 async function cmSaveTask(){
@@ -165,7 +166,7 @@ async function cmSaveTask(){
   const owner=cmOwner(),epoch=cmSession();if(!owner){cmStatus('로그인이 필요합니다.',true);return false}
   const prior=cmAttempts.get('task');if(!cmSaved&&prior?.owner===owner&&prior.epoch===epoch){if(prior.pending)cmStatus(CM_BUSY.task);else cmUnknownNotice('task',CM_ASK.task);return false}
   const body={title,due:document.querySelector('#eventStartDate').value||null,links:cmProject?[{project_id:cmProject}]:[],notes:document.querySelector('#eventDescription').value};
-  const r={owner,epoch,seq:cmFormEpoch,snapshot:cmSnapshot(),files:!cmSaved&&cmFilesOn?cmFiles?.files()||[]:[],onCreated:cmOnCreated,saved:cmSaved},rt=cmRuntime();cmRequest=r;cmRunStart(r);cmSavePending=true;cmSetBusy(true);cmPaintMode();cmStatus('할 일 저장 중…');let attempt=null,stage='body';
+  const r={owner,epoch,seq:cmFormEpoch,snapshot:cmSnapshot(),files:!cmSaved&&cmFilesOn?cmFiles?.files()||[]:[],onCreated:cmOnCreated,saved:cmSaved},rt=cmRuntime();cmRequest=r;cmRunStart(r);cmSavePending=true;cmSetBusy(true);cmPaintMode();cmStatus(CM_SAVING.task);let attempt=null,stage='body';
   // BIZ-저장먼저닫기 3차(S59-18): 할 일이 생기면 고른 파일은 그 할 일의 뒤 줄로 넘기고(task-files.js sendTaskFilesBehind) 창은 기다리지 않는다 —
   // 진행·끝·못 올림·[다시 올리기]는 하단바 위 한 줄 하나(그래서 파일이 있으면 위쪽 '할 일을 추가했습니다' 알림은 띄우지 않는다).
   const attachFiles=task=>{const files=r.files;r.files=[];if(!files.length)return;if(cmActive(r))cmFiles?.clear();r.handed=true;sendTaskFilesBehind({task,files,count:0,rt})};
@@ -253,7 +254,7 @@ async function cmSaveGoogle(){
   try{const f=cmForm(),calendar=document.querySelector('#eventGoogleCalendar').value;if(!calendar)throw new Error('Google 세부 캘린더를 선택해 주세요.');body={action:cmSaved?.kind==='event'?'update-event':'create-event',calendar_id:cmSaved?.kind==='event'?cmSaved.record.calendarId:calendar,...(cmSaved?.kind==='event'?{event_id:cmSaved.record.id}:{}),title:f.title,memo:f.memo,location:f.location,color_hex:f.color_hex,all_day:f.allDay,organization_ids:[...(window.__KPTU_SELECTED_EVENT_ORGS__?.()||[])]};if(cmSaved?.kind==='event'&&calendar!==cmSaved.record.calendarId)body.target_calendar_id=calendar;if(f.allDay){body.start_date=f.startDate;body.end_date=f.endDate}else{body.start_iso=f.start_iso;body.end_iso=f.end_iso}}catch(e){cmStatus(e.message||String(e),true);return false}
   const r={owner:cmOwner(),epoch:cmSession(),seq:cmFormEpoch,snapshot:cmSnapshot(),selected:document.querySelector('#eventGoogleCalendar').value,files:!cmSaved&&cmEventFilesOn?cmFiles?.files()||[]:[],areas:cmEventAreas(),onCreated:cmOnCreated,saved:cmSaved};if(!r.owner){cmStatus('로그인이 필요합니다.',true);return false}
   const prior=cmAttempts.get('event');if(!cmSaved&&prior?.owner===r.owner&&prior.epoch===r.epoch){if(prior.pending)cmStatus(CM_BUSY.event);else cmUnknownNotice('event',CM_ASK.event);return false}
-  const button=document.querySelector('#saveEventBtn'),label=button.textContent;cmRequest=r;cmRunStart(r);cmSavePending=true;cmSetBusy(true);button.textContent='저장 중…';cmStatus('Google Calendar에 저장 중…');let attempt=null;
+  const button=document.querySelector('#saveEventBtn'),label=button.textContent;cmRequest=r;cmRunStart(r);cmSavePending=true;cmSetBusy(true);button.textContent='저장 중…';cmStatus(CM_SAVING.event);let attempt=null;
   try{
     if(cmSaved?.unknown){
       const address=cmSaved.pendingAddress||{source:cmSaved.record.calendarId,target:null};let d;
