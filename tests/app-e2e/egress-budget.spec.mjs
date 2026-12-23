@@ -17,7 +17,7 @@ test('바이트 예산: 네 화면 첫 바퀴와 둘째 바퀴에 받는 양이 
   test.setTimeout(150000);
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({width: 412, height: 900});
-  const server = await installSpeedServer(page, {real: true, delays: QUICK, realFor: budgetTables});
+  const server = await installSpeedServer(page, {real: true, delays: QUICK, realFor: budgetTables, marks: true});
   // 화면이 뜬 뒤에도 뒤에서 이어 받는 것(노트 글 등)이 다 올 때까지: 기다리는 요청이 없고 마지막 답 뒤로 새 요청이 없다.
   const settled = () => expect.poll(() => server.pending === 0 && Date.now() - server.last > 1500, {timeout: 40000}).toBe(true);
   const round = async () => {

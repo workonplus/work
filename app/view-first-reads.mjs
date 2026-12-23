@@ -4,8 +4,9 @@
 // 여기에는 잠금 대상이 아닌 화면의, 작업공간만 알면 주소가 정해지는 첫 읽기만 둔다. 앱 전체 잠금이면 부르는 쪽(loader)이 보내지 않는다.
 export const FIELDS_BASE = 'id,parent_id,name,sort_order,created_at';
 export const FIELDS_FULL = FIELDS_BASE + ',record_role,record_ref,color,note_sort,props_def,table_view';
-// note-folders-data.js readNoteFolders의 첫 물음과 같은 주소(그쪽이 이 함수를 쓴다 — 주소가 다르면 미리 보낸 결과를 못 받는다).
-export const noteFoldersPath = (workspaceId, fields = FIELDS_FULL) => `/rest/v1/app_note_folders?workspace_id=eq.${workspaceId}&select=${fields}&order=sort_order.asc,created_at.asc&limit=2000`;
+// 칸을 안 주면 목록 한 벌(list-sync.mjs)의 첫 읽기 주소(모든 칸 + 줄 지문)다: 미리 보내는 주소와 readNoteFolders의 첫 물음이 이것 하나라 늘 같다
+// (다르면 미리 보낸 결과를 못 받는다). 지문을 모르는 서버에서 예전처럼 읽을 때만 칸을 준다.
+export const noteFoldersPath = (workspaceId, fields = FIELDS_FULL + ',app_note_folders_mark') => `/rest/v1/app_note_folders?workspace_id=eq.${workspaceId}&select=${fields}&order=sort_order.asc,created_at.asc&limit=2000`;
 
 // NFT1(요청 4855번): 노트 목록 첫 읽기 — 글(raw_text·doc)을 뺀 칸만, 한 쪽 1,000개씩. 첫 물음부터 두 쪽을 함께 묻는다(2,000개까지 기다림 한 번).
 // basket-data.js readNoteList가 같은 주소를 쓴다(주소가 다르면 미리 보낸 결과를 못 받는다).

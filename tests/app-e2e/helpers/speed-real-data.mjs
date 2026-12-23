@@ -3,6 +3,7 @@
 // 자료 양은 쪽을 나눠 읽는 길(노트 100줄씩, 자료·폴더 연결 1000줄씩)이 실제로 여러 쪽이 되게 잡는다.
 export const REAL_DELAYS = {calendarEvents: 1300, calendarStatus: 800, tasks: 1000, edge: 500, rest: 350, auth: 100,
   photoUrls: 5800, photoSync: 2600, photoLibrary: 1500, photoMonths: 2000, cloudList: 3600};
+import { createHash } from 'node:crypto';
 const DAY = 86400000;
 const id = (kind, n) => `${kind}0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const when = n => new Date(Date.now() - n * 3600000).toISOString();
@@ -53,15 +54,32 @@ export function budgetTables(ws, user) {
   };
 }
 // PostgREST 읽기 흉내: 같음(eq)·목록(in)·범위 쪽(limit·offset)만. 모르는 조건은 거르지 않는다(속도 재기에는 줄 수만 맞으면 된다).
-export function selectRows(tables, table, params) {
+// marks: 목록 판을 아는 서버(요청 #4954, supabase/migrations/20261224200000_list_marks.sql 흉내) — '<표>_mark' 칸과 열쇠 범위(gte·lt)도 답한다. 끄면 그 칸이 없는 옛 서버처럼 답한다.
+export const LIST_KINDS = {note_folders: ['app_note_folders', 'id'], library_folders: ['app_library_folders', 'id'], library_items: ['app_library_folder_items', 'document_id'], documents: ['app_documents', 'id'], meetings: ['app_meetings', 'id'],
+  notes: ['app_notes', 'id', r => r.kind === 'note'], updates: ['app_notes', 'id', r => r.kind === 'basket'], note_links: ['app_record_links', 'id', r => r.note_id != null], spaces: ['app_spaces', 'id'], suborgs: ['app_suborganizations', 'id']};
+export const markOf = row => createHash('md5').update(JSON.stringify(row)).digest('hex').slice(0, 16);
+export function stampLists(tables, names) {
+  const out = {};
+  for (const name of names || []) {
+    const [table, key, keep = () => true] = LIST_KINDS[name] || [];
+    if (!table) continue;
+    let n = 0, x = 0n; const b = {};
+    for (const row of (tables[table] || []).filter(keep)) { const v = BigInt('0x' + markOf(row)), c = row[key][0]; n++; x ^= v; b[c] = (b[c] ?? 0n) ^ v; }
+    out[name] = {n, x: BigInt.asIntN(64, x).toString(), b: Object.fromEntries(Object.entries(b).map(([c, v]) => [c, BigInt.asIntN(64, v).toString()]))};
+  }
+  return out;
+}
+export function selectRows(tables, table, params, {marks = false} = {}) {
   let rows = tables[table];
   if (!rows) return null;
+  const mark = table + '_mark';
   for (const [key, raw] of params) {
     if (['select', 'order', 'limit', 'offset', 'or', 'and'].includes(key)) continue;
     const json = /^metadata->>(\w+)$/.exec(key);
     const get = r => json ? r.metadata?.[json[1]] : r[key];
     if (raw.startsWith('eq.')) rows = rows.filter(r => String(get(r)) === raw.slice(3));
     else if (raw.startsWith('in.(')) { const set = new Set(raw.slice(4, -1).split(',').map(x => x.replace(/^"|"$/g, ''))); rows = rows.filter(r => set.has(String(get(r)))); }
+    else if (marks && /^(gte|lt)\./.test(raw) && /^(id|document_id)$/.test(key)) { const edge = raw.slice(raw.indexOf('.') + 1); rows = rows.filter(r => (raw[0] === 'g' ? r[key] >= edge : r[key] < edge)); }
     else if (raw === 'is.null') rows = rows.filter(r => get(r) == null);
     else if (raw === 'not.is.null') rows = rows.filter(r => get(r) != null);
     else if (json || key.includes('->')) rows = [];
@@ -71,7 +89,7 @@ export function selectRows(tables, table, params) {
   // 묶어 읽기·별칭·전부(*)가 든 select는 그대로 둔다.
   const select = params.get('select') || '';
   const cols = select && !/[(*:]/.test(select) ? select.split(',') : null;
-  return rows.slice(from, from + limit).map(r => (cols ? Object.fromEntries(cols.filter(c => c in r).map(c => [c, r[c]])) : r));
+  return rows.slice(from, from + limit).map(r => (cols ? Object.fromEntries(cols.filter(c => c in r || (marks && c === mark)).map(c => [c, marks && c === mark ? markOf(r) : r[c]])) : r));
 }
 // 원드라이브 사진: 하루 30장씩 찍은 날 최근부터.
 export const REAL_PHOTOS = range(REAL_COUNTS.photos, i => {
