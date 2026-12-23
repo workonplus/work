@@ -1092,6 +1092,10 @@ html #appView #basketView .note-source-line .note-source-chip { max-width:100%; 
 .np-ed-add { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:4px; }
 .np-ed-add-label { font-size:var(--ds-text-meta); color:var(--kptu-muted); }
 .np-ed-gone > summary { cursor:pointer; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+/* NTP-내틀(요청 4332번): [내 틀로 저장]은 줄 단추, '내 틀 n'은 '삭제한 칸'과 같은 접힌 줄. 틀 줄은 항목 줄(.np-ed-opt)과 같은 틀. */
+.np-ed-mine > summary { cursor:pointer; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+.np-ed-tpl-save { align-self:flex-start; }
+.np-ed-my { padding:2px 0; }
 /* PLT-틀(요청 4187번, 설계 docs/design/plants.md 2-1·3-2): 날짜 칸 옆 나이(흐린 작은 글), 번호 칸은 숫자 폭 고정, 창 [나이] 작은 체크·[틀로 시작 ▾]. 기준값만(새 px 없음). */
 :is(#basketView .note-props, .note-props.edw-props) .np-age { flex:0 0 auto; color:var(--kptu-muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
 :is(#basketView .note-props, .note-props.edw-props) .np-age:empty { display:none; }

@@ -2088,9 +2088,22 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       }});
   }
   // 폴더 ⋯ [속성 칸…]: 칸 세트 창(note-props.js). 저장은 서버 함수(owner만) 하나, 성공하면 폴더 줄과 열린 노트 속성 줄을 다시 그린다.
-  function openFolderProps(folderId, trigger) {
+  // NTP-내틀(요청 4332번): 운영자 작업공간(기능 답 full_app)이고 서버에 내 틀 표가 있을 때만 내 틀 길(templates)을 준다. 아니면 지금처럼(단추·줄 없음, 서버에 묻지도 않음).
+  //   내 틀 목록은 창을 열기 전에 한 번 읽어, 창이 처음부터 최종 모양으로 그려진다(단추가 늦게 끼어들지 않음). 읽지 못해도 창은 연다(내 틀 없이).
+  async function openFolderProps(folderId, trigger) {
+    const owner = scope();
+    let templates = null;
+    try {
+      const lib = await import('./note-prop-templates-data.js');
+      if (await lib.myTemplatesAllowed(rt)) {
+        const got = await lib.listMyTemplates(rt);
+        if (got.state === 'ok') templates = {rows: got.rows, add: body => lib.addMyTemplate(body, rt), replace: (id, props) => lib.replaceMyTemplate(id, props, rt), rename: (id, name) => lib.renameMyTemplate(id, name, rt), remove: id => lib.removeMyTemplate(id, rt)};
+      }
+    } catch { templates = null; }
+    if (owner !== scope()) return;
     const f = folderById(folderId); if (!f || !canEditFolders()) return;
-    openPropsEditor({folder: f, folders: () => folders, trigger, onError: text => showToast(text), onNotice: text => showToast(text),
+    openPropsEditor({folder: f, folders: () => folders, trigger, templates, onError: text => showToast(text),
+      onNotice: (text, extra) => (extra?.undo ? notify(text, {deleted:true, label:'내 틀 삭제', undo:extra.undo}) : showToast(text)),
       save: async def => {
         const saved = await setNoteFolderProps(folderId, def, rt);
         folders = folders.map(x => x.id === folderId ? {...x, props_def: saved} : x);
