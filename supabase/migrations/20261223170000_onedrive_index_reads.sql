@@ -13,13 +13,13 @@ begin;
 -- 권한: SECURITY INVOKER·STABLE·search_path 빈칸. PUBLIC·anon·authenticated 실행권 회수, service_role만 실행(색인 표 권한과 같음, 표 권한은 그대로).
 --   service_role은 RLS를 건너뛰므로 모든 함수가 p_workspace 줄만 본다(작업공간 id는 Edge 함수가 로그인 확인 뒤 넣는다).
 -- 안 하는 것: 표·칸·색인·정책·RLS·트리거·표 권한·행 변경.
--- 짝: docs/20261223150000_onedrive_index_reads.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
+-- 짝: docs/20261223170000_onedrive_index_reads.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
 do $$
 begin
-  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261223150000')
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261223170000')
      or (select count(*) from supabase_migrations.schema_migrations where version in ('20261028010000', '20261028220000', '20261030150000')) <> 3
      or exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname in
          ('app_onedrive_visible_folders', 'app_onedrive_months', 'app_onedrive_month_rows', 'app_onedrive_recent', 'app_onedrive_folder_counts'))
@@ -178,5 +178,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261223150000', 'onedrive_index_reads', array['OneDrive photo index egress (request 4954): five read functions public.app_onedrive_visible_folders, app_onedrive_months, app_onedrive_month_rows, app_onedrive_recent, app_onedrive_folder_counts. STABLE, SECURITY INVOKER, empty search_path, every read limited to p_workspace, execute for service_role only (no PUBLIC/anon/authenticated). No table, column, index, grant on tables, policy, RLS, trigger or row change.']);
+values ('20261223170000', 'onedrive_index_reads', array['OneDrive photo index egress (request 4954): five read functions public.app_onedrive_visible_folders, app_onedrive_months, app_onedrive_month_rows, app_onedrive_recent, app_onedrive_folder_counts. STABLE, SECURITY INVOKER, empty search_path, every read limited to p_workspace, execute for service_role only (no PUBLIC/anon/authenticated). No table, column, index, grant on tables, policy, RLS, trigger or row change.']);
 commit;

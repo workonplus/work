@@ -12,4 +12,4 @@ union all select 'index tables RLS on',case when (select count(*) from pg_class 
 union all select 'index tables closed to anon and authenticated',case when not has_table_privilege('anon','public.app_onedrive_folders','select') and not has_table_privilege('authenticated','public.app_onedrive_folders','select')
   and not has_table_privilege('anon','public.app_onedrive_photos','select') and not has_table_privilege('authenticated','public.app_onedrive_photos','select') then '예' else '아니오' end
 union all select 'index table policies',(select count(*)::text from pg_policy where polrelid in (to_regclass('public.app_onedrive_folders'),to_regclass('public.app_onedrive_photos')))
-union all select 'migration recorded',case when exists(select 1 from supabase_migrations.schema_migrations where version='20261223150000' and name='onedrive_index_reads') then '예' else '아니오' end;
+union all select 'migration recorded',case when exists(select 1 from supabase_migrations.schema_migrations where version='20261223170000' and name='onedrive_index_reads') then '예' else '아니오' end;

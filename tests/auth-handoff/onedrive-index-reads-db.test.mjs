@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase, Microsoft or production credentials. All data synthetic (made-up ids, no real photo names).
-// 요청 #4954 원드라이브 사진 색인을 DB에서 고르고 세기(20261223150000_onedrive_index_reads).
+// 요청 #4954 원드라이브 사진 색인을 DB에서 고르고 세기(20261223170000_onedrive_index_reads).
 // 방법: 진짜 onedrive-photos handler를 진짜 PostgreSQL에 붙인다(PostgREST 흉내: service_role, to_jsonb 줄 모양, 한 번에 1,000줄까지).
 //  - '옛 길' = DB 함수가 없는 것처럼 답하는 연결, '새 길' = DB 함수를 부르는 연결. 여러 지어낸 색인에서 모든 답이 글자까지 같아야 한다.
 //  - 남의 작업공간 줄 0, anon·authenticated 실행 거절, 표 권한 그대로, 적용 → 두 번째 적용 거절 → 되돌리기 → 다시 적용.
@@ -19,7 +19,7 @@ import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
 const {createOneDriveHandler}=await import('../../supabase/functions/onedrive-photos/handler.ts');
 // 고치기 전 handler 원본과 직접 견주고 싶을 때만 그 파일 경로를 OD_OLD_HANDLER로 준다(기본은 지금 handler의 옛 길).
 const OLD_HANDLER=process.env.OD_OLD_HANDLER?(await import(process.env.OD_OLD_HANDLER)).createOneDriveHandler:createOneDriveHandler;
-const version='20261223150000',name='onedrive_index_reads',stem=version+'_'+name;
+const version='20261223170000',name='onedrive_index_reads',stem=version+'_'+name;
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 const FNS=['app_onedrive_visible_folders','app_onedrive_months','app_onedrive_month_rows','app_onedrive_recent','app_onedrive_folder_counts'];

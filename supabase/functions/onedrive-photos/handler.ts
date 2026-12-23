@@ -350,7 +350,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     return { byId, kids, reach };
   }
 
-  // ── 색인을 DB에서 고르고 세기(요청 #4954, 20261223150000_onedrive_index_reads) ─────────────────────────
+  // ── 색인을 DB에서 고르고 세기(요청 #4954, 20261223170000_onedrive_index_reads) ─────────────────────────
   // 폴더 줄·사진 줄을 통째로 받아 버리지 않고, 보이는 폴더 계산·달별 세기·쪽 자르기를 DB 함수가 한다(답은 아래 옛 길과 같다 — 시험으로 지킴).
   // 함수가 아직 없으면(적용 전·되돌린 뒤) null을 돌려주고 부른 쪽이 옛 길로 간다. 없다는 것은 5분 기억해 부를 때마다 실패 요청을 보내지 않는다.
   const FN_MISSING_MS = 5 * 60 * 1000;

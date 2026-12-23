@@ -20,5 +20,5 @@ union all select 'columns read by the functions have expected types',case when (
   ('app_onedrive_photos','size_bytes','bigint'),('app_onedrive_photos','uploaded_at','timestamp with time zone')) v(t,c,k)
   join pg_attribute a on a.attrelid=to_regclass('public.'||v.t) and a.attname=v.c and not a.attisdropped and format_type(a.atttypid,null)=v.k)=23 then '예' else '아니오' end
 union all select 'index table policies',(select count(*)::text from pg_policy where polrelid in (to_regclass('public.app_onedrive_folders'),to_regclass('public.app_onedrive_photos')))
-union all select 'new migration absent',case when not exists(select 1 from supabase_migrations.schema_migrations where version='20261223150000') then '예' else '아니오' end
+union all select 'new migration absent',case when not exists(select 1 from supabase_migrations.schema_migrations where version='20261223170000') then '예' else '아니오' end
 union all select 'recent migrations',(select string_agg(version||':'||name,' / ' order by version desc) from (select version,name from supabase_migrations.schema_migrations order by version desc limit 3) r);

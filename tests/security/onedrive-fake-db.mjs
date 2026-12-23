@@ -54,7 +54,7 @@ export function memTables(seed={}){
     if(q.op==='delete'){const keep=rows.filter(r=>!match(r));const n=rows.length-keep.length;tables[table]=keep;return {data:null,error:null,count:n};}
     return {error:{code:'XX000'}};
   }
-  // 색인 읽기 DB 함수(20261223150000_onedrive_index_reads) 흉내. SQL 자체가 옛 길과 같은지는 진짜 PostgreSQL 시험
+  // 색인 읽기 DB 함수(20261223170000_onedrive_index_reads) 흉내. SQL 자체가 옛 길과 같은지는 진짜 PostgreSQL 시험
   // (tests/auth-handoff/onedrive-index-reads-db.test.mjs)이 본다. 여기서는 handler가 부르는 모양과 받는 줄 수만 본다.
   const ofWs=(t,a)=>tables[t].filter(r=>r.workspace_id===a.p_workspace);
   const reach=a=>{const fs=ofWs('app_onedrive_folders',a),out=new Map([[a.p_top,a.p_whole?fs.find(f=>f.item_id===a.p_top)?.enabled===true:true]]);
