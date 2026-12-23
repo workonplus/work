@@ -164,3 +164,16 @@ test('블로그 읽기 서버: 옛 판이 만든 사본에 넣은 기록이 남�
     assert.match(text, /이름/); assert.doesNotMatch(text, /record_embed|e5000000|rec=/);
   }
 });
+
+// 노트 달력 블록 ②(요청 #4349): 블로그 공개 사본에도 달력 자리와 보기 종류만 싣는다(서버 링크 길과 같은 사본).
+test('blogBlocks: 달력 블록은 보기 종류만 남고 기준 날짜·캘린더 키는 사본에 없다', async () => {
+  const note = {raw_text: '', doc: {v: 'ed1', doc: {type: 'doc', content: [
+    {type: 'calendar', attrs: {view: 'week', anchor: '2031-02-03', cals: ['c0ffee123456'], weekShape: 'list', open: true, snap: {events: ['비밀 일정']}}}]}}};
+  const out = blogBlocks(note);
+  assert.deepEqual(out, [{type: 'doc', doc: {v: 'ed1', doc: {type: 'doc', content: [{type: 'calendar', attrs: {view: 'week'}}]}}}]);
+  const {noteBlocks} = await import('../supabase/functions/share-page-read/handler.ts');
+  assert.deepEqual(noteBlocks(note), out);
+  const letters = {raw_text: '[달력: 한 달 · 2031년 2월(오늘 따라감)]\n끝', doc: null};
+  assert.deepEqual(blogBlocks(letters), noteBlocks(letters));
+  assert.doesNotMatch(JSON.stringify(blogBlocks(letters)), /2031/);
+});
