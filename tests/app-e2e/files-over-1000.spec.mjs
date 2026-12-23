@@ -11,6 +11,7 @@ const photo = (n, extra = {}) => ({ source: 'od', item_id: 'OD!P' + n, parent_id
 async function begin(page, width, n = 2300) {
   const { errors, server } = await start(page, width);
   for (let i = 1; i <= n; i++) server.items.push(photo(i));
+  server.noPage = true; // 이 파일은 이어 받기 함수(DB 20261223200000)가 아직 없을 때의 옛 길. 새 길은 files-paging.spec.mjs
   await installViewPrefsServer(page);
   await page.reload();
   return { errors, server };

@@ -13,18 +13,21 @@
   // own '뒤로 보내기'; it is not killed). The bridge is the existing KPTUAppShell (allowed origin, top frame only). Without it the
   // press is consumed as before (the WebView's own earlier pages are the sign-in steps, never a place to go back to).
   // Version 3 makes the APK's injected v2 bridge (DOM guessing and its own view stack) step aside.
+  // SHARE-저장하나(요청 4992): a share from another app moved the person to this screen, so one Back from that very entry returns to that
+  // app (the same 'share:back'). The screens before stay in the history: opened later on its own, Back goes to them. One use only.
+  let leaveKey=null;
+  const leave=()=>{try{window.KPTUAppShell?.postMessage?.('share:back')}catch{/* 다리가 사라진 화면: 누름만 먹는다 */}};
   window.KPTUNativeBack={
     version:3,
+    leaveHere(){leaveKey=window.navigation?.currentEntry?.key||null},
     handle(){
       const router=window.KPTURouter;
+      if(leaveKey&&window.navigation?.currentEntry?.key===leaveKey&&!document.querySelector('dialog[open]')){leaveKey=null;leave();return true}
       // Without the Navigation API the WebView's own history back is the same traversal.
       if(!window.navigation||!router?.back)return false;
       let moved=true;
       try{moved=router.back()!==false}catch(err){console.error('native back',err)}
-      if(!moved){
-        const bridge=window.KPTUAppShell;
-        try{bridge?.postMessage?.('share:back')}catch{/* 다리가 사라진 화면: 누름만 먹는다 */}
-      }
+      if(!moved)leave();
       return true;
     },
   };

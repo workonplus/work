@@ -101,6 +101,15 @@
       } catch { /* 없는 것으로 */ }
       return out;
     }
+    // 달마다 보관된 장수(Map 달 → 장수). 달마다 monthIds를 부르면 그때마다 모든 키를 읽으므로 한 번에 센다.
+    async function monthCounts(owner, size) {
+      const out = new Map();
+      try {
+        const cache = await open(); if (!cache) return out;
+        for (const k of await keysOf(cache)) if (k.owner === owner && k.size === size) out.set(k.month, (out.get(k.month) || 0) + 1);
+      } catch { /* 없는 것으로 */ }
+      return out;
+    }
     // 지운 사진(id 하나 또는 여럿): 모든 크기·묶음에서 지운다.
     async function remove(owner, id) {
       const ids = new Set(Array.isArray(id) ? id : [id]);
@@ -156,7 +165,7 @@
       if (space === 'photo') wiped++;
       try { return available() ? await caches.delete(NAME) : false; } catch { return false; }
     }
-    return Object.freeze({get, put, monthIds, remove, reconcileMonth, prune, count, clear, available, keyOf, limits: L});
+    return Object.freeze({get, put, monthIds, monthCounts, remove, reconcileMonth, prune, count, clear, available, keyOf, limits: L});
   }
 
   // 로그아웃·다른 사람으로 바뀜: 옷장·식물 작은 사본을 모두 지운다. 부르는 곳은 늘 불러오는 loader-v2.js 한 곳(사진 화면을 연 적이 없어도). 원드라이브 칸은 그대로.

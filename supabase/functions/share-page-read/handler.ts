@@ -10,7 +10,7 @@
 // 둘 다 링크 값을 아는 요청에만 열리고, 링크가 꺼짐·기한 지남·초안이면 다른 요청과 같은 404다. Drive 번호·원본 사진 주소·작성자 정보는 담지 않는다.
 // BLOG ①(docs/design/blog.md 4절): {blog:…} 모양은 블로그 길(./blog.ts)로 간다. 링크 길 코드는 그대로다.
 import { type BlogReader, type BlogRequest, parseBlogRequest, readBlog, signPhotos, SIGN_BATCH } from "./blog.ts";
-import { photoLook, publicText, publicValue, PUBLISH_PHOTO_MAX } from "../_shared/ed-schema.mjs";
+import { photoLook, publicLetters, publicText, publicValue, PUBLISH_PHOTO_MAX } from "../_shared/ed-schema.mjs";
 
 export type ShareLinkRow = {
   page_id: string;
@@ -70,6 +70,7 @@ export function noteTitle(note: NoteRow, fallback: string): string {
 // src "share:<id>"로 바꿔 넣는다(주소는 아래에서 그 페이지 소속 기록만 짧게 서명). 그 밖의 사진은 자리만 남는다.
 // 파일 칸(노트 첨부): 이름·크기만 남기고 src(Drive 파일 번호)는 지운다 — 첨부 파일은 공개하지 않는다.
 // 넣은 기록 블록과 그 id는 빼고 기록 링크는 글자만 남긴다(_shared/ed-schema.mjs publicValue — 원본은 비공개 기록이다).
+// 달력 블록은 자리와 보기 종류만 남는다(같은 publicValue — 기준 날짜·고른 캘린더는 나가지 않는다).
 export function noteBlocks(note: NoteRow, photos: Map<string, string> = new Map()): unknown[] {
   const strip = (node: unknown, depth: number): unknown => {
     if (!node || typeof node !== "object" || Array.isArray(node) || depth > MAX_NOTE_DEPTH) return null;
@@ -104,7 +105,7 @@ export function noteBlocks(note: NoteRow, photos: Map<string, string> = new Map(
     const doc = strip(publicValue({ ...inner, type: "doc" }), 0);
     if (doc) return [{ type: "doc", doc: { v: "ed1", doc } }];
   }
-  const lines: string[] = publicText(String(note.raw_text ?? "")).split(/\r?\n/);
+  const lines: string[] = publicLetters(String(note.raw_text ?? "")).split(/\r?\n/);
   const content = lines.map((line) => line ? { type: "paragraph", content: [{ type: "text", text: line }] } : { type: "paragraph" });
   return [{ type: "doc", doc: { v: "ed1", doc: { type: "doc", content } } }];
 }
@@ -168,7 +169,7 @@ export const MAX_MEDIA = PUBLISH_PHOTO_MAX;
 export const PREVIEW_TEXT_MAX = 120;
 export const MAX_IMAGE_BYTES = 1500000;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-const SKIP_TEXT_TYPES = new Set(["image", "file", "video", "embed", "record_embed", "table"]);
+const SKIP_TEXT_TYPES = new Set(["image", "file", "video", "embed", "record_embed", "calendar", "table"]);
 export function cleanPreviewText(raw: string): string | null {
   const flat = String(raw).replace(/\s+/g, " ")
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "").trim();
@@ -429,7 +430,7 @@ export function createShareReadHandler(
           if (head) return reply({ ok: true, page: { title } }, 200);
           if (preview || image) {
             const d = note!.doc && typeof note!.doc === "object" ? note!.doc as Record<string, unknown> : null;
-            const description = (d && d.v === "ed1" ? docPreviewText(d.doc) : null) ?? cleanPreviewText(publicText(String(note!.raw_text ?? "")).replace(/^\[넣은 기록\]$/gm, ""));
+            const description = (d && d.v === "ed1" ? docPreviewText(d.doc) : null) ?? cleanPreviewText(publicLetters(String(note!.raw_text ?? ""), "").replace(/^\[넣은 기록\]$/gm, ""));
             const ordered: string[] = [];
             if (mirror && mirror.size) {
               try {

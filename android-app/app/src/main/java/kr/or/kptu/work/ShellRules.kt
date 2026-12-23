@@ -213,25 +213,31 @@ object ShellRules {
      */
     const val SHARE_TO_NOTE = "ShareToNote"
     const val SHARE_TO_TASK = "ShareToTask"
-    /** S62-22 APP-공유로뉴스보관: 네 번째 칸 'WORK ON+ 저장'(S68-35 옛 'News 보관', 같은 activity-alias 방식). 웹은 글에서 기사 주소만 골라 서버로 보낸다. */
-    const val SHARE_TO_NEWS = "ShareToNews"
-    /** S68-09 READ-읽을거리함: 다섯 번째 칸 'WORK ON+ 저장한 글'(S68-34 옛 'WORK ON+ 읽을 거리', 같은 activity-alias 방식). 웹은 글에서 주소 하나만 골라 읽을 거리에 넣는다. */
+    /** 저장 칸 하나 'WORK ON+ 저장한 글'(옛 'WORK ON+ 읽을 거리', 같은 activity-alias 방식). 웹은 글에서 주소 하나만 골라 저장한 글에 넣는다. 옛 'WORK ON+ 저장'(news)은 요청 4992로 없앴다. */
     const val SHARE_TO_READING = "ShareToReading"
-    val SHARE_TARGETS = setOf("basket", "note", "task", "news", "reading")
+    /** 요청 4992: 'WORK ON+ 저장한 글'은 ShareSaveActivity가 화면 없이 넣는다. 못 넣을 때(로그인 없음·주소 없음 등) 앱을 여는 내보내지 않은 이름. */
+    const val SHARE_TO_READING_OPEN = "ShareToReadingOpen"
+    val SHARE_TARGETS = setOf("basket", "note", "task", "reading")
 
     fun shareTarget(className: String?): String {
         val simple = className?.substringAfterLast('.') ?: return "basket"
         return when (simple) {
             SHARE_TO_NOTE -> "note"
             SHARE_TO_TASK -> "task"
-            SHARE_TO_NEWS -> "news"
-            SHARE_TO_READING -> "reading"
+            SHARE_TO_READING, SHARE_TO_READING_OPEN -> "reading"
             else -> "basket"
         }
     }
 
-    /** 공유를 받으면 여는 주소. 웹 basket-share.js가 번호를 읽고 다리로 목록을 묻는다. */
-    fun shareHome(id: String): String = HOME + "?view=basket&share=" + id
+    /**
+     * 공유를 받으면 여는 주소. 웹 basket-share.js가 번호를 읽고 다리로 목록을 묻는다.
+     * 첫 화면이 곧 넣는 곳이다: 저장한 글 → 저장한 글, 할 일 → 할 일, 노트·기본 공유 → 노트(웹 share-start.mjs SHARE_PLACES와 같은 표).
+     */
+    fun shareHome(id: String, target: String): String = HOME + when (target) {
+        "reading" -> "?view=reading"
+        "task" -> "?view=tasks"
+        else -> "?view=basket&pane=note"
+    } + "&share=" + id
 
     /**
      * 웹이 파일 내용을 받으려고 부르는 주소(https://<허용 호스트>/work/app/__share/<번호>/<순번>)인지.
@@ -253,11 +259,15 @@ object ShellRules {
         data class Get(val id: String?) : ShareMessage()
         data class Done(val id: String) : ShareMessage()
         object Back : ShareMessage()
+        object Failed : ShareMessage()
+        data class FailedDone(val key: String) : ShareMessage()
     }
 
     fun shareMessage(data: String?): ShareMessage? {
         if (data == null) return null
         if (data == "share:back") return ShareMessage.Back
+        if (data == "share:failed") return ShareMessage.Failed
+        if (data.startsWith("share:failed:done:")) return data.substring("share:failed:done:".length).takeIf(ShareSaveRules::isKey)?.let { ShareMessage.FailedDone(it) }
         if (data.startsWith("share:get:")) {
             val id = data.substring("share:get:".length)
             return if (id.isEmpty()) ShareMessage.Get(null) else if (isShareId(id)) ShareMessage.Get(id) else null

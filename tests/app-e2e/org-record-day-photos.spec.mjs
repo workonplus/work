@@ -42,7 +42,11 @@ if(r.request().method()!=='POST')return r.fallback();const body=r.request().post
   if(b.action==='media-url')return ok({url:`${CDN}/orig/${b.id}.png`,kind:'photo',name:b.id,expires_in:3000});
   return r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'action_invalid'})})});
  // 창을 열 때 서버에 묻지 않는다(quiet): 홈이 받아 둔 원드라이브 연결 상태가 있을 때만 줄을 센다 — 받아 둔 상태를 흉내낸다.
+ // 앱이 켜질 때 스스로 묻는 첫 상태 확인(od-warm.js)이 아직 가는 중이면 odStatusCached는 그 답(위 가짜 서버가 붙기 전 = 연결 안 됨)을 나눠 받고 버린다.
+ // 그 첫 확인이 끝난 뒤에 묻고, 그 사이 앱이 읽은 것은 세지 않는다.
+ await page.waitForFunction(()=>window.KPTUOdWarm?.firstDone===true);
  await page.evaluate(async()=>{const m=await import('/app/diary-onedrive.js');await m.odStatusCached(window.KPTURuntime)});
+ od.calls.length=0;
  await clickView(page,'team');await page.locator('[data-so-org="o"]').first().click();
  await expect(page.locator('#wdModal')).toBeVisible();
  await expect(page.locator('#wdInboxClip [data-basket-clip]')).toBeVisible();

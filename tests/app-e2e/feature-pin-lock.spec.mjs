@@ -9,7 +9,7 @@ const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const T0 = Date.parse('2026-10-06T01:00:00Z');
 
 function lockServer({ pin = null, features = [], relock = '5m' } = {}) {
-  const s = { pin, features, relock, fail: 0, blocked: null, calls: [], diaryReads: 0 };
+  const s = { pin, features, relock, fail: 0, blocked: null, calls: [], diaryReads: 0, screenReads: 0 };
   const read = () => ({ has_pin: !!s.pin, features: s.features, relock: s.relock, left: s.blocked ? 0 : 5 - s.fail, blocked_until: s.blocked });
   const tryPin = p => {
     if (s.blocked) return { ok: false, left: 0, blocked_until: s.blocked };
@@ -40,7 +40,13 @@ function lockServer({ pin = null, features = [], relock = '5m' } = {}) {
       return route.fulfill({ status: 404, body: '' });
     });
     // 하루 기록 자료 읽기(app_notes kind=diary)를 센다 — 잠긴 동안 0이어야 한다.
-    page.on('request', req => { const u = req.url(); if (u.startsWith(SB + '/rest/v1/app_notes') && /kind=eq\.diary/.test(u)) s.diaryReads++; });
+    // 홈도 같은 표를 읽는다: '오늘 한 일' 주간 7줄(journal-data.js readWorkWeek)·'오늘 사진' 칸(diary-data.js DIARY_PHOTO_FIELDS). screenReads는 이 둘을 뺀 하루 기록 화면의 읽기만 센다.
+    page.on('request', req => {
+      const u = new URL(req.url()), q = u.searchParams;
+      if (u.origin !== SB || u.pathname !== '/rest/v1/app_notes' || q.get('kind') !== 'eq.diary') return;
+      const homeWeek = q.getAll('journal_day').length === 2 && q.get('limit') === '7', homePhotos = (q.get('select') || '').includes('body_photos:');
+      s.diaryReads++; if (!homeWeek && !homePhotos) s.screenReads++;
+    });
   };
   return s;
 }
@@ -84,7 +90,7 @@ test('켜기 → PIN 정하기 → 하루 기록 잠김(자료 안 읽음) → �
   // 아래 '잠긴 동안 읽지 않음' 수에 섞이지 않게(TODAYPHOTO: 사진 모듈이 하나 늘어 첫 홈 읽기가 조금 늦어짐).
   await expect(page.locator('#journalRoot [data-journal-photos-count]')).not.toHaveText('');
   await page.clock.setFixedTime(new Date(T0 + 6 * 60 * 1000));
-  const readsBefore = server.diaryReads;
+  const readsBefore = server.screenReads;
   await go(page, 'diary');
   await expect(pad(page)).toBeVisible();
   await expect(pad(page).locator('.lk-title')).toHaveText('하루 기록 잠김');
@@ -94,7 +100,9 @@ test('켜기 → PIN 정하기 → 하루 기록 잠김(자료 안 읽음) → �
   await keys(page, '0000');
   await expect(page.locator('#lockView [data-lk-msg]')).toHaveText('PIN이 맞지 않아요 · 4번 남았어요');
   await expect(page.locator('#lockView [data-lk-dots]')).toHaveClass(/lk-shake/);
-  expect(server.diaryReads).toBe(readsBefore);
+  // 늦게 나간 홈의 주간 읽기는 하루 기록 화면이 읽은 것이 아니다(전에는 이것이 섞여 3 ≠ 2가 됐다).
+  await page.evaluate(async () => { const m = await import('/app/journal-data.js'); await m.readWorkWeek(m.viewWeekStart('2026-10-06')); });
+  expect(server.screenReads).toBe(readsBefore);
   await keys(page, '1234');
   await expect(page.locator('#diaryView')).toBeVisible();
   expect(await current(page)).toBe('diary');

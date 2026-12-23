@@ -246,17 +246,32 @@ export function recLinkRef(href) {
   var kind = rec.slice(0, Math.max(0, dot)), id = rec.slice(dot + 1).toLowerCase();
   return EMBED_KIND.test(kind) && SUBNOTE_ID.test(id) ? {kind:kind, id:id} : null;
 }
-// 로그인 없이 읽는 공개 글(공유 링크·블로그)로 나가기 전의 거르기 한 곳: 넣은 기록 블록은 빼고, 기록 링크는 글자만 남긴다.
+// 로그인 없이 읽는 공개 글(공유 링크·블로그)로 나가기 전의 거르기 한 곳: 넣은 기록 블록은 빼고, 기록 링크는 글자만, 달력 블록은 자리만 남긴다.
 // 글자로 적힌 기록 주소(붙여 넣은 주소)도 id가 나가지 않게 EMBED_TEXT로 바꾼다. 받은 값은 고치지 않고 새 값을 돌려준다.
 const REC_URL = /https?:\/\/\S{0,2000}?[?&]rec=[a-z_]{1,40}(?:\.|%2e)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const PUBLIC_DEPTH = 100;
 export function publicText(text) {
   return typeof text === 'string' && text.indexOf('rec=') >= 0 ? text.replace(REC_URL, EMBED_TEXT) : text;
 }
+// 노트 달력 블록(요청 #4349, docs/design/note-calendar-block.md 8절): 공개 글에는 '달력이 있던 자리'와 보기 종류(한 달·한 주·하루)만 남긴다.
+// 기준 날짜·고른 캘린더 키·모양·펼침과 그 밖의 어떤 칸도 나가지 않는다(허용 목록 방식 — 뒤에 칸이 늘어도 새지 않게).
+export const CALENDAR_VIEWS = ['month', 'week', 'day'];
+function publicCalendar(n) {
+  var view = isObject(n.attrs) ? n.attrs.view : '';
+  return {type:'calendar', attrs:{view:CALENDAR_VIEWS.indexOf(view) >= 0 ? view : 'month'}};
+}
+// 서식 없는 노트 글(raw_text)이 공개 글로 나갈 때. 달력 블록이 글자 사본에 남긴 글([달력: 한 달 · 2026년 12월(오늘 따라감)])은
+// 줄 중간(표 칸·목록)에 있어도 기준 날짜를 빼고 seat(기본 [달력], 링크 미리보기는 빈 글)만 남긴다.
+export const CALENDAR_TEXT = '[달력]';
+const CALENDAR_LINE = /\[달력: (?:한 달|한 주|하루) · [^\]\r\n]*\]/g;
+export function publicLetters(text, seat) {
+  return typeof text === 'string' ? publicText(text).replace(CALENDAR_LINE, seat === undefined ? CALENDAR_TEXT : seat) : '';
+}
 export function publicValue(value, depth) {
   var d = depth || 0, i;
   if (!value || typeof value !== 'object') return value;
   if (d > PUBLIC_DEPTH || value.type === 'record_embed') return null;
+  if (value.type === 'calendar') return publicCalendar(value);
   if (Array.isArray(value)) {
     var list = [];
     for (i = 0; i < value.length; i++) {
@@ -269,8 +284,11 @@ export function publicValue(value, depth) {
   for (i = 0; i < keys.length; i++) {
     var k = keys[i], v = value[k];
     if (k === 'marks' && Array.isArray(v)) {
-      var marks = v.filter(function (m) { return !(isObject(m) && m.type === 'link' && isObject(m.attrs) && recLinkRef(m.attrs.href)); });
-      if (marks.length || !v.length) out.marks = marks;
+      // 글자 꾸밈 자리에 낀 블록 모양 값(넣은 기록·달력)은 빼고, 남는 꾸밈도 안쪽까지 같은 거르기를 지난다.
+      var marks = v.filter(function (m) {
+        return !(isObject(m) && (m.type === 'record_embed' || m.type === 'calendar' || (m.type === 'link' && isObject(m.attrs) && recLinkRef(m.attrs.href))));
+      });
+      if (marks.length || !v.length) out.marks = publicValue(marks, d + 1);
     } else out[k] = k === 'text' ? publicValue(publicText(v), d + 1) : publicValue(v, d + 1);
   }
   return out;
