@@ -81,7 +81,7 @@ for(const width of [412,1280]){
     const f=await linkFixture(page,width,{links:[{note_id:N1,meeting_id:R1}]});
     await page.evaluate(async()=>{await window.KPTUViewLoader.load('meetings');window.KPTURouter.go('meetings',{source:'delegated'});});
     await page.evaluate(id=>window.KPTUAreaWindow.open({id}),P1);
-    const area=page.locator('#areaWindow'),detail=page.locator('#ps3DetailModal');const here=async()=>{await expect(area).toBeVisible();await expect(detail).toBeVisible();await expect(page.locator('#ps3Title')).toContainText('가상 임금 교섭');};
+    const area=page.locator('#areaWindow'),detail=page.locator('#ps3DetailModal');const here=async()=>{await expect(area).toBeVisible();await expect(detail).toBeVisible();await expect(page.locator('#ps3Body')).toHaveAttribute('data-project',P1);};
     await here();await page.evaluate(id=>window.KPTUMeetingRoundDetail.open(id),R1);await expect(report(page)).toBeVisible();await expect(report(page)).not.toHaveAttribute('role','region');
     await go(inReport(page),`note:${N1}`);await onNote(page,'가상 첫 노트');await expect(area).toBeHidden();
     await page.goBack();await expect(report(page)).toBeVisible();await expect(report(page)).not.toHaveAttribute('role','region');await here();
@@ -135,7 +135,7 @@ test('생활 노트는 후보에 없고, 다른 화면에서도 방금 생긴 �
   f.tables.app_notes.push({...f.tables.app_notes[1],id:NO,title:'가상 외투',raw_text:'가상',metadata:{folder_id:LIFE}});
   await openNotes(page);await openNote(page,N1);
   await linksOf(page).locator('[data-link-add]').click();await expect(sheet(page)).toContainText('가상 둘째 노트');await expect(sheet(page)).not.toContainText('가상 외투');
-  await page.keyboard.press('Escape');await page.evaluate(()=>window.KPTURouter.go('calendar',{source:'delegated'}));
+  await page.keyboard.press('Escape');await page.evaluate(async()=>{await window.KPTUViewLoader.load('calendar');window.KPTURouter.go('calendar',{source:'delegated'});});await expect(page.locator('#calendarView')).toBeVisible();
   f.tables.app_notes.push({...f.tables.app_notes[1],id:U(7,90),title:'가상 방금 노트',updated_at:'2026-10-06T02:00:00Z'});
   await page.evaluate(ref=>window.KPTULinkOpen({type:'org_record',ref},{kind:'note'}),UP);await expect(rec(page)).toBeVisible();
   await inRec(page).locator('[data-link-add]').click();await expect(sheet(page)).toContainText('가상 방금 노트');await expect(sheet(page)).not.toContainText('가상 외투');

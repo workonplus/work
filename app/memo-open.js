@@ -4,7 +4,7 @@
 import {memoLink, memoKey, GONE_LINE} from './memo-model.mjs';
 import {sourceLocked} from './source-lock.js';
 import {requestNoteDocOpen} from './basket-note-tasks.js';
-import {requestNewsOpen} from './news-request.mjs';
+import {requestNewsOpen, takeNewsOpen} from './news-request.mjs';
 import {requestLibraryDocument} from './basket-library-send.js';
 import {noteExists} from './memo-store.js';
 import {notify} from './small-notice.js';
@@ -83,7 +83,12 @@ export function openMemoSource(memo, {exists = () => undefined, inPlace = null, 
   const run = OPENERS[open.request];
   if (!run) return false;
   // 화면을 옮기지 못했으면(원문 없음·[머물기]·오류) 닫아 둔 창을 그 자리에 다시 연다.
-  const from = window.KPTURouter?.current, stayed = () => { if (window.KPTURouter?.current === from) back?.(); };
+  const from = window.KPTURouter?.current, stayed = () => {
+    if (window.KPTURouter?.current !== from) return;
+    if (open.request === 'reading' && from !== 'reading') window.KPTUReadingOpen = null; // 못 갔으면 열기 부탁을 남기지 않는다
+    if (open.request === 'news') takeNewsOpen();
+    back?.();
+  };
   Promise.resolve().then(() => run({...open, back, mark})).then(stayed, () => { notify('원래 기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); stayed(); });
   return true;
 }

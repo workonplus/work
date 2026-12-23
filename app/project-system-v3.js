@@ -1128,5 +1128,6 @@ window.__KPTU_PROJECT_V3_READY__=boot().catch(err=>{console.error(err);return fa
 window.addEventListener('kptu:view-changed',e=>{if(e.detail?.areas||areaOpen())return;orderMode=false;if(current)closeDetail();else{detailEpoch++;basketTargetId=null;disposeBasketEditor()}placeDetail()});
 // UI-상단줄중간단계(S48-30): 위쪽 줄 '사업영역 관리 › 상위 › 하위'의 상위를 누르면 그 사업영역을 연다(같은 여는 길).
 window.addEventListener('kptu:where-step',e=>{if(e.detail?.view!=='projects')return;const step=String(e.detail?.step||'');if(!step.startsWith('project:'))return;const id=step.slice(8);if(projects.some(p=>p.id===id))void openProject(id)});
-window.KPTUProjects={openId:()=>current&&!$('#ps3DetailModal')?.classList.contains('hidden')?current.id:null,open:openProject,shown:onProjectsView,hide:hideProjects,place:placeDetail,back:onBack};
+window.KPTUProjects={open:openProject,shown:onProjectsView,hide:hideProjects,place:placeDetail,back:onBack};
+window.KPTUProjects.openId=()=>current&&!$('#ps3DetailModal')?.classList.contains('hidden')?current.id:null; // 지금 보이는 상세의 사업영역
 })();
