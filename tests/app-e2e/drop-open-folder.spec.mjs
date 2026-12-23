@@ -46,6 +46,8 @@ for(const two of [false,true])test(`자료실 PC 1280 ${two?'두 칸':'한 칸'}
   await expect(line(page)).toContainText('옮겼어요 1개 → 가상 A 폴더');await expect(line(page).locator('.lu-undo')).toHaveText('되돌리기');
   await expect(page.locator('#documentList .lu-drop-group,#documentList .lu-drop-into')).toHaveCount(0);
   await line(page).locator('.lu-undo').click();await expect.poll(()=>folderOf(s,'b1')).toBe('fb');
+  // 서버가 받은 뒤에도 목록을 다시 읽는 동안은 다음 옮기기를 받지 않는다(library-folders.js run의 busy). '되돌렸어요'가 보이면 받을 수 있다.
+  await expect(line(page)).toContainText('되돌렸어요');
   // #2448 뒤 묶음 끝 [사진 n] 위에 놓아도 그 폴더(한 칸 목록은 전에 아무 일도 없었다).
   await expect(doc('b2')).toBeVisible();
   await dragByName(doc('b2'), page.locator(`${root} .lu-photo-fold`).first());

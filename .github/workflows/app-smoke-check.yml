@@ -62,6 +62,7 @@ on:
       - 'tests/meeting-draft-parser.test.mjs'
       - 'tests/meeting-time.test.mjs'
       - 'tests/seoul-time.test.mjs'
+      - 'tests/calendar-layout-model.test.mjs'
       - 'tests/ui-cleanup-b.test.mjs'
       - 'tests/button-unify.test.mjs'
       - 'tests/ui-check-unify.test.mjs'
@@ -506,6 +507,7 @@ on:
       - 'tests/meeting-draft-parser.test.mjs'
       - 'tests/meeting-time.test.mjs'
       - 'tests/seoul-time.test.mjs'
+      - 'tests/calendar-layout-model.test.mjs'
       - 'tests/ui-cleanup-b.test.mjs'
       - 'tests/button-unify.test.mjs'
       - 'tests/ui-check-unify.test.mjs'
@@ -989,6 +991,9 @@ jobs:
 
       - name: Check meeting Korea time conversions
         run: node --test tests/meeting-time.test.mjs tests/seoul-time.test.mjs tests/time-input.test.mjs tests/meeting-compact.test.mjs tests/select-menu.test.mjs tests/meeting-name-sorts.test.mjs tests/calendar-week-timeline.test.mjs tests/calendar-drag-model.test.mjs tests/calendar-create-slot.test.mjs tests/calendar-pinch-model.test.mjs
+
+      - name: Test month calendar layout model (CALBLK)
+        run: node --test tests/calendar-layout-model.test.mjs
 
       - name: Check time cells and one-line schedule titles split into cells (FORM-시간숫자·WEEKLY-장소칸)
         run: node --test tests/schedule-line-split.test.mjs
