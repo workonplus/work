@@ -19,6 +19,7 @@ for (const width of [412, 1280]) {
     const drag = on => page.evaluate(on => document.querySelector('#basketView [data-note-list]').parentElement.classList.toggle('re-active', on), on); // 공용 끌기 부품이 끄는 동안 붙이는 표시
     await drag(true); release(); await t.settled(); await expect(line(page, 2)).toContainText('가상 노트 3'); await expect(line(page, 4)).toBeVisible();
     await line(page, 0).click(); await page.locator('[data-note-detail] [data-note-more]').dispatchEvent('click'); await page.locator('#noteDocMenu').getByRole('button', {name: '수정', exact: true}).click(); const title = page.locator('#basketView [data-note-title-input]'); await title.fill('고치던 제목'); await drag(false); await page.waitForTimeout(900);
-    await expect(title).toHaveValue('고치던 제목'); expect(t.errors).toEqual([]);
+    await expect(title).toHaveValue('고치던 제목');
+    await title.fill('가상 노트 1'); await page.goBack(); await expect(title).toBeHidden(); await page.goBack(); await expect(line(page, 900)).toBeVisible(); await expect(line(page, 2)).toContainText('다른 기기에서 고친 이름'); expect(t.errors).toEqual([]);
   });
 }
