@@ -24,8 +24,8 @@ async function open(page, width) {
   const log = []; server.gate = url => { log.push(decodeURIComponent(url.pathname + url.search)); };
   const settled = () => expect.poll(() => server.pending === 0 && Date.now() - server.last > 700, {timeout: 30000}).toBe(true);
   const go = async view => { await openScreen(page, view); expect(await screenShown(page, view, {timeout: 30000}), view).not.toBeNull(); };
-  // 목록 전부 읽기(지문 칸이 붙고 id로 좁히지 않은 읽기)만 센다.
-  const whole = table => log.filter(p => p.startsWith(`/rest/v1/${table}?`) && /limit=1000/.test(p) && !/id=(in|gte|lt)\./.test(p) && /_mark&order=(document_date|meeting_at)/.test(p)).length;
+  // 목록 전부 읽기(id로 좁히지 않은 첫 쪽)만 센다.
+  const whole = table => log.filter(p => p.startsWith(`/rest/v1/${table}?`) && /limit=1000&offset=0$/.test(p) && !/id=(in|gte|lt)\./.test(p) && /&order=(document_date|meeting_at)/.test(p)).length;
   const wait = () => page.waitForTimeout(2100); // 방금 물은 판(2초)을 넘긴다
   return {server, log, settled, go, whole, wait, errors};
 }
