@@ -386,3 +386,106 @@ for (const kind of ['task', 'report']) test(`⑤ ${kind}: 앞 창의 저장은 �
   await page.goBack(); if (kind === 'report') { await page.locator('.kptu-ask').getByRole('button', {name: '닫기'}).click(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(0); }
   else { await expect(page.locator(w.box)).toBeHidden(); await lineCount(page, 1); expect(texts(state)).toContain('새 창 글'); }
 });
+
+// ── ⑥ 저장 중에 닫힌 창의 나머지 일(#5032 검토에서 나온 것, 2026-12-24) ──
+const AREA = '00000000-0000-4000-8000-0000000000a1', PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const byKind = kind => WINDOWS.find(x => x.kind === kind);
+// 일정·할 일 창: 잊지 말기에서 보낸 창(onCreated)으로 열고, 일정은 사업영역과 파일도 고른다. 서버가 받은 것을 seen에 적는다.
+async function sentWindow(page, kind, {link = true} = {}) {
+  const seen = {attached: [], linked: [], reads: 0}; seen.link = link;
+  const json = (route, body, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+  await page.route('**/rest/v1/app_project_milestones**', route => {
+    if (route.request().method() !== 'POST') return json(route, []);
+    if (!seen.link) return json(route, {message: 'synthetic'}, 500);
+    const row = route.request().postDataJSON(); seen.linked.push([row.project_id, row.google_event_id, row.title]); return json(route, [row], 201);
+  });
+  const calendar = action => url => url.pathname === '/functions/v1/google-calendar' && url.searchParams.get('action') === action;
+  await page.route(calendar('attach-file'), route => { seen.attached.push(/name="event_id"\r\n\r\n([^\r]*)/.exec(route.request().postDataBuffer().toString('latin1'))?.[1]); return json(route, {ok: true, files: []}); });
+  await page.route(calendar('events'), route => { seen.reads++; return json(route, {events: [{id: 'old', calendarId: 'c', source: 'google', title: '있던 일정', start: '2026-10-20', end: '2026-10-21', allDay: true, files: []}]}); }); // files 칸이 있으면 새 서버: 고르기 칸을 둔다
+  await page.evaluate(async () => { await window.KPTUDeferredFeatures?.loadView?.('calendar'); await window.__KPTU_CALENDAR_PLUS_READY__; });
+  await page.evaluate(kind => { window.__sent = []; void window.KPTUEventCreate.open({title: '보낸 줄', onCreated: id => window.__sent.push(id)}); }, kind);
+  await expect(page.locator('#eventModal')).toBeVisible(); await expect(page.locator('#eventGoogleCalendar')).not.toHaveAttribute('aria-busy', 'true'); await expect(page.locator('#eventGoogleCalendar')).not.toHaveValue('');
+  if (kind === 'task') await page.locator('[data-event-mode="task"]').click();
+  else {
+    await expect.poll(() => page.evaluate(() => (window.__KPTU_GOOGLE_EVENTS__ || []).some(e => Array.isArray(e.files)))).toBe(true);
+    await expect.poll(() => page.evaluate(() => typeof window.__KPTU_RESET_EVENT_PICKS__)).toBe('function'); // 고르기 부품은 달력 뒤에 실린다
+    await page.evaluate(id => { window.__KPTU_RESET_EVENT_PICKS__([], [id]); }, AREA); await expect.poll(() => page.evaluate(() => window.__KPTU_SELECTED_EVENT_AREAS__())).toEqual([AREA]);
+    await page.locator('#eventTaskFiles [data-gt-pick-input]').setInputFiles({name: '가상 그림.png', mimeType: 'image/png', buffer: PNG}); await expect(page.locator('#eventTaskFiles .gt-pick-list li')).toHaveCount(1);
+  }
+  await page.locator('#eventTitle').fill('보낸 줄');
+  return seen;
+}
+const sent = page => page.evaluate(() => window.__sent);
+for (const reopened of [false, true]) test(`⑥ 일정: 저장 중에 닫아도 첨부·사업영역·보낸 줄·목록·알림까지 끝낸다${reopened ? '(새 창을 열어도 그 창에 붙지 않음)' : ''}`, async ({page}) => {
+  const {state, errors} = await start(page, SIZES[0][1]); await installRecords(page);
+  const seen = await sentWindow(page, 'event'), held = await holdSave(page, 'event');
+  await page.locator('#saveEventBtn').click(); await expect.poll(held.seen).toBe(1);
+  await page.locator(byKind('event').close).first().click(); await expect(page.locator('#eventModal')).toBeHidden();
+  if (reopened) {
+    await page.evaluate(() => { void window.KPTUEventCreate.open({title: '새 창 일정', onCreated: () => window.__sent.push('새 창')}); });
+    await expect(page.locator('#eventModal')).toBeVisible(); await expect(page.locator('#eventGoogleCalendar')).not.toHaveValue('');
+    await page.locator('#eventTaskFiles [data-gt-pick-input]').setInputFiles({name: '새 창 그림.png', mimeType: 'image/png', buffer: PNG}); await expect(page.locator('#eventTaskFiles .gt-pick-list li')).toHaveCount(1);
+  }
+  const before = seen.reads; held.go(true);
+  await expect.poll(() => seen.linked).toEqual([[AREA, 'ev1', '보낸 줄']]); await expect.poll(() => seen.attached).toEqual(['ev1']); expect(await sent(page)).toEqual(['ev1']);
+  await expect.poll(() => seen.reads).toBeGreaterThan(before); await expect(page.locator('#toast')).toContainText('등록했습니다');
+  await expect.poll(() => texts(state).includes('보낸 줄')).toBe(false);
+  if (reopened) { await expect(page.locator('#eventModal')).toBeVisible(); await expect(page.locator('#eventTitle')).toHaveValue('새 창 일정'); await expect(page.locator('#eventTaskFiles .gt-pick-list li')).toHaveText(/새 창 그림/); await expect(page.locator('#saveEventBtn')).toBeEnabled(); }
+  expect(errors).toEqual([]);
+});
+test('⑥ 일정: 닫힌 뒤 사업영역 연결이 안 되면 알리고 [다시 시도]로 잇는다(일정은 다시 만들지 않음)', async ({page}) => {
+  await start(page, SIZES[0][1]); await installRecords(page);
+  const seen = await sentWindow(page, 'event', {link: false}), held = await holdSave(page, 'event');
+  await page.locator('#saveEventBtn').click(); await expect.poll(held.seen).toBe(1); await page.locator(byKind('event').close).first().click(); held.go(true);
+  await expect(notice(page)).toContainText('연결은 하지 못했어요'); expect(await sent(page)).toEqual(['ev1']);
+  seen.link = true; await notice(page).getByRole('button', {name: '다시 시도'}).click();
+  await expect.poll(() => seen.linked).toEqual([[AREA, 'ev1', '보낸 줄']]); expect(held.seen()).toBe(1); expect(await sent(page)).toEqual(['ev1']);
+});
+test('⑥ 일정: 닫힌 뒤 다른 사람으로 바뀌면 나머지 일을 하지 않는다', async ({page}) => {
+  await start(page, SIZES[0][1]); await installRecords(page);
+  const seen = await sentWindow(page, 'event'), held = await holdSave(page, 'event');
+  await page.locator('#saveEventBtn').click(); await expect.poll(held.seen).toBe(1); await page.locator(byKind('event').close).first().click();
+  await page.evaluate(() => { const s = window.KPTURuntime.session, was = s.epoch; try { s.epoch = () => was() + 1; } catch { /* 얼린 객체면 아래에서 드러난다 */ } });
+  expect(await page.evaluate(() => window.KPTURuntime.session.epoch())).toBeGreaterThan(0);
+  held.go(true); await page.waitForTimeout(900);
+  expect(seen.linked).toEqual([]); expect(seen.attached).toEqual([]); expect(await sent(page)).toEqual([]);
+});
+test('⑥ 할 일: 저장 중에 닫아도 보낸 줄을 빼고 추가했다고 알리며, 다음 할 일이 막히지 않는다', async ({page}) => {
+  await start(page, SIZES[1][1]); await installRecords(page);
+  await sentWindow(page, 'task'); const held = await holdSave(page, 'task');
+  await page.locator('#saveEventBtn').click(); await expect.poll(held.seen).toBe(1); await page.goBack(); await expect(page.locator('#eventModal')).toBeHidden(); held.go(true);
+  await expect.poll(() => sent(page)).toEqual(['new']); await expect(page.locator('#toast')).toContainText('할 일을 추가했습니다');
+  await open(page, byKind('task')); await write(page, byKind('task'), '다음 할 일'); await page.locator('#saveEventBtn').click(); await expect(page.locator('#eventModal')).toBeHidden();
+});
+const windowStatus = page => page.locator('#edWindow .ed-window-status');
+for (const [answer, said, noticed] of [[true, '', ''], [400, '앞서 쓴 글을 저장하지 못했어요', '저장하지 못했어요'], [500, '앞서 쓴 글이 저장됐는지 확인하지 못했어요', '저장됐는지 확인하지 못했어요']])
+  test(`⑥ 잊지 말기: 다시 연 창의 '저장하는 중' 줄은 앞 저장이 끝나면 ${answer === true ? '지운다' : answer === 400 ? '못 했다고 바꾼다' : '모른다고 바꾼다(서버 오류)'}`, async ({page}) => {
+    const {state} = await start(page, SIZES[1][1]), w = byKind('update'); await installRecords(page);
+    const held = await saveHeld(page, w, '앞 글'); await page.goBack(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(1);
+    await open(page, w); await expect(windowStatus(page)).toContainText('저장하는 중');
+    held.go(answer); if (said) { await expect(windowStatus(page)).toContainText(said); await expect(notice(page)).toContainText(noticed); } else await expect(windowStatus(page)).toHaveText('');
+    await expect(page.locator(w.field)).toHaveText('');
+  });
+test('⑥ 잊지 말기: 끊겨서 됐는지 모르면 목록을 먼저 보라고 한다', async ({page}) => {
+  const {state} = await start(page, SIZES[1][1]), w = byKind('update'); await installRecords(page);
+  let cut; const wait = new Promise(r => { cut = r; }); let seen = 0;
+  await open(page, w); await write(page, w); await page.route(POSTS.update, async route => { if (route.request().method() !== 'POST') return route.fallback(); seen++; await wait; return route.abort('connectionreset'); });
+  await page.locator(SAVE.update).click(); await expect.poll(() => seen).toBe(1); await page.goBack(); await expect(page.locator(w.box)).toBeHidden(); cut();
+  await lineCount(page, 1); await expect(notice(page)).toContainText('저장됐는지 확인하지 못했어요. 목록을 먼저 봐 주세요'); expect(state.live()).toHaveLength(1);
+});
+test('⑥ 사업 보고: 앞 저장이 도는 동안 연 새 창은 잠기지 않고, ✕는 묻고, 뒤에 숨기면 맡겨지고, 바로 저장할 수 있다', async ({page}) => {
+  const {state} = await start(page, SIZES[0][1]), w = byKind('report'); await installRecords(page);
+  const held = await saveHeld(page, w, '앞 글'); await page.locator(w.close).first().click(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(1);
+  await page.evaluate(() => { void window.KPTUReportEntry.open({kind: 'meeting'}); }); await expect(page.locator(w.box)).toBeVisible(); await expect(page.locator(w.field).first()).toBeVisible();
+  const save = page.locator(SAVE.report); await expect(save).toBeEnabled(); await expect(save).not.toHaveText('저장 중…'); await expect(page.locator('#meetingStatus')).toHaveText('');
+  await write(page, w, '새 창 글'); await page.locator(w.close).first().click();
+  const ask = page.locator('.kptu-ask'); await expect(ask).toContainText('저장하지 않고 닫을까요'); await ask.getByRole('button', {name: '계속 쓰기'}).click(); await expect(page.locator(w.box)).toBeVisible();
+  await hide(page); await expect.poll(() => texts(state)).toContain('새 창 글'); await show(page);
+  // 앞 저장이 도는 중에 새 창도 저장한다: 앞 저장의 끝이 새 창의 잠금을 풀지 않는다.
+  let end; const wait = new Promise(r => { end = r; }); let posts = 0;
+  await page.route(POSTS.report, async route => { if (route.request().method() !== 'POST') return route.fallback(); posts++; await wait; return route.fallback(); });
+  await page.locator('#meetingTitle').evaluate(el => { el.value = '가상 회의 둘'; }); await save.click(); await expect.poll(() => posts).toBe(1); await expect(save).toBeDisabled();
+  held.go(true); await expect.poll(() => texts(state).includes('앞 글')).toBe(false); await page.waitForTimeout(400);
+  await expect(page.locator(w.box)).toBeVisible(); await expect(save).toBeDisabled(); await expect(save).toHaveText('저장 중…');
+  end(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(0);
+});
