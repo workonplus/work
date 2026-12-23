@@ -70,6 +70,12 @@
     const at=Number(open.dataset.kptuHistoryIndex),index=window.navigation?.currentEntry?.index;
     if(open.dataset.kptuHistoryIndex&&Number.isInteger(at)&&Number.isInteger(index)&&index>=at)return;
     open.dataset.kptuHistoryClosing='pop';
+    // INPUT-묻지않고버림(앱 점검 02): 닫기 전에 물어볼 것이 있는 창은 주인이 modal.kptuBack을 둔다(닫았으면 true, 그대로 두면 false).
+    // popstate는 창(window)에 바로 오는 사건이라 capture로 걸어도 등록한 차례대로 불린다 — 늦게 받는 화면 모듈이 자기 popstate로 먼저 막을 수 없어 여기서 묻는다.
+    if(typeof open.kptuBack==='function'){
+      if(open.kptuBack()===false){delete open.dataset.kptuHistoryClosing;history.pushState({...(event.state||{}),kptuOverlay:open.id},'',location.href)}
+      return;
+    }
     const button=open.querySelector(`[data-close="${open.id}"],[data-pm2-close="${open.id}"]`);
     if(button)button.click();
     else{

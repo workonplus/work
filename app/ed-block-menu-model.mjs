@@ -18,6 +18,7 @@ export function menuKindOf(typeName, {photoChosen = false} = {}) {
     case 'horizontal_rule': case 'vertical_rule': return 'rule';
     case 'file': return 'file';
     case 'subnote': return 'subnote';
+    case 'calendar': return 'calendar';
     default: return 'other';
   }
 }
@@ -36,6 +37,8 @@ export const MENU_BY_KIND = {
   file: ['copy', 'del'],
   // NTB2 하위 노트 블록: 복제는 없다(같은 노트 블록 둘은 첫 것만 보인다). 삭제 = 저장할 때 그 하위 노트 휴지통.
   subnote: ['del'],
+  // 노트 달력 블록(요청 4349): 보기(월·주·일)는 블록 머리 줄에 늘 있어 메뉴에 두지 않는다(메뉴 8줄 안쪽, RC1-04). 주 모양은 한 주 보기일 때만 나온다.
+  calendar: ['x:cal-today', 'x:cal-pin', 'x:cal-pick', 'x:cal-shape', 'x:cal-fold', 'copy', 'del'],
   other: ['copy', 'del'],
 };
 export const menuKeysFor = kind => (MENU_BY_KIND[kind] || MENU_BY_KIND.other).slice();
