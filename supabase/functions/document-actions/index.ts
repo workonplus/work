@@ -2,6 +2,8 @@ import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { readBoundedJson } from '../_shared/bounded-json.mjs';
 import { createHwpEdit, HwpEditError, restFolderStore } from '../_shared/hwp-edit.ts';
 import { createDocumentText } from '../_shared/document-text.ts';
+import { pdfText } from '../_shared/pdf-text.mjs';
+import { AgreementError, agreementSplit } from './agreement-run.mjs';
 import { renameFile } from './file-rename.ts';
 import { trashFile, restoreFile } from './file-trash.ts';
 import { sendDevInbox, readDevMade } from './dev-inbox.ts';
@@ -473,6 +475,18 @@ Deno.serve(withWebCors(async (req: Request) => {
         const code = typeof (e as { code?: unknown })?.code === 'string' ? (e as { code: string }).code : 'TEXT_FAILED';
         console.error('document-actions read-text failed', safeErrorLog(e));
         return json({ error: safeErrorMessage(e), code }, code === 'TEXT_FAILED' ? 503 : 400);
+      }
+    }
+    // AGREEMENT ②(agreement-run.mjs): 합의서 파일 글을 끝까지 읽어 조항 줄로 나눠 둔다. DB는 내 로그인 열쇠로만(주인 + 운영자 기능 bargaining 정책).
+    // 글은 돌려주지 않는다(상태·개수만). AI 호출 없음.
+    if (action === 'agreement-split') {
+      const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+      try {
+        return json(await agreementSplit(body, { userDb: userDbFor(token), extractFor: (workspaceId: string) => textReader(user.id, workspaceId), pdfText }));
+      } catch (e) {
+        const known = e instanceof AgreementError;
+        if (!known) console.error('document-actions agreement-split failed', safeErrorLog(e));
+        return json({ error: known ? e.code : 'AGREEMENT_FAILED', code: known ? e.code : 'AGREEMENT_FAILED' }, known ? e.status : 503);
       }
     }
     // BRIEF-브리핑룸(docs/design/brief-room.md 4절, brief.ts): 긴 자료 브리핑 시작·잇기. 응답은 작업 상태만(글·브리핑 내용은 화면이 표를 owner RLS로 읽음).
