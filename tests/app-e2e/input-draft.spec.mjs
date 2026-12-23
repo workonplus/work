@@ -457,6 +457,21 @@ test('⑥ 할 일: 저장 중에 닫아도 보낸 줄을 빼고 추가했다고 
   await expect.poll(() => sent(page)).toEqual(['new']); await expect(page.locator('#toast')).toContainText('할 일을 추가했습니다');
   await open(page, byKind('task')); await write(page, byKind('task'), '다음 할 일'); await page.locator('#saveEventBtn').click(); await expect(page.locator('#eventModal')).toBeHidden();
 });
+test('⑥ 할 일: 이미 만든 할 일을 고쳐 저장하는 중에 닫고 새 창을 열어도, 앞 저장을 새 할 일로 세지 않는다', async ({page}) => {
+  await start(page, SIZES[0][1]); await installRecords(page); await sentWindow(page, 'task');
+  let go; const wait = new Promise(r => { go = r; }), actions = [];
+  await page.route(POSTS.task, async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const {action} = route.request().postDataJSON(); actions.push(action);
+    if (action === 'create') { await page.locator('#eventTitle').evaluate(el => { el.value = '보낸 줄 더 씀'; }); return route.fallback(); } // 저장하는 동안 더 써서 창이 남는다
+    await wait; return route.fallback();
+  });
+  await page.locator('#saveEventBtn').click(); await expect(page.locator('#eventStatus')).toContainText('이후 수정한 내용'); expect(await sent(page)).toEqual(['new']);
+  await page.locator('#saveEventBtn').click(); await expect.poll(() => actions).toEqual(['create', 'update']);
+  await page.locator(byKind('task').close).first().click(); await expect(page.locator('#eventModal')).toBeHidden();
+  await page.evaluate(() => { void window.KPTUEventCreate.open({title: '새 창 일정'}); }); await expect(page.locator('#eventModal')).toBeVisible();
+  go(); await expect(page.locator('#toast')).toContainText('할 일을 저장했습니다'); expect(await sent(page)).toEqual(['new']); await expect(page.locator('#eventTitle')).toHaveValue('새 창 일정');
+});
 const windowStatus = page => page.locator('#edWindow .ed-window-status');
 for (const [answer, said, noticed] of [[true, '', ''], [400, '앞서 쓴 글을 저장하지 못했어요', '저장하지 못했어요'], [500, '앞서 쓴 글이 저장됐는지 확인하지 못했어요', '저장됐는지 확인하지 못했어요']])
   test(`⑥ 잊지 말기: 다시 연 창의 '저장하는 중' 줄은 앞 저장이 끝나면 ${answer === true ? '지운다' : answer === 400 ? '못 했다고 바꾼다' : '모른다고 바꾼다(서버 오류)'}`, async ({page}) => {

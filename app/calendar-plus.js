@@ -162,7 +162,7 @@ async function cmSaveTask(){
       if(!cmActive(r))return false;
       if(!cmSaved){attempt={owner,epoch,body,pending:true};cmAttempts.set('task',attempt)}
       const d=cmSaved?await cmCall(r,'/functions/v1/google-tasks?action=update',{method:'POST',body:{action:'update',task_id:cmSaved.record.id,task_list_id:cmSaved.record.taskListId||'@default',...body}}):await createGoogleTask(body,{api:(path,options)=>cmCall(r,path,options)});
-      if(d?.ok===true&&d.task?.id){r.written=true;if(cmSaved&&!attempt)r.updated=true;else{r.made=d.task;r.linked=!d.link_error&&!!d.links?.some?.(l=>l.project_id===body.links[0]?.project_id&&(!l.status||l.status==='confirmed'))}}if(attempt){attempt.pending=false;if(d?.ok===true&&d.task?.id)attempt.record=d.task}
+      if(d?.ok===true&&d.task?.id){r.written=true;if(r.saved)r.updated=true;/* 그 사이 새 창이 열려 cmSaved가 비었어도 이미 만든 것을 고친 저장이다 */else{r.made=d.task;r.linked=!d.link_error&&!!d.links?.some?.(l=>l.project_id===body.links[0]?.project_id&&(!l.status||l.status==='confirmed'))}}if(attempt){attempt.pending=false;if(d?.ok===true&&d.task?.id)attempt.record=d.task}
       if(!cmActive(r))return false; // 창이 먼저 닫힘: 끝맺음은 finally의 cmTaskClosed
       if(d?.ok!==true||typeof d.task?.id!=='string'||!d.task.id||(cmSaved&&d.task.id!==cmSaved.record.id))throw new Error('할 일 저장 결과를 확인하지 못했어요.');
       if(!cmSaved){cmSaved={kind:'task',record:d.task,body,links:cmTaskLinks(d),managedProject:body.links[0]?.project_id||'',unknown:false};/* 잊지 말기에서 보낸 창: 일정 창에서 [할 일]로 바꿔 만들어도 새 할 일이 처음 만들어지면 한 번 알린다(일정 만들기와 같은 onCreated, 요청: 보낸 줄이 안 빠짐) */cmCreated(r,d.task.id)}else{cmSaved.record=d.task;cmSaved.body=body}

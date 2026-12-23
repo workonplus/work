@@ -58,13 +58,14 @@ async function readRows() {
 }
 const dropper = createDropper({call});
 
+// 열려 있는 큰 쓰기 창에 앞 저장의 끝을 알린다. 됐으면 다른 저장이 더 돌지 않을 때만 지운다.
+function tellPrior(result) { if (result === 'saved' && holding.size) return; for (const entry of live) if (!entry.leaving) entry.prior?.(PRIOR_FAILED[result] || ''); }
+
 // ── 창 하나에 붙이기 ──
 // look: input-draft-model.mjs와 같음. el: 이 안에서 쓰고 고르면 살펴본다. resume: 이어 쓰는 창이면 takeDraft가 준 것.
 // fill(body): 이미 열린 창에서 [이어 쓰기]를 골랐을 때 맡겨 둔 글을 창에 넣는 길(고치던 기록이 있는 창만).
 // prior(글): 앞 창의 저장이 끝난 소식을 이 창의 상태 줄에 말하는 길(큰 쓰기 창만). 빈 글 = 끝났으니 '저장하는 중' 말을 지운다.
 // say(글): 이 창 자신의 상태 줄. 큰 쓰기 창(ed-window.js)은 화면을 덮어 작은 알림이 그 밑에 깔리므로 창 안에 말한다. 없으면 작은 알림.
-// 열려 있는 큰 쓰기 창에 앞 저장의 끝을 알린다. 됐으면 다른 저장이 더 돌지 않을 때만 지운다.
-function tellPrior(result) { if (result === 'saved' && holding.size) return; for (const entry of live) if (!entry.leaving) entry.prior?.(PRIOR_FAILED[result] || ''); }
 export function watchDraft({look, el, resume = null, fill = null, prior = null, say = text => notify(text, {error: true})}) {
   let toldFull = false, toldBig = false;
   const askKey = `${KEY}-ask-${newId()}`;
