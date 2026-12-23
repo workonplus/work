@@ -143,8 +143,14 @@ function cmTaskClosed(r,attempt,body,attachFiles){
   cmCreated(r,r.made.id);attachFiles(r.made);window.KPTUGoogleTasks?.invalidateAfterCreate();window.dispatchEvent(new CustomEvent('kptu:google-tasks-changed'));
   if(next&&!r.linked)cmNotify(word('할 일은 추가했어요. 사업영역 연결은 확인하지 못했어요. 할 일을 열어 확인해 주세요.'),{error:true});else if(!r.handed)cmToast('할 일을 추가했습니다.');
 }
+// STAB-갈래4흔들림: 고른 파일의 같은 파일 찾기가 끝난 뒤에 파일을 읽는다(빠진 채 저장되지 않게). 할 일·일정 같은 길. 기다리는 사이 창이 닫혔거나 새로 열렸으면 false(저장하지 않는다).
+async function cmFilesSettled(){
+  const w=cmFiles?.settled?.();if(!w)return true;
+  const seq=cmFormEpoch;await w;
+  return seq===cmFormEpoch&&!document.querySelector('#eventModal').classList.contains('hidden');
+}
 async function cmSaveTask(){
-  {const w=cmFiles?.settled?.();if(w)await w} // STAB-갈래4흔들림: 고른 파일의 같은 파일 찾기가 끝난 뒤에 파일을 읽는다(빠진 채 저장되지 않게)
+  if(!await cmFilesSettled())return false;
   if(cmSavePending)return false;
   const title=document.querySelector('#eventTitle').value.trim();if(!title){cmStatus('제목을 입력해 주세요.',true);cmFocusTitle();return false}
   const owner=cmOwner(),epoch=cmSession();if(!owner){cmStatus('로그인이 필요합니다.',true);return false}
@@ -233,7 +239,7 @@ async function cmRetryLink(){
   finally{if(cmRequest===r){cmRequest=null;cmSavePending=false;if(cmSameSession(r)&&r.seq===cmFormEpoch)cmSetBusy(false)}}
 }
 async function cmSaveGoogle(){
-  if(cmMode==='task')return cmSaveTask();if(cmSavePending)return false;
+  if(cmMode==='task')return cmSaveTask();if(cmSavePending||!await cmFilesSettled()||cmSavePending)return false;
   let body;
   try{const f=cmForm(),calendar=document.querySelector('#eventGoogleCalendar').value;if(!calendar)throw new Error('Google 세부 캘린더를 선택해 주세요.');body={action:cmSaved?.kind==='event'?'update-event':'create-event',calendar_id:cmSaved?.kind==='event'?cmSaved.record.calendarId:calendar,...(cmSaved?.kind==='event'?{event_id:cmSaved.record.id}:{}),title:f.title,memo:f.memo,location:f.location,color_hex:f.color_hex,all_day:f.allDay,organization_ids:[...(window.__KPTU_SELECTED_EVENT_ORGS__?.()||[])]};if(cmSaved?.kind==='event'&&calendar!==cmSaved.record.calendarId)body.target_calendar_id=calendar;if(f.allDay){body.start_date=f.startDate;body.end_date=f.endDate}else{body.start_iso=f.start_iso;body.end_iso=f.end_iso}}catch(e){cmStatus(e.message||String(e),true);return false}
   const r={owner:cmOwner(),epoch:cmSession(),seq:cmFormEpoch,snapshot:cmSnapshot(),selected:document.querySelector('#eventGoogleCalendar').value,files:!cmSaved&&cmEventFilesOn?cmFiles?.files()||[]:[],areas:cmEventAreas(),onCreated:cmOnCreated,saved:cmSaved};if(!r.owner){cmStatus('로그인이 필요합니다.',true);return false}
