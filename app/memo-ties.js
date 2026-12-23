@@ -5,6 +5,7 @@ import {MENU_WORDS} from './menu-words.mjs';
 import {removeMemo, restoreMemo} from './memo-store.js';
 import {notify} from './small-notice.js';
 
+export const MEMO_TIE_LEFT = ' · 연결한 곳에는 지워진 메모로 남아요'; // ui-words-ok 설계 3-5 알림 문구
 // 옛 노트 댓글 줄(legacy)은 끝점이 아니다.
 export const memoTies = m => (m?.id && !m.legacy ? countOf('memo', m.id) || 0 : 0);
 // 메모 메뉴 항목에 끼우기: [연결 N개 보기]는 맨 위, [연결하기]는 맨 아래 [메모 삭제] 바로 위.
@@ -19,11 +20,10 @@ export function runMemoTies(act, m, anchor) {
   void open(act, m, anchor).catch(() => notify('연결을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}));
   return true;
 }
+// 여는 길은 loader-v2.js가 둔 KPTULinkOpen(link-open.js openTies). 여기서 직접 부르면 기록 창 ↔ 메모 칸이 순환 참조가 된다.
 async function open(act, m, anchor) {
-  const me = {type: 'memo', ref: m.id}, title = String(m.body || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  if (act === 'link') { const {openLinkPickerFor} = await import('./link-line.js'); return void await openLinkPickerFor(anchor, {me, title}); }
-  const {openRecordSheet} = await import('./record-sheet.js');
-  openRecordSheet({row: {raw_text: String(m.body || ''), summary: null}, title: '메모', meta: m.target_title || '', trigger: anchor, history: true, tie: {...me, title}});
+  const title = String(m.body || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  await window.KPTULinkOpen({type: 'ties', act, me: {type: 'memo', ref: m.id}, title, name: '메모', text: m.body, place: m.target_title}, {trigger: anchor});
 }
 // 메모 삭제: 바로 지우고 '메모를 삭제했어요 · [되돌리기]'(같은 글로 다시 남김, 연결도 옮김). 이어진 메모면 반대쪽에 남는다고 함께 알린다. 돌려줌: 지운 메모, 못 지웠으면 null.
 export async function dropMemo(m, {onRestored = null} = {}) {
@@ -32,7 +32,7 @@ export async function dropMemo(m, {onRestored = null} = {}) {
   let was;
   try { was = await removeMemo(m.id); }
   catch { notify('메모를 삭제하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); return null; }
-  if (was) notify(`메모를 삭제했어요${tied ? ' · 연결한 곳에는 지워진 메모로 남아요' : ''}`, {deleted: true, label: '메모 삭제', undo: async () => { // ui-words-ok 설계 3-5 알림 문구
+  if (was) notify('메모를 삭제했어요' + (tied ? MEMO_TIE_LEFT : ''), {deleted: true, label: '메모 삭제', undo: async () => {
     try { await restoreMemo(was); onRestored?.(); } catch { notify('메모를 되돌리지 못했어요.', {error: true}); }
   }});
   return was;

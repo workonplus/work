@@ -14,7 +14,7 @@ import {partStyles} from './part-styles.js';
 import {addConnection} from './link-store.js';
 import {moveTies, tiesChanged} from './link-ties.js'; // LINK-서로연결(요청 4325): [노트로 이어 쓰기]·[되돌리기] 때 연결 옮기기
 import {countOf, onCounts} from './link-counts.js';
-import {memoTies, withMemoTies, runMemoTies, dropMemo} from './memo-ties.js';
+import {memoTies, withMemoTies, runMemoTies, dropMemo, MEMO_TIE_LEFT} from './memo-ties.js';
 import {MENU_WORDS} from './menu-words.mjs';
 import {swatchHtml} from './color-swatch.mjs';
 // S67-41: 이 부품의 모양 파일(part-styles.js 표)을 부품이 열리기 전에 붙인다 — 화면 모양 목록에 없어도 꾸밈 없이 그려지지 않게.
@@ -248,7 +248,7 @@ export async function eraseMark(h) {
   const src = srcOfRow(h);
   const left = memos.length - gone.length; // 서버가 못 지운 메모(알림 한 줄에 함께 알림 — 알림은 한 번에 하나만 보인다)
   const text = (gone.length ? '형광펜과 메모를 삭제했어요' : '형광펜을 삭제했어요') + (left ? ` · 메모 ${left}개는 남았어요 · 메모 탭에서 삭제해 주세요` : '');
-  notify(text + (tied ? TIE_LEFT : memoTied ? ' · 연결한 곳에는 지워진 메모로 남아요' : ''), {deleted: true, label: gone.length ? '형광펜·메모 삭제' : '형광펜 삭제', undo: async () => {
+  notify(text + (tied ? TIE_LEFT : memoTied ? MEMO_TIE_LEFT : ''), {deleted: true, label: gone.length ? '형광펜·메모 삭제' : '형광펜 삭제', undo: async () => {
     const back = await addHighlight(src, h.quote, {prefix: h.quote_prefix || '', suffix: h.quote_suffix || ''}, null, {kind: 'highlight', color: h.mark_color});
     await bringTies(h.id, back.id);
     for (const m of gone) await restoreMemo(m);
@@ -503,17 +503,9 @@ const penMemoButton = h => (MEMO_TYPES.includes(h.source_type) ? `<button type="
 const tieView = h => { const n = countOf('highlight', h.id); return n ? `<button type="button" class="row-act" data-hl-menu="ties">연결 ${n}개 보기</button>` : ''; };
 const tieActs = `<button type="button" class="row-act" data-hl-menu="note">${MENU_WORDS.noteContinue}</button><button type="button" class="row-act" data-hl-menu="link">${MENU_WORDS.link}</button>`;
 const tieTitle = h => String(h.quote || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-async function linkFrom(h, anchor) {
-  const {openLinkPickerFor} = await import('./link-line.js');
-  await openLinkPickerFor(anchor, {me: {type: 'highlight', ref: h.id}, title: tieTitle(h), newNote: {
-    create: title => createNoteDoc({title: String(title || '새 노트').slice(0, 120), raw_text: ''}, rt()),
-    open: saved => openNewNote(saved)}});
-}
-async function showTies(h, anchor) {
-  const {openRecordSheet} = await import('./record-sheet.js');
-  const me = {type: 'highlight', ref: h.id};
-  openRecordSheet({row: {raw_text: String(h.quote || ''), summary: null}, title: '밑줄', meta: h.source_title || '', trigger: anchor, history: true, tie: {...me, title: tieTitle(h)}});
-}
+const openTies = (act, h, anchor) => window.KPTULinkOpen({type: 'ties', act, me: {type: 'highlight', ref: h.id}, title: tieTitle(h), name: '밑줄', text: h.quote, place: h.source_title, newNote: {
+  create: title => createNoteDoc({title: String(title || '새 노트').slice(0, 120), raw_text: ''}, rt()),
+  open: saved => openNewNote(saved)}}, {trigger: anchor});
 const markMenu = createAnchoredMenu({id: 'hlMarkMenu', className: 'topline-add-menu os-menu hl-menu', label: '밑줄 메뉴', historyKey: 'kptuHighlightMenu', key: t => t?.dataset?.hlId || '', boxWidth: 240, actDetached: true,
   render: id => {
     const h = highlightById(id);
@@ -535,8 +527,8 @@ const markMenu = createAnchoredMenu({id: 'hlMarkMenu', className: 'topline-add-m
     const a = button.dataset.hlMenu, at = active.trigger?.isConnected ? active.trigger : null;
     if (a === 'color') { void recolorMark(h, button.dataset.hlColor); return; }
     if (a === 'erase') { void eraseMark(h); return; }
-    if (a === 'link') { void linkFrom(h, at).catch(() => notify('연결 창을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false})); return; }
-    if (a === 'ties') { void showTies(h, at).catch(() => notify('연결을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false})); return; }
+    if (a === 'link') { void openTies('link', h, at).catch(() => notify('연결 창을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false})); return; }
+    if (a === 'ties') { void openTies('ties', h, at).catch(() => notify('연결을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false})); return; }
     if (a === 'pen-memo') { const m = markMemo(h); if (m) void editMemoRow(m, at); else void memoOnRow(h, at); return; }
     if (a === 'source') menuSource?.(h); else if (a === 'memo') void editMemo(h, at); else if (a === 'note') void noteWithNotice([h]); else if (a === 'copy') void copyHighlight(h); else if (a === 'delete') void deleteHighlight(h, at);
   }});

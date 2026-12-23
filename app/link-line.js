@@ -20,7 +20,7 @@ const live = () => { for (const [host, line] of mounted) if (!host.isConnected) 
 // 듣는 귀는 이 모듈에 하나씩만(칸마다 붙이지 않는다).
 window.addEventListener('kptu:feature-lock-changed', () => { for (const line of live()) line.repaint(); if (pick) sheet?.render(); });
 window.addEventListener('kptu:ties-changed', e => { for (const line of live()) if (line.self !== e.detail?.from) line.reload(); });
-const opening = new Set(); // 여는 중인 줄
+const opening = new Set(); // 누른 뒤 아직 열리지 않은 줄
 let folded = false; // 접힘 기억(이 화면 메모리만)
 window.addEventListener('kptu:session-changed', () => { folded = false; });
 
@@ -134,7 +134,7 @@ function createLine(host, first) {
     if (rowLocked(row)) { window.KPTUFeatureLock?.askHere?.({title: lockedTitle(lockType(row)), from: t}); return; }
     const from = {...(opts.from || {}), trigger: t};
     // 여는 길은 loader-v2.js가 둔 KPTULinkOpen(누를 때 link-open.js를 부름). 여기서 직접 부르면 여는 화면들과 순환 참조가 된다.
-    if (opening.has(row.key)) return; // 빠르게 두 번 눌러도 한 번(같은 기록을 여는 중)
+    if (opening.has(row.key)) return; // 빠르게 두 번 눌러도 한 번(같은 기록이 열릴 때까지)
     opening.add(row.key);
     void Promise.resolve().then(() => window.KPTULinkOpen(row, from)).catch(() => notify('기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false})).finally(() => opening.delete(row.key));
   };

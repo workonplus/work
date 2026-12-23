@@ -202,7 +202,13 @@ function unsaved(only = null) {
 
 // from: {kind:'note'|'meeting'|'sheet'|'event', back(), trigger}. 돌려줌 없음(실패는 알림).
 // 길마다 따로 하지 않고 여기서 차례대로: ① 쓰던 것 묻기 ② 창이면 그 위에 겹쳐 열기 ③ 다른 노트·화면이면 떠날 때의 겹을 기억하고 옮기기.
+// 밑줄·메모 메뉴: act 'link' = 고르기 창, 'ties' = 그 글과 '연결' 줄만 있는 기록 창.
+async function openTies({act, me, title, name, text, place, newNote = null}, trigger) {
+  if (act === 'link') return void await (await import('./link-line.js')).openLinkPickerFor(trigger, {me, title, newNote});
+  openRecordSheet({row: {raw_text: String(text || ''), summary: null}, title: name, meta: place || '', trigger, history: true, tie: {...me, title}});
+}
 export async function openLinkTarget(row, from = {}) {
+  if (row.type === 'ties') return openTies(row, from.trigger || null);
   const {type, ref} = row, trigger = from.trigger, inWindow = from.kind === 'sheet' || from.kind === 'meeting' || from.kind === 'event';
   // 밑줄·메모는 원문(home)을 열고 그 자리로. 나머지는 그 기록.
   const part = type === 'highlight' || type === 'memo', home = part ? row.homeType : type;
