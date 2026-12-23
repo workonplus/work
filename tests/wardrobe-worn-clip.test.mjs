@@ -149,3 +149,34 @@ test('신발 속 발: 발등이 신발 입구보다 먼저 벌어지면 입구 �
   assert.equal(m.footMask(body, null, C, R), null); assert.equal(m.footMask(body, new Uint8Array(C * R), C, R), null);
   const bare = draw([38, 60, 8, 80], [54, 60, 8, 80]); assert.equal(m.footMask(bare, draw(...both([[35, 136, 13, 10]])), C, R), null, '나온 발이 없으면 자를 것 없음');
 });
+
+// 허리 그림: 세로줄마다 밝기. 선 = [맨 위에서 가운데 깊이, 옆 끝 깊이, 어둡기(0~1), 굵기]. 옆 끝에서 만나는 선만 앞 허리선이고(뒤 허리단이 보임), 끝까지 떨어진 선은 허리단 아래 선이다.
+const waist = (strokes, {top = () => 700, base = 150, skip = () => false} = {}) => Array.from({length: 45}, (_, i) => { const x = 370 + 260 * (i + 2) / 48, u = Math.abs(x - 500) / 130; return {x, top: Math.round(top(u)), lum: Array.from({length: 58}, (_, y) => { let v = y < 3 ? .75 : 0; if (!skip(i)) for (const [mid, end, dark, thick = 2] of strokes) if (Math.abs(y - (mid - (mid - end) * u * u)) <= thick / 2) v = Math.max(v, dark); return base * (1 - v); })}; });
+const FULL_BAND = [[5, 5, .3, 1], [30, 22, .75]];
+test('앞 허리선: 허리단 아래 선·박음질·고리만 있는 바지는 찾지 않는다(앞 허리단이 맨 위)', () => {
+  const curved = {top: u => 710 - 6 * u * u};
+  for (const [why, lines] of [['검은 아래 선', waist(FULL_BAND, curved)], ['짙은 바지', waist(FULL_BAND, {...curved, base: 45})], ['두꺼운 허리단', waist([[36, 32, .7]])], ['옅은 아래 선', waist([[28, 20, .3]])], ['옆이 많이 좁은 허리단', waist([[30, 13, .75]])], ['고무줄 바지', waist([])]]) assert.equal(m.frontRim(lines, [370, 630]), null, why);
+});
+test('앞 허리선: 뒤 허리단이 보이는 바지는 허리단 아래 선이 더 진해도 옆 끝에서 만나는 선을 찾고, 선을 따라간다', () => {
+  for (const [why, depth, options] of [['밝은 바지', 13, {}], ['짙은 바지', 18, {base: 45}], ['위가 볼록', 19, {top: u => 705 + 5 * u * u}], ['얕은 틈', 9, {}], ['고리가 가린 줄', 14, {skip: i => i % 12 < 3}], ['작은 사본처럼 옅은 선', 14, {dark: .3}]]) {
+    const got = m.frontRim(waist([[5, 5, .15, 1], [depth, 1, options.dark || .7], [depth + 28, 28, .85]], options), [370, 630]), top = options.top || (() => 700); assert.ok(got, why);
+    for (const {x, y} of got.points) { const u = Math.abs(x - 500) / 130; assert.ok(Math.abs(y - (top(u) + depth - (depth - 1) * u * u)) <= 3, `${why} (${x}, ${y})`); }
+    assert.ok(Math.abs(got.end - top(1)) <= 5, `${why}: 옆 끝에서 만남`);
+  }
+});
+test('어깨 위로 얇게 남은 몸: 윤곽선 두께만큼은 감추고, 목·넓게 드러난 어깨·민소매 팔·허리 맨살은 그대로', () => {
+  // 목 폭 10, 어깨는 y 33. 옷이 한 칸 낮으면 한 칸이 남는다
+  const body = draw([41, 6, 18, 20], [45, 26, 10, 8], [30, 33, 40, 13], ...LIMBS), pants = draw([37, 70, 26, 70]), low = y => draw([29, y, 42, 12], [29, y, 7, 50], [64, y, 7, 50], [36, y, 28, 34]);
+  const seen = (...worn) => { const f = m.bodyMask(body, worn, C, R); return (x, y) => !f || f[y * C + x] > 0; }, shirt = seen(low(34), pants);
+  for (const x of [32, 38, 42, 57, 62, 68]) assert.equal(shirt(x, 33), false, `어깨 윤곽 ${x}`); for (const [x, y] of [[50, 30], [46, 32], [53, 33], [50, 15]]) assert.ok(shirt(x, y), `목·얼굴 (${x}, ${y})`); assert.ok(shirt(50, 69), '허리 맨살 한 줄');
+  const round = seen(draw([29, 34, 15, 12], [56, 34, 15, 12], [36, 40, 28, 34]), pants); assert.ok(round(43, 33) && round(56, 33) && round(50, 36), '라운드 목선이 시작되는 자리'); assert.equal(round(36, 33), false, '라운드 옷의 어깨 윤곽');
+  const wide = seen(low(36), pants); for (const x of [32, 38, 62]) assert.ok(wide(x, 34), `크게 드러난 어깨 ${x}`);
+  const vest = seen(draw([38, 33, 5, 40], [57, 33, 5, 40], [38, 45, 24, 26]), pants); for (const [x, y] of [[32, 33], [35, 40], [67, 33], [50, 38]]) assert.ok(vest(x, y), `민소매 맨살 (${x}, ${y})`);
+});
+
+// 모자·소품은 몸에 걸친 옷이 아니다: 어깨·팔·목을 재는 계산은 있으나 없으나 같다(요청 4885번 검증).
+test('어깨 윤곽: 바지·신발과 함께 입어도 어깨 높이는 윗옷만으로 재고, 윗옷이 없으면 감출 어깨도 없다', () => {
+  const body = draw([41, 6, 18, 20], [45, 26, 10, 8], [30, 33, 40, 13], ...LIMBS), shirt = draw([29, 34, 42, 12], [29, 34, 7, 50], [64, 34, 7, 50], [36, 34, 28, 34]), pants = draw([37, 70, 26, 70]), tall = draw([37, 5, 26, 135]);
+  const shown = (worn, tops) => { const f = m.bodyMask(body, worn, C, R, tops); return [32, 38, 62, 68].map(x => !f || f[33 * C + x] > 0); };
+  assert.deepEqual(shown([shirt, pants], [shirt]), [false, false, false, false]); assert.deepEqual(shown([shirt, tall], [shirt]), [false, false, false, false], '윗옷이 아닌 것이 머리까지 올라와도'); assert.deepEqual(shown([pants], []), [true, true, true, true]);
+});
