@@ -17,7 +17,7 @@ const DETAIL = { level: 'full', summary: '가상 저장 요약.', key_sentences:
 
 // ai: 'ok' | 'fail' | 'hold'(gate를 열 때까지 답하지 않음). saved: 글 id → 저장본(내 자세히 표 한 줄).
 async function server(page, { ai = 'ok', saved = {} } = {}) {
-  const s = { ai, calls: [], savedReads: [], gate: null, open: null };
+  const s = { ai, calls: [], savedReads: [], gate: null, open: null, savedGate: null }; // savedGate: 저장본 읽기의 답을 붙들어 두는 약속
   s.gate = new Promise(r => { s.open = r; });
   await page.route(SB + '/**', async route => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname, method = req.method();
@@ -35,6 +35,7 @@ async function server(page, { ai = 'ok', saved = {} } = {}) {
     const table = p.startsWith('/rest/v1/') ? p.slice('/rest/v1/'.length) : '';
     if (table === 'app_outside_now_details') {
       s.savedReads.push(decodeURIComponent(u.search));
+      if (s.savedGate) await s.savedGate;
       const id = (u.searchParams.get('article_id') || '').replace(/^eq\./, '');
       return ok(saved[id] ? [saved[id]] : []);
     }
@@ -127,6 +128,27 @@ for (const width of [412, 1280]) {
     await openParts(nd(page), 'summary');
     await expect(nd(page).locator('[data-nd-summary] .nd-sum')).toHaveText('가상 저장 요약.');
     await expect(nd(page).locator('.nd-wait')).toHaveCount(0);
+    expect(s.calls.filter(c => c.outside_post_id === P1).length).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
+  // STAB-오늘흔들림: 다시 연 글의 저장본 읽기가 앞서 나간 요약 답보다 늦으면, 칩이 그 답을 못 보고 요약을 한 번 더 물었다(AI 호출 두 번).
+  test(`요약 겹침 막기 ${width}: 다시 연 글의 저장본 읽기가 요약 답보다 늦어도 요청은 한 번`, async ({ page }) => {
+    test.setTimeout(60000);
+    const { errors, s } = await start(page, width, { ai: 'hold' });
+    await openPost(page, P1);
+    await openParts(nd(page), 'summary');
+    await expect.poll(() => s.calls.filter(c => c.outside_post_id === P1).length).toBe(1);
+    await leave(page, width);
+    let letSaved; s.savedGate = new Promise(r => { letSaved = r; });
+    const reads = s.savedReads.length;
+    await openPost(page, P1);
+    await openParts(nd(page), 'summary');
+    await expect.poll(() => s.savedReads.length).toBe(reads + 1); // 저장본 읽기는 나갔고 답은 붙들려 있다
+    const answered = page.waitForResponse(r => r.url().includes('/functions/v1/ai-assist') && r.request().postDataJSON()?.outside_post_id === P1);
+    s.open(); await (await answered).finished();
+    letSaved();
+    await expect(nd(page).locator('[data-nd-summary] .nd-sum')).toHaveText('가상 저장 요약.');
     expect(s.calls.filter(c => c.outside_post_id === P1).length).toBe(1);
     expect(errors).toEqual([]);
   });
