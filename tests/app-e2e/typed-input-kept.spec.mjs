@@ -52,8 +52,8 @@ const ORG_ROWS=[
 
 for(const width of [1280,412])for(const r of ORG_ROWS)test(`${width} ${r.name}: 옆 조직·뒤로가기는 한 번 묻고 아니오면 그대로, 뒤에서 온 갱신은 묻지 않고 그대로`,async({page})=>{
   const {state,errors}=await orgFixture(page,width);
-  if(width===1280)await openOrg(page,width,'oa'); // 뒤로가기가 돌아갈 앞 조직
-  const id=width===1280?'ob':'oa',other=width===1280?'oc':'ob';
+  if(width===1280){await shown(page,'oa');await openOrg(page,width,'oc')} // 뒤로가기가 돌아갈 앞 조직
+  const id=width===1280?'ob':'oa',other=width===1280?'oa':'ob';
   await openOrg(page,width,id);
   await r.write(page,id);await r.kept(page);
   // ④ 뒤에서 온 갱신 신호: 다시 읽어도 글은 그대로, 물음 없음.
@@ -86,7 +86,8 @@ for(const width of [1280,412])test(`${width} 조직 기록 입력칸: 다른 메
   const {state,errors}=await orgFixture(page,width);
   await openOrg(page,width,'ob');await box(page).fill(WRITTEN);
   await page.locator('#wdInboxClip input[type=file]').first().setInputFiles(FILE);await expect(attached(page)).toContainText('합성표');
-  const go=view=>page.evaluate(v=>{void window.KPTURouter.go(v)},view);
+  // 폰에서는 창이 메뉴를 덮으므로 창 안의 연결 줄처럼 openFrom으로 다른 화면에 간다.
+  const go=view=>page.evaluate(([v,phone])=>{if(phone&&v!=='team')void window.KPTURouter.openFrom(v,()=>{});else void window.KPTURouter.go(v)},[view,width===412]);
   await go('home');await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).toBe('home');await expect(page.locator('#wdModal')).toBeHidden();
   // 다른 화면 위에서 다른 조직을 연다: 묻고, 아니오면 열지 않는다.
   await callOpen(page,'oc');await expect.poll(()=>state.asked.length).toBe(1);
