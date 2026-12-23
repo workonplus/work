@@ -1,5 +1,5 @@
 // 돌아보기 보고서 글쓰기(kind=review_report, 요청 #4182 12/19 확정, 기준 docs/design/approved/review-report.md).
-// 순수 함수만 둔다(요청 검사, 재료 만들기, 지시문, 답 형식, 답 검사). 날짜·기간은 review-dates.ts, 진행 그림은 review-lanes.ts, 달력·물음 규칙은 review-rules.ts, 입출력은 handler.ts runReviewReport.
+// 순수 함수만 둔다(요청 검사, 재료 만들기, 지시문, 답 형식, 답 검사). 날짜·기간은 review-dates.ts, 합의·투표 날짜 읽기는 review-lanes.ts, 달력·물음 규칙은 review-rules.ts, 입출력은 handler.ts runReviewReport.
 // - 화면은 기간과 서버가 못 읽는 일정(구글 캘린더)만 보낸다. 하루 기록·조직 기록·조직 단계·사업 보고·프로젝트는 서버가 호출한 사람의 로그인으로 읽는다(owner RLS).
 // - 글은 두 단계다. ① 주마다 따로: 그 주 재료만 보고 날마다의 사실(번호·날짜·누가 한 일인지·얼마나 큰 일인지)과 짧은 말·마디를 뽑는다.
 //   ② 한 번: 서버 검사를 지난 사실 목록만 보고 제목·여는 글·주별 이야기·물음을 쓴다. 문장마다 근거 사실 번호를 단다.
@@ -16,7 +16,7 @@ import { type CalendarFill, sentences } from "./review-rules.ts";
 import { parseWebzine, type WebzineRequest } from "./review-webzine-request.ts";
 
 export { AHEAD_DAYS, datesIn, isRealDay, LANE_BACK, laneReadFrom, plusDays, reviewPeriodOf, type ReviewPeriod, type ReviewUnit } from "./review-dates.ts";
-export { laneCover, laneHeadline, marksIn, reviewLanes, voteRate, type Lane, type LaneMark, type LaneResult, type ReviewAsk, type ReviewEvent, type ReviewOrg, type ReviewRecord, type ReviewStage } from "./review-lanes.ts";
+export { marksIn, reviewLanes, type Lane, type LaneMark, type LaneResult, type ReviewAsk, type ReviewEvent, type ReviewOrg, type ReviewRecord, type ReviewStage } from "./review-lanes.ts";
 export { calendarFill, recordAsks, shortWord } from "./review-rules.ts";
 export { privateLine } from "../_shared/review-private.mjs";
 
@@ -33,7 +33,7 @@ export const REVIEW_REPORT_BODY_BYTES = REVIEW_REPORT_LIMITS.bodyBytes;
 
 // ---- 요청 ----
 // {kind, unit, from, diary, events:[{day, to, time, title, skip}]}. diary:false = 하루 기록을 잠근 사람(잠근 글이 보고서 화면에 드러나지 않게 서버가 읽지도 않는다).
-// hide = 사용자가 돌아보기 진행 그림에서 뺀 줄(조직 이름)·표시(이름|종류|시작|끝). 그림·글 재료에서 뺀다(원본 기록은 그대로, 요청 4878).
+// hide = 진행 그림이 있던 때(2026-12-24 보류) 사용자가 뺀 줄(조직 이름)·표시(이름|종류|시작|끝). 달력·물음에서 뺀다(원본 기록은 그대로, 요청 4878).
 // v 없음 = 지금 화면(lead·weeks 답). v:2 = 웹진 화면(themes 답, review-themes.ts)이고 사진 목록·남길 덩어리·부분 다시 쓰기를 더 받는다.
 export type ReviewReportRequest = { period: ReviewPeriod; diary: boolean; events: ReviewEvent[]; hide: string[]; webzine?: WebzineRequest };
 export function parseReviewReportRequest(b: Record<string, unknown>): ReviewReportRequest | null {
@@ -49,7 +49,7 @@ export function parseReviewReportRequest(b: Record<string, unknown>): ReviewRepo
     const e = v as Record<string, unknown>;
     if (Object.keys(e).sort().join(",") !== "day,skip,time,title,to") return null;
     if (!isRealDay(e.day) || !isRealDay(e.to) || e.to < e.day || typeof e.skip !== "boolean") return null;
-    if (e.to < period.laneFrom || e.day > plusDays(period.to, AHEAD_DAYS)) return null; // 기간 바로 뒤 이레는 진행 그림의 예정에만 쓴다(inPeriod)
+    if (e.to < period.laneFrom || e.day > plusDays(period.to, AHEAD_DAYS)) return null; // 기간 바로 뒤 이레는 예정 날짜를 맞춰 볼 때만 쓴다(inPeriod)
     if (typeof e.time !== "string" || !/^(?:|[01]\d:[0-5]\d|2[0-3]:[0-5]\d)$/.test(e.time)) return null;
     if (typeof e.title !== "string" || chars(e.title) > REVIEW_REPORT_LIMITS.eventTitle) return null;
     const title = oneLine(e.title);
@@ -61,7 +61,7 @@ export function parseReviewReportRequest(b: Record<string, unknown>): ReviewRepo
   return webzine ? { ...out, webzine } : null;
 }
 
-// 진행 그림 말고 다른 칸(글 재료·달력·물음)이 쓰는 기록과 일정: 기간 밖 일은 뺀다.
+// 글 재료·달력·물음이 쓰는 기록과 일정: 기간 밖 일은 뺀다(더 넓게 읽는 것은 reviewLanes뿐).
 export function inPeriod(period: ReviewPeriod, records: ReviewRecord[], events: ReviewEvent[]): { records: ReviewRecord[]; events: ReviewEvent[] } {
   return { records: records.filter((r) => r.day >= period.laneFrom && r.day <= period.to), events: events.filter((e) => e.day <= period.to).map((e) => (e.to > period.to ? { ...e, to: period.to } : e)) };
 }
@@ -151,7 +151,7 @@ export const REVIEW_WRITE_SCHEMA = closed({
 });
 
 // ---- 답 검사 ----
-export type Fact = { id: number; day: string; text: string; who: "me" | "other" | "unclear"; kind: "work" | "life"; big: number; plan: boolean };
+export type Fact = { id: number; day: string; text: string; who: "me" | "other" | "unclear"; kind: "work" | "life"; big: number };
 export type ReviewDay = { day: string; word: string; text: string; mood: "good" | "hard" | "none"; cont: boolean };
 export type ReviewQuote = { day: string; text: string; note: string };
 export type ReviewReport = { title: string; lead: string; weeks: { from: string; to: string; title: string; text: string[] }[]; days: ReviewDay[]; quotes: ReviewQuote[]; asks: ReviewAsk[] };
@@ -166,7 +166,7 @@ const STATES: [RegExp, MarkKind][] = [[/합의|타결/, "ok"], [/결렬/, "no"],
 const FUTURE = /(예정|앞두|앞둔|남았|남아|계획|기다리|할\s*것|할\s*일|잡혀|잡혔|있습니다|(?:이|가|도|은|는)\s*있다|정해졌|하기로)/;
 const EVENTY = /(투표|합의|결렬|체결|타결|가결|부결|파업)/, DID_END = /(했|됐|였|었|았|쳤|났)다/;
 const RESULT = /(가결|부결|타결|합의\s*(?:함|했|됨|도달|완료)|체결\s*(?:함|했|됨|완료)|결렬|마침|마쳤|종료|끝남|끝났|결과)/;
-const allText = (c: CheckContext) => [...c.material.days.values(), ...c.lanes.told.map((t) => t.text)].join("\n");
+const allText = (c: CheckContext) => [...c.material.days.values()].join("\n");
 export const dayText = (c: CheckContext, d: string) => c.material.days.get(d) ?? "";
 // 요일 말: '주말'은 근거 날이 모두 토·일일 때만(요일·날짜를 함께 밝힌 문장은 하루만 맞아도 된다), '평일'은 그 반대, '월요일'은 근거 날 가운데 그 요일이 있거나 그날 기록에 그 말이 있을 때만.
 export function weekdayOk(s: string, on: readonly string[], c: CheckContext): boolean {
@@ -246,7 +246,7 @@ export function parseReviewFacts(raw: string, slot: { from: string; to: string }
     const text = prose(f.text, L.factText, c, [f.day]);
     if (!text || out.facts.some((x) => flat(x.text) === flat(text))) continue;
     const mine = f.who === "me" && c.material.diary.has(f.day); // 하루 기록이 없는 날의 일은 사용자의 일로 보지 않는다
-    out.facts.push({ day: f.day, text, who: mine ? "me" : f.who === "other" ? "other" : "unclear", kind: f.kind === "life" ? "life" : "work", big: f.big === 3 || f.big === 2 ? f.big : 1, plan: false });
+    out.facts.push({ day: f.day, text, who: mine ? "me" : f.who === "other" ? "other" : "unclear", kind: f.kind === "life" ? "life" : "work", big: f.big === 3 || f.big === 2 ? f.big : 1 });
   }
   for (const v of rows(d.days)) {
     if (!inside(v.day) || out.days.some((x) => x.day === v.day)) continue;
@@ -260,18 +260,14 @@ export function parseReviewFacts(raw: string, slot: { from: string; to: string }
   }
   return out;
 }
-// 검사를 지난 사실에 번호를 붙인다. 진행 그림의 사실(규칙)도 함께 넣는다.
-export function numberFacts(weeks: WeekFacts[], c: CheckContext): Fact[] {
-  const told = c.lanes.told.map((t) => ({ day: t.day, text: t.text, who: "other" as const, kind: "work" as const, big: t.big ? 3 : 2, plan: t.plan }));
-  return [...weeks.flatMap((w) => w.facts), ...told].sort((a, b) => Number(a.plan) - Number(b.plan) || a.day.localeCompare(b.day)).map((f, i) => ({ id: i + 1, ...f }));
-}
+// 검사를 지난 사실에 날짜 차례로 번호를 붙인다.
+export const numberFacts = (weeks: WeekFacts[]): Fact[] => weeks.flatMap((w) => w.facts).sort((a, b) => a.day.localeCompare(b.day)).map((f, i) => ({ id: i + 1, ...f }));
 export const WHO = { me: "나", other: "다른 사람", unclear: "모름" } as const;
 export const factLine = (f: Fact) => `#${f.id} | ${sayDay(f.day)}(${WEEK[weekday(f.day)]}${weekday(f.day) % 6 ? "" : ", 주말"}) | 누가: ${WHO[f.who]} | ${f.kind === "life" ? "사적인 일" : "일"} | ${"★".repeat(f.big)} | ${f.text}`;
 export function writeMaterial(facts: Fact[], c: CheckContext): string {
   const { period, today, material } = c;
   return [`오늘: ${today}`, `기간: ${period.from} ~ ${period.to} (${period.unit === "month" ? "한 달" : "한 주"})`,
-    ...material.weeks.flatMap((w) => [`## 주 묶음 ${w.from} (~${w.to})`, ...facts.filter((f) => !f.plan && f.day >= w.from && f.day <= w.to).map(factLine)]),
-    ...(facts.some((f) => f.plan) ? ["## 앞으로(예정 — 여는 글에서 '~할 예정이다'로만)", ...facts.filter((f) => f.plan).map(factLine)] : [])].join("\n");
+    ...material.weeks.flatMap((w) => [`## 주 묶음 ${w.from} (~${w.to})`, ...facts.filter((f) => f.day >= w.from && f.day <= w.to).map(factLine)])].join("\n");
 }
 // 그 달에만 맞는 말인지: 제목의 낱말이 근거 사실·그날 기록에 둘 이상 나와야 하고, 어느 달에나 맞는 말은 받지 않는다.
 const ANY_MONTH = /(다사다난|알찬|알차|뜻깊|의미\s*있|일과\s*쉼|일도\s*쉼도|균형|바쁜\s*(?:한\s*)?달|바빴지만|한\s*달을\s*보냈|숨\s*가쁜|놓치지\s*않|돌아보|쉼\s*없이\s*달)/;
@@ -305,7 +301,7 @@ export function parseReviewReport(raw: string, input: CheckContext & { facts: Fa
   const used = new Set<number>(), byId = new Map(facts.map((f) => [f.id, f]));
   const cite = (v: unknown, slot?: { from: string; to: string }): Fact[] | null => {
     const ids = [...new Set((Array.isArray(v) ? v : []).filter((n): n is number => Number.isInteger(n)))], got = ids.map((n) => byId.get(n));
-    if (!got.length || got.some((f) => !f || (slot && (f.plan || f.day < slot.from || f.day > slot.to)))) return null;
+    if (!got.length || got.some((f) => !f || (slot && (f.day < slot.from || f.day > slot.to)))) return null;
     return got as Fact[];
   };
   // 근거가 맞는 문장만 이어 붙인다. 아무도 '나'가 아닌 근거로 사용자가 갔다고 쓴 문장은 sentenceOk(wentOk)가 버린다.
@@ -325,7 +321,7 @@ export function parseReviewReport(raw: string, input: CheckContext & { facts: Fa
   let lead = told(d.lead, L.lead);
   const weeks: ReviewReport["weeks"] = [];
   for (const slot of input.material.weeks) {
-    const w = rows(d.weeks).find((x) => x.from === slot.from) ?? {}, inSlot = facts.filter((f) => !f.plan && f.day >= slot.from && f.day <= slot.to);
+    const w = rows(d.weeks).find((x) => x.from === slot.from) ?? {}, inSlot = facts.filter((f) => f.day >= slot.from && f.day <= slot.to);
     const text = [told(w.p1, L.weekText, slot), told(w.p2, L.weekText, slot)];
     // 그 주의 큰 일(★★★)이 이야기에도 여는 글에도 없으면 사실 문장을 그대로 더한다. 검사에서 이야기가 다 빠진 주는 사실로 채운다.
     const missed = inSlot.filter((f) => f.big === 3 && !used.has(f.id)), bare = text.some(Boolean) ? [] : inSlot.filter((f) => f.big >= 2 || f.kind === "life").slice(0, 4);
@@ -334,11 +330,10 @@ export function parseReviewReport(raw: string, input: CheckContext & { facts: Fa
       if (flat(text.join("")).includes(flat(f.text)) || chars(text[i]) + chars(f.text) > L.weekText) continue;
       text[i] = [text[i], f.text].filter(Boolean).join(" "); used.add(f.id);
     }
-    // 같은 기간 그림 줄을 이야기가 빠뜨린 것은 화면이 그릴 때 규칙 문장으로 채운다(_shared/review-cover.mjs — 사용자가 그림에서 뺀 줄은 바로 빠지게).
     const shown = text.filter(Boolean), name = label(w.title, L.weekTitle, input, inSlot.map((f) => f.day));
     if (shown.length) weeks.push({ from: slot.from, to: slot.to, title: name && ownTitle(name, inSlot, input, 1) ? name : "", text: shown });
   }
-  if (!lead) lead = facts.filter((f) => !f.plan && f.big >= 2).sort((a, b) => b.big - a.big || a.day.localeCompare(b.day)).slice(0, 3).sort((a, b) => a.day.localeCompare(b.day)).map((f) => f.text).join(" ");
+  if (!lead) lead = facts.filter((f) => f.big >= 2).sort((a, b) => b.big - a.big || a.day.localeCompare(b.day)).slice(0, 3).sort((a, b) => a.day.localeCompare(b.day)).map((f) => f.text).join(" ");
   // 물음: 규칙이 찾은 것과 AI가 찾은 것을 섞는다. AI 물음은 '그날 있고 뒤에 없는 낱말'을 서버가 다시 확인한다.
   const found: ReviewAsk[] = [];
   for (const a of rows(d.asks)) {

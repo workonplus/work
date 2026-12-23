@@ -3530,8 +3530,8 @@ async function runOrgNow(ctx: Ctx, input: OrgNowInput, deps: RadarDeps): Promise
 }
 
 // ---- 쓰임: 돌아보기 보고서(review_report, 요청 #4182, review-report.ts, 웹진 v:2 = review-themes.ts 요청 4878) -------
-// 하루 기록 전문·조직 기록·사업 보고·프로젝트 기록을 호출한 사람의 로그인으로 읽어(owner RLS + 작업공간 확인) 진행 그림(규칙)과 글(AI)을 돌려준다.
-// AI를 못 쓰거나 답이 나쁘면 report는 null이고 reason·message에 까닭을 적는다 — 진행 그림·물음(규칙)은 그대로 보낸다. 서버는 사용량 숫자만 저장한다.
+// 하루 기록 전문·조직 기록·사업 보고·프로젝트 기록을 호출한 사람의 로그인으로 읽어(owner RLS + 작업공간 확인) 달력 칸·물음(규칙)과 글(AI)을 돌려준다.
+// AI를 못 쓰거나 답이 나쁘면 report는 null이고 reason·message에 까닭을 적는다 — 달력 칸·물음(규칙)은 그대로 보낸다. 서버는 사용량 숫자만 저장한다.
 // 하루 횟수: 화면이 만들기 전에 돌아보기 노트(metadata.review.runs = {day, n})에 적어 둔 오늘 횟수 합계로 센다(새 표 없음). 그 위에 모든 쓰임 하루 합계·월 한도가 있다.
 async function reviewRunsToday(ctx: Ctx, today: string): Promise<number> {
   const rows = await readList(ctx, `app_notes?workspace_id=eq.${encodeURIComponent(ctx.workspaceId)}&kind=eq.note&metadata->review->runs->>day=eq.${today}&select=id,workspace_id,runs:metadata->review->runs&limit=50`);
@@ -3541,7 +3541,7 @@ async function reviewRunsToday(ctx: Ctx, today: string): Promise<number> {
   }, 0);
 }
 async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ records: ReviewRecord[]; orgs: ReviewOrg[]; stages: ReviewStage[]; partial: boolean; diaryNotes: Map<string, string> }> {
-  // 조직·사업 기록은 진행 그림이 앞뒤를 알 만큼 더 넓게 읽는다. 글 재료·달력·물음에는 inPeriod로 기간 안만 쓴다.
+  // 조직·사업 기록은 합의·투표 날짜의 앞뒤를 알 만큼 더 넓게 읽는다. 글 재료·달력·물음에는 inPeriod로 기간 안만 쓴다.
   const { to, from } = input.period, start = laneReadFrom(from), end = addDays(to, AHEAD_DAYS + 1), ws = encodeURIComponent(ctx.workspaceId);
   const iso = (day: string) => encodeURIComponent(seoulMidnight(day));
   const mine = (r: Record<string, unknown>) => String(r.workspace_id).toLowerCase() === ctx.workspaceId;
@@ -3590,7 +3590,7 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
     const name = projects.get(String(u.project_id).toLowerCase());
     if (name && typeof u.summary === "string" && u.summary.trim() && typeof u.effective_on === "string" && DAY_RE.test(u.effective_on)) records.push({ kind: "project", day: u.effective_on, name, lane: name, text: u.summary });
   }
-  // 회의 제목은 짧은 이름·다른 이름으로 적힐 때가 많다: 조직의 모든 이름으로 찾고, 긴 이름부터(요청 4878: 짧은 이름으로 적힌 회의가 그림에서 빠지던 것).
+  // 회의 제목은 짧은 이름·다른 이름으로 적힐 때가 많다: 조직의 모든 이름으로 찾고, 긴 이름부터(요청 4878: 짧은 이름으로 적힌 회의가 빠지던 것).
   const orgNames = named.flatMap((o) => o.names.map((n) => ({ n, name: o.name }))).filter((x) => chars(x.n) >= 2).sort((a, b) => b.n.length - a.n.length);
   for (const m of meetings.flat()) {
     const at = timeOf(m.meeting_at);
@@ -3625,10 +3625,10 @@ async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDe
   const { records, events } = inPeriod(period, wide, input.events);
   const material = reviewMaterial(period, records, events, today), check = { period, today, lanes, material };
   const fill = calendarFill(period, records, events, lanes, today, orgs), missing = recordAsks(period, records, events, today);
-  const { asks, told: _told, ...drawn } = lanes;
-  const reply = (extra: Record<string, unknown>) => json({ ok: true, kind: "review_report", unit: period.unit, from: period.from, to: period.to, today, lanes: drawn, partial: partial || material.partial, ...(webzine ? { v: 2 } : {}), ...extra });
+  const { asks } = lanes;
+  const reply = (extra: Record<string, unknown>) => json({ ok: true, kind: "review_report", unit: period.unit, from: period.from, to: period.to, today, partial: partial || material.partial, ...(webzine ? { v: 2 } : {}), ...extra });
   const ruleAsks = () => [...asks.slice(0, 1), ...missing, ...asks.slice(1)].slice(0, month ? REVIEW_REPORT_LIMITS.asksMonth : REVIEW_REPORT_LIMITS.asksWeek);
-  // 글을 못 써도 진행 그림·달력 칸·물음(규칙)은 그대로 보낸다.
+  // 글을 못 써도 달력 칸·물음(규칙)은 그대로 보낸다.
   const without = (code: string, shown?: string) => {
     deps.log("review_report_no_text", { reason: code });
     const why = { reason: code, message: shown ?? MESSAGES[code] ?? MESSAGES.internal_error };
@@ -3683,7 +3683,7 @@ async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDe
   const read = weeks.filter((w): w is WeekFacts => !!w);
   if (read.length < weeks.length) { await closing(); return without(failed); }
   // ② 검사를 지난 사실만으로 글을 쓴다.
-  const facts = numberFacts(read, check);
+  const facts = numberFacts(read);
   if (webzine) {
     const result = await ask("review_themes", REVIEW_THEMES_INSTRUCTIONS, REVIEW_THEMES_SCHEMA, themesMaterial(facts, check, own.photos, webzine.keep), THEME_LIMITS.writeTokens, REVIEW_REPORT_LIMITS.writeTimeoutMs);
     await closing();
