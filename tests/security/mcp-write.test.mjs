@@ -119,8 +119,9 @@ test('서버 안내에 쓰기 규칙, 입구 코드에 서버 키·표 이름·�
   // ③ 첨부: 다른 Edge 함수 주소는 basket-files 첨부 길 하나만(같은 열쇠를 넘김, 서버 키 없음).
   assert.doesNotMatch(code, /SERVICE_ROLE|service_role|\/rest\/v1\/app_|\/storage\/v1|\/functions\/v1\/(?!mcp-read|basket-files\?action=mcp-attach`|tg-send\?action=\$\{tool\.edge\}`)/);
   assert.equal([...code.matchAll(/\/functions\/v1\/basket-files/g)].length, 1);
-  // TGSEND PR3: 텔레그램 찾기·보내기는 tg-send 위임 길 하나(action은 도구 정의의 고정 값 mcp-find·mcp-send).
+  // TGSEND PR3: 텔레그램 찾기·초안·확인은 tg-send 위임 길 하나(action은 도구 정의의 고정 값 mcp-find·mcp-prepare·mcp-confirm).
   assert.equal([...code.matchAll(/\/functions\/v1\/tg-send/g)].length, 1);
+  assert.deepEqual([...code.matchAll(/edge: '([a-z-]+)'/g)].map((m) => m[1]).sort(), ['mcp-confirm', 'mcp-find', 'mcp-prepare']);
   assert.deepEqual([...new Set([...code.matchAll(/rpc\/(app_mcp_[a-z_]+)/g)].map((m) => m[1]))].sort(), ['app_mcp_write_tools']);
 });
 
