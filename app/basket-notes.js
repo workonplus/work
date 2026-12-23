@@ -4529,7 +4529,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     // openId: a note just moved here from the basket opens once the list is read.
     // 휴지통에서 되돌린 노트를 목록에 다시 올린다(열어 둔 노트·편집 중이면 건드리지 않는다).
     reload() { if (loaded && !selected && !busy) void refresh(); },
-    show({openId = null, folder = null} = {}) { takeViewAsk(); if (!loaded) paintViewSwitch(); /* 처음 여는 그림부터 그 보기의 전환 줄([밑줄|메모] 등)·막대 칸으로 — 목록을 다 읽을 때까지 [폴더|목록|태그]를 보였다 바꾸지 않는다 */ void preloadMarkdown(); pendingOpen = openId; pendingFolder = folder || null; if (!folder && at) window.KPTURouter?.setPlace?.('basket', {folder:at}); if (!selected) void refresh({back:true}); },
+    show({openId = null, folder = null} = {}) { takeViewAsk(); paintViewSwitch(); /* 여는 그 자리에서 그 보기의 전환 줄([밑줄|메모] 등)·막대 칸·주소·왼쪽 메뉴 줄로 — 목록을 다 읽을 때까지 [폴더|목록|태그]를 보였다 바꾸지 않는다. 다시 들어올 때도: 읽은 목록이 전과 같으면 다시 그리지 않으므로, 여기서 맞추지 않으면 왼쪽 메뉴가 '노트' 줄에 남았다 */ void preloadMarkdown(); pendingOpen = openId; pendingFolder = folder || null; if (!folder && at) window.KPTURouter?.setPlace?.('basket', {folder:at}); if (!selected) void refresh({back:true}); },
     // SHARE-저장하나: 폰 공유로 넣은 노트의 폴더(없으면 '폴더 없음')를 새로 읽어 보인다. 쓰던 것이 있으면 부르는 쪽(share-land.js)이 오지 않는다.
     async landed(folder) { if (busy || (selected && !close({focus:false, fromBack:true}))) return; window.KPTURouter?.setPlace?.('basket', {doc:null}); pendingFolder = folder || OUTSIDE; await refresh({back:true}); },
     close,
