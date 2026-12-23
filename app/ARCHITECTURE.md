@@ -104,12 +104,15 @@ TASK-팀AI삭제 1단계에서 조직 상세의 주간보고·타임라인 AI �
 
 - `native-auth-bridge.js`
 - `calendar-return-bridge.js`
+- `google-connect-return.js`(구글 연결에서 돌아왔을 때만)
 - `auth-bootstrap.js`
 - `session-resilience.js`
 
 로그인은 PC 파일 올리기 앱과 같은 코드 교환 방식(PKCE)이다. 로그인 버튼(`KPTUAuth.googleStart`)이 `KPTURuntime.login.begin()`으로 한 번짜리 짝 값을 만들어 그 브라우저(폰 앱은 앱 안 화면)에 10분 두고, 주소에는 지문과 번호(`lr`)만 싣는다. 돌아온 값 처리는 `runtime-client.js` 한 곳: 불릴 때 바로 주소에서 지우고, 그 번호의 짝 값이 있을 때만 코드를 내어 로그인한다(`login.ready`, `session.ensure()`가 기다림). `#` 뒤에 실린 열쇠는 읽지 않고 지운다. 폰 앱은 바깥 브라우저의 `native-callback.html`(`native-auth-bridge.js`)이 코드와 번호를 앱의 정해진 두 칸(`handoff`·`reason`)으로 넘기고 앱 안 화면이 마무리한다. 순서: runtime(주소 지우기) → 다리 둘 → `login.ready` → `auth-bootstrap.js`·`auth-service.js` → 세션 확인.
 
 Android OAuth 복귀 경로는 별도 기능 수정과 섞지 않음. 인증 UI 변경 시 Android WebView와 일반 브라우저 흐름을 각각 확인함.
+
+구글 연결(캘린더·할 일·드라이브)의 마무리: 서버의 돌아오기(`public-policy-drive/callback`)는 저장하지 않고 봉인한 마무리 표를 주소 `#gfin=`에 실어 앱으로 보낸다. `google-connect-return.js`가 로그인 확인 전에 표를 주소에서 지우고, 로그인 확인 뒤 서버 `finish`를 부른다. 서버는 연결을 시작한 계정과 부른 계정이 같을 때만 저장한다. 폰 앱에서 시작했으면 바깥 브라우저의 `calendar-return-bridge.js`가 표를 앱으로 넘기고(`google=finish&reason=<표>`) 앱 안 화면이 마무리한다. 결과 알림은 주소의 `google=`·`drive=` 칸을 읽는 지금 화면들이 한다.
 
 Task 20: 가입·초대·접근요청·관리자 지정 모듈과 비활성 구성원 화면을 제거했다. 전용 `login/`은 로그인만 제공하며, 구성원 조회 결과가 비어 있으면 `team.js`가 `accessDeniedView`(접근 거부·로그아웃)를 표시한다. loader는 `denied` 상태에서 기능 모듈을 불러오지 않는다. 서버 권한은 기존 RLS·Edge가 계속 확인한다.
 

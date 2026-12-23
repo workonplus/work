@@ -32,6 +32,9 @@ on:
       - 'scripts/preview-model.mjs'
       - '.github/feature-previews.json'
       - 'app/auth-service.js'
+      - 'app/google-connect-return.js'
+      - 'app/calendar-return-bridge.js'
+      - 'app/google-link.js'
       - 'cloudflare/**'
   pull_request:
     branches:
@@ -62,6 +65,9 @@ on:
       - 'scripts/preview-model.mjs'
       - '.github/feature-previews.json'
       - 'app/auth-service.js'
+      - 'app/google-connect-return.js'
+      - 'app/calendar-return-bridge.js'
+      - 'app/google-link.js'
       - 'cloudflare/**'
   workflow_dispatch:
 

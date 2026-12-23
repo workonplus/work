@@ -15,3 +15,11 @@ export const laidIn = flat => flat.evaluate(el => { const laid = el.querySelecto
 export async function fingers(page) { const cdp = await page.context().newCDPSession(page); return (type, list = []) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: list.map(([x, y], id) => ({ x, y, id })) }); }
 // 새로고침한 뒤 앱이 다 켜질 때까지(openQuickBox와 같은 신호). page.reload()는 앱 파일을 받기 전에 끝나, 켜지는 시간까지 그림 확인의 제한 시간에 들어갔다(느린 기계에서 켜지는 데만 2~3초).
 export async function reload(page) { await page.reload(); await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 }); }
+// 그림은 화면 가까이 올 때 받는다: 칸마다 한 번씩 보이게 굴려 다 그려지길 기다리고, 보던 벌과 스크롤로 돌아온다.
+export async function seeAll(box) {
+  const page = box.page(), y = await page.evaluate(() => scrollY), at = await box.locator('[data-lo-look].is-on').evaluateAll(els => els.map(e => e.dataset.loLook)[0]);
+  for (const f of await box.locator('.lo-flat').all()) { if (await f.getAttribute('data-state') !== 'ready') await f.evaluate(el => { const r = el.getBoundingClientRect(); if (r.left >= innerWidth || r.right <= 0 || r.top >= innerHeight || r.bottom <= 0) el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }); }); await expect(f).toHaveAttribute('data-state', 'ready'); }
+  if (at === undefined) return;
+  const home = box.locator(`[data-lo-look="${at}"]`); if (!await home.evaluate(el => el.classList.contains('is-on'))) await home.evaluate(el => el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }));
+  await expect(home).toHaveClass(/is-on/); await page.evaluate(top => scrollTo(0, top), y);
+}

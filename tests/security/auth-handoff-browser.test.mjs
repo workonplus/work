@@ -136,3 +136,32 @@ test('Calendar return has one DOM owner regardless of bridge import ordering or 
     }
   }
 });
+
+test('Calendar return with a finish ticket goes to the app that started it, and leaves the address first', () => {
+  const ticket = 'T'.repeat(200) + '-_9';
+  for (const [query, reason] of [['?view=calendar&google=error&reason=not_finished&native=android', ticket], ['?view=library&google=error&reason=drive.not_finished&native=android', 'drive.' + ticket]]) {
+    const run = userAgent => {
+      const b = browser('https://desk.bokdoong.com/work/app/' + query + '#gfin=' + ticket, () => { throw new Error('unexpected network'); });
+      b.ctx.navigator = { userAgent };
+      b.ctx.setTimeout = () => {};
+      b.elements['#openKptuApp'] = {};
+      vm.runInContext('(()=>{' + calendar + '})()', b.ctx);
+      return b;
+    };
+    const b = run('Chrome');
+    assert.equal(b.ctx.window.__KPTU_CALENDAR_BRIDGE__, true);
+    assert.equal(b.elements['#openKptuApp'].href, 'kptuwork://auth?google=finish&reason=' + reason);
+    assert.equal(b.location.href, 'https://desk.bokdoong.com/work/app/');
+    assert.match(b.ctx.document.documentElement.innerHTML, /앱으로 돌아가 연결을 마무리합니다/);
+    assert.ok(!b.ctx.document.documentElement.innerHTML.includes(ticket));
+    // 폰 앱 안에서는 다리가 돌지 않는다(그 화면이 마무리한다).
+    const app = run('KPTUAndroid/0.5.62');
+    assert.equal(app.ctx.window.__KPTU_CALENDAR_BRIDGE__, undefined);
+    assert.ok(app.location.href.includes(ticket));
+  }
+  // 드라이브 실패도 앱으로 돌아간다.
+  const f = browser('https://desk.bokdoong.com/work/app/?view=library&google=error&reason=drive.invalid_state&native=android', () => {});
+  f.ctx.navigator = { userAgent: 'Chrome' }; f.ctx.setTimeout = () => {}; f.elements['#openKptuApp'] = {};
+  vm.runInContext('(()=>{' + calendar + '})()', f.ctx);
+  assert.equal(f.elements['#openKptuApp'].href, 'kptuwork://auth?google=error&reason=drive.invalid_state');
+});
