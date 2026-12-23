@@ -35,6 +35,8 @@ export const SLASH_ITEMS = [
   ['photo', '사진', 'image photo picture img 사진 그림'], ['toggle', '접기 블록', 'toggle fold details 접기 토글'], ['code', '코드', 'code pre 코드'],
   // NOTE-하위노트: 새 노트를 만들어 이 줄에 그 노트로 가는 제목 줄을 넣는다(노트 열기 화면에서만 — insert.subnote가 있을 때).
   ['subnote', '하위 노트', 'subnote child sub note 하위노트 하위 노트'],
+  // 노트 달력 블록(요청 4349): 구글 일정을 보여 주는 달력(노트에서만 — insert.calendar가 있을 때).
+  ['calendar', '달력', 'calendar month week 달력 일정 캘린더'],
   // NRI2(요청 4088): 날짜 칩 + 한 줄 = 조직 기록 한 줄(조직 노트에서만 — insert.dateline이 있을 때).
   ['dateline', '날짜 줄', 'date record line 날짜줄 날짜 줄 기록'],
 ];
@@ -46,7 +48,7 @@ export const TURN_ITEMS = [['p', '본문'], ['h1', '제목 1'], ['h2', '제목 2
 // 기호는 실제로 되는 입력 규칙만 적는다(ed-editor.js shortcutRules). 묶음은 목록 위에서 이 순서로 그린다.
 export const SLASH_GROUPS = [['text', '글'], ['insert', '넣기']];
 export const SLASH_GROUP_OF = {h1: 'text', h2: 'text', h3: 'text', bullet: 'text', ordered: 'text', check: 'text', quote: 'text', toggle: 'text', code: 'text',
-  rule: 'insert', vrule: 'insert', table: 'insert', photo: 'insert', subnote: 'insert', dateline: 'insert'};
+  rule: 'insert', vrule: 'insert', table: 'insert', photo: 'insert', subnote: 'insert', calendar: 'insert', dateline: 'insert'};
 export const SLASH_HINT = {h1: '#', h2: '##', h3: '###', bullet: '-', ordered: '1.', check: '[]', quote: '>', rule: '---', code: '```'};
 // 글자를 자모로 풀어 앞부분이 맞는지 본다 — 한글을 치는 중('ㅍ' → '표')에도 목록이 닫히지 않는다.
 const jamo = s => String(s || '').normalize('NFKD').replace(/\s+/g, '').toLowerCase();
@@ -915,7 +917,7 @@ export function mountBlocks({pm, view, schema, root, box, bar = root, handles = 
     const b = blockAtResolved($f);
     return canFoldAt(b ? b.folds : 0);
   };
-  const available = () => SLASH_ITEMS.filter(it => (it[0] !== 'photo' || !!insert.photo) && (it[0] !== 'subnote' || !!insert.subnote) && (it[0] !== 'dateline' || !!insert.dateline) && (it[0] !== 'toggle' || foldHere()));
+  const available = () => SLASH_ITEMS.filter(it => (it[0] !== 'photo' || !!insert.photo) && (it[0] !== 'subnote' || !!insert.subnote) && (it[0] !== 'calendar' || !!insert.calendar) && (it[0] !== 'dateline' || !!insert.dateline) && (it[0] !== 'toggle' || foldHere()));
   // The '/' word at the end of a paragraph: {from, to, query, kept} when the cursor stands at the end of "/word" that starts the line or follows a space
   // ("12/1" 같은 글자 사이 '/'는 아님). from = the '/' position, kept = the letters before it on the line.
   const slashWord = st => {
@@ -982,6 +984,7 @@ export function mountBlocks({pm, view, schema, root, box, bar = root, handles = 
       case 'table': insert.table(); break;
       case 'photo': insert.photo?.(); break;
       case 'subnote': insert.subnote?.(); break;
+      case 'calendar': insert.calendar?.(); break;
       case 'dateline': insert.dateline?.(); break;
       case 'toggle': {
         if (!foldHere()) break;
@@ -1079,7 +1082,10 @@ export function mountBlocks({pm, view, schema, root, box, bar = root, handles = 
   window.addEventListener('scroll', onScroll, true);
   const unfollow = followView(e => { if (e?.type !== 'scroll' && !slashBox.hidden) paintSlash(); }); // 자판이 열리고 닫히면 자리를 다시(구르기는 위 onScroll)
   return {
-    update, handleKey, setOn, isOn: () => on, isPhone: phone, toggleMenuAt, menuOpenFor: el => !menu.hidden && opener === el,
+    update, handleKey, setOn, isOn: () => on, isPhone: phone, toggleMenuAt,
+    // 블록 안 ⋯ 단추(노트 달력 블록): 그 자리(pos)의 맨 위 블록 메뉴를 단추 아래에 연다 — 손잡이·꾹 누르기와 같은 메뉴.
+    toggleMenuFor(pos, el) { if (!menu.hidden && opener === el) { closeMenu(); return false; } openMenu(String(view.state.doc.resolve(pos).index(0)), {el}); return true; },
+    menuOpenFor: el => !menu.hidden && opener === el,
     isOpen: () => !menu.hidden || !slashBox.hidden,
     close: () => { const a = closeMenu(); const b = closeSlash(true); return a || b; },
     moveBlock, blockCmd, dropNativePhoto,

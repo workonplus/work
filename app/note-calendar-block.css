@@ -1,0 +1,73 @@
+/* CALBLK ③ 노트 달력 블록(note-calendar-block.js). 달력 칸·막대는 일정 화면과 같은 클래스(calendar-ui.css .cmv-*·.cal-*)이고, 여기서는 블록 안 크기와 머리 줄·목록만 정한다.
+   칸 크기 값(--cmv-*·--ed-cal-*)은 ed-doc.css .ed-cal. */
+.ed-cal-head:not([hidden]){display:flex;align-items:center;gap:2px;height:var(--ed-cal-headline);padding:0 4px;border-bottom:var(--ds-line-width,1px) solid var(--kptu-border);box-sizing:border-box;white-space:nowrap}
+.ed-cal .ds-chip[hidden]{display:none}
+.ed-cal .ed-cal-nav{justify-content:center;width:1.75rem;padding:0;font-size:var(--ds-text-head)}
+.ed-cal .ed-cal-title{flex:0 1 auto;min-width:0;gap:0;padding:0 4px;overflow:hidden;color:var(--kptu-ink);font-size:var(--ds-text-row)}
+.ed-cal-pinned:not([hidden]){flex:none;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+.ed-cal-gap{flex:1 1 0;min-width:0}
+.ed-cal.is-narrow .ed-cal-century,.ed-cal.is-narrow .ed-cal-pinned{display:none}
+.ed-cal .ed-cal-backmark{display:none}
+/* 좁은 폭(폴드 바깥·폰 편집): 단추 폭을 줄이고, 옮겨 본 동안은 ⋯ 자리에 ↺(기준으로)만 둔다. 블록 메뉴는 꾹 누르기·손잡이로도 열린다. */
+.ed-cal.is-narrow .ed-cal-head{gap:0;padding:0 2px}
+.ed-cal.is-narrow .ed-cal-views .ds-seg-btn{min-width:1.5rem;padding:0}
+.ed-cal.is-narrow .ed-cal-nav{width:1.35rem}
+.ed-cal.is-narrow .ed-cal-title{padding:0 2px;font-size:var(--ds-text-meta)}
+.ed-cal.is-narrow .ed-cal-backword,.ed-cal.is-narrow .ed-cal-back:not([hidden])~.ed-cal-more{display:none}
+.ed-cal.is-narrow .ed-cal-backmark{display:inline}
+.ed-cal.is-narrow .ed-cal-back{padding:0 4px;font-size:var(--ds-text-head)}
+@media(hover:hover){.ed-cal .ed-cal-row:hover,.ed-cal-date:hover{background:var(--kptu-surface-subtle)}}
+/* 손가락: 보이는 높이는 그대로, 누르는 칸만 위아래로 넓힌다. */
+@media(pointer:coarse){.ed-cal-head .ds-chip::after{content:"";position:absolute;inset:-8px 0}}
+.ed-cal-line{padding:2px 8px;color:var(--kptu-muted);font-size:var(--ds-text-meta);line-height:1.4}
+.ed-cal-foot{height:var(--ed-cal-footline);border-top:var(--ds-line-width,1px) solid var(--kptu-border);box-sizing:border-box;overflow:hidden}
+.ed-cal .ed-cal-fold{justify-content:center;width:100%}
+.ed-cal-state{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;min-height:inherit;padding:0 12px;color:var(--kptu-muted);font-size:var(--ds-text-row);text-align:center}
+.ed-cal .ed-cal-act,.ed-cal-pop .ed-cal-act{color:var(--kptu-link);font-size:var(--ds-text-button)}
+/* 달력 칸(한 달·한 주) */
+.ed-cal .cmv-head-row{background:transparent}
+.ed-cal .cal-head{border-right:0;font-size:var(--ds-text-meta);font-weight:var(--ds-weight-regular,400)}
+.ed-cal .cmv-week{height:calc(var(--cmv-date-header-height) + var(--ed-cal-lines) * var(--cmv-lane-step));min-height:0;box-sizing:border-box;border-top-width:var(--ds-line-width,1px)}
+.ed-cal .cmv-week-days{min-height:0}
+.ed-cal .cal-cell{position:relative;padding:0;border-right-width:var(--ds-line-width,1px);cursor:default}
+.ed-cal .cal-day{width:auto;height:var(--cmv-date-header-height);margin:0;padding:0 4px;color:var(--kptu-muted);font-size:var(--ds-text-meta);font-weight:var(--ds-weight-regular,400)}
+.ed-cal .cal-cell.other .cal-day{color:var(--kptu-faint)}
+.ed-cal .cal-cell.ds-today .cal-day{color:var(--ds-today-ink);font-weight:var(--ds-weight-medium,500)}
+.ed-cal .cal-event.cmv-event{height:calc(var(--cmv-lane-step) - 2px);line-height:calc(var(--cmv-lane-step) - 2px);margin:0 1px;padding:0 3px;font-size:var(--ds-text-meta);font-weight:var(--ds-weight-regular,400)}
+.ed-cal .cmv-event-time{display:none;margin-right:4px;font-size:inherit}
+.ed-cal.is-wide .cmv-event-time{display:inline}
+/* 시각이 있는 하루 일정 = 점 + 글(고른 시안). 여러 날·종일 일정은 꽉 찬 막대. */
+.ed-cal .cal-event.google.cp-event.is-timed{background:transparent!important;color:var(--kptu-ink)!important}
+.ed-cal .is-timed::before{content:"";flex:none;width:.45em;height:.45em;margin-right:.3em;border-radius:50%;background:var(--cmv-google-source)}
+.ed-cal .is-timed .cmv-event-time{color:var(--kptu-muted)}
+.ed-cal .kptu-day-more{height:calc(var(--cmv-lane-step) - 2px);padding:0 4px;color:var(--kptu-muted);font-size:var(--ds-text-meta);line-height:calc(var(--cmv-lane-step) - 2px)}
+.ed-cal .is-reading .cal-day{opacity:.6}
+/* 하루·한 주 목록 */
+.ed-cal .ed-cal-row{margin:0;border:0;border-radius:0;background:transparent;color:inherit;cursor:pointer;display:flex;align-items:center;gap:6px;width:100%;height:var(--ed-cal-row);padding:0 8px;text-align:left;font-size:var(--ds-text-row)}
+.ed-cal-row i{flex:none;width:.5em;height:.5em;border-radius:50%}
+.ed-cal-time{flex:none;min-width:2.8em;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+.ed-cal-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-cal-listday{display:flex;min-height:var(--ed-cal-row);border-top:var(--ds-line-width,1px) solid var(--kptu-border);box-sizing:border-box}
+.ed-cal-listday:first-child{border-top:0}
+.ed-cal-when{flex:none;width:4.6em;white-space:nowrap;padding-left:8px;color:var(--kptu-muted);font-size:var(--ds-text-meta);line-height:var(--ed-cal-row)}
+.ed-cal-when.is-today{color:var(--ds-today-ink);font-weight:var(--ds-weight-medium,500)}
+.ed-cal-events{flex:1 1 0;min-width:0}
+.ed-input .ed-cal.ProseMirror-selectednode{outline:2px solid var(--kptu-primary);outline-offset:1px}
+/* 떠 있는 작은 칸 */
+.ed-cal-pop{position:fixed;inset:auto;z-index:60;box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);margin:0;padding:6px;overflow:auto;border:var(--ds-line-width,1px) solid var(--kptu-border);border-radius:var(--ds-radius-control,8px);background:var(--kptu-surface);box-shadow:var(--kptu-shadow-float);color:var(--kptu-ink);font-size:var(--ds-text-row)}
+.ed-cal-pophead{display:flex;align-items:center;justify-content:space-between}
+.ed-cal-pophead b{font-weight:var(--ds-weight-medium,500)}
+.ed-cal-pophead .ed-cal-nav{justify-content:center;width:2.2rem;font-size:var(--ds-text-head)}
+.ed-cal-days{display:grid;grid-template-columns:repeat(7,2.3rem);text-align:center}
+.ed-cal-days span{color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+.ed-cal-date{height:var(--ds-compact-height);min-height:0;margin:0;padding:0;border:0;border-radius:var(--ds-radius-control,8px);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.ed-cal-row:focus-visible,.ed-cal-date:focus-visible{outline:2px solid var(--kptu-link);outline-offset:-2px}
+.ed-cal-days .is-out{color:var(--kptu-faint)}
+.ed-cal-days .is-today{color:var(--ds-today-ink);font-weight:var(--ds-weight-medium,500)}
+.ed-cal-days .is-now{background:var(--ds-day-sel-bg);color:var(--ds-day-sel-ink)}
+.ed-cal-popfoot{display:flex;flex-wrap:wrap;gap:2px;margin-top:4px;padding-top:4px;border-top:var(--ds-line-width,1px) solid var(--kptu-border)}
+.ed-cal-popfoot .ds-chip{color:var(--kptu-ink)}
+.ed-cal-pop.is-cals{min-width:12rem}
+.ed-cal-pop label{display:flex;align-items:center;gap:8px;min-height:var(--ds-compact-height);padding:0 6px;cursor:pointer}
+.ed-cal-pop label span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-cal-pop p{margin:4px 6px;color:var(--kptu-muted)}
