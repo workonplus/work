@@ -104,6 +104,14 @@ export function topKindOf(kindName, name = '') {
   for (const text of [kindName, name]) { const hit = TOP_KINDS.find(([, re]) => re.test(String(text || ''))); if (hit) return hit[0]; }
   return 'knit';
 }
+// 이름이 말하는 목 모양: 'wrap' 목을 감쌈(터틀넥·폴라·집업·스탠드카라) | 'collar' 깃이 있음 | 'bare' 깃이 없음(노카라·라운드·브이넥·카디건) | ''(말이 없음).
+// 비슷하게 생긴 다른 말은 뺀다: 폴라플리스·폴라텍·폴라베어, 카라멜, 칼라블록·칼라풀·투칼라. 추천(받쳐 입기)과 입은 모습(깃 없는 겉옷)이 같이 쓴다.
+const NO_COLLAR = /[노무] ?[카칼]라|[카칼]라 ?리스|collarless/i, WRAP_WORD = /터틀|폴라(?! ?(?:플리스|폴리스|텍|텍스|베어|로이드|리스))|모크 ?넥|하이 ?넥|롤 ?넥|집업|지퍼|(?:풀|하프|반) ?집|(?:스탠드|차이나) ?(?:[카칼]라|넥)|turtle|mock ?neck|high ?neck|roll ?neck|zip/i;
+const COLLAR_WORD = /카라(?! ?(?:멜|반|비너))|(?<!투 ?|쓰리 ?|멀티 ?)칼라(?! ?(?:블[록럭]|풀|배색))|피케|폴로 ?(?:티|셔츠)|collar|pique/i, BARE_WORD = /[카가]디건|라운드|크루 ?넥|브이 ?넥|v-? ?neck|crew ?neck|cardigan/i;
+export function neckWordOf(name) { const t = String(name || ''); return NO_COLLAR.test(t) ? 'bare' : WRAP_WORD.test(t) ? 'wrap' : COLLAR_WORD.test(t) ? 'collar' : BARE_WORD.test(t) ? 'bare' : ''; }
+// 겉옷 이름으로 아는 깃: 'collar' | 'hood'(모자가 달림) | 'bare' | ''(모름). 조끼(민소매 겉옷)는 종류가 먼저라 '집업 조끼'도 깃 없음이고, '카라 조끼'처럼 깃이라고 말할 때만 깃 있음. 그림·소매까지 보는 마지막 판정은 wardrobe-worn-clip.mjs outerCollar.
+const VEST = /조끼|(?<!하|인)베스트(?! ?셀러)|질레|민소매|슬리브리스|\bvest|gilet|sleeveless/i;
+export function outerNeckOf(name) { const t = String(name || ''); return NO_COLLAR.test(t) ? 'bare' : COLLAR_WORD.test(t) ? 'collar' : /후드|후디|hood/i.test(t) ? 'hood' : VEST.test(t) || BARE_WORD.test(t) ? 'bare' : ''; }
 // 옷 한 벌의 자리 종류: outer·knit·shirt·tee·bottom·shoes·hat·acc 또는 hanger(종류 폴더가 없거나 모르는 이름). 윗옷만 topKindOf로 더 가른다.
 export function clothKindOf(kindName, name = '') { const shape = shapeOf(kindName); return shape === 'top' ? topKindOf(kindName, name) : shape; }
 // 옷 한 벌의 종류 이름: 옷이 든 폴더와 옷장 바로 아래 종류 폴더의 이름(같으면 하나). 옷장 바로 안이면 ''. 코디 줄·아이콘·시트 코디 탭이 같이 쓴다.

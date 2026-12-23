@@ -66,8 +66,10 @@ test('Task 12C leaves Google Calendar, Tasks, and Drive return paths intact', ()
   assert.match(tasks, /const raw='tasks\.'\+platform/);
   // S71-01: 동의 화면 주소는 공용 도우미(reviewAuthUrl)가 같은 CALLBACK으로 만든다.
   assert.match(calendar, /reviewAuthUrl\(\{cfg,redirectUri:CALLBACK,/);
-  assert.match(callback, /calendarRedirect\('connected', state\)/);
-  assert.match(callback, /const DRIVE_APP_URL = 'https:\/\/bokdoong\.com\/work\/app\/\?view=library';/);
+  // 돌아갈 화면은 앱 주소 하나, 화면(일정·자료실)만 가른다. 마무리는 로그인한 화면이 finish로 부른다.
+  assert.match(callback, /const APP_URL = 'https:\/\/workonplus\.com\/work\/app\/';/);
+  assert.match(callback, /u\.searchParams\.set\('view', drive \? 'library' : 'calendar'\)/);
+  assert.match(callback, /requestedAction === 'finish'/);
 });
 
 test('Task 12C final matrix remains mandatory in authorization CI', () => {

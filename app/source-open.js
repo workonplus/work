@@ -8,9 +8,9 @@ const router = () => window.KPTURouter;
 // 부르는 쪽이 그 화면에 "이 항목을 열어 줘"(request…)를 남긴 뒤 부른다. 라우터 openFrom이 화면 이동 기록 한 칸을 만들고,
 // 그 화면이 처음 여는 상세(폰 겹·창)가 같은 칸을 쓴다 → 뒤로가기 한 번 = 누른 화면 그 자리(스크롤 포함).
 // router.go로 옮기면 화면 칸 + 상세 칸 두 칸이 생겨 뒤로가기 한 번이 도착 화면 목록에 멈췄다(노트 › 저장한 글 → 읽을 거리 목록).
-export function openOnScreen(view, open = null) {
+export function openOnScreen(view, open = null, {back = null} = {}) {
   const r = router();
-  if (r?.openFrom) return Promise.resolve(r.openFrom(view, open)).catch(() => false);
+  if (r?.openFrom) return Promise.resolve(r.openFrom(view, open, {back})).catch(() => false);
   return Promise.resolve(!!r?.go?.(view, {source: 'delegated'}));
 }
 // back: 창(조직 상세 같은 .modal) 안의 줄에서 열 때, 뒤로가기 한 번으로 그 창을 그 자리로 다시 여는 함수(라우터 openFrom의 back, S61-53).
@@ -36,12 +36,12 @@ export async function openTelegramSource(room, day, item = '', {highlight = '', 
   }, {back});
 }
 // 텔레그램 소식 하나(id만 아는 곳: 잊지 말기 소식 줄·News [밑줄] 탭). 방·날은 눌렀을 때 읽는다(내 작업공간 것만, 소유자 RLS 그대로). 없으면 false.
-export async function openTelegramItem(id, {highlight = '', rt = window.KPTURuntime} = {}) {
+export async function openTelegramItem(id, {highlight = '', back = null, rt = window.KPTURuntime} = {}) {
   const ws = rt?.context?.read?.()?.workspace?.id;
   if (!id || !ws) return false;
   const found = await rt.api(`/rest/v1/app_feed_items?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&source=eq.telegram&select=id,room_key,day&limit=1`);
   const item = Array.isArray(found) ? found[0] : null;
   if (item?.id !== id || !item.room_key || !item.day) return false;
   // 쓰던 글 확인에서 [머물기](null)는 '못 찾음'이 아니다 — 부르는 곳의 실패 안내를 띄우지 않는다.
-  return (await openTelegramSource(item.room_key, item.day, id, {highlight})) !== false;
+  return (await openTelegramSource(item.room_key, item.day, id, {highlight, back})) !== false;
 }

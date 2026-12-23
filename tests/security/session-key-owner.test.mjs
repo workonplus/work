@@ -26,6 +26,11 @@ test('the session storage name lives only in runtime-client.js',()=>{
   assert.deepEqual(users,['app/runtime-client.js']);
 });
 
+test('the login marker name lives only in runtime-client.js',()=>{
+  const users=walk(app).filter(rel=>/kptu_login_pending|\bloginKey\b/.test(readFileSync(join(root,rel),'utf8')));
+  assert.deepEqual(users,['app/runtime-client.js']);
+});
+
 test('sign-in, handoff and session checks go through KPTURuntime.session',()=>{
   const read=rel=>readFileSync(join(root,rel),'utf8');
   for(const rel of ['app/auth-bootstrap.js','app/auth-handoff-client.js','app/session-resilience.js','app/team.js','app/library-upload.js']){
