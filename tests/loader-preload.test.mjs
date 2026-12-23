@@ -40,7 +40,7 @@ test('소스 목록은 뿌리만 적는다(사슬은 빌드가 채움)', () => {
 });
 
 test('기능 모듈 미리 받기는 로그인 확인 뒤에만', () => {
-  const authOnly = new Set(['auth-handoff-client.js', 'auth-bootstrap.js', 'auth-service.js']);
+  const authOnly = new Set(['auth-bootstrap.js', 'auth-service.js']);
   const gate = loader.indexOf('if(!authenticated)');
   assert.ok(gate > 0);
   for (const {at, files} of lists) if (at < gate) for (const file of files) {
