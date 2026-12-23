@@ -130,10 +130,22 @@ for (const [name, size] of [['PC 1280', {width: 1280, height: 800}], ['폰 412',
       expect(errors).toEqual([]);
     });
 
+    test('원자료 확인이 끝나도 칩 버튼은 그대로다(새로 만들면 키보드 초점이 사라진다)', async ({page}) => {
+      const {errors} = await fixture(page, {delay: 800});
+      const detail = await openNote(page, N_AI);
+      const chip = detail.locator('[data-note-source-chip]');
+      await expect(detail.locator('[data-note-summary-source].is-pending')).toHaveCount(1);
+      const before = await chip.elementHandle();
+      await expect(chip).toBeVisible();
+      expect(await before.evaluate(el => el.isConnected)).toBe(true);
+      expect(errors).toEqual([]);
+    });
+
     test('칩은 키보드로 열린다(Tab → Enter)', async ({page}) => {
       const {errors} = await fixture(page);
       const detail = await openNote(page, N_AI);
       const chip = detail.locator('[data-note-source-chip]');
+      await expect(chip).toBeVisible(); // 원자료 확인 중에는 자리만 잡고 가려져 있어 초점을 받을 수 없다
       await chip.focus();
       await expect(chip).toBeFocused();
       await page.keyboard.press('Enter');

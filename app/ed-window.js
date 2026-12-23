@@ -198,6 +198,13 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   // ── saving ──
   async function runSave() {
     if (!save || saving || closed || !editor) return;
+    // 하위 노트를 만드는 중이면 그 자리가 글에 들어온 뒤의 글을 저장한다(그 사이 창이 닫히면 onClose의 saving으로 여는 곳이 이어받는다).
+    if (editor.settling()) {
+      saving = true; saveButton.disabled = true; say('저장 중…');
+      await editor.settle();
+      if (closed) return;
+      saving = false; saveButton.disabled = false; say('');
+    }
     const value = editor.getValue();
     // A new text (draft) always goes to the opener's save, which says what is missing (제목이나 본문을 써 주세요) rather than closing quietly.
     if (!draft && !saveUnchanged && !isChanged(baseValue(), value) && !own()) {
@@ -262,7 +269,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   }
   function requestClose({fromBack = false} = {}) {
     if (closed) return;
-    if (fromBack || saving || !changed()) { close(); return; }
+    if (fromBack || saving || !changed()) { close({back: fromBack}); return; }
     ask();
   }
   function onTab(e) {
@@ -304,7 +311,8 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   }
 
   // ── close ──
-  function close({silent = false, saved = false} = {}) {
+  // onClose의 saving = [저장]을 누른 뒤 끝나기 전에 닫힘. back: 뒤로가기로 닫힘(묻지 않고 닫는 길) — 여는 곳이 저장 안 된 글을 어떻게 할지 정할 때 쓴다.
+  function close({silent = false, saved = false, back = false} = {}) {
     if (closed) return;
     closed = true;
     WIDE.removeEventListener('change', onWide); PHONE.removeEventListener('change', placeBesideNav); window.removeEventListener('resize', placeBesideNav);
@@ -312,7 +320,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     if (share.getAttribute('aria-expanded') === 'true') exportSheet?.dismiss();
     if (leavingTab) { leavingTab = null; closeSheet?.dismiss(); }
     if (!asking && closeSheet && current === handle) closeSheet.dismiss();
-    const value = now(), mine = own(), result = {saved: (saved || savedOnce) && !isChanged(baseValue(), value) && !mine, changed: (isChanged(baseValue(), value) && !!editor) || mine, value, text: toPlain(value), spot: editor?.caretSpot() || null};
+    const value = now(), mine = own(), result = {saved: (saved || savedOnce) && !isChanged(baseValue(), value) && !mine, changed: (isChanged(baseValue(), value) && !!editor) || mine, back, saving: saving && !saved, value, text: toPlain(value), spot: editor?.caretSpot() || null};
     if (boxLayer) { const layer = boxLayer; boxLayer = null; layer.close(); }
     shell.classList.add('hidden'); shell.setAttribute('aria-hidden', 'true');
     window.KPTUA11y?.dialog.deactivate?.(shell, {restoreFocus: false});
