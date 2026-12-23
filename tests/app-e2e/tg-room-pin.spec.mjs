@@ -208,4 +208,14 @@ test('폰 412: 화면이 바빠 꾹 누르기 시각이 늦게 와도 0.5초 넘
  await expect(menu).toBeVisible();
  expect(f.errors).toEqual([]);
 });
+test('폰 412: 손 뗌·취소 신호가 둘 다 오지 않아도, 다른 화면에 갔다 오면 미룬 그리기가 된다',async({page})=>{
+ const f=await fixture(page,{width:412});
+ await openTelegram(page,412);
+ const view=page.locator('#telegramView');
+ await rd(view,B6).locator('.feed-rl').evaluate(el=>{window.__old=el;const b=el.getBoundingClientRect();el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,clientX:b.x+20,clientY:b.y+8,pointerType:'touch',pointerId:31,isPrimary:true}));});
+ await page.evaluate(()=>{window.KPTURouter.go('home');window.KPTURouter.go('telegram');});
+ await expect.poll(()=>page.evaluate(()=>window.__old.isConnected),'다시 그려졌는가').toBe(false);
+ await expect(rd(view,B6)).toBeVisible();
+ expect(f.errors).toEqual([]);
+});
 });
