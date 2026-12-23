@@ -474,6 +474,7 @@ drop function if exists public.app_tg_bot_code_start(text);
 drop function if exists public.app_tg_bot_unlink();
 drop function if exists private.app_tg_bot_cleanup();
 drop function if exists private.app_tg_bot_shape_ok(text, jsonb);
+drop function if exists private.app_tg_bot_lock(uuid);
 drop function if exists private.app_tg_bot_wipe(uuid, boolean);
 drop function if exists private.app_tg_bot_on(uuid);
 drop function if exists private.app_tg_bot_allowed(uuid);

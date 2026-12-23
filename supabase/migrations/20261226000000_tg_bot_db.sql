@@ -1091,13 +1091,15 @@ set search_path = ''
 as $$
 declare
   v_ws uuid;
+  v_chk jsonb;
   v_op text;
   v_what text;
   v_action text;
 begin
   perform private.app_mcp_w_keys(p_args, array['op', 'mode', 'what', 'action']);
-  -- 봇 연결이 아니면 입력을 보기 전에 거절한다(다른 연결에는 없는 도구와 같다).
-  if coalesce(private.app_mcp_write_check(false) ->> 'kind', '') <> 'bot' then
+  -- 봇 연결이 아니거나 봇을 쓸 수 없는 작업공간이면 입력을 보기 전에 거절한다(다른 연결에는 없는 도구와 같다).
+  v_chk := private.app_mcp_write_check(false);
+  if coalesce(v_chk ->> 'kind', '') <> 'bot' or v_chk ->> 'status' = 'NOT_ALLOWED' then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   -- 읽기·쓰기는 op 또는 mode 어느 칸으로 와도 받는다(둘 다 오면 같아야 한다). what·action은 쓰기 기록에 남길 종류일 뿐이다(내용 없음).
@@ -1241,6 +1243,7 @@ grant execute on function private.app_mcp_write_ext(text, jsonb) to authenticate
 
 -- ⑥ 봇 표 아홉. 모두 RLS 켬, API 역할에 넣기·고치기·지우기 권한 없음(아래 함수만 고친다 — 위임 열쇠로도 일반 로그인으로도 직접 못 고침) -------
 -- 연결 상태: 작업공간마다 한 줄. 텔레그램 사람 번호·방 번호(1:1 방), 켜짐, 시각들. last_direct_at = 사용자가 직접 보낸 글·단추의 마지막 시각(자동 잠금 기준).
+--   locked_at = 30일 직접 안 써서 저절로 잠근 시각(이때는 번호를 남겨 둔다 — 그 사람이 말을 걸면 '잠겼다'고 알릴 수 있게. 열쇠는 비운다).
 create table public.app_tg_bot_links (
   workspace_id uuid primary key references public.app_workspaces(id) on delete cascade,
   user_id uuid not null,
@@ -1252,6 +1255,7 @@ create table public.app_tg_bot_links (
   disconnected_at timestamptz,
   broken_at timestamptz,
   last_direct_at timestamptz,
+  locked_at timestamptz,
   updated_at timestamptz not null default now(),
   constraint app_tg_bot_links_tg_user_unique unique (tg_user_id),
   constraint app_tg_bot_links_tg_check check ((tg_user_id is null) = (tg_chat_id is null) and (tg_user_id is null or tg_user_id > 0)
@@ -1366,7 +1370,7 @@ revoke all on table public.app_tg_bot_expect from public, anon, authenticated, s
 revoke all on table public.app_tg_bot_holds from public, anon, authenticated, service_role;
 revoke all on table public.app_tg_bot_messages from public, anon, authenticated, service_role;
 -- 주인이 읽는 것: 연결 상태의 시각 칸(텔레그램 번호 칸은 뺌)과 받은 번호 표(본문 없음). 나머지 표는 읽기 권한도 정책도 없다.
-grant select (workspace_id, enabled, linked_at, paired_at, disconnected_at, broken_at, last_direct_at, updated_at) on table public.app_tg_bot_links to authenticated;
+grant select (workspace_id, enabled, linked_at, paired_at, disconnected_at, broken_at, last_direct_at, locked_at, updated_at) on table public.app_tg_bot_links to authenticated;
 grant select on table public.app_tg_bot_updates to authenticated;
 create policy app_tg_bot_links_owner_select on public.app_tg_bot_links for select to authenticated
   using (workspace_id = any (array(select private.app_my_owner_workspaces())));
@@ -1438,12 +1442,34 @@ begin
   update public.app_tg_bot_links l
      set enabled = false, tg_user_id = null, tg_chat_id = null, paired_at = null,
          broken_at = case when p_broken then pg_catalog.now() else null end,
+         locked_at = null,
          disconnected_at = case when p_broken then l.disconnected_at else pg_catalog.now() end,
          updated_at = pg_catalog.now()
    where l.workspace_id = p_ws;
 end
 $$;
 revoke all on function private.app_tg_bot_wipe(uuid, boolean) from public, anon, authenticated, service_role;
+
+-- 자동 잠금(30일 직접 안 씀): 열쇠 줄·코드·단추·기다리는 답·맡은 글을 지우고 연결을 끄되, 텔레그램 번호는 남기고 잠근 시각을 적는다.
+--   그 사람이 그 방에서 말을 걸면 link_find가 LOCKED를 답해 Edge가 '앱에서 다시 연결' 안내를 보낼 수 있다. 기록·호출 기록은 그대로.
+create function private.app_tg_bot_lock(p_ws uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.app_tg_bot_keys k where k.workspace_id = p_ws;
+  delete from public.app_tg_bot_codes c where c.workspace_id = p_ws;
+  delete from public.app_tg_bot_buttons b where b.workspace_id = p_ws;
+  delete from public.app_tg_bot_expect e where e.workspace_id = p_ws;
+  delete from public.app_tg_bot_holds h where h.workspace_id = p_ws;
+  update public.app_tg_bot_links l
+     set enabled = false, broken_at = pg_catalog.now(), locked_at = pg_catalog.now(), updated_at = pg_catalog.now()
+   where l.workspace_id = p_ws;
+end
+$$;
+revoke all on function private.app_tg_bot_lock(uuid) from public, anon, authenticated, service_role;
 
 -- 동작 이름·자료 모양(단추·기다리는 답 공통).
 create function private.app_tg_bot_shape_ok(p_action text, p_data jsonb)
@@ -1573,6 +1599,13 @@ begin
     return pg_catalog.jsonb_build_object('status', 'NONE');
   end if;
   if not private.app_tg_bot_on(v_l.workspace_id) then
+    -- 저절로 잠긴 연결(30일 직접 안 씀)만 LOCKED로 가른다: 등록된 그 사람·그 방이고, 봇을 쓸 수 있는 작업공간이며 봇 연결 줄이 켜져 있고 끊지 않았을 때만.
+    --   그 밖의 꺼짐(끊음·스위치 끔·기능 줄 없음·주인 바뀜)은 OFF 그대로다. 작업공간·사용자 값은 주지 않는다.
+    if v_l.locked_at is not null and private.app_tg_bot_allowed(v_l.workspace_id) and private.app_tg_bot_ws(v_l.user_id) = v_l.workspace_id
+       and exists (select 1 from public.app_mcp_clients c where c.workspace_id = v_l.workspace_id and c.kind = 'bot' and c.enabled
+                     and (c.revoked_before is null or v_l.linked_at > c.revoked_before)) then
+      return pg_catalog.jsonb_build_object('status', 'LOCKED');
+    end if;
     return pg_catalog.jsonb_build_object('status', 'OFF');
   end if;
   return pg_catalog.jsonb_build_object('status', 'ok', 'workspace_id', v_l.workspace_id, 'user_id', v_l.user_id);
@@ -2064,7 +2097,7 @@ begin
     when not v_l.enabled or not v_key or not v_c.enabled or (v_c.revoked_before is not null and v_l.linked_at <= v_c.revoked_before) then 'off'
     when v_l.tg_user_id is null then 'linked'
     else 'ready' end;
-  return pg_catalog.jsonb_build_object('available', true, 'state', v_state, 'client_id', v_c.client_id, 'enabled', v_c.enabled,
+  return pg_catalog.jsonb_build_object('available', true, 'state', v_state, 'locked', v_l.locked_at is not null, 'client_id', v_c.client_id, 'enabled', v_c.enabled,
     'linked_at', case when v_state in ('linked', 'ready') then v_l.linked_at end,
     'paired_at', case when v_state = 'ready' then v_l.paired_at end);
 end
@@ -2157,7 +2190,7 @@ begin
     select l.workspace_id from public.app_tg_bot_links l join public.app_tg_bot_keys k on k.workspace_id = l.workspace_id
      where coalesce(l.last_direct_at, l.linked_at) < pg_catalog.now() - interval '30 days'
   loop
-    perform private.app_tg_bot_wipe(v_ws, true);
+    perform private.app_tg_bot_lock(v_ws);
     v_n := v_n + 1;
   end loop;
   return v_n;

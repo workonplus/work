@@ -6,7 +6,8 @@
 - 원본 설계: [tg-bot-commands.md](tg-bot-commands.md), 나란히 만드는 약속: [tg-bot-build.md](tg-bot-build.md) 2절
 - 이 문서의 이름은 모두 가짜다.
 
-> **4판(2026-12-24 07:45, 확정 — 로컬 PostgreSQL 시험 통과한 모양)**: 3판에서 달라진 것 — `tgb_google_gate`가 `{op}`와 `{mode, what, action}` 둘 다 받음, `tgb_undo`가 `day` 칸을 받고 `habit`·`plant_record`는 `NOT_READY`, `message_find` 답에 `created_at`·`now`, 단추 동작 이름에 점 셋까지.
+> **5판(2026-12-24, 모은 갈래 `side/tg-bot-db-all`)**: 4판에서 달라진 것 — 자동 잠금된 연결은 `link_find`가 `LOCKED`(번호는 남겨 둠, 칸 `locked_at`), `app_tg_bot_status()` 답에 `locked`, `tgb_undo`가 습관·식물 기록도 되돌림(생활 migration이 채움), 봇 하루 읽기 상한 300.
+> 4판(2026-12-24 07:45, 확정 — 로컬 PostgreSQL 시험 통과한 모양)**: 3판에서 달라진 것 — `tgb_google_gate`가 `{op}`와 `{mode, what, action}` 둘 다 받음, `tgb_undo`가 `day` 칸을 받고 `habit`·`plant_record`는 `NOT_READY`, `message_find` 답에 `created_at`·`now`, 단추 동작 이름에 점 셋까지.
 > 3판(2026-12-24 07:20) — 보안 검토와 다른 갈래 PR(#5066~#5069)에 맞췄다. 맨 아래 '바뀐 이름'을 먼저 볼 것. 2판에서 달라진 것: `tgb_google_gate` 입력은 `{op}`, `tgb_undo`가 `report`도 받음, 봇 줄 스위치는 SQL로만(연결·끊기 함수가 켜고 끄지 않음), 기록 종류 `google_task`·`google_event` → `google` 하나.
 
 ## 0. 한눈에
@@ -76,7 +77,11 @@
 - **이 연결이** 10분 안에 `create`로 남긴 기록만(호출 기록의 종류·대상 id·`after_version`으로 찾음). 없거나 10분이 지났거나 다른 연결·앱이 만든 것이면 `NOT_FOUND`.
 - 만든 뒤 고쳤으면(지금 `updated_at`이 기록의 `after_version`과 다르면) `CHANGED`. 두 번째 되돌리기도 `CHANGED`. 휴지통으로 보낸다(삭제를 가로채는 트리거 길 — 완전 삭제 아님, 앱 휴지통에서 되살릴 수 있음). `report` = `app_meetings` 한 건.
 - `version`·`day`는 받기만 한다(판은 서버의 호출 기록으로 본다 — 봇이 준 값을 믿지 않는다).
-- **`habit`·`plant_record`는 이 판에서 `NOT_READY`**다. 그 표를 아는 생활 갈래가 채워야 하는데, 약속(기능 migration은 자기 함수만 고침)상 `tgb_undo`를 고칠 수 없으므로 CC가 정할 것: ① 생활 migration이 `private.app_mcp_w_tgb_undo`를 같은 서명으로 다시 만들어 두 종류를 더하거나 ② 생활 도구(`tgb_habit_set`·`tgb_plant_record_add`)에 되돌리기 동작을 둔다.
+- **습관·식물(`habit`·`plant_record`)**: 바탕 판에서는 `NOT_READY`이고, 생활 migration(`20261226040000`)이 같은 서명으로 다시 만들어 채운다(바탕 원문 해시 확인 뒤, rollback은 바탕 원문으로). 생활 기능(`life`)이 켜진 작업공간만.
+  - 습관 '했음'(했다·근력·음주): 입력 `{kind:'habit', id:<습관 id>, day:'YYYY-MM-DD'}`. 봇이 **방금 새로 체크한 줄**(기록 동작 `set`)만 — 앱에서 체크를 푸는 것과 같이 그 날짜 줄을 지운다(이 표에는 휴지통이 없다). 앱이 먼저 체크해 둔 날, [더하기]·[바꾸기]로 고친 줄은 되돌리지 않는다.
+  - 습관 기록 줄(거리·식사): 입력 `{kind:'habit', id:<기록 줄 id>}`. 봇이 방금 더한 줄(`create`·`add`)을 휴지통으로(`deleted_at`).
+  - 식물 기록 줄: 입력 `{kind:'plant_record', id:<기록 줄 id>}`. 봇이 방금 만든 줄(`create`)을 휴지통으로. 같은 날 줄에 붙여 쓴 것(`append`)은 되돌리지 않는다.
+  - 공통: 이 연결이 남긴 기록만·10분·그 뒤 바뀌었으면 `CHANGED`, 없으면 `NOT_FOUND`.
 - 고치기·붙이기·휴지통의 되돌리기는 봇에 없다(앱에서). `reply.record.undo = {tool: 'tgb_undo', args: {kind, id}}`. 되돌리게 하려면 만들기 기록을 `write_note(…, 종류, 대상 id, …, 'create', …, after_version = 그 줄의 updated_at)`으로 남긴다.
 
 ### `tgb_google_gate` (할 일·일정 길의 문지기 — 5-google·core)
@@ -106,7 +111,7 @@
 ### 3.2 메시지마다
 | 함수 | 답 |
 | --- | --- |
-| `app_tg_bot_link_find(p_tg_user_id bigint, p_tg_chat_id bigint)` | `{"status":"ok","workspace_id","user_id"}` · `{"status":"NONE"}` · `{"status":"OFF"}`(꺼짐·끊김·열쇠 없음) — 암호문은 주지 않는다 |
+| `app_tg_bot_link_find(p_tg_user_id bigint, p_tg_chat_id bigint)` | `{"status":"ok","workspace_id","user_id"}` · `{"status":"NONE"}` · `{"status":"OFF"}`(끊음·스위치 끔·기능 줄 없음) · `{"status":"LOCKED"}`(30일 직접 안 써서 저절로 잠김 — 등록된 그 사람·그 방일 때만, 작업공간·사용자 값 없음. Edge가 '앱에서 다시 연결' 안내만 보낸다) — 암호문은 주지 않는다 |
 | `app_tg_bot_update_claim(p_workspace_id uuid, p_update_id bigint, p_direct boolean)` | `{"status":"ok"}` · `{"status":"DUPLICATE"}` · `{"status":"OFF"}`. `p_direct` 참 = 사용자가 직접 보낸 글·단추(마지막 직접 사용 시각을 적는다). 예약은 이 함수를 부르지 않는다 |
 | `app_tg_bot_update_done(p_workspace_id uuid, p_update_id bigint, p_status text)` | `p_status` `done`·`failed`·`ignored` → `{"status":"ok"}` · `{"status":"NONE"}` |
 | `app_tg_bot_create_claim(p_workspace_id uuid, p_message_id bigint)` | 그 메시지로 기록을 **만들기 직전**. `{"status":"ok"}` · `{"status":"DUPLICATE"}`(이미 만들었거나 만드는 중 — 다시 만들지 않는다) · `{"status":"OFF"}` |
@@ -125,7 +130,7 @@
 | `app_tg_bot_key_broken(p_workspace_id uuid)` | Auth가 갱신 열쇠를 거절했을 때. 열쇠 줄을 비우고 '다시 연결' 상태로. `{"status":"ok"}` |
 
 - 한 번에 하나만 갱신한다: `key_take`가 줄을 잡고(30초), `key_save`가 새 값을 넣으며 놓는다. 접근 열쇠는 요청 안에서만 쓰고 저장하지 않는다.
-- **자동 잠금(사용자 결정)**: 사용자가 직접 보낸 글·단추(`update_claim`의 `p_direct = true`)가 30일 없으면 청소가 열쇠 줄을 비운다. 예약 알림과 그 열쇠 갱신은 '쓴 것'으로 세지 않는다. 비워지면 `link_find`가 `OFF`, `links_active`에서 빠져 알림도 멈추고, 앱에서 다시 묶어야 한다. 기록은 지우지 않는다.
+- **자동 잠금(사용자 결정)**: 사용자가 직접 보낸 글·단추(`update_claim`의 `p_direct = true`)가 30일 없으면 청소가 열쇠 줄을 비운다. 예약 알림과 그 열쇠 갱신은 '쓴 것'으로 세지 않는다. 잠기면 열쇠 줄·단추·기다리는 답·맡은 글을 비우고 텔레그램 번호만 남겨 `locked_at`을 적는다: `link_find`는 `LOCKED`, 다른 서버 함수는 `OFF`, `links_active`에서 빠져 알림도 멈춘다. 앱에서 다시 연결(동의 → 짝짓기)하면 풀린다. 기록은 지우지 않는다. 끊기(`unlink`)는 잠긴 연결의 번호도 비운다(그 뒤에는 `NONE`). 갱신 열쇠 거절(`key_broken`)은 잠금이 아니라 고장이라 번호를 비운다.
 
 ### 3.4 단추
 | 함수 | 답 |
@@ -162,7 +167,7 @@
 
 | 함수 | 답 |
 | --- | --- |
-| `public.app_tg_bot_status()` | `{"available":true,"state":"off"|"linked"|"ready"|"broken","client_id":"…","enabled":true,"linked_at","paired_at"}` · 봇 줄이 없으면 `{"available":false,"state":"off"}` |
+| `public.app_tg_bot_status()` | `{"available":true,"state":"off"|"linked"|"ready"|"broken","locked":false,"client_id":"…","enabled":true,"linked_at","paired_at"}`(`locked` 참 = 30일 자동 잠금으로 `broken`이 된 것) · 봇 줄이 없으면 `{"available":false,"state":"off"}` |
 | `public.app_tg_bot_code_start(p_kind text)` | `p_kind` `'oauth'`(동의 시작의 `state`) 또는 `'pair'`(짝짓기 코드). `{"status":"ok","code":"<32자>","expires_in":600}` · `{"status":"NOT_ALLOWED"}`(봇 줄 없음) · `{"status":"NOT_LINKED"}`(`pair`인데 동의 전). 같은 종류의 앞 코드는 버려진다. 한 번만 쓰이고 10분 뒤 만료 |
 | `public.app_tg_bot_unlink()` | `{"ok":true,"state":"off"}` — 열쇠 줄·텔레그램 번호·코드·단추·기다리는 답·맡은 글을 비우고 봇 줄에 끊은 시각을 찍는다(그 전에 받은 위임 열쇠는 문지기가 거절). 여러 번 불러도 됨 |
 
@@ -175,7 +180,7 @@
 
 | 표 | 읽기 | 칸 | 지우는 때 |
 | --- | --- | --- | --- |
-| `app_tg_bot_links` | 주인(번호 칸 제외) | `workspace_id`(PK), `user_id`, `tg_user_id`(유일), `tg_chat_id`, `enabled`, `linked_at`, `paired_at`, `disconnected_at`, `broken_at`, `last_direct_at`, `updated_at` | 작업공간과 함께 |
+| `app_tg_bot_links` | 주인(번호 칸 제외) | `workspace_id`(PK), `user_id`, `tg_user_id`(유일), `tg_chat_id`, `enabled`, `linked_at`, `paired_at`, `disconnected_at`, `broken_at`, `last_direct_at`, `locked_at`, `updated_at` | 작업공간과 함께 |
 | `app_tg_bot_keys` | 없음(정책 없음) | `workspace_id`(PK), `refresh_ct`, `version`, `lock_token`, `lock_until`, `updated_at` | 끊기·고장·30일 자동 잠금 |
 | `app_tg_bot_codes` | 없음 | `code_hash`(PK), `kind`(`oauth`·`pair`), `workspace_id`, `user_id`, `expires_at` | 쓰면 바로, 10분 뒤 |
 | `app_tg_bot_updates` | 주인 | `update_id`(PK), `workspace_id`, `status`, `created_at`, `done_at` — 본문 없음 | 14일 |
@@ -218,5 +223,6 @@
 | 기록 종류 `library_file` | `document` |
 | `tgb_google_gate` 입력 | `{op}`와 `{mode, what, action}` 둘 다 받음(4판) |
 | 기록 종류 `google_task`·`google_event`(2판) | `google` |
-| `tgb_undo {kind, id}` | 그대로 + `kind: 'report'`, 선택 칸 `version`·`day`(받기만). `habit`·`plant_record`는 `NOT_READY` |
+| `tgb_undo {kind, id}` | 그대로 + `kind: 'report'`, 선택 칸 `version`·`day`. `habit`·`plant_record`는 생활 migration이 채움(5판) |
+| `link_find`의 자동 잠금 답 `NONE`(4판) | `LOCKED`(5판) |
 | `link_save`·`unlink`가 봇 줄 스위치를 켜고 끔(1·2판) | 켜고 끄지 않음 — SQL로만 |
