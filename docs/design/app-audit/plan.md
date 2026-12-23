@@ -295,7 +295,7 @@
 | 자료 요약 화면(2) | `app_document_brief_delete`, `app_document_brief_edit` | 브리핑 화면 삭제(12/04) | 중간 |
 | 묶인 무리 공유(12 + 표 6) | `app_collab_*` | 화면을 내렸지만(12/10) 제품 구조에는 남아 있는 계획(AGENTS 5절) → **지울지 둘지 사용자 결정** | — |
 | 그 밖 낱개(5) | `app_update_news_set_start`, `app_news_refs_sync`, `private.app_record_note_on_linked_note`(물린 트리거 없음), `private.app_tg_send_enqueue`·`app_tg_send_prepare_core` | 하나씩 확인 | 낮음 |
-| 표: 쓰는 곳 0 | `app_cleanup_s71_40_orgs`·`_profiles`(11/26 정리의 되돌리기용 사본), `app_tg_personal_days`, `app_photo_clusters`·`app_photo_faces`·`app_photo_people`(얼굴 묶기 — 쓰는 코드 없음) | 사본은 기한 지남. 얼굴 표는 진행 여부 확인 | 중간 |
+| 표: 쓰는 곳 0 | `app_cleanup_s71_40_orgs`·`_profiles`(11/26 정리의 되돌리기용 사본), 텔레그램 개인 요약 표, `app_photo_clusters`·`app_photo_faces`·`app_photo_people`(얼굴 묶기 — 쓰는 코드 없음) | 사본은 기한 지남. 얼굴 표는 진행 여부 확인 | 중간 |
 | 표: 한 번 고침의 기록·사본 | `app_*_fixes` 5개, `app_report_*_fills` 2개, `app_report_series_backup`, 한 번 고침 실행 기록 `app_*_runs` 4개 | 되돌릴 일이 없으면 지울 후보(DB 용량 0.39/0.5GB와 닿음) | 중간 |
 | 옛 공개·협업 | `app_public_*` 9개, 초대·접근 요청·역할 9개 | 원장 26~30행의 일(10/27 뒤 멈춤). 여기서 다시 지시하지 않는다 | — |
 | 옛 소식 표 | `app_feed_reads`, `app_now_signals` | #4794가 비우기를 맡음 | — |
