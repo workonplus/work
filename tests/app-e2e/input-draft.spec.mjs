@@ -21,7 +21,7 @@ const bar = page => page.locator('#noticeBar .kptu-notice-line[data-notice="inpu
 const textOf = locator => locator.evaluate(el => el.isContentEditable ? el.textContent : el.value);
 
 async function open(page, w) {
-  if (w.kind === 'update') await page.evaluate(() => window.KPTUQuickWrite.open('update'));
+  if (w.kind === 'update') await page.evaluate(() => { void window.KPTUQuickWrite.open('update'); }); // 걸기만 한다: 창이 열리며 주소 기록을 쓰는 동안 약속을 붙잡고 있으면 CI 브라우저가 이 호출을 끊는다(#3383)
   else {
     await page.locator('#appView>.app-topline [data-quick-add]').evaluate(b => b.click());
     await page.locator(`#toplineAddMenu [data-topline-add="${w.kind}"]`).evaluate(b => b.click());
@@ -283,7 +283,7 @@ test('③ 저장 중에 뒤로가기로 닫혀도 저장이 끝나면 쓰던 글
     let go; const wait = new Promise(r => { go = r; });
     const slow = async route => { if (route.request().method() !== 'POST') return route.fallback(); await wait; return ok ? route.fallback() : route.fulfill({status: 400, contentType: 'application/json', body: '{"message":"synthetic"}'}); };
     await page.route('**/rest/v1/app_notes**', slow);
-    await page.evaluate(() => window.KPTUQuickWrite.open('update')); await expect(page.locator(w.field)).toBeVisible();
+    await page.evaluate(() => { void window.KPTUQuickWrite.open('update'); }); // 걸기만 한다: 창이 열리며 주소 기록을 쓰는 동안 약속을 붙잡고 있으면 CI 브라우저가 이 호출을 끊는다(#3383) await expect(page.locator(w.field)).toBeVisible();
     await page.locator(w.field).click(); await page.keyboard.press('Control+a'); await page.keyboard.type(ok ? '저장될 글' : '못 저장한 글');
     await page.locator(SAVE.update).click(); await expect(page.locator('#edWindow .ed-window-status')).toHaveText('저장 중…');
     await page.goBack(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(1);
