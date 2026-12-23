@@ -111,7 +111,8 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   }
   // 다른 화면에 다녀와 다시 들어옴: 새로 읽는 동안 보일 목록도 처음부터 이번에 열 칸이다(앞에 보던 칸이 잠깐 보였다 바뀌지 않게).
   function land() {
-    if (S.phase !== 'ready' || S.open || S.scope !== ownerScope(rt)) return;
+    if (S.phase !== 'ready' || S.scope !== ownerScope(rt)) return;
+    if (S.open) { setPlace(); return; } // 옷을 연 채 메뉴에서 옷장을 다시 누름: 그대로 열려 있고, 비워진 주소만 다시 적는다
     S.asked = takeLifeOpen(rt); const note = S.asked && noteOf(S.asked);
     if (S.asked && !note) return; // 아직 모르는 옷: 읽은 뒤 load가 연다
     if (seat(note ? (isOutfit(note) ? 'outfit' : 'cloth') : tabAt(router()?.place?.(VIEW) || {}))) draw();

@@ -54,7 +54,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     // 시트 글은 글자로만
     await cards(page).filter({ hasText: '가상 남색 코트' }).locator('[data-lw-open]').click(); await detail(page).locator('summary').last().click();
     await expect(detail(page).locator('input[aria-label="특이사항"]')).toHaveValue(EVIL); await expect(detail(page).locator('img[src="x"]')).toHaveCount(0); expect(await page.evaluate(() => window.__hit)).toBeUndefined(); expect(s.notes.length).toBe(6);
-    const writes = s.writes.length; await page.evaluate(() => window.KPTURouter.go('home', { source: 'delegated' })); await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await view(page).locator('[data-lw-tab="cloth"]').click();
+    const writes = s.writes.length; await page.evaluate(() => window.KPTURouter.go('home', { source: 'delegated' })); await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' }));
     await expect.poll(() => s.sheetCalls.filter(c => c.action === 'read').at(-1)?.stamp).toBe('s1'); expect(s.writes.length).toBe(writes); expect(await over(page)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
   });
 
