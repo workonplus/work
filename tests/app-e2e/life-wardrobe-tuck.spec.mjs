@@ -77,6 +77,15 @@ test('몸 그림에 떨어진 무늬·점·선이 남아도 양손이 소매 위
   await sees(board(page), [[[32, 86], 'skin', '왼손'], [[67, 86], 'skin', '오른손'], [[50, 86], 'tan', '손 사이 바지'], [[50, 24], 'skin', '턱'], [[50, 30], 'blue', '깃'], [[85, 133], 'none', '별 무늬'], [[23, 120], 'none', '점'], [[25, 100], 'none', '점 둘'], [[80, 30], 'none', '선']]);
   expect(await board(page).locator('.lo-on').evaluate(el => el.style.aspectRatio.split('/').map(v => Math.round(Number(v)))[0]), '무늬 때문에 그림 칸이 넓어지지 않음').toBe(500); expect(errors).toEqual([]);
 });
+test('넣어 입기: 앞 허리단이 맨 위인 바지는 허리단이 그대로 보이고, 뒤 허리단이 보이는 바지는 그 자리에 셔츠가 보인다', async ({ page }) => {
+  // 400 × 600칸(한 칸 = 2.5). 허리단 바탕은 초록, 아래는 황토. band = 허리단 아래 선까지, dip = 앞 허리선이 가운데에서 처진 깊이(옆 끝은 윗선에서 만남)
+  const DARK = [40, 30, 20], across = Array.from({ length: 104 }, (_, i) => 148 + i), sag = x => 1 - ((x + .5 - 200) / 52) ** 2;
+  const pants = (dip, back) => artPng([[148, 280, 104, 300, INK.tan], ...across.flatMap(x => { const y = 280 + Math.round(dip * sag(x)), low = 280 + Math.round(8 + (dip + 4) * sag(x)); return [[x, 280, 1, y - 280, back], [x, y, 1, low - y, INK.green], [x, y, 1, 1, DARK], [x, low, 1, 1, DARK], [x, 280, 1, 1, DARK]]; })], 400, 600);
+  for (const [dip, want] of [[0, 'green'], [6, 'blue']]) {
+    const at = await page.context().newPage(), { errors } = await open(at, 412, 860, { outfit: ONLY, lay: { seed: 1, tuck: true }, pictures: { [file('wear', 3)]: pants(dip, INK.red) } }); await openLook(at);
+    await sees(board(at), [[[50, 65], 'blue', '셔츠'], [[45, 70], want, '허리 맨 윗줄 왼쪽'], [[55, 70], want, '허리 맨 윗줄 오른쪽'], [[50, 72], 'green', '앞 허리단'], [[50, 80], 'tan', '바지']]); expect(errors).toEqual([]); await at.close();
+  }
+});
 test('펼친 그림은 그대로: 넣어 입기를 켜도 놓인 자리가 같고, 자리를 다시 놓아도 넣어 입기가 남는다', async ({ page }) => {
   const srv = await open(page, 1280, 900, { lay: { seed: 7, at: { [SHIRT]: [30, 40, 12], [PANTS]: [66, 70, -8] }, z: [PANTS, SHIRT] }, outfit: ONLY }), D = detail(page); await openLook(page); await spread(D).click(); await is(board(page), 'flat'); const was = await laidIn(board(page));
   await worn(D).click(); await chip(D).click(); await sees(board(page), INSIDE); await spread(D).click(); await is(board(page), 'flat'); expect(await laidIn(board(page))).toEqual(was); await expect.poll(() => srv.row(LOOK).metadata.wardrobe.lay).toEqual({ seed: 7, at: { [SHIRT]: [30, 40, 12], [PANTS]: [66, 70, -8] }, z: [PANTS, SHIRT], tuck: true });

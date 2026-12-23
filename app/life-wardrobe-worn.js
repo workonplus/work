@@ -29,7 +29,7 @@ export function createWornArt() {
     if (rims.has(pic)) return rims.get(pic);
     const {w, h} = sizeOf(pic.img), [a, b] = plan.ends, top = Math.max(0, plan.waist - 12), tall = 70, cw = Math.round(b - a), c = sheet(cw, tall), ctx = c.getContext('2d', {willReadFrequently: true}); ctx.drawImage(pic.img, a * w / WORN.w, top * h / WORN.h, cw * w / WORN.w, tall * h / WORN.h, 0, 0, cw, tall);
     const d = ctx.getImageData(0, 0, cw, tall).data, lines = [];
-    for (let i = 1; i < 24; i++) { const x = Math.round(cw * i / 24), at = y => (y * cw + x) * 4; let y = 0; while (y < tall && d[at(y) + 3] < 128) y++; const lum = []; for (let j = y; j < tall; j++) lum.push((d[at(j)] * 3 + d[at(j) + 1] * 6 + d[at(j) + 2]) / 10); lines.push({x: a + x, top: top + y, lum}); }
+    for (let i = 2; i < 47; i++) { const x = Math.round(cw * i / 48), at = y => (y * cw + x) * 4; let y = 0; while (y < tall && d[at(y) + 3] < 128) y++; const lum = []; for (let j = y; j < tall; j++) lum.push((d[at(j)] * 3 + d[at(j) + 1] * 6 + d[at(j) + 2]) / 10); lines.push({x: a + x, top: top + y, lum}); }
     const got = frontRim(lines, plan.ends); rims.set(pic, got); return got;
   }
   // 이 옷에 무엇을 할지(계산만). 손댈 것이 없으면 null.
@@ -69,7 +69,7 @@ export function createWornArt() {
     }
     if (mask) { ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(mask, 0, 0, w, h); }
     if (rim) { // 앞 허리선 위(뒤 허리단 안쪽)를 비워 넣은 셔츠가 보이게
-      const [a, b] = cut.ends.map(v => v * kx), end = rim.end * ky, low = rim.mid * ky - 1; ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.moveTo(a - 4, 0); ctx.lineTo(a - 4, end - 1); ctx.lineTo(a, end - 1); ctx.quadraticCurveTo((a + b) / 2, low * 2 - end + 1, b, end - 1); ctx.lineTo(b + 4, end - 1); ctx.lineTo(b + 4, 0); ctx.fill();
+      const [a, b] = cut.ends.map(v => v * kx), end = rim.end * ky; ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.moveTo(a - 4, 0); ctx.lineTo(a - 4, end - 1); ctx.lineTo(a, end - 1); for (const p of rim.points) ctx.lineTo(p.x * kx, p.y * ky - 1); ctx.lineTo(b, end - 1); ctx.lineTo(b + 4, end - 1); ctx.lineTo(b + 4, 0); ctx.fill();
     }
     c.style.cssText = `position:absolute;left:${x0 / w * 100}%;top:${y0 / h * 100}%;width:${cw / w * 100}%;height:${ch / h * 100}%`; return c;
   }

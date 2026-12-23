@@ -84,7 +84,9 @@ export function coverMask(alpha, cols, rows) {
 // ---------- 몸 ----------
 // 안의 옷을 자르면 그 자리로 맨팔·런닝이 가늘게 드러난다. 옷이 거의 다 덮은 팔·몸통·다리에서 옷 밖으로 남은 가장자리만 감춘다(0 = 감춤).
 // 반팔 아래 팔·손·발처럼 정말 드러난 곳, 목과 열린 앞자리는 그대로. worn = 입은 옷들의 (자른 뒤) 알파. 감출 것이 없으면 null.
-const MOSTLY = .6, AHEAD = 40, MIDDLE = 90, THUMB = {wide: 8, long: 90};
+// 어깨: 옷 어깨선이 몸보다 조금 낮으면 몸의 윤곽선이 옷 위로 비어져 나온다 → 바로 아래가 옷이고 바로 위가 빈 몸의 윗면이 SLIVER칸까지면 감춘다(옷 맨 위에서 SHOULDER칸 안만 — 허리 맨살·발은 아님).
+// SLIVER = 10: 몸 그림의 윤곽선 굵기가 4~5칸, 실제 윗옷에서 남은 두께가 가장 커도 6칸이고(200칸으로 재면 두 칸까지 걸친다), 목이 시작되는 자리는 11칸부터다. 목·민소매 어깨는 이보다 두꺼워 그대로 남는다.
+const MOSTLY = .6, AHEAD = 40, MIDDLE = 90, THUMB = {wide: 8, long: 90}, SLIVER = 10, SHOULDER = 150;
 export function bodyMask(body, worn, cols, rows) {
   const k = cols / WORN.w, mid = WORN.mid * k, dress = new Uint8Array(cols * rows), hide = new Uint8Array(cols * rows), step = Math.round(AHEAD * rows / WORN.h); let any = false; const thumbs = [];
   for (const a of worn) for (let i = 0; i < a.length; i++) if (a[i] >= SOLID) dress[i] = 1;
@@ -93,7 +95,7 @@ export function bodyMask(body, worn, cols, rows) {
     if (!full || !lines[y + step].some(r => r.full && r.a < b && r.b > a)) continue;
     for (let x = a; x < b; x++) { if (dress[y * cols + x]) continue; let e = x; while (e < b && !dress[y * cols + e]) e++; if (x > mid + MIDDLE * k || e < mid - MIDDLE * k) { hide.fill(1, y * cols + x, y * cols + e); any = true; } x = e; }
   }
-  if (!any) return null;
+  const slivers = shoulderSlivers(body, dress, cols, rows); if (!any && !slivers.length) return null;
   // 소매가 손까지 덮은 옷: 소매 옆으로 나온 손과 이어진 엄지는 잘리지 않게 위로 좁아질 때까지 그대로 둔다. 엄지보다 길게 이어지면 손이 아니라 팔이므로 감춘다.
   const bare = i => body[i] >= SOLID && !dress[i] && !hide[i], most = THUMB.long * rows / WORN.h; let below = [];
   for (let y = rows - step - 1; y >= 0; y--) {
@@ -107,7 +109,17 @@ export function bodyMask(body, worn, cols, rows) {
     below = now;
   }
   for (const c of thumbs) if (!c.cut) for (const [a, b] of c.cells) hide.fill(0, a, b);
+  for (const i of slivers) hide[i] = 1;
   const wide = spread(hide, 1, Math.max(1, Math.round(EDGE * k)), cols, rows); return hide.map((v, i) => (v || (wide[i] && (dress[i] || body[i] < 24)) ? 0 : 255));
+}
+
+function shoulderSlivers(body, dress, cols, rows) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, out = [], first = x => { for (let y = 0; y < rows; y++) if (dress[y * cols + x]) return y; return rows; };
+  let top = rows; for (let x = Math.ceil(mid - SLEEVE * k); x < mid + SLEEVE * k; x++) top = Math.min(top, first(x));
+  const bare = Array.from({length: cols}, (_, x) => { const at = first(x); let y = at; while (y > 0 && body[(y - 1) * cols + x] >= 24) y--; return {y, at, thick: at - y > SLIVER * ky}; }), beside = Math.round(SLIVER * k);
+  // 목·민소매 팔처럼 두껍게 드러난 줄의 바로 옆은 그 살의 끝이라 남긴다
+  bare.forEach(({y, at, thick}, x) => { if (thick || at >= top + SHOULDER * ky || bare.slice(Math.max(0, x - beside), x + beside + 1).some(b => b.thick)) return; for (let i = y; i < at; i++) out.push(i * cols + x); });
+  return out;
 }
 
 // ---------- 맨 위로 다시 올리는 몸(얼굴·손) ----------
@@ -236,16 +248,24 @@ export function tuckAlpha(alpha, plan, cols, rows) {
   }
   return out;
 }
-// 바지 허리 안쪽(뒤 허리단)이 그려진 그림에서 앞 허리선 찾기: 세로로 훑은 밝기 열들에서 맨 위 테두리 다음의 어두운 줄. lines = [{x(칸), top(칸), lum: [맨 위부터 1칸마다 밝기 0~255]}].
-// → {mid(가운데 앞 허리선 칸), end(옆 끝 칸)} 또는 null(안쪽이 그려져 있지 않음 — 그대로 쓴다). 열의 여섯 할 넘게 한 곡선에 맞아야 한다.
+// 바지 허리 안쪽(뒤 허리단)이 그려진 그림에서 앞 허리선 찾기: 세로로 훑은 밝기 열들 lines = [{x(칸), top(칸), lum: [맨 위부터 1칸마다 밝기 0~255]}].
+// 뒤 허리단이 보이는 그림의 앞 허리선은 가운데가 처지고(DIP칸까지) 옆 끝에서 바지 윗선과 만난다(MEET칸까지). 허리단 아래 선은 옆 끝까지 허리단 폭만큼 떨어져 있어 여기 들지 않는다 → 앞 허리단이 맨 위인 바지는 null.
+// 그런 곡선 가운데 어두운 선과 가장 잘 겹치는 것을 고르고, 열의 HOLD 넘게 선 위에 있어야 한다. 선은 둘레보다 어두운 정도로 재므로 짙은 바지·작은 사본도 같다.
+// → {mid(가운데 칸), end(옆 끝 칸), points: [{x, y}](실제 선을 따라간 점, 윗선에 붙은 옆 끝은 곡선 그대로)} 또는 null(안쪽이 그려져 있지 않음 — 그림 그대로).
+const DIP = [5, 24], MEET = 6, BEND = 4, HOLD = .45, INK = .09, SNAP = 4;
 export function frontRim(lines, ends) {
-  const half = (ends[1] - ends[0]) / 2, got = [];
-  for (const {x, top, lum} of lines) {
-    let best = null; for (let i = 10; i < Math.min(38, lum.length - 4); i++) { const v = Math.min(lum[i], lum[i + 1] ?? 255), around = (lum[i - 4] + lum[Math.min(lum.length - 1, i + 5)]) / 2; if (v < around * .62 && around - v > 14) { best = i + (lum[i + 1] < lum[i] ? 1 : 0); break; } }
-    if (best !== null) got.push({u: Math.abs(x - WORN.mid) / half, y: top + best});
+  if (!lines.length) return null;
+  const mean = a => a.reduce((s, v) => s + v, 0) / a.length, half = (ends[1] - ends[0]) / 2, mid = (ends[0] + ends[1]) / 2, middle = a => a.slice().sort((p, q) => p - q)[a.length >> 1];
+  const cols = lines.map(({x, top, lum}) => ({x, top, u: Math.abs(x - mid) / half, ink: lum.map((v, i) => { const up = lum.slice(Math.max(0, i - 6), Math.max(1, i - 2)), down = lum.slice(i + 3, i + 7); if (i < 4 || down.length < 3) return 0; const around = Math.min(mean(up), mean(down)); return Math.max(0, Math.min(.5, (around - v) / (around + 12))); })}));
+  const topAt = (a, b) => { const got = cols.filter(c => c.u >= a && c.u <= b).map(c => c.top); return got.length ? middle(got) : null; }, top = topAt(0, .2), side = topAt(.8, 1); if (top === null || side === null) return null;
+  const near = (c, y, n) => { let best = null; for (let i = Math.round(y - c.top) - n; i <= Math.round(y - c.top) + n; i++) if (c.ink[i] > (best?.ink || 0)) best = {ink: c.ink[i], y: c.top + i}; return best; };
+  let got = null;
+  for (let dip = DIP[0]; dip <= DIP[1]; dip++) for (let meet = 0; meet <= Math.min(MEET, dip - BEND); meet++) {
+    const low = top + dip, end = side + meet, hits = cols.map(c => near(c, low - (low - end) * c.u ** 2, 1)?.ink || 0), ink = mean(hits), hold = hits.filter(v => v > .1).length / cols.length;
+    const fit = ink - meet * .004; if (hold >= HOLD && ink >= INK && fit > (got?.fit ?? -1)) got = {fit, low, end}; // 비슷하면 옆 끝에서 더 붙는 선
   }
-  if (got.length < lines.length * .6) return null;
-  const inner = got.filter(g => g.u < .35).map(g => g.y).sort((a, b) => a - b), outer = got.filter(g => g.u > .55); if (!inner.length || !outer.length) return null;
-  const center = inner[inner.length >> 1], bends = outer.map(g => (center - g.y) / g.u ** 2).sort((a, b) => a - b), bend = Math.max(0, bends[bends.length >> 1]), end = center - bend;
-  return got.filter(g => Math.abs(g.y - (center - bend * g.u ** 2)) <= 5).length >= lines.length * .6 ? {mid: center, end} : null;
+  if (!got) return null;
+  const curve = u => got.low - (got.low - got.end) * u ** 2, off = cols.map(c => { if (curve(c.u) - c.top <= SNAP * 2) return 0; const at = near(c, curve(c.u), SNAP); return at && at.ink > .1 ? at.y - curve(c.u) : null; });
+  const points = cols.map((c, i) => { const by = off.slice(Math.max(0, i - 2), i + 3).filter(v => v !== null); return {x: c.x, y: curve(c.u) + (by.length ? middle(by) : 0)}; });
+  return {mid: got.low, end: got.end, points};
 }
