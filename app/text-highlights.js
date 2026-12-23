@@ -11,7 +11,8 @@ import {MEMO_TYPES} from './memo-model.mjs';
 import {memoBodyHtml, memoPreview} from './memo-body.mjs'; // 요청 4324: 메모 글 서식(줄바꿈·목록·굵게)과 한 줄 미리보기
 import {zoneSourceOf} from './text-select-bar.js';
 import {partStyles} from './part-styles.js';
-import {addConnection, moveTies} from './link-store.js'; // LINK-서로연결(요청 4325): [노트로 이어 쓰기]·[되돌리기] 때 연결 옮기기
+import {addConnection} from './link-store.js';
+import {moveTies, tiesChanged} from './link-ties.js'; // LINK-서로연결(요청 4325): [노트로 이어 쓰기]·[되돌리기] 때 연결 옮기기
 import {countOf, onCounts} from './link-counts.js';
 import {MENU_WORDS} from './menu-words.mjs';
 import {swatchHtml} from './color-swatch.mjs';
@@ -131,10 +132,11 @@ export async function noteWithNotice(list) {
   const saved = items.filter(h => h?.id);
   let failed = 0;
   for (const h of saved) { try { await addConnection({type: 'highlight', ref: h.id}, {type: 'note', ref: note.id}, {origin: 'continue'}); } catch { failed++; } }
+  if (failed < saved.length) tiesChanged();
   const text = !saved.length ? '노트를 만들었어요'
     : failed ? `노트를 만들었어요 · 밑줄 ${failed}개는 잇지 못했어요` : '노트를 만들었어요 · 밑줄과 이어 두었어요';
   // [되돌리기] = 만든 노트를 휴지통으로(주인 DELETE → 서버가 휴지통 표시, 노트 [삭제]와 같은 길). 연결 줄은 휴지통 노트를 숨긴다.
-  const undo = async () => { await rt().api(`/rest/v1/app_notes?id=eq.${q(note.id)}&workspace_id=eq.${q(workspaceOf())}`, {method: 'DELETE', singleFlight: false}); window.KPTUNoteLinks?.drop?.(note.id); window.dispatchEvent(new Event('kptu:links-changed')); };
+  const undo = async () => { await rt().api(`/rest/v1/app_notes?id=eq.${q(note.id)}&workspace_id=eq.${q(workspaceOf())}`, {method: 'DELETE', singleFlight: false}); window.KPTUNoteLinks?.drop?.(note.id); tiesChanged(); };
   openNewNote(note);
   notify(text, {error: !!failed, record: false, undo});
   return true;
@@ -513,9 +515,8 @@ async function linkFrom(h, anchor) {
     open: saved => openNewNote(saved)}});
 }
 async function showTies(h, anchor) {
-  const [{openRecordSheet}, {preloadLinks}] = await Promise.all([import('./record-sheet.js'), import('./link-line.js')]);
+  const {openRecordSheet} = await import('./record-sheet.js');
   const me = {type: 'highlight', ref: h.id};
-  await preloadLinks(me);
   openRecordSheet({row: {raw_text: String(h.quote || ''), summary: null}, title: '밑줄', meta: h.source_title || '', trigger: anchor, history: true, tie: {...me, title: tieTitle(h)}});
 }
 const markMenu = createAnchoredMenu({id: 'hlMarkMenu', className: 'topline-add-menu os-menu hl-menu', label: '밑줄 메뉴', historyKey: 'kptuHighlightMenu', key: t => t?.dataset?.hlId || '', boxWidth: 240, actDetached: true,

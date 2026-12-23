@@ -13,6 +13,21 @@ const meeting=(id,title)=>({id,workspace_id:'w',title,series_name:title,meeting_
 export const highlight=(id,over={})=>({id,workspace_id:'w',source_type:'note',source_id:N1,quote:'가상 첫 노트',quote_prefix:'',quote_suffix:'',memo:null,source_title:'가상 첫 노트',source_media:'노트',source_date:stamp,source_url:'',created_at:stamp,updated_at:stamp,...over});
 export const memo=(id,over={})=>({id,workspace_id:'w',target_type:'note',target_id:N1,target_title:'가상 첫 노트',body:'가상 메모 글',quote:null,kind:null,created_at:stamp,updated_at:stamp,...over});
 
+// 서버처럼 select에 적은 칸만 준다(받은 크기를 잴 수 있게, 빠뜨린 칸이 시험에서 드러나게). 이름이 다른 표 끼워 읽기는 row[이름]을 그대로 쓴다.
+const cols=text=>{const out=[];let depth=0,at='';for(const c of text){if(c===','&&!depth){out.push(at);at='';continue;}if(c==='(')depth++;if(c===')')depth--;at+=c;}if(at)out.push(at);return out;};
+function project(row,select){
+  if(!row||!select)return row;
+  const out={};
+  for(const one of cols(select)){
+    if(one==='*'){Object.assign(out,Object.fromEntries(Object.entries(row).filter(([,v])=>v===null||typeof v!=='object'||Array.isArray(v)||Object.getPrototypeOf(v)===Object.prototype)));continue;}
+    const m=one.match(/^(?:([a-z_]+):)?([^(]+)(?:\((.*)\))?$/s);if(!m)continue;
+    const [,alias,name,inner]=m,key=alias||name.split('!')[0].split('->').pop();
+    if(inner!==undefined){const v=row[key];out[key]=Array.isArray(v)?v.map(x=>project(x,inner)):project(v,inner)??null;continue;}
+    const path=name.split(/->>?/);out[key]=path.slice(1).reduce((v,k)=>v?.[k]??null,row[path[0]]??null);
+  }
+  return out;
+}
+
 export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],events=[],readFail=false,locks=null}={}){
   await page.setViewportSize({width,height:width>900?800:900});
   await openHome(page);
@@ -37,8 +52,8 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
     if(type==='meeting'){const m=tables.app_meetings.find(x=>x.id===ref);return m&&{title:m.title,state:'live'};}
     if(type==='org_record'){const u=tables.app_suborganization_updates.find(x=>x.id===ref);return u&&{title:'가상지부 · '+u.raw_text,state:'live'};}
     if(type==='document'){const d=tables.app_documents.find(x=>x.id===ref);return d&&{title:d.title,state:'live'};}
-    if(type==='highlight'){const h=tables.app_news_highlights.find(x=>x.id===ref);return h&&{title:h.quote,quote:h.quote,state:'live',home_type:h.source_type,home_ref:h.source_id};}
-    if(type==='memo'){const m=tables.app_memos.find(x=>x.id===ref);return m&&{title:m.body,quote:m.body,state:'live',home_type:m.target_type,home_ref:m.target_id};}
+    if(type==='highlight'){const h=tables.app_news_highlights.find(x=>x.id===ref);return h&&{title:h.source_title||null,quote:h.quote,home_type:h.source_type,home_ref:h.source_id,state:'live'};}
+    if(type==='memo'){const m=tables.app_memos.find(x=>x.id===ref);return m&&{title:m.target_title||null,quote:m.body,home_type:m.target_type,home_ref:m.target_id,state:'live'};}
     return null;
   };
   const ends=t=>[t.a,t.b].map(([type,ref])=>({type,ref}));
@@ -50,7 +65,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
       const [a,b]=ends(t),mine=same(a,me)?a:same(b,me)?b:null;if(!mine)continue;
       const other=mine===a?b:a,now=one(other.type,other.ref);
       if(now?.state==='trash')continue;
-      rows.push({id:t.id,for:me,other:{...other,state:other.type==='event'?'event':now?'live':'gone',...(other.type==='event'?{calendar:t.calendar||'primary'}:{}),title:now?.title??t.title??null,quote:now?.quote??t.quote??null,home_type:now?.home_type,home_ref:now?.home_ref},origin:t.origin,started:mine===a,created_at:stamp});
+      rows.push({id:t.id,for:me,other:{...other,state:other.type==='event'?'event':now?'live':'gone',calendar:other.type==='event'?t.calendar||'primary':null,title:now?.title??t.title??null,quote:now?.quote??t.quote??null,home_type:now?.home_type??null,home_ref:now?.home_ref??null},origin:t.origin,started:mine===a,created_at:stamp});
     }
     return route.fulfill({json:{rows,more:false}});
   });
@@ -98,10 +113,11 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
         return {...r,note:tables.app_notes.find(n=>n.id===r.note_id),project:s?{name:s.name,status:s.status}:null,organization:o?{name:o.name}:null,meeting:m?{title:m.title,series_name:m.series_name}:null,document:d?{title:d.title}:null};});
     }else if(Object.hasOwn(tables,table)){
       rows=matching(tables[table],url.searchParams);
+      if(table==='app_meetings'&&url.searchParams.get('select')?.includes('note_links:'))rows=rows.map(m=>({...m,note_links:db.links.filter(l=>l.meeting_id===m.id&&l.note_id&&l.status==='confirmed').map(l=>({...l,note:tables.app_notes.find(n=>n.id===l.note_id)||null}))}));
       if(table==='app_suborganization_updates')rows=rows.map(r=>({...r,organization:{name:'가상지부',workspace_id:'w'}}));
     }else return route.fallback();
     const offset=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||rows.length||1);
-    return route.fulfill({json:rows.slice(offset,offset+limit)});
+    return route.fulfill({json:rows.slice(offset,offset+limit).map(r=>project(r,url.searchParams.get('select')))});
   });
   if(locks)await locks(page);
   return {errors,db,tables};
@@ -110,6 +126,8 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
 export const detailOf=page=>page.locator('[data-note-detail]');
 export const linksOf=page=>page.locator('[data-note-links]');
 export async function openNotes(page){
+  // 화면 묶음을 다 받은 뒤에 옮긴다: 받는 시간(기계가 바쁘면 몇 초)이 아래 '보임' 기다림에 섞이지 않게.
+  await page.evaluate(()=>window.KPTUViewLoader.load('basket'));
   await page.evaluate(()=>window.KPTURouter.go('basket'));
   await openKindMenu(page,'note');const kind=basketKindButton(page,'note');await expect(kind).toBeVisible();await kind.click();
   await expect(page.locator(`[data-note-row="${N1}"]`).first()).toBeVisible();

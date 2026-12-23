@@ -3,7 +3,7 @@
 // 로그인한 사람·작업공간이 바뀌면 목록을 버리고 새로 읽는다. 원문이 아직 있는지(노트 밖 종류)는 처음 한 번 id만 읽어 둔다(memoExists).
 import {readMemos, addMemo, updateMemo, deleteMemo, existingTargets} from './memo-data.js';
 import {memoKey, MEMO_OPEN, titleCopy} from './memo-model.mjs';
-import {moveTies} from './link-store.js';
+import {moveTies} from './link-ties.js';
 
 const rt = () => window.KPTURuntime;
 const scopeNow = () => { const c = rt()?.context?.read?.(); return c?.workspace?.id ? `${c.user?.id || ''}:${c.workspace.id}` : ''; };

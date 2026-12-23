@@ -9,9 +9,9 @@ test.use({hasTouch:true});
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const A='a6900000-0000-4000-8000-000000000001',B='a6900000-0000-4000-8000-000000000002',L='a6900000-0000-4000-8000-000000000009';
 const note=(id,title,raw,at,extra={})=>({id,workspace_id:'w',kind:'note',title,raw_text:raw,occurred_at:at,created_at:at,updated_at:at,archived_at:null,ai_export_allowed:true,attachments:[],metadata:{},doc:null,...extra});
-async function fixture(page,width){
+async function fixture(page,width,extra=[]){
  await page.setViewportSize({width,height:900});
- const notes=[note(A,'회의 메모','오늘 회의 정리','2026-11-20T01:00:00Z'),note(B,'임금 교섭 일정','교섭 날짜','2026-11-19T01:00:00Z'),note(L,'임금 비밀','잠긴 글','2026-11-18T01:00:00Z')];
+ const notes=[note(A,'회의 메모','오늘 회의 정리','2026-11-20T01:00:00Z'),note(B,'임금 교섭 일정','교섭 날짜','2026-11-19T01:00:00Z'),note(L,'임금 비밀','잠긴 글','2026-11-18T01:00:00Z'),...extra];
  const writes=[],errors=[];let stamp=10;
  page.on('pageerror',e=>errors.push(e.message));
  await openHome(page);
@@ -102,4 +102,268 @@ test('[[ 목록 부품이 늦게 와도 편집기가 보이자마자 친 [[ 는 
  await expect(page.locator('.ed-notelink')).toBeVisible();
  await expect(page.locator('.ed-notelink [data-ed-note-link]')).toHaveCount(2);
  expect(f.errors).toEqual([]);
+});
+
+// #4981 폰: 새 노트 창에도 '[[' 목록 · 목록은 자판 위 · [넣기 ▾] › [노트 연결]·[하위 노트] · 읽기 화면 링크에서 뒤로 한 번. 폰 412·폴드 폭 700, 터치, 자판 흉내(보이는 화면 520).
+const KB=520,D='a6900000-0000-4000-8000-000000000004';
+async function phone(page,width,extra=[]){
+ const f=await fixture(page,width,extra);
+ for(const n of f.notes)n.parent_note_id=null;
+ const posts=f.posts=[];
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes',async r=>{
+  const req=r.request();if(req.method()!=='POST')return r.fallback();
+  const body=req.postDataJSON(),at=`2026-11-22T00:00:0${posts.length}Z`,row=note(`a6900000-0000-4000-8000-0000000001${String(posts.length).padStart(2,'0')}`,body.title,body.raw_text,at,{parent_note_id:null,...body});
+  posts.push(body);f.notes.unshift(row);return r.fulfill({json:[structuredClone(row)]});
+ });
+ return f;
+}
+const keyboard=(page,on)=>page.evaluate(([on,h])=>{const vv=window.visualViewport;if(on)Object.defineProperty(vv,'height',{configurable:true,get:()=>h});else delete vv.height;vv.dispatchEvent(new Event('resize'));},[on,KB]);
+const NEW='#edWindow .ProseMirror';
+async function newWindow(page){await page.locator('[data-note-new]:visible').first().click();await expect(page.locator(NEW)).toBeVisible();await page.locator(NEW).click();}
+const insert=async(page,root,key)=>{await page.locator(`${root} .ed-tools [data-ed-cmd="gInsert"]`).click();await page.locator(`${root} [data-ed-panel="gInsert"] [data-ed-cmd="${key}"]`).click();};
+// 상자가 다 보인다: 자판 위, 화면 안, 맨 위 겹.
+const inSight=async(page,sel)=>expect.poll(()=>page.locator(sel).evaluate((b,h)=>{const r=b.getBoundingClientRect(),t=document.elementFromPoint(r.left+r.width/2,r.bottom-6);return r.top>=0&&r.bottom<=h&&r.left>=0&&r.right<=innerWidth&&b.contains(t);},KB)).toBe(true);
+for(const width of [412,700]){
+ test(`폰 새 노트 창: [[ (자판 넣기·전각·미리 닫힌 괄호·조합) → 고르면 링크로 저장 (${width})`,async({page})=>{
+  test.setTimeout(120000);
+  const f=await phone(page,width);
+  await newWindow(page);await keyboard(page,true);
+  const pop=page.locator('.ed-notelink'),field=page.locator(NEW);
+  await page.keyboard.insertText('［［');
+  await expect(pop.locator('[data-ed-note-link]')).toHaveCount(3);await inSight(page,'.ed-notelink');
+  await page.keyboard.press('Backspace');await page.keyboard.press('Backspace');await expect(pop).toBeHidden();
+  // 자판이 ']]'를 미리 넣는 경우: 고르면 ']]'도 함께 바뀐다.
+  await page.keyboard.insertText('[[]]');await page.keyboard.press('ArrowLeft');await page.keyboard.press('ArrowLeft');
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition',{text:'임금 교',selectionStart:4,selectionEnd:4});
+  await expect(pop.locator('[data-ed-note-link]')).toHaveText(['임금 교섭 일정']);
+  await pop.locator('[data-ed-note-link]').tap();
+  await expect(field.locator('a')).toHaveText('임금 교섭 일정');
+  await expect.poll(async()=>(await field.innerText()).trim()).toBe('임금 교섭 일정');
+  await keyboard(page,false);
+  await page.locator('#edWindow [data-edw-save]').click();
+  await expect.poll(()=>f.posts.length).toBe(1);
+  expect(JSON.stringify(f.posts[0].doc)).toContain(`?view=basket&note=${B}`);
+  // 저장하고 열린 새 노트에서 그 링크로 건너가면, 무엇으로 돌아가든 한 번에 새 노트로(요청 4325).
+  const read=page.locator('[data-note-detail] [data-basket-read-text]'),link=read.locator('a',{hasText:'임금 교섭 일정'});
+  for(const back of [()=>page.goBack(),()=>page.keyboard.press('Escape'),()=>page.locator('[data-note-detail] [data-note-back]').click(),()=>page.evaluate(()=>window.KPTURouter.back())]){
+   await link.tap();await expect(read).toContainText('교섭 날짜');await back();await expect(link).toBeVisible();
+  }
+  expect(f.errors).toEqual([]);
+ });
+ test(`폰 고치기: 커서 줄이 자판에 가려도 [[·/ 목록은 자판 위 · [노트 연결]은 찾기 칸으로 (${width})`,async({page})=>{
+  test.setTimeout(120000);
+  const f=await phone(page,width,[note(D,'긴 노트',Array.from({length:40},(_,i)=>`줄 ${i}`).join('\n'),'2026-11-21T01:00:00Z')]);
+  await page.locator(`[data-note-row="${D}"]`).click();
+  await noteMenuAction(page,'data-note-edit',{width});
+  const root='[data-note-detail]',field=page.locator(`${root} [data-note-body-field] .ProseMirror`),pop=page.locator('.ed-notelink');
+  await expect(field).toBeVisible();await field.click();await page.keyboard.press('Control+End');await page.keyboard.press('Enter');
+  await page.keyboard.type('[[');await expect(pop).toBeVisible();
+  await keyboard(page,true);await inSight(page,'.ed-notelink'); // 목록이 뜬 뒤에 자판이 올라와도
+  await page.keyboard.press('Backspace');await page.keyboard.press('Backspace');
+  await page.keyboard.type('/');await inSight(page,'.ed-slash[aria-label="넣을 블록"]');await page.keyboard.press('Backspace');
+  await insert(page,root,'noteLink');
+  const find=pop.locator('.ed-notelink-find');await expect(find).toBeFocused();await inSight(page,'.ed-notelink');
+  await expect(pop.locator('[data-ed-note-link]')).toHaveCount(3);
+  await page.keyboard.insertText('교섭');await expect(pop.locator('[data-ed-note-link]')).toHaveCount(1);
+  await pop.locator('[data-ed-note-link]').tap();
+  await expect(pop).toBeHidden();await expect(field.locator('a')).toHaveText('임금 교섭 일정');await expect(field).toBeFocused();
+  expect(f.errors).toEqual([]);
+ });
+}
+test('폰 새 노트에서 하위 노트: 쓰던 글을 먼저 저장 → 하위 노트 → 이어 쓰고 뒤로가도 글이 남는다 (412)',async({page})=>{
+ test.setTimeout(120000);
+ const f=await phone(page,412);
+ await newWindow(page);await page.keyboard.type('쓰던 글');await page.keyboard.press('Enter');
+ await insert(page,'#edWindow','subnote');
+ await expect.poll(()=>f.posts.length).toBe(2);
+ expect(f.posts[0].raw_text).toContain('쓰던 글');expect(f.posts[0].parent_note_id).toBeUndefined();
+ const parent=f.notes.find(n=>n.raw_text.includes('쓰던 글')).id,child=f.notes.find(n=>n.parent_note_id===parent).id;
+ const name=page.locator('#edWindow .ed-subnote-input');await expect(name).toBeFocused();
+ await page.keyboard.insertText('첫 하위');await page.keyboard.press('Enter');
+ await expect.poll(()=>f.notes.find(n=>n.id===child).title).toBe('첫 하위');
+ await page.locator(NEW).locator('p').last().click();await page.keyboard.type('뒤에 쓴 글');
+ await page.goBack();
+ await expect(page.locator('#edWindow')).toHaveCount(0);
+ const read=page.locator('[data-note-detail] [data-basket-read-text]');
+ await expect(read).toContainText('뒤에 쓴 글');
+ expect(f.posts.length).toBe(2);
+ await read.locator('.ed-subnote',{hasText:'첫 하위'}).tap();
+ await expect(page.locator('[data-note-crumb]')).toContainText('첫 하위');
+ await page.goBack();
+ await expect(read).toContainText('뒤에 쓴 글');
+ expect(f.errors).toEqual([]);
+});
+test('폰 읽기 화면: 연결한 노트를 누르고 뒤로 한 번 = 읽던 자리 (412)',async({page})=>{
+ test.setTimeout(120000);
+ const p=content=>({type:'paragraph',attrs:{style:'body'},content});
+ const doc={v:'ed1',doc:{type:'doc',content:[...Array.from({length:50},(_,i)=>p([{type:'text',text:`줄 ${i}`}])),p([{type:'text',text:'임금 교섭 일정',marks:[{type:'link',attrs:{href:`https://work.example.com/app/?view=basket&note=${B}`}}]}])]}};
+ const f=await phone(page,412,[note(D,'긴 노트','줄','2026-11-21T01:00:00Z',{doc,parent_note_id:null})]);
+ await page.locator(`[data-note-row="${D}"]`).click();
+ const read=page.locator('[data-note-detail] [data-basket-read-text]'),link=read.locator('a',{hasText:'임금 교섭 일정'});
+ await link.scrollIntoViewIfNeeded();await page.waitForTimeout(200);
+ const y=await page.evaluate(()=>scrollY);expect(y).toBeGreaterThan(200);
+ await link.tap();await expect(read).toContainText('교섭 날짜');
+ await page.goBack();
+ await expect(link).toBeVisible();
+ await expect.poll(async()=>Math.abs(await page.evaluate(()=>scrollY)-y)).toBeLessThan(40);
+ expect(f.errors).toEqual([]);
+});
+test('폰: 노트 화면 밖에서 연 노트 창(새 글·업무 자료 노트)도 스스로 노트를 읽어 [[ 와 하위 노트가 된다 (412)',async({page})=>{
+ test.setTimeout(120000);
+ const f=await phone(page,412),pop=page.locator('.ed-notelink');
+ await page.evaluate(async()=>{(await import('/app/note-window.js')).openNoteWindow({title:'새 글'});});
+ await expect(page.locator(NEW)).toBeVisible();await page.locator(NEW).click();
+ await page.keyboard.type('[[');await expect(pop.locator('[data-ed-note-link]')).toHaveCount(3);
+ await page.keyboard.press('Backspace');await page.keyboard.press('Backspace');await expect(pop).toBeHidden();
+ await insert(page,'#edWindow','subnote');
+ await expect.poll(()=>f.posts.length).toBe(2); // 빈 새 글이어도 상위 노트가 먼저
+ expect(f.posts[1].parent_note_id).toBe(f.notes.find(n=>n.parent_note_id===null&&n.created_at.startsWith('2026-11-22')).id);
+ await page.locator('#edWindow [data-edw-save]').click();await expect(page.locator('#edWindow')).toHaveCount(0);
+ expect(f.posts.length).toBe(2);expect(JSON.stringify(f.writes.at(-1).body.doc)).toContain('"subnote"');
+ await page.evaluate(async id=>{await (await import('/app/library-notes.js')).openWorkNote(id);},A);
+ await expect(page.locator(NEW)).toContainText('오늘 회의 정리');await page.locator(NEW).click();await page.keyboard.press('Control+End');
+ await page.keyboard.type(' [[임금 교');await expect(pop.locator('[data-ed-note-link]')).toHaveText(['임금 교섭 일정']);
+ expect(f.errors).toEqual([]);
+});
+
+// 요청 4981 검증 뒤: 새 노트 창의 노트는 하나 — 겹쳐 누르기·만드는 중 저장·뒤로·닫기·서버 실패.
+// 서버 답을 붙잡아 둔다: hold()부터 온 만들기(POST)·저장(PATCH)은 release()까지 기다린다. fail(n) = 다음 n번의 그 요청은 500.
+async function slow(page){
+ const s={wait:null,fails:{},go:null,held:0};
+ s.hold=()=>{s.wait=new Promise(r=>{s.go=()=>{s.wait=null;r();};});};s.release=()=>s.go();
+ s.fail=(method,n=1)=>{s.fails[method]=n;};
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes',async r=>{
+  const m=r.request().method();if(m==='GET')return r.fallback();
+  if(s.wait){s.held++;await s.wait;}
+  if(s.fails[m]>0){s.fails[m]--;return r.fulfill({status:500,json:{}});}
+  return r.fallback();
+ });
+ return s;
+}
+const tops=f=>f.notes.filter(n=>n.created_at.startsWith('2026-11-22')&&!n.parent_note_id),kids=f=>f.notes.filter(n=>n.parent_note_id);
+const toastText=page=>page.locator('#toast');
+const lastP=page=>page.locator(NEW).locator('p').last();
+test('새 노트: 만드는 중 [하위 노트]를 한 번 더 누르고 더 쓰고 [저장]해도 상위 노트는 하나, 자리는 둘 다 글에 (412)',async({page})=>{
+ test.setTimeout(120000);const f=await phone(page,412),s=await slow(page);
+ await newWindow(page);await page.keyboard.type('쓰던 글');await page.keyboard.press('Enter');
+ s.hold();await insert(page,'#edWindow','subnote');await expect.poll(()=>s.held).toBe(1);
+ await insert(page,'#edWindow','subnote');
+ await lastP(page).click();await page.keyboard.type('더 쓴 글');
+ await page.locator('#edWindow [data-edw-save]').click();s.release();
+ await expect(page.locator('#edWindow')).toHaveCount(0);
+ expect(tops(f).length).toBe(1);const top=tops(f)[0];
+ expect(kids(f).map(n=>n.parent_note_id)).toEqual([top.id,top.id]);
+ expect(top.raw_text).toContain('더 쓴 글');
+ for(const k of kids(f))expect(JSON.stringify(top.doc)).toContain(k.id);
+ expect(f.errors).toEqual([]);
+});
+test('새 노트: 하위 노트를 만드는 중 뒤로 = 끝난 뒤 쓴 글까지 그 노트에, 다음 새 노트는 빈 창 (412)',async({page})=>{
+ test.setTimeout(120000);const f=await phone(page,412),s=await slow(page);
+ await newWindow(page);await page.keyboard.type('쓰던 글');await page.keyboard.press('Enter');
+ s.hold();await insert(page,'#edWindow','subnote');await expect.poll(()=>s.held).toBe(1);
+ await lastP(page).click();await page.keyboard.type('더 쓴 글');
+ await page.goBack();await expect(page.locator('#edWindow')).toHaveCount(0);s.release();
+ const read=page.locator('[data-note-detail] [data-basket-read-text]');
+ await expect(read).toContainText('더 쓴 글');await expect(read.locator('.ed-subnote')).toHaveCount(1);
+ expect(tops(f).length).toBe(1);expect(JSON.stringify(tops(f)[0].doc)).toContain(kids(f)[0].id);
+ await page.goBack();await newWindow(page);
+ expect((await page.locator(NEW).innerText()).trim()).toBe('');
+ expect(f.errors).toEqual([]);
+});
+test('새 노트: [저장] 답이 오기 전에 뒤로 가도 노트는 하나, 다음 새 노트는 빈 창 (412)',async({page})=>{
+ test.setTimeout(120000);const f=await phone(page,412),s=await slow(page);
+ await newWindow(page);await page.keyboard.type('쓰던 글');
+ s.hold();await page.locator('#edWindow [data-edw-save]').click();await expect.poll(()=>s.held).toBe(1);
+ await page.goBack();await expect(page.locator('#edWindow')).toHaveCount(0);s.release();
+ await expect(page.locator('[data-note-detail] [data-basket-read-text]')).toContainText('쓰던 글');
+ await page.goBack();await newWindow(page);
+ expect((await page.locator(NEW).innerText()).trim()).toBe('');expect(tops(f).length).toBe(1);
+ expect(f.errors).toEqual([]);
+});
+test('새 노트: 뒤로 닫으며 저장 실패 → 다시 열면 이어 쓰고 같은 노트에 저장, 안내는 일상어 (412)',async({page})=>{
+ test.setTimeout(120000);const f=await phone(page,412),s=await slow(page);
+ const open=()=>page.evaluate(async()=>{(await import('/app/note-window.js')).openNoteWindow({title:'새 글',onClose:r=>{window.closedWith=r;}});}); // 노트 화면 밖 창과 같은 길
+ await open();await expect(page.locator(NEW)).toBeVisible();await page.locator(NEW).click();
+ await page.keyboard.type('쓰던 글');await page.keyboard.press('Enter');
+ await insert(page,'#edWindow','subnote');await expect(page.locator('#edWindow .ed-subnote')).toHaveCount(1);
+ await lastP(page).click();await page.keyboard.type('더 쓴 글');
+ s.fail('PATCH');await page.goBack();
+ await expect(toastText(page)).toHaveText('저장하지 못했어요. 새 노트를 열면 쓰던 글이 그대로 있어요.');
+ await expect.poll(()=>page.evaluate(()=>!!window.closedWith?.saved?.id)).toBe(true);
+ await open();await expect(page.locator(NEW)).toContainText('더 쓴 글');await expect(page.locator('#edWindow .ed-subnote')).toHaveCount(1);
+ s.fail('PATCH');await page.locator('#edWindow [data-edw-save]').click();
+ await expect(page.locator('#edWindow .ed-window-status')).toHaveText('저장하지 못했어요. 다시 눌러 주세요.');
+ await page.locator('#edWindow [data-edw-save]').click();await expect(page.locator('#edWindow')).toHaveCount(0);
+ expect(tops(f).length).toBe(1);expect(kids(f).length).toBe(1);expect(tops(f)[0].raw_text).toContain('더 쓴 글');
+ expect(f.errors).toEqual([]);
+});
+test('새 노트: 상위 저장이 실패하면 일상어 안내, 글은 남고 다시 만들면 노트 하나 (412)',async({page})=>{
+ test.setTimeout(120000);const f=await phone(page,412),s=await slow(page);
+ await newWindow(page);await page.keyboard.type('쓰던 글');
+ s.fail('POST');await insert(page,'#edWindow','subnote');
+ await expect(toastText(page)).toHaveText('하위 노트를 만들지 못했어요. 잠시 뒤 다시 해 주세요.');
+ await expect(page.locator(NEW)).toContainText('쓰던 글');
+ await insert(page,'#edWindow','subnote');await expect(page.locator('#edWindow .ed-subnote')).toHaveCount(1);
+ await page.locator('#edWindow [data-edw-save]').click();await expect(page.locator('#edWindow')).toHaveCount(0);
+ expect(tops(f).length).toBe(1);expect(kids(f).length).toBe(1);expect(f.errors).toEqual([]);
+});
+test('새 노트: 하위 노트를 만든 뒤 저장하지 않고 닫으면 저장된 노트가 남는다고 알린다 (412)',async({page})=>{
+ test.setTimeout(120000);const f=await phone(page,412);
+ await newWindow(page);await page.keyboard.type('쓰던 글');await page.keyboard.press('Enter');
+ await insert(page,'#edWindow','subnote');await expect(page.locator('#edWindow .ed-subnote')).toHaveCount(1);
+ await lastP(page).click();await page.keyboard.type('버릴 글');
+ await page.locator('#edWindow .ed-window-close').click();await page.locator('#edwCloseSheet [data-sheet-value="close"]').click();
+ await expect(toastText(page)).toHaveText('앞서 저장된 노트는 남아 있어요.');
+ expect(tops(f).length).toBe(1);expect(tops(f)[0].raw_text).not.toContain('버릴 글');expect(f.errors).toEqual([]);
+});
+test('새 노트: 상위를 먼저 저장한 뒤 폴더를 바꾸면(폴더 밖 포함) 상위·하위 노트가 그 폴더로 (412)',async({page})=>{
+ test.setTimeout(120000);const f=await phone(page,412),F1='a6900000-0000-4000-8000-0000000000f1';
+ await page.evaluate(async F1=>{window.pickNow=F1;(await import('/app/note-window.js')).openNoteWindow({title:'새 노트',noteFolder:{get:()=>window.pickNow,label:()=>window.pickNow?'가 폴더':'',open(){}}});},F1);
+ await expect(page.locator(NEW)).toBeVisible();await page.locator(NEW).click();await page.keyboard.type('쓰던 글');
+ await insert(page,'#edWindow','subnote');await expect(page.locator('#edWindow .ed-subnote')).toHaveCount(1);
+ expect([tops(f)[0],kids(f)[0]].map(n=>n.metadata.folder_id)).toEqual([F1,F1]);
+ await page.evaluate(()=>{window.pickNow='';});
+ await page.locator('#edWindow [data-edw-save]').click();await expect(page.locator('#edWindow')).toHaveCount(0);
+ expect([tops(f)[0],kids(f)[0]].map(n=>n.metadata.folder_id)).toEqual([undefined,undefined]);expect(f.errors).toEqual([]);
+});
+test('[[ 고르기: 커서 뒤에 원래 있던 ] 하나는 남는다 (412)',async({page})=>{
+ test.setTimeout(120000);const f=await phone(page,412);
+ await newWindow(page);await page.keyboard.insertText('[참고 ]');await page.keyboard.press('ArrowLeft');
+ await page.keyboard.insertText('[[임금 교');await page.locator('.ed-notelink [data-ed-note-link]').tap();
+ await expect.poll(async()=>(await page.locator(NEW).innerText()).trim()).toBe('[참고 임금 교섭 일정 ]');
+ expect(f.errors).toEqual([]);
+});
+test('새 노트: 하위 노트를 만드는 중 저장하지 않고 닫아도 노트는 하나, 남는다고 알리고 다음 새 노트는 빈 창 (412)',async({page})=>{
+ test.setTimeout(120000);const f=await phone(page,412),s=await slow(page);
+ await newWindow(page);await page.keyboard.type('쓰던 글');await page.keyboard.press('Enter');
+ s.hold();await insert(page,'#edWindow','subnote');await expect.poll(()=>s.held).toBe(1);
+ await page.locator('#edWindow .ed-window-close').click();await page.locator('#edwCloseSheet [data-sheet-value="close"]').click();
+ await expect(page.locator('#edWindow')).toHaveCount(0);s.release();
+ await expect(toastText(page)).toHaveText('앞서 저장된 노트는 남아 있어요.');
+ await expect(page.locator('[data-note-detail] [data-basket-read-text]')).toContainText('쓰던 글');
+ await page.goBack();await newWindow(page);
+ expect((await page.locator(NEW).innerText()).trim()).toBe('');expect(tops(f).length).toBe(1);expect(kids(f).length).toBe(1);
+ expect(f.errors).toEqual([]);
+});
+test('읽기 화면: 연결한 노트를 열지 못하면 그 자리에 있고 화면 자리 맡기(scrollRestoration)도 그대로 (412)',async({page})=>{
+ test.setTimeout(120000);
+ const doc={v:'ed1',doc:{type:'doc',content:[{type:'paragraph',attrs:{style:'body'},content:[{type:'text',text:'임금 교섭 일정',marks:[{type:'link',attrs:{href:`https://work.example.com/app/?view=basket&note=${B}`}}]}]}]}};
+ await page.setViewportSize({width:412,height:900});await openHome(page);
+ // 가벼운 목록에는 글이 없고, B가 든 글 읽기는 실패한다.
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes',async r=>{
+  const q=new URL(r.request().url()).searchParams;
+  if(r.request().method()!=='GET'||q.get('metadata'))return r.fallback();
+  const all=[note(D,'긴 노트','줄','2026-11-21T01:00:00Z',{doc}),note(A,'회의 메모','오늘 회의 정리','2026-11-20T01:00:00Z'),note(B,'임금 교섭 일정','교섭 날짜','2026-11-19T01:00:00Z')].map(n=>({...n,parent_note_id:null})),id=q.get('id');
+  if(id?.includes(B))return r.fulfill({status:500,json:{}});
+  if(id)return r.fulfill({json:all.filter(n=>id.includes(n.id))});
+  return r.fulfill({json:all.map(({raw_text,doc,...n})=>n)});
+ });
+ await page.route(SB+'/rest/v1/app_record_links?**',r=>r.fulfill({json:[]}));
+ await page.evaluate(()=>window.KPTURouter.go('basket'));await openKindMenu(page,'note');await basketKindButton(page,'note').click();
+ await page.locator(`[data-note-row="${D}"]`).click();
+ const link=page.locator('[data-note-detail] [data-basket-read-text] a',{hasText:'임금 교섭 일정'});await expect(link).toBeVisible();
+ const was=await page.evaluate(()=>history.scrollRestoration);
+ await link.tap();await expect(page.getByText('노트를 열지 못했어요. 다시 눌러 주세요.').first()).toBeVisible();
+ await expect(link).toBeVisible();expect(await page.evaluate(()=>history.scrollRestoration)).toBe(was);
 });

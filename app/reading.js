@@ -937,7 +937,7 @@ async function openNews(link, {edit = false} = {}) {
   const item = {type: link.type, id: link.id};
   const ok = await router.openFrom('outside', () => window.KPTUOutside?.openItem?.(item, {edit}) ?? false,
     {ready: () => window.KPTUOutside?.prepareItem?.(item) ?? false}).catch(() => false);
-  if (ok === false) window.KPTUOutside?.dropItem?.();
+  if (ok === false || ok === null) window.KPTUOutside?.dropItem?.(); // null = 쓰던 글 확인에서 [머물기]
   if (ok === false && window.KPTURouter?.current === 'reading') notify('읽을 거리에서 열지 못했어요 · 잠시 뒤 다시', {error: true, record: false});
 }
 // News에서 보낸 줄 [삭제]: News 줄 ★·밀기와 같은 dropSaved — 서버 함수가 이 줄을 지우고 News 쪽 표시도 끈다. 5초 [되돌리기]는 원래 저장 시각으로.
@@ -1176,6 +1176,7 @@ async function refresh() {
 }
 // 다른 화면(전체 검색·노트 › 밑줄·폰 공유 알림 [열기])에서 이 화면의 한 줄을 열어 달라는 요청(한 번만).
 function takeAsked() {
+  if (window.KPTURouter?.current !== 'reading') return; // 화면 묶음만 먼저 왔고 아직 앞 화면이면 두었다가 들어올 때 — 미리 열면 뒤로가기 겹이 앞 화면 칸에 쌓인다
   const ask = window.KPTUReadingOpen;
   window.KPTUReadingOpen = null;
   if (ask && isId(ask.id)) void openItem(ask.id, {highlight: ask.highlight || null});

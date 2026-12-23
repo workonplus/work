@@ -3,8 +3,10 @@ import {waitHtml, waitInlineHtml, failHtml} from './wait-state.js';
 import {createMemoThread} from './memo-thread.js'; // S69-95 NOTE-메모넓히기: 보고 창 맨 아래 메모 칸
 const mrdMemoThread=createMemoThread();
 // LINK-서로연결(요청 4325): 메모 칸 위 '연결' 줄(공용 link-line.js). 못 받아도 보고 본문·첨부는 그대로.
-const mrdLinkLine=id=>import('./link-line.js').then(async x=>{await x.preloadLinks({type:'meeting',ref:id});return x}).catch(()=>null); // 연결 줄은 창이 뜨기 전에 읽어 둔다
-function mrdPaintLinks(m,x){const host=document.querySelector('#mrdLinks');if(!host||!x)return;const title=m.title||'',id=m.id;x.mountLinkLine(host,{me:{type:'meeting',ref:id},title,from:{kind:'meeting',back:()=>void window.KPTUMeetingRoundDetail.open(id)}})}
+// 연결 줄(link-line.js)은 창을 막지 않는다: 머리 줄은 창과 함께 뜨고, 줄은 답이 온 뒤 그 칸 안에만 채운다. 열 때마다 새로 읽는다.
+import {mountLinkLine,detachLinkLine} from './link-line.js';
+import {MEETING_LINKS} from './link-store.js'; // 연결된 노트 줄은 보고 읽기에 함께(요청 하나)
+function mrdPaintLinks(m,links,reuse){const host=document.querySelector('#mrdLinks');if(!host)return;const back=(opts)=>mrdOpenMeeting(m.id,{reuse:true,...opts});document.querySelector('#meetingRoundDetailModal').kptuReopen=back;detachLinkLine(host);mountLinkLine(host,{me:{type:'meeting',ref:m.id},title:m.title||'',from:{kind:'meeting',back},links,reuse})}
 import {notify,askConfirm} from './small-notice.js'; // UI-알림창정리: 브라우저 기본 알림창 대신 공용 작은 알림
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {meetingInputValue,toMeetingISO,seoulDateKey} from './meeting-time.js';
@@ -71,7 +73,7 @@ let mrdMountEditDocs=()=>{};
 // MTG-프로젝트합치기 3단계: 창은 이 모듈을 불러올 때 body 끝에 붙는다. 사업 보고 화면을 먼저 열고 사업영역 관리로 가면 프로젝트 창(같은 z-index)이 뒤에 붙어
 // 그 위에서 연 이 창을 덮었다. 팝업으로 새로 열 때 body 끝으로 옮겨, 연 순서대로 위에 오게 한다(칸에 앉은 상태는 mrdOpenMeeting이 먼저 mrdUndock으로 내린다).
 function mrdOpen(){const m=document.querySelector('#meetingRoundDetailModal'),wasHidden=m.classList.contains('hidden'),trigger=document.activeElement;if(wasHidden&&!mrdDocked&&m.parentElement===document.body&&m!==document.body.lastElementChild)document.body.append(m);m.classList.remove('hidden');m.setAttribute('aria-hidden','false');if(wasHidden)window.KPTUA11y?.dialog.activate(m,{trigger,initialFocus:'#mrdClose',onRequestClose:mrdClose})}
-function mrdClose(){mrdRequestEpoch++;const m=document.querySelector('#meetingRoundDetailModal');if(!mrdDocked){m.classList.add('hidden');m.setAttribute('aria-hidden','true');window.KPTUA11y?.dialog.deactivate(m,{restoreFocus:true,fallbackFocus:'#newMeetingBtn'})}m.dataset.meetingId='';mrdCurrent=null;mrdTodos?.close();mrdMoreMenu?.close();mrdTasks=[];mrdResetTaskForm();mrdSetEdit(false);if(mrdDocked)mrdShowLoading(true);else window.dispatchEvent(new CustomEvent('kptu:report-pane-free'))}
+function mrdClose(){const m=document.querySelector('#meetingRoundDetailModal');if(m.kptuStep&&!mrdDocked){void mrdLeaveEdit().then(()=>m.kptuStep?.());return}/* 앞 기록 위에 담은 것이면 닫기 = 그 기록으로(link-open.js) */mrdRequestEpoch++;if(!mrdDocked){m.classList.add('hidden');m.setAttribute('aria-hidden','true');window.KPTUA11y?.dialog.deactivate(m,{restoreFocus:true,fallbackFocus:'#newMeetingBtn'})}m.dataset.meetingId='';mrdCurrent=null;mrdTodos?.close();mrdMoreMenu?.close();mrdTasks=[];mrdResetTaskForm();mrdSetEdit(false);if(mrdDocked)mrdShowLoading(true);else window.dispatchEvent(new CustomEvent('kptu:report-pane-free'))}
 // MTG-보고창정리: 제목 줄 오른쪽 ⋯ 하나가 [수정]·[종류 바꾸기]·[삭제]를 가진다. 우클릭은 공용 context-menu.js가 이 ⋯(data-ctx="area")를 눌러 같은 메뉴를 연다.
 // 메뉴 부품은 후속 할 일 ⋯와 같은 공용 앵커 메뉴(anchored-menu.js). 삭제는 기존 휴지통 흐름(mrdDeleteMeeting)을 그대로 쓴다.
 let mrdRoundRows=null,mrdMoreMenu=null;
@@ -355,15 +357,14 @@ function mrdRenderMeetingInfo(m){
     void window.KPTUMeetingJoin?.paintDetail?.(document.querySelector('#mrdJoinTools'),m);
 }
 // 사업 보고 한 건을 읽어 창 안(보기 면)에 채운다. 팝업으로 열든 세 번째 칸에 붙이든 같은 길이다.
-async function mrdLoadMeeting(id,epoch){
-  const [mr,docs,tasks,linkLine]=await Promise.all([
-    mrdApi('/rest/v1/app_meetings?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1'),
+async function mrdLoadMeeting(id,epoch,{still=null,reuse=false}={}){
+  const [mr,docs,tasks]=await Promise.all([
+    mrdApi('/rest/v1/app_meetings?id=eq.'+encodeURIComponent(id)+'&select=*,'+MEETING_LINKS+'&limit=1'),
     mrdApi('/rest/v1/app_documents?meeting_id=eq.'+encodeURIComponent(id)+'&select=*&order=created_at.asc'),
-    mrdReadTasks(id),
-    mrdLinkLine(id)
+    mrdReadTasks(id)
   ]);
-  if(epoch!==mrdRequestEpoch)return false;
-  const m=mr?.[0];if(!m)throw new Error(word('사업 보고를 찾을 수 없어요.'));
+  if(epoch!==mrdRequestEpoch||still&&!still())return false;
+  const {note_links:links,...m}=mr?.[0]||{};if(!m.id)throw new Error(word('사업 보고를 찾을 수 없어요.'));
   mrdCurrent=m;mrdTasks=tasks?.tasks||[];{const ps=document.querySelector('#mrdPhotoStatus');if(ps){ps.textContent='';ps.className='status'}}
   const modal=document.querySelector('#meetingRoundDetailModal');modal.dataset.meetingId=id;
   mrdRenderMeetingInfo(m);
@@ -371,23 +372,24 @@ async function mrdLoadMeeting(id,epoch){
   mrdRenderMaterials(docs);
   // S69-95 NOTE-메모넓히기: 보고 창 맨 아래 메모 칸(노트·저장한 글과 같은 부품). 원문 제목 사본은 보고 이름 · 날짜.
   mrdMemoThread.attach(document.querySelector('#mrdMemos'),{type:'meeting',id:m.id,title:[mrdMeetingName(m)||word('사업 보고'),formatMeetingWhen(m,{year:'numeric'})].filter(Boolean).join(' · ')});
-  mrdPaintLinks(m,linkLine);
+  mrdPaintLinks(m,links,reuse);
   document.querySelector('#mrdStatus').textContent='';
   mrdResetTaskForm();mrdSetEdit(false);
   return true;
 }
-async function mrdOpenMeeting(id){
+// still() = 받는 사이 떠났으면 거짓 → 늦은 답으로 창을 띄우지 않는다. reuse = 뒤로 와서 다시 여는 것(연결 줄은 읽어 둔 것으로).
+async function mrdOpenMeeting(id,{still=null,reuse=false}={}){
   // PC 사업 보고 화면(세 칸·두 칸)이 떠 있으면 팝업을 열지 않고 그 칸에서 고른다(team.js reveal). 다른 화면 위·폰은 지금처럼 팝업.
   if(window.KPTUMeetingColumns?.reveal?.(id))return;
   const epoch=++mrdRequestEpoch;
   mrdUndock();mrdEditSequence++;mrdEditor=null;
   try{
     mrdInstallModal();
-    if(!(await mrdLoadMeeting(id,epoch)))return;
+    if(!(await mrdLoadMeeting(id,epoch,{still,reuse})))return;
     mrdOpen();mrdTodos?.open();
     // BIZ-주간보고접기: 창(팝업)으로 보고 하나를 열었음을 알린다 — 사업 보고 화면이면 위 '이번 주 주간보고' 칸이 접힌다(닫으면 kptu:report-pane-free로 다시 펼침).
     window.dispatchEvent(new CustomEvent('kptu:report-open',{detail:{meeting_id:id}}));
-  }catch(e){if(epoch===mrdRequestEpoch)notify(e.message||String(e),{error:true})}
+  }catch(e){if(epoch===mrdRequestEpoch&&(!still||still()))notify(e.message||String(e),{error:true})}
 }
 // 열려 있는 사업 보고를 다시 읽는다(할 일 완료·삭제 뒤). 칸에 붙어 있으면 창을 다시 열지 않고 칸 안에서만 다시 채운다.
 async function mrdReload(id){
@@ -732,6 +734,12 @@ function mrdGuardLeave(proceed){
   document.querySelector('#mrdLeave')?.classList.remove('hidden');document.querySelector('#mrdLeaveSave')?.focus({preventScroll:true});
   return false;
 }
+// 고치는 화면을 떠나 읽는 화면으로(고친 것이 있으면 위 한 줄로 묻고, 고른 뒤 기록 한 칸까지 정리되면 끝난다). 연결 줄로 다른 기록을 열기 전에.
+async function mrdLeaveEdit(){
+  await new Promise(done=>mrdGuardLeave(done));
+  if(mrdEditor)mrdSetEdit(false);
+  if(mrdSkipPop>0)await new Promise(done=>window.addEventListener('popstate',()=>queueMicrotask(done),{once:true}));
+}
 // 폰(팝업): 고치는 화면에 들어갈 때 기록 한 칸을 쌓아, 뒤로가기가 창을 닫지 않고 고치는 화면 → 읽는 화면으로 돌아가게 한다.
 const mrdPhone=()=>!!window.matchMedia?.('(max-width:760px)').matches;
 function mrdEditHistoryStart(editor){
@@ -751,5 +759,5 @@ window.addEventListener('kptu:tasks-changed',()=>{if(mrdDocked&&mrdCurrent&&!mrd
 async function mrdInit(){const shared=window.KPTURuntime?.context?.read?.()||window.__KPTU_BOOT_CONTEXT__;if(shared?.user?.id&&shared?.workspace?.id){mrdUser=shared.user;mrdWorkspace=shared.workspace.id;mrdRole=shared.membership?.role||null}else{try{mrdUser=await mrdApi('/auth/v1/user')}catch{return false}const ms=await mrdApi('/rest/v1/app_workspace_members?user_id=eq.'+mrdUser.id+'&select=workspace_id,user_id,role&limit=1');if(!ms?.length)return false;mrdWorkspace=ms[0].workspace_id;mrdRole=ms[0].role}const loadedProjects=window.KPTUTeamData?.spaces?.();mrdProjects=Array.isArray(loadedProjects)&&loadedProjects.length?loadedProjects:await mrdApi('/rest/v1/app_spaces?workspace_id=eq.'+mrdWorkspace+'&select=id,name,status,parent_id');mrdInstallModal();const list=document.querySelector('#meetingList');if(list){list.addEventListener('click',e=>{if(e.target.closest('button,a,input,select,textarea,label'))return;const card=e.target.closest('[data-mrd-meeting]');if(card)mrdOpenMeeting(card.dataset.mrdMeeting)});list.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-mrd-meeting]')){e.preventDefault();mrdOpenMeeting(e.target.dataset.mrdMeeting)}})}return true}
 // PRJ-회의표시: the project detail's 회의 rows open this same meeting result dialog over the projects screen.
 // S61-5 REC-전사삭제(명진 11/13): 회의자료 소리 파일 ⋯ [녹음 글로 옮기기·요약]와 결과를 [수정] 창에 넣는 길은 뺐다. 소리 파일은 다른 자료처럼 열기·내려받기만.
-window.KPTUMeetingRoundDetail={open:mrdOpenMeeting,menuAt:mrdMenuAt,outsideMenu:mrdOutsideFollower,dock:mrdDock,undock:mrdUndock,guardLeave:mrdGuardLeave};
+window.KPTUMeetingRoundDetail={open:mrdOpenMeeting,menuAt:mrdMenuAt,outsideMenu:mrdOutsideFollower,dock:mrdDock,undock:mrdUndock,guardLeave:mrdGuardLeave,leaveEdit:mrdLeaveEdit};
 window.__KPTU_MEETING_ROUND_DETAIL_READY__=mrdInit().then(ok=>{if(ok)window.dispatchEvent(new CustomEvent('kptu:report-detail-ready'));return ok}).catch(err=>{console.error('meeting detail init',err);return false});

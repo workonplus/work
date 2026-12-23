@@ -218,6 +218,12 @@ const rowsByIds = async (ids, fields, rt) => {
 };
 // 노트 글 묶음(한 번에 100개까지 — 부르는 쪽이 나눔). 판(updated_at)을 함께 받아, 화면이 가진 줄과 같은 판일 때만 합친다.
 export const readNoteBodies = (ids, rt = window.KPTURuntime) => rowsByIds(ids, 'id,updated_at,raw_text,doc', rt);
+// 노트 판(updated_at)만 100개씩 — 화면이 든 줄이 서버와 같은 판인지 한 번에 견줄 때(옷장 시트, 요청 4954).
+export async function readNoteVersions(ids, rt = window.KPTURuntime) {
+  const out = new Map();
+  for (let at = 0; at < ids.length; at += PAGE_SIZE) for (const row of await rowsByIds(ids.slice(at, at + PAGE_SIZE), 'id,updated_at', rt)) out.set(row.id, row.updated_at);
+  return out;
+}
 // 그사이 다른 곳에서 바뀐 노트는 줄 전체를 다시 읽는다.
 export const readNoteRows = (ids, rt = window.KPTURuntime) => rowsByIds(ids, noteFields(), rt);
 // 노트들의 연결(사업·조직·회의·자료) — 100개씩.
@@ -477,7 +483,7 @@ const metaGuardValue = (key, value) => typeof value === 'string' ? `&metadata->>
 // The same guard as noteTaskGuard (basket-note-tasks.js) for the first recorded task.
 const taskGuard = id => `&metadata->tasks->0->>task_id=${id == null ? 'is.null' : 'eq.' + encodeURIComponent(typeof id === 'string' ? id : JSON.stringify(id))}`;
 const firstTaskId = metadata => { const first = Array.isArray(metadata.tasks) ? metadata.tasks[0] : null; return plainObject(first) ? first.task_id : null; };
-async function patchNoteMetadata(note, change, rt, extra = null) {
+async function patchNoteMetadata(note, change, rt, extra = null, own = () => '') {
   const base = `/rest/v1/app_notes?id=eq.${encodeURIComponent(note.id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note`;
   const pick = extra ? 'id,updated_at,metadata,parent_note_id' : 'id,updated_at,metadata';
   const rows = await rt.api(`${base}&select=${pick}`, {singleFlight:false});
@@ -485,7 +491,7 @@ async function patchNoteMetadata(note, change, rt, extra = null) {
   const fresh = rows[0], old = plainObject(fresh.metadata) ? fresh.metadata : {};
   const metadata = change({...old});
   if (metadata === null && !extra) return fresh;
-  const guard = `updated_at=eq.${encodeURIComponent(fresh.updated_at)}${metaGuardValue('pinned_at', old.pinned_at)}${metaGuardValue('folder', old.folder)}${metaGuardValue('folder_id', old.folder_id)}${requestsGuard(old)}${journalGuard(old)}${taskGuard(firstTaskId(old))}`;
+  const guard = `updated_at=eq.${encodeURIComponent(fresh.updated_at)}${metaGuardValue('pinned_at', old.pinned_at)}${metaGuardValue('folder', old.folder)}${metaGuardValue('folder_id', old.folder_id)}${requestsGuard(old)}${journalGuard(old)}${taskGuard(firstTaskId(old))}${own(old)}`;
   const saved = await rt.api(`${base}&${guard}&select=${pick}`, {method:'PATCH', prefer:'return=representation', body:{...(metadata === null ? {} : {metadata}), ...(extra || {})}});
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 눌러 주세요.'), {code:'note_changed'});
   return saved[0];
@@ -560,6 +566,28 @@ export async function saveWardrobeNote(id, build, rt = window.KPTURuntime) {
     if (Array.isArray(saved) && saved.length === 1) return saved[0];
   }
   throw Object.assign(new Error('옷이 그사이 바뀌었어요. 다시 읽어 주세요.'), {code:'note_changed'});
+}
+// 식물 정보 카드(요청 4910번, 설계 docs/design/plant-info.md): 식물 노트의 정보는 기존 metadata jsonb 한 열쇠(metadata.plant, 새 칸·DB 변경 없음).
+// change(지금 plant 또는 null) → 새 plant 객체(null이면 쓰지 않음). 고치기가 아니라 updated_at은 그대로, 다른 metadata 칸도 그대로(읽고-지키며-쓰기).
+// updated_at이 그대로라 plant.rev(쓸 때마다 1 올림)로 겹쳐 쓰기를 막는다: 읽은 뒤 다른 쓰기(사람의 수정·AI 채우기·다른 기기)가 끼면 다시 읽어 change부터 다시 한다(세 번까지).
+const plantRev = metadata => (plainObject(metadata.plant) && Number.isInteger(metadata.plant.rev) ? metadata.plant.rev : null);
+export async function setNotePlant(note, change, rt = window.KPTURuntime) {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await patchNoteMetadata(note, metadata => {
+        const next = change(plainObject(metadata.plant) ? metadata.plant : null);
+        if (!plainObject(next)) return null;
+        metadata.plant = {...next, rev: (plantRev(metadata) || 0) + 1};
+        return metadata;
+      }, rt, null, old => `&metadata->plant->>rev=${plantRev(old) == null ? 'is.null' : `eq.${plantRev(old)}`}`);
+    } catch (error) { if (error?.code !== 'note_changed' || tries >= 3) throw error; }
+  }
+}
+// 내 식물들에 적힌 AI 시도·채운 때({id, tried, at}) — 하루 상한을 기기·새로고침과 상관없이 서버 기록으로 센다.
+export async function readPlantTries(rt = window.KPTURuntime) {
+  const rows = await rt.api(`/rest/v1/app_notes?workspace_id=eq.${workspace(rt)}&kind=eq.note&metadata->plant=not.is.null&select=id,tried:metadata->plant->>tried,at:metadata->plant->>at&limit=1000`, {singleFlight:false});
+  if (!Array.isArray(rows)) throw new Error('식물 정보를 확인하지 못했어요.');
+  return rows;
 }
 // NOTE-링크원문: 링크 노트 위 '원문을 가져올까요?'에서 [괜찮아요] — 그 노트에서는 다시 묻지 않는다(metadata.link_import='no', 새 칸·DB 변경 없음,
 // 고치기가 아니라 updated_at은 그대로).

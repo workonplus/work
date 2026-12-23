@@ -82,10 +82,8 @@ export function bindMemoLines(root, {openLine, exists = () => undefined} = {}) {
 
 async function tieMenu(act, m, anchor) {
   const me = {type: 'memo', ref: m.id}, title = String(m.body || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-  const line = await import('./link-line.js');
-  if (act === 'link') return void await line.openLinkPickerFor(anchor, {me, title});
+  if (act === 'link') { const {openLinkPickerFor} = await import('./link-line.js'); return void await openLinkPickerFor(anchor, {me, title}); }
   const {openRecordSheet} = await import('./record-sheet.js');
-  await line.preloadLinks(me);
   openRecordSheet({row: {raw_text: String(m.body || ''), summary: null}, title: '메모', meta: m.target_title || '', trigger: anchor, history: true, tie: {...me, title}});
 }
 // 메모 수정: 같은 자리 작은 글 입력창(여러 줄 — 메모는 줄바꿈이 들 수 있다). 고치면 메모 목록이 바뀌어 줄이 저절로 다시 그려진다.

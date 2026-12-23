@@ -43,6 +43,7 @@ import {iconSvg} from './tree-icons.js';
 import {notify} from './small-notice.js';
 import {fitAll} from './auto-grow.js';
 import * as lock from './feature-lock.js';
+import {syncLifePanes} from './life-split.js';
 
 const VIEW = 'wardrobe', EMPTY = '아직 옷이 없어요', EMPTY_HINT = '위 [＋ 새 옷]으로 사진부터 넣어요', EMPTY_OUTFIT = '아직 코디가 없어요', EMPTY_OUTFIT_HINT = '마음에 드는 모양을 [코디로 저장]해요';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -87,7 +88,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     try {
       const [got] = await Promise.all([freshRead(() => readWardrobe(rt)), lock.ready()]);
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
-      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready';
+      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; S.loaded = seq; // 이번에 새로 읽었다(시트 반영이 본다)
     } catch {
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
       if (S.phase !== 'ready') { S.phase = 'fail'; draw(); return; }
@@ -295,7 +296,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   }
   function drawDetail() {
     const note = S.open ? noteOf(S.open) : null, on = !!note && S.phase === 'ready';
-    frame.classList.toggle('has-detail', on); detail.hidden = !on;
+    syncLifePanes(frame, 'wardrobe', on);
     if (!on) { detail.replaceChildren(); delete detail.dataset.lwId; return; }
     const kindId = `${kindFolderOf(note)?.id || ''}${pastNow(note) ? ':past' : ''}`, same = detail.dataset.lwId === note.id;
     // 종류가 바뀌면 그 종류의 실측 칸으로 다시 만든다(보던 자리·종류 칸 초점은 그대로).
@@ -767,5 +768,5 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   window.addEventListener('kptu:feature-lock-changed', () => { if (here() && S.phase === 'ready') { if (S.open && hidden(noteOf(S.open))) shut(); draw(); } });
   window.addEventListener('kptu:session-changed', () => { reset(''); if (here()) void load(); });
   window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; S.open = null; S.from = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
-  return {enter: () => { void load().then(() => { if (!here()) return; if (S.phase === 'ready') retryPics(); void sheet.read(); }); }};
+  return {enter: () => { const loading = load(), seq = S.seq; void loading.then(() => { if (!here()) return; if (S.phase === 'ready') retryPics(); void sheet.read({fresh: S.loaded === seq}); }); }};
 }

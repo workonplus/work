@@ -1,7 +1,7 @@
 // LINK-서로연결 둘째 묶음(요청 4325): 밑줄·메모의 '연결 N' 개수 한 곳. 화면 메모리만(기기 저장 없음).
 // countOf를 부른 열쇠들을 모아 한 번에(app_ties_read 200개씩) 읽고, 값이 바뀌면 onCounts 구독자가 자기 칸을 다시 그린다.
 // 밑줄·메모는 app_record_ties에만 있다. 읽기가 실패하면 표시만 없다(본문·밑줄은 그대로).
-import {readTieRows} from './link-store.js';
+import {readTieRows} from './link-ties.js';
 
 const BATCH = 200;
 const counts = new Map(), queued = new Set(), asked = new Set(), listeners = new Set();
@@ -38,5 +38,6 @@ async function flush(keys) {
 }
 const emit = () => { for (const fn of [...listeners]) { try { fn(); } catch { /* 한 칸 오류가 다른 칸에 번지지 않게 */ } } };
 // 연결이 바뀌면 아는 열쇠를 다시 읽는다(옛 값은 새 값이 올 때까지 그대로 보인다).
-window.addEventListener('kptu:links-changed', () => { for (const k of asked) queued.add(k); schedule(); });
+// 노트를 휴지통에 넣거나 되살린 때도(휴지통 노트의 줄은 개수에서 빠진다 — 3-5).
+for (const type of ['kptu:ties-changed', 'kptu:basket-links-changed', 'kptu:basket-notes-restored']) window.addEventListener(type, () => { for (const k of asked) queued.add(k); schedule(); });
 window.addEventListener('kptu:session-changed', () => { run++; counts.clear(); queued.clear(); asked.clear(); emit(); });

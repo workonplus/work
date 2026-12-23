@@ -21,7 +21,7 @@ async function routes(page, { events, milestones }) {
     if (action === "events") return route.fulfill({ json: { events } });
     if (action === "event") {
       const e = events.find((x) => x.id === u.searchParams.get("eventId"));
-      return e ? route.fulfill({ json: { event: { ...e, recurring: false, organizationIds: [], location: "" } } }) : route.fulfill({ status: 404, json: { error: "Not Found" } });
+      return e ? route.fulfill({ json: { event: { ...e, recurring: false, organizationIds: [], location: "" } } }) : route.fulfill({ status: 400, json: { error: "Google Calendar 요청 실패 (404)" } });
     }
     return route.fallback();
   });

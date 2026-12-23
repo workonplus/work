@@ -14,6 +14,7 @@
 //   이 접속에서 후보가 0이라고 한 번 알았으면 다음부터는 자리를 잡지 않는다(빈 줄이 생겼다 빠지는 일을 한 번으로). AI 없음.
 import {itemKey, readResurface, savedResurface, pickResurface, markSeen, addSkip, oneLine, PICK_COUNT} from './resurface-model.mjs';
 import {viewPrefs} from './view-prefs.js';
+import {featureLocked} from './source-lock.js';
 import {openRowMenu, bindRowMenuInput} from './row-menu.js';
 import {notify} from './small-notice.js';
 
@@ -21,7 +22,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const HL_TYPES = new Set(['reading', 'news', 'outside', 'telegram', 'note']); // 원문 그 자리로 갈 수 있는 밑줄 종류(옛 브리핑 밑줄은 뺀다)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const enc = encodeURIComponent;
-const locked = f => { const lock = window.KPTUFeatureLock; return !!f && !!lock?.hides?.(f) && !!lock?.settings?.(); };
+const locked = featureLocked;
 
 // 노트 원문: 있고(휴지통은 숨김 정책으로 읽히지 않음) 가족 노트가 아닌 것만. 못 읽으면 노트 줄은 모두 뺀다(가족 기록이 홈에 뜨지 않게).
 async function plainNotes(ids, rt) {

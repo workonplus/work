@@ -126,12 +126,16 @@ const SUBNOTE_ERRORS = [
   ['NOTE_PARENT_KIND', '노트에만 하위 노트를 만들 수 있어요.'],
 ];
 export const SUBNOTE_FAIL = '하위 노트를 만들지 못했어요. 잠시 뒤 다시 해 주세요.';
+// 화면에 낼 실패 글: 우리가 쓴 일상어 글만 그대로 쓰고, 서버 원문(영어·'요청 실패 500')은 fallback으로.
+export function plainErrorText(error, fallback) {
+  const message = String(error?.message || '').trim();
+  return /[가-힣]/.test(message) && !/요청 실패/.test(message) ? message : fallback;
+}
 export function subnoteErrorText(error, fallback = SUBNOTE_FAIL) {
   const raw = `${error?.serverCode || ''} ${error?.code || ''} ${error?.message || ''}`.toUpperCase();
   const hit = SUBNOTE_ERRORS.find(([code]) => raw.includes(code));
   if (hit) return hit[1];
-  const message = String(error?.message || '').trim();
-  return /[가-힣]/.test(message) ? message : fallback;
+  return plainErrorText(error, fallback);
 }
 
 // NTR1 노트 나무(요청 #3984, docs/design/note-tree-records.md 1단계): 끌어서 노트 안·밖으로 옮기기의 순수 판정.
