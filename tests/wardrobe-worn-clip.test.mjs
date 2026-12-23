@@ -81,6 +81,28 @@ test('얼굴·손 맨 위: 턱 위 얼굴과 몸에서 떨어진 손끝만 고�
   const stuck = draw([40, 8, 20, 14], [46, 25, 8, 6], [30, 31, 40, 10], [37, 41, 26, 45], [28, 34, 9, 56], [63, 34, 9, 56], [37, 86, 10, 58], [53, 86, 10, 58]); const s = m.frontMask(stuck, C, R); assert.equal(s[85 * C + 30], 0, '몸에 붙은 손은 찾지 않음');
   assert.equal(m.frontMask(new Uint8Array(C * R), C, R), null);
 });
+// 소매 끝(설계 3-3 '손목·손'): 손끝은 y 87(빈 줄 88). 소매는 [왼쪽, 폭, 끝줄].
+const HANDS = draw([41, 6, 18, 20], [45, 26, 10, 6], [30, 32, 40, 13], [30, 45, 6, 43], [64, 45, 6, 43], [38, 45, 24, 41], [38, 86, 10, 58], [52, 86, 10, 58]);
+const sleeved = (l, r = l, torso = 80, half = 13) => draw([28, 34, 44, 10], [28, 34, 8, l - 34], [64, 34, 8, r - 34], [50 - half, 34, half * 2, torso - 34]);
+const liftOf = (top, rest = []) => { const f = m.frontMask(HANDS, C, R, [top], rest); return [31, 67].map(x => { let y = 60; while (y < R && !f[y * C + x]) y++; return y; }); };
+test('손 맨 위: 소매가 손등까지 오면 손은 소매 끝선 아래만 올린다(끝단을 덮지 않음). 좌우 길이가 달라도 저마다', () => {
+  assert.deepEqual(liftOf(sleeved(81)), [82, 82]); assert.deepEqual(liftOf(sleeved(79, 82)), [80, 83]); assert.deepEqual(liftOf(sleeved(74)), [77, 77], '손목에서 끝난 소매는 손 전체'); assert.deepEqual(liftOf(sleeved(50)), [77, 77], '반팔');
+  assert.deepEqual(liftOf(sleeved(81), [draw([28, 70, 44, 60])]), [81, 81], '바지가 손을 덮으면 소매 끝에 바로 이어 올린다');
+});
+test('소매 끝선: 몸판이 소매에 붙어 더 아래로 내려가도(긴 코트) 소매 끝을 몸판 밑단으로 보지 않고, 골지 끝단이 좁아도 끝단까지 소매다', () => {
+  assert.deepEqual(liftOf(sleeved(81, 81, 120, 16)), [82, 82], '긴 코트'); assert.deepEqual(liftOf(sleeved(81, 81, 81, 16)), [82, 82], '밑단이 같은 겉옷');
+  assert.deepEqual(liftOf(draw([28, 34, 44, 10], [26, 34, 11, 44], [63, 34, 11, 44], [29, 78, 6, 4], [65, 78, 6, 4], [37, 34, 26, 46])), [83, 83], '골지 끝단');
+});
+test('소매 줄이기: 손이 60칸 나와 있으면 그대로, 손가락까지 덮으면 그만큼만 올리고(한쪽씩) 끝단은 모양 그대로·어깨는 제자리', () => {
+  const by = top => { const t = m.sleeveTrim(top, HANDS, C, R); return t && [t.l, t.r].map(x => x && Math.round(x.by)); };
+  assert.equal(by(sleeved(76)), null); assert.equal(by(sleeved(82)), null); assert.deepEqual(by(sleeved(85)), [30, 30]); assert.deepEqual(by(sleeved(80, 92)), [null, 100]); assert.equal(by(sleeved(50)), null, '반팔'); assert.deepEqual(by(sleeved(86, 86, 120, 16)), [40, 40], '긴 코트');
+  assert.equal(m.sleeveTrim(sleeved(86), draw([40, 8, 20, 14], [46, 25, 8, 6], [28, 31, 44, 59], [38, 86, 24, 58]), C, R), null, '손을 못 찾는 몸');
+  const t = m.sleeveTrim(sleeved(85), HANDS, C, R).l; assert.equal(m.trimFrom(t, 400), 400); for (const y of [765, 790, 820]) assert.equal(m.trimFrom(t, y), y + 30); let was = -1; for (let y = 0; y < 1500; y += 5) { const at = m.trimFrom(t, y); assert.ok(at > was); was = at; }
+  assert.ok(t.inner.every(x => x >= 34 && x <= 37), '소매와 몸판의 경계'); const coat = m.sleeveTrim(sleeved(86, 86, 120, 16), HANDS, C, R).l; assert.equal(coat.body, 34); assert.equal(m.trimUnder(coat, 1300), 1300);
+});
+test('겹쳐 입기: 안쪽 소매가 더 길어도 겉옷 소매 끝선 밖으로 안 나오고, 밑단 아래 몸통은 그대로 보인다', () => {
+  const mask = m.sleeveUnder(new Uint8Array(C * R).fill(255), sleeved(79), HANDS, C, R); all(mask, false, [[31, 80, '왼손 자리'], [36, 84, '소매 안쪽 옆'], [67, 80, '오른손 자리']]); all(mask, true, [[31, 78, '소매 속'], [45, 85, '밑단 아래 몸통']]);
+});
 // 폭이 줄마다 바뀌는 몸: [줄, 폭] 사이를 고르게 잇는다(가운데 50, 줄은 다음 점 앞까지). 팔·다리는 네모로 더한다.
 const outline = points => points.slice(1).flatMap(([y1, w1], i) => { const [y0, w0] = points[i]; return Array.from({length: y1 - y0}, (_, j) => { const w = Math.round((w0 + (w1 - w0) * j / (y1 - y0)) / 2) * 2; return [50 - w / 2, y0 + j, w, 1]; }); });
 const LIMBS = [[30, 45, 6, 45], [64, 45, 6, 45], [37, 45, 26, 41], [38, 86, 10, 58], [52, 86, 10, 58]];
