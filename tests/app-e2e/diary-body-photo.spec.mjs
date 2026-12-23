@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import { answerAsk } from './helpers/small-notice.mjs';
 import { edCmd } from './helpers/ed-tools.mjs';
 // S67-20 하루 기록 본문 사진(요청함 11/20 07:58): 하루 기록 글 칸에도 노트와 같은 [넣기 ▾] › [사진]. 사진은 그 일기에 올린 사본
 // (basket-files 올리기, note_id = 그 일기, Drive "노트 첨부")이고 글에는 drive:<id>만 남는다. 보기는 본인 전용 사진 보기(?action=photo)뿐.
@@ -90,6 +91,17 @@ async function insertPhoto(page, ed, width, name = '현장.png', withMenu = true
   if (withMenu) { await expect(menu.locator('[data-diary-choose="new"]')).toBeVisible(); await menu.locator('[data-diary-choose="new"]').click(); }
   await (await chooser).setFiles([{ name, mimeType: 'image/png', buffer: PNG }]);
 }
+// 하루 기록 [저장]은 올라가는 사진을 기다리지 않고 글부터 저장하고 창을 닫는다(요청 3665 ②). 뒤 줄이 사진 자리를 채운 뒤의 서버 줄을 본다:
+// 붙은 사진 · 글 안 사진 표 · 글 속 사진 자리가 모두 그 사진이어야 한다.
+const bodyFilled = (f, attached, body) => expect.poll(() => {
+  const row = f.rows[0], doc = JSON.stringify(row.doc);
+  return { attached: row.attachments.map(a => a.drive_file_id), body: row.metadata.body_photos, inText: body.every(id => doc.includes(`"src":"drive:${id}"`)) };
+}).toEqual({ attached, body, inText: true });
+// 넣은 사진이 다 올라가 글 속 자리가 진짜 사진이 된 때(서버가 받았고, 글 칸의 '올리는 중' 표시도 사라짐).
+async function photoUp(f, ed, ids) {
+  await expect.poll(() => f.rows[0].attachments.map(a => a.drive_file_id)).toEqual(ids);
+  await expect(field(ed).locator('.ed-photo-wait')).toHaveCount(0);
+}
 const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png` });
 
 for (const width of [412, 884, 1280]) {
@@ -105,6 +117,7 @@ for (const width of [412, 884, 1280]) {
     await insertPhoto(page, ed, width);
     await expect(field(ed).locator('img.ed-photo-img')).toHaveCount(1);
     await expect.poll(() => f.uploads).toEqual([{ noteId: 'd5', name: '현장.jpg' }]); // 그날 사진과 같이 줄인 사본(JPEG)이 올라간다
+    await photoUp(f, ed, ['day1', 'body1']); // 이 시험은 올라간 사진의 저장을 본다(올라가는 중의 저장은 아래 '글에서 사진을 지우고' 시험이 붙들어 본다)
     // 그날 사진 칸에는 들어가지 않는다(있던 1장 그대로).
     await expect(ed.locator('.diary-thumb')).toHaveCount(1);
     await expect(ed.locator('[data-diary-count]')).toHaveText('1/20');
@@ -112,9 +125,8 @@ for (const width of [412, 884, 1280]) {
     await shot(page, `edit-${width}`);
     await ed.locator('[data-diary-save]').click();
     await expect(ed).toBeHidden();
+    await bodyFilled(f, ['day1', 'body1'], ['body1']);
     const row = f.rows[0];
-    expect(row.attachments.map(a => a.drive_file_id)).toEqual(['day1', 'body1']);
-    expect(row.metadata.body_photos).toEqual(['body1']);
     const saved = JSON.stringify(row.doc);
     expect(saved).toContain('"src":"drive:body1"'); expect(saved).not.toMatch(/https?:|blob:/);
     expect(row.raw_text).toContain('[사진]');
@@ -167,11 +179,15 @@ test('글에서 사진을 지우고 저장하면 그 사진은 하루 기록에�
   await page.locator('#diaryRoot [data-diary-edit]').click();
   const ed = editorOf(page);
   await expect(field(ed)).toBeVisible();
+  const release = f.hold(); // 올리기 답을 붙들어, 늘 '올라가는 중에 저장'이 되게 한다
   await insertPhoto(page, ed, 1280);
   await expect(field(ed).locator('img.ed-photo-img')).toHaveCount(1);
+  await expect.poll(() => f.uploads.length).toBe(1);
   await ed.locator('[data-diary-save]').click();
   await expect(ed).toBeHidden();
-  expect(f.rows[0].metadata.body_photos).toEqual(['body1']);
+  release();
+  await bodyFilled(f, ['day1', 'body1'], ['body1']);
+  await expect(page.locator('#diaryRoot [data-diary-detail] [data-diary-text-view] img.ed-photo-img')).toHaveCount(1); // 읽기 화면도 채운 글로 바뀐 뒤 수정을 연다
   await page.locator('#diaryRoot [data-diary-detail] [data-diary-edit]').click();
   await expect(field(ed).locator('img.ed-photo-img')).toHaveCount(1);
   // 사진을 눌러 고르고 지운다.
@@ -183,7 +199,7 @@ test('글에서 사진을 지우고 저장하면 그 사진은 하루 기록에�
   const row = f.rows[0];
   expect(row.attachments.map(a => a.drive_file_id)).toEqual(['day1']);
   expect(row.metadata.body_photos).toBeUndefined();
-  expect(f.prunes).toEqual([['body1']]);
+  await expect.poll(() => f.prunes).toEqual([['body1']]); // Drive 휴지통 보내기는 저장을 기다리게 하지 않는다(뒤에서)
   await expect(page.locator('#diaryRoot [data-diary-detail] [data-diary-photos] [data-diary-photo]')).toHaveCount(1);
   expect(f.errors).toEqual([]);
 });
@@ -197,9 +213,9 @@ test('저장하지 않고 닫으면 글에 넣은 사진도 다시 뺀다(하루
   await expect(field(ed)).toBeVisible();
   await insertPhoto(page, ed, 412);
   await expect(field(ed).locator('img.ed-photo-img')).toHaveCount(1);
+  await photoUp(f, ed, ['day1', 'body1']); // 다 올라간 사진이라야 닫을 때 '다시 빼기'를 본다(보내는 중이면 앱은 보내기를 멈춘다)
   await ed.locator('.diary-actions [data-diary-editor-close]').click();
-  const ask = page.getByRole('button', { name: '닫기', exact: true });
-  if (await ask.isVisible().catch(() => false)) await ask.click();
+  expect(await answerAsk(page, true)).toContain('저장하지 않고 닫을까요?'); // 글에 사진을 넣었으니 늘 묻는다(한 번 보고 가르지 않음)
   await expect(ed).toBeHidden();
   await expect.poll(() => f.rows[0].attachments.map(a => a.drive_file_id)).toEqual(['day1']);
   await expect.poll(() => f.prunes).toEqual([['body1']]);

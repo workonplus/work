@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/app/theme-tokens.css">
+<link rel="stylesheet" href="/app/base-ui.css">
+<link rel="stylesheet" href="/app/ed-doc.css">
+<link rel="stylesheet" href="/app/ui-standard.css">
+<title>노트 달력 블록 견본(가짜 자료)</title>
+<style>body{margin:0;background:var(--kptu-surface)} #host{min-height:100vh;padding:8px 12px;box-sizing:border-box} #read{padding:8px 12px}</style>
+</head>
+<body id="appView" class="kptu-ui-ready">
+<div id="host"></div>
+<div id="read"></div>
+<script type="module">
+// ?doc=<json> 글 · ?read=1 읽기 화면 · ?status=off|fail 연결 안 됨·읽기 실패. 구글 답은 window.google(가짜)이고, 부른 주소는 window.asked에 쌓인다.
+const q = new URLSearchParams(location.search);
+window.asked = []; window.opened = []; window.went = []; window.google = {delay: Number(q.get('delay') || 0), mode: q.get('status') || 'ok', events: JSON.parse(q.get('events') || '[]')};
+const CALS = [{id: 'work@example.org', summary: '가상 업무', backgroundColor: '#4285f4'}, {id: 'home@example.org', summary: '가상 개인', backgroundColor: '#0b8043'}];
+window.KPTURuntime = {session: {read: () => ({user: {id: 'fixture-user'}})}, context: {read: () => ({user: {id: 'fixture-user'}})},
+  api: async path => {
+    window.asked.push(path);
+    const g = window.google; if (g.delay) await new Promise(r => setTimeout(r, g.delay));
+    if (g.mode === 'fail') throw new Error('network');
+    if (path.includes('action=status')) return g.mode === 'off' ? {connected: false} : {connected: true, calendars: CALS, selected: CALS.map(c => c.id), colors: {}};
+    if (g.mode === 'off') throw new Error('연결되지 않았습니다');
+    const u = new URL(path, location.origin), from = Date.parse(u.searchParams.get('timeMin')), to = Date.parse(u.searchParams.get('timeMax'));
+    const at = v => Date.parse(v.length === 10 ? v + 'T00:00:00+09:00' : v);
+    return {events: g.events.filter(e => at(e.start) < to && at(e.end) > from), eventColors: {}};
+  }};
+// 일정 누르기는 일정 화면의 수정 창으로 간다(event-open.js) — 여기서는 열라는 부름만 적는다.
+window.KPTUViewLoader = {load: async () => {}}; window.__KPTU_CALENDAR_PERSISTENCE_READY__ = Promise.resolve(true);
+window.KPTUCalendarEvents = {open: (id, cal) => window.opened.push([id, cal])};
+window.KPTURouter = {go: view => window.went.push(view)};
+const doc = JSON.parse(q.get('doc') || '{"v":"ed1","doc":{"type":"doc","content":[{"type":"paragraph"}]}}');
+if (q.has('read')) {
+  document.querySelector('#host').remove();
+  const {paintDoc} = await import('/app/note-body.js');
+  window.repaint = next => paintDoc(document.querySelector('#read'), {id: 'n1', doc: next || doc, attachments: []}, {rt: window.KPTURuntime});
+  window.repaint();
+} else {
+  document.querySelector('#read').remove();
+  const {createDocEditor} = await import('/app/ed-editor.js');
+  window.ed = await createDocEditor({host: document.querySelector('#host'), value: doc, label: '본문', shortcuts: true, lineWidth: true, blocks: {on: true, onToggle: () => {}}, calendar: !q.has('nocal')});
+}
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>
