@@ -88,3 +88,22 @@ test('제목 다듬기: 포털 머리·꼬리만 뗀다', () => {
   assert.equal(cleanShareTitle('합성 - 기사 제목'), '합성 - 기사 제목');
   assert.equal(cleanShareTitle('네이버 뉴스'), '네이버 뉴스');
 });
+
+test('제목 고르기: 시험 자료 하나(폰 앱 시험도 같은 파일)', () => {
+  const rows = read('tests/fixtures/share-title-cases.tsv').split('\n').filter(l => l && !l.startsWith('//')).map(l => l.split('\t'));
+  assert.ok(rows.length >= 8);
+  for (const [subject, text, want = ''] of rows) assert.equal(sharedReading({subject, text: text.replaceAll('\\n', '\n')}).title, want, `${subject}|${text}`);
+});
+
+test('폰 앱: 저장한 글 칸은 화면 없는 받기 화면이 받고, 앱을 여는 이름은 내보내지 않는다', () => {
+  const xml = read('android-app/app/src/main/AndroidManifest.xml');
+  const block = (tag, name) => xml.match(new RegExp(`<${tag}\\s+android:name="\\.${name}"[\\s\\S]*?(?:/>|</${tag}>)`))?.[0] || '';
+  assert.match(block('activity', 'ShareSaveActivity'), /android:exported="false"[\s\S]*Theme\.NoDisplay/);
+  assert.match(block('activity-alias', 'ShareToReading'), /android:targetActivity="\.ShareSaveActivity"[\s\S]*android:exported="true"/);
+  assert.match(block('activity-alias', 'ShareToReadingOpen'), /android:targetActivity="\.MainActivity"[\s\S]*android:exported="false"/);
+  // 앱도 웹과 같은 추적 값 이름을 뗀다.
+  const names = read('app/share-intake-model.mjs').match(/const TRACKING = \/(.*?)\/i;/)[1];
+  assert.ok(read('android-app/app/src/main/java/kr/or/kptu/work/ShareUrlRules.kt').includes(`Regex("${names}", RegexOption.IGNORE_CASE)`));
+  // 토큰·주소·제목을 로그에 남기지 않는다.
+  for (const f of ['ShareSave.kt', 'ShareSaveRules.kt', 'ShareUrlRules.kt']) assert.doesNotMatch(read('android-app/app/src/main/java/kr/or/kptu/work/' + f), /\bLog\.|println|printStackTrace/);
+});

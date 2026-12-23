@@ -215,6 +215,8 @@ object ShellRules {
     const val SHARE_TO_TASK = "ShareToTask"
     /** 저장 칸 하나 'WORK ON+ 저장한 글'(옛 'WORK ON+ 읽을 거리', 같은 activity-alias 방식). 웹은 글에서 주소 하나만 골라 저장한 글에 넣는다. 옛 'WORK ON+ 저장'(news)은 요청 4992로 없앴다. */
     const val SHARE_TO_READING = "ShareToReading"
+    /** 요청 4992: 'WORK ON+ 저장한 글'은 ShareSaveActivity가 화면 없이 넣는다. 못 넣을 때(로그인 없음·주소 없음 등) 앱을 여는 내보내지 않은 이름. */
+    const val SHARE_TO_READING_OPEN = "ShareToReadingOpen"
     val SHARE_TARGETS = setOf("basket", "note", "task", "reading")
 
     fun shareTarget(className: String?): String {
@@ -222,7 +224,7 @@ object ShellRules {
         return when (simple) {
             SHARE_TO_NOTE -> "note"
             SHARE_TO_TASK -> "task"
-            SHARE_TO_READING -> "reading"
+            SHARE_TO_READING, SHARE_TO_READING_OPEN -> "reading"
             else -> "basket"
         }
     }

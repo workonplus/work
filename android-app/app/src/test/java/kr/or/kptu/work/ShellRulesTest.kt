@@ -294,6 +294,7 @@ class ShellRulesTest {
     fun shareTargets() {
         assertEquals("note", ShellRules.shareTarget("kr.or.kptu.work.ShareToNote"))
         assertEquals("task", ShellRules.shareTarget("kr.or.kptu.work.ShareToTask"))
+        assertEquals("reading", ShellRules.shareTarget("kr.or.kptu.work.ShareToReadingOpen"))
         assertEquals("basket", ShellRules.shareTarget("kr.or.kptu.work.ShareToNews")) // 요청 4992: 없앤 칸
         assertEquals("reading", ShellRules.shareTarget("kr.or.kptu.work.ShareToReading"))
         assertEquals("basket", ShellRules.shareTarget("kr.or.kptu.work.MainActivity"))

@@ -125,13 +125,27 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity-alias>
+        <!-- 요청 4992(2026-12-23 사용자 결정): 'WORK ON+ 저장한 글'로 공유하면 우리 화면을 띄우지 않고 뒤에서 넣는다(보던 브라우저 그대로, 작은 알림만).
+             그리기 전에 닫는 화면이고 최근 앱에도 남지 않는다. 공유 창에는 아래 ShareToReading 이름으로만 보인다. -->
+        <activity
+            android:name=".ShareSaveActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <!-- 뒤에서 넣을 수 없을 때(앱 쪽 로그인 없음·주소 없음·실패 알림 누름) 앱을 열어 웹이 넣는 이름. 내보내지 않는다. -->
+        <activity-alias
+            android:name=".ShareToReadingOpen"
+            android:targetActivity=".MainActivity"
+            android:exported="false" />
         <!-- 저장 칸은 이것 하나 'WORK ON+ 저장한 글'(S68-34, 옛 이름 'WORK ON+ 읽을 거리' — name은 그대로. 'WORK ON+ 저장'(ShareToNews)은 요청 4992로 없앰).
-             같은 화면의 activity-alias, 받기 길(ShareIntake)도 같다. 새 권한 없음. 웹은 받은 글에서 주소 하나만 골라 저장한 글에 넣는다(주소가 없으면 안내 한 줄 + 노트로 넣을지 묻는 알림만).
+             ShareSaveActivity가 받아 글에서 주소 하나만 골라 저장한 글에 넣는다. 못 넣으면 앱을 열어 웹이 넣는다(주소가 없으면 안내 한 줄 + 노트로 넣을지 묻는 알림만). 새 권한 없음.
              받는 종류는 글 전부(text/*): 브라우저·신문 앱은 거의 text/plain이지만 text/html이나 'text/plain; charset=…'으로 넘기는 앱도 있고, 그것은 없앤 칸(모든 종류)만 받았다.
              사진·파일(image/* 등)은 주소가 없어 이 칸에 보이지 않게 둔다. -->
         <activity-alias
             android:name=".ShareToReading"
-            android:targetActivity=".MainActivity"
+            android:targetActivity=".ShareSaveActivity"
             android:exported="true"
             android:label="WORK ON+ 저장한 글">
             <intent-filter>

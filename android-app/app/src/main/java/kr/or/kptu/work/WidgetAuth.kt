@@ -74,6 +74,8 @@ object WidgetRules {
     fun allowedParts(method: String, url: String, body: String?, parts: List<WidgetPart>?): Boolean {
         // S73-132: 사진 찾는 말 넣기는 정해진 줄 모양(폰 사진 자동 말)만(PhotoWordsRules.allowedBody).
         if (url == PhotoWordsRules.URL) return parts == null && method == "POST" && PhotoWordsRules.allowedBody(body)
+        // 요청 4992: 저장한 글 한 줄 넣기는 정해진 네 칸만(ShareSaveRules.allowedBody).
+        if (url == ShareSaveRules.URL) return parts == null && method == "POST" && ShareSaveRules.allowedBody(body)
         // PHO5 ⑤: 사진 생김새 숫자 묶음·닮은 사진은 정해진 줄 모양·주소만(PhotoLooksRules.allowedBody).
         PhotoLooksRules.allowedBody(method, url, body)?.let { return parts == null && it }
         // APP-뒤에서올리기 ②(요청 #4226 ②): 이 폰 → 클라우드 올리기 네 모양(BackPutRules.allowedBody)도 같은 주소에.
@@ -120,7 +122,7 @@ object WidgetRules {
     /** 위젯이 보내도 되는 요청인지. 이 밖의 주소·방식은 보내지 않는다. */
     fun allowed(method: String, url: String): Boolean = PhotoLooksRules.allowed(method, url) || when (method) {
         "POST" -> url == HANDOFF || url == TOKEN || url == LOGOUT || url == NOTES || url == TASK_CREATE || url == BASKET_FILES || url == LIBRARY_FILES ||
-            url == PhotoWordsRules.URL || url == CLOUD_FILES
+            url == PhotoWordsRules.URL || url == CLOUD_FILES || url == ShareSaveRules.URL
         "GET" -> url == TASKS || url == FEATURES || isCalendarUrl(url) || isWorkspaceUrl(url) || PhotoWordsRules.isMineUrl(url)
         else -> false
     }
@@ -426,6 +428,41 @@ class WidgetSession(
         if (!WidgetRules.isUserId(id)) return Ws.Missing
         workspace = user to id!!
         return Ws.Id(id)
+    }
+
+    // ── 저장한 글에 넣기(요청 4992, ShareSave.kt) ──
+
+    /**
+     * 공유한 글 주소 하나를 내 저장한 글에 넣는다(웹 addItem과 같은 표, 소유자 RLS 그대로). 작업공간은 이 세션 사용자의 것만.
+     * 401이면 접근 토큰을 버리고 한 번만 다시. 같은 주소가 이미 있으면 서버의 고유 제약이 막아 두 줄이 되지 않는다.
+     */
+    fun saveReading(item: ShareSaveRules.Item): ShareSaveRules.Got = synchronized(lock) {
+        saveReadingOnce(item) ?: run {
+            access = null
+            accessUntil = 0L
+            saveReadingOnce(item) ?: ShareSaveRules.Got.SIGNED_OUT
+        }
+    }
+
+    private fun saveReadingOnce(item: ShareSaveRules.Item): ShareSaveRules.Got? {
+        val token = when (val t = tokenLocked()) {
+            is Outcome.Ok -> t.value
+            is Outcome.SignedOut -> return ShareSaveRules.Got.SIGNED_OUT
+            is Outcome.Failed -> return if (t.reason == "network") ShareSaveRules.Got.OFFLINE else ShareSaveRules.Got.BUSY
+        }
+        val user = stored()?.first ?: return ShareSaveRules.Got.SIGNED_OUT
+        val headers = mapOf("Authorization" to "Bearer $token", "apikey" to WidgetRules.PUBLIC_KEY)
+        return try {
+            val ws = when (val w = workspaceLocked(user, headers)) {
+                is Ws.Id -> w.id
+                Ws.Unauthorized -> return null
+                Ws.Missing -> return ShareSaveRules.Got.BUSY
+            }
+            val r = send(WidgetRequest("POST", ShareSaveRules.URL, json(headers, ShareSaveRules.PREFER), ShareSaveRules.body(ws, item)))
+            if (r.status == 401) null else ShareSaveRules.got(r.status, r.body)
+        } catch (_: IOException) {
+            ShareSaveRules.Got.OFFLINE
+        }
     }
 
     // ── 사진 찾는 말(S73-132 PHOTO-찾는말 ④) ──
