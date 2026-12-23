@@ -197,7 +197,7 @@ const HOLDS = {
   horizontal_rule:'none', vertical_rule:'none', image:'none', file:'none', photo_row:'image',
   columns:'column', column:'block',
   record_line:'inline', record_detail:'block', record_body:'block', date_line:'inline',
-  subnote:'none',
+  subnote:'none', record_embed:'none',
 };
 // NTB2 하위 노트 블록(docs/design/note-child-blocks.md 3절): 본문 속 한 줄 = 하위 노트 하나. id(소문자 uuid)만 든다 — 제목은 그릴 때마다
 // 노트 목록에서 읽는다. 관계의 진실은 노트의 상위 노트 칸(parent_note_id)이고 이 블록은 '어디에 보일지' 자리뿐이다. 맨 위 단과 접기 안에만 놓인다
@@ -206,6 +206,92 @@ export const SUBNOTE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 function subnoteOf(n) {
   var id = isObject(n.attrs) && typeof n.attrs.id === 'string' ? n.attrs.id.toLowerCase() : '';
   return SUBNOTE_ID.test(id) ? {type:'subnote', attrs:{id:id}} : null;
+}
+// 기록 넣기 01(요청 #4980, docs/design/note-record-embed.md 2절): 본문에 넣은 다른 기록 한 칸. 종류와 id(와 보는 모양)만 든다 — 제목·글은 볼 때마다 원본에서 읽는다.
+// 맨 위 단과 접기 안에만 놓인다. 다른 곳(표 칸·목록·인용)에서 온 것은 본문이 유일한 자리라 버리지 않고 본문 끝에 붙인다(cleanDoc).
+// 종류는 낱말 모양이면 모르는 것도 지킨다(뒤에 종류가 늘어도 이 판이 지우지 않게). 읽고 그리는 것은 EMBED_KINDS뿐이다.
+// DOC_GEN: 노트 본문을 저장할 때 {v, g, doc}의 g로 찍는 블록 세대(basket-data.js) — '이 판은 넣은 기록 블록을 안다'는 표시. cleanDoc은 늘 {v, doc}만 돌려준다.
+export const DOC_GEN = 2;
+export const EMBED_KINDS = ['note', 'org_record', 'meeting', 'reading'];
+export const EMBED_TEXT = '[넣은 기록]';
+const EMBED_KIND = /^[a-z_]{1,40}$/;
+const EMBED_LOOKS = {line:1, full:1};
+export function embedOf(n) {
+  var a = isObject(n) && n.type === 'record_embed' && isObject(n.attrs) ? n.attrs : null;
+  if (!a || typeof a.kind !== 'string' || !EMBED_KIND.test(a.kind) || typeof a.id !== 'string') return null;
+  var id = a.id.toLowerCase();
+  if (!SUBNOTE_ID.test(id)) return null;
+  var attrs = {kind:a.kind, id:id};
+  if (typeof a.look === 'string' && EMBED_LOOKS.hasOwnProperty(a.look)) attrs.look = a.look;
+  return {type:'record_embed', attrs:attrs};
+}
+// 글 안의 넣은 기록을 문서 차례대로 모두(어느 자리에 있든, 모양이 맞는 것만). 얼마나 깊든 멈추지 않게 되부르지 않고 돈다.
+function embedsIn(list) {
+  var out = [], stack = Array.isArray(list) ? list.slice().reverse() : [];
+  while (stack.length) {
+    var n = stack.pop();
+    if (!isObject(n)) continue;
+    if (n.type === 'record_embed') { var em = embedOf(n); if (em) out.push(em); continue; }
+    if (Array.isArray(n.content)) for (var i = n.content.length - 1; i >= 0; i--) stack.push(n.content[i]);
+  }
+  return out;
+}
+// 글 중간에 이름만 넣은 기록의 링크 주소(…/app/?view=basket&rec=<종류>.<id>)면 {kind, id}, 아니면 null. 무늬만 본다(우리 앱 주소인지는 note-link-model.mjs).
+export function recLinkRef(href) {
+  if (typeof href !== 'string' || href.length > LIMITS.href) return null;
+  var url;
+  try { url = new URL(href.trim()); } catch (e) { return null; }
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !/\/app\/$/.test(url.pathname) || url.searchParams.get('view') !== 'basket') return null;
+  var rec = url.searchParams.get('rec') || '', dot = rec.indexOf('.');
+  var kind = rec.slice(0, Math.max(0, dot)), id = rec.slice(dot + 1).toLowerCase();
+  return EMBED_KIND.test(kind) && SUBNOTE_ID.test(id) ? {kind:kind, id:id} : null;
+}
+// 로그인 없이 읽는 공개 글(공유 링크·블로그)로 나가기 전의 거르기 한 곳: 넣은 기록 블록은 빼고, 기록 링크는 글자만, 달력 블록은 자리만 남긴다.
+// 글자로 적힌 기록 주소(붙여 넣은 주소)도 id가 나가지 않게 EMBED_TEXT로 바꾼다. 받은 값은 고치지 않고 새 값을 돌려준다.
+const REC_URL = /https?:\/\/\S{0,2000}?[?&]rec=[a-z_]{1,40}(?:\.|%2e)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const PUBLIC_DEPTH = 100;
+export function publicText(text) {
+  return typeof text === 'string' && text.indexOf('rec=') >= 0 ? text.replace(REC_URL, EMBED_TEXT) : text;
+}
+// 노트 달력 블록(요청 #4349, docs/design/note-calendar-block.md 8절): 공개 글에는 '달력이 있던 자리'와 보기 종류(한 달·한 주·하루)만 남긴다.
+// 기준 날짜·고른 캘린더 키·모양·펼침과 그 밖의 어떤 칸도 나가지 않는다(허용 목록 방식 — 뒤에 칸이 늘어도 새지 않게).
+export const CALENDAR_VIEWS = ['month', 'week', 'day'];
+function publicCalendar(n) {
+  var view = isObject(n.attrs) ? n.attrs.view : '';
+  return {type:'calendar', attrs:{view:CALENDAR_VIEWS.indexOf(view) >= 0 ? view : 'month'}};
+}
+// 서식 없는 노트 글(raw_text)이 공개 글로 나갈 때. 달력 블록이 글자 사본에 남긴 글([달력: 한 달 · 2026년 12월(오늘 따라감)])은
+// 줄 중간(표 칸·목록)에 있어도 기준 날짜를 빼고 seat(기본 [달력], 링크 미리보기는 빈 글)만 남긴다.
+export const CALENDAR_TEXT = '[달력]';
+const CALENDAR_LINE = /\[달력: (?:한 달|한 주|하루) · [^\]\r\n]*\]/g;
+export function publicLetters(text, seat) {
+  return typeof text === 'string' ? publicText(text).replace(CALENDAR_LINE, seat === undefined ? CALENDAR_TEXT : seat) : '';
+}
+export function publicValue(value, depth) {
+  var d = depth || 0, i;
+  if (!value || typeof value !== 'object') return value;
+  if (d > PUBLIC_DEPTH || value.type === 'record_embed') return null;
+  if (value.type === 'calendar') return publicCalendar(value);
+  if (Array.isArray(value)) {
+    var list = [];
+    for (i = 0; i < value.length; i++) {
+      if (isObject(value[i]) && value[i].type === 'record_embed') continue;
+      list.push(publicValue(value[i], d + 1));
+    }
+    return list;
+  }
+  var out = {}, keys = Object.keys(value);
+  for (i = 0; i < keys.length; i++) {
+    var k = keys[i], v = value[k];
+    if (k === 'marks' && Array.isArray(v)) {
+      // 글자 꾸밈 자리에 낀 블록 모양 값(넣은 기록·달력)은 빼고, 남는 꾸밈도 안쪽까지 같은 거르기를 지난다.
+      var marks = v.filter(function (m) {
+        return !(isObject(m) && (m.type === 'record_embed' || m.type === 'calendar' || (m.type === 'link' && isObject(m.attrs) && recLinkRef(m.attrs.href))));
+      });
+      if (marks.length || !v.length) out.marks = publicValue(marks, d + 1);
+    } else out[k] = k === 'text' ? publicValue(publicText(v), d + 1) : publicValue(v, d + 1);
+  }
+  return out;
 }
 // NTR2 기록 노트(docs/design/note-records-stage2.md): 조직 노트의 날짜 줄(record_line: 날짜 칩 + 한 줄), 그 기록의 상세(record_detail),
 // 사업 보고 노트의 결과(record_body). 서버가 조직 기록·사업 보고와 같은 거래에서 만들고 맞추는 블록이라 문서 맨 위 단에만 있고,
@@ -334,6 +420,16 @@ export function cleanDoc(value) {
   if (!isObject(root) || root.type !== 'doc') return null;
   var budget = {nodes:0, text:0};
   var content = cleanChildren('doc', root.content, 1, budget, 0);
+  // 넣은 기록: 제자리에 남지 못한 것(표 칸·목록·인용 안 등)은 본문 끝에 붙인다. 같은 종류·id는 한 번만, 이미 본문에 있으면 붙이지 않는다.
+  var embeds = embedsIn(root.content), have = {}, e, key;
+  if (embeds.length) {
+    var kept = embedsIn(content);
+    for (e = 0; e < kept.length; e++) have[kept[e].attrs.kind + '.' + kept[e].attrs.id] = 1;
+    for (e = 0; e < embeds.length; e++) {
+      key = embeds[e].attrs.kind + '.' + embeds[e].attrs.id;
+      if (!have[key]) { have[key] = 1; content.push(embeds[e]); }
+    }
+  }
   if (!content.length) content = [emptyParagraph()];
   return {v:DOC_VERSION, doc:{type:'doc', content:content}};
 }
@@ -341,7 +437,7 @@ export function emptyParagraph() { return {type:'paragraph', attrs:{style:DEFAUL
 export function emptyDoc() { return {v:DOC_VERSION, doc:{type:'doc', content:[emptyParagraph()]}}; }
 
 function textOfAny(node, depth) {
-  if (!isObject(node) || depth > LIMITS.depth) return '';
+  if (!isObject(node) || node.type === 'record_embed' || depth > LIMITS.depth) return '';
   if (node.type === 'text') return cleanString(node.text);
   if (!Array.isArray(node.content)) return '';
   var parts = [];
@@ -413,6 +509,11 @@ function cleanChildren(parentType, list, depth, budget, folds) {
       if (n.type === 'subnote') {
         var sn = (parentType === 'doc' || parentType === 'toggle') ? subnoteOf(n) : null;
         if (sn) { budget.nodes++; out.push(sn); }
+        continue;
+      }
+      if (n.type === 'record_embed') {
+        var em = (parentType === 'doc' || parentType === 'toggle') ? embedOf(n) : null;
+        if (em) { budget.nodes++; out.push(em); }
         continue;
       }
       // TGN1: 상한보다 깊은 접기는 펼쳐 그 자리에(머리 줄 + 안쪽 블록).

@@ -4,6 +4,7 @@
     url:'https://xmlkxfjeagycwttklxjw.supabase.co',
     key:'sb_publishable_X-0lXJztIQUriUidBZ1PLQ_QemTRSpA',
     sessionKey:'kptu_collab_session_v1',
+    loginKey:'kptu_login_pending_v1',
     timeoutMs:15000
   };
   let refreshPromise=null;
@@ -50,15 +51,107 @@
   }
   // 지금 로그인한 사람의 사본 하나를 읽기만 한다(요청 4823 — 홈이 일정 화면의 저장본을 먼저 보일 때). 없거나 막혔으면 null.
   function readOwnerCache(name){const owner=sessionOwner();if(!owner)return null;try{return JSON.parse(localStorage.getItem(OWNER_CACHE_PREFIX+name+':'+owner)||'null')}catch{return null}}
+  // 요청 4992: 폰 앱에 지금 로그인한 사람의 id(또는 없음)만 알린다 — 앱 쪽 로그인(위젯·뒤에서 올리기·공유 저장)이 다른 사람으로 남지 않게.
+  // 로그아웃은 이 자리(세션 쓰기)에서 바로 나가므로 인터넷이 없어도, 로그인 화면을 못 열어도 전해진다. 토큰·메일은 보내지 않는다.
+  let toldApp=null;
+  function tellApp(value=read()){
+    if(!/KPTUAndroid/i.test(window.navigator?.userAgent||''))return;
+    const id=value?(sessionOwner(value)||tokenOwner(value.access_token)):'none';
+    if(!id||id===toldApp)return;
+    try{window.KPTUAppShell.postMessage('widget:user:'+id);toldApp=id}catch{/* 다리가 없는 옛 앱·바깥 화면 */}
+  }
+  function tokenOwner(token){
+    try{const id=JSON.parse(atob(String(token).split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))?.sub;return typeof id==='string'?id:''}catch{return ''}
+  }
+  tellApp();
   function matchesSessionSnapshot(expected){
     const latest=read();
     return !!latest&&latest.access_token===expected?.access_token&&latest.refresh_token===expected?.refresh_token;
   }
+  // 기다리는 로그인(PKCE, PC 파일 올리기 앱과 같은 방식): 로그인 버튼을 누른 브라우저(또는 폰 앱 안 화면)가 만든 한 번짜리 짝 값 [{id,v,t}].
+  // 돌아온 코드는 짝 값과 함께 내야만 로그인이 된다. 10분, 최대 네 줄(탭마다 하나). 내용·계정은 없다.
+  const LOGIN_MS=10*60*1000,LOGIN_MAX=4;
+  const LOGIN_CODE=/^[A-Za-z0-9-]{16,128}$/,LOGIN_ID=/^[A-Za-z0-9_-]{8,64}$/;
+  const RETURN_QUERY=['code','lr','handoff','error','error_code','error_description'];
+  const RETURN_HASH=['access_token','refresh_token','provider_token','provider_refresh_token','id_token','expires_in','expires_at','token_type','error','error_code','error_description','sb'];
+  const base64url=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const randomText=size=>base64url(crypto.getRandomValues(new Uint8Array(size)));
+  function pendingLogins(){
+    let rows=null;
+    try{rows=JSON.parse(localStorage.getItem(config.loginKey)||'null')}catch{}
+    return Array.isArray(rows)?rows.filter(row=>typeof row?.id==='string'&&typeof row.v==='string'&&Math.abs(Date.now()-row.t)<=LOGIN_MS):[];
+  }
+  // 저장하지 못하면 던진다: 짝 값 없이 떠나면 돌아와도 로그인되지 않으므로 부르는 쪽이 이동하지 않는다.
+  async function loginBegin(){
+    const id=randomText(16),v=randomText(32);
+    const challenge=base64url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))));
+    const rows=[...pendingLogins(),{id,v,t:Date.now()}].slice(-LOGIN_MAX);
+    localStorage.setItem(config.loginKey,JSON.stringify(rows));
+    return {id,challenge};
+  }
+  function pendingDrop(id){
+    const rows=pendingLogins().filter(row=>row.id!==id);
+    try{
+      if(rows.length)localStorage.setItem(config.loginKey,JSON.stringify(rows));
+      else localStorage.removeItem(config.loginKey);
+    }catch{}
+  }
+  // 로그인에서 돌아온 칸을 꺼내고 주소에서 지운다(다른 칸과 다른 # 값은 그대로). # 뒤에 실린 열쇠는 읽지 않고 지우기만 한다.
+  // 브라우저는 ?code=&lr=, 폰 앱은 정해진 두 칸 ?handoff=<코드>&reason=<번호>로 넘긴다.
+  function takeReturn(){
+    if(typeof location==='undefined'||typeof history==='undefined')return null;
+    const q=new URLSearchParams(location.search||''),h=new URLSearchParams((location.hash||'').replace(/^#/,''));
+    const fromApp=q.has('handoff');
+    const back={code:q.get(fromApp?'handoff':'code')||'',id:q.get(fromApp?'reason':'lr')};
+    const strip=(params,names)=>{const found=names.filter(name=>params.has(name));for(const name of found)params.delete(name);return found.length>0};
+    const queryChanged=strip(q,fromApp?[...RETURN_QUERY,'reason']:RETURN_QUERY),hashChanged=strip(h,RETURN_HASH);
+    if(!queryChanged&&!hashChanged)return null;
+    const query=queryChanged?q.toString():location.search.replace(/^\?/,''),hash=hashChanged?h.toString():location.hash.replace(/^#/,'');
+    history.replaceState({},'',location.pathname+(query?'?'+query:'')+(hash?'#'+hash:''));
+    return back;
+  }
+  // 코드와 짝 값을 한 번 낸다. 오류 원문은 화면·콘솔에 싣지 않는다.
+  async function exchangeCode(code,verifier){
+    try{
+      const r=await fetchWithTimeout(config.url+'/auth/v1/token?grant_type=pkce',{
+        method:'POST',
+        headers:{apikey:config.key,'Content-Type':'application/json'},
+        body:JSON.stringify({auth_code:code,code_verifier:verifier}),
+        cache:'no-store',
+        referrerPolicy:'no-referrer'
+      });
+      const d=await dataWithin(r);
+      if(!r.ok)return {refused:!retryableStatus(r.status)};
+      if(!d?.access_token||!d.refresh_token||!d.user?.id)return {};
+      const expires_in=Number(d.expires_in)||3600;
+      return {session:{access_token:d.access_token,refresh_token:d.refresh_token,expires_in,expires_at:d.expires_at||Math.floor(Date.now()/1000)+expires_in,token_type:d.token_type||'bearer',user:d.user}};
+    }catch{return {}}
+  }
+  // 돌아온 로그인을 끝낸다. 이 브라우저가 시작한 로그인이 아니면(짝 값 없음) 요청도 글도 없이 지금 로그인 그대로 둔다.
+  async function finishLogin(){
+    try{
+      const back=takeReturn();
+      if(!back||!LOGIN_CODE.test(back.code)||(back.id!==null&&!LOGIN_ID.test(back.id)))return false;
+      // 번호가 있으면 그 줄 하나만, 한 번만. 돌아오는 길에 번호 칸이 빠졌으면 이 브라우저의 짝 값을 새것부터 내 본다(맞지 않는 짝은 서버가 거절한다).
+      const rows=pendingLogins().filter(row=>back.id===null||row.id===back.id).reverse();
+      if(back.id!==null)pendingDrop(back.id);
+      for(const row of rows){
+        const got=await exchangeCode(back.code,row.v);
+        if(got.session){pendingDrop(row.id);write(got.session);return true}
+        if(!got.refused)return false;
+      }
+    }catch{}
+    return false;
+  }
   function write(value){
-    const beforeOwner=sessionOwner();
+    const before=read();
+    const beforeOwner=sessionOwner(before);
     const afterOwner=value?.user?.id||'';
     if(value)localStorage.setItem(config.sessionKey,JSON.stringify(value));
     else localStorage.removeItem(config.sessionKey);
+    // 로그아웃·세션 끝남이면 기다리는 로그인도 지운다. 지울 세션이 없던 부름(다른 탭의 늦은 401)은 지금 하고 있는 로그인을 건드리지 않는다.
+    if(!value&&before)try{localStorage.removeItem(config.loginKey)}catch{}
+    tellApp(value||null);
     if(beforeOwner!==afterOwner){
       clearOwnerCaches(afterOwner);
       sessionEpoch+=1;
@@ -192,6 +285,7 @@
     return refreshPromise;
   }
   async function ensure(){
+    await loginReady; // 로그인에서 막 돌아왔으면 그 처리가 끝난 뒤에 답한다(끝났으면 바로 지나감).
     const current=read();
     if(!current)return false;
     if((current.expires_at||0)<Math.floor(Date.now()/1000)+60)return !!(await refresh());
@@ -325,12 +419,16 @@
     finally{if(map.get(key)===flight)map.delete(key)}
   }
 
+  // 이 파일이 불릴 때 바로 시작한다: 주소 지우기는 여기서 곧바로, 코드 내기는 이어서. 던지지 않는다.
+  const loginReady=finishLogin();
+
   window.KPTURuntime={
     version:'1.3.1',
     config,
     RuntimeError,
     copyUploadFile,
     session:{read,write,refresh,ensure,epoch:()=>sessionEpoch},
+    login:{begin:loginBegin,ready:loginReady},
     ownerCache:{prefix:OWNER_CACHE_PREFIX,clear:clearOwnerCaches,read:readOwnerCache},
     context:{read:contextRead,set:contextSet,clear:contextClear},
     api,

@@ -48,6 +48,13 @@ object PhotoWords {
     /** 스위치(기본 켬). */
     fun isOn(context: Context): Boolean = available && prefs(context).getBoolean(KEY_ON, true)
 
+    /**
+     * 요청 4992: 앱이 저절로 갖춘 로그인(AccountGate quiet)뿐이고 스위치를 직접 만진 적이 없으면 아직 '로그인 전'으로 친다 —
+     * 공유 저장을 위해 로그인을 미리 갖춘다고 사진 낱말이 새로 나가기 시작하지 않게. 직접 켜거나 위젯 로그인·뒤에서 올리기를 쓰면 지금까지처럼 돈다.
+     */
+    private fun onlyQuiet(context: Context): Boolean =
+        !prefs(context).contains(KEY_ON) && WidgetHub.session(context.applicationContext).gate.state.quiet
+
     fun setOn(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(KEY_ON, on).apply()
         sync(context)
@@ -113,7 +120,7 @@ object PhotoWords {
 
     fun ready(context: Context): String = when {
         PhoneMedia.access(context) == PhoneMediaRules.Access.NONE -> "access"
-        !BackUpload.signedIn(context) -> "signin"
+        !BackUpload.signedIn(context) || onlyQuiet(context) -> "signin"
         else -> "ok"
     }
 
@@ -136,7 +143,9 @@ class PhotoWordsWorker(context: Context, params: WorkerParameters) : Worker(cont
         val ctx = applicationContext
         // 6시간 주기 작업과 이어 하기 작업이 겹치면 하나만 돈다(요청 #3653: 모델을 두 번 올려 메모리가 모자라거나 진행 위치를 서로 덮어쓰던 길).
         val end = if (!RUNNING.compareAndSet(false, true)) PhotoWordsRules.End.Busy else try {
-            run(ctx)
+            // 한 번 도는 동안 사람이 바뀌면 거기서 멈춘다(앞 사람의 찾는 말이 뒤 사람에게 가지 않게).
+            val session = WidgetHub.session(ctx)
+            session.only(session.userId()) { run(ctx) }
         } catch (e: Throwable) {
             // 메모리 부족(OutOfMemoryError) 같은 오류도 '실패'로 끝내지 않는다 — 실패로 끝나면 이어 하기·다시 시도가 둘 다 끊긴다(요청 #3653).
             Log.w(PhotoWords.TAG, "run " + e.javaClass.simpleName)

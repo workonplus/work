@@ -315,3 +315,20 @@ test('편집기: 만들기가 끝나기 전에는 dispatchTransaction이 paint�
   assert.match(src, /if \(built\) paint\(\);\n\s*blockPart\?\.update\(\);/);
   assert.match(src, /syncLayout\(\);\n\s*built = true;\n\s*paint\(\);/);
 });
+
+// 기록 넣기 01(요청 #4980): 편집기 스키마로 연 글을 고쳐도 넣은 기록이 같은 자리에 남는다(실제 편집기 라이브러리, 화면 없이. 화면은 app-e2e/ed-record-embed.spec.mjs).
+test('편집기 스키마: 넣은 기록이 든 글을 열어 글자를 고친 뒤 꺼내도 블록이 같은 자리에 남는다',async()=>{
+  const {buildSchema,loadEditorLib}=await import('../app/ed-editor.js');
+  const pm=await loadEditorLib(),schema=buildSchema(pm),spec=schema.nodes.record_embed.spec;
+  assert.deepEqual([spec.group,spec.atom,spec.selectable,spec.draggable,spec.parseDOM],['sub',true,true,true,undefined]);
+  assert.deepEqual(Object.keys(spec.attrs),['kind','id','look']);
+  const embed=(n,attrs={})=>({type:'record_embed',attrs:{kind:'meeting',id:`e5000000-0000-4000-8000-00000000000${n}`,...attrs}});
+  const value=cleanDoc(doc(p('앞'),embed(1),{type:'toggle',content:[p('접기'),embed(2,{look:'line'})]},p('끝')));
+  const node=schema.nodeFromJSON(value.doc);node.check();
+  const state=pm.EditorState.create({doc:node});
+  const out=cleanDoc({v:'ed1',doc:state.apply(state.tr.insertText('고침 ',1)).doc.toJSON()});
+  assert.deepEqual(out,cleanDoc(doc(p('고침 앞'),embed(1),{type:'toggle',content:[p('접기'),embed(2,{look:'line'})]},p('끝'))));
+  assert.throws(()=>schema.nodeFromJSON({type:'blockquote',content:[embed(1)]}).check(),'맨 위 단·접기 밖에는 놓이지 않는다');
+  const editor=readFileSync('app/ed-editor.js','utf8');
+  assert.match(editor,/record_embed: node => embedView\(node\)/);
+});

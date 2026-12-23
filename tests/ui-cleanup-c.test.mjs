@@ -85,10 +85,13 @@ test('⑥ 폰 추가 버튼은 위쪽 줄 안 네모 작은 + 한 규칙에 들�
 test('① 위쪽 빈 띠: 노트 수정·통화·텔레그램 상세, 폰 노트 뒤로 가기, 폰 업무일지 날짜 한 번', () => {
   const basket = read('basket.css'), notes = read('basket-notes.js');
   assert.match(notes, /const NOTE_BACK = '<button type="button" class="basket-back note-back" data-note-back aria-label="노트 목록으로"><span aria-hidden="true">‹<\/span> 노트<\/button>';/);
-  assert.match(notes, /<div class="basket-detail-head">\$\{basketBackHtml\(selected\?\.id, NOTE_BACK, rt\)\}<div class="note-head-main(?: ds-doc-icons)?"/);
+  // 뒤로 단추는 머리 줄에 하나: 연결 줄로 온 노트면 LINKED_BACK(같은 단추, 읽어 주는 이름만 '누르던 곳으로'), 아니면 basketBackHtml.
+  assert.match(notes, /const LINKED_BACK = NOTE_BACK\.replace\('노트 목록으로', '누르던 곳으로'\);/);
+  assert.match(notes, /<div class="basket-detail-head">\$\{linkedNote\(\) \? LINKED_BACK : basketBackHtml\(selected\?\.id, NOTE_BACK, rt\)\}<div class="note-head-main(?: ds-doc-icons)?"/);
   // S48-28: 쓰던 글이 있으면 공용 작은 확인창으로 묻고 닫는다(askClose → close).
+  // 요청 4325번: 연결 줄로 온 노트면 뒤로가기와 같은 한 칸(askUp).
   // 요청 4855번: 수정 중이면 목록이 아니라 읽던 노트로(finishEdit — 쓰던 글은 거기서 묻는다).
-  assert.match(notes, /hasAttribute\('data-note-back'\)\) void \(editing \? finishEdit\(\{anchor:b\}\) : askClose\(b\)\);/);
+  assert.match(notes, /hasAttribute\('data-note-back'\)\) void \(editing \? finishEdit\(\{anchor:b\}\) : linkedNote\(\) \? askUp\(b\) : askClose\(b\)\);/);
   assert.match(basket, /@media\(min-width:761px\)\{\s*#appView #basketView button\.note-back\{ display:none; \}\s*#appView #basketView > \[data-note-host\] \[data-note-detail\] > \.basket-detail-head:not\(:has\(> \[data-basket-return\]\)\):has\(> \.note-head-main\[hidden\]\)\{ display:none; \}/);
   assert.match(read('feed.css'), /#appView \.feed-view \.feed-pane > \.feed-detail-head:first-child,\s*#appView \.feed-view \.feed-list > \.feed-head:first-child:has\(> \.back-text\)\{ margin:0 0 12px;/);
   // UI-머리줄겹침: 음수 여백으로 위 머리줄 자리에 끌어올리지 않고, 빈 위 머리줄을 접는다(위에 다른 칸이 있어도 포개지지 않음).

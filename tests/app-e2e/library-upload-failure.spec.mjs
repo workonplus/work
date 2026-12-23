@@ -190,7 +190,7 @@ test('drive auth failure starts the existing reconnect flow when the owner accep
   await page.locator('#libraryFileInput').setInputFiles(file('a.pdf'));
   await page.locator('#saveDocumentBtn').click();
   await answerAsk(page,true);
-  await expect.poll(()=>page.evaluate(()=>window.__driveReconnectCalls.at(-1))).toEqual({action:'drive-start'});
+  await expect.poll(()=>page.evaluate(()=>window.__driveReconnectCalls.at(-1))).toEqual({action:'drive-start',platform:'web'});
   await expect(page).toHaveURL(/#drive-auth$/);
 });
 

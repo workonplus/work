@@ -62,6 +62,7 @@ on:
       - 'tests/meeting-draft-parser.test.mjs'
       - 'tests/meeting-time.test.mjs'
       - 'tests/seoul-time.test.mjs'
+      - 'tests/calendar-layout-model.test.mjs'
       - 'tests/ui-cleanup-b.test.mjs'
       - 'tests/button-unify.test.mjs'
       - 'tests/ui-check-unify.test.mjs'
@@ -177,6 +178,7 @@ on:
       - 'tests/phone-push-settings.test.mjs'
       - 'tests/family-notes-model.test.mjs'
       - 'tests/when-in-text.test.mjs'
+      - 'tests/input-draft-model.test.mjs'
       - 'tests/family-remind-model.test.mjs'
       - 'tests/resurface-model.test.mjs'
       - 'tests/ed-grips-model.test.mjs'
@@ -218,6 +220,7 @@ on:
       - 'tests/ed-toggle-heading.test.mjs'
       - 'tests/ed-toggle-nested.test.mjs'
       - 'tests/ed-record-nodes.test.mjs'
+      - 'tests/ed-record-embed.test.mjs'
       - 'tests/ed-list-icons-model.test.mjs'
       - 'tests/ed-format-model.test.mjs'
       - 'tests/note-subnote-model.test.mjs'
@@ -409,6 +412,7 @@ on:
       - 'tests/news-fold.test.mjs'
       - 'tests/news-find-model.test.mjs'
       - 'tests/files-model.test.mjs'
+      - 'tests/files-paged.test.mjs'
       - 'tests/files-remember-list.test.mjs'
       - 'app/dom-patch.mjs'
       - 'tests/folder-dest-sheet.test.mjs'
@@ -509,6 +513,7 @@ on:
       - 'tests/meeting-draft-parser.test.mjs'
       - 'tests/meeting-time.test.mjs'
       - 'tests/seoul-time.test.mjs'
+      - 'tests/calendar-layout-model.test.mjs'
       - 'tests/ui-cleanup-b.test.mjs'
       - 'tests/button-unify.test.mjs'
       - 'tests/ui-check-unify.test.mjs'
@@ -615,6 +620,7 @@ on:
       - 'tests/phone-push-settings.test.mjs'
       - 'tests/family-notes-model.test.mjs'
       - 'tests/when-in-text.test.mjs'
+      - 'tests/input-draft-model.test.mjs'
       - 'tests/family-remind-model.test.mjs'
       - 'tests/resurface-model.test.mjs'
       - 'tests/ed-grips-model.test.mjs'
@@ -656,6 +662,7 @@ on:
       - 'tests/ed-toggle-heading.test.mjs'
       - 'tests/ed-toggle-nested.test.mjs'
       - 'tests/ed-record-nodes.test.mjs'
+      - 'tests/ed-record-embed.test.mjs'
       - 'tests/ed-list-icons-model.test.mjs'
       - 'tests/ed-format-model.test.mjs'
       - 'tests/note-subnote-model.test.mjs'
@@ -847,6 +854,7 @@ on:
       - 'tests/news-fold.test.mjs'
       - 'tests/news-find-model.test.mjs'
       - 'tests/files-model.test.mjs'
+      - 'tests/files-paged.test.mjs'
       - 'tests/files-remember-list.test.mjs'
       - 'app/dom-patch.mjs'
       - 'tests/folder-dest-sheet.test.mjs'
@@ -995,6 +1003,9 @@ jobs:
 
       - name: Check meeting Korea time conversions
         run: node --test tests/meeting-time.test.mjs tests/seoul-time.test.mjs tests/time-input.test.mjs tests/meeting-compact.test.mjs tests/select-menu.test.mjs tests/meeting-name-sorts.test.mjs tests/calendar-week-timeline.test.mjs tests/calendar-drag-model.test.mjs tests/calendar-create-slot.test.mjs tests/calendar-pinch-model.test.mjs
+
+      - name: Test month calendar layout model (CALBLK)
+        run: node --test tests/calendar-layout-model.test.mjs
 
       - name: Check time cells and one-line schedule titles split into cells (FORM-시간숫자·WEEKLY-장소칸)
         run: node --test tests/schedule-line-split.test.mjs
@@ -1199,7 +1210,7 @@ jobs:
       - name: Check reading recommend DB shape and app_now_interests readers (S73-147 READ-추천 ①)
         run: node --test tests/read-recs-schema.test.mjs
       - name: Check cloud files explorer model (FILES-클라우드탐색기 ④)
-        run: node --test tests/files-model.test.mjs tests/files-remember-list.test.mjs tests/folder-dest-sheet.test.mjs tests/files-trash.test.mjs tests/trash-row.test.mjs tests/head-sort.test.mjs tests/files-sources-model.test.mjs tests/files-panes-model.test.mjs tests/library-two-pane-model.test.mjs tests/files-look-model.test.mjs tests/touch-drag.test.mjs tests/drag-edge-scroll.test.mjs tests/marquee-select.test.mjs tests/drop-open-folder-blank.test.mjs tests/phone-files-model.test.mjs tests/phone-app-trash-model.test.mjs tests/pc-files-model.test.mjs tests/files-pins-model.test.mjs tests/files-last-model.test.mjs tests/files-find-model.test.mjs tests/files-zip-model.test.mjs
+        run: node --test tests/files-model.test.mjs tests/files-paged.test.mjs tests/files-remember-list.test.mjs tests/folder-dest-sheet.test.mjs tests/files-trash.test.mjs tests/trash-row.test.mjs tests/head-sort.test.mjs tests/files-sources-model.test.mjs tests/files-panes-model.test.mjs tests/library-two-pane-model.test.mjs tests/files-look-model.test.mjs tests/touch-drag.test.mjs tests/drag-edge-scroll.test.mjs tests/marquee-select.test.mjs tests/drop-open-folder-blank.test.mjs tests/phone-files-model.test.mjs tests/phone-app-trash-model.test.mjs tests/pc-files-model.test.mjs tests/files-pins-model.test.mjs tests/files-last-model.test.mjs tests/files-find-model.test.mjs tests/files-zip-model.test.mjs
 
       - name: Check meeting draft parser
         run: node --test tests/meeting-draft-parser.test.mjs
@@ -1463,7 +1474,7 @@ jobs:
         run: node --test tests/markdown-view.test.mjs tests/md-telegram.test.mjs tests/html-frame.test.mjs tests/note-markdown.test.mjs tests/basket-notes-data.test.mjs tests/number-shape.test.mjs
 
       - name: Unified editor pin, saved form and text export unit tests (ED-통합편집기)
-        run: node --test tests/ed-editor.test.mjs tests/ed-gtasks-sync.test.mjs tests/ed-now-text.test.mjs tests/ed-window.test.mjs tests/update-window.test.mjs tests/record-doc.test.mjs tests/note-doc.test.mjs tests/note-attach-limit.test.mjs tests/ed-photo-row-file.test.mjs tests/ed-blocks-model.test.mjs tests/record-line-model.test.mjs tests/ed-block-menu-kind.test.mjs tests/ed-toggle-heading.test.mjs tests/ed-toggle-nested.test.mjs tests/ed-record-nodes.test.mjs tests/ed-list-icons-model.test.mjs tests/ed-format-model.test.mjs tests/ed-photo-width.test.mjs tests/ed-wide-attr.test.mjs tests/ed-mark-linebreak.test.mjs tests/ed-photo-look-attr.test.mjs tests/ed-photo-row-fit.test.mjs tests/ed-photo-stack.test.mjs tests/ed-vertical-rule.test.mjs tests/ed-columns.test.mjs tests/ed-quote-src.test.mjs tests/ed-wait-model.test.mjs tests/note-wait-photos.test.mjs tests/note-upload-hold.test.mjs tests/note-photo-pick.test.mjs tests/note-pending-media.test.mjs tests/note-import-model.test.mjs tests/note-link-import-model.test.mjs tests/ed-image-link.test.mjs tests/news-highlights-eight-colors.test.mjs tests/note-md-drive-photo.test.mjs
+        run: node --test tests/ed-editor.test.mjs tests/ed-gtasks-sync.test.mjs tests/ed-now-text.test.mjs tests/ed-window.test.mjs tests/update-window.test.mjs tests/record-doc.test.mjs tests/note-doc.test.mjs tests/note-attach-limit.test.mjs tests/ed-photo-row-file.test.mjs tests/ed-blocks-model.test.mjs tests/record-line-model.test.mjs tests/ed-block-menu-kind.test.mjs tests/ed-toggle-heading.test.mjs tests/ed-toggle-nested.test.mjs tests/ed-record-nodes.test.mjs tests/ed-record-embed.test.mjs tests/ed-list-icons-model.test.mjs tests/ed-format-model.test.mjs tests/ed-photo-width.test.mjs tests/ed-wide-attr.test.mjs tests/ed-mark-linebreak.test.mjs tests/ed-photo-look-attr.test.mjs tests/ed-photo-row-fit.test.mjs tests/ed-photo-stack.test.mjs tests/ed-vertical-rule.test.mjs tests/ed-columns.test.mjs tests/ed-quote-src.test.mjs tests/ed-wait-model.test.mjs tests/note-wait-photos.test.mjs tests/note-upload-hold.test.mjs tests/note-photo-pick.test.mjs tests/note-pending-media.test.mjs tests/note-import-model.test.mjs tests/note-link-import-model.test.mjs tests/ed-image-link.test.mjs tests/news-highlights-eight-colors.test.mjs tests/note-md-drive-photo.test.mjs
 
       - name: Note evernote-style model unit tests (S69-97 NOTE-알림·서식)
         run: node --test tests/note-evernote-model.test.mjs
@@ -1694,7 +1705,7 @@ jobs:
         run: node --test tests/basket-note-folder.test.mjs tests/note-window-folder.test.mjs tests/video-embed.test.mjs tests/chatgpt-html.test.mjs tests/diary-doc.test.mjs tests/diary-onedrive.test.mjs tests/ed-table-colbuttons.test.mjs tests/ed-table-indent.test.mjs tests/ed-table-resize.test.mjs tests/note-files.test.mjs tests/preview-text.test.mjs tests/report-words.test.mjs tests/report-modal-fields.test.mjs tests/report-default-at.test.mjs tests/doc-scan-model.test.mjs tests/note-image-crop-model.test.mjs tests/note-related-model.test.mjs tests/note-link-model.test.mjs tests/note-subnote-model.test.mjs tests/note-subnote-wiring.test.mjs tests/edit-back-wiring.test.mjs tests/note-tree-subs.test.mjs tests/note-subnote-blocks.test.mjs tests/report-group-model.test.mjs tests/share-cover-photo.test.mjs
 
       - name: Check phone share intake model (APP-폰앱새로 ②, APP-공유노트할일)
-        run: node --test tests/share-intake-model.test.mjs tests/share-target-model.test.mjs tests/share-folder.test.mjs tests/share-news-source.test.mjs tests/reading-model.test.mjs tests/reading-fail-reason.test.mjs tests/reading-folders-model.test.mjs tests/save-bookmarklet-model.test.mjs
+        run: node --test tests/share-intake-model.test.mjs tests/share-target-model.test.mjs tests/share-folder.test.mjs tests/share-start.test.mjs tests/reading-model.test.mjs tests/reading-fail-reason.test.mjs tests/reading-folders-model.test.mjs tests/save-bookmarklet-model.test.mjs
 
       - name: Check share goes straight into the basket (SHARE-바로넣기, 확인 줄 없음·메모 달기·되돌리기·다시)
         run: node --test tests/share-auto-put.test.mjs
@@ -1730,7 +1741,7 @@ jobs:
         run: node --test tests/phone-push-settings.test.mjs tests/my-features.test.mjs
 
       - name: Check home forget-not box rules (FAMILY-잊지말기 4단계)
-        run: node --test tests/family-notes-model.test.mjs tests/when-in-text.test.mjs
+        run: node --test tests/family-notes-model.test.mjs tests/when-in-text.test.mjs tests/input-draft-model.test.mjs
 
       - name: Check family remind rules (FAMILY-기억알림)
         run: node --test tests/family-remind-model.test.mjs
@@ -2310,7 +2321,7 @@ jobs:
       - name: Check weekly request carried takes and made PR mark (S48-43)
         run: node --test tests/weekly-s48-43.test.mjs
       - name: Test link kinds and note places (LINK)
-        run: node --test tests/link-kinds.test.mjs
+        run: node --test tests/link-kinds.test.mjs tests/link-model.test.mjs
 
       - name: Check notification removal
         run: |

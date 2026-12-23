@@ -431,6 +431,8 @@ function loadNotes({read=false}={}){
 const noteDocs={
   isOpen:()=>!!notesPart?.isOpen(),isBusy:()=>!!notesPart?.isBusy(),hasDraft:()=>!!notesPart?.hasDraft(),isUploading:()=>!!notesPart?.isUploading(),
   close:options=>notesPart?.close(options),reset:()=>notesPart?.reset(),reload:()=>notesPart?.reload(),show:options=>notesPart?.show(options),
+  // 앞서 보낸 첫 읽기(earlyNotes)에는 방금 넣은 노트가 없을 수 있어 버리고 새로 읽는다.
+  landed:folder=>loadNotes().then(part=>{earlyNotes=null;return part.landed(folder)}),
 };
 // The menu marks ([정리함] / [노트] in the sidebar, tabs and menu sheet) follow the side shown: the router reads #basketView[data-kind].
 function paintNavKind(){
@@ -1445,6 +1447,8 @@ window.KPTURouter.on('basket', detail => {
 window.addEventListener('kptu:basket-notes-restored',()=>{if(window.KPTURouter.current==='basket'&&!selected&&!busy)void refresh();noteDocs.reload();});
 window.addEventListener('kptu:basket-note-created',()=>{if(window.KPTURouter.current==='basket'&&!selected&&!busy)void refresh();});
 // BIZ-저장먼저닫기 2차(S59-10): 새 업데이트의 사진·파일이 뒤에서 다 올라가면(업데이트 큰 창·빠른 입력칸·조직 기록 입력칸) 그 업데이트의
+// SHARE-저장하나(share-land.js): 폰 공유로 방금 넣은 노트가 있는 폴더로 들어간다. 다 그려지면 done이 끝난다.
+window.addEventListener('kptu:note-landed',e=>{if(e.detail&&window.KPTURouter.current==='basket'&&window.KPTURouter.sub==='note')e.detail.done=noteDocs.landed(e.detail.folder);});
 // 목록 줄과 열린 상세의 첨부를 맞춘다([첨부 저장]이 올라간 만큼 그리는 것과 같다). 목록이 아직 도는 중이면 한 번 더 읽는다(staleRead).
 window.addEventListener('kptu:update-files-sent',e=>{
   const id=e.detail?.id,list=e.detail?.attachments;if(!id||!Array.isArray(list))return;

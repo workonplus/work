@@ -1,6 +1,5 @@
 /* UI-모바일업데이트겹쳐보기: a linked record shown as a card over project/organization detail on a phone (record-sheet.js).
    It rises from just above the bottom tabs (like the menu sheet and write window) and never reaches a wide screen. */
-.modal.record-sheet{z-index:60}
 .record-sheet-card{display:flex;flex-direction:column;width:min(100%,560px);max-height:min(82dvh,720px);padding:0;overflow:hidden;transition:transform .18s ease}
 .record-sheet-card.dragging{transition:none}
 .record-sheet-head{flex:none;padding:6px var(--kptu-space-4) var(--kptu-space-2);border-bottom:1px solid var(--kptu-border);touch-action:none;cursor:grab;user-select:none}
@@ -14,6 +13,10 @@
 .record-sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:var(--kptu-space-3) var(--kptu-space-4)}
 .record-sheet-summary{margin:0 0 var(--kptu-space-3);padding:var(--kptu-space-2) var(--kptu-space-3);border-radius:var(--kptu-radius-md);background:var(--kptu-surface-subtle);font-size:var(--kptu-text-body);line-height:1.5;overflow-wrap:anywhere}
 .record-sheet-summary b{margin-right:4px;color:var(--kptu-muted);font-size:var(--kptu-text-meta)}
+/* 파일 창 머리 아래 메모 한 줄(LINK 9-2): 늦게 와도 아래가 밀리지 않게 높이는 처음부터 */
+.record-sheet-memoline{display:flex;align-items:center;gap:6px;min-width:0;min-height:var(--ds-compact-height);margin:0 0 4px;color:var(--kptu-muted);font-size:var(--ds-text-row)}
+.record-sheet-memoline .memo-th-line-text{flex:0 1 auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.record-sheet-memoline .row-act{flex:none}
 .record-sheet-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--kptu-text-body);line-height:1.65;color:var(--kptu-ink)}
 .record-sheet-text.md-body{white-space:normal}
 .record-sheet-foot{flex:none;display:flex;justify-content:flex-end;gap:var(--kptu-space-2);padding:var(--kptu-space-2) var(--kptu-space-4) calc(var(--kptu-space-2) + env(safe-area-inset-bottom));border-top:1px solid var(--kptu-border)}

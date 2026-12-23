@@ -113,15 +113,17 @@ test('로그인 복귀: android는 지금 앱, android-play는 플레이 판, �
   assert.notEqual(x.ctx.window.__KPTU_NATIVE_BRIDGE__, true);
 });
 
-test('로그인 시작: 플레이 판 사용자 에이전트(WorkOnPlay)는 android-play로 돌아온다', () => {
-  const src = read('app/login/native-google-return.js');
-  const run = ua => {
-    const auth = { APP_ROOT: 'https://desk.bokdoong.com/work/app/', googleUrl: () => 'https://example.supabase.co/auth/v1/authorize?provider=google' };
-    vm.runInContext(src, vm.createContext({ window: { KPTUAuth: auth }, navigator: { userAgent: ua }, URL }));
-    return new URL(auth.googleUrl()).searchParams.get('redirect_to');
+test('로그인 시작: 플레이 판 사용자 에이전트(WorkOnPlay)는 android-play로 돌아온다', async () => {
+  const run = async ua => {
+    const window = { KPTURuntime: { config: { url: 'https://example.supabase.co', key: 'synthetic' }, login: { begin: async () => ({ id: 'synthetic-id', challenge: 'c' }) } } };
+    const ctx = vm.createContext({ window, navigator: { userAgent: ua }, URL, location: { origin: 'https://desk.bokdoong.com', pathname: '/work/app/login/' } });
+    for (const file of ['app/auth-service.js', 'app/login/native-google-return.js']) vm.runInContext(read(file), ctx);
+    return new URL(await window.KPTUAuth.googleStart('https://desk.bokdoong.com/work/app/?view=tasks')).searchParams.get('redirect_to');
   };
-  assert.match(run('Mozilla/5.0 (Linux; Android 15; wv) KPTUAndroid/0.5.11 WorkOnPlay'), /native-callback\.html\?native=android-play$/);
-  assert.match(run('Mozilla/5.0 (Linux; Android 15; wv) KPTUAndroid/0.5.11'), /native-callback\.html\?native=android$/);
+  assert.match(await run('Mozilla/5.0 (Linux; Android 15; wv) KPTUAndroid/0.5.11 WorkOnPlay'), /native-callback\.html\?native=android-play&lr=synthetic-id$/);
+  assert.match(await run('Mozilla/5.0 (Linux; Android 15; wv) KPTUAndroid/0.5.11'), /native-callback\.html\?native=android&lr=synthetic-id$/);
+  // 옛 윈도우 앱 표시는 돌아올 주소를 바꾸지 않는다(일반 브라우저와 같음).
+  for (const ua of ['Mozilla/5.0 (Windows NT 10.0) KPTUWindows/0.1.0', 'Mozilla/5.0 (Windows NT 10.0) Chrome']) assert.equal(await run(ua), 'https://desk.bokdoong.com/work/app/?view=tasks&lr=synthetic-id');
 });
 
 test('S69-10: 플레이 판은 새 앱 com.workonplus.app — 옛 초안 앱 ID는 코드·workflow·시험 어디에도 남지 않는다', () => {

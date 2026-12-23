@@ -5,6 +5,7 @@ export const SPEED_SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 export const SPEED_USER = {id: 'speed-user', email: 'qa@example.org', user_metadata: {display_name: '속도'}};
 export const SPEED_WS = {id: 'speed-ws', slug: 'speed', name: '웹2'};
 export const SPEED_DELAYS = {calendarEvents: 1200, calendarStatus: 800, tasks: 1000, edge: 300, rest: 250, auth: 100};
+import { fakePage } from './cloud-page-fake.mjs';
 import { realTables, selectRows, stampLists, photoAnswer, cloudAnswer, cloudRows } from './speed-real-data.mjs';
 const DAY = 86400000;
 export const kstDay = (offset = 0) => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
@@ -79,6 +80,7 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
     }
     if (path.startsWith('/functions/v1/')) { await wait(delays.edge); return ok({}); }
     if (real && path === '/rest/v1/rpc/app_cloud_list') { await wait(delays.cloudList); return ok(cloudRows(bodyOf(request))); }
+    if (real && path === '/rest/v1/rpc/app_cloud_list_page') { await wait(delays.cloudList); return ok(fakePage(cloudRows(bodyOf(request)), bodyOf(request))); }
     await wait(delays.rest);
     if (path === '/rest/v1/app_workspace_members') return ok([{workspace_id: SPEED_WS.id, user_id: SPEED_USER.id, role: 'owner', workspace: SPEED_WS}]);
     if (path === '/rest/v1/app_workspaces') return ok([SPEED_WS]);

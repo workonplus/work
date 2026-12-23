@@ -47,6 +47,10 @@
   "star": 5,
   "body": 0
  },
+ "app/link-store.js": {
+  "star": 0,
+  "body": 1
+ },
  "app/meeting-round-detail.js": {
   "star": 8,
   "body": 0

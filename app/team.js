@@ -21,7 +21,7 @@ import {newTaskDue} from './task-due.mjs'; // S50-36: 사업 보고 후속 할 �
 // PERF-첫로딩 P5-b(docs/design/first-load.md 10절): 사업 보고 화면·입력 창에만 쓰는 모듈은 team-report-kit.js 한 묶음으로 모아
 // 홈 등 다른 화면이 보이기 전 정적 사슬에서 뺐다. 사업 보고 화면 자료를 읽을 때(loadForView('meetings'))·연결 다시 읽기 때 reportKit()으로 한 번 부른다.
 // 아래 이름들은 묶음이 온 뒤 채워진다 — 그리기·창 열기는 모두 그 뒤에만 불린다(renderMeetings·reportLinkLabel은 오기 전이면 그리지 않음).
-let renderFilterChips,defaultReportAt,isPhotoFile,paintLocalPhotos,REPORT_VIEW_OPTIONS,reportViewOf,shiftMonth,photosByMeeting,calendarHtml,photoViewHtml,mountPhotoView,mountStrips,PC_QUERY,NONE_KEY,sortRecentFirst,MEETING_DOCS_LABEL,meetingColumns,columnsHtml,listHtml,pickMeeting,assignMeetingColors,meetingPaletteColor,nameHash,MEETING_HUES,roundLabel,hasRound,meetingShortName,formatMeetingWhen,pickReportKind,reportWords,isMeetingKind,createFieldRows,mountSplitResize,followPane,stickTop,targetList,targetsLabel,firstProjectId,saveReportTargets,readAllReportTargets,locationAvailable,noteLocationFromMeetings,attendeesAvailable,noteAttendeesFromMeetings,noteAreaFromMeetings,noteAreaNoneFromMeetings,LEGACY_NOTE,mountAreaFields,mountRecordDoc,mountRecordDocsLater,recordDocOf,docPatch,untaggedInWeek,AREA_NONE,areaRoots,areaChipOptions,matchesAreaChip,areaIdOf,shownReportWeek,inReportWeek,undatedCount,reportWeekLabel,reportDayOf,weekOf,shiftDays,readNameSorts,peekNameSorts,orgSections,withFirstProject,namePlaceOf;
+let renderFilterChips,defaultReportAt,isPhotoFile,paintLocalPhotos,REPORT_VIEW_OPTIONS,reportViewOf,shiftMonth,photosByMeeting,calendarHtml,photoViewHtml,mountPhotoView,mountStrips,PC_QUERY,NONE_KEY,sortRecentFirst,MEETING_DOCS_LABEL,meetingColumns,columnsHtml,listHtml,pickMeeting,assignMeetingColors,meetingPaletteColor,nameHash,MEETING_HUES,roundLabel,hasRound,meetingShortName,formatMeetingWhen,pickReportKind,reportWords,isMeetingKind,createFieldRows,mountSplitResize,followPane,stickTop,targetList,targetsLabel,firstProjectId,saveReportTargets,readAllReportTargets,locationAvailable,noteLocationFromMeetings,attendeesAvailable,noteAttendeesFromMeetings,noteAreaFromMeetings,noteAreaNoneFromMeetings,LEGACY_NOTE,mountAreaFields,mountRecordDoc,mountRecordDocsLater,setRecordDoc,recordDocReady,recordDocOf,docPatch,untaggedInWeek,AREA_NONE,areaRoots,areaChipOptions,matchesAreaChip,areaIdOf,shownReportWeek,inReportWeek,undatedCount,reportWeekLabel,reportDayOf,weekOf,shiftDays,readNameSorts,peekNameSorts,orgSections,withFirstProject,namePlaceOf;
 import {within, isLoadTimeout} from './load-deadline.js';
 import {SPLIT_QUERY} from './screen-width.mjs'; // FOLD-넓은화면 2차: 사업 보고 '목록 | 결과' 칸 나누기 폭은 공용 판정 한 곳(600px~)
 import {word} from './brand/brand.mjs';
@@ -36,7 +36,7 @@ function reportKit(){
   // BIZ-빈표잠깐보임다시: '이번 주 주간보고' 칸 부품도 화면 부품과 함께 받아 둔다 — 칸을 보일 때 같은 순간(동기)에 부품이 그려 빈 칸·표 모양이 한 프레임도 끼지 않게.
   // 칸 부품만 못 받으면 사업 보고 화면은 그대로 열고 칸만 보이지 않는다(알림 한 번).
   return reportKitFlight||=Promise.all([import('./team-report-kit.js'),import('./weekly-summary-table.js').then(m=>{weekBoxKit=m},err=>{weekBoxFailed=true;console.warn('week box load failed',err?.name||'Error')}),import('./weekly-area-groups.js').then(m=>{weekGroupsKit=m},err=>{console.warn('week groups load failed',err?.name||'Error')})]).then(([kit])=>{
-    ({renderFilterChips,defaultReportAt,isPhotoFile,paintLocalPhotos,REPORT_VIEW_OPTIONS,reportViewOf,shiftMonth,photosByMeeting,calendarHtml,photoViewHtml,mountPhotoView,mountStrips,PC_QUERY,NONE_KEY,sortRecentFirst,MEETING_DOCS_LABEL,meetingColumns,columnsHtml,listHtml,pickMeeting,assignMeetingColors,meetingPaletteColor,nameHash,MEETING_HUES,roundLabel,hasRound,meetingShortName,formatMeetingWhen,pickReportKind,reportWords,isMeetingKind,createFieldRows,mountSplitResize,followPane,stickTop,targetList,targetsLabel,firstProjectId,saveReportTargets,readAllReportTargets,locationAvailable,noteLocationFromMeetings,attendeesAvailable,noteAttendeesFromMeetings,noteAreaFromMeetings,noteAreaNoneFromMeetings,LEGACY_NOTE,mountAreaFields,mountRecordDoc,mountRecordDocsLater,recordDocOf,docPatch,untaggedInWeek,AREA_NONE,areaRoots,areaChipOptions,matchesAreaChip,areaIdOf,shownReportWeek,inReportWeek,undatedCount,reportWeekLabel,reportDay:reportDayOf,weekOf,shiftDays,readNameSorts,peekNameSorts,orgSections,withFirstProject,namePlaceOf}=kit);
+    ({renderFilterChips,defaultReportAt,isPhotoFile,paintLocalPhotos,REPORT_VIEW_OPTIONS,reportViewOf,shiftMonth,photosByMeeting,calendarHtml,photoViewHtml,mountPhotoView,mountStrips,PC_QUERY,NONE_KEY,sortRecentFirst,MEETING_DOCS_LABEL,meetingColumns,columnsHtml,listHtml,pickMeeting,assignMeetingColors,meetingPaletteColor,nameHash,MEETING_HUES,roundLabel,hasRound,meetingShortName,formatMeetingWhen,pickReportKind,reportWords,isMeetingKind,createFieldRows,mountSplitResize,followPane,stickTop,targetList,targetsLabel,firstProjectId,saveReportTargets,readAllReportTargets,locationAvailable,noteLocationFromMeetings,attendeesAvailable,noteAttendeesFromMeetings,noteAreaFromMeetings,noteAreaNoneFromMeetings,LEGACY_NOTE,mountAreaFields,mountRecordDoc,mountRecordDocsLater,setRecordDoc,recordDocReady,recordDocOf,docPatch,untaggedInWeek,AREA_NONE,areaRoots,areaChipOptions,matchesAreaChip,areaIdOf,shownReportWeek,inReportWeek,undatedCount,reportWeekLabel,reportDay:reportDayOf,weekOf,shiftDays,readNameSorts,peekNameSorts,orgSections,withFirstProject,namePlaceOf}=kit);
     meetingPc=window.matchMedia?.(SPLIT_QUERY);meetingWide=window.matchMedia?.('(min-width:1200px)');meetingFramePc=window.matchMedia?.(PC_QUERY);
     for(const q of [meetingPc,meetingWide,meetingFramePc])q?.addEventListener?.('change',()=>{if(workspace?.id)renderMeetings()});
     entryRoundRows=createFieldRows(['meetingRoundNo','meetingShortName']);
@@ -642,7 +642,7 @@ function renderGoogleControls(){if(!$('#googleConnectBtn'))return;const connect=
 window.__KPTU_SYNC_GOOGLE_STATE__=next=>{googleState={...googleState,...(next||{})}};
 window.__KPTU_SYNC_GOOGLE_EVENTS__=next=>{googleState.events=Array.isArray(next)?next:[];scheduleCalendarRender()};
 window.__KPTU_RENDER_GOOGLE_CONTROLS__=renderGoogleControls;
-async function connectGoogle(){if(googleState.connected){setGooglePanelOpen(true);return}const d=await googleCall('start');location.href=d.url}
+async function connectGoogle(){if(googleState.connected){setGooglePanelOpen(true);return}const {googlePlatform}=await import('./google-link.js');const d=await googleCall('start',{params:{platform:googlePlatform()}});location.href=d.url}
 async function disconnectGoogle(){await googleCall('',{method:'POST',body:{action:'disconnect'}});window.KPTUCalendarPersistence?.disconnected?.();googleState={connected:false,enabled:false,selected:[],calendars:[],events:[],email:null};renderCalendar();toast('Google Calendar 연결을 해제했습니다.')}
 function switchView(view){if(window.KPTURouter?.go){window.KPTURouter.go(view,{source:'team'});return}$('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('.view-panel').forEach(v=>v.classList.add('hidden'));$('#'+view+'View')?.classList.remove('hidden')}
 // FAMILY-잊지말기: preset({title, memo, onCreated})이 오면 제목·메모를 채우고, 그 창에서 새 일정이 만들어지면 한 번 알린다. 캘린더는 창에서 고른다.
@@ -681,7 +681,8 @@ async function prepareEventModal(onCreated,keepSpan=false){
   await window.KPTUCalendarPlus.prepareNewEvent({onCreated,keepSpan});
   return true
 }
-window.KPTUEventCreate={open:preset=>openEventModal(preset||{})};
+// typed(): 창을 연 뒤 쓴 글이 있나(Esc 묻기와 같은 기준). 쓰던 글 맡기기(input-draft.js)가 본다.
+window.KPTUEventCreate={open:preset=>openEventModal(preset||{}),typed:()=>eventEntrySnapshot()!==eventEntryBase&&EVENT_TEXT_IDS.some(id=>String($('#'+id)?.value??'').trim())};
 // ORG-자료더하기먹통: 자료 등록 창을 여는 공용 길(자료실 [+]가 쓰는 같은 함수). 다른 화면은 버튼을 .click()하지 않고 이것을 부른다(library-upload.js luOpenUploadWindow).
 window.KPTUDocumentModal={open:()=>openDocumentModal(),close:()=>closeModal('documentModal')};
 // UI-플러스키보드(요청함 11/03 15:09): 자료 [+]·[+ 자료 등록]은 파일을 고르는 일이 먼저라, 손가락으로 쓰는 폰·태블릿(pointer:coarse)에서는 자료명 칸에 초점을 주지 않는다(키보드가 올라와 창 아래를 가리던 원인). 첫 조작 가능한 버튼(닫기)이 초점을 받고, 자료명은 눌러서 쓴다. 마우스·키보드 화면은 그대로 자료명 칸.
@@ -786,7 +787,25 @@ async function settleOpenEntry(opts={}){
 }
 // 다른 화면(프로젝트·담당조직·캘린더·바구니·[+ 추가])이 사업 보고 입력 창을 여는 길: 화면을 불러온 뒤 칸 고르기(또는 정해진 칸) → 채워진 입력 창.
 // pick(trigger): 사업 관리 [+] › [새 사업 보고]와 같은 길(칸 고르기 '어느 칸에 남길까요?' → 쓰기 창). 맨 위 [+ 추가] › 사업 보고가 쓴다(BIZ-머리한줄).
-window.KPTUReportEntry={pick:trigger=>newReport(trigger),open:async(opts={})=>{
+// INPUT-쓰던글임시저장(요청 5020번, input-draft.js): draft() = 이 창에 쓰던 것(닫기 전 묻기와 같은 '쓰던 글' 기준, 없으면 null), fillDraft(body) = 맡겨 둔 것을 연 창에 채움.
+// 고른 사진·자료는 맡기지 못해 개수만 적는다. 서식 문서(서식 있는 글)는 글자와 함께 둔다.
+const val=id=>$('#'+id)?.value??'';
+function entryDraft(){
+  if(!meetingEntryDirty())return null;
+  const files=meetingUploadEntries.filter(entry=>entry.kind!=='success').length+meetingLibraryPicks.length,typed={title:val('meetingActionTitle'),due:val('meetingActionDue')};
+  const actions=$$('#meetingActionList .meeting-action-row').map(r=>({title:r.dataset.title||'',due:r.dataset.due||''})),transcript=val('meetingTranscript'),notes=val('meetingNotes'),title=val('meetingTitle');
+  if(!transcript.trim()&&!notes.trim()&&!val('meetingAttendees').trim()&&!typed.title.trim()&&!actions.length)return null; // 파일만 골랐거나 다 지움
+  return {kind:'report',body:{label:(title.trim()||transcript||notes||typed.title).replace(/\s+/g,' ').trim().slice(0,80),kind:entryKind(),title,at:val('meetingAt'),location:val('meetingLocation'),attendees:val('meetingAttendees'),round:val('meetingRoundNo'),shortName:val('meetingShortName'),
+    targets:meetingEntryTargets.map(t=>({kind:t.kind,id:t.id})),event:meetingEntryEvent,transcript,transcriptDoc:recordDocOf($('#meetingTranscript')),notes,notesDoc:recordDocOf($('#meetingNotes')),actions,typed,files}};
+}
+function fillEntryDraft(body={}){
+  const put=(id,value)=>{const el=$('#'+id);if(el&&typeof value==='string')el.value=value};
+  put('meetingTitle',body.title);put('meetingAttendees',body.attendees);put('meetingRoundNo',body.round);put('meetingShortName',body.shortName);meetingRoundEdited=true;
+  setRecordDoc($('#meetingTranscript'),{text:body.transcript||'',doc:body.transcriptDoc||null});setRecordDoc($('#meetingNotes'),{text:body.notes||'',doc:body.notesDoc||null});
+  window.KPTUMeetingActions?.fill?.(body.actions,body.typed);
+  return Promise.all([recordDocReady($('#meetingTranscript')),recordDocReady($('#meetingNotes'))]); // 글이 창에 보인 때
+}
+window.KPTUReportEntry={draft:entryDraft,fillDraft:fillEntryDraft,pick:trigger=>newReport(trigger),open:async(opts={})=>{
   if(!workspace?.id)return false;
   await loadForView('meetings');
   // REC-한회의로잇기 PR-0: 입력 창이 이미 열려 있으면 그 창부터 끝낸다(쓰던 글이 있으면 먼저 묻고, 두기로 하면 false — 연 쪽은 결과를 제자리에 둔다).

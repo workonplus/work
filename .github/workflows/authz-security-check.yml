@@ -13,6 +13,12 @@ on:
       - 'app/ledger-import-model.mjs'
       - 'app/ledger-candidate-model.mjs'
       - 'app/ledger-browse-model.mjs'
+      # tests/security/의 로그인·돌아오기 단위 시험이 보는 웹 파일.
+      - 'app/runtime-client.js'
+      - 'app/auth-bootstrap.js'
+      - 'app/native-auth-bridge.js'
+      - 'app/phone-widget-auth.js'
+      - 'app/login/**'
       - 'tests/ledger-import-fixture.mjs'
       - 'scripts/check-drive-summary-isolation.mjs'
       - 'tests/security/**'
@@ -26,6 +32,9 @@ on:
       - 'scripts/preview-model.mjs'
       - '.github/feature-previews.json'
       - 'app/auth-service.js'
+      - 'app/google-connect-return.js'
+      - 'app/calendar-return-bridge.js'
+      - 'app/google-link.js'
       - 'cloudflare/**'
   pull_request:
     branches:
@@ -37,6 +46,12 @@ on:
       - 'app/ledger-import-model.mjs'
       - 'app/ledger-candidate-model.mjs'
       - 'app/ledger-browse-model.mjs'
+      # tests/security/의 로그인·돌아오기 단위 시험이 보는 웹 파일.
+      - 'app/runtime-client.js'
+      - 'app/auth-bootstrap.js'
+      - 'app/native-auth-bridge.js'
+      - 'app/phone-widget-auth.js'
+      - 'app/login/**'
       - 'tests/ledger-import-fixture.mjs'
       - 'scripts/check-drive-summary-isolation.mjs'
       - 'tests/security/**'
@@ -50,6 +65,9 @@ on:
       - 'scripts/preview-model.mjs'
       - '.github/feature-previews.json'
       - 'app/auth-service.js'
+      - 'app/google-connect-return.js'
+      - 'app/calendar-return-bridge.js'
+      - 'app/google-link.js'
       - 'cloudflare/**'
   workflow_dispatch:
 

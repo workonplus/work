@@ -1,0 +1,105 @@
+DB에서 부르는 곳을 찾지 못한 함수·표 (기준 커밋 31dbcc078, migration 471개를 차례로 읽은 마지막 상태: 표 250·함수 530, 읽생기 것 제외)
+'부르는 곳' = 앱(app/, 닿지 않는 파일 제외)·서버 함수(supabase/functions)·폰 앱·PC 도우미·scripts·workflow·운영 문서·살아 있는 다른 DB 함수·트리거·정책·예약·제약.
+칸: 이름 | 그 이름이 나오는 시험 파일 수 | 판단
+
+[함수 45개]
+
+진행 중이라 그대로 둠 (16)
+  20261222233000_record_ties.sql
+    private.app_tie_end | 3 | 서로 잇기(화면 PR #4974·#4978)
+    private.app_tie_home_trashed | 2 | 위와 같음
+    private.app_tie_line | 0 | 위와 같음
+    private.app_tie_ref | 0 | 위와 같음
+    public.app_tie_add | 2 | 위와 같음
+    public.app_tie_move | 2 | 위와 같음
+    public.app_tie_remove | 1 | 위와 같음
+    public.app_ties_read | 3 | 위와 같음
+  20261216210000_day_lines.sql
+    private.app_day_lines_scope | 4 | 그날 줄(#4952)
+    public.app_day_lines | 8 | 위와 같음
+  20261218110100_ledger_commitment_fns.sql
+    private.app_ledger_tidy_retired | 0 | 원장 정리·되돌리기(이슈 #4696)
+    private.app_ledger_touched_after | 0 | 위와 같음
+    public.app_auto_ledger_undo | 7 | 위와 같음
+    public.app_auto_ledger_undo_change | 2 | 위와 같음
+    public.app_ledger_tidy | 4 | 위와 같음
+    public.app_ledger_tidy_begin | 2 | 위와 같음
+
+옛 원장 화면 — 지울 후보 (8)
+  20261021150000_ledger_import.sql
+    public.app_import_ledger_apply | 11 | 화면·AI 종류 없어짐
+    public.app_import_ledger_confirm | 3 | 위와 같음
+    public.app_import_ledger_counts | 4 | 위와 같음(위 함수들만 부름)
+    public.app_import_ledger_revert | 8 | 위와 같음
+  20261021190000_ledger_candidates.sql
+    public.app_confirm_ledger_candidate | 8 | 위와 같음
+    public.app_queue_ledger_candidates | 4 | 위와 같음
+  20261021234000_ledger_candidate_undo.sql
+    public.app_unconfirm_ledger_candidate | 6 | 위와 같음
+  20261024120000_ledger_auto_record.sql
+    public.app_undo_ledger_fix | 8 | 위와 같음
+
+한 번 쓰고 끝난 정리 — 지울 후보 (2)
+  20261022212757_library_auto_tidy.sql
+    public.app_library_auto_tidy_revert | 2 | 화면 삭제(11/26)
+  20261023120000_library_ai_classify.sql
+    public.app_library_classify_revert_since | 2 | 화면 삭제(11/26)
+
+자료 요약 화면 — 지울 후보 (2)
+  20261116110000_document_brief_delete.sql
+    public.app_document_brief_delete | 6 | 브리핑 화면 삭제(12/04)
+  20261125143000_document_brief_edit.sql
+    public.app_document_brief_edit | 5 | 위와 같음
+
+묶인 무리 공유 — 사용자 결정 (12)
+  20261118110000_collab_groups.sql
+    private.app_collab_clean_name | 2 | 화면은 12/10에 내림. 제품 구조(AGENTS 5절)에는 남은 계획
+    private.app_collab_my_role | 3 | 위와 같음
+    private.app_collab_my_workspace | 2 | 위와 같음
+    public.app_collab_admin_move | 6 | 위와 같음
+    public.app_collab_group_create | 4 | 위와 같음
+    public.app_collab_invite_accept | 7 | 위와 같음
+    public.app_collab_invite_create | 10 | 위와 같음
+    public.app_collab_invite_revoke_all | 6 | 위와 같음
+    public.app_collab_leave | 6 | 위와 같음
+    public.app_collab_member_remove | 10 | 위와 같음
+    public.app_collab_my_groups | 9 | 위와 같음
+    public.app_collab_request_decide | 13 | 위와 같음
+
+그 밖 낱개 — 하나씩 확인 (5)
+  20261115160000_news_refs_sync.sql
+    public.app_news_refs_sync | 15 | 저장소 안에서 부르는 곳 없음(밖에서 부르는지 확인)
+  20261115200000_update_news.sql
+    public.app_update_news_set_start | 5 | 부르는 곳 없음
+  20261210200000_record_notes_linked.sql
+    private.app_record_note_on_linked_note | 4 | 트리거 함수인데 물린 트리거가 없음
+  20261215030000_tg_send_db.sql
+    private.app_tg_send_enqueue | 2 | 부르는 곳 없음
+  20261218190000_tg_send_files_db.sql
+    private.app_tg_send_prepare_core | 1 | 부르는 곳 없음
+
+[표]
+
+쓰는 곳 0 (앱·서버 함수·살아 있는 DB 함수 어디서도)
+  public.app_cleanup_s71_40_orgs | 3 | 11/26 정리의 되돌리기용 사본(20261126201000)
+  public.app_cleanup_s71_40_profiles | 3 | 위와 같음(20261126202000)
+  public.app_tg_personal_days | 39 | 20261025030000
+  public.app_photo_clusters | 5 | 얼굴 묶기(20261212040000) — 진행 여부 확인
+  public.app_photo_faces | 17 | 위와 같음
+  public.app_photo_people | 9 | 위와 같음
+  public.app_feed_reads | 63 | 옛 소식 표(트리거 1) — #4794가 비우기를 맡음
+  public.app_now_signals | 50 | 위와 같음
+
+한 번 고침의 기록·사본 (자기 고침 함수만 씀)
+  public.app_document_date_fixes | 5 | 20261101011500
+  public.app_feed_entity_fixes | 5 | 20261108010000
+  public.app_outside_summary_fixes | 5 | 20261101230000
+  public.app_outside_title_fixes | 5 | 20261105200000
+  public.app_photo_word_fixes | 8 | 20261211081000
+  public.app_report_area_fills | 3 | 20261210230000
+  public.app_report_round_fills | 2 | 20261210230000
+  public.app_report_series_backup | 1 | 20261211020000
+  public.app_record_note_backfill_runs | - | 한 번 고침 실행 기록
+  public.app_record_note_top_blank_runs | - | 위와 같음
+  public.app_report_area_fill_runs | - | 위와 같음
+  public.app_report_series_runs | - | 위와 같음
