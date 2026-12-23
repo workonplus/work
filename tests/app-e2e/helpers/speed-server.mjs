@@ -6,7 +6,7 @@ export const SPEED_USER = {id: 'speed-user', email: 'qa@example.org', user_metad
 export const SPEED_WS = {id: 'speed-ws', slug: 'speed', name: '웹2'};
 export const SPEED_DELAYS = {calendarEvents: 1200, calendarStatus: 800, tasks: 1000, edge: 300, rest: 250, auth: 100};
 import { fakePage } from './cloud-page-fake.mjs';
-import { realTables, selectRows, photoAnswer, cloudAnswer, cloudRows } from './speed-real-data.mjs';
+import { realTables, selectRows, stampLists, photoAnswer, cloudAnswer, cloudRows } from './speed-real-data.mjs';
 const DAY = 86400000;
 export const kstDay = (offset = 0) => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
 const at = (offset, hour) => new Date(Date.parse(kstDay(offset) + 'T00:00:00+09:00') + hour * 3600000).toISOString();
@@ -27,8 +27,9 @@ export function egressGroup(address) {
   const kind = /^eq\.(\w+)$/.exec(url.searchParams.get('kind') || '')?.[1];
   return 'app_notes:' + (kind || 'id');
 }
+// marks: 목록 판(app_list_stamp·<표>_mark)을 아는 서버로 답한다(끄면 그 전 서버).
 // realFor: 자료를 바꿔 끼울 때 (작업공간 id, 사람 id) → 표들(기본 realTables, 바이트 예산은 budgetTables).
-export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables} = {}) {
+export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables, marks = false} = {}) {
   // real: '운영과 비슷한' 자료 양과 사진·드라이브 연결까지(speed-real-data.mjs). 끄면 예전처럼 거의 빈 계정이다.
   // counts: 주소별 요청 수(처음부터 끝까지). take(): 지난번 뒤로 나간 묶음별 {counts, bytes}를 돌려주고 비운다. pending: 답을 기다리는 요청 수. last: 마지막 답 시각.
   let span = {counts: {}, bytes: {}};
@@ -85,8 +86,9 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
     if (path === '/rest/v1/app_workspaces') return ok([SPEED_WS]);
     if (path === '/rest/v1/app_profiles') return ok([{user_id: SPEED_USER.id, display_name: '속도'}]);
     if (path === '/rest/v1/rpc/app_my_features') return ok(features);
+    if (real && marks && path === '/rest/v1/rpc/app_list_stamp') return ok(stampLists(tables, bodyOf(request)?.p_lists));
     if (path.startsWith('/rest/v1/rpc/')) return ok(null);
-    if (real && path.startsWith('/rest/v1/') && method === 'GET') { const rows = selectRows(tables, path.slice(9), url.searchParams); if (rows) return ok(rows); }
+    if (real && path.startsWith('/rest/v1/') && method === 'GET') { const rows = selectRows(tables, path.slice(9), url.searchParams, {marks}); if (rows) return ok(rows); }
     if (path.startsWith('/rest/v1/')) return ok([]);
     return ok({});
   });
