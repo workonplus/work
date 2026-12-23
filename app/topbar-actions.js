@@ -317,7 +317,8 @@ window.addEventListener('kptu:read-place',()=>{const v=window.KPTURouter?.curren
 let writeDraft='',writeDraftDoc=null,writerOpening=false;
 const writeToast=message=>{const toast=document.querySelector('#toast');if(!toast)return;toast.textContent=message;kptuHoldToast(toast)};
 // kind: 'update' (top line [+ 추가] → 업데이트) or 'note' (top line → 노트).
-async function openWriter(kind='update'){
+// resume: 맡겨 둔 쓰던 글을 이어 쓰는 창(input-draft.js). 열었으면 true.
+async function openWriter(kind='update',resume=null){
   if(writerOpening||document.querySelector('#edWindow:not(.hidden)')||window.__KPTU_TEAM_READY_STATE__!=='workspace')return;
   writerOpening=true;
   try{
@@ -330,20 +331,19 @@ async function openWriter(kind='update'){
       // NOTE-탐색기 후속 ⑤: the note window's [폴더 ▾] is the same folder tree picker as the note screen (note-folder-pick.js → library-move-picker.js).
       // It starts at the top folder named by the last viewed folder setting (server view settings; none = 폴더 밖). The chosen folder (id) is
       // written by the window right after the note is saved (pick.put → setNoteFolderRef).
-      const pick=createNoteFolderPick({initial:lastViewedFolder(),title:'새 노트를 넣을 폴더'});void pick.load();
-      openNoteWindow({text:'',title:'새 노트',blocks:true,noteFolder:{label:pick.label,open:pick.open,get:pick.get,put:pick.put,watch:pick.watch,close:pick.close,write:true},onClose:({saved,late})=>{
+      const pick=createNoteFolderPick({...(resume?{initialId:resume.body?.folder||null}:{initial:lastViewedFolder()}),title:'새 노트를 넣을 폴더'});void pick.load();
+      return !!openNoteWindow({text:'',title:'새 노트',blocks:true,resume,noteFolder:{label:pick.label,open:pick.open,get:pick.get,put:pick.put,watch:pick.watch,close:pick.close,write:true},onClose:({saved,late})=>{
         if(saved?.kind!=='note'||late)return; // late: 떠난 뒤에 저장이 끝남 — 화면을 옮기지 않는다
         requestNoteDocOpen(saved.id);
         const go=()=>window.KPTURouter?.go('basket',{source:'delegated'});
         if(history.state?.kptuOverlay==='edWindow')window.addEventListener('popstate',()=>queueMicrotask(go),{once:true});else go();
       }});
-      return;
     }
     // ED③ 업데이트: [+ 추가] → [업데이트] opens the update's new big window (update-window.js). Unsaved writing stays in this tab's memory
     // (the letters, and the saved form so the formats come back) for the next time.
     const [{openUpdateWindow}]=await Promise.all([import('./update-window.js'),window.KPTUViewLoader?.prepare?.('basket')]);
     if(owner!==window.KPTURuntime?.session?.read?.()?.user?.id)return;
-    openUpdateWindow({text:writeDraft,doc:writeDraftDoc,title:'쓰기',onClose:(text,{saved,value})=>{
+    return !!openUpdateWindow({...(resume?{doc:resume.body?.doc||null,place:resume.body?.places||null,resume}:{text:writeDraft,doc:writeDraftDoc}),title:'쓰기',onClose:(text,{saved,value})=>{
       if(saved){writeDraft='';writeDraftDoc=null;return}
       writeDraft=text.trim()?text:'';writeDraftDoc=writeDraft?value:null;
       if(writeDraft)writeToast('저장하지 않은 글은 같은 쓰기 창을 다시 열면 이어서 쓸 수 있어요.');
@@ -645,8 +645,8 @@ async function openEventWindow(task){
   }catch(error){console.error('quick add',error);writeToast('추가 창을 열지 못했어요. 다시 시도해 주세요.')}
 }
 // WIDGET-여러개 ①: 폰 앱 홈 위젯 [할 일]·[노트] 칸은 이 [+ 추가]와 같은 창을 연다(phone-widget-write.js가 부름). 새 저장 길 없음.
-window.KPTUQuickWrite={open(kind){
-  if(kind==='update'||kind==='note')return openWriter(kind);
+window.KPTUQuickWrite={open(kind,resume=null){
+  if(kind==='update'||kind==='note')return openWriter(kind,resume);
   if(kind==='task')return openEventWindow(true);
   return Promise.resolve();
 }};
@@ -678,6 +678,9 @@ if(addButton){
     addButton.addEventListener('click',()=>menu.open(addButton));
   }).catch(error=>console.error('quick add menu',error));
 }
+// INPUT-쓰던글임시저장(요청 #5020): 첫 화면이 보인 뒤 쓰던 글 부품을 받아, 앱이 꺼지며 남은 글이 있으면 맨 위 알림 한 줄로 알린다(input-draft.js).
+{const start=()=>{if(window.__KPTU_TEAM_READY_STATE__==='workspace')import('./input-draft.js').then(m=>m.startInputDrafts()).catch(error=>console.warn('input drafts load failed',error?.name||'Error'))};
+if(document.querySelector('#appView.kptu-ui-ready'))start();else window.addEventListener('kptu:app-ui-ready',start,{once:true})}
 // [내 프로필]: close the account menu, then the router (the one owner of screen changes) opens the screen; its module loads on first use.
 accounts.forEach(account=>account.profile.addEventListener('click',()=>closeAccount(()=>window.KPTURouter?.go('profile',{source:'delegated'}))));
 // [업데이트 기록]: 같은 길(메뉴 닫기 → 라우터가 화면을 연다, 폰 뒤로가기 = 이전 화면). 화면 모듈은 처음 열 때 불러온다.

@@ -13,6 +13,7 @@ import {createNoteDoc, noteTitleFromText, readNoteDoc, saveNoteDoc, setNoteFolde
 import {createUploadBatch, mountBasketPicker, fileTitle, sendNoteBehind} from './basket-upload.js';
 import {NOTE_TEXT_MAX, NOTE_PHOTOS_MAX} from './note-doc.mjs';
 import {requestNoteAiTitle} from './note-ai-title.js';
+import {oneLine} from './input-draft-model.mjs';
 import {WAIT_PREFIX, waitingSrcs, swapWaiting} from './note-pending-media.mjs';
 import {toPlain} from './ed-text.mjs';
 import {mountUploadRows} from './upload-progress.js'; // UI-올리기진행표시: 저장 뒤 올라가는 글 안 사진·파일의 막대 + %
@@ -206,10 +207,10 @@ export async function finishNewNote(note, {rt = window.KPTURuntime, noteFolder =
 // onClose의 saved.subs = 이 창에서 만든 하위 노트 줄들.
 const unsaved = [];
 const SAVE_FAIL = '저장하지 못했어요. 다시 눌러 주세요.';
-export function openNoteWindow({text = '', title = '새 노트', rt = window.KPTURuntime, upload = null, noteFolder = null, target = null, dropped = null, heading: firstHeading = '', blocks = false, noteLinks = null, onClose = () => {}} = {}) {
+export function openNoteWindow({text = '', title = '새 노트', rt = window.KPTURuntime, upload = null, noteFolder = null, target = null, dropped = null, heading: firstHeading = '', blocks = false, noteLinks = null, resume = null, onClose = () => {}} = {}) {
   const owner = rt.session.read()?.user?.id;
   const place = `${owner}/${rt.context?.read?.()?.workspace?.id || ''}/${title}`, plain = !upload && !target;
-  const heldAt = plain && !dropped && !text ? unsaved.findIndex(u => u.place === place) : -1, held = heldAt < 0 ? null : unsaved.splice(heldAt, 1)[0];
+  const heldAt = plain && !dropped && !text && !resume ? unsaved.findIndex(u => u.place === place) : -1, held = heldAt < 0 ? null : unsaved.splice(heldAt, 1)[0];
   let own = upload ? null : held?.own || createUploadBatch(), saved = null, busy = false, handle = null, made = held?.made || null, line = null, last = null;
   const subs = held?.subs || [];
   if (made) saved = {kind: 'note', id: made.id, subs};
@@ -226,7 +227,7 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     if (!head.input.value.trim()) head.input.value = got.name;
     ed.focus();
   }};
-  const head = titleRow({value: held ? held.heading : firstHeading, folder: noteFolder, target});
+  const head = titleRow({value: held ? held.heading : resume?.body?.title || firstHeading, folder: noteFolder, target});
   const family = !!target?.family, custom = () => !!target && (family || !target.isNew());
   let blockOn = viewPrefs.get('note_blocks') === true;
   const blockSwitch = blocks && !target ? {on: blockOn, onToggle: on => { blockOn = !!on; viewPrefs.set('note_blocks', blockOn, {rejectable: true}); }} : null;
@@ -354,7 +355,14 @@ export function openNoteWindow({text = '', title = '새 노트', rt = window.KPT
     toast(warning || '노트로 저장했어요.');
     return {ok: true};
   }
-  handle = openEdWindow({title, text, doc: held?.value || null, draft: true, limit: NOTE_TEXT_MAX, head: headNode, foot: family ? null : files.node, shortcuts: true,
+  // INPUT-쓰던글임시저장(요청 #5020): 새 노트로만 저장하는 창의 제목·글·폴더를 맡긴다. 아직 안 올린 사진·파일은 맡기지 못해 장수만 적는다.
+  // 하위 노트를 만들며 이미 저장된 노트(made)는 노트 목록에 있으므로 따로 맡기지 않는다(이어 쓰면 노트가 둘이 된다).
+  const keep = plain ? value => {
+    if (made) return null;
+    const {waits, bare} = bareOf(value), heading = head.input.value;
+    return {kind: 'note', body: {label: oneLine(heading.trim() || toPlain(bare)), title: heading, doc: bare, folder: noteFolder?.get?.() || null, files: waits.length + files.pending()}};
+  } : null;
+  handle = openEdWindow({title, text, doc: held?.value || resume?.body?.doc || null, keep, resume, draft: true, limit: NOTE_TEXT_MAX, head: headNode, foot: family ? null : files.node, shortcuts: true,
     dirty: () => (!head.input.hidden && !!head.input.value.trim()) || (!custom() && files.pending() > 0),
     photos: family ? null : media.photos, files: family ? null : media.files,
     blocks: blockSwitch, forms: form, noteLinks: links,

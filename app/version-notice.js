@@ -101,7 +101,11 @@ export function startVersionNotice(scriptUrl){
     return detail.otherDraft?'ask':true;
   }
   // S48-28: 쓰던 내용이 있으면 공용 작은 확인창으로 묻는다(브라우저 기본 확인창 대신, 화면을 멈추지 않음). 예 = true.
-  const askDiscard=anchor=>askConfirm(anchor,{text:'저장하지 않은 내용이 있습니다. 저장하지 않고 최신화할까요?',ok:'저장 안 함',danger:true});
+  const askDiscard=async anchor=>{
+    const yes=await askConfirm(anchor,{text:'저장하지 않은 내용이 있습니다. 저장하지 않고 최신화할까요?',ok:'저장 안 함',danger:true});
+    if(yes)window.dispatchEvent(new Event('kptu:drafts-discard')); // INPUT-쓰던글임시저장: 버리기로 한 글을 새 화면에서 또 묻지 않는다(input-draft.js)
+    return yes;
+  };
   async function reloadAllowed(anchor){const ok=allowReload();return ok==='ask'?askDiscard(anchor):ok}
   // APP-당겨서새로고침: 폰 앱 '당겨서 새로고침'도 같은 확인을 쓴다(phone-pull-refresh.js). 확인 길을 하나로 둔다.
   // 그쪽은 답을 바로(동기로) 받아야 하므로, 물어야 하면 일단 막고(false) 작은 확인창에서 [버리기]를 고르면 같은 표시로 새로고침한다.

@@ -21,6 +21,8 @@
 //   head, foot   — ED③ 노트: the opener's own nodes above the text (a title row with [폴더 ▾]) and under it (the [📎 첨부] row). The opener owns them.
 //   dirty()      — ED③ 노트: the opener's own fields changed (title, chosen files). Counts as a change for saving and for the leave check.
 //   photos, files, shortcuts, forms — passed to the editor (ed-editor.js createDocEditor): [사진]·[파일] for this text, and the markdown line shortcuts.
+//   keep(value) — INPUT-쓰던글임시저장(요청 #5020): what to leave on the server while writing ({kind, target, base, body}, null = nothing); resume = the draft
+//                  taken over from an earlier window (input-draft.js). No keep → nothing is left there.
 //   spot — where to start (read-spot.js: the cursor and the scroll go to these letters); onClose gives back the place the cursor was at.
 //   onClose({saved, changed, value, text, spot}) — when it closes (not when silent): saved = the last save is still the latest, changed = there
 //                  are edits not saved, value/text = what was written, so the opener can keep an unsaved draft in this tab's memory.
@@ -35,6 +37,7 @@ import {copyText} from './copy-text.js';
 import {flashDone} from './press-feedback.js';
 import {bigWindowOpen} from './big-window-open.js';
 import {startDoc, isChanged, prepareSave} from './ed-window-model.mjs';
+import {watchDraft} from './input-draft.js';
 
 export {bigWindowOpen};
 const ID = 'edWindow';
@@ -105,7 +108,7 @@ function closeChoices() {
 }
 
 export function openEdWindow({title = '크게 쓰기', doc = null, text = '', convert = null, save = null, limit = 0, textOnly = false, draft = false, keepOpen = false, saveUnchanged = false,
-  placeholder = '', label = '본문', head: headNode = null, foot = null, dirty = null, photos = null, files = null, onFiles = null, shortcuts = false, blocks = null, noteLinks = null, tasks = null, forms = null, spot = null, onClose = () => {}} = {}) {
+  placeholder = '', label = '본문', head: headNode = null, foot = null, dirty = null, photos = null, files = null, onFiles = null, shortcuts = false, blocks = null, noteLinks = null, tasks = null, forms = null, spot = null, keep = null, resume = null, onClose = () => {}} = {}) {
   // One big window at a time: this one is replaced when another opens.
   current?.close({silent: true});
   if (bigWindowOpen()) return null;
@@ -151,6 +154,8 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   // (전에는 편집기 실리기 전 ✕가 묻지 않고 닫아 미리 채운 글이 말없이 사라졌다). 고쳐 여는 창은 처음 값끼리 비교라 그대로 '안 바뀜'.
   const changed = () => isChanged(baseValue(), now()) || own();
   const say = message => { if (!closed) status.textContent = message || ''; };
+  // INPUT-쓰던글임시저장: 폰이 앱을 꺼도 이어 쓰게 쓰던 글을 서버에 맡긴다. 편집기가 실리기 전에는 아직 모르는 것(undefined)이라 건너뛴다.
+  const draftKeep = keep ? watchDraft({el: shell, resume, look: () => closed || !editor ? undefined : changed() ? keep(editor.getValue()) : null}) : null;
 
   // 761px~: the app's own menu stays beside the window (side); the window takes only the rest.
   // NOTE-크게쓰기틀(S70-38, 2026-11-25 명진 "가"): the window sits in the body column's own frame — the same top and bottom as the menu card,
@@ -320,6 +325,8 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     if (share.getAttribute('aria-expanded') === 'true') exportSheet?.dismiss();
     if (leavingTab) { leavingTab = null; closeSheet?.dismiss(); }
     if (!asking && closeSheet && current === handle) closeSheet.dismiss();
+    // 사람이 닫았거나 저장했다: 맡긴 글을 지운다. 다른 창에 밀려 말없이 닫힌 창(silent)의 쓰던 글은 남겨 두어 다음에 이어 쓰게 한다.
+    if (silent && changed()) draftKeep?.stop(); else void draftKeep?.end();
     const value = now(), mine = own(), result = {saved: (saved || savedOnce) && !isChanged(baseValue(), value) && !mine, changed: (isChanged(baseValue(), value) && !!editor) || mine, back, saving: saving && !saved, value, text: toPlain(value), spot: editor?.caretSpot() || null};
     if (boxLayer) { const layer = boxLayer; boxLayer = null; layer.close(); }
     shell.classList.add('hidden'); shell.setAttribute('aria-hidden', 'true');

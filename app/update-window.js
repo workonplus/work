@@ -16,6 +16,8 @@ import {createUploadBatch} from './basket-upload.js';
 import {attachRow} from './note-window.js';
 import {readPlaces, placeSources, placeSheetHtml, placeWriteIn, bindPlaceWriteIn, placeValue, keepPlaces, samePlace, placeList, togglePlace, choiceCountText, placesLabel, PLACE_LIMIT, saveUpdate, saveUpdateFilesBehind, rememberPlace, linkFailText, textLimitFor} from './update-places.js';
 import {word} from './brand/brand.mjs';
+import {toPlain} from './ed-text.mjs';
+import {oneLine} from './input-draft-model.mjs';
 
 export const UPDATE_TEXT_MAX = 20000;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -55,7 +57,7 @@ function placeRow() {
 // onSaved({kind:'update', place, places, name}) after a save.
 // onClose(text, {saved, places, value}) when it closes: text/value = what was written (letters / saved form), saved = it was saved.
 export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft = true, place = null, rt = window.KPTURuntime,
-  own = null, upload = null, fileRecord = false, onSaved = () => {}, onClose = () => {}} = {}) {
+  own = null, upload = null, fileRecord = false, resume = null, onSaved = () => {}, onClose = () => {}} = {}) {
   const owner = rt.session.read()?.user?.id;
   let handle = null, saved = null, flight = null, closed = false, busy = false, ownBatch = upload ? null : createUploadBatch();
   const batch = () => upload ? upload.getBatch() : ownBatch;
@@ -125,7 +127,9 @@ export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft
     { const said = warning || (sending ? sendingMessage(saved, letters) : savedMessage(saved)); if (said) toast(said); } onSaved(saved);
     return {ok:true};
   }
-  handle = openEdWindow({title, doc, text, draft, saveUnchanged:true, limit:() => files.pending() ? UPDATE_TEXT_MAX : textLimitFor(state.chosen), head:head.row, foot:files.node, onFiles:list => files.picker.add(list),
+  // INPUT-쓰던글임시저장(요청 #5020): 잊지 말기 새 글 창만(조직·사업 기록 칸이 연 창은 그 칸의 글이라 2단계에서).
+  const keep = own || upload || !draft ? null : value => ({kind:'update', body:{label:oneLine(toPlain(value)), doc:value, places:[...state.chosen], files:files.pending()}});
+  handle = openEdWindow({title, doc, text, draft, keep, resume, saveUnchanged:true, limit:() => files.pending() ? UPDATE_TEXT_MAX : textLimitFor(state.chosen), head:head.row, foot:files.node, onFiles:list => files.picker.add(list),
     dirty:() => files.pending() > 0, placeholder:'남길 것을 입력하세요', save:{aria:'잊지 말기에 저장', run},
     onClose:({text: letters, value}) => { closed = true; if (active === state) active = null; sheet?.dismiss(); onClose(letters, {saved, places:[...state.chosen], value}); }});
   if (!handle) return null;
