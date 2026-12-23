@@ -77,7 +77,7 @@ function section(){
   sec.querySelector('[data-gt-info]').onclick=openScope;
   if(!taskMenu)taskMenu=createAnchoredMenu({id:'gtTaskMenu',className:'gt-task-menu',label:'할 일 관리',historyKey:'kptuTaskMenu',key:trigger=>trigger.dataset.gtMenu,onClose:()=>{if(taskRenderPending){taskRenderPending=false;renderTasks(lastTasks)}},
     // TASK-파일붙이기: "파일 붙이기" only once the server and table answered action=files for this owner.
-    // 첨부 목록 답이 오기 전에 연 메뉴는 자리를 흐리게 잡아 두고, 답이 오면 열린 채로 바꾼다(loadTaskFiles → refresh). 전에는 다시 열 때까지 항목이 없었다(이슈 #3383).
+    // 첨부 목록 답이 오기 전에 연 메뉴는 자리를 흐리게 잡아 두고, 답이 오면 열린 채로 바꾼다(loadTaskFiles → refresh). 전에는 다시 열 때까지 항목이 없었다(이슈 3383).
     // S69-18(명진 11/24): [수정] 바로 아래 [기한 바꾸기] — 메뉴 자리에 작은 기한 고르기(task-inline.js 날짜 칸), 고르면 바로 저장·5초 [되돌리기]. 끝낸 할 일에는 없다.
     render:id=>'<button type="button" data-gt-menu-action="edit">수정</button>'+(lastTasks.find(t=>t.id===id)?.status==='completed'?'':'<button type="button" data-gt-menu-action="due">기한 바꾸기</button>')+(filesSupported()||filesUnknown()?`<button type="button" data-gt-menu-action="files"${filesUnknown()?' disabled':''}>파일 붙이기</button>`:'')+'<button type="button" class="gt-menu-danger" data-gt-menu-action="delete">삭제</button>',
     onAction:(button,active)=>{active.trigger.focus({preventScroll:true});const action=button.dataset.gtMenuAction,task=lastTasks.find(t=>t.id===active.id);if(action==='edit'){if(task)openEditor(task,{docked:true,picked:true})}else if(action==='due'){chooseTaskDue(active.id,active.trigger)}else if(action==='files'){if(task)openFiles(task)}else queueDelete(active.id)}

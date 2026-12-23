@@ -88,7 +88,7 @@ function setMode(next,focus=false){
 }
 
 // UX-이미있는파일알림: 같은 이름·크기 파일이 내 작업공간에 있으면 넣기 전에 묻는다(same-file.js 공용). 찾지 못하면 그대로 넣는다.
-// 묻고 찾는 동안(checking)은 고른 파일이 아직 목록에 없다. 그 사이 [만들기]를 누르면 파일이 조용히 빠진 채 저장되므로 본문 읽기와 같이 [만들기]를 잠근다(이슈 #3383).
+// 묻고 찾는 동안(checking)은 고른 파일이 아직 목록에 없다. 그 사이 [만들기]를 누르면 파일이 조용히 빠진 채 저장되므로 본문 읽기와 같이 [만들기]를 잠근다(이슈 3383).
 async function addFilesChecked(picked){
   let keep=Array.from(picked||[]);if(!keep.length||saving)return;
   const gen=generation;checking++;paint();
