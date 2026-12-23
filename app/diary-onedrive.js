@@ -289,7 +289,7 @@ export async function odPhotos(rt, year, month) {
   return {days, truncated: d?.truncated === true};
 }
 
-// 달별 사진 장수(요청 #4954): {months:{'YYYY-MM': 장수}}. 미리 받기가 기기에 든 장수와 다른 달만 목록을 받는 데 쓴다. 모양이 맞는 것만 받는다.
+// 달별 사진 장수(요청 4954번): {months:{'YYYY-MM': 장수}}. 미리 받기가 기기에 든 장수와 다른 달만 목록을 받는 데 쓴다. 모양이 맞는 것만 받는다.
 // 서버가 아직 이 동작을 모르면(배포 전·되돌린 뒤) null을 주고, 앱을 다시 열 때까지 다시 묻지 않는다. 그 밖의 실패는 그대로 던진다.
 let monthsUnknown = false;
 export async function odPhotoMonths(rt) {
@@ -671,7 +671,7 @@ async function prefetchLoop(my, rt, owner, year, month, first) {
   try { counts = await odPhotoMonths(rt); } catch { return; } // 연결 풀림·요청 많음 등: 이번 미리 받기는 멈춘다(다음에 앱을 열면 다시).
   if (!live()) return;
   if (counts) {
-    // 사진이 있는 달만 최근부터(요청 #4954). 기기에 든 장수가 서버 장수와 같은 달은 목록을 받지 않는다. 그 달의 사본 정리는 그 달을 열 때 한다.
+    // 사진이 있는 달만 최근부터(요청 4954번). 기기에 든 장수가 서버 장수와 같은 달은 목록을 받지 않는다. 그 달의 사본 정리는 그 달을 열 때 한다.
     // 최근 100장(recentBig)이 찰 때까지의 달은 큰 그림을 받으려고 장수가 같아도 목록을 받는다.
     const keptByMonth = await store.monthCounts(owner, KEEP_SIZE);
     for (const ym of Object.keys(counts.months).filter(k => k < start || (k === start && !first)).sort().reverse()) {
