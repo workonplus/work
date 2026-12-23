@@ -50,7 +50,6 @@ for(const width of [412,1280]){
     await row(page,E3).locator('[data-link-x]').click();await expect(linksOf(page).locator('.link-row')).toHaveCount(3);
     await expect.poll(()=>f.db.calls.some(c=>c[0]==='remove')).toBe(true);
     await go(page,N2,'가상 둘째 노트');await expect(row(page,E1)).toContainText('가상 준비 모임');await page.waitForTimeout(300);
-    console.log(`[요청 수 ${width}] 일정 제목 읽기 ${asked(f)}번`);
     expect(asked(f)).toBe(3);
     // 5분이 지나면 다시 묻는다(바깥에서 바뀐 제목이 언젠가 맞게).
     await later(page,5*60000+1000);
