@@ -268,7 +268,11 @@ export async function saveSharedReading(url, {title = '', isCurrent = () => true
   working.close();
   if (!isCurrent()) return null;
   if (!out?.row?.id) {
-    notify(SHARE_NOTE.fail, {error: true, ms: 20000, actions: [{label: SHARE_NOTE.retry, run: ({close}) => { close(); void saveSharedReading(url, {title, isCurrent, notify, saved}); }}]});
+    // 글을 잃지 않게: 알림은 오래 두고, [다시]를 누르거나 인터넷이 돌아오면 같은 글을 한 번 더 넣는다(같은 주소라 두 줄이 되지 않음).
+    let used = false, shown = null;
+    const again = () => { if (used) return; used = true; window.removeEventListener('online', again); shown?.close?.(); if (isCurrent()) void saveSharedReading(url, {title, isCurrent, notify, saved}); };
+    window.addEventListener('online', again);
+    shown = notify(SHARE_NOTE.fail, {error: true, ms: 600000, actions: [{label: SHARE_NOTE.retry, run: again}]});
     return null;
   }
   const id = out.row.id;

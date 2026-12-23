@@ -92,21 +92,29 @@ function start() {
       openShareTarget({target:list.target, subject:list.subject, text:list.text, items:one.keep, skipped:one.skipped,
         receive:only => receive(only ? {...one, keep:one.keep.filter(only)} : one), release:done, isCurrent:() => scope() === who,
         saved:row => void landed(list.target, row, {asked:true})});
-    } catch {
-      done();
-      notify('넣지 못했어요', {error:true, ms:FAILED_MS, note:'창을 열지 못했어요. 그 앱에서 다시 공유해 주세요.'});
-    }
+    } catch { again('넣지 못했어요', () => openTarget(list, picked)); }
+  }
+  // 화면 조각을 못 받음(인터넷 끊김): 공유한 것을 버리지 않는다 — 앱에도 끝났다고 알리지 않아 화면을 다시 열어도 이어진다.
+  // [다시]를 누르거나 인터넷이 돌아오면 같은 공유를 처음부터 잇는다(둘 중 먼저 온 것 한 번).
+  function again(text, run) {
+    let used = false, shown = null;
+    const who = scope(); // 그사이 다른 계정으로 바뀌었으면 넣지 않는다
+    const go = () => { if (used) return; used = true; window.removeEventListener('online', go); shown?.close?.(); if (scope() !== who) return; arrived = true; void run(); };
+    window.addEventListener('online', go);
+    shown = notify(text, {error:true, ms:WORKING_MS, note:'인터넷 연결을 확인해 주세요. 연결되면 저절로 다시 넣어요.', actions:[{label:'다시', run:go}]});
   }
 
   // 저장한 글: 주소(+ 공유 창 제목 한 줄)만 저장한 글 표에 넣는다(owner RLS). 원문은 기존 note-import로 뒤에서 받는다.
   // 주소가 없으면 안내 한 줄 + [노트로 넣기](누를 때만 새 노트 길 put — 그때 파일도 받는다, 앱이 아직 들고 있을 때까지). 이때도 화면은 저장한 글로 온다.
+  const readingParts = () => Promise.all([import('./reading-model.mjs'), import('./reading-data.js')]);
   async function openReading(list, picked) {
-    const {sharedReading} = await import('./reading-model.mjs');
-    const {url, title} = sharedReading({subject:list.subject, text:list.text});
     owner = scope(); files = null;
+    const moved = place('reading'); // 덮개는 여기서 걷힌다 — 아래에서 무엇을 못 받아도 남지 않는다.
+    let parts;
+    try { parts = await readingParts(); } catch { await moved; again('저장한 글에 넣지 못했어요', () => openReading(list, picked)); return; }
+    const [{sharedReading}, {SHARE_NOTE, saveSharedReading}] = parts;
+    const {url, title} = sharedReading({subject:list.subject, text:list.text});
     stripAddress();
-    const moved = place('reading');
-    const {SHARE_NOTE, saveSharedReading} = await import('./reading-data.js');
     if (!url) {
       await moved;
       share = {...list, keep:picked.keep, skipped:picked.skipped, target:'basket'};
@@ -209,6 +217,8 @@ function start() {
   // 넣는 중에 들어온 다음 공유는 끝난 뒤 잇는다(앞 것을 끊고 화면을 통째로 다시 열지 않게).
   function next() { const id = waiting; waiting = ''; if (id) arrive(id); }
   function arrive(id) { arrived = true; dropCover(); uncover = coverNow(); ask(id); }
+  // 공유가 오기 전에 미리 받아 둔다(인터넷이 끊긴 뒤 공유해도 알림·다시 넣기가 되게). 못 받아도 공유 때 다시 받는다.
+  (window.requestIdleCallback || (fn => setTimeout(fn, 500)))(() => { readingParts().catch(() => {}); });
   // 앱이 이미 열린 화면 위로 새 공유를 넘길 때 부른다(MainActivity의 arrive). 다시 불러오지 않고 목록을 묻고 넣은 곳의 화면으로 옮긴다.
   window.KPTUShareIntake = Object.freeze({arrive(id) { if (!isShareId(id)) return false; if (busy) waiting = id; else arrive(id); return true; }});
   // 로그인 복귀 등으로 주소에 번호가 없을 때도 앱이 들고 있는 공유가 있으면 이어서 넣는다(설계 4.3).

@@ -255,3 +255,33 @@ test('막힌 글이어도 읽을 거리에 같은 주소의 본문이 이미 있
   expect(s.rows[0].body_state).toBe('ok');
   expect(errors).toEqual([]);
 });
+
+test.describe('인터넷이 끊겨 화면 조각을 못 받음', () => {
+  for (const [name, target, file, text] of [['저장한 글', 'reading', 'reading-data.js', '저장한 글에 넣지 못했어요'], ['할 일', 'task', 'share-target.js', '넣지 못했어요']])
+    for (const how of ['[다시]', '다시 연결됨']) test(`${name}: 덮개가 남지 않고 알리며, ${how}이면 이어서 넣는다`, async ({page}) => {
+      await page.route('**/app/' + file, route => route.abort());
+      const {s, errors} = await openShareApp(page);
+      await ready(page);
+      await shareIn(page, listOf(target));
+      await expect(notice(page)).toContainText(text);
+      await expect(page.locator('[data-opening-view]')).toHaveCount(0);
+      expect(s.adds).toEqual([]);
+      expect(await page.evaluate(() => !!window.__pending)).toBe(true);
+      await page.unroute('**/app/' + file);
+      if (how === '[다시]') await notice(page).getByRole('button', {name: '다시'}).click();
+      else await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      if (target === 'task') await expect(page.locator('#shareTargetDialog')).toBeVisible();
+      else { await expect.poll(() => s.adds.length).toBe(1); await expect(row(page, NEW)).toBeVisible(); }
+      expect(errors).toEqual([]);
+    });
+  test('저장 요청이 끊기면 알림을 오래 두고, 다시 연결되면 한 번만 넣는다', async ({page}) => {
+    const {s} = await openShareApp(page, {failAdd: 1});
+    await ready(page);
+    await shareIn(page, listOf('reading'));
+    await expect(notice(page)).toContainText('저장한 글에 넣지 못했어요');
+    await page.evaluate(() => { window.dispatchEvent(new Event('online')); window.dispatchEvent(new Event('online')); });
+    await expect(row(page, NEW)).toBeVisible();
+    expect(s.adds).toHaveLength(2);
+    expect(s.rows).toHaveLength(2);
+  });
+});
