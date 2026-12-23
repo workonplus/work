@@ -7,7 +7,7 @@
 // attachment), becomes a photo node (src drive:<id>, alt 설명) — the note screen fills it only from that note's attachments
 // (note-body.js fillPhotos), so an id not attached stays an empty place. Any other address, or a photo with letters beside it, stays letters.
 // Nothing is guessed when converting is not asked: the editor pastes the letters as they are (사용자 결정 3 가).
-import {cleanDoc, safeHref, DEFAULT_BODY, FILE_SRC, LIMITS} from './ed-schema.mjs';
+import {cleanDoc, safeHref, CHECK_MARKER, DEFAULT_BODY, FILE_SRC, LIMITS} from './ed-schema.mjs';
 
 // One line that is only `![설명](drive:<id>)` (spaces around allowed). The read view uses it to know a note has such a photo.
 export const DRIVE_PHOTO_LINE = /^[ \t]{0,3}!\[([^\]\n]*)\]\((drive:[A-Za-z0-9_-]{1,200})\)[ \t]*$/m;
@@ -50,6 +50,26 @@ function inlineNodes(children) {
   return out.map(n => n.marks ? {...n, marks:n.marks.filter(m => m.type !== 'nolink')} : n).map(n => n.marks && !n.marks.length ? {type:n.type, text:n.text} : n);
 }
 
+// MD-체크줄: "- [ ] 글"·"- [x] 글" → the editor's own check list (marker 'check', item checked), the same lines ed-markdown-out.mjs
+// writes. The box is read from markdown-it's own first piece, so letters inside `code` are not a box; an item of only "[ ]" is a
+// check line with no letters yet.
+const BOX = /^\[([ xX])\](?:[ \t\u00a0]+|$)/;
+const startsWithBox = inline => inline?.type === 'inline' && inline.children?.[0]?.type === 'text' && BOX.test(inline.children[0].content);
+function checkLine({content:[lead, ...more]}) {
+  const [first, ...after] = lead.content, m = BOX.exec(first.text), rest = first.text.slice(m[0].length);
+  return {type:'list_item', attrs:{checked:m[1] !== ' '}, content:[{...lead, content:[...(rest ? [{...first, text:rest}] : []), ...after]}, ...more]};
+}
+// One written list can mix check lines and plain ones: each run becomes its own list, in the written order.
+function bulletLists(items) {
+  const out = [];
+  for (const item of items) {
+    const check = item.box ? checkLine(item) : null, last = out.at(-1);
+    if (last && !!last.attrs === !!check) last.content.push(check || item);
+    else out.push(check ? {type:'bullet_list', attrs:{marker:CHECK_MARKER}, content:[check]} : {type:'bullet_list', content:[item]});
+  }
+  return out.length ? out : [{type:'bullet_list', content:items}];
+}
+
 // tokens → nodes. Returns [nodes, next index].
 function parse(tokens, i, stop) {
   const out = [];
@@ -68,14 +88,15 @@ function parse(tokens, i, stop) {
       }
       case 'bullet_list_open': case 'ordered_list_open': {
         const [items, next] = parse(tokens, i + 1, t.type.replace('_open', '_close'));
-        const node = {type:t.type === 'bullet_list_open' ? 'bullet_list' : 'ordered_list', content:items};
-        if (node.type === 'ordered_list') node.attrs = {order:Number(t.attrGet('start')) || 1, marker:t.markup === ')' ? 'paren' : 'decimal'}; // EDIT-번호모양보존: 쓴 번호 모양(1. / 1))을 저장한다
+        if (t.type === 'bullet_list_open') { out.push(...bulletLists(items)); i = next + 1; continue; }
+        const node = {type:'ordered_list', content:items};
+        node.attrs = {order:Number(t.attrGet('start')) || 1, marker:t.markup === ')' ? 'paren' : 'decimal'}; // EDIT-번호모양보존: 쓴 번호 모양(1. / 1))을 저장한다
         out.push(node); i = next + 1; continue;
       }
       case 'list_item_open': {
         const [content, next] = parse(tokens, i + 1, 'list_item_close');
         // Tight lists hide their paragraph tokens: the inline token then sits right in the item.
-        out.push({type:'list_item', content}); i = next + 1; continue;
+        out.push(startsWithBox(tokens[i + 2]) ? {type:'list_item', content, box:true} : {type:'list_item', content}); i = next + 1; continue;
       }
       case 'blockquote_open': {
         const [content, next] = parse(tokens, i + 1, 'blockquote_close');
