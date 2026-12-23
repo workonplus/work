@@ -8,7 +8,7 @@
 //   doc          — the row's saved form {v:'ed1', doc} (null for a row written before this editor)
 //   text         — the old letters, used when doc is null: converted with convert(text) → saved form (default plainToDocKeep: the letters
 //                  and their line breaks come back unchanged when nothing is edited; 노트 passes its markdown conversion)
-//   save         — {run({value, text, textOnly}) → Promise<{ok, message?}>, aria?}. ok closes the window (or says 저장했어요 with keepOpen).
+//   save         — {run({value, text, textOnly}) → Promise<{ok, message?, outcome?}>, aria?}. outcome 'unknown' = 됐는지 모름(닫힌 창의 알림이 가른다). ok closes the window (or says 저장했어요 with keepOpen).
 //                  No save → no [취소][저장] row (a read-only look is not the job of this window).
 //   limit        — most letters of the taken-out text the opener's field holds (note 100000 · update 20000 · project record 500); 0 = none.
 //                  A function is asked at each save (the opener's chosen place may change the limit).
@@ -157,7 +157,10 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   const changed = () => isChanged(baseValue(), now()) || own();
   const say = message => { if (!closed) status.textContent = message || ''; };
   // INPUT-쓰던글임시저장: 폰이 앱을 꺼도 이어 쓰게 쓰던 글을 서버에 맡긴다. 편집기가 실리기 전에는 아직 모르는 것(undefined)이라 건너뛴다.
-  const draftKeep = keep ? watchDraft({el: shell, resume, say, look: () => closed || !editor ? undefined : changed() ? keep(editor.getValue()) : null}) : null;
+  // 앞 창의 저장 소식(prior)은 이 창이 저장하는 중에는 '저장 중…'을 덮지 않고, 지울 때는 그 소식이 아직 적혀 있을 때만 지운다.
+  let priorText = '';
+  const prior = text => { if (closed || saving || (!text && (!priorText || status.textContent !== priorText))) return; priorText = text; say(text); };
+  const draftKeep = keep ? watchDraft({el: shell, resume, say, prior, look: () => closed || !editor ? undefined : changed() ? keep(editor.getValue()) : null}) : null;
 
   // 761px~: the app's own menu stays beside the window (side); the window takes only the rest.
   // NOTE-크게쓰기틀(S70-38, 2026-11-25 명진 "가"): the window sits in the body column's own frame — the same top and bottom as the menu card,
@@ -225,7 +228,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
     let result;
     try { result = await save.run({value: prep.value, text: prep.text, textOnly}); } catch (error) { result = {ok: false, message: error?.message}; }
     saving = false;
-    if (closed) { if (result?.ok) left?.drop(); else left?.fail(); return; } // 저장 중에 닫혀 남겨 둔 글: 저장됐으면 지우고, 못 했으면 줄을 띄우고 알린다
+    if (closed) { if (result?.ok) left?.drop(); else left?.fail(result?.outcome); return; } // 저장 중에 닫혀 남겨 둔 글: 저장됐으면 지우고, 못 했으면 줄을 띄우고 알린다
     saveButton.disabled = false;
     if (result?.ok && keepOpen) { baseline = JSON.stringify(value); savedOnce = true; say(result.message || '저장했어요'); if (draft) draft = false; }
     else if (result?.ok) { savedOnce = true; baseline = JSON.stringify(value); draft = false; close({saved: true}); }
@@ -346,7 +349,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   }
 
   const handle = {
-    close, say, exportAs, closeChoice,
+    close, say, prior, exportAs, closeChoice,
     get changed() { return changed(); }, get closed() { return closed; }, get editor() { return editor; }, get element() { return shell; },
     ready: null,
   };

@@ -1,5 +1,5 @@
 import {createSwatch as cmCreateSwatch,setSwatchOn as cmSetSwatchOn} from './color-swatch.mjs';
-import {holdToast as kptuHoldToast} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
+import {holdToast as kptuHoldToast,notify as cmNotify} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
 import {toSeoulISO} from './meeting-time.js';
 import {waitInlineHtml as cmWaitHtml} from './wait-state.js'; // UI-기다림표시통일 2차: 창 상태 줄의 기다림은 글자 없는 회색 칸
 import {linkEventEnd,normalizeTime,paintTimeHint} from './time-input.js';
@@ -128,6 +128,19 @@ async function cmRecover(kind){
 let cmRun=null;
 function cmRunStart(r){r.written=!!cmSaved;r.done=new Promise(end=>{r.end=()=>{if(cmRun===r)cmRun=null;end(r.written?'saved':r.refused?'refused':'unknown')}});cmRun=r}
 const cmSaving=()=>cmRun&&!cmRun.written?cmRun.done:null;
+// 저장이 도는 중에 창이 닫혀도 나머지 일(첨부·사업영역·보낸 줄 빼기·목록·알림)은 [저장]을 누른 순간 r에 잡아 둔 값으로 끝까지 한다(요청 5020번 뒤 PR).
+// 그 사이 새로 연 창의 칸·고른 파일·cmSaved는 읽지도 바꾸지도 않고, 로그인이 바뀌었으면 아무것도 하지 않는다. finished = 끝맺음을 이미 했다(두 번 하지 않게).
+const cmClosed=r=>!r.finished&&!cmActive(r)&&cmSameSession(r);
+function cmCreated(r,id){const f=r.onCreated;r.onCreated=null;if(!f)return;if(cmOnCreated===f)cmOnCreated=null;try{f(id)}catch{}}
+const cmEditLost=name=>cmNotify(name+' — 고친 내용이 저장됐는지 확인하지 못했어요. 목록을 먼저 봐 주세요.',{error:true});
+function cmTaskClosed(r,attempt,body,attachFiles){
+  if(!cmClosed(r))return;r.finished=true;
+  const next=body.links[0]?.project_id||'';
+  if(!r.made){if(r.saved){if(r.updated&&next===r.saved.managedProject)cmToast('할 일을 저장했습니다.');else cmEditLost('할 일');if(r.updated){window.KPTUGoogleTasks?.invalidateAfterCreate();window.dispatchEvent(new CustomEvent('kptu:google-tasks-changed'))}}return}
+  if(cmAttempts.get('task')===attempt)cmAttempts.delete('task'); // 만들어진 것이 분명하다: 다음 새 할 일을 막지 않는다
+  cmCreated(r,r.made.id);attachFiles(r.made);window.KPTUGoogleTasks?.invalidateAfterCreate();window.dispatchEvent(new CustomEvent('kptu:google-tasks-changed'));
+  if(next&&!r.linked)cmNotify(word('할 일은 추가했어요. 사업영역 연결은 확인하지 못했어요. 할 일을 열어 확인해 주세요.'),{error:true});else if(!r.handed)cmToast('할 일을 추가했습니다.');
+}
 async function cmSaveTask(){
   {const w=cmFiles?.settled?.();if(w)await w} // STAB-갈래4흔들림: 고른 파일의 같은 파일 찾기가 끝난 뒤에 파일을 읽는다(빠진 채 저장되지 않게)
   if(cmSavePending)return false;
@@ -135,7 +148,7 @@ async function cmSaveTask(){
   const owner=cmOwner(),epoch=cmSession();if(!owner){cmStatus('로그인이 필요합니다.',true);return false}
   const prior=cmAttempts.get('task');if(!cmSaved&&prior?.owner===owner&&prior.epoch===epoch){if(prior.pending)cmStatus('앞선 할 일을 저장 중입니다. 결과를 기다려 주세요.');else cmUnknownNotice('task','앞선 할 일의 저장 결과를 확인해 주세요. 새로 만들지 않았어요.');return false}
   const body={title,due:document.querySelector('#eventStartDate').value||null,links:cmProject?[{project_id:cmProject}]:[],notes:document.querySelector('#eventDescription').value};
-  const r={owner,epoch,seq:cmFormEpoch,snapshot:cmSnapshot(),files:!cmSaved&&cmFilesOn?cmFiles?.files()||[]:[]},rt=cmRuntime();cmRequest=r;cmRunStart(r);cmSavePending=true;cmSetBusy(true);cmPaintMode();cmStatus('할 일 저장 중…');let attempt=null,stage='body';
+  const r={owner,epoch,seq:cmFormEpoch,snapshot:cmSnapshot(),files:!cmSaved&&cmFilesOn?cmFiles?.files()||[]:[],onCreated:cmOnCreated,saved:cmSaved},rt=cmRuntime();cmRequest=r;cmRunStart(r);cmSavePending=true;cmSetBusy(true);cmPaintMode();cmStatus('할 일 저장 중…');let attempt=null,stage='body';
   // BIZ-저장먼저닫기 3차(S59-18): 할 일이 생기면 고른 파일은 그 할 일의 뒤 줄로 넘기고(task-files.js sendTaskFilesBehind) 창은 기다리지 않는다 —
   // 진행·끝·못 올림·[다시 올리기]는 하단바 위 한 줄 하나(그래서 파일이 있으면 위쪽 '할 일을 추가했습니다' 알림은 띄우지 않는다).
   const attachFiles=task=>{const files=r.files;r.files=[];if(!files.length)return;if(cmActive(r))cmFiles?.clear();r.handed=true;sendTaskFilesBehind({task,files,count:0,rt})};
@@ -149,57 +162,79 @@ async function cmSaveTask(){
       if(!cmActive(r))return false;
       if(!cmSaved){attempt={owner,epoch,body,pending:true};cmAttempts.set('task',attempt)}
       const d=cmSaved?await cmCall(r,'/functions/v1/google-tasks?action=update',{method:'POST',body:{action:'update',task_id:cmSaved.record.id,task_list_id:cmSaved.record.taskListId||'@default',...body}}):await createGoogleTask(body,{api:(path,options)=>cmCall(r,path,options)});
-      if(d?.ok===true&&d.task?.id)r.written=true;if(attempt){attempt.pending=false;if(d?.ok===true&&d.task?.id)attempt.record=d.task}
-      if(!cmActive(r)){if(attempt&&cmSameSession(r)&&d?.ok===true&&d.task?.id&&!d.link_error)cmAttempts.delete('task');if(cmSameSession(r)&&d?.ok===true&&d.task?.id&&r.files.length){attachFiles(d.task);window.KPTUGoogleTasks?.invalidateAfterCreate();window.dispatchEvent(new CustomEvent('kptu:google-tasks-changed'))}return false}
+      if(d?.ok===true&&d.task?.id){r.written=true;if(cmSaved&&!attempt)r.updated=true;else{r.made=d.task;r.linked=!d.link_error&&!!d.links?.some?.(l=>l.project_id===body.links[0]?.project_id&&(!l.status||l.status==='confirmed'))}}if(attempt){attempt.pending=false;if(d?.ok===true&&d.task?.id)attempt.record=d.task}
+      if(!cmActive(r))return false; // 창이 먼저 닫힘: 끝맺음은 finally의 cmTaskClosed
       if(d?.ok!==true||typeof d.task?.id!=='string'||!d.task.id||(cmSaved&&d.task.id!==cmSaved.record.id))throw new Error('할 일 저장 결과를 확인하지 못했어요.');
-      if(!cmSaved){cmSaved={kind:'task',record:d.task,body,links:cmTaskLinks(d),managedProject:body.links[0]?.project_id||'',unknown:false};/* 잊지 말기에서 보낸 창: 일정 창에서 [할 일]로 바꿔 만들어도 새 할 일이 처음 만들어지면 한 번 알린다(일정 만들기와 같은 onCreated, 요청: 보낸 줄이 안 빠짐) */if(cmOnCreated){const f=cmOnCreated;cmOnCreated=null;try{f(d.task.id)}catch{}}}else{cmSaved.record=d.task;cmSaved.body=body}
+      if(!cmSaved){cmSaved={kind:'task',record:d.task,body,links:cmTaskLinks(d),managedProject:body.links[0]?.project_id||'',unknown:false};/* 잊지 말기에서 보낸 창: 일정 창에서 [할 일]로 바꿔 만들어도 새 할 일이 처음 만들어지면 한 번 알린다(일정 만들기와 같은 onCreated, 요청: 보낸 줄이 안 빠짐) */cmCreated(r,d.task.id)}else{cmSaved.record=d.task;cmSaved.body=body}
       attachFiles(cmSaved.record);if(!cmActive(r))return false;
       if(d.link_error){stage='links';const links=await cmCall(r,'/functions/v1/google-tasks?action=links&task_id='+encodeURIComponent(cmSaved.record.id),{singleFlight:false});if(!cmActive(r))return false;cmSaved.links=cmTaskLinks(links);cmStatus(word('할 일은 저장했습니다. 사업영역 연결을 확인한 뒤 저장해 주세요.'),true);return false}
     }
     if(!cmActive(r))return false;
     stage='links';const next=body.links[0]?.project_id||'',previous=cmSaved.managedProject;
-    if(next&&!cmSaved.links.some(l=>l.project_id===next)){const d=await cmCall(r,'/functions/v1/google-tasks?action=link',{method:'POST',body:{action:'link',task_id:cmSaved.record.id,links:[{project_id:next}]}});if(!cmActive(r))return false;if(d?.ok!==true)throw new Error('연결 결과를 확인하지 못했어요.');cmSaved.links=cmTaskLinks(d)}
+    if(next&&!cmSaved.links.some(l=>l.project_id===next)){const d=await cmCall(r,'/functions/v1/google-tasks?action=link',{method:'POST',body:{action:'link',task_id:cmSaved.record.id,links:[{project_id:next}]}});if(d?.ok===true)r.linked=true;if(!cmActive(r))return false;if(d?.ok!==true)throw new Error('연결 결과를 확인하지 못했어요.');cmSaved.links=cmTaskLinks(d)}
     if(previous&&previous!==next&&cmSaved.links.some(l=>l.project_id===previous)){const d=await cmCall(r,'/functions/v1/google-tasks?action=unlink',{method:'POST',body:{action:'unlink',task_id:cmSaved.record.id,links:[{project_id:previous}]}});if(!cmActive(r))return false;if(d?.ok!==true)throw new Error('연결 결과를 확인하지 못했어요.');cmSaved.links=cmTaskLinks(d)}
     if(next&&!cmSaved.links.some(l=>l.project_id===next)||previous&&previous!==next&&cmSaved.links.some(l=>l.project_id===previous))throw new Error('연결 결과가 선택과 다릅니다.');
     cmSaved.managedProject=next;cmAttempts.delete('task');window.KPTUGoogleTasks?.invalidateAfterCreate();window.dispatchEvent(new CustomEvent('kptu:google-tasks-changed'));
     if(!cmActive(r))return false;
-    if(r.snapshot===cmSnapshot()){cmCloseModal();if(!r.handed)cmToast('할 일을 추가했습니다.')}else cmStatus('보낸 내용은 저장했어요. 이후 수정한 내용은 아직 저장하지 않았어요.');return true;
+    if(r.snapshot===cmSnapshot()){r.finished=true;cmCloseModal();if(!r.handed)cmToast('할 일을 추가했습니다.')}else cmStatus('보낸 내용은 저장했어요. 이후 수정한 내용은 아직 저장하지 않았어요.');return true;
   }catch(e){
     const scope=/TASKS_SCOPE_REQUIRED|권한/.test(String(e.message||''));r.refused=scope;
     if(attempt)attempt.pending=false;if(!cmActive(r)){if(scope&&cmAttempts.get('task')===attempt)cmAttempts.delete('task');return false} // 닫힌 뒤 거절됨: 만들어진 것이 없으니 이어 쓴 창이 바로 저장할 수 있게
     if(cmSaved){cmSaved.unknown=stage; if(stage==='links'){try{const d=await cmCall(r,'/functions/v1/google-tasks?action=links&task_id='+encodeURIComponent(cmSaved.record.id),{singleFlight:false});if(!cmActive(r))return false;cmSaved.links=cmTaskLinks(d);cmSaved.unknown=false}catch{}}if(!cmActive(r))return false;cmStatus((stage==='links'?'할 일은 저장했습니다. 연결 결과를 확인해 주세요. ':'저장 결과를 확인하지 못했어요. ')+(e.message||String(e)),true)}
     else if(scope){if(cmAttempts.get('task')===attempt)cmAttempts.delete('task');cmStatus('Google 할 일 권한을 다시 연결해 주세요. 입력은 유지했습니다.',true)}
     else cmUnknownNotice('task','저장 결과를 확인하지 못했어요. 입력은 유지했어요. '+(e.message||String(e)));return false;
-  }finally{r.end();if(cmRequest===r){cmRequest=null;cmSavePending=false;if(cmSameSession(r)&&r.seq===cmFormEpoch){cmSetBusy(false);cmPaintMode()}}}
+  }finally{r.end();cmTaskClosed(r,attempt,body,attachFiles);if(cmRequest===r){cmRequest=null;cmSavePending=false;if(cmSameSession(r)&&r.seq===cmFormEpoch){cmSetBusy(false);cmPaintMode()}}}
 }
 // 주간 점검 12/13 11번(요청 4386 E): 제목 없이 저장하면 안내와 함께 커서를 제목 칸으로(전에는 저장 단추에 남아 바로 쓸 수 없었다).
 function cmFocusTitle(){const t=document.querySelector('#eventTitle');if(t&&!t.disabled&&t.getClientRects().length)t.focus({preventScroll:false})}
 function cmForm(){const title=document.querySelector('#eventTitle')?.value.trim(),allDay=!!document.querySelector('#eventAllDay')?.checked,startDate=document.querySelector('#eventStartDate')?.value,endDate=document.querySelector('#eventEndDate')?.value||startDate;if(!title){cmFocusTitle();throw new Error('제목을 입력해 주세요.')}if(!startDate||!endDate)throw new Error('시작·종료 날짜를 입력해 주세요.');const f={title,allDay,startDate,endDate,memo:document.querySelector('#eventDescription')?.value||'',location:document.querySelector('#eventLocation')?.value||'',color_hex:cmColorValue('#eventGoogleColor').hex};if(!allDay){const st=document.querySelector('#eventStartTime')?.value,et=document.querySelector('#eventEndTime')?.value;if(!st||!et)throw new Error('시작·종료 시간을 입력해 주세요.');const sn=normalizeTime(st),en=normalizeTime(et);if(!sn||!en)throw new Error('시작·종료 시간을 확인해 주세요. 예: 0930 → 09:30');const start=new Date(toSeoulISO(startDate+'T'+sn)),end=new Date(toSeoulISO(endDate+'T'+en));if(end<=start)throw new Error('종료시간은 시작시간보다 뒤여야 합니다.');f.start_iso=start.toISOString();f.end_iso=end.toISOString()}return f}
-function cmLinkFields(){const b=cmSaved.body,f=b?{title:b.title,allDay:b.all_day,startDate:b.start_date,start_iso:b.start_iso,memo:b.memo||''}:cmForm();return {title:f.title,start_at:f.allDay?toSeoulISO(f.startDate+'T00:00'):f.start_iso,notes:f.memo.trim()||null}}
+function cmLinkFields(b=cmSaved.body){const f=b?{title:b.title,allDay:b.all_day,startDate:b.start_date,start_iso:b.start_iso,memo:b.memo||''}:cmForm();return {title:f.title,start_at:f.allDay?toSeoulISO(f.startDate+'T00:00'):f.start_iso,notes:f.memo.trim()||null}}
 function cmLinkFailed(message){
   cmStatus(message,true);const b=document.createElement('button');b.type='button';b.className='mini';b.textContent='다시 시도';b.onclick=()=>void cmRetryLink();document.querySelector('#eventStatus').append(document.createTextNode(' '),b);
 }
 // CAL-일정사업영역: 고른 사업영역마다 '사업영역 주요 일정' 한 행(quick-save.js syncEventAreas → saveProjectMilestone: 같은 일정은 한 사업영역에 한 번).
 // 등록한 행(cmSaved.areaRows)은 이 창이 기억해 다시 시도·이어서 저장할 때 남은 것만 한다(저장 뒤 뺀 사업영역은 그 행만 지운다).
+// 고를 사업영역은 [저장]을 누른 순간의 것(r.areas). 이미 이은 행은 다시 하지 않는다.
+async function cmSyncAreas(r,saved,body){
+  const rows=saved.areaRows||=[],want=r.areas;
+  if(want.length===rows.length&&want.every(id=>rows.some(x=>x.project_id===id)))return;
+  await syncEventAreas({had:rows,next:want,...(r.fields||=cmLinkFields(body)),google_calendar_id:saved.record.calendarId,google_event_id:saved.record.id,created_by:r.owner,expectedSessionEpoch:r.epoch},cmRuntime());
+}
+// 새 일정이 만들어졌다: 고른 파일은 뒤에서 그 일정에 올리고(event-files.js, 파일은 탭 메모리만), 잊지 말기에서 보낸 창이면 한 번 알린다.
+function cmEventMade(r,event){
+  const files=r.files;r.files=[];if(files.length){if(cmActive(r))cmFiles?.clear();void sendEventFilesBehind({calendarId:event.calendarId,eventId:event.id,files})}
+  cmCreated(r,event.id);
+}
+// 저장은 됐고 창은 먼저 닫혔다: 남은 사업영역 연결 → 목록 → 알림 한 번. tried = 연결이 방금 실패해 [다시 시도]만 보인다.
+async function cmFinishClosed(r,saved,body,{tried=false}={}){
+  if(!cmSameSession(r))return;r.finished=true;
+  let failed=tried,stale=false;
+  if(!failed)try{await cmSyncAreas(r,saved,body)}catch{failed=true}
+  if(!cmSameSession(r))return;
+  try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{stale=true}
+  if(!cmSameSession(r))return;
+  if(failed)cmNotify(word('일정은 저장했어요. 사업영역 연결은 하지 못했어요.'),{error:true,actions:[{label:'다시 시도',run:({close})=>{close();void cmFinishClosed(r,saved,body)}}]});
+  else if(body&&saved.record.location!==body.location)cmNotify('일정은 저장했어요. 장소 저장은 확인하지 못했어요. 일정을 열어 확인해 주세요.',{error:true});
+  else cmToast(stale?'일정은 저장했습니다. 목록을 최신화해 주세요.':saved.areaRows?.length?word('저장하고 사업영역 주요 일정에 등록했습니다.'):'Google Calendar에 저장했습니다.');
+}
 async function cmLinkProject(r){
   if(!cmSaved||cmSaved.kind!=='event')return true;
-  const rows=cmSaved.areaRows||=[],want=cmEventAreas();
-  if(want.length===rows.length&&want.every(id=>rows.some(x=>x.project_id===id)))return true;
-  try{await syncEventAreas({had:rows,next:want,...cmLinkFields(),google_calendar_id:cmSaved.record.calendarId,google_event_id:cmSaved.record.id,created_by:r.owner,expectedSessionEpoch:r.epoch},cmRuntime());return cmActive(r)}
-  catch(e){if(!cmActive(r))return false;cmLinkFailed(word('일정은 저장했습니다. 사업영역 연결 실패, 다시 시도해 주세요. ')+(e.message||''));return false}
+  const saved=cmSaved;
+  try{await cmSyncAreas(r,saved,saved.body);return cmActive(r)}
+  catch(e){r.linkFailed=true;if(!cmActive(r))return false;cmLinkFailed(word('일정은 저장했습니다. 사업영역 연결 실패, 다시 시도해 주세요. ')+(e.message||''));return false}
 }
 async function cmRetryLink(){
   if(cmSavePending||!cmSaved||cmSaved.kind!=='event')return;
-  const r={owner:cmOwner(),epoch:cmSession(),seq:cmFormEpoch,snapshot:cmSnapshot()};if(!r.owner)return;
+  const r={owner:cmOwner(),epoch:cmSession(),seq:cmFormEpoch,snapshot:cmSnapshot(),areas:cmEventAreas()},saved=cmSaved;if(!r.owner)return;
   cmRequest=r;cmSavePending=true;cmSetBusy(true);cmStatus(word('사업영역에 연결 중…'));
-  try{const ok=await cmLinkProject(r);if(ok&&cmActive(r)){cmSetBusy(false);cmCloseModal();cmToast(word('사업영역 주요 일정에 등록했습니다.'))}}
+  try{const ok=await cmLinkProject(r);if(!ok&&cmClosed(r))await cmFinishClosed(r,saved,saved.body,{tried:r.linkFailed});if(ok&&cmActive(r)){r.finished=true;cmSetBusy(false);cmCloseModal();cmToast(word('사업영역 주요 일정에 등록했습니다.'))}}
   finally{if(cmRequest===r){cmRequest=null;cmSavePending=false;if(cmSameSession(r)&&r.seq===cmFormEpoch)cmSetBusy(false)}}
 }
 async function cmSaveGoogle(){
   if(cmMode==='task')return cmSaveTask();if(cmSavePending)return false;
   let body;
   try{const f=cmForm(),calendar=document.querySelector('#eventGoogleCalendar').value;if(!calendar)throw new Error('Google 세부 캘린더를 선택해 주세요.');body={action:cmSaved?.kind==='event'?'update-event':'create-event',calendar_id:cmSaved?.kind==='event'?cmSaved.record.calendarId:calendar,...(cmSaved?.kind==='event'?{event_id:cmSaved.record.id}:{}),title:f.title,memo:f.memo,location:f.location,color_hex:f.color_hex,all_day:f.allDay,organization_ids:[...(window.__KPTU_SELECTED_EVENT_ORGS__?.()||[])]};if(cmSaved?.kind==='event'&&calendar!==cmSaved.record.calendarId)body.target_calendar_id=calendar;if(f.allDay){body.start_date=f.startDate;body.end_date=f.endDate}else{body.start_iso=f.start_iso;body.end_iso=f.end_iso}}catch(e){cmStatus(e.message||String(e),true);return false}
-  const r={owner:cmOwner(),epoch:cmSession(),seq:cmFormEpoch,snapshot:cmSnapshot(),selected:document.querySelector('#eventGoogleCalendar').value,files:!cmSaved&&eventFilesReady()?cmFiles?.files()||[]:[]};if(!r.owner){cmStatus('로그인이 필요합니다.',true);return false}
+  const r={owner:cmOwner(),epoch:cmSession(),seq:cmFormEpoch,snapshot:cmSnapshot(),selected:document.querySelector('#eventGoogleCalendar').value,files:!cmSaved&&eventFilesReady()?cmFiles?.files()||[]:[],areas:cmEventAreas(),onCreated:cmOnCreated,saved:cmSaved};if(!r.owner){cmStatus('로그인이 필요합니다.',true);return false}
   const prior=cmAttempts.get('event');if(!cmSaved&&prior?.owner===r.owner&&prior.epoch===r.epoch){if(prior.pending)cmStatus('앞선 일정을 저장 중입니다. 결과를 기다려 주세요.');else cmUnknownNotice('event','앞선 일정의 저장 결과를 확인해 주세요. 새로 만들지 않았어요.');return false}
   const button=document.querySelector('#saveEventBtn'),label=button.textContent;cmRequest=r;cmRunStart(r);cmSavePending=true;cmSetBusy(true);button.textContent='저장 중…';cmStatus('Google Calendar에 저장 중…');let attempt=null;
   try{
@@ -215,7 +250,11 @@ async function cmSaveGoogle(){
     }
     if(!cmSaved){attempt={owner:r.owner,epoch:r.epoch,body,pending:true};cmAttempts.set('event',attempt)}
     const d=await cmGoogleCall('',{method:'POST',body,expectedSessionEpoch:r.epoch});if(d?.ok===true&&d.event?.id)r.written=true;if(attempt){attempt.pending=false;if(d?.ok===true&&d.event?.id)attempt.record=d.event}
-    if(!cmActive(r)){if(attempt&&cmSameSession(r)&&d?.ok===true&&d.event?.id)cmAttempts.delete('event');return false}
+    if(!cmActive(r)){
+      if(!cmClosed(r)||d?.ok!==true||!d.event?.id||d.partial_failure)return false;
+      if(attempt){if(cmAttempts.get('event')===attempt)cmAttempts.delete('event');cmEventMade(r,d.event)}
+      r.end();await cmFinishClosed(r,{record:d.event,areaRows:r.saved?.areaRows},body);return false; // 만들어졌으니 쓰던 글은 연결을 기다리지 않고 바로 지운다
+    }
     const destination=body.target_calendar_id||body.calendar_id;
     if(typeof d.event?.id!=='string'||!d.event.id||(body.event_id&&d.event.id!==body.event_id)||d.event.calendarId!==destination)throw new Error('일정 저장 결과를 확인하지 못했어요.');
     if(d.partial_failure&&d.moved){
@@ -226,13 +265,12 @@ async function cmSaveGoogle(){
       try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{}return false;
     }
     if(d.ok!==true)throw new Error(d.message||'일정 저장 결과를 확인하지 못했어요.');
-    cmSaved={kind:'event',record:d.event,body,unknown:false};cmAttempts.delete('event');
+    const saved=cmSaved={kind:'event',record:d.event,body,unknown:false};cmAttempts.delete('event');
     // CAL-일정첨부: 새 일정이 만들어졌으니 고른 파일은 창을 닫은 뒤 뒤에서 그 일정에 올린다(일정 창과 같은 줄). 파일은 탭 메모리만.
-    if(r.files.length&&body.action==='create-event'){const files=r.files;r.files=[];cmFiles?.clear();void sendEventFilesBehind({calendarId:d.event.calendarId,eventId:d.event.id,files})}
-    if(body.action==='create-event'&&cmOnCreated){const f=cmOnCreated;cmOnCreated=null;try{f(d.event.id)}catch{}}
-    if(!await cmLinkProject(r)){try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{}return false}
+    if(body.action==='create-event')cmEventMade(r,d.event);
+    if(!await cmLinkProject(r)){if(cmClosed(r)){r.end();await cmFinishClosed(r,saved,body,{tried:r.linkFailed});return false}try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{}return false}
     if(d.event.location!==body.location){cmStatus('일정은 저장했어요. 장소 저장은 확인하지 못했어요. 장소와 수정 입력은 유지했어요. 확인한 뒤 다시 저장해 주세요.',true);try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{}return false}
-    const linked=!!cmSaved.areaRows?.length,unchanged=r.snapshot===cmSnapshot();if(unchanged){cmSetBusy(false);button.textContent=label;cmCloseModal()}else cmStatus('보낸 내용은 저장했어요. 이후 수정한 내용은 아직 저장하지 않았어요.');
+    const linked=!!cmSaved.areaRows?.length,unchanged=r.snapshot===cmSnapshot();if(unchanged){r.finished=true;cmSetBusy(false);button.textContent=label;cmCloseModal()}else cmStatus('보낸 내용은 저장했어요. 이후 수정한 내용은 아직 저장하지 않았어요.');
     try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{if(cmSameSession(r)&&unchanged&&r.seq+1===cmFormEpoch)cmToast('일정은 저장했습니다. 목록을 최신화해 주세요.');return true}
     if(cmSameSession(r)&&unchanged&&r.seq+1===cmFormEpoch)cmToast(linked?word('저장하고 사업영역 주요 일정에 등록했습니다.'):'Google Calendar에 저장했습니다.');return true;
   }catch(e){
@@ -244,7 +282,7 @@ async function cmSaveGoogle(){
     if(cmSaved){if(f.kind==='rejected'&&!checking){cmSaved.unknown=false;delete cmSaved.pendingAddress}else{cmSaved.unknown=true;if(!checking)cmSaved.pendingAddress={source:body.calendar_id,target:body.target_calendar_id||null}}cmStatus(f.text+(cmSaved.unknown?unknownRetryText(label):''),true)}
     else if(denied(f)){if(cmAttempts.get('event')===attempt)cmAttempts.delete('event');cmStatus(f.text,true)}
     else cmUnknownNotice('event',f.text);return false}
-  finally{r.end();if(cmRequest===r){cmRequest=null;cmSavePending=false;if(cmSameSession(r)&&r.seq===cmFormEpoch){cmSetBusy(false);button.textContent=label}}}
+  finally{r.end();if(r.saved&&cmClosed(r)){r.finished=true;cmEditLost('일정')}if(cmRequest===r){cmRequest=null;cmSavePending=false;if(cmSameSession(r)&&r.seq===cmFormEpoch){cmSetBusy(false);button.textContent=label}}}
 }
 // FAMILY-잊지말기: 이 창에서 새 일정이 처음 만들어지면 한 번 부를 것(openEventModal preset.onCreated). 다른 창을 열면 지운다.
 let cmOnCreated=null;

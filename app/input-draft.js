@@ -19,6 +19,9 @@ import {createDraftKeeper, createDropper, takeDraft, oneLine, writtenElsewhere, 
 const KEY = 'input-draft', PRIORITY = 20, FULL_DROP = 10, CHECK_MS = 12000;
 const ICON = '<svg class="kptu-notice-line-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l.8-3.4L13.6 3.8l2.6 2.6-8.8 8.8zM12 5.4 14.6 8"/></svg>';
 const KINDS = {report: word('사업 보고'), update: '잊지 말기', note: '노트', task: '할 일', event: '일정', diary: '하루 기록'}; // [+ 추가]의 이름과 같다
+// 앞 창의 저장이 아직 도는데 큰 쓰기 창을 열었을 때 그 창의 상태 줄에 하는 말. 작은 알림은 큰 창 밑에 깔려 보이지 않는다.
+export const PRIOR_SAVING = '앞서 쓴 글은 저장하는 중이에요.';
+const PRIOR_FAILED = {refused: '앞서 쓴 글을 저장하지 못했어요. 이 창을 닫으면 이어 쓸 수 있어요.', unknown: '앞서 쓴 글이 저장됐는지 확인하지 못했어요. 이 창을 닫고 목록을 먼저 봐 주세요.'};
 const LOST_FILES = '사진·첨부는 되찾지 못했어요. 다시 넣어 주세요.';
 const rt = () => window.KPTURuntime;
 const uid = () => rt()?.session?.read?.()?.user?.id || '';
@@ -58,8 +61,11 @@ const dropper = createDropper({call});
 // ── 창 하나에 붙이기 ──
 // look: input-draft-model.mjs와 같음. el: 이 안에서 쓰고 고르면 살펴본다. resume: 이어 쓰는 창이면 takeDraft가 준 것.
 // fill(body): 이미 열린 창에서 [이어 쓰기]를 골랐을 때 맡겨 둔 글을 창에 넣는 길(고치던 기록이 있는 창만).
+// prior(글): 앞 창의 저장이 끝난 소식을 이 창의 상태 줄에 말하는 길(큰 쓰기 창만). 빈 글 = 끝났으니 '저장하는 중' 말을 지운다.
 // say(글): 이 창 자신의 상태 줄. 큰 쓰기 창(ed-window.js)은 화면을 덮어 작은 알림이 그 밑에 깔리므로 창 안에 말한다. 없으면 작은 알림.
-export function watchDraft({look, el, resume = null, fill = null, say = text => notify(text, {error: true})}) {
+// 열려 있는 큰 쓰기 창에 앞 저장의 끝을 알린다. 됐으면 다른 저장이 더 돌지 않을 때만 지운다.
+function tellPrior(result) { if (result === 'saved' && holding.size) return; for (const entry of live) if (!entry.leaving) entry.prior?.(PRIOR_FAILED[result] || ''); }
+export function watchDraft({look, el, resume = null, fill = null, prior = null, say = text => notify(text, {error: true})}) {
   let toldFull = false, toldBig = false;
   const askKey = `${KEY}-ask-${newId()}`;
   let leaving = false, settled = false, owned = false;
@@ -105,7 +111,7 @@ export function watchDraft({look, el, resume = null, fill = null, say = text => 
   for (const type of TYPES) el?.addEventListener(type, touch, true);
   const off = () => { removeNotice(askKey); for (const type of TYPES) el?.removeEventListener(type, touch, true); };
   const entry = {
-    get id() { return keeper.id; }, get leaving() { return leaving; }, touch, push: options => mode === 'on' ? keeper.push(options) : Promise.resolve(),
+    get id() { return keeper.id; }, get leaving() { return leaving; }, prior, touch, push: options => mode === 'on' ? keeper.push(options) : Promise.resolve(),
     say: text => tell(text), shown: () => keeper.shown(),
     end() { off(); live.delete(entry); const done = keeper.end(); paint(); return done; },
     stop() { off(); live.delete(entry); keeper.stop(); paint(); },
@@ -122,10 +128,10 @@ export function watchDraft({look, el, resume = null, fill = null, say = text => 
         fail: result => { if (!owned) entry.failed(result); }};
     },
     // 그 창의 저장이 끝났는데 저장되지 않았다: 미뤄 둔 줄을 띄운다.
-    keep() { if (settled) return; settled = true; holding.delete(entry); if (who === owner) paint(); },
+    keep(result = 'refused') { if (settled) return; settled = true; holding.delete(entry); if (who === owner) { paint(); tellPrior(result); } },
     failed(result) {
       if (settled || who !== owner || uid() !== owner) return;
-      entry.keep();
+      entry.keep(result === 'unknown' ? 'unknown' : 'refused');
       const name = KINDS[keeper.key?.kind], left = keeper.leaving && result !== 'unknown' ? ' 쓰던 글은 남겨 두었어요.' : '';
       notify(`${name ? name + ' — ' : ''}${result === 'unknown' ? '저장됐는지 확인하지 못했어요. 목록을 먼저 봐 주세요.' : '저장하지 못했어요.' + left}`, {error: true});
     },
@@ -133,7 +139,7 @@ export function watchDraft({look, el, resume = null, fill = null, say = text => 
     // 그사이 다른 창이 이 열쇠로 이어 쓰고 있으면(hand) 그 창의 글이므로 지우지 않는다.
     discard() {
       if (settled || who !== owner) return;
-      settled = true; holding.delete(entry);
+      settled = true; holding.delete(entry); tellPrior('saved');
       for (const at of kept.values()) if (at.entry === entry) at.gone = true;
       if (!keeper.leaving) { paint(); return; }
       live.delete(entry);

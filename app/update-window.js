@@ -17,8 +17,8 @@ import {attachRow} from './note-window.js';
 import {readPlaces, placeSources, placeSheetHtml, placeWriteIn, bindPlaceWriteIn, placeValue, keepPlaces, samePlace, placeList, togglePlace, choiceCountText, placesLabel, PLACE_LIMIT, saveUpdate, saveUpdateFilesBehind, rememberPlace, linkFailText, textLimitFor} from './update-places.js';
 import {word} from './brand/brand.mjs';
 import {toPlain} from './ed-text.mjs';
-import {oneLine} from './input-draft-model.mjs';
-import {takeKept} from './input-draft.js';
+import {oneLine, saveOutcome} from './input-draft-model.mjs';
+import {takeKept, PRIOR_SAVING} from './input-draft.js';
 
 export const UPDATE_TEXT_MAX = 20000;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -127,7 +127,7 @@ export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft
       // UI-기록할곳되돌리기: places picked here (not the opener's own record alone) come first on the 최근 line next time.
       if (!(target.length === 1 && ownPlace && samePlace(target[0], ownPlace))) rememberPlace(target);
       if (!target.length) window.dispatchEvent(new CustomEvent('kptu:basket-note-created'));
-    } catch (error) { return {ok:false, message:error?.message || '저장하지 못했어요. 다시 눌러 주세요.'}; }
+    } catch (error) { return {ok:false, outcome:saveOutcome(error), message:error?.message || '저장하지 못했어요. 다시 눌러 주세요.'}; }
     finally { busy = false; if (!closed) files.picker.render(); }
     { const said = warning || (sending ? sendingMessage(saved, letters) : savedMessage(saved)); if (said) toast(said); } onSaved(saved);
     return {ok:true};
@@ -138,7 +138,7 @@ export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft
     dirty:() => files.pending() > 0, placeholder:'남길 것을 입력하세요', save:{aria:'잊지 말기에 저장', run},
     onClose:({text: letters, value, saving}) => { closed = true; if (active === state) active = null; sheet?.dismiss(); onClose(letters, {saved, places:[...state.chosen], value, saving}); }});
   if (!handle) return null;
-  if (kept?.saving) void handle.ready?.then(h => { if (!h.closed) h.say('앞서 쓴 글은 저장하는 중이에요.'); }, () => {});
+  if (kept?.saving) handle.prior(PRIOR_SAVING); // 앞 저장이 끝나면 input-draft.js가 지우거나 바꾼다
   active = state;
   if (state.chosen.length && !state.places) void state.load().catch(() => {});
   return handle;
