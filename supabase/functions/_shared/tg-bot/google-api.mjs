@@ -1,10 +1,13 @@
 // 텔레그램 봇이 쓰는 구글 할 일·일정 동작(TGBOT 5번). 약속: docs/design/tg-bot-build.md 3절, 설계: docs/design/tg-bot-commands.md 4절.
 // - 문지기를 통과한 ctx.userId 한 사람의 구글 연결만 읽는다. 열쇠 읽기·갱신·오류 처리는 _shared/google-calendar-token.ts를 그대로 쓴다
 //   (읽기 전용: 연결 줄에 다시 쓰지 않는다). 서버 열쇠로 읽는 길은 아래 READ_PATHS 셋뿐이고 기록 표는 읽지도 쓰지도 않는다.
-// - 구글 열쇠를 읽기 전에 반드시 DB 문지기 ctx.tool('tgb_google_gate', { op })를 통과한다(op = 'read' | 'write').
-//   문지기가 봇 연결·끊김·상한·호출 기록을 맡는다. 쓰기는 부를 때마다, 읽기는 같은 ctx에서 한 번 통과한다. 읽기 통과로는 쓰지 못한다.
+// - 구글 열쇠를 읽기 전에 반드시 DB 문지기 ctx.tool('tgb_google_gate', …)를 통과한다:
+//   읽기 { mode: 'read' }, 쓰기 { mode: 'write', what: 'task'|'event', action: 'create'|'edit'|'undo' }.
+//   문지기가 봇 연결·끊김·상한·호출 기록을 맡는다. 답의 user_id가 ctx.userId와 같아야 한다.
+//   쓰기는 부를 때마다, 읽기는 같은 ctx에서 한 번 통과한다. 읽기 통과로는 쓰지 못한다.
 // - 봇이 쓰는 동작만 있다: 할 일 보기·더하기·끝냄·끝냄 취소·날짜 옮기기, 일정 보기·더하기.
-//   **지우기는 없다**(DELETE를 보내는 코드가 없다 — 시험이 지킨다). 만들기 되돌리기도 없다(사용자 확인 전).
+// - **일반 지우기는 없다.** 지우는 곳은 undoCreated 한 곳뿐이다(좁은 예외, 사용자 결정 '방금 만든 것만·10분'):
+//   이 연결이 만든 것으로 서버에 적힌 할 일·일정 하나, 만든 지 10분 안, 지금 다시 읽은 etag·updated가 만든 때와 똑같을 때만.
 // - 일정은 내가 주인인 달력에만 쓴다(남의 달력에는 쓰지 않는다).
 // - 예외를 던지지 않는다. 로그를 남기지 않는다(토큰·제목·구글 주소·구글 답 원문 없음). 실패는 코드만 돌려준다.
 import { calendarAccessToken, CalendarTokenError } from '../google-calendar-token.ts';
@@ -60,11 +63,12 @@ function reader(ctx) {
 const sessions = new WeakMap();
 const GATE_CODES = new Set(['NOT_ALLOWED', 'RATE_LIMITED', 'LOCKED', 'NOT_READY']);
 // 문지기를 통과하지 못하면 서버 열쇠로 아무것도 읽지 않는다. 문지기가 답하지 않으면(UNKNOWN 등) 막힌 것으로 본다.
-async function gate(ctx, op) {
+// 통과 답의 user_id(Auth가 확인한 열쇠의 주인)가 ctx.userId와 다르면 막는다.
+async function gate(ctx, args) {
   let r;
-  try { r = await ctx.tool('tgb_google_gate', { op }); } catch { r = null; }
-  if (r?.ok === true) return { ok: true };
-  return fail(GATE_CODES.has(r?.code) ? r.code : 'UNAVAILABLE');
+  try { r = await ctx.tool('tgb_google_gate', args); } catch { r = null; }
+  if (r?.ok === true) return r.data && typeof r.data === 'object' && r.data.user_id === ctx.userId ? { ok: true } : fail('NOT_ALLOWED');
+  return fail(GATE_CODES.has(r?.code) ? r.code : r?.code === 'DISCONNECTED' ? 'NOT_ALLOWED' : 'UNAVAILABLE');
 }
 function stateOf(ctx) {
   let st = sessions.get(ctx);
@@ -75,9 +79,9 @@ async function session(ctx, op) {
   if (!ctx || typeof ctx !== 'object' || typeof ctx.userId !== 'string' || !USER.test(ctx.userId) || typeof ctx.serviceFetch !== 'function' || typeof ctx.tool !== 'function') return fail('NOT_ALLOWED');
   const st = stateOf(ctx);
   let g;
-  if (op === 'write') g = await gate(ctx, 'write'); // 쓰기는 한 번 쓸 때마다 문지기(상한·호출 기록)
+  if (op !== 'read') g = await gate(ctx, { mode: 'write', what: op.what, action: op.action }); // 쓰기는 한 번 쓸 때마다 문지기(상한·호출 기록)
   else {
-    g = await (st.read ??= gate(ctx, 'read'));
+    g = await (st.read ??= gate(ctx, { mode: 'read' }));
     if (!g.ok) st.read = null; // 거절은 기억하지 않는다
   }
   if (!g.ok) return g;
@@ -120,17 +124,18 @@ async function calendarsOf(ctx, s) {
 }
 
 // ---- 구글 부르기 ---------------------------------------------------------------------------------------------------
-const METHODS = new Set(['GET', 'POST', 'PATCH']); // 지우기(DELETE)·통째 바꾸기(PUT)는 보내지 않는다
+const METHODS = new Set(['GET', 'POST', 'PATCH']); // 통째 바꾸기는 보내지 않는다. 지우기는 undoCreated만(아래 UNDO 표식)
+const UNDO = Symbol('undo'); // 이 파일 안에서만 쓰는 표식: 이것 없이는 위 셋 말고 다른 방식으로 부를 수 없다
 const fetchOf = (ctx) => (typeof ctx?.fetch === 'function' ? ctx.fetch : globalThis.fetch);
 // → { ok: true, data } | { ok: false, code, status? }
-// code: NOT_CONNECTED(401·권한 모자람) · RATE_LIMITED · NOT_FOUND(404·410) · UNKNOWN(시간 넘김·통신 끊김·5xx = 됐는지 모름) · FAILED
-async function google(ctx, s, url, { method = 'GET', body } = {}) {
-  if (!GOOGLE_HOSTS.some((h) => url.startsWith(h)) || !METHODS.has(method)) return fail('FAILED');
+// code: NOT_CONNECTED(401·권한 모자람) · RATE_LIMITED · NOT_FOUND(404·410) · CHANGED(412) · UNKNOWN(시간 넘김·통신 끊김·5xx = 됐는지 모름) · FAILED
+async function google(ctx, s, url, { method = 'GET', body, ifMatch, only } = {}) {
+  if (!GOOGLE_HOSTS.some((h) => url.startsWith(h)) || !(METHODS.has(method) || only === UNDO)) return fail('FAILED');
   let r;
   try {
     r = await fetchOf(ctx)(url, {
       method,
-      headers: { Authorization: `Bearer ${s.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      headers: { Authorization: `Bearer ${s.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(ifMatch ? { 'If-Match': ifMatch } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: 'error',
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -138,6 +143,7 @@ async function google(ctx, s, url, { method = 'GET', body } = {}) {
   } catch {
     return fail('UNKNOWN');
   }
+  if (r.status === 204) return { ok: true, data: {} };
   let d = null;
   try { d = await r.json(); } catch { d = null; }
   if (r.ok) return d && typeof d === 'object' ? { ok: true, data: d } : fail('UNKNOWN');
@@ -145,6 +151,7 @@ async function google(ctx, s, url, { method = 'GET', body } = {}) {
   if (status >= 500 || status === 408) return { ...fail('UNKNOWN'), status };
   if (status === 401) return { ...fail('NOT_CONNECTED'), status };
   if (status === 404 || status === 410) return { ...fail('NOT_FOUND'), status };
+  if (status === 412) return { ...fail('CHANGED'), status };
   if (status === 429) return { ...fail('RATE_LIMITED'), status };
   if (status === 403) {
     const hint = JSON.stringify(d?.error ?? {}).slice(0, 2000);
@@ -218,7 +225,7 @@ export async function getTask(ctx, taskId) {
 export async function addTask(ctx, { title, due = null, notes = '' } = {}) {
   const name = oneLine(title, MAX_TITLE);
   if (!name || (due !== null && !isDay(due))) return fail('BAD_INPUT');
-  const s = await session(ctx, 'write');
+  const s = await session(ctx, { what: 'task', action: 'create' });
   if (!s.ok) return s;
   const body = { title: name, notes: clean(notes, MAX_NOTES) };
   if (due) body.due = due + 'T00:00:00.000Z';
@@ -228,7 +235,7 @@ export async function addTask(ctx, { title, due = null, notes = '' } = {}) {
 }
 async function patchTask(ctx, taskId, patch) {
   if (typeof taskId !== 'string' || !TASK_ID.test(taskId)) return fail('BAD_INPUT');
-  const s = await session(ctx, 'write');
+  const s = await session(ctx, { what: 'task', action: 'edit' });
   if (!s.ok) return s;
   const r = await google(ctx, s, `${TASKS}/${encodeURIComponent(taskId)}`, { method: 'PATCH', body: patch });
   return r.ok ? { ok: true, task: normTask(r.data) } : fail(r.code);
@@ -257,7 +264,7 @@ function normEvent(e, calendarId, cal, workKey) {
     location: oneLine(e.location, 500), url: typeof e.htmlLink === 'string' && e.htmlLink.startsWith('https://') ? e.htmlLink : '',
     recurring: !!(e.recurringEventId || (Array.isArray(e.recurrence) && e.recurrence.length)),
     own: cal?.accessRole === 'owner', work: !workKey || calendarKey(cal?.summary) === workKey,
-    etag: typeof e.etag === 'string' ? e.etag : '',
+    etag: typeof e.etag === 'string' ? e.etag : '', updated: typeof e.updated === 'string' ? e.updated : null,
   };
 }
 const byStart = (a, b) => a.day.localeCompare(b.day) || (a.allDay === b.allDay ? 0 : a.allDay ? -1 : 1) || a.startMs - b.startMs || a.title.localeCompare(b.title, 'ko');
@@ -337,7 +344,7 @@ async function writeCalendar(ctx, s) {
 export async function addEvent(ctx, { title, day, time = null, endDay = null, endTime = null, location = '', notes = '' } = {}) {
   const name = oneLine(title, MAX_TITLE), when = eventTimes({ day, time, endDay, endTime });
   if (!name || !when) return fail('BAD_INPUT');
-  const s = await session(ctx, 'write');
+  const s = await session(ctx, { what: 'event', action: 'create' });
   if (!s.ok) return s;
   const w = await writeCalendar(ctx, s);
   if (!w.ok) return w;
@@ -364,4 +371,43 @@ export async function findSameEvent(ctx, { title, day, time = null } = {}) {
     if (e && e.allDay === !time && e.startMs === wantMs && sameText(e.title, title)) return { ok: true, event: e, calendarName: oneLine(w.cal.summary, 100) };
   }
   return { ok: true, event: null };
+}
+
+// ---- 만들기 되돌리기(지우는 곳은 여기 한 곳) -----------------------------------------------------------------------
+// 사용자 결정: 봇이 방금 만든 것만, 10분 안. 일반 지우기 길이 아니다. 아래를 모두 지나야 지운다.
+//  ① slot: core가 서버 표(app_tg_bot_messages)에서 읽어 준 '이 봇 메시지가 만든 기록'. 종류·id·만든 때의 etag가 요청과 같아야 한다.
+//  ② 만든 지 10분 안(at = 만든 때 서버가 단추 자료에 적어 둔 시각).
+//  ③ 문지기 쓰기(action 'undo')를 먼저 통과.
+//  ④ 일정은 내가 주인인 달력만. 되풀이 일정·손님 있는 일정은 거절.
+//  ⑤ 구글에서 지금 다시 읽어 etag·updated가 만든 때와 똑같을 때만(바뀌었거나 끝냈으면 CHANGED).
+//  ⑥ 지우기 요청에 If-Match(만든 때 etag)를 실어, 읽은 뒤 바뀐 것도 구글이 거절하게 한다(할 일 API가 이 머리글을 따르는지는 추정).
+// 할 일은 지우면 사용자가 되살릴 화면이 없다(추정). 일정은 구글 달력 휴지통으로 간다(추정).
+// → { ok: true, gone } | { ok: false, code }  code: NOT_FOUND(서버 기록 없음·다름) · EXPIRED · CHANGED · REFUSED(되풀이·손님) · NOT_ALLOWED · …
+export const UNDO_WINDOW_MS = 10 * 60 * 1000;
+export async function undoCreated(ctx, { kind, id, calendarId = null, etag, updated = null, at, slot } = {}) {
+  const isEvent = kind === 'event';
+  if (!isEvent && kind !== 'task') return fail('BAD_INPUT');
+  if (typeof id !== 'string' || !(isEvent ? EVENT_ID : TASK_ID).test(id) || typeof etag !== 'string' || !etag || etag.length > 200 || !Number.isFinite(at)) return fail('BAD_INPUT');
+  if (isEvent && (typeof calendarId !== 'string' || !calendarId || calendarId.length > 200 || /[\u0000-\u001f\u007f]/.test(calendarId))) return fail('BAD_INPUT');
+  if (!slot || typeof slot !== 'object' || slot.kind !== (isEvent ? 'google_event' : 'google_task') || slot.id !== id || String(slot.version ?? '') !== etag) return fail('NOT_FOUND');
+  const age = nowMs(ctx) - at;
+  if (!(age >= 0 && age <= UNDO_WINDOW_MS)) return fail('EXPIRED');
+  const s = await session(ctx, { what: kind, action: 'undo' });
+  if (!s.ok) return s;
+  let url = `${TASKS}/${encodeURIComponent(id)}`;
+  if (isEvent) {
+    const list = await calendarsOf(ctx, s);
+    if (!list.ok) return fail(list.code === 'UNKNOWN' ? 'UNAVAILABLE' : list.code === 'NOT_FOUND' ? 'FAILED' : list.code);
+    if (calOf(list.items, calendarId)?.accessRole !== 'owner') return fail('NOT_ALLOWED');
+    url = `${CAL}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}`;
+  }
+  const cur = await google(ctx, s, url);
+  if (!cur.ok) return cur.code === 'NOT_FOUND' ? { ok: true, gone: true } : fail(cur.code === 'UNKNOWN' ? 'UNAVAILABLE' : cur.code);
+  const now = cur.data;
+  if (isEvent ? now.status === 'cancelled' : now.deleted === true) return { ok: true, gone: true };
+  if (isEvent && (now.recurringEventId || (Array.isArray(now.recurrence) && now.recurrence.length) || (Array.isArray(now.attendees) && now.attendees.length))) return fail('REFUSED');
+  if (now.etag !== etag || (updated !== null && now.updated !== updated) || (!isEvent && now.status === 'completed')) return fail('CHANGED');
+  const gone = await google(ctx, s, isEvent ? `${url}?sendUpdates=none` : url, { method: 'DELETE', ifMatch: etag, only: UNDO });
+  if (!gone.ok) return gone.code === 'NOT_FOUND' ? { ok: true, gone: true } : fail(gone.code);
+  return { ok: true, gone: false };
 }

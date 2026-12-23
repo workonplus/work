@@ -57,6 +57,7 @@ const NOW = Date.parse('2026-12-24T10:00:00+09:00'); // 목요일
 const USER = '11111111-1111-4111-8111-111111111111';
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+const PASS = { ok: true, data: { ok: true, user_id: USER, workspace_id: '22222222-2222-4222-8222-222222222222' } };
 function world(over = {}) {
   const w = {
     now: NOW,
@@ -70,7 +71,7 @@ function world(over = {}) {
     ],
     tasks: [],
     events: {}, // 달력 id → 일정 배열
-    gate: { read: { ok: true }, write: { ok: true } },
+    gate: { read: PASS, write: PASS },
     alert: { ok: true, data: {} },
     faults: [], // { match(url, method), respond(handle) } 한 번 쓰고 빠진다(once: false면 계속)
     log: { tools: [], service: [], google: [] },
@@ -84,7 +85,7 @@ function world(over = {}) {
     appUrl: (path) => 'https://app.example.test/app/' + path,
     tool: async (name, args) => {
       w.log.tools.push({ name, args });
-      if (name === 'tgb_google_gate') return args.op in w.gate ? w.gate[args.op] : { ok: false, code: 'NOT_ALLOWED' };
+      if (name === 'tgb_google_gate') return args.mode in w.gate ? w.gate[args.mode] : { ok: false, code: 'NOT_ALLOWED' };
       if (name === 'tgb_alert_time_set') return w.alert;
       return { ok: false, code: 'NOT_READY' };
     },
@@ -118,7 +119,8 @@ function world(over = {}) {
           const t = w.tasks.find((x) => x.id === m[1]);
           if (!t) return json({ error: { code: 404 } }, 404);
           if (method === 'GET') return json(t);
-          if (method === 'PATCH') { Object.assign(t, body, { etag: '"e' + (++w.seq) + '"' }); if (body.due === null) delete t.due; return json(t); }
+          if (method === 'PATCH') { Object.assign(t, body, { etag: '"e' + (++w.seq) + '"', updated: new Date(w.now + 1000).toISOString() }); if (body.due === null) delete t.due; return json(t); }
+          if (method === 'DELETE') { if (init.headers?.['If-Match'] !== t.etag) return json({ error: { code: 412 } }, 412); w.tasks.splice(w.tasks.indexOf(t), 1); return new Response(null, { status: 204 }); }
         }
         if (p === '/calendar/v3/users/me/calendarList') return json({ items: w.calendars });
         if ((m = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(p))) {
@@ -129,14 +131,18 @@ function world(over = {}) {
             return json({ items: (w.events[id] || []).filter((e) => at(e.start) < b && at(e.end) > a).sort((x, y) => at(x.start) - at(y.start)) });
           }
           if (method === 'POST') {
-            const e = { id: 'ev' + (++w.seq), etag: '"v' + w.seq + '"', status: 'confirmed', htmlLink: 'https://www.google.com/calendar/event?eid=x' + w.seq, ...body };
+            const e = { id: 'ev' + (++w.seq), etag: '"v' + w.seq + '"', status: 'confirmed', updated: new Date(w.now).toISOString(), htmlLink: 'https://www.google.com/calendar/event?eid=x' + w.seq, ...body };
             (w.events[id] ||= []).push(e);
             return json(e);
           }
         }
-        if ((m = /^\/calendar\/v3\/calendars\/([^/]+)\/events\/([^/]+)$/.exec(p)) && method === 'GET') {
-          const e = (w.events[calKey(m[1])] || []).find((x) => x.id === m[2]);
-          return e ? json(e) : json({ error: { code: 404 } }, 404);
+        if ((m = /^\/calendar\/v3\/calendars\/([^/]+)\/events\/([^/]+)$/.exec(p)) && (method === 'GET' || method === 'DELETE')) {
+          const list = w.events[calKey(m[1])] || [], e = list.find((x) => x.id === m[2]);
+          if (!e) return json({ error: { code: 404 } }, 404);
+          if (method === 'GET') return json(e);
+          if (init.headers?.['If-Match'] !== e.etag) return json({ error: { code: 412 } }, 412);
+          list.splice(list.indexOf(e), 1);
+          return new Response(null, { status: 204 });
         }
         return json({ error: { code: 400, message: 'unexpected' } }, 400);
       }
@@ -145,7 +151,7 @@ function world(over = {}) {
   return w;
 }
 const posts = (w, part) => w.log.google.filter((g) => g.method === 'POST' && g.url.includes(part));
-const gates = (w, op) => w.log.tools.filter((t) => t.name === 'tgb_google_gate' && (!op || t.args.op === op));
+const gates = (w, mode) => w.log.tools.filter((t) => t.name === 'tgb_google_gate' && (!mode || t.args.mode === mode));
 const alerts = (w) => w.log.tools.filter((t) => t.name === 'tgb_alert_time_set').map((t) => t.args);
 const cmd = (name, title = '', body = '') => ({ name, title, body, raw: [name + (title ? ' ' + title : ''), body].filter(Boolean).join('\n'), messageId: 1, replyTo: null, forwarded: null, files: [], date: NOW });
 const run = (w, name, title, body) => bot.commands[name].run(w.ctx, cmd(name, title, body));
@@ -172,7 +178,7 @@ test('문지기를 통과하기 전에는 서버 열쇠로 아무것도 읽지 �
 });
 
 test('문지기가 답하지 않거나 모르는 답이면 막힌 것으로 본다(UNAVAILABLE, 읽기 0)', async () => {
-  for (const bad of [{ ok: false, code: 'UNKNOWN' }, null, { ok: 'yes' }, {}]) {
+  for (const bad of [{ ok: false, code: 'UNKNOWN' }, { ok: false, code: 'BAD_INPUT' }, null, { ok: 'yes' }, {}]) {
     const w = world({ gate: { read: bad, write: bad } });
     assert.deepEqual(await api.listTasks(w.ctx), { ok: false, code: 'UNAVAILABLE' });
     assert.deepEqual(await api.addTask(w.ctx, { title: '가상 할 일' }), { ok: false, code: 'UNAVAILABLE' });
@@ -195,22 +201,23 @@ test('읽기는 같은 ctx에서 문지기 한 번, 쓰기는 쓸 때마다 한 
   assert.equal(gates(w, 'write').length, 0);
   assert.equal(w.log.tools[0].name, 'tgb_google_gate'); // 문지기가 가장 먼저
   await api.addTask(w.ctx, { title: '가상 할 일 하나' }); await api.addTask(w.ctx, { title: '가상 할 일 둘' });
-  assert.equal(gates(w, 'write').length, 2);
+  assert.deepEqual(gates(w, 'write').map((t) => t.args), [{ mode: 'write', what: 'task', action: 'create' }, { mode: 'write', what: 'task', action: 'create' }]);
+  assert.deepEqual(gates(w, 'read')[0].args, { mode: 'read' });
   // 다른 ctx(다른 메시지)는 문지기를 새로 거친다
   const other = world();
   await api.listTasks(other.ctx);
   assert.equal(gates(other, 'read').length, 1);
   // 읽기는 통과했지만 쓰기가 막히면 구글에 쓰지 않는다
-  const w2 = world({ gate: { read: { ok: true }, write: { ok: false, code: 'RATE_LIMITED' } } });
+  const w2 = world({ gate: { read: PASS, write: { ok: false, code: 'RATE_LIMITED' } } });
   assert.equal((await api.listTasks(w2.ctx)).ok, true);
   assert.deepEqual(await api.addTask(w2.ctx, { title: '가상 할 일' }), { ok: false, code: 'RATE_LIMITED' });
   assert.deepEqual(await api.setTaskDone(w2.ctx, 'task1', true), { ok: false, code: 'RATE_LIMITED' });
   assert.deepEqual(await api.addEvent(w2.ctx, { title: '가상회의', day: '2026-12-28' }), { ok: false, code: 'RATE_LIMITED' });
   assert.equal(w2.log.google.filter((g) => g.method !== 'GET').length, 0);
   // 읽기 문지기 거절은 기억하지 않는다(풀리면 다시 된다)
-  const w3 = world({ gate: { read: { ok: false, code: 'RATE_LIMITED' }, write: { ok: true } } });
+  const w3 = world({ gate: { read: { ok: false, code: 'RATE_LIMITED' }, write: PASS } });
   assert.equal((await api.listTasks(w3.ctx)).ok, false);
-  w3.gate.read = { ok: true };
+  w3.gate.read = PASS;
   assert.equal((await api.listTasks(w3.ctx)).ok, true);
 });
 
@@ -413,25 +420,38 @@ test('일정 더하기: 한국 시간, 끝 시각 없으면 1시간, 하루 종�
 });
 
 // ---- 정적 확인 ------------------------------------------------------------------------------------------------------
-test('정적: 지우기·되돌리기·로그가 없다, 서버 열쇠 길은 google-api.mjs의 세 표뿐', () => {
+test('정적: 지우기(DELETE)는 undoCreated 한 곳에만, 로그 없음, 서버 열쇠 길은 google-api.mjs의 세 표뿐', () => {
   const apiSrc = readFileSync(new URL('google-api.mjs', root), 'utf8'), featSrc = readFileSync(new URL('features/google.mjs', root), 'utf8');
   const code = (s) => s.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n').replace(/\s\/\/ .*$/gm, '');
-  for (const src of [code(apiSrc), code(featSrc)]) {
+  const apiCode = code(apiSrc), featCode = code(featSrc);
+  for (const src of [apiCode, featCode]) {
     assert.doesNotMatch(src, /console\s*\./);
-    assert.doesNotMatch(src, /['"`](DELETE|PUT)['"`]/);
+    assert.doesNotMatch(src, /['"`]PUT['"`]/);
     assert.doesNotMatch(src, /events\/[^'"`]*\/move|\/clear\b/);
   }
-  assert.doesNotMatch(code(featSrc), /serviceFetch|googleapis|undo(?!ne)|되돌리기/i);
-  assert.doesNotMatch(code(apiSrc), /export\s+(const|async\s+function|function)\s+\w*(delete|remove|undo)\w*/i);
-  assert.equal((code(apiSrc).match(/ctx\.serviceFetch\(/g) || []).length, 1);
-  const tables = [...code(apiSrc).matchAll(/[`'](app_[a-z_]+|public_policy_drive_config)\?/g)].map((m) => m[1]);
+  // 지우기 낱말은 모듈 전체에 딱 한 번, undoCreated 함수 안에만 있다. 기능 파일에는 없다.
+  assert.equal((apiCode.match(/DELETE/g) || []).length, 1);
+  assert.equal((featCode.match(/DELETE/g) || []).length, 0);
+  const start = apiCode.indexOf('export async function undoCreated(');
+  assert.ok(start > 0 && apiCode.indexOf('DELETE') > start);
+  assert.equal(apiCode.indexOf('\nexport ', start + 10), -1); // undoCreated가 마지막 함수다 → 그 뒤의 DELETE는 이 함수 안
+  // 지우기를 여는 표식(UNDO)은 정의·검사·undoCreated 호출 세 곳뿐이고 내보내지 않는다
+  assert.equal((apiCode.match(/\bUNDO\b/g) || []).length, 3);
+  assert.doesNotMatch(apiCode, /export[^\n]*\bUNDO\b/);
+  assert.equal(api.UNDO, undefined);
+  // 지우는 내보낸 함수는 undoCreated 하나, 기능 파일에서 부르는 곳도 한 곳(google.undo)
+  assert.deepEqual(Object.keys(api).filter((k) => /undo|delete|remove/i.test(k)).sort(), ['UNDO_WINDOW_MS', 'undoCreated']);
+  assert.equal((featCode.match(/api\.undoCreated\(/g) || []).length, 1);
+  assert.doesNotMatch(featCode, /serviceFetch|googleapis/);
+  assert.equal((apiCode.match(/ctx\.serviceFetch\(/g) || []).length, 1);
+  const tables = [...apiCode.matchAll(/[`'](app_[a-z_]+|public_policy_drive_config)\?/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(tables)].sort(), ['app_google_calendar_connections', 'app_profiles', 'public_policy_drive_config']);
-  // 기능 목록 약속(build.md 3절)
+  // 기능 목록 약속(build.md 3절) + core의 동작 이름 규칙(기능.동작, 점 하나)
   assert.equal(feature.id, 'google');
   assert.deepEqual(Object.keys(feature.commands), ['할일', '일정', '오늘', '내일', '이번주']);
   for (const c of Object.values(feature.commands)) { assert.equal(typeof c.help, 'string'); assert.equal(typeof c.run, 'function'); }
-  for (const name of Object.keys(feature.actions)) assert.match(name, /^google\.[A-Za-z.]+$/);
-  assert.ok(!Object.keys(feature.actions).some((n) => /undo(?!ne)|delete|remove/.test(n)));
+  for (const name of Object.keys(feature.actions)) assert.match(name, /^[a-z][a-z0-9_]{0,30}\.[a-zA-Z][a-zA-Z0-9_]{0,30}$/);
+  assert.deepEqual(Object.keys(feature.actions).filter((n) => /undo(?!ne)|delete|remove/i.test(n)), ['google.undo']);
 });
 
 // ---- 명령 -----------------------------------------------------------------------------------------------------------
@@ -441,8 +461,9 @@ test('할일 내일 15:00 …: 구글에는 날짜로, 알림 시각은 알림 �
   assert.deepEqual(posts(w, '/tasks').map((p) => p.body), [{ title: '가상 자료 보내기', notes: '메모 둘째 줄', due: '2026-12-25T00:00:00.000Z' }]);
   assert.deepEqual(alerts(w), [{ task_id: 'task1', at: '2026-12-25T15:00:00+09:00' }]);
   assert.equal(reply.text, '할 일 만들었어요\n제목: 가상 자료 보내기\n날짜: 12/25(금) 15:00\n그 시각에 알려 드릴게요.');
-  // [되돌리기] 없음: record에 undo가 없고 단추도 없다 → core는 [열기]만 붙인다
-  assert.deepEqual(reply.record, { kind: 'google_task', id: 'task1', version: '"e1"', title: '가상 자료 보내기', url: 'https://app.example.test/app/?view=tasks' });
+  // record.undo → core가 한 번 쓰는 [되돌리기]를 붙인다. 자료에는 만든 때의 etag·updated·시각
+  assert.deepEqual(reply.record, { kind: 'google_task', id: 'task1', version: '"e1"', title: '가상 자료 보내기', url: 'https://app.example.test/app/?view=tasks',
+    undo: { action: 'google.undo', data: { kind: 'task', id: 'task1', etag: '"e1"', updated: new Date(NOW).toISOString(), at: NOW } } });
   assert.equal(reply.buttons, undefined);
   assert.equal(gates(w, 'write').length, 1);
 });
@@ -490,14 +511,14 @@ test('할일: 지난 날짜(past)는 제목·날짜를 보이고 확인한 뒤�
   assert.equal(reply.text, '지난 날짜예요.\n제목: 가상 보고 올리기\n날짜: 12/23(수)\n그래도 만들까요?');
   assert.equal(w.tasks.length, 0);
   assert.equal(w.log.google.length, 0);
-  assert.deepEqual(allButtons(reply).map((b) => [b.label, b.action]), [['그래도 만들기', 'google.task.add'], ['그만', 'google.cancel']]);
+  assert.deepEqual(allButtons(reply).map((b) => [b.label, b.action]), [['그래도 만들기', 'google.taskMake'], ['그만', 'google.cancel']]);
   assert.match((await act(w, 'google.cancel', {})).text, /만들지 않았어요/);
   assert.equal(w.tasks.length, 0);
-  const made = await act(w, 'google.task.add', allButtons(reply)[0].data);
+  const made = await act(w, 'google.taskMake', allButtons(reply)[0].data);
   assert.equal(made.text, '할 일 만들었어요\n제목: 가상 보고 올리기\n날짜: 12/23(수)');
   assert.equal(w.tasks.length, 1);
-  assert.match((await act(w, 'google.task.add', { title: '', due: '2026-12-23' })).text, /만들지 않았어요/);
-  assert.match((await act(w, 'google.task.add', { title: '가상', due: 'x' })).text, /만들지 않았어요/);
+  assert.match((await act(w, 'google.taskMake', { title: '', due: '2026-12-23' })).text, /만들지 않았어요/);
+  assert.match((await act(w, 'google.taskMake', { title: '가상', due: 'x' })).text, /만들지 않았어요/);
   assert.equal(w.tasks.length, 1);
 });
 
@@ -516,7 +537,7 @@ test('낱말이 날짜로 읽혀도 답에서 바로 보인다: 읽은 날짜·�
   }
 });
 
-test('할일(내용 없이): 남은 할 일과 줄마다 [끝냄]·[내일로], 끝냄 → 끝냄 취소, 내일로 → 원래 날짜로', async () => {
+test('할일(내용 없이): 남은 할 일과 줄마다 [끝냄]·[내일로], 끝냄 → 끝냄 취소, 내일로 → 원래 날짜로 — 지우지 않는다', async () => {
   const w = world();
   w.tasks.push(
     { id: 'a', etag: '"1"', title: '가상 보고 준비', due: '2026-12-26T00:00:00.000Z', status: 'needsAction' },
@@ -526,37 +547,37 @@ test('할일(내용 없이): 남은 할 일과 줄마다 [끝냄]·[내일로], 
   const list = await run(w, '할일');
   assert.equal(list.text, '남은 할 일 3개\n1. 지난 일 · 12/20(일) 지남\n2. 가상 보고 준비 · 12/26(토)\n3. 기한 없는 일 · 기한 없음');
   assert.deepEqual(list.buttons.map((row) => row.map((b) => [b.label, b.action, b.data])), [
-    [['1 끝냄', 'google.task.done', { id: 'c' }], ['1 내일로', 'google.task.tomorrow', { id: 'c' }]],
-    [['2 끝냄', 'google.task.done', { id: 'a' }], ['2 내일로', 'google.task.tomorrow', { id: 'a' }]],
-    [['3 끝냄', 'google.task.done', { id: 'b' }], ['3 내일로', 'google.task.tomorrow', { id: 'b' }]],
-    [['새 할 일', 'google.task.new', {}]],
+    [['1 끝냄', 'google.taskDone', { id: 'c' }], ['1 내일로', 'google.taskTomorrow', { id: 'c' }]],
+    [['2 끝냄', 'google.taskDone', { id: 'a' }], ['2 내일로', 'google.taskTomorrow', { id: 'a' }]],
+    [['3 끝냄', 'google.taskDone', { id: 'b' }], ['3 내일로', 'google.taskTomorrow', { id: 'b' }]],
+    [['새 할 일', 'google.taskNew', {}]],
   ]);
-  assert.equal((await act(w, 'google.task.list', {})).text, list.text);
-  const done = await act(w, 'google.task.done', { id: 'c' });
+  assert.equal((await act(w, 'google.taskList', {})).text, list.text);
+  const done = await act(w, 'google.taskDone', { id: 'c' });
   assert.equal(done.text, '끝냈어요 · 지난 일');
   assert.equal(w.tasks.find((t) => t.id === 'c').status, 'completed');
-  assert.deepEqual(allButtons(done).map((b) => [b.label, b.action, b.data]), [['끝냄 취소', 'google.task.undone', { id: 'c' }]]);
-  assert.equal((await act(w, 'google.task.undone', { id: 'c' })).text, '다시 남은 할 일로 돌렸어요 · 지난 일');
+  assert.deepEqual(allButtons(done).map((b) => [b.label, b.action, b.data]), [['끝냄 취소', 'google.taskUndone', { id: 'c' }]]);
+  assert.equal((await act(w, 'google.taskUndone', { id: 'c' })).text, '다시 남은 할 일로 돌렸어요 · 지난 일');
   assert.equal(w.tasks.find((t) => t.id === 'c').status, 'needsAction');
 
-  const moved = await act(w, 'google.task.tomorrow', { id: 'a' });
+  const moved = await act(w, 'google.taskTomorrow', { id: 'a' });
   assert.equal(moved.text, '12/25(금)로 옮겼어요 · 가상 보고 준비');
   assert.equal(w.tasks.find((t) => t.id === 'a').due, '2026-12-25T00:00:00.000Z');
-  assert.deepEqual(allButtons(moved).map((b) => [b.label, b.action, b.data]), [['원래 날짜로', 'google.task.move', { id: 'a', due: '2026-12-26', back: true }]]);
-  const back = await act(w, 'google.task.move', allButtons(moved)[0].data);
+  assert.deepEqual(allButtons(moved).map((b) => [b.label, b.action, b.data]), [['원래 날짜로', 'google.taskMove', { id: 'a', due: '2026-12-26', back: true }]]);
+  const back = await act(w, 'google.taskMove', allButtons(moved)[0].data);
   assert.equal(back.text, '12/26(토)로 옮겼어요 · 가상 보고 준비');
   assert.equal(back.buttons, undefined);
   // 기한 없는 일을 내일로 → 원래(기한 없음)로
-  const m2 = await act(w, 'google.task.tomorrow', { id: 'b' });
-  assert.equal((await act(w, 'google.task.move', allButtons(m2)[0].data)).text, '기한 없음으로 돌렸어요 · 기한 없는 일');
+  const m2 = await act(w, 'google.taskTomorrow', { id: 'b' });
+  assert.equal((await act(w, 'google.taskMove', allButtons(m2)[0].data)).text, '기한 없음으로 돌렸어요 · 기한 없는 일');
   assert.equal('due' in w.tasks.find((t) => t.id === 'b'), false);
   // 이미 끝낸 일은 옮기지 않는다, 없는 할 일·이상한 값
-  await act(w, 'google.task.done', { id: 'c' });
-  assert.equal((await act(w, 'google.task.tomorrow', { id: 'c' })).text, '이미 끝낸 할 일이에요 · 지난 일');
-  assert.match((await act(w, 'google.task.done', { id: 'zzz' })).text, /찾지 못했어요/);
-  assert.match((await act(w, 'google.task.tomorrow', { id: 'zzz' })).text, /찾지 못했어요/);
-  assert.match((await act(w, 'google.task.move', { id: 'a', due: '2026-99-99' })).text, /바뀐 것은 없어요/);
-  assert.match((await act(w, 'google.task.done', {})).text, /바뀐 것은 없어요/);
+  await act(w, 'google.taskDone', { id: 'c' });
+  assert.equal((await act(w, 'google.taskTomorrow', { id: 'c' })).text, '이미 끝낸 할 일이에요 · 지난 일');
+  assert.match((await act(w, 'google.taskDone', { id: 'zzz' })).text, /찾지 못했어요/);
+  assert.match((await act(w, 'google.taskTomorrow', { id: 'zzz' })).text, /찾지 못했어요/);
+  assert.match((await act(w, 'google.taskMove', { id: 'a', due: '2026-99-99' })).text, /바뀐 것은 없어요/);
+  assert.match((await act(w, 'google.taskDone', {})).text, /바뀐 것은 없어요/);
   assert.equal(w.log.google.filter((g) => !['GET', 'POST', 'PATCH'].includes(g.method)).length, 0);
 });
 
@@ -583,6 +604,7 @@ test('저장됐는지 모르면 "확인 못 했어요" + [다시 확인] — 이
   const again = await act(w, 'google.recheck', allButtons(reply)[0].data);
   assert.equal(again.text, '만들어져 있어요\n제목: 가상 자료 보내기\n날짜: 12/25(금) 15:00\n그 시각에 알려 드릴게요.');
   assert.equal(again.record.id, 'task1');
+  assert.equal(again.record.undo, undefined); // 다시 확인으로 찾은 것에는 되돌리기를 붙이지 않는다
   assert.equal(w.tasks.length, 1);
   assert.equal(posts(w, '/tasks').length, 1);
   assert.deepEqual(alerts(w), [{ task_id: 'task1', at: '2026-12-25T15:00:00+09:00' }]);
@@ -626,7 +648,8 @@ test('일정 12/28 14:00 가상회의 @회의실: 내 달력에 1시간짜리로
   assert.match(p[0].url, /calendars\/me%40example\.test\/events$/);
   assert.deepEqual(p[0].body, { summary: '가상회의', description: '안건 메모', location: '가상 회의실', start: { dateTime: '2026-12-28T14:00:00+09:00', timeZone: 'Asia/Seoul' }, end: { dateTime: '2026-12-28T15:00:00+09:00', timeZone: 'Asia/Seoul' } });
   assert.equal(reply.text, '일정 만들었어요\n제목: 가상회의\n날짜: 12/28(월) 14:00~15:00\n장소: 가상 회의실\n달력: 가상 내 달력');
-  assert.deepEqual(reply.record, { kind: 'google_event', id: 'ev1', version: '"v1"', title: '가상회의', url: 'https://app.example.test/app/?view=calendar&date=2026-12-28' });
+  assert.deepEqual(reply.record, { kind: 'google_event', id: 'ev1', version: '"v1"', title: '가상회의', url: 'https://app.example.test/app/?view=calendar&date=2026-12-28',
+    undo: { action: 'google.undo', data: { kind: 'event', calendarId: 'me@example.test', id: 'ev1', etag: '"v1"', updated: new Date(NOW).toISOString(), at: NOW } } });
   assert.equal(reply.buttons, undefined);
   const day = await run(w, '일정', '12/30 가상행사');
   assert.equal(day.text, '일정 만들었어요\n제목: 가상행사\n날짜: 12/30(수) 하루 종일\n달력: 가상 내 달력');
@@ -645,26 +668,26 @@ test('일정: 날짜 없음·못 알아들음·제목 없음은 만들지 않는
   const past = await run(w, '일정', '12/23 14:00 가상회의');
   assert.equal(past.text, '지난 날짜예요.\n제목: 가상회의\n날짜: 12/23(수) 14:00\n그래도 만들까요?');
   assert.equal(w.log.google.length, 0);
-  assert.match((await act(w, 'google.event.add', allButtons(past)[0].data)).text, /^일정 만들었어요\n제목: 가상회의\n날짜: 12\/23\(수\) 14:00~15:00/);
-  assert.match((await act(w, 'google.event.add', { title: '가상', day: 'x' })).text, /만들지 않았어요/);
+  assert.match((await act(w, 'google.eventMake', allButtons(past)[0].data)).text, /^일정 만들었어요\n제목: 가상회의\n날짜: 12\/23\(수\) 14:00~15:00/);
+  assert.match((await act(w, 'google.eventMake', { title: '가상', day: 'x' })).text, /만들지 않았어요/);
   const ask = await run(w, '일정');
-  assert.deepEqual(ask.expect, { action: 'google.event.input', data: {} });
-  const made = await act(w, 'google.event.input', { input: { ...cmd(null), raw: '12/28 14:00 가상회의\n메모' } });
+  assert.deepEqual(ask.expect, { action: 'google.eventInput', data: {} });
+  const made = await act(w, 'google.eventInput', { input: { ...cmd(null), raw: '12/28 14:00 가상회의\n메모' } });
   assert.match(made.text, /^일정 만들었어요\n제목: 가상회의\n날짜: 12\/28\(월\) 14:00~15:00/);
   assert.equal(posts(w, '/events')[1].body.description, '메모');
 });
 
 test('기다리는 답: 전달된 글·빈 글로는 만들지 않는다', async () => {
   const w = world();
-  const ask = await act(w, 'google.task.new', {});
-  assert.deepEqual(ask.expect, { action: 'google.task.input', data: {} });
+  const ask = await act(w, 'google.taskNew', {});
+  assert.deepEqual(ask.expect, { action: 'google.taskInput', data: {} });
   const fwd = { input: { ...cmd(null), raw: '내일 가상 자료 보내기', forwarded: { from: '가상 사람', at: NOW } } };
-  assert.match((await act(w, 'google.task.input', fwd)).text, /만들지 않았어요/);
-  assert.match((await act(w, 'google.event.input', fwd)).text, /만들지 않았어요/);
-  assert.match((await act(w, 'google.task.input', { input: { raw: '   ' } })).text, /만들지 않았어요/);
-  assert.match((await act(w, 'google.task.input', {})).text, /만들지 않았어요/);
+  assert.match((await act(w, 'google.taskInput', fwd)).text, /만들지 않았어요/);
+  assert.match((await act(w, 'google.eventInput', fwd)).text, /만들지 않았어요/);
+  assert.match((await act(w, 'google.taskInput', { input: { raw: '   ' } })).text, /만들지 않았어요/);
+  assert.match((await act(w, 'google.taskInput', {})).text, /만들지 않았어요/);
   assert.equal(w.log.google.length, 0);
-  const made = await act(w, 'google.task.input', { input: { ...cmd(null), raw: '내일 가상 자료 보내기\n메모' } });
+  const made = await act(w, 'google.taskInput', { input: { ...cmd(null), raw: '내일 가상 자료 보내기\n메모' } });
   assert.equal(made.text, '할 일 만들었어요\n제목: 가상 자료 보내기\n날짜: 12/25(금)');
   assert.equal(w.tasks[0].notes, '메모');
 });
@@ -677,6 +700,7 @@ test('일정도 모르면 [다시 확인]: 같은 제목·시작이 있으면 �
   assert.equal(reply.record, undefined);
   const again = await act(w, 'google.recheck', allButtons(reply)[0].data);
   assert.equal(again.text, '만들어져 있어요\n제목: 가상회의\n날짜: 12/28(월) 14:00~15:00\n장소: 가상 회의실\n달력: 가상 내 달력');
+  assert.equal(again.record.undo, undefined);
   assert.equal(posts(w, '/events').length, 1);
   assert.equal(w.events['me@example.test'].length, 1);
   // 안 만들어졌던 경우에는 그때 한 번
@@ -693,7 +717,7 @@ test('일정도 모르면 [다시 확인]: 같은 제목·시작이 있으면 �
 
 test('구글이 끊겨 있으면 앱에서 다시 연결하라고 답하고 아무것도 만들지 않는다', async () => {
   const w = world({ conn: null });
-  for (const reply of [await run(w, '할일', '내일 가상 자료 보내기'), await run(w, '일정', '12/28 14:00 가상회의'), await run(w, '할일'), await run(w, '오늘'), await run(w, '이번주'), await act(w, 'google.task.done', { id: 'a' })]) {
+  for (const reply of [await run(w, '할일', '내일 가상 자료 보내기'), await run(w, '일정', '12/28 14:00 가상회의'), await run(w, '할일'), await run(w, '오늘'), await run(w, '이번주'), await act(w, 'google.taskDone', { id: 'a' })]) {
     assert.equal(reply.text, '구글 연결이 끊겨 있어요. 앱 설정에서 구글 계정을 다시 연결해 주세요.');
     assert.equal(reply.record, undefined);
   }
@@ -701,7 +725,7 @@ test('구글이 끊겨 있으면 앱에서 다시 연결하라고 답하고 아�
 });
 
 test('문지기가 막으면 명령도 그 말을 하고 만들지 않는다', async () => {
-  const w = world({ gate: { read: { ok: true }, write: { ok: false, code: 'RATE_LIMITED' } } });
+  const w = world({ gate: { read: PASS, write: { ok: false, code: 'RATE_LIMITED' } } });
   assert.equal((await run(w, '할일', '내일 가상 자료 보내기')).text, '너무 잦아서 잠깐 막혔어요. 할 일은 만들지 않았어요. 잠시 뒤 다시 해 주세요.');
   assert.equal((await run(w, '일정', '12/28 14:00 가상회의')).text, '너무 잦아서 잠깐 막혔어요. 일정은 만들지 않았어요. 잠시 뒤 다시 해 주세요.');
   const off = world({ gate: { read: { ok: false, code: 'NOT_ALLOWED' }, write: { ok: false, code: 'NOT_ALLOWED' } } });
@@ -715,14 +739,14 @@ test('끝냄·날짜 옮기기가 됐는지 모르면 같은 동작으로 [다�
   const w = world();
   w.tasks.push({ id: 'a', title: '가상 보고 준비', due: '2026-12-26T00:00:00.000Z', status: 'needsAction' });
   w.faults.push({ match: (u, m) => m === 'PATCH', respond: () => json({}, 503) });
-  const r = await act(w, 'google.task.done', { id: 'a' });
+  const r = await act(w, 'google.taskDone', { id: 'a' });
   assert.equal(r.text, '확인 못 했어요. 끝냄이 됐는지 모르겠어요.');
-  assert.deepEqual(allButtons(r).map((b) => [b.action, b.data]), [['google.task.done', { id: 'a' }]]);
-  assert.equal((await act(w, 'google.task.done', { id: 'a' })).text, '끝냈어요 · 가상 보고 준비');
+  assert.deepEqual(allButtons(r).map((b) => [b.action, b.data]), [['google.taskDone', { id: 'a' }]]);
+  assert.equal((await act(w, 'google.taskDone', { id: 'a' })).text, '끝냈어요 · 가상 보고 준비');
   w.faults.push({ match: (u, m) => m === 'PATCH', respond: () => json({}, 503) });
-  const m = await act(w, 'google.task.move', { id: 'a', due: '2026-12-27', back: true });
+  const m = await act(w, 'google.taskMove', { id: 'a', due: '2026-12-27', back: true });
   assert.equal(m.text, '확인 못 했어요. 날짜가 옮겨졌는지 모르겠어요.');
-  assert.deepEqual(allButtons(m).map((b) => [b.action, b.data]), [['google.task.move', { id: 'a', due: '2026-12-27', back: true }]]);
+  assert.deepEqual(allButtons(m).map((b) => [b.action, b.data]), [['google.taskMove', { id: 'a', due: '2026-12-27', back: true }]]);
 });
 
 // ---- 오늘·내일·이번주 -----------------------------------------------------------------------------------------------
@@ -754,7 +778,7 @@ test('오늘: 하루 종일 일정 먼저·시각순, 할 일은 지난 것과 �
     '일정 3개', '· 하루 종일 가상행사', '· 09:30~10:00 가상회의 하나', '· 14:00~15:00 가상회의 둘 @가상 회의실', '',
     '할 일 2개', '· 지난 일 (12/22(화) 지남)', '· 오늘 마감',
   ].join('\n'));
-  assert.deepEqual(allButtons(reply).map((b) => [b.label, b.action]), [['할 일 목록', 'google.task.list']]);
+  assert.deepEqual(allButtons(reply).map((b) => [b.label, b.action]), [['할 일 목록', 'google.taskList']]);
   assert.equal(gates(w, 'read').length, 1);
   assert.equal(gates(w, 'write').length, 0);
   assert.equal(w.log.google.filter((g) => g.method !== 'GET').length, 0);
@@ -819,7 +843,7 @@ test('다른 기능이 넘기는 google.taskAdd: 제목을 날짜로 풀지 않�
   // 제목이 없으면 만들지 않는다. 문지기가 막으면 그 말을 한다
   for (const d of [{}, { title: '   ' }, { title: 42 }, null]) assert.match((await act(w, 'google.taskAdd', d)).text, /만들지 않았어요/);
   assert.equal(w.tasks.length, 1);
-  const off = world({ gate: { read: { ok: true }, write: { ok: false, code: 'NOT_ALLOWED' } } });
+  const off = world({ gate: { read: PASS, write: { ok: false, code: 'NOT_ALLOWED' } } });
   assert.equal((await act(off, 'google.taskAdd', { title: '가상 할 일' })).text, '이 연결로는 할 수 없어요. 할 일은 만들지 않았어요.');
   assert.equal(off.log.google.length, 0);
   // 긴 설명이 붙은 채 저장 여부를 모르면 [다시 확인]은 확인만 한다
@@ -829,4 +853,168 @@ test('다른 기능이 넘기는 google.taskAdd: 제목을 날짜로 풀지 않�
   assert.equal(r2.text, '확인 못 했어요. 할 일이 만들어졌는지 모르겠어요.');
   assert.match((await act(w2, 'google.recheck', allButtons(r2)[0].data)).text, /^만들어져 있어요\n제목: 가상 할 일\n날짜: 12\/24\(목\)$/);
   assert.equal(w2.tasks.length, 1);
+});
+
+// ---- 만들기 되돌리기(좁은 예외) -------------------------------------------------------------------------------------
+// core가 하는 일을 흉내 낸다: 만든 답의 record(kind·id·version)를 서버 표에 적어 두었다가, [되돌리기]를 누르면 slot으로 실어 준다.
+const slotOf = (reply) => ({ kind: reply.record.kind, id: reply.record.id, version: reply.record.version, day: null });
+const press = (w, reply, slot = slotOf(reply)) => act(w, reply.record.undo.action, { ...reply.record.undo.data, slot });
+const deletes = (w) => w.log.google.filter((g) => g.method === 'DELETE');
+
+test('되돌리기: 방금 만든 할 일을 10분 안에, 바뀌지 않았을 때만 지운다(문지기 쓰기 먼저, If-Match)', async () => {
+  const w = world();
+  const made = await run(w, '할일', '내일 가상 자료 보내기');
+  w.now = NOW + 9 * 60e3;
+  const before = w.log.google.length;
+  const r = await press(w, made);
+  assert.equal(r.text, '되돌렸어요. 방금 만든 할 일을 지웠어요.');
+  assert.equal(r.record, undefined);
+  assert.equal(w.tasks.length, 0);
+  assert.deepEqual(gates(w, 'write').map((t) => t.args), [{ mode: 'write', what: 'task', action: 'create' }, { mode: 'write', what: 'task', action: 'undo' }]);
+  // 다시 읽고(GET) 나서 지운다(DELETE 한 번, If-Match = 만든 때 etag)
+  assert.deepEqual(w.log.google.slice(before).map((g) => g.method), ['GET', 'DELETE']);
+  assert.match(deletes(w)[0].url, /\/tasks\/v1\/lists\/%40default\/tasks\/task1$/);
+  // 두 번째(같은 자료로 다시)는 이미 없음 — 또 지우지 않는다
+  assert.equal((await press(w, made)).text, '이미 없어요. 할 일은 지워져 있어요.');
+  assert.equal(deletes(w).length, 1);
+});
+
+test('되돌리기: 일정도 같다 — 내가 주인인 달력, 손님에게 알림 없음', async () => {
+  const w = world();
+  const made = await run(w, '일정', '12/28 14:00 가상회의');
+  const r = await press(w, made);
+  assert.equal(r.text, '되돌렸어요. 방금 만든 일정을 지웠어요.');
+  assert.equal(w.events['me@example.test'].length, 0);
+  assert.equal(deletes(w).length, 1);
+  assert.match(deletes(w)[0].url, /calendars\/me%40example\.test\/events\/ev1\?sendUpdates=none$/);
+  assert.deepEqual(gates(w, 'write').at(-1).args, { mode: 'write', what: 'event', action: 'undo' });
+});
+
+test('되돌리기: 서버에 적힌 기록(slot)이 없거나 다르면 지우지 않는다', async () => {
+  const w = world();
+  const made = await run(w, '할일', '내일 가상 자료 보내기');
+  w.tasks.push({ id: 'other', etag: '"e1"', title: '다른 할 일', status: 'needsAction', updated: new Date(NOW).toISOString() });
+  for (const slot of [undefined, null, {}, { kind: 'note', id: 'task1', version: '"e1"' }, { kind: 'google_task', id: 'other', version: '"e1"' }, { kind: 'google_task', id: 'task1', version: '"e9"' }, { kind: 'google_event', id: 'task1', version: '"e1"' }]) {
+    const r = await act(w, 'google.undo', { ...made.record.undo.data, slot });
+    assert.equal(r.text, '봇이 방금 만든 것인지 확인하지 못해 지우지 않았어요. 앱에서 확인해 주세요.');
+    assert.deepEqual(r.record, { kind: 'google_task', id: 'task1', version: '"e1"', url: 'https://app.example.test/app/?view=tasks' }); // [열기]만
+  }
+  // 단추 자료의 id를 남의 것으로 바꿔도 slot과 달라 거절
+  const forged = await act(w, 'google.undo', { ...made.record.undo.data, id: 'other', slot: slotOf(made) });
+  assert.match(forged.text, /지우지 않았어요/);
+  assert.equal(w.tasks.length, 2);
+  assert.equal(deletes(w).length, 0);
+  // slot 확인에서 걸리면 문지기도 구글도 부르지 않는다
+  assert.equal(gates(w, 'write').length, 1);
+});
+
+test('되돌리기: 10분이 지났으면 지우지 않고 [열기]만', async () => {
+  const w = world();
+  const made = await run(w, '할일', '내일 가상 자료 보내기');
+  w.now = NOW + 10 * 60e3 + 1;
+  const r = await press(w, made);
+  assert.equal(r.text, '만든 지 10분이 지나 되돌릴 수 없어요. 지우지 않았어요. 앱에서 지워 주세요.');
+  assert.equal(r.record.undo, undefined);
+  assert.ok(r.record.url);
+  w.now = NOW - 1; // 시각이 앞선 이상한 값도 거절
+  assert.match((await press(w, made)).text, /지우지 않았어요/);
+  assert.equal(w.tasks.length, 1);
+  assert.equal(deletes(w).length, 0);
+});
+
+test('되돌리기: 만든 뒤 바뀌었거나 끝냈으면 지우지 않는다', async () => {
+  // 제목을 고침(etag·updated 바뀜)
+  const w = world();
+  const made = await run(w, '할일', '내일 가상 자료 보내기');
+  Object.assign(w.tasks[0], { title: '고친 제목', etag: '"zz"', updated: new Date(NOW + 5000).toISOString() });
+  const r = await press(w, made);
+  assert.equal(r.text, '만든 뒤에 바뀌었거나 끝낸 할 일이라 지우지 않았어요. 앱에서 확인해 주세요.');
+  assert.deepEqual(r.record, { kind: 'google_task', id: 'task1', version: '"e1"', url: 'https://app.example.test/app/?view=tasks' });
+  // 봇에서 끝냄
+  const w2 = world();
+  const m2 = await run(w2, '할일', '내일 가상 자료 보내기');
+  await act(w2, 'google.taskDone', { id: 'task1' });
+  assert.match((await press(w2, m2)).text, /^만든 뒤에 바뀌었거나 끝낸 할 일이라 지우지 않았어요/);
+  // etag는 같은데 updated만 다르거나, 끝냄 표시만 있어도 거절
+  const w3 = world();
+  const m3 = await run(w3, '할일', '내일 가상 자료 보내기');
+  w3.tasks[0].updated = new Date(NOW + 1).toISOString();
+  assert.match((await press(w3, m3)).text, /지우지 않았어요/);
+  w3.tasks[0].updated = new Date(NOW).toISOString(); w3.tasks[0].status = 'completed';
+  assert.match((await press(w3, m3)).text, /지우지 않았어요/);
+  // 다시 읽은 뒤 지우기 직전에 바뀌면 구글이 If-Match로 거절(412) → 지우지 않음
+  const w4 = world();
+  const m4 = await run(w4, '할일', '내일 가상 자료 보내기');
+  w4.faults.push({ match: (u, m) => m === 'GET' && u.endsWith('/task1'), respond: async (handle) => { const res = await handle(); w4.tasks[0].etag = '"late"'; return res; } });
+  assert.match((await press(w4, m4)).text, /^만든 뒤에 바뀌었거나 끝낸 할 일이라 지우지 않았어요/);
+  assert.equal(deletes(w4).length, 1);
+  for (const x of [w, w2, w3, w4]) assert.equal(x.tasks.length, 1);
+  assert.equal(deletes(w).length + deletes(w2).length + deletes(w3).length, 0);
+});
+
+test('되돌리기: 되풀이 일정·손님 있는 일정·남의 달력은 거절', async () => {
+  for (const change of [{ recurrence: ['RRULE:FREQ=WEEKLY'] }, { recurringEventId: 'r1' }, { attendees: [{ email: 'guest@example.test' }] }]) {
+    const w = world();
+    const made = await run(w, '일정', '12/28 14:00 가상회의');
+    Object.assign(w.events['me@example.test'][0], change); // etag는 그대로여도 거절해야 한다
+    const r = await press(w, made);
+    assert.equal(r.text, '되풀이 일정이거나 손님이 있는 일정이라 지우지 않았어요. 앱에서 확인해 주세요.');
+    assert.deepEqual(r.record, { kind: 'google_event', id: 'ev1', version: '"v1"', url: 'https://app.example.test/app/?view=calendar' });
+    assert.equal(w.events['me@example.test'].length, 1);
+    assert.equal(deletes(w).length, 0);
+  }
+  // 그사이 달력 주인이 아니게 됨(쓰기 권한만) → 거절. 남의 달력 id를 넣어도 거절
+  const w = world();
+  const made = await run(w, '일정', '12/28 14:00 가상회의');
+  w.calendars[0].accessRole = 'writer';
+  const w2 = world();
+  const m2 = await run(w2, '일정', '12/28 14:00 가상회의');
+  w2.events['team@group.example'] = [{ ...w2.events['me@example.test'][0] }];
+  const fresh = world(); // 새 ctx(달력 목록을 다시 읽게)
+  fresh.calendars = w.calendars; fresh.events = w.events;
+  assert.equal((await act(fresh, 'google.undo', { ...made.record.undo.data, slot: slotOf(made) })).text, '이 연결로는 할 수 없어요. 지우지 않았어요.');
+  assert.equal((await act(w2, 'google.undo', { ...m2.record.undo.data, calendarId: 'team@group.example', slot: slotOf(m2) })).text, '이 연결로는 할 수 없어요. 지우지 않았어요.');
+  assert.equal(deletes(fresh).length + deletes(w2).length, 0);
+  assert.equal(w2.events['team@group.example'].length, 1);
+});
+
+test('되돌리기: 문지기가 막으면 다시 읽지도 지우지도 않는다, 확인이 안 되면 지우지 않는다', async () => {
+  const w = world();
+  const made = await run(w, '할일', '내일 가상 자료 보내기');
+  const before = w.log.google.length;
+  w.gate.write = { ok: false, code: 'RATE_LIMITED' };
+  assert.equal((await press(w, made)).text, '너무 잦아서 잠깐 막혔어요. 지우지 않았어요. 잠시 뒤 다시 해 주세요.');
+  w.gate.write = { ok: false, code: 'BAD_INPUT' }; // DB가 undo 동작을 아직 모를 때
+  assert.match((await press(w, made)).text, /지우지 않았어요/);
+  w.gate.write = { ok: true, data: { user_id: '99999999-9999-4999-8999-999999999999' } }; // 다른 사람으로 통과한 답
+  assert.match((await press(w, made)).text, /지우지 않았어요/);
+  assert.equal(w.log.google.length, before);
+  w.gate.write = PASS;
+  // 다시 읽기가 안 되면(5xx) 지우지 않는다
+  w.faults.push({ match: (u, m) => m === 'GET' && u.endsWith('/task1'), respond: () => json({}, 503) });
+  assert.match((await press(w, made)).text, /지우지 않았어요/);
+  assert.equal(deletes(w).length, 0);
+  // 지우기 답이 끊기면 "확인 못 했어요"(다시 단추 없음, [열기]만)
+  w.faults.push({ match: (u, m) => m === 'DELETE', respond: () => json({}, 502) });
+  const r = await press(w, made);
+  assert.equal(r.text, '확인 못 했어요. 되돌려졌는지 모르겠어요. 앱에서 확인해 주세요.');
+  assert.equal(r.buttons, undefined);
+  assert.ok(r.record.url);
+  // 이상한 자료
+  for (const d of [{}, { kind: 'note', id: 'task1' }, { kind: 'task', id: '../x', etag: '"e1"', at: NOW }, { kind: 'event', id: 'ev1', etag: '"v1"', at: NOW }, { kind: 'task', id: 'task1', etag: '', at: NOW }, { kind: 'task', id: 'task1', etag: '"e1"' }]) {
+    assert.match((await act(w, 'google.undo', { ...d, slot: { kind: 'google_task', id: 'task1', version: '"e1"' } })).text, /지우지 않았어요/);
+  }
+  assert.equal(w.tasks.length, 1);
+});
+
+test('지우는 길은 되돌리기뿐: 다른 모든 명령·동작은 지우기 요청을 보내지 않는다', async () => {
+  const w = world();
+  w.tasks.push({ id: 'a', etag: '"1"', title: '가상 보고 준비', due: '2026-12-26T00:00:00.000Z', status: 'needsAction' });
+  await run(w, '할일'); await run(w, '오늘'); await run(w, '내일'); await run(w, '이번주');
+  await run(w, '할일', '내일 가상 자료 보내기'); await run(w, '일정', '12/28 14:00 가상회의');
+  for (const name of Object.keys(bot.actions).filter((n) => n !== 'google.undo')) {
+    await act(w, name, { id: 'a', due: '2026-12-27', back: true, title: '가상', day: '2026-12-28', kind: 'task', input: { raw: '내일 가상' }, etag: '"1"', at: NOW, slot: { kind: 'google_task', id: 'a', version: '"1"' } });
+  }
+  assert.equal(deletes(w).length, 0);
+  assert.ok(w.tasks.some((t) => t.id === 'a'));
 });
