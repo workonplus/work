@@ -569,3 +569,83 @@ test('원드라이브 원본 직접 받기(요청 #4954): Microsoft 배달 주�
   const js = readFileSync(new URL('../app/files.js', import.meta.url), 'utf8');
   assert.match(js, /if \(r\.source === 'od'\) return odOriginal\(r\.item_id, range\);\n  return bytes\(\{action: 'media'/);
 });
+
+// ---------- FILES-천개넘는폴더: 폴더 목록을 쪽으로 끝까지(files-pages.mjs) ----------
+// 지어낸 서버: 운영 PostgREST처럼 주소의 조건·차례·limit를 입히고 답 하나를 maxRows줄에서 말없이 자른다. DB 함수는 5,000줄까지.
+{
+  const {readPages, LIST_PAGE, LIST_CAP} = await import('../app/files-pages.mjs');
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const fakeStore = (items, {maxRows = 1000, onCall = null} = {}) => {
+    const calls = [];
+    const fetchPage = async query => {
+      calls.push(query);
+      onCall?.(calls.length, items);
+      const q = new URLSearchParams(query);
+      let out = [...items].sort((a, b) => Number(b.is_folder) - Number(a.is_folder) || cmp(a.name.toLowerCase(), b.name.toLowerCase()) || cmp(a.item_id, b.item_id)).slice(0, 5000);
+      if (q.get('is_folder')) out = out.filter(r => r.is_folder === (q.get('is_folder') === 'is.true'));
+      if (q.get('name')) { assert.match(q.get('name'), /^gte\./); out = out.filter(r => r.name >= q.get('name').slice(4)); }
+      const order = q.get('order').split(',').map(x => x.split('.'));
+      out.sort((a, b) => { for (const [c, d] of order) { const v = c === 'is_folder' ? Number(a[c]) - Number(b[c]) : cmp(a[c], b[c]); if (v) return d === 'desc' ? -v : v; } return 0; });
+      assert.ok(!q.has('offset'), '건너뛰기(offset)를 쓰지 않는다');
+      return out.slice(0, Math.min(Number(q.get('limit')), maxRows));
+    };
+    return {fetchPage, calls};
+  };
+  const file = (i, name = `가짜 사진 ${String(i).padStart(5, '0')}.jpg`) => ({item_id: 'F!' + i, name, is_folder: false});
+  const dir = (i, name = `가짜 폴더 ${String(i).padStart(4, '0')}`) => ({item_id: 'D!' + i, name, is_folder: true});
+  const many = (n, make) => Array.from({length: n}, (_, i) => make(i));
+
+  test('readPages: 2,300줄 폴더를 1,000줄에서 끊기지 않고 모두, 겹침 없이 읽는다', async () => {
+    const items = [...many(3, dir), ...many(2300, file)], s = fakeStore(items), parts = [];
+    const d = await readPages(s.fetchPage, {onPart: rows => parts.push(rows.length)});
+    assert.equal(d.rows.length, 2303); assert.equal(new Set(d.rows.map(r => r.item_id)).size, 2303); assert.equal(d.capped, false);
+    assert.equal(s.calls.length, 5, '500줄씩 다섯 쪽');
+    assert.equal(s.calls[0], `order=is_folder.desc,name.asc,item_id.asc&limit=${LIST_PAGE}`);
+    assert.deepEqual(parts, [500, 999, 1498, 1997], '뒤에 더 올 때만 알린다(마지막 쪽은 답으로). 다음 쪽은 마지막 줄 이름부터라 그 한 줄은 다시 오고 버린다');
+    assert.deepEqual(d.rows.slice(0, 3).map(r => r.is_folder), [true, true, true], '첫 쪽은 폴더 먼저 · 이름 순의 앞머리');
+  });
+  test('readPages: 쪽 하나에 다 들면 한 번만 부른다 / 딱 쪽 크기면 한 번 더 물어 끝을 확인한다', async () => {
+    const a = fakeStore(many(499, file));
+    assert.equal((await readPages(a.fetchPage)).rows.length, 499); assert.equal(a.calls.length, 1);
+    const b = fakeStore(many(500, file));
+    assert.equal((await readPages(b.fetchPage)).rows.length, 500); assert.equal(b.calls.length, 2);
+  });
+  test('readPages: 폴더가 쪽보다 많아도 폴더 → 파일 차례로 모두 / 이름에 쉼표·괄호·따옴표·& 가 있어도 조건이 깨지지 않는다', async () => {
+    const odd = ['a,b (1).jpg', 'q"uo\\te.jpg', '가짜 이름, (괄호).jpg', 'dot.name:colon.jpg', "it's 100% &=+#?.jpg", 'IMG_12.jpg', 'img_12.jpg'];
+    const items = [...many(620, dir), ...many(40, file), ...odd.map((n, i) => file(9000 + i, n))], s = fakeStore(items);
+    const d = await readPages(s.fetchPage, {page: 7});
+    assert.equal(d.rows.length, items.length); assert.equal(new Set(d.rows.map(r => r.item_id)).size, items.length);
+    for (const q of s.calls) assert.doesNotThrow(() => new URLSearchParams(q));
+    assert.ok(s.calls.some(q => q.startsWith('is_folder=is.true&name=gte.')) && s.calls.some(q => q.startsWith('is_folder=is.false&order=')));
+  });
+  test('readPages: 읽는 사이 앞쪽 줄이 지워지거나 생겨도 처음부터 있던 줄은 빠지지도 겹치지도 않는다', async () => {
+    const items = many(1600, file);
+    const s = fakeStore(items, {onCall: (n, list) => {
+      if (n === 2) { list.splice(list.findIndex(r => r.item_id === 'F!3'), 1); list.splice(list.findIndex(r => r.item_id === 'F!4'), 1); }
+      if (n === 3) list.push(file(77777, '가짜 사진 00010 새.jpg'));
+    }});
+    const d = await readPages(s.fetchPage);
+    const ids = d.rows.map(r => r.item_id);
+    assert.equal(new Set(ids).size, ids.length, '겹침 없음');
+    for (let i = 5; i < 1600; i++) assert.ok(ids.includes('F!' + i), '빠짐 없음: ' + i);
+  });
+  test('readPages: 5,000줄 상한에 닿으면 capped(개수를 딱 떨어지는 수로 보이지 않게) / 그보다 적으면 아님', async () => {
+    const big = fakeStore(many(5600, file));
+    const d = await readPages(big.fetchPage);
+    assert.equal(d.rows.length, LIST_CAP); assert.equal(d.capped, true);
+    assert.equal((await readPages(fakeStore(many(4999, file)).fetchPage)).capped, false);
+  });
+  test('readPages: 중간 쪽을 못 읽으면 받다 만 줄을 전부처럼 돌려주지 않고 실패한다 / 답이 배열이 아니어도 실패', async () => {
+    const s = fakeStore(many(1200, file));
+    let n = 0;
+    await assert.rejects(readPages(async q => { if (++n === 2) throw new Error('http_500'); return s.fetchPage(q); }), /http_500/);
+    await assert.rejects(readPages(async () => ({message: 'x'})), /list_pages_invalid/);
+  });
+  test('folderCountText: 상한에 닿은 폴더의 파일 수는 n+', async () => {
+    const m = await import('../app/files-model.mjs');
+    assert.equal(m.folderCountText({folders: 2, files: '4998+'}), '폴더 2 · 파일 4,998+');
+    assert.equal(m.folderCountText({folders: 0, files: '4998+'}), '4,998+개');
+    assert.equal(m.folderCountText({folders: 0, files: 'x'}), '');
+    assert.equal(m.errorText('folder_too_many'), '한 폴더에 5,000개가 넘게 든 폴더는 폴더째 보내지 못해요');
+  });
+}
