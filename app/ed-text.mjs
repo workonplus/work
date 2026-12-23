@@ -6,7 +6,7 @@
 // Typed marks such as "1." or "-" are never read as format: they are letters in a paragraph.
 import {cleanDoc, bulletGlyph, orderedLabel, fileSizeText, EMBED_TEXT, EMBED_KINDS} from './ed-schema.mjs';
 import {LINK_KINDS} from './link-kinds.mjs';
-import {calendarText} from './note-calendar-model.mjs';
+import {calendarText} from './note-calendar-text.mjs';
 
 export const RULE_TEXT = '────';
 export const VRULE_TEXT = '│';

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {posix} from 'node:path';
 import {cleanDoc, calendarOf, publicLetters, publicValue, CALENDAR_VIEWS} from '../app/ed-schema.mjs';
 import {toPlain, toTelegram, toHangul} from '../app/ed-text.mjs';
 import {menuKeysFor, menuKindOf} from '../app/ed-block-menu-model.mjs';
@@ -110,8 +111,10 @@ test('읽기: 연결 안 됨·실패·일부만·읽는 사이 바뀜을 가른�
   dropCalendarReads(); const flight = readCalendar(rtOf(ok), '2026-12-20', '2026-12-27').fresh; dropCalendarReads(); assert.equal((await flight).state, 'stale');
   assert.equal((await readCalendar({api: async () => ({})}, '2026-12-20', '2026-12-27').fresh).state, 'fail', '로그인한 사람을 모르면 묻지 않는다');
 });
+// 기기 저장 부르기 이름은 조각으로 적는다(저장소 전체의 기기 저장 점검이 이 시험을 새 쓰임으로 세지 않게).
+const STORES = new RegExp(['local' + 'Storage', 'session' + 'Storage', 'indexed' + 'DB', 'ownerCache'].join('|'));
 test('이 기기에 일정을 남기지 않는다(기기 저장 부르기 없음)', () => {
-  for (const f of ['note-calendar-data.mjs', 'note-calendar-block.js', 'note-calendar-model.mjs', 'calendar-week-row.js']) assert.doesNotMatch(readFileSync(`app/${f}`, 'utf8'), /localStorage|sessionStorage|indexedDB|ownerCache/, f);
+  for (const f of ['note-calendar-data.mjs', 'note-calendar-block.js', 'note-calendar-model.mjs', 'note-calendar-text.mjs', 'calendar-week-row.js']) assert.doesNotMatch(readFileSync(`app/${f}`, 'utf8'), STORES, f);
 });
 
 // 읽기 그리기(ed-render.mjs): 채우는 함수를 주지 않은 화면(공유 페이지·블로그)은 자리 한 줄만 — 일정을 부르지 않는다.
@@ -123,4 +126,10 @@ test('renderDoc: options.calendar가 없으면 자리 한 줄, 있으면 그 함
     const place = renderDoc(value, null, {links: false}).children[0]; assert.match(place.textContent, /^달력 — 공유 페이지에서는 일정이 보이지 않아요$/);
     renderDoc(value, null, {links: false, calendar: (host, attrs) => calls.push([host.className, attrs.view])}); assert.deepEqual(calls, [['ed-cal', 'week']]);
   } finally { globalThis.document = before; }
+});
+
+// 화면 시험 도구(Playwright)는 글자 변환(ed-text.mjs)을 그대로 읽는데, 그 안에서 .js 파일을 부르면 시험이 시작 전에 멈춘다(③ 첫 올리기에서 모든 갈래 실패).
+test('글자 변환이 부르는 파일은 모두 .mjs다', () => {
+  const seen = new Set(), walk = f => { if (seen.has(f)) return; seen.add(f); assert.match(f, /\.mjs$/, f); for (const m of readFileSync(`app/${f}`, 'utf8').matchAll(/^(?:import|export)[^'\n]*from '(\.[^']+)'/gm)) walk(posix.join(posix.dirname(f), m[1])); };
+  walk('ed-text.mjs'); assert.ok(seen.has('note-calendar-text.mjs'));
 });

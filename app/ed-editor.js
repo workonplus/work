@@ -61,7 +61,8 @@ import {noteLinkHref} from './note-link-model.mjs';
 import {TEXT_STYLES, DEFAULT_BODY, BODY_STYLES, TEXT_COLORS, HIGHLIGHTS, LIMITS, PHOTO_ROW_MAX, PHOTO_TILE_MIN, PHOTO_TILE_MAX, PHOTO_STACK_LINES, leadShape, stackLines, fitRowWidths, fileSizeText, cleanDoc, emptyDoc, safeHref, nextCircled, CHECK_MARKER,
   circled, PHOTO_W_MIN, PHOTO_W_MAX, PHOTO_WHOLE_MIN, PHOTO_WHOLE_MAX, widthsOfRow, tableLayout, scaleWidths, stepWidths, evenWidths, BULLET_MARKERS, ORDER_MARKERS, autoMarker, bulletGlyph, orderedLabel, COLS_SPLIT_MIN, COLS_SPLIT_MAX, COLS_SPLIT_DEFAULT,
   RECORD_NODES, recordNodesOf, keepRecordNodes, TOGGLE_DEPTH_MAX, QUOTE_ID, EMBED_TEXT, EMBED_KINDS, calendarOf} from './ed-schema.mjs';
-import {calendarText, calendarRoom} from './note-calendar-model.mjs';
+import {calendarText} from './note-calendar-text.mjs';
+import {calendarRoom} from './note-calendar-model.mjs';
 import {kindTagHtml} from './link-kinds.mjs';
 import {renderDoc} from './ed-render.mjs';
 import {seoulToday, newRecordId, addLineIndex, datePlace} from './record-line-model.mjs';

@@ -11,7 +11,7 @@
 // Markdown (markdown-it folds blank lines into one): a paragraph of "&nbsp;" per empty paragraph, a paragraph one line high, which
 // is plain markdown. Empty paragraphs at the start or end are dropped. lettersToDoc(text, markdownIt) opens the letters again with
 // those empty paragraphs (record-text-write.js), so opening and saving unchanged gives the same letters.
-import {calendarText} from './note-calendar-model.mjs';
+import {calendarText} from './note-calendar-text.mjs';
 import {cleanDoc} from './ed-schema.mjs';
 import {guardDateLines} from './markdown-render.mjs';
 import {markdownToDoc, plainToDocKeep} from './ed-markdown.mjs';
