@@ -156,7 +156,8 @@ function cmTaskClosed(r,attempt,body,attachFiles){
 const CM_SAVING={task:'할 일 저장 중…',event:'Google Calendar에 저장 중…'};
 async function cmFilesSettled(){
   const w=cmFiles?.settled?.();if(!w)return true;
-  const seq=cmFormEpoch;cmStatus(CM_SAVING[cmMode]);await w; // 기다리는 동안에도 저장 중임을 보인다
+  const seq=cmFormEpoch,mode=cmMode;cmStatus(CM_SAVING[mode]);await w; // 기다리는 동안에도 저장 중임을 보인다
+  if(mode!==cmMode){if(document.querySelector('#eventStatus')?.textContent===CM_SAVING[mode])cmStatus('');return false} // 기다리는 사이 [일정]·[할 일]을 바꿨으면 앞 칸 것으로 만들지 않는다
   return seq===cmFormEpoch&&!document.querySelector('#eventModal').classList.contains('hidden');
 }
 async function cmSaveTask(){
