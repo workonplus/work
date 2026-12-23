@@ -47,7 +47,7 @@ for(const started of [true,false])test(`폰 앱 안 화면이 앱의 두 칸으�
   const context=await browser.newContext({userAgent:'Mozilla/5.0 Android WebView KPTUAndroid/0.5.17'});
   const page=await context.newPage();
   const requests=[];
-  await page.route('https://xmlkxfjeagycwttklxjw.supabase.co/**',route=>{requests.push(new URL(route.request().url()).pathname);return route.fulfill({status:401,contentType:'application/json',body:'{}'})});
+  await page.route('https://xmlkxfjeagycwttklxjw.supabase.co/**',route=>{requests.push(new URL(route.request().url()).pathname);return route.fulfill({status:503,contentType:'application/json',body:'{}'})}); // 401이면 앱이 로그인이 끝난 것으로 보고 세션을 지운다
   const google=await fakeGoogle(page,{id:'u1',email:'member@example.org'},{auto:false});
   let code='11111111-2222-4333-8444-555555555555',lr='synthetic-number-01';
   await page.goto(`${BASE}/app/login/`);
