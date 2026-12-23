@@ -883,7 +883,7 @@ async function weeklyFixture(page,options={}){
  const catalog={fail:!!options.failCatalog};
  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_spaces',async r=>{
   const q=new URL(r.request().url()).searchParams;
-  if(r.request().method()!=='GET'||q.get('select')!=='*')return r.fallback();
+  if(r.request().method()!=='GET'||!/^\*/.test(q.get('select')))return r.fallback();
   if(catalog.fail)return r.fulfill({status:500,json:{message:'QA failure'}});
   return r.fulfill({json:weeklyTree.map(p=>({...p,workspace_id:'w',owner_id:'home-test',created_at:at}))});
  });
@@ -5243,7 +5243,7 @@ for(const width of [390,1280])test(`[주간 정리] 2. 1) 요약: 내 사업영�
  const tree=[...weeklyTree,{id:'wc',name:'사업영역 다',parent_id:null,status:'active',sort_order:3,metadata:{project_system:'v2'}}];
  f.more.spaces.push({id:'wc',workspace_id:'w',name:'사업영역 다'});
  f.more.progress.splice(f.more.progress.findIndex(p=>p.id==='p2'),1);
- await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_spaces',async r=>{const q=new URL(r.request().url()).searchParams;if(r.request().method()!=='GET'||q.get('select')!=='*')return r.fallback();return r.fulfill({json:tree.map(p=>({...p,workspace_id:'w',owner_id:'home-test',created_at:at}))});});
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_spaces',async r=>{const q=new URL(r.request().url()).searchParams;if(r.request().method()!=='GET'||!/^\*/.test(q.get('select')))return r.fallback();return r.fulfill({json:tree.map(p=>({...p,workspace_id:'w',owner_id:'home-test',created_at:at}))});});
  await openJournal(page,width);await openWeekly(page);
  await openDraft(page);
  const labels=page.locator('#journalRoot [data-weekly-flow-cells="summary"] .weekly-flow-label');
@@ -5287,7 +5287,7 @@ for(const width of [390,1280])test(`[주간 정리] 2. 1) 요약: 부호만 다�
  f.more.spaces.push({id:'wt',workspace_id:'w',name:'세부 과제·가-1'});
  f.more.progress.push({id:'pt1',project_id:'wt',summary:'주제 칸 수요일 기록',effective_on:'2026-10-07',created_at:'2026-10-07T05:00:00Z'},
   {id:'pt2',project_id:'wa1',summary:'가-1 목요일 기록.',effective_on:'2026-10-09',created_at:'2026-10-09T05:00:00Z'});
- await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_spaces',async r=>{const q=new URL(r.request().url()).searchParams;if(r.request().method()!=='GET'||q.get('select')!=='*')return r.fallback();return r.fulfill({json:tree.map(p=>({...p,workspace_id:'w',owner_id:'home-test',created_at:at}))});});
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_spaces',async r=>{const q=new URL(r.request().url()).searchParams;if(r.request().method()!=='GET'||!/^\*/.test(q.get('select')))return r.fallback();return r.fulfill({json:tree.map(p=>({...p,workspace_id:'w',owner_id:'home-test',created_at:at}))});});
  await openJournal(page,width);await openWeekly(page);
  await openDraft(page);
  await expect(page.locator('#journalRoot [data-weekly-flow-cells="summary"] .weekly-flow-label')).toHaveText(['사업영역 가 › 세부 과제 가-1','사업영역 나 › 세부 과제 나-1']);

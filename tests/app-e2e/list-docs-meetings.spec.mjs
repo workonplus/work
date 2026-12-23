@@ -22,7 +22,8 @@ async function open(page, width) {
   await page.goto(`${appOrigin}/app/login/?return=${encodeURIComponent(`${appOrigin}/app/`)}`);
   await signInWithSession(page); await homeTodayShown(page, 60000);
   const log = []; server.gate = url => { log.push(decodeURIComponent(url.pathname + url.search)); };
-  const settled = () => expect.poll(() => server.pending === 0 && Date.now() - server.last > 700, {timeout: 30000}).toBe(true);
+  // 부른 때부터 700ms 동안 새 요청이 없어야 한다(화면은 보였는데 방금 보낸 요청이 아직 서버에 안 닿은 순간을 '끝났다'로 보지 않게).
+  const settled = () => { const from = Date.now(); return expect.poll(() => server.pending === 0 && Date.now() - Math.max(from, server.last) > 700, {timeout: 30000}).toBe(true); };
   const go = async view => { await openScreen(page, view); expect(await screenShown(page, view, {timeout: 30000}), view).not.toBeNull(); };
   // 목록 전부 읽기(id로 좁히지 않은 첫 쪽)만 센다.
   const whole = table => log.filter(p => p.startsWith(`/rest/v1/${table}?`) && /limit=1000&offset=0$/.test(p) && !/id=(in|gte|lt)\./.test(p) && /&order=(document_date|meeting_at)/.test(p)).length;
@@ -50,8 +51,8 @@ for (const width of [412, 1280]) {
     if (width > 1000) await page.locator(`#meetingList .mcol-cards [data-meeting-round="${before[7]}"]`).first().click(); // PC: 고른 보고
     await t.settled(); await t.wait();
     await t.go('home'); await t.settled(); t.log.length = 0; t.server.take();
-    await page.evaluate(() => { const el = document.querySelector('#meetingList'); el.dataset.sameDraw = '1'; window.__first = el.firstElementChild; });
-    await t.go('meetings'); await t.settled();
+    await page.evaluate(() => { const el = document.querySelector('#meetingList'); window.__first = el.firstElementChild; });
+    await t.go('meetings'); await expect.poll(() => t.log.some(p => /app_list_stamp/.test(p))).toBe(true); await t.settled();
     const lists = t.log.filter(p => /app_list_stamp|_mark|app_record_links\?.*source_meeting_id=not/.test(p)); expect(lists).toEqual(['/rest/v1/rpc/app_list_stamp']);
     expect(await reports(page)).toEqual(before); expect(await page.evaluate(() => window.__first === document.querySelector('#meetingList').firstElementChild), '바뀐 것이 없으면 다시 그리지 않는다').toBe(true);
     // 다른 기기: 이름 고침(고친 시각은 그대로) · 지움 · 새 보고(맨 위)
