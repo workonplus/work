@@ -2,6 +2,7 @@
 
 📱 폰 가능 — 설계 + 가능성 시험. DB 적용·Edge 배포·비밀값 등록은 커맨드센터가 한다(AGENTS.md 6~8절).
 
+- **2026-12-23: 1단계 '바로 보내기'(`tg_send`·`mcp-send`·`web2_tg_send`)는 닫았다**(TGSEND2 PR7). 지금 보내는 길은 [tg-send-2.md](tg-send-2.md)의 초안 → 확인 두 걸음뿐이고, 아래의 바로 보내기 설명은 지난 기록이다. 찾기·보낸 기록·연결·상한은 그대로다.
 - 1판: 2026-12-14, Claude Code 웹(예약 작업 세션). 기준 main `447a1d8`(#4373). 요청 #4380.
 - 앞 설계: [mcp-claude-read.md](mcp-claude-read.md)(입구 `mcp-read`·위임 열쇠·겹 L1~L3), [mcp-claude-write.md](mcp-claude-write.md)(쓰기 묶음 4절·보호 장치 5절·첨부 L3 예외 11절·한 입구 13.2-8), [call-telegram-feed.md](call-telegram-feed.md)(지금 텔레그램 수집 길).
 - 표기: **사실**은 저장소에서 확인, **추정**은 운영·실제 텔레그램 확인 필요(웹 세션이라 운영을 보지 않음).
@@ -244,7 +245,7 @@ Web2 설정 화면(일반 로그인) ─▶ tg-send?action=status | login-start 
 
 1. my.telegram.org 로그인 → 'API development tools' → 앱 만들기 → 나온 `api_id`·`api_hash`를 Supabase 대시보드 Edge 비밀값에 직접 넣기(채팅에 보내지 않음). 로그인은 사용자만 할 수 있다.
 2. Web2 설정 → '텔레그램 보내기 연결' → 전화번호 → 코드 → (있으면) 2단계 비밀번호.
-3. claude.ai 설정 → 커넥터 → WORK ON+ → 도구 권한에서 `tg_send`를 **"매번 묻기"**로.
+3. claude.ai 설정 → 커넥터 → WORK ON+ → 도구 권한에서 `tg_send_confirm`(2단계 전에는 `tg_send`)를 **"매번 묻기"**로.
 4. CC가 '나'(저장한 메시지)에게 시험 1통 → 텔레그램 앱에서 확인.
 
 ## 13. 범위 밖·남은 판단
