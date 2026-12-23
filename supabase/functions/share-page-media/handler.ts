@@ -276,7 +276,7 @@ export function createShareMediaHandler(deps: MediaDeps, options: { newId?: () =
           return reply({ ok: true, shared, changed: shared && pair!.source_hash !== hash, found: built.found, photos: built.photoBoxes, counts: built.counts,
             ...(pair ? { page_id: pair.page_id, views: pair.views, taken_at: pair.taken_at } : {}) }, 200);
         }
-        if (!only(body, ["action", "board", "days", "reveal", "photos", "prepare"])) return reply({ error: "bad_request" }, 400);
+        if (!only(body, ["action", "board", "days", "reveal", "photos", "rects", "prepare"])) return reply({ error: "bad_request" }, 400);
         const days = body.days === undefined ? 30 : body.days;
         const reveal = body.reveal === undefined ? [] : body.reveal;
         const wanted = body.photos === undefined ? {} : body.photos;
@@ -284,6 +284,12 @@ export function createShareMediaHandler(deps: MediaDeps, options: { newId?: () =
           || !wanted || typeof wanted !== "object" || Array.isArray(wanted) || (body.prepare !== undefined && body.prepare !== true)) return reply({ error: "bad_request" }, 400);
         const pairs = Object.entries(wanted as Record<string, unknown>);
         if (pairs.length > LIMITS.photos || !pairs.every(([k, v]) => UUID.test(k) && typeof v === "string" && UUID.test(v))) return reply({ error: "bad_request" }, 400);
+        // 그려진 자리: 원본 상자·노트 번호 → [x, y, w, h] 숫자 넷만. 글자·다른 모양은 400.
+        const rectIn = body.rects === undefined ? {} : body.rects;
+        if (!rectIn || typeof rectIn !== "object" || Array.isArray(rectIn)) return reply({ error: "bad_request" }, 400);
+        const rectPairs = Object.entries(rectIn as Record<string, unknown>);
+        if (rectPairs.length > LIMITS.boxes || !rectPairs.every(([k, v]) => UUID.test(k) && Array.isArray(v) && v.length === 4 && v.every((x) => typeof x === "number" && Number.isFinite(x)))) return reply({ error: "bad_request" }, 400);
+        const rects = new Map(rectPairs as [string, number[]][]);
         // 공유 페이지·링크는 주인 토큰으로 만든다(기존 owner 권한). 짝 줄만 서버 키로 넣는다.
         if (!pair) {
           const pageId = await bd.createPage(token, row.workspace_id, "보드");
@@ -298,7 +304,7 @@ export function createShareMediaHandler(deps: MediaDeps, options: { newId?: () =
         const mine = new Set((mediaIds.length ? await deps.rowsFor(token, pageId, mediaIds) : []).filter((r) => r.page_id === pageId).map((r) => r.id));
         const photos = new Map(pairs.filter(([, v]) => mine.has(v as string)).map(([k, v]) => [k, v as string]));
         const at = new Date(now()).toISOString();
-        const built = buildBoard({ ...input, reveal: new Set(reveal as string[]), photos, at });
+        const built = buildBoard({ ...input, reveal: new Set(reveal as string[]), photos, rects, at });
         if (!built.ok) return reply({ error: built.error, ...(built.what ? { what: built.what } : {}) }, built.error === "too_big" ? 413 : 400);
         let link = await bd.link(token, pageId);
         if (!link) link = await bd.createLink(token, row.workspace_id, pageId);

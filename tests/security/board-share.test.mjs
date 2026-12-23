@@ -183,6 +183,17 @@ test('켠 전화번호만 남고, 사진은 이 페이지 소속으로 확인된
  for(const bad of [stray,u(999),'DRIVE-PHOTO-ID',u(13),WS])assert.ok(!raw.includes(bad),bad);
 });
 
+test('그려진 자리(rects): 숫자 넷만 받아 자리·크기를 바꾼다. 글자는 400',async()=>{
+ const {s,call,open}=world();
+ assert.equal((await call({action:'board_share',board:B,rects:{[u(2)]:[1,2,3,'<b>']}})).status,400);
+ assert.equal((await call({action:'board_share',board:B,rects:{'n2':[1,2,3,4]}})).status,400);
+ const m=await (await call({action:'board_share',board:B,rects:{[u(2)]:[300.5,40,120,36],[u(11)]:[1e12,0,10,10],[u(555)]:[0,0,1,1]}})).json();
+ const body=await (await open({token:m.token})).json();
+ const b=body.board.boxes[1];
+ assert.deepEqual([b.x,b.y,b.w,b.h,b.laid],[300.5,40,120,36,true]);
+ assert.equal(body.board.boxes.length,4,'범위를 벗어난 자리의 칸은 떨어진다');
+});
+
 test('링크 미리보기에는 보드 이름만, 그림 없음',async()=>{
  const {call,open}=world();
  const m=await (await call({action:'board_share',board:B})).json();

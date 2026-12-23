@@ -72,6 +72,7 @@ function cleanBox(b, ids) {
   if (b.side === -1 || b.side === 1) out.side = b.side;
   if (b.collapsed === true) out.collapsed = true;
   if (b.pinned === true) out.pinned = true;
+  if (b.laid === true) out.laid = true;
   if (b.kind !== "locked") {
     for (const [k, min, max] of [["color", -1, 99], ["font", 0, 20], ["stroke", -1, 99], ["stroke_w", 0, 20], ["alpha", 0, 100], ["ink", -1, 99]]) {
       const v = int(b[k], min, max); if (v !== null) out[k] = v;
@@ -171,7 +172,7 @@ export function noteKind(note, emptyBody, locks) {
 }
 const byMade = (a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")) || String(a.id).localeCompare(String(b.id));
 
-export function buildBoard({ boardId, board, texts = [], links = [], notes = [], emptyBody = new Set(), locks = null, reveal = new Set(), photos = new Map(), at }) {
+export function buildBoard({ boardId, board, texts = [], links = [], notes = [], emptyBody = new Set(), locks = null, reveal = new Set(), photos = new Map(), rects = new Map(), at }) {
   if (!BOARD_ID.test(String(boardId)) || !plain(board)) return { ok: false, error: "bad_request" };
   const found = [], foundKey = new Set(), photoBoxes = [];
   const say = (text) => {
@@ -197,6 +198,8 @@ export function buildBoard({ boardId, board, texts = [], links = [], notes = [],
   }
   if (rows.length > LIMITS.boxes) return { ok: false, error: "too_big", what: "boxes" };
   for (const r of rows) idOf.set(r.src, "n" + (++n));
+  // 화면에 그려진 자리(주인 화면이 보낸 숫자 넷 — 자동 배치된 가지의 실제 자리·크기). 숫자만 받고 cleanBoard가 범위를 다시 본다.
+  const laid = (box, src) => { const q = rects.get(src); if (Array.isArray(q) && q.length === 4 && q.every((v) => typeof v === "number" && Number.isFinite(v))) { [box.x, box.y, box.w, box.h] = q; box.laid = true; } return box; };
   for (const r of rows) {
     const id = idOf.get(r.src);
     if (r.text) {
@@ -204,13 +207,13 @@ export function buildBoard({ boardId, board, texts = [], links = [], notes = [],
       const box = { ...pick(t, ["x", "y", "w", "h", "ord", "side", "collapsed", "pinned", "color", "shape", "font", "z", "stroke", "stroke_w", "dash", "alpha", "bold", "align", "ink"]), id, kind };
       if (kind === "photo") box.photo = photoFor(t.id); else box.text = say(t.body);
       const parent = idOf.get(t.parent_id) || idOf.get(t.parent_note); if (parent) box.parent = parent;
-      boxes.push(box);
+      boxes.push(laid(box, t.id));
     } else {
       const pl = r.place, box = { ...pick(pl, ["x", "y", "w", "h", "z", "r"]), id, kind: r.kind };
       if (r.kind !== "locked") Object.assign(box, pick(pl, ["color", "shape", "font", "stroke", "stroke_w", "dash", "alpha", "bold", "align", "ink"]));
       if (r.kind === "photo") { box.photo = photoFor(r.note.id); if (plain(pl.crop)) box.crop = pl.crop; }
       else if (r.kind !== "locked") box.text = say(typeof pl.label === "string" && pl.label ? pl.label : String(r.note.title || ""));
-      boxes.push(box);
+      boxes.push(laid(box, r.note.id));
     }
   }
   const lines = [];
