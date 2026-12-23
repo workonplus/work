@@ -3,7 +3,7 @@
 📱 폰 가능. 이 문서는 **조사 + 설계 + 눌러 보는 가상 사이트**까지다. 앱 코드·DB·Edge·권한 변경 없음. 사용자가 고른 뒤 10절 순서대로 PR을 나눠 만든다(DB·Edge는 정지 지점 — AGENTS.md 6·7·8절).
 
 - 작성: 2026-12-24, Claude Code 웹(작업 세션). 기준 main `0e5bd99d1`(#5059).
-- 눌러 보는 가상 사이트: [prototypes/agreement-library/index.html](../../prototypes/agreement-library/index.html) — 한 파일, 가짜 자료·지어낸 조항만, 저장은 화면 안 변수, 외부 주소 없음. 위 검은 줄에서 A·B 안과 폰 412·PC 1280을 바꿔 본다. CC가 링크로 게시한다.
+- 눌러 보는 가상 사이트: [docs/design/prototypes/agreement-library/index.html](../../docs/design/prototypes/agreement-library/index.html) — 한 파일, 가짜 자료·지어낸 조항만, 저장은 화면 안 변수, 외부 주소 없음. 위 검은 줄에서 A·B 안과 폰 412·PC 1280을 바꿔 본다. CC가 링크로 게시한다.
 - 표기: **[사실]** 저장소 코드·migration·문서에서 확인 / **[결정안]** 이 문서의 추천 / **[추정]** 운영 DB·실제 파일을 보지 못해 추정(웹 세션).
 - 예시 이름·조항은 모두 지어낸 것이다(가상지부·나라지부·가상공사 등).
 
@@ -203,7 +203,7 @@ created_at, updated_at
 
 - 주제 이름표가 아직 안 붙은 조항도 `query` 낱말로 걸린다(제목·본문). Claude가 `topic`에서 못 찾으면 `query`로 한 번 더 찾게 도구 설명에 적는다.
 
-## 7. 화면 (가상 사이트: `prototypes/agreement-library/index.html`)
+## 7. 화면 (가상 사이트: `docs/design/prototypes/agreement-library/index.html`)
 
 한 화면 '합의서 모음'에 보기 셋. 보기 탭은 글자만(고른 것은 굵게 + 아래 짧은 줄), 폰은 하단바 바로 위·PC는 화면 첫 줄 오른쪽. 알약·카드·안내 글 없음, 글자·높이는 `--ds-*`만.
 
