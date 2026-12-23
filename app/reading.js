@@ -24,6 +24,7 @@ import {readTrashKind} from './trash-rpc.js'; // TRASH-저장한글(이슈 3636)
 import {READING_TRASH_KIND, READING_TRASH_KEY, TRASH_STATE} from './project-trash-model.mjs';
 import {setDragGhostImage} from './drag-ghost.js';
 import {loadHighlights, highlightsNow, sourceHighlights, sourceMarks, onHighlights, paintMarks, bindMarks, noteFromSelection, noteWithNotice, revealMark, markActions} from './text-highlights.js';
+import {onCounts} from './link-counts.js';
 import {openOnScreen} from './source-open.js';
 import {requestNoteDocOpen} from './basket-note-tasks.js';
 import {createNoteDoc} from './basket-data.js';
@@ -996,7 +997,7 @@ const menu = createAnchoredMenu({id: 'rdRowMenu', className: 'feed-menu', label:
     const n = headMenu ? sourceHighlights('reading', id).length : 0;
     // S69-98 NOTE-에버노트 ⑤: [노트로 만들기](원문 사본·출처 주소·저장 시각을 새 노트로) — 글 보기 머리 ⋯에만, 원문을 받은 뒤에만 누를 수 있다.
     const making = headMenu && !isNoteRow(row) ? `<button type="button" class="row-act" data-rd-act="make"${state.noteBusy === id || state.bodyFor !== id ? ' disabled' : ''}>${state.noteBusy === id ? '만드는 중…' : '노트로'}</button>` : '';
-    const note = headMenu ? `${making}<button type="button" class="row-act" data-rd-act="note">${n ? `밑줄을 노트로 ${n}` : '밑줄을 노트로'}</button>` : '';
+    const note = headMenu ? `${making}<button type="button" class="row-act" data-rd-act="note">${n ? `밑줄 노트로 이어 쓰기 ${n}` : '밑줄 노트로 이어 쓰기'}</button>` : '';
     // S70-58: 두 칸에서는 News에서 온 줄도 오른쪽 칸에 열므로, 글 보기 머리 ⋯에 [읽을 거리에서 보기](요약·시사점·[저장됨 ✓]이 있는 읽을 거리 글 보기 — 뒤로 = 저장한 글).
     const toNews = headMenu && split() && newsLinkOf(id) ? '<button type="button" class="row-act" data-rd-act="news">읽을 거리에서 보기</button>' : '';
     return `${editKind(id) ? '<button type="button" class="row-act" data-rd-act="edit">수정</button>' : ''}${toNews}${note}<button type="button" class="row-act" data-rd-act="read">${row.read_at ? '안 읽음으로' : '읽음'}</button><button type="button" class="row-act" data-rd-act="area">${headMenu && areaText(lineOf(row).area) ? word('사업영역 바꾸기') : '사업에 연결하기'}</button>${state.foldersReady ? '<button type="button" class="row-act" data-rd-act="folder">폴더로 옮기기</button>' : ''}${canRetry(row) ? '<button type="button" class="row-act" data-rd-act="fetch">원문 다시 가져오기</button>' : ''}${shareOf(id) ? `<button type="button" class="row-act" data-rd-act="share">${SHARE_LABEL}</button>` : ''}<button type="button" class="row-act feed-menu-danger" data-rd-act="delete">삭제</button>`;
@@ -1142,6 +1143,7 @@ function bind() {
   editBack.adopt(); // 수정 중 새로고침: 기록에 남은 수정 칸은 글이 다시 열리지 않으므로 화면을 처음 만들 때 이어받아 돌려준다(뒤로가기가 헛돌지 않게)
   bindSelectZone(detailBox, {zone: '[data-rd-prose]', source: () => sourceOf(rowOf(state.open)), onNote: noteFromSelection, marks: markActions}); // S70-80: 형광펜 켬, V89-HL2: [밑줄 저장] 없앰·[메모]
   onHighlights(() => { if (window.KPTURouter?.current === 'reading') draw(); });
+  onCounts(() => { if (window.KPTURouter?.current === 'reading') draw(); }); // 메모 줄 '연결 N'
   // 노트 폴더 잠금이 풀리거나 잠기면 [밑줄] 탭의 노트 밑줄이 바뀐다(노트 › 밑줄과 같게).
   window.addEventListener('kptu:feature-lock-changed', () => { if (window.KPTURouter?.current === 'reading') drawList(); });
   // 원문 받는 중·끝(폰 공유로 넣은 줄 포함)은 이 화면에 있을 때 다시 그린다. 다른 화면에서 넣은 줄은 이 화면에 들어올 때 다시 읽는다(refresh).
