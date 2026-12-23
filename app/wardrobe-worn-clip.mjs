@@ -74,6 +74,28 @@ export function neckOf(alpha, cols, rows, collared = false) {
   const front = []; for (let x = Math.ceil(mid - WRAP * k); x < mid + WRAP * k; x++) front.push(high(x)); if (front.filter(y => y <= (ROOT + LOW) * ky).length >= front.length * .8) return {wrap: front.sort((a, b) => a - b)[front.length >> 1]};
   return {l: l.x, r: r.x + 1, ly: l.y, ry: r.y};
 }
+// 어깨가 몸보다 지나치게 높은 윗옷(깃 없이 목 옆부터 부푼 겉옷 — 앱은 옷 위 끝을 목 자리로 믿고 놓으므로 어깨가 턱 옆까지 솟는다)을 몸의 어깨선에 맞춰 내리는 법.
+// 견주는 자리: 가운데에서 SPAN칸(머리·깃보다 바깥, 어깨 끝보다 안)의 세로줄마다 '몸 어깨선 − 옷 윗선'. 그중 낮은 쪽(열에 하나)이 좌우 모두 HIGH칸을 넘을 때만 — 깃·모자는 목 가까이만 높아 들지 않는다.
+// 한 칸은 몸 키로 보아 0.12cm쯤: 남기는 여유 EASE = 2.5cm(두꺼운 옷과 안에 받친 옷의 두께), HIGH = 3.7cm(이 아래는 그 옷의 두께로 보고 그대로).
+// 어깨 윗선(from)보다 위(깃·모자)는 모양 그대로 by칸 내리고, 거기서 SOFT칸 동안(가슴까지) 덜 내려 아래(소매 끝·밑단·주머니)는 그대로다. MOST = 가장 눌리는 줄도 원래 높이의 0.65배보다 납작해지지 않는 끝.
+// → {by, from, to} 또는 null(그대로).
+const SPAN = [95, 165], EASE = 20, HIGH = 30, SOFT = 240, MOST = 55, FULL = .6;
+export function shoulderDrop(alpha, body, cols, rows) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, over = []; let from = rows;
+  // 몸 어깨선: 목이 어깨로 넓어지는 줄(ROOT) 둘레에서 시작하는 덩이의 윗줄. 머리는 그보다 위에서 시작해 들지 않는다.
+  const shoulder = x => { for (let y = Math.floor((ROOT - 35) * ky); y < (ROOT + 125) * ky; y++) if (body[y * cols + x] >= SOLID && body[(y - 1) * cols + x] < SOLID) return y; return -1; };
+  for (const side of [-1, 1]) {
+    const rise = []; let n = 0;
+    for (let d = Math.ceil(SPAN[0] * k); d < SPAN[1] * k; d++, n++) { const x = Math.floor(mid + side * d), b = shoulder(x); if (b < 0) continue; let y = 0; while (y < rows && alpha[y * cols + x] < SOLID) y++; if (y >= rows) continue; rise.push((b - y) / ky); from = Math.min(from, y); }
+    if (!n || rise.length < n * FULL) return null; over.push(rise.sort((a, b) => a - b)[Math.floor(rise.length / 10)]);
+  }
+  const high = Math.min(...over); return high > HIGH ? {by: Math.min(MOST, high - EASE), from: from / ky, to: from / ky + SOFT} : null;
+}
+// 내린 그림의 줄 y(1000 × 1500 칸)에 올 원래 줄. 위에서 아래로 늘 늘어나므로(접히지 않음) 반씩 좁혀 찾는다.
+export function dropFrom(drop, y) {
+  if (y >= drop.to) return y; if (y <= drop.from + drop.by) return y - drop.by;
+  let a = y - drop.by, b = y; for (let i = 0; i < 16; i++) { const m = (a + b) / 2, u = Math.max(0, (m - drop.from) / (drop.to - drop.from)); if (m + drop.by * (1 - u * u * (3 - 2 * u)) < y) a = m; else b = m; } return (a + b) / 2;
+}
 // 겉옷에 깃이 있나: ① 그림에 양쪽 깃이 서 있으면 있음 ② 아니면 이름(neck = note-wardrobe-model.mjs outerNeckOf의 'collar'·'bare'. 'hood'는 모자가 목 뿌리 ROOT 위까지 올라왔을 때 깃처럼 — 모자가 목을 둘러 셔츠 깃 뒤쪽을 가린다) ③ 이름도 모르면 소매로 — 소매 없는 겉옷(조끼)은 없음, 소매 있는 겉옷은 있음(자켓·코트·점퍼는 거의 모두 깃이 있다).
 export function outerCollar(alpha, cols, rows, neck = '') {
   if (neckOf(alpha, cols, rows)) return true; if (neck === 'collar' || neck === 'bare') return neck === 'collar';

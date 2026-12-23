@@ -209,3 +209,27 @@ test('겉옷에 깃이 있나: 그림에 양쪽 깃이 서 있으면 이름과 �
   assert.deepEqual([has(vest(31), 'hood'), has(vest(35), 'hood'), has(jacket, 'hood')], [true, false, true], '모자는 목 뿌리 위까지 올라왔을 때 깃처럼');
   assert.equal(has(draw(...COLLARS(28)), 'bare'), true, '그림에 깃이 서 있음'); assert.equal(has(vest(33, 31), ''), false, '한쪽 끝만 조금 솟은 조끼는 깃이 아님');
 });
+
+// ---------- 어깨선 맞추기 ----------
+// 200 × 300칸(앱이 재는 칸 수, 한 칸 = 5). 줄마다 가운데에서의 반폭으로 그린 가짜 도형. inner = 열린 앞자리의 반폭.
+const FC = 200, FR = 300, wide = (rows, y) => { for (let i = 1; i < rows.length; i++) if (y >= rows[i - 1][0] && y <= rows[i][0]) return rows[i - 1][1] + (rows[i][1] - rows[i - 1][1]) * (y - rows[i - 1][0]) / (rows[i][0] - rows[i - 1][0]); return 0; };
+const shape = (outer, inner = null, up = 0) => { const a = new Uint8Array(FC * FR); for (let y = 0; y < FR; y++) for (let x = 0; x < FC; x++) { const yy = (y + .5) * 5 + up, d = Math.abs((x + .5) * 5 - 500); if (d < wide(outer, yy) && !(inner && d < wide(inner, yy))) a[y * FC + x] = 255; } return a; };
+const MAN = shape([[75, 40], [120, 85], [230, 82], [290, 50], [300, 42], [330, 42], [385, 165], [430, 190], [880, 212], [881, 100], [1450, 100]]), FLEECE = [[281, 85], [290, 102], [306, 136], [323, 158], [348, 181], [425, 212], [633, 240], [842, 228], [843, 155], [867, 155]], FRONT = [[281, 48], [340, 28], [867, 28]];
+const NORMAL = [[331, 60], [345, 90], [361, 160], [385, 185], [440, 205], [842, 215], [843, 150], [867, 150]], topAt = (a, d) => { const x = Math.floor((500 + d) / 5); let y = 0; while (y < FR && a[y * FC + x] < 128) y++; return y * 5; };
+const join = (...all) => all[0].map((v, i) => Math.max(...all.map(a => a[i]))), drop = a => m.shoulderDrop(a, MAN, FC, FR);
+test('어깨가 턱 옆까지 솟은 겉옷만 몸의 어깨선에 맞춰 내리고, 여유(두께)는 남긴다', () => {
+  const got = drop(shape(FLEECE, FRONT)); assert.ok(got.by >= 30 && got.by <= 50, JSON.stringify(got));
+  for (const d of [100, 130, 160]) { const y = topAt(shape(FLEECE, FRONT), d); let to = 0; while (m.dropFrom(got, to) < y) to++; const left = topAt(MAN, d) - to; assert.ok(left >= 10 && left <= 45, `${d}칸 자리에 남은 높이 ${left}`); }
+});
+test('보통 옷은 그대로: 몸보다 조금 높은 두께·깃·터틀넥·모자·한쪽만 높음·조끼 어깨끈·몸보다 낮은 셔츠', () => {
+  const coat = shape(NORMAL, [[331, 48], [867, 28]]), puffy = shape(NORMAL, null, 0), collar = shape([[285, 80], [340, 85]], [[285, 45], [340, 45]]), hood = shape([[250, 60], [290, 115], [345, 135], [400, 135]]), half = shape(FLEECE, FRONT).map((v, i) => (i % FC < FC / 2 ? v : 0));
+  for (const [why, a] of [['겉옷', coat], ['두꺼운 겉옷', shape(NORMAL, null, 12)], ['깃 선 겉옷', join(coat, collar)], ['터틀넥', join(puffy, shape([[290, 50], [345, 55]]))], ['후드', join(coat, hood)], ['한쪽만 높음', join(coat, half)], ['좁은 어깨끈', shape([[300, 110], [867, 110]], FRONT)], ['낮은 셔츠', shape(NORMAL, null, -15)], ['빈 그림', new Uint8Array(FC * FR)]]) assert.equal(drop(a), null, why);
+  assert.equal(m.shoulderDrop(shape(FLEECE, FRONT), new Uint8Array(FC * FR), FC, FR), null, '몸 어깨를 못 찾으면 그대로');
+});
+test('어깨 내리기: 깃·모자는 모양 그대로 함께 내려가고, 가슴 아래(소매 끝·밑단)는 그대로, 줄이 접히거나 지나치게 눌리지 않는다', () => {
+  const most = drop(shape(FLEECE, FRONT, 45)); assert.equal(most.by, 55, '가장 많이 내려도 여기까지');
+  for (const d of [drop(shape(FLEECE, FRONT)), most]) {
+    assert.equal(m.dropFrom(d, d.from + d.by), d.from); assert.equal(m.dropFrom(d, d.from + d.by - 60), d.from - 60); for (const y of [d.to, 842, 867, 1400]) assert.equal(m.dropFrom(d, y), y);
+    for (let y = 200; y < 700; y++) { const step = m.dropFrom(d, y + 1) - m.dropFrom(d, y); assert.ok(step > .99 && step < 1 / .64, `${y}줄 ${step}`); }
+  }
+});

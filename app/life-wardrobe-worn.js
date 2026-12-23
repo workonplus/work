@@ -1,7 +1,7 @@
 // 생활 › 옷장의 입은 모습에서 안의 옷을 다듬어 그리는 곳(요청 4862번, 설계 docs/design/wardrobe-worn.md 3-1·3-2절). 어디를 남길지는 wardrobe-worn-clip.mjs가 정하고, 여기는 받은 그림을 작은 캔버스에 그린다.
 // 그림·저장값은 바꾸지 않는다. 같은 조합의 계산은 기억해 두고(화면 메모리), 다 그린 캔버스를 한 번에 돌려주므로 안 자른 모양이 먼저 보이지 않는다.
 import {WORN, wornBox, wornFit, wornOrder} from './wardrobe-worn-model.mjs';
-import {UPPER, bodyMask, coverMask, footMask, frontMask, frontOver, frontRim, hemMask, neckGap, neckOf, outerCollar, tuckAlpha, tuckEase, tuckOrder, tuckPlan} from './wardrobe-worn-clip.mjs';
+import {UPPER, bodyMask, coverMask, dropFrom, footMask, frontMask, frontOver, frontRim, hemMask, neckGap, neckOf, outerCollar, shoulderDrop, tuckAlpha, tuckEase, tuckOrder, tuckPlan} from './wardrobe-worn-clip.mjs';
 
 // 안의 옷은 그 바깥 옷들 밖으로 안 나온다(층마다): 티셔츠 < 셔츠 < 니트 < 겉옷.
 const COVERS = {tee: ['shirt', 'knit', 'outer'], shirt: ['knit', 'outer'], knit: ['outer']}, KEPT = 160;
@@ -17,6 +17,13 @@ function fitted(pic, fit) {
   const {cols, rows} = pic, gx = cols / WORN.w, gy = rows / WORN.h, alpha = new Uint8Array(cols * rows);
   for (let y = 0; y < rows; y++) { const sy = Math.floor(((y + .5) / gy - fit.y0) / fit.s * gy + fit.y0 * gy); if (sy < 0 || sy >= rows) continue; for (let x = 0; x < cols; x++) { const sx = Math.floor((((x + .5) / gx - fit.to) / fit.s + fit.from) * gx); if (sx >= 0 && sx < cols) alpha[y * cols + x] = pic.alpha[sy * cols + sx]; } }
   return {...pic, img: c, url: null, alpha, box: wornBox(alpha, cols, rows), fit};
+}
+// 어깨가 몸보다 지나치게 높은 그림을 어깨만 내린 사본(wardrobe-worn-clip.mjs shoulderDrop). 줄마다 원래 줄을 찾아 옮기므로 좌우·아래쪽은 그대로다.
+function lowered(pic, drop) {
+  const {w, h} = sizeOf(pic.img), {cols, rows} = pic, c = sheet(w, h), ctx = c.getContext('2d'), end = Math.min(h, Math.ceil(drop.to * h / WORN.h)), row = (y, n) => dropFrom(drop, y * WORN.h / n) * n / WORN.h, alpha = Uint8Array.from(pic.alpha); ctx.imageSmoothingQuality = 'high';
+  for (let y = 0; y < end; y++) { const a = Math.max(0, row(y, h)), b = row(y + 1, h); if (b > a) ctx.drawImage(pic.img, 0, a, w, b - a, 0, y, w, 1); } ctx.drawImage(pic.img, 0, end, w, h - end, 0, end, w, h - end);
+  for (let y = 0; y < rows; y++) { const from = Math.floor(row(y + .5, rows)); if (from !== y) for (let x = 0; x < cols; x++) alpha[y * cols + x] = from < 0 ? 0 : pic.alpha[from * cols + x]; }
+  return {...pic, img: c, url: null, alpha, box: wornBox(alpha, cols, rows), fit: pic.fit || drop};
 }
 // pic = life-wardrobe-flat.js가 잰 입은 그림 {img, alpha, cols, rows, box}.
 export function createWornArt() {
@@ -82,8 +89,12 @@ export function createWornArt() {
   //   front: 옷 위에 다시 올릴 얼굴·손 캔버스 또는 null(덮인 곳이 없음), at: front를 놓을 rows 자리(모자·소품보다 아래)}. tuck = 넣어 입을 셔츠 id 또는 null.
   const fronts = new WeakMap(), ON_TOP = ['hat', 'acc'];
   const frontOf = body => { if (!fronts.has(body)) fronts.set(body, frontMask(body.alpha, body.cols, body.rows)); return fronts.get(body); };
-  const fits = new WeakMap(); // 그림 → {body, pic}(같은 몸이면 같은 줄인 사본)
-  const fitOf = (row, body) => { const fit = wornFit(row.slot, row.pic, body); if (!fit) return row; const had = fits.get(row.pic); if (had?.body !== body) fits.set(row.pic, {body, pic: fitted(row.pic, fit)}); return {...row, pic: fits.get(row.pic).pic}; };
+  const fits = new WeakMap(); // 그림 → {body, pic}(같은 몸이면 같은 맞춘 사본, 맞출 것이 없으면 그림 그대로)
+  const fitOf = (row, body) => {
+    if (!isTop(row)) return row;
+    if (fits.get(row.pic)?.body !== body) { const fit = wornFit(row.slot, row.pic, body), pic = fit ? fitted(row.pic, fit) : row.pic, drop = shoulderDrop(pic.alpha, body.alpha, pic.cols, pic.rows); fits.set(row.pic, {body, pic: drop ? lowered(pic, drop) : pic}); }
+    return {...row, pic: fits.get(row.pic).pic};
+  };
   // 몸에 걸친 옷(모자·소품 아님)과 윗옷만. 얼굴·어깨·목·팔을 재는 계산은 이것만 본다 — 모자나 가방이 있어도 없을 때와 같다.
   const isTop = row => UPPER.includes(row.slot) || row.slot === 'outer', onBody = row => !ON_TOP.includes(row.slot), alphaOf = ({row, cut}) => cut?.alpha || row.pic.alpha;
   function dress(list, body, tuck = null) {
