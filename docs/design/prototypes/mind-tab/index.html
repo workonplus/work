@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>마음챙김 칸 — 눌러 보는 가상 사이트</title>
+<style>
+/* 앱 공용 토큰 값 복사(app/theme-tokens.css 기본 테마·--ds-*). 가짜 자료만 쓴다. 앱 파일을 부르지 않는다. 기기 저장 없음(화면 안 변수). */
+:root{
+ --kptu-bg:#f3f1ea;--kptu-surface:#fffefa;--kptu-surface-subtle:#f7f5ee;--kptu-ink:#2a2a23;--kptu-muted:#6e6c60;--kptu-faint:#8f8c7f;
+ --kptu-border:#e2ddd0;--kptu-border-strong:#cfc8b6;--kptu-primary:#22262b;--kptu-primary-soft:#e7e5df;--kptu-on-primary:#f3f1ea;
+ --kptu-danger:#b42318;
+ --ds-text-head:15px;--ds-text-row:13px;--ds-text-meta:12px;--ds-text-button:13px;--ds-tab-text:11px;
+ --ds-compact-height:32px;--ds-compact-height-sm:28px;--ds-bar-touch:36px;--ds-radius-box:12px;--ds-radius-control:8px;
+ --ds-chip-row-height:26px;--ds-chip-radius:4px;--ds-chip-mark-h:2px;--ds-line-width:.5px;--ds-weight-medium:500;--ds-weight-strong:600;
+ --ds-pick-bg:#e6e4df;--ds-pick-radius:6px;
+ --bar-h:52px;--dock-h:38px;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;height:100dvh;background:#dcd9cf;font-family:system-ui,"Noto Sans KR",sans-serif;font-size:var(--ds-text-row);color:var(--kptu-ink);overflow-x:clip;line-height:1.45}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--kptu-primary);outline-offset:1px}
+input,textarea{font:inherit;font-size:16px;color:inherit}
+/* 고를 것 줄(가상 사이트만의 것 — 앱에는 없음) */
+.var{flex:none;width:412px;max-width:100%;margin:0 auto;padding:4px 8px;font-size:11.5px;color:var(--kptu-muted)}
+.var summary{cursor:pointer;height:24px;line-height:24px;font-weight:var(--ds-weight-strong);color:var(--kptu-ink);width:max-content}
+.var .vb{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:2px 0 4px}
+body.pc .var{width:1240px}
+.var .g{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.var b{color:var(--kptu-ink);font-weight:var(--ds-weight-strong)}
+.var .seg{display:inline-flex;border:var(--ds-line-width) solid var(--kptu-border-strong);border-radius:6px;overflow:hidden;background:var(--kptu-surface)}
+.var .seg button{font-size:11.5px;padding:2px 7px;color:var(--kptu-muted);white-space:nowrap}
+.var .seg button.on{background:var(--kptu-primary);color:var(--kptu-on-primary)}
+/* 앱 틀 */
+.app{position:relative;width:412px;max-width:100%;flex:1;min-height:0;max-height:860px;margin:0 auto 8px;background:var(--kptu-bg);display:flex;flex-direction:column;overflow:hidden;border-radius:14px;box-shadow:0 1px 5px #0002}
+body.pc .app{width:1240px;max-height:800px;flex-direction:row}
+@media(max-width:430px){.app{border-radius:0;max-height:none;margin-bottom:0}}
+.rail{display:none}
+body.pc .rail{display:flex;flex-direction:column;width:168px;flex:none;background:var(--kptu-surface);border-right:var(--ds-line-width) solid var(--kptu-border);padding:10px 6px;gap:1px;overflow:auto}
+.rail .brand{font-weight:var(--ds-weight-strong);padding:4px 8px 10px;white-space:nowrap}
+.rail button{display:flex;align-items:center;gap:8px;text-align:left;padding:0 10px;height:var(--ds-compact-height);border-radius:var(--ds-radius-control);color:var(--kptu-muted);white-space:nowrap}
+.rail button svg{width:16px;height:16px;flex:none}
+.rail button.sub{padding-left:34px;height:var(--ds-compact-height-sm);font-size:var(--ds-text-meta)}
+.rail button.on{background:var(--kptu-primary-soft);color:var(--kptu-ink);font-weight:var(--ds-weight-medium)}
+.main{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+.top{flex:none;display:flex;align-items:center;gap:2px;min-height:44px;padding:0 4px 0 10px;background:var(--kptu-surface);border-bottom:var(--ds-line-width) solid var(--kptu-border)}
+.top.back{padding-left:2px}
+.top .t{font-size:var(--ds-text-head);font-weight:var(--ds-weight-medium);line-height:1.2;word-break:keep-all}
+.nb{display:inline-block}
+.top .r{margin-left:auto;display:flex;gap:0;align-items:center;flex:none}
+.ib{min-width:var(--ds-bar-touch);height:var(--ds-bar-touch);border-radius:var(--ds-radius-control);color:var(--kptu-muted);font-size:17px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.ib svg{width:18px;height:18px}
+.tb{display:inline-flex;align-items:center;gap:4px;height:var(--ds-bar-touch);padding:0 8px;border-radius:var(--ds-radius-control);font-size:var(--ds-text-button);color:var(--kptu-ink);font-weight:var(--ds-weight-medium);white-space:nowrap;flex:none}
+.tb svg{width:16px;height:16px;flex:none}
+.tb.m{color:var(--kptu-muted);font-weight:400}
+.tb.d{color:var(--kptu-danger)}
+.tb[disabled],.pb[disabled]{opacity:.4;cursor:default}
+@media(max-width:360px){.two{grid-template-columns:1fr}}
+@media(hover:hover){.ib:hover,.tb:not([disabled]):hover,.row:hover{background:var(--kptu-primary-soft)}}
+/* 주 단추(한 화면에 하나) */
+.pb{display:inline-flex;align-items:center;justify-content:center;height:var(--ds-compact-height);padding:0 12px;border-radius:var(--ds-radius-control);background:var(--kptu-primary);color:var(--kptu-on-primary);font-size:var(--ds-text-button);font-weight:var(--ds-weight-medium);white-space:nowrap;flex:none}
+.cols{flex:1;display:flex;min-height:0}
+.body{flex:1;overflow:auto;padding:8px 10px calc(var(--bar-h) + 56px);overscroll-behavior:contain}
+.app.hasdock .body{padding-bottom:calc(var(--bar-h) + var(--dock-h) + 56px)}
+body.pc .body,body.pc .app.hasdock .body{padding:12px 16px 20px}
+body.pc .body.home > .in{max-width:520px}
+.side{display:none}
+body.pc .side.on{display:flex;flex-direction:column;width:480px;flex:none;border-left:var(--ds-line-width) solid var(--kptu-border);background:var(--kptu-surface);min-height:0}
+.side .sh{flex:none;display:flex;align-items:center;height:40px;padding:0 4px 0 14px;border-bottom:var(--ds-line-width) solid var(--kptu-border)}
+.side .sh .t{font-weight:var(--ds-weight-medium);font-size:var(--ds-text-head)}
+.side .sh .ib{margin-left:auto}
+body.pc .side .body{padding:10px 14px 20px}
+/* 하단바 + 그 위 하위 탭 줄 */
+.bar{position:absolute;left:0;right:0;bottom:0;height:var(--bar-h);background:var(--kptu-surface);border-top:var(--ds-line-width) solid var(--kptu-border);display:flex;align-items:stretch;z-index:15}
+.bar button{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:var(--ds-tab-text);color:var(--kptu-muted);white-space:nowrap;overflow:hidden}
+.bar button svg{width:19px;height:19px;flex:none}
+.bar button.on{color:var(--kptu-ink);font-weight:var(--ds-weight-strong)}
+body.pc .bar,body.pc .dock{display:none}
+.dock{position:absolute;left:0;right:0;bottom:var(--bar-h);height:var(--dock-h);display:flex;justify-content:center;align-items:center;gap:2px;background:var(--kptu-bg);border-top:var(--ds-line-width) solid var(--kptu-border);z-index:14}
+.dock button{height:30px;padding:0 14px;color:var(--kptu-muted);border-radius:var(--ds-pick-radius);font-size:var(--ds-text-row);white-space:nowrap}
+.dock button.on{background:var(--ds-pick-bg);color:var(--kptu-ink);font-weight:var(--ds-weight-strong)}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+/* 공용 조각 */
+.box{background:var(--kptu-surface);border:var(--ds-line-width) solid var(--kptu-border);border-radius:var(--ds-radius-box);margin:0 0 8px;overflow:hidden}
+.bx{padding:8px 10px 10px}
+.hd{display:flex;align-items:center;gap:6px;min-height:var(--ds-bar-touch);padding:0 2px 0 10px}
+.hd .h{font-weight:var(--ds-weight-medium);white-space:nowrap}
+.hd .n{font-size:var(--ds-text-meta);color:var(--kptu-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd .r{margin-left:auto;display:flex;align-items:center;flex:none}
+.row{display:flex;align-items:center;gap:8px;width:100%;text-align:left;min-height:40px;padding:4px 10px;border-top:var(--ds-line-width) solid var(--kptu-border)}
+.row:first-child{border-top:0}
+.row .tx{flex:1;overflow:hidden}
+.row .a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .b{display:block;font-size:var(--ds-text-meta);color:var(--kptu-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .gt{color:var(--kptu-faint);flex:none}
+.row.w .a{white-space:normal}
+.meta{font-size:var(--ds-text-meta);color:var(--kptu-muted)}
+.lb{display:block;font-size:var(--ds-text-meta);color:var(--kptu-muted);margin:10px 0 3px}
+.lb:first-child{margin-top:0}
+.in1,.ta{display:block;width:100%;border:var(--ds-line-width) solid var(--kptu-border-strong);border-radius:var(--ds-radius-control);background:var(--kptu-surface);padding:6px 8px;line-height:1.4}
+.in1{height:36px}
+.ta{resize:none;min-height:60px}
+.line{display:flex;align-items:center;gap:6px}
+.line .in1{flex:1}
+/* 칩: 선·바탕 없는 글자, 고른 것은 진한 굵은 글자 + 아래 짧은 줄(알약 없음) */
+.chips{display:flex;flex-wrap:wrap;gap:0 2px;margin:0 -6px}
+.chips.one{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.chips.one::-webkit-scrollbar{display:none}
+.chip{position:relative;flex:none;height:var(--ds-compact-height-sm);padding:0 6px;border-radius:var(--ds-chip-radius);font-size:var(--ds-text-row);color:var(--kptu-muted);white-space:nowrap}
+.chip.on{color:var(--kptu-ink);font-weight:var(--ds-weight-strong)}
+.chip.on::after{content:"";position:absolute;left:6px;right:6px;bottom:2px;height:var(--ds-chip-mark-h);background:var(--kptu-ink);border-radius:1px}
+.chip:active{background:var(--kptu-primary-soft)}
+/* 보기 바꾸기: 붙은 네모 칸 */
+.seg{display:inline-flex;border:var(--ds-line-width) solid var(--kptu-border-strong);border-radius:var(--ds-pick-radius);overflow:hidden;flex:none}
+.seg button{height:var(--ds-compact-height);padding:0 10px;font-size:var(--ds-text-button);color:var(--kptu-muted);white-space:nowrap;border-left:var(--ds-line-width) solid var(--kptu-border-strong)}
+.seg button:first-child{border-left:0}
+.seg button.on{background:var(--ds-pick-bg);color:var(--kptu-ink);font-weight:var(--ds-weight-strong)}
+.foot{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap}
+.foot .sp{flex:1}
+.say{margin:0;font-size:var(--ds-text-head);line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
+.quote{background:var(--kptu-surface-subtle);border-radius:var(--ds-radius-control);padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:8px 0 0}
+.kv dt{color:var(--kptu-muted);font-size:var(--ds-text-meta);white-space:nowrap;padding-top:1px}
+.kv dd{margin:0;overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.two > div{word-break:keep-all;background:var(--kptu-surface-subtle);border-radius:var(--ds-radius-control);padding:6px 8px;overflow-wrap:anywhere}
+.two .k{display:block;font-size:var(--ds-text-meta);color:var(--kptu-muted)}
+.cnt{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center}
+.cnt .k{white-space:nowrap;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+.cnt .bg{height:6px;border-radius:3px;background:var(--kptu-primary-soft);overflow:hidden}
+.cnt .bg i{display:block;height:100%;background:var(--kptu-faint)}
+.cnt .v{font-size:var(--ds-text-meta);font-variant-numeric:tabular-nums;white-space:nowrap}
+.empty{color:var(--kptu-faint);padding:8px 10px 10px}
+.ph{height:12px;border-radius:3px;background:var(--kptu-primary-soft);margin:10px 0}
+/* 아래 창(하단바 위에서 끝남)·알림 */
+.dim{position:absolute;inset:0;background:#0003;z-index:20}
+.sheet{position:absolute;left:0;right:0;bottom:var(--bar-h);max-height:calc(100% - var(--bar-h) - 20px);overflow:auto;background:var(--kptu-surface);border-radius:14px 14px 0 0;z-index:21;padding:4px 10px 12px;box-shadow:0 -2px 12px #0002}
+body.pc .sheet{left:50%;right:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);width:420px;max-height:80%;border-radius:var(--ds-radius-box)}
+.sheet .sh{display:flex;align-items:center;min-height:var(--ds-bar-touch)}
+.sheet .sh .t{font-weight:var(--ds-weight-medium);font-size:var(--ds-text-head)}
+.sheet .sh .ib{margin-left:auto}
+.sheet .row{padding-left:2px;padding-right:2px}
+.sheet h4{margin:10px 0 2px;font-size:var(--ds-text-meta);font-weight:400;color:var(--kptu-muted)}
+.mrow{display:flex;align-items:center;width:100%;text-align:left;height:40px;padding:0 4px;border-radius:var(--ds-radius-control)}
+.mrow.d{color:var(--kptu-danger)}
+.note{position:absolute;left:10px;right:10px;bottom:calc(var(--bar-h) + 8px);z-index:30;background:var(--kptu-primary);color:var(--kptu-on-primary);border-radius:var(--ds-radius-control);padding:8px 10px;display:flex;align-items:center;gap:10px;font-size:var(--ds-text-row)}
+.app.hasdock .note{bottom:calc(var(--bar-h) + var(--dock-h) + 8px)}
+body.pc .note,body.pc .app.hasdock .note{left:auto;right:16px;bottom:16px;max-width:360px}
+.note span{flex:1}
+.note button{color:inherit;font-weight:var(--ds-weight-strong);white-space:nowrap;text-decoration:underline}
+[hidden]{display:none!important}
+</style></head>
+<body>
+<details class="var" id="var"><summary>고를 것</summary><div class="vb" id="varBody"></div></details>
+<div class="app" id="app">
+ <nav class="rail" id="rail" aria-label="메뉴"></nav>
+ <div class="main">
+  <header class="top" id="top"></header>
+  <div class="cols"><div class="body" id="body"></div><aside class="side" id="side"></aside></div>
+  <div class="dock" id="dock" hidden></div>
+  <nav class="bar" id="bar" aria-label="하단 메뉴"></nav>
+  <div id="over"></div>
+ </div>
+</div>
+<script>
+'use strict';
+/* 가짜 자료만. 기기 저장 없음 — 새로 열면 처음으로 돌아간다. */
+const IC={
+ home:'<path d="M3 10l7-6 7 6v7H3z"/>',note:'<path d="M5 3h8l3 3v11H5z"/><path d="M8 9h5M8 12h5"/>',cal:'<rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2v3M13 2v3"/>',
+ life:'<path d="M10 17c-4-3-6-5-6-8a3 3 0 016-1 3 3 0 016 1c0 3-2 5-6 8z"/>',mind:'<circle cx="10" cy="10" r="7"/><path d="M7 11c1 1.5 5 1.5 6 0"/>',file:'<path d="M3 5h5l2 2h7v9H3z"/>',
+ photo:'<rect x="3" y="4" width="14" height="12" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="M3 14l4-3 4 3 3-2 3 2"/>',read:'<path d="M3 4h6v12H3zM11 4h6v12h-6z"/>',org:'<circle cx="7" cy="8" r="2.5"/><circle cx="14" cy="9" r="2"/><path d="M2 16c0-3 10-3 10 0M12 16c0-2 6-2 6 0"/>',
+ menu:'<path d="M4 6h12M4 10h12M4 14h12"/>',pause:'<path d="M7 5v10M13 5v10"/>',
+ back:'<path d="M12 4l-6 6 6 6"/>',x:'<path d="M5 5l10 10M15 5L5 15"/>',more:'<circle cx="5" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="15" cy="10" r="1"/>',gt:'<path d="M8 5l5 5-5 5"/>'};
+const ic=n=>`<svg class="i" viewBox="0 0 20 20" aria-hidden="true">${IC[n]}</svg>`;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const WORDS=['차분함','뿌듯함','고마움','설렘','그저 그럼','피곤함','답답함','서운함','불안함','화남','가라앉음','외로움'];
+const WHERE=['메신저','회의','전화','마주 보고'];
+const FIRST=['숨 고르기','자리 뜨기','물건 내려놓기'];
+const HELPED=['숨 고르기','자리 뜨기','물건 내려놓기','시간 두기','적어 보기'];
+const OTHERS=['급해서 짧게 말했을 수도','나 말고 일 얘기였을 수도','글이라 말투가 안 보였을 수도','물어본 것뿐일 수도'];
+const WHEN=['10분','1시간','내일'];
+const OUT={keep:'그대로 둠',edit:'고쳐 씀',drop:'안 보냄'};
+const CATS=['확인하는 질문','부탁','거절','잠깐 쉬기','다시 잇기','선 긋기'];
+const PHRASES0={
+ '확인하는 질문':['방금 말, 이런 뜻으로 들었는데 맞아요?','제가 뭘 하면 되는지 한 번만 더 말해 줄래요?'],
+ '부탁':['이건 금요일까지 해 줄 수 있어요?','그 얘기는 글 말고 전화로 해도 될까요?'],
+ '거절':['이번엔 어렵겠어요. 다음 주라면 할 수 있어요.','그건 제가 맡기 어려워요.'],
+ '잠깐 쉬기':['지금은 말이 세게 나갈 것 같아요. 30분 뒤에 다시 얘기해요.','잠깐 바람 쐬고 올게요. 돌아와서 이어서 해요.'],
+ '다시 잇기':['아까 말이 세게 나갔어요. 미안해요. 다시 얘기하고 싶어요.','아까 제 말투 때문에 기분 상했죠. 내용만 다시 말할게요.'],
+ '선 긋기':['그 표현은 받아들이기 어려워요. 내용만 말해 주세요.','그렇게 말하면 이야기를 잇기 어려워요. 조금 뒤에 다시 해요.']};
+/* 곁에 둘 말: docs/design/mind-tab-lines.md 표와 같은 목록. k = 옮긴 말(q)·풀어 쓴 글(p)·영화·드라마 장면(f) */
+const LINES=[
+ ['q','일과 나','어떤 것은 우리 손에 달려 있고, 어떤 것은 그렇지 않다.','에픽테토스','『엥케이리디온』 1'],
+ ['q','마음 다루기','사람을 흔드는 것은 일 자체가 아니라, 그 일을 두고 품은 생각이다.','에픽테토스','『엥케이리디온』 5'],
+ ['q','관계와 말','모든 일에는 손잡이가 둘 있다. 하나는 들 수 있는 쪽이고, 하나는 들 수 없는 쪽이다.','에픽테토스','『엥케이리디온』 43'],
+ ['q','마음 다루기','네 생각을 걷어 내라. 그러면 불평도 함께 걷힌다.','마르쿠스 아우렐리우스','『명상록』 4권'],
+ ['q','마음 다루기','네가 늘 하는 생각이 그대로 네 마음의 모습이 된다.','마르쿠스 아우렐리우스','『명상록』 5권'],
+ ['q','관계와 말','가장 좋은 앙갚음은 잘못한 그 사람처럼 되지 않는 것이다.','마르쿠스 아우렐리우스','『명상록』 6권'],
+ ['q','쉼','안을 들여다보라. 좋은 것이 솟는 샘은 안에 있고, 파기만 하면 언제까지나 솟아난다.','마르쿠스 아우렐리우스','『명상록』 7권'],
+ ['q','쉼','네 삶 전체를 한꺼번에 떠올리며 스스로를 흔들지 마라.','마르쿠스 아우렐리우스','『명상록』 8권'],
+ ['q','일과 나','좋은 사람이 어떤 사람인지 더는 말하지 말고, 그런 사람이 되어라.','마르쿠스 아우렐리우스','『명상록』 10권'],
+ ['p','마음 다루기','마음의 힘은 셋으로 나눠 볼 수 있다. 나를 다루는 힘, 사람과 지내는 힘, 하고 싶은 일을 밀고 가는 힘.','김주환','『내면소통』(2023)'],
+ ['p','마음 다루기','감정은 마음보다 몸에서 먼저 일어난다. 그래서 몸의 감각을 살피는 데서 시작할 수 있다.','김주환','『내면소통』(2023)'],
+ ['p','관계와 말','내가 나에게 건네는 말이 달라지면 나도 달라진다. 용서·연민·사랑·수용·감사·존중은 연습할 수 있는 말이다.','김주환','『내면소통』(2023)'],
+ ['p','마음 다루기','감정을 겉으로만 누르는 버릇보다 상황을 다르게 보는 버릇이, 더 나은 기분과 관계와 함께 나타났다.','그로스·존','성격·사회심리학 연구(2003)'],
+ ['p','일과 나','다르게 보기는 내 힘으로 바꿀 수 없는 일에서 도움이 됐다. 바꿀 수 있는 일에서는 오히려 덜 좋았다.','트로이 외','심리과학 연구(2013)'],
+ ['p','마음 다루기','스스로에게 말할 때 ‘나’ 대신 내 이름을 부르면, 한 발 떨어져서 볼 수 있었다.','크로스 외','성격·사회심리학 연구(2014)'],
+ ['p','마음 다루기','느낌에 이름을 붙이자 뇌의 경보 반응이 줄었다.','리버먼 외','심리과학 연구(2007)'],
+ ['p','마음 다루기','좋은 말을 억지로 되뇌는 것은 자신을 낮게 보는 사람에게 오히려 기분을 떨어뜨렸다. 안 좋은 생각도 함께 적게 하자 나아졌다.','우드 외','심리과학 연구(2009)'],
+ ['p','쉼','마음챙김 명상은 불안·우울·통증에 중간 정도의 근거가 있었다. 다른 적극적인 방법보다 낫다는 근거는 없었다.','고얄 외','미국의사협회 내과학지 검토(2014)'],
+ ['p','쉼','명상 연구는 알려진 것보다 정의와 방법이 허술한 데가 많다. 기대는 근거만큼만 하자는 제안이다.','반 담 외','심리과학 전망 논문(2018)'],
+ ['p','쉼','명상하다 힘든 경험을 하는 사람도 있고, 같은 경험도 사람마다 다르게 받아들였다.','린달 외','PLoS ONE 면담 연구(2017)'],
+ ['p','쉼','사람들은 지금 하는 일만큼이나 자주 딴생각을 했고, 그럴 때 덜 행복하다고 답했다.','킬링스워스·길버트','사이언스(2010)'],
+ ['p','관계와 말','연구 148개를 모아 보니, 사람들과 이어져 있는 쪽이 더 오래 살았다.','홀트-런스태드 외','PLoS Medicine 검토(2010)'],
+ ['p','관계와 말','겁나는 순간 믿는 사람의 손을 잡자 뇌의 위협 반응이 줄었다. 열여섯 명을 본 작은 연구다.','코언 외','심리과학 연구(2006)'],
+ ['p','일과 나','자존감을 지키려 애쓰는 일에는 치르는 값이 있다. 나를 증명하는 것보다 하려는 일에 눈을 두자는 제안이다.','크로커·박','심리학 회보 논문(2004)'],
+ ['f','관계와 말','상담가 숀이 윌에게, 어릴 적 겪은 일은 그의 탓이 아니라고 거듭 말해 준다. — 탓이 아닌 것은 탓이 아니라고 말해 주는 사람이 필요할 때가 있다.','숀과 윌','〈굿 윌 헌팅〉(1997)'],
+ ['f','관계와 말','기쁨이 달래도 듣지 않던 빙봉이, 곁에 앉아 들어 주는 슬픔에게 마음을 연다. — 달래기보다 들어 주기가 먼저일 때가 있다.','슬픔과 빙봉','〈인사이드 아웃〉(2015)'],
+ ['f','관계와 말','웨이먼드가 모두에게 싸움을 멈추고 다정해지자고 부탁한다. — 다정함도 버티는 방법 가운데 하나다.','웨이먼드','〈에브리씽 에브리웨어 올 앳 원스〉(2022)'],
+ ['f','마음 다루기','불안이 조종판을 쥐자 라일리의 머릿속이 휘몰아친다. — 불안은 여러 마음 가운데 하나이고, 나 전부는 아니다.','불안','〈인사이드 아웃 2〉(2024)'],
+ ['f','쉼','도시 생활에 지친 혜원이 고향에 내려와 손수 만든 음식을 먹으며 계절을 보낸다. — 쉬는 것도 하는 일이다.','혜원','〈리틀 포레스트〉(2018)'],
+ ['f','일과 나','프로 바둑기사가 되지 못한 장그래가 인턴으로 들어가 회사 일을 처음부터 배워 간다. — 한 길이 막힌 것과 내가 끝난 것은 다르다.','장그래','〈미생〉(2014)'],
+ ['f','관계와 말','로저스가 로이드에게, 자기를 길러 준 사람들을 떠올려 보라고 권한다. — 지금의 나를 만든 사람들을 떠올리면 마음이 누그러질 때가 있다.','로저스와 로이드','〈어 뷰티풀 데이 인 더 네이버후드〉(2019)'],
+ ['f','일과 나','다트 내기에서 테드가, 사람들이 늘 자기를 얕봤다는 이야기를 들려준다. — 남이 나를 어떻게 보느냐가 내 실력을 정하지 않는다.','테드','〈테드 래소〉 1기 8화(2020)']];
+const LCATS=['전체','마음 다루기','관계와 말','일과 나','쉼','영화·드라마'];
+const lkind=(l)=>l[0]==='q'?'옮긴 말':l[0]==='p'?`${l[3]}의 ${l[4].includes('『')?'생각':'연구'}을 풀어 쓴 글`:'영화·드라마 장면';
+function seed(empty){
+ const ph={};CATS.forEach(c=>ph[c]=PHRASES0[c].map(t=>({t,mine:false})));
+ if(empty)return{pauses:[],ctrl:[],moods:[],kept:[],mine:[],phrases:ph,cand:['회의 기록 1건 씀','할 일 3개 끝냄','전화 2통 함','자료 1개 정리함','30분 걸음']};
+ ph['잠깐 쉬기'][0]={t:'지금은 말이 곱게 안 나올 것 같아. 저녁 먹고 다시 얘기하자.',mine:true};
+ return{
+  pauses:[
+   {id:7,day:'오늘',wd:'목',hr:14,at:'14:20',where:'메신저',said:'이거 왜 아직도 안 됐어요?',fact:'왜 아직 안 됐는지 물었다',took:'내가 느리다고 탓한다',other:'급해서 짧게 말했을 수도',unfair:false,reply:'지금 하고 있잖아요.',when:'10분',first:['숨 고르기'],out:null,helped:[]},
+   {id:6,day:'12월 21일',wd:'월',hr:10,at:'10:05',where:'회의',said:'그건 지난번에도 얘기했던 건데요.',fact:'지난번에도 얘기했다고 말했다',took:'또 틀렸다고 무시한다',other:'순서를 맞추려던 말일 수도',unfair:false,reply:'그때는 그런 말 없었습니다.',final:'지난번 정리한 내용을 다시 보내 드릴게요.',when:'1시간',first:['숨 고르기'],out:'edit',helped:['시간 두기','적어 보기']},
+   {id:5,day:'12월 18일',wd:'금',hr:21,at:'21:40',where:'메신저',said:'알아서 해.',fact:'알아서 하라고 썼다',took:'나한테 화가 났다',other:'글이라 말투가 안 보였을 수도',unfair:false,reply:'그럼 나도 몰라.',when:'내일',first:['자리 뜨기'],out:'drop',helped:['자리 뜨기','시간 두기']},
+   {id:4,day:'12월 15일',wd:'화',hr:16,at:'16:10',where:'전화',said:'매번 이런 식이네요.',fact:'매번 이런 식이라고 했다',took:'나를 깎아내린다',other:'',unfair:true,reply:'그 표현은 받아들이기 어려워요. 내용만 말해 주세요.',when:'10분',first:['숨 고르기','물건 내려놓기'],out:'keep',helped:['숨 고르기']},
+   {id:3,day:'12월 10일',wd:'목',hr:11,at:'11:30',where:'메신저',said:'확인 좀 빨리 부탁드려요.',fact:'빨리 확인해 달라고 했다',took:'재촉하며 몰아세운다',other:'물어본 것뿐일 수도',unfair:false,reply:'지금 바쁜 거 안 보이세요?',final:'3시까지 보고 답 드릴게요.',when:'10분',first:[],out:'edit',helped:['적어 보기']},
+   {id:2,day:'12월 7일',wd:'월',hr:9,at:'09:15',where:'마주 보고',said:'어제 그거 누가 한 거예요?',fact:'누가 했는지 물었다',took:'내 탓을 하려고 한다',other:'나 말고 일 얘기였을 수도',unfair:false,reply:'제가 했는데 뭐가 문제죠?',when:'1시간',first:['자리 뜨기'],out:'drop',helped:['자리 뜨기']}],
+  ctrl:[{id:2,day:'어제',what:'제안서 결과',did:['자료를 세 번 고쳤다','마감 전에 냈다'],next:'결과가 나오면 심사평 읽기',out:'심사 기준 · 다른 팀이 낸 내용'},{id:1,day:'12월 21일',what:'회의 분위기',did:['준비한 내용은 다 말했다'],next:'',out:'다른 사람의 기분'}],
+  moods:[{day:'어제',words:['피곤함','뿌듯함'],line:'늦게 끝났지만 할 건 했다'},{day:'12월 21일',words:['답답함'],line:''},{day:'12월 19일',words:['고마움','차분함'],line:'저녁을 같이 먹었다'}],
+  kept:[1,13],mine:[{t:'천천히 가도 가는 것이다.',src:'읽다가 적어 둠'}],phrases:ph,
+  cand:['회의 기록 1건 씀','할 일 3개 끝냄','전화 2통 함','자료 1개 정리함','30분 걸음']};
+}
+const S={pc:innerWidth>=1000,A:1,B:2,C:1,D:1,late:false,empty:false,tab:'life',sub:'mind',layers:[],sheet:null,notify:false,note:null,
+ mood:{words:[],line:'',saved:false},d:seed(false)};
+const inMind=()=> (S.A===1? S.tab==='life'&&S.sub==='mind' : S.tab==='mind');
+const top1=()=>S.layers[S.layers.length-1]||null;
+const due=p=>!p.out&&(S.late||p.day!=='오늘');
+const waiting=()=>S.d.pauses.filter(p=>!p.out);
+function newDraft(){return{said:'',fact:'',took:'',other:'',unfair:false,reply:'',when:'10분',where:'',first:[]};}
+/* ── 그리기(화면마다 한 곳) ── */
+function render(){
+ document.body.classList.toggle('pc',S.pc);
+ const dockOn=!S.pc&&S.tab==='life'&&S.A===1&&!top1();
+ document.getElementById('app').classList.toggle('hasdock',dockOn);
+ rVar();rRail();rBar();rDock(dockOn);rTop();rBody();rOver();
+}
+function seg(key,opts){return `<span class="seg">${opts.map(([v,l])=>`<button data-act="var" data-k="${key}" data-v="${v}" class="${String(S[key])===String(v)?'on':''}">${l}</button>`).join('')}</span>`;}
+function rVar(){
+ document.getElementById('varBody').innerHTML=
+ `<span class="g"><b>화면</b>${seg('pc',[[false,'폰'],[true,'PC']])}</span>
+ <span class="g"><b>A 자리</b>${seg('A',[[1,'생활 안 ★'],[2,'따로 탭']])}</span>
+ <span class="g"><b>B 잠깐 멈춤</b>${seg('B',[[1,'마음챙김 안에서만'],[2,'어디서나 ★']])}</span>
+ <span class="g"><b>C 첫 화면</b>${seg('C',[[1,'잠깐 멈춤 먼저 ★'],[2,'오늘 마음 먼저']])}</span>
+ <span class="g"><b>D 돌아보기</b>${seg('D',[[1,'둠 ★'],[2,'뺌']])}</span>
+ <span class="g"><b>시간</b>${seg('late',[[false,'지금'],[true,'다시 볼 때']])}</span>
+ <span class="g"><b>자료</b>${seg('empty',[[false,'쓰던 사람'],[true,'처음']])}</span>`;
+}
+const TABS=()=>{const t=[['home','홈'],['note','노트'],['cal','일정'],['life','생활']];if(S.A===2)t.push(['mind','마음챙김']);return t.concat([['file','파일'],['photo','사진'],['read','읽기'],['org','조직'],['menu','메뉴']]);};
+const SUBS=()=>{const s=[['habit','습관'],['closet','옷장'],['plant','식물']];if(S.A===1)s.push(['mind','마음챙김']);return s;};
+function rBar(){document.getElementById('bar').innerHTML=TABS().map(([id,l])=>`<button data-act="tab" data-v="${id}" class="${S.tab===id?'on':''}">${ic(id)}<span>${l}</span></button>`).join('');}
+function rRail(){
+ let h='<div class="brand">WORK ON+</div>';
+ TABS().filter(t=>t[0]!=='menu').forEach(([id,l])=>{h+=`<button data-act="tab" data-v="${id}" class="${S.tab===id&&id!=='life'?'on':''}">${ic(id)}<span>${l}</span></button>`;
+  if(id==='life')SUBS().forEach(([s,sl])=>h+=`<button class="sub ${S.tab==='life'&&S.sub===s?'on':''}" data-act="sub" data-v="${s}">${sl}</button>`);});
+ document.getElementById('rail').innerHTML=h;
+}
+function rDock(on){const d=document.getElementById('dock');d.hidden=!on;d.innerHTML=on?SUBS().map(([s,l])=>`<button data-act="sub" data-v="${s}" class="${S.sub===s?'on':''}">${l}</button>`).join(''):'';}
+const LT={pause:'잠깐 멈춤',review:'다시 보기',done:'<span class="nb">통제할 수 있는 것과</span> <span class="nb">그렇지 않은 것</span>',practice:'이렇게 말해보기',lines:'곁에 둘 말',look:'돌아보기',moods:'오늘 마음'};
+function tabTitle(){if(S.tab==='life')return '생활 · '+SUBS().find(s=>s[0]===S.sub)[1];return TABS().find(t=>t[0]===S.tab)[1];}
+function rTop(){
+ const L=top1(),el=document.getElementById('top');const phoneLayer=L&&!S.pc;
+ el.classList.toggle('back',!!phoneLayer);
+ let h=phoneLayer?`<button class="ib" data-act="back" aria-label="뒤로">${ic('back')}</button><span class="t">${LT[L.t]}</span>`:`<span class="t">${tabTitle()}</span>`;
+ h+='<span class="r">';
+ if(S.B===2&&!(L&&L.t==='pause'))h+=`<button class="ib" data-act="open-pause" aria-label="잠깐 멈춤" title="잠깐 멈춤">${ic('pause')}</button>`;
+ if(inMind()&&!phoneLayer)h+=`<button class="ib" data-act="sheet" data-v="menu" aria-label="마음챙김 메뉴">${ic('more')}</button>`;
+ el.innerHTML=h+'</span>';
+}
+function rBody(){
+ const L=top1(),body=document.getElementById('body'),side=document.getElementById('side');
+ const keep=body.scrollTop;
+ if(S.pc){
+  body.className='body home';body.innerHTML=`<div class="in">${inMind()?vHome():vFake()}</div>`;
+  side.classList.toggle('on',!!L);
+  side.innerHTML=L?`<div class="sh"><span class="t">${LT[L.t]}</span><button class="ib" data-act="back" aria-label="닫기">${ic('x')}</button></div><div class="body">${vLayer(L)}</div>`:'';
+ }else{
+  side.classList.remove('on');side.innerHTML='';
+  body.className='body'+(L?'':' home');
+  body.innerHTML=`<div class="in">${L?vLayer(L):(inMind()?vHome():vFake())}</div>`;
+ }
+ body.scrollTop=L&&!S.pc?0:keep;
+}
+function vFake(){return `<div class="box"><div class="bx">${[70,45,60,35,52,40].map(w=>`<div class="ph" style="width:${w}%"></div>`).join('')}</div></div>`;}
+/* 마음 첫 화면 */
+function vHome(){
+ const mine=CATS.reduce((n,c)=>n+S.d.phrases[c].filter(p=>p.mine).length,0);
+ const row=(v,a,b,w)=>`<div class="box"><button class="row${w?' w':''}" data-act="open" data-v="${v}"><span class="tx"><span class="a">${a}</span><span class="b">${b}</span></span><span class="gt">${ic('gt')}</span></button></div>`;
+ const parts=[bPause(),row('done',LT.done,S.d.ctrl.length?`적은 일 ${S.d.ctrl.length}개`:'아직 없음',true),bMood(),row('practice',LT.practice,mine?`내 말 ${mine}개`:'문장 '+CATS.length*2+'개'),row('lines',LT.lines,(S.d.kept.length+S.d.mine.length)?`담은 말 ${S.d.kept.length+S.d.mine.length}개`:'아직 담은 말 없음')];
+ if(S.D===1)parts.push(row('look',LT.look,`이번 달 잠깐 멈춤 ${S.d.pauses.length}번`));
+ if(S.C===2)parts.unshift(parts.splice(2,1)[0]);
+ return parts.join('');
+}
+function bPause(){
+ const w=waiting();
+ return `<div class="box"><div class="hd"><span class="h">잠깐 멈춤</span><span class="r"><button class="pb" data-act="open-pause">멈춤</button></span></div>
+ ${w.map(p=>`<button class="row" data-act="review" data-v="${p.id}"><span class="tx"><span class="a">다시 볼 글</span><span class="b">${p.day} ${p.at}에 넣음 · ${due(p)?'지금 볼 때':p.when+' 뒤'}</span></span><span class="gt">${ic('gt')}</span></button>`).join('')}</div>`;
+}
+function bMood(){
+ const m=S.mood;
+ return `<div class="box"><div class="hd"><span class="h">오늘 마음</span><span class="n">${m.saved?'적어 둠':''}</span><span class="r"><button class="tb m" data-act="open" data-v="moods">지난 날</button></span></div>
+ <div class="bx" style="padding-top:0"><div class="chips">${WORDS.map(w=>`<button class="chip ${m.words.includes(w)?'on':''}" data-act="mood-w" data-v="${w}" aria-pressed="${m.words.includes(w)}">${w}</button>`).join('')}</div>
+ <div class="line" style="margin-top:6px"><input class="in1" id="moodLine" placeholder="한 줄" maxlength="80" value="${esc(m.line)}" data-bind="mood.line"><button class="tb" data-act="mood-save" ${m.words.length||m.line?'':'disabled'} id="moodSave">저장</button></div></div></div>`;
+}
+/* 겹(화면 한 겹) */
+function vLayer(L){return({pause:vPause,review:vReview,done:vDone,practice:vPractice,lines:vLines,look:vLook,moods:vMoods})[L.t](L);}
+function vPause(L){
+ const d=L.d;
+ return `<div class="box"><div class="bx">
+ <label class="lb" for="pSaid">받은 말</label>
+ <textarea class="ta" id="pSaid" rows="2" data-bind="said">${esc(d.said)}</textarea>
+ <div class="foot" style="margin-top:2px"><button class="tb m" data-act="paste">붙여넣기</button><span class="sp"></span><div class="chips one" style="margin:0">${WHERE.map(w=>`<button class="chip ${d.where===w?'on':''}" data-act="p-where" data-v="${w}">${w}</button>`).join('')}</div></div>
+ <span class="lb">먼저</span>
+ <div class="chips">${FIRST.map(w=>`<button class="chip ${d.first.includes(w)?'on':''}" data-act="p-first" data-v="${w}" aria-pressed="${d.first.includes(w)}">${w}</button>`).join('')}</div>
+ <label class="lb" for="pFact">실제로 한 말</label><input class="in1" id="pFact" data-bind="fact" value="${esc(d.fact)}">
+ <label class="lb" for="pTook">내가 받아들인 뜻</label><input class="in1" id="pTook" data-bind="took" value="${esc(d.took)}">
+ <label class="lb" for="pOther">다른 뜻일 수도</label><input class="in1" id="pOther" data-bind="other" value="${esc(d.other)}">
+ <div class="chips" style="margin-top:2px">${OTHERS.map(w=>`<button class="chip" data-act="p-other" data-v="${w}">${w}</button>`).join('')}</div>
+ <div class="chips" style="margin-top:4px"><button class="chip ${d.unfair?'on':''}" data-act="p-unfair" aria-pressed="${d.unfair}">정말 부당한 말일 수도</button></div>
+ ${d.unfair?`<div style="border-top:var(--ds-line-width) solid var(--kptu-border);margin-top:4px">${S.d.phrases['선 긋기'].map((p,i)=>`<button class="row w" style="padding-left:0;padding-right:0" data-act="p-line" data-v="${i}"><span class="tx"><span class="a">${esc(p.t)}</span></span><span class="meta">답에 넣기</span></button>`).join('')}</div>`:''}
+ <label class="lb" for="pReply">지금 하고 싶은 답</label>
+ <textarea class="ta" id="pReply" rows="3" data-bind="reply">${esc(d.reply)}</textarea>
+ <div class="foot"><span class="meta">다시 보기</span><span class="seg">${WHEN.map(w=>`<button data-act="p-when" data-v="${w}" class="${d.when===w?'on':''}">${w}</button>`).join('')}</span><span class="sp"></span><button class="pb" id="pSave" data-act="p-save" ${d.said.trim()||d.reply.trim()?'':'disabled'}>넣어 두기</button></div>
+ </div></div>`;
+}
+function facts(p){return `<dl class="kv">${p.fact?`<dt>실제로 한 말</dt><dd>${esc(p.fact)}</dd>`:''}${p.took?`<dt>받아들인 뜻</dt><dd>${esc(p.took)}</dd>`:''}${p.other?`<dt>다른 뜻일 수도</dt><dd>${esc(p.other)}</dd>`:''}${p.unfair?`<dt>표시</dt><dd>정말 부당한 말일 수도</dd>`:''}</dl>`;}
+function vReview(L){
+ const p=S.d.pauses.find(x=>x.id===L.id);if(!p)return '';
+ const text=p.final??p.reply;
+ let h=`<div class="box"><div class="bx"><span class="lb">받은 말 · ${p.day} ${p.at}${p.where?' · '+p.where:''}</span><div class="quote">${esc(p.said)||'—'}</div>${facts(p)}</div></div><div class="box"><div class="bx">`;
+ if(L.edit){
+  h+=`<label class="lb" for="rEdit">답</label><textarea class="ta" id="rEdit" rows="3" data-bind="text">${esc(L.text)}</textarea><div class="foot"><span class="sp"></span><button class="tb m" data-act="r-cancel">취소</button><button class="pb" data-act="r-edit-save">저장</button></div>`;
+ }else if(!p.out){
+  h+=`<span class="lb">그때 하고 싶던 답</span><div class="quote">${esc(p.reply)||'—'}</div><div class="foot"><button class="tb" data-act="r-out" data-v="keep">그대로 둠</button><button class="tb" data-act="r-edit">고쳐 씀</button><button class="tb" data-act="r-out" data-v="drop">안 보냄</button></div>`;
+ }else{
+  h+=`<span class="lb">${OUT[p.out]}</span>${p.out==='edit'?`<div class="quote meta" style="margin-bottom:4px">${esc(p.reply)}</div>`:''}<div class="quote">${esc(text)||'—'}</div>
+  <div class="foot">${p.out!=='drop'?`<button class="tb" data-act="copy">복사</button>`:''}<span class="sp"></span><button class="tb d" data-act="p-del" data-v="${p.id}">삭제</button></div>
+  <span class="lb">도움이 된 것</span><div class="chips">${HELPED.map(w=>`<button class="chip ${p.helped.includes(w)?'on':''}" data-act="r-help" data-v="${w}" aria-pressed="${p.helped.includes(w)}">${w}</button>`).join('')}</div>`;
+ }
+ return h+'</div></div>';
+}
+function vDone(L){
+ const d=L.d;
+ return `<div class="box"><div class="bx"><label class="lb" for="cWhat">일</label><input class="in1" id="cWhat" maxlength="40" data-bind="what" value="${esc(d.what)}"></div></div>
+ <div class="box"><div class="hd"><span class="h">통제할 수 있는 것</span></div><div class="bx" style="padding-top:0">
+  <label class="lb" for="cDid">내가 한 것</label>
+  ${d.did.map((t,i)=>`<div class="line" style="min-height:32px"><span style="flex:1;overflow-wrap:anywhere">${esc(t)}</span><button class="ib" data-act="c-did-del" data-v="${i}" aria-label="삭제: ${esc(t)}">${ic('x')}</button></div>`).join('')}
+  <div class="line"><input class="in1" id="cDid" maxlength="80"><button class="tb" data-act="c-did-add">더하기</button></div>
+  ${S.d.cand.length?`<span class="lb">오늘 기록에서</span><div class="chips">${S.d.cand.map(c=>`<button class="chip" data-act="c-did-cand" data-v="${esc(c)}">＋ ${esc(c)}</button>`).join('')}</div>`:''}
+  <label class="lb" for="cNext">다음에 할 작은 것 하나</label><input class="in1" id="cNext" maxlength="80" data-bind="next" value="${esc(d.next)}">
+ </div></div>
+ <div class="box" style="background:var(--kptu-surface-subtle)"><div class="hd"><label class="h" for="cOut">그렇지 않은 것</label></div><div class="bx" style="padding-top:0">
+  <textarea class="ta" id="cOut" rows="2" maxlength="200" data-bind="out">${esc(d.out)}</textarea>
+  <div class="foot"><span class="sp"></span><button class="pb" data-act="c-save">저장</button></div></div></div>
+ ${S.d.ctrl.length?`<div class="box">${S.d.ctrl.map(c=>`<div class="row w" style="display:block;padding-bottom:8px"><div class="line"><span class="meta" style="flex:1">${c.day}${c.what?' · '+esc(c.what):''}</span><button class="ib" data-act="c-del" data-v="${c.id}" aria-label="삭제">${ic('x')}</button></div>
+  <div class="two"><div><span class="k">통제할 수 있는 것</span>${c.did.map(esc).join('<br>')||'—'}${c.next?`<span class="k" style="margin-top:4px">다음에 할 작은 것 하나</span>${esc(c.next)}`:''}</div><div><span class="k">그렇지 않은 것</span><span style="color:var(--kptu-muted)">${esc(c.out)||'—'}</span></div></div></div>`).join('')}</div>`:''}`;
+}
+function vPractice(L){
+ const c=L.cat;
+ return `<div class="chips one" style="margin:0 0 6px">${CATS.map(x=>`<button class="chip ${x===c?'on':''}" data-act="pr-cat" data-v="${x}">${x}</button>`).join('')}</div>
+ <div class="box">${S.d.phrases[c].map((p,i)=>`<div class="row w"><button class="tx" style="text-align:left" data-act="pr-edit" data-v="${i}"><span class="a">${esc(p.t)}</span>${p.mine?'<span class="b">내 말</span>':''}</button><button class="tb m" data-act="pr-copy" data-v="${i}">복사</button></div>`).join('')}
+ <button class="row" data-act="pr-edit" data-v="-1"><span class="tx"><span class="a" style="color:var(--kptu-muted)">＋ 내 문장</span></span></button></div>`;
+}
+function pool(L){return LINES.map((l,i)=>i).filter(i=>L.cat==='전체'||(L.cat==='영화·드라마'?LINES[i][0]==='f':LINES[i][1]===L.cat&&LINES[i][0]!=='f'));}
+function nextLine(L){const all=pool(L);let left=all.filter(i=>!L.seen.includes(i));if(!left.length){L.seen=L.seen.filter(i=>!all.includes(i));left=all.filter(i=>i!==L.cur||all.length===1);}
+ L.cur=left[Math.floor(Math.random()*left.length)];L.seen.push(L.cur);}
+function vLines(L){
+ const n=S.d.kept.length+S.d.mine.length;
+ let h=`<div class="line" style="margin:0 0 6px"><span class="seg"><button data-act="ln-view" data-v="one" class="${L.view==='one'?'on':''}">보기</button><button data-act="ln-view" data-v="kept" class="${L.view==='kept'?'on':''}">담은 말 ${n}</button></span><span style="flex:1"></span><button class="tb" data-act="ln-mine">＋ 내 구절</button></div>`;
+ if(L.view==='one'){const l=LINES[L.cur],kept=S.d.kept.includes(L.cur);
+  h+=`<div class="chips one" style="margin:0 0 6px">${LCATS.map(c=>`<button class="chip ${c===L.cat?'on':''}" data-act="ln-cat" data-v="${c}">${c}</button>`).join('')}</div>
+  <div class="box"><div class="bx" style="padding:14px 12px 8px"><p class="say">${esc(l[2])}</p><p class="meta" style="margin:8px 0 0">${esc(l[3])} · ${esc(l[4])}</p><p class="meta" style="margin:0;color:var(--kptu-faint)">${esc(lkind(l))}</p>
+  <div class="foot"><button class="tb" data-act="ln-keep" aria-pressed="${kept}">${kept?'담음 ✓':'담기'}</button><span class="sp"></span><button class="pb" data-act="ln-next">다른 말</button></div></div></div>`;
+ }else{
+  if(!n)return h+`<div class="box"><div class="empty">아직 담은 말이 없어요.</div></div>`;
+  h+=`<div class="box">${S.d.mine.map((m,i)=>`<div class="row w"><span class="tx"><span class="a">${esc(m.t)}</span><span class="b" style="white-space:normal">내 구절${m.src?' · '+esc(m.src):''}</span></span><button class="ib" data-act="ln-mine-del" data-v="${i}" aria-label="삭제">${ic('x')}</button></div>`).join('')}
+  ${S.d.kept.map(i=>{const l=LINES[i];return `<div class="row w"><span class="tx"><span class="a">${esc(l[2])}</span><span class="b" style="white-space:normal">${esc(l[3])} · ${esc(l[4])} · ${esc(lkind(l))}</span></span><button class="ib" data-act="ln-unkeep" data-v="${i}" aria-label="담은 말에서 빼기">${ic('x')}</button></div>`;}).join('')}</div>`;
+ }
+ return h;
+}
+function count(list){const m=new Map();list.forEach(k=>{if(k)m.set(k,(m.get(k)||0)+1);});return m;}
+function bars(title,keys,m){const max=Math.max(1,...keys.map(k=>m.get(k)||0));
+ return `<div class="box"><div class="hd"><span class="h">${title}</span></div><div class="bx" style="padding-top:0"><div class="cnt">${keys.map(k=>{const v=m.get(k)||0;return `<span class="k">${k}</span><span class="bg"><i style="width:${v/max*100}%"></i></span><span class="v">${v}번</span>`;}).join('')}</div></div></div>`;}
+function vLook(){
+ const P=S.d.pauses;if(!P.length)return `<div class="box"><div class="empty">아직 적은 것이 없어요.</div></div>`;
+ const slot=h=>h<12?'오전':h<18?'오후':h<22?'저녁':'밤';
+ return `<div class="box"><div class="bx"><div class="kv" style="margin:0"><dt>이번 달 잠깐 멈춤</dt><dd>${P.length}번</dd><dt style="white-space:normal">${LT.done}</dt><dd>${S.d.ctrl.length}개</dd><dt>오늘 마음 적은 날</dt><dd>${S.d.moods.length+(S.mood.saved?1:0)}일</dd></div></div></div>`
+ +bars('다시 본 뒤',Object.values(OUT).concat(P.some(p=>!p.out)?['아직 안 봄']:[]),count(P.map(p=>p.out?OUT[p.out]:'아직 안 봄')))
+ +bars('도움이 됐다고 표시한 것',HELPED,count(P.flatMap(p=>p.helped)))
+ +bars('어디서',WHERE,count(P.map(p=>p.where)))
+ +bars('요일',['월','화','수','목','금','토','일'],count(P.map(p=>p.wd)))
+ +bars('때',['오전','오후','저녁','밤'],count(P.map(p=>slot(p.hr))))
+ +`<div class="box"><div class="hd"><span class="h">적은 것</span></div>${P.map(p=>`<button class="row" data-act="review" data-v="${p.id}"><span class="tx"><span class="a">${p.day} ${p.at}${p.where?' · '+p.where:''}</span><span class="b">${p.out?OUT[p.out]:'다시 볼 글'}</span></span><span class="gt">${ic('gt')}</span></button>`).join('')}</div>`;
+}
+function vMoods(){
+ const list=(S.mood.saved?[{day:'오늘',words:S.mood.words,line:S.mood.line}]:[]).concat(S.d.moods);
+ if(!list.length)return `<div class="box"><div class="empty">아직 적은 날이 없어요.</div></div>`;
+ return `<div class="box">${list.map(m=>`<div class="row w" style="align-items:flex-start"><span class="meta" style="flex:none;width:64px;padding-top:1px">${m.day}</span><span class="tx"><span class="a">${m.words.join(' · ')||'—'}</span>${m.line?`<span class="b" style="white-space:normal">${esc(m.line)}</span>`:''}</span></div>`).join('')}</div>`;
+}
+/* 아래 창·알림 */
+function rOver(){
+ const s=S.sheet;let h='';
+ if(s){h+=`<div class="dim" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${s.title}">
+  <div class="sh"><span class="t">${s.title}</span><button class="ib" data-act="sheet-close" aria-label="닫기">${ic('x')}</button></div>${vSheet(s)}</div>`;}
+ if(S.note)h+=`<div class="note" role="status"><span>${esc(S.note.t)}</span>${S.note.undo?'<button data-act="undo">되돌리기</button>':''}</div>`;
+ document.getElementById('over').innerHTML=h;
+}
+function vSheet(s){
+ if(s.t==='menu')return `<button class="mrow" data-act="notify">${S.notify?'알림 끄기':'알림 켜기'}</button><button class="mrow d" data-act="sheet" data-v="wipe">모두 삭제</button>`;
+ if(s.t==='wipe')return `<p style="margin:2px 0 0">마음챙김 칸에 적은 것을 모두 지워요. 되돌릴 수 없어요.</p><div class="foot"><span class="sp"></span><button class="tb m" data-act="sheet-close">취소</button><button class="tb d" data-act="wipe">모두 삭제</button></div>`;
+ if(s.t==='mine')return `<label class="lb" for="mnT">구절</label><textarea class="ta" id="mnT" rows="3" maxlength="300"></textarea><label class="lb" for="mnS">누구 · 어디서</label><input class="in1" id="mnS" maxlength="60"><div class="foot"><span class="sp"></span><button class="pb" data-act="ln-mine-save">저장</button></div>`;
+ if(s.t==='phrase')return `<textarea class="ta" id="phIn" rows="3" maxlength="120">${esc(s.text)}</textarea><div class="foot">${s.i>=0&&S.d.phrases[s.cat][s.i].mine?`<button class="tb d" data-act="ph-del">삭제</button>`:''}<span class="sp"></span><button class="pb" data-act="ph-save">저장</button></div>`;
+ return '';
+}
+/* ── 동작 ── */
+let noteTimer=0;
+function note(t,undo){S.note={t,undo};clearTimeout(noteTimer);noteTimer=setTimeout(()=>{S.note=null;rOver();},undo?6000:2600);}
+function push(L){S.note=null;S.layers.push(L);history.pushState({n:S.layers.length},'');}
+function openSheet(s){S.note=null;S.sheet=s;history.pushState({sheet:1},'');}
+function goBack(){if(S.sheet||S.layers.length)history.back();}
+addEventListener('popstate',()=>{if(S.sheet)S.sheet=null;else S.layers.pop();render();});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&(S.sheet||S.layers.length)){e.preventDefault();goBack();}});
+function closeAll(){const n=S.layers.length+(S.sheet?1:0);S.layers=[];S.sheet=null;if(n)history.go(-n);}
+document.addEventListener('input',e=>{
+ const k=e.target.dataset.bind;if(!k)return;
+ if(k==='mood.line'){S.mood.line=e.target.value;S.mood.saved=false;const b=document.getElementById('moodSave');if(b)b.disabled=!(S.mood.words.length||S.mood.line);return;}
+ const L=top1();if(!L)return;
+ if(L.t==='pause'){L.d[k]=e.target.value;const b=document.getElementById('pSave');if(b)b.disabled=!(L.d.said.trim()||L.d.reply.trim());}
+ if(L.t==='review')L[k]=e.target.value;
+ if(L.t==='done')L.d[k]=e.target.value;
+});
+function tog(a,v){const i=a.indexOf(v);i<0?a.push(v):a.splice(i,1);}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]');if(!b||b.disabled)return;
+ const a=b.dataset.act,v=b.dataset.v,L=top1();let undo=null;
+ switch(a){
+ case 'var':{const k=b.dataset.k;const val=(k==='pc'||k==='late'||k==='empty')?v==='true':+v;
+  if(k==='empty'||k==='A'||k==='pc'||k==='D'){closeAll();}
+  S[k]=val;if(k==='empty'){S.d=seed(val);S.mood={words:[],line:'',saved:false};}
+  if(k==='A'){S.tab=val===1?'life':'mind';S.sub='mind';}
+  setTimeout(render,0);return;}
+ case 'tab':if(S.layers.length||S.sheet)closeAll();S.tab=v;if(v==='life'&&S.A===2&&S.sub==='mind')S.sub='habit';setTimeout(render,0);return;
+ case 'sub':if(S.layers.length||S.sheet)closeAll();S.tab='life';S.sub=v;setTimeout(render,0);return;
+ case 'back':case 'sheet-close':goBack();return;
+ case 'open-pause':if(L&&L.t==='pause')return;if(S.sheet){return;}push({t:'pause',d:newDraft()});break;
+ case 'open':if(v==='lines'){const L={t:v,cat:'전체',seen:[],cur:0,view:'one'};nextLine(L);push(L);break;}push(v==='practice'?{t:v,cat:CATS[0]}:v==='done'?{t:v,d:{what:'',did:[],next:'',out:''}}:{t:v});break;
+ case 'review':push({t:'review',id:+v});break;
+ case 'sheet':{const T={menu:'마음챙김',wipe:'모두 삭제'};if(S.sheet){S.sheet={t:v,title:T[v]};}else openSheet({t:v,title:T[v]});break;}
+ case 'mood-w':tog(S.mood.words,v);S.mood.saved=false;break;
+ case 'mood-save':S.mood.saved=true;note('적어 뒀어요');break;
+ case 'paste':L.d.said='이거 오늘까지 된다고 하지 않았어요?';break;
+ case 'p-where':L.d.where=L.d.where===v?'':v;break;
+ case 'p-first':tog(L.d.first,v);break;
+ case 'p-other':L.d.other=v;break;
+ case 'p-unfair':L.d.unfair=!L.d.unfair;break;
+ case 'p-line':L.d.reply=S.d.phrases['선 긋기'][+v].t;break;
+ case 'p-when':L.d.when=v;break;
+ case 'p-save':{const d=L.d,id=Math.max(0,...S.d.pauses.map(p=>p.id))+1;
+  S.d.pauses.unshift({id,day:'오늘',wd:'목',hr:15,at:'15:02',where:d.where,said:d.said.trim(),fact:d.fact.trim(),took:d.took.trim(),other:d.other.trim(),unfair:d.unfair,reply:d.reply.trim(),when:d.when,first:d.first.slice(),out:null,helped:[],fresh:true});
+  note(`넣어 뒀어요 · ${d.when} 뒤 다시 보기`);goBack();return;}
+ case 'r-out':{const p=S.d.pauses.find(x=>x.id===L.id);p.out=v;p.helped=p.first.slice();note(OUT[v]);break;}
+ case 'r-edit':{const p=S.d.pauses.find(x=>x.id===L.id);L.edit=true;L.text=p.final??p.reply;break;}
+ case 'r-cancel':L.edit=false;break;
+ case 'r-edit-save':{const p=S.d.pauses.find(x=>x.id===L.id);p.final=(L.text||'').trim();if(!p.out)p.helped=p.first.slice();p.out='edit';L.edit=false;note(OUT.edit);break;}
+ case 'r-help':tog(S.d.pauses.find(x=>x.id===L.id).helped,v);break;
+ case 'copy':case 'pr-copy':note('복사했어요');break;
+ case 'p-del':{const i=S.d.pauses.findIndex(x=>x.id===+v),p=S.d.pauses[i];S.d.pauses.splice(i,1);S.undo=()=>S.d.pauses.splice(i,0,p);note('삭제했어요',true);goBack();return;}
+ case 'c-did-add':{const el=document.getElementById('cDid'),t=el.value.trim();if(!t)return;L.d.did.push(t);break;}
+ case 'c-did-cand':L.d.did.push(v);S.d.cand=S.d.cand.filter(c=>c!==v);break;
+ case 'c-did-del':L.d.did.splice(+v,1);break;
+ case 'c-save':{const d=L.d,t=document.getElementById('cDid').value.trim();if(t)d.did.push(t);if(!d.what.trim()&&!d.did.length&&!d.next.trim()&&!d.out.trim())return;
+  S.d.ctrl.unshift({id:Math.max(0,...S.d.ctrl.map(c=>c.id))+1,day:'오늘',what:d.what.trim(),did:d.did.slice(),next:d.next.trim(),out:d.out.trim()});L.d={what:'',did:[],next:'',out:''};note('적어 뒀어요');break;}
+ case 'c-del':{const i=S.d.ctrl.findIndex(c=>c.id===+v),c=S.d.ctrl[i];S.d.ctrl.splice(i,1);S.undo=()=>S.d.ctrl.splice(i,0,c);note('삭제했어요',true);break;}
+ case 'pr-cat':L.cat=v;break;
+ case 'ln-view':L.view=v;break;
+ case 'ln-cat':L.cat=v;if(!pool(L).includes(L.cur))nextLine(L);break;
+ case 'ln-next':nextLine(L);break;
+ case 'ln-keep':tog(S.d.kept,L.cur);break;
+ case 'ln-unkeep':{const i=S.d.kept.indexOf(+v);S.d.kept.splice(i,1);S.undo=()=>S.d.kept.splice(i,0,+v);note('담은 말에서 뺐어요',true);break;}
+ case 'ln-mine':openSheet({t:'mine',title:'내 구절'});break;
+ case 'ln-mine-save':{const t=document.getElementById('mnT').value.trim(),src=document.getElementById('mnS').value.trim();if(!t)return;S.d.mine.unshift({t,src});L.view='kept';note('담았어요');goBack();return;}
+ case 'ln-mine-del':{const m=S.d.mine[+v];S.d.mine.splice(+v,1);S.undo=()=>S.d.mine.splice(+v,0,m);note('삭제했어요',true);break;}
+ case 'pr-edit':{const i=+v;openSheet({t:'phrase',title:L.cat,cat:L.cat,i,text:i>=0?S.d.phrases[L.cat][i].t:''});break;}
+ case 'ph-save':{const s=S.sheet,t=document.getElementById('phIn').value.trim();if(!t)return;const arr=S.d.phrases[s.cat];if(s.i>=0)arr[s.i]={t,mine:true};else arr.push({t,mine:true});note('내 말로 저장했어요');goBack();return;}
+ case 'ph-del':{const s=S.sheet,arr=S.d.phrases[s.cat],old=arr[s.i],def=PHRASES0[s.cat][s.i];if(def)arr[s.i]={t:def,mine:false};else arr.splice(s.i,1);S.undo=()=>{def?arr[s.i]=old:arr.splice(s.i,0,old);};note('삭제했어요',true);goBack();return;}
+ case 'notify':S.notify=!S.notify;note(S.notify?'알림을 켰어요 · ‘다시 볼 글이 있어요’만 보여요':'알림을 껐어요');goBack();return;
+ case 'wipe':S.d=seed(true);S.d.cand=[];S.mood={words:[],line:'',saved:false};note('모두 삭제했어요');closeAll();setTimeout(render,0);return;
+ case 'undo':if(S.undo){S.undo();S.undo=null;}S.note=null;break;
+ }
+ render();
+});
+document.getElementById('var').open=S.pc;
+render();
+</script>
+</body></html>
