@@ -31,7 +31,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const MAX_FILE=100*1024*1024;
 const ROLE_LABEL={result:'결과',material:'자료'};
 
-let files=[],textItems=[],lastText='',seq=0,saving=false,generation=0,hwp=null,readQueue=Promise.resolve(),typingTimer=0;
+let files=[],textItems=[],lastText='',seq=0,saving=false,generation=0,hwp=null,readQueue=Promise.resolve(),typingTimer=0,checking=0;
 const confirmed=new Set(),opened=new Map(),renderedOpen=new Map(),textOverride=new Map(),textSaved=new Map();
 let runMessage='',painting=false;
 
@@ -88,7 +88,15 @@ function setMode(next,focus=false){
 }
 
 // UX-이미있는파일알림: 같은 이름·크기 파일이 내 작업공간에 있으면 넣기 전에 묻는다(same-file.js 공용). 찾지 못하면 그대로 넣는다.
-async function addFilesChecked(picked){let keep=Array.from(picked||[]);try{const {screenSameFiles}=await import('./same-file.js');keep=(await screenSameFiles(keep,{anchor:document.querySelector('#mffPanel')})).files}catch{}if(keep.length)addFiles(keep)}
+// 묻고 찾는 동안(checking)은 고른 파일이 아직 목록에 없다. 그 사이 [만들기]를 누르면 파일이 조용히 빠진 채 저장되므로 본문 읽기와 같이 [만들기]를 잠근다(이슈 #3383).
+async function addFilesChecked(picked){
+  let keep=Array.from(picked||[]);if(!keep.length||saving)return;
+  const gen=generation;checking++;paint();
+  try{const {screenSameFiles}=await import('./same-file.js');keep=(await screenSameFiles(keep,{anchor:document.querySelector('#mffPanel')})).files}catch{}
+  finally{if(gen===generation)checking--}
+  if(gen!==generation)return; // 창을 닫았거나 새로 열었다
+  if(keep.length)addFiles(keep);else paint();
+}
 function addFiles(picked){
   if(saving)return;
   const rejected=[];
@@ -198,7 +206,7 @@ function paintList(list){
   list.innerHTML=groups.length?`<div class="mff-head" aria-hidden="true"><span>날짜</span><span>종류</span><span>차수</span><span>자료</span><span>결과</span></div>${groups.map(rowHtml).join('')}`:'<p class="mtg-empty">파일을 선택하거나 결과 글을 붙여 넣으면 회의별로 묶어 보여 줘요.</p>';
   if(focus)restoreFocus(focus);
   paintMffUploads();
-  const ready=groups.filter(g=>g.state==='ready'),reading=groups.some(g=>g.reading)||files.some(i=>i.read==='reading');
+  const ready=groups.filter(g=>g.state==='ready'),reading=checking>0||groups.some(g=>g.reading)||files.some(i=>i.read==='reading');
   const skipped=groups.filter(g=>!['ready','done'].includes(g.state)).length,retry=ready.some(g=>g.items.some(i=>i.error));
   const button=$('#mffCreate');
   button.disabled=saving||reading||!ready.length;
@@ -340,7 +348,7 @@ function sendBehind(send,ready=null){
   });
 }
 async function run(){
-  if(saving)return;
+  if(saving||checking)return;
   const ready=plan().filter(g=>g.state==='ready');
   if(!ready.length)return;
   const context=rt()?.context?.read?.();
@@ -380,7 +388,7 @@ async function run(){
 }
 
 function reset(){
-  generation++;clearTimeout(typingTimer);
+  generation++;checking=0;clearTimeout(typingTimer);
   files=[];textItems=[];lastText='';confirmed.clear();opened.clear();renderedOpen.clear();textOverride.clear();textSaved.clear();runMessage='';
   const text=$('#mffText');if(text){text.value='';text.readOnly=false}
   // 읽던 것은 generation이 바뀌어 결과를 버린다. 숨은 편집기는 바로 닫는다(다음 읽기 때 새로 연다).
@@ -390,7 +398,7 @@ function reset(){
 // 사업 보고 칸을 [회의]가 아닌 것으로 바꾸면 이 길(회의 만들기)은 닫고 직접 쓰기로 돌아간다.
 window.addEventListener('kptu:report-entry-kind',e=>{if(e.detail?.kind!=='meeting'&&mode()==='files')setMode('manual')});
 window.addEventListener('kptu:dialog-opened',e=>{if(e.detail?.modal?.id!=='meetingModal'||saving)return;install();reset();setMode('manual')});
-window.addEventListener('kptu:dialog-closed',e=>{if(e.detail?.modal?.id!=='meetingModal'||saving)return;generation++;hwp?.close();hwp=null;readQueue=Promise.resolve()});
+window.addEventListener('kptu:dialog-closed',e=>{if(e.detail?.modal?.id!=='meetingModal'||saving)return;generation++;checking=0;hwp?.close();hwp=null;readQueue=Promise.resolve()});
 window.addEventListener('kptu:before-reload',e=>{if(saving)e.preventDefault();else if(files.length||textItems.length)e.detail.otherDraft=true});
 install();
 })();
