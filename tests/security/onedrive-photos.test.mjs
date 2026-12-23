@@ -19,7 +19,7 @@ function fakeAdmin({role='owner',row=null,saveError=false,index={}}={}){
   const conn=()=>{
     const q={filters:[]};
     const api={
-      select(){return api;},eq(k,v){q.filters.push([k,v]);return api;},
+      select(c){(state.connReads||=[]).push(c);return api;},eq(k,v){q.filters.push([k,v]);return api;},
       maybeSingle(){return Promise.resolve({data:state.row,error:null});},
       // 운영 DB처럼: service_role에는 workspace_id 고치기 권한이 없어 upsert(ON CONFLICT DO UPDATE SET workspace_id=…)는 항상 42501.
       upsert(v){state.writes.push({op:'upsert',v});return Promise.resolve({error:{code:'42501'}});},
@@ -37,7 +37,7 @@ function fakeAdmin({role='owner',row=null,saveError=false,index={}}={}){
           const ok=state.row&&u.filters.every(([k,val])=>k==='workspace_id'?val===WS:state.row[k]===val)
             &&(!u.or||state.row.index_lock_until==null||String(state.row.index_lock_until)<u.or);
           if(ok)Object.assign(state.row,v);
-          return {error:null,data:ok?[{workspace_id:WS}]:[]};
+          return {error:null,data:ok?[{...state.row,workspace_id:WS}]:[]};
         };
         const c={eq(k,val){u.filters.push([k,val]);return c;},or(expr){u.or=expr.split('.lt.')[1];return c;},select(){u.ret=true;return c;},
           then(res,rej){return Promise.resolve().then(run).then(r=>u.ret?r:{error:r.error}).then(res,rej);}};
@@ -832,6 +832,68 @@ test('months: a large index is read with several pages at once and every photo i
   assert.equal((await read(await post(ctx.handler,{action:'months'}))).total,total);
   assert.ok(steps<=3&&most<=8,`steps ${steps}, at once ${most}`);
 });
+// 요청 #4954: 색인을 통째로 받지 않고 DB 함수가 고른 줄만 받는다. 사진 3만 장·폴더 400개(절반 꺼짐)에서 DB에서 받은 줄 수를 센다.
+const PAGE_FNS=['app_onedrive_recent','app_onedrive_months','app_onedrive_month_rows','app_onedrive_folder_counts','app_onedrive_visible_folders'];
+const withFns=admin=>{admin.rpc=admin.state.mem.rpc;return admin;};
+function bigIndex(){
+  const folders=[frow('F1!100',null,'카메라'),...Array.from({length:400},(_,i)=>frow('G'+i,'F1!100','g'+i,{enabled:i%2===0}))];
+  const photos=Array.from({length:30000},(_,i)=>{const day=new Date(Date.parse('2026-10-20T01:00:00Z')-Math.floor(i/3)*6*3600e3).toISOString();return prow('N'+String(i).padStart(5,'0'),'G'+(i%400),day);});
+  return {app_onedrive_folders:folders,app_onedrive_photos:photos};
+}
+test('index reads: a page, month counts and one month receive only the rows they need; same answers without the DB functions',async()=>{
+  const index=bigIndex(),plain=lib({admin:fakeAdmin({row:{...fresh},index})}),fast=lib({admin:withFns(fakeAdmin({row:{...fresh},index}))});
+  const months=new Set(index.app_onedrive_photos.map(p=>p.taken_day.slice(0,7))).size;
+  const inMonth=index.app_onedrive_photos.filter(p=>p.taken_day.startsWith('2026-09')&&Number(p.parent_id.slice(1))%2===0).length;
+  const got=async(ctx,body)=>{const log=ctx.admin.state.mem.log;log.length=0;const out=await read(await post(ctx.handler,{sync:false,...body}));return {out,rows:log.reduce((n,l)=>n+(l.rows||0),0),folders:log.filter(l=>l.table==='app_onedrive_folders').length};};
+  for(const [body,most] of [[{action:'library',limit:120},121],[{action:'months'},months],[{action:'photo-months'},months],[{action:'photos',month:'2026-09',sync:undefined},inMonth],[{action:'days',month:'2026-09'},inMonth],[{action:'folders-tree'},401+400]]){
+    const b=await got(fast,body);assert.ok(b.rows>0&&b.rows<=most,`${body.action}: ${b.rows} rows, at most ${most}`);
+    if(body.action!=='folders-tree')assert.equal(b.folders,0,body.action+' reads no folder rows');
+  }
+  // DB 함수가 없어도 같은 답이고, 첫 쪽은 1,000줄이 아니라 달라는 장수의 두 배부터 받는다(폴더 401줄 + 사진 240 + 480 + 같은 시각 묶음).
+  const slow=await got(plain,{action:'library',limit:120});assert.ok(slow.rows<=401+240+480+3,String(slow.rows));
+  assert.deepEqual(slow.out,(await got(fast,{action:'library',limit:120})).out);
+  // 다른 정렬: 꺼진 폴더 사진 줄은 받지 않는다(사진 15,000 + 폴더 401).
+  const sorted=await got(fast,{action:'library',sort:'name_asc'});assert.ok(sorted.rows<=401+15000,String(sorted.rows));
+  assert.deepEqual(sorted.out.items.slice(0,2).map(i=>i.id),['N00000','N00002']);
+  // 작은 색인에서 모든 동작의 답이 DB 함수가 있을 때와 없을 때 같다(큰 색인·여러 판은 진짜 PostgreSQL 시험).
+  const a=lib(),b=lib({admin:withFns(fakeAdmin({row:{...fresh},index:library()}))}),star_ids=['B1','T2','H1','X1'];
+  for(const body of [{action:'library',limit:3},{action:'library',filter:'video'},{action:'library',filter:'star',star_ids},{action:'library',folder_id:'OFF'},{action:'library',folder_id:TRASH},{action:'library',sort:'name_asc'},
+    {action:'months'},{action:'months',filter:'star',star_ids},{action:'photo-months'},{action:'photos',month:'2026-10'},{action:'days',month:'2026-10',star_ids},{action:'days',month:'2026-10',filter:'shot'},{action:'folders-tree'}]){
+    const [x,y]=[await post(a.handler,body),await post(b.handler,body)];assert.equal(y.status,x.status);assert.deepEqual(await y.json(),await x.json(),JSON.stringify(body));}
+});
+
+test('index reads: a missing DB function is remembered for 5 minutes (one failed request), other DB errors are not hidden',async()=>{
+  for(const code of ['PGRST202','42883']){
+    const admin=fakeAdmin({row:{...fresh},index:library()});let asked=0,clock=NOW;
+    const fail=()=>{asked++;const b={select:()=>b,order:()=>b,range:()=>b,then:(res,rej)=>Promise.resolve({data:null,error:{code}}).then(res,rej)};return b;};
+    admin.rpc=fail;
+    const h=createOneDriveHandler(admin,{env:n=>ENV[n],fetch:async()=>{throw new Error('no network');},now:()=>clock,log:()=>{}});
+    for(const body of [{action:'library'},{action:'months'},{action:'photos',month:'2026-10'},{action:'folders-tree'},{action:'library',sort:'name_asc'}])assert.equal((await post(h,{sync:false,...(body.action==='photos'?{sync:undefined}:{}),...body})).status,200,code+body.action);
+    assert.equal(asked,1,'한 번만 묻는다');
+    clock=NOW+5*60*1000+1;admin.rpc=(fn,args)=>{asked++;return admin.state.mem.rpc(fn,args);};
+    assert.equal(ids(await read(await post(h,{action:'library',sync:false}))).length,9);assert.equal(asked,2,'5분 뒤 다시 묻는다');
+    assert.ok(PAGE_FNS.includes(admin.state.mem.log.at(-1).fn));
+  }
+  const denied=fakeAdmin({row:{...fresh},index:library()});denied.rpc=()=>{const b={select:()=>b,order:()=>b,range:()=>b,then:(res,rej)=>Promise.resolve({data:null,error:{code:'42501'}}).then(res,rej)};return b;};
+  assert.equal((await post(lib({admin:denied}).handler,{action:'library',sync:false})).status,503);
+});
+
+test('photo-months: photos only, visible folders, not trashed; same as photos per month; owner only, no Graph call; links are read only when the index is received',async()=>{
+  const ctx=lib({admin:withFns(fakeAdmin({row:{...fresh},index:library()}))});
+  const out=await read(await post(ctx.handler,{action:'photo-months'}));
+  assert.deepEqual(out,{months:{'2026-09':1,'2026-10':7},total:8,indexing:false});
+  assert.equal(Object.values((await read(await post(ctx.handler,{action:'photos',month:'2026-10'}))).days).flat().length,7);
+  assert.equal(ctx.ms.calls.length,0);
+  assert.ok(ctx.admin.state.connReads.every(c=>!/delta_link|next_link/.test(c)));
+  assert.equal((await post(ctx.handler,{action:'photo-months'},{jwt:'other'})).status,403);
+  assert.equal((await post(ctx.handler,{action:'photo-months'},{jwt:'nope'})).status,401);
+  // 색인이 오래됐어도 부르지 않는다.
+  const old=lib({admin:withFns(fakeAdmin({row:{...fresh,synced_at:'2026-10-20T00:00:00Z'},index:library()}))});
+  assert.equal((await post(old.handler,{action:'photo-months'})).status,200);assert.equal(old.ms.calls.length,0);
+  // 받을 때는 잠금을 잡은 줄에서 이어 받기 주소를 읽어 그 자리부터 잇는다.
+  assert.equal((await post(ctx.handler,{action:'sync'})).status,200);assert.ok(ctx.ms.calls.some(c=>/delta\?token=latest$/.test(c.url)));
+});
+
 test('months and days: counts per month and day over visible photos, star cover first, filters shared with library',async()=>{
   const ctx=lib();
   const m=await read(await post(ctx.handler,{action:'months'}));
