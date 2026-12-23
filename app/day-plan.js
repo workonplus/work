@@ -127,7 +127,7 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
       const sec = document.createElement('div'); sec.className = 'journal-day-plan-part'; sec.dataset.dayPlanPart = 'prep';
       sec.innerHTML = `<h4 class="journal-heading">회의 준비</h4><ul class="journal-items">${preps.map(item => {
         const text = upcomingLine(item, now()).body, key = openKey?.({type: 'event', id: item.id, calendarId: item.event?.calendarId || 'primary'});
-        return `<li class="journal-item journal-day-plan-row"><div class="journal-item-body"><${key ? `button type="button" data-journal-open="${esc(key)}"` : 'span'} class="journal-item-open">${esc(text)}</${key ? 'button' : 'span'}></div><button type="button" class="journal-day-plan-act" data-day-plan-prep="${esc(item.id)}" data-day="${esc(item.day)}" aria-label="${esc(item.title)} 준비됨">준비됨</button></li>`;
+        return `<li class="journal-item journal-day-plan-row"><div class="journal-item-body"><${key ? `button type="button" data-journal-open="${esc(key)}"` : 'span'} class="journal-item-open">${esc(text)}</${key ? 'button' : 'span'}></div><button type="button" class="ds-chip journal-day-plan-act" data-day-plan-prep="${esc(item.id)}" data-day="${esc(item.day)}" aria-label="${esc(item.title)} 준비됨">준비됨</button></li>`;
       }).join('')}</ul>`;
       left.append(sec);
     }
@@ -152,7 +152,7 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
         if (item.moved) body?.insertAdjacentHTML('beforeend', '<small class="journal-day-plan-tag" data-day-plan-moved>어제 넘김</small>');
         const on = s.picks.includes(item.key);
         const pick = document.createElement('button');
-        pick.type = 'button'; pick.className = `journal-day-plan-act journal-day-plan-pick${on ? ' is-on' : ''}`; pick.dataset.dayPlanPick = item.key;
+        pick.type = 'button'; pick.className = 'ds-chip journal-day-plan-act journal-day-plan-pick'; pick.dataset.dayPlanPick = item.key;
         pick.setAttribute('aria-pressed', on ? 'true' : 'false'); pick.setAttribute('aria-label', `${item.text} 꼭 할 것`); pick.textContent = '꼭';
         li.insertBefore(pick, li.querySelector('.task-inline-more'));
         ul.append(li);
@@ -161,7 +161,7 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
     }
     const foot = document.createElement('div'); foot.className = 'journal-day-plan-foot';
     // 넷째를 누른 뒤에만 한 줄(자리 높이는 늘 잡혀 있어 줄이 튀지 않는다).
-    foot.innerHTML = `<small class="journal-day-plan-full" data-day-plan-full role="status" aria-live="polite">${fullNote ? '셋까지 고를 수 있어요' : ''}</small><button type="button" class="primary journal-day-plan-start" data-day-plan-start>시작</button>`;
+    foot.innerHTML = `<small class="journal-day-plan-full" data-day-plan-full role="status" aria-live="polite">${fullNote ? '셋까지 선택할 수 있어요' : ''}</small><button type="button" class="primary journal-day-plan-start" data-day-plan-start>시작</button>`;
     right.append(foot);
     if (left.childElementCount) box.append(left); else box.dataset.dayPlanOne = '';
     box.append(right);

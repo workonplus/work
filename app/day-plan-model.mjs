@@ -47,7 +47,7 @@ export const shutToday = (plan, today) => plan?.close?.day === today && !!plan.c
 // 어제 닫으며 남긴 것(어제가 아니면 없음 — 건너뛴 날은 칸이 없다).
 const fromYesterday = (plan, today) => (plan?.close?.day === prevDay(today) ? plan.close : null);
 
-// [꼭] 누르기: 셋까지. 넷째는 받지 않고 full:true(화면이 '셋까지 고를 수 있어요' 한 줄).
+// [꼭] 누르기: 셋까지. 넷째는 받지 않고 full:true(화면이 '셋까지 선택할 수 있어요' 한 줄).
 export function togglePick(picks, key) {
   const now = [...(picks || [])];
   if (now.includes(key)) return {picks: now.filter(k => k !== key), full: false};

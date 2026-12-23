@@ -1405,13 +1405,9 @@
 #appView #homeView .journal-day-plan-note{ margin:0; font-size:var(--ds-text-row); line-height:1.5; overflow-wrap:anywhere; }
 #appView #homeView .journal-day-plan-row{ align-items:center; }
 #appView #homeView .journal-day-plan-tag{ color:var(--kptu-muted); font-size:var(--ds-text-meta); }
-#appView #homeView .journal-day-plan-act{ flex:none; position:relative; box-sizing:border-box; min-height:var(--ds-compact-height-sm); margin:0; padding:0 6px; border:0; border-radius:var(--ds-radius-box);
-  background:transparent; box-shadow:none; color:var(--kptu-muted); font:inherit; font-size:var(--ds-text-meta); white-space:nowrap; cursor:pointer; }
-/* 폰: 보이는 높이는 그대로 두고 누르는 칸만 위아래로 넓힌다(공용 44px 누름 범위). */
-@media(hover:none){ #appView #homeView .journal-day-plan-act::after{ content:""; position:absolute; inset:-8px 0; } }
-#appView #homeView .journal-day-plan-act.is-on{ color:var(--kptu-ink); font-weight:var(--ds-weight-strong); text-decoration:underline; text-underline-offset:3px; }
-#appView #homeView .journal-day-plan-act:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:-2px; }
-@media(hover:hover){ #appView #homeView .journal-day-plan-act:hover, #appView #homeView .journal-day-plan-entry:hover span:first-child{ text-decoration:underline; text-underline-offset:3px; } }
+/* 줄 단추([꼭]·[준비됨])는 공용 ④ 칩(button.ds-chip — 모양·누르는 범위 44px·고른 표시는 ui-standard.css 한 곳). 여기서는 자리만 잡는다. */
+#appView #homeView .journal-day-plan-act{ flex:none; }
+@media(hover:hover){ #appView #homeView .journal-day-plan-entry:hover span:first-child{ text-decoration:underline; text-underline-offset:3px; } }
 #appView #homeView .journal-day-plan-foot{ display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:var(--ds-compact-height); margin-top:6px; }
 #appView #homeView .journal-day-plan-full{ color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 /* 퇴근 전 정리: 줄 단추 셋(내일로·기한 바꾸기·안 하기)은 좁으면 제목 아래로 내려간다(가로 넘침 없음). 한 줄 칸은 공용 입력 모양 그대로 폭만 채운다.
