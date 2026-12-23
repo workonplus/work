@@ -14,6 +14,7 @@ import {partStyles} from './part-styles.js';
 import {addConnection} from './link-store.js';
 import {moveTies, tiesChanged} from './link-ties.js'; // LINK-서로연결(요청 4325): [노트로 이어 쓰기]·[되돌리기] 때 연결 옮기기
 import {countOf, onCounts} from './link-counts.js';
+import {memoTies, withMemoTies, runMemoTies, dropMemo} from './memo-ties.js';
 import {MENU_WORDS} from './menu-words.mjs';
 import {swatchHtml} from './color-swatch.mjs';
 // S67-41: 이 부품의 모양 파일(part-styles.js 표)을 부품이 열리기 전에 붙인다 — 화면 모양 목록에 없어도 꾸밈 없이 그려지지 않게.
@@ -239,7 +240,7 @@ function memosOfMark(h) {
 export async function eraseMark(h) {
   if (!h?.id) return false;
   const memos = memosOfMark(h);
-  const tied = countOf('highlight', h.id);
+  const tied = countOf('highlight', h.id), memoTied = memos.some(memoTies);
   try { await removeHighlight(h.id); }
   catch (e) { notify(failNote(e), {error: true, record: false}); return false; }
   const gone = [];
@@ -247,7 +248,7 @@ export async function eraseMark(h) {
   const src = srcOfRow(h);
   const left = memos.length - gone.length; // 서버가 못 지운 메모(알림 한 줄에 함께 알림 — 알림은 한 번에 하나만 보인다)
   const text = (gone.length ? '형광펜과 메모를 삭제했어요' : '형광펜을 삭제했어요') + (left ? ` · 메모 ${left}개는 남았어요 · 메모 탭에서 삭제해 주세요` : '');
-  notify(text + (tied ? TIE_LEFT : ''), {deleted: true, label: gone.length ? '형광펜·메모 삭제' : '형광펜 삭제', undo: async () => {
+  notify(text + (tied ? TIE_LEFT : memoTied ? ' · 연결한 곳에는 지워진 메모로 남아요' : ''), {deleted: true, label: gone.length ? '형광펜·메모 삭제' : '형광펜 삭제', undo: async () => {
     const back = await addHighlight(src, h.quote, {prefix: h.quote_prefix || '', suffix: h.quote_suffix || ''}, null, {kind: 'highlight', color: h.mark_color});
     await bringTies(h.id, back.id);
     for (const m of gone) await restoreMemo(m);
@@ -366,6 +367,7 @@ function paintMemoLines(zoneEl) {
     line.dataset.memo = spot.body;
     line.dataset.memoHead = memoPreview(spot.body); // 접힌 한 줄 = 첫 줄(CSS ::before). 펼치면 전체가 서식대로(openMemoLine)
     line.dataset.memoId = spot.id;
+    memoTies(memoById(spot.id)); // 메뉴를 열기 전에 연결 개수를 알아 둔다
     line.tabIndex = 0;
     line.setAttribute('role', 'button');
     line.setAttribute('aria-expanded', 'false');
@@ -465,14 +467,7 @@ async function editMemoRow(m, anchor) {
   try { const row = await rewriteMemo(m.id, body); notify('메모를 저장했어요', {record: false}); return row; }
   catch { notify('메모를 수정하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); return null; }
 }
-async function removeMemoRow(m) {
-  if (!m?.id) return null;
-  let was;
-  try { was = await removeMemo(m.id); }
-  catch { notify('메모를 삭제하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); return null; }
-  if (was) notify('메모를 삭제했어요', {deleted: true, label: '메모 삭제', undo: async () => { try { await restoreMemo(was); } catch { notify('메모를 되돌리지 못했어요.', {error: true}); } }});
-  return was;
-}
+const removeMemoRow = m => dropMemo(m);
 // 요청 4324(2026-12-13 사용자 "긴 메모를 누르면 메모 전체가 보여야 되는데 지금 수정창이 뜨네"): 메모 줄 누르기·Enter·Space = 그 자리에서 전체 펼침/접기(수정 창 아님 — HLM1 변경).
 // 수정은 펼친 메모의 ⋯ 또는 줄 메뉴(우클릭·꾹 누르기)의 [메모 수정]. 펼친 글은 줄 안 shadow 칸에 그려 글 칸 글자(textContent — 칠한 자리 계산)에 섞이지 않는다.
 // 펼침 상태는 이 화면 메모리(openMemoIds)만 — 메모 목록이 바뀌어 줄을 다시 그려도 그대로.
@@ -497,8 +492,8 @@ const MEMO_LINE_ITEMS = Object.freeze([{id: 'edit', label: '메모 수정'}, {id
 function openMemoLineMenu(line, at, trigger = null) {
   const id = line?.dataset?.memoId;
   if (!memoById(id)) return false;
-  return openRowMenu(trigger || line, {key: `memo:${id}`, label: '메모', items: MEMO_LINE_ITEMS, at, row: line,
-    run: (act, trigger) => { const m = memoById(id), anchor = trigger?.isConnected ? trigger : null; if (!m) return; if (act === 'edit') void editMemoRow(m, anchor); else if (act === 'delete') void removeMemoRow(m); }});
+  return openRowMenu(trigger || line, {key: `memo:${id}`, label: '메모', items: withMemoTies(MEMO_LINE_ITEMS, memoById(id)), at, row: line,
+    run: (act, trigger) => { const m = memoById(id), anchor = trigger?.isConnected ? trigger : null; if (!m) return; if (act === 'edit') void editMemoRow(m, anchor); else if (act === 'delete') void removeMemoRow(m); else runMemoTies(act, m, anchor); }});
 }
 // 칠 하나에 단 메모(글 칸에 있으면 그 칠 자리, 없으면 목록 줄 메모) 중 가장 나중 것 — 칠한 곳 메뉴 [메모 수정]이 고칠 메모.
 const markMemo = h => { const list = memosOfMark(h); return list.length ? list.reduce((a, b) => (String(b.created_at || '') >= String(a.created_at || '') ? b : a)) : null; };

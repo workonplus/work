@@ -2276,11 +2276,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 읽던 노트에서 다른 노트로 건너가는 길 하나: 연결 줄·글 속 연결한 노트·하위 노트 블록(sub)·창에서 누른 노트(after).
   // 겹 하나를 쌓아 뒤로 한 번 = 읽던 노트의 그 자리(+ after = 누르던 창). 창에서 온 것이면 같은 노트여도 한 칸 쌓는다.
   // 열린 노트가 없으면(목록) 노트를 여는 칸 하나가 그대로 겹이다: 그 칸을 닫고 목록으로 오면 after(라우터 keepBack). 고치던 중이면 askLeave가 먼저 물었고, 읽기 화면으로 연다.
-  async function openLinked(id, {after = null, sub = false, mark = null, anchor = null} = {}) {
+  async function openLinked(id, {after = null, sub = false, mark = null, anchor = null, asked = false} = {}) {
     const from = selected?.id;
     if (from === id && !after) return;
     if (busy) { notify('저장하는 중이에요. 잠시 뒤 다시 눌러 주세요.', {error:true, record:false}); after?.(() => selected?.id === from); return; }
-    if (!await askLeave(anchor)) { after?.(() => selected?.id === from); return; }
+    if (!asked && !await askLeave(anchor)) { after?.(() => selected?.id === from); return; }
     if (!rowById(id)) { // 목록을 읽은 뒤에 생긴 노트: 목록을 한 번 새로 읽는다. 읽던 노트는 그대로 두고, 못 읽으면 말로 알린 뒤 누르던 창을 다시 연다.
       const owner = scope(), still = () => owner === scope() && selected?.id === from && !busy;
       await readAgain(owner, () => [], still).catch(() => {});
@@ -2290,11 +2290,16 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     }
     if (pinLock.noteHidden(rowById(id))) { pinLock.askNotes(); return; }
     // 떠나는 칸의 자리는 돌아올 때 여기서 맞춘다(브라우저의 자동 스크롤 복원이 뒤에 덮지 않게, 그 칸만 manual). 열기 바로 앞에서만 — 못 열면 아무것도 바뀌지 않는다.
-    if (editing && !canOpen(id)) await makeOpen(id).catch(() => {}); // 고치던 글은 새 노트를 다 받은 뒤에만 닫는다
-    if (busy || selected?.id !== from) return;
+    if (editing) { // 고치던 글은 새 노트를 다 받은 뒤에만 닫는다(못 받으면 쓰던 그대로)
+      if (!canOpen(id)) await makeOpen(id).catch(() => {});
+      if (busy || selected?.id !== from) return;
+      if (!canOpen(id)) { notify('노트를 열지 못했어요. 다시 눌러 주세요.', {error:true, record:false}); after?.(() => selected?.id === from); return; }
+      await finishEdit({force:true});
+    }
+    if (busy || editing || selected?.id !== from) return;
     const back = from ? null : window.KPTURouter?.keepBack?.(after);
     const depth = subLayers.length, was = history.scrollRestoration; let y = 0;
-    const opened = await openReady(id, {focus:false, ready:() => { y = window.scrollY; pageOwnsScroll(!!from); noteComments.detach(); bigWriter?.close({silent:true}); bigWriter = null; closeMenu(); manual.reset(); cameByLink = !!from && !sub; if (mark) hlReveal = mark; }});
+    const opened = await openReady(id, {focus:false, ready:() => { y = window.scrollY; pageOwnsScroll(!!from); noteComments.detach(); closeMenu(); manual.reset(); cameByLink = !!from && !sub; if (mark) hlReveal = mark; }});
     cameByLink = false;
     if (!opened || selected?.id !== id) { back?.(); pageOwnsScroll(was === 'manual'); if (selected?.id === from && !canOpen(id)) after?.(() => selected?.id === from); return; } // 못 열면 openReady가 말로 알린다
     if (from) {
@@ -2310,9 +2315,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     notes:() => loaded ? notes : null, life:() => loaded ? lifeNotes.map(x => x.note) : [], isLife:id => lifeNotes.some(x => x.note.id === id),
     askLeave:anchor => askLeave(anchor),
     focus:() => { if (window.KPTURouter?.current === 'basket' && selected && !editing) readFocus().focus({preventScroll:true}); },
-    open:(id, {after = null, mark = null} = {}) => {
+    open:(id, {after = null, mark = null, asked = false} = {}) => {
       if (window.KPTURouter?.current !== 'basket' || !loaded || (!selected && lifeNotes.some(x => x.note.id === id))) return false;
-      void openLinked(id, {after, mark}); return true;
+      return openLinked(id, {after, mark, asked}); // 열릴 때까지의 약속(늘 참)
     },
     // [노트로 이어 쓰기]: 방금 만든 노트를 목록에 넣고, 노트 화면에 있으면 연다(열린 노트가 있으면 뒤로 한 번 = 그 노트).
     show:saved => {

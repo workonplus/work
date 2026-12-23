@@ -60,7 +60,7 @@ export function rowTitle(row, {locked = false} = {}) {
   const own = row.type === 'highlight' || row.type === 'memo' ? row.quote || row.title : row.title || row.quote;
   const line = own ? previewText(String(own), 120) || String(own) : '';
   if (row.state === 'gone') return `지워진 ${GONE_NAMES[row.type] || '기록'}${line ? ` · ${line}` : ''}`; // ui-words-ok 설계 3-2 회색 줄 낱말('지워진 밑줄')
-  if (row.type === 'event') return row.title || EVENT_TITLE;
+  if (row.type === 'event') return row.title || (row.state === 'closed' ? EVENT_TITLE : GONE_NAMES.event); // 아직 못 읽은 일정은 '일정'(누르면 열린다)
   return line || '제목 없음';
 }
 

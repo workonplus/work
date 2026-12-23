@@ -75,7 +75,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
     if([a,c].some((x,i)=>x.type==='note'&&['meeting','document'].includes([a,c][1-i].type)))return route.fulfill({status:400,json:{message:'USE_RECORD_LINKS'}});
     const had=db.ties.find(t=>{const e=ends(t);return (same(e[0],a)&&same(e[1],c))||(same(e[0],c)&&same(e[1],a));});
     if(had)return route.fulfill({json:{ok:true,id:had.id,result:'kept'}});
-    const row={id:U('a',100+db.calls.length),a:[a.type,a.ref],b:[c.type,c.ref],origin:b.p_origin};db.ties.push(row);
+    const row={id:U('a',100+db.calls.length),a:[a.type,a.ref],b:[c.type,c.ref],calendar:a.calendar||c.calendar||null,origin:b.p_origin};db.ties.push(row);
     return route.fulfill({json:{ok:true,id:row.id,result:'added'}});
   });
   await page.route(SB+'/rest/v1/rpc/app_tie_remove',route=>{
@@ -104,6 +104,9 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
     if(table==='app_notes'&&req.method()==='POST'){const b=req.postDataJSON(),row=note(U(7,100+db.calls.length),b.title,{...b,workspace_id:'w'});db.calls.push(['note',b]);tables.app_notes.push(row);return route.fulfill({status:201,json:[row]});}
     if(table==='app_news_highlights'&&req.method()==='POST'){const b=req.postDataJSON(),row={...highlight(U(6,100+db.calls.length)),...b};db.calls.push(['highlight',row.id]);tables.app_news_highlights.push(row);return route.fulfill({status:201,json:[row]});}
     if(table==='app_news_highlights'&&req.method()==='DELETE'){const gone=matching(tables.app_news_highlights,url.searchParams);tables.app_news_highlights=tables.app_news_highlights.filter(x=>!gone.includes(x));return route.fulfill({status:204,body:''});}
+    if(table==='app_memos'&&req.method()==='POST'){const row=memo(U(8,600+db.calls.length),req.postDataJSON());db.calls.push(['memo',row.id]);tables.app_memos.push(row);return route.fulfill({status:201,json:[row]});}
+    if(table==='app_memos'&&req.method()==='PATCH'){const rows=matching(tables.app_memos,url.searchParams);rows.forEach(m=>Object.assign(m,req.postDataJSON()));return route.fulfill({json:rows});}
+    if(table==='app_memos'&&req.method()==='DELETE'){const gone=matching(tables.app_memos,url.searchParams);tables.app_memos=tables.app_memos.filter(x=>!gone.includes(x));return route.fulfill({json:gone});}
     if(table==='app_notes'&&req.method()==='DELETE'){db.calls.push(['trash-note']);for(const n of matching(tables.app_notes,url.searchParams))n.deleted_at=stamp;return route.fulfill({json:[]});}
     if(req.method()!=='GET')return route.fallback();
     let rows;

@@ -27,7 +27,7 @@ export async function openDocumentMemo(id, {doc = null, trigger = null, history 
   const title = documentTitle(d), meta = ['업무 자료', d.category || '', dayOf(d.document_date || d.created_at)].filter(Boolean).join(' · ');
   const tie = {type: 'document', ref: d.id, title}; // LINK(요청 4325): 메모 위 '연결' 줄
   return openRecordSheet({
-    tie,
+    tie, memoLine: true, // 9-2: 머리 아래 최근 메모 한 줄
     row: {raw_text: String(d.description || ''), occurred_at: null},
     title, meta, trigger, history,
     memo: {type: 'document', id: d.id, title},

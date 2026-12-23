@@ -408,4 +408,4 @@ html.cal-drag-on.cal-drag-copy,html.cal-drag-on.cal-drag-copy *{cursor:copy!impo
 .cfm-day{flex:none;min-width:5.5em;color:var(--kptu-muted);font-size:var(--ds-text-meta,12px)}
 .cfm-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-#ciGoogleLinks:not([hidden]){min-height:calc(var(--ds-compact-height) + 3px)}/* LINK(요청 4325): 연결 줄 부품이 늦게 와도 아래 단추 줄이 밀리지 않게 자리부터 */
+#ciGoogleLinks:not([hidden]){min-height:calc(var(--ds-compact-height) + 3px);margin:4px 0 2px}/* LINK(요청 4325): 연결 줄 부품이 늦게 와도 아래 단추 줄이 밀리지 않게 자리부터 */

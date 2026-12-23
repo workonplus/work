@@ -6,6 +6,8 @@ import {openRecordSheet} from './record-sheet.js';
 import {requestNoteDocOpen, requestNoteMarkOpen, takeNoteDocRequest} from './basket-note-tasks.js';
 import {requestLibraryDocument} from './basket-library-send.js';
 import {openMemoSource, requestMemoReveal} from './memo-open.js';
+import {existingTargets} from './memo-data.js';
+import {articleIdOf} from './feed-shared.js';
 import {notify} from './small-notice.js';
 import {formatSeoulTime} from './meeting-time.js';
 
@@ -14,6 +16,7 @@ const router = () => window.KPTURouter;
 const MEETING_MODAL = 'meetingRoundDetailModal';
 const RECORD_SHEET = 'kptuRecordSheet';
 const EVENT_MODAL = 'ciGoogleModal';
+const ELSEWHERE = ['reading', 'news', 'outside', 'telegram']; // 원문 있음을 먼저 확인하는 종류
 const failed = () => notify('기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false});
 
 // ── 창 위에 창 ── 새 규칙을 두지 않는다: 뒤에 연 .modal이 위(문서 차례), 뒤로 한 번 = 맨 위 하나(mobile-modal-history.js·라우터 겹).
@@ -202,7 +205,8 @@ function unsaved(only = null) {
 export async function openLinkTarget(row, from = {}) {
   const {type, ref} = row, trigger = from.trigger, inWindow = from.kind === 'sheet' || from.kind === 'meeting' || from.kind === 'event';
   // 밑줄·메모는 원문(home)을 열고 그 자리로. 나머지는 그 기록.
-  const part = type === 'highlight' || type === 'memo', home = part ? row.homeType : type, id = part ? row.homeRef : ref;
+  const part = type === 'highlight' || type === 'memo', home = part ? row.homeType : type;
+  let id = part ? row.homeRef : ref;
   const mark = type === 'highlight' ? ref : null, memo = type === 'memo' ? ref : null;
   let back = null; // 뒤로 오면 떠날 때의 겹
   const leave = async () => {
@@ -231,6 +235,12 @@ export async function openLinkTarget(row, from = {}) {
     for (const m of openWindows()) { lend(m); m.setAttribute('aria-hidden', 'false'); }
     await null;
     if (part && !id) { notify('이 기록은 아직 여기서 열 수 없어요', {record: false}); return; }
+    // 저장한 글·News·텔레그램: 원문이 없으면 화면을 옮기기 전에 말한다(옮긴 뒤엔 목록만 보인다). 옛 글 id로 그은 밑줄은 공용 글 id로.
+    if (part && ELSEWHERE.includes(home)) {
+      if (home !== 'reading' && home !== 'telegram') id = await articleIdOf(home, id).catch(() => id) || id;
+      const there = await existingTargets(home, [id]);
+      if (there && !there.has(id)) { notify('원래 기록이 없어요', {record: false}); return; }
+    }
     if (memo) requestMemoReveal(home, id, memo); // 그 원문의 메모 칸이 붙을 때 그 줄로
     if (home === 'org_record') return void await openWindow(RECORD_SHEET, () => openOrgRecord(id, {trigger}), trigger);
     if (home === 'meeting') return void await openMeeting(id, trigger);
@@ -243,7 +253,8 @@ export async function openLinkTarget(row, from = {}) {
     }
     if (home === 'note') {
       if (!await leave()) return;
-      if (window.KPTUNoteLinks?.open(id, {after: back, mark})) return; // 노트 화면: 뒤로 한 번 = 누르던 노트(+ 떠날 때의 겹)
+      const opened = window.KPTUNoteLinks?.open(id, {after: back, mark, asked: true});
+      if (opened) return void await opened; // 노트 화면: 뒤로 한 번 = 누르던 노트(+ 떠날 때의 겹)
       if (mark) requestNoteMarkOpen(id, mark); else requestNoteDocOpen(id);
       if (!await go('basket', null)) takeNoteDocRequest(); // 못 갔으면 열기 부탁을 남기지 않는다(나중에 저절로 열리지 않게)
       return;
