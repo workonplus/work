@@ -14,19 +14,25 @@ export async function openShareApp(page, {pending = null, query = '', failAdd = 
   const errors = [], s = {adds: [], imports: [], notes: [], edge: [], links: [], failAdd, news: [], bodies: {}, folders: [], noteFolders: [],
     rows: [{id: OLD, url: 'https://news.example.org/old', title: '예전에 저장한 글', site: 'news.example.org', saved_at: '2026-10-01T00:00:00Z', read_at: null, body_state: 'ok', body_at: '2026-10-01T00:00:00Z', business_area_id: null, updated_at: '2026-10-01T00:00:00Z', origin: 'direct', news_article_id: null, outside_article_id: null, folder_id: null, body: '예전 본문'}]};
   page.on('pageerror', e => errors.push(e.message));
+  let held = null;
+  await page.exposeFunction('__heldGet', () => held);
+  await page.exposeFunction('__heldSet', p => { held = p; });
   await page.addInitScript(first => {
     const listeners = new Set();
-    // 진짜 앱처럼 화면을 새로 열어도 들고 있다(끝났다고 할 때까지).
-    const held = sessionStorage.getItem('test-held');
-    window.__hold = p => { window.__pending = p; if (p) sessionStorage.setItem('test-held', JSON.stringify(p)); else sessionStorage.removeItem('test-held'); };
-    window.__sent = []; window.__pending = held ? JSON.parse(held) : first; window.__seen = [];
+    // 진짜 앱처럼 화면을 새로 열어도 들고 있다(끝났다고 할 때까지) — 든 것은 화면이 아니라 시험 쪽(held)에 있다.
+    window.__hold = p => { window.__pending = p; void window.__heldSet(p); };
+    window.__sent = []; window.__pending = first;
+    const ready = window.__heldGet().then(p => { if (p) window.__pending = p; });
+    window.__seen = [];
     window.KPTUAppShell = {
       postMessage(m) {
         m = String(m); window.__sent.push(m);
         const p = window.__pending;
         if (m.startsWith('share:get:')) {
-          const id = m.slice(10), data = p && (!id || id === p.id) ? 'share:list:' + JSON.stringify(p) : 'share:none';
-          setTimeout(() => [...listeners].forEach(fn => fn({data})), 0);
+          void ready.then(() => {
+            const p = window.__pending, id = m.slice(10), data = p && (!id || id === p.id) ? 'share:list:' + JSON.stringify(p) : 'share:none';
+            setTimeout(() => [...listeners].forEach(fn => fn({data})), 0);
+          });
         } else if (m === 'share:failed') setTimeout(() => [...listeners].forEach(fn => fn({data: 'share:failed:' + JSON.stringify(window.__failed || [])})), 0);
         else if (m.startsWith('share:failed:done:')) window.__failed = (window.__failed || []).filter(r => r.key !== m.slice(18));
         else if (p && m === 'share:done:' + p.id) window.__hold(null);
