@@ -18,7 +18,8 @@
 import {isShareId, parseShareList, parseFailedShares, pickShareItems, shareSummary, skippedText, SHARE_MAX_BYTES} from './share-intake-model.mjs';
 import {noteDraft, linkedNoteDoc} from './share-target-model.mjs';
 import {notify} from './small-notice.js';
-import {coverNow, landOn, landed, backLeaves} from './share-land.js';
+import {coverNow, landOn, landed, backLeaves, canLand} from './share-land.js';
+import {placedSearch} from './share-start.mjs';
 
 const BRIDGE = 'KPTUAppShell';
 export const SAVED_MS = 6000, FAILED_MS = 20000, WORKING_MS = 600000;
@@ -93,14 +94,20 @@ function start() {
       openShareTarget({target:list.target, subject:list.subject, text:list.text, items:one.keep, skipped:one.skipped,
         receive:only => receive(only ? {...one, keep:one.keep.filter(only)} : one), release:done, isCurrent:() => scope() === who,
         saved:row => void landed(list.target, row, {asked:true})});
-    } catch { again('넣지 못했어요', () => openTarget(list, picked)); }
+    } catch { again(list, '넣지 못했어요', () => openTarget(list, picked)); }
   }
   // 화면 조각을 못 받음(인터넷 끊김): 공유한 것을 버리지 않는다 — 앱에도 끝났다고 알리지 않아 화면을 다시 열어도 이어진다.
   // [다시]를 누르거나 인터넷이 돌아오면 같은 공유를 처음부터 잇는다(둘 중 먼저 온 것 한 번).
-  function again(text, run) {
+  // 브라우저는 한 번 못 받은 조각을 기억해 다시 받지 않기도 한다: 또 못 받으면 앱이 여는 것과 같은 주소로 화면을 새로 열어 잇는다(쓰던 글이 있으면 열지 않고 다시 알린다).
+  let retried = '';
+  function again(list, text, run) {
+    if (retried === list.id && navigator.onLine !== false && canLand()) {
+      location.replace(location.pathname + placedSearch('?share=' + encodeURIComponent(list.id), list.target));
+      return;
+    }
     let used = false, shown = null;
     const who = scope(); // 그사이 다른 계정으로 바뀌었으면 넣지 않는다
-    const go = () => { if (used) return; used = true; window.removeEventListener('online', go); shown?.close?.(); if (scope() !== who) return; arrived = true; void run(); };
+    const go = () => { if (used) return; used = true; window.removeEventListener('online', go); shown?.close?.(); if (scope() !== who) return; retried = list.id; arrived = true; void run(); };
     window.addEventListener('online', go);
     shown = notify(text, {error:true, ms:WORKING_MS, note:'인터넷 연결을 확인해 주세요. 연결되면 저절로 다시 넣어요.', actions:[{label:'다시', run:go}]});
   }
@@ -112,7 +119,7 @@ function start() {
     owner = scope(); files = null;
     const moved = place('reading'); // 덮개는 여기서 걷힌다 — 아래에서 무엇을 못 받아도 남지 않는다.
     let parts;
-    try { parts = await readingParts(); } catch { await moved; again('저장한 글에 넣지 못했어요', () => openReading(list, picked)); return; }
+    try { parts = await readingParts(); } catch { await moved; again(list, '저장한 글에 넣지 못했어요', () => openReading(list, picked)); return; }
     const [{sharedReading}, {SHARE_NOTE, saveSharedReading}] = parts;
     const {url, title} = sharedReading({subject:list.subject, text:list.text});
     stripAddress();
@@ -153,9 +160,11 @@ function start() {
     if (scope() !== owner) { failed('로그인 계정이 바뀌어 넣지 않았어요. 다시 공유해 주세요.', false); return; }
     busy = true;
     const working = notify(`${SHARE_NOTE_TEXT.busy} · ${shareSummary({items:share.keep, text:share.text, subject:share.subject})}`, {ms:WORKING_MS});
-    let status = skippedText(share.skipped), noteId = '', error = null, behind = false;
+    let status = skippedText(share.skipped), noteId = '', error = null, behind = false, parts;
+    try { parts = await Promise.all([import('./basket-data.js'), import('./basket-upload.js')]); }
+    catch { busy = false; working.close(); const one = share; again(one, '노트에 넣지 못했어요', () => { share = one; moving = place('basket'); return put(); }); next(); return; }
     try {
-      const [{createNoteDoc}, {createUploadBatch, sendNoteBehind}] = await Promise.all([import('./basket-data.js'), import('./basket-upload.js')]);
+      const [{createNoteDoc}, {createUploadBatch, sendNoteBehind}] = parts;
       if (!files) {
         const got = share.keep.length ? await receive() : {out:[], failed:0, large:0, empty:0};
         files = got.out;

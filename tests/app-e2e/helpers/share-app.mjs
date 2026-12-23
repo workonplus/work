@@ -16,7 +16,10 @@ export async function openShareApp(page, {pending = null, query = '', failAdd = 
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(first => {
     const listeners = new Set();
-    window.__sent = []; window.__pending = first; window.__seen = [];
+    // 진짜 앱처럼 화면을 새로 열어도 들고 있다(끝났다고 할 때까지).
+    const held = sessionStorage.getItem('test-held');
+    window.__hold = p => { window.__pending = p; if (p) sessionStorage.setItem('test-held', JSON.stringify(p)); else sessionStorage.removeItem('test-held'); };
+    window.__sent = []; window.__pending = held ? JSON.parse(held) : first; window.__seen = [];
     window.KPTUAppShell = {
       postMessage(m) {
         m = String(m); window.__sent.push(m);
@@ -26,7 +29,7 @@ export async function openShareApp(page, {pending = null, query = '', failAdd = 
           setTimeout(() => [...listeners].forEach(fn => fn({data})), 0);
         } else if (m === 'share:failed') setTimeout(() => [...listeners].forEach(fn => fn({data: 'share:failed:' + JSON.stringify(window.__failed || [])})), 0);
         else if (m.startsWith('share:failed:done:')) window.__failed = (window.__failed || []).filter(r => r.key !== m.slice(18));
-        else if (p && m === 'share:done:' + p.id) window.__pending = null;
+        else if (p && m === 'share:done:' + p.id) window.__hold(null);
       },
       addEventListener(type, fn) { if (type === 'message') listeners.add(fn); },
       removeEventListener(type, fn) { listeners.delete(fn); },
@@ -84,7 +87,7 @@ export async function openShareApp(page, {pending = null, query = '', failAdd = 
   return {s, errors, home};
 }
 /** 다른 앱에서 [공유]: 앱(MainActivity.deliverShare)이 하는 그대로 — 든 것을 바꾸고 떠 있는 화면에 번호만 알린다. */
-export const shareIn = (page, list) => page.evaluate(l => { window.__pending = l; window.__sent.length = 0; window.__seen.length = 0; return window.KPTUShareIntake.arrive(l.id); }, list);
+export const shareIn = (page, list) => page.evaluate(l => { window.__hold(l); window.__sent.length = 0; window.__seen.length = 0; return window.KPTUShareIntake.arrive(l.id); }, list);
 export const pressBack = page => page.evaluate(() => { const n = window.__sent.length; const took = window.KPTUNativeBack.handle(); return {took, left: window.__sent.slice(n).includes('share:back')}; });
 export const viewNow = page => page.evaluate(() => window.KPTURouter.current + (window.KPTURouter.sub ? ':' + window.KPTURouter.sub : ''));
 export const notice = page => page.locator('#kptuNotice:not([hidden])');
