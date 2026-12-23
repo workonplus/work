@@ -283,7 +283,8 @@ test('③ 저장 중에 뒤로가기로 닫혀도 저장이 끝나면 쓰던 글
     let go; const wait = new Promise(r => { go = r; });
     const slow = async route => { if (route.request().method() !== 'POST') return route.fallback(); await wait; return ok ? route.fallback() : route.fulfill({status: 400, contentType: 'application/json', body: '{"message":"synthetic"}'}); };
     await page.route('**/rest/v1/app_notes**', slow);
-    await page.evaluate(() => { void window.KPTUQuickWrite.open('update'); }); // 걸기만 한다: 창이 열리며 주소 기록을 쓰는 동안 약속을 붙잡고 있으면 CI 브라우저가 이 호출을 끊는다(#3383) await expect(page.locator(w.field)).toBeVisible();
+    await page.evaluate(() => { void window.KPTUQuickWrite.open('update'); }); // 걸기만 한다: 창이 열리며 주소 기록을 쓰는 동안 약속을 붙잡고 있으면 CI 브라우저가 이 호출을 끊는다(#3383)
+    await expect(page.locator(w.field)).toBeVisible();
     await page.locator(w.field).click(); await page.keyboard.press('Control+a'); await page.keyboard.type(ok ? '저장될 글' : '못 저장한 글');
     await page.locator(SAVE.update).click(); await expect(page.locator('#edWindow .ed-window-status')).toHaveText('저장 중…');
     await page.goBack(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(1);
@@ -377,7 +378,8 @@ for (const kind of ['task', 'report']) test(`⑤ ${kind}: 앞 창의 저장은 �
   const {state} = await start(page, SIZES[1][1]), w = WINDOWS.find(x => x.kind === kind); await installRecords(page);
   const held = await saveHeld(page, w, '앞 글'); await page.locator(w.close).first().click(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(1);
   // 사업 보고 [+]는 저장 중에 눌리지 않지만, 일정·조직·사업영역 화면의 [보고 쓰기]는 이 길로 새 창을 연다.
-  if (kind === 'report') await page.evaluate(() => window.KPTUReportEntry.open({kind: 'meeting'})); else await open(page, w);
+  if (kind === 'report') await page.evaluate(() => { void window.KPTUReportEntry.open({kind: 'meeting'}); }); else await open(page, w);
+  await expect(page.locator(w.box)).toBeVisible(); await expect(page.locator(w.field).first()).toBeVisible();
   await write(page, w, '새 창 글'); await hide(page); await expect.poll(() => state.live().length).toBe(2); await show(page);
   held.go(true); await expect.poll(() => texts(state).includes('앞 글')).toBe(false); await page.waitForTimeout(600);
   await expect(page.locator(w.box)).toBeVisible(); expect(await textOf(page.locator(w.field).first())).toBe('새 창 글'); expect(texts(state)).toContain('새 창 글'); expect(state.live()).toHaveLength(1);
