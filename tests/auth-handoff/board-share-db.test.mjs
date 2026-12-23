@@ -24,7 +24,11 @@ const boards=`
  grant select, insert, update, delete on table public.app_note_boards to authenticated;
  create policy note_boards_owner_all on public.app_note_boards for all to authenticated
   using (private.app_is_workspace_owner(workspace_id)) with check (private.app_is_workspace_owner(workspace_id));
- insert into supabase_migrations.schema_migrations(version,name,statements) values('20261205140000','note_boards_folders',array['test']);`;
+ insert into supabase_migrations.schema_migrations(version,name,statements) values('20261205140000','note_boards_folders',array['test']);
+ create or replace function private.app_my_owner_workspaces() returns setof uuid language sql stable security definer set search_path='' as
+  $$ select m.workspace_id from public.app_workspace_members m where m.user_id = (select auth.uid()) and m.role = 'owner' $$;
+ revoke all on function private.app_my_owner_workspaces() from public;
+ grant execute on function private.app_my_owner_workspaces() to authenticated;`;
 const SNAP=JSON.stringify({v:1,title:'가상 보드',at:'2026-12-24T00:00:00Z',boxes:[],lines:[],media:{}}),HASH='a'.repeat(64);
 
 test('board share: guard, pair files, owner read-only, server-only writes, counter, board delete, guarded rollback',{timeout:120000},async t=>{

@@ -16,7 +16,7 @@ const UUID_ANY=/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
 // 주인 작업공간 하나를 흉내 낸 저장소. token 'good' = 주인, 'other' = 다른 사람(owner RLS: 아무 줄도 안 보임).
 function world(){
- const s={now:NOW,boards:new Map([[B,{workspace_id:WS,name:'가상 보드',bg:'sage'}]]),pages:new Map(),links:new Map(),pairs:new Map(),rows:new Map(),files:new Map(),seen:0,n:0,failLocks:false,calls:[],
+ const s={now:NOW,full:true,boards:new Map([[B,{workspace_id:WS,name:'가상 보드',bg:'sage'}]]),pages:new Map(),links:new Map(),pairs:new Map(),rows:new Map(),files:new Map(),seen:0,n:0,failLocks:false,calls:[],
   texts:[{id:u(1),body:'뿌리 010-2222-3333',x:0,y:0,kind:'topic',created_at:'2026-12-01T00:00:00Z'},{id:u(2),body:'가지',x:100,y:0,kind:'topic',parent_id:u(1),created_at:'2026-12-01T00:00:01Z'}],
   links_:[{id:u(9),from_text:u(1),to_note:u(11),shape:'curve',created_at:'2026-12-02T00:00:00Z'}],
   notes:[
@@ -27,6 +27,7 @@ function world(){
  const owns=t=>t==='good';
  const id=()=>u(100+(++s.n));
  const board={
+  async allowed(t){s.calls.push('allowed');if(s.failFeatures)throw new Error('x');return s.full;},
   async boardRow(t,b){return owns(t)?s.boards.get(b)??null:null;},
   async source(t){if(!owns(t)||s.failLocks)throw new Error('x');return {texts:s.texts,links:s.links_,notes:s.notes,emptyBody:s.empty,locks:{folders:[u(90)],covered:[u(90)],top_names:[]}};},
   async pair(t,b){if(!owns(t))return null;const p=[...s.pairs.values()].find(p=>p.board_id===b);return p?{page_id:p.page_id,taken_at:p.taken_at,source_hash:p.source_hash,views:p.views}:null;},
@@ -67,7 +68,7 @@ test('공유 → 링크로 열기: 적어 둔 칸만 나가고 본문·주소·�
  assert.equal(made.status,200);
  const m=await made.json();
  assert.match(m.token,/^[0-9a-f]{64}$/);assert.equal(m.until,'2027-01-23T00:00:00.000Z','기본 30일');
- assert.deepEqual(s.calls.filter(c=>c!=='createPage'),['pairInsert','pairUpdate','page:published'],'사본 → 열기 차례');
+ assert.deepEqual(s.calls.filter(c=>c!=='createPage'),['allowed','pairInsert','pairUpdate','page:published'],'허용 확인 → 사본 → 열기 차례');
  const r=await open({token:m.token});
  assert.equal(r.status,200);
  const raw=await r.text(),body=JSON.parse(raw);
@@ -150,6 +151,27 @@ test('남의 보드·로그인 없음·모르는 키: 아무것도 만들지 않
  assert.equal(s.pairs.size,0);
 });
 
+test('운영자 작업공간 전용: 전체 기능 키가 없거나 못 읽으면 403 feature_off, 원본을 읽지도 무엇을 만들지도 않는다. 공유 멈춤은 된다',async()=>{
+ const {s,call,open}=world();
+ const m=await (await call({action:'board_share',board:B})).json();
+ for(const off of [x=>{x.full=false;},x=>{x.failFeatures=true;}]){
+  off(s);
+  let read=0;const before=JSON.stringify([...s.pairs.values()]);
+  const src=s.texts;Object.defineProperty(s,'texts',{get(){read++;return src;},configurable:true});
+  for(const body of [{action:'board_scan',board:B},{action:'board_share',board:B},{action:'board_share',board:B,prepare:true},{action:'board_share',board:'bnone000'}]){
+   const r=await call(body);assert.equal(r.status,403);assert.deepEqual(await r.json(),{error:'feature_off'});
+  }
+  assert.equal(read,0,'원본을 읽지 않는다');assert.equal(JSON.stringify([...s.pairs.values()]),before);
+  Object.defineProperty(s,'texts',{value:src,writable:true,configurable:true});
+  s.full=true;s.failFeatures=false;
+ }
+ // 받는 사람 쪽 경계는 그대로: 이미 연 링크는 주인이 멈출 때까지 열려 있고, 줄인 작업공간도 멈출 수는 있다.
+ s.full=false;
+ assert.equal((await open({token:m.token})).status,200);
+ assert.equal((await call({action:'board_stop',board:B})).status,200);
+ assert.equal((await open({token:m.token})).status,404);
+});
+
 test('공유 창(board_scan): 찾은 전화번호·사진 상자·바뀜 여부, 쓰기 없음',async()=>{
  const {s,call}=world();
  const a=await (await call({action:'board_scan',board:B})).json();
@@ -221,6 +243,7 @@ test('코드 경계: 본문 칸을 읽지 않고, 사본 쓰기는 서버 키 �
  assert.deepEqual(block.match(/admin\.from\("[a-z_]+"\)\.[a-z]+/g),['admin.from("app_board_share_pages").insert','admin.from("app_board_share_pages").update']);
  assert.doesNotMatch(block,/admin\.(rpc|storage|auth)/);
  assert.match(media,/isDelegatedToken\(token\)/,'위임 열쇠 거절은 그대로');
+ assert.match(block,/asUser\(token\)\.rpc\("app_my_features"\)[\s\S]{0,120}data\.includes\("full_app"\)/,'허용 판정은 호출자 토큰 + 서버 허용 표');
  const read=readFileSync('supabase/functions/share-page-read/index.ts','utf8');
  assert.match(read,/from\("app_board_share_pages"\)\s*\.select\("board_id,snapshot,taken_at"\)\s*\.eq\("page_id", pageId\)/);
  assert.doesNotMatch(read,/app_note_boards|app_note_board_texts|app_note_board_links/,'공개 읽기는 원본 보드 표를 읽지 않는다');
@@ -229,6 +252,7 @@ test('코드 경계: 본문 칸을 읽지 않고, 사본 쓰기는 서버 키 �
  const stem='20261226110000_board_share',code=readFileSync(`supabase/migrations/${stem}.sql`,'utf8').replace(/--.*$/gm,'');
  assert.doesNotMatch(code,/to\s+(?:anon|public)\b|security definer|disable row level|alter policy|drop policy|rtw_|alter table public\.app_(?!board_share_pages)/i);
  assert.match(code,/revoke all on table public\.app_board_share_pages from public, anon, authenticated, service_role;/);
+ assert.match(code,/for select to authenticated\s+using \(workspace_id = any \(array\(select private\.app_my_owner_workspaces\(\)\)\)\);/,'owner 읽기 정책 하나, 한 번만 묻기');
  assert.doesNotMatch(code,/grant[^;]*(insert|update|delete)[^;]*to authenticated/i);
  assert.doesNotMatch(code,/grant select \([^)]*\bsnapshot\b[^)]*\)[^;]*to authenticated/);
  assert.match(code,/revoke all on function public\.app_board_share_seen\(uuid\) from public, anon, authenticated, service_role;\s*grant execute on function public\.app_board_share_seen\(uuid\) to service_role;/);
