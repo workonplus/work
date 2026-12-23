@@ -63,13 +63,27 @@ function showTrail({ground = [], stops}, stay = () => true) {
     if (!still() && opening === mine && !openWindows().length) rest = [];
   })().catch(failed).finally(() => { if (opening === mine) opening = null; });
 }
-window.addEventListener('popstate', () => requestAnimationFrame(() => { // 다른 popstate 일이 모두 끝난 뒤
-  const top = openWindows().at(-1);
-  const at = document.activeElement, lost = !at || at === document.body || !at.getClientRects().length; // 막 닫힌 창 안의 초점은 다음 그림 뒤에야 풀린다. 닫힌 창에 있던 초점은 아래 창으로, 창이 없으면 읽던 노트로(Esc가 계속 먹게)
+// 막 닫힌 창 안의 초점은 다음 그림 뒤에야 풀린다. 그때까지 초점은 아무 데도 없는 것과 같다(그 사이 누른 키는 아무도 받지 않는다).
+const stray = () => { const at = document.activeElement; return !at || at === document.body || !at.getClientRects().length; };
+// 길 잃은 초점은 맨 위 창으로, 창이 없으면 읽던 노트로(Esc가 계속 먹게).
+function settle() {
+  const top = openWindows().at(-1), lost = stray();
   if (top) { opened = true; if (lost) top.querySelector(CLOSE).focus({preventScroll: true}); }
-  else if (rest.length && !opening && here() === base) showTrail({stops: rest}, keep);
   else if (opened && !opening) { opened = false; if (lost) window.KPTUNoteLinks?.focus?.(); }
+}
+window.addEventListener('popstate', () => requestAnimationFrame(() => { // 다른 popstate 일이 모두 끝난 뒤
+  if (!openWindows().length && rest.length && !opening && here() === base) showTrail({stops: rest}, keep);
+  else settle();
 }));
+// 기계가 바쁘면 위의 다음 그림이 늦는다. 그 사이에 누른 Esc도 버리지 않는다: 초점을 먼저 제자리로 옮기고 거기서 같은 Esc를 다시 낸다(한 번에 한 겹).
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || !opened || opening || rest.length && !openWindows().length || !stray()) return;
+  if ([...document.querySelectorAll('.modal')].filter(popup).at(-1) !== openWindows().at(-1)) return; // 맨 위가 다른 창이면 그 창 주인이 받는다
+  settle();
+  if (stray()) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', code: 'Escape', bubbles: true, cancelable: true}));
+}, true);
 function setSteps(next) {
   steps = next;
   document.querySelectorAll(WINDOWS).forEach(m => { m.kptuStep = steps.some(s => s.modal === m) ? () => history.back() : null; }); // 그 창의 닫기 = 뒤로 한 번
