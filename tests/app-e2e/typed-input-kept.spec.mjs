@@ -133,6 +133,18 @@ for(const width of [1280,412])test(`${width} 타임라인 작은 창: 쓰던 글
   await expect(page.locator('#wdModal')).toBeVisible();await expect(title(page)).toHaveText(nameOf('oa'));expect(errors).toEqual([]);
 });
 
+test('1280 타임라인 창에 쓰던 채 브라우저 뒤로가기: 묻고, 취소하면 그 조직·창 그대로, 이동하면 창도 닫힌다(다른 조직에 저장되지 않는다)',async({page})=>{
+  const {state,errors}=await orgFixture(page,1280);await openOrg(page,1280,'oa');await openOrg(page,1280,'ob');
+  const win=page.locator('#wdTimeModal');
+  await page.locator('#wdTime').evaluate(d=>{d.open=true});
+  await page.locator('#wdAddTime').click();await page.locator('#wdTimeBody').fill(WRITTEN);
+  await page.evaluate(()=>{history.back()});await expect.poll(()=>state.asked.length).toBe(1);
+  expect(state.asked[0]).toContain('타임라인 일정');
+  await expect(win).toBeVisible();await expect(page.locator('#wdTimeBody')).toHaveValue(WRITTEN);await expect(title(page)).toHaveText(nameOf('ob'));
+  state.answer=true;await callOpen(page,'oa');await shown(page,'oa');await expect(win).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 for(const width of [1280,412])test(`${width} 저장을 누르고 바로 다른 조직: 묻지 않고 원래 조직에 저장된다`,async({page})=>{
   const {state,errors}=await orgFixture(page,width);await openOrg(page,width,'oa');
   let open;state.gate=new Promise(r=>{open=r});
