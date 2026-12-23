@@ -28,6 +28,7 @@ export const NOT_BACKED = Object.freeze({
   app_mind_controls: '생활 › 마음챙김 칸의 두 칸 적기. 까닭은 app_mind_pauses와 같다',
   app_mind_moods: '생활 › 마음챙김 칸의 하루 낱말. 까닭은 app_mind_pauses와 같다',
   app_mind_texts: '생활 › 마음챙김 칸의 내 말·담은 말·내 구절. 까닭은 app_mind_pauses와 같다',
+  app_mind_prefs: '생활 › 마음챙김 칸의 알림 켬 설정 한 줄(기록이 아님)',
 });
 export const KEEP_WEEKS = 4;            // 11/16 명진 확정: 최근 4주만 보관(오래된 날짜 폴더는 드라이브 휴지통으로)
 export const AUTO_EVERY_DAYS = 7;       // 매주 자동 백업
