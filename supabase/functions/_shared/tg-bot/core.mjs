@@ -255,8 +255,9 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     }
     const data = await res.json().catch(() => null);
     if (!res.ok || !data || typeof data.access_token !== 'string' || typeof data.refresh_token !== 'string') {
-      // 4xx(갱신 열쇠가 버려짐·끊김)는 다시 해도 안 된다. 5xx·연결 실패는 잠깐의 문제로 본다.
-      return { ok: false, final: res.status >= 400 && res.status < 500 };
+      // 4xx(갱신 열쇠가 버려짐·끊김)는 다시 해도 안 된다. 5xx·연결 실패, 그리고 '너무 자주'(429)·시간 넘김(408)은 잠깐의 문제로 본다
+      // — 횟수 상한에 걸렸다고 연결을 비우면 안 된다.
+      return { ok: false, final: res.status >= 400 && res.status < 500 && res.status !== 429 && res.status !== 408 };
     }
     return { ok: true, access: data.access_token, refresh: data.refresh_token };
   }

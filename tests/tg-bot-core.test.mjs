@@ -310,6 +310,14 @@ test('갱신 실패: Auth가 거절하면 열쇠 줄을 비우고 다시 연결 
   assert.equal(flaky.userCalls().length, 0);
   assert.match(flaky.texts()[0], /확인 못 했어요/);
 
+  // Auth가 '너무 자주'(429)로 답해도 연결을 비우지 않는다(값은 두고 놓는다).
+  const limited = await world({ token: () => json({ error: 'over_request_rate_limit' }, 429) });
+  await limited.bot.handle(hook({ message: msg('노트 가상회의') }));
+  assert.equal(limited.rpcs('app_tg_bot_key_broken').length, 0);
+  assert.equal(limited.rpcs('app_tg_bot_key_release').length, 1);
+  assert.equal(limited.userCalls().length, 0);
+  assert.match(limited.texts()[0], /확인 못 했어요/);
+
   const lost = await world({ db: { app_tg_bot_key_save: () => ({ status: 'LOST' }) } });
   await lost.bot.handle(hook({ message: msg('노트 가상회의') }));
   assert.equal(lost.rpcs('app_tg_bot_key_broken').length, 1);
