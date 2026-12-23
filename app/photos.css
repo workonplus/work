@@ -381,3 +381,49 @@
 .photos-head-menu .photos-sort-ck{ display:inline-block; width:1.2em; color:var(--ds-kind-other-ink,currentColor); }
 /* 요청 4203: 달·날로 건너뛰면(jumpTo의 scrollIntoView) 그 날 머리 글자가 위에 붙은 머리 줄 아래에 오게 — 머리 줄은 건너뛰어도 보인 채라([최신으로]) 가리지 않게. */
 #appView #photosView [data-photos-day]{ scroll-margin-top:calc(var(--kptu-stick-top,0px) + var(--rh-head-h,0px)); }
+/* PHOTO-사람 ③-1(요청 3652번, 고른 모양 docs/design/approved/photo-people.md): [사람] 보기. 얼굴은 사진에서 상자 자리만 보이게(photo-people.js faceEl) — 그림 자리는 칸 폭에 대한 %. */
+#appView #photosView .photos-face{ position:relative; display:block; flex:none; width:64px; aspect-ratio:1/1; overflow:hidden; border-radius:50%; background:var(--kptu-surface-subtle); }
+#appView #photosView .photos-face img{ position:absolute; max-width:none; }
+#appView #photosView .photos-face.is-square{ width:100%; border-radius:6px; }
+#appView #photosView .photos-pp-head{ margin:14px 0 4px; font-size:var(--ds-text-meta,12px); font-weight:var(--ds-weight-medium,500); color:var(--kptu-ink); }
+#appView #photosView .photos-pp-head small{ margin-left:5px; font-size:inherit; font-weight:400; color:var(--kptu-muted); }
+#appView #photosView .photos-pps{ display:grid; grid-template-columns:repeat(auto-fill,minmax(82px,1fr)); gap:8px 4px; }
+#appView #photosView .photos-pp{ display:flex; flex-direction:column; align-items:center; gap:2px; min-width:0; height:auto; min-height:0; margin:0; padding:4px 2px; border:0; border-radius:8px; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-row,13px); font-weight:400; line-height:1.3; }
+#appView #photosView .photos-pp b{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:var(--ds-weight-medium,500); }
+#appView #photosView .photos-pp small{ color:var(--kptu-muted); font-size:var(--ds-text-meta,12px); }
+#appView #photosView .photos-pp-todo{ display:flex; align-items:center; gap:10px; width:100%; min-height:var(--kptu-touch-target,44px); height:auto; margin:4px 0 0; padding:4px; border:0; border-radius:8px; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-row,13px); text-align:left; }
+#appView #photosView .photos-pp-todo b{ flex:1; min-width:0; font-weight:var(--ds-weight-medium,500); }
+#appView #photosView .photos-pp-todo i{ font-style:normal; font-weight:var(--ds-weight-medium,500); color:var(--kptu-danger); }
+#appView #photosView .photos-pp-todofaces{ display:flex; }
+#appView #photosView .photos-pp-todofaces .photos-face{ width:32px; margin-left:-9px; box-shadow:0 0 0 2px var(--kptu-surface); }
+#appView #photosView .photos-pp-todofaces .photos-face:first-child{ margin-left:0; }
+#appView #photosView :is(.photos-pp,.photos-pp-todo):is(:hover,:active){ background:var(--kptu-surface-subtle); }
+#appView #photosView .photos-ask{ padding:10px 0 12px; border-top:var(--ds-line-width,.5px) solid var(--ds-line); }
+#appView #photosView .photos-pp-here + .photos-ask{ border-top:0; }
+#appView #photosView .photos-ask-top{ display:flex; align-items:center; gap:10px; margin-bottom:6px; font-size:var(--ds-text-row,13px); }
+#appView #photosView .photos-ask-top .photos-face{ width:44px; }
+#appView #photosView .photos-ask-top b{ display:block; font-weight:var(--ds-weight-medium,500); }
+#appView #photosView .photos-ask-top small{ color:var(--kptu-muted); font-size:var(--ds-text-meta,12px); }
+#appView #photosView .photos-ask-faces{ display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:4px; }
+#appView #photosView .photos-ask-face{ display:block; min-width:0; height:auto; min-height:0; margin:0; padding:3px; border:0; border-radius:8px; background:none; box-shadow:none; color:var(--kptu-muted); font-size:var(--ds-text-meta,12px); font-weight:400; text-align:center; -webkit-tap-highlight-color:transparent; }
+#appView #photosView .photos-ask-face[aria-pressed="true"]{ background:none; color:var(--kptu-danger); }
+#appView #photosView .photos-ask-face[aria-pressed="true"] .photos-face{ opacity:.28; }
+#appView #photosView .photos-ask-save{ margin-top:6px; }
+/* PHOTO-사람 ③-2: 이름 창(small-form-modal.js, body 바로 아래라 #photosView 밖). */
+.photos-name-modal .photos-face{ position:relative; display:block; flex:none; width:64px; aspect-ratio:1/1; overflow:hidden; border-radius:50%; background:var(--kptu-surface-subtle); }
+.photos-name-modal .photos-face img{ position:absolute; max-width:none; }
+.photos-name-modal .photos-name-faces{ display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
+.photos-name-modal .photos-name-same{ display:flex; flex-direction:column; }
+.photos-name-modal .photos-name-same:empty{ display:none; }
+.photos-name-modal .photos-name-add{ display:flex; align-items:center; gap:10px; width:100%; min-height:var(--kptu-touch-target,44px); height:auto; margin:0; padding:4px; border:0; border-radius:8px; background:none; box-shadow:none; color:var(--kptu-ink); font-size:var(--ds-text-row,13px); font-weight:400; text-align:left; }
+.photos-name-modal .photos-name-add:is(:hover,:active){ background:var(--kptu-surface-subtle); }
+.photos-name-modal .photos-name-add span:not(.photos-face){ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.photos-name-modal .photos-name-add .photos-face{ width:36px; }
+.photos-name-modal .photos-name-add small{ color:var(--kptu-muted); font-size:var(--ds-text-meta,12px); }
+.modal.photos-name-modal .sfm-foot .photos-name-hide.secondary{ margin-right:auto; }
+/* PHOTO-사람 ③-3: 사람 고르기(목록이 길면 그 안에서 밀기)·대표 얼굴 고르기. */
+.photos-name-modal .photos-name-same.is-all{ max-height:44vh; overflow-y:auto; overscroll-behavior:contain; }
+.photos-name-modal .photos-name-covers{ display:grid; grid-template-columns:repeat(auto-fill,minmax(72px,1fr)); gap:6px; max-height:50vh; overflow-y:auto; overscroll-behavior:contain; }
+.photos-name-modal .photos-name-cover{ display:grid; place-items:center; min-width:0; height:auto; min-height:0; margin:0; padding:2px; border:0; border-radius:8px; background:none; box-shadow:none; }
+#appView #photosView .photos-act [data-photos-act-personmove]:not([hidden]),#appView #photosView .photos-act [data-photos-act-personnot]:not([hidden]){ flex:1 0 auto; }
+#appView #photosView .photos-act :is([data-photos-act-personmove],[data-photos-act-personnot]) .kptu-act-tx{ white-space:nowrap; }

@@ -1,14 +1,16 @@
 {
   "first": {
-    "total": 17558000,
-    "app_documents": 5494000,
+    "total": 14760000,
+    "app_documents": 2805000,
     "app_notes:basket": 5449000,
     "app_notes:note": 3548000,
     "app_record_links": 936000,
-    "app_meetings": 721000,
-    "app_library_folder_items": 654500,
-    "app_note_folders": 161900,
-    "app_library_folders": 10800
+    "app_meetings": 490000,
+    "app_library_folder_items": 549800,
+    "app_note_folders": 153100,
+    "app_library_folders": 9800,
+    "app_meetings:list": 238500,
+    "app_spaces": 3620
   },
-  "second_ratio": {"app_note_folders": 0.05, "app_library_folders": 0.05, "app_library_folder_items": 0.05}
+  "second_ratio": {"app_note_folders": 0.05, "app_library_folders": 0.05, "app_library_folder_items": 0.05, "app_documents": 0.05, "app_meetings:list": 0.05, "app_spaces": 0.05, "app_notes:note": 0.05}
 }

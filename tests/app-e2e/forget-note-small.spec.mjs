@@ -80,7 +80,7 @@ for(const width of [390,884,1440])test(`가족 줄 [노트로]: 작은 창에 '�
   await expect(quick(page).locator('[data-nq-tail] > div')).toHaveText(['☐ 지어낸 예전 줄 (통화 10/1)']);
   await quick(page).locator('[data-edw-target]').click();
   await expect(pick(page).locator('.nbb-pick-list [data-np-note]').first()).toBeVisible();
-  expect(f.noteLists.at(-1).ai_export_allowed).toBe('is.false');
+  expect(f.noteLists.filter(q=>/raw_text/.test(q.select)&&!q.id&&q.limit==='1000')).toEqual([]); // 나가는 데이터 05: 목록 한 벌(글 없음)에서 가족 노트만 거른다
   await expect(pick(page).locator(`[data-np-note="${N(1)}"]`)).toHaveCount(0);
   await pick(page).locator('[data-np-list]').click();
   await quick(page).locator('[data-nq-save]').click();
