@@ -1,6 +1,6 @@
 // PHOTO-사람 ③-1(요청 3652번): 사람·묶음·얼굴 서버 읽기·쓰기. 주인만(RLS)·쓰기는 서버 허용 photo_people까지 서버가 막는다. 기기 저장 없음.
 // 얼굴 숫자값(embedding)은 고르는 칸에 넣지 않는다(시험 photo-people-model이 지킴). 이름은 주소·요청에 넣지 않고 사람 번호만 보낸다.
-import {parsePeople, toFace} from './photo-people-model.mjs';
+import {parsePeople, toFace, toPlace} from './photo-people-model.mjs';
 
 const FACE_COLS = 'id,source,item_key,box,taken_day', CHUNK = 80;
 export const ASK_MAX = 1000, PAGE = 300;
@@ -147,3 +147,34 @@ export async function unmergePeople(rt, {drop, cover, undo}) {
 }
 /** 이 사람 삭제: 이름과 그 사람 얼굴 숫자값까지 지워진다(되돌릴 수 없음). 사진은 그대로다. */
 export const deletePerson = (rt, person) => rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'DELETE', prefer: 'return=minimal'});
+
+// ---- ③-4 크게 보기 ----
+/** 폰 사진 몇 장(열쇠 'ms:번호')의 얼굴: Map(열쇠 → 얼굴들). 얼굴이 없는 사진도 빈 목록으로 넣는다(다시 묻지 않게). */
+export async function readPhotoFaces(rt, keys) {
+  const out = new Map(keys.map(k => [k, []]));
+  const got = rows(await rt.api(faces(rt, `source=eq.phone&state=neq.ignored&item_key=in.(${encodeURIComponent(keys.map(k => `"${k}"`).join(','))})&select=${FACE_COLS},state,person_id,cluster_id,cand_person_id,nots:app_photo_face_nots(person_id)&order=face_no&limit=500`)));
+  for (const r of got) { const f = toPlace(r); if (f) out.get(f.key)?.push(f); }
+  return out;
+}
+const placeOf = f => ({state: f.state, person_id: f.person || null, cluster_id: f.group || null, cand_person_id: f.cand || null});
+const isAt = f => `state=eq.${f.state}&${[['person_id', f.person], ['cluster_id', f.group], ['cand_person_id', f.cand]].map(([k, v]) => `${k}=${v ? `eq.${encodeURIComponent(v)}` : 'is.null'}`).join('&')}`;
+/** 얼굴 하나를 어디에 있었든 한 사람에게(내가 정한 것). name이 있으면 새 사람. 그사이 폰이 옮겼으면 하나도 안 바뀌므로 실패로 본다. */
+export async function placeFace(rt, face, to, name = '') {
+  if (name) await rt.api(people(rt), {method: 'POST', prefer: 'return=minimal', body: {id: to, workspace_id: workspace(rt), name}});
+  try {
+    const got = rows(await rt.api(faces(rt, `${isAt(face)}&id=eq.${encodeURIComponent(face.id)}&select=id`), {method: 'PATCH', prefer: 'return=representation', body: {state: 'me', person_id: to, cluster_id: null, cand_person_id: null}}));
+    if (!got.length) throw new Error('people');
+  } catch (error) { if (name) await dropEmpty(rt, to).catch(() => {}); throw error; }
+  return {face, to, made: !!name, nots: name ? [] : await cutNots(rt, to, [face.id])};
+}
+export async function undoPlace(rt, {face, to, made, nots}) {
+  await patch(rt, [face.id], `state=eq.me&person_id=eq.${encodeURIComponent(to)}`, placeOf(face));
+  if (nots.length) await addNots(rt, to, nots);
+  if (made) await dropEmpty(rt, to);
+}
+
+// ---- ③-6 이름으로 찾기·함께 찍은 사람 ----
+/** 고른 사람들이 같은 사진에 있는 사진(app_photo_find와 같은 모양의 답). 물음에는 사람 번호만 있다. */
+export const findPeoplePhotos = (rt, q) => rt.api('/rest/v1/rpc/app_photo_people_find', {method: 'POST', body: q, singleFlight: false});
+/** 그 사람과 함께 찍은 사람: [{id, photos}] 많은 순. */
+export const readWith = async (rt, person) => rows(await rt.api(`/rest/v1/rpc/app_photo_people_with?p_person=${encodeURIComponent(person)}`, {singleFlight: false})).filter(x => typeof x?.id === 'string' && x.photos > 0);

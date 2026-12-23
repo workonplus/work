@@ -7,7 +7,7 @@ export const A = uid(1), B = uid(2), G = uid(50);
 const COLORS = {[A]: '#c96f5f', [B]: '#3f5877', [G]: '#6f8f63'};
 export function peopleServer({asksA = 5, asksB = 2, photosA = 4} = {}) {
   const day = n => `2026-${String(10 - Math.floor(n / 28)).padStart(2, '0')}-${String(28 - (n % 28)).padStart(2, '0')}`;
-  const s = {people: [{id: A, name: '가온'}, {id: B, name: '나래'}], faces: [], nots: [], clusters: [{id: G, hidden_at: null}], calls: [], fail: '', urls: [], gone: new Set()};
+  const s = {people: [{id: A, name: '가온'}, {id: B, name: '나래'}], faces: [], nots: [], clusters: [{id: G, hidden_at: null}], calls: [], fail: '', urls: [], finds: [], words: {}, gone: new Set()};
   const add = (state, who, extra = {}) => { const n = s.faces.length + 1; s.faces.push({id: uid(1000 + n), source: 'phone', item_key: `ms:${100 + n}`, box: n % 2 ? [350, 200, 550, 470] : [600, 300, 720, 460], taken_day: day(n * 5), quality: 0.5, state, person_id: null, cluster_id: null, cand_person_id: null, color: COLORS[who] || '#999', ...extra}); };
   for (let i = 0; i < photosA; i++) add('auto', A, {person_id: A});
   for (let i = 0; i < 2; i++) add('me', B, {person_id: B});
@@ -24,9 +24,10 @@ export function peopleServer({asksA = 5, asksB = 2, photosA = 4} = {}) {
 }
 const eq = (q, k) => { const v = q.get(k); return v === null ? undefined : v; };
 function match(f, q) {
+  if (q.get('item_key') && !q.get('item_key').slice(4, -1).split(',').includes(`"${f.item_key}"`)) return false;
   for (const k of ['state', 'person_id', 'cluster_id', 'cand_person_id', 'id', 'face_id']) {
     const v = eq(q, k); if (v === undefined) continue;
-    if (v === 'is.null') { if (f[k] !== null) return false; } else if (v === 'not.is.null') { if (f[k] === null) return false; }
+    if (v.startsWith('neq.')) { if (f[k] === v.slice(4)) return false; } else if (v === 'is.null') { if (f[k] !== null) return false; } else if (v === 'not.is.null') { if (f[k] === null) return false; }
     else if (v.startsWith('eq.')) { if (f[k] !== v.slice(3)) return false; }  else if (v.startsWith('gt.')) { if (!(f[k] > v.slice(3))) return false; } else if (v.startsWith('in.(')) { if (!v.slice(4, -1).split(',').includes(f[k])) return false; } else throw new Error('filter ' + v);
   }
   return true;
@@ -35,13 +36,13 @@ function match(f, q) {
 const picture = f => { const [x, y, x2, y2] = f.box, cx = (x + x2) / 2 * 0.4, cy = (y + y2) / 2 * 0.3, r = (x2 - x) * 0.2; return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#dcd8cd"/><rect y="210" width="400" height="90" fill="#a98663"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="${f.color}"/><circle cx="${cx - r / 3}" cy="${cy - r / 6}" r="${r / 9}" fill="#fff"/><circle cx="${cx + r / 3}" cy="${cy - r / 6}" r="${r / 9}" fill="#fff"/></svg>`; };
 export async function routePeople(page, s, {features = ['photo_people']} = {}) {
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES, ...features]}));
-  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_people_list', r => { s.calls.push('list'); return s.fail === 'list' ? r.fulfill({status: 500, json: {message: 'x'}}) : r.fulfill({json: s.list()}); });
+  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_people_list', async r => { s.calls.push('list'); if (s.hold) await new Promise(ok => setTimeout(ok, s.hold)); return s.fail === 'list' ? r.fulfill({status: 500, json: {message: 'x'}}) : r.fulfill({json: s.list()}); });
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_faces', r => {
     const req = r.request(), q = new URL(req.url()).searchParams, m = req.method();
     if (m === 'GET') {
-      s.calls.push('faces ' + (q.get('state') || '')); s.select = q.get('select'); if (s.fail === 'faces') return r.fulfill({status: 500, json: {message: 'x'}});
+      s.calls.push(q.get('item_key') ? 'photo-faces' : 'faces ' + (q.get('state') || '')); s.select = q.get('select'); if (s.fail === 'faces') return r.fulfill({status: 500, json: {message: 'x'}});
       const got = s.faces.filter(f => match(f, q)).sort((a, b) => b.taken_day.localeCompare(a.taken_day)), at = Number(q.get('offset') || 0);
-      return r.fulfill({json: got.slice(at, at + Number(q.get('limit'))).map(f => ({id: f.id, source: f.source, item_key: f.item_key, box: f.box, taken_day: f.taken_day, state: f.state, cand_person_id: f.cand_person_id, nots: s.nots.filter(x => x.face_id === f.id).map(x => ({person_id: x.person_id}))}))});
+      return r.fulfill({json: got.slice(at, at + Number(q.get('limit'))).map(f => ({id: f.id, source: f.source, item_key: f.item_key, box: f.box, taken_day: f.taken_day, state: f.state, person_id: f.person_id, cluster_id: f.cluster_id, cand_person_id: f.cand_person_id, nots: s.nots.filter(x => x.face_id === f.id).map(x => ({person_id: x.person_id}))}))});
     }
     const body = req.postDataJSON(); s.calls.push(`${m} ${JSON.stringify(body)}`); if (s.fail === 'write' || s.fail === 'move' || (s.fail === 'last' && body.state === 'me')) return r.fulfill({status: 500, json: {message: 'x'}});
     const hit = s.faces.filter(f => match(f, q)); hit.forEach(f => Object.assign(f, body));
@@ -54,6 +55,18 @@ export async function routePeople(page, s, {features = ['photo_people']} = {}) {
     if (un) { const u = b.p_undo; if (!s.people.some(p => p.id === u.to)) return r.fulfill({status: 404, json: {message: 'GONE'}}); s.people.splice(u.at, 0, u.row); to(u.faces, 'person_id', u.from); to(u.cands, 'cand_person_id', u.from); return r.fulfill({status: 204, body: ''}); }
     const at = s.people.findIndex(p => p.id === b.p_from), undo = {from: b.p_from, to: b.p_to, at, row: s.people[at], faces: s.faces.filter(f => f.person_id === b.p_from).map(f => f.id), cands: s.faces.filter(f => f.cand_person_id === b.p_from).map(f => f.id)};
     to(undo.faces, 'person_id', b.p_to); to(undo.cands, 'cand_person_id', b.p_to); s.people.splice(at, 1); return r.fulfill({json: undo});
+  });
+  // 이름으로 찾기·함께 찍은 사람(DB 20261225000000과 같은 규칙, 낱말은 s.words[열쇠] 앞부분).
+  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_people_find', r => {
+    const b = r.request().postDataJSON(); s.finds.push(b); if (s.fail === 'find') return r.fulfill({status: 500, json: {message: 'x'}});
+    const by = new Map(); for (const f of s.faces) if (f.person_id) (by.get(f.item_key) || by.set(f.item_key, []).get(f.item_key)).push(f);
+    const hit = [...by].filter(([k, l]) => b.p_people.every(g => l.some(f => g.includes(f.person_id))) && b.p_words.every(w => (s.words[k] || []).some(x => x.startsWith(w)))).map(([k, l]) => ({s: 'phone', k, d: l[0].taken_day, w: 'person'})).sort((x, y) => y.d.localeCompare(x.d));
+    return r.fulfill({json: {items: hit, more: false}});
+  });
+  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_photo_people_with', r => {
+    const id = new URL(r.request().url()).searchParams.get('p_person'), mine = new Set(s.faces.filter(f => f.person_id === id).map(f => f.item_key)), n = new Map();
+    for (const f of s.faces) if (f.person_id && f.person_id !== id && mine.has(f.item_key)) n.set(f.person_id, (n.get(f.person_id) || new Set()).add(f.item_key));
+    return r.fulfill({json: [...n].map(([k, v]) => ({id: k, photos: v.size})).sort((x, y) => y.photos - x.photos)});
   });
   // 사람·묶음 줄. 지우면 DB와 같이: 사람 = 그 사람 얼굴도 지워짐, 묶음 = 얼굴의 묶음 칸만 비움.
   for (const [path, key] of [['app_photo_people', 'people'], ['app_photo_clusters', 'clusters']]) await page.route(u => u.origin === SB && u.pathname === `/rest/v1/${path}`, r => {

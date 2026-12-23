@@ -1,9 +1,9 @@
-// PHOTO-사람 ③-1~③-3(요청 3652번): 서버 답 거르기·얼굴 자르기·달 묶기·확인 저장 차례. 가짜 이름·번호만.
+// PHOTO-사람 ③-1~③-4(요청 3652번): 서버 답 거르기·얼굴 자르기·달 묶기·확인 저장 차례. 가짜 이름·번호만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parsePeople, toFace, groupAsks, faceCrop, faceSize, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble} from '../app/photo-people-model.mjs';
-import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson, tidyAsks, moveFaces, undoMove, notFaces, mergePeople, unmergePeople} from '../app/photo-people-data.js';
+import {parsePeople, toFace, groupAsks, faceCrop, faceSize, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, toPlace, faceTags, nameMatches, splitNames} from '../app/photo-people-model.mjs';
+import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson, tidyAsks, moveFaces, undoMove, notFaces, mergePeople, unmergePeople, readPhotoFaces, placeFace, undoPlace} from '../app/photo-people-data.js';
 import {validTab, TABS, PEOPLE_TAB} from '../app/photos-model.mjs';
 const id = n => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`, BOX = [100, 200, 300, 400];
 
@@ -125,4 +125,24 @@ test('새 사람으로 옮긴 것을 되돌릴 때 사람은 비었는지 본 �
 test('합치기는 서버 함수 하나, 고른 대표 얼굴은 되돌릴 때 다시 적는다', async () => {
   const rt = rtOf(p => (/cover_face_id/.test(p) ? [{cover_face_id: id(11)}] : {x: 1})), got = await mergePeople(rt, id(1), id(2)); assert.deepEqual(rt.calls.at(-1).body, {p_from: id(1), p_to: id(2)});
   rt.calls.length = 0; await unmergePeople(rt, got); assert.deepEqual(steps(rt.calls), ['POST app_photo_people_unmerge', 'PATCH app_photo_people']); assert.deepEqual(rt.calls[0].body, {p_undo: {x: 1}}); assert.deepEqual(rt.calls[1].body, {cover_face_id: id(11)});
+});
+test('크게 보기 얼굴 이름표: 왼쪽부터, 묻는 중은 ○○?, 아니라고 했으면 이름 없음', () => {
+  const row = (n, x, o) => ({id: id(n), source: 'phone', item_key: 'ms:1', box: [x, 0, x + 50, 50], state: 'pending', person_id: null, cluster_id: null, cand_person_id: null, nots: [], ...o}), people = [{id: id(1), name: '가온'}, {id: id(2), name: '나래'}];
+  const list = [row(11, 600, {state: 'auto', person_id: id(1)}), row(12, 100, {cand_person_id: id(2)}), row(13, 300, {cand_person_id: id(2), nots: [{person_id: id(2)}]}), row(14, 800, {state: 'me', person_id: id(9)})].map(toPlace);
+  assert.deepEqual(faceTags(list, people).map(t => [t.name, t.kind]), [['나래?', 'ask'], ['이름 없음', 'none'], ['가온', 'person'], ['이름 없음', 'none']]); assert.equal(toPlace({}), null);
+});
+test('사진 몇 장의 얼굴은 요청 하나로, 얼굴 없는 사진도 빈 목록. 숫자값은 고르지 않는다', async () => {
+  const rt = rtOf([{id: id(11), source: 'phone', item_key: 'ms:1', box: BOX, state: 'auto', person_id: id(1), nots: []}]), got = await readPhotoFaces(rt, ['ms:1', 'ms:2']);
+  assert.equal(rt.calls.length, 1); assert.match(decodeURIComponent(rt.calls[0].path), /item_key=in\.\("ms:1","ms:2"\)/); assert.doesNotMatch(rt.calls[0].path, /embedding|select=\*/); assert.deepEqual([...got].map(([k, l]) => [k, l.length]), [['ms:1', 1], ['ms:2', 0]]);
+});
+test('얼굴 하나 옮기기: 있던 자리 그대로일 때만 바꾸고, 되돌리면 그 자리(묶음·묻는 사람)로', async () => {
+  const face = toPlace({id: id(11), source: 'phone', item_key: 'ms:1', box: BOX, state: 'cluster', person_id: null, cluster_id: id(5), cand_person_id: null}), rt = rtOf(p => (/select=id/.test(p) ? [{id: id(11)}] : [])), got = await placeFace(rt, face, id(1));
+  assert.match(rt.calls[0].path, new RegExp(`state=eq\\.cluster&person_id=is\\.null&cluster_id=eq\\.${id(5)}&cand_person_id=is\\.null`)); rt.calls.length = 0; await undoPlace(rt, got); assert.deepEqual(rt.calls[0].body, {state: 'cluster', person_id: null, cluster_id: id(5), cand_person_id: null});
+  const none = rtOf([]); await assert.rejects(placeFace(none, face, id(1)), '그사이 폰이 옮겼으면 실패로 본다');
+});
+test('친 글에서 이름 가르기: 앞부분·초성·치는 중 글자, 이름이 같은 둘, 띄어 쓴 이름. 이름 글자는 답에 남지 않는다', () => {
+  const P = [{id: 'a', name: '가온'}, {id: 'b', name: '나래'}, {id: 'c', name: '나래'}, {id: 'd', name: '큰 하늘'}];
+  for (const w of ['가', '가온', '가오', '가ㅇ', 'ㄱ', 'ㄱㅇ', ' 가온 ']) assert.ok(nameMatches('가온', w), w); for (const w of ['온', '가온이', '다', 'ㅇ', '', '가ㄴ']) assert.ok(!nameMatches('가온', w), w);
+  assert.deepEqual(splitNames('가온 바다', P), {groups: [['a']], words: ['바다'], ids: ['a']}); assert.deepEqual(splitNames('나래 가온', P), {groups: [['b', 'c'], ['a']], words: [], ids: ['b', 'c', 'a']});
+  assert.deepEqual(splitNames('큰 하늘 여행', P), {groups: [['d']], words: ['여행'], ids: ['d']}); assert.deepEqual(splitNames('큰하늘', P).groups, [['d']]); assert.equal(splitNames('바다 여행', P), null); assert.equal(splitNames('', P), null); assert.equal(splitNames('가온', []), null);
 });
