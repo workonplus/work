@@ -53,7 +53,8 @@ import {appMenuPoint} from './row-menu.js'; // PCM5: ⋯ 없는 폴더 줄의 �
 import {SIZE_BUTTONS, WIDE_QUERY, attachPinch, createGridSizer, isWide, multiTouchActive, onMultiTouch} from './photo-grid-size.js';
 import {filesDeviceKind, PHONE_WIDTH_QUERY} from './files-sources-model.mjs';
 import {zoomOf, stepZoom, canStep, groupMonths, pickReps, yearSampleMonths, stripCount} from './photo-zoom-model.mjs';
-import {featureShown} from './my-features.js';
+import {featureShown, featuresNow, hasFeature} from './my-features.js';
+import {PEOPLE_FEATURE} from './photo-people-model.mjs';
 import {LIFE_FEATURE} from './menu-model.mjs';
 import {openPhotoStrip, closePhotoStrip, photoStripOpen, photoStripNote, photoStripRefresh, photoStripReload, photoStripDrop, photoStripPaintBar, photoStripWordsChanged, photoStripPlantsChanged} from './photo-strip.js';
 import {UNDO_MS, shareFileName, stripFailText} from './photo-viewer-model.mjs';
@@ -108,7 +109,7 @@ import {FOLDER_ENTER_LABEL, ftKeepPlace, ftExplorePress, ftBindTreeArrows, ftHov
 import {FOLDER_ROW_ORDER, FOLDER_ROW_LABEL} from './folder-row-menu.mjs'; // V91-MU1 ③ 폴더 줄 ⋯ 한 표
 import {fillGestureArea, settleGestureAreas} from './gesture-fill.js';
 import {originKey} from './diary-list-model.mjs';
-import {SELECT_MAX, PAGE_SIZE, STAR_CHUNK, FILTER_TEXT, DOWNLOAD_MAX, SHARE_MAX, validTab, TABS, TAB_TEXT, validFilter, monthKey, prevMonth, nextMonth, groupByDay, dayHead, starPlan,
+import {SELECT_MAX, PAGE_SIZE, STAR_CHUNK, FILTER_TEXT, DOWNLOAD_MAX, SHARE_MAX, validTab, TABS, TAB_TEXT, PEOPLE_TAB, PEOPLE_TAB_TEXT, validFilter, monthKey, prevMonth, nextMonth, groupByDay, dayHead, starPlan,
   colsFor, stepPhotoCols, parsePhotoView, toItem, appendItems, durationLabel, monthBar, monthAt, parseMonth, monthLabelKo, yearTicks, yearLabels, RAIL_YEAR_GAP, RAIL_YEAR_LABEL_H, monthCursor, dayCursor, calendarFromDays, chunks,
   takeItems, putItems, DEFAULT_SORT, SORT_TEXT, sortCompare, sortByDay, sortChoices, photoViewValue, burstGroups, burstCellIds, burstSpan} from './photos-model.mjs';
 import {word} from './brand/brand.mjs';
@@ -1606,6 +1607,7 @@ function renderNow({join = false} = {}) {
   if (tab === 'trash') { paintRail(); renderTrash(); return; }
   if (tab === 'folders') { paintRail(); renderFolders(); return; }
   if (tab === 'albums') { paintRail(); renderAlbums(); return; }
+  if (tab === PEOPLE_TAB) { paintRail(); renderPeople(); return; }
   if (level !== 'day') { select.stop(); paintSelect(); paintRail(); renderZoom(); return; }
   // LOAD-끝있는불러오기: 화면·탭으로 돌아오면 실패한 불러오기는 다시(실패 글 대신 회색 빈 줄부터).
   if (failed && !loading) { failed = ''; autoAgain = true; }
@@ -1616,11 +1618,12 @@ function renderNow({join = false} = {}) {
 // S71-25 PHOTO-머리한줄: 맨 위 한 줄 [사진 ▾][거르기 ▾] …… [순서][가져올 곳] 찾기 [⋯]. 탭마다 보이기만 바꾼다(가져올 곳은 모든 탭 — 앨범 장수도 켜진 출처로 센다).
 // ⋯ 안 = 크기 [－][＋](달력 빼고) · [새 앨범](앨범 목록만). 앨범 목록에서 [－＋]는 사진 칸 수 대신 앨범 보기 크기 세 단계. 달력은 ⋯에 넣을 것이 없어 ⋯도 없다.
 const albumSizing = () => tab === 'albums' && !album;
-const headMenuEmpty = () => tab === 'calendar';
+const headMenuEmpty = () => tab === 'calendar' || (tab === PEOPLE_TAB && !people?.photos()); // 사람 목록에는 ⋯에 넣을 것(크기)이 없다
 function paintTools() {
   h$('[data-photos-filter]').hidden = tab !== 'all' && tab !== 'calendar';
-  h$('[data-photos-sort]').hidden = tab === 'calendar' || tab === 'trash' || tucked();
-  h$('[data-photos-src-pick]').hidden = tucked();
+  paintPeopleOption();
+  h$('[data-photos-sort]').hidden = tab === 'calendar' || tab === 'trash' || tab === PEOPLE_TAB || tucked();
+  h$('[data-photos-src-pick]').hidden = tab === PEOPLE_TAB || tucked(); // [사람]은 폰 사진만이라 가져올 곳을 고르지 않는다
   h$('[data-photos-head-more]').hidden = headMenuEmpty();
   paintSrcProblem(); paintNewest(); paintSize(); paintBurstButton();
 }
@@ -1684,10 +1687,10 @@ bindEdgeBack(body.closest('.view-panel') || body, {enabled:() => tab === 'folder
 const paintBodyPinch = () => { if (bodyPinch()) body.dataset.photosPinch = ''; else delete body.dataset.photosPinch; };
 function sizeChanged() { root.querySelectorAll('[data-diary-grid]').forEach(sizer.paintGrid); reparkBlocks(); paintSize(); }
 globalThis.matchMedia?.(WIDE_QUERY)?.addEventListener?.('change', () => paintSize());
-const listFor = t => (t === 'trash' ? trash || [] : t === 'folders' ? (gdAt !== null ? gdFItems : pAt !== null ? pItems : fItems) : t === 'albums' ? aItems : items);
+const listFor = t => (t === 'trash' ? trash || [] : t === 'folders' ? (gdAt !== null ? gdFItems : pAt !== null ? pItems : fItems) : t === 'albums' ? aItems : t === PEOPLE_TAB ? uItems : items);
 const shownList = () => listFor(tab);
 function setListFor(t, list) {
-  if (t === 'folders') { if (gdAt !== null) gdFItems = list; else if (pAt !== null) pItems = list; else fItems = list; } else if (t === 'albums') aItems = list; else if (t === 'trash') trash = list;
+  if (t === 'folders') { if (gdAt !== null) gdFItems = list; else if (pAt !== null) pItems = list; else fItems = list; } else if (t === 'albums') aItems = list; else if (t === PEOPLE_TAB) uItems = list; else if (t === 'trash') trash = list;
   else {
     // [사진]: 빠진 칸은 hidden에 두어 다음 섞기에서도 빠지게, 돌아온 칸은 hidden에서 뺀다.
     const keep = new Set(list.map(x => x.id));
@@ -1697,7 +1700,7 @@ function setListFor(t, list) {
   }
 }
 // 지금 보기의 사진 격자를 다시 그린다(지우기·옮기기·되돌리기 뒤).
-function repaintShown() { if (tab === 'folders') { if (gdAt !== null) paintGdFolderGrid(); else paintFolderGrid(); } else if (tab === 'albums') renderAlbums(); else if (tab === 'trash') renderTrash(); else paintList({full:true}); }
+function repaintShown() { if (tab === 'folders') { if (gdAt !== null) paintGdFolderGrid(); else paintFolderGrid(); } else if (tab === 'albums') renderAlbums(); else if (tab === PEOPLE_TAB) { if (people) people.repaint(); else render(); } else if (tab === 'trash') renderTrash(); else paintList({full:true}); }
 function paintStars() {
   root.querySelectorAll('[data-photos-open]').forEach(b => {
     const item = shownList()[cellIndex(b)]; if (!item) return;
@@ -4208,6 +4211,31 @@ function albumClick(b) {
   return false;
 }
 
+// ---- [사람](PHOTO-사람 ③-1, 요청 3652번): 화면은 photo-people.js 한 곳. 여기는 보기 상자에 넣고 뺄지와 사진 칸·크게 보기를 이어 주는 것만. ----
+// 폰 앱이고 서버 허용(photo_people)이 있을 때만 있다. 허용은 서버가 다시 막는다(표 정책). 아직 모르면(null) 넣지 않는다.
+let people = null, peopleLoad = null, peopleFailed = false, uItems = [], peopleKnown = false;
+const peopleOn = () => phone.available() && !!featuresNow(rt)?.includes(PEOPLE_FEATURE);
+function paintPeopleOption() {
+  const sel = h$('[data-photos-view]'), old = sel.querySelector(`option[value="${PEOPLE_TAB}"]`), on = peopleOn();
+  if (on && !old) sel.querySelector('option[value="trash"]').before(new Option(PEOPLE_TAB_TEXT, PEOPLE_TAB));
+  else if (!on && old) old.remove();
+  if (on && tab === PEOPLE_TAB) sel.value = tab;
+}
+// 처음 들어올 때 허용 목록을 받는다(메뉴가 이미 물었으면 그 답). 답이 늦으면 온 뒤 보기 상자를 맞춘다.
+function knowPeople() { const o = owner; return hasFeature(rt, PEOPLE_FEATURE).then(() => { if (o !== ownerScope(rt)) return; peopleKnown = true; paintPeopleOption(); if (tab === PEOPLE_TAB && !entering) render(); }); }
+function renderPeople() {
+  io?.disconnect();
+  if (!peopleOn()) { if (entering || !peopleKnown) body.innerHTML = waitHtml({rows:4, h:72}); else setTab('all'); return; }
+  if (!phoneUsable()) { body.innerHTML = phoneAskHtml(); return; }
+  if (peopleFailed) { body.innerHTML = failHtml({retry:'data-photos-people-retry'}); return; }
+  if (people) { people.render(); return; }
+  body.innerHTML = waitHtml({rows:4, h:72});
+  peopleLoad ||= import('./photo-people.js').then(m => {
+    people = m.createPhotoPeople({rt, phone, host:body, newGrid, cell, notify, items:() => uItems, setItems:list => { uItems = list; }, shown:() => tab === PEOPLE_TAB,
+      finding:() => !!photoQ, hit:hitText, onStage:() => { select.stop(); paintSelect(); paintTools(); }});
+  }, () => { peopleFailed = true; }).then(() => { peopleLoad = null; if (tab === PEOPLE_TAB) render(); });
+}
+
 // ---- 메뉴(공용 anchored-menu.js, 모양은 원드라이브 아이콘 메뉴와 같은 od-link-menu). PC 우클릭은 context-menu.js가 ⋯를 눌러 누른 자리에 연다. ----
 const menuBtn = (attr, label, cls = '') => `<button type="button" ${attr}${cls ? ` class="${cls}"` : ''}>${label}</button>`;
 // S53-10 메뉴 모양 통일: 폴더 ⋯ [지우기]는 늘 맨 아래. 지금 못 지우면 흐리게(aria-disabled) — 누르면 이유 한 줄만(offPressed).
@@ -4693,13 +4721,13 @@ CARD_WIDE?.addEventListener?.('change', () => { if (tab === 'folders') renderFol
 // [폴더]·[앨범] 안의 겹(폰 뒤로가기 = 한 단계 위)을 닫는다(다른 칩으로 갈 때).
 function closeSubLayers() {
   for (const l of [folderLayer, albumLayer]) l?.close();
-  folderLayer = null; albumLayer = null;
+  folderLayer = null; albumLayer = null; people?.drop();
 }
 function setTab(nextTab, {fromBack = false} = {}) {
   nextTab = validTab(nextTab);
   if (nextTab === tab) return;
   select.stop(); if (fsel.stop()) paintFolderPick(); nameDone(null); closeZoomLayer();
-  if (!fromBack) closeSubLayers(); else { folderLayer = null; albumLayer = null; }
+  if (!fromBack) closeSubLayers(); else { folderLayer = null; albumLayer = null; people?.drop({fromBack:true}); }
   // [달력] → 날짜로 들어간 '그날 사진' 겹이 열린 채 다른 칩으로 가면 그 겹부터 닫는다(남은 기록 없이 [달력] 겹 위로).
   if (dayLayer && !fromBack) { const l = dayLayer; dayLayer = null; l.close(); }
   tab = nextTab;
@@ -4774,6 +4802,7 @@ root.addEventListener('click', event => {
   if (b.matches('[data-photos-trash-retry]')) return renderTrash({reload:true});
   if (b.matches('[data-photos-cal-retry]')) return renderCalendar(); // LOAD-끝있는불러오기: [달력] 못 읽음 → 다시
   if (b.matches('[data-photos-al-retry]')) { aFor = null; aFailed = ''; return renderAlbums(); }
+  if (b.matches('[data-photos-people-retry]')) { peopleFailed = false; return renderPeople(); }
   if (b.matches('[data-photos-cal]')) { calCursor = Number(b.dataset.photosCal) < 0 ? prevMonth(calCursor) : nextMonth(calCursor); return renderCalendar(); }
   if (b.matches('[data-photos-cal-day]')) return goDay(b.dataset.photosCalDay);
   if (b.matches('[data-photos-zgo]')) return zoomGo(b.dataset.photosZgo);
@@ -4976,7 +5005,7 @@ async function enter() {
   const back = takeOdReturn();
   if (!odReady) body.innerHTML = waitHtml({rows:4, h:72});
   paintSources();
-  entering = true; localWait = true; gdAsking++;
+  entering = true; localWait = true; gdAsking++; void knowPeople();
   askFirstPage();
   const late = !gd.checked, o = owner, local = Promise.all([ensureOd(), phone.hello()]).finally(() => { localWait = false; });
   // 요청 4854번: 원드라이브·폰이 정해져 쓸 수 있으면 드라이브 답을 기다리지 않고 먼저 그린다(드라이브 사진은 답이 오면 아래서 제자리에 더함). 둘 다 못 쓰면 지금처럼 드라이브를 기다린다.
@@ -5004,7 +5033,7 @@ window.addEventListener('kptu:view-changed', event => {
   if (event.detail?.view === 'photos') return;
   headReveal.off();
   closePhotoStrip({fromBack:true, restore:false});
-  tabLayer = null; dayLayer = null; folderLayer = null; albumLayer = null; select.stop({fromBack:true}); settings.drop(); odHost.replaceChildren(); io?.disconnect(); nameDone(null);
+  tabLayer = null; dayLayer = null; folderLayer = null; albumLayer = null; people?.drop({fromBack:true}); select.stop({fromBack:true}); settings.drop(); odHost.replaceChildren(); io?.disconnect(); nameDone(null);
   if (batch) commitBatch();
 });
 window.addEventListener('kptu:session-changed', () => {
@@ -5014,7 +5043,7 @@ window.addEventListener('kptu:session-changed', () => {
   batch = null; found = null; foundBar = []; wordSig = ''; contentSig = ''; findLate = contentBusy = listStale = false; wordRun++; clearTimeout(wordTimer); wordBusy = false; resetList(); syncAt = 0; od = {...OD_NONE}; odReady = false; odFault = false; odMessage = ''; tab = 'all'; filter = 'all'; colsSaved = null; prefsRead = false; sort = DEFAULT_SORT; burst = true; paintSortButton(); calCursor = null;
   trash = null; calData.clear(); starSet.clear(); starDay.clear(); starsReady = null; shareReady = null; settings.drop(); sources = parseSources(null); phStarItems = null;
   kept = null; keptLoading = null; pFolders = null; pFoldersFailed = ''; pAt = null; pFor = null; pItems = []; phoneOff = new Set(); pNewMem = null; manageAsked = false;
-  descById.clear(); descAsked.clear();
+  descById.clear(); descAsked.clear(); people?.reset();
   gd = {allowed:false, problem:'', foldersOn:0, checked:false}; gdItems = []; gdEnded = false; gdCursor = null; gdSyncAt = 0; gdLevels.clear(); gdLevelFailed.clear(); gdAt = null; gdFFor = null; gdFItems = []; gdClear();
   if (gdPlayUrl) { URL.revokeObjectURL(gdPlayUrl); gdPlayUrl = ''; }
   fxInline.clear(); fxOpen.clear(); fxGroupShut.clear(); coverWait.length = 0; // 폴더 안 처음 몇 장·표지 기억은 그 사람 것이라 사람이 바뀌면 비운다

@@ -1,0 +1,54 @@
+// PHOTO-사람 ③-1(요청 3652번): 서버 답 거르기·얼굴 자르기·달 묶기·확인 저장 차례. 가짜 이름·번호만.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {parsePeople, toFace, groupAsks, faceCrop, faceSize, dayWord, byMonth, judgeWord, judgedWord} from '../app/photo-people-model.mjs';
+import {readPeople, readAsks, readFaces, judgeFaces, undoJudge} from '../app/photo-people-data.js';
+import {validTab, TABS, PEOPLE_TAB} from '../app/photos-model.mjs';
+const id = n => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`, BOX = [100, 200, 300, 400];
+
+test('얼굴: 폰 사진 열쇠·상자 모양이 어긋나면 버린다', () => {
+  assert.deepEqual(toFace(id(1), 'phone', 'ms:12', BOX), {id: id(1), key: 'ms:12', box: BOX});
+  for (const [s, k, b] of [['onedrive', 'ms:1', BOX], ['phone', 'x', BOX], ['phone', 'ms:1', [1, 2, 3]], ['phone', 'ms:1', [300, 0, 100, 10]], ['phone', 'ms:1', [0, 0, 1001, 10]], ['phone', 'ms:1', null]]) assert.equal(toFace(id(1), s, k, b), null);
+});
+test('목록 답: 사람·묶음·물어볼 수. 모르는 모양은 빼고 대표 얼굴이 없어도 사람은 남는다', () => {
+  const v = parsePeople({people: [{id: id(1), name: '가온', photos: 3, asks: 2, cover: {id: id(9), s: 'phone', k: 'ms:9', b: BOX}}, {id: id(2), name: '나래', photos: 0, asks: 1, cover: null}, {id: 'x', name: '나쁨'}, {id: id(3), name: ''}], groups: [{id: id(5), photos: 4, faces: [{id: id(6), s: 'phone', k: 'ms:6', b: BOX}, {id: 'x'}]}], more: 2});
+  assert.deepEqual(v.people.map(p => [p.name, p.photos, p.asks, p.cover?.key ?? null]), [['가온', 3, 2, 'ms:9'], ['나래', 0, 1, null]]);
+  assert.equal(v.asks, 3); assert.equal(v.groups[0].faces.length, 1); assert.equal(v.more, 2); assert.deepEqual(parsePeople(null), {people: [], groups: [], asks: 0, more: 0});
+});
+test('확인할 얼굴: 사람 차례로 묶고, 이미 그 사람이 아니라고 한 얼굴은 다시 묻지 않는다', () => {
+  const row = (n, who, nots = []) => ({id: id(n), source: 'phone', item_key: `ms:${n}`, box: BOX, taken_day: '2026-10-03', cand_person_id: who, nots: nots.map(person_id => ({person_id}))});
+  const g = groupAsks([row(11, id(2)), row(12, id(1)), row(13, id(1), [id(1)]), row(14, id(1), [id(2)]), row(15, id(7))], [{id: id(1), name: '가온'}, {id: id(2), name: '나래'}]);
+  assert.deepEqual(g.map(x => [x.person.name, x.faces.map(f => f.key)]), [['가온', ['ms:12', 'ms:14']], ['나래', ['ms:11']]]);
+});
+test('얼굴 자르기: 얼굴이 칸 가운데, 사진 밖으로 나가지 않고, 사진보다 크게 자르지 않는다', () => {
+  for (const [box, w, h] of [[[400, 300, 600, 600], 400, 300], [[0, 0, 100, 200], 400, 300], [[900, 800, 1000, 1000], 300, 400], [[0, 0, 1000, 1000], 400, 300], [[480, 480, 520, 520], 1000, 1000]]) {
+    const c = faceCrop(box, w, h), side = w / (c.width / 100);
+    assert.ok(Math.abs(h / (c.height / 100) - side) < 0.5, '가로세로 비율 그대로'); assert.ok(side <= Math.min(w, h) + 0.5);
+    assert.ok(c.left <= 0 && c.top <= 0 && c.left + c.width >= 99.9 && c.top + c.height >= 99.9, JSON.stringify(c));
+  }
+  const c = faceCrop([400, 300, 600, 600], 400, 300); assert.ok(Math.abs(c.left + c.width * 0.5 - 50) < 0.1 && Math.abs(c.top + c.height * 0.45 - 50) < 0.1);
+  assert.equal(faceCrop(BOX, 0, 0), null); assert.equal(faceSize([0, 0, 100, 120]), 'large'); assert.equal(faceSize([0, 0, 400, 300]), 'small');
+});
+test('글자와 달 묶기', () => {
+  assert.equal(dayWord('2026-10-03'), '10월 3일'); assert.equal(dayWord(''), '날짜 모름');
+  assert.deepEqual(byMonth([{day: '2026-10-03'}, {day: '2026-10-01'}, {day: '2026-09-30'}, {day: ''}]).map(m => [m.title, m.items.length]), [['2026년 10월', 2], ['2026년 9월', 1], ['날짜 모름', 1]]);
+  assert.deepEqual([judgeWord(5, 0), judgeWord(5, 2), judgeWord(5, 5)], ['모두 맞아요', '3장 맞아요 · 2장 아니에요', '모두 아니에요']);
+  assert.deepEqual([judgedWord('가온', 3, 2), judgedWord('가온', 3, 0), judgedWord('가온', 0, 2)], ['가온 사진에 3장을 넣었어요 · 2장은 뺐어요', '가온 사진에 3장을 넣었어요', '2장을 뺐어요']);
+});
+const rtOf = (answer = []) => { const calls = []; return {calls, context: {read: () => ({workspace: {id: id(77)}})}, api: async (path, o = {}) => { calls.push({path, method: o.method || 'GET', body: o.body}); if (answer instanceof Error) throw answer; return typeof answer === 'function' ? answer(path) : answer; }}; };
+test('확인 저장: 아님 짝 → 아닌 얼굴 비우기 → 맞는 얼굴 넣기. 그 사람인지 묻는 중인 줄만 바꾸고, 이름은 보내지 않는다', async () => {
+  const rt = rtOf(); await judgeFaces(rt, id(1), [id(11), id(12)], [id(13)]);
+  assert.deepEqual(rt.calls.map(c => c.method), ['POST', 'PATCH', 'PATCH']); assert.deepEqual(rt.calls[0].body, [{workspace_id: id(77), face_id: id(13), person_id: id(1)}]);
+  assert.deepEqual(rt.calls[1].body, {cand_person_id: null}); assert.deepEqual(rt.calls[2].body, {state: 'me', person_id: id(1), cand_person_id: null});
+  for (const c of rt.calls.slice(1)) assert.match(c.path, new RegExp(`workspace_id=eq\\.${id(77)}&state=eq\\.pending&cand_person_id=eq\\.${id(1)}&id=in\\.`));
+  const back = rtOf(); await undoJudge(back, id(1), [id(11)], [id(13)]); assert.deepEqual(back.calls.map(c => c.method), ['PATCH', 'PATCH', 'DELETE']);
+  const many = rtOf(); await judgeFaces(many, id(1), Array.from({length: 200}, (_, i) => id(i)), []); assert.equal(many.calls.length, 3); assert.ok(many.calls.every(c => c.path.length < 4000), '주소가 너무 길지 않게 나눈다');
+});
+test('읽기: 얼굴 숫자값·모델 칸을 고르지 않는다, 목록 답이 이상하면 실패로 본다', async () => {
+  const rt = rtOf(); await readAsks(rt); await readFaces(rt, {person: id(1)}); await readFaces(rt, {group: id(5)}, 300);
+  for (const c of rt.calls) assert.doesNotMatch(c.path, /embedding|model_ver|select=\*/); assert.match(rt.calls[2].path, /state=eq\.cluster&cluster_id=eq\..*offset=300/);
+  for (const f of ['photo-people-data.js', 'photo-people.js', 'photo-people-model.mjs']) assert.doesNotMatch(readFileSync(`app/${f}`, 'utf8').replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, ''), /embedding/, f);
+  await assert.rejects(readPeople(rtOf({message: 'x'}))); await assert.rejects(readFaces(rtOf(null), {person: id(1)}));
+});
+test('[사람]은 늘 있는 보기가 아니지만 주소의 tab=people은 알아본다', () => { assert.ok(!TABS.includes(PEOPLE_TAB)); assert.equal(validTab('people'), 'people'); assert.equal(validTab('x'), 'all'); });
