@@ -17,7 +17,7 @@ const CLOTHES = () => [cloth(101, '가상 니트', 2, { code: 'K-01', pic: KNIT,
   note(U(201), '가상 코디', U(4), { metadata: { folder_id: U(4), wardrobe: { outfit: [[U(103), 'bottom'], [U(101), 'top_in']].map(([note_id, layer]) => ({ note_id, layer, order: 0, dx: 0, dy: 0, hidden: false, tuck: false })) } } })];
 const FOLDERS = () => closet({ wardrobe: { on: true, source: { sheet: SHEET_ID, folder: FOLDER_ID, stamp: 'a4:s1' } }, life: 'wardrobe' }).map(f => [U(2), U(3)].includes(f.id) ? { ...f, props_def: [PAST] } : f);
 
-async function open(page, width, height, { query = '', notes = CLOTHES() } = {}) {
+async function open(page, width, height, { query = '&cloth=all', notes = CLOTHES() } = {}) {
   await page.setViewportSize({ width, height }); const errors = []; page.on('pageerror', e => errors.push(e.message));
   const pictures = { [KNIT]: box(RED), [PHOTO]: box(RED), [PANTS]: box(RED), [SOLD]: box(RED) };
   const srv = wardrobeServer(page, { folders: FOLDERS(), notes, pictures, sheet: { stamp: 's1', rows: ROWS, pics: PICS(), links: [{ id: PHOTO, v: 'p1' }] } });

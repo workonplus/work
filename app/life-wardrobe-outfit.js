@@ -248,7 +248,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   const skyFor = () => `${ownerScope(rt)}:${todayKey()}`;
   async function readSky() {
     const key = skyFor(), turn = ++skyTurn; if (sky?.key === key && (sky.day || !sky.region)) return false;
-    sky = null;
+    if (sky?.key !== key) sky = null; // 오늘 이미 그린 것(날씨를 못 받은 날)은 다시 묻는 동안 그대로 둔다
     const got = await Promise.race([readWeather(todayKey(), rt), new Promise(done => setTimeout(() => done(null), 4000))]).catch(() => null);
     if (turn !== skyTurn || key !== skyFor()) return false;
     sky = {able: false, region: null, day: null, ...got, key}; return true;

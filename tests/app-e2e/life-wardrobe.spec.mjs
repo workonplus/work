@@ -13,12 +13,12 @@ const detail = page => view(page).locator('[data-lw-detail]');
 const now = page => page.evaluate(() => window.KPTURouter?.current);
 const over = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
-async function open(page, width, height, { query = '?view=wardrobe', ...server } = {}) {
+async function open(page, width, height, { query = '?view=wardrobe&cloth=all', ...server } = {}) {
   await page.setViewportSize({ width, height });
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   const srv = wardrobeServer(page, server);
   await openHome(page, { menuLayout: null, query, beforeLoad: srv.install });
-  if (query === '?view=wardrobe') { await expect.poll(() => now(page)).toBe('wardrobe'); await expect(view(page).locator('[data-lw-new]')).toBeVisible(); }
+  if (query === '?view=wardrobe&cloth=all') { await expect.poll(() => now(page)).toBe('wardrobe'); await expect(view(page).locator('[data-lw-new]')).toBeVisible(); }
   return { ...srv, errors };
 }
 const openCloth = async (page, n) => { await view(page).locator(`[data-lw-open="${U(n)}"]`).click(); await expect(detail(page).locator('[data-lw-title]')).toBeVisible(); };
