@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parsePeople, toFace, groupAsks, faceCrop, faceSize, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, toPlace, faceTags} from '../app/photo-people-model.mjs';
+import {parsePeople, toFace, groupAsks, faceCrop, faceSize, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, toPlace, faceTags, nameMatches, splitNames} from '../app/photo-people-model.mjs';
 import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson, moveFaces, undoMove, notFaces, mergePeople, unmergePeople, readPhotoFaces, placeFace, undoPlace} from '../app/photo-people-data.js';
 import {validTab, TABS, PEOPLE_TAB} from '../app/photos-model.mjs';
 const id = n => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`, BOX = [100, 200, 300, 400];
@@ -96,4 +96,10 @@ test('얼굴 하나 옮기기: 있던 자리 그대로일 때만 바꾸고, 되�
   const face = toPlace({id: id(11), source: 'phone', item_key: 'ms:1', box: BOX, state: 'cluster', person_id: null, cluster_id: id(5), cand_person_id: null}), rt = rtOf(p => (/select=id/.test(p) ? [{id: id(11)}] : [])), got = await placeFace(rt, face, id(1));
   assert.match(rt.calls[0].path, new RegExp(`state=eq\\.cluster&person_id=is\\.null&cluster_id=eq\\.${id(5)}&cand_person_id=is\\.null`)); rt.calls.length = 0; await undoPlace(rt, got); assert.deepEqual(rt.calls[0].body, {state: 'cluster', person_id: null, cluster_id: id(5), cand_person_id: null});
   const none = rtOf([]); await assert.rejects(placeFace(none, face, id(1)), '그사이 폰이 옮겼으면 실패로 본다');
+});
+test('친 글에서 이름 가르기: 앞부분·초성·치는 중 글자, 이름이 같은 둘, 띄어 쓴 이름. 이름 글자는 답에 남지 않는다', () => {
+  const P = [{id: 'a', name: '가온'}, {id: 'b', name: '나래'}, {id: 'c', name: '나래'}, {id: 'd', name: '큰 하늘'}];
+  for (const w of ['가', '가온', '가오', '가ㅇ', 'ㄱ', 'ㄱㅇ', ' 가온 ']) assert.ok(nameMatches('가온', w), w); for (const w of ['온', '가온이', '다', 'ㅇ', '', '가ㄴ']) assert.ok(!nameMatches('가온', w), w);
+  assert.deepEqual(splitNames('가온 바다', P), {groups: [['a']], words: ['바다'], ids: ['a']}); assert.deepEqual(splitNames('나래 가온', P), {groups: [['b', 'c'], ['a']], words: [], ids: ['b', 'c', 'a']});
+  assert.deepEqual(splitNames('큰 하늘 여행', P), {groups: [['d']], words: ['여행'], ids: ['d']}); assert.deepEqual(splitNames('큰하늘', P).groups, [['d']]); assert.equal(splitNames('바다 여행', P), null); assert.equal(splitNames('', P), null); assert.equal(splitNames('가온', []), null);
 });

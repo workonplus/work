@@ -1,9 +1,9 @@
-// PHOTO-사람 ③-1~③-4(요청 3652번): 사진 [사람] 보기의 화면. 고른 모양 docs/design/approved/photo-people.md, 설계 docs/design/photo-people-screen.md.
+// PHOTO-사람 ③-1~③-4·③-6(요청 3652번): 사진 [사람] 보기의 화면. 고른 모양 docs/design/approved/photo-people.md, 설계 docs/design/photo-people-screen.md.
 // - 목록: 맨 위 '맞는지 확인할 사진 n'(0이면 없음) → 사람(사진 많은 순) → 이름 없는 사람. 다 받은 뒤 한 번에 그린다.
 // - 맞는지 확인: 사람마다 얼굴을 한꺼번에 보고 아닌 것만 눌러 뺀다(사용자 결정 2026-12-23). 단추 하나로 저장, [되돌리기].
 // - 사진 칸·크게 보기·고르기·알림은 사진 화면(photos.js)의 것을 그대로 쓴다(ctx로 받음). 얼굴은 폰의 작은 그림을 상자 자리로 잘라 그리고 저장하지 않는다.
-import {groupAsks, faceCrop, faceSize, phoneId, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, NAME_MAX, faceTags} from './photo-people-model.mjs';
-import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson, hideGroup, moveFaces, undoMove, notFaces, undoNot, chooseCover, undoCover, mergePeople, unmergePeople, deletePerson, readPhotoFaces, placeFace, undoPlace} from './photo-people-data.js';
+import {groupAsks, faceCrop, faceSize, phoneId, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, NAME_MAX, faceTags, splitNames} from './photo-people-model.mjs';
+import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson, hideGroup, moveFaces, undoMove, notFaces, undoNot, chooseCover, undoCover, mergePeople, unmergePeople, deletePerson, readPhotoFaces, placeFace, undoPlace, findPeoplePhotos, readWith} from './photo-people-data.js';
 import {askChoice, askConfirm} from './small-notice.js';
 import {openFormModal} from './small-form-modal.js';
 import {compileFind} from './find-match-model.mjs';
@@ -89,6 +89,7 @@ export function createPhotoPeople(ctx) {
   // ---- 이름 붙이기·바꾸기·안 모으기(③-2). 화면은 바로 바뀌고 서버는 뒤에서, 저장은 차례대로 하나씩. ----
   const refresh = () => { if (ctx.shown() && at.k !== 'asks') render(); };
   let pageOld = false; // 크게 보기에서 바꿔 뒤의 사진 목록이 옛것(닫을 때 다시 받는다 — 보는 동안 목록이 바뀌면 보던 자리가 어긋난다)
+  let keepWith = null; // 둘이 나온 사진으로 좁히거나 풀 때 '함께 찍은 사람' 줄이 사라졌다 나오지 않게
   const again = () => { if (at.k !== 'person') return; if (ctx.viewing()) { pageOld = true; return; } page = null; ctx.setItems([]); }; // 그 사람 사진을 처음부터 다시 받는다
   // apply = 화면 목록만 바꾼 새 목록, save = 서버 저장(되돌릴 것을 돌려줌), back = 서버 되돌리기. 실패하면 앞 모양으로 돌리고 서버 목록을 다시 받는다.
   // o.page = 사진이 옮겨 가는 일이라 실패·되돌리기 뒤 그 사람 사진을 다시 받는다. o.last = 지금 되돌려도 되는지(아니면 알릴 한 줄).
@@ -165,7 +166,7 @@ export function createPhotoPeople(ctx) {
   // 고른 사진에서 이 사람 얼굴을 빼 화면에서 걷어 낸다. 한 사진에 같은 사람 얼굴이 둘이면 둘 다.
   function takeOut(items) {
     const gone = new Set(items.map(x => x.id)), faces = items.flatMap(x => page.faces.get(String(x.phoneId)) || []);
-    ctx.setItems(ctx.items().filter(x => !gone.has(x.id))); page.offset = Math.max(0, page.offset - faces.length); return faces;
+    ctx.setItems(ctx.items().filter(x => !gone.has(x.id))); if (!page.keys) page.offset = Math.max(0, page.offset - faces.length); return faces;
   }
   function movePicked(items, trigger, done) {
     const p = who(); if (!p || !items.length) return;
@@ -250,7 +251,19 @@ export function createPhotoPeople(ctx) {
       {viewer: true, page: true, place: () => swap(face, {state: 'me', person: id, group: '', cand: '', ask: ''})});
   }
   const viewerClosed = () => { if (!pageOld) return; pageOld = false; again(); if (ctx.shown() && at.k === 'person') render(); };
-  function open(id) { if (at.k !== 'person') { go({k: 'person', id}); return; } if (at.id !== id) { at.id = id; again(); render(); window.scrollTo?.(0, 0); } }
+  function open(id) { if (at.k !== 'person') { go({k: 'person', id}); return; } if (at.id !== id) { at.id = id; at.w = ''; again(); render(); window.scrollTo?.(0, 0); } }
+
+  // ---- 이름으로 찾기(③-6): 친 글을 이름과 나머지로 나눈다. 이름은 서버로 보내지 않고 번호만 보낸다(photos.js askWords). ----
+  const split = text => (list ? splitNames(text, list.people) : null);
+  const loadNames = () => (list ? Promise.resolve() : (loading ||= loadList()));
+  // 찾은 사람 칸(사진 결과 위). sig가 같으면 다시 그리지 않는다.
+  function found(text) {
+    const s = split(text), who = s ? list.people.filter(p => s.ids.includes(p.id)) : [];
+    return {sig: who.map(p => `${p.id}:${p.name}:${p.photos}:${p.cover?.id || ''}`).join('|'), nodes: () => {
+      const g = make('div', 'photos-pps'); g.append(...who.map(p => { const b = button('photos-pp', {'data-pp-found': p.id, 'aria-label': `${p.name}, 사진 ${p.photos}장`}); b.append(faceEl(p.cover), make('b', '', p.name), make('small', '', `${p.photos}장`)); b.addEventListener('click', () => ctx.openPerson(p.id)); return b; }));
+      return [head('사람', `${who.length}명`), g];
+    }};
+  }
 
   // ---- 한 사람의 사진 ----
   async function loadPage() {
@@ -258,20 +271,33 @@ export function createPhotoPeople(ctx) {
     p.loading = true; p.failed = false; let free; p.busy = new Promise(r => { free = r; }); // 옮기기 저장은 지금 받고 있는 쪽이 끝난 뒤에(건너뛰는 사진이 없게)
     try {
       await sending; if (page !== p) return;
-      const got = await readFaces(rt, {person: at.id}, p.offset);
+      const first = !p.with, [got, near] = await Promise.all([at.w ? readPair(p) : readFaces(rt, {person: at.id}, p.offset), first ? readWith(rt, at.id).catch(() => []) : p.with]);
       const days = new Map(); for (const f of got.faces) { const k = phoneId(f.key); if (!p.faces.has(k)) { p.faces.set(k, []); days.set(k, f.day); } p.faces.get(k).push(f); }
       const photos = days.size ? await phone.byIds([...days.keys()]) : [];
       if (page !== p) return;
-      p.offset += got.faces.length; p.done = !got.more; p.missing += days.size - photos.length;
+      p.with = near; p.offset += got.faces.length; p.done = !got.more; p.missing += days.size - photos.length;
       const at_ = it => days.get(String(it.phoneId)) || it.day || '';
       photos.sort((a, b) => at_(b).localeCompare(at_(a)) || String(b.taken_at || '').localeCompare(String(a.taken_at || '')));
       ctx.setItems([...ctx.items(), ...photos]);
     } catch { if (page === p) p.failed = true; }
     finally { free(); if (page === p) { p.loading = false; if (ctx.shown()) paintPhotos(); } }
   }
+  // 둘이 함께 나온 사진: 열쇠를 한 번에 받고, 옮기기에 쓸 이 사람 얼굴은 보이는 만큼 읽는다.
+  async function readPair(p) {
+    p.keys ||= ((await findPeoplePhotos(rt, {p_people: [[at.id], [at.w]], p_words: [], p_from: null, p_to: null, p_limit: 2000}))?.items || []).filter(x => x.s === 'phone').map(x => ({k: x.k, d: x.d || ''}));
+    const part = p.keys.slice(p.at || 0, (p.at || 0) + 120), days = new Map(part.map(x => [x.k, x.d])); p.at = (p.at || 0) + part.length;
+    const maps = await Promise.all([part.slice(0, 60), part.slice(60)].filter(l => l.length).map(l => readPhotoFaces(rt, l.map(x => x.k))));
+    return {faces: maps.flatMap(m => [...m.values()].flat()).filter(f => f.person === at.id).map(f => ({...f, day: days.get(f.key)})), more: p.at < p.keys.length};
+  }
+  function mates() {
+    const l = (page.with || []).map(x => ({...x, p: list?.people.find(p => p.id === x.id)})).filter(x => x.p); if (!l.length) return [];
+    const row = make('div', 'photos-pp-with');
+    row.append(...l.map(({p, photos}) => { const b = button('photos-pp-mate', {'data-pp-with': p.id, 'aria-pressed': String(at.w === p.id), 'aria-label': `${p.name}, 함께 찍은 사진 ${photos}장`}); b.append(faceEl(p.cover), make('span', '', p.name), make('small', '', String(photos))); b.addEventListener('click', () => { at.w = at.w === p.id ? '' : p.id; keepWith = {id: at.id, l: page.with}; ctx.onStage?.(); again(); render(); keepWith = null; }); return b; }));
+    return [head('함께 찍은 사람'), row];
+  }
   function paintPhotos() {
     const me = who(), items = ctx.items(), p = page;
-    const out = [backRow(me?.name || '사람', me ? `${me.photos}장` : '')];
+    const out = [backRow(me?.name || '사람', me ? `${me.photos}장` : ''), ...mates()];
     let i = 0;
     for (const m of byMonth(items)) { const grid = ctx.newGrid(); for (const it of m.items) grid.append(ctx.cell(it, i++)); out.push(head(m.title), grid); }
     host.replaceChildren(...out);
@@ -335,7 +361,7 @@ export function createPhotoPeople(ctx) {
     if (at.k === 'home') { paintHome(); if (stale() && !loading) loading = loadList(); return; }
     if (at.k === 'asks') { if (!asks) void loadAsks(); paintAsks(); return; }
     if (!list && !loading) loading = loadList().then(() => { if (ctx.shown() && page) paintPhotos(); });
-    if (!page) { page = {offset: 0, faces: new Map(), missing: 0, loading: false, done: false, failed: false}; void loadPage(); }
+    if (!page) { page = {offset: 0, with: keepWith?.id === at.id ? keepWith.l : null, faces: new Map(), missing: 0, loading: false, done: false, failed: false}; void loadPage(); }
     paintPhotos();
   }
   host.addEventListener('click', e => {
@@ -345,7 +371,7 @@ export function createPhotoPeople(ctx) {
     else if (b.matches('[data-pp-asks-retry]')) { void loadAsks(); paintAsks(); }
   });
   return {
-    render, repaint: () => (at.k === 'person' ? paintPhotos() : render()), who, movePicked, notPicked, faces, viewerClosed, open,
+    render, repaint: () => (at.k === 'person' ? paintPhotos() : render()), who, movePicked, notPicked, faces, viewerClosed, open, split, found, loadNames, findPhotos: q => findPeoplePhotos(rt, q), namesKnown: () => !!list || failed,
     menu: [['rename', '이름 바꾸기'], ['cover', '대표 얼굴 바꾸기'], ['merge', '다른 사람과 합치기'], ['delete', '이 사람 삭제']],
     run: (id, trigger) => ({rename, cover: coverPick, merge: mergeWith, delete: remove})[id]?.(trigger),
     inside: () => at.k !== 'home', photos: () => at.k === 'person',

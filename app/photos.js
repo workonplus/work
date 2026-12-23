@@ -77,7 +77,7 @@ import {sbCloseHtml} from './select-bar-model.mjs'; // UI-고르기막대(S69-85
 import {folderPathHtml} from './folder-path.mjs';
 import {phoneLocationParts, odLocationParts, gdLocationParts} from './photo-location-model.mjs';
 import {odFolderTree, odFolderCreate, odFolderRename, odFolderMove, odFolderDelete, odPhotosMove, odFolderToggle} from './diary-onedrive.js';
-import {findQueries, keysBySource, foundText} from './photo-find-query.mjs'; // S73-129 PHOTO-찾는말 ③: 사진 전체에서 서버 한 번에 찾기
+import {FIND_LIMIT, findQueries, keysBySource, foundText} from './photo-find-query.mjs'; // S73-129 PHOTO-찾는말 ③: 사진 전체에서 서버 한 번에 찾기
 import {createFound} from './photo-find-walk.mjs'; // PHOTOFIND: 찾은 사진을 끝까지 이어 받기
 import {findPhotoWords, readDayKeys, readPhotoWords, applyWordOp, readNearWords, readWordSkips, addWordSkip, readAlikes} from './photo-words.js';
 import {wordTarget, withCopyWords, nearbyOf, alikeTargets, mergeTargets} from './photo-words-model.mjs';
@@ -218,7 +218,7 @@ let found = null, foundBar = [], wordSig = '', wordRun = 0, wordTimer = 0, wordB
 const wordKeyOf = item => `${item?.source}\u0000${item?.key}`;
 const byWord = item => { if (!photoQ) return false; const keys = found?.keys(); return !!keys?.has(wordKeyOf(item)) || wordTwins.has(item?.id) || (!!keys && copiesOf(item, copyMap).some(c => keys.has(wordKeyOf(c)))); };
 const photoHit = item => byWord(item) || hitText(item?.name) || byContent(item);
-const wordOnly = item => byWord(item) && !hitText(item?.name);
+const wordOnly = item => !found?.who && byWord(item) && !hitText(item?.name);
 const contentOnly = item => !wordOnly(item) && byContent(item) && !hitText(item?.name);
 const FIND_FAILED = 'PHOTO_FIND'; // 서버 찾기를 못 함(사진 칸을 못 받은 것과 구분 — 까닭 글 없이 '사진을 찾지 못했어요')
 const asked = p => p.catch(() => { throw new Error(FIND_FAILED); });
@@ -236,12 +236,20 @@ let localWait = false, gdAsking = 0, findLate = false, contentBusy = false, list
 const gdWaiting = () => gdAsking > 0 && !gd.checked;
 // 요청 4854번: 드라이브 답만 남았고 드라이브를 켜 둔 동안 — 먼저 그린 목록 밑 줄은 '없어요/끝'이 아니라 기다림 줄(드라이브 사진이 제자리에 더해질 자리).
 const gdPending = () => gdWaiting() && sources.gdrive;
-const findHold = () => localWait || (gdWaiting() && !anyUse());
+const findHold = () => localWait || (gdWaiting() && !anyUse()) || namesWait();
+// PHOTO-사람 ③-6: 친 글에 사람 이름이 있으면 그 이름은 어느 요청에도 싣지 않는다(사진 찾는 말·드라이브 찾기·비슷한 말 AI). 이름 목록을 아직 모르면 알 때까지 묻지 않는다.
+const nameFind = () => (photoQ && peopleOn() && people ? people.split(photoQRaw) : null);
+let namesAsk = null;
+function namesWait() {
+  if (!photoQ || !phone.available() || peopleFailed || (peopleKnown && !peopleOn()) || people?.namesKnown()) return false;
+  if (peopleKnown) namesAsk ||= needPeople().then(() => people?.loadNames()).catch(() => {}).then(() => { namesAsk = null; if (photoQ) { askContent({again:true}); askWords(); repaintShown(); } });
+  return true;
+}
 const driveLeft = () => findLate && (gdWaiting() || contentBusy || !!loading);
 const findUse = () => ({onedrive:ready(), phone:phoneUsable(), gdrive:gdUsable()});
 function askWords({force = false, fresh = false} = {}) {
   const q = photoQ, f = photoFinder(), also = f.also || [], period = f.period || null;
-  const sig = q ? `${q}\u0000${also.join('\u0001')}\u0000${period?.from || ''}~${period?.to || ''}\u0000${ready()},${phoneUsable()}` : '';
+  const sig = q ? `${q}\u0000${also.join('\u0001')}\u0000${period?.from || ''}~${period?.to || ''}\u0000${ready()},${phoneUsable()}\u0000${JSON.stringify(nameFind())}` : '';
   if (q && sig === wordSig && !force && !fresh) return;
   clearTimeout(wordTimer);
   const my = ++wordRun, old = !fresh && q && found?.q === q && found.front !== undefined ? found : null;
@@ -251,13 +259,14 @@ function askWords({force = false, fresh = false} = {}) {
   wordBusy = !old;
   wordTimer = setTimeout(async () => {
     const knownGd = new Set([...gdItems, ...contentHits].map(x => x.key)), use = findUse();
-    const alive = () => my === wordRun, sort = listSort();
+    const alive = () => my === wordRun, sort = listSort(), who = nameFind();
     const next = createFound({
-      queries:findQueries(photoQRaw, {also, period}), find:x => asked(findPhotoWords(rt, x)), dayKeys:(x, day) => asked(readDayKeys(rt, x, day)),
+      ...(who ? {queries:[{p_people:who.groups, p_words:who.words, p_from:null, p_to:null, p_limit:FIND_LIMIT}], find:x => asked(people.findPhotos(x)), dayKeys:async () => []}
+        : {queries:findQueries(photoQRaw, {also, period}), find:x => asked(findPhotoWords(rt, x)), dayKeys:(x, day) => asked(readDayKeys(rt, x, day))}),
       fetch:list => wordItems(list, () => !alive()), usable:x => use[x.source] && (x.source !== 'gdrive' || knownGd.has(x.key)),
       order:sort === DEFAULT_SORT ? 'desc' : sortByDay(sort) ? 'asc' : 'all', cache:old?.cache, onWalk:() => { if (alive() && found === next) paintFound(); },
     });
-    next.q = q;
+    next.q = q; next.who = !!who; // 이름으로 찾은 사진에는 '찾는 말' 딱지를 붙이지 않는다
     await next.more(old ? {until:old.front === null ? null : old.front} : {});
     if (!alive()) return;
     if (old && next.failed) { wordSig = ''; return; } // 다시 묻기가 안 되면 보던 결과 그대로
@@ -310,7 +319,7 @@ function askContent({again = false} = {}) {
   clearTimeout(contentTimer);
   const q = photoQ, my = ++contentRun;
   if (contentQ !== q) { contentQ = ''; contentIds = new Set(); contentHits = []; }
-  if (!q || findHold() || contentOff) return;
+  if (!q || findHold() || contentOff || nameFind()) return;
   contentBusy = true;
   contentTimer = setTimeout(async () => {
     try {
@@ -327,7 +336,7 @@ function askContent({again = false} = {}) {
   }, CONTENT_WAIT_MS);
 }
 // [달력]·월·연 보기는 그림 칸이 없어 치면 [사진] 일 보기로 바꿔 맞는 칸을 보인다(기억해 둔 크기 단계는 그대로 — 저장하지 않음).
-registerScreenFind('photos', {label:'사진에서 찾기', active:() => window.KPTURouter?.current === 'photos', value:() => photoQRaw,
+registerScreenFind('photos', {label:'사진에서 찾기', meaning:() => !namesWait() && !nameFind(), active:() => window.KPTURouter?.current === 'photos', value:() => photoQRaw,
   apply:(raw, {again} = {}) => {
     photoQRaw = String(raw ?? '');
     const q = photoQRaw.trim().toLowerCase();
@@ -1207,6 +1216,7 @@ function paintListEnd(list, hits = photoQ ? items.filter(photoHit) : items) {
   rendered = items.length; renderedIds = hits.map(x => x.id);
   list.toggleAttribute('data-photos-many', !!photoQ && shown > BLOCK_MANY); parkBlocks(list);
   list.querySelectorAll('[data-photos-day]').forEach(h => { const n = h.querySelector('[data-photos-day-n]'), t = `· ${h.nextElementSibling?.childElementCount || 0}장`; if (n && n.textContent !== t) n.textContent = t; });
+  paintPeopleFound(list);
   const foot = body.querySelector('[data-photos-foot]');
   const footEnded = ended && !gdPending();
   const footHtml = gridFootHtml({failed, retry:'data-photos-more', loading:!!loading, ended:footEnded, got:items.length - hitsAdded, shown, found:{busy:wordBusy, rest:!!found && !found.done, failed:foundFail(), drive:driveLeft()},
@@ -4227,7 +4237,14 @@ function paintPeopleOption() {
   if (on && tab === PEOPLE_TAB) sel.value = tab;
 }
 // 처음 들어올 때 허용 목록을 받는다(메뉴가 이미 물었으면 그 답). 답이 늦으면 온 뒤 보기 상자를 맞춘다.
-function knowPeople() { const o = owner; return hasFeature(rt, PEOPLE_FEATURE).then(() => { if (o !== ownerScope(rt)) return; peopleKnown = true; paintPeopleOption(); if (tab === PEOPLE_TAB && !entering) render(); }); }
+function knowPeople() { const o = owner; return hasFeature(rt, PEOPLE_FEATURE).then(() => { if (o !== ownerScope(rt)) return; peopleKnown = true; paintPeopleOption(); if (tab === PEOPLE_TAB && !entering) render(); else if (photoQ) { askContent({again:true}); askWords(); } }); }
+// 이름으로 찾기(③-6): 찾은 사진 위에 맞은 사람 칸.
+function paintPeopleFound(list) {
+  const f = photoQ && peopleOn() && people ? people.found(photoQRaw) : null; let el = body.querySelector('[data-photos-people-found]');
+  if (!f?.sig) { el?.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.dataset.photosPeopleFound = ''; list.before(el); }
+  if (el.dataset.sig !== f.sig) { el.dataset.sig = f.sig; el.replaceChildren(...f.nodes()); }
+}
 // 크게 보기 얼굴 줄(③-4). 사람 화면을 아직 안 불러왔으면 불러온 뒤 다시 그린다. 못 불러오면 줄 없이.
 const personFaces = (item, near) => { if (people) return people.faces(item, near); if (!peopleFailed) void needPeople().then(() => photoStripRefresh()); return []; };
 function renderPeople() {

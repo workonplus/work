@@ -166,3 +166,9 @@ export async function undoPlace(rt, {face, to, made, nots}) {
   if (nots.length) await addNots(rt, to, nots);
   if (made) await unmakePerson(rt, to);
 }
+
+// ---- ③-6 이름으로 찾기·함께 찍은 사람 ----
+/** 고른 사람들이 같은 사진에 있는 사진(app_photo_find와 같은 모양의 답). 물음에는 사람 번호만 있다. */
+export const findPeoplePhotos = (rt, q) => rt.api('/rest/v1/rpc/app_photo_people_find', {method: 'POST', body: q, singleFlight: false});
+/** 그 사람과 함께 찍은 사람: [{id, photos}] 많은 순. */
+export const readWith = async (rt, person) => rows(await rt.api(`/rest/v1/rpc/app_photo_people_with?p_person=${encodeURIComponent(person)}`, {singleFlight: false})).filter(x => typeof x?.id === 'string' && x.photos > 0);

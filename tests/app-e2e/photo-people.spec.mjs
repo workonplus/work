@@ -1,7 +1,8 @@
-// PHOTO-사람 ③-1~③-4(요청 3652번, 고른 모양 docs/design/approved/photo-people.md): 사진 [사람] 보기 — 목록, 한 사람 사진, 한꺼번에 확인(아닌 것만 빼기), 되돌리기, 뒤로가기.
+// PHOTO-사람 ③-1~③-4·③-6(요청 3652번, 고른 모양 docs/design/approved/photo-people.md): 사진 [사람] 보기 — 목록, 한 사람 사진, 한꺼번에 확인(아닌 것만 빼기), 되돌리기, 뒤로가기.
 // 폰 412·접은 폴드 344·펼친 폴드 884. 사람·얼굴은 가짜, 서버는 지어낸 답만.
 import {test, expect} from '@playwright/test';
 import {phonePhotosFixture, openPhotos, ANDROID} from './helpers/phone-photos-fixture.mjs';
+import {screenFind} from './helpers/screen-find.mjs';
 import {peopleServer, routePeople, uid, A, B, G} from './helpers/photo-people-server.mjs';
 
 const view = page => page.locator('[data-sf-tools="photos"] [data-photos-view]'), root = page => page.locator('#photosRoot');
@@ -238,5 +239,52 @@ test.describe('크게 보기 할 일', () => {
   });
   test('서버 허용이 없으면 얼굴 줄도 요청도 없다', async ({page}) => {
     const s = crowd(); await start(page, 412, s, {features: []}); await cells(page).first().tap(); await expect(viewer(page)).toBeVisible(); await settle(page); await expect(page.locator('[data-diary-viewer-faces]')).toBeHidden(); expect(s.calls).toEqual([]);
+  });
+});
+
+// ---- ③-6 함께 찍은 사람·이름으로 찾기 ----
+// 가온의 앞 두 장에 나래도 있다.
+const pair = () => { const s = peopleServer(); s.faces.slice(0, 2).forEach((f, i) => s.faces.push({...f, id: uid(4000 + i), person_id: B, box: [650, 220, 800, 450]})); s.words = {'ms:101': ['바다']}; return s; };
+const mate = page => root(page).locator('[data-pp-with]');
+for (const [title, width] of [['폰 412', 412], ['접은 폴드 344', 344], ['펼친 폴드 884', 884]]) test.describe(`함께·찾기 ${title}`, () => {
+  test.use({userAgent: ANDROID, viewport: {width, height: 860}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul'});
+  test('함께 찍은 사람을 누르면 둘이 나온 사진만, 다시 누르면 모두', async ({page}) => {
+    const s = pair(), state = await start(page, width, s); await inPerson(page, A, 4); await expect(mate(page)).toHaveText(['나래2']); if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/mate-${width}.png`});
+    await mate(page).tap(); await expect(cells(page)).toHaveCount(2); await expect(mate(page)).toHaveAttribute('aria-pressed', 'true'); expect(s.finds[0]).toMatchObject({p_people: [[A], [B]], p_words: []});
+    await hold(page, 0); await page.locator('[data-photos-act-personnot]').tap(); await expect(cells(page)).toHaveCount(1); await expect.poll(() => s.nots).toEqual([{face_id: uid(1001), person_id: A}]); await undo(page); await expect(cells(page)).toHaveCount(2);
+    await mate(page).tap(); await expect(cells(page)).toHaveCount(4); await expect(mate(page)).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true); expect(state.errors).toEqual([]);
+  });
+});
+test.describe('이름으로 찾기', () => {
+  test.use({userAgent: ANDROID, viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul'});
+  // 나간 요청 주소·본문을 모두 모은다(이름이 하나라도 있으면 실패).
+  async function listen(page) {
+    const out = [];
+    page.on('request', r => { if (/^https?:/.test(r.url()) && !r.url().includes('127.0.0.1')) out.push(decodeURIComponent(r.url()) + ' ' + (r.postData() || '')); });
+    return out;
+  }
+  const type = async (page, text) => { await (await screenFind(page)).fill(text); };
+  const peopleFound = page => root(page).locator('[data-pp-found]');
+  for (const width of [412, 884]) test(`${width}: 이름을 치면 사람 칸이 먼저, 그 아래 그 사람 사진. 이름은 어느 요청에도 없다`, async ({page}) => {
+    await page.setViewportSize({width, height: 860}); const s = pair(), sent = await listen(page), state = await start(page, width, s); await expect(cells(page).first()).toBeVisible(); await type(page, '가온');
+    await expect(peopleFound(page)).toHaveText(['가온4장']); await expect.poll(() => s.finds.length).toBeGreaterThan(0); expect(s.finds[0]).toMatchObject({p_people: [[A]], p_words: []}); await expect(cells(page)).toHaveCount(4); await expect(root(page)).toContainText('찾은 사진 4장'); await expect(root(page).getByText('찾는 말', {exact: true})).toHaveCount(0);
+    if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/find-${width}.png`});
+    await page.waitForTimeout(1500); // 비슷한 말 AI는 손을 멈춘 0.9초 뒤에 묻는다 — 그때까지 보고 아무 데도 없는지
+    expect(sent.filter(x => /가온|\\uac00\\uc628/i.test(x))).toEqual([]); expect(sent.filter(x => /app_photo_find\b|find_expand|content-find|drive-find/.test(x))).toEqual([]);
+    await peopleFound(page).tap(); await expect(view(page)).toHaveValue('people'); await expect(root(page).locator('.photos-pp-here')).toContainText('가온'); expect(state.errors).toEqual([]);
+  });
+  test('둘을 치면 함께 나온 사진, 이름과 낱말은 모두 맞아야, 초성도 된다', async ({page}) => {
+    const s = pair(); await start(page, 412, s); await expect(cells(page).first()).toBeVisible(); await type(page, '가온 나래'); await expect(peopleFound(page)).toHaveCount(2); await expect(cells(page)).toHaveCount(2); expect(s.finds.at(-1).p_people).toEqual([[A], [B]]);
+    await type(page, 'ㄱㅇ 바다'); await expect(peopleFound(page)).toHaveText(['가온4장']); await expect(cells(page)).toHaveCount(1); expect(s.finds.at(-1)).toMatchObject({p_people: [[A]], p_words: ['바다']});
+  });
+  test('들어오자마자 쳐도 이름 목록을 받은 뒤에 묻는다', async ({page}) => {
+    const s = pair(), sent = await listen(page); s.hold = 1500; await start(page, 412, s); await type(page, '가온'); await expect(peopleFound(page)).toHaveText(['가온4장']); await expect(cells(page)).toHaveCount(4); expect(sent.filter(x => /가온/.test(x))).toEqual([]);
+  });
+  test('이름이 아닌 말은 지금처럼 찾는다', async ({page}) => {
+    const s = pair(), sent = await listen(page); await start(page, 412, s); await expect(cells(page).first()).toBeVisible(); await type(page, '바다'); await expect.poll(() => sent.some(x => /rpc\/app_photo_find .*바다/.test(x))).toBe(true); await expect(peopleFound(page)).toHaveCount(0); expect(s.finds).toEqual([]);
+  });
+  test('서버 허용이 없으면 이름 목록을 받지 않고 지금처럼 찾는다. 이름 목록을 못 받아도 찾기는 된다', async ({page}) => {
+    const s = pair(), sent = await listen(page); s.fail = 'list'; await start(page, 412, s); await expect(cells(page).first()).toBeVisible(); await type(page, '바다'); await expect.poll(() => sent.some(x => /rpc\/app_photo_find .*바다/.test(x))).toBe(true);
   });
 });
