@@ -156,6 +156,7 @@
 | RC7-19 | 바뀐 것이 없으면 다시 읽지 않는 자료(시트 판·시각 비교)를 앱이 더 많이 읽게 되면, 읽는 방법의 번호도 올려 같은 판이어도 한 번은 다시 읽는다: 사용자가 앱보다 먼저 새 열을 채워 두면 새 열을 영영 놓친다 | 1 | 요청 4851번 | — | `life-wardrobe-past.spec.mjs`(같은 판에서 세 벌), `wardrobe-sheet-model.test.mjs` |
 | RC7-20 | 앱이 저절로 칸을 더하는 기능은 서버 상한(폴더마다 칸 20개)이 이미 찬 폴더로 시험한다: 칸이 몇 개뿐인 가짜 폴더에서만 통과하면 실제 폴더에서 저장이 거절된다 | 1 | 요청 4851번 | — | `life-wardrobe-past.spec.mjs`, `wardrobe-sheet-model.test.mjs`(꽉 찬 옷장 폴더) |
 | RC7-21 | 고르는 줄을 '안쪽·바깥'처럼 자리(위치)로 나누지 않고 물건의 종류로 나눈다: 위치 줄은 한 줄을 비우면 다른 줄의 물건이 그 자리로 올라오고 서로 다른 종류가 한 줄에 섞인다. 종류 판별은 아이콘·줄이 같이 쓰는 한 곳에서 하고, 옛 저장 모양은 읽을 때 옮긴다 | 1 | 요청 4873번 | `wardrobe-outfit.md` 종류 | `life-wardrobe-tuck.spec.mjs`(줄은 종류), `wardrobe-outfit-model.test.mjs`, `note-wardrobe-model.test.mjs` |
+| RC7-22 | 쓰던 글·고른 첨부를 말없이 버리지 않는다: 옆 항목·다른 메뉴·뒤로가기·뒤에서 온 갱신 뒤에 글이 그대로이거나 한 번 묻는다(쓴 것이 없으면 묻지 않음). 입력칸을 새로 만들면 `typed-input-kept` 표에 한 줄. 창을 닫기 전에 물을 것이 있으면 `modal.kptuBack`을 둔다(늦게 받는 모듈의 popstate는 공용 창 기록보다 늦게 불려 막지 못한다) | 1 | 앱 점검 02 | A1·A3 | `typed-input-kept.spec.mjs` |
 
 ## 8. 휴지통·지우기
 

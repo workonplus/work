@@ -1,4 +1,4 @@
-// INPUT-묻지않고버림(앱 점검 지시서 02, docs/design/app-audit/02, docs/design/regression-checklist.md): 쓰던 글을 말없이 버리지 않는다.
+// A3 INPUT-묻지않고버림(앱 점검 지시서 02, docs/design/app-audit/02, docs/design/regression-checklist.md): 쓰던 글을 말없이 버리지 않는다.
 // 입력칸마다 글을 쓰고 ① 옆 항목을 누름 ② 다른 메뉴에 다녀옴 ③ 뒤로가기 ④ 뒤에서 온 갱신 신호 — 그 뒤에 '글이 그대로'이거나 '물음이 떴다'여야 한다(말없이 빈 칸이면 실패).
 // 입력칸을 새로 만들면 아래 표(ORG_ROWS 또는 SCREEN_ROWS)에 한 줄 더한다. 쓴 것이 없으면 묻지 않는 것도 함께 본다. 이름·글은 모두 지어낸 것.
 import {test,expect} from '@playwright/test';
@@ -82,18 +82,17 @@ for(const width of [1280,412])for(const r of ORG_ROWS)test(`${width} ${r.name}: 
   expect(state.posts).toEqual([]);expect(errors).toEqual([]);
 });
 
-for(const width of [1280,412])test(`${width} 조직 기록 입력칸: 다른 메뉴에 다녀오면 묻지 않고 글·첨부 그대로, 그 뒤 다른 조직을 열면 어느 조직 글인지 묻는다`,async({page})=>{
+// 접은 폰은 조직 창이 메뉴를 덮고 있어 창을 닫아야(위 ③의 물음) 다른 화면에 간다. 메뉴로 바로 나가는 것은 칸으로 붙은 폭(PC·펼친 폴드)이다.
+for(const width of [1280,690])test(`${width} 조직 기록 입력칸: 다른 메뉴에 다녀오면 묻지 않고 글·첨부 그대로, 그 뒤 다른 조직을 열면 어느 조직 글인지 묻는다`,async({page})=>{
   const {state,errors}=await orgFixture(page,width);
   await openOrg(page,width,'ob');await box(page).fill(WRITTEN);
   await page.locator('#wdInboxClip input[type=file]').first().setInputFiles(FILE);await expect(attached(page)).toContainText('합성표');
-  // 폰에서는 창이 메뉴를 덮으므로 창 안의 연결 줄처럼 openFrom으로 다른 화면에 간다.
-  const go=view=>page.evaluate(([v,phone])=>{if(phone&&v!=='team')void window.KPTURouter.openFrom(v,()=>{});else void window.KPTURouter.go(v)},[view,width===412]);
+  const go=view=>page.evaluate(v=>{void window.KPTURouter.go(v)},view);
   await go('home');await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).toBe('home');await expect(page.locator('#wdModal')).toBeHidden();
   // 다른 화면 위에서 다른 조직을 연다: 묻고, 아니오면 열지 않는다.
   await callOpen(page,'oc');await expect.poll(()=>state.asked.length).toBe(1);
   expect(state.asked[0]).toContain('저장하지 않은 새 기록(합성 나 지부)이 있습니다.');await expect(page.locator('#wdModal')).toBeHidden();
   await go('team');
-  if(width===412)await openOrg(page,width,'ob');
   await shown(page,'ob');await expect(box(page)).toHaveValue(WRITTEN);await expect(attached(page)).toContainText('합성표');
   expect(state.asked).toHaveLength(1);expect(errors).toEqual([]);
 });
@@ -177,18 +176,32 @@ test('저장하는 동안 이어 쓴 글은 지워지지 않는다',async({page}
   await expect(page.locator('#wdInboxState')).toHaveText('저장했습니다.');await expect(box(page)).toHaveValue('이어 쓴 글');
 });
 
-test('새로고침: 앱의 최신화는 한 번만 묻고, 브라우저 새로고침은 쓴 것이 있을 때만 브라우저가 묻는다',async({page})=>{
-  const {state}=await orgFixture(page,1280);await openOrg(page,1280,'oa');
+// 앱 [최신화]·당겨서 새로고침은 version-notice.js가 이 신호로 묻고(공용 작은 확인창 한 번), 저절로 새 판 바꾸기(quiet)는 쓰던 것이 있으면 하지 않는다.
+test('새로고침: 앱의 최신화에는 쓰던 것이 있다고만 알리고(물음은 한 번), 브라우저 새로고침은 쓴 것이 있을 때만 브라우저가 묻는다',async({page})=>{
+  const {state,errors}=await orgFixture(page,1280);await openOrg(page,1280,'oa');
   const unload=()=>page.evaluate(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented});
-  const clean=()=>page.evaluate(()=>window.KPTUReloadGuard.clean());
-  expect(await unload()).toBe(false);expect(await clean()).toBe(true);
+  const signal=quiet=>page.evaluate(quiet=>{const detail={projectDraft:false,otherDraft:false,quiet},ok=window.dispatchEvent(new CustomEvent('kptu:before-reload',{cancelable:true,detail}));return [ok,detail.otherDraft]},quiet);
+  expect(await unload()).toBe(false);expect(await signal(true)).toEqual([true,false]);expect(await signal(false)).toEqual([true,false]);
   await page.locator('#wdInboxClip input[type=file]').first().setInputFiles(FILE);await expect(attached(page)).toContainText('합성표'); // 첨부만 있어도
-  expect(await unload()).toBe(true);expect(await clean()).toBe(false);
-  expect(await page.evaluate(()=>window.KPTUReloadGuard.allow())).toBe(false);
-  expect(await answerAsk(page,false)).toBe('저장하지 않은 내용이 있습니다. 저장하지 않고 최신화할까요?');
-  await box(page).fill(WRITTEN);expect(await unload()).toBe(true); // 아니오 뒤 이어 쓰면 브라우저 새로고침도 다시 지킨다
-  expect(await page.evaluate(()=>window.KPTUReloadGuard.allow())).toBe(false);await expect(page.locator('.kptu-ask')).toBeVisible();
-  expect(state.asked).toEqual([]);                                     // 브라우저 확인창이 겹치지 않는다
-  await Promise.all([page.waitForEvent('load'),answerAsk(page,true).catch(()=>{})]);
-  expect(state.asked).toEqual([]);
+  expect(await unload()).toBe(true);expect(await signal(true)).toEqual([true,true]);expect(await unload()).toBe(true);
+  expect(await signal(false)).toEqual([true,true]);expect(await unload()).toBe(true);
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kptu:drafts-discard',{detail:{waits:[]}})));expect(await unload()).toBe(false); // 앱의 물음에서 '저장 안 함'을 골랐다: 브라우저가 또 묻지 않는다
+  await box(page).fill(WRITTEN);expect(await unload()).toBe(true);                     // '취소'하고 이어 쓰면 다시 지킨다
+  expect(state.asked).toEqual([]);expect(errors).toEqual([]);
+});
+
+// ── 다른 화면의 입력칸 ── 사업영역 상세는 project-system-v3.spec.mjs('저장하지 않은 사업영역 내용'), [+ 추가] 여섯 창은 keep-open-on-resume.spec.mjs가 본다.
+const refresh=page=>page.evaluate(()=>{for(const type of ['kptu:api-saved','kptu:documents-changed','kptu:meetings-changed','kptu:org-records-changed'])window.dispatchEvent(new CustomEvent(type,{detail:{}}));window.dispatchEvent(new Event('focus'))});
+const SCREEN_ROWS=[
+  {name:'할 일 빠른 입력',view:'tasks',field:page=>page.locator('#tasksView [data-quick-input]')},
+  {name:'홈 하루 기록 한 줄',view:'home',field:page=>page.locator('#journalRoot [data-journal-input]')},
+];
+for(const width of [1280,412])for(const r of SCREEN_ROWS)test(`${width} ${r.name}: 갱신 신호·다른 메뉴·뒤로가기 뒤에도 글이 그대로`,async({page})=>{
+  await page.setViewportSize({width,height:860});const asked=[];page.on('dialog',d=>{asked.push(d.message());return d.dismiss()});
+  await openHome(page);await clickView(page,r.view==='home'?'tasks':'home');await clickView(page,r.view);
+  const field=r.field(page);await field.fill(WRITTEN);
+  await refresh(page);await page.waitForTimeout(300);await expect(field).toHaveValue(WRITTEN);
+  await clickView(page,'calendar');await clickView(page,r.view);await expect(field).toBeVisible();await expect(field).toHaveValue(WRITTEN);
+  await page.evaluate(()=>{history.back()});await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).not.toBe(r.view);
+  await clickView(page,r.view);await expect(field).toBeVisible();await expect(field).toHaveValue(WRITTEN);expect(asked).toEqual([]);
 });
