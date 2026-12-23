@@ -141,7 +141,7 @@
 | RC7-03 | 저장한 것은 다시 열어도·공유·블로그에서도 같은 모양(서식 깨짐·기호 샘·사진 빠짐 없음) | 5 | #3757 #3763 #3785 #3806 #3982 | — | `meeting-doc-field.spec.mjs`, `weekly-cell-format.spec.mjs`, `blog-photo-look.spec.mjs`, `blog-row-photos.spec.mjs` |
 | RC7-13 | 모아 보기·찾기는 저장한 길로 반드시 잡힌다(태그·밑줄·찾는 말). 저장 방식을 바꿀 때 옛 길이 끊기지 않는다 | 3 | #3777 #3805 #3829 | G3, Q6·Q7 | `note-tag-field.spec.mjs`, `highlight-collected.spec.mjs`, `photos-words-phone.spec.mjs` |
 | RC7-06 | 같은 것을 여러 길로 저장해도 한 곳을 거쳐, 두 목록(나무·목록, 두 모아 보기)이 같은 항목·같은 개수 | 2 | #3985 #3838 | — | `note-news-marks.spec.mjs`, `library-drive-mirror.test.mjs` |
-| RC7-07 | 다른 곳에서 동시에 고친 내용을 내 저장이 덮어쓰지 않는다(판 비교) | 2 | #3667 #3669(열림) | — | `note-photo-instant.spec.mjs` — **여러 장 올린 뒤 미저장은 시험 없음(요청 #3669 진행 중)** |
+| RC7-07 | 다른 곳에서 동시에 고친 내용을 내 저장이 덮어쓰지 않는다(판 비교) | 3 | #3667 #3669(열림) 앱 점검 03 | A4 | `note-photo-instant.spec.mjs`, `save-changed-elsewhere.spec.mjs`(잊지 말기·조직 기록 줄) — **여러 장 올린 뒤 미저장은 시험 없음(요청 #3669 진행 중)** |
 | RC7-08 | 자동으로 들어온 줄도 손으로 고치고 지울 수 있고, 지운 줄은 다시 살아나지 않는다 | 2 | #3881 #3661 | — | `biz-week-records-inline.spec.mjs` |
 | RC7-09 | 표 줄·칸은 눌러 그 자리에서 고치고 바깥을 누르면 저장, 글이 있는 채 바깥을 눌러도 글을 잃지 않는다 | 2 | #3818 #3642 | C10·C16 | `journal.spec.mjs`, `note-boards.spec.mjs` |
 | RC7-10 | 이미 있는 자료를 붙일 때는 새로 올리지 않고 그 자료를 붙이는 길이 기본, 알림 글은 실제와 맞게 | 2 | #3969 PR #3974 | — | `note-existing-attach.spec.mjs`, `same-file-notice.spec.mjs` |
@@ -156,6 +156,7 @@
 | RC7-19 | 바뀐 것이 없으면 다시 읽지 않는 자료(시트 판·시각 비교)를 앱이 더 많이 읽게 되면, 읽는 방법의 번호도 올려 같은 판이어도 한 번은 다시 읽는다: 사용자가 앱보다 먼저 새 열을 채워 두면 새 열을 영영 놓친다 | 1 | 요청 4851번 | — | `life-wardrobe-past.spec.mjs`(같은 판에서 세 벌), `wardrobe-sheet-model.test.mjs` |
 | RC7-20 | 앱이 저절로 칸을 더하는 기능은 서버 상한(폴더마다 칸 20개)이 이미 찬 폴더로 시험한다: 칸이 몇 개뿐인 가짜 폴더에서만 통과하면 실제 폴더에서 저장이 거절된다 | 1 | 요청 4851번 | — | `life-wardrobe-past.spec.mjs`, `wardrobe-sheet-model.test.mjs`(꽉 찬 옷장 폴더) |
 | RC7-21 | 고르는 줄을 '안쪽·바깥'처럼 자리(위치)로 나누지 않고 물건의 종류로 나눈다: 위치 줄은 한 줄을 비우면 다른 줄의 물건이 그 자리로 올라오고 서로 다른 종류가 한 줄에 섞인다. 종류 판별은 아이콘·줄이 같이 쓰는 한 곳에서 하고, 옛 저장 모양은 읽을 때 옮긴다 | 1 | 요청 4873번 | `wardrobe-outfit.md` 종류 | `life-wardrobe-tuck.spec.mjs`(줄은 종류), `wardrobe-outfit-model.test.mjs`, `note-wardrobe-model.test.mjs` |
+| RC7-22 | 쓰던 글·고른 첨부를 말없이 버리지 않는다: 옆 항목·다른 메뉴·뒤로가기·뒤에서 온 갱신 뒤에 글이 그대로이거나 한 번 묻는다(쓴 것이 없으면 묻지 않음). 입력칸을 새로 만들면 `typed-input-kept` 표에 한 줄. 창을 닫기 전에 물을 것이 있으면 `modal.kptuBack`을 둔다(늦게 받는 모듈의 popstate는 공용 창 기록보다 늦게 불려 막지 못한다) | 1 | 앱 점검 02 | A1·A3 | `typed-input-kept.spec.mjs` |
 
 ## 8. 휴지통·지우기
 

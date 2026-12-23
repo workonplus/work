@@ -4,7 +4,8 @@
 //  - 줄 누르기 = 그 기록(link-open.js). ✕ = 끊기 + 5초 [되돌리기]. 원문이 영구 삭제된 회색 줄은 되돌리기 시간이 지난 뒤에 실제로 지운다(11-4).
 import {LINK_KINDS, kindTagHtml} from './link-kinds.mjs';
 import {linkKey, rowTitle, linkErrorText} from './link-model.mjs';
-import {cache, readConnections, merged, addConnection, removeConnection, restoreConnection, readCandidates, rowLocked, lockType, PICK_KINDS, forget} from './link-store.js';
+import {cache, readConnections, merged, addConnection, removeConnection, restoreConnection, readCandidates, rowLocked, lockType, PICK_KINDS, forget, dressEvents, readEventLines, staleEvents} from './link-store.js';
+import {tiesChanged} from './link-ties.js';
 import {lockedTitle} from './source-lock.js';
 import {createChoiceSheet, orgRow} from './choice-sheet.js';
 import {notify, NOTICE_DELETE_MS} from './small-notice.js';
@@ -19,6 +20,8 @@ const live = () => { for (const [host, line] of mounted) if (!host.isConnected) 
 // 듣는 귀는 이 모듈에 하나씩만(칸마다 붙이지 않는다).
 window.addEventListener('kptu:feature-lock-changed', () => { for (const line of live()) line.repaint(); if (pick) sheet?.render(); });
 window.addEventListener('kptu:ties-changed', e => { for (const line of live()) if (line.self !== e.detail?.from) line.reload(); });
+window.addEventListener('kptu:calendar-changed', e => { staleEvents(e.detail?.id); for (const line of live()) line.retitle(); }); // 이 앱에서 일정을 저장·삭제함
+const opening = new Set(); // 누른 뒤 아직 열리지 않은 줄
 let folded = false; // 접힘 기억(이 화면 메모리만)
 window.addEventListener('kptu:session-changed', () => { folded = false; });
 
@@ -41,16 +44,16 @@ export function mountLinkLine(host, opts) {
 export function detachLinkLine(host) { const was = mounted.get(host); was?.detach(); mounted.delete(host); if (host) { host.removeAttribute('data-link-wait'); host.replaceChildren(); host.hidden = true; } }
 
 function createLine(host, first) {
-  let opts = first, alive = true, run = 0, settled = false, failed = false, drawn = '';
+  let opts = first, alive = true, run = 0, settled = false, failed = false, titled = false, drawn = '';
   const me = first.me, id = linkKey(me);
   let data = cache.get(id) || null;
-  const self = {};
+  const self = {id};
   const hidden = new Set();
   host.hidden = false;
   host.classList.add('link-box');
   host.innerHTML = `<div class="link-head"><button type="button" class="row-act link-toggle" data-link-toggle aria-expanded="${!folded}"><span>연결</span><span class="link-count" data-link-count></span>${chevHtml(false)}</button><button type="button" class="row-act link-add" data-link-add aria-haspopup="dialog" aria-expanded="false">+ 연결하기</button><span class="link-fail" data-link-fail role="status" hidden>연결을 못 읽었어요 <button type="button" class="row-act link-retry" data-link-retry>다시</button></span></div><ul class="link-list" data-link-list></ul>`;
   const list = host.querySelector('[data-link-list]'), toggle = host.querySelector('[data-link-toggle]');
-  const rows = () => merged(me, data, opts.noteLinks?.() || null).filter(r => !hidden.has(r.key));
+  const rows = () => dressEvents(merged(me, data, opts.noteLinks?.() || null)).filter(r => !hidden.has(r.key));
   function paint() {
     if (!alive) return;
     const all = rows(), known = settled || !!data;
@@ -62,13 +65,15 @@ function createLine(host, first) {
     host.querySelector('[data-link-fail]').hidden = !failed;
     list.hidden = folded || !all.length;
     const html = all.map(r => {
-      const locked = rowLocked(r), title = rowTitle(r, {locked}), gone = r.state === 'gone';
-      const sub = LINK_KINDS[r.type]?.sub || '';
+      const locked = rowLocked(r), title = rowTitle(r, {locked}), gone = r.state === 'gone' || r.state === 'closed'; // closed = 지워진 일정(✕는 그대로)
+      // 밑줄에서 이어 쓴 노트의 그 밑줄 줄(설계 3-3).
+      const sub = me.type === 'note' && r.origin === 'continue' && (r.type === 'highlight' || r.type === 'memo') ? '이어 쓴 계기' : LINK_KINDS[r.type]?.sub || '';
       const inner = `${kindTagHtml(r.type)}<span class="link-title">${esc(title)}</span>${sub ? `<small class="link-sub">${esc(sub)}</small>` : ''}`;
       return `<li class="link-row" data-link-key="${esc(r.key)}" data-link-state="${esc(r.state)}">${gone ? `<span class="link-open link-gone">${inner}</span>` : `<button type="button" class="row-act link-open" data-link-go>${inner}</button>`}<button type="button" class="icon-btn link-x" data-link-x aria-label="${esc(`연결 끊기: ${title}`)}" title="연결 끊기">✕</button></li>`;
     }).join('');
     if (html !== drawn) { drawn = html; list.innerHTML = html; } // 같으면 다시 그리지 않는다(초점 유지)
     opts.onState?.(new Set(all.map(r => r.key)), settled);
+    if (settled && !failed && !folded && !titled) { titled = true; void readEventLines(all).then(asked => { if (asked) paint(); }); } // 줄 수·자리는 그대로, 일정 제목만 찬다. 접혀 있으면 펼 때 묻는다
   }
   async function load(given = null) {
     const mine = ++run;
@@ -80,23 +85,17 @@ function createLine(host, first) {
       if (!alive || mine !== run) return;
       failed = true;
     }
-    settled = true; paint();
+    settled = true; titled = false; paint();
   }
   // 저장 뒤: 노트 화면 등 app_record_links를 들고 있는 곳이 다시 읽게 알리고, 이 칸도 다시 읽는다.
   async function changed(touchedLinks) {
     cache.clear(); // 상대 쪽에서 열 때도 옛 줄을 먼저 그리지 않게 모두 비운다
     if (touchedLinks) { window.dispatchEvent(new Event('kptu:basket-links-changed')); await opts.reloadLinks?.().catch(() => {}); }
     if (alive) await load();
-    window.dispatchEvent(new CustomEvent('kptu:ties-changed', {detail: {from: self}})); // 아래에 열려 있는 다른 연결 줄도 다시 읽게
+    tiesChanged(self); // 아래에 열려 있는 다른 연결 줄도 다시 읽게
   }
   async function add(others) {
-    let done = 0, lost = 0, links = false, problem = null;
-    for (const other of others) {
-      try { const r = await addConnection(me, other); done++; links ||= r.table === 'links'; hidden.delete(linkKey(other)); }
-      catch (e) { problem = e; lost++; }
-    }
-    if (problem) notify(done ? `${done}개 연결했어요 · ${lost}개는 못 했어요` : linkErrorText(problem), {error: true});
-    else if (done) notify(done > 1 ? `${done}개 연결했어요` : '연결했어요', {record: false});
+    const {done, links} = await addMany(me, others, other => hidden.delete(linkKey(other)));
     if (done) await changed(links);
     return done;
   }
@@ -111,7 +110,7 @@ function createLine(host, first) {
     if (row.state === 'gone') {
       // 원문이 없는 줄은 끊으면 다시 이을 수 없다 → 되돌리기 시간이 지난 뒤에 보낸다(그 전에 화면을 떠나면 줄은 남는다).
       let sent = false;
-      const timer = setTimeout(() => { sent = true; removeConnection(row).then(() => forget(me), failCut); }, NOTICE_DELETE_MS + 500);
+      const timer = setTimeout(() => { sent = true; removeConnection(row).then(() => { forget(me); tiesChanged(self); }, failCut); }, NOTICE_DELETE_MS + 500);
       notify('연결을 끊었어요', {label: '연결 끊기', deleted: true, record: false, undo: async () => { if (sent) return false; clearTimeout(timer); restoreView(); refocus(); return true; }});
       return;
     }
@@ -122,7 +121,7 @@ function createLine(host, first) {
       hidden.delete(row.key); await changed(links); refocus(); return true;
     }, redo: async () => { hidden.add(row.key); paint(); await removeConnection(rowNow(row.key) || row); await changed(links); return true; }});
   }
-  const rowNow = key => merged(me, data, opts.noteLinks?.() || null).find(r => r.key === key);
+  const rowNow = key => dressEvents(merged(me, data, opts.noteLinks?.() || null)).find(r => r.key === key);
   const onClick = e => {
     const t = e.target.closest?.('[data-link-toggle],[data-link-add],[data-link-retry],[data-link-go],[data-link-x]');
     if (!t || !host.contains(t)) return;
@@ -136,7 +135,9 @@ function createLine(host, first) {
     if (rowLocked(row)) { window.KPTUFeatureLock?.askHere?.({title: lockedTitle(lockType(row)), from: t}); return; }
     const from = {...(opts.from || {}), trigger: t};
     // 여는 길은 loader-v2.js가 둔 KPTULinkOpen(누를 때 link-open.js를 부름). 여기서 직접 부르면 여는 화면들과 순환 참조가 된다.
-    void Promise.resolve().then(() => window.KPTULinkOpen(row, from)).catch(() => notify('기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}));
+    if (opening.has(row.key)) return; // 빠르게 두 번 눌러도 한 번(같은 기록이 열릴 때까지)
+    opening.add(row.key);
+    void Promise.resolve().then(() => window.KPTULinkOpen(row, from)).catch(() => notify('기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false})).finally(() => opening.delete(row.key));
   };
   host.addEventListener('click', onClick);
   if (first.reuse && data) settled = true; // 뒤로 와서 다시 그리는 것: 잇기·끊기가 있었으면 읽어 둔 것이 비워져 있다(changed)
@@ -147,8 +148,28 @@ function createLine(host, first) {
     update(next) { opts = next; paint(); },
     repaint() { drawn = ''; paint(); },
     reload() { void load(); },
+    retitle() { titled = false; paint(); },
     detach() { alive = false; host.removeEventListener('click', onClick); },
   };
+}
+
+// 여러 개 잇기 + 알림 한 줄(연결 줄·밑줄 메뉴·메모 메뉴가 함께 쓴다).
+async function addMany(me, others, each) {
+  let done = 0, lost = 0, links = false, problem = null;
+  for (const other of others) {
+    try { const r = await addConnection(me, other); done++; links ||= r.table === 'links'; each?.(other); }
+    catch (e) { problem = e; lost++; }
+  }
+  if (problem) notify(done ? `${done}개 연결했어요 · ${lost}개는 못 했어요` : linkErrorText(problem), {error: true});
+  else if (done) notify(done > 1 ? `${done}개 연결했어요` : '연결했어요', {record: false});
+  return {done, links};
+}
+// 연결 줄이 없는 곳(밑줄·메모 메뉴)의 [연결하기]: 이미 이은 것을 읽은 뒤 같은 고르기 창.
+export async function openLinkPickerFor(trigger, {me, title = '', newNote = null}) {
+  let connected = new Set();
+  try { connected = new Set(merged(me, await readConnections(me)).map(r => r.key)); }
+  catch { /* 못 읽어도 고를 수 있다(이미 이은 짝은 서버가 그대로 둔다) */ }
+  await openPicker(trigger, {me, title, connected, newNote, add: async others => { const {done} = await addMany(me, others); if (done) tiesChanged(); return done; }});
 }
 
 // ── 고르기 창(choice-sheet.js 모양): 찾기 칸 + 종류 칩 + 여러 개 고르기 → [연결하기] ──
@@ -182,15 +203,16 @@ async function createAndLink(p) {
   try {
     let saved = unlinked.get(at);
     if (saved && p.found?.note && !p.found.failed.includes('note') && !p.found.note.some(n => n.ref === saved.id)) saved = null; // 그사이 지운 노트
-    saved ||= await p.newNote.create(p.title);
+    saved ||= await p.newNote.create(p.me.type === 'note' ? '새 노트' : p.title);
     if (!saved?.id) return;
     unlinked.set(at, saved);
     if (await p.add([{type: 'note', ref: saved.id}])) { unlinked.delete(at); p.newNote.open(saved); }
   } catch { notify('새 노트를 만들지 못했어요. 다시 눌러 주세요.', {error: true}); }
 }
 function view() {
-  const chips = [[ALL, '전체'], ...PICK_KINDS.map(t => [t, LINK_KINDS[t].name])];
-  const types = pick.chip ? [pick.chip] : PICK_KINDS;
+  const kinds = pick.me.type === 'event' ? PICK_KINDS.filter(t => t !== 'event') : PICK_KINDS; // 일정끼리는 잇지 않는다(서버)
+  const chips = [[ALL, '전체'], ...kinds.map(t => [t, LINK_KINDS[t].name])];
+  const types = pick.chip ? [pick.chip] : kinds;
   const self = linkKey(pick.me);
   const items = types.flatMap(t => pick.found?.[t] || []).filter(x => linkKey(x) !== self && !rowLocked(x)).map(x => {
     const key = linkKey(x), inner = `${kindTagHtml(x.type)}<span class="home-choice-name">${esc(x.title)}</span>`;
@@ -198,7 +220,7 @@ function view() {
       ? `<div class="home-choice-row link-pick-row link-pick-done" data-sheet-item data-link-done="${esc(key)}">${inner}<small>연결됨</small></div>`
       : orgRow({id: key, name: x.title}, pick.chosen.has(key), esc, {lead: kindTagHtml(x.type)});
   }).join('');
-  const lost = types.some(t => pick.found?.failed.includes(t));
+  const lost = types.some(t => pick.found?.failed.includes(t) && (t !== 'event' || pick.chip === 'event')); // Google을 안 이은 사람에게 '전체'에서 알리지 않는다
   return {title: '연결하기', search: '찾기', searchAlways: true,
     html: `<div class="link-chips" role="group" aria-label="종류">${chips.map(([v, label]) => `<button type="button" class="ds-chip link-chip" data-link-chip="${v}" aria-pressed="${pick.chip === v}">${esc(label)}</button>`).join('')}</div>${pick.chip === 'note' && pick.newNote ? '<button type="button" class="row-act link-new" data-link-new>＋ 새 노트 만들어 잇기</button>' : ''}${lost ? '<p class="link-pick-lost" role="status">일부 목록을 읽지 못했어요.</p>' : ''}<div class="link-pick-list">${items || (lost ? '' : emptyHtml('맞는 항목 없음'))}</div>`};
 }

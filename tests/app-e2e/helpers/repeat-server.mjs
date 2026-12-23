@@ -43,6 +43,7 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
     if (!row) return route.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"no note"}' });
     const n = ++state.uploadTries, how = (await upload?.(n, req)) || {};
     state.uploadNow++; state.uploadPeak = Math.max(state.uploadPeak, state.uploadNow);
+    if (how.wait) await how.wait; // 부른 시험이 답을 붙잡았다 놓는다
     if (how.ms) await new Promise(r => setTimeout(r, how.ms));
     state.uploadNow--;
     if (how.fail) return route.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"drive_upload_failed"}' });

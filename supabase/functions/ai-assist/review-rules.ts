@@ -30,7 +30,7 @@ export function shortWord(title: string, orgs: readonly ReviewOrg[] = []): strin
   return out || [...words[0]].slice(0, DAY_WORD_MAX).join("");
 }
 export type CalendarFill = { day: string; word: string; text: string; cont: boolean };
-// 앞날은 사용자 일정과 진행 그림의 예정으로, 글이 없는 지난날은 그날의 일정·기록으로 채운다. 여러 날 일정은 첫날에 이름, 나머지는 이어짐(cont)만.
+// 앞날은 사용자 일정과 기록에서 읽은 예정(review-lanes.ts)으로, 글이 없는 지난날은 그날의 일정·기록으로 채운다. 여러 날 일정은 첫날에 이름, 나머지는 이어짐(cont)만.
 // 지난 일정은 '있었다'가 아니라 '잡혀 있었다'로만 적는다. 반복·구독 일정(skip)과 몸 주기·가족 건강 일정은 넣지 않는다.
 export function calendarFill(period: ReviewPeriod, records: ReviewRecord[], events: ReviewEvent[], lanes: LaneResult, today: string, orgs: readonly ReviewOrg[] = []): Map<string, CalendarFill> {
   const out = new Map<string, CalendarFill>();

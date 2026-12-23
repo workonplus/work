@@ -57,6 +57,24 @@ object BackUpload {
 
     fun putStore(context: Context): BackPutStore = BackPutStore(File(context.noBackupFilesDir, PUT_DIR).apply { mkdirs() })
 
+    private fun dirOf(context: Context, kind: String?) =
+        File(context.noBackupFilesDir, when (kind) { BackDownRules.KIND -> DOWN_DIR; BackPutRules.KIND -> PUT_DIR; else -> DIR })
+
+    /** 요청 4992: 묶음을 맡긴 사람. */
+    fun owners(context: Context, kind: String? = null) = BatchOwners(dirOf(context, kind))
+
+    /** 지금 로그인한 사람의 묶음인가(로그인이 없으면 주인이 적힌 묶음은 아니다). */
+    private fun mine(context: Context, kind: String?): (String) -> Boolean {
+        val who = WidgetGuard.get { WidgetHub.session(context.applicationContext) }?.takeIf { it.signedIn() }?.userId()
+        val owners = owners(context, kind)
+        return { batch -> owners.mine(batch, who) }
+    }
+
+    /** 화면에 보이고 이어 할 묶음 = 지금 로그인한 사람 것만. */
+    fun myStore(context: Context): BackUploadStore = store(context).also { it.mine = mine(context, null) }
+    fun myDownStore(context: Context): BackDownStore = downStore(context).also { it.mine = mine(context, BackDownRules.KIND) }
+    fun myPutStore(context: Context): BackPutStore = putStore(context).also { it.mine = mine(context, BackPutRules.KIND) }
+
     /** 위젯 로그인이 있는지(뒤에서 올릴 수 있는지). 서버·세션을 직접 만지지 않고 여기를 거친다. */
     fun signedIn(context: Context): Boolean = WidgetGuard.get { WidgetHub.session(context.applicationContext).signedIn() } == true
 
@@ -67,6 +85,8 @@ object BackUpload {
     /** 뒤에서 올리기를 맡긴다(묶음마다 이름 하나, 이미 기다리면 그대로). */
     fun start(context: Context, batch: String, kind: String? = null) {
         require(QuickPhotoRules.isBatch(batch))
+        // 요청 4992: 맡긴 사람을 적어 둔다 — 그 뒤 다른 사람으로 바뀌면 보내지 않고 남겨 둔다.
+        owners(context, kind).claim(batch, WidgetHub.session(context.applicationContext).userId())
         val data = Data.Builder().putString(EXTRA_BATCH, batch)
         if (kind == BackDownRules.KIND || kind == BackPutRules.KIND) data.putString(EXTRA_KIND, kind)
         val builder = OneTimeWorkRequest.Builder(BackUploadWorker::class.java)
@@ -82,7 +102,7 @@ object BackUpload {
      */
     fun resume(context: Context): Int {
         if (!signedIn(context)) return 0
-        val store = store(context)
+        val store = myStore(context)
         val pending = store.pending()
         pending.forEach { batch ->
             WidgetGuard.run {
@@ -91,7 +111,7 @@ object BackUpload {
             }
         }
         // 뒤에서 받기 묶음도 같은 때 다시 건다(멈춘 까닭을 지워 '받는 중'으로). 3일 지난 묶음은 받던 임시 파일과 함께 지운다.
-        val down = WidgetGuard.get { downStore(context) }
+        val down = WidgetGuard.get { myDownStore(context) }
         if (down != null) {
             WidgetGuard.get { down.sweep() }?.let { gone -> WidgetGuard.run { BackDownFiles.dropTemps(gone) } }
             val waiting = WidgetGuard.get { down.pending() }.orEmpty()
@@ -108,7 +128,7 @@ object BackUpload {
 
     /** 뒤에서 올리기 ②(이 폰 → 클라우드) 묶음도 같은 때 다시 건다. 3일 지난 묶음 기록은 지운다(폰 원본·클라우드에는 손대지 않음). */
     private fun resumePut(context: Context): Int {
-        val put = WidgetGuard.get { putStore(context) } ?: return 0
+        val put = WidgetGuard.get { myPutStore(context) } ?: return 0
         WidgetGuard.run { put.sweep() }
         val waiting = WidgetGuard.get { put.pending() }.orEmpty()
         waiting.forEach { batch ->
@@ -153,7 +173,7 @@ class BackUploadWorker(context: Context, params: WorkerParameters) : Worker(cont
         WidgetGuard.run { store.stop(batch, null) }
         val session = WidgetGuard.get { WidgetHub.session(ctx) }
         val run = if (session == null) failed(BackUploadRules.INTERNAL) else {
-            WidgetGuard.get {
+            WidgetGuard.get { session.only(BackUpload.owners(ctx).of(batch)) {
                 BackUploadRules.run(store, batch, after = {
                     BackUpload.changed(batch)
                     front(total - (WidgetGuard.get { store.items(batch).size } ?: 0))
@@ -162,7 +182,7 @@ class BackUploadWorker(context: Context, params: WorkerParameters) : Worker(cont
                     if (isStopped) BackUploadRules.One.Failed(BackUploadRules.INTERNAL, true)
                     else session.uploadLibrary(item.file, item.name, item.type, target, item.fields)
                 }
-            } ?: failed(BackUploadRules.INTERNAL)
+            } } ?: failed(BackUploadRules.INTERNAL)
         }
         when (run) {
             is BackUploadRules.Run.Done -> if (run.total > 0) QuickPhoto.toast(ctx, BackUploadRules.doneText(run))
@@ -202,7 +222,7 @@ class BackUploadWorker(context: Context, params: WorkerParameters) : Worker(cont
         } else if (session == null) {
             BackDownRules.Run.Stopped(BackDownRules.INTERNAL, true, store.left(batch).size, total)
         } else {
-            WidgetGuard.get { downRun(store, batch, root, session, front) } ?: BackDownRules.Run.Stopped(BackDownRules.INTERNAL, true, store.left(batch).size, total)
+            WidgetGuard.get { session.only(BackUpload.owners(ctx, BackDownRules.KIND).of(batch)) { downRun(store, batch, root, session, front) } } ?: BackDownRules.Run.Stopped(BackDownRules.INTERNAL, true, store.left(batch).size, total)
         }
         when (run) {
             is BackDownRules.Run.Done -> BackUploadNote.done(ctx, BackDownRules.doneText(run))
@@ -241,7 +261,7 @@ class BackUploadWorker(context: Context, params: WorkerParameters) : Worker(cont
             BackPutRules.Run.Stopped(BackPutRules.INTERNAL, true, store.left(batch).size, total)
         } else {
             var lastDone = -1
-            WidgetGuard.get {
+            WidgetGuard.get { session.only(BackUpload.owners(ctx, BackPutRules.KIND).of(batch)) {
                 BackPutRules.run(
                     store, batch, root,
                     stopped = { isStopped },
@@ -256,7 +276,7 @@ class BackUploadWorker(context: Context, params: WorkerParameters) : Worker(cont
                     call = { body -> session.cloudCall(body) },
                     put = { source, url, file, start, end, size -> session.cloudPut(source, url, file, start, end, size) },
                 )
-            } ?: BackPutRules.Run.Stopped(BackPutRules.INTERNAL, true, store.left(batch).size, total)
+            } } ?: BackPutRules.Run.Stopped(BackPutRules.INTERNAL, true, store.left(batch).size, total)
         }
         when (run) {
             is BackPutRules.Run.Done -> BackUploadNote.done(ctx, BackPutRules.doneText(run))

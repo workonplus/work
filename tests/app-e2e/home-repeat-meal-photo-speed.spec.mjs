@@ -121,8 +121,11 @@ test('412: 사진 4장 — 하루 기록 길로 2~3장 함께 올리고(늦게 �
   // 앞 사진일수록 늦게 끝나게: 끝난 차례와 고른 차례가 다르다.
   // STAB113b(main 깨짐 #4458): 늦추기는 받은 차례(n)가 아니라 보낸 사진 이름(IMG_MEAL_<고른 차례>)으로 정한다 — 함께 올리면 장마다 작은 사본을 따로 만들어
   // 요청이 서버에 닿는 차례가 고른 차례와 다를 수 있다(바쁜 기기에서 2번 사진 요청이 먼저 닿으면 600ms가 2번에 걸려 1번이 drv_3이 됐다).
-  const f = await boot(page, { upload: async (n, req) => ({ ms: [600, 400, 200, 50][photoNo(req) - 1] ?? 0 }) });
+  // 걸린 시간이 아니라 순서로 정한다: 첫 장의 답은 나머지 세 장이 모두 붙은 뒤에 놓는다(전에는 600ms — 바쁜 기기에서 4번째 장이 더 늦게 끝났다).
+  const f1 = later(), f = await boot(page, { upload: async (n, req) => (photoNo(req) === 1 ? { wait: f1.p } : {}) });
+  const others = expect.poll(() => f.state.uploads, { timeout: 10000 }).toBe(3).then(() => f1.open());
   await meal(page).locator('[data-meal-file]').setInputFiles([1, 2, 3, 4].map(n => file(n)));
+  await others;
   await expect(meal(page).locator('[data-meal-pic]')).toHaveCount(4, { timeout: 10000 });
   await expect.poll(() => photoPatches(f.state).length).toBe(1);
   expect(f.state.uploadPeak).toBeGreaterThanOrEqual(2);
@@ -131,7 +134,7 @@ test('412: 사진 4장 — 하루 기록 길로 2~3장 함께 올리고(늦게 �
   const ids = photoPatches(f.state)[0].body.photo.map(r => r.id.split(':')[1]);
   expect(ids).toHaveLength(4);
   expect(new Set(ids).size).toBe(4);
-  expect(ids[0]).toBe('drv_4'); // 600ms로 가장 늦은 첫 장이 마지막으로 붙음
+  expect(ids[0]).toBe('drv_4'); // 답을 붙잡아 둔 첫 장이 마지막으로 붙음
   expect(f.state.aiCalls).toEqual([]);
   expect(f.errors).toEqual([]);
 });

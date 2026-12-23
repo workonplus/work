@@ -131,7 +131,7 @@ test('saveNoteDoc with doc: one PATCH, guarded by the opened version, no metadat
   assert.equal(calls[0].options.method, 'PATCH');
   assert.deepEqual([p.get('id'), p.get('workspace_id'), p.get('kind'), p.get('updated_at')], ['eq.n', 'eq.w', 'eq.note', 'eq.2026-10-21T01:00:00Z']);
   assert.deepEqual(Object.keys(calls[0].options.body).sort(), ['doc', 'raw_text', 'title', 'updated_at']);
-  assert.deepEqual(saved.doc, doc);
+  assert.deepEqual(saved.doc, {...doc, g:2}); // 기록 넣기 01: 본문에는 블록 세대 표시 g를 찍어 보낸다
   // V90-TG1: 고치기 화면의 [저장]은 태그 칸도 같은 PATCH에 싣는다(넘기지 않으면 태그 칸은 보내지 않음).
   await saveNoteDoc('n', {title:'제목', raw_text:'본문', doc, version:'2026-10-21T01:00:00Z', tags:['가상']}, rt);
   assert.deepEqual(Object.keys(calls[1].options.body).sort(), ['doc', 'raw_text', 'tags', 'title', 'updated_at']);
@@ -140,7 +140,7 @@ test('saveNoteDoc with doc: one PATCH, guarded by the opened version, no metadat
   await assert.rejects(saveNoteDoc('n', {title:'제목', raw_text:'본문', doc}, rt), e => e.code === 'note_changed');
   const bodies = [];
   await createNoteDoc({title:'새', raw_text:'본문', markdown:false, doc}, runtime(async (path, options) => { bodies.push(options.body); return [{id:'x', ...options.body}]; }));
-  assert.deepEqual(bodies[0].doc, doc);
+  assert.deepEqual(bodies[0].doc, {...doc, g:2});
 });
 
 // NOTE-주소로 가져오기 2단계: 원문 정보는 기존 metadata 칸(metadata.source) 하나. 주소·이름은 가짜(example.com).

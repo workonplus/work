@@ -134,3 +134,65 @@ test('blogBlocks: 사본의 사진 모양 값은 읽기 그리기(cleanDoc)를 �
   assert.deepEqual(clean[4].content.map(n => n.attrs.row), [0, 1]);
   assert.equal(clean[4].content[0].attrs.zoom, 250); // 칸에 맞춰 자른 배율(#3663)도 공유 페이지·블로그 읽기까지
 });
+// 기록 넣기 01(요청 #4980): 넣은 기록은 비공개 기록이다. 공개 사본에도, 옛 판이 만든 사본을 읽는 서버 답에도 블록과 id가 없다.
+const EMB = 'e5000000-0000-4000-8000-000000000001', REC = `https://work.example.org/app/?view=basket&rec=org_record.${EMB}`;
+const embedNote = {raw_text: '이름', doc: {v: 'ed1', g: 2, doc: {type: 'doc', content: [
+  {type: 'paragraph', content: [{type: 'text', text: '이름', marks: [{type: 'link', attrs: {href: REC}}]}, {type: 'text', text: '밖', marks: [{type: 'link', attrs: {href: 'https://example.com/'}}]}]},
+  {type: 'record_embed', attrs: {kind: 'org_record', id: EMB}}, {type: 'toggle', content: [{type: 'paragraph'}, {type: 'record_embed', attrs: {kind: 'note', id: EMB}}]}]}}};
+test('blogBlocks: 넣은 기록 블록과 id는 사본에 없고, 기록 링크는 글자만 남는다(서버 링크 길과 같은 사본)', async () => {
+  const out = blogBlocks(embedNote);
+  assert.doesNotMatch(JSON.stringify(out), /record_embed|e5000000|rec=/);
+  assert.deepEqual(out, [{type: 'doc', doc: {v: 'ed1', doc: {type: 'doc', content: [
+    {type: 'paragraph', content: [{type: 'text', text: '이름'}, {type: 'text', text: '밖', marks: [{type: 'link', attrs: {href: 'https://example.com/'}}]}]},
+    {type: 'toggle', content: [{type: 'paragraph'}]}]}}}]);
+  const {noteBlocks} = await import('../supabase/functions/share-page-read/handler.ts');
+  assert.deepEqual(noteBlocks(embedNote), out);
+  const letters = {raw_text: `주소 ${REC}`, doc: null};
+  assert.deepEqual(blogBlocks(letters), noteBlocks(letters));
+  assert.doesNotMatch(JSON.stringify(blogBlocks(letters)), /e5000000/);
+});
+test('블로그 읽기 서버: 옛 판이 만든 사본에 넣은 기록이 남아 있어도 글·미리보기 답에 없다', async () => {
+  const {store, reader, KEYS, IDS, URL_, ORIGIN} = await import('./security/blog-read-harness.mjs');
+  const {createShareReadHandler} = await import('../supabase/functions/share-page-read/handler.ts');
+  const s = store();
+  s.pages.find(p => p.id === IDS.pageA).blocks = [{type: 'doc', doc: embedNote.doc}];
+  const handler = createShareReadHandler(reader(s), {log: () => {}});
+  for (const extra of [{}, {preview: true}]) {
+    const r = await handler(new Request(URL_, {method: 'POST', headers: {Origin: ORIGIN, 'Content-Type': 'application/json'}, body: JSON.stringify({blog: 'post', post: KEYS.postA, ...extra})}));
+    assert.equal(r.status, 200);
+    const text = await r.text();
+    assert.match(text, /이름/); assert.doesNotMatch(text, /record_embed|e5000000|rec=/);
+  }
+});
+
+// 노트 달력 블록 ②(요청 #4349): 블로그 공개 사본에도 달력 자리와 보기 종류만 싣는다(서버 링크 길과 같은 사본).
+test('blogBlocks: 달력 블록은 보기 종류만 남고 기준 날짜·캘린더 키는 사본에 없다', async () => {
+  const note = {raw_text: '', doc: {v: 'ed1', doc: {type: 'doc', content: [
+    {type: 'calendar', attrs: {view: 'week', anchor: '2031-02-03', cals: ['c0ffee123456'], weekShape: 'list', open: true, snap: {events: ['비밀 일정']}}}]}}};
+  const out = blogBlocks(note);
+  assert.deepEqual(out, [{type: 'doc', doc: {v: 'ed1', doc: {type: 'doc', content: [{type: 'calendar', attrs: {view: 'week'}}]}}}]);
+  const {noteBlocks} = await import('../supabase/functions/share-page-read/handler.ts');
+  assert.deepEqual(noteBlocks(note), out);
+  const marked = {raw_text: '', doc: {v: 'ed1', doc: {type: 'doc', content: [{type: 'paragraph', content: [{type: 'text', text: '글', marks: [note.doc.doc.content[0], {type: 'strong'}]}]}]}}};
+  assert.deepEqual(blogBlocks(marked)[0].doc.doc.content, [{type: 'paragraph', content: [{type: 'text', text: '글', marks: [{type: 'strong'}]}]}]);
+  assert.deepEqual(noteBlocks(marked), blogBlocks(marked));
+  const letters = {raw_text: '[달력: 한 달 · 2031년 2월(오늘 따라감)]\n- [달력: 한 주 · 2031년 2월 3일~9일] | 옆 칸', doc: null};
+  assert.deepEqual(blogBlocks(letters)[0].doc.doc.content.map(p => p.content[0].text), ['[달력]', '- [달력] | 옆 칸']);
+  assert.deepEqual(blogBlocks(letters), noteBlocks(letters));
+  assert.doesNotMatch(JSON.stringify(blogBlocks(letters)), /2031/);
+});
+test('블로그 읽기 서버: 옛 판이 만든 사본에 달력 설정이 남아 있어도 글·미리보기 답에는 보기 종류만 있다', async () => {
+  const {store, reader, KEYS, IDS, URL_, ORIGIN} = await import('./security/blog-read-harness.mjs');
+  const {createShareReadHandler} = await import('../supabase/functions/share-page-read/handler.ts');
+  const s = store();
+  s.pages.find(p => p.id === IDS.pageA).blocks = [{type: 'doc', doc: {v: 'ed1', doc: {type: 'doc', content: [{type: 'paragraph', content: [{type: 'text', text: '앞글'}]},
+    {type: 'calendar', attrs: {view: 'week', anchor: '2031-02-03', cals: ['c0ffee123456'], weekShape: 'list', open: true}}]}}}];
+  const handler = createShareReadHandler(reader(s), {log: () => {}});
+  for (const extra of [{}, {preview: true}]) {
+    const r = await handler(new Request(URL_, {method: 'POST', headers: {Origin: ORIGIN, 'Content-Type': 'application/json'}, body: JSON.stringify({blog: 'post', post: KEYS.postA, ...extra})}));
+    assert.equal(r.status, 200);
+    const text = await r.text();
+    assert.match(text, /앞글/); assert.doesNotMatch(text, /2031|c0ffee|anchor|cals|weekShape/);
+    if (!extra.preview) assert.match(text, /"type":"calendar","attrs":\{"view":"week"\}/);
+  }
+});

@@ -50,7 +50,7 @@ export async function oldMonthNote(page, {id = N_OLD, from = '2026-12-01', to = 
 export async function oldReportNote(page, {id = N_PLAIN} = {}) {
   const report = {v:1, made_at:'2026-12-18T01:00:00.000Z', today:'2026-12-18', reason:'', message:'', title:'옛 AI 제목', lead:'옛 여는 글이다.',
     weeks:[{from:'2026-12-06', to:'2026-12-12', title:'옛 주 제목', text:['옛 첫 문단이다.', '옛 둘째 문단이다.'], photos:[]}], days:{'2026-12-09':{w:'산책', t:'옛 하루 글', m:''}}, cover:{}, hero:null,
-    quotes:[], asks:[], lanes:null, edits:{'w:2026-12-06:title':'내가 고친 옛 제목'}, low:[], foods:[], games:[]};
+    quotes:[], asks:[], edits:{'w:2026-12-06:title':'내가 고친 옛 제목'}, low:[], foods:[], games:[]};
   const note = await oldMonthNote(page, {id});
   note.metadata.review = {...note.metadata.review, report};
   return note;

@@ -12,9 +12,15 @@
 
 - 다른 앱 [공유] → "WORK ON+ 노트로 보내기"(0.5.32부터. 그전 "업데이트(잊지 말기)로 보내기"·"웹2 정리함". 웹이 새 노트로 바로 넣는다)·"웹2 노트"·"웹2 할 일"(노트·할 일은 같은 화면의 activity-alias, 받기 길 하나). 글·링크(`text/plain`), 사진·파일 1개·여러 개(`SEND`/`SEND_MULTIPLE`).
 - 앱은 받은 항목을 메모리에만 든다(`ShareIntake.kt`). 폰 저장소에 복사하지 않고, 앱을 닫으면 버린다. `content://`만 받는다.
-- 웹을 `?view=basket&share=<일회용 번호>`로 열거나(이미 웹2 화면이면 `window.KPTUShareIntake.arrive`로 알림) → 웹 `basket-share.js`가 바 색 다리(`KPTUAppShell`, 허용 Origin 최상위 화면만)로 `share:get:<번호>`를 보내 목록(이름·종류·크기·글)만 받는다.
+- 저장 칸은 "WORK ON+ 저장한 글" 하나다(0.5.63부터. 옛 "WORK ON+ 저장"은 없앰, 글 `text/*`만). 공유로 들어오면 늘 넣은 곳의 화면으로 가고(쓰던 글이 있으면 그대로), 거기서 뒤로 한 번이면 공유하던 앱이다.
+- "WORK ON+ 저장한 글"은 화면을 띄우지 않는다(0.5.63, 요청 4992): 그리지 않는 `ShareSaveActivity`가 글에서 주소·제목만 읽고 바로 닫히고(브라우저 그대로), `ShareSaveWorker`(WorkManager)가 위젯과 같은 앱 쪽 로그인(`WidgetHub.session`)으로 저장한 글 표에 한 줄 넣는다(소유자 RLS, 보내는 주소·본문은 `WidgetRules.allowed`·`ShareSaveRules.allowedBody`가 고정). 넣은 줄은 이어서 서버 `news-feed save_url`로 읽을 거리 기사에 잇는다(요약·시사점·번역이 열리게, 웹과 같은 길·같은 하루 한도, 안 되면 조용히 그만둠). 끝나면 토스트 "저장한 글에 넣었어요"·"이미 저장한 글에 있어요", 인터넷이 없으면 연결된 뒤 이어서, 끝내 안 되면 지우지 않고 두고 폰 알림 하나(알림을 꺼 두었으면 토스트) — 앱을 열면 웹이 다리 `share:failed`로 물어 알리고 다시 넣는다(`share:failed:done:<열쇠>`로 하나씩 지움, 30일 뒤 저절로 지움). 기다리는 글마다 공유할 때의 로그인 사람을 적어 그 사람의 로그인으로만 보낸다. 기다리는 주소·제목은 백업에서 빠지는 앱 전용 폴더(`noBackupFilesDir/share-save`)에 두고 끝나면 지운다. 로그에는 남기지 않는다.
+- **앱 쪽 로그인은 웹 화면에 로그인한 사람과 같을 때만 쓴다**(`AccountGate`, 요청 4992). 웹(`runtime-client.js`)이 열릴 때와 로그인이 바뀔 때 `widget:user:<사용자 id>`·`widget:user:none`을 보내고, 다른 사람이거나 로그아웃이면 위젯·뒤에서 올리기·받기·빠른 쓰기·찾는 말·공유 저장이 `WidgetSession` 한 곳에서 막히며 폰의 열쇠를 지운다(인터넷 없이도, 서버 쪽 끝내기는 그다음). 뒤에서 하는 묶음은 맡긴 사람(`owner` 파일)의 것만 보내고 보인다.
+- 앱을 쓰는 동안(`widget:ready`) 앱 쪽 로그인이 없으면 위젯 로그인과 같은 길(`widget:mint` → `auth-handoff widget_seal` → consume)로 조용히 미리 만든다. [위젯 로그아웃]을 직접 누른 사람은 하지 않는다. 저절로 만든 로그인만으로는 '폰 사진 찾는 말 만들기'가 돌기 시작하지 않는다(스위치를 직접 켜거나 위젯 로그인·뒤에서 올리기를 쓰면 지금처럼 돈다).
+- 앱 쪽 로그인이 없거나 웹에 로그인한 사람과 같은지 모르거나 주소가 없는 글, 앱이 다듬지 않는 드문 주소(다른 포트·숫자 주소·한글 도메인 등)는 내보내지 않는 이름 `ShareToReadingOpen`으로 앱을 열어 아래 웹 길로 넣는다. 본문은 앱에서 저장한 글을 열 때 받는다('대기' 상태).
+- 주소·제목을 다듬는 규칙은 웹(`app/share-intake-model.mjs`)과 앱(`ShareUrlRules.kt`)이 같고, 시험 자료 `tests/fixtures/share-url-cases.tsv`·`share-title-cases.tsv`를 두 쪽 시험이 함께 읽는다.
+- 웹을 넣는 곳의 화면 주소(`ShellRules.shareHome`: `?view=reading`·`?view=tasks`·`?view=basket&pane=note` + `&share=<일회용 번호>`)로 열거나(이미 웹2 화면이면 `window.KPTUShareIntake.arrive`로 알리고 웹이 옮김) → 웹 `basket-share.js`가 바 색 다리(`KPTUAppShell`, 허용 Origin 최상위 화면만)로 `share:get:<번호>`를 보내 목록(이름·종류·크기·글)만 받는다.
 - 파일 내용은 웹이 `__share/<번호>/<순번>`을 fetch하면 앱이 `shouldInterceptRequest`(서비스 워커 요청 포함)로 가로채 흘려준다. 서버로 나가지 않는다. 항목마다 한 번만 열리고, 다 열리거나 `share:done`이면 번호를 버린다.
-- 공유가 들어오면 확인 줄·[넣기] 없이 바로 넣는다(SHARE-바로넣기, 2026-10-30). 저장은 웹 바구니 기존 길 그대로(`basket-upload.js` → `basket-files`, 글만은 `app_notes`). 앱은 토큰을 보지 않는다. 결과는 위쪽 작은 알림 "정리함에 넣었어요 [메모 달기] [되돌리기]", 실패하면 "넣지 못했어요 [다시]"(웹 메모리의 파일로 다시 보냄, 폰에 따로 남기지 않음). 앱 쪽 바뀐 것은 없다(`share:back`은 웹이 더 보내지 않지만 앱은 그대로 받는다).
+- 공유가 들어오면 확인 줄·[넣기] 없이 바로 넣는다(SHARE-바로넣기, 2026-10-30). 저장은 웹 바구니 기존 길 그대로(`basket-upload.js` → `basket-files`, 글만은 `app_notes`). 앱은 토큰을 보지 않는다. 결과는 위쪽 작은 알림 "정리함에 넣었어요 [메모 달기] [되돌리기]", 실패하면 "넣지 못했어요 [다시]"(웹 메모리의 파일로 다시 보냄, 폰에 따로 남기지 않음). 앱 쪽 바뀐 것은 없다(`share:back` = 앱을 뒤로 보냄 — 홈의 마지막 뒤로와 공유로 온 자리의 뒤로에서 웹이 보낸다).
 
 ## 홈 화면 위젯 (단계 ③)
 

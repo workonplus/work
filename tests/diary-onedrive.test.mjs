@@ -193,3 +193,113 @@ test('library keeps the folder id of each photo (OneDrive item id shape only); a
   const {items} = await m.odLibrary(rt);
   assert.deepEqual(items.map(i => i.folder), ['F1!100', null, null, null, null]);
 });
+
+// ── 요청 #4954 미리 받기: 달별 장수(photo-months)를 한 번 묻고, 기기에 든 장수와 다른 달만 달 목록(photos)을 묻는다 ──
+// 지어낸 서버·지어낸 Cache Storage만 쓴다. 장수가 같으면 그 달 요청 0, 서버가 이 동작을 모르면 예전 요청 수 그대로.
+const NOW_YM = [2026, 9]; // 2026-10
+const ymAt = back => { const d = new Date(Date.UTC(NOW_YM[0], NOW_YM[1] - back, 1)); return d.toISOString().slice(0, 7); };
+let freshNo = 0;
+async function prefetchWorld({months = 36, perMonth = 60, missing = {}, knows = true, monthsError = null, maxEntries = null, extra = []} = {}) {
+  const rows = new Map(), url = k => (typeof k === 'string' ? k : k.url);
+  const cache = {async match(k) { return rows.get(url(k))?.clone(); }, async put(k, r) { rows.set(url(k), r.clone()); }, async delete(k) { return rows.delete(url(k)); }, async keys() { return [...rows.keys()].map(u => ({url: u})); }};
+  const saved = Object.fromEntries(['caches', 'fetch', 'requestIdleCallback', 'document', 'ODThumbCache'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+  const set = (k, v) => Object.defineProperty(globalThis, k, {value: v, configurable: true, writable: true});
+  set('caches', {open: async () => cache, delete: async () => { rows.clear(); return true; }});
+  set('requestIdleCallback', fn => setImmediate(fn));
+  set('fetch', async u => { images.push(String(u)); return new Response(new Uint8Array(20), {headers: {'Content-Type': 'image/jpeg'}}); });
+  const doc = Object.assign(new EventTarget(), {visibilityState: 'visible', querySelectorAll: () => []});
+  set('document', doc);
+  await mod;
+  const real = saved.ODThumbCache.value;
+  if (maxEntries) set('ODThumbCache', {...real, create: o => real.create({...o, limits: {maxEntries}})});
+  const images = [], server = {};
+  for (let b = 0; b < months; b++) server[ymAt(b)] = Array.from({length: perMonth}, (_, i) => `${ymAt(b)}-${String(i).padStart(3, '0')}`);
+  const store = real.create();
+  const keep = (ym, id) => rows.set(store.keyOf('u:w', 'small', ym, id), new Response(new Uint8Array(20), {headers: {'Content-Type': 'image/jpeg', 'X-OD-Bytes': '20', 'X-OD-At': String(Date.now())}}));
+  for (const [ym, ids] of Object.entries(server)) for (const id of ids.slice(missing[ym] || 0)) keep(ym, id);
+  for (const [ym, id] of extra) keep(ym, id);
+  const lists = ym => ({days: Object.fromEntries(Object.entries(Object.groupBy(server[ym] || [], id => `${ym}-${String(1 + Number(id.slice(-3)) % 28).padStart(2, '0')}`)).map(([d, ids]) => [d, ids.map(id => ({id, name: id + '.jpg', taken_at: d + 'T01:00:00.000Z', approx: false}))])), truncated: false});
+  const count = {}, bytes = {};
+  const rt = runtime(async (path, {body}) => {
+    count[body.action] = (count[body.action] || 0) + 1;
+    let out;
+    if (body.action === 'photo-months') { if (!knows) throw new Error('action_invalid'); if (monthsError) throw monthsError; out = {months: Object.fromEntries(Object.entries(server).map(([k, v]) => [k, v.length])), total: months * perMonth, indexing: false}; }
+    else if (body.action === 'photos') { await world.onList?.(body.month); out = {month: body.month, ...lists(body.month)}; }
+    else if (body.action === 'photo-urls') out = {urls: Object.fromEntries(body.ids.map(id => [id, `https://thumbs.example.test/${body.size}/${id}`])), failed: {}};
+    else throw new Error('action_invalid');
+    bytes[body.action] = (bytes[body.action] || 0) + JSON.stringify(out).length;
+    return out;
+  });
+  // 시험마다 앱을 새로 켠 것처럼 모듈을 새로 읽는다(탭 메모리가 비어 있음).
+  const world = {m: await import(`../app/diary-onedrive.js?fresh=${++freshNo}`), rt, count, bytes, rows, store, server, images, doc,
+    first: lists(ymAt(0)),
+    async run({first = true} = {}) { assert.equal(world.m.odStartPrefetch(...NOW_YM, first ? world.first : null, {rt}), true); await world.done(); return world; },
+    async done() { for (let i = 0; i < 5000 && world.m.prefetchState().active; i++) await new Promise(r => setTimeout(r, 2)); assert.equal(world.m.prefetchState().active, false, 'prefetch ends'); },
+    close() { world.m.odStopPrefetch(); for (const [k, d] of Object.entries(saved)) d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k]; }};
+  return world;
+}
+const withWorld = async (options, fn) => { const w = await prefetchWorld(options); try { return await fn(w); } finally { w.close(); } };
+
+test('prefetch: 36 kept months ask the counts once and one month list (the recent 100 photos); an old server walks as before', async () => {
+  const kept = await withWorld({}, async w => { await w.run(); assert.equal(w.rt.calls.find(c => c.body.action === 'photo-months').back, true); return {...w.count}; });
+  assert.equal(kept['photo-months'], 1); assert.equal(kept.photos, 1);
+  // 예전: 이번 달 말고 35달 + 빈 달 24.
+  await withWorld({knows: false}, async w => {
+    await w.run(); assert.equal(w.count.photos, 35 + 24); assert.equal(w.count['photo-months'], 1);
+    await w.run(); assert.equal(w.count['photo-months'], 1, '이번 접속 동안 다시 묻지 않는다'); assert.equal(w.count.photos, 2 * (35 + 24));
+  });
+});
+
+test('prefetch: only the month whose count differs is listed; its missing small pictures are kept and deleted ones go', async () => {
+  const ym = ymAt(20);
+  await withWorld({missing: {[ym]: 3}}, async w => {
+    await w.run(); assert.equal(w.count.photos, 2);
+    assert.deepEqual(await w.store.monthIds('u:w', 'small', ym), new Set(w.server[ym]));
+    assert.deepEqual(w.images.filter(u => u.includes('/small/')).length, 3);
+  });
+  await withWorld({extra: [[ym, 'DELETED-IN-ONEDRIVE']]}, async w => { await w.run(); assert.equal(w.count.photos, 2); assert.ok(!(await w.store.monthIds('u:w', 'small', ym)).has('DELETED-IN-ONEDRIVE')); });
+});
+
+test('prefetch: nothing kept yet gives the same pictures with and without the counts (order newest month first)', async () => {
+  const all = Object.fromEntries(Array.from({length: 5}, (_, b) => [ymAt(b), 30]));
+  const run = knows => withWorld({months: 5, perMonth: 30, missing: all, knows}, async w => { await w.run({first: false}); return {kept: [...w.rows.keys()], images: w.images, lists: w.rt.calls.filter(c => c.body.action === 'photos').map(c => c.body.month)}; });
+  const now = await run(true), old = await run(false);
+  assert.deepEqual(now.images, old.images); assert.deepEqual(now.kept, old.kept);
+  assert.deepEqual(now.lists, Array.from({length: 5}, (_, b) => ymAt(b))); assert.deepEqual(old.lists.slice(0, 5), now.lists);
+});
+
+test('prefetch: at the keep limit no month list is asked for months that would not be kept', async () => {
+  await withWorld({months: 10, missing: {[ymAt(6)]: 60, [ymAt(7)]: 60}, maxEntries: 8 * 60}, async w => { await w.run(); assert.equal(w.count['photo-months'], 1); assert.equal(w.count.photos, 1); });
+});
+
+test('prefetch: other failures stop this round; a changed person or a closed page stops it; a hidden page waits', async () => {
+  await withWorld({monthsError: Object.assign(new Error('onedrive_throttled'), {status: 429})}, async w => { await w.run(); assert.equal(w.count.photos, undefined); });
+  const missing = Object.fromEntries(Array.from({length: 10}, (_, b) => [ymAt(b + 3), 60]));
+  await withWorld({missing}, async w => {
+    w.onList = async ym => { if (ym === ymAt(4)) w.m.odStopPrefetch(); };
+    w.m.odStartPrefetch(...NOW_YM, w.first, {rt: w.rt}); await w.done(); await new Promise(r => setTimeout(r, 30));
+    assert.deepEqual(w.rt.calls.filter(c => c.body.action === 'photos').map(c => c.body.month), [ymAt(1), ymAt(3), ymAt(4)]);
+  });
+  await withWorld({missing}, async w => {
+    w.doc.visibilityState = 'hidden';
+    w.m.odStartPrefetch(...NOW_YM, w.first, {rt: w.rt}); await new Promise(r => setTimeout(r, 40));
+    assert.equal(w.count['photo-months'], undefined, '가려진 동안 묻지 않는다');
+    w.doc.visibilityState = 'visible'; w.doc.dispatchEvent(new Event('visibilitychange')); await w.done(); assert.equal(w.count['photo-months'], 1);
+  });
+});
+
+test('photo-months: only well-shaped months are kept; a malformed answer means the old way', async () => {
+  const m = await mod;
+  assert.deepEqual(await m.odPhotoMonths(runtime(() => ({months: {'2026-10': 3, '2026-13': 1, x: 2, '2026-09': '4', '2026-08': 0, '2026-07': 1.5}}))), {months: {'2026-10': 3}});
+  for (const bad of [{}, null, {months: []}, {months: 'x'}]) assert.equal(await m.odPhotoMonths(runtime(() => bad)), null);
+  await assert.rejects(m.odPhotoMonths(runtime(() => { throw new Error('onedrive_unavailable'); })), /onedrive_unavailable/);
+});
+
+// 10년 치(120달 × 25장, 보관 상한 4,000장 안) 사진을 다 받아 둔 폰에서 앱을 켤 때의 요청 수·받는 크기.
+test('prefetch: ten years of kept photos — requests and bytes on app start', async t => {
+  const run = knows => withWorld({months: 120, perMonth: 25, knows}, async w => { await w.run(); return {lists: w.count.photos, counts: w.count['photo-months'] || 0, bytes: (w.bytes.photos || 0) + (w.bytes['photo-months'] || 0)}; });
+  const old = await run(false), now = await run(true);
+  assert.equal(old.lists, 119 + 24); assert.equal(now.lists, 3, '최근 100장(25장씩 4달)까지만, 이번 달은 받아 둔 것'); assert.equal(now.counts, 1);
+  assert.ok(now.bytes * 20 < old.bytes, `${old.bytes} -> ${now.bytes}`);
+  t.diagnostic(`lists ${old.lists} -> ${now.lists}, photo-months 0 -> ${now.counts}, bytes ${old.bytes} -> ${now.bytes}`);
+});

@@ -883,7 +883,7 @@ async function weeklyFixture(page,options={}){
  const catalog={fail:!!options.failCatalog};
  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_spaces',async r=>{
   const q=new URL(r.request().url()).searchParams;
-  if(r.request().method()!=='GET'||q.get('select')!=='*')return r.fallback();
+  if(r.request().method()!=='GET'||!/^\*/.test(q.get('select')))return r.fallback();
   if(catalog.fail)return r.fulfill({status:500,json:{message:'QA failure'}});
   return r.fulfill({json:weeklyTree.map(p=>({...p,workspace_id:'w',owner_id:'home-test',created_at:at}))});
  });
@@ -1014,6 +1014,50 @@ for(const width of [390,1440])test(`[주간 정리] 탭: 상집보고 순서(1. 
  await expect(group(page,'orgs').locator('li')).toHaveCount(2);
  await expect(page.locator('#journalRoot [data-journal-input]')).toBeEnabled();
  expect(f.writes).toEqual([]);expect(f.errors).toEqual([]);
+});
+
+// 이슈 3383(12/23): 홈이 기록함 업데이트·할 일을 다 읽기 전에 주간 보고로 갔다 오면, 떠날 때 들고 간 '읽는 중'이 그사이 도착한 값을 덮어 하루 카드에서 빠졌다(이 재료는 방문당 한 번만 읽는다).
+// 답을 붙들어 그 차례를 고정한다: 홈을 떠난 뒤 주간 보고에서 도착 → 홈으로.
+test('[주간 보고]에 있는 사이 도착한 업데이트·할 일은 홈으로 돌아와도 하루 카드에 있다 1280',async({page})=>{
+ const f=await weeklyFixture(page,{width:1280});
+ let open=()=>{},asked=0,answered=0;const held=new Promise(done=>{open=done;});
+ const hold=async r=>{asked++;await held;await r.fallback();answered++;};
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes'&&u.searchParams.get('kind')==='eq.basket',hold);
+ await page.route(u=>u.origin===SB&&u.pathname==='/functions/v1/google-tasks',hold);
+ await page.reload();await openJournal(page,1280);
+ await expect(page.locator('#journalRoot [data-journal-input]')).toBeEnabled();
+ await expect.poll(()=>asked).toBeGreaterThan(1);
+ await openWeekly(page);
+ open();
+ await expect(page.locator('#journalRoot')).not.toHaveAttribute('data-journal-refreshing',/.*/);
+ await expect.poll(()=>answered).toBe(asked);
+ await expect(weekly(page,'orgs').locator('[data-journal-org="가상 노동조합"] li')).not.toHaveCount(0); // 늦은 업데이트가 주간 보고에 도착했다
+ await openDayHome(page);
+ await expectJournalDay(page,'10월 6일 화요일');
+ await expect(group(page,'orgs').locator('li')).toHaveCount(2);
+ await expect(group(page,'tasks').locator('.kptu-wait,[data-wait]')).toHaveCount(0);
+ expect(f.errors).toEqual([]);
+});
+
+// 같은 차례에서 홈이 앞서 읽은 값을 보이며 새로 읽던 중이면(다시 열기) 옛 값이 새 값을 덮어 한 줄이 끝까지 모자랐다(CI에서 떨어진 모양 — 2줄이어야 하는데 1줄).
+test('홈이 새로 읽는 사이 [주간 보고]에 다녀와도 새로 읽은 업데이트가 하루 카드에 있다 390',async({page})=>{
+ const f=await weeklyFixture(page,{width:390});
+ const later=f.more.links.splice(0); // 처음 읽을 때는 조직에 보낸 업데이트가 아직 없다
+ await page.reload();await openJournal(page,390);
+ await expect(group(page,'orgs').locator('li')).toHaveCount(1);
+ await expect(page.locator('#journalRoot')).not.toHaveAttribute('data-journal-refreshing',/.*/);
+ f.more.links.push(...later);
+ let open=()=>{},asked=0;const held=new Promise(done=>{open=done;});
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes'&&u.searchParams.get('kind')==='eq.basket',async r=>{asked++;await held;return r.fallback();});
+ await page.locator('.mobile-tabs [data-view="home"]').click(); // 홈을 다시 누르면 보던 값을 둔 채 새로 읽는다
+ await expect.poll(()=>asked).toBeGreaterThan(0);
+ await openWeekly(page);
+ open();
+ await expect(weekly(page,'orgs').locator('[data-journal-org="가상 노동조합"] li')).not.toHaveCount(0); // 늦은 업데이트가 주간 보고에 도착했다
+ await openDayHome(page);
+ await expectJournalDay(page,'10월 6일 화요일');
+ await expect(group(page,'orgs').locator('li')).toHaveCount(2);
+ expect(f.errors).toEqual([]);
 });
 
 // JOURNAL-오늘한일업무개인: '오늘 한 일'은 업무·개인을 나눠 적지 않는다. [주간 정리]·[글로 복사]의 '한 줄'에는 서버 AI(work_scope)가 '뺄 줄'로
@@ -5243,7 +5287,7 @@ for(const width of [390,1280])test(`[주간 정리] 2. 1) 요약: 내 사업영�
  const tree=[...weeklyTree,{id:'wc',name:'사업영역 다',parent_id:null,status:'active',sort_order:3,metadata:{project_system:'v2'}}];
  f.more.spaces.push({id:'wc',workspace_id:'w',name:'사업영역 다'});
  f.more.progress.splice(f.more.progress.findIndex(p=>p.id==='p2'),1);
- await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_spaces',async r=>{const q=new URL(r.request().url()).searchParams;if(r.request().method()!=='GET'||q.get('select')!=='*')return r.fallback();return r.fulfill({json:tree.map(p=>({...p,workspace_id:'w',owner_id:'home-test',created_at:at}))});});
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_spaces',async r=>{const q=new URL(r.request().url()).searchParams;if(r.request().method()!=='GET'||!/^\*/.test(q.get('select')))return r.fallback();return r.fulfill({json:tree.map(p=>({...p,workspace_id:'w',owner_id:'home-test',created_at:at}))});});
  await openJournal(page,width);await openWeekly(page);
  await openDraft(page);
  const labels=page.locator('#journalRoot [data-weekly-flow-cells="summary"] .weekly-flow-label');
@@ -5287,7 +5331,7 @@ for(const width of [390,1280])test(`[주간 정리] 2. 1) 요약: 부호만 다�
  f.more.spaces.push({id:'wt',workspace_id:'w',name:'세부 과제·가-1'});
  f.more.progress.push({id:'pt1',project_id:'wt',summary:'주제 칸 수요일 기록',effective_on:'2026-10-07',created_at:'2026-10-07T05:00:00Z'},
   {id:'pt2',project_id:'wa1',summary:'가-1 목요일 기록.',effective_on:'2026-10-09',created_at:'2026-10-09T05:00:00Z'});
- await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_spaces',async r=>{const q=new URL(r.request().url()).searchParams;if(r.request().method()!=='GET'||q.get('select')!=='*')return r.fallback();return r.fulfill({json:tree.map(p=>({...p,workspace_id:'w',owner_id:'home-test',created_at:at}))});});
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_spaces',async r=>{const q=new URL(r.request().url()).searchParams;if(r.request().method()!=='GET'||!/^\*/.test(q.get('select')))return r.fallback();return r.fulfill({json:tree.map(p=>({...p,workspace_id:'w',owner_id:'home-test',created_at:at}))});});
  await openJournal(page,width);await openWeekly(page);
  await openDraft(page);
  await expect(page.locator('#journalRoot [data-weekly-flow-cells="summary"] .weekly-flow-label')).toHaveText(['사업영역 가 › 세부 과제 가-1','사업영역 나 › 세부 과제 나-1']);

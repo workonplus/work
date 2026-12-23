@@ -9,6 +9,7 @@
 //   - Copies: a note with doc copies ed-text (toTelegram·toHangul); without, the old md-* conversions (note-preview.mjs).
 import {renderDoc} from './ed-render.mjs';
 import {fileHref} from './ed-schema.mjs';
+import {calendarRoom} from './note-calendar-model.mjs';
 import {toTelegram as docTelegram, toHangul} from './ed-text.mjs';
 import {hasDoc, needsMarkdown, noteStartDoc, NOTE_PHOTOS_MAX} from './note-doc.mjs';
 import {hasDrivePhotoLine} from './ed-markdown.mjs';
@@ -126,7 +127,11 @@ export function paintSubnoteRows(box, ids, subnote) {
 function drawDoc(box, note, value, {rt, tasks = null, subnote = null} = {}) {
   ensureStyles();
   // NOTE-유튜브보기: 노트·업데이트 읽기 화면은 유튜브 링크 아래 영상 칸(▶ 누를 때 재생).
-  const doc = renderDoc(value, null, {videos: true, tasks: true, subnote});
+  // 노트 달력 블록(요청 4349): 주인의 노트 읽기 화면만 일정을 읽어 채운다. 높이는 먼저 잡아 둔다.
+  const doc = renderDoc(value, null, {videos: true, tasks: true, subnote, calendar: (host, attrs) => {
+    host.style.minHeight = calendarRoom(attrs);
+    void import('./note-calendar-block.js').then(m => m.mountCalendarBlock(host, attrs, {rt}), () => { host.textContent = '달력을 불러오지 못했어요'; });
+  }});
   box.replaceChildren(doc);
   box.dataset.noteView = 'doc';
   fillPhotos(box, note, {rt});
@@ -268,7 +273,8 @@ export async function mountEditField(host, note, {photos = null, files = null, l
     if (open) boxLayer ||= window.KPTURouter?.layer?.open('note-edit-box', {close:() => { boxLayer = null; editor?.closeBoxes(); return true; }}) || null;
     else dropBox();
   };
-  editor = await createDocEditor({host, value: start, label, placeholder: '노트 본문을 쓰세요', photos, files, shortcuts: true, onBox, lead, lineWidth: true, blocks, noteLinks, tasks, records});
+  editor = await createDocEditor({host, value: start, label, placeholder: '노트 본문을 쓰세요', photos, files, shortcuts: true, onBox, lead, lineWidth: true, blocks, noteLinks, tasks, records,
+    calendar: !note?.record_kind}); // 달력 블록 넣기는 보통 노트만(조직·사업 보고 노트의 본문은 서버가 다시 짠다)
   let base = JSON.stringify(editor.getValue());
   // S69-97: the first read of the linked Google tasks may tick boxes (Google's state). That alone is not the person's change.
   const bare = text => text.replace(/,?"(checked|gtask)":(true|false|null|"[^"]*")/g, '');

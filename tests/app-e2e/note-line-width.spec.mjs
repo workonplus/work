@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
-import { basketKindButton, openKindMenu } from './helpers/basket-kind.mjs';
+import { basketKindButton, chooseBasketKind, openKindMenu } from './helpers/basket-kind.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 
 // NOTE-글폭(S61-21, 요청함 11/13 10:40·11:04): 노트 글 줄 기본 폭 = 한 줄 약 40자(40em), 남는 자리는 비움(왼쪽 맞춤).
@@ -88,12 +88,13 @@ test('끌면 폭이 바뀌고 서버에 화면 종류별로, 다른 노트·새�
   await expect.poll(() => d.locator('[data-basket-read-text]').evaluate(el => { const cs = getComputedStyle(el); return Math.round((el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / parseFloat(cs.fontSize)); })).toBe(36);
   // 새로 열기(다른 PC처럼 서버 값만 남음).
   await page.reload();
-  await page.waitForFunction(() => !!window.KPTURouter?.go);
-  await page.evaluate(() => window.KPTURouter.go('basket'));
-  const rowNext = page.locator('[data-note-row="n-doc"]').first();
-  if (!(await rowNext.isVisible().catch(() => false))) { await basketKindButton(page, 'note').click(); }
-  await rowNext.click();
+  // 앱이 주소의 화면(노트)을 다 연 뒤 사람처럼 한 갈래로 간다: [노트] → 줄. 다 열기 전에 화면을 옮기고
+  // 줄이 보이는지 한 번만 보고 가르면, 바쁠 때 어느 화면에 서 있는지가 그때그때 달라진다(CI에서 줄이 30초 동안 안 나온 적이 있다).
+  await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, {timeout: 20000});
+  await chooseBasketKind(page, 'note');
+  await page.locator('[data-note-row="n-doc"]').first().click();
   d = page.locator('[data-note-detail]');
+  await expect(d.locator('[data-basket-read-text] table')).toBeVisible(); // 표 있는 노트(n-doc)가 열린 것
   await expect.poll(async () => Math.round((await firstLine(d)).em)).toBe(36);
   // 두 번 누르기 = 기본 40자(서버 값은 지움).
   await grip(d).dblclick();

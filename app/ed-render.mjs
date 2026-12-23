@@ -228,6 +228,22 @@ function block(n) {
       row.appendChild(make('span', 'ed-subnote-name', title));
       return row;
     }
+    // 기록 넣기 01: 넣은 기록은 options.embed를 준 화면(노트 읽기)에서만 빈 틀을 그린다. 공유 페이지·블로그·다른 읽기에는 아무것도 없다.
+    case 'record_embed': {
+      if (!EMBED) return null;
+      var slot = make('div', 'ed-embed');
+      slot.setAttribute('data-embed-kind', a.kind);
+      slot.setAttribute('data-embed-id', a.id);
+      slot.setAttribute('data-embed-look', a.look || '');
+      return slot;
+    }
+    // 노트 달력 블록(요청 4349): options.calendar(칸, 설정)를 준 화면(주인의 노트 읽기)만 일정을 읽어 채운다. 그 밖(공유 페이지·블로그)은 자리 한 줄 — 일정을 부르지 않는다.
+    case 'calendar': {
+      var cal = make('div', 'ed-cal');
+      if (CALENDAR) CALENDAR(cal, a);
+      else { cal.classList.add('is-place'); cal.textContent = '달력 — 공유 페이지에서는 일정이 보이지 않아요'; }
+      return cal;
+    }
     case 'file': {
       var href = fileHref(a.src), card = make(href ? 'a' : 'div', 'ed-file');
       if (href) { card.setAttribute('href', href); card.setAttribute('target', '_blank'); card.setAttribute('rel', 'noopener noreferrer'); }
@@ -331,7 +347,9 @@ function blocks(parent, list) {
 // options.videos: true draws the YouTube video boxes (NOTE-유튜브보기). Off by default (the Web1 reader passes only media).
 // options.links: false = 편집기 안에 그리는 덩이(쓰는 중인 글은 글자 그대로). 그 밖에는 링크 표시 없는 http(s) 주소도 누를 수 있다(video-embed.mjs autoLink, 요청 4944).
 // options.subnote: NTB2 — a function (note id → title, or null to leave the block out). Without it no subnote block is drawn.
-var TASKS = false, SUBNOTE = null, QSRC = null;
+// options.calendar: 노트 달력 블록 — 함수(빈 칸 요소, 설정)가 그 칸을 채운다. 없으면 자리 한 줄만.
+// options.embed: 기록 넣기 — true면 넣은 기록마다 빈 틀(div.ed-embed)을 그린다. 없으면 그리지 않는다.
+var TASKS = false, SUBNOTE = null, QSRC = null, EMBED = false, CALENDAR = null;
 export function renderDoc(value, media, options) {
   var box = make('div', 'ed-doc');
   var clean = cleanDoc(value);
@@ -339,7 +357,9 @@ export function renderDoc(value, media, options) {
   TASKS = !!(options && options.tasks === true);
   QSRC = clean ? quoteSourceIds(clean.doc.content) : null;
   SUBNOTE = options && typeof options.subnote === 'function' ? options.subnote : null;
-  try { if (clean) blocks(box, clean.doc.content); } finally { MEDIA = null; TASKS = false; SUBNOTE = null; QSRC = null; }
+  EMBED = !!(options && options.embed);
+  CALENDAR = options && typeof options.calendar === 'function' ? options.calendar : null;
+  try { if (clean) blocks(box, clean.doc.content); } finally { MEDIA = null; TASKS = false; SUBNOTE = null; QSRC = null; EMBED = false; CALENDAR = null; }
   if (!options || options.links !== false) autoLink(box);
   if (options && options.videos === true) addVideoBoxes(box);
   return box;

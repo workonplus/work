@@ -21,10 +21,12 @@ function openCover() {
   document.querySelector('#appView').append(cover);
 }
 // 화면 하나를 열기 시작함. 돌려준 함수는 그 열기가 끝나거나 실패했을 때 부른다(그 사이 다른 화면을 눌렀으면 아무 일도 하지 않음).
+// now: 기다리지 않고 바로 덮는다(폰 공유로 뒤에 있던 앱이 앞으로 나오는 순간 — 앞 화면이 번쩍이지 않게, share-land.js).
 let asked = 0;
-export function openingView() {
+export function openingView({now = false} = {}) {
   const mine = ++asked;
-  if (!cover) { clearTimeout(timer); timer = setTimeout(() => { timer = 0; openCover(); }, OPEN_AFTER_MS); }
+  if (now) { clearTimeout(timer); timer = 0; openCover(); }
+  else if (!cover) { clearTimeout(timer); timer = setTimeout(() => { timer = 0; openCover(); }, OPEN_AFTER_MS); }
   return () => { if (mine === asked) closeCover(); };
 }
 if (typeof window !== 'undefined') {

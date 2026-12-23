@@ -1,6 +1,6 @@
 // 돌아보기 보고서 화면(?view=review, 요청 4182·4878, 설계 docs/design/review-week-days.md, 눌러 본 모양 docs/design/prototypes/review-week-days/). #reviewView의 유일한 그리기 주인.
 // 들어오는 길: 메뉴 [일정] › [돌아보기](늘 이번 주), 홈 '지난주·지난달 돌아보기' 줄, 노트 '돌아보기' 폴더의 노트(basket-notes.js openReportOf), 이 화면의 ‹ ›·[주|달]. 뒤로가기 한 번 = 들어온 자리.
-// - 차례: 표지(사진·제목·부제) → 한눈에 보기(사진 달력, 날짜를 누르면 그 줄 아래 그날 돌아보기) → 하루하루(날짜순 제목·글·사진) → 테마 기사 → 진행 그림·마디·먹은 것·경기·빠진 것. 주·월 같은 한 부품.
+// - 차례: 표지(사진·제목·부제) → 한눈에 보기(사진 달력, 날짜를 누르면 그 줄 아래 그날 돌아보기) → 하루하루(날짜순 제목·글·사진) → 테마 기사 → 마디·먹은 것·경기·빠진 것. 주·월 같은 한 부품.
 //   하루하루의 제목·글·사진은 달력 칸·그날 펼침과 같은 값(d:<날>:w·t, p:d:<날>)이라 한쪽을 고치면 다른 쪽도 바로 같다.
 // - 저장된 보고서는 노트 읽기 한 번으로 통째로 그린다(사진 칸은 크기를 먼저 잡고 그림만 나중에 채움).
 // - 처음 만드는 동안은 같은 차례의 자리를 잡아 두고, 다 받은 뒤 한 번에 바꾼다. 새로 쓰기는 [다시 만들기]와 덩어리의 [다시 쓰기…]뿐.
@@ -10,7 +10,7 @@
 // - 고침의 주인은 review-edits.mjs 하나: 고침마다 어느 노트의 것이고 가는 중·됨·안 됨인지를 들고, 저장 차례와 되돌리기가 그것을 함께 쓴다. 이 파일은 그 결과(edits.shown)를 그린다.
 // - 보는 책(st.book)은 새 기간을 다 읽은 뒤에 바뀐다. 가려는 기간(st.kind·from)만 먼저 바뀌므로, 그사이 고친 것도 보던 노트의 것이다.
 // - 빠진 것 물음에 답을 쓰면 그날 하루 기록 끝에 한 줄로 더해진다.
-// - 재료가 없는 칸은 그리지 않는다. AI를 못 썼으면 사진 달력과 진행 그림은 그대로 두고 글 자리에 까닭 한 줄.
+// - 재료가 없는 칸은 그리지 않는다. AI를 못 썼으면 사진 달력은 그대로 두고 글 자리에 까닭 한 줄.
 import {failHtml, emptyHtml, waitHtml as waitHtmlRows} from './wait-state.js';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {fitAll} from './auto-grow.js';
@@ -23,7 +23,7 @@ import {openReviewDay} from './review-day-data.js';
 import {dayPanelHtml, dayBoneHtml, dayFullHtml, dayPhotosHtml, foldStrip, dayTitle, insertAfterRow, holdRow} from './review-day-panel.js';
 import {posAttr, watchFrame, placeFrame, openAdjust} from './review-photo-frame.js';
 import {takeReviewRequest, showReviewNote, reviewPlace, placeOf} from './review-open.js';
-import {ANSWER_MAX, ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, gamesTitle, heroLabel, humanNodes, laneNow, lanesNote, markBox, markLabel, markShift, MARK_NAME, native, sortPick, refParts, textMax, themeKey, xOf, laneKey} from './review-report-model.mjs';
+import {ANSWER_MAX, ASK_MAX, PARAS_MAX, THEME_PHOTOS_MAX, calendarCells, cleanText, dayNo, dayName, gamesTitle, heroLabel, humanNodes, native, sortPick, refParts, textMax, themeKey} from './review-report-model.mjs';
 
 const rt = window.KPTURuntime;
 const GLANCE = '한눈에 보기';
@@ -74,25 +74,11 @@ function themeHtml(th) {
   let n = 0;
   const busy = isWriting(th.id);
   return `<article class="rr-art${busy ? ' is-writing' : ''}" data-rr-theme="${esc(th.id)}"${busy ? ' aria-busy="true"' : ''}><div class="rr-art-head" data-reorder-id="${esc(th.id)}"><div><span class="rr-tag${th.done ? ' is-done' : ''}">${th.done ? '마무리' : '초안'}</span>${field('h2', `h:${th.id}`, '테마 제목', th.title, '제목 쓰기')}</div>${more(`h:${th.id}`, th.title || '테마', '', busy)}</div>`
-    + `<div class="rr-art-body" data-reorder-list="${esc(th.id)}">${th.body.map((x, i) => blockHtml(th, x, i, x.t === 'text' ? ++n : n, busy)).join('') || emptyHtml('내용 없음')}${th.more ? `<p class="rr-more" data-rr-more>${esc(th.more)}</p>` : ''}</div>`
+    + `<div class="rr-art-body" data-reorder-list="${esc(th.id)}">${th.body.map((x, i) => blockHtml(th, x, i, x.t === 'text' ? ++n : n, busy)).join('') || emptyHtml('내용 없음')}</div>`
     + `<div class="rr-add"><button type="button" class="row-act" data-rr-add-text="${esc(th.id)}"${off(busy)}>문단 추가</button><button type="button" class="row-act" data-rr-add-photo="${esc(th.id)}"${off(busy)}>사진 넣기</button>`
     + `<span class="rr-writing" role="status">${busy ? '다시 쓰는 중이에요' : ''}</span></div></article>`;
 }
 const themesHtml = r => `<div class="rr-themes" data-rr-themes>${!r.themes.length && r.message ? `<p class="rr-why-none" data-rr-why role="status">${esc(r.message)}</p>` : ''}${r.themes.map(themeHtml).join('')}<div class="rr-add"><button type="button" class="row-act" data-rr-add-theme>테마 추가</button><button type="button" class="row-act" data-rr-again${off(anyWriting() || moving())}>다시 만들기</button><span class="rr-status" data-rr-status role="status" aria-live="polite"></span></div></div>`;
-function lanesHtml(r, period) {
-  const l = r.lanes; if (!l) return '';
-  const month = Number(period.from.slice(5, 7)), kinds = new Set(l.lanes.flatMap(x => x.marks.map(m => (m.plan ? 'plan' : m.kind))));
-  const key = [['ok', '합의'], ['no', '결렬'], ['vote', '투표'], ['plan', '예정'], ['done', '체결·종료']].filter(([k]) => kinds.has(k)).map(([k, t]) => `<span><i class="rr-m rr-${k === 'plan' ? 'vote rr-plan' : k}"></i>${t}</span>`).join('');
-  // 오늘 = 그림 전체를 잇는 연한 세로 점선 하나와 맨 위 '오늘' 글자 하나. 함께 합의한 날 = 그날 합의 표시가 있는 줄에만(요청 4878: 표시 없는 줄의 빈 띠·끊긴 점선 조각).
-  const day = laneNow(l, r.today), now = day ? `<u class="rr-now" style="left:${xOf(day, l).toFixed(2)}%"><b>오늘</b></u>` : '', t = l.together;
-  const hi = x => (t && x.marks.some(m => m.kind === 'ok' && !m.plan && m.from <= t.day && m.to >= t.day) ? `<u class="rr-hi" style="left:${xOf(t.day, l).toFixed(2)}%"></u>` : '');
-  const rate = new Map(l.votes.map(v => [v.name, v.rate])); // 찬성률은 그 줄 오른쪽 글자에(같은 조직을 아래에 한 번 더 쓰지 않는다)
-  const rows = l.lanes.map(x => `<li class="rr-lane"><div class="rr-lane-head"><b>${esc(x.name)}</b><span>${esc(x.status)}${rate.has(x.name) ? ` · 찬성 ${esc(rate.get(x.name))}%` : ''}</span><button type="button" class="icon-btn rr-lane-menu" data-rr-lane="${esc(x.name)}" aria-haspopup="menu" aria-label="${esc(x.name)} 메뉴"><span class="more-dots" aria-hidden="true">⋯</span></button></div><div class="rr-track">${hi(x)}${x.marks.map((m, i, all) => {
-    const b = markBox(m, l), push = (x.shift ||= markShift(all))[i], at = left => `left:${push ? `calc(${left.toFixed(2)}% + ${push}px)` : `${left.toFixed(2)}%`}`, wide = m.kind === 'vote' || m.to > m.from, say = `${markLabel(m, month)} ${MARK_NAME[m.kind]}${m.plan ? ' 예정' : ''}`;
-    return `<i class="rr-m rr-${m.kind}${m.plan ? ' rr-plan' : ''}" role="img" aria-label="${esc(say)}" title="${esc(say)}" style="${at(b.left)}${wide ? `;width:${b.width.toFixed(2)}%` : ''}"></i>${all.slice(0, i).some(o => o.from === m.from && o.to === m.to) ? '' : `<i class="rr-d" aria-hidden="true" style="${all.some((o, k) => k !== i && o.from === m.from && o.to === m.to) ? `left:${Math.min(97, Math.max(3, b.left)).toFixed(2)}%` : at(Math.min(97, Math.max(3, b.left)))}">${esc(markLabel(m, month))}</i>`}`; // 같은 날 둘이면 날짜는 한 번
-  }).join('')}</div></li>`).join('');
-  return `<section data-rr-lanes><h2>${esc(l.headline)}</h2><p class="rr-why">${esc(lanesNote(l, r.today, period))}</p><div class="rr-lanes"><div class="rr-key">${key}</div><div class="rr-lane-box">${now}<ul>${rows}</ul></div></div></section>`;
-}
 // ---- 사진 달력과 그날 펼침 ----
 function dayHtml() {
   const d = st.day?.day === st.open ? st.day : null;
@@ -155,7 +141,7 @@ const gamesHtml = r => (r.games.length ? `<section data-rr-games><h2>${esc(games
 const asksHtml = r => (r.asks.length ? `<section data-rr-asks><h2>기록에 빠진 것 ${native(r.asks.length)} 가지</h2><ul class="rr-asks">${r.asks.map((a, i) => `<li><b>${esc(a.title)}</b>${a.why ? `<span>${esc(a.why)}</span>` : ''}${a.answer ? `<p class="rr-answer">${esc(a.answer)}</p>` : a.day ? `<button type="button" class="row-act rr-ask-btn" data-rr-answer="${i}">답 쓰기</button>` : ''}</li>`).join('')}</ul></section>` : '');
 const madeText = iso => (iso ? `${dayName(seoulDateKey(iso))} ${seoulClock(iso)} 만듦` : '');
 function reportHtml(period, r, human) {
-  return navHtml(period) + heroHtml(period, r) + `<div class="rr-body">${calendarHtml(r, period)}${daysHtml(r, period)}${themesHtml(r)}${lanesHtml(r, period)}${quotesHtml(r)}${foodsHtml(r)}${gamesHtml(r)}${asksHtml(r)}`
+  return navHtml(period) + heroHtml(period, r) + `<div class="rr-body">${calendarHtml(r, period)}${daysHtml(r, period)}${themesHtml(r)}${quotesHtml(r)}${foodsHtml(r)}${gamesHtml(r)}${asksHtml(r)}`
     + (human.length ? `<section data-rr-mine><h2>${REVIEW_MINE}</h2><div data-rr-mine-doc></div></section>` : '')
     + `<footer class="rr-foot"><span data-rr-made>${esc(madeText(r.made_at))}</span>`
     + `<button type="button" class="row-act" data-rr-note>노트로 보기</button></footer></div><div data-rr-hold aria-hidden="true"></div>`;
@@ -377,7 +363,7 @@ function sync(key) {
   }
   if (key.startsWith('t:')) {
     const tag = root.querySelector(`[data-rr-theme="${CSS.escape(key.slice(2))}"] .rr-tag`);
-    if (tag) { tag.classList.add('is-done'); tag.textContent = '마무리'; tag.closest('.rr-art').querySelector('[data-rr-more]')?.remove(); }
+    if (tag) { tag.classList.add('is-done'); tag.textContent = '마무리'; }
   }
   const day = /^d:(.{10}):[wt]$/.exec(key)?.[1];
   if (day) {
@@ -570,15 +556,6 @@ async function rewrite(trigger, id, part = null) {
   // 다른 기간을 보고 있어도 그 책의 그때 덩어리에 얹는다.
   if (onto) edits.submit(book, themeEdit(id, onto, {gone:'테마가 빠져 다시 쓴 글은 넣지 않았어요.'}), {label:'다시 썼어요.'});
   else notify(why?.message || '다시 쓰지 못했어요.', {error:true});
-}
-// 진행 그림의 줄·표시 빼기(요청 4878 "틀린거 삭제도"): 돌아보기 화면에서만 빠지고 원본 기록은 그대로. [다시 만들기]에도 빠진 채로.
-function laneMenu(button) {
-  if (locked()) return;
-  const book = st.book, lane = st.report.lanes?.lanes.find(l => l.name === button.dataset.rrLane); if (!lane) return;
-  const month = Number(period().from.slice(5, 7)), say = m => `${markLabel(m, month)} ${MARK_NAME[m.kind]}${m.plan ? ' 예정' : ''}`;
-  const items = [...lane.marks.map((m, i) => ({id:`m${i}`, label:`${say(m)} 빼기`})), {id:'lane', label:'이 줄 빼기', last:true}];
-  void import('./row-menu.js').then(({openRowMenu}) => openRowMenu(button, {key:`lane:${lane.name}`, label:lane.name, row:button.closest('.rr-lane'), items,
-    run:id => { const m = id === 'lane' ? null : lane.marks[Number(id.slice(1))]; change(book, laneKey(lane.name, m), '', m ? `${say(m)} 표시를 뺐어요.` : `${lane.name} 줄을 뺐어요.`); }}));
 }
 // 먹은 것 사진의 메뉴
 function photoMenu(slot) {
@@ -827,7 +804,6 @@ root.addEventListener('click', event => {
   }
   if (b.dataset.rrPut) { const key = b.dataset.rrPut, book = st.book; if (!locked()) void pickPhoto(b, {key, apply:x => change(book, key, x, '사진을 넣었어요.')}); return; }
   if (b.dataset.rrAnswer) { askAnswer(b); return; }
-  if (b.dataset.rrLane !== undefined) { laneMenu(b); return; }
   if (b.dataset.rrSlot?.startsWith('p:f:')) { photoMenu(b); return; }
   if (b.hasAttribute('data-rr-photo')) void viewPhoto(b); // 표지·테마·그날 사진 = 크게 보기(바꾸기·빼기는 ⋯)
 });

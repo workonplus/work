@@ -10,6 +10,9 @@ export const O=U(3,1),N1=U(7,1),N2=U(7,2),NL=U(7,3),NM=U(7,4),NO=U(7,5),R1=U(5,1
 const note=(id,title,over={})=>({id,workspace_id:'w',kind:'note',title,raw_text:`${title} 본문`,doc:null,attachments:[],ai_export_allowed:true,archived_at:null,deleted_at:null,occurred_at:stamp,created_at:stamp,updated_at:stamp,tags:[],metadata:{},parent_note_id:null,record_kind:null,record_ref:null,...over});
 const meeting=(id,title)=>({id,workspace_id:'w',title,series_name:title,meeting_at:stamp,project_id:P1,transcript_text:'가상 보고 결과',notes:'',deleted_at:null,created_at:stamp,updated_at:stamp,created_by:'home-test'});
 
+export const highlight=(id,over={})=>({id,workspace_id:'w',source_type:'note',source_id:N1,quote:'가상 첫 노트',quote_prefix:'',quote_suffix:'',memo:null,source_title:'가상 첫 노트',source_media:'노트',source_date:stamp,source_url:'',created_at:stamp,updated_at:stamp,...over});
+export const memo=(id,over={})=>({id,workspace_id:'w',target_type:'note',target_id:N1,target_title:'가상 첫 노트',body:'가상 메모 글',quote:null,kind:null,created_at:stamp,updated_at:stamp,...over});
+
 // 서버처럼 select에 적은 칸만 준다(받은 크기를 잴 수 있게, 빠뜨린 칸이 시험에서 드러나게). 이름이 다른 표 끼워 읽기는 row[이름]을 그대로 쓴다.
 const cols=text=>{const out=[];let depth=0,at='';for(const c of text){if(c===','&&!depth){out.push(at);at='';continue;}if(c==='(')depth++;if(c===')')depth--;at+=c;}if(at)out.push(at);return out;};
 function project(row,select){
@@ -25,7 +28,7 @@ function project(row,select){
   return out;
 }
 
-export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail=false,locks=null}={}){
+export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],events=[],readFail=false,locks=null}={}){
   await page.setViewportSize({width,height:width>900?800:900});
   await openHome(page);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -42,7 +45,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail
     app_meetings:[meeting(R1,'가상 교섭 회의'),meeting(R2,'가상 다른 회의')],
     app_spaces:[{id:P1,workspace_id:'w',owner_id:'home-test',created_by:'home-test',name:'가상 임금 교섭',status:'active',visibility:'private',sort_order:10,parent_id:null,created_at:stamp,updated_at:stamp,metadata:{project_system:'v2'}}],
     app_documents:[{id:D1,workspace_id:'w',title:'가상 초안 파일',file_name:'draft.pdf',deleted_at:null,created_at:stamp}],
-    app_news_highlights:[],app_memos:[],app_project_modules:[],app_project_workstreams:[],app_project_progress_updates:[],app_project_milestones:[],app_project_comments:[],
+    app_news_highlights:[...highlights],app_memos:[...memos],app_project_modules:[],app_project_workstreams:[],app_project_progress_updates:[],app_project_milestones:[],app_project_comments:[],
   };
   const one=(type,ref)=>{
     if(type==='note'){const n=tables.app_notes.find(x=>x.id===ref);return n&&{title:n.title,state:n.deleted_at?'trash':'live'};}
@@ -62,7 +65,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail
       const [a,b]=ends(t),mine=same(a,me)?a:same(b,me)?b:null;if(!mine)continue;
       const other=mine===a?b:a,now=one(other.type,other.ref);
       if(now?.state==='trash')continue;
-      rows.push({id:t.id,for:me,other:{...other,state:now?'live':'gone',title:now?.title??t.title??null,quote:now?.quote??t.quote??null,home_type:now?.home_type??null,home_ref:now?.home_ref??null},origin:t.origin,started:mine===a,created_at:stamp});
+      rows.push({id:t.id,for:me,other:{...other,state:other.type==='event'?'event':now?'live':'gone',calendar:other.type==='event'?t.calendar||'primary':null,title:now?.title??t.title??null,quote:now?.quote??t.quote??null,home_type:now?.home_type??null,home_ref:now?.home_ref??null},origin:t.origin,started:mine===a,created_at:stamp});
     }
     return route.fulfill({json:{rows,more:false}});
   });
@@ -72,7 +75,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail
     if([a,c].some((x,i)=>x.type==='note'&&['meeting','document'].includes([a,c][1-i].type)))return route.fulfill({status:400,json:{message:'USE_RECORD_LINKS'}});
     const had=db.ties.find(t=>{const e=ends(t);return (same(e[0],a)&&same(e[1],c))||(same(e[0],c)&&same(e[1],a));});
     if(had)return route.fulfill({json:{ok:true,id:had.id,result:'kept'}});
-    const row={id:U('a',100+db.calls.length),a:[a.type,a.ref],b:[c.type,c.ref],origin:b.p_origin};db.ties.push(row);
+    const row={id:U('a',100+db.calls.length),a:[a.type,a.ref],b:[c.type,c.ref],calendar:a.calendar||c.calendar||null,origin:b.p_origin};db.ties.push(row);
     return route.fulfill({json:{ok:true,id:row.id,result:'added'}});
   });
   await page.route(SB+'/rest/v1/rpc/app_tie_remove',route=>{
@@ -80,12 +83,37 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],readFail
     const before=db.ties.length;db.ties=db.ties.filter(t=>t.id!==p_id);
     return route.fulfill({json:{ok:true,removed:before-db.ties.length}});
   });
+  await page.route(SB+'/rest/v1/rpc/app_tie_move',route=>{
+    const b=route.request().postDataJSON();db.calls.push(['move',b.p_type,b.p_from,b.p_to]);
+    let moved=0;for(const t of db.ties)for(const k of ['a','b'])if(t[k][0]===b.p_type&&t[k][1]===b.p_from){t[k]=[b.p_type,b.p_to];moved++;}
+    return route.fulfill({json:{ok:true,moved,merged:0}});
+  });
+  // 가짜 Google 캘린더. events에 없는 id는 없는 일정: 실제 함수처럼 HTTP 400 + 글로 답한다(app/calendar-gone.mjs).
+  await page.route('**/functions/v1/google-calendar**',route=>{
+    if(route.request().method()==='POST'){ // 일정 창의 저장·삭제
+      const b=route.request().postDataJSON(),at=events.findIndex(x=>x.id===b.event_id);db.calls.push(['google-write',b.action,b.event_id]);
+      if(b.action==='update-event'&&at>=0){events[at]={...events[at],title:b.title,location:b.location||'',description:b.memo||''};return route.fulfill({json:{ok:true,event:events[at]}});}
+      if(b.action==='delete-event'){if(at>=0)events.splice(at,1);return route.fulfill({json:{ok:true}});}
+      return route.fulfill({json:{ok:true}});
+    }
+    const q=new URL(route.request().url()).searchParams,action=q.get('action');db.calls.push(['google',action,q.get('eventId')]);
+    if(action==='events')return route.fulfill({json:{events,colors:{}}});
+    if(action==='event'){const e=events.find(x=>x.id===q.get('eventId'));return e?route.fulfill({json:{event:e,eventColors:{}}}):route.fulfill({status:400,json:{error:'Google Calendar 요청 실패 (404)'}});}
+    return route.fulfill({json:{connected:true,enabled:true,selected:['primary'],calendars:[{id:'primary',summary:'가상 캘린더',primary:true,accessRole:'owner'}],colors:{},eventColors:{}}});
+  });
   const matching=(rows,query)=>rows.filter(row=>[...query].every(([key,value])=>!(key in row)||(value.startsWith('eq.')?String(row[key]??'')===value.slice(3):value.startsWith('in.(')?value.slice(4,-1).split(',').includes(String(row[key])):value==='is.null'?row[key]==null:value==='not.is.null'?row[key]!=null:true)));
   await page.route(SB+'/rest/v1/**',async route=>{
     const req=route.request(),url=new URL(req.url()),table=url.pathname.split('/').pop();
     if(url.pathname.includes('/rpc/'))return route.fallback();
     if(table==='app_record_links'&&req.method()==='POST'){const b=req.postDataJSON();db.calls.push(['link',b]);db.links.push({id:U(8,100+db.calls.length),organization_id:null,project_id:null,meeting_id:null,document_id:null,summary:null,source_meeting_id:null,...b});return route.fulfill({status:201,json:[]});}
     if(table==='app_record_links'&&req.method()==='DELETE'){db.calls.push(['unlink']);const gone=matching(db.links,url.searchParams);db.links=db.links.filter(l=>!gone.includes(l));return route.fulfill({json:[]});}
+    if(table==='app_notes'&&req.method()==='POST'){const b=req.postDataJSON(),row=note(U(7,100+db.calls.length),b.title,{...b,workspace_id:'w'});db.calls.push(['note',b]);tables.app_notes.push(row);return route.fulfill({status:201,json:[row]});}
+    if(table==='app_news_highlights'&&req.method()==='POST'){const b=req.postDataJSON(),row={...highlight(U(6,100+db.calls.length)),...b};db.calls.push(['highlight',row.id]);tables.app_news_highlights.push(row);return route.fulfill({status:201,json:[row]});}
+    if(table==='app_news_highlights'&&req.method()==='DELETE'){const gone=matching(tables.app_news_highlights,url.searchParams);tables.app_news_highlights=tables.app_news_highlights.filter(x=>!gone.includes(x));return route.fulfill({status:204,body:''});}
+    if(table==='app_memos'&&req.method()==='POST'){const row=memo(U(8,600+db.calls.length),req.postDataJSON());db.calls.push(['memo',row.id]);tables.app_memos.push(row);return route.fulfill({status:201,json:[row]});}
+    if(table==='app_memos'&&req.method()==='PATCH'){const rows=matching(tables.app_memos,url.searchParams);rows.forEach(m=>Object.assign(m,req.postDataJSON()));return route.fulfill({json:rows});}
+    if(table==='app_memos'&&req.method()==='DELETE'){const gone=matching(tables.app_memos,url.searchParams);tables.app_memos=tables.app_memos.filter(x=>!gone.includes(x));return route.fulfill({json:gone});}
+    if(table==='app_notes'&&req.method()==='DELETE'){db.calls.push(['trash-note']);for(const n of matching(tables.app_notes,url.searchParams))n.deleted_at=stamp;return route.fulfill({json:[]});}
     if(req.method()!=='GET')return route.fallback();
     let rows;
     if(table==='app_record_links'){
