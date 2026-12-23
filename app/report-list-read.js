@@ -82,17 +82,22 @@ export async function readSpaces(api,workspaceId,old=()=>api('/rest/v1/app_space
 }
 
 // 다시 들어온 화면이 이미 보여 주는 두 목록을 뒤에서 맞춘다. 바뀐 것이 없으면 판 요청 하나로 끝나고 null(다시 그리지 않음), 있으면 두 목록의 새 줄.
-// 묻는 사이 이 탭이 무엇이든 저장했으면 저장 전 답일 수 있어 null(저장한 화면이 스스로 다시 읽는다).
-// 한 벌이 없으면(아직 안 읽음·판을 모르는 서버) 묻지 않고 null.
+// 묻는 사이 이 탭이 무엇이든 저장했으면 저장 전 답일 수 있어 버리고 한 번 더 묻는다(상관없는 저장 때문에 다른 기기의 바뀜을 놓치지 않게).
+// 그 사이에도 또 저장했으면 null(다음에 들어올 때 다시 묻는다). 아직 안 읽었거나 판을 모르는 서버면 묻지 않고 null.
 export async function readChangedReports(api,workspaceId,shown){
   if(!listHeld('meetings')||!listHeld('documents'))return null;
-  const started=saveCount();
-  const [meetings,documents]=await Promise.all([readShared('meetings',workspaceId),readShared('documents',workspaceId)]);
-  if(!meetings||!documents||saveCount()!==started)return null;
   const same=(now,before)=>listInfo(now)?.stamp===listInfo(before)?.stamp;
-  if(same(meetings,shown.meetings)&&same(documents,shown.documents))return null;
-  await addTimeText(api,workspaceId,meetings);
-  return saveCount()!==started?null:{meetings,documents,meetingsChanged:!same(meetings,shown.meetings)};
+  for(let turn=0;turn<2;turn++){
+    const started=saveCount();
+    const [meetings,documents]=await Promise.all([readShared('meetings',workspaceId),readShared('documents',workspaceId)]);
+    if(!meetings||!documents)return null;
+    if(saveCount()!==started)continue;
+    const meetingsChanged=!same(meetings,shown.meetings);
+    if(!meetingsChanged&&same(documents,shown.documents))return null;
+    await addTimeText(api,workspaceId,meetings);
+    if(saveCount()===started)return {meetings,documents,meetingsChanged};
+  }
+  return null;
 }
 
 // 사업영역 달기 AI 추천 한 줄 분(전문·결정·특이사항). 읽지 못하면 빈 글.

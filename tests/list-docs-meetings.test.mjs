@@ -148,6 +148,15 @@ test('다시 들어온 사업 관리: 바뀐 것 없으면 판 하나, 바뀌면
   const old = world({marks: false}), was = {meetings: await old.meets(), documents: await old.docs()}; old.take(); wait(5000); assert.equal(await readChangedReports(old.rt.api, WS, was), null); assert.equal(old.take().length, 0);
 });
 
+test('다시 들어온 사업 관리: 묻는 사이 상관없는 저장이 끝나면 그 답을 버리고 한 번 더 물어 다른 기기의 바뀜을 놓치지 않는다', async () => {
+  const w = world(), shown = {meetings: await w.meets(), documents: await w.docs()}; w.take(); wait(5000);
+  w.find(M, 5).title = '다른 기기'; let once = true; w.state.before = ({table}) => { if (once && table === S) { once = false; fire('kptu:api-saved', {path: '/rest/v1/app_view_prefs'}); } };
+  const got = await readChangedReports(w.rt.api, WS, shown); assert.equal(got?.meetings.find(m => m.id === uid(5)).title, '다른 기기'); assert.equal(names(w.take()).filter(t => t === S).length, 2);
+  // 바뀐 것이 없으면 두 번 물어도 null, 저장이 이어지면 두 번에서 멈춘다.
+  wait(5000); once = true; assert.equal(await readChangedReports(w.rt.api, WS, got), null); w.take();
+  wait(5000); w.state.before = ({table}) => { if (table === S) fire('kptu:api-saved'); }; assert.equal(await readChangedReports(w.rt.api, WS, got), null); assert.equal(names(w.take()).filter(t => t === S).length, 2);
+});
+
 test('자료가 바뀌었다는 앱 안 알림 뒤 읽기는 2초 안이라도 새로 묻는다', async () => {
   const w = world(); await w.docs(); w.find(D, 1).title = '서버 함수가 고침'; w.take(); fire('kptu:documents-changed');
   assert.equal((await w.docs()).find(d => d.id === uid(1)).title, '서버 함수가 고침');
