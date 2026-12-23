@@ -2090,7 +2090,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 폴더 ⋯ [속성 칸…]: 칸 세트 창(note-props.js). 저장은 서버 함수(owner만) 하나, 성공하면 폴더 줄과 열린 노트 속성 줄을 다시 그린다.
   function openFolderProps(folderId, trigger) {
     const f = folderById(folderId); if (!f || !canEditFolders()) return;
-    openPropsEditor({folder: f, folders: () => folders, trigger, onError: text => showToast(text),
+    openPropsEditor({folder: f, folders: () => folders, trigger, onError: text => showToast(text), onNotice: text => showToast(text),
       save: async def => {
         const saved = await setNoteFolderProps(folderId, def, rt);
         folders = folders.map(x => x.id === folderId ? {...x, props_def: saved} : x);

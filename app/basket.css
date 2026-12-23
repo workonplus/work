@@ -1060,7 +1060,19 @@ html #appView #basketView .note-source-line .note-source-chip { max-width:100%; 
 .np-panel { position:fixed; z-index:60; width:360px; max-width:calc(100vw - 16px); max-height:80vh; overflow:auto; margin:0; padding:8px 10px; background:var(--kptu-surface); color:var(--kptu-ink); border:1px solid var(--kptu-border); border-radius:var(--ds-radius-box); box-shadow:var(--kptu-shadow-float); }
 .np-ed { display:flex; flex-direction:column; gap:4px; font-size:var(--ds-text-row); }
 .np-ed[aria-busy="true"], [data-np-ed-body][aria-busy="true"] { opacity:.7; }
-.np-ed-head { margin:0 0 4px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+/* NPSHEET ①안(요청 4327번): 머리 줄 = 제목 + 오른쪽 [완료](공용 머리 줄 단추 가족 .head-btns). 폰 판은 공용 .bottom-sheet-head가, PC 창은 아래 한 줄이 위에 붙인다. */
+.np-ed-head { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:var(--ds-compact-height); margin:0 0 4px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+.np-ed-title { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.np-panel .np-ed-head { position:sticky; top:0; z-index:1; background:var(--kptu-surface); }
+.np-panel :is(input,select,button) { scroll-margin-top:calc(var(--ds-compact-height) + 8px); }
+/* 줄 표시: 저장되면 '저장됨 ✓'가 줄 오른쪽(✕ 왼쪽)에 겹쳐 잠깐 뜬다 — 자리를 미리 잡지 않아 좁은 폭에서도 이름 칸이 줄지 않는다. 실패하면 왼쪽 빨간 선 + '저장 못 함' + 줄 아래 사유. */
+.np-ed-line, .np-ed-opt { position:relative; }
+.np-ed-saved { position:absolute; right:calc(var(--ds-compact-height-sm) + 6px); top:calc(var(--ds-compact-height-sm) / 2); transform:translateY(-50%); padding:0 6px; font-size:var(--ds-text-meta); color:var(--kptu-success); background:var(--kptu-surface); border-radius:var(--ds-radius-control); white-space:nowrap; pointer-events:none; }
+.np-ed-line > .np-ed-saved { top:50%; }
+.np-ed-saved.is-bad { color:var(--kptu-danger); }
+.np-ed-row.is-failed, .np-ed-opt.is-failed { box-shadow:inset 2px 0 0 var(--kptu-danger); padding-left:4px; }
+.np-ed-opt { flex-wrap:wrap; }
+.np-ed-why { flex:1 0 100%; margin:0; font-size:var(--ds-text-meta); color:var(--kptu-danger); }
 .np-ed-row { display:flex; flex-direction:column; gap:2px; padding:2px 0; border-top:1px solid transparent; border-bottom:1px solid transparent; }
 .np-ed-row.np-drop-before { border-top-color:var(--kptu-primary); }
 .np-ed-row.np-drop-after { border-bottom-color:var(--kptu-primary); }
