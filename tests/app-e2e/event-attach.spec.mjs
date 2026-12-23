@@ -200,3 +200,20 @@ test('새 일정 만들기 창도 같은 고르기 칸 — 만든 뒤 그 일정
   await expect.poll(() => state.uploads.map(c => [c.event_id, c.name])).toEqual([['new-ev', '미리 붙일 그림.png']]);
   expect(state.calls.findIndex(c => c.action === 'create-event')).toBeLessThan(state.calls.findIndex(c => c.action === 'attach-file'));
 });
+
+test('새 일정 창: 달력 목록이 오기 전에 열어도, 목록이 오면 [파일 붙이기]가 보인다(전에는 숨은 채 남음)', async ({page}) => {
+  await page.setViewportSize({width: 412, height: 860});
+  const bare = structuredClone(blue); delete bare.files; // 처음 목록만으로는 서버가 첨부를 아는지 모른다
+  await openEmphasisFixture(page, {events: [bare]});
+  await calendarServer(page, [blue]);
+  let go; const held = new Promise(r => { go = r; }); let asked = 0;
+  await page.route(u => new URL(u).pathname === '/functions/v1/google-calendar' && new URL(u).searchParams.get('action') === 'events', async route => { asked++; await held; return route.fallback(); });
+  await page.evaluate(() => { void window.KPTUCalendarPersistence.refresh({force: true}); });
+  await expect.poll(() => asked).toBe(1);
+  await page.evaluate(() => { void window.KPTUEventCreate.open({title: '예시 새 일정'}); });
+  await expect(page.locator('#eventModal')).toBeVisible(); await expect(page.locator('#eventGoogleCalendar')).not.toHaveValue('');
+  await expect(page.locator('#eventTaskFiles')).toBeHidden();
+  go();
+  await expect(page.locator('#eventTaskFiles [data-gt-pick]')).toBeVisible(); await expect(page.locator('#eventTaskFiles [data-gt-pick]')).toBeEnabled();
+  await expect(page.locator('#eventTitle')).toHaveValue('예시 새 일정');
+});

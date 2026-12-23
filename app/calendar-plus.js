@@ -54,16 +54,18 @@ function cmPaintMode(){
 }
 // TASK-추가창파일: [파일 붙이기] in the 할 일 등록 window (also opened by the quick inputs' [+]), once the task-file table answers.
 // The files go up after Google made the task (cmSaveTask), through the same path as the task list's ⋯ → 파일 붙이기.
-let cmFiles=null,cmFilesOn=false,cmFilesOwner='';
+let cmFiles=null,cmFilesOn=false,cmFilesOwner='',cmEventFilesOn=false;
 function cmEnsureFiles(){if(cmFiles)return cmFiles;const memo=document.querySelector('#eventDescription')?.closest('label');if(!memo)return null;const host=document.createElement('div');host.id='eventTaskFiles';memo.after(host);cmFiles=mountNewTaskFilePick(host,{isBusy:()=>cmSavePending,onError:text=>cmStatus(text,!!text)});return cmFiles}
 // The answer is asked for when the calendar loads and when the window opens, so the row is laid out before [할 일] is pressed:
 // on a phone this window sits on the bottom edge and a row that came in late would push the fields above it upward.
 function cmAskFiles(){const owner=cmOwner();if(owner)void taskFilesAvailable().then(yes=>{if(yes&&owner===cmOwner()&&!cmFilesOn)cmPaintFiles()})}
-function cmPaintFiles(){const f=cmEnsureFiles();if(!f)return;const owner=cmOwner();if(cmFilesOwner!==owner){cmFilesOwner=owner;cmFilesOn=false}if(!cmFilesOn&&owner&&taskFilesKnown())cmFilesOn=true;const on=(cmMode==='task'?cmFilesOn:eventFilesReady())&&!cmSaved;
+function cmPaintFiles(){const f=cmEnsureFiles();if(!f)return;const owner=cmOwner();if(cmFilesOwner!==owner){cmFilesOwner=owner;cmFilesOn=cmEventFilesOn=false}if(eventFilesReady())cmEventFilesOn=true;if(!cmFilesOn&&owner&&taskFilesKnown())cmFilesOn=true;const on=(cmMode==='task'?cmFilesOn:cmEventFilesOn)&&!cmSaved;
   // TEST-홈빠른입력안정화: until this load's answer, [할 일] keeps the row's place (unseen); a no frees it.
   const host=document.querySelector('#eventTaskFiles'),place=(show,wait)=>{host.hidden=!show&&!wait;host.toggleAttribute('data-gt-pick-wait',!show&&wait);f.render()};
-  place(on,!on&&cmMode==='task'&&!cmSaved&&!!owner);
+  // [일정]은 달력 목록의 답으로 안다(cmEventFilesOn, 한 번 알면 그대로): 목록을 읽는 중이면 자리만 두고, 오면(kptu:google-events) 다시 정한다.
+  place(on,!on&&!cmSaved&&!!owner&&(cmMode==='task'||window.KPTUCalendarPersistence?.state?.()==='loading'));
   if(cmMode==='task'&&!cmFilesOn&&owner)void taskFilesAvailable().then(yes=>{if(owner!==cmOwner())return;if(yes)cmFilesOn=true;if(cmMode==='task'&&!cmSaved)place(yes,false)})}
+window.addEventListener('kptu:google-events',()=>{const modal=document.querySelector('#eventModal');if(cmMode==='event'&&modal&&!modal.classList.contains('hidden'))cmPaintFiles()});
 let cmFormOwner=window.KPTURuntime.context.read()?.user?.id;
 const cmProjectButton=()=>document.querySelector('#eventTaskProject');
 function cmPaintProject(){const b=cmProjectButton();if(!b)return;const name=cmProjectRows.find(x=>x.project.id===cmProject)?.project.name||'',label=document.createElement('span'),arrow=document.createElement('span');label.className='event-project-name';label.textContent=cmProject&&name?(areaChipText(areaTree(catalogAreas(cmProjectRows)),'p:'+cmProject)||name):'선택 안 함';label.dataset.empty=String(!(cmProject&&name));arrow.className='event-project-arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent='▾';b.replaceChildren(label,arrow);b.setAttribute('aria-label',cmProject&&name?word('사업영역: ')+label.textContent:word('사업영역'))}
@@ -234,7 +236,7 @@ async function cmSaveGoogle(){
   if(cmMode==='task')return cmSaveTask();if(cmSavePending)return false;
   let body;
   try{const f=cmForm(),calendar=document.querySelector('#eventGoogleCalendar').value;if(!calendar)throw new Error('Google 세부 캘린더를 선택해 주세요.');body={action:cmSaved?.kind==='event'?'update-event':'create-event',calendar_id:cmSaved?.kind==='event'?cmSaved.record.calendarId:calendar,...(cmSaved?.kind==='event'?{event_id:cmSaved.record.id}:{}),title:f.title,memo:f.memo,location:f.location,color_hex:f.color_hex,all_day:f.allDay,organization_ids:[...(window.__KPTU_SELECTED_EVENT_ORGS__?.()||[])]};if(cmSaved?.kind==='event'&&calendar!==cmSaved.record.calendarId)body.target_calendar_id=calendar;if(f.allDay){body.start_date=f.startDate;body.end_date=f.endDate}else{body.start_iso=f.start_iso;body.end_iso=f.end_iso}}catch(e){cmStatus(e.message||String(e),true);return false}
-  const r={owner:cmOwner(),epoch:cmSession(),seq:cmFormEpoch,snapshot:cmSnapshot(),selected:document.querySelector('#eventGoogleCalendar').value,files:!cmSaved&&eventFilesReady()?cmFiles?.files()||[]:[],areas:cmEventAreas(),onCreated:cmOnCreated,saved:cmSaved};if(!r.owner){cmStatus('로그인이 필요합니다.',true);return false}
+  const r={owner:cmOwner(),epoch:cmSession(),seq:cmFormEpoch,snapshot:cmSnapshot(),selected:document.querySelector('#eventGoogleCalendar').value,files:!cmSaved&&cmEventFilesOn?cmFiles?.files()||[]:[],areas:cmEventAreas(),onCreated:cmOnCreated,saved:cmSaved};if(!r.owner){cmStatus('로그인이 필요합니다.',true);return false}
   const prior=cmAttempts.get('event');if(!cmSaved&&prior?.owner===r.owner&&prior.epoch===r.epoch){if(prior.pending)cmStatus('앞선 일정을 저장 중입니다. 결과를 기다려 주세요.');else cmUnknownNotice('event','앞선 일정의 저장 결과를 확인해 주세요. 새로 만들지 않았어요.');return false}
   const button=document.querySelector('#saveEventBtn'),label=button.textContent;cmRequest=r;cmRunStart(r);cmSavePending=true;cmSetBusy(true);button.textContent='저장 중…';cmStatus('Google Calendar에 저장 중…');let attempt=null;
   try{
