@@ -17,11 +17,11 @@ export async function readPeople(rt) {
 }
 /** 누구인지 물어볼 얼굴. '그 사람 아님' 짝을 함께 받아 다시 묻지 않게 한다. */
 export const readAsks = async rt => rows(await rt.api(faces(rt, `state=eq.pending&cand_person_id=not.is.null&select=${FACE_COLS},cand_person_id,nots:app_photo_face_nots(person_id)&order=taken_day.desc.nullslast,id&limit=${ASK_MAX}`)));
-/** 한 사람(또는 이름 없는 묶음)의 얼굴 한 쪽: {faces, more}. 최근 사진 먼저. */
+/** 한 사람(또는 이름 없는 묶음)의 얼굴 한 쪽: {faces, more, read}(read = 서버에서 읽은 줄 수 — 못 쓰는 줄도 센다. 다음 쪽 자리는 이것으로). 최근 사진 먼저. */
 export async function readFaces(rt, {person = '', group = ''}, offset = 0) {
   const who = person ? `state=in.(auto,me)&person_id=eq.${encodeURIComponent(person)}` : `state=eq.cluster&cluster_id=eq.${encodeURIComponent(group)}`;
   const got = rows(await rt.api(faces(rt, `${who}&select=${FACE_COLS},state&order=taken_day.desc.nullslast,item_key.desc,id&limit=${PAGE}&offset=${offset}`)));
-  return {faces: got.map(r => { const f = toFace(r.id, r.source, r.item_key, r.box); return f && {...f, day: r.taken_day || '', state: r.state}; }).filter(Boolean), more: got.length === PAGE};
+  return {faces: got.map(r => { const f = toFace(r.id, r.source, r.item_key, r.box); return f && {...f, day: r.taken_day || '', state: r.state}; }).filter(Boolean), more: got.length === PAGE, read: got.length};
 }
 const patch = async (rt, ids, where, body) => { for (const part of parts(ids)) await rt.api(faces(rt, `${where}&id=in.(${part.join(',')})`), {method: 'PATCH', prefer: 'return=minimal', body}); };
 const addNots = async (rt, person, ids) => { for (const part of parts(ids)) await rt.api('/rest/v1/app_photo_face_nots?on_conflict=face_id,person_id', {method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: part.map(id => ({workspace_id: workspace(rt), face_id: id, person_id: person}))}); };
@@ -29,12 +29,19 @@ const dropNots = async (rt, person, ids) => { for (const part of parts(ids)) awa
 
 /**
  * 한꺼번에 확인: yes = 이 사람 맞음, no = 아님. 중간에 끊겨도 틀린 결과가 남지 않는 차례(설계 5절):
- * '아님' 짝 → 아닌 얼굴 비우기 → 맞는 얼굴 넣기. 그사이 폰이 바꾼 얼굴은 건드리지 않게 '아직 이 사람인지 묻는 중'인 줄만 바꾼다.
+ * '아님' 짝 → 아닌 얼굴 비우기 → 맞는 얼굴의 옛 '아님' 지우기 → 맞는 얼굴 넣기. 그사이 폰이 바꾼 얼굴은 건드리지 않게 '아직 이 사람인지 묻는 중'인 줄만 바꾼다.
  */
 export async function judgeFaces(rt, person, yes, no) {
   const asking = `state=eq.pending&cand_person_id=eq.${encodeURIComponent(person)}`;
   if (no.length) { await addNots(rt, person, no); await patch(rt, no, asking, {cand_person_id: null}); }
-  if (yes.length) await patch(rt, yes, asking, {state: 'me', person_id: person, cand_person_id: null});
+  // 맞는 얼굴에 남은 '아님' 짝(앞 저장이 중간에 끊긴 때)을 먼저 지운다 — 넣은 얼굴에 '이 사람 아님'이 함께 남지 않게(설계 1-2절).
+  if (yes.length) { await dropNots(rt, person, yes); await patch(rt, yes, asking, {state: 'me', person_id: person, cand_person_id: null}); }
+}
+/** 끊긴 확인의 뒷정리: '아님' 짝은 적혔는데 아직 그 사람인지 묻는 채로 남은 얼굴을 자리 없는 얼굴로 돌린다(그대로 두면 아무도 다시 묻지도 묶지도 않는다). */
+export async function tidyAsks(rt, asks) {
+  const by = new Map();
+  for (const r of asks) if ((r?.nots || []).some(n => n?.person_id === r.cand_person_id)) (by.get(r.cand_person_id) || by.set(r.cand_person_id, []).get(r.cand_person_id)).push(r.id);
+  for (const [person, list] of by) await patch(rt, list, `state=eq.pending&cand_person_id=eq.${encodeURIComponent(person)}`, {cand_person_id: null});
 }
 /** 확인 되돌리기: 거꾸로. 아직 내가 바꾼 그대로인 줄만 돌린다. */
 export async function undoJudge(rt, person, yes, no) {
@@ -48,39 +55,47 @@ const clusters = (rt, query) => `/rest/v1/app_photo_clusters?workspace_id=eq.${e
 const inGroup = group => `state=eq.cluster&cluster_id=eq.${encodeURIComponent(group)}`;
 const TO_GROUP = group => ({state: 'cluster', cluster_id: group, person_id: null, cand_person_id: null});
 const keepGroup = (rt, group) => rt.api('/rest/v1/app_photo_clusters?on_conflict=id', {method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: [{id: group, workspace_id: workspace(rt)}]});
-// 새로 만든 사람을 없던 일로: 얼굴을 모두 묶음으로 돌려놓은 다음에만 사람 줄을 지운다(사람 줄을 지우면 그 사람 얼굴도 지워진다).
-async function unmake(rt, group, person) {
-  await keepGroup(rt, group);
-  await rt.api(faces(rt, `state=in.(auto,me)&person_id=eq.${encodeURIComponent(person)}`), {method: 'PATCH', prefer: 'return=minimal', body: TO_GROUP(group)});
-  await rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'DELETE', prefer: 'return=minimal'});
+// 그 사람에게 얼굴이 하나도 없을 때만 사람 줄을 지운다(사람 줄을 지우면 그 사람 얼굴 줄도 지워진다). 남아 있으면 사람을 그대로 둔다.
+async function dropEmpty(rt, person) {
+  if (rows(await rt.api(faces(rt, `person_id=eq.${encodeURIComponent(person)}&select=id&limit=1`))).length) return false;
+  await rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'DELETE', prefer: 'return=minimal'}); return true;
 }
-// 옮기다 실패했을 때: 옮겨진 얼굴이 없으면 만든 사람만 지우고, 답만 끊기고 실제로 옮겨졌으면 돌려놓는다. 빈 사람이 목록에 남지 않게.
-async function takeBack(rt, group, person) {
-  const got = rows(await rt.api(faces(rt, `person_id=eq.${encodeURIComponent(person)}&select=id&limit=1`)));
-  if (got.length) return unmake(rt, group, person);
-  return rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'DELETE', prefer: 'return=minimal'});
+// 묶음의 얼굴 번호를 끝까지(서버는 한 번에 1,000줄까지만 준다).
+async function groupIds(rt, group) {
+  const out = [];
+  for (;;) {
+    const got = rows(await rt.api(faces(rt, `${inGroup(group)}&select=id&order=id&limit=${ASK_MAX}${out.length ? `&id=gt.${out.at(-1)}` : ''}`)));
+    out.push(...got.map(r => r.id)); if (got.length < ASK_MAX) return out;
+  }
 }
 /**
  * 이름 없는 묶음을 한 사람으로: name이 있으면 새 사람(person = 새 번호)을 만들고, 없으면 있는 사람에 더한다. 되돌릴 것을 돌려준다.
- * 얼굴 옮기기는 요청 하나라 일부만 옮겨지지 않는다. 새 사람을 만들고 옮기다 실패하면 만든 사람을 거둔다.
+ * 얼굴 옮기기는 요청 하나라 일부만 옮겨지지 않는다. 옮길 번호는 먼저 끝까지 읽어 둔다 — 옮긴 답은 1,000줄에서 잘릴 수 있어 되돌리기가 거기에 기대지 않는다.
  */
 export async function nameGroup(rt, group, person, name = '') {
+  const before = await groupIds(rt, group); if (!before.length) throw new Error('people');
   if (name) await rt.api(people(rt), {method: 'POST', prefer: 'return=minimal', body: {id: person, workspace_id: workspace(rt), name}});
-  let moved;
+  let moved = before;
   try {
-    moved = rows(await rt.api(faces(rt, `${inGroup(group)}&select=id`), {method: 'PATCH', prefer: 'return=representation', body: {state: 'auto', person_id: person, cluster_id: null}})).map(r => r.id);
-    if (!moved.length) throw new Error('people');
-  } catch (error) { if (name) await takeBack(rt, group, person).catch(() => {}); throw error; }
+    const got = rows(await rt.api(faces(rt, `${inGroup(group)}&select=id`), {method: 'PATCH', prefer: 'return=representation', body: {state: 'auto', person_id: person, cluster_id: null}})).map(r => r.id);
+    if (!got.length) throw new Error('people');
+    moved = [...new Set([...before, ...got])]; // 읽고 옮기는 사이 폰이 더한 얼굴도
+  } catch (error) {
+    // 답만 끊기고 실제로는 옮겨졌을 수 있다: 번호대로 돌려놓는다. 그것도 안 되면 얼굴이 하나도 없는 것을 확인한 때만 만든 사람을 거둔다.
+    if (name) await undoName(rt, {group, person, made: true, moved: before, nots: []}).catch(() => dropEmpty(rt, person)).catch(() => {});
+    throw error;
+  }
   // 뒷정리(실패해도 결과는 맞다): 이 사람이 아니라고 했던 짝과 빈 묶음 줄.
   const nots = name ? [] : await cutNots(rt, person, moved);
   await rt.api(clusters(rt, `id=eq.${encodeURIComponent(group)}`), {method: 'DELETE', prefer: 'return=minimal'}).catch(() => {});
   return {group, person, made: !!name, moved, nots};
 }
+/** 되돌리기: 옮긴 번호만 묶음으로. 새로 만든 사람은 남은 얼굴이 없을 때만 지운다. */
 export async function undoName(rt, {group, person, made, moved, nots}) {
-  if (made) return unmake(rt, group, person);
   await keepGroup(rt, group);
   await patch(rt, moved, `state=eq.auto&person_id=eq.${encodeURIComponent(person)}`, TO_GROUP(group));
   if (nots.length) await addNots(rt, person, nots);
+  if (made) await dropEmpty(rt, person);
 }
 export const renamePerson = (rt, person, name) => rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'PATCH', prefer: 'return=minimal', body: {name}});
 /** [안 모으기]: 묶음에 때만 적는다. 숫자값을 비우는 정리는 10분 뒤 폰 앱이 한다(photo-people-db-fix.md). */
@@ -91,21 +106,12 @@ const ofPerson = person => `state=in.(auto,me)&person_id=eq.${encodeURIComponent
 const ids = list => list.map(f => f.id);
 // 옮기기 전 상태(폰이 넣음·내가 정함)대로 되돌린다. where = 아직 내가 바꾼 그대로인 줄만.
 async function putBack(rt, list, where, person) { for (const state of ['auto', 'me']) await patch(rt, ids(list.filter(f => (f.state === 'me' ? 'me' : 'auto') === state)), where, {state, person_id: person, cand_person_id: null}); }
-// 만든 사람에게 옮겨진 얼굴이 하나도 없을 때만 그 사람을 지운다(사람 줄을 지우면 얼굴도 지워진다).
-async function dropEmpty(rt, person) {
-  try { if (!rows(await rt.api(faces(rt, `person_id=eq.${encodeURIComponent(person)}&select=id&limit=1`))).length) await rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'DELETE', prefer: 'return=minimal'}); } catch {}
-}
-// 만들었던 사람 거두기: 그사이 더해진 얼굴이 있으면 자리 없는 얼굴로 남긴 뒤 사람을 지운다.
-async function unmakePerson(rt, person) {
-  await rt.api(faces(rt, ofPerson(person)), {method: 'PATCH', prefer: 'return=minimal', body: {state: 'pending', person_id: null, cand_person_id: null}});
-  await rt.api(people(rt, `id=eq.${encodeURIComponent(person)}`), {method: 'DELETE', prefer: 'return=minimal'});
-}
 /** 고른 얼굴을 다른 사람으로(내가 정한 것 = me). name이 있으면 그 이름의 새 사람(to = 새 번호)을 만들어 옮긴다. list = [{id, state}]. */
 export async function moveFaces(rt, from, to, list, name = '') {
   if (name) await rt.api(people(rt), {method: 'POST', prefer: 'return=minimal', body: {id: to, workspace_id: workspace(rt), name}});
   try { await patch(rt, ids(list), ofPerson(from), {state: 'me', person_id: to}); }
   catch (error) {
-    if (name) await dropEmpty(rt, to);
+    if (name) await dropEmpty(rt, to).catch(() => {});
     throw error;
   }
   const nots = name ? [] : await cutNots(rt, to, ids(list));
@@ -120,7 +126,7 @@ async function cutNots(rt, person, list) {
 export async function undoMove(rt, {from, to, list, nots, made}) {
   await putBack(rt, list, ofPerson(to), from);
   if (nots.length) await addNots(rt, to, nots);
-  if (made) await unmakePerson(rt, to);
+  if (made) await dropEmpty(rt, to); // 그사이 더해진 얼굴이 있으면 새 사람을 그대로 둔다
 }
 /** 이 사람 아님: '아님' 짝을 먼저 적고 얼굴을 자리 없는 얼굴로. 폰이 다음 묶기 때 다시 견준다(이 사람은 빼고). */
 export async function notFaces(rt, person, list) { await addNots(rt, person, ids(list)); await patch(rt, ids(list), ofPerson(person), {state: 'pending', person_id: null, cand_person_id: null}); return {person, list}; }
@@ -158,11 +164,11 @@ export async function placeFace(rt, face, to, name = '') {
   try {
     const got = rows(await rt.api(faces(rt, `${isAt(face)}&id=eq.${encodeURIComponent(face.id)}&select=id`), {method: 'PATCH', prefer: 'return=representation', body: {state: 'me', person_id: to, cluster_id: null, cand_person_id: null}}));
     if (!got.length) throw new Error('people');
-  } catch (error) { if (name) await dropEmpty(rt, to); throw error; }
+  } catch (error) { if (name) await dropEmpty(rt, to).catch(() => {}); throw error; }
   return {face, to, made: !!name, nots: name ? [] : await cutNots(rt, to, [face.id])};
 }
 export async function undoPlace(rt, {face, to, made, nots}) {
   await patch(rt, [face.id], `state=eq.me&person_id=eq.${encodeURIComponent(to)}`, placeOf(face));
   if (nots.length) await addNots(rt, to, nots);
-  if (made) await unmakePerson(rt, to);
+  if (made) await dropEmpty(rt, to);
 }
