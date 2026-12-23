@@ -66,7 +66,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
 
   test('뒤로가기: 판 → 한 벌 → 지난 옷 → 옷장 → 앞 화면, 한 겹씩', async ({ page }) => {
     const { errors } = await open(page, width, height, { query: '?view=home', folders: withDefs(), notes: [...clothes(), ...gone()] });
-    await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await expect(names(page)).toHaveCount(3); await opener(page).click(); await ask(page, 111, '사유·날짜 수정');
+    await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await view(page).locator('[data-lw-tab="cloth"]').click(); await expect(names(page)).toHaveCount(3); await opener(page).click(); await ask(page, 111, '사유·날짜 수정');
     await expect(reason(page, '당근')).toHaveAttribute('aria-pressed', 'true'); await expect(sheet(page).locator('[data-lt-price]')).toHaveValue('20,000'); await expect(sheet(page).locator('[data-lt-day]')).toHaveValue('2026-09-01');
     await page.goBack(); await expect(sheet(page)).toHaveCount(0); await expect(detail(page)).toBeVisible(); await page.goBack(); await expect(detail(page)).toBeHidden(); await expect(names(page)).toHaveText(['가상 줄무늬 니트', '가상 체크 바지']);
     await page.goBack(); await expect(names(page)).toHaveCount(3); expect(await now(page)).toBe('wardrobe'); await page.goBack(); await expect.poll(() => now(page)).toBe('home'); expect(errors).toEqual([]);

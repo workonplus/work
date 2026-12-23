@@ -76,7 +76,7 @@ test('다른 기기가 먼저 읽어 새 지문을 적어 둠: 옷장에 다시 
   const { s, row, errors, pictures, got } = await open(page, 412, 860, { notes: mine }); await is(card(page, 101), 'red'); await expect(card(page, 102).locator('[data-diary-photo="f1"]')).toBeVisible();
   pictures[KNIT] = box(BLUE); /* 옛 사본은 남아 있다 */ for (const [n, ver] of [[101, { pic: 'a2' }], [102, { photo: 'p2' }]]) { const m = row(U(n)).metadata; row(U(n)).metadata = { ...m, wardrobe: { ...m.wardrobe, sheet: { ...m.wardrobe.sheet, ver } } }; }
   s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2'), links: [{ id: PHOTO, v: 'p2' }] };
-  await page.evaluate(() => window.KPTURouter.go('home', { source: 'delegated' })); await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await is(card(page, 101), 'blue');
+  await page.evaluate(() => window.KPTURouter.go('home', { source: 'delegated' })); await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await view(page).locator('[data-lw-tab="cloth"]').click(); await is(card(page, 101), 'blue');
   await expect(card(page, 102).locator('[data-diary-photo="f1"]')).toBeVisible(); expect(got(PHOTO)).toEqual([]); expect(errors).toEqual([]);
 });
 
@@ -108,7 +108,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(`바뀐 직후 
     await card(page, 101).locator('[data-lw-open]').click(); await expect(detail(page).locator('[data-lw-art] .diary-photo')).toHaveAttribute('data-state', 'link');
     s.picBad = false; await later(page, 61000); await back(page); await is(detail(page).locator('[data-lw-art]'), 'blue'); await detail(page).locator('[data-lw-back]').click(); for (const n of [101, 102]) await is(card(page, n), 'blue');
     s.picBad = true; pictures[KNIT] = box(RED); s.sheet = { ...s.sheet, stamp: 's3', pics: PICS('a3') }; await later(page, 61000); await back(page); await expect(card(page, 101).locator('.diary-photo')).toHaveAttribute('data-state', 'link'); s.picBad = false;
-    await page.evaluate(() => window.KPTURouter.go('home', { source: 'delegated' })); await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await is(card(page, 101), 'red'); expect(errors).toEqual([]);
+    await page.evaluate(() => window.KPTURouter.go('home', { source: 'delegated' })); await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await view(page).locator('[data-lw-tab="cloth"]').click(); await is(card(page, 101), 'red'); expect(errors).toEqual([]);
   });
 
   test('코디 그림을 못 받으면 앞 그림이 남고 다음에 돌아오면 새 그림', async ({ page }) => {

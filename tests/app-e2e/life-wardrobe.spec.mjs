@@ -44,7 +44,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
 
   test('한 벌: 사진 크게, 계절 한 줄·원은 값 옆, 노트 머리·본문 안내·관련 칸 없음, 뒤로가기 = 목록 → 앞 화면', async ({ page }) => {
     const { errors } = await open(page, width, height, { query: '?view=home' });
-    await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' }));
+    await page.evaluate(() => window.KPTURouter.go('wardrobe', { source: 'delegated' })); await view(page).locator('[data-lw-tab="cloth"]').click();
     await expect(cards(page)).toHaveCount(3);
     await openCloth(page, 103);
     const hero = await detail(page).locator('.lw-hero').boundingBox();
@@ -219,7 +219,7 @@ test('노트 폴더 ⋯: 옷장이 이미 있으면 [생활 옷장으로]가 없
   await page.evaluate(() => window.KPTURouter.go('basket', { source: 'delegated' })); await chooseBasketKind(page, 'note');
   await page.locator(`#basketView [data-nx-tree] [data-nx-folder="${U(5)}"]`).first().click({ button: 'right' });
   await page.locator('#noteDocMenu [data-nx-wardrobe]').click();
-  await expect.poll(() => now(page)).toBe('wardrobe'); await expect(names(page)).toHaveText(['가상 외투']);
+  await expect.poll(() => now(page)).toBe('wardrobe'); await view(page).locator('[data-lw-tab="cloth"]').click(); await expect(names(page)).toHaveText(['가상 외투']);
   expect(s.folders[0].table_view.life).toBe('wardrobe'); expect(s.folders[0].props_def.length).toBe(19);
 });
 
@@ -251,7 +251,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(`자세히 ${la
     const row = view(page).locator(`[data-lw-card="${U(101)}"]`), pic = await row.locator('.lw-pic').boundingBox(), text = await row.locator('.lw-t').boundingBox(), conds = await row.locator('[data-lw-cond]').first().boundingBox();
     expect(text.x).toBeGreaterThan(pic.x + pic.width); expect(conds.x).toBeGreaterThan(pic.x + pic.width - 1); expect(conds.y).toBeGreaterThan(text.y);
     expect(await over(page)).toBeLessThanOrEqual(0);
-    await page.evaluate(() => window.KPTURouter.go('home')); await page.evaluate(() => window.KPTURouter.go('wardrobe')); await expect(view(page).locator('.lw-rows')).toBeVisible();
+    await page.evaluate(() => window.KPTURouter.go('home')); await page.evaluate(() => window.KPTURouter.go('wardrobe')); await view(page).locator('[data-lw-tab="cloth"]').click(); await expect(view(page).locator('.lw-rows')).toBeVisible();
     await look.click(); await expect(view(page).locator('.lw-grid')).toBeVisible(); await expect.poll(() => s.views.at(-1)?.p_view).toEqual({ wardrobe: { on: true }, life: 'wardrobe' });
     s.fail.add('view'); await look.click(); await expect(look).toHaveAttribute('aria-pressed', 'false'); await expect(view(page).locator('.lw-grid')).toBeVisible();
     expect(errors).toEqual([]);
