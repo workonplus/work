@@ -12,6 +12,7 @@
 // 모아 보기 줄(memoRowHtml)은 memo-lines.js(MML1 — 밑줄 목록 줄과 같은 공용 줄 부품·⋯ 메뉴). 여기는 칩 줄(memoChipsHtml)만.
 import {partStyles} from './part-styles.js';
 import {MEMO_LIMITS, memoDraft, memosOf} from './memo-model.mjs';
+import {saveAsking, lostText} from './save-guard.mjs';
 import {memosNow, memoState, loadMemos, onMemos, leaveMemo, editMemo} from './memo-store.js';
 import {takeMemoReveal, onMemoReveal} from './memo-reveal.js';
 import {noteLineDate} from './note-tree.mjs';
@@ -33,7 +34,7 @@ let seq = 0;
 // 원문 아래 메모 칸. onChange() = 메모 수가 바뀜(껍데기가 목록 쪽 수만 다시 맞출 때).
 export function createMemoThread({onChange = () => {}} = {}) {
   const uid = `memoText${++seq}`;
-  let box = null, target = null, busy = false, editing = null, editText = '', reveal = null, flashId = null, flashUntil = 0, waitTimer = 0, waitLeft = 180, wantWrite = false;
+  let box = null, target = null, busy = false, editing = null, editText = '', editBase = null, reveal = null, flashId = null, flashUntil = 0, waitTimer = 0, waitLeft = 180, wantWrite = false;
   const drafts = new Map(); // 원문 열쇠 → 쓰던 글(화면 메모리만)
   const key = () => (target ? `${target.type}:${target.id}` : '');
   // [남기기]는 글자가 있을 때만 누를 수 있다(빈 칸·빈칸만이면 흐리게). 저장 중에는 save()가 끈다.
@@ -62,7 +63,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
   function onLine(e) {
     const b = e.target.closest?.('[data-cm-line]'); if (!b || busy) return;
     const m = memosNow().find(x => x.id === b.dataset.cmLine);
-    if (m && editing !== m.id) { editing = m.id; editText = m.body; paint(); }
+    if (m && editing !== m.id) { editing = m.id; editText = m.body; editBase = m; paint(); }
     const field = box?.querySelector(m ? '[data-cm-edit-text]' : '[data-cm-text]'); if (!field) return;
     field.focus({preventScroll: true}); field.scrollIntoView({block: 'nearest', behavior: 'instant'});
     if (!m) field.classList.add('memo-th-open');
@@ -74,7 +75,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (!m || busy || editing) return false;
     const items = withMemoTies([!memoState().legacy && {id: 'edit', label: '메모 수정'}, {id: 'copy', label: '복사'}, {id: 'delete', label: '메모 삭제', last: true}], m);
     return openRowMenu(trigger || row, {key: `memo-th:${id}`, label: '메모', items, at, row, run: key => {
-      if (key === 'edit') { editing = m.id; editText = m.body; paint(); }
+      if (key === 'edit') { editing = m.id; editText = m.body; editBase = m; paint(); }
       else if (key === 'copy') void copyText(m.body || '').then(ok => notify(ok ? '복사했어요' : '복사하지 못했어요. 다시 눌러 주세요.', {error: !ok, record: false}));
       else if (key === 'delete') void remove(m.id);
       else runMemoTies(key, m, trigger?.isConnected ? trigger : row);
@@ -145,8 +146,10 @@ export function createMemoThread({onChange = () => {}} = {}) {
     let body;
     try { body = memoDraft(editText); } catch (e) { notify(e.message, {error: true, record: false}); return; }
     const id = editing; busy = true;
-    try { await editMemo(id, body); if (editing === id) { editing = null; editText = ''; } paint(); box?.querySelector(`[data-cm-row="${CSS.escape(id)}"]`)?.focus({preventScroll: true}); }
-    catch { notify('메모를 수정하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
+    // 앱 점검 03: 고치는 사이 다른 곳에서 바뀐 메모면 묻는다. 아니오·실패면 고치던 칸과 글이 그대로 남는다.
+    const button = () => box?.querySelector('[data-cm-edit-save]') || null;
+    try { await saveAsking(base => editMemo(id, body, base), editBase, button, () => editing === id); if (editing === id) { editing = null; editText = ''; } paint(); box?.querySelector(`[data-cm-row="${CSS.escape(id)}"]`)?.focus({preventScroll: true}); }
+    catch (e) { notify(['note_changed', 'note_missing'].includes(e?.code) ? (editing === id ? e.message : lostText(e)) : '메모를 수정하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
     finally { busy = false; }
   }
   async function remove(id) {

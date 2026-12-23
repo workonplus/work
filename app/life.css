@@ -92,6 +92,7 @@
 /* 실측 숫자 칸: 이름 + 숫자 cm를 한 줄에 둘씩, 넘치면 다음 줄 */
 .lw-sizes{ flex:1 1 0; display:grid; grid-template-columns:repeat(auto-fill,minmax(8.5em,1fr)); gap:0 var(--ds-button-gap); min-width:0; }
 #appView .lw-size{ display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:var(--ds-chip-row-gap); min-width:0; min-height:var(--ds-bar-touch); margin:0; font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); }
+#appView .lw-size:has(.kptu-unsaved),.lw-size .lw-unit:has(.kptu-unsaved){ flex-wrap:wrap; justify-content:flex-end; max-width:100%; } /* 좁은 칸이라 '저장 안 됨'이 붙은 숫자는 아랫줄로 */
 .lw-size > span:first-child{ color:var(--kptu-muted); white-space:nowrap; }
 #appView .lw .lw-size .lw-unit input,.lw-form .lw-field .lw-size input[type="text"]{ flex:none; width:5ch; text-align:right; }
 .lw-fits{ display:inline-flex; flex-wrap:nowrap; flex:none; }
