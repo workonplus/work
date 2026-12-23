@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   createTgBot, sameSecret, sessionKeyOf, seal, unseal, refreshScope, splitPlain, pkceVerifier, safeDetail, sha256Hex,
-  SERVER_FNS, SCREEN_FNS, SERVICE_READS, SECRET_HEADER, TICK_HEADER, LIMITS,
+  SERVER_FNS, SCREEN_FNS, SERVICE_READS, DRIVE_READS, SECRET_HEADER, TICK_HEADER, LIMITS,
 } from '../supabase/functions/_shared/tg-bot/core.mjs';
 import * as commands from '../supabase/functions/_shared/tg-bot/commands.mjs';
 import { feature as records } from '../supabase/functions/_shared/tg-bot/features/records.mjs';
@@ -98,6 +98,7 @@ async function world(over = {}) {
       const out = await fn(args, call);
       return out instanceof Response ? out : json(out);
     }
+    if (u === `${SB}/functions/v1/basket-files?action=mcp-attach`) return json({ ok: true, result: { ok: true, kind: 'note', id: NOTE, action: 'attach' }, file: { drive_file_id: 'drive-1', file_name: '가상.pdf' } });
     if (u.includes('/rest/v1/')) { call.service = auth === 'Bearer service-key'; return json([{ ok: true }]); }
     return json({ message: 'unexpected' }, 500);
   };
@@ -383,6 +384,39 @@ test('ctx.serviceFetch: 정한 세 표의 그 사용자 한 줄만, GET만, tgb_
   const other = await world({ features: [feature(true)], user: { app_mcp_write: () => ({ result: { ok: true, user_id: WS } }) } });
   await other.bot.handle(hook({ message: msg('노트 가상회의') }));
   assert.deepEqual(out, Array(9).fill(403));
+});
+
+test('ctx.serviceFetch 드라이브 연결: 자료실 도구가 문지기를 지난 요청에서만, 그 작업공간 줄만', async () => {
+  const out = [];
+  const paths = [
+    `/rest/v1/app_drive_connections?select=*&workspace_id=eq.${WS}`,
+    `/rest/v1/app_drive_connection_clients?workspace_id=eq.${WS}&select=client_id`,
+    `/rest/v1/app_drive_settings?select=*&workspace_id=eq.${WS}`,
+    '/rest/v1/public_policy_drive_config?id=eq.1&select=client_id',
+    `/rest/v1/app_drive_connections?select=*&workspace_id=eq.${USER}`,
+    `/rest/v1/app_drive_connections?select=*&or=(workspace_id.eq.${WS},workspace_id.eq.${USER})&workspace_id=eq.${WS}`,
+    '/rest/v1/app_drive_connections?select=*',
+  ];
+  const feature = (first) => ({ id: 'probe', commands: { 노트: { help: '', run: async (ctx) => {
+    if (first) out.push((await ctx.tool('tgb_library_file', { id: NOTE })).ok);
+    for (const path of paths) out.push((await ctx.serviceFetch(path)).status);
+    out.push((await ctx.attach('web2_attach_drive_file', { kind: 'note', id: NOTE })).data);
+    return null;
+  } } }, actions: {} });
+  const w = await world({ features: [feature(true)], user: { app_mcp_write: () => ({ result: { ok: true } }) } });
+  await w.bot.handle(hook({ message: msg('노트 가상회의') }));
+  assert.deepEqual(out.slice(0, 8), [true, 200, 200, 200, 200, 403, 403, 403]);
+  assert.equal(w.rpcs('app_mcp_write').length, 1, '구글 문지기는 부르지 않는다(자료실 도구가 이미 지났다)');
+  // 첨부는 같은 위임 열쇠로 basket-files의 첨부 길에 넘기고, 붙인 파일 번호·이름을 함께 돌려준다.
+  assert.deepEqual(out[8], { ok: true, kind: 'note', id: NOTE, action: 'attach', file: { drive_file_id: 'drive-1', file_name: '가상.pdf' } });
+  const attach = w.calls.find((c) => c.url.includes('basket-files'));
+  assert.equal(attach.auth, `Bearer ${DELEGATED}`);
+  assert.deepEqual(JSON.parse(attach.body), { tool: 'web2_attach_drive_file', arguments: { kind: 'note', id: NOTE } });
+  const closed = await world({ features: [feature(false)], user: { app_mcp_write: () => json({ message: 'NOT_ALLOWED' }, 403) } });
+  out.length = 0;
+  await closed.bot.handle(hook({ message: msg('노트 가상회의') }));
+  assert.deepEqual(out.slice(0, 7), Array(7).fill(403));
+  assert.equal(closed.calls.filter((c) => c.service && !c.rpc).length, 0);
 });
 
 test('단추: DB가 누른 사람·방·만료를 확인한 것만 실행, 두 번 누르면 한 번만', async () => {
@@ -709,7 +743,8 @@ test('정적: 서버 키는 서버 전용 봇 함수와 구글 연결 읽기 두
   assert.ok(db.includes('env.serviceKey'));
   const sf = fnOf('async function serviceFetch(path, init = {}) {');
   assert.ok(sf.includes('env.serviceKey'));
-  assert.ok(sf.indexOf('SERVICE_READS.includes') < sf.indexOf('env.serviceKey'));
+  assert.ok(sf.indexOf('SERVICE_READS.includes') < sf.indexOf('env.serviceKey') && sf.indexOf('DRIVE_READS.includes') < sf.indexOf('env.serviceKey'));
+  assert.ok(sf.indexOf('state.libraryOk') < sf.indexOf('env.serviceKey'));
   assert.ok(sf.indexOf("tool('tgb_google_gate'") < sf.indexOf('env.serviceKey'), '문지기를 지난 뒤에만');
   assert.ok(sf.indexOf('link.user_id') < sf.indexOf('env.serviceKey'), '그 사용자 줄인지 core가 확인');
   assert.match(sf, /method: 'GET'/);
@@ -718,6 +753,7 @@ test('정적: 서버 키는 서버 전용 봇 함수와 구글 연결 읽기 두
   assert.ok(SERVER_FNS.every((n) => !/mcp|note|org|ledger|record|family|call/.test(n)));
   assert.deepEqual([...SCREEN_FNS], ['app_tg_bot_status', 'app_tg_bot_code_start', 'app_tg_bot_unlink']);
   assert.deepEqual([...SERVICE_READS], ['app_google_calendar_connections', 'app_profiles', 'public_policy_drive_config']);
+  assert.deepEqual([...DRIVE_READS], ['app_drive_connections', 'app_drive_connection_clients', 'app_drive_settings']);
   // 기록 함수(app_mcp_*)는 위임 열쇠로만: 그 주소를 만드는 줄에 서버 키가 없다.
   const mcp = code.split('\n').filter((l) => l.includes('/rest/v1/rpc/${rpc}'));
   assert.equal(mcp.length, 1);
@@ -757,6 +793,17 @@ test('정적: AI를 부르지 않고, 입구는 verify_jwt=false 함수 표에 �
   assert.ok(row, '5절 표에 tg-bot 줄');
   assert.match(row, /\| false \|/);
   assert.match(row, /first_deploy=true/);
+});
+
+test('정적: 화면 길의 사용자 확인은 위임 열쇠 검사 뒤에만 한다(공용 검사 시험이 함수 폴더만 보므로 여기서 지킨다)', () => {
+  const code = noComments(coreSrc);
+  assert.match(code, /^import \{ isDelegatedToken \} from '\.\.\/delegated-token-guard\.mjs';$/m);
+  const sites = [...code.matchAll(/\/auth\/v1\/user`/g)];
+  assert.equal(sites.length, 1);
+  const fn = code.slice(code.indexOf('async function screenUser(req) {'), sites[0].index);
+  assert.ok(fn.includes("if (isDelegatedToken(token)) throw new Refusal(401, 'NOT_ALLOWED');"), '위임 열쇠는 Auth에 묻기 전에 401');
+  // 화면 길은 모두 screenUser를 지난다.
+  assert.match(code, /async function screen\(req, action\) \{[\s\S]{0,200}const who = await screenUser\(req\);/);
 });
 
 test('열쇠 모양: 32바이트 hex·base64url만 받는다', async () => {

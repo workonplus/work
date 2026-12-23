@@ -36,8 +36,11 @@ export const SERVER_FNS = Object.freeze([
 ]);
 // 화면의 일반 로그인 열쇠를 그대로 실어 부르는 DB 함수(서버 키 아님. 주인·봇 줄 확인과 코드 만들기는 DB가 한다).
 export const SCREEN_FNS = Object.freeze(['app_tg_bot_status', 'app_tg_bot_code_start', 'app_tg_bot_unlink']);
-// ctx.serviceFetch가 서버 키로 읽을 수 있는 곳(GET만, 그 사용자 한 줄만, tgb_google_gate 통과 뒤에만 — 설계 10절 9번).
+// ctx.serviceFetch가 서버 키로 읽을 수 있는 곳(GET만, 그 사용자·그 작업공간 한 줄만, DB 문지기를 지난 뒤에만 — 설계 10절 9·10번).
+// 구글 연결(할 일·일정): tgb_google_gate(read)를 지난 요청에서, user_id(또는 id) = 이 연결의 사용자인 줄만.
 export const SERVICE_READS = Object.freeze(['app_google_calendar_connections', 'app_profiles', 'public_policy_drive_config']);
+// 드라이브 연결(파일 받기·올리기): 이 요청에서 tgb_library_* 도구가 문지기를 지나 ok였을 때만, workspace_id = 이 연결의 작업공간인 줄만.
+export const DRIVE_READS = Object.freeze(['app_drive_connections', 'app_drive_connection_clients', 'app_drive_settings']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
 // DB(app_tg_bot_buttons_make)가 받는 동작 이름 모양과 같다: 기능.동작 — 점 하나.
@@ -308,7 +311,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
 
   // ---- ctx.tool: 위임 열쇠로 기존 읽기 함수와 app_mcp_write만. 허용 도구·상한·영역·끊기는 DB 문지기가 본다.
   function makeCalls(link) {
-    const state = { stopped: false, access: null, googleGate: null, gateRead: null };
+    const state = { stopped: false, access: null, googleGate: null, gateRead: null, libraryOk: false };
     async function token() {
       if (state.stopped) return { ok: false, code: 'DISCONNECTED' };
       if (!state.access) {
@@ -363,6 +366,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
         const data = write && payload && typeof payload.result === 'object' && payload.result && !Array.isArray(payload.records) ? payload.result : payload;
         const out = { ok: true, data: scrub(data) };
         if (gateRead) state.gateRead = out;
+        if (/^tgb_library_[a-z_]+$/.test(name)) state.libraryOk = true;
         return out;
       } catch {
         return { ok: false, code: 'UNKNOWN' };
@@ -381,23 +385,36 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
           const [code] = mapRpcFailure(res.status === 401 ? 403 : res.status, { message: String((payload && payload.code) || '') });
           return { ok: false, code: code === 'UPSTREAM_UNAVAILABLE' ? 'UNKNOWN' : code };
         }
-        return { ok: true, data: scrub(payload.result || {}) };
+        // 붙인 파일 번호·이름(payload.file)도 함께 준다.
+        const file = payload.file && typeof payload.file === 'object' ? { file: payload.file } : {};
+        return { ok: true, data: scrub({ ...(payload.result || {}), ...file }) };
       } catch {
         return { ok: false, code: 'UNKNOWN' };
       }
     }
-    // 구글 연결 읽기(google-api.mjs·files.mjs만): DB 문지기(tgb_google_gate)를 지난 뒤에만, GET만, 정한 표의 그 사용자 한 줄만.
+    // 서버 키 읽기(google-api.mjs·files.mjs만): DB 문지기를 지난 뒤에만, GET만, 정한 표의 그 사용자·그 작업공간 한 줄만.
     async function serviceFetch(path, init = {}) {
       const refuse = (status) => new Response(JSON.stringify({ message: 'NOT_ALLOWED' }), { status, headers: { 'Content-Type': 'application/json' } });
       const m = /^\/rest\/v1\/([a-z_]{3,60})\?([A-Za-z0-9=&_.,>():*%-]{1,400})$/.exec(String(path || ''));
-      if (!m || !SERVICE_READS.includes(m[1]) || String((init && init.method) || 'GET').toUpperCase() !== 'GET') return refuse(403);
-      const own = m[1] === 'public_policy_drive_config' ? /(^|&)id=eq\.1(&|$)/.test(m[2]) : new RegExp(`(^|&)(user_id|id)=eq\\.${link.user_id}(&|$)`).test(m[2]);
-      if (!own) return refuse(403);
-      if (state.googleGate === null) {
-        const gate = await tool('tgb_google_gate', { mode: 'read' });
-        state.googleGate = Boolean(gate.ok && gate.data && gate.data.user_id === link.user_id);
-      }
-      if (!state.googleGate) return refuse(403);
+      if (!m || String((init && init.method) || 'GET').toUpperCase() !== 'GET') return refuse(403);
+      const has = (pair) => m[2].split('&').includes(pair);
+      // or=·and= 같은 묶음 조건은 받지 않는다(한 줄 조건을 넓히지 못하게).
+      if (/(^|&)(or|and|not\.[a-z]+)=/.test(m[2])) return refuse(403);
+      if (DRIVE_READS.includes(m[1])) {
+        if (!has(`workspace_id=eq.${link.workspace_id}`) || !state.libraryOk) return refuse(403);
+      } else if (SERVICE_READS.includes(m[1])) {
+        const own = m[1] === 'public_policy_drive_config' ? has('id=eq.1') : has(`user_id=eq.${link.user_id}`) || has(`id=eq.${link.user_id}`);
+        if (!own) return refuse(403);
+        if (m[1] === 'public_policy_drive_config' && state.libraryOk) {
+          // 드라이브 길에서 읽는 앱 값: 자료실 도구가 이미 문지기를 지났다.
+        } else {
+          if (state.googleGate === null) {
+            const gate = await tool('tgb_google_gate', { mode: 'read' });
+            state.googleGate = Boolean(gate.ok && gate.data && gate.data.user_id === link.user_id);
+          }
+          if (!state.googleGate) return refuse(403);
+        }
+      } else return refuse(403);
       return await fetchImpl(`${sb}${m[0]}`, { method: 'GET', headers: { apikey: env.serviceKey, Authorization: `Bearer ${env.serviceKey}`, Accept: 'application/json' } });
     }
     return { tool, attach, serviceFetch, stopped: () => state.stopped };
@@ -707,8 +724,9 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       kind = 'expected';
     } else if (cmd.files.some((f) => f.kind === 'photo') && actionTable.has('capture.photos')) {
       reply = await runAction(ctx, 'capture.photos', { input: cmd });
-    } else if (cmd.files.length && actionTable.has('capture.files')) {
-      reply = await runAction(ctx, 'capture.files', { input: cmd });
+    } else if (cmd.files.length && (actionTable.has('capture.files') || actionTable.has('browse.files'))) {
+      // 설명(명령) 없는 파일: 넣을 곳을 묻는다(고르기 전에는 저장하지 않는다).
+      reply = await runAction(ctx, actionTable.has('capture.files') ? 'capture.files' : 'browse.files', { input: cmd });
     } else if (/^https:\/\/\S+/.test(cmd.raw.trim()) && actionTable.has('capture.link')) {
       reply = await runAction(ctx, 'capture.link', { input: cmd });
     } else {
