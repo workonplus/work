@@ -9,11 +9,12 @@ export const FIELDS_FULL = FIELDS_BASE + ',record_role,record_ref,color,note_sor
 export const noteFoldersPath = (workspaceId, fields = FIELDS_FULL + ',m:app_note_folders_mark') => `/rest/v1/app_note_folders?workspace_id=eq.${workspaceId}&select=${fields}&order=sort_order.asc,created_at.asc&limit=2000`;
 
 // NFT1(요청 4855번): 노트 목록 첫 읽기 — 글(raw_text·doc)을 뺀 칸만, 한 쪽 1,000개씩. 첫 물음부터 두 쪽을 함께 묻는다(2,000개까지 기다림 한 번).
-// basket-data.js readNoteList가 같은 주소를 쓴다(주소가 다르면 미리 보낸 결과를 못 받는다).
+// 칸을 안 주면 목록 한 벌(list-sync.mjs 'notes')의 첫 읽기 주소(+ 줄 지문)이고, 지문을 모르는 서버에서 예전처럼 읽을 때만 칸을 준다(basket-data.js readNoteList).
+// 주소가 다르면 미리 보낸 결과를 못 받는다.
 export const NOTE_LIST_PAGE = 1000, NOTE_LIST_LANES = 2;
 export const NOTE_LIST_BASE = 'id,title,occurred_at,created_at,updated_at,archived_at,ai_export_allowed,attachments,metadata,tags,props';
 export const NOTE_LIST_FIELDS = NOTE_LIST_BASE + ',parent_note_id,record_kind,record_ref';
-export const noteListPath = (workspaceId, offset = 0, fields = NOTE_LIST_FIELDS) => `/rest/v1/app_notes?workspace_id=eq.${workspaceId}&kind=eq.note&select=${fields}&order=updated_at.desc,id.desc&limit=${NOTE_LIST_PAGE}&offset=${offset}`;
+export const noteListPath = (workspaceId, offset = 0, fields = NOTE_LIST_FIELDS + ',m:app_notes_mark') => `/rest/v1/app_notes?workspace_id=eq.${workspaceId}&kind=eq.note&select=${fields}&order=updated_at.desc,id.desc&limit=${NOTE_LIST_PAGE}&offset=${offset}`;
 
 const FOLDER_VIEWS = new Set(['plants', 'wardrobe']);
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

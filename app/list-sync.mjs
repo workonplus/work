@@ -3,18 +3,22 @@
 // 읽을 때마다 묻는다(시간으로 믿는 것은 방금 물은 2초뿐이고, 그 사이 이 탭이 무엇이든 저장했으면 그것도 안 믿는다). 탭 메모리만 쓰고 기기에 남기지 않는다.
 // 서버가 지문·판을 모르면(적용 전·되돌린 뒤·시험용 가짜 서버) readList가 null을 주고, 부른 읽기 함수가 예전처럼 통째로 읽는다.
 import {readPages, listOf} from './page-reads.mjs';
-import {noteFoldersPath} from './view-first-reads.mjs';
+import {noteFoldersPath, noteListPath, NOTE_LIST_PAGE, NOTE_LIST_LANES} from './view-first-reads.mjs';
 
 const enc = encodeURIComponent;
 // 지문은 짧은 이름(m)으로 받는다: 긴 칸 이름이 줄마다 되풀이되지 않게(자료 2,300줄이면 첫 읽기에서 약 40KB).
 export const MARK = 'm';
 export const markField = table => `${MARK}:${table}_mark`;
-// 목록 정의. 이름은 서버 app_list_stamp의 이름과 같다. first(작업공간, offset) = 처음 전부 읽는 주소(예전 읽기 주소 + 지문 칸), page = 이어 읽을 쪽 크기(없으면 한 번).
+// 목록 정의. 이름은 서버 app_list_stamp의 이름과 같다. first(작업공간, offset) = 처음 전부 읽는 주소(예전 읽기 주소 + 지문 칸), page = 이어 읽을 쪽 크기(없으면 한 번), lanes = 처음부터 함께 물을 쪽 수.
+// where = 표에서 이 목록만 가르는 조건. writes = 표를 바로 고치는 것 말고도 이 목록을 고친 것으로 볼 저장 주소(그 뒤 첫 읽기는 앞 목록을 먼저 보이지 않고 기다린다).
 // order = 그 주소의 order와 같은 순서 [칸, 종류, 방향(없으면 asc, 'desc' = 빈 값 앞, 'desc.nullslast' = 빈 값 뒤)]. 달라진 줄을 끼운 뒤 앱에서 이 순서로 맞춘다.
 // 자료·사업 보고·사업 나무는 칸 묶음을 가진 report-list-read.js가 addLists로 올린다.
 const LIBRARY_FOLDER_FIELDS = 'id,project_id,parent_id,name,sort_order,created_at,color,item_sort';
 export const LISTS = {
   note_folders: {table: 'app_note_folders', key: 'id', first: ws => noteFoldersPath(enc(ws)), order: [['sort_order', 'number'], ['created_at', 'time']]},
+  // 노트: 서버 함수(rpc)·첨부 함수가 노트를 만들고 고치는 길이 많아, 그 뒤에도 기다린다(방금 만든 노트가 안 보이는 때가 없게).
+  notes: {table: 'app_notes', key: 'id', where: '&kind=eq.note', page: NOTE_LIST_PAGE, lanes: NOTE_LIST_LANES, writes: /\/rpc\/|\/functions\/v1\/(basket-files|document-actions|note-import)/,
+    first: (ws, offset) => noteListPath(enc(ws), offset), order: [['updated_at', 'time', 'desc'], ['id', 'text', 'desc']]},
   library_folders: {table: 'app_library_folders', key: 'id', order: [['sort_order', 'number'], ['created_at', 'time']],
     first: ws => `/rest/v1/app_library_folders?workspace_id=eq.${enc(ws)}&select=${LIBRARY_FOLDER_FIELDS},${markField('app_library_folders')}&order=sort_order.asc,created_at.asc`},
   library_items: {table: 'app_library_folder_items', key: 'document_id', page: 1000, order: [['document_id', 'text']],
@@ -76,7 +80,7 @@ let saves = 0; // 이 탭의 저장 번호. 읽기는 자기가 시작할 때의
 export const listsChanged = event => {
   saves++;
   const path = event?.detail?.path;
-  if (!path) directAll = saves; else for (const {table} of Object.values(LISTS)) if (new RegExp(`/${table}(\\?|$)`).test(path)) direct.set(table, saves);
+  if (!path) directAll = saves; else for (const {table, writes} of Object.values(LISTS)) if (new RegExp(`/${table}(\\?|$)`).test(path) || writes?.test(path)) direct.set(table, saves);
 };
 /** 저장 요청 하나: 성공·실패와 상관없이 끝나면 알린다(응답만 잃은 저장, 다른 기기가 먼저 고쳐 거절된 저장 뒤에도 새로 묻게). */
 export async function writeThenAsk(api, path, options) { try { return await api(path, options); } finally { listsChanged(); } }
@@ -117,7 +121,7 @@ function askStamp(state, name, lane) {
 }
 async function readAll(state, def, name) {
   const {rt, ws} = state;
-  const rows = await asked(def.page ? readPages(async offset => listOf(await rt.api(def.first(ws, offset))), {size: def.page, key: 'list:' + name}) : rt.api(def.first(ws, 0)));
+  const rows = await asked(def.page ? readPages(async offset => listOf(await rt.api(def.first(ws, offset))), {size: def.page, key: 'list:' + name, lanes: def.lanes}) : rt.api(def.first(ws, 0)));
   if (!Array.isArray(rows) || rows.some(row => !hasMark(row))) throw new NotSupported({rows}); // 지문을 모르는 서버: 받은 답은 그대로 쓰고 다음부터 예전 길
   return hold(rows, def);
 }
@@ -198,6 +202,8 @@ export const saveCount = () => saves;
 const listOfOwner = (name, rt) => { const state = states.get(rt); return state && ownerOf(rt)?.key === state.key ? state.lists.get(name) : null; };
 /** 지금 주인이 이 목록을 한 번이라도 다 읽었고 판을 아는 서버인가(다시 물어도 싼가). 0건이던 목록도 그렇다: 빈 답 하나로 다시 묻는다. */
 export const listRead = (name, rt = globalThis.window?.KPTURuntime) => { const list = listOfOwner(name, rt); return !!list && !list.old && list.at > 0; };
+/** 가진 한 벌이 있는가(onFresh를 준 읽기가 기다리지 않고 줄 것이 있을 수 있는가). */
+export const listHeld = (name, rt = globalThis.window?.KPTURuntime) => !!listOfOwner(name, rt)?.held;
 /** 시험용: 목록마다 서버에 맞춘 횟수·예전 길인지·마지막 판. */
 export function listSyncState(rt = globalThis.window?.KPTURuntime) {
   const lists = states.get(rt)?.lists || new Map();

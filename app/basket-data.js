@@ -12,6 +12,7 @@ import {word} from './brand/brand.mjs';
 import {attachEntry} from './same-file-model.mjs'; // DUP1: 붙일 노트 첨부 한 칸(서버에서 다시 읽은 줄로)
 import {cleanWorn} from './note-wardrobe-model.mjs'; // LIFE-L2 입은 날 목록 모양
 import {readPages, eachLane} from './page-reads.mjs';
+import {readList} from './list-sync.mjs';
 import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteListPath} from './view-first-reads.mjs';
 import {DOC_GEN} from './ed-schema.mjs';
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
@@ -201,7 +202,12 @@ const missingParentColumn = error => /42703|PGRST204|parent_note_id|record_kind|
 // NFT1(요청 4855번): 노트 목록은 글(raw_text)·서식(doc)을 뺀 가벼운 줄로 한 번에 읽는다(폴더 나무·개수·날짜·고정·태그·잠금 판정에 필요한 칸은 모두 있다).
 // 글은 readNoteBodies가 id로 따로 받는다(화면 쪽 순서·합치기 규칙은 note-bodies.mjs 한 곳). 전에는 노트 전체 글을 100개씩 다 받은 뒤에야 폴더가 보였다.
 // 칸이 아직 없는 서버면(위 parentColumn·recordColumn) 그 칸을 빼고 다시 읽는다.
-export async function readNoteList(rt = window.KPTURuntime) {
+// 나가는 데이터 05(요청 4954): 목록은 앱에 한 벌(list-sync.mjs 'notes')이고, 다시 읽을 때는 바뀐 줄만 받는다. 줄은 늘 새 사본이라 화면이 글을 붙여도 된다.
+// onFresh: 가진 것이 있으면 기다리지 않고 주고, 뒤에서 맞춰 달라졌을 때만 새 줄로 부른다(readList). 판을 모르는 서버면 아래 예전 길로 통째로 읽는다.
+export async function readNoteList(rt = window.KPTURuntime, {onFresh = null} = {}) {
+  workspace(rt);
+  const shared = await readList('notes', {rt, onFresh});
+  if (shared) { parentColumn = true; recordColumn = true; return shared; }
   const read = fields => readPages(offset => rt.api(noteListPath(workspace(rt), offset, fields)), {size: NOTE_LIST_PAGE, key: 'notes:list', lanes: NOTE_LIST_LANES});
   if (parentColumn !== false && recordColumn !== false) {
     try { const got = await read(NOTE_LIST_FIELDS); parentColumn = true; recordColumn = true; return got; }
@@ -222,6 +228,8 @@ const rowsByIds = async (ids, fields, rt) => {
 };
 // 노트 글 묶음(한 번에 100개까지 — 부르는 쪽이 나눔). 판(updated_at)을 함께 받아, 화면이 가진 줄과 같은 판일 때만 합친다.
 export const readNoteBodies = (ids, rt = window.KPTURuntime) => rowsByIds(ids, 'id,updated_at,raw_text,doc', rt);
+// 줄 제목·미리보기에 쓰는 글만(서식 없이) — 부르는 쪽이 100개씩 나눈다(note-title-text.js).
+export const readNoteTexts = (ids, rt = window.KPTURuntime) => rowsByIds(ids, 'id,updated_at,raw_text', rt);
 // 노트 판(updated_at)만 100개씩 — 화면이 든 줄이 서버와 같은 판인지 한 번에 견줄 때(옷장 시트, 요청 4954).
 export async function readNoteVersions(ids, rt = window.KPTURuntime) {
   const out = new Map();

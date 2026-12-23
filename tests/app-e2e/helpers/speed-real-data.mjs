@@ -53,7 +53,7 @@ export function budgetTables(ws, user) {
     app_record_links: range(C.links, i => ({...w, id: id('6', i), note_id: id(i % 3 ? 'c' : 'b', i), task_id: null, status: 'confirmed', summary: null, origin: null, project_id: id('8', i % 14), organization_id: null, meeting_id: null, document_id: null, bundle_id: null})),
   };
 }
-// PostgREST 읽기 흉내: 같음(eq)·목록(in)·범위 쪽(limit·offset)만. 모르는 조건은 거르지 않는다(속도 재기에는 줄 수만 맞으면 된다).
+// PostgREST 읽기 흉내: 같음(eq)·목록(in)·글 속 찾기(ilike)·범위 쪽(limit·offset)만. 모르는 조건은 거르지 않는다(속도 재기에는 줄 수만 맞으면 된다).
 // marks: 목록 판을 아는 서버(요청 #4954, supabase/migrations/20261224200000_list_marks.sql 흉내) — '<표>_mark' 칸과 열쇠 범위(gte·lt)도 답한다. 끄면 그 칸이 없는 옛 서버처럼 답한다.
 export const LIST_KINDS = {note_folders: ['app_note_folders', 'id'], library_folders: ['app_library_folders', 'id'], library_items: ['app_library_folder_items', 'document_id'], documents: ['app_documents', 'id'], meetings: ['app_meetings', 'id'],
   notes: ['app_notes', 'id', r => r.kind === 'note'], updates: ['app_notes', 'id', r => r.kind === 'basket'], note_links: ['app_record_links', 'id', r => r.note_id != null], spaces: ['app_spaces', 'id'], suborgs: ['app_suborganizations', 'id']};
@@ -82,6 +82,7 @@ export function selectRows(tables, table, params, {marks = false} = {}) {
     if (raw.startsWith('eq.')) rows = rows.filter(r => String(get(r)) === raw.slice(3));
     else if (raw.startsWith('in.(')) { const set = new Set(raw.slice(4, -1).split(',').map(x => x.replace(/^"|"$/g, ''))); rows = rows.filter(r => set.has(String(get(r)))); }
     else if (marks && /^(gte|lt)\./.test(raw) && /^(id|document_id)$/.test(key)) { const edge = raw.slice(raw.indexOf('.') + 1); rows = rows.filter(r => (raw[0] === 'g' ? r[key] >= edge : r[key] < edge)); }
+    else if (raw.startsWith('ilike.')) { const re = new RegExp('^' + raw.slice(6).replace(/\\(.)|[*%]|_|[.+?^${}()|[\]]/g, (c, lit) => (lit ? lit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : c === '*' || c === '%' ? '[^]*' : c === '_' ? '[^]' : '\\' + c)) + '$', 'i'); rows = rows.filter(r => re.test(String(get(r) ?? ''))); }
     else if (raw === 'is.null') rows = rows.filter(r => get(r) == null);
     else if (raw === 'not.is.null') rows = rows.filter(r => get(r) != null);
     else if (json || key.includes('->')) rows = [];

@@ -45,6 +45,7 @@ import { bindRowSwipe, PICK, EDIT, DELETE } from './row-swipe.js';
 import { SPLIT_QUERY } from './screen-width.mjs';
 import { followPane, dockBottom } from './follow-pane.js';
 import {word} from './brand/brand.mjs';
+import {listHeld} from './list-sync.mjs';
 import {registerScreenFind, refreshScreenFind} from './screen-find.js'; // S70-54: [노트]일 때만 맨 위 칸이 노트 찾기 · S70-57: [잊지 말기] 목록이면 잊지 말기 찾기
 
 const root = document.querySelector('#basketView'), rt = window.KPTURuntime;
@@ -423,7 +424,8 @@ let notesPart=null,notesLoading=null;
 let earlyNotes=null;
 const takeEarlyNotes=()=>{const early=earlyNotes;earlyNotes=null;return early&&early.scope===scope()?early.docs:null};
 function loadNotes({read=false}={}){
-  if(read&&!notesPart&&!earlyNotes){const docs=readNoteList(rt);docs.catch(()=>{});earlyNotes={scope:scope(),docs};}
+  if(read&&!notesPart&&!earlyNotes&&!listHeld('notes',rt)){ // 다른 창이 받아 둔 목록이 있으면 노트 쪽이 그것으로 바로 그린다(미리 물을 것이 없다)
+    const docs=readNoteList(rt);docs.catch(()=>{});earlyNotes={scope:scope(),docs};}
   notesLoading||=import('./basket-notes.js').then(({mountNotes})=>notesPart||=mountNotes(noteHost,{esc,rt,takeFirstRead:takeEarlyNotes,onOpenChange:()=>paintListChrome(),onMovedToBasket:()=>void refresh()}))
     .catch(err=>{notesLoading=null;throw err;});
   return notesLoading;
