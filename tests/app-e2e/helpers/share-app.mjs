@@ -6,12 +6,12 @@ export const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 export const ANDROID = 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Chrome/141.0 Mobile Safari/537.36 KPTUAndroid/0.5.62';
 export const ID = 'ShareSaveId_0123456789abcd', ID2 = 'ShareSaveId_0123456789abce';
 const uuid = n => 'a9920000-0000-4000-8000-' + String(n).padStart(12, '0');
-export const OLD = uuid(1), NEW = uuid(2), NOTE = uuid(3);
+export const OLD = uuid(1), NEW = uuid(2), NOTE = uuid(3), ART = uuid(4);
 export const listOf = (target, {id = ID, subject = '합성 기사 제목', text = 'https://news.example.org/a/9?utm_source=share'} = {}) => ({id, subject, text, target, items: []});
 
 /** 앱을 연다. pending: 처음부터 든 공유(새로 열림). query: 앱이 여는 주소 물음표 뒤. */
-export async function openShareApp(page, {pending = null, query = '', failAdd = 0, importState = 'ok', features, before = null} = {}) {
-  const errors = [], s = {adds: [], imports: [], notes: [], edge: [], failAdd, news: [], bodies: {}, folders: [], noteFolders: [],
+export async function openShareApp(page, {pending = null, query = '', failAdd = 0, importState = 'ok', features, before = null, link = false} = {}) {
+  const errors = [], s = {adds: [], imports: [], notes: [], edge: [], links: [], failAdd, news: [], bodies: {}, folders: [], noteFolders: [],
     rows: [{id: OLD, url: 'https://news.example.org/old', title: '예전에 저장한 글', site: 'news.example.org', saved_at: '2026-10-01T00:00:00Z', read_at: null, body_state: 'ok', body_at: '2026-10-01T00:00:00Z', business_area_id: null, updated_at: '2026-10-01T00:00:00Z', origin: 'direct', news_article_id: null, outside_article_id: null, folder_id: null, body: '예전 본문'}]};
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(first => {
@@ -37,7 +37,11 @@ export async function openShareApp(page, {pending = null, query = '', failAdd = 
     // 배포된 화면처럼 판 번호를 붙인다 — 쓰던 글 판정(version-notice.js)은 판 번호가 있을 때만 붙는다.
     await serveBuiltShell(page, testOrigin);
     const json = (route, data, status = 200) => route.fulfill({status, json: data});
-    await page.route(SB + '/functions/v1/news-feed**', route => { s.edge.push(new URL(route.request().url()).searchParams.get('action')); return json(route, {ok: true, sources: [], limits: {}, ai: {month_capped: false}}); });
+    await page.route(SB + '/functions/v1/news-feed**', route => {
+      const action = new URL(route.request().url()).searchParams.get('action');
+      s.edge.push(action);
+      if (action === 'save_url') { s.links.push(route.request().postDataJSON()); if (link) { s.rows[0].news_article_id = ART; return json(route, {ok: true, status: 'saved', id: ART, linked: true}); } return json(route, {ok: false, error: 'DAILY_LIMIT'}, 429); }
+      return json(route, {ok: true, sources: [], limits: {}, ai: {month_capped: false}}); });
     await page.route(SB + '/functions/v1/note-import**', route => {
       s.imports.push(route.request().postDataJSON().url);
       const bad = s.importState || importState;

@@ -164,7 +164,9 @@ test('메뉴: [저장한 글](옛 이름 읽을 거리, S68-34)은 [읽기] 칸 
   const view = read('app/reading.js').replace(/^\s*\/\/.*$/gm, '');
   assert.doesNotMatch(view, /innerHTML\s*=|insertAdjacentHTML\('beforeend', *(state|row|para|l\.)/);
   assert.match(read('app/reading-data.js'), /const FN = '\/functions\/v1\/note-import';/);
-  assert.doesNotMatch(read('app/reading-data.js'), /news-feed|ai-assist/);
+  // 요청 4992: news-feed는 공유로 넣은 줄을 기사에 잇는 save_url 하나만. AI(ai-assist)는 여전히 부르지 않는다.
+  assert.deepEqual([...read('app/reading-data.js').matchAll(/\/functions\/v1\/([a-z-]+)(?:\?action=([a-z_]+))?/g)].map(m => [m[1], m[2]]), [['note-import', undefined], ['news-feed', 'save_url']]);
+  assert.doesNotMatch(read('app/reading-data.js'), /ai-assist/);
 });
 
 // S68-32 READ-보관글원문다시: 다시 가져오기 단추·자동 다시 가져오기(한 줄 한 번, 2개씩)·News 본문 사본.

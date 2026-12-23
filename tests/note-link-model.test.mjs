@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {noteLinkHref, noteLinkId, linkTyping, pickNotes, docHrefs, linkedIds, backlinks, PICK_MAX} from '../app/note-link-model.mjs';
 import {safeHref} from '../app/ed-schema.mjs';
+import {caretSpot} from '../app/caret-pop.js';
 
 const A = 'a6900000-0000-4000-8000-000000000001', B = 'a6900000-0000-4000-8000-000000000002', C = 'a6900000-0000-4000-8000-000000000003';
 test('주소: 앱 주소 바탕의 보통 링크, 편집기 링크 규칙 통과, 노트 연결만 알아본다', () => {
@@ -58,4 +59,21 @@ test('연결: 노트 편집기만 [[ 목록, 읽기 화면은 앱 안에서 열�
   assert.match(notes, /const target = noteLinkId\(a\.getAttribute\('href'\)\); if \(!target\) return;/);
   assert.match(readFileSync(new URL('../app/note-related.js', import.meta.url), 'utf8'), /backlinks\(note\.id, notes, \{hidden, titleOf\}\)/);
   assert.doesNotMatch(readFileSync(new URL('../app/ed-note-link.js', import.meta.url), 'utf8'), /(?:local|session)Storag[e]|fetch\(/);
+});
+test('#4981 폰 자판: 전각 괄호도 [[, 목록은 커서가 자판에 가려도 보이는 범위 안', () => {
+  assert.deepEqual(linkTyping('참고 ［［임금'), {query: '임금', length: 4});
+  assert.equal(linkTyping('［임금'), null);
+  const room = {top: 8, bottom: 512};
+  assert.deepEqual(caretSpot({top: 100, bottom: 120}, room, 200), {top: 124, max: 388}); // 아래 자리가 넉넉하면 바로 아래
+  assert.equal(caretSpot({top: 450, bottom: 470}, room, 200).top, 246); // 모자라면 위
+  assert.equal(caretSpot({top: 700, bottom: 720}, room, 200).top, 312); // 커서 줄이 자판 뒤: 자판 바로 위
+  const tall = caretSpot({top: 700, bottom: 720}, room, 900);
+  assert.deepEqual([tall.top, tall.max], [8, 504]);
+});
+test('#4981 노트를 쓰는 큰 창은 모두 노트 연결 재료를 받는다(여는 곳이 안 주면 창이 스스로)', () => {
+  const win = readFileSync(new URL('../app/note-window.js', import.meta.url), 'utf8');
+  assert.match(win, /const supply = noteLinks \|\| windowNoteLinks\(\{rt\}\)/);
+  assert.match(win, /const links = noteLinks \|\| windowNoteLinks\(\{\}\);/);
+  assert.equal((win.match(/openEdWindow\(\{/g) || []).length, 2);
+  assert.equal((win.match(/noteLinks: links/g) || []).length, 2);
 });

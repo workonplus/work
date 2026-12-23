@@ -16,6 +16,7 @@ import {createEdgeScroll} from './drag-edge-scroll.js';
 import {menuKindOf, menuKeysFor, COMMON_LABELS, HEAD_TURNS, sectionEnd, canFoldAt} from './ed-block-menu-model.mjs';
 import {blockIcon} from './ed-icons.js';
 import {placeMenuBox, visibleRoom} from './anchored-popup.js';
+import {placeAtCaret, followView} from './caret-pop.js';
 import {gripSidesNow, ED_GRIPS_EVENT} from './ed-grips.js';
 import {GRIP_SIDES} from './ed-grips-model.mjs';
 import {setGripExclusion, inApp} from './app-gesture.js';
@@ -951,16 +952,7 @@ export function mountBlocks({pm, view, schema, root, box, bar = root, handles = 
     slashBox.replaceChildren(...rows);
     const was = slashBox.hidden;
     slashBox.hidden = false;
-    const c = view.coordsAtPos(at.to), room = visibleRoom(8), vw = innerWidth;
-    slashBox.style.left = '0px'; slashBox.style.top = '0px'; slashBox.style.maxHeight = '';
-    // V89-BM1: 아래 끝 = 하단바·자판 위(visibleRoom, 자판이 열려 하단바가 숨으면 그 자리도 쓴다), 위 끝 = 보이는 화면 위.
-    const m = slashBox.getBoundingClientRect(), below = room.bottom - c.bottom - 4, above = c.top - 4 - room.top;
-    const top = m.height <= below || below >= above ? c.bottom + 4 : c.top - 4 - Math.min(m.height, above);
-    slashBox.style.maxHeight = `${Math.max(100, m.height <= below || below >= above ? below : above)}px`;
-    slashBox.style.left = `${Math.round(Math.max(8, Math.min(c.left, vw - 8 - m.width)))}px`; slashBox.style.top = `${Math.round(top)}px`;
-    const drawn = slashBox.getBoundingClientRect();
-    if (Math.abs(drawn.top - top) > 1) slashBox.style.top = `${Math.round(top - (drawn.top - top))}px`;
-    if (Math.abs(drawn.left - parseFloat(slashBox.style.left)) > 1) slashBox.style.left = `${Math.round(parseFloat(slashBox.style.left) - (drawn.left - parseFloat(slashBox.style.left)))}px`;
+    placeAtCaret(slashBox, view.coordsAtPos(at.to)); // V89-BM1 · 요청 4981: 늘 하단바·자판 위에 다 보이게(caret-pop.js 한 곳)
     slashBox.querySelector('.is-active')?.scrollIntoView?.({block: 'nearest'});
     if (was) changed();
   }
@@ -1085,6 +1077,7 @@ export function mountBlocks({pm, view, schema, root, box, bar = root, handles = 
   const inPop = e => { const t = e?.target; return t instanceof Node && (menu.contains(t) || slashBox.contains(t)); };
   const onScroll = e => { if (inPop(e)) return; closeMenu(); if ((on || shown?.chosen) && shown?.dom?.isConnected) place(shown, !!shown.chosen); if (!slashBox.hidden) paintSlash(); };
   window.addEventListener('scroll', onScroll, true);
+  const unfollow = followView(e => { if (e?.type !== 'scroll' && !slashBox.hidden) paintSlash(); }); // 자판이 열리고 닫히면 자리를 다시(구르기는 위 onScroll)
   return {
     update, handleKey, setOn, isOn: () => on, isPhone: phone, toggleMenuAt, menuOpenFor: el => !menu.hidden && opener === el,
     isOpen: () => !menu.hidden || !slashBox.hidden,
@@ -1110,6 +1103,6 @@ export function mountBlocks({pm, view, schema, root, box, bar = root, handles = 
       });
       return true;
     },
-    destroy() { gone = true; stopHold(); media?.removeEventListener?.('change', syncPhone); document.removeEventListener('pointerdown', outside, true); window.removeEventListener('scroll', onScroll, true); window.removeEventListener(ED_GRIPS_EVENT, onSides); window.removeEventListener('scroll', reportExclusion, true); window.removeEventListener('resize', reportExclusion); setGripExclusion(exclusionOwner, []); view.dom.removeEventListener('dragstart', onNativeStart, true); view.dom.removeEventListener('dragover', onNativeOver); view.dom.removeEventListener('dragleave', onNativeLeave); document.removeEventListener('dragend', onNativeDone, true); document.removeEventListener('drop', onNativeDrop, true); document.removeEventListener('keydown', onNativeKey, true); view.dom.removeEventListener('keydown', composeKey, true); railSize?.disconnect(); rail.remove(); menu.remove(); slashBox.remove(); grip.remove(); line.remove(); lift.remove(); },
+    destroy() { gone = true; unfollow(); stopHold(); media?.removeEventListener?.('change', syncPhone); document.removeEventListener('pointerdown', outside, true); window.removeEventListener('scroll', onScroll, true); window.removeEventListener(ED_GRIPS_EVENT, onSides); window.removeEventListener('scroll', reportExclusion, true); window.removeEventListener('resize', reportExclusion); setGripExclusion(exclusionOwner, []); view.dom.removeEventListener('dragstart', onNativeStart, true); view.dom.removeEventListener('dragover', onNativeOver); view.dom.removeEventListener('dragleave', onNativeLeave); document.removeEventListener('dragend', onNativeDone, true); document.removeEventListener('drop', onNativeDrop, true); document.removeEventListener('keydown', onNativeKey, true); view.dom.removeEventListener('keydown', composeKey, true); railSize?.disconnect(); rail.remove(); menu.remove(); slashBox.remove(); grip.remove(); line.remove(); lift.remove(); },
   };
 }

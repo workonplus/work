@@ -275,6 +275,8 @@ const MORE = [
   // S71-65 노트 서식: [넣기 ▾] 안 [서식 불러오기] (only where the opener gives `forms`: a new note's window). It opens the opener's own picker.
   // V91-NM1(2026-12-08 사용자 "서식으로 새 노트는 없애고 노트 편집화면에서 서식 불러오기로 대체"): 이름만 [서식 불러오기]로(같은 기능).
   ['form', '서식 불러오기', '서식 불러오기'],
+  // 요청 4981: '[['·'/' 없이 넣는 입구(여는 곳이 noteLinks를 줄 때만). 기록·글을 잇는 항목은 이 줄과 GROUPS 넣기·WIDE_MORE·MORE_NEEDS에 한 낱말씩 더한다.
+  ['noteLink', '노트 연결', null], ['subnote', '하위 노트', null],
 ];
 const ALIGNS = [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽'], ['justify', '양쪽']];
 // Signs that open a row of similar signs (사용자 19:33: 비슷한 기호 펼치기). The first one is the button's own sign.
@@ -310,7 +312,7 @@ const GROUPS = [
   ['gPara', '문단 ▾', '문단 서식 선택', ['align', 'bullet', 'ordered', 'indent', 'outdent', 'quote', 'gtask']],
   // S69-98 NOTE-에버노트 ⑥: [문서 스캔] (only where the opener's photos say scan: notes) sits after [링크] — inside [넣기 ▾] on a phone, on the row on a PC (ed-toolbar-model.mjs).
   // S71-65: [서식] (only where the opener gives forms) is the last of 넣기, inside the list at every width.
-  ['gInsert', '넣기 ▾', '넣을 것 선택', ['table', 'photo', 'file', 'link', 'scan', 'rule', 'vrule', 'nowStamp', 'plainPaste', 'form']],
+  ['gInsert', '넣기 ▾', '넣을 것 선택', ['table', 'photo', 'file', 'link', 'noteLink', 'subnote', 'scan', 'rule', 'vrule', 'nowStamp', 'plainPaste', 'form']],
   ['gSym', '기호 ▾', '기호 선택', ['symNote', 'symArrow', 'symCircled', 'symBracket']],
 ];
 const GROUP_KEYS = GROUPS.map(g => g[0]);
@@ -503,8 +505,9 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   wideIcon(buttons.align, alignIcon('left'));
   wideIcon(buttons.gSym, (() => { const svg = svgEl('svg', {viewBox: '0 0 24 24', width: '16', height: '16', 'aria-hidden': 'true', focusable: 'false', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round'}); svg.append(svgEl('path', {d: 'M12 4v16M5.2 8l13.6 8M18.8 8 5.2 16'})); return svg; })());
   const panels = {};
+  const MORE_NEEDS = {form: forms, noteLink: noteLinks, subnote: noteLinks?.subnote};
   for (const [key, text, aria] of MORE) {
-    if (key === 'form' && !forms) continue;
+    if (key in MORE_NEEDS && !MORE_NEEDS[key]) continue;
     const b = btn(text, {edCmd: key}, aria);
     if (OPENS[key]) { b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
     if (key === 'strike' || key === 'quote') b.setAttribute('aria-pressed', 'false');
@@ -1360,6 +1363,21 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     if (!node || !(node.type === N.table || node.type === N.photo_row || node.type === N.image)) return;
     view.dispatch(view.state.tr.setNodeAttribute(pos, 'wide', node.attrs.wide === true ? null : true));
   };
+  // '/' › 하위 노트와 [넣기 ▾] › 하위 노트가 같이 쓴다.
+  const makeSubnote = noteLinks?.subnote ? async () => {
+    // NTB2: 링크 줄 대신 하위 노트 블록(커서 자리)을 넣는다.
+    const made = await noteLinks.subnote().catch(() => null);
+    if (!made?.id || !view.dom.isConnected) return;
+    SUBNOTE_TITLES.set(String(made.id).toLowerCase(), String(made.title || '하위 노트'));
+    insertBlock(N.subnote.create({id: String(made.id).toLowerCase()}));
+    // NTB3: 새 하위 노트는 제목 칸에 바로 커서(이름을 바로 쓴다 — 칸이 없는 줄이면 본문 커서).
+    const nameBox = [...view.dom.querySelectorAll('.ed-subnote-input')].find(el => el.closest('.ed-subnote')?.dataset.subnote === String(made.id).toLowerCase());
+    if (nameBox) { nameBox.focus(); nameBox.select(); } else view.focus();
+  } : null;
+  // 만드는 중인 하위 노트가 글에 자리를 잡을 때까지(settle) — 저장은 이것을 기다린 뒤의 글을 쓴다(요청 4981).
+  const placing = new Set();
+  const addSubnote = makeSubnote ? () => { const p = makeSubnote().finally(() => placing.delete(p)); placing.add(p); return p; } : null;
+  const settle = async () => { while (placing.size) await Promise.allSettled([...placing]); };
   // NOTE-노션편집 ①(나): the block parts (handle ⋮⋮ and its menu, the '/' list). Made for the openers that ask (notes); none elsewhere.
   if (blocks || slash) {
     blockPart = mountBlocks({pm, view, schema, root, box, bar, handles: !!blocks?.on, grab: !!blocks, slash,
@@ -1368,16 +1386,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
         // NRI2: '/' › 날짜 줄 — 조직 노트에서만(records.org). 커서 줄(맨 위 단 문단)을 오늘 날짜 줄로 바꿔 날짜 자리로, 그 밖에서는 [+ 기록]과 같이 맨 위에.
         // NRI2 A-2: 다른 노트(records.org 아님)는 모양만 같은 날짜 줄(date_line — 등록 안 됨).
         dateline: records ? () => slashDateLine() : null,
-        subnote: noteLinks?.subnote ? async () => {
-          // NTB2: 링크 줄 대신 하위 노트 블록(커서 자리)을 넣는다.
-          const made = await noteLinks.subnote().catch(() => null);
-          if (!made?.id || !view.dom.isConnected) return;
-          SUBNOTE_TITLES.set(String(made.id).toLowerCase(), String(made.title || '하위 노트'));
-          insertBlock(N.subnote.create({id: String(made.id).toLowerCase()}));
-          // NTB3: 새 하위 노트는 제목 칸에 바로 커서(이름을 바로 쓴다 — 칸이 없는 줄이면 본문 커서).
-          const nameBox = [...view.dom.querySelectorAll('.ed-subnote-input')].find(el => el.closest('.ed-subnote')?.dataset.subnote === String(made.id).toLowerCase());
-          if (nameBox) { nameBox.focus(); nameBox.select(); } else view.focus();
-        } : null,
+        subnote: addSubnote,
         // 블록 메뉴에 편집기가 더하는 항목(어느 항목이 어느 종류에 나오는지는 ed-block-menu-model.mjs의 표가 정한다):
         // 사진 = 자르기·정렬·원래 크기·따로 놓기/옆 사진과 나란히, 표 = 줄·칸 넣기/빼기·머리줄. 그 블록에 쓸 수 있는 것만 준다.
         // NOTE-사진우클릭(2026-12-07): 사진 메뉴는 '메뉴가 가리키는 사진 한 장'(target = 그 사진의 자리)에만 적용한다 — ⠿ 메뉴와 PC 우클릭이 같은 이 목록을 쓴다.
@@ -1442,7 +1451,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   // S69-98 NOTE-에버노트 ⑧ 노트 연결: '[[' → 노트 고르기 목록 → 그 노트 링크. 노트(noteLinks를 주는 곳)에만 붙는다.
   // 편집기와 같은 차례에 붙는다(늦게 오는 모듈 없음): 보이는 순간부터 친 '[['가 목록을 연다.
   if (noteLinks) {
-    noteLinkPart = mountNoteLink({pm, view, schema, bar, noteLinks, changed: () => syncBox()});
+    noteLinkPart = mountNoteLink({pm, view, schema, bar, noteLinks, insertBlock: node => insertBlock(node), changed: () => syncBox()});
   }
   // NOTE-글폭(S61-21): 글 줄 폭 묶음은 바로(.line-w), 손잡이는 부품을 불러온 뒤 붙인다(공유 페이지 편집기는 부르지 않음).
   let lineGrip = null, lineGone = false;
@@ -3215,6 +3224,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     blocks: () => (blockPart?.isPhone() ? blockPart.toggleMenuAt(buttons.blocks) : setBlocks(!blockPart?.isOn(), true)),
     check: () => { const a = listAround(view.state); if (a?.kind === 'bullet' && a.marker === CHECK_MARKER) liftList(); else setListStyle('bullet', CHECK_MARKER); },
     gtask: () => { void gtaskPart?.press(); },
+    subnote: () => { void addSubnote?.(); },
     form: () => { const at = [buttons.gInsert, buttons.gMore].find(b => b?.isConnected && !b.hidden) || buttons.form; void forms?.pick(at); },
     file: () => pickFiles(),
     indent: () => pm.chainCommands(tableIndentBy(1), pm.sinkListItem(N.list_item), indentBy(1))(view.state, view.dispatch),
@@ -3621,6 +3631,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     if (d.edCmd === 'plainPaste') { closePanels(); void plainPaste(); return; }
     // S71-65: [서식] opens the opener's picker; the text keeps no focus meanwhile (a phone's keyboard stays down under the picker).
     if (d.edCmd === 'form') { closePanels(); RUN.form(); return; }
+    if (d.edCmd === 'noteLink') { closePanels(); noteLinkPart?.pick(); return; } // 초점은 목록의 찾기 칸으로(자판은 그대로)
     if (d.edCmd && RUN[d.edCmd]) { closePanels(); run(RUN[d.edCmd]); return; }
     if (d.edTable) { run(() => tableCmd(d.edTable)); return; }
     if (d.edColw) { run(() => columnWidthCmd(d.edColw)); return; }
@@ -3915,7 +3926,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       if (!endsOpen(st.doc)) st = st.apply(st.tr.insert(st.doc.content.size, N.paragraph.create({style: DEFAULT_BODY})).setMeta('addToHistory', false));
       view.updateState(st); paint(); void gtaskPart?.sync(); return true;
     },
-    focus: () => view.focus(),
+    focus: () => view.focus(), settle, settling: () => placing.size > 0,
     // NRS1 읽던 자리: caretSpot = 커서가 있는 글줄, screenSpot = 지금 화면에 보이는 글줄, goTo = 커서를 그 글에 두고 같은 높이에 보이게(제목·서식 줄에 가리지 않게).
     // 고치던 줄이 지금 화면 밖이면(글 아래 [저장]을 누르러 내려옴) 높이는 마지막으로 고칠 때의 높이.
     caretSpot() {
