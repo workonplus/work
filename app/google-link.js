@@ -26,13 +26,13 @@ export async function googleLinkState(kind, rt = window.KPTURuntime, error = nul
   try { return linkFromStatus(kind, await Promise.race([rt.api(`/functions/v1/${FN[kind]}?action=status`), late])); } catch { return ''; } finally { clearTimeout(timer); }
 }
 
-const platform = () => /KPTUAndroid/i.test(navigator.userAgent) || new URLSearchParams(location.search).get('native') === 'android' ? 'android' : 'web';
+// 폰 앱에서 시작했는지(끝난 뒤 앱으로 돌아오게 서버에 알린다). 구글 연결을 시작하는 모든 곳이 이 판정을 쓴다.
+export const googlePlatform = () => /KPTUAndroid/i.test(navigator.userAgent) || new URLSearchParams(location.search).get('native') === 'android' ? 'android' : 'web';
 
 // 구글 연결 화면으로 이동한다. 주소를 받지 못하면 오류를 던진다(부르는 쪽이 한 줄로 알린다).
 export async function startGoogleLink(kind, rt = window.KPTURuntime) {
   if (!FN[kind]) throw new Error('kind');
-  const extra = kind === 'tasks' ? `&platform=${platform()}` : '';
-  const data = await rt.api(`/functions/v1/${FN[kind]}?action=start${extra}`);
+  const data = await rt.api(`/functions/v1/${FN[kind]}?action=start&platform=${googlePlatform()}`);
   if (!data?.url) throw new Error('연결 주소를 받지 못했어요.');
   location.href = data.url;
 }

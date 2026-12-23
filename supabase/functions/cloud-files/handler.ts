@@ -1,5 +1,6 @@
 // S48-12b 파일 탐색기 ③ Edge(FILES-클라우드탐색기, 명진 결정 F1~F9 11/02). 설계: docs/design/files-explorer.md 3·4·5절, 7절 ③.
 // 읽기: status(맞춘 상태) · sync(바뀐 것만 색인에 반영) · thumb(썸네일 중계) · media(원본 중계, Range) · preview(오피스·구글 문서 → PDF)
+//   · media-url(요청 #4954: 원드라이브 원본을 화면·폰 앱이 직접 받는 짧게 사는 주소만 — 바이트는 이 함수를 거치지 않음)
 //   · open-url(클라우드 보기 주소) · trash_list(S69-62 구글 휴지통 목록, 원드라이브는 웹 휴지통 주소만).
 // 쓰기(S48-45 ⑤·⑦, 모두 confirm:true + 색인 안 항목만): rename(이름) · mkdir(새 폴더) · move(같은 클라우드 안, 한 번에 200개까지)
 //   · trash(그 클라우드 휴지통으로, F1: 원드라이브는 원드라이브 자체 휴지통) · across(원드라이브↔구글, F8: 한 번에 1개·200MB까지,
@@ -18,9 +19,10 @@
 // 1단계는 내 드라이브만(F6): 구글은 ownedByMe 파일만, 공유 드라이브·'공유 문서함'은 넣지 않는다. 원드라이브는 /me/drive만.
 // 함수에 없는 것(시험이 문자열로 막음): 휴지통 비우기, 휴지통 밖 파일의 영구 삭제, 원드라이브 영구 삭제, 공유 링크·권한 만들기, 소유자 바꾸기.
 //   영구 삭제는 purge 한 곳의 구글 DELETE뿐이고 그 앞에서 휴지통에 있는 내 파일인지 구글에 다시 묻는다(시험이 막음).
-// 토큰·임시 받기 주소는 service role로만 읽고 응답·로그에 싣지 않는다. 파일 본문은 저장하지 않는다(중계만).
+// 토큰은 service role로만 읽고 응답·로그에 싣지 않는다. 임시 받기 주소는 media-url이 그 파일 하나 것만 그 응답 하나에 싣고(로그·DB에는 없음),
+//   다른 응답에는 싣지 않는다. 파일 본문은 저장하지 않는다(중계만).
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
-import { GRAPH, normalizeScopes, safeDownloadUrl, SCOPE as OD_SCOPE, scopeAllowed, validItemId } from "../onedrive-photos/graph.ts";
+import { GRAPH, MEDIA_URL_TTL_S, normalizeScopes, safeDownloadUrl, SCOPE as OD_SCOPE, scopeAllowed, validItemId } from "../onedrive-photos/graph.ts";
 import { scopeHas } from "../gdrive-photos/handler.ts";
 import { DriveCredentialError, driveRefreshCredentials, refreshAccessToken } from "../_shared/google-oauth-clients.mjs";
 import { checkFileBase, numberedName } from "../_shared/file-rename-name.mjs";
@@ -237,6 +239,15 @@ export function safeUploadUrl(dest: Source, v: unknown): string | null {
   } catch {
     return null;
   }
+}
+// 요청 #4954: 화면·폰 앱이 직접 받는 원드라이브 주소는 Microsoft 파일 배달 호스트일 때만 내준다.
+// 화면 CSP(cloudflare/web2-csp.mjs ONEDRIVE_MEDIA)가 이미 여는 묶음과 같다(시험이 맞춰 본다). 넓히려면 두 곳을 함께 고친다.
+export const DIRECT_HOSTS = [".sharepoint.com", ".1drv.com", ".livefilestore.com", ".microsoftpersonalcontent.com", ".svc.ms"];
+export function safeDirectUrl(v: unknown): string | null {
+  const u = safeDownloadUrl(typeof v === "string" ? v : null);
+  if (!u || u.port) return null;
+  const h = u.hostname.toLowerCase();
+  return DIRECT_HOSTS.some((d) => h.endsWith(d)) ? u.toString() : null;
 }
 // 원드라이브 복사 진행 확인 주소(토큰 없이 읽음)는 원드라이브 주소일 때만 따라간다.
 export function safeMonitorUrl(v: unknown): string | null {
@@ -1709,7 +1720,24 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       await upsertRows("folder_upsert", list);
       return json({ ok: true, found: list.length, added: fresh.length, pieces: pieces.length, truncated, changed: fresh.slice(0, CHANGED_MAX).map(pickRow), reload: fresh.length > CHANGED_MAX });
     },
-    // 원본(서버 중계, Range 그대로). 색인 안 파일만. 그림·동영상·소리·PDF·글만 그 종류로, 나머지는 받기로.
+    // 원드라이브 원본을 직접 받는 주소(요청 #4954: 원본 바이트가 이 함수를 거쳐 나가 한 달 전송량을 넘김). media와 같은 문(로그인·주인·색인 안 파일)을
+    //   지난 뒤 Microsoft가 그 파일 하나에 준 사전 인증 주소만 돌려준다(onedrive-photos media-url과 같은 종류). 접근·갱신 토큰은 싣지 않고, 로그·DB에 남기지 않는다.
+    //   구글 드라이브는 그런 주소가 없다(접근 토큰을 화면에 줘야 함) → 415. 화면은 구글만 media를 쓴다.
+    async "media-url"({ workspaceId, body: b }) {
+      const { source, id } = target(b);
+      if (source !== "od") throw new Fail(415, "direct_unsupported");
+      await indexed(workspaceId, source, id);
+      const d = await cloudJson("od_media_url", await tokenFor(workspaceId, source),
+        `${GRAPH}/me/drive/items/${encodeURIComponent(id)}?$select=id,size,file,@microsoft.graph.downloadUrl`);
+      if (d.id !== id || !d.file) throw new Fail(415, "media_unsupported");
+      const url = safeDirectUrl(d["@microsoft.graph.downloadUrl"]);
+      if (!url) {
+        log("od_media_url_refused");
+        throw new Fail(502, "direct_unavailable");
+      }
+      return json({ ok: true, url, expires_in: MEDIA_URL_TTL_S, size: typeof d.size === "number" ? d.size : null });
+    },
+    // 원본(서버 중계, Range 그대로). 원드라이브는 옛 폰 앱·옛 화면만 쓴다(새 것은 media-url). 색인 안 파일만. 그림·동영상·소리·PDF·글만 그 종류로, 나머지는 받기로.
     async media({ workspaceId, body: b, req }) {
       const { source, id } = target(b);
       const item = await indexed(workspaceId, source, id);

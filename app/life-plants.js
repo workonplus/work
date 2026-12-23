@@ -42,6 +42,9 @@ import {iconSvg} from './tree-icons.js';
 import {notify} from './small-notice.js';
 import * as lock from './feature-lock.js';
 import {createPlantAsks} from './life-plant-asks.js';
+import {createPlantInfo} from './life-plant-info.js';
+import {joinPlants, openJoinSheet} from './life-plants-join.js';
+import {syncLifePanes} from './life-split.js';
 import {registerScreenFind, finderOf} from './screen-find.js';
 
 const VIEW = 'plants', EMPTY = '아직 식물이 없어요', EMPTY_HINT = '위 [＋ 새 식물]로 사진부터 넣어요';
@@ -63,6 +66,8 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   const pick = createSelectMode({layer: 'plants-select', onBack: () => drawList()});
   const today = () => seoulDay();
   const asks = createPlantAsks({rt, noteOf: id => noteOf(id)}); // 상세 맨 아래 '이 식물 같은 사진 n장'(요청 4187, 물음이 있을 때만)
+  // 이름 아래 식물 정보 카드(요청 4910번, life-plant-info.js). 저장은 노트 metadata.plant — 받은 값만 이 화면 목록에 맞춘다.
+  const info = createPlantInfo({rt, noteOf: id => noteOf(id), put: (id, metadata) => { S.notes = S.notes.map(n => n.id === id ? {...n, metadata} : n); if (here() && S.open === id) info.sync(detail, noteOf(id)); }});
 
   // ---------- 읽기 ----------
   const root = () => plantFolder(S.folders);
@@ -97,6 +102,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     }
     if (S.open && !noteOf(S.open)) shut();
     draw();
+    if (S.phase === 'ready') { const props = propsOf(); info.queue(S.notes.filter(n => !hidden(n) && !isPast(n, props))); } // 빈 식물 정보를 하루 상한 안에서 차례로
   }
   // 열 곳(찾기에서 온 한 그루·마지막에 보던 한 그루)은 화면이 보인 뒤에만 연다(보이기 전에 뒤로가기 층을 쌓지 않음).
   function resolveOpen() {
@@ -210,6 +216,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     return `<div class="lw-top"><button type="button" class="icon-btn" data-lw-back aria-label="목록으로">‹</button><span class="lw-top-name"></span><button type="button" class="icon-btn" data-lw-more="${esc(note.id)}" data-ctx="area" aria-label="이 식물 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button></div>`
       + '<div data-lw-hero></div>'
       + `<input type="text" class="lw-title" data-lw-title value="${esc(noteLineTitle(note))}" maxlength="200" aria-label="이름" autocomplete="off">`
+      + '<div class="lp-info" data-lp-info></div>'
       + `<p class="lw-facts" data-lw-facts></p>${past ? '<p class="lp-memo" data-lp-past-memo hidden></p>' : ''}`
       + `<div class="lw-acts">${past ? `<button type="button" class="row-act" data-lp-back>${iconSvg('undo')}다시 기르기</button>` : ''}${S.tl === 'missing' ? '' : `<button type="button" class="row-act" data-lp-rec-new>${ico('note')}＋ 기록</button>`}</div>`
       + (state && chips.length ? fieldRow('상태', `<span class="lw-seasons" role="group" aria-label="상태">${chips.map(o => `<button type="button" class="ds-chip" data-lp-state="${esc(o.id)}" aria-pressed="false">${esc(o.name)}</button>`).join('')}</span>`) : '')
@@ -218,7 +225,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   }
   function drawDetail() {
     const note = S.open ? noteOf(S.open) : null, on = !!note && S.phase === 'ready';
-    frame.classList.toggle('has-detail', on); detail.hidden = !on;
+    syncLifePanes(frame, 'plants', on);
     if (!on) { detail.replaceChildren(); delete detail.dataset.lwId; return; }
     const side = seenOf(note) ? 'seen' : pastNow(note) ? 'past' : 'mine';
     if (detail.dataset.lwId !== note.id || detail.dataset.lpSide !== side) { detail.innerHTML = detailHtml(note); detail.dataset.lwId = note.id; detail.dataset.lpSide = side; detail.scrollTop = 0; void loadLog(note.id); }
@@ -242,6 +249,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     for (const b of detail.querySelectorAll('[data-lp-state]')) b.setAttribute('aria-pressed', String(!!state && note.props?.[state.id] === b.dataset.lpState));
     const put = (input, value) => { if (input && input !== document.activeElement && input.value !== value) input.value = value; };
     put(detail.querySelector('[data-lw-title]'), noteLineTitle(note));
+    info.sync(detail, note);
     for (const input of detail.querySelectorAll('[data-lw-prop]')) put(input, String(note.props?.[input.dataset.lwProp] ?? ''));
     drawLog(note.id);
     if (S.tl === 'missing' || S.logs.has(note.id)) asks.sync(detail, note); // 기록을 그린 뒤에(줄이 밀리지 않게)
@@ -491,8 +499,19 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   function plantMenu(trigger, id, at = null) {
     const note = noteOf(id); if (!note || hidden(note)) return;
     const past = !!pastNow(note), seen = seenOf(note);
-    openRowMenu(trigger, {key: `plant:${id}`, label: noteLineTitle(note), at, row: cardEl(id), items: [{id: 'photo', label: plantCover(note) ? '사진 바꾸기' : '사진 넣기', icon: SB_ICON.upload}, ...(past ? [{id: 'past', label: '사유·날짜 수정', icon: SB_ICON.edit}, {id: 'back', label: '다시 기르기', icon: SB_ICON.undo}] : [...(seen ? [] : [{id: 'past', label: `${PAST}로`, icon: SB_ICON.archive}]), {id: 'group', label: seen ? `${MINE}로 옮기기` : `${SEEN}로 옮기기`, icon: SB_ICON.move}]), {id: 'delete', label: '삭제', last: true}],
-      run: act => { if (act === 'photo') askCover(id, trigger); else if (act === 'past') openSend([id], trigger); else if (act === 'back') void growAgain([id]); else if (act === 'group') void setSeen([id], !seen); else void remove([id]); }});
+    openRowMenu(trigger, {key: `plant:${id}`, label: noteLineTitle(note), at, row: cardEl(id), items: [{id: 'photo', label: plantCover(note) ? '사진 바꾸기' : '사진 넣기', icon: SB_ICON.upload}, ...(past ? [{id: 'past', label: '사유·날짜 수정', icon: SB_ICON.edit}, {id: 'back', label: '다시 기르기', icon: SB_ICON.undo}] : [...(seen ? [] : [{id: 'past', label: `${PAST}로`, icon: SB_ICON.archive}]), {id: 'group', label: seen ? `${MINE}로 옮기기` : `${SEEN}로 옮기기`, icon: SB_ICON.move}, ...(seen ? [] : [{id: 'join', label: '다른 식물 합치기', icon: SB_ICON.move}])]), {id: 'delete', label: '삭제', last: true}],
+      run: act => { if (act === 'photo') askCover(id, trigger); else if (act === 'past') openSend([id], trigger); else if (act === 'back') void growAgain([id]); else if (act === 'group') void setSeen([id], !seen); else if (act === 'join') openJoin(id, trigger); else void remove([id]); }});
+  }
+  // 다른 식물 합치기(life-plants-join.js): 이 식물에 고른 식물의 기록·사진·빈 칸을 모으고 고른 식물은 휴지통으로.
+  function openJoin(id, trigger = null) {
+    const note = noteOf(id); if (!note) return; const props = propsOf();
+    const others = S.notes.filter(n => n.id !== id && !hidden(n) && !pastNow(n) && !seenOf(n)), skip = props.filter(p => p.type === 'autonum').map(p => p.id);
+    openJoinSheet({keepName: noteLineTitle(note), others, rt, trigger, subOf: n => placeOf(n, props)?.name || '', onJoin: async pickedId => {
+      const from = noteOf(pickedId); if (!from) return;
+      await Promise.all([id, pickedId].map(x => lines.get(x)));
+      const res = await joinPlants({keep: note, from, skip, keepName: noteLineTitle(note), fromName: noteLineTitle(from), rt, onKeep: row => merge(id, row), onDone: () => { S.logs.delete(pickedId); void load({quiet: true}); if (S.open) void loadLog(S.open); }});
+      if (res.ok) { S.notes = S.notes.filter(n => n.id !== pickedId); S.logs.delete(pickedId); void loadLog(id); if (here()) draw(); }
+    }});
   }
   function recMenu(trigger, rowId, at = null) {
     const id = S.open, row = (S.logs.get(id) || []).find(r => r.id === rowId); if (!row) return;
@@ -590,6 +609,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
         if (scope !== ownerScope(rt)) return;
         const file = F.file, id = got.note.id;
         S.folders = got.folders; S.notes = [got.note, ...S.notes]; S.fresh = [id, ...S.fresh]; S.phase = 'ready'; S.place = null;
+        info.fresh(id); // 새 식물 정보를 이름으로 한 번 채운다
         await sheet.close({focus: false});
         if (file) setPhoto(id, file); else draw();
         cardEl(id)?.querySelector('[data-lw-open]')?.focus({preventScroll: true});

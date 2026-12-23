@@ -3,9 +3,9 @@
 // (2) 홈 '다가오는 일'처럼 사본을 읽는 화면은 살아 있는 일정과 맞춰 본 뒤 그리며(resolveLiveMilestones),
 // 구글 쪽에서 직접 고친 사본도 읽을 때 저절로 맞춘다(patchMilestoneCopies). 계산은 event-milestone-model.mjs.
 import {liveMilestones, milestoneCopyPatch} from './event-milestone-model.mjs';
+import {goneEventError, goneEvent} from './calendar-gone.mjs';
 const enc = encodeURIComponent;
 const DAY = 86400000;
-const gone = (e) => e?.status === 404 || e?.status === 410 || /not ?found|has been deleted|\bdeleted\b/i.test(String(e?.message || ''));
 const rtOf = () => window.KPTURuntime;
 
 // 일정 하나를 저장한 직후: 그 일정에 이어진 사본 행(사업영역마다 한 행)의 제목·시작을 일정과 같게. 이어진 행이 없으면 아무 일도 없다(돌려주는 것 없음).
@@ -41,8 +41,9 @@ export async function resolveLiveMilestones(rows, {from, rt = rtOf()} = {}) {
     try {
       const data = await rt.api(`/functions/v1/google-calendar?action=event&eventId=${enc(r.google_event_id)}&calendarId=${enc(r.google_calendar_id || 'primary')}`);
       // 반복 일정의 본 일정은 첫 회 날짜를 주므로 사본(이 회차)을 덮지 않는다 — 사본 그대로.
-      if (data?.event?.id && !data.event.recurring) live.set(String(r.google_event_id), data.event);
-    } catch (e) { if (gone(e)) goneIds.add(String(r.google_event_id)); }
+      if (goneEvent(data?.event)) goneIds.add(String(r.google_event_id));
+      else if (data?.event?.id && !data.event.recurring) live.set(String(r.google_event_id), data.event);
+    } catch (e) { if (goneEventError(e)) goneIds.add(String(r.google_event_id)); }
   }));
   return liveMilestones(rows, live, goneIds);
 }

@@ -144,7 +144,7 @@ import {
 } from "./ledger-auto.ts";
 import type { LedgerOrg } from "./ledger-match.ts";
 import {
-  WEEKLY_FROM_ISO, WEEKLY_MAX_DOCS, compareWeekly, draftWeekOf, issuedBaseline, personalCategories, sectionNames, weeklyLines, weeklyMaterial, weeklyProfileOf, type WeeklyProfile,
+  WEEKLY_FROM_ISO, compareWeekly, draftWeekOf, issuedBaseline, personalCategories, sectionNames, weeklyLines, weeklyMaterial, weeklyProfileOf, type WeeklyProfile,
 } from "./ledger-weekly.ts";
 import {
   BRIEF_HASH, briefHash, cleanBrief, RECORD_SUMMARY_RULE, LIBRARY_BRIEF_BACKFILL_UNTIL, type DocRow, fillableFields, LIBRARY_FIELDS, LIBRARY_FILL_INSTRUCTIONS, LIBRARY_FILL_SCHEMA, LIBRARY_FILL_WINDOW_MS,
@@ -1921,7 +1921,7 @@ async function runLedgerCandidates(ctx: Ctx, deps: RadarDeps): Promise<Response>
 
 export const LEDGER_AUTO_DAILY = 16;
 export const LEDGER_AUTO_START_GRACE_MS = 30 * 60000;
-const AUTO_READ_LIMIT = 200;
+const UNSEEN_RESPONSE_BYTES = 512 * 1024; // id만 온다(상한까지 다 안 본 글이어도 250KB 안팎)
 
 class LedgerRpcError extends Error {
   status: number;
@@ -1934,7 +1934,7 @@ class LedgerRpcError extends Error {
 }
 
 // DB 함수 호출(로그인 토큰). 오류 원문은 기록·응답에 넣지 않고 LEDGER_ 코드만 꺼낸다.
-async function ledgerRpc(ctx: Ctx, name: string, args: Record<string, unknown>): Promise<unknown> {
+async function ledgerRpc(ctx: Ctx, name: string, args: Record<string, unknown>, maxBytes = 64 * 1024): Promise<unknown> {
   let r: Response;
   try {
     r = await ctx.doFetch(`${ctx.sb}/rest/v1/rpc/${name}`, {
@@ -1946,7 +1946,7 @@ async function ledgerRpc(ctx: Ctx, name: string, args: Record<string, unknown>):
     throw new LedgerRpcError(0, null);
   }
   let body: unknown = null;
-  try { body = await readBoundedJson(r, { maxBytes: 64 * 1024 }); } catch { body = null; }
+  try { body = await readBoundedJson(r, { maxBytes }); } catch { body = null; }
   if (!r.ok) {
     const msg = (body as { message?: unknown } | null)?.message;
     const code = typeof msg === "string" ? (msg.match(/^((?:LEDGER|CALL)_[A-Z0-9_]{1,60})/)?.[1] ?? null) : null;
@@ -1975,7 +1975,32 @@ async function readAutoRuns(ctx: Ctx, nowMs: number): Promise<AutoRunInfo> {
   return { floorMs: (Number.isFinite(firstAt) ? firstAt : nowMs) - LEDGER_AUTO_START_GRACE_MS, runsToday };
 }
 
-// 재료(업데이트·노트·업무일지 한 줄·사업 보고·담당조직 기록·프로젝트 기록·사업 기록, 통화). 일기·보관·AI 내보내기 비허용은 읽는 조건에서 빼고 한 번 더 확인.
+// 아직 안 본 글의 id(종류별). 본문은 받지 않는다(요청 #4954: 예전에는 켠 날 뒤 글을 본문까지 다 받은 뒤 처리 표와 견줘 거의 다 버렸다).
+// 보는 범위(종류마다 최근 200·50·20줄)와 거르는 조건은 DB 함수 app_auto_ledger_unseen(20261223090000)이 정한다. 부른 사람의 로그인·RLS로 읽는다.
+type Unseen = { ids: Map<string, string[]>; partial: boolean };
+async function readUnseen(ctx: Ctx, sinceIso: string): Promise<Unseen> {
+  const from = (iso: string) => new Date(Math.max(Date.parse(sinceIso), Date.parse(iso))).toISOString();
+  let out: unknown;
+  try {
+    out = await ledgerRpc(ctx, "app_auto_ledger_unseen", {
+      p_workspace_id: ctx.workspaceId, p_since: sinceIso, p_call_since: from(CALL_FROM_ISO), p_weekly_since: from(WEEKLY_FROM_ISO),
+      p_weekly_categories: personalCategories(null),
+    }, UNSEEN_RESPONSE_BYTES);
+  } catch (e) {
+    throw autoRpcFail(e);
+  }
+  const o = out as { unseen?: unknown; partial?: unknown } | null;
+  if (!o || !o.unseen || typeof o.unseen !== "object" || Array.isArray(o.unseen) || typeof o.partial !== "boolean") throw new Fail(503, "ledger_unavailable");
+  const ids = new Map<string, string[]>();
+  for (const [kind, list] of Object.entries(o.unseen as Record<string, unknown>)) {
+    if (!(AUTO_SOURCE_KINDS as readonly string[]).includes(kind) || !Array.isArray(list)) throw new Fail(503, "ledger_unavailable");
+    ids.set(kind, list.filter(isUuid).map((id) => id.toLowerCase()));
+  }
+  return { ids, partial: o.partial };
+}
+const chunksOf = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / IN_CHUNK) }, (_, i) => ids.slice(i * IN_CHUNK, (i + 1) * IN_CHUNK).join(","));
+
+// 재료(업데이트·노트·업무일지 한 줄·사업 보고·담당조직 기록·프로젝트 기록·사업 기록, 통화). 안 본 것(unseen)만 본문을 읽는다. 일기·보관·AI 내보내기 비허용은 읽는 조건에서 빼고 한 번 더 확인.
 // stamp는 처리 표에 적는 "본 때의 시각": 노트·사업 보고·사업 기록은 updated_at, 담당조직 기록은 occurred_at, 프로젝트 기록은 created_at(고친 시각 칸을 읽지 않음).
 // 옛 표에서 옮긴 조직 기록 줄의 출처 종류(migration 20261109120000_record_one_org_move). 원장 자동 기록 재료에서 뺀다.
 export const ORG_MOVED_KINDS = Object.freeze(["status_row", "weekly_line"] as const);
@@ -1993,16 +2018,32 @@ export function mergedUntouched(n: Record<string, unknown>): boolean {
   const merge = meta?.day_merge && typeof meta.day_merge === "object" ? meta.day_merge as Record<string, unknown> : null;
   return !!merge && typeof merge.at === "string" && typeof n.updated_at === "string" && timeOf(merge.at) === timeOf(n.updated_at);
 }
-async function loadAutoSources(ctx: Ctx, sinceIso: string, log: Log, nowMs: number): Promise<{ sources: AutoSource[]; stampOnly: AutoSource[]; partial: boolean }> {
+async function loadAutoSources(ctx: Ctx, sinceIso: string, unseen: Unseen, log: Log): Promise<{ sources: AutoSource[]; stampOnly: AutoSource[]; partial: boolean }> {
   const ws = encodeURIComponent(ctx.workspaceId), since = encodeURIComponent(sinceIso);
   const sources: AutoSource[] = [];
   const stampOnly: AutoSource[] = [];
-  let partial = false;
-  const full = (rows: unknown[], limit = AUTO_READ_LIMIT) => { if (rows.length >= limit) partial = true; };
+  let partial = unseen.partial;
+  const idsOf = (...kinds: AutoSource["kind"][]) => kinds.flatMap((k) => unseen.ids.get(k) ?? []);
+  // 이름은 이번에 볼 글이 가리키는 조직·사업 것만 읽는다(내 작업공간·내 사업만, 한 실행 안에서 다시 읽지 않음).
+  const namesOf = (path: string, mine: (r: Record<string, unknown>) => boolean) => {
+    const names = new Map<string, string>(), asked = new Set<string>();
+    return async (wanted: unknown[]) => {
+      const ids = [...new Set(wanted.filter(isUuid).map((id) => id.toLowerCase()))].filter((id) => !asked.has(id));
+      for (const part of chunksOf(ids)) {
+        for (const r of await readList(ctx, `${path}&id=in.(${part})&limit=${IN_CHUNK}`)) if (isUuid(r.id) && mine(r)) names.set(r.id.toLowerCase(), typeof r.name === "string" ? r.name : "");
+      }
+      for (const id of ids) asked.add(id);
+      return names;
+    };
+  };
+  const inWs = (r: Record<string, unknown>) => String(r.workspace_id).toLowerCase() === ctx.workspaceId;
+  const orgNames = namesOf(`app_suborganizations?workspace_id=eq.${ws}&select=id,workspace_id,name`, inWs);
+  const projectNames = namesOf(`app_spaces?workspace_id=eq.${ws}&owner_id=eq.${encodeURIComponent(ctx.userId)}&select=id,workspace_id,name,owner_id`,
+    (r) => inWs(r) && String(r.owner_id).toLowerCase() === ctx.userId);
 
   // NOTE-AI제외정리: 노트는 통째로 빼지 않고 비밀 모양 부분만 가린 복사본을 쓴다(note-secret.ts aiNoteRow).
-  const notes = (await readList(ctx, `app_notes?workspace_id=eq.${ws}&kind=in.(basket,note,diary)&archived_at=is.null&ai_export_allowed=is.true&updated_at=gte.${since}&select=id,workspace_id,kind,title,raw_text,occurred_at,created_at,updated_at,journal_day,archived_at,ai_export_allowed,metadata&order=updated_at.desc&limit=${AUTO_READ_LIMIT}`)).map(aiNoteRow);
-  full(notes);
+  const notes: Record<string, unknown>[] = [];
+  for (const part of chunksOf(idsOf("basket", "note", "work"))) notes.push(...(await readList(ctx, `app_notes?workspace_id=eq.${ws}&kind=in.(basket,note,diary)&archived_at=is.null&ai_export_allowed=is.true&updated_at=gte.${since}&id=in.(${part})&select=id,workspace_id,kind,title,raw_text,occurred_at,created_at,updated_at,journal_day,archived_at,ai_export_allowed,metadata&limit=${IN_CHUNK}`)).map(aiNoteRow));
   for (const n of notes) {
     if (!isUuid(n.id) || String(n.workspace_id).toLowerCase() !== ctx.workspaceId) continue;
     if (!["basket", "note", "diary"].includes(String(n.kind)) || n.archived_at != null || n.ai_export_allowed !== true) continue;
@@ -2017,8 +2058,8 @@ async function loadAutoSources(ctx: Ctx, sinceIso: string, log: Log, nowMs: numb
     if (n.kind === "diary" && mergedUntouched(n)) stampOnly.push(src); else sources.push(src);
   }
 
-  const meetings = await readList(ctx, `app_meetings?workspace_id=eq.${ws}&updated_at=gte.${since}&select=id,workspace_id,title,series_name,meeting_at,transcript_text,activity_kind,created_at,updated_at&order=updated_at.desc&limit=50`);
-  full(meetings, 50);
+  const meetings: Record<string, unknown>[] = [];
+  for (const part of chunksOf(idsOf("meeting"))) meetings.push(...await readList(ctx, `app_meetings?workspace_id=eq.${ws}&updated_at=gte.${since}&id=in.(${part})&select=id,workspace_id,title,series_name,meeting_at,transcript_text,activity_kind,created_at,updated_at&limit=${IN_CHUNK}`));
   for (const m of meetings) {
     if (!isUuid(m.id) || String(m.workspace_id).toLowerCase() !== ctx.workspaceId || typeof m.transcript_text !== "string") continue;
     const at = timeOf(m.updated_at), when = timeOf(m.meeting_at);
@@ -2028,16 +2069,11 @@ async function loadAutoSources(ctx: Ctx, sinceIso: string, log: Log, nowMs: numb
       text: m.transcript_text, label, activity_kind: typeof m.activity_kind === "string" ? m.activity_kind : null, written: writtenAt(m) });
   }
 
-  const orgs = await readList(ctx, `app_suborganizations?workspace_id=eq.${ws}&select=id,workspace_id,name&order=id.asc&limit=500`);
-  const orgName = new Map(orgs.filter((o) => isUuid(o.id) && String(o.workspace_id).toLowerCase() === ctx.workspaceId)
-    .map((o) => [String(o.id).toLowerCase(), typeof o.name === "string" ? o.name : ""]));
-  const orgIds = [...orgName.keys()];
-  for (let i = 0; i < orgIds.length; i += IN_CHUNK) {
-    const ids = orgIds.slice(i, i + IN_CHUNK).join(",");
+  for (const part of chunksOf(idsOf("org_update"))) {
     // ORG-기록하나로 O-6(설계 docs/design/record-one.md 3-1 '원장 자동 기록 중복 막기'): 옛 표에서 옮긴 줄(source_kind status_row·weekly_line)은
     // 이미 원장에 같은 사실이 있거나 옛 사본이라 재료에서 뺀다(읽기 조건 + 아래 한 번 더). 직접 쓴 줄(null·user)·통화·소식·업데이트에서 온 줄은 그대로.
-    const rows = await readList(ctx, `app_suborganization_updates?organization_id=in.(${ids})&occurred_at=gte.${since}&or=(source_kind.is.null,source_kind.not.in.(${ORG_MOVED_KINDS.join(",")}))&select=id,organization_id,occurred_at,raw_text,source_kind,created_at&order=occurred_at.desc&limit=${AUTO_READ_LIMIT}`);
-    full(rows);
+    const rows = await readList(ctx, `app_suborganization_updates?id=in.(${part})&occurred_at=gte.${since}&or=(source_kind.is.null,source_kind.not.in.(${ORG_MOVED_KINDS.join(",")}))&select=id,organization_id,occurred_at,raw_text,source_kind,created_at&limit=${IN_CHUNK}`);
+    const orgName = await orgNames(rows.map((u) => u.organization_id));
     for (const u of rows) {
       const org = String(u.organization_id).toLowerCase(), at = timeOf(u.occurred_at);
       if (!isUuid(u.id) || !orgName.has(org) || typeof u.raw_text !== "string" || !Number.isFinite(at)) continue;
@@ -2048,14 +2084,9 @@ async function loadAutoSources(ctx: Ctx, sinceIso: string, log: Log, nowMs: numb
     }
   }
 
-  const spaces = await readList(ctx, `app_spaces?workspace_id=eq.${ws}&owner_id=eq.${encodeURIComponent(ctx.userId)}&select=id,workspace_id,name,owner_id&order=id.asc&limit=500`);
-  const projectName = new Map(spaces.filter((p) => isUuid(p.id) && String(p.workspace_id).toLowerCase() === ctx.workspaceId && String(p.owner_id).toLowerCase() === ctx.userId)
-    .map((p) => [String(p.id).toLowerCase(), typeof p.name === "string" ? p.name : ""]));
-  const projectIds = [...projectName.keys()];
-  for (let i = 0; i < projectIds.length; i += IN_CHUNK) {
-    const ids = projectIds.slice(i, i + IN_CHUNK).join(",");
-    const rows = await readList(ctx, `app_project_progress_updates?project_id=in.(${ids})&created_at=gte.${since}&select=id,project_id,summary,effective_on,created_at&order=created_at.desc&limit=${AUTO_READ_LIMIT}`);
-    full(rows);
+  for (const part of chunksOf(idsOf("project_update"))) {
+    const rows = await readList(ctx, `app_project_progress_updates?id=in.(${part})&created_at=gte.${since}&select=id,project_id,summary,effective_on,created_at&limit=${IN_CHUNK}`);
+    const projectName = await projectNames(rows.map((u) => u.project_id));
     for (const u of rows) {
       const project = String(u.project_id).toLowerCase(), at = timeOf(u.created_at);
       if (!isUuid(u.id) || !projectName.has(project) || typeof u.summary !== "string" || !Number.isFinite(at)) continue;
@@ -2065,14 +2096,13 @@ async function loadAutoSources(ctx: Ctx, sinceIso: string, log: Log, nowMs: numb
   }
 
   // 사업 기록(LEDGER-사업기록재료, docs/design/record-one.md 4절 '원장 자동 기록' 줄): 사업마다 '날짜 + 한 줄'(app_business_records).
-  // 로그인 토큰(owner RLS)으로 내 사업(위 projectName)의 기록만, 본 뒤 저장·고친 것(updated_at)만 읽는다. 근거 = 사업 기록 id(web2:biz_record:<id>).
+  // 로그인 토큰(owner RLS)으로 내 사업(projectNames)의 기록만, 본 뒤 저장·고친 것(updated_at)만 읽는다. 근거 = 사업 기록 id(web2:biz_record:<id>).
   // 옛 사업 진행 기록을 옮긴 줄(source_kind progress)은 이미 프로젝트 기록으로 재료가 됐던 옛 사본이라 뺀다(읽기 조건 + 아래 한 번 더).
   // 글은 노트처럼 비밀번호·토큰·키 모양 부분만 가린다(note-secret.ts maskSecret). 읽기 실패는 사업 기록만 건너뛴다(자동 기록 전체는 그대로).
   try {
-    for (let i = 0; i < projectIds.length; i += IN_CHUNK) {
-      const ids = projectIds.slice(i, i + IN_CHUNK).join(",");
-      const rows = await readList(ctx, `app_business_records?workspace_id=eq.${ws}&space_id=in.(${ids})&updated_at=gte.${since}&source_kind=neq.${BIZ_MOVED_KIND}&select=id,workspace_id,space_id,day,end_day,body,source_kind,created_at,updated_at&order=updated_at.desc&limit=${AUTO_READ_LIMIT}`);
-      full(rows);
+    for (const part of chunksOf(idsOf("biz_record"))) {
+      const rows = await readList(ctx, `app_business_records?workspace_id=eq.${ws}&id=in.(${part})&updated_at=gte.${since}&source_kind=neq.${BIZ_MOVED_KIND}&select=id,workspace_id,space_id,day,end_day,body,source_kind,created_at,updated_at&limit=${IN_CHUNK}`);
+      const projectName = await projectNames(rows.map((r) => r.space_id));
       for (const r of rows) {
         const project = String(r.space_id).toLowerCase(), at = timeOf(r.updated_at);
         if (!isUuid(r.id) || String(r.workspace_id).toLowerCase() !== ctx.workspaceId || !projectName.has(project) || r.source_kind === BIZ_MOVED_KIND) continue;
@@ -2092,15 +2122,17 @@ async function loadAutoSources(ctx: Ctx, sinceIso: string, log: Log, nowMs: numb
   // 통화 때문에 원장 자동 기록 전체가 깨지면 안 된다: 읽기 실패나 DB 미적용이면 통화만 건너뛴다.
   // 통화가 허용되지 않은 작업공간(운영자 외)은 통화를 읽지 않고 건너뛴다(MULTI 단계 ①, 원장 자동 기록 자체는 모두 씀 — 결정 D3).
   try {
-    if (!(await hasFeature(ctx, "calls"))) throw new Error("calls_not_allowed");
+    const callIds = idsOf("call");
+    if (callIds.length && !(await hasFeature(ctx, "calls"))) throw new Error("calls_not_allowed");
     const callSince = encodeURIComponent(new Date(Math.max(Date.parse(sinceIso), Date.parse(CALL_FROM_ISO))).toISOString());
-    const calls = await rest(ctx, `app_feed_items?workspace_id=eq.${ws}&source=eq.call&hidden_at=is.null&or=(created_at.gte.${callSince},moved_at.gte.${callSince})&select=id,workspace_id,title,points,counterpart,day,occurred_at,organization_id,project_id,created_at,moved_at&order=created_at.desc&limit=${AUTO_READ_LIMIT}`);
-    if (Array.isArray(calls) && calls.length && await callKindReady(ctx)) {
-      full(calls);
+    const calls: Record<string, unknown>[] = [];
+    for (const part of chunksOf(callIds)) calls.push(...await readList(ctx, `app_feed_items?workspace_id=eq.${ws}&id=in.(${part})&source=eq.call&hidden_at=is.null&or=(created_at.gte.${callSince},moved_at.gte.${callSince})&select=id,workspace_id,title,points,counterpart,day,occurred_at,organization_id,project_id,created_at,moved_at&limit=${IN_CHUNK}`));
+    if (calls.length && await callKindReady(ctx)) {
       // CALL-손고치기: 명진이 손으로 고친 제목·조직·핵심내용(app_call_edits)이 있으면 AI 값 대신 그 값을 재료로 쓴다. 표가 아직 없으면(DB 적용 전) 그대로 AI 값.
-      const userEdits = await readCallEdits(ctx, (calls as Record<string, unknown>[]).map((c) => c.id).filter(isUuid).map((id) => String(id).toLowerCase()));
-      for (const c0 of calls as Record<string, unknown>[]) {
-        const c = applyCallEdits(c0, isUuid(c0.id) ? userEdits.get(String(c0.id).toLowerCase()) : undefined);
+      const userEdits = await readCallEdits(ctx, calls.map((c) => c.id).filter(isUuid).map((id) => String(id).toLowerCase()));
+      const edited = calls.map((c0) => applyCallEdits(c0, isUuid(c0.id) ? userEdits.get(String(c0.id).toLowerCase()) : undefined));
+      const orgName = await orgNames(edited.map((c) => c.organization_id));
+      for (const c of edited) {
         const created = timeOf(c.created_at), when = timeOf(c.occurred_at);
         // CALL-개인통화함 4단계: 개인함에서 옮겨 온 통화는 만든 시각(created_at)이 옛날이어도 옮긴 시각(moved_at)이 기간 안이면 재료로 본다. 본 시각(stamp)은 둘 중 늦은 것.
         const moved = timeOf(c.moved_at), stampAt = Number.isFinite(moved) && moved > created ? c.moved_at as string : c.created_at as string;
@@ -2128,7 +2160,7 @@ async function loadAutoSources(ctx: Ctx, sinceIso: string, log: Log, nowMs: numb
 
   // 주간보고 개인본(WEEKLY-개인본대조 W-3, 설계 4절). 통화처럼 실패해도 자동 기록 전체는 돈다(개인본만 건너뜀).
   try {
-    const w = await loadWeeklySources(ctx, sinceIso, log);
+    const w = await loadWeeklySources(ctx, sinceIso, idsOf("weekly_personal"), log);
     sources.push(...w.sources);
     stampOnly.push(...w.stampOnly);
     if (w.partial) partial = true;
@@ -2169,19 +2201,21 @@ async function readPersonalCategories(ctx: Ctx): Promise<string[]> {
 // 둘 다 없거나 비교가 믿을 수 없거나 바뀐 줄이 없으면 AI에 보내지 않고 처리 표에만 적는다(stampOnly).
 // '내 양식'이 없으면(줄을 나눌 수 없음) 처리 표에도 적지 않고 건너뛴다 — 양식이 생긴 뒤 다시 본다. 읽기 실패(5xx 등)는 던져서 이번 실행에서 개인본만 건너뛴다.
 // 로그에는 이유와 개수만 쓴다(개인본 글·양식 글자 없음).
-async function loadWeeklySources(ctx: Ctx, sinceIso: string, log: Log): Promise<{ sources: AutoSource[]; stampOnly: AutoSource[]; partial: boolean }> {
+async function loadWeeklySources(ctx: Ctx, sinceIso: string, ids: string[], log: Log): Promise<{ sources: AutoSource[]; stampOnly: AutoSource[]; partial: boolean }> {
+  const out = { sources: [] as AutoSource[], stampOnly: [] as AutoSource[], partial: false };
+  if (!ids.length || !await callKindReady(ctx)) return out;
+  // 양식이 없으면 어차피 줄을 나눌 수 없고 안 본 채로 남는다: 글(extracted_text)을 받기 전에 본다.
+  const profile = await readWeeklyProfile(ctx);
+  if (!profile) { log("ledger_auto_weekly_compare", { reason: "no_form", total: ids.length, changed: 0 }); return out; }
   const ws = encodeURIComponent(ctx.workspaceId);
   const from = encodeURIComponent(new Date(Math.max(Date.parse(sinceIso), Date.parse(WEEKLY_FROM_ISO))).toISOString());
   const cat = `in.(${encodeURIComponent(quoteIn(await readPersonalCategories(ctx)))})`;
-  const docs = await rest(ctx, `app_documents?workspace_id=eq.${ws}&category=${cat}&extraction_status=eq.ready&extracted_at=gte.${from}&select=id,workspace_id,document_date,extracted_text,extracted_at,created_at&order=extracted_at.asc&limit=${WEEKLY_MAX_DOCS}`);
-  const out = { sources: [] as AutoSource[], stampOnly: [] as AutoSource[], partial: Array.isArray(docs) && docs.length >= WEEKLY_MAX_DOCS };
-  if (!Array.isArray(docs) || !docs.length || !await callKindReady(ctx)) return out;
-  const profile = await readWeeklyProfile(ctx);
-  if (!profile) { log("ledger_auto_weekly_compare", { reason: "no_form", total: docs.length, changed: 0 }); return out; }
+  const docs: Record<string, unknown>[] = [];
+  for (const part of chunksOf(ids)) docs.push(...await readList(ctx, `app_documents?workspace_id=eq.${ws}&category=${cat}&extraction_status=eq.ready&extracted_at=gte.${from}&id=in.(${part})&select=id,workspace_id,document_date,extracted_text,extracted_at,created_at&order=extracted_at.asc&limit=${IN_CHUNK}`));
   const names = sectionNames(profile);
   const issuedCache = new Map<string, string[] | null>();
   const weekDocsCache = new Map<string, Record<string, unknown>[]>();
-  for (const d of docs as Record<string, unknown>[]) {
+  for (const d of docs) {
     const extractedAt = timeOf(d.extracted_at);
     if (!isUuid(d.id) || String(d.workspace_id).toLowerCase() !== ctx.workspaceId || typeof d.document_date !== "string" || !DAY_RE.test(d.document_date) || !Number.isFinite(extractedAt)) continue;
     const day = d.document_date, id = d.id.toLowerCase();
@@ -2267,35 +2301,6 @@ async function callKindReady(ctx: Ctx): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-// 처리 표(app_ledger_auto_sources)에 없거나, 본 뒤 고쳐진(stamp가 더 늦은) 원문만 남긴다.
-async function unseenSources(ctx: Ctx, sources: AutoSource[]): Promise<AutoSource[]> {
-  const ws = encodeURIComponent(ctx.workspaceId);
-  const seen = new Map<string, number>();
-  for (const kind of AUTO_SOURCE_KINDS) {
-    const ids = sources.filter((s) => s.kind === kind).map((s) => s.id);
-    for (let i = 0; i < ids.length; i += IN_CHUNK) {
-      let rows: unknown;
-      try {
-        rows = await rest(ctx, `app_ledger_auto_sources?workspace_id=eq.${ws}&source_kind=eq.${kind}&source_id=in.(${ids.slice(i, i + IN_CHUNK).join(",")})&select=source_kind,source_id,seen_updated_at&limit=${IN_CHUNK}`);
-      } catch (e) {
-        if ((e as Error)?.message === "rest_404") throw new Fail(503, "ledger_not_ready");
-        throw new Fail(503, "ledger_unavailable");
-      }
-      if (!Array.isArray(rows)) throw new Fail(503, "ledger_unavailable");
-      for (const r of rows as Record<string, unknown>[]) {
-        if (r.source_kind !== kind || !isUuid(r.source_id)) continue;
-        seen.set(`${kind}:${String(r.source_id).toLowerCase()}`, timeOf(r.seen_updated_at));
-      }
-    }
-  }
-  return sources.filter((s) => {
-    const at = seen.get(sourceKey(s));
-    if (at === undefined) return true;
-    const stamp = timeOf(s.stamp);
-    return !Number.isFinite(at) || (Number.isFinite(stamp) && stamp > at);
-  });
 }
 
 // 글 비교용: 대괄호·괄호 꼬리표를 빼고 글자·숫자만 남긴 소문자 모양(길이 제한 없음).
@@ -2539,8 +2544,10 @@ async function runLedgerAuto(ctx: Ctx, deps: RadarDeps): Promise<Response> {
   }
   const runs = await readAutoRuns(ctx, started);
   if (runs.runsToday >= DAILY_LIMITS.ledger_auto) throw new Fail(429, "daily_limit");
-  const loaded = await loadAutoSources(ctx, new Date(runs.floorMs).toISOString(), deps.log, started);
-  const fresh = await unseenSources(ctx, [...loaded.sources, ...loaded.stampOnly]);
+  const since = new Date(runs.floorMs).toISOString();
+  const unseen = await readUnseen(ctx, since);
+  const loaded = await loadAutoSources(ctx, since, unseen, deps.log);
+  const fresh = [...loaded.sources, ...loaded.stampOnly];
   // 글이 빈 주간보고 개인본은 AI에 보내지 않고(packAuto가 뺌) 실행이 일어날 때 처리 표에만 적는다(설계 4.5).
   const stampOnly = fresh.filter((s) => s.kind === "weekly_personal" && !s.text);
   const packedResult = packAuto(fresh);

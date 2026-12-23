@@ -62,6 +62,13 @@ fun interface WidgetHttp {
     fun download(request: WidgetRequest, max: Long): WidgetBytes = throw IOException("download")
 
     /**
+     * 요청 #4954: 원드라이브가 준 직접 받기 주소에서 [start, end] 바이트를 GET(Range). 로그인 머리글·apikey는 싣지 않는다(토큰 없이 읽는 주소).
+     * 주소 규칙은 부른 곳이 BackDownRules.isDirectUrl로 먼저 본다. 기본은 막힘. OkHttpWidgetHttp가 채운다.
+     */
+    @Throws(IOException::class)
+    fun direct(url: String, start: Long, end: Long): WidgetBytes = throw IOException("direct")
+
+    /**
      * APP-뒤에서올리기 ②(요청 #4226 ②, BackPut.kt): 클라우드 이어 올리기 주소에 파일 [start, end) 구간 한 조각을 PUT(Content-Range).
      * 로그인 머리글·apikey는 싣지 않는다(토큰 없이 조각을 받는 주소). 주소 규칙은 부른 곳이 BackPutRules.isUploadUrl로 먼저 본다.
      * 기본은 막힘(위젯 읽기·시험의 가짜 도구는 올리기를 하지 않는다). OkHttpWidgetHttp가 채운다.
@@ -117,7 +124,17 @@ class OkHttpWidgetHttp(
         val builder = Request.Builder().url(request.url)
         request.headers.forEach { (k, v) -> builder.header(k, v) }
         builder.post(request.body.toRequestBody(JSON))
-        downClient.newCall(builder.build()).execute().use { res ->
+        return take(builder.build(), max)
+    }
+
+    override fun direct(url: String, start: Long, end: Long): WidgetBytes {
+        if (start < 0 || end < start || !url.startsWith("https://")) throw IOException("range")
+        return take(Request.Builder().url(url).header("Range", "bytes=$start-$end").get().build(), end - start + 1)
+    }
+
+    /** 한 조각 받기: 200·206의 바이트만, max를 넘으면 IOException. */
+    private fun take(request: Request, max: Long): WidgetBytes {
+        downClient.newCall(request).execute().use { res ->
             if (res.code != 200 && res.code != 206) return WidgetBytes(res.code, ByteArray(0), null)
             val body = res.body ?: return WidgetBytes(res.code, ByteArray(0), null)
             val len = body.contentLength()

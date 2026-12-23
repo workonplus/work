@@ -307,7 +307,7 @@ export async function openWorkNote(id, {rt = globalThis.window?.KPTURuntime, onS
   if (opening || !id) return;
   opening = true;
   try {
-    const [data, body, win, upl] = await Promise.all([import('./basket-data.js'), import('./note-body.js'), import('./note-window.js'), import('./basket-upload.js')]);
+    const [data, body, win, upl, links] = await Promise.all([import('./basket-data.js'), import('./note-body.js'), import('./note-window.js'), import('./basket-upload.js'), import('./note-links.js')]);
     let cur = await data.readNoteDoc(id, rt), everSaved = false, closed = false;
     if (!cur) { notify('노트를 찾지 못했어요. 이미 삭제됐을 수 있어요.', {error: true, record: false}); await onMissing(); return; }
     if (lock.noteHidden(cur)) { lock.askHere?.({title: '잠김'}); return; }
@@ -321,6 +321,7 @@ export async function openWorkNote(id, {rt = globalThis.window?.KPTURuntime, onS
       return added ? {attachments: cur.attachments || [], added} : (cur.attachments || []);
     };
     win.openNoteEditWindow({value, title: String(cur.title || ''), photos: body.notePhotos({rt, getNote: () => cur, upload}), files: body.noteFiles({getNote: () => cur, upload}),
+      noteLinks: links.withSubnotes(links.windowNoteLinks({rt, self: () => id}), {rt, parent: () => cur, say: text => notify(text, {record: false})}),
       save: async (next, text, extra) => {
         try {
           const saved = await data.saveNoteDoc(id, {title: String(extra?.title || '').trim() || data.noteTitleFromText(text) || '노트', raw_text: text, doc: next, version: cur.updated_at}, rt);

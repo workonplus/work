@@ -536,6 +536,8 @@
   // S68-54: ready() (optional) runs once the screen's program is loaded and before the step, while the line's screen still shows —
   // the screen reads what open() needs (a post) there, so the step and open() draw the detail at once in one task (no list first).
   // false (or a failure) stops: no step is taken and openFrom answers false.
+  // 쓰던 글 물음(요청 4973): 화면 이동이 [나가기]를 묻느라 멈추면 openFrom은 답을 기다린다. [나가기]면 같은 걸음을 이어서
+  // (누른 자리·상세 칸·open()·back 그대로) 뒤로가기 한 번 = 누른 자리, [머물기]면 null(실패가 아니라 남기로 함 — 부르는 곳은 실패 안내를 하지 않는다).
   async function openFrom(view,open=null,{sub=null,back=null,ready=null}={}){
     if(!sub&&ALIAS_SUB[view])sub=ALIAS_SUB[view];
     view=viewName(view);
@@ -554,11 +556,18 @@
       if(!(await leaveWindow())||api.current!==from)return false;
       token=askGo();
     }
-    const before=here()?.key;
+    const reopenWindow=()=>{if(hadWindow&&typeof back==='function')queueMicrotask(()=>{try{back()}catch(err){console.error('return reopen',err)}})};
+    let before=here()?.key,answer=null;
     sourceEntry=null;
-    if(!go(view,{source:'delegated',sub})&&api.current!==view){
-      if(hadWindow&&typeof back==='function')queueMicrotask(()=>{try{back()}catch(err){console.error('return reopen',err)}});
-      return false;
+    const onAsk=()=>{let done;answer=new Promise(resolve=>done=resolve);return done};
+    if(!go(view,{source:'delegated',sub,onAsk})&&api.current!==view){
+      if(!answer){reopenWindow();return false}
+      if(!(await answer)){reopenWindow();return null}
+      // 묻는 동안 다른 화면으로 갔으면 늦은 답으로 덮지 않는다.
+      if(api.current!==from)return null;
+      before=here()?.key;
+      sourceEntry=null;leaveConfirmed=view;
+      if(!go(view,{source:'delegated',sub})&&api.current!==view){reopenWindow();return false}
     }
     const entry=here();
     if(entry&&entry.key!==before&&!sourceEntry)sourceEntry={key:entry.key,view};
@@ -718,16 +727,16 @@
 
   // 떠나기 물음(위 go 안 detail.ask). 누른 단추(초점) 아래, 없으면 가운데. 한 번에 하나만.
   let leaveConfirmed=null,leaveAsking=false;
-  function askLeave(text,onLeave,{ok='나가기'}={}){
-    if(leaveAsking)return;leaveAsking=true;
+  function askLeave(text,onLeave,{ok='나가기',onStay=null}={}){
+    if(leaveAsking){onStay?.();return}leaveAsking=true;
     const at=document.activeElement,anchor=at&&at!==document.body&&at.getClientRects?.().length?at:null;
     // 뒤로가기를 되돌리는 중(restoreRoutePosition)이면 끝난 뒤에 묻는다: 물음창도 기록 칸을 하나 쓰므로 겹치지 않게.
     const settled=()=>new Promise(done=>{let n=0;const tick=()=>{if(!returningTo||++n>60)done();else requestAnimationFrame(tick)};tick()});
     settled().then(()=>import('./small-notice.js')).then(({askConfirm})=>askConfirm(anchor,{text,ok,cancel:'머물기',danger:true,history:false}))
-      .then(ok=>{leaveAsking=false;if(ok)onLeave()},err=>{leaveAsking=false;console.error('leave ask',err)});
+      .then(ok=>{leaveAsking=false;if(ok)onLeave();else onStay?.()},err=>{leaveAsking=false;console.error('leave ask',err);onStay?.()});
   }
 
-  function go(view,{scroll=true,source='api',updateUrl=true,replaceUrl=false,allowUnloaded=false,sub=null,areas=false,hold=false}={}){
+  function go(view,{scroll=true,source='api',updateUrl=true,replaceUrl=false,allowUnloaded=false,sub=null,areas=false,hold=false,onAsk=null}={}){
     if(view==='projects')areas=true;
     if(!sub&&ALIAS_SUB[view])sub=ALIAS_SUB[view];
     view=viewName(view);sub=subName(view,sub);
@@ -769,13 +778,16 @@
     if(!hold&&(before.defaultPrevented||asks.length)){
       const backTo=source==='popstate'?window.navigation?.currentEntry?.key:null;
       if(source==='popstate')restoreRoutePosition();
+      // onAsk(openFrom): 답(나가기 true·머물기 false)만 알려 주면 걸음은 부른 쪽이 다시 한다.
+      const answered=before.defaultPrevented?null:onAsk?.();
       if(!before.defaultPrevented)askLeave(asks[0],()=>{
+        if(answered){answered(true);return}
         leaveConfirmed=view;
         const again=()=>{leaveConfirmed=view;go(view,{scroll,source:source==='popstate'?'api':source,updateUrl,replaceUrl,allowUnloaded,sub,areas})};
         // 뒤로·앞으로 간 이동은 그 기록 칸으로 다시 간다. 칸이 없어졌으면(앞으로 가기 뒤 물음창 기록) 같은 화면을 새로 연다.
         if(backTo&&backTo!==window.navigation?.currentEntry?.key&&window.navigation?.entries?.().some(e=>e.key===backTo)){try{window.navigation.traverseTo(backTo).committed?.catch(again)}catch{again()}return}
         again();
-      });
+      },{onStay:answered?()=>answered(false):null});
       return false;
     }
     const changing=!!api.current&&api.current!==view;

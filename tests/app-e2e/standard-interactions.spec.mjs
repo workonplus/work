@@ -144,7 +144,7 @@ const lifeOpen = (server, view, place = '') => async (page, width) => {
   await expect(page.locator(`#${view}View :is([data-lw-new],[data-lo-rail])`)).toBeVisible(); await expect(page.locator(`#${view}View [data-lw-card]`).first()).toBeVisible();
   return { errors };
 };
-const LIFE_SCREENS = [['생활 › 옷장', lifeOpen(wardrobeServer, 'wardrobe')], ['생활 › 옷장 코디', lifeOpen(wardrobeServer, 'wardrobe', '&outfit=all')], ['생활 › 식물', lifeOpen(plantsServer, 'plants')]];
+const LIFE_SCREENS = [['생활 › 옷장', lifeOpen(wardrobeServer, 'wardrobe', '&cloth=all')], ['생활 › 옷장 코디', lifeOpen(wardrobeServer, 'wardrobe')], ['생활 › 식물', lifeOpen(plantsServer, 'plants')]];
 for (const [name, open] of LIFE_SCREENS) for (const width of [344, 412, 1280]) test(`Z3 ${name} ${width}: 가로로 넘치지 않는다`, async ({ page }) => {
   const { errors } = await open(page, width);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

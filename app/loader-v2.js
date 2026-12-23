@@ -14,6 +14,9 @@
     import('./calendar-return-bridge.js')
   ]);
   if(window.__KPTU_NATIVE_BRIDGE__||window.__KPTU_CALENDAR_BRIDGE__)return;
+  // 구글 연결에서 돌아왔을 때만: 마무리 표를 로그인 확인보다 먼저 주소에서 꺼내 지운다(로그인 화면으로 가는 주소에 실리지 않게).
+  const googleReturn=/[#&]gfin=|[?&]google=(?:finish|error)/.test(location.search+location.hash)?await import('./google-connect-return.js'):null;
+  const googleTicket=googleReturn?.takeGoogleReturn();
   await runtimeReady;
   // Scrub/finish a handoff before OAuth bootstrap can inspect mixed URL input.
   await import('./auth-handoff-client.js');
@@ -48,6 +51,13 @@
     delete window.__KPTU_AUTHENTICATED_BOOT_SESSION__;
   };
   const loginUrl=()=>window.KPTUAuth.loginUrl(location.href);
+  // 로그아웃·다른 사람으로 바뀜: 이 기기의 작은 사진 사본(od-thumb-cache.js photo 칸)을 지운 다음 화면을 넘긴다. 어느 화면에서 나가도 여기 한 곳이 지운다.
+  // 내용은 이미 가렸으므로 잠깐 기다리되, 저장 칸이 답하지 않으면 LEAVE_MS 뒤에 그냥 넘어간다(키에 주인이 있어 남아도 다른 사람에게 보이지 않음).
+  const LEAVE_MS=1000;
+  const leaveAfterClear=go=>{
+    const cleared=import('./od-thumb-cache.js').then(()=>window.ODThumbCache.clearPhotos()).catch(()=>{});
+    void Promise.race([cleared,new Promise(done=>setTimeout(done,LEAVE_MS))]).then(go);
+  };
   const redirectToLogin=()=>{
     lockPrivateUi();
     location.replace(loginUrl());
@@ -64,16 +74,22 @@
   window.KPTUAuthGate={lock:lockPrivateUi,loginUrl,redirect:redirectToLogin};
 
   startup?.mark('sessionCheckStart');
+  const hadSession=!!window.KPTURuntime.session.read();
   const authenticated=await window.KPTURuntime.session.ensure().catch(()=>false);
   startup?.mark('sessionCheckComplete',{authenticated});
   if(!authenticated){
     startup?.mark('routeResolved',{route:'login'});
-    redirectToLogin();
+    // 여는 사이 로그인이 끝난 것으로 확인됨(저장된 로그인이 지워짐)도 로그아웃과 같다. 처음 온 사람·잠깐 끊긴 연결은 그대로 바로 넘긴다.
+    if(hadSession&&!window.KPTURuntime.session.read()){lockPrivateUi();leaveAfterClear(()=>location.replace(loginUrl()))}
+    else redirectToLogin();
     return;
   }
   // 로그인 확인 뒤: 다음 묶음(앱 바탕·사업 공간 확인 — 로그인한 누구나 받는 것)은 첫 묶음과 함께 받아만 둔다.
   // 화면 기능 모듈(view-loader·창 그릇 등)은 사업 공간 소유자로 확인된 뒤에만 받는다(비구성원은 거절 화면만, nonmember-access 시험).
   preload(/*static-chain*/['./action-labels.js','./topbar-actions.js','./context-menu.js','./select-menu.js','./date-field.js','./team.js']);
+
+  // 구글 연결 마무리는 로그인한 이 화면이 부른다. 답을 받은 뒤에 첫 화면을 그린다(연결 안 됨을 먼저 그렸다 바꾸지 않게).
+  if(googleTicket){await googleReturn.finishGoogleReturn(window.KPTURuntime,googleTicket);if(!window.KPTURuntime.session.read()){redirectToLogin();return}}
 
   const bootSession=window.KPTURuntime.session.read();
   const bootOwner=sessionOwner(bootSession);
@@ -84,8 +100,10 @@
     if(next&&nextOwner&&nextOwner===bootOwner)return;
     lockPrivateUi();
     try{window.KPTURouter?.dropPlaces?.()}catch{}
-    if(next&&nextOwner){markReopen('session');location.reload()}
-    else location.replace(loginUrl());
+    leaveAfterClear(()=>{
+      if(next&&nextOwner){markReopen('session');location.reload()}
+      else location.replace(loginUrl());
+    });
   };
   window.addEventListener('kptu:session-changed',event=>handleIdentityChange(event.detail?.session||null));
   window.addEventListener('storage',event=>{

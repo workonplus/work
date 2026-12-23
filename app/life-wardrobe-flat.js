@@ -10,6 +10,7 @@ import {WORN, wornBlock, wornBox, wornOrder, wornView} from './wardrobe-worn-mod
 import {tuckable} from './wardrobe-worn-clip.mjs';
 import {createWornArt} from './life-wardrobe-worn.js';
 import {diaryPhotoUrl, forgetDiaryPhoto, isLoosePhoto} from './diary-data.js';
+import {whenNear} from './photo-queue.mjs';
 import {esc} from './list-edit.mjs';
 
 // 시트 그림 한 장의 이름표: '파일 id' 또는 '파일 id.내용 지문'. 파일이 바뀌거나 같은 파일의 내용이 바뀌면 달라진다(요청 4857번). 화면은 이것으로 새로 받을지 안다.
@@ -22,7 +23,7 @@ function iconSvg(shape, css) {
   return `<svg class="lo-ico" ${SVG_NS} viewBox="0 0 ${shape === 'shoes' ? 48 : 24} 24" preserveAspectRatio="none" aria-hidden="true" focusable="false"${css ? ` style="--nw-fill:${esc(css)}"` : ''}>${shape === 'shoes' ? `<g transform="translate(24 0) scale(-1 1)">${path}</g><g transform="translate(24 0)">${path}</g>` : path}</svg>`;
 }
 
-// {rt, about(옷 노트) → {kind, css(아이콘 색)}, shown(자리) = 늦게 온 그림을 다 그렸을 때}
+// {rt, about(옷 노트) → {kind, css(아이콘 색), neck(이름으로 아는 깃)}, shown(자리) = 늦게 온 그림을 다 그렸을 때}
 export function createFlats({rt, about, shown = () => {}}) {
   const art = createWornArt(), last = new Map(), ready = new Map(), loading = new Map(), made = new Map(); // 옷 id → 마지막으로 잰 옷 그림(새 그림을 못 받은 동안 보임) / 그림 열쇠 → 잰 그림 / 아직 오고 있는 그림 / 자리 → {sig, el, both, why}(한 자리는 늘 같은 요소)
   const keyOf = note => { const file = picMark(note, 'pic'), svg = file ? null : drawingOf(note); return file ? `${note.id}:${file}` : svg ? `${note.id}:svg:${note.updated_at}` : ''; };
@@ -63,9 +64,12 @@ export function createFlats({rt, about, shown = () => {}}) {
   // 셔츠를 넣어 입을 수 있는 코디면 그 셔츠 id(wardrobe-worn-clip.mjs). 셔츠인지는 자리(셔츠 줄)가 말한다.
   const shirtOf = list => tuckable(list.map(({slot, note}) => ({id: note.id, slot})));
   function fillWorn(el, list, lay) {
-    const body = ready.get(bodyKey(list[0].note)), rows = wornOrder(list).map(x => ({id: x.note.id, slot: x.slot, pic: ready.get(wearKey(x.note))})), v = wornView(body.box, rows.map(x => x.pic.box)), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null);
+    const body = ready.get(bodyKey(list[0].note)), rows = wornOrder(list).map(x => ({id: x.note.id, slot: x.slot, neck: about(x.note).neck, pic: ready.get(wearKey(x.note))})), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null), v = wornView(body.box, on.rows.map(x => x.pic.box)); // 보일 자리는 줄인 뒤의 자리로
     const at = {left: -v.x / v.w, top: -v.y / v.h, width: WORN.w / v.w, height: WORN.h / v.h}, part = b => ({x: b.x0 / WORN.w, y: b.y0 / WORN.h, w: (b.x1 - b.x0) / WORN.w, h: (b.y1 - b.y0) / WORN.h});
-    frame(el, 'worn', [piece(at, body, part(body.box), '', on.body), ...on.rows.map(x => piece(at, x.pic, part(x.pic.box), x.id, x.art))], `aspect-ratio:${v.w}/${v.h}`);
+    // 몸을 고친 조각(목 빈틈 메움 — 몸 바로 위·옷 아래, 얼굴·손 — 옷 위·모자와 소품 아래)은 누르지 않는 따로 칸(lo-g-lift).
+    const lift = art => { const g = piece(at, body, part(body.box), '', art); g.className = 'lo-g-lift'; g.style.position = 'absolute'; g.style.pointerEvents = 'none'; return g; };
+    const clothes = on.rows.map(x => piece(at, x.pic, part(x.pic.box), x.id, x.art)); if (on.front) clothes.splice(on.at, 0, lift(on.front));
+    frame(el, 'worn', [piece(at, body, part(body.box), '', on.body), ...(on.gap ? [lift(on.gap)] : []), ...clothes], `aspect-ratio:${v.w}/${v.h}`);
   }
   // 옷 한 벌을 놓인 자리({x, y, r, w, h} — 옷이 있는 자리 기준)에. 그림 여백이 달라도 옷 가운데가 x·y이고 그 점을 중심으로 돈다.
   const layAt = (g, p) => { const b = g.loBox, w = p.w / b.w, h = p.h / b.h; g.style.cssText = `left:${(p.x - p.w / 2 - b.x * w) / LAY.w * 100}%;top:${(p.y - p.h / 2 - b.y * h) / LAY.h * 100}%;width:${w / LAY.w * 100}%;height:${h / LAY.h * 100}%;transform-origin:${(b.x + b.w / 2) * 100}% ${(b.y + b.h / 2) * 100}%;transform:rotate(${p.r}deg)`; };
@@ -92,14 +96,18 @@ export function createFlats({rt, about, shown = () => {}}) {
     now.sig = sig; now.shirt = !!shirtOf(list); const mine = () => made.get(place) === now && now.sig === sig, laid = () => list.every(x => !keyOf(x.note) || ready.has(keyOf(x.note)));
     // 입은 그림과 옷 그림 가운데 실제로 그릴 것만 다 온 뒤 한 번에 그린다.
     const put = () => { if (el.loHeld) { now.sig = null; return; } const got = verdict(list), {ok} = got; judge(now, got, on); if (on && ok) fillWorn(el, list, lay); else { fillFlat(el, list, lay); if (!laid() || (on && ok === null)) now.sig = null; } };
-    const first = verdict(list).ok;
-    if (on && first ? true : (!on || first === false) && laid()) put();
-    else {
-      el.dataset.state = 'loading';
-      void (async () => { if (on && first !== false) await wornAll(list); if (!on || verdict(list).ok !== true) await Promise.all(list.map(x => picture(x.note))); await breathe(); if (mine()) { put(); shown(place); } })();
-    }
+    const first = verdict(list).ok, drawn = on && first ? true : (!on || first === false) && laid();
     // 펼친 코디로 보는 중이면 [입은 모습]을 누를 수 있는지 뒤에서 재어 둔다(작은 그림 카드는 단추가 없어 받지 않음).
-    if (!on && first === null && !place.startsWith('card:')) void wornAll(list).then(() => { if (!mine()) return; judge(now, verdict(list), true); shown(place); });
+    const both = !on && first === null && !place.startsWith('card:');
+    if (drawn) put(); else el.dataset.state = 'loading';
+    if (drawn && !both) return el;
+    const receive = () => {
+      if (!mine()) return;
+      if (!drawn) void (async () => { if (on && first !== false) await wornAll(list); if (!on || verdict(list).ok !== true) await Promise.all(list.map(x => picture(x.note))); await breathe(); if (mine()) { put(); shown(place); } })();
+      if (both) void wornAll(list).then(() => { if (!mine()) return; judge(now, verdict(list), true); shown(place); });
+    };
+    // 화면 아래의 내 코디와 옆으로 밀려난 오늘 코디는 가까이 올 때 받는다(사진 칸과 같은 규칙 photo-queue.mjs). 연 코디 한 벌은 바로.
+    if (place.startsWith('board:')) receive(); else whenNear(el, receive);
     return el;
   }
   // (x, y)(화면 기준)를 그 옷의 자리에서 잰 값: u·v = 옷 칸 안 0~1.

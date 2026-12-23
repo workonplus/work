@@ -2412,3 +2412,12 @@ button.row-act.is-danger{ color:var(--kptu-danger); }
 /* RTB1(2026-12-10): 탭 줄(.ds-seg)에는 운영자 바탕을 깔지 않는다 — 한 줄 안 탭은 모두 같은 모양(menu-sub-tabs.js가 표시를 붙이지 않음). */
 
 
+
+/* LINK-서로연결(docs/design/highlight-note-link.md 10절): 두 글자 종류 꼬리표 — 낱말은 link-kinds.mjs 한 곳, 폭 한 가지(줄 제목 시작 자리가 같게). */
+.link-kind{ flex:none; display:inline-flex; align-items:center; justify-content:center; width:var(--ds-link-tag-width); height:var(--ds-link-tag-height); border-radius:var(--kptu-radius-tag); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-strong); line-height:1; white-space:nowrap; background:var(--ds-kind-other-soft); color:var(--ds-kind-other-ink); }
+.link-kind[data-link-kind="highlight"]{ background:var(--ds-link-highlight-soft); color:var(--ds-link-highlight-ink); }
+.link-kind[data-link-kind="memo"]{ background:var(--ds-link-memo-soft); color:var(--ds-link-memo-ink); }
+.link-kind[data-link-kind="note"]{ background:var(--ds-kind-note-soft); color:var(--ds-kind-note-ink); }
+.link-kind[data-link-kind="organization"]{ background:var(--ds-kind-journal-soft); color:var(--ds-kind-journal-ink); }
+.link-kind[data-link-kind="project"]{ background:var(--ds-kind-basket-soft); color:var(--ds-kind-basket-ink); }
+.link-kind[data-link-kind="event"]{ background:var(--ds-kind-diary-soft); color:var(--ds-kind-diary-ink); }

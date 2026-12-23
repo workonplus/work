@@ -15,7 +15,7 @@ export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 // 투명 배경 그림(100 × 100). boxes = [[x, y, 폭, 높이, [r,g,b]]]. 시트 그림처럼 옷이 그림의 일부만 차지한다.
 export function artPng(boxes, n = 100, high = n) {
   const raw = Buffer.alloc(high * (n * 4 + 1));
-  for (const [x, y, w, h, [r, g, b]] of boxes) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) raw.set([r, g, b, 255], j * (n * 4 + 1) + 1 + i * 4);
+  for (const [x, y, w, h, [r, g, b, a = 255]] of boxes) for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) raw.set([r, g, b, a], j * (n * 4 + 1) + 1 + i * 4);
   const table = Array.from({ length: 256 }, (_, k) => { for (let i = 0; i < 8; i++) k = k & 1 ? 0xedb88320 ^ (k >>> 1) : k >>> 1; return k >>> 0; });
   const chunk = (name, data) => { const body = Buffer.concat([Buffer.from(name), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE((body.reduce((c, v) => table[(c ^ v) & 255] ^ (c >>> 8), 0xffffffff) ^ 0xffffffff) >>> 0, body.length + 4); return out; };
   const head = Buffer.alloc(13); head.writeUInt32BE(n, 0); head.writeUInt32BE(high, 4); head.set([8, 6, 0, 0, 0], 8);
@@ -35,7 +35,7 @@ export const clothes = () => [
 ];
 
 export function wardrobeServer(page, { folders = closet(), notes = clothes(), taken = null, sheet = null, pictures = {}, picBody = null, picDelay = 0 } = {}) {
-  const s = { folders, notes, trash: [], writes: [], views: [], uploads: 0, sheet, sheetCalls: [], fail: new Set(), hold: null, picDelay, thumbs: new Map(), thumbCalls: [] };
+  const s = { folders, notes, trash: [], writes: [], tries: [], views: [], uploads: 0, sheet, sheetCalls: [], fail: new Set(), hold: null, picDelay, thumbs: new Map(), thumbCalls: [] };
   let clock = 0, seq = 500;
   const stamp = () => `2026-10-06T01:00:${String(++clock % 60).padStart(2, '0')}.${String(clock).padStart(3, '0')}Z`;
   const eq = (q, k) => (q.get(k) || '').replace(/^eq\./, '');
@@ -49,17 +49,22 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
         const or = q.get('or') || '', only = or.match(/folder_id\.in\.\(([^)]*)\)/)?.[1].split(','), many = (q.get('id') || '').match(/^in\.\((.*)\)$/)?.[1].split(',');
         const rows = s.notes.filter(n => (!only || only.includes(n.metadata?.folder_id)) && (many ? many.includes(n.id) : !id || n.id === id));
         if ((q.get('select') || '').includes('folder_id:metadata')) return json(r, rows.map(n => ({ id: n.id, folder_id: n.metadata.folder_id || null, folder: n.metadata.folder || null, ...((q.get('select') || '').includes('props') ? { props: n.props } : {}) })));
+        if ((q.get('select') || '').includes('tried:metadata')) return json(r, rows.filter(n => n.metadata?.plant).map(n => ({ id: n.id, tried: n.metadata.plant.tried ?? null, at: n.metadata.plant.at ?? null }))); // 식물 정보: 오늘 물어본 수
         return json(r, rows);
       }
       const body = req.postDataJSON?.() || null;
       if (m === 'POST' && body?.kind !== 'note') return r.fallback();
-      s.writes.push({ m, id, body });
+      // 식물 정보를 AI에 묻기 직전 '시도한 때'만 적는 저장은 화면이 뒤에서 하는 일이라 사람의 저장(writes)·한 번 거절(fail)과 따로 센다(tries).
+      const rest = p => JSON.stringify(Object.entries(p || {}).filter(([k, v]) => !['tried', 'tq', 'rev'].includes(k) && v != null && v !== '' && String(v) !== '').sort());
+      const mark = m === 'PATCH' && !!body?.metadata?.plant?.tried && rest(body.metadata.plant) === rest(s.notes.find(n => n.id === id)?.metadata?.plant);
+      (mark ? s.tries : s.writes).push({ m, id, body });
       if (s.hold) await s.hold;
       if (m === 'POST') { if (failed('create')) return json(r, { message: 'x' }, 500); if (body.id && [...s.notes, ...s.trash].some(n => n.id === body.id)) return json(r, { code: '23505', message: 'duplicate key' }, 409); const row = note(U(++seq), body.title, null, { ...body, updated_at: stamp(), created_at: stamp() }); s.notes.unshift(row); return json(r, [row], 201); }
       const row = s.notes.find(n => n.id === id);
       if (m === 'DELETE') { if (failed('delete') || !row) return json(r, [], 200); s.notes = s.notes.filter(n => n !== row); s.trash.push(row); return json(r, [{ id }]); }
-      if (failed('patch')) return json(r, { message: 'x' }, 500);
+      if (!mark && failed('patch')) return json(r, { message: 'x' }, 500);
       if (!row || (q.get('updated_at') && eq(q, 'updated_at') !== row.updated_at)) return json(r, []);
+      const rev = q.get('metadata->plant->>rev'); if (rev && rev !== (row.metadata?.plant?.rev == null ? 'is.null' : `eq.${row.metadata.plant.rev}`)) return json(r, []); // 식물 정보는 읽은 판일 때만
       Object.assign(row, body); return json(r, [row]);
     });
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_note_folders', r => {
