@@ -468,6 +468,9 @@
 .ed-doc ul.ed-ul-check>li[data-checked="true"]::before{content:"\2611";color:var(--kptu-primary-ink,var(--kptu-ink))}
 .ed-doc ul.ed-ul-check>li[data-checked="true"]>.ed-p{color:var(--kptu-muted);text-decoration:line-through}
 .ed-input ul.ed-ul-check>li::before{cursor:pointer}
+/* NRC1 노트 읽기 화면 체크: 네모 자리에 겹쳐 둔 누르는 칸(note-read-check.js가 주인의 노트 읽기 화면에만 넣는다). 자리만 겹치므로 글 모양·줄 높이는 그대로. */
+.ed-doc ul.ed-ul-check>li>.ed-check-btn{position:absolute;left:-1.5em;top:0;width:1.5em;height:1.6em;border-radius:.25em;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ed-doc ul.ed-ul-check>li>.ed-check-btn:focus-visible{outline:.125em solid var(--kptu-primary-ink,currentColor);outline-offset:-.125em}
 /* S69-97 노트 안 할 일: 구글 할 일과 연결된 체크칸은 첫 줄 끝에 작은 '구글' 표(만드는 중은 흐리게). */
 .ed-doc ul.ed-ul-check>li.ed-gtask>:first-child::after{content:"구글";display:inline-block;margin-left:.4em;padding:0 .3em;border:1px solid var(--kptu-border);border-radius:3px;font-size:.7em;line-height:1.4;vertical-align:.15em;color:var(--kptu-muted);text-decoration:none}
 .ed-doc ul.ed-ul-check>li.ed-gtask[data-gtask="wait"]>:first-child::after{content:"구글 …";opacity:.6}
