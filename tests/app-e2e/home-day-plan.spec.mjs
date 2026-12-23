@@ -77,7 +77,7 @@ for(const width of [412,884,1280])test(`준비: 입구 → 그 자리에서 펼�
  await pick(0).click();await pick(2).click();await expect(sheet.locator('[data-day-plan-count]')).toHaveText('꼭 3/3');
  await expect(sheet.locator('[data-day-plan-full]')).toHaveText('');
  await pick(3).click();
- await expect(sheet.locator('[data-day-plan-full]')).toHaveText('셋까지 고를 수 있어요');await expect(pick(3)).toHaveAttribute('aria-pressed','false');
+ await expect(sheet.locator('[data-day-plan-full]')).toHaveText('셋까지 선택할 수 있어요');await expect(pick(3)).toHaveAttribute('aria-pressed','false');
  const after=await rows.nth(3).boundingBox();expect(Math.abs(after.y-before.y)).toBeLessThan(1);
  await expect(rows.first()).toContainText('가상지부 회비 정리'); // 고른 뒤에도 줄 차례가 그대로
  await page.screenshot({path:info.outputPath(`day-plan-open-${width}.png`)});
