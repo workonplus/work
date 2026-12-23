@@ -140,10 +140,11 @@ for (const size of SIZES) {
     await expect(sheet.locator('.nbs-title')).toHaveText('가상 보드 공유');
     await expect(sheet.locator('[data-nbs-status]')).toHaveText('공유 안 함');
     await expect(sheet.locator('[data-nbs-days="30"]')).toHaveAttribute('aria-checked', 'true');
-    await expect(sheet.locator('[data-nbs-found] .nbs-row')).toHaveText(['010-1234-5678']);
-    await expect(sheet.locator('[data-nbs-reveal]')).not.toBeChecked();
+    await expect(sheet.locator('[data-nbs-reveal]')).toHaveText(['010-1234-5678']);
+    await expect(sheet.locator('[data-nbs-reveal]')).toHaveAttribute('aria-pressed', 'false');
     await expect(sheet.locator('[data-nbs-photo]')).toHaveCount(1);
-    await expect(sheet.locator('[data-nbs-photo]')).not.toBeChecked();
+    await expect(sheet.locator('[data-nbs-photo]')).toHaveAttribute('aria-pressed', 'false');
+    await expect(sheet.locator('[data-nbs-photo] img')).toBeVisible();
     await expect(sheet.getByText('붙인 노트와 파일은 제목만 보여요.')).toBeVisible();
     await expect(sheet.locator('[data-nbs-stop], [data-nbs-copy]')).toHaveCount(0);
     expect(media.map(m => m.action)).toEqual(['board_scan']);
@@ -161,8 +162,9 @@ for (const size of SIZES) {
     // 7일·전화번호 켬·사진 고름 → 준비(페이지 번호) → 사진 사본 올리기 → 다시 공유.
     media.length = 0;
     await sheet.locator('[data-nbs-days="7"]').click();
-    await sheet.locator('[data-nbs-reveal]').check();
-    await sheet.locator('[data-nbs-photo]').check();
+    await sheet.locator('[data-nbs-reveal]').click();
+    await sheet.locator('[data-nbs-photo]').click();
+    await expect(sheet.locator('[data-nbs-photo]')).toHaveAttribute('aria-pressed', 'true');
     await sheet.locator('[data-nbs-share]').click();
     await expect.poll(() => media.filter(m => m.action === 'board_scan').length).toBe(1);
     expect(media.map(m => m.upload ? 'upload' : m.action + (m.prepare ? ':prepare' : ''))).toEqual(['board_share:prepare', 'upload', 'board_share', 'board_scan']);

@@ -6,6 +6,7 @@ import {openBottomSheet} from './bottom-sheet.js';
 import {shareUrl} from './share-pages-model.mjs';
 import {copyText} from './copy-text.js';
 import {createSharePhotos, shareIdOf} from './share-photos.js';
+import {slotBox, slotImg} from './img-slot.js';
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -59,8 +60,8 @@ export async function openBoardShare({rt = window.KPTURuntime, boardId, name = '
       ${status}
       <div class="nbs-group" role="radiogroup" aria-label="기한"><span class="nbs-label">기한</span>${DAY_CHOICES.map(([v, t]) => `<button type="button" class="ds-chip" role="radio" data-nbs-days="${v}" aria-checked="${state.days === v}">${t}</button>`).join('')}</div>
       <p class="nbs-note">붙인 노트와 파일은 제목만 보여요.</p>
-      ${found.length ? `<div class="nbs-group nbs-col" data-nbs-found><span class="nbs-label">전화번호·메일 ${found.length}개 — 켠 것만 그대로 보여요</span>${found.map((f, i) => `<label class="nbs-row"><input type="checkbox" data-nbs-reveal="${i}"${state.reveal.has(f.value) ? ' checked' : ''}><span>${esc(f.value)}</span></label>`).join('')}</div>` : ''}
-      ${pics.length || rest > 0 ? `<div class="nbs-group nbs-col" data-nbs-photos><span class="nbs-label">사진 — 고른 것만 보여요</span><div class="nbs-pics">${pics.map(id => `<label class="nbs-pic"><input type="checkbox" data-nbs-photo="${esc(id)}"${state.photos.has(id) ? ' checked' : ''}><img src="${esc(shots.get(id))}" alt="사진"></label>`).join('')}</div>${rest > 0 ? `<span class="nbs-note">그 밖 ${rest}장은 빈 칸으로 보여요</span>` : ''}</div>` : ''}
+      ${found.length ? `<div class="nbs-group" data-nbs-found><span class="nbs-label nbs-wide">전화번호·메일 ${found.length}개 — 누른 것만 그대로 보여요</span>${found.map((f, i) => `<button type="button" class="ds-chip" data-nbs-reveal="${i}" aria-pressed="${state.reveal.has(f.value)}">${esc(f.value)}</button>`).join('')}</div>` : ''}
+      ${pics.length || rest > 0 ? `<div class="nbs-group" data-nbs-photos><span class="nbs-label nbs-wide">사진 — 누른 것만 보여요</span>${pics.map(id => `<button type="button" class="nbs-pic" data-nbs-photo="${esc(id)}" aria-pressed="${state.photos.has(id)}" aria-label="사진"><span data-nbs-shot="${esc(id)}"></span></button>`).join('')}${rest > 0 ? `<span class="nbs-note nbs-wide">그 밖 ${rest}장은 빈 칸으로 보여요</span>` : ''}</div>` : ''}
       <div class="btn-row nbs-actions">
         ${scan.shared ? '<button type="button" class="ghost" data-nbs-stop>공유 멈춤</button><button type="button" class="ghost" data-nbs-copy>링크 복사</button>' : ''}
         <button type="button" class="primary" data-nbs-share>${scan.shared ? '다시 공유' : '공유'}</button>
@@ -69,7 +70,9 @@ export async function openBoardShare({rt = window.KPTURuntime, boardId, name = '
   };
   let sheet = null;
   const body = () => sheet.panel.querySelector('.bottom-sheet-body');
-  const redraw = () => { body().innerHTML = html(); };
+  // 사진 작은 그림은 공용 그림 칸(img-slot.js)으로 채운다(받는 중 회색·못 받음 표시).
+  const fillShots = root => root.querySelectorAll('[data-nbs-shot]').forEach(place => { const img = document.createElement('img'); img.alt = ''; img.draggable = false; slotImg(slotBox(place), img, shots.get(place.dataset.nbsShot)); });
+  const redraw = () => { body().innerHTML = html(); fillShots(body()); };
   const busy = on => { state.busy = on; sheet.panel.querySelectorAll('button').forEach(b => { b.disabled = on; }); };
   const say = async token => { try { await copyText(shareUrl(token)); toast('링크를 복사했어요'); } catch { toast('링크를 복사하지 못했어요. 다시 눌러 주세요.'); } };
 
@@ -104,16 +107,14 @@ export async function openBoardShare({rt = window.KPTURuntime, boardId, name = '
   sheet = openBottomSheet({id:'boardShareSheet', className:'nbs-sheet', label:'보드 공유', html:html(), trigger,
     onClick:(button) => {
       if (state.busy) return;
+      if (button.dataset.nbsReveal != null) { const f = (scan.found || [])[Number(button.dataset.nbsReveal)]; if (f) { const on = !state.reveal.has(f.value); state.reveal[on ? 'add' : 'delete'](f.value); button.setAttribute('aria-pressed', String(on)); } return; }
+      if (button.dataset.nbsPhoto) { const pid = button.dataset.nbsPhoto, on = !state.photos.has(pid); state.photos[on ? 'add' : 'delete'](pid); button.setAttribute('aria-pressed', String(on)); return; }
       if (button.dataset.nbsDays != null) { state.days = Number(button.dataset.nbsDays); sheet.panel.querySelectorAll('[data-nbs-days]').forEach(b => b.setAttribute('aria-checked', String(b === button))); return; }
       const run = async job => { busy(true); try { await job(); } catch (e) { toast(e?.message || '처리하지 못했어요. 다시 눌러 주세요.'); } finally { if (sheet.panel.isConnected) busy(false); } };
       if (button.hasAttribute('data-nbs-share')) void run(share);
       else if (button.hasAttribute('data-nbs-copy')) void run(async () => say(await linkToken()));
       else if (button.hasAttribute('data-nbs-stop')) void run(async () => { await call({action:'board_stop', board:boardId}); scan = await call({action:'board_scan', board:boardId}); redraw(); toast('공유를 멈췄어요'); });
     }});
-  sheet.panel.addEventListener('change', e => {
-    const t = e.target;
-    if (t?.dataset?.nbsReveal != null) { const f = (scan.found || [])[Number(t.dataset.nbsReveal)]; if (f) state.reveal[t.checked ? 'add' : 'delete'](f.value); }
-    else if (t?.dataset?.nbsPhoto) state.photos[t.checked ? 'add' : 'delete'](t.dataset.nbsPhoto);
-  });
+  fillShots(sheet.panel);
   return sheet;
 }
