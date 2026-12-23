@@ -1,7 +1,7 @@
 // 요청 #5020 쓰던 글 임시 저장: 창 하나의 규칙(app/input-draft-model.mjs, 설계 docs/design/input-resume.md 3-2·3-3절). 가짜 서버는 DB 함수와 같은 답을 낸다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDraftKeeper, takeDraft, textMark, KEEPALIVE_BYTES, DRAFT_MAX_MS} from '../app/input-draft-model.mjs';
+import {createDraftKeeper, createDropper, takeDraft, textMark, writtenElsewhere, justWritten, KEEPALIVE_BYTES, DRAFT_MAX_MS, DROP_TRIES} from '../app/input-draft-model.mjs';
 
 function server() {
   const rows = new Map(), log = [];
@@ -109,4 +109,48 @@ test('다 지운 글은 맡긴 것도 지우고, 다시 쓰면 새 열쇠', asyn
 });
 test('글의 지문은 200자 안이고 글이 다르면 다르다', () => {
   assert.equal(textMark('가', null), textMark('가', null)); assert.notEqual(textMark('가', null), textMark('나', null)); assert.ok(textMark('가'.repeat(1e5)).length <= 200);
+});
+
+// ── 검증에서 나온 네 가지(2026-12-23): 못 보인 글은 지우지 않기 · 지우기 다시 보내기 · 묻지 않고 닫히면 남기기 · 다른 곳에서 쓰는 중 ──
+const taken = (s, t) => { s.rows.set('t', {seq: 0, kind: 'note', target: null, base: null, body: {t}}); return {id: 't', kind: 'note', target: null, base: null, body: {t}}; };
+test('이어받은 글을 창이 한 번도 보이지 못했으면(편집기 못 받음) 덮지도 지우지도 않고, 보인 뒤에는 닫을 때 지움', async () => {
+  for (const at of [undefined, null]) {
+    const s = server(), b = bench(s, {resume: taken(s, '하나뿐인 글'), at});
+    b.keeper.touch(); await b.pass(20000); await b.keeper.push({hide: true}); await b.keeper.end();
+    assert.equal(s.log.length, 0); assert.deepEqual(s.live(), [['t', {t: '하나뿐인 글'}]]);
+  }
+  const s = server(), b = bench(s, {resume: taken(s, '글')}); b.box.at = note('글'); await b.keeper.end(); assert.equal(s.live().length, 0, '보였으면 바로 닫아도 지움');
+  const d = server(), c = bench(d, {resume: taken(d, '이미 저장된 글'), at: null}); c.keeper.shown(); await c.keeper.end(); assert.equal(d.live().length, 0, '창이 보였다고 말하면 지움');
+});
+test('지우기가 닿지 못하면 정해진 횟수만 다시 보내고, 거절은 되풀이하지 않음', async () => {
+  const s = server(), b = bench(s, {at: note('저장한 글')}); await b.keeper.push();
+  s.failNext(2); await b.keeper.end(); assert.equal(s.live().length, 1); await b.pass(3000); await b.pass(6000);
+  assert.equal(s.live().length, 0); assert.equal(s.log.filter(x => x.name === 'drop').length, 3);
+  let calls = 0, refused = false; const timers = [];
+  const lost = createDropper({call: async () => { calls++; throw Object.assign(new Error('x'), {refused}); }, setTimer: fn => timers.push(fn), clearTimer: () => {}});
+  await lost.drop('a'); while (timers.length) { timers.shift()(); await b.settle(); }
+  assert.equal(calls, DROP_TRIES); assert.equal(lost.has('a'), true, '이 화면에서는 다시 알리지 않음');
+  for (let i = 0; i < 20; i++) { lost.again(); await b.settle(); } assert.equal(calls, DROP_TRIES * 2, '돌아올 때마다 한 번, 끝이 있음');
+  calls = 0; refused = true; await lost.drop('b'); assert.equal(calls, 1); assert.equal(timers.length, 0); assert.equal(lost.has('b'), false);
+});
+test('묻지 않고 닫힌 창(leave): 마지막 글까지 보내고 멈춤, 못 닿으면 다시, 같은 열쇠로 이어 쓰며 번호도 이어짐', async () => {
+  const s = server(), got = [], b = bench(s, {at: note('처음')}); await b.keeper.push();
+  const on = {left: at => got.push([at.id, at.body.t])}, c = bench(s, {at: note('첫 글'), name: 'c', on}); await c.keeper.push();
+  c.box.at = note('첫 글 끝까지'); s.failNext(1); const done = c.keeper.leave(); c.box.at = undefined; await done; assert.deepEqual(got, []);
+  await c.pass(6000); assert.deepEqual(got, [['c1', '첫 글 끝까지']]); assert.equal(c.keeper.ended, true); await c.pass(60000); assert.equal(s.log.filter(x => x.name === 'drop').length, 0);
+  const again = bench(s, {resume: c.keeper.hand(), at: note('첫 글 끝까지 더'), name: 'n'}); await again.keeper.push();
+  assert.deepEqual(s.live(), [['k1', {t: '처음'}], ['c1', {t: '첫 글 끝까지 더'}]]); await again.keeper.end(); assert.equal(s.live().length, 1);
+  b.box.at = null; await b.keeper.leave(); assert.equal(s.live().length, 0, '남길 글이 없으면 맡긴 것도 지움');
+});
+test('앞 저장의 답이 늦게 와도 마지막 글이 닿기 전에는 끝나지 않음', async () => {
+  const s = server(), got = [], b = bench(s, {at: note('앞'), on: {left: at => got.push(at.body.t)}}); let open; s.holdUntil(new Promise(r => { open = r; }));
+  const first = b.keeper.push(); b.box.at = note('뒤'); const last = b.keeper.leave(); open(); await Promise.all([first, last]); await b.settle();
+  assert.deepEqual(got, ['뒤']); assert.deepEqual(s.live(), [['k1', {t: '뒤'}]]);
+});
+test('다른 곳에서 쓰는 중: 읽은 뒤 또 바뀐 방금 글만. 앱이 꺼지며 늦게 닿은 저장·오래전에 바뀐 글·처음 보는 글은 아님', () => {
+  const at = sec => new Date(Date.UTC(2026, 0, 1) + sec * 1000).toISOString(), read = (now, rows) => ({now: at(now), rows: Object.entries(rows).map(([id, t]) => ({id, updated_at: at(t)}))});
+  const before = read(100, {typing: 99, late: 98, same: 97, old: 60});
+  assert.deepEqual([...writtenElsewhere(before, read(112, {typing: 110, late: 101, same: 97, old: 60, fresh: 111}))], ['typing']);
+  assert.deepEqual([...writtenElsewhere(before, read(200, {typing: 150}))], []); assert.deepEqual([...writtenElsewhere(null, before)], []);
+  assert.equal(justWritten(before), true); assert.equal(justWritten(read(200, {a: 100})), false);
 });

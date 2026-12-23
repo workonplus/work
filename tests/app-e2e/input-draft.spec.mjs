@@ -190,3 +190,119 @@ test('되찾지 못하는 사진·첨부는 이어 쓸 때 말하고, 다른 창
   await page.locator('#eventModal [data-close="eventModal"]').click(); await bar(page).getByRole('button', {name: '이어 쓰기'}).click();
   await expect(page.locator('#edwNoteTitle')).toHaveValue('가상 제목'); await expect(page.locator('#edWindow .ed-window-status')).toContainText('사진·첨부는 되찾지 못했어요'); // 큰 창은 작은 알림을 덮으므로 창 안에 말한다
 });
+
+// ── 검증에서 나온 네 가지(2026-12-23) ──
+const KEPT = '하나뿐인 글', ID = '00000000-0000-4000-8000-000000000011';
+const bodies = {
+  note: {label: KEPT, title: '', doc: paragraph(KEPT), files: 0},
+  update: {label: KEPT, doc: paragraph(KEPT), places: [], files: 0},
+  report: {label: KEPT, kind: 'meeting', title: '가상 회의', at: '2026-10-06T10:00', location: '', attendees: '', round: '', shortName: '', targets: [], event: null, transcript: KEPT, transcriptDoc: null, notes: '', notesDoc: null, actions: [], typed: {title: '', due: ''}, files: 0},
+  diary: {label: KEPT, day: DAY, doc: paragraph(KEPT), comments: null, files: 0},
+};
+const lineCount = (page, n) => expect(bar(page)).toHaveCount(n);
+const counted = (state, name) => state.log.filter(x => x.name === name).length;
+const show = page => page.evaluate(() => { Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'visible'}); document.dispatchEvent(new Event('visibilitychange')); });
+
+for (const kind of ['note', 'update', 'diary']) test(`① ${kind}: [이어 쓰기] 뒤 편집기를 못 받은 창을 닫아도 글은 서버에 남고 줄이 다시 나온다`, async ({page}) => {
+  const state = {rows: new Map()}, w = WINDOWS.find(x => x.kind === kind); await installDraftServer(page, state); state.seed(ID, kind, bodies[kind]);
+  await start(page, SIZES[1][1], state); await installRecords(page);
+  await page.route('**/prosemirror.min.mjs*', route => route.abort('internetdisconnected'));
+  await bar(page).getByRole('button', {name: '이어 쓰기'}).click(); await expect(page.locator(w.box)).toBeVisible();
+  await expect(page.locator(kind === 'diary' ? '[data-diary-editor-status]' : '#edWindow .ed-window-status')).toContainText('불러오지 못했어요');
+  await expect(page.locator(w.field)).toHaveCount(0);
+  await hide(page); await show(page);
+  await page.locator(w.close).first().click(); await expect(page.locator(w.box)).toBeHidden(); // 버릴 글이 없으니 묻지 않는다
+  await lineCount(page, 1); await page.waitForTimeout(500);
+  expect(counted(state, 'drop')).toBe(0); expect(state.live().map(r => r.body.label)).toEqual([KEPT]);
+  // 앱을 다시 열면 그 글을 그대로 이어 쓴다.
+  await page.unroute('**/prosemirror.min.mjs*'); await reopen(page); await bar(page).getByRole('button', {name: '이어 쓰기'}).click();
+  await expect.poll(() => textOf(page.locator(w.field).first())).toBe(KEPT); await lineCount(page, 0);
+});
+test('① 사업 보고: 편집기를 못 받으면 글자 칸으로 보이고, 보인 글만 닫을 때 지운다', async ({page}) => {
+  const state = {rows: new Map()}, w = WINDOWS[0]; await installDraftServer(page, state); state.seed(ID, 'report', bodies.report);
+  let open; const wait = new Promise(r => { open = r; });
+  await page.route('**/prosemirror.min.mjs*', async route => { await wait; await route.abort('internetdisconnected').catch(() => {}); });
+  await start(page, SIZES[1][1], state); await bar(page).getByRole('button', {name: '이어 쓰기'}).click(); await expect(page.locator(w.box)).toBeVisible();
+  await expect(page.locator('#meetingTitle')).toHaveValue('가상 회의');
+  const shut = async () => { await page.locator(w.close).click(); await page.locator('.kptu-ask').getByRole('button', {name: '닫기'}).click(); await expect(page.locator(w.box)).toBeHidden(); };
+  await shut(); await lineCount(page, 1); expect(state.live()).toHaveLength(1); // 글이 아직 안 보인 창
+  open(); await bar(page).getByRole('button', {name: '이어 쓰기'}).click(); await expect(page.locator('#meetingTranscript')).toBeVisible(); await expect(page.locator('#meetingTranscript')).toHaveValue(KEPT);
+  await page.waitForTimeout(200); await shut(); await expect.poll(() => state.live().length).toBe(0); await lineCount(page, 0);
+});
+
+test('② 저장했는데 지우기가 닿지 못하면 다시 보내 지우고, 그동안 이 화면에서도 다시 알리지 않는다', async ({page}) => {
+  const {state} = await start(page, SIZES[1][1]), w = WINDOWS.find(x => x.kind === 'task'); await installRecords(page);
+  await open(page, w); await write(page, w); await hide(page); await expect.poll(() => state.live().length).toBe(1); await show(page);
+  state.failing = ['drop']; await page.locator(SAVE.task).click(); await expect(page.locator(w.box)).toBeHidden({timeout: 15000});
+  await expect.poll(() => counted(state, 'drop')).toBe(1); await lineCount(page, 0); expect(state.live()).toHaveLength(1);
+  state.failing = null; await expect.poll(() => state.live().length, {timeout: 8000}).toBe(0); expect(counted(state, 'drop')).toBe(2);
+  await reopen(page); await page.waitForTimeout(500); await lineCount(page, 0);
+});
+test('② 지우기가 못 닿은 채 화면이 숨겨지면 그때 한 번 더 보낸다(앱이 꺼져도 다시 뜨지 않게)', async ({page}) => {
+  const {state} = await start(page, SIZES[1][1]), w = WINDOWS.find(x => x.kind === 'task');
+  await open(page, w); await write(page, w); await hide(page); await expect.poll(() => state.live().length).toBe(1); await show(page);
+  state.failing = ['drop']; await page.locator(w.close).click(); await expect.poll(() => counted(state, 'drop')).toBe(1); await page.waitForTimeout(200);
+  state.failing = null; await hide(page); await expect.poll(() => state.live().length, {timeout: 1500}).toBe(0);
+  await reopen(page); await page.waitForTimeout(500); await lineCount(page, 0);
+});
+
+for (const kind of ['note', 'update', 'task', 'event']) test(`③ ${kind}: 폰 뒤로가기로 묻지 않고 닫히면 마지막 글까지 남아 줄이 뜨고, 이어 써서 저장하면 없어진다`, async ({page}) => {
+  const {state} = await start(page, SIZES[1][1]), w = WINDOWS.find(x => x.kind === kind); await installRecords(page);
+  await open(page, w); await write(page, w); // 아직 한 번도 맡기기 전
+  await page.goBack(); await expect(page.locator(w.box)).toBeHidden();
+  await lineCount(page, 1); expect(JSON.stringify(state.live().map(r => r.body))).toContain(TEXT); expect(counted(state, 'drop')).toBe(0);
+  await bar(page).getByRole('button', {name: '이어 쓰기'}).click(); await expect(page.locator(w.box)).toBeVisible();
+  await expect.poll(() => textOf(page.locator(w.field).first())).toBe(TEXT); await lineCount(page, 0);
+  await page.locator(SAVE[kind]).click(); await expect(page.locator(w.box)).toBeHidden({timeout: 15000});
+  await expect.poll(() => state.live().length).toBe(0); await lineCount(page, 0);
+});
+for (const kind of ['report', 'diary']) test(`③ ${kind}: 뒤로가기는 묻고, [닫기]를 고른 때만 지운다`, async ({page}) => {
+  const {state} = await start(page, SIZES[1][1]), w = WINDOWS.find(x => x.kind === kind); await installRecords(page);
+  await open(page, w); await write(page, w); await hide(page); await expect.poll(() => state.live().length).toBe(1); await show(page);
+  const ask = page.locator('.kptu-ask');
+  await page.goBack(); await expect(ask).toBeVisible(); await ask.getByRole('button').filter({hasNotText: '닫기'}).first().click(); await expect(ask).toHaveCount(0);
+  await expect(page.locator(w.box)).toBeVisible(); expect(state.live()).toHaveLength(1);
+  await page.goBack(); await ask.getByRole('button', {name: '닫기'}).click(); await expect(page.locator(w.box)).toBeHidden();
+  await expect.poll(() => state.live().length).toBe(0); await lineCount(page, 0);
+});
+test('③ 뒤로가기로 닫은 잊지 말기를 같은 창으로 다시 열면 한 글로 이어지고, 줄에서 버린 글은 다시 채우지 않는다', async ({page}) => {
+  const {state} = await start(page, SIZES[1][1]), w = WINDOWS.find(x => x.kind === 'update'); await installRecords(page);
+  const back = async () => { await page.goBack(); await expect(page.locator(w.box)).toBeHidden(); await lineCount(page, 1); };
+  await open(page, w); await write(page, w); await back();
+  await open(page, w); await expect(page.locator(w.field)).toHaveText(TEXT); await lineCount(page, 0);
+  await page.locator(w.field).click(); await page.keyboard.press('Control+End'); await page.keyboard.type(' 셋'); await back();
+  expect(state.live().map(r => r.body.label)).toEqual([TEXT + ' 셋']);
+  await bar(page).getByRole('button', {name: '버리기'}).click(); await lineCount(page, 0); expect(state.live()).toHaveLength(0);
+  await open(page, w); await expect(page.locator(w.field)).toHaveText('');
+});
+test('③ 저장 중에 뒤로가기로 닫혀도 저장이 끝나면 쓰던 글로 남지 않고, 저장이 실패하면 남는다', async ({page}) => {
+  const {state} = await start(page, SIZES[1][1]), w = WINDOWS.find(x => x.kind === 'update'); await installRecords(page);
+  for (const ok of [true, false]) {
+    let go; const wait = new Promise(r => { go = r; });
+    const slow = async route => { if (route.request().method() !== 'POST') return route.fallback(); await wait; return ok ? route.fallback() : route.fulfill({status: 400, contentType: 'application/json', body: '{"message":"synthetic"}'}); };
+    await page.route('**/rest/v1/app_notes**', slow);
+    await page.evaluate(() => window.KPTUQuickWrite.open('update')); await expect(page.locator(w.field)).toBeVisible();
+    await page.locator(w.field).click(); await page.keyboard.press('Control+a'); await page.keyboard.type(ok ? '저장될 글' : '못 저장한 글');
+    await page.locator(SAVE.update).click(); await expect(page.locator('#edWindow .ed-window-status')).toHaveText('저장 중…');
+    await page.goBack(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(1);
+    go(); if (ok) await expect.poll(() => state.live().length).toBe(0); else { await page.waitForTimeout(800); expect(state.live().map(r => r.body.label)).toEqual(['못 저장한 글']); }
+    await lineCount(page, ok ? 0 : 1); await page.unroute('**/rest/v1/app_notes**', slow);
+  }
+});
+
+test('④ 줄이 떠 있을 때 앱으로 돌아오면 목록을 한 번 다시 읽어 없어진 글의 줄을 치우고, 줄이 없으면 읽지 않는다', async ({page}) => {
+  const state = {rows: new Map()}; await installDraftServer(page, state); state.seed(ID, 'note', bodies.note, {updated_at: '2026-10-05T00:00:00.000Z'});
+  await start(page, SIZES[1][1], state); await lineCount(page, 1); const before = counted(state, 'list');
+  await hide(page); await show(page); await expect.poll(() => counted(state, 'list')).toBe(before + 1); await lineCount(page, 1);
+  state.rows.set(ID, {body: null}); await hide(page); await show(page); await lineCount(page, 0); expect(counted(state, 'list')).toBe(before + 2);
+  await hide(page); await show(page); await page.waitForTimeout(500); expect(counted(state, 'list')).toBe(before + 2);
+});
+for (const writing of [true, false]) test(`④ 방금 고친 글은 12초쯤 뒤 한 번만 더 읽는다: ${writing ? '또 바뀌었으면(다른 기기에서 쓰는 중) 줄을 미루고, 멈춘 뒤 돌아오면 다시 보인다' : '그대로면 줄도 그대로'}`, async ({page}) => {
+  test.setTimeout(90000);
+  const state = {rows: new Map()}; await installDraftServer(page, state); state.seed(ID, 'note', bodies.note);
+  await start(page, SIZES[1][1], state); await lineCount(page, 1); const before = counted(state, 'list');
+  await page.waitForTimeout(6000); if (writing) state.edit(ID, {...bodies.note, label: '더 쓴 글'});
+  await expect.poll(() => counted(state, 'list'), {timeout: 12000}).toBe(before + 1); await lineCount(page, writing ? 0 : 1);
+  await page.waitForTimeout(14000); expect(counted(state, 'list')).toBe(before + 1); // 되풀이하지 않는다
+  if (writing) { await hide(page); await show(page); await lineCount(page, 1); }
+});

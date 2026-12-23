@@ -18,6 +18,7 @@ import {readPlaces, placeSources, placeSheetHtml, placeWriteIn, bindPlaceWriteIn
 import {word} from './brand/brand.mjs';
 import {toPlain} from './ed-text.mjs';
 import {oneLine} from './input-draft-model.mjs';
+import {takeKept} from './input-draft.js';
 
 export const UPDATE_TEXT_MAX = 20000;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -59,6 +60,10 @@ function placeRow() {
 export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft = true, place = null, rt = window.KPTURuntime,
   own = null, upload = null, fileRecord = false, resume = null, onSaved = () => {}, onClose = () => {}} = {}) {
   const owner = rt.session.read()?.user?.id;
+  // INPUT-쓰던글임시저장: 이 탭 메모리에 둔 글이 '쓰던 글'로도 남아 있으면 같은 글로 이어 쓴다. 그 줄에서 이미 이어 썼거나 버린 글은 다시 꺼내지 않는다.
+  const kept = own || upload || !draft || resume ? null : takeKept('update', text);
+  if (kept?.gone) { text = ''; doc = null; }
+  else if (kept) { resume = kept.resume; place ||= resume.body?.places || null; }
   let handle = null, saved = null, flight = null, closed = false, busy = false, ownBatch = upload ? null : createUploadBatch();
   const batch = () => upload ? upload.getBatch() : ownBatch;
   const ownPlace = own?.place || null;
