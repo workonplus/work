@@ -28,6 +28,14 @@ async function openArea(page,width){
   await clickView(page,'projects');await page.locator('#projectGrid .ps3-plist [data-ps3-project="pa"]').click();await expect(page.locator('#ps3Body')).toHaveAttribute('data-project','pa');
   return db;
 }
+test('사업영역 ⋯ 메뉴: 연 채로 상세 자료가 다시 와도 닫히지 않는다',async({page})=>{
+  const db=await openArea(page,1280),more=page.locator('#ps3Menu .ps3-more'),edit=page.locator('#ps3Menu [data-ps3-edit-project]');
+  await more.locator('> summary').click();await expect(edit).toBeVisible();
+  // 상세 칸이 정말 다시 그려진 것을 본 뒤(표시해 둔 첫 줄이 바뀜) 메뉴를 본다.
+  await page.evaluate(()=>{document.querySelector('#ps3Body').firstElementChild.dataset.before='1';window.dispatchEvent(new CustomEvent('kptu:basket-notes-restored'))});
+  await expect(page.locator('#ps3Body > [data-before]')).toHaveCount(0);
+  await expect(more).toHaveAttribute('open','');await edit.click();await expect(page.locator('#ps3CreateModal')).toBeVisible();expect(db.errors).toEqual([]);
+});
 test('사업영역 정보·접어 두기: 묶음 칸(metadata)의 다른 표시를 옛 값으로 되돌리지 않고, 손댄 칸이 바뀌었을 때만 고르게 한다',async({page})=>{
   const db=await openArea(page,1280),row=db.spaces.rows[0],modal=page.locator('#ps3CreateModal'),status=page.locator('#ps3CreateStatus');
   const openEdit=async()=>{await page.locator('#ps3Menu .ps3-more > summary').click();await page.locator('#ps3Menu [data-ps3-edit-project]').click();await expect(modal).toBeVisible()};
