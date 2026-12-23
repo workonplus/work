@@ -28,6 +28,7 @@ import {renderDoc} from './ed-render.mjs';
 import {autoLink} from './video-embed.mjs';
 import {createWaitLine} from './note-wait-photos.js';
 import {fillWaitPhotos} from './ed-wait-model.mjs';
+import {toPlain} from './ed-text.mjs';
 import {mountLineWidth} from './line-width.js';
 import {diaryHasDoc, diaryStartDoc, joinDiaryDocs, diaryDocToStore, diaryDocError, docPhotoIds} from './diary-doc.mjs';
 import {fillPhotos} from './note-body.js';
@@ -1352,8 +1353,12 @@ async function fillDiaryWait(id, done) {
     if (!row || row.id !== id || !row.doc) return;
     const out = fillWaitPhotos(row.doc, done);
     if (!out.changed) return;
+    // 글자 사본(raw_text)도 채운 글에서 다시 만든다 — [저장] 때는 '올리는 중' 자리라 '[사진]' 표시가 없었다(노트 fillWaitInNote와 같음).
+    // 표시를 더해 글자 수 한도를 넘으면 사본은 그대로 두고 사진만 채운다(사진을 잃지 않게).
+    let text = toPlain(out.value);
+    try { validateDiaryText(text); } catch { text = row.raw_text; }
     try {
-      const saved = await saveDiaryText(row, row.raw_text, rt, {doc:out.value, strict:true});
+      const saved = await saveDiaryText(row, text, rt, {doc:out.value, strict:true});
       if (session.owner !== ownerScope(rt)) return;
       rows.set(saved.journal_day, saved); listDirty = true;
       if (!edit) { renderMonth(); if (selected === saved.journal_day) renderDetail(); }
