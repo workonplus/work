@@ -69,6 +69,8 @@ for(const width of [412,884,1280])test(`분류 수정 ${width}: 한 줄 모양 �
     const {h,top}=await page.evaluate(([a,b])=>{const m=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}},q=n=>document.querySelector(`#libraryManageModal [data-le-row="${n}"]`);return {h:m(q(a).querySelector('.le-handle')),top:m(q(b))}},['회의','교섭']);
     await page.mouse.move(h.x+h.w/2,h.y+h.h/2);await page.mouse.down();await page.mouse.move(h.x+h.w/2,h.y-10,{steps:4});await page.mouse.move(top.x+20,top.y+4,{steps:8});await page.mouse.up();
     await expect.poll(()=>s.documentCategories[0]).toBe('회의');
+    // 서버가 받은 것과 앱이 답을 받아 제 목록을 바꾼 것은 다른 때다. 창을 닫고 [분류 ▾]를 읽기 전에 위 키보드 때와 같은 끝 신호를 본다.
+    await expect(modal(page).locator('[data-dce-status]')).toHaveText('순서를 바꿨어요.');
   }
   // 서버 목록 순서 = [분류 ▾] 창 큰 분류 순서(소분류는 큰 분류 뒤, LIB-맨위다듬기: '기타'는 늘 맨 끝).
   await page.locator('#libraryManageClose').click();await expect(modal(page)).toBeHidden();
