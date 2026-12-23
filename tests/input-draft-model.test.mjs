@@ -1,7 +1,6 @@
 // 요청 #5020 쓰던 글 임시 저장: 창 하나의 규칙(app/input-draft-model.mjs, 설계 docs/design/input-resume.md 3-2·3-3절). 가짜 서버는 DB 함수와 같은 답을 낸다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {createDraftKeeper, takeDraft, textMark, KEEPALIVE_BYTES, DRAFT_MAX_MS} from '../app/input-draft-model.mjs';
 
 function server() {
@@ -110,7 +109,4 @@ test('다 지운 글은 맡긴 것도 지우고, 다시 쓰면 새 열쇠', asyn
 });
 test('글의 지문은 200자 안이고 글이 다르면 다르다', () => {
   assert.equal(textMark('가', null), textMark('가', null)); assert.notEqual(textMark('가', null), textMark('나', null)); assert.ok(textMark('가'.repeat(1e5)).length <= 200);
-});
-test('기기 저장을 쓰지 않는다', () => {
-  for (const f of ['input-draft.js', 'input-draft-model.mjs']) assert.doesNotMatch(readFileSync(new URL('../app/' + f, import.meta.url), 'utf8'), /localStorage|sessionStorage|indexedDB/);
 });

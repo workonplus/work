@@ -12,7 +12,6 @@
 export const DRAFT_IDLE_MS = 2500, DRAFT_MAX_MS = 10000, DRAFT_RETRY_MS = 5000;
 // 화면이 숨겨질 때 보내는 keepalive 요청은 브라우저가 본문을 모두 합쳐 64KB까지만 받는다. 넘는 글은 보통 요청으로 보낸다.
 export const KEEPALIVE_BYTES = 60000;
-export const DRAFT_KINDS = Object.freeze({report: '사업 보고', update: '잊지 말기', note: '노트', task: '할 일', event: '일정', diary: '하루 기록'});
 const ANSWERS = new Set(['saved', 'stale', 'closed', 'other', 'full', 'too_big']);
 
 export const bytesOf = value => new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value)).length;

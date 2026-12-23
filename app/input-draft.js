@@ -10,10 +10,11 @@ import {putNotice, removeNotice} from './notice-bar.js';
 import {notify, askConfirm} from './small-notice.js';
 import {bigWindowOpen} from './big-window-open.js';
 import {word} from './brand/brand.mjs';
-import {createDraftKeeper, takeDraft, oneLine, DRAFT_KINDS} from './input-draft-model.mjs';
+import {createDraftKeeper, takeDraft, oneLine} from './input-draft-model.mjs';
 
 const KEY = 'input-draft', PRIORITY = 20, FULL_DROP = 10;
 const ICON = '<svg class="kptu-notice-line-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l.8-3.4L13.6 3.8l2.6 2.6-8.8 8.8zM12 5.4 14.6 8"/></svg>';
+const KINDS = {report: word('사업 보고'), update: '잊지 말기', note: '노트', task: '할 일', event: '일정', diary: '하루 기록'}; // [+ 추가]의 이름과 같다
 const LOST_FILES = '사진·첨부는 되찾지 못했어요. 다시 넣어 주세요.';
 const rt = () => window.KPTURuntime;
 const uid = () => rt()?.session?.read?.()?.user?.id || '';
@@ -41,7 +42,7 @@ async function call(name, params = {}, {keepalive = false} = {}) {
 async function readRows() {
   const got = await call('list');
   if (!Array.isArray(got?.rows)) { mode = 'off'; throw refusal('draft list'); }
-  return got.rows.filter(r => r?.id && DRAFT_KINDS[r.kind]);
+  return got.rows.filter(r => r?.id && KINDS[r.kind]);
 }
 
 // ── 창 하나에 붙이기 ──
@@ -63,7 +64,7 @@ export function watchDraft({look, el, resume = null, fill = null, say = text => 
     if (keeper.ended) return;
     if (!row) { setTimeout(() => keeper.release(), 3000); return; } // 그사이 없어졌거나 목록을 못 받음: 다시 저장해 본다
     const done = () => { removeNotice(askKey); forget(row.id); };
-    line(askKey, `이 ${word(DRAFT_KINDS[kind])}에 쓰던 글이 따로 있어요`, {priority: 3,
+    line(askKey, `이 ${KINDS[kind]}에 쓰던 글이 따로 있어요`, {priority: 3,
       resume: async () => {
         const got = await takeDraft(call, row.id, keeper.id);
         if (keeper.ended) return;
@@ -189,7 +190,7 @@ function paint() {
   const mine = new Set([...live].map(k => k.id)), list = rows.filter(r => !mine.has(r.id)), many = list.length > 1;
   for (const key of [...shown]) { removeNotice(key); shown.delete(key); }
   for (const row of list) {
-    const key = `${KEY}-${row.id}`, name = [word(DRAFT_KINDS[row.kind]), oneLine(row.label, 20)].filter(Boolean).join(' · ');
+    const key = `${KEY}-${row.id}`, name = [KINDS[row.kind], oneLine(row.label, 20)].filter(Boolean).join(' · ');
     shown.add(key);
     line(key, many ? `쓰던 글이 있어요 — ${name}` : '쓰던 글이 있어요', {
       resume: () => resumeRow(row),
