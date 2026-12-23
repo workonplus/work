@@ -778,8 +778,9 @@ function appendRows(key, sid, added) {
       if (tail && first) (fold || at).insertAdjacentHTML('beforebegin', tail);
       at.remove();
       if (list) { list.fxHtml = ''; list.toggleAttribute('data-fx-many', p.rows.length > MANY_ROWS); }
-      mountThumbs(list || $('[data-fx-tree]'));
-      if (p) paintPicks(p);
+      const host = list || $('[data-fx-tree]'), ids = new Set(added.map(thumbKey));
+      mountThumbs(host, [...host.querySelectorAll('[data-fx-thumb]')].slice(-3 * added.length).filter(x => ids.has(x.dataset.fxThumb) && !x.firstElementChild));
+      if (p?.picked.size) paintPicks(p);
     });
   }
   if (!jobs.length) return false;
@@ -2054,11 +2055,12 @@ function wantThumb(box) {
   if (!r) return;
   thumbWait.add(k); thumbQueue.push({k, r}); thumbPump();
 }
-function mountThumbs(list) {
-  list._fxIo?.disconnect(); list._fxIo = null;
-  const boxes = list.querySelectorAll('[data-fx-thumb]');
+// added = 이어 받아 붙인 줄의 칸만(앞서 지켜보던 수천 칸은 그대로 두고 새 칸만 더한다).
+function mountThumbs(list, added = null) {
+  if (!added) { list._fxIo?.disconnect(); list._fxIo = null; }
+  const boxes = added || list.querySelectorAll('[data-fx-thumb]');
   if (!boxes.length) return;
-  const io = typeof IntersectionObserver === 'function'
+  const io = added && list._fxIo ? list._fxIo : typeof IntersectionObserver === 'function'
     ? new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); wantThumb(e.target); } }, nearOptions('240px')) : null;
   list._fxIo = io;
   for (const box of boxes) {

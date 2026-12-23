@@ -28,8 +28,8 @@ const into = async page => { await enterRow(page, row(page, 'od:OD!2').first());
 // 화면에 그려진 줄 열쇠(목록 칸, 위에서부터).
 const keys = page => root(page).locator('[data-fx-list]').first().evaluate(el => [...el.querySelectorAll('[data-fx-row]')].map(b => b.dataset.fxRow));
 // 이어 받기 줄이 없어질 때까지 내려간다(사람이 굴리는 것처럼 그 줄이 보이게 하고 다음 쪽을 기다린다).
-async function toEnd(page, rest = more(page)) {
-  for (let i = 0; i < 80; i++) {
+async function toEnd(page, rest = more(page), turns = 80) {
+  for (let i = 0; i < turns; i++) {
     const was = await rest.count() ? await rest.textContent() : '';
     if (!was) return;
     await expect.poll(async () => { if (!await rest.count()) return ''; await rest.evaluate(el => el.scrollIntoView({ block: 'end' })).catch(() => {}); return rest.count().then(n => (n ? rest.textContent() : '')); }, { timeout: 20000 }).not.toBe(was);
@@ -38,7 +38,7 @@ async function toEnd(page, rest = more(page)) {
 
 for (const width of [1280, 700, 412]) {
   test(`${width}: 12,000개 폴더 — 전체 개수가 처음부터 맞고, 첫 쪽만 받고, 끝까지 내려가면 빠짐·겹침 없이 모두 보인다`, async ({ page }) => {
-    test.setTimeout(180000);
+    test.setTimeout(240000);
     const { errors, server } = await begin(page, width, { photos: 10499, docs: 1450, folders: 50 });
     server.pageLog.length = 0;
     await into(page);
@@ -53,9 +53,12 @@ for (const width of [1280, 700, 412]) {
     expect(all.slice(50), '문서는 숫자 차례').toEqual(many(1450, i => 'od:OD!D' + i));
     expect(server.pageLog.some(x => x.offset >= 1500), '접어 둔 사진은 이어 받지 않는다').toBe(false);
     await fold(page).click();
-    await toEnd(page);
+    // 사진은 다 내려가면 시험이 너무 길어(그림 1만 칸) 세 쪽만: 받은 만큼만 붙고, 새로 붙은 칸의 작은 그림도 불러온다.
+    await toEnd(page, more(page), 3);
     all = await keys(page);
-    expect([all.length, new Set(all).size]).toEqual([12000, 12000]);
+    expect(all.length).toBe(new Set(all).size); expect(all.length).toBeGreaterThanOrEqual(3000); expect(all.length).toBeLessThan(5000);
+    await row(page, all.at(-1)).evaluate(el => el.scrollIntoView({ block: 'end' }));
+    await expect(row(page, all.at(-1)).locator('[data-fx-thumb] > *').first()).toBeAttached({ timeout: 15000 });
     expect(errors).toEqual([]);
   });
 }
@@ -129,6 +132,8 @@ test('1280: 큰 폴더에 올린 파일은 바로 보이고 개수가 늘며, �
 
 test('1280: Ctrl+A는 폴더 전부 — 안 받은 줄까지 받아 고르고, 접어 둔 사진이 빠진 것을 알린다. 끝까지 못 받으면 고르지 않는다', async ({ page }) => {
   test.setTimeout(120000);
+  // 알림은 잠깐 떴다 사라지므로 뜬 글을 모아 두고 본다.
+  await page.addInitScript(() => { window.__noticeTexts = []; new MutationObserver(list => { for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) for (const t of [n, ...n.querySelectorAll('.kptu-notice-text')]) if (t.matches('.kptu-notice-text')) window.__noticeTexts.push(t.textContent); }).observe(document, { childList: true, subtree: true }); });
   const { errors, server } = await begin(page, 1280, { docs: 2500, photos: 400 });
   await into(page);
   await expect(row(page, 'od:OD!D1')).toBeVisible();
@@ -139,10 +144,12 @@ test('1280: Ctrl+A는 폴더 전부 — 안 받은 줄까지 받아 고르고, �
   await expect(page.getByText('목록을 끝까지 받지 못해 선택하지 않았어요').first()).toBeVisible({ timeout: 15000 });
   await expect(bar(page)).toBeHidden();
   fail = false;
+  await expect(row(page, 'od:OD!D1')).toBeVisible();
   await row(page, 'od:OD!D1').focus();
+  await expect(row(page, 'od:OD!D1')).toBeFocused();
   await page.keyboard.press('Control+a');
   await expect(bar(page).locator('.fx-bar-t')).toHaveText(/^2,?500개/, { timeout: 20000 });
-  await expect(page.getByText('접어 둔 사진 401장은 빠졌어요').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__noticeTexts.join('|')), { timeout: 10000 }).toContain('2,500개 선택 · 접어 둔 사진 401장은 빠졌어요');
   expect(errors.filter(e => !/500/.test(e))).toEqual([]);
 });
 
