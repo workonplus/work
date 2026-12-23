@@ -29,7 +29,7 @@ const ORG_A2='23000000-0000-4000-8000-0000000000a2',FOLDER_PLANTS='27000000-0000
 const TG_A=700001,TG_B=700002,CT='QUFBQUFBQUFBQUFBQUFBQUFBQUE.v1:ct',CT2='QkJCQkJCQkJCQkJCQkJCQkJCQkI.v1:ct';
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const FEATURES=['calls','telegram','gdrive_photos','files','dev_inbox','family','ai_no_cap','arsenal','outside','ppwu_forms','nojo_words','blog','photo_content',
- 'mcp_write','brief_plus','photo_people','bargaining','tg_send','ledger_tidy_dry','ledger_tidy','life','weekly_report'];
+ 'mcp_write','brief_plus','photo_people','bargaining','tg_send','ledger_tidy_dry','ledger_tidy','life','weekly_report','ai_on','full_app'];
 const featureCheck=list=>`alter table public.app_operator_features drop constraint app_operator_features_feature_check;
   alter table public.app_operator_features add constraint app_operator_features_feature_check check (feature in (${list.map(f=>"'"+f+"'").join(', ')}))`;
 
@@ -218,7 +218,7 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
   await pool.query(clients);
   await load(tg2,'private.app_mcp_write_ext_tools','()');await load(tg2,'private.app_mcp_write_ext','(text, jsonb)');
   await pool.query(writeEntry);
-  await pool.query("insert into supabase_migrations.schema_migrations(version, name) values ('20261217140000', 'tg_send_2_db'), ('20261221110000', 'life_weekly_features')");
+  await pool.query("insert into supabase_migrations.schema_migrations(version, name) values ('20261217140000', 'tg_send_2_db'), ('20261225020000', 'slim_users_ai_off')");
 
   const migration=await read('supabase/migrations/'+stem+'.sql');
   const [precheck,postcheck,snapshot,rollbackSQL,summary]=await Promise.all(['precheck.sql','postcheck.sql','snapshot.sql','rollback.sql','summary.md'].map(k=>read('docs/'+stem+'.'+k)));
@@ -277,7 +277,7 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
    await pool.query("update supabase_migrations.schema_migrations set name='mcp_clients' where version='20261217180000'");
    await pool.query("create or replace function private.app_mcp_write_ext_tools() returns text[] language sql immutable security invoker set search_path = '' as $$ select '{}'::text[] $$");
    await stopAt(/TG_BOT_DB_PREREQUISITE_CHANGED/);await pool.query(fnBlock(tg2,'private.app_mcp_write_ext_tools'));
-   // 다른 migration이 기능 이름을 먼저 더했으면(22개가 아니면) 멈춘다 — 그때는 이 파일의 목록·개수·되돌리기를 함께 고친다.
+   // 기준은 20261225020000이 넓힌 24개. 다른 migration이 기능 이름을 먼저 더했으면(24개가 아니면) 멈춘다 — 그때는 이 파일의 목록·개수·되돌리기를 함께 고친다.
    await pool.query(featureCheck([...FEATURES,'ledger_weekly']));await stopAt(/TG_BOT_DB_PREREQUISITE_CHANGED/);await pool.query(featureCheck(FEATURES));
    // 휴지통 트리거가 꺼져 있으면(되돌리기가 완전 삭제가 될 수 있으면) 멈춘다.
    await pool.query('alter table public.app_meetings disable trigger app_meetings_a_trash_before_delete');await stopAt(/TG_BOT_DB_PREREQUISITE_CHANGED/);
@@ -311,7 +311,8 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
   });
 
   const addBot=(ws=WS_A,on=true)=>pool.query(`insert into public.app_mcp_clients(workspace_id, client_id, client_key, name, redirect_uri, kind, enabled, write_on)
-    values ($1,$2,'tgbot','텔레그램 봇','https://bot.example.test/functions/v1/tg-bot','bot',$3,$3)`,[ws,BOT,on]);
+    values ($1,$2,'tgbot','텔레그램 봇','https://bot.example.test/functions/v1/tg-bot','bot',$3,$3)`,[ws,BOT,on])
+   .then(()=>pool.query("insert into public.app_operator_features values ($1,'tg_bot') on conflict do nothing",[ws]));
   await t.test('bot row: by SQL only, starts off, one per workspace, no photo tools, delegated keys cannot switch it on',async()=>{
    await addBot(WS_A,false);
    await assert.rejects(pool.query(`insert into public.app_mcp_clients(workspace_id, client_id, client_key, name, redirect_uri, kind) values ($1,$2,'tgbot2','봇 둘','https://bot.example.test/cb','bot')`,[WS_A,PHOTO]),/app_mcp_clients_one_bot_idx/);
@@ -343,8 +344,13 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
    // 지난 약속 닫기의 봇 판: 스위치 이름을 표가 아직 받지 않으므로 닫혀 있고, 줄을 넣을 수도 없다.
    await refuse(wgate(key(BOT),'tgb_commitment_close'),'NOT_ALLOWED');await refuse(write(key(BOT),'tgb_commitment_close',{}),'NOT_ALLOWED');
    await assert.rejects(pool.query("insert into public.app_operator_features values ($1,'tgb_commitment_close')",[WS_A]),/app_operator_features_feature_check/);
-   // 설정 화면용 기능 이름 tg_bot은 줄을 넣을 수 있고 app_my_features가 돌려준다(이 시험에는 그 함수가 없어 줄만 본다).
+   // 운영자 작업공간 전용: tg_bot 기능 줄이 없으면 봇 열쇠는 읽기·쓰기 모두 거절되고 목록 답도 닫힌다(줄은 SQL로만).
+   await pool.query("delete from public.app_operator_features where feature='tg_bot'");
+   await refuse(gate(key(BOT)),'NOT_ALLOWED');await refuse(wgate(key(BOT)),'NOT_ALLOWED');await refuse(write(key(BOT),'tgb_names_find',{kind:'org',query:'가상'}),'NOT_ALLOWED');
+   assert.deepEqual(await tools(key(BOT)),{allowed:false,tg_send:false,kind:'bot',photo:false,tgb:false});
+   assert.equal(await gate(key(CLAUDE)),WS_A);
    await pool.query("insert into public.app_operator_features values ($1,'tg_bot')",[WS_A]);
+   assert.equal(await gate(key(BOT)),WS_A);
    // 봇 줄이 없는 작업공간의 봇 열쇠는 거절.
    await refuse(gate(key(BOT,STRANGER)),'NOT_ALLOWED');await refuse(write(key(BOT,STRANGER),'tgb_names_find',{kind:'org',query:'가상'}),'NOT_ALLOWED');
    await clearLogs();
@@ -498,6 +504,12 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
   await t.test('link and pairing: codes only from a normal login, once, 10 minutes; link_save needs the bot row and never flips its switches',async()=>{
    assert.deepEqual(await app(normal(),'app_tg_bot_status'),{available:true,state:'off',client_id:BOT,enabled:true,linked_at:null,paired_at:null});
    assert.deepEqual(await app(normal(STRANGER),'app_tg_bot_status'),{available:false,state:'off'});
+   // 기능 줄이 없으면(봇 줄만 있으면) 화면 함수도 닫힌다.
+   await pool.query("delete from public.app_operator_features where feature='tg_bot'");
+   assert.deepEqual(await app(normal(),'app_tg_bot_status'),{available:false,state:'off'});
+   assert.deepEqual(await app(normal(),'app_tg_bot_code_start','oauth'),{status:'NOT_ALLOWED'});
+   assert.deepEqual(await svc('app_tg_bot_link_save',OWNER,BOT,CT),{status:'NOT_ALLOWED'});
+   await pool.query("insert into public.app_operator_features values ($1,'tg_bot')",[WS_A]);
    for(const fn of ['app_tg_bot_status()',"app_tg_bot_code_start('pair')","app_tg_bot_code_start('oauth')",'app_tg_bot_unlink()'])for(const k of [key(BOT),key(CLAUDE)])
     await refuse(as('authenticated',k,`select public.${fn}`),'NOT_ALLOWED');
    assert.deepEqual(await app(normal(STRANGER),'app_tg_bot_code_start','oauth'),{status:'NOT_ALLOWED'});       // 봇 줄 없는 작업공간
@@ -635,6 +647,10 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
    assert.equal(await gate(key(CLAUDE)),WS_A);                                                                // Claude는 그대로
    await pool.query("update public.app_mcp_clients set revoked_before=null where kind='bot'");
    assert.equal((await svc('app_tg_bot_link_find',TG_A,TG_A)).status,'ok');
+   // ②-0 기능 줄을 지우면(운영자가 SQL로 끔) 멈춤.
+   await pool.query("delete from public.app_operator_features where workspace_id=$1 and feature='tg_bot'",[WS_A]);
+   assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_A),{status:'OFF'});assert.deepEqual(await svc('app_tg_bot_key_take',WS_A),{status:'OFF'});
+   await pool.query("insert into public.app_operator_features values ($1,'tg_bot')",[WS_A]);
    // ② 연결 스위치를 끄면 멈춤.
    await as('authenticated',normal(),"update public.app_mcp_clients set enabled=false where kind='bot'");
    assert.deepEqual(await svc('app_tg_bot_link_find',TG_A,TG_A),{status:'OFF'});

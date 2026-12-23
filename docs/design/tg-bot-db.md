@@ -24,7 +24,8 @@
 
 - `kind`에 `bot`을 더한다. 봇 줄도 **SQL로만** 넣는다(자동 등록 없음): `client_key = 'tgbot'`, `kind = 'bot'`, `enabled = false`, 읽기 영역 6칸 `true`(사용자 결정 D-B4), `write_on = false`, `photo_on = false`(제약). 작업공간마다 봇 줄은 하나.
 - **봇 줄과 스위치는 SQL로만**: 줄 넣기와 `enabled`·`write_on` 켜기는 운영에서 SQL로 한다(초기값 둘 다 꺼짐 — 끊기가 실제로 도는 것을 확인한 뒤 켠다). `redirect_uri`는 Auth에 등록한 값과 글자까지 같아야 한다(값은 파일에 쓰지 않는다). `app_tg_bot_link_save`·`app_tg_bot_unlink`는 이 스위치를 켜거나 끄지 않는다.
-- 설정 화면에 봇 줄을 보일 작업공간은 운영자 기능 표의 `tg_bot` 줄로 정한다(`app_my_features()`가 돌려줌, SQL로만). 이 migration은 그 이름을 받을 수 있게만 한다(22 → 23개).
+- **운영자 작업공간 전용(서버 판정)**: 봇은 운영자 기능 표에 `tg_bot` 줄이 있는 작업공간에서만 움직인다(줄은 SQL로만, `app_my_features()`가 돌려주므로 화면도 이 값으로 메뉴를 정한다). 읽기·쓰기 문지기는 봇 연결에 이 줄을 요구하고(`NOT_ALLOWED`), 3·4절 함수는 `tg_bot` 줄과 봇 연결 줄이 둘 다 있어야 한다(없으면 `OFF`·`NOT_ALLOWED`·`available: false`). 줄을 지우면 곧바로 멈춘다.
+- 이 migration은 그 이름을 받을 수 있게만 한다: 기준은 `20261225020000_slim_users_ai_off`가 넓힌 24개(`ai_on`·`full_app` 포함) → 25개. 그래서 그 migration **뒤에** 적용한다.
 - 끊기: `app_tg_bot_unlink()`(끊은 시각 + 열쇠·짝·단추·기다리는 답·맡은 글 비움) 또는 설정 화면의 기존 [이 연결 끊기](`revoked_before`). 어느 쪽이든 위임 열쇠는 문지기에서 `DISCONNECTED`, 3절 함수는 `OFF`.
 
 ### 문지기: 봇 연결이 부를 수 있는 도구(서버가 강제)
