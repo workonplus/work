@@ -86,6 +86,8 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
   const lastDay = () => { const d = plan()?.close?.day, t = today(); return allowed() && d && d === new Date(Date.parse(`${t}T00:00:00Z`) - 86400000).toISOString().slice(0, 10) ? d : ''; };
   // 오늘 하루를 닫았나(허용일 때만). 닫은 동안 홈은 업무 숫자(급한 것 칸·할 일 칸·못 한 것·잊지 말기 숫자)를 그리지 않는다.
   const quiet = () => !!allowed() && shutToday(plan(), today());
+  // 허용 답을 아직 못 받았나. 받기 전에는 홈이 할 일 칸을 기다림 모양으로 둔다(답이 온 뒤 줄 차례가 바뀌지 않게 — 한 번에 그리기).
+  const pending = () => allowed() === undefined;
   const isPicked = id => !!(allowed() && picksToday(plan(), today())?.includes(taskKey(id)));
 
   // 줄 끝 입구 단추. 누르면 그 자리에서 펼치고 접는다(창·알림 없음).
@@ -318,6 +320,6 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
   }
   // 한 줄 칸에 쓰는 글(다시 그려도 남게 들고 있는다). 쓰는 동안에는 다시 그리지 않는다(자판·커서를 건드리지 않음).
   const onInput = el => { if (el.matches?.('[data-day-plan-note-input]')) { draft = el.value; return true; } return false; };
-  return {line, openPanel, closePanel, entryButton, onClick, onInput, onEscape, pickedFirst, isPicked, lastDay, quiet, reset: () => { fold(); refused = false; },
+  return {line, openPanel, closePanel, entryButton, onClick, onInput, onEscape, pickedFirst, isPicked, lastDay, quiet, pending, reset: () => { fold(); refused = false; },
     get sheet() { return sheet; }};
 }
