@@ -4,7 +4,8 @@ begin;
 --   직접 보낸 명령·단추가 30일 없으면 보관 열쇠를 비운다(예약 알림은 '쓴 것'으로 세지 않음, 기록은 지우지 않음).
 -- 무엇:
 --   ① 연결 표 app_mcp_clients.kind에 'bot'을 더한다(줄과 enabled·write_on 스위치는 SQL로만 — 이 파일은 줄을 넣지도 켜지도 않는다. 작업공간마다 하나, 사진 도구 못 켬).
---      운영자 기능 이름에 tg_bot(설정 화면에 봇 줄을 보일 작업공간)을 더한다(줄은 넣지 않는다).
+--      운영자 기능 이름에 tg_bot을 더한다(줄은 넣지 않는다). 봇은 운영자 작업공간 전용이다: 서버 함수는 그 작업공간에 tg_bot 줄과 봇 연결 줄이 둘 다 있을 때만 움직인다.
+--      기준 목록은 20261225020000_slim_users_ai_off가 넓힌 24개(ai_on·full_app 포함) — 그 뒤에 적용한다.
 --   ② 문지기 다시 만들기(같은 이름·인자·DEFINER/INVOKER·search_path ''·실행권, 앞 원문 md5 확인 뒤): private.app_mcp_gate·app_mcp_write_check·
 --      app_mcp_write_gate·app_mcp_w_area_open, public.app_mcp_attach_commit·app_mcp_write_tools.
 --      봇 연결은 기존 읽기 도구 모두 + 봇이 쓸 쓰기 도구 목록(private.app_mcp_bot_write_tools)만 통과한다 — 원장 쓰기·통화 고치기·텔레그램 보내기는 목록 밖.
@@ -27,7 +28,7 @@ do $$
 begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261226000000')
      or (select count(*) from supabase_migrations.schema_migrations where (version = '20261217140000' and name = 'tg_send_2_db')
-           or (version = '20261217180000' and name = 'mcp_clients') or (version = '20261221110000' and name = 'life_weekly_features')) <> 3
+           or (version = '20261217180000' and name = 'mcp_clients') or (version = '20261225020000' and name = 'slim_users_ai_off')) <> 3
      or to_regclass('public.app_mcp_clients') is null
      or (select count(*) from pg_constraint where conrelid = to_regclass('public.app_mcp_clients')
            and conname in ('app_mcp_clients_kind_check', 'app_mcp_clients_photo_kind_check')) <> 2
@@ -36,11 +37,11 @@ begin
            and conname in ('app_mcp_read_log_tool_check', 'app_mcp_write_log_tool_check', 'app_mcp_write_log_kind_check', 'app_mcp_write_log_action_check')) <> 4
      or exists (select 1 from pg_constraint where conrelid in (to_regclass('public.app_mcp_read_log'), to_regclass('public.app_mcp_write_log'))
            and pg_catalog.pg_get_constraintdef(oid) ~ 'tgb_')
-     -- 운영자 기능 이름 목록: 지금 22개(따옴표 44개). 다른 migration이 먼저 이름을 더했으면 여기서 멈춘다(개수·목록·되돌리기를 함께 고칠 것).
+     -- 운영자 기능 이름 목록: 지금 24개(따옴표 48개). 다른 migration이 먼저 이름을 더했으면 여기서 멈춘다(개수·목록·되돌리기를 함께 고칠 것).
      or (select count(*) from pg_constraint where conrelid = to_regclass('public.app_operator_features')
            and conname = 'app_operator_features_feature_check' and contype = 'c' and convalidated
-           and pg_get_constraintdef(oid) ~ 'weekly_report' and pg_get_constraintdef(oid) !~ 'tg_bot'
-           and length(regexp_replace(pg_get_constraintdef(oid), '[^'']', '', 'g')) = 44) <> 1
+           and pg_get_constraintdef(oid) ~ 'full_app' and pg_get_constraintdef(oid) !~ 'tg_bot'
+           and length(regexp_replace(pg_get_constraintdef(oid), '[^'']', '', 'g')) = 48) <> 1
      or (select count(*) from pg_proc p where p.proconfig = array['search_path=""'] and (
            (p.oid = to_regprocedure('private.app_mcp_gate(text)') and p.prosecdef and md5(p.prosrc) = 'e84c677ea72f0049225a258d1c0bb31f')
         or (p.oid = to_regprocedure('private.app_mcp_write_check(boolean)') and p.prosecdef and md5(p.prosrc) = '8784de60a240c8a6edb77280fc7480c9')
@@ -99,10 +100,10 @@ alter table public.app_mcp_clients add constraint app_mcp_clients_photo_kind_che
 alter table public.app_mcp_clients add constraint app_mcp_clients_bot_photo_check check (kind <> 'bot' or not photo_on);
 create unique index app_mcp_clients_one_bot_idx on public.app_mcp_clients(workspace_id) where kind = 'bot';
 
--- 운영자 기능 이름 하나를 더한다(22 → 23개. 줄은 넣지 않는다 — 운영에서 SQL로): tg_bot = 설정 화면에 봇 줄을 보일 작업공간.
+-- 운영자 기능 이름 하나를 더한다(24 → 25개. 줄은 넣지 않는다 — 운영에서 SQL로): tg_bot = 봇을 쓸 수 있는 작업공간(운영자 작업공간 전용 — 문지기와 서버 함수가 이 줄을 본다).
 alter table public.app_operator_features drop constraint app_operator_features_feature_check;
 alter table public.app_operator_features add constraint app_operator_features_feature_check
-  check (feature in ('calls', 'telegram', 'gdrive_photos', 'files', 'dev_inbox', 'family', 'ai_no_cap', 'arsenal', 'outside', 'ppwu_forms', 'nojo_words', 'blog', 'photo_content', 'mcp_write', 'brief_plus', 'photo_people', 'bargaining', 'tg_send', 'ledger_tidy_dry', 'ledger_tidy', 'life', 'weekly_report', 'tg_bot'));
+  check (feature in ('calls', 'telegram', 'gdrive_photos', 'files', 'dev_inbox', 'family', 'ai_no_cap', 'arsenal', 'outside', 'ppwu_forms', 'nojo_words', 'blog', 'photo_content', 'mcp_write', 'brief_plus', 'photo_people', 'bargaining', 'tg_send', 'ledger_tidy_dry', 'ledger_tidy', 'life', 'weekly_report', 'ai_on', 'full_app', 'tg_bot'));
 
 -- ② 호출 기록 표가 받는 값: 봇 도구 이름·종류·동작을 더한다(앞 목록은 그대로) -------------------------------------
 alter table public.app_mcp_read_log drop constraint app_mcp_read_log_tool_check;
@@ -223,7 +224,8 @@ begin
    where c.workspace_id = v_ws and c.client_id = v_client
      for update;
   v_tgb := p_tool = any (private.app_mcp_tgb_read_tools());
-  if v_c.workspace_id is null or v_c.kind not in ('general', 'bot') or (v_tgb and v_c.kind <> 'bot') then
+  if v_c.workspace_id is null or v_c.kind not in ('general', 'bot') or (v_tgb and v_c.kind <> 'bot')
+     or (v_c.kind = 'bot' and not private.app_workspace_has_feature(v_ws, 'tg_bot')) then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   v_enabled := v_c.enabled;
@@ -326,8 +328,8 @@ begin
     return pg_catalog.jsonb_build_object('status', 'NOT_ALLOWED');
   end if;
   v_info := pg_catalog.jsonb_build_object('kind', v_c.kind, 'photo', v_c.kind = 'photo' or v_c.photo_on);
-  -- 일반 연결·봇 연결만·운영자 기능(SQL로만 넣는 허용 표).
-  if v_c.kind not in ('general', 'bot') or not private.app_workspace_has_feature(v_ws, 'mcp_write') then
+  -- 일반 연결·봇 연결만·운영자 기능(SQL로만 넣는 허용 표). 봇 연결은 tg_bot 기능이 있는 작업공간만(운영자 작업공간 전용).
+  if v_c.kind not in ('general', 'bot') or (v_c.kind = 'bot' and not private.app_workspace_has_feature(v_ws, 'tg_bot')) or not private.app_workspace_has_feature(v_ws, 'mcp_write') then
     return v_info || pg_catalog.jsonb_build_object('status', 'NOT_ALLOWED');
   end if;
   -- 3. 연결 스위치. 4. [이 연결 끊기]·[모든 연결 끊기].
@@ -1386,6 +1388,20 @@ as $$
 $$;
 revoke all on function private.app_tg_bot_ws(uuid) from public, anon, authenticated, service_role;
 
+-- 봇을 쓸 수 있는 작업공간인가(운영자 작업공간 전용, 서버 판정): 운영자 기능 표의 tg_bot 줄 + 봇 연결 줄. 둘 다 SQL로만 넣는다.
+create function private.app_tg_bot_allowed(p_ws uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p_ws is not null
+     and exists (select 1 from public.app_operator_features f where f.workspace_id = p_ws and f.feature = 'tg_bot')
+     and exists (select 1 from public.app_mcp_clients c where c.workspace_id = p_ws and c.kind = 'bot')
+$$;
+revoke all on function private.app_tg_bot_allowed(uuid) from public, anon, authenticated, service_role;
+
 -- 지금 봇이 그 작업공간에서 돌아도 되나: 연결 켜짐·짝지음·열쇠 있음·주인 그대로 + 봇 연결 줄 켜짐·끊은 시각 뒤에 연결함.
 create function private.app_tg_bot_on(p_ws uuid)
 returns boolean
@@ -1401,7 +1417,8 @@ as $$
       join public.app_mcp_clients c on c.workspace_id = l.workspace_id and c.kind = 'bot'
      where l.workspace_id = p_ws and l.enabled and l.tg_user_id is not null and l.broken_at is null
        and c.enabled and (c.revoked_before is null or l.linked_at > c.revoked_before)
-       and private.app_tg_bot_ws(l.user_id) = l.workspace_id)
+       and private.app_tg_bot_ws(l.user_id) = l.workspace_id
+       and private.app_tg_bot_allowed(l.workspace_id))
 $$;
 revoke all on function private.app_tg_bot_on(uuid) from public, anon, authenticated, service_role;
 
@@ -1483,7 +1500,7 @@ begin
     raise exception using errcode = '22023', message = 'BAD_INPUT';
   end if;
   v_ws := private.app_tg_bot_ws(p_user_id);
-  if v_ws is null then
+  if v_ws is null or not private.app_tg_bot_allowed(v_ws) then
     return pg_catalog.jsonb_build_object('status', 'NOT_ALLOWED');
   end if;
   perform 1 from public.app_mcp_clients c where c.workspace_id = v_ws and c.client_id = p_client_id and c.kind = 'bot' for update;
@@ -2036,7 +2053,7 @@ begin
   end if;
   v_ws := private.app_tg_bot_ws((select auth.uid()));
   select c.* into v_c from public.app_mcp_clients c where c.workspace_id = v_ws and c.kind = 'bot';
-  if v_ws is null or v_c.workspace_id is null then
+  if v_ws is null or v_c.workspace_id is null or not private.app_tg_bot_allowed(v_ws) then
     return pg_catalog.jsonb_build_object('available', false, 'state', 'off');
   end if;
   select l.* into v_l from public.app_tg_bot_links l where l.workspace_id = v_ws;
@@ -2074,7 +2091,7 @@ begin
     raise exception using errcode = '22023', message = 'BAD_INPUT';
   end if;
   v_ws := private.app_tg_bot_ws(v_uid);
-  if v_ws is null or not exists (select 1 from public.app_mcp_clients c where c.workspace_id = v_ws and c.kind = 'bot') then
+  if v_ws is null or not private.app_tg_bot_allowed(v_ws) then
     return pg_catalog.jsonb_build_object('status', 'NOT_ALLOWED');
   end if;
   if p_kind = 'pair' and not exists (select 1 from public.app_tg_bot_links l join public.app_tg_bot_keys k on k.workspace_id = l.workspace_id
@@ -2169,5 +2186,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261226000000', 'tg_bot_db', array['TGBOT-2-db Telegram bot database base: app_mcp_clients.kind gains bot (rows and their switches by SQL only, one per workspace, no photo tools; operator feature name tg_bot allowed, no rows inserted); private.app_mcp_gate, app_mcp_write_check, app_mcp_write_gate, app_mcp_w_area_open, public.app_mcp_attach_commit and app_mcp_write_tools replaced with the same name, signature, security, empty search_path and grants after a source md5 check so that a bot connection passes the existing read tools and only a fixed bot write tool list (ledger writes, call edit and Telegram send tools stay refused), tgb tools are refused for every other connection, read-only tgb tools count on the read log, bot read limit 60 per minute and 3000 per day, tgb_commitment_close closed (needs an operator feature name that is not allowed yet); private.app_mcp_write_ext_tools and app_mcp_write_ext recreated once with all tgb tool names as fixed cases (existing thirteen unchanged) and NOT_READY placeholders except tgb_names_find, tgb_recent_targets, tgb_undo and tgb_google_gate; nine new app_tg_bot tables with RLS on and no insert, update or delete grant for any API role (refresh key ciphertext table without policies or grants); service_role only definer functions public.app_tg_bot_* for link lookup, update and create claims, buttons, expected reply, short holds, sent message map and refresh key take and save; three normal-login only functions (status, code_start, unlink); cleanup cron web2_tg_bot_cleanup every five minutes including clearing keys after 30 days without direct use; no pre-request list, existing policy or existing grant change']);
+values ('20261226000000', 'tg_bot_db', array['TGBOT-2-db Telegram bot database base: app_mcp_clients.kind gains bot (rows and their switches by SQL only, one per workspace, no photo tools; operator feature name tg_bot added to the 24 names of 20261225020000 (no rows inserted) and required by the bot server functions together with the bot row); private.app_mcp_gate, app_mcp_write_check, app_mcp_write_gate, app_mcp_w_area_open, public.app_mcp_attach_commit and app_mcp_write_tools replaced with the same name, signature, security, empty search_path and grants after a source md5 check so that a bot connection passes the existing read tools and only a fixed bot write tool list (ledger writes, call edit and Telegram send tools stay refused), tgb tools are refused for every other connection, read-only tgb tools count on the read log, bot read limit 60 per minute and 3000 per day, tgb_commitment_close closed (needs an operator feature name that is not allowed yet); private.app_mcp_write_ext_tools and app_mcp_write_ext recreated once with all tgb tool names as fixed cases (existing thirteen unchanged) and NOT_READY placeholders except tgb_names_find, tgb_recent_targets, tgb_undo and tgb_google_gate; nine new app_tg_bot tables with RLS on and no insert, update or delete grant for any API role (refresh key ciphertext table without policies or grants); service_role only definer functions public.app_tg_bot_* for link lookup, update and create claims, buttons, expected reply, short holds, sent message map and refresh key take and save; three normal-login only functions (status, code_start, unlink); cleanup cron web2_tg_bot_cleanup every five minutes including clearing keys after 30 days without direct use; no pre-request list, existing policy or existing grant change']);
 commit;

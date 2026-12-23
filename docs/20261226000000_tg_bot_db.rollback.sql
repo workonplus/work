@@ -15,10 +15,10 @@ begin
   if exists (select 1 from supabase_migrations.schema_migrations where version > '20261226000000' and version < '20261226060000') then
     raise exception 'TG_BOT_DB_ROLLBACK_BLOCKED: feature migrations applied';
   end if;
-  -- 운영자 기능 이름 목록이 이 migration 직후 그대로(23개)일 때만 앞 목록(22개)으로 되돌린다. 뒤에 다른 이름이 더해졌으면 멈춘다.
+  -- 운영자 기능 이름 목록이 이 migration 직후 그대로(25개)일 때만 앞 목록(24개)으로 되돌린다. 뒤에 다른 이름이 더해졌으면 멈춘다.
   if (select count(*) from pg_constraint where conrelid = to_regclass('public.app_operator_features')
         and conname = 'app_operator_features_feature_check'
-        and length(regexp_replace(pg_get_constraintdef(oid), '[^'']', '', 'g')) = 46) <> 1 then
+        and length(regexp_replace(pg_get_constraintdef(oid), '[^'']', '', 'g')) = 50) <> 1 then
     raise exception 'TG_BOT_DB_ROLLBACK_BLOCKED: operator feature list changed later';
   end if;
   lock table public.app_mcp_clients in access exclusive mode;
@@ -476,6 +476,7 @@ drop function if exists private.app_tg_bot_cleanup();
 drop function if exists private.app_tg_bot_shape_ok(text, jsonb);
 drop function if exists private.app_tg_bot_wipe(uuid, boolean);
 drop function if exists private.app_tg_bot_on(uuid);
+drop function if exists private.app_tg_bot_allowed(uuid);
 drop function if exists private.app_tg_bot_ws(uuid);
 drop table if exists public.app_tg_bot_messages;
 drop table if exists public.app_tg_bot_holds;
@@ -506,7 +507,7 @@ alter table public.app_mcp_write_log add constraint app_mcp_write_log_action_che
     'supersede', 'find', 'send', 'prepare', 'confirm', 'cancel'));
 alter table public.app_operator_features drop constraint app_operator_features_feature_check;
 alter table public.app_operator_features add constraint app_operator_features_feature_check
-  check (feature in ('calls', 'telegram', 'gdrive_photos', 'files', 'dev_inbox', 'family', 'ai_no_cap', 'arsenal', 'outside', 'ppwu_forms', 'nojo_words', 'blog', 'photo_content', 'mcp_write', 'brief_plus', 'photo_people', 'bargaining', 'tg_send', 'ledger_tidy_dry', 'ledger_tidy', 'life', 'weekly_report'));
+  check (feature in ('calls', 'telegram', 'gdrive_photos', 'files', 'dev_inbox', 'family', 'ai_no_cap', 'arsenal', 'outside', 'ppwu_forms', 'nojo_words', 'blog', 'photo_content', 'mcp_write', 'brief_plus', 'photo_people', 'bargaining', 'tg_send', 'ledger_tidy_dry', 'ledger_tidy', 'life', 'weekly_report', 'ai_on', 'full_app'));
 
 drop index if exists public.app_mcp_clients_one_bot_idx;
 alter table public.app_mcp_clients drop constraint app_mcp_clients_bot_photo_check;
