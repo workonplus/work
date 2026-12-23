@@ -195,8 +195,9 @@ export async function readList(name, {rt = globalThis.window?.KPTURuntime, onFre
 }
 /** 이 탭의 저장 번호: 읽기를 시작한 뒤 달라졌으면 그 답은 저장 전 것일 수 있다. */
 export const saveCount = () => saves;
-/** 이 목록을 이미 한 벌로 들고 있는가(판만 물어 맞출 수 있는가). */
-export const listHeld = (name, rt = globalThis.window?.KPTURuntime) => { const state = states.get(rt); return !!state && ownerOf(rt)?.key === state.key && !!state.lists.get(name)?.held; };
+const listOfOwner = (name, rt) => { const state = states.get(rt); return state && ownerOf(rt)?.key === state.key ? state.lists.get(name) : null; };
+/** 지금 주인이 이 목록을 한 번이라도 다 읽었고 판을 아는 서버인가(다시 물어도 싼가). 0건이던 목록도 그렇다: 빈 답 하나로 다시 묻는다. */
+export const listRead = (name, rt = globalThis.window?.KPTURuntime) => { const list = listOfOwner(name, rt); return !!list && !list.old && list.at > 0; };
 /** 시험용: 목록마다 서버에 맞춘 횟수·예전 길인지·마지막 판. */
 export function listSyncState(rt = globalThis.window?.KPTURuntime) {
   const lists = states.get(rt)?.lists || new Map();

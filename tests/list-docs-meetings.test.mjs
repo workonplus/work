@@ -157,6 +157,16 @@ test('다시 들어온 사업 관리: 묻는 사이 상관없는 저장이 끝�
   wait(5000); w.state.before = ({table}) => { if (table === S) fire('kptu:api-saved'); }; assert.equal(await readChangedReports(w.rt.api, WS, got), null); assert.equal(names(w.take()).filter(t => t === S).length, 2);
 });
 
+test('자료·보고가 0건이던 계정도 다시 들어올 때 묻고, 다른 기기에서 처음 만든 것을 받는다', async () => {
+  for (const [docs, meets] of [[0, 0], [0, 40], [60, 0]]) {
+    const w = world({docs, meets}), shown = {meetings: await w.meets(), documents: await w.docs()}; w.take(); wait(5000);
+    assert.equal(await readChangedReports(w.rt.api, WS, shown), null); assert.ok(w.take().length <= 2, '0건은 빈 답 하나');
+    const extra = world({docs: 1, meets: 1}).tables; wait(5000); w.tables[D].push({...extra[D][0], id: uid(701)}); w.tables[M].push({...extra[M][0], id: uid(701)}); window.KPTURuntime = w.rt;
+    const got = await readChangedReports(w.rt.api, WS, shown); assert.deepEqual([got.documents.length, got.meetings.length, got.meetingsChanged], [docs + 1, meets + 1, true]);
+  }
+  const w = world(); assert.equal(await readChangedReports(w.rt.api, WS, {meetings: [], documents: []}), null); assert.equal(w.take().length, 0, '아직 한 번도 안 읽었으면 묻지 않는다');
+});
+
 test('자료가 바뀌었다는 앱 안 알림 뒤 읽기는 2초 안이라도 새로 묻는다', async () => {
   const w = world(); await w.docs(); w.find(D, 1).title = '서버 함수가 고침'; w.take(); fire('kptu:documents-changed');
   assert.equal((await w.docs()).find(d => d.id === uid(1)).title, '서버 함수가 고침');

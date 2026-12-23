@@ -9,7 +9,7 @@
 // 바뀐 것이 있는지만 물어 바뀐 줄만 받는다. 이 파일의 읽기 함수를 부르는 화면은 모두 그 한 벌을 쓴다. 판을 모르는 서버면 아래 예전 길로 통째로 읽는다.
 import {storedTimeIsSet} from './meeting-when.js';
 import {readPages,listOf} from './page-reads.mjs';
-import {addLists,listHeld,listInfo,markField,readList,saveCount} from './list-sync.mjs';
+import {addLists,listInfo,listRead,markField,readList,saveCount} from './list-sync.mjs';
 
 export const MEETING_LIST_FIELDS='id,workspace_id,title,series_name,round_no,meeting_at,activity_kind,project_id,business_area_id,business_area_none,location,attendees,next_plan,result_status,finalized_at,created_by,created_at,updated_at';
 export const DOCUMENT_LIST_FIELDS='id,workspace_id,project_id,meeting_id,organization_id,title,category,source,document_date,description,tags,drive_url,file_id,file_name,mime_type,file_size,auto_classified,classification_note,field_origin,previous_files,reclassify_needed,extraction_status,created_at,updated_at';
@@ -85,7 +85,7 @@ export async function readSpaces(api,workspaceId,old=()=>api('/rest/v1/app_space
 // 묻는 사이 이 탭이 무엇이든 저장했으면 저장 전 답일 수 있어 버리고 한 번 더 묻는다(상관없는 저장 때문에 다른 기기의 바뀜을 놓치지 않게).
 // 그 사이에도 또 저장했으면 null(다음에 들어올 때 다시 묻는다). 아직 안 읽었거나 판을 모르는 서버면 묻지 않고 null.
 export async function readChangedReports(api,workspaceId,shown){
-  if(!listHeld('meetings')||!listHeld('documents'))return null;
+  if(!listRead('meetings')||!listRead('documents'))return null;
   const same=(now,before)=>listInfo(now)?.stamp===listInfo(before)?.stamp;
   for(let turn=0;turn<2;turn++){
     const started=saveCount();
