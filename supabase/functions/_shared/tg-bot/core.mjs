@@ -201,6 +201,7 @@ export function safeDetail(detail) {
 // env: { supabaseUrl, anonKey, serviceKey, botToken, webhookSecret, sessionKey, tickSecret, oauthClientId, oauthClientSecret, botUsername, appUrl, functionUrl }
 // commands: { parseMessage, splitText? }(commands.mjs), features: registry의 FEATURES, engine: { runTick, tickFailed? }(alert-engine.mjs, 없으면 null)
 // waitUntil: 200을 먼저 돌려주고 뒤에서 처리하게 하는 길(없으면 그 자리에서 기다린다).
+/** @param {any} deps — Edge(Deno) 형 검사용. 값은 아래에서 하나씩 확인한다. */
 export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), features = [], commands = {}, engine = null, log: rawLog = () => {}, waitUntil = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), random = (n) => crypto.getRandomValues(new Uint8Array(n)) }) {
   const sb = String(env.supabaseUrl || '').replace(/\/+$/, '');
   const appBase = String(env.appUrl || 'https://workonplus.com/work/app/');
