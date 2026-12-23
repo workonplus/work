@@ -30,7 +30,9 @@ async function call(name, params = {}, {keepalive = false} = {}) {
   if (mode !== 'on' || !who || uid() !== who) throw refusal('draft off');
   let answer;
   // readOnly: 임시 저장은 '기록이 저장됨'(kptu:api-saved)이 아니다 — 원장 자동 기록 등이 듣지 않게 한다.
-  try { answer = await rt().api('/rest/v1/rpc/app_input_draft_' + name, {method: 'POST', body: params, singleFlight: false, readOnly: true, keepalive}); }
+  // 목록은 읽기만 하는 함수(stable)라 GET으로 묻는다 — 화면을 열기만 해서는 쓰기 요청이 없다.
+  const how = name === 'list' ? {} : {method: 'POST', body: params, readOnly: true, keepalive};
+  try { answer = await rt().api('/rest/v1/rpc/app_input_draft_' + name, {...how, singleFlight: false}); }
   catch (error) {
     if (error?.status === 404 || error?.status === 403) mode = 'off'; // 함수가 아직 없음 · 쓸 수 없는 사람
     if (error?.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status)) throw refusal('draft refused ' + error.status);

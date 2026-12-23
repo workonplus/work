@@ -174,9 +174,11 @@ test('서버가 실패하거나 함수가 아직 없어도 쓰던 창은 멀쩡�
   const {state, errors} = await start(page, SIZES[1][1], {fail: true}); const w = WINDOWS.find(x => x.kind === 'note');
   await open(page, w); await write(page, w); await hide(page); await page.waitForTimeout(500);
   await expect(page.locator(w.box)).toBeVisible(); expect(await textOf(page.locator(w.field).first())).toBe(TEXT); await expect(page.locator('#kptuNotice:not([hidden])')).toHaveCount(0);
-  Object.assign(state, {fail: false, absent: true, log: []}); await reopen(page); await expect.poll(() => state.log.length).toBe(1);
+  // 앞 화면이 떠나며 보낸 저장이 섞이므로, 새 화면의 목록 부름부터만 센다.
+  const lists = () => state.log.filter(x => x.name === 'list').length, before = lists();
+  Object.assign(state, {fail: false, absent: true}); await reopen(page); await expect.poll(lists).toBe(before + 1);
   await open(page, w); await write(page, w); await hide(page); await page.waitForTimeout(500);
-  expect(state.log.map(x => x.name)).toEqual(['list']); expect(errors).toEqual([]);
+  expect(state.log.slice(state.log.findLastIndex(x => x.name === 'list')).map(x => x.name)).toEqual(['list']); expect(errors).toEqual([]);
 });
 
 test('되찾지 못하는 사진·첨부는 이어 쓸 때 말하고, 다른 창이 열려 있으면 덮어 열지 않는다', async ({page}) => {
