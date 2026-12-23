@@ -8,7 +8,6 @@
 import {callAiAssist} from './basket-ai-summary.js';
 import {kstDay} from './feed-model.mjs';
 import {word} from './brand/brand.mjs';
-import {askConfirm} from './small-notice.js';
 import {chevHtml} from './fold-chevron.mjs'; // 접기 표시는 공용 꺾쇠 하나(UI-접기꺾쇠)
 import {
   ORG_NOW_QUIET_MS, ORG_NOW_MAX_UPDATES, ORG_NOW_MAX_LINKED, ORG_NOW_MAX_PROMISES, ORG_NOW_IN_CHUNK,
@@ -282,12 +281,7 @@ function bind(host) {
     void writeMine(c.text);
   });
   host.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && ui?.editing && e.target?.matches?.('[data-now-input]')) { e.preventDefault(); e.stopPropagation();
-      if (ui.busyMine) return;
-      if (!nowDirty()) { endEdit(); return; }
-      const run = ui.run, input = e.target; // 조직 기록 [수정] 칸 Esc와 같은 물음
-      void askConfirm(input, {text: '수정한 내용을 저장하지 않을까요?', ok: '저장 안 함', danger: true}).then(ok => { if (ok && ui?.run === run && ui.editing && !ui.busyMine && input.isConnected) endEdit(); });
-    }
+    if (e.key === 'Escape' && ui?.editing && e.target?.matches?.('[data-now-input]')) { e.preventDefault(); e.stopPropagation(); endEdit(); }
   });
   // 글자 단추(번호·'다시 정리 못 함')는 줄 안 작은 글자라 단추 6가지 모양을 쓰지 않고 role=button 글자로 둔다 — Enter·Space로도 눌린다.
   host.addEventListener('keydown', e => {

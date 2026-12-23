@@ -4,7 +4,6 @@
 import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
-import {answerAsk} from './helpers/small-notice.mjs';
 
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co',stamp='2026-09-15T01:00:00Z',owner='home-test';
 const orgs=[['oa','합성 가 지부'],['ob','합성 나 지부'],['oc','합성 다 지부']].map(([id,name])=>({id,workspace_id:'w',name,active:true,created_by:owner,updated_at:stamp,aliases:[],description:'합성 설명'}));
@@ -116,15 +115,6 @@ test('여러 칸에 써 두었어도 물음은 한 번, 폰 ✕도 같은 물음
   await expect(box(page)).toHaveValue(WRITTEN);state.answer=true;await x.click();
   await expect(page.locator('#wdModal')).toBeHidden();expect(state.asked).toHaveLength(2);
   await openOrg(page,412,'oa');await expect(box(page)).toHaveValue('');expect(state.asked).toHaveLength(2);expect(errors).toEqual([]);
-});
-
-test("'지금' 문단: 쓴 뒤 Esc는 묻고, 안 썼으면 바로 닫힌다",async({page})=>{
-  const {errors}=await orgFixture(page,1280);await openOrg(page,1280,'oa');
-  const input=page.locator('#wdNow [data-now-input]'),pen=page.locator('#wdNow [data-now-edit]');
-  await pen.click();await input.press('Escape');await expect(input).toHaveCount(0);await expect(page.locator('.kptu-ask')).toHaveCount(0);
-  await pen.click();await input.fill(WRITTEN);await input.press('Escape');
-  expect(await answerAsk(page,false)).toBe('수정한 내용을 저장하지 않을까요?');await expect(input).toHaveValue(WRITTEN);
-  await input.press('Escape');await answerAsk(page,true);await expect(input).toHaveCount(0);expect(errors).toEqual([]);
 });
 
 for(const width of [1280,412])test(`${width} 타임라인 작은 창: 쓰던 글이 있으면 ✕·뒤로가기가 묻고, 없으면 바로 닫힌다`,async({page})=>{
