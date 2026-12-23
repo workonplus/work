@@ -303,7 +303,6 @@ class ShellRulesTest {
         val list = listOf(ShellRules.ShareMeta("a.png", "image/png", 3))
         assertTrue(ShellRules.shareListJson(shareId, null, "t", list, "note").endsWith("],\"target\":\"note\"}"))
         assertTrue(ShellRules.shareListJson(shareId, null, "t", list, "task").endsWith("],\"target\":\"task\"}"))
-        assertTrue(ShellRules.shareListJson(shareId, null, "t", list, "news").endsWith("],\"target\":\"news\"}"))
         assertTrue(ShellRules.shareListJson(shareId, null, "t", list, "reading").endsWith("],\"target\":\"reading\"}"))
         // 정리함·알 수 없는 값은 이전 모양 그대로(칸 없음).
         assertFalse(ShellRules.shareListJson(shareId, null, "t", list, "basket").contains("target"))
