@@ -4,7 +4,7 @@
 // - 펼친 코디는 손으로 옮기고 돌린다(life-wardrobe-hand.js). 자리는 코디 노트에(metadata.wardrobe.lay), 아직 저장하지 않은 오늘 코디는 그 코디의 옷 한 벌 노트에(lays) 서버 저장 — 계산은 wardrobe-lay-model.mjs.
 // - 고른 옷의 이름·정보는 줄마다 늘 보이고, 그림의 옷·옷 칸은 이름표(life-wardrobe-tip.js)로 보인다.
 // - [바꿔 보기] 줄은 오늘 코디와 저장한 코디가 같은 부품이다: 오늘 코디는 그림만 바뀌고, 저장한 코디는 바로 저장된다.
-import {KIND_ICONS, TOPS, clothKindOf, kindIconOf, kindNameIn, PAST_CLOTH, colorOfItem, propNamed, wardrobeItems, traitsOf, wornDays, CONDITION, FAVORITE, SEASONS, wardrobeWorn, wardrobeWornView} from './note-wardrobe-model.mjs';
+import {KIND_ICONS, TOPS, clothKindOf, kindIconOf, kindNameIn, PAST_CLOTH, colorOfItem, propNamed, wardrobeItems, traitsOf, wornDays, CONDITION, FAVORITE, SEASONS, wardrobeWorn, wardrobeWornView, neckWordOf, outerNeckOf} from './note-wardrobe-model.mjs';
 import {sheetFile} from './wardrobe-sheet-model.mjs';
 import {SLOT_NAMES, accSpot, kindRows, outfitOf as storedOutfit, sameLook, setSlot, shownSlots} from './wardrobe-outfit-model.mjs';
 import {anchorOf, carryLay, cleanLay, layFrom, layIn, nextSeed, putLay, sameLay, seedOf, setKey} from './wardrobe-lay-model.mjs';
@@ -35,7 +35,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   const infoOf = note => [...(gone(note) ? [PAST_CLOTH] : []), ...traitsOf(note, propsOf(note))], live = id => { const n = seen(id); return n && !gone(n) ? n : null; }, fullOf = note => [nameOf(note), ...infoOf(note)].join(' · ');
   // 종류 이름: 옷이 든 폴더와 옷장 바로 아래 종류 폴더의 이름(folderOf는 폴더 id). 종류 아이콘과 코디 줄이 같은 판별(note-wardrobe-model.mjs clothKindOf)을 쓴다.
   const kindNameOf = note => kindNameIn(folderOf(note), root()?.id, S.folders);
-  const flats = createFlats({rt, shown: () => syncWorn(), about: note => ({kind: kindFolderOf(note)?.name || '', css: colorOfItem(note, folderOf(note), S.folders)?.css || null})});
+  const flats = createFlats({rt, shown: () => syncWorn(), about: note => ({kind: kindFolderOf(note)?.name || '', css: colorOfItem(note, folderOf(note), S.folders)?.css || null, neck: (slotFor(note) === 'outer' ? outerNeckOf : neckWordOf)(`${nameOf(note)} ${kindNameOf(note)}`)})});
   const wornOf = rows => Object.values(shownSlots(rows)).flat().map(seen).filter(Boolean), namesOf = rows => wornOf(rows).map(nameOf);
   // 그림 아래 옷 이름: 앞에 종류 아이콘(요청 4868번).
   const nameHtml = note => `<span><svg class="lo-kind" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${KIND_ICONS[kindIconOf(kindNameOf(note), nameOf(note))]}"/></svg><span class="lw-t">${esc(nameOf(note))}</span></span>`;

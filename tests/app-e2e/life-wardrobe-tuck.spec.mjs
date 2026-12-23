@@ -88,6 +88,28 @@ for (const [why, hatOn, bagOn] of [['없음', false, false], ['모자', true, fa
   // 메운 자리는 어둡게 한 셔츠 색이라 배경도 살도 아니다
   await expect.poll(async () => (await inks(board(page), rows.map(r => r[0]))).map((ink, i) => (rows[i][1] === 'fill' && !['none', 'skin'].includes(ink) ? 'fill' : ink)), { message: rows.map(r => r[2]).join(' · ') }).toEqual(rows.map(r => r[1])); expect(errors).toEqual([]);
 });
+// 목 둘레(설계 3-1 '목 위'): 셔츠 깃(43~46·54~57칸, 29줄부터)이 겉옷 깃 위·바깥으로 안 솟고 깃 사이는 보인다. 터틀넥 위로는 안 보이고, 깃 없는 라운드 위로는 그대로 선다.
+const NECK = (() => {
+  const shirt = tall(INK.blue, [43, 29, 3, 8], [54, 29, 3, 8], [46, 32, 8, 6], [29, 34, 42, 10], ...arms(34, 45), [36, 32, 28, 50]), coat = (top, y = top + 3) => tall(INK.green, [41, top, 5, 6], [54, top, 5, 6], [28, y, 18, 10], [54, y, 18, 10], ...arms(y, 45), [36, y, 10, 52], [54, y, 10, 52]);
+  const vest = () => tall(INK.green, [36, 34, 10, 52], [54, 34, 10, 52]);
+  const knit = (...neck) => tall(INK.red, [28, 35, 17, 12], [55, 35, 17, 12], ...arms(35, 45), [36, 41, 28, 38], ...neck), round = knit(), turtle = knit([43, 32, 14, 10]), above = ink => [[[45, 30], ink, '왼쪽 깃 위'], [[54, 30], ink, '오른쪽 깃 위']];
+  return { shirt, buttoned: tall(INK.blue, [43, 29, 3, 8], [54, 29, 3, 8], [45, 31, 10, 6], [29, 34, 42, 10], ...arms(34, 45), [36, 32, 28, 50]), cases: [
+    ['겉옷 + 라운드 니트', coat(32), round, '가상 점퍼', [...above('skin'), [[47, 36], 'blue', '깃 사이'], [[50, 60], 'red', '니트']]],
+    ['깃이 낮은 겉옷 + 라운드 니트', coat(35, 36), round, '가상 점퍼', [...above('skin'), [[47, 37], 'blue', '깃 사이'], [[50, 60], 'red', '니트']]],
+    ['깃이 낮은 겉옷 + 목까지 채운 셔츠', coat(35, 36), null, '가상 점퍼', [...above('skin'), [[50, 32], 'skin', '깃보다 위의 셔츠 앞'], [[50, 40], 'blue', '셔츠']]],
+    ['깃 없는 겉옷(이름에 카디건) + 라운드 니트', coat(35, 36), round, '가상 울 카디건', [...above('blue'), [[47, 37], 'blue', '목선 안'], [[50, 60], 'red', '니트']]],
+    ['조끼(이름에 말이 없어도 소매가 없음)', vest(), null, '가상 겉옷', [...above('blue'), [[44, 32], 'blue', '셔츠 깃'], [[50, 40], 'blue', '앞자리'], [[40, 60], 'green', '조끼'], [[32, 60], 'blue', '셔츠 소매']]],
+    ['집업 조끼', vest(), null, '가상 집업 패딩 조끼', [...above('blue'), [[40, 60], 'green', '조끼']]],
+    ['카라 조끼', vest(), null, '가상 카라 조끼', [...above('skin'), [[50, 40], 'blue', '앞자리'], [[40, 60], 'green', '조끼']]],
+    ['겉옷 + 터틀넥', coat(32), turtle, '가상 점퍼', [...above('skin'), [[47, 36], 'red', '터틀넥']]],
+    ['터틀넥만', null, turtle, '', [[[43, 30], 'none', '터틀넥 위 왼쪽'], [[56, 30], 'none', '터틀넥 위 오른쪽'], [[50, 36], 'red', '터틀넥']]],
+    ['라운드 니트만', null, round, '', [[[43, 30], 'blue', '왼쪽 깃'], [[56, 30], 'blue', '오른쪽 깃'], [[50, 37], 'blue', '목선 안'], [[50, 60], 'red', '니트']]]
+  ] };
+})();
+for (const [why, coat, knit, name, rows] of NECK.cases) test(`목 둘레: ${why}`, async ({ page }) => {
+  const { errors } = await open(page, 412, 860, { outfit: ALL.filter(r => (coat || r.note_id !== COAT) && (knit || r.note_id !== KNIT)), clothes: CLOTHES().map(n => (n.id === COAT && name ? { ...n, title: name } : n)), pictures: { ...(knit ? { [file('wear', 1)]: knit } : {}), [file('wear', 2)]: knit ? NECK.shirt : NECK.buttoned, ...(coat ? { [file('wear', 4)]: coat } : {}) } }); await openLook(page);
+  await sees(board(page), rows); expect(errors).toEqual([]);
+});
 for (const [why, dip, want] of [['앞 허리단이 맨 위인 바지는 허리단이 그대로 보인다', 0, 'green'], ['뒤 허리단이 보이는 바지는 그 자리에 셔츠가 보인다', 6, 'blue']]) test(`넣어 입기: ${why}`, async ({ page }) => {
   // 400 × 600칸(한 칸 = 2.5). 허리단 바탕은 초록, 아래는 황토. dip = 앞 허리선이 가운데에서 처진 깊이(옆 끝은 윗선에서 만남), 그 위는 뒤 허리단(빨강)
   const DARK = [40, 30, 20], across = Array.from({ length: 104 }, (_, i) => 148 + i), sag = x => 1 - ((x + .5 - 200) / 52) ** 2;
