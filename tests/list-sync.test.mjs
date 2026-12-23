@@ -66,7 +66,7 @@ test('처음은 전부 한 번, 바뀐 것이 없으면 둘째부터 판 요청 
   const w = world();
   const first = await w.folders(); equalLists(first, w.truth());
   assert.deepEqual(tablesOf(w.take()), ['app_note_folders']);
-  assert.ok(first.every(r => !Object.keys(r).some(k => /_mark$/.test(k))), '지문 칸은 화면에 주지 않는다');
+  assert.ok(first.every(r => !Object.keys(r).some(k => k === 'm')), '지문 칸은 화면에 주지 않는다');
   for (let i = 0; i < 3; i++) {
     wait(5000); w.state.bytes = 0; const again = await w.folders();
     assert.deepEqual(again, first); const log = w.take();
@@ -80,7 +80,7 @@ test('한 줄 바뀜·사라짐·생김: 판 + 그 칸의 지문 + 그 줄만 �
   const step = async (change, tables, ids) => {
     wait(5000); change(); const got = await w.folders(); equalLists(got, w.truth());
     const log = w.take(); assert.deepEqual(tablesOf(log), tables);
-    if (tables.length > 1) { assert.match(log[1].path, /&id=gte\.[0-9a-f]0000000-0000-0000-0000-000000000000/); assert.match(log[1].path, /select=id,app_note_folders_mark&/); }
+    if (tables.length > 1) { assert.match(log[1].path, /&id=gte\.[0-9a-f]0000000-0000-0000-0000-000000000000/); assert.match(log[1].path, /select=id,m:app_note_folders_mark&/); }
     if (ids) assert.equal(log[2].q.id, `in.(${ids.join(',')})`);
   };
   const S = 'rpc/app_list_stamp', F = 'app_note_folders';
@@ -104,7 +104,7 @@ test('두 줄의 값을 맞바꿔도(합이 상쇄될 듯한 바뀜) 놓치지 �
   const a = w.find('app_note_folders', uid('1', 1)), b = w.find('app_note_folders', uid('1', 17)); [a.name, b.name] = [b.name, a.name];
   equalLists(await w.folders(), w.truth()); assert.equal(w.take().length, 3);
   wait(5000); a.name = '또 바뀜';
-  const real = w.rt.api; let lie = true; const held = stampOf([], 'x', 'id'); assert.equal(held.x, '0');
+  const real = w.rt.api; let lie = true; const held = stampOf([], 'id'); assert.equal(held.x, '0');
   w.rt.api = async (path, o) => { const got = await real(path, o); if (lie && /app_list_stamp/.test(path)) { lie = false; const s = got.note_folders; return {note_folders: {...s, b: listCells(w)}}; } return got; };
   equalLists(await w.folders(), w.truth()); w.rt.api = real;
   const log = w.take(); assert.deepEqual(tablesOf(log), ['rpc/app_list_stamp', 'app_note_folders']); assert.match(log[1].path, /limit=2000$/);
@@ -244,7 +244,7 @@ test('서버 함수와 짝: 목록 이름·표·열쇠·지문 칸이 migration�
   for (const [name, def] of Object.entries(LISTS)) {
     assert.ok(sql.includes(`select '${name}', pg_catalog.left(t.${def.key}::text, 1), public.${def.table}_mark(t) from public.${def.table} t\n`), name);
     assert.ok(sql.includes(`grant execute on function public.${def.table}_mark(public.${def.table}) to authenticated;`), def.table);
-    assert.ok(new URL(def.first(WS, 0), 'https://x.invalid').searchParams.get('select').split(',').includes(def.table + '_mark'), name);
+    assert.ok(new URL(def.first(WS, 0), 'https://x.invalid').searchParams.get('select').split(',').includes(`m:${def.table}_mark`), name);
   }
 });
 
