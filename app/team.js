@@ -642,7 +642,7 @@ function renderGoogleControls(){if(!$('#googleConnectBtn'))return;const connect=
 window.__KPTU_SYNC_GOOGLE_STATE__=next=>{googleState={...googleState,...(next||{})}};
 window.__KPTU_SYNC_GOOGLE_EVENTS__=next=>{googleState.events=Array.isArray(next)?next:[];scheduleCalendarRender()};
 window.__KPTU_RENDER_GOOGLE_CONTROLS__=renderGoogleControls;
-async function connectGoogle(){if(googleState.connected){setGooglePanelOpen(true);return}const d=await googleCall('start');location.href=d.url}
+async function connectGoogle(){if(googleState.connected){setGooglePanelOpen(true);return}const {googlePlatform}=await import('./google-link.js');const d=await googleCall('start',{params:{platform:googlePlatform()}});location.href=d.url}
 async function disconnectGoogle(){await googleCall('',{method:'POST',body:{action:'disconnect'}});window.KPTUCalendarPersistence?.disconnected?.();googleState={connected:false,enabled:false,selected:[],calendars:[],events:[],email:null};renderCalendar();toast('Google Calendar 연결을 해제했습니다.')}
 function switchView(view){if(window.KPTURouter?.go){window.KPTURouter.go(view,{source:'team'});return}$('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('.view-panel').forEach(v=>v.classList.add('hidden'));$('#'+view+'View')?.classList.remove('hidden')}
 // FAMILY-잊지말기: preset({title, memo, onCreated})이 오면 제목·메모를 채우고, 그 창에서 새 일정이 만들어지면 한 번 알린다. 캘린더는 창에서 고른다.

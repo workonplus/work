@@ -40,6 +40,7 @@ export const PART_STYLES = Object.freeze({
   'folder-dest-sheet': ['./folder-tree.css', './folder-dest-sheet.css'],
   'memo-thread': ['./memo-thread.css'],
   'memo-lines': ['./news-mark-rows.css', './memo-thread.css'], // MML1: 메모 모아 보기 줄 = 밑줄 줄 공용 모양 + 메모만의 차이
+  'link-line': ['./choice-sheet.css', './link-line.css'],
   'lock-pad': ['./lock.css'],
   'trash-row': ['./trash-row.css'],
   'voice-write': ['./voice-write.css'], // REC-말로남기기: '말로 남기기' 아래 판(홈·위젯·바로가기 어디서 열어도)

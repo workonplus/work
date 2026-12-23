@@ -2300,7 +2300,7 @@ jobs:
       - name: Check weekly request carried takes and made PR mark (S48-43)
         run: node --test tests/weekly-s48-43.test.mjs
       - name: Test link kinds and note places (LINK)
-        run: node --test tests/link-kinds.test.mjs
+        run: node --test tests/link-kinds.test.mjs tests/link-model.test.mjs
 
       - name: Check notification removal
         run: |

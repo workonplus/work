@@ -2,29 +2,15 @@ import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { safeErrorLog, safeErrorMessage } from "../_shared/safe-error.ts";
 import { callerOwnerWorkspace } from "../_shared/workspace-drive-token.ts";
 import { driveStartPlan, fullDriveAuthUrl, fullDriveClient, grantsFullDrive, reviewAuthUrl, reviewClient, stateClientKind } from "../_shared/google-oauth-clients.mjs";
+import { openBox, sealBox } from "../_shared/sealed-box.mjs";
 const SB = Deno.env.get('SUPABASE_URL')!;
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-// DOMAIN-주소이전 ①-D1: Google 연결 뒤 돌아갈 Web2 화면은 새 주소(bokdoong.com). 허용 주소(ALLOWED_ORIGINS)는 옛 주소도 그대로 받는다.
-const DRIVE_APP_URL = 'https://bokdoong.com/work/app/?view=library';
-const CALENDAR_APP_URL = 'https://bokdoong.com/work/app/';
+// 구글 연결 뒤 돌아갈 화면은 이 주소 하나로 고정한다. 화면·state가 보낸 값으로 다른 주소를 고르지 않는다.
+const APP_URL = 'https://workonplus.com/work/app/';
 const CALLBACK_URL = `${SB}/functions/v1/public-policy-drive/callback`;
-// DOMAIN-nojoplus 1단계: 연결을 nojoplus.com 화면에서 시작했으면(요청 Origin이 정확히 이 값) state에 'nojo' 칸을 넣고,
-// 돌아갈 때 같은 주소로 보낸다(로그인 정보는 주소마다 따로라 다른 주소로 돌아가면 로그인 화면이 뜬다).
-// 돌아갈 곳은 이 두 고정 주소 중 하나뿐이다. state는 서버에 해시로 저장된 값과 맞아야 연결이 저장된다(바뀐 state는 'invalid_state').
-// DOMAIN-workonplus 1단계: workonplus.com에서 시작했으면 'won' 칸으로 같은 방식(정확한 Origin일 때만, 돌아갈 곳은 고정 주소).
-const NEW_APP_ORIGIN = 'https://nojoplus.com';
-const WORKON_APP_ORIGIN = 'https://workonplus.com';
-function startedOnNewHost(req: Request) {
-  return req.headers.get('Origin') === NEW_APP_ORIGIN;
-}
-function startedOnWorkon(req: Request) {
-  return req.headers.get('Origin') === WORKON_APP_ORIGIN;
-}
-function returnOrigin(state?: string | null) {
-  const parts = state?.split('.') || [];
-  if (parts.includes('won')) return WORKON_APP_ORIGIN;
-  return parts.includes('nojo') ? NEW_APP_ORIGIN : null;
-}
+// 연결의 마무리 표: 돌아오기(callback)가 봉인해 화면에 넘기고, 로그인한 화면이 finish로 되돌려 준다. 5분·한 번(state 줄이 지워지면 끝).
+const TICKET_LABEL = 'kptu-google-connect-v1:';
+const TICKET_MS = 5 * 60 * 1000;
 const ALLOWED_ORIGINS = new Set([
   // Pages 주소(저장소 단체 이전 뒤, 정확한 출처 하나).
   'https://workonplus.github.io',
@@ -106,12 +92,14 @@ async function servicePatch(path: string, payload: unknown, prefer = 'return=min
   return t ? JSON.parse(t) : null;
 }
 
-async function serviceDelete(path: string) {
+// 지우면서 가져온다(한 요청이라 같은 줄을 두 번 가져갈 수 없다). 돌아온 줄이 지워진 줄이다.
+async function serviceTake(path: string) {
   const r = await fetch(`${SB}/rest/v1/${path}`, {
     method: 'DELETE',
-    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` }
+    headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, Prefer: 'return=representation' }
   });
   if (!r.ok) throw await serviceFail(r);
+  return await r.json();
 }
 
 async function getOAuthConfig() {
@@ -172,12 +160,13 @@ async function saveConnectionClient(workspaceId: string, kind: 'review' | 'full'
   }
 }
 
-async function startDriveAuth(req: Request) {
+async function startDriveAuth(req: Request, platform: unknown) {
   const user = await getUser(req);
   const workspaceId = await ownWorkspace(user.id);
   const cfg = await getOAuthConfig();
   const plan = driveStartPlan({ isOperator: await hasOperatorFeature(workspaceId, OPERATOR_FEATURE), env: (k: string) => Deno.env.get(k) });
-  const raw = 'drive.' + (plan.kind === 'full' ? 'full.' : '') + (startedOnWorkon(req) ? 'won.' : startedOnNewHost(req) ? 'nojo.' : '') + crypto.randomUUID() + crypto.randomUUID();
+  // 폰 앱에서 시작했으면 'android' 칸(캘린더·할 일과 같은 뜻: 끝난 뒤 앱으로 돌아간다). 그 밖의 값은 보지 않는다.
+  const raw = 'drive.' + (plan.kind === 'full' ? 'full.' : '') + (platform === 'android' ? 'android.' : '') + crypto.randomUUID() + crypto.randomUUID();
   const stateHash = await sha256(raw);
   await servicePost('app_google_oauth_states', {
     state_hash: stateHash,
@@ -190,29 +179,222 @@ async function startDriveAuth(req: Request) {
   return json(req, { url, callback: CALLBACK_URL });
 }
 
-function driveRedirect(result: 'connected' | 'error', reason?: string, photos?: 'scope_missing', state?: string | null) {
-  const u = new URL(DRIVE_APP_URL);
-  const back = returnOrigin(state);
-  if (back) u.host = new URL(back).host;
-  u.searchParams.set('drive', result);
-  if (reason) u.searchParams.set('reason', reason);
-  if (photos) u.searchParams.set('photos', photos);
-  return u.toString();
-}
-function calendarRedirect(result: 'connected' | 'error', state?: string | null) {
-  const u = new URL(CALENDAR_APP_URL);
-  const back = returnOrigin(state);
-  if (back) u.host = new URL(back).host;
-  u.searchParams.set('view', 'calendar');
-  u.searchParams.set('google', result);
-  if (state?.split('.').includes('android')) u.searchParams.set('native', 'android');
-  return u.toString();
-}
-
-function oauthKind(state: string | null) {
+type Kind = 'drive' | 'tasks' | 'calendar';
+function oauthKind(state: string | null): Kind {
   if (state?.startsWith('drive.')) return 'drive';
   if (state?.startsWith('tasks.')) return 'tasks';
   return 'calendar';
+}
+
+type Ticket = { v: 1; sh: string; c: string; k: Kind; f: 'review' | 'full'; e: number };
+
+// 구글에서 돌아온 사람을 앱 화면으로 보낸다. 물음표 뒤에는 늘 '아직 끝나지 않음'(또는 실패 이유)을 싣고, 마무리 표는 # 뒤에만 싣는다
+// (서버 기록에 남지 않는다). 화면이 마무리를 마치면 이 값을 결과로 바꾸고, 마치지 못하면 그대로 안내가 된다.
+// 폰 앱이 넘겨받는 칸은 google·reason 둘뿐이라, android면 드라이브도 google 칸으로 보내고 이유 앞에 'drive.'을 붙인다.
+function appRedirect(state: string | null, reason: string, ticket = '') {
+  const drive = oauthKind(state) === 'drive', android = !!state?.split('.').includes('android');
+  const u = new URL(APP_URL);
+  u.searchParams.set('view', drive ? 'library' : 'calendar');
+  u.searchParams.set(drive && !android ? 'drive' : 'google', 'error');
+  u.searchParams.set('reason', (drive && android ? 'drive.' : '') + reason);
+  if (android) u.searchParams.set('native', 'android');
+  if (ticket) u.hash = 'gfin=' + ticket;
+  return new Response(null, { status: 302, headers: { Location: u.toString(), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+}
+
+// 돌아오기: state가 살아 있는지만 보고 마무리 표를 만들어 화면에 넘긴다. 저장도, 구글에 묻는 일도 하지 않는다.
+async function handleCallback(url: URL) {
+  const code = url.searchParams.get('code');
+  const state = url.searchParams.get('state');
+  if (!code || !state) return appRedirect(state, 'missing_oauth_params');
+  try {
+    const stateHash = await sha256(state);
+    const rows = await serviceGet(
+      `app_google_oauth_states?state_hash=eq.${encodeURIComponent(stateHash)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=expires_at`
+    );
+    const until = Array.isArray(rows) && rows.length === 1 ? Date.parse(rows[0]?.expires_at) : NaN;
+    if (!Number.isFinite(until)) return appRedirect(state, 'invalid_state');
+    // 종류·창구는 state 글자에서 읽는다. 서버가 만든 글자이고 해시가 저장된 줄과 맞아야 여기까지 온다.
+    const kind = oauthKind(state);
+    const ticket: Ticket = { v: 1, sh: stateHash, c: code, k: kind, f: kind === 'drive' ? stateClientKind(state) : 'review', e: Math.min(until, Date.now() + TICKET_MS) };
+    return appRedirect(state, 'not_finished', await sealBox(TICKET_LABEL, SERVICE, ticket));
+  } catch (e) {
+    console.error('public-policy-drive callback failed', safeErrorLog(e));
+    return appRedirect(state, 'callback_failed');
+  }
+}
+
+// 마무리 실패: 화면이 이유를 가르는 짧은 이름(error)과 한 줄 글(message)을 함께 싣는다.
+class FinishError extends Error {
+  code: string;
+  status: number;
+  constructor(code: string, status = 400) { super(code); this.code = code; this.status = status; }
+}
+const FINISH_TEXT: Record<string, string> = {
+  login_required: '로그인이 필요합니다.',
+  auth_unavailable: '로그인을 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+  ticket_invalid: '연결 시간이 지났습니다. 처음부터 다시 눌러 주세요.',
+  state_used: '연결 시간이 지났습니다. 처음부터 다시 눌러 주세요.',
+  owner_mismatch: '연결을 시작한 계정과 지금 로그인한 계정이 달라서 연결하지 않았습니다.',
+};
+
+// 화면은 401을 두 번 받으면 로그아웃한다. 그래서 401은 로그인 실패에만 쓰고, 로그인 서버가 답하지 않은 때(끊김·429·5xx)는 503으로 가른다.
+async function finishUser(req: Request) {
+  const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!token) throw new FinishError('login_required', 401);
+  const r = await fetch(`${SB}/auth/v1/user`, { headers: { apikey: SERVICE, Authorization: `Bearer ${token}` } }).catch(() => null);
+  if (!r || r.status === 429 || r.status >= 500) throw new FinishError('auth_unavailable', 503);
+  const data = await r.json().catch(() => null);
+  if (r.ok && !data) throw new FinishError('auth_unavailable', 503);
+  if (!r.ok || !data?.id || isDelegatedToken(token)) throw new FinishError('login_required', 401);
+  return data.id as string;
+}
+
+async function openTicket(raw: unknown): Promise<Ticket> {
+  const t = typeof raw === 'string' && raw.length <= 4096 ? await openBox(TICKET_LABEL, SERVICE, raw).catch(() => null) : null;
+  if (t?.v !== 1 || !/^[0-9a-f]{64}$/.test(t.sh) || typeof t.c !== 'string' || !t.c || !['drive', 'tasks', 'calendar'].includes(t.k)
+    || !['review', 'full'].includes(t.f) || typeof t.e !== 'number' || t.e <= Date.now()) throw new FinishError('ticket_invalid');
+  return t as Ticket;
+}
+
+// 연결 마무리(로그인한 화면이 부름). 순서가 뜻이다: 로그인 → 표 → state 줄 가져오기(한 번) → 시작한 사람 = 부른 사람 → 구글 → 저장.
+// 로그인 실패·틀린 표는 state 줄을 건드리지 않는다. 사람이 다르면 구글에 묻지 않고 끝낸다.
+async function finishConnect(req: Request, rawTicket: unknown) {
+  const userId = await finishUser(req);
+  const ticket = await openTicket(rawTicket);
+  const rows = await serviceTake(
+    `app_google_oauth_states?state_hash=eq.${encodeURIComponent(ticket.sh)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=user_id`
+  );
+  if (!Array.isArray(rows) || rows.length !== 1) throw new FinishError('state_used', 409);
+  if (!rows[0].user_id || rows[0].user_id !== userId) throw new FinishError('owner_mismatch', 403);
+  const tokens = await exchangeCode(ticket);
+  if (ticket.k === 'drive') return { ok: true, kind: ticket.k, ...(await saveDriveConnection(userId, tokens, ticket.f)) };
+  await saveCalendarConnection(userId, tokens);
+  return { ok: true, kind: ticket.k };
+}
+
+async function exchangeCode(ticket: Ticket) {
+  const cfg = await getOAuthConfig();
+  // S71-01: 코드는 그것을 내준 창구로만 바꿀 수 있다. 운영자 전용 창구인데 비밀값이 없으면(그 사이 지움) 저장하지 않는다.
+  const client = ticket.f === 'full' ? fullDriveClient((k: string) => Deno.env.get(k)) : reviewClient(cfg);
+  if (!client) throw new Error('Google OAuth 설정이 없습니다.');
+  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code: ticket.c,
+      client_id: client.client_id,
+      client_secret: client.client_secret,
+      redirect_uri: CALLBACK_URL,
+      grant_type: 'authorization_code'
+    })
+  });
+  if (!tokenRes.ok) {
+    console.error('public-policy-drive token exchange failed', { status: tokenRes.status });
+    throw new FinishError('token_exchange_failed');
+  }
+  return await tokenRes.json();
+}
+
+async function saveDriveConnection(userId: string, tokens: any, clientKind: 'review' | 'full'): Promise<{ photos?: 'scope_missing' }> {
+  if (!tokens.refresh_token || !tokens.access_token) {
+    throw new FinishError('refresh_token_missing');
+  }
+  const driveCheck = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {
+    headers: { Authorization: `Bearer ${tokens.access_token}` }
+  });
+  if (!driveCheck.ok) {
+    console.error('public-policy-drive drive check failed', { status: driveCheck.status });
+    throw new FinishError('drive_scope_failed');
+  }
+
+  // 부른 사람(연결을 시작한 사람과 같음을 확인함)이 지금 owner인 작업공간. 화면 값은 쓰지 않는다.
+  const workspaceId = await callerOwnerWorkspace({ rest: serviceGet }, userId).catch(() => null);
+  if (!workspaceId) {
+    throw new FinishError('workspace_missing');
+  }
+  const settings = await serviceGet(
+    `app_drive_settings?workspace_id=eq.${encodeURIComponent(workspaceId)}&select=library_folder_id,root_folder_id&limit=1`
+  );
+  const folderId = settings?.[0]?.library_folder_id || settings?.[0]?.root_folder_id || null;
+  if (folderId) {
+    const folderCheck = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}?fields=id&supportsAllDrives=true`,
+      { headers: { Authorization: `Bearer ${tokens.access_token}` } }
+    );
+    if (!folderCheck.ok) {
+      console.error('public-policy-drive folder check failed', { status: folderCheck.status });
+      throw new FinishError('drive_folder_access_failed');
+    }
+  }
+
+  // 운영자 전용 창구 연결은 지금도 운영자 작업공간일 때만 저장한다(시작 뒤 허용 표가 바뀌었으면 거절).
+  const isOperator = await hasOperatorFeature(workspaceId, OPERATOR_FEATURE);
+  if (clientKind === 'full' && !isOperator) {
+    throw new FinishError('callback_failed');
+  }
+  const now = new Date().toISOString();
+  // full_drive는 '구글이 실제로 그 권한을 준' 때만 true. 심사용 창구는 drive를 요청하지 않으므로 늘 false.
+  const fullDrive = clientKind === 'full' && grantsFullDrive(tokens.scope);
+  // 있으면 고치고 없으면 넣는다(표 권한이 workspace_id 고치기를 주지 않으므로 upsert 대신 두 단계).
+  const changed = await servicePatch(`app_drive_connections?workspace_id=eq.${encodeURIComponent(workspaceId)}`, {
+    google_refresh_token: tokens.refresh_token,
+    full_drive: fullDrive,
+    connected_at: now,
+    updated_at: now
+  }, 'return=representation');
+  if (!Array.isArray(changed) || changed.length !== 1) {
+    await servicePost('app_drive_connections', {
+      workspace_id: workspaceId,
+      google_refresh_token: tokens.refresh_token,
+      full_drive: fullDrive,
+      connected_at: now,
+      updated_at: now
+    });
+  }
+  // S71-01: 이 연결을 내준 창구를 적는다(갱신 때 같은 창구로). 행이 없으면 심사용 창구로 본다.
+  await saveConnectionClient(workspaceId, clientKind, now);
+  // Expand(②-2): 운영자 작업공간이면 옛 자리(id=1)도 같이 갱신한다. 운영자 전용 함수(drive-summary)가 아직 id=1을 읽는다.
+  // 다른 작업공간은 id=1을 절대 쓰지 않는다(운영자 Drive 연결을 덮어쓰지 못함).
+  if (isOperator) {
+    await servicePatch('public_policy_drive_config?id=eq.1', {
+      google_refresh_token: tokens.refresh_token,
+      updated_at: now
+    });
+  }
+  // 사진 권한 안내는 드라이브 전체를 받을 수 있는 운영자가 받지 못했을 때만(S71-01: 다른 사람은 drive 전체를 요청하지 않는다).
+  return isOperator && !fullDrive ? { photos: 'scope_missing' } : {};
+}
+
+async function saveCalendarConnection(userId: string, tokens: any) {
+  let email: string | null = null;
+  try {
+    const ir = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+      headers: { Authorization: `Bearer ${tokens.access_token}` }
+    });
+    if (ir.ok) {
+      const info = await ir.json();
+      email = info.email || null;
+    }
+  } catch {}
+
+  const prev = await serviceGet(
+    `app_google_calendar_connections?user_id=eq.${userId}&select=refresh_token`
+  );
+
+  await servicePost(
+    'app_google_calendar_connections?on_conflict=user_id',
+    {
+      user_id: userId,
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token || prev?.[0]?.refresh_token || null,
+      token_expires_at: new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString(),
+      google_email: email,
+      enabled: true,
+      updated_at: new Date().toISOString()
+    },
+    'resolution=merge-duplicates,return=minimal'
+  );
 }
 
 Deno.serve(async (req) => {
@@ -225,10 +407,19 @@ Deno.serve(async (req) => {
     const requestedAction = action === 'drive-start' ? 'drive-start' : String(body?.action || '');
     if (requestedAction === 'drive-start') {
       try {
-        return await startDriveAuth(req);
+        return await startDriveAuth(req, body?.platform);
       } catch (e) {
         console.error('public-policy-drive drive-start failed', safeErrorLog(e));
         return json(req, { error: safeErrorMessage(e) }, 403);
+      }
+    }
+    if (requestedAction === 'finish') {
+      try {
+        return json(req, await finishConnect(req, body?.ticket));
+      } catch (e) {
+        const known = e instanceof FinishError ? e : new FinishError('callback_failed');
+        console.error('public-policy-drive finish failed', known === e ? { step: known.code } : safeErrorLog(e));
+        return json(req, { error: known.code, message: FINISH_TEXT[known.code] || '구글 연결을 끝내지 못했습니다. 다시 시도해 주세요.' }, known.status);
       }
     }
   }
@@ -240,159 +431,5 @@ Deno.serve(async (req) => {
     }, 410);
   }
 
-  const code = url.searchParams.get('code');
-  const state = url.searchParams.get('state');
-  const isDriveState = oauthKind(state) === 'drive';
-  if (!code || !state) return Response.redirect(isDriveState ? driveRedirect('error', 'missing_oauth_params', undefined, state) : calendarRedirect('error', state), 302);
-
-  try {
-    const stateHash = await sha256(state);
-    const rows = await serviceGet(
-      `app_google_oauth_states?state_hash=eq.${encodeURIComponent(stateHash)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=*`
-    );
-    if (!Array.isArray(rows) || !rows.length) {
-      return Response.redirect(isDriveState ? driveRedirect('error', 'invalid_state', undefined, state) : calendarRedirect('error', state), 302);
-    }
-
-    const row = rows[0];
-    const cfg = await getOAuthConfig();
-    // S71-01: 코드는 그것을 내준 창구로만 바꿀 수 있다. state는 서버가 만든 글자(해시가 맞아야 여기까지 옴)라 창구 표시를 믿는다.
-    // 운영자 전용 창구인데 비밀값이 없으면(그 사이 지움) 저장하지 않는다.
-    const clientKind = isDriveState ? stateClientKind(state) : 'review';
-    const client = clientKind === 'full' ? fullDriveClient((k: string) => Deno.env.get(k)) : reviewClient(cfg);
-    if (!client) throw new Error('Google OAuth 설정이 없습니다.');
-    const tokenBody = new URLSearchParams({
-      code,
-      client_id: client.client_id,
-      client_secret: client.client_secret,
-      redirect_uri: CALLBACK_URL,
-      grant_type: 'authorization_code'
-    });
-
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: tokenBody
-    });
-    if (!tokenRes.ok) {
-      console.error('public-policy-drive token exchange failed', { status: tokenRes.status });
-      await serviceDelete(`app_google_oauth_states?state_hash=eq.${encodeURIComponent(stateHash)}`).catch(() => {});
-      return Response.redirect(isDriveState ? driveRedirect('error', 'token_exchange_failed', undefined, state) : calendarRedirect('error', state), 302);
-    }
-
-    const tokens = await tokenRes.json();
-
-    if (isDriveState) {
-      if (!tokens.refresh_token || !tokens.access_token) {
-        await serviceDelete(`app_google_oauth_states?state_hash=eq.${encodeURIComponent(stateHash)}`).catch(() => {});
-        return Response.redirect(driveRedirect('error', 'refresh_token_missing', undefined, state), 302);
-      }
-      const driveCheck = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {
-        headers: { Authorization: `Bearer ${tokens.access_token}` }
-      });
-      if (!driveCheck.ok) {
-        console.error('public-policy-drive drive check failed', { status: driveCheck.status });
-        await serviceDelete(`app_google_oauth_states?state_hash=eq.${encodeURIComponent(stateHash)}`).catch(() => {});
-        return Response.redirect(driveRedirect('error', 'drive_scope_failed', undefined, state), 302);
-      }
-
-      // 연결을 시작한 사람(state의 user_id)이 지금도 owner인 작업공간. 화면 값은 쓰지 않는다.
-      const workspaceId = await callerOwnerWorkspace({ rest: serviceGet }, row.user_id).catch(() => null);
-      if (!workspaceId) {
-        await serviceDelete(`app_google_oauth_states?state_hash=eq.${encodeURIComponent(stateHash)}`).catch(() => {});
-        return Response.redirect(driveRedirect('error', 'workspace_missing', undefined, state), 302);
-      }
-      const settings = await serviceGet(
-        `app_drive_settings?workspace_id=eq.${encodeURIComponent(workspaceId)}&select=library_folder_id,root_folder_id&limit=1`
-      );
-      const folderId = settings?.[0]?.library_folder_id || settings?.[0]?.root_folder_id || null;
-      if (folderId) {
-        const folderCheck = await fetch(
-          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folderId)}?fields=id&supportsAllDrives=true`,
-          { headers: { Authorization: `Bearer ${tokens.access_token}` } }
-        );
-        if (!folderCheck.ok) {
-          console.error('public-policy-drive folder check failed', { status: folderCheck.status });
-          await serviceDelete(`app_google_oauth_states?state_hash=eq.${encodeURIComponent(stateHash)}`).catch(() => {});
-          return Response.redirect(driveRedirect('error', 'drive_folder_access_failed', undefined, state), 302);
-        }
-      }
-
-      // 운영자 전용 창구 연결은 지금도 운영자 작업공간일 때만 저장한다(시작 뒤 허용 표가 바뀌었으면 거절).
-      const isOperator = await hasOperatorFeature(workspaceId, OPERATOR_FEATURE);
-      if (clientKind === 'full' && !isOperator) {
-        await serviceDelete(`app_google_oauth_states?state_hash=eq.${encodeURIComponent(stateHash)}`).catch(() => {});
-        return Response.redirect(driveRedirect('error', 'callback_failed', undefined, state), 302);
-      }
-      const now = new Date().toISOString();
-      // full_drive는 '구글이 실제로 그 권한을 준' 때만 true. 심사용 창구는 drive를 요청하지 않으므로 늘 false.
-      const fullDrive = clientKind === 'full' && grantsFullDrive(tokens.scope);
-      // 있으면 고치고 없으면 넣는다(표 권한이 workspace_id 고치기를 주지 않으므로 upsert 대신 두 단계).
-      const changed = await servicePatch(`app_drive_connections?workspace_id=eq.${encodeURIComponent(workspaceId)}`, {
-        google_refresh_token: tokens.refresh_token,
-        full_drive: fullDrive,
-        connected_at: now,
-        updated_at: now
-      }, 'return=representation');
-      if (!Array.isArray(changed) || changed.length !== 1) {
-        await servicePost('app_drive_connections', {
-          workspace_id: workspaceId,
-          google_refresh_token: tokens.refresh_token,
-          full_drive: fullDrive,
-          connected_at: now,
-          updated_at: now
-        });
-      }
-      // S71-01: 이 연결을 내준 창구를 적는다(갱신 때 같은 창구로). 행이 없으면 심사용 창구로 본다.
-      await saveConnectionClient(workspaceId, clientKind, now);
-      // Expand(②-2): 운영자 작업공간이면 옛 자리(id=1)도 같이 갱신한다. 운영자 전용 함수(drive-summary)가 아직 id=1을 읽는다.
-      // 다른 작업공간은 id=1을 절대 쓰지 않는다(명진 Drive 연결을 덮어쓰지 못함).
-      if (isOperator) {
-        await servicePatch('public_policy_drive_config?id=eq.1', {
-          google_refresh_token: tokens.refresh_token,
-          updated_at: now
-        });
-      }
-      await serviceDelete(`app_google_oauth_states?state_hash=eq.${encodeURIComponent(stateHash)}`);
-      // 사진 권한 안내는 드라이브 전체를 받을 수 있는 운영자가 받지 못했을 때만(S71-01: 다른 사람은 drive 전체를 요청하지 않는다).
-      return Response.redirect(driveRedirect('connected', undefined, isOperator && !fullDrive ? 'scope_missing' : undefined, state), 302);
-    }
-
-    let email: string | null = null;
-    try {
-      const ir = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
-        headers: { Authorization: `Bearer ${tokens.access_token}` }
-      });
-      if (ir.ok) {
-        const info = await ir.json();
-        email = info.email || null;
-      }
-    } catch {}
-
-    const prev = await serviceGet(
-      `app_google_calendar_connections?user_id=eq.${row.user_id}&select=refresh_token`
-    );
-
-    await servicePost(
-      'app_google_calendar_connections?on_conflict=user_id',
-      {
-        user_id: row.user_id,
-        access_token: tokens.access_token,
-        refresh_token: tokens.refresh_token || prev?.[0]?.refresh_token || null,
-        token_expires_at: new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString(),
-        google_email: email,
-        enabled: true,
-        updated_at: new Date().toISOString()
-      },
-      'resolution=merge-duplicates,return=minimal'
-    );
-
-    await serviceDelete(
-      `app_google_oauth_states?state_hash=eq.${encodeURIComponent(stateHash)}`
-    );
-    return Response.redirect(calendarRedirect('connected', state), 302);
-  } catch (e) {
-    console.error('public-policy-drive callback failed', safeErrorLog(e));
-    return Response.redirect(isDriveState ? driveRedirect('error', 'callback_failed', undefined, state) : calendarRedirect('error', state), 302);
-  }
+  return await handleCallback(url);
 });
