@@ -1,5 +1,7 @@
 // 폰 앱 다리 흉내(SHARE-저장하나, 요청 4992): 진짜 앱(MainActivity·ShareIntake)처럼 든 공유를 물을 때마다 주고, share:done이면 버리고, 없으면 share:none.
 import {openHome} from './home-entry.mjs';
+import {serveBuiltShell} from './built-shell.mjs';
+import {testOrigin} from './test-origin.mjs';
 export const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 export const ANDROID = 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Chrome/141.0 Mobile Safari/537.36 KPTUAndroid/0.5.62';
 export const ID = 'ShareSaveId_0123456789abcd', ID2 = 'ShareSaveId_0123456789abce';
@@ -32,6 +34,8 @@ export async function openShareApp(page, {pending = null, query = '', failAdd = 
     requestAnimationFrame(look);
   }, pending);
   const home = await openHome(page, {query, ...(features ? {features} : {}), beforeLoad: async () => {
+    // 배포된 화면처럼 판 번호를 붙인다 — 쓰던 글 판정(version-notice.js)은 판 번호가 있을 때만 붙는다.
+    await serveBuiltShell(page, testOrigin);
     const json = (route, data, status = 200) => route.fulfill({status, json: data});
     await page.route(SB + '/functions/v1/news-feed**', route => { s.edge.push(new URL(route.request().url()).searchParams.get('action')); return json(route, {ok: true, sources: [], limits: {}, ai: {month_capped: false}}); });
     await page.route(SB + '/functions/v1/note-import**', route => {

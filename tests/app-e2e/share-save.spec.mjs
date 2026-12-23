@@ -60,17 +60,19 @@ test.describe('앱이 꺼져 있었음(새로 열림)', () => {
 });
 
 test.describe('앱이 뒤에 켜져 있었음', () => {
-  for (const [name, go] of [
-    ['홈', null],
-    ['일정', p => p.evaluate(() => window.KPTURouter.go('calendar', {source: 'delegated'}))],
-    ['잊지 말기', p => p.evaluate(() => window.KPTURouter.go('basket', {source: 'delegated'}))],
-    ['저장한 글의 다른 글을 읽던 중', p => p.evaluate(id => window.KPTURouter.openFrom('reading', () => window.KPTUReading.open(id)), OLD)],
-    ['열린 메뉴', p => p.locator('#mobileMenuTab').click()],
+  for (const [name, go, was] of [
+    ['홈', null, 'home'],
+    ['일정', p => p.evaluate(() => window.KPTURouter.go('calendar', {source: 'delegated'})), 'calendar'],
+    ['잊지 말기', p => p.evaluate(() => window.KPTURouter.go('basket', {source: 'delegated'})), 'basket'],
+    ['저장한 글의 다른 글을 읽던 중', p => p.evaluate(id => window.KPTURouter.openFrom('reading', () => window.KPTUReading.open(id)), OLD), 'reading'],
+    ['열린 메뉴', p => p.locator('#mobileMenuTab').click(), 'home'],
   ]) test(`보던 화면 ${name}: 저장한 글로 옮기고 방금 넣은 줄을 밝힌다, 뒤로 한 번이면 공유하던 앱, 그다음 뒤로는 보던 화면`, async ({page}) => {
     const {s, errors} = await openShareApp(page);
     await ready(page);
-    if (go) { await go(page); await page.waitForTimeout(600); }
-    const was = await viewNow(page);
+    if (go) await go(page);
+    await expect.poll(() => viewNow(page)).toBe(was);
+    if (was === 'reading') await expect(page.locator('#readingView .rd-title')).toHaveText('예전에 저장한 글');
+    if (name === '열린 메뉴') await expect(page.locator('#mobileMenuTab')).toHaveAttribute('aria-expanded', 'true');
     expect(await shareIn(page, listOf('news'))).toBe(true);
     await expect(notice(page)).toContainText('저장한 글에 넣었어요');
     await expect.poll(() => viewNow(page)).toBe('reading');
@@ -111,37 +113,38 @@ test.describe('앱이 뒤에 켜져 있었음', () => {
     expect(errors).toEqual([]);
   });
 
-  test('쓰던 글이 있으면 옮기지 않고 알림만, 글은 그대로, 뒤로 가기도 지금처럼', async ({page}) => {
+  // 쓰던 글: 진짜로 칸에 글을 써 둔 채 공유가 들어온다. 저장이 끝나고도 한참(늦은 옮김까지) 그대로인지 본다.
+  const typed = async (page, box) => { await box.click(); await page.keyboard.type('쓰던 글'); return box; };
+  for (const [name, view, write] of [
+    ['새 노트 창', 'basket:note', async p => {
+      await p.evaluate(() => window.KPTURouter.go('basket', {source: 'delegated', sub: 'note'}));
+      await expect.poll(() => viewNow(p)).toBe('basket:note');
+      await p.evaluate(() => window.KPTUQuickWrite.open('note'));
+      return typed(p, p.locator('#edWindow [contenteditable="true"]').first());
+    }],
+    ['할 일 창', 'home', async p => {
+      await p.evaluate(() => window.KPTUQuickWrite.open('task'));
+      return typed(p, p.locator('.modal:not(.hidden) input[type="text"], .modal:not(.hidden) textarea, dialog[open] input, dialog[open] textarea').first());
+    }],
+    ['저장한 글 [수정] 칸', 'reading', async p => {
+      await p.evaluate(id => window.KPTURouter.openFrom('reading', () => window.KPTUReading.open(id)), OLD);
+      await p.locator('#readingView [data-rd-head-more]').click();
+      await p.getByRole('button', {name: '수정', exact: true}).click();
+      return typed(p, p.locator('#readingView [data-rd-edit-form] input[name="title"]'));
+    }],
+  ]) test(`쓰던 글이 있으면(${name}) 옮기지 않고 알림만, 글은 그대로`, async ({page}) => {
     const {s, errors} = await openShareApp(page);
     await ready(page);
-    await page.evaluate(() => window.KPTURouter.go('calendar', {source: 'delegated'}));
-    await expect.poll(() => viewNow(page)).toBe('calendar');
-    // 화면마다 쓰던 글을 알리는 한 길(kptu:before-reload)로 '저장 안 한 글 있음'.
-    await page.evaluate(() => window.addEventListener('kptu:before-reload', e => { e.detail.otherDraft = true; }));
+    const box = await write(page);
     await shareIn(page, listOf('reading'));
     await expect(notice(page)).toContainText('저장한 글에 넣었어요');
+    await page.waitForTimeout(2000);
     expect(s.adds).toHaveLength(1);
-    expect(await viewNow(page)).toBe('calendar');
-    expect(await page.evaluate(() => window.__seen)).not.toContain('readingView');
-    await expect(page.locator('[data-opening-view]')).toHaveCount(0);
-    expect((await pressBack(page)).left).toBe(false);
-    expect(errors).toEqual([]);
-  });
-
-  test('쓰던 노트가 있으면 그 노트가 그대로 남는다', async ({page}) => {
-    const {s, errors} = await openShareApp(page);
-    await ready(page);
-    await page.evaluate(() => window.KPTURouter.go('basket', {source: 'delegated', sub: 'note'}));
-    await expect.poll(() => viewNow(page)).toBe('basket:note');
-    await page.evaluate(() => window.KPTUQuickWrite?.open?.('note'));
-    const box = page.locator('dialog[open], .modal:not(.hidden), #edWindow:not(.hidden)').locator('[contenteditable="true"], textarea, input[type="text"]').first();
-    await box.click(); await page.keyboard.type('쓰던 글');
-    await shareIn(page, listOf('reading'));
-    await expect(notice(page)).toContainText('저장한 글에 넣었어요');
-    expect(s.adds).toHaveLength(1);
-    expect(await viewNow(page)).toBe('basket:note');
+    expect(await viewNow(page)).toBe(view);
     await expect(box).toBeVisible();
     expect(await box.evaluate(el => el.value ?? el.textContent)).toContain('쓰던 글');
+    await expect(page.locator('[data-opening-view]')).toHaveCount(0);
+    expect(await page.evaluate(() => window.__sent.includes('share:back'))).toBe(false);
     expect(errors).toEqual([]);
   });
 
