@@ -104,14 +104,14 @@ for (const width of [412, 1280]) {
     // PC 우클릭 = 같은 줄 메뉴(공용 row-menu.js). 브라우저 기본 메뉴 대신 앱 메뉴 하나.
     if (width >= 761) {
       await pen.locator('.memo-line-meta').click({ button: 'right' });
-      await expect(page.locator('#rowMenu [data-row-item]')).toHaveText(['원문에서 보기', '메모 수정', '복사', '삭제']);
+      await expect(page.locator('#rowMenu [data-row-item]')).toHaveText(['원문에서 보기', '메모 수정', '복사', '연결하기', '삭제']);
       await page.keyboard.press('Escape');
       await expect(page.locator('#rowMenu')).toBeHidden();
     }
     // ⋯ 메뉴: [원문에서 보기] [메모 수정] [복사] [삭제].
     await press(page, plain.locator('[data-memo-more]'), width);
     const items = page.locator('#rowMenu [data-row-item]');
-    await expect(items).toHaveText(['원문에서 보기', '메모 수정', '복사', '삭제']);
+    await expect(items).toHaveText(['원문에서 보기', '메모 수정', '복사', '연결하기', '삭제']);
     await press(page, items.filter({ hasText: '메모 수정' }), width);
     const field = page.locator('.kptu-ask-input textarea.kptu-ask-field');
     await expect(field).toHaveValue('노트 전체에 단 가상 메모');

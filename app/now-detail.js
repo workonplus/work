@@ -564,6 +564,8 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
   // 답은 화면이 그 글을 떠났어도 이 탭 메모리에 둔다(다시 열면 바로).
   function fetchDetail(item) {
     const key = itemKey(item);
+    // 칩을 누르고 저장본 읽기(c.ready)를 기다리는 사이 먼저 나간 요청의 답이 왔으면 그 답을 쓴다 — 다시 묻지 않는다(전에는 요약 요청이 한 번 더 나갔다).
+    if (details.has(key)) return Promise.resolve(details.get(key));
     let p = asking.get(key);
     if (!p) {
       p = askDetail(item).then(r => {

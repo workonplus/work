@@ -27,6 +27,8 @@ data class WidgetRequest(
      * 다시 보낼지는 부른 곳이 정한다(BackUploadRules). 위젯 [사진] 등 기존 요청은 지금처럼 false.
      */
     val once: Boolean = false,
+    /** 요청 4992: 서버가 바깥 글을 읽는 동안 기다리는 요청(읽기 시간 한도를 올리기와 같게). */
+    val slow: Boolean = false,
 )
 
 /** multipart 칸 하나: 글 칸(value) 또는 파일 칸(file·fileName·type). */
@@ -106,7 +108,7 @@ class OkHttpWidgetHttp(
             else -> throw IOException("method")
         }
         // 사진 올리기는 몇 MB라 시간 한도를 넉넉히(읽기·로그인 요청은 그대로 짧게).
-        val c = if (parts != null) upload else client
+        val c = if (parts != null || request.slow) upload else client
         try {
             c.newCall(builder.build()).execute().use { res ->
                 val text = res.body?.string() ?: ""

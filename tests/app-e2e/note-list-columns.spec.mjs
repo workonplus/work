@@ -124,7 +124,7 @@ test('PC 1280: 칸 경계를 끌면 폴더 칸 너비가 바뀌고 새로 열어
   await expect.poll(() => Math.abs((stored()?.folder ?? 0) - (w0 + 60))).toBeLessThan(3);
   const saved = stored().folder;
   await page.reload(); await s.show();
-  await expect.poll(async () => Math.abs((await headCell(page, 'folder').boundingBox()).width - saved)).toBeLessThan(3);
+  await expect.poll(async () => Math.abs(((await headCell(page, 'folder').boundingBox())?.width ?? NaN) - saved)).toBeLessThan(3); // 다시 그리는 순간(null)이면 다시 잰다
   // 칸 금을 끌어도 노트가 열리지 않는다(목록 그대로).
   await expect(page.locator('#basketView [data-note-detail]')).toBeHidden();
   expect(s.errors).toEqual([]);

@@ -109,7 +109,9 @@ test('분류: 들어올 때는 서버에 기억해 둔 상태(없으면 기본),
   await page.evaluate(()=>window.KPTURouter.go('library'));await expect(pick(page)).toHaveAccessibleName('분류: 회의 빼고');expect(await ids(page)).not.toContain('meeting');
   // 다른 화면에서 회의 자료 하나를 짚어 열면(바구니 등): 그 자료가 보이도록 모두 켜고 그 줄에 초점.
   await page.evaluate(()=>window.KPTURouter.go('home'));await expect(page.locator('#homeView')).toBeVisible();
-  await page.evaluate(async()=>{const m=await import('/app/basket-library-send.js');m.requestLibraryDocument('meeting');window.KPTURouter.go('library')});
+  // STAB-오늘흔들림: 걸기만 한다. 앱을 옮기는 약속을 이 호출에 붙잡으면, 앱이 주소 기록을 쓰는 순간 CI 브라우저가 문서는 그대로인데 이 호출만
+  // 'Execution context was destroyed'로 끊는다(CI에서 붙잡음 100번 중 11번, 걸기만 100번 중 0번). 열렸는지는 아래 초점 확인이 본다.
+  await page.evaluate(()=>{void import('/app/basket-library-send.js').then(m=>{m.requestLibraryDocument('meeting');window.KPTURouter.go('library')})});
   await expect(page.locator('[data-lu-document="meeting"]')).toBeFocused();await expect(pick(page)).toHaveAccessibleName('분류: 전체');
   // 담당조직으로 거른 자료실도 모든 분류가 켜진 채로 열린다.
   await page.evaluate(()=>window.KPTURouter.go('home'));await expect(page.locator('#homeView')).toBeVisible();

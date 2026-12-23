@@ -12,9 +12,16 @@ import {word} from './brand/brand.mjs';
 import {attachEntry} from './same-file-model.mjs'; // DUP1: 붙일 노트 첨부 한 칸(서버에서 다시 읽은 줄로)
 import {cleanWorn} from './note-wardrobe-model.mjs'; // LIFE-L2 입은 날 목록 모양
 import {readPages, eachLane} from './page-reads.mjs';
+import {readList} from './list-sync.mjs';
 import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteListPath} from './view-first-reads.mjs';
+import {DOC_GEN} from './ed-schema.mjs';
+import {sameRecord} from './record-doc.mjs';
+import {saveIfSame, versionGuard} from './save-guard.mjs'; // 앱 점검 03: 고치려는 글이 그사이 바뀌었으면 저장하지 않는다
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
 const PAGE_SIZE = 100;
+// 기록 넣기 01(docs/design/note-record-embed.md 2-4): 노트 본문을 보내는 세 곳(saveNoteDoc·saveImportedNote·createNoteDoc)이 블록 세대 표시 g를 찍는다.
+// 서버는 이 표시로 '넣은 기록 블록을 아는 판이 저장했다'를 안다. 읽을 때는 cleanDoc이 떨어뜨린다.
+const stampDoc = doc => ({...doc, g:DOC_GEN});
 export function validateNoteText(raw_text) {
   if (typeof raw_text !== 'string' || !raw_text.trim()) throw new Error('글을 입력해 주세요.');
   // PostgreSQL length(text) counts Unicode characters, not UTF-16 code units.
@@ -62,10 +69,28 @@ export async function updateNote(id, changes, rt = window.KPTURuntime) {
   const body = {updated_at:new Date().toISOString()};
   // ED③ 노트 (설계 3.1·11.3): this is a letters-only edit (the update screen's text box). A row that carries a saved form (doc, e.g. a note
   // moved back to the basket) would then keep a form that no longer matches its letters, so the form is dropped with the same write.
-  if (Object.hasOwn(changes, 'raw_text')) { body.raw_text = validateNoteText(changes.raw_text); body.doc = null; }
+  // 앱 점검 03: 글을 바꾸는 호출은 방금 읽은 판(version, updated_at)을 함께 준다 — 그 판일 때만 고친다(아니면 note_changed). 화면은 saveUpdateText를 부른다.
+  let guard = '';
+  if (Object.hasOwn(changes, 'raw_text')) {
+    body.raw_text = validateNoteText(changes.raw_text); body.doc = null;
+    if (changes.version === undefined) throw Object.assign(new Error('글을 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
+    guard = versionGuard(changes.version);
+  }
   if (Object.hasOwn(changes, 'ai_export_allowed')) body.ai_export_allowed = changes.ai_export_allowed;
   if (Object.hasOwn(changes, 'archived_at')) body.archived_at = changes.archived_at;
-  return savedRow(await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}`, {method:'PATCH', prefer:'return=representation', body}));
+  const rows = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}${guard}`, {method:'PATCH', prefer:'return=representation', body});
+  if (guard && Array.isArray(rows) && !rows.length) throw Object.assign(new Error('글이 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
+  return savedRow(rows);
+}
+// 앱 점검 03: 잊지 말기 글 저장 한 곳(글 칸·큰 창). base = 고치기를 시작할 때의 글·서식. 저장 직전 다시 읽어 글·서식이 그대로면 그 판에 저장하고,
+// 첨부·보류처럼 다른 칸만 바뀌었으면 막지 않는다. 글이 바뀌었으면 저장하지 않고 note_changed(error.fresh = 지금 글).
+export async function saveUpdateText(id, {raw_text, doc = null, base}, rt = window.KPTURuntime) {
+  validateNoteText(raw_text);
+  return saveIfSame({
+    read: () => readBasketNote(id, rt),
+    same: fresh => sameRecord(fresh, base, 'raw_text') || sameRecord(fresh, {raw_text, doc}, 'raw_text'), // 뒤쪽: 답이 끊겼던 내 저장
+    write: fresh => doc ? saveUpdateDoc(id, {raw_text, doc, version:fresh.updated_at}, rt) : updateNote(id, {raw_text, version:fresh.updated_at ?? null}, rt),
+  });
 }
 // 요청 4488: 여러 쪽 읽기는 공용 page-reads.mjs 한 곳(첫 쪽이 꽉 찼을 때만 다음 쪽들을 함께, 하나라도 실패하면 전체 실패).
 const pages = (path, rt, {key = '', onPage = null} = {}) => readPages(offset => rt.api(`${path}&limit=${PAGE_SIZE}&offset=${offset}`), {size: PAGE_SIZE, key, onPage});
@@ -197,7 +222,12 @@ const missingParentColumn = error => /42703|PGRST204|parent_note_id|record_kind|
 // NFT1(요청 4855번): 노트 목록은 글(raw_text)·서식(doc)을 뺀 가벼운 줄로 한 번에 읽는다(폴더 나무·개수·날짜·고정·태그·잠금 판정에 필요한 칸은 모두 있다).
 // 글은 readNoteBodies가 id로 따로 받는다(화면 쪽 순서·합치기 규칙은 note-bodies.mjs 한 곳). 전에는 노트 전체 글을 100개씩 다 받은 뒤에야 폴더가 보였다.
 // 칸이 아직 없는 서버면(위 parentColumn·recordColumn) 그 칸을 빼고 다시 읽는다.
-export async function readNoteList(rt = window.KPTURuntime) {
+// 나가는 데이터 05(요청 4954): 목록은 앱에 한 벌(list-sync.mjs 'notes')이고, 다시 읽을 때는 바뀐 줄만 받는다. 줄은 늘 새 사본이라 화면이 글을 붙여도 된다.
+// onFresh: 가진 것이 있으면 기다리지 않고 주고, 뒤에서 맞춰 달라졌을 때만 새 줄로 부른다(readList). 판을 모르는 서버면 아래 예전 길로 통째로 읽는다.
+export async function readNoteList(rt = window.KPTURuntime, {onFresh = null} = {}) {
+  workspace(rt);
+  const shared = await readList('notes', {rt, onFresh});
+  if (shared) { parentColumn = true; recordColumn = true; return shared; }
   const read = fields => readPages(offset => rt.api(noteListPath(workspace(rt), offset, fields)), {size: NOTE_LIST_PAGE, key: 'notes:list', lanes: NOTE_LIST_LANES});
   if (parentColumn !== false && recordColumn !== false) {
     try { const got = await read(NOTE_LIST_FIELDS); parentColumn = true; recordColumn = true; return got; }
@@ -218,6 +248,8 @@ const rowsByIds = async (ids, fields, rt) => {
 };
 // 노트 글 묶음(한 번에 100개까지 — 부르는 쪽이 나눔). 판(updated_at)을 함께 받아, 화면이 가진 줄과 같은 판일 때만 합친다.
 export const readNoteBodies = (ids, rt = window.KPTURuntime) => rowsByIds(ids, 'id,updated_at,raw_text,doc', rt);
+// 줄 제목·미리보기에 쓰는 글만(서식 없이) — 부르는 쪽이 100개씩 나눈다(note-title-text.js).
+export const readNoteTexts = (ids, rt = window.KPTURuntime) => rowsByIds(ids, 'id,updated_at,raw_text', rt);
 // 노트 판(updated_at)만 100개씩 — 화면이 든 줄이 서버와 같은 판인지 한 번에 견줄 때(옷장 시트, 요청 4954).
 export async function readNoteVersions(ids, rt = window.KPTURuntime) {
   const out = new Map();
@@ -353,7 +385,7 @@ export async function createNoteDoc({title, raw_text, markdown, doc, ai_export_a
     // SUMMARY-자료요약노트 ①: 자료 요약 표시(metadata.summary = {doc?, by, name?, sig?}). 고정 모양으로만 만들어 쓴다(summary-note-model.mjs), 새 칸·DB 변경 없음.
     ...(buildSummaryMeta(summary) ? {summary:buildSummaryMeta(summary)} : {}),
     ...(plainObject(wardrobe) ? {wardrobe} : {})};
-  const body = {...(uuid(id) ? {id:uuid(id)} : {}), kind:'note', title:validateNoteTitle(title), raw_text:validateNoteBody(raw_text), ...(Object.keys(metadata).length ? {metadata} : {}), ...(doc ? {doc} : {}), ...(ai_export_allowed === false ? {ai_export_allowed:false} : {}), ...(uuid(parent_note_id) && parentColumn ? {parent_note_id:uuid(parent_note_id).toLowerCase()} : {}), ...(noteDayValue(day) ? {occurred_at:noteDayValue(day)} : {}), ...(props ? {props:validateProps(props)} : {})};
+  const body = {...(uuid(id) ? {id:uuid(id)} : {}), kind:'note', title:validateNoteTitle(title), raw_text:validateNoteBody(raw_text), ...(Object.keys(metadata).length ? {metadata} : {}), ...(doc ? {doc:stampDoc(doc)} : {}), ...(ai_export_allowed === false ? {ai_export_allowed:false} : {}), ...(uuid(parent_note_id) && parentColumn ? {parent_note_id:uuid(parent_note_id).toLowerCase()} : {}), ...(noteDayValue(day) ? {occurred_at:noteDayValue(day)} : {}), ...(props ? {props:validateProps(props)} : {})};
   const workspace_id = rt.context.read()?.workspace?.id;
   workspace(rt);
   return savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, ...body}}));
@@ -376,7 +408,7 @@ export async function saveNoteDoc(id, {title, raw_text, markdown, doc, version, 
     if (!doc || typeof doc !== 'object') throw new Error('노트 서식을 확인해 주세요.');
     if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) throw Object.assign(new Error('노트를 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
     const where = `/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note${aiExcluded ? '&ai_export_allowed=is.false' : ''}&updated_at=eq.${encodeURIComponent(version)}&select=${noteFields()}`;
-    const saved = await rt.api(where, {method:'PATCH', prefer:'return=representation', body:{...body, doc, updated_at:new Date().toISOString()}});
+    const saved = await rt.api(where, {method:'PATCH', prefer:'return=representation', body:{...body, doc:stampDoc(doc), updated_at:new Date().toISOString()}});
     if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
     return saved[0];
   }
@@ -614,7 +646,7 @@ export async function saveImportedNote(id, {title, raw_text, doc, source, check 
   const made = build ? build(fresh) : {title, raw_text, doc};
   if (!made) throw Object.assign(new Error('글이 너무 길어요.'), {code:'too_big'});
   if (made.doc !== undefined && (!made.doc || typeof made.doc !== 'object')) throw new Error('노트 서식을 확인해 주세요.');
-  const body = {title:validateNoteTitle(made.title), raw_text:validateNoteBody(made.raw_text), ...(made.doc ? {doc:made.doc} : {}), ...(build ? {ai_export_allowed:false} : {})};
+  const body = {title:validateNoteTitle(made.title), raw_text:validateNoteBody(made.raw_text), ...(made.doc ? {doc:stampDoc(made.doc)} : {}), ...(build ? {ai_export_allowed:false} : {})};
   const guard = `updated_at=eq.${encodeURIComponent(fresh.updated_at)}${metaGuardValue('pinned_at', old.pinned_at)}${metaGuardValue('folder', old.folder)}${metaGuardValue('folder_id', old.folder_id)}${requestsGuard(old)}${journalGuard(old)}${taskGuard(firstTaskId(old))}`;
   const saved = await rt.api(`${base}&${guard}&select=${noteFields()}`, {method:'PATCH', prefer:'return=representation', body:{...body, metadata:{...old, source}, updated_at:new Date().toISOString()}});
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});

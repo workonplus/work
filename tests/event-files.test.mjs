@@ -38,5 +38,6 @@ test('공용 부품 · 서버 한 곳(google-calendar)', () => {
   assert.ok(at > 0 && at < win.indexOf("let closedSeq=null;if(unchanged){"), '저장 확인 뒤, 창을 닫기 전에 넘긴다');
   assert.doesNotMatch(win.slice(at, at + 200), /await sendEventFilesBehind/);
   // 새 일정 창: 만든 일정(create-event)에만 넘긴다.
-  assert.match(read('../app/calendar-plus.js'), /if\(r\.files\.length&&body\.action==='create-event'\)\{[^}]*sendEventFilesBehind\(\{calendarId:d\.event\.calendarId,eventId:d\.event\.id,files\}\)/);
+  assert.match(read('../app/calendar-plus.js'), /function cmEventMade\(r,event\)\{\n[^\n]*sendEventFilesBehind\(\{calendarId:event\.calendarId,eventId:event\.id,files\}\)/);
+  assert.match(read('../app/calendar-plus.js'), /if\(body\.action==='create-event'\)cmEventMade\(r,d\.event\);/); // 새 일정일 때만(창이 먼저 닫힌 길은 attempt가 있을 때만 = 새 일정)
 });

@@ -1,6 +1,6 @@
 // 돌아보기 보고서(요청 4182)의 읽기·만들기·저장 한 곳. 화면은 review-report.js, 계산은 review-report-model.mjs.
 // - 저장은 돌아보기 노트 행(app_notes kind note, 소유자 RLS)의 metadata.review.report와 본문. 새 표·새 칸·기기 저장 없음.
-// - 글과 진행 그림은 서버 ai-assist(review_report)가 기록을 직접 읽어 만든다. 화면은 서버가 못 읽는 구글 일정만 보낸다(반복·남의 구독 일정은 보내지 않음).
+// - 글은 서버 ai-assist(review_report)가 기록을 직접 읽어 만든다. 화면은 서버가 못 읽는 구글 일정만 보낸다(반복·남의 구독 일정은 보내지 않음).
 // - 사진은 하루 기록에 넣은 사진(글 안에 넣은 것과 첨부 모두)을 먼저, 그날 사진이 없으면 별표한 사진. 식사 사진·경기는 지금 있는 자료(꾸준히·아스날)에서 읽는다.
 // - 한 번 만든 것은 저장된 것을 그대로 연다. 새로 쓰는 것은 remake뿐이고, 새 글이 실패하면 전에 쓴 글을 지킨다.
 import {readWeekEvents, changeWorkDay, addLine} from './journal-data.js';
@@ -32,7 +32,7 @@ const TEXT = {...AI_SUMMARY_TEXT, not_ready:'보고서 쓰기는 아직 준비 �
 
 // ---- 재료 ----
 const LANE_LEAD = 9, AHEAD_DAYS = 7, EVENTS_MAX = 220, TITLE_MAX = 120; // 서버 review-report.ts REVIEW_REPORT_LIMITS와 같은 값
-// 끝 날짜는 기간 밖이어도 그대로 보낸다(그림이 그 예정의 끝까지 늘어난다).
+// 끝 날짜는 기간 밖이어도 그대로 보낸다(서버가 기록의 날짜와 맞춰 본다).
 export function eventRows(events, from, to) {
   const out = [];
   for (const e of events || []) {
@@ -48,7 +48,7 @@ export function eventRows(events, from, to) {
 }
 async function readEvents(period, rt) {
   const from = period.kind === 'month' ? shift(period.from, -LANE_LEAD) : period.from;
-  const to = shift(period.to, AHEAD_DAYS), days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1; // 기간 바로 뒤 이레는 진행 그림의 예정에만 쓰인다
+  const to = shift(period.to, AHEAD_DAYS), days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1; // 기간 바로 뒤 이레는 서버가 예정 날짜를 맞춰 볼 때만 쓰인다
   return eventRows(await readWeekEvents(from, rt, {days}), from, to);
 }
 const monthsOf = period => [...new Set([period.from.slice(0, 7), period.to.slice(0, 7)])].map(m => [Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1]);
@@ -130,9 +130,10 @@ async function reserve(period, note, rt, today) {
   if (!row?.id) throw new Error('돌아보기를 만들지 못했어요.');
   return row;
 }
+// 옛 보고서의 진행 그림 자료(lanes, 2026-12-24 보류)는 화면이 읽지 않으므로, 노트에 저장된 그대로 옮겨 적어 잃지 않는다.
 export async function saveReport(note, report, rt = window.KPTURuntime, {today = seoulDateKey(new Date())} = {}) {
-  const meta = reviewOf(note), period = reviewPeriod(meta.kind, meta.from), made = reportDoc(report, humanNodes(note), period);
-  const review = {...buildReviewMeta({kind:period.kind, from:period.from, to:period.to, made_at:report.made_at, final:periodOver(period, today), blocks:made.blocks}), runs:rawReview(note).runs, report};
+  const meta = reviewOf(note), period = reviewPeriod(meta.kind, meta.from), made = reportDoc(report, humanNodes(note), period), lanes = rawReview(note).report?.lanes;
+  const review = {...buildReviewMeta({kind:period.kind, from:period.from, to:period.to, made_at:report.made_at, final:periodOver(period, today), blocks:made.blocks}), runs:rawReview(note).runs, report:{...report, ...(lanes ? {lanes} : {})}};
   return write(note, {raw_text:letters(made.doc), doc:made.doc, metadata:{...note.metadata, review}}, rt);
 }
 
@@ -162,15 +163,14 @@ export function makeReport(kind, from, rt = window.KPTURuntime, {today = seoulDa
     const reserved = await inLine(async () => reserve(period, await findReviewNote(kind, period.from, rt), rt, today)), old = reportOf(reserved);
     const [events, photos, meals, matches] = await Promise.all([quiet(() => readEvents(period, rt), []), quiet(async () => markPaper(await readReportPhotos(period, rt, today), rt), []),
       quiet(() => (kind === 'week' || hidden('photos') ? [] : readMeals(period, rt)), []), quiet(() => (kind === 'week' ? [] : readMatches(rt)), [])]);
-    const hide = hiddenOf(old?.edits); // 진행 그림에서 뺀 줄·표시는 서버 글 재료에서도 뺀다
+    const hide = hiddenOf(old?.edits); // 옛 진행 그림에서 뺀 줄·표시
     const kept = keepThemes(old, period); // 마무리한 덩어리는 다시 쓰지 않는다(거기 넣은 사진도 후보에서 뺀다)
     const got = await callAiAssist({kind:'review_report', unit:kind, from:period.from, diary:!hidden('diary'), events, ...(hide.length ? {hide} : {}),
       v:2, photos:aiPhotos(photos, {skip:kept.refs}), ...(kept.keep.length ? {keep:kept.keep} : {})}, {rt, timeoutMs:REPORT_TIMEOUT_MS}, TEXT);
-    const answer = got.ok ? got.data : {today, report:null, reason:got.code, message:TEXT[got.code] || TEXT.internal_error, lanes:null, asks:[]};
+    const answer = got.ok ? got.data : {today, report:null, reason:got.code, message:TEXT[got.code] || TEXT.internal_error, asks:[]};
     // 새 글을 못 받았는데 전에 쓴 글이 있으면 전 보고서를 그대로 둔다(까닭만 알린다).
     if (!answer.report && old && hasWriting(old)) return {note:reserved, report:old, kept:answer.message || TEXT.internal_error};
     let report = buildReport({period, answer, photos, meals, matches, edits:kept.edits});
-    if (!got.ok && old?.lanes && !report.lanes) report = {...report, lanes:old.lanes};
     // 만드는 사이 노트에 글을 덧붙였으면(판이 다름) 다시 읽어 그 글을 지킨 채 한 번 더 저장한다.
     return inLine(async () => {
       try { return {note:await saveReport(reserved, report, rt, {today}), report}; }

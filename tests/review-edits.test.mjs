@@ -7,7 +7,7 @@ import {reviewPeriod} from '../app/my-review-model.mjs';
 
 const period = reviewPeriod('month', '2026-12-01'), p = text => ({t:'text', text});
 const base = () => cleanReport({v:1, made_at:'2026-12-18T01:00:00.000Z', today:'2026-12-18', titles:['후보'], themes:[{id:'t1', title:'첫 테마', body:[p('가'), p('나')]}, {id:'t2', title:'둘째 테마', body:[p('다')]}],
-  days:{}, cover:{}, hero:null, quotes:[], asks:[], lanes:null, edits:{}, low:[], foods:[], games:[]}, period);
+  days:{}, cover:{}, hero:null, quotes:[], asks:[], edits:{}, low:[], foods:[], games:[]}, period);
 // 가짜 서버: 노트마다 보고서 하나. gate = 다음 저장을 붙드는 약속, fail = 'down'(저장 안 됨) | 'lost'(저장됐지만 답을 못 받음)
 function setup() {
   const server = {n1:base(), n2:base()}, net = {gate:null, fail:'', reads:true}, stack = [], said = [], refuse = {text:''};

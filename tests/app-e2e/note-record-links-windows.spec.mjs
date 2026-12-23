@@ -256,7 +256,7 @@ for(const width of [412,1280])for(const [name,path] of TRIPS)test(`되돌아가�
     for(let i=1;i<path.length;i++){await go(boxOf(page,path[i-1]),path[i].key);await isAt(page,path[i]);}
     for(let i=path.length-2;i>=0;i--){
       await WAYS[way](page,path[i+1]);await isAt(page,path[i]);
-      await expect.poll(()=>page.evaluate(()=>document.activeElement!==document.body)).toBe(true); // 초점이 길을 잃지 않아 다음 Esc가 먹는다
+      await expect.poll(()=>page.evaluate(()=>document.activeElement!==document.body&&document.activeElement.getClientRects().length>0)).toBe(true); // 초점이 막 닫힌 창 안(보이지 않음)이 아니라 지금 보이는 것에 있다
     }
   });
   expect(f.errors).toEqual([]);
@@ -309,6 +309,19 @@ for(const width of [412,1280]){
     expect(f.errors).toEqual([]);
   });
 }
+
+// 창이 닫힌 뒤 초점은 다음 그림에서야 아래로 옮겨 간다. 기계가 바쁘면 그 사이가 길다: 그 사이에 누른 Esc도 버려지지 않고 한 겹을 닫는다.
+// 다음 그림을 붙잡아(requestAnimationFrame) 그 사이를 늘 만든다.
+for(const width of [412,1280])for(const [name,path] of [['조직 기록→보고→조직 기록',[n1,o1,r1,o1]],['보고→조직 기록→보고',[n1,r1,o1,r1]],['노트→조직 기록→보고',[n1,o1,r1]],['노트→노트→조직 기록',[n1,n2,o1]]])test(`초점이 옮겨 가기 전에 누른 Esc도 한 번에 한 겹 ${name} (${width})`,async({page})=>{
+  const f=await linkFixture(page,width,every());second(f);
+  await openNotes(page);await openNote(page,N1);
+  for(let i=1;i<path.length;i++){await go(boxOf(page,path[i-1]),path[i].key);await isAt(page,path[i]);}
+  await page.evaluate(()=>{const raf=window.requestAnimationFrame,held=[];window.requestAnimationFrame=f=>held.push(f);window.letFrames=()=>{window.requestAnimationFrame=raf;held.forEach(f=>raf(f));};});
+  for(let i=path.length-2;i>=0;i--){await page.keyboard.press('Escape');await isAt(page,path[i]);}
+  await page.evaluate(()=>window.letFrames());await isAt(page,n1);
+  await expect.poll(()=>page.evaluate(()=>!!document.activeElement.closest('[data-note-detail]'))).toBe(true);
+  expect(f.errors).toEqual([]);
+});
 
 for(const width of [412,1280]){
   test(`✕로 하나씩 닫으면 초점이 아래 창으로 가서 Esc가 먹는다 (${width})`,async({page})=>{

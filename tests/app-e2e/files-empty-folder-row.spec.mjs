@@ -85,7 +85,7 @@ for (const width of [1440, 390]) test(`${width}: 저장소 맨 위 — 못 읽�
   server.items = server.items.filter(i => i.source !== 'gd');
   let mode = 'fail', release = null;
   const held = new Promise(r => { release = r; });
-  await page.route('**/rest/v1/rpc/app_cloud_list', async route => {
+  await page.route('**/rest/v1/rpc/app_cloud_list**', async route => {
     const b = route.request().postDataJSON?.() || {};
     if (b.p_source !== 'gd' || b.p_parent_id) return route.fallback();
     if (mode === 'fail') return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'XX000', message: 'fake failure' }) });
@@ -120,7 +120,7 @@ test('폰 390: 펼친 하위 폴더 — 읽는 중은 뼈대 줄, 빈 폴더는 
   server.items.push(folder({ source: 'od', item_id: 'OD!19', parent_id: 'OD!1', name: '가짜 빈 폴더' }));
   let release = null;
   const held = new Promise(r => { release = r; });
-  await page.route('**/rest/v1/rpc/app_cloud_list', async route => {
+  await page.route('**/rest/v1/rpc/app_cloud_list**', async route => {
     const b = route.request().postDataJSON?.() || {};
     if (b.p_parent_id === 'OD!19') await held;
     return route.fallback();

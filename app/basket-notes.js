@@ -148,6 +148,7 @@ import { createMemoThread, memoChipsHtml } from './memo-thread.js';
 import { memoRowHtml, bindMemoLines } from './memo-lines.js'; // MML1: 메모 모아 보기 줄 = 밑줄 목록 줄과 같은 공용 줄 부품 + ⋯ 메뉴
 import { paintRelated } from './note-related.js'; // S69-98 NOTE-에버노트 ⑦ 관련 노트
 import { kindTagHtml, notePlaces } from './link-kinds.mjs'; // LINK-서로연결 1-나: 놓인 곳 칩·두 글자 꼬리표
+import { onCounts } from './link-counts.js';
 import { mountLinkLine, detachLinkLine } from './link-line.js'; // LINK-서로연결 1단계: 노트 아래 '연결' 줄
 import { endpointOfNote } from './link-model.mjs';
 import { isMirrorNote, readMirrorPlaces } from './link-store.js';
@@ -461,6 +462,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   onMemos(() => { if (loaded && !selected && !marksRun && !dragging && view === 'comment') renderList(); });
   // MML1: 메모 줄 색 막대 = 그 메모가 달린 형광 줄 색 — 형광 줄이 바뀌면(색 바꾸기·지우기) [메모] 보기도 같은 규칙으로 다시 그린다.
   onHighlights(() => { if (loaded && !selected && !marksRun && !dragging && view === 'comment') renderList(); });
+  onCounts(() => { if (loaded && !selected && !marksRun && !dragging && view === 'comment') renderList(); }); // 메모 줄 '연결 N'
   // UI-노트고정: pinned notes first, then by last change.
   const sorted = () => sortNotes(notes);
   // LINK 1-나(요청 4325): 조직·사업(그 자체)은 노트 머리 '놓인 곳' 줄(paintPlaces)에만 — 정보 줄에는 그 밖의 연결만(같은 것을 두 번 보이지 않음).
@@ -1645,7 +1647,13 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   function putNotes(rows) { carryBodies(rows, [...notes, ...lifeNotes.map(x => x.note)]); takeNotes(rows); bodiesFailed = false; bodies.track([...notes, ...lifeNotes.map(x => x.note)]); }
   const sameRows = rows => { const light = n => { const {raw_text:_, doc:__, body_at:___, ...rest} = n; return rest; }; const had = [...notes, ...lifeNotes.map(x => x.note)], by = new Map(had.map(n => [n.id, n])); return rows.length === had.length && rows.every(n => by.has(n.id) && JSON.stringify(light(n)) === JSON.stringify(light(by.get(n.id))) && (!hasBody(n) || n.raw_text === by.get(n.id).raw_text && JSON.stringify(n.doc ?? null) === JSON.stringify(by.get(n.id).doc ?? null))); };
   // back: 다른 화면에서 돌아옴 — 서버 목록이 지금 그려진 것과 같으면 다시 그리지 않는다(보이던 그대로).
-  async function refresh({back = false} = {}) {
+  // late: 처음 그릴 때 쓴 목록(다른 창이 받아 둔 것)이 서버와 달라 뒤에서 맞춘 것으로 다시 그림 — 보던 자리·연 노트는 그대로, 곁가지는 다시 묻지 않는다.
+  function redrawLate(owner) {
+    if (owner !== scope() || !loaded) return;
+    if (dragging || host.classList.contains('re-active') || busy) { setTimeout(() => redrawLate(owner), 300); return; } // 끌거나 저장하는 중에는 끝난 뒤에
+    if (editing) missedRead = true; else void refresh({back:true, late:true});
+  }
+  async function refresh({back = false, late = false} = {}) {
     if (busy) return;
     const run = ++epoch, owner = scope(), shownAt = shown, had = notes; lastRead = run; missedRead = false;
     if (!loaded) openSeeded = false; // 처음 읽기(또는 계정·작업공간을 바꾼 뒤) — 받은 펼침 설정으로 다시 채운다
@@ -1654,13 +1662,14 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     // 이미 그린 목록이 있으면 그대로 두고 기다림 표시도 띄우지 않으며(SPEEDNAV 12/20 — 다시 들어올 때마다 '읽는 중'으로 보였다), 처음 읽을 때는 목록 자리에 회색 빈 줄(waitHtml) — 다 읽으면 그 자리에 목록이 한 번 그려진다.
     if (!waiting) { status.innerHTML = loaded ? '' : waitHtml({rows:3, h:36}); host.querySelector('[data-note-retry]').hidden = true; }
     marksRun = run;
+    const ahead = loaded ? null : {drawn:false, changed:false}; // 처음 그리기: 앱이 가진 노트 목록이 있으면 판을 기다리지 않고 그것으로(나가는 데이터 05)
     try {
       // NFT1(요청 4855번): 나무의 최종 모양에 필요한 것만 함께 기다린다 — 폴더 목록·가벼운 노트 줄(개수·날짜·고정)·잠금·'저장한 글' 줄이 있는지.
       // 폴더 안에서 시작하면 그 안의 종류 묶음·'요약 만드는 중' 줄까지. 나머지 곁가지와 글은 뒤에서(전에는 열 가지와 노트 글 전부를 다 받은 뒤에야 그렸다).
       const asked = pendingOpen, early = asked && !loaded ? readNoteBodies([asked], rt).catch(() => []) : null; // 바로 열 노트는 글도 나란히
       if (asked) readLinksOf(asked).catch(() => {});
-      readSides(owner); const inFolder = !!(pendingFolder || at);
-      const [rows, fold] = await Promise.all([freshRead(() => takeFirstRead() || readNoteList(rt)), readNoteFolders(rt), pinLock.ready(), newsMarks.known(), viewPrefs.load?.(), ...(inFolder ? [sideRun.groups, sideRun.making] : [])]);
+      if (!late) readSides(owner); const inFolder = !!(pendingFolder || at);
+      const [rows, fold] = await Promise.all([freshRead(() => takeFirstRead() || readNoteList(rt, ahead ? {onFresh:() => { ahead.changed = true; if (ahead.drawn) redrawLate(owner); }} : {})), readNoteFolders(rt), pinLock.ready(), newsMarks.known(), viewPrefs.load?.(), ...(inFolder ? [sideRun.groups, sideRun.making] : [])]);
       if (owner !== scope()) { if (marksRun === run) marksRun = 0; return; }
       const moved = run !== epoch, latest = lastRead === run; // latest: 더 새 읽기가 없다
       if (moved && !(latest && loaded && epoch - run === shown - shownAt && notes === had && !editing && !busy)) { if (marksRun === run) marksRun = 0; if (latest) missedRead = true; return; }
@@ -1673,7 +1682,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       if (owner !== scope()) return;
       bodies.fill({first:[...notes.filter(n => !titleKnown(n)).map(n => n.id)]});
       void readAllLinks(owner);
-      if (moved) { // 그사이 사람이 연 노트·자리는 그대로 두고 글만 새로 읽은 것으로 — 열린 노트는 바뀐 것이 있을 때만 다시 그린다
+      if (moved || late && selected) { // 그사이 사람이 연 노트·자리는 그대로 두고 글만 새로 읽은 것으로 — 열린 노트는 바뀐 것이 있을 때만 다시 그린다
         if (marksRun === run) marksRun = 0;
         if (selected) { await bodies.need(openIds(selected.id)); if (owner !== scope() || lastRead !== run || !selected) return; if (editing) return; selected = findNote(selected.id) || selected; }
         renderList();
@@ -1694,10 +1703,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       if (marksRun === run) marksRun = 0;
       if (run !== epoch && owner === scope() && lastRead === run) missedRead = true;
       if (run !== epoch || owner !== scope()) return;
+      if (late) { missedRead = true; return; } // 뒤에서 맞추기 실패: 보던 목록 그대로 두고 다음에
       notes = []; lifeNotes = []; links = []; loaded = false; waiting = false; linksKnown = false; bodies.reset(); host.querySelector('[data-note-rows]').replaceChildren();
       status.textContent = '노트를 불러오지 못했어요. 다시 시도해 주세요.';
       host.querySelector('[data-note-retry]').hidden = false;
-    }
+    } finally { if (ahead) { ahead.drawn = true; if (ahead.changed) redrawLate(owner); } }
   }
 
   // UI-상단줄제목: the open note's title goes to the PC top line's place (topbar-actions.js kptu:where-item); null drops it.
@@ -2273,12 +2283,14 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   // 읽던 노트에서 다른 노트로 건너가는 길 하나: 연결 줄·글 속 연결한 노트·하위 노트 블록(sub)·창에서 누른 노트(after).
   // 겹 하나를 쌓아 뒤로 한 번 = 읽던 노트의 그 자리(+ after = 누르던 창). 창에서 온 것이면 같은 노트여도 한 칸 쌓는다.
-  async function openLinked(id, {after = null, sub = false, mark = null, anchor = null} = {}) {
+  // 열린 노트가 없으면(목록) 노트를 여는 칸 하나가 그대로 겹이다: 그 칸을 닫고 목록으로 오면 after(라우터 keepBack). 고치던 중이면 askLeave가 먼저 물었고, 읽기 화면으로 연다.
+  async function openLinked(id, {after = null, sub = false, mark = null, anchor = null, asked = false} = {}) {
     const from = selected?.id;
-    if (!from || (from === id && !after) || busy || editing) return;
-    if (!await askLeave(anchor)) { after?.(() => selected?.id === from); return; }
+    if (from === id && !after) return;
+    if (busy) { notify('저장하는 중이에요. 잠시 뒤 다시 눌러 주세요.', {error:true, record:false}); after?.(() => selected?.id === from); return; }
+    if (!asked && !await askLeave(anchor)) { after?.(() => selected?.id === from); return; }
     if (!rowById(id)) { // 목록을 읽은 뒤에 생긴 노트: 목록을 한 번 새로 읽는다. 읽던 노트는 그대로 두고, 못 읽으면 말로 알린 뒤 누르던 창을 다시 연다.
-      const owner = scope(), still = () => owner === scope() && selected?.id === from && !editing && !busy;
+      const owner = scope(), still = () => owner === scope() && selected?.id === from && !busy;
       await readAgain(owner, () => [], still).catch(() => {});
       if (!still()) return;
       if (!rowById(id)) { notify('노트를 열지 못했어요. 다시 눌러 주세요.', {error:true, record:false}); after?.(() => selected?.id === from); return; }
@@ -2286,12 +2298,22 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     }
     if (pinLock.noteHidden(rowById(id))) { pinLock.askNotes(); return; }
     // 떠나는 칸의 자리는 돌아올 때 여기서 맞춘다(브라우저의 자동 스크롤 복원이 뒤에 덮지 않게, 그 칸만 manual). 열기 바로 앞에서만 — 못 열면 아무것도 바뀌지 않는다.
+    if (editing) { // 고치던 글은 새 노트를 다 받은 뒤에만 닫는다(못 받으면 쓰던 그대로)
+      if (!canOpen(id)) await makeOpen(id).catch(() => {});
+      if (busy || selected?.id !== from) return;
+      if (!canOpen(id)) { notify('노트를 열지 못했어요. 다시 눌러 주세요.', {error:true, record:false}); after?.(() => selected?.id === from); return; }
+      await finishEdit({force:true});
+    }
+    if (busy || editing || selected?.id !== from) return;
+    const back = from ? null : window.KPTURouter?.keepBack?.(after);
     const depth = subLayers.length, was = history.scrollRestoration; let y = 0;
-    const opened = await openReady(id, {focus:false, ready:() => { y = window.scrollY; pageOwnsScroll(true); noteComments.detach(); closeMenu(); manual.reset(); cameByLink = !sub; if (mark) hlReveal = mark; }});
+    const opened = await openReady(id, {focus:false, ready:() => { y = window.scrollY; pageOwnsScroll(!!from); noteComments.detach(); closeMenu(); manual.reset(); cameByLink = !!from && !sub; if (mark) hlReveal = mark; }});
     cameByLink = false;
-    if (!opened || selected?.id !== id) { pageOwnsScroll(was === 'manual'); if (selected?.id === from && !canOpen(id)) after?.(() => selected?.id === from); return; } // 못 열면 openReady가 말로 알린다
-    if (subLayers.length === depth) pushSubLayer(from, id); // 하위 노트면 open()이 이미 쌓았다
-    const top = subLayers[subLayers.length - 1]; if (top) Object.assign(top, {after, y, linked:!sub});
+    if (!opened || selected?.id !== id) { back?.(); pageOwnsScroll(was === 'manual'); if (selected?.id === from && !canOpen(id)) after?.(() => selected?.id === from); return; } // 못 열면 openReady가 말로 알린다
+    if (from) {
+      if (subLayers.length === depth) pushSubLayer(from, id); // 하위 노트면 open()이 이미 쌓았다
+      const top = subLayers[subLayers.length - 1]; if (top) Object.assign(top, {after, y, linked:!sub});
+    }
     pageOwnsScroll(false);
     if (from === id && !mark) window.scrollTo({top:0, behavior:'instant'});
     readFocus().focus({preventScroll:true}); // 맨 위에서 시작하는 것은 open()이, 밑줄·메모 자리로 가는 것은 그 칠하기·메모 칸이 한다
@@ -2301,9 +2323,23 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     notes:() => loaded ? notes : null, life:() => loaded ? lifeNotes.map(x => x.note) : [], isLife:id => lifeNotes.some(x => x.note.id === id),
     askLeave:anchor => askLeave(anchor),
     focus:() => { if (window.KPTURouter?.current === 'basket' && selected && !editing) readFocus().focus({preventScroll:true}); },
-    open:(id, {after = null, mark = null} = {}) => {
-      if (window.KPTURouter?.current !== 'basket' || !selected || editing || busy) return false;
-      void openLinked(id, {after, mark}); return true;
+    open:(id, {after = null, mark = null, asked = false} = {}) => {
+      if (window.KPTURouter?.current !== 'basket' || !loaded || (!selected && lifeNotes.some(x => x.note.id === id))) return false;
+      return openLinked(id, {after, mark, asked}); // 열릴 때까지의 약속(늘 참)
+    },
+    // [노트로 이어 쓰기]: 방금 만든 노트를 목록에 넣고, 노트 화면에 있으면 연다(열린 노트가 있으면 뒤로 한 번 = 그 노트).
+    show:saved => {
+      if (!loaded || !saved?.id || !saved.workspace_id) return false;
+      takeNote(saved, {reveal:true});
+      if (window.KPTURouter?.current !== 'basket' || editing || busy) { if (!selected) renderList(); return false; }
+      if (selected) void openLinked(saved.id); else open(saved.id);
+      return true;
+    },
+    drop:id => {
+      if (!loaded || !rowById(id)) return;
+      notes = notes.filter(n => n.id !== id);
+      if (selected?.id === id) { window.history.back(); return; }
+      if (!selected) renderList();
     }};
   // S69-98 NOTE-에버노트 ⑦: 읽기 화면 아래 관련 노트·자료(note-related.js가 그 칸의 유일한 renderer). 잠긴 노트는 제목을 보이지 않는다.
   function paintRelatedNow() {
@@ -2925,7 +2961,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     // NOTE-노션편집 ①(나): the window starts with the edit field's 블록 편집 state; its [블록] changes both (and is kept as on the field).
     const keep = blocksFor(id);
     const blocks = {on:!!field.editor?.blocksOn?.(), onToggle:on => { field?.editor?.setBlocks?.(on); keep.onToggle(on); }};
-    bigWriter = openNoteEditWindow({value:field.getValue(), photos:photosFor(id), files:filesFor(id), title:fields().title.value, folder, blocks, noteLinks:linksFor(id, {big:true}), tasks:noteTaskProvider(id, {rt}), spot:bodyCursor ? field.caretSpot() : null,
+    bigWriter = openNoteEditWindow({value:field.getValue(), photos:photosFor(id), files:filesFor(id), title:fields().title.value, folder, blocks, noteLinks:linksFor(id, {big:true}), calendar:!selected.record_kind, tasks:noteTaskProvider(id, {rt}), spot:bodyCursor ? field.caretSpot() : null,
       attach:{getBatch:() => bigFiles, isBusy:() => busy, going:job => fileQueue.has(id, job.file)},
       save: async (value, text, extra) => {
         if (!same()) return {ok:false, message:'수정 화면이 바뀌어 저장하지 못했어요.'};
@@ -4529,7 +4565,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     // openId: a note just moved here from the basket opens once the list is read.
     // 휴지통에서 되돌린 노트를 목록에 다시 올린다(열어 둔 노트·편집 중이면 건드리지 않는다).
     reload() { if (loaded && !selected && !busy) void refresh(); },
-    show({openId = null, folder = null} = {}) { takeViewAsk(); if (!loaded) paintViewSwitch(); /* 처음 여는 그림부터 그 보기의 전환 줄([밑줄|메모] 등)·막대 칸으로 — 목록을 다 읽을 때까지 [폴더|목록|태그]를 보였다 바꾸지 않는다 */ void preloadMarkdown(); pendingOpen = openId; pendingFolder = folder || null; if (!folder && at) window.KPTURouter?.setPlace?.('basket', {folder:at}); if (!selected) void refresh({back:true}); },
+    show({openId = null, folder = null} = {}) { takeViewAsk(); paintViewSwitch(); /* 여는 그 자리에서 그 보기의 전환 줄([밑줄|메모] 등)·막대 칸·주소·왼쪽 메뉴 줄로 — 목록을 다 읽을 때까지 [폴더|목록|태그]를 보였다 바꾸지 않는다. 다시 들어올 때도: 읽은 목록이 전과 같으면 다시 그리지 않으므로, 여기서 맞추지 않으면 왼쪽 메뉴가 '노트' 줄에 남았다 */ void preloadMarkdown(); pendingOpen = openId; pendingFolder = folder || null; if (!folder && at) window.KPTURouter?.setPlace?.('basket', {folder:at}); if (!selected) void refresh({back:true}); },
+    // SHARE-저장하나: 폰 공유로 넣은 노트의 폴더(없으면 '폴더 없음')를 새로 읽어 보인다. 쓰던 것이 있으면 부르는 쪽(share-land.js)이 오지 않는다.
+    async landed(folder) { if (busy || (selected && !close({focus:false, fromBack:true}))) return; window.KPTURouter?.setPlace?.('basket', {doc:null}); pendingFolder = folder || OUTSIDE; await refresh({back:true}); },
     close,
     reset() { pendingFolder = null; closeMenu(); closePropsEditor(); boards.reset(); boardLinks.reset(); board?.closeMenu(); newsMarks.reset(); if (folderSheetOpen()) closeFolderSheet(); addPick = null; endSelect(); at = null; openSet = new Set(); paneOpen = new Set(); moreSet = new Set(); recentAll = false; treeScroll = null; { const l = folderLayer; folderLayer = null; l?.close(); } folders = []; foldersReady = false; folderSay(''); endQuoteTrip(); releaseSubLayers(); const openedLayer = layer; layer = null; pageOwnsScroll(false); openedLayer?.close(); ++epoch; bigWriter?.close({silent:true}); bigWriter = null; dropField(); selected = null; sendWhere(null); editing = false; busy = false; manual.reset(); noteComments.reset(); resetMemos(); tagSel = []; tagTouched = false; readPick = null; editPick = null; memoGroup = ''; hlGroup = ''; calMonth = monthNow(); calDay = ''; notes = []; lifeNotes = []; links = []; loaded = false; waiting = false; bodies.reset(); bodiesFailed = false; sideKnown.clear(); sideRun = {}; linksKnown = false; linkOne.clear(); ++linkRun; ++openAsk; marksRun = 0; query = ''; noteTrash.reset(); mirrorPlaces.clear(); tied = null; tiedFor = ''; detail.replaceChildren(); placeDetail(); findText = ''; refreshScreenFind(); host.querySelector('[data-note-rows]').replaceChildren(); status.textContent = ''; onOpenChange(false); },
     isBusy: () => busy,

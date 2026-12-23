@@ -52,7 +52,7 @@ export const RULES = [
   [/^\s*(?:새\s?하위\s?폴더|안에\s?새\s?폴더|맨\s?위에\s?새\s?폴더|이\s?폴더(?:\s?안)?에\s?새\s?폴더|안에\s?폴더\s?만들기)\s*$/g, '새 폴더', {code: true}],
   [/^\s*(?:옮기기…|폴더로\s?옮기기\s?›|폴더로)\s*$/g, '폴더로 옮기기…', {code: true}],
   [/^\s*(?:이\s?)?폴더\s?삭제\s*$/g, '삭제', {code: true}],
-  [/보관/g, '저장', {code: true, files: /^app\/(reading[a-z-]*|outside-[a-z-]+|now-[a-z-]+|news-[a-z-]+|note-news-marks[a-z-]*|share-news[a-z-]*|share-intake[a-z-]*|home-day-[a-z-]+|feed-[a-z-]+|save-bookmarklet[a-z-]*)\.m?js$/}],
+  [/보관/g, '저장', {code: true, files: /^app\/(reading[a-z-]*|outside-[a-z-]+|now-[a-z-]+|news-[a-z-]+|note-news-marks[a-z-]*|share-intake[a-z-]*|home-day-[a-z-]+|feed-[a-z-]+|save-bookmarklet[a-z-]*)\.m?js$/}],
 ];
 
 export const NOTES_FROM = '20261108-1530-~'; // 이 이름보다 뒤에 오는 기록만 검사
