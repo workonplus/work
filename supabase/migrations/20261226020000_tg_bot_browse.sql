@@ -553,7 +553,7 @@ begin
         insert into public.app_library_folder_items (document_id, folder_id, workspace_id) values (v_doc.id, v_folder_id, v_ws);
       end if;
     end if;
-    perform private.app_mcp_write_note(v_ws, 'tgb_library_file_add', 'document', v_doc.id, null, 'create', null, null, null,
+    perform private.app_mcp_write_note(v_ws, 'tgb_library_file_add', 'document', v_doc.id, null, 'create', null, 0, 0,
       coalesce(v_doc.updated_at, v_doc.created_at));
   end if;
   return pg_catalog.jsonb_build_object('plan', false, 'again', v_again, 'document', pg_catalog.jsonb_build_object(

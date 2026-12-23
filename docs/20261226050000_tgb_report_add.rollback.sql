@@ -11,7 +11,7 @@ do $$
 begin
   if (select count(*) from supabase_migrations.schema_migrations where version = '20261226050000' and name = 'tgb_report_add') <> 1
      or (select count(*) from pg_proc where oid = to_regprocedure('private.app_mcp_w_tgb_report_add(jsonb)') and not prosecdef and md5(prosrc) = 'fe59f9de3917c58008c5121144536c3a') <> 1
-     or (select count(*) from pg_proc where oid = to_regprocedure('private.app_mcp_w_report_body(uuid,text,jsonb)') and not prosecdef and md5(prosrc) = '7f3677c37cd09a532fe4dd116c9c323f') <> 1 then
+     or (select count(*) from pg_proc where oid = to_regprocedure('private.app_mcp_w_report_body(uuid,text,jsonb)') and not prosecdef and md5(prosrc) = '1f2ee41bf9697a6a81fbfdff03d98486') <> 1 then
     raise exception 'TGB_REPORT_ADD_ROLLBACK_BLOCKED: migration record or function differs';
   end if;
 end

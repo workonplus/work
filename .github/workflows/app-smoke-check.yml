@@ -948,7 +948,9 @@ jobs:
             tests/tg-bot-browse.test.mjs \
             tests/tg-bot-capture.test.mjs \
             tests/tg-bot-life.test.mjs \
-            tests/tg-bot-reports.test.mjs; do
+            tests/tg-bot-reports.test.mjs \
+            tests/tg-bot-db.test.mjs \
+            tests/tg-bot-integration.test.mjs; do
             if [ -f "$f" ]; then files="$files $f"; fi
           done
           test -n "$files"

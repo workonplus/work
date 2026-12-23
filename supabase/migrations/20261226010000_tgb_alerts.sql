@@ -302,14 +302,14 @@ begin
     select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('date', (k.occurred_at at time zone 'Asia/Seoul')::date,
              'text', private.app_mcp_clip(k.raw_text, 300)) order by k.occurred_at desc), '[]'::jsonb) into v_records
       from (select u.occurred_at, u.raw_text from public.app_suborganization_updates u
-             where u.organization_id = v_ids[1]
+             where u.organization_id = v_ids[1] and u.deleted_at is null
                and u.occurred_at > coalesce(v_since, pg_catalog.now() - interval '90 days')
              order by u.occurred_at desc limit v_limit) k;
   end if;
   select pg_catalog.jsonb_build_object('date', k.day, 'text', private.app_mcp_clip(k.body, 300)) into v_last
     from (select r.day, r.body from public.app_business_records r
             join public.app_spaces sp on sp.id = r.space_id and sp.workspace_id = v_ws and sp.deleted_at is null
-           where r.workspace_id = v_ws and r.day < (pg_catalog.now() at time zone 'Asia/Seoul')::date
+           where r.workspace_id = v_ws and r.deleted_at is null and r.day < (pg_catalog.now() at time zone 'Asia/Seoul')::date
              and pg_catalog.char_length(pg_catalog.btrim(sp.name)) >= 2 and pg_catalog.strpos(v_title, pg_catalog.lower(pg_catalog.btrim(sp.name))) > 0
            order by r.day desc, r.id limit 1) k;
   return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'orgs', coalesce(v_names, '[]'::jsonb),
@@ -370,7 +370,7 @@ begin
   if v_prefs is null then
     raise exception using errcode = 'P0002', message = 'NOT_FOUND';
   end if;
-  perform private.app_mcp_write_note(v_ws, 'tgb_alerts_set', 'alert', null, null, 'set', null, null, null, null);
+  perform private.app_mcp_write_note(v_ws, 'tgb_alerts_set', 'alert', null, null, 'set', null, 0, 0, null);
   return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'kind', 'alert', 'action', 'set', 'prefs', v_prefs));
 end
 $$;
@@ -466,7 +466,7 @@ begin
     raise exception using errcode = 'P0002', message = 'NOT_FOUND';
   end if;
   update public.app_tg_bot_alert_state s set wake_at = pg_catalog.now(), updated_at = pg_catalog.now() where s.workspace_id = v_ws;
-  perform private.app_mcp_write_note(v_ws, 'tgb_alert_time_set', 'alert', v_out, null, 'set', null, null, null, v_after);
+  perform private.app_mcp_write_note(v_ws, 'tgb_alert_time_set', 'alert', v_out, null, 'set', null, 0, 0, v_after);
   return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'kind', 'alert', 'id', v_out, 'version', v_after, 'action', 'set'));
 end
 $$;
@@ -634,7 +634,7 @@ begin
   end if;
   v_out := public.app_ledger_commitment_close(v_id, v_to);
   select r.updated_at into v_after from public.app_ledger_records r where r.id = (v_out ->> 'id')::uuid and r.workspace_id = v_ws;
-  perform private.app_mcp_write_note(v_ws, 'tgb_commitment_close', 'commitment', (v_out ->> 'id')::uuid, null, 'close', null, null, null, v_after);
+  perform private.app_mcp_write_note(v_ws, 'tgb_commitment_close', 'commitment', (v_out ->> 'id')::uuid, null, 'close', null, 0, 0, v_after);
   return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'kind', 'commitment', 'id', v_out ->> 'id',
     'ledger_id', v_out ->> 'ledger_id', 'replaced', v_out ->> 'replaced', 'status', v_to, 'version', v_after, 'action', 'close'));
 end

@@ -10,7 +10,7 @@ begin;
 --      app_mcp_write_gate·app_mcp_w_area_open, public.app_mcp_attach_commit·app_mcp_write_tools.
 --      봇 연결은 기존 읽기 도구 모두 + 봇이 쓸 쓰기 도구 목록(private.app_mcp_bot_write_tools)만 통과한다 — 원장 쓰기·통화 고치기·텔레그램 보내기는 목록 밖.
 --      봇 도구(tgb_*)는 봇 연결만. 읽기만 하는 봇 도구는 읽기 기록·읽기 상한으로 센다(쓰기 상한과 따로). 상한은 지금처럼 연결마다 따로 세고,
---      봇 연결의 읽기 상한만 1분 60번·하루 3000번(일반 연결 20·300, 쓰기 10·100은 그대로).
+--      봇 연결의 읽기 상한은 1분 60번·하루 300번(일반 연결 20·300, 쓰기 10·100은 그대로).
 --      tgb_commitment_close는 운영자 기능 표에 그 이름의 줄이 있는 작업공간만 — 지금은 그 이름을 표가 받지 않으므로 모두 닫혀 있다(여는 것은 뒤 migration).
 --   ③ 묶음 도구 목록·갈래(private.app_mcp_write_ext_tools·app_mcp_write_ext)를 이번 한 번만 다시 만들어 봇 도구 이름을 모두 고정 case로 잇는다.
 --      기존 열세 도구의 갈래는 그대로. 2-db가 만든 넷(tgb_names_find·tgb_recent_targets·tgb_undo·tgb_google_gate) 말고는 NOT_READY 자리.
@@ -171,7 +171,7 @@ revoke all on function private.app_mcp_bot_write_tools() from public, anon, serv
 grant execute on function private.app_mcp_bot_write_tools() to authenticated;
 
 -- 읽기 문지기 교체(앞 판 20261217180000 본문에서 바뀐 것): 도구 목록에 봇 읽기 도구, 연결 종류 general·bot 통과(봇 읽기 도구는 bot만),
---   봇 연결 상한 1분 60번·하루 3000번(일반 연결 20·300 그대로). 나머지 검사는 한 줄도 빼지 않는다.
+--   봇 연결 상한 1분 60번·하루 300번(일반 연결 20·300 그대로). 나머지 검사는 한 줄도 빼지 않는다.
 create or replace function private.app_mcp_gate(p_tool text)
 returns uuid
 language plpgsql
@@ -272,9 +272,9 @@ begin
   if p_tool in ('web2_bargaining_cases', 'web2_bargaining_case_get') and not private.app_workspace_has_feature(v_ws, 'bargaining') then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
-  -- 5. 상한(이 연결만 센다): 최근 1분 20번 미만, 오늘(KST) 300번 미만(통과한 호출만). 봇 연결은 1분 60번·하루 3000번(예약 알림·목록 넘기기).
+  -- 5. 상한(이 연결만 센다): 최근 1분 20번 미만, 오늘(KST) 300번 미만(통과한 호출만). 봇 연결은 1분 60번(목록 넘기기)이고 하루는 같은 300번이다 — 예약은 깰 시각이 된 사람만 돌려(app_tg_bot_alerts_wake) 하루 몫을 넘지 않는다.
   v_per_min := case when v_c.kind = 'bot' then 60 else 20 end;
-  v_per_day := case when v_c.kind = 'bot' then 3000 else 300 end;
+  v_per_day := 300;
   if (select pg_catalog.count(*) from public.app_mcp_read_log l
        where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at > pg_catalog.now() - interval '1 minute') >= v_per_min
      or (select pg_catalog.count(*) from public.app_mcp_read_log l
@@ -2186,5 +2186,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261226000000', 'tg_bot_db', array['TGBOT-2-db Telegram bot database base: app_mcp_clients.kind gains bot (rows and their switches by SQL only, one per workspace, no photo tools; operator feature name tg_bot added to the 24 names of 20261225020000 (no rows inserted) and required by the bot server functions together with the bot row); private.app_mcp_gate, app_mcp_write_check, app_mcp_write_gate, app_mcp_w_area_open, public.app_mcp_attach_commit and app_mcp_write_tools replaced with the same name, signature, security, empty search_path and grants after a source md5 check so that a bot connection passes the existing read tools and only a fixed bot write tool list (ledger writes, call edit and Telegram send tools stay refused), tgb tools are refused for every other connection, read-only tgb tools count on the read log, bot read limit 60 per minute and 3000 per day, tgb_commitment_close closed (needs an operator feature name that is not allowed yet); private.app_mcp_write_ext_tools and app_mcp_write_ext recreated once with all tgb tool names as fixed cases (existing thirteen unchanged) and NOT_READY placeholders except tgb_names_find, tgb_recent_targets, tgb_undo and tgb_google_gate; nine new app_tg_bot tables with RLS on and no insert, update or delete grant for any API role (refresh key ciphertext table without policies or grants); service_role only definer functions public.app_tg_bot_* for link lookup, update and create claims, buttons, expected reply, short holds, sent message map and refresh key take and save; three normal-login only functions (status, code_start, unlink); cleanup cron web2_tg_bot_cleanup every five minutes including clearing keys after 30 days without direct use; no pre-request list, existing policy or existing grant change']);
+values ('20261226000000', 'tg_bot_db', array['TGBOT-2-db Telegram bot database base: app_mcp_clients.kind gains bot (rows and their switches by SQL only, one per workspace, no photo tools; operator feature name tg_bot added to the 24 names of 20261225020000 (no rows inserted) and required by the bot server functions together with the bot row); private.app_mcp_gate, app_mcp_write_check, app_mcp_write_gate, app_mcp_w_area_open, public.app_mcp_attach_commit and app_mcp_write_tools replaced with the same name, signature, security, empty search_path and grants after a source md5 check so that a bot connection passes the existing read tools and only a fixed bot write tool list (ledger writes, call edit and Telegram send tools stay refused), tgb tools are refused for every other connection, read-only tgb tools count on the read log, bot read limit 60 per minute and 300 per day, tgb_commitment_close closed (needs an operator feature name that is not allowed yet); private.app_mcp_write_ext_tools and app_mcp_write_ext recreated once with all tgb tool names as fixed cases (existing thirteen unchanged) and NOT_READY placeholders except tgb_names_find, tgb_recent_targets, tgb_undo and tgb_google_gate; nine new app_tg_bot tables with RLS on and no insert, update or delete grant for any API role (refresh key ciphertext table without policies or grants); service_role only definer functions public.app_tg_bot_* for link lookup, update and create claims, buttons, expected reply, short holds, sent message map and refresh key take and save; three normal-login only functions (status, code_start, unlink); cleanup cron web2_tg_bot_cleanup every five minutes including clearing keys after 30 days without direct use; no pre-request list, existing policy or existing grant change']);
 commit;

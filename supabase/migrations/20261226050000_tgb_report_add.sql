@@ -279,7 +279,7 @@ begin
       raise exception using errcode = '40001', message = 'CHANGED';
     end if;
     perform private.app_mcp_write_note(p_ws, p_tool, 'report', v_id, null, 'edit',
-      pg_catalog.jsonb_build_object('business_area_id', v_row.business_area_id, 'business_area_none', v_row.business_area_none), null, null, v_after);
+      pg_catalog.jsonb_build_object('business_area_id', v_row.business_area_id, 'business_area_none', v_row.business_area_none), 0, 0, v_after);
     return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object(
       'ok', true, 'kind', 'report', 'id', v_id, 'version', v_after, 'action', 'edit', 'what', 'area',
       'name', (select pg_catalog.left(s.name, 100) from public.app_spaces s where s.id = v_target and s.workspace_id = p_ws)));
@@ -336,7 +336,7 @@ begin
     end if;
     select m.updated_at into v_after from public.app_meetings m where m.id = v_id and m.workspace_id = p_ws;
     perform private.app_mcp_write_note(p_ws, p_tool, 'report', v_id, null, 'edit',
-      pg_catalog.jsonb_build_object('links', v_list), null, null, v_after);
+      pg_catalog.jsonb_build_object('links', v_list), 0, 0, v_after);
     return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object(
       'ok', true, 'kind', 'report', 'id', v_id, 'version', v_after, 'action', 'edit', 'what', 'org',
       'name', (select pg_catalog.left(o.name, 100) from public.app_suborganizations o where o.id = v_target and o.workspace_id = p_ws)));

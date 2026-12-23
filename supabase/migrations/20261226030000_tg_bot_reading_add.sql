@@ -154,7 +154,7 @@ begin
   end if;
   perform private.app_mcp_write_note(v_ws, 'tgb_reading_add', 'reading', v_id, null,
     case when v_created then 'create' when v_memo_added then 'append' else 'read' end,
-    null, null, case when v_memo_added then pg_catalog.char_length(v_memo) else null end, v_after);
+    null, 0, case when v_memo_added then pg_catalog.char_length(v_memo) else 0 end, v_after);
   return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'kind', 'reading', 'id', v_id, 'version', v_after,
     'action', case when v_created then 'create' when v_memo_added then 'append' else 'read' end,
     'created', v_created, 'title', v_title, 'site', v_site,

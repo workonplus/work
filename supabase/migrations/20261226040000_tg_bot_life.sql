@@ -371,7 +371,7 @@ begin
     raise exception using errcode = '22023', message = 'BAD_INPUT';
   end if;
 
-  perform private.app_mcp_write_note(v_ws, 'tgb_habit_set', 'habit', v_target, v_day, v_action, null, null, null, v_after);
+  perform private.app_mcp_write_note(v_ws, 'tgb_habit_set', 'habit', v_target, v_day, v_action, null, 0, 0, v_after);
   return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'kind', 'habit', 'id', v_target, 'track_id', v_id,
     'day', v_day, 'version', v_after, 'action', v_action, 'fresh', v_mode = 'new'));
 end
@@ -596,7 +596,7 @@ begin
     returning id, updated_at into v_id, v_after;
     v_action := 'create';
   end if;
-  perform private.app_mcp_write_note(v_ws, 'tgb_plant_record_add', 'plant_record', v_id, v_day, v_action, null, null, null, v_after);
+  perform private.app_mcp_write_note(v_ws, 'tgb_plant_record_add', 'plant_record', v_id, v_day, v_action, null, 0, 0, v_after);
   return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'kind', 'plant_record', 'id', v_id, 'note_id', v_note,
     'day', v_day, 'version', v_after, 'action', v_action, 'fresh', v_action = 'create'));
 end

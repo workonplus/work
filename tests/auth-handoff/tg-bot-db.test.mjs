@@ -385,12 +385,12 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
    await seed('app_mcp_read_log',"insert into public.app_mcp_read_log(workspace_id, tool, status, client_key) select $1, 'tgb_alerts_due', 'ok', 'tgbot' from generate_series(1,59)",[WS_A]);
    assert.equal(await gate(key(BOT)),WS_A);await refuse(gate(key(BOT)),'RATE_LIMITED');await refuse(write(key(BOT),'tgb_recent_targets',{}),'RATE_LIMITED');
    assert.equal(await gate(key(CLAUDE)),WS_A);
-   // 하루 3000번: 오늘(한국 날짜) 2999줄이면 통과, 3000줄이면 거절.
+   // 하루 300번(일반 연결과 같음 — 예약은 깰 사람만 돌린다): 오늘(한국 날짜) 299줄이면 통과, 300줄이면 거절.
    await clearLogs();
    const dayStart="((now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul'";
-   await seed('app_mcp_read_log',`insert into public.app_mcp_read_log(workspace_id, tool, status, client_key, called_at) select $1, 'tgb_alerts_due', 'ok', 'tgbot', least(${dayStart} + g * interval '1 millisecond', now() - interval '2 minutes') from generate_series(1,2999) g`,[WS_A]);
+   await seed('app_mcp_read_log',`insert into public.app_mcp_read_log(workspace_id, tool, status, client_key, called_at) select $1, 'tgb_alerts_due', 'ok', 'tgbot', least(${dayStart} + g * interval '1 millisecond', now() - interval '2 minutes') from generate_series(1,299) g`,[WS_A]);
    const today=await count(`select count(*)::int n from public.app_mcp_read_log where called_at >= ${dayStart}`);
-   if(today===2999){assert.equal(await gate(key(BOT)),WS_A);await refuse(gate(key(BOT)),'RATE_LIMITED');}        // 자정 직후 2분은 날짜 창 밖이라 건너뜀
+   if(today===299){assert.equal(await gate(key(BOT)),WS_A);await refuse(gate(key(BOT)),'RATE_LIMITED');}        // 자정 직후 2분은 날짜 창 밖이라 건너뜀
    await clearLogs();
   });
 
