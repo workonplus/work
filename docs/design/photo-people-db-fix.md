@@ -1,7 +1,7 @@
 # 설계: 사진 '사람' 묶기 — 화면을 만들기 전에 고칠 표 구조 (PHOTO-사람 ②-2)
 
 - 요청: #3652 ③. 앞 설계 [photo-people.md](photo-people.md)(4-2절 표, 6절 순서)의 ②와 ③ 사이에 넣는 한 단계다.
-- 상태: **설계만.** migration 파일 없음, 운영 DB는 읽지도 바꾸지도 않았다. 적용은 CC가 승인형 DB workflow로 한다(`AGENTS.md` 6·7절).
+- 상태: **적용 파일까지 준비, 적용 전.** 운영 DB는 읽지도 바꾸지도 않았다. 적용은 CC가 승인형 DB workflow로 한다(`AGENTS.md` 6·7절).
 - 왜 지금: 이 표를 쓰는 화면·폰 앱 코드가 아직 없다(`app-audit/plan.md` '쓰는 곳 0'). 기록이 쌓이기 전에 고치는 편이 쉽다.
 - 아래 '확인함'은 임시 PostgreSQL 17.6에서 `20261212040000_photo_people`의 표 정의 그대로, 합성 자료로 돌려 본 것이다.
 
@@ -81,7 +81,7 @@
 
 지금 설계는 [안 모으기]를 누르면 숫자값을 바로 지운다. 그러면 되돌리기 알림을 눌러도 돌려놓을 숫자값이 없다.
 
-**권장**: 묶음 표에 `hidden_at timestamptz null` 한 칸을 더한다.
+**권장**: 묶음 표에 `hidden_at timestamptz null` 한 칸을 더한다(칸은 이번 적용 파일에 들어 있고, 정리하는 쪽은 ③·④에서 만든다).
 
 1. [안 모으기] = `hidden_at`을 지금 시각으로. 서버에 바로 저장되고 화면에서 사라진다.
 2. [되돌리기] = `hidden_at`을 비움.
@@ -91,103 +91,36 @@
 
 알아 둘 한계: 숫자값을 지우므로 **같은 사람이 새 사진에 찍히면 다시 이름 없는 묶음으로 나올 수 있다.** 앞 설계(3-4절)의 문장 "다시 묶음 대기에 안 뜨게 함"은 이미 찍힌 그 얼굴 줄에만 맞다. 새 사진까지 막으려면 그 얼굴의 숫자값을 남겨야 해서 '지우면 완전히 지운다'와 부딪힌다. 이 설계는 지우는 쪽을 따른다.
 
-## 4. SQL 초안
+## 4. 적용 파일
 
-임시 DB에서 돌려 본 것이다(3절의 `hidden_at` 두 줄은 돌려 보지 않음). 실제 migration은 짝 파일 5개, 사전·사후 확인, `schema_migrations` 기록과 함께 따로 만든다.
+`supabase/migrations/20261224210000_photo_people_keep_faces.sql`과 짝 파일 5개(`docs/20261224210000_photo_people_keep_faces.*`). 적용은 CC가 승인형 workflow로 한다.
 
-```sql
-alter table public.app_photo_faces
-  add constraint app_photo_faces_ws_id_key unique (workspace_id, id);
-alter table public.app_photo_faces
-  drop constraint app_photo_faces_cand_fkey,
-  drop constraint app_photo_faces_cluster_fkey,
-  drop constraint app_photo_faces_state_check;
-alter table public.app_photo_faces
-  add constraint app_photo_faces_cand_fkey foreign key (workspace_id, cand_person_id)
-    references public.app_photo_people (workspace_id, id) on delete set null (cand_person_id),
-  add constraint app_photo_faces_cluster_fkey foreign key (workspace_id, cluster_id)
-    references public.app_photo_clusters (workspace_id, id) on delete set null (cluster_id),
-  add constraint app_photo_faces_state_check check (
-    (state = 'cluster' and person_id is null and cand_person_id is null)
-    or (state = 'pending' and person_id is null and cluster_id is null)
-    or (state in ('auto', 'me') and person_id is not null and cluster_id is null and cand_person_id is null)
-    or (state = 'ignored' and person_id is null and cluster_id is null and cand_person_id is null and embedding is null));
+### 얼굴 자료가 나가는 길
 
--- 3절 [안 모으기]
-alter table public.app_photo_clusters add column hidden_at timestamptz;
-grant update (hidden_at) on table public.app_photo_clusters to authenticated;
+이름·얼굴 숫자값·얼굴 번호가 갈 수 있는 곳은 **주인의 로그인으로 여는 화면과 폰 앱뿐**이다.
 
-create table public.app_photo_face_nots (
-  workspace_id uuid not null references public.app_workspaces(id) on delete cascade,
-  face_id uuid not null, person_id uuid not null,
-  created_at timestamptz not null default now(),
-  constraint app_photo_face_nots_pkey primary key (face_id, person_id),
-  constraint app_photo_face_nots_face_fkey foreign key (workspace_id, face_id) references public.app_photo_faces (workspace_id, id) on delete cascade,
-  constraint app_photo_face_nots_person_fkey foreign key (workspace_id, person_id) references public.app_photo_people (workspace_id, id) on delete cascade);
-create index app_photo_face_nots_person_idx on public.app_photo_face_nots (workspace_id, person_id);
-alter table public.app_photo_face_nots enable row level security;
-revoke all on table public.app_photo_face_nots from public, anon, authenticated, service_role;
-grant select, delete on table public.app_photo_face_nots to authenticated;
-grant insert (workspace_id, face_id, person_id) on table public.app_photo_face_nots to authenticated;
-create policy photo_face_nots_owner_all on public.app_photo_face_nots for all to authenticated
-  using (private.app_is_workspace_owner(workspace_id))
-  with check (private.app_is_workspace_owner(workspace_id) and private.app_workspace_has_feature(workspace_id, 'photo_people'));
-
-create function public.app_photo_people_merge(p_from uuid, p_to uuid) returns jsonb language plpgsql security invoker set search_path = '' as $f$
-declare ws uuid; who text; undo jsonb;
-begin
-  if p_from is null or p_to is null or p_from = p_to then raise exception 'PHOTO_PEOPLE_MERGE_INPUT'; end if;
-  perform 1 from public.app_photo_people where id in (p_from, p_to) order by id for update;
-  select workspace_id, name into ws, who from public.app_photo_people where id = p_from;
-  if ws is null or not exists (select 1 from public.app_photo_people where id = p_to and workspace_id = ws) then raise exception 'PHOTO_PEOPLE_MERGE_GONE'; end if;
-  select jsonb_build_object('ws', ws, 'from', p_from, 'to', p_to, 'name', who,
-    'faces', (select coalesce(jsonb_agg(id), '[]') from public.app_photo_faces where workspace_id = ws and person_id = p_from),
-    'cands', (select coalesce(jsonb_agg(id), '[]') from public.app_photo_faces where workspace_id = ws and cand_person_id = p_from),
-    'from_nots', (select coalesce(jsonb_agg(face_id), '[]') from public.app_photo_face_nots where workspace_id = ws and person_id = p_from),
-    'to_nots', (select coalesce(jsonb_agg(face_id), '[]') from public.app_photo_face_nots where workspace_id = ws and person_id = p_to)) into undo;
-  update public.app_photo_faces set person_id = p_to where workspace_id = ws and person_id = p_from;
-  update public.app_photo_faces set cand_person_id = p_to where workspace_id = ws and cand_person_id = p_from;
-  insert into public.app_photo_face_nots (workspace_id, face_id, person_id)
-    select ws, face_id, p_to from public.app_photo_face_nots where workspace_id = ws and person_id = p_from on conflict do nothing;
-  delete from public.app_photo_face_nots n using public.app_photo_faces f where n.workspace_id = ws and n.person_id = p_to and f.id = n.face_id and f.person_id = p_to;
-  delete from public.app_photo_people where id = p_from;
-  return undo;
-end $f$;
-create function public.app_photo_people_unmerge(p_undo jsonb) returns void language plpgsql security invoker set search_path = '' as $f$
-declare ws uuid := (p_undo->>'ws')::uuid; a uuid := (p_undo->>'from')::uuid; b uuid := (p_undo->>'to')::uuid;
-begin
-  perform 1 from public.app_photo_people where id = b and workspace_id = ws for update;
-  if not found then raise exception 'PHOTO_PEOPLE_MERGE_GONE'; end if;
-  insert into public.app_photo_people (id, workspace_id, name) values (a, ws, p_undo->>'name');
-  update public.app_photo_faces set person_id = a where workspace_id = ws and person_id = b and id in (select v::uuid from jsonb_array_elements_text(p_undo->'faces') v);
-  update public.app_photo_faces set cand_person_id = a where workspace_id = ws and cand_person_id = b and id in (select v::uuid from jsonb_array_elements_text(p_undo->'cands') v);
-  delete from public.app_photo_face_nots where workspace_id = ws and person_id = b
-    and face_id in (select v::uuid from jsonb_array_elements_text(p_undo->'from_nots') v) and face_id not in (select v::uuid from jsonb_array_elements_text(p_undo->'to_nots') v);
-  insert into public.app_photo_face_nots (workspace_id, face_id, person_id)
-    select ws, f.id, k.p from (select v::uuid as id, a as p from jsonb_array_elements_text(p_undo->'from_nots') v union all select v::uuid, b from jsonb_array_elements_text(p_undo->'to_nots') v) k
-    join public.app_photo_faces f on f.id = k.id and f.workspace_id = ws on conflict do nothing;
-end $f$;
-revoke all on function public.app_photo_people_merge(uuid, uuid), public.app_photo_people_unmerge(jsonb) from public, anon, service_role;
-grant execute on function public.app_photo_people_merge(uuid, uuid), public.app_photo_people_unmerge(jsonb) to authenticated;
-```
-
-운영의 읽기 정책은 `20261220070100_rls_owner_once_rest`에서 `workspace_id = any (array(select private.app_my_owner_workspaces()))` 모양으로 바뀌었다. 새 표의 `using`도 그 모양으로 쓴다(초안은 옛 모양).
+| 길 | 상태 | 지키는 것 |
+| --- | --- | --- |
+| AI 연결(`mcp-read`)·원장 자동 기록·`ai-assist` | 이 표들을 부르지 않음 | 시험: 서버 함수 소스 전체에 표 이름이 없음 |
+| 기록 내보내기(`record-backup`)·공유 페이지(`share-page-read`) | 부르지 않음. 내보내기에는 '담지 않는 까닭' 한 줄만 적음(동작은 그대로라 급히 배포할 것 없음) | 같은 시험 |
+| 무리 공유(`app_collab_*`) | 부르지 않음 | 시험: 공유·AI 연결 migration에 표 이름이 없음 |
+| 운영자·`service_role`·로그인 없는 요청 | 표 권한·함수 실행 권한 없음 | DB 시험·사후 확인 |
+| 하루 한 번 도는 DB 전체 백업(`scripts/ops/backup-db-dump.sh`) | **들어간다.** `public`을 통째로 담으므로 다른 모든 표와 같다 | 이 단계에서 바꾸지 않음. 사람을 삭제해도 옛 백업에는 보관 기간 동안 남는다 |
 
 ## 5. 적용 전 확인·순서
 
-1. **사전 확인**: 세 표의 줄 수가 0인지(숫자만), 연결·검사 정의가 `20261212040000` 그대로인지. 0이 아니면 멈추고, `rejected` 줄을 짝 표로 옮기는 문장을 더한 뒤 다시 한다.
-2. **사후 확인**: 연결 셋의 지우기 규칙, 상태 검사, 새 표 RLS·정책·권한, 두 함수가 `security invoker`·`search_path ''`·authenticated만인지.
-3. **되돌리기**: 새 표·함수·칸을 지우고 옛 연결·검사로. 자리 없는 얼굴이 이미 있으면 옛 검사가 붙지 않으므로, 되돌리기는 쓰는 코드가 나가기 전까지만 간단하다.
+1. **옮기기**: 운영에 `rejected` 줄이 있다고 보고 만들었다. 0줄이어도 그대로 통과한다. 옮긴 짝 수와 바뀐 얼굴 수가 옮기기 전 `rejected` 수와 다르면 전체가 취소된다.
+2. **확인**: 사전 확인 6가지, 사후 확인 8가지(연결 지우기 규칙, 상태 검사, 새 표 RLS·정책·권한, 함수가 `security invoker`·authenticated만). 얼굴·이름 줄은 읽지 않는다.
+3. **되돌리기**: 짝 rollback은 얼굴 줄을 하나도 지우지 않는다. 옛 모양은 '아님'을 한 사람만 기억하므로 여럿이면 하나만 남고, 자리 없는 얼굴은 얼굴마다 새 묶음 하나에 넣는다.
 4. 순서: **이 단계(②-2) → ③ 화면 → ④ 자동 추가 → ⑤ 이름 찾기 → ⑥ 지우기 점검.** 화면 모양은 12/23에 고른 견본을 따른다(갈래 `docs/side-room-prototypes`의 `photo-people-prototype.md`).
 
-`tests/auth-handoff/photo-people-db.test.mjs`는 '사람·묶음을 지우면 그 얼굴 줄도'를 지키고 있다. 새 migration의 시험은 아래를 지킨다: 사람 삭제 뒤 남의 얼굴 0줄 손실 · 묶음 삭제 뒤 얼굴 손실 0 · 두 사람에게 '아님' 둘 다 남음 · 합치기와 되돌리기 왕복 · 합치는 중 끼어들기 · 남의 작업공간 거절 · `photo_people` 없으면 넣기 거절 · 작업공간 삭제 뒤 네 표 0줄.
+시험: `tests/auth-handoff/photo-people-keep-faces-db.test.mjs`(진짜 PostgreSQL 17.6). 앞 시험 `photo-people-db.test.mjs`는 앞 migration만의 모양을 지키므로 그대로 둔다.
 
 ## 6. 아직 확인하지 못한 것
 
 - 운영 세 표의 실제 줄 수와 `photo_people` 허용 여부(이 방은 운영 DB를 보지 않는다).
-- 초안 SQL이 승인형 workflow의 확장 규칙을 통과하는지. 특히 함수 본문 검사.
-- 남의 작업공간·허용 없음 거절(임시 DB에서는 주인·허용 함수를 늘 '참'인 대역으로 두었다).
-- 사람 한 명에 얼굴이 수천 개일 때 합치기 시간과 되돌리기 번호 크기.
+- 작업공간 줄을 실제로 지워 네 표가 비는지. 연결이 모두 `cascade`인 것만 확인했다(시험 바탕의 다른 표가 작업공간 삭제를 막는다).
+- 운영 서버에서의 속도. 시험 DB에서는 얼굴 5,000개 합치기와 되돌리기가 각각 1초 안이었다(되돌릴 번호 약 570KB). 처음 쓴 되돌리기는 15초가 걸려 고쳤다.
 
 ## 7. 재발 방지 점검 (`regression-checklist.md`)
 
