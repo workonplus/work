@@ -124,9 +124,9 @@ function fakeDrive(w){
 }
 // workspace-drive libraryDb와 같은 읽기·쓰기를 로그인한 본인 권한의 한 연결로. bytes = DB가 돌려준 글자 수.
 function libraryDb(c,ws,{less}){
- const stat={bytes:{},rows:{}};
+ const stat={bytes:{},rows:{},asks:[]};
  const q=async(label,sql,args)=>{const rows=(await c.query(`select to_jsonb(t) j from (${sql}) t`,args)).rows.map(x=>x.j);stat.bytes[label]=(stat.bytes[label]||0)+Buffer.byteLength(JSON.stringify(rows));stat.rows[label]=rows.length;return rows;};
- const rpc=async(label,sql,args)=>{const v=(await c.query(`select ${sql} v`,args)).rows[0].v;stat.bytes[label]=(stat.bytes[label]||0)+Buffer.byteLength(JSON.stringify(v));return v;};
+ const rpc=async(label,sql,args)=>{const v=(await c.query(`select ${sql} v`,args)).rows[0].v;if(label==='todo')stat.asks.push(Buffer.byteLength(JSON.stringify(v)));stat.bytes[label]=(stat.bytes[label]||0)+Buffer.byteLength(JSON.stringify(v));return v;};
  const db={stat,
   folders:()=>q('folders','select id,parent_id,name,sort_order,drive_folder_id from public.app_library_folders where workspace_id=$1 order by id',[ws]),
   items:()=>q('items','select document_id,folder_id,moved_at from public.app_library_folder_items where workspace_id=$1 order by document_id',[ws]),
@@ -187,6 +187,29 @@ test('library mirror todo: same moves as reading every row on real PostgreSQL, o
    for(const [k,v] of Object.entries(total))assert.ok(v>0,'판에 '+k+' 경우가 있어야 한다');
   });
 
+  await t.test('changed in the app while mirroring: that document stays, trashed folder with a revived document stays',async()=>{
+   const w={F:[{id:uid('f',1),parent_id:null,name:'가',sort_order:1,drive_folder_id:'pairFolder000001'},{id:uid('f',2),parent_id:null,name:'지움',sort_order:2,drive_folder_id:'pairFolder000002',trash:true}],
+    D:[1,2,3,4].map(i=>({id:uid('d',i),file_id:'driveFile00000'+i,deleted_at:null})),items:[1,2,3].map(i=>({document_id:uid('d',i),folder_id:uid('f',1),moved_at:LONG})).concat({document_id:uid('d',4),folder_id:uid('f',2),moved_at:LONG}),
+    disk:{[LIB]:{name:'자료실',parents:['rootFolder000001'],mimeType:FOLDER_MIME,appProperties:{[MIRROR_MARK]:'1'}},pairFolder000001:{name:'가',parents:[LIB],mimeType:FOLDER_MIME},pairFolder000002:{name:'지움',parents:[LIB],mimeType:FOLDER_MIME},
+     driveFile000001:{name:'f',parents:[LIB]},driveFile000002:{name:'f',parents:[LIB]},driveFile000003:{name:'f',parents:[LIB]},driveFile000004:{name:'f',parents:['pairFolder000002']}},failing:new Set()};
+   await load(pool,WS_A,w);
+   const plain=await mirror(w,true);assert.deepEqual([plain.out.files_moved,plain.out.folders_trashed],[3,1],'아무도 안 바꾸면 셋 옮기고 폴더 하나 보냄');
+   const c=await pool.connect();
+   try{
+    await c.query('begin');await c.query("select set_config('request.jwt.claim.sub',$1,true)",[OWNER]);await c.query('set local role authenticated');
+    const drive=fakeDrive(w),patch=drive.patch;
+    drive.patch=async(id,p)=>{if(id==='driveFile000001'){ // 첫 자료를 옮기는 사이: 2번은 폴더 밖으로, 3번은 휴지통으로, 4번은 산 폴더로
+      await c.query('delete from public.app_library_folder_items where document_id=$1',[uid('d',2)]);
+      await c.query('reset role');await c.query('set local session_replication_role=replica');
+      await c.query('update public.app_documents set deleted_at=now() where id=$1',[uid('d',3)]);await c.query('update public.app_library_folder_items set folder_id=$2 where document_id=$1',[uid('d',4),uid('f',1)]);
+      await c.query('set local session_replication_role=origin');await c.query('set local role authenticated');}
+     return patch(id,p);};
+    const out=await mirrorLibrary({libraryId:LIB,db:libraryDb(c,WS_A,{less:true}),drive,clock:()=>NOW});
+    assert.deepEqual([out.files_moved,out.folders_trashed,out.trash_kept,out.pending],[1,0,1,2]);
+    assert.deepEqual(['driveFile000002','driveFile000003'].map(f=>drive.items.get(f).parents[0]),[LIB,LIB]);assert.ok(!drive.items.get('pairFolder000002').trashed);
+   }finally{await c.query('rollback');c.release();}
+  });
+
   await t.test('bytes: nothing misplaced under 1KB, three misplaced only those three',async()=>{
    const w={F:[],D:[],items:[],disk:{},failing:new Set()};
    w.disk[LIB]={name:'자료실',parents:['rootFolder000001'],mimeType:FOLDER_MIME,appProperties:{[MIRROR_MARK]:'1'}};
@@ -199,7 +222,8 @@ test('library mirror todo: same moves as reading every row on real PostgreSQL, o
    t.diagnostic(`bytes per call: old ${sum(old.stat)} (rows items ${old.stat.rows.items}, documents ${old.stat.rows.documents}), new ${sum(less.stat)} (folders ${less.stat.bytes.folders}, todo ${less.stat.bytes.todo})`);
    assert.ok(sum(old.stat)>200000,String(sum(old.stat)));assert.ok(sum(less.stat)-less.stat.bytes.folders<1024,JSON.stringify(less.stat.bytes));
    for(const i of [5,500,900])w.disk[drv('D',i)].parents=[LIB];
-   const three=await mirror(w,true);assert.equal(three.out.files_moved,3);assert.ok(three.stat.bytes.todo<1024);
+   const three=await mirror(w,true);assert.equal(three.out.files_moved,3);assert.equal(three.stat.asks.length,4,'한 번 묻고, 옮길 셋은 옮기기 바로 앞에서 하나씩 다시');assert.ok(three.stat.asks[0]<1024);assert.ok(three.stat.bytes.todo<2048);
+   t.diagnostic(`three misplaced: todo ${three.stat.asks.join('+')} = ${three.stat.bytes.todo}`);
    const plan=await as('authenticated',OWNER,async c=>{const s=performance.now();await ask(c,{where:Object.fromEntries(w.F.map(f=>[f.drive_folder_id,w.D.filter((d,i)=>w.items[i].folder_id===f.id).map(d=>d.file_id)])),pairs:Object.fromEntries(w.F.map(f=>[f.id,f.drive_folder_id]))});return performance.now()-s;});
    t.diagnostic('function ms for 1,000 files: '+plan.toFixed(1));
   });

@@ -79,12 +79,12 @@ async function userRest(auth:string,path:string,init:RequestInit={}){
   return await r.json();
 }
 const REST_PAGE=1000;
-async function restPages(auth:string,path:string,max=200000){const out:any[]=[];for(let from=0;from<max;from+=REST_PAGE){const rows=await userRest(auth,`${path}&limit=${REST_PAGE}&offset=${from}`);const list=Array.isArray(rows)?rows:[];out.push(...list);if(list.length<REST_PAGE)return out}throw Object.assign(new Error('too many rows'),{status:413})}
+async function restPages(auth:string,path:string,max=200000){const out:any[]=[];for(let from=0;from<max;from+=REST_PAGE){const rows=await userRest(auth,`${path}&limit=${REST_PAGE}&offset=${from}`);if(!Array.isArray(rows))throw Object.assign(new Error('bad rows'),{status:502});/* 목록이 아닌 답을 '끝'으로 읽지 않는다 */out.push(...rows);if(rows.length<REST_PAGE)return out}throw Object.assign(new Error('too many rows'),{status:413})}
 const GD='https://www.googleapis.com/drive/v3/files';
 function mirrorDrive(token:string){
   const call=async(url:string,init:RequestInit={})=>{let r:Response;try{r=await fetch(url,{...init,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',...(init.headers||{})},signal:AbortSignal.timeout(15000)})}catch{throw new DriveFail(0)}if(!r.ok)throw new DriveFail(r.status);return await r.json().catch(()=>({}))};
   return {
-    get:async(id:string)=>{try{return await call(`${GD}/${encodeURIComponent(id)}?fields=id,name,parents,trashed,mimeType,appProperties&supportsAllDrives=true`)}catch(e){if(e instanceof DriveFail&&e.status===404)return null;throw e}},
+    get:async(id:string)=>{try{const d=await call(`${GD}/${encodeURIComponent(id)}?fields=id,name,parents,trashed,mimeType,appProperties&supportsAllDrives=true`);if(d?.id!==id)throw new DriveFail(0);/* 깨진 답을 '이름·자리가 다른 폴더'로 읽지 않는다 */return d}catch(e){if(e instanceof DriveFail&&e.status===404)return null;throw e}},
     children:async(parent:string)=>{const out:any[]=[];let page='',cut=false;for(let i=0;i<20;i++){const q=new URLSearchParams({q:`'${parent}' in parents and trashed=false`,fields:'nextPageToken,incompleteSearch,files(id,name,mimeType,parents,appProperties,ownedByMe)',pageSize:'1000',supportsAllDrives:'true',includeItemsFromAllDrives:'true'});if(page)q.set('pageToken',page);const d=await call(`${GD}?${q}`);for(const f of Array.isArray(d.files)?d.files:[])out.push(f);if(d.incompleteSearch===true||(!Array.isArray(d.files)&&typeof d.incompleteSearch!=='boolean'))cut=true;page=d.nextPageToken||'';if(!page)break}return page||cut?Object.assign(out,{cut:true}):out},
     // 요청 #4954 07: 20쪽을 넘었거나, 드라이브가 '다 못 찾음'(incompleteSearch)이라고 하거나, 답이 깨져 목록이 없으면 cut 표시 — 덜 온 목록으로 폴더를 휴지통에 보내지 않게(library-mirror).
     // S69-40: 부모 여러 개 바로 아래를 한 번에(폴더마다 따로 묻다가 한도를 다 써 버리던 것을 막음). 부모 id는 library-mirror가 드라이브 id 모양만 넘긴다.

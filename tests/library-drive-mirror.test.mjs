@@ -320,13 +320,92 @@ nodeTest('07 파일이 많으면 나눠 묻고 답을 모두 받은 뒤에만 �
     const drive = fakeDrive(structuredClone(init)), calls = [];
     const db = fakeDb({ folders: [{ id: F(1), parent_id: null, name: '가', sort_order: 1, drive_folder_id: 'pairA00000000001' }], documents: Array.from({ length: n }, (_, i) => ({ id: id(i), file_id: fid(i) })) });
     const todo = fakeTodo(db);
-    if (mode !== 'old') db.todo = async (...a) => { calls.push(Object.values(a[0]).flat().length); assert.deepEqual(touched(drive), [], '다 묻기 전에는 옮기지 않음'); if (mode === 'missing') return null; if (mode === 'breaks' && calls.length === 3) throw new Error('rest 500'); return todo(...a); };
+    if (mode !== 'old') db.todo = async (...a) => { calls.push(Object.values(a[0]).flat().length); if (calls.length <= 3) assert.deepEqual(touched(drive), [], '다 묻기 전에는 옮기지 않음'); if (mode === 'missing') return null; if (mode === 'breaks' && calls.length === 3) throw new Error('rest 500'); return todo(...a); };
     const r = await realMirror({ libraryId: LIB, db, drive, budgetMs: 60000 }).catch(e => e);
     return { r, calls, moved: touched(drive).map(c => c[1]) };
   };
   const old = await run('old'), less = await run('less'), missing = await run('missing'), breaks = await run('breaks');
-  assert.deepEqual(less.calls, [TODO_FILES, TODO_FILES, 5]);
+  assert.deepEqual(less.calls, [TODO_FILES, TODO_FILES, 5, 1, 1, 1], '세 번에 나눠 다 묻고, 옮길 셋만 옮기기 바로 앞에서 하나씩 다시');
   assert.deepEqual(old.moved, wrong.map(fid)); assert.deepEqual(less.moved, old.moved); assert.deepEqual(less.r, old.r);
   assert.deepEqual([missing.moved, missing.r], [old.moved, old.r]);
   assert.ok(breaks.r instanceof Error); assert.deepEqual(breaks.moved, [], '마지막 묶음이 실패하면 앞 묶음 것도 옮기지 않음');
+});
+
+// 자료 1·2: 자료실 맨 위에 있는데 '가' 폴더로 가야 함(옮길 것 둘). 지운 폴더 하나(산 자료 없음 — 온전하면 휴지통으로).
+const moveWorld = () => {
+  const drive = fakeDrive({ [LIB]: libMeta(true), pairA00000000001: folder('가', LIB), pairGone0000001: folder('지운 폴더', LIB),
+    fileMove0000001: file('1.pdf', LIB), fileMove0000002: file('2.pdf', LIB), fileDead0000001: file('지운 폴더 자료.pdf', 'pairGone0000001') });
+  const items = [{ document_id: D(1), folder_id: F(1), moved_at: OLD_AT }, { document_id: D(2), folder_id: F(1), moved_at: OLD_AT }, { document_id: D(3), folder_id: F(9), moved_at: OLD_AT }];
+  const documents = [{ id: D(1), file_id: 'fileMove0000001' }, { id: D(2), file_id: 'fileMove0000002' }, { id: D(3), file_id: 'fileDead0000001' }];
+  const db = fakeDb({ folders: [{ id: F(1), parent_id: null, name: '가', sort_order: 1, drive_folder_id: 'pairA00000000001' }], items, documents });
+  db.trashedFolders = async () => [{ id: F(9), drive_folder_id: 'pairGone0000001' }];
+  return { drive, db, items, documents };
+};
+
+nodeTest('07 반례: 살아 있는 폴더 쪽 드라이브 목록이 덜 왔으면 자료도 옮기지 않고 휴지통에도 보내지 않는다(대기로 셈), 다음에 다 오면 한다', async () => {
+  for (const less of [false, true]) for (const how of ['잘림', '실패']) {
+    const { drive, db } = moveWorld(), children = drive.children; let bad = true;
+    const run = () => realMirror({ libraryId: LIB, db: less ? { ...db, todo: fakeTodo(db) } : db, drive });
+    drive.children = async p => {
+      const all = await children.call(drive, p);
+      if (!bad || p !== 'pairA00000000001') return all;
+      if (how === '실패') throw new DriveFail(500);
+      return Object.assign(all, { cut: true });
+    };
+    const r = await run(), label = `${how}, 새 길 ${less}`;
+    assert.deepEqual([r.files_moved, r.folders_trashed, r.left, r.pending >= 2, r.stage, touched(drive).length], [0, 0, 2, true, 'list', 0], label);
+    bad = false;
+    const next = await run();
+    assert.deepEqual([next.files_moved, next.folders_trashed, next.pending], [2, 1, 0], label);
+  }
+});
+
+nodeTest('07 드라이브에서 아주 지워진 옛 짝(목록이 늘 404)이 있어도 산 자료 옮기기는 막히지 않는다 — 폴더만 휴지통에 보내지 않음', async () => {
+  for (const less of [false, true]) {
+    const { drive, db } = moveWorld();
+    db.trashedFolders = async () => [{ id: F(8), drive_folder_id: 'pairPurged000001' }, { id: F(9), drive_folder_id: 'pairGone0000001' }];
+    // 운영처럼 여러 부모를 한 번에 묻고, 없는 부모가 섞이면 그 묶음이 통째로 실패한다.
+    drive.list = async parents => { if (parents.includes('pairPurged000001')) throw new DriveFail(404); return (await Promise.all(parents.map(p => drive.children(p)))).flat(); };
+    const r = await realMirror({ libraryId: LIB, db: less ? { ...db, todo: fakeTodo(db) } : db, drive });
+    assert.deepEqual([r.files_moved, r.folders_trashed], [2, 0], `새 길 ${less}`);
+  }
+});
+
+nodeTest('07 반례: 목록이 잘린 부모 안에는 새 짝 폴더를 만들지 않는다(잘린 쪽에 같은 이름 폴더가 있을 수 있음)', async () => {
+  const drive = fakeDrive({ [LIB]: libMeta(true), sameName00000001: folder('가', LIB), fileMove0000001: file('1.pdf', LIB) }), children = drive.children;
+  drive.children = async p => Object.assign((await children.call(drive, p)).filter(c => c.id !== 'sameName00000001'), { cut: true });
+  const db = fakeDb({ folders: [{ id: F(1), parent_id: null, name: '가', sort_order: 1, drive_folder_id: null }], items: [{ document_id: D(1), folder_id: F(1), moved_at: OLD_AT }], documents: [{ id: D(1), file_id: 'fileMove0000001' }] });
+  const r = await realMirror({ libraryId: LIB, db, drive });
+  assert.deepEqual([r.folders_made, r.files_moved, r.pending >= 1, db.rows[0].drive_folder_id], [0, 0, true, null]);
+});
+
+nodeTest('07 반례: 맞추는 도중 사용자가 앱에서 옮기거나 지운 자료는 옛 자리로 보내지 않는다(새 길)', async () => {
+  const changes = {
+    '맨 위로 옮김': w => { w.items.splice(1, 1); },
+    '다른 폴더로 옮김': w => { w.items[1].folder_id = F(2); },
+    '휴지통에 넣음': w => { w.documents.splice(1, 1); },
+    '휴지통 폴더로': w => { w.items[1].folder_id = F(9); },
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const w = moveWorld(), ask = fakeTodo(w.db), patch = w.drive.patch;
+    w.db.rows.push({ id: F(2), parent_id: null, name: '나', sort_order: 2, drive_folder_id: 'pairB00000000002' }); w.drive.items.set('pairB00000000002', folder('나', LIB));
+    // 첫 자료를 옮기는 사이 둘째 자료를 사용자가 바꾼다.
+    w.drive.patch = async function (id, p) { if (id === 'fileMove0000001') change(w); return patch.call(this, id, p); };
+    const r = await realMirror({ libraryId: LIB, db: { ...w.db, todo: ask }, drive: w.drive });
+    assert.equal(r.files_moved, 1, name); assert.deepEqual(w.drive.items.get('fileMove0000002').parents, [LIB], name);
+    assert.equal(w.drive.calls.some(c => c[0] === 'patch' && c[1] === 'fileMove0000002'), false, name);
+  }
+});
+
+nodeTest('07 반례: 맞추는 도중 지운 폴더의 자료를 산 자리로 옮겼거나 다시 묻기가 실패하면 그 폴더를 휴지통에 보내지 않는다(새 길)', async () => {
+  const w = moveWorld(), ask = fakeTodo(w.db), patch = w.drive.patch;
+  w.drive.patch = async function (id, p) { if (id === 'fileMove0000002') w.items[2].folder_id = F(1); return patch.call(this, id, p); };
+  const r = await realMirror({ libraryId: LIB, db: { ...w.db, todo: ask }, drive: w.drive });
+  assert.deepEqual([r.files_moved, r.folders_trashed, r.trash_kept], [2, 0, 1]);
+  // 다시 묻기가 오류·모자란 답·함수 사라짐(null): 오류면 멈추고, null이면 남긴다. 어느 쪽도 더 옮기거나 보내지 않는다.
+  for (const [name, answer] of Object.entries({ 오류: () => { throw new Error('rest 500'); }, '빈 답': () => ({}), 사라짐: () => null })) {
+    const v = moveWorld(), first = fakeTodo(v.db); let n = 0;
+    await realMirror({ libraryId: LIB, db: { ...v.db, todo: async (...a) => n++ ? answer() : first(...a) }, drive: v.drive }).catch(() => {});
+    assert.ok(n >= 2, name); assert.deepEqual(touched(v.drive), [], name);
+  }
 });

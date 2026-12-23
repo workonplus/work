@@ -177,7 +177,8 @@ export function topDown(folders) {
  *  db.setDrive(id, drive, expect) → {ok, taken?}
  *  drive.get(id) → meta|null, drive.children(parentId) → [{id,name,mimeType,parents}], drive.createFolder(name,parent) → id,
  *  drive.list?(parentIds[]) → 그 부모들 바로 아래 전부(한 번에 묻기, 없으면 children을 하나씩),
- *    list·children 답 배열에 cut:true가 붙으면 '끝까지 못 읽은 목록' — 그 부름에서는 어떤 폴더도 드라이브 휴지통에 보내지 않는다.
+ *    list·children 답 배열에 cut:true가 붙으면 '끝까지 못 읽은 목록' — 그 부름에서는 자료를 옮기지 않고(대기로 셈), 그 부모 안에 새 폴더를 만들지 않고,
+ *    어떤 폴더도 드라이브 휴지통에 보내지 않는다. 목록 읽기 실패도 같다(휴지통 폴더 쪽만 실패하면 자료는 옮기고 폴더만 남긴다).
  *  drive.patch(id, {name?, addParents?, removeParents?, appProperties?, trashed?}) — 실패는 DriveFail(status) throw.
  *  db.renameFolder?(id, name), db.moveFolder?(id, parentId|null) — S69-52 드라이브에서 바뀐 것을 자료실이 따라갈 때(없으면 따라가지 않고 conflicts로 셈).
  *  drive.createFolder(name, parent, appProperties?) — S69-52 새 짝 폴더에 처음부터 표식.
@@ -261,17 +262,19 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
   // 부모 드라이브 폴더 → 바로 아래(폴더·파일). 여러 부모를 한 번에 묻는다.
   const kids = new Map();
   let partial = false; // 드라이브 목록을 끝까지 못 읽음(실패·쪽 끊김) → 이번에는 폴더를 휴지통에 보내지 않는다
+  let short = false; // 그 가운데 살아 있는 폴더 쪽 목록이 모자람 → 이번에는 자료도 옮기지 않는다
+  const cutOf = new Set(); // 목록이 잘린 부모
   async function listMany(parents) {
     const need = [...new Set(parents)].filter(p => !kids.has(p));
     for (let i = 0; i < need.length; i += PARENTS_PER_LIST) {
       const batch = need.slice(i, i + PARENTS_PER_LIST);
       if (typeof drive.list === 'function') {
         const all = await drive.list(batch);
-        if (!Array.isArray(all) || all.cut) partial = true;
+        if (!Array.isArray(all) || all.cut) { partial = true; for (const p of batch) cutOf.add(p); }
         for (const p of batch) kids.set(p, []);
         for (const c of Array.isArray(all) ? all : []) for (const p of Array.isArray(c.parents) ? c.parents : []) if (kids.has(p) && batch.includes(p)) kids.get(p).push(c);
       } else {
-        for (const p of batch) { const all = await drive.children(p); if (all?.cut) partial = true; kids.set(p, all); }
+        for (const p of batch) { const all = await drive.children(p); if (!Array.isArray(all) || all.cut) { partial = true; cutOf.add(p); } kids.set(p, Array.isArray(all) ? all : []); }
       }
     }
   }
@@ -290,7 +293,7 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
   let level = byParent.get('') || [];
   while (level.length && !out.stopped && !out.more) {
     const parents = level.map(f => f.parent_id ? pair.get(f.parent_id) : libraryId).filter(Boolean);
-    try { await listMany(parents); } catch (e) { failed(e, 'list'); }
+    try { await listMany(parents); } catch (e) { short = true; failed(e, 'list'); }
     const next = [];
     for (const f of level) {
       if (out.stopped) break;
@@ -310,6 +313,7 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
         }
         if (!meta) {
           const reuse = childrenOf(parent).find(c => c.mimeType === FOLDER_MIME && c.name === f.name && !used.has(c.id));
+          if (!reuse && cutOf.has(parent)) { out.stage = out.stage || 'list'; out.pending++; continue; } // 잘린 쪽에 같은 이름 폴더가 있을 수 있다 — 또 만들지 않는다
           const made = reuse ? reuse.id : await drive.createFolder(f.name, parent, { [SYNC_NAME]: nameSig(f.name), [SYNC_PARENT]: parent });
           if (!reuse) { out.folders_made++; if (kids.has(parent)) kids.get(parent).push({ id: made, name: f.name, mimeType: FOLDER_MIME, parents: [parent], appProperties: { [SYNC_NAME]: nameSig(f.name), [SYNC_PARENT]: parent } }); kids.set(made, []); }
           const saved = await db.setDrive(f.id, made, id);
@@ -360,13 +364,19 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
       try { gone = [...new Set((await db.trashedFolders()).map(f => f?.drive_folder_id).filter(d => isDriveId(d) && d !== libraryId && !used.has(d)))]; }
       catch (e) { failed(e, 'trash'); gone = null; }
     }
-    try { await listMany([...managed, ...(gone || [])]); } catch (e) { partial = true; failed(e, 'list'); }
+    try { await listMany([...managed, ...(gone || [])]); } catch (e) {
+      partial = true; failed(e, 'list');
+      // 휴지통 폴더 쪽(드라이브에서 아주 지워진 짝 등)이 실패해 살아 있는 폴더 목록까지 못 읽었으면 그것만 다시 — 계속 실패하는 옛 짝 하나가 옮기기를 영영 막지 않게.
+      try { await listMany(managed); } catch { short = true; }
+    }
+    if (managed.some(p => cutOf.has(p))) short = true;
     if (!out.stopped) {
       const where = new Map(), parentsOf = new Map(), notOwned = new Set();
       for (const folderId of [...managed, ...(gone || [])]) for (const c of childrenOf(folderId)) if (c.mimeType !== FOLDER_MIME) { where.set(c.id, folderId); parentsOf.set(c.id, Array.isArray(c.parents) && c.parents.length ? c.parents : [folderId]); if (c.ownedByMe === false) notOwned.add(c.id); }
       // 어긋난 자료만 DB에서 받는다. DB 함수가 아직 없으면(null) 지금까지처럼 연결 줄·자료를 모두 읽는다. 뒤의 규칙은 두 길이 같다.
       const goneFiles = [...new Set((gone || []).flatMap(d => childrenOf(d).filter(c => c.mimeType !== FOLDER_MIME).map(c => c.id)))];
-      const less = await misplacedOnly(db, { where, pairs: Object.fromEntries(folders.map(f => [f.id, pair.get(f.id) ?? null])), libraryId, goneFiles });
+      const pairs = Object.fromEntries(folders.map(f => [f.id, pair.get(f.id) ?? null]));
+      const less = await misplacedOnly(db, { where, pairs, libraryId, goneFiles });
       const itemOf = less ? less.itemOf : new Map((await db.items()).map(i => [i.document_id, i]));
       const followNow = clock(); // 옮긴 시각과 견주는 실제 시각(now는 시간 한도용 — 시험이 작은 수로 돌림)
       const todo = [];
@@ -384,12 +394,18 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
         // S71-05: 드라이브에서 사람이 옮긴 것(따라가기가 자료실을 고칠 것)은 덮지 않는다 — followTarget 한 곳의 규칙.
         const ft = followTarget({ item, parents: parentsOf.get(file), appPair: pair, pairOf: appOfDrive, libraryId, now: followNow });
         if (ft.to || ft.outside) { out.drive_wins++; continue; }
-        todo.push([file, cur, target]);
+        todo.push([file, cur, target, doc.id, folderId]);
       }
       out.left = todo.length;
-      for (const [file, cur, target] of todo) {
+      if (short && todo.length) { out.stage = out.stage || 'list'; out.pending += todo.length; } // 덜 읽은 목록으로는 옮기지 않는다(다음 부름에서 다시)
+      else for (const [file, cur, target, docId, folderId] of todo) {
         if (out.stopped) break;
         if (late()) { out.more = true; break; }
+        // 새 길: 옮기기 바로 앞에서 그 자료 하나만 다시 묻는다 — 맞추는 사이 앱에서 옮기거나 지운 자료를 옛 자리로 보내지 않게. 달라졌으면 다음 부름에서 다시 계산한다.
+        if (less) {
+          const again = await misplacedOnly(db, { where: new Map([[file, cur]]), pairs, libraryId, goneFiles: [] });
+          if (!again?.docs.some(x => x.id === docId && (again.itemOf.get(x.id)?.folder_id ?? null) === folderId)) { out.pending++; continue; }
+        }
         try { await drive.patch(file, { addParents: target, removeParents: cur }); out.files_moved++; out.left--; where.set(file, target); }
         catch (e) { if (cantFail(e)) { out.cant++; out.left--; } else failed(e, 'files'); }
       }
@@ -407,6 +423,12 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
           if (!kids.has(d) || !inTree.has(d)) continue;
           if (partial) { out.trash_kept++; continue; } // 덜 읽은 목록으로는 '안에 산 자료가 없다'고 말할 수 없다
           if (childrenOf(d).some(c => c.mimeType !== FOLDER_MIME && where.get(c.id) === d && liveDocs.has(c.id))) { out.trash_kept++; continue; }
+          // 새 길: 보내기 바로 앞에서 안에 남은 파일을 다시 묻는다 — 맞추는 사이 폴더를 되살렸거나 자료를 산 자리로 옮겼으면 남긴다.
+          const inside = less ? childrenOf(d).filter(c => c.mimeType !== FOLDER_MIME && where.get(c.id) === d).map(c => c.id) : [];
+          if (inside.length) {
+            const again = await misplacedOnly(db, { where: new Map(), pairs, libraryId, goneFiles: [...new Set(inside)] });
+            if (!again || again.live.size) { out.trash_kept++; continue; }
+          }
           try { await drive.patch(d, { trashed: true }); out.folders_trashed++; for (const c of childrenOf(d)) inTree.delete(c.id); }
           catch (e) { if (!cantFail(e)) failed(e, 'trash'); }
         }
