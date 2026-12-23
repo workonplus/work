@@ -358,7 +358,7 @@ test('DB 파일(정적): 다섯 함수 모두 첫머리에 문지기 + 생활 �
     else assert.match(body, /private\.app_mcp_write_note\(/);
   }
   for (const g of sql.split('\n').filter(l => /^\s*grant\b/i.test(l))) assert.match(g, /^grant execute on function private\.[a-z_]+\([a-z, ]+\) to authenticated;$/);
-  assert.equal((sql.match(/revoke all on function [^;]* from public, anon, service_role;/g) || []).length, 7);
+  assert.equal((sql.match(/revoke all on function [^;]* from public, anon, service_role;/g) || []).length, 8); // 다섯 도구 + 도움 함수 둘 + 다시 만든 tgb_undo
   assert.match(sql, /insert into supabase_migrations\.schema_migrations \(version, name, statements\)\nvalues \('20261226040000', 'tg_bot_life'/);
   assert.match(sql.trim(), /commit;$/);
   for (const k of ['precheck.sql', 'snapshot.sql', 'postcheck.sql', 'rollback.sql', 'summary.md']) assert.ok(read(`docs/20261226040000_tg_bot_life.${k}`).length > 50, k);
