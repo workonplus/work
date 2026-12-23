@@ -2518,19 +2518,23 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // NQ1: 여는 길은 [+ 새 노트]·폴더 ⋯ [새 노트]·보드 빈 곳 [새 노트 쓰기]·파일 놓기 넷이고 모두 이 창 하나(옛 입력 줄은 없다).
   // 저장하지 않고 닫은(뒤로 가기 등) 새 노트 글은 이 탭 메모리에만 두었다가 다음 [+ 새 노트] 창에 다시 채운다(옛 입력 줄이 받아 두던 것과 같음,
   // 브라우저 저장소 쓰지 않음). 파일 놓기로 연 창은 제 글만 쓰고 이 글을 건드리지 않는다. 계정·작업공간이 바뀌면 버린다.
-  let newDraft = {owner:'', text:''};
+  let newDraft = {owner:'', text:'', props:null};
   async function openNew(dropped = null) {
     if (bigWriter?.closed) { showToast('앞서 쓴 노트를 저장하는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return; }
     if (selected || busy || bigWriter || bigWindowOpen()) return;
     const owner = scope();
-    if (newDraft.owner !== owner) newDraft = {owner, text:''};
+    if (newDraft.owner !== owner) newDraft = {owner, text:'', props:null};
     const {openNoteWindow} = await import('./note-window.js');
     if (owner !== scope() || selected || bigWriter) return;
-    const mine = bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}), onClose:({saved, text:letters, late, folder}) => {
+    const mine = bigWriter = openNoteWindow({text:dropped ? '' : newDraft.text, title:'새 노트', rt, dropped, blocks:true, heading:dropped ? droppedTitle(dropped) : '', noteFolder:{label:() => folderName(addTarget()) || OUTSIDE_NAME, get:() => addTarget(), open:trigger => openAddPicker(trigger)}, noteLinks:linksFor('', {big:true}),
+      // 속성 줄(요청 4327번): 칸 세트가 있는 폴더면 만들기 창에서 값을 바로 넣는다. 그리기는 노트 열기와 같은 부품, 번호 계산은 fillAutoNumbers와 같은 nextNumber·numberValues.
+      props:{initial:dropped ? null : newDraft.props, entries:(folderId, values) => folderById(folderId) ? noteProps({props:values}, folderId, folders) : [],
+        next:prop => nextNumber(prop, numberValues(prop)), taken:(prop, value) => numberTaken(value, numberValues(prop))},
+      onClose:({saved, text:letters, late, folder, props:typed}) => {
       if (!late || bigWriter === mine) bigWriter = null;
       if (owner !== scope()) return;
       if (saved?.subs) notes = [...saved.subs, ...notes]; // 새 노트 창에서 만든 하위 노트
-      if (!dropped) newDraft = {owner, text:saved ? '' : String(letters || '')};
+      if (!dropped) newDraft = {owner, text:saved ? '' : String(letters || ''), props:saved ? null : (typed && Object.keys(typed).length ? typed : null)};
       // NOTE-주소로 가져오기: [가져오기]로 만든 노트는 폴더까지 넣은 채 만들어졌고 목록 줄은 아래 syncImported가 올린다(열지 않고 목록에 둔다).
       if (saved?.kind === 'note' && !saved.imported) { noteAdded(saved, {open:!late || (!selected && window.KPTURouter?.current === 'basket'), into:late ? folder : addTarget()}); return; }
       const again = host.querySelector('[data-note-new]'); if (again?.getClientRects().length) again.focus({preventScroll:true});
@@ -3572,7 +3576,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
         catch { failed = true; }
       }
       if (!row && owner === scope()) row = await readNoteDoc(saved.id, rt).catch(() => null);
-      if (into && !failed && row?.updated_at && owner === scope()) row = await fillAutoNumbers(row, into);
+      if (into && !failed && row?.updated_at && owner === scope()) row = await fillAutoNumbers(row, into, saved.props);
     } finally { busy = false; }
     if (owner !== scope()) return;
     if (failed) folderSay(`노트는 저장했지만 '${folderName(into) || ''}' 폴더에 넣지 못했어요. 노트 ⋯의 [폴더로 옮기기]로 옮겨 주세요.`);
@@ -3583,13 +3587,22 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   // PLT-틀 번호(자동, 설계 docs/design/plants.md 3-2): 폴더(위 폴더에서 물려받은 칸 포함)에 '번호' 칸이 있으면 새 노트에 다음 번호(P-012)를 한 번 채운다.
   //   다음 번호 = 그 칸을 가진 읽힌 노트 값 중 가장 큰 번호 + 1. 저장은 속성 줄과 같은 saveNoteProps(읽은 판 조건). 못 채우면 노트는 그대로 두고 한 줄 알림.
-  async function fillAutoNumbers(row, into) {
-    const autos = effectiveProps(into, folders).filter(p => p.type === 'autonum' && !row.props?.[p.id]);
-    if (!autos.length) return row;
+  //   새 노트 창에서 넣은 속성 값(typed — note-window.js 속성 줄 초안)도 같은 저장 한 번에 담는다: 그 폴더에 있는 칸 값만, 초안 + 비어 있는 번호 칸.
+  //   창에서 미리 채운 번호가 그사이 다른 노트에 쓰였으면 다음 번호로 바꾼다. 속성 저장이 실패해도 노트는 남고 한 줄 알림.
+  async function fillAutoNumbers(row, into, typed = null) {
+    const eff = effectiveProps(into, folders);
     const props = {...(row.props && typeof row.props === 'object' ? row.props : {})};
-    for (const p of autos) props[p.id] = nextNumber(p, numberValues(p, row.id));
+    let wrote = false, hadTyped = false;
+    for (const p of eff) {
+      const v = typed?.[p.id];
+      if (v === undefined || v === null || props[p.id] != null) continue;
+      if (p.type === 'autonum' && numberTaken(v, numberValues(p, row.id))) continue; // 아래에서 다음 번호로
+      props[p.id] = v; wrote = hadTyped = true;
+    }
+    for (const p of eff) if (p.type === 'autonum' && !props[p.id]) { props[p.id] = nextNumber(p, numberValues(p, row.id)); wrote = true; }
+    if (!wrote) return row;
     try { const saved = await saveNoteProps(row.id, {props, version:row.updated_at}, rt); return mergeNote(row, saved); }
-    catch { showToast('번호를 채우지 못했어요. 속성 줄에서 적어 주세요.'); return row; }
+    catch { showToast(hadTyped ? '노트는 저장했지만 속성을 저장하지 못했어요. 노트에서 다시 적어 주세요.' : '번호를 채우지 못했어요. 속성 줄에서 적어 주세요.'); return row; }
   }
   // 그 칸(id)을 가진 다른 노트 값들(목록에 읽힌 노트 — 휴지통 밖). 번호 겹침 막기·다음 번호가 같이 쓴다.
   const numberValues = (prop, exceptId = null) => notes.filter(n => n.id !== exceptId).map(n => n.props?.[prop.id]).filter(v => typeof v === 'string');
