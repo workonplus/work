@@ -32,10 +32,10 @@ export async function readPickNotes(rt, {family = false, onFresh = null} = {}) {
   return pick(await readNoteList(rt, {onFresh: onFresh && (list => { pick(list).then(onFresh).catch(() => {}); })}));
 }
 // 글 속까지 찾기: 글은 받지 않고 서버에 맞는 노트 번호만 묻는다(목록 줄에는 글이 없다). LIKE의 특수 글자는 글자 그대로, *는 아무 한 글자로.
-export async function findPickNotes(rt, query) {
+export async function findPickNotes(rt, query, {family = false} = {}) {
   const ws = rt.context?.read?.()?.workspace?.id; if (!ws || !query) return new Set();
   const like = query.replace(/[\\%_]/g, '\\$&').replace(/\*/g, '_');
-  const rows = await rt.api(`/rest/v1/app_notes?workspace_id=eq.${enc(ws)}&kind=eq.note&raw_text=ilike.${enc(`*${like}*`)}&select=id&order=updated_at.desc,id.desc&limit=${PICK_MAX}`, {singleFlight: false});
+  const rows = await rt.api(`/rest/v1/app_notes?workspace_id=eq.${enc(ws)}&kind=eq.note${family ? '&ai_export_allowed=is.false' : ''}&raw_text=ilike.${enc(`*${like}*`)}&select=id&order=updated_at.desc,id.desc&limit=${PICK_MAX}`, {singleFlight: false});
   return new Set((Array.isArray(rows) ? rows : []).map(n => n.id));
 }
 
@@ -80,7 +80,7 @@ export function openNotePick({anchor, rt = window.KPTURuntime, family = false, c
   };
   function askText() {
     const q = s.q;
-    findPickNotes(rt, q).then(hits => { if (s.q === q) { s.hits = hits; s.findFailed = false; paintLate(); } }, () => { if (s.q === q) { s.findFailed = true; paintLate(); } });
+    findPickNotes(rt, q, {family}).then(hits => { if (s.q === q) { s.hits = hits; s.findFailed = false; paintLate(); } }, () => { if (s.q === q) { s.findFailed = true; paintLate(); } });
   }
   // 누르는 중(손가락·마우스를 떼기 전)에 줄을 바꾸면 그 누름이 사라지므로 뗀 뒤에 그린다.
   const paintLate = () => { if (closed) return; if (pressing) waitDraw = true; else paint(); };

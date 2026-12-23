@@ -134,6 +134,8 @@ test('고르기 창의 찾기: 이름과 글 속까지 전과 같은 노트가 �
     const inText = await findPickNotes(w.rt, query); assert.deepEqual(shape(rows, {query, inText}), shape(before(w, false), {query}), query);
   }
   assert.ok(w.take().every(l => /&select=id&/.test(l.path)));
+  // 가족 고르기는 맞는 노트가 상한(1,000개)을 넘어도 가족 노트가 밀려나지 않게 서버에도 가족만 묻는다.
+  await findPickNotes(w.rt, '둘째', {family: true}); assert.match(w.take()[0].path, /&ai_export_allowed=is\.false&/);
 });
 
 test("'[[' 재료(note-links): 두 번째 창부터는 판 하나로 준비되고, 다른 기기에서 고친 이름이 보인다", async () => {
