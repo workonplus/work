@@ -37,7 +37,6 @@
 #reviewView .rr .rk-grid .rk-cover{ aspect-ratio:3/4; box-shadow:0 1px 5px color-mix(in srgb,var(--ds-photo-stage) 22%,transparent); }
 #reviewView .rr .rk-grid .rk-cover.is-month{ grid-column:1/-1; aspect-ratio:4/5; }
 @media (hover:hover) and (prefers-reduced-motion:no-preference){ #reviewView .rk-grid .rk-cover{ transition:transform .15s; } #reviewView .rk-grid .rk-cover:hover{ transform:translateY(-3px); } }
-@media (max-width:760px){ #reviewView .rr{ --rk-edge:12px; } #appView:has(> #reviewView:not(.hidden) .rk-mag){ overflow-clip-margin:12px; } } /* 폰 화면 옆 여백만큼 밖으로(앱 칸은 옆을 자르므로 그만큼만 푼다) */
 /* ---- 위 줄 ---- */
 #reviewView .rr-nav b{ white-space:nowrap; }
 #reviewView .rk-acts{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); margin-left:auto; min-width:0; }
@@ -70,9 +69,8 @@
 @media (prefers-reduced-motion:no-preference){ #reviewView .rk-in-left{ animation:rk-from-left .18s ease-out; } #reviewView .rk-in-right{ animation:rk-from-right .18s ease-out; } }
 ::view-transition{ pointer-events:none; } /* 바뀌는 동안 누른 것도 받는다 */
 ::view-transition-old(rk-cover),::view-transition-new(rk-cover){ height:100%; object-fit:cover; overflow:clip; }
-@container (max-width:639px){ /* 폰: 첫 화면 표지와 기사 사진은 화면 끝까지 */
-  #reviewView .rr .rk-cover.is-big{ width:calc(100% + var(--rk-edge,0px)*2); margin-inline:calc(var(--rk-edge,0px)*-1); }
-  #reviewView .rr .rk-mag .rr-art-ph{ width:calc(100% + (var(--rk-edge,0px) + 8px)*2); margin-inline:calc((var(--rk-edge,0px) + 8px)*-1); }
+@container (max-width:639px){ /* 폰: 기사 사진은 글보다 넓게, 표지와 같은 폭(앱 칸이 옆을 잘라 그보다 밖으로는 못 나간다) */
+  #reviewView .rr .rk-mag .rr-art-ph{ width:calc(100% + 12px); margin-inline:-6px; }
 }
 @container (min-width:640px){
   #reviewView .rk-grid{ grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:34px; }
