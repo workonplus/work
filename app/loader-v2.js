@@ -18,6 +18,9 @@
     import('./calendar-return-bridge.js')
   ]);
   if(window.__KPTU_NATIVE_BRIDGE__||window.__KPTU_CALENDAR_BRIDGE__)return;
+  // 구글 연결에서 돌아왔을 때만: 마무리 표를 로그인 확인보다 먼저 주소에서 꺼내 지운다(로그인 화면으로 가는 주소에 실리지 않게).
+  const googleReturn=/[#&]gfin=|[?&]google=(?:finish|error)/.test(location.search+location.hash)?await import('./google-connect-return.js'):null;
+  const googleTicket=googleReturn?.takeGoogleReturn();
   await runtimeReady;
   // Scrub/finish a handoff before OAuth bootstrap can inspect mixed URL input.
   await import('./auth-handoff-client.js');
@@ -89,6 +92,9 @@
   // 로그인 확인 뒤: 다음 묶음(앱 바탕·사업 공간 확인 — 로그인한 누구나 받는 것)은 첫 묶음과 함께 받아만 둔다.
   // 화면 기능 모듈(view-loader·창 그릇 등)은 사업 공간 소유자로 확인된 뒤에만 받는다(비구성원은 거절 화면만, nonmember-access 시험).
   preload(/*static-chain*/['./action-labels.js','./topbar-actions.js','./context-menu.js','./select-menu.js','./date-field.js','./team.js']);
+
+  // 구글 연결 마무리는 로그인한 이 화면이 부른다. 답을 받은 뒤에 첫 화면을 그린다(연결 안 됨을 먼저 그렸다 바꾸지 않게).
+  if(googleTicket){await googleReturn.finishGoogleReturn(window.KPTURuntime,googleTicket);if(!window.KPTURuntime.session.read()){redirectToLogin();return}}
 
   const bootSession=window.KPTURuntime.session.read();
   const bootOwner=sessionOwner(bootSession);

@@ -43,7 +43,8 @@ export const gdDescSet = (rt, driveIds, text, mode = 'set') => gdCall(rt, {actio
 export const gdDescWords = rt => gdCall(rt, {action:'desc-words'});
 // 자료실과 같은 [Drive 다시 연결](public-policy-drive drive-start → Google 동의 화면으로).
 export async function gdReconnect(rt) {
-  const d = await rt.api('/functions/v1/public-policy-drive', {method:'POST', body:{action:'drive-start'}, singleFlight:false});
+  const {googlePlatform} = await import('./google-link.js');
+  const d = await rt.api('/functions/v1/public-policy-drive', {method:'POST', body:{action:'drive-start', platform:googlePlatform()}, singleFlight:false});
   const url = d?.url || d?.auth_url;
   if (!url) throw new Error('구글 드라이브 연결 주소를 받지 못했어요.');
   location.href = url;
