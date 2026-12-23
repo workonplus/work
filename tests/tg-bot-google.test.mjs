@@ -430,7 +430,7 @@ test('정적: 지우기·되돌리기·로그가 없다, 서버 열쇠 길은 go
   assert.equal(feature.id, 'google');
   assert.deepEqual(Object.keys(feature.commands), ['할일', '일정', '오늘', '내일', '이번주']);
   for (const c of Object.values(feature.commands)) { assert.equal(typeof c.help, 'string'); assert.equal(typeof c.run, 'function'); }
-  for (const name of Object.keys(feature.actions)) assert.match(name, /^google\.[a-z.]+$/);
+  for (const name of Object.keys(feature.actions)) assert.match(name, /^google\.[A-Za-z.]+$/);
   assert.ok(!Object.keys(feature.actions).some((n) => /undo(?!ne)|delete|remove/.test(n)));
 });
 
@@ -804,4 +804,29 @@ test('날짜 풀이가 없으면 만들지 않는다(기본 feature는 commands.
   const r = await feature.commands['할일'].run(w.ctx, cmd('할일', '내일 가상 자료 보내기'));
   if (existsSync(fileURLToPath(new URL('commands.mjs', root)))) assert.match(r.text, /^할 일 만들었어요/);
   else { assert.match(r.text, /만들지 않았어요/); assert.equal(w.tasks.length, 0); }
+});
+
+test('다른 기능이 넘기는 google.taskAdd: 제목을 날짜로 풀지 않고 글자 그대로, 날짜는 오늘', async () => {
+  const w = world();
+  // 전달한 글의 첫 줄이 날짜 말로 시작해도 풀지 않는다(자료이지 명령이 아니다)
+  const reply = await act(w, 'google.taskAdd', { title: '내일 15:00 가상회의 자료 보내 주세요', notes: '가상 사람 · 12/24 09:00\n본문 둘째 줄', source: 'forward' });
+  assert.deepEqual(posts(w, '/tasks').map((p) => p.body), [{ title: '내일 15:00 가상회의 자료 보내 주세요', notes: '가상 사람 · 12/24 09:00\n본문 둘째 줄', due: '2026-12-24T00:00:00.000Z' }]);
+  assert.equal(reply.text, '할 일 만들었어요\n제목: 내일 15:00 가상회의 자료 보내 주세요\n날짜: 12/24(목)');
+  assert.equal(reply.record.kind, 'google_task');
+  assert.equal(reply.buttons, undefined);
+  assert.equal(alerts(w).length, 0);
+  assert.equal(gates(w, 'write').length, 1);
+  // 제목이 없으면 만들지 않는다. 문지기가 막으면 그 말을 한다
+  for (const d of [{}, { title: '   ' }, { title: 42 }, null]) assert.match((await act(w, 'google.taskAdd', d)).text, /만들지 않았어요/);
+  assert.equal(w.tasks.length, 1);
+  const off = world({ gate: { read: { ok: true }, write: { ok: false, code: 'NOT_ALLOWED' } } });
+  assert.equal((await act(off, 'google.taskAdd', { title: '가상 할 일' })).text, '이 연결로는 할 수 없어요. 할 일은 만들지 않았어요.');
+  assert.equal(off.log.google.length, 0);
+  // 긴 설명이 붙은 채 저장 여부를 모르면 [다시 확인]은 확인만 한다
+  const w2 = world();
+  w2.faults.push({ match: (u, m) => m === 'POST' && u.includes('/tasks'), respond: async (handle) => { await handle(); return json({}, 503); } });
+  const r2 = await act(w2, 'google.taskAdd', { title: '가상 할 일', notes: '가'.repeat(3000), source: 'forward' });
+  assert.equal(r2.text, '확인 못 했어요. 할 일이 만들어졌는지 모르겠어요.');
+  assert.match((await act(w2, 'google.recheck', allButtons(r2)[0].data)).text, /^만들어져 있어요\n제목: 가상 할 일\n날짜: 12\/24\(목\)$/);
+  assert.equal(w2.tasks.length, 1);
 });

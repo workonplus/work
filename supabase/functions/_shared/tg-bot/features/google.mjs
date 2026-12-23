@@ -278,6 +278,14 @@ export function createFeature({ parser } = {}) {
       'google.task.add': (ctx, d) => (typeof d?.title === 'string' && d.title.trim() && isDay(d.due)
         ? createTask(ctx, { title: d.title.trim(), due: d.due, time: isTime(d.time) ? d.time : null, notes: String(d.notes || '') })
         : { text: problem('BAD_INPUT', '할 일은 만들지 않았어요.') }),
+      // 다른 기능(바로 넣기의 전달한 글 → [할 일])이 넘기는 길: { title, notes, source }.
+      // 넘겨받은 제목은 자료다 — 날짜 말로 풀지 않고 글자 그대로 제목으로 쓰며, 날짜는 오늘로 둔다.
+      'google.taskAdd': (ctx, d) => {
+        const title = typeof d?.title === 'string' ? firstLine(d.title) : '';
+        return title
+          ? createTask(ctx, { title, due: kstDay(nowMs(ctx)), time: null, notes: typeof d?.notes === 'string' ? d.notes : '' })
+          : { text: problem('BAD_INPUT', '할 일은 만들지 않았어요.') };
+      },
       'google.task.done': (ctx, d) => taskDone(ctx, d, true),
       'google.task.undone': (ctx, d) => taskDone(ctx, d, false),
       'google.task.tomorrow': (ctx, d) => taskMove(ctx, String(d?.id || ''), addDays(kstDay(nowMs(ctx)), 1)),
