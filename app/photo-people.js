@@ -1,0 +1,316 @@
+// PHOTO-사람 ③-1~③-3(요청 3652번): 사진 [사람] 보기의 화면. 고른 모양 docs/design/approved/photo-people.md, 설계 docs/design/photo-people-screen.md.
+// - 목록: 맨 위 '맞는지 확인할 사진 n'(0이면 없음) → 사람(사진 많은 순) → 이름 없는 사람. 다 받은 뒤 한 번에 그린다.
+// - 맞는지 확인: 사람마다 얼굴을 한꺼번에 보고 아닌 것만 눌러 뺀다(사용자 결정 2026-12-23). 단추 하나로 저장, [되돌리기].
+// - 사진 칸·크게 보기·고르기·알림은 사진 화면(photos.js)의 것을 그대로 쓴다(ctx로 받음). 얼굴은 폰의 작은 그림을 상자 자리로 잘라 그리고 저장하지 않는다.
+import {groupAsks, faceCrop, faceSize, phoneId, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble, NAME_MAX} from './photo-people-model.mjs';
+import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, tidyAsks, nameGroup, undoName, renamePerson, hideGroup, moveFaces, undoMove, notFaces, undoNot, chooseCover, undoCover, mergePeople, unmergePeople, deletePerson} from './photo-people-data.js';
+import {askConfirm} from './small-notice.js';
+import {openFormModal} from './small-form-modal.js';
+import {compileFind} from './find-match-model.mjs';
+import {slotImg} from './img-slot.js';
+import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
+
+const FRESH_MS = 5 * 60 * 1000; // 5분 안에 받은 목록은 다시 묻지 않는다(내가 바꾼 뒤에는 다시)
+const make = (tag, className = '', text = null) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== null) n.textContent = text; return n; };
+const button = (className, attrs = {}) => { const b = make('button', className); b.type = 'button'; for (const [k, v] of Object.entries(attrs)) b.setAttribute(k, v); return b; };
+
+/**
+ * ctx: {rt, phone, host(그릴 칸), newGrid(), cell(item, i), setItems(list), items(), shown()(지금 [사람] 보기인지), hit(글자)(찾는 글에 맞는지), notify, onStage()}
+ */
+export function createPhotoPeople(ctx) {
+  const {rt, phone, host} = ctx;
+  let list = null, listAt = 0, loading = null, failed = false, run = 0, edits = 0, layer = null;
+  let at = {k: 'home'}, page = null, asks = null, homeY = 0;
+  const no = new Set();       // 확인 화면에서 '아니에요'로 누른 얼굴
+  let sending = Promise.resolve();
+
+  // 얼굴 칸: 폰의 작은 그림에서 상자 자리만 보이게. 못 받으면 공용 칸의 ↻.
+  function faceEl(face, className = 'photos-face') {
+    const box = make('span', className); box.setAttribute('aria-hidden', 'true');
+    if (!face) { box.dataset.none = ''; return box; }
+    const img = make('img'); img.alt = ''; img.decoding = 'async'; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; box.append(img);
+    const load = () => slotImg(box, img, phone.thumbUrl({phoneId: phoneId(face.key)}, faceSize(face.box)), {passive: true, onShown: () => {
+      const c = faceCrop(face.box, img.naturalWidth, img.naturalHeight); if (!c) return;
+      for (const k of ['width', 'height', 'left', 'top']) img.style[k] = `${c[k]}%`;
+    }});
+    load(); return box;
+  }
+  const head = (title, n = '') => { const h = make('h2', 'photos-pp-head', title); if (n) h.append(make('small', '', n)); return h; };
+  function backRow(title, n) {
+    const p = make('p', 'photos-fx-here photos-pp-here'), back = button('mini', {'data-pp-back': '', 'aria-label': '사람 목록으로'});
+    back.textContent = '‹ 사람'; back.addEventListener('click', leave);
+    p.append(back, make('b', '', title)); if (n) p.append(` · ${n}`); return p;
+  }
+
+  // ---- 들어가고 나오기: 뒤로가기 = 이 겹만 닫고 목록의 보던 자리로 ----
+  function go(next) {
+    if (at.k === 'home') homeY = window.scrollY || 0;
+    at = next; page = null; asks = null; no.clear(); ctx.setItems([]);
+    layer = window.KPTURouter?.layer?.open('photos-people', {reopen: () => go(next), close: () => { layer = null; if (at.k !== 'home') home(); return true; }}) || null;
+    render(); window.scrollTo?.(0, 0);
+  }
+  function home() {
+    at = {k: 'home'}; page = null; asks = null; no.clear(); ctx.setItems([]); ctx.onStage?.();
+    if (ctx.shown()) { render(); requestAnimationFrame(() => window.scrollTo?.(0, homeY)); }
+  }
+  function leave() { const l = layer; layer = null; home(); l?.close(); } // 스스로 닫을 때는 라우터가 close를 부르지 않는다
+
+  // ---- 목록 ----
+  async function loadList() {
+    const mine = run; let again; failed = false;
+    // 받는 사이 내가 바꿨으면 그 답은 옛것이라 버리고, 저장이 끝난 뒤 다시 받는다.
+    try { do { await sending; again = edits; const v = await readPeople(rt); if (mine !== run) return; if (again === edits) { list = v; listAt = Date.now(); } } while (again !== edits); }
+    catch { if (mine === run) failed = !list; }
+    finally { if (mine === run) { loading = null; if (ctx.shown() && at.k === 'home') paintHome(); } }
+  }
+  const stale = () => !list || Date.now() - listAt > FRESH_MS;
+  function person(p) {
+    const b = button('photos-pp', {'data-pp-person': p.id, 'aria-label': `${p.name}, 사진 ${p.photos}장`});
+    b.append(faceEl(p.cover), make('b', '', p.name), make('small', '', `${p.photos}장`)); b.addEventListener('click', () => go({k: 'person', id: p.id})); return b;
+  }
+  function paintHome() {
+    if (!list) { host.innerHTML = failed ? failHtml({text: '사람 목록을 읽지 못했어요.', retry: 'data-pp-retry'}) : waitHtml({rows: 4, h: 72}); return; }
+    const out = [], people = list.people.filter(p => ctx.hit(p.name));
+    if (list.asks && !ctx.finding()) {
+      const b = button('photos-pp-todo', {'data-pp-asks': ''}), row = make('span', 'photos-pp-todofaces');
+      list.people.filter(p => p.asks).slice(0, 4).forEach(p => row.append(faceEl(p.cover)));
+      b.append(row, make('b', '', '맞는지 확인할 사진'), make('i', '', String(list.asks))); b.addEventListener('click', () => go({k: 'asks'})); out.push(b);
+    }
+    if (people.length) { const g = make('div', 'photos-pps'); g.append(...people.map(person)); out.push(head('사람', `${people.length}명`), g); }
+    if (list.groups.length && !ctx.finding()) {
+      const g = make('div', 'photos-pps');
+      list.groups.forEach((x, i) => { const b = button('photos-pp', {'data-pp-group': x.id, 'aria-label': `이름 없는 사람 ${i + 1}, 사진 ${x.photos}장, 이름 붙이기`}); b.append(faceEl(x.faces[0]), make('small', '', `${x.photos}장`)); b.addEventListener('click', () => naming(x, b)); g.append(b); });
+      out.push(head('이름 없는 사람', `${list.groups.length + list.more}명`), g);
+    }
+    if (out.length) host.replaceChildren(...out); else host.innerHTML = emptyHtml(ctx.finding() ? '맞는 사람이 없어요.' : '모인 사람이 없어요.');
+  }
+
+  // ---- 이름 붙이기·바꾸기·안 모으기(③-2). 화면은 바로 바뀌고 서버는 뒤에서, 저장은 차례대로 하나씩. ----
+  const refresh = () => { if (ctx.shown() && at.k !== 'asks') render(); };
+  const again = () => { if (at.k !== 'person') return; page = null; ctx.setItems([]); }; // 그 사람 사진을 처음부터 다시 받는다
+  // apply = 화면 목록만 바꾼 새 목록, save = 서버 저장(되돌릴 것을 돌려줌), back = 서버 되돌리기. 실패하면 앞 모양으로 돌리고 서버 목록을 다시 받는다.
+  // o.page = 사진이 옮겨 가는 일이라 실패·되돌리기 뒤 그 사람 사진을 다시 받는다. o.last = 지금 되돌려도 되는지(아니면 알릴 한 줄).
+  function change(apply, text, save, back, label, o = {}) {
+    const before = list, busy = page?.busy; let got, ok = true;
+    list = apply(list); edits++; listAt = 0;
+    const revert = () => { if (!list) return; list = before; edits++; listAt = 0; if (o.page) again(); refresh(); };
+    sending = sending.then(async () => { await busy; got = await save(); }).catch(() => { ok = false; revert(); ctx.notify('저장하지 못했어요. 다시 눌러 주세요.', {error: true}); });
+    refresh();
+    ctx.notify(text, {label, undo: back && (() => {
+      const p = sending.then(async () => { if (!ok) return {silent: true}; const why = o.last?.(); if (why) return {status: 'failed', message: why}; await back(got); o.undone?.(); revert(); return true; });
+      sending = p.catch(() => { edits++; listAt = 0; }); return p;
+    })});
+  }
+  const byPhotos = l => [...l].sort((a, b) => b.photos - a.photos);
+  function join(g, p, name = '') {
+    const id = p?.id || crypto.randomUUID();
+    change(l => ({...l, groups: l.groups.filter(x => x.id !== g.id), people: byPhotos(p ? l.people.map(x => (x.id === id ? {...x, photos: x.photos + g.photos} : x)) : [...l.people, {id, name, photos: g.photos, asks: 0, cover: g.faces[0] || null}])}),
+      p ? judgedWord(p.name, g.photos, 0) : `${name} 사진 ${g.photos}장을 모았어요`, () => nameGroup(rt, g.id, id, name), got => undoName(rt, got), '이름 붙이기');
+  }
+  function nameBox(value, onType) {
+    const i = make('input', 'photos-name-in'); i.type = 'text'; i.value = value; i.maxLength = NAME_MAX; i.placeholder = '이름'; i.autocomplete = 'off'; i.setAttribute('aria-label', '이름'); i.dataset.ppName = '';
+    i.addEventListener('input', () => onType?.(cleanName(i.value)));
+    i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); (i.closest('.modal')?.querySelector('[data-sfm-ok]') || i.closest('.modal')?.querySelector('.photos-name-add'))?.click(); } });
+    return i;
+  }
+  function naming(g, trigger) {
+    let input, told = ''; const same = make('div', 'photos-name-same'), strip = make('div', 'photos-name-faces');
+    const w = openFormModal({id: 'photosPeopleName', className: 'photos-name-modal', title: `이름 붙이기 · ${g.photos}장`, okLabel: '저장', trigger,
+      fill: body => {
+        strip.append(...g.faces.map(f => faceEl(f)));
+        input = nameBox('', t => { told = ''; const find = compileFind(t); same.replaceChildren(...(t ? list.people.filter(p => find.test(p.name)).slice(0, 4) : []).map(p => {
+          const b = button('photos-name-add', {'data-pp-add': p.id}); b.append(faceEl(p.cover), make('span', '', `${p.name}에 더하기`), make('small', '', `${p.photos}장`));
+          b.addEventListener('click', () => { w.close(); join(g, p); }); return b;
+        })); });
+        body.append(strip, input, same); return '[data-pp-name]';
+      },
+      onSubmit: async () => { const name = cleanName(input.value), why = nameTrouble(name, list.people, {told}); if (why) { told = name; input.focus(); return why; } join(g, null, name); return true; }});
+    const hide = button('secondary photos-name-hide', {'data-pp-hide': ''}); hide.textContent = '안 모으기';
+    hide.addEventListener('click', () => { w.close(); change(l => ({...l, groups: l.groups.filter(x => x.id !== g.id)}), '이 사람은 안 모아요', () => hideGroup(rt, g.id, true), () => hideGroup(rt, g.id, false), '안 모으기'); });
+    w.modal.querySelector('.sfm-foot').prepend(hide);
+    // 얼굴을 더 보여 준다(목록에는 넷뿐). 못 읽으면 넷만.
+    readFaces(rt, {group: g.id}).then(v => { const seen = new Set(g.faces.map(f => f.id)); strip.append(...v.faces.filter(f => !seen.has(f.id)).slice(0, 10).map(f => faceEl(f))); }, () => {});
+  }
+  const who = () => (at.k === 'person' && list?.people.find(p => p.id === at.id)) || null;
+  function rename(trigger) {
+    const p = who(); if (!p) return; let input, told = '';
+    openFormModal({id: 'photosPeopleName', className: 'photos-name-modal', title: '이름 바꾸기', okLabel: '저장', trigger,
+      fill: body => { input = nameBox(p.name, () => { told = ''; }); body.append(input); requestAnimationFrame(() => input.select()); return '[data-pp-name]'; },
+      onSubmit: async () => {
+        const name = cleanName(input.value), why = name === p.name ? '' : nameTrouble(name, list.people, {self: p.id, told}); if (why) { told = name; input.focus(); return why; }
+        if (name !== p.name) change(l => ({...l, people: l.people.map(x => (x.id === p.id ? {...x, name} : x))}), '이름을 바꿨어요', () => renamePerson(rt, p.id, name), () => renamePerson(rt, p.id, p.name), '이름 바꾸기');
+        return true;
+      }});
+  }
+
+  // ---- 옮기기·이 사람 아님·합치기·대표 얼굴·삭제(③-3) ----
+  // 창의 뒤로가기 칸이 빠진 다음에 이어 한다(바로 이어 고르기를 끝내면 뒤로가기가 두 번 겹쳐 목록까지 나간다).
+  const closeThen = (w, run) => { const f = window.KPTUMobileModalHistory?.closeThen; if (f) f(w.modal, run); else { w.close(); run(); } };
+  const more = (id, n) => l => ({...l, people: byPhotos(l.people.map(x => (x.id === id ? {...x, photos: Math.max(0, x.photos + n)} : x)))});
+  // 사람 고르기 창. fresh = 적은 이름으로 새 사람도 만들 수 있음.
+  // stay = 누른 뒤 창을 두고 이어 묻는다(합치기: 같은 창에서 남길 이름).
+  function pick(title, skip, trigger, {fresh = false, stay = false}, on) {
+    const box = make('div', 'photos-name-same is-all');
+    const row = (face, text, n, attrs, run) => { const b = button('photos-name-add', attrs); if (face !== undefined) b.append(faceEl(face)); b.append(make('span', '', text)); if (n) b.append(make('small', '', n)); b.addEventListener('click', () => { if (stay) run(); else closeThen(w, run); }); return b; };
+    const draw = t => {
+      const find = compileFind(t), l = list.people.filter(p => p.id !== skip && (!t || find.test(p.name))).map(p => row(p.cover, p.name, `${p.photos}장`, {'data-pp-pick': p.id}, () => on(p)));
+      if (t && fresh) l.push(row(undefined, `‘${t}’ 새 사람으로`, '', {'data-pp-new': ''}, () => on(null, t)));
+      box.replaceChildren(...(l.length ? l : [make('p', 'photos-muted', fresh ? '이름을 적으면 새로 만들어요.' : '맞는 사람이 없어요.')]));
+    };
+    const w = openFormModal({id: 'photosPeopleName', className: 'photos-name-modal', title, ok: false, trigger, fill: body => { body.append(nameBox('', draw), box); draw(''); }});
+    return w;
+  }
+  // 고른 사진에서 이 사람 얼굴을 빼 화면에서 걷어 낸다. 한 사진에 같은 사람 얼굴이 둘이면 둘 다.
+  function takeOut(items) {
+    const gone = new Set(items.map(x => x.id)), faces = items.flatMap(x => page.faces.get(String(x.phoneId)) || []);
+    ctx.setItems(ctx.items().filter(x => !gone.has(x.id))); page.offset = Math.max(0, page.offset - faces.length); return faces;
+  }
+  function movePicked(items, trigger, done) {
+    const p = who(); if (!p || !items.length) return;
+    pick(`${items.length}장을 누구에게 옮길까요?`, p.id, trigger, {fresh: true}, (to, name = '') => {
+      const n = items.length, id = to?.id || crypto.randomUUID(), faces = takeOut(items); done?.();
+      change(l => { const v = more(p.id, -n)(l); return to ? more(id, n)(v) : {...v, people: byPhotos([...v.people, {id, name, photos: n, asks: 0, cover: faces[0] || null}])}; },
+        `${to?.name || name} 사진으로 ${n}장을 옮겼어요`, () => moveFaces(rt, p.id, id, faces, name), got => undoMove(rt, got), '다른 사람으로 옮기기', {page: true});
+    });
+  }
+  function notPicked(items, done) {
+    const p = who(); if (!p || !items.length) return;
+    const n = items.length, faces = takeOut(items); done?.();
+    change(more(p.id, -n), `${p.name} 사진에서 ${n}장을 뺐어요`, () => notFaces(rt, p.id, faces), got => undoNot(rt, got), '이 사람 아님', {page: true});
+  }
+  const merges = []; // 되돌릴 수 있는 합치기(최근 것이 끝). 합치기는 최근 것부터만 되돌린다(CC 결정 — 앞엣것을 먼저 되돌리면 얼굴이 엉뚱한 사람에게 남는다)
+  function mergeWith(trigger) {
+    const p = who(); if (!p) return;
+    const w = pick('누구와 합칠까요?', p.id, trigger, {stay: true}, o => {
+      w.modal.querySelector('h2').textContent = '어느 이름으로 남길까요?'; const two = make('div', 'photos-name-same');
+      two.append(...[[p, o], [o, p]].map(([keep, drop]) => { const b = button('photos-name-add', {'data-pp-keep': keep.id}); b.append(faceEl(keep.cover), make('span', '', keep.name), make('small', '', `${keep.photos}장`)); b.addEventListener('click', () => closeThen(w, () => { if (who()?.id === p.id) merged(keep, drop, p); })); return b; }));
+      w.body.replaceChildren(two); two.querySelector('button').focus();
+    });
+  }
+  function merged(keep, drop, p) {
+    const mine = {}, here = at; merges.push(mine);
+    at.id = keep.id; again();
+    change(l => ({...l, people: byPhotos(l.people.filter(x => x.id !== drop.id).map(x => (x.id === keep.id ? {...x, photos: x.photos + drop.photos, asks: x.asks + drop.asks} : x)))}),
+      `${keep.name} 사진으로 합쳤어요`, () => mergePeople(rt, drop.id, keep.id).catch(e => { merges.splice(merges.indexOf(mine), 1); here.id = p.id; throw e; }), got => unmergePeople(rt, got), '사람 합치기',
+      {page: true, last: () => (merges.at(-1) === mine ? '' : '나중에 합친 것부터 되돌려 주세요.'), undone: () => { merges.pop(); here.id = p.id; }});
+  }
+  function coverPick(trigger) {
+    const p = who(); if (!p) return; const grid = make('div', 'photos-name-covers');
+    grid.innerHTML = waitHtml({rows: 1, h: 72});
+    const w = openFormModal({id: 'photosPeopleName', className: 'photos-name-modal', title: '대표 얼굴 바꾸기', ok: false, trigger, fill: body => { body.append(grid); }});
+    sending.then(() => readFaces(rt, {person: p.id})).then(v => grid.replaceChildren(...v.faces.slice(0, 40).map(f => {
+      const b = button('photos-name-cover', {'data-pp-cover': f.id, 'aria-label': `${dayWord(f.day)} 얼굴`}); b.append(faceEl(f));
+      b.addEventListener('click', () => { w.close(); change(l => ({...l, people: l.people.map(x => (x.id === p.id ? {...x, cover: f} : x))}), '대표 얼굴을 바꿨어요', () => chooseCover(rt, p.id, f.id), got => undoCover(rt, got), '대표 얼굴 바꾸기'); }); return b;
+    })), () => { grid.innerHTML = emptyHtml('얼굴을 읽지 못했어요.'); });
+  }
+  async function remove(trigger) {
+    const p = who(); if (!p) return;
+    if (!await askConfirm(trigger, {text: `이 사람(${p.name})을 삭제할까요?`, note: '사진은 그대로예요. 이름과 얼굴 정보만 삭제되고 되돌릴 수 없어요.', ok: '삭제', danger: true}) || who()?.id !== p.id) return;
+    leave();
+    change(l => ({...l, asks: Math.max(0, l.asks - p.asks), people: l.people.filter(x => x.id !== p.id)}), '삭제했어요', () => deletePerson(rt, p.id), null, '이 사람 삭제');
+  }
+
+  // ---- 한 사람의 사진 ----
+  async function loadPage() {
+    const p = page; if (!p || p.loading || p.done) return;
+    p.loading = true; p.failed = false; let free; p.busy = new Promise(r => { free = r; }); // 옮기기 저장은 지금 받고 있는 쪽이 끝난 뒤에(건너뛰는 사진이 없게)
+    try {
+      await sending; if (page !== p) return;
+      const got = await readFaces(rt, {person: at.id}, p.offset);
+      const days = new Map(); for (const f of got.faces) { const k = phoneId(f.key); if (!p.faces.has(k)) { p.faces.set(k, []); days.set(k, f.day); } p.faces.get(k).push(f); }
+      const photos = days.size ? await phone.byIds([...days.keys()]) : [];
+      if (page !== p) return;
+      p.offset += got.read; p.done = !got.more; p.missing += days.size - photos.length;
+      const at_ = it => days.get(String(it.phoneId)) || it.day || '';
+      photos.sort((a, b) => at_(b).localeCompare(at_(a)) || String(b.taken_at || '').localeCompare(String(a.taken_at || '')));
+      ctx.setItems([...ctx.items(), ...photos]);
+    } catch { if (page === p) p.failed = true; }
+    finally { free(); if (page === p) { p.loading = false; if (ctx.shown()) paintPhotos(); } }
+  }
+  function paintPhotos() {
+    const me = who(), items = ctx.items(), p = page;
+    const out = [backRow(me?.name || '사람', me ? `${me.photos}장` : '')];
+    let i = 0;
+    for (const m of byMonth(items)) { const grid = ctx.newGrid(); for (const it of m.items) grid.append(ctx.cell(it, i++)); out.push(head(m.title), grid); }
+    host.replaceChildren(...out);
+    const tail = html => host.insertAdjacentHTML('beforeend', html);
+    if (p.failed) tail(failHtml({text: '사진을 읽지 못했어요.', retry: 'data-pp-more'}));
+    else if (!p.done) { tail(waitHtml({rows: items.length ? 1 : 3, h: 72})); watch(host.lastElementChild); }
+    else if (!items.length) tail(emptyHtml(p.missing ? '이 폰에 남아 있는 사진이 없어요.' : '사진이 없어요.'));
+    else if (p.missing) host.append(make('p', 'photos-muted', `이 폰에 없는 사진 ${p.missing}장은 빼고 보여요.`));
+  }
+  let io = null;
+  function watch(foot) { // 아래쪽이 가까워지면 다음 쪽
+    io?.disconnect(); if (page.loading) return;
+    if (typeof IntersectionObserver !== 'function') { void loadPage(); return; }
+    io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); void loadPage(); } }, {rootMargin: '600px 0px'}); io.observe(foot);
+  }
+
+  // ---- 맞는지 확인(한꺼번에 보고 아닌 것만 빼기) ----
+  async function loadAsks() {
+    const mine = asks = {loading: true, groups: []};
+    try { await sending; if (!list) list = await readPeople(rt); const got = await readAsks(rt); mine.groups = groupAsks(got, list.people); sending = sending.then(() => tidyAsks(rt, got)).catch(() => {}); } catch { mine.failed = true; }
+    mine.loading = false; if (asks === mine && ctx.shown()) paintAsks();
+  }
+  function askSection(g) {
+    const sec = make('section', 'photos-ask'), top = make('div', 'photos-ask-top'), words = make('div'), faces = make('div', 'photos-ask-faces'), save = button('primary photos-ask-save', {'data-pp-judge': g.person.id});
+    sec.setAttribute('aria-label', `${g.person.name} 맞는지 확인`);
+    words.append(make('b', '', `${g.person.name} 맞나요?`), make('small', '', `${g.faces.length}장 · 아닌 얼굴만 눌러 빼기`)); top.append(faceEl(g.person.cover), words);
+    const word = () => { save.textContent = judgeWord(g.faces.length, g.faces.filter(f => no.has(f.id)).length); };
+    for (const f of g.faces) {
+      const b = button('photos-ask-face', {'data-pp-face': f.id}), tag = make('span');
+      const mark = () => { const out = no.has(f.id); b.setAttribute('aria-pressed', String(out)); b.setAttribute('aria-label', `${dayWord(f.day)} 얼굴 빼기`); tag.textContent = out ? '아니에요' : dayWord(f.day); };
+      b.append(faceEl(f, 'photos-face is-square'), tag); mark();
+      b.addEventListener('click', () => { if (no.has(f.id)) no.delete(f.id); else no.add(f.id); mark(); word(); }); faces.append(b);
+    }
+    word(); save.addEventListener('click', () => judge(g)); sec.append(top, faces, save); return sec;
+  }
+  function paintAsks() {
+    const out = [backRow('맞는지 확인', '')];
+    if (!asks.loading && !asks.failed) out.push(...asks.groups.map(askSection));
+    host.replaceChildren(...out);
+    if (asks.loading) host.insertAdjacentHTML('beforeend', waitHtml({rows: 3, h: 72}));
+    else if (asks.failed) host.insertAdjacentHTML('beforeend', failHtml({text: '확인할 사진을 읽지 못했어요.', retry: 'data-pp-asks-retry'}));
+    else if (!asks.groups.length) host.insertAdjacentHTML('beforeend', emptyHtml('확인할 사진이 없어요.'));
+  }
+  // 화면에 바로 반영하고 서버는 뒤에서. 저장은 차례대로 하나씩(되돌리기가 앞 저장을 앞지르지 않게). 실패하면 그 묶음을 제자리에 돌려놓는다.
+  function count(g, yes, all) { edits++; list.asks = Math.max(0, list.asks + all); const p = list.people.find(x => x.id === g.person.id); if (p) { p.asks = Math.max(0, p.asks + all); p.photos = Math.max(0, p.photos + yes); } listAt = 0; }
+  // 서버에서 다시 읽는다: 저장이 중간에 끊겼으면 화면이 아는 모양과 서버가 다를 수 있다(누른 '아니에요'는 기억해 둔다).
+  const askAgain = () => { listAt = 0; edits++; asks = null; if (ctx.shown()) render(); };
+  function judge(g) {
+    const mine = asks, spot = mine.groups.indexOf(g); if (spot < 0) return;
+    const out = g.faces.filter(f => no.has(f.id)).map(f => f.id), yes = g.faces.filter(f => !no.has(f.id)).map(f => f.id);
+    const put = () => { count(g, -yes.length, g.faces.length); mine.groups.splice(Math.min(spot, mine.groups.length), 0, g); if (ctx.shown()) paintAsks(); };
+    mine.groups.splice(spot, 1); count(g, yes.length, -g.faces.length); paintAsks();
+    let ok = true;
+    sending = sending.then(() => judgeFaces(rt, g.person.id, yes, out)).catch(() => { ok = false; count(g, -yes.length, g.faces.length); askAgain(); ctx.notify('저장하지 못했어요. 다시 눌러 주세요.', {error: true}); });
+    ctx.notify(judgedWord(g.person.name, yes.length, out.length), {label: '사람 확인', undo: () => {
+      const back = sending.then(async () => { if (!ok) return {silent: true}; await undoJudge(rt, g.person.id, yes, out); if (asks === mine) put(); else { count(g, -yes.length, g.faces.length); askAgain(); } return true; });
+      sending = back.catch(askAgain); return back;
+    }});
+  }
+
+  function render() {
+    io?.disconnect(); ctx.onStage?.();
+    if (at.k === 'home') { paintHome(); if (stale() && !loading) loading = loadList(); return; }
+    if (at.k === 'asks') { if (!asks) void loadAsks(); paintAsks(); return; }
+    if (!list && !loading) loading = loadList().then(() => { if (ctx.shown() && page) paintPhotos(); });
+    if (!page) { page = {offset: 0, faces: new Map(), missing: 0, loading: false, done: false, failed: false}; void loadPage(); }
+    paintPhotos();
+  }
+  host.addEventListener('click', e => {
+    const b = e.target.closest?.('button'); if (!b || !ctx.shown()) return;
+    if (b.matches('[data-pp-retry]')) { failed = false; paintHome(); loading = loadList(); }
+    else if (b.matches('[data-pp-more]')) { page.failed = false; paintPhotos(); void loadPage(); }
+    else if (b.matches('[data-pp-asks-retry]')) { void loadAsks(); paintAsks(); }
+  });
+  return {
+    render, repaint: () => (at.k === 'person' ? paintPhotos() : render()), who, movePicked, notPicked,
+    menu: [['rename', '이름 바꾸기'], ['cover', '대표 얼굴 바꾸기'], ['merge', '다른 사람과 합치기'], ['delete', '이 사람 삭제']],
+    run: (id, trigger) => ({rename, cover: coverPick, merge: mergeWith, delete: remove})[id]?.(trigger),
+    inside: () => at.k !== 'home', photos: () => at.k === 'person',
+    // 다른 보기로 가거나 화면을 떠남: 겹을 닫고 목록 자리로(다시 그리지 않음).
+    drop({fromBack = false} = {}) { io?.disconnect(); const l = layer; layer = null; at = {k: 'home'}; page = null; asks = null; no.clear(); ctx.setItems([]); if (l && !fromBack) l.close(); },
+    reset() { run++; list = null; listAt = 0; loading = null; failed = false; homeY = 0; this.drop({fromBack: true}); },
+  };
+}

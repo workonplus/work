@@ -5,6 +5,7 @@
 import {myFeaturesOrNull} from './my-features.js';
 import {createAnchoredMenu} from './anchored-menu.js';
 import {askConfirm, notify} from './small-notice.js';
+import {saveColumns, createRowQueue, paintConflict, lostText} from './save-guard.mjs'; // 앱 점검 03: 칸마다 그 칸이 그사이 바뀌었으면 고르게
 import {seoulParts, seoulDateKey} from './meeting-time.js';
 import {word} from './brand/brand.mjs';
 import {emptyHtml} from './wait-state.js';
@@ -200,7 +201,7 @@ export function openCase(id, {fresh = false} = {}) {
   fitAllSummaries(); // 창이 보인 뒤에야 글 높이를 잴 수 있다
   if (fresh) { const t = document.querySelector('#bgTitle'); t?.focus(); t?.select(); }
 }
-export function closeCase() { if (!win) return; win = null; setVisible(false); }
+export function closeCase() { if (!win) return; const left = held.length; dropHeld(); win = null; setVisible(false); if (left && sec) paintSection(); }
 
 const seg = (field, list, cur, {cls = '', can = true, attr = 'data-bg-seg'} = {}) => `<span class="ds-seg ds-seg-sm bg-seg ${cls}" role="group">${list.map(([k, n]) =>
   `<button type="button" class="ds-seg-btn" ${attr}="${esc(field)}" data-v="${esc(k)}" aria-pressed="${cur === k}"${can ? '' : ' disabled'}>${esc(n)}</button>`).join('')}</span>`;
@@ -244,6 +245,7 @@ function paintWindow() {
   bindFileDrops(body, {canDrop: () => !!sec?.canEdit && !!win, onFiles: (kind, files) => { const x = win && findCase(win.id); if (x) void uploadFiles(fileCtx(x), x, kind, files); }});
   if (focusId) document.getElementById(focusId)?.focus({preventScroll: true});
   body.scrollTop = scroll;
+  if (!win.msg.text) paintHeld();
   fitAllSummaries();
 }
 function refreshWindow() {
@@ -310,34 +312,45 @@ function setMsg(text, error = false) {
   win.msg = {text, error};
   const el = document.querySelector('#bgModal [data-bg-msg]');
   if (el) { el.textContent = text; el.className = 'bg-msg' + (error ? ' error' : ''); el.setAttribute('role', error ? 'alert' : 'status'); }
+  if (!text) paintHeld(); // 고르기를 기다리는 칸이 있으면 그 줄을 다시
 }
 
-// 저장: 화면에 먼저, 서버가 실패하면 되돌림.
-async function saveCase(c, patch, structural = true) {
-  const keep = {}; for (const k of Object.keys(patch)) keep[k] = c[k];
-  Object.assign(c, patch);
-  changed(structural);
-  try {
-    await sec.rt.api(`/rest/v1/app_bargaining_cases?id=eq.${enc(c.id)}`, {method: 'PATCH', body: {...patch, updated_at: nowIso()}});
-    setMsg('');
-  } catch (e) {
-    Object.assign(c, keep); changed();
-    setMsg('저장하지 못했어요. ' + errText(e), true);
-  }
-}
-async function saveChild(c, table, listKey, id, patch, structural = true) {
-  const row = c[listKey].find(x => x.id === id);
-  if (!row) return;
-  const keep = {}; for (const k of Object.keys(patch)) keep[k] = row[k];
+// 저장: 화면에 먼저, 서버가 실패하면 되돌림. 같은 줄은 차례로 보낸다.
+// 앱 점검 03: 고친 칸이 그사이 다른 곳에서 바뀌었으면 저장하지 않고, 쓴 값을 칸에 둔 채 창 위 한 줄에서 고르게 한다([바뀐 글 보기]·[내 글로 저장]).
+// 고르지 않고 창을 닫으면 서버 값으로 돌아간다(저장된 것처럼 보이지 않게).
+const writing = createRowQueue();
+let held = []; // 고르기를 기다리는 저장 {c, table, row, fresh: 서버의 그 칸들, mine}
+const dropHeld = () => { for (const h of held.splice(0)) Object.assign(h.row, h.fresh); };
+async function saveRow(c, table, row, patch, structural = true, from = null) {
+  held = held.filter(h => !(h.row === row && Object.keys(patch).some(k => Object.hasOwn(h.fresh, k))));
+  const s = sec, keep = {}; for (const k of Object.keys(patch)) keep[k] = from ? from[k] : row[k] ?? null;
   Object.assign(row, patch);
   changed(structural);
   try {
-    await sec.rt.api(`/rest/v1/${table}?id=eq.${enc(id)}`, {method: 'PATCH', body: {...patch, updated_at: nowIso()}});
+    const saved = await writing(row.id, keep, patch, seen => saveColumns({api: (p, o) => s.rt.api(p, o), at: `/rest/v1/${table}?id=eq.${enc(row.id)}`, base: {...keep, id: row.id, updated_at: row.updated_at}, body: {...patch, updated_at: nowIso()}, seen}));
+    if (saved.updated_at) row.updated_at = saved.updated_at;
     setMsg('');
   } catch (e) {
-    Object.assign(row, keep); changed();
-    setMsg('저장하지 못했어요. ' + errText(e), true);
+    const fresh = e?.fresh && Object.fromEntries(Object.keys(patch).map(k => [k, e.fresh[k] ?? null]));
+    if (fresh) row.updated_at = e.fresh.updated_at;
+    if (fresh && sec === s && win?.id === c.id) { held.push({c, table, row, fresh, mine: patch}); setMsg(''); return; }
+    Object.assign(row, fresh || keep);
+    if (sec !== s) return;
+    changed();
+    if (win?.id === c.id) setMsg('저장하지 못했어요. ' + lostText(e), true); else notify(fresh ? lostText(e) : '저장하지 못했어요. ' + lostText(e), {error: true});
   }
+}
+function paintHeld() {
+  const el = document.querySelector('#bgModal [data-bg-msg]'), h = held[0];
+  if (!el || !h) return;
+  el.className = 'bg-msg error'; el.setAttribute('role', 'alert');
+  const take = () => { const i = held.indexOf(h); if (i >= 0) held.splice(i, 1); return i >= 0; };
+  paintConflict(el, {onView: () => { if (take()) { Object.assign(h.row, h.fresh); changed(); } }, onMine: () => { if (take()) void saveRow(h.c, h.table, h.row, h.mine, true, h.fresh); }});
+}
+const saveCase = (c, patch, structural = true) => saveRow(c, 'app_bargaining_cases', c, patch, structural);
+async function saveChild(c, table, listKey, id, patch, structural = true) {
+  const row = c[listKey].find(x => x.id === id);
+  if (row) await saveRow(c, table, row, patch, structural);
 }
 async function addChild(c, table, listKey, body) {
   try {

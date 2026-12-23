@@ -39,7 +39,7 @@ import {copyText} from './copy-text.js';
 import {flashDone} from './press-feedback.js';
 import {bigWindowOpen} from './big-window-open.js';
 import {startDoc, isChanged, prepareSave} from './ed-window-model.mjs';
-import {watchDraft} from './input-draft.js';
+import {watchDraft, PRIOR_SAVING} from './input-draft.js';
 
 export {bigWindowOpen};
 const ID = 'edWindow';
@@ -157,9 +157,10 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   const changed = () => isChanged(baseValue(), now()) || own();
   const say = message => { if (!closed) status.textContent = message || ''; };
   // INPUT-쓰던글임시저장: 폰이 앱을 꺼도 이어 쓰게 쓰던 글을 서버에 맡긴다. 편집기가 실리기 전에는 아직 모르는 것(undefined)이라 건너뛴다.
-  // 앞 창의 저장 소식(prior)은 이 창이 저장하는 중에는 '저장 중…'을 덮지 않고, 지울 때는 그 소식이 아직 적혀 있을 때만 지운다.
+  // 앞 창의 저장 소식(prior)은 여는 곳이 '저장하는 중'이라고 말해 둔 창(같은 종류를 다시 연 창)에만 이어서 말한다 — 상관없는 새 창에는 적지 않는다(알림과 맨 위 한 줄이 말한다).
+  // 이 창이 저장하는 중에는 '저장 중…'을 덮지 않고, 지울 때는 그 소식이 아직 적혀 있을 때만 지운다.
   let priorText = '';
-  const prior = text => { if (closed || saving || (!text && (!priorText || status.textContent !== priorText))) return; priorText = text; say(text); };
+  const prior = text => { if (closed || saving || (text !== PRIOR_SAVING && !priorText) || (!text && status.textContent !== priorText)) return; priorText = text; say(text); };
   const draftKeep = keep ? watchDraft({el: shell, resume, say, prior, look: () => closed || !editor ? undefined : changed() ? keep(editor.getValue()) : null}) : null;
 
   // 761px~: the app's own menu stays beside the window (side); the window takes only the rest.

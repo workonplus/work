@@ -57,6 +57,14 @@ test('a failed write keeps the screen value and tries again once',async()=>{
   const e=env({patchFail:true});await e.api.load();e.api.set('theme','navy');
   await e.api.flush();assert.equal(e.api.get('theme'),'navy');assert.equal(e.row,null);
 });
+test('계속 실패하면 한 번만 다시 보내고 멈춘다(쉬지 않고 되풀이하지 않음), 다음 변경 때 함께 간다',async()=>{
+  const e=env({patchFail:true}),go=async()=>{await e.fire();await new Promise(r=>setImmediate(r))}; // 예약된 보내기가 끝날 때까지
+  await e.api.load();e.calls.length=0;e.api.set('theme','navy');
+  await go();assert.equal(e.calls.length,2,'첫 번째: 읽기 1 + 쓰기 1');
+  await go();assert.equal(e.calls.length,4,'한 번 더 보내고 멈춤');
+  await go();assert.equal(e.calls.length,4,'더 부르지 않음');
+  e.api.set('calendar_view','week');await go();assert.equal(e.calls.at(-1).body.view_prefs.theme,'navy','남겨 둔 변경이 함께 감');
+});
 test('leaving the page sends pending changes at once on top of the last known server value',async()=>{
   const e=env({server:{theme:'olive'}});await e.api.load();
   e.api.set('calendar_view','month');
@@ -103,10 +111,11 @@ test('a color the server check refuses goes back to the old value and is announc
     assert.equal(e.api.status(),'ok','later saves still work');
     e.api.set('theme','ink',{rejectable:true});await e.api.flush();
     assert.equal(e.api.get('theme'),'ink');assert.deepEqual(e.row,{theme:'ink',nav_collapsed:true});
-    // A refusal for a field that did not ask for the notice keeps the old quiet behavior (no revert, no announcement).
+    // 앱 점검 03: 거절 알림을 따로 청하지 않은 칸이 거절돼도 그 칸만 되돌리고, 함께 보낸 칸과 그 뒤에 바꾼 칸은 저장된다(전에는 그 접속의 뒤 변경까지 말없이 멈췄다).
     heard.length=0;const q=env({server:{},oldCheck:true});await q.api.load();
-    q.api.set('theme','mocha');await q.api.flush();
-    assert.equal(q.api.get('theme'),'mocha');assert.equal(q.api.status(),'pending');assert.equal(heard.some(h=>h[0]==='kptu:view-prefs-rejected'),false);
+    q.api.set('theme','mocha');q.api.set('nav_collapsed',true);await q.api.flush();
+    assert.equal(q.api.get('theme'),undefined);assert.equal(q.api.status(),'ok');assert.deepEqual(heard.find(h=>h[0]==='kptu:view-prefs-rejected')?.[1],{paths:['theme']});assert.deepEqual(q.row,{nav_collapsed:true});
+    q.api.set('calendar_view','week');await q.api.flush();assert.deepEqual(q.row,{nav_collapsed:true,calendar_view:'week'});
   }finally{if(had===undefined)delete globalThis.window;else globalThis.window=had}
 });
 test('a newer choice made while the refusal was on its way is not undone',async()=>{

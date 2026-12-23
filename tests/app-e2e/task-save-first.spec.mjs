@@ -233,6 +233,7 @@ test('일정 창 [할 일]로 저장: 같은 파일 찾기가 끝나기 전에 [
   await modal.locator('#eventTaskFiles [data-gt-pick-input]').setInputFiles([png('현장1.png'), png('현장2.png')]);
   await expect.poll(() => asked).toBeGreaterThan(0);
   await page.locator('#saveEventBtn').click();
+  await expect(page.locator('#eventStatus')).toHaveText('할 일 저장 중…');
   release();
   await expect(modal).toBeHidden();
   await expect(dock(page)).toContainText('할 일에 사진 2장 올렸어요');

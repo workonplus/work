@@ -22,11 +22,12 @@ import {effectiveProps, optionOf, setValue, PROP_TEMPLATES, TEXT_MAX} from './no
 import {mergeSaved} from './life-folders.mjs';
 import {monthCells, monthLabel, monthOf, shiftMonth} from './repeat-model.mjs';
 import {noteFolderId, noteLineTitle} from './note-tree.mjs';
-import {saveNoteProps, renameNoteTitle, saveNoteDoc, setNoteWorn, readNoteDoc, detachNoteFile} from './basket-data.js';
+import {saveNoteProps, renameNoteTitle, saveNoteLetters, setNoteWorn, readNoteDoc, detachNoteFile} from './basket-data.js';
+import {saveAsking} from './save-guard.mjs'; // 앱 점검 03: 메모가 그사이 다른 곳에서 바뀌었으면 묻는다
 import {trashSubnotes} from './basket-record-delete.js';
 import {photoElement, dropLoosePhotos, isLoosePhoto, uploadDiaryPhoto, shrinkPhoto, todayKey, ownerScope} from './diary-data.js';
 import {takeLifeOpen} from './basket-note-tasks.js';
-import {quickAct, freshRead, isPending} from './quick-act.js';
+import {quickAct, freshRead, isPending, onStays, paintStay, dropStays, reapplyStays} from './quick-act.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
 import {attachThumbPhotoMenu} from './photo-thumb-menu.js';
@@ -55,6 +56,7 @@ const shirt = `<svg class="lw-act-ico" viewBox="0 0 24 24" aria-hidden="true" fo
 export function mountWardrobe(el, rt = window.KPTURuntime) {
   const S = {phase: 'idle', folders: [], notes: [], kind: null, tab: 'outfit', past: false, reason: null, open: null, asked: null, from: null, month: null, fresh: [], seq: 0, scope: ''};
   const previews = new Map(), photos = new Map(), lastPic = new Map(); // 옷 id → 방금 고른 사진(이번 접속 미리보기) / 'id:파일' → 이미 만든 사진 요소(다시 그려도 깜박이지 않게)
+  const letters = new Map(); // 옷 id → 서버에 들어갔을 수 있는 메모 글들
   const wantKind = new Map(), dirty = new Map(), lines = new Map();     // 옷 id → 서버에 아직 안 간 칸 열쇠 / 옷 하나의 서버 쓰기 줄(판 확인이 서로 부딪히지 않게 한 번에 하나)
   el.innerHTML = '<div class="lw"><div class="lw-list" data-lw-list></div><div class="lw-detail" data-lw-detail hidden></div></div><input type="file" accept="image/*" hidden data-lw-file>';
   const list = el.querySelector('[data-lw-list]'), detail = el.querySelector('[data-lw-detail]'), filePick = el.querySelector('[data-lw-file]'), frame = el.querySelector('.lw');
@@ -88,7 +90,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     try {
       const [got] = await Promise.all([freshRead(() => readWardrobe(rt)), lock.ready()]);
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
-      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; S.loaded = seq; // 이번에 새로 읽었다(시트 반영이 본다)
+      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; letters.clear(); reapplyStays(ofCloth); S.loaded = seq; // 이번에 새로 읽었다(시트 반영이 본다)
     } catch {
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
       if (S.phase !== 'ready') { S.phase = 'fail'; draw(); return; }
@@ -120,7 +122,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   function reset(scope = '') {
     S.scope = scope; S.asked = null; S.tab = 'outfit'; S.phase = 'idle'; S.folders = []; S.notes = []; S.kind = null; S.past = false; S.reason = null; S.open = null; S.from = null; S.fresh = [];
     pastLayer.sync(false); sheet.reset(); outfits.reset(); pick.stop(); for (const url of previews.values()) URL.revokeObjectURL(url);
-    previews.clear(); photos.clear(); lastPic.clear(); lost.clear(); dirty.clear(); lines.clear();
+    previews.clear(); photos.clear(); lastPic.clear(); lost.clear(); dirty.clear(); lines.clear(); letters.clear(); dropStays(ofCloth);
   }
 
   // ---------- 그리기: 목록 ----------
@@ -320,7 +322,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       detail.innerHTML = isOutfit(note) ? outfitHtml(note) : detailHtml(note); detail.dataset.lwId = note.id; detail.dataset.lwKindNow = kindId; detail.scrollTop = at; detail.querySelectorAll('.lw-memo-read').forEach(autoLink);
       if (onKind) detail.querySelector('[data-lw-kind-set]')?.focus({preventScroll: true});
     }
-    syncDetail(note);
+    syncDetail(note); paintStays();
   }
   // 열린 한 벌의 값만 맞춘다(칸을 다시 만들지 않아 쓰던 글·초점이 남는다). 글 쓰는 칸은 초점이 없을 때만 바꾼다.
   function syncDetail(note) {
@@ -423,13 +425,14 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (here() && [...all].some(k => old.props?.[k] !== next.props?.[k])) draw();
   };
   // 칸 값: 열쇠가 같으면 마지막 뜻만 가고, 보낼 때는 아직 안 간 칸을 모두 함께 보낸다. 그사이 다른 기기가 고쳤으면 그 판을 다시 읽어 내 칸만 얹는다.
-  function setProps(id, patch) {
+  // stay: 글·숫자를 쓴 칸(실패해도 쓴 값을 남긴다). 단추로 켜고 끄는 칸은 되돌린다.
+  function setProps(id, patch, {stay = false} = {}) {
     const note = noteOf(id); if (!note) return;
     const before = Object.fromEntries(Object.keys(patch).map(k => [k, note.props?.[k] ?? null]));
     const apply = values => patchNote(id, n => ({...n, props: Object.entries(values).reduce((p, [k, v]) => setValue(p, k, v), n.props)}));
     const mark = dirty.get(id) || new Set(); dirty.set(id, mark);
     // 열쇠는 칸마다: 다른 칸을 저장하는 중에 누른 칸이 실패하면 그 칸만 되돌린다(한 줄로 묶으면 먼저 저장된 칸 모양으로 돌아가 실패한 값이 화면에 남았다). 서버 쓰기는 inLine이 한 번에 하나씩.
-    void quickAct({key: `cloth:${id}:props:${Object.keys(patch).sort().join()}`, apply: () => { for (const k of Object.keys(patch)) mark.add(k); apply(patch); }, revert: () => { for (const k of Object.keys(patch)) mark.delete(k); apply(before); },
+    void quickAct({key: `cloth:${id}:props:${Object.keys(patch).sort().join()}`, apply: () => { for (const k of Object.keys(patch)) mark.add(k); apply(patch); }, revert: () => { for (const k of Object.keys(patch)) mark.delete(k); apply(before); }, stay,
       send: () => inLine(id, async () => {
         const now = noteOf(id); if (!now) return null;
         const sent = [...mark], mine = base => sent.reduce((p, k) => setValue(p, k, now.props?.[k] ?? null), base);
@@ -440,7 +443,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
           const fresh = await readNoteDoc(id, rt); if (!fresh) throw error;
           row = await saveNoteProps(id, {props: mine(fresh.props), version: fresh.updated_at}, rt);
         }
-        merge(id, row); for (const k of sent) if ((noteOf(id)?.props?.[k] ?? null) === (now.props?.[k] ?? null)) mark.delete(k);
+        merge(id, row); dropStays(key => sent.some(k => key === propKey(id, k))); for (const k of sent) if ((noteOf(id)?.props?.[k] ?? null) === (now.props?.[k] ?? null)) mark.delete(k);
         return row;
       })});
   }
@@ -470,9 +473,20 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
           now ? [] : [{label: '보기', run: ({close}) => { close(); if (here()) void shutAll().then(openPast); }}]);
       }});
   }
+  const propKey = (id, k) => `cloth:${id}:props:${k}`, ofCloth = key => key.startsWith('cloth:');
+  // 저장 안 된 칸 표시(저장 안 됨 [다시 시도])를 지금 상태에 맞춘다.
+  function paintStays() {
+    const id = detail.dataset.lwId;
+    if (id) {
+      paintStay(detail.querySelector('[data-lw-title]'), `cloth:${id}:title`); paintStay(detail.querySelector('[data-lw-memo]'), `cloth:${id}:memo`);
+      for (const input of detail.querySelectorAll('[data-lw-prop]')) paintStay(input, propKey(id, input.dataset.lwProp));
+    }
+    for (const t of list.querySelectorAll('[data-lw-memo-in]')) paintStay(t, `cloth:${t.dataset.lwMemoIn}:memo`);
+  }
+  onStays(paintStays);
   function setTitle(id, title) {
     const before = noteOf(id)?.title; if (!title || title === before) { drawDetail(); return; }
-    void quickAct({key: `cloth:${id}:title`, apply: () => patchNote(id, n => ({...n, title})), revert: () => patchNote(id, n => ({...n, title: before})),
+    void quickAct({key: `cloth:${id}:title`, stay: true, apply: () => patchNote(id, n => ({...n, title})), revert: () => patchNote(id, n => ({...n, title: before})),
       send: () => inLine(id, async () => { const row = await renameNoteTitle(id, title, rt); merge(id, row); return row; })});
   }
   function setMemo(id, text) {
@@ -483,8 +497,15 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       const t = list.querySelector(`[data-lw-memo-in="${CSS.escape(id)}"]`); if (t && t !== document.activeElement && t.value !== value) { t.value = value; fitAll(list); }
       if (S.open === id) drawDetail();
     };
-    void quickAct({key: `cloth:${id}:memo`, apply: () => put(text), revert: () => put(before),
-      send: () => inLine(id, async () => { const row = await saveNoteDoc(id, {title: noteOf(id)?.title || note.title, raw_text: text}, rt); merge(id, row); return row; })});
+    // letters: 서버에 들어갔을 수 있는 글들(처음 글과 이 화면이 보낸 글). 이것과 다르면 다른 곳에서 고친 메모라 묻는다. 아니오면 쓴 글은 칸에 남고 '저장 안 됨'이 보인다.
+    const seen = letters.get(id) || [before]; letters.set(id, seen);
+    const field = () => [detail.querySelector('[data-lw-memo]'), list.querySelector(`[data-lw-memo-in="${CSS.escape(id)}"]`)].find(t => t?.getClientRects().length) || null;
+    void quickAct({key: `cloth:${id}:memo`, stay: true, apply: () => put(text), revert: () => put(before),
+      send: () => inLine(id, async () => {
+        const known = [...seen]; seen.push(text);
+        const row = await saveAsking(base => saveNoteLetters(id, {raw_text: text, base, seen: {raw_text: known}}, rt), {id, raw_text: known.at(-1), updated_at: noteOf(id)?.updated_at}, field, here);
+        letters.delete(id); merge(id, row); return row;
+      })});
   }
   function setLook(look) {
     const r = root(); if (!r) return;
@@ -775,7 +796,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (value === undefined) { t.value = priceText(note.props?.[prop.id]); notify('숫자로 써 주세요', {error: true, record: false}); return; }
     if (prop.name === PAST_DAY && value > todayKey()) { t.value = note.props?.[prop.id] || ''; notify('보낸 날을 확인해 주세요', {error: true, record: false}); return; }
     if (prop.type === 'number') t.value = priceText(value);
-    setProps(id, {[prop.id]: value});
+    setProps(id, {[prop.id]: value}, {stay: true});
   });
 
   // 옷장을 열어 둔 채 드라이브에서 사진을 바꾸고 돌아옴(요청 4857번). PC는 창을 나란히 두면 가려지지 않으므로 창 초점도 본다.

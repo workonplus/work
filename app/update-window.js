@@ -146,10 +146,10 @@ export function openUpdateWindow({text = '', doc = null, title = '쓰기', draft
 
 // [큰 창에서 수정] on the basket update: doc (its saved form) or text (old letters, converted in memory; nothing is written by opening).
 // save({value, text}) → Promise<{ok, message?}> is the basket screen's own save (an ok closes the window). attach: {getBatch, isBusy} for [📎 첨부].
-export function openUpdateEditWindow({doc = null, text = '', save, attach = null, onClose = () => {}} = {}) {
+export function openUpdateEditWindow({doc = null, text = '', draft = false, save, attach = null, onClose = () => {}} = {}) {
   let handle = null;
   const files = attach ? attachRow({id:'edwUpdateEditAttach', getBatch:attach.getBatch, isBusy:attach.isBusy, say:message => handle?.say(message)}) : null;
-  handle = openEdWindow({title:'큰 창에서 수정', doc, text, limit:UPDATE_TEXT_MAX, foot:files?.node || null, onFiles:files ? list => files.picker.add(list) : null,
+  handle = openEdWindow({title:'큰 창에서 수정', doc, text, draft, limit:UPDATE_TEXT_MAX, foot:files?.node || null, onFiles:files ? list => files.picker.add(list) : null,
     dirty:() => (files?.pending() || 0) > 0, placeholder:'잊지 말기에 남길 것',
     save:{aria:'저장', run:({value, text: letters}) => save({value, text:letters})}, onClose});
   if (handle && files) handle.renderFiles = () => files.picker.render();
