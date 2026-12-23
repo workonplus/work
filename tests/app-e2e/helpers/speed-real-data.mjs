@@ -57,7 +57,9 @@ export function budgetTables(ws, user) {
 // marks: 목록 판을 아는 서버(요청 #4954, supabase/migrations/20261224200000_list_marks.sql 흉내) — '<표>_mark' 칸과 열쇠 범위(gte·lt)도 답한다. 끄면 그 칸이 없는 옛 서버처럼 답한다.
 export const LIST_KINDS = {note_folders: ['app_note_folders', 'id'], library_folders: ['app_library_folders', 'id'], library_items: ['app_library_folder_items', 'document_id'], documents: ['app_documents', 'id'], meetings: ['app_meetings', 'id'],
   notes: ['app_notes', 'id', r => r.kind === 'note'], updates: ['app_notes', 'id', r => r.kind === 'basket'], note_links: ['app_record_links', 'id', r => r.note_id != null], spaces: ['app_spaces', 'id'], suborgs: ['app_suborganizations', 'id']};
-export const markOf = row => createHash('md5').update(JSON.stringify(row)).digest('hex').slice(0, 16);
+// 서버처럼 큰 글 칸은 내용 대신 크기만 넣는다(업데이트의 글만 내용 그대로).
+const BIG = new Set(['extracted_text', 'transcript_text', 'transcript_doc', 'notes_doc', 'doc', 'raw_text']);
+export const markOf = row => createHash('md5').update(JSON.stringify(row, (k, v) => (BIG.has(k) && v != null && !(k === 'raw_text' && row.kind === 'basket') ? JSON.stringify(v).length : v))).digest('hex').slice(0, 16);
 export function stampLists(tables, names) {
   const out = {};
   for (const name of names || []) {
@@ -72,7 +74,7 @@ export function stampLists(tables, names) {
 export function selectRows(tables, table, params, {marks = false} = {}) {
   let rows = tables[table];
   if (!rows) return null;
-  const mark = table + '_mark';
+  const mark = `m:${table}_mark`;
   for (const [key, raw] of params) {
     if (['select', 'order', 'limit', 'offset', 'or', 'and'].includes(key)) continue;
     const json = /^metadata->>(\w+)$/.exec(key);
@@ -87,9 +89,10 @@ export function selectRows(tables, table, params, {marks = false} = {}) {
   const from = Number(params.get('offset') || 0), limit = Math.min(1000, Number(params.get('limit') || 1000));
   // PostgREST처럼 고른 칸만 준다(NFT1: 노트 목록은 글 없는 가벼운 줄로 읽고 글은 따로 받는다 — 칸을 무시하면 글이 목록에 묻어 와 따로 받는 길을 못 잰다).
   // 묶어 읽기·별칭·전부(*)가 든 select는 그대로 둔다.
-  const select = params.get('select') || '';
+  // 지문 칸은 짧은 이름 m으로 고른다(m:<표>_mark). 지문을 모르는 서버(marks 끔)는 조용히 뺀다.
+  const asked = (params.get('select') || '').split(','), stamped = marks && asked.includes(mark), select = asked.filter(c => c !== mark).join(',');
   const cols = select && !/[(*:]/.test(select) ? select.split(',') : null;
-  return rows.slice(from, from + limit).map(r => (cols ? Object.fromEntries(cols.filter(c => c in r || (marks && c === mark)).map(c => [c, marks && c === mark ? markOf(r) : r[c]])) : r));
+  return rows.slice(from, from + limit).map(r => { const out = cols ? Object.fromEntries(cols.filter(c => c in r).map(c => [c, r[c]])) : r; return stamped ? {...out, m: markOf(r)} : out; });
 }
 // 원드라이브 사진: 하루 30장씩 찍은 날 최근부터.
 export const REAL_PHOTOS = range(REAL_COUNTS.photos, i => {

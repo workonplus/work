@@ -88,7 +88,7 @@
   "body": 0
  },
  "app/report-list-read.js": {
-  "star": 1,
+  "star": 3,
   "body": 1
  },
  "app/suborganizations.js": {
@@ -104,7 +104,7 @@
   "body": 0
  },
  "app/team.js": {
-  "star": 6,
+  "star": 2,
   "body": 0
  },
  "app/workflow-ai-v3.js": {
