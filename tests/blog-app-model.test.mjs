@@ -173,7 +173,11 @@ test('blogBlocks: 달력 블록은 보기 종류만 남고 기준 날짜·캘린
   assert.deepEqual(out, [{type: 'doc', doc: {v: 'ed1', doc: {type: 'doc', content: [{type: 'calendar', attrs: {view: 'week'}}]}}}]);
   const {noteBlocks} = await import('../supabase/functions/share-page-read/handler.ts');
   assert.deepEqual(noteBlocks(note), out);
-  const letters = {raw_text: '[달력: 한 달 · 2031년 2월(오늘 따라감)]\n끝', doc: null};
+  const marked = {raw_text: '', doc: {v: 'ed1', doc: {type: 'doc', content: [{type: 'paragraph', content: [{type: 'text', text: '글', marks: [note.doc.doc.content[0], {type: 'strong'}]}]}]}}};
+  assert.deepEqual(blogBlocks(marked)[0].doc.doc.content, [{type: 'paragraph', content: [{type: 'text', text: '글', marks: [{type: 'strong'}]}]}]);
+  assert.deepEqual(noteBlocks(marked), blogBlocks(marked));
+  const letters = {raw_text: '[달력: 한 달 · 2031년 2월(오늘 따라감)]\n- [달력: 한 주 · 2031년 2월 3일~9일] | 옆 칸', doc: null};
+  assert.deepEqual(blogBlocks(letters)[0].doc.doc.content.map(p => p.content[0].text), ['[달력]', '- [달력] | 옆 칸']);
   assert.deepEqual(blogBlocks(letters), noteBlocks(letters));
   assert.doesNotMatch(JSON.stringify(blogBlocks(letters)), /2031/);
 });

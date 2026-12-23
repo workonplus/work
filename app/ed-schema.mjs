@@ -258,11 +258,12 @@ function publicCalendar(n) {
   var view = isObject(n.attrs) ? n.attrs.view : '';
   return {type:'calendar', attrs:{view:CALENDAR_VIEWS.indexOf(view) >= 0 ? view : 'month'}};
 }
-// 서식 없는 노트 글(raw_text)이 공개 글로 나갈 때. 달력 블록이 글자 사본에 남긴 줄([달력: 한 달 · 2026년 12월(오늘 따라감)])은 기준 날짜를 빼고 [달력]만 남긴다.
+// 서식 없는 노트 글(raw_text)이 공개 글로 나갈 때. 달력 블록이 글자 사본에 남긴 글([달력: 한 달 · 2026년 12월(오늘 따라감)])은
+// 줄 중간(표 칸·목록)에 있어도 기준 날짜를 빼고 seat(기본 [달력], 링크 미리보기는 빈 글)만 남긴다.
 export const CALENDAR_TEXT = '[달력]';
-const CALENDAR_LINE = /^[ \t]*\[달력: (?:한 달|한 주|하루) · [^\r\n]*\][ \t]*$/gm;
-export function publicLetters(text) {
-  return typeof text === 'string' ? publicText(text).replace(CALENDAR_LINE, CALENDAR_TEXT) : '';
+const CALENDAR_LINE = /\[달력: (?:한 달|한 주|하루) · [^\]\r\n]*\]/g;
+export function publicLetters(text, seat) {
+  return typeof text === 'string' ? publicText(text).replace(CALENDAR_LINE, seat === undefined ? CALENDAR_TEXT : seat) : '';
 }
 export function publicValue(value, depth) {
   var d = depth || 0, i;
@@ -281,8 +282,11 @@ export function publicValue(value, depth) {
   for (i = 0; i < keys.length; i++) {
     var k = keys[i], v = value[k];
     if (k === 'marks' && Array.isArray(v)) {
-      var marks = v.filter(function (m) { return !(isObject(m) && m.type === 'link' && isObject(m.attrs) && recLinkRef(m.attrs.href)); });
-      if (marks.length || !v.length) out.marks = marks;
+      // 글자 꾸밈 자리에 낀 블록 모양 값(넣은 기록·달력)은 빼고, 남는 꾸밈도 안쪽까지 같은 거르기를 지난다.
+      var marks = v.filter(function (m) {
+        return !(isObject(m) && (m.type === 'record_embed' || m.type === 'calendar' || (m.type === 'link' && isObject(m.attrs) && recLinkRef(m.attrs.href))));
+      });
+      if (marks.length || !v.length) out.marks = publicValue(marks, d + 1);
     } else out[k] = k === 'text' ? publicValue(publicText(v), d + 1) : publicValue(v, d + 1);
   }
   return out;

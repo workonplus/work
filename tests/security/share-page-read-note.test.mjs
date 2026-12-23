@@ -234,3 +234,22 @@ test('달력만 있는 글·서식 없는 글·옛 공유 페이지에도 기준
  const old=harness({oldBlocks:[{type:'doc',doc:doc([calendar()])}]});
  for(const extra of [{},{preview:true}])noCal(await (await post(old.handler,{token:tok.old,...extra})).json());
 });
+test('글자 사본의 달력 글이 줄 중간(표 칸·목록)에 있어도 기준 날짜가 나가지 않고, 사람이 쓴 [달력]은 남는다',async()=>{
+ const raw='[달력: 한 주 · 2031년 2월 3일~9일] | 옆 칸 | [달력: 하루 · 2031년 2월 3일]\n- [달력: 한 달 · 2031년 2월(오늘 따라감)]\n내 [달력] 글';
+ const letters=harness({noteA:{doc:null,raw_text:raw}});
+ const got=await (await post(letters.handler,{token:tok.note})).json();
+ noCal(got);assert.deepEqual(got.page.blocks,[{type:'doc',doc:doc([text('[달력] | 옆 칸 | [달력]'),text('- [달력]'),text('내 [달력] 글')])}]);
+ const preview=await (await post(letters.handler,{token:tok.note,preview:true})).json();
+ noCal(preview);assert.equal(preview.page.description,'| 옆 칸 | - 내 [달력] 글');
+});
+test('글자 꾸밈(marks) 자리에 낀 달력·넣은 기록 모양 값도 나가지 않고, 보통 꾸밈은 그대로다',async()=>{
+ const link={type:'link',attrs:{href:'https://example.com/'}};
+ const marked=marks=>({type:'paragraph',content:[{type:'text',text:'글',marks}]});
+ const content=[marked([calendar(),{type:'strong'},embed,link]),marked([calendar()]),marked([{type:'highlight',attrs:{color:'blue',inner:[calendar({view:'day'})]}}])];
+ const want=[marked([{type:'strong'},link]),text('글'),marked([{type:'highlight',attrs:{color:'blue',inner:[seat('day')]}}])];
+ const {handler}=harness({noteA:{doc:doc(content),raw_text:'글'},oldBlocks:[{type:'doc',doc:doc(content)}]});
+ for(const token of [tok.note,tok.old]){
+  const body=await (await post(handler,{token})).json();
+  noCal(body);noLeak(body);assert.deepEqual(body.page.blocks,[{type:'doc',doc:doc(want)}]);
+ }
+});

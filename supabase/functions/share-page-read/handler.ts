@@ -430,7 +430,7 @@ export function createShareReadHandler(
           if (head) return reply({ ok: true, page: { title } }, 200);
           if (preview || image) {
             const d = note!.doc && typeof note!.doc === "object" ? note!.doc as Record<string, unknown> : null;
-            const description = (d && d.v === "ed1" ? docPreviewText(d.doc) : null) ?? cleanPreviewText(publicLetters(String(note!.raw_text ?? "")).replace(/^\[(?:넣은 기록|달력)\]$/gm, ""));
+            const description = (d && d.v === "ed1" ? docPreviewText(d.doc) : null) ?? cleanPreviewText(publicLetters(String(note!.raw_text ?? ""), "").replace(/^\[넣은 기록\]$/gm, ""));
             const ordered: string[] = [];
             if (mirror && mirror.size) {
               try {
