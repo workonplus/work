@@ -53,6 +53,7 @@ import {watchDraft} from './input-draft.js'; // INPUT-쓰던글임시저장(요�
 import {textMark, oneLine} from './input-draft-model.mjs';
 // DAY-타임라인(요청 #4520): 그날 상세의 [글｜그날 줄] 탭 중 '그날 줄' 칸(diary-day-lines.js — 읽기·그리기·원래 화면 열기).
 import {createDayLines} from './diary-day-lines.js';
+import {featuresNow, myFeaturesOrNull} from './my-features.js';
 
 (() => {
 if (window.KPTUDiary) return;
@@ -322,8 +323,9 @@ function renderDetail() {
   sendWhere(longDay(selected));
   const row = rows.get(selected), text = diaryText(row), hasPhotos = dayItems(selected, row, odShown()).length + phoneShown(selected).length > 0;
   const keep = keepHeadMenu(!!(row || hasPhotos)); detail.hidden = false; list.hidden = true; if (!allHost.hidden) listView.hide(); // keep: 열린 그날 ⋯ 메뉴는 다시 그려도 그대로
-  const lines = dayTab === 'lines';
-  const tabs = `<div class="diary-source diary-day-tabs ds-seg" role="group" aria-label="그날 보기"><button type="button" class="ds-seg-btn" data-diary-tab="text" aria-pressed="${!lines}">글</button><button type="button" class="ds-seg-btn" data-diary-tab="lines" aria-pressed="${lines}">그날 줄</button></div>`;
+  const allowed = linesAllowed(), lines = allowed && dayTab === 'lines';
+  if (!allowed) askLinesAllowed();
+  const tabs = !allowed ? '' : `<div class="diary-source diary-day-tabs ds-seg" role="group" aria-label="그날 보기"><button type="button" class="ds-seg-btn" data-diary-tab="text" aria-pressed="${!lines}">글</button><button type="button" class="ds-seg-btn" data-diary-tab="lines" aria-pressed="${lines}">그날 줄</button></div>`;
   detail.innerHTML = `<div class="diary-panel-head"><span class="diary-head-ends">${row || hasPhotos ? detailMenuHtml() : ''}<button type="button" class="icon-btn" data-diary-detail-close aria-label="날짜 닫기">×</button></span></div>${tabs}${lines ? '<div class="diary-lines-slot" data-diary-lines-slot></div>' : row || hasPhotos ? `<div class="diary-photo-bar"><div class="diary-source ds-seg" role="group" aria-label="사진 보기"><button type="button" class="ds-seg-btn" data-diary-source="all" aria-pressed="${source === 'all'}">전체</button><button type="button" class="ds-seg-btn" data-diary-source="star" aria-pressed="${source === 'star'}">별표</button></div>${SIZE_BUTTONS}</div><div data-diary-photos></div>${hasPhotos ? '<div class="diary-ctx-slot" data-diary-context-slot></div>' : ''}` : ''}${row ? `${text ? `<div class="diary-text${diaryHasDoc(row) ? ' is-doc' : ''}" data-diary-text-view>${diaryHasDoc(row) ? '' : esc(text)}</div>` : ''}<div class="diary-actions"><button type="button" class="secondary" data-diary-edit>수정</button><button type="button" class="secondary diary-danger" data-diary-delete>하루 기록 삭제</button></div>` : emptyHtml('하루 기록 없음')}`;
   keep.put();
   syncDetailTitle();
@@ -349,9 +351,13 @@ let diaryGrip = null; // NOTE-글폭: 일기 읽기 글 줄 손잡이(renderDeta
 // DAY-타임라인(요청 #4520, 고른 안 A①): 그날 상세의 [글｜그날 줄] 탭. 고른 탭은 이 접속 동안 기억한다(다른 화면에 다녀와도 그대로).
 // '그날 줄' 칸은 한 요소(dayLines.host)를 옮겨 붙인다 — 달·사진이 늦게 와 상세를 다시 그려도 줄은 다시 그리지 않는다.
 let dayTab = 'text';
+// 운영자 작업공간 전용(이슈 #5071, docs/design/slim-users.md): 서버 기능 답(app_my_features)에 'full_app'이 있을 때만 탭을 만든다.
+// 답이 없거나 아직 모르면 만들지 않는다(가리기가 아니라 탭·읽기 자체가 없다 — 그날 줄 읽기 함수도 부르지 않는다).
+const linesAllowed = () => { const got = featuresNow(rt); return Array.isArray(got) && got.includes('full_app'); };
+const askLinesAllowed = () => { const mine = owner; void myFeaturesOrNull(rt).then(() => { if (mine === owner && selected && !edit && linesAllowed() && !detail.querySelector('[data-diary-tab]')) renderDetail(); }); };
 const dayLines = createDayLines({rt, owner:() => owner, today:() => todayKey(), showText:() => setDayTab('text'), moveDay:step => moveDay(step), note:text => diaryStatus(text)});
 function setDayTab(tab) {
-  if (dayTab === tab || !selected) return;
+  if (dayTab === tab || !selected || (tab === 'lines' && !linesAllowed())) return;
   dayTab = tab; renderDetail();
   detail.querySelector(`[data-diary-tab="${tab}"]`)?.focus({preventScroll:true});
 }

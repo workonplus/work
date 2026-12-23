@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openHome } from './helpers/home-entry.mjs';
+import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 import { fingerIfPhone } from './helpers/finger.mjs';
 import { fingerScroll } from './helpers/finger-scroll.mjs';
 // DAY-타임라인(요청 #4520): 하루 기록 그날 상세의 [글｜그날 줄] 탭(app/diary-day-lines.js). 지어낸 서버만 쓴다(가상지부·가상 공동방).
@@ -20,13 +20,14 @@ const EVENTS = [
   { id: 'ev2', title: '종일 가상 일정', start: '2026-10-05', end: '2026-10-06', allDay: true, calendarId: 'c' },
 ];
 
-async function fixture(page, { width, hold = false }) {
+// 그날 줄은 운영자 작업공간 전용(서버 기능 답에 full_app). full: false = 그 키가 없는 작업공간.
+async function fixture(page, { width, hold = false, full = true }) {
   const state = { errors: [], reads: [], release: null };
   page.on('pageerror', e => state.errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) state.errors.push(m.text()); });
   await page.setViewportSize({ width, height: 900 });
   await fingerIfPhone(page, width);
-  await openHome(page);
+  await openHome(page, { features: full ? [...OPERATOR_MENU_FEATURES, 'full_app'] : OPERATOR_MENU_FEATURES });
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes', r => r.fulfill({ json: [] }));
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_diary_stars', r => r.fulfill({ json: [] }));
   await page.route(u => u.origin === SB && u.pathname === '/functions/v1/google-calendar', r => {
@@ -55,7 +56,7 @@ const cell = (page, day) => page.locator(`#diaryRoot [data-diary-day="${day}"]`)
 const readsOf = (state, day) => state.reads.filter(b => b.p_day === day).length;
 
 for (const width of [412, 884, 1280]) {
-  test(`그날 줄: 불러오는 중과 빈 날 구분, 시각·종류 글자·한 줄, 서버가 거른 대로만, 종류 줄, 전날·다음 날, 다시 받지 않음 ${width}`, async ({ page }) => {
+  test(`그날 줄: 불러오는 중, 시각·종류 글자·한 줄, 서버가 거른 대로만, 종류 줄, 다시 그려도 그대로 ${width}`, async ({ page }) => {
     const f = await fixture(page, { width, hold: true });
     await openDiary(page, width);
     const detail = page.locator('#diaryRoot [data-diary-detail]'), ddl = detail.locator('[data-diary-lines]');
@@ -114,6 +115,20 @@ for (const width of [412, 884, 1280]) {
     await expect(rows).toHaveCount(31);
     expect(await page.evaluate(() => window.__ddlRow.isConnected && window.__ddlRow === document.querySelector('#diaryRoot [data-ddl-row]'))).toBe(true);
 
+    expect(readsOf(f, '2026-10-05')).toBe(1);
+    expect(f.errors).toEqual([]);
+  });
+}
+
+for (const width of [412, 1280]) {
+  test(`그날 줄: 전날·다음 날(‹ ›·← →), 빈 날, 받은 날은 다시 받지 않음, 오늘 뒤로는 안 감, 달 넘어가기 ${width}`, async ({ page }) => {
+    const f = await fixture(page, { width });
+    await openDiary(page, width);
+    const detail = page.locator('#diaryRoot [data-diary-detail]'), ddl = detail.locator('[data-diary-lines]');
+    await cell(page, '2026-10-05').click();
+    await detail.locator('[data-diary-tab="lines"]').click();
+    const rows = ddl.locator('[data-ddl-row]');
+    await expect(rows).toHaveCount(31);
     // 전날(‹): 빈 날은 '이 날 기록 없음'(회색 빈 줄과 다른 글자). 일정이 없는 날이라 종류 글자도 없다.
     await ddl.locator('[data-ddl-step="-1"]').click();
     await expect(ddl.locator('[data-ddl-empty]')).toHaveText('이 날 기록 없음');
@@ -142,7 +157,9 @@ for (const width of [412, 884, 1280]) {
     await expect(ddl.locator('[data-ddl-empty]')).toHaveText('이 날 기록 없음');
     expect(f.errors).toEqual([]);
   });
+}
 
+for (const width of [412, 884, 1280]) {
   test(`그날 줄: 줄을 누르면 원래 화면, 뒤로가기는 그 날 그 줄 자리(다시 받지 않음), 하루 줄은 [글] 탭 ${width}`, async ({ page }) => {
     const f = await fixture(page, { width });
     await openDiary(page, width);
@@ -200,3 +217,15 @@ for (const width of [412, 884]) {
     expect(f.errors).toEqual([]);
   });
 }
+
+test('그날 줄: 전체 기능 키(full_app)가 없는 작업공간에는 탭이 없고 읽기 함수도 부르지 않는다 412', async ({ page }) => {
+  const f = await fixture(page, { width: 412, full: false });
+  await openDiary(page, 412);
+  const detail = page.locator('#diaryRoot [data-diary-detail]');
+  await cell(page, '2026-10-05').click();
+  await expect(detail).toContainText('하루 기록 없음');
+  await expect(detail.locator('[data-diary-tab]')).toHaveCount(0);
+  await expect(detail.locator('[data-diary-lines]')).toHaveCount(0);
+  expect(f.reads).toEqual([]);
+  expect(f.errors).toEqual([]);
+});
