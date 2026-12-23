@@ -1072,7 +1072,7 @@ begin
   if v_n <> 1 then
     raise exception using errcode = '40001', message = 'CHANGED';
   end if;
-  perform private.app_mcp_write_note(v_ws, 'tgb_undo', v_kind, v_id, null, 'undo', null, null, null, v_log.after_version);
+  perform private.app_mcp_write_note(v_ws, 'tgb_undo', v_kind, v_id, null, 'undo', null, 0, 0, v_log.after_version);
   return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'kind', v_kind, 'id', v_id, 'action', 'undo'));
 end
 $$;
@@ -1094,6 +1094,10 @@ declare
   v_action text;
 begin
   perform private.app_mcp_w_keys(p_args, array['op', 'mode', 'what', 'action']);
+  -- 봇 연결이 아니면 입력을 보기 전에 거절한다(다른 연결에는 없는 도구와 같다).
+  if coalesce(private.app_mcp_write_check(false) ->> 'kind', '') <> 'bot' then
+    raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+  end if;
   -- 읽기·쓰기는 op 또는 mode 어느 칸으로 와도 받는다(둘 다 오면 같아야 한다). what·action은 쓰기 기록에 남길 종류일 뿐이다(내용 없음).
   v_op := coalesce(private.app_mcp_w_text(p_args, 'op', 10, false), private.app_mcp_w_text(p_args, 'mode', 10, false));
   v_what := private.app_mcp_w_text(p_args, 'what', 10, false);
@@ -1109,7 +1113,7 @@ begin
     v_ws := private.app_mcp_tgb_read_gate('tgb_google_read');
   else
     v_ws := private.app_mcp_write_gate('tgb_google_gate');
-    perform private.app_mcp_write_note(v_ws, 'tgb_google_gate', 'google', null, null, coalesce(v_action, 'edit'), null, null, null, null);
+    perform private.app_mcp_write_note(v_ws, 'tgb_google_gate', 'google', null, null, coalesce(v_action, 'edit'), null, 0, 0, null);
   end if;
   return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'op', v_op,
     'user_id', (select auth.uid()), 'workspace_id', v_ws));
@@ -1304,7 +1308,7 @@ create table public.app_tg_bot_buttons (
   used_at timestamptz,
   created_at timestamptz not null default now(),
   constraint app_tg_bot_buttons_hash_check check (key_hash ~ '^[0-9a-f]{64}$'),
-  constraint app_tg_bot_buttons_action_check check (char_length(action) <= 64 and action ~ '^[a-z][a-z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)?$'),
+  constraint app_tg_bot_buttons_action_check check (char_length(action) <= 64 and action ~ '^[a-z][a-z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*){0,3}$'),
   constraint app_tg_bot_buttons_data_check check (jsonb_typeof(data) = 'object' and octet_length(data::text) <= 2048)
 );
 create index app_tg_bot_buttons_scope_idx on public.app_tg_bot_buttons(workspace_id, created_at);
@@ -1316,7 +1320,7 @@ create table public.app_tg_bot_expect (
   data jsonb not null default '{}'::jsonb,
   expires_at timestamptz not null,
   created_at timestamptz not null default now(),
-  constraint app_tg_bot_expect_action_check check (char_length(action) <= 64 and action ~ '^[a-z][a-z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)?$'),
+  constraint app_tg_bot_expect_action_check check (char_length(action) <= 64 and action ~ '^[a-z][a-z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*){0,3}$'),
   constraint app_tg_bot_expect_data_check check (jsonb_typeof(data) = 'object' and octet_length(data::text) <= 2048)
 );
 -- 잠깐 맡는 글: 고르기 전 글·파일 번호. 10분 뒤 청소가 지운다. 작업공간마다 20개까지.
@@ -1432,7 +1436,7 @@ immutable
 security invoker
 set search_path = ''
 as $$
-  select p_action is not null and pg_catalog.char_length(p_action) <= 64 and p_action ~ '^[a-z][a-z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)?$'
+  select p_action is not null and pg_catalog.char_length(p_action) <= 64 and p_action ~ '^[a-z][a-z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*){0,3}$'
      and p_data is not null and pg_catalog.jsonb_typeof(p_data) = 'object' and pg_catalog.octet_length(p_data::text) <= 2048
 $$;
 revoke all on function private.app_tg_bot_shape_ok(text, jsonb) from public, anon, authenticated, service_role;
