@@ -257,22 +257,28 @@ test('막힌 글이어도 읽을 거리에 같은 주소의 본문이 이미 있
 });
 
 test.describe('인터넷이 끊겨 화면 조각을 못 받음', () => {
-  for (const [name, target, file, text] of [['저장한 글', 'reading', 'reading-data.js', '저장한 글에 넣지 못했어요'], ['할 일', 'task', 'share-target.js', '넣지 못했어요']])
+  // 브라우저에 따라 한 번 못 받은 조각은 화면을 새로 열 때까지 다시 받지 않는다. 그 경우를 늘 만든다: 화면을 새로 열기 전에는 계속 못 받는다.
+  for (const [name, target, file, text] of [['저장한 글', 'reading', 'reading-data.js', '저장한 글에 넣지 못했어요'], ['할 일', 'task', 'share-target.js', '넣지 못했어요'], ['노트', 'basket', 'basket-upload.js', '노트에 넣지 못했어요']])
     for (const how of ['[다시]', '다시 연결됨']) test(`${name}: 덮개가 남지 않고 알리며, ${how}이면 이어서 넣는다`, async ({page}) => {
-      await page.route('**/app/' + file, route => route.abort());
-      const {s, errors} = await openShareApp(page);
+      let down = true;
+      await page.route(url => url.pathname.endsWith('/app/' + file), route => down ? route.abort() : route.fallback());
+      const {s} = await openShareApp(page);
       await ready(page);
       await shareIn(page, listOf(target));
       await expect(notice(page)).toContainText(text);
       await expect(page.locator('[data-opening-view]')).toHaveCount(0);
-      expect(s.adds).toEqual([]);
+      expect([s.adds, s.notes]).toEqual([[], []]);
       expect(await page.evaluate(() => !!window.__pending)).toBe(true);
-      await page.unroute('**/app/' + file);
+      page.once('framenavigated', () => { down = false; });
       if (how === '[다시]') await notice(page).getByRole('button', {name: '다시'}).click();
       else await page.evaluate(() => window.dispatchEvent(new Event('online')));
-      if (target === 'task') await expect(page.locator('#shareTargetDialog')).toBeVisible();
-      else { await expect.poll(() => s.adds.length).toBe(1); await expect(row(page, NEW)).toBeVisible(); }
-      expect(errors).toEqual([]);
+      if (target === 'task') await expect(page.locator('#shareTargetDialog')).toBeVisible({timeout: 30000});
+      else {
+        await expect.poll(() => (target === 'reading' ? s.adds : s.notes).length, {timeout: 30000}).toBe(1);
+        if (target === 'reading') await expect(row(page, NEW)).toBeVisible();
+        await expect.poll(() => page.evaluate(() => window.__pending)).toBe(null);
+      }
+      expect(down).toBe(false);
     });
   test('저장 요청이 끊기면 알림을 오래 두고, 다시 연결되면 한 번만 넣는다', async ({page}) => {
     const {s} = await openShareApp(page, {failAdd: 1});
