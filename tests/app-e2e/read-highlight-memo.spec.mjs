@@ -361,7 +361,7 @@ test.describe('폰 412 손가락', () => {
   });
 
   // HLM1(요청 #3944): 메모 줄을 누르면 바로 고치기, 꾹 누르면 메모 메뉴 [메모 수정]·[메모 삭제](글 전체 메뉴 아님), 삭제는 메모만(칠 그대로) + 되돌리기.
-  test('HLM1: 메모 줄 누르기 → 고치는 칸·저장, 꾹 누르기 → [메모 수정]·[메모 삭제]만, 삭제 뒤 칠은 남음·되돌리기', async ({ page }) => {
+  test('HLM1: 메모 줄 누르기 → 고치는 칸·저장, 꾹 누르기 → [메모 수정]·[연결하기]·[메모 삭제]만, 삭제 뒤 칠은 남음·되돌리기', async ({ page }) => {
     test.setTimeout(120000);
     const { errors, s } = await start(page, 412);
     await leaveMemo(page, s, '처음 메모');
@@ -386,7 +386,7 @@ test.describe('폰 412 손가락', () => {
     expect(s.memoPosts.length).toBe(1);
     // ② 꾹 누르기(0.5초) = 메모 줄 메뉴 두 줄만(글 전체 ⋯ 메뉴 아님).
     const menu = await holdOpen(page, line());
-    await expect(menu.locator('button')).toHaveText(['메모 수정', '메모 삭제']);
+    await expect(menu.locator('button')).toHaveText(['메모 수정', '연결하기', '메모 삭제']);
     await expect(page.locator('#ndObMenu:not([hidden])')).toHaveCount(0);
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/hl-memo-menu-412.png` });
     // ③ [메모 삭제] → 메모만 지운다(칠은 그대로) + [되돌리기].
@@ -497,7 +497,7 @@ test('PC 1280: 같은 한 줄, ⋯ 안 복사·공유·노트로, Esc는 목록 
 });
 
 // HLM1 PC 1280: 메모 줄 우클릭 = 메모 줄 메뉴 두 줄(브라우저 메뉴·글 전체 ⋯ 메뉴 아님), Shift+F10도 같다. 누르기 = 고치는 칸.
-test('HLM1 PC 1280: 메모 줄 우클릭 → [메모 수정]·[메모 삭제]만, [메모 수정] 저장', async ({ page }) => {
+test('HLM1 PC 1280: 메모 줄 우클릭 → [메모 수정]·[연결하기]·[메모 삭제]만, [메모 수정] 저장', async ({ page }) => {
   test.setTimeout(90000);
   const { errors, s } = await start(page, 1280);
   await prose(page).locator('p').first().evaluate((el, q) => {
@@ -518,7 +518,7 @@ test('HLM1 PC 1280: 메모 줄 우클릭 → [메모 수정]·[메모 삭제]만
   expect(await prevented).toBe(true);
   const menu = page.locator('#rowMenu');
   await expect(menu).toBeVisible();
-  await expect(menu.locator('button')).toHaveText(['메모 수정', '메모 삭제']);
+  await expect(menu.locator('button')).toHaveText(['메모 수정', '연결하기', '메모 삭제']);
   await expect(page.locator('#ndObMenu:not([hidden])')).toHaveCount(0);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/hl-memo-menu-1280.png` });
   await menu.getByRole('button', { name: '메모 수정' }).click();
