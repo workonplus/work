@@ -94,6 +94,7 @@ export function mountDayPick({chip, panel, prefix = 'rdp', noneOn = () => true, 
   return {
     value: () => ({...d}),
     reset: () => { d = newDayDraft(today()); open = false; invalid = ''; paint(); },
+    restore: v => { d = {...newDayDraft(today()), ...v}; open = false; invalid = ''; paint(); }, // 저장 못 한 글을 다시 넣을 때 고른 날짜도
     showInvalid: field => { open = true; invalid = field === 'mode' ? 'day' : field; paint(`[data-${prefix}-field="${invalid}"]`); },
     paint: () => paint(),
   };
