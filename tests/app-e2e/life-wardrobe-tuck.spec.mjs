@@ -207,3 +207,14 @@ for (const [label, width, height] of SIZES) for (const [why, coat, rows] of [
   await sees(board(page), [...rows, [[40, 35], 'green', '어깨는 옷이 덮음'], [[34, 38], 'green', '어깨 끝도 덮음'], [[50, 60], 'red', '앞자리의 니트'], [[50, 20], 'skin', '얼굴'], ...same]);
   expect(errors).toEqual([]);
 });
+// 소매 끝(설계 3-3 '손목·손'): 끝단(파랑 띠)이 온전히 보이고 손이 그 밑에서 나온다. 손끝은 y 87, 한 칸 = 10. [왼쪽 소매 끝, 오른쪽 소매 끝, 몸판 끝, 몸판 반폭].
+const HEMMED = (l, r, torso, half) => artPng([[28, 34, 44, 10, INK.green], [50 - half, 34, half * 2, torso - 34, INK.green], ...[[28, l], [64, r]].flatMap(([x, end]) => [[x, 34, 8, end - 37, INK.green], [x, end - 3, 8, 3, INK.blue]])], 100, 150);
+for (const [label, width, height] of SIZES) for (const [why, coat, rows] of [
+  ['손등까지 오면 그대로', HEMMED(81, 81, 78, 13), [[[31, 79], 'blue', '왼쪽 끝단'], [[35, 79], 'blue', '끝단 안쪽'], [[67, 79], 'blue', '오른쪽 끝단'], [[31, 76], 'green', '끝단 위'], [[40, 76], 'green', '몸판']]],
+  ['손가락까지 덮으면 소매만 줄임', HEMMED(86, 86, 78, 13), [[[31, 80], 'blue', '왼쪽 끝단'], [[67, 80], 'blue', '오른쪽 끝단'], [[29, 85], 'none', '손 옆에 남은 소매 없음'], [[40, 76], 'green', '몸판은 그대로']]],
+  ['좌우 길이가 다름', HEMMED(80, 92, 78, 13), [[[31, 78], 'blue', '왼쪽 끝단'], [[67, 80], 'blue', '오른쪽 끝단'], [[71, 88], 'none', '손 옆에 남은 소매 없음']]],
+  ['소매가 몸판에 붙은 긴 코트', HEMMED(86, 86, 120, 14), [[[31, 80], 'blue', '왼쪽 끝단'], [[67, 80], 'blue', '오른쪽 끝단'], [[40, 110], 'green', '코트 자락'], [[29, 85], 'none', '손 옆에 남은 소매 없음']]]
+]) test(`소매 끝 ${label}: ${why}`, async ({ page }) => {
+  const { errors } = await open(page, width, height, { outfit: ALL.filter(r => r.note_id !== SHIRT), pictures: { [file('wear', 4)]: coat } }); await openLook(page);
+  await sees(board(page), [...rows, [[32, 84], 'skin', '왼손'], [[67, 84], 'skin', '오른손']]); expect(errors).toEqual([]);
+});
