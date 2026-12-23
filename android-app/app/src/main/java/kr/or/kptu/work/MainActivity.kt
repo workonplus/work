@@ -87,6 +87,9 @@ class MainActivity : ComponentActivity() {
     private var widgetAuto = WidgetLoginFlow.Step.IDLE
     /** S67-38: 지금 자동 로그인이 뒤에서 올리기(up:login)를 위한 것인가. 그러면 실패해도 구글 탭을 열지 않고 다리에 실패만 알린다. */
     private var uploadLogin = false
+    /** 요청 4992: 지금 자동 로그인이 앱이 미리 갖추는 것인가(알림·답 없이 조용히). 한 사람에 한 번만 해 본다(quietTried). */
+    private var quietLogin = false
+    private var quietTried = ""
     /** 위젯 로그인 대체 길: 화면이 앞에 나온 뒤(onResume) 구글 로그인 탭을 연다. */
     private var widgetTabWanted = false
     private var resumed = false
@@ -286,9 +289,9 @@ class MainActivity : ComponentActivity() {
     private var upIntake: BackUploadRules.Intake? = null
     /** 뒤에서 올리던 묶음이 바뀌면(Worker 스레드) 화면에 그 묶음 상태를 알린다. 묶음 이름·자료 id·까닭 코드만 싣는다. */
     private val upListener: (String) -> Unit = { batch ->
-        val message = WidgetGuard.get { BackUploadRules.jobMessage(BackUpload.store(applicationContext), batch) }
-            ?: WidgetGuard.get { BackDownRules.jobMessage(BackUpload.downStore(applicationContext), batch) }
-            ?: WidgetGuard.get { BackPutRules.jobMessage(BackUpload.putStore(applicationContext), batch) }
+        val message = WidgetGuard.get { BackUpload.myStore(applicationContext).takeIf { it.mine(batch) }?.let { BackUploadRules.jobMessage(it, batch) } }
+            ?: WidgetGuard.get { BackUpload.myDownStore(applicationContext).takeIf { it.mine(batch) }?.let { BackDownRules.jobMessage(it, batch) } }
+            ?: WidgetGuard.get { BackUpload.myPutStore(applicationContext).takeIf { it.mine(batch) }?.let { BackPutRules.jobMessage(it, batch) } }
         if (message != null) ui.post { if (alive) postUp(message) }
     }
 
@@ -463,6 +466,7 @@ class MainActivity : ComponentActivity() {
                 val data = message.data ?: return@addWebMessageListener
                 if (data.startsWith("bar:")) ShellRules.parseColor(data.substring(4))?.let(::applyBarColor)
                 else if (data.startsWith("share:")) onShareMessage(data, reply)
+                else if (data.startsWith(AccountGate.MESSAGE)) { if (sourceOrigin.toString() == WidgetRules.ORIGIN) onWebAccount(data.substring(AccountGate.MESSAGE.length)) }
                 else if (data.startsWith("widget:")) onWidgetMessage(data, reply)
                 else if (data.startsWith("photos:")) onPhotoMessage(data, reply)
                 else if (data.startsWith("pfiles:")) onPhoneFilesMessage(data, reply)
@@ -718,6 +722,7 @@ class MainActivity : ComponentActivity() {
             if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
             return
         }
+        if (uploadLogin) endUploadLogin(false)
         ui.removeCallbacks(widgetTimeout)
         widgetTabWanted = false
         widgetAuto = WidgetLoginFlow.Step.WAITING
@@ -812,13 +817,51 @@ class MainActivity : ComponentActivity() {
     private fun startUploadLogin() {
         val app = applicationContext
         if (BackUpload.signedIn(app)) {
+            // 사용자가 뒤에서 올리기를 썼다 = 직접 만든 로그인과 같게 친다.
+            WidgetHub.session(app).gate.signedIn(quiet = false)
             postUp(BackUploadRules.ackMessage(true, "login"))
+            return
+        }
+        // 앱이 미리 갖추던 중이면 그 결과로 답한다.
+        if (uploadLogin && quietLogin) {
+            quietLogin = false
             return
         }
         if (widgetAuto != WidgetLoginFlow.Step.IDLE || ShellRules.isLoginPage(webView.url)) {
             postUp(BackUploadRules.ackMessage(false, "login", if (uploadLogin || widgetAuto != WidgetLoginFlow.Step.IDLE) "busy" else "off"))
             return
         }
+        beginUploadLogin()
+    }
+
+    /**
+     * 요청 4992: 앱을 쓰는 동안 앱 쪽 로그인을 미리 갖춘다(위 up:login과 같은 길, 화면·알림 없음). 그래야 다른 앱에서 공유할 때 화면을 띄우지 않고 넣는다.
+     * 웹에 로그인한 사람과 같을 때만 받고(consume quiet), 사용자가 [위젯 로그아웃]을 누른 사람은 하지 않는다. 안 되면 그 사람은 이번 실행에서 다시 하지 않는다.
+     */
+    private fun startQuietLogin() {
+        val session = WidgetHub.session(this)
+        val who = session.gate.quietUser() ?: return
+        if (who == quietTried || widgetAuto != WidgetLoginFlow.Step.IDLE || session.loginPending() || session.signedIn()) return
+        quietTried = who
+        quietLogin = true
+        beginUploadLogin()
+    }
+
+    /** 웹이 알린 로그인(요청 4992). 문은 바로 닫고, 다른 사람이거나 로그아웃이면 열쇠를 지운다(뒤 스레드, 인터넷 없이도). */
+    private fun onWebAccount(value: String) {
+        val app = applicationContext
+        val session = WidgetHub.session(app)
+        session.gate.web(value)
+        if (value == AccountGate.NONE) quietTried = ""
+        Thread {
+            if (session.settle()) {
+                HomeWidgets.signedInChanged(app, session.signedIn())
+                runOnUiThread { if (alive) { notifyWidgetStatus(); if (readyReply != null) startQuietLogin() } }
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    private fun beginUploadLogin() {
         WidgetHub.session(this).beginLogin()
         uploadLogin = true
         ui.removeCallbacks(widgetTimeout)
@@ -830,14 +873,21 @@ class MainActivity : ComponentActivity() {
 
     private fun endUploadLogin(ok: Boolean) {
         uploadLogin = false
+        if (quietLogin) {
+            quietLogin = false
+            return
+        }
+        // 미리 갖추던 중에 up:login이 온 경우: 저절로 만든 것이라는 표시를 지운다.
+        if (ok) WidgetHub.session(this).gate.signedIn(quiet = false)
         postUp(BackUploadRules.ackMessage(ok, "login", if (ok) "" else "failed"))
     }
 
     /** up:login이 받은 봉인을 consume한다(토스트 없음). 되면 멈춰 있던 묶음(로그인 풀림 등)을 다시 건다. */
     private fun finishUploadLogin(handoff: String) {
         val app = applicationContext
+        val quiet = quietLogin
         Thread {
-            val ok = WidgetHub.session(app).consume(handoff) is WidgetSession.Outcome.Ok
+            val ok = WidgetHub.session(app).consume(handoff, quiet) is WidgetSession.Outcome.Ok
             HomeWidgets.signedInChanged(app, WidgetHub.session(app).signedIn())
             if (ok) WidgetGuard.run { BackUpload.resume(app) }
             runOnUiThread {
@@ -863,6 +913,7 @@ class MainActivity : ComponentActivity() {
             "widget:ready" -> {
                 readyReply = reply
                 if (widgetAuto == WidgetLoginFlow.Step.WAITING && WidgetHub.session(this).loginPending()) askMint(reply)
+                else startQuietLogin()
                 return
             }
             "widget:mint:fail" -> {
@@ -948,8 +999,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 공유를 받으면 웹 바구니로 넘긴다. 웹2 화면이 이미 떠 있으면 다시 불러오지 않고 그 화면에 번호만 알리고(arrive),
-     * 아니면 ?view=basket&share=<번호>로 연다. 로그인 전이면 로그인 뒤 웹이 빈 번호로 다시 묻는다.
+     * 공유를 받으면 웹으로 넘긴다. 웹2 화면이 이미 떠 있으면 다시 불러오지 않고 번호만 알리고(arrive — 넣는 곳의 화면으로 옮기는 일은 웹이 한다),
+     * 아니면 넣는 곳의 화면 주소(ShellRules.shareHome)로 연다. 로그인 전이면 로그인 뒤 웹이 빈 번호로 다시 묻는다.
+     * 뒤로 가기 한 번 = 공유하던 앱: 웹(native-back-guard.js)이 옮겨 온 자리에서 share:back을 보내면 이 앱을 뒤로 보낸다(onShareMessage).
      */
     private fun deliverShare(intent: Intent) {
         val share = ShareIntake.receive(intent, contentResolver, packageName)
@@ -957,7 +1009,7 @@ class MainActivity : ComponentActivity() {
             if (!ShellRules.isInternalApp(webView.url)) webView.loadUrl(ShellRules.HOME)
             return
         }
-        val target = ShellRules.shareHome(share.id)
+        val target = ShellRules.shareHome(share.id, share.target)
         if (!ShellRules.isInternalApp(webView.url)) {
             load(target, "share")
             return
@@ -1597,7 +1649,7 @@ class MainActivity : ComponentActivity() {
                 // 3일 지난 묶음·받다 만 묶음을 치우고, 멈춰 있던 묶음은 다시 건다(위젯 로그인이 있을 때만).
                 WidgetGuard.run { store?.sweep(upIntake?.batch) }
                 if (on) WidgetGuard.run { BackUpload.resume(app) }
-                answer(BackUploadRules.stateMessage(on, store, down = WidgetGuard.get { BackUpload.downStore(app) }, put = WidgetGuard.get { BackUpload.putStore(app) }))
+                answer(BackUploadRules.stateMessage(on, WidgetGuard.get { BackUpload.myStore(app) }, down = WidgetGuard.get { BackUpload.myDownStore(app) }, put = WidgetGuard.get { BackUpload.myPutStore(app) }))
             }
             is BackUploadRules.Message.Start -> saveWorker.execute {
                 dropIntake()
@@ -1867,6 +1919,9 @@ class MainActivity : ComponentActivity() {
             }
             is ShellRules.ShareMessage.Done -> ShareIntake.done(m.id)
             ShellRules.ShareMessage.Back -> moveTaskToBack(true)
+            // 요청 4992: 뒤에서 넣다 끝내 못 넣은 글(웹에 로그인한 사람 것만). 웹이 알리고 다시 넣은 뒤 하나씩 지운다.
+            ShellRules.ShareMessage.Failed -> reply.postMessage(ShareSave.failedMessage(applicationContext))
+            is ShellRules.ShareMessage.FailedDone -> ShareSave.dropFailed(applicationContext, m.key)
             null -> Unit
         }
     }
