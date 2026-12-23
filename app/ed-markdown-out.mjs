@@ -11,6 +11,7 @@
 // Markdown (markdown-it folds blank lines into one): a paragraph of "&nbsp;" per empty paragraph, a paragraph one line high, which
 // is plain markdown. Empty paragraphs at the start or end are dropped. lettersToDoc(text, markdownIt) opens the letters again with
 // those empty paragraphs (record-text-write.js), so opening and saving unchanged gives the same letters.
+import {calendarText} from './note-calendar-text.mjs';
 import {cleanDoc} from './ed-schema.mjs';
 import {guardDateLines} from './markdown-render.mjs';
 import {markdownToDoc, plainToDocKeep} from './ed-markdown.mjs';
@@ -101,6 +102,7 @@ function blocks(list, depth = 0, top = false) {
       }
       case 'image': out.push([escapeLineStart(escapeInline(`[사진${node.attrs?.alt ? ': ' + node.attrs.alt : ''}]`))]); break;
       case 'photo_row': out.push((node.content || []).map(p => escapeLineStart(escapeInline(`[사진${p.attrs?.alt ? ': ' + p.attrs.alt : ''}]`)))); break;
+      case 'calendar': out.push([escapeLineStart(escapeInline(calendarText(node.attrs)))]); break;
       case 'file': out.push([escapeLineStart(escapeInline(`[파일: ${node.attrs?.name || '이름 없음'}]`))]); break;
       case 'table': {
         const rows = (node.content || []).map(row => (row.content || []).map(cell => (cell.content || []).map(p => inline(p.content, {cell: true})).join(' ').trim()));

@@ -181,3 +181,18 @@ test('blogBlocks: 달력 블록은 보기 종류만 남고 기준 날짜·캘린
   assert.deepEqual(blogBlocks(letters), noteBlocks(letters));
   assert.doesNotMatch(JSON.stringify(blogBlocks(letters)), /2031/);
 });
+test('블로그 읽기 서버: 옛 판이 만든 사본에 달력 설정이 남아 있어도 글·미리보기 답에는 보기 종류만 있다', async () => {
+  const {store, reader, KEYS, IDS, URL_, ORIGIN} = await import('./security/blog-read-harness.mjs');
+  const {createShareReadHandler} = await import('../supabase/functions/share-page-read/handler.ts');
+  const s = store();
+  s.pages.find(p => p.id === IDS.pageA).blocks = [{type: 'doc', doc: {v: 'ed1', doc: {type: 'doc', content: [{type: 'paragraph', content: [{type: 'text', text: '앞글'}]},
+    {type: 'calendar', attrs: {view: 'week', anchor: '2031-02-03', cals: ['c0ffee123456'], weekShape: 'list', open: true}}]}}}];
+  const handler = createShareReadHandler(reader(s), {log: () => {}});
+  for (const extra of [{}, {preview: true}]) {
+    const r = await handler(new Request(URL_, {method: 'POST', headers: {Origin: ORIGIN, 'Content-Type': 'application/json'}, body: JSON.stringify({blog: 'post', post: KEYS.postA, ...extra})}));
+    assert.equal(r.status, 200);
+    const text = await r.text();
+    assert.match(text, /앞글/); assert.doesNotMatch(text, /2031|c0ffee|anchor|cals|weekShape/);
+    if (!extra.preview) assert.match(text, /"type":"calendar","attrs":\{"view":"week"\}/);
+  }
+});
