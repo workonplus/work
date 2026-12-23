@@ -90,7 +90,7 @@
 | --- | --- |
 | anon·PUBLIC | 없음 |
 | authenticated(주인, owner RLS) | **읽기만**, `snapshot` 칸 빼고(짝·찍은 때·지문·본 횟수). 넣기·고치기·지우기 권한 없음 — 화면이 사본을 직접 쓸 수 없다 |
-| service_role | 읽기(`page_id`·`board_id`·`snapshot`·`taken_at`), 넣기, 고치기(`snapshot`·크기·찍은 때·지문·`views`). 지우기 없음 |
+| service_role | 읽기(`page_id`·`board_id`·`snapshot`·`taken_at`·`views`), 넣기(짝 세 칸), 고치기(`snapshot`·크기·찍은 때·지문·`views`). 지우기 없음 |
 
 - 함수 `public.app_board_share_seen(p_page uuid)`: 본 횟수 +1 한 문장. SECURITY INVOKER, `search_path=''`, 실행권은 service_role만(PUBLIC·anon·authenticated 회수).
 - 공유 페이지 줄(`app_share_pages`)과 링크 줄(`app_share_page_links`)은 노트 공유와 같이 **주인 토큰으로** 만든다(기존 owner 권한·RLS 그대로). service_role에 기존 표 권한을 더하지 않는다(승인형 workflow 확장 규칙 `grant-existing`도 거절함).

@@ -118,7 +118,9 @@ test('index reads only the needed columns with the server key kept inside the fu
  // BLOG ①: 블로그 길 묶음(blog: {...})만 따로 본다 — 그 밖(링크 길)은 예전 금지 그대로.
  const start=index.indexOf('\n  blog: {'),end=index.indexOf('\n  },\n',start);
  assert.ok(start>0&&end>start,'blog reader block');
- const blog=index.slice(start,end),rest=index.slice(0,start)+index.slice(end);
+ // 보드 링크 공유: 링크 길의 rpc는 본 횟수 +1 하나뿐(쓰기는 그 함수 안의 숫자 하나).
+ const blog=index.slice(start,end),rest=(index.slice(0,start)+index.slice(end)).replace('admin.rpc("app_board_share_seen", { p_page: pageId })','');
+ assert.equal(index.split('.rpc("app_board_share_seen"').length,2);
  assert.doesNotMatch(rest,/select\("\*"\)|\.insert\(|\.update\(|\.delete\(|\.rpc\(|token"|workspace_id/);
  // 블로그 묶음: 쓰기 없음, rpc는 블로그 작업공간 함수 하나, workspace_id는 서버가 정한 작업공간의 블로그 한 줄을 찾을 때만.
  assert.doesNotMatch(blog,/select\("\*"\)|\.insert\(|\.update\(|\.delete\(|\.upsert\(|token"|raw_text|doc"|title,raw/);
