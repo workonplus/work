@@ -1,2 +1,300 @@
-// 텔레그램 봇 기능 'google' 자리. 약속은 docs/design/tg-bot-build.md 3절. 이 파일은 그 기능 PR만 채운다.
-export const feature = Object.freeze({ id: 'google', commands: {}, actions: {} });
+// 텔레그램 봇 기능 'google': 할일·일정·오늘·내일·이번주 (TGBOT 5번). 약속은 docs/design/tg-bot-build.md 3절.
+// - 구글 부르기는 ../google-api.mjs만 쓴다(DB 문지기 tgb_google_gate 통과 뒤, ctx.userId의 연결만).
+// - 지우기 명령·단추는 없다. 만들기 [되돌리기]도 없다(사용자 확인 전) — 만든 뒤에는 [열기](앱에서 열기)만 붙는다.
+// - 날짜 말은 ../commands.mjs(parseTask·parseEvent)가 푼다. 못 알아들으면 만들지 않고 되묻는다. AI를 부르지 않는다.
+// - 저장됐는지 모르면 "확인 못 했어요" + [다시 확인]. 다시 확인은 같은 제목·날짜가 이미 있는지 먼저 본다(두 번 만들지 않기).
+// - 로그를 남기지 않는다(제목·본문·토큰·구글 주소·구글 답 없음).
+import * as api from '../google-api.mjs';
+
+const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+const DAY_MS = 24 * 60 * 60 * 1000, KST_MS = 9 * 60 * 60 * 1000;
+const LIST_ROWS = 8, AGENDA_EVENTS = 20, AGENDA_TASKS = 15, BUTTON_DATA_MAX = 1800;
+const { isDay, isTime, addDays, kstDay, dayStartMs, nowMs } = api;
+
+const fmtDay = (day) => `${+day.slice(5, 7)}/${+day.slice(8, 10)}(${DOW[new Date(day + 'T00:00:00Z').getUTCDay()]})`;
+const clock = (ms) => new Date(ms + KST_MS).toISOString().slice(11, 16);
+const short = (s, n = 60) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
+const firstLine = (s) => String(s ?? '').split('\n')[0].trim();
+const restLines = (s) => String(s ?? '').split('\n').slice(1).join('\n').trim();
+const fits = (data) => new TextEncoder().encode(JSON.stringify(data)).length <= BUTTON_DATA_MAX;
+const appUrl = (ctx, path) => { try { const u = ctx.appUrl?.(path); return typeof u === 'string' ? u : ''; } catch { return ''; } };
+
+const TASK_EXAMPLE = '예: 할일 내일 15:00 자료 보내기';
+const EVENT_EXAMPLE = '예: 일정 12/28 14:00 가상회의 @회의실';
+
+// 코드 → 사용자에게 보일 한 줄. nothing = 이 동작이 아무것도 바꾸지 않았음을 알리는 말.
+function problem(code, nothing = '바뀐 것은 없어요.') {
+  switch (code) {
+    case 'NOT_CONNECTED': return '구글 연결이 끊겨 있어요. 앱 설정에서 구글 계정을 다시 연결해 주세요.';
+    case 'UNAVAILABLE': return `지금 구글에 닿지 못했어요. ${nothing} 잠시 뒤 다시 해 주세요.`;
+    case 'RATE_LIMITED': return `너무 잦아서 잠깐 막혔어요. ${nothing} 잠시 뒤 다시 해 주세요.`;
+    case 'NOT_ALLOWED': return `이 연결로는 할 수 없어요. ${nothing}`;
+    case 'LOCKED': return `앱이 잠겨 있어요. ${nothing} 앱에서 잠금을 푼 뒤 다시 해 주세요.`;
+    case 'NOT_READY': return `아직 준비 중인 기능이에요. ${nothing}`;
+    case 'NO_CALENDAR': return `일정을 넣을 내 달력을 찾지 못했어요. ${nothing}`;
+    case 'NOT_FOUND': return '찾지 못했어요. 이미 없어졌을 수 있어요.';
+    case 'UNKNOWN': return '확인 못 했어요. 잠시 뒤 다시 해 주세요.';
+    default: return `구글이 받아 주지 않았어요. ${nothing}`;
+  }
+}
+const retry = (label, action, data) => [[{ label, action, data }]];
+
+// ---- 할 일 ---------------------------------------------------------------------------------------------------------
+// record에 undo를 주지 않는다 → core는 [열기]만 붙인다.
+const taskRecord = (ctx, task) => ({ kind: 'google_task', id: task.id, version: task.etag, title: task.title, url: appUrl(ctx, '?view=tasks') || task.url });
+
+// 할 일에 시각이 있으면 알림 시각을 알림 쪽(tgb_alert_time_set)에 맡긴다. 실패해도 할 일은 이미 만들어졌다.
+async function setAlert(ctx, task, due, time) {
+  if (!time || !due) return '';
+  let r;
+  try { r = await ctx.tool('tgb_alert_time_set', { task_id: task.id, at: `${due}T${time}:00+09:00` }); } catch { r = null; }
+  return r?.ok ? '\n그 시각에 알려 드릴게요.' : '\n할 일은 만들었고, 알림만 못 걸었어요.';
+}
+// 읽은 날짜·요일·시각과 날짜를 뺀 제목을 늘 따로 보인다('일 끝내기'의 '일'처럼 낱말이 날짜로 읽혔는지 바로 보이게).
+async function madeTask(ctx, task, { due, time }, head = '할 일 만들었어요') {
+  const alert = await setAlert(ctx, task, due, time);
+  return { text: `${head}\n제목: ${short(task.title)}\n날짜: ${due ? fmtDay(due) : '기한 없음'}${time && due ? ' ' + time : ''}${alert}`, record: taskRecord(ctx, task) };
+}
+function recheckReply(what, data) {
+  // 단추에 다 담기지 않는 긴 본문은 빼고, 다시 확인만 한다(없으면 다시 보내라고 알림).
+  const keep = fits({ ...data, full: true }) ? { ...data, full: true } : { ...data, notes: '', full: false };
+  return { text: `확인 못 했어요. ${what} 만들어졌는지 모르겠어요.`, buttons: retry('다시 확인', 'google.recheck', keep) };
+}
+async function createTask(ctx, t) {
+  const r = await api.addTask(ctx, { title: t.title, due: t.due, notes: t.notes || '' });
+  if (r.ok) return madeTask(ctx, r.task, t);
+  if (r.code === 'UNKNOWN') return recheckReply('할 일이', { kind: 'task', title: t.title, due: t.due, time: t.time || null, notes: t.notes || '' });
+  return { text: problem(r.code, '할 일은 만들지 않았어요.') };
+}
+// 글 한 덩이(첫 줄 = 날짜·제목, 다음 줄부터 = 메모)를 할 일로.
+async function taskFromText(ctx, parser, line, notes) {
+  if (!parser?.parseTask) return { text: '지금은 날짜를 읽을 수 없어요. 할 일은 만들지 않았어요.' };
+  const p = parser.parseTask(line, nowMs(ctx));
+  if (!p || p.unknown || !isDay(p.date) || (p.time != null && !isTime(p.time))) return { text: `날짜를 못 알아들었어요. 만들지 않았어요.\n${TASK_EXAMPLE}` };
+  if (p.empty || !String(p.title || '').trim()) return { text: `할 일 내용이 없어요. 만들지 않았어요.\n${TASK_EXAMPLE}` };
+  const t = { title: String(p.title).trim(), due: p.date, time: p.time || null, notes: notes || '' };
+  if (p.past) {
+    if (!fits(t)) return { text: `지난 날짜예요(${fmtDay(t.due)}). 만들지 않았어요. 날짜를 고쳐 다시 보내 주세요.` };
+    return { text: `지난 날짜예요.\n제목: ${short(t.title)}\n날짜: ${fmtDay(t.due)}${t.time ? ' ' + t.time : ''}\n그래도 만들까요?`, buttons: [[{ label: '그래도 만들기', action: 'google.task.add', data: t }, { label: '그만', action: 'google.cancel', data: {} }]] };
+  }
+  return createTask(ctx, t);
+}
+
+const overdueMark = (t, today) => (t.due && t.due < today ? ' 지남' : '');
+async function taskList(ctx) {
+  const r = await api.listTasks(ctx);
+  if (!r.ok) return { text: problem(r.code) };
+  const today = kstDay(nowMs(ctx)), rows = r.tasks.slice(0, LIST_ROWS);
+  const add = [{ label: '새 할 일', action: 'google.task.new', data: {} }];
+  if (!rows.length) return { text: '남은 할 일이 없어요.', buttons: [add] };
+  const lines = rows.map((t, i) => `${i + 1}. ${short(t.title)} · ${t.due ? fmtDay(t.due) + overdueMark(t, today) : '기한 없음'}`);
+  if (r.tasks.length > rows.length) lines.push(`외 ${r.tasks.length - rows.length}개`);
+  const buttons = rows.map((t, i) => [
+    { label: `${i + 1} 끝냄`, action: 'google.task.done', data: { id: t.id } },
+    { label: `${i + 1} 내일로`, action: 'google.task.tomorrow', data: { id: t.id } },
+  ]);
+  return { text: `남은 할 일 ${r.tasks.length}개\n${lines.join('\n')}`, buttons: [...buttons, add] };
+}
+
+async function taskDone(ctx, data, done) {
+  const id = String(data?.id || '');
+  const r = await api.setTaskDone(ctx, id, done);
+  if (r.ok) return done
+    ? { text: `끝냈어요 · ${short(r.task.title)}`, buttons: [[{ label: '끝냄 취소', action: 'google.task.undone', data: { id } }]] }
+    : { text: `다시 남은 할 일로 돌렸어요 · ${short(r.task.title)}` };
+  // 끝냄·끝냄 취소는 여러 번 해도 결과가 같아서 그대로 다시 해도 된다.
+  if (r.code === 'UNKNOWN') return { text: `확인 못 했어요. ${done ? '끝냄이' : '끝냄 취소가'} 됐는지 모르겠어요.`, buttons: retry('다시 확인', done ? 'google.task.done' : 'google.task.undone', { id }) };
+  return { text: problem(r.code) };
+}
+async function taskMove(ctx, id, due, { back = false } = {}) {
+  let prev;
+  if (!back) { // 원래 날짜로 돌릴 수 있게 옮기기 전 날짜를 읽어 둔다
+    const cur = await api.getTask(ctx, id);
+    if (!cur.ok) return { text: problem(cur.code) };
+    if (!cur.task) return { text: problem('NOT_FOUND') };
+    if (cur.task.done) return { text: `이미 끝낸 할 일이에요 · ${short(cur.task.title)}` };
+    prev = cur.task.due;
+  }
+  const r = await api.moveTask(ctx, id, due);
+  if (r.ok) {
+    const text = `${due ? fmtDay(due) + '로 옮겼어요' : '기한 없음으로 돌렸어요'} · ${short(r.task.title)}`;
+    return back || prev === due ? { text } : { text, buttons: [[{ label: '원래 날짜로', action: 'google.task.move', data: { id, due: prev, back: true } }]] };
+  }
+  // 날짜 옮기기도 여러 번 해도 결과가 같다.
+  if (r.code === 'UNKNOWN') return { text: '확인 못 했어요. 날짜가 옮겨졌는지 모르겠어요.', buttons: retry('다시 확인', 'google.task.move', { id, due, back: true }) };
+  return { text: problem(r.code) };
+}
+
+// ---- 일정 ----------------------------------------------------------------------------------------------------------
+const eventWhen = (e) => (e.allDay ? `${fmtDay(e.day)} 하루 종일` : `${fmtDay(e.day)} ${clock(e.startMs)}~${clock(e.endMs)}`);
+function madeEvent(ctx, event, calendarName, head = '일정 만들었어요') {
+  return {
+    text: `${head}\n제목: ${short(event.title)}\n날짜: ${eventWhen(event)}${event.location ? `\n장소: ${short(event.location, 40)}` : ''}${calendarName ? `\n달력: ${short(calendarName, 40)}` : ''}`,
+    record: { kind: 'google_event', id: event.id, version: event.etag, title: event.title, url: appUrl(ctx, `?view=calendar&date=${event.day}`) || event.url },
+  };
+}
+const eventOf = (d) => ({
+  title: String(d?.title || '').trim(), day: d?.day, time: isTime(d?.time) ? d.time : null,
+  endDay: isDay(d?.endDay) ? d.endDay : null, endTime: isTime(d?.time) && isTime(d?.endTime) ? d.endTime : null,
+  location: String(d?.location || ''), notes: String(d?.notes || ''),
+});
+async function createEvent(ctx, e) {
+  const r = await api.addEvent(ctx, e);
+  if (r.ok) return madeEvent(ctx, r.event, r.calendarName);
+  if (r.code === 'UNKNOWN') return recheckReply('일정이', { kind: 'event', ...e });
+  return { text: problem(r.code, '일정은 만들지 않았어요.') };
+}
+async function eventFromText(ctx, parser, line, notes) {
+  if (!parser?.parseEvent) return { text: '지금은 날짜를 읽을 수 없어요. 일정은 만들지 않았어요.' };
+  const p = parser.parseEvent(line, nowMs(ctx));
+  if (!p || p.unknown || (p.date != null && !isDay(p.date)) || (p.time != null && !isTime(p.time))) return { text: `날짜를 못 알아들었어요. 만들지 않았어요.\n${EVENT_EXAMPLE}` };
+  if (!p.date) return { text: `언제인지 써 주세요. 만들지 않았어요.\n${EVENT_EXAMPLE}` };
+  if (p.empty || !String(p.title || '').trim()) return { text: `일정 제목이 없어요. 만들지 않았어요.\n${EVENT_EXAMPLE}` };
+  const e = eventOf({ title: p.title, day: p.date, time: p.time, endDay: p.endDate, endTime: p.endTime, location: p.location, notes });
+  if (p.past) {
+    if (!fits(e)) return { text: `지난 날짜예요(${fmtDay(e.day)}). 만들지 않았어요. 날짜를 고쳐 다시 보내 주세요.` };
+    return { text: `지난 날짜예요.\n제목: ${short(e.title)}\n날짜: ${fmtDay(e.day)}${e.time ? ' ' + e.time : ''}\n그래도 만들까요?`, buttons: [[{ label: '그래도 만들기', action: 'google.event.add', data: e }, { label: '그만', action: 'google.cancel', data: {} }]] };
+  }
+  return createEvent(ctx, e);
+}
+
+// ---- 오늘·내일·이번주 ----------------------------------------------------------------------------------------------
+function eventLine(e) {
+  const place = e.location ? ` @${short(e.location, 40)}` : '';
+  return `· ${e.allDay ? '하루 종일' : `${clock(e.startMs)}~${clock(e.endMs)}`} ${short(e.title)}${place}`;
+}
+// 그날에 걸친 일정: 하루 종일은 [시작, 끝) 날짜 사이, 시각 있는 일정은 시작한 날(범위 전에 시작했으면 첫날).
+const eventsOn = (events, day, first) => events.filter((e) => (e.allDay ? e.start <= day && day < (e.end || addDays(e.start, 1)) : (e.day < first ? first : e.day) === day));
+async function agenda(ctx, kind) {
+  const today = kstDay(nowMs(ctx));
+  const first = kind === 'tomorrow' ? addDays(today, 1) : today;
+  const dow = new Date(today + 'T00:00:00Z').getUTCDay();
+  const last = kind === 'week' ? addDays(today, (7 - dow) % 7) : first; // 이번 주 = 오늘부터 일요일까지
+  const [ev, tk] = await Promise.all([api.listEvents(ctx, dayStartMs(first), dayStartMs(last) + DAY_MS), api.listTasks(ctx)]);
+  if (!ev.ok && !tk.ok) return { text: problem(ev.code) };
+  const title = kind === 'today' ? `오늘 ${fmtDay(first)}` : kind === 'tomorrow' ? `내일 ${fmtDay(first)}` : `이번 주 ${fmtDay(first)}~${fmtDay(last)}`;
+  const out = [title, ''];
+  if (!ev.ok) out.push('일정은 지금 확인 못 했어요.');
+  else {
+    let shown = 0, total = 0;
+    const blocks = [];
+    for (let d = first; d <= last; d = addDays(d, 1)) {
+      const list = eventsOn(ev.events, d, first); // google-api가 하루 종일 먼저·시각순으로 준다
+      total += list.length;
+      const take = list.slice(0, Math.max(0, AGENDA_EVENTS - shown));
+      shown += take.length;
+      if (take.length) blocks.push((kind === 'week' ? fmtDay(d) + '\n' : '') + take.map(eventLine).join('\n'));
+    }
+    out.push(total ? `일정 ${total}개` : '일정이 없어요.');
+    if (blocks.length) out.push(blocks.join(kind === 'week' ? '\n\n' : '\n'));
+    if (total > shown) out.push(`외 ${total - shown}개`);
+    if (ev.partial) out.push('(달력 몇 개는 지금 확인 못 했어요.)');
+  }
+  out.push('');
+  let hasTasks = false;
+  if (!tk.ok) out.push('할 일은 지금 확인 못 했어요.');
+  else {
+    // 오늘·이번 주에는 기한 지난 것도 함께, 내일은 내일 마감만. 기한 없는 할 일은 `할일` 목록에서 본다.
+    const list = tk.tasks.filter((t) => t.due && (kind === 'tomorrow' ? t.due === first : t.due <= last));
+    hasTasks = list.length > 0;
+    out.push(list.length ? `할 일 ${list.length}개` : '마감인 할 일이 없어요.');
+    for (const t of list.slice(0, AGENDA_TASKS)) out.push(`· ${short(t.title)}${t.due === first && kind !== 'week' ? '' : ` (${fmtDay(t.due)}${overdueMark(t, today)})`}`);
+    if (list.length > AGENDA_TASKS) out.push(`외 ${list.length - AGENDA_TASKS}개`);
+  }
+  const reply = { text: out.join('\n').replace(/\n{3,}/g, '\n\n').trim() };
+  if (hasTasks) reply.buttons = [[{ label: '할 일 목록', action: 'google.task.list', data: {} }]];
+  return reply;
+}
+
+// ---- 다시 확인 -----------------------------------------------------------------------------------------------------
+// 같은 제목·날짜가 이미 있으면 새로 만들지 않는다. 없을 때만 한 번 더 만든다.
+async function recheck(ctx, d) {
+  const again = () => ({ text: '아직 확인 못 했어요.', buttons: retry('다시 확인', 'google.recheck', d) });
+  if (d?.kind === 'task') {
+    const t = { title: String(d.title || '').trim(), due: isDay(d.due) ? d.due : null, time: isTime(d.time) ? d.time : null, notes: String(d.notes || '') };
+    if (!t.title) return { text: problem('BAD_INPUT') };
+    const f = await api.findSameTask(ctx, t);
+    if (!f.ok) return f.code === 'UNKNOWN' ? again() : { text: problem(f.code, '할 일은 만들지 않았어요.') };
+    if (f.task) return madeTask(ctx, f.task, t, '만들어져 있어요');
+    if (d.full !== true) return { text: '만들어지지 않았어요. 다시 보내 주세요.' };
+    return createTask(ctx, t);
+  }
+  if (d?.kind === 'event') {
+    const e = eventOf(d);
+    if (!e.title || !isDay(e.day)) return { text: problem('BAD_INPUT') };
+    const f = await api.findSameEvent(ctx, e);
+    if (!f.ok) return f.code === 'UNKNOWN' ? again() : { text: problem(f.code, '일정은 만들지 않았어요.') };
+    if (f.event) return madeEvent(ctx, f.event, f.calendarName, '만들어져 있어요');
+    if (d.full !== true) return { text: '만들어지지 않았어요. 다시 보내 주세요.' };
+    return createEvent(ctx, e);
+  }
+  return { text: problem('BAD_INPUT') };
+}
+
+// 기다리는 답(10분 안의 다음 글). 전달된 글은 받지 않는다(글 속 내용을 명령처럼 쓰지 않기).
+function inputText(data) {
+  const input = data?.input;
+  if (!input || input.forwarded) return null;
+  const raw = typeof input.raw === 'string' ? input.raw : [input.title, input.body].filter((v) => typeof v === 'string' && v).join('\n');
+  return raw.trim() ? raw : null;
+}
+
+export function createFeature({ parser } = {}) {
+  let loaded;
+  // 날짜 풀이(../commands.mjs)는 1번 갈래 파일이다. 없거나 못 읽으면 만들지 않고 알린다.
+  const getParser = () => (parser ? Promise.resolve(parser) : (loaded ??= import('../commands.mjs').catch(() => null)));
+  return Object.freeze({
+    id: 'google',
+    commands: {
+      '할일': {
+        help: '할 일 만들기 (할일 내일 15:00 자료 보내기) · 내용 없이 쓰면 남은 할 일',
+        run: async (ctx, cmd) => {
+          const line = String(cmd?.title ?? '').trim(), notes = String(cmd?.body ?? '').trim();
+          if (!line && !notes) return taskList(ctx);
+          if (!line) return { text: `첫 줄에 할 일을 써 주세요. 만들지 않았어요.\n${TASK_EXAMPLE}` };
+          return taskFromText(ctx, await getParser(), line, notes);
+        },
+      },
+      '일정': {
+        help: '일정 만들기 (일정 12/28 14:00 제목 @장소)',
+        run: async (ctx, cmd) => {
+          const line = String(cmd?.title ?? '').trim(), notes = String(cmd?.body ?? '').trim();
+          if (!line) return { text: `일정을 써 주세요.\n${EVENT_EXAMPLE.replace('일정 ', '')}`, expect: { action: 'google.event.input', data: {} } };
+          return eventFromText(ctx, await getParser(), line, notes);
+        },
+      },
+      '오늘': { help: '오늘 일정과 할 일', run: (ctx) => agenda(ctx, 'today') },
+      '내일': { help: '내일 일정과 할 일', run: (ctx) => agenda(ctx, 'tomorrow') },
+      '이번주': { help: '이번 주 일정과 할 일', run: (ctx) => agenda(ctx, 'week') },
+    },
+    actions: {
+      'google.task.list': (ctx) => taskList(ctx),
+      'google.task.new': () => ({ text: `할 일을 써 주세요.\n${TASK_EXAMPLE.replace('할일 ', '')}`, expect: { action: 'google.task.input', data: {} } }),
+      'google.task.input': async (ctx, data) => {
+        const raw = inputText(data);
+        if (!raw) return { text: '받은 글이 없어요. 할 일은 만들지 않았어요.' };
+        return taskFromText(ctx, await getParser(), firstLine(raw), restLines(raw));
+      },
+      'google.task.add': (ctx, d) => (typeof d?.title === 'string' && d.title.trim() && isDay(d.due)
+        ? createTask(ctx, { title: d.title.trim(), due: d.due, time: isTime(d.time) ? d.time : null, notes: String(d.notes || '') })
+        : { text: problem('BAD_INPUT', '할 일은 만들지 않았어요.') }),
+      'google.task.done': (ctx, d) => taskDone(ctx, d, true),
+      'google.task.undone': (ctx, d) => taskDone(ctx, d, false),
+      'google.task.tomorrow': (ctx, d) => taskMove(ctx, String(d?.id || ''), addDays(kstDay(nowMs(ctx)), 1)),
+      'google.task.move': (ctx, d) => (d?.due === null || isDay(d?.due) ? taskMove(ctx, String(d?.id || ''), d.due, { back: d?.back === true }) : { text: problem('BAD_INPUT') }),
+      'google.event.input': async (ctx, data) => {
+        const raw = inputText(data);
+        if (!raw) return { text: '받은 글이 없어요. 일정은 만들지 않았어요.' };
+        return eventFromText(ctx, await getParser(), firstLine(raw), restLines(raw));
+      },
+      'google.event.add': (ctx, d) => {
+        const e = eventOf(d);
+        return e.title && isDay(e.day) ? createEvent(ctx, e) : { text: problem('BAD_INPUT', '일정은 만들지 않았어요.') };
+      },
+      'google.recheck': (ctx, d) => recheck(ctx, d),
+      'google.cancel': () => ({ text: '그만뒀어요. 만들지 않았어요.' }),
+    },
+  });
+}
+
+export const feature = createFeature();
