@@ -62,6 +62,9 @@ import {applyHomeCells} from './home-cells.mjs'; // HOME-줄마다두칸(요청 
 import {createTodaySheet} from './home-today-sheet.js'; // HOME-오늘한장 TODAY-1: 일정 칸 아래 습관·기억할 것·못 한 것·요일 줄·잊지 말기 입구(줄 틀만, 그리는 때는 renderSchedule)
 import {mountDayFill} from './home-day-fill.js'; // HOME-하루채우기: 오늘 사진·읽을 만한 글·이런 기록은 어때요?(세 칸의 renderer)
 import {readDayPicks, askDayPicks, markSuggestDone, setSuggestDone} from './home-day-picks-data.js'; // HOME-하루채우기 ②·③ 서버 결과(ai-assist·owner 표)
+import {createDayPlan} from './day-plan.js'; // DAY-열고닫기: 맨 위 줄 끝 입구에서 펼치는 시작 전 준비(운영자 작업공간만 — 서버 답이 참일 때만 입구가 생긴다)
+import {dayLines} from './day-lines-model.mjs';
+import {readWorkDay} from './journal-data.js';
 import {urgentLine} from './home-urgent-model.mjs'; // HOME-급한것(요청 4510): 홈 맨 위 '급한 것' 한 줄 계산은 이 모델 하나
 import {homeCardOff, hideHomeCard, HOME_OFF_EVENT} from './home-off.js'; // S67-52 HOME-칸끄기: 끈 칸은 그리지도 AI에 묻지도 않는다(서버 화면 기억 view_prefs.home_off)
 import {myFeaturesOrNull} from './my-features.js';
@@ -487,8 +490,9 @@ function renderTasksNow(card) {
   box.append(head);
   if (waiting) box.insertAdjacentHTML('beforeend', waitHtml({rows:2}));
   else {
-    const items = part.todo || [];
-    if (items.length) { const ul = document.createElement('ul'); ul.className = 'journal-items'; ul.append(...items.map(item => taskRow(item, {pending:true}))); box.append(ul); }
+    // DAY-열고닫기: 오늘 [시작]에서 고른 꼭 할 것이 맨 위(고른 차례). 고른 것이 없거나 허용이 아니면 원래 차례 그대로.
+    const items = selected === todayKey() ? dayPlan.pickedFirst(part.todo || []) : part.todo || [];
+    if (items.length) { const ul = document.createElement('ul'); ul.className = 'journal-items'; ul.append(...items.map(item => { const li = taskRow(item, {pending:true}); if (selected === todayKey() && dayPlan.isPicked(item.id)) li.dataset.dayPlanPicked = ''; return li; })); box.append(ul); }
     else if (!part.failed) { const note = dayRangeNote('todo', selected, range); box.insertAdjacentHTML('beforeend', emptyHtml(note || '없음')); }
     // HOME-오늘한장 TODAY-1(사용자 결정 2·4): 기한 지난 할 일은 이 칸이 아니라 '오늘 한 장'의 '못 한 것' 줄(오늘을 볼 때)로 옮겼다(같은 것을 두 군데 그리지 않음).
     // '잊지 말기 n' 줄도 '오늘 한 장' 끝 입구 하나뿐이다(폰 하단바 위 띠 없음 — 사용자 결정 7).
@@ -595,35 +599,63 @@ window.addEventListener('kptu:calendar-changed', () => {
 // 할 일을 못 받았으면 '급한 것 없음'이라고 말하지 않고 확인 못 함 한 줄. 원장 '약속 지남'은 요청 4890번으로 이 줄에서 빠지고 잊지 말기 안 '지난 약속' 묶음이 됐다(forget-list.js).
 // 펼침 여부는 이 화면 메모리(urgentOpen) — 항목을 열었다 뒤로 오면 그대로. (서버 저장은 view_prefs 칸 추가 = DB 변경이라 이 PR 범위 밖.)
 let urgentOpen = false;
+// DAY-열고닫기(고른 안 docs/design/approved/day-open-close.md): 이 줄 오른쪽 끝에 입구(`시작 전 준비 ›`)가 붙고 그 자리에서 한 장이 펼쳐진다. 새 줄·새 화면·새 메뉴 없음.
+// 입구는 서버가 허용한 작업공간에서만 생긴다(day-plan.js). 허용이 아니면 아래 그리기는 전과 글자 하나 다르지 않다.
+// 처음 그리기: 허용 답까지 받은 뒤 줄을 한 번에 그린다(입구가 나중에 붙어 줄이 바뀌지 않게). 펼친 동안에는 아래 일정·할 일·오늘 한 일 칸을 두지 않는다(같은 것을 두 번 보이지 않기).
+const dayPlan = createDayPlan({rt, today:() => todayKey(), redraw:() => { if ($('[data-journal-urgent]')) renderDay(); }, taskRow:(item, opt) => taskRow(item, opt), openKey:target => keyFor(target)});
+// 어제 남긴 한 줄을 찾을 하루 기록 줄: 그 주에 읽어 둔 것에서 고르고, 주가 바뀐 날(어제가 지난주)만 그 하루를 한 번 읽는다. undefined = 아직 모름.
+let dayPlanLast = {key:'', lines:undefined};
+function dayPlanLastLines() {
+  const day = dayPlan.lastDay();
+  if (!day || linesState === 'locked' || linesState === 'failed') return [];
+  if (linesState === 'loading') return undefined;
+  if (weekDays(start).includes(day)) return dayLines(lines.get(day));
+  const key = `${owner}:${day}`;
+  if (dayPlanLast.key !== key) {
+    const mine = dayPlanLast = {key, lines:undefined};
+    void readWorkDay(day, rt).then(row => { mine.lines = dayLines(row); }, () => { mine.lines = []; }).then(() => { if (dayPlanLast === mine && $('[data-journal-urgent]')) renderDay(); });
+  }
+  return dayPlanLast.lines;
+}
+const syncDayHidden = () => { const box = $('[data-journal-day]'); if (box) box.hidden = mode === 'week' || (!!dayPlan.sheet && selected === todayKey()); };
 function renderUrgent(card) {
   const host = $('[data-journal-urgent]'); if (!host) return;
   const show = mode === 'day' && selected === todayKey();
   host.hidden = !show;
-  if (!show) return;
+  if (!show) { syncDayHidden(); return; }
   const line = urgentLine({tasks:card.tasks, today:todayKey()});
-  if (!line.ready) { host.setAttribute('aria-busy', 'true'); host.innerHTML = '<div class="journal-urgent-line is-wait" data-journal-urgent-wait aria-hidden="true"></div>'; return; }
+  const plan = dayPlan.line(card), lastLines = plan.ready && plan.entry ? dayPlanLastLines() : [];
+  if (!line.ready || !plan.ready || lastLines === undefined) { host.setAttribute('aria-busy', 'true'); host.innerHTML = '<div class="journal-urgent-line is-wait" data-journal-urgent-wait aria-hidden="true"></div>'; syncDayHidden(); return; }
   host.removeAttribute('aria-busy');
   const tasksFailed = !!card.tasks.failed;
-  if (line.empty && !tasksFailed) { host.hidden = true; host.replaceChildren(); return; } // 급한 것 없음: 줄 자체를 그리지 않는다
+  if (line.empty && !tasksFailed && !plan.entry && !plan.part) { host.hidden = true; host.replaceChildren(); syncDayHidden(); return; } // 급한 것 없음: 줄 자체를 그리지 않는다
   const wrap = document.createElement('div'); wrap.className = 'journal-urgent-box';
   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'journal-urgent-line'; toggle.dataset.journalUrgentToggle = '';
   toggle.setAttribute('aria-controls', 'journalUrgentList');
   const bits = [];
   if (tasksFailed) bits.push('<span class="journal-urgent-part">급한 것을 확인하지 못했어요</span>');
-  else for (const part of line.parts) bits.push(`<span class="journal-urgent-part${part.late ? ' is-late' : ''}" data-journal-urgent-part="${part.key}">${esc(part.label)} ${esc(part.text)}</span>`);
+  else for (const part of [...line.parts, ...(plan.part ? [plan.part] : [])]) bits.push(`<span class="journal-urgent-part${part.late ? ' is-late' : ''}" data-journal-urgent-part="${part.key}">${esc(part.label)} ${esc(part.text)}</span>`);
   toggle.innerHTML = `<span class="journal-urgent-parts">${bits.join('<span class="journal-urgent-dot" aria-hidden="true"> · </span>')}</span><span class="journal-urgent-caret" aria-hidden="true"></span>`;
   const list = document.createElement('div'); list.id = 'journalUrgentList'; list.className = 'journal-urgent-list'; list.dataset.journalUrgentList = '';
   const ul = document.createElement('ul'); ul.className = 'journal-items';
-  for (const item of line.items) {
+  const sheetOpen = !!plan.sheet;
+  if (!sheetOpen) for (const item of dayPlan.pickedFirst(line.items)) {
     const li = taskRow({id:item.id, text:item.text, task:item.task, open:item.open}, {pending:true}); li.dataset.journalUrgentItem = item.key;
     if (item.dayText && item.key === 'over') li.querySelector('.journal-item-body')?.insertAdjacentHTML('beforeend', `<small class="journal-urgent-late" data-journal-urgent-late>${esc(item.dayText)}</small>`);
     ul.append(li);
   }
   list.append(ul);
-  setUrgentOpen(toggle, list, urgentOpen && line.items.length > 0);
-  toggle.disabled = line.items.length === 0;
-  wrap.append(toggle, list);
+  setUrgentOpen(toggle, list, !sheetOpen && urgentOpen && line.items.length > 0);
+  toggle.disabled = sheetOpen || line.items.length === 0;
+  if (plan.entry) {
+    // 입구가 있을 때만 줄을 [숫자 칸 | 입구] 두 조각으로 나눈다(입구가 없으면 전과 같은 한 조각).
+    const row = document.createElement('div'); row.className = 'journal-urgent-row';
+    row.append(toggle, dayPlan.entryButton(plan.entry));
+    wrap.append(row, list);
+    if (sheetOpen) wrap.append(dayPlan.openPanel(card, {events:shownItems(materials, 'events') || [], lastLines}));
+  } else wrap.append(toggle, list);
   host.replaceChildren(wrap);
+  syncDayHidden();
 }
 function setUrgentOpen(toggle, list, open) { toggle.setAttribute('aria-expanded', open ? 'true' : 'false'); list.hidden = !open; toggle.classList.toggle('is-open', open); }
 function renderDay() {
@@ -1177,7 +1209,7 @@ function renderMode() {
   renderedMode = mode;
   root.dataset.journalMode = mode;
   days.hidden = mode === 'week';
-  $('[data-journal-day]').hidden = mode === 'week';
+  syncDayHidden();
   if (mode === 'week') { const u = $('[data-journal-urgent]'); if (u) u.hidden = true; }
   if (mode === 'week') { repeatLine.render(selected, {hidden:true}); resurfaceLine.render(selected, {hidden:true}); }
   $('[data-journal-weekly-root]').hidden = mode !== 'week';
@@ -1797,6 +1829,8 @@ function undoMemory() {
   return changeMemoryFromList(list => W.withRestored(list, entry), () => { memoryUi.status = `‘${entry.origin}’ 기억을 되돌렸어요.`; memoryUi.undo = null; });
 }
 root.addEventListener('keydown', event => {
+  // DAY-열고닫기: Esc = 펼친 한 장 접기(입력 중인 칸·열린 메뉴의 Esc는 먼저 그쪽이 쓴다).
+  if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && event.target.closest?.('[data-journal-urgent]') && dayPlan.onEscape()) { event.preventDefault(); return; }
   if (event.target.matches?.('[data-journal-file-edit-input]') && !event.isComposing && event.keyCode !== 229) {
     if (event.key === 'Escape') { event.preventDefault(); closeFileEdit(); }
     else if (event.key === 'Enter') { event.preventDefault(); void saveFileEdit(); }
@@ -1957,6 +1991,7 @@ root.addEventListener('click', event => {
   }
   const button = event.target.closest('button');
   if (!button || !root.contains(button) || button.disabled) return;
+  if (button.matches('[data-day-plan-entry], [data-day-plan-pick], [data-day-plan-start], [data-day-plan-prep]') && dayPlan.onClick(button)) return;
   if (button.matches('[data-journal-find]')) return openFind();
   if (button.matches('[data-journal-voice]')) return void import('./voice-write.js').then(m => m.startVoice({trigger:button})).catch(() => notify('말로 남기기 창을 열지 못했어요', {error:true}));
   if (button.matches('[data-journal-weekly-retry]')) {
@@ -2056,7 +2091,7 @@ window.addEventListener('kptu:session-changed', () => {
   if (owner === ownerScope(rt)) return;
   owner = ownerScope(rt); epoch++; sharedEpoch++;
   kinds = {status:'loading'}; memory = {status:'loading'}; memoryUi = {open:false, busy:false, status:'', error:false, undo:null}; pickUi = {busy:false, undo:null, status:'', error:false}; fileUi = freshFileUi(); overlapFor = -1; drafts = new Map(); lines = new Map(); lineScope = {key:'', status:'idle', drop:null}; materials = {}; orgUi = {busy:false, status:'', error:false, editing:null, open:new Set()}; execUi = freshExec(); doneDays = DONE_TASK_DAYS; saving = false; mode = 'day';
-  dayKept = null; pendingReturn = null; taskLine.close(); selfBusy = 0; taskMeetings = new Map();
+  dayKept = null; pendingReturn = null; taskLine.close(); selfBusy = 0; taskMeetings = new Map(); dayPlan.reset(); dayPlanLast = {key:'', lines:undefined};
   start = weekOf(todayKey()); selected = todayKey();
   enterShown();
 });
