@@ -43,7 +43,7 @@ test('mcp-read: 첨부 도구 2개는 쓰기 규칙·고정 입력, 허용되면
     for (const key of Object.keys(t.inputSchema.properties)) assert.doesNotMatch(key, /workspace|user|url|folder/i);
   }
   const list = await (await createHandler({ env, fetchImpl: entry([]) })(post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }))).json();
-  assert.equal(list.result.tools.length, 38); // 읽기 21(교섭 건 2 포함) + 쓰기 15(MCX 열기 4 포함) + 첨부 2
+  assert.equal(list.result.tools.length, 41); // 읽기 24(교섭 건 2·합의서 모음 3 포함) + 쓰기 15(MCX 열기 4 포함) + 첨부 2
   assert.ok(list.result.tools.some((t) => t.name === 'attach_drive_file'));
 });
 
