@@ -307,8 +307,9 @@ test.describe('검토 고침', () => {
     const s = peopleServer(), state = await start(page, 412, s, {features: []}); const u = new URL(page.url()); u.searchParams.set('tab', 'people'); await page.goto(u.href);
     await expect(root(page).locator('[data-photos-open]').first()).toBeVisible({timeout: 15000}); await expect(view(page)).toHaveValue('all'); await expect.poll(() => new URL(page.url()).searchParams.get('tab')).toBe(null); expect(s.calls).toEqual([]); expect(state.errors).toEqual([]);
   });
-  // 빠르게 두 번: 사이를 두지 않고 같은 자리를 두 번 누른 것과 같게.
-  const twice = loc => loc.evaluate(e => { const at = e.getBoundingClientRect(), x = at.left + at.width / 2, y = at.top + at.height / 2; e.click(); (document.elementFromPoint(x, y)?.closest('button') || e).click(); if (e.isConnected) e.click(); });
+  // 빠르게 두 번: 사이를 두지 않고 같은 자리를 두 번 누른 것과 같게. 둘째 누름은 그 창 안에 새로 나온 단추만 받는다
+  // (창이 닫힌 뒤 그 자리 아래의 화면 단추까지 누르면 다른 메뉴로 넘어가 이 시험이 보려는 것과 상관없이 흔들린다 — 창 아래 화면이 받는 누름은 이 시험 범위가 아니다).
+  const twice = loc => loc.evaluate(e => { const win = e.closest('#photosPeopleName'), at = e.getBoundingClientRect(), x = at.left + at.width / 2, y = at.top + at.height / 2; e.click(); const b = document.elementFromPoint(x, y)?.closest('button'); (b && win?.contains(b) ? b : e).click(); if (e.isConnected) e.click(); });
   test('고르기 창의 줄을 두 번 눌러도 한 번만: 새 사람 하나, 합치기 한 번', async ({page}) => {
     const s = peopleServer(), state = await start(page, 412, s); await inPerson(page, A, 4); await hold(page, 0); await page.locator('[data-photos-act-personmove]').tap(); await name(page).fill('다온'); await twice(box(page).locator('[data-pp-new]'));
     await expect(cells(page)).toHaveCount(3); await expect.poll(() => s.faces.filter(f => f.person_id && ![A, B].includes(f.person_id)).length).toBe(1); await settle(page); expect(s.people.filter(p => p.name === '다온')).toHaveLength(1); expect(s.calls.filter(c => c === 'POST people')).toHaveLength(1);
