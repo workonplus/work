@@ -58,11 +58,12 @@ test('a failed write keeps the screen value and tries again once',async()=>{
   await e.api.flush();assert.equal(e.api.get('theme'),'navy');assert.equal(e.row,null);
 });
 test('계속 실패하면 한 번만 다시 보내고 멈춘다(쉬지 않고 되풀이하지 않음), 다음 변경 때 함께 간다',async()=>{
-  const o={patchFail:true},e=env(o);await e.api.load();e.calls.length=0;e.api.set('theme','navy');
-  await e.fire();assert.equal(e.calls.length,2,'첫 번째: 읽기 1 + 쓰기 1');
-  await e.fire();assert.equal(e.calls.length,4,'한 번 더 보내고 멈춤');
-  await e.fire();assert.equal(e.calls.length,4,'더 부르지 않음');
-  e.api.set('calendar_view','week');await e.fire();assert.equal(e.calls.at(-1).body.view_prefs.theme,'navy','남겨 둔 변경이 함께 감');
+  const e=env({patchFail:true}),go=async()=>{await e.fire();await new Promise(r=>setImmediate(r))}; // 예약된 보내기가 끝날 때까지
+  await e.api.load();e.calls.length=0;e.api.set('theme','navy');
+  await go();assert.equal(e.calls.length,2,'첫 번째: 읽기 1 + 쓰기 1');
+  await go();assert.equal(e.calls.length,4,'한 번 더 보내고 멈춤');
+  await go();assert.equal(e.calls.length,4,'더 부르지 않음');
+  e.api.set('calendar_view','week');await go();assert.equal(e.calls.at(-1).body.view_prefs.theme,'navy','남겨 둔 변경이 함께 감');
 });
 test('leaving the page sends pending changes at once on top of the last known server value',async()=>{
   const e=env({server:{theme:'olive'}});await e.api.load();
