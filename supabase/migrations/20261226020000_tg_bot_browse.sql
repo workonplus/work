@@ -10,7 +10,7 @@ begin;
 --     함수마다 첫 일은 입력 칸 확인과 문지기(private.app_mcp_write_gate — 연결·끊기·스위치·상한). 표는 부른 사람 권한(주인 RLS·휴지통 숨김 정책) 그대로 읽는다.
 --     휴지통 줄은 정책이 숨기고 조건으로도 한 번 더 뺀다. 잠근 노트 폴더(하위 포함)·이름만 적힌 옛 잠근 폴더의 노트는 목록에 없고, 번호로 열면 LOCKED
 --     (기존 판정 private.app_mcp_note_locks·app_mcp_w_note_blocked 재사용).
---     목록은 한 번에 두 쪽(20줄)까지 준다(per) — 봇이 다음 쪽을 단추에 실어 두어, 넘길 때마다 읽기 상한을 쓰지 않게.
+--     목록은 한 번에 다섯 쪽(50줄)까지 준다(per) — 봇이 받아 둔 것으로 넘겨, 넘길 때마다 읽기 상한을 쓰지 않게.
 --  2) 새 표 public.app_tg_bot_downloads(작업공간·날짜마다 한 줄: 텔레그램으로 내보낸 바이트 합계·파일 수). RLS 켬·정책 없음·API 역할 권한 없음.
 --     고치는 길은 private.app_tgb_download_take 하나(DEFINER — 표가 닫혀 있어 필요, search_path 고정, 부른 사람이 그 작업공간 주인일 때만, 더하기만).
 --     한 파일 10 MB·하루(한국 날짜) 30 MB를 넘으면 더하지 않고 '안 됨'을 돌려준다(봇이 드라이브 링크로 답함). 8일 지난 줄은 그때 지운다.
@@ -221,7 +221,7 @@ grant execute on function private.app_tgb_free_name(uuid, uuid, text, text[]) to
 -- 자료실 ------------------------------------------------------------------------------------------------
 
 -- tgb_library_list {folder_id?, name?, page?, per?}: 폴더 안(없으면 맨 위) — 하위 폴더 먼저(정한 순서), 그다음 자료(바뀐 날 최신순).
---   쪽은 10줄, per(10 또는 20)는 그 쪽부터 몇 줄을 줄지. name: 이름이 꼭 같은 폴더가 하나면 그 안, 여럿이면 choices(길), 없으면 near(가까운 이름 6개).
+--   쪽은 10줄, per(10~50)는 그 쪽부터 몇 줄을 줄지. name: 이름이 꼭 같은 폴더가 하나면 그 안, 여럿이면 choices(길), 없으면 near(가까운 이름 6개).
 create or replace function private.app_mcp_w_tgb_library_list(p_args jsonb)
 returns jsonb
 language plpgsql
@@ -242,7 +242,7 @@ begin
   perform private.app_mcp_w_keys(p_args, array['folder_id', 'name', 'page', 'per']);
   v_ws := private.app_mcp_write_gate('tgb_library_list');
   v_page := private.app_tgb_int(p_args, 'page', 1, 500, 1)::integer;
-  v_per := private.app_tgb_int(p_args, 'per', 10, 20, 10)::integer;
+  v_per := private.app_tgb_int(p_args, 'per', 10, 50, 10)::integer;
   v_name := private.app_mcp_w_text(p_args, 'name', 40, false);
   if private.app_mcp_w_text(p_args, 'folder_id', 36, false) is not null then
     v_id := private.app_mcp_uuid(p_args ->> 'folder_id');
@@ -337,7 +337,7 @@ begin
   v_ws := private.app_mcp_write_gate('tgb_library_find');
   v_q := private.app_mcp_w_text(p_args, 'query', 100, false);
   v_page := private.app_tgb_int(p_args, 'page', 1, 500, 1)::integer;
-  v_per := private.app_tgb_int(p_args, 'per', 10, 20, 10)::integer;
+  v_per := private.app_tgb_int(p_args, 'per', 10, 50, 10)::integer;
   if v_q is null then
     raise exception using errcode = '22023', message = 'BAD_INPUT';
   end if;
@@ -630,7 +630,7 @@ begin
   perform private.app_mcp_w_keys(p_args, array['folder_id', 'name', 'page', 'per']);
   v_ws := private.app_mcp_write_gate('tgb_notes_list');
   v_page := private.app_tgb_int(p_args, 'page', 1, 500, 1)::integer;
-  v_per := private.app_tgb_int(p_args, 'per', 10, 20, 10)::integer;
+  v_per := private.app_tgb_int(p_args, 'per', 10, 50, 10)::integer;
   v_name := private.app_mcp_w_text(p_args, 'name', 40, false);
   if private.app_mcp_w_text(p_args, 'folder_id', 36, false) is not null then
     v_id := private.app_mcp_uuid(p_args ->> 'folder_id');

@@ -99,7 +99,7 @@ security invoker
 set search_path = ''
 as $$
 begin
-  raise exception using errcode = 'PT403', message = 'NOT_READY';
+  raise exception using errcode = 'PT503', message = 'NOT_READY';
 end
 $$;
   revoke all on function private.app_mcp_w_${n}(jsonb) from public, anon, service_role;

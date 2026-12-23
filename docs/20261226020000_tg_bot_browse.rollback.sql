@@ -20,7 +20,7 @@ security invoker
 set search_path = ''
 as $$
 begin
-  raise exception using errcode = 'PT403', message = 'NOT_READY';
+  raise exception using errcode = 'PT503', message = 'NOT_READY';
 end
 $$;
 revoke all on function private.app_mcp_w_tgb_library_list(jsonb) from public, anon, service_role;
@@ -33,7 +33,7 @@ security invoker
 set search_path = ''
 as $$
 begin
-  raise exception using errcode = 'PT403', message = 'NOT_READY';
+  raise exception using errcode = 'PT503', message = 'NOT_READY';
 end
 $$;
 revoke all on function private.app_mcp_w_tgb_library_find(jsonb) from public, anon, service_role;
@@ -46,7 +46,7 @@ security invoker
 set search_path = ''
 as $$
 begin
-  raise exception using errcode = 'PT403', message = 'NOT_READY';
+  raise exception using errcode = 'PT503', message = 'NOT_READY';
 end
 $$;
 revoke all on function private.app_mcp_w_tgb_library_file(jsonb) from public, anon, service_role;
@@ -59,7 +59,7 @@ security invoker
 set search_path = ''
 as $$
 begin
-  raise exception using errcode = 'PT403', message = 'NOT_READY';
+  raise exception using errcode = 'PT503', message = 'NOT_READY';
 end
 $$;
 revoke all on function private.app_mcp_w_tgb_library_file_add(jsonb) from public, anon, service_role;
@@ -72,7 +72,7 @@ security invoker
 set search_path = ''
 as $$
 begin
-  raise exception using errcode = 'PT403', message = 'NOT_READY';
+  raise exception using errcode = 'PT503', message = 'NOT_READY';
 end
 $$;
 revoke all on function private.app_mcp_w_tgb_note_folders(jsonb) from public, anon, service_role;
@@ -85,7 +85,7 @@ security invoker
 set search_path = ''
 as $$
 begin
-  raise exception using errcode = 'PT403', message = 'NOT_READY';
+  raise exception using errcode = 'PT503', message = 'NOT_READY';
 end
 $$;
 revoke all on function private.app_mcp_w_tgb_notes_list(jsonb) from public, anon, service_role;
@@ -98,7 +98,7 @@ security invoker
 set search_path = ''
 as $$
 begin
-  raise exception using errcode = 'PT403', message = 'NOT_READY';
+  raise exception using errcode = 'PT503', message = 'NOT_READY';
 end
 $$;
 revoke all on function private.app_mcp_w_tgb_note_open(jsonb) from public, anon, service_role;
