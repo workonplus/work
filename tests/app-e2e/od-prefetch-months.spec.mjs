@@ -68,6 +68,17 @@ async function cells(page, root) {
   return page.locator(`${root} .diary-photo`).evaluateAll(list => list.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.diaryPhoto, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)].join(' '); }));
 }
 const shot = async page => (await page.screenshot({ animations: 'disabled', caret: 'hide' })).toString('base64');
+// 두 화면 그림에서 다른 점의 수. 둥근 테두리의 번짐은 같은 화면도 찍을 때마다 1~2단계(256단계 중) 달라져서 4단계까지는 같은 색으로 본다. 크기가 다르면 -1.
+const differs = (page, a, b) => page.evaluate(async list => {
+  const [x, y] = await Promise.all(list.map(async s => {
+    const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), c = new OffscreenCanvas(img.width, img.height).getContext('2d');
+    c.drawImage(img, 0, 0); return c.getImageData(0, 0, img.width, img.height);
+  }));
+  if (x.width !== y.width || x.height !== y.height) return -1;
+  let n = 0;
+  for (let i = 0; i < x.data.length; i += 4) if ([0, 1, 2, 3].some(k => Math.abs(x.data[i + k] - y.data[i + k]) > 4)) n++;
+  return n;
+}, [a, b]);
 
 for (const width of [412, 1280]) {
   test(`원드라이브 미리 받기: 10년 치를 받아 둔 채 앱을 켜면 달별 장수 한 번과 최근 100장의 달 목록만 묻는다 ${width}`, async ({ page }) => {
@@ -94,13 +105,15 @@ for (const width of [412, 1280]) {
     for (const { state } of pages) await state.go();
     // 달별 장수를 물은 뒤(아는 서버는 답, 모르는 서버는 거절) 새 길·예전 길이 도는 채로 화면을 연다. 걷는 달 수는 tests/diary-onedrive.test.mjs가 센다.
     for (const { state } of pages) await expect.poll(() => state.edge.some(b => b.action === 'photo-months'), { timeout: 45000 }).toBe(true);
+    const looks = {};
     for (const [name, root] of [['diary', '#diaryRoot'], ['photos', '#photosRoot']]) {
       for (const { page } of pages) await openMenu(page, width, name);
       const [now, old] = [await cells(pages[0].page, root), await cells(pages[1].page, root)];
       expect(now).toEqual(old);
-      // 맨 위 진행 줄·연결 아이콘처럼 불러오는 동안만 다른 것이 가라앉으면 두 화면의 그림이 점 하나까지 같아야 한다(정말 다르면 끝까지 다르다).
-      await expect.poll(async () => (await shot(pages[0].page)) === (await shot(pages[1].page)), { timeout: 30000, message: `${name} 화면 그림이 같다` }).toBe(true);
+      // 맨 위 진행 줄·연결 아이콘처럼 불러오는 동안만 다른 것이 가라앉으면 두 화면의 그림에 다른 점이 없어야 한다(정말 다르면 끝까지 다르다).
+      await expect.poll(async () => differs(pages[0].page, looks[name] = await shot(pages[0].page), await shot(pages[1].page)), { timeout: 30000, message: `${name} 화면 그림에서 다른 점` }).toBe(0);
     }
+    expect(await differs(pages[0].page, looks.diary, looks.photos), '견주기가 다른 화면은 다르다고 본다').toBeGreaterThan(1000);
     for (const { page, state } of pages) { expect(state.errors).toEqual([]); await page.context().close(); }
   });
 }
