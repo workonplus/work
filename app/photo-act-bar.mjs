@@ -15,6 +15,9 @@ export const PHOTO_ACT_DEF = Object.freeze({
   more: {icon: ACT_ICON.more, menu: true, hidden: true},
   // 일기 등 사진 화면이 아닌 곳의 크게 보기 기본 줄([별표][공유][편집][지우기][정보], 다섯 칸)의 [정보] — 정보 판 펼치기.
   detail: {icon: ACT_ICON.info, expand: true},
+  // PHOTO-사람 ③-3: [사람] 한 사람 화면에서만 보이는 두 칸.
+  personMove: {icon: ACT_ICON.person, hidden: true},
+  personNot: {icon: ACT_ICON.personNot, hidden: true},
 });
 
 // 버튼 하나. attr = 그 화면이 이 버튼을 찾는 속성(예: data-photos-act-move).
