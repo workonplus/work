@@ -254,11 +254,12 @@ const VIEW_ALIAS={updates:'home',help:'home','hwp-lab':'hwp',reports:'meetings',
 // (메뉴 myFeaturesOrNull 규칙과 같음). 화면 판정은 편의일 뿐 보안이 아니다: 자료 읽기·쓰기는 서버(RLS·함수·Edge)가 같은 키로 막는다(그대로).
 // 운영자 전용 화면을 새로 만들면 여기에 한 줄 더한다(tests/screen-open-once.test.mjs가 표를 지킨다).
 // OPS-생활주간운영자만(요청 4882번): [생활] 세 화면은 'life', [주간 보고]는 'weekly_report'(menu-model.mjs LIFE_FEATURE·WEEKLY_FEATURE와 같은 글자).
-const VIEW_FEATURES={outside:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',weekly:'weekly_report'};
+// 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기·한글 편집은 전체 기능(full_app — 통화 작업공간도 전체 기능으로 봄, full-app.mjs)만.
+const VIEW_FEATURES={outside:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',weekly:'weekly_report',files:'full_app',photos:'full_app',review:'full_app',hwp:'full_app'};
 async function featureAllowed(key){
   const need=VIEW_FEATURES[key];
   if(!need)return true;
-  try{const {myFeaturesOrNull}=await import('./my-features.js');const got=await myFeaturesOrNull();return !Array.isArray(got)||got.includes(need)}
+  try{const [{myFeaturesOrNull},{hasKey}]=await Promise.all([import('./my-features.js'),import('./full-app.mjs')]);return hasKey(await myFeaturesOrNull(),need)}
   catch{return true}
 }
 function normalize(view){

@@ -115,7 +115,7 @@ import { paintNotePhotos } from './note-photos.js'; // NOTE-사진만보기: 사
 import { diaryPhotoUrl } from './diary-data.js';
 // LIFE-L2(요청 4634, 확정 6번): 생활이 관리하는 폴더(옷장)와 그 안 노트는 노트 자료 모델에서 뺀다 — 찾기에서만 '생활' 줄로 보이고 누르면 생활 화면.
 import { LIFE_VIEWS, lifeFolder, withoutLife, splitLife } from './life-folders.mjs';
-import { featureShown } from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): 폴더 ⋯ [생활 옷장으로]는 생활(운영자 기능 키 life)이 있는 작업공간에만
+import { featureShown, fullApp } from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): 폴더 ⋯ [생활 옷장으로]는 생활(운영자 기능 키 life)이 있는 작업공간에만
 import { LIFE_FEATURE } from './menu-model.mjs';
 import { PAST, isPast } from './life-plants-model.mjs'; // 찾기의 지난 식물 표시
 import { PAST_CLOTH, isPastCloth } from './note-wardrobe-model.mjs'; // 찾기의 지난 옷 표시
@@ -487,7 +487,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   // 돌아보기 노트를 누르면 보고서 화면(뒤로가기 한 번 = 이 목록). 보고서의 [노트로 보기]로 온 때만 노트 그대로 연다.
   function openReportOf(id) {
-    const note = notes.find(n => n.id === id); if (!note || keepsPlain(id, rt) || !isReviewReport(note)) return false;
+    const note = notes.find(n => n.id === id); if (!note || !fullApp(rt) || keepsPlain(id, rt) || !isReviewReport(note)) return false;
     void openReview(note.metadata.review.kind, note.metadata.review.from, rt); return true;
   }
   // 찾는 중 맞은 생활 노트(옷): 노트 줄들 뒤에 '생활' 표시 줄로. 누르면 생활 화면이 그 한 벌을 연다(노트에서 열거나 고르지 않음).
@@ -1838,7 +1838,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       ...(view === 'list' ? [['data-nl-cols-open', '보일 칸…']] : []),
       ...(view === 'list' ? ['title', ...listCols()].filter(k => LIST_HEAD_SORT[k]).map(k => LIST_HEAD_SORT[k]).map(k => { const cur = listSort(), on = cur.key === k; return [`data-nl-sort="${k}"`, `정렬: ${LIST_SORT_NAMES[k]}${on ? ` ${arrowOf(cur.dir)}` : ''}`, on ? 'nl-sort-on' : '']; }) : []),
       // S71-61 HWP-노트안으로(2026-11-26 사용자 결정 "노트 안에서만 열게 하자"): HWP 편집은 메뉴가 아니라 노트 화면 빈 곳 메뉴 안 한 줄.
-      ['data-nx-hwp', 'HWP 편집'],
+      ...[
+        ['data-nx-hwp', 'HWP 편집'],
+      ].filter(() => fullApp(rt)), // 이용자 기능 줄이기(이슈 5071): 한글 편집은 전체 기능 계정만
       // NOTE-이 폴더 삭제(S67-34): 들어간 폴더의 빈 곳 메뉴에도 폴더 줄 메뉴의 [삭제]와 같은 길(deleteFolder: 안의 노트·폴더는 한 단 위로, [되돌리기]).
       // 맨 위 '노트'·'폴더 없음'에서는 넣지 않는다(folderAt() 없음). 위험 색 줄은 맨 아래.
       ...(folderAt() && canEditFolders() && !isWorkRoot(folderById(folderAt())) && !(pinLock.notesHidden() && pinLock.folderCovered(folderAt())) ? [['data-nx-delete-folder', '삭제', 'basket-menu-danger']] : [])];
@@ -2112,7 +2114,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 돌아보기 노트를 [노트로 보기]로 열었을 때 본문 위에 [보고서로 보기] 하나(요청 4182).
   function paintReview() {
     const top = detail.querySelector('[data-note-review]'); if (!top) return;
-    const on = isReviewReport(selected);
+    const on = fullApp(rt) && isReviewReport(selected);
     if (on && !top.childElementCount) { top.innerHTML = '<button type="button" class="row-act" data-mr-report>보고서로 보기</button>'; top.firstElementChild.addEventListener('click', () => void openReview(selected.metadata.review.kind, selected.metadata.review.from, rt)); }
     top.hidden = !on;
   }

@@ -537,7 +537,7 @@ export function openPhotoStrip(opts) {
       const b = actBtn(id); if (!b) continue;
       let a = {hidden:false};
       // S53-7: 못 지우는 사진도 [지우기]를 눌리게 두고(흐리게·aria-disabled) 누르면 이유를 한 줄 보인다 — 폰에서는 title(마우스 올림)이 안 보여 무반응처럼 보였다.
-      if (id === 'delete') { const d = deletable(item); b.title = d.title; b.hidden = false; b.disabled = false; b.setAttribute('aria-disabled', String(!d.ok)); continue; }
+      if (id === 'delete') { const d = deletable(item); b.title = d.title; b.hidden = !!d.none; b.disabled = false; b.setAttribute('aria-disabled', String(!d.ok)); continue; }
       else if (id === 'edit' && !acts) a = {hidden:!(editable && edit && editable(item))};
       else if (acts && (id === 'edit' || id === 'more')) {
         // [편집 ▾]·[더보기]도 안 항목이 모두 못 쓰는 때 무반응 대신 누르면 한 줄(S53-7).
@@ -606,6 +606,7 @@ export function openPhotoStrip(opts) {
   function deleteCurrent() {
     const item = items[at];
     const d = item ? deletable(item) : {ok:false, title:''};
+    if (d.none) return; // 지우기가 없는 화면(보기만, 이슈 5071)
     if (!d.ok) { note(d.title, 3000); return; }
     if (choose && choose(item, delBtn, () => plainDelete(item))) return;
     plainDelete(item);

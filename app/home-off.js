@@ -7,6 +7,8 @@ import {viewPrefs} from './view-prefs.js';
 import {HOME_OFF_CARDS, offList, toggledOff, savedOff, homeOffCard} from './home-off-model.mjs';
 import {notify} from './small-notice.js';
 import {groupHtml, switchRow} from './settings-list.mjs';
+import {fullApp} from './my-features.js';
+import {aiOn} from './ai-on.mjs';
 
 export {HOME_OFF_CARDS};
 export const HOME_OFF_EVENT = 'kptu:home-off';
@@ -16,7 +18,10 @@ globalThis.addEventListener?.('kptu:view-prefs-ready', () => { if (!serverRefuse
 function tell() { try { globalThis.dispatchEvent?.(new CustomEvent(HOME_OFF_EVENT, {detail: {off: homeOffList()}})); } catch { /* 알림만 */ } }
 
 export const homeOffList = () => offList(serverRefused && session ? session : viewPrefs.get('home_off'));
-export const homeCardOff = id => homeOffList().includes(id);
+// 이용자 기능 줄이기(이슈 5071): 이 계정에 없는 칸(기록 제안 = AI, 돌아보기 = 전체 기능)은 저장값과 상관없이 늘 끈 칸이다 — 그리지도 묻지도 않고,
+// 내 프로필 '홈 칸' 줄에도 없다. 저장값은 손대지 않는다.
+const hasCard = id => (id === 'suggests' ? aiOn() : id === 'review' ? fullApp() : true);
+export const homeCardOff = id => !hasCard(id) || homeOffList().includes(id);
 export function setHomeCardOff(id, off) {
   if (!homeOffCard(id) || homeCardOff(id) === !!off) return false;
   const next = toggledOff(homeOffList(), id, !!off);
@@ -44,9 +49,9 @@ export function hideHomeCard(id) {
 // 첫 화면 요약은 켜진 칸 수(onSummary).
 export function mountHomeOffSettings(host, {onSummary} = {}) {
   const render = () => {
-    const off = new Set(homeOffList());
-    host.innerHTML = groupHtml(HOME_OFF_CARDS.map(c => switchRow({label: c.name, checked: !off.has(c.id), attrs: {'data-home-off-switch': c.id}, ariaLabel: `홈에 '${c.name}' 보이기`})));
-    onSummary?.({text: `${HOME_OFF_CARDS.filter(c => !off.has(c.id)).length}개 켜짐`});
+    const off = new Set(homeOffList()), cards = HOME_OFF_CARDS.filter(c => hasCard(c.id));
+    host.innerHTML = groupHtml(cards.map(c => switchRow({label: c.name, checked: !off.has(c.id), attrs: {'data-home-off-switch': c.id}, ariaLabel: `홈에 '${c.name}' 보이기`})));
+    onSummary?.({text: `${cards.filter(c => !off.has(c.id)).length}개 켜짐`});
   };
   host.addEventListener('change', e => {
     const box = e.target.closest?.('[data-home-off-switch]');

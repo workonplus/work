@@ -38,6 +38,8 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 if(!document.querySelector('link[data-rec-join-style]')){const l=document.createElement('link');l.rel='stylesheet';l.href='./meeting-join.css';l.dataset.recJoinStyle='1';document.head.appendChild(l)}
 
 const rt=()=>window.KPTURuntime;
+// 이용자 기능 줄이기(이슈 5071): 합치기는 AI가 다시 요약하는 일이라 AI가 꺼진 계정에는 메뉴 줄을 그리지 않는다(되돌리기는 그대로).
+let aiIsOn=()=>true;import('./ai-on.mjs').then(m=>{aiIsOn=m.aiOn}).catch(()=>{});
 const ws=()=>rt()?.context?.read?.()?.workspace?.id||'';
 const enc=encodeURIComponent;
 const call=(action,body,extra={})=>rt().api(`${FN}?action=${action}`,{method:'POST',body,singleFlight:false,...extra});
@@ -242,7 +244,7 @@ function probe(){
 }
 // 메뉴에 [다른 보고에 합치기]를 그릴까: 서버가 잇기를 알고 [회의] 칸 보고일 때만(설계 3-3 — 모르면 그리지 않음).
 function canMerge(m){
-  if(!m?.id||!UUID.test(String(m.id))||m.deleted_at||!isMeetingReport(m))return false;
+  if(!m?.id||!UUID.test(String(m.id))||m.deleted_at||!isMeetingReport(m)||!aiIsOn())return false;
   if(known===null)probe();
   return known===true;
 }

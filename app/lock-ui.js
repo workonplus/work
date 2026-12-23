@@ -5,6 +5,7 @@
 import * as lock from './feature-lock.js';
 import {waitHtml, failHtml} from './wait-state.js';
 import {myFeaturesOrNull} from './my-features.js';
+import {isFullApp} from './full-app.mjs';
 import {padBox, padTyped, tap, shake as padShake, wrongMsg, onPadKeys, keyOfClick} from './lock-pad.js';
 
 const rpc = (name, body) => window.KPTURuntime.api('/rest/v1/rpc/' + name, {method: 'POST', body, singleFlight: false});
@@ -40,7 +41,7 @@ async function shownFeatures() {
   const got = await myFeaturesOrNull().catch(() => null);
   const on = lock.settings()?.features || [];
   // '앱 전체'(S69-08)는 맨 위, 누구에게나.
-  return Object.keys(lock.FEATURE_NAMES).filter(f => f === 'app' || f === 'diary' || f === 'photos' || on.includes(f) || !Array.isArray(got) || got.includes(f));
+  return Object.keys(lock.FEATURE_NAMES).filter(f => f === 'app' || f === 'diary' || (f === 'photos' && isFullApp(got)) || on.includes(f) || !Array.isArray(got) || got.includes(f));
 }
 
 // ── 그리기 ────────────────────────────────────────────────────────────────────────────────────

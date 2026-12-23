@@ -2,7 +2,26 @@
 // session the way the Google return does: a session object is written through the runtime
 // session store (here taken from the fixture's mocked token response), then the login
 // page's own "already signed in" path returns to the requested screen.
+// 이용자 기능 줄이기(#5071): 시험 계정은 기본이 운영자(전체 기능 + AI)다. 시험이 흉내 낸 기능 답(app_my_features 목록)에 두 키를 더해 넘긴다 —
+// 앱이 받는 답만 바뀌고 요청 수·순서는 그대로다. 목록이 아닌 답(못 읽음)은 손대지 않는다. 줄인 이용자 계정을 보는 시험은 로그인 전에 asUser(page)를 부른다.
+const users=new WeakSet();
+export const asUser=page=>{users.add(page)};
+async function operatorAccount(page){
+  if(users.has(page))return;
+  await page.addInitScript(keys=>{
+    if(window.__e2eOperatorAccount)return;window.__e2eOperatorAccount=true;
+    const send=window.fetch;
+    window.fetch=async function(input,init){
+      const response=await send.call(this,input,init);
+      if(!String(input?.url||input).includes('/rest/v1/rpc/app_my_features')||!response.ok)return response;
+      const list=await response.clone().json().catch(()=>null);
+      if(!Array.isArray(list))return response;
+      return new Response(JSON.stringify([...new Set([...list,...keys])]),{status:200,headers:{'content-type':'application/json'}});
+    };
+  },['full_app','ai_no_cap']);
+}
 export async function signInWithSession(page,email='qa@example.org'){
+  await operatorAccount(page);
   await page.waitForFunction(()=>location.pathname.endsWith('/app/login/')&&!!window.KPTUAuth&&!!window.KPTURuntime&&!!document.querySelector('#googleLoginBtn'));
   await page.evaluate(async address=>{
     const {url,key}=window.KPTURuntime.config;
@@ -41,6 +60,7 @@ export async function openSignedIn(page,targetUrl,email='qa@example.org'){
   // 로그인 화면의 safeReturn과 같은 조건: 앱 안 주소이고 로그인 화면이 아니어야 한다(시험 실수를 바로 알리기 위해 던진다).
   if(!target.pathname.startsWith('/app/')||target.pathname.startsWith('/app/login/'))throw new Error(`openSignedIn: 앱 화면 주소가 아님: ${target.href}`);
   const start=new URL(START_PATH,target.origin).href;
+  await operatorAccount(page);
   const serve=route=>route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:START_HTML});
   await page.route(start,serve);
   try{

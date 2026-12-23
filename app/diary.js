@@ -1,4 +1,5 @@
 import {cameraButtonHtml} from './input-line.mjs'; // CAMPOS: 하루 기록 쓰기 위 사진 단추도 공용 카메라 아이콘 단추
+import {fullApp} from './my-features.js';
 import {createAnchoredMenu} from './anchored-menu.js';
 import {waitInlineHtml, emptyHtml} from './wait-state.js';
 // JOURNAL-일기 1차: the [일기] side of the schedule tab (?view=diary). This module is the only renderer of #diaryRoot:
@@ -552,7 +553,8 @@ function openViewer(index) {
     // PHOTO-전체화면확대: 원드라이브 사진은 확대할 때 원본 해상도(받기 주소, 메모리에만). 직접 올린 사진은 큰 그림 그대로 확대.
     hires:shown => { const item = viewSrc(shown); return item.kind === 'od' && !item.video ? odMediaUrl(rt, item.id, 'download').then(r => r.url) : item.kind === 'phone' && !item.video ? Promise.resolve(phone.mediaUrl(item) || null) : null; },
     isStarred, toggleStar,
-    deletable:item => ({ok:item.kind === 'od' && od.canDelete, title:item.kind === 'od' ? (od.canDelete ? '원드라이브 휴지통으로' : '삭제하려면 원드라이브를 다시 연결해 주세요') : item.kind === 'phone' ? '폰 사진은 사진 메뉴에서 삭제해요' : '직접 올린 사진은 하루 기록 [수정]에서 빼요'}),
+    // 이용자 기능 줄이기(이슈 5071): 줄인 계정에서 그날 사진은 보기만 — 지우기 단추를 그리지 않는다.
+    deletable:item => !fullApp(rt) ? {ok:false, none:true, title:''} : ({ok:item.kind === 'od' && od.canDelete, title:item.kind === 'od' ? (od.canDelete ? '원드라이브 휴지통으로' : '삭제하려면 원드라이브를 다시 연결해 주세요') : item.kind === 'phone' ? '폰 사진은 사진 메뉴에서 삭제해요' : '직접 올린 사진은 하루 기록 [수정]에서 빼요'}),
     take:item => { const t = takeFromMonth(item); if (t) { renderMonth(); renderPhotos(); } return t; },
     restore:p => { if (putBackMonth(p)) { renderMonth(); if (selected === p.day && !edit) renderPhotos(); } },
     commit:async (p, {keepalive}) => {

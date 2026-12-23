@@ -56,8 +56,9 @@ export function createBackLayer(layer, {router = () => globalThis.window?.KPTURo
   };
 }
 
-export function createSelectMode({layer = null, router = () => globalThis.window?.KPTURouter, onBack = null, canLeave = null} = {}) {
+export function createSelectMode({layer = null, router = () => globalThis.window?.KPTURouter, onBack = null, canLeave = null, canStart = null} = {}) {
   let items = null;
+  const barred = () => !items && canStart?.() === false; // canStart(선택): 거짓이면 선택 모드를 켜지 않는다(보기 전용 화면)
   const back = createBackLayer(layer, {router, canLeave: () => !(items && canLeave?.() === false), onBack: () => { const was = !!items; items = null; self.anchor = null; if (was) onBack?.(); }});
   const openLayer = () => back.open();
   const closeLayer = fromBack => back.close({fromBack});
@@ -67,13 +68,14 @@ export function createSelectMode({layer = null, router = () => globalThis.window
     // 고른 열쇠 Set(또는 null). 바로 바꿔 넣을 수 있다: null을 넣으면 선택 모드가 끝난다(겹도 닫음), Set을 넣으면 켜진다.
     get items() { return items; },
     set items(next) {
+      if (next && barred()) return;
       if (next) { items = next instanceof Set ? next : new Set(next); openLayer(); }
       else if (items) { items = null; self.anchor = null; closeLayer(false); }
     },
     get size() { return items ? items.size : 0; },
     has: key => !!items?.has(key),
     // 켜기. keys: 처음부터 고를 것, anchor: Shift 범위 시작(없으면 null).
-    start(keys = [], anchor = null) { if (!items) { items = new Set(); openLayer(); } for (const k of keys) items.add(k); self.anchor = anchor; return self; },
+    start(keys = [], anchor = null) { if (barred()) return self; if (!items) { items = new Set(); openLayer(); } for (const k of keys) items.add(k); self.anchor = anchor; return self; },
     // 끄기. fromBack: 뒤로가기로 겹이 이미 빠진 경우. 반환: 켜져 있었는지.
     stop({fromBack = false} = {}) { if (!items) return false; items = null; self.anchor = null; closeLayer(fromBack); return true; },
     // 하나 또는 여럿을 함께 고르기·풀기(모두 골라져 있으면 모두 풀고, 아니면 모두 고름). 끝나면 anchor는 마지막 하나.
@@ -81,7 +83,7 @@ export function createSelectMode({layer = null, router = () => globalThis.window
     // Shift: anchor부터 key까지(order 차례) 더하기. anchor가 없으면 key 하나만 토글.
     range(order, key) { if (!items) return self; if (self.anchor == null) return self.toggle([key]); items = new Set([...items, ...rangeIds(order, self.anchor, key)]); return self; },
     // 폰 꾹 누르기(holdPick 규칙): 꺼져 있으면 켜고, keys를 더한다(풀지 않음). 하나면 anchor도 그 줄.
-    hold(keys) { const list = [...(keys || [])]; self.items = holdPick(items, list); if (list.length === 1) self.anchor = list[0]; return self; },
+    hold(keys) { if (barred()) return self; const list = [...(keys || [])]; self.items = holdPick(items, list); if (list.length === 1) self.anchor = list[0]; return self; },
     add(key) { items?.add(key); return self; },
     remove(key) { items?.delete(key); return self; },
     // 화면에서 사라진 것은 고른 목록에서 뺀다. 반환: 바뀌었는지.
