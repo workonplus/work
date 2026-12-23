@@ -1000,7 +1000,7 @@ grant execute on function private.app_mcp_w_tgb_recent_targets(jsonb) to authent
 
 -- 되돌리기(쓰기, 사용자 결정: 방금 만든 것만·10분): 이 연결이 10분 안에 'create'로 남긴 기록만 휴지통으로. 그 뒤 고쳤으면(판이 다르면) CHANGED.
 --   고치기·붙이기·휴지통의 되돌리기는 봇에 없다(앱에서). INVOKER — 주인 RLS·휴지통 트리거 그대로(완전 삭제 아님: 다섯 표의 삭제 가로채기 트리거가 있는지 사전 조건에서 본다).
---   입력 version은 받기만 한다(판은 호출 기록의 after_version으로 본다).
+--   입력 version·day는 받기만 한다(판은 호출 기록의 after_version으로 본다).
 create function private.app_mcp_w_tgb_undo(p_args jsonb)
 returns jsonb
 language plpgsql
@@ -1014,9 +1014,13 @@ declare
   v_log public.app_mcp_write_log%rowtype;
   v_n integer := 0;
 begin
-  perform private.app_mcp_w_keys(p_args, array['kind', 'id', 'version']);
+  perform private.app_mcp_w_keys(p_args, array['kind', 'id', 'version', 'day']);
   v_ws := private.app_mcp_write_gate('tgb_undo');
   v_kind := private.app_mcp_w_text(p_args, 'kind', 20, false);
+  -- 습관·식물 기록 줄의 되돌리기는 그 표를 아는 생활 migration이 채운다(이 판에는 없다).
+  if v_kind in ('habit', 'plant_record') then
+    raise exception using errcode = 'PT503', message = 'NOT_READY';
+  end if;
   if v_kind is null or v_kind not in ('note', 'update', 'org_record', 'business_record', 'report') then
     raise exception using errcode = '22023', message = 'BAD_INPUT';
   end if;
@@ -1086,16 +1090,26 @@ as $$
 declare
   v_ws uuid;
   v_op text;
+  v_what text;
+  v_action text;
 begin
-  perform private.app_mcp_w_keys(p_args, array['op']);
-  v_op := private.app_mcp_w_text(p_args, 'op', 10, false);
+  perform private.app_mcp_w_keys(p_args, array['op', 'mode', 'what', 'action']);
+  -- 읽기·쓰기는 op 또는 mode 어느 칸으로 와도 받는다(둘 다 오면 같아야 한다). what·action은 쓰기 기록에 남길 종류일 뿐이다(내용 없음).
+  v_op := coalesce(private.app_mcp_w_text(p_args, 'op', 10, false), private.app_mcp_w_text(p_args, 'mode', 10, false));
+  v_what := private.app_mcp_w_text(p_args, 'what', 10, false);
+  v_action := private.app_mcp_w_text(p_args, 'action', 10, false);
+  if v_op is null or v_op not in ('read', 'write')
+     or (p_args ? 'op' and p_args ? 'mode' and p_args ->> 'op' is distinct from p_args ->> 'mode')
+     or (v_what is not null and v_what not in ('task', 'event'))
+     or (v_action is not null and v_action not in ('create', 'edit', 'undo'))
+     or (v_op = 'read' and v_action is not null) then
+    raise exception using errcode = '22023', message = 'BAD_INPUT';
+  end if;
   if v_op = 'read' then
     v_ws := private.app_mcp_tgb_read_gate('tgb_google_read');
-  elsif v_op = 'write' then
-    v_ws := private.app_mcp_write_gate('tgb_google_gate');
-    perform private.app_mcp_write_note(v_ws, 'tgb_google_gate', 'google', null, null, 'edit', null, null, null, null);
   else
-    raise exception using errcode = '22023', message = 'BAD_INPUT';
+    v_ws := private.app_mcp_write_gate('tgb_google_gate');
+    perform private.app_mcp_write_note(v_ws, 'tgb_google_gate', 'google', null, null, coalesce(v_action, 'edit'), null, null, null, null);
   end if;
   return pg_catalog.jsonb_build_object('result', pg_catalog.jsonb_build_object('ok', true, 'op', v_op,
     'user_id', (select auth.uid()), 'workspace_id', v_ws));
@@ -1980,6 +1994,7 @@ set search_path = ''
 as $$
 declare
   v_r jsonb;
+  v_at timestamptz;
 begin
   if p_workspace_id is null or p_message_id is null then
     raise exception using errcode = '22023', message = 'BAD_INPUT';
@@ -1987,11 +2002,11 @@ begin
   if not private.app_tg_bot_on(p_workspace_id) then
     return pg_catalog.jsonb_build_object('status', 'OFF');
   end if;
-  select m.record into v_r from public.app_tg_bot_messages m where m.workspace_id = p_workspace_id and m.message_id = p_message_id;
+  select m.record, m.created_at into v_r, v_at from public.app_tg_bot_messages m where m.workspace_id = p_workspace_id and m.message_id = p_message_id;
   if v_r is null then
     return pg_catalog.jsonb_build_object('status', 'NONE');
   end if;
-  return pg_catalog.jsonb_build_object('status', 'ok', 'record', v_r);
+  return pg_catalog.jsonb_build_object('status', 'ok', 'record', v_r, 'created_at', v_at, 'now', pg_catalog.now());
 end
 $$;
 revoke all on function public.app_tg_bot_message_find(uuid, bigint) from public, anon, authenticated;
