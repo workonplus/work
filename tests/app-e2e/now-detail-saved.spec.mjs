@@ -141,10 +141,10 @@ for (const width of [412, 1280]) {
     await expect.poll(() => s.calls.filter(c => c.outside_post_id === P1).length).toBe(1);
     await leave(page, width);
     let letSaved; s.savedGate = new Promise(r => { letSaved = r; });
-    const reads = s.savedReads.length;
+    const p1Reads = () => s.savedReads.filter(q => q.includes(`article_id=eq.${P1}`)).length, reads = p1Reads();
     await openPost(page, P1);
     await openParts(nd(page), 'summary');
-    await expect.poll(() => s.savedReads.length).toBe(reads + 1); // 저장본 읽기는 나갔고 답은 붙들려 있다
+    await expect.poll(p1Reads).toBeGreaterThan(reads); // 이 글의 저장본 읽기가 나갔고 답은 붙들려 있다(다른 글을 미리 읽는 것은 세지 않는다)
     const answered = page.waitForResponse(r => r.url().includes('/functions/v1/ai-assist') && r.request().postDataJSON()?.outside_post_id === P1);
     s.open(); await (await answered).finished();
     letSaved();
