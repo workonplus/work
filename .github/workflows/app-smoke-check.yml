@@ -349,6 +349,9 @@ on:
       - 'tests/ci-e2e-shard.test.mjs'
       - 'scripts/ci/e2e-select.mjs'
       - 'tests/ci-e2e-select.test.mjs'
+      - 'tests/egress-static.mjs'
+      - 'tests/egress-static.test.mjs'
+      - 'tests/fixtures/egress-static-baseline.json'
       - 'tests/ci-e2e-signed-in.test.mjs'
       - 'tests/app-e2e/helpers/session-login.mjs'
       - 'tests/ci-e2e-draft-plan.test.mjs'
@@ -783,6 +786,9 @@ on:
       - 'tests/ci-e2e-shard.test.mjs'
       - 'scripts/ci/e2e-select.mjs'
       - 'tests/ci-e2e-select.test.mjs'
+      - 'tests/egress-static.mjs'
+      - 'tests/egress-static.test.mjs'
+      - 'tests/fixtures/egress-static-baseline.json'
       - 'tests/ci-e2e-signed-in.test.mjs'
       - 'tests/app-e2e/helpers/session-login.mjs'
       - 'tests/ci-e2e-draft-plan.test.mjs'
@@ -1170,6 +1176,8 @@ jobs:
 
       - name: Check related browser E2E selection (OPS-시험줄)
         run: node --test tests/ci-e2e-select.test.mjs
+      - name: Check whole-list reads do not grow (나가는 데이터 문지기)
+        run: node --test tests/egress-static.test.mjs
       - name: Check signed-in start helper and login-boundary specs (OPS-CI속도 ③)
         run: node --test tests/ci-e2e-signed-in.test.mjs
       - name: Check PR plan and main push queue (CI-PR관련만·CI-main연속merge)

@@ -18,23 +18,39 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // 가로채기는 Playwright page.route가 아니라 CDP Fetch로 한다: page.route를 하나라도 걸면 Playwright가 브라우저 파일 캐시를 끈다.
 // 그러면 '평소 다시 켜기'(앱 파일이 캐시에 있음)를 잴 수 없다. Fetch는 Supabase 주소만 잡고 앱 파일 캐시는 그대로 둔다.
-export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false} = {}) {
+// 나가는 데이터 재기(요청 #4954, docs/design/egress-budget.md): 답 본문 바이트를 묶음별로 더한다.
+// 묶음 = 표 이름·함수 이름(rpc/…, functions/…). 노트 표는 종류별로 나눈다(app_notes:note·app_notes:basket, 종류 없이 id로 읽으면 app_notes:id).
+export function egressGroup(address) {
+  const url = new URL(address), path = url.pathname.replace(/^\/(rest|auth)\/v1\//, (_, kind) => kind === 'auth' ? 'auth/' : '').replace(/^\/functions\/v1\//, 'functions/');
+  if (path !== 'app_notes') return path;
+  const kind = /^eq\.(\w+)$/.exec(url.searchParams.get('kind') || '')?.[1];
+  return 'app_notes:' + (kind || 'id');
+}
+// realFor: 자료를 바꿔 끼울 때 (작업공간 id, 사람 id) → 표들(기본 realTables, 바이트 예산은 budgetTables).
+export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables} = {}) {
   // real: '운영과 비슷한' 자료 양과 사진·드라이브 연결까지(speed-real-data.mjs). 끄면 예전처럼 거의 빈 계정이다.
-  const state = {counts: {}};
-  const tables = real ? realTables(SPEED_WS.id, SPEED_USER.id) : null;
+  // counts: 주소별 요청 수(처음부터 끝까지). take(): 지난번 뒤로 나간 묶음별 {counts, bytes}를 돌려주고 비운다. pending: 답을 기다리는 요청 수. last: 마지막 답 시각.
+  let span = {counts: {}, bytes: {}};
+  const state = {counts: {}, pending: 0, last: Date.now(), take() { const got = span; span = {counts: {}, bytes: {}}; return got; }};
+  const tables = real ? realFor(SPEED_WS.id, SPEED_USER.id) : null;
   const bodyOf = request => { try { return JSON.parse(request.postData || 'null'); } catch { return null; } };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Fetch.enable', {patterns: [{urlPattern: `${SPEED_SB}/*`, requestStage: 'Request'}, ...(real ? [{urlPattern: 'https://od-thumb.example.test/*', requestStage: 'Request'}] : [])]});
   const CORS = [{name: 'access-control-allow-origin', value: '*'}, {name: 'access-control-allow-headers', value: '*'}, {name: 'access-control-allow-methods', value: 'GET,POST,PATCH,DELETE,OPTIONS'}];
-  const reply = (requestId, data, status = 200) => cdp.send('Fetch.fulfillRequest', {requestId, responseCode: status,
-    responseHeaders: [{name: 'content-type', value: 'application/json'}, ...CORS], body: Buffer.from(JSON.stringify(data ?? null)).toString('base64')}).catch(() => {});
+  const reply = (requestId, address, data, status = 200) => {
+    const body = Buffer.from(JSON.stringify(data ?? null)), group = egressGroup(address);
+    span.counts[group] = (span.counts[group] || 0) + 1; span.bytes[group] = (span.bytes[group] || 0) + body.byteLength;
+    state.pending--; state.last = Date.now();
+    return cdp.send('Fetch.fulfillRequest', {requestId, responseCode: status, responseHeaders: [{name: 'content-type', value: 'application/json'}, ...CORS], body: body.toString('base64')}).catch(() => {});
+  };
   cdp.on('Fetch.requestPaused', async ({requestId, request}) => {
     // 작은 그림 자리(원드라이브가 주는 주소 흉내): 1×1 그림.
     if (request.url.startsWith('https://od-thumb.example.test/')) return cdp.send('Fetch.fulfillRequest', {requestId, responseCode: 200, responseHeaders: [{name: 'content-type', value: 'image/png'}, ...CORS], body: PIXEL}).catch(() => {});
     const url = new URL(request.url), path = url.pathname, method = request.method;
     const action = url.searchParams.get('action') || '';
     if (method === 'OPTIONS') return cdp.send('Fetch.fulfillRequest', {requestId, responseCode: 204, responseHeaders: CORS}).catch(() => {});
-    const ok = data => reply(requestId, data);
+    const ok = data => reply(requestId, request.url, data);
+    state.pending++;
     state.counts[path] = (state.counts[path] || 0) + 1;
     if (path.startsWith('/auth/v1/')) {
       await wait(delays.auth);

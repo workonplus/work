@@ -102,6 +102,8 @@ export const SCREEN_SPECS = [
   [/^app\/(outside-statements|news-clipping)[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 읽을 거리
   [/^app\/recs[^/]*\.(m?js|css)$/, ['reading-recommend.spec.mjs']], // 읽기 › 추천(READ-추천 ③)
   [/^app\/google-tasks[^/]*\.(m?js|css)$/, ['standard-interactions.spec.mjs']], // 할 일
+  // 나가는 데이터(요청 #4954): 목록을 통째로 읽는 파일을 고치면 받는 양을 다시 잰다(docs/design/egress-budget.md).
+  [/^app\/(report-list-read|basket-data|note-folders-data|library-folder-data|view-first-reads|list-sync|diary-onedrive)\.m?js$/, ['egress-budget.spec.mjs']],
   // RULE-한번에그리기: 화면을 열 때 머리 줄 구성이 한 번에 최종 모양인지(공통 시험 화면 표). 표에 화면을 더하면 그 화면 파일도 여기에.
   [/^app\/(team|files|report-filter-chip)[^/]*\.(m?js|css)$/, ['screen-open-once.spec.mjs']],
   // DESIGN-검증하네스 ③(S73-04): 화면 CSS를 고치면 주요 화면 기준 사진도 함께(공용 CSS는 위 FULL_PATTERNS로 이미 전체).
