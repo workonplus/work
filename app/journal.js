@@ -2076,7 +2076,11 @@ function keepDay() {
 }
 function bringDay() {
   if (!dayKept || dayKept.owner !== ownerScope(rt) || dayKept.start !== start || mode !== 'day') return false;
-  lines = dayKept.lines; linesState = 'ok'; materials = {...dayKept.materials};
+  lines = dayKept.lines; linesState = 'ok';
+  // 방문당 한 번 읽는 재료(할 일·기록함·사업 나무·주요 일정)는 두 쪽이 함께 쓰고 쪽을 오갈 때 다시 읽지 않는다 — 떠날 때 들고 간 값이 아니라 지금 값을 둔다.
+  // 전에는 다 읽기 전에 주간 보고로 갔다 오면 '읽는 중'이던 옛 값이 그사이 도착한 값을 덮어, 홈의 할 일·업데이트가 다시 열 때까지 빠졌다.
+  const shared = Object.fromEntries([...SHARED_KEYS].filter(key => materials[key]).map(key => [key, materials[key]]));
+  materials = {...dayKept.materials, ...shared};
   orgUi = {busy:false, status:'', error:false, editing:null, open:new Set()}; execUi = freshExec(); fileUi = freshFileUi(); status.textContent = '';
   return true;
 }

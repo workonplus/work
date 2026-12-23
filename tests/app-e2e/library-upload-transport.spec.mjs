@@ -85,13 +85,18 @@ async function open(page,{width,baseline=false,shortTimeout=false}={}){
    if(this.__lib){window.__uploadOptions.push({xhr:true,method:this.__method,withCredentials:this.withCredentials,timeout:this.timeout,headers:[...this.__headers].sort()});this.addEventListener('loadend',()=>window.__completed++)}
    return nativeSend.call(this,body);
   };
-  window.setTimeout=function(fn,ms,...args){if(ms>=90000&&ms<=600000){window.__deadlines.push(ms);if(shortTimeout&&window.__shortTimeout!==false)ms=150}return nativeTimer(fn,ms,...args)};
+  window.setTimeout=function(fn,ms,...args){if(ms>=90000&&ms<=600000){window.__deadlines.push(ms);if(shortTimeout&&window.__shortTimeout!==false){const id=nativeTimer(()=>{},ms);due.set(id,()=>fn(...args));return id}}return nativeTimer(fn,ms,...args)};
+  // 올리기 제한 시간은 시험이 끝낸다(deadlinePassed): 짧은 시간(150ms)으로 바꿔 두면 느린 기계에서 요청이 서버에 닿기도 전에 끝나, 보낸 것이 0건이 됐다.
+  const due=new Map(),nativeClear=window.clearTimeout;window.clearTimeout=id=>{due.delete(id);nativeClear(id)};
+  window.__passDeadline=()=>{const all=[...due.values()];due.clear();all.forEach(run=>run());return all.length};
  },{shortTimeout});
  await page.goto(origin+'/fixture'+(baseline?'?baseline':''));
  await expect.poll(()=>page.evaluate(()=>window.__KPTU_LIBRARY_UPLOAD_READY__)).toBe(true);
  await page.evaluate(()=>{const original=window.luUploadRequest;window.luUploadRequest=async(...args)=>{try{return await original(...args)}catch(e){window.__errors.push({code:e.code,status:e.status,retryable:e.retryable,cause:e.cause?.name});throw e}}});
 }
 const posts=()=>requests.filter(r=>r.path==='/functions/v1/library-files'&&r.method==='POST');
+// 서버가 요청을 받은 뒤(답은 붙듦) 올리기 제한 시간이 지난다.
+const deadlinePassed=async page=>{await expect.poll(()=>posts().length).toBe(1);expect(await page.evaluate(()=>window.__passDeadline())).toBeGreaterThan(0)};
 const notice=page=>page.locator('#uploadDock:not([hidden]) .up-dock-text');
 const select=page=>page.locator('#libraryFileInput').setInputFiles({name:'한쪽 자료.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nmock upload body')});
 
@@ -125,6 +130,7 @@ for(const width of [390,1280])test.describe(`native library transport ${width}px
    for(const baseline of [true,false]){
     const page=await browser.newPage(width===390?{...phone,viewport:{width,height:900}}:{viewport:{width,height:900}});await open(page,{width,baseline,shortTimeout:failure==='timeout'});
     mode=failure;await select(page);await page.locator('#saveDocumentBtn').click();
+    if(failure==='timeout')await deadlinePassed(page);
     // 424(Drive 만료)면 지금 화면은 관리자에게 다시 연결을 공용 작은 확인창으로 묻는다(옛 화면은 기본 창이라 저절로 닫힘) → 하지 않음.
     if(failure==='424'&&!baseline)await page.locator('.kptu-ask').waitFor({state:'visible',timeout:5000}).then(()=>answerAsk(page,false),()=>{});
     // 옛 화면: 실패하면 창이 열린 채 상태 줄(role=alert). 지금 화면(UX-먼저묻고뒤에처리 3차): 창은 바로 닫히고 같은 글이 공용 작은 알림(role=alert)에 뜬다.
@@ -189,6 +195,7 @@ for(const width of [390,1280])test.describe(`native library transport ${width}px
  });
  test(`a late response after the upload deadline keeps its unknown state at ${width}px`,async({page})=>{
   await open(page,{width,shortTimeout:true});mode='timeout';await select(page);await page.locator('#saveDocumentBtn').click();
+  await deadlinePassed(page);
   await expect(notice(page)).toContainText('업로드 시간이 오래 걸려');
   await expect(page.locator('#saveDocumentBtn')).toBeEnabled();expect(posts()).toHaveLength(1);
   pending[0].setHeader('Content-Type','application/json');pending[0].end(JSON.stringify({ok:true,document:{id:'late-document'}}));

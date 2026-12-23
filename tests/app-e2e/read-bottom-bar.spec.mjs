@@ -187,6 +187,48 @@ for (const width of WIDTHS) {
   });
 }
 
+// 이슈 3383(12/23): 다시 들어온 [밑줄·메모]에서 목록 읽기가 다른 읽기(형광 줄)보다 늦고 목록이 전과 같으면 다시 그리는 일이 없어, 왼쪽 메뉴가 '노트' 줄에 남고 주소에도 보기(nv)가 없었다.
+// 목록 답을 붙들어 그 순간을 고정한다: 누른 자리에서 바로 그 칸이고 '노트'를 거치지 않으며, 목록이 온 뒤에도 그대로다.
+for (const width of [412, 1280]) test(`${width}: 다른 화면에서 [밑줄·메모]로 다시 들어오면 목록을 읽기 전부터 그 칸이 켜지고 주소도 그 보기다`, async ({ page }) => {
+  test.setTimeout(90000);
+  const { errors } = await start(page, width);
+  await openHome(page);
+  await readingServer(page);
+  let asked = 0, held = null, open = () => {};
+  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes', async route => {
+    if (held && route.request().method() === 'GET') { asked++; await held; }
+    return route.fallback();
+  });
+  if (phone(width)) { await page.locator('#mobileMenuTab').click(); await clickSheetSub(page, 'outside'); }
+  else await page.locator('#appView>.app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click();
+  await expect.poll(() => current(page)).toBe('outside');
+  await noteViewOpen(page, 'comment');
+  await expect(page.locator('.nv-switch [data-note-view="comment"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#basketView [data-note-list-status]')).toBeEmpty(); // 처음 읽기가 끝났다
+  await expect.poll(() => new URL(page.url()).searchParams.get('nv')).toBe('comment');
+  await barItem(page, 'saved').click();
+  await expect.poll(() => current(page)).toBe('reading');
+  await expect(readPicked(page)).toHaveText(['저장한 글']);
+
+  held = new Promise(done => { open = done; });
+  const row = phone(width) ? '[data-read-bar] [aria-pressed="true"]' : '#appView > .app-nav [data-nav-sub="note"] .nav-sub-btn[aria-current]';
+  await page.evaluate(sel => { // 그려진 화면마다 켜진 칸
+    const seen = window.__picked = [];
+    const look = () => { const t = document.querySelector(sel)?.textContent || ''; if (t && seen.at(-1) !== t) seen.push(t); requestAnimationFrame(look); };
+    look();
+  }, row);
+  await barItem(page, 'marks').click();
+  await expect.poll(() => current(page)).toBe('basket');
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await barState(page, width, { pressed: '밑줄·메모', viewName: '노트' });
+  expect(new URL(page.url()).searchParams.get('nv')).toBe('comment');
+  open(); held = null;
+  await expect(page.locator('#basketView #noteRows')).toBeVisible();
+  await barState(page, width, { pressed: '밑줄·메모', viewName: '노트' });
+  expect(await page.evaluate(() => window.__picked)).toEqual(['저장한 글', '밑줄·메모']);
+  expect(errors).toEqual([]);
+});
+
 for (const [query, view, pressed, name] of [
   ['?view=recs', 'recs', '읽을 거리', '추천'],
   ['?view=arsenal', 'arsenal', '읽을 거리', '아스날'],

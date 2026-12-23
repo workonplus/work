@@ -165,3 +165,47 @@ test(`폰 ${width}: [고정] 답이 다음 꾹 누르기 메뉴가 열린 뒤 �
  expect(f.errors).toEqual([]);
 });
 });
+
+// 이슈 3383(12/23): 고정은 화면부터 바꾸고 서버 답이 오면 한 번 더 그린다. 그 답이 다른 줄을 꾹 누르는 사이에 오면 누르던 줄이 새 줄로 바뀌어 손을 떼도 메뉴가 열리지 않았다.
+// 답을 붙들었다가 누르는 도중에 풀고, 진짜 손가락(브라우저 터치)으로 누른다.
+test.describe('꾹 누르는 사이',()=>{test.use({hasTouch:true,isMobile:true});
+const finger=async page=>{const cdp=await page.context().newCDPSession(page);return (type,at)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:at?[at]:[]});};
+const spot=async locator=>{await expect(locator).toBeVisible();const b=await locator.boundingBox();return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)};};
+test('폰 412: 앞 고정의 서버 답이 다른 줄을 꾹 누르는 사이에 와도 누르던 줄이 그대로고, 손을 떼면 메뉴가 열린다',async({page})=>{
+ const f=await fixture(page,{width:412});
+ let answer=()=>{},asked=0;const held=new Promise(done=>{answer=done;});
+ await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/rpc/app_feed_room_pin',async r=>{asked++;await held;return r.fallback();});
+ await openTelegram(page,412);
+ const view=page.locator('#telegramView'),menu=page.locator('#tgRowMenu'),touch=await finger(page);
+ await hold(page,rd(view,A6).locator('.feed-rl'));
+ await menu.getByRole('button',{name:'고정',exact:true}).tap();
+ await expect.poll(()=>pinKeys(view)).toEqual([A6]);
+ await expect.poll(()=>asked).toBe(1);
+ await expect(menu).toBeHidden();
+ await rd(view,B6).evaluate(el=>{window.__pressed=el;});
+ const at=await spot(rd(view,B6).locator('.feed-rl'));
+ const answered=page.waitForResponse(r=>r.url().includes('/rpc/app_feed_room_pin'));
+ await touch('touchStart',at);
+ answer();await answered;
+ await page.waitForTimeout(700); // 꾹 누르기 시간(0.5초)이 지나게 누르고 있는다
+ expect(await page.evaluate(()=>window.__pressed.isConnected),'누르던 줄').toBe(true);
+ await touch('touchEnd');
+ await expect(menu).toBeVisible();
+ await menu.getByRole('button',{name:'고정',exact:true}).tap();
+ await expect.poll(()=>pinKeys(view)).toEqual([A6,B6]);
+ expect(f.errors).toEqual([]);
+});
+test('폰 412: 화면이 바빠 꾹 누르기 시각이 늦게 와도 0.5초 넘게 눌렀다 떼면 메뉴가 열린다',async({page})=>{
+ const f=await fixture(page,{width:412});
+ await openTelegram(page,412);
+ const view=page.locator('#telegramView'),menu=page.locator('#tgRowMenu');
+ await expect(rd(view,A6)).toBeVisible();
+ // 누른 뒤 0.7초 동안 화면이 멈춰, 꾹 누르기 예약보다 손을 뗀 이벤트가 먼저 처리되는 차례.
+ await rd(view,A6).locator('.feed-rl').evaluate(el=>{
+  const b=el.getBoundingClientRect(),o={bubbles:true,cancelable:true,clientX:b.x+b.width/2,clientY:b.y+b.height/2,pointerType:'touch',pointerId:21,isPrimary:true};
+  el.dispatchEvent(new PointerEvent('pointerdown',o));const until=performance.now()+700;while(performance.now()<until);el.dispatchEvent(new PointerEvent('pointerup',o));
+ });
+ await expect(menu).toBeVisible();
+ expect(f.errors).toEqual([]);
+});
+});
