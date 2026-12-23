@@ -6,7 +6,8 @@
 // - 저장: 누르면 화면에 바로, 서버는 뒤에서(mind-data.js), 실패하면 되돌리고 알림. 줄 삭제는 알림 [되돌리기](같은 줄을 다시 넣음). 기기 저장 없음.
 // - 없는 것: 남에게 보내기, 진단·성격 판정·점수·연속 날짜·목표, 사용법 안내 글, AI. 고른 뒤 평가하는 말도 하지 않는다(알림은 고른 말 그대로).
 // - 전체 기능 작업공간 전용: 서버가 거절하면(또는 표가 아직 없으면) 칸에 아무것도 그리지 않고 홈으로 돌려보낸다. 메뉴·주소는 menu-model.mjs·view-loader.js가 같은 키로 뺀다.
-// - 쓰던 글 보관(input-draft)은 쓰지 않는다: 서버의 쓰던 글 종류에 이 칸이 없다(만들지 않음). 겹을 닫으면 적던 글은 사라진다.
+// - 쓰던 글: 서버의 쓰던 글 보관(input-draft)에는 이 칸 종류가 없어 쓰지 않는다(만들지 않음). 대신 적던 잠깐 멈춤·두 칸 글은 겹을 닫아도(뒤로가기·다른 화면)
+//   이 화면이 열려 있는 동안 그대로 두었다가 다시 열면 이어 쓴다(말없이 버리지 않음). 새로고침하면 사라진다(기기에 남기지 않는다).
 import {WORDS, PLACES, FIRST, HELPED, OTHERS, WHEN, OUT, CATS, MAX, TITLES, labelOf, dayKey, dayText, timeText, waiting, waitLine, pauseRow, newPause, controlRow, moodRow, phrasesOf, mineCount, keptIds, ownLines, candidates, lookOf, toggle} from './mind-model.mjs';
 import {LINE_CATS, lineOf, lineKind, linePool, nextLine} from './mind-lines.mjs';
 import {readMind, addRow, editRow, dropRow, saveMood, deleteAllMind} from './mind-data.js';
@@ -18,7 +19,7 @@ import {waitHtml, failHtml} from './wait-state.js';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const uid = () => crypto.randomUUID();
 const wide = () => window.matchMedia('(min-width: 1100px)').matches;
-const S = {rt: null, box: null, state: 'idle', d: {pauses: [], controls: [], moods: [], texts: []}, layers: [], mood: {words: [], line: '', dirty: false}, loading: null, counts: null, seq: 0};
+const S = {rt: null, box: null, state: 'idle', d: {pauses: [], controls: [], moods: [], texts: []}, layers: [], mood: {words: [], line: '', dirty: false}, loading: null, counts: null, seq: 0, drafts: {pause: null, done: null}};
 let layerEl = null;
 const top = () => S.layers[S.layers.length - 1] || null;
 const now = () => new Date();
@@ -266,7 +267,7 @@ function openMenu(anchor) {
       await sheet.close();
       if (!await askConfirm(anchor, {text: '마음챙김 칸에 적은 것을 모두 지워요. 되돌릴 수 없어요.', ok: '모두 삭제', danger: true})) return;
       try { await deleteAllMind(S.rt); } catch (error) { fail(error); return; }
-      closeAll(); S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false};
+      closeAll(); S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; S.drafts = {pause: null, done: null};
       render(); notify('모두 삭제했어요'); window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
     }});
 }
@@ -307,7 +308,7 @@ async function onClick(event) {
     case 'open-pause': openPause(); return;
     case 'open':
       if (v === 'lines') { const first = nextLine('전체'); push({t: 'lines', cat: '전체', seen: first.seen, cur: first.id, view: 'one'}); }
-      else push(v === 'practice' ? {t: v, cat: CATS[0][0]} : v === 'done' ? {t: v, d: {what: '', did: [], next: '', outside: ''}} : {t: v});
+      else push(v === 'practice' ? {t: v, cat: CATS[0][0]} : v === 'done' ? {t: v, d: (S.drafts.done ||= {what: '', did: [], next: '', outside: ''})} : {t: v});
       return;
     case 'review': push({t: 'review', id: v}); return;
     case 'mood-w': S.mood.words = toggle(S.mood.words, v); S.mood.dirty = true; renderHome(); return;
@@ -330,6 +331,7 @@ async function onClick(event) {
       const row = pauseRow(L.d, now());
       if (!row) return;
       const whenText = labelOf(WHEN, L.d.when);
+      S.drafts.pause = null;
       pop();
       const ok = await addTo('pauses', {id: uid(), ...row, outcome: null, final: '', helped: [], created_at: now().toISOString()}, {said: `넣어 뒀어요 · ${whenText} 뒤 다시 보기`});
       if (ok) window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
@@ -349,7 +351,7 @@ async function onClick(event) {
       const t = layerEl.querySelector('#mindDid')?.value.trim().slice(0, MAX.did);
       const row = controlRow({...L.d, did: t ? [...L.d.did, t] : L.d.did}, now());
       if (!row) return;
-      L.d = {what: '', did: [], next: '', outside: ''};
+      L.d = S.drafts.done = {what: '', did: [], next: '', outside: ''};
       void addTo('controls', {id: uid(), ...row, created_at: now().toISOString()}, {said: '적어 뒀어요'});
       return;
     }
@@ -389,7 +391,7 @@ export async function openPause(rt = window.KPTURuntime) {
   S.rt ||= rt;
   if (top()?.t === 'pause') return true;
   if (S.state !== 'ready' && await load() !== 'ready') { if (S.state === 'failed') notify('불러오지 못했어요', {error: true}); return false; }
-  push({t: 'pause', d: newPause()});
+  push({t: 'pause', d: (S.drafts.pause ||= newPause())});
   return true;
 }
 /** 다시 볼 글 하나를 연다(머리 줄 ‖ 표시에서). */
@@ -404,7 +406,7 @@ window.addEventListener('keydown', event => {
 });
 // 다른 화면으로 가면 겹을 닫는다(겹은 보던 화면 위의 한 겹이다). 로그인이 바뀌면 받은 것을 버린다.
 window.addEventListener('kptu:view-changed', () => { if (S.layers.length) closeAll(); });
-window.addEventListener('kptu:session-changed', () => { closeAll(); S.state = 'idle'; S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; });
+window.addEventListener('kptu:session-changed', () => { closeAll(); S.drafts = {pause: null, done: null}; S.state = 'idle'; S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; });
 // 화면 불러오기(view-loader mind)가 기다리는 첫 그림 약속: life.js가 만든 자리에 붙고, 자료를 다 받은 뒤 한 번 그린다.
 const firstBox = typeof document !== 'undefined' ? document.querySelector('#mindView [data-life-mind]') : null;
 window.__KPTU_MIND_READY__ = firstBox ? (mountMind(firstBox), load().then(() => { renderHome(); })) : null;

@@ -82,12 +82,17 @@ test('폰 412: 잠깐 멈춤 — 적는 동안 초점 유지, [넣어 두기] �
   expect(Date.parse(body.review_at) - Date.parse(body.created_at)).toBe(3600000);
   await expect(home(page).locator('[data-mind="review"] .mind-b')).toHaveText(/1시간 뒤$/);
   await expect(home(page)).not.toContainText('가짜 말 한 줄');
-  // 뒤로가기는 겹 하나만 닫는다(화면은 그대로 마음챙김)
+  // 뒤로가기는 겹 하나만 닫는다(화면은 그대로 마음챙김). 넣어 둔 뒤 다시 열면 빈 칸, 적다가 닫은 글은 다시 열면 그대로(말없이 버리지 않음).
   await home(page).locator('[data-mind="open-pause"]').click();
   await expect(layer(page)).toBeVisible();
+  await expect(layer(page).locator('#mindSaid')).toHaveValue('');
+  await layer(page).locator('#mindReply').fill('가짜 쓰던 답');
   await page.goBack();
   await expect(layer(page)).toBeHidden();
   expect(await view(page)).toBe('mind');
+  await home(page).locator('[data-mind="open-pause"]').click();
+  await expect(layer(page).locator('#mindReply')).toHaveValue('가짜 쓰던 답');
+  expect(srv.writes().length).toBe(1);
   expect(errors).toEqual([]);
 });
 
