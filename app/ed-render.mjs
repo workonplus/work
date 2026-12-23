@@ -228,6 +228,15 @@ function block(n) {
       row.appendChild(make('span', 'ed-subnote-name', title));
       return row;
     }
+    // 기록 넣기 01: 넣은 기록은 options.embed를 준 화면(노트 읽기)에서만 빈 틀을 그린다. 공유 페이지·블로그·다른 읽기에는 아무것도 없다.
+    case 'record_embed': {
+      if (!EMBED) return null;
+      var slot = make('div', 'ed-embed');
+      slot.setAttribute('data-embed-kind', a.kind);
+      slot.setAttribute('data-embed-id', a.id);
+      slot.setAttribute('data-embed-look', a.look || '');
+      return slot;
+    }
     case 'file': {
       var href = fileHref(a.src), card = make(href ? 'a' : 'div', 'ed-file');
       if (href) { card.setAttribute('href', href); card.setAttribute('target', '_blank'); card.setAttribute('rel', 'noopener noreferrer'); }
@@ -331,7 +340,8 @@ function blocks(parent, list) {
 // options.videos: true draws the YouTube video boxes (NOTE-유튜브보기). Off by default (the Web1 reader passes only media).
 // options.links: false = 편집기 안에 그리는 덩이(쓰는 중인 글은 글자 그대로). 그 밖에는 링크 표시 없는 http(s) 주소도 누를 수 있다(video-embed.mjs autoLink, 요청 4944).
 // options.subnote: NTB2 — a function (note id → title, or null to leave the block out). Without it no subnote block is drawn.
-var TASKS = false, SUBNOTE = null, QSRC = null;
+// options.embed: 기록 넣기 — true면 넣은 기록마다 빈 틀(div.ed-embed)을 그린다. 없으면 그리지 않는다.
+var TASKS = false, SUBNOTE = null, QSRC = null, EMBED = false;
 export function renderDoc(value, media, options) {
   var box = make('div', 'ed-doc');
   var clean = cleanDoc(value);
@@ -339,7 +349,8 @@ export function renderDoc(value, media, options) {
   TASKS = !!(options && options.tasks === true);
   QSRC = clean ? quoteSourceIds(clean.doc.content) : null;
   SUBNOTE = options && typeof options.subnote === 'function' ? options.subnote : null;
-  try { if (clean) blocks(box, clean.doc.content); } finally { MEDIA = null; TASKS = false; SUBNOTE = null; QSRC = null; }
+  EMBED = !!(options && options.embed);
+  try { if (clean) blocks(box, clean.doc.content); } finally { MEDIA = null; TASKS = false; SUBNOTE = null; QSRC = null; EMBED = false; }
   if (!options || options.links !== false) autoLink(box);
   if (options && options.videos === true) addVideoBoxes(box);
   return box;
