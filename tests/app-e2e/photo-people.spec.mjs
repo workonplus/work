@@ -180,7 +180,7 @@ test.describe('옮기기·합치기', () => {
   });
   test('합치기: 남길 이름을 고르고, 지금 화면이 사라질 사람이면 남은 사람으로. 되돌리기', async ({page}) => {
     const s = peopleServer(), state = await start(page, 412, s), before = all(s); await inPerson(page, A, 4); await menu(page, 'merge'); await expect(box(page).locator('[data-pp-pick]')).toHaveCount(1); await box(page).locator('[data-pp-pick]').tap();
-    await expect(box(page).locator('h2')).toHaveText('어느 이름으로 남길까요?'); if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/merge-412.png`}); await box(page).locator(`[data-pp-keep="${B}"]`).tap();
+    await expect(box(page).locator('h2')).toHaveText('어느 이름으로 남길까요?'); if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/merge-412.png`}); await page.waitForTimeout(450); await box(page).locator(`[data-pp-keep="${B}"]`).tap();
     await expect(page.getByText('나래 사진으로 합쳤어요')).toBeVisible(); await expect(root(page).locator('.photos-pp-here')).toContainText('나래 · 6장'); await expect(cells(page)).toHaveCount(6); expect(s.people).toHaveLength(1);
     await undo(page); await expect(root(page).locator('.photos-pp-here')).toContainText('가온 · 4장'); await expect(cells(page)).toHaveCount(4); expect(all(s)).toBe(before);
     await page.goBack(); await expect(root(page).locator('[data-pp-person]')).toHaveText(['가온4장', '나래2장']); expect(state.errors).toEqual([]);
@@ -306,5 +306,17 @@ test.describe('검토 고침', () => {
   test('꺼진 사람이 tab=people 주소로 들어오면 [사진]을 보이고 주소의 그 글자도 없앤다', async ({page}) => {
     const s = peopleServer(), state = await start(page, 412, s, {features: []}); const u = new URL(page.url()); u.searchParams.set('tab', 'people'); await page.goto(u.href);
     await expect(root(page).locator('[data-photos-open]').first()).toBeVisible({timeout: 15000}); await expect(view(page)).toHaveValue('all'); await expect.poll(() => new URL(page.url()).searchParams.get('tab')).toBe(null); expect(s.calls).toEqual([]); expect(state.errors).toEqual([]);
+  });
+  // 빠르게 두 번: 사이를 두지 않고 같은 자리를 두 번 누른 것과 같게.
+  const twice = loc => loc.evaluate(e => { const at = e.getBoundingClientRect(), x = at.left + at.width / 2, y = at.top + at.height / 2; e.click(); (document.elementFromPoint(x, y)?.closest('button') || e).click(); if (e.isConnected) e.click(); });
+  test('고르기 창의 줄을 두 번 눌러도 한 번만: 새 사람 하나, 합치기 한 번', async ({page}) => {
+    const s = peopleServer(), state = await start(page, 412, s); await inPerson(page, A, 4); await hold(page, 0); await page.locator('[data-photos-act-personmove]').tap(); await name(page).fill('다온'); await twice(box(page).locator('[data-pp-new]'));
+    await expect(cells(page)).toHaveCount(3); await expect.poll(() => s.faces.filter(f => f.person_id && ![A, B].includes(f.person_id)).length).toBe(1); await settle(page); expect(s.people.filter(p => p.name === '다온')).toHaveLength(1); expect(s.calls.filter(c => c === 'POST people')).toHaveLength(1);
+    await menu(page, 'merge'); await twice(box(page).locator(`[data-pp-pick="${B}"]`)); await expect(box(page).locator('h2')).toHaveText('어느 이름으로 남길까요?'); await settle(page); expect(s.calls.filter(c => c === 'merge')).toHaveLength(0); // 둘째 누름이 이름을 고르지 않는다
+    await page.waitForTimeout(450); await twice(box(page).locator(`[data-pp-keep="${A}"]`)); await expect(page.getByText('가온 사진으로 합쳤어요')).toBeVisible(); await expect(cells(page)).toHaveCount(5); expect(s.calls.filter(c => c === 'merge')).toHaveLength(1); expect(state.errors).toEqual([]);
+  });
+  test('옮기며 새 이름을 적을 때도 같은 이름은 한 번 알린다', async ({page}) => {
+    const s = peopleServer(); await start(page, 412, s); await inPerson(page, A, 4); await hold(page, 0); await page.locator('[data-photos-act-personmove]').tap(); await name(page).fill('나래'); const add = box(page).locator('[data-pp-new]');
+    await twice(add); await expect(box(page).locator('[data-sfm-status]')).toContainText('같은 이름이 있어요.'); expect(s.people).toHaveLength(2); await page.waitForTimeout(450); await add.tap(); await expect(box(page)).toHaveCount(0); await expect.poll(() => s.people.filter(p => p.name === '나래').length).toBe(2);
   });
 });

@@ -10,6 +10,7 @@ import {compileFind} from './find-match-model.mjs';
 import {slotImg} from './img-slot.js';
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 
+const TWICE_MS = 400; // 같은 자리를 빠르게 두 번 누른 둘째 누름은 새로 나온 단추가 받지 않는다
 const FRESH_MS = 5 * 60 * 1000; // 5분 안에 받은 목록은 다시 묻지 않는다(내가 바꾼 뒤에는 다시)
 const make = (tag, className = '', text = null) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== null) n.textContent = text; return n; };
 const button = (className, attrs = {}) => { const b = make('button', className); b.type = 'button'; for (const [k, v] of Object.entries(attrs)) b.setAttribute(k, v); return b; };
@@ -148,16 +149,23 @@ export function createPhotoPeople(ctx) {
 
   // ---- 옮기기·이 사람 아님·합치기·대표 얼굴·삭제(③-3) ----
   // 창의 뒤로가기 칸이 빠진 다음에 이어 한다(바로 이어 고르기를 끝내면 뒤로가기가 두 번 겹쳐 목록까지 나간다).
-  const closeThen = (w, run) => { const f = window.KPTUMobileModalHistory?.closeThen; if (f) f(w.modal, run); else { w.close(); run(); } };
+  // 창 하나에서 한 번만 받는다: 닫히는 사이 두 번 누르면 새 사람이 둘 생기거나 합치기가 두 번 나간다.
+  const closeThen = (w, run) => { if (w.done) return; w.done = true; const f = window.KPTUMobileModalHistory?.closeThen; if (f) f(w.modal, run); else { w.close(); run(); } };
   const more = (id, n) => l => ({...l, people: byPhotos(l.people.map(x => (x.id === id ? {...x, photos: Math.max(0, x.photos + n)} : x)))});
   // 사람 고르기 창. fresh = 적은 이름으로 새 사람도 만들 수 있음.
   // stay = 누른 뒤 창을 두고 이어 묻는다(합치기: 같은 창에서 남길 이름).
   function pick(title, skip, trigger, {fresh = false, stay = false}, on) {
     const box = make('div', 'photos-name-same is-all');
     const row = (face, text, n, attrs, run) => { const b = button('photos-name-add', attrs); if (face !== undefined) b.append(faceEl(face)); b.append(make('span', '', text)); if (n) b.append(make('small', '', n)); b.addEventListener('click', () => { if (stay) run(); else closeThen(w, run); }); return b; };
+    // 같은 이름이 있으면 한 번 알리고, 한 번 더 누르면 새 사람으로(이름 붙이기 창과 같음).
+    let told = '', toldAt = 0;
+    const newRow = t => { const b = button('photos-name-add', {'data-pp-new': ''}); b.append(make('span', '', `‘${t}’ 새 사람으로`)); b.addEventListener('click', () => {
+      if (nameTrouble(t, list.people, {told})) { told = t; toldAt = performance.now(); w.status.textContent = '같은 이름이 있어요. 다른 사람이면 한 번 더 누르세요.'; return; }
+      if (performance.now() - toldAt > TWICE_MS) closeThen(w, () => on(null, t)); }); return b; };
     const draw = t => {
+      if (t !== told) told = '';
       const find = compileFind(t), l = list.people.filter(p => p.id !== skip && (!t || find.test(p.name))).map(p => row(p.cover, p.name, `${p.photos}장`, {'data-pp-pick': p.id}, () => on(p)));
-      if (t && fresh) l.push(row(undefined, `‘${t}’ 새 사람으로`, '', {'data-pp-new': ''}, () => on(null, t)));
+      if (t && fresh) l.push(newRow(t));
       box.replaceChildren(...(l.length ? l : [make('p', 'photos-muted', fresh ? '이름을 적으면 새로 만들어요.' : '맞는 사람이 없어요.')]));
     };
     const w = openFormModal({id: 'photosPeopleName', className: 'photos-name-modal', title, ok: false, trigger, fill: body => { body.append(nameBox('', draw), box); draw(''); }});
@@ -185,8 +193,8 @@ export function createPhotoPeople(ctx) {
   function mergeWith(trigger) {
     const p = who(); if (!p) return;
     const w = pick('누구와 합칠까요?', p.id, trigger, {stay: true}, o => {
-      w.modal.querySelector('h2').textContent = '어느 이름으로 남길까요?'; const two = make('div', 'photos-name-same');
-      two.append(...[[p, o], [o, p]].map(([keep, drop]) => { const b = button('photos-name-add', {'data-pp-keep': keep.id}); b.append(faceEl(keep.cover), make('span', '', keep.name), make('small', '', `${keep.photos}장`)); b.addEventListener('click', () => closeThen(w, () => { if (who()?.id === p.id) merged(keep, drop, p); })); return b; }));
+      w.modal.querySelector('h2').textContent = '어느 이름으로 남길까요?'; const two = make('div', 'photos-name-same'), born = performance.now();
+      two.append(...[[p, o], [o, p]].map(([keep, drop]) => { const b = button('photos-name-add', {'data-pp-keep': keep.id}); b.append(faceEl(keep.cover), make('span', '', keep.name), make('small', '', `${keep.photos}장`)); b.addEventListener('click', () => { if (performance.now() - born > TWICE_MS) closeThen(w, () => { if (who()?.id === p.id) merged(keep, drop, p); }); }); return b; }));
       w.body.replaceChildren(two); two.querySelector('button').focus();
     });
   }
