@@ -217,10 +217,11 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
         await at(key).click(); const box = at(key).locator('textarea'); await box.fill(lines.slice(0, -1).join('\n')); await box.press('Enter'); await box.pressSequentially(lines.at(-1));
         await expect(box).toHaveValue(lines.join('\n')); return box;
       };
+      const eleventh = () => view(page).locator('[data-rr-day="2026-12-11"]').click(); await eleventh(); // 하루 글은 사진 단추가 없는 날로
       const start = await below();
       await at('title').click(); expect(Math.abs(await below() - start)).toBeLessThanOrEqual(1); // 칸이 열려도 아래는 제자리
       await at('title').locator('textarea').press('Escape'); expect(await below()).toBe(start);
-      const saved = {title:['합의한 달', '고향에서 쉬었다'], 'w:2026-12-06:title':['합의한 주', '산책한 주'], lead:['첫 문단이다.', '', '둘째 문단이다.'], 'w:2026-12-06:0':['이야기 한 줄', '이야기 두 줄'], 'd:2026-12-19:t':['하루 한 줄', '하루 두 줄']};
+      const saved = {title:['합의한 달', '고향에서 쉬었다'], 'w:2026-12-06:title':['합의한 주', '산책한 주'], lead:['첫 문단이다.', '', '둘째 문단이다.'], 'w:2026-12-06:0':['이야기 한 줄', '이야기 두 줄'], 'd:2026-12-11:t':['하루 한 줄', '하루 두 줄']};
       for (const [key, lines] of Object.entries(saved)) {
         const box = await type(key, lines), open = await below(), n = seen.patches.length;
         if (key === 'title') await box.press('Control+Enter'); else await box.evaluate(e => e.blur());
@@ -240,7 +241,7 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
       await view(page).locator('[data-rr-again]').click();
       await expect.poll(() => seen.ai.length).toBe(2);
       await expect(view(page).locator('[data-rr-again]')).toBeEnabled({timeout:15000});
-      await page.reload(); await ready(page);
+      await page.reload(); await ready(page); await eleventh();
       for (const [key, lines] of Object.entries(saved)) expect(await at(key).evaluate(e => e.innerText), key).toBe(lines.join('\n'));
       expect(await view(page).locator('[data-rr-mine]').count()).toBe(0);
       await noOverflow(page);
