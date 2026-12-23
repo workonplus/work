@@ -25,7 +25,8 @@ import {categoryTag,categoryOf,topDocumentCategories,loadDocumentCategories} fro
 import {renderKindPick,kindPickState,hiddenCategories,KIND_ALL} from './category-chips.js';
 import {lastSeen} from './split-last.js';
 import {bigWindowOpen} from './big-window-open.js';
-import {hasDoc,sameRecord,recordPatch} from './record-doc.mjs';
+import {hasDoc,sameRecord} from './record-doc.mjs';
+import {saveIfSame,versionGuard,paintConflict,askMine} from './save-guard.mjs'; // 앱 점검 03: 그사이 바뀐 기록이면 저장하지 않고 고르게
 import {fillDocViews} from './record-view.js';
 import {mountSplitResize} from './split-resize.js';
 import {bindDropTarget} from './meeting-compact.js';
@@ -364,31 +365,36 @@ async function wdBigRecord(form){
   if(!form||!form.isConnected||!wdOrg?.canEdit||bigWindowOpen())return;
   const id=form.dataset.wdUpEdit,orgId=form.dataset.orgId,input=form.querySelector('textarea'),x=wdUpdates.find(u=>u.id===id);
   if(!x||!input||orgId!==wdOrg.id||form.dataset.busy==='1')return;
-  await wdOpenRecordWindow(x,{text:input.value,form,fieldOnClose:letters=>{input.value=letters;input.focus({preventScroll:true})}})}
+  await wdOpenRecordWindow(x,{text:input.value,form,base:wdUpBases.get(form)||x,fieldOnClose:letters=>{input.value=letters;input.focus({preventScroll:true})}})}
 // Opens the record's big window. form (optional): the inline edit box the window was opened from (closed after a save).
-async function wdOpenRecordWindow(x,{text=x.raw_text??'',form=null,fieldOnClose=null}={}){
+// base: 고치기를 시작할 때의 기록(뒤에서 목록이 새로 와도 이것과 견준다).
+async function wdOpenRecordWindow(x,{text=x.raw_text??'',form=null,base=x,fieldOnClose=null}={}){
   const orgId=wdOrg.id,id=x.id,m=await wdLoadRecordWindow();
   if(!m||!wdRecordCurrent(orgId)||bigWindowOpen())return;
   const same=()=>wdRecordCurrent(orgId)&&(!form||form.isConnected);
-  m.openRecordEditWindow({doc:hasDoc(x)?x.doc:null,text,title:'큰 창에서 수정',aria:'기록 저장',limit:WD_RECORD_MAX,
+  m.openRecordEditWindow({doc:hasDoc(base)?base.doc:null,text,title:'큰 창에서 수정',aria:'기록 저장',limit:WD_RECORD_MAX,
     save:async({value,text:letters})=>{
       if(!same())return {ok:false,message:'기록 화면이 바뀌어 저장하지 못했어요.'};
       if(!letters.trim())return {ok:false,message:'내용을 입력해 주세요.'};
-      try{await wdSaveRecord(x,{text:letters,value});if(!same())return {ok:true};if(form?.isConnected)wdUpEditEnd(form,false);wdRenderUpdates();wdToast('기록을 수정했습니다.');return {ok:true}}
+      const put=from=>wdSaveRecord(id,orgId,{text:letters,value,base:from});
+      try{try{await put(base)}catch(e){if(!e?.fresh||!same()||!(await askMine(document.querySelector('#edWindow [data-edw-save]')))||!same())throw e;await put(e.fresh)}if(!same())return {ok:true};if(form?.isConnected)wdUpEditEnd(form,false);wdRenderUpdates();wdToast('기록을 수정했습니다.');return {ok:true}}
       catch(e){return {ok:false,message:e?.message||'기록을 수정하지 못했어요. 다시 눌러 주세요.'}}},
     onClose:({saved,text:letters})=>{if(!same())return;if(!saved&&fieldOnClose)fieldOnClose(letters)}})}
-// One record's letters and saved form in one PATCH (ED③ 기록). The row is read again first: a record changed on another device since this
-// screen read it is refused, nothing is overwritten. A row that had no saved form is also guarded by doc=is.null in the same write.
-async function wdSaveRecord(x,{text,value}){
-  const orgId=wdOrg.id,id=x.id,base=`/rest/v1/app_suborganization_updates?id=eq.${encodeURIComponent(id)}&organization_id=eq.${encodeURIComponent(orgId)}`;
-  const fresh=await wdApi(`${base}&select=id,raw_text,doc`);
-  if(!Array.isArray(fresh)||fresh.length!==1)throw new Error('권한이 없거나 이미 없는 기록입니다.');
-  if(!sameRecord(fresh[0],x,'raw_text'))throw new Error('다른 곳에서 바뀐 기록이에요. 목록을 다시 불러온 뒤 수정해 주세요.');
-  const rows=await wdApi(`${base}${hasDoc(x)?'':'&doc=is.null'}&select=id,occurred_at,raw_text,detail_text,doc`,{method:'PATCH',body:recordPatch('raw_text',{text,value}),prefer:'return=representation'});
-  if(!Array.isArray(rows)||rows.length!==1)throw new Error('기록이 그사이 바뀌었어요. 목록을 다시 불러온 뒤 수정해 주세요.');
-  if(wdOrg?.id===orgId)wdUpdates=wdUpdates.map(u=>u.id===id?{...u,...rows[0],one_line:null}:u); // 원문이 바뀌면 DB가 AI 한 줄을 비운다 — 새로 부탁
-  void import('./record-one-line-ai.js').then(m=>m.requestRecordOneLine(id,rows[0].raw_text)).catch(()=>{});
-  return rows[0]}
+// 앱 점검 03: 조직 기록 고치기 저장 한 곳(글 칸 [저장]·큰 창). 저장 직전 그 기록을 다시 읽어, 고치려는 칸(글·서식 / 날짜)이 고치기를 시작할 때(base)와 같을 때만
+// 방금 읽은 판(updated_at)에 저장한다. AI 한 줄·다른 칸만 바뀐 것은 막지 않는다. updated_at도 함께 옮겨 AI 연결의 판 확인이 앱에서 고친 것을 알아본다.
+// text를 안 주면 날짜(days)만 고친다. 바뀌었으면 code note_changed(error.fresh).
+const wdDayKey=x=>[Date.parse(x?.occurred_at)||0,x?.end_day||'',x?.day_none===true].join('|');
+async function wdPutRecord(id,orgId,{text,value=null,days=null,base}){
+  const at=`/rest/v1/app_suborganization_updates?id=eq.${encodeURIComponent(id)}&organization_id=eq.${encodeURIComponent(orgId)}`,cols=colsOf(WD_UP_COLS,wdUpCols)+',updated_at';
+  return saveIfSame({
+    read:async()=>{const rows=await wdApi(`${at}&select=${cols}`,{singleFlight:false});return Array.isArray(rows)?rows.find(r=>r.id===id)||null:null},
+    same:f=>(text===undefined||sameRecord(f,base,'raw_text')||sameRecord(f,{raw_text:text,doc:value},'raw_text'))&&(!days||wdDayKey(f)===wdDayKey(base)||wdDayKey(f)===wdDayKey({...base,...days})),
+    write:async f=>{const rows=await wdApi(`${at}${versionGuard(f.updated_at)}${text!==undefined&&!f.doc?'&doc=is.null':''}&select=${cols}`,{method:'PATCH',body:{...(text===undefined?{}:{raw_text:text,...(value||f.doc?{doc:value}:{})}),...(days||{}),updated_at:new Date().toISOString()},prefer:'return=representation'});return Array.isArray(rows)?rows[0]||null:null}})}
+async function wdSaveRecord(id,orgId,{text,value,base}){
+  const row=await wdPutRecord(id,orgId,{text,value,base});
+  if(wdOrg?.id===orgId)wdUpdates=wdUpdates.map(u=>u.id===id?{...u,...row,one_line:null}:u); // 원문이 바뀌면 DB가 AI 한 줄을 비운다 — 새로 부탁
+  void import('./record-one-line-ai.js').then(m=>m.requestRecordOneLine(id,row.raw_text)).catch(()=>{});
+  return row}
 // S69-95 NOTE-메모넓히기: 기록 ⋯ [메모] = 기록 창(record-sheet.js — 기록 글 그대로 + 노트와 같은 메모 칸). 메모가 있으면 [메모 n].
 // 노트 › 메모 모아 보기에서 담당조직 메모 줄을 누르면(memo-open.js) 그 조직을 열고(wdOpenMemo) 같은 창으로 그 메모까지 내려간다.
 function wdMemoLabel(id){const n=memosNow().filter(m=>m.target_type==='org_record'&&m.target_id===id).length;return n?`메모 ${n}`:'메모'}
@@ -404,14 +410,14 @@ function wdUpMenuInstall(){if(wdUpMenu)return wdUpMenu;wdUpMenu=createAnchoredMe
 // RECORD-기록하나로(S71-71, 사용자 결정 2026-11-26 "날짜 수정 - 이건 수정에 넣어 같이 수정할 때 날짜랑 내용 다 수정 가능하게"): [수정] 칸 = 날짜(record-day-edit.js
 // mountDayField — [하루|기간|없음] + 달력) + 글. [저장] 한 번에 바뀐 것만 같은 owner RLS PATCH 한 번(occurred_at·end_day·day_none·raw_text). 날짜가 바뀌면 같은 탭
 // 조직보고 표·주간보고 창은 kptu:record-window-changed로 다시 읽는다. 열린 칸마다 날짜 자리 하나(폼이 지워지면 함께 사라짐).
-const wdUpDayFields=new WeakMap();
+const wdUpDayFields=new WeakMap(),wdUpBases=new WeakMap(); // wdUpBases: 칸을 열 때의 기록(저장할 때 견줌)
 function wdUpEdit(id){
   if(!wdOrg?.canEdit)return;const row=wdUpRow(id),x=wdUpdates.find(u=>u.id===id);if(!row||!x)return;
   if(hasDoc(x)){void wdOpenRecordWindow(x);return}
   const old=row.querySelector('[data-wd-up-edit]');if(old){old.querySelector('textarea')?.focus();return}
   const main=row.querySelector('.wd-log-main'),more=row.querySelector('[data-wd-up-menu]');if(main)main.hidden=true;if(more)more.hidden=true;
   row.insertAdjacentHTML('beforeend',`<form class="wd-up-editor" data-enter-save data-wd-up-edit="${wdE(id)}" data-org-id="${wdE(wdOrg.id)}"><div class="wd-up-day" data-wd-up-day></div><textarea data-autogrow data-wd-up-input rows="4" aria-label="기록 내용 수정" aria-keyshortcuts="Control+Enter" title="Enter는 줄바꿈, Ctrl+Enter로 저장"></textarea><p class="status" data-wd-up-state role="status" aria-live="polite"></p><div class="wd-up-edit-actions"><button type="button" class="secondary wd-field-big" data-wd-field-big aria-haspopup="dialog" aria-label="크게" title="큰 창에서 수정">${WD_BIG_SVG}</button><button type="button" class="ghost" data-wd-up-cancel>취소</button><button type="submit" class="primary" data-wd-up-save>저장</button></div></form>`);
-  const form=row.querySelector('[data-wd-up-edit]'),input=form.querySelector('textarea');form.dataset.original=x.raw_text??'';input.value=x.raw_text??'';
+  const form=row.querySelector('[data-wd-up-edit]'),input=form.querySelector('textarea');form.dataset.original=x.raw_text??'';wdUpBases.set(form,x);input.value=x.raw_text??'';
   wdUpDayFields.set(form,mountDayField({host:form.querySelector('[data-wd-up-day]'),item:{...x,organization_id:wdOrg.id},noneOn:wdUpCols.day_none===true,prefix:'wdue'}));
   input.focus();input.setSelectionRange(input.value.length,input.value.length)}
 function wdUpEditEnd(form,focus=true){const row=form.closest('[data-wd-up]');form.remove();if(!row)return;const main=row.querySelector('.wd-log-main'),more=row.querySelector('[data-wd-up-menu]');if(main)main.hidden=false;if(more)more.hidden=false;if(!wdUpEditing(document.querySelector('#wdUpdates')||document)){const id=row.dataset.wdUp;wdRenderUpdates();if(focus)wdUpRow(id)?.querySelector('[data-wd-up-menu]')?.focus({preventScroll:true})}else if(focus)more?.focus({preventScroll:true})}
@@ -421,12 +427,18 @@ async function wdUpSave(form){
   const v=day?day.check():{ok:true,value:null};if(!v.ok){st.textContent=v.field==='end_day'?'끝나는 날은 시작일과 같거나 뒤여야 해요.':'날짜를 다시 선택해 주세요.';st.className='status error';day?.showInvalid(v.field);return}
   const textChanged=text!==String(form.dataset.original).trim();if(!textChanged&&!v.value){wdUpEditEnd(form);return}
   form.dataset.busy='1';form.querySelectorAll('button,textarea,input').forEach(el=>el.disabled=true);st.textContent='저장 중…';st.className='status';
-  try{const rows=await wdApi(`/rest/v1/app_suborganization_updates?id=eq.${encodeURIComponent(id)}&organization_id=eq.${encodeURIComponent(orgId)}&doc=is.null&select=${colsOf(WD_UP_COLS,wdUpCols)}`,{method:'PATCH',body:{...(textChanged?{raw_text:text}:{}),...(v.value||{})},prefer:'return=representation'});
-    if(!Array.isArray(rows)||!rows.length)throw new Error('권한이 없거나 이미 없는 기록입니다.');if(wdOrg?.id!==orgId||!form.isConnected)return;
-    wdUpdates=wdUpdates.map(u=>u.id===id?{...u,...rows[0],...(textChanged?{one_line:null}:{})}:u);wdUpEditEnd(form);wdToast('기록을 수정했습니다.');
+  try{const row=await wdPutRecord(id,orgId,{...(textChanged?{text}:{}),days:v.value,base:wdUpBases.get(form)});
+    if(wdOrg?.id!==orgId||!form.isConnected)return;
+    wdUpdates=wdUpdates.map(u=>u.id===id?{...u,...row,...(textChanged?{one_line:null}:{})}:u);wdUpEditEnd(form);wdToast('기록을 수정했습니다.');
     if(textChanged)void import('./record-one-line-ai.js').then(m=>m.requestRecordOneLine(id,text)).catch(()=>{});
     if(v.value)window.dispatchEvent(new CustomEvent('kptu:record-window-changed',{detail:{source:'org-detail'}}))}
-  catch(e){if(!form.isConnected)return;form.dataset.busy='0';form.querySelectorAll('button,textarea,input').forEach(el=>el.disabled=false);st.textContent=`기록을 수정하지 못했어요. ${e.message||e}`;st.className='status error';input.focus()}}
+  catch(e){if(!form.isConnected)return;form.dataset.busy='0';form.querySelectorAll('button,textarea,input').forEach(el=>el.disabled=false);st.className='status error';
+    if(e?.fresh)paintConflict(st,{onView:b=>void wdUpShowNew(form,b),onMine:()=>{wdUpBases.set(form,e.fresh);void wdUpSave(form)}});else st.textContent=`기록을 수정하지 못했어요. ${e.message||e}`;input.focus()}}
+// [바뀐 글 보기]: 쓰던 글을 비워도 되는지 묻고, 칸을 닫은 뒤 기록을 다시 읽는다.
+async function wdUpShowNew(form,anchor){
+  const orgId=form.dataset.orgId,id=form.dataset.wdUpEdit;
+  if(!(await askConfirm(anchor,{text:'저장된 글을 다시 불러올까요?',note:'수정 중인 글은 비워집니다.',ok:'바뀐 글 보기',danger:true}))||!form.isConnected||form.dataset.busy==='1'||wdOrg?.id!==orgId)return;
+  wdUpEditEnd(form,false);try{await wdReloadUpdates(orgId);wdUpRow(id)?.querySelector('[data-wd-up-menu]')?.focus({preventScroll:true})}catch{wdToast('기록을 다시 불러오지 못했어요. 다시 시도해 주세요.')}}
 // 같은 탭에서 조직 기록이 바뀌면(조직보고 표에서 날짜 고침·AI 한 줄 도착) 열린 조직 상세 기록 목록을 다시 읽는다(쓰는 중이면 그리기만 미룸).
 // TRASH-조직기록 ②: 조직 기록·메모·타임라인을 휴지통으로 옮김·되돌리기·휴지통에서 되살리기 → 열린 조직을 다시 읽는다(타임라인·지난 기록 펼침은 그대로).
 window.addEventListener('kptu:org-records-changed',()=>{const id=wdOrg?.id;if(!id||document.querySelector('#wdModal')?.classList.contains('hidden'))return;const time=!!document.querySelector('#wdTime')?.open;void wdLoad(id).then(ok=>{if(ok&&time&&wdOrg?.id===id){const d=document.querySelector('#wdTime');if(d)d.open=true}}).catch(()=>{})});
