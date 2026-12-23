@@ -3,7 +3,7 @@
 // - 승인형 workflow plan·dry-run·apply 통과, dry-run은 아무것도 남기지 않음, 되돌리기 = snapshot 그대로, 다시 적용 가능(쓰던 글이 있으면 멈춤).
 // - 비로그인·남·service_role·위임 열쇠 거절, 표 직접 접근 없음.
 // - 새 글 창끼리 서로 덮지 않음, 고치던 기록은 하나만, 늦은 저장이 덮거나 지운 초안을 되살리지 않음, 이어받기.
-// - 크기·줄 수 상한, 7일 정리, 작업공간 삭제 때 정리, 서버 오류 기록에 글이 남지 않음.
+// - 크기·줄 수 상한, 7일 정리(정리와 저장·이어받기가 같은 순간에 겹쳐도 답이 사실과 같음, 이어받으면 7일을 다시 셈), 작업공간 삭제 때 정리, 서버 오류 기록에 글이 남지 않음.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile} from 'node:fs/promises';
@@ -135,9 +135,12 @@ test('input drafts db: plan, dry-run, apply, owner only, windows never overwrite
   });
   await t.test('잘못된 값은 거절, 크기·줄 수 상한은 답으로 알리고 앞 저장은 그대로',async()=>{
    const id=randomUUID(),B=['DRAFT_BAD_INPUT','22023'];
+   // 잘 눌리지 않는 한글(글자마다 다름): 색인 한도에 걸리던 모양.
+   const longHangul=n=>Array.from({length:n},()=>String.fromCharCode(0xAC00+randomBytes(2).readUInt16BE()%11172)).join('');
    for(const p of [()=>save(null,1,{}),()=>save(id,0,{}),()=>save(id,null,{}),()=>save(id,1,null),()=>save(id,1,[1]),()=>save(id,1,'글'),()=>save(id,1,{},{kind:'telegram'}),()=>save(id,1,{},{kind:null}),
-    ()=>save(id,1,{},{target:'x'}),()=>save(id,1,{},{base:'v'}),()=>save(id,1,{},{target:'',base:'v'}),()=>save(id,1,{},{target:'x'.repeat(1025),base:'v'}),()=>save(id,1,{},{target:'a\nb',base:'v'}),()=>save(id,1,{},{target:'x',base:'v'.repeat(201)}),()=>drop(null)])await bad(p(),...B);
+    ()=>save(id,1,{},{target:'x'}),()=>save(id,1,{},{base:'v'}),()=>save(id,1,{},{target:'',base:'v'}),()=>save(id,1,{},{target:'x'.repeat(1025),base:'v'}),()=>save(id,1,{},{target:'가'.repeat(342),base:'v'}),()=>save(id,1,{},{target:longHangul(1000),base:'v'}),()=>save(id,1,{},{target:'a\nb',base:'v'}),()=>save(id,1,{},{target:'x',base:'v'.repeat(201)}),()=>drop(null)])await bad(p(),...B);
    for(const kind of ['report','update','note','task','event','diary','org_record','project_record'])assert.equal(await save(randomUUID(),1,{},{kind}),'saved',kind);
+   assert.equal(await save(randomUUID(),1,{},{target:'x'.repeat(1024),base:'v'}),'saved');assert.equal(await save(randomUUID(),1,{},{target:longHangul(341),base:'v'}),'saved','1,023바이트');
    await clear();
    // {"t": "…"} = 겉 9바이트 + 글.
    assert.equal(await save(id,1,{t:'a'.repeat(262144-9)}),'saved');assert.equal(await save(id,2,{t:'a'.repeat(262144-8)}),'too_big');
@@ -164,6 +167,30 @@ test('input drafts db: plan, dry-run, apply, owner only, windows never overwrite
    await clear();
    // 오래 열어 둔 창: 정리된 뒤 다시 쓰면 새로 저장된다.
    await save(fresh,1,{t:1});await pool.query(command);await clear();assert.equal(await save(fresh,2,{t:2}),'saved');await clear();
+  });
+  await t.test('하루 정리와 같은 순간에 겹쳐도 saved·taken이면 글이 있다',async()=>{
+   const {command}=(await pool.query('select command from cron.job where jobname=$1',[JOB])).rows[0];
+   const age=id=>pool.query(`update public.app_input_drafts set updated_at=now()-interval '7 days 1 minute' where id=$1`,[id]);
+   const waiting=async()=>{for(let i=0;i<200;i++){if((await pool.query("select count(*)::int n from pg_stat_activity where wait_event_type='Lock' and datname=current_database()")).rows[0].n)return;await new Promise(r=>setTimeout(r,10));}assert.fail('기다리는 문장이 없다');};
+   // 정리가 줄을 지우고 아직 끝나지 않은 사이에 fn이 들어온다.
+   const duringSweep=async fn=>{const c=await pool.connect();try{await c.query('begin');await c.query(command);const p=fn();p.catch(()=>{});await waiting();await c.query('commit');return await p;}finally{await c.query('rollback');c.release();}};
+   const a=randomUUID(),o={target:'rec-5',base:V1};await save(a,1,{t:'옛'},o);await age(a);
+   assert.equal(await duringSweep(()=>save(a,2,{t:'새'},o)),'saved');assert.deepEqual([(await row(a))?.body,(await row(a))?.seq],[{t:'새'},'2']);
+   await save(a,3,{t:'그대로'},o);await age(a);assert.equal(await duringSweep(()=>save(a,4,{t:'그대로'},o)),'saved','글이 같아도');assert.deepEqual((await row(a))?.body,{t:'그대로'});
+   await age(a);assert.deepEqual(await duringSweep(()=>take(a,randomUUID())),{result:'gone'});assert.equal(await live(),0);
+   // 이어받은 뒤 답을 못 받아 다시 부르는 때도 같다.
+   const [b,b2]=[randomUUID(),randomUUID()];await save(b,1,{t:1});await take(b,b2);await age(b2);assert.deepEqual(await duringSweep(()=>take(b,b2)),{result:'gone'});
+   // 반대로 저장이 먼저면 정리가 새 날짜를 보고 남긴다.
+   const d=randomUUID();await save(d,1,{t:1});await age(d);
+   const c=await pool.connect();try{await c.query('begin');await c.query("select set_config('request.jwt.claim.sub',$1,true)",[OWNER]);await c.query("select public.app_input_draft_save($1,2,'note',null,null,'{\"t\":2}')",[d]);
+    const sweep=pool.query(command);await waiting();await c.query('commit');await sweep;}finally{await c.query('rollback');c.release();}
+   assert.deepEqual((await row(d))?.body,{t:2});await clear();
+  });
+  await t.test('이어받으면 7일을 다시 센다(곧바로 정리돼 사라지지 않음)',async()=>{
+   const {command}=(await pool.query('select command from cron.job where jobname=$1',[JOB])).rows[0],[old,next]=[randomUUID(),randomUUID()];
+   await save(old,1,{t:'오래된 글'});await pool.query(`update public.app_input_drafts set updated_at=now()-interval '6 days 23 hours 59 minutes'`);
+   const got=await take(old,next);assert.ok(Date.now()-Date.parse(got.updated_at)<60000,got.updated_at);
+   await pool.query(command.replace('7 days','6 days'));assert.deepEqual((await row(next))?.body,{t:'오래된 글'});await clear();
   });
   await t.test('작업공간이 지워지면(탈퇴) 초안도 함께 사라진다',async()=>{
    const ws='91000000-0000-4000-8000-000000000001';await pool.query('insert into public.app_workspaces(id) values ($1)',[ws]);

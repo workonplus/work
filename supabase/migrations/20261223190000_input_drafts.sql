@@ -39,7 +39,7 @@ $$;
 -- 1) 표. 살아 있는 초안은 body가 있고, 지운 표시는 body·kind·target·base가 모두 null이다.
 --    kind: 1단계 report(사업 보고)·update(잊지 말기)·note(노트)·task(할 일)·event(일정)·diary(하루 기록),
 --          2단계 org_record(조직 기록)·project_record(사업 기록).
---    target: 고치는 기록의 id 글자(할 일·일정은 Google id). base: 고치기 시작할 때 그 기록의 판(updated_at 등, 받은 글자 그대로).
+--    target: 고치는 기록의 id 글자(할 일·일정은 Google id). 색인에 들어가므로 길이는 글자 수가 아니라 바이트로 막는다(1,024바이트). base: 고치기 시작할 때 그 기록의 판(updated_at 등, 받은 글자 그대로).
 create table public.app_input_drafts (
   workspace_id uuid not null references public.app_workspaces(id) on delete cascade,
   id uuid not null,
@@ -57,7 +57,7 @@ create table public.app_input_drafts (
     or (body is not null and kind is not null and (target is null) = (base is null))),
   constraint app_input_drafts_size_check check (
     (body is null or (jsonb_typeof(body) = 'object' and octet_length(body::text) <= 262144))
-    and (target is null or char_length(target) between 1 and 1024)
+    and (target is null or octet_length(target) between 1 and 1024)
     and (base is null or char_length(base) between 1 and 200)
     and seq >= 0)
 );
@@ -107,7 +107,7 @@ begin
   if p_id is null or p_seq is null or p_seq < 1
      or p_kind is null or p_kind not in ('report', 'update', 'note', 'task', 'event', 'diary', 'org_record', 'project_record')
      or (p_target is null) <> (p_base is null)
-     or (p_target is not null and (pg_catalog.char_length(p_target) not between 1 and 1024 or p_target ~ '[[:cntrl:]]'))
+     or (p_target is not null and (pg_catalog.octet_length(p_target) not between 1 and 1024 or p_target ~ '[[:cntrl:]]'))
      or (p_base is not null and (pg_catalog.char_length(p_base) not between 1 and 200 or p_base ~ '[[:cntrl:]]'))
      or p_body is null or pg_catalog.jsonb_typeof(p_body) <> 'object' then
     raise exception using errcode = '22023', message = 'DRAFT_BAD_INPUT';
@@ -117,7 +117,9 @@ begin
   end if;
   -- 같은 작업공간의 저장·지우기·이어받기는 한 번에 하나씩.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('app_input_drafts:' || v_ws::text, 0));
-  select * into r from public.app_input_drafts d where d.workspace_id = v_ws and d.id = p_id;
+  -- 하루 정리는 이 잠금을 모르므로 줄도 잠근다. 정리가 먼저면 기다렸다가 '줄 없음'으로 보고 아래에서 새로 넣고,
+  -- 저장이 먼저면 정리가 새 날짜를 보고 남긴다. 어느 쪽이든 'saved'면 줄이 있다.
+  select * into r from public.app_input_drafts d where d.workspace_id = v_ws and d.id = p_id for update;
   if found then
     if r.body is null then
       return 'closed';
@@ -188,7 +190,8 @@ grant execute on function public.app_input_draft_drop(uuid) to authenticated;
 
 -- 5) 이어받기([이어 쓰기]). 초안을 새 창의 열쇠(p_new_id)로 옮기고 글을 한 번 돌려준다. 옛 열쇠는 지운 표시가 되어,
 --    아직 살아 있던 옛 창의 저장이 이어 쓰는 글을 덮지 못한다. 새 창의 번호는 다시 1부터.
---    답 {result:'taken', kind, target, base, updated_at, body} | {result:'gone'}. 답을 못 받아 같은 짝으로 다시 불러도 같은 글이 온다.
+--    7일도 이어받은 때부터 다시 센다. 하루 정리와 겹치면 줄을 잠가 한쪽만 이긴다(정리가 먼저면 'gone').
+--    답 {result:'taken', kind, target, base, updated_at(이어받은 때), body} | {result:'gone'}. 'taken'이면 body는 늘 있다. 답을 못 받아 같은 짝으로 다시 불러도 같은 글이 온다.
 create function public.app_input_draft_take(p_id uuid, p_new_id uuid)
 returns jsonb
 language plpgsql
@@ -199,23 +202,23 @@ as $$
 declare
   v_ws uuid := private.app_input_draft_ws();
   r public.app_input_drafts%rowtype;
-  v_old_live boolean;
-  v_new_live boolean;
+  v_new public.app_input_drafts%rowtype;
 begin
   if p_id is null or p_new_id is null or p_id = p_new_id then
     raise exception using errcode = '22023', message = 'DRAFT_BAD_INPUT';
   end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('app_input_drafts:' || v_ws::text, 0));
-  select d.body is not null into v_old_live from public.app_input_drafts d where d.workspace_id = v_ws and d.id = p_id;
-  select d.body is not null into v_new_live from public.app_input_drafts d where d.workspace_id = v_ws and d.id = p_new_id;
-  if v_old_live is true then
-    if v_new_live is not null then
+  select * into r from public.app_input_drafts d where d.workspace_id = v_ws and d.id = p_id for update;
+  select * into v_new from public.app_input_drafts d where d.workspace_id = v_ws and d.id = p_new_id for update;
+  if r.body is not null then
+    if v_new.id is not null then
       raise exception using errcode = '22023', message = 'DRAFT_BAD_INPUT';
     end if;
-    update public.app_input_drafts d set id = p_new_id, seq = 0 where d.workspace_id = v_ws and d.id = p_id returning d.* into r;
+    update public.app_input_drafts d set id = p_new_id, seq = 0, updated_at = pg_catalog.now()
+     where d.workspace_id = v_ws and d.id = p_id returning d.* into r;
     insert into public.app_input_drafts (workspace_id, id) values (v_ws, p_id);
-  elsif v_old_live is false and v_new_live is true then
-    select * into r from public.app_input_drafts d where d.workspace_id = v_ws and d.id = p_new_id;
+  elsif r.id is not null and v_new.body is not null then
+    r := v_new;
   else
     return pg_catalog.jsonb_build_object('result', 'gone');
   end if;
