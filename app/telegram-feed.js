@@ -288,7 +288,10 @@ function loadRaw(id) {
 }
 
 // ---------- paint (the only renderer of #telegramView)
-function paint() {
+// 꾹 누르는 중이면 다시 그리기를 손 뗀 뒤로 미룬다(feed-hold.js afterHold) — 고정·읽기의 서버 답이 누르는 사이에 와도 누르던 줄이 바뀌지 않게.
+// 그리기 한 곳(paint·paintList)에서 미루므로 부르는 곳마다 따로 살피지 않는다.
+function paint() { hold.afterHold(paintNow); }
+function paintNow() {
   const root = view(); if (!root) return;
   const wide = pc.matches, open = !!(state.sel || state.rsel);
   paintList(); paintDetail();
@@ -424,7 +427,8 @@ function trashDayRowHtml(d) {
 }
 // FILES-다시그리기메뉴자리: 20초 재조회 등으로 목록·상세를 다시 그려도 열린 ⋯ 메뉴는 같은 줄의 새 칸에 붙는다(공용 keepMenus).
 let tgMenus = []; const TG_SPOT = {attrs:['data-tg-rdmore', 'data-tg-more', 'data-tg-head-more', 'data-tg-person-more', 'data-tg-folder-more'], zones:['#tgList', '#tgDetail', '[data-tg-swipe]']};
-function paintList() { return keepMenus(tgMenus, TG_SPOT, paintListNow); }
+const paintListKept = () => keepMenus(tgMenus, TG_SPOT, paintListNow);
+function paintList() { hold.afterHold(paintListKept); }
 function paintDetailNow() { return keepMenus(tgMenus, TG_SPOT, paintDetailNow); }
 function paintListNow() {
   const box = $('#tgList');
