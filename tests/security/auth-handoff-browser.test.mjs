@@ -10,14 +10,14 @@ function browser(url, fetch) {
   const location = new URL(url);
   const elements = Object.fromEntries(['#handoffStatus', '#backToApp', '#authStatus'].map(k => [k, { style: {}, textContent: '', removeAttribute(name) { delete this[name]; } }]));
   const storage = new Map();
-  let requests = 0;
+  let requests = 0, pending = false;
   const ctx = vm.createContext({ location, URL, URLSearchParams,
     history: { replaceState: (_, __, path) => { location.href = new URL(path, location).href; } },
     document: { documentElement: { innerHTML: '' }, querySelector: q => elements[q] },
     localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v) },
     fetch: async (...args) => { requests++; return fetch(location, ...args); },
     // The handoff client stores the session only through the runtime session store (runtime-client.js owns the storage key).
-    setTimeout: fn => fn(), window: { KPTURuntime: { session: { write: v => { storage.set('session', JSON.stringify(v)); return v; } } } }, console
+    setTimeout: fn => fn(), window: { KPTURuntime: { session: { write: v => { storage.set('session', JSON.stringify(v)); return v; } }, login: { begin: () => { pending = true; }, take: () => { const was = pending; pending = false; return was; } } } }, console
   });
   return { ctx, elements, storage, location, requests: () => requests };
 }
@@ -43,9 +43,9 @@ test('native seal failure erases OAuth URL before network and never exposes raw 
   }
 });
 
-test('native success emits only opaque handoff through existing Android and Windows query contract', async () => {
-  for (const platform of ['android', 'windows']) {
-    const b = browser(callback.replace('android', platform) + '#access_token=synthetic-access&refresh_token=synthetic-refresh', async location => {
+test('native success emits only opaque handoff through the existing Android query contract', async () => {
+  for (const platform of ['android', 'android-play']) {
+    const b = browser(callback.replace('native=android', 'native=' + platform) + '#access_token=synthetic-access&refresh_token=synthetic-refresh', async location => {
       assert.doesNotMatch(location.href, /synthetic-/);
       return json({ token: 'opaque-sealed-handoff' });
     });
@@ -54,6 +54,16 @@ test('native success emits only opaque handoff through existing Android and Wind
     assert.match(b.elements['#backToApp'].href, /auth\?handoff=opaque-sealed-handoff/);
     assert.doesNotMatch(b.elements['#backToApp'].href, /payload|access_token|refresh_token|synthetic-/);
   }
+});
+
+test('쓰지 않는 옛 윈도우 앱 표시로는 앱을 열지 않는다', async () => {
+  const b = browser(callback.replace('native=android', 'native=windows') + '#access_token=synthetic-access&refresh_token=synthetic-refresh', () => { throw new Error('unexpected network'); });
+  vm.runInContext(bridge, b.ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(b.requests(), 0);
+  assert.equal(b.elements['#backToApp'].href, undefined);
+  assert.equal(b.ctx.window.__KPTU_NATIVE_BRIDGE__, undefined);
+  assert.doesNotMatch(bridge, /'kptuwork:/);
 });
 
 test('native malformed or denied OAuth callback is scrubbed without launching app', async () => {
@@ -72,6 +82,7 @@ test('consume removes handoff before request; failed consume cannot replay on re
       if (outcome === 'throw') throw new Error('synthetic-private');
       return outcome === 'error' ? json({ error: 'synthetic-private' }, false) : json({});
     });
+    b.ctx.window.KPTURuntime.login.begin();
     await vm.runInContext('(async()=>{' + client + '})()', b.ctx);
     await vm.runInContext('(async()=>{' + client + '})()', b.ctx);
     assert.equal(b.requests(), 1);
@@ -87,6 +98,7 @@ test('successful consume stores session once and leaves ordinary desktop OAuth u
     assert.equal(location.search, '');
     return json({ session: { access_token: 'synthetic-access', refresh_token: 'synthetic-refresh', expires_in: 3600, user: { id: 'synthetic-user' } } });
   });
+  b.ctx.window.KPTURuntime.login.begin();
   await vm.runInContext('(async()=>{' + client + '})()', b.ctx);
   assert.equal(b.storage.size, 1);
   assert.equal(b.requests(), 1);
