@@ -6,7 +6,8 @@
 - 원본 설계: [tg-bot-commands.md](tg-bot-commands.md), 나란히 만드는 약속: [tg-bot-build.md](tg-bot-build.md) 2절
 - 이 문서의 이름은 모두 가짜다.
 
-> **3판(2026-12-24 07:20, 확정)** — 보안 검토와 다른 갈래 PR(#5066~#5069)에 맞췄다. 맨 아래 '바뀐 이름'을 먼저 볼 것. 2판에서 달라진 것: `tgb_google_gate` 입력은 `{op}`, `tgb_undo`가 `report`도 받음, 봇 줄 스위치는 SQL로만(연결·끊기 함수가 켜고 끄지 않음), 기록 종류 `google_task`·`google_event` → `google` 하나.
+> **4판(2026-12-24 07:45, 확정 — 로컬 PostgreSQL 시험 통과한 모양)**: 3판에서 달라진 것 — `tgb_google_gate`가 `{op}`와 `{mode, what, action}` 둘 다 받음, `tgb_undo`가 `day` 칸을 받고 `habit`·`plant_record`는 `NOT_READY`, `message_find` 답에 `created_at`·`now`, 단추 동작 이름에 점 셋까지.
+> 3판(2026-12-24 07:20) — 보안 검토와 다른 갈래 PR(#5066~#5069)에 맞췄다. 맨 아래 '바뀐 이름'을 먼저 볼 것. 2판에서 달라진 것: `tgb_google_gate` 입력은 `{op}`, `tgb_undo`가 `report`도 받음, 봇 줄 스위치는 SQL로만(연결·끊기 함수가 켜고 끄지 않음), 기록 종류 `google_task`·`google_event` → `google` 하나.
 
 ## 0. 한눈에
 
@@ -70,16 +71,18 @@
 입력 `{"limit": 6}` → `{"result": {"ok": true, "orgs": [{"id","name"}], "businesses": [{"id","name"}], "plants": [{"id","name"}]}}` — 가장 최근에 기록한 순서. 식물 = 생활 › 식물 폴더(와 그 아래 폴더)의 노트, 잠근 폴더는 뺀다.
 
 ### `tgb_undo` (쓰기 — 사용자 결정: 방금 만든 것만·10분)
-입력 `{"kind": "note"|"update"|"org_record"|"business_record"|"report", "id": "<만든 기록 id>", "version": "<선택 — 받기만 함>"}` → `{"result": {"ok": true, "kind", "id", "action": "undo"}}`
+입력 `{"kind": "note"|"update"|"org_record"|"business_record"|"report", "id": "<만든 기록 id>", "version": "<선택>", "day": "<선택>"}` → `{"result": {"ok": true, "kind", "id", "action": "undo"}}`
 - **이 연결이** 10분 안에 `create`로 남긴 기록만(호출 기록의 종류·대상 id·`after_version`으로 찾음). 없거나 10분이 지났거나 다른 연결·앱이 만든 것이면 `NOT_FOUND`.
-- 만든 뒤 고쳤으면(지금 `updated_at`이 기록의 `after_version`과 다르면) `CHANGED`. 휴지통으로 보낸다(삭제를 가로채는 트리거 길 — 완전 삭제 아님, 앱 휴지통에서 되살릴 수 있음). `report` = `app_meetings` 한 건.
-- 고치기·붙이기·휴지통의 되돌리기는 봇에 없다(앱에서). `reply.record.undo = {tool: 'tgb_undo', args: {kind, id}}`.
+- 만든 뒤 고쳤으면(지금 `updated_at`이 기록의 `after_version`과 다르면) `CHANGED`. 두 번째 되돌리기도 `CHANGED`. 휴지통으로 보낸다(삭제를 가로채는 트리거 길 — 완전 삭제 아님, 앱 휴지통에서 되살릴 수 있음). `report` = `app_meetings` 한 건.
+- `version`·`day`는 받기만 한다(판은 서버의 호출 기록으로 본다 — 봇이 준 값을 믿지 않는다).
+- **`habit`·`plant_record`는 이 판에서 `NOT_READY`**다. 그 표를 아는 생활 갈래가 채워야 하는데, 약속(기능 migration은 자기 함수만 고침)상 `tgb_undo`를 고칠 수 없으므로 CC가 정할 것: ① 생활 migration이 `private.app_mcp_w_tgb_undo`를 같은 서명으로 다시 만들어 두 종류를 더하거나 ② 생활 도구(`tgb_habit_set`·`tgb_plant_record_add`)에 되돌리기 동작을 둔다.
+- 고치기·붙이기·휴지통의 되돌리기는 봇에 없다(앱에서). `reply.record.undo = {tool: 'tgb_undo', args: {kind, id}}`. 되돌리게 하려면 만들기 기록을 `write_note(…, 종류, 대상 id, …, 'create', …, after_version = 그 줄의 updated_at)`으로 남긴다.
 
 ### `tgb_google_gate` (할 일·일정 길의 문지기 — 5-google·core)
 구글 열쇠를 서버 키로 읽기 **전에** 봇 위임 열쇠로 부른다. 통과해야만 서버 키를 쓴다.
-입력 `{"op": "read"}` 또는 `{"op": "write"}` → `{"result": {"ok": true, "op", "user_id": "<열쇠의 사용자>", "workspace_id"}}`
-- `read`: 읽기 기록(도구 이름 `tgb_google_read`)·읽기 상한. `write`: 봇 쓰기 목록·쓰기 스위치·쓰기 상한·쓰기 기록(종류 `google`, 내용 없음).
-- 사용자는 이 답의 `user_id`(Auth가 확인한 열쇠의 주인)만 쓴다. 텔레그램 값·화면 값으로 정하지 않는다. 지우기 동작은 없다.
+입력 `{"op": "read"|"write"}` 또는 `{"mode": "read"|"write", "what": "task"|"event", "action": "create"|"edit"|"undo"}`(`what`·`action`은 선택, 읽기에는 `action` 없음) → `{"result": {"ok": true, "op", "user_id": "<열쇠의 사용자>", "workspace_id"}}`
+- `read`: 읽기 기록(도구 이름 `tgb_google_read`)·읽기 상한. `write`: 봇 쓰기 목록·쓰기 스위치·쓰기 상한·쓰기 기록(종류 `google`, 동작 = `action` 또는 `edit`, 내용 없음).
+- 봇 연결이 아니면 입력을 보기 전에 `NOT_ALLOWED`. 사용자는 이 답의 `user_id`(Auth가 확인한 열쇠의 주인)만 쓴다. 지우기 동작은 없다.
 
 ## 3. core가 부르는 서버 전용 함수 (`service_role`만)
 
@@ -130,7 +133,7 @@
 | `app_tg_bot_button_use(p_tg_user_id bigint, p_tg_chat_id bigint, p_key_hash text)` | `{"status":"ok","workspace_id","user_id","action","data","reuse"}` · `{"status":"USED"}` · `{"status":"EXPIRED"}` · `{"status":"NONE"}`(없음·남의 단추·모르는 사람) · `{"status":"OFF"}` |
 
 - `button_use`가 **누른 사람·방·만료를 한 번에** 본다: 누른 사람 번호와 방 번호가 그 단추 작업공간의 등록 값과 같아야 한다. 목록 넘기기(`reuse`) 단추도 같은 확인을 한다.
-- `callback_data`에는 뜻 없는 무작위 값만 싣는다(기록 번호·이름 없음). `action` = `^[a-z][a-z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)?$` 64자까지, `data` = JSON 객체 2,048바이트까지, `ttl_seconds` 기본 600·1~86,400.
+- `callback_data`에는 뜻 없는 무작위 값만 싣는다(기록 번호·이름 없음). `action` = `^[a-z][a-z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*){0,3}$`(예: `google.task.done`) 64자까지, `data` = JSON 객체 2,048바이트까지, `ttl_seconds` 기본 600·1~86,400.
 - 한 번 쓰는 단추는 한 문장 갱신으로 잡아 두 번 눌러도 한 번만 `ok`.
 
 ### 3.5 기다리는 답·잠깐 맡는 글
@@ -148,7 +151,7 @@
 | 함수 | 답 |
 | --- | --- |
 | `app_tg_bot_message_save(p_workspace_id uuid, p_message_id bigint, p_record jsonb)` | 봇이 "만들었어요"를 보낸 뒤. `p_record` = `{"kind","id","version"}` 같은 번호만(1 KB까지, 제목·본문 없음) → `{"status":"ok"}` · `{"status":"OFF"}` |
-| `app_tg_bot_message_find(p_workspace_id uuid, p_message_id bigint)` | 답장(`reply_to_message.message_id`)의 대상 → `{"status":"ok","record":{…}}` · `{"status":"NONE"}` · `{"status":"OFF"}` |
+| `app_tg_bot_message_find(p_workspace_id uuid, p_message_id bigint)` | 답장(`reply_to_message.message_id`)의 대상 → `{"status":"ok","record":{…},"created_at":"…","now":"…"}`(둘 다 서버 시각 — 10분은 이 둘로 잰다) · `{"status":"NONE"}` · `{"status":"OFF"}` |
 
 - 답장 대상은 이 표로만 정한다(답장 글의 내용으로 찾지 않는다). 30일 뒤 지운다.
 
@@ -212,7 +215,7 @@
 | (없음) | `code_take`, `create_claim`·`create_release`, `hold_put`·`hold_take`, `message_save`·`message_find`, `tgb_undo`, `tgb_google_gate`, `app_tg_bot_code_start` |
 | 칸 `chat_bound_at`·`unlinked_at` | `paired_at`·`disconnected_at`(Edge 초안 이름에 맞춤) |
 | 기록 종류 `library_file` | `document` |
-| `tgb_google_gate {mode, what, action}`(2판) | `tgb_google_gate {op: 'read'|'write'}` |
+| `tgb_google_gate` 입력 | `{op}`와 `{mode, what, action}` 둘 다 받음(4판) |
 | 기록 종류 `google_task`·`google_event`(2판) | `google` |
-| `tgb_undo {kind, id}` | 그대로 + `kind: 'report'`, 선택 칸 `version`(받기만) |
+| `tgb_undo {kind, id}` | 그대로 + `kind: 'report'`, 선택 칸 `version`·`day`(받기만). `habit`·`plant_record`는 `NOT_READY` |
 | `link_save`·`unlink`가 봇 줄 스위치를 켜고 끔(1·2판) | 켜고 끄지 않음 — SQL로만 |
