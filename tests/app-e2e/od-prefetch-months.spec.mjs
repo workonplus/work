@@ -42,16 +42,17 @@ async function start(page, { width, knows, months }) {
     }
     return null;
   }
-  // 다 받아 둔 폰: 작은 그림을 모두 지금 쓰는 칸·열쇠 모양 그대로 넣는다.
-  state.names = await page.evaluate(async list => {
+  // 다 받아 둔 폰: 작은 그림을 모두 지금 쓰는 칸에 그 칸의 넣기(put)로 넣는다.
+  state.kept = () => page.evaluate(() => { const c = window.KPTURuntime.context.read(); return window.ODThumbCache.create().count(`${c.user.id}:${c.workspace.id}`); });
+  await page.evaluate(async list => {
     await import('./od-thumb-cache.js');
-    const c = window.KPTURuntime.context.read(), store = window.ODThumbCache.create(), cache = await caches.open(window.ODThumbCache.NAME);
+    const c = window.KPTURuntime.context.read(), store = window.ODThumbCache.create({ limits: { pruneEvery: Infinity } });
     const px = await (await fetch('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==')).blob();
-    await Promise.all(list.map(m => cache.put(store.keyOf(`${c.user.id}:${c.workspace.id}`, 'small', m.day.slice(0, 7), m.id), new Response(px, { headers: { 'Content-Type': 'image/png', 'X-OD-Bytes': String(px.size), 'X-OD-At': String(Date.now()) } }))));
-    return caches.keys();
+    await Promise.all(list.map(m => store.put(`${c.user.id}:${c.workspace.id}`, m.id, 'small', m.day.slice(0, 7), px)));
   }, MEDIA);
-  state.on = true;
-  await page.reload();
+  expect(await state.kept()).toBe(MEDIA.length);
+  // 연결을 켜고 앱을 다시 연다(여기서부터 센다).
+  state.go = async () => { state.on = true; await page.reload(); };
   return state;
 }
 const lists = state => state.edge.filter(b => b.action === 'photos').map(b => b.month);
@@ -72,13 +73,14 @@ for (const width of [412, 1280]) {
   test(`원드라이브 미리 받기: 10년 치를 받아 둔 채 앱을 켜면 달별 장수 한 번과 최근 100장의 달 목록만 묻는다 ${width}`, async ({ page }) => {
     test.setTimeout(120000);
     const state = await start(page, { width, knows: true, months: 120 });
+    await state.go();
     await expect.poll(() => lists(state).length, { timeout: 80000 }).toBe(4);
     await expect.poll(() => page.evaluate(async () => (await import('./diary-onedrive.js')).prefetchState().active), { timeout: 45000 }).toBe(false);
     // 미리 받기가 끝난 뒤에도 더 묻지 않는다(고치기 전에는 144달).
     expect(lists(state)).toEqual([0, 1, 2, 3].map(ymAt));
     expect(state.edge.filter(b => b.action === 'photo-months')).toHaveLength(1);
     expect(state.edge.filter(b => b.action === 'photo-urls' && b.size === 'small'), '받아 둔 작은 그림을 다시 받지 않는다').toEqual([]);
-    expect(await page.evaluate(() => caches.keys()), '기기에 새 칸을 만들지 않는다').toEqual(state.names);
+    expect(await state.kept(), '기기에 든 작은 그림은 그대로').toBe(120 * PER);
     expect(state.errors).toEqual([]);
   });
 
@@ -89,6 +91,7 @@ for (const width of [412, 1280]) {
       const page = await (await browser.newContext()).newPage();
       pages.push({ page, state: await start(page, { width, knows, months: 6 }) });
     }
+    for (const { state } of pages) await state.go();
     // 달별 장수를 물은 뒤(아는 서버는 답, 모르는 서버는 거절) 새 길·예전 길이 도는 채로 화면을 연다. 걷는 달 수는 tests/diary-onedrive.test.mjs가 센다.
     for (const { state } of pages) await expect.poll(() => state.edge.some(b => b.action === 'photo-months'), { timeout: 45000 }).toBe(true);
     for (const [name, root] of [['diary', '#diaryRoot'], ['photos', '#photosRoot']]) {
