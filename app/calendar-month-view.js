@@ -1,7 +1,7 @@
-import {seoulDateKey,seoulParts,seoulDate,seoulDayStart,addSeoulDays,seoulClock,formatSeoulTime} from './meeting-time.js';
+import {seoulDateKey,seoulParts,seoulDate,addSeoulDays,seoulClock,formatSeoulTime} from './meeting-time.js';
 import {canDrag,dayDiff as dragDayDiff} from './calendar-drag-model.js';
-import {eventColor} from './home-read-model.js';
-import {eventInk,toneColor,DEFAULT_GOOGLE} from './event-color.mjs';
+// CALBLK ①(요청 4349): 날짜 셈·일정 값 고르기·막대 자리 계산은 DOM 없는 한 곳(노트 달력 블록과 함께 쓴다).
+import {dateOnly,dayStart,googleColor,normalizeGoogle,eventSort,segmentWeeks} from './calendar-layout-model.mjs';
 import {pinchZoom,releaseZoom,focalScroll,ZOOM_BACK_MS} from './calendar-pinch-model.mjs';
 // BIZ-보고할일정 PR B: 일정 막대 앞 ✓(보고 씀)·□(보고할 일정) 표시 부품.
 import {planMarkOf,planMarkEl,planMarkSuffix} from './report-plan-mark.js';
@@ -10,7 +10,6 @@ import {keepMenus} from './anchored-menu.js';
 import {addTip} from './calendar-tip.js';
 (()=>{
   if(window.KPTUCalendarMonthView)return;
-  const DAY_MS=86400000;
   const mq760=window.matchMedia('(max-width:760px)');
   const mqPc=window.matchMedia('(min-width:761px)');
   // Up to 12px per axis is still a tap; a larger move suppresses the release click.
@@ -33,32 +32,11 @@ import {addTip} from './calendar-tip.js';
   const pad=n=>String(n).padStart(2,'0');
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const key=seoulDateKey;
-  const dateOnly=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?new Date(v+'T00:00:00+09:00'):new Date(v);
-  const dayStart=seoulDayStart;
-  const dayDiff=(a,b)=>Math.round((dayStart(a)-dayStart(b))/DAY_MS);
   function visibleRange(year,month){
     const first=seoulDate(year,month),weekday=seoulParts(first).weekday,start=addSeoulDays(first,-weekday),days=seoulParts(seoulDate(year,month+1,0)).day;
     const weeks=Math.max(5,Math.min(6,Math.ceil((weekday+days)/7)));
     const end=addSeoulDays(start,weeks*7);
     return {start,end,weeks,days:weeks*7};
-  }
-  // S67-65 E1: 꽉 찬 색 위 글자는 event-color.mjs가 대비 4.5:1로 고른다(흰색 또는 아주 진한 글자).
-  const textColor=eventInk;
-  function inclusiveEnd(start,end,allDay){
-    if(!end)return new Date(start);
-    const d=dateOnly(end);
-    if(d<=start)return new Date(start);
-    if(!Number.isFinite(d.getTime()))return d;
-    const p=seoulParts(d);
-    if(allDay||(!p.hour&&!p.minute&&!p.second&&!d.getUTCMilliseconds()))return new Date(d.getTime()-1);
-    return d;
-  }
-  function googleColor(ev,state){
-    return eventColor(ev,state)||toneColor(DEFAULT_GOOGLE);
-  }
-  function normalizeGoogle(ev,state){
-    const start=dateOnly(ev.start),allDay=!!ev.allDay||/^\d{4}-\d{2}-\d{2}$/.test(String(ev.start||'')),endRaw=ev.end?dateOnly(ev.end):new Date(start),color=googleColor(ev,state);
-    return {key:'google:'+ev.calendarId+':'+ev.id,id:ev.id,source:'google',calendarId:ev.calendarId||'primary',title:ev.title||'(제목 없음)',start,end:inclusiveEnd(start,endRaw,allDay),allDay,color,text:textColor(color),raw:ev};
   }
   function cssPx(el,name,fallback){
     const value=parseFloat(getComputedStyle(el).getPropertyValue(name));
@@ -128,47 +106,6 @@ import {addTip} from './calendar-tip.js';
   function laneCap(laneCount,layout){
     if(mq760.matches)return laneCount>layout.slots?layout.slots-1:layout.slots;
     return laneCount>layout.slots?Math.max(1,Math.floor((layout.rowHeight-layout.dateHeaderHeight-44-2)/layout.laneStep)):layout.slots;
-  }
-  function eventSort(a,b){
-    const at=a.source==='task'?1:0,bt=b.source==='task'?1:0;
-    if(at!==bt)return at-bt;
-    const am=dayDiff(a.end,a.start)>0?0:1,bm=dayDiff(b.end,b.start)>0?0:1;
-    if(am!==bm)return am-bm;
-    if(a.allDay!==b.allDay)return a.allDay?-1:1;
-    const d=a.start-b.start;if(d)return d;
-    return String(a.title).localeCompare(String(b.title),'ko');
-  }
-  function segmentWeeks(events,range){
-    const result=[];
-    for(let w=0;w<range.weeks;w++){
-      const ws=addSeoulDays(range.start,w*7);
-      const we=new Date(addSeoulDays(ws,7).getTime()-1);
-      const segments=[];
-      for(const ev of events){
-        if(ev.end<ws||ev.start>we)continue;
-        const segStart=ev.start<ws?ws:dayStart(ev.start),segEnd=ev.end>we?we:ev.end;
-        const startCol=Math.max(0,dayDiff(segStart,ws)),endCol=Math.min(6,dayDiff(segEnd,ws));
-        segments.push({ev,startCol,endCol,span:endCol-startCol+1,continuesLeft:ev.start<ws,continuesRight:ev.end>we});
-      }
-      // Reserve each multi-day event's entire clipped week before filling gaps with singles.
-      segments.sort((a,b)=>{
-        const ad=dayDiff(a.ev.end,a.ev.start),bd=dayDiff(b.ev.end,b.ev.start);
-        const am=ad>0,bm=bd>0;
-        if(am!==bm)return am?-1:1;
-        if(am){const start=dayDiff(a.ev.start,b.ev.start);if(start)return start;if(ad!==bd)return bd-ad}
-        return eventSort(a.ev,b.ev)||a.startCol-b.startCol||b.span-a.span;
-      });
-      const lanes=[];
-      for(const seg of segments){
-        let lane=0;
-        for(;lane<lanes.length;lane++)if(lanes[lane].every(x=>seg.endCol<x.startCol||seg.startCol>x.endCol))break;
-        if(!lanes[lane])lanes[lane]=[];
-        lanes[lane].push({startCol:seg.startCol,endCol:seg.endCol});
-        seg.lane=lane;
-      }
-      result.push({week:w,start:ws,segments,laneCount:lanes.length});
-    }
-    return result;
   }
   // t.date is the date part of the Google due value (YYYY-MM-DD), used as it is, so no time zone can move it to another day.
   function normalizeTask(t){
