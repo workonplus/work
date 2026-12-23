@@ -301,6 +301,8 @@ on:
       - 'tests/overlap-weekly.test.mjs'
       - 'tests/overlap-paths.test.mjs'
       - 'tests/patch-patterns*'
+      - 'tests/flaky-patterns*'
+      - 'tests/app-e2e/**'
       - 'tests/ledger-merge-model.test.mjs'
       - 'tests/ledger-fix-model.test.mjs'
       - 'tests/ai-tone.test.mjs'
@@ -735,6 +737,8 @@ on:
       - 'tests/overlap-weekly.test.mjs'
       - 'tests/overlap-paths.test.mjs'
       - 'tests/patch-patterns*'
+      - 'tests/flaky-patterns*'
+      - 'tests/app-e2e/**'
       - 'tests/ledger-merge-model.test.mjs'
       - 'tests/ledger-fix-model.test.mjs'
       - 'tests/ai-tone.test.mjs'
@@ -1854,6 +1858,8 @@ jobs:
       # S71-74 UI-덮어쓰기땜질없애기: 넓은 MutationObserver·display:none!important·:has 숨김이 기준표보다 늘면 실패(AGENTS.md 5절).
       - name: Check patch-style overwrite patterns stay at or below baseline
         run: node --test tests/patch-patterns.test.mjs
+      - name: Check flaky test patterns stay at or below the baseline (이슈 3383)
+        run: node --test tests/flaky-patterns.test.mjs
 
       - name: UI-목록밀기 폰 목록 줄 밀기 셈·연결, UI-메뉴잘림
         run: node --test tests/row-swipe-model.test.mjs
