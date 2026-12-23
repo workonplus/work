@@ -354,3 +354,35 @@ for(const width of [412,1280])test(`목록을 읽은 뒤에 생긴 노트도 창
   await page.keyboard.press('Escape');await isAt(page,o1);await page.goBack();await isAt(page,n1);
   expect(f.errors).toEqual([]);
 });
+
+// 글 속에서 건너간 길도 같은 표: 글 속 연결한 노트(글), 하위 노트 블록(하위). 하위 노트의 폰 '‹ 노트'는 목록으로 가는 확정 동작이라 여기서 뺀다.
+const SUB=U(7,40);
+const HOPS={
+  글:(page,to)=>detailOf(page).locator('[data-basket-read-text] a',{hasText:`글 속 ${KINDS.note[2+to.n]}`}).click(),
+  하위:page=>detailOf(page).locator(`a.ed-subnote[data-subnote="${SUB}"]`).first().click(),
+  줄:(page,to,from)=>go(boxOf(page,from),to.key),
+};
+const sub={kind:'sub',key:`note:${SUB}`};
+const at=async(page,x)=>x===sub?(await expect(rec(page)).toBeHidden(),await expect(report(page)).toBeHidden(),await onNote(page,'가상 하위 노트')):isAt(page,x);
+const hopsOf=[
+  ['글 속 노트',[n1,['글',n2]]],['글 속 노트→글 속 처음 노트',[n1,['글',n2],['글',n1]]],['글 속 노트→보고→처음 노트→글 속 노트',[n1,['글',n2],['줄',r1],['줄',n1],['글',n2]]],
+  ['하위 노트',[n1,['하위',sub]]],['하위 노트→보고→하위 노트→조직 기록',[n1,['하위',sub],['줄',r1],['줄',sub],['줄',o1]]],['글 속 노트→처음 노트→하위 노트',[n1,['글',n2],['글',n1],['하위',sub]]],
+];
+for(const width of [412,1280])for(const [name,[first,...hops]] of hopsOf)test(`되돌아가는 왕복(글 속) ${name} (${width})`,async({page})=>{
+  test.setTimeout(150000);
+  const all=every(),f=await linkFixture(page,width,{...all,links:[...all.links,{note_id:SUB,meeting_id:R1}],ties:[...all.ties,{a:['note',SUB],b:['org_record',UP]}]});second(f);
+  const href=id=>`${new URL(page.url()).origin}/app/?view=basket&note=${id}`,lines='\n\n'+Array.from({length:60},(_,i)=>`가상 줄 ${i+1}`).join('\n\n');
+  const [a,b]=f.tables.app_notes;a.raw_text+=`${lines}\n\n[글 속 가상 둘째 노트](${href(N2)})`;b.raw_text+=`${lines}\n\n[글 속 가상 첫 노트](${href(N1)})`;
+  f.tables.app_notes.push({...b,id:SUB,title:'가상 하위 노트',raw_text:'가상 하위 노트 본문',parent_note_id:N1});
+  await openNotes(page);await openNote(page,N1);
+  for(const way of waysOf(width))await test.step(way,async()=>{
+    const path=[first],left=[];
+    for(const [how,to] of hops){const from=path.at(-1);await HOPS[how](page,to,from===sub?{kind:'note'}:from);await at(page,to);path.push(to);left.push(how);}
+    for(let i=path.length-2;i>=0;i--){
+      const here=path[i+1],how=left[i]==='하위'&&way==='폰 단추'?'뒤로':way;
+      await WAYS[how](page,here===sub?{kind:'note'}:here);await at(page,path[i]);
+      if(left[i]!=='줄')await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(300); // 읽던 자리(누른 링크가 글 아래쪽)
+    }
+  });
+  expect(f.errors).toEqual([]);
+});
