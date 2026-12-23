@@ -43,17 +43,17 @@ test('no Edge function and no other migration (sharing, trash, search, ledger, A
 test('record backup lists the tables as not backed, never as a category',async()=>{
  const M=await import('../../supabase/functions/record-backup/model.mjs');
  const listed=new Set(M.CATEGORIES.flatMap(c=>c.tables.map(t=>t.name)));
- for(const name of ['app_mind_pauses','app_mind_controls','app_mind_moods','app_mind_texts']){assert.ok(M.NOT_BACKED[name],name);assert.ok(!listed.has(name),name);}
+ for(const name of ['app_mind_pauses','app_mind_controls','app_mind_moods','app_mind_texts','app_mind_prefs']){assert.ok(M.NOT_BACKED[name],name);assert.ok(!listed.has(name),name);}
 });
 test('the migration: no SECURITY DEFINER, no anon, PUBLIC or service_role grant, full_app only, removed with the workspace',()=>{
  const sql=text(MIGRATION).replace(/--.*$/gm,'');
  assert.doesNotMatch(sql,/security\s+definer/i);
  assert.doesNotMatch(sql,/grant[^;]*\bto\s+[^;]*\b(anon|public|service_role)\b/i);
- assert.equal((sql.match(/references public\.app_workspaces\(id\) on delete cascade/g)||[]).length,4);
- assert.equal((sql.match(/enable row level security/g)||[]).length,4);
+ assert.equal((sql.match(/references public\.app_workspaces\(id\) on delete cascade/g)||[]).length,5);
+ assert.equal((sql.match(/enable row level security/g)||[]).length,5);
  assert.doesNotMatch(sql,/app_collab_|app_trash_|deleted_at/);
  // 전체 기능 작업공간 전용: 정책 넷 모두 'full_app'을 묻고, 허용 키 목록은 건드리지 않는다.
- assert.equal((sql.match(/app_my_feature_workspaces\('full_app'\)/g)||[]).length,5);
- assert.equal((sql.match(/app_workspace_has_feature\(workspace_id, 'full_app'\)/g)||[]).length,4);
+ assert.equal((sql.match(/app_my_feature_workspaces\('full_app'\)/g)||[]).length,6);
+ assert.equal((sql.match(/app_workspace_has_feature\(workspace_id, 'full_app'\)/g)||[]).length,5);
  assert.doesNotMatch(sql,/alter table public\.app_operator_features|insert into public\.app_operator_features/);
 });

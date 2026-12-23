@@ -2,12 +2,14 @@ begin;
 -- MIND-TAB DB(설계 docs/design/mind-tab.md 3절, 사용자 결정 docs/design/approved/mind-tab.md). '생활 › 마음챙김' 칸의 저장 자리.
 -- 새 기능은 전체 기능 작업공간 전용(이슈 #5071, 설계 docs/design/slim-users.md): 허용 표에 'full_app' 줄이 없는 작업공간은 서버가 읽기·쓰기 모두 거절한다.
 -- 앞 단계: 20261225020000_slim_users_ai_off(허용 키 'full_app')의 기록이 있어야 한다(없으면 멈춘다). 허용 키 목록은 건드리지 않는다.
--- 무엇: 새 표 넷 + 개수 상한 트리거 함수 하나 + 통째 지우기 함수 하나. 화면은 다음 PR(이 파일만으로는 아무것도 보이지 않음).
+-- 무엇: 새 표 다섯 + 개수 상한 트리거 함수 하나 + 통째 지우기 함수 하나. 화면은 다음 PR(이 파일만으로는 아무것도 보이지 않음).
 --   app_mind_pauses   잠깐 멈춤 하나(받은 말·세 칸·하고 싶은 답·다시 볼 때·고른 것·도움이 된 것)
 --   app_mind_controls 일 하나를 두 칸으로(통제할 수 있는 것 / 그렇지 않은 것)
 --   app_mind_moods    하루 하나(낱말 + 한 줄), 열쇠 (작업공간, 날짜)
 --   app_mind_texts    내 말로 고친 문장(phrase) · 담은 말(line, 고정 목록 번호만) · 내 구절(own)
---   설계 초안은 표 다섯이었다. 고친 문장 표와 담은 말 표는 둘 다 '짧은 글 한 줄'이라 kind로 가른 표 하나로 합쳤다.
+--   app_mind_prefs    작업공간마다 한 줄: 다시 볼 때 알림 켬(remind, 기본 꺼짐). 줄이 없으면 꺼짐.
+--   설계 초안의 고친 문장 표와 담은 말 표는 둘 다 '짧은 글 한 줄'이라 kind로 가른 표 하나로 합쳤다. 알림 켬은 사람별 화면 기억(view_prefs)에
+--   두지 않았다: 그 칸의 검사는 화면 기억 단계들이 줄 서서 통째로 다시 만드는 큰 제약이라 여기서 건드리지 않고, 이 칸의 것은 이 칸 표에 둔다(모두 삭제가 함께 지움).
 -- 권한: 표마다 RLS 켬. 주인이면서 'full_app' 허용이 있는 작업공간만(읽기 조건은 private.app_my_feature_workspaces 한 번 확인,
 --   쓰는 줄은 private.app_workspace_has_feature — 둘 다 안에서 주인(private.app_is_workspace_owner)을 먼저 본다).
 --   바깥 앱에 내준 위임 열쇠(AI 연결)는 restrictive 정책으로 모두 거절(1판은 AI 연결 길 없음). anon·PUBLIC·service_role 권한 없음.
@@ -131,23 +133,35 @@ create unique index app_mind_texts_phrase_unique on public.app_mind_texts (works
 create unique index app_mind_texts_line_unique on public.app_mind_texts (workspace_id, line_id) where kind = 'line';
 create index app_mind_texts_workspace_idx on public.app_mind_texts (workspace_id, kind, created_at desc);
 
+-- 5) 설정. 작업공간마다 한 줄(없으면 꺼짐).
+create table public.app_mind_prefs (
+  workspace_id uuid not null references public.app_workspaces(id) on delete cascade,
+  remind boolean not null default false,
+  updated_at timestamptz not null default now(),
+  constraint app_mind_prefs_pkey primary key (workspace_id)
+);
+
 alter table public.app_mind_pauses enable row level security;
 alter table public.app_mind_controls enable row level security;
 alter table public.app_mind_moods enable row level security;
 alter table public.app_mind_texts enable row level security;
+alter table public.app_mind_prefs enable row level security;
 
 revoke all on table public.app_mind_pauses from public, anon, authenticated, service_role;
 revoke all on table public.app_mind_controls from public, anon, authenticated, service_role;
 revoke all on table public.app_mind_moods from public, anon, authenticated, service_role;
 revoke all on table public.app_mind_texts from public, anon, authenticated, service_role;
+revoke all on table public.app_mind_prefs from public, anon, authenticated, service_role;
 grant select, insert, delete on table public.app_mind_pauses to authenticated;
 grant select, insert, delete on table public.app_mind_controls to authenticated;
 grant select, insert, delete on table public.app_mind_moods to authenticated;
 grant select, insert, delete on table public.app_mind_texts to authenticated;
+grant select, insert, delete on table public.app_mind_prefs to authenticated;
 grant update (said, place, first, fact, took, other, unfair, reply, final, review_at, outcome, helped, updated_at) on table public.app_mind_pauses to authenticated;
 grant update (day, what, did, next, outside) on table public.app_mind_controls to authenticated;
 grant update (words, line, updated_at) on table public.app_mind_moods to authenticated;
 grant update (body, source) on table public.app_mind_texts to authenticated;
+grant update (remind, updated_at) on table public.app_mind_prefs to authenticated;
 
 -- 주인이면서 전체 기능('full_app') 작업공간만. 읽는 조건은 질의마다 한 번 확인, 쓰는 줄은 줄마다 확인.
 create policy app_mind_pauses_owner on public.app_mind_pauses for all to authenticated
@@ -160,6 +174,9 @@ create policy app_mind_moods_owner on public.app_mind_moods for all to authentic
   using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))))
   with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 create policy app_mind_texts_owner on public.app_mind_texts for all to authenticated
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))))
+  with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
+create policy app_mind_prefs_owner on public.app_mind_prefs for all to authenticated
   using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))))
   with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 
@@ -176,8 +193,11 @@ create policy app_mind_moods_no_delegate on public.app_mind_moods as restrictive
 create policy app_mind_texts_no_delegate on public.app_mind_texts as restrictive for all to authenticated
   using (coalesce((select auth.jwt()) ->> 'client_id', '') = '')
   with check (coalesce((select auth.jwt()) ->> 'client_id', '') = '');
+create policy app_mind_prefs_no_delegate on public.app_mind_prefs as restrictive for all to authenticated
+  using (coalesce((select auth.jwt()) ->> 'client_id', '') = '')
+  with check (coalesce((select auth.jwt()) ->> 'client_id', '') = '');
 
--- 5) 줄 수 상한(넣을 때만). 부른 사람 권한으로 세므로 자기 작업공간 줄만 센다. 오류 글에는 줄 내용이 없다.
+-- 6) 줄 수 상한(넣을 때만, 설정 표는 작업공간마다 한 줄이라 상한이 없다). 부른 사람 권한으로 세므로 자기 작업공간 줄만 센다. 오류 글에는 줄 내용이 없다.
 create function private.app_mind_cap()
 returns trigger
 language plpgsql
@@ -215,7 +235,7 @@ create trigger app_mind_controls_cap before insert on public.app_mind_controls f
 create trigger app_mind_moods_cap before insert on public.app_mind_moods for each row execute function private.app_mind_cap();
 create trigger app_mind_texts_cap before insert on public.app_mind_texts for each row execute function private.app_mind_cap();
 
--- 6) 통째 지우기('모두 삭제'). 부른 사람이 주인인 작업공간의 네 표 줄을 한 번에 지우고 지운 줄 수를 돌려준다.
+-- 7) 통째 지우기('모두 삭제'). 부른 사람이 주인인 작업공간의 다섯 표 줄을 한 번에 지우고 지운 줄 수를 돌려준다.
 --    INVOKER라 RLS가 그대로 걸린다(남의 줄 0). 비로그인·위임 열쇠·허용 없는 작업공간은 거절.
 create function public.app_mind_delete_all()
 returns integer
@@ -244,6 +264,8 @@ begin
   get diagnostics v_step = row_count; v_n := v_n + v_step;
   delete from public.app_mind_texts t where t.workspace_id = any (v_ws);
   get diagnostics v_step = row_count; v_n := v_n + v_step;
+  delete from public.app_mind_prefs t where t.workspace_id = any (v_ws);
+  get diagnostics v_step = row_count; v_n := v_n + v_step;
   return v_n;
 end
 $$;
@@ -254,15 +276,15 @@ grant execute on function public.app_mind_delete_all() to authenticated;
 do $$
 begin
   if (select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relrowsecurity
-        and c.relname in ('app_mind_pauses', 'app_mind_controls', 'app_mind_moods', 'app_mind_texts')
+        and c.relname in ('app_mind_pauses', 'app_mind_controls', 'app_mind_moods', 'app_mind_texts', 'app_mind_prefs')
         and c.relacl::text !~ '(^|[{,])(anon|service_role)?='
         and has_table_privilege('authenticated', c.oid, 'select') and not has_table_privilege('authenticated', c.oid, 'update')
         and not has_table_privilege('authenticated', c.oid, 'truncate')
-        and not has_table_privilege('anon', c.oid, 'select') and not has_table_privilege('service_role', c.oid, 'select')) <> 4
+        and not has_table_privilege('anon', c.oid, 'select') and not has_table_privilege('service_role', c.oid, 'select')) <> 5
      or (select count(*) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relnamespace = 'public'::regnamespace
-        and c.relname like 'app\_mind\_%' and p.polroles = array['authenticated'::regrole::oid]) <> 8
+        and c.relname like 'app\_mind\_%' and p.polroles = array['authenticated'::regrole::oid]) <> 10
      or (select count(*) from pg_policy p join pg_class c on c.oid = p.polrelid where c.relnamespace = 'public'::regnamespace
-        and c.relname like 'app\_mind\_%') <> 8
+        and c.relname like 'app\_mind\_%') <> 10
      or (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
         where n.nspname in ('public', 'private') and p.proname in ('app_mind_cap', 'app_mind_delete_all')
           and not p.prosecdef and p.proconfig = array['search_path=""']
@@ -276,5 +298,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261226130000', 'mind_tab', array['MIND-TAB: four owner-only tables app_mind_pauses, app_mind_controls, app_mind_moods, app_mind_texts (RLS on; one permissive policy for the owner of a workspace allowed full_app and one restrictive policy refusing delegated client tokens per table; authenticated select/insert/delete and column-level update only; no anon, PUBLIC or service_role privilege; length, count and fixed-word checks; removed with the workspace by cascade) + private.app_mind_cap row-count trigger function + public.app_mind_delete_all (SECURITY INVOKER, authenticated only). Requires 20261225020000 slim_users_ai_off. No definer function, no allow-list key change, no change to existing tables, policies, grants, functions, triggers, jobs or rows.']);
+values ('20261226130000', 'mind_tab', array['MIND-TAB: five owner-only tables app_mind_pauses, app_mind_controls, app_mind_moods, app_mind_texts, app_mind_prefs (RLS on; one permissive policy for the owner of a workspace allowed full_app and one restrictive policy refusing delegated client tokens per table; authenticated select/insert/delete and column-level update only; no anon, PUBLIC or service_role privilege; length, count and fixed-word checks; removed with the workspace by cascade) + private.app_mind_cap row-count trigger function + public.app_mind_delete_all (SECURITY INVOKER, authenticated only). Requires 20261225020000 slim_users_ai_off. No definer function, no allow-list key change, no change to existing tables, policies, grants, functions, triggers, jobs or rows.']);
 commit;

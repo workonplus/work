@@ -21,7 +21,7 @@ const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
 
 const LONER='20000000-0000-4000-8000-000000000009',WS_C='21000000-0000-4000-8000-000000000009';
-const TABLES=['app_mind_pauses','app_mind_controls','app_mind_moods','app_mind_texts'];
+const TABLES=['app_mind_pauses','app_mind_controls','app_mind_moods','app_mind_texts','app_mind_prefs'];
 const prerequisites=`
   insert into auth.users values ('${OWNER}'), ('${STRANGER}'), ('${LONER}');
   insert into public.app_workspaces values ('${WS_C}');
@@ -94,7 +94,11 @@ test('mind tab db: plan, dry-run, apply, owner only, limits, delete all, rollbac
    await q(owner,`insert into public.app_mind_texts(workspace_id,kind,tag,slot,body) values ($1,'phrase','refuse',0,'가짜 내 말')`,[WS_A]);
    await q(owner,`insert into public.app_mind_texts(workspace_id,kind,line_id) values ($1,'line',7)`,[WS_A]);
    await q(owner,`insert into public.app_mind_texts(workspace_id,kind,body,source) values ($1,'own','가짜 구절','가짜 책')`,[WS_A]);
-   for(const [table,n] of [['app_mind_pauses',1],['app_mind_controls',1],['app_mind_moods',1],['app_mind_texts',3]])assert.equal((await q(owner,'select 1 from public.'+table)).rowCount,n,table);
+   // 설정: 작업공간마다 한 줄, 기본 꺼짐
+   assert.equal((await q(owner,`insert into public.app_mind_prefs(workspace_id) values ($1) returning remind`,[WS_A])).rows[0].remind,false);
+   assert.equal((await q(owner,`update public.app_mind_prefs set remind=true where workspace_id=$1`,[WS_A])).rowCount,1);
+   await assert.rejects(q(owner,`insert into public.app_mind_prefs(workspace_id) values ($1)`,[WS_A]),{code:'23505'});
+   for(const [table,n] of [['app_mind_pauses',1],['app_mind_controls',1],['app_mind_moods',1],['app_mind_texts',3],['app_mind_prefs',1]])assert.equal((await q(owner,'select 1 from public.'+table)).rowCount,n,table);
    await assert.rejects(q(owner,`insert into public.app_mind_texts(workspace_id,kind,line_id) values ($1,'line',7)`,[WS_A]),{code:'23505'});
    await assert.rejects(q(owner,`insert into public.app_mind_texts(workspace_id,kind,tag,slot,body) values ($1,'phrase','refuse',0,'또')`,[WS_A]),{code:'23505'});
   });
@@ -116,6 +120,8 @@ test('mind tab db: plan, dry-run, apply, owner only, limits, delete all, rollbac
    await assert.rejects(q(loner,`insert into public.app_mind_controls(workspace_id,day,what) values ($1,'2026-12-01','x')`,[WS_C]),{code:'42501'});
    await assert.rejects(q(loner,`insert into public.app_mind_moods(workspace_id,day,line) values ($1,'2026-12-01','x')`,[WS_C]),{code:'42501'});
    await assert.rejects(q(loner,`insert into public.app_mind_texts(workspace_id,kind,line_id) values ($1,'line',1)`,[WS_C]),{code:'42501'});
+   await assert.rejects(q(loner,`insert into public.app_mind_prefs(workspace_id,remind) values ($1,true)`,[WS_C]),{code:'42501'});
+   await assert.rejects(q(stranger,`insert into public.app_mind_prefs(workspace_id,remind) values ($1,true)`,[WS_A]),{code:'42501'});
    await assert.rejects(q(loner,'select public.app_mind_delete_all()'),{code:'42501',message:'MIND_REFUSED'});
    // 허용이 꺼지면 적어 둔 줄도 그 순간부터 안 보이고 못 고친다(줄은 남는다).
    await pool.query(`delete from public.app_operator_features where workspace_id='${WS_B}'`);
@@ -172,7 +178,7 @@ test('mind tab db: plan, dry-run, apply, owner only, limits, delete all, rollbac
    assert.equal((await q(stranger,`insert into public.app_mind_texts(workspace_id,kind,body) values ($1,'own','남의 것')`,[WS_B])).rowCount,1);
   });
   await t.test('delete all removes only my rows',async()=>{
-   assert.equal((await q(owner,'select public.app_mind_delete_all() n')).rows[0].n,603);
+   assert.equal((await q(owner,'select public.app_mind_delete_all() n')).rows[0].n,604);
    for(const table of TABLES)assert.equal((await q(owner,'select 1 from public.'+table)).rowCount,0,table);
    assert.equal((await q(stranger,'select 1 from public.app_mind_pauses')).rowCount,1);
    assert.equal((await q(stranger,'select 1 from public.app_mind_texts')).rowCount,1);
@@ -188,8 +194,9 @@ test('mind tab db: plan, dry-run, apply, owner only, limits, delete all, rollbac
    assert.deepEqual(rows,['app_mind_cap','app_mind_delete_all']);
   });
   await t.test('rollback stops while rows exist, then returns to the snapshot',async()=>{
+   await pool.query(`insert into public.app_mind_prefs(workspace_id,remind) values ('${WS_B}',true)`);
    await assert.rejects(pool.query(rollbackSQL),/MIND_TAB_ROLLBACK_BLOCKED: rows exist/);await pool.query('rollback');
-   for(const table of TABLES)await pool.query('delete from public.'+table);
+   for(const table of TABLES.filter(t=>t!=='app_mind_prefs'))await pool.query('delete from public.'+table);
    await pool.query(rollbackSQL);
    assert.deepEqual((await pool.query(snapshot)).rows,before);
   });
