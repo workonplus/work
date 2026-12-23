@@ -3,6 +3,7 @@
 📱 폰 가능 — 설계 문서. DB 적용·Edge 배포·비밀값 등록은 커맨드센터가 한다(AGENTS.md 6~8절).
 
 - 1판: 2026-12-24, 사이드 개발 방(Claude Code 웹). 기준 main `fdedf41`.
+- 나란히 만드는 약속: [tg-bot-build.md](tg-bot-build.md)
 - 앞 설계: [mcp-claude-read.md](mcp-claude-read.md)(읽기 도구·위임 열쇠), [mcp-claude-write.md](mcp-claude-write.md)(쓰기 도구·보호 장치), [photo-tags-muse.md](photo-tags-muse.md) 3절(연결마다 한 줄인 표), [tg-send.md](tg-send.md)(사용자 계정으로 보내기 — 이 일과 다름).
 - 표기: **사실**은 저장소에서 확인, **추정**은 운영이나 실제 텔레그램에서 확인할 것.
 - 이 문서의 조직·회의 이름은 모두 가짜다.
