@@ -1,9 +1,9 @@
-// PHOTO-사람 ③-1·③-2(요청 3652번): 서버 답 거르기·얼굴 자르기·달 묶기·확인 저장 차례. 가짜 이름·번호만.
+// PHOTO-사람 ③-1~③-3(요청 3652번): 서버 답 거르기·얼굴 자르기·달 묶기·확인 저장 차례. 가짜 이름·번호만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {parsePeople, toFace, groupAsks, faceCrop, faceSize, dayWord, byMonth, judgeWord, judgedWord, cleanName, nameTrouble} from '../app/photo-people-model.mjs';
-import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson} from '../app/photo-people-data.js';
+import {readPeople, readAsks, readFaces, judgeFaces, undoJudge, nameGroup, undoName, renamePerson, moveFaces, undoMove, notFaces, mergePeople, unmergePeople} from '../app/photo-people-data.js';
 import {validTab, TABS, PEOPLE_TAB} from '../app/photos-model.mjs';
 const id = n => `a0000000-0000-4000-8000-${String(n).padStart(12, '0')}`, BOX = [100, 200, 300, 400];
 
@@ -67,4 +67,19 @@ test('이름 붙이기 실패: 옮겨진 얼굴이 없으면 만든 사람만 �
   await run(() => []); assert.equal(calls.at(-1), 'DELETE app_photo_people');
   await run(() => { throw new Error('x'); }); assert.ok(!calls.includes('DELETE app_photo_people'));
   await run(() => [{id: id(11)}]); assert.ok(!calls.includes('DELETE app_photo_people'), '얼굴이 딸린 사람은 돌려놓기가 실패하면 지우지 않는다');
+});
+const steps = calls => calls.map(c => `${c.method} ${c.path.split(/[?&]/)[0].split('/').pop()}`);
+test('옮기기: 그 사람에게 있던 얼굴만 me로, 되돌리면 폰이 넣은 것(auto)과 내가 정한 것(me)을 가려 돌린다', async () => {
+  const rt = rtOf(), list = [{id: id(11), state: 'auto'}, {id: id(12), state: 'me'}], got = await moveFaces(rt, id(1), id(2), list);
+  assert.deepEqual(steps(rt.calls), ['PATCH app_photo_faces', 'DELETE app_photo_face_nots']); assert.deepEqual(rt.calls[0].body, {state: 'me', person_id: id(2)}); assert.match(rt.calls[0].path, new RegExp(`person_id=eq\\.${id(1)}&`));
+  rt.calls.length = 0; await undoMove(rt, got); assert.deepEqual(rt.calls.map(c => [c.body.state, /in\.\((.*)\)/.exec(c.path.split('&id=')[1])[1]]), [['auto', id(11)], ['me', id(12)]]);
+});
+test('새 사람으로 옮긴 것을 되돌릴 때 사람은 맨 나중에 지운다. 이 사람 아님은 짝을 먼저 적는다', async () => {
+  const rt = rtOf(), got = await moveFaces(rt, id(1), id(2), [{id: id(11), state: 'auto'}], '다온'); assert.deepEqual(steps(rt.calls), ['POST app_photo_people', 'PATCH app_photo_faces']); for (const c of rt.calls) assert.doesNotMatch(decodeURIComponent(c.path), /다온/);
+  rt.calls.length = 0; await undoMove(rt, got); assert.deepEqual(steps(rt.calls), ['PATCH app_photo_faces', 'PATCH app_photo_faces', 'DELETE app_photo_people']);
+  rt.calls.length = 0; await notFaces(rt, id(1), [{id: id(11), state: 'auto'}]); assert.deepEqual(steps(rt.calls), ['POST app_photo_face_nots', 'PATCH app_photo_faces']);
+});
+test('합치기는 서버 함수 하나, 고른 대표 얼굴은 되돌릴 때 다시 적는다', async () => {
+  const rt = rtOf(p => (/cover_face_id/.test(p) ? [{cover_face_id: id(11)}] : {x: 1})), got = await mergePeople(rt, id(1), id(2)); assert.deepEqual(rt.calls.at(-1).body, {p_from: id(1), p_to: id(2)});
+  rt.calls.length = 0; await unmergePeople(rt, got); assert.deepEqual(steps(rt.calls), ['POST app_photo_people_unmerge', 'PATCH app_photo_people']); assert.deepEqual(rt.calls[0].body, {p_undo: {x: 1}}); assert.deepEqual(rt.calls[1].body, {cover_face_id: id(11)});
 });

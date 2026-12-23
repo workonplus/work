@@ -421,3 +421,9 @@
 .photos-name-modal .photos-name-add .photos-face{ width:36px; }
 .photos-name-modal .photos-name-add small{ color:var(--kptu-muted); font-size:var(--ds-text-meta,12px); }
 .modal.photos-name-modal .sfm-foot .photos-name-hide.secondary{ margin-right:auto; }
+/* PHOTO-사람 ③-3: 사람 고르기(목록이 길면 그 안에서 밀기)·대표 얼굴 고르기. */
+.photos-name-modal .photos-name-same.is-all{ max-height:44vh; overflow-y:auto; overscroll-behavior:contain; }
+.photos-name-modal .photos-name-covers{ display:grid; grid-template-columns:repeat(auto-fill,minmax(72px,1fr)); gap:6px; max-height:50vh; overflow-y:auto; overscroll-behavior:contain; }
+.photos-name-modal .photos-name-cover{ display:grid; place-items:center; min-width:0; height:auto; min-height:0; margin:0; padding:2px; border:0; border-radius:8px; background:none; box-shadow:none; }
+#appView #photosView .photos-act [data-photos-act-personmove]:not([hidden]),#appView #photosView .photos-act [data-photos-act-personnot]:not([hidden]){ flex:1 0 auto; }
+#appView #photosView .photos-act :is([data-photos-act-personmove],[data-photos-act-personnot]) .kptu-act-tx{ white-space:nowrap; }
