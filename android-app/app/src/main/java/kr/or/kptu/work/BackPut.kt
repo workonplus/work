@@ -165,7 +165,8 @@ object BackPutRules {
         if (u.scheme != "https" || u.rawUserInfo != null || u.port != -1) return false
         val h = u.host?.lowercase() ?: return false
         return if (source == "gd") h == "www.googleapis.com" && (u.rawPath ?: "").startsWith("/upload/drive/v3/files")
-        else source == "od" && (h == "graph.microsoft.com" || h == "api.onedrive.com" || h.endsWith(".onedrive.com") || h.endsWith(".1drv.com") || h.endsWith(".sharepoint.com"))
+        else source == "od" && (h == "graph.microsoft.com" || h == "api.onedrive.com" || h.endsWith(".onedrive.com") || h.endsWith(".1drv.com") || h.endsWith(".sharepoint.com") ||
+            h.endsWith(".microsoftpersonalcontent.com"))
     }
 
     // ── 서버 답 ──
