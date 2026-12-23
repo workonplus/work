@@ -1,0 +1,56 @@
+--- tests/security/org-record-trash-readers.test.mjs
++++ tests/security/org-record-trash-readers.test.mjs
+@@ -44,7 +44,8 @@
+ // DAY-타임라인 ①(20261216210000_day_lines, 요청 #4520): 휴지통 migration 뒤에 생긴 INVOKER 읽기 함수. 숨김 정책이 거르고,
+ // 함수도 조직 기록에 deleted_at is null을 직접 건다(아래 검사). 앞 migration의 사전 확인 목록(그때 있던 7개)과는 따로 둔다.
+ // 요청 #4954(20261223090000_ledger_auto_unseen): 안 본 글의 id만 주는 읽기 함수도 같은 규칙.
+-const LATER_READERS = ['public.app_day_lines', 'public.app_auto_ledger_unseen'];
++// NOTE-기록넣기 DB ①(note_embed_read, 요청 #4980): 노트 본문에 넣은 기록을 읽는 INVOKER 둘. 숨김 정책이 거르고, 함수도 조직 기록에 deleted_at is null을 직접 건다(아래 검사).
++const LATER_READERS = ['public.app_day_lines', 'public.app_auto_ledger_unseen', 'public.app_embed_pick', 'public.app_embed_read'];
+ 
+ const KNOWN_READERS = [
+   'private.app_record_overlap_guard',
+@@ -80,8 +81,11 @@
+ // LINK-서로잇기(20261222233000_record_ties, 요청 #4325): 도우미 둘은 헤더가 INVOKER지만 DEFINER 공개 함수(app_tie_*) 안에서만 돌아 숨김 정책이 닿지 않는다.
+ // 일부러 휴지통 행을 읽어 '휴지통(줄 숨김)'과 '영구 삭제(글 사본)'를 가른다. 작업공간은 부른 사람이 주인인 것만, 휴지통이면 상태만 답하고 글은 비운다(아래 검사).
+ const TIE_HELPERS = ['private.app_tie_end', 'private.app_tie_home_trashed'];
++// NOTE-기록넣기 DB ①(note_embed_read, 요청 #4980): 넣은 기록이 '휴지통에 있음'인지와 제목만 답하는 DEFINER 도우미(글 없음).
++// 조직 기록 표만 읽고, 휴지통 행(기록 또는 그 조직)만, 부른 사람이 주인인 작업공간(auth.uid()로 서버가 정함)만 고른다. 실행은 authenticated만.
++const EMBED_TRASH_DEFINERS = ['private.app_embed_hidden'];
+ 
+-test('세 표를 읽는 DB 함수: INVOKER 9개(숨김 정책이 거른다) + 휴지통 DEFINER 4개(주인·휴지통 행만)', () => {
++test('세 표를 읽는 DB 함수: INVOKER 11개(숨김 정책이 거른다) + 휴지통 DEFINER 4개(주인·휴지통 행만)', () => {
+   const readers = [...latestFunctions()].filter(([, f]) => TABLE_RX.test(f.body));
+   const definers = readers.filter(([, f]) => /security\s+definer/i.test(f.header));
+   const invokers = readers.filter(([n, f]) => !/security\s+definer/i.test(f.header) && !TIE_HELPERS.includes(n));
+@@ -103,7 +107,7 @@
+     '세 표를 읽는 함수가 바뀌었다: INVOKER면 이 목록과 migration 사전 확인 목록에 더하고, DEFINER면 deleted_at is null 거르기를 넣는다');
+   for (const [name, f] of invokers) assert.match(f.header, /security\s+invoker/i, `${name}(${f.file}): INVOKER여야 숨김 정책이 닿는다`);
+   for (const [name, f] of invokers.filter(([n]) => LATER_READERS.includes(n))) assert.match(f.body, /u\.deleted_at is null/, `${name}: 조직 기록에 휴지통 밖 조건`);
+-  assert.deepEqual(definers.map(([n]) => n).sort(), [...TRASH_DEFINERS, ...MIRROR_DEFINERS, ...SAVE_DEFINERS, ...BACKFILL_DEFINERS, ...AUTO_PURGE_DEFINERS].sort(), '세 표를 읽는 새 DEFINER 함수: 휴지통 함수가 아니면 deleted_at is null 거르기와 주인 확인을 넣는다');
++  assert.deepEqual(definers.map(([n]) => n).sort(), [...TRASH_DEFINERS, ...MIRROR_DEFINERS, ...SAVE_DEFINERS, ...BACKFILL_DEFINERS, ...AUTO_PURGE_DEFINERS, ...EMBED_TRASH_DEFINERS].sort(), '세 표를 읽는 새 DEFINER 함수: 휴지통 함수가 아니면 deleted_at is null 거르기와 주인 확인을 넣는다');
+   for (const [name, f] of definers.filter(([n]) => MIRROR_DEFINERS.includes(n))) {
+     assert.match(f.header, /set\s+search_path\s*=\s*''/i, name);
+     assert.match(f.header, /returns\s+void/i, `${name}: 돌려주는 값 없음`);
+@@ -143,7 +147,20 @@
+     assert.match(sql, new RegExp(`revoke all on function ${name.replace('.', '\\.')}\\(\\) from public, anon, authenticated, service_role;`), `${name}: 실행권 회수`);
+     assert.doesNotMatch(sql, new RegExp(`grant[^;]*${name.replace('.', '\\.')}`, 'i'), `${name}: 실행권 부여 없음`);
+   }
+-  for (const [name, f] of definers.filter(([n]) => !MIRROR_DEFINERS.includes(n) && !SAVE_DEFINERS.includes(n) && !BACKFILL_DEFINERS.includes(n))) {
++  for (const [name, f] of definers.filter(([n]) => EMBED_TRASH_DEFINERS.includes(n))) {
++    assert.match(f.header, /set\s+search_path\s*=\s*''/i, name);
++    const uses = f.body.split(/\n\s*when '/).filter((s) => /public\.app_suborganization_updates(?![a-z0-9_])/.test(s));
++    assert.equal(uses.length, 1, name);
++    assert.match(uses[0], /u\.deleted_at is not null or o\.deleted_at is not null/, `${name}: 휴지통 행만`);
++    assert.match(uses[0], /o\.workspace_id = any \(array\(select private\.app_my_owner_workspaces\(\)\)\)/, `${name}: 부른 사람이 주인인 작업공간만`);
++    assert.doesNotMatch(f.body, /app_suborganization_(status_items|timeline)(?![a-z0-9_])/, `${name}: 조직 기록 표만 읽는다`);
++    // 돌려주는 것은 상태·제목(·담긴 곳 표시)뿐 — 글 칸을 통째로 싣지 않는다.
++    for (const made of f.body.match(/jsonb_build_object\([^;]*?\)\)?\s*from/g) || []) assert.match(made, /^jsonb_build_object\('state', 'trash', 'title',/, `${name}: 상태와 제목만`);
++    assert.doesNotMatch(f.body, /'(head|text|doc|body|raw_text|detail_text)'\s*,/, `${name}: 글을 돌려주지 않는다`);
++    const sql = read(`supabase/migrations/${f.file}`);
++    assert.match(sql, new RegExp(`revoke all on function ${name.replace('.', '\\.')}\\(text, uuid\\) from public, anon, authenticated, service_role;\\s+grant execute on function ${name.replace('.', '\\.')}\\(text, uuid\\) to authenticated;`), `${name}: authenticated만 실행`);
++  }
++  for (const [name, f] of definers.filter(([n]) => !MIRROR_DEFINERS.includes(n) && !SAVE_DEFINERS.includes(n) && !BACKFILL_DEFINERS.includes(n) && !EMBED_TRASH_DEFINERS.includes(n))) {
+     assert.match(f.header, /set\s+search_path\s*=\s*''/i, name);
+     // 세 표를 가리키는 줄마다(조인 포함) 같은 구문 안에 휴지통 행 조건이 있다.
+     for (const t of ['updates', 'status_items', 'timeline']) {
