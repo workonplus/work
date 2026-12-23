@@ -569,9 +569,13 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
         changes = { ...batch, ...changes };
         if (!retried) { retried = true; timer = setTimer(() => { timer = null; void flush(); }, retryDelay); }
       }
+      return outcome === 'error';
     })();
-    try { await flushing; } finally { flushing = null; }
-    if (Object.keys(changes).length && !timer) return flush();
+    let failed = false;
+    try { failed = await flushing; } finally { flushing = null; }
+    // 실패했으면 여기서 곧바로 다시 부르지 않는다: 한 번만 뒤에 다시 보내고(retryDelay), 그 뒤는 다음 변경이나 화면을 떠날 때 함께 보낸다.
+    // (전에는 두 번째 실패부터 쉬지 않고 읽기를 되풀이했다.)
+    if (!failed && Object.keys(changes).length && !timer) return flush();
   }
   // 화면을 떠날 때(pagehide·탭 숨김) 모인 변경이 있으면 바로 보낸다. 다시 읽을 수 없으므로 마지막으로 아는 서버 값에 얹고,
   // 브라우저가 요청을 끝까지 보내도록 keepalive로 한다. 실패하면 변경을 되돌려 두어 다음 기회에 보낸다.
