@@ -42,7 +42,7 @@ for (const width of [412, 1280]) {
     await expect(row(page, NAME)).toHaveClass(/is-failed/);
     await expect(nameIn()).toHaveValue('가상 이름'); // 앞 값으로
     await expect(row(page, NAME).locator('.np-ed-saved')).toHaveText('저장 못 함');
-    await expect(row(page, NAME).locator('.np-ed-why')).not.toBeEmpty();
+    await expect(row(page, NAME).locator('.np-ed-why')).toHaveText('속성 칸을 저장하지 못했어요.'); // 서버 코드 글자(영문)는 보이지 않는다
     await expect(row(page, NAME).locator('.np-ed-why')).toBeInViewport();
     await expect(page.locator('#kptuNotice, .kptu-notice').filter({ hasText: '저장' })).toHaveCount(0); // 따로 뜨는 알림 없음(그 줄에 이미 보임)
     expect(f.folders[2].props_def[0].name).toBe('가상 이름');
