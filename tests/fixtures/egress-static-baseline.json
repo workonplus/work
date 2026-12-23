@@ -1,0 +1,122 @@
+{
+ "app/bargaining-cases.js": {
+  "star": 1,
+  "body": 0
+ },
+ "app/basket-data.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/business-area-fields.js": {
+  "star": 1,
+  "body": 0
+ },
+ "app/diary-data.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/family-note-send.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/family-remind.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/feed-data.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/journal-data.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/library-bulk.js": {
+  "star": 1,
+  "body": 0
+ },
+ "app/library-memo.js": {
+  "star": 1,
+  "body": 0
+ },
+ "app/library-sort.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/library-upload.js": {
+  "star": 5,
+  "body": 0
+ },
+ "app/link-store.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/meeting-round-detail.js": {
+  "star": 8,
+  "body": 0
+ },
+ "app/note-pick.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/note-templates.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/org-now-ui.js": {
+  "star": 0,
+  "body": 2
+ },
+ "app/org-quiet.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/overlap-data.js": {
+  "star": 0,
+  "body": 2
+ },
+ "app/project-catalog.js": {
+  "star": 1,
+  "body": 0
+ },
+ "app/project-system-v3.js": {
+  "star": 2,
+  "body": 1
+ },
+ "app/report-kind-sheet.js": {
+  "star": 1,
+  "body": 0
+ },
+ "app/report-list-read.js": {
+  "star": 1,
+  "body": 1
+ },
+ "app/suborganizations.js": {
+  "star": 1,
+  "body": 0
+ },
+ "app/summary-ai-start.js": {
+  "star": 0,
+  "body": 1
+ },
+ "app/task-layout.js": {
+  "star": 2,
+  "body": 0
+ },
+ "app/team.js": {
+  "star": 6,
+  "body": 0
+ },
+ "app/workflow-ai-v3.js": {
+  "star": 1,
+  "body": 0
+ },
+ "app/workplace-detail.js": {
+  "star": 2,
+  "body": 2
+ },
+ "app/workplace-report.js": {
+  "star": 2,
+  "body": 0
+ }
+}

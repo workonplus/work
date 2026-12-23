@@ -1371,14 +1371,17 @@ function loadUp() {
 }
 // 목록 위쪽에 칸이 더해질 때 보던 칸(맨 위 줄 아래 처음 보이는 칸)이 화면에서 같은 자리에 있게 스크롤을 옮긴다.
 function keepAnchor(fn) {
-  const edge = Math.max(0, headEdge());
+  const edge = Math.max(0, headEdge()), was = window.scrollY;
   let a = null;
   for (const c of fromEdge(edge, '[data-photos-id]')) { const top = c.getBoundingClientRect().top; if (top + c.offsetHeight > edge) { a = {id:c.dataset.photosId, top}; break; } }
   fn();
   if (!a) return;
   const el = body.querySelector(`[data-photos-id="${CSS.escape(a.id)}"]`);
   const d = el ? el.getBoundingClientRect().top - a.top : 0;
-  if (Math.abs(d) >= 1) { window.scrollBy(0, d); headReveal.rebase(); } // 코드가 옮긴 스크롤(요청 4203) — 머리 줄 보임/숨김 그대로
+  if (Math.abs(d) >= 1) window.scrollBy(0, d);
+  // 여기서 옮긴 스크롤이든 브라우저가 스스로 맞춘 것(scroll anchoring, 그때 d = 0)이든 손으로 민 것이 아니다(요청 4203) — 머리 줄 보임/숨김 그대로.
+  // 전에는 앞의 것만 알려, 달로 건너뛴 뒤 위쪽 사진이 붙는 순간 머리 줄과 [최신으로]가 저절로 숨었다.
+  if (window.scrollY !== was) headReveal.rebase();
 }
 // 머리 줄 [↑ 최신으로]: 달·날로 건너뛰어 보는 동안만(맨 위 최신 사진부터 다시).
 function paintNewest() { const b = h$('[data-photos-newest]'); if (b) b.hidden = !(from && tab === 'all' && level === 'day'); }
