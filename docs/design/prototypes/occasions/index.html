@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>경조사 — 눌러 보는 가상 사이트</title>
+<meta name="claude:search" content="경조사 날짜·장소·낸 돈·받은 돈을 적고 청첩장·부고 글을 붙여 넣어 칸을 채워 보는 가짜 앱 화면. 가짜 자료만, 기기 저장 없음.">
+<style>
+/* 앱 공용 토큰 값 복사(app/theme-tokens.css 기본 테마·--ds-*). 가짜 자료만. 앱 파일·바깥 주소를 부르지 않는다. 기기 저장 없음(화면 안 변수). */
+:root{
+ --kptu-bg:#f3f1ea;--kptu-surface:#fffefa;--kptu-surface-subtle:#f7f5ee;--kptu-ink:#2a2a23;--kptu-muted:#6e6c60;--kptu-faint:#8f8c7f;
+ --kptu-border:#e2ddd0;--kptu-border-strong:#cfc8b6;--kptu-primary:#22262b;--kptu-primary-soft:#e7e5df;--kptu-on-primary:#f3f1ea;--kptu-danger:#b42318;
+ --ds-text-head:15px;--ds-text-title:18px;--ds-text-row:13px;--ds-text-meta:12px;--ds-text-button:13px;--ds-tab-text:11px;
+ --ds-compact-height:32px;--ds-compact-height-sm:28px;--ds-bar-touch:36px;--ds-menu-row-height:28px;--ds-radius-box:12px;--ds-radius-control:8px;
+ --ds-chip-row-height:26px;--ds-chip-radius:4px;--ds-tag-radius:3px;--ds-field-height:28px;--ds-line-width:.5px;--ds-weight-medium:500;--ds-weight-strong:600;
+ --sad-ink:#4d5560;--sad-soft:#e6e8ea;--joy-ink:#7a5a12;--joy-soft:#f5ecd2;--warn-ink:#8a4b12;
+ --bar-h:52px;--dock-h:38px;
+}
+@media (max-width:760px){:root{--ds-menu-row-height:44px}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;height:100dvh;background:#dcd9cf;font-family:system-ui,"Noto Sans KR",sans-serif;font-size:var(--ds-text-row);color:var(--kptu-ink);overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;white-space:nowrap}
+button:focus-visible,[tabindex]:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--kptu-primary);outline-offset:1px}
+input,select,textarea{font:inherit;font-size:16px;color:inherit}
+body.wide input,body.wide select,body.wide textarea{font-size:var(--ds-text-row)}
+/* 고를 것 줄(가상 사이트만의 것 — 앱에는 없음) */
+.var{flex:none;width:var(--w);max-width:100%;margin:0 auto;padding:6px 8px;font-size:11.5px;color:var(--kptu-muted);display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.var .g{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.var b{color:var(--kptu-ink);font-weight:var(--ds-weight-strong)}
+.var .seg{display:inline-flex;border:var(--ds-line-width) solid var(--kptu-border-strong);border-radius:6px;overflow:hidden;background:var(--kptu-surface)}
+.var .seg button{font-size:11.5px;padding:2px 7px;color:var(--kptu-muted)}
+.var .seg button.on{background:var(--kptu-primary);color:var(--kptu-on-primary)}
+body{--w:412px}body.fold{--w:884px}body.pc{--w:1280px}
+/* 앱 틀 */
+.app{position:relative;width:var(--w);max-width:100%;flex:1;min-height:0;max-height:860px;margin:0 auto 8px;background:var(--kptu-bg);display:flex;overflow:hidden;border-radius:14px;box-shadow:0 1px 5px #0002}
+body.pc .app{max-height:800px}
+@media(max-width:430px){.app{border-radius:0;max-height:none;margin-bottom:0}}
+.rail{display:none}
+body.pc .rail{display:flex;flex-direction:column;width:168px;flex:none;background:var(--kptu-surface);border-right:var(--ds-line-width) solid var(--kptu-border);padding:10px 6px;gap:1px;overflow:auto}
+.rail .brand{font-weight:var(--ds-weight-strong);padding:4px 8px 10px;white-space:nowrap}
+.rail button{display:flex;align-items:center;gap:8px;text-align:left;padding:0 10px;height:var(--ds-compact-height);border-radius:var(--ds-radius-control);color:var(--kptu-muted)}
+.rail button.sub{padding-left:28px;height:var(--ds-compact-height-sm);font-size:var(--ds-text-meta)}
+.rail button.on{background:var(--kptu-primary-soft);color:var(--kptu-ink);font-weight:var(--ds-weight-medium)}
+.main{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+.cols{flex:1;display:flex;min-height:0}
+.col{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+.top{flex:none;display:flex;align-items:center;gap:4px;height:44px;padding:0 6px 0 12px;background:var(--kptu-surface);border-bottom:var(--ds-line-width) solid var(--kptu-border)}
+.top .t{font-size:var(--ds-text-head);font-weight:var(--ds-weight-medium);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .r{margin-left:auto;display:flex;gap:2px;align-items:center;flex:none}
+.ib{min-width:var(--ds-bar-touch);height:var(--ds-bar-touch);border-radius:var(--ds-radius-control);color:var(--kptu-muted);font-size:17px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.tb{display:inline-flex;align-items:center;gap:3px;height:var(--ds-bar-touch);padding:0 8px;border-radius:var(--ds-radius-control);font-size:var(--ds-text-button);color:var(--kptu-ink);font-weight:var(--ds-weight-medium);flex:none}
+.tb.mute{color:var(--kptu-muted);font-weight:400}
+.tb.danger{color:var(--kptu-danger)}
+.tb[disabled]{color:var(--kptu-faint);cursor:default}
+.pb{height:var(--ds-compact-height);padding:0 14px;border-radius:var(--ds-radius-control);background:var(--kptu-primary);color:var(--kptu-on-primary);font-size:var(--ds-text-button);font-weight:var(--ds-weight-medium);flex:none}
+.pb[disabled]{background:var(--kptu-primary-soft);color:var(--kptu-faint);cursor:default}
+@media(hover:hover){.ib:hover,.tb:not([disabled]):hover,.rail button:not(.on):hover{background:var(--kptu-primary-soft)}}
+.body{flex:1;overflow:auto;padding:8px 10px calc(var(--bar-h) + var(--dock-h) + 16px);overscroll-behavior:contain}
+.nodock .body{padding-bottom:calc(var(--bar-h) + 16px)}
+body.pc .body{padding:10px 16px 20px}
+/* 오른쪽 칸(넓은 화면) / 겹(폰) */
+.pane{display:none;flex-direction:column;background:var(--kptu-surface);min-height:0}
+.pane.on{display:flex}
+body.wide .pane{width:400px;flex:none;border-left:var(--ds-line-width) solid var(--kptu-border)}
+body.pc .pane{width:440px}
+body:not(.wide) .pane{position:absolute;inset:0 0 var(--bar-h) 0;z-index:12}
+.pane .body{padding:8px 12px 20px}
+body.wide .pane .body{padding-bottom:calc(var(--bar-h) + 16px)}
+body.pc .pane .body{padding:10px 14px 20px}
+/* 하단바 + 하위 탭 줄 */
+.bar{position:absolute;left:0;right:0;bottom:0;height:var(--bar-h);background:var(--kptu-surface);border-top:var(--ds-line-width) solid var(--kptu-border);display:flex;align-items:stretch;z-index:15}
+.bar button{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:var(--ds-tab-text);color:var(--kptu-muted);overflow:hidden;position:relative}
+.bar button svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.bar button.on{color:var(--kptu-ink);font-weight:var(--ds-weight-strong)}
+.bar button.on::before{content:"";position:absolute;top:0;left:50%;width:22px;height:2px;margin-left:-11px;background:var(--kptu-ink)}
+body.pc .bar,body.pc .dock{display:none}
+.dock{position:absolute;left:0;right:0;bottom:var(--bar-h);height:var(--dock-h);display:flex;justify-content:center;align-items:center;gap:2px;background:var(--kptu-bg);border-top:var(--ds-line-width) solid var(--kptu-border);z-index:11}
+.nodock .dock{display:none}
+.dock button{height:30px;padding:0 12px;color:var(--kptu-muted);border-radius:var(--ds-radius-control);font-size:var(--ds-text-row)}
+.dock button.on{background:var(--kptu-primary);color:var(--kptu-on-primary);font-weight:var(--ds-weight-medium)}
+/* 보기 고르기(테두리 없는 글자) */
+.seg2{display:flex;gap:2px;margin:0 0 6px;align-items:center}
+.seg2 button{height:var(--ds-compact-height-sm);padding:0 8px;font-size:var(--ds-text-row);color:var(--kptu-muted);border-radius:var(--ds-radius-control)}
+.seg2 button.on{color:var(--kptu-ink);font-weight:var(--ds-weight-medium);background:var(--kptu-primary-soft)}
+.seg2 .n{margin-left:auto;font-size:var(--ds-text-meta);color:var(--kptu-faint);white-space:nowrap}
+.gh{font-size:var(--ds-text-meta);color:var(--kptu-muted);margin:10px 2px 4px;display:flex;gap:6px;align-items:center}
+.gh:first-child{margin-top:2px}
+.gh button{font-size:var(--ds-text-meta);color:var(--kptu-muted);height:22px}
+.lst{background:var(--kptu-surface);border:var(--ds-line-width) solid var(--kptu-border);border-radius:var(--ds-radius-box);overflow:hidden}
+.row{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:5px 10px;min-height:44px;border-bottom:var(--ds-line-width) solid var(--kptu-border)}
+.row:last-child{border-bottom:0}
+.row.sel{background:var(--kptu-primary-soft)}
+@media(hover:hover){.row:not(.sel):hover{background:var(--kptu-surface-subtle)}}
+.row .d{flex:none;width:52px;font-variant-numeric:tabular-nums;line-height:1.25}
+.row .d b{display:block;font-weight:var(--ds-weight-medium)}
+.row .d i{font-style:normal;font-size:11px;color:var(--kptu-muted)}
+.row .d i.soon{color:var(--warn-ink);font-weight:var(--ds-weight-medium)}
+.row .tx{flex:1;overflow:hidden;line-height:1.3}
+.row .nm,.row .k2{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .k2{font-size:var(--ds-text-meta);color:var(--kptu-muted)}
+.row .m{flex:none;text-align:right;font-size:var(--ds-text-meta);color:var(--kptu-muted);white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.3}
+.row .m b{display:block;color:var(--kptu-ink);font-weight:var(--ds-weight-medium)}
+.tag{display:inline-block;font-size:11px;padding:0 4px;border-radius:var(--ds-tag-radius);background:var(--kptu-primary-soft);color:var(--kptu-muted);vertical-align:1px;margin-left:4px}
+.tag.sad{background:var(--sad-soft);color:var(--sad-ink)}.tag.joy{background:var(--joy-soft);color:var(--joy-ink)}
+.empty{color:var(--kptu-faint);padding:22px 4px;font-size:var(--ds-text-row)}
+.meta{font-size:var(--ds-text-meta);color:var(--kptu-muted)}
+/* 칸(이름표 + 값) */
+.f{display:flex;align-items:center;gap:8px;min-height:36px;border-bottom:var(--ds-line-width) solid var(--kptu-border)}
+.f>label,.f>.l{flex:none;width:44px;font-size:var(--ds-text-meta);color:var(--kptu-muted);white-space:nowrap}
+.f input[type=text],.f input[type=date],.f input[type=time],.f input[type=number]{flex:1;height:var(--ds-field-height);border:0;background:transparent;padding:0;outline-offset:2px}
+.f input[type=time]{flex:none;width:96px}.f input[type=date]{flex:none;width:140px}
+.f input.amt{flex:none;width:92px;text-align:right;font-variant-numeric:tabular-nums}
+.f input.amt{appearance:textfield;-moz-appearance:textfield}.f input.amt::-webkit-outer-spin-button,.f input.amt::-webkit-inner-spin-button{appearance:none;-webkit-appearance:none;margin:0}
+.f .miss{flex:none;font-size:11px;color:var(--warn-ink);white-space:nowrap}
+.f .v{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f .v.wrap{white-space:normal;padding:6px 0}
+.chips{display:flex;gap:4px;flex-wrap:wrap;padding:4px 0;flex:1}
+.chip{flex:none;height:var(--ds-chip-row-height);padding:0 8px;border-radius:var(--ds-chip-radius);font-size:var(--ds-text-meta);color:var(--kptu-muted);background:var(--kptu-surface-subtle)}
+.chip.on{background:var(--kptu-primary);color:var(--kptu-on-primary)}
+.chip.q{background:transparent;padding:0 5px}
+.paste{width:100%;min-height:58px;max-height:150px;resize:vertical;border:var(--ds-line-width) solid var(--kptu-border-strong);border-radius:var(--ds-radius-control);padding:6px 8px;background:var(--kptu-surface-subtle);display:block}
+.pline{display:flex;align-items:center;gap:6px;min-height:34px}
+.pline .meta{flex:1}
+.past{margin:6px 0 0;padding:5px 8px;border-radius:var(--ds-radius-control);background:var(--kptu-surface-subtle);font-size:var(--ds-text-meta);color:var(--kptu-muted)}
+.past b{color:var(--kptu-ink);font-weight:var(--ds-weight-medium)}
+.foot{display:flex;justify-content:flex-end;gap:6px;padding-top:10px}
+.h1{font-size:var(--ds-text-title);font-weight:var(--ds-weight-strong);margin:2px 0 2px}
+.sub{font-size:var(--ds-text-row);color:var(--kptu-muted);margin:0 0 8px}
+details{border-bottom:var(--ds-line-width) solid var(--kptu-border)}
+details>summary{list-style:none;cursor:pointer;min-height:36px;display:flex;align-items:center;gap:6px;font-size:var(--ds-text-meta);color:var(--kptu-muted)}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"▸";font-size:10px}details[open]>summary::before{content:"▾"}
+.ph{display:flex;gap:6px;align-items:flex-start;padding:4px 0}
+.ph textarea{flex:1;border:0;background:transparent;resize:none;padding:2px 0;line-height:1.45;min-height:22px;field-sizing:content}
+.hist{display:flex;gap:8px;padding:5px 0;font-size:var(--ds-text-meta);border-bottom:var(--ds-line-width) solid var(--kptu-border);font-variant-numeric:tabular-nums}
+.hist:last-child{border-bottom:0}.hist span:first-child{flex:none;width:58px;color:var(--kptu-muted)}.hist span:nth-child(2){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hist span:last-child{flex:none}
+/* 합계 */
+.sumt{display:flex;gap:18px;margin:2px 2px 8px;flex-wrap:wrap}
+.sumt div{line-height:1.3}.sumt b{display:block;font-size:var(--ds-text-title);font-weight:var(--ds-weight-strong);font-variant-numeric:tabular-nums}
+.yr{display:flex;align-items:center;gap:2px}.yr b{font-size:var(--ds-text-head);font-weight:var(--ds-weight-medium);padding:0 4px;font-variant-numeric:tabular-nums}
+.srow{display:grid;grid-template-columns:44px 1fr 76px 76px;gap:8px;align-items:center;padding:6px 10px;border-bottom:var(--ds-line-width) solid var(--kptu-border);font-variant-numeric:tabular-nums}
+.srow:last-child{border-bottom:0}.srow.hd{font-size:var(--ds-text-meta);color:var(--kptu-muted)}
+.srow span:nth-child(n+3){text-align:right;white-space:nowrap}
+.bars{display:flex;flex-direction:column;gap:2px}.bars i{display:block;height:5px;border-radius:2px;background:var(--kptu-primary)}.bars i.in{background:var(--kptu-border-strong)}
+/* 메뉴·알림 */
+.menu{position:absolute;right:8px;top:42px;background:var(--kptu-surface);border:var(--ds-line-width) solid var(--kptu-border-strong);border-radius:var(--ds-radius-control);box-shadow:0 4px 14px #0002;padding:4px;z-index:30;min-width:120px}
+.menu button{display:block;width:100%;text-align:left;height:var(--ds-menu-row-height);padding:0 10px;border-radius:6px}
+.menu button.danger{color:var(--kptu-danger)}
+.toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--bar-h) + var(--dock-h) + 8px);max-width:calc(100% - 20px);background:var(--kptu-primary);color:var(--kptu-on-primary);border-radius:var(--ds-radius-control);padding:0 4px 0 12px;min-height:36px;display:none;align-items:center;gap:6px;z-index:40;font-size:var(--ds-text-row);box-shadow:0 2px 10px #0003}
+.toast.on{display:flex}
+.nodock .toast{bottom:calc(var(--bar-h) + 8px)}
+body.pc .toast{bottom:16px}
+.toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toast button{color:var(--kptu-on-primary);height:32px;padding:0 8px;font-weight:var(--ds-weight-medium);flex:none}
+.push{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:min(360px,calc(100% - 16px));background:var(--kptu-surface);border:var(--ds-line-width) solid var(--kptu-border-strong);border-radius:var(--ds-radius-box);box-shadow:0 4px 16px #0003;padding:8px 12px;z-index:50;display:none;line-height:1.4}
+.push.on{display:block}.push i{font-style:normal;font-size:11px;color:var(--kptu-muted);display:block}
+</style></head>
+<body>
+<div class="var" id="var"></div>
+<div class="app" id="app">
+  <nav class="rail" id="rail"></nav>
+  <div class="main">
+    <div class="cols">
+      <div class="col">
+        <div class="top"><span class="t" id="title"></span><span class="r"><button class="tb" id="addBtn">＋ 새 경조사</button></span></div>
+        <div class="body" id="list"></div>
+      </div>
+      <aside class="pane" id="pane"></aside>
+    </div>
+    <div class="dock" id="dock"></div>
+    <div class="bar" id="bar"></div>
+    <div class="toast" id="toast"></div>
+    <div class="push" id="push"></div>
+  </div>
+</div>
+<script>
+'use strict';
+// ── 가짜 오늘·가짜 자료(실제 사람·단체·장소 아님) ──
+const TODAY = '2026-12-24';
+const KINDS = ['결혼','부고','생일','돌','개업','기타'];
+const TONE = {결혼:'joy',돌:'joy',개업:'joy',생일:'joy',부고:'sad',기타:''};
+const seed = () => ({
+  people: [
+    {id:'p1',name:'한가람',rel:'대학 동기'},{id:'p2',name:'서다온',rel:'직장'},{id:'p3',name:'윤새벽',rel:'직장'},
+    {id:'p4',name:'민들레',rel:'가족'},{id:'p5',name:'강하늘',rel:'동네'},{id:'p6',name:'표나루',rel:'대학 동기'},
+  ],
+  occs: [
+    {id:'o1',whose:'theirs',pid:'p3',kind:'부고',date:'2026-12-25',time:'07:00',place:'가상병원 장례식장 3호실',memo:'부친상 · 발인 12/25',alerts:['바로','발인 날'],cal:true,out:null},
+    {id:'o2',whose:'theirs',pid:'p1',kind:'결혼',date:'2026-12-27',time:'12:30',place:'가상웨딩홀 2층 가람홀',memo:'',alerts:['3일 전','당일'],cal:true,out:null},
+    {id:'o3',whose:'theirs',pid:'p4',kind:'생일',date:'',time:'',place:'',memo:'어머니',lunar:{m:12,d:5},yearly:true,alerts:['3일 전','당일'],cal:true,out:null},
+    {id:'o4',whose:'theirs',pid:'p5',kind:'개업',date:'2027-01-09',time:'11:00',place:'가상동 12번길 빵집',memo:'화환 보내기로',alerts:['3일 전','당일'],cal:true,out:null},
+    {id:'o5',whose:'theirs',pid:'p6',kind:'돌',date:'2027-02-20',time:'18:00',place:'가상호텔 연회장',memo:'',alerts:['3일 전','당일'],cal:false,out:null},
+    {id:'o6',whose:'theirs',pid:'p2',kind:'결혼',date:'2026-10-17',time:'13:00',place:'가상컨벤션',memo:'',alerts:[],cal:true,out:100000},
+    {id:'o7',whose:'theirs',pid:'p6',kind:'결혼',date:'2026-04-11',time:'12:00',place:'가상웨딩홀',memo:'',alerts:[],cal:true,out:100000},
+    {id:'o8',whose:'theirs',pid:'p5',kind:'부고',date:'2026-06-03',time:'',place:'가상의료원 장례식장',memo:'모친상',alerts:[],cal:true,out:50000},
+    {id:'o9',whose:'mine',pid:null,kind:'결혼',date:'2025-05-24',time:'12:00',place:'가상웨딩홀',memo:'내 결혼식',alerts:[],cal:true,gifts:[{pid:'p1',amt:100000},{pid:'p2',amt:50000},{pid:'p6',amt:100000},{pid:'p5',amt:50000}]},
+    {id:'o10',whose:'theirs',pid:'p1',kind:'돌',date:'2025-11-08',time:'',place:'',memo:'',alerts:[],cal:true,out:50000},
+  ],
+  phrases: {
+    결혼:['두 분의 결혼을 진심으로 축하합니다. 늘 행복하세요.','祝 結婚 (화환 리본)','결혼 축하해! 직접 가서 축하할게.'],
+    부고:['삼가 고인의 명복을 빕니다. 큰 위로의 말씀을 전합니다.','謹弔 (화환 리본)','갑작스러운 소식에 마음이 무겁습니다. 조문 가겠습니다.'],
+    생일:['생일 축하해요. 올해도 건강하세요.'],돌:['첫돌을 축하합니다. 건강하게 자라길 바랍니다.'],
+    개업:['개업을 축하합니다. 번창하세요.','祝 開業 (화환 리본)'],기타:['축하합니다.'],
+  },
+});
+const SAMPLE = {
+ 결혼:'한가람 ♥ 서다온 결혼합니다\n\n신랑 한가람 · 신부 서다온\n2027년 3월 13일 토요일 낮 12시 30분\n장소: 가상웨딩홀 3층 그랜드홀\n\n마음 전하실 곳\n신랑측 가상은행 123-456-789012 한가람\n신부측 가상뱅크 3333-01-1234567 서다온\n연락처 010-0000-0000',
+ 부고:'[부고] 윤새벽 님의 모친 故 가나다 님께서 12월 23일 별세하셨기에 삼가 알려 드립니다.\n\n빈소: 가상병원 장례식장 5호실\n발인: 12월 26일 오전 6시 30분\n장지: 가상추모공원\n\n조의금 계좌 가상은행 987-65-432109',
+};
+
+// ── 화면 상태(화면 안 변수만) ──
+let db = seed();
+const S = {dev: innerWidth < 600 ? 'phone' : innerWidth < 1000 ? 'fold' : 'pc', A:'life', B:'up', data:'full', view:null, pane:null, year:2026, showPast:false, form:null, lastDel:null};
+S.view = S.B;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const P = id => db.people.find(p => p.id === id);
+const O = id => db.occs.find(o => o.id === id);
+const pad = n => String(n).padStart(2,'0');
+const D = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const iso = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const WD = '일월화수목금토';
+const dday = s => Math.round((D(s) - D(TODAY)) / 864e5);
+const won = n => n == null ? '' : !n ? '0원' : (n % 10000 === 0 ? (n/10000).toLocaleString('ko-KR')+'만 원' : n.toLocaleString('ko-KR')+'원');
+const md = s => { const d = D(s); return (d.getMonth()+1)+'/'+d.getDate(); };
+const ym = s => s.slice(0,4)+'-'+s.slice(5,7);
+
+// 음력 → 양력: 브라우저의 한국 음력 달력으로 그 해 날짜를 훑는다(없으면 빈 값). 30일이 없는 달은 말일.
+let dangi = null; try { const f = new Intl.DateTimeFormat('ko-KR-u-ca-dangi',{month:'numeric',day:'numeric'}); if (f.resolvedOptions().calendar === 'dangi') dangi = f; } catch {}
+function lunarOn(year, m, d) {
+  if (!dangi) return '';
+  let hit = '', last = '';
+  for (let t = new Date(year, 0, 1), i = 0; i < 420; i++, t.setDate(t.getDate()+1)) {
+    const ps = dangi.formatToParts(t), mm = ps.find(p => p.type === 'month').value, dd = +ps.find(p => p.type === 'day').value;
+    if (mm !== String(m)) { if (last) break; continue; }       // 윤달('윤6')은 건너뜀 → 평달 기준
+    last = iso(t); if (dd === d) { hit = iso(t); break; }
+  }
+  return hit || last;
+}
+// 해마다 오는 날(생일)의 다음 날짜
+function nextDate(o) {
+  if (o.lunar) { const y = +TODAY.slice(0,4); for (const yy of [y-1, y, y+1]) { const s = lunarOn(yy, o.lunar.m, o.lunar.d); if (s && s >= TODAY) return s; } return ''; }
+  if (o.yearly && o.date) { let s = TODAY.slice(0,4)+o.date.slice(4); if (s < TODAY) s = (+TODAY.slice(0,4)+1)+o.date.slice(4); return s; }
+  return o.date;
+}
+const whoName = o => o.whose === 'mine' ? '나' : (P(o.pid)?.name || '');
+const inSum = o => o.whose === 'mine' ? (o.gifts||[]).reduce((a,g) => a+g.amt, 0) : 0;
+// 그 사람과의 지난 기록
+function history(pid, exceptId) {
+  const out = [];
+  for (const o of db.occs) {
+    if (o.id === exceptId) continue;
+    if (o.whose === 'theirs' && o.pid === pid && o.out != null) out.push({date:o.date, text:o.kind, dir:'낸 돈', amt:o.out, oid:o.id});
+    if (o.whose === 'mine') for (const g of o.gifts||[]) if (g.pid === pid) out.push({date:o.date, text:o.memo || ('내 '+o.kind), dir:'받은 돈', amt:g.amt, oid:o.id});
+  }
+  return out.sort((a,b) => b.date.localeCompare(a.date));
+}
+const lastIn = (pid, ex) => history(pid, ex).find(h => h.dir === '받은 돈');
+const lastOut = (pid, ex) => history(pid, ex).find(h => h.dir === '낸 돈');
+function pastLine(pid, ex) {
+  const a = lastIn(pid, ex), b = lastOut(pid, ex); if (!a && !b) return '';
+  return '<div class="past">' + [a && `지난번 받은 돈 <b>${won(a.amt)}</b> · ${ym(a.date)} ${esc(a.text)}`, b && `지난번 낸 돈 <b>${won(b.amt)}</b> · ${ym(b.date)} ${esc(b.text)}`].filter(Boolean).join('<br>') + '</div>';
+}
+
+// ── 붙여 넣은 글 읽기(규칙만, AI 없음). 못 읽은 칸은 비운다. 계좌·전화번호는 어디에도 넣지 않는다. ──
+const ACCT = /\d{2,6}(?:[-–][ ]?\d{2,7}){1,3}|\d{10,14}/g;
+const isPhone = s => /^0\d{1,2}[-–]/.test(s) || /^01\d/.test(s);
+function stripNumbers(text) { let acct = 0; const out = String(text).replace(ACCT, m => { const digits = m.replace(/\D/g,''); if (digits.length < 9) return m; if (!isPhone(m)) acct++; return ''; }); return {text: out, acct}; }
+function readPaste(raw) {
+  const {text, acct} = stripNumbers(raw);
+  const lines = text.split(/\n/).map(s => s.trim()).filter(Boolean), all = lines.join('\n');
+  const r = {kind:'', names:[], date:'', time:'', place:'', memo:'', acct};
+  r.kind = /부고|訃告|별세|소천|영면|빈소|발인|故/.test(all) ? '부고' : /돌잔치|첫돌|첫 ?생일/.test(all) ? '돌' : /결혼|혼례|예식|신랑|신부|웨딩/.test(all) ? '결혼' : /개업|개소|개원|오픈/.test(all) ? '개업' : /생일|생신|환갑|칠순|팔순/.test(all) ? '생일' : '';
+  const NM = '([가-힣]{2,4})';
+  if (r.kind === '부고') {
+    const rel = all.match(new RegExp(NM + '\\s*(?:님|씨|[가-힣]{0,6})?의\\s*(부친|모친|조부|조모|빙부|빙모|장인|장모|시부|시모|배우자|남편|아내|형제|자녀)'));
+    if (rel) { r.names.push(rel[1]); r.memo = rel[2] + '상'; }
+    const host = all.match(new RegExp('상주\\s*[:：]?\\s*' + NM)); if (host && !r.names.includes(host[1])) r.names.push(host[1]);
+  } else if (r.kind === '결혼') {
+    for (const k of ['신랑','신부']) { const m = all.match(new RegExp(k + '\\s*[:：]?\\s*' + NM)); if (m && !r.names.includes(m[1])) r.names.push(m[1]); }
+    if (!r.names.length) { const m = all.match(new RegExp(NM + '\\s*[♥♡·&]\\s*' + NM)); if (m) r.names.push(m[1], m[2]); }
+  } else { const m = all.match(new RegExp(NM + '\\s*(?:님|씨)?의?\\s*(?:돌잔치|첫돌|개업|생일|생신)')); if (m) r.names.push(m[1]); }
+  const dateLine = (r.kind === '부고' && lines.find(l => /발인/.test(l))) || lines.find(l => /\d{1,2}\s*월\s*\d{1,2}\s*일|20\d{2}\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2}/.test(l)) || '';
+  let m = dateLine.match(/(20\d{2})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(\d{1,2})/);
+  if (m) r.date = m[1]+'-'+pad(m[2])+'-'+pad(m[3]);
+  else if ((m = dateLine.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/))) { let y = +TODAY.slice(0,4), s = y+'-'+pad(m[1])+'-'+pad(m[2]); if (s < TODAY) s = (y+1)+s.slice(4); r.date = s; }   // 해가 없으면 다가오는 날
+  if ((m = dateLine.match(/(오전|오후|낮|저녁|밤)?\s*(\d{1,2})\s*시\s*(?:(\d{1,2})\s*분|(반))?/))) { let h = +m[2]; if (/오후|저녁|밤/.test(m[1]||'') && h < 12) h += 12; r.time = pad(h)+':'+pad(m[4] ? 30 : +(m[3]||0)); }
+  else if ((m = dateLine.match(/(\d{1,2}):(\d{2})/))) r.time = pad(m[1])+':'+m[2];
+  const pl = lines.map(l => l.match(/^(?:장소|예식장|빈소|식장|오시는 ?길)\s*[:：]?\s*(.+)$/)).find(Boolean);
+  if (pl) r.place = pl[1].trim(); else { const l = lines.find(l => /웨딩홀|컨벤션|예식장|호텔|장례식장|회관|성당|교회/.test(l) && l.length < 40); if (l) r.place = l; }
+  if (r.kind === '부고' && r.date) r.memo = [r.memo, '발인 '+md(r.date)].filter(Boolean).join(' · ');
+  return r;
+}
+
+// ── 그리기 ──
+const ICON = {home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',note:'<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',life:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',file:'<path d="M4 6h6l2 2h8v11H4z"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>'};
+function renderVar() {
+  const seg = (k, opts) => `<span class="seg">${opts.map(([v,t]) => `<button data-var="${k}" data-v="${v}" class="${S[k]===v?'on':''}">${t}</button>`).join('')}</span>`;
+  $('#var').innerHTML =
+    `<span class="g"><b>화면</b>${seg('dev',[['phone','폰 412'],['fold','폴드 884'],['pc','PC 1280']])}</span>`+
+    `<span class="g"><b>A 자리</b>${seg('A',[['life','생활 탭 안 ★'],['menu','따로 메뉴']])}</span>`+
+    `<span class="g"><b>B 첫 화면</b>${seg('B',[['up','다가오는 것 ★'],['ppl','사람']])}</span>`+
+    `<span class="g"><b>자료</b>${seg('data',[['full','가짜 자료'],['empty','처음 쓰는 사람']])}</span>`+
+    `<span class="g"><b>시험</b><span class="seg"><button data-sample="결혼">청첩장 글</button><button data-sample="부고">부고 글</button><button data-push>알림 글</button></span></span>`+
+    `<span class="g">가짜 오늘 ${TODAY} · 가짜 자료 · 저장 안 됨</span>`;
+}
+function renderFrame() {
+  document.body.className = (S.dev === 'pc' ? 'pc wide' : S.dev === 'fold' ? 'fold wide' : '');
+  $('#app').classList.toggle('nodock', S.A !== 'life');
+  $('#title').textContent = S.A === 'life' ? '생활 · 경조사' : '경조사';
+  const rail = ['홈','노트','일정'].map(t => `<button>${t}</button>`).join('') +
+    (S.A === 'life' ? `<button>생활</button>${['습관','옷장','식물'].map(t => `<button class="sub">${t}</button>`).join('')}<button class="sub on">경조사</button><button>파일</button><button>사진</button>` : `<button>생활</button><button>파일</button><button>사진</button><button class="on">경조사</button>`);
+  $('#rail').innerHTML = `<div class="brand">WORK ON+</div>` + rail;
+  $('#dock').innerHTML = ['습관','옷장','식물','경조사'].map(t => `<button class="${t==='경조사'?'on':''}">${t}</button>`).join('');
+  const bar = [['home','홈'],['note','노트'],['cal','일정'],['life','생활'],['file','파일'],['menu','메뉴']];
+  $('#bar').innerHTML = bar.map(([i,t]) => `<button class="${(S.A==='life' ? i==='life' : i==='menu') ? 'on' : ''}"><svg viewBox="0 0 24 24">${ICON[i]}</svg>${t}</button>`).join('');
+}
+function upcoming() {
+  const rows = db.occs.map(o => ({o, date: nextDate(o)})).filter(x => x.date);
+  return {next: rows.filter(x => x.date >= TODAY).sort((a,b) => a.date.localeCompare(b.date)), past: rows.filter(x => x.date < TODAY).sort((a,b) => b.date.localeCompare(a.date))};
+}
+function rowHtml({o, date}) {
+  const n = dday(date), d = D(date), soon = n >= 0 && n <= 3;
+  const dl = n === 0 ? '오늘' : n > 0 ? n+'일 뒤' : d.getFullYear() !== +TODAY.slice(0,4) ? d.getFullYear()+'년' : '';
+  const money = o.whose === 'mine' ? `<b>${won(inSum(o))}</b>받은 돈` : o.out != null ? `<b>${won(o.out)}</b>낸 돈` : (n < 0 ? '' : '');
+  const k2 = [o.time, o.place || o.memo].filter(Boolean).join(' · ') + (o.lunar ? ` · 음력 ${o.lunar.m}/${o.lunar.d}` : '');
+  return `<button class="row${S.pane?.type==='occ' && S.pane.id===o.id ? ' sel':''}" data-open="${o.id}">
+    <span class="d"><b>${md(date)} ${WD[d.getDay()]}</b><i class="${soon?'soon':''}">${dl}</i></span>
+    <span class="tx"><span class="nm">${esc(whoName(o))}<span class="tag ${TONE[o.kind]}">${o.kind}</span></span><span class="k2">${esc(k2) || '&nbsp;'}</span></span>
+    <span class="m">${money}</span></button>`;
+}
+function viewTabs(count) {
+  const order = S.B === 'up' ? [['up','다가오는 것'],['ppl','사람'],['sum','합계']] : [['ppl','사람'],['up','다가오는 것'],['sum','합계']];
+  return `<div class="seg2">${order.map(([v,t]) => `<button data-view="${v}" class="${S.view===v?'on':''}">${t}</button>`).join('')}<span class="n">${count}</span></div>`;
+}
+function renderList() {
+  let h = '';
+  if (S.view === 'up') {
+    const {next, past} = upcoming();
+    h += viewTabs(next.length ? next.length+'건' : '');
+    if (!db.occs.length) h += `<div class="empty">아직 적은 경조사가 없어요.</div>`;
+    else {
+      const wk = next.filter(x => dday(x.date) <= 7), mo = next.filter(x => dday(x.date) > 7 && dday(x.date) <= 31), later = next.filter(x => dday(x.date) > 31);
+      for (const [t, list] of [['7일 안', wk], ['한 달 안', mo], ['그 뒤', later]]) if (list.length) h += `<div class="gh">${t}</div><div class="lst">${list.map(rowHtml).join('')}</div>`;
+      if (!next.length) h += `<div class="empty">다가오는 경조사가 없어요.</div>`;
+      if (past.length) h += `<div class="gh"><button data-past>${S.showPast ? '▾' : '▸'} 지난 것 ${past.length}건</button></div>` + (S.showPast ? `<div class="lst">${past.map(rowHtml).join('')}</div>` : '');
+    }
+  } else if (S.view === 'ppl') {
+    h += viewTabs(db.people.length ? db.people.length+'명' : '');
+    if (!db.people.length) h += `<div class="empty">아직 적은 사람이 없어요.</div>`;
+    else h += `<div class="lst">` + [...db.people].sort((a,b) => a.name.localeCompare(b.name,'ko')).map(p => {
+      const hs = history(p.id), out = hs.filter(x => x.dir==='낸 돈').reduce((a,x) => a+x.amt, 0), inn = hs.filter(x => x.dir==='받은 돈').reduce((a,x) => a+x.amt, 0);
+      const nx = upcoming().next.find(x => x.o.pid === p.id);
+      return `<button class="row${S.pane?.type==='person' && S.pane.id===p.id ? ' sel':''}" data-person="${p.id}">
+        <span class="tx"><span class="nm">${esc(p.name)}</span><span class="k2">${esc([p.rel, nx && `${md(nx.date)} ${nx.o.kind}`].filter(Boolean).join(' · ')) || '&nbsp;'}</span></span>
+        <span class="m">${out ? '낸 돈 '+won(out) : ''}${out && inn ? '<br>' : ''}${inn ? '받은 돈 '+won(inn) : ''}</span></button>`; }).join('') + `</div>`;
+  } else {
+    h += viewTabs('');
+    const yr = db.occs.filter(o => o.date.startsWith(String(S.year)));
+    const out = yr.reduce((a,o) => a + (o.out||0), 0), inn = yr.reduce((a,o) => a + inSum(o), 0), max = Math.max(1, ...KINDS.map(k => Math.max(yr.filter(o => o.kind===k).reduce((a,o) => a+(o.out||0), 0), yr.filter(o => o.kind===k).reduce((a,o) => a+inSum(o), 0))));
+    h += `<div class="yr"><button class="ib" data-year="-1" aria-label="앞 해">‹</button><b>${S.year}</b><button class="ib" data-year="1" aria-label="다음 해">›</button></div>
+      <div class="sumt"><div><span class="meta">낸 돈</span><b>${won(out) || '0원'}</b></div><div><span class="meta">받은 돈</span><b>${won(inn) || '0원'}</b></div><div><span class="meta">건수</span><b>${yr.length}</b></div></div>`;
+    const rows = KINDS.map(k => { const l = yr.filter(o => o.kind===k); if (!l.length) return ''; const a = l.reduce((s,o) => s+(o.out||0), 0), b = l.reduce((s,o) => s+inSum(o), 0);
+      return `<div class="srow"><span>${k} ${l.length}</span><span class="bars"><i style="width:${Math.round(a/max*100)}%"></i><i class="in" style="width:${Math.round(b/max*100)}%"></i></span><span>${a ? won(a) : '–'}</span><span>${b ? won(b) : '–'}</span></div>`; }).join('');
+    h += rows ? `<div class="lst"><div class="srow hd"><span>종류</span><span></span><span>낸 돈</span><span>받은 돈</span></div>${rows}</div>` : `<div class="empty">${S.year}년에 적은 경조사가 없어요.</div>`;
+  }
+  $('#list').innerHTML = h;
+}
+const paneHead = (title, more) => `<div class="top">${S.dev === 'phone' ? '<button class="ib" data-close aria-label="뒤로">‹</button>' : ''}<span class="t">${title}</span><span class="r">${more || ''}${S.dev !== 'phone' ? '<button class="ib" data-close aria-label="닫기">✕</button>' : ''}</span></div>`;
+function renderPane() {
+  const el = $('#pane'), p = S.pane; el.classList.toggle('on', !!p); if (!p) { el.innerHTML = ''; return; }
+  if (p.type === 'occ') {
+    const o = O(p.id), date = nextDate(o), d = date && D(date), n = date ? dday(date) : null, burial = o.kind === '부고';
+    const alertOpts = burial ? ['바로','발인 날'] : ['7일 전','3일 전','1일 전','당일'];
+    const when = date ? `${d.getFullYear()}. ${d.getMonth()+1}. ${d.getDate()}. (${WD[d.getDay()]})${o.time ? ' '+o.time : ''}${o.lunar ? ` · 음력 ${o.lunar.m}월 ${o.lunar.d}일` : ''}${o.yearly ? ' · 해마다' : ''}` : '';
+    const mine = o.whose === 'mine';
+    el.innerHTML = paneHead('', `<button class="ib" data-more aria-label="더 보기" aria-haspopup="menu">⋯</button>`) + `<div class="body">
+      <div class="h1">${esc(whoName(o))}<span class="tag ${TONE[o.kind]}">${o.kind}</span></div>
+      <div class="sub">${esc(when)}${n != null && n >= 0 ? ` · ${n === 0 ? '오늘' : n+'일 뒤'}` : ''}</div>
+      ${o.lunar ? '' : `<div class="f"><span class="l">${burial ? '발인' : '날짜'}</span><input type="date" value="${o.date}" data-edit="date" aria-label="날짜"><input type="time" value="${o.time}" data-edit="time" aria-label="시간"></div>`}
+      <div class="f"><span class="l">장소</span><input type="text" value="${esc(o.place)}" data-edit="place" aria-label="장소"></div>
+      <div class="f"><span class="l">메모</span><input type="text" value="${esc(o.memo)}" data-edit="memo" aria-label="메모"></div>
+      <div class="f"><span class="l">일정</span>${o.cal ? `<span class="v">구글 일정에 있음</span><button class="tb mute" data-cal-open>열기 ↗</button>` : `<span class="v meta">일정에 없음</span><button class="tb" data-cal-add>일정에 넣기</button>`}</div>
+      ${n != null && n >= 0 ? `<div class="f"><span class="l">알림</span><div class="chips">${alertOpts.map(a => `<button class="chip${o.alerts.includes(a)?' on':''}" data-alert="${a}" aria-pressed="${o.alerts.includes(a)}">${a}</button>`).join('')}</div></div>` : ''}
+      ${mine ? `<div class="gh">받은 돈 ${won(inSum(o))} · ${o.gifts.length}명</div><div>${o.gifts.map(g => `<div class="hist"><span></span><span>${esc(P(g.pid)?.name)}</span><span>${won(g.amt)}</span></div>`).join('')}</div>
+        <div class="f"><input type="text" id="gName" placeholder="이름" list="pplList" aria-label="이름"><input type="number" class="amt" id="gAmt" inputmode="numeric" step="10000" min="0" placeholder="0" aria-label="받은 돈">원<button class="tb" data-gift>추가</button></div>`
+      : `<div class="f"><span class="l">낸 돈</span><input type="number" class="amt" inputmode="numeric" step="10000" min="0" value="${o.out ?? ''}" placeholder="0" data-edit="out" aria-label="낸 돈">원<div class="chips" style="justify-content:flex-end">${[5,10,20].map(v => `<button class="chip q" data-q="${v*10000}">${v}만</button>`).join('')}</div></div>${pastLine(o.pid, o.id)}`}
+      ${!mine && history(o.pid, o.id).length ? `<div class="gh">${esc(whoName(o))} 님과의 기록 <button data-person="${o.pid}">모두 ›</button></div><div>${history(o.pid, o.id).slice(0,4).map(histRow).join('')}</div>` : ''}
+      <details id="phr"${p.phr ? ' open' : ''}><summary>인사말·화환 글 ${db.phrases[o.kind].length}</summary>${phraseRows(o.kind)}</details>
+    </div>`;
+  } else if (p.type === 'person') {
+    const pp = P(p.id), hs = history(p.id), nx = upcoming().next.filter(x => x.o.pid === p.id);
+    const out = hs.filter(x => x.dir==='낸 돈').reduce((a,x) => a+x.amt, 0), inn = hs.filter(x => x.dir==='받은 돈').reduce((a,x) => a+x.amt, 0);
+    el.innerHTML = paneHead('') + `<div class="body">
+      <div class="h1">${esc(pp.name)}</div>
+      <div class="f"><span class="l">관계</span><input type="text" value="${esc(pp.rel)}" data-rel aria-label="관계"></div>
+      <div class="sumt" style="margin-top:8px"><div><span class="meta">낸 돈</span><b>${won(out) || '0원'}</b></div><div><span class="meta">받은 돈</span><b>${won(inn) || '0원'}</b></div></div>
+      ${nx.length ? `<div class="gh">다가오는 것</div><div class="lst">${nx.map(rowHtml).join('')}</div>` : ''}
+      <div class="gh">지난 기록 ${hs.length}</div>${hs.length ? `<div>${hs.map(histRow).join('')}</div>` : `<div class="meta" style="padding:4px 2px">아직 없어요.</div>`}
+    </div>`;
+  } else if (p.type === 'add') {
+    const f = S.form, burial = f.kind === '부고', alertOpts = burial ? ['바로','발인 날'] : ['7일 전','3일 전','1일 전','당일'];
+    const miss = k => f.read && !f[k] && f.read.miss.includes(k) ? `<span class="miss">못 읽음</span>` : '';
+    const match = db.people.find(x => x.name === f.name.trim());
+    el.innerHTML = paneHead('새 경조사') + `<div class="body">
+      <textarea class="paste" id="paste" placeholder="청첩장·부고 글 붙여 넣기" aria-label="청첩장·부고 글 붙여 넣기">${esc(f.raw)}</textarea>
+      <div class="pline"><span class="meta">${f.read ? esc(f.read.note) : ''}</span><button class="tb" data-fill ${f.raw.trim() ? '' : 'disabled'}>채우기</button></div>
+      <div class="f"><span class="l">종류</span><div class="chips">${KINDS.map(k => `<button class="chip${f.kind===k?' on':''}" data-kind="${k}" aria-pressed="${f.kind===k}">${k}</button>`).join('')}</div></div>
+      <div class="f"><label for="fName">누구</label><input type="text" id="fName" value="${esc(f.name)}" list="pplList" autocomplete="off">${miss('name')}${f.names.length > 1 ? `<div class="chips" style="flex:none">${f.names.map(nm => `<button class="chip${f.name===nm?' on':''}" data-name="${esc(nm)}">${esc(nm)}</button>`).join('')}</div>` : ''}</div>
+      <div id="pastSlot">${match ? pastLine(match.id) : ''}</div>
+      ${f.kind === '생일' ? `<div class="f"><span class="l">달력</span><div class="chips">${[['solar','양력'],['lunar','음력']].map(([v,t]) => `<button class="chip${f.cal===v?' on':''}" data-calkind="${v}" aria-pressed="${f.cal===v}">${t}</button>`).join('')}</div><span class="meta" style="white-space:nowrap">해마다</span></div>` : ''}
+      ${f.kind === '생일' && f.cal === 'lunar'
+        ? `<div class="f"><span class="l">음력</span><input type="number" class="amt" style="width:44px" id="fLm" min="1" max="12" value="${f.lm}" aria-label="음력 월">월<input type="number" class="amt" style="width:44px" id="fLd" min="1" max="30" value="${f.ld}" aria-label="음력 일">일<span class="v meta" id="lunarOut" style="text-align:right">${lunarText(f)}</span></div>`
+        : `<div class="f"><label for="fDate">${burial ? '발인' : '날짜'}</label><input type="date" id="fDate" value="${f.date}"><input type="time" id="fTime" value="${f.time}" aria-label="시간">${miss('date')}</div>`}
+      <div class="f"><label for="fPlace">장소</label><input type="text" id="fPlace" value="${esc(f.place)}">${miss('place')}</div>
+      <div class="f"><label for="fMemo">메모</label><input type="text" id="fMemo" value="${esc(f.memo)}"></div>
+      <div class="f"><span class="l">알림</span><div class="chips">${alertOpts.map(a => `<button class="chip${f.alerts.includes(a)?' on':''}" data-falert="${a}" aria-pressed="${f.alerts.includes(a)}">${a}</button>`).join('')}</div></div>
+      <div class="f"><label for="fOut">낸 돈</label><input type="number" class="amt" id="fOut" inputmode="numeric" step="10000" min="0" value="${f.out}" placeholder="0">원<div class="chips" style="justify-content:flex-end">${[5,10,20].map(v => `<button class="chip q" data-fq="${v*10000}">${v}만</button>`).join('')}</div></div>
+      <div class="f"><span class="l">일정</span><div class="chips"><button class="chip${f.toCal?' on':''}" data-tocal aria-pressed="${f.toCal}">구글 일정에도 넣기</button></div></div>
+      <div class="foot"><button class="tb mute" data-close>취소</button><button class="pb" id="saveBtn" data-save>저장</button></div>
+    </div>`;
+    syncSave();
+  }
+}
+const histRow = h => `<div class="hist"><span>${ym(h.date)}</span><span>${esc(h.text)}</span><span>${h.dir} ${won(h.amt)}</span></div>`;
+const phraseRows = kind => db.phrases[kind].map((t,i) => `<div class="ph"><textarea rows="1" data-phr="${i}" aria-label="예문 ${i+1}">${esc(t)}</textarea><button class="tb mute" data-copy="${i}">복사</button></div>`).join('') + `<div class="ph"><textarea rows="1" id="newPhr" placeholder="내 글 추가" aria-label="내 글 추가"></textarea><button class="tb" data-phr-add>추가</button></div>`;
+function lunarText(f) { const y = +TODAY.slice(0,4); const a = [y, y+1].map(yy => lunarOn(yy, +f.lm, +f.ld)).filter(s => s && s >= TODAY)[0]; return a ? `다음 ${a.replace(/-/g,'. ')} (${WD[D(a).getDay()]})` : (dangi ? '' : '이 브라우저는 음력 계산을 못 해요'); }
+const formOk = f => f.kind && f.name.trim() && (f.kind === '생일' && f.cal === 'lunar' ? (+f.lm >= 1 && +f.lm <= 12 && +f.ld >= 1 && +f.ld <= 30) : !!f.date);
+function syncSave() { const b = $('#saveBtn'); if (b) b.disabled = !formOk(S.form); }
+function render() { renderVar(); renderFrame(); renderList(); renderPane(); closeMenu(); let dl = $('#pplList'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'pplList'; document.body.append(dl); } dl.innerHTML = db.people.map(p => `<option value="${esc(p.name)}">`).join(''); }
+
+// ── 알림(하단바·탭 줄 위) ──
+let toastT = 0;
+function toast(msg, undo) { const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>` + (undo ? `<button data-undo>되돌리기</button>` : '<span style="width:8px"></span>'); t.classList.add('on'); S.undo = undo || null; clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 5000); }
+function closeMenu() { document.querySelector('.menu')?.remove(); }
+const newForm = pid => ({raw:'', read:null, kind:'결혼', name: pid ? P(pid).name : '', names:[], date:'', time:'', place:'', memo:'', alerts:['3일 전','당일'], out:'', toCal:true, cal:'solar', lm:'', ld:''});
+function setKind(f, k) { const was = f.kind === '부고'; f.kind = k; if ((k === '부고') !== was) f.alerts = k === '부고' ? ['바로','발인 날'] : ['3일 전','당일']; }
+function pullForm() { const f = S.form, g = id => $(id)?.value; if (!f || S.pane?.type !== 'add') return; f.raw = g('#paste') ?? f.raw; f.name = g('#fName') ?? f.name; f.date = g('#fDate') ?? f.date; f.time = g('#fTime') ?? f.time; f.place = g('#fPlace') ?? f.place; f.memo = g('#fMemo') ?? f.memo; f.out = g('#fOut') ?? f.out; f.lm = g('#fLm') ?? f.lm; f.ld = g('#fLd') ?? f.ld; }
+function fill() {
+  const f = S.form, r = readPaste(f.raw); if (r.kind) setKind(f, r.kind);
+  f.names = r.names; f.name = r.names[0] || ''; f.date = r.date; f.time = r.time; f.place = r.place; if (r.memo) f.memo = r.memo;
+  const miss = ['name','date','place'].filter(k => !f[k]);
+  f.read = {miss, note: [miss.length ? `${miss.length}칸은 못 읽었어요` : '읽은 칸을 확인해 주세요', r.acct ? `계좌번호 ${r.acct}곳은 넣지 않았어요` : ''].filter(Boolean).join(' · ')};
+}
+function save() {
+  pullForm(); const f = S.form; if (!formOk(f)) return;
+  let p = db.people.find(x => x.name === f.name.trim()), newP = false; if (!p) { p = {id:'p'+Date.now(), name:f.name.trim(), rel:''}; db.people.push(p); newP = true; }
+  const memo = stripNumbers(f.memo), place = stripNumbers(f.place), lunar = f.kind === '생일' && f.cal === 'lunar';
+  const o = {id:'o'+Date.now(), whose:'theirs', pid:p.id, kind:f.kind, date: lunar ? '' : f.date, time: lunar ? '' : f.time, place:place.text.trim(), memo:memo.text.trim(), alerts:[...f.alerts], cal:f.toCal, out: f.out === '' ? null : +f.out};
+  if (lunar) { o.lunar = {m:+f.lm, d:+f.ld}; o.yearly = true; } else if (f.kind === '생일') o.yearly = true;
+  db.occs.push(o); S.form = null; S.pane = S.dev === 'phone' ? null : {type:'occ', id:o.id}; S.view = S.view === 'sum' ? 'up' : S.view; render();
+  const cut = memo.acct + place.acct;
+  toast(`${p.name} ${o.kind} 저장${o.cal ? ' · 일정에 넣음' : ''}${cut ? ' · 계좌번호는 뺌' : ''}`, () => { db.occs = db.occs.filter(x => x !== o); if (newP) db.people = db.people.filter(x => x !== p); S.pane = null; render(); });
+}
+
+// ── 누르기 ──
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) { if (!e.target.closest('.menu')) closeMenu(); return; }
+  const d = t.dataset;
+  if (d.var) { pullForm(); S[d.var] = d.v; if (d.var === 'B') S.view = S.B; if (d.var === 'data') { db = seed(); if (d.v === 'empty') { db.people = []; db.occs = []; } S.pane = null; S.form = null; } return render(); }
+  if (d.sample) { if (S.pane?.type !== 'add') S.form = newForm(); S.form.raw = SAMPLE[d.sample]; S.form.read = null; S.pane = {type:'add'}; render(); return $('#paste').focus(); }
+  if ('push' in d) { const x = upcoming().next.find(x => x.o.alerts.length); const el = $('#push'); if (!x) return; const n = dday(x.date);
+    el.innerHTML = `<i>WORK ON+ · 지금</i><b>${n === 0 ? '오늘' : n+'일 뒤'} · ${esc(whoName(x.o))} ${x.o.kind}</b><br>${md(x.date)}(${WD[D(x.date).getDay()]}) ${esc([x.o.time, x.o.place].filter(Boolean).join(' '))}`; el.classList.add('on'); return setTimeout(() => el.classList.remove('on'), 4500); }
+  if (d.view) { S.view = d.view; return render(); }
+  if ('past' in d) { S.showPast = !S.showPast; return renderList(); }
+  if (d.year) { S.year += +d.year; return renderList(); }
+  if (d.open) { S.pane = {type:'occ', id:d.open}; return render(); }
+  if (d.person) { S.pane = {type:'person', id:d.person}; return render(); }
+  if (t.id === 'addBtn') { S.form = newForm(); S.pane = {type:'add'}; render(); return; }
+  if (d.addFor) { S.form = newForm(d.addFor); S.pane = {type:'add'}; return render(); }
+  if ('close' in d) { S.pane = null; S.form = null; return render(); }
+  if ('undo' in d) { const u = S.undo; $('#toast').classList.remove('on'); S.undo = null; return u && u(); }
+  // 새 경조사 칸
+  if ('fill' in d) { pullForm(); fill(); return renderPane(); }
+  if (d.kind) { pullForm(); setKind(S.form, d.kind); return renderPane(); }
+  if (d.name) { pullForm(); S.form.name = d.name; return renderPane(); }
+  if (d.calkind) { pullForm(); S.form.cal = d.calkind; return renderPane(); }
+  if (d.falert) { pullForm(); const a = S.form.alerts, i = a.indexOf(d.falert); i < 0 ? a.push(d.falert) : a.splice(i,1); return renderPane(); }
+  if (d.fq) { pullForm(); S.form.out = d.fq; return renderPane(); }
+  if ('tocal' in d) { pullForm(); S.form.toCal = !S.form.toCal; return renderPane(); }
+  if ('save' in d) return save();
+  // 한 건 화면
+  const o = S.pane?.type === 'occ' ? O(S.pane.id) : null;
+  if (d.alert && o) { const i = o.alerts.indexOf(d.alert); i < 0 ? o.alerts.push(d.alert) : o.alerts.splice(i,1); return renderPane(); }
+  if (d.q && o) { o.out = +d.q; render(); return toast(`낸 돈 ${won(o.out)}`); }
+  if ('calAdd' in d && o) { o.cal = true; renderPane(); return toast('구글 일정에 넣었어요', () => { o.cal = false; renderPane(); }); }
+  if ('calOpen' in d) return toast('가상 사이트라 구글 일정은 열리지 않아요');
+  if ('gift' in d && o) { const nm = $('#gName').value.trim(), amt = +$('#gAmt').value; if (!nm || !amt) return; let p = db.people.find(x => x.name === nm); if (!p) { p = {id:'p'+Date.now(), name:nm, rel:''}; db.people.push(p); } o.gifts.push({pid:p.id, amt}); render(); return $('#gName').focus(); }
+  if (d.copy && o) { navigator.clipboard?.writeText(db.phrases[o.kind][+d.copy]).catch(() => {}); return toast('복사했어요'); }
+  if ('phrAdd' in d && o) { const v = $('#newPhr').value.trim(); if (!v) return; db.phrases[o.kind].push(v); S.pane.phr = true; return renderPane(); }
+  if ('more' in d && o) { if (document.querySelector('.menu')) return closeMenu(); const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role','menu'); m.innerHTML = `<button class="danger" role="menuitem" data-del>삭제</button>`; $('#pane').append(m); return m.firstChild.focus(); }
+  if ('del' in d && o) { const idx = db.occs.indexOf(o); db.occs.splice(idx,1); S.pane = null; render(); return toast(`${whoName(o)} ${o.kind} 삭제${o.cal ? ' · 일정도 지움' : ''}`, () => { db.occs.splice(idx,0,o); render(); }); }
+});
+document.addEventListener('change', e => {
+  const t = e.target, o = S.pane?.type === 'occ' ? O(S.pane.id) : null;
+  if (t.dataset.edit && o) { const k = t.dataset.edit; if (k === 'out') { o.out = t.value === '' ? null : +t.value; renderList(); renderPane(); return; } if (k === 'date' || k === 'time') { if (k === 'date' && !t.value) { t.value = o.date; return; } const was = o[k]; o[k] = t.value; render(); return toast(o.cal ? '구글 일정도 옮겼어요' : '날짜를 바꿨어요', () => { o[k] = was; render(); }); } const s = stripNumbers(t.value); o[k] = s.text.trim(); renderList(); if (s.acct) { t.value = o[k]; toast('계좌번호는 빼고 저장했어요'); } }
+  if ('rel' in t.dataset && S.pane?.type === 'person') { P(S.pane.id).rel = t.value.trim(); renderList(); }
+  if (t.dataset.phr && o) { const v = t.value.trim(), i = +t.dataset.phr; if (v) db.phrases[o.kind][i] = v; else db.phrases[o.kind].splice(i,1); S.pane.phr = true; renderPane(); toast(v ? '내 글로 저장했어요' : '글을 지웠어요'); }
+});
+document.addEventListener('input', e => {
+  const f = S.form; if (!f || S.pane?.type !== 'add') return; pullForm();
+  if (e.target.id === 'paste') document.querySelector('[data-fill]').disabled = !f.raw.trim();
+  if (e.target.id === 'fName') { const m = db.people.find(x => x.name === f.name.trim()); $('#pastSlot').innerHTML = m ? pastLine(m.id) : ''; }
+  if (e.target.id === 'fLm' || e.target.id === 'fLd') $('#lunarOut').textContent = lunarText(f);
+  syncSave();
+});
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (document.querySelector('.menu')) return closeMenu(); if (S.pane) { S.pane = null; S.form = null; render(); } });
+render();
+</script>
+</body></html>
