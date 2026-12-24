@@ -11,6 +11,8 @@ import {renderDoc} from './ed-render.mjs';
 import {fileHref} from './ed-schema.mjs';
 import {calendarRoom} from './note-calendar-model.mjs';
 import {toTelegram as docTelegram, toHangul} from './ed-text.mjs';
+import {fillEmbeds, embedTitle} from './embed-view.js';
+import {embedsOf} from './embed-model.mjs';
 import {hasDoc, needsMarkdown, noteStartDoc, NOTE_PHOTOS_MAX} from './note-doc.mjs';
 import {hasDrivePhotoLine} from './ed-markdown.mjs';
 import {diaryPhotoUrl, shrinkPhoto as diaryShrink} from './diary-data.js';
@@ -111,9 +113,9 @@ export function fillPhotos(box, note, {rt = window.KPTURuntime} = {}) {
 // tasks: S69-97 — the note screen's Google task provider (noteTaskProvider). A check linked to a Google task reads Google's state
 // (the source): the box is redrawn when Google says otherwise. Reading never writes the note; the next edit takes Google's state in.
 // NTB2 하위 노트 블록: shape(doc) = 하위 노트 블록을 놓은 본문(노트 화면의 placeSubnotes), subnote(id) = 블록 제목(없으면 그 블록을 그리지 않음).
-export function paintDoc(box, note, {rt, tasks = null, shape = null, subnote = null} = {}) {
+export function paintDoc(box, note, {rt, tasks = null, shape = null, subnote = null, embed = null} = {}) {
   if (!hasDoc(note)) return false;
-  drawDoc(box, note, shape ? shape(note.doc) : note.doc, {rt, tasks, subnote});
+  drawDoc(box, note, shape ? shape(note.doc) : note.doc, {rt, tasks, subnote, embed});
   return true;
 }
 // NTB2: 본문(doc)이 없는 노트의 하위 노트 블록 — 글 아래에 같은 모양(ed-render.mjs subnote)으로. 그린 블록 수를 돌려준다.
@@ -124,17 +126,19 @@ export function paintSubnoteRows(box, ids, subnote) {
   box.replaceChildren(renderDoc({v: 'ed1', doc: {type: 'doc', content: list.map(id => ({type: 'subnote', attrs: {id}}))}}, null, {subnote}));
   return box.querySelectorAll('.ed-subnote').length;
 }
-function drawDoc(box, note, value, {rt, tasks = null, subnote = null} = {}) {
+// embed: 기록 넣기 06 — 넣은 기록 칸에 줄 것(embed-view.js fillEmbeds의 ctx). 주는 화면(노트 읽기)만 칸을 그리고, 없으면 아무것도 그리지 않는다.
+function drawDoc(box, note, value, {rt, tasks = null, subnote = null, embed = null} = {}) {
   ensureStyles();
   // NOTE-유튜브보기: 노트·업데이트 읽기 화면은 유튜브 링크 아래 영상 칸(▶ 누를 때 재생).
   // 노트 달력 블록(요청 4349): 주인의 노트 읽기 화면만 일정을 읽어 채운다. 높이는 먼저 잡아 둔다.
-  const doc = renderDoc(value, null, {videos: true, tasks: true, subnote, calendar: (host, attrs) => {
+  const doc = renderDoc(value, null, {videos: true, tasks: true, subnote, embed: !!embed, calendar: (host, attrs) => {
     host.style.minHeight = calendarRoom(attrs);
     void import('./note-calendar-block.js').then(m => m.mountCalendarBlock(host, attrs, {rt}), () => { host.textContent = '달력을 불러오지 못했어요'; });
   }});
   box.replaceChildren(doc);
   box.dataset.noteView = 'doc';
   fillPhotos(box, note, {rt});
+  if (embed) fillEmbeds(box, embed); // 빈 틀은 높이를 먼저 잡고(ed-doc.css) 화면 가까이 온 칸만 읽는다
   if (tasks) void readTaskState(doc, tasks);
 }
 // IMG1: a markdown note without doc (written through the Claude connection) whose letters put one of its own photos on a line of its
@@ -168,11 +172,12 @@ async function readTaskState(doc, tasks) {
 // What [복사] puts on the clipboard for a note with doc (title first), or null to use the old one.
 export function docCopy(note) {
   if (!hasDoc(note)) return null;
-  const title = String(note?.title || '').trim(), body = docTelegram(note.doc).trim();
+  // 기록 넣기 06: 넣은 기록은 받아 둔 제목만 이름으로 들어간다(새로 묻지 않는다 — embed-view.js embedTitle).
+  const title = String(note?.title || '').trim(), body = docTelegram(note.doc, embedTitle).trim();
   if (!body && !title) return null;
-  return {text: title && body ? `${title}\n\n${body}` : body || title, done: '복사했습니다'};
+  return {text: title && body ? `${title}\n\n${body}` : body || title, done: embedsOf(note.doc).length ? '복사했어요. 넣은 기록은 이름만 들어가요.' : '복사했습니다'};
 }
-export function docHangul(note) { return hasDoc(note) ? toHangul(note.doc) : null; }
+export function docHangul(note) { return hasDoc(note) ? toHangul(note.doc, embedTitle) : null; }
 
 // PHOTO-넣기빠르게(S86-07): 노트에 넣는 사진은 올리기 전에 기기 안에서 긴 변 2560px·JPEG 0.85로 줄인다(방향은 그림에 맞춰 다시 그려 EXIF 회전이 깨지지 않고,
 // 사진 정보는 남지 않는다). 작은 사진(1.5MB 이하)·움직이는 그림(GIF·WebP)·못 여는 형식은 그대로 올린다. 노트 첨부는 이 사진이 곧 원본이다(원본 따로 두는 길 없음).

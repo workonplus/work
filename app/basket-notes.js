@@ -115,6 +115,8 @@ import { paintNotePhotos } from './note-photos.js'; // NOTE-사진만보기: 사
 import { diaryPhotoUrl } from './diary-data.js';
 // LIFE-L2(요청 4634, 확정 6번): 생활이 관리하는 폴더(옷장)와 그 안 노트는 노트 자료 모델에서 뺀다 — 찾기에서만 '생활' 줄로 보이고 누르면 생활 화면.
 import { LIFE_VIEWS, lifeFolder, withoutLife, splitLife } from './life-folders.mjs';
+import { embedOn } from './embed-read.js';
+import { recLinkTarget } from './embed-model.mjs'; // 기록 넣기 06: 운영자 기능 키가 있을 때만 칸을 그린다
 import { featureShown } from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): 폴더 ⋯ [생활 옷장으로]는 생활(운영자 기능 키 life)이 있는 작업공간에만
 import { LIFE_FEATURE } from './menu-model.mjs';
 import { PAST, isPast } from './life-plants-model.mjs'; // 찾기의 지난 식물 표시
@@ -313,6 +315,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 제목을 아직 모르는 줄: 제목이 글에서 나오거나(제목 칸이 빔), 직접 쓴 제목인지 글을 봐야 아는 것(AI 제목이 함께 있음).
   const titleKnown = note => hasBody(note) || !!String(note?.title || '').trim() !== !!String(note?.metadata?.ai_title || '').trim();
   const lineTitle = note => (titleKnown(note) ? noteLineTitle(note) : String(note?.metadata?.ai_title || '').trim() || '노트');
+  // 기록 넣기 06(요청 #4980): 넣은 기록 칸에 줄 것 — 노트 목록·자기 id·잠금 판정·[원본 열기]. 새 기능이라 운영자 기능 키가 있는 작업공간에만(embed-read.js embedOn).
+  // 원본 열기: 노트는 openLinked(뒤로 한 번 = 읽던 노트), 그 밖은 연결 줄과 같은 길(link-open.js openLinkTarget).
+  const embedCtx = (extra = null) => embedOn(rt) ? {selfId:() => selected?.id || '', notes:() => notes, hidden:note => pinLock.noteHidden(note), hasBody, titleOf:lineTitle,
+    open:(kind, id, trigger) => { if (kind === 'note') void openLinked(id, {anchor:trigger}); else void window.KPTULinkOpen({type:kind, ref:id}, {kind:'note', trigger}); },
+    restored:kind => { if (kind === 'note') window.dispatchEvent(new Event('kptu:basket-links-changed')); }, ...(extra || {})} : null;
   let rowDots = rowDotsShown({touchPath:true}); // 줄 끝 ⋯를 그리는 기기인가(renderListNow가 그릴 때마다 다시 묻는다)
   let waiting = false; // 지금 화면이 글·곁가지를 기다리는 회색 빈 줄인가
   // 곁가지 읽기: 이름마다 약속(sideRun)과 한 번이라도 받았는지(sideKnown). 실패해도 목록을 막지 않는다(그 칸만 전처럼 비어 있음).
@@ -2391,7 +2398,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (blank) return showPlainText(text, htmlCount || files || subs ? '' : '본문이 없는 노트입니다.');
     // ED③ 노트: 본문 그리기는 업무 자료 오른쪽 칸 읽기와 같은 부품 한 곳(note-read-body.js, 요청 4420).
     const isCurrent = () => owner === scope() && selected?.id === id && !editing, marks = () => { if (owner === scope() && selected?.id === id) noteMarksNow(); };
-    paintNoteBody(text, selected, {rt, docNote:blockOnly ? {...selected, doc:withBlocks(null)} : selected, docOpts:{tasks:noteTaskProvider(selected.id, {rt}), shape:docSubs ? withBlocks : null, subnote:subTitle},
+    paintNoteBody(text, selected, {rt, docNote:blockOnly ? {...selected, doc:withBlocks(null)} : selected, docOpts:{tasks:noteTaskProvider(selected.id, {rt}), shape:docSubs ? withBlocks : null, subnote:subTitle, embed:embedCtx()},
       isCurrent, onDoc:() => { paintWaits(); noteMarksNow(); bodyDrawn(); }, onText:() => { marks(); if (owner === scope() && selected?.id === id) bodyDrawn(); }});
   }
   function paintMode() {
@@ -2738,7 +2745,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const linkable = () => { if (!bodies.done()) bodies.fill({hurry:true}); return notes.filter(titleKnown); };
   // S69-98 NOTE-에버노트 ⑧: '[[' 노트 연결 목록의 재료 — 읽어 둔 노트(잠긴 노트 제외), 이 앱 주소를 바탕으로 한 노트 주소.
   // NTB2 locked: 서버가 만든 회차 노트(사업 보고 묶음의 하위)의 블록은 편집기에서 지우지 않는다(지킴이가 그 노트의 상위 칸을 서버만 바꾸게 하는 것과 같은 규칙).
-  const linksFor = (id, {big = false} = {}) => ({notes:linkable, self:() => id, hidden:note => pinLock.noteHidden(note), titleOf:lineTitle, base:() => location.href, subnote:noteParentReady() && canAddSubnote(notes, id) ? () => makeSubnote(id) : null,
+  const linksFor = (id, {big = false} = {}) => ({notes:linkable, self:() => id, hidden:note => pinLock.noteHidden(note), titleOf:lineTitle, base:() => location.href, embeds:embedCtx({selfId:() => id, open:null}), subnote:noteParentReady() && canAddSubnote(notes, id) ? () => makeSubnote(id) : null,
     locked:sid => { const row = findNote(sid); return !!row && isReportNote(row) && parentIdOf(row) === String(id).toLowerCase(); }, // NT3: 세 단계째 노트에는 [하위 노트] 없음
     // NTB3(요청 4475): 편집 중 하위 노트 줄에서 제목을 그 자리에 고치고(renameSub) 줄을 눌러 그 노트를 바로 편집으로 연다(openSub — 큰 창에서는 없음).
     canRename:sid => canRenameSub(sid, id), renameSub:renameSubnote, openSub:big ? null : sid => openSubnoteEdit(id, sid)});
@@ -2846,7 +2853,12 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 읽기 화면에서 노트 연결 링크를 누르면 새 창이 아니라 이 화면에서 그 노트를 연다(목록에 없거나 잠겼으면 한 줄 알림).
   detail.addEventListener('click', e => {
     const a = e.target.closest?.('[data-basket-read-text] a[href]'); if (!a) return;
-    const target = noteLinkId(a.getAttribute('href')); if (!target) return;
+    const target = noteLinkId(a.getAttribute('href'));
+    if (!target) { // 기록 넣기 06: 글 중간에 이름만 넣은 기록(rec= 주소)도 새 창이 아니라 연결 줄과 같은 길로 연다
+      const rec = embedOn(rt) ? recLinkTarget(a.getAttribute('href'), location.href) : null;
+      if (rec) { e.preventDefault(); if (!busy) void window.KPTULinkOpen({type:rec.kind, ref:rec.id}, {kind:'note', trigger:a}); }
+      return;
+    }
     e.preventDefault();
     const row = notes.find(n => n.id.toLowerCase() === target);
     if (!row || pinLock.noteHidden(row)) { showToast(row ? '잠긴 노트예요.' : '연결한 노트를 찾지 못했어요. 삭제됐을 수 있어요.'); return; }

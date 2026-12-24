@@ -28,9 +28,9 @@ function project(row,select){
   return out;
 }
 
-export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],events=[],readings=[],readFail=false,locks=null}={}){
+export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],events=[],readings=[],readFail=false,locks=null,home={}}={}){
   await page.setViewportSize({width,height:width>900?800:900});
-  await openHome(page);
+  await openHome(page,home);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const db={
     ties:ties.map((t,i)=>({id:U('a',i+1),origin:'manual',...t})),

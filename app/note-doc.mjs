@@ -8,7 +8,11 @@
 import {noteMarkdown} from './note-markdown.mjs';
 import {markdownToDoc, plainToDocKeep} from './ed-markdown.mjs';
 import {guardDateLines} from './markdown-render.mjs';
-import {cleanDoc} from './ed-schema.mjs';
+import {cleanDoc, DOC_GEN} from './ed-schema.mjs';
+
+// 기록 넣기(docs/design/note-record-embed.md 2-4): 보통 노트의 본문을 서버에 보낼 때 찍는 블록 세대 표시 — '넣은 기록 블록을 아는 판이 저장했다'.
+// 서버 지킴이는 이 표시가 없는 저장이 떨어뜨린 넣은 기록을 본문 끝에 되붙인다. 노트 본문을 보내는 모든 길(basket-data.js·review-report-data.js·life-plants-join.js)이 이 한 함수를 쓴다.
+export const stampDoc = doc => (doc && typeof doc === 'object' && !Array.isArray(doc) ? {...doc, g: DOC_GEN} : doc);
 
 // A note's letters limit (the db check on app_notes.raw_text for kind=note).
 export const NOTE_TEXT_MAX = 100000;

@@ -14,14 +14,13 @@ import {cleanWorn} from './note-wardrobe-model.mjs'; // LIFE-L2 입은 날 목�
 import {readPages, eachLane} from './page-reads.mjs';
 import {readList} from './list-sync.mjs';
 import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteListPath} from './view-first-reads.mjs';
-import {DOC_GEN} from './ed-schema.mjs';
+import {stampDoc} from './note-doc.mjs';
 import {sameRecord} from './record-doc.mjs';
 import {saveIfSame, saveColumns, versionGuard} from './save-guard.mjs'; // 앱 점검 03: 고치려는 글이 그사이 바뀌었으면 저장하지 않는다
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
 const PAGE_SIZE = 100;
 // 기록 넣기 01(docs/design/note-record-embed.md 2-4): 노트 본문을 보내는 세 곳(saveNoteDoc·saveImportedNote·createNoteDoc)이 블록 세대 표시 g를 찍는다.
 // 서버는 이 표시로 '넣은 기록 블록을 아는 판이 저장했다'를 안다. 읽을 때는 cleanDoc이 떨어뜨린다.
-const stampDoc = doc => ({...doc, g:DOC_GEN});
 export function validateNoteText(raw_text) {
   if (typeof raw_text !== 'string' || !raw_text.trim()) throw new Error('글을 입력해 주세요.');
   // PostgreSQL length(text) counts Unicode characters, not UTF-16 code units.
