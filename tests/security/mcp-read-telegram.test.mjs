@@ -153,10 +153,10 @@ test('거절: 영역 꺼짐·기능 없음(다른 작업공간 포함)은 코드
   }
 });
 
-test('도구 목록: 읽기 21개(교섭 건 2개 포함) 안에 텔레그램 2개, 목록에 Web2 자료 없음', async () => {
+test('도구 목록: 읽기 24개(교섭 건 2개·합의서 모음 3개 포함) 안에 텔레그램 2개, 목록에 Web2 자료 없음', async () => {
   const req = new Request(env.resourceUrl, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
   const { result } = await (await createHandler({ env, fetchImpl: fake([]) })(req)).json();
-  assert.equal(result.tools.length, 21);
+  assert.equal(result.tools.length, 24);
   assert.deepEqual(result.tools.filter((t) => t.name.startsWith('tg_')).map((t) => t.name), TG);
   for (const t of result.tools) assert.equal('telegram' in t || 'rpc' in t, false);
 });

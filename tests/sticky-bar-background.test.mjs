@@ -10,6 +10,7 @@ const APP = new URL('../app/', import.meta.url);
 
 // 파일 → 고른이(끝부분) → 흰색이 맞는 까닭. 고른이는 규칙 앞부분의 마지막 줄(공백 정리)과 같아야 한다.
 const WHITE_OK = {
+  'agreement-library.css': { '.ag-lhead': '합의서 모음 창(흰 상자) 안 문서·조항 칸의 제목 줄' },
   'base-ui.css': {
     '.topbar': 'Web2 안에서는 안 보이는 옛 머리 줄(team.css가 숨김). 흰 머리 줄 자체가 상자',
     '.modal-foot': '창(.modal-card) 안 아래 버튼 줄',
