@@ -403,15 +403,15 @@ CC가 `perf-baseline.yml`을 main과 이 브랜치에서 돌린 값을 PR 마감
 - 기준표를 올려야 하면 PR 본문에 까닭을 적는다(CC가 본다). 다시 뽑기: `node tests/first-paint-budget.mjs --print > tests/first-paint-budget-baseline.json`.
 - 브라우저로 잰 값(`perf-baseline.yml`의 보이기 전 JS 수·크기)은 그대로 두고, 이 시험은 가벼운 문지기다(보이기 전에 `import()`로 부르는 것은 세지 않는다).
 
-### 15-2. 순수 함수 다섯 줄 걷기
+### 15-2. 순수 함수 네 줄 걷기
 
-함수 한두 개 때문에 큰 묶음이 첫 화면 사슬에 딸려 오던 줄. 함수는 그대로이고 자리만 가벼운 파일로 옮겼다(옛 파일은 같은 이름으로 다시 내보낸다).
+함수 한두 개 때문에 큰 묶음이 첫 화면 사슬에 딸려 오던 줄(지시서의 다섯 가운데 넷). 함수는 그대로이고 자리만 가벼운 파일로 옮겼다(옛 파일은 같은 이름으로 다시 내보낸다).
 
 | 줄 | 한 일 |
 | --- | --- |
 | `basket-data.js` → `note-wardrobe-model.mjs`(`cleanWorn`) | `worn-days.mjs`로 옮김 |
 | `basket-data.js` → `note-boards-model.mjs`(`withBoardPlace`) | 보드에 붙일 때만 `import()`(보드 화면은 이미 받은 파일) |
-| `forget-upcoming-model.mjs` → `family-remind-model.mjs`(`lineKey`) | `line-key.mjs`로 옮김 |
+| `forget-upcoming-model.mjs` → `family-remind-model.mjs`(`lineKey`) | **하지 않음** — `family-remind-model.mjs`는 서버 함수 쪽에 바이트 사본이 있어(`tests/security/phone-push-family-remind.test.mjs`) 앱 파일만 고칠 수 없다. 서버 사본과 함께 옮겨야 한다(Edge 배포가 따르는 일) |
 | `select-mode.js` → `library-bulk.js`(`rangeIds`) | `library-select.js`로 옮김 |
 | `photo-fold-model.mjs` → `files-model.mjs`(`kindOf`·`KIND`) | `file-kind.mjs`로 옮김 |
 
@@ -419,12 +419,12 @@ CC가 `perf-baseline.yml`을 main과 이 브랜치에서 돌린 값을 PR 마감
 
 | 묶음 | 전 | 후 |
 | --- | ---: | ---: |
-| 앱 바탕 | 115개·1,406KB | 114개·1,348KB |
-| 홈 | 278개·3,261KB | 257개·2,958KB |
-| 노트 | 259개·3,095KB | 243개·2,866KB |
-| 일정 | 203개·2,332KB | 198개·2,233KB |
-| 할 일 | 198개·2,394KB | 191개·2,218KB |
-| 업무 자료 | 272개·3,250KB | 269개·3,151KB |
+| 앱 바탕 | 115개·1,406KB | 115개·1,408KB |
+| 홈 | 278개·3,261KB | 256개·2,960KB |
+| 노트 | 259개·3,095KB | 242개·2,868KB |
+| 일정 | 203개·2,332KB | 199개·2,293KB |
+| 할 일 | 198개·2,394KB | 192개·2,279KB |
+| 업무 자료 | 272개·3,250KB | 269개·3,160KB |
 
 ### 15-3. 프로필 한 번에 읽기
 

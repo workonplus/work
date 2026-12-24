@@ -1,7 +1,7 @@
 {
  "boot": {
-  "files": 114,
-  "kb": 1350,
+  "files": 115,
+  "kb": 1408,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -33,7 +33,9 @@
    "drag-move-model.mjs",
    "drive-summary.js",
    "ed-grips-model.mjs",
+   "ed-schema.mjs",
    "enter-save.js",
+   "family-remind-model.mjs",
    "feature-lock.js",
    "find-match-model.mjs",
    "folder-look-model.mjs",
@@ -45,7 +47,6 @@
    "home-first-reads.mjs",
    "input-kind.mjs",
    "keyboard-keys.js",
-   "line-key.mjs",
    "list-sync.mjs",
    "load-deadline.js",
    "loader-v2.js",
@@ -120,7 +121,7 @@
   ]
  },
  "home": {
-  "files": 257,
+  "files": 256,
   "kb": 2960,
   "list": [
    "accessibility-dialog.js",
@@ -234,7 +235,6 @@
    "journal.js",
    "keyboard-keys.js",
    "library-select.js",
-   "line-key.mjs",
    "link-kinds.mjs",
    "link-share-model.mjs",
    "link-share.js",
@@ -383,7 +383,7 @@
   ]
  },
  "basket": {
-  "files": 243,
+  "files": 242,
   "kb": 2868,
   "list": [
    "accessibility-dialog.js",
@@ -503,7 +503,6 @@
    "library-file-name.mjs",
    "library-select.js",
    "library-tree.js",
-   "line-key.mjs",
    "link-kinds.mjs",
    "link-share-model.mjs",
    "list-sync.mjs",
@@ -632,8 +631,8 @@
   ]
  },
  "calendar": {
-  "files": 198,
-  "kb": 2235,
+  "files": 199,
+  "kb": 2293,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -696,12 +695,14 @@
    "drag-move-model.mjs",
    "drive-summary.js",
    "ed-grips-model.mjs",
+   "ed-schema.mjs",
    "enter-save.js",
    "event-color.mjs",
    "event-files.js",
    "event-milestone-model.mjs",
    "event-milestone-sync.js",
    "event-open.js",
+   "family-remind-model.mjs",
    "feature-lock.js",
    "file-actions.js",
    "file-rename-name.mjs",
@@ -729,7 +730,6 @@
    "keyboard-keys.js",
    "library-select.js",
    "library-tree.js",
-   "line-key.mjs",
    "list-sync.mjs",
    "load-deadline.js",
    "loader-v2.js",
@@ -836,8 +836,8 @@
   ]
  },
  "tasks": {
-  "files": 191,
-  "kb": 2220,
+  "files": 192,
+  "kb": 2279,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -886,8 +886,10 @@
    "drag-move-model.mjs",
    "drive-summary.js",
    "ed-grips-model.mjs",
+   "ed-schema.mjs",
    "enter-save.js",
    "event-color.mjs",
+   "family-remind-model.mjs",
    "feature-lock.js",
    "feed-data.js",
    "feed-link.js",
@@ -921,7 +923,6 @@
    "keyboard-keys.js",
    "library-select.js",
    "library-tree.js",
-   "line-key.mjs",
    "link-state.js",
    "list-sync.mjs",
    "load-deadline.js",
@@ -1034,7 +1035,7 @@
  },
  "library": {
   "files": 269,
-  "kb": 3153,
+  "kb": 3160,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1094,6 +1095,7 @@
    "ed-text.mjs",
    "edge-back-swipe.js",
    "enter-save.js",
+   "family-remind-model.mjs",
    "feature-lock.js",
    "file-actions.js",
    "file-kind.mjs",
@@ -1171,7 +1173,6 @@
    "library-upload.js",
    "library-view-pref.js",
    "life-folders.mjs",
-   "line-key.mjs",
    "link-kinds.mjs",
    "link-line.js",
    "link-model.mjs",
