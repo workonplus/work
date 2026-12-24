@@ -1,0 +1,71 @@
+// PHOTO-더하기 P1 스크린샷 정리(요청 4180번, 고른 모양 docs/design/approved/photo-more.md D①): 거르기 '스크린샷'일 때 목록 위 한 줄
+// '30일 지난 스크린샷 n장 [휴지통으로]' — 누르면 앱 휴지통으로 옮기고 알림 [되돌리기]. ★·앨범 사진은 빼고, 서버 허용이 없으면 줄이 없다. 사진은 가짜.
+import {test, expect} from '@playwright/test';
+import {phonePhotosFixture, openPhotos} from './helpers/phone-photos-fixture.mjs';
+import {OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
+
+const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
+const ago = days => new Date(Date.parse('2026-10-06T01:00:00Z') - days * 86400000); // 시험 시계(home-entry.mjs now)는 2026-10-06 10:00 서울
+const seoulDay = d => new Date(d.getTime() + 9 * 3600000).toISOString().slice(0, 10);
+const shot = (id, days) => { const t = ago(days); return {id, name: `Screenshot_${id}.png`, day: seoulDay(t), taken_at: t.toISOString(), size_bytes: 100, approx: false, kind: 'photo', screenshot: true, duration_ms: null, uploaded_at: t.toISOString()}; };
+// 40·50·60일 전 스크린샷 셋(S3은 앨범에 든 것) + 3일 전 하나.
+const SHOTS = [shot('S0', 3), shot('S1', 40), shot('S2', 50), shot('S3', 60)];
+
+async function start(page, {features = ['photo_people']} = {}) {
+  const calls = {deleted: [], restored: [], walks: 0};
+  const gone = new Set();
+  const {state} = await phonePhotosFixture(page, {before: async () => {
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES, ...features]}));
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_tags', r => r.fulfill({json: [{id: 'T1', name: '모음', cover_key: null}]}));
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_tag_items', r => r.fulfill({json: [{tag_id: 'T1', source: 'onedrive', item_key: 'S3', taken_day: SHOTS[3].day}]}));
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', async r => {
+      const body = r.request().postDataJSON();
+      if (body.action === 'library' && body.filter === 'shot') {
+        if (body.cursor) calls.walks++;
+        const list = SHOTS.filter(s => !gone.has(s.id) && (!body.cursor || s.taken_at < body.cursor.t));
+        return r.fulfill({json: {items: list, next_cursor: null, indexing: false}});
+      }
+      if (body.action === 'photo-delete') { calls.deleted.push(body.ids); body.ids.forEach(id => gone.add(id)); return r.fulfill({json: {moved: body.ids, failed: {}}}); }
+      if (body.action === 'trash-restore') { calls.restored.push(body.ids); body.ids.forEach(id => gone.delete(id)); return r.fulfill({json: {restored: body.ids, failed: {}}}); }
+      return r.fallback();
+    });
+  }});
+  await openPhotos(page, 1280);
+  return {state, calls};
+}
+const root = page => page.locator('#photosRoot'), line = page => root(page).locator('[data-photos-old-shots]');
+const pickShots = page => page.locator('[data-sf-tools="photos"] [data-photos-filter]').selectOption('shot');
+
+test.use({viewport: {width: 1280, height: 860}, timezoneId: 'Asia/Seoul'});
+
+test('스크린샷 거르기: 30일 지난 것 수(앨범 사진 빼고) 한 줄 → [휴지통으로] → [되돌리기]', async ({page}) => {
+  const {state, calls} = await start(page);
+  await expect(root(page).locator('[data-photos-open]').first()).toBeVisible();
+  await expect(line(page)).toHaveCount(0); // 다른 거르기에서는 줄 없음
+  await pickShots(page);
+  await expect(line(page).locator('[data-photos-old-shots-text]')).toHaveText('30일 지난 스크린샷 2장');
+  await expect(root(page).locator('[data-photos-open]')).toHaveCount(4);
+  // 줄은 목록과 함께 한 번에: 줄이 생긴 뒤 목록 첫 칸 자리가 바뀌지 않는다.
+  const top = () => root(page).locator('[data-photos-open]').first().evaluate(e => e.getBoundingClientRect().top);
+  const y = await top(); await page.waitForTimeout(300); expect(await top()).toBe(y);
+  if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/old-shots-1280.png`});
+  await line(page).getByRole('button', {name: '휴지통으로'}).click();
+  await page.getByRole('button', {name: '휴지통으로', exact: true}).last().click(); // 작은 확인창
+  await expect(page.getByText('2장을 휴지통으로 옮겼어요')).toBeVisible();
+  expect(calls.deleted).toEqual([['S1', 'S2']]);
+  await expect(root(page).locator('[data-photos-open]')).toHaveCount(2); // 3일 전 것·앨범 것만 남는다
+  await expect(line(page)).toHaveCount(0);
+  await page.getByRole('button', {name: '되돌리기', exact: true}).click();
+  await expect.poll(() => calls.restored).toEqual([['S1', 'S2']]);
+  await expect(line(page).locator('[data-photos-old-shots-text]')).toHaveText('30일 지난 스크린샷 2장');
+  await expect(root(page).locator('[data-photos-open]')).toHaveCount(4);
+  expect(state.errors).toEqual([]);
+});
+
+test('서버 허용이 없는 작업공간은 줄이 없고 따로 세지도 않는다', async ({page}) => {
+  const {state, calls} = await start(page, {features: []});
+  await pickShots(page);
+  await expect(root(page).locator('[data-photos-open]')).toHaveCount(4);
+  await expect(line(page)).toHaveCount(0);
+  expect(calls.walks).toBe(0); expect(state.errors).toEqual([]);
+});
