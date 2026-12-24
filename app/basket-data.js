@@ -12,7 +12,7 @@ import {word} from './brand/brand.mjs';
 import {attachEntry} from './same-file-model.mjs'; // DUP1: 붙일 노트 첨부 한 칸(서버에서 다시 읽은 줄로)
 import {cleanWorn} from './note-wardrobe-model.mjs'; // LIFE-L2 입은 날 목록 모양
 import {readPages, eachLane} from './page-reads.mjs';
-import {readList} from './list-sync.mjs';
+import {addLists, listInfo, listRead, markField, readList, readStamps} from './list-sync.mjs';
 import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteListPath} from './view-first-reads.mjs';
 import {DOC_GEN} from './ed-schema.mjs';
 import {sameRecord} from './record-doc.mjs';
@@ -106,9 +106,73 @@ async function readKind(kind, fields, order, rt) {
   const links = (await Promise.all(groups)).flat();
   return {notes, links};
 }
+// 나가는 데이터 06(요청 4954): 업데이트 줄은 앱에 한 벌(list-sync.mjs 'updates')이고, 다시 읽을 때는 바뀐 줄만 받는다(글은 줄 지문에 내용으로 들어 있다).
+// 서식(doc)은 줄에 넣지 않고 줄 지문과 함께 따로 들어, 없거나 지문이 바뀐 줄 것만 받는다. 연결 줄·첨부가 들어간 자료는 이름이 다른 표에서 오므로,
+// 그 표들의 판이 마지막으로 읽은 때와 모두 같을 때만 가진 것을 쓴다(하나라도 다르면 전처럼 다시 읽는다). 모두 탭 메모리이고 주인이 바뀌면 함께 버려진다.
+// 참고 묶음 이름(app_reference_bundles)은 판에 없다: 화면에서 고칠 길이 없는 표라 이름이 바뀌지 않는다.
+const UPDATE_FIELDS = 'id,raw_text,occurred_at,created_at,updated_at,archived_at,ai_export_allowed,attachments,metadata';
+const UPDATE_ORDER = 'occurred_at.desc,id.desc', UPDATE_PAGE = 1000, DOC_ONLY = 'id,doc';
+addLists({updates: {table: 'app_notes', key: 'id', where: '&kind=eq.basket', page: UPDATE_PAGE, lanes: 2, order: [['occurred_at', 'time', 'desc'], ['id', 'text', 'desc']],
+  first: (ws, offset) => `/rest/v1/app_notes?workspace_id=eq.${encodeURIComponent(ws)}&kind=eq.basket&select=${UPDATE_FIELDS},${markField('app_notes')}&order=${UPDATE_ORDER}&limit=${UPDATE_PAGE}&offset=${offset}`}});
+const LINK_LISTS = ['note_links', 'spaces', 'suborgs', 'meetings', 'documents'], FILED_LISTS = ['documents', 'spaces', 'suborgs'];
+// 판이 그때와 같으면 가진 답(읽는 중이면 그 읽기)을 쓰고, 다르면 다시 읽는다. 실패한 읽기는 남기지 않는다. stamps가 없으면(판만 못 물은 때) 늘 읽는다.
+const stampKey = (lists, stamps) => lists.map(list => stamps[list]).join('|');
+function keep(memo, name, key, read) {
+  const had = memo.get(name), entry = {key};
+  entry.value = read(had?.key === key ? had.value.catch(() => null) : null);
+  memo.set(name, entry);
+  entry.value.catch(() => { if (memo.get(name) === entry) memo.delete(name); });
+  return entry.value;
+}
+// 연결 줄: 딸린 판(연결·사업·조직·회의·자료)이 같으면 가진 줄을 쓰고, 그사이 새로 생긴 업데이트 것만 더 묻고 없어진 업데이트 것은 뺀다.
+// 순서는 전과 같다(업데이트 100개 묶음 차례 → 연결 번호 순).
+async function updateLinks(memo, stamps, notes, rt) {
+  const ids = notes.map(note => note.id);
+  if (!stamps) return readNoteLinks(ids, rt);
+  const {links} = await keep(memo, 'links', stampKey(LINK_LISTS, stamps), async before => {
+    const base = await before, now = new Set(ids), add = base ? ids.filter(id => !base.ids.has(id)) : ids;
+    if (base && !add.length && base.ids.size === now.size) return base;
+    return {ids: now, links: [...(base ? base.links.filter(link => now.has(link.note_id)) : []), ...(add.length ? await readNoteLinks(add, rt) : [])]};
+  });
+  const group = new Map(ids.map((id, at) => [id, Math.floor(at / PAGE_SIZE)]));
+  return structuredClone(links).sort((a, b) => group.get(a.note_id) - group.get(b.note_id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+// 첨부가 들어간 자료: 자료·사업·조직 판과 업데이트에 붙은 파일 번호들이 같으면 가진 답을 쓴다. 읽기 실패는 전처럼 빈 목록(남기지 않음).
+async function updateFiledDocs(memo, stamps, notes, rt) {
+  if (!stamps) return readFiledDocs(notes, rt);
+  const key = stampKey(FILED_LISTS, stamps) + '|' + driveIds(notes).sort().join(',');
+  try { return structuredClone(await keep(memo, 'filed', key, async before => (await before) || readFiledDocsStrict(notes, rt))); } catch { return []; }
+}
+async function addUpdateDocs(notes, marks, memo, rt) {
+  let held = memo.get('doc');
+  if (!held) memo.set('doc', held = new Map());
+  for (const id of [...held.keys()]) if (!marks.has(id)) held.delete(id);
+  const need = notes.filter(note => !held.has(note.id) || held.get(note.id).mark !== marks.get(note.id));
+  if (need.length) {
+    const base = `/rest/v1/app_notes?workspace_id=eq.${workspace(rt)}&kind=eq.basket&doc=not.is.null`, groups = [];
+    for (let at = 0; at < need.length; at += PAGE_SIZE) groups.push(need.slice(at, at + PAGE_SIZE).map(note => note.id));
+    // 많이 모자라면(처음 열 때) 번호를 늘어놓지 않고 서식이 있는 줄을 1,000줄씩 받는다.
+    const rows = groups.length > 2 ? await readPages(offset => rt.api(`${base}&select=${DOC_ONLY}&order=id.asc&limit=${UPDATE_PAGE}&offset=${offset}`), {size: UPDATE_PAGE, key: 'updates:doc'})
+      : (await eachLane(groups, ids => rt.api(`${base}&id=${inIds(ids)}&select=${DOC_ONLY}`, {singleFlight: false}))).flat();
+    const got = new Map(rows.map(row => [row.id, row.doc]));
+    for (const note of need) held.set(note.id, {mark: marks.get(note.id), doc: got.get(note.id) ?? null});
+  }
+  for (const note of notes) { const kept = held.get(note.id).doc; note.doc = kept && structuredClone(kept); }
+}
 // doc: also read each update's saved form (the basket screen shows it; the journal and the hand-off read letters only).
 export async function readBasket(rt = window.KPTURuntime, {doc = false} = {}) {
-  const result = await readKind('basket', 'id,raw_text,' + (doc ? 'doc,' : '') + 'occurred_at,created_at,updated_at,archived_at,ai_export_allowed,attachments,metadata', 'occurred_at.desc,id.desc', rt);
+  workspace(rt);
+  // 이미 읽은 적이 있으면 딸린 표의 판을 업데이트 판과 같은 때(한 요청으로) 묻는다. 처음에는 줄을 받아 판을 아는 서버인지 본 뒤에 묻는다.
+  const early = listRead('updates', rt) ? readStamps(LINK_LISTS, {rt}) : null;
+  early?.catch(() => {});
+  const notes = await readList('updates', {rt}), info = listInfo(notes);
+  if (!info) return readBasketWhole(rt, doc); // 판을 모르는 서버: 예전 그대로
+  const stamps = await (early || readStamps(LINK_LISTS, {rt})), memo = info.notes;
+  const [links, docs] = await Promise.all([updateLinks(memo, stamps, notes, rt), updateFiledDocs(memo, stamps, notes, rt), doc ? addUpdateDocs(notes, info.marks(), memo, rt) : null]);
+  return {notes, links, docs};
+}
+async function readBasketWhole(rt, doc) {
+  const result = await readKind('basket', 'id,raw_text,' + (doc ? 'doc,' : '') + 'occurred_at,created_at,updated_at,archived_at,ai_export_allowed,attachments,metadata', UPDATE_ORDER, rt);
   return {...result, docs: await readFiledDocs(result.notes, rt)};
 }
 // BUG-자료넣기미분류: [자료로 넣기] puts a memo's files into a project or an organization as library documents
@@ -117,10 +181,12 @@ export async function readBasket(rt = window.KPTURuntime, {doc = false} = {}) {
 // as basket-file-docs.js does); no new state is stored. A failed read only hides the
 // "○○ · 자료" lines, it never blocks the basket.
 const DRIVE_ID = /^[A-Za-z0-9_-]{1,255}$/;
-async function readFiledDocs(notes, rt) {
-  const ids = [...new Set(notes.flatMap(n => Array.isArray(n.attachments) ? n.attachments : []).map(f => String(f?.drive_file_id || '')).filter(id => DRIVE_ID.test(id)))];
+const driveIds = notes => [...new Set(notes.flatMap(n => Array.isArray(n.attachments) ? n.attachments : []).map(f => String(f?.drive_file_id || '')).filter(id => DRIVE_ID.test(id)))];
+const readFiledDocs = (notes, rt) => readFiledDocsStrict(notes, rt).catch(() => []);
+async function readFiledDocsStrict(notes, rt) {
+  const ids = driveIds(notes);
   if (!ids.length) return [];
-  try {
+  {
     const scope = `workspace_id=eq.${workspace(rt)}`, first = new Map();
     for (let start = 0; start < ids.length; start += PAGE_SIZE) {
       for (const row of await pages(`/rest/v1/app_documents?${scope}&file_id=in.(${ids.slice(start, start + PAGE_SIZE).join(',')})&select=id,file_id,project_id,organization_id,category&order=created_at.asc,id.asc`, rt))
@@ -138,7 +204,7 @@ async function readFiledDocs(notes, rt) {
     const projectNames = await names('app_spaces', docs.map(row => row.project_id).filter(Boolean));
     const organizationNames = await names('app_suborganizations', docs.map(row => row.organization_id).filter(Boolean));
     return docs.map(row => ({id: row.id, file_id: row.file_id, project_id: row.project_id || null, organization_id: row.organization_id || null, category: row.category ?? null, project: {name: projectNames.get(row.project_id) || ''}, organization: {name: organizationNames.get(row.organization_id) || ''}}));
-  } catch { return []; }
+  }
 }
 // The organizations that hold this memo's attachments as documents, once each, in attachment order.
 export function filedOrganizations(note, docs = []) {
