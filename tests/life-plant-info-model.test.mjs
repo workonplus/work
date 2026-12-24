@@ -65,6 +65,8 @@ test('하루 상한: 실패한 시도도 세고, 안 물어본 식물이 먼저,
   const failed = Array.from({length: 7}, (_, i) => plant('f' + i, '2026-12-21T02:00:00Z'));
   assert.equal(m.triesOn(failed.map(n => m.readInfo(n)), today), 7);
   assert.equal(m.triesOn([{tried: '2026-12-20T14:59:00Z', at: null}, {tried: null, at: '2026-12-20T15:00:00Z'}], today), 1);
+  // 요청 4989번 ④: 남은 자리는 한 번 읽어 세고(0 아래로 내려가지 않음), 이 수 이하일 때만 다시 확인한다.
+  assert.equal(m.roomLeft([{tried: null, at: '2026-12-20T15:00:00Z'}], today), m.BG_DAILY - 1); assert.equal(m.roomLeft(failed.map(n => m.readInfo(n)), today, 3), 0); assert.ok(m.ROOM_RECHECK >= 1 && m.ROOM_RECHECK < m.BG_DAILY);
   assert.deepEqual(m.backlog([...failed, plant('o2', '2026-12-20T01:00:00Z'), plant('o1', '2026-12-19T01:00:00Z'), plant('n1'), plant('n2')], {today}), ['n1', 'n2', 'o1']);
 });
 
