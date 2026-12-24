@@ -185,7 +185,6 @@ on:
       - 'tests/resurface-model.test.mjs'
       - 'tests/ed-grips-model.test.mjs'
       - 'tests/app-gesture-model.test.mjs'
-      - 'tests/lock-origin.test.mjs'
       - 'tests/note-pick.test.mjs'
       - 'tests/note-work-mirror.test.mjs'
       - 'tests/note-file-drop.test.mjs'
@@ -312,8 +311,9 @@ on:
       - 'tests/overlap-weekly.test.mjs'
       - 'tests/overlap-paths.test.mjs'
       - 'tests/patch-patterns*'
-      - 'tests/ledger-merge-model.test.mjs'
-      - 'tests/ledger-fix-model.test.mjs'
+      - 'tests/unreached-app-files*'
+      - 'blog/**'
+      - 'share/**'
       - 'tests/ai-tone.test.mjs'
       - 'tests/brief-room-model.test.mjs'
       - 'tests/brief-run.test.mjs'
@@ -405,7 +405,6 @@ on:
       - 'tests/picker-panes.test.mjs'
       - 'tests/read-recs-schema.test.mjs'
       - 'supabase/migrations/20261201170000_read_recs.sql'
-      - 'tests/now-memos-model.test.mjs'
       - 'tests/now-hidden-model.test.mjs'
       - 'tests/text-highlights-model.test.mjs'
       - 'tests/body-edit-model.test.mjs'
@@ -639,7 +638,6 @@ on:
       - 'tests/resurface-model.test.mjs'
       - 'tests/ed-grips-model.test.mjs'
       - 'tests/app-gesture-model.test.mjs'
-      - 'tests/lock-origin.test.mjs'
       - 'tests/note-pick.test.mjs'
       - 'tests/note-work-mirror.test.mjs'
       - 'tests/note-file-drop.test.mjs'
@@ -766,8 +764,9 @@ on:
       - 'tests/overlap-weekly.test.mjs'
       - 'tests/overlap-paths.test.mjs'
       - 'tests/patch-patterns*'
-      - 'tests/ledger-merge-model.test.mjs'
-      - 'tests/ledger-fix-model.test.mjs'
+      - 'tests/unreached-app-files*'
+      - 'blog/**'
+      - 'share/**'
       - 'tests/ai-tone.test.mjs'
       - 'tests/brief-room-model.test.mjs'
       - 'tests/brief-run.test.mjs'
@@ -859,7 +858,6 @@ on:
       - 'tests/picker-panes.test.mjs'
       - 'tests/read-recs-schema.test.mjs'
       - 'supabase/migrations/20261201170000_read_recs.sql'
-      - 'tests/now-memos-model.test.mjs'
       - 'tests/now-hidden-model.test.mjs'
       - 'tests/text-highlights-model.test.mjs'
       - 'tests/body-edit-model.test.mjs'
@@ -1230,7 +1228,7 @@ jobs:
       - name: Check news daily limits count only what a person used (S69-72 등록)
         run: node --test tests/news-limit-count.test.mjs
       - name: Check outside statements and news clipping models (S47-9·S47-48 등록)
-        run: node --test tests/feed-old-tables-stop.test.mjs tests/outside-statements-model.test.mjs tests/news-clipping-model.test.mjs tests/news-feed-script.test.mjs tests/news-backfill-script.test.mjs tests/news-feed-date-source.test.mjs tests/news-feed-text.test.mjs tests/news-feed-keyword-take.test.mjs tests/news-feed-keyword-scan.test.mjs tests/news-rank.test.mjs tests/news-rank-fill.test.mjs tests/news-feed-keep-hours.test.mjs tests/news-feed-plan-order.test.mjs tests/news-topic-retention.test.mjs tests/news-topic-retention-more.test.mjs tests/news-topic-regions.test.mjs tests/news-feed-default-on.test.mjs tests/news-more-sources.test.mjs tests/news-reading-curation.test.mjs tests/outside-search-model.test.mjs tests/feed-shared-model.test.mjs tests/now-model.test.mjs tests/now-media-remove.test.mjs tests/now-memos-model.test.mjs tests/now-hidden-model.test.mjs tests/news-colors.test.mjs tests/news-name.test.mjs tests/news-fold.test.mjs tests/news-find-model.test.mjs tests/text-highlights-model.test.mjs tests/body-edit-model.test.mjs tests/body-edit-doc.test.mjs tests/select-bar-place-model.test.mjs tests/text-size-model.test.mjs tests/name-order.test.mjs tests/picker-panes.test.mjs
+        run: node --test tests/feed-old-tables-stop.test.mjs tests/outside-statements-model.test.mjs tests/news-clipping-model.test.mjs tests/news-feed-script.test.mjs tests/news-backfill-script.test.mjs tests/news-feed-date-source.test.mjs tests/news-feed-text.test.mjs tests/news-feed-keyword-take.test.mjs tests/news-feed-keyword-scan.test.mjs tests/news-rank.test.mjs tests/news-rank-fill.test.mjs tests/news-feed-keep-hours.test.mjs tests/news-feed-plan-order.test.mjs tests/news-topic-retention.test.mjs tests/news-topic-retention-more.test.mjs tests/news-topic-regions.test.mjs tests/news-feed-default-on.test.mjs tests/news-more-sources.test.mjs tests/news-reading-curation.test.mjs tests/outside-search-model.test.mjs tests/feed-shared-model.test.mjs tests/now-model.test.mjs tests/now-media-remove.test.mjs tests/now-hidden-model.test.mjs tests/news-colors.test.mjs tests/news-name.test.mjs tests/news-fold.test.mjs tests/news-find-model.test.mjs tests/text-highlights-model.test.mjs tests/body-edit-model.test.mjs tests/body-edit-doc.test.mjs tests/select-bar-place-model.test.mjs tests/text-size-model.test.mjs tests/name-order.test.mjs tests/picker-panes.test.mjs
       - name: Check reading recommend DB shape and app_now_interests readers (S73-147 READ-추천 ①)
         run: node --test tests/read-recs-schema.test.mjs
       - name: Check cloud files explorer model (FILES-클라우드탐색기 ④)
@@ -1525,7 +1523,7 @@ jobs:
         run: node --test tests/find-match-model.test.mjs
 
       - name: Ledger import checker (CSV·xlsx·import file, synthetic sheet)
-        run: node --test tests/ledger-import-model.test.mjs tests/ledger-browse-model.test.mjs tests/ledger-candidate-model.test.mjs tests/ledger-auto-model.test.mjs tests/calendar-ref-model.test.mjs tests/ledger-fix-model.test.mjs tests/overlap-model.test.mjs tests/overlap-paths.test.mjs tests/overlap-weekly.test.mjs tests/ledger-merge-model.test.mjs
+        run: node --test tests/ledger-import-model.test.mjs tests/ledger-browse-model.test.mjs tests/ledger-candidate-model.test.mjs tests/ledger-auto-model.test.mjs tests/calendar-ref-model.test.mjs tests/overlap-model.test.mjs tests/overlap-paths.test.mjs tests/overlap-weekly.test.mjs
 
       - name: Check diary OneDrive folder switches (JOURNAL-일기원드라이브, synthetic)
         run: node --test tests/diary-onedrive-folders.test.mjs
@@ -1717,7 +1715,7 @@ jobs:
         run: node --test tests/security/app-tasks-loaded-writes.test.mjs
 
       - name: Check domain routing and service worker registration
-        run: node --test tests/domain/bokdoong-router.test.mjs tests/domain/orgmove-pages-origin.test.mjs tests/domain/web2-pwa-registration.test.mjs tests/domain/nojoplus-share-short.test.mjs tests/domain/share-link-open.test.mjs tests/domain/cc-board.test.mjs tests/cc-board-history.test.mjs
+        run: node --test tests/domain/bokdoong-router.test.mjs tests/domain/orgmove-pages-origin.test.mjs tests/domain/web2-pwa-registration.test.mjs tests/domain/share-link-open.test.mjs tests/domain/cc-board.test.mjs tests/cc-board-history.test.mjs
 
       - name: Check Web2 report-only CSP and referrer policy (SEC-Web2CSP 1단계)
         run: node --test tests/web2-csp.test.mjs
@@ -1769,9 +1767,6 @@ jobs:
 
       - name: Check family remind rules (FAMILY-기억알림)
         run: node --test tests/family-remind-model.test.mjs
-
-      - name: Check call/telegram lock line origin rules (LOCK-가족기억줄)
-        run: node --test tests/lock-origin.test.mjs
 
       - name: Check forget note pick and append rules (FORGET-노트고르기)
         run: node --test tests/note-pick.test.mjs
@@ -1901,6 +1896,9 @@ jobs:
       # S71-74 UI-덮어쓰기땜질없애기: 넓은 MutationObserver·display:none!important·:has 숨김이 기준표보다 늘면 실패(AGENTS.md 5절).
       - name: Check patch-style overwrite patterns stay at or below baseline
         run: node --test tests/patch-patterns.test.mjs
+
+      - name: Check no new unreached app files (앱 점검 08)
+        run: node --test tests/unreached-app-files.test.mjs
 
       - name: UI-목록밀기 폰 목록 줄 밀기 셈·연결, UI-메뉴잘림
         run: node --test tests/row-swipe-model.test.mjs
@@ -2035,8 +2033,7 @@ jobs:
             app/meeting-ui.css; do
             test -f "$f"
           done
-          test -d app/legacy
-          test -f app/legacy/README.md
+          test ! -e app/legacy
           test ! -f app/meeting-assignee-picker.js
           test ! -f app/meeting-file-route.js
           test ! -f app/calendar-defaults.js

@@ -5,7 +5,6 @@ import {readFileSync} from 'node:fs';
 import {MEMO_TARGETS, MEMO_TYPES, MEMO_OPEN, MEMO_GROUPS, MEMO_LIMITS, memoFeature, memoDraft, titleCopy, memosOf, memoText, memoRows, memoGroupsPresent, keepMemoGroup,
   memoLink, memoSource, GONE_LINE, fromNoteComment, latestByTarget, isMemoTarget, memoMenuItems} from '../app/memo-model.mjs';
 import {menuRuleIssues, MENU_WORDS} from '../app/menu-words.mjs';
-import {tableEntries, mergeEntries, entryLine, memoHit} from '../app/now-memos-model.mjs';
 
 const N1 = '11111111-1111-4111-8111-111111111111', A1 = '22222222-2222-4222-8222-222222222222', R1 = '33333333-3333-4333-8333-333333333333';
 const M = (id, type, target, body, created_at, extra = {}) => ({id, target_type: type, target_id: target, target_title: null, body, created_at, updated_at: created_at, ...extra});
@@ -105,21 +104,6 @@ test('원문 하나의 메모: 시간순(오래된 것 위), 검색 글, 원문�
 test('옛 노트 댓글(새 표 적용 전에만 읽음) → 메모 모양, 종류·인용은 그대로 들고 감', () => {
   const m = fromNoteComment({id: 'c1', note_id: N1, kind: 'question', quote: null, body: '언제?', created_at: '2026-10-13T01:00:00Z'});
   assert.deepEqual(m, {id: 'c1', target_type: 'note', target_id: N1, target_title: null, body: '언제?', quote: null, kind: 'question', created_at: '2026-10-13T01:00:00Z', updated_at: '2026-10-13T01:00:00Z', legacy: true});
-});
-
-test('읽을 거리 [메모] 탭: 새 메모 + 옛 노트 메모를 글마다 한 줄로(더 최근 것), 줄 아래 첫 줄', () => {
-  const memos = [M(MID(1), 'news', A1, '새 메모 첫 줄\n둘째', '2026-11-25T00:00:00Z'), M(MID(2), 'news', A1, '옛것', '2026-11-20T00:00:00Z'), M(MID(3), 'note', N1, '노트 메모', '2026-11-26T00:00:00Z')];
-  const rows = tableEntries(memos, {articleOf: (t, id) => (id === A1 ? {id: A1, title: '기사'} : null)});
-  assert.equal(rows.length, 1, '노트 메모는 읽을 거리 줄이 아님');
-  assert.equal(rows[0].memo.id, MID(1));
-  assert.equal(entryLine(rows[0]), '새 메모 첫 줄');
-  const old = [{key: `news:${A1}`, note: {id: 'n', raw_text: '옛 노트 메모'}, type: 'news', id: A1, row: {id: A1, title: '기사'}, at: '2026-11-24T00:00:00Z'},
-    {key: `outside:${R1}`, note: {id: 'm', raw_text: '성명 메모'}, type: 'outside', id: R1, row: null, at: '2026-11-23T00:00:00Z'}];
-  const merged = mergeEntries(old, rows);
-  assert.deepEqual(merged.map(e => e.key), [`news:${A1}`, `outside:${R1}`]);
-  assert.equal(merged[0].memo.id, MID(1), '같은 글이면 더 최근 메모가 줄을 대표');
-  assert.equal(entryLine(merged[1]), '성명 메모');
-  assert.equal(memoHit(merged[0], '새메모'), true);
 });
 
 // MML1(요청 #3961): 메모 모아 보기 줄 ⋯ 메뉴 한 표 — MN 규칙(8줄 안쪽·항목 2개 이상·삭제는 맨 아래, 글자는 menu-words.mjs).

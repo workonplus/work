@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, relative} from 'node:path';
 import {httpUrl, driveOpenUrl} from '../../app/file-actions.js';
-import {HTML_SANDBOX} from '../../app/share-html-model.mjs';
 
 const read = p => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 
@@ -26,9 +25,10 @@ test('조직·프로젝트·옛 자료 목록은 저장된 drive_url을 거른 �
   for (const [name, src] of [['workplace-detail', wd], ['project-system-v3', ps]]) assert.doesNotMatch(src, /href="\$\{\w+\(x\.drive_url\)\}"/, name);
 });
 
-test('공유 HTML 격리 칸: 두 사본이 같고, 같은 주소 권한·위 창 이동 권한은 없다', () => {
-  const copy = /export const HTML_SANDBOX = '([^']+)'/.exec(read('share/share.js'))?.[1];
-  assert.equal(copy, HTML_SANDBOX);
+test('공유 HTML 격리 칸: 같은 주소 권한·위 창 이동 권한은 없다', () => {
+  // 앱 점검 08: 앱 쪽 사본(share-html-model.mjs)은 부르는 곳이 없어 지웠다. 값은 공유 화면(share/share.js) 한 곳뿐이다.
+  const HTML_SANDBOX = /export const HTML_SANDBOX = '([^']+)'/.exec(read('share/share.js'))?.[1];
+  assert.ok(HTML_SANDBOX);
   const flags = HTML_SANDBOX.split(/\s+/);
   for (const banned of ['allow-same-origin', 'allow-top-navigation', 'allow-top-navigation-by-user-activation', 'allow-modals', 'allow-downloads', 'allow-popups-to-escape-sandbox', 'allow-forms'])
     assert.equal(flags.includes(banned), false, banned);
