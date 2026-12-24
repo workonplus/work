@@ -248,7 +248,8 @@ export async function saveNoteTags(id, {tags, version}, rt = window.KPTURuntime,
 }
 // NRC1 노트 읽기 화면 체크(마크다운 노트): 글자만 바꾸는 저장 — 읽기 화면에서 체크 줄의 `[ ]`↔`[x]` 한 글자를 바꾼 글. 태그 저장과 같은 owner-RLS PATCH,
 // 읽은 판(updated_at)이 그대로일 때만(다른 곳에서 바뀌었으면 note_changed, 덮지 않음). 제목·서식(doc)·metadata는 보내지 않는다(마크다운 노트 그대로).
-export async function saveNoteLetters(id, {raw_text, version}, rt = window.KPTURuntime, now = new Date()) {
+// 이름: 옷장 메모의 saveNoteLetters(아래, 묻고 내 글로 저장하는 길)와 다른 길이라 이름을 따로 둔다 — 체크는 그사이 바뀌었으면 묻지 않고 최신 글을 다시 읽는다.
+export async function saveNoteCheckLetters(id, {raw_text, version}, rt = window.KPTURuntime, now = new Date()) {
   const text = validateNoteBody(raw_text);
   if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) throw Object.assign(new Error('노트를 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
   const where = `/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note&updated_at=eq.${encodeURIComponent(version)}&select=${noteFields()}`;

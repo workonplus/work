@@ -30,7 +30,7 @@ import { dateShortLabel } from './date-field.js';
 // basket.js owns the [메모 | 노트] switch and decides when this host is shown.
 import { createNoteBodies, carryBodies, hasBody, bodyAt, mergeNote } from './note-bodies.mjs'; // NFT1(요청 4855번): 목록은 가벼운 줄로 먼저, 글은 뒤에서 채운다
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
-import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteRows, readNoteLinks, readNoteDoc, detachNoteFile, saveNoteDoc, saveNoteLetters, renameNoteTitle, saveNoteTags, saveNoteDay, saveNoteProps, moveToBasket, noteState, validateNoteTitle, validateNoteBody, sortNotes, notePinnedAt, setNotePinned, setNoteFolderRef, setNoteParent, setNoteOrder, noteBlockEdit, setNoteBlockEdit, recordLinesOf, isOrgNote, isRecordLineNote } from './basket-data.js';
+import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteRows, readNoteLinks, readNoteDoc, detachNoteFile, saveNoteDoc, saveNoteCheckLetters, renameNoteTitle, saveNoteTags, saveNoteDay, saveNoteProps, moveToBasket, noteState, validateNoteTitle, validateNoteBody, sortNotes, notePinnedAt, setNotePinned, setNoteFolderRef, setNoteParent, setNoteOrder, noteBlockEdit, setNoteBlockEdit, recordLinesOf, isOrgNote, isRecordLineNote } from './basket-data.js';
 // NOTE-탐색기(2026-10-28 09:24·10:34·11:01): 폴더 안 폴더(app_note_folders, 100단), 한 줄 노트, 끌어 옮기기·선택 모드·되돌리기.
 import { readNoteFolders, createNoteFolder, updateNoteFolder, deleteNoteFolder, setNoteFolderColor, setNoteFolderSort, setNoteFolderProps, setNoteFolderTableView, trashWorkFolder } from './note-folders-data.js';
 import { isWorkFolder, isWorkRoot, isWorkChild, workRootOf, workMoveBlock, canMoveWork, workErrorKind, WORK_TAG, WORK_OPEN_LABEL } from './note-work-mirror.mjs'; // WORKNOTE PR-2: 업무 자료 거울 폴더(서버 표시) 알아보기·옮길 곳 규칙·말
@@ -2209,7 +2209,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   let readPick = null, editPick = null, editTagList = null;
   // NRC1 읽기 화면 체크(note-read-check.js): 주인의 노트 읽기 화면에서만 붙인다 — 수정 중·다른 저장 중·사진 올리는 중·가져오는 중에는 누르지 못하고,
   // 기록 노트(날짜 줄이 있는 노트 — 저장이 조직 기록까지 고치는 서버 함수라 [수정]으로만)는 붙이지 않아 지금처럼 보기만 한다. 저장한 답은 [저장]과 같이 목록·머리 줄에 반영한다.
-  const readChecks = createReadChecks({rt, getNote:id => notes.find(n => n.id === id) || null, saveDoc:saveNoteDoc, saveLetters:saveNoteLetters,
+  const readChecks = createReadChecks({rt, getNote:id => notes.find(n => n.id === id) || null, saveDoc:saveNoteDoc, saveLetters:saveNoteCheckLetters,
     usable:id => !!selected && selected.id === id && !editing && !busy && !waitLine.going(id) && !isImporting(id),
     apply:(id, saved) => { notes = notes.map(n => n.id === id ? saved : n); if (selected?.id === id && !editing) { selected = saved; paintMeta(); } renderList(); pubPhotos(saved); },
     say:text => say(text), toast:text => showToast(text), reload:() => { void reload(); }});
