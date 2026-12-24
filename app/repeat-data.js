@@ -127,6 +127,19 @@ export async function patchStepsDay(id, data, updatedAt, rt = window.KPTURuntime
   const rows = await rt.api(`/rest/v1/app_repeat_entries?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}&updated_at=eq.${enc(updatedAt)}&select=${ENTRY_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body: {data}});
   return Array.isArray(rows) ? rows[0] || null : null;
 }
+// HLTH-달리기(요청 4321번): from~to의 거리 기록 줄을 휴지통 줄까지 읽는다(지운 달리기가 다시 들어오지 않게 견줄 재료 — 화면에 그리지 않는다).
+export async function readRunMarks({from, to}, rt = window.KPTURuntime) {
+  const rows = await rt.api(`/rest/v1/app_repeat_entries?workspace_id=eq.${enc(wsId(rt))}&day=gte.${enc(from)}&day=lte.${enc(to)}&kind=eq.distance&select=id,track_id,day,data,deleted_at,updated_at&order=day.asc,created_at.asc&limit=2000`);
+  if (!Array.isArray(rows)) throw new Error('달리기 기록을 읽지 못했어요.');
+  return rows;
+}
+// 폰에서 온 새 달리기들을 한 요청으로 넣는다(list = [{day, data}]). 겹치면(다른 기기가 먼저 넣음, 23505) 서버가 모두 거절한다.
+export async function addRunRows(trackId, list, rt = window.KPTURuntime) {
+  const workspace_id = wsId(rt), body = list.map(({day, data}) => ({workspace_id, track_id: trackId, day, kind: 'distance', data, sort: 0}));
+  const rows = await rt.api(`/rest/v1/app_repeat_entries?select=${ENTRY_FIELDS}`, {method: 'POST', prefer: 'return=representation', body});
+  if (!Array.isArray(rows) || rows.length !== list.length) throw new Error('달리기를 저장하지 못했어요.');
+  return rows;
+}
 export const trashEntry = (id, rt) => updateEntry(id, {deleted_at: new Date().toISOString()}, rt);
 // MEALPHOTO(요청 4344): 기록 줄 사진 가리키기(기존 photo 칸, 1~4개 {src:'ph'|'att', id} — 서버 검사 private.app_repeat_photo_ok). 사진 바이트는 보내지 않는다.
 export const setEntryPhoto = (id, photo, rt) => updateEntry(id, {photo: photo ?? null}, rt);
