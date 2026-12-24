@@ -123,7 +123,7 @@ html.diary-viewer-open,html.diary-viewer-open body{ overflow:hidden; }
 #appView :is(#diaryView,#photosView) .diary-viewer-near-word{ flex:none; white-space:pre; opacity:.75; }
 #appView :is(#diaryView,#photosView) .diary-viewer-near-text{ min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 #appView :is(#diaryView,#photosView) .diary-viewer-near-count{ flex:none; opacity:.5; font-variant-numeric:tabular-nums; }
-#appView :is(#diaryView,#photosView) .diary-viewer-near-step{ flex:none; min-width:var(--ds-field-height); min-height:var(--ds-field-height); border:0; background:none; color:inherit; font:inherit; opacity:.45; cursor:pointer; }
+#appView :is(#diaryView,#photosView) .diary-viewer-near-step{ flex:none; width:var(--ds-field-height); height:var(--ds-field-height); min-width:var(--ds-field-height); min-height:var(--ds-field-height); padding:0; border:0; background:none; color:inherit; font:inherit; opacity:.45; cursor:pointer; }
 #appView :is(#diaryView,#photosView) .diary-viewer-near-step:disabled{ opacity:.15; cursor:default; }
 #appView :is(#diaryView,#photosView) .diary-viewer-near :is([hidden]){ display:none; }
 #appView :is(#diaryView,#photosView) .diary-viewer-hint{ margin:0; padding:2px 16px 0; text-align:center; font-size:var(--ds-compact-text); color:var(--ds-photo-ink); opacity:.6; }

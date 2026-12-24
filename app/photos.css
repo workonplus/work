@@ -441,3 +441,24 @@
 .photos-name-modal .photos-name-cover{ display:grid; place-items:center; min-width:0; height:auto; min-height:0; margin:0; padding:2px; border:0; border-radius:8px; background:none; box-shadow:none; }
 #appView #photosView .photos-act [data-photos-act-personmove]:not([hidden]),#appView #photosView .photos-act [data-photos-act-personnot]:not([hidden]){ flex:1 0 auto; }
 #appView #photosView .photos-act :is([data-photos-act-personmove],[data-photos-act-personnot]) .kptu-act-tx{ white-space:nowrap; }
+
+/* PHOTO-더하기 P7 [업무 기록에 넣기…] 판(photo-to-record.js, 요청 4180번 ①-7): 머리 → '조직 기록 | 사업 보고' → ＋ 새로 쓰기(맨 위 고정) → 찾기 → 그 무렵 줄.
+   줄은 테두리 없는 글자 줄, 목록 칸 높이는 미리 잡는다(늦게 온 목록이 위 줄을 밀지 않게). 크기·글자는 기준값만. */
+.ptr-head{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); }
+.ptr-head b{ flex:1; min-width:0; font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); }
+.ptr-sides{ display:flex; align-items:center; min-height:var(--ds-bar-touch); }
+.ptr-sides[hidden]{ display:none; }
+.ptr-new{ display:flex; align-items:center; min-height:var(--ds-bar-touch); }
+#appView .ptr-new button{ color:var(--kptu-ink); font-size:var(--ds-text-row); }
+#appView .ptr-find{ box-sizing:border-box; width:100%; height:var(--ds-bar-touch); margin:0; font-size:var(--ds-text-row); }
+.ptr-list{ min-height:30dvh; display:flex; flex-direction:column; padding-bottom:var(--ds-gap-bar); }
+.ptr-sec{ margin:var(--ds-gap-pane) 0 var(--ds-chip-row-gap); color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); }
+#appView .ptr-sheet button.ptr-row{ display:flex; align-items:center; width:100%; min-height:var(--ds-bar-touch); color:var(--kptu-ink); font-size:var(--ds-text-row); text-align:left; white-space:normal; }
+.ptr-row-text{ display:flex; flex:1 1 0; flex-direction:column; min-width:0; }
+.ptr-row-text b{ font-weight:var(--ds-weight-medium); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.ptr-row-text span,.ptr-ask-row span{ color:var(--kptu-muted); font-size:var(--ds-text-meta); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.ptr-ask{ margin:var(--ds-gap-pane) 0 var(--ds-chip-row-gap); font-size:var(--ds-text-row); }
+.ptr-ask-row{ display:flex; flex-direction:column; min-width:0; margin:0 0 var(--ds-gap-pane); font-size:var(--ds-text-row); }
+.ptr-ask-row b{ font-weight:var(--ds-weight-medium); }
+#appView .ptr-text{ box-sizing:border-box; width:100%; margin:0; font-size:var(--ds-text-row); }
+.ptr-foot{ display:flex; justify-content:flex-end; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); align-items:center; padding:var(--ds-gap-bar) 0; }

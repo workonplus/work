@@ -2098,6 +2098,7 @@ function runStripAct(id, item, btn) {
     case 'down': return downloadOne(item);
     case 'diary': return sendItemsTo(id, [item], btn);
     case 'plant': return toPlant([item], btn);
+    case 'record': return toRecord([item], btn);
     case 'move': return openPick(btn, {kind:'photos', ids:[item.id]});
     case 'tag': return openPick(btn, {kind:'tag', items:[item]});
     case 'untag': return untagPicked([item]);
@@ -2297,6 +2298,8 @@ function actAvail(id, group, on = true) {
     // S71-62 PHOTO-설명: 구글 드라이브 사진만(드라이브 파일 '설명' 칸에 저장). 다른 출처·권한 없음은 흐리게 + 까닭 한 줄.
     // 폰·원드라이브 사진에는 항목이 없다(저장할 곳 없음). 구글 드라이브 사진인데 권한이 없으면 흐리게 + 까닭 한 줄.
     case 'desc': { const gdOne = group.length === 1 && group[0].kind === 'gdrive'; return {hidden: !(on && gdOne), disabled: busy && gdUsable(), ...(gdOne && !gdUsable() ? {why: photoOffWhy('desc', 'gdrive')} : {})}; }
+    // PHOTO-더하기 P7(요청 4180번 ①-7): 운영자 작업공간만(recordOn), 휴지통 칸에는 없다. 동영상만이면 흐리게(넣을 사진이 없음).
+    case 'record': return {hidden: !(on && recordOn() && !inTrash), disabled: none || !group.some(x => !x.video)};
     case 'descAdd': { const anyGd = group.some(x => x.kind === 'gdrive'); return {hidden: !on || inTrash || !anyGd, disabled: busy && gdUsable(), ...(anyGd && !gdUsable() ? {why: photoOffWhy('desc', 'gdrive')} : {})}; }
     default: return {};
   }
@@ -2305,6 +2308,7 @@ function actAvail(id, group, on = true) {
 // [더보기] 항목 → 고른 사진들에 같은 동작(예전 아래 줄 버튼이 하던 일).
 function runBarItem(id, btn) {
   switch (id) {
+    case 'record': return toRecord(sendablePicked(), btn, {fromPick:true});
     case 'tag': return openPick(btn, {kind:'tag', items:pickedItems()});
     case 'untag': return untagPicked();
     case 'restore': return restorePicked();
@@ -2494,6 +2498,21 @@ async function toPlant(list, trigger, {fromPick = false} = {}) {
   part.openPlantPick(trigger, {items, rt, fileOf:itemFile, copiesOf:item => copiesOf(item, copyMap), leave:leaveForPlant,
     over:fromPick && pickedItems().filter(x => !x.video).length > SHARE_MAX,
     done:() => { if (fromPick && releaseAfter('plant', true) && select.active && sendablePicked().map(x => x.id).join() === ids) { select.stop(); paintSelect(); } }});
+}
+// PHOTO-더하기 P7(요청 4180번 ①-7, 설계 docs/design/photo-more-features.md 7절): [업무 기록에 넣기…] — 크게 보기 [더보기]·고르기 [메뉴]·사진 메뉴가 같은 판(photo-to-record.js, 처음 누를 때 불러옴).
+// 운영자 작업공간만(서버 허용 photo_people, 요청 5071번) — 아니면 항목 자체가 없다. 사진 원본은 그대로(사본을 붙임), 고르기는 줄에 다 세운 뒤에만 푼다.
+const recordOn = () => !!featuresNow(rt)?.includes(PEOPLE_FEATURE);
+let recordLoad = null;
+const recordModule = () => (recordLoad ||= import('./photo-to-record.js').catch(error => { recordLoad = null; throw error; }));
+async function toRecord(list, trigger, {fromPick = false} = {}) {
+  if (!recordOn()) return;
+  const items = (list || []).filter(x => x && !x.video).slice(0, SHARE_MAX), ids = items.map(x => x.id).join();
+  if (!items.length) { notify('넣을 사진이 없어요(동영상은 넣을 수 없어요).'); return; }
+  let part;
+  try { part = await recordModule(); } catch { notify('넣을 곳 목록을 열지 못했어요. 잠시 뒤 다시 해 주세요.', {error:true}); return; }
+  part.openRecordPick(trigger, {items, rt, fileOf:itemFile, leave:leaveForPlant,
+    over:fromPick && pickedItems().filter(x => !x.video).length > SHARE_MAX,
+    done:() => { if (fromPick && releaseAfter('record', true) && select.active && sendablePicked().map(x => x.id).join() === ids) { select.stop(); paintSelect(); } }});
 }
 function plantsIn(item) {
   const read = () => plantPart.plantsOfPhoto(item, {rt, copies:copiesOf(item, copyMap)});
@@ -4484,7 +4503,7 @@ const gdMenu = createAnchoredMenu({id:'photosGdMenu', className:'od-link-menu', 
 function sendMenuBtns(id) {
   const it = (shownList() || []).find(x => x.id === id);
   if (tab === 'trash' || !it || it.video) return [];
-  return [String(id).startsWith('gd:') ? '' : menuBtn('data-pm-star', PHOTO_ACT_TEXT.star), canShare() || wideShare() ? menuBtn('data-pm-share', PHOTO_ACT_TEXT.share) : '', menuBtn('data-pm-diary', PHOTO_ACT_TEXT.diary), lifeShown() ? menuBtn('data-pm-plant', PHOTO_ACT_TEXT.plant) : ''];
+  return [String(id).startsWith('gd:') ? '' : menuBtn('data-pm-star', PHOTO_ACT_TEXT.star), canShare() || wideShare() ? menuBtn('data-pm-share', PHOTO_ACT_TEXT.share) : '', menuBtn('data-pm-diary', PHOTO_ACT_TEXT.diary), lifeShown() ? menuBtn('data-pm-plant', PHOTO_ACT_TEXT.plant) : '', recordOn() ? menuBtn('data-pm-record', PHOTO_ACT_TEXT.record) : ''];
 }
 const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-menu', label:'사진 메뉴', historyKey:'kptuPhotosPhotoMenu',
   key:t => t.dataset.photosId || '',
@@ -4505,11 +4524,12 @@ const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-m
     if (b.matches('[data-pm-select]')) { if (!select.active) startSelect(it); else { for (const id of cellIds(it.id)) select.add(id); paintSelect(); } return; }
     // S48-56: 우클릭 [별표]·[공유]·[일기에 넣기] = 고른 사진 아래 줄과 같은 동작(고르지 않은 사진이면 그 한 장만 골라서).
     // SHARE-노트로(2026-11-28 사용자 결정): 사진 '업데이트로 보내기'(잊지 말기로 보냄)는 없앴다.
-    if (b.matches('[data-pm-star],[data-pm-share],[data-pm-diary],[data-pm-plant]')) {
+    if (b.matches('[data-pm-star],[data-pm-share],[data-pm-diary],[data-pm-plant],[data-pm-record]')) {
       if (!select.active || !select.has(it.id)) { select.stop(); select.start([it.id], it.id); paintSelect(); }
       if (b.matches('[data-pm-star]')) return starPicked();
       if (b.matches('[data-pm-share]')) return shareButton(trigger);
       if (b.matches('[data-pm-plant]')) return toPlant(sendablePicked(), trigger, {fromPick:true});
+      if (b.matches('[data-pm-record]')) return toRecord(sendablePicked(), trigger, {fromPick:true});
       return sendPickedTo('diary', trigger);
     }
     if (b.matches('[data-pm-rename]')) return gdRenamePhoto(it);
