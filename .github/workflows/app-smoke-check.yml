@@ -2026,10 +2026,10 @@ jobs:
             app/auth-service.js app/capabilities.js app/login/index.html app/login/login.js \
             app/team.js app/topbar-actions.js app/topbar-actions.css \
             app/profile-settings.js app/profile-settings.css \
-            app/task-workflow.js app/task-row-view.js app/task-layout.js app/task-layout.css app/google-tasks.js app/google-tasks.css app/meeting-round-detail.js app/compact-list.css \
+            app/task-workflow.js app/task-layout.css app/google-tasks.js app/google-tasks.css app/meeting-round-detail.js app/compact-list.css \
             app/project-system-v3.js app/project-system-v3.css app/project-catalog.js app/project-catalog-model.mjs \
             app/calendar-month-view.js app/calendar-plus.js app/calendar-persistence.js app/calendar-interactions-v2.js app/calendar-mobile-ui.js app/calendar-day-overflow.js app/calendar-ui.css \
-            app/workflow-ai-v3.js app/workplace-report.js \
+            app/workplace-report.js \
             app/meeting-ui.css; do
             test -f "$f"
           done
@@ -2102,12 +2102,11 @@ jobs:
           if grep -Eq "teamManageTop|ccMessageTop|userBadge" app/topbar-actions.js; then echo 'removed personal or message action returned to the topbar'; exit 1; fi
 
           if grep -Eq "function taskProjectOptions|function taskProjectRows|function openTaskModal|saveTaskBtn.*saveTask|dataset\.taskToggle" app/team.js; then echo 'legacy task ownership returned to team.js'; exit 1; fi
-          if grep -Eq "teamAssigned|팀에서 부여된 할 일|팀에서 부여 · 회의|내가 추가" app/task-layout.js; then echo 'team assignment task concept returned'; exit 1; fi
+          # 앱 점검 08: 옛 할 일 화면 파일(task-layout.js·task-row-view.js)은 부르는 곳이 없어 지웠다 — 되살아나지 않는다.
+          test ! -e app/task-layout.js
+          test ! -e app/task-row-view.js
+          if grep -Eq "팀에서 부여된 할 일|팀에서 부여 · 회의" app/google-tasks.js app/task-workflow.js; then echo 'team assignment task concept returned'; exit 1; fi
           if grep -Eq "meeting-action-assignee|mrdTaskAssignee|MRD_TEAM|mrdMemberOptions" app/task-workflow.js app/meeting-round-detail.js app/index.html; then echo 'meeting assignee selector returned'; exit 1; fi
-          grep -q "function openCreate(projectId='')" app/task-layout.js
-          grep -q "function projectOptions(selected='')" app/task-layout.js
-          grep -q "metadata?.project_system==='v2'" app/task-layout.js
-          grep -q "window.KPTUTaskLayout={openTask,openCreate}" app/task-layout.js
           # Project task add creates a Google task linked to the project (TASK-구현 PR 4).
           grep -q "g.openEditor(null,{links:\[{project_id:current.id}\]})" app/project-system-v3.js
           if grep -q "할 일은 하위 프로젝트에 연결됩니다" app/project-system-v3.js; then echo 'top-level project task guard returned'; exit 1; fi
@@ -2278,15 +2277,8 @@ jobs:
       - name: Check task single-render invariants
         run: |
           set -e
-          grep -q "const r=\$('#taskList')" app/task-layout.js
-          grep -q "r.innerHTML=group('mine'" app/task-layout.js
-          grep -q "btn.onclick=saveTask" app/task-layout.js
-          grep -q "window.__KPTU_TASK_LAYOUT_READY__" app/task-layout.js
           grep -q "taskList.insertAdjacentElement('afterend',sec)" app/google-tasks.js
-          if grep -q "tlTaskSections\|original.style.display\|insertAdjacentElement('afterend'" app/task-layout.js; then echo 'task screen returned to sibling overlay'; exit 1; fi
           if grep -q "tlTaskSections\|MutationObserver\|createElement('style')\|createElement(\"style\")" app/google-tasks.js; then echo 'Google Tasks returned to post-render correction'; exit 1; fi
-          if grep -q "MutationObserver" app/task-layout.js; then echo 'task layout returned to mutation polling'; exit 1; fi
-          if grep -q "createElement('style')\|createElement(\"style\")" app/task-layout.js; then echo 'task layout styles must remain static'; exit 1; fi
 
       - name: Check removed member and message UI
         run: |
@@ -2383,11 +2375,10 @@ jobs:
       - name: Check retained non-project feature invariants
         run: |
           set -e
-          test -f app/workflow-ai-v3.js
+          test ! -e app/workflow-ai-v3.js
           if grep -q "workflow-ai-v3.js" app/loader-v2.js app/view-loader.js; then echo 'retired meeting AI workflow returned to active loader'; exit 1; fi
           if grep -q 'mobile-dock.js' app/loader-v2.js app/view-loader.js; then echo 'obsolete personal dock returned'; exit 1; fi
           if grep -q "notification-center-ui" app/view-loader.js; then echo 'notification loader returned'; exit 1; fi
-          grep -q "완료된 할 일" app/task-layout.js
           if grep -q "project-create-submit.js\|legacy/" app/loader-v2.js app/view-loader.js; then echo 'duplicate legacy shim loaded'; exit 1; fi
 
       - name: Static HTTP smoke test
@@ -2400,7 +2391,7 @@ jobs:
             app/ app/login/ app/app.js app/loader-v2.js app/auth-service.js app/capabilities.js \
             app/compact-list.css \
             app/topbar-actions.js app/topbar-actions.css app/profile-settings.js app/profile-settings.css \
-            app/task-layout.js app/task-layout.css app/google-tasks.js app/google-tasks.css app/library-upload.js app/library-upload.css app/project-system-v3.js app/project-system-v3.css app/workflow-ai-v3.js \
+            app/task-layout.css app/google-tasks.js app/google-tasks.css app/library-upload.js app/library-upload.css app/project-system-v3.js app/project-system-v3.css \
             app/task-workflow.js app/meeting-round-detail.js app/calendar-month-view.js app/calendar-plus.js app/calendar-persistence.js app/calendar-interactions-v2.js app/calendar-mobile-ui.js app/calendar-day-overflow.js \
             app/styles.css app/meeting-ui.css app/calendar-ui.css; do
             curl --fail --silent "http://127.0.0.1:8123/$path" >/dev/null

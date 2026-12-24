@@ -9,9 +9,8 @@ const promise = {summary: '상대 측 자료 송부 약속', due: '2026-10-10', 
 
 // HOME-업무일지홈: 옛 홈·업무일지 챙길 것 상자는 없앴다. 쓰기요청 문구 복사는 정리함 하나다.
 test('the inbox copies the 쓰기요청 text (one place)', async () => {
-  const inbox = await read('inbox-todos.js'), card = await read('todo-radar.js');
+  const inbox = await read('inbox-todos.js'); // 옛 홈 상자 파일(todo-radar.js)은 앱 점검 08에서 지웠다
   assert.match(inbox, /ledgerRequestText\(p\)/);
-  assert.doesNotMatch(card, /ledgerRequestText/);
   assert.match(radar.ledgerRequestText(promise), /^쓰기요청\n- 종류: 약속\(상대·제3자\)\n- 내용: 상대 측 자료 송부 약속\n- 기한: 2026-10-10/);
 });
 
