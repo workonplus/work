@@ -13,7 +13,7 @@ import {noteLineTitle} from './note-tree.mjs';
 import {notify} from './small-notice.js';
 import {fitAll} from './auto-grow.js';
 import {waitInlineHtml} from './wait-state.js';
-import {ROWS, FIELD_LABEL, TEXT_FIELDS, WINTER_PLACES, readInfo, BG_DAILY, hasFacts, canTry, markTry, triesOn, mergeFill, editInfo, changedValues, rowParts, infoLinks, backlog, nameKey, seoulDayOf} from './life-plant-info-model.mjs';
+import {ROWS, FIELD_LABEL, TEXT_FIELDS, WINTER_PLACES, readInfo, ROOM_RECHECK, roomLeft, hasFacts, canTry, markTry, mergeFill, editInfo, changedValues, rowParts, infoLinks, backlog, nameKey, seoulDayOf} from './life-plant-info-model.mjs';
 
 const FN = '/functions/v1/plant-info';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -89,7 +89,7 @@ export function createPlantInfo({rt = window.KPTURuntime, noteOf, put}) {
   }
   async function fill(job) {
     if (job.scope !== scope()) return;
-    if (job.bg && !await roomToday()) { for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i].bg) waiting.splice(i, 1); return; }
+    if (job.bg && !await takeRoom()) { for (let i = waiting.length - 1; i >= 0; i--) if (waiting[i].bg) waiting.splice(i, 1); return; }
     const note = noteOf(job.id); if (!note || job.scope !== scope()) return;
     const name = noteLineTitle(note); let go = false;
     busy.add(job.id); paint(note);
@@ -110,7 +110,18 @@ export function createPlantInfo({rt = window.KPTURuntime, noteOf, put}) {
     }
   }
   // 하루 상한은 서버에 적힌 시도로 센다. 확인하지 못하면 저절로 채우지 않는다.
-  const roomToday = () => readPlantTries(rt).then(rows => triesOn(rows, today()) < BG_DAILY, () => false);
+  // 한 그루마다 다시 묻지 않는다(요청 4989번 ④ — 빈 식물이 있는 날 첫 열기 요청이 13 → 53이었다): 한 번 읽어 남은 자리를 세고 쓸 때마다 줄인다.
+  // 남은 자리가 ROOM_RECHECK 아래로 줄었을 때만 서버를 다시 읽는다(다른 기기가 함께 채우고 있어도 상한을 크게 넘지 않게). 날짜·계정이 바뀌면 처음부터.
+  let room = null; // {key, left}
+  async function takeRoom() {
+    const key = `${scope()}:${today()}`;
+    if (!room || room.key !== key || room.left <= ROOM_RECHECK) {
+      try { room = {key, left: roomLeft(await readPlantTries(rt), today())}; } catch { room = null; return false; }
+    }
+    if (room.left <= 0) return false;
+    room.left -= 1;
+    return true;
+  }
   // 목록을 읽은 뒤: 빈 식물을 하루 10그루까지 차례로(사용자 화면에 단추 없음).
   function queue(notes) {
     const ids = backlog(notes, {today: today(), tried: new Set(notes.filter(n => tried.has(triedKey(n))).map(n => n.id))});
