@@ -54,3 +54,79 @@ test('이미 없는 글은 저장됐다고 하지 않고, 판이 계속 움직�
   await assert.rejects(saveIfSame({read: async () => ({}), same: () => true, write: async () => { throw Object.assign(new Error('거부'), {status: 403}); }}), {status: 403});
   assert.equal(versionGuard(null), '&updated_at=is.null'); assert.equal(versionGuard('2026-12-24T00:00:00+00:00'), '&updated_at=eq.2026-12-24T00%3A00%3A00%2B00%3A00');
 });
+
+// ── 칸 하나둘 저장(saveColumns)·연달아 저장(createRowQueue) ──
+import {saveColumns, saveAsking, createRowQueue, changedOnly, sameValue} from '../app/save-guard.mjs';
+// 가짜 서버: 주소에 붙은 조건(id·updated_at·칸 값)이 모두 맞아야 고친다.
+function table(row) {
+  const log = {row, gets: 0, patches: 0, paths: []};
+  log.api = async (path, options = {}) => {
+    const q = new URL(path, 'https://x.invalid').searchParams; log.paths.push(path);
+    if (options.method !== 'PATCH') { log.gets++; return log.row ? [structuredClone(log.row)] : []; }
+    const hit = log.row && [...q].every(([k, v]) => k === 'select' || (v === 'is.null' ? log.row[k] == null : v === `eq.${log.row[k]}`));
+    if (!hit) return [];
+    log.patches++; Object.assign(log.row, options.body); return [structuredClone(log.row)];
+  };
+  return log;
+}
+const LINE = () => ({id: 'l', title: '처음', summary: null, year: 2026, updated_at: 'T0'});
+const put = (s, body, more = {}) => saveColumns({api: s.api, at: '/rest/v1/x?id=eq.l', base: LINE(), body, ...more});
+
+test('칸 저장: 그대로면 읽지 않고 바로 저장하고, 다른 칸만 바뀌었으면 한 번 읽어 저장한다', async () => {
+  const s = table(LINE()); assert.equal((await put(s, {title: '내 것', updated_at: 'T1'})).title, '내 것'); assert.deepEqual([s.gets, s.patches], [0, 1]);
+  const o = table({...LINE(), summary: '남의 요약', updated_at: 'T9'}); await put(o, {title: '내 것', updated_at: 'T1'});
+  assert.deepEqual([o.row.title, o.row.summary, o.gets, o.patches], ['내 것', '남의 요약', 1, 1]);
+});
+test('칸 저장: 고치려는 칸이 바뀌었으면 멈추고, 없는 줄은 저장됐다고 하지 않고, 이미 같은 글이면 막지 않는다', async () => {
+  for (const versioned of [true, false]) {
+    const s = table({...LINE(), title: '남의 것', updated_at: versioned ? 'T9' : 'T0'});
+    await assert.rejects(put(s, {title: '내 것'}, {versioned}), e => e.code === 'note_changed' && e.fresh.title === '남의 것'); assert.equal(s.patches, 0);
+    await assert.rejects(put(table(null), {title: '내 것'}, {versioned}), e => e.code === 'note_missing');
+    assert.equal((await put(table({...LINE(), title: '내 것', updated_at: 'T9'}), {title: '내 것'}, {versioned})).title, '내 것');
+  }
+  // 판을 옮기지 않고 칸만 바꾼 쓰기도 잡는다. 견줄 칸(check)만 본다.
+  await assert.rejects(put(table({...LINE(), title: '남의 것'}), {title: '내 것'}), e => e.code === 'note_changed');
+  assert.equal((await put(table({...LINE(), year: 1, updated_at: 'T9'}), {title: '내 것', year: 2}, {check: ['title']})).year, 2);
+});
+test('칸 저장: 긴 글과 묶음 값은 주소에 싣지 않고 먼저 읽어 견준다', async () => {
+  const long = '가'.repeat(2000), s = table({...LINE(), summary: long, updated_at: undefined});
+  await saveColumns({api: s.api, at: '/rest/v1/x?id=eq.l', base: {...LINE(), summary: long}, body: {summary: '짧게'}, versioned: false});
+  assert.equal(s.row.summary, '짧게'); assert.equal(s.gets, 1); assert.ok(s.paths.every(p => p.length < 400));
+  assert.ok(sameValue({a: 1, b: null}, {b: '', a: 1})); assert.ok(!sameValue({a: [1, 2]}, {a: [2, 1]}));
+  assert.deepEqual(changedOnly({title: '처음', summary: '', year: 2027}, LINE()), {year: 2027});
+});
+test('연달아 고친 내 앞 값은 그사이 바뀜이 아니다 — 앞 저장이 도는 중이어도, 답이 끊겼어도', async () => {
+  const s = table(LINE()), queue = createRowQueue(); let cut = false;
+  const api = async (p, o) => { await new Promise(r => setTimeout(r, 5)); const out = await s.api(p, o); if (cut && o?.method === 'PATCH') { cut = false; throw new Error('끊김'); } return out; };
+  const save = (from, to) => queue('l', {title: from}, {title: to}, seen => saveColumns({api, at: '/rest/v1/x?id=eq.l', base: {...LINE(), title: from}, body: {title: to, updated_at: to}, seen}));
+  await Promise.all([save('처음', '하나'), save('하나', '둘')]); assert.equal(s.row.title, '둘');
+  cut = true; await assert.rejects(save('둘', '셋')); await save('둘', '넷'); assert.equal(s.row.title, '넷'); // 화면은 '둘'로 되돌렸지만 서버에는 '셋'
+  s.row.title = '남의 것'; s.row.updated_at = 'T9'; await assert.rejects(save('넷', '다섯'), e => e.code === 'note_changed');
+});
+
+// 식사·운동 기록 줄(repeat-data.js): 저장이 실패한 뒤 목록을 다시 읽어도, 그사이 다른 기기가 고친 기록을 [다시 시도]가 묻지 않고 덮지 않는다.
+test('기록 줄: 저장 실패 → 다른 기기가 고침 → 목록 다시 읽기 → 다시 저장은 note_changed, 고른 뒤에는 그 줄 위에 저장', async () => {
+  const {readEntries, updateEntry} = await import('../app/repeat-data.js');
+  const row = {id: 'e-hold', track_id: 't', day: '2026-12-24', kind: 'distance', data: {meters: 3000}, photo: null, deleted_at: null, updated_at: '2026-12-24T00:00:00+00:00'};
+  let fail = 0, n = 0; const patches = [];
+  const rt = {context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w'}})}, api: async (path, options = {}) => {
+    const q = new URL(path, 'https://x.invalid').searchParams;
+    if ((options.method || 'GET') === 'GET') return [structuredClone(row)];
+    if (fail) { fail--; throw new Error('합성 실패'); }
+    if (q.get('updated_at') && q.get('updated_at') !== `eq.${row.updated_at}`) return [];
+    patches.push(options.body); Object.assign(row, structuredClone(options.body), {updated_at: `2026-12-24T01:00:0${++n}+00:00`}); return [structuredClone(row)];
+  }};
+  const read = () => readEntries({from: '2026-12-01', to: '2026-12-31', kinds: ['distance']}, rt);
+  await read();
+  fail = 1; await assert.rejects(updateEntry('e-hold', {data: {meters: 4000}}, rt), /합성 실패/);
+  Object.assign(row, {data: {meters: 9000}, updated_at: '2026-12-24T00:30:00+00:00'}); await read(); // 다른 기기가 고치고, 화면이 목록을 다시 읽음
+  await assert.rejects(updateEntry('e-hold', {data: {meters: 4000}}, rt), e => e.code === 'note_changed' && e.fresh.data.meters === 9000);
+  assert.equal(row.data.meters, 9000); assert.equal(patches.length, 0);
+  // 그대로 두기로 한 뒤 또 바뀌고 목록을 다시 읽었으면, [내 글로 저장]도 다시 묻는다.
+  Object.assign(row, {data: {meters: 9900}, updated_at: '2026-12-24T00:40:00+00:00'}); await read();
+  await assert.rejects(updateEntry('e-hold', {data: {meters: 4000}}, rt), e => e.code === 'note_changed' && e.fresh.data.meters === 9900);
+  const saved = await updateEntry('e-hold', {data: {meters: 4000}}, rt); assert.equal(saved.data.meters, 4000); assert.equal(row.data.meters, 4000);
+  // 저장된 뒤에는 다시 읽은 줄이 기준이다(혼자 고치면 묻지 않는다).
+  Object.assign(row, {photo: [{src: 'ph', id: 'p'}], updated_at: '2026-12-24T02:00:00+00:00'}); await read();
+  assert.equal((await updateEntry('e-hold', {data: {meters: 5000}}, rt)).data.meters, 5000);
+});

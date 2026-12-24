@@ -310,9 +310,9 @@ function modal() {
     + '<div class="modal-action-footer"><div id="okpStatus" class="status" role="status"></div><button type="button" class="secondary" data-okp-close>취소</button><button type="button" class="primary" data-okp-save>저장</button></div></div>';
   document.body.append(m);
   m.addEventListener('click', e => {
-    if (e.target === m) { closeEditor(); return; }
+    if (e.target === m) { void requestClose(); return; }
     const b = e.target.closest?.('button'); if (!b) return;
-    if ('okpClose' in b.dataset) closeEditor();
+    if ('okpClose' in b.dataset) { if (b.classList.contains('secondary')) closeEditor(); else void requestClose(); } // [취소]는 버리겠다는 뜻이라 묻지 않는다
     else if ('okpSave' in b.dataset) void saveEditor();
   });
   m.addEventListener('keydown', e => {
@@ -329,8 +329,21 @@ function openEditor(person, back) {
   m.querySelector('#okpStatus').textContent = '';
   m.classList.remove('hidden');
   // UI-Esc로창닫기: 공용 창 규칙(accessibility-dialog.js) — Esc = ✕(한글 입력 중이면 닫지 않음). 따로 두던 Esc 처리는 뺐다.
-  window.KPTUA11y?.dialog?.activate?.(m, {trigger:back || document.activeElement, initialFocus:'#okpName', onRequestClose:closeEditor});
+  window.KPTUA11y?.dialog?.activate?.(m, {trigger:back || document.activeElement, initialFocus:'#okpName', onRequestClose:() => void requestClose()});
+  m.kptuBack = () => { if (!nameDirty()) { closeEditor(); return true; } void requestClose(); return false; }; // 뒤로가기(mobile-modal-history.js)
   m.querySelector('#okpName').focus();
+}
+// INPUT-묻지않고버림(앱 점검 02 남은 줄): 이름을 쓰다가 닫으면(✕·취소·바깥·Esc·뒤로가기) 묻는다. 아니오면 창과 쓴 이름이 그대로.
+const nameDirty = () => { const v = document.querySelector('#okpModal:not(.hidden) #okpName')?.value.trim(); return !!ed && !ed.busy && !!v && v !== String(ed.person?.name || '').trim(); };
+let closeAsking = false;
+async function requestClose() {
+  if (closeAsking) return;
+  if (nameDirty()) {
+    const mine = ed; let yes = false; closeAsking = true;
+    try { yes = await askConfirm(document.querySelector('#okpModal [data-okp-save]'), {text:'쓰던 내용을 저장하지 않고 닫을까요?', ok:'닫기', cancel:'계속 쓰기', danger:true}); } finally { closeAsking = false; }
+    if (!yes || ed !== mine) return;
+  }
+  closeEditor();
 }
 function closeEditor() {
   const m = document.getElementById('okpModal'); if (!m || m.classList.contains('hidden')) return;

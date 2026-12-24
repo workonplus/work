@@ -66,10 +66,11 @@ function tellPrior(result) { if (result === 'saved' && holding.size) return; for
 // fill(body): 이미 열린 창에서 [이어 쓰기]를 골랐을 때 맡겨 둔 글을 창에 넣는 길(고치던 기록이 있는 창만).
 // prior(글): 앞 창의 저장이 끝난 소식을 이 창의 상태 줄에 말하는 길(큰 쓰기 창만). 빈 글 = 끝났으니 '저장하는 중' 말을 지운다.
 // say(글): 이 창 자신의 상태 줄. 큰 쓰기 창(ed-window.js)은 화면을 덮어 작은 알림이 그 밑에 깔리므로 창 안에 말한다. 없으면 작은 알림.
-export function watchDraft({look, el, resume = null, fill = null, prior = null, say = text => notify(text, {error: true})}) {
+// kindOf(): 맡긴 글이 없어도(미리 채운 글 그대로 저장) 이 창이 무엇인지 — 알림 앞에 붙일 이름.
+export function watchDraft({look, el, resume = null, fill = null, prior = null, kindOf = null, say = text => notify(text, {error: true})}) {
   let toldFull = false, toldBig = false;
   const askKey = `${KEY}-ask-${newId()}`;
-  let leaving = false, settled = false, owned = false;
+  let leaving = false, settled = false, owned = false, closedKind = null;
   const who = owner;
   const tell = text => leaving ? notify(text, {error: true}) : say(text);
   const keeper = createDraftKeeper({look, call, newId, resume, drop: dropper.drop, on: {
@@ -120,7 +121,7 @@ export function watchDraft({look, el, resume = null, fill = null, prior = null, 
     // saving: 이 창의 저장이 도는 중에 닫힌다. 그 저장을 아는 곳이 돌려받은 것으로 끝을 알린다: drop() 저장됨 · fail(결과) 못 함(줄 + 알림) · keep() 줄만.
     // own(): 부른 쪽이 끝(drop·keep)과 알림을 맡는다(노트: 닫힌 뒤에도 이어 저장한다) — 그 뒤 fail()은 아무것도 하지 않는다.
     leave(letters = null, {saving = false} = {}) {
-      off(); leaving = true;
+      off(); leaving = true; closedKind = kindOf?.() || null;
       if (saving) holding.add(entry);
       void keeper.leave();
       if (keeper.leaving && letters !== null) kept.set(keeper.key.kind, {letters, entry, gone: false});
@@ -133,7 +134,7 @@ export function watchDraft({look, el, resume = null, fill = null, prior = null, 
     failed(result) {
       if (settled || who !== owner || uid() !== owner) return;
       entry.keep(result === 'unknown' ? 'unknown' : 'refused');
-      const name = KINDS[keeper.key?.kind], left = keeper.leaving && result !== 'unknown' ? ' 쓰던 글은 남겨 두었어요.' : '';
+      const name = KINDS[keeper.key?.kind || closedKind], left = keeper.leaving && result !== 'unknown' ? ' 쓰던 글은 남겨 두었어요.' : '';
       notify(`${name ? name + ' — ' : ''}${result === 'unknown' ? '저장됐는지 확인하지 못했어요. 목록을 먼저 봐 주세요.' : '저장하지 못했어요.' + left}`, {error: true});
     },
     // 남겼던 글이 뒤늦게 저장됐다: 지운다. 여는 곳이 이 탭 메모리에 둔 같은 글도 다시 꺼내지 않게 표시한다(gone).
@@ -186,7 +187,7 @@ function modalOpened(modal) {
   if (!host) return;
   void modals.get(modal.id)?.end();
   const mine = opening?.id === modal.id ? opening : null;
-  modals.set(modal.id, watchDraft({el: modal, resume: mine?.resume || null, look: () => mine && !mine.filled ? undefined : host()?.draft?.()}));
+  modals.set(modal.id, watchDraft({el: modal, kindOf: () => modal.id === 'meetingModal' ? 'report' : modal.dataset.mode === 'task' ? 'task' : 'event', resume: mine?.resume || null, look: () => mine && !mine.filled ? undefined : host()?.draft?.()}));
 }
 window.addEventListener('kptu:dialog-opened', e => modalOpened(e.detail?.modal));
 window.addEventListener('kptu:dialog-closed', e => {

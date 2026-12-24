@@ -207,7 +207,9 @@ test('받은 줄을 화면이 고쳐도 다른 화면·다음 읽기가 상하�
 test('정적: 자료·사업 보고·사업 나무 목록 전부 읽기는 이 파일 하나(예전 길 둘만 예외)', () => {
   const lines = readdirSync('app').filter(f => /\.m?js$/.test(f)).flatMap(f => readFileSync('app/' + f, 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).map(l => [f, l]));
   const users = re => [...new Set(lines.filter(([, l]) => re.test(l)).map(([f]) => f))];
-  assert.deepEqual(users(/(DOCUMENT|MEETING)_LIST_FIELDS/), ['report-list-read.js']);
+  // 칸 묶음을 쓰는 다른 파일은 한 건·한 사업 읽기뿐이다(나가는 데이터 09: select=* 대신 목록 칸).
+  assert.deepEqual(users(/(DOCUMENT|MEETING)_LIST_FIELDS/), ['library-upload.js', 'project-system-v3.js', 'report-list-read.js']);
+  for (const [f, l] of lines) if (f !== 'report-list-read.js') for (const m of l.matchAll(/app_documents\?([^`']*)['`+${\s]*[^`']*?DOCUMENT_LIST_FIELDS/g)) assert.match(m[1], /^(id|project_id)=eq\./, f);
   assert.deepEqual(users(/app_spaces\?workspace_id=eq\.[^`]*select=\*/), ['project-catalog.js', 'report-list-read.js', 'team.js']);
   assert.equal(lines.filter(([f, l]) => f === 'team.js' && /app_spaces\?workspace_id=eq\.[^`]*select=\*/.test(l)).length, 1, 'team.js에는 부르는 곳 없는 loadAll 한 줄만');
 });

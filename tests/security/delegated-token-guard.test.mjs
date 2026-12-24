@@ -133,7 +133,7 @@ for (const [name, make, body, query = ''] of HANDLERS) {
 
 // auth-handoff: 로그인 넘기기(seal)·폰 위젯 새 세션(widget_seal)은 위임 열쇠로 새 로그인을 만들 수 있는 길이라 특히 막는다.
 import { stripTypeScriptTypes } from 'node:module';
-import { webcrypto } from 'node:crypto';
+import { runHandoff } from './helpers/auth-handoff.mjs';
 const handoffSource = stripTypeScriptTypes(readFileSync(new URL('../../supabase/functions/auth-handoff/index.ts', import.meta.url), 'utf8').replace(/^import .*\r?\n/gm, ''), { mode: 'strip' });
 function handoff() {
   let handler; const calls = [];
@@ -143,7 +143,7 @@ function handoff() {
     if (url === `${SB}/auth/v1/user`) return new Response(JSON.stringify({ id: USER, email: 'synthetic@example.invalid' }), { status: 200 });
     return new Response('{}', { status: 500 });
   };
-  new Function('Deno', 'fetch', 'crypto', 'Date', 'isDelegatedToken', handoffSource)(Deno, fetch, webcrypto, Date, isDelegatedToken);
+  runHandoff(handoffSource, { Deno, fetch });
   const send = (token, body) => handler(new Request(`${SB}/functions/v1/auth-handoff`, { method: 'POST', headers: { Origin: 'https://desk.bokdoong.com', 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) }));
   return { send, calls };
 }

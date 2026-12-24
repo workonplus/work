@@ -109,3 +109,16 @@ test('missing public key stops with a setup error and never falls back to the se
     assert.equal(h.refreshes(), 0);
   }
 });
+
+test('이름표가 그대로라 이미 나간 봉인(확인 값 없는 봉인)이 새 코드에서도 열리고, 기록에는 길 이름만 남는다', async () => {
+  const now = Date.now();
+  const h = harness({ consume: async () => json(true) });
+  const token = await sealedFixture({ version: 2, nonce: randomUUID(), sub: SUBJECT, rt: 'synthetic-refresh', iat: now, exp: now + 300000 });
+  const r = await h.send({ action: 'consume', token });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).session.user.id, SUBJECT);
+  assert.deepEqual(h.logs.map(l => JSON.parse(l)), [{ fn: 'auth-handoff', path: 'legacy_consume' }]);
+  const sealed = harness({ consume: async () => json(true) });
+  await issue(sealed);
+  assert.deepEqual(sealed.logs.map(l => JSON.parse(l)), [{ fn: 'auth-handoff', path: 'legacy_seal' }]);
+});

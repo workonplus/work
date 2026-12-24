@@ -99,6 +99,8 @@ button:disabled,[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
 .status{font-size:12px;color:var(--kptu-muted);min-height:18px;margin-top:var(--kptu-space-2)}
 .status.error{color:var(--kptu-danger)}
 .status.ok{color:var(--kptu-success)}
+/* 앱 점검 03: 저장하지 못한 글·숫자 칸 바로 뒤에 남는 표시(quick-act.js paintStay) */
+.kptu-unsaved{flex:none;font-size:var(--ds-text-meta);color:var(--kptu-danger);white-space:nowrap}
 .notice{padding:10px var(--kptu-space-3);background:var(--kptu-success-soft);color:var(--kptu-success);border-radius:var(--kptu-radius-md);font-size:12px;margin:var(--kptu-space-3) 0}
 .center-card{margin:11vh auto}
 /* APP-다시열림: 새로고침·복원으로 다시 여는 중에는 큰 카드 대신 맨 위 가는 줄 하나(문구는 화면 읽기용으로만 남김). */

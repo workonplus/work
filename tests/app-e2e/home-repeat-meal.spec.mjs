@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import { answerAsk } from './helpers/small-notice.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, REPEAT_TODAY as TODAY } from './helpers/repeat-server.mjs';
 // HAB-식사음주(요청 4184, 설계 docs/design/repeat-tracks.md 5-3·5-4·12·13·15-2 E·F절, 사용자 결정 12/12 18:31 "앱에 사진 올리면 알아서"):
 // 꾸준히 줄 아래 식사(MEALPASTE 요청 #4483: 영양 표 붙여 넣기 → 줄마다 채움, 사진은 기록만 — AI 계산 없음, 음식 찾기, 하루 합계)·음주.
@@ -554,4 +555,16 @@ test('412: 식사 [입력] — 앱이 못 읽는 글은 AI(meal_parse)가 읽어
   expect(f.state.aiCalls[0]).toEqual({ kind: 'meal_parse', text: FREE });
   expect(await noOverflow(page)).toBe(true);
   expect(f.errors).toEqual([]);
+});
+
+// 앱 점검 03: 같은 끼니를 다른 기기에서 고친 뒤 이 화면에서 고치면 덮지 않고 묻는다.
+test('412: 다른 기기에서 바뀐 식사 기록은 묻고, 아니오면 그 기록을 보인다', async ({ page }) => {
+  const item = kcal => ({ name: '가상 국수', amount: '1인분', kcal, carb_g: 88, protein_g: 16, fat_g: 4 });
+  const f = await boot(page, 412, 915, { entries: [E('b1', 'm', TODAY, 'meal', { slot: 'breakfast', items: [item(480)] })] }), row = f.state.entries[0];
+  await chip(page, '식사').click(); const kcal = meal(page).locator('[data-meal-item="0"] [data-meal-k="kcal"]'), set = async v => { await kcal.fill(v); await kcal.blur(); };
+  await expect(kcal).toHaveValue('480'); await set('500'); await expect.poll(() => row.data.items[0].kcal).toBe(500); await set('510'); await expect.poll(() => row.data.items[0].kcal).toBe(510);
+  Object.assign(row, { data: { slot: 'breakfast', items: [item(700)] }, updated_at: '2026-10-06T05:00:00Z' }); await set('520'); await answerAsk(page, false);
+  await expect(kcal).toHaveValue('700'); expect(row.data.items[0].kcal).toBe(700);
+  const line = page.locator('#noticeBar [data-notice="kept-mine"]'); await expect(line).toContainText('식사 기록'); expect(await line.evaluate(el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })).toBe(true);
+  await line.getByRole('button', { name: '내 글로 저장' }).click(); await expect.poll(() => row.data.items[0].kcal).toBe(520); await expect(line).toHaveCount(0); await expect(kcal).toHaveValue('520'); expect(f.errors).toEqual([]);
 });
