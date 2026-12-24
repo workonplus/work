@@ -20,7 +20,7 @@ export function createRuns(ctx) {
   let syncing = null;
   const lastDay = () => { const a = ctx.today(), b = phoneDay(); return a < b ? a : b; };
   const pick = () => pickRun(ctx.tracks(), ctx.entries());
-  const canRead = () => { const {state, fields} = phoneHealthState(); return state === 'ready' && fields.includes('m') && fields.includes('min'); };
+  const canRead = () => { const {state, fields} = phoneHealthState(); return phoneRunsApp() === 'yes' && state === 'ready' && fields.includes('m') && fields.includes('min'); }; // 옛 앱에는 묻지도 서버를 읽지도 않는다
 
   // ---- 안내 한 줄 ---- (걷기 안내와 같은 자리·같은 모양. 상태가 바뀌면 그 자리 안만 바꾼다)
   function noteInner(t) {
