@@ -115,8 +115,8 @@ import { paintNotePhotos } from './note-photos.js'; // NOTE-사진만보기: 사
 import { diaryPhotoUrl } from './diary-data.js';
 // LIFE-L2(요청 4634, 확정 6번): 생활이 관리하는 폴더(옷장)와 그 안 노트는 노트 자료 모델에서 뺀다 — 찾기에서만 '생활' 줄로 보이고 누르면 생활 화면.
 import { LIFE_VIEWS, lifeFolder, withoutLife, splitLife } from './life-folders.mjs';
-import { embedOn } from './embed-read.js';
-import { recLinkTarget } from './embed-model.mjs'; // 기록 넣기 06: 운영자 기능 키가 있을 때만 칸을 그린다
+import { embedOn, pickRecords } from './embed-read.js';
+import { recLinkTarget, mentionsOf, tiePlan } from './embed-model.mjs'; // 기록 넣기 06: 운영자 기능 키가 있을 때만 칸을 그린다
 import { featureShown } from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): 폴더 ⋯ [생활 옷장으로]는 생활(운영자 기능 키 life)이 있는 작업공간에만
 import { LIFE_FEATURE } from './menu-model.mjs';
 import { PAST, isPast } from './life-plants-model.mjs'; // 찾기의 지난 식물 표시
@@ -153,7 +153,7 @@ import { kindTagHtml, notePlaces } from './link-kinds.mjs'; // LINK-서로연결
 import { onCounts } from './link-counts.js';
 import { mountLinkLine, detachLinkLine } from './link-line.js'; // LINK-서로연결 1단계: 노트 아래 '연결' 줄
 import { endpointOfNote } from './link-model.mjs';
-import { isMirrorNote, readMirrorPlaces } from './link-store.js';
+import { isMirrorNote, readMirrorPlaces, connectNew } from './link-store.js';
 import { openPlace } from './place-open.js';
 import { requestLibraryDocument } from './basket-library-send.js';
 import { sourceLine, sourceSlot, findSummaryFolder } from './summary-note-model.mjs';
@@ -317,6 +317,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const lineTitle = note => (titleKnown(note) ? noteLineTitle(note) : String(note?.metadata?.ai_title || '').trim() || '노트');
   // 기록 넣기 06(요청 #4980): 넣은 기록 칸에 줄 것 — 노트 목록·자기 id·잠금 판정·[원본 열기]. 새 기능이라 운영자 기능 키가 있는 작업공간에만(embed-read.js embedOn).
   // 원본 열기: 노트는 openLinked(뒤로 한 번 = 읽던 노트), 그 밖은 연결 줄과 같은 길(link-open.js openLinkTarget).
+  const embedEdit = {id:null, opened:[], put:[], retry:[]};
+  const embedKeyOf = m => `${m.kind}.${m.id}`;
   const embedCtx = (extra = null) => embedOn(rt) ? {selfId:() => selected?.id || '', notes:() => notes, hidden:note => pinLock.noteHidden(note), hasBody, titleOf:lineTitle,
     open:(kind, id, trigger) => { if (kind === 'note') void openLinked(id, {anchor:trigger}); else void window.KPTULinkOpen({type:kind, ref:id}, {kind:'note', trigger}); },
     restored:kind => { if (kind === 'note') window.dispatchEvent(new Event('kptu:basket-links-changed')); }, ...(extra || {})} : null;
@@ -2690,7 +2692,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (selected?.id !== id || !editing || !field) return;
     field.addRecordLine?.();
   }
-  const dropField = () => { const l = editLayer; editLayer = null; if (l) releaseAfterWindow(l); field?.destroy(); field = null; fieldLoading = false; fieldBase = null; fieldBodyAt = null; fieldText = null; photoTouched = false; editTagList = null; subsBase = null; };
+  const dropField = () => { embedEdit.id = null; /* 기록 넣기: 이번 편집의 넣은 것 기억은 편집과 함께 끝난다 */ const l = editLayer; editLayer = null; if (l) releaseAfterWindow(l); field?.destroy(); field = null; fieldLoading = false; fieldBase = null; fieldBodyAt = null; fieldText = null; photoTouched = false; editTagList = null; subsBase = null; };
   // NOTE-노션편집 ①(나): '블록 편집'(손잡이 ⋮⋮) 켜기·끄기. 이 노트에서 고른 값(metadata.block_edit)이 먼저, 없으면 내 기본값(view_prefs.note_blocks), 없으면 끔(글쓰기).
   // [블록]을 누르면 이 노트 값과 내 기본값을 함께 기억한다(서버 저장, 기기 저장 없음). 노트 값 쓰기는 고치기가 아니라 updated_at·저장 판은 그대로다.
   const blocksFor = id => ({
@@ -2745,10 +2747,45 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const linkable = () => { if (!bodies.done()) bodies.fill({hurry:true}); return notes.filter(titleKnown); };
   // S69-98 NOTE-에버노트 ⑧: '[[' 노트 연결 목록의 재료 — 읽어 둔 노트(잠긴 노트 제외), 이 앱 주소를 바탕으로 한 노트 주소.
   // NTB2 locked: 서버가 만든 회차 노트(사업 보고 묶음의 하위)의 블록은 편집기에서 지우지 않는다(지킴이가 그 노트의 상위 칸을 서버만 바꾸게 하는 것과 같은 규칙).
-  const linksFor = (id, {big = false} = {}) => ({notes:linkable, self:() => id, hidden:note => pinLock.noteHidden(note), titleOf:lineTitle, base:() => location.href, embeds:embedCtx({selfId:() => id, open:null}), subnote:noteParentReady() && canAddSubnote(notes, id) ? () => makeSubnote(id) : null,
+  const linksFor = (id, {big = false} = {}) => ({notes:linkable, self:() => id, hidden:note => pinLock.noteHidden(note), titleOf:lineTitle, base:() => location.href, embeds:editEmbeds(id), subnote:noteParentReady() && canAddSubnote(notes, id) ? () => makeSubnote(id) : null,
     locked:sid => { const row = findNote(sid); return !!row && isReportNote(row) && parentIdOf(row) === String(id).toLowerCase(); }, // NT3: 세 단계째 노트에는 [하위 노트] 없음
     // NTB3(요청 4475): 편집 중 하위 노트 줄에서 제목을 그 자리에 고치고(renameSub) 줄을 눌러 그 노트를 바로 편집으로 연다(openSub — 큰 창에서는 없음).
     canRename:sid => canRenameSub(sid, id), renameSub:renameSubnote, openSub:big ? null : sid => openSubnoteEdit(id, sid)});
+  // 기록 넣기 07·08(요청 #4980): 편집기에 주는 넣는 재료와, 이번 편집에서 넣기 명령으로 넣은 것의 기억(이 화면 메모리만 — 서버·기기에 두지 않는다).
+  // 보통 노트에만(기록 노트는 서버가 본문을 다시 짠다), 운영자 기능 키가 있을 때만(embedCtx). opened = 편집을 시작할 때 본문이 가리키던 기록, put = 넣기 명령으로 넣은 것,
+  // retry = 지난 저장에서 못 이은 것. 저장이 성공하면 put·retry 가운데 본문에 새로 생긴 것만 그 노트와 잇는다(붙여넣기·복제로 따라온 칸, ✕로 끊은 것은 잇지 않는다).
+  function editEmbeds(id) {
+    const row = findNote(id), ctx = row && !row.record_kind ? embedCtx({selfId:() => id, open:null}) : null;
+    if (!ctx) return null;
+    if (embedEdit.id !== id) Object.assign(embedEdit, {id, opened:mentionsOf(row.doc, location.href), put:[], retry:[]});
+    const open = (kind, rid) => { if (kind === 'note') void openLinked(rid); else void window.KPTULinkOpen({type:kind, ref:rid}, {kind:'note'}); };
+    return {...ctx, pick:(q, kind) => pickRecords(q, kind, {hidden:note => pinLock.noteHidden(note), rt}), create:title => makeEmbedNote(id, title),
+      inserted:target => { if (embedEdit.id === id) embedEdit.put.push(target); }, openFromEdit:open};
+  }
+  // [새 노트 ‘찾는 말’ 만들어 넣기]: 지금 노트와 같은 폴더에 제목만 있는 노트를 만든다. 못 만들면 한 줄 알리고 null(아무것도 넣지 않는다).
+  async function makeEmbedNote(parentId, title) {
+    const parent = findNote(parentId), owner = scope(), meta = parent?.metadata || {};
+    try {
+      const row = await createNoteDoc({title, raw_text:'', ...(meta.folder_id ? {folder:{id:meta.folder_id, name:meta.folder || ''}} : {})}, rt);
+      if (owner !== scope()) return null;
+      notes = [row, ...notes];
+      return {id:row.id, title:row.title};
+    } catch { showToast('새 노트를 만들지 못했어요. 다시 눌러 주세요.'); return null; }
+  }
+  // 08: 저장이 성공한 뒤 한 번. 실패는 알리지 않는다(저장은 성공했다) — 못 이은 것은 이 편집을 닫기 전 다음 저장에서 한 번 더.
+  function tieEmbeds(note) {
+    if (!note || embedEdit.id !== note.id || !embedOn(rt)) return;
+    const {want, opened} = tiePlan({opened:embedEdit.opened, put:embedEdit.put, retry:embedEdit.retry, now:mentionsOf(note.doc, location.href), selfId:note.id, locked:nid => pinLock.noteHidden(findNote(nid))});
+    Object.assign(embedEdit, {opened, put:[], retry:want});
+    if (!want.length) return;
+    const id = note.id;
+    void connectNew(endpointOfNote(note), want.map(m => ({type:m.kind, ref:m.id}))).then(failed => {
+      if (embedEdit.id !== id) return;
+      const lost = new Set(failed.map(f => `${f.type}.${f.ref}`));
+      embedEdit.opened = [...embedEdit.opened, ...want.filter(m => !lost.has(embedKeyOf(m)))];
+      embedEdit.retry = embedEdit.retry.filter(m => lost.has(embedKeyOf(m)));
+    }, () => {});
+  }
   // NOTE-하위노트: '/' › 하위 노트 — 상위 노트 칸을 채운 새 노트를 서버에 바로 만들고({id, title}) 편집기가 그 노트로 가는 제목 줄을 넣는다.
   // 새 노트는 상위 노트와 같은 폴더. 만든 뒤 상위 글을 저장하지 않고 닫아도 하위 노트는 남고(아래 '하위 노트' 목록에 보임) 줄만 없다.
   async function makeSubnote(parentId) {
@@ -3085,6 +3122,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       }
       if (run !== epoch || owner !== scope()) return {ok:false, message:'화면이 바뀌어 저장 결과를 확인하지 못했어요.'};
       notes = notes.map(n => n.id === id ? note : n); selected = note; fieldBase = fieldBodyAt = note.updated_at; fieldText = textOf(note); field.markSaved(); subsBase = prep.value; renderList(); paintMeta(); pubPhotos(note);
+      tieEmbeds(note); // 기록 넣기 08: 성공이 확인된 저장 뒤에만(이 줄은 저장 답을 받은 뒤에만 온다)
       if (goneSubs.length) void sendSubsToTrash(id, goneSubs, owner);
       if (stay && files) { lock(false); return await saveFiles({textSaved:true}); }
       if (stay) { say(''); return {ok:true, message:'저장했어요'}; }

@@ -1,9 +1,9 @@
-// NOTE-기록넣기 06(요청 #4980): 노트 본문에 넣은 기록 — 보기(세 모양·상태·요청 한 번).
+// NOTE-기록넣기 06·07·08(요청 #4980): 노트 본문에 넣은 기록 — 보기(세 모양·상태·요청 한 번), 넣기(목록·칸·메뉴·빼기), 저장 뒤 저절로 잇기.
 // 운영자 기능 키(full_app)가 있는 작업공간에서만 보인다. 서버·이름은 모두 가상.
 import {test,expect} from '@playwright/test';
 import {OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {noteMenuAction} from './helpers/note-menu.mjs';
-import {linkFixture,openNotes,openNote,N2,R1,UP,U,SB} from './helpers/record-links-fixture.mjs';
+import {linkFixture,openNotes,openNote,linksOf,N1,N2,O,R1,UP,U,SB} from './helpers/record-links-fixture.mjs';
 
 const stamp='2026-10-06T01:00:00Z',NE=U(7,20),NX=U(7,21),RD=U('c',1),GONE=U('c',9);
 const para=text=>({type:'paragraph',content:[{type:'text',text}]});
@@ -91,4 +91,87 @@ test('운영자 기능 키가 없으면: 칸을 그리지 않고 서버에 묻�
   await expect(page.locator('[data-note-detail] [data-note-body-field] .ProseMirror')).toBeVisible();
   await expect(page.locator('[data-note-detail] [data-ed-cmd="noteLink"]').first()).toHaveText('노트 연결');
   expect(calls.pick).toEqual([]);
+});
+
+test('넣기: [기록 넣기] 목록 → 빈 줄에는 칸, 글 중간 [[는 이름만 → 저장 뒤 연결 줄에 저절로, 빼면 알림 [되돌리기]',async({page})=>{
+  test.setTimeout(90000);
+  const f=await linkFixture(page,1280,{home:HOME});
+  const calls=await embedServer(page),writes=[];
+  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes',async route=>{
+    const req=route.request();if(req.method()!=='PATCH')return route.fallback();
+    const q=new URL(req.url()).searchParams,body=req.postDataJSON(),row=f.tables.app_notes.find(n=>'eq.'+n.id===q.get('id'));
+    if(!row||(q.get('updated_at')&&'eq.'+row.updated_at!==q.get('updated_at')))return route.fulfill({json:[]});
+    writes.push(body);Object.assign(row,body,{updated_at:`2026-10-06T02:00:${String(writes.length).padStart(2,'0')}Z`});
+    return route.fulfill({json:[structuredClone(row)]});
+  });
+  await openNotes(page);await openNote(page,N1);
+  await noteMenuAction(page,'data-note-edit',{width:1280});
+  const field=page.locator('[data-note-detail] [data-note-body-field] .ProseMirror'),pop=page.locator('.ed-notelink');
+  await expect(field).toBeVisible();
+  // 입구: 도구 줄의 [노트 연결] 자리가 [기록 넣기]
+  const tool=page.locator('[data-note-detail] [data-ed-cmd="noteLink"]').first();
+  await expect(tool).toHaveText('기록 넣기');
+  await field.click();await page.keyboard.press('Control+End');await page.keyboard.press('Enter');
+  if(!(await tool.isVisible()))await page.locator('[data-note-detail] .ed-tools [data-ed-cmd="gMore"]').click(); // 넓은 화면은 더 보기(⋯) 안
+  await tool.click();
+  await expect(pop).toBeVisible();await expect(pop.locator('.ed-notelink-find')).toBeFocused();
+  await expect(pop.locator('[data-ed-embed-chip]')).toHaveText(['전체','노트','조직 기록','사업 보고','저장한 글']);
+  await expect(pop.locator(`[data-ed-note-link="org_record.${UP}"]`)).toContainText('가상지부 · 가상 간담회 기록');
+  await expect(pop.locator(`[data-ed-note-link="note.${N1}"]`)).toHaveCount(0); // 지금 노트는 없다
+  // 칩으로 거르기, 찾기
+  await pop.locator('[data-ed-embed-chip="meeting"]').click();
+  await expect(pop.locator('[data-ed-note-link]')).toHaveCount(1);
+  await pop.locator('[data-ed-embed-chip=""]').click();
+  await pop.locator('.ed-notelink-find').fill('간담회');
+  await expect(pop.locator(`[data-ed-note-link="org_record.${UP}"]`)).toBeVisible();
+  await expect(pop.locator('.ed-notelink-new')).toContainText('새 노트 ‘간담회’ 만들어 넣기');
+  await page.keyboard.press('Enter'); // 맨 위 줄 = 조직 기록
+  await expect(pop).toBeHidden();
+  // 빈 줄에 넣으면 칸(앞 몇 줄)
+  const block=field.locator(`.ed-embed[data-embed-kind="org_record"][data-embed-id="${UP}"]`);
+  await expect(block).toHaveCount(1);await expect(block.locator('.ed-embed-title')).toHaveText('가상지부 · 가상 간담회 기록');
+  await expect(block).toHaveAttribute('data-embed-show','mid');
+  // 글 중간 [[ = 이름만(기록 주소 링크)
+  await field.locator('p').first().click();await page.keyboard.press('End');
+  await page.keyboard.type(' 참고 [[교섭');
+  await expect(pop.locator(`[data-ed-note-link="meeting.${R1}"]`)).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(field.locator('a').filter({hasText:'가상 교섭 회의'})).toHaveCount(1);
+  await expect(field.locator('.ed-embed')).toHaveCount(1);
+  // 칸 메뉴: 원본 열기 / 한 줄 · 앞 몇 줄 · 전체 글 / 빼기 — 모양을 바꾸면 그 자리에서 바뀐다
+  await block.locator('[data-embed-more]').click();
+  const menu=page.locator('.ed-block-menu:not([hidden])');
+  await expect(menu.locator('button')).toHaveText(['원본 열기','한 줄','앞 몇 줄','전체 글','빼기']);
+  await menu.locator('button',{hasText:'한 줄'}).click();
+  await expect(block).toHaveAttribute('data-embed-show','line');
+  // 저장: 칸과 이름 링크가 본문에, 저장 뒤 조직 기록은 app_tie_add, 사업 보고는 app_record_links로 이어진다
+  await page.locator('[data-note-detail] [data-note-save]').click();
+  await expect.poll(()=>writes.length).toBe(1);
+  const saved=JSON.stringify(writes[0].doc);
+  expect(saved).toContain(`"type":"record_embed","attrs":{"kind":"org_record","id":"${UP}","look":"line"}`);
+  expect(saved).toContain(`rec=meeting.${R1}`);
+  expect(writes[0].doc.g).toBe(2);
+  expect(writes[0].raw_text).toContain('[넣은 기록]');
+  await expect.poll(()=>f.db.calls.filter(c=>c[0]==='add').length).toBe(1);
+  expect(f.db.calls.find(c=>c[0]==='add')).toEqual(['add',{type:'note',ref:N1},{type:'org_record',ref:UP}]);
+  await expect.poll(()=>f.db.calls.filter(c=>c[0]==='link').length).toBe(1);
+  expect(f.db.calls.find(c=>c[0]==='link')[1]).toMatchObject({note_id:N1,meeting_id:R1});
+  await expect(linksOf(page).locator(`[data-link-key="org_record:${UP}"]`)).toBeVisible();
+  // 다시 고쳐서 빼기 → 알림 [되돌리기] → 같은 자리로. 그대로 저장해도 다시 잇지 않는다.
+  await noteMenuAction(page,'data-note-edit',{width:1280});
+  await expect(block).toHaveCount(1);
+  await block.locator('[data-embed-more]').click();
+  await page.locator('.ed-block-menu:not([hidden]) button',{hasText:'빼기'}).click();
+  await expect(block).toHaveCount(0);
+  const notice=page.locator('.kptu-notice').filter({hasText:'노트에서 뺐어요. 원본은 그대로예요.'});
+  await expect(notice).toBeVisible();
+  await notice.locator('button',{hasText:'되돌리기'}).click();
+  await expect(block).toHaveCount(1);
+  const adds=f.db.calls.filter(c=>c[0]==='add').length;
+  await field.locator('p').first().click();await page.keyboard.type('고침 ');
+  await page.locator('[data-note-detail] [data-note-save]').click();
+  await expect.poll(()=>writes.length).toBe(2);
+  await page.waitForTimeout(300);
+  expect(f.db.calls.filter(c=>c[0]==='add').length).toBe(adds);
+  expect(f.errors).toEqual([]);expect(calls.pick.length).toBeGreaterThan(0);
 });

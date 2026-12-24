@@ -551,7 +551,16 @@
 .ed-bar .ed-notelink{overflow:hidden}
 .ed-notelink-rows{display:flex;flex-direction:column;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .ed-notelink-rows>*{flex-shrink:0}
-
+/* 기록 넣기 07: 같은 목록의 종류 칩·줄(꼬리표·이름·날짜)·도움말. */
+.ed-notelink-chips{display:flex;flex:0 0 auto;gap:var(--ds-chip-gap,4px);padding:0 8px 4px;overflow-x:auto;scrollbar-width:none}
+.ed-notelink-chips::-webkit-scrollbar{display:none}
+.ed-notelink-chip{flex:none}
+.ed-notelink-row{display:flex;align-items:center;gap:.45em;min-width:0}
+.ed-notelink-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-notelink-day{flex:none;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+.ed-notelink-new{color:var(--kptu-primary-ink)}
+.ed-notelink-wait{padding:var(--ds-chip-row-pad-x,6px) 12px}
+.ed-notelink-help{flex:0 0 auto;margin:0;padding:4px 12px;border-top:var(--ds-line-width,1px) solid var(--kptu-border);color:var(--kptu-muted);font-size:var(--ds-text-meta)}
 .ed-notelink-none{margin:0;padding:var(--ds-chip-row-pad-x,6px) 12px;color:var(--kptu-muted);font-size:var(--ds-text-row,13px)}
 /* 요청 4981 [넣기 ▾] › [노트 연결]: 목록 맨 위 찾기 칸(목록만 구르고 이 칸은 그대로). */
 .ed-notelink-find{flex:0 0 auto;box-sizing:border-box;width:calc(100% - 16px);height:var(--ds-field-height);min-height:0;margin:4px 8px;padding:0 8px;border:var(--ds-line-width,1px) solid var(--kptu-border-strong);border-radius:var(--ds-radius-control,8px);background:var(--kptu-surface);color:var(--kptu-ink);font:inherit}
