@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 // 앱 점검 03: 글 저장 공용 '그사이 바뀌었나' 확인(app/save-guard.mjs)과 잊지 말기 글 저장(basket-data.js saveUpdateText).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -104,6 +105,24 @@ test('연달아 고친 내 앞 값은 그사이 바뀜이 아니다 — 앞 저�
   s.row.title = '남의 것'; s.row.updated_at = 'T9'; await assert.rejects(save('넷', '다섯'), e => e.code === 'note_changed');
 });
 
+// 보기만 하는 화면(하루 기록의 습관 한 줄)이 같은 줄을 읽어도, 옛 줄을 띄워 둔 습관 화면의 저장은 다른 기기의 고침을 묻지 않고 덮지 않는다.
+test('기록 줄: 보기만 하는 읽기(look)는 견줄 줄을 바꾸지 않는다 — 다른 기기가 고친 뒤 하루 기록을 열어도 저장은 note_changed', async () => {
+  const {readEntries, updateEntry} = await import('../app/repeat-data.js');
+  const row = {id: 'e-look', track_id: 't', day: '2026-12-24', kind: 'meal', data: {items: [{name: '가'}]}, photo: null, deleted_at: null, updated_at: '2026-12-24T00:00:00+00:00'};
+  const rt = {context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w'}})}, api: async (path, options = {}) => {
+    const q = new URL(path, 'https://x.invalid').searchParams;
+    if ((options.method || 'GET') === 'GET') return [structuredClone(row)];
+    if (q.get('updated_at') && q.get('updated_at') !== `eq.${row.updated_at}`) return [];
+    Object.assign(row, structuredClone(options.body), {updated_at: '2026-12-24T09:00:00+00:00'}); return [structuredClone(row)];
+  }};
+  const range = {from: '2026-12-01', to: '2026-12-31', kinds: ['meal']};
+  await readEntries(range, rt); // 홈이 읽어 띄움
+  Object.assign(row, {data: {items: [{name: '가'}, {name: '다른 기기'}]}, updated_at: '2026-12-24T00:30:00+00:00'});
+  assert.equal((await readEntries({...range, look: true}, rt))[0].data.items.length, 2); // 하루 기록은 새 값을 본다
+  await assert.rejects(updateEntry('e-look', {data: {items: [{name: '가'}, {name: '나'}]}}, rt), e => e.code === 'note_changed');
+  assert.equal(row.data.items[1].name, '다른 기기');
+  assert.match(readFileSync(new URL('../app/diary.js', import.meta.url), 'utf8'), /d\.readEntries\(\{[^)]*look:true\}, rt\)/);
+});
 // 식사·운동 기록 줄(repeat-data.js): 저장이 실패한 뒤 목록을 다시 읽어도, 그사이 다른 기기가 고친 기록을 [다시 시도]가 묻지 않고 덮지 않는다.
 test('기록 줄: 저장 실패 → 다른 기기가 고침 → 목록 다시 읽기 → 다시 저장은 note_changed, 고른 뒤에는 그 줄 위에 저장', async () => {
   const {readEntries, updateEntry} = await import('../app/repeat-data.js');

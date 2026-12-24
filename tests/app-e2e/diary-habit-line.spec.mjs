@@ -9,7 +9,7 @@ const CHECKS = [{ track_id: 'a', day: '2026-10-05' }, { track_id: 'r', day: '202
 const ENTRIES = [E('e1', 'r', '2026-10-05', 'distance', { sport: 'run', meters: 5200, seconds: 1800 })];
 const DIARY = { id: '00000000-0000-4000-8000-00000000d1a7', journal_day: '2026-10-05', raw_text: '가상 하루 글', doc: null, attachments: [], metadata: {}, updated_at: '2026-10-05T12:00:00.000Z' };
 
-async function boot(page, width, opts = {}) {
+async function boot(page, width, { beforeDiary, ...opts } = {}) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width, height: 900 });
@@ -24,6 +24,7 @@ async function boot(page, width, opts = {}) {
     return r.fulfill({ json: srv.state.diaries.filter(d => d.journal_day >= from && d.journal_day <= to) });
   });
   await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', r => r.fulfill({ json: { configured: false, connected: false } }));
+  await beforeDiary?.(srv);
   if (width <= 760) {
     await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
     await expect(page.locator('#calendarView')).toBeVisible();
@@ -64,5 +65,25 @@ test('습관 기능이 없는 계정: 줄도 없고 습관 기록을 읽지도 �
   await expect(detail.locator('[data-diary-text-view]')).toHaveText('가상 하루 글');
   await expect(detail.locator('[data-diary-habit]')).toBeHidden();
   expect(repeatReads(f)).toEqual([]);
+  expect(f.errors).toEqual([]);
+});
+
+test('습관 답이 늦으면 글과 줄이 함께 보인다(글이 먼저 보였다가 줄에 밀려 내려가지 않음)', async ({ page }) => {
+  let go, held = 0, months = 0;
+  const gate = new Promise(r => { go = r; });
+  const f = await boot(page, 412, { beforeDiary: async () => {
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_repeat_entries', async r => { held++; await gate; return r.fallback(); });
+    page.on('requestfinished', r => { if (/app_notes\?.*journal_day=gte/.test(r.url())) months++; });
+  } });
+  await expect.poll(() => held).toBeGreaterThan(0);
+  await expect.poll(() => months).toBeGreaterThan(0); // 하루 기록 답은 이미 왔다
+  await cell(page, '2026-10-05').click();
+  const detail = page.locator('#diaryRoot [data-diary-detail]'), text = detail.locator('[data-diary-text-view]');
+  await expect(detail).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(text).toHaveCount(0);
+  go();
+  await expect(text).toHaveText('가상 하루 글');
+  await expect(detail.locator('[data-diary-habit]')).toHaveText('습관 · 약 함 · 달리기 5.20km');
   expect(f.errors).toEqual([]);
 });

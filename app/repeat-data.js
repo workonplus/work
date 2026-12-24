@@ -92,12 +92,14 @@ const entrySeen = new Map();
 // (바꾸면 [다시 시도]·[내 글로 저장]이 그사이 또 바뀐 기록을 묻지 않고 덮는다). 저장이 되면 푼다.
 const keepRow = (row, settle = false) => { const was = row?.id ? entrySeen.get(row.id) : null; if (row?.id && (settle || !was?.hold)) entrySeen.set(row.id, {row, mine: was?.mine || []}); return row; };
 export const ENTRY_FIELDS = 'id,track_id,day,kind,data,photo,estimated,source,memo,sort,created_at,updated_at';
-// from~to, 휴지통 줄 빼고, 주어진 모양(kind)만.
-export async function readEntries({from, to, kinds}, rt = window.KPTURuntime) {
+// from~to, 휴지통 줄 빼고, 주어진 모양(kind)만. look: 보기만 하는 화면(고치지 않음) — 견줄 줄을 새 줄로 바꾸지 않는다
+// (바꾸면 옛 줄을 띄워 둔 습관 화면이 다른 기기의 고침을 '이미 본 것'으로 알고 묻지 않고 덮는다).
+export async function readEntries({from, to, kinds, look = false}, rt = window.KPTURuntime) {
   const ws = enc(wsId(rt)), list = (kinds || []).filter(k => /^[a-z]+$/.test(k));
   if (!list.length) return [];
   const rows = await rt.api(`/rest/v1/app_repeat_entries?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&deleted_at=is.null&kind=in.(${list.join(',')})&select=${ENTRY_FIELDS}&order=day.asc,sort.asc,created_at.asc&limit=5000`);
-  return (Array.isArray(rows) ? rows : []).map(row => keepRow(row));
+  const got = Array.isArray(rows) ? rows : [];
+  return look ? got : got.map(row => keepRow(row));
 }
 // 넣으면 서버 트리거가 그날 '했음'도 만든다(설계 2-2).
 export async function addEntry({trackId, day, kind, data, sort = 0, estimated}, rt = window.KPTURuntime) {

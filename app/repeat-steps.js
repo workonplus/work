@@ -15,13 +15,22 @@ const idle = fn => (globalThis.requestIdleCallback ? requestIdleCallback(fn, {ti
 let last = {key: '', at: 0}; // 홈 줄과 생활 › 습관이 함께 쓰는 '마지막으로 가져온 때'(화면 메모리)
 const phoneDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-// ctx: {rt, today(), scope(), ready(), visible(), tracks(), entries(), setEntries(fn), checkOf(id, day), putCheck(c), dropCheck(id, day),
+// ctx: {rt, today(), scope(), ready(), loading(), visible(), tracks(), entries(), setEntries(fn), checkOf(id, day), putCheck(c), dropCheck(id, day),
 //       setTrack(row), roots(), dayOf(el), changed(id), redraw(), reload(), flush(), showSaved(id, day), saveFail(what, retry)}
 export function createSteps(ctx) {
   const flags = {want: false, asked: false, denied: false, zero: false, fail: false, busy: false};
   let syncing = null, cleared = ''; // cleared = 방금 비워서 삭제한 날(같은 누름의 [저장]이 삭제 알림을 덮지 않게, 한 번만)
   const queue = new Map(); // 'id|날짜' → 보내는 중 Promise(같은 날은 한 줄로)
   const keyOf = (id, day) => `${id}|${day}`;
+  // 손으로 저장 중인(그리고 목록을 다시 읽는 사이 저장이 끝난) 날의 줄. 그 읽기가 저장 전 값을 들고 와도 overlay가 이 줄을 다시 얹는다(null = 비운 날).
+  const hold = new Map();
+  function overlay(list) {
+    const next = list.filter(e => e.kind !== 'steps' || !hold.has(keyOf(e.track_id, e.day)));
+    for (const [key, row] of hold) if (row) next.push(row); else ctx.dropCheck(...key.split('|'));
+    settle();
+    return next;
+  }
+  const settle = () => { for (const key of [...hold.keys()]) if (!queue.has(key)) hold.delete(key); };
   const entryOf = (id, day) => ctx.entries().find(e => e.track_id === id && e.day === day && e.kind === 'steps') || null;
   const valueOf = (id, day) => stepsValue(entryOf(id, day), ctx.checkOf(id, day));
   const lastDay = () => { const a = ctx.today(), b = phoneDay(); return a < b ? a : b; }; // 폰 시간대의 오늘이 서울보다 늦으면(해외) 그날까지만
@@ -163,13 +172,14 @@ export function createSteps(ctx) {
   }
   // 칸에서 바뀐 숫자만 저장한다. button = [저장](바뀐 것이 없어도 알림).
   async function saveBox(el, t, {button = false} = {}) {
-    const box = el.closest('[data-repeat-field]'), day = ctx.dayOf(box), changes = {};
+    const box = el.closest('[data-repeat-field]'), day = ctx.dayOf(box), changes = {}, moved = [];
     box.removeAttribute('data-dirty');
     for (const inp of box.querySelectorAll('[data-walk-in]')) {
       const got = inp.validity?.badInput ? readInput(inp.dataset.walkIn, 'x') : readInput(inp.dataset.walkIn, inp.value);
       if (got.error) { notify(got.error, {error: true}); return false; }
-      if (inp.value !== inp.defaultValue) { changes[inp.dataset.walkIn] = got.value; inp.defaultValue = inp.value; }
+      if (inp.value !== inp.defaultValue) { changes[inp.dataset.walkIn] = got.value; moved.push(inp); }
     }
+    for (const inp of moved) inp.defaultValue = inp.value; // 세 칸이 모두 맞을 때만 '보낸 값'으로 친다(한 칸이 틀려 멈추면 앞 칸에 친 숫자도 아직 안 보낸 것)
     if (!Object.keys(changes).length) {
       if (!button) return true;
       if (cleared === keyOf(t.id, day)) { cleared = ''; return true; }
@@ -197,8 +207,13 @@ export function createSteps(ctx) {
   // 같은 날의 보내기는 한 줄로. 가져오기와 겹치면 서버의 '하루 한 줄' 열쇠가 막고 아래 store·위 pull이 다시 읽어 맞춘다.
   function send(id, day, work) {
     const key = keyOf(id, day), before = queue.get(key);
-    const run = Promise.resolve(before).then(work).then(() => true, () => false).finally(() => { if (queue.get(key) === run) queue.delete(key); });
-    queue.set(key, run); ctx.changed(id);
+    const run = Promise.resolve(before).then(work).then(() => true, () => false).then(ok => {
+      if (queue.get(key) !== run) return ok; // 뒤에 같은 날을 또 고쳤다 — 그 보내기가 이어서 맡는다
+      queue.delete(key);
+      if (ok && ctx.loading()) hold.set(key, entryOf(id, day)); else hold.delete(key);
+      return ok;
+    });
+    queue.set(key, run); hold.set(key, entryOf(id, day)); ctx.changed(id);
     return run;
   }
   async function store(t, day) {
@@ -231,7 +246,7 @@ export function createSteps(ctx) {
     }
     notify(`${+day.slice(5, 7)}/${+day.slice(8)} '${t.name}' 기록을 삭제했어요.`, {deleted: true, label: `'${t.name}' 기록 삭제`, undo: async () => {
       if (c) ctx.putCheck({...c, ...await recordCheck(t.id, day, {num: c.num ?? null, minutes: c.minutes ?? null, memo: c.memo ?? null}, {}, ctx.rt)});
-      if (e) { const row = await restoreEntry(e.id, ctx.rt); ctx.setEntries(list => [...list, row]); }
+      if (e) { const row = await restoreEntry(e.id, ctx.rt); ctx.setEntries(list => [...list, row]); if (hold.has(keyOf(t.id, day))) hold.set(keyOf(t.id, day), row); } else hold.delete(keyOf(t.id, day));
       ctx.redraw();
       return {silent: true};
     }});
@@ -261,5 +276,5 @@ export function createSteps(ctx) {
     const {state} = phoneHealthState();
     if (state === 'ask') { flags.want = flags.asked = true; askHealthPermission(); } else if (state === 'ready') void sync({force: true});
   }
-  return {noteHtml, paintNotes, onAct, wake, kick, panelHtml, refresh, saveBox, onClick, created, valueOf};
+  return {overlay, settle, noteHtml, paintNotes, onAct, wake, kick, panelHtml, refresh, saveBox, onClick, created, valueOf};
 }

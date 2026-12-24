@@ -68,7 +68,7 @@ function wdInboxClear(){wdInboxRun++;const box=document.querySelector('#wdInboxT
 function wdBasicDirty(){const e=wdBasicEditor,form=document.querySelector('#wdBasicForm');if(!e||e.view!==wdEpoch||e.id!==wdOrg?.id||!form||form.classList.contains('hidden'))return false;const draft=wdSaveDraft('basic');return draft!==e.initial&&!(e.request?.pending&&e.request.draft===draft)}
 const wdTimeDraft=()=>JSON.stringify(['Year','Date','Cat','Count','Name','Body'].map(k=>document.querySelector('#wdTime'+k)?.value??''));
 const wdTimeDirty=()=>document.querySelector('#wdTimeModal')?.classList.contains('hidden')===false&&wdTimeDraft()!==wdTimeInitial;
-function wdUnsaved({inbox=true}={}){const names=[];if(wdLinkEditor?.hasDraft())names.push('기록 요약');if(wdUpDirty())names.push('기록 수정');if(nowDirty())names.push("'지금' 수정");if(wdBasicDirty())names.push('기본 정보 수정');if(wdTimeDirty())names.push('타임라인 일정');if(bargainDirty())names.push('교섭 건');
+function wdUnsaved({inbox=true}={}){const names=[];if(wdLinkEditor?.hasDraft())names.push('기록 요약');if(wdUpDirty())names.push('기록 수정');if(nowDirty())names.push("'지금' 수정");if(wdBasicDirty())names.push('기본 정보 수정');if(wdTimeDirty())names.push('타임라인 일정');if(bargainDirty())names.push(word('교섭 건'));
  if(inbox&&wdInboxDirty())names.push((document.querySelector('#wdInboxText')?.value.trim()?'새 기록':'첨부 파일')+(wdTargetId!==wdInboxFor&&wdInboxName?`(${wdInboxName})`:''));return names}
 function wdConfirmDiscard({inbox=true}={}){const names=wdUnsaved({inbox});return !names.length||confirm(`저장하지 않은 ${names.join('·')}이 있습니다. 저장하지 않고 이동할까요?`)}
 const wdHasUnsaved=()=>!!(wdUnsaved().length||wdInboxSaving||wdInboxLost.size);

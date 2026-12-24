@@ -115,7 +115,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     markDone: (id, day) => { if (!checkOf(id, day)) putCheck({track_id: id, day, num: null, minutes: null, memo: null}); },
     redraw: () => { draw(); paintSheet(); }, chip: id => { redrawChip(id); paintSheet({keepPick: true}); }, focus,
     saveFail, hour: () => seoulHour(), today});
-  const steps = createSteps({rt, today, scope, ready: () => S.status === 'ok' && S.key === scope(), visible: () => !!(sheet?.page ? sheet.panel : host).offsetParent,
+  const steps = createSteps({rt, today, scope, ready: () => S.status === 'ok' && S.key === scope(), loading: () => S.status === 'loading', visible: () => !!(sheet?.page ? sheet.panel : host).offsetParent,
     tracks: () => S.tracks, entries: () => S.entries, setEntries: fn => { S.entries = fn(S.entries); }, checkOf: (id, day) => checkOf(id, day), putCheck: c => putCheck(c), dropCheck: (id, day) => dropCheck(id, day),
     hasHand: id => [...(S.checks.get(id)?.values() || [])].some(c => c.num != null), setTrack: row => { S.tracks = S.tracks.map(x => (x.id === row.id ? row : x)); },
     roots: () => [host, sheet?.panel].filter(Boolean), dayOf: el => dayOf(el), changed: id => { redrawChip(id); paintSheet({keepPick: true}); steps.refresh(id); },
@@ -155,7 +155,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     steps.wake(); runs.wake();
     const [got, entries] = await Promise.all([readRepeat({from, to}, rt), readEntries({from: addDays(day < t ? day : t, -ENTRY_DAYS), to, kinds: [...EXERCISE_SHAPES, ...MD_SHAPES, 'steps']}, rt).catch(() => null)]);
     if (seq !== S.seq || key !== scope()) return;
-    if (!got.ok) { settle(); S.status = got.missing ? 'missing' : 'error'; draw(); return; }
+    if (!got.ok) { settle(); steps.settle(); S.status = got.missing ? 'missing' : 'error'; draw(); return; }
     S.key = key; S.from = from; S.to = to; S.status = 'ok';
     if (S.day && (S.day < from || S.day > to)) { void load(S.day); return; } // 받는 사이 날을 바꿨으면 그 날로 다시
     S.tracks = got.tracks; S.checks = new Map();
@@ -165,7 +165,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
       if (v.gone) dropCheck(id, day); else if (c || S.tracks.some(t => t.id === id)) putCheck({...(c || blankCheck(id, day)), ...v});
     }
     settle();
-    S.entries = entries || [];
+    S.entries = steps.overlay(entries || []);
     draw(); paintSheet();
     if (entries) { steps.kick(); runs.kick(); } // 다 그린 뒤 한가할 때만(기록 줄을 못 읽었으면 비교할 값이 없어 가져오지 않는다)
   }

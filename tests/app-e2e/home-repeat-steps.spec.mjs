@@ -209,3 +209,48 @@ test('412: 다른 기기가 먼저 고친 날은 덮지 않고 다시 읽어 맞
   await expect(min).toBeFocused();
   expect(f.errors).toEqual([]);
 });
+
+test('412: 한 칸이 틀려 저장이 멈춰도 다른 칸에 친 숫자는 남고, 고쳐 저장하면 함께 들어간다', async ({ page }) => {
+  const f = await boot(page, 412, 915, { app: { ua: '' } });
+  await chip(page, '걷기').click();
+  const field = line(page).locator('[data-repeat-field="w"]'), steps = field.locator('[data-walk-in="steps"]'), min = field.locator('[data-walk-in="min"]');
+  await steps.fill('5000');
+  await min.fill('2000');
+  await field.locator('[data-walk-save]').click();
+  await expect(page.getByText('0~1,440')).toBeVisible();
+  expect(entryWrites(f)).toEqual([]);
+  await min.fill('200');
+  await field.locator('[data-walk-save]').click();
+  await expect.poll(() => live(f, TODAY)[0]?.data).toEqual({ steps: 5000, min: 200, edited: ['steps', 'min'] });
+  await expect(steps).toHaveValue('5000');
+  expect(f.errors).toEqual([]);
+});
+
+test('1280: 저장을 보내는 사이 목록을 다시 읽어도(저장 전 값이 와도) 방금 넣은 숫자가 남는다', async ({ page }) => {
+  const f = await boot(page, 1280, 900, { app: { ua: '' }, entries: [E('old', 'w', TODAY, 'steps', { steps: 1000, edited: ['steps'] })] });
+  let go, held = 0;
+  const gate = new Promise(r => { go = r; });
+  await page.route(u => u.pathname.endsWith('/rest/v1/app_repeat_entries'), async route => {
+    if (route.request().method() === 'PATCH') { held++; await gate; }
+    return route.fallback();
+  });
+  await chip(page, '걷기').click();
+  const steps = line(page).locator('[data-repeat-field="w"] [data-walk-in="steps"]');
+  await steps.fill('8000');
+  await line(page).locator('[data-walk-save]').click();
+  await expect.poll(() => held).toBe(1);
+  const reads = () => f.state.calls.filter(c => c.method === 'GET' && c.path.endsWith('/app_repeat_entries')).length, before = reads();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:repeat-stale'))); // 생활 화면을 떠날 때와 같은 알림
+  await page.locator('.app-nav [data-view="calendar"]').click();
+  await expect(page.locator('#calendarView')).toBeVisible();
+  await page.goBack();
+  await expect.poll(reads).toBeGreaterThan(before);
+  await expect(line(page).locator('[data-repeat-line]')).toHaveAttribute('aria-busy', 'false');
+  await expect(chip(page, '걷기')).toHaveAttribute('data-rec', 'true'); // 아직 보내는 중이어도 넣은 숫자
+  go();
+  await expect.poll(() => live(f, TODAY)[0].data.steps).toBe(8000);
+  await expect(chip(page, '걷기')).toHaveAttribute('data-rec', 'true');
+  if (!await steps.count()) await chip(page, '걷기').click();
+  await expect(steps).toHaveValue('8000');
+  expect(f.errors).toEqual([]);
+});
