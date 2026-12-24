@@ -386,7 +386,7 @@ export function humanNodes(note) {
     if (!plain(n)) continue;
     const sig = nodeSig(n), left = queue.get(sig) || 0;
     if (left > 0) { queue.set(sig, left - 1); continue; }
-    if (!nodeText(n).trim() && !/image|photo|file|video|table|hr|rule/i.test(n.type || '') && !JSON.stringify(n).includes('"image"')) continue;
+    if (!nodeText(n).trim() && !/image|photo|file|video|table|hr|rule|record_embed/i.test(n.type || '') && !JSON.stringify(n).includes('"image"')) continue;
     if (nodeText(n).trim() === REVIEW_MINE) continue;
     out.push(n);
   }

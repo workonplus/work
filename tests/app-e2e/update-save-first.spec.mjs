@@ -31,7 +31,7 @@ async function fixture(page, width, {postFails = false} = {}) {
     if (method === 'POST') {
       const body = req.postDataJSON(); writes.push({method, body});
       if (postFails) return r.fulfill({status: 500, json: {message: 'down'}});
-      const row = {id: 'up-' + writes.length, kind: 'basket', occurred_at: at, created_at: at, updated_at: `2026-10-06T02:00:${String(stamp++).padStart(2, '0')}Z`, archived_at: null, ai_export_allowed: true, attachments: [], metadata: {}, ...body};
+      const row = {kind: 'basket', occurred_at: at, created_at: at, updated_at: `2026-10-06T02:00:${String(stamp++).padStart(2, '0')}Z`, archived_at: null, ai_export_allowed: true, attachments: [], metadata: {}, ...body, id: 'up-' + writes.length};
       notes.unshift(row); return r.fulfill({status: 201, json: [structuredClone(row)]});
     }
     return r.fallback();

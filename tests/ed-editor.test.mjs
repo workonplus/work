@@ -320,7 +320,15 @@ test('편집기: 만들기가 끝나기 전에는 dispatchTransaction이 paint�
 test('편집기 스키마: 넣은 기록이 든 글을 열어 글자를 고친 뒤 꺼내도 블록이 같은 자리에 남는다',async()=>{
   const {buildSchema,loadEditorLib}=await import('../app/ed-editor.js');
   const pm=await loadEditorLib(),schema=buildSchema(pm),spec=schema.nodes.record_embed.spec;
-  assert.deepEqual([spec.group,spec.atom,spec.selectable,spec.draggable,spec.parseDOM],['sub',true,true,true,undefined]);
+  assert.deepEqual([spec.group,spec.atom,spec.selectable,spec.draggable],['sub',true,true,true]);
+  // #4980 댓글 3번: 이 편집기에서 잘라내 붙이면 칸 그대로(종류·id·모양만 실은 표시 하나). 모양이 틀린 표시는 칸이 되지 않고, 밖에서 온 글은 표시를 뗀다.
+  assert.deepEqual(spec.parseDOM.map(r=>r.tag),['div[data-record-embed]']);
+  const made=schema.nodes.record_embed.create({kind:'org_record',id:'e5000000-0000-4000-8000-000000000009',look:'full'}),dom=spec.toDOM(made);
+  assert.deepEqual([dom[0],dom[1]],['div',{'data-record-embed':'org_record.e5000000-0000-4000-8000-000000000009','data-embed-look':'full'}]);
+  const el=attrs=>({getAttribute:k=>attrs[k]??null}),parse=spec.parseDOM[0].getAttrs;
+  assert.deepEqual(parse(el(dom[1])),{kind:'org_record',id:'e5000000-0000-4000-8000-000000000009',look:'full'});
+  assert.deepEqual(parse(el({'data-record-embed':'meeting.E5000000-0000-4000-8000-000000000001','data-embed-look':'weird'})),{kind:'meeting',id:'e5000000-0000-4000-8000-000000000001',look:null});
+  for(const bad of ['','meeting','meeting.x','Bad kind.e5000000-0000-4000-8000-000000000001','.e5000000-0000-4000-8000-000000000001'])assert.equal(parse(el({'data-record-embed':bad})),false,bad);
   assert.deepEqual(Object.keys(spec.attrs),['kind','id','look']);
   const embed=(n,attrs={})=>({type:'record_embed',attrs:{kind:'meeting',id:`e5000000-0000-4000-8000-00000000000${n}`,...attrs}});
   const value=cleanDoc(doc(p('앞'),embed(1),{type:'toggle',content:[p('접기'),embed(2,{look:'line'})]},p('끝')));
@@ -330,5 +338,6 @@ test('편집기 스키마: 넣은 기록이 든 글을 열어 글자를 고친 �
   assert.deepEqual(out,cleanDoc(doc(p('고침 앞'),embed(1),{type:'toggle',content:[p('접기'),embed(2,{look:'line'})]},p('끝'))));
   assert.throws(()=>schema.nodeFromJSON({type:'blockquote',content:[embed(1)]}).check(),'맨 위 단·접기 밖에는 놓이지 않는다');
   const editor=readFileSync('app/ed-editor.js','utf8');
-  assert.match(editor,/record_embed: node => embedView\(node\)/);
+  assert.match(editor,/record_embed: \(node, v, getPos\) => embedView\(node, getPos\)/);
+  assert.match(editor,/if \(!\/data-pm-slice\/\.test\(html\)\) for \(const el of doc\.querySelectorAll\('\[data-record-embed\]'\)\) el\.removeAttribute\('data-record-embed'\);/);
 });

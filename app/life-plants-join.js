@@ -8,6 +8,7 @@
 // 표시는 합치기가 끝나면 지운다. 되돌리지 못해 복사본이 남은 동안에는 남겨 둔다(다음에 이어 하게).
 // 서버 길은 기존 것만(노트 칸 수정·기록 줄 더하기·휴지통).
 import {readNoteDoc, saveNoteProps, setNotePlant} from './basket-data.js';
+import {stampDoc} from './note-doc.mjs';
 import {listNoteTimeline, addNoteTimeline, trashNoteTimeline, restoreNoteTimeline} from './note-timeline-data.js';
 import {trashSubnotes} from './basket-record-delete.js';
 import {notify} from './small-notice.js';
@@ -68,7 +69,7 @@ export function earlierCopies(rows, had, mark) {
 // 사진 연결·메모를 읽은 판 그대로일 때만 한 번에 저장한다.
 async function saveKeep(row, body, rt) {
   const saved = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(row.id)}&updated_at=eq.${encodeURIComponent(row.updated_at)}&select=id,updated_at,attachments,props,metadata`,
-    {method: 'PATCH', prefer: 'return=representation', body: {...body, updated_at: new Date().toISOString()}, singleFlight: false});
+    {method: 'PATCH', prefer: 'return=representation', body: {...body, ...(body.doc ? {doc: stampDoc(body.doc)} : {}), updated_at: new Date().toISOString()}, singleFlight: false}); // 본문을 보낼 때는 블록 세대 표시
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('note_changed'), {code: 'note_changed'});
   return saved[0];
 }

@@ -4,13 +4,13 @@
 import {memosNow, memoState} from './memo-store.js';
 import {sourceLocked} from './source-lock.js';
 import {visibleMarks, marksNewsOn} from './note-news-marks-model.mjs';
-import {myFeaturesOrNull} from './my-features.js';
+import {myFeaturesOrNull, featuresNow} from './my-features.js';
 import {readNoteFolders} from './note-folders-data.js';
 import {splitLife} from './life-folders.mjs';
-import {readTieRows} from './link-ties.js';
+import {readTieRows, tiesChanged} from './link-ties.js';
 import {seoulDateKey} from './meeting-time.js';
 import {goneEventError, goneEvent} from './calendar-gone.mjs';
-import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey} from './link-model.mjs';
+import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey, goneCopyHidden, secondRows, secondAsk} from './link-model.mjs';
 
 const rtOf = () => window.KPTURuntime;
 const ws = () => rtOf()?.context?.read?.()?.workspace?.id || '';
@@ -129,12 +129,13 @@ async function eventCandidates() {
 }
 // 잠긴 원문(노트 폴더·텔레그램 등)의 줄인가. 연결 줄과 고르기 창 후보가 같은 판정(source-lock.js)을 쓴다.
 export const lockType = row => row.type === 'highlight' || row.type === 'memo' ? row.homeType : row.type;
-export const rowLocked = row => sourceLocked(lockType(row), row.note);
+// 지워진 밑줄·메모의 글 사본(요청 4977): 달려 있던 노트를 화면이 모르거나 달려 있던 곳 기록이 없으면, 노트 잠금을 쓰는 중일 때 가린다(link-model.mjs goneCopyHidden).
+export const rowLocked = row => sourceLocked(lockType(row), row.note) || goneCopyHidden(row, {noteKnown: !!row.note, lockInUse: !!window.KPTUFeatureLock?.notesHidden?.()});
 
 // me의 연결 줄. noteLinks = 노트 화면이 이미 읽은 app_record_links 줄(있으면 다시 읽지 않는다). 실패하면 던진다(부른 쪽이 한 줄로 알림).
 export async function readConnections(me, {noteLinks = null, links: given = null} = {}) {
   const [ties, links] = await Promise.all([
-    readTieRows([{type: me.type, ref: me.ref}]),
+    readTieRows([{type: me.type, ref: me.ref}]).catch(e => { throw unsupported(me, e) || e; }),
     me.type === 'meeting' ? linkRowsOfTarget('meeting_id', me.ref, given)
       : me.type === 'document' ? linkRowsOfTarget('document_id', me.ref, given)
       : me.type === 'note' && !noteLinks ? list(`/rest/v1/app_record_links?workspace_id=eq.${enc(ws())}&note_id=eq.${enc(me.ref)}&status=eq.confirmed&select=id,note_id,status,meeting_id,document_id,meeting:app_meetings!app_record_links_meeting_id_fkey(title,series_name),document:app_documents(title)`).then(rows => rowsFromNoteLinks(me.ref, rows))
@@ -142,6 +143,26 @@ export async function readConnections(me, {noteLinks = null, links: given = null
   ]);
   const rows = await withNoteFolders(rowsFromTies(ties));
   return {ties: rows, links};
+}
+
+// 운영자 작업공간에만 여는 것(이슈 5071 — 이 서비스의 새 기능은 운영자만): 저장한 글 끝점과 연결 모아 보기. 통화 작업공간 = 전체 기능(full_app 줄이 생기기 전에도).
+// 화면 숨김일 뿐이다(보안 아님). 읽고 잇는 서버 함수는 전부터 있던 것 그대로이고 주인 것만 읽는다.
+const isFull = list => Array.isArray(list) && (list.includes('full_app') || list.includes('calls'));
+export const fullNow = () => isFull(featuresNow()); // 아직 모르면 false(묻기는 시작해 둔다)
+export const fullKnown = async () => isFull(await myFeaturesOrNull().catch(() => null));
+// 서버가 아직 이 종류를 끝점으로 받지 않으면(끝점 보강 DB 20261223183000 적용 전) 그 칸은 '읽기 실패'가 아니라 없는 칸이다.
+export const LATE_KINDS = Object.freeze(['reading']);
+export const pickKinds = () => PICK_KINDS.filter(t => !LATE_KINDS.includes(t) || fullNow());
+function unsupported(me, e) {
+  if (!LATE_KINDS.includes(me.type) || !`${e?.code || ''} ${e?.message || ''}`.includes('TIE_BAD_INPUT')) return null;
+  return Object.assign(new Error('TIE_UNSUPPORTED'), {code: 'TIE_UNSUPPORTED'});
+}
+
+// 연결 모아 보기의 '한 다리 건너': 바로 이어진 줄들의 연결을 한 번에 읽는다(끝점 200개씩, link-ties.js). 실패하면 던진다.
+export async function readSecond(me, first) {
+  const ask = secondAsk((first || []).filter(r => !rowLocked(r))); // 잠긴 줄의 연결은 묻지 않는다(잠긴 노트가 무엇과 이어졌는지 드러나지 않게)
+  if (!ask.length) return [];
+  return withNoteFolders(secondRows(me, first, await readTieRows(ask)));
 }
 
 export const merged = (me, data, noteLinks) => mergeRows(me, noteLinks ? rowsFromNoteLinks(me.ref, noteLinks) : data?.links || [], data?.ties || []);
@@ -176,9 +197,23 @@ export async function restoreConnection(me, row) {
 }
 export const forget = me => cache.delete(linkKey(me));
 
+// 기록 넣기 08(docs/design/note-record-embed.md 5-5): 노트에 새로 넣은 기록들을 그 노트와 잇는다(지금 [+ 연결하기]와 같은 길 — origin 'manual').
+// 차례로 하나씩(서버가 작업공간 잠금을 쓴다). 실패는 알리지 않고 못 이은 것만 돌려준다(부른 쪽이 다음 저장에서 한 번 더).
+// 하나라도 이었으면 읽어 둔 연결 줄을 버리고, 떠 있는 연결 줄이 다시 읽게 알린다.
+export async function connectNew(me, list) {
+  const failed = [];
+  let links = false, done = 0;
+  for (const other of list || []) {
+    try { const got = await addConnection(me, other, {origin: 'manual'}); done++; links ||= got?.table === 'links'; }
+    catch { failed.push(other); }
+  }
+  if (done) { cache.clear(); if (links) window.dispatchEvent(new Event('kptu:basket-links-changed')); tiesChanged(); }
+  return failed;
+}
+
 // 고르기 창 후보. 종류마다 최근 것부터 LIMIT개(제목만). 한 종류를 못 읽어도 나머지는 보인다.
 export const PICK_LIMIT = 300;
-export const PICK_KINDS = Object.freeze(['note', 'org_record', 'meeting', 'document', 'highlight', 'memo', 'event']);
+export const PICK_KINDS = Object.freeze(['note', 'org_record', 'meeting', 'reading', 'document', 'highlight', 'memo', 'event']);
 // 글이 딸린 후보(조직 기록·밑줄·메모)는 잠깐(KEEP) 다시 쓴다: 이어서 여러 번 이을 때 같은 글을 또 받지 않게. 새 기록을 저장하거나 로그인이 바뀌면 버린다.
 // 제목뿐인 것(노트·보고·파일)은 가벼우니 창을 열 때마다 읽는다 — 방금 만들거나 지운 것이 바로 맞게.
 const KEEP = 60000, kept = new Map();
@@ -211,18 +246,22 @@ export async function readCandidates() {
   const homes = Promise.all([marks.catch(() => []), said.catch(() => [])]).then(([m, s]) => noteFolders([...m.filter(r => r.source_type === 'note').map(r => r.source_id), ...s.filter(r => r.target_type === 'note').map(r => r.target_id)]));
   homes.catch(() => {});
   const withHome = async (rows, typeKey, idKey, titleKey) => { const home = await homes; return rows.map(r => ({ref: r.id, title: r[titleKey], homeType: r[typeKey], note: r[typeKey] === 'note' ? home.get(r[idKey]) || null : null})); };
+  const full = await fullKnown();
   const features = myFeaturesOrNull().catch(() => null); // 밑줄은 모아 보기와 같은 것만(News 기능이 없으면 News·텔레그램 밑줄 없음)
   const jobs = {
     note: notes.then(rows => rows.filter(n => n.record_kind !== 'report').map(n => ({ref: n.id, title: n.title || '제목 없음', note: n}))),
     org_record: keep('org_record', orgs).then(rows => rows.map(r => ({ref: r.id, title: [r.organization?.name, r.line].filter(Boolean).join(' · ')}))),
     meeting: list(`/rest/v1/app_meetings?workspace_id=eq.${w}&deleted_at=is.null&select=id,title&order=meeting_at.desc.nullslast,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title}))),
     document: list(`/rest/v1/app_documents?workspace_id=eq.${w}&deleted_at=is.null&select=id,title,file_name&order=created_at.desc,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.file_name}))),
+    // 저장한 글: 제목(없으면 출처·주소)만. 직접 쓴 글은 노트 칩에 이미 있어 여기서는 뺀다(같은 기록이 두 번 나오지 않게).
+    reading: !full ? Promise.resolve([]) : list(`/rest/v1/app_reading_items?workspace_id=eq.${w}&deleted_at=is.null&note_id=is.null&select=id,title,site,url&order=saved_at.desc,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.site || r.url}))),
     highlight: Promise.all([marks, features]).then(([rows, mine]) => withHome(visibleMarks(rows, {newsOn: marksNewsOn(mine)}), 'source_type', 'source_id', 'quote')),
     event: eventCandidates(),
     memo: said.then(rows => withHome(rows, 'target_type', 'target_id', 'body')),
   };
   const out = {failed: []};
   await Promise.all(PICK_KINDS.map(async type => {
+    if (LATE_KINDS.includes(type) && !full) { out[type] = []; return; }
     try { out[type] = (await jobs[type]).map(r => ({type, ref: r.ref, ...(r.calendar ? {calendar: r.calendar} : {}), homeType: r.homeType || '', note: r.note || null, title: String(r.title || '제목 없음').replace(/\s+/g, ' ').trim().slice(0, 120)})); }
     catch { out[type] = []; out.failed.push(type); }
   }));
