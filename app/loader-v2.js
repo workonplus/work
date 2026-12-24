@@ -50,6 +50,7 @@
     window.KPTURuntime.context?.clear?.();
     window.__KPTU_RESET_PRIVATE_STATE__?.();
     window.__KPTU_BOOT_CONTEXT__=null;
+    window.__KPTU_BOOT_PROFILE__=null;
     delete window.__KPTU_BOOT_MEMBERSHIP_PROMISE__;
     delete window.__KPTU_AUTHENTICATED_BOOT_SESSION__;
   };
@@ -199,7 +200,7 @@
           .then(list=>Array.isArray(list)?list:null).catch(()=>null)}).promise
       ]).then(([custom_words,features])=>({custom_words,features}))
       :(handProfile(null),null)),
-    new Promise(resolve=>setTimeout(()=>resolve(null),BOOT_WORDS_MS+500))
+    new Promise(resolve=>setTimeout(()=>{handProfile(null);resolve(null)},BOOT_WORDS_MS+500))
   ]).catch(()=>{handProfile(null);return null}):(handProfile(null),Promise.resolve(null));
   // 고친 이름이 있으면, 화면 모듈을 부르기 전(앱 바탕에 index.html 글자뿐일 때) 한 번 입힌다. 없으면(대부분) 아무것도 하지 않는다.
   // action-labels.js(+ 사업 보고 글자)도 word()를 써서, 고친 이름 약속(위)이 생긴 뒤인 이 묶음에서 부른다.

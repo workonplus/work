@@ -478,7 +478,8 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
     const boot = globalThis.window?.__KPTU_BOOT_PROFILE__;
     if (!boot || boot.used || !id || boot.userId !== id) return null;
     boot.used = true;
-    try { const row = await boot.row; return row && typeof row === 'object' && 'view_prefs' in row ? row : null; } catch { return null; }
+    const handed = boot.row; boot.row = null; // 한 번 쓴 줄은 창에 남기지 않는다
+    try { const row = await handed; return row && typeof row === 'object' && 'view_prefs' in row ? row : null; } catch { return null; }
   }
   const firstRead = async (id, timeoutMs) => { const row = await bootRow(id); return row ? { status: 'ok', prefs: parsePrefs(row.view_prefs) } : fetchServer(id, timeoutMs); };
   const removeKeys = keys => { const s = storage(); if (!s) return; for (const k of keys) { try { s.removeItem(k); } catch { /* 막힌 저장소는 그대로 둔다 */ } } };

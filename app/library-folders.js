@@ -553,7 +553,8 @@ export function mountLibraryFolders({api,esc,state,reload,render=()=>{},status,r
     if(t?.nav)t=null;
     const node=t?.head?.parentElement,key=node?.dataset?.luNode||'';
     // S69-28·S69-68: 탐색기 칸의 0단 폴더 줄(data-lu-enter)은 끄는 중 머물러도 열지 않는다(놓으면 그 폴더 안 — 끄는 동안 칸 모양이 바뀌지 않게).
-    const want=node&&!node.open&&!node.hasAttribute?.('data-lu-enter')&&t.kind!=='before'&&t.kind!=='after'?key:'';
+    //  그 안쪽 폴더도 같다(앱 점검 07 검토): 탐색기 칸은 펼치면 목록을 다시 그려(luToggleNode) 끌던 줄이 사라지고 끌기가 끝나지 않는다.
+    const want=node&&!node.open&&!node.closest?.('[data-lu-enter]')&&t.kind!=='before'&&t.kind!=='after'?key:'';
     if(want===hoverKey)return;
     clearTimeout(hoverTimer);hoverKey=want;
     if(want)hoverTimer=setTimeout(()=>{if(hoverKey===want&&(drag||touch?.grabbed||fileDrag)&&node.isConnected&&!node.open)toggleNode(want) /* 앱 점검 07: 접힌 묶음 속은 펼치기 직전에 채운다 — 머리 누르기·⋯ [펼치기]와 같은 한 길(luToggleNode) */},HOVER_OPEN_MS);

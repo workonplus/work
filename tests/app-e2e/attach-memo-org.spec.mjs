@@ -261,7 +261,7 @@ for(const width of [390,1280])for(const scheme of ['light','dark'])test(`organiz
  await showAllLibraryCategories(page);await expect(page.locator('#libraryCategoryPick')).toHaveAccessibleName('분류: 전체');await expect(page.locator('.lu-row')).toHaveCount(6);
  // [전체] on the organization row lifts the filter: every document of the workspace shows.
  await orgChips.getByRole('radio',{name:'전체'}).click();
- await expect(orgChips).toBeHidden();await expandLibraryTree(page); /* 접힌 묶음의 속은 펼칠 때 만든다(앱 점검 07) — 모두 펴고 센다 */await expect(page.locator('.lu-row')).toHaveCount(f.tables.app_documents.length);
+ await expect(orgChips).toBeHidden();await expect(page.locator('.lu-row')).toHaveCount(f.tables.app_documents.length);
  expect(f.errors).toEqual([]);
 });
 
@@ -284,7 +284,7 @@ test('leaving the library lifts the organization filter, and a document can be t
  await expect(page.locator('#libraryOrganizationFilter')).toBeVisible();await expect(page.locator('.lu-row')).toHaveCount(3);
  await clickView(page,'home');
  await clickView(page,'library');
- await expect(page.locator('#libraryOrganizationFilter')).toBeHidden();await expandLibraryTree(page); /* 접힌 묶음의 속은 펼칠 때 만든다(앱 점검 07) */await expect(page.locator('.lu-row')).toHaveCount(f.tables.app_documents.length);
+ await expect(page.locator('#libraryOrganizationFilter')).toBeHidden();await expect(page.locator('.lu-row')).toHaveCount(f.tables.app_documents.length);
  expect(f.errors).toEqual([]);
 });
 
