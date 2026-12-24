@@ -221,7 +221,7 @@ test('구글 할 일에 이은 체크 줄: 구글에 먼저 보내고 노트에�
  await page.waitForTimeout(300);expect(f.writes).toHaveLength(1);
  expect(f.errors).toEqual([]);
 });
-test('붙지 않는 곳: 기록 노트(날짜 줄이 있는 노트)와 수정 화면으로 넘어간 뒤의 읽기 칸은 지금처럼 보기만 한다',async({page})=>{
+test('붙지 않는 곳: 기록 노트(날짜 줄이 있는 노트)의 읽기 화면은 지금처럼 보기만 한다',async({page})=>{
  const doc={v:'ed1',doc:{type:'doc',content:[{type:'record_line',attrs:{rid:'11111111-1111-4111-8111-111111111111',date:'2026-10-20'},content:[{type:'text',text:'가상 기록'}]},CHECK(LI('기록 노트의 체크',{checked:false}))]}};
  const f=await fixture(page,1280,{doc,raw_text:'가상 기록\n\n☐ 기록 노트의 체크'});
  await expect(f.read.locator('ul.ed-ul-check > li')).toHaveCount(1);
