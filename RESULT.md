@@ -2,14 +2,14 @@
 
 - 가지 SHA: a5ca3d8b10010ba1ebf109a58aa97f7351a1035b
 - 맡은 것: 전체 16조각 가운데 9번
-- 맡은 시험 703개 · 돈 것 539개 · 통과 530 · 건너뜀(시험이 스스로) 1 · 실패 8 · 못 돈 것 164
+- 맡은 시험 703개 · 돈 것 703개 · 통과 689 · 건너뜀(시험이 스스로) 1 · 실패 13 · 못 돈 것 0
 - 방법: workers=2, 재시도 없음, chromium
 
 | 조각 | 돈 것 | 실패 |
 |---|---:|---:|
-| 9/16 | 539/703 | 8 |
+| 9/16 | 703/703 | 13 |
 
-## 실패 8건
+## 실패 13건
 
 ### tests/app-e2e/calendar-toolbar-one-row.spec.mjs:4 › toolbar one row, accessible icons and persistence at 686 (failed, 조각 9)
 
@@ -115,5 +115,55 @@ Call log:
   - waiting for fonts to load...
   - fonts loaded
   - 1646 pixels (ratio 0.01 of all image pixels) are different.
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:93 › Meeting confirmed rename saves retained original name on reopen after success (failed, 조각 9)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:153 › Meeting pending A cannot leave B with an old saving label (failed, 조각 9)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:119 › Affiliation confirmed defaults survive direct completion empty (failed, 조각 9)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:153 › Meeting pending A cannot leave B with an old saving label (failed, 조각 9)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:156 › Organization A cannot write profile B after switching (failed, 조각 9)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
 ```
 
