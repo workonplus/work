@@ -2609,7 +2609,8 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     let part = null, gone = false;
     dom.dataset.embedKind = node.attrs.kind || ''; dom.dataset.embedId = node.attrs.id || ''; dom.dataset.embedLook = node.attrs.look || ''; dom.dataset.embedShow = node.attrs.look || 'mid';
     // 칸의 ⋯ = 줄 손잡이·우클릭·꾹 누르기와 같은 블록 메뉴(ed-block-menu-model.mjs 'embed').
-    const menu = ctx.pick && blockPart ? (slot, b) => { const pos = getPos(); if (typeof pos === 'number') blockPart.toggleMenuFor(pos, b); } : null;
+    // 블록 메뉴 부품은 편집기(view)보다 늦게 붙는다: 처음부터 글에 들어 있던 칸도 ⋯를 갖도록, 있는지는 누를 때 본다(위 subnoteView와 같은 방식).
+    const menu = ctx.pick && (blocks || slash) ? (slot, b) => { const pos = getPos(); if (blockPart && typeof pos === 'number') blockPart.toggleMenuFor(pos, b); } : null;
     void import('./embed-view.js').then(m => { if (!gone) part = m.mountEmbed(dom, node.attrs, {...ctx, ...(menu ? {menu} : {})}); }, () => { dom.textContent = '넣은 기록'; });
     return {dom, ignoreMutation: () => true, stopEvent: e => !!e.target?.closest?.('button'),
       update(n) { if (n.type !== node.type) return false; const same = n.sameMarkup(node); node = n; if (!same) part?.update(n.attrs); return true; },
