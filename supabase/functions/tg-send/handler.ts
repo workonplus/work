@@ -7,11 +7,14 @@
 //     mcp-send(1단계 바로 보내기)는 TGSEND2 PR7에서 닫음 — 위임 열쇠 확인 뒤 USE_PREPARE로만 답한다(몸통·DB·서버 키·텔레그램 0건)
 //   일반 로그인 열쇠(WORK ON+ 화면)만: status, login-start, login-code, login-password, disconnect,
 //     app-confirm('보낼 글 확인' [보내기] — 엄격·보통 모두, 사람 단추. 위임 열쇠 401 + DB 함수도 위임 열쇠 거절),
-//     app-file(확인 칸의 첨부 그림 작은 보기 — 본인의 열린 초안에 서버가 적어 둔 파일만, 읽기만)
+//     app-file(확인 칸의 첨부 그림 작은 보기 — 본인의 열린 초안에 서버가 적어 둔 파일만, 읽기만),
+//     app-find·app-find-groups(주소록 [+ 사람]·[+ 단체방] 찾기 — 보내지 않음)
 // TGSEND2 PR4: WORK ON+에서만 확인되는 초안(strict)이 만들어지면 휴대폰 알림 하나(notify.ts — 받는 사람 수만, 이름·글 없음).
 // TGSEND2(요청 #4636, 설계 docs/design/tg-send-2.md 2·8.2절): 초안·확인·등급·해시·만료는 DB가 강제하고, 여기서는 초안 받는 사람을
 //   텔레그램에서 다시 확인해 미리 보기를 채우고(이름만, 해시는 그대로), 확인된 일만 1단계와 같은 길(잡기 → 사람마다 보내기)로 보낸다.
-//   단체방(peer_kind chat·channel)은 PR5 — 여기서는 단체방 초안을 거절한다(NOT_YET).
+// TGSEND2 PR5(같은 요청, 4절): 단체방(peer_kind chat·channel). 받는 곳은 주소록의 단체방 줄뿐이고, DB가 늘 strict(WORK ON+ [보내기]만)·한 초안에 방 하나·하루 10통을 정한다.
+//   초안 때 텔레그램에서 방 이름·지금 인원수를 읽어 미리 보기에 채우고(못 읽으면 초안을 안 보냄으로), 보내기 직전 다시 읽어 방이 없거나 인원이 20% 넘게 늘었으면 보내지 않는다.
+//   방송 채널·나간 방은 방으로 치지 않는다(telegram.ts). 화면 [+ 단체방] 찾기는 app-find-groups(일반 로그인만) — 찾기만 하고 아무 글도 보내지 않는다.
 // TGSEND2-FILE(같은 요청, 5절): 1:1 첨부. 초안 때 DB 확인 뒤에만 본인 드라이브에서 파일 정보를 읽어 서버 키로 초안에 채우고(해시에 들어감),
 //   확인 뒤 보낼 때 같은 파일인지 다시 보고 → 텔레그램에 모두 올린 다음 → 사람마다 보낸다. 올리기까지 실패하면 아무에게도 가지 않는다.
 //   보내는 도중 실패는 사실대로 적고(일부만 감 PARTIAL_·갔는지 모름 UNCERTAIN) 저절로 다시 보내지 않는다.
@@ -39,6 +42,9 @@ export type TgUser = {
   self?: boolean;
   contact?: boolean;
 };
+// 단체방(일반 단체방 chat·큰 단체방 channel). members는 텔레그램이 알려 준 지금 인원수(모르면 null).
+export type TgGroup = { kind: "chat" | "channel"; id: string; accessHash: string | null; title: string; members: number | null; admin: boolean; slow: boolean };
+export type TgPeer = TgUser | TgGroup;
 export interface TgClient {
   save(): string;
   sendCode(phone: string): Promise<string>;
@@ -50,11 +56,15 @@ export interface TgClient {
   search(query: string, limit: number): Promise<TgUser[]>;
   lastChats(users: TgUser[]): Promise<Record<string, number>>;
   getUser(id: string, accessHash: string | null): Promise<TgUser | null>;
-  send(user: TgUser, text: string, randomId: bigint): Promise<number>;
+  // 내 대화 목록의 단체방(방송 채널·나간 방 제외). 찾는 말이 있으면 내 대화에서 찾은 방도 더한다(전체 공개 찾기 결과는 버림).
+  groups(query: string): Promise<TgGroup[]>;
+  // 단체방 하나를 지금 다시 읽는다(인원수 포함). 보낼 수 없는 방(방송 채널·나간 방·없어진 방)이면 null.
+  getGroup(kind: "chat" | "channel", id: string, accessHash: string | null): Promise<TgGroup | null>;
+  send(user: TgPeer, text: string, randomId: bigint): Promise<number>;
   // 첨부 하나를 텔레그램에 올려 여러 사람에게 다시 쓸 참조를 받는다(아직 아무에게도 가지 않음).
   uploadMedia(file: { name: string; mime: string; size: number; photo: boolean }, parts: AsyncIterable<Uint8Array>): Promise<unknown>;
   // 올린 첨부를 한 통(둘 이상이면 묶음)으로 보낸다. 설명 글은 첫 파일에.
-  sendMedia(user: TgUser, media: unknown[], caption: string, randomIds: bigint[]): Promise<number>;
+  sendMedia(user: TgPeer, media: unknown[], caption: string, randomIds: bigint[]): Promise<number>;
   close(): Promise<void>;
 }
 export type TgConnect = (session: string, creds: { apiId: number; apiHash: string }) => Promise<TgClient>;
@@ -87,6 +97,8 @@ export const TG_SEND_LIMITS = Object.freeze({
   recipients: 20,
   candidates: 10,
   stepGapMs: 1000, // 한 사람에게 글·사진 묶음·파일 묶음이 나뉘어 갈 때 사이
+  groupCandidates: 30, // 화면 [+ 단체방] 찾기 한 번에 보여 줄 방
+  groupGrowth: 1.2, // 보내기 직전 인원이 초안 때의 이 배를 넘으면 보내지 않는다(설계 4절)
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -95,7 +107,7 @@ const USERNAME = /^[A-Za-z0-9_]{4,32}$/;
 const BEARER = /^Bearer ([A-Za-z0-9._~+/=-]{20,4096})$/;
 const HIDDEN = /[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
 const MCP_ACTIONS = new Set(["mcp-find", "mcp-send", "mcp-prepare", "mcp-confirm"]);
-const SCREEN_ACTIONS = new Set(["status", "login-start", "login-code", "login-password", "disconnect", "app-confirm", "app-file", "app-find"]);
+const SCREEN_ACTIONS = new Set(["status", "login-start", "login-code", "login-password", "disconnect", "app-confirm", "app-file", "app-find", "app-find-groups"]);
 // DB 거절 문구 → 코드(DB 오류 원문은 내지 않는다).
 const DB_CODES = [
   "USE_PREPARE", "NEEDS_APP_CONFIRM", "DRAFT_EXPIRED", "DRAFT_USED", "DRAFT_CANCELLED", "CHANGED",
@@ -114,8 +126,8 @@ const HASH = /^[0-9a-f]{64}$/;
 // 텔레그램 오류 이름 묶음(설계 5·6절).
 const SESSION_DEAD = /^(AUTH_KEY_UNREGISTERED|AUTH_KEY_INVALID|AUTH_KEY_DUPLICATED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED|USER_DEACTIVATED_BAN)$/;
 const FLOOD = /^(FLOOD_WAIT(_\d+)?|FLOOD_PREMIUM_WAIT(_\d+)?|PEER_FLOOD|SLOWMODE_WAIT(_\d+)?)$/;
-const PRIVACY = /^(USER_PRIVACY_RESTRICTED|USER_IS_BLOCKED|YOU_BLOCKED_USER|PRIVACY_PREMIUM_REQUIRED|USER_RESTRICTED)$/;
-const GONE = /^(INPUT_USER_DEACTIVATED|PEER_ID_INVALID|USER_ID_INVALID|USER_INVALID)$/;
+const PRIVACY = /^(USER_PRIVACY_RESTRICTED|USER_IS_BLOCKED|YOU_BLOCKED_USER|PRIVACY_PREMIUM_REQUIRED|USER_RESTRICTED|CHAT_WRITE_FORBIDDEN|CHAT_ADMIN_REQUIRED|CHAT_RESTRICTED|USER_BANNED_IN_CHANNEL|CHAT_GUEST_SEND_FORBIDDEN|CHAT_SEND_[A-Z]+_FORBIDDEN)$/;
+const GONE = /^(INPUT_USER_DEACTIVATED|PEER_ID_INVALID|USER_ID_INVALID|USER_INVALID|CHANNEL_PRIVATE|CHANNEL_INVALID|CHAT_ID_INVALID|CHAT_FORBIDDEN|CHANNEL_PUBLIC_GROUP_NA)$/;
 
 class Refusal extends Error {
   status: number;
@@ -282,6 +294,23 @@ export function pickCandidates(query: string, contacts: TgUser[], found: TgUser[
     seen.add(u.id);
     out.push(u);
     if (out.length >= TG_SEND_LIMITS.candidates) break;
+  }
+  return out;
+}
+
+// 단체방 후보: 모양이 맞는 방만, 같은 방은 한 번, 이름에 찾는 말이 든 것(빈 말이면 모두), 30개까지.
+export function pickGroups(query: string, found: TgGroup[]): TgGroup[] {
+  const q = query.toLowerCase();
+  const out: TgGroup[] = [];
+  const seen = new Set<string>();
+  for (const g of found) {
+    const key = `${g?.kind}:${g?.id}`;
+    if (!g || (g.kind !== "chat" && g.kind !== "channel") || !TG_ID.test(String(g.id)) || seen.has(key)) continue;
+    const title = clean(g.title, 128);
+    if (!title || (q && !title.toLowerCase().includes(q))) continue;
+    seen.add(key);
+    out.push(g);
+    if (out.length >= TG_SEND_LIMITS.groupCandidates) break;
   }
   return out;
 }
@@ -543,17 +572,33 @@ export function createTgSendHandler(deps: TgSendDeps) {
       await userRpc(token, "app_mcp_write", { p_tool: "web2_tg_send_cancel", p_args: { draft_id: draft } }).catch(() => null);
       await files.discard(ws, made);
     };
+    // 단체방 초안인지는 DB가 준 받는 곳 종류로 먼저 안다 — 아래 어느 갈래에서 멈추든 방·인원수를 확인하지 못한 단체방 초안은 남기지 않는다.
+    const groupDraft = Array.isArray(r.recipients) && r.recipients.some((x: Record<string, unknown>) => x?.peer_kind === "chat" || x?.peer_kind === "channel");
     // 여기서부터 서버 키·드라이브·텔레그램.
-    const opened = await svc("app_tg_send_draft_open", { p_job: draft });
+    let opened: Record<string, unknown> | null = null;
+    try {
+      opened = await svc("app_tg_send_draft_open", { p_job: draft });
+    } catch (e) {
+      if (groupDraft) await cancel();
+      throw e;
+    }
     ws = String(opened?.workspace_id || "");
     const items: { item_id: string; peer_kind: string; peer_id: string; access_hash: string | null }[] = Array.isArray(opened?.items) ? opened.items : [];
-    if (items.some((it) => it.peer_kind !== "user")) {
+    // 단체방 초안: DB가 방 하나만·사람과 섞지 않게 만든다. 어긋나면(DB가 달라짐) 보내지 않는 쪽으로 닫는다.
+    const hasGroup = items.some((it) => it.peer_kind !== "user");
+    if (hasGroup && (items.length !== 1 || !["chat", "channel"].includes(items[0].peer_kind) || r.confirm_level !== "strict")) {
       await cancel();
-      throw new Refusal(400, "NOT_YET", { detail: "GROUP" });
+      throw new Refusal(400, "BAD_INPUT");
     }
     let previewText = String(r.preview_text || "");
     let checked = false;
-    const key = await keyOrFail();
+    let key: Awaited<ReturnType<typeof keyOrFail>>;
+    try {
+      key = await keyOrFail();
+    } catch (e) {
+      if (hasGroup || groupDraft) await cancel();
+      throw e;
+    }
     const session = await unseal(key, "session", opened?.session_ct);
     if (!session) {
       if (UUID.test(ws)) await svc("app_tg_send_session_lost", { p_workspace: ws }).catch(() => null);
@@ -579,10 +624,21 @@ export function createTgSendHandler(deps: TgSendDeps) {
       }
     }
     let client: TgClient | null = null;
-    const rows: { item_id: string; tg_name: string }[] = [];
+    const rows: { item_id: string; tg_name: string; member_count?: number; is_admin?: boolean; slow_mode?: boolean }[] = [];
     try {
       client = await deps.connect(session, creds());
       for (const it of items) {
+        if (it.peer_kind !== "user") {
+          // 방 이름·지금 인원수는 텔레그램에서 읽은 값만 미리 보기에 넣는다(확인 화면이 이 값을 보여 준다).
+          const g = await client.getGroup(it.peer_kind as "chat" | "channel", String(it.peer_id), it.access_hash);
+          // 인원수는 1명 이상으로 읽혀야 한다(내가 든 방이므로 0은 못 읽은 것으로 본다).
+          if (!g || g.id !== String(it.peer_id) || g.kind !== it.peer_kind || g.members == null || g.members < 1) {
+            await cancel();
+            throw new Refusal(409, "GONE");
+          }
+          rows.push({ item_id: it.item_id, tg_name: clean(g.title, 128) || "?", member_count: Math.min(g.members, 9999999), is_admin: g.admin, slow_mode: g.slow });
+          continue;
+        }
         const user = await client.getUser(String(it.peer_id), it.access_hash);
         if (!user || user.deleted || String(user.id) !== String(it.peer_id) || user.bot) {
           await cancel();
@@ -594,21 +650,27 @@ export function createTgSendHandler(deps: TgSendDeps) {
       if (typeof put?.preview_text === "string") previewText = put.preview_text;
       checked = true;
     } catch (e) {
-      if (e instanceof Refusal) throw e;
+      // 단체방은 방·인원수를 확인해 미리 보기에 적지 못한 초안을 남기지 않는다(사람이 방 이름·인원을 보고 누르는 것이 조건) — 미리 보기 저장이 거절돼도 같다.
+      if (e instanceof Refusal) {
+        if (hasGroup) await cancel();
+        throw e;
+      }
       const name = tgErrorName(e);
       if (SESSION_DEAD.test(name)) {
         await svc("app_tg_send_session_lost", { p_workspace: ws }).catch(() => null);
         await cancel();
         throw new Refusal(409, "TG_NOT_CONNECTED");
       }
+      if (hasGroup) await cancel();
       if (FLOOD.test(name)) throw new Refusal(429, "TG_BLOCKED", { wait_seconds: waitSeconds(e, name) });
       log(`tg_prepare_${name}`);
+      if (hasGroup) throw GONE.test(name) ? new Refusal(409, "GONE") : new Refusal(502, "TG_ERROR", { detail: name });
     } finally {
       await close(client);
     }
     const strict = r.confirm_level === "strict";
     // 대화의 "예"로는 못 보내는 초안만 휴대폰 알림. 실패해도 초안은 그대로(화면을 열면 보인다).
-    const notified = strict && await notifyPhones({ fetch: request, url: env.supabaseUrl, key: env.serviceKey, fcm: env.fcm, log }, ws, items.length);
+    const notified = strict && await notifyPhones({ fetch: request, url: env.supabaseUrl, key: env.serviceKey, fcm: env.fcm, log }, ws, items.length, hasGroup);
     if (notified && checked) await svc("app_tg_send_preview_put", { p_job: draft, p_preview: { recipients: rows, notified } }).catch(() => null);
     return {
       ok: true, kind: "tg_send", action: "prepare", draft_id: draft, content_hash: contentHash, confirm_level: strict ? "strict" : "normal",
@@ -670,6 +732,39 @@ export function createTgSendHandler(deps: TgSendDeps) {
     return { ok: true, candidates: found.candidates };
   }
 
+  // 주소록 [+ 단체방](설계 3.5·4절): 일반 로그인을 확인한 사용자의 연결로 내 대화 목록의 단체방만 찾는다(방송 채널·나간 방 제외, 전체 공개 찾기 없음).
+  // 글을 보내지 않고, 넣기는 화면이 DB 함수(app_tg_contact_app_add_group)로 따로 한다. 찾는 말이 비면 최근 대화의 단체방.
+  async function appFindGroups(userId: string, args: Record<string, unknown>) {
+    if (Object.keys(args).join(",") !== "query" || typeof args.query !== "string" || /[\u0000-\u001f\u007f]/.test(args.query)) throw new Refusal(400, "BAD_INPUT");
+    const query = clean(args.query, 64);
+    if (!ready()) throw new Refusal(503, "TG_NOT_READY");
+    const opened = await svc("app_tg_app_groups_open", { p_user: userId });
+    const ws = String(opened?.workspace_id || "");
+    if (!UUID.test(ws)) throw new Refusal(503, "UPSTREAM_UNAVAILABLE");
+    const session = await unseal(await keyOrFail(), "session", opened?.session_ct);
+    if (!session) {
+      await svc("app_tg_send_session_lost", { p_workspace: ws }).catch(() => null);
+      throw new Refusal(409, "TG_NOT_CONNECTED");
+    }
+    let client: TgClient | null = null;
+    try {
+      client = await connectWith(session);
+      const rows = pickGroups(query, await client.groups(query)).map((g) => ({
+        kind: g.kind, peer_id: g.id, access_hash: g.accessHash && /^-?[0-9]{1,19}$/.test(g.accessHash) ? g.accessHash : null,
+        title: clean(g.title, 128), member_count: Number.isInteger(g.members) && (g.members as number) >= 0 ? Math.min(g.members as number, 9999999) : null,
+      }));
+      await svc("app_tg_app_groups_put", { p_user: userId, p_rows: rows });
+      // 이름이 같은 방이 여럿이어도 줄마다 따로 보인다(인원수·종류로 가려 고름). 서버 전용 칸(access_hash)은 싣지 않는다.
+      return { ok: true, groups: rows.map((g) => ({ kind: g.kind, peer_id: g.peer_id, title: g.title, member_count: g.member_count })) };
+    } catch (e) {
+      const r = tgRefusal(e);
+      if (r.code === "TG_NOT_CONNECTED") await svc("app_tg_send_session_lost", { p_workspace: ws }).catch(() => null);
+      throw r;
+    } finally {
+      await close(client);
+    }
+  }
+
   // 확인 칸의 그림 작은 보기: 같은 로그인으로 읽히는(주인 읽기 정책) 열린 초안의 첨부 자리 번호만 받는다 — 파일 id는 요청에서 받지 않는다.
   async function appFile(token: string, args: Record<string, unknown>) {
     const at = args.index;
@@ -700,10 +795,17 @@ export function createTgSendHandler(deps: TgSendDeps) {
       const left = reason === "TG_NOT_CONNECTED" || reason === "INTERRUPTED" ? reason : "STOPPED";
       for (const s of shown) if (s.status === "sending") { s.status = "skipped"; s.reason = left; }
     };
-    // 단체방 보내기는 PR5 — 사람(user)만 보낸다(DB가 단체방 초안을 만들 수 있어도 여기서 멈춤).
-    if (items.some((it) => (it.peer_kind ?? "user") !== "user")) {
-      await stop("ERROR");
-      return;
+    // 단체방: 한 일에 방 하나뿐(DB가 정함). 어긋나거나 초안 때 인원수를 못 읽으면 텔레그램에 연결하지 않고 멈춘다.
+    const isGroup = (it: Item) => (it.peer_kind ?? "user") !== "user";
+    const base = new Map<string, number>(); // 단체방 줄 → 초안 때(사람이 본) 인원수
+    if (items.some(isGroup)) {
+      const rows = items.length === 1 && ["chat", "channel"].includes(String(items[0].peer_kind))
+        ? await svc("app_tg_send_group_base", { p_job: job }).catch(() => null) : null;
+      for (const x of Array.isArray(rows) ? rows : []) if (Number.isInteger(x?.member_count) && x.member_count >= 1) base.set(String(x.item_id), x.member_count);
+      if (!items.every((it) => base.has(it.item_id))) {
+        await stop("ERROR");
+        return;
+      }
     }
     const key = await sessionKeyOf(env.sessionKey);
     const session = key ? await unseal(key, "session", sessionCt) : null;
@@ -755,12 +857,22 @@ export function createTgSendHandler(deps: TgSendDeps) {
         if (i > 0) await sleep(TG_SEND_LIMITS.gapMs + Math.floor(random() * TG_SEND_LIMITS.jitterMs));
         let status = "failed", reason: string | null = null, detail: string | null = null, messageId: number | null = null;
         try {
-          // 보내기 직전 텔레그램에서 다시 확인: 같은 id·지운 계정 아님·봇 아님.
-          const user = await client.getUser(item.user_id, item.access_hash);
-          if (!user || user.deleted) reason = "GONE";
-          else if (String(user.id) !== item.user_id) reason = "CHANGED";
-          else if (user.bot) { reason = "ERROR"; detail = "USER_IS_BOT"; }
-          else {
+          // 보내기 직전 텔레그램에서 다시 확인: 같은 id·지운 계정 아님·봇 아님. 단체방은 같은 방·보낼 수 있는 방·인원이 크게 늘지 않음.
+          let user: TgPeer | null = null;
+          if (isGroup(item)) {
+            const g = await client.getGroup(item.peer_kind as "chat" | "channel", item.user_id, item.access_hash);
+            if (!g || g.members == null || g.members < 1) reason = "GONE";
+            else if (g.id !== item.user_id || g.kind !== item.peer_kind) reason = "CHANGED";
+            else if (g.members > Math.floor((base.get(item.item_id) ?? -1) * TG_SEND_LIMITS.groupGrowth)) { reason = "CHANGED"; detail = "CHANGED_GROUP"; }
+            else user = g;
+          } else {
+            const u = await client.getUser(item.user_id, item.access_hash);
+            if (!u || u.deleted) reason = "GONE";
+            else if (String(u.id) !== item.user_id) reason = "CHANGED";
+            else if (u.bot) { reason = "ERROR"; detail = "USER_IS_BOT"; }
+            else user = u;
+          }
+          if (user) {
             for (const step of stepsFor(text, media)) {
               if (went > 0) await sleep(TG_SEND_LIMITS.stepGapMs);
               sending = true;
@@ -825,7 +937,7 @@ export function createTgSendHandler(deps: TgSendDeps) {
   }
   // 한 사람에게 보낼 통들: (긴 글) → 사진 묶음 → 파일 묶음. 짧은 글은 첫 묶음의 설명으로. 첨부가 없으면 글 한 통(1단계와 같음).
   function stepsFor(text: string, media: { as: TgFile["as"]; ref: unknown }[]) {
-    const steps: ((c: TgClient, u: TgUser) => Promise<number>)[] = [];
+    const steps: ((c: TgClient, u: TgPeer) => Promise<number>)[] = [];
     const groups = (["photo", "file"] as const).map((as) => media.filter((m) => m.as === as).map((m) => m.ref)).filter((g) => g.length);
     const asCaption = groups.length > 0 && [...text].length <= TG_FILE_LIMITS.captionChars;
     if (!asCaption) steps.push((c, u) => c.send(u, text, randomId()));
@@ -995,6 +1107,7 @@ export function createTgSendHandler(deps: TgSendDeps) {
       if (action === "app-confirm") return json(await appConfirm(token, a));
       if (action === "app-file") return await appFile(token, a);
       if (action === "app-find") return json(await appFind(userId, a));
+      if (action === "app-find-groups") return json(await appFindGroups(userId, a));
       if (action === "status") return json(await status(userId));
       if (action === "login-start") return json(await loginStart(userId, a));
       if (action === "login-code") return json(await loginCode(userId, a));

@@ -128,6 +128,7 @@
 #appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-nbx-kind="upcoming"]{ order:1; } /* FW111-4a 다가오는 것: 업무 · 기억할 것 칸 바로 아래 */
 #appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-nbx-kind="waiting"]{ order:1; } /* FORGETWORK ①-c 기다리는 것: 다가오는 것 바로 아래(같은 order, 그리는 순서) */
 #appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-nbx-kind="promise"]{ order:1; } /* FORGETPROMISE(요청 4890번) 지난 약속: 기다리는 것 바로 아래(같은 order, 그리는 순서) */
+#appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-nbx-kind="bargain"]{ order:1; } /* FORGETWORK ③-b(요청 4411) 교섭 건에 넣을까요?: 지난 약속 바로 아래(같은 order, 그리는 순서) */
 #appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-nbx-kind="family"]{ order:4; }
 #appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-forget-status]{ order:5; }
 #appView #basketView .basket-row{ font-weight:var(--ds-weight-regular); gap:2px; margin:0; padding:var(--ds-row-pad-y) var(--ds-row-pad-x); min-height:var(--kptu-touch-target,44px); border:0; border-radius:0; background:transparent; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
@@ -2139,7 +2140,7 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .nbx-group[data-nbx-kind] > details > summary{ position:relative; padding:0 var(--ds-row-pad-x,10px); border:0; border-radius:var(--ds-radius-control); font-size:var(--ds-text-row,13px); font-weight:var(--ds-weight-medium,500); gap:var(--ds-chip-row-gap,4px); }
 .nbx-group[data-nbx-kind] > details > summary::before{ order:2; margin-left:auto; width:auto; }
 .nbx-group[data-nbx-kind="work"] > details > summary,
-.nbx-group:is([data-nbx-kind="upcoming"],[data-nbx-kind="waiting"],[data-nbx-kind="promise"]) > details > summary{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
+.nbx-group:is([data-nbx-kind="upcoming"],[data-nbx-kind="waiting"],[data-nbx-kind="promise"],[data-nbx-kind="bargain"]) > details > summary{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
 .nbx-group[data-nbx-kind="waiting"] [data-wait-pending] :is(.nbx-body,.nbx-meta){ color:var(--kptu-muted); } /* 아직 기다리는 중 = 흐리게(숫자에 안 셈) */
 .nbx-group[data-nbx-kind="family"] > details > summary{ background:var(--kptu-group-family-bg); color:var(--kptu-group-family-ink); }
 .nbx-group[data-nbx-kind="work"] .nbx-src{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
