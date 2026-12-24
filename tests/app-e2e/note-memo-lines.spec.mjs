@@ -3,6 +3,7 @@ import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { routeMemos } from './helpers/memo-server.mjs';
 import { marksTab } from './helpers/note-view.mjs';
+import { answerAsk } from './helpers/small-notice.mjs';
 
 // MML1(요청 #3961, 2026-12-09 사용자 "밑줄은 화면이 예쁜데 메모는 칙칙. 메모를 밑줄처럼."):
 // - 노트 › [메모] 보기 줄 = [밑줄] 보기 줄과 같은 공용 줄 부품(.nh-row · .nh-open · .nh-q 색 막대 · .nh-meta · ⋯), 같은 흰 카드(.nnm-card).
@@ -135,3 +136,17 @@ for (const width of [412, 1280]) {
     expect(errors).toEqual([]);
   });
 }
+
+// 앱 점검 03: 메모를 고치는 사이 다른 기기에서 그 메모가 바뀌었으면 묻고, 아니오면 쓴 글이 든 입력창이 다시 열린다.
+test('[메모 수정] 사이 다른 곳에서 바뀐 메모: 묻고, 아니오면 쓴 글이 입력창에 남고, [내 글로 저장]이면 저장 (1280)', async ({ page }) => {
+  const { errors, memos } = await fixture(page, 1280);
+  await press(page, await marksTab(page, 'comment'), 1280);
+  const field = page.locator('textarea.kptu-ask-field'), save = page.locator('.kptu-ask-input .primary');
+  await line(page, '노트 전체에 단').locator('[data-memo-more]').click(); await page.locator('#rowMenu [data-row-item]').filter({ hasText: '메모 수정' }).click();
+  await field.fill('내 메모'); const row = memos.memos.find(m => m.id === M(2)); Object.assign(row, { body: '다른 기기 메모', updated_at: '2026-10-25T01:00:00Z' }); await save.click();
+  // 아니오면 물음이 닫히고 쓴 글이 든 입력창이 다시 열린다.
+  const ask = page.locator('.kptu-ask', { hasText: '내 글로 저장할까요?' }); await expect(ask).toBeVisible(); await ask.locator('.secondary').click(); await expect(ask).toHaveCount(0);
+  await expect(field).toHaveValue('내 메모'); expect(row.body).toBe('다른 기기 메모'); expect(memos.patches).toEqual([]);
+  await save.click(); await answerAsk(page, true);
+  await expect(line(page, '내 메모')).toBeVisible(); expect(row.body).toBe('내 메모'); expect(memos.patches).toHaveLength(1); expect(errors).toEqual([]);
+});

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { laidOutBox } from './helpers/laid-out.mjs';
+import { answerAsk } from './helpers/small-notice.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, REPEAT_TODAY as TODAY, gotoRepeatDetail } from './helpers/repeat-server.mjs';
 // HAB-운동(요청 4184, 설계 docs/design/repeat-tracks.md 5-3·5-4·15-2 C·D절, 시안 ⑤⑥): 꾸준히 줄 아래 웨이트·달리기 빠른 입력과 시트 추이.
 // 가짜 서버(tests/app-e2e/helpers/repeat-server.mjs)·가짜 종목 이름만. 시계 2026-10-06(화) 10:00 KST.
@@ -50,3 +51,15 @@ test('412: 달리기 — 거리·시간 두 칸이 맞으면 저장, 페이스�
 });
 
 // HABITAPPLY(확정 시안, 12/15): 세부의 웨이트 종목별 추이·달리기 이번 주 합 줄은 시안 세부(판단 줄 + 그림 + 달력)로 바뀌어 시트에 없다 — 시트 그림은 home-repeat-cards·habit-view-match가 본다.
+
+// 앱 점검 03: 같은 기록을 다른 기기에서 고친 뒤 이 화면에서 고치면 덮지 않고 묻는다. 혼자 연달아 고친 것은 묻지 않는다.
+test('1280: 다른 기기에서 바뀐 운동 기록은 묻고, 아니오면 그 기록을 보이고 알림에서 다시 고를 수 있다', async ({ page }) => {
+  const f = await boot(page, 1280, 900, { entries: [E('r1', 'r', TODAY, 'distance', { sport: 'run', meters: 3000, seconds: 1200 })] }), row = f.state.entries[0];
+  await chip(page, '달리기').click(); const dist = panel(page).locator('[data-ex-run="r1"] [data-ex-dist]'), set = async v => { await dist.fill(v); await dist.press('Enter'); };
+  await set('4'); await expect.poll(() => row.data.meters).toBe(4000); await set('5'); await expect.poll(() => row.data.meters).toBe(5000); await expect(page.locator('.kptu-ask')).toHaveCount(0);
+  Object.assign(row, { data: { ...row.data, meters: 9000 }, updated_at: '2026-10-06T05:00:00Z' }); await set('6'); await answerAsk(page, false);
+  await expect(dist).toHaveValue('9'); expect(row.data.meters).toBe(9000);
+  await page.locator('#kptuNotice').getByRole('button', { name: '내 글로 저장' }).click(); await expect.poll(() => row.data.meters).toBe(6000); await expect(dist).toHaveValue('6');
+  row.photo = null; row.updated_at = '2026-10-06T06:00:00Z'; await set('7'); await expect.poll(() => row.data.meters).toBe(7000); await expect(page.locator('.kptu-ask')).toHaveCount(0); // 내용이 그대로면 묻지 않는다
+  expect(f.errors).toEqual([]);
+});

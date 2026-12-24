@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { routeMemos } from './helpers/memo-server.mjs';
+import { answerAsk } from './helpers/small-notice.mjs';
 
 // 읽기 › 저장한 글 글 아래 메모(댓글) 속 주소 링크(명진 12/04 "글에 남긴 메모(댓글)에서도 링크가 작동하게").
 // - 메모 글 속 http·https 주소는 눌러서 새 탭으로 열리는 링크(<a target=_blank rel="noopener noreferrer">), 끝 문장부호는 주소 밖.
@@ -110,3 +111,14 @@ for (const width of [390, 1280]) {
     expect(memos.patches).toEqual([]);
   });
 }
+
+// 앱 점검 03: 원문 아래 메모 칸에서 고치는 사이 다른 기기에서 그 메모가 바뀌었으면 묻고, 아니오면 고치던 칸이 그대로다.
+for (const width of [390, 1280]) test(`메모 고치는 사이 다른 곳에서 바뀌었으면 묻고 쓴 글은 칸에 남는다 (${width})`, async ({ page }) => {
+  const { errors, th, memos } = await fixture(page, width), one = memos.memos.find(m => m.id === M(2)), box = th.locator('[data-cm-edit-text]');
+  const edit = async () => { if (width < 761) await row(th, 2).locator('[data-cm-more]').tap(); else await row(th, 2).click({ button: 'right', position: { x: 4, y: 8 } }); await page.locator('#rowMenu').getByRole('button', { name: '메모 수정' }).click(); };
+  await edit(); await box.fill('내 메모'); Object.assign(one, { body: '다른 기기 메모', updated_at: '2026-12-01T01:00:00Z' });
+  await th.locator('[data-cm-edit-save]').click(); await answerAsk(page, false);
+  await expect(box).toHaveValue('내 메모'); expect(one.body).toBe('다른 기기 메모'); expect(memos.patches).toEqual([]);
+  await th.locator('[data-cm-edit-save]').click(); await answerAsk(page, true); await expect(box).toHaveCount(0); expect(one.body).toBe('내 메모');
+  await edit(); await box.fill('둘째'); await th.locator('[data-cm-edit-save]').click(); await expect(box).toHaveCount(0); expect(one.body).toBe('둘째'); expect(errors).toEqual([]);
+});
