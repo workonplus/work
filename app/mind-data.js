@@ -15,10 +15,10 @@ export async function readMind(rt = window.KPTURuntime) {
   const q = `workspace_id=eq.${enc(ws)}`;
   try {
     const [pauses, controls, moods, texts] = await Promise.all([
-      rt.api(`${T('pauses')}?${q}&select=*&order=created_at.desc&limit=1000`),
-      rt.api(`${T('controls')}?${q}&select=*&order=day.desc,created_at.desc&limit=300`),
+      rt.api(`${T('pauses')}?${q}&select=id,said,place,first,fact,took,other,unfair,reply,final,review_at,outcome,helped,created_at&order=created_at.desc&limit=1000`),
+      rt.api(`${T('controls')}?${q}&select=id,day,what,did,next,outside,created_at&order=day.desc,created_at.desc&limit=300`),
       rt.api(`${T('moods')}?${q}&select=day,words,line&order=day.desc&limit=400`),
-      rt.api(`${T('texts')}?${q}&select=*&order=created_at.desc&limit=700`),
+      rt.api(`${T('texts')}?${q}&select=id,kind,tag,slot,line_id,body,source,created_at&order=created_at.desc&limit=700`),
     ]);
     if (![pauses, controls, moods, texts].every(Array.isArray)) throw new Error('불러오지 못했어요.');
     return {pauses, controls, moods, texts};
