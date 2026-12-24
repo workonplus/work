@@ -71,7 +71,7 @@ const DELETES = [
   ['매체', 'outside-statements.js', '곳 삭제함', 1],
   ['사진 찾는 말(정보 수정)', 'photo-info-edit.js', '찾는 말을 삭제했어요', 1],
   ['사진 찾는 말(크게 보기)', 'photo-strip.js', '찾는 말을 삭제했어요', 1],
-  ['사진', 'photos.js', '장을 휴지통으로 옮겼어요', 1],
+  ['사진', 'photos.js', '장을 휴지통으로 옮겼어요', 2], // 고른 사진 삭제 + 30일 지난 스크린샷 정리(원드라이브 몫)
   ['사업영역', 'project-system-v3.js', 'TRASH_TEXT.MOVED', 1],
   ['저장한 글 폴더', 'reading.js', '폴더를 삭제했어요', 1],
   ['운동 기록', 'repeat-exercise.js', '휴지통으로 옮겼어요', 1],
