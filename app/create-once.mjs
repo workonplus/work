@@ -11,8 +11,10 @@ const printOf = value => JSON.stringify(value, sorted) ?? '';
 const newId = () => globalThis.crypto.randomUUID();
 export const UNKNOWN_TEXT = '저장 결과를 확인하지 못했어요. 다시 저장해 주세요.';
 // 답을 받지 못해 들어갔는지 모르는 실패(시간 초과·연결 끊김·중간 서버 오류). 서버가 거절한 것(4xx·500)은 들어가지 않은 것이다.
-export const outcomeUnknown = error => ['timeout', 'network_error'].includes(error?.code) || [502, 503, 504].includes(error?.status);
-const unknownError = cause => Object.assign(new Error(UNKNOWN_TEXT), {code: 'create_unknown', unknown: true, status: cause?.status || 0, retryable: true, cause});
+// 오류 모양은 부르는 곳마다 다르다: 공용 호출(runtime-client.js)은 status·code, 사업 보고 화면(team.js)은 httpStatus, 브라우저가 끊은 요청은 TypeError('Failed to fetch').
+const statusOf = error => error?.status || error?.httpStatus || 0;
+export const outcomeUnknown = error => (statusOf(error) ? [502, 503, 504].includes(statusOf(error)) : ['timeout', 'network_error'].includes(error?.code) || error instanceof TypeError || error?.name === 'AbortError');
+const unknownError = cause => Object.assign(new Error(UNKNOWN_TEXT), {code: 'create_unknown', unknown: true, status: statusOf(cause), retryable: true, cause});
 
 export async function createOnce(key, print, {post, read, now = Date.now} = {}) {
   const mark = printOf(print); let slot = slots.get(key);
@@ -24,7 +26,7 @@ export async function createOnce(key, print, {post, read, now = Date.now} = {}) 
   try { const out = await post(slot.id); drop(); return out; }
   catch (error) {
     slot.at = now();
-    if (error?.status === 409) { // 이미 있는 id: 앞서 보낸 내 저장이 들어가 있었는지 그 id를 읽어 가린다
+    if (statusOf(error) === 409) { // 이미 있는 id: 앞서 보낸 내 저장이 들어가 있었는지 그 id를 읽어 가린다
       let row;
       try { row = await read(slot.id); } catch (cause) { throw unknownError(cause); } // 읽지 못함: 모름(같은 id로 다시 시도)
       drop();
