@@ -9,6 +9,7 @@ import {dayValue, noteDraft} from '../app/repeat-day-model.mjs';
 const UA = 'Mozilla/5.0 (Linux; Android 14; wv)';
 test('앱 가리기: 걷기 다리가 있는 앱 yes, 옛 앱 old, 브라우저·플레이 판은 빈 값', () => {
   assert.equal(healthApp(`${UA} KPTUAndroid/0.5.61 KPTUVoice/1 KPTUHealth/1`), 'yes');
+  assert.equal(healthApp(`${UA} KPTUAndroid/0.5.62 KPTUVoice/1 KPTUHealth/2`), 'yes'); // 다음 판도 걷기 다리를 가진다
   assert.equal(healthApp(`${UA} KPTUAndroid/0.5.60 KPTUVoice/1`), 'old');
   assert.equal(healthApp(`${UA} KPTUAndroid/0.5.61 WorkOnPlay`), '');
   assert.equal(healthApp(UA), '');

@@ -14,7 +14,7 @@ const clean = (k, v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 &
 export function healthApp(ua) {
   const s = String(ua || '');
   if (!/KPTUAndroid\//.test(s) || /WorkOnPlay/.test(s)) return '';
-  return /KPTUHealth\/1/.test(s) ? 'yes' : 'old';
+  return /KPTUHealth\/[1-9]/.test(s) ? 'yes' : 'old'; // 다음 판(2 이상)도 걷기 다리를 가진다
 }
 
 // 앱 → 웹 다리 글(HealthRules.kt와 같은 낱말). 모르는 글·깨진 글은 null.
