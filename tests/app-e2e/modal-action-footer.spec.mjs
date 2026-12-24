@@ -8,7 +8,6 @@ const event={id:'event',title:'오전 일정',start:'2026-10-06T10:00:00+09:00',
 const cases=[
   {id:'eventModal',save:'saveEventBtn',status:'eventStatus',last:'#soEventOrgChecks .aop-row:last-child',input:'eventDescription'},
   {id:'ciGoogleModal',save:'ciGoogleSave',status:'ciGoogleStatus',last:'#soGoogleEditOrgChecks .aop-row:last-child',input:'ciGoogleMemo'},
-  {id:'taskModal',save:'saveTaskBtn',status:'taskModalStatus',last:'#taskNote',input:'taskNote'},
   {id:'gtTaskModal',save:'gtSaveBtn',status:'gtEditStatus',last:'#gtEditLinkBody .aop-row:last-child',input:'gtEditNotes'}
 ];
 test.use({timezoneId:'Asia/Seoul'});
@@ -30,12 +29,6 @@ async function open(page,c,{gate=null,error="합성 저장 오류"}={}){
   await page.evaluate(()=>window.__KPTU_RELOAD_SUBORGANIZATIONS__());
   if(c.id==='eventModal')await page.locator('#newEventBtn').click();
   if(c.id==='ciGoogleModal')await page.locator('[data-google-event="event"]').first().click();
-  if(c.id==='taskModal'){
-    // Retained editor has no primary navigation entry after Google Tasks became the default.
-    // 저장 단추 연결(install)은 모듈의 시작 약속(__KPTU_TASK_LAYOUT_READY__)이 끝나야 붙는다. 그 전에 열고 [저장]을 누르면
-    // 아무 일도 없어 상태 줄이 비어 있던 간헐 실패(repeat 중 1번)가 났다 — 시작 약속을 기다린 뒤 연다.
-    await page.evaluate(async()=>{await import('/app/task-layout.js');await window.__KPTU_TASK_LAYOUT_READY__;window.KPTUTaskLayout.openCreate();});
-  }
   if(c.id==='gtTaskModal')await page.evaluate(()=>window.KPTUGoogleTasks.openEditor({id:'today',title:'오늘 항목',status:'needsAction',taskListId:'default'}));
   await expect(page.locator('#'+c.id)).toBeVisible();
   await expect(page.locator('#'+c.save)).toBeEnabled();
@@ -64,9 +57,8 @@ for(const width of [360,1280])for(const c of cases){
     }
     if(c.id==='eventModal')await page.locator('#eventTitle').fill('합성 저장 시험');
     if(c.id==='gtTaskModal')await page.locator('#gtEditNotes').fill('수정 입력을 보존하는 합성 저장 시험');
-    if(c.id==='taskModal')await page.locator('#taskTitle').fill('');
     await top(page,c);await page.locator('#'+c.save).click();
-    await expect(page.locator('#'+c.status)).toContainText(c.id==='taskModal'?'할 일을 입력해 주세요.':'합성 저장 오류');await top(page,c);
+    await expect(page.locator('#'+c.status)).toContainText('합성 저장 오류');await top(page,c);
     await inViewport(page.locator('#'+c.status));await inViewport(page.locator('#'+c.save));
     expect(await page.locator('#'+c.status).evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12);
   });

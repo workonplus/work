@@ -4,14 +4,12 @@ on:
   push:
     branches: [main]
     paths:
-      - 'app/task-layout.js'
       - 'app/loader-v2.js'
       - 'app/task-assignment-visibility.js'
       - '.github/workflows/task-visibility-observer-check.yml'
   pull_request:
     branches: [main]
     paths:
-      - 'app/task-layout.js'
       - 'app/loader-v2.js'
       - 'app/task-assignment-visibility.js'
       - '.github/workflows/task-visibility-observer-check.yml'
@@ -36,13 +34,6 @@ jobs:
           if grep -q "task-assignment-visibility" app/loader-v2.js; then
             echo 'legacy task visibility observer returned to loader'; exit 1
           fi
-          grep -q "assignee_id=eq." app/task-layout.js
-          grep -q "r.innerHTML=group('mine'" app/task-layout.js
-          if grep -q "group('assigned'" app/task-layout.js; then
-            echo 'team-assigned task group returned'; exit 1
-          fi
-          if grep -q "MutationObserver" app/task-layout.js; then
-            echo 'task renderer returned to DOM mutation correction'; exit 1
-          fi
-          node --check app/task-layout.js
+          # 앱 점검 08: 옛 할 일 화면 파일(task-layout.js)은 지웠다 — 되살아나지 않는다.
+          test ! -e app/task-layout.js
           node --check app/loader-v2.js

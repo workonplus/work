@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, existsSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -66,8 +66,9 @@ test('app files reachable from the live loader do not write app_tasks',()=>{
   const loaded=loadedAppScripts();
   assert.ok(loaded.has('app/project-system-v3.js'));
   assert.ok(loaded.has('app/team.js'));
-  for(const inactive of ['task-layout.js','workflow-ai-v3.js']){
-    assert.ok(!loaded.has(`app/${inactive}`),`${inactive} is inactive`);
+  // 앱 점검 08: 로더에 없던 옛 파일 둘은 지웠다 — 되살아나지 않는다.
+  for(const removed of ['task-layout.js','workflow-ai-v3.js']){
+    assert.ok(!loaded.has(`app/${removed}`)&&!existsSync(`app/${removed}`),`${removed} is removed`);
   }
   assert.ok([...loaded].every(path=>!path.startsWith('app/legacy/')),'legacy modules stay outside the live loader');
   const violations=[...loaded].flatMap(path=>appTasksWrites(read(path)).map(line=>`${path}:${line}`));
