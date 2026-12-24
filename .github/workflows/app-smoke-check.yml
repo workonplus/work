@@ -1412,7 +1412,7 @@ jobs:
         run: node --test tests/library-tree.test.mjs tests/library-receive.test.mjs tests/org-files-folder-model.test.mjs tests/weekly-save-folder-model.test.mjs tests/meeting-folder-model.test.mjs tests/library-sort-model.test.mjs tests/library-drive-auto.test.mjs tests/library-move-write.test.mjs tests/library-notes-model.test.mjs tests/library-tidy-model.test.mjs tests/library-learn-model.test.mjs tests/library-category-pick.test.mjs tests/list-edit.test.mjs tests/library-twins.test.mjs tests/library-folder-pick.test.mjs tests/library-bulk.test.mjs tests/library-view-pref.test.mjs tests/library-move.test.mjs tests/category-chips.test.mjs tests/org-dispute-stage-model.test.mjs tests/view-prefs.test.mjs tests/view-prefs-size.test.mjs tests/theme-contrast.test.mjs tests/theme-bootstrap.test.mjs tests/library-upload-organization.test.mjs tests/library-rename.test.mjs tests/library-photo.test.mjs tests/report-photos.test.mjs tests/library-photoset.test.mjs tests/photo-fold-model.test.mjs tests/activity-photo.test.mjs tests/report-views.test.mjs
 
       - name: BARGAIN 교섭 건 계산(찬성률·개시/타결일·경고·값 목록 = DB 검사)
-        run: node --test tests/bargaining-model.test.mjs tests/bargaining-report-model.test.mjs tests/agreement-split.test.mjs tests/agreement-run.test.mjs
+        run: node --test tests/bargaining-model.test.mjs tests/bargaining-report-model.test.mjs tests/agreement-split.test.mjs tests/agreement-run.test.mjs tests/agreement-model.test.mjs
 
       - name: Check split-resize column math
         run: node --test tests/split-resize-math.test.mjs tests/height-resize-model.test.mjs
