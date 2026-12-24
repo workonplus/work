@@ -4,6 +4,8 @@
 // 기능이 없으면 읽지 않는다(화면 숨김은 보안이 아님 — 서버가 어차피 막음). 표가 아직 없으면(DB 적용 전) 빈 목록. 기기 저장 없음.
 import {hasFeature} from './my-features.js';
 import {HINT_SELECT, cleanHints} from './forget-bargain-model.mjs';
+// forget-list.js는 이 파일 하나만 import()로 받는다(교섭 기능을 켠 작업공간에서만) — 줄 글·버튼 글자도 여기로 함께 건넨다.
+export {hintLine, hintRefusal, HINT_ACTS, HINT_TEXT} from './forget-bargain-model.mjs';
 
 const TABLE = 'app_bargaining_hints', RPC = '/rest/v1/rpc/';
 const enc = encodeURIComponent;

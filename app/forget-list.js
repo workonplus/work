@@ -59,8 +59,7 @@ import {upcomingLine} from './forget-upcoming-model.mjs';
 import {readWaiting, setWaiting} from './forget-waiting.js';
 import {waitingGroups, waitingLine, isLate, remindChoices} from './forget-waiting-model.mjs';
 import {askChoice} from './small-notice.js';
-import {readHints, applyHint, undoHint, setHint} from './forget-bargain.js';
-import {hintLine, hintRefusal, HINT_ACTS, HINT_TEXT} from './forget-bargain-model.mjs';
+import {hasFeature} from './my-features.js';
 import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT} from './forget-promise-model.mjs';
 
 export const UPC_REFUSED = '표시를 저장하지 못했어요. 다시 열면 이 줄이 또 보여요';
@@ -98,7 +97,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   // FORGETWORK ①-c(요청 4411): '기다리는 것' — 상대가 나에게 한 약속(app_waiting_items). 읽기가 끝나기 전에는 목록을 그리지 않는다(묶음이 끼어드는 깜박임 방지).
   let waiting = [], wLoaded = false, wWs = '';
   // FORGETWORK ③-b(요청 4411): '교섭 건에 넣을까요?' — 수집한 대화에서 찾은 교섭 날짜 후보(app_bargaining_hints). 읽기가 끝나기 전에는 목록을 그리지 않는다.
-  let hints = [], hLoaded = false, hWs = '';
+  // 교섭 쪽 파일(forget-bargain.js와 그 속)은 기능 bargaining을 켠 작업공간에서만 불러온다 — 잊지 말기 첫 사슬에 넣지 않는다(tests/basket-first-load.test.mjs).
+  let hints = [], hLoaded = false, hWs = '', hintPart = null, hintLoading = null;
   // FORGETPROMISE(요청 4890번): 원장 기한 지난 약속(줄 버튼 [지킴]·[됐어], 요청 4905번). 읽기가 끝나기 전에는 목록을 그리지 않는다.
   let promises = {status: 'failed'}, pLoaded = false, pWs = '';
   let fKnown = false; // 가족 기능 판정이 끝났나 — 끝나기 전에는 목록을 그리지 않는다(한 목록이었다가 두 묶음으로 바뀌는 깜박임 방지)
@@ -159,8 +159,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
       ...(pg.more && !q ? [rowHtml({id: 'g:more', body: pg.more, src: '', dots: false, acts: [], attrs: 'data-forget-src="past" data-promise-more'})] : [])] : [];
     const promGroup = pRows.length ? {html: groupHtml({key: 'promise', kind: 'promise', label: '지난 약속', count: pg.countText, rows: pRows, open: !shutMem.get('promise')})} : null;
     // FORGETWORK ③-b: 교섭 건에 넣을까요? — 지난 약속 아래. 줄마다 [넣기][아님](⋯ 없음). 넣기는 서버가 그 교섭 건의 빈 칸에만 한다.
-    const hRows = hints.filter(h => hit(h.org, h.title, h.basis)).map(h => rowHtml({id: `b:${h.id}`, ...hintLine(h), busy: busy.has(`b:${h.id}`), src: '', dots: false, acts: HINT_ACTS.map(a => [...a]), attrs: 'data-forget-src="bargain"'}));
-    const hintGroup = hRows.length ? {html: groupHtml({key: 'bargain', kind: 'bargain', label: HINT_TEXT.group, count: hRows.length, rows: hRows, open: !shutMem.get('bargain')})} : null;
+    const hRows = hintPart ? hints.filter(h => hit(h.org, h.title, h.basis)).map(h => rowHtml({id: `b:${h.id}`, ...hintPart.hintLine(h), busy: busy.has(`b:${h.id}`), src: '', dots: false, acts: hintPart.HINT_ACTS.map(a => [...a]), attrs: 'data-forget-src="bargain"'})) : [];
+    const hintGroup = hRows.length ? {html: groupHtml({key: 'bargain', kind: 'bargain', label: hintPart.HINT_TEXT.group, count: hRows.length, rows: hRows, open: !shutMem.get('bargain')})} : null;
     if (!fOn && !upcGroup && !waitGroup && !promGroup && !hintGroup) return sorted;
     if (!fOn) return [upcGroup, waitGroup, promGroup, hintGroup, sorted.length && {html: groupHtml({key: 'work', kind: 'work', label: '업무 · 잊지 말기 제안', count: sorted.length, rows: sorted.map(x => x.html), open: !groupShut('work')})}].filter(Boolean);
     // V90-HM5 FORGET-색으로묶기(2026-12-08 사용자 결정 이슈 3776, 시안 docs/design/approved/home-forget-color-groups.html): 머리 줄 글자는 기억할 것 상자 머리와 같은 꼴
@@ -208,7 +208,11 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   async function loadHints() {
     const workspace = ws();
     if (hWs !== workspace) { hWs = workspace; hLoaded = false; }
-    const got = workspace ? await readHints(rt) : [];
+    let got = [];
+    // 기능이 없으면 파일도 받지 않고 읽지도 않는다(화면 숨김은 보안이 아님 — 서버가 어차피 막음). 파일을 못 받아도 목록은 그린다(이 묶음만 빠짐).
+    try {
+      if (workspace && await hasFeature(rt, 'bargaining')) { hintPart ||= await (hintLoading ||= import('./forget-bargain.js')); got = await hintPart.readHints(rt); }
+    } catch { hintLoading = null; got = []; }
     if (workspace !== ws()) return;
     hints = got; hLoaded = true; paint();
   }
@@ -345,7 +349,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   // 둘 다 줄이 빠지고 공용 되돌리기 알림. 저절로 넣는 길은 없다 — 사람이 눌러야만 교섭 건이 바뀐다.
   async function hintAct(id, act) {
     const h = hints.find(x => x.id === id), key = `b:${id}`, workspaceId = ws();
-    if (!h || busy.has(key) || (act !== 'hint-apply' && act !== 'hint-reject')) return;
+    if (!h || !hintPart || busy.has(key) || (act !== 'hint-apply' && act !== 'hint-reject')) return;
+    const {applyHint, undoHint, setHint, hintRefusal, HINT_TEXT} = hintPart;
     const apply = act === 'hint-apply';
     busy.add(key); status = ''; paint();
     try {
