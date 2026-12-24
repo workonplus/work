@@ -19,7 +19,7 @@ const SEED = () => ({
 test('폰 412: [생활] 하위 탭에 [마음챙김], 첫 화면 차례, 다시 볼 글 줄에 받은 말이 없음, 넘침 없음', async ({ page }) => {
   const { errors } = await openMind(page, SEED());
   await expect.poll(() => view(page)).toBe('mind');
-  await expect(page.locator('#mindView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '마음챙김', '경조사']);
+  await expect(page.locator('#mindView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '마음챙김', '경조사', '준비']);
   await expect(home(page).locator('.mind-box')).toHaveCount(6);
   const heads = await home(page).locator('.mind-box').evaluateAll(list => list.map(b => (b.querySelector('.mind-h') || b.querySelector('.mind-a')).textContent.replace(/\s+/g, ' ').trim()));
   expect(heads).toEqual(['잠깐 멈춤', '통제할 수 있는 것과 그렇지 않은 것', '오늘 마음', '이렇게 말해보기', '곁에 둘 말', '마음챙김 돌아보기']);
@@ -247,7 +247,7 @@ test('DB가 아직 없거나 서버가 거절: 칸에 아무것도 그리지 않
 test('PC 1280: 왼쪽 메뉴 [생활] 아래 [마음챙김], 겹은 오른쪽 칸이고 첫 화면은 그대로 보인다', async ({ page }) => {
   const { errors } = await openMind(page, { width: 1280, height: 860, ...SEED() });
   await expect.poll(() => view(page)).toBe('mind');
-  await expect(page.locator('#appNav [data-nav-sub="life"] .nav-sub-btn')).toHaveText(['습관', '옷장', '식물', '마음챙김', '경조사']);
+  await expect(page.locator('#appNav [data-nav-sub="life"] .nav-sub-btn')).toHaveText(['습관', '옷장', '식물', '마음챙김', '경조사', '준비']);
   await expect(home(page)).toBeVisible();
   expect(await home(page).evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(520);
   await home(page).locator('[data-mind="open-pause"]').click();
