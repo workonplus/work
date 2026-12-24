@@ -47,6 +47,8 @@ async function boot(page) {
     else if (path === '/rest/v1/app_tg_contacts' && method === 'PATCH') {
       const id = url.searchParams.get('id').slice(3), version = url.searchParams.get('updated_at').slice(3), body = JSON.parse(req.postData());
       state.patches.push({id, body});
+      if (state.hold) await state.hold;
+      if (state.refuse) { state.refuse--; return route.fulfill({status: 500, contentType: 'application/json', body: '{}'}); }
       const row = state.rows.find(r => r.id === id && r.updated_at === version);
       if (row) { Object.assign(row, body, {updated_at: stamp()}); data = [row]; }
     }
@@ -180,4 +182,55 @@ for (const [width, height] of [[412, 900], [1280, 900]]) test(`${width}: [+ 단�
   await expect(page.locator('[data-tgk-fold] > summary .sl-sum')).toHaveText('2명 · 방 1');
   expect(state.patches.at(-1).body).toEqual({name: '가상지부 간부방', aliases: ['간부방'], roles: []});
   expect(state.errors).toEqual([]);
+});
+
+test('되돌리기 저장이 끝나기 전에 다시 [삭제]해도 차례로 저장되어 휴지통에 남는다 · 수정 저장도 앞 저장을 기다린다', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  const state = await boot(page);
+  const remove = async () => { await row(page, TWO).click({button: 'right'}); await page.locator('#rowMenu [data-row-item]').nth(1).click(); await expect(row(page, TWO)).toHaveCount(0); };
+  await remove(); await expect(page.locator('#kptuNotice button', {hasText: '되돌리기'})).toBeVisible();
+  let open; state.hold = new Promise(done => { open = done; });
+  await page.locator('#kptuNotice button', {hasText: '되돌리기'}).click(); await expect(row(page, TWO)).toBeVisible(); // 화면 먼저
+  await expect.poll(() => state.patches.length).toBe(2);
+  await remove();
+  expect(state.patches.length).toBe(2); // 앞 저장이 끝나기 전에는 보내지 않는다
+  open(); state.hold = null;
+  await expect.poll(() => state.patches.map(p => p.body.deleted_at === null)).toEqual([false, true, false]);
+  await expect.poll(() => state.rows.find(r => r.id === TWO).deleted_at !== null).toBe(true);
+  await expect(page.locator('[data-tgk-trash] > summary .sl-sum')).toHaveText('1'); await expect(row(page, TWO)).toHaveCount(0);
+  await expect(page.locator('#kptuNotice')).not.toContainText('못했어요');
+  state.hold = new Promise(done => { open = done; });
+  await page.locator('#kptuNotice button', {hasText: '되돌리기'}).click();
+  await row(page, TWO).locator('.sl-label').click(); await form(page).locator('[data-tgk-name]').fill('가상 고친 이름');
+  await form(page).locator('button[type=submit]').click(); expect(state.patches.length).toBe(4);
+  open(); state.hold = null;
+  await expect(form(page)).toHaveCount(0); await expect(row(page, TWO)).toContainText('가상 고친 이름');
+  expect(state.rows.find(r => r.id === TWO)).toMatchObject({name: '가상 고친 이름', deleted_at: null});
+  expect(state.errors).toEqual([]);
+});
+
+test('삭제를 저장하지 못하면 그 줄만 제자리로 돌아오고, 이어서 다시 삭제할 수 있다', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  const state = await boot(page); state.refuse = 1;
+  const remove = async () => { await row(page, TWO).click({button: 'right'}); await page.locator('#rowMenu [data-row-item]').nth(1).click(); };
+  await remove(); await expect(page.locator('#kptuNotice')).toContainText('삭제하지 못했어요');
+  await expect(row(page, TWO)).toBeVisible(); await expect(page.locator('[data-tgk-trash]')).toHaveCount(0);
+  await remove(); await expect(page.locator('[data-tgk-trash] > summary .sl-sum')).toHaveText('1'); await expect(row(page, TWO)).toHaveCount(0);
+  expect(state.rows.find(r => r.id === TWO).deleted_at).not.toBeNull(); expect(state.errors).toEqual([]);
+});
+
+test('앞 저장이 끝나 목록이 다시 그려져도 고치던 글과 초점이 남는다', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  const state = await boot(page);
+  await row(page, TWO).click({button: 'right'}); await page.locator('#rowMenu [data-row-item]').nth(1).click();
+  let open; state.hold = new Promise(done => { open = done; });
+  await page.locator('#kptuNotice button', {hasText: '되돌리기'}).click();
+  await row(page, ONE).locator('.sl-label').click();
+  const name = form(page).locator('[data-tgk-name]'), title = form(page).locator('[data-tgk-title]');
+  await title.fill('부위원장'); await name.fill('쓰던 이름'); await name.evaluate(el => { el.closest('form').dataset.before = '1'; });
+  open(); state.hold = null;
+  await expect(page.locator('[data-tgk-form][data-before]')).toHaveCount(0); // 다시 그려짐
+  await expect(name).toHaveValue('쓰던 이름'); await expect(title).toHaveValue('부위원장'); await expect(name).toBeFocused();
+  await form(page).locator('button[type=submit]').click(); await expect(form(page)).toHaveCount(0);
+  expect(state.rows.find(r => r.id === ONE)).toMatchObject({name: '쓰던 이름', roles: [{org_id: ORG, title: '부위원장'}]}); expect(state.errors).toEqual([]);
 });

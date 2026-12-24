@@ -117,6 +117,15 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
       {method: 'PATCH', body, prefer: 'return=representation', singleFlight: false});
     return Array.isArray(out) && out[0]?.id === c.id ? {...out[0], n: c.n} : null;
   }
+  // 같은 사람의 저장은 차례로: 앞 저장이 끝나야 그 뒤 판(updated_at)을 알 수 있다(되돌리기 바로 뒤 삭제가 옛 판으로 나가 거절되던 것). 앞 저장이 안 됐으면 읽어 둔 판 그대로.
+  const saving = new Map(); // id → 마지막 저장의 결과(저장한 줄 또는 null)
+  function inTurn(c, body) {
+    const before = saving.get(c.id);
+    const run = (async () => patch({...c, updated_at: (before && (await before.catch(() => null)))?.updated_at || c.updated_at}, body))();
+    saving.set(c.id, run);
+    const done = () => { if (saving.get(c.id) === run) saving.delete(c.id); }; run.then(done, done);
+    return run;
+  }
   // 뒤로가기 = 열린 칸(찾기 또는 고치기, 한 번에 하나)만 닫기. 저장하는 중에는 그대로.
   function openLayer() { layer ||= window.KPTURouter?.layer?.open('tg-contact-edit', {close: () => { if (busy) return false; layer = null; if (finder) closeFinder(); else close(); return true; }}) || null; }
   function dropLayer() { if (layer) { const l = layer; layer = null; l.close(); } }
@@ -144,20 +153,33 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
     busy = true; say('');
     const button = host.querySelector('.tgk-foot .primary'); button.disabled = true;
     try {
-      const next = await patch(c, body);
+      const next = await inTurn(c, body);
       if (next) { people = people.map(x => (x.id === c.id ? next : x)); close(); }
       else say('다른 곳에서 먼저 바뀌었어요. 취소하고 다시 열어 주세요.');
     } catch { say('저장하지 못했어요. 다시 눌러 주세요.'); } finally { busy = false; button.disabled = false; }
   }
+  // 목록만 바뀐 다시 그리기: 고치거나 찾느라 쓰던 글과 초점은 그대로 둔다. 고치던 줄이 목록에서 없어졌으면 칸을 닫는다.
+  function redraw() {
+    if (finder) finder.query = host.querySelector('[data-tgk-query]')?.value ?? finder.query;
+    if (editing !== null && !find(editing)) { dropLayer(); editing = null; }
+    const at = host.contains(document.activeElement) ? document.activeElement.id : '', boxes = ['#tgkName', '#tgkAliases'], kept = editing === null ? [] : boxes.map(b => host.querySelector(b)?.value);
+    if (editing !== null) readRoles();
+    render();
+    kept.forEach((v, i) => { const el = host.querySelector(boxes[i]); if (el && v !== undefined) el.value = v; });
+    if (at) document.getElementById(at)?.focus({preventScroll: true});
+  }
   // 휴지통·복구: 화면 먼저, 못 하면 되돌린다.
   async function move(c, out) {
-    const from = [people, trash];
     const next = {...c, deleted_at: out ? new Date().toISOString() : null};
-    people = out ? people.filter(x => x.id !== c.id) : [...people, next].sort((a, b) => a.n - b.n); trash = out ? [next, ...trash] : trash.filter(x => x.id !== c.id); render();
-    const saved = await patch(c, {deleted_at: next.deleted_at}).catch(() => null);
-    if (!saved) { [people, trash] = from; render(); notify(out ? '삭제하지 못했어요' : '복구하지 못했어요', {error: true}); void load(); return false; }
+    const place = v => { people = people.filter(x => x.id !== v.id); trash = trash.filter(x => x.id !== v.id); if (v.deleted_at) trash = [v, ...trash]; else people = [...people, v].sort((a, b) => a.n - b.n); redraw(); };
+    place(next);
+    const run = inTurn(c, {deleted_at: next.deleted_at}), last = saving.get(c.id);
+    const saved = await run.catch(() => null);
+    const later = saving.has(c.id) && saving.get(c.id) !== last; // 그사이 같은 줄을 또 바꿨으면 화면은 그 뒤 것이 정한다
+    if (!saved) { if (!later) { place(c); void load(); } notify(out ? '삭제하지 못했어요' : '복구하지 못했어요', {error: true}); return false; }
+    if (later) return true;
     const swap = list => list.map(x => (x.id === c.id ? saved : x));
-    people = swap(people); trash = swap(trash); render();
+    people = swap(people); trash = swap(trash); redraw();
     if (out) notify('휴지통으로 옮겼어요.', {deleted: true, undo: () => move(saved, false), label: `${nameOf(c)} 주소록 삭제`});
     return true;
   }
