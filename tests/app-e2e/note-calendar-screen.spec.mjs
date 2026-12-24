@@ -66,4 +66,19 @@ for (const [name, size] of [['폰 412', {width: 412, height: 860}], ['PC 1280', 
     expect([f.checks.length, f.reads.length]).toEqual([1, 1]); // 열고·고치고·저장하고·다시 읽기까지 연결 확인 1 + 일정 1
     expect(f.errors).toEqual([]);
   });
+  // 넓은 화면에서도 노트 위에 뜬 일정 창은 뒤로가기 한 번으로 닫힌다(전에는 일정 창은 남고 아래 노트가 닫혔다). 폰은 원래 그랬다.
+  test('노트 달력의 일정을 눌러 뜬 일정 창: 뒤로가기 한 번 = 일정 창만 닫히고 노트는 그대로', async ({page}) => {
+    const f = await fixture(page);
+    await press(page.locator(`[data-note-row="${ID}"]`).first());
+    const read = page.locator('[data-note-detail] [data-note-read]');
+    await press(read.locator('.ed-cal .cmv-event').first());
+    const win = page.locator('#ciGoogleModal');
+    await expect(win).toBeVisible();
+    await page.goBack();
+    await expect(win).toBeHidden();
+    await page.waitForTimeout(300);
+    await expect(read).toBeVisible(); await expect(read).toContainText('머리 글');
+    // 한 번 더 뒤로 = 노트가 닫힌다(창이 칸을 남기지 않았다).
+    expect(f.errors).toEqual([]);
+  });
 });

@@ -98,3 +98,47 @@ test('부른 뒤로가기가 끝내 오지 않아도 잠시 뒤 주소·자리·
   await alive(page, 'files');
   expect(errors).toEqual([]);
 });
+// #5057 검토의 남은 문제: 창 위에 겹(사진 크게 보기 등)이 열린 채 창만 닫고 곧바로 옮기면 앞 화면으로 되돌아갔다(겹이 지금 칸의 주인이라 기다리지 않음).
+for (const delay of [0, 300]) test(`창 위에 겹이 열린 채 창만 닫고 옮겨도 새 화면에 그대로, 뒤로 한 번 = 앞 화면 (뒤로가기 ${delay}ms)`, async ({page}) => {
+  const errors = await boot(page, {delay});
+  const base = await at(page);
+  await page.evaluate(() => window.__win('winA', true)); await settled(page);
+  await page.evaluate(() => { window.__over = 0; window.KPTURouter.layer.open('over-window', {close: () => { window.__over++; return true; }}); }); await settled(page);
+  expect((await at(page)).index).toBe(base.index + 2);
+  await page.evaluate(async () => { await window.__win('winA', false); window.KPTURouter.go('files', {source: 'menu'}); });
+  if (delay) await expect.poll(() => page.evaluate(() => window.__later)).toBe(0);
+  await settled(page); await settled(page);
+  await alive(page, 'files');
+  // 닫힌 창·겹의 칸이 남지 않는다: 뒤로 한 번이면 떠난 화면.
+  expect((await at(page)).index).toBe(base.index + 1);
+  await page.goBack();
+  await expect.poll(() => at(page)).toEqual(base);
+  expect(errors).toEqual([]);
+});
+test('창 위에 겹이 열린 채 창만 닫으면(옮기지 않음) 겹도 닫히고 칸이 남지 않는다', async ({page}) => {
+  const errors = await boot(page);
+  const base = await at(page);
+  await page.evaluate(() => window.__win('winA', true)); await settled(page);
+  await page.evaluate(() => { window.__over = 0; window.KPTURouter.layer.open('over-window', {close: () => { window.__over++; return true; }}); }); await settled(page);
+  await page.evaluate(() => window.__win('winA', false)); await page.evaluate(() => { window.KPTURouter.setPlace('home', {}); });
+  await expect.poll(() => page.evaluate(() => window.__over)).toBe(1);
+  await expect.poll(() => at(page)).toEqual(base);
+  await alive(page, 'home');
+  expect(errors).toEqual([]);
+});
+// 닫자마자 같은 창을 다시 열면 열린 채 남는다(닫을 때 부른 뒤로가기가 새로 연 창을 닫지 않는다).
+for (const delay of [0, 300]) test(`창을 닫자마자 같은 창을 다시 열면 열린 채 남고, 뒤로 한 번에 닫힌다 (뒤로가기 ${delay}ms)`, async ({page}) => {
+  const errors = await boot(page, {delay});
+  const base = await at(page);
+  await page.evaluate(() => window.__win('winA', true)); await settled(page);
+  await page.evaluate(async () => { await window.__win('winA', false); await window.__win('winA', true); });
+  if (delay) await expect.poll(() => page.evaluate(() => window.__later)).toBe(0);
+  await settled(page); await settled(page);
+  await expect(page.locator('#winA')).not.toHaveClass(/hidden/);
+  expect((await at(page)).index).toBe(base.index + 1);
+  await page.goBack(); await settled(page);
+  await expect(page.locator('#winA')).toHaveClass(/hidden/);
+  await expect.poll(() => at(page)).toEqual(base);
+  await alive(page, 'home');
+  expect(errors).toEqual([]);
+});

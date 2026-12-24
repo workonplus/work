@@ -93,7 +93,7 @@ function wdSaveKey(e){return [e.kind,e.scope.owner,e.scope.workspace,e.scope.epo
 function wdSaveDraft(kind){return kind==='basic'?JSON.stringify(wdBasicInputs.map(k=>document.querySelector('#wd'+k)?.value??'')):JSON.stringify([...new Set(wdAffSelectedFromDom())].sort())}
 function wdSaveCurrent(e){return (e.kind==='basic'?wdBasicEditor===e&&e.sequence===wdBasicSequence:wdAffEditor===e&&e.sequence===wdAffSequence)&&e.view===wdEpoch&&wdRecordCurrent(e.id,e.view)&&wdSaveSameScope(e.scope)&&!document.querySelector(e.kind==='basic'?'#wdBasicForm':'#wdAffModal')?.classList.contains('hidden')}
 function wdSaveNotice(e,text,check=false){if(!wdSaveCurrent(e))return;const st=document.querySelector(e.kind==='basic'?'#wdState':'#wdAffStatus');st.textContent=text;st.className='status';if(check){const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='저장 결과 확인';b.onclick=()=>e.kind==='basic'?wdCheckBasic(e):wdCheckAff(e);st.append(document.createTextNode(' '),b)}}
-function wdSaveNewEditor(kind){const e={kind,id:wdOrg.id,scope:wdSaveScope(),view:wdEpoch,sequence:kind==='basic'?++wdBasicSequence:++wdAffSequence};if(e.scope)wdSaveObservedScope={...e.scope};if(kind==='basic'){wdBasicEditor=e;e.initial=wdSaveDraft('basic')}else wdAffEditor=e;const b=document.querySelector(kind==='basic'?'#wdSave':'#wdAffSave'),a=e.scope&&wdSaveAttempts.get(wdSaveKey(e));b.disabled=!!a?.pending;if(a?.pending){a.done.then(()=>{if(wdSaveCurrent(e)){b.disabled=false;wdSaveNotice(e,'앞선 요청이 끝났습니다. 현재 입력은 유지했습니다.',Object.values(a.stages).includes('unknown'))}})}return e}
+function wdSaveNewEditor(kind){const e={kind,id:wdOrg.id,scope:wdSaveScope(),view:wdEpoch,sequence:kind==='basic'?++wdBasicSequence:++wdAffSequence};if(e.scope)wdSaveObservedScope={...e.scope};if(kind==='basic'){wdBasicEditor=e;e.initial=wdSaveDraft('basic');e.base={...wdOrg}/* 고치기 시작할 때 본 값 — 저장 때 그사이 바뀌었는지 견준다 */}else wdAffEditor=e;const b=document.querySelector(kind==='basic'?'#wdSave':'#wdAffSave'),a=e.scope&&wdSaveAttempts.get(wdSaveKey(e));b.disabled=!!a?.pending;if(a?.pending){a.done.then(()=>{if(wdSaveCurrent(e)){b.disabled=false;wdSaveNotice(e,'앞선 요청이 끝났습니다. 현재 입력은 유지했습니다.',Object.values(a.stages).includes('unknown'))}})}return e}
 function wdSaveMatches(row,body){return Object.entries(body).every(([k,v])=>k==='updated_at'?Number.isFinite(Date.parse(row?.[k])):JSON.stringify(row?.[k])===JSON.stringify(v))}
 function wdSaveOrgRow(e,rows,body){const r=Array.isArray(rows)&&rows.length===1&&rows[0];if(!r||r.id!==e.id||r.workspace_id!==e.scope.workspace||!wdSaveMatches(r,body))throw new Error(word('조직의 저장 결과를 확인하지 못했어요.'));return r}
 function wdSavePath(e){return `/rest/v1/app_suborganizations?id=eq.${encodeURIComponent(e.id)}&workspace_id=eq.${encodeURIComponent(e.scope.workspace)}&select=*`}
@@ -518,7 +518,7 @@ function wdBasicBody(){const name=document.querySelector('#wdName').value.trim()
 function wdProfilePath(e,ids=null){return `/rest/v1/app_profile_workplaces?organization_id=eq.${encodeURIComponent(e.id)}&user_id=eq.${encodeURIComponent(e.scope.owner)}${ids?'&id=in.('+ids.map(encodeURIComponent).join(',')+')':''}&select=id,organization_id,user_id,full_name,updated_at`}
 function wdProfileRows(e,rows,body,ids=null){if(!Array.isArray(rows)||rows.some(r=>!r.id||r.organization_id!==e.id||r.user_id!==e.scope.owner)||(ids&&(rows.length!==ids.length||new Set(rows.map(r=>r.id)).size!==ids.length||!rows.every(r=>ids.includes(r.id)&&wdSaveMatches(r,body)))))throw new Error('이름 연결의 저장 결과를 확인하지 못했어요.');return rows}
 function wdBasicPartial(a){return a.stages.org==='confirmed'?word('조직 정보는 저장했고 이름 연결은 아직 확인하지 못했어요. 입력을 유지했어요.'):word('조직 정보의 저장 결과를 확인하지 못했어요. 입력을 유지했어요.')}
-async function wdCheckBasic(e){const a=wdSaveAttempts.get(wdSaveKey(e));if(!a||a.pending||a.reading||!wdSaveCurrent(e))return;a.reading=true;const current=()=>wdSaveCurrent(e)&&wdSaveAttempts.get(wdSaveKey(e))===a;try{if(a.stages.org==='unknown'){const rows=await wdApi(wdSavePath(e),{expectedSessionEpoch:e.scope.epoch,singleFlight:false});if(!current())return;a.org=wdSaveOrgRow(e,rows,a.body);a.stages.org='confirmed'}if(a.stages.profile==='unknown'){const rows=await wdSaveReadPages(wdProfilePath(e,a.profileIds),e);if(a.profileIds)wdProfileRows(e,rows,a.profileBody,a.profileIds);else{wdProfileRows(e,rows);a.profileIds=rows.map(r=>r.id);a.stages.profile=rows.length?'neverSent':'notRequired'}if(a.stages.profile==='unknown')a.stages.profile='confirmed'}if(!current())return;if(['confirmed','notRequired'].includes(a.stages.profile)&&a.stages.org==='confirmed'){wdSaveAttempts.delete(wdSaveKey(e));wdSaveNotice(e,'제출한 정보는 확인했습니다. 현재 입력은 남겨두었습니다.')}else wdSaveNotice(e,'확인된 단계는 다시 보내지 않습니다. 같은 입력으로 저장하면 남은 이름 연결만 진행합니다.')}catch{if(current())wdSaveNotice(e,wdBasicPartial(a)+' 다시 저장하지 않았어요.',true)}finally{a.reading=false}}
+async function wdCheckBasic(e){const a=wdSaveAttempts.get(wdSaveKey(e));if(!a||a.pending||a.reading||!wdSaveCurrent(e))return;a.reading=true;const current=()=>wdSaveCurrent(e)&&wdSaveAttempts.get(wdSaveKey(e))===a;try{if(a.stages.org==='unknown'){const rows=await wdApi(wdSavePath(e),{expectedSessionEpoch:e.scope.epoch,singleFlight:false});if(!current())return;a.org=wdSaveOrgRow(e,rows,a.put||a.body);a.stages.org='confirmed'}if(a.stages.profile==='unknown'){const rows=await wdSaveReadPages(wdProfilePath(e,a.profileIds),e);if(a.profileIds)wdProfileRows(e,rows,a.profileBody,a.profileIds);else{wdProfileRows(e,rows);a.profileIds=rows.map(r=>r.id);a.stages.profile=rows.length?'neverSent':'notRequired'}if(a.stages.profile==='unknown')a.stages.profile='confirmed'}if(!current())return;if(['confirmed','notRequired'].includes(a.stages.profile)&&a.stages.org==='confirmed'){wdSaveAttempts.delete(wdSaveKey(e));wdSaveNotice(e,'제출한 정보는 확인했습니다. 현재 입력은 남겨두었습니다.')}else wdSaveNotice(e,'확인된 단계는 다시 보내지 않습니다. 같은 입력으로 저장하면 남은 이름 연결만 진행합니다.')}catch{if(current())wdSaveNotice(e,wdBasicPartial(a)+' 다시 저장하지 않았어요.',true)}finally{a.reading=false}}
 async function wdSave(){
   const e=wdBasicEditor;if(!wdOrg?.canEdit||!e)return;
   if(!e.scope||!wdSaveSameScope(e.scope)){wdToast('로그인 상태를 확인하지 못했어요. 입력은 남겨두었습니다.');return}if(!wdSaveCurrent(e))return;
@@ -528,8 +528,18 @@ async function wdSave(){
   if(!a)a={body,draft:wdSaveDraft('basic'),profileBody:{full_name:body.name,updated_at:body.updated_at},stages:{org:'neverSent',profile:'neverSent'}};
   wdSaveStart(e,a);let stage='org';
   try{
-    if(a.stages.org!=='confirmed'){a.stages.org='sent';const rows=await wdApi(wdSavePath(e),{method:'PATCH',body:a.body,prefer:'return=representation',expectedSessionEpoch:e.scope.epoch});a.org=wdSaveOrgRow(e,rows,a.body);a.stages.org='confirmed'}
+    // 앱 점검 03(다른 곳의 변경을 덮지 않음): 손댄 칸만 보내고, 그 칸이 고치는 사이 다른 곳에서 바뀌었으면 묻는다(조직 이름 바꾸기 창과 같은 길 save-guard).
+    // 손대지 않은 칸을 옛 값으로 되쓰지 않는다. 아무 칸도 안 고쳤으면 조직 줄은 쓰지 않는다.
+    if(a.stages.org!=='confirmed'){
+      const {updated_at,...now}=a.body;a.put=changedOnly(now,e.base);
+      if(!Object.keys(a.put).length){a.put=null;a.org={...wdOrg};a.stages.org='confirmed'}
+      else{a.put={...a.put,updated_at};a.stages.org='sent';const at=`/rest/v1/app_suborganizations?id=eq.${encodeURIComponent(e.id)}&workspace_id=eq.${encodeURIComponent(e.scope.workspace)}`;
+        const row=await saveAsking(from=>saveColumns({api:wdApi,at,base:from,body:a.put,select:'*',options:{expectedSessionEpoch:e.scope.epoch}}),e.base,()=>document.querySelector('#wdSave'),()=>wdSaveCurrent(e));
+        a.org=wdSaveOrgRow(e,row?[row]:[],a.put);a.stages.org='confirmed';e.base={...a.org}}
+    }
     if(!wdSaveCurrent(e))return;stage='profile';
+    // 이름 연결은 이번 저장이 조직 이름을 바꿨을 때만 맞춘다: 이름을 손대지 않았는데 폼의 옛 이름을 쓰면, 그사이 다른 곳에서 바꾼 이름과 어긋난다.
+    if(a.stages.profile==='neverSent'&&!(a.put&&Object.hasOwn(a.put,'name')))a.stages.profile='notRequired';
     if(!['confirmed','notRequired'].includes(a.stages.profile)){
       if(!a.profileIds){a.stages.profile='reading';const rows=wdProfileRows(e,await wdSaveReadPages(wdProfilePath(e),e));a.profileIds=rows.map(r=>r.id);a.stages.profile=rows.length?'neverSent':'notRequired'}
       if(!wdSaveCurrent(e))return;
@@ -539,7 +549,10 @@ async function wdSave(){
     Object.assign(wdOrg,a.org);wdRenderBasicView();document.querySelector('#wdTitle').textContent=wdOrg.name;wdPaintWhere();document.querySelector('#wdUpdated').textContent=formatSeoulTime(wdOrg.updated_at,{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'});
     if(wdSaveDraft('basic')===a.draft){document.querySelector('#wdSave').disabled=false;wdSetBasicEditing(false);wdToast(word('담당조직 정보를 저장했습니다.'))}else wdSaveNotice(e,'제출한 정보는 저장했습니다. 추가 입력은 남겨두었습니다.');
     if(wdSaveSameScope(e.scope)&&e.view===wdEpoch)window.dispatchEvent(new Event('kptu:suborganization-updated'));
-  }catch(err){if(!['confirmed','notRequired'].includes(a.stages[stage]))a.stages[stage]=[401,403].includes(err?.status)?'rejected':'unknown';if(stage==='org'&&a.stages.org==='rejected'&&wdSaveSameScope(e.scope))wdSaveAttempts.delete(key);wdSaveNotice(e,a.stages[stage]==='rejected'?wdBasicPartial(a)+' 수정 권한을 확인해 주세요.':wdBasicPartial(a),a.stages[stage]==='unknown')}
+  }catch(err){
+    // 그사이 바뀌어 저장하지 않기로 했거나 이미 없는 조직: 보낸 것이 없으니 '결과 확인'이 아니라 까닭만 말하고 입력은 그대로 둔다.
+    if(stage==='org'&&['note_changed','note_missing'].includes(err?.code)){a.stages.org='neverSent';if(wdSaveSameScope(e.scope))wdSaveAttempts.delete(key);wdSaveNotice(e,err.message);return}
+    if(!['confirmed','notRequired'].includes(a.stages[stage]))a.stages[stage]=[401,403].includes(err?.status)?'rejected':'unknown';if(stage==='org'&&a.stages.org==='rejected'&&wdSaveSameScope(e.scope))wdSaveAttempts.delete(key);wdSaveNotice(e,a.stages[stage]==='rejected'?wdBasicPartial(a)+' 수정 권한을 확인해 주세요.':wdBasicPartial(a),a.stages[stage]==='unknown')}
   finally{wdSaveFinish(e,a)}
 }
 function wdAffSelectedFromDom(){return [...document.querySelectorAll('[data-wd-aff]:checked')].map(x=>x.value)}

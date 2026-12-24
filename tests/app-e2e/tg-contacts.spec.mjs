@@ -38,6 +38,7 @@ async function boot(page) {
     else if (path === '/rest/v1/app_tg_contacts' && method === 'PATCH') {
       const id = url.searchParams.get('id').slice(3), version = url.searchParams.get('updated_at').slice(3), body = JSON.parse(req.postData());
       state.patches.push({id, body});
+      if (state.hold) await state.hold;
       const row = state.rows.find(r => r.id === id && r.updated_at === version);
       if (row) { Object.assign(row, body, {updated_at: stamp()}); data = [row]; }
     }
@@ -110,6 +111,27 @@ test('PC 1280 우클릭과 폰 ⋯는 같은 차례 메뉴, 삭제는 휴지통�
   await expect(row(page, ONE)).toBeVisible();
   await expect(page.locator('[data-tgk-trash]')).toHaveCount(0);
   await expect.poll(() => state.patches.map(p => p.body.deleted_at === null)).toEqual([false, true, false, true]);
+  expect(state.errors).toEqual([]);
+});
+
+// 앞 저장이 끝나기 전에 같은 줄을 또 옮기면(되돌리기 바로 뒤 삭제) 옛 판 값으로 보내 거절되고 줄이 되살아났다. 같은 줄의 저장은 차례로.
+test('저장이 늦어도 되돌리기 바로 뒤 삭제가 그대로 남는다 (412px)', async ({page}) => {
+  await page.setViewportSize({width: 412, height: 900});
+  const state = await boot(page), items = page.locator('#rowMenu [data-row-item]');
+  const remove = async () => { await row(page, ONE).locator('[data-tgk-more]').click(); await items.nth(1).click(); };
+  await remove();
+  await page.locator('#kptuNotice button', {hasText: '되돌리기'}).waitFor();
+  let release; state.hold = new Promise(done => { release = done; });
+  await page.locator('#kptuNotice button', {hasText: '되돌리기'}).click();
+  await expect(row(page, ONE)).toBeVisible();
+  await remove();
+  await expect(row(page, ONE)).toHaveCount(0);
+  release(); state.hold = null;
+  await expect.poll(() => state.patches.map(p => p.body.deleted_at === null)).toEqual([false, true, false]);
+  await expect.poll(() => !!state.rows[0].deleted_at).toBe(true);
+  await expect(page.locator('[data-tgk-trash]')).toBeVisible();
+  await expect(row(page, ONE)).toHaveCount(0);
+  await expect(page.locator('#kptuNotice')).toContainText('휴지통으로 옮겼어요.');
   expect(state.errors).toEqual([]);
 });
 

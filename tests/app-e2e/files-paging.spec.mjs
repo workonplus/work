@@ -219,3 +219,34 @@ test('412: 폰 나무 아래쪽에 다른 큰 폴더의 사진이 펼쳐져 있�
   }
   expect(errors).toEqual([]);
 });
+
+// 작은 그림 줄: 다른 폴더로 가면(목록을 다시 그림) 앞 폴더에서 기다리던 그림은 줄에서 빠진다. 전에는 앞 폴더의 그림을 다 받은 뒤에야 지금 폴더 차례가 왔다.
+test('1280: 다른 폴더로 가면 앞 폴더에서 기다리던 작은 그림은 받지 않고, 지금 폴더 것부터 받는다', async ({ page }) => {
+  test.setTimeout(120000);
+  const { errors, server } = await start(page, 1280);
+  const other = i => ({ ...photo(i), item_id: 'OD!Q' + i, parent_id: 'OD!9' });
+  server.items.push(...many(60, photo), it({ item_id: 'OD!9', parent_id: null, name: '힣 가짜 다른 사진함', is_folder: true, mime: null, size_bytes: null }), ...many(12, other));
+  await installViewPrefsServer(page);
+  // 작은 그림 답을 붙잡아 둔다(동시에 넷까지만 나간다).
+  const asked = []; let open = null; const gate = new Promise(done => { open = done; });
+  await page.route('**/functions/v1/cloud-files', async route => {
+    const body = route.request().postDataJSON();
+    if (body?.action !== 'thumb') return route.fallback();
+    asked.push(String(body.id)); await gate; return route.fallback();
+  });
+  await page.reload();
+  await openFiles(page, 1280);
+  await treeGo(page, 'od', '');
+  await into(page);
+  await fold(page).click();
+  await expect(root(page).locator('[data-fx-list] [data-fx-thumb]').nth(20)).toBeAttached();
+  await expect.poll(() => asked.length).toBe(4);
+  await treeGo(page, 'od', 'OD!9');
+  await root(page).locator('[data-fx-list] [data-fx-photos="od:OD!9"]').click();
+  await expect(root(page).locator('[data-fx-list] [data-fx-row="od:OD!Q1"]')).toBeAttached();
+  open();
+  await expect.poll(() => asked.filter(id => id.startsWith('OD!Q')).length, { timeout: 20000 }).toBe(12);
+  await page.waitForTimeout(500);
+  expect(asked.filter(id => !id.startsWith('OD!Q')).length, '앞 폴더 그림은 이미 나간 넷뿐').toBeLessThanOrEqual(4);
+  expect(errors).toEqual([]);
+});

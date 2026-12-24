@@ -2064,9 +2064,17 @@ function dropThumb(box) {
   thumbQueue[at].boxes.delete(box);
   if (!thumbQueue[at].boxes.size) { thumbWait.delete(thumbQueue[at].k); thumbQueue.splice(at, 1); }
 }
+// 다시 그려 없어진 칸(다른 폴더로 감·정렬 바꿈)은 줄에서 뺀다. 지켜보던 관찰기를 끊으면 '화면에서 나감'을 못 받아, 앞 폴더의 그림을 다 받은 뒤에야 지금 폴더 차례가 왔다.
+function dropGoneThumbs() {
+  thumbQueue = thumbQueue.filter(q => {
+    for (const box of q.boxes) if (!box.isConnected) q.boxes.delete(box);
+    if (!q.boxes.size) thumbWait.delete(q.k);
+    return q.boxes.size > 0;
+  });
+}
 // added = 이어 받아 붙인 줄의 칸만(앞서 지켜보던 수천 칸은 그대로 두고 새 칸만 더한다).
 function mountThumbs(list, added = null) {
-  if (!added) { list._fxIo?.disconnect(); list._fxIo = null; }
+  if (!added) { list._fxIo?.disconnect(); list._fxIo = null; dropGoneThumbs(); }
   const boxes = added || list.querySelectorAll('[data-fx-thumb]');
   if (!boxes.length) return;
   const io = added && list._fxIo ? list._fxIo : typeof IntersectionObserver === 'function'

@@ -1557,7 +1557,7 @@ async function openOriginal(target, trigger) {
       for (let i = 0; i < 300 && !window.__KPTU_CALENDAR_PERSISTENCE_READY__; i++) await new Promise(resolve => requestAnimationFrame(resolve));
       await window.__KPTU_CALENDAR_PERSISTENCE_READY__;
       if (!window.KPTUCalendarEvents?.open) throw new Error('calendar');
-      window.KPTUCalendarEvents.open(target.id, target.calendarId);
+      window.KPTUCalendarEvents.open(target.id, target.calendarId, {history: true}); // 넓은 화면에서도 뒤로가기 한 번 = 이 창 닫기(event-open.js와 같은 규칙)
       refocusAfter('#ciGoogleModal', trigger, () => { if (materials.events?.status === 'ok') void loadGroup('events'); if (materials.upcoming?.status === 'ok') void loadGroup('upcoming'); });
       return;
     }

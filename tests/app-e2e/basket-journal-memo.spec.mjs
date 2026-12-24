@@ -15,7 +15,7 @@ const SHOT_DIR = process.env.JOURNAL_MEMO_SHOTS || '';
 
 async function fixture(page, width) {
   await page.setViewportSize({ width, height: 900 });
-  const errors = [], writes = [];
+  const errors = [], writes = [], slow = { wait: null, fail: false, go: () => {} };
   let hold = null, release = () => {};
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
@@ -40,7 +40,7 @@ async function fixture(page, width) {
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes', async r => {
     const req = r.request(), q = new URL(req.url()).searchParams;
     if (req.method() === 'GET') { if (writes.length && hold) await hold; if (q.get('metadata')) return r.fulfill({ json: [] }); return r.fulfill({ json: rows.filter(row => holds(row, q)).slice(Number(q.get('offset') || 0)) }); }
-    if (req.method() === 'PATCH') { const body = req.postDataJSON(); writes.push({ query: Object.fromEntries(q), body }); const hit = rows.filter(row => holds(row, q)); hit.forEach(row => Object.assign(row, body)); return r.fulfill({ json: hit }); }
+    if (req.method() === 'PATCH') { const body = req.postDataJSON(); writes.push({ query: Object.fromEntries(q), body }); if (slow.wait) await slow.wait; if (slow.fail) return r.fulfill({ status: 500, json: { message: 'x' } }); const hit = rows.filter(row => holds(row, q)); hit.forEach(row => Object.assign(row, body)); return r.fulfill({ json: hit }); }
     return r.fulfill({ status: 500, json: {} });
   });
   await page.route(SB + '/rest/v1/app_record_links?**', r => { const q = new URL(r.request().url()).searchParams; if (q.has('google_task_id')) return r.fulfill({ json: [] }); if (!q.has('note_id')) return r.fallback(); const ids = (q.get('note_id').match(/^in\.\((.*)\)$/)?.[1] || '').split(',').map(decodeURIComponent); return r.fulfill({ json: links.filter(l => ids.includes(l.note_id)) }); });
@@ -53,7 +53,8 @@ async function fixture(page, width) {
   await page.evaluate(() => window.KPTURouter.go('basket'));
   await expect(page.locator(`[data-basket-row="${A}"]`)).toBeVisible();
   // holdRereads(): 표시를 바꾼 뒤의 읽기를 release()까지 붙잡는다(연 화면 유지로 옛 자료를 그린 채 다시 읽는 중인 상태).
-  return { rows, writes, errors, hwpOpens, holdRereads: () => { hold = new Promise(ok => { release = () => { hold = null; ok(); }; }); }, release: () => release() };
+  // holdWrites(): 쓰기 답을 go()까지 붙잡는다(느린 서버). fail = 그 쓰기를 거절.
+  return { rows, writes, errors, hwpOpens, slow, holdWrites: () => { slow.wait = new Promise(ok => { slow.go = () => { slow.wait = null; ok(); }; }); }, holdRereads: () => { hold = new Promise(ok => { release = () => { hold = null; ok(); }; }); }, release: () => release() };
 }
 const press = async (page, l, width) => { await expect(l).toBeVisible(); if (width < 761) await l.tap(); else await l.click(); };
 const rowMenu = page => page.locator('#basketRowMenu');
@@ -87,7 +88,8 @@ for (const width of [390, 1280]) {
     await expect(notice(page)).toContainText('업무일지에 남겼어요.');
     await expect(notice(page).getByRole('button', { name: '되돌리기' })).toBeVisible();
     // One metadata-only write, every other key kept, guarded by the version read; the text and updated_at are untouched.
-    expect(f.writes).toHaveLength(1);
+    // 요청 3885번(바로 반영): 알림은 누르자마자 뜨고 서버 쓰기는 뒤에서 간다 — 쓰기가 닿기를 기다린 뒤 본다.
+    await expect.poll(() => f.writes.length).toBe(1);
     expect(Object.keys(f.writes[0].body)).toEqual(['metadata']);
     expect(f.writes[0].body.metadata).toEqual({ tasks: [], other: 'keep', journal_at: '2026-10-06T01:00:00.000Z' });
     expect(f.writes[0].query).toMatchObject({ id: 'eq.' + A, kind: 'eq.basket', updated_at: 'eq.' + stamp, 'metadata->>journal_at': 'is.null' });
@@ -113,6 +115,7 @@ for (const width of [390, 1280]) {
     await press(page, detailA.locator('[data-basket-note-more]'), width);
     await press(page, detailA.locator('#basketNoteMenu').getByRole('button', { name: '업무일지에서 빼기', exact: true }), width);
     await expect(notice(page)).toContainText('업무일지에서 뺐어요.');
+    await expect.poll(() => f.writes.length).toBe(2);
     expect(f.writes.at(-1).body.metadata).toEqual({ tasks: [], other: 'keep' });
     expect(f.writes.at(-1).query['metadata->>journal_at']).toBe('eq.2026-10-06T01:00:00.000Z');
     await press(page, detailA.locator('[data-basket-close]'), width);
@@ -148,5 +151,23 @@ for (const width of [390, 1280]) {
     await press(page, more, width);
     await expect(menu.getByRole('button')).toHaveText(['수정', '보류로', '하루 기록으로', '삭제']);
     expect(f.errors).toEqual([]);
+  });
+
+  // 요청 3885번(바로 반영): 서버 답을 기다리지 않고 줄이 빠지고 알림이 뜬다. 거절하면 줄이 돌아오고 되돌리기 알림은 거둔다.
+  test(`[업무일지에 남기기]는 서버가 느려도 누르자마자 줄이 빠지고, 서버가 거절하면 줄이 돌아온다 ${width}`, async ({ page }) => {
+    const f = await fixture(page, width);
+    f.holdWrites();
+    await press(page, rowMore(page, A), width);
+    await press(page, rowMenu(page).getByRole('button', { name: '업무일지에 남기기', exact: true }), width);
+    await expect(row(page, A)).toHaveCount(0); await expect(notice(page)).toContainText('업무일지에 남겼어요.');
+    await expect.poll(() => f.writes.length).toBe(1); expect(f.rows.find(r => r.id === A).metadata.journal_at).toBeUndefined(); // 서버는 아직 답하지 않았다
+    f.slow.go(); await expect.poll(() => f.rows.find(r => r.id === A).metadata.journal_at).toBe('2026-10-06T01:00:00.000Z'); await expect(row(page, A)).toHaveCount(0);
+    // 거절: 화면이 먼저 바뀌었다가 원래대로, 서버 값도 그대로
+    f.slow.fail = true; f.holdWrites();
+    await press(page, rowMore(page, B), width);
+    await press(page, rowMenu(page).getByRole('button', { name: '업무일지에 남기기', exact: true }), width);
+    await expect(row(page, B)).toHaveCount(0);
+    f.slow.go(); await expect(row(page, B)).toBeVisible(); await expect(notice(page)).toHaveCount(0);
+    expect(f.rows.find(r => r.id === B).metadata.journal_at).toBeUndefined();
   });
 }
