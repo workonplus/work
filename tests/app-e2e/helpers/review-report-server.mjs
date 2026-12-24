@@ -46,21 +46,47 @@ export async function oldMonthNote(page, {id = N_OLD, from = '2026-12-01', to = 
     ai_export_allowed:true, attachments:[], metadata:{review:{v:1, kind:'month', from, to, made_at:`${F.TODAY}T01:00:00.000Z`, final:false, blocks, gone:[], counts:{}, top:[], photos:{}, suggest:[], dismissed:[]}}};
 }
 
+// 웹진 앞 모양(여는 글·주별 이야기, 테마 없음)으로 저장된 보고서 노트.
+export async function oldReportNote(page, {id = N_PLAIN} = {}) {
+  const report = {v:1, made_at:'2026-12-18T01:00:00.000Z', today:'2026-12-18', reason:'', message:'', title:'옛 AI 제목', lead:'옛 여는 글이다.',
+    weeks:[{from:'2026-12-06', to:'2026-12-12', title:'옛 주 제목', text:['옛 첫 문단이다.', '옛 둘째 문단이다.'], photos:[]}], days:{'2026-12-09':{w:'산책', t:'옛 하루 글', m:''}}, cover:{}, hero:null,
+    quotes:[], asks:[], edits:{'w:2026-12-06:title':'내가 고친 옛 제목'}, low:[], foods:[], games:[]};
+  const note = await oldMonthNote(page, {id});
+  note.metadata.review = {...note.metadata.review, report};
+  return note;
+}
+
 // opts: ai 'ok'|'limit'|'down'|'bad', soon = 다음 주 투표를 앞둔 주, photos·records false면 그 재료 없음, hold(서버 답을 붙드는 약속)
-export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], soon = false, beforeLoad = null, calendar = false} = {}) {
+export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], soon = false, beforeLoad = null, calendar = false, od = {}, origins = {}, formatted = []} = {}) {
   const pics = calendar ? {...PHOTOS, ...CALENDAR} : PHOTOS;
-  const seen = {diary:[], ai:[], posts:[], patches:[], photos:[], errors:[]}, state = {notes:[...notes], ai, hold};
+  // od = {days:{'2026-12-13':[{id, name, taken_at}]}, connected, fail, hold} — 원드라이브 그날 사진. origins = {하루 기록 파일 id: 'onedrive:<id>'}.
+  const seen = {diary:[], ai:[], posts:[], patches:[], photos:[], errors:[], od:[]}, state = {notes:[...notes], ai, hold, od:{days:{}, connected:true, fail:false, hold:null, ...od}};
   page.on('pageerror', e => seen.errors.push(e.message));
   // 하루 기록 행(글은 시험 중에 고쳐질 수 있다)
   const texts = {...(rich ? F.DIARY : {'2026-12-03':F.DIARY['2026-12-03']})};
   const docOf = (d, text) => {
-    const body = photos ? (pics[d] || []).filter(f => f.body !== undefined) : []; if (!body.length) return null;
+    const body = photos ? (pics[d] || []).filter(f => f.body !== undefined) : [];
+    // formatted = 글 안에 사진이 하나 더 있는(글자에는 없는) 날 — 서식 줄이 있는 날의 답 저장 시험(요청 #4965).
+    if (formatted.includes(d)) body.push({drive_file_id:'fake_inline', body:0});
+    if (!body.length) return null;
     return {v:'ed1', doc:{type:'doc', content:text.split('\n').flatMap((line, i) => [{type:'paragraph', attrs:{style:'body2'}, content:[{type:'text', text:line}]}, ...body.filter(f => f.body === i).map(f => ({type:'image', attrs:{src:`drive:${f.drive_file_id}`}}))])}};
   };
   const rows = () => Object.entries(texts).map(([d, text]) => ({id:diaryId(d), journal_day:d, raw_text:text, doc:docOf(d, text), updated_at:F.NOW, attachments:photos ? (pics[d] || []).map(({body:_body, ...f}) => f) : [],
-    metadata:{body_photos:(pics[d] || []).filter(f => f.body !== undefined).map(f => f.drive_file_id), photo_comments:Object.fromEntries((pics[d] || []).filter(f => COMMENTS[f.drive_file_id]).map(f => [f.drive_file_id, COMMENTS[f.drive_file_id]]))}}));
+    metadata:{photo_origins:origins, body_photos:(pics[d] || []).filter(f => f.body !== undefined).map(f => f.drive_file_id), photo_comments:Object.fromEntries((pics[d] || []).filter(f => COMMENTS[f.drive_file_id]).map(f => [f.drive_file_id, COMMENTS[f.drive_file_id]]))}}));
   const routes = async () => {
     await farSession(page); // 시각이 12월이라 기본 가짜 로그인은 이미 끝난 것이 된다
+    await page.route('https://od-thumb.example.test/**', r => r.fulfill({contentType:'image/svg+xml', headers:{'access-control-allow-origin':'*'}, body:art('hill')}));
+    await page.route(`${SB}/functions/v1/onedrive-photos**`, async r => {
+      const body = r.request().postDataJSON(); seen.od.push(body.action === 'photos' ? `photos:${body.month}` : body.action);
+      if (body.action === 'status') return r.fulfill({json:{configured:true, connected:state.od.connected, folder:state.od.connected ? {name:'카메라'} : null, whole:true}});
+      if (body.action === 'photos') {
+        await state.od.hold;
+        if (state.od.fail) return r.fulfill({status:502, json:{error:'onedrive_unavailable'}});
+        return r.fulfill({json:{month:body.month, days:Object.fromEntries(Object.entries(state.od.days).filter(([d]) => d.startsWith(body.month))), truncated:false}});
+      }
+      if (body.action === 'photo-urls') return r.fulfill({json:{urls:Object.fromEntries(body.ids.map(id => [id, `https://od-thumb.example.test/${id}.svg`])), failed:{}}});
+      return r.fulfill({json:{}});
+    });
     await page.route('**/arsenal/matches.js*', r => r.fulfill({contentType:'text/javascript', body:`window.ARSENAL_MATCHES=${JSON.stringify(MATCHES)};`}));
     await page.route(`${SB}/rest/v1/app_note_folders**`, r => (r.request().method() === 'GET' ? r.fulfill({json:[]}) : r.fulfill({json:[{id:`f400000${Math.random().toString().slice(2, 3)}-0000-4000-8000-000000000000`, ...r.request().postDataJSON(), created_at:F.NOW}]})));
     await page.route(`${SB}/rest/v1/app_record_links?**`, r => (new URL(r.request().url()).searchParams.has('note_id') ? r.fulfill({json:[]}) : r.fallback()));
@@ -75,6 +101,7 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
       if (req.method() === 'GET') {
         if (kind === 'eq.diary') {
           const day = q.get('journal_day');
+          const ids = q.get('id'); if (ids?.startsWith('in.(')) return r.fulfill({json:rows().filter(x => ids.slice(4, -1).split(',').includes(x.id))});
           if (day?.startsWith('eq.')) return r.fulfill({json:rows().filter(x => x.journal_day === day.slice(3))});
           if (!(q.getAll('journal_day')[0] || '').startsWith('gte.2026-12')) return r.fulfill({json:[]});
           return r.fulfill({json:rows()});
@@ -90,7 +117,7 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
       if (req.method() === 'POST' && body.kind === 'diary') return r.fulfill({status:409, json:{code:'23505', message:'app_notes_journal_day_unique'}}); // 그날 하루 기록이 이미 있다(하루에 하나)
       if (req.method() === 'POST') { seen.posts.push(body); const row = {id:N_NEW.slice(0, -1) + (4 + seen.posts.length), created_at:F.NOW, updated_at:'2026-12-19T03:00:00.000Z', ai_export_allowed:true, attachments:[], ...body}; state.notes.push(row); return r.fulfill({json:[row]}); }
       const diary = rows().find(x => `eq.${x.id}` === q.get('id'));
-      if (diary) { seen.diary.push({day:diary.journal_day, text:body.raw_text}); texts[diary.journal_day] = body.raw_text; return r.fulfill({json:rows().filter(x => x.id === diary.id)}); }
+      if (diary) { seen.diary.push({day:diary.journal_day, text:body.raw_text, doc:body.doc}); texts[diary.journal_day] = body.raw_text; return r.fulfill({json:rows().filter(x => x.id === diary.id)}); }
       const id = (q.get('id') || '').slice(3), row = state.notes.find(n => n.id === id);
       if (!row || `eq.${row.updated_at}` !== q.get('updated_at')) return r.fulfill({json:[]}); // 다른 곳에서 먼저 고쳤으면 0줄
       seen.patches.push(body); Object.assign(row, body, {updated_at:new Date(Date.parse(row.updated_at) + 1000).toISOString()});
