@@ -94,8 +94,8 @@ test('저장하면 날짜·시간과 함께 기록 맨 위에 쌓이고 입력�
   await expect(rows.nth(0).locator('.wd-log-day')).toHaveText('9.26.'); // ORG-기록하나로 O-5: '날짜 | 기록' 한 표 — 왼쪽 날짜 칸(시각 없이)
   const posts=await page.evaluate(()=>window.__updatePosts);
   expect(posts).toEqual([
-    {organization_id:'org-rail',raw_text:'오늘 지부장 통화. 사측 12명, 노조 20명 요구.',created_by:'user-me'},
-    {organization_id:'org-rail',raw_text:'다음주 화요일 교섭 예정',created_by:'user-me'}
+    {id:expect.stringMatching(/^[0-9a-f-]{36}$/),organization_id:'org-rail',raw_text:'오늘 지부장 통화. 사측 12명, 노조 20명 요구.',created_by:'user-me'},
+    {id:expect.stringMatching(/^[0-9a-f-]{36}$/),organization_id:'org-rail',raw_text:'다음주 화요일 교섭 예정',created_by:'user-me'}
   ]);
   expect(await page.evaluate(()=>window.__patches.length)).toBe(0);
 });
