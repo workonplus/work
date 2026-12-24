@@ -4,6 +4,7 @@
 // 길(모두 POST, 되돌아오기 하나만 GET):
 //   POST tg-bot                      텔레그램 웹훅 — 비밀 머리글(X-Telegram-Bot-Api-Secret-Token) 같은 시간 비교, 틀리면 401. 그 뒤로는 늘 200.
 //   POST tg-bot?action=tick          예약(5분마다) — 공유 비밀값(X-Tg-Bot-Tick), 틀리면 401.
+//   POST tg-bot?action=setup         처음 한 번 — 같은 공유 비밀값. 텔레그램에 웹훅(받는 종류 셋·밀린 것 버리기·비밀 머리글)과 명령 목록 등록. 틀리거나 실패하면 같은 401.
 //   POST tg-bot?action=status|oauth-start|pair-code|disconnect   화면 길 — 일반 로그인만(위임 열쇠 401). 주인·봇 줄 확인은 DB.
 //   GET  tg-bot?action=oauth-callback  동의 뒤 브라우저가 돌아오는 길 — state 한 번 쓰기 + PKCE + 사람 확인.
 // 서버 키는 봇 상태를 다루는 서버 전용 DB 함수와(문지기 통과 뒤) 구글 연결 읽기에만 쓴다. 기록은 위임 열쇠로만.
@@ -27,7 +28,11 @@ export type TgBotEnv = {
 export type TgBotDeps = {
   env: TgBotEnv;
   features: readonly unknown[];
-  commands: { parseMessage: (text: string, opts?: Record<string, unknown>) => unknown; splitText?: (text: string, limit?: number) => string[] };
+  commands: {
+    parseMessage: (text: string, opts?: Record<string, unknown>) => unknown;
+    splitText?: (text: string, limit?: number) => string[];
+    botCommandList?: () => { command: string; description: string }[];
+  };
   engine?: { runTick: (ctx: unknown) => Promise<unknown>; tickFailed?: (ctx: unknown, keys: string[]) => Promise<unknown> } | null;
   fetchImpl?: typeof fetch;
   now?: () => Date;

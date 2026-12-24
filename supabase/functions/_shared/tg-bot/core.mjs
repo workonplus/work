@@ -16,10 +16,13 @@ export const LIMITS = Object.freeze({
   webhookBytes: 256 * 1024, // 텔레그램 update 하나(글 4,096자 + 꾸밈 정보)보다 넉넉한 상한
   screenBytes: 4 * 1024,
   textChars: 4096,
-  buttonDataBytes: 2048,
+  // DB는 단추·기다리는 답 자료를 jsonb 글자 길이 2,048바이트까지 받는다(jsonb 글자는 띄어쓰기가 붙어 JSON보다 길다) — 넉넉히 아래에서 자른다.
+  buttonDataBytes: 1500,
+  expectInlineBytes: 1200, // 이보다 큰 기다리는 답 자료는 맡긴 글 표(64 KB)에 두고 번호만 싣는다
   buttonTtlMs: 10 * 60 * 1000,
   expectTtlMs: 10 * 60 * 1000,
-  holdBytes: 64 * 1024,
+  holdBytes: 48 * 1024, // DB 상한 65,536(jsonb 글자 길이)보다 넉넉히 작게
+  tokenTimeoutMs: 10 * 1000, // 열쇠 갱신 요청은 10초 안에 답이 없으면 잠깐의 실패로 본다
   toolArgsBytes: 64 * 1024,
   fileBytes: 8 * 1024 * 1024,
 });
@@ -43,10 +46,25 @@ export const SERVICE_READS = Object.freeze(['app_google_calendar_connections', '
 export const DRIVE_READS = Object.freeze(['app_drive_connections', 'app_drive_connection_clients', 'app_drive_settings']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const HOLD_KEY = '_hold'; // 기다리는 답 자료가 커서 맡긴 글 표에 둔 번호
 // DB(app_tg_bot_buttons_make)가 받는 동작 이름 모양과 같다: 기능.동작 — 점 하나.
 const ACTION_RE = /^[a-z][a-z0-9_]{0,30}\.[a-zA-Z][a-zA-Z0-9_]{0,30}$/;
 // 봇이 위임 열쇠로 부르지 않는 도구: 파일 첨부·텔레그램 보내기 묶음(남에게 보내기는 만들지 않는다, build.md 4절).
 const BLOCKED_TOOL = (tool) => !tool || tool.attach || tool.edge || tool.tgSend || tool.tgDb || !tool.rpc;
+// 봇이 실제로 쓰는 도구만 연다(쓰지 않는 도구 — 원장 쓰기·통화 고치기·정리함 읽기·가족 줄 바꾸기 등 — 는 Edge에서도 닫는다. DB 문지기도 따로 막는다).
+// 기능이 새 도구를 쓰려면 여기에 이름을 더한다(tests/tg-bot-core.test.mjs가 기능 파일의 도구 이름이 모두 여기에 있는지 본다).
+export const BOT_TOOLS = Object.freeze([
+  'web2_note_create', 'web2_note_edit', 'web2_update_create', 'web2_update_edit', 'web2_trash', 'web2_work_line_add',
+  'web2_org_record_add', 'web2_org_record_edit', 'web2_business_record_add', 'web2_business_record_edit', 'web2_record_get',
+  'web2_notes_search', 'web2_org_status', 'web2_project_status', 'web2_bargaining_cases', 'ledger_search', 'web2_day_get',
+  'web2_family_list', 'web2_calls_list', 'web2_call_get', 'web2_recordings_list', 'web2_recording_get', 'web2_tg_search',
+  'tgb_names_find', 'tgb_recent_targets', 'tgb_undo', 'tgb_google_gate',
+  'tgb_alerts_get', 'tgb_alerts_set', 'tgb_alert_time_set', 'tgb_alerts_due', 'tgb_alert_mark', 'tgb_waiting_list', 'tgb_commitment_close', 'tgb_meeting_brief',
+  'tgb_library_list', 'tgb_library_find', 'tgb_library_file', 'tgb_library_file_add', 'tgb_note_folders', 'tgb_notes_list', 'tgb_note_open',
+  'tgb_reading_add', 'tgb_habits_week', 'tgb_habit_set', 'tgb_plants_list', 'tgb_plant_add', 'tgb_plant_record_add', 'tgb_report_add',
+]);
+// 첨부 길(basket-files)로 넘기는 도구도 쓰는 것만.
+export const BOT_ATTACH_TOOLS = Object.freeze(['web2_attach_file']);
 
 // ---- 작은 도구
 const enc = new TextEncoder();
@@ -226,6 +244,17 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
   }
 
   const lockedSeen = new Set(); // 자동 잠금 안내를 보낸 묶음 번호(최근 500개)
+  // 사진 여러 장을 한꺼번에 보내면 텔레그램은 메시지를 따로따로 보낸다(같은 묶음 표시). 그 묶음은 차례로 처리하고,
+  // 둘째 장부터는 새 물음을 쌓지 않고 첫 물음을 고쳐 쓴다(물음은 한 번). 묶음 표시와 봇 메시지 번호만 이 실행 환경 안에서 잠깐 기억한다.
+  const albums = new Map(); // 묶음 표시 → { chain: Promise, askId: 봇이 보낸 물음 메시지 번호 }
+  function albumOf(id) {
+    if (typeof id !== 'string' || !/^[0-9A-Za-z_-]{1,64}$/.test(id)) return null;
+    if (!albums.has(id)) {
+      albums.set(id, { chain: Promise.resolve(), askId: null });
+      if (albums.size > 200) albums.delete(albums.keys().next().value);
+    }
+    return albums.get(id);
+  }
   const ready = () => Boolean(env.serviceKey && env.botToken && String(env.webhookSecret || '').length >= 16 && env.sessionKey && env.oauthClientId && /^https:\/\//.test(sb));
   const botName = () => (/^[A-Za-z0-9_]{3,40}$/.test(String(env.botUsername || '')) ? String(env.botUsername) : null);
 
@@ -250,7 +279,10 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     if (env.oauthClientSecret) body.set('client_secret', env.oauthClientSecret);
     let res;
     try {
-      res = await fetchImpl(`${sb}/auth/v1/oauth/token`, { method: 'POST', headers: { apikey: env.anonKey, 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() });
+      res = await fetchImpl(`${sb}/auth/v1/oauth/token`, {
+        method: 'POST', headers: { apikey: env.anonKey, 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString(),
+        signal: AbortSignal.timeout(LIMITS.tokenTimeoutMs),
+      });
     } catch {
       return { ok: false, final: false };
     }
@@ -327,7 +359,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     const userHeaders = (t) => ({ apikey: env.anonKey, Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' });
     async function tool(name, args = {}) {
       try {
-        if (typeof name !== 'string' || CLOSED_TOOLS.includes(name)) return { ok: false, code: 'NOT_ALLOWED' };
+        if (typeof name !== 'string' || CLOSED_TOOLS.includes(name) || !BOT_TOOLS.includes(name)) return { ok: false, code: 'NOT_ALLOWED' };
         const input = args && typeof args === 'object' && !Array.isArray(args) ? args : null;
         if (!input || byteLength(input) > LIMITS.toolArgsBytes) return { ok: false, code: 'BAD_INPUT' };
         let rpc; let body; let write;
@@ -379,7 +411,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     async function attach(name, args = {}) {
       try {
         const def = findTool(name);
-        if (!def || !def.attach) return { ok: false, code: 'NOT_ALLOWED' };
+        if (!def || !def.attach || !BOT_ATTACH_TOOLS.includes(dbToolName(def))) return { ok: false, code: 'NOT_ALLOWED' };
         const access = await token();
         if (!access.ok) return { ok: false, code: access.code };
         const res = await fetchImpl(`${sb}/functions/v1/basket-files?action=mcp-attach`, { method: 'POST', headers: userHeaders(access.token), body: JSON.stringify({ tool: dbToolName(def), arguments: args }) });
@@ -548,6 +580,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       form.set('document', new Blob([doc.bytes], { type: String(doc.mime || 'application/octet-stream') }), String(doc.name || '파일').replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 120));
       if (await tg('sendDocument', null, form)) sent += 1;
     }
+    if (lastId) target.lastMessageId = lastId;
     const record = reply.record && typeof reply.record === 'object' ? reply.record : null;
     if (record && lastId && typeof record.kind === 'string' && typeof record.id === 'string') {
       // 답장 대상·고친 글 대상은 이 서버 표로만 찾는다(메시지 번호 → 기록 종류·ID·판. 글은 담지 않는다).
@@ -559,13 +592,33 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       // 기다리던 답 비우기(기능이 "이제 안 기다린다"고 할 때).
       await dbQuiet('app_tg_bot_expect_clear', { p_workspace_id: ws });
     } else if (reply.expect && typeof reply.expect.action === 'string' && ACTION_RE.test(reply.expect.action)) {
-      const data = reply.expect.data && typeof reply.expect.data === 'object' ? reply.expect.data : {};
+      let data = reply.expect.data && typeof reply.expect.data === 'object' ? reply.expect.data : {};
       const max = Math.round(LIMITS.expectTtlMs / 1000);
       const ttl = Number.isInteger(reply.expect.ttl) && reply.expect.ttl > 0 ? Math.min(reply.expect.ttl, max) : max;
-      if (byteLength(data) <= LIMITS.holdBytes) await dbQuiet('app_tg_bot_expect_set', { p_workspace_id: ws, p_action: reply.expect.action, p_data: data, p_ttl_seconds: ttl });
-      else log('expect_too_large');
+      // 기다리는 답 자리는 작다(DB 2,048바이트). 전달한 글·사진 묶음처럼 큰 자료는 맡긴 글 표에 두고 그 번호만 싣는다.
+      if (byteLength(data) > LIMITS.expectInlineBytes) {
+        const hold = await holdPut(ws, data);
+        data = hold ? { [HOLD_KEY]: hold } : null;
+      }
+      const set = data ? await dbQuiet('app_tg_bot_expect_set', { p_workspace_id: ws, p_action: reply.expect.action, p_data: data, p_ttl_seconds: ttl }) : { status: 'ERROR' };
+      if (set.status !== 'ok') {
+        // 맡기지 못했으면 고를 수 없다 — 조용히 넘어가지 않고 알린다(저장된 것은 없다).
+        log('expect_save_failed');
+        await tg('sendMessage', { chat_id: target.chatId, text: '지금은 맡아 둘 수 없어요(너무 크거나 잠깐의 문제). 저장하지 않았어요. 나눠서 다시 보내 주세요.' });
+      }
     }
     return sent;
+  }
+  // 기다리는 답을 꺼낸다. 큰 자료를 맡긴 표에 두었으면 거기서 찾아 돌려준다(한 번 꺼내면 지운다).
+  async function expectTake(ws) {
+    const took = await dbQuiet('app_tg_bot_expect_take', { p_workspace_id: ws });
+    if (took.status !== 'ok' || typeof took.action !== 'string' || !ACTION_RE.test(took.action)) return null;
+    let data = took.data && typeof took.data === 'object' ? took.data : {};
+    if (typeof data[HOLD_KEY] === 'string') {
+      data = await holdTake(ws, data[HOLD_KEY], false);
+      if (!data) return null; // 10분이 지나 버려졌다
+    }
+    return { action: took.action, data };
   }
   async function slotOf(ws, messageId) {
     if (!Number.isSafeInteger(messageId)) return null;
@@ -702,8 +755,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     let waiting = null;
     if (known) await dbQuiet('app_tg_bot_expect_clear', { p_workspace_id: ws });
     else {
-      const took = await dbQuiet('app_tg_bot_expect_take', { p_workspace_id: ws });
-      if (took.status === 'ok' && typeof took.action === 'string' && ACTION_RE.test(took.action)) waiting = took;
+      waiting = await expectTake(ws);
     }
     let reply;
     let kind = 'other';
@@ -736,7 +788,14 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       reply = await runAction(ctx, 'records.ask', { input: cmd });
     }
     if (ctx.stopped()) { await tg('sendMessage', { chat_id: chatId, text: failText('DISCONNECTED') }); return 'disconnected'; }
-    await deliver(link, target, reply);
+    const album = albumOf(message.media_group_id);
+    if (album && album.askId && reply && !Array.isArray(reply) && typeof reply.text === 'string' && !reply.record && !reply.document) {
+      // 같은 묶음의 둘째 장부터: 앞 물음을 고쳐 쓴다.
+      await deliver(link, { ...target, editMessageId: album.askId }, { ...reply, edit: true });
+    } else {
+      await deliver(link, target, reply);
+      if (album && target.lastMessageId && reply && !Array.isArray(reply) && !reply.record) album.askId = target.lastMessageId;
+    }
     return kind;
   }
 
@@ -768,8 +827,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     }
     if (action === 'capture.pick' || data.withHeld === true) {
       // 고르기 단추: 서버에 맡아 둔 묶음(기다리는 답)을 꺼내 함께 넘긴다. 단추에는 묶음을 싣지 않는다(설계 10절 8번).
-      const took = await dbQuiet('app_tg_bot_expect_take', { p_workspace_id: ws });
-      data = { ...data, held: took.status === 'ok' && typeof took.action === 'string' ? { action: took.action, data: took.data && typeof took.data === 'object' ? took.data : {} } : null };
+      data = { ...data, held: await expectTake(ws) };
     }
     const reply = await runAction(ctx, action, data);
     if (ctx.stopped()) { await tg('sendMessage', { chat_id: chatId, text: failText('DISCONNECTED') }); return 'disconnected'; }
@@ -819,7 +877,13 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       const work = (async () => {
         let status = 'done';
         try {
-          const kind = message ? await onMessage(link, message, Boolean(update.edited_message)) : await onCallback(link, query);
+          let kind;
+          const album = message && !update.edited_message ? albumOf(message.media_group_id) : null;
+          if (album) {
+            const run = album.chain.then(() => onMessage(link, message, false));
+            album.chain = run.catch(() => {});
+            kind = await run;
+          } else kind = message ? await onMessage(link, message, Boolean(update.edited_message)) : await onCallback(link, query);
           log('handled', { kind });
         } catch {
           status = 'failed';
@@ -862,6 +926,25 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
       } catch { log('tick_failed'); }
     }
     return jsonRes(200, { ok: true, links: links.length, sent });
+  }
+
+  // ---- 처음 한 번 하는 등록(action=setup): 예약 공유 비밀값으로 지킨다. 텔레그램에 웹훅(받는 종류 셋만·밀린 것 버리기·비밀 머리글)과
+  // 명령 목록을 함께 등록한다. 비밀값·봇 토큰은 주소 줄·로그·답 어디에도 싣지 않는다(텔레그램에 보내는 몸통에만).
+  async function setup(req) {
+    if (!(await sameSecret(req.headers.get(TICK_HEADER) || '', String(env.tickSecret || '')))) return jsonRes(401, { ok: false });
+    if (!ready() || !/^https:\/\//.test(functionUrl)) return jsonRes(401, { ok: false });
+    const hook = await tg('setWebhook', {
+      url: functionUrl, secret_token: env.webhookSecret, allowed_updates: ['message', 'edited_message', 'callback_query'], drop_pending_updates: true, max_connections: 4,
+    });
+    let list = [];
+    try { list = typeof commands.botCommandList === 'function' ? commands.botCommandList() : []; } catch { list = []; }
+    list = (Array.isArray(list) ? list : []).filter((c) => c && /^[a-z][a-z0-9_]{0,31}$/.test(String(c.command)) && typeof c.description === 'string' && c.description.trim())
+      .slice(0, 100).map((c) => ({ command: c.command, description: c.description.slice(0, 256) }));
+    const menu = list.length ? await tg('setMyCommands', { commands: list, scope: { type: 'all_private_chats' } }) : null;
+    if (hook && menu) log('setup_done'); else log('setup_failed');
+    // 실패는 비밀값이 틀렸을 때와 같은 답(무엇이 틀렸는지 밖에서 가를 수 없게). 무엇이 안 됐는지는 로그의 단계 코드로 본다.
+    if (!hook || !menu) return jsonRes(401, { ok: false });
+    return jsonRes(200, { ok: true, webhook: true, commands: list.length });
   }
 
   // ---- 화면 길(일반 로그인만, 위임 열쇠 401). 주인·봇 줄 확인은 DB가 한다(화면이 보낸 작업공간 값은 받지 않는다).
@@ -907,6 +990,23 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     return { code: made.code, expires: Number.isInteger(made.expires_in) ? made.expires_in : 600 };
   }
 
+  // 로그인한 그 사람의 묶인 방을 서버 전용 목록(켜진 연결의 번호만)에서 찾아 텔레그램에 이름을 묻는다. 못 찾거나 안 되면 null(화면은 이름 줄을 뺀다).
+  async function linkedName(userId) {
+    try {
+      const rows = await db('app_tg_bot_links_active', {});
+      const mine = (Array.isArray(rows) ? rows : []).filter((r) => r && r.user_id === userId && Number.isSafeInteger(r.tg_chat_id));
+      if (mine.length !== 1) return null;
+      const chat = await tg('getChat', { chat_id: mine[0].tg_chat_id });
+      if (!chat || chat.type !== 'private') return null;
+      const name = scrub([chat.first_name, chat.last_name].filter((v) => typeof v === 'string').join(' ')).replace(/\s+/g, ' ').trim();
+      const user = typeof chat.username === 'string' && /^[A-Za-z0-9_]{3,40}$/.test(chat.username) ? `@${chat.username}` : '';
+      const out = [name.slice(0, 60), user].filter(Boolean).join(' · ');
+      return out || null;
+    } catch {
+      return null;
+    }
+  }
+
   async function screen(req, action) {
     const text = await readCapped(req, LIMITS.screenBytes);
     if (text === null) throw new Refusal(413, 'TOO_LARGE');
@@ -914,9 +1014,12 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     if (action === 'status') {
       const s = await userRpc(who.token, 'app_tg_bot_status');
       const state = ['off', 'linked', 'ready', 'broken'].includes(s.state) ? s.state : 'off';
+      // 연결된 텔레그램 계정 이름 한 줄(쓰는 중일 때만). 번호는 화면에 주지 않고, 이름은 로그에 남기지 않는다.
+      const tgName = state === 'ready' && ready() ? await linkedName(who.userId) : null;
       return jsonRes(200, {
         ok: true, ready: ready(), available: s.available === true, enabled: s.enabled === true, state, bot_username: botName(),
         linked_at: typeof s.linked_at === 'string' ? s.linked_at : null, paired_at: typeof s.paired_at === 'string' ? s.paired_at : null,
+        locked: s.locked === true, tg_name: tgName,
       });
     }
     if (action === 'disconnect') {
@@ -984,6 +1087,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     if (req.method !== 'POST') return jsonRes(405, { ok: false }, { Allow: 'POST, OPTIONS' });
     if (action === '') return webhook(req);
     if (action === 'tick') return tick(req);
+    if (action === 'setup') return setup(req);
     if (!['status', 'oauth-start', 'pair-code', 'disconnect'].includes(action)) return jsonRes(401, { ok: false });
     try {
       return await screen(req, action);

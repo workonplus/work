@@ -21,11 +21,18 @@ export function botState(answer) {
     botName: typeof answer.bot_username === 'string' && BOT_NAME.test(answer.bot_username) ? answer.bot_username : '',
     linkedAt: typeof answer.linked_at === 'string' ? answer.linked_at : '',
     pairedAt: typeof answer.paired_at === 'string' ? answer.paired_at : '',
+    tgName: accountName(answer.tg_name),
   };
 }
 
+/** 연결된 텔레그램 계정 이름 한 줄(서버가 텔레그램에 물어 준 값). 보이지 않는 글자·줄바꿈을 지우고 80자까지. 없으면 빈 글자(줄을 그리지 않는다). */
+export function accountName(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
 /** 서버 함수가 아직 없을 때(봇 첫 배포 전, 404)의 화면 상태: 연결 없음·준비 전. 연결 줄이 있는 작업공간에서만 쓴다(읽을 영역은 미리 고를 수 있다). */
-export const ABSENT_STATE = Object.freeze({state: 'off', ready: false, botName: '', linkedAt: '', pairedAt: ''});
+export const ABSENT_STATE = Object.freeze({state: 'off', ready: false, botName: '', linkedAt: '', pairedAt: '', tgName: ''});
 export const isAbsent = err => err?.status === 404;
 /** 끊기 답 확인: 서버가 보관 줄(열쇠·짝)까지 비웠다고 답했을 때만 참. state가 off가 아니거나 cleared가 거짓이면 끊었다고 하지 않는다. */
 export const disconnectDone = answer => !!answer && answer.ok === true && answer.state === 'off' && answer.cleared !== false;

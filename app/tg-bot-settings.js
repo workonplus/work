@@ -31,6 +31,7 @@ export function mountTgBotSettings(host, {rt = window.KPTURuntime, now = () => n
     onSummary?.({text: summaryText(s)});
     host.innerHTML = groupHtml([
       infoRow({label: '연결', sum: stateText(s), sumAttrs: {'data-tgb-state': s.state}}),
+      s.state === 'ready' && s.tgName ? infoRow({label: '텔레그램 계정', sum: s.tgName, sumAttrs: {'data-tgb-account': true}}) : '',
       s.state === 'ready' && s.pairedAt ? infoRow({label: '연결한 날', sum: day(s.pairedAt)}) : '',
       s.state === 'off' || s.state === 'broken' ? actionRow({label: s.state === 'broken' ? '다시 연결' : '연결 시작', disabled: busy || !s.ready, busy, attrs: {'data-tgb-start': true}}) : '',
       s.state === 'linked' ? actionRow({label: '텔레그램에서 열기', disabled: busy || !s.ready, busy, attrs: {'data-tgb-pair': true}}) : '',
