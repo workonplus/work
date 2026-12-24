@@ -12,7 +12,7 @@ import {fillRecordText} from './helpers/record-doc.mjs';
 test.use({timezoneId:'Asia/Seoul'});
 
 async function open(page,width){
-  const s=baseState();s.meetings=[];s.made=[];s.posts=[];s.cut=0;s.refuse=0;
+  const s=baseState();s.meetings=[{id:'m-1',workspace_id:s.workspace.id,title:'합성 운영위원회 앞 회의',series_name:'합성 운영위원회 앞 회의',round_no:null,meeting_at:'2026-10-08T01:00:00Z',transcript_text:'합성 결과',location:'합성 회의실',created_by:s.user.id,activity_kind:'meeting',attendees:null}];s.made=[];s.posts=[];s.cut=0;s.refuse=0;
   await page.setViewportSize({width,height:width>760?900:915});await mockApp(page,s);
   // 서버처럼: 같은 id가 이미 있으면 409, cut이면 받아 넣고 답만 끊는다, refuse면 넣지 않고 거절한다.
   await page.route(/\/rest\/v1\/app_meetings(\?|$)/,async route=>{
