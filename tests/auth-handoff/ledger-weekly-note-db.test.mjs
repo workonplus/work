@@ -24,7 +24,7 @@ const version='20261226100000',name='ledger_weekly_note',stem=version+'_'+name,J
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
-const KEYS24=['calls','telegram','gdrive_photos','files','dev_inbox','family','ai_no_cap','arsenal','outside','ppwu_forms','nojo_words','blog','photo_content','mcp_write','brief_plus','photo_people','bargaining','tg_send','ledger_tidy_dry','ledger_tidy','life','weekly_report','ai_on','full_app'];
+const KEYS25=['calls','telegram','gdrive_photos','files','dev_inbox','family','ai_no_cap','arsenal','outside','ppwu_forms','nojo_words','blog','photo_content','mcp_write','brief_plus','photo_people','bargaining','tg_send','ledger_tidy_dry','ledger_tidy','life','weekly_report','ai_on','full_app','tg_bot'];
 const cronSetup=`
   create schema cron;
   create table cron.job(jobid bigserial primary key, schedule text not null, command text not null, nodename text default 'localhost', nodeport int default 5432,
@@ -41,7 +41,7 @@ const tables=`
   grant authenticated to postgres; grant service_role to postgres; grant anon to postgres;
   insert into supabase_migrations.schema_migrations(version,name) values('20261225020000','slim_users_ai_off');
   create table public.app_operator_features(workspace_id uuid not null references public.app_workspaces(id), feature text not null, primary key(workspace_id,feature),
-    constraint app_operator_features_feature_check check (feature in (${KEYS24.map(k=>`'${k}'`).join(', ')})));
+    constraint app_operator_features_feature_check check (feature in (${KEYS25.map(k=>`'${k}'`).join(', ')})));
   alter table public.app_operator_features enable row level security;
   revoke all on public.app_operator_features from public, anon, authenticated, service_role;
   insert into public.app_operator_features values('${WS_A}','calls'),('${WS_A}','full_app');
