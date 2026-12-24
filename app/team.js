@@ -111,7 +111,7 @@ function userFromSession(){
 function projectName(id){return spaces.find(x=>x.id===id)?.name||''}
 function projectOptions(includeBlank=true,selected=''){return window.KPTUProjectCatalog?.options(selected,includeBlank)||(includeBlank?word('<option value="">사업영역 없음</option>'):'')}
 function publishProjects(){if(window.KPTUProjectCatalog&&workspace?.id&&user?.id)window.KPTUProjectCatalog.publish({workspaceId:workspace.id,userId:user.id,spaces:spaces.filter(x=>x.owner_id===user.id)})}
-function showOnly(id){document.body.classList.toggle('kptu-workspace-shell',id==='appView');['accessDeniedView','appView','bootView'].forEach(x=>{const el=$('#'+x);if(!el)return;const active=x===id;el.classList.toggle('hidden',!active);el.inert=!active;el.setAttribute('aria-hidden',active?'false':'true')})}
+function showOnly(id){document.body.classList.toggle('kptu-workspace-shell',id==='appView');document.documentElement.classList.toggle('kptu-workspace-shell',id==='appView');['accessDeniedView','appView','bootView'].forEach(x=>{const el=$('#'+x);if(!el)return;const active=x===id;el.classList.toggle('hidden',!active);el.inert=!active;el.setAttribute('aria-hidden',active?'false':'true')})}
 function showWorkspaceError(){const view=$('#bootView');if(!view)return;view.classList.remove('boot-quiet');view.querySelector('h2').textContent='업무 공간을 열 수 없어요.';view.querySelector('p').textContent='연결 상태를 확인한 뒤 다시 시도하거나 로그아웃해 주세요.';$('#bootErrorActions')?.classList.remove('hidden');showOnly('bootView')}
 function enhanceDom(){
   // CAL-머리한줄(S71-24): 여는 단추는 화면 이름 줄 [구글 캘린더 ▾](calendar-google-panel.js가 주인), 칸은 일정 상자 맨 위. 연결 계정은 칸 안 첫 줄.
