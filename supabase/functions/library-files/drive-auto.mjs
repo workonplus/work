@@ -90,6 +90,7 @@ export const ADD_MAX = 200;        // 한 번에 넣는 자료 수(넘으면 mor
 export const INSERT_CHUNK = 50;
 export const FOLDER_MAKE_MAX = 30;  // 한 번에 만들거나 연결하는 자료실 폴더 수(넘으면 more)
 export const FOLLOW_MAX = 500;                 // 한 번에 따라가는 자료 수(넘으면 more)
+export const ASK_CHUNK = 2000;                 // 나가는 데이터 11: DB 함수에 한 번에 묻는 드라이브 파일 수
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_ID = /^[A-Za-z0-9_-]{10,200}$/;
 export const isDriveId = v => typeof v === 'string' && DRIVE_ID.test(v);
@@ -298,6 +299,8 @@ export function createDriveAuto(deps) {
   const log = deps.log ?? (code => console.error('library-files drive-auto', { code }));
   // V92-LB1: 숫자만 담은 한 줄(topReport — 이름·id·내용 없음).
   const info = deps.info ?? (top => console.info('library-files drive-auto top', JSON.stringify(top)));
+  // 목록이 잘렸을 때의 한 줄(숫자만 — 이름·id 없음). 잘린 부름은 partial·more로 답해 화면이 이어 부르지만, 서버 기록이 없으면 나중에 까닭을 알 수 없다.
+  const cutInfo = deps.cut ?? (n => console.error('library-files drive-auto list cut', JSON.stringify(n)));
   const auth = { Authorization: `Bearer ${token}` };
   class AutoFail extends Error { constructor(code, status = 503) { super(code); this.code = code; this.status = status; } }
 
@@ -339,6 +342,8 @@ export function createDriveAuto(deps) {
     const files = [], folders = [], seen = new Set([libraryId]), topSkip = {}, recordings = [];
     const began = clock();
     let partial = false;
+    // 드라이브가 목록을 덜 줬거나(incompleteSearch) 폴더 수 한도를 넘어 잘린 횟수 — 시간 한도(평소에도 생김)와 달리 기록을 남긴다(숫자만).
+    const cut = { search: 0, folders: 0 };
     // 부모 묶음 하나의 바로 아래(폴더만 또는 파일만)를 끝 쪽까지. 시간이 다 되면 거기까지만.
     async function under(batch, wantFolders, untilMs) {
       const out = [];
@@ -353,7 +358,7 @@ export function createDriveAuto(deps) {
         if (pageToken) p.set('pageToken', pageToken);
         const d = await drive('list', `${DRIVE}?${p}`);
         for (const f of Array.isArray(d?.files) ? d.files : []) if (isDriveId(f?.id) && (f.mimeType === FOLDER_MIME) === wantFolders) out.push(f);
-        if (d?.incompleteSearch) partial = true;
+        if (d?.incompleteSearch) { partial = true; cut.search++; }
         pageToken = typeof d?.nextPageToken === 'string' ? d.nextPageToken : '';
       } while (pageToken);
       return out;
@@ -379,7 +384,7 @@ export function createDriveAuto(deps) {
         // V93-LB2 ②: 회의 녹음 폴더는 짝만 짓고 안은 읽지 않는다(아래 skipFolder가 앱 표식으로 뺀다).
         if (isRecordingsFolder(f, libraryId) && !recordings.some(r => r.id === f.id)) recordings.push(f);
         if (skipFolder(f, appFolderIds)) continue;
-        if (seen.size >= FOLDERS_MAX) { partial = true; continue; }
+        if (seen.size >= FOLDERS_MAX) { partial = true; cut.folders++; continue; }
         seen.add(f.id); next.push(f.id); folders.push(f);
       }
       level = next;
@@ -388,6 +393,7 @@ export function createDriveAuto(deps) {
     const rank = folderId => (folderId === libraryId ? 0 : first(folderId) ? 1 : 2);
     const order = [...seen].map(x => ({ x, r: rank(x), k: random() })).sort((p, q) => p.r - q.r || p.k - q.k).map(o => o.x);
     files.push(...new Map((await underAll(order, false, WALK_MS)).map(f => [f.id, f])).values());
+    if (cut.search || cut.folders) cutInfo({ search: cut.search, folders: cut.folders });
     return { files, folders, partial, topSkip, recordings };
   }
 
@@ -449,13 +455,58 @@ export function createDriveAuto(deps) {
     return p.act === 'make' ? 'made' : 'linked';
   }
 
+  // 휴지통 아닌 자료실 폴더 id → 짝 드라이브 id 또는 null(이번에 만든·연결한 폴더 포함).
+  function appPairs(folders, pairOf) {
+    const appPair = new Map();
+    for (const f of folders) if (f?.id && !f.deleted_at) appPair.set(f.id, isDriveId(f.drive_folder_id) ? f.drive_folder_id : null);
+    for (const [drive, app] of pairOf) if (!appPair.has(app) || !appPair.get(app)) appPair.set(app, drive); // S70-73b가 이번에 만든·연결한 폴더
+    return appPair;
+  }
+
+  // ---- 나가는 데이터 11(요청 #4954): 부를 때마다 자료·노트 첨부·연결 줄을 전부 읽지 않는다 ----
+  // 드라이브에서 본 파일 id를 DB 함수에 보내고 필요한 것만 돌려받는다(따로 기억해 두는 상태 없음 — 부를 때마다 처음부터 견준다).
+  //  app_library_auto_spots(내 토큰, 주인만): 본 파일 가운데 등록된 자료의 연결 줄 — 드라이브 자리와 이미 같은 것(followTarget의 same)은 빼고.
+  //    rows [{d,f,folder,moved_at}] · loose [폴더 밖 자료의 파일 id] · filled [자료가 든 자료실 폴더 id — 파일을 하나도 묻지 않은 첫 물음에만] · asked.
+  //  app_library_auto_known(service_role만 — 휴지통 자료·휴지통 노트까지 본다): 본 파일 가운데 fresh [등록된 적 없는 것] · noted [노트 첨부로 쓰이는 것] · asked.
+  // 함수가 아직 없으면(DB 적용 전, PGRST202) 옛 길(전부 읽기). 판정 규칙(planAuto·planFollow·followTarget·topReport)은 두 길이 같은 코드다.
+  const noFn = e => e?.code === 'PGRST202';
+  // 답: {rows, loose, filled} · null = 함수 없음(옛 길) · {off:true} = 못 읽음(옛 길에서 연결 줄을 못 읽은 때와 같게 따라가기만 쉰다)
+  async function askSpots(spots, pairs) {
+    const keys = Object.keys(spots), out = { rows: [], loose: [], filled: [] };
+    for (let i = 0; i === 0 || i < keys.length; i += ASK_CHUNK) {
+      const part = Object.fromEntries(keys.slice(i, i + ASK_CHUNK).map(k => [k, spots[k]]));
+      let r;
+      try { r = await db.rpc('app_library_auto_spots', { p_workspace: workspaceId, p_spots: part, p_pairs: pairs }); } catch { r = { error: { code: 'x' } }; }
+      if (r?.error) { if (noFn(r.error)) return null; log('spots_read'); return { off: true }; }
+      const d = r?.data;
+      // 보낸 수와 받은 수가 다르면(덜 간 요청·깨진 답) 그 답을 쓰지 않는다.
+      if (!d || !Array.isArray(d.rows) || !Array.isArray(d.loose) || !Array.isArray(d.filled) || d.asked !== Object.keys(part).length) { log('spots_shape'); return { off: true }; }
+      out.rows.push(...d.rows); out.loose.push(...d.loose);
+      if (i === 0) out.filled = d.filled;
+    }
+    return out;
+  }
+  // 답: {fresh:Set, noted:Set}. 못 읽으면 멈춘다(옛 길에서 자료·노트를 못 읽은 때와 같다 — 모르는 채로 넣으면 같은 파일이 두 번 등록된다).
+  async function askKnown(ids) {
+    const fresh = new Set(), noted = new Set();
+    for (let i = 0; i < ids.length; i += ASK_CHUNK) {
+      const part = ids.slice(i, i + ASK_CHUNK);
+      let r;
+      try { r = await admin.rpc('app_library_auto_known', { p_workspace: workspaceId, p_file_ids: part }); } catch { r = { error: { code: 'x' } }; }
+      const d = r?.data;
+      if (r?.error || !d || !Array.isArray(d.fresh) || !Array.isArray(d.noted) || d.asked !== part.length) { log('known_read'); throw new AutoFail('db_read'); }
+      const mine = new Set(part);
+      for (const x of d.fresh) if (mine.has(x)) fresh.add(x);
+      for (const x of d.noted) if (mine.has(x)) noted.add(x);
+    }
+    return { fresh, noted };
+  }
+
   // S70-73c: 드라이브에서 옮긴 등록 자료 → 자료실 폴더 칸만 고친다(내 토큰, owner RLS). 연결 줄을 못 읽으면(옮긴 시각 칸 없음 등) 통째로 쉰다.
   async function follow(docs, items, files, folders, pairOf, libraryId) {
     const skip = { follow_off: 0, follow_lost: 0 };
     if (!items) return { moved: 0, outside: 0, more: false, items: null, skipped: { ...skip, follow_off: 1 } };
-    const appPair = new Map();
-    for (const f of folders) if (f?.id && !f.deleted_at) appPair.set(f.id, isDriveId(f.drive_folder_id) ? f.drive_folder_id : null);
-    for (const [drive, app] of pairOf) if (!appPair.has(app) || !appPair.get(app)) appPair.set(app, drive); // S70-73b가 이번에 만든·연결한 폴더
+    const appPair = appPairs(folders, pairOf);
     const t = now();
     const plan = planFollow({ docs, files, items, appPair, pairOf, libraryId, now: t });
     const skipped = { ...skip };
@@ -509,15 +560,23 @@ export function createDriveAuto(deps) {
   async function register(settings, libraryId) {
     const appFolderIds = appFolderIdsFrom(settings);
 
-    const [docs, folders, tasks, notes, items] = await Promise.all([
-      pages((a, b) => admin.from('app_documents').select('id,file_id,file_size,mime_type,previous_files').eq('workspace_id', workspaceId).order('id').range(a, b), 'docs'),
-      pages((a, b) => db.from('app_library_folders').select('id,parent_id,name,sort_order,project_id,drive_folder_id,deleted_at').eq('workspace_id', workspaceId).order('id').range(a, b), 'folders'),
-      pages((a, b) => db.from('app_task_attachments').select('drive_file_id').eq('workspace_id', workspaceId).order('drive_file_id').range(a, b), 'tasks'),
-      // 노트 첨부는 서버 키로 휴지통 노트까지 본다(휴지통 노트가 되살아날 수 있으므로 그 첨부는 계속 지킨다). 첨부 id만 쓴다.
-      pages((a, b) => admin.from('app_notes').select('id,attachments').eq('workspace_id', workspaceId).not('attachments', 'is', null).order('id').range(a, b), 'notes'),
-      pages((a, b) => db.from('app_library_folder_items').select('document_id,folder_id,moved_at').eq('workspace_id', workspaceId).order('document_id').range(a, b), 'items').catch(() => null),
-    ]);
-    const registered = registeredIds(docs);
+    const folderRead = () => pages((a, b) => db.from('app_library_folders').select('id,parent_id,name,sort_order,project_id,drive_folder_id,deleted_at').eq('workspace_id', workspaceId).order('id').range(a, b), 'folders');
+    const taskRead = () => pages((a, b) => db.from('app_task_attachments').select('drive_file_id').eq('workspace_id', workspaceId).order('drive_file_id').range(a, b), 'tasks');
+    // 새 길인지: 자료가 든 폴더 목록(먼저 물을 폴더 차례에 쓴다)을 DB 함수에 묻는다. 함수가 없으면 옛 길.
+    const first = await askSpots({}, {});
+    let docs, folders, tasks, notes = [], items, registered;
+    if (first === null) {
+      [docs, folders, tasks, notes, items] = await Promise.all([
+        pages((a, b) => admin.from('app_documents').select('id,file_id,file_size,mime_type,previous_files').eq('workspace_id', workspaceId).order('id').range(a, b), 'docs'),
+        folderRead(), taskRead(),
+        // 노트 첨부는 서버 키로 휴지통 노트까지 본다(휴지통 노트가 되살아날 수 있으므로 그 첨부는 계속 지킨다). 첨부 id만 쓴다.
+        pages((a, b) => admin.from('app_notes').select('id,attachments').eq('workspace_id', workspaceId).not('attachments', 'is', null).order('id').range(a, b), 'notes'),
+        pages((a, b) => db.from('app_library_folder_items').select('document_id,folder_id,moved_at').eq('workspace_id', workspaceId).order('document_id').range(a, b), 'items').catch(() => null),
+      ]);
+      registered = registeredIds(docs);
+    } else {
+      [folders, tasks] = await Promise.all([folderRead(), taskRead()]);
+    }
     const used = new Set();
     for (const t of tasks) if (isDriveId(t?.drive_file_id)) used.add(t.drive_file_id);
     for (const n of notes) for (const a of Array.isArray(n?.attachments) ? n.attachments : []) if (isDriveId(a?.drive_file_id)) used.add(a.drive_file_id);
@@ -525,10 +584,34 @@ export function createDriveAuto(deps) {
     for (const f of folders) if (!f?.deleted_at && isDriveId(f?.drive_folder_id)) pairOf.set(f.drive_folder_id, f.id);
 
     // 업무 자료에서 비어 있는(또는 짝이 아직 없는) 폴더의 파일부터 묻는다.
-    const filled = new Set((items || []).map(i => i?.folder_id).filter(Boolean));
+    const filled = new Set(first === null ? (items || []).map(i => i?.folder_id).filter(Boolean) : first.off ? [] : first.filled);
     const tree = await walk(libraryId, appFolderIds, driveId => !filled.has(pairOf.get(driveId)));
     const made = await placeFolders(tree.folders, libraryId, pairOf, folders.filter(f => f && !f.deleted_at));
     const recordings = await placeRecordings(tree.recordings, folders, pairOf);
+    if (first !== null) {
+      // 본 파일만 묻는다. 등록 여부·노트 첨부(서비스 역할) → 연결 줄(내 토큰, 자리가 이미 같은 것은 빼고).
+      const seen = [...new Set(tree.files.filter(f => isDriveId(f?.id) && f.mimeType !== FOLDER_MIME).map(f => f.id))];
+      const known = await askKnown(seen);
+      registered = new Set(seen.filter(x => !known.fresh.has(x)));
+      for (const x of known.noted) used.add(x);
+      docs = []; items = null;
+      if (!first.off) {
+        const spots = {};
+        for (const f of tree.files) {
+          if (!isDriveId(f?.id) || f.mimeType === FOLDER_MIME) continue;
+          const ps = (Array.isArray(f.parents) ? f.parents : []).filter(isDriveId);
+          spots[f.id] = ps.length === 1 ? ps[0] : null; // 부모가 하나가 아니면 '이미 같음'으로 빼지 않는다(followTarget parents)
+        }
+        const got = await askSpots(spots, Object.fromEntries(appPairs(folders, pairOf)));
+        if (got && !got.off) {
+          items = [];
+          for (const r of got.rows) { docs.push({ id: r.d, file_id: r.f }); items.push({ document_id: r.d, folder_id: r.folder, moved_at: r.moved_at ?? null }); }
+          // 폴더 밖 자료(연결 줄 없음): 따라가기는 '폴더 밖'으로 세고 넘긴다. 자료 id는 쓰이지 않아 자리만 채운다.
+          got.loose.forEach((f, n) => docs.push({ id: 'loose:' + n, file_id: f }));
+          docs.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+        }
+      }
+    }
     const plan = planAuto({ files: tree.files, libraryId, registered, used, pairOf, hold: made.hold, now: now() });
     const followed = await follow(docs, items, tree.files, folders, pairOf, libraryId);
 
