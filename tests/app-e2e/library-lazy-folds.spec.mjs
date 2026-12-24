@@ -110,7 +110,7 @@ const holdOver=(page,from,key,ms)=>page.evaluate(async({from,key,ms})=>{
   src.dispatchEvent(new DragEvent('dragend',{bubbles:true,dataTransfer:dt}));return out},{from,key,ms});
 test.describe('업무 자료: 끌다 머물러 열기 (PC 1280)',()=>{
   test('찾기 나무(자료 300건 넘음): 속을 만들지 않은 접힌 폴더도 줄이 채워져 열린다',async({page})=>{
-    const docs=DOCS.map(d=>({...d,title:'가상 자료 '+d.id}));
+    const docs=DOCS.map(d=>({...d,title:'가상 자료 '+(d.id==='d4'?'아주 긴 이름 '.repeat(40):d.id)}));
     const {errors}=await bootLibrary(page,1280,{folders:FOLDERS,items:ITEMS,docs,group:'폴더'});
     await (await screenFind(page)).fill('자료');
     await expect(node(page,'f:fb')).toHaveAttribute('open','');
@@ -119,6 +119,8 @@ test.describe('업무 자료: 끌다 머물러 열기 (PC 1280)',()=>{
     await page.evaluate(()=>window.KPTULibrary.render());
     await expect(node(page,'f:fb').locator(':scope > .lu-node-body')).toHaveAttribute('data-lu-unfilled','');
     expect(await holdOver(page,'d1','f:fb',8000)).toEqual({open:true,rows:1,kept:true});
+    // 펼칠 때 만든 줄도 그때 재어, 잘린 긴 이름에 펼치기 단추가 붙는다.
+    await expect(rowsIn(page,'f:fb').first().locator('[data-lu-expand]')).toBeVisible();
     expect(errors).toEqual([]);
   });
   test('탐색기 칸: 펼친 폴더 안의 닫힌 폴더 위에 머물러도 목록을 다시 그리지 않는다(끌던 줄 그대로)',async({page})=>{
