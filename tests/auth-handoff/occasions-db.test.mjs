@@ -117,6 +117,16 @@ test('occasions db: plan, dry-run, apply, owner only, account numbers, links, re
    const left=(await pool.query(`select (select count(*) from ${P} where name ~ '[0-9]{7,}|[0-9]-[0-9]{3,}-' or relation ~ '[0-9]{7,}|[0-9]-[0-9]{3,}-')
      +(select count(*) from ${O} where place ~ '[0-9]{7,}|[0-9]{3}-[0-9]{2,}-[0-9]{4,}' or memo ~ '[0-9]{7,}|[0-9]{3}-[0-9]{2,}-[0-9]{4,}') n`)).rows[0].n;
    assert.equal(Number(left),0);
+   // 화면 규칙과 같은 본보기 표(tests/occasion-clean-cases.json): 지워야 할 것·남겨야 할 것·알려진 한계.
+   const cases=JSON.parse(await read('tests/occasion-clean-cases.json'));
+   const cleaned=async raw=>(await q(owner,'select private.app_occasion_clean($1) v',[raw])).rows[0].v;
+   assert.ok(cases.remove.length>=20&&cases.keep.length>=10);
+   for(const [raw,want] of cases.remove)assert.equal(await cleaned(raw),want,raw);
+   for(const raw of cases.keep)assert.equal(await cleaned(raw),raw,raw);
+   for(const [raw,want] of cases.limits)assert.equal(await cleaned(raw),want,raw);
+   // 표에 실제로 넣어도 같다: 빈칸·점으로 끊은 계좌가 메모·장소에 남지 않는다.
+   const sp=(await q(owner,...occ(WS_A,pid,{date:'2027-05-01',place:'가상홀 · 가상은행 110 222 333444',memo:'마음 전하실 곳\n신랑 한가람 123.456.789012\n2027.11.16 14:00 예식'}))).rows[0];
+   assert.equal(sp.place,'가상홀 · 가상은행');assert.equal(sp.memo,'마음 전하실 곳\n신랑 한가람\n2027.11.16 14:00 예식');
    // 이름이 숫자뿐이면 지우고 나서 빈 이름이라 거절.
    await assert.rejects(q(owner,...person(WS_A,'1234567890123','')),{code:'23514'});
    // 계좌·전화·주소·생년을 담을 칸이 없다.
