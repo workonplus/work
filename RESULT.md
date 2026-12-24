@@ -2,14 +2,14 @@
 
 - 가지 SHA: a5ca3d8b10010ba1ebf109a58aa97f7351a1035b
 - 맡은 것: 전체 16조각 가운데 11번
-- 맡은 시험 703개 · 돈 것 560개 · 통과 548 · 건너뜀(시험이 스스로) 1 · 실패 11 · 못 돈 것 143
+- 맡은 시험 703개 · 돈 것 703개 · 통과 686 · 건너뜀(시험이 스스로) 2 · 실패 15 · 못 돈 것 0
 - 방법: workers=2, 재시도 없음, chromium
 
 | 조각 | 돈 것 | 실패 |
 |---|---:|---:|
-| 11/16 | 560/703 | 11 |
+| 11/16 | 703/703 | 15 |
 
-## 실패 11건
+## 실패 15건
 
 ### tests/app-e2e/hwp-lab.spec.mjs:102 › HWPX opens and is saved as HWP (the only save format); other files are refused before the editor sees them; the old lab address leads here (failed, 조각 11)
 
@@ -166,5 +166,45 @@ Call log:
     14 × locator resolved to 0 elements
        - unexpected value "0"
 
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:146 › Library committed unknown response followed by positive read adopts metadata and restores the old title (failed, 조각 11)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:148 › Library normal edit preserves P0 raw metadata and closes (failed, 조각 11)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:154 › Meeting new input while saving survives (failed, 조각 11)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:161 › Report committed unknown finalization preserves its confirmed timestamp and new summary after read (failed, 조각 11)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
 ```
 
