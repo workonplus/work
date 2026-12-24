@@ -120,7 +120,10 @@ const guardRender = fn => (...a) => { const was = rendering; rendering = true; t
 // FILES-다시그리기메뉴자리: 20초 재조회 등으로 목록·상세를 다시 그려도 열린 ⋯ 메뉴는 같은 줄의 새 칸에 붙는다(공용 keepMenus).
 let cfMenus = []; const CF_SPOT = {attrs:['data-cf-rowmore', 'data-cf-more'], zones:['#cfList', '#cfDetail']};
 const cfKeep = fn => () => keepMenus(cfMenus, CF_SPOT, fn);
-const paintList = guardRender(cfKeep(() => { paintListNow(); fitAll($('#cfList')); })), paintDetail = guardRender(cfKeep(() => { paintDetailNow(); fitAll($('#cfDetail')); }));
+const paintListKept = guardRender(cfKeep(() => { paintListNow(); fitAll($('#cfList')); })), paintDetail = guardRender(cfKeep(() => { paintDetailNow(); fitAll($('#cfDetail')); }));
+// 꾹 누르는 중이면 목록 다시 그리기를 손 뗀 뒤로 미룬다(feed-hold.js afterHold, 텔레그램 소식과 같음) — 고정·최신화의 서버 답이 누르는 사이에 와도 누르던 줄이 바뀌지 않게.
+function paintList() { hold.afterHold(paintListKept); }
+function paint() { hold.afterHold(paintNow); }
 // NAV-새로고침제자리: the box (?box=personal) and the open call (?call=<id>) are written to the address (no history entry of their own;
 // the phone keeps its layer entries), so a reload opens the same box and call. The address is read once when this module loads and
 // applied after the first list read; until then nothing is written.
@@ -133,7 +136,7 @@ function applyPlace() {
   if (r && isPersonal(r) === (state.box === 'personal')) select(p.call);
 }
 // ---------- paint (the only renderer of #callsView)
-function paint() {
+function paintNow() {
   const root = view(); if (!root) return;
   // DEBT-RENDER ①: 첫 읽기는 화면이 보이기 전(모듈을 불러올 때)에 끝난다. 주소의 통화함·통화(새로고침 제자리)는 폰에서 라우터 층을 여므로
   // 화면이 들어온 뒤(kptu:view-changed의 paint — 같은 차례라 보이는 첫 그림에 함께 들어감)에 적용한다.

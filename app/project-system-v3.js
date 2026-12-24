@@ -15,6 +15,7 @@ import {mountSplitResize} from './split-resize.js';
 import { createAnchoredMenu, keepMenus } from './anchored-menu.js';
 import {syncRecordFold,bindRecordFold,foldClick} from './text-clamp.js';
 import {foldedSet,isFoldedOwn,partitionTree,blocks,foldedMetadata,foldSummary} from './project-fold.mjs';
+import {saveIfSame,versionGuard,paintConflict,askShowNew,changedOnly,sameValue} from './save-guard.mjs'; // 앱 점검 03: 그사이 다른 곳에서 바뀐 칸을 말없이 덮지 않는다
 import {inWeeklySummary,canToggleSummary,weeklySummaryMetadata} from './business-area-model.mjs'; // V93-BR5: 사업영역마다 주간 보고 사업요약표 넣기·빼기
 import {recordLines} from './note-preview.mjs';
 import {readRecordPages,readLinkRecords,recordShownText,mountLinkSummaryEditor,recordMenuHtml,openLinkMemo} from './basket-link-records.js';
@@ -112,7 +113,14 @@ function savedBodySame(a,body){return a.bodyState==='confirmed'&&Object.keys(bod
 // PRJ-3단 DB 안전망(20261021053502_prj_depth_guard): the database refuses a fourth level or a move under itself with these fixed
 // codes. The screen checks first, so this shows only when the list was stale (e.g. changed on another device); nothing was saved.
 const PRJ_GUARD_TEXT={DEPTH_LIMIT:word('사업영역은 3단까지만 둘 수 있어요. 저장하지 않았어요. 목록을 다시 불러와 확인해 주세요.'),PARENT_CYCLE:word('자기 자신이나 그 아래 사업영역 밑으로는 옮길 수 없어요. 저장하지 않았어요. 목록을 다시 불러와 확인해 주세요.')};
-function failedSave(r,error,stage='body'){const a=r.attempt,e=r.editor;if(!sameSaveSession(e))return;if(r.confirmed){if(saveEditors.get(e.key)===e)toast('저장은 완료했어요. 화면을 다시 불러오지 못했어요.');return;}const guard=error?.status===400&&/^PRJ_(DEPTH_LIMIT|PARENT_CYCLE):/.exec(String(error?.message||'')),rejected=[401,403].includes(error?.status)||!!guard;if(stage==='body')a.bodyState=rejected?'idle':'unknown';else if(stage==='modules')a.modulesState=rejected?'idle':'unknown';else a.phaseState=rejected?'idle':'unknown';a.needsReview=!rejected;if(!projectSaveCurrent(r))a.needsReview=true;saveNotice(e,guard?PRJ_GUARD_TEXT[guard[1]]:(rejected?'저장할 권한을 확인해 주세요. ':'저장 결과를 확인하지 못했어요. ')+(error.message||String(error)),{confirm:!rejected});if(rejected&&a.knownId==null&&!a.address){saveAttempts.delete(attemptKey(e));e.attempt=null}}
+// 앱 점검 03: 사업영역 정보를 고치는 사이 다른 곳에서 바뀐 것(note_changed)·이미 없는 것(note_missing)은 아무것도 쓰지 않은 것이라 '결과 확인'이 아니라 고르기를 보인다.
+// e.source = 고치기를 시작할 때의 줄. e.accept = [내 글로 저장]을 누른 때 본 서버 줄.
+function changedSave(r,error){const a=r.attempt,e=r.editor;if(!['note_changed','note_missing'].includes(error?.code))return false;
+  a.bodyState='idle';a.needsReview=false;saveAttempts.delete(attemptKey(e));e.source=a.row||e.source;e.attempt=null;if(!saveEditorCurrent(e))return true;
+  if(!error.fresh){saveNotice(e,error.message);return true}
+  e.status.className='status error';paintConflict(e.status,{onView:async b=>{if(e.request||!(await askShowNew(b))||!saveEditorCurrent(e)||e.request)return;patchLocal({[error.fresh.id]:error.fresh});openEdit()},
+    onMine:()=>{if(!saveEditorCurrent(e)||e.request)return;e.accept=error.fresh;void saveProject()}});return true}
+function failedSave(r,error,stage='body'){const a=r.attempt,e=r.editor;if(!sameSaveSession(e)||changedSave(r,error))return;if(r.confirmed){if(saveEditors.get(e.key)===e)toast('저장은 완료했어요. 화면을 다시 불러오지 못했어요.');return;}const guard=error?.status===400&&/^PRJ_(DEPTH_LIMIT|PARENT_CYCLE):/.exec(String(error?.message||'')),rejected=[401,403].includes(error?.status)||!!guard;if(stage==='body')a.bodyState=rejected?'idle':'unknown';else if(stage==='modules')a.modulesState=rejected?'idle':'unknown';else a.phaseState=rejected?'idle':'unknown';a.needsReview=!rejected;if(!projectSaveCurrent(r))a.needsReview=true;saveNotice(e,guard?PRJ_GUARD_TEXT[guard[1]]:(rejected?'저장할 권한을 확인해 주세요. ':'저장 결과를 확인하지 못했어요. ')+(error.message||String(error)),{confirm:!rejected});if(rejected&&a.knownId==null&&!a.address){saveAttempts.delete(attemptKey(e));e.attempt=null}}
 function saveReadPath(e,a,id=null){const scope=saveScope({...e,projectId:a.projectId,workstreamId:a.workstreamId}),q=new URLSearchParams({select:'*',...Object.fromEntries(Object.entries(scope).map(([k,v])=>[k,v===null?'is.null':'eq.'+v]))});if(id!=null)q.set('id','eq.'+id);return '/rest/v1/'+SAVE_TABLE[e.kind]+'?'+q}
 async function recoverSave(e){
   const a=e.attempt||saveAttempts.get(attemptKey(e));if(!a||a.pending||e.reading||e.request||!saveEditorCurrent(e))return;
@@ -690,10 +698,14 @@ function bindReorderDrag(){
 }
 // PRJ-목록접어두기: 접기·다시 위로. 상위가 접혀 함께 접힌 하위는 스스로 접은 것이 아니므로 상위에서 다시 올린다.
 const foldMenuItem=p=>isFoldedOwn(p)?'<button type="button" data-ps3-fold-project="unfold">다시 위로</button>':foldedSet(projects).has(p.id)?'':'<button type="button" data-ps3-fold-project="fold">아래로 접기</button>';
+// 앱 점검 03: metadata는 여러 표시(접어 두기·요약표·목표·기간·색)가 든 한 칸이라, 화면이 가진 옛 값으로 통째 쓰지 않고 방금 읽은 값에 이번 표시 하나만 바꿔 쓴다.
+const putMetadata=(id,owner,change)=>{const at=`/rest/v1/app_spaces?id=eq.${encodeURIComponent(id)}&owner_id=eq.${encodeURIComponent(owner)}`;return saveIfSame({
+ read:async()=>{const rows=await api(`${at}&select=id,metadata,updated_at`,{singleFlight:false});return Array.isArray(rows)?rows.find(x=>x.id===id)||null:null},same:()=>true,
+ write:async f=>{const rows=await api(`${at}${versionGuard(f.updated_at)}&select=id`,{method:'PATCH',body:{metadata:change(f.metadata)},prefer:'return=representation'});return Array.isArray(rows)?rows[0]||null:null}})};
 async function setFold(id,on){
  const p=projects.find(x=>x.id===id);if(!p||!canManage(p)||foldBusy||isFoldedOwn(p)===on)return;
  foldBusy=true;const epoch=projectEpoch,owner=user.id;let saved=false;
- try{await api(`/rest/v1/app_spaces?id=eq.${encodeURIComponent(id)}&owner_id=eq.${encodeURIComponent(owner)}`,{method:'PATCH',body:{metadata:foldedMetadata(p.metadata,on)}});saved=true}
+ try{await putMetadata(id,owner,meta=>foldedMetadata(meta,on));saved=true}
  catch(e){console.error('project fold failed',e);if(epoch===projectEpoch)toast('저장하지 못했어요. 다시 해 주세요.')}
  finally{foldBusy=false}
  if(!saved||epoch!==projectEpoch)return;
@@ -709,7 +721,7 @@ const summaryMenuItem=p=>canToggleSummary(p)?(inWeeklySummary(p)?`<button type="
 async function setSummary(id,on){
  const p=projects.find(x=>x.id===id);if(!p||!canManage(p)||!canToggleSummary(p)||summaryBusy||inWeeklySummary(p)===on)return;
  summaryBusy=true;const epoch=projectEpoch,owner=user.id;let saved=false;
- try{await api(`/rest/v1/app_spaces?id=eq.${encodeURIComponent(id)}&owner_id=eq.${encodeURIComponent(owner)}`,{method:'PATCH',body:{metadata:weeklySummaryMetadata(p.metadata,on)}});saved=true}
+ try{await putMetadata(id,owner,meta=>weeklySummaryMetadata(meta,on));saved=true}
  catch(e){console.error('project weekly summary toggle failed',e);if(epoch===projectEpoch)toast('저장하지 못했어요. 다시 해 주세요.')}
  finally{summaryBusy=false}
  if(!saved||epoch!==projectEpoch)return;
@@ -743,7 +755,15 @@ function bindFoldMenu(){
  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-ps3-summary-toggle]');if(!b||!current)return;e.preventDefault();b.closest('details')?.removeAttribute('open');void setSummary(current.id,b.dataset.ps3SummaryToggle==='on')})
 }
 function moreMenu(p){return word`<details class="ps3-more"><summary class="icon-btn" data-ctx="area" aria-label="사업영역 관리 메뉴"><span class="more-dots" aria-hidden="true">⋯</span></summary><div class="ps3-more-panel" role="group" aria-label="사업영역 관리"><button type="button" data-ps3-toggle-done>${p.status==='done'?'완료 취소':'완료'}</button><button type="button" data-ps3-edit-project>수정</button>${foldMenuItem(p)}${summaryMenuItem(p)}<button type="button" data-ps3-archive-project>보관</button><button type="button" class="ps3-danger" data-ps3-delete-project>삭제</button></div></details>`}
-function renderDetail(d){if(!d||d!==detail||d.p.id!==current?.id||d.p.id!==basketTargetId)return;if(recordMenu?.active){const epoch=detailEpoch;closeRecordMenu(()=>{if(epoch===detailEpoch)renderDetail(d)});return}listCounts[d.p.id]={...listCounts[d.p.id],progress:d.progress[0]?.effective_on||null,last:[d.progress[0]?.effective_on,...(d.basketLinks||[]).map(b=>keyOf(b.occurred_at))].filter(v=>/^\d{4}-\d{2}-\d{2}/.test(v||'')).map(v=>v.slice(0,10)).sort().pop()||null,milestone:d.milestones.find(m=>m.start_at>=new Date(ranges().start).toISOString()&&!['done','completed','cancelled','canceled'].includes(m.status))?.start_at||null};paintSummaries();const p=d.p,up=ancestors(p),ch=up.length<MAX_DEPTH?kids(p):[],manageable=canManage(p),body=$('#ps3Body');const keep=body.dataset.project===p.id?[...body.querySelectorAll('details[data-ps3-panel][open]')].map(x=>x.dataset.ps3Panel):[];$('#ps3Hierarchy').innerHTML=up.map((x,i)=>`${i?'<span class="ps3-hier-sep" aria-hidden="true">›</span>':''}<button class="ps3-parent-link" data-ps3-project="${esc(x.id)}">${i?'':'← '}${esc(x.name)}</button>`).join('');paintSelection();$('#ps3Summary').innerHTML=headSummary(d,ch);paintHead(p);$('#ps3Menu').innerHTML=manageable?moreMenu(p):'';disposeBasketEditor();const parts=[progress(d),childrenHtml(d,ch,manageable)];if(enabled(d,'tasks'))parts.push(tasksHtml(d));if(enabled(d,'documents'))parts.push(docsHtml(d));parts.push(meetingsHtml(d));if(enabled(d,'milestones'))parts.push(milestones(d));body.innerHTML=parts.join('');ps3PaintFiles();body.dataset.project=p.id;if(enabled(d,'documents'))mountDocKinds(d);mountReportPhotos(body,{rt,isCurrent:()=>d===detail});keep.forEach(k=>body.querySelector(`details[data-ps3-panel="${CSS.escape(k)}"]`)?.setAttribute('open',''));if(enabled(d,'tasks'))mountGoogleTasks(p.id);flushBasketLinks()}
+// 같은 사업영역의 상세 자료가 다시 와도 ⋯ 메뉴 내용이 그대로면 새로 그리지 않는다(막 연 메뉴가 저절로 닫히던 것).
+// 내용이 바뀌었어도(저장 뒤 완료·접기·요약표 글자) 그 메뉴가 열려 있으면 메뉴 틀은 그대로 두고 안쪽 항목만 바꾼다 — 틀을 새로 넣으면 막 연 메뉴가 닫힌다.
+let menuShown='';
+function paintMenu(id,html){const el=$('#ps3Menu'),now=id+'|'+html;if(now===menuShown&&!!el.firstElementChild===!!html)return;
+  const panel=html&&menuShown.startsWith(id+'|')?el.querySelector(':scope > details.ps3-more[open] > .ps3-more-panel'):null;menuShown=now;
+  if(panel){const t=document.createElement('template');t.innerHTML=html;const next=t.content.querySelector('details.ps3-more > .ps3-more-panel');
+    if(next){const inside=panel.contains(document.activeElement);panel.replaceChildren(...next.childNodes);if(inside)panel.parentElement.querySelector(':scope > summary')?.focus({preventScroll:true});return}}
+  el.innerHTML=html}
+function renderDetail(d){if(!d||d!==detail||d.p.id!==current?.id||d.p.id!==basketTargetId)return;if(recordMenu?.active){const epoch=detailEpoch;closeRecordMenu(()=>{if(epoch===detailEpoch)renderDetail(d)});return}listCounts[d.p.id]={...listCounts[d.p.id],progress:d.progress[0]?.effective_on||null,last:[d.progress[0]?.effective_on,...(d.basketLinks||[]).map(b=>keyOf(b.occurred_at))].filter(v=>/^\d{4}-\d{2}-\d{2}/.test(v||'')).map(v=>v.slice(0,10)).sort().pop()||null,milestone:d.milestones.find(m=>m.start_at>=new Date(ranges().start).toISOString()&&!['done','completed','cancelled','canceled'].includes(m.status))?.start_at||null};paintSummaries();const p=d.p,up=ancestors(p),ch=up.length<MAX_DEPTH?kids(p):[],manageable=canManage(p),body=$('#ps3Body');const keep=body.dataset.project===p.id?[...body.querySelectorAll('details[data-ps3-panel][open]')].map(x=>x.dataset.ps3Panel):[];$('#ps3Hierarchy').innerHTML=up.map((x,i)=>`${i?'<span class="ps3-hier-sep" aria-hidden="true">›</span>':''}<button class="ps3-parent-link" data-ps3-project="${esc(x.id)}">${i?'':'← '}${esc(x.name)}</button>`).join('');paintSelection();$('#ps3Summary').innerHTML=headSummary(d,ch);paintHead(p);paintMenu(p.id,manageable?moreMenu(p):'');disposeBasketEditor();const parts=[progress(d),childrenHtml(d,ch,manageable)];if(enabled(d,'tasks'))parts.push(tasksHtml(d));if(enabled(d,'documents'))parts.push(docsHtml(d));parts.push(meetingsHtml(d));if(enabled(d,'milestones'))parts.push(milestones(d));body.innerHTML=parts.join('');ps3PaintFiles();body.dataset.project=p.id;if(enabled(d,'documents'))mountDocKinds(d);mountReportPhotos(body,{rt,isCurrent:()=>d===detail});keep.forEach(k=>body.querySelector(`details[data-ps3-panel="${CSS.escape(k)}"]`)?.setAttribute('open',''));if(enabled(d,'tasks'))mountGoogleTasks(p.id);flushBasketLinks()}
 const unsavedContent=()=>!!current&&$('#ps3Body')?.dataset.project===current.id&&(!!basketEditor?.hasDraft()||!!$('#ps3Body [data-dirty="true"]:is([data-ps3-editing],[data-ps3-new-section],[data-ps3-new-block],[data-ps3-edit-record])'));
 const confirmDiscard=(extraDirty=false)=>!(unsavedContent()||extraDirty)||confirm(word('저장하지 않은 사업영역 내용이 있습니다. 저장하지 않고 이동할까요?'));
 // UPD1: 저절로 바꾸기 전 확인(detail.quiet)에서는 묻지 않고, 저장 안 한 내용이 있으면 막기만 한다.
@@ -763,9 +783,20 @@ function openEdit(){if(!current)return;editingProject=current;const m=current.me
 function prepareProjectEditor(){return configureSaveEditor({key:'project',kind:'project',form:$('#ps3CreateModal .modal-card'),modal:'ps3CreateModal',targetId:editingProject?.id,source:editingProject,button:$('#ps3CreateSave'),status:$('#ps3CreateStatus'),fields:['Name','Objective','Parent','Start','End','Color'].map(x=>$('#ps3Create'+x))})}
 function forgetSave(r){saveAttempts.delete(attemptKey(r.editor));r.editor.attempt=null;r.confirmed=true}
 async function closeSavedEditor(r){const e=r.editor;closeSaveEditor(e.modal);const seq=e.seq,active=()=>sameSaveSession(e)&&saveEditors.get(e.key)===e&&e.closed&&e.seq===seq;return new Promise(resolve=>{const after=()=>resolve(active()?active:null);if(window.KPTUMobileModalHistory)window.KPTUMobileModalHistory.closeThen($('#'+e.modal),after);else{closeModal(e.modal);after()}})}
+// 앱 점검 03: 사업영역 정보는 손댄 칸만 보내고, 그 칸이 그사이 다른 곳에서 바뀌었으면 멈춘다. metadata는 방금 읽은 것에 내 칸만 얹는다
+// (접어 두기·요약표 표시처럼 다른 곳에서 바꾼 표시를 옛 값으로 되돌리지 않게). r.body는 실제로 보낸 값으로 바꾼다 — 저장 확인(savedRow)이 그 값과 견준다.
+async function putProject(r,path){
+  const e=r.editor,a=r.attempt,base=a.row||e.source||{},had=base.metadata||{},{metadata:meta,updated_at,...row}=r.body,want=changedOnly(row,base);
+  const keys=['objective','start_on','end_on',...(row.parent_id?[]:['color'])].filter(k=>!sameValue(meta[k],had[k]));
+  const kept=(f,x)=>Object.keys(want).every(k=>sameValue(f[k],x[k]))&&keys.every(k=>sameValue(f.metadata?.[k],x.metadata?.[k])),mine=r.body;
+  return saveIfSame({read:async()=>{const rows=await saveCall(r,path,{singleFlight:false});return Array.isArray(rows)?rows.find(x=>x.id===a.knownId)||null:null},
+    same:f=>kept(f,base)||kept(f,mine)||!!e.accept&&kept(f,e.accept),
+    write:async f=>{const metadata={...(f.metadata||{}),project_system:meta.project_system,management_version:meta.management_version};for(const k of keys)if(meta[k]===undefined)delete metadata[k];else metadata[k]=meta[k];
+      const body={...want,metadata,updated_at},rows=await saveCall(r,path+versionGuard(f.updated_at),{method:'PATCH',body,prefer:'return=representation'});r.body=body;return Array.isArray(rows)?rows[0]||null:null}})}
 async function writeSaveBody(r,body=r.body){
   const a=r.attempt;if(savedBodySame(a,body))return a.row;
   const path=a.knownId!=null?saveReadPath(r.editor,a,a.knownId):'/rest/v1/'+SAVE_TABLE[r.editor.kind];
+  if(a.knownId!=null&&r.editor.kind==='project')return savedRow(r,[await putProject(r,path)],r.body);
   const rows=await saveCall(r,path,{method:a.knownId!=null?'PATCH':'POST',body,prefer:'return=representation'});
   if(!sameSaveSession(r.editor))return null;
   return savedRow(r,rows,body);

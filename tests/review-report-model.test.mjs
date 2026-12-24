@@ -1,8 +1,7 @@
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
-// 돌아보기 보고서(요청 #4182) 화면 쪽 계산: 사진 고르기·저장 모양·진행 그림 자리·달력 칸·덧붙인 글 지키기. 이름·글은 모두 가짜.
+// 돌아보기 보고서(요청 #4182) 화면 쪽 계산: 사진 고르기·저장 모양·달력 칸·덧붙인 글 지키기. 이름·글은 모두 가짜.
 const R = await import('../app/review-report-model.mjs');
 const M = await import('../app/my-review-model.mjs');
 const period = M.reviewPeriod('month', '2026-12-05');
@@ -119,13 +118,9 @@ test('사진 22: [다른 사진] 목록은 영수증·갈무리를 뒤로, 차�
   assert.deepEqual(r.low, [att('r'), att('s')]);
   assert.deepEqual(R.sortPick([ph('05', 'r'), ph('06', 'a'), ph('07', 's', {shot:true}), ph('08', 'b')], r.low).map(p => p.ref), [att('a'), att('b'), att('r'), att('s')]);
 });
-test('그림 12: 같은 날 둘은 옆으로 비켜 둘 다 보이고, 떨어진 날은 제자리', () => {
-  const m = (a, b = a) => ({from:`2026-12-${a}`, to:`2026-12-${b}`});
-  assert.deepEqual(R.markShift([m('14'), m('14')]), [-8, 8]); assert.deepEqual(R.markShift([m('11'), m('12')]), [-4, 4]); assert.deepEqual(R.markShift([m('01'), m('11'), m('24', '26')]), [0, 0, 0]);
-});
 test('달력 19: 이어지는 날 표시는 글이 없어도 남고, 글을 못 받은 때도 규칙으로 채운 칸은 보인다', () => {
   const fill = [{day:'2026-12-25', word:'겨울 여행', text:'겨울 여행 예정입니다.', mood:'none', cont:false}, {day:'2026-12-26', word:'', text:'', mood:'none', cont:true}];
-  const r = R.buildReport({period, answer:{today:'2026-12-19', report:null, fill, lanes, asks:[]}}), c = R.calendarCells(period, R.applyEdits(r, period), r.today).days;
+  const r = R.buildReport({period, answer:{today:'2026-12-19', report:null, fill, asks:[]}}), c = R.calendarCells(period, R.applyEdits(r, period), r.today).days;
   assert.deepEqual([c[24].word, c[24].cont, c[25].word, c[25].cont], ['겨울 여행', false, '', true]); assert.deepEqual(R.cleanReport(JSON.parse(JSON.stringify(r)), period), r);
 });
 test('옮기지 않는 이야기 거르기: 화면과 서버가 같은 글자의 파일을 쓴다', async () => {
@@ -133,6 +128,7 @@ test('옮기지 않는 이야기 거르기: 화면과 서버가 같은 글자의
   assert.equal(read('../app/review-private.mjs'), read('../supabase/functions/_shared/review-private.mjs'));
 });
 
+// 진행 그림은 보류(2026-12-24): 옛 서버가 아직 lanes를 보내도, 옛 보고서에 저장돼 있어도 화면 쪽 보고서에는 없다.
 const lanes = {from:'2026-11-22', to:'2026-12-31', headline:'한 곳은 합의했다', together:{day:'2026-12-11', n:3}, votes:[], lanes:[{name:'가상 거래처', status:'합의', marks:[{kind:'ok', from:'2026-12-11', to:'2026-12-11', plan:false}, {kind:'vote', from:'2026-12-24', to:'2026-12-26', plan:true}]}]};
 const answer = {today:'2026-12-19', lanes, asks:[{title:'다 나았나요?', why:'뒤 기록이 없습니다.'}], report:{title:'쉬고 합의한 달', lead:'쉬었습니다.', weeks:[{from:'2026-12-06', title:'합의한 주', text:['합의했습니다.']}],
   days:[{day:'2026-12-03', word:'앓음', text:'누워 있었습니다.', mood:'hard'}, {day:'2026-12-11', word:'합의', text:'소식이 왔습니다.', mood:'good'}, {day:'2026-12-22', word:'투표', text:'투표할 예정입니다.', mood:'none'}], quotes:[{day:'2026-12-03', text:'겨우 일어났다.', note:'앓은 날'}]}};
@@ -140,27 +136,27 @@ const report = R.buildReport({period, answer, photos:[ph('05', 'p')], now:new Da
 
 test('저장 모양: 만든 것은 다시 읽어도 같고, 모르는 칸·틀린 값은 버린다', () => {
   assert.deepEqual(R.cleanReport(JSON.parse(JSON.stringify(report)), period), report);
-  const bad = R.cleanReport({...report, evil:1, hero:{day:'2026-12-05', ref:'javascript:1'}, cover:{'2026-12-05':'http://x', '2027-01-01':att('p')}, games:[{day:'2026-12-05', score:'x', res:'win'}], lanes:{...lanes, lanes:[{name:'x', marks:[{kind:'boom', from:'2026-12-01', to:'2026-12-01'}]}]}}, period);
-  assert.equal(bad.evil, undefined); assert.equal(bad.hero, null); assert.deepEqual(bad.cover, {}); assert.deepEqual(bad.games, []); assert.equal(bad.lanes, null);
+  const bad = R.cleanReport({...report, evil:1, hero:{day:'2026-12-05', ref:'javascript:1'}, cover:{'2026-12-05':'http://x', '2027-01-01':att('p')}, games:[{day:'2026-12-05', score:'x', res:'win'}]}, period);
+  assert.equal(bad.evil, undefined); assert.equal(bad.hero, null); assert.deepEqual(bad.cover, {}); assert.deepEqual(bad.games, []);
   for (const v of [null, {}, {v:9}, 'x']) assert.equal(R.cleanReport(v, period), null);
 });
 test('재료 없는 칸은 만들지 않는다: 글도 사진도 없는 주는 빠지고, AI를 못 쓰면 글 대신 까닭만 남는다', () => {
   assert.deepEqual(report.weeks.map(w => [w.from.slice(8), w.text.length, w.photos.length]), [['01', 0, 1], ['06', 1, 0]]);
   const none = R.buildReport({period, answer:{today:'2026-12-19', report:null, reason:'monthly_limit', message:'이번 달 AI 한도에 닿았어요.', lanes, asks:[]}, photos:[ph('05', 'p')]});
-  assert.equal(none.lead, ''); assert.equal(none.message, '이번 달 AI 한도에 닿았어요.'); assert.ok(none.lanes); assert.equal(none.cover['2026-12-05'], att('p'));
+  assert.equal(none.lead, ''); assert.equal(none.message, '이번 달 AI 한도에 닿았어요.'); assert.equal(none.cover['2026-12-05'], att('p'));
 });
-test('진행 그림 자리: 날짜 순서대로 0~100% 안, 범위는 날 수만큼 넓다', () => {
-  const l = report.lanes, [ok, plan] = l.lanes[0].marks;
-  assert.ok(Math.abs(R.markBox(ok, l).left - 19.5 / 40 * 100) < 1e-9); assert.equal(R.markBox(plan, l).width, 7.5);
-  assert.ok(R.xOf('2026-11-22', l) > 0 && R.xOf('2026-12-31', l) < 100);
-  assert.equal(R.markLabel(plan, 12), '24–26'); assert.equal(R.markLabel({from:'2026-11-28', to:'2026-11-28'}, 12), '11/28'); assert.equal(R.markLabel({from:'2026-12-30', to:'2027-01-02'}, 12), '30–1/2');
-  assert.equal(R.lanesNote(l, '2026-12-19'), '11월 22일부터 12월 31일까지 · 초록 세로줄이 세 곳이 합의한 날, 세로 점선이 오늘');
+test('진행 그림 보류: 옛 서버의 답·옛 보고서의 lanes를 읽지 않고, 노트 본문에도 그 줄이 없다. 뺀 표시(x:)는 지킨다', () => {
+  assert.equal('lanes' in report, false);
+  const old = R.cleanReport({...report, lanes, edits:{'x:가상 거래처':'', 'x:가상 거래처|vote|2026-12-24|2026-12-26':'', 'x:가|vote|2026-12-20':'', 'x:나상':'x'}}, period), shown = R.applyEdits(old, period);
+  assert.equal('lanes' in old, false); assert.equal('lanes' in shown, false); assert.ok(shown.weeks.every(w => !('more' in w)));
+  assert.deepEqual(R.hiddenOf(old.edits), ['가상 거래처', '가상 거래처|vote|2026-12-24|2026-12-26'], '이상한 열쇠는 버린다');
+  assert.ok(!JSON.stringify(R.reportDoc(old, [], period).doc).includes('가상 거래처'));
 });
-test('달력: 1일 요일만큼 비우고, 앞날은 사진·기분 없이 흐리게, 처음 고른 날은 함께 합의한 날', () => {
+test('달력: 1일 요일만큼 비우고, 앞날은 사진·기분 없이 흐리게, 처음 고른 날은 이야기가 있는 마지막 지난 날', () => {
   const c = R.calendarCells(period, report, report.today);
   assert.equal(c.lead, 2); assert.equal(c.days.length, 31);
   assert.deepEqual(c.days[2], {day:'2026-12-03', n:3, word:'앓음', ref:'', mood:'hard', future:false, cont:false}); assert.equal(c.days[21].future, true); assert.equal(c.days[21].mood, '');
-  assert.equal(R.firstPick(report), '2026-12-11'); assert.equal(R.firstPick({...report, lanes:null, days:{'2026-12-03':report.days['2026-12-03'], '2026-12-22':report.days['2026-12-22']}}), '2026-12-03');
+  assert.equal(R.firstPick(report), '2026-12-11'); assert.equal(R.firstPick({...report, days:{'2026-12-03':report.days['2026-12-03'], '2026-12-22':report.days['2026-12-22']}}), '2026-12-03');
   assert.equal(R.heroLabel(period, '2026-12-19'), '2026년 12월 · 19일까지'); assert.equal(R.heroLabel(period, '2027-01-03'), '2026년 12월');
 });
 
@@ -240,40 +236,7 @@ test('물음의 답: 보고서에 남고, 노트 본문에도 들어가며, 사�
 });
 test('주: 이레 달력과 이야기 한 묶음, 먹은 것·경기는 넣지 않는다', () => {
   const week = M.reviewPeriod('week', '2026-12-09');
-  const r = R.buildReport({period:week, answer:{...answer, lanes:null}, photos:[ph('09', 'a')], meals:[{day:'2026-12-09', ref:att('m'), name:'국수'}], matches:[{date:'2026-12-09', home:'아스날', away:'가상 시티', homeScore:1, awayScore:0}]});
+  const r = R.buildReport({period:week, answer, photos:[ph('09', 'a')], meals:[{day:'2026-12-09', ref:att('m'), name:'국수'}], matches:[{date:'2026-12-09', home:'아스날', away:'가상 시티', homeScore:1, awayScore:0}]});
   assert.deepEqual([r.weeks.length, r.foods.length, r.games.length], [1, 0, 0]); assert.equal(R.calendarCells(week, r, r.today).days.length, 7);
   assert.equal(R.heroLabel(week, '2026-12-10'), '12월 2주 · 12/6–12/12');
-});
-
-test('진행 그림: 다음 주 투표까지 늘어난 한 주와, 늘리지 않은 옛 보고서', () => {
-  const week = {kind:'week', from:'2026-12-13', to:'2026-12-19'}, row = (name, to) => ({name, status:'투표', marks:[{kind:'vote', from:'2026-12-21', to, plan:true}]});
-  const lanes = {from:'2026-12-13', to:'2026-12-23', now:'2026-12-20', headline:'두 곳 모두 투표를 앞두고 있다', together:null, votes:[], lanes:[row('가상 노조', '2026-12-21'), row('다상 노조', '2026-12-23')]};
-  const l = R.buildReport({period:week, answer:{today:'2026-12-20', lanes}}).lanes;
-  assert.deepEqual(l, lanes); assert.equal(R.lanesNote(l, '2026-12-19'), '12월 13일부터 12월 23일까지 · 세로 점선이 오늘');
-  // 요청 4878: 기간은 그 주 그대로(8일처럼 읽히지 않게), 늘어난 그림은 괄호로
-  assert.equal(R.lanesNote(l, '2026-12-19', week), '12월 13일부터 12월 19일까지(그림은 12월 13일~12월 23일) · 세로 점선이 오늘');
-  const box = R.markBox(l.lanes[1].marks[0], l); assert.ok(box.left + box.width / 2 <= 100 + 1e-9); assert.equal(R.markLabel(l.lanes[1].marks[0], 12), '21–23');
-  assert.equal(R.laneNow({...l, now:''}, '2026-12-19'), '', '다 지난 뒤 만든 것에는 오늘이 없다');
-  const {now:_now, ...old} = {...lanes, to:week.to, lanes:[{...row('가상 노조', '2026-12-18'), marks:[{kind:'vote', from:'2026-12-18', to:'2026-12-18', plan:false}]}]};
-  const kept = R.cleanLanes(old, week); assert.deepEqual(kept, old); assert.equal(R.lanesNote(kept, week.to), '12월 13일부터 12월 19일까지'); assert.equal(R.lanesNote(kept, week.to, week), '12월 13일부터 12월 19일까지'); assert.equal(R.laneNow(kept, '2026-12-16'), '2026-12-16');
-});
-
-test('진행 그림 빼기(요청 4878 "틀린거 삭제도"): 뺀 줄·표시는 그림·찬성률·함께 합의한 날·이야기 채우기 문장에서 빠지고, 거두면 돌아온다', () => {
-  const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
-  assert.equal(read('../app/review-cover.mjs'), read('../supabase/functions/_shared/review-cover.mjs'));
-  const week = {kind:'week', from:'2026-12-20', to:'2026-12-26'}, m = (kind, from, to = from, plan = false) => ({kind, from, to, plan});
-  const lanes = {from:'2026-12-20', to:'2026-12-30', now:'2026-12-21', headline:'', together:{day:'2026-12-20', n:2}, votes:[{name:'가상 노조', rate:82}],
-    lanes:[{name:'가상 노조', status:'투표', marks:[m('ok', '2026-12-20'), m('vote', '2026-12-20')]}, {name:'나상 노조', status:'27~30일 투표', marks:[m('ok', '2026-12-20'), m('vote', '2026-12-27', '2026-12-30', true)]}]};
-  const made = R.buildReport({period:week, answer:{today:'2026-12-21', lanes, report:{title:'한 주', lead:'여는 글', weeks:[{from:'2026-12-20', to:'2026-12-26', title:'', text:['가상 노조가 20일 투표했다.']}], days:[], quotes:[], asks:[]}}});
-  const shown = R.applyEdits(made, week);
-  assert.equal(shown.weeks[0].more, '나상 노조는 20일에 합의했다.', '같은 때 그림 줄을 이야기가 빠뜨리면 한 문장');
-  const key = R.laneKey('나상 노조', m('ok', '2026-12-20')); assert.equal(key, 'x:나상 노조|ok|2026-12-20|2026-12-20');
-  const one = R.withEdit(made, key, '', week), a = R.applyEdits(one, week);
-  assert.deepEqual(a.lanes.lanes.find(l => l.name === '나상 노조').marks.map(x => x.kind), ['vote']); assert.equal(a.lanes.together, null); assert.equal(a.weeks[0].more, '');
-  const gone = R.applyEdits(R.withEdit(made, R.laneKey('가상 노조'), '', week), week);
-  assert.deepEqual(gone.lanes.lanes.map(l => l.name), ['나상 노조']); assert.deepEqual(gone.lanes.votes, []);
-  assert.deepEqual(R.hiddenOf(one.edits), ['나상 노조|ok|2026-12-20|2026-12-20']);
-  const back = R.applyEdits(R.withEdit(one, key, null, week), week); assert.equal(back.lanes.lanes.length, 2); assert.equal(back.weeks[0].more, '나상 노조는 20일에 합의했다.');
-  // 저장된 보고서를 다시 읽어도 뺀 것이 남는다(값은 늘 빈 글, 이상한 열쇠는 버림)
-  assert.deepEqual(R.cleanEdits({[key]:'', 'x:가|vote|2026-12-20':'', 'x:나상 노조':'x'}, week), {[key]:''});
 });
