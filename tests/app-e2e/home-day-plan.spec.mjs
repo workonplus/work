@@ -1,7 +1,10 @@
 import {test,expect} from '@playwright/test';
 import {openHome,OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
-import {taskKey} from '../../app/day-plan-model.mjs';
+import {lineKey} from '../../app/family-remind-model.mjs';
+// 할 일 id의 짧은 해시: app/day-plan-model.mjs의 taskKey와 같은 식. 그 모듈을 바로 불러오면 그 안의 task-due.mjs → meeting-time.js(.js)를
+// 시험 실행기가 옛 방식 모듈로 읽어 PR 검사의 시험 목록 만들기(playwright --list)가 멈춘다. 식이 달라지면 아래 시험들의 줄 찾기가 바로 떨어진다.
+const taskKey=id=>lineKey(`t:${id}`).padEnd(8,'0').slice(0,8);
 // DAY-열고닫기(고른 안 docs/design/approved/day-open-close.md): 홈 맨 위 줄 끝 입구 `시작 전 준비 ›`에서 그 자리에 펼치는 준비 한 장.
 // 모의 자료만(openHome, 오늘 = 2026-10-06 화 10:00 → 정오 전이라 준비 입구). 가짜 이름만(가상지부·가상회사).
 // 운영자 작업공간 전용: 기능 목록의 full_app + 서버 물음 app_day_plan_on 둘 다 참일 때만 입구가 생긴다. 아니면 홈은 지금 그대로다.
