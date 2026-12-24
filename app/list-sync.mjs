@@ -197,6 +197,25 @@ export async function readList(name, {rt = globalThis.window?.KPTURuntime, onFre
   const held = await sync(state, list, def, name);
   return Object.hasOwn(held, 'plain') ? held.plain && copyOf(held.plain) : give(list, held);
 }
+/**
+ * 여러 목록의 판만 묻는다(줄은 받지 않는다). 이름은 서버 app_list_stamp의 이름이면 된다(한 벌로 들지 않는 note_links·suborgs도). 답: {이름: '줄 수:지문 합'}, 판을 모르는 서버면 null.
+ * 같은 때 시작한 readList의 판 물음과 한 요청으로 묶인다. 방금(2초 안) 물었고 그 뒤 이 탭의 저장이 없었던 판만 다시 묻지 않는다.
+ * 다른 목록에 딸려 읽는 것(업데이트의 연결 줄처럼 이름이 여러 표에서 오는 읽기)을 다시 읽을지 정할 때 쓴다.
+ */
+export async function readStamps(names, {rt = globalThis.window?.KPTURuntime} = {}) {
+  const state = stateOf(rt);
+  if (!state) return null;
+  const kept = state.stamps ||= new Map(), started = saves, at = Date.now();
+  try {
+    return Object.fromEntries(await Promise.all(names.map(async name => {
+      const had = kept.get(name);
+      if (had && had.saves === saves && at - had.at < FRESH_MS) return [name, had.value];
+      const got = await askStamp(state, name, 'front'), value = `${got.n}:${got.x}`;
+      kept.set(name, {value, saves: started, at});
+      return [name, value];
+    })));
+  } catch (error) { if (error instanceof NotSupported) return null; throw error; }
+}
 /** 이 탭의 저장 번호: 읽기를 시작한 뒤 달라졌으면 그 답은 저장 전 것일 수 있다. */
 export const saveCount = () => saves;
 const listOfOwner = (name, rt) => { const state = states.get(rt); return state && ownerOf(rt)?.key === state.key ? state.lists.get(name) : null; };
