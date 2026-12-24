@@ -13,7 +13,7 @@ export const LINK_KINDS = Object.freeze({
   meeting: {tag: '사업', tone: 'project', sub: '보고', name: word('사업 보고')},
   document: {tag: '파일', tone: 'document', sub: '', name: '파일'},
   event: {tag: '일정', tone: 'event', sub: '', name: '일정'},
-  // #4977: 저장한 글, 연결 기록(잊지 말기 업데이트를 조직·사업에 놓은 줄 — 사진·파일을 넣어 저장한 조직 기록이 이 모양). 놓인 곳은 kindOf(type, place)가 가른다.
+  // 요청 4977: 저장한 글, 연결 기록(잊지 말기 업데이트를 조직·사업에 놓은 줄 — 사진·파일을 넣어 저장한 조직 기록이 이 모양). 놓인 곳은 kindOf(type, place)가 가른다.
   reading: {tag: '저장', tone: 'reading', sub: '', name: '저장한 글'},
   record_link: {tag: word('조직'), tone: 'organization', sub: '기록', name: word('조직') + ' 기록'},
 });

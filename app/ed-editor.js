@@ -203,14 +203,9 @@ export function buildSchema(pm) { // 시험(tests/ed-editor.test.mjs)도 이 스
       file: {group: 'block', atom: true, selectable: true, draggable: false,
         attrs: {src: {default: null}, name: {default: ''}, size: {default: null}},
         toDOM: n => ['div', {class: 'ed-file', contenteditable: 'false'}, ['span', {class: 'ed-file-name'}, n.attrs.name || '파일']]},
-      // NTB2 하위 노트 블록(docs/design/note-child-blocks.md): 노트 그림 + 제목 한 줄(subnoteView가 그린다). id만 저장, 제목은 노트 목록에서 읽는다.
-      // 붙여넣기로는 만들지 않는다(parseDOM 없음): 복사하면 그 노트로 가는 보통 링크 줄이 되어, 다른 노트에 붙여도 노트가 옮겨지지 않는다
-      // (같은 노트에 붙인 링크 줄은 다시 열 때 블록으로 보인다 — note-subnote-model.mjs linkLineId).
-      subnote: {group: 'sub', atom: true, selectable: true, draggable: true, attrs: {id: {default: null}},
-        toDOM: n => ['p', {class: `ed-p ed-${DEFAULT_BODY}`}, ['a', {href: noteLinkHref(n.attrs.id, location.href) || '#'}, SUBNOTE_TITLES.get(n.attrs.id) || '하위 노트']]},
       // 기록 넣기 01(docs/design/note-record-embed.md 2절): 넣은 다른 기록 한 칸(종류·id만). 붙여넣기로는 만들지 않는다(복사하면 글자 한 줄).
       record_embed: {group: 'sub', atom: true, selectable: true, draggable: true, attrs: {kind: {default: null}, id: {default: null}, look: {default: null}},
-        // #4980 댓글 3번: 이 편집기에서 잘라내 붙이면 글자로 바뀌지 않고 칸 그대로 옮겨진다(종류·id·모양만 실은 표시). 다른 곳에 붙이면 글자 한 줄이고,
+        // 요청 4980 댓글 3번: 이 편집기에서 잘라내 붙이면 글자로 바뀌지 않고 칸 그대로 옮겨진다(종류·id·모양만 실은 표시). 다른 곳에 붙이면 글자 한 줄이고,
         // 밖에서 온 붙여넣기는 그 표시를 떼어(cleanPastedHtml) 칸을 만들지 못한다.
         parseDOM: [{tag: 'div[data-record-embed]', getAttrs: el => {
           const v = el.getAttribute('data-record-embed') || '', dot = v.indexOf('.');
@@ -218,6 +213,11 @@ export function buildSchema(pm) { // 시험(tests/ed-editor.test.mjs)도 이 스
           return em ? {kind: em.attrs.kind, id: em.attrs.id, look: em.attrs.look || null} : false;
         }}],
         toDOM: n => ['div', {'data-record-embed': `${n.attrs.kind}.${n.attrs.id}`, ...(n.attrs.look ? {'data-embed-look': n.attrs.look} : {})}, EMBED_TEXT]},
+      // NTB2 하위 노트 블록(docs/design/note-child-blocks.md): 노트 그림 + 제목 한 줄(subnoteView가 그린다). id만 저장, 제목은 노트 목록에서 읽는다.
+      // 붙여넣기로는 만들지 않는다(parseDOM 없음): 복사하면 그 노트로 가는 보통 링크 줄이 되어, 다른 노트에 붙여도 노트가 옮겨지지 않는다
+      // (같은 노트에 붙인 링크 줄은 다시 열 때 블록으로 보인다 — note-subnote-model.mjs linkLineId).
+      subnote: {group: 'sub', atom: true, selectable: true, draggable: true, attrs: {id: {default: null}},
+        toDOM: n => ['p', {class: `ed-p ed-${DEFAULT_BODY}`}, ['a', {href: noteLinkHref(n.attrs.id, location.href) || '#'}, SUBNOTE_TITLES.get(n.attrs.id) || '하위 노트']]},
       ...tables,
       text: {group: 'inline'},
       hard_break: {group: 'inline', inline: true, selectable: false, leafText: () => '\n', parseDOM: [{tag: 'br'}], toDOM: () => ['br']},
@@ -262,9 +262,8 @@ function htmlShowsMarkdown(html) {
 function cleanPastedHtml(html, plain = '') {
   try {
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    const own = /data-pm-slice/.test(html);
-    if (!own) keepLetterBreaks(doc, plain);
-    if (!own) for (const el of doc.querySelectorAll('[data-record-embed]')) el.removeAttribute('data-record-embed'); // 밖에서 온 글은 넣은 기록 칸을 만들지 못한다
+    if (!/data-pm-slice/.test(html)) keepLetterBreaks(doc, plain);
+    if (!/data-pm-slice/.test(html)) for (const el of doc.querySelectorAll('[data-record-embed]')) el.removeAttribute('data-record-embed'); // 밖에서 온 글은 넣은 기록 칸을 만들지 못한다
     for (const el of doc.querySelectorAll('script,style,template,iframe,object,embed,svg,math,link,meta')) el.remove();
     for (const img of doc.querySelectorAll('img')) {
       const src = img.getAttribute('src') || '';

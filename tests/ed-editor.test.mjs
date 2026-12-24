@@ -339,5 +339,5 @@ test('편집기 스키마: 넣은 기록이 든 글을 열어 글자를 고친 �
   assert.throws(()=>schema.nodeFromJSON({type:'blockquote',content:[embed(1)]}).check(),'맨 위 단·접기 밖에는 놓이지 않는다');
   const editor=readFileSync('app/ed-editor.js','utf8');
   assert.match(editor,/record_embed: \(node, v, getPos\) => embedView\(node, getPos\)/);
-  assert.match(editor,/if \(!own\) for \(const el of doc\.querySelectorAll\('\[data-record-embed\]'\)\) el\.removeAttribute\('data-record-embed'\);/);
+  assert.match(editor,/if \(!\/data-pm-slice\/\.test\(html\)\) for \(const el of doc\.querySelectorAll\('\[data-record-embed\]'\)\) el\.removeAttribute\('data-record-embed'\);/);
 });

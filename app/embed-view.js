@@ -1,4 +1,4 @@
-// 기록 넣기 06(요청 #4980, docs/design/note-record-embed.md 5절): 넣은 기록 칸을 그리는 한 곳.
+// 기록 넣기 06(요청 요청 4980, docs/design/note-record-embed.md 5절): 넣은 기록 칸을 그리는 한 곳.
 // 읽기 화면은 ed-render.mjs가 둔 빈 틀(div.ed-embed[data-embed-kind][data-embed-id][data-embed-look])을 fillEmbeds가 채우고,
 // 편집기의 노드 그림(ed-editor.js embedView)도 같은 그리기(mountEmbed)를 쓴다. 제목·글은 저장하지 않고 볼 때마다 읽는다(embed-read.js).
 // 칸 머리: 꼬리표 · 제목 · 작은 글자 · 날짜 · 펴기 꺾쇠 · (읽기) 원본 열기 / (수정) ⋯. 세 모양: 한 줄 · 앞 몇 줄 · 전체 글. 넣은 글 안의 넣은 기록은 늘 한 줄(겹은 하나).
@@ -7,15 +7,12 @@ import {EMBED_KINDS} from './ed-schema.mjs';
 import {renderDoc} from './ed-render.mjs';
 import {waitInlineHtml, FAIL_TEXT} from './wait-state.js';
 import {chevHtml} from './fold-chevron.mjs';
-import {readEmbeds, forgetEmbed} from './embed-read.js';
+import {readEmbeds, forgetEmbed, rememberTitle, embedTitle} from './embed-read.js';
 import {embedKey, lookOf, goneText, dayText, trashKind, kindName, embedPlan, localRow} from './embed-model.mjs';
 import {restoreFromTrashKind} from './trash-rpc.js';
 import {notify} from './small-notice.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const titles = new Map(); // 종류.id → 받아 둔 제목(복사·한글 내보내기의 제목 풀이 — 새로 묻지 않는다)
-if (typeof window !== 'undefined') for (const type of ['kptu:session-changed', 'kptu:feature-lock-changed']) window.addEventListener(type, () => titles.clear());
-export const embedTitle = ({kind, id} = {}) => titles.get(embedKey(kind, id)) || '';
 const states = new WeakMap(); // 칸 → {kind, id, look, show, row, ctx, depth}
 const VIA = {organization: '담긴 조직이 휴지통에 있어요', note: '담긴 노트가 휴지통에 있어요'};
 
@@ -27,9 +24,9 @@ const readCtx = ctx => ({selfId: ctx.selfId?.() || '', notes: ctx.notes?.() || n
 function headHtml(s, {title = '', sub = '', at = '', muted = false, open = true, fold = true, extra = ''} = {}) {
   const tag = EMBED_KINDS.includes(s.kind) ? kindTagHtml(s.kind) : '', day = dayText(at), look = shownLook(s);
   const inner = `${tag}<span class="ed-embed-title${muted ? ' is-muted' : ''}">${esc(title)}</span>${sub ? `<small class="ed-embed-sub">${esc(sub)}</small>` : ''}${day ? `<time class="ed-embed-date">${esc(day)}</time>` : ''}`;
-  const line = open && s.ctx.open ? `<button type="button" class="ed-embed-line" data-embed-open aria-label="${esc(`원본 열기: ${title}`)}">${inner}</button>` : `<span class="ed-embed-line">${inner}</span>`;
+  const line = open && s.ctx.open ? `<button type="button" class="row-act ed-embed-line" data-embed-open aria-label="${esc(`원본 열기: ${title}`)}">${inner}</button>` : `<span class="ed-embed-line">${inner}</span>`;
   const chev = fold && !s.depth ? `<button type="button" class="icon-btn ed-embed-fold" data-embed-fold aria-expanded="${look !== 'line'}" aria-label="${look === 'line' ? '펴기' : '접기'}">${chevHtml(false)}</button>` : '';
-  const more = s.depth ? '' : s.ctx.menu ? '<button type="button" class="icon-btn ed-embed-more" data-embed-more aria-haspopup="menu" aria-expanded="false" aria-label="넣은 기록 메뉴">⋯</button>' : '';
+  const more = s.depth ? '' : s.ctx.menu ? '<button type="button" class="icon-btn ed-embed-more" data-embed-more aria-haspopup="menu" aria-expanded="false" aria-label="넣은 기록 메뉴"><span class="more-dots" aria-hidden="true">⋯</span></button>' : '';
   return `<div class="ed-embed-head">${line}${extra}${chev}${more}</div>`;
 }
 const stateLine = (s, text, extra = '') => headHtml(s, {title: text, muted: true, open: false, fold: false, extra});
@@ -52,7 +49,7 @@ function paint(slot) {
     return;
   }
   const title = row.title || kindName(s.kind);
-  titles.set(embedKey(s.kind, s.id), title);
+  rememberTitle(s.kind, s.id, title);
   slot.innerHTML = headHtml(s, {title, sub: row.sub || '', at: row.at});
   if (look === 'line') return;
   const body = document.createElement('div'); body.className = 'ed-embed-body';
