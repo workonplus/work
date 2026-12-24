@@ -498,8 +498,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     if (key === 'file' && !files && !onFiles) continue;
     if (key === 'blocks' && !blocks) continue;
     if (key === 'gtask' && !tasks) continue;
-    // 기록 넣기 07: 여는 곳이 넣는 재료(noteLinks.embeds.pick)를 주면 [노트 연결] 자리가 [기록 넣기]다(같은 목록이 노트도 고른다 — 입구 하나).
-    const b = btn(key === 'noteLink' && noteLinks?.embeds?.pick ? '기록 넣기' : text, {edCmd: key, edGroup: group}, aria);
+    const b = btn(text, {edCmd: key, edGroup: group}, aria);
     if (lastGroup && group !== lastGroup) b.classList.add('ed-gap');
     lastGroup = group;
     if (OPENS[key]) { b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
@@ -531,7 +530,8 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   const MORE_NEEDS = {form: forms, noteLink: noteLinks, subnote: noteLinks?.subnote, calendar};
   for (const [key, text, aria] of MORE) {
     if (key in MORE_NEEDS && !MORE_NEEDS[key]) continue;
-    const b = btn(text, {edCmd: key}, aria);
+    // 기록 넣기 07: 여는 곳이 넣는 재료(noteLinks.embeds.pick)를 주면 [노트 연결] 자리가 [기록 넣기]다(같은 목록이 노트도 고른다 — 입구 하나).
+    const b = btn(key === 'noteLink' && noteLinks?.embeds?.pick ? '기록 넣기' : text, {edCmd: key}, aria);
     if (OPENS[key]) { b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
     if (key === 'strike' || key === 'quote') b.setAttribute('aria-pressed', 'false');
     if (key === 'plainPaste') { b.title = PLAIN_PASTE_HINT; b.setAttribute('aria-description', PLAIN_PASTE_HINT); }
