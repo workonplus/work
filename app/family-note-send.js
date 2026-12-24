@@ -213,13 +213,16 @@ export async function openFamilyNoteWindow({rt = window.KPTURuntime, line, body,
   const args = {rt, text: line, title: '노트로 보내기', noteFolder: folder, target, // ui-words-ok 보낼 노트를 고르는 창 제목(메뉴 항목 아님)
     onClose: ({saved}) => { if (saved) onSent?.({noteId: saved.id, folderName: saved.folderName}); }};
   // FORGET-노트작은창: 누른 줄 아래 작은 창이 먼저(note-quick.js), [크게 수정 ↗]로 큰 창. 누른 버튼이 없으면 큰 창.
-  if (!anchor?.isConnected) return openNoteWindow(args);
-  const rowKey = anchor.closest('[data-nbx-row]')?.dataset.nbxRow || '';
-  const {openNoteQuick} = await import('./note-quick.js');
+  const rowKey = anchor?.closest('[data-nbx-row]')?.dataset.nbxRow || '';
   // UI-잊지말기줄단추: 폰은 [노트로]가 줄 ⋯ 안에 있으므로, 다시 그린 뒤에는 보이는 [노트로], 없으면 그 줄의 [보낼 곳] 단추나 ⋯ 옆에 둔다.
   const shown = el => el && el.getClientRects().length ? el : null;
-  return openNoteQuick({...args, anchor, reanchor: () => {
+  const reanchor = () => {
     const row = rowKey ? [...document.querySelectorAll('[data-nbx-row]')].find(r => r.dataset.nbxRow === rowKey) : null;
     return shown(row?.querySelector('[data-nbx-act="note"]')) || shown(row?.querySelector('[data-nbx-act="send"]')) || shown(row?.querySelector('.nbx-more')) || null;
-  }});
+  };
+  // 폴더를 읽는 사이 목록이 다시 그려져 누른 버튼이 바뀌었으면 새로 그린 그 줄에 붙인다(예전에는 버튼이 없어진 것으로 보고 큰 창을 열었다).
+  const at = anchor?.isConnected ? anchor : reanchor();
+  if (!at) return openNoteWindow(args);
+  const {openNoteQuick} = await import('./note-quick.js');
+  return openNoteQuick({...args, anchor: at, reanchor});
 }
