@@ -231,6 +231,16 @@ for (const [name, size] of [['폰 412', {width:412, height:900}], ['폴드 800',
         await expect.poll(() => seen.patches.length).toBe(n + 1);
         expect(edits()[key]).toBe(lines.join('\n'));
       }
+      // 사진 단추가 있는 날의 하루 글: 고치는 동안 단추가 따로 한 줄을 차지하지 않아, 끝낼 때 아래가 움직이지 않는다.
+      const phDay = await view(page).locator('[data-rr-day].has-ph:not(.is-next)').first().getAttribute('data-rr-day');
+      await view(page).locator(`[data-rr-day="${phDay}"]`).click();
+      await expect(view(page).locator('[data-rr-say] [data-rr-photo-menu]')).toBeVisible();
+      {
+        const key = `d:${phDay}:t`, box = await type(key, ['사진 날 한 줄', '사진 날 두 줄', '사진 날 세 줄']), open = await below();
+        await box.evaluate(e => e.blur()); await expect(at(key).locator('textarea')).toHaveCount(0);
+        expect(Math.abs(await below() - open), '사진 있는 날의 하루 글').toBeLessThanOrEqual(1);
+      }
+      await eleventh();
       // 다시 열면 줄이 그대로, 아무것도 안 고치고 나가면 저장하지 않는다
       const n = seen.patches.length;
       await at('title').click(); await expect(at('title').locator('textarea')).toHaveValue(saved.title.join('\n')); await at('title').locator('textarea').evaluate(e => e.blur());

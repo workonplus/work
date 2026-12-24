@@ -104,6 +104,8 @@
 /* 그 자리 입력 칸: 테두리와 여백만큼 밖으로 내어, 글자의 폭·줄·높이가 다 고친 모양과 같다(누르거나 끝낼 때 아래가 움직이지 않게). */
 #reviewView .rr [data-rr-edit] > .rr-input{ width:calc(100% + 10px); min-height:calc(1lh + 6px); margin:-3px -5px; text-wrap:inherit; }
 #reviewView .rr .rr-say > [data-rr-edit] > .rr-input{ margin-top:calc(-1lh - 3px); text-indent:var(--rr-after-day,0px); } /* 하루 글은 날짜 바로 뒤에서 시작한다 */
+/* 고치는 동안 글 뒤의 [사진]·[사진 넣기] 단추는 줄을 차지하지 않는다: 고치는 칸(블록) 아래로 밀려 한 줄을 더 썼다가 끝내면 글 끝으로 돌아가 아래가 한 줄쯤 움직였다. */
+#reviewView .rr .rr-say:has(> [data-rr-edit] > .rr-input) > .row-act{ position:absolute; visibility:hidden; }
 #reviewView .rr-answer-form{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:8px; }
 #reviewView .rr-answer-form span{ flex:1 1 auto; }
 #reviewView .rr .rr-answer{ margin-top:4px; }
