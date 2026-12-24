@@ -64,7 +64,7 @@
 .ag-c b{font-weight:var(--ds-weight-strong)}
 .ag-q{display:block;margin-top:var(--ds-chip-mark-h);font-size:var(--ds-text-row);white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer;max-width:55em}
 /* 올리기 창(이 창 안, 아래에서 올라옴) */
-.ag-sheet{position:absolute;inset:0;z-index:5;background:var(--kptu-overlay,rgba(40,38,30,.32));display:flex;align-items:flex-end;justify-content:center}
+.ag-sheet{position:absolute;inset:0;z-index:5;background:var(--ds-photo-scrim);display:flex;align-items:flex-end;justify-content:center}
 .ag-sheet[hidden]{display:none}
 .ag-sheet-card{width:100%;max-width:30em;max-height:86%;overflow:auto;background:var(--kptu-surface);border-radius:var(--ds-radius-box) var(--ds-radius-box) 0 0;padding-bottom:var(--ds-gap-pane)}
 .ag-sheet-foot{display:flex;align-items:center;justify-content:flex-end;gap:var(--ds-gap-pane);padding:var(--ds-gap-bar) var(--ds-row-pad-x)}

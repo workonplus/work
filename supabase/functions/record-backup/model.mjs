@@ -73,6 +73,7 @@ export const CATEGORIES = Object.freeze([
     { name: 'app_bargaining_mandates', label: '교섭 위임', ...ws },
     { name: 'app_bargaining_ratifications', label: '교섭 찬반투표', ...ws },
     { name: 'app_bargaining_case_files', label: '교섭 파일 목록', ...ws },
+    { name: 'app_bargaining_clauses', label: '합의서 조항', ...ws }, // 표가 아직 없으면 handler가 건너뜀
   ] },
   { key: 'plans', label: '일정 · 할 일', note: '구글에 이미 있음', tables: [
     { name: 'app_record_links', label: '일정·할 일 연결', ...ws },
