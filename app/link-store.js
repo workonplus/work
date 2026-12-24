@@ -4,13 +4,13 @@
 import {memosNow, memoState} from './memo-store.js';
 import {sourceLocked} from './source-lock.js';
 import {visibleMarks, marksNewsOn} from './note-news-marks-model.mjs';
-import {myFeaturesOrNull} from './my-features.js';
+import {myFeaturesOrNull, featuresNow} from './my-features.js';
 import {readNoteFolders} from './note-folders-data.js';
 import {splitLife} from './life-folders.mjs';
 import {readTieRows, tiesChanged} from './link-ties.js';
 import {seoulDateKey} from './meeting-time.js';
 import {goneEventError, goneEvent} from './calendar-gone.mjs';
-import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey, goneCopyHidden} from './link-model.mjs';
+import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey, goneCopyHidden, secondRows, secondAsk} from './link-model.mjs';
 
 const rtOf = () => window.KPTURuntime;
 const ws = () => rtOf()?.context?.read?.()?.workspace?.id || '';
@@ -135,7 +135,7 @@ export const rowLocked = row => sourceLocked(lockType(row), row.note) || goneCop
 // me의 연결 줄. noteLinks = 노트 화면이 이미 읽은 app_record_links 줄(있으면 다시 읽지 않는다). 실패하면 던진다(부른 쪽이 한 줄로 알림).
 export async function readConnections(me, {noteLinks = null, links: given = null} = {}) {
   const [ties, links] = await Promise.all([
-    readTieRows([{type: me.type, ref: me.ref}]),
+    readTieRows([{type: me.type, ref: me.ref}]).catch(e => { throw unsupported(me, e) || e; }),
     me.type === 'meeting' ? linkRowsOfTarget('meeting_id', me.ref, given)
       : me.type === 'document' ? linkRowsOfTarget('document_id', me.ref, given)
       : me.type === 'note' && !noteLinks ? list(`/rest/v1/app_record_links?workspace_id=eq.${enc(ws())}&note_id=eq.${enc(me.ref)}&status=eq.confirmed&select=id,note_id,status,meeting_id,document_id,meeting:app_meetings!app_record_links_meeting_id_fkey(title,series_name),document:app_documents(title)`).then(rows => rowsFromNoteLinks(me.ref, rows))
@@ -143,6 +143,26 @@ export async function readConnections(me, {noteLinks = null, links: given = null
   ]);
   const rows = await withNoteFolders(rowsFromTies(ties));
   return {ties: rows, links};
+}
+
+// 운영자 작업공간에만 여는 것(이슈 5071 — 이 서비스의 새 기능은 운영자만): 저장한 글 끝점과 연결 모아 보기. 통화 작업공간 = 전체 기능(full_app 줄이 생기기 전에도).
+// 화면 숨김일 뿐이다(보안 아님). 읽고 잇는 서버 함수는 전부터 있던 것 그대로이고 주인 것만 읽는다.
+const isFull = list => Array.isArray(list) && (list.includes('full_app') || list.includes('calls'));
+export const fullNow = () => isFull(featuresNow()); // 아직 모르면 false(묻기는 시작해 둔다)
+export const fullKnown = async () => isFull(await myFeaturesOrNull().catch(() => null));
+// 서버가 아직 이 종류를 끝점으로 받지 않으면(끝점 보강 DB 20261223183000 적용 전) 그 칸은 '읽기 실패'가 아니라 없는 칸이다.
+export const LATE_KINDS = Object.freeze(['reading']);
+export const pickKinds = () => PICK_KINDS.filter(t => !LATE_KINDS.includes(t) || fullNow());
+function unsupported(me, e) {
+  if (!LATE_KINDS.includes(me.type) || !`${e?.code || ''} ${e?.message || ''}`.includes('TIE_BAD_INPUT')) return null;
+  return Object.assign(new Error('TIE_UNSUPPORTED'), {code: 'TIE_UNSUPPORTED'});
+}
+
+// 연결 모아 보기의 '한 다리 건너': 바로 이어진 줄들의 연결을 한 번에 읽는다(끝점 200개씩, link-ties.js). 실패하면 던진다.
+export async function readSecond(me, first) {
+  const ask = secondAsk(first);
+  if (!ask.length) return [];
+  return withNoteFolders(secondRows(me, first, await readTieRows(ask)));
 }
 
 export const merged = (me, data, noteLinks) => mergeRows(me, noteLinks ? rowsFromNoteLinks(me.ref, noteLinks) : data?.links || [], data?.ties || []);
@@ -226,20 +246,22 @@ export async function readCandidates() {
   const homes = Promise.all([marks.catch(() => []), said.catch(() => [])]).then(([m, s]) => noteFolders([...m.filter(r => r.source_type === 'note').map(r => r.source_id), ...s.filter(r => r.target_type === 'note').map(r => r.target_id)]));
   homes.catch(() => {});
   const withHome = async (rows, typeKey, idKey, titleKey) => { const home = await homes; return rows.map(r => ({ref: r.id, title: r[titleKey], homeType: r[typeKey], note: r[typeKey] === 'note' ? home.get(r[idKey]) || null : null})); };
+  const full = await fullKnown();
   const features = myFeaturesOrNull().catch(() => null); // 밑줄은 모아 보기와 같은 것만(News 기능이 없으면 News·텔레그램 밑줄 없음)
   const jobs = {
     note: notes.then(rows => rows.filter(n => n.record_kind !== 'report').map(n => ({ref: n.id, title: n.title || '제목 없음', note: n}))),
     org_record: keep('org_record', orgs).then(rows => rows.map(r => ({ref: r.id, title: [r.organization?.name, r.line].filter(Boolean).join(' · ')}))),
     meeting: list(`/rest/v1/app_meetings?workspace_id=eq.${w}&deleted_at=is.null&select=id,title&order=meeting_at.desc.nullslast,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title}))),
     document: list(`/rest/v1/app_documents?workspace_id=eq.${w}&deleted_at=is.null&select=id,title,file_name&order=created_at.desc,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.file_name}))),
-    // 저장한 글(요청 4977): 제목·사이트만(글 없음). 직접 쓴 글 줄(note_id 있음)은 노트 쪽 후보가 맡는다(같은 기록이 두 번 나오지 않게).
-    reading: list(`/rest/v1/app_reading_items?workspace_id=eq.${w}&note_id=is.null&deleted_at=is.null&select=id,title,site,url&order=saved_at.desc,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.site || r.url}))),
+    // 저장한 글: 제목(없으면 출처·주소)만. 직접 쓴 글은 노트 칩에 이미 있어 여기서는 뺀다(같은 기록이 두 번 나오지 않게).
+    reading: !full ? Promise.resolve([]) : list(`/rest/v1/app_reading_items?workspace_id=eq.${w}&deleted_at=is.null&note_id=is.null&select=id,title,site,url&order=saved_at.desc,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.site || r.url}))),
     highlight: Promise.all([marks, features]).then(([rows, mine]) => withHome(visibleMarks(rows, {newsOn: marksNewsOn(mine)}), 'source_type', 'source_id', 'quote')),
     event: eventCandidates(),
     memo: said.then(rows => withHome(rows, 'target_type', 'target_id', 'body')),
   };
   const out = {failed: []};
   await Promise.all(PICK_KINDS.map(async type => {
+    if (LATE_KINDS.includes(type) && !full) { out[type] = []; return; }
     try { out[type] = (await jobs[type]).map(r => ({type, ref: r.ref, ...(r.calendar ? {calendar: r.calendar} : {}), homeType: r.homeType || '', note: r.note || null, title: String(r.title || '제목 없음').replace(/\s+/g, ' ').trim().slice(0, 120)})); }
     catch { out[type] = []; out.failed.push(type); }
   }));

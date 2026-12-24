@@ -78,6 +78,26 @@ export function goneCopyHidden(row, {noteKnown = false, noteLocked = false, lock
   if (row.homeType === 'note' && noteKnown) return !!noteLocked;
   return !!lockInUse;
 }
+// ── 연결 모아 보기(설계 5-1) ──
+// 종류별 묶음(정한 차례, 빈 묶음 없음). 묶음 머리 이름은 link-kinds.mjs의 name(조직 기록·사업 보고는 전체 이름).
+export const GATHER_ORDER = Object.freeze(['highlight', 'memo', 'note', 'org_record', 'meeting', 'document', 'reading', 'event']);
+export function gatherGroups(rows) {
+  const by = new Map();
+  for (const row of rows || []) { if (!by.has(row.type)) by.set(row.type, []); by.get(row.type).push(row); }
+  const order = [...GATHER_ORDER, ...[...by.keys()].filter(t => !GATHER_ORDER.includes(t))];
+  return order.filter(t => by.has(t)).map(type => ({type, rows: by.get(type)}));
+}
+// 한 다리 건너: 바로 이어진 줄(first)의 연결(app_ties_read 답 ties) 가운데 나 자신·바로 이어진 것을 뺀 것. 같은 상대는 한 번.
+export function secondRows(me, first, ties) {
+  const skip = new Set([linkKey(me), ...(first || []).map(r => linkKey(r))]), seen = new Map();
+  for (const row of rowsFromTies(ties)) {
+    const key = linkKey(row);
+    if (!skip.has(key) && !seen.has(key)) seen.set(key, {...row, key, twins: []});
+  }
+  return [...seen.values()];
+}
+// 한 다리 건너를 물을 끝점: 살아 있는 바로 이어진 줄(지워진 것·일정은 묻지 않는다 — 일정끼리는 잇지 못하고 일정 줄은 어차피 그 기록 쪽에서 보인다).
+export const secondAsk = first => (first || []).filter(r => r.state !== 'gone' && r.state !== 'closed' && r.type !== 'event').map(r => ({type: r.type, ref: r.ref}));
 
 const MESSAGES = {
   TIE_SAME_RECORD: '같은 기록이라 연결할 수 없어요.',

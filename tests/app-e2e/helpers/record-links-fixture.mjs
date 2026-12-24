@@ -28,9 +28,13 @@ function project(row,select){
   return out;
 }
 
-export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],events=[],readings=[],readFail=false,locks=null,home={}}={}){
+// 저장한 글 한 줄(가짜). 본문은 select에 body가 있을 때만 나간다(project).
+export const reading=(id,title,over={})=>({id,workspace_id:'w',url:`https://example.com/${id.slice(-4)}`,title,site:'example.com',saved_at:stamp,read_at:stamp,body:`${title} 첫 문단\n\n둘째 문단`,body_state:'ok',body_at:stamp,business_area_id:null,folder_id:null,origin:'direct',news_article_id:null,outside_article_id:null,note_id:null,deleted_at:null,updated_at:stamp,...over});
+
+// readings = 저장한 글 줄. features = 서버 허용 기능 목록([] = 운영자가 아닌 계정, 없으면 운영자 계정 기본). lateReading = 서버가 아직 저장한 글을 끝점으로 받지 않는 때(끝점 보강 DB 적용 전). home = 홈 열기 옵션.
+export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],events=[],readings=[],lateReading=false,features=null,readFail=false,locks=null,home={}}={}){
   await page.setViewportSize({width,height:width>900?800:900});
-  await openHome(page,home);
+  await openHome(page,features?{...home,features}:home);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const db={
     ties:ties.map((t,i)=>({id:U('a',i+1),origin:'manual',...t})),
@@ -55,7 +59,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
     if(type==='highlight'){const h=tables.app_news_highlights.find(x=>x.id===ref);return h&&{title:h.source_title||null,quote:h.quote,home_type:h.source_type,home_ref:h.source_id,state:'live'};}
     if(type==='memo'){const m=tables.app_memos.find(x=>x.id===ref);return m&&{title:m.target_title||null,quote:m.body,home_type:m.target_type,home_ref:m.target_id,state:'live'};}
     // #4977: 저장한 글(직접 쓴 글 줄은 서버가 그 노트로 맞춘다 — ends 참고), 연결 기록(업데이트를 조직·사업에 놓은 줄 + 놓인 곳).
-    if(type==='reading'){const r=tables.app_reading_items.find(x=>x.id===ref);return r&&{title:r.title,state:'live'};}
+    if(type==='reading'){const r=tables.app_reading_items.find(x=>x.id===ref);return r&&{title:r.title||r.site||r.url,state:r.deleted_at?'trash':'live'};}
     if(type==='record_link'){const l=db.links.find(x=>x.id===ref&&x.status==='confirmed'&&(x.organization_id||x.project_id));return l&&{title:l.summary||'가상 연결 기록',place:l.organization_id?'organization':'project',state:'live'};}
     return null;
   };
@@ -64,6 +68,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
   await page.route(SB+'/rest/v1/rpc/app_ties_read',async route=>{
     if(db.fail)return route.fulfill({status:500,json:{message:'QA failure'}});
     const refs=route.request().postDataJSON().p_refs,rows=[];
+    if(lateReading&&refs.some(r=>r.type==='reading'))return route.fulfill({status:400,json:{code:'22023',message:'TIE_BAD_INPUT'}});
     for(const me of refs)for(const t of db.ties){
       const [a,b]=ends(t),mine=same(a,me)?a:same(b,me)?b:null;if(!mine)continue;
       const other=mine===a?b:a,now=one(other.type,other.ref);

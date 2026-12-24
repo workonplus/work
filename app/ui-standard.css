@@ -2421,3 +2421,4 @@ button.row-act.is-danger{ color:var(--kptu-danger); }
 .link-kind[data-link-kind="organization"]{ background:var(--ds-kind-journal-soft); color:var(--ds-kind-journal-ink); }
 .link-kind[data-link-kind="project"]{ background:var(--ds-kind-basket-soft); color:var(--ds-kind-basket-ink); }
 .link-kind[data-link-kind="event"]{ background:var(--ds-kind-diary-soft); color:var(--ds-kind-diary-ink); }
+.link-kind[data-link-kind="reading"]{ background:var(--ds-kind-task-soft); color:var(--ds-kind-task-ink); }
