@@ -1037,6 +1037,19 @@
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-tail{ display:inline-grid; align-items:center; justify-items:start; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-tail > *{ grid-area:1 / 1; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) :is(.hrp-tail:not([data-blank]) > button,.hrp-tail[data-blank] > .hrp-saved){ visibility:hidden; }
+/* HLTH-걷기(요청 4321번): 걸음·거리·운동 시간 칸 한 줄 + 출처 줄, 상황 안내 한 줄(없으면 자리도 없음). 칸 높이·글자는 위 .hrp-field 그대로. */
+#appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-walk{ display:flex; align-items:center; flex-wrap:wrap; gap:var(--ds-chip-row-gap) var(--ds-button-gap); min-height:var(--ds-compact-height); }
+#appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-walk input[type="number"]{ width:5em; }
+.hrp-walk-src,.hrp-walk-note{ display:flex; align-items:center; flex-wrap:wrap; gap:var(--ds-chip-row-gap) var(--ds-button-gap); font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+.hrp-walk-src{ min-height:var(--ds-compact-height-sm); }
+.hrp-walk-note:empty{ display:none; }
+#appView .hrp-walk-note .row-act,#appView .hrp-walk-src .row-act{ font-size:var(--ds-text-meta); }
+.hv .hv-card > .hrp-walk-note{ padding:0 var(--ds-button-gap); }
+.hrp-walk-how{ flex:1 1 100%; }
+.hrp-walk-how summary{ cursor:pointer; }
+.hrp-walk-how ol{ margin:0; padding-left:1.5em; }
+.hv .hv-walk{ font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hv .hv-c-src{ font-size:var(--ds-tab-text); color:var(--kptu-muted); }
 /* READ-밑줄다시보기(요청 4214, 설계 docs/design/highlight-resurface.md 5-1, 사용자 결정 매일·무작위 3줄·그 자리 펼침):
    홈 맨 아래 흐린 작은 한 줄 '다시 볼 밑줄 3 ›'(줄 전체가 단추, 굵은 글자 없음 — 잊지 말기 입구와 같은 결). 숫자 칸은 처음부터 폭을 잡아 숫자가 와도 줄이 흔들리지 않는다.
    펼침 = 그 자리 3줄: 밑줄 글 한 줄 말줄임 + 흐린 제목·날짜 한 줄(+ 메모 한 줄). 줄 왼쪽 2px 띠 = 그 밑줄의 형광 색(장식 없음, hl-c-* 색 값 그대로). 카드·큰 단추 없음. */

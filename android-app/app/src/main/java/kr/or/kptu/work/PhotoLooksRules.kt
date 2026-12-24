@@ -310,6 +310,8 @@ object PhotoLooksRules {
     /** 한 번 돈 끝 모양 합치기(찾는 말 → 닮은 사진 순서로 돔): 서버 실패·로그인 풀림이 먼저, 어느 쪽이든 남았으면 이어 하기. */
     fun combine(words: PhotoWordsRules.End, looks: PhotoWordsRules.End): PhotoWordsRules.End = when {
         looks == PhotoWordsRules.End.SignedOut || words == PhotoWordsRules.End.SignedOut -> PhotoWordsRules.End.SignedOut
+        // 서버가 이 계정의 쓰기를 받지 않음(403): 남은 것이 있어도 이어 하지 않는다.
+        looks == PhotoWordsRules.End.Denied || words == PhotoWordsRules.End.Denied -> PhotoWordsRules.End.Denied
         looks == PhotoWordsRules.End.SendFailed || words == PhotoWordsRules.End.SendFailed -> PhotoWordsRules.End.SendFailed
         words == PhotoWordsRules.End.Leftover || looks == PhotoWordsRules.End.Leftover -> PhotoWordsRules.End.Leftover
         else -> PhotoWordsRules.End.Finished
