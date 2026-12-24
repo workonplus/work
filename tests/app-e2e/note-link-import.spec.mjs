@@ -31,7 +31,7 @@ async function fixture(page,width,{reply=article,notes:start=null,beforeLoad=nul
    const req=r.request(),q=new URL(req.url()).searchParams,method=req.method();
    const pick=x=>(!q.get('kind')||'eq.'+x.kind===q.get('kind'))&&(!q.get('id')||'eq.'+x.id===q.get('id'))&&(!q.get('updated_at')||'eq.'+x.updated_at===q.get('updated_at'));
    if(method==='GET'){if(q.get('metadata'))return r.fulfill({json:[]});return r.fulfill({json:notes.filter(pick).slice(Number(q.get('offset')||0)).map(x=>structuredClone(x))});}
-   if(method==='POST'){const body=req.postDataJSON();writes.push({method,body});const made={...row('new-'+writes.filter(w=>w.method==='POST').length,'',''),updated_at:`2026-10-06T01:00:${String(stamp++).padStart(2,'0')}Z`,...body};notes.unshift(made);return r.fulfill({status:201,json:[structuredClone(made)]});}
+   if(method==='POST'){const body=req.postDataJSON();writes.push({method,body});const id='new-'+writes.filter(w=>w.method==='POST').length,made={...row(id,'',''),updated_at:`2026-10-06T01:00:${String(stamp++).padStart(2,'0')}Z`,...body,id};notes.unshift(made);return r.fulfill({status:201,json:[structuredClone(made)]});}
    if(method==='PATCH'){const body=req.postDataJSON();writes.push({method,query:Object.fromEntries(q),body});const hit=notes.filter(pick);for(const x of hit){Object.assign(x,body);if(body.updated_at)x.updated_at=`2026-10-06T01:01:${String(stamp++).padStart(2,'0')}Z`;}return r.fulfill({json:hit.map(x=>structuredClone(x))});}
    return r.fulfill({status:500,json:{}});
   });
