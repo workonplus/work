@@ -31,6 +31,7 @@ test('동영상은 빼고, 캡처는 표시·이름으로만 안다', () => {
   assert.equal(isShot({name:'스크린샷 2026.png'}), true);
   assert.equal(isShot({screenshot:true}), true);
   assert.equal(isShot({file:{file_name:'캡처.png'}}), true);
+  assert.equal(isShot({name:'캡쳐_20261215.png'}), true);
   assert.equal(isShot({name:'IMG_0001.jpg'}), false);
 });
 
