@@ -117,7 +117,7 @@ import { diaryPhotoUrl } from './diary-data.js';
 import { LIFE_VIEWS, lifeFolder, withoutLife, splitLife } from './life-folders.mjs';
 import { embedOn, embedTitle, pickRecords } from './embed-read.js';
 import { recLinkTarget, mentionsOf, tiePlan } from './embed-model.mjs'; // 기록 넣기 06: 운영자 기능 키가 있을 때만 칸을 그린다
-import { featureShown } from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): 폴더 ⋯ [생활 옷장으로]는 생활(운영자 기능 키 life)이 있는 작업공간에만
+import { featureShown, featuresNow, myFeaturesOrNull } from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): 폴더 ⋯ [생활 옷장으로]는 생활(운영자 기능 키 life)이 있는 작업공간에만
 import { LIFE_FEATURE } from './menu-model.mjs';
 import { PAST, isPast } from './life-plants-model.mjs'; // 찾기의 지난 식물 표시
 import { PAST_CLOTH, isPastCloth } from './note-wardrobe-model.mjs'; // 찾기의 지난 옷 표시
@@ -2452,6 +2452,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // S67-23: 고치던 중(저장 안 한 글이 있음)에 다시 잠기면 버리지 않고 정리함째 잠금 화면 뒤에 숨긴다 — PIN을 풀면 쓰던 그대로 돌아온다.
   // 큰 쓰기 창(화면 위에 뜬 창)이 열려 있으면 숨길 수 없으니 지금처럼 닫는다.
   const holdable = () => editing && !bigWriter && !busy && window.KPTURouter?.current === 'basket' && (textDirty() || manual.hasDraft() || noteComments.hasDraft());
+  // 기록 넣기 06: 기능 목록을 아직 모를 때 연 노트는 넣은 기록 칸 없이 그려진다 — 목록이 오고 운영자 키가 있으면 읽던 노트를 한 번 다시 그린다(넣은 기록이 든 노트만).
+  if (!Array.isArray(featuresNow(rt))) void myFeaturesOrNull(rt).then(() => { if (embedOn(rt) && loaded && selected && !editing && JSON.stringify(selected.doc || '').includes('"record_embed"')) paintRead(); });
   window.addEventListener('kptu:feature-lock-changed', () => {
     if (!loaded) return;
     if (selected && pinLock.noteHidden(selected)) {
