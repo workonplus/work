@@ -92,7 +92,9 @@ test('화면 파일 경계: 설정 칸은 enabled·revoked_before·영역 칸(ar
   const consent = read('app/oauth-consent/consent.js');
   for (const s of [src, consent]) assert.doesNotMatch(s, /local[S]torage|session[S]torage|indexed[D]B/);
   assert.match(consent, /window\.top !== window\.self/);
-  assert.match(consent, /safeClaudeRedirect/);
+  // 되돌아갈 곳은 판정 한 곳(claude.ai 또는 등록된 봇 주소)을 거친 주소만.
+  assert.match(consent, /const url = safeConsentRedirect\(raw, bots\);\n  if \(!url\) \{ refuse\('redirect'\); return; \}\n  location\.replace\(url\);/);
+  assert.doesNotMatch(consent, /redirect_url(?![,)]\s*bots\)|, bots\))/);
   assert.doesNotMatch(consent, /location\.(assign|replace|href\s*=)\((?!url\)|window\.KPTUAuth\.loginUrl)/);
   assert.match(read('app/profile-settings.js'), /import\('\.\/mcp-read-settings\.js'\)\.then\(m=>m\.mountMcpReadSettings/);
 });
@@ -134,4 +136,75 @@ test('MCX 열기: 최근 Claude가 수정한 것 — 원장·통화·가족 줄 
     [true, true, true, false, false, false, false, false]);
   assert.equal(M.writeChars({kind: 'call', action: 'edit', chars_before: null, chars_after: null}), '');
   assert.equal(M.AREAS.find(a => a.key === 'family').desc.includes('꺼짐'), false);
+});
+
+// TGBOT PR4: 동의 화면이 텔레그램 봇 연결을 받는 판정. 봇은 연결 표의 등록 값(client_id·redirect_uri)과 글자 하나까지 같을 때만.
+const BOT_URI = 'https://server.example/functions/v1/tg-bot?action=oauth-callback';
+const botRows = [{kind: 'bot', client_id: 'bot-cid', name: '텔레그램 봇', redirect_uri: BOT_URI}];
+const botAsk = (over = {}) => ({kind: 'ask', clientId: 'bot-cid', clientName: '텔레그램 봇', redirectUri: BOT_URI, scope: '', ...over});
+
+test('봇 줄 읽기: 종류 bot·https·# 없는 주소만 믿는다', () => {
+  assert.deepEqual(M.botClients(botRows), [{clientId: 'bot-cid', name: '텔레그램 봇', redirectUri: BOT_URI}]);
+  for (const bad of [
+    {...botRows[0], kind: 'general'}, {...botRows[0], kind: 'photo'}, {...botRows[0], client_id: ''}, {...botRows[0], client_id: 7},
+    {...botRows[0], redirect_uri: 'http://server.example/functions/v1/tg-bot'}, {...botRows[0], redirect_uri: 'https://u:p@server.example/x'},
+    {...botRows[0], redirect_uri: 'https://server.example/x#frag'}, {...botRows[0], redirect_uri: 'javascript:alert(1)'},
+    {...botRows[0], redirect_uri: 'https://server.example/a b'}, {...botRows[0], redirect_uri: 'HTTPS://Server.Example/x'}, null, 'x',
+  ]) assert.deepEqual(M.botClients([bad]), [], JSON.stringify(bad));
+  assert.deepEqual(M.botClients(null), []);
+});
+
+test('봇 동의: client_id와 되돌아갈 곳이 등록 값과 정확히 같을 때만 허용, Claude 설정 행은 없어도 됨', () => {
+  const bots = M.botClients(botRows);
+  assert.equal(M.consentRefusal({details: botAsk(), owner: true, settings: null, bots}), '');
+  assert.equal(M.consentRefusal({details: botAsk(), owner: false, settings: null, bots}), 'not_owner');
+  for (const uri of [BOT_URI + '&x=1', BOT_URI.replace('server.example', 'server.example.evil.test'), 'https://server.example/functions/v1/tg-bot',
+    BOT_URI + '/', BOT_URI.toUpperCase(), 'https://claude.ai/api/mcp/auth_callback', ''])
+    assert.equal(M.consentRefusal({details: botAsk({redirectUri: uri}), owner: true, settings: null, bots}), 'bot_redirect', uri);
+  assert.ok(M.REFUSE.bot_redirect);
+});
+
+test('봇 주소를 빌린 다른 클라이언트·봇 줄이 없는 작업공간은 Claude 검사 그대로 거절', () => {
+  const bots = M.botClients(botRows);
+  const settings = M.settingsState([{workspace_id: 'w', enabled: true, allowed_client_id: 'cid'}]);
+  // 이름만 봇이고 client_id가 다름 → 봇으로 보지 않는다.
+  assert.equal(M.consentRefusal({details: botAsk({clientId: 'other'}), owner: true, settings, bots}), 'redirect');
+  assert.equal(M.consentRefusal({details: botAsk({clientId: 'other'}), owner: true, settings: null, bots}), 'not_ready');
+  // 등록된 Claude 클라이언트가 봇 주소로 돌아가려 함 → 거절.
+  assert.equal(M.consentRefusal({details: botAsk({clientId: 'cid', clientName: 'Claude'}), owner: true, settings, bots}), 'redirect');
+  // 봇 줄이 없으면(허용 안 된 작업공간) 봇 요청도 거절.
+  assert.equal(M.consentRefusal({details: botAsk(), owner: true, settings, bots: []}), 'redirect');
+  assert.equal(M.consentRefusal({details: botAsk(), owner: true, settings: null}), 'not_ready');
+  assert.equal(M.botClientFor(botAsk({clientId: ''}), bots), null);
+  // Claude 요청은 봇 줄이 있어도 앞과 같다.
+  const claude = {kind: 'ask', clientId: 'cid', clientName: 'Claude', redirectUri: M.CLAUDE_CALLBACK, scope: ''};
+  assert.equal(M.consentRefusal({details: claude, owner: true, settings, bots}), '');
+  assert.equal(M.consentRefusal({details: {...claude, redirectUri: 'https://claude.ai/other'}, owner: true, settings, bots}), 'redirect');
+});
+
+test('허락 뒤 따라갈 주소: claude.ai 또는 등록된 봇 주소(같은 곳·같은 길·등록된 물음표 값 그대로)만', () => {
+  const bots = M.botClients(botRows);
+  assert.equal(M.safeConsentRedirect(BOT_URI + '&code=abc&state=s1', bots), BOT_URI + '&code=abc&state=s1');
+  assert.equal(M.safeConsentRedirect('https://claude.ai/api/mcp/auth_callback?code=1', bots), 'https://claude.ai/api/mcp/auth_callback?code=1');
+  assert.equal(M.safeConsentRedirect('https://claude.ai/api/mcp/auth_callback?code=1'), 'https://claude.ai/api/mcp/auth_callback?code=1');
+  for (const bad of [
+    'https://server.example/functions/v1/tg-bot?code=abc', // 등록된 action 값이 빠짐
+    'https://server.example/functions/v1/tg-bot?action=tick&code=abc', 'https://server.example/functions/v1/tg-bot?action=oauth-callback&action=tick',
+    'https://server.example/functions/v1/other?action=oauth-callback', 'https://server.example.evil.test/functions/v1/tg-bot?action=oauth-callback',
+    'http://server.example/functions/v1/tg-bot?action=oauth-callback', 'https://u:p@server.example/functions/v1/tg-bot?action=oauth-callback',
+    'https://evil.test/?next=' + encodeURIComponent(BOT_URI), 'javascript:alert(1)', '', null,
+  ]) assert.equal(M.safeConsentRedirect(bad, bots), '', String(bad));
+  assert.equal(M.safeConsentRedirect(BOT_URI + '&code=abc', []), '');
+  assert.equal(M.safeBotRedirect(BOT_URI + '&code=abc', [{redirectUri: 'https://server.example/x#y'}]), '');
+  // 이미 허락한 연결이라 Auth가 주소만 줄 때도 같은 판정.
+  assert.deepEqual(M.readDetails({redirect_url: BOT_URI + '&code=1'}, bots), {kind: 'redirect', url: BOT_URI + '&code=1'});
+  assert.deepEqual(M.readDetails({redirect_url: BOT_URI + '&code=1'}), {kind: 'redirect', url: ''});
+});
+
+test('동의 화면 파일: 봇 줄은 주인일 때만 믿고, 글은 읽기와 내가 명령한 쓰기', () => {
+  const consent = read('app/oauth-consent/consent.js');
+  assert.match(consent, /if \(!owner\) bots = \[\];\n  const details = readDetails\(raw, bots\);/);
+  assert.match(consent, /app_mcp_clients\?kind=eq\.\$\{BOT_KIND\}&select=client_id,name,redirect_uri,kind/);
+  assert.match(consent, /<b>읽기와 내가 명령한 쓰기<\/b>/);
+  assert.match(consent, /consentRefusal\(\{details, owner, settings, bots\}\)/);
 });
