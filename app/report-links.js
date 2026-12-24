@@ -50,7 +50,7 @@ export async function readReportTargets(meeting,rt=rtOf()){
   return targetsFromLinkRows(rows);
 }
 // 모든 사업 보고의 연결 한 번에(화면 목록·결과의 '연결' 줄용): {meetingId: [target…]}.
-// 둘째 인자(목록 또는 그 약속)는 옛 방식 때 쓰던 것이라 받기만 한다(부르는 곳 모양 그대로).
+// 첫째 인자(목록 또는 그 약속)는 옛 방식 때 쓰던 것이라 받기만 한다(부르는 곳 모양 그대로).
 export async function readAllReportTargets(_meetings,rt=rtOf()){
   const map=new Map(),ws=workspaceOf(rt);
   const rows=await readPages(offset=>rt.api(`/rest/v1/app_record_links?workspace_id=eq.${enc(ws)}&source_meeting_id=not.is.null&status=eq.confirmed&select=id,source_meeting_id,project_id,organization_id,summary&order=id.asc&limit=1000&offset=${offset}`),{size:1000});
