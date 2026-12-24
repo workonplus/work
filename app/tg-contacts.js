@@ -26,7 +26,7 @@ const formFoot = group => `<div class="btn-row tgk-foot">${group ? '' : '<button
 const findFoot = busy => `<div class="btn-row tgk-foot"><button type="button" class="secondary" data-tgk-find-close>취소</button><button type="submit" class="primary"${busy ? ' disabled' : ''}>찾기</button></div>`;
 
 export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
-  let people = null, trash = [], orgs = new Map(), picks = [], failed = false, editing = null, roles = [], busy = false, turn = 0, layer = null;
+  let people = null, trash = [], orgs = new Map(), picks = [], failed = false, editing = null, roles = [], busy = false, turn = 0, layer = null, loading = 0, again = false; // loading: 받는 중인 목록의 차례, again: 받던 목록을 저장 때문에 버렸으니 다시 받기
   let finder = null; // 열린 찾기 칸: {group(단체방 찾기인가), query, rows(null = 아직 안 찾음), busy, text}
   const find = id => people?.find(c => c.id === id);
 
@@ -95,7 +95,7 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
     host.innerHTML = groupHtml([foldRow({label: '주소록', sum: people ? bookSum(people) : '', body, attrs: {'data-tgk-fold': true}, open})]);
   }
   async function load() {
-    const mine = ++turn;
+    const mine = ++turn, during = saving.size > 0; loading = mine;
     try {
       const [rows, teams, assignees] = await Promise.all([
         rt.api(`${TABLE}?kind=in.(person,group)&select=${COLS}&order=send_count.desc,name.asc&limit=1000`, {singleFlight: false}),
@@ -103,13 +103,15 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
         rt.api(`/rest/v1/app_suborganization_assignees?user_id=eq.${encodeURIComponent(rt.context?.read?.()?.user?.id || '')}&select=organization_id&limit=1000`, {singleFlight: false}).catch(() => []),
       ]);
       if (mine !== turn || editing) return; // 고치는 중이면 칸을 빼앗지 않는다
+      if (people && saving.size) { again = true; return; } // 저장보다 앞선 목록일 수 있다: 저장이 끝나면 다시 받는다
+      if (people && during) { loading = 0; void load(); return; }
       const list = (Array.isArray(rows) ? rows : []).map((c, n) => ({...c, n})); // n: 받은 차례(되돌리면 그 자리로)
       people = list.filter(c => !c.deleted_at); trash = list.filter(c => c.deleted_at);
       const allOrgs = Array.isArray(teams) ? teams : [], choices = pickMyOrganizations(allOrgs, Array.isArray(assignees) ? assignees : []);
       orgs = new Map(allOrgs.map(o => [o.id, o.name])); failed = false; // 이름은 모두, 고르기는 내 담당조직만(앱 공용 규칙)
       picks = (window.KPTUOrganizationOrder?.forPicker?.(choices) ?? choices).map(o => o.id);
-    } catch { if (mine !== turn || people) return; failed = true; }
-    render();
+    } catch { if (mine !== turn || people) return; failed = true; } finally { if (loading === mine) loading = 0; }
+    redraw();
   }
   // 읽은 판 그대로일 때만. 바뀐 줄이 없으면(다른 곳에서 바뀜) null.
   async function patch(c, body) {
@@ -118,12 +120,15 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
     return Array.isArray(out) && out[0]?.id === c.id ? {...out[0], n: c.n} : null;
   }
   // 같은 사람의 저장은 차례로: 앞 저장이 끝나야 그 뒤 판(updated_at)을 알 수 있다(되돌리기 바로 뒤 삭제가 옛 판으로 나가 거절되던 것). 앞 저장이 안 됐으면 읽어 둔 판 그대로.
-  const saving = new Map(); // id → 마지막 저장의 결과(저장한 줄 또는 null)
+  // known: 서버에 있다고 아는 마지막 줄(잇따라 실패하면 화면은 이리로 돌아간다). error: 보내지 못함, saved도 error도 없으면 다른 곳에서 바뀜.
+  const saving = new Map(); // id → 마지막 저장
   function inTurn(c, body) {
     const before = saving.get(c.id);
-    const run = (async () => patch({...c, updated_at: (before && (await before.catch(() => null)))?.updated_at || c.updated_at}, body))();
-    saving.set(c.id, run);
-    const done = () => { if (saving.get(c.id) === run) saving.delete(c.id); }; run.then(done, done);
+    const run = (async () => {
+      const known = (before && (await before).known) || c;
+      try { const saved = await patch({...c, updated_at: known.updated_at}, body); return {saved, known: saved || known}; } catch (error) { return {saved: null, known, error}; }
+    })();
+    saving.set(c.id, run); void run.then(() => { if (saving.get(c.id) === run) saving.delete(c.id); });
     return run;
   }
   // 뒤로가기 = 열린 칸(찾기 또는 고치기, 한 번에 하나)만 닫기. 저장하는 중에는 그대로.
@@ -153,7 +158,7 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
     busy = true; say('');
     const button = host.querySelector('.tgk-foot .primary'); button.disabled = true;
     try {
-      const next = await inTurn(c, body);
+      const {saved: next, error: failedSave} = await inTurn(c, body); if (failedSave) throw failedSave;
       if (next) { people = people.map(x => (x.id === c.id ? next : x)); close(); }
       else say('다른 곳에서 먼저 바뀌었어요. 취소하고 다시 열어 주세요.');
     } catch { say('저장하지 못했어요. 다시 눌러 주세요.'); } finally { busy = false; button.disabled = false; }
@@ -162,25 +167,29 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
   function redraw() {
     if (finder) finder.query = host.querySelector('[data-tgk-query]')?.value ?? finder.query;
     if (editing !== null && !find(editing)) { dropLayer(); editing = null; }
-    const at = host.contains(document.activeElement) ? document.activeElement.id : '', boxes = ['#tgkName', '#tgkAliases'], kept = editing === null ? [] : boxes.map(b => host.querySelector(b)?.value);
+    const slot = () => [...host.querySelectorAll('.tgk-form input, .tgk-form select')], at = slot().indexOf(document.activeElement); // 직책 칸은 id가 없어 차례로 찾는다
+    const boxes = ['#tgkName', '#tgkAliases'], kept = editing === null ? [] : boxes.map(b => host.querySelector(b)?.value);
     if (editing !== null) readRoles();
     render();
     kept.forEach((v, i) => { const el = host.querySelector(boxes[i]); if (el && v !== undefined) el.value = v; });
-    if (at) document.getElementById(at)?.focus({preventScroll: true});
+    if (at >= 0) slot()[at]?.focus({preventScroll: true});
   }
   // 휴지통·복구: 화면 먼저, 못 하면 되돌린다.
   async function move(c, out) {
     const next = {...c, deleted_at: out ? new Date().toISOString() : null};
-    const place = v => { people = people.filter(x => x.id !== v.id); trash = trash.filter(x => x.id !== v.id); if (v.deleted_at) trash = [v, ...trash]; else people = [...people, v].sort((a, b) => a.n - b.n); redraw(); };
+    // 화면을 비운 뒤(clear)에는 그리지 않는다. 받던 목록은 이 저장보다 앞선 것이라 버리고, 저장이 끝나면 다시 받는다.
+    const place = v => { if (!people) return; people = people.filter(x => x.id !== v.id); trash = trash.filter(x => x.id !== v.id); if (v.deleted_at) trash = [v, ...trash]; else people = [...people, v].sort((a, b) => a.n - b.n); redraw(); };
+    if (loading) { again = true; turn++; }
     place(next);
-    const run = inTurn(c, {deleted_at: next.deleted_at}), last = saving.get(c.id);
-    const saved = await run.catch(() => null);
-    const later = saving.has(c.id) && saving.get(c.id) !== last; // 그사이 같은 줄을 또 바꿨으면 화면은 그 뒤 것이 정한다
-    if (!saved) { if (!later) { place(c); void load(); } notify(out ? '삭제하지 못했어요' : '복구하지 못했어요', {error: true}); return false; }
+    const run = inTurn(c, {deleted_at: next.deleted_at}), {saved, known} = await run;
+    const later = saving.has(c.id) && saving.get(c.id) !== run; // 그사이 같은 줄을 또 바꿨으면 화면은 그 뒤 것이 정한다
+    const reload = () => { if (people && !later) { again = false; void load(); } };
+    if (!saved) { if (!later) place(known); reload(); notify(out ? '삭제하지 못했어요' : '복구하지 못했어요', {error: true}); return false; }
     if (later) return true;
-    const swap = list => list.map(x => (x.id === c.id ? saved : x));
-    people = swap(people); trash = swap(trash); redraw();
-    if (out) notify('휴지통으로 옮겼어요.', {deleted: true, undo: () => move(saved, false), label: `${nameOf(c)} 주소록 삭제`});
+    if (people) { const swap = list => list.map(x => (x.id === c.id ? saved : x)); people = swap(people); trash = swap(trash); redraw(); }
+    if (again && !saving.size) reload();
+    // 되돌리기는 지금 휴지통에 있는 줄로(그사이 [복구]했으면 할 일 없음). 화면을 떠났으면 저장한 줄로.
+    if (out) notify('휴지통으로 옮겼어요.', {deleted: true, undo: () => { const now = people ? trash.find(x => x.id === c.id) : saved; return now ? move(now, false) : true; }, label: `${nameOf(c)} 주소록 삭제`});
     return true;
   }
   const menu = (trigger, at = null) => {
@@ -215,5 +224,5 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
     if (e.key === 'Escape' && e.target.closest?.('[data-tgk-finder]')) { e.preventDefault(); e.stopPropagation(); closeFinder(); return; }
     if (e.key === 'Escape' && e.target.closest?.('[data-tgk-form]') && !busy) { e.preventDefault(); close(); }
   });
-  return {load, clear: () => { turn++; people = null; trash = []; editing = null; finder = null; failed = false; host.replaceChildren(); }};
+  return {load, clear: () => { turn++; loading = 0; again = false; people = null; trash = []; editing = null; finder = null; failed = false; host.replaceChildren(); }};
 }

@@ -52,7 +52,7 @@ async function boot(page) {
       const row = state.rows.find(r => r.id === id && r.updated_at === version);
       if (row) { Object.assign(row, body, {updated_at: stamp()}); data = [row]; }
     }
-    else if (path === '/rest/v1/app_tg_contacts') data = state.rows;
+    else if (path === '/rest/v1/app_tg_contacts') { data = structuredClone(state.rows); state.lists = (state.lists || 0) + 1; if (state.holdList) await state.holdList; }
     else if (path === '/rest/v1/app_workspace_members') data = [{workspace_id: workspace.id, user_id: user.id, role: 'owner'}];
     else if (path === '/rest/v1/app_workspaces') data = [workspace];
     else if (path === '/rest/v1/app_profiles') data = [{user_id: user.id, display_name: 'QA'}];
@@ -227,10 +227,37 @@ test('앞 저장이 끝나 목록이 다시 그려져도 고치던 글과 초점
   await page.locator('#kptuNotice button', {hasText: '되돌리기'}).click();
   await row(page, ONE).locator('.sl-label').click();
   const name = form(page).locator('[data-tgk-name]'), title = form(page).locator('[data-tgk-title]');
-  await title.fill('부위원장'); await name.fill('쓰던 이름'); await name.evaluate(el => { el.closest('form').dataset.before = '1'; });
+  await name.fill('쓰던 이름'); await title.fill('부위원장'); await name.evaluate(el => { el.closest('form').dataset.before = '1'; });
   open(); state.hold = null;
   await expect(page.locator('[data-tgk-form][data-before]')).toHaveCount(0); // 다시 그려짐
-  await expect(name).toHaveValue('쓰던 이름'); await expect(title).toHaveValue('부위원장'); await expect(name).toBeFocused();
+  await expect(name).toHaveValue('쓰던 이름'); await expect(title).toHaveValue('부위원장'); await expect(title).toBeFocused();
   await form(page).locator('button[type=submit]').click(); await expect(form(page)).toHaveCount(0);
   expect(state.rows.find(r => r.id === ONE)).toMatchObject({name: '쓰던 이름', roles: [{org_id: ORG, title: '부위원장'}]}); expect(state.errors).toEqual([]);
+});
+
+test('받던 옛 목록이 늦게 와도 삭제한 줄이 되살아나지 않고, [복구]한 뒤 남은 되돌리기는 아무것도 바꾸지 않는다', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  const state = await boot(page);
+  let open; state.holdList = new Promise(done => { open = done; }); const before = state.lists;
+  await row(page, ONE).locator('.sl-label').click(); await form(page).locator('[data-tgk-close]').click(); // 취소 = 목록 새로 받기
+  await expect.poll(() => state.lists).toBe(before + 1);
+  await row(page, TWO).click({button: 'right'}); await page.locator('#rowMenu [data-row-item]').nth(1).click();
+  await expect.poll(() => state.rows.find(r => r.id === TWO).deleted_at !== null).toBe(true);
+  open(); state.holdList = null;
+  await expect.poll(() => state.lists).toBeGreaterThan(before + 1);
+  await expect(page.locator('[data-tgk-trash] > summary .sl-sum')).toHaveText('1'); await expect(row(page, TWO)).toHaveCount(0);
+  await page.locator('[data-tgk-trash] > summary').click(); await page.locator(`[data-tgk-back="${TWO}"]`).click(); await expect(row(page, TWO)).toBeVisible();
+  await expect.poll(() => state.rows.find(r => r.id === TWO).deleted_at).toBeNull(); const sent = state.patches.length;
+  await page.locator('#kptuNotice button', {hasText: '되돌리기'}).click(); await expect(row(page, TWO)).toBeVisible();
+  await expect(page.locator('#kptuNotice')).toContainText('되돌렸어요'); expect(state.patches.length).toBe(sent); expect(state.errors).toEqual([]);
+});
+
+test('저장하지 못해 목록을 다시 받아도 찾기 칸에 쓰던 글과 초점이 남는다', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  const state = await boot(page); let open; state.hold = new Promise(done => { open = done; }); state.refuse = 1;
+  await row(page, TWO).click({button: 'right'}); await page.locator('#rowMenu [data-row-item]').nth(1).click();
+  await page.locator('[data-tgk-new]').click(); const query = page.locator('[data-tgk-query]'); await query.fill('쓰던 찾기'); const before = state.lists;
+  open(); state.hold = null;
+  await expect.poll(() => state.lists).toBe(before + 1); await expect(row(page, TWO)).toBeVisible();
+  await expect(query).toHaveValue('쓰던 찾기'); await expect(query).toBeFocused(); expect(state.errors).toEqual([]);
 });
