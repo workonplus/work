@@ -143,7 +143,7 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     await expect.poll(() => !!srv.row(2).deleted_at).toBe(true);
     await list(page).locator('[data-gl-fold="trash"] summary').click();
     await list(page).locator(`[data-gl-purge="${U(2)}"]`).click();
-    await page.getByRole('button', { name: '영구 삭제' }).last().click();
+    await page.getByRole('alertdialog').getByRole('button', { name: '영구 삭제' }).click(); // 확인 창의 단추(창이 뜬 뒤에 누른다)
     await expect(list(page).locator('[data-gl-fold="trash"]')).toHaveCount(0);
     await expect.poll(() => srv.row(2)).toBeUndefined();
     expect(srv.row(1).name).toBe('가상 자격시험');
