@@ -104,15 +104,23 @@ test('버전이 다르면 거절하고 아무것도 바꾸지 않는다(오류 �
   assert.equal(r.ok,false);assert.equal(r.error,'MEETING_CHANGED');assert.match(r.message,/다시 열어/);assert.equal(links.length,0);
 });
 
-test('DB-2 적용 전: 칸·함수가 없어도 깨지지 않고 옛 project_id 한 곳으로 읽고 쓰며 담당조직은 건너뛰었다고 알린다', async()=>{
-  const {rt,meetings}=fakeRuntime({dbTwo:false});R.resetProbes();
-  const r=await R.saveReportTargets({id:'m1',updated_at:'v1'},[P1,O1,P2],rt);
-  assert.equal(r.ok,true);assert.equal(r.legacy,true);assert.equal(r.skippedOrgs,2);
-  assert.equal(meetings.get('m1').project_id,P1.id);
-  assert.deepEqual((await R.readLinkedReports(P1,rt)).rows.map(m=>m.id),['m1']);
-  assert.deepEqual((await R.readLinkedReports(O1,rt)).rows,[]);
-  assert.deepEqual((await R.readReportTargets('m1',rt)).map(t=>t.id),[P1.id]);
-  assert.match(R.LEGACY_NOTE,/서버 준비/);
+// 앱 점검 10: 연결 표·저장 함수(20261023023500)와 사업 보고 칸들은 운영에 적용돼 있어, '있나' 묻는 요청과 '없을 때' 옛 방식을 걷었다.
+test('칸·표가 있는지 묻는 요청을 보내지 않는다(늘 있음), 옛 project_id 한 곳 저장으로 빠지지 않는다', async()=>{
+  const {rt,calls}=fakeRuntime();
+  assert.deepEqual(await Promise.all([R.linksAvailable(rt),R.locationAvailable(rt),R.areaAvailable(rt),R.areaNoneAvailable(rt),R.attendeesAvailable(rt)]),[true,true,true,true,true]);
+  assert.deepEqual(calls,[],'묻는 요청 0');
+  await R.readReportTargets('m1',rt);await R.readAllReportTargets([],rt);await R.readLinkedReports(O1,rt);
+  assert.deepEqual(calls,['GET /rest/v1/app_record_links','GET /rest/v1/app_record_links','GET /rest/v1/app_record_links','GET /rest/v1/app_meetings'].slice(0,calls.length));
+  assert.equal(calls.filter(c=>c==='GET /rest/v1/app_record_links').length,3,'읽기마다 연결 표 한 번씩, 앞서 묻는 요청 없음');
+  const src=(await import('node:fs')).readFileSync(new URL('../app/report-links.js',import.meta.url),'utf8');
+  assert.doesNotMatch(src,/limit=1(?!\d)/);assert.doesNotMatch(src,/isMissingColumn|isMissingFunction/);
+});
+test('저장 함수가 답하지 못하면 옛 칸에 대신 쓰지 않고 결과 모름으로 알린다', async()=>{
+  const {rt,meetings,calls}=fakeRuntime({dbTwo:false});
+  const r=await R.saveReportTargets({id:'m1',updated_at:'v1'},[P1,O1],rt);
+  assert.equal(r.ok,false);assert.equal(r.error,'RESULT_UNKNOWN');assert.equal(r.legacy,undefined);
+  assert.equal(meetings.get('m1').project_id,null,'옛 칸을 고치지 않는다');
+  assert.ok(!calls.some(c=>c.startsWith('PATCH')));
 });
 
 // ---- 8단계 ----
