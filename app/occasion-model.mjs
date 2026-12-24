@@ -205,7 +205,7 @@ export function eventDiff(o, ev) {
     const at = new Date(ev.start);
     if (Number.isNaN(at.getTime())) return null;
     date = dayKey(at);
-    time = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false}).format(at);
+    time = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(at);
   }
   if (!isDay(date)) return null;
   const place = cleanField(ev.location || '').text.slice(0, MAX.place), patch = {};
