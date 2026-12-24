@@ -55,6 +55,13 @@ test('답이 끊긴 뒤 글을 고쳐 다시 저장하면 새 글이 저장된�
   const row = await once(s, 'k6', {text: '고친 글'}); assert.equal(row.text, '고친 글'); assert.notEqual(s.ids[0], s.ids[1]);
   s.cut = 1; await assert.rejects(once(s, 'k6', {text: '또'})); dropOnce('k6'); await once(s, 'k6', {text: '또'}); assert.notEqual(s.ids[2], s.ids[3]);
 });
+test('오류 모양이 달라도 같다: 브라우저가 끊은 요청(TypeError)은 모름, httpStatus 409도 이미 있음으로 읽는다', async () => {
+  const s = server(); let n = 0;
+  const post = async id => { n++; if (n === 1) { await s.post(id, {text: '글'}); throw new TypeError('Failed to fetch'); } try { return await s.post(id, {text: '글'}); } catch (e) { throw Object.assign(new Error('duplicate key'), {httpStatus: e.status}); } };
+  await assert.rejects(createOnce('k8', {text: '글'}, {post, read: s.read}), e => e.unknown === true && e.message === UNKNOWN_TEXT);
+  assert.equal((await createOnce('k8', {text: '글'}, {post, read: s.read})).id, s.ids[0]); assert.equal(s.rows.length, 1);
+  await assert.rejects(createOnce('k9', {text: '글'}, {post: async () => { throw new Error('로그인이 필요합니다.'); }, read: s.read}), e => !e.unknown); // 보내지 않은 실패는 그대로
+});
 test('같은 내용을 한꺼번에 여러 개 만들면 저마다 새 줄이다', async () => {
   const s = server(); await Promise.all([once(s, 'k7', {text: '같은 글'}), once(s, 'k7', {text: '같은 글'})]); assert.equal(s.rows.length, 2);
 });
