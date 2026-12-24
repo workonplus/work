@@ -163,6 +163,19 @@ test('[노트로]: 가족 폴더의 잊지 말기 노트에 체크 한 줄을 �
   await expect(page.locator('#basketView [data-forget-status]')).toContainText("'가족' 폴더 노트에 넣었어요");
 });
 
+test('[노트로]: 폴더를 읽는 사이 목록이 다시 그려져도 작은 창이 그 줄에 열린다',async({page})=>{
+  await fixture(page,{folders:[]});
+  const key=`[data-nbx-row="f:${id(1)}"]`;let let_go,asked=0;const hold=new Promise(r=>{let_go=r;});
+  await page.route(u=>u.pathname==='/rest/v1/app_note_folders',async r=>{asked++;await hold;await r.fallback();});
+  const before=asked;
+  await pressRowAct(page,box(page).locator(key),'note');
+  await expect.poll(()=>asked).toBeGreaterThan(before);
+  await page.evaluate(sel=>{const row=document.querySelector(sel);row.replaceWith(row.cloneNode(true));},key);
+  let_go();
+  await expect(page.locator('[data-nq-big]')).toBeVisible();
+  await expect(win(page)).toHaveCount(0);
+});
+
 test('[노트로]: 가족 폴더·잊지 말기 노트가 없으면 만들어 넣는다. [＋ 새 노트로]는 표시 없이 그 줄 제목으로',async({page})=>{
   const {patches,notePosts,folderPosts}=await fixture(page,{folders:[]});
   await pressRowAct(page,box(page).locator(`[data-nbx-row="f:${id(1)}"]`),'note');

@@ -23,7 +23,7 @@ test('create uses current workspace, preserves text, AI field omitted by default
  const calls=[];const rt=runtime(async(path,options)=>{calls.push({path,options});return [{id:'n',...options.body}];});
  await createNote({raw_text:' 할일 메모\n ',ai_export_allowed:false},rt);
  assert.equal(calls.length,1);assert.equal(calls[0].path,'/rest/v1/app_notes');
- assert.match(calls[0].options.body.id,/^[0-9a-f-]{36}$/);assert.deepEqual((({id,...rest})=>rest)(calls[0].options.body),{workspace_id:'w',raw_text:' 할일 메모\n ',ai_export_allowed:false}); // 앱 점검 04: 새 줄 id는 화면이 정한다
+ assert.deepEqual(calls[0].options.body,{workspace_id:'w',raw_text:' 할일 메모\n ',ai_export_allowed:false});
  assert.equal(calls[0].options.prefer,'return=representation');
  await createNote({raw_text:'메모'},rt);assert.equal(Object.hasOwn(calls[1].options.body,'ai_export_allowed'),false);
 });
