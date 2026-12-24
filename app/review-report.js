@@ -815,8 +815,12 @@ function closeToList() {
 function openFromList(key, tile = null) {
   const at = reviewPlace(key), x = keptItems(st.items || []).find(i => i.key === key); if (!at) return;
   st.listY = window.scrollY; readLayer = layRead(false);
-  if (tile && x) { Object.assign(st, {...at, via:'read', phase:'open', cover:x.kept}); morph(tile, () => { if (st.phase === 'list') return; paint(); window.scrollTo(0, 0); }, () => root.querySelector('.rk-cover.is-big')); }
-  else { st.via = ''; window.scrollTo(0, 0); }
+  if (tile && x) {
+    const run = st.run; Object.assign(st, {...at, via:'read', phase:'open', cover:x.kept});
+    const drawn = morph(tile, () => { if (st.phase === 'list') return; paint(); window.scrollTo(0, 0); }, () => root.querySelector('.rk-cover.is-big'));
+    // 표지가 펼쳐지는 전환이 첫 그림을 그린 뒤에 글을 받는다 — 글이 먼저 그려지면 잠깐 모음의 내려 둔 자리에서 보였다가 맨 위로 튄다.
+    if (drawn) { void drawn.then(() => { if (st.run === run && st.phase === 'open') void show(at.kind, at.from); }); return; }
+  } else { st.via = ''; window.scrollTo(0, 0); }
   void show(at.kind, at.from);
 }
 function stepKept(dir) {

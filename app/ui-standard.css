@@ -128,6 +128,7 @@
 #appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-nbx-kind="upcoming"]{ order:1; } /* FW111-4a 다가오는 것: 업무 · 기억할 것 칸 바로 아래 */
 #appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-nbx-kind="waiting"]{ order:1; } /* FORGETWORK ①-c 기다리는 것: 다가오는 것 바로 아래(같은 order, 그리는 순서) */
 #appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-nbx-kind="promise"]{ order:1; } /* FORGETPROMISE(요청 4890번) 지난 약속: 기다리는 것 바로 아래(같은 order, 그리는 순서) */
+#appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-nbx-kind="bargain"]{ order:1; } /* FORGETWORK ③-b(요청 4411) 교섭 건에 넣을까요?: 지난 약속 바로 아래(같은 order, 그리는 순서) */
 #appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-nbx-kind="family"]{ order:4; }
 #appView #basketView [data-basket-list]:has(.nbx-group[data-nbx-kind]) [data-forget-status]{ order:5; }
 #appView #basketView .basket-row{ font-weight:var(--ds-weight-regular); gap:2px; margin:0; padding:var(--ds-row-pad-y) var(--ds-row-pad-x); min-height:var(--kptu-touch-target,44px); border:0; border-radius:0; background:transparent; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
@@ -541,6 +542,8 @@
   #appView > .app-nav .nav-sub-btn:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:-2px; }
   /* F22: 손가락으로 누르는 PC(터치 화면)는 하위 메뉴도 누르는 범위를 지키려 예전 높이(36px). */
   @media (pointer:coarse){ #appView > .app-nav .nav-sub-btn{ min-height:36px; padding-top:8px; padding-bottom:8px; } }
+  /* 생활 하위 줄이 여섯이 되어도 800px 높이 노트북에서 맨 아래 줄까지 보이게: 줄 높이(28·24px)는 그대로, 줄 사이 빈틈만 줄인다. */
+  @media (max-height:880px){ #appView > .app-nav{ gap:1px; } #appView > .app-nav .nav-sub{ gap:0; margin-bottom:0; } #appView > .app-nav .nav-sub-btn{ padding-block:2px; } }
   /* [계정 ▾]도 메뉴와 같은 글자(13px·400). */
   #appView > .app-nav .account-trigger{ font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); }
 }
@@ -2139,7 +2142,7 @@ button.icon-btn.ds-cam:has(.ds-cam-count){ display:inline-flex; align-items:cent
 .nbx-group[data-nbx-kind] > details > summary{ position:relative; padding:0 var(--ds-row-pad-x,10px); border:0; border-radius:var(--ds-radius-control); font-size:var(--ds-text-row,13px); font-weight:var(--ds-weight-medium,500); gap:var(--ds-chip-row-gap,4px); }
 .nbx-group[data-nbx-kind] > details > summary::before{ order:2; margin-left:auto; width:auto; }
 .nbx-group[data-nbx-kind="work"] > details > summary,
-.nbx-group:is([data-nbx-kind="upcoming"],[data-nbx-kind="waiting"],[data-nbx-kind="promise"]) > details > summary{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
+.nbx-group:is([data-nbx-kind="upcoming"],[data-nbx-kind="waiting"],[data-nbx-kind="promise"],[data-nbx-kind="bargain"]) > details > summary{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }
 .nbx-group[data-nbx-kind="waiting"] [data-wait-pending] :is(.nbx-body,.nbx-meta){ color:var(--kptu-muted); } /* 아직 기다리는 중 = 흐리게(숫자에 안 셈) */
 .nbx-group[data-nbx-kind="family"] > details > summary{ background:var(--kptu-group-family-bg); color:var(--kptu-group-family-ink); }
 .nbx-group[data-nbx-kind="work"] .nbx-src{ background:var(--kptu-group-work-bg); color:var(--kptu-group-work-ink); }

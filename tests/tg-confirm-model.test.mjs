@@ -56,3 +56,29 @@ test('거절 코드 → 일상어, 첨부 일부만 감·갔는지 모름은 뭉
   assert.equal(resultLabel('failed', 'PRIVACY', 'USER_PRIVACY_RESTRICTED'), '실패 · 상대가 막음');
   assert.equal(sendLine({id: 'j', text: '', files: [{name: 'a.pdf'}, {name: 'b.jpg'}], recipient_count: 1}, []).files, 'a.pdf 외 1');
 });
+
+// TGSEND2 PR5: 단체방 초안 — 단체방인지는 서버가 준 종류(peer_kind)로만, 인원수를 모르면 보낼 수 없음.
+test('단체방 초안: 단체방 표시·인원수, 인원수를 모르면 ready=false, 끝난 일의 말도 방 말로', () => {
+  const room = (members, kind = 'channel') => draft({
+    preview_text: preview([`- [단체방] 가상지부 간부방${members === null ? '' : ` · ${members}명`} (텔레그램: 가상지부 간부방 · …0880)`]),
+    preview: {recipients: [{item_id: 'i1', tg_name: '가상지부 간부방', ...(members === null ? {} : {member_count: members})}]},
+    recipients: [{item_id: 'i1', peer_kind: kind, name: '가상지부 간부방', contact_id: 'c9', id_tail: '0880', status: 'draft'}]});
+  const v = draftView(room(12), []);
+  assert.deepEqual([v.group, v.members, v.ready, v.isNew], [true, 12, true, false]);
+  assert.deepEqual(v.people, [{name: '[단체방] 가상지부 간부방', desc: '12명 (텔레그램: 가상지부 간부방 · …0880)', isNew: false, group: true}]);
+  assert.deepEqual([draftView(room(null), []).ready, draftView(room(null), []).members], [false, null]);
+  assert.equal(draftView(room(0, 'chat'), []).ready, true);
+  // 이름이 '[단체방]'으로 시작하는 사람은 단체방이 아니다(종류로만 정함). 사람 초안은 그대로.
+  const fake = draftView(draft({preview_text: preview(['- [단체방] 가짜 (텔레그램: 가짜 · …0101)']), recipients: [{peer_kind: 'user', name: '[단체방] 가짜', contact_id: 'c1', id_tail: '0101', status: 'draft'}]}), []);
+  assert.deepEqual([fake.group, fake.members, fake.ready, !!fake.people[0].group], [false, null, true, false]);
+  assert.deepEqual([draftView(draft(), []).group, draftView(draft(), []).ready], [false, true]);
+  const job = {id: 'j1', status: 'done', recipient_count: 1, confirmed_at: 'x'};
+  assert.equal(outcome(job, [{job_id: 'j1', position: 1, name: '가상지부 간부방', status: 'sent', peer_kind: 'channel'}]).text, '보냈어요 · [단체방] 가상지부 간부방');
+  assert.deepEqual(outcome(job, [{job_id: 'j1', position: 1, name: '가상지부 간부방', status: 'failed', reason: 'GONE', peer_kind: 'chat'}]).rest, [{name: '가상지부 간부방', result: '실패 · 나간 방이거나 없는 방'}]);
+  assert.equal(resultLabel('failed', 'CHANGED', 'CHANGED_GROUP', true), '실패 · 방 인원이 그사이 많이 늘어 보내지 않음 — Claude에게 다시 보내 달라고 하세요');
+  assert.equal(resultLabel('failed', 'PRIVACY', 'CHAT_WRITE_FORBIDDEN', true), '실패 · 이 방에 글을 쓸 수 없음');
+  assert.equal(resultLabel('failed', 'TG_BLOCKED', 'SLOWMODE_WAIT_30', true), '실패 · 방이 느린 모드 — 조금 뒤 다시');
+  assert.equal(resultLabel('failed', 'GONE', ''), '실패 · 없는 계정');
+  const line = sendLine({id: 'j1', text: '가상', recipient_count: 1}, [{job_id: 'j1', position: 1, name: '가상지부 간부방', status: 'sent', peer_kind: 'channel'}]);
+  assert.deepEqual([line.sum, line.people], ['단체방에 보냄', [{name: '[단체방] 가상지부 간부방', result: '보냄'}]]);
+});

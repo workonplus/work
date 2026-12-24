@@ -358,3 +358,31 @@ test('요청 4249 deleteChoices: 모르는 칸은 폰 공간만 비우기 후보
   // 모르는 칸이 없으면 예전 글 그대로.
   assert.equal(deleteChoices(deletePlan([p1], {pairs:[{item:p1, copy:{id:'C1'}}], noCopy:[]})).foot, '');
 });
+
+test('요청 4180 heldOut: 고른 칸이나 뒤에서 찾은 짝이 ★·앨범이면 그 사진은 짝째 뺀다(held가 없으면 그대로)', async () => {
+  const {heldOut, settlePairs, knownPairs, deletePlan} = await import('../app/photo-keep-model.mjs');
+  const p1 = ph(1, '2026-10-31T00:00:00.000Z'), p2 = ph(2, '2026-10-30T00:00:00.000Z'), o9 = {kind:'od', id:'O9', size_bytes:10}, o8 = {kind:'od', id:'O8', size_bytes:11}, all = [p1, p2, o9, o8];
+  const s = settlePairs(knownPairs(all, new Map(), () => false), {pairs:{pairs:[{item:p1, copy:{id:'C1'}}], noCopy:[p2]}, twins:[{item:ph(7, '2026-10-01T00:00:00.000Z'), copy:o9}]});
+  const only = ids => x => (ids.includes(x.id) ? 'star' : '');
+  const out = heldOut(all, s, only(['C1', 'ph:7'])); // 사본 C1과 폰 짝 7에 별표
+  assert.deepEqual(out.list.map(x => x.id), ['ph:2', 'O8']); assert.deepEqual(out.kept.map(x => x.id), ['ph:1', 'O9']);
+  const plan = deletePlan(out.list, s.pairs, s.twins);
+  assert.deepEqual([plan.phone.map(x => x.id), plan.od.map(x => x.id), plan.copies], [['ph:2'], ['O8'], []]);
+  assert.deepEqual(heldOut(all, s, only(['O8'])).kept.map(x => x.id), ['O8']);
+  assert.equal(heldOut(all, s).list, all);
+});
+
+test('요청 4180 앨범 연결은 1,000줄씩 끝까지 읽는다(서버가 1,000줄에서 자름) · 한 쪽이라도 못 읽으면 실패', async () => {
+  const {readPhotoTags} = await import('../app/photo-tags.js');
+  const all = Array.from({length:2300}, (_, i) => ({tag_id:'T', source:'onedrive', item_key:`K${i}`, taken_day:null})), asked = [];
+  const rt = fail => ({context:{read:() => ({workspace:{id:'w'}})}, api:async path => {
+    if (!path.includes('app_photo_tag_items')) return [];
+    const q = new URL(path, 'https://x').searchParams, from = Number(q.get('offset')); asked.push(q.get('order'));
+    if (fail && from >= 2000) throw new Error('x');
+    return all.slice(from, from + Math.min(1000, Number(q.get('limit'))));
+  }});
+  const got = await readPhotoTags(rt(false));
+  assert.equal(new Set(got.links.map(l => l.item_key)).size, 2300); assert.equal(got.links.length, 2300);
+  assert.ok(asked.every(o => o === 'tag_id.asc,source.asc,item_key.asc'));
+  await assert.rejects(readPhotoTags(rt(true)));
+});

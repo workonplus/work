@@ -19,6 +19,8 @@ import { noteTrash } from './helpers/note-trash.mjs';
 import { plantsServer } from './helpers/plants-server.mjs'; // LIFE-L3: 생활 칸
 import { photoPlant, cell, viewer, sheet, openPickFromViewer } from './helpers/photo-plant-server.mjs'; // PLANTPICK: 사진 [식물에 넣기] 판
 import { wardrobeServer } from './helpers/wardrobe-server.mjs';
+import { goalServer, GOAL_NOW, GOAL_FEATURES, U as goalId } from './helpers/goal-server.mjs'; // GOALS-TAB: 생활 › 준비
+import { farSession } from './helpers/habit-view-fixture.mjs';
 import { readFileSync } from 'node:fs';
 import { visibleText } from './helpers/visible-text.mjs';
 import { start as startNews, openNews } from './helpers/news-server.mjs';
@@ -149,6 +151,25 @@ for (const [name, open] of LIFE_SCREENS) for (const width of [344, 412, 1280]) t
   const { errors } = await open(page, width);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(1);
+  expect(errors).toEqual([]);
+});
+
+// GOALS-TAB: 생활 › 준비도 같은 가로 넘침 기준표(Z3, 폴드 접힘 344 포함) — 목록과 한 장(자격시험 틀·취업 틀: 세 칸 단추·진도 줄·점수 표·지원한 곳).
+// 그 밖의 동작(뒤로가기 한 겹씩·휴지통·저장)은 goal-tab.spec.mjs가 지킨다.
+for (const width of [344, 412, 1280]) test(`Z3 생활 › 준비 ${width}: 목록과 한 장이 가로로 넘치지 않는다`, async ({ page }) => {
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({ width, height: 860 });
+  const srv = goalServer(page);
+  await openHome(page, { menuLayout: null, query: '?view=goals', now: GOAL_NOW, features: GOAL_FEATURES, beforeLoad: async () => { await srv.install(); await farSession(page); } });
+  const over = () => page.evaluate(() => Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth, ...[...document.querySelectorAll('#goalsView :is(.gl-box,.gl-list)')].map(e => e.scrollWidth - e.clientWidth)));
+  await expect(page.locator('#goalsView [data-lw-card]').first()).toBeVisible();
+  expect(await over()).toBeLessThanOrEqual(1);
+  for (const n of [1, 2]) {
+    await page.locator(`#goalsView [data-gl-open="${goalId(n)}"]`).click();
+    await expect(page.locator('#goalsView [data-gl-sec="prog"]')).toBeVisible();
+    expect(await over(), `목표 ${n}`).toBeLessThanOrEqual(1);
+    if (width < 761) await page.locator('#goalsView [data-gl-back]').click();
+  }
   expect(errors).toEqual([]);
 });
 

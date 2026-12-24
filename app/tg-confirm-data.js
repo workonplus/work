@@ -45,7 +45,7 @@ export async function readJob(rt, id = '', now = Date.now()) {
   const where = id ? `id=eq.${id}` : `drafted_at=gte.${encodeURIComponent(new Date(now - 3600000).toISOString())}&order=drafted_at.desc`;
   const job = (await rt.api(`${SENDS}?select=${JOB}&${where}&limit=1`, {singleFlight: false}))?.[0];
   if (!UUID.test(String(job?.id))) return null;
-  const items = await rt.api(`${ITEMS}?select=job_id,position,name,status,reason,reason_detail&job_id=eq.${job.id}`, {singleFlight: false});
+  const items = await rt.api(`${ITEMS}?select=job_id,position,name,status,reason,reason_detail,peer_kind&job_id=eq.${job.id}`, {singleFlight: false});
   return {job, items: Array.isArray(items) ? items : []};
 }
 /** 첨부 그림 작은 보기(서버가 본인 드라이브에서 읽어 줌). 못 받으면 던진다. */

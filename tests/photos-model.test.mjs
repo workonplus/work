@@ -95,7 +95,7 @@ import {validValue} from '../app/view-prefs.js';
 import vm from 'node:vm';
 
 test('거르기 네 가지·칸 수(폰 3~6·PC 5~12)·photo_view 읽기(결정 6)', () => {
-  assert.deepEqual([...FILTERS], ['all', 'star', 'video', 'shot']);
+  assert.deepEqual([...FILTERS], ['all', 'star', 'video', 'shot', 'alike']); // alike = 비슷한 사진(PHOTO-더하기 P4b)
   assert.equal(validFilter('video'), 'video'); assert.equal(validFilter('x'), 'all');
   assert.deepEqual(COLS_RANGE, {narrow: [3, 6], wide: [5, 12]});
   assert.equal(colsFor(false, null), 4); assert.equal(colsFor(true, null), 8);

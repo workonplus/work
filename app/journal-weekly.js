@@ -1,3 +1,4 @@
+import {withoutNoteLines} from './day-plan-model.mjs';
 import {waitHtml, emptyEl} from './wait-state.js';
 // JOURNAL-주간보고허브 2단계: [주간 정리] — one week of the journal's materials grouped in the order of the weekly report form
 // (docs/design/weekly-report-hub.md 4절 2단계, 7절 결정; the form is docs/design/weekly-hwpx-draft.md 1.2·1.3절):
@@ -419,7 +420,8 @@ export function weeklySummary({start, lines, linesState = 'ok', materials = {}, 
   });
 
   const notes = {
-    lines:part('lines', () => ({items:perDay('lines', (read, day) => workLines(read?.get?.(day)))})),
+    // DAY-열고닫기: '내일의 나에게:' 머리말 줄은 한 일이 아니라 주간 정리 재료에서 뺀다(줄 거르기 한 곳 — day-plan-model.mjs withoutNoteLines).
+    lines:part('lines', () => ({items:perDay('lines', (read, day) => withoutNoteLines(workLines(read?.get?.(day))))})),
     // HOME-줄누르기 ⑦: 끝낸 할 일·할 일 예정 줄은 누르면 그 할 일 수정 창(업무일지 하루 할 일 줄과 같은 열기). 글은 그대로.
     tasks:part('tasks', () => ({items:perDayTasks((read, day) => tasksOn(read, day)),
       ...(days[0] < doneCoverFrom(doneDays, today) ? {note:`Google 할 일은 최근 ${doneDays}일 안에 끝낸 것만 모여요.`} : {})})),

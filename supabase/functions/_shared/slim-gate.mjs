@@ -61,7 +61,7 @@ export const SLIM_ACTIONS = Object.freeze({
   'document-actions': table({
     'html-view': K, 'document-text': K, 'brief-start': K, 'brief-step': K, 'trash-file': K, 'restore-file': K,
     'register-basket-attachment': K, 'link-event-photo': K, 'dev-inbox': K, 'dev-made': K,
-    'hwp-open': F, 'hwp-overwrite': F, 'register-drive-file': F,
+    'hwp-open': F, 'hwp-overwrite': F, 'register-drive-file': F, 'agreement-split': F,
     'rename-file': S, delete: S, 'delete-many': S, purge: S,
   }),
   // 내려받기(내보내기·보기)는 keep. 업무 자료↔드라이브 맞추기·폴더 모으기·옛 사업 파일 올리기는 full.

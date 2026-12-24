@@ -1,6 +1,7 @@
 // PHOTO-사진메뉴 ②: 앨범(#태그) 서버 읽기·쓰기(DB 20261029150000_photo_tags, owner RLS 표 두 개에 화면이 직접 쓴다 — 별표 app_diary_stars와 같은 길).
 // 태그는 Web2 서버에만 있고 원드라이브 파일은 건드리지 않는다. 앨범 지우기 = 태그 행과 그 연결 행(cascade)만. 기기 저장 없음.
-const encode = encodeURIComponent;
+import {readPages} from './page-reads.mjs';
+const encode = encodeURIComponent, LINK_PAGE = 1000; // 서버는 한 번에 1,000줄까지만 준다
 function workspace(rt) {
   const id = rt?.context?.read?.()?.workspace?.id;
   if (!id) throw new Error('작업공간을 확인하지 못했어요.');
@@ -14,7 +15,8 @@ export async function readPhotoTags(rt = window.KPTURuntime) {
   const readTags = columns => rt.api(`/rest/v1/app_photo_tags?workspace_id=eq.${ws}&select=${columns}&order=name.asc&limit=1000`);
   const [tags, links] = await Promise.all([
     readTags('id,name,cover_key,color,sort_order').catch(error => { if (!/(^|\D)400(\D|$)|42703|color|sort_order/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`)) throw error; return readTags('id,name,cover_key'); }),
-    rt.api(`/rest/v1/app_photo_tag_items?workspace_id=eq.${ws}&source=in.(onedrive,phone)&select=tag_id,source,item_key,taken_day&limit=20000`),
+    // 겹치지 않는 순서로 끝까지 이어 읽는다(잘리면 앨범에 든 사진이 '앨범 밖'으로 보여 한꺼번에 지우기의 지킴이 샌다).
+    readPages(from => rt.api(`/rest/v1/app_photo_tag_items?workspace_id=eq.${ws}&source=in.(onedrive,phone)&select=tag_id,source,item_key,taken_day&order=tag_id.asc,source.asc,item_key.asc&limit=${LINK_PAGE}&offset=${from}`), {size: LINK_PAGE}),
   ]);
   if (!Array.isArray(tags) || !Array.isArray(links)) throw new Error('tags');
   return {tags, links};

@@ -1,7 +1,7 @@
 {
  "boot": {
-  "files": 118,
-  "kb": 1429,
+  "files": 121,
+  "kb": 1457,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -29,6 +29,7 @@
    "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
+   "day-plan-model.mjs",
    "details-menu-back.js",
    "drag-edge-scroll.js",
    "drag-ghost.js",
@@ -48,6 +49,7 @@
    "google-connect-return.js",
    "guide-content.mjs",
    "home-first-reads.mjs",
+   "home-urgent-model.mjs",
    "input-kind.mjs",
    "keyboard-keys.js",
    "list-sync.mjs",
@@ -62,6 +64,7 @@
    "menu-model.mjs",
    "menu-sub-tabs.js",
    "menu-words.mjs",
+   "mind-anywhere.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "native-auth-bridge.js",
@@ -124,8 +127,8 @@
   ]
  },
  "home": {
-  "files": 267,
-  "kb": 3086,
+  "files": 270,
+  "kb": 3143,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -172,6 +175,8 @@
    "custom-words-boot.js",
    "date-field.js",
    "day-lines-model.mjs",
+   "day-plan-model.mjs",
+   "day-plan.js",
    "details-menu-back.js",
    "document-categories.js",
    "dom-patch.mjs",
@@ -260,6 +265,7 @@
    "menu-model.mjs",
    "menu-sub-tabs.js",
    "menu-words.mjs",
+   "mind-anywhere.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "my-organizations.js",
@@ -397,8 +403,8 @@
   ]
  },
  "basket": {
-  "files": 248,
-  "kb": 2932,
+  "files": 250,
+  "kb": 2961,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -449,6 +455,7 @@
    "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
+   "day-plan-model.mjs",
    "details-menu-back.js",
    "diary-data.js",
    "diary-doc.mjs",
@@ -537,6 +544,7 @@
    "menu-model.mjs",
    "menu-sub-tabs.js",
    "menu-words.mjs",
+   "mind-anywhere.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "my-organizations.js",
@@ -651,8 +659,8 @@
   ]
  },
  "calendar": {
-  "files": 202,
-  "kb": 2321,
+  "files": 205,
+  "kb": 2349,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -711,6 +719,7 @@
    "custom-words-boot.js",
    "data-freshness.js",
    "date-field.js",
+   "day-plan-model.mjs",
    "details-menu-back.js",
    "drag-edge-scroll.js",
    "drag-ghost.js",
@@ -748,6 +757,7 @@
    "guide-content.mjs",
    "home-first-reads.mjs",
    "home-read-model.js",
+   "home-urgent-model.mjs",
    "img-slot.js",
    "input-kind.mjs",
    "keyboard-keys.js",
@@ -766,6 +776,7 @@
    "menu-model.mjs",
    "menu-sub-tabs.js",
    "menu-words.mjs",
+   "mind-anywhere.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "native-auth-bridge.js",
@@ -859,8 +870,8 @@
   ]
  },
  "tasks": {
-  "files": 196,
-  "kb": 2317,
+  "files": 199,
+  "kb": 2344,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -905,6 +916,7 @@
    "custom-words-boot.js",
    "data-freshness.js",
    "date-field.js",
+   "day-plan-model.mjs",
    "details-menu-back.js",
    "drag-edge-scroll.js",
    "drag-ghost.js",
@@ -943,6 +955,7 @@
    "home-first-reads.mjs",
    "home-quick.js",
    "home-read-model.js",
+   "home-urgent-model.mjs",
    "icons.js",
    "input-kind.mjs",
    "input-line.mjs",
@@ -963,6 +976,7 @@
    "menu-model.mjs",
    "menu-sub-tabs.js",
    "menu-words.mjs",
+   "mind-anywhere.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "my-organizations.js",
@@ -1061,8 +1075,8 @@
   ]
  },
  "library": {
-  "files": 272,
-  "kb": 3197,
+  "files": 275,
+  "kb": 3225,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1108,6 +1122,7 @@
    "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
+   "day-plan-model.mjs",
    "details-menu-back.js",
    "document-categories.js",
    "document-category-editor.js",
@@ -1161,6 +1176,7 @@
    "height-resize-model.mjs",
    "height-resize.js",
    "home-first-reads.mjs",
+   "home-urgent-model.mjs",
    "html-frame.js",
    "hwp-drive.js",
    "icons.js",
@@ -1227,6 +1243,7 @@
    "menu-model.mjs",
    "menu-sub-tabs.js",
    "menu-words.mjs",
+   "mind-anywhere.js",
    "mobile-tab-selection.mjs",
    "my-features.js",
    "my-organizations.js",

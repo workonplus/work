@@ -75,7 +75,7 @@ test('대상 표 고르기: 사진 표 다섯은 사진 화면 파일만 쓰고,
   const appFiles = readdirSync(new URL('../../app/', import.meta.url)).filter(f => /\.(js|mjs)$/.test(f));
   const users = table => appFiles.filter(f => new RegExp(`rest/v1/${table}\\b`).test(read('app/' + f))).sort();
   // 사진 화면(끄는 화면)과 그 속 파일들. 이 묶음 밖 파일이 대상 표를 쓰기 시작하면 정책이 남기는 기능을 막을 수 있다.
-  const PHOTO_SCREEN = ['photo-info-edit.js', 'photo-tags.js', 'photo-words.js'];
+  const PHOTO_SCREEN = ['photo-alike.js', 'photo-info-edit.js', 'photo-tags.js', 'photo-words.js'];
   for (const table of PHOTO) for (const f of users(table)) assert.ok(PHOTO_SCREEN.includes(f), `${table}를 ${f}가 쓴다 — 남기는 화면인지 확인`);
   // 뺀 표와 그 까닭(남기는 화면이 쓴다). 까닭이 사라지면 설계 3-3대로 대상에 넣을 수 있다.
   assert.match(read('app/diary-data.js'), /from '\.\/photo-thumbs\.js'/, '하루 기록이 작은 그림 표를 쓴다');

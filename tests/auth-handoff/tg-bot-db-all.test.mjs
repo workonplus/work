@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase or production credentials. All data synthetic (가짜 클라이언트 id·가상지부·가상 습관).
-// TGBOT DB 모음: 봇 migration 일곱(20261226000000 바탕 → 010000 알림 → 010100 알림 예약 → 020000 둘러보기 → 030000 바로 넣기 → 040000 생활 → 050000 보고)을
+// TGBOT DB 모음: 봇 migration 여덟(20261226000000 바탕 → 010000 알림 → 010100 알림 예약 → 020000 둘러보기 → 030000 바로 넣기 → 040000 생활 → 050000 보고 → 060000 지난 약속 단추 열기)을
 // 번호 차례로 한 DB에 통째 적용하고(사전 확인 → 시험 적용 → 적용 → 사후 확인), 번호 거꾸로 짝 rollback으로 되돌려 처음 모양과 같은지 본다.
 // 앞 단계 20261225020000_slim_users_ai_off(기능 이름 24개)는 그 파일이 이 갈래에 있으면 실제 파일로, 없으면 같은 결과(이름 24개 + 기록 1행)를 손으로 만든다.
 // 앱 표는 최소 모양(합성)이고, 문지기·기록 함수·연결 표 migration(20261217180000)과 입력 도우미는 저장소 원문 그대로다.
@@ -24,7 +24,7 @@ const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
 // 승인형 workflow로 적용하는 여섯(번호 차례)과 SQL Editor 전용 하나(알림 예약 — Edge 배포 뒤에 적용하지만 여기서는 번호 자리에서).
 const STEPS=[['20261226000000','tg_bot_db'],['20261226010000','tgb_alerts'],['20261226010100','tgb_alert_cron','editor'],['20261226020000','tg_bot_browse'],
- ['20261226030000','tg_bot_reading_add'],['20261226040000','tg_bot_life'],['20261226050000','tgb_report_add']];
+ ['20261226030000','tg_bot_reading_add'],['20261226040000','tg_bot_life'],['20261226050000','tgb_report_add'],['20261226060000','tgb_commitment_close_open']];
 const SLIM='20261225020000_slim_users_ai_off';
 const CLAUDE='31000000-0000-4000-8000-0000000000c1',BOT='31000000-0000-4000-8000-0000000000b1';
 const SESSION_NEW='40000000-0000-4000-8000-000000000002',SESSION_B='40000000-0000-4000-8000-000000000003';
@@ -142,7 +142,7 @@ const prereq=`
   create policy app_mcp_write_log_owner_select on public.app_mcp_write_log for select to authenticated using (private.app_is_workspace_owner(workspace_id));
   create table public.app_tg_send_sessions(workspace_id uuid primary key, status text not null);
 
-  -- ── 앱 표(합성, 운영 칸 이름·정책 이름). 일곱 migration의 사전 조건과 함수가 닿는 칸만 ──
+  -- ── 앱 표(합성, 운영 칸 이름·정책 이름). 여덟 migration의 사전 조건과 함수가 닿는 칸만 ──
   create table public.app_profiles(user_id uuid primary key, view_prefs jsonb not null default '{}'::jsonb, meeting_name_sorts jsonb);
   ${ownerAll('app_spaces','spaces_owner')}
   alter table public.app_spaces add column name text, add column status text, add column deleted_at timestamptz;
@@ -168,6 +168,11 @@ const prereq=`
   ${ownerAll('app_ledger_records','ledger_owner')}
   create function public.app_ledger_commitment_close(p_id uuid, p_to text) returns jsonb language plpgsql security invoker set search_path = '' as
     $$ begin return pg_catalog.jsonb_build_object('ok', true, 'id', p_id, 'status', p_to); end $$;
+  -- 되돌리기도 이 시험에서는 빈 흉내다(실제 원문으로 보는 시험은 tg-bot-commitment-close-db.test.mjs).
+  create function public.app_ledger_commitment_close_undo(p_new_id uuid) returns jsonb language plpgsql security invoker set search_path = '' as
+    $$ begin return pg_catalog.jsonb_build_object('ok', true, 'id', p_new_id); end $$;
+  revoke all on function public.app_ledger_commitment_close_undo(uuid) from public, anon;
+  grant execute on function public.app_ledger_commitment_close_undo(uuid) to authenticated;
   create function public.app_meeting_set_links(p_id uuid, p_base timestamptz, p_links jsonb) returns jsonb language plpgsql security invoker set search_path = '' as
     $$ begin return pg_catalog.jsonb_build_object('ok', true, 'id', p_id); end $$;
   revoke all on function public.app_ledger_commitment_close(uuid, text), public.app_meeting_set_links(uuid, timestamptz, jsonb) from public, anon;
@@ -265,7 +270,7 @@ const writeEntry=`
   end $$;
   revoke all on function public.app_mcp_write(text, jsonb) from public, anon, service_role;
   grant execute on function public.app_mcp_write(text, jsonb) to authenticated;`;
-// 카탈로그 지문(줄 값 없음): 함수·표·칸·제약·정책·트리거·색인·예약·migration 기록. 일곱을 적용하기 전과 모두 되돌린 뒤가 같아야 한다.
+// 카탈로그 지문(줄 값 없음): 함수·표·칸·제약·정책·트리거·색인·예약·migration 기록. 여덟을 적용하기 전과 모두 되돌린 뒤가 같아야 한다.
 const FINGERPRINT=`
   select 'function' as kind, p.oid::regprocedure::text as name, md5(pg_get_functiondef(p.oid)) || ':' || coalesce(p.proacl::text, '') as def
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private') and p.prokind = 'f'
@@ -282,7 +287,7 @@ const FINGERPRINT=`
   union all select 'history', version, name from supabase_migrations.schema_migrations
   order by 1, 2, 3`;
 
-test('tg bot db all: seven migrations applied in order on one database, postchecks, tools run, undo for habit and plant rows, rollbacks in reverse restore the start',{timeout:420000},async t=>{
+test('tg bot db all: eight migrations applied in order on one database, postchecks, tools run, undo for habit and plant rows, rollbacks in reverse restore the start',{timeout:420000},async t=>{
  const directory=await mkdtemp(join(tmpdir(),'tg-bot-all-pg-')),sock=createServer();await new Promise(r=>sock.listen(0,'127.0.0.1',r));const port=sock.address().port;await new Promise(r=>sock.close(r));
  const password=randomBytes(24).toString('hex'),cluster=new EmbeddedPostgres({databaseDir:directory,user:'postgres',password,port,persistent:false,createPostgresUser:false,initdbFlags:['--encoding=UTF8','--locale=C'],postgresFlags:['-h','127.0.0.1','-c','log_statement=none','-c','log_min_error_statement=panic'],onLog:()=>{},onError:()=>{}});
  let pool;
@@ -345,7 +350,7 @@ test('tg bot db all: seven migrations applied in order on one database, postchec
   });
 
   const start=(await pool.query(FINGERPRINT)).rows;
-  await t.test('steps 1-7: each migration passes its precheck, dry-run, apply and postcheck on top of the ones before it',async()=>{
+  await t.test('steps 1-8: each migration passes its precheck, dry-run, apply and postcheck on top of the ones before it',async()=>{
    let id=9900;
    for(const [version,name,how] of STEPS){
     const stem=version+'_'+name,[precheck,postcheck]=await Promise.all([pair(stem,'precheck.sql'),pair(stem,'postcheck.sql')]);
@@ -363,10 +368,11 @@ test('tg bot db all: seven migrations applied in order on one database, postchec
     assert.equal(await count('select count(*)::int n from supabase_migrations.schema_migrations where version=$1 and name=$2',[version,name]),1,stem);
    }
    // 앞 migration의 사후 확인이 뒤 migration 때문에 깨지지 않는다(바탕은 자리 함수 수를 보므로 빼고 본다).
-   for(const [version,name] of STEPS.slice(1))assert.deepEqual(no(await readOnly(await pair(version+'_'+name,'postcheck.sql'))),[],version+' postcheck after all');
+   // 알림의 '스위치 처음 값 꺼짐' 한 항목만 예외: 지난 약속 단추 열기(060000)가 일부러 켜짐으로 바꾼다.
+   for(const [version,name] of STEPS.slice(1))assert.deepEqual(no(await readOnly(await pair(version+'_'+name,'postcheck.sql'))),version==='20261226010000'?['switch column default off']:[],version+' postcheck after all');
   });
 
-  await t.test('after all seven: no bot tool is left NOT_READY, Claude is refused everywhere, the bot key reaches every tool',async()=>{
+  await t.test('after all eight: no bot tool is left NOT_READY, Claude is refused everywhere, the bot key reaches every tool',async()=>{
    const left=(await pool.query("select proname from pg_proc where pronamespace='private'::regnamespace and proname like 'app\\_mcp\\_w\\_tgb\\_%' and prosrc ~ 'NOT_READY' order by 1")).rows.map(r=>r.proname);
    assert.deepEqual(left,[]);
    const tools=(await pool.query("select unnest(private.app_mcp_write_ext_tools()) as t")).rows.map(r=>r.t).filter(x=>x.startsWith('tgb_'));assert.equal(tools.length,26);
@@ -385,9 +391,9 @@ test('tg bot db all: seven migrations applied in order on one database, postchec
     try{const r=await write(key(BOT),tool,{});seen[tool]=r&&r.ok===false?'refused':'ok';}catch(e){seen[tool]=e.message;}
     await age();await pool.query("update public.app_mcp_read_log set called_at=called_at-interval '2 minutes'");
    }
-   // 빈 입력으로 불렀을 때 봇 열쇠가 받는 답: 됨 또는 입력·대상 오류뿐(문지기 거절·준비 안 됨·없는 표/함수 오류가 아니어야 한다). tgb_commitment_close만 닫혀 있다.
+   // 빈 입력으로 불렀을 때 봇 열쇠가 받는 답: 됨 또는 입력·대상 오류뿐(문지기 거절·준비 안 됨·없는 표/함수 오류가 아니어야 한다). tgb_commitment_close도 열려 있다(060000).
    const allowed=['ok','refused','BAD_INPUT','NOT_FOUND'];
-   const bad=Object.entries(seen).filter(([tool,v])=>tool==='tgb_commitment_close'?v!=='NOT_ALLOWED':!allowed.includes(v));
+   const bad=Object.entries(seen).filter(([,v])=>!allowed.includes(v));
    assert.deepEqual(bad,[],JSON.stringify(seen));
    t.diagnostic('bot key, empty input: '+JSON.stringify(seen));
   });

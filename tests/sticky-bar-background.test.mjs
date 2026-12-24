@@ -10,6 +10,7 @@ const APP = new URL('../app/', import.meta.url);
 
 // 파일 → 고른이(끝부분) → 흰색이 맞는 까닭. 고른이는 규칙 앞부분의 마지막 줄(공백 정리)과 같아야 한다.
 const WHITE_OK = {
+  'agreement-library.css': { '.ag-lhead': '합의서 모음 창(흰 상자) 안 문서·조항 칸의 제목 줄' },
   'base-ui.css': {
     '.topbar': 'Web2 안에서는 안 보이는 옛 머리 줄(team.css가 숨김). 흰 머리 줄 자체가 상자',
     '.modal-foot': '창(.modal-card) 안 아래 버튼 줄',
@@ -54,6 +55,7 @@ const WHITE_OK = {
 const BOTTOM_WHITE_OK = {
   'base-ui.css': { '.hl-bar': '둥근 모서리·그림자로 떠 있는 원문 고른 글 줄(화면 폭 띠가 아님)' },
   // (HOME-잊지말기줄하단의 홈 잊지 말기 띠는 HOME-오늘한장 TODAY-1, 2026-12-12 사용자 결정 7로 없앴다 — 표에서도 뺌.)
+  'occasions.css': { '.occ-layer': '경조사 한 건·쓰기 창(폰은 화면 위에서 아래 탭까지 다 덮는 흰 창, PC는 오른쪽 그림자 판 — 띠가 아님)' },
   'files.css': {
     '.fx-prev': '폰 미리보기 창(화면 전체를 덮는 흰 창)',
     '.fx-askbox': '묻기 칸(그림자로 떠 있는 작은 창)',

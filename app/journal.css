@@ -1400,3 +1400,34 @@
 #appView #homeView .journal-urgent-list[hidden]{ display:none; }
 #appView #homeView .journal-urgent-late{ color:var(--kptu-danger); font-size:var(--ds-text-meta); }
 #appView #homeView .journal-review-line + .journal-review-line{ border-top:var(--ds-line-width) solid var(--ds-line); }
+
+/* DAY-열고닫기(고른 안 docs/design/approved/day-open-close.md): 급한 것 줄 오른쪽 끝 입구와 그 자리에서 펼치는 한 장. 새 카드·알약 없이 글자 단추(고른 것은 굵게 + 아래 줄).
+   입구가 있을 때만 줄이 [숫자 칸 | 입구] 두 조각(.journal-urgent-row)이 된다. 줄 높이는 --ds-compact-height 그대로라 입구가 있어도 줄이 높아지지 않는다.
+   한 장은 폰 한 단, 폴드·PC(600px~) 두 단. 넷째 [꼭] 안내 자리는 처음부터 잡혀 있다(줄이 튀지 않게). 닫음·건너뜀에 색이 없다. */
+#appView #homeView .journal-urgent-row{ display:flex; align-items:center; min-height:var(--ds-compact-height); }
+#appView #homeView .journal-urgent-row > .journal-urgent-line{ flex:1 1 auto; width:auto; min-width:0; overflow:hidden; }
+#appView #homeView .journal-day-plan-entry{ flex:none; display:inline-flex; align-items:center; gap:4px; box-sizing:border-box; min-height:var(--ds-compact-height); margin:0; padding:0 var(--ds-row-pad-x,10px);
+  border:0; border-radius:var(--ds-radius-box); background:transparent; box-shadow:none; color:var(--kptu-ink); font:inherit; font-size:var(--ds-text-row); white-space:nowrap; cursor:pointer; }
+#appView #homeView .journal-day-plan-entry[aria-expanded="true"]{ font-weight:var(--ds-weight-strong); }
+#appView #homeView .journal-day-plan-entry:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:-2px; }
+#appView #homeView .journal-day-plan-go{ color:var(--kptu-muted); }
+#appView #homeView .journal-day-plan{ display:grid; grid-template-columns:minmax(0,1fr); gap:var(--ds-gap-pane); padding:6px var(--ds-row-pad-x,10px) 8px; border-top:var(--ds-line-width) solid var(--ds-line); }
+@media(min-width:600px){ #appView #homeView .journal-day-plan:not([data-day-plan-one]){ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+#appView #homeView .journal-day-plan-col{ min-width:0; }
+#appView #homeView .journal-day-plan-part + .journal-day-plan-part{ margin-top:8px; }
+#appView #homeView .journal-day-plan-note{ margin:0; font-size:var(--ds-text-row); line-height:1.5; overflow-wrap:anywhere; }
+#appView #homeView .journal-day-plan-row{ align-items:center; }
+#appView #homeView .journal-day-plan-tag{ color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+/* 줄 단추([꼭]·[준비됨])는 공용 ④ 칩(button.ds-chip — 모양·누르는 범위 44px·고른 표시는 ui-standard.css 한 곳). 여기서는 자리만 잡는다. */
+#appView #homeView .journal-day-plan-act{ flex:none; }
+@media(hover:hover){ #appView #homeView .journal-day-plan-entry:hover span:first-child{ text-decoration:underline; text-underline-offset:3px; } }
+#appView #homeView .journal-day-plan-foot{ display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:var(--ds-compact-height); margin-top:6px; }
+#appView #homeView .journal-day-plan-full{ color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+/* 퇴근 전 정리: 줄 단추 셋(내일로·기한 바꾸기·안 하기)은 좁으면 제목 아래로 내려간다(가로 넘침 없음). 한 줄 칸은 공용 입력 모양 그대로 폭만 채운다.
+   닫은 뒤 줄 글은 보통 글자색 한 줄(색·표시 없음), 길면 말줄임. */
+#appView #homeView .journal-day-plan-left{ flex-wrap:wrap; }
+#appView #homeView .journal-day-plan-acts{ flex:none; display:inline-flex; align-items:center; gap:2px; margin-left:auto; }
+@media(max-width:599px){ #appView #homeView .journal-day-plan-left .journal-item-body{ flex:1 1 60%; } }
+#appView #homeView .journal-day-plan-input{ display:block; box-sizing:border-box; width:100%; margin:0; font:inherit; font-size:var(--ds-text-row); }
+#appView #homeView .journal-day-plan-full.is-error{ color:var(--kptu-danger); }
+#appView #homeView .journal-day-plan-shut{ flex:1 1 auto; min-width:0; padding:0 var(--ds-row-pad-x,10px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--ds-text-row); }

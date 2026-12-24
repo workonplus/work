@@ -25,6 +25,17 @@ export const NOT_BACKED = Object.freeze({
   app_input_drafts: '입력 창에 쓰던 글의 임시 보관. 저장·닫기 때 지우고 7일 뒤 사라지며, 저장한 글은 본 기록 표에 있다(표 권한이 없어 읽을 수도 없음)',
   app_board_share_pages: '보드 링크 공유의 사본과 본 횟수. 원본은 보드(상자·선·노트)에 있고 [다시 공유]하면 새로 만들어진다(사본 칸은 화면 권한으로 읽을 수도 없음)',
   app_photo_face_nots: "사진 '사람' 묶기의 '이 사람 아님' 표시. 얼굴 자료는 파일로 내보내지 않는다(docs/design/photo-people.md 4-4절)",
+  app_tg_group_candidates: '텔레그램 [+ 단체방]에서 찾은 방 후보. 60분만 쓰는 임시 줄이고 다시 찾으면 생긴다. 고른 방은 주소록에 있다(표 권한이 없어 읽을 수도 없음)',
+  app_bargaining_hints: "'교섭 건에 넣을까요?' 후보. 넣은 날짜는 교섭 건에 있고, 후보는 수집한 대화에서 다시 찾아 넣는다",
+  app_mind_pauses: "생활 › 마음챙김 칸의 '잠깐 멈춤'. 이 칸에 적은 글은 이 칸에만 둔다(모두 삭제하면 드라이브에 사본이 남지 않게). 백업 종류로 더할지는 따로 정한다(docs/design/mind-tab.md 3-4절)",
+  app_mind_controls: '생활 › 마음챙김 칸의 두 칸 적기. 까닭은 app_mind_pauses와 같다',
+  app_mind_moods: '생활 › 마음챙김 칸의 하루 낱말. 까닭은 app_mind_pauses와 같다',
+  app_mind_texts: '생활 › 마음챙김 칸의 내 말·담은 말·내 구절. 까닭은 app_mind_pauses와 같다',
+  app_mind_prefs: '생활 › 마음챙김 칸의 알림 켬 설정 한 줄(기록이 아님)',
+  app_occasion_people: "생활 '경조사' 칸의 사람(이름·관계). 1판은 본인 로그인으로만 읽는 표라(서버 열쇠 권한 없음) 백업이 읽을 길이 없다 — 백업에 넣을지는 따로 정한다(docs/design/approved/occasions.md)",
+  app_occasions: "생활 '경조사' 칸의 경조사. 위와 같은 까닭",
+  app_occasion_money: "생활 '경조사' 칸의 낸 돈·받은 돈. 위와 같은 까닭",
+  app_goals: "생활 '준비' 칸의 목표. 1판은 본인 로그인으로만 읽는 표라(서버 열쇠 권한 없음) 백업이 읽을 길이 없다 — 백업에 넣을지는 따로 정한다(docs/design/approved/goals-tab.md)",
   // 텔레그램 봇(TGBOT)의 상태 표: 기록이 아니라 연결 상태·한 번 쓰는 값이다. 기록은 노트·조직·사업 등 본 기록 표에 있다(표 권한이 없어 읽을 수도 없음).
   app_tg_bot_links: '텔레그램 봇 연결 상태(묶인 방·시각). 끊으면 비우고 앱에서 다시 연결한다',
   app_tg_bot_keys: '텔레그램 봇 갱신 열쇠의 암호문. 비밀값이라 파일로 내보내지 않는다(다시 연결하면 새로 생김)',
@@ -75,6 +86,7 @@ export const CATEGORIES = Object.freeze([
     { name: 'app_bargaining_mandates', label: '교섭 위임', ...ws },
     { name: 'app_bargaining_ratifications', label: '교섭 찬반투표', ...ws },
     { name: 'app_bargaining_case_files', label: '교섭 파일 목록', ...ws },
+    { name: 'app_bargaining_clauses', label: '합의서 조항', ...ws }, // 표가 아직 없으면 handler가 건너뜀
   ] },
   { key: 'plans', label: '일정 · 할 일', note: '구글에 이미 있음', tables: [
     { name: 'app_record_links', label: '일정·할 일 연결', ...ws },

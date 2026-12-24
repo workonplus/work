@@ -34,7 +34,7 @@ const routeStyles={
   projects:['./project-system-v3.css','./record-sheet.css','./markdown-view.css','./google-tasks.css','./area-org-picker.css','./basket-picker.css','./choice-sheet.css','./folder-look.css','./folder-tree.css','./row-swipe.css','./od-link.css','./link-line.css','./ui-standard.css'],
   library:['./filter-chips.css','./choice-sheet.css','./library-upload.css','./folder-tree.css','./compact-list.css','./markdown-view.css','./folder-look.css','./list-edit.css','./area-org-picker.css','./row-swipe.css','./marquee-select.css','./od-link.css','./folder-dest-sheet.css','./record-sheet.css','./link-line.css','./ui-standard.css'],
   meetings:['./filter-chips.css','./weekly-org-lines.css','./biz-summary.css','./choice-sheet.css','./od-link.css','./month-cal.css','./meeting-ui.css','./markdown-view.css','./ed-doc.css','./google-tasks.css','./area-org-picker.css','./todo-radar.css','./basket-picker.css','./folder-look.css','./folder-tree.css','./row-swipe.css','./memo-thread.css','./link-line.css','./ui-standard.css'],
-  team:['./suborganizations.css','./weekly-org-lines.css','./workplace-detail.css','./bargaining-cases.css','./library-upload.css','./basket-picker.css','./markdown-view.css','./ed-doc.css','./record-sheet.css','./google-tasks.css','./area-org-picker.css','./list-edit.css','./ui-standard.css'],
+  team:['./suborganizations.css','./weekly-org-lines.css','./workplace-detail.css','./bargaining-cases.css','./agreement-library.css','./library-upload.css','./basket-picker.css','./markdown-view.css','./ed-doc.css','./record-sheet.css','./google-tasks.css','./area-org-picker.css','./list-edit.css','./ui-standard.css'],
   hwp:['./hwp-lab.css','./ui-standard.css'],
   profile:['./profile-settings.css','./home-quick.css','./ui-standard.css'],
   // UIU3(요청 3638 ① B): 설정 화면(?view=settings) — 내 프로필과 같은 설정 줄 부품(ui-standard.css UI-설정줄).
@@ -47,7 +47,11 @@ const routeStyles={
   // LIFE-L1: [생활] 세 칸(습관·옷장·식물) — 습관은 홈 습관 시트와 같은 카드 모양(habit-view·home-repeat)
   habits:['./journal.css','./life.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   wardrobe:['./life.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
+  mind:['./life.css','./mind.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
+  occasions:['./life.css','./occasions.css','./od-link.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   plants:['./life.css','./od-link.css','./marquee-select.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
+  // GOALS-TAB: 생활 › 준비(생활 두 칸 틀 life.css + 이 칸의 줄 모양 goals.css)
+  goals:['./life.css','./goals.css','./od-link.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   recs:['./recs.css','./folder-look.css','./folder-tree.css','./ui-standard.css'],
   // OUTSIDE-글상세·관심환류 ③: Now 한 메뉴(사회운동·뉴스·보관·문장 찾기 탭 + 글 상세). 옛 news 화면은 Now [뉴스] 탭.
   outside:['./od-link.css','./outside-statements.css','./news-clipping.css','./row-swipe.css','./library-upload.css','./now.css','./ed-doc.css','./news-mark-rows.css','./folder-look.css','./folder-tree.css','./folder-dest-sheet.css','./memo-thread.css','./ui-standard.css'],
@@ -222,6 +226,17 @@ async function outside(){ await module('./outside-statements.js'); await module(
 async function life(){ await module('./life.js'); return {ok:true} }
 // LIFE-L3: 식물은 첫 그림 약속(__KPTU_PLANTS_READY__)을 기다린 뒤에야 화면을 보인다 — 목록은 받은 자료로 한 번에 그린다(RULE-한번에그리기).
 async function plants(){ await module('./life.js'); await screen('./life-plants.js','__KPTU_PLANTS_READY__'); return {ok:true} }
+// MIND-TAB: 마음챙김도 첫 그림 약속(__KPTU_MIND_READY__)을 기다린 뒤에 보인다 — 첫 화면은 받은 자료로 한 번에 그린다.
+// 표가 아직 없거나(DB 적용 전) 서버가 거절하면(__KPTU_MIND_MISSING__) 기능 키가 없을 때와 같이 홈으로 보내고 불러온 것으로 치지 않는다.
+async function mind(){
+  await module('./life.js'); await screen('./mind.js','__KPTU_MIND_READY__');
+  if(window.__KPTU_MIND_MISSING__){ window.KPTURouter?.go?.('home',{replaceUrl:true}); return {ok:false,denied:true} }
+  return {ok:true}
+}
+// OCCASIONS: 경조사도 첫 그림 약속(__KPTU_OCCASIONS_READY__)을 기다린 뒤에 보인다 — 목록은 받은 자료로 한 번에 그린다.
+async function occasions(){ await module('./life.js'); await screen('./occasion-view.js','__KPTU_OCCASIONS_READY__'); return {ok:true} }
+// GOALS-TAB: 생활 › 준비도 첫 그림 약속(__KPTU_GOALS_READY__)을 기다린 뒤에 보인다(목록·공식 날짜·이어 둔 할 일 상태를 다 받아 한 번에 그림).
+async function goals(){ await module('./life.js'); await screen('./goal-view.js','__KPTU_GOALS_READY__'); return {ok:true} }
 async function files(){ await screen('./files.js','__KPTU_FILES_READY__'); return {ok:true} }
 // UI-업데이트기록입구: [업데이트 기록](?view=updates, 계정 메뉴 [내 프로필] 아래). loadAll에 넣지 않고 열 때만 불러온다(모듈이 #updatesView를 만든다).
 // UPDATE-기록숨김: 지금은 아래 VIEW_ALIAS·라우터가 updates를 홈으로 돌려 이 불러오기가 불리지 않는다(다시 켤 때를 위해 둔다).
@@ -243,7 +258,7 @@ async function reading(){ await screen('./reading.js','__KPTU_READING_READY__');
 async function lock(){ await module('./lock-ui.js'); return {ok:true} }
 // UIU3(요청 3638 ① B, 2026-12-10 사용자 결정): [⚙ 설정](?view=settings, 오른쪽 위·폰 [메뉴] 창). 열 때만 불러온다(모듈이 #settingsView를 만들고, 운영자 줄 판정을 받은 뒤 한 번에 그린다 — 첫 그림 약속 __KPTU_SETTINGS_READY__).
 async function settings(){ await screen('./settings-view.js','__KPTU_SETTINGS_READY__'); return {ok:true} }
-const loaders={home,weekly,basket,calendar,tasks,diary,projects,library,meetings,team:organizations,hwp:hwpLab,profile,search,photos,calls,telegram,arsenal,habits:life,wardrobe:life,plants,recs,outside,files,updates,whatsnew,review,feedback,signups,blog,reading,lock,settings};
+const loaders={home,weekly,basket,calendar,tasks,diary,projects,library,meetings,team:organizations,hwp:hwpLab,profile,search,photos,calls,telegram,arsenal,habits:life,wardrobe:life,plants,mind,occasions,goals,recs,outside,files,updates,whatsnew,review,feedback,signups,blog,reading,lock,settings};
 // Retired addresses that open another view (옛 시험판 ?view=hwp-lab → hwp, 새 주소 ?view=reports → meetings 화면, 옛 ?view=media(성명·보도자료) → 자료실). The router uses the same map.
 // NOTE-게시 ③: 옛 [공유 페이지] 화면(?view=pages)은 없앴다 — 노트(정리함 노트 쪽, 라우터 ALIAS_SUB)를 연다.
 // UPDATE-기록숨김(2026-11-28 사용자 결정): 업데이트 기록 화면은 입구를 뺐다 — ?view=updates는 홈(라우터 VIEW_ALIAS와 같은 값, 처음 여는 주소도 화면 모듈을 받지 않음).
@@ -254,8 +269,9 @@ const VIEW_ALIAS={updates:'home',help:'home','hwp-lab':'hwp',reports:'meetings',
 // (메뉴 myFeaturesOrNull 규칙과 같음). 화면 판정은 편의일 뿐 보안이 아니다: 자료 읽기·쓰기는 서버(RLS·함수·Edge)가 같은 키로 막는다(그대로).
 // 운영자 전용 화면을 새로 만들면 여기에 한 줄 더한다(tests/screen-open-once.test.mjs가 표를 지킨다).
 // OPS-생활주간운영자만(요청 4882번): [생활] 세 화면은 'life', [주간 보고]는 'weekly_report'(menu-model.mjs LIFE_FEATURE·WEEKLY_FEATURE와 같은 글자).
-// 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기·한글 편집은 전체 기능(full_app — 통화 작업공간도 전체 기능으로 봄, full-app.mjs)만.
-const VIEW_FEATURES={outside:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',weekly:'weekly_report',files:'full_app',photos:'full_app',review:'full_app',hwp:'full_app'};
+// 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기·한글 편집은 전체 기능(full_app — 통화 작업공간도 전체 기능으로 봄, full-app.mjs)만.MIND-TAB: [마음챙김]은 'full_app'(전체 기능 작업공간 전용 — menu-model.mjs MIND_FEATURE와 같은 글자).
+// OCCASIONS: [경조사]는 'full_app'(전체 기능 작업공간 전용 — menu-model.mjs OCCASION_FEATURE와 같은 글자).
+const VIEW_FEATURES={outside:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',mind:'full_app',occasions:'full_app',weekly:'weekly_report',files:'full_app',photos:'full_app',review:'full_app',hwp:'full_app',goals:'full_app'};
 async function featureAllowed(key){
   const need=VIEW_FEATURES[key];
   if(!need)return true;
@@ -319,7 +335,7 @@ const warmModules={
   calls:/*static-chain*/['./call-feed.js'],
   telegram:/*static-chain*/['./telegram-feed.js'],
   photos:/*static-chain*/['./photos.js'],
-  habits:/*static-chain*/['./life.js'], wardrobe:/*static-chain*/['./life.js'], plants:/*static-chain*/['./life.js','./life-plants.js'],
+  habits:/*static-chain*/['./life.js'], wardrobe:/*static-chain*/['./life.js'], plants:/*static-chain*/['./life.js','./life-plants.js'], mind:/*static-chain*/['./life.js','./mind.js'], occasions:/*static-chain*/['./life.js','./occasion-view.js'], goals:/*static-chain*/['./life.js','./goal-view.js'],
   outside:/*static-chain*/['./outside-statements.js','./news-clipping.js'],
   files:/*static-chain*/['./files.js'],
   reading:/*static-chain*/['./reading.js']

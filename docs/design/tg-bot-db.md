@@ -38,6 +38,7 @@
 
 - 봇이 아닌 연결(일반·사진)에는 `tgb_*`가 모두 `NOT_ALLOWED`이고 `app_mcp_write_tools()` 답의 `tgb`도 거짓이다.
 - `tgb_commitment_close`(지난 약속 [지킴]·[됐어]의 봇 판)는 자리만 있고 **서버 스위치로 닫혀 있다**: 문지기가 운영자 기능 표의 `tgb_commitment_close` 줄을 요구하는데, 지금은 그 이름을 표가 받지 않으므로 누구에게도 열리지 않는다(`NOT_ALLOWED`). 열려면 CC·사용자 확인 뒤 이름을 더하는 migration과 줄 넣기가 따로 필요하다.
+  - **2026-12-24 사용자 결정으로 연다**: `20261226060000_tgb_commitment_close_open`이 그 줄을 뺀다(아래 13절). 바탕 migration 글자는 그대로 두고 뒤 migration이 함수를 다시 만든다.
 - 상한(연결마다 따로 — 사실: `20261217180000`부터 `(작업공간, client_key)` 기록만 센다. 봇은 Claude 몫을 깎지 않는다)
   - 쓰기: 1분 10번·하루 100번(모든 연결 같음). `tgb_google_gate`의 쓰기도 여기에 든다.
   - 읽기: 일반 연결 1분 20번·하루 300번 그대로, **봇 연결은 1분 60번·하루 300번**(하루 몫은 일반 연결과 같다). 읽기 `tgb_*`·`tgb_google_gate`의 읽기가 여기에 든다. 예약은 Edge가 `app_tg_bot_alerts_wake()` 목록(깰 시각이 된 사람)만 돌려 알림이 쓰는 읽기는 하루 40번 안팎이다(전체를 5분마다 돌리면 288번이라 처음에는 3,000으로 제안했었다). 1분 60번은 목록 넘기기 한 번에 읽기 1~2번이 들어서다.
@@ -60,7 +61,7 @@
 | 갈래 | 읽기 | 쓰기 |
 | --- | --- | --- |
 | 2-db(구현함) | `tgb_names_find`, `tgb_recent_targets` | `tgb_undo`, `tgb_google_gate`(읽기·쓰기 둘 다) |
-| 6-alerts | `tgb_alerts_get`, `tgb_alerts_due`, `tgb_waiting_list`, `tgb_meeting_brief` | `tgb_alerts_set`, `tgb_alert_time_set`, `tgb_alert_mark`, `tgb_commitment_close`(닫힘) |
+| 6-alerts | `tgb_alerts_get`, `tgb_alerts_due`, `tgb_waiting_list`, `tgb_meeting_brief` | `tgb_alerts_set`, `tgb_alert_time_set`, `tgb_alert_mark`, `tgb_commitment_close`(바탕·알림까지는 닫힘, 060000에서 열림) |
 | 7-browse | `tgb_library_list`, `tgb_library_find`, `tgb_library_file`, `tgb_note_folders`, `tgb_notes_list`, `tgb_note_open` | `tgb_library_file_add` |
 | 8-capture | — | `tgb_reading_add` |
 | 9-life | `tgb_habits_week`, `tgb_plants_list` | `tgb_habit_set`, `tgb_plant_add`, `tgb_plant_record_add` |
@@ -226,3 +227,20 @@
 | `tgb_undo {kind, id}` | 그대로 + `kind: 'report'`, 선택 칸 `version`·`day`. `habit`·`plant_record`는 생활 migration이 채움(5판) |
 | `link_find`의 자동 잠금 답 `NONE`(4판) | `LOCKED`(5판) |
 | `link_save`·`unlink`가 봇 줄 스위치를 켜고 끔(1·2판) | 켜고 끄지 않음 — SQL로만 |
+
+## 13. 지난 약속 [지킴]·[됐어] 봇 단추 열기 (`20261226060000_tgb_commitment_close_open`, 2026-12-24 사용자 결정)
+
+- **여는 조건: `tg_bot` 키 하나.** 별도 기능 이름(`tgb_commitment_close`)은 만들지 않는다. 까닭: 이 도구는 봇 연결(`kind 'bot'`, 줄·켜기·쓰기 스위치 모두 SQL로만)만 쓰고, 봇 연결은 `tg_bot` 키가 있는 작업공간에서만 문지기를 지난다 — 이미 운영자 작업공간 하나로 묶여 있다. 새 이름을 더하려면 기능 이름 제약을 통째로 다시 만들어야 해서(25개를 하나도 빼지 않기) 다른 migration과 엇갈릴 위험만 는다.
+- **바꾸는 것 넷**(모두 앞 글자 md5를 확인한 뒤 다시 만들고, rollback은 앞 글자 그대로 되돌린다):
+  1. `private.app_mcp_write_gate`: `tgb_commitment_close`만 따로 막던 줄을 뺀다. 봇 도구는 봇 연결만·봇 연결은 봇 목록만·상한은 그대로다.
+  2. `app_tg_bot_alert_state.promise_close_on`: 처음 값과 있는 줄을 켜짐으로. 이 칸은 **끄는 스위치**로 남는다 — API 역할은 여전히 못 고치고, SQL로 `false`를 넣은 작업공간만 `CLOSED`.
+  3. `tgb_alerts_due`·`tgb_waiting_list`: 설정 줄이 없을 때 `can_close`를 켜짐으로.
+  4. `tgb_commitment_close`: 줄이 없으면 열림 + 되돌리기.
+- **`tgb_commitment_close {id, to}`**: `to`는 `fulfilled`·`cancelled`·`undo`.
+  - 닫기: `public.app_ledger_commitment_close(id, to)`만 부른다(주인만·기다리는 약속만·대체 아닌 것만, 옛 줄은 대체됨 + 상태만 바꾼 새 줄). 답의 `id`가 새 약속 id다.
+  - 되돌리기(`to='undo'`, `id` = 닫을 때 받은 새 약속 id): 이 봇 연결이 10분 안에 닫은 기록(`app_mcp_write_log`의 `close` 줄)이 있고 아직 되돌리지 않았을 때만 `public.app_ledger_commitment_close_undo(id)`를 부른다(새 약속은 폐기, 옛 약속은 기다림으로). 앱·다른 연결이 닫은 것, 10분 지난 것, 두 번째 누름은 `NOT_FOUND`.
+  - 거절 코드: 남의 것·없는 것 `NOT_FOUND`, 이미 닫힘·그사이 앱에서 바뀜 `CHANGED`, 꺼 둔 작업공간 `CLOSED`, 봇이 아닌 연결 `NOT_ALLOWED`. 원장 표를 이 함수가 직접 고치지 않고, 지우기는 없다.
+  - 닫기·되돌리기 모두 쓰기 기록에 남고 쓰기 상한(분 10·하루 100)에 센다.
+- **되돌리기 차례**: 이 파일 → 알림(`20261226010000`) → 바탕(`20261226000000`). 알림·바탕 rollback은 이 기록이 있으면 멈춘다(바탕의 '뒤 migration' 범위를 `<= 20261226060000`으로 넓혔다).
+- **앞 파일 사후 확인과의 관계**: 알림 사후 확인의 'switch column default off' 한 항목은 이 파일을 적용한 뒤에는 '아니오'가 된다(일부러 바꾼 것). 알림 사후 확인은 알림을 적용한 바로 뒤에만 돌린다.
+- 시험: `tests/auth-handoff/tg-bot-commitment-close-db.test.mjs`(원장 틀과 닫기·되돌리기 함수는 저장소 원문), `tests/auth-handoff/tg-bot-db-all.test.mjs`(여덟 통째 적용·거꾸로 되돌리기), `tests/tg-bot-alerts.test.mjs`(단추).
