@@ -111,7 +111,7 @@ import {fillGestureArea, settleGestureAreas} from './gesture-fill.js';
 import {originKey} from './diary-list-model.mjs';
 import {SELECT_MAX, PAGE_SIZE, STAR_CHUNK, FILTER_TEXT, DOWNLOAD_MAX, SHARE_MAX, validTab, TABS, TAB_TEXT, PEOPLE_TAB, PEOPLE_TAB_TEXT, validFilter, monthKey, prevMonth, nextMonth, groupByDay, dayHead, starPlan,
   colsFor, stepPhotoCols, parsePhotoView, toItem, appendItems, durationLabel, monthBar, monthAt, parseMonth, monthLabelKo, yearTicks, yearLabels, RAIL_YEAR_GAP, RAIL_YEAR_LABEL_H, monthCursor, dayCursor, calendarFromDays, chunks,
-  takeItems, putItems, DEFAULT_SORT, SORT_TEXT, sortCompare, sortByDay, sortChoices, photoViewValue, burstGroups, burstCellIds, burstSpan} from './photos-model.mjs';
+  takeItems, putItems, oldShots, oldShotCutoff, oldShotsText, DEFAULT_SORT, SORT_TEXT, sortCompare, sortByDay, sortChoices, photoViewValue, burstGroups, burstCellIds, burstSpan} from './photos-model.mjs';
 import {word} from './brand/brand.mjs';
 import {setDragGhostImage} from './drag-ghost.js'; // S70-79 STD-끌기모양: 끄는 사진은 공용 이름 조각 하나
 import {installDragEdgeScroll} from './drag-edge-scroll.js';
@@ -1118,6 +1118,8 @@ function paintListNow({full = false} = {}) {
   if (tab === 'all' && level !== 'day') return; // 월·연 보기는 renderZoom이 그린다(한 화면 한 그리기)
   const g = listGate();
   if (g) { rendered = 0; renderedIds = []; body.innerHTML = g; paintRail(); return; }
+  // 스크린샷 정리 줄(D①): 처음 한 번은 지난 스크린샷 수를 받은 뒤 목록을 그린다(줄이 나중에 끼어들지 않게). 그 뒤 다시 셀 때는 보이던 줄 그대로 두고 글자만 바꾼다.
+  if (oldShotsWanted() && askOldShots() && !oldShot) { rendered = 0; renderedIds = []; body.innerHTML = waitHtml({rows:4, h:72}); paintRail(); return; }
   let list = body.querySelector('[data-photos-list]');
   // 앞에 그린 칸이 그대로인지(출처가 늦게 보낸 같은 사진을 빼면 앞이 바뀔 수 있다 → 통째로 다시).
   const same = rendered <= items.length && renderedIds.every((id, k) => items[k]?.id === id);
@@ -1134,7 +1136,7 @@ function paintListNow({full = false} = {}) {
     rendered = 0;
     // S71-64: 예전 'YYYY.MM부터 보는 중 · [최신으로]' 줄은 없앴다 — 위로 넘기면 더 최근 달이 이어 붙고, 맨 위로는 머리 줄 [↑ 최신으로] 아이콘.
     // 건너뛴 동안 목록 맨 위에 위쪽을 받는 표시 칸(data-photos-up, 받지 못했을 때만 '[다시]' 한 줄)을 둔다.
-    const top = srcNotes() + (top0 ? '<p class="photos-muted photos-top" data-photos-found role="status"></p>' : '') + (up && !up.ended ? '<div class="photos-up" data-photos-up></div>' : '');
+    const top = srcNotes() + oldShotsHtml() + (top0 ? '<p class="photos-muted photos-top" data-photos-found role="status"></p>' : '') + (up && !up.ended ? '<div class="photos-up" data-photos-up></div>' : '');
     body.innerHTML = `${top}<div data-photos-list></div><p class="photos-muted photos-foot" data-photos-foot></p>`;
     list = body.querySelector('[data-photos-list]');
   }
@@ -2519,6 +2521,104 @@ async function sharePickedInApp(list) {
   if (r === 'shared') { shareReady = null; notify(entries.length < list.length ? `${entries.length}장을 넘겼어요(${list.length - entries.length}장은 받지 못함)` : `${entries.length}장을 넘겼어요`); }
   else if (r === 'busy') notify('앞 공유가 아직 끝나지 않았어요. 잠시 뒤 다시 눌러 주세요.');
   else notify('공유하지 못했어요. 잠시 뒤 다시 해 주세요.', {error:true});
+}
+// ---- PHOTO-더하기 P1 스크린샷 정리(요청 4180번, 고른 모양 docs/design/approved/photo-more.md D①) ----
+// 거르기 '스크린샷'일 때만 목록 위 한 줄 '30일 지난 스크린샷 n장 [휴지통으로]'. 세기 = 켠 출처(원드라이브·폰)에서 30일 전보다 앞 스크린샷만 따로 읽어
+// 같은 사진은 한 장으로(mergeSources) 센다. ★·앨범에 든 것(합쳐져 숨은 사본 포함)은 세지도 옮기지도 않는다. 0장이면 줄 없음. 계산은 photos-model.mjs oldShots.
+// 단추 = 지금 지우기 길 그대로(폰 = 폰 확인 창, 폰·원드라이브에 같이 있으면 두 갈래 창, 원드라이브 = 앱 휴지통) 한 번에 SELECT_MAX장. 영구 삭제 없음.
+// 운영자 전용(#5071): 서버 허용(photo_people)이 있는 작업공간에서만 줄을 그린다. 지우기 자체는 기존 길이라 서버 경계는 그대로.
+const OLD_SHOT_PAGES = 10, OLD_SHOT_PAGE = 200, OLD_SHOT_WAIT_MS = 6000;
+let oldShot = null, oldShotFor = '', oldShotBusy = false;
+const seoulToday = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+const oldShotsWanted = () => tab === 'all' && level === 'day' && filter === 'shot' && !photoQ && !from && !!featuresNow(rt)?.includes(PEOPLE_FEATURE);
+const oldShotsKey = () => `${ownerScope(rt)} ${run} ${JSON.stringify(useSrc())} ${seoulToday()}`;
+// 답: 세는 중이거나 센 것이 있으면 true(처음 한 번 목록을 기다리게 할지는 부르는 쪽이 oldShot으로 본다).
+function askOldShots() {
+  const key = oldShotsKey();
+  if (oldShotFor === key) return true;
+  oldShotFor = key; oldShotBusy = true;
+  const done = value => { if (oldShotFor !== key) return; oldShotBusy = false; oldShot = value; if (oldShotsWanted()) { if (body.querySelector('[data-photos-list]')) paintOldShots(); else paintList({full:true}); } };
+  // 세기가 OLD_SHOT_WAIT_MS 안에 안 끝나면 줄 없이 목록부터 보인다(늦은 답이 오면 그때 줄을 넣는다).
+  const late = setTimeout(() => { if (oldShotFor === key && !oldShot) { oldShot = {list:[], more:false}; if (oldShotsWanted()) paintList({full:true}); } }, OLD_SHOT_WAIT_MS);
+  readOldShots(() => oldShotFor === key).then(done, () => done({list:[], more:false})).finally(() => clearTimeout(late));
+  return true;
+}
+async function readOldShots(alive) {
+  const today = seoulToday(), cutoff = oldShotCutoff(today), before = Date.parse(`${cutoff}T00:00:00+09:00`), u = useSrc();
+  const odPart = async () => {
+    const out = []; let cursor = {t:new Date(before).toISOString(), id:'!'}, more = false;
+    for (let n = 0; u.onedrive && n < OLD_SHOT_PAGES && alive(); n++) {
+      const page = await odLibrary(rt, {filter:'shot', cursor, limit:OLD_SHOT_PAGE});
+      out.push(...page.items.map(toItem)); cursor = page.next; more = !!cursor;
+      if (!cursor) break;
+    }
+    return {items:out, more};
+  };
+  const phonePart = async () => {
+    const out = []; let offset = 0, more = false; const hide = u.phone ? await hideArg() : {};
+    for (let n = 0; u.phone && n < OLD_SHOT_PAGES && alive(); n++) {
+      const page = await phone.page({sort:DEFAULT_SORT, filter:'shot', before, offset, limit:OLD_SHOT_PAGE, ...hide});
+      out.push(...(page.items || [])); more = page.next !== null && page.next !== undefined;
+      if (!more) break;
+      offset = page.next;
+    }
+    return {items:out, more};
+  };
+  const [o, p] = await Promise.all([odPart(), phonePart(), loadTags().catch(() => null)]);
+  const m = mergeSources([{source:'onedrive', items:o.items, ended:true}, {source:'phone', items:p.items, ended:true}], DEFAULT_SORT);
+  const inAlbum = new Set(links.map(l => `${l.source || 'onedrive'}|${l.item_key}`));
+  const held = it => isStarred(it) || inAlbum.has(`${it.source}|${it.key}`);
+  const keep = it => held(it) || (m.copies?.get(it.id) || []).some(held);
+  return {list:oldShots(m.items, {today, keep}), more:o.more || p.more};
+}
+function oldShotsHtml() {
+  if (!oldShotsWanted() || !oldShot?.list.length) return '';
+  return `<p class="photos-muted photos-top" data-photos-old-shots><span data-photos-old-shots-text>${esc(oldShotsText(oldShot.list.length))}${oldShot.more ? ' 넘음' : ''}</span> <button type="button" class="mini" data-photos-old-shots-trash>휴지통으로</button></p>`;
+}
+// 다시 센 뒤: 보이던 줄은 글자만, 0장이 되면 줄을 뺀다. 줄이 없었는데 생기면 목록 위에 한 번 넣는다.
+function paintOldShots() {
+  const old = body.querySelector('[data-photos-old-shots]'), html = oldShotsHtml();
+  if (!html) { old?.remove(); return; }
+  if (old) { old.outerHTML = html; return; }
+  body.querySelector('[data-photos-found], [data-photos-up], [data-photos-list]')?.insertAdjacentHTML('beforebegin', html);
+}
+const oldShotsAgain = () => { oldShotFor = ''; if (oldShotsWanted()) askOldShots(); };
+async function trashOldShots(anchor) {
+  if (oldShotBusy || !oldShot?.list.length) return;
+  const all = oldShot.list.slice(0, SELECT_MAX);
+  try { await trashLoose(anchor, all); } finally { oldShotsAgain(); }
+}
+// 목록에 올라와 있지 않을 수도 있는 사진 묶음을 지금 지우기 길로 보낸다(스크린샷 정리가 씀). 폰 사진·짝 판단은 고른 사진 지우기와 같은 함수.
+// 원드라이브 몫은 바로 앱 휴지통으로 보내고 알림 [되돌리기] = 앱 휴지통에서 되살리기(목록에 없는 칸은 5초 미루기 묶음에 넣을 수 없다).
+function trashLoose(anchor, all) {
+  if (needTwoWay(all)) return chooseDelete(anchor, all, looseDirect);
+  return looseDirect(anchor, all);
+}
+async function looseDirect(anchor, all) {
+  const phonePart = all.filter(x => x.kind === 'phone'), odPart = all.filter(x => x.kind !== 'phone' && x.kind !== 'gdrive');
+  if (phonePart.length) await trashPhonePicked(phonePart, anchor);
+  if (!odPart.length || !od.canDelete) return;
+  const ids = odPart.map(x => x.id);
+  if (!await askConfirm(anchor?.isConnected ? anchor : body, {text:`원드라이브 스크린샷 ${ids.length}장을 휴지통으로 옮길까요?`, note:'30일 안에 [휴지통]에서 되살릴 수 있어요.', ok:'휴지통으로', danger:true})) return;
+  if (batch) await commitBatch();
+  const took = takeLater(ids), done = [], bad = [];
+  for (const part of chunks(ids, SELECT_MAX)) {
+    try {
+      const res = await odDeleteMany(rt, part);
+      const failed = new Set(Object.keys(res.failed).filter(id => res.failed[id] !== 'missing'));
+      for (const id of part) { if (failed.has(id)) bad.push(id); else { done.push(id); forgetOdPhoto(id); } }
+    } catch { bad.push(...part); }
+  }
+  took.back(bad);
+  if (done.length) { trash = null; void dropKept(keptIdsFor(kept, done)); }
+  if (!done.length) { notify(`${bad.length}장을 삭제하지 못했어요.`, {error:true}); return; }
+  notify(`${done.length}장을 휴지통으로 옮겼어요${bad.length ? ` · ${bad.length}장은 못 했어요` : ''}`, {deleted:true, error:!!bad.length, label:`휴지통으로 옮기기 ${done.length}장`, undo:async () => {
+    let back = [];
+    try { back = (await odTrashRestore(rt, done)).restored || []; } catch { back = []; }
+    trash = null;
+    if (back.length) { resetList(); calData.clear(); if (tab !== 'trash') render(); }
+    if (back.length < done.length) return {status:'failed', message:back.length ? `${done.length - back.length}장은 되돌리지 못했어요. [휴지통]에서 되살려 주세요.` : '되돌리지 못했어요. [휴지통]에서 되살려 주세요.'};
+  }});
 }
 let batch = null;
 async function commitBatch({keepalive = false} = {}) {
@@ -4226,7 +4326,7 @@ function paintPeopleOption() {
   if (on && tab === PEOPLE_TAB) sel.value = tab;
 }
 // 처음 들어올 때 허용 목록을 받는다(메뉴가 이미 물었으면 그 답). 답이 늦으면 온 뒤 보기 상자를 맞춘다.
-function knowPeople() { const o = owner; return hasFeature(rt, PEOPLE_FEATURE).then(() => { if (o !== ownerScope(rt)) return; peopleKnown = true; paintPeopleOption(); if (tab === PEOPLE_TAB && !entering) render(); }); }
+function knowPeople() { const o = owner; return hasFeature(rt, PEOPLE_FEATURE).then(() => { if (o !== ownerScope(rt)) return; peopleKnown = true; paintPeopleOption(); if ((tab === PEOPLE_TAB || oldShotsWanted()) && !entering) render(); }); }
 function renderPeople() {
   io?.disconnect();
   if (!peopleOn()) { if (entering || !peopleKnown) body.innerHTML = waitHtml({rows:4, h:72}); else { setTab('all'); window.KPTURouter?.setPlace?.('photos', {tab:null}); } return; } // 주소로 들어온 tab=people도 지운다
@@ -4790,6 +4890,7 @@ root.addEventListener('click', event => {
   if (odHost.contains(b) && settings.click(b, odHost)) return;
   if (b.matches('[data-photos-tab]')) return setTab(b.dataset.photosTab);
   if (b.matches('[data-photos-phone-ask]')) return phone.ask();
+  if (b.matches('[data-photos-old-shots-trash]')) return void trashOldShots(b);
   if (b.matches('[data-od-link]')) return linkMenu.open(b);
   if (b.matches('[data-photos-sel-off]')) { select.stop(); return paintSelect(); }
   if (b.matches('[data-photos-day-pick]')) { select.toggle(items.filter(x => x.day === b.dataset.photosDayPick && photoHit(x)).map(x => x.id), {anchor:false}); return paintSelect(); }
@@ -5050,7 +5151,7 @@ window.addEventListener('kptu:session-changed', () => {
   batch = null; found = null; foundBar = []; wordSig = ''; contentSig = ''; findLate = contentBusy = listStale = false; wordRun++; clearTimeout(wordTimer); wordBusy = false; resetList(); syncAt = 0; od = {...OD_NONE}; odReady = false; odFault = false; odMessage = ''; tab = 'all'; filter = 'all'; colsSaved = null; prefsRead = false; sort = DEFAULT_SORT; burst = true; paintSortButton(); calCursor = null;
   trash = null; calData.clear(); starSet.clear(); starDay.clear(); starsReady = null; shareReady = null; settings.drop(); sources = parseSources(null); phStarItems = null;
   kept = null; keptLoading = null; pFolders = null; pFoldersFailed = ''; pAt = null; pFor = null; pItems = []; phoneOff = new Set(); pNewMem = null; manageAsked = false;
-  descById.clear(); descAsked.clear(); people?.reset(); peopleKnown = peopleFailed = false; paintPeopleOption();
+  descById.clear(); descAsked.clear(); people?.reset(); peopleKnown = peopleFailed = false; paintPeopleOption(); oldShot = null; oldShotFor = ''; oldShotBusy = false;
   gd = {allowed:false, problem:'', foldersOn:0, checked:false}; gdItems = []; gdEnded = false; gdCursor = null; gdSyncAt = 0; gdLevels.clear(); gdLevelFailed.clear(); gdAt = null; gdFFor = null; gdFItems = []; gdClear();
   if (gdPlayUrl) { URL.revokeObjectURL(gdPlayUrl); gdPlayUrl = ''; }
   fxInline.clear(); fxOpen.clear(); fxGroupShut.clear(); coverWait.length = 0; // 폴더 안 처음 몇 장·표지 기억은 그 사람 것이라 사람이 바뀌면 비운다
