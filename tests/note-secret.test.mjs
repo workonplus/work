@@ -18,6 +18,8 @@ test('목록 제목: 비밀 모양 글이 든 노트도 원래 제목(직접 쓴
   assert.equal(noteLineTitle(note('장보기', '우유', {ai_off: true})), '장보기', '옛 표시(metadata.ai_off)는 읽지 않음');
 });
 
+// 이슈 5071: 아래 파일의 ai_off는 계정 단위 서버 거절 코드(판정 한 곳 ai-on.mjs + 서버 글 표와 짝인 화면 글 표 둘) — 노트별 'AI 제외' 표시가 아니다. 이 목록 밖 파일에 생기면 깨진다.
+const ACCOUNT_AI_OFF = ['ai-on.mjs', 'basket-ai-summary.js', 'meeting-server-job.mjs'];
 test('화면에 비밀 가림·AI 제외 메뉴가 남지 않는다(지운 모듈·문구·표시)', () => {
   assert.equal(existsSync(new URL('../app/note-secret.mjs', import.meta.url)), false, '화면 공용 판별 모듈은 지움');
   const dir = new URL('../app/', import.meta.url);
@@ -25,6 +27,6 @@ test('화면에 비밀 가림·AI 제외 메뉴가 남지 않는다(지운 모�
   for (const f of files) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     for (const word of ['note-secret.mjs', 'AI에 보내지 않기', 'AI 제외 풀기', "'비밀 메모'", 'data-note-ai-off', 'note-meta-ai-off', 'setNoteAiOff', 'ai_off'])
-      assert.ok((f === 'ai-on.mjs' && word === 'ai_off') || !src.includes(word), `${f}: ${word}`); // 이슈 5071: ai-on.mjs의 값은 계정 단위 서버 거절 코드 — 노트별 'AI 제외' 표시가 아니다(그 한 파일만)
+      assert.ok((word === 'ai_off' && ACCOUNT_AI_OFF.includes(f)) || !src.includes(word), `${f}: ${word}`);
   }
 });
