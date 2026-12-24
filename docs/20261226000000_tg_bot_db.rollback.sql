@@ -12,7 +12,7 @@ begin
   if (select count(*) from supabase_migrations.schema_migrations where version = '20261226000000' and name = 'tg_bot_db') <> 1 then
     raise exception 'TG_BOT_DB_ROLLBACK_BLOCKED: migration record differs';
   end if;
-  if exists (select 1 from supabase_migrations.schema_migrations where version > '20261226000000' and version < '20261226060000') then
+  if exists (select 1 from supabase_migrations.schema_migrations where version > '20261226000000' and version <= '20261226060000') then
     raise exception 'TG_BOT_DB_ROLLBACK_BLOCKED: feature migrations applied';
   end if;
   -- 운영자 기능 이름 목록이 이 migration 직후 그대로(25개)일 때만 앞 목록(24개)으로 되돌린다. 뒤에 다른 이름이 더해졌으면 멈춘다.
