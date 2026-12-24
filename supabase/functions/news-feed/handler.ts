@@ -919,8 +919,39 @@ const sameWords = (a: unknown, b: string[]) => Array.isArray(a) && a.length === 
 // 뉴스를 쓰는 작업공간(키워드가 있거나 news- 매체 줄이 있는 곳)마다, 최근 KEYWORD_SCAN_DAYS일에 매체로 들어온 공용 기사(lane=media)의 내 표시(app_news_marks.keywords)를
 // 지금 켠 키워드의 글자 맞추기 결과로 맞춘다: 새 키워드는 더해지고, 끄거나 지운 키워드는 빠진다. 다른 줄(채널 기사·옛 키워드 기사)은 건드리지 않는다.
 // 같은 결과끼리 묶어 한 번에 고친다(id 40개씩). 시간 예산을 넘으면 남은 작업공간은 다음 실행에.
+// 나가는 데이터 08(요청 #4954): 이 단계는 실행마다 최근 7일 기사 전부(제목·요약)를 다시 읽었다. 새 기사는 매체 단계가 넣을 때 바로 표시하므로,
+// 결과가 달라지는 때는 ① 낱말을 더했거나 다시 켰을 때 ② 낱말을 끄거나 지웠을 때 ③ 기사 제목이 뒤늦게 한국어로 옮겨졌을 때뿐이다. 그때만 필요한 기사를 읽는다.
+//   ① 켠 낱말 줄의 updated_at이 KEYWORD_RECENT_HOURS 안인 작업공간: 전처럼 7일 기사를 읽고 그 작업공간만 맞춘다.
+//   ② 창 안 표시 줄에 지금 낱말 목록에 없는 낱말이 든 줄: 그 기사만 id로 읽어 다시 맞추거나 비운다.
+//   ③ KEYWORD_RECENT_HOURS 안에 제목이 옮겨진(translated_at) 창 안 매체 기사만 읽어 맞춘다.
+//   안전망: 하루 한 번(KEYWORD_FULL_SCAN_UTC_HOUR시에 시작한 예약 실행)은 전처럼 전부 훑는다. 낱말 줄의 고친 시각이 안 올라가는 쓰기가 있어도 하루 안에 맞는다.
+// 예약 시각은 supabase/migrations/20261106070000_feed_cron_schedule.sql의 web2_feed_news('22 4,9,23 * * *', UTC)와 같아야 한다(시험이 지킨다).
+// 이 단계는 그 실행의 매체 일(최대 PLAN_CAP개) 뒤에 돌아 시작 시각보다 늦게 불린다. 그래서 '지금 시각'이 아니라 '지금이 어느 예약 실행의 몫인가'로 가른다.
+export const NEWS_RUN_UTC_HOURS: readonly number[] = [4, 9, 23];
+export const NEWS_RUN_UTC_MINUTE = 22;
+export const KEYWORD_FULL_SCAN_UTC_HOUR = 23;
+export const KEYWORD_RECENT_HOURS = 26;
+export function keywordFullScanRun(nowMs: number): boolean {
+  const d = new Date(nowMs), minute = d.getUTCHours() * 60 + d.getUTCMinutes();
+  const starts = [...NEWS_RUN_UTC_HOURS].sort((x, y) => x - y).map((h) => h * 60 + NEWS_RUN_UTC_MINUTE);
+  let slot = starts[starts.length - 1]; // 오늘 첫 실행 전이면 어제 마지막 실행의 몫
+  for (const s of starts) if (s <= minute) slot = s;
+  return slot === KEYWORD_FULL_SCAN_UTC_HOUR * 60 + NEWS_RUN_UTC_MINUTE;
+}
+// 켠 낱말 줄 가운데 최근에 고친(더함·다시 켬) 줄이 있는 작업공간.
+export function recentKeywordWorkspaces(rows: Row[], sinceMs: number): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows) {
+    const t = Date.parse(String(r.updated_at ?? ""));
+    if (Number.isFinite(t) && t >= sinceMs && UUID.test(String(r.workspace_id))) out.add(String(r.workspace_id));
+  }
+  return out;
+}
+const KEYWORD_ART_SELECT = "id,title,title_ko,summary";
+
 async function runKeywords(db: Db, nowMs: number, startMs: number, clock: () => number, log: FeedLog) {
-  const words = keywordsByWorkspace(await db.get(`app_news_keywords?enabled=is.true&select=workspace_id,word&order=created_at.asc&limit=5000`));
+  const rows = await db.get(`app_news_keywords?enabled=is.true&select=workspace_id,word,updated_at&order=created_at.asc&limit=5000`);
+  const words = keywordsByWorkspace(rows);
   // NEWS-운영자만(S63-03): 'outside' 키가 없는 작업공간은 키워드 표시도 하지 않는다.
   const allowedWs = await newsWs(db);
   for (const w of [...words.keys()]) if (!newsAllowed(w, allowedWs)) words.delete(w);
@@ -930,32 +961,63 @@ async function runKeywords(db: Db, nowMs: number, startMs: number, clock: () => 
     if (UUID.test(w) && newsAllowed(w, allowedWs)) all.add(w);
   }
   const since = encodeURIComponent(new Date(nowMs - KEYWORD_SCAN_DAYS * 86400000).toISOString());
+  const recentSince = nowMs - KEYWORD_RECENT_HOURS * 3600000;
   const nowIso = new Date(nowMs).toISOString();
-  const out = await runKeywordMarks(db, words, all, since, nowIso, startMs, clock, log);
+  const everyone = keywordFullScanRun(nowMs);
+  const full = new Set<string>([...all].filter((w) => everyone || recentKeywordWorkspaces(rows, recentSince).has(w)));
+  const out = await runKeywordMarks(db, words, all, full, since, encodeURIComponent(new Date(recentSince).toISOString()), nowIso, startMs, clock, log);
   log("keywords_done", out);
   return { ok: true, step: "keywords", ...out };
 }
 
-// 사람별 표시로 적는다. 최근 글을 한 번만 읽고 작업공간마다 글자 맞추기(AI 없음).
-async function runKeywordMarks(db: Db, words: Map<string, string[]>, all: Set<string>, since: string, nowIso: string, startMs: number, clock: () => number, log: FeedLog) {
+// 사람별 표시로 적는다. 글자 맞추기(AI 없음). full = 7일 기사를 전부 다시 맞출 작업공간(없으면 7일 기사를 읽지 않는다).
+async function runKeywordMarks(db: Db, words: Map<string, string[]>, all: Set<string>, full: Set<string>, since: string, recentSince: string, nowIso: string, startMs: number, clock: () => number, log: FeedLog) {
   let workspaces = 0, scanned = 0, done = 0, deferred = 0;
+  const over = () => clock() - startMs > RUN_BUDGET_MS;
   try {
-    const arts: Row[] = [];
-    for (let offset = 0; offset < KEYWORD_SCAN_ROWS; offset += KEYWORD_SCAN_PAGE) {
-      if (clock() - startMs > RUN_BUDGET_MS) { deferred++; return { workspaces, scanned, done, deferred }; }
-      const page = await db.get(`app_news_articles?lane=eq.media&created_at=gte.${since}&select=id,title,title_ko,summary&order=created_at.desc,id.desc&limit=${KEYWORD_SCAN_PAGE}&offset=${offset}`);
-      arts.push(...page); scanned += page.length;
-      if (page.length < KEYWORD_SCAN_PAGE) break;
+    // 기사 읽기: 한 쪽씩, 시간 예산을 넘기면 null(이번 실행은 미룬다).
+    const pages = async (filter: string): Promise<Row[] | null> => {
+      const rows: Row[] = [];
+      for (let offset = 0; offset < KEYWORD_SCAN_ROWS; offset += KEYWORD_SCAN_PAGE) {
+        if (over()) return null;
+        const page = await db.get(`app_news_articles?lane=eq.media&created_at=gte.${since}${filter}&select=${KEYWORD_ART_SELECT}&order=created_at.desc,id.desc&limit=${KEYWORD_SCAN_PAGE}&offset=${offset}`);
+        rows.push(...page); scanned += page.length;
+        if (page.length < KEYWORD_SCAN_PAGE) break;
+      }
+      return rows;
+    };
+    let arts: Row[] = [], late: Row[] = [];
+    if (full.size) {
+      const got = await pages("");
+      if (!got) { deferred++; return { workspaces, scanned, done, deferred }; }
+      arts = got;
     }
-    const inWindow = new Set(arts.map((a) => String(a.id)));
+    // 전부 훑지 않는 작업공간이 있을 때만: 뒤늦게 제목이 옮겨진 기사(③).
+    if ([...all].some((w) => !full.has(w))) {
+      const got = await pages(`&translated_at=gte.${recentSince}`);
+      if (!got) { deferred++; return { workspaces, scanned, done, deferred }; }
+      late = got;
+    }
     for (const ws of all) {
-      if (clock() - startMs > RUN_BUDGET_MS) { deferred++; continue; }
+      if (over()) { deferred++; continue; }
       workspaces++;
       const list = words.get(ws) ?? [];
+      // 창 안 기사의 표시는 그 기사가 들어온 뒤에 적히므로 고친 시각이 창 안이다(창 밖 표시는 전에도 고치지 않았다).
       const cur = new Map<string, unknown>();
-      for (const m of await db.get(`app_news_marks?workspace_id=eq.${ws}&keywords=neq.{}&select=article_id,keywords&limit=${KEYWORD_SCAN_ROWS}`)) cur.set(String(m.article_id), m.keywords);
+      for (const m of await db.get(`app_news_marks?workspace_id=eq.${ws}&keywords=neq.{}&updated_at=gte.${since}&select=article_id,keywords&limit=${KEYWORD_SCAN_ROWS}`)) cur.set(String(m.article_id), m.keywords);
+      let target = arts;
+      if (!full.has(ws)) {
+        // ② 지금 목록에 없는 낱말이 든 표시 줄의 기사만 읽는다(창 밖·매체 밖 기사는 돌아오지 않아 그대로 둔다).
+        const have = new Set(late.map((a) => String(a.id)));
+        const stale = [...cur].filter(([id, k]) => UUID.test(id) && !have.has(id) && Array.isArray(k) && k.some((w) => !list.includes(w as string))).map(([id]) => id);
+        target = [...late];
+        for (let i = 0; i < stale.length; i += 40) {
+          const got = await db.get(`app_news_articles?lane=eq.media&created_at=gte.${since}&id=in.(${stale.slice(i, i + 40).join(",")})&select=${KEYWORD_ART_SELECT}&limit=40`);
+          target.push(...got); scanned += got.length;
+        }
+      }
       const up: MarkRow[] = [], clear: string[] = [];
-      for (const a of arts) {
+      for (const a of target) {
         const id = String(a.id);
         if (!UUID.test(id)) continue;
         const kws = list.length ? keywordHits([a.title, a.title_ko, a.summary].filter((v) => typeof v === "string").join("\n"), list) : [];
@@ -964,12 +1026,11 @@ async function runKeywordMarks(db: Db, words: Map<string, string[]>, all: Set<st
         else if (!kws.length && old !== undefined) clear.push(id);
       }
       if (up.length) await saveMarks(db, up, log);
-      // 끄거나 지운 키워드: 창 안 공용 기사의 표시만 비운다(별표·폴더·숨김은 그대로).
-      const off = clear.filter((id) => inWindow.has(id));
-      for (let i = 0; i < off.length; i += 40) {
-        await db.send("PATCH", `app_news_marks?workspace_id=eq.${ws}&article_id=in.(${off.slice(i, i + 40).join(",")})`, { keywords: [], updated_at: nowIso }, "return=minimal");
+      // 끄거나 지운 키워드: 창 안 공용 기사의 표시만 비운다(별표·폴더·숨김은 그대로). 읽은 기사는 모두 창 안이다.
+      for (let i = 0; i < clear.length; i += 40) {
+        await db.send("PATCH", `app_news_marks?workspace_id=eq.${ws}&article_id=in.(${clear.slice(i, i + 40).join(",")})`, { keywords: [], updated_at: nowIso }, "return=minimal");
       }
-      done += up.length + off.length;
+      done += up.length + clear.length;
     }
   } catch { log("marks_write_failed"); }
   return { workspaces, scanned, done, deferred };
