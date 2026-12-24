@@ -69,9 +69,9 @@ export function goalServer(page, { rows = goalFixture(), full = true, tasks = []
       return route.fallback();
     });
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/google-tasks' && u.searchParams.get('pending_scope') === 'all', route => { s.taskReads++; return json(route, { tasks: s.tasks }); });
-    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes' && /^in\./.test(u.searchParams.get('id') || '') && (u.searchParams.get('select') || '') === 'id,title,raw_text', route => {
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes' && /^in\./.test(u.searchParams.get('id') || '') && (u.searchParams.get('select') || '') === 'id,title' && u.searchParams.get('kind') === 'eq.note', route => {
       const want = (new URL(route.request().url()).searchParams.get('id') || '').replace(/^in\.\(|\)$/g, '').split(',');
-      return json(route, notes.filter(([id]) => want.includes(id)).map(([id, title]) => ({ id, title, raw_text: '' })));
+      return json(route, notes.filter(([id]) => want.includes(id)).map(([id, title]) => ({ id, title })));
     });
   };
   const row = n => s.rows.find(r => r.id === U(n));
