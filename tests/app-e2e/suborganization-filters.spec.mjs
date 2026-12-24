@@ -120,7 +120,7 @@ test('기록 입력 칸에서 저장 전에 날짜를 고르면 그 날짜로 �
   await page.locator('#wdInboxSave').click();
   await expect(page.locator('#wdInboxState')).toHaveText('저장했습니다.');
   const posts=await page.evaluate(()=>window.__updatePosts);
-  expect(posts.at(-1)).toEqual({organization_id:'org-rail',raw_text:'11월 10일 지부 간담회',created_by:'user-me',occurred_at:'2026-11-10T12:00:00+09:00'});
+  expect(posts.at(-1)).toEqual({id:expect.stringMatching(/^[0-9a-f-]{36}$/),organization_id:'org-rail',raw_text:'11월 10일 지부 간담회',created_by:'user-me',occurred_at:'2026-11-10T12:00:00+09:00'});
   await expect(chip).toHaveText(/^오늘/);
   // 기간: 끝나는 날이 앞서면 저장하지 않고 칸을 연다
   await chip.click();
