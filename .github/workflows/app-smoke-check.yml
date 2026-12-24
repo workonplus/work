@@ -1543,7 +1543,7 @@ jobs:
         run: node --test tests/note-share-model.test.mjs tests/note-share-panel-model.test.mjs
 
       - name: Check photo menu names and release after send (S49-9 PHOTO-메뉴항목통일, synthetic)
-        run: node --test tests/photo-menu-items.test.mjs tests/photo-plant-model.test.mjs tests/photo-plant-share.test.mjs tests/photo-twin-words.test.mjs tests/life-plant-asks-model.test.mjs
+        run: node --test tests/photo-menu-items.test.mjs tests/photo-plant-model.test.mjs tests/photo-plant-share.test.mjs tests/photo-twin-words.test.mjs tests/life-plant-asks-model.test.mjs tests/photo-near-model.test.mjs tests/photo-alike-groups-model.test.mjs tests/photo-to-record-model.test.mjs
 
       - name: Check photo description sheet (S71-62 PHOTO-설명, synthetic)
         run: node --test tests/photo-desc.test.mjs

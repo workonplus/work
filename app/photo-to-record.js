@@ -17,7 +17,7 @@ import {seoulClock, seoulDateKey, seoulInputValue, addSeoulDays} from './meeting
 import {reportKindOf} from './report-kinds.mjs';
 import {anyMouse} from './input-kind.mjs';
 import {RECORD_SIDES, RECORD_WORD, RECORD_FIND_MAX, sideName, newText, headText, photoDays, photoTaken, meetingRows, orgRows, nearFirst, recentFirst, rowText, findWord, nameHit,
-  askText, queuedText, failText, missText} from './photo-to-record-model.mjs';
+  askText, takeText, queuedText, failText, missText} from './photo-to-record-model.mjs';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const enc = encodeURIComponent;
@@ -85,7 +85,7 @@ async function put(job, ctx) {
   if (busy) { notify('앞에서 넣는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return; }
   busy = true;
   try {
-    notify('사진 받는 중…', {ms: 30000, record: false});
+    notify(takeText(items.length), {ms: 30000, record: false});
     const took = await takeFiles(items, fileOf);
     if (!still()) return;
     if (!took.files.length) { notify(missText(items.length), {error: true, actions: [again(items)]}); return; }
@@ -119,7 +119,7 @@ async function newReport(ctx) {
   if (busy) { notify('앞에서 넣는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return; }
   busy = true;
   try {
-    notify('사진 받는 중…', {ms: 30000, record: false});
+    notify(takeText(items.length), {ms: 30000, record: false});
     const took = await takeFiles(items, fileOf);
     if (scope !== ownerScope(rt)) return;
     if (!took.files.length) { notify(missText(items.length), {error: true}); return; }
@@ -158,7 +158,7 @@ export function openRecordPick(trigger, {items, rt = window.KPTURuntime, fileOf,
     if (P.failed) { host.innerHTML = failHtml({retry: 'data-ptr-retry'}); return; }
     if (!P.near || (P.q && P.finding)) { host.innerHTML = waitHtml({rows: 3, h: 40}); return; }
     const rows = rowsNow();
-    if (P.q) host.innerHTML = rows.length ? rows.map(r => rowHtml(r, true)).join('') : emptyHtml(RECORD_WORD.none);
+    if (P.q) host.innerHTML = rows.length ? rows.map(r => rowHtml(r, true)).join('') : emptyHtml('찾는 기록 없음');
     else host.innerHTML = rows.length ? `<h4 class="ptr-sec">${esc(RECORD_WORD.near)}</h4>${rows.map(r => rowHtml(r, photoDays(items).length > 1)).join('')}` : '';
   }
   function paint() {
@@ -168,10 +168,10 @@ export function openRecordPick(trigger, {items, rt = window.KPTURuntime, fileOf,
         + `<div class="ptr-foot"><button type="button" class="secondary" data-ptr-back>${RECORD_WORD.cancel}</button><button type="button" class="primary" data-ptr-put>${RECORD_WORD.add}</button></div>`;
       q('[data-ptr-put]').focus({preventScroll: true});
     } else if (P.step === 'orgs') {
-      body.innerHTML = `<h4 class="ptr-sec">${esc(newText('org').replace(/^＋\s*/, ''))} · 조직 고르기</h4><div class="ptr-list">${P.orgs?.length ? P.orgs.map(orgHtml).join('') : emptyHtml('기록할 담당조직이 없어요')}</div>`
+      body.innerHTML = `<h4 class="ptr-sec">${esc(newText('org').replace(/^＋\s*/, ''))} · 조직 선택</h4><div class="ptr-list">${P.orgs?.length ? P.orgs.map(orgHtml).join('') : emptyHtml('기록할 담당조직이 없어요')}</div>`
         + `<div class="ptr-foot"><button type="button" class="secondary" data-ptr-back>${RECORD_WORD.cancel}</button></div>`;
     } else if (P.step === 'write') {
-      body.innerHTML = `<p class="ptr-ask">${esc(P.org.name)} · 사진 ${items.length}장</p><textarea class="ptr-text" data-ptr-text rows="3" maxlength="2000" placeholder="${esc(RECORD_WORD.text)}" aria-label="${esc(RECORD_WORD.text)}"></textarea>`
+      body.innerHTML = `<p class="ptr-ask">${esc(P.org.name)} · 사진 ${items.length}장</p><textarea class="ptr-text" data-ptr-text data-autogrow="6" rows="3" maxlength="2000" placeholder="${esc(RECORD_WORD.text)}" aria-label="${esc(RECORD_WORD.text)}"></textarea>`
         + `<div class="ptr-foot"><button type="button" class="secondary" data-ptr-back>${RECORD_WORD.cancel}</button><button type="button" class="primary" data-ptr-put>${RECORD_WORD.add}</button></div>`;
       if (anyMouse()) q('[data-ptr-text]').focus({preventScroll: true});
     } else {

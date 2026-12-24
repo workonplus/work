@@ -7,7 +7,7 @@ export const RECORD_MAX = 20; // 한 번에 넣는 사진 수(사진 화면 SHAR
 export const RECORD_SIDES = Object.freeze(['meeting', 'org']);
 export const RECORD_FIND_MIN = 2, RECORD_FIND_MAX = 20;
 export const sideName = side => (side === 'org' ? word('조직 기록') : word('사업 보고'));
-export const RECORD_WORD = Object.freeze({near: NEAR_WORD, find: '다른 기록 찾기', none: '찾는 기록 없음', add: '넣기', cancel: '취소', look: '보기', retry: '다시', text: '글(없어도 돼요)'});
+export const RECORD_WORD = Object.freeze({near: NEAR_WORD, find: '다른 기록 찾기', add: '넣기', cancel: '취소', look: '보기', retry: '다시', text: '글(없어도 돼요)'});
 export const newText = side => `＋ 새 ${sideName(side)} 쓰기`;
 export const headText = (count, over = false) => `사진 ${count}장${over ? '까지' : ''} 넣기`;
 
@@ -77,4 +77,6 @@ export const askText = (row, count) => `사진 ${count}장을 이 ${row?.side ==
 // 뒤 줄에 세운 뒤 한 줄(올리는 진행·끝·[다시 올리기]는 하단바 위 올리기 한 줄이 맡는다 — 알림은 하나씩).
 export const queuedText = (side, count) => `${sideName(side)}에 사진 ${count}장을 넣는 중이에요`;
 export const failText = side => `${sideName(side)}에 넣지 못했어요`;
+// 사진을 파일로 받는 동안 한 줄.
+export const takeText = count => `사진 ${count}장을 가져와요…`;
 export const missText = n => `사진 ${n}장을 받지 못했어요`;
