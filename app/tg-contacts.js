@@ -137,20 +137,29 @@ export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
     busy = true; say('');
     const button = host.querySelector('.tgk-foot .primary'); button.disabled = true;
     try {
-      const next = await patch(c, body);
+      const next = await patch((await moving.get(c.id)) || c, body);
       if (next) { people = people.map(x => (x.id === c.id ? next : x)); close(); }
       else say('다른 곳에서 먼저 바뀌었어요. 취소하고 다시 열어 주세요.');
     } catch { say('저장하지 못했어요. 다시 눌러 주세요.'); } finally { busy = false; button.disabled = false; }
   }
-  // 휴지통·복구: 화면 먼저, 못 하면 되돌린다.
+  // 휴지통·복구: 화면 먼저, 못 하면 그 줄만 되돌린다. 같은 줄의 저장은 차례로(앞 저장이 준 새 판으로 보낸다) — 옛 판으로 보내면 거절돼 옮긴 것이 되살아난다.
+  const moving = new Map(); // 줄 id → 아직 끝나지 않은 마지막 옮기기(끝나면 저장된 줄, 못 했으면 null)
+  function place(c) { // 그 줄을 휴지통 값에 맞는 목록에 둔다(이미 거기면 자리 그대로)
+    const swap = list => list.map(x => (x.id === c.id ? c : x)), out = list => list.filter(x => x.id !== c.id), here = c.deleted_at ? trash : people;
+    if (here.some(x => x.id === c.id)) { people = swap(people); trash = swap(trash); }
+    else if (c.deleted_at) { people = out(people); trash = [c, ...trash]; } else { trash = out(trash); people = [...people, c].sort((a, b) => a.n - b.n); }
+    if (editing === null) render(); // 고치는 중이면 칸을 빼앗지 않는다(닫을 때 다시 그린다)
+  }
   async function move(c, out) {
-    const from = [people, trash];
-    const next = {...c, deleted_at: out ? new Date().toISOString() : null};
-    people = out ? people.filter(x => x.id !== c.id) : [...people, next].sort((a, b) => a.n - b.n); trash = out ? [next, ...trash] : trash.filter(x => x.id !== c.id); render();
-    const saved = await patch(c, {deleted_at: next.deleted_at}).catch(() => null);
-    if (!saved) { [people, trash] = from; render(); notify(out ? '삭제하지 못했어요' : '복구하지 못했어요', {error: true}); void load(); return false; }
-    const swap = list => list.map(x => (x.id === c.id ? saved : x));
-    people = swap(people); trash = swap(trash); render();
+    const next = {...c, deleted_at: out ? new Date().toISOString() : null}, before = moving.get(c.id);
+    place(next);
+    const job = (async () => patch((await before) || c, {deleted_at: next.deleted_at}))().catch(() => null);
+    moving.set(c.id, job);
+    const saved = await job, last = moving.get(c.id) === job;
+    if (last) moving.delete(c.id);
+    if (!saved) { if (last) { place(c); void load(); } notify(out ? '삭제하지 못했어요' : '복구하지 못했어요', {error: true}); return false; }
+    if (!last) return true; // 그 사이 같은 줄을 또 옮겼다 — 화면은 뒤의 것
+    place(saved);
     if (out) notify('휴지통으로 옮겼어요.', {deleted: true, undo: () => move(saved, false), label: `${nameOf(c)} 주소록 삭제`});
     return true;
   }
