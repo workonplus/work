@@ -2585,7 +2585,7 @@ async function readOldShots(alive) {
 }
 function oldShotsHtml() {
   if (!oldShotsWanted() || !oldShot?.list.length) return '';
-  return `<p class="photos-muted photos-top" data-photos-old-shots><span data-photos-old-shots-text>${esc(oldShotsText(oldShot.list.length))}${oldShot.more ? ' 넘음' : ''}</span> <button type="button" class="mini" data-photos-old-shots-trash>휴지통으로</button></p>`;
+  return `<p class="photos-muted photos-top" data-photos-old-shots><span data-photos-old-shots-text>${esc(oldShotsText(oldShot.list.length))}${oldShot.more ? ' 넘음' : ''}</span> <button type="button" class="row-act" data-photos-old-shots-trash>휴지통으로</button></p>`;
 }
 // 다시 센 뒤: 보이던 줄은 글자만, 0장이 되면 줄을 뺀다. 줄이 없었는데 생기면 목록 위에 한 번 넣는다.
 function paintOldShots() {
