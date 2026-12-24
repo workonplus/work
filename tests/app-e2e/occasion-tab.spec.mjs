@@ -18,7 +18,7 @@ const sent = srv => JSON.stringify([srv.writes(), srv.state.cal]);
 test('폰 412: [생활] 하위 탭에 [경조사], 열면 다가오는 것이 먼저, 묶음 셋, 넘침 없음', async ({ page }) => {
   const { srv, errors } = await openOccasions(page, { ...SEED(), events: EV12 });
   await expect.poll(() => view(page)).toBe('occasions');
-  await expect(page.locator('#occasionsView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '경조사']);
+  await expect(page.locator('#occasionsView > [data-menu-sub-tabs] button')).toHaveText(['습관', '옷장', '식물', '마음챙김', '경조사']);
   await expect(home(page).locator('[data-occ="view"]')).toHaveText(['다가오는 것', '사람', '합계']);
   await expect(home(page).locator('[data-occ="view"][aria-pressed="true"]')).toHaveText('다가오는 것');
   await expect(home(page).locator('.occ-gh')).toHaveText(['7일 안', '한 달 안', '그 뒤', /지난 것 3건/]);
