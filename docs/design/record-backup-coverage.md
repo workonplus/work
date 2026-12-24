@@ -9,7 +9,7 @@
 | 저장소 migration이 만든 `public.app_*` 표 | 239 |
 | 백업에 담김(이 가운데) | 62 |
 | 담지 않는 까닭이 적힘(NOT_BACKED) | 4 |
-| 아직 정하지 않은 옛 표 | 173 |
+| 아직 정하지 않은 옛 표 | 172 (+ 운영에 없는 옛 개인 텔레그램 요약 표 1 — 격리 시험이 이름 쓰기를 막아 목록에 적지 않음) |
 
 백업 목록에는 이 밖에 `public.` 없이 처음 만들어진 바탕 표(노트·사업 보고·담당조직·자료 목록 등)가 더 있다 — 그 표들은 목록에 있으므로 담긴다.
 
@@ -33,9 +33,9 @@
 
 `app_ai_feedback` · `app_calendar_report_plans` · `app_calendar_work_refs` · `app_call_contact_choice` · `app_call_contact_ref` · `app_call_edits` · `app_cloud_stars` · `app_collab_groups` · `app_collab_invites` · `app_collab_join_requests` · `app_collab_members` · `app_document_date_fixes` · `app_feed_body_edits` · `app_feed_entity_fixes` · `app_feed_folders` · `app_feed_reads` · `app_feed_rooms` · `app_feed_summary_edits` · `app_feedback` · `app_feedback_photos` · `app_folder_prefs` · `app_home_day_picks` · `app_journal_memorable` · `app_journal_memorable_picks` · `app_mcp_settings` · `app_news_keywords` · `app_news_reads` · `app_note_related_hidden` · `app_note_share_pages` · `app_now_interests` · `app_outside_article_marks` · `app_outside_marks` · `app_outside_reads` · `app_outside_sources` · `app_outside_summary_fixes` · `app_outside_title_fixes` · `app_photo_info_edits` · `app_photo_people` · `app_photo_tag_items` · `app_photo_tags` · `app_photo_word_fixes` · `app_photo_word_skips` · `app_reference_bundles` · `app_report_line_marks` · `app_share_page_html` · `app_share_page_links` · `app_share_page_media` · `app_share_pages` · `app_suborganization_dispute_stages` · `app_task_attachments` · `app_tg_contacts` · `app_todo_ask_rooms` · `app_todo_feedback` · `app_todo_not_mine` · `app_todo_rules` · `app_update_news_reads` · `app_waiting_items` · `app_weekly_exec_requests` · `app_weekly_forms`
 
-### 원본이 다른 곳에 있거나 다시 만들어지는 색인·요약·수집물 — 46개
+### 원본이 다른 곳에 있거나 다시 만들어지는 색인·요약·수집물 — 45개
 
-`app_ask_answers` · `app_cloud_items` · `app_document_briefs` · `app_feed_bodies` · `app_feed_days` · `app_feed_room_days` · `app_gdrive_folders` · `app_gdrive_photos` · `app_meeting_recording_meetings` · `app_meeting_recordings` · `app_news_days` · `app_news_items` · `app_news_now_details` · `app_news_now_signals` · `app_now_details` · `app_now_signals` · `app_onedrive_folders` · `app_onedrive_photos` · `app_org_key_people_briefs` · `app_outside_now_details` · `app_outside_now_signals` · `app_outside_posts` · `app_outside_seen` · `app_outside_sentences` · `app_photo_alikes` · `app_photo_clusters` · `app_photo_faces` · `app_photo_looks` · `app_photo_words` · `app_project_public_blocks` · `app_project_publications` · `app_record_overlaps` · `app_report_area_fills` · `app_report_round_fills` · `app_report_snapshots` · `app_share_page_slugs` · `app_tg_archive_files` · `app_tg_archive_messages` · `app_tg_day_senders` · `app_tg_personal_days` · `app_tg_send_candidates` · `app_tg_send_items` · `app_tg_send_sessions` · `app_tg_senders` · `app_tg_sends` · `app_todo_candidates`
+`app_ask_answers` · `app_cloud_items` · `app_document_briefs` · `app_feed_bodies` · `app_feed_days` · `app_feed_room_days` · `app_gdrive_folders` · `app_gdrive_photos` · `app_meeting_recording_meetings` · `app_meeting_recordings` · `app_news_days` · `app_news_items` · `app_news_now_details` · `app_news_now_signals` · `app_now_details` · `app_now_signals` · `app_onedrive_folders` · `app_onedrive_photos` · `app_org_key_people_briefs` · `app_outside_now_details` · `app_outside_now_signals` · `app_outside_posts` · `app_outside_seen` · `app_outside_sentences` · `app_photo_alikes` · `app_photo_clusters` · `app_photo_faces` · `app_photo_looks` · `app_photo_words` · `app_project_public_blocks` · `app_project_publications` · `app_record_overlaps` · `app_report_area_fills` · `app_report_round_fills` · `app_report_snapshots` · `app_share_page_slugs` · `app_tg_archive_files` · `app_tg_archive_messages` · `app_tg_day_senders` · `app_tg_send_candidates` · `app_tg_send_items` · `app_tg_send_sessions` · `app_tg_senders` · `app_tg_sends` · `app_todo_candidates`
 
 ### 실행 기록·작업표(다시 생김) — 38개
 
