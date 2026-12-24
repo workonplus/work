@@ -96,6 +96,28 @@ let edit = null, editLayer = null;
 const monthKey = () => `${cursor.year}-${cursor.month}`;
 // 날짜 글자가 아닌 값(모양이 틀린 행)은 어느 달에도 맞지 않게 한다(목록·달력이 오류로 멈추지 않게).
 const monthOf = day => { const [y, m] = String(day ?? '').split('-').map(Number); return `${y}-${m - 1}`; };
+// HAB-보기 A①(요청 4184, 고른 안 docs/design/approved/repeat-carry.md): 고른 날의 글 위에 그날 습관 한 줄('습관 · 걷기 3,200보 · 약 ✕').
+// 읽어서 그리기만 한다(일기 글에 쓰지 않음 — 원본은 습관 기록 하나). 습관은 운영자 기능 'life'가 있는 작업공간만이라 그때만 읽는다.
+// 달을 읽을 때 그 달 습관 기록도 함께 읽어 두고(화면 메모리), 날짜를 누르면 읽어 둔 것으로 글과 함께 한 번에 그린다. 보일 것이 없으면 줄도 자리도 없다.
+let habitMonth = {key:'', data:null};
+function loadHabits() {
+  const key = `${owner}|${monthKey()}`, read = habitMonth = {key, data: habitMonth.key === key ? habitMonth.data : null};
+  const from = seoulDateKey(seoulDate(cursor.year, cursor.month)), to = seoulDateKey(seoulDate(cursor.year, cursor.month + 1, 0));
+  Promise.all([import('./my-features.js'), import('./repeat-data.js'), import('./repeat-day-model.mjs')]).then(async ([f, d, m]) => {
+    if (!(await f.hasFeature(rt, 'life'))) return;
+    const [got, entries] = await Promise.all([d.readRepeat({from, to}, rt), d.readEntries({from, to, kinds:['sets', 'distance', 'meal', 'drink', 'steps']}, rt)]);
+    if (habitMonth !== read || !got.ok) return;
+    read.data = {m, tracks: got.tracks, checks: got.checks, entries};
+    const slot = selected && detail.querySelector('[data-diary-habit]');
+    if (slot) { const text = habitLine(selected); if (slot.textContent !== text) slot.textContent = text; slot.hidden = !text; }
+  }).catch(() => {}); // 못 읽으면 줄 없이 둔다(하루 기록은 그대로)
+}
+function habitLine(day) {
+  const h = habitMonth.data;
+  if (!h || habitMonth.key !== `${owner}|${monthOf(day)}`) return '';
+  return h.m.steadyLine(h.m.steadyItems(h.tracks, h.checks, h.entries, day, todayKey()));
+}
+const habitSlotHtml = day => { const text = habitLine(day); return `<p class="diary-habit" data-diary-habit${text ? '' : ' hidden'}>${esc(text)}</p>`; };
 const current = run => run === epoch && owner === ownerScope(rt);
 // JOURNAL-일기목록: 지금 보기('calendar' | 'list'). 이번 접속에서 고른 값(chosenView)이 먼저, 없으면 서버 기억, 없으면 달력.
 // DB 적용 전에는 서버가 diary_view를 거절(400)해 기억만 건너뛰고, 이번 접속 동안은 고른 보기를 메모리로 유지한다.
@@ -317,28 +339,6 @@ function closeDetail({fromBack = false} = {}) {
   const opened = dayLayer; dayLayer = null; if (!fromBack) opened?.close();
   renderList();
 }
-// HAB-보기 A①(요청 4184, 고른 안 docs/design/approved/repeat-carry.md): 고른 날의 글 위에 그날 습관 한 줄('습관 · 걷기 3,200보 · 약 ✕').
-// 읽어서 그리기만 한다(일기 글에 쓰지 않음 — 원본은 습관 기록 하나). 습관은 운영자 기능 'life'가 있는 작업공간만이라 그때만 읽는다.
-// 달을 읽을 때 그 달 습관 기록도 함께 읽어 두고(화면 메모리), 날짜를 누르면 읽어 둔 것으로 글과 함께 한 번에 그린다. 보일 것이 없으면 줄도 자리도 없다.
-let habitMonth = {key:'', data:null};
-function loadHabits() {
-  const key = `${owner}|${monthKey()}`, read = habitMonth = {key, data: habitMonth.key === key ? habitMonth.data : null};
-  const from = seoulDateKey(seoulDate(cursor.year, cursor.month)), to = seoulDateKey(seoulDate(cursor.year, cursor.month + 1, 0));
-  Promise.all([import('./my-features.js'), import('./repeat-data.js'), import('./repeat-day-model.mjs')]).then(async ([f, d, m]) => {
-    if (!(await f.hasFeature(rt, 'life'))) return;
-    const [got, entries] = await Promise.all([d.readRepeat({from, to}, rt), d.readEntries({from, to, kinds:['sets', 'distance', 'meal', 'drink', 'steps']}, rt)]);
-    if (habitMonth !== read || !got.ok) return;
-    read.data = {m, tracks: got.tracks, checks: got.checks, entries};
-    const slot = selected && detail.querySelector('[data-diary-habit]');
-    if (slot) { const text = habitLine(selected); if (slot.textContent !== text) slot.textContent = text; slot.hidden = !text; }
-  }).catch(() => {}); // 못 읽으면 줄 없이 둔다(하루 기록은 그대로)
-}
-function habitLine(day) {
-  const h = habitMonth.data;
-  if (!h || habitMonth.key !== `${owner}|${monthOf(day)}`) return '';
-  return h.m.steadyLine(h.m.steadyItems(h.tracks, h.checks, h.entries, day, todayKey()));
-}
-const habitSlotHtml = day => { const text = habitLine(day); return `<p class="diary-habit" data-diary-habit${text ? '' : ' hidden'}>${esc(text)}</p>`; };
 function renderDetail() {
   if (!selected) return;
   sendWhere(longDay(selected));
