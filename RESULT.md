@@ -2,14 +2,14 @@
 
 - 가지 SHA: a5ca3d8b10010ba1ebf109a58aa97f7351a1035b
 - 맡은 것: 전체 16조각 가운데 12번
-- 맡은 시험 704개 · 돈 것 544개 · 통과 534 · 건너뜀(시험이 스스로) 1 · 실패 9 · 못 돈 것 160
+- 맡은 시험 704개 · 돈 것 704개 · 통과 688 · 건너뜀(시험이 스스로) 3 · 실패 13 · 못 돈 것 0
 - 방법: workers=2, 재시도 없음, chromium
 
 | 조각 | 돈 것 | 실패 |
 |---|---:|---:|
-| 12/16 | 544/704 | 9 |
+| 12/16 | 704/704 | 13 |
 
-## 실패 9건
+## 실패 13건
 
 ### tests/app-e2e/files-manager-finish-2.spec.mjs:94 › PC 1440: 여러 개 선택한 뒤 ⋯(우클릭) [여러 개 받기] = 파일만 zip 하나(같은 이름은 번호) (failed, 조각 12)
 
@@ -137,5 +137,45 @@ Call log:
   - waiting for fonts to load...
   - fonts loaded
   - 522 pixels (ratio 0.01 of all image pixels) are different.
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:145 › Report same-ID pending reopen and Escape preserve the new editor lease (failed, 조각 12)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:156 › Organization A cannot write profile B after switching (failed, 조각 12)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:161 › Report committed unknown finalization preserves its confirmed timestamp and new summary after read (failed, 조각 12)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:148 › Library normal edit preserves P0 raw metadata and closes (failed, 조각 12)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
 ```
 
