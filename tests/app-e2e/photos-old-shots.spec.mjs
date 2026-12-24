@@ -15,8 +15,8 @@ const SHOTS = [shot('S0', 3), shot('S1', 40), shot('S2', 50), shot('S3', 60)];
 
 // 서버는 별표를 한 번에 1,000줄까지만 준다(limit이 더 커도).
 const starPage = (r, rows) => { const q = new URL(r.request().url()).searchParams, from = Number(q.get('offset') || 0); return r.fulfill({json: rows.slice(from, from + Math.min(1000, Number(q.get('limit') || 1000)))}); };
-async function start(page, {features = ['photo_people']} = {}) {
-  const calls = {deleted: [], restored: [], walks: 0, stars: []}; // stars: 서버 별표 줄(가짜), 'fail'이면 별표 읽기 실패
+async function start(page, {features = ['photo_people'], stars = []} = {}) {
+  const calls = {deleted: [], restored: [], walks: 0, stars}; // stars: 서버 별표 줄(가짜), 'fail'이면 별표 읽기 실패
   const gone = new Set();
   const {state} = await phonePhotosFixture(page, {before: async () => {
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES, ...features]}));
@@ -109,8 +109,8 @@ test('서버 허용이 없는 작업공간은 줄이 없고 따로 세지도 않
 });
 
 test('별표가 1,000개를 넘어도 끝까지 읽어, 뒤쪽 별표가 붙은 옛 스크린샷도 지킨다', async ({page}) => {
-  const {calls} = await start(page);
-  calls.stars = [...Array.from({length: 1500}, (_, i) => ({source: 'onedrive', item_key: `X${i}`, taken_day: '2026-09-30'})), {source: 'onedrive', item_key: 'S1', taken_day: SHOTS[1].day}];
+  // 별표는 사진 화면을 열 때 한 번 읽는다 — 화면을 열기 전에 준비한다(연 뒤에 바꾸면 이미 읽은 빈 별표로 셀 수 있다).
+  await start(page, {stars: [...Array.from({length: 1500}, (_, i) => ({source: 'onedrive', item_key: `X${i}`, taken_day: '2026-09-30'})), {source: 'onedrive', item_key: 'S1', taken_day: SHOTS[1].day}]});
   await pickShots(page);
   await expect(line(page).locator('[data-photos-old-shots-text]')).toHaveText('30일 지난 스크린샷 1장');
 });

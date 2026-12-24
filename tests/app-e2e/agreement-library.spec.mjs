@@ -207,8 +207,8 @@ test('합의서 모음: 나누기·합치기는 조항 목록을 통째로 갈�
  expect(db.rpcs[0].p_pieces.map(p=>[p.article_no,p.title,p.edited_by_user])).toEqual([[null,'전문',false],['1','목적',false],['6','휴일근로수당',true],['7','연차휴가',true],['1','시행일',false]]);
  expect(db.rpcs[0].p_pieces[2].body).toBe('휴일에 일하면 통상임금의 100분의 150을 준다.');
  // [합치기]: 앞 조에 붙인다(조 머리는 글자로 되살림 — 버리는 글자 없음).
- await pc.locator('[data-ag-merge]').click();
- await expect(docPane.locator('[data-ag-piece-open]')).toHaveCount(4);
+ // 앞의 [나누기] 저장이 도는 동안에는 받지 않는다('저장하는 중이에요') — 받아지면 화면이 그 자리에서 바뀐다.
+ await expect(async()=>{if(await docPane.locator('[data-ag-piece-open]').count()===5)await pc.locator('[data-ag-merge]').click();await expect(docPane.locator('[data-ag-piece-open]')).toHaveCount(4,{timeout:1500});}).toPass({timeout:15000});
  await expect(pc.locator('.ag-lhead b')).toHaveText('제6조(휴일근로수당)');
  await expect(pc.locator('[data-ag-text]')).toContainText('제7조(연차휴가)');
  await expect.poll(()=>db.rpcs.length).toBe(2);
