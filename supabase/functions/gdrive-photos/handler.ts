@@ -17,6 +17,7 @@
 //   스프레드시트 '사진 색인' 정확히 1개(0개 = 빈 결과, 2개 이상 = 409). 화면이 보낸 시트 id는 받지 않는다. 첫 탭을 CSV로 내보내 읽는다.
 //   돌려주는 것은 걸린 드라이브 파일 id 목록(최대 2,000개)뿐 — 설명 낱말 글은 응답·로그에 싣지 않는다. 읽은 색인은 이 인스턴스 메모리에만 몇 분.
 
+import { createSlimGate, slimFullRestReader } from "../_shared/slim-gate.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { readJpegMeta, validLoc, writeJpegMeta } from "../_shared/jpeg-exif.ts";
 import { DRIVE_FULL_SCOPE as SHARED_DRIVE_FULL_SCOPE, DriveCredentialError, driveRefreshCredentials, refreshAccessToken } from "../_shared/google-oauth-clients.mjs";
@@ -1051,6 +1052,10 @@ export function createGdriveHandler(options: GdriveOptions) {
       if (!b || typeof b !== "object" || Array.isArray(b)) throw new Fail(400, "json_invalid");
       const action = b.action;
       if (typeof action !== "string" || !Object.hasOwn(actions, action)) throw new Fail(400, "action_invalid");
+      // 이용자 기능 줄이기(이슈 #5071): 드라이브에 쓰는 동작(이름·옮기기·휴지통·폴더·설명)은 전체 기능 작업공간만. 읽기·연결은 그대로(판정을 읽지 않음).
+      // 동작 표는 _shared/slim-gate.mjs 한 곳. 드라이브·색인 쓰기 전에 거절하고, 판정을 못 읽으면 닫힌 쪽(403).
+      const gate = createSlimGate("gdrive-photos", slimFullRestReader((path: string, init: RequestInit) => db("full_app", path, init), who.workspaceId));
+      if (!(await gate.ok(action))) throw new Fail(403, "feature_off");
       return await actions[action]({ workspaceId: who.workspaceId, body: b, req });
     } catch (e) {
       if (e instanceof Fail) return json({ ok: false, error: e.code }, e.status);

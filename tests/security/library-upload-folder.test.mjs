@@ -83,7 +83,7 @@ function harness({ folders = baseFolders(), items = [], receiveFirst = null, pai
     }
   };
   const admin = { auth: { getUser: async () => ({ data: { user: { id: 'user-1' } }, error: null }) },
-    rpc: async () => ({ data: { month: '2026-12', exempt: true, cap_krw: 0, openai_input_tokens: 0, openai_output_tokens: 0, gemini: [] }, error: null }),
+    rpc: async fn => fn === 'app_workspace_is_full' ? { data: true, error: null } /* 이슈 #5071: 전체 기능 작업공간 */ : ({ data: { month: '2026-12', exempt: true, cap_krw: 0, openai_input_tokens: 0, openai_output_tokens: 0, gemini: [] }, error: null }),
     from: t => query(b => { if (!tables[t]) throw new Error('unexpected admin table ' + t); return tables[t](b); }) };
   const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
   const fetchMock = async (url, init = {}) => {

@@ -24,6 +24,7 @@ import { fillLibraryDocument } from './library-ai-fill.js';
 import { readAttachmentDocuments, putFilesIntoTargets } from './basket-file-docs.js';
 import { loadDocumentCategories } from './document-categories.js';
 import { isHwpName, requestHwpEdit } from './hwp-drive.js';
+import { fullApp } from './my-features.js'; // 이용자 기능 줄이기(이슈 5071): [업무 자료로 보내기]·한글 [수정]은 전체 기능 계정만
 import { renderMarkdownInto, showPlainText, preloadMarkdown, renderShareCards } from './markdown-view.js';
 import { paintHtmlAttachments } from './html-frame.js';
 import { copyText } from './copy-text.js';
@@ -887,8 +888,8 @@ function fileRow(file){
   const save=driveDownloadUrl(id)?`<button type="button" class="basket-file-link" data-basket-file-download="${esc(id)}" aria-label="${esc(name)} 내려받기">${link('download','내려받기')}</button>`:'';
   const sending=sent?.kind==='sending';
   const library=!id?'':inLibrary?(doc?`<a class="basket-file-link" href="${esc(libraryHref)}" data-basket-library-open="${esc(doc)}" aria-label="${esc(name)} 업무 자료에서 보기">${link('library','업무 자료에서 보기')}</a>`:'')
-    :sent?.kind==='unknown'?'':`<button type="button" class="basket-file-link" data-basket-library-send="${esc(id)}" aria-label="${esc(name)} ${sending?'보내는 중…':'업무 자료로 보내기'}"${sending?' disabled':''}>${link('library',sending?'보내는 중…':'업무 자료로 보내기')}</button>`;
-  const hwp=id&&isHwpName(name)?`<button type="button" class="basket-file-link" data-basket-hwp-edit="${esc(id)}" aria-label="${esc(name)} 수정">${link('edit','수정')}</button>`:'';
+    :sent?.kind==='unknown'||!fullApp(rt)?'':`<button type="button" class="basket-file-link" data-basket-library-send="${esc(id)}" aria-label="${esc(name)} ${sending?'보내는 중…':'업무 자료로 보내기'}"${sending?' disabled':''}>${link('library',sending?'보내는 중…':'업무 자료로 보내기')}</button>`;
+  const hwp=id&&fullApp(rt)&&isHwpName(name)?`<button type="button" class="basket-file-link" data-basket-hwp-edit="${esc(id)}" aria-label="${esc(name)} 수정">${link('edit','수정')}</button>`:'';
   const kind=fileKind(name),renameSpec={target:'note',id:selected?.id,driveId:id,name:String(file?.file_name||'')};
   const thumb=isPhoto(file)&&id?`<button type="button" class="basket-file-thumb" data-basket-photo="${esc(id)}" aria-label="${esc(name)} 크게 보기"></button>`
     :`<span class="basket-file-thumb basket-file-kind file-kind" data-kind="${esc(kind.key)}" aria-hidden="true">${esc(kind.label)}</span>`;

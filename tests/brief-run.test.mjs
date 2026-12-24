@@ -110,6 +110,18 @@ test('monthly cap: start refused; cap hit mid-way → failed ai_monthly_cap', as
   assert.equal(f.rows[0].error_code, 'ai_monthly_cap'); assert.equal(a.seen.length, 1);
 });
 
+test('AI off (이슈 #5071): start refused 403 ai_off; turned off mid-way → failed ai_off (final, not paused)', async () => {
+  const capped = base({ cap: { ok: false, status: 403, code: 'ai_off' } });
+  await assert.rejects(capped.runner.start({ userId: USER, doc }), e => e.status === 403 && e.code === 'ai_off');
+  assert.equal(capped.f.rows.length, 0);
+  let calls = 0; const f = fakeDb(); const a = aiFake();
+  const runner = r.createBriefRunner({ writeNote: async (row, brief) => { f.notes.push(brief); }, db: f.db, ai: a.ai, now: Date.now, extract: async () => ({ text: SOURCE }), scope: async () => ({ orgs: [], areas: [] }),
+    capCheck: async () => (++calls <= 2 ? { ok: true } : { ok: false, status: 403, code: 'ai_off' }) });
+  const { row } = await runner.start({ userId: USER, doc });
+  assert.equal(await runner.run(row.id, doc), 'failed');
+  assert.equal(f.rows[0].error_code, 'ai_off'); assert.equal(a.seen.length, 1);
+});
+
 test('budget: pauses with lease released, next run continues; busy while leased', async () => {
   const { f, runner } = base({ budgetMs: 2500 });
   const { row } = await runner.start({ userId: USER, doc });

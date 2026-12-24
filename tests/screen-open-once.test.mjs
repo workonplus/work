@@ -93,12 +93,14 @@ test('DEBT-RENDER ① 운영자 화면 막기: 기능 키 표 한 곳(VIEW_FEATU
   assert.ok(m, 'VIEW_FEATURES 표');
   const table = Object.fromEntries(m[1].split(',').map(x => x.split(':').map(s => s.trim().replace(/'/g, ''))));
   // OPS-생활주간운영자만(요청 4882번): [생활] 세 화면은 life, [주간 보고]는 weekly_report.
-  assert.deepEqual(table, { outside: 'outside', calls: 'calls', telegram: 'telegram', feedback: 'dev_inbox', signups: 'dev_inbox', habits: 'life', wardrobe: 'life', plants: 'life', weekly: 'weekly_report' });
+  assert.deepEqual(table, { outside: 'outside', calls: 'calls', telegram: 'telegram', feedback: 'dev_inbox', signups: 'dev_inbox', habits: 'life', wardrobe: 'life', plants: 'life', weekly: 'weekly_report',
+    // 이용자 기능 줄이기(#5071): 드라이브·사진·돌아보기·한글 편집은 전체 기능만.
+    files: 'full_app', photos: 'full_app', review: 'full_app', hwp: 'full_app' });
   // 막는 판정은 load() 맨 앞(모양·프로그램 받기 prepare 앞)에 있다.
   assert.match(loader, /const flight=featureAllowed\(key\)\.then\(allowed=>\{\n\s*if\(allowed\)return prepare\(key\)\.then\(\(\)=>loaders\[key\]\(\)\);/);
   assert.match(loader, /async function prepare\(view\)\{\n\s*const key=normalize\(view\);\n(?:\s*\/\/[^\n]*\n)*\s*if\(!await featureAllowed\(key\)\)return key;/);
   // 화면별 따로 판정(옛 outsideAllowed)은 없다 — 표 한 곳.
   assert.doesNotMatch(loader, /outsideAllowed/);
   // 답을 못 읽으면(null) 막지 않는다(메뉴 myFeaturesOrNull 규칙과 같음).
-  assert.match(loader, /return !Array\.isArray\(got\)\|\|got\.includes\(need\)/);
+  assert.match(loader, /return hasKey\(await myFeaturesOrNull\(\),need\)/); // 규칙은 full-app.mjs 한 곳(tests/ai-on.test.mjs가 null = 있음을 지킨다)
 });

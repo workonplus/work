@@ -12,6 +12,7 @@ import {applyCallEdit, missingTable, kstDay, addDays} from './feed-model.mjs';
 import {readSenders} from './tg-sender-data.js';
 import {readOpenCandidates} from './todo-radar-data.js';
 import {callAiAssist} from './basket-ai-summary.js';
+import {aiOn} from './ai-on.mjs';
 import {openReport} from './report-open.js';
 import {askConfirm, notify} from './small-notice.js';
 import {savedNamesDraft, collectRecords, collectOpen, onlyPerson, dday, shortDay, briefStale, recordTag, PEOPLE_MAX} from './org-key-people-model.mjs';
@@ -95,7 +96,7 @@ async function load(run) {
 // '요즘': 오늘 것이 없거나 주요 인물이 바뀌었으면 서버 AI에 한 번 부탁한다(재료는 서버가 로그인으로 읽음). 실패하면 빈 상태 그대로.
 function askBrief(run) {
   const {rt, orgId, people, brief} = ui, today = kstDay();
-  if (!briefStale(brief, people, today) || briefAsked.has(orgId + ':' + today)) return;
+  if (!aiOn(rt) || !briefStale(brief, people, today) || briefAsked.has(orgId + ':' + today)) return;
   briefAsked.add(orgId + ':' + today);
   void callAiAssist({kind:'org_people_brief', organization_id:orgId}, {rt}).then(async r => {
     if (!r?.ok) return;
@@ -161,6 +162,7 @@ window.addEventListener('kptu:feature-lock-changed', () => { if (ui?.host?.isCon
 const failHtml = key => failed && failed.orgId === ui.orgId && failed.key === key ? '<li class="okp-fail" role="alert">원문을 열지 못했어요.</li>' : '';
 // '요즘' 줄은 늘 보인다. 문장이 없으면 빈 상태 글자. 세부(detail)는 접기.
 function briefHtml() {
+  if (!ui.brief?.brief && !aiOn(ui.rt)) return ''; // AI가 꺼진 계정(이슈 5071): 정리된 문장이 없으면 줄도 없다
   const b = ui.brief, text = b?.brief ? b.brief : '아직 정리된 문장이 없어요.';
   const head = `<span class="okp-brief-k">요즘</span><span class="okp-brief-t${b?.brief ? '' : ' okp-faint'}">${esc(text)}</span>`;
   return b?.detail ? `<details class="okp-brief"><summary>${head}</summary><p class="okp-brief-d">${esc(b.detail)}</p></details>` : `<p class="okp-brief">${head}</p>`;

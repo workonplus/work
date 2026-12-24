@@ -20,6 +20,7 @@ import {rankDayPhotos, stripFit, eventWindows, CELL_PX, GAP_PX} from './home-day
 import {emptyHtml, failHtml} from './wait-state.js';
 import {cleanReads, openSuggests, suggestTime, readAtLabel, pickedNote, limitNote, READS_OPEN, READS_DONE_NOTE, newsIdOf, visibleReads} from './home-day-picks-model.mjs';
 import {readReadMarks} from './home-day-picks-data.js';
+import {fullApp} from './my-features.js'; // 이용자 기능 줄이기(이슈 5071): '오늘 사진' 칸은 전체 기능 계정만
 import {homeOffMoreHtml, hideHomeCard} from './home-off.js'; // S67-52 HOME-칸끄기 → 요청 3791 MU2-7: 칸 머리 [칸 끄기] 단추(공용 부품)
 import {bindNowRows, hoverActsHtml} from './now-row-acts.js'; // HOME-읽을글밀기: News 글 줄과 같은 줄 밀기·마우스 단추·우클릭(공용 부품 그대로)
 import {primeRatings} from './read-ratings.js'; // HOME-읽을거리평가: 줄 밀기 [좋아요]·[별로예요] 값(서버)을 처리 표시와 같은 때 읽어 둔다
@@ -145,6 +146,7 @@ export function mountDayFill(host, {rt = window.KPTURuntime, owner = () => '', o
   host.hidden = true;
   const photosHost = host.querySelector('[data-journal-photos]'), readsHost = host.querySelector('[data-journal-reads]'), suggestHost = host.querySelector('[data-journal-suggests]');
   const strip = photosHost.querySelector('[data-journal-photo-strip]');
+  if (!fullApp(rt)) photosHost.remove(); // 칸을 그리지 않고 사진도 읽지 않는다(아래 ensurePhotos·drawPhotos)
   const photoReads = new Map(); // `${owner}:${day}` → {state:'part'|'ok'|'failed', items, starred, at, odPending}
   let last = null, k = null, drawnWidth = -1;
   let gen = 0; // 홈을 떠날 때마다 늘어난다 — 그 전에 시작한 읽기는 다음 단계로 넘어가지 않고 멈춘다
@@ -157,6 +159,7 @@ export function mountDayFill(host, {rt = window.KPTURuntime, owner = () => '', o
   const busy = new Map(); // 지금 읽고 있는 날 → 그사이 다시 읽어야 할 일이 생겼는지
   const showing = key => last && !last.hidden && `${owner()}:${last.day}` === key;
   function ensurePhotos(day, {force = false} = {}) {
+    if (!photosHost.isConnected) return;
     const key = `${owner()}:${day}`, read = photoReads.get(key);
     if (busy.has(key)) { if (force) busy.set(key, true); return; }
     if (!onHome()) return; // 홈이 아닐 때는 읽지 않는다(돌아와 그릴 때 읽음)
@@ -196,7 +199,7 @@ export function mountDayFill(host, {rt = window.KPTURuntime, owner = () => '', o
       : kind === 'fail' ? failHtml({retry:'data-journal-photos-retry'}) : '';
   }
   function drawPhotos() {
-    if (!last) return;
+    if (!last || !photosHost.isConnected) return;
     const {day, today, events} = last, read = photoReads.get(`${owner()}:${day}`);
     const list = k ? rankedFor(day, events) : [];
     const label = day === today ? '오늘 사진' : '그날 사진';

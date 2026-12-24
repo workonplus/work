@@ -7,7 +7,7 @@
 //   같은 단계·같은 위치에서 BRIEF_MAX_DEATHS번 죽으면 실패(read 단계는 read_failed)로 끝낸다(영원히 '만드는 중'으로 남지 않게).
 // - 한 번 부를 때 budgetMs 안에서만 돌고, 못 끝내면 lease를 풀고 다음 부름(스스로 잇기 또는 화면)이 잇는다.
 // - 작업 잡기는 lease + attempts 값 비교로 한 곳만(같은 작업을 두 실행이 동시에 돌리지 않음). 저장도 attempts가 내 값일 때만.
-// - AI를 부르기 전마다 사람별 월 한도 판정(deps.capCheck). 한도면 failed/ai_monthly_cap. 판정을 못 읽으면 멈춤(닫힌 쪽).
+// - AI를 부르기 전마다 사람별 월 한도 판정(deps.capCheck). 한도면 failed/ai_monthly_cap, AI를 끈 작업공간이면 failed/ai_off. 판정을 못 읽으면 멈춤(닫힌 쪽).
 // - 글 내용·AI 답은 로그에 남기지 않는다(고정 코드만). 끝나면 source_text를 비운다.
 // - SUMMARY-자료요약노트 ④: 결과(검증을 마친 v3)는 deps.writeNote가 노트로 쓴다. 노트 쓰기에 성공한 뒤에만 작업을 done으로 두고 brief 칸을 비운다
 //   (결과가 두 곳에 남지 않게). 실패하면 failed/note_failed로 끝내고 brief는 남긴다(결과를 잃지 않게). 다시 만들기 방식(redo)은 parts의 ctl에 실려 끝까지 간다.
@@ -223,7 +223,7 @@ export function createBriefRunner(deps) {
   // AI 한 번. 한도·호출 실패는 코드로 돌려준다(던지지 않음).
   async function callAi(name, instructions, input, schema, maxTokens) {
     const cap = await deps.capCheck();
-    if (!cap.ok) return { ok: false, code: cap.code === 'ai_monthly_cap' ? 'ai_monthly_cap' : 'usage_unavailable', final: cap.code === 'ai_monthly_cap' };
+    if (!cap.ok) { const stop = cap.code === 'ai_monthly_cap' || cap.code === 'ai_off'; return { ok: false, code: stop ? cap.code : 'usage_unavailable', final: stop }; } // ai_off(이슈 #5071): 한도처럼 그 자리에서 끝낸다(다시 돌지 않음)
     const r = await deps.ai(name, instructions, input, schema, maxTokens);
     return r.ok ? r : { ok: false, code: r.code, final: r.code === 'ai_not_configured' };
   }

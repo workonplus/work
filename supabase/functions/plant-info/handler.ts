@@ -52,8 +52,8 @@ class Fail extends Error {
 }
 type Ctx = { sb: string; anon: string; token: string; userId: string; workspaceId: string; doFetch: typeof fetch; log: Log };
 
-// 로그인 토큰으로만 닿는다. 이 함수가 닿는 표·함수는 넷뿐이다(다른 경로는 거절).
-const PATHS = /^(?:app_workspace_members|app_ai_daily_usage|app_ai_usage_events|rpc\/app_my_ai_month)(?:\?|$)/;
+// 로그인 토큰으로만 닿는다. 이 함수가 닿는 표·함수는 다섯뿐이다(다른 경로는 거절).
+const PATHS = /^(?:app_workspace_members|app_ai_daily_usage|app_ai_usage_events|rpc\/app_my_ai_month|rpc\/app_my_features)(?:\?|$)/;
 async function rest(ctx: Omit<Ctx, "workspaceId">, path: string, init: { method?: string; body?: unknown; prefer?: string } = {}): Promise<unknown> {
   if (!PATHS.test(path)) throw new Fail(500, "internal_error");
   const headers: Record<string, string> = { apikey: ctx.anon, Authorization: `Bearer ${ctx.token}`, Accept: "application/json" };
@@ -100,6 +100,14 @@ async function ownerWorkspace(ctx: Omit<Ctx, "workspaceId">): Promise<string> {
   return row.workspace_id.toLowerCase();
 }
 
+// 식물 화면은 [생활](운영자 기능 키 life) 안에 있다(요청 4882번). 화면 길만 닫혀 있던 것을 서버도 같은 키로 닫는다(이슈 #5071).
+// DB 함수 app_my_features()는 인자 없이 로그인 토큰으로만 답한다(화면이 보낸 작업공간·기능 값을 쓰지 않는다). 없음·읽기 실패는 닫힌 쪽.
+async function lifeOn(ctx: Ctx): Promise<boolean> {
+  let v: unknown;
+  try { v = await rest(ctx, "rpc/app_my_features", { method: "POST", body: {} }); } catch { return false; }
+  return Array.isArray(v) && v.every((x) => typeof x === "string") && v.includes("life");
+}
+
 // 비용 세 겹(ai-assist checkBudget과 같은 기준, 같은 표). 돌려줌: 오늘 내 행(더할 때 씀).
 async function checkBudget(ctx: Ctx, nowMs: number, price: { input: number; output: number }) {
   const day = seoulDay(nowMs), monthStart = `${day.slice(0, 7)}-01`;
@@ -115,14 +123,12 @@ async function checkBudget(ctx: Ctx, nowMs: number, price: { input: number; outp
     if (raw?.day === day && String(raw.user_id).toLowerCase() === ctx.userId) today = raw;
   }
   if (estimateKrw(input, output, price) >= MONTHLY_LIMIT_KRW) throw new Fail(429, "monthly_limit");
-  // 사람별 월 한도: DB 함수가 아직 없으면(404) 이 한도만 건너뛰고 위 월 상한으로 막는다. 그 밖의 읽기 실패는 닫힌 쪽.
-  let month: unknown = null, skip = false;
+  // 사람별 월 한도·AI 끔(이슈 #5071): DB 함수가 없거나(404) 읽지 못하면 닫힌 쪽 — 건너뛰지 않는다(AI를 끈 작업공간이 열리지 않게).
+  let month: unknown = null;
   try { month = await rest(ctx, "rpc/app_my_ai_month", { method: "POST", body: { p_workspace: ctx.workspaceId } }); }
-  catch (e) { if (e instanceof Error && e.message === "rest_404") skip = true; else throw new Fail(503, "usage_unavailable"); }
-  if (!skip) {
-    const cap = await checkAiUserCap(() => Promise.resolve(month), { price });
-    if (!cap.ok) throw new Fail(cap.status, cap.code, cap.message);
-  }
+  catch { throw new Fail(503, "usage_unavailable"); }
+  const cap = await checkAiUserCap(() => Promise.resolve(month), { price });
+  if (!cap.ok) throw new Fail(cap.status, cap.code, cap.message);
   const used = tokenCount(today?.requests);
   if (used >= DAILY_TOTAL_LIMIT) throw new Fail(429, "daily_limit");
   return { day, requests: used, input: tokenCount(today?.input_tokens), output: tokenCount(today?.output_tokens) };
@@ -158,6 +164,7 @@ export function createPlantInfoHandler(deps: PlantInfoDeps) {
       if (req.method !== "POST") throw new Fail(405, "method_not_allowed");
       const base = { sb, anon, token: auth.token, userId: auth.userId, doFetch, log };
       const ctx: Ctx = { ...base, workspaceId: await ownerWorkspace(base) };
+      if (!await lifeOn(ctx)) throw new Fail(403, "feature_off");
       if (Number(req.headers.get("content-length") || 0) > MAX_BODY_BYTES) throw new Fail(413, "body_too_large");
       let body: unknown;
       try { body = await readBoundedJson(req, { maxBytes: MAX_BODY_BYTES }); } catch { throw new Fail(400, "invalid_request"); }

@@ -33,6 +33,8 @@ function harness(o = {}) {
   const calls = [];
   let handler, metaReads = 0;
   const fetchMock = async (url, init = {}) => {
+    // 이슈 #5071: 이 시험의 작업공간은 전체 기능(full_app)이다 — 줄인 작업공간의 거절은 slim-gate-actions.test.mjs·slim-edge-functions.test.mjs가 본다.
+    if (String(url).includes('/rest/v1/rpc/app_workspace_is_full')) return Response.json(true);
     const u = new URL(String(url)), method = init.method || 'GET';
     calls.push({ path: u.pathname, search: u.searchParams, method, body: init.body });
     if (u.pathname === '/auth/v1/user') return Response.json({ id: 'owner-1' });
@@ -161,8 +163,10 @@ test('refusals happen before Drive: not owner, not HWP, unknown or mixed sources
   ]) {
     const h = harness(o);
     const r = await h.open(body);
-    assert.equal(r.status, 400, code);
-    assert.equal(r.body.code, code);
+    // 이슈 #5071: owner 작업공간이 없는 사람(role member)은 전체 기능 문에서 먼저 403 feature_off로 닫힌다(전에는 400 HWP_REFUSED) — 어느 쪽이든 Drive 전에 거절.
+    const gated = o.role === 'member';
+    assert.equal(r.status, gated ? 403 : 400, code);
+    assert.equal(r.body.code, gated ? 'feature_off' : code);
     assert.deepEqual(drive(h), [], code);
   }
 });
@@ -272,8 +276,9 @@ test('HWPX originals, bad content and missing versions are refused before any Dr
   ]) {
     const h = harness(o);
     const r = await h.overwrite(fields, bytes);
-    assert.equal(r.status, 400, code);
-    assert.equal(r.body.code, code);
+    const gated = o.role === 'member'; // 이슈 #5071: 위와 같음
+    assert.equal(r.status, gated ? 403 : 400, code);
+    assert.equal(r.body.code, gated ? 'feature_off' : code);
     assert.deepEqual(drive(h), [], code);
   }
 });

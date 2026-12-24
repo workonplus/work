@@ -56,7 +56,7 @@ function oneDrive({scope='files.readwrite user.read',putReply,downloadReply}={})
   }
   throw new Error('unexpected '+method+' '+url);
  }
- const handler=createOneDriveHandler(admin,{env:k=>ENV[k],fetch,now:()=>Date.parse('2026-11-05T13:00:00Z'),log:()=>{}});
+ const handler=createOneDriveHandler(admin,{fullApp:async()=>true,env:k=>ENV[k],fetch,now:()=>Date.parse('2026-11-05T13:00:00Z'),log:()=>{}});
  const call=async(body,jwt=JWT)=>{const r=await handler(new Request('https://fn.example.test/onedrive-photos',{method:'POST',headers:{'content-type':'application/json',...(jwt?{Authorization:'Bearer '+jwt}:{})},body:JSON.stringify(body)}));return {status:r.status,body:await r.json()};};
  return {call,files,calls,mem};
 }
@@ -117,6 +117,8 @@ function gdrive({connected=true,revBump=false}={}){
   if(u.host==='sb.example.test'){
    if(u.pathname==='/auth/v1/user')return h.Authorization==='Bearer '+JWT?ok({id:USER}):ok({},401);
    const name=u.pathname.replace('/rest/v1/',''),p=u.searchParams;
+   // 이용자 기능 줄이기(이슈 #5071): 이 시험의 작업공간은 전체 기능(full_app)이다. 판정 읽기는 서버가 정한 작업공간으로만(줄인 작업공간의 거절은 slim-gate-actions.test.mjs).
+   if(u.pathname==='/rest/v1/rpc/app_workspace_is_full'){assert.equal(typeof JSON.parse(init.body).p_workspace,'string');return ok(true);}
    if(name==='app_workspace_members')return ok([{workspace_id:WS}]);
    if(name==='public_policy_drive_config')return ok([{google_client_id:'c',google_client_secret:'s'}]);
    if(name==='app_drive_connections')return ok(connected&&p.get('workspace_id')==='eq.'+WS?[{google_refresh_token:'synthetic-refresh'}]:[]);

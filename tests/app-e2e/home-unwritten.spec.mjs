@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
+import { asUser } from './helpers/session-login.mjs';
 import { todaySheet, sheetRow, openSheetRow } from './helpers/today-sheet.mjs';
 // HOME-오늘한장 TODAY-2(요청 #4215, 설계 docs/design/today-sheet.md 8절 '2단계', 사용자 결정 5 '행사 전부'):
 // 홈 '못 한 것' 줄에 어제 열린 사업 보고 가운데 결과를 안 쓴 것을 할 일 아래 한 줄씩 더한다(숫자·첫 줄은 합친 값).
@@ -18,6 +19,7 @@ async function boot(page, { full = true, reports = REPORTS(), delay = 0, width =
   await page.setViewportSize({ width, height: 915 });
   const errors = [], reads = { day: 0 }, state = { reports };
   page.on('pageerror', e => errors.push(e.message));
+  if (!full) asUser(page); // 시험 계정은 기본이 전체 기능(full_app)이라, 없는 계정은 따로 밝힌다
   await openHome(page, { features: full ? [...OPERATOR_MENU_FEATURES, 'full_app'] : OPERATOR_MENU_FEATURES, beforeLoad: async () => {
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_meetings', async r => {
       const got = new URL(r.request().url()).searchParams.getAll('meeting_at');
