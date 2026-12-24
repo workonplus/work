@@ -308,6 +308,7 @@ on:
       - 'tests/overlap-weekly.test.mjs'
       - 'tests/overlap-paths.test.mjs'
       - 'tests/patch-patterns*'
+      - 'tests/root-has-rules*'
       - 'tests/ledger-merge-model.test.mjs'
       - 'tests/ledger-fix-model.test.mjs'
       - 'tests/ai-tone.test.mjs'
@@ -756,6 +757,7 @@ on:
       - 'tests/overlap-weekly.test.mjs'
       - 'tests/overlap-paths.test.mjs'
       - 'tests/patch-patterns*'
+      - 'tests/root-has-rules*'
       - 'tests/ledger-merge-model.test.mjs'
       - 'tests/ledger-fix-model.test.mjs'
       - 'tests/ai-tone.test.mjs'
@@ -1889,6 +1891,10 @@ jobs:
       # S71-74 UI-덮어쓰기땜질없애기: 넓은 MutationObserver·display:none!important·:has 숨김이 기준표보다 늘면 실패(AGENTS.md 5절).
       - name: Check patch-style overwrite patterns stay at or below baseline
         run: node --test tests/patch-patterns.test.mjs
+
+      # 앱 점검 05(이슈 #4488): html·body에서 시작하는 :has 고르개(문서 전체를 뒤지는 CSS)가 기준표보다 늘면 실패.
+      - name: Check root-level :has selectors stay at or below baseline
+        run: node --test tests/root-has-rules.test.mjs
 
       - name: UI-목록밀기 폰 목록 줄 밀기 셈·연결, UI-메뉴잘림
         run: node --test tests/row-swipe-model.test.mjs

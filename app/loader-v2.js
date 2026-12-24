@@ -30,7 +30,7 @@
 
   const lockPrivateUi=()=>{
     document.body?.classList.add('kptu-session-pending');
-    document.body?.classList.remove('kptu-workspace-shell');
+    document.body?.classList.remove('kptu-workspace-shell');document.documentElement.classList.remove('kptu-workspace-shell'); // 앱 점검 05: html에도 같은 표시(CSS가 html:has(body…) 대신 본다)
     for(const id of ['appView','accessDeniedView','bootView']){
       const el=document.getElementById(id);
       if(!el)continue;

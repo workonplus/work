@@ -52,12 +52,14 @@
 @media(max-width:760px){
   /* S48-6 UI-폰하단고정(2026-11-02 명진 결정, #1708 질문 3): 하단바 56px → 44px. 그림 22px·글자 12px는 그대로, 위아래 여백만 줄인다(누르는 범위 44px).
      이 한 값을 [+]·빠른 입력·전환 줄·시트·알림 자리가 함께 읽는다. */
-  html:has(body.kptu-workspace-shell){--kptu-mobile-tab-height:48px}
+  /* 앱 점검 05(이슈 4488번): 작업공간 껍데기·폰 자판 표시는 body와 html에 함께 붙는다(team.js showOnly·loader-v2.js·accessibility-dialog.js — 붙이는 곳은 그대로 그 셋).
+     html 쪽 규칙은 html의 표시를 바로 본다 — 전에는 html:has(body.표시)로 물어 모양 계산 때마다 문서를 뒤졌다. 끝의 :is(html)은 옛 고르개와 무게를 같게 두는 자리다. */
+  html.kptu-workspace-shell:is(html){--kptu-mobile-tab-height:48px}
   /* S49-8 UI-하단바위여백(2026-11-03 명진): 아이콘 위에 4px 여백. 그 만큼만 높이를 올리고(44→48) 같은 변수를 읽는 팝업·+ 버튼·시트는 자동으로 따라간다. */
-  html:has(body.kptu-mobile-keyboard){--kptu-mobile-tab-height:0px}
+  html.kptu-mobile-keyboard:is(html){--kptu-mobile-tab-height:0px}
   /* S48-6b UI-메뉴판쓰기창(2026-11-02 명진 결정, #1708 질문 5): 폰 쓰기 창(ed-window.js가 html.ed-window-open 하나를 켬)이 열리면 하단바를 숨기고 창이 화면 끝까지 쓴다.
      자판 상태와 같은 길: 이 한 값을 0으로 받아 창·창 안 고르기 시트가 함께 따라온다. 나가기는 ✕·뒤로 가기. */
-  html:has(body.kptu-workspace-shell).ed-window-open{--kptu-mobile-tab-height:0px}
+  html.kptu-workspace-shell.ed-window-open:is(html){--kptu-mobile-tab-height:0px}
   #appView>.app-nav{display:none}
   .mobile-shell-header{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-bottom:12px;gap:12px}
   /* APP-위여백: 머리줄은 화면 이름이 있을 때만 자리를 차지한다(홈은 본문 맨 위 날짜가 제목이라 이름이 없다). 소유는 topbar-actions.js. */
@@ -95,12 +97,14 @@
    이름('검색')·아이콘 없이 '전체 검색' 칸 한 칸이다. 결과·안내만 아래에 뜬다.
    S71-41 HOME-머리한줄(사용자 요청 11/26): 홈에는 이 칸 줄이 없다(머리 줄 자체를 두지 않음,
    topbar-actions.js). 홈 날짜 머리줄 끝 돋보기를 누르면 이 화면의 이 칸(홈 날짜 줄과 같은 첫 줄 자리)에 바로 커서가 간다. */
+/* 앱 점검 05(이슈 4488번): '지금 검색 화면인가'는 라우터가 html에 붙이는 표시(data-kptu-view, app-router.js 화면 바꾸는 한 곳)로 본다 —
+   전에는 html:has(#searchView:not(.hidden))로 화면을 옮길 때마다 문서 전체를 뒤졌다. 끝의 :not(#_)는 옛 고르개와 무게를 같게 두는 자리(없는 id)다. */
 @media(max-width:760px){
-  html:has(#searchView:not(.hidden)) .mobile-shell-search{display:block;flex:1 1 auto;min-width:0}
-  html:has(#searchView:not(.hidden)) .mobile-shell-header{min-height:36px;margin-bottom:8px}
-  html:has(#searchView:not(.hidden)) .mobile-shell-header>:is(.head-mark,[data-mobile-view-name]){display:none}
+  html[data-kptu-view="search"]:not(#_) .mobile-shell-search{display:block;flex:1 1 auto;min-width:0}
+  html[data-kptu-view="search"]:not(#_) .mobile-shell-header{min-height:36px;margin-bottom:8px}
+  html[data-kptu-view="search"]:not(#_) .mobile-shell-header>:is(.head-mark,[data-mobile-view-name]){display:none}
   /* 전체 검색 화면은 결과를 내려도 칸이 위에 남는다(예전 화면 안 검색 줄처럼 붙박이). */
-  html:has(#searchView:not(.hidden)) #appView>.mobile-shell-header{position:sticky;top:var(--kptu-stick-top,0px);z-index:2;background:var(--kptu-bg)}
+  html[data-kptu-view="search"]:not(#_) #appView>.mobile-shell-header{position:sticky;top:var(--kptu-stick-top,0px);z-index:2;background:var(--kptu-bg)}
 }
 
 /* UI-검색창하나로(S70-54, 설계 docs/design/one-search-bar.md): 지금 화면에 화면 찾기가 있으면(html[data-screen-find], 주인 screen-find.js) 앱 머리 줄의
