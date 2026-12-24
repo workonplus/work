@@ -1,5 +1,5 @@
 // NTP-내틀(요청 4332번, 설계 docs/design/note-prop-templates.md): 노트 속성 칸 '내 틀' 읽기·저장·이름 바꾸기·지우기.
-// 서버 표 app_note_prop_templates(migration 20261226120000) — 주인이면서 운영자 기능 full_app 작업공간만 읽고 쓴다(서버 정책이 거절, 이슈 #5071).
+// 서버 표 app_note_prop_templates(migration 20261226120000) — 주인이면서 운영자 기능 full_app 작업공간만 읽고 쓴다(서버 정책이 거절, 이슈 5071번).
 // 화면도 기능 답에 full_app이 있을 때만 이 파일을 부른다(myTemplatesAllowed). 기기 저장 없음.
 // 표가 아직 없는 서버(DB 적용 전)는 읽기가 {state:'none'}으로 답한다 — 부르는 쪽은 내 틀 단추·줄을 그리지 않고 지금처럼 돈다(오류 창 없음).
 import {myFeatures} from './my-features.js';
