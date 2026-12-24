@@ -466,7 +466,9 @@ export async function createNoteDoc({title, raw_text, markdown, doc, ai_export_a
   const body = {...(uuid(id) ? {id:uuid(id)} : {}), kind:'note', title:validateNoteTitle(title), raw_text:validateNoteBody(raw_text), ...(Object.keys(metadata).length ? {metadata} : {}), ...(doc ? {doc:stampDoc(doc)} : {}), ...(ai_export_allowed === false ? {ai_export_allowed:false} : {}), ...(uuid(parent_note_id) && parentColumn ? {parent_note_id:uuid(parent_note_id).toLowerCase()} : {}), ...(noteDayValue(day) ? {occurred_at:noteDayValue(day)} : {}), ...(props ? {props:validateProps(props)} : {})};
   const workspace_id = rt.context.read()?.workspace?.id;
   workspace(rt);
-  return savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, ...body}}));
+  if (body.id) return savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, ...body}})); // id를 정해 온 쪽(옷장 시트)은 그쪽이 다시 시도를 가린다
+  // 앱 점검 04 둘째(이슈 4988번의 2번): 새 노트도 화면이 정한 id로 보낸다 — 저장 답만 끊겨 다시 저장해도 노트가 둘 생기지 않는다(하위 노트도 같은 길).
+  return createNoteRow('notedoc', workspace_id, body, async id => savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{id, workspace_id, ...body}})), rt);
 }
 // markdown (optional, NOTE-마크다운선택): true/false to keep as metadata.markdown with the text. Without it the save is the same
 // PATCH as before. With it the row is read again and the other metadata keys are kept: the PATCH only applies while the row is
