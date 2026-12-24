@@ -7,6 +7,7 @@ import {seoulInputValue, seoulDateKey, formatSeoulTime} from './meeting-time.js'
 import {whenInText} from './when-in-text.mjs'; // 요청 4814: 글 속 날짜로 일정 창을 연다
 import {effectiveOcrText} from './basket-ocr-text.mjs';
 import { readBasket, readNoteList, updateNote, saveUpdateText, readBasketNote, noteState, visibleNotes, filedProjects, filedOrganizations, moveToNote, suggestNoteTitle, noteClassified, canKeepInJournal } from './basket-data.js';
+import { watchLate, keepLateEdit } from './late-edit.js'; // 앱 점검 03: 저장하는 중에 닫은 수정 창의 글을 잃지 않게
 import { paintConflict, askMine } from './save-guard.mjs'; // 앱 점검 03: 그사이 바뀐 글이면 저장하지 않고 고르게
 import { noteJournalAt, setNoteJournal } from './update-journal.js';
 import { noteRequests, requestTagsHtml } from './update-requests.js';
@@ -1018,13 +1019,17 @@ async function openBigWriter() {
       status.textContent = '다른 곳에서 바뀐 글이에요. [최신화] 뒤 수정해 주세요.'; detail.querySelector('[data-basket-reload]').hidden = false; return;
     }
     const withDoc = hasDoc(selected);
+    // 저장 답이 오기 전에 창을 닫았는데 저장되지 않았으면 쓴 글을 들고 맨 위 줄로 알린다.
+    const base = selected, late = watchLate((input, result) => keepLateEdit({name: '잊지 말기', ...input, base, changed: !!result.fresh, open: openUpdateEditWindow,
+      put: ({value, text, base: from}) => saveUpdateText(id, {raw_text: text, doc: value, base: from}),
+      done: note => { notes = notes.map(n => n.id === id ? note : n); if (selected?.id === id && !busy) { selected = note; if (editing) finishEdit({force:true}); paintDetailState(); paintMode(); } renderList(); }}));
     bigWriter = openUpdateEditWindow({
       doc: withDoc ? selected.doc : null, text: field.value,
-      save: ({value, text}) => same() ? saveBigEdit({doc: value, text}, same) : Promise.resolve({ok: false, message: '수정 화면이 바뀌어 저장하지 못했어요.'}),
+      save: input => late.run(input, () => same() ? saveBigEdit({doc: input.value, text: input.text}, () => same() && late.open) : Promise.resolve({ok: false, message: '수정 화면이 바뀌어 저장하지 못했어요.'})),
       // UI-크게첨부: [📎 첨부] under the text is the same picker part on this screen's own file batch (upload), so a file chosen
       // in the window is the same selection as on the edit screen and is saved by the existing attachment path.
       attach: {getBatch: () => upload, isBusy: () => busy},
-      onClose: ({text, saved}) => { bigWriter = null; if (!same()) return; if (!saved && !withDoc) field.value = text; pickerFiles?.render(); field.focus(); },
+      onClose: ({text, saved}) => { late.closed(); bigWriter = null; if (!same()) return; if (!saved && !withDoc) field.value = text; pickerFiles?.render(); field.focus(); },
     });
   } catch { if (same()) status.textContent = '큰 창을 열지 못했어요. 다시 눌러 주세요.'; }
   finally { bigOpening = false; }
@@ -1091,16 +1096,16 @@ async function refresh() {
   }
 }
 // Resolves true when the change was saved, false when it was not (busy, no note, or the save failed).
-let patchFail = '', patchFresh = null; // patchFresh: 그사이 바뀌어 저장하지 않았을 때 지금 서버 글
+let patchFail = '', patchFresh = null, patchSaved = false; // patchFresh: 그사이 바뀌어 저장하지 않았을 때 지금 서버 글
 async function patch(changes, message, {read = false, keep = false} = {}) {
   if (busy || !selected) return false;
   if (attachGoing(selected.id)) { patchFail = '첨부를 올리는 중이에요. 다 올라간 뒤에 저장해 주세요.'; return false; }
-  const id = selected.id, run = ++epoch, owner = scope(); busy = true; patchFail = ''; patchFresh = null;
+  const id = selected.id, run = ++epoch, owner = scope(); busy = true; patchFail = ''; patchFresh = null; patchSaved = false;
   detail.querySelectorAll('button,input:not(.md-task),textarea').forEach(el => el.disabled = true);
   detail.querySelector('[data-basket-status]').textContent = '저장 중…';
   try {
     // 앱 점검 03: 글(과 서식)은 고치기 시작 때(selected — 다시 불러오기 전에는 바뀌지 않는다)의 글이 서버에 그대로일 때만 저장한다.
-    const note = Object.hasOwn(changes, 'raw_text') ? await saveUpdateText(id, {base:selected, ...changes}) : await updateNote(id, changes);
+    const note = Object.hasOwn(changes, 'raw_text') ? await saveUpdateText(id, {base:selected, ...changes}) : await updateNote(id, changes); patchSaved = true;
     if (run !== epoch || owner !== scope()) return false;
     notes = notes.map(n => n.id === id ? note : n); selected = note;upload.attachments=note.attachments||[];
     // UI-바구니상세개편: a plain result is a short notice that goes away; guidance (what to press next) stays on the screen.
@@ -1111,9 +1116,9 @@ async function patch(changes, message, {read = false, keep = false} = {}) {
   } catch (e) {
     if (run !== epoch || owner !== scope()) return false;
     patchFresh = e?.fresh || null; patchFail = ['note_changed', 'note_missing'].includes(e?.code) ? e.message : '저장하지 못했어요. 다시 시도해 주세요.';
-    paintDetailState(); const status = detail.querySelector('[data-basket-status]'); status.textContent = patchFail;
+    paintDetailState(); const box = document.createElement('span'); box.className = 'status error'; box.textContent = patchFail; detail.querySelector('[data-basket-status]').replaceChildren(box); // 조직 기록과 같은 작은 줄
     if (patchFresh && changes.doc) detail.querySelector('[data-basket-reload]').hidden = false;
-    else if (patchFresh) { const base = patchFresh; paintConflict(status, {onView:button => void reloadDetail(button), onMine:() => void saveEdit({base})}); }
+    else if (patchFresh) { const base = patchFresh; paintConflict(box, {onView:button => void reloadDetail(button), onMine:() => void saveEdit({base})}); }
     return false;
   } finally {
     busy = false; detail.querySelectorAll('button,input:not(.md-task),textarea').forEach(el => el.disabled = false);paintOcrControls();
@@ -1311,7 +1316,7 @@ async function saveEdit(extra = null) {
   const pendingFiles = upload.entries.some(e => e.kind !== 'success');
   if (extra?.doc) {
     const done = await patch({raw_text:extra.text, doc:extra.doc, ...(extra.base ? {base:extra.base} : {})}, pendingFiles ? '수정한 글을 저장했습니다. 선택한 첨부는 ‘첨부 저장’을 눌러 주세요.' : '수정한 글을 저장했습니다.', {read:!pendingFiles, keep:pendingFiles});
-    return done ? {ok:true} : {ok:false, message:patchFail || '저장하지 못했어요. 다시 눌러 주세요.', fresh:patchFresh};
+    return done || patchSaved ? {ok:true} : {ok:false, message:patchFail || '저장하지 못했어요. 다시 눌러 주세요.', fresh:patchFresh};
   }
   if (!textDirty()) { if (pendingFiles) detail.querySelector('[data-basket-status]').textContent = '저장된 글입니다. 선택한 첨부는 ‘첨부 저장’을 눌러 주세요.'; else { showToast('저장된 글입니다.'); finishEdit({force:true}); } return {ok:true}; }
   const saved = await patch({raw_text:detail.querySelector('[data-basket-text]').value, ...(extra?.base ? {base:extra.base} : {})}, pendingFiles ? '수정한 글을 저장했습니다. 선택한 첨부는 ‘첨부 저장’을 눌러 주세요.' : '수정한 글을 저장했습니다.', {read:!pendingFiles, keep:pendingFiles});

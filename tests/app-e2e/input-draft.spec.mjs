@@ -504,3 +504,28 @@ test('⑥ 사업 보고: 앞 저장이 도는 동안 연 새 창은 잠기지 �
   await expect(page.locator(w.box)).toBeVisible(); await expect(save).toBeDisabled(); await expect(save).toHaveText('저장 중…');
   end(); await expect(page.locator(w.box)).toBeHidden(); await expect.poll(() => state.live().length).toBe(0);
 });
+
+// PR #5040 검증 판정 '남은 문제' 1·2·3번.
+for (const kind of ['event', 'task']) for (const answer of [true, 400, 500])
+  test(`⑦ ${kind}: 새 창에 뜬 '저장 중입니다' 글은 앞 저장이 ${answer === true ? '되면 지워진다' : answer === 400 ? '거절되면 지워진다' : '됐는지 모르면 확인하라는 줄로 바뀐다'}`, async ({page}) => {
+    await start(page, SIZES[0][1]); await installRecords(page); const w = byKind(kind), status = page.locator('#eventStatus');
+    const held = await saveHeld(page, w, '앞 글'); await page.locator(w.close).first().click(); await expect(page.locator(w.box)).toBeHidden();
+    await open(page, w); await write(page, w, '새 창 글');
+    await page.locator('#saveEventBtn').click(); await expect(status).toContainText('저장 중입니다');
+    held.go(answer);
+    if (answer === 500) { await expect(status).toContainText('저장 결과를 확인해 주세요'); await expect(status.getByRole('button', {name: '목록에서 저장 결과 확인'})).toBeVisible(); } else await expect(status).toHaveText('');
+    await expect(page.locator(w.box)).toBeVisible(); expect(held.seen()).toBe(1); await expect(page.locator('#saveEventBtn')).toBeEnabled();
+  });
+test('⑦ 상관없는 새 노트 창의 상태 줄에는 앞 일정의 저장 실패를 적지 않는다(알림으로만)', async ({page}) => {
+  await start(page, SIZES[0][1]); await installRecords(page);
+  const held = await saveHeld(page, byKind('event'), '앞 글'); await page.locator(byKind('event').close).first().click(); await expect(page.locator('#eventModal')).toBeHidden();
+  await open(page, byKind('note')); await write(page, byKind('note'), '새 노트 글'); await expect(windowStatus(page)).toHaveText('');
+  held.go(400); await expect(notice(page)).toContainText('저장하지 못했어요'); await page.waitForTimeout(200);
+  await expect(windowStatus(page)).toHaveText('');
+});
+for (const [kind, name] of [['event', '일정'], ['task', '할 일']])
+  test(`⑦ ${kind}: 미리 채운 글 그대로 저장하다 닫아도(맡긴 글 없음) 알림 앞에 이름이 붙는다`, async ({page}) => {
+    await start(page, SIZES[0][1]); await installRecords(page); await sentWindow(page, kind); const held = await holdSave(page, kind);
+    await page.locator('#saveEventBtn').click(); await expect.poll(held.seen).toBe(1); await page.locator(byKind(kind).close).first().click(); await expect(page.locator('#eventModal')).toBeHidden(); held.go(500);
+    await expect(notice(page)).toContainText(`${name} — 저장됐는지 확인하지 못했어요`);
+  });

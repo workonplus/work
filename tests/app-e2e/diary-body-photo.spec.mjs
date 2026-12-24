@@ -185,8 +185,10 @@ test('글에서 사진을 지우고 저장하면 그 사진은 하루 기록에�
   await expect.poll(() => f.uploads.length).toBe(1);
   await ed.locator('[data-diary-save]').click();
   await expect(ed).toBeHidden();
+  expect(f.rows[0].raw_text).not.toContain('[사진]'); // 아직 '올리는 중' 자리
   release();
   await bodyFilled(f, ['day1', 'body1'], ['body1']);
+  expect(f.rows[0].raw_text).toMatch(/^합성 하루 첫 줄\n+\[사진\]$/); // 사진이 채워지면 글자 사본에도 표시가 선다
   await expect(page.locator('#diaryRoot [data-diary-detail] [data-diary-text-view] img.ed-photo-img')).toHaveCount(1); // 읽기 화면도 채운 글로 바뀐 뒤 수정을 연다
   await page.locator('#diaryRoot [data-diary-detail] [data-diary-edit]').click();
   await expect(field(ed).locator('img.ed-photo-img')).toHaveCount(1);

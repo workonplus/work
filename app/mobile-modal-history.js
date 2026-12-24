@@ -32,9 +32,34 @@
         delete modal.dataset.kptuHistoryClosing;
         return;
       }
-      if(history.state?.kptuOverlay===modal.id)history.back();
+      if(history.state?.kptuOverlay===modal.id){askBack();history.back()}
     }
   }
+  // 닫힌 창의 뒤로가기가 아직 오지 않았는가: 이미 불렀거나(asked), 숨긴 직후라 위 sync가 곧 부를 때.
+  // 그 사이의 화면 이동은 app-router.js가 이 값을 보고 주소 적기를 뒤로가기가 온 뒤로 미룬다(늦은 뒤로가기가 이동을 되돌리지 않게).
+  // 왔는지는 창 이름(kptuOverlay)으로 보지 않는다: 아래 칸에도 같은 이름이 남을 수 있다(창을 연 채 새로고침, 창 위에 얹힌 작은 칸).
+  // 부른 칸을 떠난 popstate를 센다. 앞서 부른 겹의 뒤로가기가 남아 있으면 그것부터 온다(backs).
+  let asked=null,lastPop=null;
+  const entryKey=()=>window.navigation?.currentEntry?.key||null;
+  function askBack(){asked={key:entryKey(),waits:1+(window.KPTURouter?.layer?.backs?.()||0)}}
+  // 라우터의 popstate가 이 파일의 것보다 먼저 불릴 수 있어 라우터도 부른다(같은 사건은 한 번만 센다).
+  function arrived(event){
+    if(event===lastPop)return;
+    lastPop=event;
+    if(!asked)return;
+    const key=entryKey();
+    if(key&&key===asked.key)return;
+    asked.key=key;
+    if(--asked.waits<=0)asked=null;
+  }
+  window.addEventListener('popstate',arrived);
+  function leaving(){
+    if(asked)return true;
+    const id=history.state?.kptuOverlay,modal=id&&document.getElementById(id);
+    return !!modal&&modal.dataset.kptuHistoryOpen==='1'&&modal.dataset.kptuHistoryClosing!=='pop'&&tracks(modal)&&!isVisible(modal);
+  }
+  // 끝내 오지 않았다(라우터의 안전판): 더 기다리지 않는다.
+  function giveUp(){asked=null}
 
   // Consume the old overlay entry before showing its successor. A microtask runs
   // after every popstate listener has handled the traversal, without a timer.
@@ -47,7 +72,7 @@
     if(modal)sync(modal);
     if(!waitForBack)openNext();
   }
-  window.KPTUMobileModalHistory={closeThen};
+  window.KPTUMobileModalHistory={closeThen,leaving,arrived,giveUp};
 
   function watch(modal){
     if(!modal||watched.has(modal))return;

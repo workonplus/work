@@ -156,3 +156,50 @@ test('글 저장이 실패하면 큰 창은 닫히지 않고 파일도 보내지
   expect(f.uploads).toEqual([]);
   expect(f.writes.filter(w => w.method === 'POST')).toHaveLength(1);
 });
+
+// 저장하고 닫힌 창은 자기 기록 칸을 지우려 뒤로가기를 부른다. 그 뒤로가기가 늦게 와도, 그사이 간 화면을 노트로 되돌리지 않는다(되돌리던 것: PR #5037 발견 6번).
+for (const width of [412, 1280]) for (const how of ['api', 'menu', 'openFrom']) {
+  test(`새 노트 [저장] 직후 다른 화면: 늦게 온 뒤로가기가 노트로 되돌리지 않는다 ${width} ${how}`, async ({page}) => {
+    const f = await fixture(page, width);
+    await page.evaluate(() => window.KPTUViewLoader.load('files'));
+    const before = await page.evaluate(() => window.navigation.currentEntry.index);
+    await page.evaluate(() => {
+      const back = history.back.bind(history); window.__backs = 0;
+      history.back = () => { window.__backs++; setTimeout(back, 700); };
+      window.addEventListener('popstate', () => { window.__popped = (window.__popped || 0) + 1; });
+    });
+    const win = await openNew(page);
+    await win.locator('[data-edw-title]').fill('현장 점검 메모');
+    await win.locator('[data-edw-save]').click();
+    await expect(edWin(page)).toHaveCount(0);
+    expect(await page.evaluate(() => [window.__backs, window.__popped || 0])).toEqual([1, 0]); // 뒤로가기는 불렀고 아직 오지 않았다
+    await page.evaluate(how => { if (how === 'openFrom') void window.KPTURouter.openFrom('files'); else window.KPTURouter.go('files', {source: how}); }, how);
+    await expect.poll(() => page.evaluate(() => window.__popped || 0)).toBe(1);
+    await expect(page.locator('#filesView')).toBeVisible();
+    await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('files');
+    expect(await page.evaluate(() => [window.KPTURouter.current, window.navigation.currentEntry.index, history.state?.kptuOverlay || null])).toEqual(['files', before + {api: 0, menu: 1, openFrom: 2}[how], null]); // openFrom은 뒤로가기를 기다리는 동안 열린 새 노트의 칸 위에 선다
+    // 기록 칸도 어긋나지 않는다: 뒤로 한 번 = 노트.
+    if (how !== 'api') { await page.evaluate(() => window.history.go(-1)); await expect(page.locator('#basketView')).toBeVisible(); expect(await page.evaluate(() => window.KPTURouter.current)).toBe('basket'); }
+    expect(f.errors).toEqual([]);
+  });
+}
+
+test('닫은 겹의 뒤로가기가 늦게 와도 그사이 간 화면은 그대로이고 자리도 그 화면 칸에 적힌다 (412)', async ({page}) => {
+  const f = await fixture(page, 412);
+  await page.evaluate(() => window.KPTUViewLoader.load('files'));
+  const before = await page.evaluate(() => window.navigation.currentEntry.index);
+  await page.evaluate(async () => {
+    const go = history.go.bind(history);
+    window.addEventListener('popstate', () => { window.__popped = (window.__popped || 0) + 1; });
+    const layer = window.KPTURouter.layer.open('test-layer', {close: () => true});
+    history.go = n => { window.__asked = n; setTimeout(() => go(n), 500); };
+    void layer.close(); await null; await null;
+    window.KPTURouter.go('files', {source: 'menu'});
+  });
+  expect(await page.evaluate(() => [window.__asked, window.__popped || 0])).toEqual([-1, 0]);
+  await expect.poll(() => page.evaluate(() => window.__popped || 0)).toBe(1);
+  await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('files');
+  await expect(page.locator('#filesView')).toBeVisible();
+  expect(await page.evaluate(() => [window.KPTURouter.current, window.navigation.currentEntry.index])).toEqual(['files', before + 1]);
+  expect(f.errors).toEqual([]);
+});

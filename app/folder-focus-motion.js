@@ -2,6 +2,7 @@
 // 나무 ⇄ '그 폴더만'을 0.2초 움직임으로 잇는 공용 부품 하나(파일·노트·사진·자료실). 무엇을 그릴지는 각 화면의 상태 주인이 정하고,
 // 이 부품은 다 그린 뒤의 요소에 잠깐 움직임(Web Animations)만 얹는다. 스타일을 남기지 않고, 기기 '움직임 줄이기'면 아무것도 하지 않는다.
 export const FOCUS_MS = 200;
+const NEAR = 4;
 const still = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 const play = (el, frames, ms = FOCUS_MS) => { try { el?.animate?.(frames, {duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)'}); } catch { /* 움직임 없이 그대로 */ } };
 
@@ -24,6 +25,11 @@ export function sinkToRow(from, row, others = []) {
   if (still() || typeof from !== 'number' || !row) return;
   const dy = from - row.getBoundingClientRect().top;
   if (Math.abs(dy) >= 2) play(row, [{transform: `translateY(${dy}px)`}, {transform: 'none'}]);
+  // 내려오는 줄은 그 사이의 다른 줄들 위를 지나간다. 그동안 누름을 받으면 누르기 시작한 줄과 손을 뗀 줄이 달라져 누름이 사라진다
+  // (돌아오자마자 누른 다른 줄 ⋯의 메뉴가 안 뜸). 제자리 NEAR px 안에 올 때까지 이 줄은 누름을 받지 않고 아래 제자리 줄이 받는다.
+  // 따로 건 움직임이라 위의 옮기기는 그대로 매끄럽고, 끝나면 스타일이 남지 않는다. offset은 같은 빠르기 곡선을 지난 뒤의 값이다.
+  const near = 1 - NEAR / Math.abs(dy);
+  if (near > 0) play(row, [{pointerEvents: 'none', offset: 0}, {pointerEvents: 'none', offset: near}, {pointerEvents: 'auto', offset: near}, {pointerEvents: 'auto', offset: 1}]);
   for (const el of others) if (el && el !== row && !el.contains(row)) play(el, [{opacity: 0}, {opacity: 1}], FOCUS_MS * 0.6);
 }
 // 위치 재기(그리기 전에): 그 요소의 화면 위 끝, 없으면 null.

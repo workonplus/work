@@ -14,8 +14,11 @@ export function createFeedHold({menu, itemSelector, moreSelector, skipSelector =
   let hold = null, swallowClick = false, waiters = [];
   // TG-불러오기속도: 늦게 온 재료로 목록을 다시 그릴 때, 꾹 누르는 중이면 손을 뗀 뒤(메뉴가 열린 뒤) 그린다(누르던 줄이 바뀌지 않게).
   const flush = () => { if (hold) return; const w = waiters; waiters = []; for (const fn of w) fn(); };
-  const afterHold = fn => { if (!hold) fn(); else if (!waiters.includes(fn)) waiters.push(fn); };
+  const afterHold = fn => { if (!hold) { waiters = waiters.filter(w => w !== fn); fn(); } else if (!waiters.includes(fn)) waiters.push(fn); };
+  // 화면이 바뀌면(떠남·들어옴) 누름은 끝난 것이다: 손 뗌·취소 신호가 둘 다 오지 않았어도 미뤄 둔 그리기가 남지 않게.
+  const release = () => { if (hold) { clearTimeout(hold.timer); hold = null; swallowClick = false; } if (waiters.length) queueMicrotask(flush); };
   function bind(root) {
+    window.addEventListener('kptu:view-changed', release);
     root.addEventListener('pointerdown', e => {
       swallowClick = false;
       if (e.pointerType !== 'touch') return;
