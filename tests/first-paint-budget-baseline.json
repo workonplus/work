@@ -1,7 +1,7 @@
 {
  "boot": {
-  "files": 116,
-  "kb": 1417,
+  "files": 115,
+  "kb": 1413,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -25,7 +25,6 @@
    "capabilities.js",
    "color-swatch.mjs",
    "context-menu.js",
-   "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
    "details-menu-back.js",
@@ -122,8 +121,8 @@
   ]
  },
  "home": {
-  "files": 258,
-  "kb": 2984,
+  "files": 257,
+  "kb": 2979,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -165,7 +164,6 @@
    "connect-note.mjs",
    "context-menu.js",
    "copy-text.js",
-   "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
    "day-lines-model.mjs",
@@ -386,8 +384,8 @@
   ]
  },
  "basket": {
-  "files": 243,
-  "kb": 2884,
+  "files": 242,
+  "kb": 2878,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -434,7 +432,6 @@
    "color-swatch.mjs",
    "context-menu.js",
    "copy-text.js",
-   "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
    "details-menu-back.js",
@@ -635,8 +632,8 @@
   ]
  },
  "calendar": {
-  "files": 200,
-  "kb": 2303,
+  "files": 199,
+  "kb": 2298,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -690,7 +687,6 @@
    "choice-sheet.js",
    "color-swatch.mjs",
    "context-menu.js",
-   "create-once.mjs",
    "custom-words-boot.js",
    "data-freshness.js",
    "date-field.js",
@@ -841,8 +837,8 @@
   ]
  },
  "tasks": {
-  "files": 193,
-  "kb": 2289,
+  "files": 192,
+  "kb": 2284,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -882,7 +878,6 @@
    "color-swatch.mjs",
    "connect-note.mjs",
    "context-menu.js",
-   "create-once.mjs",
    "custom-words-boot.js",
    "data-freshness.js",
    "date-field.js",
@@ -1040,8 +1035,8 @@
   ]
  },
  "library": {
-  "files": 270,
-  "kb": 3172,
+  "files": 269,
+  "kb": 3167,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1083,7 +1078,6 @@
    "col-widths-model.mjs",
    "color-swatch.mjs",
    "context-menu.js",
-   "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
    "details-menu-back.js",
