@@ -42,5 +42,5 @@ test('화면 값: ★·앨범 사진은 지울 것에 넣지 않고, 남길 칸�
   assert.deepEqual(v2, {keepId: 'ph:2', slots: ['ph:2', 'ph:1', 'ph:4', 'ph:3'], drop: ['ph:1', 'ph:3'], safe: ['ph:4'], why: KEEP_REASON.hand});
   const v3 = groupView(g, {held, hand: 'ph:4', slots: v2.slots});
   assert.equal(v3.why, KEEP_REASON.album); assert.deepEqual(v3.slots, ['ph:4', 'ph:1', 'ph:2', 'ph:3']);
-  assert.equal(alikeSummary([v, v2]), '비슷한 묶음 2 · 지울 사진 5장'); assert.equal(alikeSummary([]), ''); assert.equal(dropLabel(2), '나머지 2장 삭제');
+  assert.equal(alikeSummary([v, v2]), '비슷한 묶음 2 · 삭제할 사진 5장'); assert.equal(alikeSummary([]), ''); assert.equal(dropLabel(2), '나머지 2장 삭제');
 });

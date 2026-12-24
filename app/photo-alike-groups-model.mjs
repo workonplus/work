@@ -8,7 +8,7 @@ export const ALIKE_MIN = 0.93;
 export const ALIKE_GROUPS_MAX = 60;   // 한 번에 보이는 묶음 수
 export const ALIKE_GROUP_MAX = 12;    // 한 묶음 사진 수(넘으면 앞 12장만)
 export const ALIKE_KEYS_MAX = 1500;   // 폰에 물어볼 사진 수 상한
-export const KEEP_REASON = Object.freeze({star: '★ 별표한 사진이에요', album: '앨범에 넣은 사진이에요', big: '가장 큰 사진이에요', hand: '직접 골랐어요'});
+export const KEEP_REASON = Object.freeze({star: '★ 별표한 사진이에요', album: '앨범에 넣은 사진이에요', big: '가장 큰 사진이에요', hand: '직접 선택했어요'});
 const PHONE_KEY = /^ms:\d{1,18}$/;
 
 // 서버 줄 → 이을 짝 [{a, b}](폰 사진끼리·생김새 줄·점수 ALIKE_MIN 이상, 같은 짝 한 번, 점수 높은 순).
@@ -74,5 +74,5 @@ export function groupView(group, {held = () => '', hand = null, slots = null} = 
 }
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 export const groupHead = group => { const m = DAY.exec(String(group?.day || '')); return {count: `${group.items.length}장`, day: m ? `${Number(m[2])}월 ${Number(m[3])}일` : ''}; };
-export const alikeSummary = views => { const drop = views.reduce((n, v) => n + v.drop.length, 0); return views.length ? `비슷한 묶음 ${views.length} · 지울 사진 ${drop}장` : ''; };
+export const alikeSummary = views => { const drop = views.reduce((n, v) => n + v.drop.length, 0); return views.length ? `비슷한 묶음 ${views.length} · 삭제할 사진 ${drop}장` : ''; };
 export const dropLabel = n => `나머지 ${n}장 삭제`;

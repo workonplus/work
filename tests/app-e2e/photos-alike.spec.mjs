@@ -36,7 +36,7 @@ test('묶음·남길 한 장·이유, 누르면 남길 사진이 바뀌고 다�
   await expect(root(page).locator('[data-photos-open]').first()).toBeVisible();
   await expect(filter(page).locator('option')).toHaveText(['전체', '★', '동영상', '스크린샷', '비슷한 사진']);
   await filter(page).selectOption('alike');
-  await expect(root(page).locator('[data-alike-sum]')).toHaveText('비슷한 묶음 2 · 지울 사진 3장');
+  await expect(root(page).locator('[data-alike-sum]')).toHaveText('비슷한 묶음 2 · 삭제할 사진 3장');
   await expect(root(page).locator('[data-alike-group] .photos-pp-head')).toHaveText(['3장10월 20일', '2장10월 18일']);
   await expect(root(page).locator('[data-photos-open]')).toHaveCount(0); // 격자 대신 묶음 목록
   const g = group(page, 0), keep = g.locator('.photos-alike-keep [data-alike-cell]');
@@ -51,10 +51,10 @@ test('묶음·남길 한 장·이유, 누르면 남길 사진이 바뀌고 다�
   const other = g.locator('[data-alike-cell="ph:23"]'), why = g.locator('.photos-alike-why'), next = group(page, 1);
   const before = [await box(other), await box(why), await box(next)];
   await g.locator('[data-alike-cell="ph:21"]').tap();
-  await expect(keep).toHaveAttribute('data-alike-cell', 'ph:21'); await expect(why).toHaveText('직접 골랐어요');
+  await expect(keep).toHaveAttribute('data-alike-cell', 'ph:21'); await expect(why).toHaveText('직접 선택했어요');
   await expect(g.locator('.photos-alike-rest [data-alike-cell]').first()).toHaveAttribute('data-alike-cell', 'ph:22');
   expect([await box(other), await box(why), await box(next)]).toEqual(before);
-  await expect(root(page).locator('[data-alike-sum]')).toHaveText('비슷한 묶음 2 · 지울 사진 3장');
+  await expect(root(page).locator('[data-alike-sum]')).toHaveText('비슷한 묶음 2 · 삭제할 사진 3장');
   // [나머지 2장 삭제] = 사진 지우기와 같은 고르기 창(폰 사진). 닫으면 아무것도 지우지 않는다.
   await g.locator('[data-alike-del]').tap();
   await expect(page.locator('.kptu-ask-choice')).toBeVisible();

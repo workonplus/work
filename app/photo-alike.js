@@ -51,7 +51,7 @@ export function createPhotoAlike(ctx) {
     const keep = item.id === v.keepId, safe = v.safe.includes(item.id);
     const b = make('button', `photos-alike-cell${keep ? ' is-keep' : safe ? ' is-safe' : ' is-drop'}`); b.type = 'button'; b.dataset.alikeCell = item.id;
     b.setAttribute('aria-pressed', String(keep));
-    b.setAttribute('aria-label', keep ? '남길 사진' : `${safe ? '지킨 사진' : '지울 사진'} · 누르면 남길 사진으로`);
+    b.setAttribute('aria-label', keep ? '남길 사진' : `${safe ? '지킨 사진' : '삭제할 사진'} · 누르면 남길 사진으로`);
     const img = make('img'); img.alt = ''; img.decoding = 'async'; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; img.draggable = false; b.append(img);
     const pull = () => slotImg(b, img, phone.thumbUrl(item, keep ? 'large' : 'small'), {retry: pull});
     pull();
