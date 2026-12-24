@@ -25,7 +25,12 @@ function watch(page) {
 }
 const current = page => page.evaluate(() => window.KPTURouter?.current);
 // 메뉴 뼈대(PC 왼쪽 메뉴·폰 하단바·일정 전환 단추)와 업무 자료 머리 단추 — 운영자 화면이 한 글자도 달라지지 않는지 견준다.
-const shell = page => page.evaluate(() => [...document.querySelectorAll('#appView .app-nav, #appView .mobile-tabs, #appView .schedule-switch, #libraryView .lu-head-actions')]
+// 홈 칸의 '잊지 말기 n' 이름표(home-asks.js)는 숫자를 받은 뒤에 붙는다 — 두 화면을 같은 때(붙은 뒤)에 견준다.
+const shell = async page => {
+  await page.waitForFunction(() => document.querySelector('#appView > .mobile-tabs > button[data-view="home"]')?.hasAttribute('data-home-name'));
+  return shellHtml(page);
+};
+const shellHtml = page => page.evaluate(() => [...document.querySelectorAll('#appView .app-nav, #appView .mobile-tabs, #appView .schedule-switch, #libraryView .lu-head-actions')]
   .map(el => el.outerHTML.replace(/ (aria-(current|pressed|selected|expanded)|style|tabindex)="[^"]*"/g, '').replace(/ class="[^"]*"/g, '')).join('\n'));
 
 for (const [name, viewport] of SIZES) {
