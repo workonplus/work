@@ -1,6 +1,7 @@
 // PHOTO-더하기 P1 스크린샷 정리(요청 4180번, 고른 모양 docs/design/approved/photo-more.md D①): 거르기 '스크린샷'일 때 목록 위 한 줄
 // '30일 지난 스크린샷 n장 [휴지통으로]' — 누르면 앱 휴지통으로 옮기고 알림 [되돌리기]. ★·앨범 사진은 빼고, 서버 허용이 없으면 줄이 없다. 사진은 가짜.
 import {test, expect} from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import {phonePhotosFixture, openPhotos, ANDROID} from './helpers/phone-photos-fixture.mjs';
 import {OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {pickSource} from './helpers/photo-head.mjs';
@@ -99,6 +100,7 @@ test('줄이 보인 뒤 별표 읽기가 실패하면 [휴지통으로]는 아�
 });
 
 test('서버 허용이 없는 작업공간은 줄이 없고 따로 세지도 않는다', async ({page}) => {
+  asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
   const {state, calls} = await start(page, {features: []});
   await pickShots(page);
   await expect(root(page).locator('[data-photos-open]')).toHaveCount(4);

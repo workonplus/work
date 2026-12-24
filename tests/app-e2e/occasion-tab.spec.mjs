@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import { openOccasions, SEED, U, FULL, man, occ } from './helpers/occasion-server.mjs';
 import { OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 
@@ -39,7 +40,8 @@ test('폰 412: [생활] 하위 탭에 [경조사], 열면 다가오는 것이 �
 });
 
 test('전체 기능 키가 없는 작업공간: 메뉴에 [경조사]가 없고 주소로 와도 홈, 표를 부르지 않는다', async ({ page }) => {
-  const { srv } = await openOccasions(page, { ...SEED(), features: OPERATOR_MENU_FEATURES });
+  asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
+  const { srv } = await openOccasions(page, { ...SEED(), features: OPERATOR_MENU_FEATURES.filter(f => f !== 'calls') });
   await expect.poll(() => view(page)).toBe('home');
   expect(srv.state.calls).toEqual([]);
   await expect(page.locator('#occasionsView .occ-home')).toHaveCount(0);

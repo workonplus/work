@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import { openMind, pause, U, ago, FULL } from './helpers/mind-server.mjs';
 import { OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 
@@ -282,7 +283,8 @@ test('폰 412: 마음챙김 돌아보기는 횟수만 · [모두 삭제]는 몇 
 });
 
 test('전체 기능 키가 없는 작업공간: [마음챙김] 줄이 없고 주소로 들어와도 홈, 표를 부르지 않는다', async ({ page }) => {
-  const { srv, errors } = await openMind(page, { features: OPERATOR_MENU_FEATURES, ...SEED() });
+  asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
+  const { srv, errors } = await openMind(page, { features: OPERATOR_MENU_FEATURES.filter(f => f !== 'calls'), ...SEED() });
   await expect.poll(() => view(page)).toBe('home');
   expect(srv.state.calls).toEqual([]);
   await page.locator('#appView .mobile-tabs button[data-menu-id="life"]').click();

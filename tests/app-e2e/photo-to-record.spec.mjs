@@ -2,6 +2,7 @@
 // 입구 셋(크게 보기 [더보기]·고르기 [메뉴]·사진 메뉴)이 같은 판을 연다. '사업 보고 | 조직 기록', ＋ 새로 쓰기 맨 위 고정, 그 무렵 줄, 다른 기록 찾기.
 // 기존 사업 보고·기존 조직 기록·새 조직 기록·새 사업 보고 모두 이미 있는 올리기 길로 간다. 서버 허용이 없으면 항목이 없다. 기록·사진은 가짜.
 import {test, expect} from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import {phonePhotosFixture, openPhotos} from './helpers/phone-photos-fixture.mjs';
 import {OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {holdCell} from './helpers/photo-hold.mjs';
@@ -207,6 +208,7 @@ test.describe('PC 1280', () => {
   });
 
   test('서버 허용이 없는 작업공간: 세 입구 어디에도 항목이 없고 그날 기록을 읽지 않는다', async ({page}) => {
+    asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
     const {calls} = await start(page, 1280, {features: []});
     await cell(page, 'O1').click({button: 'right'});
     const menu = page.locator('#photosPhotoMenu'); await expect(menu).toBeVisible();

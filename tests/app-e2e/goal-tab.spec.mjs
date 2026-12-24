@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { farSession } from './helpers/habit-view-fixture.mjs';
 import { goalServer, GOAL_NOW, GOAL_FEATURES, U } from './helpers/goal-server.mjs';
@@ -260,6 +261,7 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
   });
 
   test('전체 기능 허용이 없는 작업공간: 메뉴에 [준비]가 없고 주소로도 열리지 않으며 서버는 아무것도 주지 않는다', async ({ page }) => {
+    asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
     const { srv } = await open(page, width, height, { full: false, features: ['life'] });
     await expect.poll(() => view(page)).toBe('home');
     await expect(page.locator('#goalsView')).toHaveCount(0);

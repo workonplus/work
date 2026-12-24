@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import {openHome,OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
 import {lineKey} from '../../app/family-remind-model.mjs';
@@ -41,7 +42,7 @@ const row=(sheet,name)=>sheet.locator('[data-day-plan-task]').filter({hasText:na
 test('허용이 아니면 17시 뒤에도 홈이 지금 그대로다(입구 없음)',async({page})=>{
  await page.setViewportSize({width:412,height:900});
  const s=server(page);
- await openHome(page,{now:NOW,beforeLoad:s.install});
+ asUser(page);await openHome(page,{features:OPERATOR_MENU_FEATURES.filter(f => f !== 'calls'),now:NOW,beforeLoad:s.install});
  const {urgent,toggle,entry}=parts(page);
  await expect(toggle).toHaveText('지남 1 · 오늘 마감 3');await expect(entry).toHaveCount(0);await expect(urgent.locator('.journal-urgent-row')).toHaveCount(0);
  await expect(page.locator('#homeView')).not.toContainText('퇴근 전 정리');

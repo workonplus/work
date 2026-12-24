@@ -2,6 +2,7 @@
 // 사진 칸 아래 자기 자리(높이 고정), 줄 위 좌우·‹ ›·←/→ = 기록만 넘김(사진 그대로), 위아래 = 아무것도 안 함, 누르면 크게 보기를 닫고 그 기록으로.
 // 서버 허용이 없으면 줄 자리도 없다. 기록·사진은 가짜.
 import {test, expect} from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import {phonePhotosFixture, openPhotos, ANDROID} from './helpers/phone-photos-fixture.mjs';
 import {OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 
@@ -73,6 +74,7 @@ test.describe('PC 1280', () => {
     expect(fit).toEqual([true, true, true]);
   });
   test('서버 허용이 없는 작업공간은 줄 자리도 없고 그날 기록을 읽지 않는다', async ({page}) => {
+    asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
     const {state, asked} = await start(page, 1280, {features: []});
     await root(page).locator('[data-photos-open]').first().click();
     await expect(count(page)).toHaveText('1 / 3'); await expect(near(page)).toHaveCount(0);

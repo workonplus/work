@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import {openHome} from './helpers/home-entry.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
 // AGREEMENT ③(설계 docs/design/agreement-library.md 7절): 조직 관리 ⋯ [합의서 모음] 창 — 점검표·문서·찾기·올리기·고치기.
@@ -96,6 +97,7 @@ const tab=(page,key)=>win(page).locator(`[data-ag-tabs] [data-ag-view="${key}"]`
 const cells=(page,org)=>win(page).locator(`.ag-gap [data-ag-row="${org}"] td`).allTextContents();
 
 test('합의서 모음: 기능이 꺼진 작업공간에는 메뉴 줄이 없다',async({page})=>{
+ asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
  const {errors}=await fixture(page,{width:1280,features:[]});
  await clickView(page,'team');
  await expect(page.locator('#soOrganizationList [data-so-org="oa"]')).toBeVisible();

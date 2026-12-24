@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import {openHome,OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 import {installViewPrefsServer} from './helpers/view-prefs-server.mjs';
 import {lineKey} from '../../app/family-remind-model.mjs';
@@ -27,7 +28,7 @@ const noOverflow=page=>page.evaluate(()=>document.documentElement.scrollWidth<=d
 test('허용이 아니면 홈이 지금 그대로다: 입구·새 조각이 없고 서버에 묻지도 않는다(기능 목록에 없음)',async({page})=>{
  await page.setViewportSize({width:412,height:900});
  const asked=[];
- await openHome(page,{beforeLoad:server(page,{asked})});
+ asUser(page);await openHome(page,{features:OPERATOR_MENU_FEATURES.filter(f => f !== 'calls'),beforeLoad:server(page,{asked})});
  const {urgent,toggle,entry}=parts(page);
  await expect(toggle).toHaveText('지남 1 · 오늘 마감 3');
  await expect(entry).toHaveCount(0);await expect(urgent.locator('.journal-urgent-row')).toHaveCount(0);await expect(urgent.locator('[data-journal-urgent-wait]')).toHaveCount(0);

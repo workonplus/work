@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import { openMind, pause, ago } from './helpers/mind-server.mjs';
 import { OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 
@@ -29,7 +30,8 @@ for (const [width, height] of [[344, 800], [412, 860], [884, 900], [1280, 860]])
   test(`폭 ${width} ${query}: ‖ 단추가 처음부터 자리에 있고, 다른 단추의 폭·높이·머리 줄 높이가 그대로, 넘침 없음`, async ({ page }) => {
     test.setTimeout(90000);
     // 기준: 전체 기능 키가 없는 작업공간(단추 없음)
-    await openMind(page, { width, height, query, features: OPERATOR_MENU_FEATURES });
+    asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
+    await openMind(page, { width, height, query, features: OPERATOR_MENU_FEATURES.filter(f => f !== 'calls') });
     await expect.poll(() => view(page)).toBe(query.replace('?view=', ''));
     await expect(page.locator('[data-mind-pause]')).toHaveCount(0);
     const base = await settled(page);
@@ -93,7 +95,8 @@ test('PC 1280: 일정 화면에서 ‖ → 오른쪽 칸, Esc로 닫으면 일�
 });
 
 test('전체 기능 키가 없으면 단추도 읽기도 없다 · 표가 아직 없으면 단추를 뗀다', async ({ page }) => {
-  const a = await openMind(page, { query: '?view=calendar', features: OPERATOR_MENU_FEATURES, pauses: [pause(1)] });
+  asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
+  const a = await openMind(page, { query: '?view=calendar', features: OPERATOR_MENU_FEATURES.filter(f => f !== 'calls'), pauses: [pause(1)] });
   await expect.poll(() => view(page)).toBe('calendar');
   await page.waitForTimeout(600);
   await expect(page.locator('[data-mind-pause]')).toHaveCount(0);
