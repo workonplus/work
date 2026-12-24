@@ -1,0 +1,5 @@
+-- SELECT only. 조각 실행 뒤에 본다. 값·주소는 찍지 않고 예/아니오만. 모두 예. 되돌린 뒤에는 앞의 둘이 아니오.
+select 'migration recorded' as item,case when (select count(*) from supabase_migrations.schema_migrations where version='20261226010100' and name='tgb_alert_cron')=1 then '예' else '아니오' end as value
+union all select 'job every 5 minutes and active',case when (select count(*) from cron.job where jobname='web2_tgb_alert_tick' and schedule='*/5 * * * *' and active)=1 then '예' else '아니오' end
+union all select 'no secret or URL in job text',case when not exists(select 1 from cron.job j,vault.decrypted_secrets s where j.jobname='web2_tgb_alert_tick' and s.name in ('web2_tgb_tick','web2_feed_project_url') and position(s.decrypted_secret in j.command)>0) then '예' else '아니오' end
+union all select 'job checks wake list before calling out',case when exists(select 1 from cron.job where jobname='web2_tgb_alert_tick' and position('app_tg_bot_alerts_wake' in command)>0 and position('action=tick' in command)>0) then '예' else '아니오' end;

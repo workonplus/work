@@ -20,7 +20,7 @@ const exempt=[
  ['.kptu-select-menu','고르기 메뉴(누를 때만 열림)'],
  ['.home-choice-sheet','고르기 시트(칸이 그 안에 있음)'],
  ['.topline-add-menu','메뉴'],['.ql-menu','메뉴'],['.quick-links-panel','PC 바로가기 창'],
- ['.diary-viewer','전체 화면 보기'],['#appView :is(#diaryView,#photosView) .diary-viewer','전체 화면 보기'],
+ ['.diary-viewer','전체 화면 보기'],['#appView :is(#diaryView,#photosView,#reviewView) .diary-viewer','전체 화면 보기'],
  ['#appView :is(#diaryView,#photosView) .diary-od-modal','팝업 창'],['.diary-lv-menu','메뉴'],
  ['.modal.ed-window','쓰기 창: 자판 위에서 끝남(--kptu-keyboard-inset), 아래 버튼 줄은 ed-window.css가 숨김'],
  ['.ed-window-edge','넓은 화면(761px~)에서만 보이는 쓰기 창 뒤 바탕색 덮개(창과 따로인 요소, 입력 칸 없음, 누름 안 받음, 창과 함께 닫힘). 폰은 창에 data-ed-nav가 없어 hidden(V90-EW1·V91-EW2)'],
