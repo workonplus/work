@@ -63,7 +63,7 @@ test('select mode with a layer: Back while busy (canLeave false) keeps it and th
 
 test('the library and the note screen use the shared select state, not their own Set', () => {
   const lib = readFileSync('app/library-upload.js', 'utf8'), notes = readFileSync('app/basket-notes.js', 'utf8');
-  assert.match(lib, /const luPick=createSelectMode\(\{layer:'library-select',onBack:\(\)=>luRenderLibrary\(\),canLeave:\(\)=>!luSelBusy\}\);/);
+  assert.match(lib, /const luPick=createSelectMode\(\{layer:'library-select',canStart:luWrite,onBack:\(\)=>luRenderLibrary\(\),canLeave:\(\)=>!luSelBusy\}\);/);
   assert.doesNotMatch(lib, /\bluSel\b|luPickAnchor/);
   assert.match(notes, /createSelectMode\(\{layer:'basket-note-select'/);
   assert.doesNotMatch(notes, /picked = new Set\(\)|selectLayer/);

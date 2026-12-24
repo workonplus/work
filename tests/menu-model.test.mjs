@@ -387,7 +387,7 @@ test('MULTI-처음쓰는사람 ④ → MENU125: withFeatures — [노트] 안 �
   const none = withFeatures(d, []);
   assert.deepEqual(none.off, ['life'], 'OPS-생활주간운영자만: 키 없는 새 계정은 [생활] 칸이 목록에서 빠진다');
   assert.deepEqual({bar: none.bar, rest: none.rest, tail: none.tail, hidden: none.hidden}, {...d, bar: d.bar.filter(id => id !== 'life')}, '[생활]만 빠지고 다른 칸은 같다');
-  assert.deepEqual(none.subs, {note: ['basket', 'reading'], files: ['library', 'files', 'photos'], life: [], team: ['team', 'meetings']}, 'V93-FT1 보강: [파일] 하위 줄은 드라이브·업무 자료 둘 · OPS-생활주간운영자만: [주간 보고] 줄은 weekly_report 키가 있을 때만');
+  assert.deepEqual(none.subs, {note: ['basket', 'reading'], files: ['library'], life: [], team: ['team', 'meetings']}, 'V93-FT1 보강: [파일] 하위 줄은 드라이브·업무 자료 둘 · OPS-생활주간운영자만: [주간 보고] 줄은 weekly_report 키가 있을 때만');
   assert.deepEqual(none.views, {note: null, files: 'library', life: 'habits', team: 'team'}, '[노트]는 화면 이름이 없는 칸(노트 화면) — 누르면 노트가 열린다');
   assert.equal(none.trimmed, true);
   const op = withFeatures(d, ['calls', 'telegram', 'files', 'gdrive_photos', 'arsenal', 'outside', 'family', 'life', 'weekly_report']);
@@ -399,8 +399,15 @@ test('MULTI-처음쓰는사람 ④ → MENU125: withFeatures — [노트] 안 �
 });
 test('NAV-파일·읽기합침: 하위 줄·누르면 여는 화면·내 프로필 줄의 뜻은 메뉴 모델 한 곳', () => {
   // V93-FT1 보강(2026-12-09 사용자 결정 "'파일'은 '드라이브'로 바꿔서 넣어 / 파일 / * 드라이브 / * 업무자료"): 하위 줄은 [드라이브|업무 자료], 큰 메뉴 이름은 '파일' 그대로.
-  assert.deepEqual(subsOf('files').map(s => [s.view, s.label, s.feature || '']), [['library', '업무 자료', ''], ['files', '드라이브', ''], ['photos', '사진', '']], 'V93-FT1: [자료 요약] 줄 없음 · MENU125: [사진]은 [파일] 안');
-  assert.deepEqual(subsOf('files', []).map(s => s.view), ['library', 'files', 'photos']);
+  assert.deepEqual(subsOf('files').map(s => [s.view, s.label, s.feature || '']), [['library', '업무 자료', ''], ['files', '드라이브', 'full_app'], ['photos', '사진', 'full_app']], 'V93-FT1: [자료 요약] 줄 없음 · MENU125: [사진]은 [파일] 안');
+  // 이용자 기능 줄이기(#5071): 드라이브·사진 줄은 전체 기능(full_app)만. 통화 작업공간은 full_app 줄이 아직 없어도 전체 기능이다(DB보다 화면이 먼저 나가도 안전).
+  assert.deepEqual(subsOf('files', []).map(s => s.view), ['library']);
+  assert.deepEqual(navRowsOf('files', []).map(r => r.view), ['library']); assert.equal(viewOf('files', []), 'library');
+  for (const keys of [['full_app'], ['calls'], ['calls', 'full_app']]) assert.deepEqual(subsOf('files', keys).map(s => s.view), ['library', 'files', 'photos'], keys.join());
+  assert.deepEqual(subsOf('files', ['ai_no_cap', 'ai_on', 'outside']).map(s => s.view), ['library'], 'AI 키는 전체 기능이 아니다');
+  // 이용자가 메뉴를 고쳐 둔 저장값(옛 [사진]·[자료실] 칸 포함)이 있어도 [파일] 한 칸으로 남고 업무 자료를 연다.
+  const mine = withFeatures({bar: ['home', 'photos', 'note'], rest: ['library', 'calendar', 'bottom', 'team', 'hidden', 'files']}, []);
+  assert.deepEqual([...mine.bar, ...mine.rest, ...mine.tail, ...mine.hidden].filter(id => id === 'files'), ['files']); assert.equal(mine.views.files, 'library'); assert.deepEqual(mine.subs.files, ['library']);
   const filesItem = ITEMS.find(i => i.id === 'files');
   assert.equal(filesItem.label, '파일', '큰 메뉴 이름은 그대로'); assert.equal(filesItem.firstSub, true, '칸을 누르면 첫 하위 줄 [업무 자료]');
   assert.equal(iconOfView('files'), filesItem.icon, '[드라이브] 줄 그림 = [파일] 칸 그림');

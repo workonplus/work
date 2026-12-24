@@ -25,6 +25,6 @@ test('화면에 비밀 가림·AI 제외 메뉴가 남지 않는다(지운 모�
   for (const f of files) {
     const src = readFileSync(new URL(f, dir), 'utf8');
     for (const word of ['note-secret.mjs', 'AI에 보내지 않기', 'AI 제외 풀기', "'비밀 메모'", 'data-note-ai-off', 'note-meta-ai-off', 'setNoteAiOff', 'ai_off'])
-      assert.ok(!src.includes(word), `${f}: ${word}`);
+      assert.ok((f === 'ai-on.mjs' && word === 'ai_off') || !src.includes(word), `${f}: ${word}`); // 이슈 5071: ai-on.mjs의 값은 계정 단위 서버 거절 코드 — 노트별 'AI 제외' 표시가 아니다(그 한 파일만)
   }
 });

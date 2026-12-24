@@ -63,6 +63,7 @@ import {createTodaySheet} from './home-today-sheet.js'; // HOME-오늘한장 TOD
 import {mountDayFill} from './home-day-fill.js'; // HOME-하루채우기: 오늘 사진·읽을 만한 글·이런 기록은 어때요?(세 칸의 renderer)
 import {readDayPicks, askDayPicks, markSuggestDone, setSuggestDone} from './home-day-picks-data.js'; // HOME-하루채우기 ②·③ 서버 결과(ai-assist·owner 표)
 import {urgentLine} from './home-urgent-model.mjs'; // HOME-급한것(요청 4510): 홈 맨 위 '급한 것' 한 줄 계산은 이 모델 하나
+import {aiOn} from './ai-on.mjs'; // 이용자 기능 줄이기(이슈 5071)
 import {homeCardOff, hideHomeCard, HOME_OFF_EVENT} from './home-off.js'; // S67-52 HOME-칸끄기: 끈 칸은 그리지도 AI에 묻지도 않는다(서버 화면 기억 view_prefs.home_off)
 import {myFeaturesOrNull, featuresNow} from './my-features.js';
 import {notify} from './small-notice.js';
@@ -701,7 +702,7 @@ const picksSettle = () => (picksSettled ||= new Promise(resolve => setTimeout(re
 const onHomeView = () => { const view = window.KPTURouter?.current; return !view || view === 'home'; };
 async function syncDayPicks() {
   const today = todayKey(), key = `${ownerScope(rt)}:${today}`;
-  if (selected !== today || mode === 'week' || !onHomeView()) return;
+  if (!aiOn(rt) || selected !== today || mode === 'week' || !onHomeView()) return; // AI가 꺼진 계정(이슈 5071)은 읽지도 묻지도 않는다
   if (dayPicks.key !== key) dayPicks = {key, state:null, limit:'', read:'', asking:false};
   const slot = seoulParts(new Date()).hour < 18 ? 'am' : 'pm';
   if (!dayPicks.read) {
@@ -1202,7 +1203,7 @@ const aiDraft = day => draftFor(materials.journalDrafts?.status === 'ok' ? mater
 const DRAFT_SOURCES = ['events', 'tasks', 'meetings', 'basket', 'orgUpdates', 'projectUpdates', 'calls', 'journalDrafts'];
 async function maybeDraft() {
   const day = todayKey(), key = `${ownerScope(rt)}:${day}`, read = materials.journalDrafts;
-  if (mode !== 'day' || selected !== day || linesState !== 'ok' || read?.status !== 'ok') return;
+  if (!aiOn(rt) || mode !== 'day' || selected !== day || linesState !== 'ok' || read?.status !== 'ok') return;
   if (refreshing.has('lines') || DRAFT_SOURCES.some(waiting)) return;
   if (!shouldAskDraft({day, today:day, hour:seoulParts(new Date()).hour, hasLine:hasDayLine(day), drafts:read.items, asked:draftAsked.has(key)})) return;
   draftAsked.add(key);

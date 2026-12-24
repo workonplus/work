@@ -3,6 +3,7 @@
 // 답은 후보일 뿐 저장하지 않는다. 칸이 비었을 때만 바로 넣고, 글이 있으면 제안을 따로 보여 주며
 // [이걸로 바꾸기]를 눌러야 칸이 바뀐다. 저장은 기존 [연결]·[저장] 버튼(기존 RPC)이 한다.
 import {word} from './brand/brand.mjs';
+import {aiAllowed,aiOn,AI_OFF_CODE,AI_OFF_TEXT} from './ai-on.mjs';
 export const AI_SUMMARY_PATH='/functions/v1/ai-assist';
 // 서버는 OpenAI를 30초 기다리고 1번 다시 시도할 수 있다. 화면은 그보다 조금 더 기다린다.
 export const AI_SUMMARY_TIMEOUT_MS=75000;
@@ -25,6 +26,7 @@ export const AI_SUMMARY_TEXT=Object.freeze({
   note_excluded:'이 기록은 AI에 보내지 않도록 되어 있어요.',
   input_too_large:'기록이 너무 길어 AI 요약을 만들 수 없어요.',
   ai_not_configured:'지금은 AI를 쓸 수 없어요.',
+  [AI_OFF_CODE]:AI_OFF_TEXT,
   monthly_limit:'이번 달 AI 한도에 닿았어요. 요약은 직접 써 주세요.',
   ai_monthly_cap:'이번 달 AI 사용 한도(3,000원)를 다 썼어요. 다음 달 1일에 다시 쓸 수 있어요.',
   daily_limit:'오늘 AI 요약을 쓸 수 있는 횟수를 다 썼어요. 요약은 직접 써 주세요.',
@@ -91,6 +93,8 @@ const fail=code=>({ok:false,code,message:AI_SUMMARY_TEXT[code]||AI_SUMMARY_TEXT.
 // Returns {ok:true,data} for a well-formed success, or {ok:false,code} with a known code. Never throws, never saves.
 // An undeployed function (404, or blocked without CORS so it looks like a network error) is 'not_ready'.
 export async function callAiAssist(body,{rt=globalThis.window?.KPTURuntime,fetcher=(...a)=>globalThis.fetch(...a),timeoutMs=AI_SUMMARY_TIMEOUT_MS,online=()=>globalThis.navigator?.onLine!==false}={},codes=AI_SUMMARY_TEXT){
+  // 이용자 기능 줄이기(이슈 5071): AI가 꺼진 계정이면 보내지 않는다.
+  if(!await aiAllowed(rt))return {ok:false,code:AI_OFF_CODE};
   let signedIn=false;
   try{signedIn=await rt.session.ensure();}catch{return {ok:false,code:'auth_unavailable'};}
   const token=rt.session.read?.()?.access_token;
@@ -154,6 +158,7 @@ export const newAiState=()=>({busy:false,status:'',retry:false,proposal:'',run:0
 // waiting: a fixed note shown instead of the button (for example '글자 읽는 중'), so the person sees why it cannot run yet.
 // cls: extra classes for the host's own small-button look (the 사업 보고 window uses 'mini secondary').
 export function aiSummaryMarkup(state,key,attr,esc,{label:name='요약 만들기',slot='ai',aria='요약 만들기',waiting='',cls=''}={}){
+  if(!aiOn())return ''; // AI가 꺼진 계정(이슈 5071): 이 단추 줄을 쓰는 모든 창에서 그리지 않는다
   const k=esc(key),p=`${attr}-${slot}`,label=state.retry&&!state.busy?'다시 시도':name;
   if(waiting&&!state.busy)return `<div class="ai-summary" data-ai-summary data-ai-slot="${esc(slot)}"><div class="ai-summary-row"><span class="ai-summary-status" ${p}-status role="status" aria-live="polite">${esc(waiting)}</span></div></div>`;
   return `<div class="ai-summary" data-ai-summary data-ai-slot="${esc(slot)}"><div class="ai-summary-row"><button type="button" class="ai-summary-run${cls?' '+esc(cls):''}" ${p}-run="${k}" aria-label="${state.retry&&!state.busy?esc(name)+' 다시 시도':esc(aria)}"${state.busy?' disabled aria-busy="true"':''}>${esc(label)}</button><span class="ai-summary-status" ${p}-status role="status" aria-live="polite">${esc(state.busy?'요약 만드는 중…':state.status)}</span></div>`

@@ -73,7 +73,7 @@ test('메뉴 한 줄·화면 연결: [사진]은 [파일] 안 하위 줄(MENU125
   // MENU125(2026-12-17 사용자 결정 "사진은 파일 안으로"): [사진]은 메뉴 칸이 아니라 [파일] 칸 하위 줄 — 화면·주소(?view=photos)는 그대로.
   assert.equal(ITEMS.some(i => i.id === 'photos'), false);
   const filesItem = ITEMS.find(i => i.id === 'files');
-  assert.ok(filesItem.group.includes('photos') && filesItem.sub.some(s => s.view === 'photos' && s.label === '사진' && !s.feature));
+  assert.ok(filesItem.group.includes('photos') && filesItem.sub.some(s => s.view === 'photos' && s.label === '사진' && s.feature === 'full_app'));
   assert.deepEqual(pcOrderOf(defaultLayout()).slice(3, 6), ['life', 'files', 'team'], 'MENU125: 폰·PC 순서는 홈·노트·일정·생활·파일·조직·사업 6칸');
   const screen = read('app/photos.js'), diary = read('app/diary.js'), strip = read('app/photo-strip.js');
   for (const part of ["from './photo-strip.js'", "from './select-mode.js'", "from './od-link.js'", "from './photo-grid-size.js'", "from './small-notice.js'"]) assert.ok(screen.includes(part), part);
