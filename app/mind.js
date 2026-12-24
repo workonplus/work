@@ -18,7 +18,7 @@ await partStyles('mind');
 import {createBackLayer} from './select-mode.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
 import {notify, askConfirm} from './small-notice.js';
-import {waitHtml, failHtml} from './wait-state.js';
+import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const uid = () => crypto.randomUUID();
@@ -152,7 +152,7 @@ function linesHtml(L) {
       <div class="mind-footline"><button type="button" class="secondary" data-mind="ln-keep" aria-pressed="${on}">${on ? '담음 ✓' : '담기'}</button><span class="mind-sp"></span><button type="button" class="primary" data-mind="ln-next">다른 말</button></div></div></div>`;
     return h;
   }
-  if (!n) return h + '<div class="mind-box"><div class="mind-empty">아직 담은 말이 없어요.</div></div>';
+  if (!n) return h + `<div class="mind-box mind-box-lone">${emptyHtml('아직 담은 말이 없어요.')}</div>`;
   return h + `<div class="mind-box">${own.map(m => `<div class="mind-row mind-wrap"><span class="mind-tx"><span class="mind-a">${esc(m.body)}</span><span class="mind-b mind-b-wrap">내 구절${m.source ? ' · ' + esc(m.source) : ''}</span></span><button type="button" class="icon-btn" data-mind="ln-own-del" data-v="${m.id}" aria-label="삭제">✕</button></div>`).join('')}
     ${kept.map(id => { const l = lineOf(id); return l ? `<div class="mind-row mind-wrap"><span class="mind-tx"><span class="mind-a">${esc(l.text)}</span><span class="mind-b mind-b-wrap">${esc(l.who)} · ${esc(l.src)} · ${esc(lineKind(l))}</span></span><button type="button" class="icon-btn" data-mind="ln-unkeep" data-v="${id}" aria-label="담은 말에서 빼기">✕</button></div>` : ''; }).join('')}</div>`;
 }
@@ -162,13 +162,13 @@ function barsHtml({title, rows}) {
 }
 function lookHtml() {
   const k = lookOf(S.d, now());
-  if (!k.count && !k.controls && !k.moodDays) return '<div class="mind-box"><div class="mind-empty">아직 적은 것이 없어요.</div></div>';
+  if (!k.count && !k.controls && !k.moodDays) return `<div class="mind-box mind-box-lone">${emptyHtml('아직 적은 것이 없어요.')}</div>`;
   return `<div class="mind-box"><div class="mind-bx"><dl class="mind-kv mind-kv0"><dt>이번 달 잠깐 멈춤</dt><dd>${k.count}번</dd><dt class="mind-dtwrap">${titleHtml('done')}</dt><dd>${k.controls}개</dd><dt>오늘 마음 적은 날</dt><dd>${k.moodDays}일</dd></dl></div></div>`
     + (k.count ? k.bars.map(barsHtml).join('') + `<div class="mind-box"><div class="mind-hd"><span class="mind-h">적은 것</span></div>${k.pauses.map(p => rowBtn('review', p.id, esc(pauseHead(p)), p.outcome ? OUT[p.outcome] : '다시 볼 글')).join('')}</div>` : '');
 }
 function moodsHtml() {
   const list = S.d.moods;
-  if (!list.length) return '<div class="mind-box"><div class="mind-empty">아직 적은 날이 없어요.</div></div>';
+  if (!list.length) return `<div class="mind-box mind-box-lone">${emptyHtml('아직 적은 날이 없어요.')}</div>`;
   return `<div class="mind-box">${list.map(m => `<div class="mind-row mind-wrap mind-topalign"><span class="mind-meta mind-day">${esc(dayText(m.day, now()))}</span><span class="mind-tx"><span class="mind-a">${(m.words || []).map(w => labelOf(WORDS, w)).filter(Boolean).join(' · ') || '—'}</span>${m.line ? `<span class="mind-b mind-b-wrap">${esc(m.line)}</span>` : ''}</span></div>`).join('')}</div>`;
 }
 const LAYER_HTML = {pause: pauseHtml, review: reviewHtml, done: doneHtml, practice: practiceHtml, lines: linesHtml, look: lookHtml, moods: moodsHtml};
