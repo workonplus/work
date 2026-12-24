@@ -20,7 +20,7 @@ import {requestLibraryDocument, requestLibrarySelection} from './basket-library-
 import {fullApp} from './my-features.js';
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
 import {notify} from './small-notice.js';
-import {openCallSource, openTelegramSource} from './source-open.js';
+import {openCallSource, openNote, openTelegramSource} from './source-open.js';
 // SEC-기능PIN잠금 노트 폴더(S67-14): 잠근 노트 폴더(하위 포함)의 노트 결과는 제목·내용 대신 '잠김'. 판정은 feature-lock.js 한 곳.
 import * as lock from './feature-lock.js';
 import {word} from './brand/brand.mjs';
@@ -392,6 +392,8 @@ async function openView(target) {
     // 뒤로가기 한 번이면 검색을 연 화면 그 자리로 돌아온다.
     if (target.life) { requestLifeOpen(target.life); await r.openFrom(target.view); }
     else if (target.view === 'basket') {
+      // 생활 노트인지 아직 모르면(폴더 자리를 읽기 전에 누름) 여는 곳이 읽고 가른다.
+      if (target.note === 'doc' && !(lifeMap && (!lifeMap.size || noteMeta.get(target.id)))) { await openNote(target.id); if (mine === opening) void revealFound(find.words, {also: find.also, view: router()?.current}); return; }
       if (target.note === 'doc') requestNoteDocOpen(target.id); else requestBasketNote(target.id);
       await r.openFrom('basket');
     } else if (target.view === 'library') { requestLibraryDocument(target.id); await r.openFrom('library'); }

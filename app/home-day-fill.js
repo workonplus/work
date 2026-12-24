@@ -52,9 +52,9 @@ const kit = () => (kitFlight ||= Promise.all([import('./diary-onedrive.js'), imp
 // 다른 화면으로 가면(alive()가 거짓) 다음 단계(폰 사진 목록·원드라이브 목록 기다리기)로 넘어가지 않고 멈춘다 — 다른 탭 읽기와 겹치지 않게 하던 목적은 '멈춤'으로 지킨다.
 // 멈춘 읽기는 홈으로 돌아와 그릴 때 다시 한다.
 const onHome = () => { const view = globalThis.window?.KPTURouter?.current; return !view || view === 'home'; };
-async function phoneDay(k, day, alive) {
+async function phoneDay(k, day, alive, all = false) {
   const phone = k.phone.phonePhotos();
-  if (!phone.usable || !k.sources.readDeviceSources().phone) return [];
+  if (!phone.usable || !(all || k.sources.readDeviceSources().phone)) return [];
   const s = await phone.hello();
   if (s.access === 'none' || !s.key || !alive()) return [];
   const page = await phone.page({sort:'taken_desc', filter:'all', before:k.time.dayEndMs(day), limit:200, hide:await k.folders.phoneHideList(phone)});
@@ -81,30 +81,33 @@ async function warmApi() {
   if (!win.KPTUOdWarm) await import('./od-warm.js').catch(() => null);
   return win.KPTUOdWarm || null;
 }
-async function odMonth(k, rt, year, month, alive) {
-  if (!k.sources.readDeviceSources().onedrive) return {data:null};
+// 돌아보기 '그날 돌아보기'(요청 4878)도 같은 길을 쓴다(review-day-data.js): wait = 미리 받기를 시작하지 못했으면 직접 받는다, ask = [다시]라서 상태·목록을 다시 묻는다.
+// off = 연결·폴더가 없음(또는 조금 전에 물어 없었음). all = 이 기기의 사진 출처 켜고 끄기와 상관없이 읽는다.
+async function odMonth(k, rt, year, month, alive, {wait = false, ask = false, all = false} = {}) {
+  if (!all && !k.sources.readDeviceSources().onedrive) return {data:null};
   const warm = await warmApi();
   if (!warm || !alive()) return {data:null, pending:true};
   if (!warm.listed && !warm.firstDone) warm.run?.({soon:true});
-  if (!warm.listed && !warm.firstDone) return {data:null, pending:true};
+  if (!wait && !warm.listed && !warm.firstDone) return {data:null, pending:true};
   await warm.listed;
   if (!alive()) return {data:null, pending:true};
   const ready = k.od.odWarmMonthKept(rt, year, month);
-  if (ready) return {data:await ready};
+  if (ready) { try { return {data:await ready}; } catch (error) { if (!ask) throw error; } }
   let status = k.od.odStatusIfWarm(rt);
   if (!status) {
-    if (Date.now() - Math.max(odAskedAt, warm.lastAt || 0, warm.firstAt || 0) < OD_ASK_MS) return {data:null};
+    if (!ask && Date.now() - Math.max(odAskedAt, warm.lastAt || 0, warm.firstAt || 0) < OD_ASK_MS) return {data:null, off:true};
     odAskedAt = Date.now(); status = k.od.odStatusCached(rt);
   }
   const st = await status;
-  if (!st?.connected || !st?.folder || !alive()) return {data:null};
+  if (!st?.connected || !st?.folder) return {data:null, off:true};
+  if (!alive()) return {data:null, pending:true};
   return {data:await kept(`${k.diary.ownerScope(rt)}:${year}-${month}`, () => k.od.odPhotos(rt, year, month))};
 }
-// → {items, starred:Set<'source:key'>, odPending} 또는 null(홈을 떠나 멈춤). 한 출처를 못 읽어도 나머지는 보인다.
+// → {items, starred:Set<'source:key'>, odPending, odState:''|'off'|'failed'} 또는 null(alive()가 거짓이 되어 멈춤). 한 출처를 못 읽어도 나머지는 보인다.
 // TODAYPHOTO(요청 4377): '오늘 사진' = 그날 찍은 사진. 하루 기록에 넣은 사진 중 찍은 때(첨부 칸 taken_at)가 다른 날인 것은 뺀다
 // (식사 기록·하루 기록에 옛 사진을 넣어도 그날 사진으로 세지 않음). 찍은 때를 모르는 첨부(옛 첨부)는 지금처럼 보인다. 판정은 photo-taken-model.mjs 한 곳.
 // HOME-오늘사진빨리 ③: 받는 대로 그린다 — 일기 사진·폰 사진·별표가 원드라이브보다 먼저 오면 onPart로 먼저 넘긴다.
-export async function readDayPhotos(day, rt, {alive = onHome, onPart = () => {}, diary = true} = {}) {
+export async function readDayPhotos(day, rt, {alive = onHome, onPart = () => {}, diary = true, wait = false, ask = false, allSources = false} = {}) {
   if (!alive()) return null;
   const k = await kit();
   if (!alive()) return null;
@@ -114,14 +117,14 @@ export async function readDayPhotos(day, rt, {alive = onHome, onPart = () => {},
   let odDone = false;
   const local = Promise.all([
     diary ? k.diary.readDiaryDayPhotos(day, rt).catch(() => null) : Promise.resolve(null), // 하루 기록에 넣은 사진 정보만(글 칸은 읽지 않음, S67-69)
-    phoneDay(k, day, alive).catch(() => []),
+    phoneDay(k, day, alive, allSources).catch(() => []),
     k.od.odWarmStars(rt, year, month).catch(() => []),
   ]);
-  const odPart = odMonth(k, rt, year, month, alive).catch(() => ({data:null})).finally(() => { odDone = true; });
+  const odPart = odMonth(k, rt, year, month, alive, {wait, ask, all:allSources}).catch(() => ({data:null, failed:true})).finally(() => { odDone = true; });
   local.then(([row, phone, stars]) => { if (!odDone && alive()) onPart(build(row, phone, stars, null)); });
   const [[row, phone, stars], od] = await Promise.all([local, odPart]);
   if (!alive()) return null;
-  return {...build(row, phone, stars, od.data), odPending:!!od.pending};
+  return {...build(row, phone, stars, od.data), odPending:!!od.pending, odState:od.failed ? 'failed' : od.off ? 'off' : ''};
 }
 function thumbOf(k, item, rt) {
   const opts = {label:'', link:false, rt};
