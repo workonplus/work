@@ -2531,7 +2531,7 @@ async function sharePickedInApp(list) {
 // 거르기 '스크린샷'일 때만 목록 위 한 줄 '30일 지난 스크린샷 n장 [휴지통으로]'. 세기 = 켠 출처(원드라이브·폰)에서 30일 전보다 앞 스크린샷만 따로 읽어
 // 같은 사진은 한 장으로(mergeSources) 센다. ★·앨범에 든 것(합쳐져 숨은 사본 포함)은 세지도 옮기지도 않는다. 0장이면 줄 없음. 계산은 photos-model.mjs oldShots.
 // 단추 = 지금 지우기 길 그대로(폰 = 폰 확인 창, 폰·원드라이브에 같이 있으면 두 갈래 창, 원드라이브 = 앱 휴지통) 한 번에 SELECT_MAX장. 영구 삭제 없음.
-// 운영자 전용(#5071): 서버 허용(photo_people)이 있는 작업공간에서만 줄을 그린다. 지우기 자체는 기존 길이라 서버 경계는 그대로.
+// 운영자 전용(요청 5071번): 서버 허용(photo_people)이 있는 작업공간에서만 줄을 그린다. 지우기 자체는 기존 길이라 서버 경계는 그대로.
 const OLD_SHOT_PAGES = 10, OLD_SHOT_PAGE = 200, OLD_SHOT_WAIT_MS = 6000;
 let oldShot = null, oldShotFor = '', oldShotBusy = false;
 const seoulToday = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
