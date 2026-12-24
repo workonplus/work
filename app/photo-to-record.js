@@ -129,7 +129,7 @@ async function newReport(ctx) {
     if (scope !== ownerScope(rt)) return;
     leave();
     const taken = photoTaken(items), opened = await window.KPTUReportEntry.open({at: taken ? seoulInputValue(taken) : '', files: took.files, trigger: document.body, onSaved: () => done()});
-    if (opened) notify(took.failed.length ? missText(took.failed.length) : `${sideName('meeting')} 쓰기 창에 사진 ${took.files.length}장을 붙였어요`, {error: !!took.failed.length, record: false});
+    if (opened && took.failed.length) notify(missText(took.failed.length), {error: true, record: false}); // 붙은 사진은 쓰기 창의 사진 칸에 보인다
   } catch { notify(`${sideName('meeting')} 쓰기 창을 열지 못했어요. 잠시 뒤 다시 해 주세요.`, {error: true, record: false}); }
   finally { busy = false; }
 }
