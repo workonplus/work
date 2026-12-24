@@ -246,7 +246,7 @@ export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, o
   const keptOther = (id, patch, error) => {
     if (!error?.fresh) return false;
     bodies.set(id, error.fresh.body); shown.set(id, error.fresh.body); texts = texts.map(t => (t.id === id ? toNode(error.fresh) || t : t)); onChange();
-    const owner = scope(); keepMine(`board:${id}`, '보드 상자', () => { if (owner === scope() && texts.some(t => t.id === id)) void api.updateText(id, {body:patch.body}); else toast('그 상자가 지금 화면에 없어 저장하지 못했어요.'); });
+    const owner = scope(); keepMine(`board:${id}`, '보드 상자', () => { if (owner === scope() && texts.some(t => t.id === id)) void api.updateText(id, {body:patch.body}); else { toast('그 상자가 지금 화면에 없어 저장하지 못했어요.'); return false; } });
     return true;
   };
   // 지운 상자 아래 가지 id(서버 cascade와 같게 화면에서도 함께 뺀다).

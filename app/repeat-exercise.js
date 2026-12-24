@@ -64,7 +64,7 @@ export function createExercise(ctx) {
     } catch (error) {
       // 앱 점검 03: 다른 곳에서 바뀐 기록을 덮지 않기로 했으면 그 기록을, 이미 삭제한 기록이면 줄을 빼서 보인다.
       if (error?.fresh) { ctx.setEntries(list => list.map(x => (x.id === id ? {...x, ...error.fresh} : x))); ctx.redraw();
-        keepMine(`entry:${id}`, '운동 기록', () => { const e = ctx.entries().find(x => x.id === id); if (e) { queueSave(e, cur.data); void flush(id).then(() => ctx.redraw()); } else notify('그 기록이 지금 화면에 없어 저장하지 못했어요.', {error: true, record: false}); }); return; }
+        keepMine(`entry:${id}`, '운동 기록', () => { const e = ctx.entries().find(x => x.id === id); if (e) { queueSave(e, cur.data); void flush(id).then(() => ctx.redraw()); } else { notify('그 기록이 지금 화면에 없어 저장하지 못했어요.', {error: true, record: false}); return false; } }); return; }
       if (error?.code === 'note_missing') { ctx.setEntries(list => list.filter(x => x.id !== id)); ctx.redraw(); notify('이미 삭제한 기록이에요.', {error: true}); return; }
       ctx.setEntries(list => list.map(x => (x.id === id ? {...x, data: cur.before} : x)));
       ctx.redraw();
