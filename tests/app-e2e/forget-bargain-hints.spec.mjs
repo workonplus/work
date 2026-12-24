@@ -72,9 +72,21 @@ test('그 칸에 이미 날짜가 있으면 넣지 않고 까닭을 알린다(�
   expect(s.rpc.length).toBe(1);expect(s.caseWrites).toBe(0);
 });
 
-test('기능(교섭 건)이 없으면 읽지도 그리지도 않는다',async({page})=>{
+test('기능(교섭 건)이 없으면 읽지도 그리지도 않고, 교섭 쪽 파일도 받지 않는다',async({page})=>{
+  const got=[];page.on('request',r=>{if(/\/app\/forget-bargain[^/]*$/.test(new URL(r.url()).pathname))got.push(r.url());});
   const s=await open(page,{features:['calls','telegram','files']});
   await expect(page.locator('#basketView [data-forget-section]')).toBeVisible();
+  await expect(page.locator('#basketView [data-forget-section] [data-wait]')).toHaveCount(0);
   await expect(group(page)).toHaveCount(0);
-  expect(s.reads).toBe(0);
+  expect(s.reads).toBe(0);expect(got).toEqual([]);
+});
+
+test('기능이 있으면 교섭 쪽 파일은 그때 받고, 못 받아도 잊지 말기 목록은 그려진다(이 묶음만 빠짐)',async({page})=>{
+  let asked=0;
+  await page.route(u=>/\/app\/forget-bargain\.js$/.test(u.pathname),r=>{asked++;return r.abort();});
+  const s=await open(page);
+  await expect.poll(()=>asked).toBeGreaterThan(0);
+  await expect(page.locator('#basketView [data-forget-section] [data-wait]')).toHaveCount(0);
+  await expect(group(page)).toHaveCount(0);
+  expect(s.reads).toBe(0);expect(s.rpc).toEqual([]);
 });
