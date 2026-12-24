@@ -11,7 +11,8 @@ begin;
 -- 운영자 작업공간 전용(이슈 #5071, 설계 docs/design/slim-users.md 1절): 새 기능이라 서버 허용 표의 'full_app' 줄이 있는 작업공간만 읽고 쓴다.
 --   화면 숨김이 아니라 정책이 거절한다 — 허용이 아닌 작업공간의 주인은 한 줄도 읽지 못하고 넣기·고치기·지우기도 못 한다.
 --   'full_app' 키는 20261225020000_slim_users_ai_off가 더한다. 그 migration 뒤에만 적용한다(키 목록에 없으면 시작하지 않는다). 이 파일은 허용 표·키 목록을 건드리지 않는다.
--- 권한: owner이면서 full_app 작업공간만(private.app_is_workspace_owner + private.app_workspace_has_feature, 사진 사람 표와 같은 정책 모양). authenticated: 읽기·지우기, 넣기는 작업공간·이름·칸 모양만
+-- 권한: owner이면서 full_app 작업공간만. 읽는 조건(USING)은 질의마다 한 번만 묻는 꼴(private.app_my_owner_workspaces·app_my_feature_workspaces, 20261219060000),
+--   쓰는 줄 확인(WITH CHECK)은 private.app_is_workspace_owner + private.app_workspace_has_feature. authenticated: 읽기·지우기, 넣기는 작업공간·이름·칸 모양만
 --   (id·시각은 서버가 정함), 고치기는 이름·칸 모양만(작업공간·id·시각은 못 고침, updated_at은 트리거가 지금으로). anon·PUBLIC·service_role 권한 없음.
 --   공유(app_collab_*) 함수·AI 연결 함수는 이 표를 읽지 않는다(넓히지 않음). SECURITY DEFINER 없음.
 -- 안 하는 것: 기존 표·칸·정책·권한·함수·트리거·행 변경, rtw 객체.
@@ -32,6 +33,10 @@ begin
          where oid = to_regprocedure('private.app_is_workspace_owner(uuid)') and prosecdef)
      or not exists (select 1 from pg_proc
          where oid = to_regprocedure('private.app_workspace_has_feature(uuid,text)') and prosecdef)
+     or not exists (select 1 from pg_proc
+         where oid = to_regprocedure('private.app_my_owner_workspaces()') and prosecdef and proretset)
+     or not exists (select 1 from pg_proc
+         where oid = to_regprocedure('private.app_my_feature_workspaces(text)') and prosecdef and proretset)
      or to_regclass('public.app_operator_features') is null
      or not exists (select 1 from pg_constraint where conrelid = to_regclass('public.app_operator_features')
          and conname = 'app_operator_features_feature_check' and contype = 'c' and convalidated
@@ -67,7 +72,7 @@ grant insert (workspace_id, name, props) on table public.app_note_prop_templates
 grant update (name, props) on table public.app_note_prop_templates to authenticated;
 
 create policy note_prop_templates_owner_all on public.app_note_prop_templates for all to authenticated
-  using (private.app_is_workspace_owner(workspace_id) and private.app_workspace_has_feature(workspace_id, 'full_app'))
+  using (workspace_id = any (array(select private.app_my_owner_workspaces())) and workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))))
   with check (private.app_is_workspace_owner(workspace_id) and private.app_workspace_has_feature(workspace_id, 'full_app'));
 
 -- 넣기 전: 작업공간마다 30개까지(같은 작업공간의 넣기는 한 번에 하나씩 세어 둘이 함께 넘지 못한다). 고치기 전: updated_at을 지금으로.
@@ -124,7 +129,7 @@ begin
      or not exists (select 1 from pg_policy where polrelid = 'public.app_note_prop_templates'::regclass
              and polname = 'note_prop_templates_owner_all' and polcmd = '*' and polpermissive
              and polroles = array[(select oid from pg_roles where rolname = 'authenticated')]
-             and pg_get_expr(polqual, polrelid) ~ 'app_is_workspace_owner\(workspace_id\).*app_workspace_has_feature\(workspace_id, ''full_app''(::text)?\)'
+             and pg_get_expr(polqual, polrelid) ~ 'app_my_owner_workspaces\(\).*app_my_feature_workspaces\(''full_app''(::text)?\)'
              and pg_get_expr(polwithcheck, polrelid) ~ 'app_is_workspace_owner\(workspace_id\).*app_workspace_has_feature\(workspace_id, ''full_app''(::text)?\)')
      or (select count(*) from pg_trigger where tgrelid = 'public.app_note_prop_templates'::regclass and not tgisinternal) <> 1
      or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_note_prop_templates_guard()')

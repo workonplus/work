@@ -11,7 +11,7 @@ union all select 'RLS on, one policy: owner and full_app workspace, authenticate
   and (select count(*) from pg_policy where polrelid=to_regclass('public.app_note_prop_templates'))=1
   and exists(select 1 from pg_policy where polrelid=to_regclass('public.app_note_prop_templates') and polname='note_prop_templates_owner_all' and polcmd='*' and polpermissive
     and polroles=array[(select oid from pg_roles where rolname='authenticated')]
-    and pg_get_expr(polqual,polrelid) ~ 'app_is_workspace_owner\(workspace_id\).*app_workspace_has_feature\(workspace_id, ''full_app''(::text)?\)' and pg_get_expr(polwithcheck,polrelid) ~ 'app_is_workspace_owner\(workspace_id\).*app_workspace_has_feature\(workspace_id, ''full_app''(::text)?\)') then '예' else '아니오' end
+    and pg_get_expr(polqual,polrelid) ~ 'app_my_owner_workspaces\(\).*app_my_feature_workspaces\(''full_app''(::text)?\)' and pg_get_expr(polwithcheck,polrelid) ~ 'app_is_workspace_owner\(workspace_id\).*app_workspace_has_feature\(workspace_id, ''full_app''(::text)?\)') then '예' else '아니오' end
 union all select 'anon and service_role cannot touch the table',case when exists(select 1 from pg_class where oid=to_regclass('public.app_note_prop_templates') and relacl::text !~ '(^|[{,])(anon|service_role)?=')
   and not exists(select 1 from pg_attribute where attrelid=to_regclass('public.app_note_prop_templates') and attacl::text ~ '(^|[{,])(anon|service_role)?=')
   and coalesce(not has_table_privilege('anon',to_regclass('public.app_note_prop_templates'),'select,insert,update,delete,truncate,references,trigger')

@@ -32,7 +32,14 @@ const prerequisites=`
   create or replace function private.app_workspace_has_feature(p_workspace uuid,p_feature text) returns boolean language sql stable security definer set search_path='' as
    $$ select exists(select 1 from public.app_operator_features f where f.workspace_id=p_workspace and f.feature=p_feature) $$;
   revoke all on function private.app_workspace_has_feature(uuid,text) from public,anon,authenticated,service_role;
-  grant execute on function private.app_workspace_has_feature(uuid,text) to authenticated;`;
+  grant execute on function private.app_workspace_has_feature(uuid,text) to authenticated;
+  create function private.app_my_owner_workspaces() returns setof uuid language sql stable security definer set search_path='' as $$
+   select wm.workspace_id from public.app_workspace_members wm where wm.user_id=(select auth.uid()) and wm.role='owner' $$;
+  create function private.app_my_feature_workspaces(p_feature text) returns setof uuid language sql stable security definer set search_path='' as $$
+   select f.workspace_id from public.app_operator_features f where f.feature=p_feature and f.workspace_id in (select private.app_my_owner_workspaces()) $$;
+  revoke all on function private.app_my_owner_workspaces(), private.app_my_feature_workspaces(text) from public,anon,authenticated,service_role;
+  grant execute on function private.app_my_owner_workspaces() to authenticated,service_role;
+  grant execute on function private.app_my_feature_workspaces(text) to authenticated;`;
 const FULL=ws=>`insert into public.app_operator_features(workspace_id,feature) values ('${ws}','full_app') on conflict do nothing`;
 // 가짜 틀: '가상 산행' — 칸 id 없는 칸 모양 목록.
 const props=(first='가상 산 이름')=>[{name:first,type:'text'},{name:'높이',type:'number',unit:'m'},{name:'번호',type:'autonum',prefix:'M-',digits:3},{name:'자리',type:'select',options:[['가상 북쪽',1],['가상 남쪽',2]]}];
@@ -78,7 +85,7 @@ test('note prop templates db: plan, dry-run, apply, owner boundary, checks, 30 p
    assert.deepEqual((await pool.query(snapshot)).rows,before);
    const apply=await run('apply','9992');assert.equal(apply.ok,true,apply.summary);
    const after=await readOnly(postcheck);allYes(after);assert.equal(after.length,7);
-   assert.equal(beforeCheck.length,8);
+   assert.equal(beforeCheck.length,9);
    assert.equal((await run('apply','9993')).ok,false);
   });
   let first;

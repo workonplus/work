@@ -27,7 +27,7 @@
 - `props` 한 칸 = 미리 넣은 틀(`PROP_TEMPLATES`)과 같은 모양: `{name, type, prefix?, digits?, unit?, age?, options?: [[이름, 색, 묶음?]]}`. 칸 id·지운 칸은 담지 않는다. 깊은 모양은 화면이 읽을 때 거르고(`note-props-model.mjs` `cleanTemplateProps`), 폴더에 넣을 때 기존 서버 함수 `app_note_folder_set_props_def`가 칸 세트를 다시 검사한다.
 - 상한: 작업공간마다 30개(넣기 전 트리거, 같은 작업공간 넣기는 잠금으로 하나씩 센다), 이름 20자, 칸 20개, 16,384바이트.
 - **운영자 작업공간 전용**(이슈 #5071, `docs/design/slim-users.md`): 새 기능이라 서버 허용 표의 `full_app` 줄이 있는 작업공간만 쓴다. 화면 숨김이 아니라 표 정책이 거절한다(허용이 아니면 읽기 0줄, 넣기·고치기·지우기 거절). 화면도 기능 답에 `full_app`이 있을 때만 내 틀 단추·줄을 만들고 서버에 묻는다. `full_app` 키는 `20261225020000_slim_users_ai_off`가 더하므로 이 migration은 그 뒤에만 적용한다(precheck가 본다).
-- 권한: RLS 켬 + 정책 하나(주인 `private.app_is_workspace_owner` 그리고 `private.app_workspace_has_feature(…, 'full_app')`), `authenticated`만 읽기·지우기·넣기(작업공간·이름·칸 모양)·고치기(이름·칸 모양). anon·PUBLIC·service_role 권한 없음. SECURITY DEFINER 없음(트리거 함수는 부른 사람 권한, 아무도 직접 실행 못 함).
+- 권한: RLS 켬 + 정책 하나(주인이면서 `full_app` 작업공간 — 읽는 조건은 질의마다 한 번만 묻는 꼴 `private.app_my_owner_workspaces()`·`private.app_my_feature_workspaces('full_app')`, 쓰는 줄 확인은 `private.app_is_workspace_owner`·`private.app_workspace_has_feature`), `authenticated`만 읽기·지우기·넣기(작업공간·이름·칸 모양)·고치기(이름·칸 모양). anon·PUBLIC·service_role 권한 없음. SECURITY DEFINER 없음(트리거 함수는 부른 사람 권한, 아무도 직접 실행 못 함).
 - 공유: 공유 함수(`app_collab_*`)·AI 연결 함수는 이 표를 읽지 않는다. 시험이 '이 표 이름을 쓰는 다른 함수·뷰 0개'를 지킨다.
 - 되돌리기: 짝 rollback(SQL Editor 전용)이 표·트리거 함수·기록을 지운다. 저장한 틀이 있으면 멈춘다.
 - 시험: `tests/auth-handoff/note-prop-templates-db.test.mjs`(진짜 PostgreSQL).
