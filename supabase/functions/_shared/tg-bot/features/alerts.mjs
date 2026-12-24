@@ -9,6 +9,7 @@ import {
 
 const MIN = 60 * 1000;
 const ITEM_ROWS = 10;
+export const PROMISE_UNDO_TTL = 10 * 60; // [되돌리기] 단추는 10분만(초). DB도 10분이 지나면 거절한다.
 
 // DB가 준 거절 코드를 사용자 글로. 저장됐는지 모르면 만들었다고 하지 않는다.
 export function failText(code) {
@@ -19,7 +20,7 @@ export function failText(code) {
     case 'CHANGED': case 'NOT_FOUND': return '그사이 바뀌었거나 이미 처리됐어요.';
     case 'FULL': return '예약된 알림이 너무 많아요. `알림`에서 몇 개를 끄고 다시 해 주세요.';
     case 'BAD_INPUT': return '알아듣지 못했어요.';
-    case 'CLOSED': return '이 단추는 아직 열리지 않았어요. 앱에서 해 주세요.';
+    case 'CLOSED': return '이 단추는 지금 꺼져 있어요. 앱에서 해 주세요.';
     case 'NOT_CONNECTED': return '구글 연결을 확인해 주세요(앱 설정).';
     default: return '할 수 없어요. 연결이 꺼졌으면 앱 설정에서 다시 켜 주세요.';
   }
@@ -221,16 +222,35 @@ export const feature = Object.freeze({
       const lines = briefLines(r.data, `${clip(r.data?.orgs?.[0] || '조직', 30)} 최근 기록`, 8);
       return { text: [clip(data?.title || '', 100), ...(lines.length ? lines : ['', '이어진 조직 기록을 찾지 못했어요.'])].join('\n') };
     },
-    // 지킴·됐어: 앱의 지난 약속 줄과 같은 규칙(옛 약속은 대체됨 + 상태만 바꾼 새 약속). 서버 스위치가 닫혀 있으면 앱으로 안내.
+    // 지킴·됐어(2026-12-24 사용자 결정으로 봇에서도 연다): 앱의 지난 약속 줄과 같은 서버 함수를 쓴다(옛 약속은 대체됨 + 상태만 바꾼 새 약속, 지우기 없음).
+    // 직접 누른 단추만 여기로 온다(전달된 글·다른 사람 글은 core가 막는다). 누른 그 줄 하나만 처리하고, 10분 동안 [되돌리기]를 붙인다.
+    // 두 번 누름·옛 단추·그사이 앱에서 바뀐 줄은 DB가 거절하고 그대로 알린다. 서버에서 꺼 둔 작업공간(CLOSED)은 앱으로 안내.
     'alerts.promise_close': async (ctx, data) => {
       const to = data?.to === 'fulfilled' ? 'fulfilled' : data?.to === 'cancelled' ? 'cancelled' : null;
       if (!to) return { text: failText('BAD_INPUT') };
       const r = await ctx.tool('tgb_commitment_close', { id: String(data?.id || ''), to });
       if (!r?.ok) {
         const url = appUrlOf(ctx, FORGET_PATH);
+        if (r?.code === 'CLOSED') return { text: failText('CLOSED'), buttons: url ? [[{ label: '앱에서 열기', url }]] : [] };
+        if (r?.code === 'CHANGED' || r?.code === 'NOT_FOUND') return { text: '이미 처리됐거나 그사이 앱에서 바뀐 약속이에요. `약속`으로 다시 확인해 주세요.' };
+        return fail(r);
+      }
+      const made = typeof r.data?.id === 'string' ? r.data.id : '';
+      return {
+        text: `${to === 'fulfilled' ? '지킴' : '됐어'}으로 닫았어요.${made ? ' 10분 안에는 되돌릴 수 있어요.' : ''}`,
+        buttons: made ? [[{ label: '되돌리기', action: 'alerts.promise_undo', data: { id: made }, ttl: PROMISE_UNDO_TTL }]] : [],
+      };
+    },
+    // 되돌리기: 이 봇에서 방금(10분 안) 닫은 것만. 새 약속은 폐기, 옛 약속은 다시 기다림으로(앱 알림 [되돌리기]와 같은 서버 함수).
+    'alerts.promise_undo': async (ctx, data) => {
+      const r = await ctx.tool('tgb_commitment_close', { id: String(data?.id || ''), to: 'undo' });
+      if (!r?.ok) {
+        if (r?.code === 'NOT_FOUND') return { text: '되돌릴 수 있는 10분이 지났거나 이미 되돌렸어요.' };
+        if (r?.code === 'CHANGED') return { text: '그사이 앱에서 바뀌어서 되돌리지 못했어요. 앱에서 확인해 주세요.' };
+        const url = appUrlOf(ctx, FORGET_PATH);
         return r?.code === 'CLOSED' ? { text: failText('CLOSED'), buttons: url ? [[{ label: '앱에서 열기', url }]] : [] } : fail(r);
       }
-      return { text: `${to === 'fulfilled' ? '지킴' : '됐어'}으로 닫았어요.` };
+      return { text: '되돌렸어요. 약속이 다시 기다리는 중이에요.' };
     },
     // 계속 쓰기: 단추를 누른 것 자체가 직접 사용으로 세어진다(세는 것은 core·DB). 여기서는 답만 한다.
     'alerts.keep_using': async () => ({ text: '계속 쓸게요. 잠기지 않아요.' }),
