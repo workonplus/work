@@ -2,7 +2,7 @@
 // 시작 전 준비·퇴근 전 정리의 상태·저장·그릴 조각. 계산은 day-plan-model.mjs 한 곳, 그리는 주인은 홈(journal.js renderUrgent) 하나다 — 이 파일은 조각(DOM)만 만들어 준다.
 // - 읽기: 홈이 이미 받은 하루 카드(dayCard) 한 벌만 받는다. 여기서 Google·서버 자료를 따로 읽지 않는다(허용 물음 한 번 빼고).
 // - 저장: 서버 화면 기억 view_prefs.day_plan(공용 저장 길 view-prefs.js, 기기 저장 없음). 회의 [준비됨]은 있던 칸 upcoming_done 그대로.
-// - 운영자 작업공간 전용(이슈 #5071): 입구를 그릴지는 서버 답 둘이 모두 참일 때만 — 기능 목록(app_my_features)의 full_app + public.app_day_plan_on().
+// - 운영자 작업공간 전용(이슈 5071번): 입구를 그릴지는 서버 답 둘이 모두 참일 때만 — 기능 목록(app_my_features)의 full_app + public.app_day_plan_on().
 //   답을 모르거나(읽기 실패·DB 적용 전 404) 거짓이면 입구·주소·단추를 만들지 않고 홈이 지금 그대로다. 쓰기는 서버 트리거가 다시 막는다(화면 숨김은 보안이 아님).
 import {viewPrefs} from './view-prefs.js';
 import {myFeaturesOrNull} from './my-features.js';
