@@ -223,6 +223,7 @@ on:
       - 'tests/ed-record-nodes.test.mjs'
       - 'tests/ed-record-embed.test.mjs'
       - 'tests/note-calendar-block.test.mjs'
+      - 'tests/photo-people-model.test.mjs'
       - 'tests/ed-list-icons-model.test.mjs'
       - 'tests/ed-format-model.test.mjs'
       - 'tests/note-subnote-model.test.mjs'
@@ -356,6 +357,8 @@ on:
       - 'tests/ci-e2e-select.test.mjs'
       - 'tests/egress-static.mjs'
       - 'tests/list-sync.test.mjs'
+      - 'tests/list-docs-meetings.test.mjs'
+      - 'tests/list-notes.test.mjs'
       - 'tests/egress-static.test.mjs'
       - 'tests/fixtures/egress-static-baseline.json'
       - 'tests/ci-e2e-signed-in.test.mjs'
@@ -667,6 +670,7 @@ on:
       - 'tests/ed-record-nodes.test.mjs'
       - 'tests/ed-record-embed.test.mjs'
       - 'tests/note-calendar-block.test.mjs'
+      - 'tests/photo-people-model.test.mjs'
       - 'tests/ed-list-icons-model.test.mjs'
       - 'tests/ed-format-model.test.mjs'
       - 'tests/note-subnote-model.test.mjs'
@@ -800,6 +804,8 @@ on:
       - 'tests/ci-e2e-select.test.mjs'
       - 'tests/egress-static.mjs'
       - 'tests/list-sync.test.mjs'
+      - 'tests/list-docs-meetings.test.mjs'
+      - 'tests/list-notes.test.mjs'
       - 'tests/egress-static.test.mjs'
       - 'tests/fixtures/egress-static-baseline.json'
       - 'tests/ci-e2e-signed-in.test.mjs'
@@ -1199,7 +1205,7 @@ jobs:
       - name: Check whole-list reads do not grow (나가는 데이터 문지기)
         run: node --test tests/egress-static.test.mjs
       - name: Check list stamps and changed-row reads (목록 판 견주기)
-        run: node --test tests/list-sync.test.mjs
+        run: node --test tests/list-sync.test.mjs tests/list-docs-meetings.test.mjs tests/list-notes.test.mjs
       - name: Check signed-in start helper and login-boundary specs (OPS-CI속도 ③)
         run: node --test tests/ci-e2e-signed-in.test.mjs
       - name: Check PR plan and main push queue (CI-PR관련만·CI-main연속merge)
@@ -1481,7 +1487,7 @@ jobs:
         run: node --test tests/markdown-view.test.mjs tests/md-telegram.test.mjs tests/html-frame.test.mjs tests/note-markdown.test.mjs tests/basket-notes-data.test.mjs tests/number-shape.test.mjs
 
       - name: Unified editor pin, saved form and text export unit tests (ED-통합편집기)
-        run: node --test tests/ed-editor.test.mjs tests/note-calendar-block.test.mjs tests/ed-gtasks-sync.test.mjs tests/ed-now-text.test.mjs tests/ed-window.test.mjs tests/update-window.test.mjs tests/record-doc.test.mjs tests/note-doc.test.mjs tests/note-attach-limit.test.mjs tests/ed-photo-row-file.test.mjs tests/ed-blocks-model.test.mjs tests/record-line-model.test.mjs tests/ed-block-menu-kind.test.mjs tests/ed-toggle-heading.test.mjs tests/ed-toggle-nested.test.mjs tests/ed-record-nodes.test.mjs tests/ed-record-embed.test.mjs tests/ed-list-icons-model.test.mjs tests/ed-format-model.test.mjs tests/ed-photo-width.test.mjs tests/ed-wide-attr.test.mjs tests/ed-mark-linebreak.test.mjs tests/ed-photo-look-attr.test.mjs tests/ed-photo-row-fit.test.mjs tests/ed-photo-stack.test.mjs tests/ed-vertical-rule.test.mjs tests/ed-columns.test.mjs tests/ed-quote-src.test.mjs tests/ed-wait-model.test.mjs tests/note-wait-photos.test.mjs tests/note-upload-hold.test.mjs tests/note-photo-pick.test.mjs tests/note-pending-media.test.mjs tests/note-import-model.test.mjs tests/note-link-import-model.test.mjs tests/ed-image-link.test.mjs tests/news-highlights-eight-colors.test.mjs tests/note-md-drive-photo.test.mjs
+        run: node --test tests/ed-editor.test.mjs tests/note-calendar-block.test.mjs tests/photo-people-model.test.mjs tests/ed-gtasks-sync.test.mjs tests/ed-now-text.test.mjs tests/ed-window.test.mjs tests/update-window.test.mjs tests/record-doc.test.mjs tests/note-doc.test.mjs tests/note-attach-limit.test.mjs tests/ed-photo-row-file.test.mjs tests/ed-blocks-model.test.mjs tests/record-line-model.test.mjs tests/ed-block-menu-kind.test.mjs tests/ed-toggle-heading.test.mjs tests/ed-toggle-nested.test.mjs tests/ed-record-nodes.test.mjs tests/ed-record-embed.test.mjs tests/ed-list-icons-model.test.mjs tests/ed-format-model.test.mjs tests/ed-photo-width.test.mjs tests/ed-wide-attr.test.mjs tests/ed-mark-linebreak.test.mjs tests/ed-photo-look-attr.test.mjs tests/ed-photo-row-fit.test.mjs tests/ed-photo-stack.test.mjs tests/ed-vertical-rule.test.mjs tests/ed-columns.test.mjs tests/ed-quote-src.test.mjs tests/ed-wait-model.test.mjs tests/note-wait-photos.test.mjs tests/note-upload-hold.test.mjs tests/note-photo-pick.test.mjs tests/note-pending-media.test.mjs tests/note-import-model.test.mjs tests/note-link-import-model.test.mjs tests/ed-image-link.test.mjs tests/news-highlights-eight-colors.test.mjs tests/note-md-drive-photo.test.mjs
 
       - name: Note evernote-style model unit tests (S69-97 NOTE-알림·서식)
         run: node --test tests/note-evernote-model.test.mjs
