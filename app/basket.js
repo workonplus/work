@@ -16,7 +16,8 @@ import { mountForgetList, openForgetSend } from './forget-list.js';
 import { mountFamilyRemind } from './family-remind.js'; // FORGET-업무메모입력: 업무 칸(머리 줄 + 입력칸)이 화면을 열 때부터 자리에 있게 정적으로 붙인다
 import { plainText, forgetMenu, menuHtml, NB_SEND_ACT } from './notice-box.mjs';
 import { noteTasks, requestTaskOpen, takeBasketNoteRequest, takeNoteDocRequest, takeBasketKindRequest, peekNoteSide, basketNoteOrigin, basketBackHtml } from './basket-note-tasks.js';
-import { deleteNoteOriginal, disconnectWithUndo, disconnectLabel, offerUndoNotice } from './basket-record-delete.js';
+import { deleteNoteOriginal, disconnectWithUndo, disconnectLabel, offerUndoNotice, closeUndoNotice } from './basket-record-delete.js';
+import { quickAct, freshRead } from './quick-act.js'; // UI-바로반영(이슈 3885): 누르면 화면부터, 서버는 뒤에서
 import { mountManualLink } from './basket-manual-link.js';
 import { sendAttachmentToLibrary, requestLibraryDocument, libraryHref } from './basket-library-send.js';
 import { fillLibraryDocument } from './library-ai-fill.js';
@@ -374,7 +375,7 @@ async function linksConfirmed(noteId,targets){
   }
   renderList();if(selected?.id===noteId)paintDetailState();
   const owner=scope();
-  try { const current=await readBasket(undefined, {doc:true});if(owner!==scope())return {ok:false,stale:true};notes=current.notes;links=current.links;docs=current.docs;renderList();
+  try { const current=await freshRead(() => readBasket(undefined, {doc:true}));if(owner!==scope())return {ok:false,stale:true};notes=current.notes;links=current.links;docs=current.docs;renderList();
     if(selected?.id===noteId){selected=notes.find(n=>n.id===noteId)||selected;paintDetailState();}
     return {ok:true}; }
   catch { return {ok:false}; }
@@ -825,24 +826,33 @@ function paintJournalButton() {
 }
 // One guarded metadata write (update-journal.js); the text is not copied. Kept → it leaves 미분류 and shows on the work journal
 // under 기타 메모; removed → back to 미분류. Then 5 seconds to undo (the shared notice of basket-record-delete.js).
+// 요청 3885번(바로 반영): 누르면 화면부터 바꾸고(줄이 빠지거나 돌아옴, 상세 상태 글·메뉴 글) 서버 저장은 뒤에서 한다(공용 quick-act).
+// 서버가 거절하면 원래 모양으로 되돌리고 되돌리기 알림을 거둔 뒤 까닭을 그 자리 한 줄로 알린다. 목록 다시 읽기는 freshRead로 이 저장을 기다린다.
 async function keepInJournal(noteId, on, {undo = false} = {}) {
   if (busy) return {status:'busy', message:'지금은 바꿀 수 없어요. 잠시 뒤 다시 눌러 주세요.'};
-  const owner = scope(), inDetail = selected?.id === noteId;
+  const owner = scope(), note = notes.find(n => n.id === noteId) || (selected?.id === noteId ? selected : null);
   const say = message => { const box = selected?.id === noteId ? detail.querySelector('[data-basket-status]') : listStatus; if (box) box.textContent = message || ''; };
-  busy = true; if (inDetail) setDetailBusy(true);
-  let saved = null, failure = '';
-  try { saved = await setNoteJournal(noteId, on, rt); }
-  catch (error) { failure = error?.code === 'note_changed' ? error.message : on ? '업무일지에 남기지 못했어요. 다시 시도해 주세요.' : '업무일지에서 빼지 못했어요. 다시 시도해 주세요.'; }
-  finally { busy = false; if (inDetail && selected?.id === noteId) setDetailBusy(false); }
-  if (owner !== scope()) return {status:'stale'};
-  if (!saved) { if (!undo) say(failure); return {status:'failed', message:failure}; }
-  noteMetadataSaved(saved);
+  const failText = on ? '업무일지에 남기지 못했어요. 다시 시도해 주세요.' : '업무일지에서 빼지 못했어요. 다시 시도해 주세요.';
+  if (!note) { if (!undo) say(failText); return {status:'failed', message:failText}; }
+  const was = note.metadata && typeof note.metadata === 'object' && !Array.isArray(note.metadata) ? note.metadata : {}, next = {...was};
+  if (on) next.journal_at = new Date().toISOString(); else delete next.journal_at;
+  const put = metadata => () => { if (owner === scope()) noteMetadataSaved({id:noteId, metadata}); };
+  let failure = '';
+  const job = quickAct({key:'basket:journal:' + noteId, apply:put(next), revert:put(was), fail:failText,
+    send:async opt => {
+      let saved;
+      try { saved = await setNoteJournal(noteId, on, rt); } catch (error) { failure = error?.code === 'note_changed' ? error.message : failText; throw error; }
+      if (owner === scope() && opt.latest()) noteMetadataSaved(saved);
+    }});
+  if (undo) { const r = await job; if (owner !== scope()) return {status:'stale'}; return r.ok ? {status:'restored', message:on ? '업무일지에 다시 남겼어요.' : '업무일지에서 다시 뺐어요.'} : {status:'failed', message:failure || failText}; }
   const message = on ? '업무일지에 남겼어요. 기타 메모에서 보여요.' : '업무일지에서 뺐어요. 다시 미분류로 보여요.';
-  if (undo) return {status:'restored', message:on ? '업무일지에 다시 남겼어요.' : '업무일지에서 다시 뺐어요.'};
   say('');
-  offerUndoNotice({text:message, onUndo:async () => owner !== scope() ? {status:'stale'} : keepInJournal(noteId, !on, {undo:true})});
-  if (inDetail && selected?.id === noteId) detail.querySelector('[data-basket-note-more]')?.focus({preventScroll:true});
+  const offered = offerUndoNotice({text:message, onUndo:async () => owner !== scope() ? {status:'stale'} : keepInJournal(noteId, !on, {undo:true})});
+  if (selected?.id === noteId) detail.querySelector('[data-basket-note-more]')?.focus({preventScroll:true});
   else if (!selected) (root.querySelector(`[data-basket-row-more="${CSS.escape(noteId)}"]`) || listFocus())?.focus({preventScroll:true});
+  const r = await job;
+  if (owner !== scope()) return {status:'stale'};
+  if (!r.ok && !r.superseded) { if (offered?.isConnected) closeUndoNotice(); say(failure || failText); return {status:'failed', message:failure || failText}; }
   return {status:'done', message};
 }
 function paintAttachments() {
@@ -1072,7 +1082,7 @@ async function refresh() {
   // UI-바구니첨부메모 PR 3: 자료실 분류 칩은 내 분류 목록을 따른다(목록이 오면 'kptu:document-categories-changed'로 다시 그린다).
   void loadDocumentCategories();
   try {
-    const result = await readBasket(undefined, {doc:true});
+    const result = await freshRead(() => readBasket(undefined, {doc:true}));
     if (run !== epoch || owner !== scope()) return;
     loadingRun = 0;
     notes = result.notes; links = result.links; docs = result.docs; renderList();
@@ -1239,7 +1249,7 @@ async function reloadDetail(anchor=detail.querySelector('[data-basket-reload]:no
   if(dirty()){const id=selected.id;if(!(await askConfirm(anchor,{text:'저장된 글을 다시 불러올까요?',note:'수정 중인 글과 미완료 파일 선택은 비워집니다.',ok:'최신화',danger:true}))||busy||selected?.id!==id)return;}
   const id=selected.id,owner=scope(),run=++epoch;busy=true;
   detail.querySelectorAll('button,input:not(.md-task),textarea').forEach(el=>el.disabled=true);
-  try{const result=await readBasket(undefined, {doc:true});if(run!==epoch||owner!==scope())return;notes=result.notes;links=result.links;docs=result.docs;renderList();if(notes.some(n=>n.id===id))openDetail(id,{edit:editing});else closeDetail({force:true});}
+  try{const result=await freshRead(() => readBasket(undefined, {doc:true}));if(run!==epoch||owner!==scope())return;notes=result.notes;links=result.links;docs=result.docs;renderList();if(notes.some(n=>n.id===id))openDetail(id,{edit:editing});else closeDetail({force:true});}
   catch(e){if(run===epoch&&owner===scope())detail.querySelector('[data-basket-status]').textContent='글을 다시 불러오지 못했어요. 다시 시도해 주세요.';}
   finally{busy=false;detail.querySelectorAll('button,input:not(.md-task),textarea').forEach(el=>el.disabled=false);pickerFiles?.render();paintOcrControls();}
 }
@@ -1365,7 +1375,7 @@ async function rereadLinks() {
   if (window.KPTURouter.current !== 'basket') return;
   const run = ++linkReadRun, owner = scope();
   try {
-    const result = await readBasket(undefined, {doc:true});
+    const result = await freshRead(() => readBasket(undefined, {doc:true}));
     if (run !== linkReadRun || owner !== scope()) return;
     // A repaint keeps focus on the same row or chip (or that note's row when its chip is gone).
     const active = root.contains(document.activeElement) ? document.activeElement : null;
