@@ -361,6 +361,8 @@ class MainActivity : ComponentActivity() {
         BackUpload.listener = upListener
         // S73-132 PHOTO-찾는말 ④: 폰 사진 찾는 말 만들기(기본 켬) 주기 작업을 맞춘다(켜져 있으면 걸고, 꺼져 있으면 지움).
         WidgetGuard.run { PhotoWords.sync(applicationContext) }
+        // PHOTO-사람 ③: 폰이 얼굴을 찾아 올리는 주기 작업(github 판만, 서버 허용 photo_people이 꺼진 계정은 작업이 스스로 쉰다).
+        WidgetGuard.run { PhotoPeople.sync(applicationContext) }
         // 앱 안 녹음 삭제(2026-12-09 사용자 결정): 옛 판이 만든 '녹음' 알림 종류를 폰 설정의 알림 목록에서도 지운다. 녹음 파일은 건드리지 않는다.
         WidgetGuard.run { getSystemService(android.app.NotificationManager::class.java)?.deleteNotificationChannel(OLD_RECORDING_CHANNEL) }
 
