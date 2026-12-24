@@ -93,6 +93,8 @@ jobs:
               'tests/app-e2e/google-tasks-cache.spec.mjs':[r'\blocalStorage\b'],
               # Exact synthetic Map adapter and injection into the real runtime VM.
               # No application storage grant or other test-file usage is allowed.
+              # 봇 명령 모듈이 기기 저장을 쓰지 않는지 보는 시험의 금지 낱말 줄(저장이 아님).
+              'tests/tg-bot-commands.test.mjs':[r'^\s*'+re.escape("for (const bad of ['fetch(', 'Deno.', 'console.', 'process.', 'localStorage', 'new Date()']) assert.ok(!src.includes(bad), bad);")+r'\s*$'],
               'tests/quick-save-session.test.mjs':[
                   r'^\s*'+re.escape(line)+r'\s*$' for line in (
                       'const localStorage={getItem:k=>rows.get(k)??null,setItem:(k,v)=>rows.set(k,v),removeItem:k=>rows.delete(k),get length(){return rows.size},key:i=>[...rows.keys()][i]};',
