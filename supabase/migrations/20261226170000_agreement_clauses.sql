@@ -10,7 +10,7 @@ begin;
 --   3) public.app_bargaining_clauses(조항 줄): 문서 안 차례·종류(전문·조·번호 항목·별표·서명·못 나눈 부분)·장·부칙 여부·조 번호·제목·원문(8,000자까지)·
 --      주제 이름표(5개까지)·확인 표시(ok·doubt·unsplit)와 까닭·사람이 고친 줄 표시. 조항 줄은 Drive 원본을 읽기 좋게 옮긴 사본이다(언제든 다시 나눔).
 --   4) public.app_bargaining_clauses_replace(연결 줄, 글 상태, 규칙 판, 조항 목록, 덮기): 한 문서의 조항 줄을 한 번에 갈아 끼우고 글 상태를 적는다.
---      SECURITY INVOKER — 표의 주인 + bargaining 두 겹 정책이 그대로 걸린다. 사람이 고친 줄이 있으면 덮기(p_force)가 참일 때만. AI 연결 열쇠(위임 열쇠)는 거절.
+--      SECURITY INVOKER — 표의 주인 + bargaining 두 겹 정책이 그대로 걸린다. 사람이 고친 줄이 있으면 덮기(p_force)가 참일 때만. 글이 없는 결과는 있던 조항을 지우지 않음. AI 연결 열쇠(위임 열쇠)는 거절.
 -- 권한(보안 규칙 3절·운영자 작업공간 전용): 새 표는 RLS 켬, 정책 2개(authenticated만) — 허용 = 작업공간 주인, 좁히기 = 서버 허용 표 기능 bargaining.
 --   기능이 꺼진 작업공간은 읽기·쓰기 모두 서버가 거절한다(자료는 지우지 않음). 하위 줄은 겹 열쇠로 같은 작업공간의 연결 줄만 가리킨다.
 --   칸 단위 권한: workspace_id·id·case_file_id·created_at은 넣을 때만. anon·PUBLIC·service_role 권한 없음. DEFINER 함수·트리거·확장 없음. 새 기능 키 없음(bargaining 그대로).
@@ -171,6 +171,10 @@ begin
   if coalesce(p_force, false) is not true
      and exists (select 1 from public.app_bargaining_clauses c where c.case_file_id = p_case_file_id and c.edited_by_user) then
     raise exception using errcode = 'PT409', message = 'AGREEMENT_EDITED';
+  end if;
+  -- 글이 없는 결과(스캔본·잠김·읽기 실패)는 이미 있는 조항을 지우지 않는다(덮기여도 — 다시 나누다 못 읽은 것으로 조항을 잃지 않게).
+  if p_state <> 'ready' and exists (select 1 from public.app_bargaining_clauses c where c.case_file_id = p_case_file_id) then
+    raise exception using errcode = 'PT409', message = 'AGREEMENT_KEPT';
   end if;
   delete from public.app_bargaining_clauses c where c.case_file_id = p_case_file_id;
   insert into public.app_bargaining_clauses(workspace_id, case_file_id, seq, piece_type, chapter, in_addendum, article_no, title, body,

@@ -31,32 +31,35 @@ async function fixture(page,{width,features=['bargaining']}={}){
  await openHome(page,{features});
  const db={...seed(),posts:[],patches:[],rpcs:[],splits:[],uploads:[],seq:0};
  const json=(route,data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+ // 실제 서버처럼: 답 하나는 1,000줄에서 말없이 자르고, offset부터 준다.
+ const cut=(url,rows)=>{const at=Number(url.searchParams.get('offset')||0),n=Math.min(Number(url.searchParams.get('limit')||1000),1000);return rows.slice(at,at+n)};
  const idOf=url=>(url.searchParams.get('id')||'').slice(3);
  await page.route(SB+'/rest/v1/app_suborganizations?**',route=>{const q=new URL(route.request().url()).searchParams,id=q.get('id')||'';
   const ids=id.startsWith('in.(')?id.slice(4,-1).split(','):id?[id.slice(3)]:null;return json(route,ids?orgs.filter(o=>ids.includes(o.id)):orgs)});
  await page.route(SB+'/rest/v1/app_suborganization_assignees?**',route=>{const q=new URL(route.request().url()).searchParams;return json(route,q.get('user_id')?[{user_id:owner}]:orgs.map(o=>({organization_id:o.id,user_id:owner})))});
  for(const t of ['app_suborganization_updates','app_notes','app_record_links'])await page.route(SB+`/rest/v1/${t}?**`,route=>json(route,[]));
  await page.route(/\/rest\/v1\/app_bargaining_cases(\?|$)/,route=>{const req=route.request(),url=new URL(req.url());
-  if(req.method()==='GET'){const org=(url.searchParams.get('organization_id')||'').slice(3);return json(route,db.cases.filter(c=>(!org||c.organization_id===org)&&!c.deleted_at))}
+  if(req.method()==='GET'){const org=(url.searchParams.get('organization_id')||'').slice(3);return json(route,cut(url,db.cases.filter(c=>(!org||c.organization_id===org)&&!c.deleted_at)))}
   if(req.method()==='POST'){const b=req.postDataJSON();db.posts.push({table:'cases',...b});const row=caseOf('cn'+(++db.seq),b.organization_id,b.year,b.kind,b);db.cases.push(row);return json(route,[row],201)}
   if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:'cases',id:idOf(url),...b});Object.assign(db.cases.find(c=>c.id===idOf(url))||{},b);return json(route,[])}
   return route.continue()});
  await page.route(/\/rest\/v1\/app_bargaining_clauses(\?|$)/,route=>{const req=route.request(),url=new URL(req.url()),q=url.searchParams;
-  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:'clauses',id:idOf(url),...b});const {updated_at,...keep}=b;Object.assign(db.pieces.find(p=>p.id===idOf(url))||{},keep);return json(route,[])}
-  if(q.get('case_file_id'))return json(route,db.pieces.filter(p=>'eq.'+p.case_file_id===q.get('case_file_id')).sort((a,b)=>a.seq-b.seq));
+  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:'clauses',id:idOf(url),...b});const row=db.pieces.find(p=>p.id===idOf(url));if(!row)return json(route,[]);Object.assign(row,b);return json(route,[{id:row.id}])}
+  if(q.get('case_file_id')){if(db.failPieces){db.failPieces--;return json(route,{message:'x'},500)}return json(route,cut(url,db.pieces.filter(p=>'eq.'+p.case_file_id===q.get('case_file_id')).sort((a,b)=>a.seq-b.seq)))}
   if(q.get('and')){db.finds=(db.finds||[]).concat(q.get('and'));const topic=/topics\.cs\.\{"([^"]+)"\}/.exec(q.get('and'))?.[1],words=[...q.get('and').matchAll(/body\.ilike\.\*([^*]*)\*/g)].map(m=>m[1]);
-   return json(route,db.pieces.filter(p=>(!topic||p.topics.includes(topic))&&words.every(w=>((p.title||'')+p.body).includes(w))))}
-  return json(route,db.pieces.map(p=>({case_file_id:p.case_file_id,piece_type:p.piece_type,flag:p.flag})))});
+   return json(route,cut(url,db.pieces.filter(p=>(!topic||p.topics.includes(topic))&&words.every(w=>((p.title||'')+p.body).includes(w)))))}
+  return json(route,cut(url,db.pieces.map(p=>({case_file_id:p.case_file_id,piece_type:p.piece_type,flag:p.flag}))))});
  await page.route(SB+'/rest/v1/rpc/app_bargaining_clauses_replace',route=>{const b=route.request().postDataJSON();db.rpcs.push(b);
   db.pieces=db.pieces.filter(p=>p.case_file_id!==b.p_case_file_id).concat(b.p_pieces.map((p,i)=>piece('r'+(++db.seq),b.p_case_file_id,i+1,p)));return json(route,{ok:true,state:b.p_state,clauses:b.p_pieces.length})});
  await page.route(/\/rest\/v1\/app_bargaining_case_files(\?|$)/,route=>{const req=route.request(),url=new URL(req.url());
   if(req.method()==='POST'){const b=req.postDataJSON();db.posts.push({table:'files',...b});const up=db.uploads.find(u=>u.id===b.document_id);
    const row={id:'fn'+(++db.seq),doc_kind:null,valid_from:null,valid_to:null,text_state:'none',text_chars:null,split_rule:null,created_at:'2026-10-06T00:00:00Z',...b,app_documents:up||docOf('x','x.hwp')};
    db.cases.find(c=>c.id===b.case_id)?.app_bargaining_case_files.push(row);const {app_documents,...plain}=row;return json(route,[plain],201)}
-  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:'files',id:idOf(url),...b});for(const c of db.cases){const f=c.app_bargaining_case_files.find(x=>x.id===idOf(url));if(f)Object.assign(f,b)}return json(route,[])}
+  if(req.method()==='PATCH'){const b=req.postDataJSON();db.patches.push({table:'files',id:idOf(url),...b});if(db.failFilePatch){db.failFilePatch--;return json(route,{message:'x'},400)}for(const c of db.cases){const f=c.app_bargaining_case_files.find(x=>x.id===idOf(url));if(f)Object.assign(f,b)}return json(route,[])}
   return json(route,[])});
  // 조항 나누기(서버 동작 흉내): 올린 파일을 '글 있음'으로 바꾸고 조항 둘을 만든다. 글은 돌려주지 않는다.
  await page.route(SB+'/functions/v1/document-actions**',route=>{const b=route.request().postDataJSON();if(b?.action!=='agreement-split')return route.fallback();db.splits.push(b);
+  if(db.failSplit)return json(route,{error:'AGREEMENT_READ_FAILED',code:'AGREEMENT_READ_FAILED'},503);
   for(const c of db.cases){const f=c.app_bargaining_case_files.find(x=>x.id===b.case_file_id);if(f&&f.text_state!=='scan'){Object.assign(f,{text_state:'ready',text_chars:40,split_rule:1});
    db.pieces=db.pieces.filter(p=>p.case_file_id!==f.id).concat([piece('s'+(++db.seq),f.id,1,{article_no:'1',title:'목적',body:'새로 올린 가상 합의서의 목적.'}),piece('s'+(++db.seq),f.id,2,{article_no:'2',title:'정년',body:'정년은 만 61세로 한다.',topics:['정년']})])}}
   return json(route,{ok:true,state:'ready',clauses:2,articles:2,doubts:0,unsplit:false,cut:false})});
@@ -282,5 +285,111 @@ test('합의서 모음: 올리기 — 맞는 교섭 건이 없으면 함께 만�
  await tab(page,'gap').click();
  await win(page).locator('[data-ag-group="extra"]').click();
  expect(await cells(page,'oc')).toEqual(['가상 다 지부','','','','','2조']);
+ expect(errors).toEqual([]);
+});
+
+test('합의서 모음: 다시 나누기가 파일을 못 읽으면 있던 조항이 그대로고, 다른 곳에서 고친 문서는 덮지 않는다 1280px',async({page})=>{
+ const {db,errors}=await fixture(page,{width:1280});
+ await openLibrary(page);
+ await tab(page,'docs').click();
+ await win(page).locator('[data-ag-list] [data-ag-open="f25"]').click();
+ const docPane=win(page).locator('[data-ag-doc]'),pc=win(page).locator('[data-ag-piece]'),lines=docPane.locator('[data-ag-piece-open]');
+ await expect(lines).toHaveCount(4);
+ db.failSplit=true;
+ await docPane.locator('[data-ag-resplit]').click();
+ await expect(page.getByText('다시 나누지 못했어요.')).toBeVisible();
+ await expect(lines).toHaveCount(4);
+ await expect(docPane.locator('[data-ag-state]')).toHaveText('120자');
+ // 다른 기기에서 같은 문서가 다시 나뉜 뒤(줄 id가 바뀜) 합치기: 저장하지 않고 새로 불러온다.
+ await docPane.locator('[data-ag-piece-open="p3"]').click();
+ await expect(pc.locator('.ag-lhead b')).toHaveText('제6조(휴일근로수당)');
+ db.pieces=db.pieces.filter(p=>p.case_file_id!=='f25').concat([piece('n1','f25',1,{title:'목적',body:'다른 곳에서 나눈 글.'}),piece('n2','f25',2,{title:'휴가',body:'다른 곳에서 나눈 둘째 글.'})]);
+ await pc.locator('[data-ag-merge]').click();
+ await expect(page.getByText('다른 곳에서 수정한 조항이 있어 새로 불러왔어요.')).toBeVisible();
+ await expect(lines).toHaveCount(2);
+ expect(db.rpcs).toHaveLength(0);
+ // 없어진 줄을 고치면 저장된 척하지 않고 되돌린다.
+ await docPane.locator('[data-ag-piece-open="n2"]').click();
+ db.pieces=db.pieces.filter(p=>p.id!=='n2');
+ await pc.locator('[data-ag-tag]').selectOption('휴가');
+ await expect(page.getByText('저장하지 못했어요.')).toBeVisible();
+ await expect(pc.locator('[data-ag-untag]')).toHaveCount(0);
+ expect(errors).toEqual([]);
+});
+
+test('합의서 모음: 조항을 못 불러오면 빈 문서로 보이지 않고, 다시 누르면 다시 읽는다. 자료가 휴지통에 든 합의서는 없다 1280px',async({page})=>{
+ const {db,errors}=await fixture(page,{width:1280});
+ db.cases.find(c=>c.id==='c22').app_bargaining_case_files[0].app_documents=null;
+ await openLibrary(page);
+ await tab(page,'docs').click();
+ await expect(win(page).locator('[data-ag-list] [data-ag-open]')).toHaveCount(2);
+ db.failPieces=1;
+ await win(page).locator('[data-ag-list] [data-ag-open="f25"]').click();
+ await expect(win(page).locator('[data-ag-doc] .ag-lines')).toHaveText('조항을 불러오지 못했어요.');
+ await win(page).locator('[data-ag-list] [data-ag-open="f25"]').click();
+ await expect(win(page).locator('[data-ag-doc] [data-ag-piece-open]')).toHaveCount(4);
+ expect(errors).toEqual([]);
+});
+
+test('합의서 모음: 1,000줄을 넘어도 끝까지 읽는다(목록 숫자·조항·찾기·합치기) 1280px',async({page})=>{
+ const {db,errors}=await fixture(page,{width:1280});
+ // 앞 문서의 긴 조항 1,200줄 뒤에 다른 조직의 조항이 온다.
+ db.pieces=Array.from({length:1200},(_,i)=>piece('b'+(i+1),'f25',i+1,{title:'가상 조항',body:'가상 조항 '+(i+1),topics:['임금']}));
+ db.cases.push(caseOf('co','oc',2025,'collective',{valid_from:'2025-01-01',valid_to:'2027-12-31',app_bargaining_case_files:[fileOf('fo','다지부_2025_단체협약.hwp')]}));
+ db.pieces.push(piece('last','fo',1,{title:'임금',body:'다 지부의 임금 조항.',topics:['임금']}));
+ await openLibrary(page);
+ expect((await cells(page,'oa'))[4]).toBe('1200조');
+ expect((await cells(page,'oc'))[4]).toBe('1조');
+ await tab(page,'find').click();
+ await win(page).locator('[data-ag-topic="임금"]').click();
+ await expect(win(page).locator('[data-ag-hit="last"]')).toHaveCount(1);
+ await expect(win(page).locator('[data-ag-none="oc"]')).toHaveCount(0);
+ await tab(page,'docs').click();
+ await win(page).locator('[data-ag-list] [data-ag-open="f25"]').click();
+ await expect(win(page).locator('[data-ag-doc] [data-ag-piece-open]')).toHaveCount(1200);
+ await win(page).locator('[data-ag-piece-open="b2"]').click();
+ await win(page).locator('[data-ag-merge]').click();
+ await expect.poll(()=>db.rpcs.length).toBe(1);
+ expect(db.rpcs[0].p_pieces).toHaveLength(1199);
+ expect(db.rpcs[0].p_pieces.at(-1).body).toBe('가상 조항 1200');
+ await expect(win(page).locator('[data-ag-doc] [data-ag-piece-open]')).toHaveCount(1199);
+ expect(errors).toEqual([]);
+});
+
+test('합의서 모음: 폰의 뒤로가기는 한 겹씩(조항 → 문서 → 목록 → 창 닫기) 412px',async({page})=>{
+ const {errors}=await fixture(page,{width:412});
+ await openLibrary(page);
+ await tab(page,'docs').click();
+ await win(page).locator('[data-ag-list] [data-ag-open="f25"]').click();
+ await win(page).locator('[data-ag-piece-open="p3"]').click();
+ const docPane=win(page).locator('[data-ag-doc]'),pc=win(page).locator('[data-ag-piece]');
+ await expect(pc).toBeVisible();
+ await page.goBack();
+ await expect(pc).toBeHidden();await expect(docPane).toBeVisible();
+ await page.goBack();
+ await expect(docPane).toBeHidden();await expect(win(page).locator('[data-ag-list]')).toBeVisible();
+ await page.goBack();
+ await expect(win(page)).toBeHidden();
+ await expect(page.locator('#soOrganizationList [data-so-org="oa"]')).toBeVisible();
+ expect(errors).toEqual([]);
+});
+
+test('합의서 모음: 업로드가 끝에서 실패해 다시 눌러도 교섭 건·파일이 두 번 생기지 않는다 1280px',async({page})=>{
+ const {db,errors}=await fixture(page,{width:1280});
+ await openLibrary(page);
+ await win(page).locator('[data-ag-upload]').click();
+ const sheet=win(page).locator('#agSheet');
+ await sheet.locator('[name=file]').setInputFiles({name:'다지부_2026_별도합의.hwp',mimeType:'application/x-hwp',buffer:Buffer.from('가짜 파일')});
+ await sheet.locator('[name=org]').selectOption('oc');
+ await sheet.locator('[name=kind]').selectOption('separate');
+ db.failFilePatch=1;
+ await sheet.locator('[data-ag-sheet-save]').click();
+ await expect(sheet.locator('[data-ag-sheet-msg]')).toHaveClass(/ag-warn/);
+ await sheet.locator('[data-ag-sheet-save]').click();
+ await expect(sheet).toBeHidden();
+ expect(db.posts.filter(p=>p.table==='cases')).toHaveLength(1);
+ expect(db.posts.filter(p=>p.table==='files')).toHaveLength(1);
+ expect(db.uploads).toHaveLength(1);
+ await expect(win(page).locator('[data-ag-doc] [data-ag-piece-open]')).toHaveCount(2);
  expect(errors).toEqual([]);
 });

@@ -454,6 +454,7 @@ begin
     v_size := 60;
     select pg_catalog.count(*)::integer into v_total
       from public.app_bargaining_case_files f join public.app_bargaining_cases c on c.id = f.case_id and c.deleted_at is null
+      join public.app_documents d on d.id = f.document_id -- 휴지통에 든 자료는 정책이 가린다(문서 머리도 null) — 목록·개수에서 함께 뺀다
      where f.workspace_id = v_ws and f.file_kind = 'agreement';
     select coalesce(pg_catalog.jsonb_agg(k.j order by k.ord), '[]'::jsonb) into v_rows
       from (select pg_catalog.jsonb_build_object('type', 'agreement_document') || private.app_mcp_agreement_doc(f.id, v_as_of)
@@ -465,6 +466,7 @@ begin
                    pg_catalog.row_number() over (order by o.name, c.year desc, f.created_at desc, f.id) as ord
               from public.app_bargaining_case_files f
               join public.app_bargaining_cases c on c.id = f.case_id and c.deleted_at is null
+              join public.app_documents d on d.id = f.document_id
               left join public.app_suborganizations o on o.id = c.organization_id
              where f.workspace_id = v_ws and f.file_kind = 'agreement') k
      where k.ord > (v_page - 1) * v_size and k.ord <= v_page * v_size;
@@ -479,6 +481,7 @@ begin
                  and exists (select 1 from public.app_bargaining_cases c0 where c0.organization_id = o.id and c0.deleted_at is null)
                  and not exists (
                    select 1 from public.app_bargaining_case_files f join public.app_bargaining_cases c on c.id = f.case_id and c.deleted_at is null
+                     join public.app_documents d on d.id = f.document_id
                     where c.organization_id = o.id and f.file_kind = 'agreement' and coalesce(f.doc_kind, c.kind) = kd.kind
                       and (c.year = y.y
                            or (case when f.valid_from is null and f.valid_to is null then c.valid_from else f.valid_from end <= pg_catalog.make_date(y.y, 6, 30)
@@ -490,7 +493,7 @@ begin
         from (select c.id, c.title, c.year, o.name
                 from public.app_bargaining_cases c left join public.app_suborganizations o on o.id = c.organization_id
                where c.workspace_id = v_ws and c.deleted_at is null and c.status = 'concluded'
-                 and not exists (select 1 from public.app_bargaining_case_files f where f.case_id = c.id and f.file_kind = 'agreement')
+                 and not exists (select 1 from public.app_bargaining_case_files f join public.app_documents d on d.id = f.document_id where f.case_id = c.id and f.file_kind = 'agreement')
                order by o.name, c.year desc limit 60) n;
     end if;
     v_head := pg_catalog.jsonb_build_object('type', 'agreement_outline', 'as_of', v_as_of, 'documents_total', v_total, 'page', v_page,

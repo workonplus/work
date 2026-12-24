@@ -142,3 +142,26 @@ test('a line starting with 별표 inside a sentence is not an annex; titles are 
   const r = splitAgreement(raw); shape(r.pieces);
   assert.deepEqual(r.pieces.map((p) => p.piece_type), ['article', 'article']); assert.match(r.pieces[0].body, /별표 1과 같이 지급한다/);
 });
+
+test('a wrapped citation, a bare date or an annex in the middle never swallows the articles that follow', () => {
+  const cite = '제1조(목적) 가상지부와 가상공사가 맺는다.\n제2조(임금) 임금은\n별표 1의 기준에 따라\n지급한다.\n제3조(휴가) 휴가를 준다.\n제4조(정년) 정년은 만 60세로 한다.';
+  const a = splitAgreement(cite); shape(a.pieces); nothingLost(cite, a.pieces);
+  assert.deepEqual(a.pieces.map((p) => [p.piece_type, p.article_no, p.flag]), [['article', '1', 'ok'], ['article', '2', 'ok'], ['article', '3', 'ok'], ['article', '4', 'ok']]);
+  assert.match(a.pieces[1].body, /별표 1의 기준에 따라\n지급한다/);
+  const date = '제1장 총칙\n제1조(시행) 이 협약은\n2024년 1월 1일\n부터 시행한다.\n제2조(휴가) 휴가를 준다.\n제3조(정년) 정년은 만 60세로 한다.\n2025년 3월 28일\n가상지부 대표';
+  const b = splitAgreement(date); shape(b.pieces); nothingLost(date, b.pieces);
+  assert.deepEqual(b.pieces.map((p) => [p.piece_type, p.article_no, p.flag]), [['article', '1', 'ok'], ['sign', null, 'doubt'], ['article', '2', 'ok'], ['article', '3', 'ok'], ['sign', null, 'ok']]);
+  assert.equal(b.pieces[2].chapter, '제1장 총칙');
+  const add = '제1조(목적) 맺는다.\n2025년 3월 28일\n가상지부 대표\n부 칙\n제1조(시행일) 체결한 날부터.';
+  const c = splitAgreement(add); shape(c.pieces); nothingLost(add, c.pieces);
+  assert.deepEqual(c.pieces.map((p) => [p.piece_type, p.in_addendum, p.article_no]), [['article', false, '1'], ['sign', false, null], ['article', true, '1']]);
+});
+
+test('an annex with its own articles stays one annex and is marked for a check', () => {
+  const raw = '제1조(목적) 맺는다.\n제2조(휴가) 준다.\n부칙\n제1조(시행일) 체결한 날부터.\n별표 1 가상 운영규정\n제1조(이름) 가상회.\n제2조(모임) 달마다.\n제3조(돈) 없음.';
+  const r = splitAgreement(raw.replace('제2조(모임)', '제2조 모임은 다음과 같이 정하여 달마다 한 번씩 연다')); shape(r.pieces);
+  assert.deepEqual(r.pieces.map((p) => [p.piece_type, p.article_no]), [['article', '1'], ['article', '2'], ['article', '1'], ['annex', null]]);
+  assert.equal(r.pieces[3].flag, 'doubt'); assert.match(r.pieces[3].flag_reason, /별표 뒤에 조 모양 글/);
+  for (const head of ['별표 1', '별표 1의2', '[별지 제3호 서식]', '붙임 임금표', '<별표>'])
+    assert.equal(splitAgreement('제1조(목적) 맺는다.\n' + head + '\n가 나').pieces.at(-1).piece_type, 'annex', head);
+});

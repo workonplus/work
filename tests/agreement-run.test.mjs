@@ -1,6 +1,6 @@
 // AGREEMENT ②: document-actions action=agreement-split의 흐름(supabase/functions/document-actions/agreement-run.mjs). 가짜 DB·가짜 파일만 쓴다.
 // 지키는 것: DB는 내 로그인 열쇠 길(userDb)만, 안 보이는 줄(남의 것·기능 꺼짐)은 AGREEMENT_NOT_FOUND, 글자 없는 PDF·사진은 scan(OCR 안 함·조항 0),
-// 잠긴 파일 locked, 실패 error, HWP는 끝까지 이어 읽기, 사람이 고친 줄은 AGREEMENT_EDITED, 답에 글 없음, AI·바깥 호출 없음(정적).
+// 잠긴 파일 locked, 다시 해도 같은 실패만 error, 잠깐 못 읽은 것은 아무것도 적지 않음, HWP는 끝까지 이어 읽기, 사람이 고친 줄은 AGREEMENT_EDITED, 답에 글 없음, AI·바깥 호출 없음(정적).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -72,9 +72,8 @@ test('pdf: text layer only; no text means scan with zero clauses (no OCR path is
 
 test('locked, failed, preview-only and empty files are recorded as such with zero clauses', async () => {
   const none = (reason) => async () => ({ text: '', source: 'none', reason, cut: false });
-  for (const [extract, state] of [[none('locked'), 'locked'], [none('read_failed'), 'error'], [none('unsupported'), 'error'], [none('too_large'), 'error'], [none('empty'), 'error'],
-    [async () => ({ text: '앞부분만', source: 'content', reason: 'ok', partial: 'preview', next: null }), 'error'],
-    [async () => { throw new Error('boom'); }, 'error']]) {
+  for (const [extract, state] of [[none('locked'), 'locked'], [none('unsupported'), 'error'], [none('too_large'), 'error'], [none('empty'), 'error'],
+    [async () => ({ text: '앞부분만', source: 'content', reason: 'ok', partial: 'preview', next: null }), 'error']]) {
     const w = world({ extract });
     const r = await agreementSplit({ case_file_id: LINK }, w.deps);
     assert.equal(r.state, state); assert.equal(r.clauses, 0); assert.equal(w.saved().p_state, state); assert.deepEqual(w.saved().p_pieces, []);
@@ -94,6 +93,21 @@ test('hwp is read to the end across parts; a document with no articles is kept w
   const w = world({ extract: async () => ({ text: '조 번호 없이 문단만 있는 가상 합의문.', source: 'content', reason: 'ok', next: null }) });
   const whole = await agreementSplit({ case_file_id: LINK }, w.deps);
   assert.equal(whole.state, 'ready'); assert.equal(whole.unsplit, true); assert.equal(whole.clauses, 1); assert.equal(w.saved().p_pieces[0].flag, 'unsplit');
+});
+
+test('a read that failed for the moment writes nothing, so clauses already there stay (also with force)', async () => {
+  const none = (reason) => async () => ({ text: '', source: 'none', reason, cut: false });
+  const pdf = { file_name: '가상지부_2019_단체협약.pdf', mime_type: 'application/pdf' };
+  const cut = world({ doc: pdf });
+  cut.deps.extractFor = () => ({ extract: none('read_failed'), pdfBytes: async () => ({ bytes: null, reason: 'read_failed' }) });
+  let turn = 0; // 긴 HWP를 읽다가 둘째 몫에서 끊김
+  const half = world({ extract: async () => (turn++ ? { text: '', source: 'none', reason: 'read_failed' } : { text: TEXT, source: 'content', reason: 'ok', next: { sec: 1, para: 0 } }) });
+  for (const w of [world({ extract: none('read_failed') }), world({ extract: async () => { throw new Error('boom'); } }), cut, half]) {
+    await assert.rejects(agreementSplit({ case_file_id: LINK, force: true }, w.deps), (e) => e instanceof AgreementError && e.code === 'AGREEMENT_READ_FAILED' && e.status === 503);
+    assert.equal(w.saved(), undefined);
+  }
+  // 글이 없는 결과를 저장 함수가 거절하면(있던 조항이 있음) 고친 줄 때문이 아니라 '그대로 둠'으로 답한다.
+  await assert.rejects(agreementSplit({ case_file_id: LINK, force: true }, world({ extract: none('locked'), rpcStatus: 409 }).deps), (e) => e.code === 'AGREEMENT_KEPT' && e.status === 409);
 });
 
 test('edited rows: refused unless force; save failures are reported, not swallowed', async () => {

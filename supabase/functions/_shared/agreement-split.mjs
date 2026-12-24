@@ -12,6 +12,8 @@ export const PIECES_MAX = 2000;       // DB 함수가 받는 조항 줄 상한.
 const RE_CH = /^제\s*(\d{1,3})\s*장(?:\s+\S.*|\s*)$/;
 const RE_ADD = /^부\s*칙(?:\s*[<〈(（\[][^>〉)）\]]{0,24}[>〉)）\]])?\s*$/;
 const RE_ANNEX = /^[\[<〈【(（]?\s*(별\s*표|별\s*지|붙\s*임)/;
+// 본문이 줄바꿈돼 '별표 1의 기준에 따라'처럼 시작하는 줄은 별표의 시작이 아니다(번호 뒤에 조사가 붙음).
+const RE_ANNEX_CITE = /^[\[<〈【(（]?\s*(?:별\s*표|별\s*지|붙\s*임)\s*(?:제?\s*\d+(?:\s*의\s*\d+)?\s*호?)?\s*[\]>〉】)）]?\s*(?:의|에|에서|에는|를|을|과|와|은|는|이|가|로|으로|및|또는)(?:\s|$)/;
 const RE_ART = /^제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3}))?\s*(?:[(（\[【]\s*([^)）\]】]{1,40})\s*[)）\]】])?\s*(.*)$/;
 const RE_ITEM = /^(\d{1,2})\.\s+(\S.*)$/;
 const RE_SIGN = /^\d{4}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일\s*\.?$/;
@@ -61,17 +63,23 @@ export function splitAgreement(raw) {
   if (cut) text = text.slice(0, TEXT_MAX);
   if (!text.trim()) return { pieces: [], chars: 0, articles: 0, doubts: 0, cut };
   const lines = text.split('\n'), out = [];
-  let cur = null, chapter = '', add = false, started = false, tail = false; // tail: 서명·별표가 시작된 뒤(그 안의 '제N조'는 새 조로 보지 않는다)
+  let cur = null, chapter = '', add = false, started = false, tail = false; // tail: 서명·별표가 시작된 뒤(그 안의 '제N조'는 새 조로 보지 않는다 — 바로 앞 조의 다음 번호가 괄호 제목과 함께 오거나 첫 부칙이 오면 본문으로 되돌아온다)
+  const last = { false: 0, true: 0 };
   const push = (p) => { cur = { type: 'article', chapter, add, no: '', title: '', lines: [], ...p }; out.push(cur); };
   const hasArt = lines.some((l) => isArticleHead(RE_ART.exec(l.trim())));
   for (const line of lines) {
     const s = line.trim(); let m;
     if (!tail && s.length <= 40 && RE_CH.test(s)) { chapter = oneLine(s, 80); cur = null; continue; }
-    if (!tail && RE_ADD.test(s)) { add = true; chapter = '부칙'; cur = null; if (s.replace(/\s/g, '') !== '부칙') push({ type: 'raw', lines: [line], note: true }); cur = null; continue; }
+    if ((!tail || !add) && RE_ADD.test(s)) { tail = false; add = true; chapter = '부칙'; cur = null; if (s.replace(/\s/g, '') !== '부칙') push({ type: 'raw', lines: [line], note: true }); cur = null; continue; }
     if (started && RE_SIGN.test(s)) { tail = true; push({ type: 'sign', title: '서명', chapter: '', lines: [line] }); continue; }
-    if (started && s.length <= 40 && !/다\.?$/.test(s) && RE_ANNEX.test(s)) { tail = true; push({ type: 'annex', title: oneLine(s, 30), chapter: '', lines: [line] }); continue; }
-    m = hasArt && !tail ? RE_ART.exec(s) : null;
-    if (isArticleHead(m)) {
+    if (started && s.length <= 40 && !/다\.?$/.test(s) && RE_ANNEX.test(s) && !RE_ANNEX_CITE.test(s)) { tail = true; push({ type: 'annex', title: oneLine(s, 30), chapter: '', lines: [line] }); continue; }
+    m = hasArt ? RE_ART.exec(s) : null;
+    if (tail && m && m[3]) { // 별표·서명 안의 조 모양 줄: 앞 조에서 이어지는 번호면 본문이다. 어느 쪽이든 그 별표·서명 줄은 확인 대상.
+      cur.headIn = true;
+      if (!m[2] && last[add] > 0 && Number(m[1]) === last[add] + 1) tail = false;
+    }
+    if (!tail && isArticleHead(m)) {
+      if (!m[2]) last[add] = Number(m[1]);
       started = true;
       push({ no: m[1].replace(/^0+(?=\d)/, '') + (m[2] ? '의' + m[2] : ''), title: oneLine(m[3] || m[4], 80), lines: m[3] && m[4] ? [m[4]] : [] });
       continue;
@@ -89,6 +97,7 @@ export function splitAgreement(raw) {
   for (const p of made) {
     let flag = 'ok', why = null, topics = [];
     if (p.type === 'raw') { flag = p.note ? 'ok' : 'unsplit'; why = p.note ? null : '어느 조인지 알 수 없음'; }
+    if (p.headIn) { flag = 'doubt'; why = `${p.type === 'sign' ? '서명' : '별표'} 뒤에 조 모양 글 · 본문인지 확인`; }
     if (p.type === 'article' || p.type === 'item') {
       const n = parseInt(p.no, 10), was = prev[p.add], unit = p.type === 'article' ? '조' : '항';
       if (!/의/.test(p.no)) {

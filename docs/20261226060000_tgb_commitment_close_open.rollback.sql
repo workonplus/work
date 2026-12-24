@@ -12,7 +12,7 @@ begin
   if (select count(*) from supabase_migrations.schema_migrations where version = '20261226060000' and name = 'tgb_commitment_close_open') <> 1 then
     raise exception 'TGB_COMMITMENT_CLOSE_OPEN_ROLLBACK_BLOCKED: migration record differs';
   end if;
-  if exists (select 1 from supabase_migrations.schema_migrations where version > '20261226060000' and version < '20261227000000') then
+  if exists (select 1 from supabase_migrations.schema_migrations where version > '20261226060000' and version < '20261227000000' and (name like 'tg\_bot%' or name like 'tgb\_%')) then
     raise exception 'TGB_COMMITMENT_CLOSE_OPEN_ROLLBACK_BLOCKED: later bot migrations applied';
   end if;
   if not ((select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('private.app_mcp_write_gate(text)')) = '446f054c4b71df6b63004cad81d3b79c' and (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('private.app_mcp_w_tgb_alerts_due(jsonb)')) = 'aac733e14419edb27cfa0a59e6df9c8e' and (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('private.app_mcp_w_tgb_waiting_list(jsonb)')) = '2b4d2317b188459cd134bb18826bfcdf' and (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('private.app_mcp_w_tgb_commitment_close(jsonb)')) = '5062dd27009b53288b49259d319b9a27') then

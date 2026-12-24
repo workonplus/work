@@ -119,3 +119,10 @@ test('find: every organisation answers; not found is split into searched / unrea
   assert.equal(future[0].whyNot, '범위 안 합의서 없음(지난 판·시행 전만 있음)');
   assert.deepEqual(M.findWords('  휴일  수당 (가)*% a b c d e '), ['휴일', '수당', '가', 'a', 'b', 'c']);
 });
+
+test('an agreement whose library file is in the trash (hidden by policy) is left out', () => {
+  const f = o => ({id: 'f', document_id: 'd', file_kind: 'agreement', text_state: 'ready', ...o});
+  const c = files => [{id: 'c', organization_id: 'o', year: 2025, kind: 'wage', app_bargaining_case_files: files}];
+  assert.equal(M.shapeDocs(c([f({app_documents: null})])).length, 0);
+  assert.equal(M.shapeDocs(c([f({app_documents: {title: '가상'}})])).length, 1);
+});

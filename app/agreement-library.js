@@ -10,6 +10,7 @@ import {word} from './brand/brand.mjs';
 import {emptyHtml, waitHtml} from './wait-state.js';
 import {seoulDateKey} from './meeting-time.js';
 import {httpUrl} from './file-actions.js';
+import {readPages, listOf} from './page-reads.mjs';
 import {defaultTitle} from './bargaining-model.mjs';
 import * as M from './agreement-model.mjs';
 
@@ -17,10 +18,12 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const enc = encodeURIComponent;
 const CASE_SELECT = 'select=id,organization_id,year,kind,title,status,valid_from,valid_to,folder_id,'
   + 'app_bargaining_case_files(id,document_id,file_kind,doc_kind,valid_from,valid_to,text_state,text_chars,split_rule,sort_order,created_at,app_documents(id,title,file_name,mime_type,file_id,drive_url,created_at))';
-const PIECE_SELECT = 'select=id,case_file_id,seq,piece_type,chapter,in_addendum,article_no,title,body,topics,topics_by,flag,flag_reason,edited_by_user';
+const PIECE_SELECT = 'select=id,case_file_id,seq,piece_type,chapter,in_addendum,article_no,title,body,topics,topics_by,flag,flag_reason,edited_by_user,updated_at';
 const SPLIT_PATH = '/functions/v1/document-actions';
+const PAGE = 1000; // 서버는 답 하나를 1,000줄에서 말없이 자른다 — 목록·조항·찾기는 모두 끝까지 이어 읽는다(잘린 목록으로 합치기·나누기를 하면 뒤 조항을 잃는다).
+const readAll = (rt, path) => readPages(async at => listOf(await rt.api(`${path}&limit=${PAGE}&offset=${at}`)), {size: PAGE});
 const QUIET_FILL_MAX = 6; // 창을 열 때 아직 안 나눈 합의서를 조용히 나누는 수(한 번 열 때).
-let st = null; // {rt, workspaceId, orgs, cases, docs, view, group, docId, pieceId, cut, find:{topic,word,scope,hits,busy}, error, trigger}
+let st = null; // {rt, workspaceId, orgs, cases, docs, view, group, docId, pieceId, cut, find:{topic,word,scope,hits,busy}, error, trigger, rev, saving(통째 저장 중 — 끝날 때까지 고치기를 받지 않음), patching(마지막 한 줄 저장)}
 const today = () => seoulDateKey();
 const doc = id => st?.docs?.find(d => d.id === id) || null;
 const live = mine => st === mine;
@@ -34,6 +37,7 @@ function install() {
     + '<button type="button" class="icon-btn" data-ag-close aria-label="닫기">×</button></div><div class="ag-body" id="agBody"></div>'
     + '<div class="ag-low"><div class="ds-seg" role="group" aria-label="보기" data-ag-tabs></div></div><div class="ag-sheet" id="agSheet" hidden></div></div></div>');
   const m = document.querySelector('#agModal');
+  m.kptuBack = () => { back(); return !st; }; // 폰 뒤로가기(mobile-modal-history.js)도 한 겹씩: 닫았으면 true, 겹이 남으면 false
   m.addEventListener('click', e => void onClick(e));
   m.addEventListener('change', e => void onChange(e));
   // 줄·칸(role=button)은 Enter·Space로도 눌린다.
@@ -79,12 +83,12 @@ async function load(mine) {
   const rev = mine.rev;
   try {
     const [cases, counts] = await Promise.all([
-      mine.rt.api(`/rest/v1/app_bargaining_cases?workspace_id=eq.${enc(mine.workspaceId)}&deleted_at=is.null&${CASE_SELECT}&order=year.desc,created_at.desc&limit=5000`),
-      mine.rt.api(`/rest/v1/app_bargaining_clauses?workspace_id=eq.${enc(mine.workspaceId)}&select=case_file_id,piece_type,flag&limit=50000`)]);
+      readAll(mine.rt, `/rest/v1/app_bargaining_cases?workspace_id=eq.${enc(mine.workspaceId)}&deleted_at=is.null&${CASE_SELECT}&order=year.desc,created_at.desc,id.asc`),
+      readAll(mine.rt, `/rest/v1/app_bargaining_clauses?workspace_id=eq.${enc(mine.workspaceId)}&select=case_file_id,piece_type,flag&order=case_file_id.asc,seq.asc`)]);
     if (!live(mine) || rev !== mine.rev) return;
-    mine.cases = Array.isArray(cases) ? cases : [];
+    mine.cases = cases;
     const keep = new Map((mine.docs || []).map(d => [d.id, d.pieces]));
-    mine.docs = M.applyCounts(M.shapeDocs(mine.cases, new Map(mine.orgs.map(o => [o.id, o.name]))), Array.isArray(counts) ? counts : []);
+    mine.docs = M.applyCounts(M.shapeDocs(mine.cases, new Map(mine.orgs.map(o => [o.id, o.name]))), counts);
     for (const d of mine.docs) d.pieces = keep.get(d.id) ?? null;
     mine.error = false;
   } catch (e) {
@@ -93,17 +97,20 @@ async function load(mine) {
     mine.error = true;
   }
 }
+const piecesPath = (mine, id, select) => `/rest/v1/app_bargaining_clauses?case_file_id=eq.${enc(id)}&workspace_id=eq.${enc(mine.workspaceId)}&${select}&order=seq.asc`;
 async function loadPieces(mine, id) {
+  const had = doc(id);
+  if (had) had.piecesError = false;
   try {
-    const rows = await mine.rt.api(`/rest/v1/app_bargaining_clauses?case_file_id=eq.${enc(id)}&workspace_id=eq.${enc(mine.workspaceId)}&${PIECE_SELECT}&order=seq.asc&limit=2000`);
+    const rows = await readAll(mine.rt, piecesPath(mine, id, PIECE_SELECT));
     const d = live(mine) && doc(id);
     if (!d) return;
-    d.pieces = Array.isArray(rows) ? rows : [];
+    d.pieces = rows;
   } catch (e) {
     const d = live(mine) && doc(id);
     if (!d) return;
     console.warn('agreement clauses read failed', e);
-    d.pieces = [];
+    d.pieces = null; d.piecesError = true; // 빈 문서로 보이지 않게, 문서를 다시 누르면 다시 읽는다
     notify('조항을 불러오지 못했어요.', {error: true});
   }
   if (live(mine)) paint();
@@ -122,7 +129,11 @@ async function quietFill(mine) {
   }
   if (!live(mine)) return;
   await load(mine);
-  if (live(mine)) paint();
+  if (!live(mine)) return;
+  // 나누기 전에 열어 둔 문서는 빈 조항 목록을 들고 있다 — 새로 읽게 한다.
+  for (const t of todo) { const d = doc(t.id); if (d && !d.pieces?.length) d.pieces = null; }
+  paint();
+  if (doc(mine.docId)?.pieces === null) await loadPieces(mine, mine.docId);
 }
 
 // ───── 그리기 ─────
@@ -164,7 +175,7 @@ function outlineHtml(d) {
     + (M.DOC_KINDS.some(([k]) => k === d.kind) ? '' : `<option value="" selected>${esc(word(M.docKindName(d.kind)))}</option>`);
   const href = httpUrl(d.driveUrl);
   const state = d.state === 'ready' ? `${(d.chars ?? 0).toLocaleString('ko-KR')}자` : d.state === 'scan' ? '스캔본 · 글자 없음' : M.TEXT_STATES[d.state];
-  const rows = d.pieces === null ? waitHtml() : d.pieces.length
+  const rows = d.pieces === null ? (d.piecesError ? '<div class="status error" role="status">조항을 불러오지 못했어요.</div>' : waitHtml()) : d.pieces.length
     ? d.pieces.map(p => `<div role="button" tabindex="0" class="ag-row${st.pieceId === p.id ? ' ag-sel' : ''}" data-ag-piece-open="${esc(p.id)}"><span class="ag-no">${esc(M.pieceLabel(p))}</span>`
       + `<span class="ag-t">${esc(p.title && p.piece_type === 'article' ? p.title : p.piece_type === 'article' ? '' : (p.body || '').slice(0, 30))}</span><span class="ag-m">${esc((p.topics || []).join(' · '))}</span>`
       + (p.flag !== 'ok' ? '<span class="ag-e ag-warn">확인</span>' : '') + '</div>').join('')
@@ -225,9 +236,10 @@ async function runFind() {
   f.busy = true; paint();
   const and = [...(f.topic ? [`topics.cs.{"${f.topic}"}`] : []), ...words.map(w => `or(title.ilike.*${w}*,body.ilike.*${w}*)`)];
   try {
-    const rows = await mine.rt.api(`/rest/v1/app_bargaining_clauses?workspace_id=eq.${enc(mine.workspaceId)}&and=${enc('(' + and.join(',') + ')')}&${PIECE_SELECT}&order=case_file_id.asc,seq.asc&limit=300`);
+    // 끝까지 읽는다: 앞부분만 받으면 뒤 조직에 거짓 '찾아봤지만 없음'이 붙는다.
+    const rows = await readAll(mine.rt, `/rest/v1/app_bargaining_clauses?workspace_id=eq.${enc(mine.workspaceId)}&and=${enc('(' + and.join(',') + ')')}&${PIECE_SELECT}&order=case_file_id.asc,seq.asc`);
     if (!live(mine)) return;
-    f.hits = Array.isArray(rows) ? rows : [];
+    f.hits = rows;
   } catch (e) {
     if (!live(mine)) return;
     console.warn('agreement find failed', e);
@@ -240,44 +252,72 @@ async function runFind() {
 
 // ───── 고치기 ─────
 const nowIso = () => new Date().toISOString();
+// 통째 저장(합치기·나누기·다시 나누기)이 도는 동안에는 다른 고치기를 받지 않는다(임시 줄에 저장하거나 앞뒤가 바뀌지 않게).
+const busySaving = () => { if (st?.saving) notify('저장하는 중이에요.'); return !!st?.saving; };
 async function patchPiece(d, p, body) {
-  const keep = {...p};
-  st.rev++;
-  Object.assign(p, body);
+  if (busySaving()) return;
+  const mine = st, keep = {...p}, at = nowIso();
+  mine.rev++;
+  Object.assign(p, body, {updated_at: at});
   paint();
-  try {
-    await st.rt.api(`/rest/v1/app_bargaining_clauses?id=eq.${enc(p.id)}`, {method: 'PATCH', body: {...body, updated_at: nowIso()}});
-    void recount();
-  } catch (e) {
-    Object.assign(p, keep);
-    if (st) paint();
-    notify('저장하지 못했어요.', {error: true});
-  }
+  const run = (async () => {
+    try {
+      const rows = await mine.rt.api(`/rest/v1/app_bargaining_clauses?id=eq.${enc(p.id)}&select=id`, {method: 'PATCH', prefer: 'return=representation', body: {...body, updated_at: at}});
+      if (!Array.isArray(rows) || !rows.length) throw new Error('clause not found'); // 그사이 다시 나뉘어 없어진 줄
+      return true;
+    } catch (e) {
+      console.warn('agreement clause save failed', e?.message || e);
+      Object.assign(p, keep);
+      if (live(mine)) paint();
+      notify('저장하지 못했어요.', {error: true});
+      return false;
+    }
+  })();
+  mine.patching = run;
+  if (await run && live(mine) && !mine.saving) void recount();
 }
 async function recount() { const mine = st; await load(mine); if (live(mine)) paint(); }
+// 다른 기기에서 고친 것을 덮지 않게: 통째로 갈기 직전에 서버의 줄이 화면이 읽은 줄과 같은지(id·고친 때) 본다.
+async function serverSame(mine, id, pieces) {
+  const now = await readAll(mine.rt, piecesPath(mine, id, 'select=id,updated_at')), ms = v => Date.parse(v || '') || 0;
+  return now.length === pieces.length && now.every((r, i) => r.id === pieces[i].id && ms(r.updated_at) === ms(pieces[i].updated_at));
+}
 // 합치기·나누기: 문서의 조항 목록을 통째로 갈아 끼운다(사람이 고친 줄 표시를 남김). 실패하면 화면을 되돌린다.
+// 기다리는 사이 목록이 새로 읽혀 문서 객체가 바뀔 수 있어, 기다린 뒤에는 늘 doc(id)로 다시 찾는다.
 async function replacePieces(d, next, pickIndex) {
-  const mine = st, keep = d.pieces;
-  mine.rev++;
+  if (busySaving()) return;
+  const mine = st, id = d.id, keep = d.pieces, rule = d.splitRule || 1, was = st.pieceId;
+  mine.rev++; mine.saving = true;
   d.pieces = next.map((p, i) => ({...p, id: 'tmp-' + i, seq: i + 1}));
   st.pieceId = d.pieces[Math.min(pickIndex, d.pieces.length - 1)]?.id || '';
   st.cut = false;
   paint();
+  const undo = () => { const now = doc(id); if (now) now.pieces = keep; if (st.docId === id) st.pieceId = was; paint(); };
   try {
-    await mine.rt.api('/rest/v1/rpc/app_bargaining_clauses_replace', {method: 'POST', body: {p_case_file_id: d.id, p_state: 'ready', p_rule: d.splitRule || 1, p_pieces: next, p_force: true}});
+    if (mine.patching && !(await mine.patching)) { if (live(mine)) undo(); return; } // 앞선 한 줄 저장이 실패함(알림은 이미 떴다)
+    if (!(await serverSame(mine, id, keep))) {
+      if (!live(mine)) return;
+      const now = doc(id); if (now) now.pieces = null;
+      if (st.docId === id) st.pieceId = '';
+      notify('다른 곳에서 수정한 조항이 있어 새로 불러왔어요.', {error: true});
+      await loadPieces(mine, id);
+      return;
+    }
+    await mine.rt.api('/rest/v1/rpc/app_bargaining_clauses_replace', {method: 'POST', body: {p_case_file_id: id, p_state: 'ready', p_rule: rule, p_pieces: next, p_force: true}});
     if (!live(mine)) return;
-    await loadPieces(mine, d.id);
+    const pick = st.docId === id && st.pieceId.startsWith('tmp-') ? Number(st.pieceId.slice(4)) : -1; // 기다리는 사이 다른 조항을 눌렀으면 그 줄
+    await loadPieces(mine, id);
     if (!live(mine)) return;
-    st.pieceId = d.pieces?.[Math.min(pickIndex, (d.pieces?.length || 1) - 1)]?.id || '';
+    if (pick >= 0 && st.docId === id && st.pieceId.startsWith('tmp-')) st.pieceId = doc(id)?.pieces?.[pick]?.id || '';
     await recount();
   } catch (e) {
     if (!live(mine)) return;
-    d.pieces = keep; st.pieceId = keep?.[pickIndex]?.id || ''; paint();
+    undo();
     notify('저장하지 못했어요.', {error: true});
-  }
+  } finally { mine.saving = false; }
 }
 async function patchDoc(d, body, el) {
-  const mine = st, keep = {kind: d.kind, from: d.from, to: d.to};
+  const mine = st, id = d.id, keep = {kind: d.kind, from: d.from, to: d.to};
   const from = 'valid_from' in body ? body.valid_from || '' : d.from, to = 'valid_to' in body ? body.valid_to || '' : d.to;
   if (from && to && from > to) { notify('시작일이 끝보다 늦어요.', {error: true}); if (el) el.value = el.matches('[data-ag-from]') ? d.from : d.to; return; }
   // 유효기간을 처음 고치면 교섭 건에서 따라온 값도 함께 문서 줄에 적는다(한쪽만 적혀 다른 쪽이 비지 않게).
@@ -286,19 +326,28 @@ async function patchDoc(d, body, el) {
   Object.assign(d, {kind: send.doc_kind ?? d.kind, from, to});
   paint();
   try { await mine.rt.api(`/rest/v1/app_bargaining_case_files?id=eq.${enc(d.id)}`, {method: 'PATCH', body: send}); if (live(mine)) await recount(); }
-  catch (e) { if (!live(mine)) return; Object.assign(d, keep); paint(); notify('저장하지 못했어요.', {error: true}); }
+  catch (e) { if (!live(mine)) return; Object.assign(doc(id) || d, keep); paint(); notify('저장하지 못했어요.', {error: true}); }
 }
 async function resplit(d, anchor) {
-  const mine = st;
+  if (busySaving()) return;
+  const mine = st, id = d.id;
   const edited = (d.pieces || []).some(p => p.edited_by_user);
   if (edited && !(await askConfirm(anchor, {text: '수정한 조항이 있어요. 다시 나누면 수정한 것이 사라져요.', ok: '다시 나누기', danger: true}))) return;
-  if (!live(mine)) return;
-  d.pieces = null; st.pieceId = ''; paint();
-  try { await splitOnServer(mine, d.id, edited); }
-  catch (e) { if (live(mine)) notify('다시 나누지 못했어요.', {error: true}); }
-  if (!live(mine)) return;
-  await load(mine);
-  if (live(mine)) await loadPieces(mine, d.id);
+  if (!live(mine) || busySaving()) return;
+  mine.saving = true;
+  const wipe = () => { const now = doc(id); if (now) now.pieces = null; if (st.docId === id) { st.pieceId = ''; st.cut = false; } };
+  wipe(); paint();
+  try {
+    await mine.patching;
+    // 서버가 못 읽었으면 있던 조항은 그대로다 — 아래에서 다시 읽어 보인다.
+    try { await splitOnServer(mine, id, edited); }
+    catch (e) { if (live(mine)) notify('다시 나누지 못했어요.', {error: true}); }
+    if (!live(mine)) return;
+    await load(mine);
+    if (!live(mine)) return;
+    wipe();
+    await loadPieces(mine, id);
+  } finally { mine.saving = false; }
 }
 
 // ───── 올리기 ─────
@@ -333,14 +382,20 @@ async function saveUpload(form) {
         body: {workspace_id: mine.workspaceId, organization_id: orgId, year, kind: caseKind, title: defaultTitle(year, caseKind), status: 'concluded', valid_from: from || null, valid_to: to || null}});
       c = Array.isArray(rows) ? rows[0] : rows;
       if (!c?.id) throw new Error('교섭 건을 만들지 못했어요.');
+      mine.cases = [...(mine.cases || []), {...c, app_bargaining_case_files: []}]; // 뒤에서 실패해 다시 눌러도 교섭 건을 또 만들지 않게
     }
     const box = {...c, files: (c.app_bargaining_case_files || []).map(f => ({id: f.id, document_id: f.document_id, file_kind: f.file_kind}))};
     const had = new Set(box.files.map(f => f.id));
     let failed = '';
-    const {uploadFiles} = await import('./bargaining-files.js');
-    await uploadFiles({rt: mine.rt, workspaceId: mine.workspaceId, orgId, live: () => live(mine), changed() {}, setMsg: (t, error) => { if (error) failed = t; }, busy() {}}, box, 'agreement', [file]);
-    const made = box.files.find(f => f.file_kind === 'agreement' && !had.has(f.id));
-    if (!made) throw new Error(failed || '파일을 업로드하지 못했어요.');
+    // 파일은 올라갔는데 종류 저장만 실패한 뒤 다시 누른 것이면 그 파일 줄을 이어 쓴다(같은 파일을 두 번 올리지 않게).
+    let made = form.agMade?.file === file && form.agMade.caseId === c.id ? form.agMade : null;
+    if (!made) {
+      const {uploadFiles} = await import('./bargaining-files.js');
+      await uploadFiles({rt: mine.rt, workspaceId: mine.workspaceId, orgId, live: () => live(mine), changed() {}, setMsg: (t, error) => { if (error) failed = t; }, busy() {}}, box, 'agreement', [file]);
+      const row = box.files.find(f => f.file_kind === 'agreement' && !had.has(f.id));
+      if (!row) throw new Error(failed || '파일을 업로드하지 못했어요.');
+      made = form.agMade = {id: row.id, file, caseId: c.id};
+    }
     await mine.rt.api(`/rest/v1/app_bargaining_case_files?id=eq.${enc(made.id)}`, {method: 'PATCH', body: {doc_kind: kind, valid_from: from || null, valid_to: to || null}});
     if (!live(mine)) return;
     closeSheet();

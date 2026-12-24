@@ -315,6 +315,15 @@ ${gateSrc(rollbackSQL)}`);
    assert.equal(one.records[0].type,'agreement_document');assert.equal(one.records[0].clauses_total,5);assert.equal(one.records[0].needs_check,1);
    assert.deepEqual(one.records.slice(1).map(l=>l.label),['전문','제1조(목적)','제6조(휴일근로수당)','제7조(연차휴가)','부칙 제1조(시행일)']);
    assert.deepEqual(Object.keys(one.records[3]).sort(),['chapter','chars','check_reason','clause_id','label','needs_check','topics','type']);
+   // 자료가 휴지통에 든 합의서(정책이 자료 줄을 가림): 목록·개수·찾기에서 빠지고, 그 교섭 건은 '파일 없음'으로 나온다.
+   await pool.query('alter table public.app_documents add column if not exists deleted_at timestamptz');
+   await pool.query('create policy docs_trash_hidden_t on public.app_documents as restrictive for select to authenticated using (deleted_at is null)');
+   await pool.query('update public.app_documents set deleted_at=now() where id=(select document_id from public.app_bargaining_case_files where id=$1)',[F(2)]);
+   const hid=await outline(delegated());
+   assert.equal(hid.records[0].documents_total,3);assert.deepEqual(hid.records.slice(1).map(d=>d.doc_id).sort(),[F(0),F(1),F(3)].sort());
+   assert.equal(hid.records.every(x=>x!==null&&typeof x==='object'),true);
+   assert.deepEqual((await outline(delegated(),{p_doc_id:F(2)})).records,[]);
+   await pool.query('update public.app_documents set deleted_at=null');await pool.query('drop policy docs_trash_hidden_t on public.app_documents');
    for(const other of [F(9),F(4),id('28',999)])assert.deepEqual((await outline(delegated(),{p_doc_id:other})).records,[]);
   });
 

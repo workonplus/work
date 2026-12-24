@@ -21,7 +21,7 @@ export function shapeDocs(cases, orgNames = new Map()) {
   const out = [];
   for (const c of cases ?? []) {
     for (const f of c.app_bargaining_case_files ?? c.files ?? []) {
-      if (f.file_kind !== 'agreement') continue;
+      if (f.file_kind !== 'agreement' || f.app_documents === null) continue; // 자료가 휴지통에 있으면(정책이 가림) 빼고 보인다 — 읽기 도구·교섭 건 창과 같음
       const own = f.valid_from || f.valid_to, d = f.app_documents || {};
       out.push({id: f.id, caseId: c.id, caseTitle: c.title || '', orgId: c.organization_id, org: orgNames.get(c.organization_id) || '', year: Number(c.year) || 0,
         kind: f.doc_kind || c.kind, kindSet: !!f.doc_kind, from: (own ? f.valid_from : c.valid_from) || '', to: (own ? f.valid_to : c.valid_to) || '', validOwn: !!own,

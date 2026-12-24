@@ -483,7 +483,12 @@ test('tg bot commitment close: gate opens with the tg_bot key, real ledger close
    await assert.rejects(exec(await pair(ALERTS,'rollback.sql')),/TGB_ALERTS_ROLLBACK_BLOCKED: roll back 20261226060000/);
    await assert.rejects(exec(await pair(BASE,'rollback.sql')),/TG_BOT_DB_ROLLBACK_BLOCKED/);
    const n=await records();
+   // 뒤 번호라도 봇이 아닌 기록(예: 합의서 모음)은 이 되돌리기를 막지 않는다. 봇 기록은 막는다.
+   await pool.query("insert into supabase_migrations.schema_migrations(version,name) values ('20261226990000','tgb_later_x'),('20261226170000','agreement_clauses')");
+   await assert.rejects(exec(await pair(STEM,'rollback.sql')),/later bot migrations applied/);
+   await pool.query("delete from supabase_migrations.schema_migrations where version='20261226990000'");
    await exec(await pair(STEM,'rollback.sql'));
+   await pool.query("delete from supabase_migrations.schema_migrations where version='20261226170000'");
    assert.deepEqual(await fp(),before,'catalog back to the state before this file');assert.equal(await colDefault(),'false');
    assert.equal(await count('select count(*)::int n from public.app_tg_bot_alert_state where promise_close_on'),0);
    assert.equal(await records(),n,'ledger rows stay');assert.equal(await logs('close'),4,'write log stays');

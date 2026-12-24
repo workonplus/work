@@ -132,6 +132,10 @@ test('agreement clauses db: plan, dry-run, apply, owner + feature, replace, shap
    await assert.rejects(replace(owner,f1,'ready',[piece()]),/AGREEMENT_EDITED/);
    await assert.rejects(replace(owner,f1,'scan',[]),/AGREEMENT_EDITED/);
    assert.equal(await count(owner,'app_bargaining_clauses'),2);
+   // 글이 없는 결과는 덮기여도 있던 조항을 지우지 않는다(상태도 그대로).
+   for(const state of ['scan','locked','error'])await assert.rejects(replace(owner,f1,state,[],true),/AGREEMENT_KEPT/);
+   assert.equal(await count(owner,'app_bargaining_clauses'),2);
+   assert.equal((await owner(c=>c.query('select text_state s from public.app_bargaining_case_files where id=$1',[f1]))).rows[0].s,'ready');
    assert.equal((await replace(owner,f1,'ready',[piece(),piece({article_no:'2',edited_by_user:true,topics_by:'user',topics:['휴일수당']}),piece({article_no:'3'})],true)).clauses,3);
    assert.equal(await count(owner,'app_bargaining_clauses'),3);
   });
