@@ -2,9 +2,9 @@
    단추 모양은 공용 6가지(ui-standard.css — primary·danger·row-act·ds-chip·ds-seg-btn·icon-btn)를 그대로 쓰고 여기서 정하지 않는다.
    글자 크기·높이는 --ds-* 값만. 경사·조사 꼬리표는 톤다운 바탕 두 색. 빨강은 지우기뿐. */
 .occ{ box-sizing:border-box; font-size:var(--ds-text-row); color:var(--kptu-ink); line-height:1.4;
-  --occ-joy-ink:color-mix(in srgb,#7a5a12 72%,var(--kptu-ink)); --occ-joy-soft:color-mix(in srgb,#d9b84a 24%,var(--kptu-surface));
-  --occ-sad-ink:color-mix(in srgb,#4d5560 72%,var(--kptu-ink)); --occ-sad-soft:color-mix(in srgb,#8a94a0 22%,var(--kptu-surface));
-  --occ-warn-ink:color-mix(in srgb,#8a4b12 80%,var(--kptu-ink)); }
+  --occ-joy-ink:var(--kptu-warning); --occ-joy-soft:var(--kptu-warning-soft);
+  --occ-sad-ink:color-mix(in srgb,var(--kptu-muted) 72%,var(--kptu-ink)); --occ-sad-soft:color-mix(in srgb,var(--kptu-muted) 14%,var(--kptu-surface));
+  --occ-warn-ink:var(--kptu-warning); }
 .occ *{ box-sizing:border-box; min-width:0; }
 .occ-home{ max-width:640px; padding:0 0 var(--ds-bar-touch); }
 .occ-bar{ display:flex; align-items:center; gap:6px; margin:0 0 6px; min-height:var(--ds-bar-touch); }
@@ -100,7 +100,7 @@
 .occ-layer-body{ flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:8px 12px 24px; }
 body.kptu-mobile-keyboard .occ-layer{ bottom:0; }
 @media (min-width:1100px){
-  .occ-layer{ left:auto; width:min(440px,var(--ds-sheet-width)); bottom:0; border-left:var(--ds-line-width) solid var(--kptu-border); box-shadow:-2px 0 12px rgba(0,0,0,.08); }
+  .occ-layer{ left:auto; width:min(440px,var(--ds-sheet-width)); bottom:0; border-left:var(--ds-line-width) solid var(--kptu-border); box-shadow:var(--kptu-shadow-float); }
   .occ-layer-head{ padding-left:14px; }
   .occ-layer-head .occ-back{ display:none; }
   .occ-layer-head .occ-close{ display:inline-flex; }
