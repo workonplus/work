@@ -7,11 +7,12 @@
 // 원문이 없으면 '원래 기록이 없어요'(누르는 링크만 꺼짐, 메뉴의 수정·복사·삭제는 그대로). 잠긴 줄은 글·제목 대신 '잠김'이고 메뉴 없음.
 // 바깥 글자는 모두 esc로만 그린다. 로그에 메모 글·제목을 남기지 않는다.
 import {memoLink, memoFeature, memoSource, memoDraft, memoMenuItems, MEMO_LIMITS, GONE_LINE} from './memo-model.mjs';
-import {memosNow, memoState, editMemo} from './memo-store.js';
+import {memosNow, memoState} from './memo-store.js';
+import {editMemoAsk} from './memo-edit.js';
 import {sourceMarks} from './text-highlights.js';
 import {markOfMemo, rowColorClass, shortDay} from './text-highlights-model.mjs'; // 날짜 = 밑줄 줄과 같은 'MM/DD'
 import {openRowMenu, bindRowMenuInput} from './row-menu.js';
-import {notify, askText} from './small-notice.js';
+import {notify} from './small-notice.js';
 import {copyText} from './copy-text.js';
 import {partStyles} from './part-styles.js';
 import {memoInlineHtml} from './memo-body.mjs'; // 요청 4324: 줄바꿈 그대로
@@ -79,12 +80,7 @@ export function bindMemoLines(root, {openLine, exists = () => undefined} = {}) {
 
 // 메모 수정: 같은 자리 작은 글 입력창(여러 줄 — 메모는 줄바꿈이 들 수 있다). 고치면 메모 목록이 바뀌어 줄이 저절로 다시 그려진다.
 async function edit(m, anchor) {
-  const value = await askText(anchor, {text: '메모 수정', value: m.body || '', max: MEMO_LIMITS.body, ok: '저장', lines: 4});
-  if (value === null || value === (m.body || '')) return;
-  let body;
-  try { body = memoDraft(value); } catch (e) { notify(e.message, {error: true, record: false}); return; }
-  try { await editMemo(m.id, body); notify('메모를 저장했어요', {record: false}); }
-  catch { notify('메모를 수정하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
+  await editMemoAsk(m, anchor, {max: MEMO_LIMITS.body, lines: 4}, memoDraft);
 }
 async function copy(m) {
   const ok = await copyText(String(m.body || ''));

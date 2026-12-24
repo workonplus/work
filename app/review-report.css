@@ -1,7 +1,7 @@
 /* 돌아보기 보고서(#reviewView, 요청 4182). 배치·차례·모양의 기준은 docs/design/approved/review-report.html.
    글자 크기는 theme-tokens.css --ds-report-*, 색은 화면 색(테마) 값만 써서 어두운 화면에서도 그대로 읽힌다. 폭 기준은 화면이 아니라 이 칸(PC 왼쪽 메뉴를 뺀 폭). */
 #appView #reviewView.view-panel{ padding-bottom:calc(var(--kptu-switch-dock,0px) + 16px + env(safe-area-inset-bottom))!important; }
-#reviewView .rr{ --rr-go:var(--ds-kind-journal-ink);--rr-go-soft:var(--ds-kind-journal-soft);--rr-no:var(--kptu-danger);--rr-no-soft:var(--kptu-danger-soft);--rr-vote:var(--ds-kind-basket-ink);--rr-shade:var(--kptu-primary-soft);
+#reviewView .rr{ --rr-go:var(--ds-kind-journal-ink);--rr-go-soft:var(--ds-kind-journal-soft);--rr-no:var(--kptu-danger);--rr-no-soft:var(--kptu-danger-soft);--rr-shade:var(--kptu-primary-soft);
   container-type:inline-size; max-width:1040px; margin:0 auto; color:var(--kptu-ink); font-size:var(--ds-report-body); line-height:1.65; word-break:keep-all; overflow-wrap:anywhere; }
 #reviewView .rr :is(h1,h2,h3,p,figure,ul){ margin:0; padding:0; }
 #reviewView .rr ul{ list-style:none; }
@@ -27,37 +27,7 @@
 #reviewView .rr .rr-lead{ max-width:40em; padding:22px 0 0; font-size:var(--ds-report-lead); line-height:1.7; }
 #reviewView .rr .rr-lead.is-why{ font-size:var(--ds-report-body); color:var(--kptu-muted); }
 #reviewView .rr-body > section{ padding:40px 0 0; }
-#reviewView .rr .rr-why{ max-width:42em; margin-top:6px; color:var(--kptu-muted); }
 #reviewView .rr-bone{ display:block; height:1em; margin:.35em 0; border-radius:4px; background:var(--rr-shade); }
-/* 일의 진행 그림 */
-#reviewView .rr-lanes{ margin-top:18px; padding:14px 14px 10px; border:1px solid var(--kptu-border); border-radius:10px; background:var(--kptu-surface); }
-#reviewView .rr-lanes-wait{ height:360px; }
-#reviewView .rr-key{ display:flex; flex-wrap:wrap; gap:4px 16px; padding-bottom:8px; font-size:var(--ds-report-small); color:var(--kptu-muted); }
-#reviewView .rr-key span{ display:flex; align-items:center; gap:6px; }
-#reviewView .rr-lane{ padding-top:8px; border-top:1px solid var(--kptu-border); }
-#reviewView .rr-lane-head{ display:flex; justify-content:space-between; gap:10px; font-size:var(--ds-text-head); }
-#reviewView .rr-lane-head b{ font-weight:700; }
-#reviewView .rr-lane-head > span{ flex:none; color:var(--kptu-muted); text-align:right; }
-#reviewView .rr-lane-head b{ flex:1 1 auto; min-width:0; }
-/* 줄 ⋯(빼기, 요청 4878): 줄 높이를 늘리지 않게 위아래를 겹쳐 둔다 */
-#reviewView .rr .rr-lane-menu{ flex:none; width:var(--ds-compact-height); min-width:0; height:var(--ds-compact-height); min-height:0; margin:calc(var(--ds-compact-height) / -4) calc(var(--ds-compact-height) / -4) calc(var(--ds-compact-height) / -4) 0; padding:0; border:0; background:none; box-shadow:none; color:var(--kptu-muted); }
-#reviewView .rr-track{ position:relative; height:48px; }
-#reviewView .rr-track::before{ content:""; position:absolute; left:0; right:0; top:17px; height:2px; background:var(--kptu-border); }
-#reviewView .rr-hi{ position:absolute; top:0; bottom:0; }
-#reviewView .rr-hi{ width:2.5%; min-width:14px; transform:translateX(-50%); background:var(--rr-go-soft); }
-/* 오늘: 그림 전체를 잇는 연한 점선 하나, 맨 위에 '오늘' 글자 하나. 세로 자리는 글자 한 줄만큼 띄운다. */
-#reviewView .rr-lane-box{ position:relative; padding-top:1.4em; }
-#reviewView .rr-now{ position:absolute; top:0; bottom:0; border-left:1px dashed color-mix(in srgb,var(--kptu-muted) 45%,transparent); pointer-events:none; }
-#reviewView .rr-now b{ position:absolute; top:0; left:0; transform:translateX(-50%); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); line-height:1.2; color:var(--kptu-muted); white-space:nowrap; }
-#reviewView .rr-m{ position:absolute; top:18px; transform:translate(-50%,-50%); box-sizing:border-box; }
-#reviewView .rr-d{ position:absolute; top:28px; transform:translateX(-50%); font-style:normal; font-size:var(--ds-text-meta); line-height:18px; color:var(--kptu-muted); white-space:nowrap; }
-#reviewView .rr-ok{ width:15px; height:15px; border-radius:50%; background:var(--rr-go); }
-#reviewView .rr-no{ width:14px; height:14px; background:linear-gradient(45deg,transparent 41%,var(--rr-no) 41% 59%,transparent 59%),linear-gradient(-45deg,transparent 41%,var(--rr-no) 41% 59%,transparent 59%); }
-#reviewView .rr-vote.rr-m{ height:12px; min-width:12px; border-radius:3px; background:var(--rr-vote); }
-#reviewView .rr-done{ width:13px; height:13px; transform:translate(-50%,-50%) rotate(45deg); background:var(--kptu-ink); }
-#reviewView .rr-m.rr-plan{ border:2px dashed var(--rr-vote); background:var(--kptu-surface); }
-#reviewView .rr-key .rr-m{ position:static; flex:none; transform:none; }
-#reviewView .rr-key .rr-done{ transform:rotate(45deg); }
 /* 사진 달력 */
 #reviewView .rr-cal{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; margin-top:16px; }
 #reviewView .rr-cal > i{ text-align:center; font-style:normal; font-size:var(--ds-text-meta); color:var(--kptu-muted); }

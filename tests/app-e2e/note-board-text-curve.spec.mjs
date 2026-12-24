@@ -3,6 +3,7 @@ import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { noteViewOpen } from './helpers/note-view.mjs';
+import { answerAsk } from './helpers/small-notice.mjs';
 
 // S68-38c 노트 보드 글 상자·선 곡선(명진 11/23 08:32·08:47). S69-82: 글 상자는 생각 지도 상자가 됨(note-board-mindmap.spec.mjs가 가지·꾸미기를 본다).
 // - 상자: [+ 주제]·빈 곳 두 번 누르기(PC 더블클릭)로 그 보드에만 있는 짧은 글. 누르면 고르기, 다시 누르면 고치기, 끌면 옮기기, 고른 상자 위 막대에 [삭제].
@@ -48,9 +49,9 @@ async function fixture(page, width) {
     const req = r.request(), q = new URL(req.url()).searchParams, method = req.method(), body = method === 'GET' || method === 'DELETE' ? null : req.postDataJSON();
     textCalls.push({ method, query: Object.fromEntries(q), body });
     if (!q.get('workspace_id') && method !== 'POST') return r.fulfill({ status: 400, json: { message: 'workspace filter missing' } });
-    if (method === 'GET') return r.fulfill({ json: structuredClone(textRows) });
+    if (method === 'GET') return r.fulfill({ json: structuredClone(textRows.filter(t => !q.get('id') || 'eq.' + t.id === q.get('id'))) });
     if (method === 'POST') { const saved = { id: `T${textCalls.length}`, ...body }; delete saved.workspace_id; textRows.push(saved); return r.fulfill({ status: 201, json: [structuredClone(saved)] }); }
-    if (method === 'PATCH') { const hit = textRows.find(t => 'eq.' + t.id === q.get('id')); Object.assign(hit, body); return r.fulfill({ json: [structuredClone(hit)] }); }
+    if (method === 'PATCH') { const hit = textRows.find(t => 'eq.' + t.id === q.get('id') && (!q.get('body') || q.get('body') === 'eq.' + t.body)); if (!hit) return r.fulfill({ json: [] }); Object.assign(hit, body); return r.fulfill({ json: [structuredClone(hit)] }); }
     if (method === 'DELETE') {
       const id = q.get('id')?.slice(3);
       for (let i = textRows.length - 1; i >= 0; i--) if (textRows[i].id === id) textRows.splice(i, 1);
@@ -337,4 +338,17 @@ test('폰: [+ 상자]·두 번 누르기로 만들기, 누르면 고르기·다�
   await expect(page.locator('[data-note-detail]')).toBeHidden();
   expect(await noOverflow(page)).toBe(true);
   expect(errors).toEqual([]);
+});
+
+// 앱 점검 03: 상자 글을 고치는 사이 다른 기기에서 그 글이 바뀌었으면 묻는다. 자리만 옮긴 것·연달아 고친 것은 묻지 않는다.
+test('PC 1280: 상자 글이 다른 곳에서 바뀌었으면 묻고, 물음을 닫아도 알림에서 내 글로 저장할 수 있다', async ({ page }) => {
+  const f = await fixture(page, 1280), box = page.locator('[data-nb-text]').first(), row = () => f.textRows[0];
+  await page.locator('[data-nb-add-text]').click(); await expect(editor(page)).toBeFocused(); await editor(page).fill('처음'); await page.keyboard.press('Control+Enter');
+  await expect.poll(() => row()?.body).toBe('처음'); await expect(box).not.toHaveClass(/nb-pending/);
+  const write = async v => { await box.locator('.nb-tx').dblclick(); await editor(page).fill(v); await page.keyboard.press('Control+Enter'); };
+  await write('하나'); await write('둘'); await expect.poll(() => row().body).toBe('둘'); await expect(page.locator('.kptu-ask')).toHaveCount(0);
+  row().x += 5; row().body = '다른 기기 글'; await write('내 글'); await answerAsk(page, false);
+  await expect(box.locator('.nb-tx')).toHaveText('다른 기기 글'); expect(row().body).toBe('다른 기기 글');
+  await page.locator('#kptuNotice').getByRole('button', { name: '내 글로 저장' }).click(); await expect.poll(() => row().body).toBe('내 글'); await expect(box.locator('.nb-tx')).toHaveText('내 글');
+  row().body = '또 다른 글'; await write('마지막'); await answerAsk(page, true); await expect.poll(() => row().body).toBe('마지막'); expect(f.errors).toEqual([]);
 });

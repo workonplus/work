@@ -136,7 +136,7 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
     }
     if (p.endsWith('/app_repeat_entries')) {
       if (state.entryFail && m !== 'GET') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"fail"}' }); // 시험이 켜는 저장 실패(요청 #4323)
-      if (m === 'GET') return ok(state.entries.filter(e => !e.deleted_at && live(e.track_id)));
+      if (m === 'GET') return ok(state.entries.filter(e => !e.deleted_at && live(e.track_id) && (!eq('id') || e.id === eq('id'))));
       // MEALDAY(요청 #4184): DB 적용 전 서버 흉내 — 끼니 '하루'(slot day)를 표 검사가 거절한다(시험이 켜고 끈다).
       if (state.refuseDay && body?.data?.slot === 'day') return route.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"23514","message":"new row for relation \\"app_repeat_entries\\" violates check constraint \\"app_repeat_entries_data_check\\""}' });
       if (m === 'POST') {
@@ -147,7 +147,8 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
       }
       if (m === 'PATCH') {
         if (photoFail && body && 'photo' in body) return route.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"23514","message":"new row violates check constraint"}' });
-        const row = state.entries.find(e => e.id === eq('id')); Object.assign(row, body, { updated_at: new Date().toISOString() }); return ok([row]);
+        const row = state.entries.find(e => e.id === eq('id')); if (!row || (eq('updated_at') && eq('updated_at') !== row.updated_at)) return ok([]); // 앱 점검 03: 판이 다르면 0줄
+        Object.assign(row, body, { updated_at: new Date(Date.parse(row.updated_at) + 1000).toISOString() }); return ok([row]);
       }
     }
     return ok([]);
