@@ -105,6 +105,8 @@ class OkHttpWidgetHttp(
             "POST" -> builder.post(tracked ?: (request.body ?: "").toRequestBody(JSON))
             // PHO5 ⑤: 닮은 사진 줄 다시 적기·옛 판 숫자 묶음 지우기만(본문 없음, 주소는 WidgetRules.allowed가 고정).
             "DELETE" -> if (request.body == null && parts == null) builder.delete() else throw IOException("method")
+            // PHOTO-사람 ③ 묶기 뒷정리: 얼굴 줄의 상태·연결 칸 고치기만(JSON 본문, 주소·본문 모양은 WidgetRules.allowedParts가 고정).
+            "PATCH" -> if (parts == null) builder.patch((request.body ?: throw IOException("method")).toRequestBody(JSON)) else throw IOException("method")
             else -> throw IOException("method")
         }
         // 사진 올리기는 몇 MB라 시간 한도를 넉넉히(읽기·로그인 요청은 그대로 짧게).

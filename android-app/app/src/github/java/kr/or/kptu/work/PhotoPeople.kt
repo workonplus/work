@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   실행마다 먼저 서버 기능 목록을 한 번 묻고, 꺼져 있으면 사진을 훑지도 올리지도 않고 하루 쉰다. 서버가 쓰기를 거절(403)하면 7일 쉰다.
  * - 배터리 부족 아님·인터넷 연결일 때만. 한 번에 사진 150장 또는 6분, 하루 8번·20MB까지. 잠깐 실패는 3번까지만 다시 한다.
  * - 진행 위치·오늘 쓴 양·쉬는 때는 앱 전용 설정 파일에(이 폰의 작업 상태 — 사용자 데이터가 아님). 얼굴 숫자값·상자는 폰에 저장하지 않는다.
+ * - 실행마다 사진 훑기 앞에 묶기 뒷정리를 한다(PhotoPeopleRules.tidy): 숨긴 지 10분 지난 묶음 비우기, 자리 없는 얼굴 다시 묶기. 사진은 읽지 않는다.
  * - 로그에는 오류 종류 이름과 끝 모양 이름만 남긴다(사진 번호·상자·숫자값·사람 번호 없음).
  * - 플레이 판에는 이 기능이 없다(src/play/java/…/PhotoPeople.kt는 빈 판).
  */
@@ -140,6 +141,14 @@ class PhotoPeopleWorker(context: Context, params: WorkerParameters) : Worker(con
             false -> return PhotoPeopleRules.End.Off
             null -> return PhotoPeopleRules.endOf(PhotoPeopleRules.sent(features).let { if (it == PhotoPeopleRules.Sent.Ok) PhotoPeopleRules.Sent.Failed("shape") else it })
         }
+        // 2. 묶기 뒷정리(사진을 읽지 않고 서버 줄만): 숨긴 지 10분 지난 묶음 비우기, 자리 없는 얼굴 다시 묶기. 새 사진이 없어도 한다.
+        val known = arrayOfNulls<PhotoPeopleRules.Known>(1)
+        PhotoPeopleRules.tidy(System.currentTimeMillis(), known, { UUID.randomUUID().toString() }, call).let { sent ->
+            if (sent != PhotoPeopleRules.Sent.Ok) {
+                if (sent is PhotoPeopleRules.Sent.Failed) Log.w(PhotoPeople.TAG, "tidy " + sent.reason)
+                return PhotoPeopleRules.endOf(sent)
+            }
+        }
         val list = WidgetGuard.get { PhoneMedia.all(ctx, fresh = true).filter { !it.video && !it.screenshot } } ?: return PhotoPeopleRules.End.ListFailed
         val byId = list.associateBy { it.id }
         val ids = list.map { it.id }
@@ -156,7 +165,6 @@ class PhotoPeopleWorker(context: Context, params: WorkerParameters) : Worker(con
                 .setMinFaceSize(PhotoFaceRules.MIN_FACE_RATIO)
                 .build(),
         )
-        val known = arrayOfNulls<PhotoPeopleRules.Known>(1)
         try {
             val until = SystemClock.elapsedRealtime() + PhotoPeopleRules.RUN_MS
             for (chunk in todo.chunked(PhotoPeopleRules.CHUNK)) {
