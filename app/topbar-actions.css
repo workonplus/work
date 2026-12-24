@@ -243,4 +243,4 @@ a.account-action{text-decoration:none;box-sizing:border-box}
    다시 볼 글이 있으면(알림을 켠 사람만) 오른쪽 위 작은 점 하나 — 숫자·빨강 없음. */
 .mind-pause-btn{position:relative;flex:none}
 .mind-pause-btn>svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
-.mind-pause-btn[data-due]::before{content:"";position:absolute;top:6px;right:6px;width:0;height:0;border:3px solid var(--kptu-ink);border-radius:999px}
+.mind-pause-btn[data-due]::before{content:"";position:absolute;top:6px;right:6px;width:0;height:0;border:3px solid var(--kptu-ink);border-radius:var(--kptu-radius-sm)}
