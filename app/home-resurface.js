@@ -137,7 +137,7 @@ export function mountHomeResurface({host, rt, today, scope, isOff}) {
     if (!c) return;
     const fail = () => notify('원래 글을 찾지 못했어요 · 밑줄은 그대로 있어요', {record: false});
     try {
-      const {openOnScreen, openTelegramItem} = await import('./source-open.js');
+      const {openNote, openOnScreen, openTelegramItem} = await import('./source-open.js');
       if (c.memoRow) {
         const {openMemoSource} = await import('./memo-open.js');
         if (!openMemoSource(c.memoRow)) fail();
@@ -145,7 +145,7 @@ export function mountHomeResurface({host, rt, today, scope, isOff}) {
       }
       const h = c.hl;
       if (h.source_type === 'reading') { window.KPTUReadingOpen = {id: h.source_id, highlight: h.id}; await openOnScreen('reading'); return; }
-      if (h.source_type === 'note') { const {requestNoteMarkOpen} = await import('./basket-note-tasks.js'); requestNoteMarkOpen(h.source_id, h.id); await openOnScreen('basket'); return; }
+      if (h.source_type === 'note') { await openNote(h.source_id, {mark: h.id}); return; }
       if (h.source_type === 'telegram') { if (!(await openTelegramItem(h.source_id, {highlight: h.id}))) fail(); return; }
       const {requestNewsOpen} = await import('./news-request.mjs');
       if (requestNewsOpen({type: h.source_type, id: h.source_id, highlight: h.id})) await openOnScreen('outside'); else fail();
