@@ -72,6 +72,25 @@ for(const width of [412,1280]){
   });
 }
 
+// 노트 읽기 체크(note-read-check.js)와 만나는 자리: 넣은 기록 전체 글 안의 체크 줄은 다른 기록의 것이라 누르는 칸이 아니고, 늦게 채워져도 이 노트의 줄 차례를 밀지 않는다.
+test('넣은 기록 안에 체크 줄이 있어도, 이 노트의 체크는 누른 그 줄만 저장된다',async({page})=>{
+  const li=(text,checked=false)=>({type:'list_item',attrs:{checked},content:[para(text)]}),checks=(...rows)=>({type:'bullet_list',attrs:{marker:'check'},content:rows});
+  const f=await linkFixture(page,1280,{notes:[withEmbeds({raw_text:'앞 본문\n내 첫 줄\n내 둘째 줄',doc:ed([para('앞 본문'),embed('meeting',R1,'full'),checks(li('내 첫 줄'),li('내 둘째 줄'))])})],home:HOME});
+  await embedServer(page);
+  await page.route(SB+'/rest/v1/rpc/app_embed_read',route=>route.fulfill({json:{rows:route.request().postDataJSON().p_refs.map(r=>({type:r.type,ref:r.ref,state:'live',title:'가상 교섭 회의',at:stamp,rev:stamp,head:'남의 줄',more:false,doc:ed([checks(li('남의 첫 줄'),li('남의 둘째 줄'))])}))}}));
+  const sent=[];page.on('request',r=>{if(r.method()==='PATCH'&&r.url().includes('app_notes'))sent.push(r.postDataJSON());});
+  await openNotes(page);await openNote(page,NE);
+  const body=page.locator('[data-basket-read-text]');
+  await expect(card(page,'meeting',R1)).toContainText('남의 둘째 줄');
+  await expect(body.locator('.ed-check-btn')).toHaveCount(2);
+  await expect(card(page,'meeting',R1).locator('.ed-check-btn')).toHaveCount(0);
+  await body.locator('li',{hasText:'내 첫 줄'}).locator('.ed-check-btn').click();
+  await expect.poll(()=>sent.filter(b=>b.doc).length).toBe(1);
+  const list=sent.find(b=>b.doc).doc.doc.content.find(n=>n.type==='bullet_list');
+  expect(list.content.map(n=>!!n.attrs?.checked)).toEqual([true,false]);
+  expect(f.errors||[]).toEqual([]);
+});
+
 test('읽기 실패: 본문 글은 그대로, 칸에 불러오지 못했어요 + [다시]',async({page})=>{
   await linkFixture(page,1280,{notes:[withEmbeds()],home:HOME});
   const calls=await embedServer(page,{fail:true});

@@ -15,7 +15,10 @@ import {docChecks, setDocChecks, setMdChecks, pickBox, createCheckQueue} from '.
 const BTN = 'ed-check-btn', DOC_LI = 'ul.ed-ul-check > li', MD_BOX = 'input.md-task';
 const REACH = 44, LETTERS_LIMIT = 100000;
 const isMd = mode => mode === 'md-view';
-const boxesOf = (text, mode) => isMd(mode) ? [...text.querySelectorAll(MD_BOX)] : [...text.querySelectorAll(DOC_LI)].map(li => li.querySelector(`:scope > .${BTN}`));
+// 넣은 기록 칸(.ed-embed) 안의 체크 줄은 다른 기록의 것이다: 이 노트의 줄로 세지도, 누르게 하지도 않는다(칸은 노트를 그린 뒤 늦게 채워져, 세면 줄 차례가 밀린다).
+const EMBED = '.ed-embed';
+const itemsOf = (text, mode) => [...text.querySelectorAll(isMd(mode) ? MD_BOX : DOC_LI)].filter(el => !el.closest(EMBED));
+const boxesOf = (text, mode) => isMd(mode) ? itemsOf(text, mode) : itemsOf(text, mode).map(li => li.querySelector(`:scope > .${BTN}`));
 const stateOf = (el, mode) => isMd(mode) ? !!el.checked : el.parentElement?.getAttribute('data-checked') === 'true';
 function paintBox(el, mode, on) {
   if (!el) return;
@@ -143,7 +146,7 @@ export function createReadChecks({rt, getNote, apply, usable, say, toast, reload
   }
   // 네모 둘레(폰 44px): 글·링크·단추·사진 위가 아니고, 글자를 고르던 중이 아닐 때만. 못 찾으면 -1.
   function pickNear(m, t, x, y, boxes, own) {
-    if (own || t.closest('a,button,input,textarea,select,summary,label,figure,table,pre,[role="button"]')) return -1;
+    if (own || t.closest(EMBED) || t.closest('a,button,input,textarea,select,summary,label,figure,table,pre,[role="button"]')) return -1;
     if (t !== m.text && !t.matches('li,ul,ol,.ed-doc')) return -1;
     const sel = window.getSelection?.(); if (sel && !sel.isCollapsed) return -1;
     if (overOwnText(t, x, y)) return -1;
@@ -174,7 +177,7 @@ export function createReadChecks({rt, getNote, apply, usable, say, toast, reload
       let checks;
       if (mode === 'doc') checks = docChecks(cleanDoc(note.doc));
       else { if (typeof read !== 'function') return false; const got = read(note.raw_text); if (!Array.isArray(got)) return false; checks = got.map(x => ({checked: x.checked, gtask: null})); }
-      const items = md ? [...text.querySelectorAll(MD_BOX)] : [...text.querySelectorAll(DOC_LI)];
+      const items = itemsOf(text, mode);
       if (!checks.length || items.length !== checks.length) return false;
       if (md) {
         // 다시 읽어 그 줄만 바뀌는지까지 미리 확인되는 글만 켠다(줄을 못 찾는 모양이면 그대로 보기만).
