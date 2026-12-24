@@ -126,6 +126,21 @@ export function cleanLay(v) {
   if (v.tuck === true) out.tuck = true; // 셔츠 넣어 입기(입은 모습에서만 쓴다, 요청 4862번). 없으면 빼 입기
   return out;
 }
+// 두 놓기에서 달라진 것(요청 4842번): {seed, tuck, z, ids: 자리가 달라진 옷}. 한쪽에 자리표가 없으면 다른 쪽의 옷이 모두 달라진 것이다.
+export function layDiff(a, b) {
+  const p = cleanLay(a) || {seed: 0}, q = cleanLay(b) || {seed: 0}, text = JSON.stringify;
+  return {seed: p.seed !== q.seed, tuck: (p.tuck === true) !== (q.tuck === true), z: text(p.z || []) !== text(q.z || []), ids: [...new Set([...Object.keys(p.at || {}), ...Object.keys(q.at || {})])].filter(id => text(p.at?.[id]) !== text(q.at?.[id]))};
+}
+// 저장할 때 서버의 지금 놓기(theirs)에 내가 바꾼 것(dirt = layDiff 모양)만 합친다(요청 4842번): 다른 기기에서 옮긴 다른 옷이 제자리로 돌아가지 않게.
+// [다시 놓기](씨앗을 바꿈)는 통째로 내 것. 서버 씨앗이 내 것과 다르면(그쪽에서 다시 놓음) 내가 옮기지 않은 옷은 서버 자리 그대로.
+export function mergeLay(mine, theirs, dirt) {
+  const m = cleanLay(mine), t = cleanLay(theirs); if (!m || !t || !dirt || dirt.seed) return m;
+  const moved = new Set(dirt.ids || []), at = {...(t.at || {})};
+  if (t.seed === m.seed) for (const [id, p] of Object.entries(m.at || {})) if (!at[id]) at[id] = p;
+  for (const id of moved) { if (m.at?.[id]) at[id] = m.at[id]; else delete at[id]; }
+  const z = dirt.z ? m.z : t.z || m.z, tuck = dirt.tuck ? m.tuck : t.tuck;
+  return cleanLay({seed: t.seed, at, ...(z ? {z} : {}), ...(tuck ? {tuck: true} : {})});
+}
 // 지금 놓인 모양을 통째로 적는다(뒤에 계산이 바뀌어도 사람이 놓은 모양은 그대로).
 export const layFrom = (seed, rows) => cleanLay({seed, at: Object.fromEntries(rows.map(g => [g.id, [g.x, g.y, g.r]])), z: rows.map(g => g.id)});
 // 옷을 바꾼 뒤의 자리: 같은 자리(slot)의 옷끼리 바뀌었으면 새 옷이 그 자리를 잇고, 벌 수가 달라지면 새로 놓는다(씨앗은 그대로). before·after = {slot: [옷 id]}.
