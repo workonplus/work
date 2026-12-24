@@ -20,19 +20,28 @@ export function peopleOf(draft) {
     const name = cleanName(r.name), line = cleanName(lines[i]).replace(/^- /, ''), head = line.startsWith('[단체방] ') ? '[단체방] ' : '';
     const own = line.slice(head.length);
     const rest = own.startsWith(name) ? own.slice(name.length).replace(/^ · /, '').trim() : `…${cleanName(r.id_tail)}`;
-    return {name: head + name, desc: rest, isNew: !r.contact_id || / — 주소록(에 없음| 새 줄\(24시간 안\))$/.test(rest)};
+    // 단체방인지는 서버가 준 받는 곳 종류(peer_kind)로만 정한다(이름·미리 보기 글자로 짐작하지 않음).
+    const group = r.peer_kind === 'chat' || r.peer_kind === 'channel';
+    return {name: (group ? '[단체방] ' : head) + name, desc: rest, isNew: !group && (!r.contact_id || / — 주소록(에 없음| 새 줄\(24시간 안\))$/.test(rest)), ...(group ? {group: true} : {})};
   });
+}
+/** 단체방 초안의 지금 인원수(서버가 초안 때 텔레그램에서 읽어 둔 값). 없으면 null — 그 초안은 보낼 수 없다. */
+export function groupMembers(draft) {
+  const item = (Array.isArray(draft?.recipients) ? draft.recipients : []).find(r => r?.status === 'draft' && (r.peer_kind === 'chat' || r.peer_kind === 'channel'));
+  const row = item && (Array.isArray(draft?.preview?.recipients) ? draft.preview.recipients : []).find(e => e?.item_id === item.item_id);
+  return Number.isInteger(row?.member_count) && row.member_count >= 0 ? row.member_count : null;
 }
 
 /** 서버 초안 + 첨부 → 화면 한 칸. ready=false면 첨부 확인이 아직 안 끝난 초안(보낼 수 없음). */
 export function draftView(draft, files) {
   const list = Array.isArray(files) ? files : [];
-  const people = peopleOf(draft);
+  const people = peopleOf(draft), group = people.some(p => p.group), members = group ? groupMembers(draft) : null;
   return {
+    group, members, // 단체방 초안: 확인 칸이 단체방임과 인원수를 따로 밝힌다
     id: String(draft.draft_id), hash: String(draft.content_hash), until: String(draft.expires_at || ''), text: String(draft.text || ''), people,
     left: (Array.isArray(draft.recipients) ? draft.recipients : []).length - people.length, // 10분 안에 같은 글을 받아 빠진 사람
     isNew: draft.confirm_level === 'strict' && people.some(p => p.isNew),
-    ready: !list.some(f => f?.pending),
+    ready: !list.some(f => f?.pending) && (!group || members !== null), // 방·인원수를 확인하지 못한 단체방 초안은 [보내기]를 열지 않는다
     files: list.map((f, index) => ({index, name: cleanName(f?.name) || '파일', size: fileSize(f?.size), photo: f?.as === 'photo', image: /^image\/(jpeg|png|webp|gif)$/.test(String(f?.mime || ''))})),
   };
 }
@@ -43,7 +52,7 @@ const ERRORS = Object.freeze({
   CHANGED: '보낼 글이 그사이 바뀌었어요. 다시 보고 눌러 주세요.',
   BUSY: '앞 글을 보내는 중이에요. 끝난 뒤 다시 눌러 주세요.',
   DUPLICATE: '같은 글을 10분 안에 이미 보냈어요.',
-  DAILY_LIMIT: '오늘 보낼 수 있는 50통을 다 썼어요.',
+  DAILY_LIMIT: '오늘 보낼 수 있는 만큼(하루 50통, 단체방 10통)을 다 썼어요.',
   TG_NOT_CONNECTED: '텔레그램 연결이 끊겨 보내지 못했어요. 다시 연결해 주세요.',
   TG_NOT_READY: '서버 준비가 아직 안 됐어요(관리자 설정 필요).',
   NOT_ALLOWED: '이 계정에서는 쓸 수 없어요.',
@@ -59,8 +68,9 @@ export function outcome(job, items, now = Date.now()) {
   if (job.status === 'cancelled') return {text: '보내지 않았어요.', going: false, rest: []};
   if (job.status === 'expired' && !job.confirmed_at) return {text: ERRORS.DRAFT_EXPIRED, going: false, rest: []};
   const going = job.status === 'queued' || job.status === 'sending';
-  const rest = mine.filter(i => i.status !== 'sent' && i.status !== 'queued').map(i => ({name: cleanName(i.name), result: resultLabel(i.status, i.reason, i.reason_detail)}));
+  const isGroup = i => i.peer_kind === 'chat' || i.peer_kind === 'channel';
+  const rest = mine.filter(i => i.status !== 'sent' && i.status !== 'queued').map(i => ({name: cleanName(i.name), result: resultLabel(i.status, i.reason, i.reason_detail, isGroup(i))}));
   if (going) return {text: sent.length ? `보내는 중 · ${sent.length}/${total}명 보냄` : '보내는 중', going, rest};
   if (!sent.length) return {text: '보내지 못했어요.', going, rest};
-  return {text: sent.length < total ? `${total}명 중 ${sent.length}명에게 보냈어요.` : `보냈어요 · ${total === 1 ? cleanName(sent[0].name) : `${total}명`}`, going, rest};
+  return {text: sent.length < total ? `${total}명 중 ${sent.length}명에게 보냈어요.` : `보냈어요 · ${total === 1 ? (isGroup(sent[0]) ? '[단체방] ' : '') + cleanName(sent[0].name) : `${total}명`}`, going, rest};
 }
