@@ -16,9 +16,9 @@ const JPG = {src: 'drive', id: 'synthetic-jpg-0001', name: '가상 사진.jpg', 
 const LONG = Array.from({length: 12}, (_, i) => `가상 안내 ${i + 1}번째 줄입니다.`).join('\n');
 const FRESH = '주소록에 넣고 24시간이 지난 사람은';
 
-async function boot(page, {allowed = true, text = '내일 모임은 3시입니다.', files = [], open = true, job = {}, confirm = null, expiresIn = 600000, always = false} = {}) {
+async function boot(page, {allowed = true, text = '내일 모임은 3시입니다.', files = [], open = true, job = {}, confirm = null, expiresIn = 600000, always = false, room = null} = {}) {
   const state = {calls: [], rpc: [], errors: [], open, always, job: {id: ID, status: 'draft', recipient_count: 1, text, files, confirmed_at: null, drafted_at: new Date().toISOString(), draft_expires_at: new Date(Date.now() + expiresIn).toISOString(), ...job},
-    items: [{job_id: ID, position: 1, name: '가상 사람', status: 'draft', reason: null, reason_detail: null}], hash: HASH, confirm, hold: null};
+    items: [{job_id: ID, position: 1, name: room ? '가상지부 간부방' : '가상 사람', status: 'draft', reason: null, reason_detail: null, peer_kind: room ? 'channel' : 'user'}], hash: HASH, confirm, hold: null};
   page.on('pageerror', e => state.errors.push(e.message));
   state.sent = () => { state.open = false; state.job = {...state.job, status: 'done', confirmed_at: new Date().toISOString()}; state.items = [{...state.items[0], status: 'sent'}]; };
   await page.route(SB, async route => {
@@ -30,7 +30,11 @@ async function boot(page, {allowed = true, text = '내일 모임은 3시입니�
     else if (path === '/rest/v1/rpc/app_tg_send_login_check') data = {allowed};
     else if (path === '/rest/v1/rpc/app_tg_send_drafts_open') {
       state.rpc.push('drafts_open');
-      data = !allowed ? {allowed: false} : {allowed: true, always_app: state.always, drafts: state.open ? [{draft_id: ID, content_hash: state.hash, confirm_level: 'strict', drafted_at: state.job.drafted_at, expires_at: state.job.draft_expires_at, text: state.job.text,
+      if (allowed && room && state.open) data = {allowed: true, always_app: state.always, drafts: [{draft_id: ID, content_hash: state.hash, confirm_level: 'strict', drafted_at: state.job.drafted_at, expires_at: state.job.draft_expires_at, text: state.job.text,
+        preview: {recipients: [{item_id: 'room-item', tg_name: '가상지부 간부방', ...(room.members === null ? {} : {member_count: room.members}), is_admin: false, slow_mode: false}]},
+        preview_text: ['텔레그램에서는 이렇게 보입니다', '받는 곳(1):', `- [단체방] 가상지부 간부방${room.members === null ? '' : ` · ${room.members}명`} (텔레그램: 가상지부 간부방 · …0880)`, '────────', state.job.text].join('\n'),
+        recipients: [{item_id: 'room-item', peer_kind: 'channel', name: '가상지부 간부방', contact_id: '90000000-0000-4000-8000-000000000004', id_tail: '0880', status: 'draft', reason: null}]}]};
+      else data = !allowed ? {allowed: false} : {allowed: true, always_app: state.always, drafts: state.open ? [{draft_id: ID, content_hash: state.hash, confirm_level: 'strict', drafted_at: state.job.drafted_at, expires_at: state.job.draft_expires_at, text: state.job.text,
         preview_text: ['텔레그램에서는 이렇게 보입니다', '받는 곳(1):', '- 가상 사람 (텔레그램: 가상이름 · …0101) — 주소록에 없음', '────────', state.job.text].join('\n'),
         recipients: [{name: '가상 사람', contact_id: null, id_tail: '0101', status: 'draft', reason: null}]}] : []};
     }
@@ -210,4 +214,33 @@ test('허용 없는 사람: 알림 주소로 와도 칸·장·줄이 없고 초�
   await expect(line(page)).toHaveCount(0);
   expect(state.rpc).toEqual([]);
   expect(state.calls).toEqual([]);
+});
+
+// TGSEND2 PR5(요청 #4636, 설계 4절): 단체방 초안은 확인 칸에 단체방임·방 이름·지금 인원수가 분명히 보이고, 사람이 [단체방에 보내기]를 눌러야만 나간다.
+for (const [width, height] of [[412, 900], [1280, 900]]) test(`${width}: 단체방 초안 — 제목·받는 곳 줄·단추에 단체방임과 인원수, 눌러야만 보냄(한 번)`, async ({page}) => {
+  await page.setViewportSize({width, height});
+  const state = await boot(page, {room: {members: 12}});
+  const box = page.locator('[data-tgc]'), send = page.locator('[data-tgc-send]');
+  await expect(box).toHaveAttribute('data-tgc-group', ''); await expect(box.locator('.tgc-title')).toContainText('보낼 글 확인 · 단체방');
+  await expect(box.locator('[data-tgc-room] .sl-label')).toHaveText('[단체방] 가상지부 간부방'); await expect(box.locator('[data-tgc-room] .sl-desc')).toContainText('12명');
+  await expect(send).toHaveText('단체방에 보내기 · 12명'); await expect(send).toBeEnabled();
+  await expect(box).not.toContainText('주소록에 넣고 24시간이 지난 사람은'); // 단체방은 대화의 "예"로 보내는 길이 없다
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}-tgc-room-${width}.png`});
+  expect(state.calls.filter(c => c.action === 'app-confirm')).toEqual([]); // 열기만으로는 아무것도 보내지 않음
+  await send.dblclick();
+  await expect(page.locator('[data-tgc-outcome]')).toContainText('보냈어요 · [단체방] 가상지부 간부방');
+  expect(state.calls.filter(c => c.action === 'app-confirm')).toEqual([{action: 'app-confirm', body: {draft_id: ID, content_hash: HASH}}]);
+  expect(state.errors).toEqual([]);
+});
+test('단체방 초안: 서버가 방 인원수를 확인하지 못한 초안은 [보내기]가 열리지 않는다. 인원이 늘어 멈춘 일은 그 까닭을 말한다 (412px)', async ({page}) => {
+  await page.setViewportSize({width: 412, height: 900});
+  const state = await boot(page, {room: {members: null}});
+  await expect(page.locator('[data-tgc-send]')).toBeDisabled(); await expect(page.locator('[data-tgc-send]')).toHaveText('단체방에 보내기');
+  await expect(page.locator('.tgc-body')).toContainText('방 인원수를 확인하지 못했어요');
+  expect(state.calls.filter(c => c.action === 'app-confirm')).toEqual([]);
+  const other = await boot(page, {room: {members: 12}, confirm: s => { s.open = false; s.job = {...s.job, status: 'done', confirmed_at: new Date().toISOString()}; s.items = [{...s.items[0], status: 'failed', reason: 'CHANGED', reason_detail: 'CHANGED_GROUP'}]; return 'TG_ERROR'; }});
+  await page.locator('[data-tgc-send]').click();
+  await expect(page.locator('[data-tgc-outcome]')).toContainText('보내지 못했어요'); await expect(page.locator('[data-tgc-outcome]')).toContainText('방 인원이 그사이 많이 늘어 보내지 않음');
+  expect(other.errors).toEqual([]);
 });

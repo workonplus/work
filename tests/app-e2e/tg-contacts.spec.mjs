@@ -12,7 +12,7 @@ const ORG = '10000000-0000-4000-8000-0000000000a1', ONE = '90000000-0000-4000-80
 async function boot(page) {
   let seq = 0;
   const stamp = () => `2026-12-18T01:00:0${++seq}.000001+00:00`;
-  const person = (id, name, over = {}) => ({id, name, aliases: [], roles: [], tg_name: name, trusted_at: '2026-12-01T00:00:00Z', updated_at: stamp(), deleted_at: null, ...over});
+  const person = (id, name, over = {}) => ({id, kind: 'person', member_count: null, name, aliases: [], roles: [], tg_name: name, trusted_at: '2026-12-01T00:00:00Z', updated_at: stamp(), deleted_at: null, ...over});
   const state = {patches: [], errors: [], rows: [person(ONE, '가상 위원장', {roles: [{org_id: ORG, title: '위원장'}]}), person(TWO, '가상 새 사람', {trusted_at: new Date(Date.now() + 86400000).toISOString()})]};
   page.on('pageerror', e => state.errors.push(e.message));
   await page.route(SB, async route => {
@@ -27,6 +27,15 @@ async function boot(page) {
       state.finds = [...(state.finds || []), JSON.parse(req.postData())];
       if (state.findError) return route.fulfill({status: 429, contentType: 'application/json', body: JSON.stringify({ok: false, code: state.findError, error: state.findError})});
       data = {ok: true, candidates: state.found || []};
+    }
+    else if (path === '/functions/v1/tg-send' && url.searchParams.get('action') === 'app-find-groups') {
+      state.groupFinds = [...(state.groupFinds || []), JSON.parse(req.postData())];
+      data = {ok: true, groups: state.rooms || []};
+    }
+    else if (path === '/rest/v1/rpc/app_tg_contact_app_add_group') {
+      const body = JSON.parse(req.postData()); state.groupAdds = [...(state.groupAdds || []), body];
+      if (body.p_peer === '880') return route.fulfill({status: 409, contentType: 'application/json', body: JSON.stringify({code: 'PT409', message: 'EXISTS'})});
+      state.rows.push(person('90000000-0000-4000-8000-000000000004', '가상지부 간부방', {kind: 'group', member_count: 40})); data = {ok: true, id: '90000000-0000-4000-8000-000000000004'};
     }
     else if (path === '/rest/v1/rpc/app_tg_contact_app_add') {
       const id = JSON.parse(req.postData()).p_candidate; state.adds = [...(state.adds || []), id];
@@ -143,5 +152,32 @@ test('찾기 칸: 뒤로가기는 찾기 칸만 닫고, 못 찾은 까닭을 그
   await query.press('Enter'); await page.locator('[data-tgk-pick]').click();
   await expect(form(page).locator('[data-tgk-name]')).toHaveValue('가상 동료'); await expect(add).toHaveCount(0);
   await page.goBack(); await expect(form(page)).toHaveCount(0); await expect(add).toBeVisible(); await expect(pane).toBeVisible();
+  expect(state.errors).toEqual([]);
+});
+
+// TGSEND2 PR5(요청 #4636, 설계 4절): [+ 단체방] — 내 대화의 방을 찾아 고르기. 이름이 같은 방은 인원수로 가려 고르고, 단체방 줄은 이름·별칭만 고친다.
+for (const [width, height] of [[412, 900], [1280, 900]]) test(`${width}: [+ 단체방] 찾기 → 이름이 같은 방은 인원수로 가려 고르기 → 주소록 단체방 줄(늘 앱에서 확인), 고치는 칸에 직책 없음`, async ({page}) => {
+  await page.setViewportSize({width, height});
+  const state = await boot(page), add = page.locator('[data-tgk-new-group]'), query = page.locator('[data-tgk-query]'), found = page.locator('[data-tgk-pick]');
+  await add.click(); await expect(query).toBeFocused(); await expect(page.locator('[data-tgk-finder-group]')).toHaveAttribute('aria-label', '텔레그램에서 단체방 찾기');
+  await query.press('Enter'); // 비우면 최근 방
+  await expect(page.locator('[data-tgk-say]')).toContainText('찾은 단체방이 없어요'); expect(state.groupFinds.at(-1)).toEqual({query: ''});
+  state.rooms = [{kind: 'channel', peer_id: '880', title: '가상지부 간부방', member_count: 12}, {kind: 'channel', peer_id: '881', title: '가상지부 간부방', member_count: 40}, {kind: 'chat', peer_id: '55', title: '가상 동호회', member_count: null}];
+  await query.fill(' 가상지부 '); await page.locator('[data-tgk-finder] button[type=submit]').click();
+  await expect(found).toHaveCount(3); expect(state.groupFinds.at(-1)).toEqual({query: '가상지부'}); expect(state.finds || []).toEqual([]);
+  await expect(found.nth(0)).toContainText('12명'); await expect(found.nth(1)).toContainText('40명'); await expect(found.nth(2)).toContainText('인원 모름 · 작은 방');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await found.nth(0).click(); await expect(page.locator('[data-tgk-say]')).toHaveText('이미 주소록에 있어요.');
+  if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}-tgk-room-${width}.png`});
+  await found.nth(1).click();
+  await expect(form(page).locator('[data-tgk-name]')).toHaveValue('가상지부 간부방'); await expect(query).toHaveCount(0);
+  await expect(form(page).locator('[data-tgk-roles], [data-tgk-add]')).toHaveCount(0);
+  expect(state.groupAdds).toEqual([{p_kind: 'channel', p_peer: '880'}, {p_kind: 'channel', p_peer: '881'}]); expect(state.adds || []).toEqual([]);
+  await form(page).locator('[data-tgk-aliases]').fill('간부방'); await form(page).locator('button[type=submit]').click();
+  await expect(form(page)).toHaveCount(0);
+  const room = row(page, '90000000-0000-4000-8000-000000000004');
+  await expect(room).toContainText('단체방 · 40명 · 별칭 간부방'); await expect(room.locator('.sl-sum')).toHaveText('늘 앱에서 확인');
+  await expect(page.locator('[data-tgk-fold] > summary .sl-sum')).toHaveText('2명 · 방 1');
+  expect(state.patches.at(-1).body).toEqual({name: '가상지부 간부방', aliases: ['간부방'], roles: []});
   expect(state.errors).toEqual([]);
 });

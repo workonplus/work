@@ -13,6 +13,7 @@ export async function notifyPhones(
   deps: { fetch: typeof fetch; url: string; key: string; fcm?: string; log: (code: string) => void },
   ws: string,
   people: number,
+  group = false, // 단체방 초안이면 제목에 단체방임을 밝힌다(방 이름은 싣지 않음)
 ): Promise<boolean> {
   const cfg = readFcmConfig(deps.fcm);
   if (!cfg || !UUID.test(ws)) return false;
@@ -23,7 +24,7 @@ export async function notifyPhones(
     const sender = makeFcmSender(cfg, deps.fetch, Date.now);
     const results = await Promise.all((Array.isArray(devices) ? devices : []).map(async (d: { id?: unknown; fcm_token?: unknown }) => {
       if (typeof d.fcm_token !== "string" || !UUID.test(String(d.id))) return "failed";
-      const r = await sender.send(d.fcm_token, { kind: "test", title: `텔레그램 보낼 글 확인 · ${people}명`, open: CONFIRM_OPEN, urgent: true });
+      const r = await sender.send(d.fcm_token, { kind: "test", title: group ? "텔레그램 보낼 글 확인 · 단체방" : `텔레그램 보낼 글 확인 · ${people}명`, open: CONFIRM_OPEN, urgent: true });
       if (r === "unregistered") {
         await deps.fetch(`${deps.url}/rest/v1/app_push_devices?id=eq.${d.id}`, {
           method: "PATCH", headers: { ...headers, Prefer: "return=minimal" }, body: JSON.stringify({ revoked_at: new Date().toISOString() }), redirect: "error",

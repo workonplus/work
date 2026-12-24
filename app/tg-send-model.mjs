@@ -58,12 +58,18 @@ const REASON = Object.freeze({
 });
 // 첨부가 든 일의 까닭(서버 기록 reason_detail). 일부만 갔거나 갔는지 모르는 것은 '실패'로 뭉뚱그리지 않는다.
 const DETAIL = Object.freeze({
+  CHANGED_GROUP: '방 인원이 그사이 많이 늘어 보내지 않음 — Claude에게 다시 보내 달라고 하세요', CHAT_WRITE_FORBIDDEN: '이 방에 글을 쓸 수 없음', CHAT_ADMIN_REQUIRED: '관리자만 쓸 수 있는 방',
+  CHANNEL_PRIVATE: '나간 방이거나 없는 방',
   CHANGED_FILE: '파일이 그사이 바뀜', FILE_NOT_FOUND: '파일이 없음', DRIVE_NOT_CONNECTED: '드라이브 연결 끊김', UNCERTAIN: '갔는지 모름 — 텔레그램에서 확인해 주세요',
 });
-export function resultLabel(status, reason, detail = '') {
-  const why = DETAIL[detail] || (/^PARTIAL_/.test(detail || '') ? '일부만 감 — 텔레그램에서 확인해 주세요' : '') || (reason ? REASON[reason] || '' : '');
+// 단체방 줄은 사람 말(계정·상대) 대신 방 말로.
+const GROUP_REASON = Object.freeze({PRIVACY: '이 방에 글을 쓸 수 없음', GONE: '나간 방이거나 없는 방', CHANGED: '다른 방'});
+export function resultLabel(status, reason, detail = '', group = false) {
+  const why = DETAIL[detail] || (/^PARTIAL_/.test(detail || '') ? '일부만 감 — 텔레그램에서 확인해 주세요' : '') || (/^SLOWMODE_WAIT/.test(detail || '') ? '방이 느린 모드 — 조금 뒤 다시' : '')
+    || (reason ? (group && GROUP_REASON[reason]) || REASON[reason] || '' : '');
   return [RESULT[status] || String(status || ''), why].filter(Boolean).join(' · ');
 }
+const isGroup = i => i?.peer_kind === 'chat' || i?.peer_kind === 'channel';
 export function sendLine(job, items) {
   const mine = (Array.isArray(items) ? items : []).filter(i => i.job_id === job.id);
   const sent = mine.filter(i => i.status === 'sent').length;
@@ -72,7 +78,7 @@ export function sendLine(job, items) {
   return {
     text: [...head].length > 40 ? `${[...head].slice(0, 40).join('')}…` : head,
     files: files.length > 1 ? `${files[0]} 외 ${files.length - 1}` : files[0] || '',
-    sum: `${sent}/${Number(job.recipient_count) || mine.length}명 보냄`,
-    people: mine.sort((a, b) => a.position - b.position).map(i => ({name: String(i.name || ''), result: resultLabel(i.status, i.reason, i.reason_detail)})),
+    sum: mine.some(isGroup) ? (sent ? '단체방에 보냄' : '단체방 · 못 보냄') : `${sent}/${Number(job.recipient_count) || mine.length}명 보냄`,
+    people: mine.sort((a, b) => a.position - b.position).map(i => ({name: (isGroup(i) ? '[단체방] ' : '') + String(i.name || ''), result: resultLabel(i.status, i.reason, i.reason_detail, isGroup(i))})),
   };
 }
