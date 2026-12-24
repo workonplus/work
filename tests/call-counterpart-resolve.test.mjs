@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // CALLNAME(요청 #4503): 통화 상대 이름 확정 규칙. 사람·조직 이름은 모두 지어낸 것이다.
-const {resolveCallCounterpart,parseContact,personPart,counterpartText,calendarNear,isPersonName,COUNTERPART_BASES,COUNTERPART_BASIS_LABEL}=
-  await import('../supabase/functions/_shared/call-counterpart.mjs');
+const mod=await import('../supabase/functions/_shared/call-counterpart.mjs');
+const {resolveCallCounterpart,parseContact,personPart,counterpartText,isPersonName,COUNTERPART_BASES,COUNTERPART_BASIS_LABEL}=mod;
 
 const ORG={id:'d0000000-0000-4000-8000-000000000001',name:'가상노동조합',aliases:['가상노조']};
 const ORG2={id:'d0000000-0000-4000-8000-000000000002',name:'예시지부',aliases:[]};
@@ -30,23 +30,17 @@ test('소속 접두사: 가상노조 홍길동 → 소속 가상노조(담당조
   assert.deepEqual(personPart('이가상위원장'),{name:'이가상',role:'위원장'});
 });
 
-test('번호만 + 통화 시각 ±1시간 일정이 한 사람을 가리키면 확정(근거 일정)',()=>{
+// 2026-12-16 사용자 결정(요청 #4503): 통화 무렵 캘린더 일정은 상대 이름 재료가 아니다(틀릴 확률이 높다).
+test('번호만인 연락처: 통화 무렵 일정을 줘도 상대를 정하지 않는다(일정은 재료가 아님)',()=>{
   const cal=[{start:iso(AT-30*60000),end:iso(AT+30*60000),title:'교섭 일정 협의',people:['박가상']}];
   const r=resolveCallCounterpart({contact:'010-0000-0000',analysis:{name:'',role:'',unsure:true},calendar:cal,orgs:ORGS,atMs:AT});
-  assert.equal(r.name,'박가상');assert.equal(r.basis,'calendar');assert.equal(r.confidence,'high');
-  // 분석 본문 이름이 일정 제목에 나오면 그 사람(참석자가 여럿이어도)
+  assert.equal(r.name,'');assert.equal(r.basis,null);assert.equal(counterpartText(r),null);
+  // 분석 본문 이름이 일정 제목에 나와도 일정 때문에 확정하지 않는다(확인필요면 모름 그대로, 아니면 분석 본문·확신 낮음)
   const many=[{start:iso(AT),end:iso(AT+3600000),title:'최가상 면담',people:['박가상','정가상']}];
-  const r2=resolveCallCounterpart({contact:'01000000000',analysis:{name:'최가상',role:'국장',unsure:true},calendar:many,orgs:ORGS,atMs:AT});
-  assert.equal(r2.name,'최가상');assert.equal(r2.role,'국장');assert.equal(r2.basis,'calendar');
-  // 참석자가 둘이고 분석 이름이 없으면 확정하지 않는다
-  const r3=resolveCallCounterpart({contact:'01000000000',analysis:null,calendar:many,orgs:ORGS,atMs:AT});
-  assert.equal(r3.basis,null);assert.equal(counterpartText(r3),null);
-  // ±1시간 밖 일정은 쓰지 않는다
-  const far=[{start:iso(AT+3*3600000),end:iso(AT+4*3600000),title:'x',people:['박가상']}];
-  assert.equal(calendarNear(far,AT).length,0);
-  assert.equal(resolveCallCounterpart({contact:'01000000000',calendar:far,atMs:AT}).basis,null);
-  // 메일 주소·번호 모양 참석자는 버린다
-  assert.equal(resolveCallCounterpart({contact:'01000000000',calendar:[{start:AT,end:AT,people:['a@example.test','010-1111-2222']}],atMs:AT}).basis,null);
+  assert.equal(resolveCallCounterpart({contact:'01000000000',analysis:{name:'최가상',role:'국장',unsure:true},calendar:many,orgs:ORGS,atMs:AT}).basis,null);
+  const low=resolveCallCounterpart({contact:'01000000000',analysis:{name:'최가상',role:'국장',unsure:false},calendar:many,orgs:ORGS,atMs:AT});
+  assert.equal(low.basis,'analysis');assert.equal(low.confidence,'low');
+  assert.equal(mod.calendarNear,undefined,'일정 맞추기 함수는 없다');
 });
 
 test('번호만 + 분석 이름이 최근 텔레그램 보낸 이 하나와 맞으면 확정(근거 텔레그램 대화)',()=>{
