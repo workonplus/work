@@ -2,7 +2,6 @@ import {waitHtml, waitInlineHtml, emptyHtml} from './wait-state.js';
 import {holdToast as kptuHoldToast,askConfirm,notify} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {fileAttrs,menuItemsHtml,httpUrl} from './file-actions.js';
-import {fullApp} from './my-features.js'; // 이용자 기능 줄이기(이슈 5071): 업무 자료는 보기만 — 자료 칸의 올리기·이름 바꾸기를 뺀다(있는 자료 붙이기·빼기는 그대로)
 import { renameHostAttrs, renameMenuAttrs } from './file-rename.js'; // ATT-이름고치기 · FILE-이름고치기연필먹통: 보이는 이름이 파일 이름인 자료 줄만 그 자리에서 고치기(✎ 없이 ⋯ 안 [이름 수정])
 import { splitFileName } from './file-rename-name.mjs';
 import {syncRecordFold,bindRecordFold} from './text-clamp.js';
@@ -216,7 +215,7 @@ const WD_DOC_ROWS=5;
 // WORKNOTE PR-4: 자료 칸 = 이 조직 자료 + 업무 메모 노트(확정 연결 + 조직 짝 폴더 거울 안). 둘을 다 받은 뒤 한 번에 그린다. 노트 읽기가 실패하면 노트 없이.
 function wdReadPlace(id){return Promise.all([wdReadDocs(id),Promise.resolve().then(()=>readPlaceWorkNotes(wdApi,wdWorkspace,{organizationId:id})).catch(()=>[])]).then(([docs,notes])=>({docs,notes:Array.isArray(notes)?notes:[]}))}
 function wdReadDocs(id){return readRecordPages(`/rest/v1/app_documents?organization_id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(wdWorkspace)}&select=id,title,file_name,mime_type,file_id,category,document_date,drive_url,created_at&order=document_date.desc.nullslast,created_at.desc,id.asc`,wdRecordRt)}
-function wdDocRow(x,can){const fa={name:x.file_name||x.title||'',mime:x.mime_type||'',documentId:x.file_id?x.id:'',driveId:x.file_id||'',driveUrl:x.drive_url||''},title=x.title||x.file_name||'파일',href=httpUrl(x.drive_url),rn=can&&fullApp(wdRt)&&x.file_id&&x.file_name&&(title===x.file_name||title===splitFileName(x.file_name).base)?{target:'document',id:x.id,driveId:x.file_id,name:x.file_name}:null,main=`<b${renameHostAttrs(rn)}>${wdE(title)}</b><small>${docKindHtml(x)}${categoryTag(x.category)}${x.document_date?' '+wdE(x.document_date):''}</small>`;return `<div class="wd-doc-row" data-wd-doc="${wdE(x.id)}" data-fr-row>${href?`<a class="wd-doc-main" href="${wdE(href)}" target="_blank" rel="noopener noreferrer"${fileAttrs(fa,{press:true})}>${main}</a>`:`<div class="wd-doc-main">${main}</div>`}${can?wdDocMenu(x,fa,rn,title):''}</div>`}
+function wdDocRow(x,can){const fa={name:x.file_name||x.title||'',mime:x.mime_type||'',documentId:x.file_id?x.id:'',driveId:x.file_id||'',driveUrl:x.drive_url||''},title=x.title||x.file_name||'파일',href=httpUrl(x.drive_url),rn=can&&x.file_id&&x.file_name&&(title===x.file_name||title===splitFileName(x.file_name).base)?{target:'document',id:x.id,driveId:x.file_id,name:x.file_name}:null,main=`<b${renameHostAttrs(rn)}>${wdE(title)}</b><small>${docKindHtml(x)}${categoryTag(x.category)}${x.document_date?' '+wdE(x.document_date):''}</small>`;return `<div class="wd-doc-row" data-wd-doc="${wdE(x.id)}" data-fr-row>${href?`<a class="wd-doc-main" href="${wdE(href)}" target="_blank" rel="noopener noreferrer"${fileAttrs(fa,{press:true})}>${main}</a>`:`<div class="wd-doc-main">${main}</div>`}${can?wdDocMenu(x,fa,rn,title):''}</div>`}
 const wdDocFile=x=>({name:x.file_name||x.title||'',mime:x.mime_type||'',documentId:x.file_id?x.id:'',driveId:x.file_id||'',driveUrl:x.drive_url||''});
 function wdDocMenu(x,fa,rn,title){return word`<details class="wd-doc-more"><summary class="icon-btn" aria-label="자료 관리: ${wdE(title)}"><span class="more-dots" aria-hidden="true">⋯</span></summary><div class="wd-doc-panel" role="group" aria-label="자료 관리">${menuItemsHtml(fa,{attrs:fileAttrs(fa),attr:'data-fa-menu',rename:renameMenuAttrs(rn),remove:`data-wd-doc-remove="${wdE(x.id)}"`,removeAria:`${title} ${word('조직에서 빼기')}`})}</div></details>`} // V91-MU1 ②: 파일 줄 ⋯ 한 표(열기·내려받기·이름 바꾸기 — 빼기). ui-words-ok 읽는 이름(어디서 빼는지)
 // LIB-사진숨김: [사진 n]을 켠 동안 사진 자료만 작은 그림 칸으로. 칸을 누르면 크게 보기(file-actions.js 공용 길), ⋯·우클릭·꾹 누르기는 자료 줄과 같은 메뉴.
@@ -260,7 +259,7 @@ async function wdRemoveDoc(docId,btn){
 // ORG-자료올리기: 자료 줄의 [+]·끌어다 놓기는 프로젝트 상세의 자료 [+]와 같은 자료실 올리기 창을 연다(library-upload.js).
 // 파일 올리기·AI 분류는 그 창이 하고, 올라온 자료는 이 조직에 바로 붙는다. 창을 열기 전에 자료실 화면 부품을 불러온다.
 async function wdAddDoc(files=[]){
-  const org=wdOrg;if(!org?.canEdit||!wdRecordCurrent(org.id)||!fullApp(wdRt))return;
+  const org=wdOrg;if(!org?.canEdit||!wdRecordCurrent(org.id))return;
   const loader=window.KPTUViewLoader;
   try{if(!loader?.load)throw new Error('no loader');if(!loader.isLoaded?.('library'))await loader.load('library')}catch{wdToast('업무 자료를 불러오지 못했어요.');return}
   if(!wdRecordCurrent(org.id)||wdOrg?.id!==org.id)return;
@@ -272,11 +271,9 @@ async function wdOpenAddMenu(btn){
   const org=wdOrg;if(!org?.canEdit||!btn||!wdRecordCurrent(org.id))return;
   let pick;try{pick=await import('./report-library-pick.js')}catch{void wdAddDoc();return}
   if(wdOrg?.id!==org.id)return;
-  const fromLibrary=()=>void pick.pickFromLibrary(btn,{column:'organization_id',targetId:org.id,onPick:docs=>{if(wdOrg?.id!==org.id||!wdOrg?.canEdit)return;void pick.attachTo({column:'organization_id',id:org.id},docs.map(d=>d.id))}});
-  if(!fullApp(wdRt)){fromLibrary();return}
-  pick.openAddMenu(btn,{device:()=>void wdAddDoc(),library:fromLibrary});
+  pick.openAddMenu(btn,{device:()=>void wdAddDoc(),library:()=>void pick.pickFromLibrary(btn,{column:'organization_id',targetId:org.id,onPick:docs=>{if(wdOrg?.id!==org.id||!wdOrg?.canEdit)return;void pick.attachTo({column:'organization_id',id:org.id},docs.map(d=>d.id))}})});
 }
-function wdBindDocDrop(){bindPlaceNotes(document.querySelector('#wdDocBody'),{rt:wdRt,refresh:()=>wdRefreshDocs(),unlinkName:()=>wdOrg?.name||'',organizationId:()=>wdTargetId});const zone=document.querySelector('#wdDocs');if(zone)bindDropTarget(zone,files=>void wdAddDoc(files),()=>fullApp(wdRt)&&!!wdOrg?.canEdit&&wdRecordCurrent(wdTargetId))}
+function wdBindDocDrop(){bindPlaceNotes(document.querySelector('#wdDocBody'),{rt:wdRt,refresh:()=>wdRefreshDocs(),unlinkName:()=>wdOrg?.name||'',organizationId:()=>wdTargetId});const zone=document.querySelector('#wdDocs');if(zone)bindDropTarget(zone,files=>void wdAddDoc(files),()=>!!wdOrg?.canEdit&&wdRecordCurrent(wdTargetId))}
 // UI-PC손맛묶음 ⑥(S56-52, 요청함 11/10 "파일 끌어놓기: 조직 보고 기록 칸"): PC에서 기록 표(#wdLog)에 파일을 놓으면 UX-먼저묻고뒤에처리대로
 // 놓자마자 '○○ 기록으로 남길까요? [취소][기록 남기기]'를 묻고, 고른 뒤에는 사업 보고 결과 칸 놓기와 같은 뒤처리 줄(meeting-drop-queue.mjs)이
 // 파일마다 기록 한 줄을 남긴다. 저장 길은 새로 만들지 않고 기록 입력칸 첨부(ORG-기록첨부)와 같은 saveUpdateWithFiles —

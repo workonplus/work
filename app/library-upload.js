@@ -2471,7 +2471,7 @@ bindPhotoTileMenus(list,{longPress:luTileLongPress});document.querySelector('#li
 // ✕는 찾는 글자를 비우고 닫는다(보이지 않는 거르기가 남지 않게). 글자가 들어 있으면(다른 화면이 채운 경우 포함) 찾기 칸은 열린 채다. PC 폭은 찾기 칸이 늘 보인다(CSS).
 let luDriveLine=null;
 // S69-20 ③: 폴더 안이면 그 폴더의 짝 드라이브 폴더로 연다(at). 앱 폴더·자료 연결이 바뀌면 서버에 '앞으로 같게'를 부탁한다(luLoadFolders 뒤 changed).
-function luDrive(){if(!luDriveLine)luDriveLine=mountLibraryDriveLine({api:luApi,esc:luEsc,at:()=>luInFolder&&!luTwoActive()?{folderId:luInFolder,trail:folderTrail(luFolders_,luInFolder).map(f=>f.name)}:{},onAppChanged:async()=>{await luLoadFolders();luRenderLibrary()}});return luDriveLine}
+function luDrive(){if(!luDriveLine)luDriveLine=mountLibraryDriveLine({api:luApi,esc:luEsc,enabled:luWrite,at:()=>luInFolder&&!luTwoActive()?{folderId:luInFolder,trail:folderTrail(luFolders_,luInFolder).map(f=>f.name)}:{},onAppChanged:async()=>{await luLoadFolders();luRenderLibrary()}});return luDriveLine}
 function luDriveSign(){return JSON.stringify([luFolders_.map(f=>[f.id,f.parent_id||'',f.name]),luFolderItems.map(i=>[i.document_id,i.folder_id]),(luDocuments||[]).length])}
 // SPEED117(요청 4488): 프로젝트 목록 읽기는 자료·폴더 읽기와 나란히(전에는 목록을 받은 뒤에야 자료 읽기 시작). 그리기는 모두 받은 뒤 한 번 그대로.
 // 첫 열기에 방금 다 읽었으면 곧이은 들어오기(라우터 on 'library')는 같은 읽기를 다시 보내지 않는다(KPTUViewLoader.justLoaded — 불러오기 바로 뒤 차례만).
