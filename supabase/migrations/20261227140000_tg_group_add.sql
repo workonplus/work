@@ -5,7 +5,7 @@ begin;
 --   2) public.app_tg_app_groups_open(uuid)           — Edge(서버 키)만. 일반 로그인을 확인한 사용자의 작업공간·연결 세션. 1시간 60번까지.
 --   3) public.app_tg_app_groups_put(uuid,jsonb)      — Edge(서버 키)만. 찾은 단체방 30개까지를 후보 표에.
 --   4) public.app_tg_contact_app_add_group(text,text) — 일반 로그인 주인만(위임 열쇠 거절). 60분 안 후보에서 고른 단체방 하나를 주소록 group 줄로. 휴지통 줄은 되살림.
---   5) public.app_tg_send_group_base(uuid)           — Edge(서버 키)만. 보내는 중인 일의 단체방 줄과 초안 때 센 인원수(보내기 직전 다시 세어 견줌).
+--   5) public.app_tg_send_group_base(uuid)           — Edge(서버 키)만. 사람이 WORK ON+에서 확인해 보내는 중인 일의 단체방 줄과 초안 때 센 인원수(보내기 직전 다시 세어 견줌).
 -- 안 하는 것: 기존 표·칸·정책·트리거·자료 변경, 기존 함수 교체, anon·PUBLIC 권한, Claude(위임 열쇠)가 단체방을 주소록에 넣는 길, 단체방을 대화의 "예"로 보내는 길, rtw_* 객체.
 -- 짝: docs/20261227140000_tg_group_add.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
@@ -174,6 +174,7 @@ grant execute on function public.app_tg_contact_app_add_group(text, text) to aut
 
 -- 보내는 중(sending)인 일의 단체방 줄마다 초안 때 텔레그램에서 센 인원수. Edge가 보내기 직전 다시 세어 20% 넘게 늘었으면 보내지 않는다(설계 4절).
 -- 인원수가 없으면(초안 때 확인 못 함) null — Edge는 그 방에 보내지 않는다.
+-- 사람이 WORK ON+ [보내기]를 누른 일(confirm_level strict·confirm_via app)만 답한다. 다른 길로 줄 선 단체방 일은 빈 답 — Edge는 텔레그램에 연결하지 않고 멈춘다(확인 함수와 겹으로).
 create function public.app_tg_send_group_base(p_job uuid)
 returns jsonb
 language sql
@@ -186,7 +187,7 @@ as $$
                               from pg_catalog.jsonb_array_elements(coalesce(s.preview -> 'recipients', '[]'::jsonb)) je(e)
                              where e ->> 'item_id' = i.id::text limit 1)) order by i.position), '[]'::jsonb)
     from public.app_tg_sends s join public.app_tg_send_items i on i.job_id = s.id
-   where s.id = p_job and s.status = 'sending' and i.peer_kind <> 'user'
+   where s.id = p_job and s.status = 'sending' and s.confirm_level = 'strict' and s.confirm_via = 'app' and i.peer_kind <> 'user'
 $$;
 revoke all on function public.app_tg_send_group_base(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.app_tg_send_group_base(uuid) to service_role;

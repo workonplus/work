@@ -635,14 +635,17 @@ export function createTgSendHandler(deps: TgSendDeps) {
       if (typeof put?.preview_text === "string") previewText = put.preview_text;
       checked = true;
     } catch (e) {
-      if (e instanceof Refusal) throw e;
+      // 단체방은 방·인원수를 확인해 미리 보기에 적지 못한 초안을 남기지 않는다(사람이 방 이름·인원을 보고 누르는 것이 조건) — 미리 보기 저장이 거절돼도 같다.
+      if (e instanceof Refusal) {
+        if (hasGroup) await cancel();
+        throw e;
+      }
       const name = tgErrorName(e);
       if (SESSION_DEAD.test(name)) {
         await svc("app_tg_send_session_lost", { p_workspace: ws }).catch(() => null);
         await cancel();
         throw new Refusal(409, "TG_NOT_CONNECTED");
       }
-      // 단체방은 방·인원수를 확인하지 못한 초안을 남기지 않는다(사람이 방 이름·인원을 보고 누르는 것이 조건).
       if (hasGroup) await cancel();
       if (FLOOD.test(name)) throw new Refusal(429, "TG_BLOCKED", { wait_seconds: waitSeconds(e, name) });
       log(`tg_prepare_${name}`);

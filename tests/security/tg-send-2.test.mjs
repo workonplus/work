@@ -37,7 +37,7 @@ const u = (id, extra = {}) => ({ id: String(id), accessHash: String(9000 + Numbe
 const ok = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 const PREVIEW = '텔레그램에서는 이렇게 보입니다\n받는 곳(2):\n- 홍길동 · A노조 위원장 (텔레그램: 홍길동 · …0101)\n────────\n가상 공지\n────────\n확인: ...';
-function fakeDb({ write = null, appConfirm = null, draftItems = null, claimItems = null, groupBase = null, groupsOpen = null } = {}) {
+function fakeDb({ write = null, appConfirm = null, draftItems = null, claimItems = null, groupBase = null, groupsOpen = null, previewPut = null } = {}) {
   const calls = [];
   const fn = async (url, init = {}) => {
     const auth = init.headers?.Authorization || '';
@@ -61,6 +61,7 @@ function fakeDb({ write = null, appConfirm = null, draftItems = null, claimItems
       recipients: [{ item_id: ITEM1, name: '홍길동', status: 'sending', reason: null }] });
     if (name === 'app_tg_send_draft_open') return ok({ draft_id: DRAFT, workspace_id: WS, confirm_level: 'normal', session_ct: SEALED,
       items: draftItems ?? [{ item_id: ITEM1, peer_kind: 'user', peer_id: '101', name: '홍길동', access_hash: '-5001' }, { item_id: ITEM2, peer_kind: 'user', peer_id: '102', name: '김가상', access_hash: '5002' }] });
+    if (name === 'app_tg_send_preview_put' && previewPut) return previewPut(body);
     if (name === 'app_tg_send_preview_put') return ok({ ok: true, preview_text: PREVIEW + '\n(채움)' });
     if (name === 'app_tg_send_claim') return ok({ ok: true, job_id: DRAFT, workspace_id: WS, text: '가상 공지', session_ct: SEALED,
       items: claimItems ?? [{ item_id: ITEM1, user_id: '101', peer_kind: 'user', name: '홍길동', access_hash: '-5001' }, { item_id: ITEM2, user_id: '102', peer_kind: 'user', name: '김가상', access_hash: '5002' }] });
@@ -224,6 +225,14 @@ test('단체방 초안: 방을 확인하지 못하면(없는 방·방송 채널�
     const db = fakeDb({ write: strictWrite, draftItems: ROOM_DRAFT }), tg = fakeTg({ connectError: Object.assign(new Error('x'), { errorMessage: 'NETWORK_TIMEOUT' }) });
     const res = await make(db, tg).handler(req('mcp-prepare', DELEGATED, { text: '가상', to: [{ contact_id: CONTACT }] }));
     assert.equal(res.status, 502);assert.ok(db.user().some((c) => c.body.p_tool === 'web2_tg_send_cancel'));
+  }
+  { // 방·인원수는 읽었지만 미리 보기에 적지 못하면(DB 거절·응답 없음): 사람이 볼 인원수가 없는 단체방 초안도 남기지 않는다
+    for (const previewPut of [() => ok({ message: 'NOT_FOUND' }, 404), () => ok({ message: 'x' }, 500)]) {
+      const db = fakeDb({ write: strictWrite, draftItems: ROOM_DRAFT, previewPut }), tg = fakeTg({ groups: { 880: ROOM } });
+      const res = await make(db, tg).handler(req('mcp-prepare', DELEGATED, { text: '가상', to: [{ contact_id: CONTACT }] }));
+      assert.ok(res.status >= 400);
+      assert.ok(db.user().some((c) => c.body.p_tool === 'web2_tg_send_cancel' && c.body.p_args.draft_id === DRAFT));assert.deepEqual(sends(tg), []);
+    }
   }
   // DB가 어긋난 초안(보통 등급·사람과 섞임·모르는 종류)을 주면 텔레그램에 연결하지 않고 안 보냄으로
   for (const [write, items] of [[null, ROOM_DRAFT], [strictWrite, [...ROOM_DRAFT, { item_id: ITEM2, peer_kind: 'user', peer_id: '102', name: '김가상', access_hash: '1' }]],

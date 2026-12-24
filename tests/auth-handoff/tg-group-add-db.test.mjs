@@ -187,6 +187,12 @@ test('tg group add db: plan, dry-run, apply, signed-in owner only, only groups j
    const claim=await svc('select public.app_tg_send_claim($1) r',[ok.job_id]);assert.equal(claim.ok,true);
    assert.deepEqual(claim.items.map(i=>[i.peer_kind,i.user_id,i.access_hash]),[['channel','21','-7001']]);
    assert.deepEqual(await base(ok.job_id),[{item_id:item,member_count:12}]);
+   // 사람이 WORK ON+에서 누른 일만 답한다: 확인 자리·등급이 다르게 적힌 일은 빈 답(Edge는 보내지 않고 멈춤).
+   await pool.query("update public.app_tg_sends set confirm_via='chat' where id=$1",[ok.job_id]);assert.deepEqual(await base(ok.job_id),[]);
+   await pool.query("update public.app_tg_sends set confirm_via='app',confirm_level='normal' where id=$1",[ok.job_id]);assert.deepEqual(await base(ok.job_id),[]);
+   await pool.query("update public.app_tg_sends set confirm_level='strict' where id=$1",[ok.job_id]);assert.deepEqual(await base(ok.job_id),[{item_id:item,member_count:12}]);
+   // 초안 때 인원수를 못 읽은 일은 null(Edge는 보내지 않음).
+   await pool.query("update public.app_tg_sends set preview='{}'::jsonb where id=$1",[ok.job_id]);assert.deepEqual(await base(ok.job_id),[{item_id:item,member_count:null}]);
    await finishAll();assert.deepEqual(await base(ok.job_id),[]);
   });
   await t.test('trash row comes back with its aliases; old finds are refused; 60 finds an hour',async()=>{
