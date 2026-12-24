@@ -200,7 +200,7 @@ test('합의서 모음: 나누기·합치기는 조항 목록을 통째로 갈�
  await expect(docPane.locator('[data-ag-piece-open]')).toHaveCount(5);
  await expect(pc.locator('.ag-lhead b')).toHaveText('제7조(연차휴가)');
  await expect(pc.locator('[data-ag-text]')).toHaveText('연차휴가는 법에서 정한 날수에 2일을 더한다.');
- expect(db.rpcs).toHaveLength(1);
+ await expect.poll(()=>db.rpcs.length).toBe(1); // 화면이 먼저 바뀌고 저장은 그 뒤에 간다 — 저장이 간 것을 기다려서 본다
  expect(db.rpcs[0]).toMatchObject({p_case_file_id:'f25',p_state:'ready',p_force:true,p_rule:1});
  expect(db.rpcs[0].p_pieces.map(p=>[p.article_no,p.title,p.edited_by_user])).toEqual([[null,'전문',false],['1','목적',false],['6','휴일근로수당',true],['7','연차휴가',true],['1','시행일',false]]);
  expect(db.rpcs[0].p_pieces[2].body).toBe('휴일에 일하면 통상임금의 100분의 150을 준다.');
@@ -209,6 +209,7 @@ test('합의서 모음: 나누기·합치기는 조항 목록을 통째로 갈�
  await expect(docPane.locator('[data-ag-piece-open]')).toHaveCount(4);
  await expect(pc.locator('.ag-lhead b')).toHaveText('제6조(휴일근로수당)');
  await expect(pc.locator('[data-ag-text]')).toContainText('제7조(연차휴가)');
+ await expect.poll(()=>db.rpcs.length).toBe(2);
  expect(db.rpcs[1].p_pieces[2].body).toBe('휴일에 일하면 통상임금의 100분의 150을 준다.\n제7조(연차휴가)\n연차휴가는 법에서 정한 날수에 2일을 더한다.');
  // [다시 나누기]: 고친 줄이 있으면 확인 한 번(취소하면 그대로), 확인하면 서버에 덮기(force)로 부른다.
  await docPane.locator('[data-ag-resplit]').click();
