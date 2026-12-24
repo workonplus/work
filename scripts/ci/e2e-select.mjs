@@ -129,6 +129,7 @@ export const SCREEN_VIEWS = new Map([
   ['life-plants-photo-day.spec.mjs', ['plants']],
   ['life-plant-asks.spec.mjs', ['plants']],
   ['life-plants-pieces.spec.mjs', ['plants']],
+  ['goal-tab.spec.mjs', ['goals']], // GOALS-TAB: 생활 › 준비(모양 파일 goals.css·life.css를 고쳐도 돈다)
 ]);
 // app/view-loader.js의 routeStyles 표에서 화면 이름 → 그 화면 모양 파일들.
 export function routeStylesOf(text = '') {

@@ -14,6 +14,7 @@ const panel = (id, label, inner) => { if (document.getElementById(id)) return; a
 panel('habitsView', '습관', '<div class="life-body" data-life-habits></div>');
 panel('wardrobeView', '옷장', '<div class="life-body" data-life-wardrobe></div>');
 panel('plantsView', '식물', '<div class="life-body" data-life-plants></div>');
+panel('goalsView', '준비', '<div class="life-body" data-life-goals></div>');
 
 let repeat = null;
 function enterHabits() {
@@ -32,7 +33,7 @@ async function enterWardrobe() {
 }
 // 이 화면을 떠나면 홈 줄이 다음에 열릴 때 서버 값을 다시 읽는다(여기서 칠한 칸이 홈 줄 칩에 바로 보이게).
 window.addEventListener('kptu:view-changed', event => {
-  if (['habits', 'wardrobe', 'plants'].includes(event.detail?.view)) return;
+  if (['habits', 'wardrobe', 'plants', 'goals'].includes(event.detail?.view)) return;
   if (repeat) window.dispatchEvent(new CustomEvent('kptu:repeat-stale'));
 });
 // 식물: 처음 여는 길은 view-loader(plants)가 life-plants.js를 불러 첫 그림까지 마친다. 다시 들어올 때는 그 모듈이 새로 읽는다.
@@ -40,9 +41,17 @@ async function enterPlants() {
   const box = document.querySelector('#plantsView [data-life-plants]');
   try { (await import('./life-plants.js')).enterPlants(); } catch (error) { console.error('life plants', error?.name || 'Error'); box?.replaceChildren(failEl({onRetry: enterPlants})); }
 }
+// 준비(GOALS-TAB): #goalsView 안의 주인은 goal-view.js 하나 — 여기서는 자리만 만들고 들어올 때 알린다.
+// 처음 여는 길은 view-loader(goals)가 goal-view.js를 불러 첫 그림까지 마친다. 다시 들어올 때는 그 모듈이 새로 읽는다.
+async function enterGoals() {
+  const box = document.querySelector('#goalsView [data-life-goals]');
+  try { (await import('./goal-view.js')).enterGoals(); } catch (error) { console.error('life goals', error?.name || 'Error'); box?.replaceChildren(failEl({onRetry: enterGoals})); }
+}
 window.KPTURouter?.on?.('habits', enterHabits);
+window.KPTURouter?.on?.('goals', enterGoals);
 window.KPTURouter?.on?.('wardrobe', enterWardrobe);
 window.KPTURouter?.on?.('plants', enterPlants);
 if (window.KPTURouter?.current === 'habits') enterHabits();
 if (window.KPTURouter?.current === 'wardrobe') void enterWardrobe();
 if (window.KPTURouter?.current === 'plants') void enterPlants();
+if (window.KPTURouter?.current === 'goals') void enterGoals();
