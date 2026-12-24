@@ -208,6 +208,44 @@ test('저장이 실패하면 되돌리고 알린다', async ({ page }) => {
   await expect(row(page, '강하늘')).toContainText('가상동 12번길 빵집');
 });
 
+test('새 경조사 저장이 실패해도 적은 것을 잃지 않는다 · 금액만 실패하면 저장된 경조사는 화면에 남는다(두 건이 되지 않게)', async ({ page }) => {
+  const { srv, errors } = await openOccasions(page, {});
+  await home(page).locator('[data-occ="add"]').click();
+  await layer(page).locator('#occName').fill('가짜 사람');
+  await layer(page).locator('#occDate').fill('2026-12-01');
+  await layer(page).locator('#occFPlace').fill('가짜 장소');
+  await layer(page).locator('#occFMemo').fill('가짜 메모 한 줄');
+  srv.state.fail.add('POST occasions');
+  await layer(page).locator('[data-occ="save"]').click();
+  await expect(notice(page)).toContainText('저장하지 못했어요');
+  // 쓰던 칸이 그대로 다시 열린다
+  await expect(layer(page).locator('.occ-layer-title')).toHaveText('새 경조사');
+  await expect(layer(page).locator('#occName')).toHaveValue('가짜 사람');
+  await expect(layer(page).locator('#occDate')).toHaveValue('2026-12-01');
+  await expect(layer(page).locator('#occFPlace')).toHaveValue('가짜 장소');
+  await expect(layer(page).locator('#occFMemo')).toHaveValue('가짜 메모 한 줄');
+  expect(srv.state.occasions).toHaveLength(0);
+  // 다시 누르면 저장 — 사람 줄은 앞에서 만든 한 줄을 그대로 쓴다
+  await layer(page).locator('[data-occ="save"]').click();
+  await expect.poll(() => srv.state.occasions.length).toBe(1);
+  expect(srv.state.people).toHaveLength(1);
+  await expect(layer(page)).toBeHidden();
+  await expect(row(page, '가짜 사람')).toHaveCount(1);
+  // 금액만 실패: 경조사는 서버에 들어갔으니 화면에도 남기고, 쓰던 칸을 다시 열지 않는다
+  await home(page).locator('[data-occ="add"]').click();
+  await layer(page).locator('#occName').fill('가짜 둘째');
+  await layer(page).locator('#occDate').fill('2026-12-05');
+  await layer(page).locator('#occFOut').fill('50000');
+  srv.state.fail.add('POST money');
+  await layer(page).locator('[data-occ="save"]').click();
+  await expect(notice(page)).toContainText('경조사는 저장했어요 · 금액은 저장하지 못했어요');
+  await expect(layer(page)).toBeHidden();
+  await expect(row(page, '가짜 둘째')).toHaveCount(1);
+  expect(srv.state.occasions).toHaveLength(2);
+  expect(srv.state.money).toHaveLength(0);
+  expect(errors).toEqual([]);
+});
+
 test('내 경조사: 받은 돈을 사람별로 적으면 그 사람의 지난 기록이 된다 · 사람 보기 · 합계', async ({ page }) => {
   const { srv, errors } = await openOccasions(page, SEED());
   await home(page).locator('[data-occ="past"]').click();

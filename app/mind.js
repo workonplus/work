@@ -10,7 +10,7 @@
 //   이 화면이 열려 있는 동안 그대로 두었다가 다시 열면 이어 쓴다(말없이 버리지 않음). 새로고침하면 사라진다(기기에 남기지 않는다).
 import {WORDS, PLACES, FIRST, HELPED, OTHERS, WHEN, OUT, CATS, MAX, TITLES, labelOf, dayKey, dayText, timeText, waiting, waitLine, pauseRow, newPause, controlRow, moodRow, phrasesOf, mineCount, keptIds, ownLines, candidates, lookOf, toggle, NOTICE_TEXT} from './mind-model.mjs';
 import {LINE_CATS, lineOf, lineKind, linePool, nextLine} from './mind-lines.mjs';
-import {readMind, addRow, editRow, dropRow, saveMood, deleteAllMind, readRemind, saveRemind} from './mind-data.js';
+import {readMind, addRow, editRow, dropRow, saveMood, deleteAllMind, readRemind, saveRemind, READ_CAP} from './mind-data.js';
 import {partStyles} from './part-styles.js';
 
 // 어느 화면에서나 열리는 겹이라 모양 파일을 이 모듈이 스스로 부른다(화면별 모양 목록에 기대지 않는다).
@@ -234,9 +234,10 @@ function removeRow(name, id, said = '삭제했어요') {
 }
 
 // ── 아래 창 ──
-function openPhrase(L, i) {
+// 저장이 실패하면 쓰던 글(keep)을 담아 같은 창을 다시 연다(쓴 글을 잃지 않게).
+function openPhrase(L, i, keep = null) {
   const rows = phrasesOf(L.cat, S.d.texts), p = i >= 0 ? rows[i] : null;
-  const sheet = openBottomSheet({id: 'mindPhraseSheet', label: labelOf(CATS, L.cat), html: `<div class="mind mind-sheet"><label class="mind-lb" for="mindPhrase">${esc(labelOf(CATS, L.cat))}</label><textarea class="mind-ta" data-autogrow="8" id="mindPhrase" rows="3" maxlength="${MAX.phrase}">${esc(p?.text || '')}</textarea>
+  const sheet = openBottomSheet({id: 'mindPhraseSheet', label: labelOf(CATS, L.cat), html: `<div class="mind mind-sheet"><label class="mind-lb" for="mindPhrase">${esc(labelOf(CATS, L.cat))}</label><textarea class="mind-ta" data-autogrow="8" id="mindPhrase" rows="3" maxlength="${MAX.phrase}">${esc(keep ?? (p?.text || ''))}</textarea>
     <div class="mind-footline">${p?.mine ? '<button type="button" class="danger" data-mind-sheet="del">삭제</button>' : ''}<span class="mind-sp"></span><button type="button" class="primary" data-mind-sheet="save">저장</button></div></div>`,
     onClick: button => {
       const act = button.dataset.mindSheet;
@@ -244,28 +245,36 @@ function openPhrase(L, i) {
         const body = sheet.panel.querySelector('#mindPhrase').value.trim().slice(0, MAX.phrase);
         if (!body) return;
         void sheet.close();
-        if (p?.mine) void patch('texts', p.id, {body}, {said: '내 말로 저장했어요'});
-        else void addTo('texts', {id: uid(), kind: 'phrase', tag: L.cat, slot: p ? p.slot : null, body, created_at: now().toISOString()}, {said: '내 말로 저장했어요'});
+        const sent = p?.mine ? patch('texts', p.id, {body}, {said: '내 말로 저장했어요'})
+          : addTo('texts', {id: uid(), kind: 'phrase', tag: L.cat, slot: p ? p.slot : null, body, created_at: now().toISOString()}, {said: '내 말로 저장했어요'});
+        void sent.then(ok => { if (!ok && top() === L) openPhrase(L, i, body); });
       } else if (act === 'del' && p?.mine) { void sheet.close(); void removeRow('texts', p.id); }
     }});
   sheet.panel.querySelector('#mindPhrase')?.focus({preventScroll: true});
 }
-function openOwn(L) {
-  const sheet = openBottomSheet({id: 'mindOwnSheet', label: '내 구절', html: `<div class="mind mind-sheet"><label class="mind-lb" for="mindOwnText">구절</label><textarea class="mind-ta" data-autogrow="8" id="mindOwnText" rows="3" maxlength="${MAX.own}"></textarea>
-    <label class="mind-lb" for="mindOwnSrc">누구 · 어디서</label><input class="mind-in" type="text" id="mindOwnSrc" maxlength="${MAX.source}">
+function openOwn(L, keep = null) {
+  const sheet = openBottomSheet({id: 'mindOwnSheet', label: '내 구절', html: `<div class="mind mind-sheet"><label class="mind-lb" for="mindOwnText">구절</label><textarea class="mind-ta" data-autogrow="8" id="mindOwnText" rows="3" maxlength="${MAX.own}">${esc(keep?.body || '')}</textarea>
+    <label class="mind-lb" for="mindOwnSrc">누구 · 어디서</label><input class="mind-in" type="text" id="mindOwnSrc" maxlength="${MAX.source}" value="${esc(keep?.source || '')}">
     <div class="mind-footline"><span class="mind-sp"></span><button type="button" class="primary" data-mind-sheet="save">저장</button></div></div>`,
     onClick: button => {
       if (button.dataset.mindSheet !== 'save') return;
       const body = sheet.panel.querySelector('#mindOwnText').value.trim().slice(0, MAX.own), source = sheet.panel.querySelector('#mindOwnSrc').value.trim().slice(0, MAX.source);
       if (!body) return;
       void sheet.close(); L.view = 'kept';
-      void addTo('texts', {id: uid(), kind: 'own', body, source: source || null, created_at: now().toISOString()}, {said: '담았어요'});
+      void addTo('texts', {id: uid(), kind: 'own', body, source: source || null, created_at: now().toISOString()}, {said: '담았어요'}).then(ok => { if (!ok && top() === L) openOwn(L, {body, source}); });
     }});
   sheet.panel.querySelector('#mindOwnText')?.focus({preventScroll: true});
 }
-// [모두 삭제]: 한 번 묻고 이 칸에 적은 것을 통째로 지운다(되돌릴 수 없음, 서버 함수).
+// [모두 삭제]: 몇 개가 지워지는지 보이고 한 번 물은 뒤 이 칸에 적은 것을 통째로 지운다(되돌릴 수 없음, 서버 함수).
+// 개수는 읽어 온 네 표의 줄 수. 읽기 상한에 닿은 표가 있으면 더 있을 수 있어 'n개 이상'으로 적는다(서버는 상한 없이 모두 지운다).
+function wipeCount() {
+  const names = Object.keys(READ_CAP), n = names.reduce((sum, name) => sum + list(name).length, 0);
+  return {n, more: names.some(name => list(name).length >= READ_CAP[name])};
+}
 async function wipeAll(anchor) {
-  if (!await askConfirm(anchor, {text: '마음챙김 칸에 적은 것을 모두 삭제해요. 되돌릴 수 없어요.', ok: '모두 삭제', danger: true})) return;
+  const {n, more} = wipeCount();
+  const text = n ? `마음챙김 칸에 적은 것 ${n}개${more ? ' 이상' : ''}를 모두 삭제해요. 되돌릴 수 없어요.` : '마음챙김 칸에 적은 것을 모두 삭제해요. 되돌릴 수 없어요.';
+  if (!await askConfirm(anchor, {text, ok: '모두 삭제', danger: true})) return;
   try { await deleteAllMind(S.rt); } catch (error) { fail(error); return; }
   closeAll(); S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; S.drafts = {pause: null, done: null}; S.remind = false;
   render(); notify('모두 삭제했어요'); window.dispatchEvent(new CustomEvent('kptu:mind-changed')); window.dispatchEvent(new CustomEvent('kptu:mind-remind', {detail: {on: false}}));
@@ -337,17 +346,26 @@ async function onClick(event) {
     case 'p-save': {
       const row = pauseRow(L.d, now());
       if (!row) return;
-      const whenText = labelOf(WHEN, L.d.when);
+      const whenText = labelOf(WHEN, L.d.when), draft = L.d;
       S.drafts.pause = null;
       pop();
       const ok = await addTo('pauses', {id: uid(), ...row, outcome: null, final: '', helped: [], created_at: now().toISOString()}, {said: `넣어 뒀어요 · ${whenText} 뒤 다시 보기`});
       if (ok) window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
+      // 저장 실패: 쓴 글을 버리지 않는다 — 초안을 되살리고, 다른 겹을 열지 않았으면 쓰던 겹을 다시 연다.
+      else if (S.state === 'ready' && !S.drafts.pause) { S.drafts.pause = draft; if (!S.layers.length) push({t: 'pause', d: draft}); }
       return;
     }
     case 'r-out': { const p = pauseOf(); if (p) { await patch('pauses', p.id, {outcome: v, helped: [...(p.first || [])], updated_at: now().toISOString()}, {said: OUT[v]}); window.dispatchEvent(new CustomEvent('kptu:mind-changed')); } return; }
     case 'r-edit': { const p = pauseOf(); if (!p) return; L.edit = true; L.text = p.outcome === 'edit' ? p.final : p.reply; break; }
     case 'r-cancel': L.edit = false; break;
-    case 'r-edit-save': { const p = pauseOf(); if (!p) return; L.edit = false; await patch('pauses', p.id, {outcome: 'edit', final: String(L.text || '').trim().slice(0, MAX.reply), ...(p.outcome ? {} : {helped: [...(p.first || [])]}), updated_at: now().toISOString()}, {said: OUT.edit}); window.dispatchEvent(new CustomEvent('kptu:mind-changed')); return; }
+    case 'r-edit-save': {
+      const p = pauseOf(); if (!p) return;
+      L.edit = false;
+      const ok = await patch('pauses', p.id, {outcome: 'edit', final: String(L.text || '').trim().slice(0, MAX.reply), ...(p.outcome ? {} : {helped: [...(p.first || [])]}), updated_at: now().toISOString()}, {said: OUT.edit});
+      if (ok) window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
+      else if (S.layers.includes(L)) { L.edit = true; render(); } // 저장 실패: 고치던 글(L.text) 그대로 고치는 칸을 다시 연다
+      return;
+    }
     case 'r-help': { const p = pauseOf(); if (p) void patch('pauses', p.id, {helped: toggle(p.helped || [], v)}); return; }
     case 'copy': { const p = pauseOf(); if (p) void copy(p.outcome === 'edit' ? p.final : p.reply); return; }
     case 'p-del': { const id = L?.id; pop(); await removeRow('pauses', id); window.dispatchEvent(new CustomEvent('kptu:mind-changed')); return; }
@@ -358,8 +376,11 @@ async function onClick(event) {
       const t = layerEl.querySelector('#mindDid')?.value.trim().slice(0, MAX.did);
       const row = controlRow({...L.d, did: t ? [...L.d.did, t] : L.d.did}, now());
       if (!row) return;
-      L.d = S.drafts.done = {what: '', did: [], next: '', outside: ''};
-      void addTo('controls', {id: uid(), ...row, created_at: now().toISOString()}, {said: '적어 뒀어요'});
+      const draft = {...L.d, did: t ? [...L.d.did, t] : L.d.did}, blank = {what: '', did: [], next: '', outside: ''};
+      L.d = S.drafts.done = blank;
+      const ok = await addTo('controls', {id: uid(), ...row, created_at: now().toISOString()}, {said: '적어 뒀어요'});
+      // 저장 실패: 쓴 글을 버리지 않는다 — 그사이 새로 적기 시작하지 않았으면 칸에 되살린다.
+      if (!ok && S.state === 'ready' && S.drafts.done === blank && !blank.what && !blank.did.length && !blank.next && !blank.outside) { Object.assign(blank, draft); render(); }
       return;
     }
     case 'c-del': void removeRow('controls', v); return;

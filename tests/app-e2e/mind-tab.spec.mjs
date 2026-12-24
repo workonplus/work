@@ -142,13 +142,69 @@ test('폰 412: 오늘 마음 저장(하루 한 줄) · 저장 실패면 되돌�
   await expect(layer(page).locator('.mind-row')).toHaveCount(2);
   await expect(layer(page).locator('.mind-row').nth(1)).toContainText('피곤함 · 뿌듯함');
   await layer(page).locator('[data-mind="back"]').first().click();
-  // 실패: 두 칸 저장이 실패하면 목록에서 빠지고 알림
+  // 실패: 두 칸 저장이 실패하면 목록에서 빠지고 알림, 쓴 글은 칸에 그대로 → 다시 저장하면 들어간다
   await home(page).locator('[data-mind="open"][data-v="done"]').click();
   await layer(page).locator('#mindWhat').fill('가짜 실패 일');
+  await layer(page).locator('#mindNext').fill('가짜 다음 일');
   srv.state.fail.add('POST controls');
   await layer(page).locator('[data-mind="c-save"]').click();
   await expect(page.getByText('저장하지 못했어요')).toBeVisible();
   await expect(layer(page).locator('.mind-ctrl')).toHaveCount(1);
+  await expect(layer(page).locator('#mindWhat')).toHaveValue('가짜 실패 일');
+  await expect(layer(page).locator('#mindNext')).toHaveValue('가짜 다음 일');
+  await layer(page).locator('[data-mind="c-save"]').click();
+  await expect(layer(page).locator('.mind-ctrl')).toHaveCount(2);
+  await expect(layer(page).locator('#mindWhat')).toHaveValue('');
+  expect(srv.state.controls[0]).toMatchObject({ what: '가짜 실패 일', next: '가짜 다음 일' });
+});
+
+test('폰 412: 저장이 실패해도 쓴 글을 잃지 않는다 — 잠깐 멈춤은 쓰던 겹이 다시 열리고, 고쳐 쓰기·내 말은 쓰던 칸이 다시 열린다', async ({ page }) => {
+  const { srv, errors } = await openMind(page, SEED());
+  // 잠깐 멈춤 [넣어 두기] 실패 → 같은 글로 겹이 다시 열림 → 다시 누르면 저장
+  await home(page).locator('[data-mind="open-pause"]').click();
+  await layer(page).locator('#mindSaid').fill('가짜 잃으면 안 되는 말');
+  await layer(page).locator('#mindReply').fill('가짜 잃으면 안 되는 답');
+  srv.state.fail.add('POST pauses');
+  await layer(page).locator('[data-mind="p-save"]').click();
+  await expect(page.getByText('저장하지 못했어요')).toBeVisible();
+  await expect(layer(page).locator('.mind-layer-title')).toHaveText('잠깐 멈춤');
+  await expect(layer(page).locator('#mindSaid')).toHaveValue('가짜 잃으면 안 되는 말');
+  await expect(layer(page).locator('#mindReply')).toHaveValue('가짜 잃으면 안 되는 답');
+  expect(srv.state.pauses).toHaveLength(2);
+  await layer(page).locator('[data-mind="p-save"]').click();
+  await expect.poll(() => srv.state.pauses.length).toBe(3);
+  expect(srv.state.pauses[0]).toMatchObject({ said: '가짜 잃으면 안 되는 말', reply: '가짜 잃으면 안 되는 답' });
+  await expect(layer(page)).toBeHidden();
+  // 저장된 뒤 새로 열면 빈 칸(초안이 남지 않음)
+  await home(page).locator('[data-mind="open-pause"]').click();
+  await expect(layer(page).locator('#mindSaid')).toHaveValue('');
+  await page.goBack();
+  await expect(layer(page)).toBeHidden();
+  // 다시 보기 [고쳐 씀] 저장 실패 → 고치던 글 그대로 고치는 칸
+  await home(page).locator('[data-mind="review"]').first().click();
+  await layer(page).locator('[data-mind="r-edit"]').click();
+  await layer(page).locator('#mindEdit').fill('가짜 고치던 답');
+  srv.state.fail.add('PATCH pauses');
+  await layer(page).locator('[data-mind="r-edit-save"]').click();
+  await expect(layer(page).locator('#mindEdit')).toHaveValue('가짜 고치던 답');
+  await layer(page).locator('[data-mind="r-edit-save"]').click();
+  await expect.poll(() => srv.state.pauses.some(p => p.final === '가짜 고치던 답')).toBe(true);
+  await expect(layer(page).locator('#mindEdit')).toHaveCount(0);
+  await page.goBack();
+  await expect(layer(page)).toBeHidden();
+  // 이렇게 말해보기 [저장] 실패 → 쓰던 글로 아래 창이 다시 열림
+  await home(page).locator('[data-mind="open"][data-v="practice"]').click();
+  await layer(page).locator('[data-mind="pr-cat"][data-v="refuse"]').click();
+  await layer(page).locator('[data-mind="pr-edit"][data-v="0"]').click();
+  const sheet = page.locator('#mindPhraseSheet');
+  await sheet.locator('#mindPhrase').fill('가짜 쓰던 내 말');
+  srv.state.fail.add('POST texts');
+  await sheet.locator('[data-mind-sheet="save"]').click();
+  await expect(sheet.locator('#mindPhrase')).toHaveValue('가짜 쓰던 내 말');
+  await sheet.locator('[data-mind-sheet="save"]').click();
+  await expect.poll(() => srv.state.texts.some(t => t.body === '가짜 쓰던 내 말')).toBe(true);
+  await expect(sheet).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test('폰 412: 두 칸 적기 — 그렇지 않은 것에는 할 일로 바꾸는 단추가 없고, 저장하면 목록에', async ({ page }) => {
@@ -204,7 +260,7 @@ test('폰 412: 이렇게 말해보기(내 말로 고쳐 저장) · 곁에 둘 �
   expect(await over(page)).toBeLessThanOrEqual(0);
 });
 
-test('폰 412: 마음챙김 돌아보기는 횟수만 · [모두 삭제]는 한 번 묻고 통째로 지운다', async ({ page }) => {
+test('폰 412: 마음챙김 돌아보기는 횟수만 · [모두 삭제]는 몇 개인지 보이고 한 번 물은 뒤 통째로 지운다', async ({ page }) => {
   const { srv } = await openMind(page, SEED());
   await home(page).locator('[data-mind="open"][data-v="look"]').click();
   await expect(layer(page).locator('.mind-layer-title')).toHaveText('마음챙김 돌아보기');
@@ -215,7 +271,9 @@ test('폰 412: 마음챙김 돌아보기는 횟수만 · [모두 삭제]는 한 
   expect(bars).toHaveLength(1);
   await layer(page).locator('[data-mind="back"]').first().click();
   await home(page).locator('[data-mind="wipe"]').click();
-  await expect(page.getByText('마음챙김 칸에 적은 것을 모두 삭제해요. 되돌릴 수 없어요.')).toBeVisible();
+  // 지워질 개수 = 멈춘 글 2 + 두 칸 1 + 오늘 마음 1 + 담은 말 1
+  await expect(page.getByText('마음챙김 칸에 적은 것 5개를 모두 삭제해요. 되돌릴 수 없어요.')).toBeVisible();
+  await expect(page.locator('.kptu-ask')).toHaveCount(1);
   expect(srv.state.wiped).toBe(0);
   await page.locator('.kptu-ask button', { hasText: '모두 삭제' }).click();
   await expect.poll(() => srv.state.wiped).toBe(1);

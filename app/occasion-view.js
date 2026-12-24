@@ -282,8 +282,12 @@ async function saveNew(L) {
     S.d.occasions = [...S.d.occasions, o];
     if (!mine && r.out != null) S.d.money = [...S.d.money, await addRow('money', {id: uid(), occasion_id: o.id, person_id: p.row.id, dir: 'out', amount: r.out}, S.rt)];
   } catch (error) {
-    if (o) drop('occasions', o.id);
-    render(); fail(error); return;
+    // 저장 실패: 적은 것을 버리지 않고, 서버에 들어간 것은 화면에도 남긴다(다시 넣어 두 건이 되지 않게).
+    console.error('occasion', error?.name || 'Error');
+    if (o) { if (S.view === 'sum') S.view = 'up'; render(); notify('경조사는 저장했어요 · 금액은 저장하지 못했어요', {error: true}); return; }
+    render(); notify('저장하지 못했어요', {error: true});
+    if (!S.layers.length) push(L); // 쓰던 칸 그대로 다시 연다
+    return;
   }
   if (S.view === 'sum') S.view = 'up';
   render();

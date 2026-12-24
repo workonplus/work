@@ -8,6 +8,8 @@ const wsId = rt => rt?.context?.read?.()?.workspace?.id || '';
 const one = rows => { if (!Array.isArray(rows) || rows.length !== 1) throw new Error('저장하지 못했어요.'); return rows[0]; };
 const write = (rt, path, method, body) => rt.api(path, {method, prefer: 'return=representation', body, singleFlight: false});
 
+// 한 번에 읽는 줄 수 상한(표마다). 화면이 '모두 삭제' 개수를 셀 때 상한에 닿았는지 본다.
+export const READ_CAP = Object.freeze({pauses: 1000, controls: 300, moods: 400, texts: 700});
 // 모두 읽기. 표가 아직 없으면 null. 돌려줌 {pauses, controls, moods, texts}(새 것이 위).
 export async function readMind(rt = window.KPTURuntime) {
   const ws = wsId(rt);
@@ -15,10 +17,10 @@ export async function readMind(rt = window.KPTURuntime) {
   const q = `workspace_id=eq.${enc(ws)}`;
   try {
     const [pauses, controls, moods, texts] = await Promise.all([
-      rt.api(`${T('pauses')}?${q}&select=id,said,place,first,fact,took,other,unfair,reply,final,review_at,outcome,helped,created_at&order=created_at.desc&limit=1000`),
-      rt.api(`${T('controls')}?${q}&select=id,day,what,did,next,outside,created_at&order=day.desc,created_at.desc&limit=300`),
-      rt.api(`${T('moods')}?${q}&select=day,words,line&order=day.desc&limit=400`),
-      rt.api(`${T('texts')}?${q}&select=id,kind,tag,slot,line_id,body,source,created_at&order=created_at.desc&limit=700`),
+      rt.api(`${T('pauses')}?${q}&select=id,said,place,first,fact,took,other,unfair,reply,final,review_at,outcome,helped,created_at&order=created_at.desc&limit=${READ_CAP.pauses}`),
+      rt.api(`${T('controls')}?${q}&select=id,day,what,did,next,outside,created_at&order=day.desc,created_at.desc&limit=${READ_CAP.controls}`),
+      rt.api(`${T('moods')}?${q}&select=day,words,line&order=day.desc&limit=${READ_CAP.moods}`),
+      rt.api(`${T('texts')}?${q}&select=id,kind,tag,slot,line_id,body,source,created_at&order=created_at.desc&limit=${READ_CAP.texts}`),
     ]);
     if (![pauses, controls, moods, texts].every(Array.isArray)) throw new Error('불러오지 못했어요.');
     return {pauses, controls, moods, texts};
