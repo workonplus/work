@@ -1,0 +1,143 @@
+/* GOALS-TAB(확정 docs/design/approved/goals-tab.md): 생활 › 준비 칸. 틀은 생활 공통 두 칸(.lw, life.css) 그대로, 여기에는 이 칸의 줄·상자 모양만 둔다.
+   글자 크기·단추 높이는 기준값(--ds-*)만. 빨강 없음(늦어도 탓하지 않음): 지난 날짜는 흐린 글자, '하는 중'은 누런빛, '됨'은 초록빛. */
+#appView #goalsView{ box-sizing:border-box; min-width:0; min-height:70dvh; } /* 빈 칸도 어디서나 좌우로 밀 수 있게(생활 다른 칸과 같음) */
+#appView #goalsView .life-body{ padding:0 0 var(--ds-bar-touch); }
+.gl{ --gl-ok-ink:var(--ds-goal-ok-ink); --gl-ok-bg:var(--ds-goal-ok-bg); --gl-mid-ink:var(--ds-goal-over-ink); --gl-mid-bg:var(--ds-goal-over-bg); }
+.gl .lw-list{ padding:0 var(--ds-gap-bar); box-sizing:border-box; }
+.gl-head{ display:flex; align-items:center; justify-content:flex-end; min-height:var(--ds-bar-touch); }
+#appView .gl .gl-add{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
+.gl-list{ background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-box); overflow:hidden; }
+.gl-row{ display:flex; align-items:center; min-width:0; }
+.gl-row + .gl-row{ border-top:var(--ds-line-width) solid var(--kptu-border); }
+.gl-row.is-on{ background:var(--kptu-primary-soft); }
+#appView .gl .gl-open{ flex:1 1 0; height:auto; line-height:1.4; display:flex; align-items:flex-start; gap:var(--ds-button-gap,8px); min-width:0; padding:9px 10px; text-align:left; color:var(--kptu-ink); background:none; border:0; border-radius:0; white-space:normal; }
+.gl-main{ flex:1 1 0; min-width:0; display:block; }
+.gl-nm{ display:block; font-size:var(--ds-text-row); font-weight:var(--ds-weight-medium); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gl-mt{ display:block; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); color:var(--kptu-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gl-dd{ flex:none; font-size:var(--ds-text-row); font-weight:var(--ds-weight-strong); font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right; }
+.gl-dd small{ display:block; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); color:var(--kptu-muted); }
+.gl-row-acts{ flex:none; display:flex; padding-right:4px; }
+.gl-fold{ margin-top:8px; }
+.gl-fold > summary{ list-style:none; cursor:pointer; display:flex; align-items:center; gap:4px; padding:6px 8px; color:var(--kptu-muted); font-size:var(--ds-text-meta); border-radius:var(--ds-radius-control); }
+.gl-fold > summary::-webkit-details-marker{ display:none; }
+.gl-fold > summary::before{ content:"›"; display:inline-block; }
+.gl-fold[open] > summary::before{ transform:rotate(90deg); }
+
+/* 한 장 */
+.gl .gl-top{ display:flex; align-items:center; gap:4px; min-width:0; min-height:var(--ds-bar-touch); position:sticky; top:0; z-index:2; background:var(--kptu-bg); }
+.gl-name{ flex:1 1 0; min-width:0; margin:0; font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gl-tag{ flex:none; padding:0 4px; font-size:var(--ds-tab-text); line-height:16px; color:var(--kptu-muted); border:var(--ds-line-width) solid var(--kptu-border-strong); border-radius:var(--ds-tag-radius); white-space:nowrap; }
+.gl-one{ max-width:820px; padding-bottom:var(--ds-gap-pane,16px); }
+.gl-hero{ display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; margin:0; padding:2px 2px 8px; }
+.gl-hero b{ font-size:var(--ds-text-title); font-weight:var(--ds-weight-strong); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.gl-hero span{ color:var(--kptu-muted); font-size:var(--ds-text-row); overflow-wrap:anywhere; }
+.gl-sec{ margin-top:10px; }
+.gl-sh{ display:flex; align-items:center; gap:6px; min-height:var(--ds-compact-height-sm); padding:0 2px; }
+.gl-sh.gl-sub{ margin-top:6px; }
+.gl-h{ margin:0; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); color:var(--kptu-muted); white-space:nowrap; }
+.gl-r{ margin-left:auto; display:flex; align-items:center; gap:2px; flex:none; }
+#appView .gl .gl-sm,.gl-sheet .gl-sm{ min-height:var(--ds-compact-height-sm); padding:0 6px; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); color:var(--kptu-muted); white-space:nowrap; flex:none; }
+#appView .gl .gl-sm.gl-strong{ color:var(--kptu-ink); font-weight:var(--ds-weight-medium); }
+.gl-box{ background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-box); overflow:hidden; }
+.gl-ln{ display:flex; align-items:center; gap:8px; min-height:38px; padding:6px 8px 6px 10px; min-width:0; }
+.gl-ln + .gl-ln,.gl-grp + .gl-ln,.gl-ln + .gl-grp,.gl-ln + .gl-late{ border-top:var(--ds-line-width) solid var(--kptu-border); }
+.gl-tx{ flex:1 1 0; min-width:0; font-size:var(--ds-text-row); overflow-wrap:anywhere; }
+.gl-tx small{ display:block; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+#appView .gl .gl-tx-btn{ flex:1 1 0; min-width:0; padding:0; text-align:left; color:var(--kptu-ink); background:none; border:0; white-space:normal; font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); line-height:1.4; min-height:0; }
+.gl-ln.is-done .gl-tx{ color:var(--kptu-faint); text-decoration:line-through; }
+.gl-faint{ color:var(--kptu-faint); }
+.gl-link{ color:var(--kptu-ink); text-decoration:none; }
+#appView .gl .gl-ck{ flex:none; display:inline-flex; align-items:center; justify-content:center; width:20px; min-width:0; height:20px; min-height:0; padding:0; border:1.5px solid var(--kptu-border-strong); border-radius:5px; background:none; color:var(--gl-ok-ink); font-size:var(--ds-text-row); }
+#appView .gl .gl-ck.is-on{ background:var(--gl-ok-bg); border-color:var(--gl-ok-ink); }
+#appView .gl .gl-pick{ flex:none; }
+#appView .gl .gl-x{ flex:none; color:var(--kptu-muted); }
+
+/* 단계: 세로 줄 */
+.gl-tl{ padding:8px 10px 4px; }
+.gl-st{ position:relative; display:flex; gap:10px; padding-bottom:10px; }
+.gl-st::before{ content:""; position:absolute; left:6.5px; top:16px; bottom:-2px; width:1px; background:var(--kptu-border-strong); }
+.gl-st:last-child::before{ display:none; }
+.gl-dot{ position:relative; z-index:1; flex:none; box-sizing:border-box; width:14px; height:14px; margin-top:2px; border-radius:50%; border:1.5px solid var(--kptu-border-strong); background:var(--kptu-surface); }
+.gl-st.is-done .gl-dot{ background:var(--gl-ok-ink); border-color:var(--gl-ok-ink); }
+.gl-st.is-now .gl-dot{ border-color:var(--kptu-ink); border-width:4px; }
+.gl-st-in{ flex:1 1 0; min-width:0; }
+.gl-sn{ font-size:var(--ds-text-row); font-weight:var(--ds-weight-medium); }
+#appView .gl .gl-sn.gl-tx-btn{ flex:none; font-weight:var(--ds-weight-medium); display:inline; }
+.gl-st.is-done .gl-sn{ color:var(--kptu-muted); font-weight:var(--ds-weight-regular); }
+.gl-st.is-next .gl-sn{ font-weight:var(--ds-weight-regular); }
+.gl-sm-t{ font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+.gl-dts{ display:flex; flex-wrap:wrap; gap:0 4px; margin-top:1px; }
+#appView .gl .gl-dt{ flex:none; line-height:1.4; display:inline-flex; align-items:center; gap:4px; min-height:var(--ds-chip-row-height); padding:0 6px; margin-left:-6px; border:0; border-radius:var(--ds-radius-control); background:none; color:var(--kptu-ink); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.gl-k{ color:var(--kptu-muted); }
+#appView .gl .gl-dt.is-na,#appView .gl .gl-dt.is-past{ color:var(--kptu-faint); }
+.gl-cal{ color:var(--kptu-muted); }
+
+/* 점검: 세 칸 단추(붙은 네모) */
+.gl-grp{ padding:5px 10px 3px; font-size:var(--ds-tab-text); color:var(--kptu-faint); background:var(--kptu-surface-subtle); }
+.gl-s3{ flex:none; display:inline-flex; border:var(--ds-line-width) solid var(--kptu-border-strong); border-radius:6px; overflow:hidden; }
+#appView .gl .gl-s3{ gap:0; padding:0; background:none; border:var(--ds-line-width) solid var(--kptu-border-strong); border-radius:6px; overflow:hidden; }
+#appView .gl .gl-s3 > *{ flex:none; min-width:0; height:var(--ds-chip-row-height); min-height:var(--ds-chip-row-height); padding:0 6px; border:0; border-radius:0; box-shadow:none; background:none; color:var(--kptu-faint); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); white-space:nowrap; }
+#appView .gl .gl-s3 > * + *{ border-left:var(--ds-line-width) solid var(--kptu-border-strong); }
+#appView .gl .gl-s3 > [aria-pressed=true]{ color:var(--ds-pick-ink); background:var(--ds-pick-bg); font-weight:var(--ds-weight-medium); }
+#appView .gl .gl-s3 > .gl-s3-1[aria-pressed=true]{ color:var(--gl-mid-ink); background:var(--gl-mid-bg); }
+#appView .gl .gl-s3 > .gl-s3-2[aria-pressed=true]{ color:var(--gl-ok-ink); background:var(--gl-ok-bg); }
+
+/* 진도 */
+#appView .gl .gl-pn{ flex:1 1 90px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--ds-text-row); }
+.gl-pbar{ flex:2 1 60px; height:6px; border-radius:3px; background:var(--kptu-primary-soft); overflow:hidden; }
+.gl-pbar i{ display:block; height:100%; background:var(--gl-ok-ink); opacity:.7; }
+.gl-pv{ flex:none; width:78px; text-align:right; font-size:var(--ds-text-meta); color:var(--kptu-muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.gl-pm{ flex:none; display:inline-flex; }
+#appView .gl .gl-step{ width:var(--ds-compact-height-sm); min-width:0; height:var(--ds-compact-height-sm); min-height:var(--ds-compact-height-sm); padding:0; border:0; border-radius:var(--ds-radius-control); background:none; color:var(--kptu-muted); font-size:var(--ds-text-head); }
+.gl-late{ display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:6px 8px 6px 10px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+.gl-sc{ width:100%; border-collapse:collapse; font-size:var(--ds-text-meta); font-variant-numeric:tabular-nums; }
+.gl-sc th,.gl-sc td{ padding:5px 4px; text-align:right; border-top:var(--ds-line-width) solid var(--kptu-border); white-space:nowrap; }
+.gl-sc th{ font-weight:var(--ds-weight-regular); color:var(--kptu-faint); border-top:0; }
+.gl-sc th:first-child,.gl-sc td:first-child{ text-align:left; padding-left:10px; }
+.gl-sc th:last-child,.gl-sc td:last-child{ padding-right:10px; }
+
+/* 지원한 곳: 폰은 두 줄, 1100px부터 표 */
+#appView .gl .gl-ap{ display:block; flex:none; height:auto; line-height:1.4; width:100%; padding:7px 10px; border:0; border-radius:0; background:none; text-align:left; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); white-space:normal; }
+#appView .gl .gl-ap + .gl-ap{ border-top:var(--ds-line-width) solid var(--kptu-border); }
+#appView .gl .gl-ap.gl-ap-hd{ display:none; }
+.gl-ap-w{ display:none; }
+.gl-ap-n{ display:block; }
+.gl-a1{ display:flex; gap:6px; align-items:baseline; }
+.gl-a1 .gl-nm{ flex:0 1 auto; }
+.gl-a2{ display:block; font-size:var(--ds-text-meta); color:var(--kptu-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (min-width:1100px){
+  .gl-aps{ display:grid; grid-template-columns:minmax(90px,1.1fr) minmax(70px,1fr) 124px 78px minmax(120px,2fr); }
+  #appView .gl .gl-aps .gl-ap,#appView .gl .gl-aps .gl-ap.gl-ap-hd{ display:contents; }
+  .gl-aps .gl-ap > .gl-ap-w,.gl-aps .gl-ap-hd > span{ display:block; padding:7px 8px; border-top:var(--ds-line-width) solid var(--kptu-border); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gl-aps .gl-ap > :first-child{ padding-left:10px; }
+  .gl-aps .gl-ap-hd > span{ border-top:0; padding-top:5px; padding-bottom:5px; color:var(--kptu-faint); font-size:var(--ds-tab-text); }
+  .gl-ap-n{ display:none; }
+}
+
+/* 넓은 화면: 목록 좁게 + 한 장 넓게(한 장이 본문이다) */
+@media (min-width:761px){
+  #appView #goalsView .life-body:has(> .lw.has-detail){ padding-bottom:0; }
+  .gl.has-detail .lw-list{ flex:0 0 300px; }
+  .gl.has-detail .lw-detail{ flex:1 1 0; }
+  .gl .gl-top{ background:var(--kptu-bg); }
+}
+@media (min-width:761px) and (max-width:1099px){ .gl.has-detail{ display:flex; } }
+@media (min-width:1100px){ .gl.has-detail{ grid-template-columns:minmax(260px,340px) minmax(0,1fr); } }
+
+/* 판 */
+.gl-sheet .gl-sheet-h{ margin:0 0 8px; padding:0 6px; font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); }
+.gl-sheet .gl-f{ display:flex; flex-direction:row; align-items:center; gap:8px; margin:8px 0; padding:0 6px; text-align:left; font-weight:var(--ds-weight-regular); }
+.gl-sheet .gl-lb{ flex:none; width:64px; margin:0; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); text-align:left; }
+.gl-sheet .gl-f input,.gl-sheet .gl-find,.gl-sheet .gl-sc5 input{ flex:1 1 0; min-width:0; box-sizing:border-box; height:38px; padding:0 8px; border:var(--ds-line-width) solid var(--kptu-border-strong); border-radius:var(--ds-radius-control); background:var(--kptu-surface); color:var(--kptu-ink); font-size:var(--ds-habit-input-text); }
+.gl-sheet .gl-find{ display:block; width:calc(100% - 12px); margin:0 6px 8px; }
+.gl-sheet .gl-chips{ flex:1 1 0; display:flex; flex-wrap:wrap; gap:0 2px; min-width:0; }
+.gl-sheet .gl-acts{ display:flex; justify-content:flex-end; align-items:center; gap:6px; margin-top:12px; padding:0 6px; }
+.gl-sheet .gl-acts .gl-left{ margin-right:auto; }
+.gl-sheet .gl-sc5{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin:8px 0; padding:0 6px; }
+.gl-sheet .gl-sc5 label{ display:flex; flex-direction:column; gap:3px; margin:0; font-size:var(--ds-tab-text); font-weight:var(--ds-weight-regular); color:var(--kptu-muted); }
+.gl-sheet .gl-sc5 input{ width:100%; text-align:right; }
+.gl-sheet .gl-pick-list{ max-height:50dvh; overflow:auto; }
+.gl-sheet .gl-pick-list > *{ display:block; flex:none; height:auto; line-height:1.4; width:100%; min-height:var(--ds-compact-height); padding:0 8px; border:0; border-radius:var(--ds-radius-control); background:none; text-align:left; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (hover:hover){ #appView .gl .gl-open:hover,#appView .gl .gl-dt:hover,#appView .gl .gl-ap:hover,.gl-sheet .gl-pick-list > :hover{ background:var(--kptu-primary-soft); } }
+/* 줄 전체가 버튼인 것(목록 줄·지원한 곳 줄·글 줄·날짜)은 줄이 곧 누르는 범위라, 공용 글자 버튼의 덧댄 누르는 범위(::after)를 두지 않는다(상자 밖으로 넘치지 않게). */
+#appView .gl :is(.gl-open,.gl-ap,.gl-tx-btn,.gl-dt)::after,.gl-sheet .gl-pick-list > ::after{ content:none; }

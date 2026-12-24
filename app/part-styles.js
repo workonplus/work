@@ -28,6 +28,8 @@ export const PART_STYLES = Object.freeze({
   'tree-icons': ['./folder-tree.css'],
   'list-edit': ['./list-edit.css'],
   'google-tasks': ['./google-tasks.css'],
+  // MIND-TAB ③: 어느 화면에서나 열리는 잠깐 멈춤 겹(mind.js)
+  'mind': ['./mind.css'],
   'task-files': ['./google-tasks.css'],
   'todo-radar': ['./todo-radar.css'],
   'record-window-view': ['./weekly-org-lines.css'],

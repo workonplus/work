@@ -14,6 +14,7 @@ const staticRule=(section.match(/body\.kptu-mobile-keyboard :is\(([^)]*(?:\([^)]
 // 숨김 목록 밖에 두는 것과 그 까닭(셀렉터 앞부분으로 찾음).
 const exempt=[
  ['.modal','팝업 창 바탕(칸이 그 안에 있음). 자판 위에서 끝나게 bottom만 맞춘다'],
+ ['.mind-layer','마음챙김 겹(쓰는 칸이 그 안에 있음, MIND-TAB). 자판 위에서 끝나게 bottom만 맞춘다(mind.css)'],
  ['.modal-action-footer','팝업 아래 버튼 줄: 자판이 열리면 data-keyboard-open으로 제자리 흐름(base-ui.css)'],
  ['#profileView .tgc-actions','보낼 글 확인 단추 줄: 자기 칸(.tgc) 안에서만 붙고 그 칸에는 쓰는 칸이 없다(입력칸은 그 아래라 덮지 않음)'],
  ['.kptu-select-inset','보이지 않는 높이 재기 막대'],
@@ -35,6 +36,7 @@ const exempt=[
  ['#lockView[data-lk-full]','잠금 숫자 판 전체 화면(쓰는 칸 없음, 자판 안 열림 — S67-76)'],
  ['.opening-view','처음 여는 화면을 받는 동안 본문을 덮는 회색 빈 줄(쓰는 칸 없음, 쓰던 칸에 커서가 있으면 덮지 않음 — SPEEDNAV, opening-view.mjs)'],
  ['#appView #basketView .nbw.nbw-full','노트 보드 전체 화면 보기(S69-33, Esc·뒤로가기 = 끝냄)'],
+ ['.occ-layer','생활 › 경조사 겹(화면 한 겹: 폰은 하단바 위까지, 자판이 열리면 occasions.css가 아래를 0으로 내려 화면을 채우고 안쪽 칸이 스크롤된다 — 쓰는 칸을 덮는 붙박이 줄이 아님)'],
 ];
 function bottomRules(){
  const out=[];

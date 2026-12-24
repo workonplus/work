@@ -1,0 +1,58 @@
+// MIND-TAB: 생활 › 마음챙김 칸의 서버 길(표 app_mind_pauses·controls·moods·texts, migration 20261226130000).
+// 전체 기능('full_app') 작업공간의 주인만 읽고 쓴다 — 서버(RLS)가 거절한다. 화면은 여기 한 곳으로만 표를 부른다(tests/security/mind-tab-isolation.test.mjs).
+// 모든 저장은 서버. 기기 저장 없음. 다른 화면·보고·찾기·공유는 이 표를 읽지 않는다.
+const T = name => `/rest/v1/app_mind_${name}`, enc = encodeURIComponent;
+// 표가 아직 없음(DB 적용 전) 또는 허용이 없어 거절됨 → 칸을 그리지 않는다.
+export const mindMissing = error => /\b(404|PGRST205|42P01)\b/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`);
+const wsId = rt => rt?.context?.read?.()?.workspace?.id || '';
+const one = rows => { if (!Array.isArray(rows) || rows.length !== 1) throw new Error('저장하지 못했어요.'); return rows[0]; };
+const write = (rt, path, method, body) => rt.api(path, {method, prefer: 'return=representation', body, singleFlight: false});
+
+// 모두 읽기. 표가 아직 없으면 null. 돌려줌 {pauses, controls, moods, texts}(새 것이 위).
+export async function readMind(rt = window.KPTURuntime) {
+  const ws = wsId(rt);
+  if (!ws) return null;
+  const q = `workspace_id=eq.${enc(ws)}`;
+  try {
+    const [pauses, controls, moods, texts] = await Promise.all([
+      rt.api(`${T('pauses')}?${q}&select=id,said,place,first,fact,took,other,unfair,reply,final,review_at,outcome,helped,created_at&order=created_at.desc&limit=1000`),
+      rt.api(`${T('controls')}?${q}&select=id,day,what,did,next,outside,created_at&order=day.desc,created_at.desc&limit=300`),
+      rt.api(`${T('moods')}?${q}&select=day,words,line&order=day.desc&limit=400`),
+      rt.api(`${T('texts')}?${q}&select=id,kind,tag,slot,line_id,body,source,created_at&order=created_at.desc&limit=700`),
+    ]);
+    if (![pauses, controls, moods, texts].every(Array.isArray)) throw new Error('불러오지 못했어요.');
+    return {pauses, controls, moods, texts};
+  } catch (error) { if (mindMissing(error)) return null; throw error; }
+}
+export const addRow = async (name, row, rt = window.KPTURuntime) => one(await write(rt, T(name), 'POST', {...row, workspace_id: wsId(rt)}));
+export const editRow = async (name, id, patch, rt = window.KPTURuntime) => one(await write(rt, `${T(name)}?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}`, 'PATCH', patch));
+export async function dropRow(name, id, rt = window.KPTURuntime) { one(await write(rt, `${T(name)}?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}`, 'DELETE')); }
+// 오늘 마음: 하루 한 줄. 있으면 고치고 없으면 넣는다(서버가 작업공간·날짜 칸 고치기를 막아 합쳐 넣기를 쓰지 않는다).
+export async function saveMood(row, rt = window.KPTURuntime) {
+  const at = `${T('moods')}?workspace_id=eq.${enc(wsId(rt))}&day=eq.${enc(row.day)}`;
+  const got = await write(rt, at, 'PATCH', {words: row.words, line: row.line, updated_at: new Date().toISOString()});
+  if (Array.isArray(got) && got.length === 1) return got[0];
+  return one(await write(rt, T('moods'), 'POST', {...row, workspace_id: wsId(rt)}));
+}
+// 모두 삭제: 내 작업공간의 네 표 줄을 한 번에 지운다(서버 함수, 되돌릴 수 없음). 돌려줌 지운 줄 수.
+export const deleteAllMind = (rt = window.KPTURuntime) => rt.api('/rest/v1/rpc/app_mind_delete_all', {method: 'POST', body: {}, singleFlight: false});
+// 알림 켬(설정 한 줄, 기본 꺼짐). 표가 아직 없으면 null. 줄이 없으면 false.
+export async function readRemind(rt = window.KPTURuntime) {
+  const ws = wsId(rt);
+  if (!ws) return false;
+  try { const rows = await rt.api(`${T('prefs')}?workspace_id=eq.${enc(ws)}&select=remind&limit=1`); return Array.isArray(rows) && rows[0]?.remind === true; }
+  catch (error) { if (mindMissing(error)) return null; throw error; }
+}
+export async function saveRemind(on, rt = window.KPTURuntime) {
+  const at = `${T('prefs')}?workspace_id=eq.${enc(wsId(rt))}`, body = {remind: !!on, updated_at: new Date().toISOString()};
+  const got = await write(rt, at, 'PATCH', body);
+  if (Array.isArray(got) && got.length === 1) return got[0].remind === true;
+  return one(await write(rt, T('prefs'), 'POST', {...body, workspace_id: wsId(rt)})).remind === true;
+}
+// 아직 다시 보지 않은 글의 id와 다시 볼 때만(받은 말·답은 읽지 않는다). 표가 없으면 null.
+export async function readWaitTimes(rt = window.KPTURuntime) {
+  const ws = wsId(rt);
+  if (!ws) return [];
+  try { const rows = await rt.api(`${T('pauses')}?workspace_id=eq.${enc(ws)}&outcome=is.null&select=id,review_at&order=review_at.asc&limit=200`, {singleFlight: false}); return Array.isArray(rows) ? rows : []; }
+  catch (error) { if (mindMissing(error)) return null; throw error; }
+}
