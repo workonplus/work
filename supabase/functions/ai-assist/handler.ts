@@ -138,7 +138,7 @@ import {
 } from "./ledger-candidates.ts";
 import {
   AUTO_ENDED_COMMITMENTS, AUTO_ENDED_DAYS, AUTO_KNOWN_DAYS, AUTO_KNOWN_RECORDS, AUTO_MAX_OUTPUT_TOKENS, AUTO_OPEN_COMMITMENTS, AUTO_OUR_KNOWN_DAYS, AUTO_SOURCE_KINDS,
-  AUTO_TIMEOUT_MS, autoMaterial, buildAutoBatch, type AutoExtra, type AutoSource, type AutoTopic, type KnownRecord, type OurKnown,
+  AUTO_TIMEOUT_MS, autoMaterial, buildAutoBatch, stampRoom, type AutoExtra, type AutoSource, type AutoTopic, type KnownRecord, type OurKnown,
   CALL_FROM_ISO, CALL_KNOWN_DAYS, stripPhones,
   LEDGER_AUTO_INSTRUCTIONS, LEDGER_AUTO_SCHEMA, packAuto, type PackedAuto, parseLedgerAuto, sendable, sourceKey, web2Location,
 } from "./ledger-auto.ts";
@@ -1976,7 +1976,9 @@ async function readAutoRuns(ctx: Ctx, nowMs: number): Promise<AutoRunInfo> {
 }
 
 // 아직 안 본 글의 id(종류별). 본문은 받지 않는다(요청 #4954: 예전에는 켠 날 뒤 글을 본문까지 다 받은 뒤 처리 표와 견줘 거의 다 버렸다).
-// 보는 범위(종류마다 최근 200·50·20줄)와 거르는 조건은 DB 함수 app_auto_ledger_unseen(20261223090000)이 정한다. 부른 사람의 로그인·RLS로 읽는다.
+// 거르는 조건과 한 번에 주는 수(종류마다 200·50·20줄)는 DB 함수 app_auto_ledger_unseen이 정한다. 부른 사람의 로그인·RLS로 읽는다.
+// 20261227090000부터는 '안 본 것'을 먼저 골라 오래된 것부터 준다(요청 #4991: 예전에는 최근 200줄·오래된 20건 '안'에서만 골라, 밀린 글과 21번째 개인본이 끝내 빠졌다).
+// 그 migration 전의 함수여도 답 모양은 같아 그대로 돈다.
 type Unseen = { ids: Map<string, string[]>; partial: boolean };
 async function readUnseen(ctx: Ctx, sinceIso: string): Promise<Unseen> {
   const from = (iso: string) => new Date(Math.max(Date.parse(sinceIso), Date.parse(iso))).toISOString();
@@ -2547,12 +2549,12 @@ async function runLedgerAuto(ctx: Ctx, deps: RadarDeps): Promise<Response> {
   const since = new Date(runs.floorMs).toISOString();
   const unseen = await readUnseen(ctx, since);
   const loaded = await loadAutoSources(ctx, since, unseen, deps.log);
-  const fresh = [...loaded.sources, ...loaded.stampOnly];
-  // 글이 빈 주간보고 개인본은 AI에 보내지 않고(packAuto가 뺌) 실행이 일어날 때 처리 표에만 적는다(설계 4.5).
-  const stampOnly = fresh.filter((s) => s.kind === "weekly_personal" && !s.text);
-  const packedResult = packAuto(fresh);
+  // AI에 보내지 않고 실행이 일어날 때 처리 표에만 적는 것(요청 #4991 ③): 비교 기준이 없거나 바뀐 줄이 없는 주간보고 개인본(설계 4.5)과
+  // 옮긴 뒤 고치지 않은 하루 기록(DAY-합치기). 예전에는 하루 기록이 글이 있다는 이유로 재료에 섞여 처음 한 번 AI에 갔다.
+  const stampOnly = loaded.stampOnly;
+  const packedResult = packAuto(loaded.sources);
   const packed = packedResult.packed;
-  const partial = loaded.partial || packedResult.partial;
+  const partial = loaded.partial || packedResult.partial || stampRoom(packed, stampOnly).length < stampOnly.length;
   // 새로 볼 원문이 없으면 실행도 AI도 없다(하루 횟수에 세지 않음).
   if (!packed.length) return json({ ok: true, kind: "ledger_auto", skipped: true, partial });
   const budget = await checkBudget(ctx, "ledger_auto", started, config.price);
