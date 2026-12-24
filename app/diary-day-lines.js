@@ -1,4 +1,4 @@
-// DAY-타임라인(요청 #4520, 고른 안 docs/design/approved/day-timeline.md): 하루 기록 날짜 화면의 [글｜그날 줄] 탭 중 '그날 줄' 칸.
+// DAY-타임라인(요청 4520번, 고른 안 docs/design/approved/day-timeline.md): 하루 기록 날짜 화면의 [글｜그날 줄] 탭 중 '그날 줄' 칸.
 // 그날 기록을 `시각 · 종류 글자 · 한 줄`로 시간순으로 보여 주기만 한다(쓰기·고치기·지우기 없음). 줄 목록은 day-timeline-model.mjs 한 곳.
 // - 서버 줄: 읽기 함수 app_day_lines(내 작업공간 하나, 앱 잠금·운영자 기능·원장 S2는 서버가 거름 — 화면은 받은 줄만 그린다).
 // - Google 일정·끝낸 할 일: 원본이 Google이라 '그날 맥락'·업무일지와 같은 읽기(diary-context.js 주 단위 기억, journal-data.js)로 받는다.
@@ -9,6 +9,7 @@
 //   원장(사건·결정·약속)·사업 기록 줄·업데이트는 보기만: 누르면 그 자리에서 펼친다(원장 화면·고치기 칸은 없다, AGENTS.md 2절).
 import {timelineLines, groupCounts, visibleLines} from './day-timeline-model.mjs';
 import {waitHtml, emptyHtml, failHtml} from './wait-state.js';
+import {chevHtml} from './fold-chevron.mjs';
 import {bindSideSwipe} from './side-swipe.js';
 import {claimGesture} from './gesture-claim.js';
 
@@ -75,7 +76,7 @@ export function createDayLines(ctx) {
     const main = opens ? `<button type="button" class="row-act ddl-line" data-ddl-open="${esc(line.key)}" aria-label="${esc(name)} 열기">${inner}</button>`
       : more ? `<button type="button" class="row-act ddl-line" data-ddl-more="${esc(line.key)}" aria-expanded="${String(on)}" aria-label="${esc(name)} 펼치기">${inner}</button>`
       : `<span class="ddl-line">${inner}</span>`;
-    const fold = opens && more ? `<button type="button" class="icon-btn ddl-fold" data-ddl-more="${esc(line.key)}" aria-expanded="${String(on)}" aria-label="${esc(name)} 펼치기"><span aria-hidden="true">▸</span></button>` : '';
+    const fold = opens && more ? `<button type="button" class="icon-btn ddl-fold" data-ddl-more="${esc(line.key)}" aria-expanded="${String(on)}" aria-label="${esc(name)} 펼치기">${chevHtml(false)}</button>` : '';
     return `<li class="ddl-row" data-ddl-row="${esc(line.key)}" data-ddl-group="${esc(line.group)}"><div class="ddl-head">${main}${fold}</div>${more ? `<p class="ddl-more"${on ? '' : ' hidden'}>${esc(line.more)}</p>` : ''}</li>`;
   };
   function draw(day, read, state) {

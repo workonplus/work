@@ -51,7 +51,7 @@ export async function readDayContext(day, rt = window.KPTURuntime) {
   return {entries, failed:[events.status === 'rejected' && 'events', meetings.status === 'rejected' && 'meetings'].filter(Boolean)};
 }
 
-// DAY-타임라인(요청 #4520): '그날 줄' 탭이 쓰는 그날 일정 원본 줄(같은 주 단위 기억 — 그날 맥락과 한 번만 읽는다). 못 읽으면 던진다.
+// DAY-타임라인(요청 4520번): '그날 줄' 탭이 쓰는 그날 일정 원본 줄(같은 주 단위 기억 — 그날 맥락과 한 번만 읽는다). 못 읽으면 던진다.
 export async function readDayEvents(day, rt = window.KPTURuntime) {
   return eventsOn(await weekRead(rt, weekStart(day)).events, day).filter(event => event?.status !== 'cancelled');
 }
