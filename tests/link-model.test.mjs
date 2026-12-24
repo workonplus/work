@@ -64,6 +64,8 @@ test('#4977 지워진 밑줄·메모의 글 사본 가림: 달려 있던 노트�
   assert.equal(rowTitle(gone({}), {locked: true}), '잠긴 노트'); // 제목·글 대신
   assert.equal(rowTitle({type: 'highlight', state: 'live', homeType: 'telegram', quote: 'x'}, {locked: true}), '잠김');
   assert.equal(rowTitle({type: 'reading', state: 'gone', title: '가상 글'}), '지워진 글 · 가상 글');
+});
+
 // 저장한 글 끝점(설계 14절): 직접 쓴 글은 그 노트와 같은 기록, 나머지는 저장한 글 한 줄. 노트 ↔ 저장한 글은 새 연결 표로 간다.
 test('저장한 글 줄의 끝점과 줄 글자', () => {
   assert.deepEqual(endpointOfReading({id: 'r1', origin: 'direct', note_id: null}), {type: 'reading', ref: 'r1'});
