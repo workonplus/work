@@ -58,7 +58,7 @@ const routeStyles={
   files:['./od-link.css','./folder-tree.css','./source-chips.css','./folder-dest-sheet.css','./files.css','./row-swipe.css','./folder-look.css','./marquee-select.css','./ui-standard.css'],
   updates:['./release-notes.css','./update-news.css','./small-form-modal.css','./ui-standard.css'],
   whatsnew:['./update-news.css','./ui-standard.css'],
-  review:['./review-report.css','./folder-tree.css','./folder-look.css','./basket-picker.css','./ed-doc.css','./ui-standard.css'],
+  review:['./review-report.css','./review-keep.css','./folder-tree.css','./folder-look.css','./basket-picker.css','./ed-doc.css','./ui-standard.css'],
   feedback:['./feedback.css','./ui-standard.css'],
   signups:['./signups.css','./ui-standard.css'],
   // BLOG ③: 운영자 [블로그](?view=blog). 올리기 고르기·설정 창은 small-form-modal.css.

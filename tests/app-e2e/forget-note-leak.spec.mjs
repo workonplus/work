@@ -111,10 +111,12 @@ for(const width of [412,1280])test(`[노트 열기 ›]·뒤로가기·앞으로
     await remind(page,kind).locator('[data-fam-open]').click();
     await expect(noteDetail()).toBeVisible();
     await noteClean(page);
-    // 뒤로가기 = 노트 목록, 앞으로 = 그 노트(같은 화면 칸 안에서 오감).
+    // 뒤로가기 = 누른 줄이 있던 잊지 말기(표준 동작 B1). 화면을 처음 연 칸에서는 아직 노트 목록으로 간다(전부터 있던 것, 따로 고침).
+    // 이 시험이 지키는 것은 어느 쪽에 닿든 그 쪽 모양만 보이는 것. 앞으로 = 그 노트.
+    const first=kind==='work';
     await page.goBack();
     await expect(noteDetail()).toBeHidden();
-    await noteClean(page);
+    if(first)await noteClean(page);else await forgetSettled(page);
     await page.goForward();
     await expect(noteDetail()).toBeVisible();
     await noteClean(page);
