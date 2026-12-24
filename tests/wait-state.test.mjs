@@ -157,7 +157,7 @@ test('옮긴 화면은 공용 부품을 쓴다', () => {
     'google-tasks.js', 'workplace-detail.js', 'quick-links.js', 'arsenal.js', 'team.js', 'meeting-round-detail.js', 'calendar-day-items.js', 'forget-list.js' /* S52-20: 정리함 목록의 기다림·없음은 한 목록(forget-list.js)이 그린다 */,
     // 2차
     'data-freshness.js', 'global-search.js', 'calendar-list-view.js', 'calendar-interactions-v2.js', 'calendar-plus.js', 'project-system-v3.js',
-    'basket-manual-link.js', 'business-area-fields.js', 'home-quick.js', 'workflow-ai-v3.js',
+    'basket-manual-link.js', 'business-area-fields.js', 'home-quick.js',
     'journal-hwpx.js', 'journal-weekly.js', 'photo-share.js', 'telegram-feed.js', 'diary.js']) {
     assert.match(read(rel), /from '\.\/wait-state\.js';/, rel);
   }
@@ -241,7 +241,7 @@ test('3차로 옮긴 화면은 공용 없음 부품을 쓴다', () => {
   // 옛 모양 파일(즉시 실행 함수)은 창에 둔 같은 부품(window.KPTUWait)을 쓴다.
   // S62-16 PROFILE-없음칸제목: 프로필 담당조직 칸은 제목 없는 '없음' 대신 제목 + 안내 + [조직 관리로](connect-note.mjs)라 빠졌다.
   // 요청 #4513: 조직 목록(suborganizations.js)은 빈 칸·기다림·실패를 모두 공용 부품에서 바로 가져온다(위 목록으로 옮김).
-  for (const rel of ['library-upload.js', 'task-layout.js', 'workplace-report.js']) {
+  for (const rel of ['library-upload.js', 'workplace-report.js']) {
     assert.match(read(rel), /globalThis\.KPTUWait\?\.emptyHtml\?\.\(/, rel);
   }
 });

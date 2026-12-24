@@ -95,16 +95,8 @@
   "star": 0,
   "body": 1
  },
- "app/task-layout.js": {
-  "star": 2,
-  "body": 0
- },
  "app/team.js": {
   "star": 2,
-  "body": 0
- },
- "app/workflow-ai-v3.js": {
-  "star": 1,
   "body": 0
  },
  "app/workplace-detail.js": {
