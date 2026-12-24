@@ -385,6 +385,20 @@
 #appView #photosView .photos-face{ position:relative; display:block; flex:none; width:64px; aspect-ratio:1/1; overflow:hidden; border-radius:50%; background:var(--kptu-surface-subtle); }
 #appView #photosView .photos-face img{ position:absolute; max-width:none; }
 #appView #photosView .photos-face.is-square{ width:100%; border-radius:6px; }
+/* PHOTO-더하기 P4b 비슷한 사진 정리(A①): 묶음마다 남길 한 장 크게 + 나머지 작게. 이유 줄은 높이를 늘 잡아 둔다. 테두리·작은 글자만(굵은 카드 없음). */
+#appView #photosView .photos-alike{ margin:0 0 var(--ds-gap-pane); padding:0 0 var(--ds-gap-pane); border-bottom:1px solid var(--kptu-border); }
+#appView #photosView .photos-alike-head{ display:flex; align-items:center; justify-content:space-between; gap:var(--ds-gap-bar); }
+#appView #photosView .photos-alike-head .photos-pp-head{ margin:4px 0; }
+#appView #photosView button.row-act.photos-alike-del{ color:var(--kptu-danger); }
+#appView #photosView .photos-alike-body{ display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:var(--ds-gap-bar); align-items:start; max-width:720px; }
+#appView #photosView .photos-alike-rest{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--ds-gap-bar); }
+#appView #photosView .photos-alike-cell{ position:relative; display:block; width:100%; aspect-ratio:1/1; padding:0; overflow:hidden; border:1px solid var(--kptu-border); border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); cursor:pointer; }
+#appView #photosView .photos-alike-cell img{ display:block; width:100%; height:100%; object-fit:cover; }
+#appView #photosView .photos-alike-cell.is-keep{ border:2px solid var(--kptu-accent); cursor:default; }
+#appView #photosView .photos-alike-cell.is-drop img{ opacity:.72; }
+#appView #photosView .photos-alike-mark{ position:absolute; left:4px; top:4px; padding:0 5px; border-radius:var(--ds-radius-control); background:var(--kptu-surface); color:var(--kptu-ink); font-size:var(--ds-text-meta); line-height:1.5; }
+#appView #photosView .photos-alike-cell.is-drop .photos-alike-mark{ color:var(--kptu-danger); }
+#appView #photosView .photos-alike-why{ margin:2px 0 0; min-height:1.5em; font-size:var(--ds-text-meta); line-height:1.5; color:var(--kptu-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #appView #photosView .photos-pp-head{ margin:14px 0 4px; font-size:var(--ds-text-meta,12px); font-weight:var(--ds-weight-medium,500); color:var(--kptu-ink); }
 #appView #photosView .photos-pp-head small{ margin-left:5px; font-size:inherit; font-weight:400; color:var(--kptu-muted); }
 #appView #photosView .photos-pps{ display:grid; grid-template-columns:repeat(auto-fill,minmax(82px,1fr)); gap:8px 4px; }

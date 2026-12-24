@@ -55,6 +55,7 @@ import {filesDeviceKind, PHONE_WIDTH_QUERY} from './files-sources-model.mjs';
 import {zoomOf, stepZoom, canStep, groupMonths, pickReps, yearSampleMonths, stripCount} from './photo-zoom-model.mjs';
 import {featureShown, featuresNow, hasFeature} from './my-features.js';
 import {PEOPLE_FEATURE} from './photo-people-model.mjs';
+import {ALIKE_FILTER} from './photo-alike-groups-model.mjs';
 import {LIFE_FEATURE} from './menu-model.mjs';
 import {openPhotoStrip, closePhotoStrip, photoStripOpen, photoStripNote, photoStripRefresh, photoStripReload, photoStripDrop, photoStripPaintBar, photoStripWordsChanged, photoStripPlantsChanged} from './photo-strip.js';
 import {UNDO_MS, shareFileName, stripFailText} from './photo-viewer-model.mjs';
@@ -141,7 +142,8 @@ const MARK_SVG = {onedrive:brandIconSvg('onedrive', {size:11}),
 // 도구 줄 맨 앞 고르기 상자 [사진 ▾] 하나(고른 이름이 상자 글자). 자료실 [폴더 ▾]·사업 보고 [주 단위 ▾]와 같은 공용 고르기 상자(select, 열리는 목록은 select-menu.js).
 // 보기·거르기 상자는 맨 위 줄 단추 자리(아래 srcBox, S70-57·S71-25)에 있다.
 const viewOptions = TABS.map(v => `<option value="${v}">${TAB_TEXT[v]}</option>`).join('');
-const filterOptions = Object.entries(FILTER_TEXT).map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+// '비슷한 사진'(alike)은 처음 목록에 없다 — 서버 허용이 있는 작업공간의 [사진] 보기에서만 paintAlikeOption이 넣는다.
+const filterOptions = Object.entries(FILTER_TEXT).filter(([v]) => v !== ALIKE_FILTER).map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
 // S70-57(명진 11/26 "메뉴별 검색창은 '<메뉴>에서 찾기'로 통일 / 검색창은 하나로만"): 화면 첫 줄 제목 '사진'은 없앴다 — 폰 틀은 앱 머리 줄(화면 이름 '사진' + 찾기 돋보기),
 // PC 틀은 상단 줄 위치. 맨 위 줄 단추 자리(screen-find.js 상자 — PC 상단 줄 찾기 칸 오른쪽, 폰 틀 앱 머리 줄 오른쪽)에 산다. 누르기는 이 화면(srcBox에 직접).
 // S71-25 PHOTO-머리한줄(사용자 결정 11/26 시안 확정): 사진 위쪽은 그 한 줄뿐 — [W] 사진 · [사진 ▾] · [전체 ▾] …… 순서 · 가져올 곳 · 찾기 · ⋯.
@@ -947,6 +949,7 @@ function retryStalled() {
 }
 // 빠른 이동 막대의 달 눈금(거르기마다 한 번).
 async function loadBar(r) {
+  if (filter === ALIKE_FILTER) return; // 비슷한 사진 보기에는 달 눈금이 없다(폰 앱은 모르는 거르기 값을 거절한다)
   const want = filter, u = useSrc();
   if (monthsFor === want) return;
   monthsFor = want;
@@ -1115,6 +1118,7 @@ function* fromEdge(edge, sel) {
 // [사진] 목록 그리기. 처음이거나 목록이 줄었으면 통째로, 늘었으면 뒤에 이어 붙인다(받은 그림 그대로).
 function paintList(opts) { return keepPhotoMenus(() => paintListNow(opts)); }
 function paintListNow({full = false} = {}) {
+  if (alikeShown()) return; // 비슷한 사진 보기는 photo-alike.js가 그린다(한 화면 한 그리기)
   if (tab === 'all' && level !== 'day') return; // 월·연 보기는 renderZoom이 그린다(한 화면 한 그리기)
   const g = listGate();
   if (g) { rendered = 0; renderedIds = []; body.innerHTML = g; paintRail(); return; }
@@ -1599,6 +1603,8 @@ function keepPhotoMenus(paint) { return photoMenusMade ? keepMenus([folderMenu, 
 function render(opts) { return keepPhotoMenus(() => renderNow(opts)); }
 // join = 찾은 사진이 이미 보이면 다시 그리지 않고 더하기만(늦게 온 구글 드라이브).
 function renderNow({join = false} = {}) {
+  // '비슷한 사진' 거르기는 [사진] 보기에서만 뜻이 있다(달력 등에서는 전체로 본다 — 저장한 값은 그대로).
+  if (filter === ALIKE_FILTER && tab !== 'all') filter = 'all';
   h$('[data-photos-view]').value = tab;
   paintTools(); paintSortButton();
   paintOd(); paintBodyPinch();
@@ -1610,6 +1616,7 @@ function renderNow({join = false} = {}) {
   if (tab === 'folders') { paintRail(); renderFolders(); return; }
   if (tab === 'albums') { paintRail(); renderAlbums(); return; }
   if (tab === PEOPLE_TAB) { paintRail(); renderPeople(); return; }
+  if (filter === ALIKE_FILTER) { select.stop(); paintSelect(); paintRail(); renderAlike(); return; }
   if (level !== 'day') { select.stop(); paintSelect(); paintRail(); renderZoom(); return; }
   // LOAD-끝있는불러오기: 화면·탭으로 돌아오면 실패한 불러오기는 다시(실패 글 대신 회색 빈 줄부터).
   if (failed && !loading) { failed = ''; autoAgain = true; }
@@ -1623,8 +1630,8 @@ const albumSizing = () => tab === 'albums' && !album;
 const headMenuEmpty = () => tab === 'calendar' || (tab === PEOPLE_TAB && !people?.photos()); // 사람 목록에는 ⋯에 넣을 것(크기)이 없다
 function paintTools() {
   h$('[data-photos-filter]').hidden = tab !== 'all' && tab !== 'calendar';
-  paintPeopleOption();
-  h$('[data-photos-sort]').hidden = tab === 'calendar' || tab === 'trash' || tab === PEOPLE_TAB || tucked();
+  paintPeopleOption(); paintAlikeOption();
+  h$('[data-photos-sort]').hidden = tab === 'calendar' || tab === 'trash' || tab === PEOPLE_TAB || tucked() || alikeShown();
   h$('[data-photos-src-pick]').hidden = tab === PEOPLE_TAB || tucked(); // [사람]은 폰 사진만이라 가져올 곳을 고르지 않는다
   h$('[data-photos-head-more]').hidden = headMenuEmpty();
   paintSrcProblem(); paintNewest(); paintSize(); paintBurstButton();
@@ -1741,7 +1748,7 @@ function placeRail() {
 // 막대가 보이는 달: 찾는 중이면 찾은 사진의 달만.
 const railBar = () => (photoQ ? foundBar : bar);
 function paintRail() {
-  const on = tab === 'all' && level === 'day' && anyUse() && railBar().length > 1 && !select.active && listSort() === DEFAULT_SORT;
+  const on = tab === 'all' && level === 'day' && !alikeShown() && anyUse() && railBar().length > 1 && !select.active && listSort() === DEFAULT_SORT;
   rail.hidden = !on;
   rail.querySelectorAll('.photos-rail-year').forEach(el => el.remove());
   if (!on) { railStop(); railHover = false; rail.classList.remove('is-awake'); markOff(); return; }
@@ -4331,7 +4338,7 @@ function paintPeopleOption() {
   if (on && tab === PEOPLE_TAB) sel.value = tab;
 }
 // 처음 들어올 때 허용 목록을 받는다(메뉴가 이미 물었으면 그 답). 답이 늦으면 온 뒤 보기 상자를 맞춘다.
-function knowPeople() { const o = owner; return hasFeature(rt, PEOPLE_FEATURE).then(() => { if (o !== ownerScope(rt)) return; peopleKnown = true; paintPeopleOption(); if ((tab === PEOPLE_TAB || oldShotsWanted()) && !entering) render(); }); }
+function knowPeople() { const o = owner; return hasFeature(rt, PEOPLE_FEATURE).then(() => { if (o !== ownerScope(rt)) return; peopleKnown = true; paintPeopleOption(); paintAlikeOption(); if ((tab === PEOPLE_TAB || oldShotsWanted() || filter === ALIKE_FILTER) && !entering) render(); }); }
 function renderPeople() {
   io?.disconnect();
   if (!peopleOn()) { if (entering || !peopleKnown) body.innerHTML = waitHtml({rows:4, h:72}); else { setTab('all'); window.KPTURouter?.setPlace?.('photos', {tab:null}); } return; } // 주소로 들어온 tab=people도 지운다
@@ -4343,6 +4350,30 @@ function renderPeople() {
     people = m.createPhotoPeople({rt, phone, host:body, newGrid, cell, notify, items:() => uItems, setItems:list => { uItems = list; }, shown:() => tab === PEOPLE_TAB,
       finding:() => !!photoQ, hit:hitText, onStage:() => { select.stop(); paintSelect(); paintTools(); }});
   }, () => { peopleFailed = true; }).then(() => { peopleLoad = null; if (tab === PEOPLE_TAB) render(); });
+}
+
+// ---- 비슷한 사진 정리(PHOTO-더하기 P4b, 요청 4180번 ②): 화면은 photo-alike.js 한 곳. 여기는 거르기 줄을 넣고 뺄지와 ★·앨범·지우기 길을 이어 주는 것만. ----
+// 운영자 작업공간만(서버 허용 photo_people, 요청 5071번). 허용을 아직 모르면(null) 줄을 넣지 않고, 저장된 거르기가 alike면 답이 올 때까지 기다린다.
+let alike = null, alikeLoad = null, alikeFailed = false;
+const alikeOn = () => !!featuresNow(rt)?.includes(PEOPLE_FEATURE);
+const alikeShown = () => tab === 'all' && filter === ALIKE_FILTER;
+function paintAlikeOption() {
+  const sel = h$('[data-photos-filter]'), old = sel.querySelector(`option[value="${ALIKE_FILTER}"]`), on = alikeOn() && tab === 'all';
+  if (on && !old) sel.append(new Option(FILTER_TEXT[ALIKE_FILTER], ALIKE_FILTER));
+  else if (!on && old) old.remove();
+  sel.value = tab === 'all' || filter !== ALIKE_FILTER ? filter : 'all';
+}
+const heldKind = item => (isStarred(item) ? 'star' : links.some(l => (l.source || 'onedrive') === item.source && l.item_key === item.key) ? 'album' : '');
+function renderAlike() {
+  io?.disconnect();
+  if (!peopleKnown || entering) { body.innerHTML = waitHtml({rows:4, h:72}); return; }
+  if (!alikeOn()) { h$('[data-photos-filter]').value = 'all'; setFilter('all'); return; } // 허용이 없는 작업공간에 남은 값은 전체로
+  if (alikeFailed) { body.innerHTML = failHtml({retry:'data-photos-alike-retry'}); return; }
+  if (alike) { alike.render(); return; }
+  body.innerHTML = waitHtml({rows:4, h:72});
+  alikeLoad ||= import('./photo-alike.js').then(m => {
+    alike = m.createPhotoAlike({rt, phone, host:body, held:heldKind, prepare:() => loadTags(), trash:(anchor, list) => trashLoose(anchor, list), shown:alikeShown});
+  }, () => { alikeFailed = true; }).then(() => { alikeLoad = null; if (alikeShown()) render(); });
 }
 
 // ---- 메뉴(공용 anchored-menu.js, 모양은 원드라이브 아이콘 메뉴와 같은 od-link-menu). PC 우클릭은 context-menu.js가 ⋯를 눌러 누른 자리에 연다. ----
@@ -4876,6 +4907,7 @@ function goDay(day) {
 }
 function setFilter(v) {
   filter = validFilter(v); savePrefs();
+  if (filter !== ALIKE_FILTER) alike?.reset();
   select.stop(); resetList(); calData.clear(); render();
 }
 
@@ -4896,6 +4928,7 @@ root.addEventListener('click', event => {
   if (b.matches('[data-photos-tab]')) return setTab(b.dataset.photosTab);
   if (b.matches('[data-photos-phone-ask]')) return phone.ask();
   if (b.matches('[data-photos-old-shots-trash]')) return void trashOldShots(b);
+  if (b.matches('[data-photos-alike-retry]')) { alikeFailed = false; return render(); }
   if (b.matches('[data-od-link]')) return linkMenu.open(b);
   if (b.matches('[data-photos-sel-off]')) { select.stop(); return paintSelect(); }
   if (b.matches('[data-photos-day-pick]')) { select.toggle(items.filter(x => x.day === b.dataset.photosDayPick && photoHit(x)).map(x => x.id), {anchor:false}); return paintSelect(); }
@@ -5156,7 +5189,7 @@ window.addEventListener('kptu:session-changed', () => {
   batch = null; found = null; foundBar = []; wordSig = ''; contentSig = ''; findLate = contentBusy = listStale = false; wordRun++; clearTimeout(wordTimer); wordBusy = false; resetList(); syncAt = 0; od = {...OD_NONE}; odReady = false; odFault = false; odMessage = ''; tab = 'all'; filter = 'all'; colsSaved = null; prefsRead = false; sort = DEFAULT_SORT; burst = true; paintSortButton(); calCursor = null;
   trash = null; calData.clear(); starSet.clear(); starDay.clear(); starsReady = null; shareReady = null; settings.drop(); sources = parseSources(null); phStarItems = null;
   kept = null; keptLoading = null; pFolders = null; pFoldersFailed = ''; pAt = null; pFor = null; pItems = []; phoneOff = new Set(); pNewMem = null; manageAsked = false;
-  descById.clear(); descAsked.clear(); people?.reset(); peopleKnown = peopleFailed = false; paintPeopleOption(); oldShot = null; oldShotFor = ''; oldShotBusy = false; nearLoad = null;
+  descById.clear(); descAsked.clear(); people?.reset(); peopleKnown = peopleFailed = false; paintPeopleOption(); oldShot = null; oldShotFor = ''; oldShotBusy = false; nearLoad = null; alike?.reset(); alikeFailed = false;
   gd = {allowed:false, problem:'', foldersOn:0, checked:false}; gdItems = []; gdEnded = false; gdCursor = null; gdSyncAt = 0; gdLevels.clear(); gdLevelFailed.clear(); gdAt = null; gdFFor = null; gdFItems = []; gdClear();
   if (gdPlayUrl) { URL.revokeObjectURL(gdPlayUrl); gdPlayUrl = ''; }
   fxInline.clear(); fxOpen.clear(); fxGroupShut.clear(); coverWait.length = 0; // 폴더 안 처음 몇 장·표지 기억은 그 사람 것이라 사람이 바뀌면 비운다
