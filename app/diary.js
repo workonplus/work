@@ -210,6 +210,7 @@ function renderList() {
 // quiet = 연 화면 유지(PERF-첫로딩, first-load.md 12절): 다 그린 같은 달로 돌아오면 보던 달력·열린 날을 그대로 두고,
 // 뒤에서 이 달 일기를 다시 읽어 바뀐 것이 있을 때만 다시 그린다(기다림 표시 없음). 탭 메모리뿐.
 async function loadMonth({force = false, quiet = false} = {}) {
+  loadHabits();
   if (!force && loadedMonth === monthKey()) { renderMonth(); if (quiet) void refreshMonth(); return; }
   const run = ++epoch, key = monthKey();
   status.innerHTML = waitInlineHtml(); $('[data-diary-retry]').hidden = true;
@@ -316,12 +317,34 @@ function closeDetail({fromBack = false} = {}) {
   const opened = dayLayer; dayLayer = null; if (!fromBack) opened?.close();
   renderList();
 }
+// HAB-보기 A①(요청 4184, 고른 안 docs/design/approved/repeat-carry.md): 고른 날의 글 위에 그날 습관 한 줄('습관 · 걷기 3,200보 · 약 ✕').
+// 읽어서 그리기만 한다(일기 글에 쓰지 않음 — 원본은 습관 기록 하나). 습관은 운영자 기능 'life'가 있는 작업공간만이라 그때만 읽는다.
+// 달을 읽을 때 그 달 습관 기록도 함께 읽어 두고(화면 메모리), 날짜를 누르면 읽어 둔 것으로 글과 함께 한 번에 그린다. 보일 것이 없으면 줄도 자리도 없다.
+let habitMonth = {key:'', data:null};
+function loadHabits() {
+  const key = `${owner}|${monthKey()}`, read = habitMonth = {key, data: habitMonth.key === key ? habitMonth.data : null};
+  const from = seoulDateKey(seoulDate(cursor.year, cursor.month)), to = seoulDateKey(seoulDate(cursor.year, cursor.month + 1, 0));
+  Promise.all([import('./my-features.js'), import('./repeat-data.js'), import('./repeat-day-model.mjs')]).then(async ([f, d, m]) => {
+    if (!(await f.hasFeature(rt, 'life'))) return;
+    const [got, entries] = await Promise.all([d.readRepeat({from, to}, rt), d.readEntries({from, to, kinds:['sets', 'distance', 'meal', 'drink', 'steps']}, rt)]);
+    if (habitMonth !== read || !got.ok) return;
+    read.data = {m, tracks: got.tracks, checks: got.checks, entries};
+    const slot = selected && detail.querySelector('[data-diary-habit]');
+    if (slot) { const text = habitLine(selected); if (slot.textContent !== text) slot.textContent = text; slot.hidden = !text; }
+  }).catch(() => {}); // 못 읽으면 줄 없이 둔다(하루 기록은 그대로)
+}
+function habitLine(day) {
+  const h = habitMonth.data;
+  if (!h || habitMonth.key !== `${owner}|${monthOf(day)}`) return '';
+  return h.m.steadyLine(h.m.steadyItems(h.tracks, h.checks, h.entries, day, todayKey()));
+}
+const habitSlotHtml = day => { const text = habitLine(day); return `<p class="diary-habit" data-diary-habit${text ? '' : ' hidden'}>${esc(text)}</p>`; };
 function renderDetail() {
   if (!selected) return;
   sendWhere(longDay(selected));
   const row = rows.get(selected), text = diaryText(row), hasPhotos = dayItems(selected, row, odShown()).length + phoneShown(selected).length > 0;
   const keep = keepHeadMenu(!!(row || hasPhotos)); detail.hidden = false; list.hidden = true; if (!allHost.hidden) listView.hide(); // keep: 열린 그날 ⋯ 메뉴는 다시 그려도 그대로
-  detail.innerHTML = `<div class="diary-panel-head"><span class="diary-head-ends">${row || hasPhotos ? detailMenuHtml() : ''}<button type="button" class="icon-btn" data-diary-detail-close aria-label="날짜 닫기">×</button></span></div>${row || hasPhotos ? `<div class="diary-photo-bar"><div class="diary-source ds-seg" role="group" aria-label="사진 보기"><button type="button" class="ds-seg-btn" data-diary-source="all" aria-pressed="${source === 'all'}">전체</button><button type="button" class="ds-seg-btn" data-diary-source="star" aria-pressed="${source === 'star'}">별표</button></div>${SIZE_BUTTONS}</div><div data-diary-photos></div>${hasPhotos ? '<div class="diary-ctx-slot" data-diary-context-slot></div>' : ''}` : ''}${row ? `${text ? `<div class="diary-text${diaryHasDoc(row) ? ' is-doc' : ''}" data-diary-text-view>${diaryHasDoc(row) ? '' : esc(text)}</div>` : ''}<div class="diary-actions"><button type="button" class="secondary" data-diary-edit>수정</button><button type="button" class="secondary diary-danger" data-diary-delete>하루 기록 삭제</button></div>` : emptyHtml('하루 기록 없음')}`;
+  detail.innerHTML = `<div class="diary-panel-head"><span class="diary-head-ends">${row || hasPhotos ? detailMenuHtml() : ''}<button type="button" class="icon-btn" data-diary-detail-close aria-label="날짜 닫기">×</button></span></div>${row || hasPhotos ? `<div class="diary-photo-bar"><div class="diary-source ds-seg" role="group" aria-label="사진 보기"><button type="button" class="ds-seg-btn" data-diary-source="all" aria-pressed="${source === 'all'}">전체</button><button type="button" class="ds-seg-btn" data-diary-source="star" aria-pressed="${source === 'star'}">별표</button></div>${SIZE_BUTTONS}</div><div data-diary-photos></div>${hasPhotos ? '<div class="diary-ctx-slot" data-diary-context-slot></div>' : ''}` : ''}${habitSlotHtml(selected)}${row ? `${text ? `<div class="diary-text${diaryHasDoc(row) ? ' is-doc' : ''}" data-diary-text-view>${diaryHasDoc(row) ? '' : esc(text)}</div>` : ''}<div class="diary-actions"><button type="button" class="secondary" data-diary-edit>수정</button><button type="button" class="secondary diary-danger" data-diary-delete>하루 기록 삭제</button></div>` : emptyHtml('하루 기록 없음')}`;
   keep.put();
   syncDetailTitle();
   fillDetailMenu(row, hasPhotos);

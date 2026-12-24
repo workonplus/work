@@ -1,0 +1,60 @@
+import { test, expect } from '@playwright/test';
+import { openHome } from './helpers/home-entry.mjs';
+import { repeatServer, repeatTrack as T, repeatEntry as E } from './helpers/repeat-server.mjs';
+// HAB-보기 A①(요청 4184, 고른 안 docs/design/approved/repeat-carry.md): 하루 기록에서 날짜를 고르면 글 위에 그날 습관 한 줄.
+// 읽어서 그리기만(일기 글은 그대로), 보일 것이 없으면 줄이 없고, 습관(운영자 기능 life)이 없는 계정은 읽지도 않는다. 지어낸 값만. 시계 2026-10-06(화).
+const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
+const TRACKS = [T('a', '약'), T('r', '달리기', { shape: 'distance', cadence: 'weekly_n', per_week: 3, sort: 1 })];
+const CHECKS = [{ track_id: 'a', day: '2026-10-05' }, { track_id: 'r', day: '2026-10-05' }];
+const ENTRIES = [E('e1', 'r', '2026-10-05', 'distance', { sport: 'run', meters: 5200, seconds: 1800 })];
+const DIARY = { id: '00000000-0000-4000-8000-00000000d1a7', journal_day: '2026-10-05', raw_text: '가상 하루 글', doc: null, attachments: [], metadata: {}, updated_at: '2026-10-05T12:00:00.000Z' };
+
+async function boot(page, width, opts = {}) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({ width, height: 900 });
+  const srv = repeatServer(page, { tracks: TRACKS, checks: CHECKS, entries: ENTRIES });
+  srv.state.diaries.push({ ...DIARY });
+  await openHome(page, { beforeLoad: srv.install, ...opts });
+  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_diary_stars', r => r.fulfill({ json: [] }));
+  await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', r => r.fulfill({ json: { configured: false, connected: false } }));
+  if (width <= 760) {
+    await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
+    await expect(page.locator('#calendarView')).toBeVisible();
+    await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+  } else await page.locator('.app-nav [data-view="diary"]').click();
+  await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');
+  return { ...srv, errors };
+}
+const cell = (page, day) => page.locator(`#diaryRoot [data-diary-day="${day}"]`);
+const repeatReads = f => f.state.calls.filter(c => c.method === 'GET' && /app_repeat_(tracks|checks|entries)$/.test(c.path));
+
+for (const width of [412, 1280]) {
+  test(`하루 기록: 고른 날 글 위에 그날 습관 한 줄, 안 한 매일 습관은 ✕, 보일 것이 없으면 줄 없음 ${width}`, async ({ page }) => {
+    const f = await boot(page, width);
+    const detail = page.locator('#diaryRoot [data-diary-detail]'), habit = detail.locator('[data-diary-habit]');
+    await cell(page, '2026-10-05').click();
+    await expect(habit).toHaveText('습관 · 약 함 · 달리기 5.20km');
+    await expect(detail.locator('[data-diary-text-view]')).toHaveText('가상 하루 글'); // 글은 그대로
+    // 줄은 글 바로 위.
+    const [a, b] = [await habit.boundingBox(), await detail.locator('[data-diary-text-view]').boundingBox()];
+    expect(a.y + a.height).toBeLessThanOrEqual(b.y + 1);
+    await cell(page, '2026-10-04').click();
+    await expect(habit).toHaveText('습관 · 약 ✕'); // 지난날에 안 한 매일 습관
+    await cell(page, '2026-10-06').click();
+    await expect(detail).toBeVisible();
+    await expect(habit).toBeHidden(); // 오늘은 아직 할 수 있으니 ✕도 없다 → 줄 없음
+    expect(f.state.calls.filter(c => c.method !== 'GET')).toEqual([]); // 읽기만
+    expect(f.errors).toEqual([]);
+  });
+}
+
+test('습관 기능이 없는 계정: 줄도 없고 습관 기록을 읽지도 않는다', async ({ page }) => {
+  const f = await boot(page, 412, { features: [] });
+  await cell(page, '2026-10-05').click();
+  const detail = page.locator('#diaryRoot [data-diary-detail]');
+  await expect(detail.locator('[data-diary-text-view]')).toHaveText('가상 하루 글');
+  await expect(detail.locator('[data-diary-habit]')).toBeHidden();
+  expect(repeatReads(f)).toEqual([]);
+  expect(f.errors).toEqual([]);
+});
