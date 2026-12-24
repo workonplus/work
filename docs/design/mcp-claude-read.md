@@ -585,9 +585,6 @@ create policy app_mcp_no_delegated_storage on storage.objects
 | --- | --- | --- |
 | `bargaining_cases` | `app_mcp_bargaining_cases` | 교섭 건 찾기(조직·연도·구분·진행상황·50건), 건마다 요지·찬성률·경고·종류별 파일 개수 |
 | `bargaining_case_get` | `app_mcp_bargaining_case_get` | 교섭 건 한 건 — 날짜 6개·인준투표 차수·위임장·파일(종류·이름·올린 날·Drive 파일 ID) |
-| `agreement_outline` | `app_mcp_agreement_outline` | 합의서 모음 — 문서 목록(빠진 것 포함) 또는 한 문서의 조항 목록(원문 없음). 설계 `docs/design/agreement-library.md` 6절 |
-| `agreement_clauses_find` | `app_mcp_agreement_clauses_find` | 합의서 조항 찾기 — 조직마다 한 줄(있으면 조항 원문 앞 700자와 출처, 없으면 '찾아봤지만 없음'·'읽을 수 있는 합의서 없음'·'합의서 없음'을 가름) |
-| `agreement_clause_get` | `app_mcp_agreement_clause_get` | 합의서 조항 원문 전체 — 조항 ID 1~10개 또는 문서 ID + 쪽(한 번에 원문 30,000자까지) |
 
 - 표: `app_bargaining_*`(migration `20261214100000_bargaining_cases`) 그대로. 읽기 함수·도우미는 `20261216220000_bargaining_mcp_read`, L1 목록은 `docs/ops/mcp-claude-bargain-guard.*`.
 - 문지기: 운영자 기능 `bargaining`을 켠 작업공간만(아니면 `NOT_ALLOWED`). 영역 스위치 칸·앱 잠금 칸은 없다(기능 켬 = 영역 켬). 같은 셈(1분 20번·하루 300번).

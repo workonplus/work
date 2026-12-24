@@ -2,7 +2,7 @@
 // 사진 거르기 '비슷한 사진'(20261227120000_profile_view_prefs_photo_alike): app_profiles_view_prefs_check의 photo_view.filter가 값 alike 하나를 더 받는다.
 // - 고치기 전 실패: photo_view.filter = 'alike' 저장이 23514(검사 위반)로 거절된다(화면은 이번 접속만 기억한다).
 // - 고친 뒤: all·star·video·shot·alike만 받는다(화면 photos-model.mjs FILTERS와 같은 목록 — 그쪽은 tests/photos-model.test.mjs). 다른 값은 계속 거절,
-//   다른 칸 규칙·한도 16000은 앞 판(forget_seen) 그대로.
+//   다른 칸 규칙·한도 16000은 앞 판(day_plan) 그대로.
 // - 권한 그대로: 프로필은 내 행만(남의 행·주인 아닌 구성원·anon 불가). 표 권한·정책 수 그대로. 기존 행은 고쳐 쓰지 않는다.
 // - rollback은 alike 거르기가 저장돼 있으면 멈추고, 없으면 앞 판 검사와 글자 그대로 같은 모양으로 돌아간다.
 import test from 'node:test';
@@ -126,7 +126,8 @@ const RESURFACE='20261212170000_profile_view_prefs_resurface'; // READ-밑줄다
 const UPCOMING='20261214180000_profile_view_prefs_upcoming_done'; // FW112
 const SIZE_LIMIT='20261217190000_profile_view_prefs_size_limit'; // FORGET
 const SPLIT_LIFE='20261221150000_profile_view_prefs_split_life'; // 생활 두 칸
-const FORGET_SEEN='20261221170000_profile_view_prefs_forget_seen'; // 잊지 말기 본 기록 — 이 migration이 그 뒤로 줄 섬
+const FORGET_SEEN='20261221170000_profile_view_prefs_forget_seen'; // 잊지 말기 본 기록
+const DAY_PLAN='20261226140000_profile_view_prefs_day_plan'; // 하루 준비 — 이 migration이 그 뒤로 줄 섬(2026-12-24 두 묶음을 한 줄로)
 
 test('view prefs photo alike filter: plan, dry-run, apply, own-row writes, CHECK and guarded rollback',{timeout:200000},async t=>{
  const directory=await mkdtemp(join(tmpdir(),'view-prefs-photo-alike-pg-')),sock=createServer();await new Promise(r=>sock.listen(0,'127.0.0.1',r));const port=sock.address().port;await new Promise(r=>sock.close(r));
@@ -172,7 +173,7 @@ test('view prefs photo alike filter: plan, dry-run, apply, own-row writes, CHECK
   ALL_OLD.voice_dest='work';
   ALL_OLD.voice_auto=true;
   ALL_OLD.ed_grips_off=['left'];
-  await t.test('guard: stops without changes until the forget_seen step is recorded',async()=>{
+  await t.test('guard: stops without changes until the day_plan step is recorded',async()=>{
    await guardFails(/PROFILE_VIEW_PREFS_PHOTO_ALIKE_PREREQUISITE_CHANGED/);
    await pool.query(await read('supabase/migrations/'+NEWS_PREFS+'.sql'));
    await pool.query(await read('supabase/migrations/'+FILES_LOOK+'.sql'));
@@ -254,6 +255,8 @@ test('view prefs photo alike filter: plan, dry-run, apply, own-row writes, CHECK
    await pool.query(await read('supabase/migrations/'+SPLIT_LIFE+'.sql'));
    await guardFails(/PROFILE_VIEW_PREFS_PHOTO_ALIKE_PREREQUISITE_CHANGED/);
    await pool.query(await read('supabase/migrations/'+FORGET_SEEN+'.sql'));
+   await guardFails(/PROFILE_VIEW_PREFS_PHOTO_ALIKE_PREREQUISITE_CHANGED/);
+   await pool.query(await read('supabase/migrations/'+DAY_PLAN+'.sql'));
   });
   ALL_OLD.upcoming_done=['o:ab12cd34:2026-12-17'];
   ALL_OLD.split_ratio={...ALL_OLD.split_ratio,plants:0.38};ALL_OLD.split_shut=['wardrobe'];
@@ -287,9 +290,9 @@ test('view prefs photo alike filter: plan, dry-run, apply, own-row writes, CHECK
    assert.equal((await pool.query("select relacl::text acl from pg_class where oid='public.app_profiles'::regclass")).rows[0].acl.match(/authenticated=[a-z]*/)[0],'authenticated=rw');
    assert.equal((await pool.query("select count(*)::int n from pg_policy where polrelid='public.app_profiles'::regclass")).rows[0].n,2);
    assert.deepEqual(await saved_(OWNER),ALL_OLD,'existing row untouched');
-   // 검사 원문 비교: 앞 판(forget_seen) 검사 글에서 사진 거르기 허용 값에 'alike' 하나만 더한 것과 같다(주석 빼고).
+   // 검사 원문 비교: 앞 판(day_plan) 검사 글에서 사진 거르기 허용 값에 'alike' 하나만 더한 것과 같다(주석 빼고).
    const block=sql=>{const from=sql.indexOf('  add constraint app_profiles_view_prefs_check check (');return sql.slice(from,sql.indexOf('\n  );',from)).split('\n').filter(l=>!/^\s*--/.test(l)).join('\n');};
-   const prevBlock=block(await read('supabase/migrations/'+FORGET_SEEN+'.sql')),mine=block(migration);
+   const prevBlock=block(await read('supabase/migrations/'+DAY_PLAN+'.sql')),mine=block(migration);
    const withValue=prevBlock.replace("in ('all', 'star', 'video', 'shot')","in ('all', 'star', 'video', 'shot', 'alike')");
    assert.notEqual(withValue,prevBlock);
    assert.equal(mine,withValue,'every other rule is kept word for word');

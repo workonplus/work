@@ -1,5 +1,5 @@
 begin;
--- 20261227120000_profile_view_prefs_photo_alike의 짝 되돌리기. 화면 기억 검사를 20261221170000 profile_view_prefs_forget_seen 모양(사진 거르기 'alike' 없음)으로 되돌리고 이번 기록 1행만 지운다.
+-- 20261227120000_profile_view_prefs_photo_alike의 짝 되돌리기. 화면 기억 검사를 20261226140000 profile_view_prefs_day_plan 모양(사진 거르기 'alike' 없음)으로 되돌리고 이번 기록 1행만 지운다.
 -- 사진 거르기를 '비슷한 사진'(alike)으로 저장한 프로필이 하나라도 있으면 멈춘다
 --   (값을 지우거나 고쳐서 통과시키지 않는다 — 사용자 화면 기억을 고쳐 쓰지 않는다. 먼저 남은 값을 어떻게 할지 정한 뒤 다시 계획한다.
 --   사전 확인의 'photo alike saved' 개수로 미리 본다).
@@ -20,13 +20,13 @@ $$;
 alter table public.app_profiles drop constraint app_profiles_view_prefs_check;
 alter table public.app_profiles
   add constraint app_profiles_view_prefs_check check (
-    -- 잊지 말기 본 기록(forget_seen) 한 칸만 더함. 전체 한도 16000과 다른 칸 규칙은 20261221150000 profile_view_prefs_split_life 그대로.
+    -- 시작 전 준비·퇴근 전 정리(day_plan) 한 칸만 더함. 전체 한도 16000과 다른 칸 규칙은 20261221170000 profile_view_prefs_forget_seen 그대로.
     case
       when view_prefs is null then true
       when jsonb_typeof(view_prefs) <> 'object' then false
       else
         octet_length(view_prefs::text) <= 16000
-        and not jsonb_path_exists(view_prefs, 'strict $.keyvalue() ? (!(@.key == "theme" || @.key == "nav_collapsed" || @.key == "calendar_view" || @.key == "home_quick_mode" || @.key == "note_folder" || @.key == "split_ratio" || @.key == "collect_hidden_on" || @.key == "report_view" || @.key == "menu_layout" || @.key == "home_cards" || @.key == "photo_cols" || @.key == "photo_cols_wide" || @.key == "diary_view" || @.key == "diary_onedrive" || @.key == "photo_view" || @.key == "quiet_weeks" || @.key == "note_view" || @.key == "note_boards" || @.key == "note_board" || @.key == "photo_hint" || @.key == "photo_sources" || @.key == "org_tab" || @.key == "tg_view" || @.key == "phone_folders_off" || @.key == "album_view" || @.key == "now_tab" || @.key == "link_hidden_on" || @.key == "ed_more" || @.key == "phone_folders_known" || @.key == "col_widths" || @.key == "photo_sources_phone" || @.key == "photo_sources_pc" || @.key == "photo_level" || @.key == "report_period" || @.key == "files_sources" || @.key == "files_dest_recent" || @.key == "files_two" || @.key == "note_sort" || @.key == "photo_zoom" || @.key == "org_order" || @.key == "report_calendar" || @.key == "news_tab" || @.key == "news_font" || @.key == "files_look" || @.key == "recent_folded" || @.key == "files_panes" || @.key == "box_shut" || @.key == "files_tree" || @.key == "files_pins" || @.key == "files_last" || @.key == "category_roles" || @.key == "org_row_order" || @.key == "library_two" || @.key == "biz_week_open" || @.key == "note_zoom" || @.key == "record_backup" || @.key == "home_off" || @.key == "drive_import_folder" || @.key == "files_sort" || @.key == "note_blocks" || @.key == "row_size" || @.key == "note_list_sort" || @.key == "note_cols" || @.key == "files_prev_shut" || @.key == "brief_sort" || @.key == "note_board_bg" || @.key == "brief_lens" || @.key == "share_folder" || @.key == "pick_tone" || @.key == "note_open" || @.key == "rec_size" || @.key == "split_shut" || @.key == "forget_shut" || @.key == "phone_folders_new" || @.key == "resurface" || @.key == "voice_dest" || @.key == "voice_auto" || @.key == "ed_grips_off" || @.key == "upcoming_done" || @.key == "forget_seen"))')
+        and not jsonb_path_exists(view_prefs, 'strict $.keyvalue() ? (!(@.key == "theme" || @.key == "nav_collapsed" || @.key == "calendar_view" || @.key == "home_quick_mode" || @.key == "note_folder" || @.key == "split_ratio" || @.key == "collect_hidden_on" || @.key == "report_view" || @.key == "menu_layout" || @.key == "home_cards" || @.key == "photo_cols" || @.key == "photo_cols_wide" || @.key == "diary_view" || @.key == "diary_onedrive" || @.key == "photo_view" || @.key == "quiet_weeks" || @.key == "note_view" || @.key == "note_boards" || @.key == "note_board" || @.key == "photo_hint" || @.key == "photo_sources" || @.key == "org_tab" || @.key == "tg_view" || @.key == "phone_folders_off" || @.key == "album_view" || @.key == "now_tab" || @.key == "link_hidden_on" || @.key == "ed_more" || @.key == "phone_folders_known" || @.key == "col_widths" || @.key == "photo_sources_phone" || @.key == "photo_sources_pc" || @.key == "photo_level" || @.key == "report_period" || @.key == "files_sources" || @.key == "files_dest_recent" || @.key == "files_two" || @.key == "note_sort" || @.key == "photo_zoom" || @.key == "org_order" || @.key == "report_calendar" || @.key == "news_tab" || @.key == "news_font" || @.key == "files_look" || @.key == "recent_folded" || @.key == "files_panes" || @.key == "box_shut" || @.key == "files_tree" || @.key == "files_pins" || @.key == "files_last" || @.key == "category_roles" || @.key == "org_row_order" || @.key == "library_two" || @.key == "biz_week_open" || @.key == "note_zoom" || @.key == "record_backup" || @.key == "home_off" || @.key == "drive_import_folder" || @.key == "files_sort" || @.key == "note_blocks" || @.key == "row_size" || @.key == "note_list_sort" || @.key == "note_cols" || @.key == "files_prev_shut" || @.key == "brief_sort" || @.key == "note_board_bg" || @.key == "brief_lens" || @.key == "share_folder" || @.key == "pick_tone" || @.key == "note_open" || @.key == "rec_size" || @.key == "split_shut" || @.key == "forget_shut" || @.key == "phone_folders_new" || @.key == "resurface" || @.key == "voice_dest" || @.key == "voice_auto" || @.key == "ed_grips_off" || @.key == "upcoming_done" || @.key == "forget_seen" || @.key == "day_plan"))')
         and case when not (view_prefs ? 'theme') then true
               else jsonb_typeof(view_prefs -> 'theme') = 'string' and view_prefs ->> 'theme' in ('olive', 'khaki', 'army', 'beige', 'sage', 'mocha', 'navy', 'ink', 'teal', 'lavender', 'sky', 'mint', 'coral', 'lemon', 'red') end
         and case when not (view_prefs ? 'nav_collapsed') then true
@@ -379,6 +379,37 @@ alter table public.app_profiles
               when jsonb_typeof(view_prefs -> 'forget_seen' -> 'keys') <> 'array' then false
               when jsonb_array_length(view_prefs -> 'forget_seen' -> 'keys') < 1 or jsonb_array_length(view_prefs -> 'forget_seen' -> 'keys') > 20 then false
               else not jsonb_path_exists(view_prefs, 'strict $.forget_seen.keys[*] ? (@.type() != "string" || !(@ like_regex "^[0-9a-z]{8}:[0-9]{4}-[0-9]{2}-[0-9]{2}$"))') end
+        -- 시작 전 준비·퇴근 전 정리(DAY-열고닫기): day_plan = {open?: {day, picks?}, close?: {day, at?, first?, moved?}} — 가장 최근 하루치만(쌓이지 않음).
+        -- day = 서울 날짜 'YYYY-MM-DD', picks = 꼭 할 것 0~3개, moved = 넘긴 일 1~20개, first = 내일 첫 일, at = 하루 닫은 UTC ISO 시각(없으면 닫지 않음).
+        -- picks·moved·first는 할 일 id 해시(소문자 영문·숫자 8자)뿐이다. 할 일 제목·id 원문은 없다. 빈 object는 받지 않는다(비면 화면이 칸을 지운다).
+        and case when not (view_prefs ? 'day_plan') then true
+              when jsonb_typeof(view_prefs -> 'day_plan') <> 'object' then false
+              when view_prefs -> 'day_plan' = '{}'::jsonb then false
+              when jsonb_path_exists(view_prefs, 'strict $.day_plan.keyvalue() ? (!(@.key == "open" || @.key == "close"))') then false
+              else
+                (case when not ((view_prefs -> 'day_plan') ? 'open') then true
+                   when jsonb_typeof(view_prefs -> 'day_plan' -> 'open') <> 'object' then false
+                   when jsonb_path_exists(view_prefs, 'strict $.day_plan.open.keyvalue() ? (!(@.key == "day" || @.key == "picks"))') then false
+                   when coalesce(jsonb_typeof(view_prefs -> 'day_plan' -> 'open' -> 'day'), '') <> 'string' then false
+                   when not jsonb_path_exists(view_prefs, 'lax $.day_plan.open.day ? (@ like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$")') then false
+                   when not ((view_prefs -> 'day_plan' -> 'open') ? 'picks') then true
+                   when jsonb_typeof(view_prefs -> 'day_plan' -> 'open' -> 'picks') <> 'array' then false
+                   when jsonb_array_length(view_prefs -> 'day_plan' -> 'open' -> 'picks') > 3 then false
+                   else not jsonb_path_exists(view_prefs, 'strict $.day_plan.open.picks[*] ? (@.type() != "string" || !(@ like_regex "^[0-9a-z]{8}$"))') end)
+                and (case when not ((view_prefs -> 'day_plan') ? 'close') then true
+                   when jsonb_typeof(view_prefs -> 'day_plan' -> 'close') <> 'object' then false
+                   when jsonb_path_exists(view_prefs, 'strict $.day_plan.close.keyvalue() ? (!(@.key == "day" || @.key == "at" || @.key == "first" || @.key == "moved"))') then false
+                   when coalesce(jsonb_typeof(view_prefs -> 'day_plan' -> 'close' -> 'day'), '') <> 'string' then false
+                   when not jsonb_path_exists(view_prefs, 'lax $.day_plan.close.day ? (@ like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$")') then false
+                   when (view_prefs -> 'day_plan' -> 'close') ? 'at' and (jsonb_typeof(view_prefs -> 'day_plan' -> 'close' -> 'at') <> 'string'
+                     or not jsonb_path_exists(view_prefs, 'lax $.day_plan.close.at ? (@ like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{3})?Z$")')) then false
+                   when (view_prefs -> 'day_plan' -> 'close') ? 'first' and (jsonb_typeof(view_prefs -> 'day_plan' -> 'close' -> 'first') <> 'string'
+                     or not jsonb_path_exists(view_prefs, 'lax $.day_plan.close.first ? (@ like_regex "^[0-9a-z]{8}$")')) then false
+                   when not ((view_prefs -> 'day_plan' -> 'close') ? 'moved') then true
+                   when jsonb_typeof(view_prefs -> 'day_plan' -> 'close' -> 'moved') <> 'array' then false
+                   when jsonb_array_length(view_prefs -> 'day_plan' -> 'close' -> 'moved') < 1 or jsonb_array_length(view_prefs -> 'day_plan' -> 'close' -> 'moved') > 20 then false
+                   else not jsonb_path_exists(view_prefs, 'strict $.day_plan.close.moved[*] ? (@.type() != "string" || !(@ like_regex "^[0-9a-z]{8}$"))') end)
+              end
     end
   );
 delete from supabase_migrations.schema_migrations where version = '20261227120000' and name = 'profile_view_prefs_photo_alike';

@@ -98,10 +98,10 @@ test('보호 자원 정보 문서와 OPTIONS', async () => {
   assert.equal((await handle(new Request(env.resourceUrl, { method: 'OPTIONS' }))).status, 204);
 });
 
-test('도구 목록은 고정 24개(2판 7 + 3판 영역 10 + 텔레그램 수집함 2 + 교섭 건 2 + 합의서 모음 3), 모두 읽기 전용', async () => {
+test('도구 목록은 고정 21개(2판 7 + 3판 영역 10 + 텔레그램 수집함 2 + 교섭 건 2), 모두 읽기 전용', async () => {
   const res = await createHandler({ env, fetchImpl: fakeFetch([]) })(post({ jsonrpc: '2.0', id: 2, method: 'tools/list' }));
   const { result } = await res.json();
-  assert.equal(result.tools.length, 24);
+  assert.equal(result.tools.length, 21);
   for (const tool of result.tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.equal(tool.annotations.destructiveHint, false);
@@ -184,9 +184,6 @@ test('도구 이름·DB 함수 이름은 설계 5.2·7.3과 같다', () => {
     ['tg_get', 'app_mcp_tg_get'],
     ['bargaining_cases', 'app_mcp_bargaining_cases'],
     ['bargaining_case_get', 'app_mcp_bargaining_case_get'],
-    ['agreement_outline', 'app_mcp_agreement_outline'],
-    ['agreement_clauses_find', 'app_mcp_agreement_clauses_find'],
-    ['agreement_clause_get', 'app_mcp_agreement_clause_get'],
   ]);
   const design = readFileSync(new URL('../../docs/design/mcp-claude-read.md', import.meta.url), 'utf8');
   for (const tool of TOOLS) {
@@ -266,7 +263,7 @@ test('주입: 원문 속 지시문은 records 값 안에만 있고, 추가 요�
   assert.deepEqual(rest.map((c) => [c.url, c.init.method]), [['https://example.supabase.co/rest/v1/rpc/app_mcp_call_get', 'POST']]);
   assert.deepEqual(JSON.parse(rest[0].init.body), { p_call_id: '60000000-0000-4000-8000-000000000001' });
   const list = await (await handle(post({ jsonrpc: '2.0', id: 8, method: 'tools/list' }))).json();
-  assert.equal(list.result.tools.length, 24);
+  assert.equal(list.result.tools.length, 21);
   assert.doesNotMatch(JSON.stringify(list), /evil|지워라/);
 });
 

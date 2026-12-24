@@ -1,5 +1,5 @@
 -- SELECT only. Aggregates and hashes; no profile text. Run before dry-run/apply (also the dry-run before/after comparison).
--- 적용 전 기대: 앞 단계(profile_view_prefs_forget_seen) 기록 예 / 이번 기록 없음 예 / 화면 기억 검사가 한도 16000이고 forget_seen이 있고 사진 거르기 alike가 없음 예 /
+-- 적용 전 기대: 앞 단계(profile_view_prefs_day_plan) 기록 예 / 이번 기록 없음 예 / 화면 기억 검사가 한도 16000이고 forget_seen이 있고 사진 거르기 alike가 없음 예 /
 --   alike 거르기 저장 0 / RLS 예 / anon 아니오 / 정책 2개 예. 내용은 읽지 않는다(개수·해시만).
 -- 이 값이 다르면 적용하지 않고 멈춘다(권한·정책을 넓히지 않는다).
 -- read_only 요청은 표 소유자가 아닌 역할로 돈다. pg_constraint·pg_get_constraintdef로 읽는다(information_schema 안 씀).
@@ -18,11 +18,11 @@
 -- expect: column grants hash = 기록
 -- expect: triggers hash = 기록
 -- expect: indexes hash = 기록
-select 'prerequisite recorded' as item,case when (select count(*) from supabase_migrations.schema_migrations where version='20261221170000' and name='profile_view_prefs_forget_seen')=1 then '예' else '아니오' end as value
+select 'prerequisite recorded' as item,case when (select count(*) from supabase_migrations.schema_migrations where version='20261226140000' and name='profile_view_prefs_day_plan')=1 then '예' else '아니오' end as value
 union all select 'new migration absent',case when not exists(select 1 from supabase_migrations.schema_migrations where version='20261227120000') then '예' else '아니오' end
 union all select 'view prefs check with 16000 limit and without alike filter',case when (select count(*) from pg_constraint where conrelid=to_regclass('public.app_profiles') and conname='app_profiles_view_prefs_check' and contype='c' and convalidated
   and pg_get_constraintdef(oid) ~ '<= 16000\D' and pg_get_constraintdef(oid) ~ 'upcoming_done' and pg_get_constraintdef(oid) ~ 'split_shut' and pg_get_constraintdef(oid) ~ '"plants"' and pg_get_constraintdef(oid) ~ '"wardrobe"'
-  and pg_get_constraintdef(oid) ~ 'forget_seen' and pg_get_constraintdef(oid) !~ '''alike''')=1 then '예' else '아니오' end
+  and pg_get_constraintdef(oid) ~ 'forget_seen' and pg_get_constraintdef(oid) ~ 'day_plan' and pg_get_constraintdef(oid) !~ '''alike''')=1 then '예' else '아니오' end
 union all select 'photo alike saved',count(*)::text from public.app_profiles where view_prefs -> 'photo_view' ->> 'filter' = 'alike'
 union all select 'RLS enabled',case when exists(select 1 from pg_class where oid=to_regclass('public.app_profiles') and relrowsecurity) then '예' else '아니오' end
 union all select 'anon or public table privilege',case when has_table_privilege('anon','public.app_profiles','select,insert,update,delete')

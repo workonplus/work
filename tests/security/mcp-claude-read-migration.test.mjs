@@ -97,8 +97,6 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     && f !== '20261127120000_mcp_claude_read_areas.sql' && f !== '20261128100000_mcp_claude_write.sql'
     // ③ 첨부(20261128120000_mcp_claude_attach, 설계 11절 — 시험은 tests/security/mcp-claude-attach-migration.test.mjs·DB 시험 ③ 절).
     && f !== '20261128120000_mcp_claude_attach.sql'
-    // AGREEMENT ④(20261226180000_agreement_mcp_read, 설계 docs/design/agreement-library.md 6절 — 시험은 tests/security/agreement-mcp-read-migration.test.mjs·tests/auth-handoff/agreement-mcp-read-db.test.mjs).
-    && f !== '20261226180000_agreement_mcp_read.sql'
     // TG-수집함찾기 ②(20261201153000_tg_archive, 설계 docs/design/telegram-archive-search.md — 시험은 tests/auth-handoff/tg-archive-db.test.mjs).
     && f !== '20261201153000_tg_archive.sql'
     // TRASH-조직기록 ②(20261208200000_org_record_trash_db): 쓰기 되돌리기(app_mcp_write_undo)를 같은 서명·같은 권한으로 바꿔 조직 기록 '만들기' 되돌리기를 휴지통으로
@@ -128,6 +126,8 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // 이용자 기능 줄이기 PR 6(20261227070000_slim_users_write_gate, 이슈 #5071): 읽기 문지기(app_mcp_gate)를 같은 서명·같은 권한으로 다시 만들어
     // 전체 기능(full_app) 작업공간 확인 한 묶음만 더함(시험은 tests/security/slim-rls.test.mjs·tests/auth-handoff/slim-write-gate-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
     && f !== '20261227070000_slim_users_write_gate.sql'
+    // 봇 지난 약속 단추 열기(20261226060000_tgb_commitment_close_open — 봇 쓰기 도구 함수만 다시 만듦, 시험은 그 migration의 DB 시험).
+    && f !== '20261226060000_tgb_commitment_close_open.sql'
     // TGSEND PR2(20261215030000_tg_send_db, 요청 #4380, 설계 docs/design/tg-send.md 7절): 묶음 도구 목록·묶음 갈래·도구 목록 함수를 같은 서명·같은 권한으로 다시 만들고
     // 텔레그램 보내기 묶음 도구 셋(app_mcp_w_tg_*)을 더함(시험은 tests/auth-handoff/tg-send-db.test.mjs). 요청 전 함수(L1) 목록은 바꾸지 않는다.
     && f !== '20261215030000_tg_send_db.sql'
@@ -157,8 +157,6 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     && f !== '20261226030000_tg_bot_reading_add.sql'
     && f !== '20261226040000_tg_bot_life.sql'
     && f !== '20261226050000_tgb_report_add.sql'
-    // 봇 지난 약속 단추 열기(20261226060000_tgb_commitment_close_open — 봇 쓰기 도구 함수만 다시 만듦, 시험은 그 migration의 DB 시험).
-    && f !== '20261226060000_tgb_commitment_close_open.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });

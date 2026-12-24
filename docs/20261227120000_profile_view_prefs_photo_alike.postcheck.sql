@@ -1,4 +1,4 @@
--- SELECT only. Works after apply (record + check with the alike filter) and after rollback/dry-run (no record + forget_seen check without it).
+-- SELECT only. Works after apply (record + check with the alike filter) and after rollback/dry-run (no record + day_plan check without it).
 -- The hash/count items must equal the precheck values of the same name (no grant, policy, trigger or index change; no row added or removed).
 with history as (
   select count(*) as n,count(*) filter(where name='profile_view_prefs_photo_alike') as named from supabase_migrations.schema_migrations where version='20261227120000'
@@ -6,7 +6,7 @@ with history as (
   select count(*) filter(where c.convalidated) as valid,count(*) as n,
     count(*) filter(where pg_get_constraintdef(c.oid) ~ '''alike''') as with_new,
     count(*) filter(where pg_get_constraintdef(c.oid) !~ '''alike''') as with_old,
-    count(*) filter(where pg_get_constraintdef(c.oid) ~ '<= 16000\D' and pg_get_constraintdef(c.oid) ~ 'upcoming_done' and pg_get_constraintdef(c.oid) ~ 'ed_grips_off' and pg_get_constraintdef(c.oid) ~ 'voice_dest' and pg_get_constraintdef(c.oid) ~ 'resurface' and pg_get_constraintdef(c.oid) ~ 'forget_shut' and pg_get_constraintdef(c.oid) ~ 'split_shut' and pg_get_constraintdef(c.oid) ~ '"plants"' and pg_get_constraintdef(c.oid) ~ '"wardrobe"' and pg_get_constraintdef(c.oid) ~ '> 19\D' and pg_get_constraintdef(c.oid) ~ '"brief"' and pg_get_constraintdef(c.oid) ~ '"reading"' and pg_get_constraintdef(c.oid) ~ 'home_cards' and pg_get_constraintdef(c.oid) ~ 'forget_seen') as with_rest
+    count(*) filter(where pg_get_constraintdef(c.oid) ~ '<= 16000\D' and pg_get_constraintdef(c.oid) ~ 'upcoming_done' and pg_get_constraintdef(c.oid) ~ 'ed_grips_off' and pg_get_constraintdef(c.oid) ~ 'voice_dest' and pg_get_constraintdef(c.oid) ~ 'resurface' and pg_get_constraintdef(c.oid) ~ 'day_plan' and pg_get_constraintdef(c.oid) ~ 'forget_shut' and pg_get_constraintdef(c.oid) ~ 'split_shut' and pg_get_constraintdef(c.oid) ~ '"plants"' and pg_get_constraintdef(c.oid) ~ '"wardrobe"' and pg_get_constraintdef(c.oid) ~ '> 19\D' and pg_get_constraintdef(c.oid) ~ '"brief"' and pg_get_constraintdef(c.oid) ~ '"reading"' and pg_get_constraintdef(c.oid) ~ 'home_cards' and pg_get_constraintdef(c.oid) ~ 'forget_seen') as with_rest
   from pg_constraint c where c.conrelid=to_regclass('public.app_profiles') and c.conname='app_profiles_view_prefs_check'
 )
 select 'view prefs check and history agree' as item,case when checks.n=1 and checks.valid=1 and checks.with_rest=1 and (

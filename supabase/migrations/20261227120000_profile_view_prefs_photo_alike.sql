@@ -2,10 +2,10 @@ begin;
 -- 사진 '비슷한 사진' 거르기(요청 4180번 ②, 설계 docs/design/photo-more-features.md 2절 ⑤ P4b, 사용자 결정 2026-12-12 Q7): 사진 화면 거르기 목록에 '비슷한 사진'이 생긴다.
 --   고른 거르기는 다른 거르기처럼 내 프로필 화면 기억(view_prefs.photo_view.filter)에 둔다. 그 값(alike)을 검사가 받게 한다.
 -- 바뀌는 것: 화면 기억 검사(app_profiles_view_prefs_check)의 photo_view.filter 허용 값에 'alike' 하나만 더한다. 허용 값 넓히기만.
---   다른 칸 규칙·전체 한도 16000바이트는 20261221170000 profile_view_prefs_forget_seen 판 그대로(지우고 같은 이름으로 다시 만듦). 기존 행은 고쳐 쓰지 않는다.
+--   다른 칸 규칙·전체 한도 16000바이트는 20261226140000 profile_view_prefs_day_plan 판 그대로(지우고 같은 이름으로 다시 만듦). 기존 행은 고쳐 쓰지 않는다.
 -- 권한: grant·revoke·정책·RLS·함수·트리거·새 열·외래 키 변경 없음. 프로필 정책은 task12a 두 개 그대로(내 행만).
 -- 적용은 커맨드센터가 docs/ops-db-workflow.md "승인 한 번 흐름"으로만 한다(이 브랜치는 적용 직전 정지).
--- 앞 단계: 20261221170000_profile_view_prefs_forget_seen 기록이 있어야 한다(없으면 멈춘다). 그 뒤 다른 화면 기억 단계가 먼저 들어가면 사전 확인에서 멈추므로 그 판 위로 다시 줄 세운다.
+-- 앞 단계: 20261226140000_profile_view_prefs_day_plan 기록이 있어야 한다(없으면 멈춘다). 그 뒤 다른 화면 기억 단계가 먼저 들어가면 사전 확인에서 멈추므로 그 판 위로 다시 줄 세운다.
 -- 짝: docs/20261227120000_profile_view_prefs_photo_alike.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
@@ -15,14 +15,14 @@ do $$
 begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261227120000')
      or (select count(*) from supabase_migrations.schema_migrations
-         where version = '20261221170000' and name = 'profile_view_prefs_forget_seen') <> 1
-     or exists (select 1 from supabase_migrations.schema_migrations where version > '20261221170000' and name like 'profile_view_prefs%')
+         where version = '20261226140000' and name = 'profile_view_prefs_day_plan') <> 1
+     or exists (select 1 from supabase_migrations.schema_migrations where version > '20261226140000' and name like 'profile_view_prefs%')
      or (select count(*) from pg_constraint where conrelid = 'public.app_profiles'::regclass and conname = 'app_profiles_view_prefs_check'
          and contype = 'c' and convalidated) <> 1
      or (select count(*) from information_schema.check_constraints
          where constraint_schema = 'public' and constraint_name = 'app_profiles_view_prefs_check'
            and check_clause ~ 'upcoming_done' and check_clause ~ '<= 16000' and check_clause ~ '"plants"' and check_clause ~ '"wardrobe"'
-           and check_clause ~ 'forget_seen' and check_clause !~ '''alike''') <> 1
+           and check_clause ~ 'forget_seen' and check_clause ~ 'day_plan' and check_clause !~ '''alike''') <> 1
      or (select count(*) from pg_attribute
          where attrelid = 'public.app_profiles'::regclass and not attisdropped and attname = 'view_prefs') <> 1
      or exists (select 1 from pg_class where oid = 'public.app_profiles'::regclass and not relrowsecurity)
@@ -42,13 +42,13 @@ $$;
 alter table public.app_profiles drop constraint app_profiles_view_prefs_check;
 alter table public.app_profiles
   add constraint app_profiles_view_prefs_check check (
-    -- 사진 거르기 값 'alike'(비슷한 사진) 하나만 더함. 전체 한도 16000과 다른 칸 규칙은 20261221170000 profile_view_prefs_forget_seen 그대로.
+    -- 사진 거르기 값 'alike'(비슷한 사진) 하나만 더함. 전체 한도 16000과 다른 칸 규칙은 20261226140000 profile_view_prefs_day_plan 그대로.
     case
       when view_prefs is null then true
       when jsonb_typeof(view_prefs) <> 'object' then false
       else
         octet_length(view_prefs::text) <= 16000
-        and not jsonb_path_exists(view_prefs, 'strict $.keyvalue() ? (!(@.key == "theme" || @.key == "nav_collapsed" || @.key == "calendar_view" || @.key == "home_quick_mode" || @.key == "note_folder" || @.key == "split_ratio" || @.key == "collect_hidden_on" || @.key == "report_view" || @.key == "menu_layout" || @.key == "home_cards" || @.key == "photo_cols" || @.key == "photo_cols_wide" || @.key == "diary_view" || @.key == "diary_onedrive" || @.key == "photo_view" || @.key == "quiet_weeks" || @.key == "note_view" || @.key == "note_boards" || @.key == "note_board" || @.key == "photo_hint" || @.key == "photo_sources" || @.key == "org_tab" || @.key == "tg_view" || @.key == "phone_folders_off" || @.key == "album_view" || @.key == "now_tab" || @.key == "link_hidden_on" || @.key == "ed_more" || @.key == "phone_folders_known" || @.key == "col_widths" || @.key == "photo_sources_phone" || @.key == "photo_sources_pc" || @.key == "photo_level" || @.key == "report_period" || @.key == "files_sources" || @.key == "files_dest_recent" || @.key == "files_two" || @.key == "note_sort" || @.key == "photo_zoom" || @.key == "org_order" || @.key == "report_calendar" || @.key == "news_tab" || @.key == "news_font" || @.key == "files_look" || @.key == "recent_folded" || @.key == "files_panes" || @.key == "box_shut" || @.key == "files_tree" || @.key == "files_pins" || @.key == "files_last" || @.key == "category_roles" || @.key == "org_row_order" || @.key == "library_two" || @.key == "biz_week_open" || @.key == "note_zoom" || @.key == "record_backup" || @.key == "home_off" || @.key == "drive_import_folder" || @.key == "files_sort" || @.key == "note_blocks" || @.key == "row_size" || @.key == "note_list_sort" || @.key == "note_cols" || @.key == "files_prev_shut" || @.key == "brief_sort" || @.key == "note_board_bg" || @.key == "brief_lens" || @.key == "share_folder" || @.key == "pick_tone" || @.key == "note_open" || @.key == "rec_size" || @.key == "split_shut" || @.key == "forget_shut" || @.key == "phone_folders_new" || @.key == "resurface" || @.key == "voice_dest" || @.key == "voice_auto" || @.key == "ed_grips_off" || @.key == "upcoming_done" || @.key == "forget_seen"))')
+        and not jsonb_path_exists(view_prefs, 'strict $.keyvalue() ? (!(@.key == "theme" || @.key == "nav_collapsed" || @.key == "calendar_view" || @.key == "home_quick_mode" || @.key == "note_folder" || @.key == "split_ratio" || @.key == "collect_hidden_on" || @.key == "report_view" || @.key == "menu_layout" || @.key == "home_cards" || @.key == "photo_cols" || @.key == "photo_cols_wide" || @.key == "diary_view" || @.key == "diary_onedrive" || @.key == "photo_view" || @.key == "quiet_weeks" || @.key == "note_view" || @.key == "note_boards" || @.key == "note_board" || @.key == "photo_hint" || @.key == "photo_sources" || @.key == "org_tab" || @.key == "tg_view" || @.key == "phone_folders_off" || @.key == "album_view" || @.key == "now_tab" || @.key == "link_hidden_on" || @.key == "ed_more" || @.key == "phone_folders_known" || @.key == "col_widths" || @.key == "photo_sources_phone" || @.key == "photo_sources_pc" || @.key == "photo_level" || @.key == "report_period" || @.key == "files_sources" || @.key == "files_dest_recent" || @.key == "files_two" || @.key == "note_sort" || @.key == "photo_zoom" || @.key == "org_order" || @.key == "report_calendar" || @.key == "news_tab" || @.key == "news_font" || @.key == "files_look" || @.key == "recent_folded" || @.key == "files_panes" || @.key == "box_shut" || @.key == "files_tree" || @.key == "files_pins" || @.key == "files_last" || @.key == "category_roles" || @.key == "org_row_order" || @.key == "library_two" || @.key == "biz_week_open" || @.key == "note_zoom" || @.key == "record_backup" || @.key == "home_off" || @.key == "drive_import_folder" || @.key == "files_sort" || @.key == "note_blocks" || @.key == "row_size" || @.key == "note_list_sort" || @.key == "note_cols" || @.key == "files_prev_shut" || @.key == "brief_sort" || @.key == "note_board_bg" || @.key == "brief_lens" || @.key == "share_folder" || @.key == "pick_tone" || @.key == "note_open" || @.key == "rec_size" || @.key == "split_shut" || @.key == "forget_shut" || @.key == "phone_folders_new" || @.key == "resurface" || @.key == "voice_dest" || @.key == "voice_auto" || @.key == "ed_grips_off" || @.key == "upcoming_done" || @.key == "forget_seen" || @.key == "day_plan"))')
         and case when not (view_prefs ? 'theme') then true
               else jsonb_typeof(view_prefs -> 'theme') = 'string' and view_prefs ->> 'theme' in ('olive', 'khaki', 'army', 'beige', 'sage', 'mocha', 'navy', 'ink', 'teal', 'lavender', 'sky', 'mint', 'coral', 'lemon', 'red') end
         and case when not (view_prefs ? 'nav_collapsed') then true
@@ -401,6 +401,37 @@ alter table public.app_profiles
               when jsonb_typeof(view_prefs -> 'forget_seen' -> 'keys') <> 'array' then false
               when jsonb_array_length(view_prefs -> 'forget_seen' -> 'keys') < 1 or jsonb_array_length(view_prefs -> 'forget_seen' -> 'keys') > 20 then false
               else not jsonb_path_exists(view_prefs, 'strict $.forget_seen.keys[*] ? (@.type() != "string" || !(@ like_regex "^[0-9a-z]{8}:[0-9]{4}-[0-9]{2}-[0-9]{2}$"))') end
+        -- 시작 전 준비·퇴근 전 정리(DAY-열고닫기): day_plan = {open?: {day, picks?}, close?: {day, at?, first?, moved?}} — 가장 최근 하루치만(쌓이지 않음).
+        -- day = 서울 날짜 'YYYY-MM-DD', picks = 꼭 할 것 0~3개, moved = 넘긴 일 1~20개, first = 내일 첫 일, at = 하루 닫은 UTC ISO 시각(없으면 닫지 않음).
+        -- picks·moved·first는 할 일 id 해시(소문자 영문·숫자 8자)뿐이다. 할 일 제목·id 원문은 없다. 빈 object는 받지 않는다(비면 화면이 칸을 지운다).
+        and case when not (view_prefs ? 'day_plan') then true
+              when jsonb_typeof(view_prefs -> 'day_plan') <> 'object' then false
+              when view_prefs -> 'day_plan' = '{}'::jsonb then false
+              when jsonb_path_exists(view_prefs, 'strict $.day_plan.keyvalue() ? (!(@.key == "open" || @.key == "close"))') then false
+              else
+                (case when not ((view_prefs -> 'day_plan') ? 'open') then true
+                   when jsonb_typeof(view_prefs -> 'day_plan' -> 'open') <> 'object' then false
+                   when jsonb_path_exists(view_prefs, 'strict $.day_plan.open.keyvalue() ? (!(@.key == "day" || @.key == "picks"))') then false
+                   when coalesce(jsonb_typeof(view_prefs -> 'day_plan' -> 'open' -> 'day'), '') <> 'string' then false
+                   when not jsonb_path_exists(view_prefs, 'lax $.day_plan.open.day ? (@ like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$")') then false
+                   when not ((view_prefs -> 'day_plan' -> 'open') ? 'picks') then true
+                   when jsonb_typeof(view_prefs -> 'day_plan' -> 'open' -> 'picks') <> 'array' then false
+                   when jsonb_array_length(view_prefs -> 'day_plan' -> 'open' -> 'picks') > 3 then false
+                   else not jsonb_path_exists(view_prefs, 'strict $.day_plan.open.picks[*] ? (@.type() != "string" || !(@ like_regex "^[0-9a-z]{8}$"))') end)
+                and (case when not ((view_prefs -> 'day_plan') ? 'close') then true
+                   when jsonb_typeof(view_prefs -> 'day_plan' -> 'close') <> 'object' then false
+                   when jsonb_path_exists(view_prefs, 'strict $.day_plan.close.keyvalue() ? (!(@.key == "day" || @.key == "at" || @.key == "first" || @.key == "moved"))') then false
+                   when coalesce(jsonb_typeof(view_prefs -> 'day_plan' -> 'close' -> 'day'), '') <> 'string' then false
+                   when not jsonb_path_exists(view_prefs, 'lax $.day_plan.close.day ? (@ like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$")') then false
+                   when (view_prefs -> 'day_plan' -> 'close') ? 'at' and (jsonb_typeof(view_prefs -> 'day_plan' -> 'close' -> 'at') <> 'string'
+                     or not jsonb_path_exists(view_prefs, 'lax $.day_plan.close.at ? (@ like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{3})?Z$")')) then false
+                   when (view_prefs -> 'day_plan' -> 'close') ? 'first' and (jsonb_typeof(view_prefs -> 'day_plan' -> 'close' -> 'first') <> 'string'
+                     or not jsonb_path_exists(view_prefs, 'lax $.day_plan.close.first ? (@ like_regex "^[0-9a-z]{8}$")')) then false
+                   when not ((view_prefs -> 'day_plan' -> 'close') ? 'moved') then true
+                   when jsonb_typeof(view_prefs -> 'day_plan' -> 'close' -> 'moved') <> 'array' then false
+                   when jsonb_array_length(view_prefs -> 'day_plan' -> 'close' -> 'moved') < 1 or jsonb_array_length(view_prefs -> 'day_plan' -> 'close' -> 'moved') > 20 then false
+                   else not jsonb_path_exists(view_prefs, 'strict $.day_plan.close.moved[*] ? (@.type() != "string" || !(@ like_regex "^[0-9a-z]{8}$"))') end)
+              end
     end
   );
 
@@ -413,7 +444,7 @@ begin
          and convalidated) <> 1
      or (select count(*) from information_schema.check_constraints
          where constraint_schema = 'public' and constraint_name = 'app_profiles_view_prefs_check'
-           and check_clause ~ '''alike''' and check_clause ~ 'forget_seen' and check_clause ~ '"plants"' and check_clause ~ '"wardrobe"'
+           and check_clause ~ '''alike''' and check_clause ~ 'day_plan' and check_clause ~ 'forget_seen' and check_clause ~ '"plants"' and check_clause ~ '"wardrobe"'
            and check_clause ~ 'upcoming_done' and check_clause ~ '<= 16000' and check_clause ~ 'split_shut' and check_clause ~ '"brief"' and check_clause ~ 'ed_grips_off' and check_clause ~ 'voice_dest' and check_clause ~ 'resurface' and check_clause ~ 'forget_shut') <> 1 then
     raise exception 'PROFILE_VIEW_PREFS_PHOTO_ALIKE_POSTCHECK_FAILED; stop';
   end if;
@@ -421,5 +452,5 @@ end
 $$;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261227120000', 'profile_view_prefs_photo_alike', array['PHOTO alike filter: app_profiles_view_prefs_check rebuilt on the profile_view_prefs_forget_seen version with one more allowed photo_view.filter value alike; every other key rule and the 16000 byte limit unchanged; no grant, policy, RLS, trigger or row change']);
+values ('20261227120000', 'profile_view_prefs_photo_alike', array['PHOTO alike filter: app_profiles_view_prefs_check rebuilt on the profile_view_prefs_day_plan version with one more allowed photo_view.filter value alike; every other key rule and the 16000 byte limit unchanged; no grant, policy, RLS, trigger or row change']);
 commit;

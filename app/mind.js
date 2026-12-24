@@ -25,7 +25,7 @@ const uid = () => crypto.randomUUID();
 const wide = () => window.matchMedia('(min-width: 1100px)').matches;
 // 쓰던 글: 잠깐 멈춤·두 칸·고쳐 쓰던 답(글 id → 글). 겹을 닫아도 이 화면이 열려 있는 동안 남는다.
 function noDrafts() { return {pause: null, done: null, edits: new Map()}; }
-const S = {rt: null, box: null, state: 'idle', d: {pauses: [], controls: [], moods: [], texts: []}, layers: [], mood: {words: [], line: '', dirty: false}, loading: null, counts: null, seq: 0, remind: false, drafts: noDrafts(), scope: ''};
+const S = {rt: null, box: null, state: 'idle', d: {pauses: [], controls: [], moods: [], texts: []}, layers: [], mood: {words: [], line: '', dirty: false}, loading: null, seq: 0, remind: false, drafts: noDrafts(), scope: ''};
 let layerEl = null;
 const top = () => S.layers[S.layers.length - 1] || null;
 const now = () => new Date();
@@ -133,7 +133,7 @@ function reviewHtml(L) {
   return h + '</div></div>';
 }
 function doneHtml(L) {
-  const d = L.d, cand = candidates(S.counts).filter(c => !d.did.includes(c));
+  const d = L.d, cand = candidates(null).filter(c => !d.did.includes(c));
   return `<div class="mind-box"><div class="mind-bx"><label class="mind-lb" for="mindWhat">일</label><input class="mind-in" type="text" id="mindWhat" maxlength="${MAX.what}" data-mind-bind="what" value="${esc(d.what)}"></div></div>
   <div class="mind-box"><div class="mind-hd"><span class="mind-h">통제할 수 있는 것</span></div><div class="mind-bx mind-bx-top0">
     <label class="mind-lb" for="mindDid">내가 한 것</label>
@@ -437,8 +437,6 @@ export async function openPause(rt = window.KPTURuntime) {
 }
 /** 다시 볼 글 하나를 연다(머리 줄 ‖ 표시에서). */
 export async function openReview(id) { if (S.state !== 'ready' && await load() !== 'ready') return false; if (!S.d.pauses.some(p => p.id === id)) return false; push({t: 'review', id}); return true; }
-/** '오늘 기록에서' 후보의 재료(이미 받은 자료의 개수·종류만, 제목·내용 없음). 주는 화면이 없으면 후보 줄은 없다. */
-export function setDayCounts(counts) { S.counts = counts && typeof counts === 'object' ? {...counts} : null; }
 export const mindState = () => ({state: S.state, pauses: S.d.pauses});
 // Esc = 맨 위 겹 하나 닫기(아래 창·확인창이 열려 있으면 그쪽이 먼저 받는다).
 window.addEventListener('keydown', event => {
