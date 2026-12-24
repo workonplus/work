@@ -144,7 +144,8 @@
 /* 정렬 기준은 작은 칩(PC): 칸 머리에서 따로 상자처럼 보이지 않게 */
 /* 정렬 기준 칩: 공용 select(폭 100%·높이 큼)가 폰에서 폭 가득 빈 칸처럼 보이던 것을 폰·PC 모두 같은 작은 칩으로. */
 /* PILL-A: 정렬 상자는 작은 칩 크기 그대로(파일 폰 둘째 줄 28px 안), 모양은 공용 ▾ 상자와 같은 선 없는 연한 바탕·모서리 --ds-pick-radius(옛 알약 아님). */
-.fx-sort { flex:none; width:auto; min-height:0; height:24px; max-width:96px; padding:0 8px; font:inherit; font-size:var(--ds-text-meta); color:var(--ds-pick-ink); border:0; border-radius:var(--ds-pick-radius); background:var(--ds-pick-bg); }
+/* 꺾쇠도 공용 ▾ 상자와 같은 것(--ds-pick-chev, 바탕색과 짝): 브라우저가 그리는 화살표는 짙은 바탕색에서 흐렸다. */
+.fx-sort { flex:none; width:auto; min-height:0; height:24px; max-width:112px; padding:0 var(--ds-pick-pad-end) 0 8px; font:inherit; font-size:var(--ds-text-meta); color:var(--ds-pick-ink); border:0; border-radius:var(--ds-pick-radius); -webkit-appearance:none; appearance:none; background:var(--ds-pick-chev) no-repeat right var(--ds-pick-chev-end) center / var(--ds-pick-chev-w) var(--ds-pick-chev-h),var(--ds-pick-bg); }
 @media (max-width:599px) {
   /* S50-33 → S70-57: 찾기는 앱 머리 줄 맨 위 칸('파일에서 찾기')이라 첫 줄 = 출처 단추 …… [한 칸 | 두 칸](그림만, 칸 34px 둘, 오른쪽 끝).
      둘째 줄은 그대로 위치 길(‹ 원드라이브 › Pictures)·정렬·[새 폴더]·[올리기] — 줄 나눔(::before, 높이 0)이 두 줄을 가른다. */
