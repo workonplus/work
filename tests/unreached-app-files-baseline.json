@@ -1,9 +1,6 @@
 {
   "note": "들머리(HTML 문서·서비스 워커)에서 닿지 않는 앱 JS. 늘면 실패, 닿게 되거나 지우면 여기서도 뺀다(줄이기만). 까닭 없는 줄은 넣지 않는다.",
   "files": {
-    "app/day-timeline-model.mjs": "돌아보기 웹진 화면(열린 PR #4952)이 쓸 계산",
-    "app/review-day-data.js": "돌아보기 웹진 화면(열린 PR #4952)이 쓸 읽기",
-    "app/review-day-model.mjs": "돌아보기 웹진 화면(열린 PR #4952)이 쓸 계산",
     "app/hwp-lab/studio-fit.js": "편집기 문서(hwp-lab)가 글자 경로를 이어 만들어 부른다",
     "app/hwp-lab/studio-focus.js": "편집기 문서(hwp-lab)가 글자 경로를 이어 만들어 부른다",
     "app/hwp-lab/studio-guard.js": "편집기 문서(hwp-lab)가 글자 경로를 이어 만들어 부른다",
@@ -105,7 +102,7 @@
     "app/row-swipe-model.mjs": 1,
     "app/save-bookmarklet-model.mjs": 2,
     "app/screen-find.js": 1,
-    "app/share-pages-model.mjs": 4,
+    "app/share-pages-model.mjs": 3,
     "app/share-photos.js": 1,
     "app/split-resize.js": 1,
     "app/summary-note-model.mjs": 1,
