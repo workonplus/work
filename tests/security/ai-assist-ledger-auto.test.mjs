@@ -982,7 +982,7 @@ test('a run never sends the database more than 200 sources: stamp-only rows fill
   assert.deepEqual(auto.stampRoom(many(1,150),many(1000,200)).map(x=>x.id),many(1000,50).map(x=>x.id),'앞(오래된 것)부터');
   assert.equal(auto.stampRoom(many(1,3),many(1000,10)).length,10);
   assert.equal(auto.stampRoom(many(1,200),many(1000,1)).length,0);
-  const empty=auto.parseLedgerAuto(JSON.stringify({items:[],outdated:[]}),many(1,150),[],[],TODAY,undefined);
+  const empty=auto.parseLedgerAuto(JSON.stringify({items:[],outdated:[]}),many(1,150),new Map(),new Map(),TODAY);
   const batch=auto.buildAutoBatch(empty,many(1,150),new Map(),{input:1,output:1},many(1000,200));
   assert.equal(batch.sources.length,200);
 });
