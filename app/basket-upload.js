@@ -289,6 +289,8 @@ function noteTurn(id, fn, {shared = false} = {}) {
   if (!line) { line = {running:0, alone:false, queue:[]}; noteLines.set(id, line); }
   return new Promise((resolve, reject) => { line.queue.push({fn, shared, resolve, reject}); pumpNoteLine(id, line); });
 }
+// 지금 올리기를 맡기면 차례를 기다려야 하나(함께 가는 자리가 다 찼거나, 글자 읽기가 혼자 가는 중이거나, 앞에 기다리는 일이 있음).
+const noteLineFull = id => { const line = noteLines.get(id); return !!line && (line.alone || line.queue.length > 0 || line.running >= NOTE_PARALLEL); };
 function pumpNoteLine(id, line) {
   while (line.queue.length && !line.alone) {
     const next = line.queue[0];
@@ -319,6 +321,14 @@ export async function uploadNoteFiles(noteId, batch, {rt = window.KPTURuntime, i
   if (batch.note_id && batch.note_id !== noteId) throw uploadError('앞선 글의 첨부 저장 결과를 먼저 확인해 주세요.', 'batch_other_row');
   batch.note_id = noteId;
   const options = {rt, isCurrent, onChange, request, ocr, photoText};
+  // 요청 3669(남은 것): 앞 사진들이 함께 가는 동안 차례를 기다리는 사진은 올리기 표시에 없어, 4장을 넣어도 합계 줄이 '3개'였다.
+  // 이 노트의 줄이 차 있어 기다려야 하면 처음부터 '대기'로 표시에 넣고, 차례가 오면 그 표시가 그대로 '올리는 중'이 된다(뒤에서 올리는 묶음과 같은 방식).
+  // 표시를 미리 만들어 온 곳(request — sendFilesBehind)은 그대로 둔다.
+  let waits = null;
+  if (!request && noteLineFull(noteId)) {
+    waits = new Map(batch.entries.filter(entry => entry.kind !== 'success' && entry.kind !== 'existing').map(entry => [entry.file, trackUpload({file:entry.file, waiting:true})]));
+    request = (fd, file, runtime, fetcher, current) => uploadBasketFile(fd, file, runtime, fetcher, current, {job:waits.get(file) || null});
+  }
   let originalIds = null, result;
   try {
     result = await noteTurn(noteId, () => {
@@ -326,6 +336,8 @@ export async function uploadNoteFiles(noteId, batch, {rt = window.KPTURuntime, i
       return uploadBatch(batch, {rt, isCurrent, onChange, ocr:NO_OCR, ...(request ? {request} : {})});
     }, {shared:true});
   } catch (error) { throw noteUploadError(error, noteId, batch, options); }
+  // 보내지 않고 끝난 것(앞 파일 실패·×로 뺌)은 '대기'로 남기지 않는다.
+  finally { for (const job of waits?.values() || []) if (job.phase === 'waiting') job.cancel(); }
   // 함께 올린 다른 사진이 먼저 저장됐으면 결과 목록에 그 사진도 있다: 이번 요청이 붙인 것(added)만 새 사진으로 센다(그 사진 글자 읽기는 제 요청이 맡는다).
   if (Array.isArray(batch.added)) { const mine = new Set(batch.added); originalIds = new Set(batch.attachments.map(file => file?.drive_file_id).filter(id => !mine.has(id))); }
   // photoText가 함수면 올린 뒤에 정한다(요청 3669 2단계: 함께 올릴 때 마지막에 끝난 한 장만 'later').
