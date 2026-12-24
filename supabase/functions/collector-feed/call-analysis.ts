@@ -247,6 +247,62 @@ export function pointsOf(s: Record<string, string[]>): string[] {
   return [...new Set(ordered)].slice(0, CALL_LIMITS.points);
 }
 
+// FORGETWORK ①-b3(요청 4411, 설계 docs/design/forget-work-repurpose.md 2절 — 통화 쪽): 통화 분석의 '약속 후보' 가운데 **상대가 하기로 한 것**만
+// '기다리는 것'(app_waiting_items) 재료로 고른다. AI를 부르지 않는다 — 분석 파일이 항목마다 붙인 근거 줄 `- 주체: … (상대측)`만 읽는다
+// 우리 쪽·제3자·주체를 모르는 항목은 넣지 않는다(내 약속은 내가 바로 하는 일 — 사용자 후기. 제3자는 통화 상대가 아니라 누구를 기다릴지 모른다).
+// 기한은 항목 글에 '10. 27.(월)까지'·'기한 10/27'·'10월 27일까지'처럼 **기한임이 드러난 날짜**가 있을 때만 읽는다(없으면 null → 화면 규칙 '말한 날 + 3일').
+// 해는 통화한 날 기준: 그날보다 60일 넘게 앞선 날짜면 다음 해로 본다. 없는 날짜(2월 30일)는 버린다.
+export type CallPromise = { what: string; due: string | null };
+export const CALL_PROMISE_LIMITS = Object.freeze({ items: 5, what: 100 });
+const DUE_PATTERNS: ReadonlyArray<RegExp> = [
+  /(?:기한|시한|마감)\s*[:：]?\s*(?:(\d{4})\s*[.\-/년]\s*)?(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})/,
+  /(?:(\d{4})\s*[.\-/년]\s*)?(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})\s*(?:\.|일)?\s*(?:\([^)]{1,3}\))?\s*(?:까지|이내|안에|전까지)/,
+];
+export function promiseDueDay(text: string, callDay: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(callDay)) return null;
+  for (const re of DUE_PATTERNS) {
+    const m = re.exec(text);
+    if (!m) continue;
+    const mo = Number(m[2]), d = Number(m[3]);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) continue;
+    const dayOf = (y: number) => {
+      const ms = Date.UTC(y, mo - 1, d), back = new Date(ms);
+      return back.getUTCMonth() === mo - 1 && back.getUTCDate() === d && y >= 2000 && y <= 2100 ? back.toISOString().slice(0, 10) : null;
+    };
+    if (m[1]) return dayOf(Number(m[1]));
+    const year = Number(callDay.slice(0, 4)), same = dayOf(year);
+    if (!same) return dayOf(year + 1);
+    return Date.parse(`${callDay}T00:00:00Z`) - Date.parse(`${same}T00:00:00Z`) > 60 * 86400000 ? dayOf(year + 1) : same;
+  }
+  return null;
+}
+export function callPromisesToMe(analysisMd: string, callDay: string): CallPromise[] {
+  const fm = frontmatter(analysisMd);
+  if (!fm) return [];
+  // sections()는 제3자 항목에도 '(상대가 할 일)'을 붙이므로(통화 점 표시용) 여기서는 근거 줄을 직접 읽어 **상대측만** 고른다.
+  const items: { text: string; theirs: boolean }[] = [];
+  let inPromises = false;
+  for (const line of fm.body.split(/\r?\n/)) {
+    const sub = /^\s{0,3}#{3,6}\s+(.+?)\s*#*\s*$/.exec(line);
+    if (sub && inPromises) { items.push({ text: sub[1].replace(/^\d{1,2}[.)]\s+/, ""), theirs: false }); continue; }
+    const h = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line) ?? /^\s*\*\*([^*]{1,40})\*\*\s*:?\s*$/.exec(line);
+    if (h) { inPromises = normHeading(h[1]).startsWith("약속후보"); continue; }
+    if (!inPromises || !items.length) continue;
+    const side = /^\s*[-*]\s*주체\s*[:：].*[(（]\s*(우리측|상대측|제3자)\s*[)）]\s*$/.exec(line)?.[1];
+    if (side === "상대측") items[items.length - 1].theirs = true;
+  }
+  const out: CallPromise[] = [], seen = new Set<string>();
+  for (const it of items) {
+    if (!it.theirs) continue;
+    const what = cleanLine(it.text, CALL_PROMISE_LIMITS.what);
+    if (!what || EMPTY_ITEM.test(what) || seen.has(what)) continue;
+    seen.add(what);
+    out.push({ what, due: promiseDueDay(what, callDay) });
+    if (out.length >= CALL_PROMISE_LIMITS.items) break;
+  }
+  return out;
+}
+
 // 상대 표기(Q11): 재료는 분석의 '상대 이름·직책' 절과 전사 파일 이름의 연락처 이름.
 // 소속은 Web2 담당조직 이름(별칭·자동 규칙 포함)과 딱 하나 맞을 때만 붙인다. 모양: `소속조직 이름 직책`. 모르면 null.
 export function counterpartOf(lines: string[] | undefined, contact: string | null, orgs: OrgRow[]) {

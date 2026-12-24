@@ -568,3 +568,16 @@ test('분야 거르기(섞인 피드): 국제·생활·연예·스포츠 주소 
   assert.deepEqual([out.listed, out.dropped, out.inserted], [6, 4, 2]);
   assert.deepEqual(posted(w).map(r => r.title).sort(), ['가짜 동네 화재', '공공기관 통폐합 논의'].sort());
 });
+
+// 나가는 데이터 10(요청 #4954): 매체 일 한 번에 news- 줄 읽기는 한 번(고치기 전: 켠 줄 한 번 + 전체 한 번 = 두 번). 켬·끔 판단은 그대로.
+test('매체 단계 한 번의 부름: 매체 켬 줄(app_outside_sources) 읽기는 한 번뿐이고, 끈 줄·기본 켬 판단은 전과 같다', async () => {
+  const w = world({sources: [{workspace_id: WS1, source_key: 'news-khan', enabled: true}, {workspace_id: WS1, source_key: 'news-hani', enabled: false}], keywords: [], sites: {}});
+  await w.cron({step: 'media', source: 'news-khan'});
+  const reads = w.calls.filter(c => c.method === 'GET' && c.url.includes('/rest/v1/app_outside_sources')).map(c => new URL(c.url).searchParams);
+  assert.equal(reads.length, 1, '고치기 전 2번');
+  assert.equal(reads[0].get('select'), 'workspace_id,source_key,enabled');
+  assert.equal(reads[0].get('enabled'), null, '켬·끔을 가리지 않고 한 번에 읽어 서버 함수가 가른다');
+  // 끈 매체는 기본 켬이어도 읽지 않는다(no_workspace), 줄이 없는 기본 켬 매체는 켬으로 본다.
+  assert.equal((await w.cron({step: 'media', source: 'news-hani'})).status, 'no_workspace');
+  assert.notEqual((await w.cron({step: 'media', source: 'news-ohmynews'})).status, 'no_workspace');
+});

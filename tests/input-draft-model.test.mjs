@@ -155,6 +155,6 @@ test('다른 곳에서 쓰는 중: 읽은 뒤 또 바뀐 방금 글만. 앱이 �
   assert.equal(justWritten(before), true); assert.equal(justWritten(read(200, {a: 100})), false);
 });
 test('저장 결과 가르기: 끊김·시간 초과·서버 오류는 모름, 거절과 보내기 전에 멈춘 것은 저장 안 됨', () => {
-  for (const e of [{code: 'network_error', status: 0}, {code: 'timeout'}, {code: 'aborted'}, {status: 500}, {status: 503}, {status: 408}, {status: 429}]) assert.equal(saveOutcome(e), 'unknown', JSON.stringify(e));
+  for (const e of [{code: 'network_error', status: 0}, {code: 'timeout'}, {code: 'aborted'}, {status: 500}, {status: 503}, {status: 408}, {status: 429}, {code: 'create_unknown', unknown: true, status: 0}]) assert.equal(saveOutcome(e), 'unknown', JSON.stringify(e));
   for (const e of [new Error('글을 입력해 주세요.'), {status: 400}, {status: 403}, {status: 409}, {status: 401, code: 'session_required'}, {code: 'session_changed'}, null]) assert.equal(saveOutcome(e), 'refused', String(e?.status));
 });

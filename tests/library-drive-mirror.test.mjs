@@ -409,3 +409,23 @@ nodeTest('07 반례: 맞추는 도중 지운 폴더의 자료를 산 자리로 �
     assert.ok(n >= 2, name); assert.deepEqual(touched(v.drive), [], name);
   }
 });
+
+nodeTest('요청 #4954 11: 드라이브 목록이 잘린 부름은 기록 한 줄(낱말만)을 남긴다 — 부름마다 한 번, 잘리지 않으면 없음, 기록이 실패해도 맞추기는 그대로', async () => {
+  // 판마다 새 드라이브·새 DB(맞추기가 드라이브에 표식을 남기므로 같은 것을 다시 쓰지 않는다).
+  const run = async (cut, log) => {
+    const drive = fakeDrive({ [LIB]: libMeta(true), sameName00000001: folder('가', LIB), fileMove0000001: file('1.pdf', LIB) }), children = drive.children;
+    if (cut) drive.children = async p => Object.assign(await children.call(drive, p), { cut: true });
+    const db = fakeDb({ folders: [{ id: F(1), parent_id: null, name: '가', sort_order: 1, drive_folder_id: null }], items: [{ document_id: D(1), folder_id: F(1), moved_at: OLD_AT }], documents: [{ id: D(1), file_id: 'fileMove0000001' }] });
+    return realMirror({ libraryId: LIB, db, drive, ...(log ? { log } : {}) });
+  };
+  const logs = [];
+  const r = await run(true, c => logs.push(c));
+  assert.deepEqual(logs, ['list_cut'], '여러 번 잘려도 한 줄');
+  assert.ok(r.pending >= 1);
+  // 기록 함수가 던져도, 기록 함수를 안 줘도(다른 부르는 곳) 답은 같다.
+  assert.deepEqual(await run(true, () => { throw new Error('x'); }), r);
+  assert.deepEqual(await run(true), r);
+  const logs2 = [];
+  await run(false, c => logs2.push(c));
+  assert.deepEqual(logs2, []);
+});

@@ -92,7 +92,7 @@ import { aiConfigFrom, callOpenAi, estimateKrw, isIncomplete, outputText, tokenC
 import { FUNCTION_FEATURES, recordAiUsageEvent } from "../_shared/ai-features.mjs";
 import { organizationOptions, projectOptions } from "../ai-assist/library-fill.ts";
 import {
-  CALL_LIMITS, type CalendarClue, type CallClues, callAtMs, type CallResolve, cleanLine, cluesWanted, contactDigest, contactIsWork, contactNorm, contactRaw,
+  CALL_LIMITS, type CalendarClue, type CallClues, callAtMs, type CallPromise, callPromisesToMe, type CallResolve, cleanLine, cluesWanted, contactDigest, contactIsWork, contactNorm, contactRaw,
   type CounterpartBasis, kstDay, type OrgRow, parseCall, recheckCounterpart, sourceTxtNameOf,
 } from "./call-analysis.ts";
 import { buildContext, CONTEXT_LIMITS, CONTEXT_PEOPLE_FN, CONTEXT_PEOPLE_ROWS } from "./context.ts";
@@ -737,6 +737,10 @@ async function runCall(db: Db, ws: string, input: CallInput & { clues?: CallClue
   await setCounterpart(db, ws, input.ref, parsed.counterpart, parsed.counterpart_basis, log);
   await rememberContact(db, ws, input.ref, contactKey);
   await addDay(db, ws, day, "call", { total_count: 1, kept_count: 1 }, nowMs);
+  // FORGETWORK ①-b3: 상대가 하기로 한 약속을 '기다리는 것'으로(통화 줄은 이미 저장됐다 — 실패해도 통화 응답은 그대로, 개수만 로그).
+  try {
+    await saveWaiting(db, ws, callWaitingRows(input.ref, callPromisesToMe(input.analysis_md, day), parsed.counterpart, contactKey, day, parsed.occurred_at), log, "call");
+  } catch { log("call_waiting_failed", { stage: "INTERNAL" }); }
   return callResult({ kept: 1 });
 }
 
@@ -933,7 +937,7 @@ async function earlierItems(db: Db, ws: string, input: TelegramInput, log: Log):
 // 표가 아직 없거나(DB 적용 전) 쓰기에 실패해도 소식 저장은 그대로 두고 개수만 로그에 남긴다.
 export const WAITING_TABLE = "app_waiting_items";
 export const WAITING_SAVE_FN = "app_waiting_save";
-export type WaitingRow = { origin: "telegram"; who_key: string | null; who_name: string; what: string; due_day: string | null; said_day: string; said_at: string; source_ref: string };
+export type WaitingRow = { origin: "telegram" | "call"; who_key: string | null; who_name: string; what: string; due_day: string | null; said_day: string; said_at: string; source_ref: string };
 const WHO_KEY = /^[A-Za-z0-9_.:-]{1,80}$/;
 export function waitingRow(input: TelegramInput, p: TgPromise, feedRef: string, names: ReadonlyMap<string, string>, keyOf: ReadonlyMap<string, string>): WaitingRow | null {
   const m = input.messages[p.quote];
@@ -944,13 +948,28 @@ export function waitingRow(input: TelegramInput, p: TgPromise, feedRef: string, 
   if (!who || !/^wait:(tg|call):[A-Za-z0-9_.:-]{1,190}$/.test(ref)) return null;
   return { origin: "telegram", who_key: key && WHO_KEY.test(key) ? key : null, who_name: who, what: p.what, due_day: p.due, said_day: input.day, said_at: new Date(m.at).toISOString(), source_ref: ref };
 }
-export async function saveWaiting(db: Db, ws: string, rows: WaitingRow[], log: Log) {
+export async function saveWaiting(db: Db, ws: string, rows: WaitingRow[], log: Log, from: "telegram" | "call" = "telegram") {
   if (!rows.length) return 0;
   const r = await db.rpcObject(WAITING_SAVE_FN, { p_workspace: ws, p_rows: rows });
-  if (!r.ok) { log("telegram_waiting_failed", { count: rows.length, stage: r.code }); return 0; }
+  if (!r.ok) { log(`${from}_waiting_failed`, { count: rows.length, stage: r.code }); return 0; }
   const added = num(r.value.added);
-  log("telegram_waiting_saved", { count: added, renewed: num(r.value.renewed), skipped: num(r.value.skipped) });
+  log(`${from}_waiting_saved`, { count: added, renewed: num(r.value.renewed), skipped: num(r.value.skipped) });
   return added;
+}
+// FORGETWORK ①-b3(요청 4411, 통화 쪽): 업무 통화 분석의 '약속 후보' 중 상대가 하기로 한 것(call-analysis.ts callPromisesToMe, AI 호출 없음)을 같은 서버 함수로 넣는다.
+// 누가 = 통화함 줄과 같은 상대 글(모르면 넣지 않는다 — 누구를 기다리는지 모르는 줄은 쓸모가 없다), 열쇠 = 상대별 기억과 같은 연락처 열쇠(번호 원문 아님).
+// 출처 = wait:call:<통화 원본 id>:<차례>(같은 통화가 다시 와도 한 번만). 개인·가족·애매 통화는 넣지 않는다(업무 통화함에 들어간 것만).
+// 통화 쪽 '저절로 닫힘'은 없다(통화는 수집 때 AI를 부르지 않는다) — 화면의 [받음]·[됐어]로 닫는다.
+export function callWaitingRows(ref: string, promises: CallPromise[], who: string | null, key: string | null, day: string, occurredAt: string): WaitingRow[] {
+  const name = [...(cleanName(who ?? "") || "")].slice(0, 40).join("").trim();
+  if (!name) return [];
+  const out: WaitingRow[] = [];
+  promises.forEach((p, i) => {
+    const source = `wait:call:${ref}:${i + 1}`;
+    if (!/^wait:(tg|call):[A-Za-z0-9_.:-]{1,190}$/.test(source) || !p.what) return;
+    out.push({ origin: "call", who_key: key && WHO_KEY.test(key) ? key : null, who_name: name, what: p.what, due_day: p.due, said_day: day, said_at: occurredAt, source_ref: source });
+  });
+  return out;
 }
 
 // FORGETWORK ①-b2 저절로 닫힘(요청 4411, 설계 2-2절): 이 묶음에 '나'가 아닌 보낸 사람의 이름표 열쇠가 있으면, 그 사람이 전에 한 약속 중 아직 기다리는 것(최근 20줄)을

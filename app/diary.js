@@ -21,13 +21,14 @@ import {openPhotoStrip, closePhotoStrip, photoStripOpen, photoStripNote, photoSt
 import {deleteNoteOriginal, offerUndoNotice} from './basket-record-delete.js';
 import {notify as notifySmall, askConfirm} from './small-notice.js';
 import {odStatusCached, odTakeWarmMonth, odDelete, odPhotos, odPhotoElement, coverElement, odPrefetchMonth, clearOdPhotoCache, forgetOdPhoto, odKeepReconcile, odStartPrefetch, odStopPrefetch, odKeepCount, odKeepClear, odKeepForOwner,
-  odErrorText, odMediaUrl, odSync, odSyncDelay, odFolderTree, readStars, addStar, removeStar, starKey, dayItems, takenLabel, takeOdReturn} from './diary-onedrive.js';
+  odErrorText, odMediaUrl, odSync, odSyncDelay, odFolderTree, readStars, saveStars, starKey, dayItems, takenLabel, takeOdReturn} from './diary-onedrive.js';
 // ED③ 일기: the day's text is the new editor (ed-editor.js) inside this panel; the read view draws its saved form (ed-render). The photos,
 // their comments, the calendar and the swipe stay as they were. Letters (raw_text) are still saved with it for every other reader.
 import {renderDoc} from './ed-render.mjs';
 import {autoLink} from './video-embed.mjs';
 import {createWaitLine} from './note-wait-photos.js';
 import {fillWaitPhotos} from './ed-wait-model.mjs';
+import {toPlain} from './ed-text.mjs';
 import {mountLineWidth} from './line-width.js';
 import {diaryHasDoc, diaryStartDoc, joinDiaryDocs, diaryDocToStore, diaryDocError, docPhotoIds} from './diary-doc.mjs';
 import {fillPhotos} from './note-body.js';
@@ -506,17 +507,19 @@ async function toggleStar(item) {
   if (starsState !== 'ready') { viewerNote(starNote()); return; }
   const k = starKey(item.source, item.key);
   if (starBusy.has(k)) return;
-  const was = starSet.has(k), scope = owner;
+  const scope = owner;
   starBusy.add(k);
-  if (was) starSet.delete(k); else starSet.add(k);
-  paintStars();
-  try {
-    if (was) await removeStar(item, rt); else await addStar({source:item.source, key:item.key, day:item.day}, rt);
-    viewerNote('');
-  } catch {
-    if (scope === owner) { if (was) starSet.add(k); else starSet.delete(k); paintStars(); viewerNote('별표를 저장하지 못했어요. 다시 눌러 주세요.'); }
-  } finally { starBusy.delete(k); }
+  const saved = await saveStars({set:starSet, targets:[item], on:!starSet.has(k), rt, paint:paintStars});
+  starBusy.delete(k);
+  if (scope === owner) viewerNote(saved ? '' : '별표를 저장하지 못했어요. 다시 눌러 주세요.');
 }
+// 다른 화면(돌아보기)에서 바꾼 별표를 이미 읽어 둔 이 달 별표에도 맞춘다.
+window.addEventListener('kptu:stars-changed', event => {
+  const {targets, on, set} = event.detail;
+  if (set === starSet) return;
+  for (const t of targets) if (on) starSet.add(starKey(t.source, t.key)); else starSet.delete(starKey(t.source, t.key));
+  paintStars();
+});
 const viewerNote = text => photoStripNote(text);
 
 // Full-screen photo view (OD-크게보기 2026-10-28): 공용 부품 photo-strip.js(사진 메뉴와 같은 것). 이 화면은 목록·별표·지우기 상태만 넘긴다.
@@ -1352,8 +1355,12 @@ async function fillDiaryWait(id, done) {
     if (!row || row.id !== id || !row.doc) return;
     const out = fillWaitPhotos(row.doc, done);
     if (!out.changed) return;
+    // 글자 사본(raw_text)도 채운 글에서 다시 만든다 — [저장] 때는 '올리는 중' 자리라 '[사진]' 표시가 없었다(노트 fillWaitInNote와 같음).
+    // 표시를 더해 글자 수 한도를 넘으면 사본은 그대로 두고 사진만 채운다(사진을 잃지 않게).
+    let text = toPlain(out.value);
+    try { validateDiaryText(text); } catch { text = row.raw_text; }
     try {
-      const saved = await saveDiaryText(row, row.raw_text, rt, {doc:out.value, strict:true});
+      const saved = await saveDiaryText(row, text, rt, {doc:out.value, strict:true});
       if (session.owner !== ownerScope(rt)) return;
       rows.set(saved.journal_day, saved); listDirty = true;
       if (!edit) { renderMonth(); if (selected === saved.journal_day) renderDetail(); }

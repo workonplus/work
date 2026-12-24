@@ -344,3 +344,37 @@ for(const [width,error,text] of [[390,'PULL_COOLDOWN','방금 눌렀어요 · 3�
   expect(await noWideScroll(page)).toBe(true);
   expect(f.errors).toEqual([]);
  });
+
+// 텔레그램 소식(tg-room-pin.spec.mjs '꾹 누르는 사이')과 같은 규칙: 다시 읽은 목록이 줄을 꾹 누르는 사이에 와도 누르던 줄이 새 줄로 바뀌지 않는다.
+test.describe('통화 꾹 누르는 사이',()=>{test.use({hasTouch:true,isMobile:true});
+const item=(page,id)=>page.locator(`#cfList [data-cf-item="${id}"]`);
+async function openCalls(page){
+ const f=await fixture(page,{width:412});
+ await page.evaluate(()=>{void window.KPTURouter.go('calls');});
+ await expect(item(page,C2)).toBeVisible();
+ f.items.find(x=>x.id===C1).title='가상 새로 읽은 제목';
+ return f;
+}
+test('폰 412: 다시 읽은 목록이 꾹 누르는 사이에 와도 누르던 줄이 그대로고, 손을 떼면 메뉴가 열리고 새 목록이 보인다',async({page})=>{
+ const f=await openCalls(page),menu=page.locator('#cfMenu'),cdp=await page.context().newCDPSession(page);
+ const touch=(type,at)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:at?[at]:[]});
+ const b=await item(page,C2).evaluate(el=>{window.__pressed=el;const r=el.getBoundingClientRect();return {x:Math.round(r.x+r.width/3),y:Math.round(r.y+r.height/2)};});
+ await touch('touchStart',b);
+ await page.evaluate(()=>window.KPTUCallFeed.reload().then(()=>true)); // 답까지 다 왔다
+ await page.waitForTimeout(600); // 꾹 누르기 시간(0.5초)이 지나게 누르고 있는다
+ expect(await page.evaluate(()=>window.__pressed.isConnected),'누르던 줄').toBe(true);
+ await touch('touchEnd');
+ await expect(menu).toBeVisible();
+ await expect(item(page,C1)).toContainText('가상 새로 읽은 제목');
+ await expect(menu).toBeVisible();
+ expect(f.errors).toEqual([]);
+});
+test('폰 412: 손 뗌·취소 신호가 둘 다 오지 않아도, 다른 화면에 갔다 오면 미룬 목록이 그려진다',async({page})=>{
+ const f=await openCalls(page);
+ await item(page,C2).evaluate(el=>{const b=el.getBoundingClientRect();el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,clientX:b.x+20,clientY:b.y+8,pointerType:'touch',pointerId:31,isPrimary:true}));});
+ await page.evaluate(()=>window.KPTUCallFeed.reload().then(()=>true));
+ await page.evaluate(()=>{window.KPTURouter.go('home');window.KPTURouter.go('calls');});
+ await expect(item(page,C1)).toContainText('가상 새로 읽은 제목');
+ expect(f.errors).toEqual([]);
+});
+});

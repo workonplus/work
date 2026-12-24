@@ -24,7 +24,7 @@ import {saveNoteProps, renameNoteTitle, readNoteDoc} from './basket-data.js';
 import {trashSubnotes} from './basket-record-delete.js';
 import {photoElement, ownerScope} from './diary-data.js';
 import {takeLifeOpen} from './basket-note-tasks.js';
-import {quickAct, freshRead} from './quick-act.js';
+import {quickAct, freshRead, onStays, paintStay, dropStays, reapplyStays} from './quick-act.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
 import {openPhotoView} from './photo-view.js';
@@ -93,7 +93,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     try {
       const [{got, rows}] = await Promise.all([readAll(), lock.ready()]);
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
-      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; S.picked = got.picked;
+      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; reapplyStays(ofPlant); S.picked = got.picked;
       if (rows !== undefined) takeSummary(rows);
     } catch {
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
@@ -107,14 +107,14 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   // 열 곳(찾기에서 온 한 그루·마지막에 보던 한 그루)은 화면이 보인 뒤에만 연다(보이기 전에 뒤로가기 층을 쌓지 않음).
   function resolveOpen() {
     const asked = takeLifeOpen(rt), want = asked || (S.open ? null : router()?.place?.(VIEW)?.plant);
-    if (want && noteOf(want)) { if (asked) S.place = null; show(want, {focus: !!asked}); return; }
+    if (want && noteOf(want)) { if (asked) S.place = null; show(want, {focus: !!asked, landed: asked ? 'asked' : 'place'}); return; }
     if (asked) notify('식물을 찾지 못했어요. 휴지통에 있을 수 있어요', {error: true, record: false});
     if (S.picked) { notify(`식물 폴더 ${S.picked.total}개 중 ${S.picked.name}를 생활에서 관리해요`, {record: false}); S.picked = null; }
   }
   function reset(scope = '') {
     S.scope = scope; S.find = ''; S.phase = 'idle'; S.folders = []; S.notes = []; S.place = null; S.seen = false; S.past = false; S.reason = null; S.last = new Map(); S.open = null; S.fresh = []; S.size = new Map(); S.logs = new Map(); S.tl = 'ok';
     pastLayer.sync(false); pick.stop(); for (const url of previews.values()) URL.revokeObjectURL(url);
-    previews.clear(); photos.clear(); dirty.clear(); lines.clear(); clearPlantDrafts();
+    previews.clear(); photos.clear(); dirty.clear(); lines.clear(); dropStays(ofPlant); clearPlantDrafts();
   }
 
   // ---------- 그리기: 목록 ----------
@@ -229,7 +229,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     if (!on) { detail.replaceChildren(); delete detail.dataset.lwId; return; }
     const side = seenOf(note) ? 'seen' : pastNow(note) ? 'past' : 'mine';
     if (detail.dataset.lwId !== note.id || detail.dataset.lpSide !== side) { detail.innerHTML = detailHtml(note); detail.dataset.lwId = note.id; detail.dataset.lpSide = side; detail.scrollTop = 0; void loadLog(note.id); }
-    syncDetail(note);
+    syncDetail(note); paintStays();
   }
   // 열린 한 그루의 값만 맞춘다(칸을 다시 만들지 않아 쓰던 글·초점이 남는다). 글 쓰는 칸은 초점이 없을 때만 바꾼다.
   function syncDetail(note) {
@@ -317,11 +317,12 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     moved: (id, row) => { merge(id, row); if (here()) draw(); }});
   // ---------- 열기·닫기 ----------
   let scrollAt = 0;
-  function show(id, {focus = true} = {}) {
+  // landed: 다른 화면에서 이 식물을 바로 열었으면 'asked'(보관함 겹 없음 — 뒤로가기 한 번 = 그 화면), 주소·기록에 적힌 자리로 돌아왔으면 'place'(적혀 있던 겹만).
+  function show(id, {focus = true, landed = ''} = {}) {
     const note = noteOf(id); if (!note) return;
     if (hidden(note)) { draw(); lock.askNotes(); return; }
     if (!S.open) scrollAt = window.scrollY;
-    const past = !!pastNow(note); if (past !== S.past) { S.past = past; S.reason = null; pastLayer.sync(past); } // 지난 식물은 보관함 위에 열려 뒤로가기 = 보관함 → 내 식물
+    const past = !!pastNow(note); if (past !== S.past) { S.past = past; S.reason = null; if (!past || landed !== 'asked') pastLayer.sync(past, {adoptOnly: !!landed}); } // 여기서 연 지난 식물은 보관함 위에 열려 뒤로가기 = 보관함 → 내 식물
     S.seen = seenOf(note); // 찾기에서 온 식물도 그 식물이 있는 쪽 목록으로
     S.open = id; layer.sync(true); router()?.setPlace?.(VIEW, {plant: id}); draw();
     if (detail.offsetWidth >= frame.offsetWidth - 1) window.scrollTo(0, 0);
@@ -358,13 +359,14 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     S.notes = S.notes.map(n => n.id === id ? next : n);
     if (here() && [...all].some(k => old.props?.[k] !== next.props?.[k])) draw();
   };
-  function setProps(id, patch) {
+  // stay: 글·숫자를 쓴 칸(실패해도 쓴 값을 남긴다). 단추로 켜고 끄는 칸은 되돌린다.
+  function setProps(id, patch, {stay = false} = {}) {
     const note = noteOf(id); if (!note) return;
     const before = Object.fromEntries(Object.keys(patch).map(k => [k, note.props?.[k] ?? null]));
     const apply = values => patchNote(id, n => ({...n, props: Object.entries(values).reduce((p, [k, v]) => setValue(p, k, v), n.props)}));
     const mark = dirty.get(id) || new Set(); dirty.set(id, mark);
     // 열쇠는 칸마다: 다른 칸을 저장하는 중에 누른 칸이 실패하면 그 칸만 되돌린다(한 줄로 묶으면 먼저 저장된 칸 모양으로 돌아가 실패한 값이 화면에 남았다). 서버 쓰기는 inLine이 한 번에 하나씩.
-    void quickAct({key: `plant:${id}:props:${Object.keys(patch).sort().join()}`, apply: () => { for (const k of Object.keys(patch)) mark.add(k); apply(patch); }, revert: () => { for (const k of Object.keys(patch)) mark.delete(k); apply(before); },
+    void quickAct({key: `plant:${id}:props:${Object.keys(patch).sort().join()}`, apply: () => { for (const k of Object.keys(patch)) mark.add(k); apply(patch); }, revert: () => { for (const k of Object.keys(patch)) mark.delete(k); apply(before); }, stay,
       send: () => inLine(id, async () => {
         const now = noteOf(id); if (!now) return null;
         const sent = [...mark], mine = base => sent.reduce((p, k) => setValue(p, k, now.props?.[k] ?? null), base);
@@ -375,13 +377,21 @@ export function mountPlants(el, rt = window.KPTURuntime) {
           const fresh = await readNoteDoc(id, rt); if (!fresh) throw error;
           row = await saveNoteProps(id, {props: mine(fresh.props), version: fresh.updated_at}, rt);
         }
-        merge(id, row); for (const k of sent) if ((noteOf(id)?.props?.[k] ?? null) === (now.props?.[k] ?? null)) mark.delete(k);
+        merge(id, row); dropStays(key => sent.some(k => key === propKey(id, k))); for (const k of sent) if ((noteOf(id)?.props?.[k] ?? null) === (now.props?.[k] ?? null)) mark.delete(k);
         return row;
       })});
   }
+  const propKey = (id, k) => `plant:${id}:props:${k}`, ofPlant = key => key.startsWith('plant:');
+  // 저장 안 된 칸 표시(저장 안 됨 [다시 시도])를 지금 상태에 맞춘다.
+  function paintStays() {
+    const id = detail.dataset.lwId; if (!id) return;
+    paintStay(detail.querySelector('[data-lw-title]'), `plant:${id}:title`);
+    for (const input of detail.querySelectorAll('[data-lw-prop]')) paintStay(input, propKey(id, input.dataset.lwProp));
+  }
+  onStays(paintStays);
   function setTitle(id, title) {
     const before = noteOf(id)?.title; if (!title || title === before) { drawDetail(); return; }
-    void quickAct({key: `plant:${id}:title`, apply: () => patchNote(id, n => ({...n, title})), revert: () => patchNote(id, n => ({...n, title: before})),
+    void quickAct({key: `plant:${id}:title`, stay: true, apply: () => patchNote(id, n => ({...n, title})), revert: () => patchNote(id, n => ({...n, title: before})),
       send: () => inLine(id, async () => { const row = await renameNoteTitle(id, title, rt); merge(id, row); return row; })});
   }
 
@@ -711,7 +721,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const prop = propsOf().find(p => p.id === t.dataset.lwProp); if (!prop) return;
     // 상태의 끝 항목(떠나보냄)은 '지난 식물'과 같은 뜻이라 값을 따로 적지 않고 보내는 판을 연다(상태 값은 쓰던 그대로).
     const gone = prop.name === STATE && goneState(propsOf(), t.value); if (gone) { t.value = note.props?.[prop.id] || ''; openSend([id], t, {reason: gone.name}); return; }
-    setProps(id, {[prop.id]: t.value.trim() || null});
+    setProps(id, {[prop.id]: t.value.trim() || null}, {stay: true});
   });
 
   window.addEventListener('kptu:basket-notes-restored', () => { if (S.phase === 'ready') { if (here()) void load({quiet: true}); else S.phase = 'idle'; } });
@@ -719,7 +729,8 @@ export function mountPlants(el, rt = window.KPTURuntime) {
   window.addEventListener('kptu:plant-photos', () => { if (S.phase === 'ready' && here()) void load({quiet: true}).then(() => { if (S.open) void loadLog(S.open); }); });
   window.addEventListener('kptu:feature-lock-changed', () => { if (here() && S.phase === 'ready') { if (S.open && hidden(noteOf(S.open))) shut(); draw(); } });
   window.addEventListener('kptu:session-changed', () => { reset(''); if (here()) void load(); });
-  window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; S.open = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
+  // 화면을 떠나면 라우터가 이 화면의 겹을 잊는다: 손잡이도 놓아야 다시 와서 연 상세가 제 겹을 얻는다(안 놓으면 ‹가 듣지 않음).
+  window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; layer.close(); pastLayer.close(); S.open = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
 
   // 첫 그림 약속: 화면 불러오기(view-loader screen())가 이 약속을 기다린 뒤에야 화면을 보인다. 그래서 처음 보일 때 목록은 받은 자료로 한 번에 그려져 있다.
   const ready = load().then(() => { S.boot = true; });

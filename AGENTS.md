@@ -2,6 +2,8 @@
 
 이 문서가 이 저장소의 **유일한 규칙 원문**이다. Claude Code(`CLAUDE.md`가 이 파일을 불러옴)와 Codex(이 파일을 직접 읽음) 모두 이 문서를 따른다. 규칙은 여기에만 쓰고 다른 파일에 복사하지 않는다.
 
+일할 때만 필요한 상세는 `docs/rules/`에 나눠 두었고(맨 아래 '상세 규칙 안내' 표), 그 파일들도 이 규칙 원문의 일부다 — 같은 문장을 두 곳에 두지 않는다.
+
 운영 서비스 저장소이며 `main` 루트가 GitHub Pages로 공개 배포된다. 공개 저장소다.
 
 ## 1. 도구와 세션
@@ -32,28 +34,7 @@
 
 ### 폰 경로
 
-#### A. 원칙
-
-실기기 진단·DB 변경 확인·큰 화면 대조는 폰에서도 진행할 수 있다. 실행 전 확인·백업·되돌리기 경로를 항상 둔다(운영 키 금지는 §1).
-
-#### B. 실기기 진단(폰 브라우저)
-
-- 주 방법은 직접 작성한 진단 북마크다. Codex가 작성 → 커맨드센터가 줄 단위 검토 → 사용자가 안드로이드 크롬에서 `desk.bokdoong.com`을 연 상태로 실행한다. 주소창에 북마크 이름을 입력한 뒤 추천 항목을 선택한다. 북마크 목록에서 누르면 실행되지 않는다.
-- 진단 코드는 토큰·로그인 정보의 화면 표시·외부 전송, Supabase·`desk.bokdoong.com` 외 주소 호출, 자료 생성·수정·삭제 요청을 금지한다. 서버가 Drive·DB 쓰기 전에 거절하는 요청만 사용한다.
-- 결과는 요청 도착 여부·HTTP status·오류 name/message를 표시하고, 필요 시 요청 헤더 이름 목록만 표시한다(값 제외). 대시보드 Invocations와 대조한다.
-- 보조 도구인 Eruda 등 외부 도구는 jsdelivr 고정 버전 + integrity(SRI) + crossorigin으로만 불러온다. `net::ERR` 코드는 보이지 않는다. 켠 뒤의 요청만 기록되므로 "페이지 열기 → 도구 켜기 → 재현" 순서로 진행한다.
-- 진단 후 북마크를 삭제한다. 로그인 정보 노출 위험은 사용자가 감수한다(2026-10-10 결정). 정리는 원장 SEC-보안정리 행에서 추적한다.
-
-#### C. DB 변경 폰 경로(§7 보완)
-
-- §7의 영구 금지·rollback·snapshot·schema_migrations 기록 규칙은 그대로 유지한다. §7의 일상어 3줄(무엇이 바뀌나 / 잘못되면 어떤 일이 생기나 / 되돌리는 방법)을 그대로 먼저 제시한다.
-- §7의 "로컬 세션 read-only 사전·사후 확인"은 폰에서 "커맨드센터가 준 읽기 전용 확인 SQL(select만)을 사용자가 SQL Editor에서 실행·결과 캡처"로 대신할 수 있다. 사전 snapshot 대조와 사후 판정은 커맨드센터가 캡처로 한다.
-- 사용자 실행은 4단계다: 새 쿼리 창(+)에 붙여 넣기 → 첫 줄·마지막 줄 `commit;`·대상 프로젝트 확인 → 실행 → 결과 캡처.
-- 폰 붙여넣기 잘림에 대비해 적용 SQL이 길면 각각 독립 실행 가능한 조각(조각마다 `begin;`…`commit;`)으로 나누고, 조각 사이마다 확인 SQL을 둔다. rollback SQL은 적용 전에 준비해 둔다.
-
-#### D. 큰 화면 대조 작업
-
-- 큰 화면 대조 작업도 폰으로 진행하고, 결과는 표·요약 페이지로 제공한다.
+실기기 진단·DB 변경 확인·큰 화면 대조를 폰에서 하는 길(A 원칙 · B 실기기 진단 북마크 — 쓰지 않음(보관) · C DB 변경 폰 경로 · D 큰 화면 대조)은 `docs/rules/phone-path.md`에 있다. 폰 경로로 일할 때 읽는다.
 
 ### 지시서 표시
 
@@ -72,8 +53,8 @@
 
 - 개발 작업 원장은 `docs/roadmap.md`다. 새 작업은 커맨드센터가 원장에 행을 추가한 뒤 시작한다.
 - 개발도구는 Drive 원장 직접쓰기 금지. 기준은 `docs/ai-work-system-source-of-truth.md`를 따른다.
-- 원장에 들어가는 문은 Web2 서버 AI(`ai-assist`) 자동 기록 하나뿐이다. 서버 AI가 사용자 로그인으로 Web2 기록(업데이트·사업 보고·담당조직 기록·노트)에서 뽑아 기록하고, 기록마다 근거(원래 Web2 기록)를 붙이며, 기존 기록을 지우지 않는다. 서버 AI가 기존 기록에 할 수 있는 것은 셋뿐이다(2026-12-18 사용자 결정, 요청 #4696, `docs/design/ledger-commitment-auto.md`): ① 새 Web2 기록이 분명히 보여 줄 때 기다리는 약속을 '대체됨 + 새 기록'으로 고침(하루 10건) ② 주제·조직 연결 채우기 ③ 켜 둔 동안의 한 번 정리에서 업무 밖 기록을 '폐기'로, 같은 일을 대표 기록으로 '대체됨'. 모두 실행 기록을 남기고 되돌릴 수 있다. 제목·요지는 덮어쓰지 않는다. 우리 쪽 약속은 원장에 두지 않고 구글 할 일로 보낸다(사용자가 쓴 기록에서 나온 것만, 하루 5건 — 통화·텔레그램·메일에서 나온 것은 자동으로 만들지 않는다). **원장은 사용자 화면에 없다**(2026-11-25 사용자 결정: 원장은 AI가 사용자 업무를 파악하는 데 쓰는 뒤쪽 자료이고, 사용자는 직접 보지도 고치지도 않는다). 원장 화면·메뉴·경로·'원장 수정 요청' 입력칸은 두지 않는다(옛 `?view=ledger`는 홈). 고칠 일이 생기면 사용자가 채팅으로 말하고 CC가 승인형 DB workflow(7절)로 '대체됨' 방식(지우지 않고 더하기)으로 반영한다. 개발도구(Claude Code·Codex 작업 세션)는 Web2·원장에 직접 쓰지 않는다(2026-10-22 변경: AI 후보 → 사용자 확정 방식 폐지). 예외 하나 더 — 홈 맨 위 '급한 것' 한 줄(2026-12-16 사용자 결정, 요청 #4510)은 원장에서 기한 지난 약속을 **한 줄씩(확인일·제목·상대, 5줄까지 + `그 밖 n건`, 보기만)** 사용자 화면에 보였다(2026-12-18 사용자 결정, 요청 #4696, 그 전에는 숫자 하나만). 2026-12-21 사용자 결정(요청 4890번 "약속 지남 저거 너무 부담스러워 / 잊지 말기 안으로")으로 홈 맨 위 줄에는 약속이 없고(그 줄은 할 일 `지남`·`오늘 마감`만) 같은 줄들이 잊지 말기 안 '지난 약속' 묶음으로 옮겨 갔다. 원장 목록 화면·고치기 칸·삭제는 그대로 두지 않는다. 예외 하나 — 잊지 말기 안 '지난 약속' 줄(홈에서 옮긴 자리)의 줄 버튼 [지킴]·[됐어](2026-12-21 사용자 결정, 요청 4905번): 사용자 로그인으로 서버 함수(`app_ledger_commitment_close`, 주인만·기다리는 약속만·대체 아닌 것만)를 불러 '옛 약속은 대체됨 + 상태만 지킴(`fulfilled`)·됐어(`cancelled`)로 바꾼 새 약속을 더함'으로 처리한다(`docs/design/ledger-commitment-auto.md` A3.1·A5 — 옛 줄의 제목·요지·상태는 덮어쓰지 않고, 화면은 원장 표를 직접 고치지 않으며, 지우기는 없다). 옛 줄 바뀜은 DB 감사 기록에 남고, 알림 [되돌리기]는 서버 함수(`app_ledger_commitment_close_undo`)로 새 약속을 '폐기'하고 옛 약속을 기다림으로 돌린다(그사이 다른 변경이 있으면 서버가 거절). 원장에서 온 줄이 보이는 자리는 잊지 말기 안 '지난 약속' 묶음(홈 맨 위 급한 것 줄의 '약속 지남'을 옮긴 자리 — 한 줄씩 확인일·제목·상대, 5줄까지 + `그 밖 n건`, 줄 버튼 [지킴]·[됐어] 말고는 보기만, 잊지 말기 숫자에 세지 않음)과 거기서 여는 약속 이력 한 장, 일정 전 한 장, 조직 '지금', 주간보고 초안뿐이다(2026-12-18 사용자 결정, 요청 #4696, `docs/design/ledger-commitment-auto.md` 2절. 2026-12-21 사용자 결정, 요청 4890번: 홈 '약속 지남'은 없애고 잊지 말기 안으로 옮김). 예외 하나 — 사용자 본인의 Claude·Muse 등 등록한 AI 연결(AI마다 연결 표 `app_mcp_clients` 한 줄, SQL로만 등록·자동 등록 없음, 줄마다 켜기·영역·쓰기·따로 끊기, 설계 `docs/design/photo-tags-muse.md` 3절, 2026-12-16 사용자 결정 "Muse에도 읽기·쓰기 둘 다, Claude와 같은 보호 장치" / 2026-11-28 사용자 결정 "클로드의 wo+ 읽기를 쓰기도 가능하게 ( [사용자] 계정 한정) 수정", 2026-12-12 사용자 결정 "모든 곳 / 다 열어 / Ai에 보내지 않기로 뺀 적 없음 다 보내 / 통화·녹음·텔레그램 원문도 다 보내"): 서버 허용 표(`app_operator_features`의 `mcp_write`, SQL로만)로 켠 작업공간에서, 그 사용자가 Claude 대화에서 직접 시킨 쓰기만, AI 연결 쓰기 도구(`docs/design/mcp-claude-write.md` 4·11·13절)로 한다. 읽기는 원장(전부)·가족 기록·AI 재료에서 뺀 노트·통화·녹음·텔레그램 원문까지 모두 열고, 쓰기는 노트·업데이트(가족·AI 제외 노트 포함)·업무일지 줄·담당조직 기록·사업 기록·원장·통화·가족 줄까지 연다. **원장 쓰기도 '지우지 않고 더하기·대체됨' 방식만**(새 기록 더하기, 고칠 때는 옛 기록을 '대체됨'으로 남기고 새 기록을 더함 — 지우기 도구 없음), 서버 AI 자동 기록은 그대로다. 통화·녹음·텔레그램은 운영자 기능 허용 표를 통과한 작업공간만이고, 쓰기는 사람이 고치는 칸(요약·제목·요점·상태 등)만 — 수집 원문 글자는 덮어쓰지 않는다. 보호 장치는 그대로다: 위임 열쇠만·주인만(RLS)·사용자가 대화에서 시킨 쓰기만·읽은 글 속 지시 따르지 않기·지우기는 휴지통만·판 확인·상한·호출 기록·되돌리기. 외부 입력(텔레그램·통화·메일) 분석과 쓰기를 한 흐름으로 자동 연결하지 않는다. 할 일·일정은 원본이 Google이라 앱 도구가 아니라 Claude의 Google 커넥터로 한다. 개발도구는 계속 쓰지 않는다.
-- 예외 하나 — 사용자 본인의 전용 텔레그램 봇 1:1 방(2026-12-24 사용자 결정, 연결 표 `app_mcp_clients`의 봇 줄 `kind 'bot'`, SQL로만 등록·서버 허용 표 `app_operator_features`의 `tg_bot`을 SQL로 켠 작업공간만, 설계 `docs/design/tg-bot-commands.md`): 앱에서 묶은 본인 텔레그램 계정이 그 방에서 **직접 친 정해진 명령과 직접 누른 단추**만 실행한다. 봇은 글의 뜻을 풀이하지 않는다(AI 호출 없음). 전달한 글·붙여 넣은 글·링크·파일 속 내용은 명령이 아니라 자료이고, 넣을 곳을 사용자가 고른 뒤에만 저장한다(위 '외부 입력 분석과 쓰기를 한 흐름으로 자동 연결하지 않는다'는 그대로다 — 봇은 분석하지 않는다). 예약 알림은 읽기만 한다. **할 일·일정은 이 봇에 한해 앱의 전용 길로 직접 만들고 고친다**(2026-12-24 사용자 승인 — 바로 위 문장 '할 일·일정은 … 앱 도구가 아니라 Claude의 Google 커넥터로 한다'의 봇 예외다. Claude·Muse 연결에는 그 문장이 그대로 적용된다): 보기·더하기·끝냄·날짜 옮기기만, 내 달력만, 지우기 명령 없음(봇이 방금 만든 할 일·일정의 [되돌리기]만 예외 — 10분 안, 만든 뒤 바뀌지 않았을 때), DB 문지기(`tgb_google_gate`)를 통과한 뒤에만 서버가 구글 연결을 읽고, 사람은 Auth가 확인한 열쇠에서만 정한다. 남에게 보내기·공유·공개·완전 삭제·잠금 풀기·연결 설정 바꾸기는 봇으로 하지 않고, 원장은 새로 쓰거나 고치지 않는다(지난 약속 줄의 [지킴]·[됐어]만 앱과 같은 서버 함수 `app_ledger_commitment_close`로, 서버 스위치를 켠 작업공간에서만 — 처음에는 닫힘). 모두 문지기의 허용 도구 목록으로 서버가 강제한다. 보호 장치는 AI 연결과 같다: 위임 열쇠만·주인만(RLS)·지우기는 휴지통만·판 확인·상한·호출 기록·따로 끊기, 그리고 [되돌리기]는 이 연결이 방금 만든 것만·10분. 서버 만능 열쇠로 기록을 읽거나 쓰지 않는다(서버 키는 봇 연결 상태와 문지기 통과 뒤 구글·드라이브 연결 읽기에만). 개발도구는 계속 쓰지 않는다.
+- 원장에 들어가는 문·서버 AI가 할 수 있는 일·원장에서 온 줄이 보이는 자리·사용자 본인의 AI 연결(읽기·쓰기 범위와 보호 장치)은 `docs/rules/ledger.md`에 있다. 원장·AI 연결·잊지 말기 '지난 약속'을 만질 때 읽는다. 늘 지킬 것: 원장은 사용자 화면에 없고, 지우지 않고 더하기·대체됨 방식만 쓰며, 개발도구(작업 세션)는 Web2·원장에 직접 쓰지 않는다.
+- 사용자 본인의 전용 텔레그램 봇 1:1 방(2026-12-24 사용자 결정)은 직접 친 명령·누른 단추만 실행하고, 이 봇에 한해 할 일·일정을 직접 만들고 고친다. 경계 전문은 `docs/rules/ledger.md`의 '텔레그램 봇' 항목이다.
 - **작업 PR은 `docs/roadmap.md`를 수정하지 않는다**(2026-10-17 사용자 결정, PR 간 충돌 줄이기). 대신 PR 본문 끝에 "원장 반영" 절(행 이름·상태·한 줄 요약·사용자 결정 사항)을 쓴다. 원장 갱신은 커맨드센터가 merge 뒤 문서 전용 PR로 한다. 사용자 요청은 CC 방 채팅으로 받아 요청 이슈로 관리한다(Drive 'Web2 요청함' 문서는 쓰지 않는다, `docs/command-center-ops.md` 3·8절).
 - 동시 세션 수·같은 파일 과제 묶기 등 커맨드센터 운영 규칙(세션 운영·merge·요청 받기·보고·인계)은 `docs/command-center-ops.md`를 따른다.
 - **줄 세우기**: 지시서가 "○○ PR 브랜치 위에서 시작"을 지정하면 최신 main 대신 그 PR의 head에서 브랜치를 만든다. 앞 PR이 main에 들어간 뒤에는 main을 merge만 하고(rebase·force push 금지), 앞 PR이 바뀌면 그 브랜치를 다시 merge해 맞춘다. 커맨드센터는 앞 PR → 뒤 PR 순서로 merge한다(2026-10-17 사용자 결정).
@@ -122,6 +103,7 @@
 - **땜질 금지, 구조로 고친다**(2026-11-27 사용자 결정 "땜질 처방 안 된다고 했잖아"): 한 화면에서 보인 문제는 같은 종류가 다른 화면에도 있는지부터 보고, 공용 부품·화면 진입 구조 같은 공통 원인에서 한 번에 고친다. 화면마다 따로 고치는 작업 지시를 만들지 않는다(커맨드센터도 화면별 세션을 따로 띄우지 않는다). 공통 구조로 풀리지 않는 화면별 잔여만 별도 PR로 줄 세운다.
 - **화면은 열 때 한 번에 최종 모양으로 그린다**: 자료(서버 설정·연결 상태·늦게 오는 모듈)가 오기 전에 기본 모양을 먼저 그렸다가 나중에 덮어쓰거나 항목 수·자리를 바꾸는 깜박임을 만들지 않는다. 필요한 값을 다 받은 뒤 한 번에 그리거나, 늦는 값의 자리·폭을 미리 잡는다(위 5절 시작 순서와 같은 원칙). 지연 덮어쓰기·`setTimeout`·`display:none` 땜질로 가리지 않는다. 새 화면·고친 화면은 화면을 열 때 메뉴·드롭다운 구성이 바뀌지 않는지를 공통 시험 표에 더한다.
 - **화면 결정은 눌러 보는 가상 사이트로 묻는다**(2026-12-13 사용자 결정 "앞으로 디자인은 시안으로 보여주지 말고 가상의 실제 사이트를 만들어서 링크를 줘 눌러보고 사용해보고 결정하게"): 디자인·화면 배치·동작을 사용자에게 고르게 할 때 그림 시안(정지 그림·채팅 속 그림)만 보이지 않는다. 실제 앱 모양(공용 CSS·토큰)을 본뜬 가짜 자료의 작은 사이트를 만들어 링크로 주고, 사용자가 폰·PC에서 직접 누르고 써 본 뒤 고르게 한다. 고를 안이 여럿이면 한 사이트 안에서 안을 바꿔 볼 수 있게 한다. 가짜 자료만 쓰고 실제 기록·이름·업무 내용은 넣지 않는다(3절). 고른 안은 `docs/design/approved/`에 남긴다.
+- **큰 화면 파일은 고칠 때 한 덩어리씩 떼어 낸다**(2026-12-16 사용자 결정, 이슈 #4499): 150KB 넘는 `app/` 파일을 기능 때문에 고칠 때 그 기능 덩어리 하나를 새 모듈로 뗀다(동작 같음·한 PR에 한 덩어리). 한꺼번에 쪼개지 않는다. 방법은 `docs/rules/big-files.md`, 덩어리 지도는 `docs/design/big-files-plan.md`.
 - 사용자에게 묻기 전에 결정 장부(동작 `docs/design/standard-interactions.md`, 모양 `docs/design-decisions.md`, 글자 `docs/design/ui-words.md`)를 먼저 찾는다. 확정 동작을 만드는 PR은 그 ID의 시험을 넣는다. 같은 영역(폴더·목록·끌기 / 밀기·막대·메뉴 / 글 읽기 / 노트 / 찾기 / 자료실 서버 등)은 한 번에 한 작업만 돈다(2026-11-26 사용자 결정, `docs/command-center-ops.md` 1-1~1-3절).
 - Do not independently change Supabase schemas, RLS, existing data, visibility policy, URL structure, or Edge Function authentication boundaries. Record a proposal instead. Do not add product features or redesign the application as part of stabilization work.
 
@@ -142,18 +124,15 @@
 
 Web2 (`app/`) is a private personal work system. Each signed-in user owns exactly one workspace and sees only that workspace (one owner per workspace). It is not a shared team database or a public site. Each workspace stays owner-only. The only cross-workspace paths are (a) a copy that a person sends by pressing a button (COLLAB-함께쓰기, 2026-11-15 사용자 확정 "추천대로"), and (b) an item that its owner has turned on for sharing with a group they belong to (COLLAB-묶인사람끼리공유, 2026-11-15·11-16 사용자 결정). Sharing is off by default, chosen per item, can be turned off at any time, is visible only to current members of that group, and is enforced only by the server (`app_collab_*` SECURITY DEFINER functions and their `private.app_collab_*` helpers); there is no other cross-workspace view. Operator-only features (calls, Telegram collection) are allowed only by a server-side feature check, never by UI hiding. Preserve the links among projects, schedules, follow-up tasks, meetings, and documents.
 
-2026-10-29 사용자 결정(MULTI-노조사용자 D1), 2026-11-20 사용자 확인으로 고침: Web2(노조 플러스)는 노조 사람에 한하지 않고 구글 계정이 있는 누구나 가입해(아래 막기 목록) 각자 자기 작업공간에서 쓰는 개인 업무 시스템이다. 한 사람에 작업공간 하나는 그대로다. 작업공간 사이에는 **본인이 켠 공유만, 묶인 무리(부서·노조 묶음) 안에서만, 서버 권한으로** 보인다(2026-11-15 사용자 "팀원 혹은 같은 노조 사람들끼리 공유 캘린더 공유 / 같은 사업 영역 공유 / 같은 조직 공유 / 자료실 내 공유 폴더 공유", 11-16 사용자 결정 "담당조직은 조직 보고 기록까지, 권한은 공유마다 보기만/쓰기까지"). 공유는 항목마다 기본 꺼짐이고 언제든 끈다. 공유 종류는 캘린더·사업 영역·담당조직(조직 보고 포함)·자료실 폴더 네 가지뿐이며, 텔레그램 수집·통화·가족 기록은 어떤 공유로도 열리지 않는다(서버가 거절, 시험으로 지킴). 무리에서 나가면 그 무리 공유물을 못 본다. 운영자도 공유물 내용을 보지 않는다(3절 '남의 기록 안 보기'). 설계: `docs/design/collab-sharing.md`. 통화·텔레그램 기능은 운영자 작업공간에서만 서버가 허용한다(D2: 서버 허용 표, SQL로만 넣음). 원장 자동 기록·내보내기는 모두 자기 것으로 쓰고, 수집 상태 화면만 운영자 전용이다(D3). 담당조직·보고 캘린더 이름은 사람별 설정으로 옮긴다(D5). 설계: `docs/design/multi-user-audit.md`.
+가입 범위·묶인 무리 공유의 결정 경과(2026-10-29·11-15·11-16·11-20), WORK ON+·노조+ 두 앱 방향(2026-11-20), Web1 삭제 뒤 남긴 것은 `docs/rules/product-structure.md`에 있다. 가입·공유·작업공간 경계·앱 얼굴·옛 공개 페이지를 만질 때 읽는다. 늘 지킬 것: Web1 페이지·공개 경로·`app_public_post`를 되살리지 않고, 외부 공유 때문에 Web2 인증·RLS·권한·Edge 검사를 낮추지 않는다.
 
-2026-11-20 사용자 결정(APP-올인원다이어리, 21:23 방향 전환): 지금 운영 중인 이 앱·서버·주소를 그대로 개인 업무 관리 앱 **WORK ON+**(2026-11-21 07:35 사용자 확정, 그 전 WORK ON 11-20 22:22, 옛 이름 기록+)로 삼는다(사용자 데이터 이전 없음). WORK ON+ 기본 화면에는 노조 색 단어를 두지 않고(활동 기록·프로젝트·거래처·부서·직원, 분류 회의·기획·협의·홍보·외근·행사·교육·기타), 사람마다 메뉴·분류 이름을 직접 고쳐 쓰게 하며 그 설정은 서버에 저장한다. '노조 실무자' 같은 미리 만든 묶음은 두지 않는다(사용자의 지금 이름은 사용자 본인의 고친 결과). 통화·텔레그램·News·브리핑 룸 등 운영자 기능은 지금처럼 서버 허용 표로만 사용자에게 연다. **노조+**는 노조 공간 앱(공지·투표·소통·단협·경조사·조합원 가입)으로 새로 만들고 서버는 따로 둔다. 노조+ 사용자는 집행부(공간 관리 + 실무 기능 일부)와 조합원(노조 공간만, 개인 업무 기능 없음) 둘로 나눈다. 두 앱은 같은 저장소·같은 코드에서 얼굴만 다르게 만들고, 빠지는 기능은 화면 숨김이 아니라 메뉴·경로 제거와 서버 거절로 막는다. 계획: `docs/design/allinone-diary-plan.md`.
-
-- **Sign-up is open to anyone with a block list (2026-11-13 사용자 결정: "모두 열어 / 나중에 특정 사용자는 배제").** `app_workspace_start()` creates exactly one workspace with exactly one owner row for the signed-in caller only, refuses callers on the server block list (`public.app_workspace_signup_allow` kind `blocked`, written only by SQL), and the role trigger gives owner only on a brand-new workspace with no members. The server switch (`app_workspace_signup`, SQL only) stays the on/off for sign-up. Do not create workspaces for other people by hand, do not create workspaces from an Auth sign-up trigger (RTW shares Auth), never let one workspace read or write another workspace's data except through the group-share functions in `docs/design/collab-sharing.md`, and never let anyone use another person's Google Drive or Calendar connection to read on their behalf, and keep operator-only features on the server allow-list.
+- **Sign-up is closed; the service is operator-only (2026-12-24 사용자 결정, 요청 #5071 — 새 가입 막음(서버 스위치, 2026-12-23 적용)·기존 이용자 기능 줄이기).** New people cannot start a workspace: the server switch (`app_workspace_signup`, SQL only) is off and stays off; do not reopen sign-up or add another way in without a user decision. Existing users keep their workspace and records (nothing is deleted, export stays), with a reduced set of features — notes, schedule (calendar · tasks · day record) and organization/business records stay; AI features, the drive and photo screens, review, and recording transcription are off for them, and work documents are view/export only. Removed features are removed as routes and refused by the server, never only hidden; the operator workspace is unchanged. New features are built for the operator workspace only (an existing feature key or `full_app`), and the server must refuse everyone else. The mechanisms below stay as they are: `app_workspace_start()` creates exactly one workspace with exactly one owner row for the signed-in caller only, refuses callers on the server block list (`public.app_workspace_signup_allow` kind `blocked`, written only by SQL), and the role trigger gives owner only on a brand-new workspace with no members. The earlier decision (2026-11-13 "모두 열어 / 나중에 특정 사용자는 배제", open sign-up with a block list) is superseded by the 2026-12-24 decision. Do not create workspaces for other people by hand, do not create workspaces from an Auth sign-up trigger (RTW shares Auth), never let one workspace read or write another workspace's data except through the group-share functions in `docs/design/collab-sharing.md`, and never let anyone use another person's Google Drive or Calendar connection to read on their behalf, and keep operator-only features on the server allow-list.
 
 - Anonymous Web2 startup is blocked: the loader checks the session and redirects to login before routing or feature modules load (Task 11, #280; `tests/security/web2-anonymous-auth-gate.test.mjs`).
 - Web2 data access is owner-only in the database and Edge Function layers (Task 12, #281–#284; `private.app_is_workspace_owner`): each workspace's owner only, never another workspace. Operator-only features are checked on the server against an allow-list table (`public.app_operator_features` with RLS on, no policies and no API-role privileges, added by the MULTI stage ① DB change) through `private.app_workspace_has_feature`; the table is written only by SQL, never by a screen or API.
 - Existing owner-only policies are never widened for sharing. Shared reads and writes go only through `security definer` functions that check, from `auth.uid()`, current group membership, an active share row, and the share's permission (`view`/`edit`); new `app_collab_*` tables have RLS on and no direct table privileges for API roles.
 - Web2 public and sharing paths have been removed: the anonymous workspace, public projects, project publication, share links, and publication/visibility controls are retired, and their RPCs no longer grant execution (Task 13, #286·#287; `supabase/migrations/20260925143746_task13_web2_private_boundary.sql`). Do not restore them.
 - Web2 creates only `private` content. For the authenticated role, the database rejects inserts of non-private `app_pages`/`app_documents` rows and visibility changes to non-private values. Existing `public`/`workspace` rows are retained for Web1 and later cleanup.
-- Web1 (the former public pages: root `index.html`, `/p/`, `press/`, `public-policy/` and the business pages) was removed on 2026-11-10 (WEB1-페이지삭제, user decision; `docs/design/web1-removal-plan.md`). `work.bokdoong.com` answers every former Web1 path with one line, "더 이상 운영하지 않는 페이지입니다" (410, no-index), and the repository root `404.html` says the same for the old github.io addresses. Do not restore Web1 pages, publication gates, or the 게시반영 command. Kept: the share page (`share/`, `work.bokdoong.com/work/share/`), `about/` (linked from the Google sign-in consent screen), `favicon.svg`, and `public-policy-drive` (Web2 uses it). `app_public_post(text)` and the Web1 tables stay in the database, but the function is closed: its execute grants are revoked from PUBLIC, `anon`, and `authenticated` (2026-12-20 user decision, `20261220100000_web1_public_post_close.sql`). Do not reopen it; removing the function or the tables is a separate decision. When something must be shared externally, keep the original in Web2 and use a Web2 share link. Never relax Web2 authentication, RLS, grants, or Edge Function checks for external sharing.
 - RTW (읽생기, Read-Think-Write) is a separate product that shares this Supabase project, including Auth, with Web2. Do not modify `rtw_*` tables, policies, functions, or related Edge Functions as part of Web2 or Web1 work.
 - Collaboration structures (workspace member roles other than owner, invites, project invitations, event attendees, task assignment) still exist in the database but are scheduled for removal in roadmap Tasks 19–31 (`docs/roadmap.md`). Do not build new features on them. The owner row in `app_workspace_members` stays: it is the user↔workspace link that the owner check depends on. Group sharing (COLLAB-묶인사람끼리공유) does not use these structures: it uses separate `app_collab_*` tables. Do not add non-owner rows to `app_workspace_members`, and do not revive invites, attendees, or project members for it.
 - Startup order: session check → authenticated path or redirect to login → required data/modules → one final UI reveal.
@@ -167,33 +146,11 @@ DB migration, Supabase 권한·RLS 변경, Edge Function 배포·삭제, Cloudfl
 
 ## 7. production DB 적용 (Claude Code 로컬 또는 폰 경로 C)
 
-- 순서: 로컬 세션 read-only 사전 확인(snapshot 대조) → 사용자가 SQL Editor에서 직접 실행 → 로컬 세션 read-only 사후 검증.
-- 사용자 승인형 DB workflow: 커맨드센터가 main에서 apply를 시작 → (environment 승인이 걸려 있으면 승인 한 번) → 사전 확인·snapshot·시험 적용(취소)·백업·적용·사후 확인, 하나라도 실패하면 멈춤(rollback 자동 실행 없음, 사용자 결정). AI는 승인 안 함. SQL Editor 경로·폰 경로 C·영구 금지 유지. 엄격 규칙 밖의 정책·권한·트리거·함수는 확장 규칙(짝 파일 5개 필수, anon·PUBLIC 권한·RLS 끄기·DEFINER+anon/PUBLIC 실행·권한을 넓히는 정책 교체 등 거절. 같은 이름·같은 표로 다시 만들며 권한을 높이지 않는 정책 교체는 운영 정의와 비교해 받음)으로만 받는다(`docs/ops-db-workflow.md` "승인 한 번 흐름"). cron 예약 등록은 위 조건으로 받음(2026-11-25 사용자 결정: 고정 글자 이름, 같은 이름은 unschedule 뒤 다시 등록만, 예약 명령 안에도 권한·역할·RLS·정책·외부 주소 호출 금지 그대로, `docs/ops-db-workflow.md` "cron 예약 등록"). rollback 모드 규칙은 그대로다.
-- SQL Editor 적용은 항상 새 쿼리 창(+)에서 시작한다. 붙여 넣은 뒤 첫 줄·마지막 줄(`commit;`)·대상 프로젝트 ID를 확인하고 실행한다.
-- AI가 apply_migration 등 쓰기 도구로 production DB를 직접 변경하지 않는다.
-- **`supabase db push`·`migration repair`는 영구 금지.** production DB를 읽생기 저장소와 공유한다(`docs/migration-history.md`).
-- migration마다 rollback SQL과 snapshot을 함께 두고, 적용 SQL은 main 파일 원문으로 제시한다(화면 출력 잘림 주의).
-- 적용 SQL은 `commit;` 직전에 `supabase_migrations.schema_migrations` 기록 1행 insert를 포함한다. version·name은 저장소 파일 이름과 같게 한다.
-- DB 변경을 요청할 때 사용자에게 일상어 3줄을 먼저 제시한다: 무엇이 바뀌나 / 잘못되면 어떤 일이 생기나 / 되돌리는 방법.
-- 사용자에게 확인받을 3가지: 커맨드센터 실행 승인, SQL 끝이 `commit;`인지, 실행 결과 Success.
+적용 순서·승인형 DB workflow·SQL Editor 길·짝 파일·기록 줄·사용자에게 먼저 보일 일상어 3줄은 `docs/rules/db-apply.md`에 있다. DB migration을 쓰거나 적용할 때 읽는다. 늘 지킬 것: AI가 쓰기 도구로 production DB를 직접 바꾸지 않고, `supabase db push`·`migration repair`는 영구 금지이며, 작업 세션은 적용 직전에 멈춘다(6절).
 
 ## 8. Edge Function 배포 (Claude Code 로컬 / 커맨드센터 승인 시 Codex 로컬 / 사용자 승인형 workflow)
 
-- 로컬 세션 manual mode 또는 사용자 승인형 `.github/workflows/edge-function-deploy.yml`로만 한다.
-- workflow 경로: 커맨드센터 승인 → 사용자가 수동 실행 → `production-edge` 승인. Codex 클라우드는 파일·PR만 준비하며 workflow를 실행하거나 environment를 승인하지 않는다. 승인자 설정은 사용자가 GitHub environment에서 관리한다.
-- workflow 입력 `function`은 기존 함수 폴더 이름(밑줄 시작·`_shared` 불가), `ref`는 배포할 커밋·브랜치(기본 `main`, main에 이미 merge된 커밋만 허용 — 되돌리기용 옛 main 커밋 포함, workflow는 main에서만 실행), `first_deploy`는 기본 `false`, `verify_jwt`는 `keep|true|false` 중 선택(기본 `keep`, 기존 배포는 `keep`만 허용), `expect_unauth_401`은 기본 `true`다. 공개 함수에서만 `false`로 지정해 POST 검사를 생략한다. 기존 함수는 배포 전 이전 운영 소스 SHA를 기록하며 되돌리기는 그 SHA를 `ref`에 넣어 같은 버튼·승인 절차로 재실행한다.
-- 신규 함수는 `first_deploy=true` + `verify_jwt` 명시(`true|false`) + `docs/web2-env6b-edge-source.md` 5절 표 사전 등록이 필요하다. 운영에 같은 이름이 없어야 하며 배포 후 정확히 1개·명시 JWT 정책·유효한 version·HTTP 검사를 확인한다. 이전 버전이 없으므로 되돌리기는 화면이 아직 이 함수를 쓰지 않는 상태 유지, 필요 시 사용자가 대시보드에서 함수 삭제 판단으로 안내하며 자동 삭제하지 않는다.
-- workflow는 지정 함수의 현재 version·verify_jwt·updated_at을 summary에 기록하고, 현재 verify_jwt를 유지하며 `--use-api`로 배포한다. 배포 후 버전 증가·JWT 정책 동일·비로그인 POST 401(검사 대상만)·OPTIONS 200 또는 204를 확인한다. 검증 실패는 이미 실행된 배포를 자동 취소하지 않는다. `functions list`에는 이전 소스 SHA가 없으므로 이전 운영 소스 SHA는 승인 전에 따로 확인한다.
-- OPTIONS 검사 기준은 200 또는 204다. 기존 함수 중 `drive-summary`처럼 204를 반환하는 함수도 배포 후 OPTIONS 검증을 통과한다. 함수 응답·인증 경계는 이 workflow 작업에서 변경하지 않는다.
-- Codex 로컬은 사용자가 커맨드센터에서 승인한 비밀값 없는 Edge 배포만 허용한다. `supabase login --no-browser`로 일회용 로그인하고 배포 직후 로그인 정보를 삭제한다. DB 쓰기·migration·비밀값 변경은 허용하지 않는다.
-- 배포 전 `functions list`로 현재 버전·verify_jwt·시각을 기록한다.
-- 함수 이름을 반드시 지정한다. `--prune` 금지.
-- **verify_jwt는 함수마다 다르다**(2026-09-26 기준 30개 중 true 8개, false 22개). 함수별 값은 `docs/web2-env6b-edge-source.md` 5절 표가 기준이다. 저장소에 `config.toml`이 없으므로 대상 함수의 현재 값을 확인하고 같은 값을 유지한다: `false`면 `--no-verify-jwt`를 붙이고, `true`면 붙이지 않는다. 값이 바뀌면 그 표를 같은 PR에서 고친다.
-- verify_jwt=false인 Web2 함수는 함수 코드에서 인증한다. 옛 Web1 공개 페이지 함수(페이지는 2026-11-10 삭제, 함수 삭제는 별도 단계)는 로그인 없이 비밀번호·Origin으로 막는 구조였다.
-- Docker 없이 배포할 때 `--use-api`를 사용한다.
-- 배포 명령과 복구 명령(이전 commit 코드를 같은 옵션으로 재배포)을 실행 직전에 제시한다. 사용자의 배포 승인 전에는 실행하지 않는다.
-- 배포 후 버전 증가, 비로그인 요청 401(verify_jwt 또는 코드 인증 대상 함수), OPTIONS/CORS를 데이터 생성 없이 확인한다.
-- CLI가 만든 `supabase/.temp`는 커밋하지 않는다.
+배포 길(로컬 manual mode·승인형 workflow)·workflow 입력·새 함수 첫 배포·verify_jwt 유지·배포 뒤 확인·되돌리기는 `docs/rules/edge-deploy.md`에 있다. Edge 함수를 배포할 때 읽는다. 늘 지킬 것: 함수 이름을 반드시 지정하고 `--prune`은 금지이며, 함수 응답·인증 경계를 배포 작업에서 바꾸지 않고, 작업 세션은 배포 직전에 멈춘다(6절).
 
 ## 9. 검증과 완료 기준
 
@@ -207,12 +164,7 @@ DB migration, Supabase 권한·RLS 변경, Edge Function 배포·삭제, Cloudfl
 - 문서 전용 PR은 CI 대상 아님을 완료 기준으로 인정한다.
 - 같은 E2E 시험이 서로 다른 실행에서 두 번 이상 간헐 실패하면 재실행으로 넘기지 않고 안정화 작업을 원장에 올려 원인을 고친다. 재시도 횟수 증가·대기 시간만 늘리기·skip은 해결로 인정하지 않는다(2026-10-19 사용자 결정).
 - If a security or authorization issue remains unresolved, do not describe the task as fully complete.
-- **시험 양 줄이기**(2026-11-25 사용자 결정 "규칙에 아예 박아버려"): PR마다 도는 브라우저 E2E는 그 PR이 고친 파일과 관련된 시험만 돌린다(고친 파일 → 관련 시험 대응표 한 곳). 앱 전체 E2E는 merge 줄(`merge_group`)과 main에 들어갈 때마다(push), 하루 한 번 돈다. merge queue는 저장소를 단체 계정(Team, 동시 실행 60칸)으로 옮긴 뒤 켠다(2026-12-15 사용자 결정 #4489, 그 전 개인 계정에서는 쓸 수 없어 'main에서 전체'만 썼다). 켜면 PR은 CC가 줄에 넣고(REST `ccr/auto_merge`), 줄에서 GitHub가 최신 main + 앞선 PR을 합친 커밋으로 `browser-e2e` 전체를 한 번 더 돌린 뒤 통과한 것만 squash로 넣는다. 절차는 `docs/command-center-ops.md` 2-1절. main 전체 시험이 깨지면 CC가 다른 앱 PR merge를 멈추고 그것부터 고친다(보호 장치는 낮추지 않음). 깨짐은 `.github/workflows/main-e2e-watch.yml`이 'main 시험 깨짐' 이슈로 바로 알리고(다시 통과하면 저절로 닫힘), **그 이슈가 열려 있으면 CC는 앱 PR merge를 멈추고 그것부터 고친다**(2026-11-27 사용자 결정, 이유: 사람이 점검하다 80분 늦게 알아 PR 여럿이 같은 실패로 막혔다). 필수 검사 `browser-e2e`를 내는 workflow(`app-e2e-check.yml`)는 `merge_group`에서도 같은 이름으로 늘 전체를 돈다(`tests/security/sec-workflow-boundary.test.mjs`가 지킨다).
-- **PR 단계는 관련 시험만, 전체는 merge 줄에서 한 번**(2026-12-18 사용자 결정, 12-09의 '준비됨 때 전체 한 번'을 대신함 — merge 줄이 생겨 같은 전체를 두 번 돌았다): PR의 화면 시험(`browser-e2e`)은 초안이든 준비됨이든 고른 관련 시험만 돈다. 공용 부품·공용 CSS·시험 도구·workflow처럼 영향이 넓은 파일을 고쳤거나 대응을 못 찾으면 '관련 시험 + 대표 시험'(`scripts/ci/e2e-select.mjs`의 `WIDE_SPECS`)을 돈다. 전체는 merge 줄(`merge_group`)·main push·하루 한 번·수동 실행에서만 돌고, 작업 세션은 PR 확인용으로 전체를 수동 실행하지 않는다. merge 전 '준비됨 상태 마지막 head에서 화면 시험 통과'는 그대로다. 줄을 긴급히 끄면 PR 녹색만으로 넣지 않는다(`docs/command-center-ops.md` 2-1절 '긴급 끄기'). 판단은 `scripts/ci/e2e-select.mjs`의 `prPlan` 한 곳.
-- **main 연속 merge는 마지막 것만 전체**(2026-12-09 사용자 결정): main push 화면 시험은 돌던 것은 끝까지 돌고, 기다리는 것은 가장 새 커밋 하나만 남는다(사이 커밋은 '취소됨', 깨짐으로 보지 않음). 하루 한 번·수동 실행은 밀리지 않는다. 실패하면 'main 시험 깨짐' 이슈에 마지막 통과 이후 들어간 커밋(SHA·PR 번호)이 적히니 그 사이 PR부터 되짚는다.
-- **화면 사진 시험은 화면 파일을 고친 PR에서만**(2026-12-09 사용자 결정, CI-사진시험좁히기): 가벼운 검사(문법·단위 시험·비밀값·px 기준)는 PR마다 그대로 두고, 무거운 화면 사진 시험(`visual-baseline.spec.mjs`)은 `scripts/ci/e2e-select.mjs`가 고친 파일에 화면 파일(`app/` 파일, 사진 시험·기준 사진, 사진 시험이 부르는 시험 도구, 브라우저 판이 바뀌는 파일)이 있을 때만 넣는다. 영향이 넓은 PR이어도 화면 파일이 없으면 사진 시험은 뺀다. main push·하루 한 번·merge_group은 늘 전체(사진 포함).
-- **시험 고르기는 계산 한 곳이 구조로 정한다**(2026-11-27 사용자 결정, 이유: 공용 메뉴 파일을 고친 PR에서 그 메뉴를 쓰는 사진 화면 시험이 빠지거나 운 좋게 통과해, main이 깨진 채 하루를 넘겼다). 고르기는 `scripts/ci/e2e-select.mjs`가 자동으로 계산한다. 앱 시작 때 모든 화면에 붙는 파일(`app/index.html`·`app.js`·`loader-v2.js`가 바로 부르는 파일), 많은 화면이 함께 쓰는 공용 부품, 그 공용 부품이 정적 import로 부르는 파일(공용 부품의 속)을 고친 PR은 저절로 '영향이 넓음'(관련 시험 + 대표 시험, 전체는 merge 줄)이 된다. PR마다 대응표를 손으로 늘리지 않는다. 이름으로 못 찾는 화면 공용 시험만 그 파일의 `SCREEN_SPECS` 표에 한 줄 더한다. 고르기에서 빠지던 경우를 찾으면 고르기 계산을 고치고 `tests/ci-e2e-select.test.mjs`에 그 경우의 시험(고치기 전 실패·고친 뒤 통과)을 넣는다.
-- **사용 지도로 고르기**(2026-12-09 사용자 결정): main 전체 시험(push·하루 한 번)이 시험마다 실제로 불러온 `app/` 파일을 '사용 지도'로 모아 두고(`scripts/ci/e2e-usage.mjs`), PR에서 공용 부품·공용 부품의 속·관련 시험 못 찾음으로 '영향이 넓음'이 될 파일은 지도에서 그 파일을 실제로 불러온 시험만 돈다. 지도가 없거나·덜 모였거나·오래됐거나(지도 뒤 app·시험 커밋 20개 넘음)·지도에 없는 새 파일이면 '영향이 넓음'이고, 시험 도구·workflow·첫 화면 사슬·공용 CSS(FULL_PATTERNS)·앱 시작 때 붙는 파일은 늘 '영향이 넓음'이다. merge 줄·main push·하루 한 번은 늘 전체라, 고르기에서 빠진 시험이 줄이나 main에서 깨지면 그 시험을 다시 돌리지 말고 지도 모으기·고르기 계산을 고치고 그 경우의 시험을 `tests/ci-e2e-select.test.mjs`에 넣는다.
+- 화면 시험을 얼마나·언제 돌리는지(PR은 관련 시험만·전체는 merge 줄과 main에서, main 연속 merge, 화면 사진 시험, 고르기 계산 한 곳 `scripts/ci/e2e-select.mjs`, 사용 지도)는 `docs/rules/test-selection.md`에 있다. CI·시험 고르기·merge 줄을 만질 때 읽는다. 늘 지킬 것: 'main 시험 깨짐' 이슈가 열려 있으면 그 고침이 먼저이고, 작업 세션은 PR 확인용으로 전체를 수동 실행하지 않으며, 고르기에서 빠진 시험은 다시 돌리지 말고 고르기 계산을 고친다.
 - **공용 부품 PR은 바뀐 동작 시험을 여러 번 돌려 본다**(2026-11-27 사용자 결정, 이유: 위 회귀는 PR 검사에서 전체 시험이 돌았는데도 운 좋게 통과했다 — 로컬에서는 8번 중 5번 실패). 공용 부품을 고친 PR은 바뀐 동작을 지키는 시험 파일을 로컬에서 `--repeat-each=5` 이상으로 돌리고 결과(통과 수/돈 수)를 PR 본문 5항에 적는다.
 
 ## 10. 보고
@@ -239,6 +191,21 @@ DB migration, Supabase 권한·RLS 변경, Edge Function 배포·삭제, Cloudfl
 10. 범위 밖 발견사항
 11. roadmap 갱신
 12. merge 상태
+
+## 상세 규칙 안내 (일할 때만 읽는다)
+
+이 파일은 세션마다 늘 읽는 핵심이다. 아래 상세는 같은 규칙 원문의 일부이며(효력 같음), 그 일을 할 때 읽는다(2026-12-16 사용자 결정, 이슈 #4497 — 내용은 바꾸지 않고 자리만 나눔).
+
+| 할 일 | 읽을 상세 | 원래 자리 |
+| --- | --- | --- |
+| 폰에서 진단·DB 확인·큰 화면 대조 | `docs/rules/phone-path.md` | 1절 폰 경로 |
+| 원장·AI 연결·'지난 약속' | `docs/rules/ledger.md` | 2절 원장 |
+| 가입·공유·작업공간 경계·앱 얼굴·옛 공개 페이지 | `docs/rules/product-structure.md` | 5절 |
+| DB migration 쓰기·적용 | `docs/rules/db-apply.md` | 7절 |
+| Edge 함수 배포 | `docs/rules/edge-deploy.md` | 8절 |
+| CI·화면 시험 고르기·merge 줄 | `docs/rules/test-selection.md` | 9절 |
+| 150KB 넘는 화면 파일 고치기 | `docs/rules/big-files.md` | 4절 |
+| 커맨드센터 운영 | `docs/command-center-ops.md` | 2절 |
 
 ## 11. 참고 문서
 

@@ -138,7 +138,7 @@ import {
 } from "./ledger-candidates.ts";
 import {
   AUTO_ENDED_COMMITMENTS, AUTO_ENDED_DAYS, AUTO_KNOWN_DAYS, AUTO_KNOWN_RECORDS, AUTO_MAX_OUTPUT_TOKENS, AUTO_OPEN_COMMITMENTS, AUTO_OUR_KNOWN_DAYS, AUTO_SOURCE_KINDS,
-  AUTO_TIMEOUT_MS, autoMaterial, buildAutoBatch, type AutoExtra, type AutoSource, type AutoTopic, type KnownRecord, type OurKnown,
+  AUTO_TIMEOUT_MS, autoMaterial, buildAutoBatch, stampRoom, type AutoExtra, type AutoSource, type AutoTopic, type KnownRecord, type OurKnown,
   CALL_FROM_ISO, CALL_KNOWN_DAYS, stripPhones,
   LEDGER_AUTO_INSTRUCTIONS, LEDGER_AUTO_SCHEMA, packAuto, type PackedAuto, parseLedgerAuto, sendable, sourceKey, web2Location,
 } from "./ledger-auto.ts";
@@ -1976,7 +1976,9 @@ async function readAutoRuns(ctx: Ctx, nowMs: number): Promise<AutoRunInfo> {
 }
 
 // 아직 안 본 글의 id(종류별). 본문은 받지 않는다(요청 #4954: 예전에는 켠 날 뒤 글을 본문까지 다 받은 뒤 처리 표와 견줘 거의 다 버렸다).
-// 보는 범위(종류마다 최근 200·50·20줄)와 거르는 조건은 DB 함수 app_auto_ledger_unseen(20261223090000)이 정한다. 부른 사람의 로그인·RLS로 읽는다.
+// 거르는 조건과 한 번에 주는 수(종류마다 200·50·20줄)는 DB 함수 app_auto_ledger_unseen이 정한다. 부른 사람의 로그인·RLS로 읽는다.
+// 20261227090000부터는 '안 본 것'을 먼저 골라 오래된 것부터 준다(요청 #4991: 예전에는 최근 200줄·오래된 20건 '안'에서만 골라, 밀린 글과 21번째 개인본이 끝내 빠졌다).
+// 그 migration 전의 함수여도 답 모양은 같아 그대로 돈다.
 type Unseen = { ids: Map<string, string[]>; partial: boolean };
 async function readUnseen(ctx: Ctx, sinceIso: string): Promise<Unseen> {
   const from = (iso: string) => new Date(Math.max(Date.parse(sinceIso), Date.parse(iso))).toISOString();
@@ -2547,12 +2549,12 @@ async function runLedgerAuto(ctx: Ctx, deps: RadarDeps): Promise<Response> {
   const since = new Date(runs.floorMs).toISOString();
   const unseen = await readUnseen(ctx, since);
   const loaded = await loadAutoSources(ctx, since, unseen, deps.log);
-  const fresh = [...loaded.sources, ...loaded.stampOnly];
-  // 글이 빈 주간보고 개인본은 AI에 보내지 않고(packAuto가 뺌) 실행이 일어날 때 처리 표에만 적는다(설계 4.5).
-  const stampOnly = fresh.filter((s) => s.kind === "weekly_personal" && !s.text);
-  const packedResult = packAuto(fresh);
+  // AI에 보내지 않고 실행이 일어날 때 처리 표에만 적는 것(요청 #4991 ③): 비교 기준이 없거나 바뀐 줄이 없는 주간보고 개인본(설계 4.5)과
+  // 옮긴 뒤 고치지 않은 하루 기록(DAY-합치기). 예전에는 하루 기록이 글이 있다는 이유로 재료에 섞여 처음 한 번 AI에 갔다.
+  const stampOnly = loaded.stampOnly;
+  const packedResult = packAuto(loaded.sources);
   const packed = packedResult.packed;
-  const partial = loaded.partial || packedResult.partial;
+  const partial = loaded.partial || packedResult.partial || stampRoom(packed, stampOnly).length < stampOnly.length;
   // 새로 볼 원문이 없으면 실행도 AI도 없다(하루 횟수에 세지 않음).
   if (!packed.length) return json({ ok: true, kind: "ledger_auto", skipped: true, partial });
   const budget = await checkBudget(ctx, "ledger_auto", started, config.price);
@@ -3530,8 +3532,8 @@ async function runOrgNow(ctx: Ctx, input: OrgNowInput, deps: RadarDeps): Promise
 }
 
 // ---- 쓰임: 돌아보기 보고서(review_report, 요청 #4182, review-report.ts, 웹진 v:2 = review-themes.ts 요청 4878) -------
-// 하루 기록 전문·조직 기록·사업 보고·프로젝트 기록을 호출한 사람의 로그인으로 읽어(owner RLS + 작업공간 확인) 진행 그림(규칙)과 글(AI)을 돌려준다.
-// AI를 못 쓰거나 답이 나쁘면 report는 null이고 reason·message에 까닭을 적는다 — 진행 그림·물음(규칙)은 그대로 보낸다. 서버는 사용량 숫자만 저장한다.
+// 하루 기록 전문·조직 기록·사업 보고·프로젝트 기록을 호출한 사람의 로그인으로 읽어(owner RLS + 작업공간 확인) 달력 칸·물음(규칙)과 글(AI)을 돌려준다.
+// AI를 못 쓰거나 답이 나쁘면 report는 null이고 reason·message에 까닭을 적는다 — 달력 칸·물음(규칙)은 그대로 보낸다. 서버는 사용량 숫자만 저장한다.
 // 하루 횟수: 화면이 만들기 전에 돌아보기 노트(metadata.review.runs = {day, n})에 적어 둔 오늘 횟수 합계로 센다(새 표 없음). 그 위에 모든 쓰임 하루 합계·월 한도가 있다.
 async function reviewRunsToday(ctx: Ctx, today: string): Promise<number> {
   const rows = await readList(ctx, `app_notes?workspace_id=eq.${encodeURIComponent(ctx.workspaceId)}&kind=eq.note&metadata->review->runs->>day=eq.${today}&select=id,workspace_id,runs:metadata->review->runs&limit=50`);
@@ -3541,7 +3543,7 @@ async function reviewRunsToday(ctx: Ctx, today: string): Promise<number> {
   }, 0);
 }
 async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ records: ReviewRecord[]; orgs: ReviewOrg[]; stages: ReviewStage[]; partial: boolean; diaryNotes: Map<string, string> }> {
-  // 조직·사업 기록은 진행 그림이 앞뒤를 알 만큼 더 넓게 읽는다. 글 재료·달력·물음에는 inPeriod로 기간 안만 쓴다.
+  // 조직·사업 기록은 합의·투표 날짜의 앞뒤를 알 만큼 더 넓게 읽는다. 글 재료·달력·물음에는 inPeriod로 기간 안만 쓴다.
   const { to, from } = input.period, start = laneReadFrom(from), end = addDays(to, AHEAD_DAYS + 1), ws = encodeURIComponent(ctx.workspaceId);
   const iso = (day: string) => encodeURIComponent(seoulMidnight(day));
   const mine = (r: Record<string, unknown>) => String(r.workspace_id).toLowerCase() === ctx.workspaceId;
@@ -3590,7 +3592,7 @@ async function loadReviewRecords(ctx: Ctx, input: ReviewReportInput): Promise<{ 
     const name = projects.get(String(u.project_id).toLowerCase());
     if (name && typeof u.summary === "string" && u.summary.trim() && typeof u.effective_on === "string" && DAY_RE.test(u.effective_on)) records.push({ kind: "project", day: u.effective_on, name, lane: name, text: u.summary });
   }
-  // 회의 제목은 짧은 이름·다른 이름으로 적힐 때가 많다: 조직의 모든 이름으로 찾고, 긴 이름부터(요청 4878: 짧은 이름으로 적힌 회의가 그림에서 빠지던 것).
+  // 회의 제목은 짧은 이름·다른 이름으로 적힐 때가 많다: 조직의 모든 이름으로 찾고, 긴 이름부터(요청 4878: 짧은 이름으로 적힌 회의가 빠지던 것).
   const orgNames = named.flatMap((o) => o.names.map((n) => ({ n, name: o.name }))).filter((x) => chars(x.n) >= 2).sort((a, b) => b.n.length - a.n.length);
   for (const m of meetings.flat()) {
     const at = timeOf(m.meeting_at);
@@ -3625,10 +3627,10 @@ async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDe
   const { records, events } = inPeriod(period, wide, input.events);
   const material = reviewMaterial(period, records, events, today), check = { period, today, lanes, material };
   const fill = calendarFill(period, records, events, lanes, today, orgs), missing = recordAsks(period, records, events, today);
-  const { asks, told: _told, ...drawn } = lanes;
-  const reply = (extra: Record<string, unknown>) => json({ ok: true, kind: "review_report", unit: period.unit, from: period.from, to: period.to, today, lanes: drawn, partial: partial || material.partial, ...(webzine ? { v: 2 } : {}), ...extra });
+  const { asks } = lanes;
+  const reply = (extra: Record<string, unknown>) => json({ ok: true, kind: "review_report", unit: period.unit, from: period.from, to: period.to, today, partial: partial || material.partial, ...(webzine ? { v: 2 } : {}), ...extra });
   const ruleAsks = () => [...asks.slice(0, 1), ...missing, ...asks.slice(1)].slice(0, month ? REVIEW_REPORT_LIMITS.asksMonth : REVIEW_REPORT_LIMITS.asksWeek);
-  // 글을 못 써도 진행 그림·달력 칸·물음(규칙)은 그대로 보낸다.
+  // 글을 못 써도 달력 칸·물음(규칙)은 그대로 보낸다.
   const without = (code: string, shown?: string) => {
     deps.log("review_report_no_text", { reason: code });
     const why = { reason: code, message: shown ?? MESSAGES[code] ?? MESSAGES.internal_error };
@@ -3683,7 +3685,7 @@ async function runReviewReport(ctx: Ctx, input: ReviewReportInput, deps: RadarDe
   const read = weeks.filter((w): w is WeekFacts => !!w);
   if (read.length < weeks.length) { await closing(); return without(failed); }
   // ② 검사를 지난 사실만으로 글을 쓴다.
-  const facts = numberFacts(read, check);
+  const facts = numberFacts(read);
   if (webzine) {
     const result = await ask("review_themes", REVIEW_THEMES_INSTRUCTIONS, REVIEW_THEMES_SCHEMA, themesMaterial(facts, check, own.photos, webzine.keep), THEME_LIMITS.writeTokens, REVIEW_REPORT_LIMITS.writeTimeoutMs);
     await closing();

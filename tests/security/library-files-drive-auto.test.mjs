@@ -1,4 +1,4 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
@@ -6,6 +6,7 @@ import {
 } from '../../supabase/functions/library-files/drive-auto.mjs';
 import { skipReason } from '../../supabase/functions/library-files/drive-skip.mjs';
 import { EVENT_ATTACH_FOLDER } from '../../supabase/functions/_shared/event-attach-file.ts';
+import { fakeKnown, fakeSpots } from '../helpers/auto-asks-fake.mjs';
 
 // S70-73 LIB-드라이브자동등록: 드라이브 'WORK ON+ › 자료실' 나무 안 새 파일 → 자료 등록. 네트워크·DB 없음(가짜 드라이브·가짜 표).
 const id = s => (s + '____________').slice(0, 12);
@@ -17,9 +18,25 @@ const file = (key, name, parent, over = {}) => ({ id: id(key), name, mimeType: '
 const folder = (key, name, parent, over = {}) => ({ id: id(key), name, mimeType: F, parents: [parent], ownedByMe: true, ...over });
 const LIB = id('lib'), ROOT = id('root'), OUT = id('outside');
 
+// 요청 #4954 11: 모든 판을 옛 길(자료·노트·연결 줄 전부 읽기)과 새 길(본 파일만 DB 함수에 묻기) 둘 다로 돌린다.
+// 새 길에서는 자료·노트·연결 줄을 통째로 읽으면(range) 실패한다. 두 길의 run() 답이 같은지도 견준다. 진짜 DB 함수와의 대조는 tests/auth-handoff/library-auto-asks-db.test.mjs.
+let LESS = false, RESULTS = null;
+const FULL_READS = ['app_documents', 'app_notes', 'app_library_folder_items'];
+const test = (name, fn) => nodeTest(name, async t => {
+  const seen = [];
+  for (LESS of [false, true]) {
+    RESULTS = [];
+    await t.test(LESS ? '새 길(본 파일만 묻기)' : '옛 길(전부 읽기)', fn);
+    seen.push(RESULTS);
+  }
+  LESS = false;
+  assert.deepEqual(seen[1], seen[0], '두 길의 답이 같다');
+});
 // 가짜 supabase(표 이름 → 행 배열). select·eq·order·range·maybeSingle·not·in·insert·update·delete + rpc(app_library_folder_set_drive)만.
 function fakeClient(tables, { failInsert = false, failRead = [] } = {}) {
   const calls = [];
+  // 읽은 양 세기(요청 #4954 11): 표·함수마다 줄 수와 JSON 바이트.
+  const count = (name, data) => { const c = ((tables.__read ||= {})[name] ||= { rows: 0, bytes: 0 }); c.rows += data.length; c.bytes += Buffer.byteLength(JSON.stringify(data)); };
   // DB 함수 app_library_folder_set_drive 흉내: 휴지통 아닌 내 폴더, 지금 값 = p_expect, 같은 작업공간 다른 폴더(휴지통 포함)가 짝이면 taken.
   async function rpc(fn, a) {
     calls.push({ name: fn, op: 'rpc' });
@@ -29,6 +46,17 @@ function fakeClient(tables, { failInsert = false, failRead = [] } = {}) {
       if (a.p_release) { if (tables.__lease === a.p_holder) tables.__lease = null; return { data: true, error: null }; }
       if (tables.__lease && tables.__lease !== a.p_holder) return { data: false, error: null };
       tables.__lease = a.p_holder; return { data: true, error: null };
+    }
+    // 요청 #4954 11: 새 읽기 함수 둘. 옛 길(LESS 아님)·tables.__noAsk면 함수가 아직 없음(PGRST202). 표 읽기 실패(failRead)는 함수도 실패.
+    if (fn === 'app_library_auto_spots' || fn === 'app_library_auto_known') {
+      if (!LESS || tables.__noAsk) return { data: null, error: { code: 'PGRST202' } };
+      const reads = fn === 'app_library_auto_spots' ? ['app_library_folder_items'] : ['app_documents', 'app_notes'];
+      if (reads.some(x => failRead.includes(x))) return { data: null, error: { code: '42703' } };
+      (tables.__asks ||= []).push({ fn, n: fn === 'app_library_auto_spots' ? Object.keys(a.p_spots).length : a.p_file_ids.length });
+      const data = fn === 'app_library_auto_spots' ? fakeSpots(tables, a) : fakeKnown(tables, a);
+      if (tables.__badAsk === fn) data.asked += 1; // 보낸 수와 받은 수가 다른 답
+      count(fn, [data]);
+      return { data, error: null };
     }
     if (fn !== 'app_library_folder_set_drive') throw new Error('unexpected rpc ' + fn);
     const f = (tables.app_library_folders || []).find(r => r.id === a.p_id && !r.deleted_at);
@@ -49,7 +77,7 @@ function fakeClient(tables, { failInsert = false, failRead = [] } = {}) {
       not(k, _is, _v) { filters.push(r => r[k] != null); return b; },
       lt(k, v) { filters.push(r => r[k] != null && String(r[k]) < String(v)); return b; },
       order() { return b; },
-      async range(a, z) { if (failRead.includes(name)) return { data: null, error: { code: '42703' } }; return { data: rows().slice(a, z + 1), error: null }; },
+      async range(a, z) { if (LESS && !tables.__noAsk && FULL_READS.includes(name)) throw new Error('새 길은 ' + name + '을 통째로 읽지 않는다'); if (failRead.includes(name)) return { data: null, error: { code: '42703' } }; const data = rows().slice(a, z + 1).map(r => ({ ...r })); count(name, data); return { data, error: null }; }, // 읽은 줄은 사본(진짜 DB처럼 — 읽은 뒤의 변경이 읽은 값에 비치지 않는다)
       async maybeSingle() { return { data: rows()[0] || null, error: null }; },
       insert(v) { op = 'insert'; payload = Array.isArray(v) ? v : [v]; return b; },
       update(v) { op = 'update'; payload = v; return b; },
@@ -154,6 +182,8 @@ function world(over = {}) {
   const admin = fakeClient(tables, over.adminOpts), db = fakeClient(tables, over.dbOpts);
   const dr = fakeDrive(driveFiles, over.driveOpts);
   const auto = createDriveAuto({ admin, db, fetch: dr.fetch, token: 't', workspaceId: 'w1', userId: 'u1', titleFor: n => n.replace(/\.[^.]+$/, ''), classify: () => ({ category: '기타', tags: [] }), now: () => NOW, log: () => {}, info: over.info ?? (() => {}), ...(over.deps || {}) });
+  const run = auto.run.bind(auto);
+  auto.run = async () => { const out = await run(); RESULTS?.push(out); return out; };
   return { auto, tables, admin, db, dr, driveFiles };
 }
 const docsOf = (tables, ws = 'w1') => tables.app_documents.filter(d => d.workspace_id === ws);
@@ -882,4 +912,90 @@ test('DRIVEIN126 두 창이 겹쳐 불러도 같은 파일은 한 번만(드라�
   assert.equal(w.tables.__lease, '다른 맞추기');
   const off = world({ tables: { __noLock: true } });
   assert.equal((await off.auto.run()).added, 6, '잠금 함수가 없으면 전처럼 잠금 없이');
+});
+
+// ---- 요청 #4954 나가는 데이터 11 ----
+const sumRead = t => Object.values(t.__read || {}).reduce((n, c) => n + c.bytes, 0);
+function bigWorld(over = {}) {
+  // 지어낸 자료실: 폴더 40 · 등록 자료 1,000(모두 제자리) · 노트 2,000(첨부 있는 것 500) · 연결 줄 1,000 · 나무 밖 자료 200.
+  const driveFiles = [], docs = [], items = [], folders = [], notes = [];
+  for (let i = 0; i < 40; i++) { driveFiles.push(folder('bf' + i, '묶음 ' + i, LIB)); folders.push({ id: 'af-b' + i, workspace_id: 'w1', drive_folder_id: id('bf' + i), deleted_at: null, name: '묶음 ' + i, parent_id: null, sort_order: i, project_id: null }); }
+  for (let i = 0; i < 1000; i++) {
+    driveFiles.push(file('bd' + i, `지어낸 자료 ${i}.pdf`, id('bf' + (i % 40))));
+    docs.push({ id: 'd-b' + String(i).padStart(4, '0') + '-0000-4000-8000-000000000000', workspace_id: 'w1', file_id: id('bd' + i), file_size: 12345, mime_type: 'application/pdf', previous_files: i % 50 ? [] : [{ file_id: id('old' + i), file_name: '옛 판.pdf', replaced_at: OLD }] });
+    items.push({ document_id: docs[i].id, folder_id: 'af-b' + (i % 40), workspace_id: 'w1', moved_at: '2026-11-01T00:00:00.123456+00:00' });
+  }
+  for (let i = 0; i < 200; i++) docs.push({ id: 'd-x' + i, workspace_id: 'w1', file_id: id('zz' + i), file_size: 1, mime_type: 'application/pdf', previous_files: [] });
+  for (let i = 0; i < 2000; i++) notes.push({ id: 'n-b' + i, workspace_id: 'w1', attachments: i % 4 ? null : [{ drive_file_id: id('na' + i), file_name: '지어낸 첨부 이름.jpg', mime_type: 'image/jpeg', size_bytes: 204800 }] });
+  return world({ driveFiles: [...driveFiles, ...(over.driveFiles || [])], docs, tables: { app_library_folders: folders, app_library_folder_items: items, app_notes: notes, app_task_attachments: [], __receive: null, ...(over.tables || {}) }, ...over.more });
+}
+nodeTest('요청 #4954 11 재기: 새 파일이 없는 한 번의 부름 — 옛 길은 자료·노트 첨부·연결 줄 전부, 새 길은 폴더 줄 + 2KB 아래(진짜 id 길이로는 DB 시험이 잰다)', async () => {
+  const run = async less => { LESS = less; try { const w = bigWorld(); const r = await w.auto.run(); return { r, read: w.tables.__read, bytes: sumRead(w.tables), asks: w.tables.__asks || [] }; } finally { LESS = false; } };
+  const old = await run(false), now = await run(true);
+  // 맨 위 지어낸 파일(world 기본)이 처음에는 들어온다 — 두 번째 부름(새 파일 0개)을 잰다.
+  const second = async less => { LESS = less; try { const w = bigWorld(); await w.auto.run(); w.tables.__read = {}; w.tables.__asks = []; const r = await w.auto.run(); return { r, read: w.tables.__read, bytes: sumRead(w.tables), asks: w.tables.__asks }; } finally { LESS = false; } };
+  const o2 = await second(false), n2 = await second(true);
+  assert.equal(o2.r.added, 0); assert.equal(n2.r.added, 0);
+  assert.deepEqual(n2.r, o2.r, '두 길의 답이 같다');
+  const kb = n => (n / 1024).toFixed(1) + 'KB';
+  console.log(`# [재기] 한 번 부름의 DB 읽기(새 파일 0개): 옛 길 ${kb(o2.bytes)} = ` + Object.entries(o2.read).map(([k, c]) => `${k} ${c.rows}줄 ${kb(c.bytes)}`).join(' · '));
+  console.log(`# [재기] 새 길 ${kb(n2.bytes)} = ` + Object.entries(n2.read).map(([k, c]) => `${k} ${c.rows}줄 ${kb(c.bytes)}`).join(' · '));
+  const foldersBytes = n2.read.app_library_folders.bytes, settings = n2.read.app_drive_settings?.bytes || 0;
+  assert.ok(n2.bytes - foldersBytes - settings < 2048, `폴더 줄 말고는 2KB 아래: ${n2.bytes - foldersBytes - settings}`);
+  assert.ok(o2.bytes > 200 * 1024, '옛 길은 수백 KB');
+  for (const t of FULL_READS) assert.equal(n2.read[t], undefined, t + '을 읽지 않는다');
+  assert.ok(old.r.added > 0 && now.r.added === old.r.added, '첫 부름의 등록 수도 같다');
+});
+nodeTest('요청 #4954 11: 본 파일이 많으면 ASK_CHUNK개씩 나눠 묻고 답을 합친다, DB 함수가 없으면(적용 전) 옛 길 그대로', async () => {
+  const many = Array.from({ length: 2300 }, (_, i) => file('mf' + i, `많은 파일 ${i}.pdf`, id('edu')));
+  LESS = true;
+  try {
+    const w = world({ driveFiles: many, docs: many.slice(0, 2290).map((f, i) => ({ id: 'd-m' + i, workspace_id: 'w1', file_id: f.id, previous_files: [] })) });
+    const r = await w.auto.run();
+    const asks = w.tables.__asks;
+    assert.deepEqual(asks.filter(a => a.fn === 'app_library_auto_known').map(a => a.n).slice(0, 2).map(n => n <= 2000), [true, true]);
+    assert.equal(asks.filter(a => a.fn === 'app_library_auto_known').length, 2, '2,000개씩 두 번');
+    assert.equal(asks.filter(a => a.fn === 'app_library_auto_spots').length, 3, '폴더 묻기 한 번 + 연결 줄 두 번');
+    assert.ok(r.added >= 10, '등록 안 된 열 개가 들어온다');
+    assert.equal(r.skipped.follow_loose, 2290, '폴더 밖 자료 수는 옛 길과 같게 센다');
+    const w2 = world({ tables: { __noAsk: true } });
+    const r2 = await w2.auto.run();
+    assert.ok(r2.added > 0);
+    assert.ok(w2.tables.__read.app_documents.rows > 0, '함수가 없으면 지금처럼 전부 읽는다');
+  } finally { LESS = false; }
+});
+nodeTest('요청 #4954 11: 답이 깨졌거나 못 읽으면 — 등록 여부를 모르면 멈추고(두 번 등록 방지), 연결 줄을 모르면 따라가기만 쉰다', async () => {
+  LESS = true;
+  try {
+    const moved = { driveFiles: [file('mv', '옮긴 자료.pdf', id('sub'))], docs: [{ id: 'd-mv', workspace_id: 'w1', file_id: id('mv'), previous_files: [] }], tables: {} };
+    const items = [{ document_id: 'd-reg', folder_id: 'af-edu', workspace_id: 'w1' }, { document_id: 'd-mv', folder_id: 'af-edu', workspace_id: 'w1', moved_at: '2026-11-01T00:00:00Z' }];
+    // 견줄 값: 따라가기가 한 건 옮긴다.
+    const ok = world({ ...moved, tables: { app_library_folder_items: items.map(i => ({ ...i })) } });
+    assert.equal((await ok.auto.run()).followed, 1);
+    // 등록 여부 답의 받은 수가 다르다 → 아무것도 넣지 않고 멈춘다.
+    const bad = world({ ...moved, tables: { app_library_folder_items: items.map(i => ({ ...i })), __badAsk: 'app_library_auto_known' } });
+    await assert.rejects(bad.auto.run(), e => e.code === 'db_read');
+    assert.equal(docsOf(bad.tables).length, 2, '자료가 늘지 않았다');
+    // 연결 줄 답이 깨졌다 → 따라가기는 쉬고(follow_off) 새 파일 등록은 그대로.
+    const off = world({ ...moved, tables: { app_library_folder_items: items.map(i => ({ ...i })), __badAsk: 'app_library_auto_spots' } });
+    const r = await off.auto.run();
+    assert.equal(r.followed, 0); assert.equal(r.skipped.follow_off, 1); assert.ok(r.added > 0); assert.equal(r.top.items_unread, true);
+    assert.equal(off.tables.app_library_folder_items.find(i => i.document_id === 'd-mv').folder_id, 'af-edu');
+  } finally { LESS = false; }
+});
+test('요청 #4954 11: 드라이브가 목록을 덜 줬으면(incompleteSearch) 숫자 한 줄을 남긴다 — 시간 한도로 끊긴 것은 남기지 않는다', async () => {
+  const cuts = [];
+  const w = world({ deps: { cut: n => cuts.push(n) } });
+  const real = w.dr.fetch;
+  let n = 0;
+  const auto = createDriveAuto({ admin: w.admin, db: w.db, token: 't', workspaceId: 'w1', userId: 'u1', titleFor: x => x, classify: () => ({ category: '기타', tags: [] }), now: () => NOW, log: () => {}, info: () => {}, cut: x => cuts.push(x),
+    fetch: async (url, init) => { const r = await real(url, init); if (!String(url).includes('/drive/v3/files?') || n++ > 0) return r; const d = await r.json(); return new Response(JSON.stringify({ ...d, incompleteSearch: true }), { status: 200 }); } });
+  const r = await auto.run();
+  assert.equal(r.partial, true); assert.equal(r.more, true);
+  assert.deepEqual(cuts, [{ search: 1, folders: 0 }], '이름·id 없이 숫자만, 부름마다 한 줄');
+  // 잘리지 않은 부름은 남기지 않는다.
+  const cuts2 = [];
+  const w2 = world({ deps: { cut: x => cuts2.push(x) } });
+  await w2.auto.run();
+  assert.deepEqual(cuts2, []);
 });

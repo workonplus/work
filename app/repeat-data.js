@@ -1,6 +1,7 @@
 // HAB-홈(요청 4184): '습관' 표(migration 20261212110000_repeat_tracks) 읽기·쓰기 한 곳. 기존 owner-RLS REST 길(rt.api)만 쓴다.
 // 기기 저장 없음. 표가 아직 없으면(DB 적용 전, 404·PGRST205) {missing:true}를 돌려주고 화면은 칸을 그리지 않는다.
 // 그만 챙기기 = 보관(archived_at, 기록 남음). [삭제] = 휴지통(trashTrack, 아래). '했음'은 풀기 = 그 줄 지우기(설계 2절).
+import {saveColumns} from './save-guard.mjs'; // 앱 점검 03: 고치는 사이 다른 기기에서 바뀐 기록을 덮지 않는다
 const wsId = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
 const enc = encodeURIComponent;
 export const TRACK_FIELDS = 'id,name,shape,cadence,per_week,weekdays,fields,remind_at,in_review,sort,archived_at,created_at,updated_at';
@@ -84,24 +85,35 @@ export async function setCheckValues(trackId, day, values, rt = window.KPTURunti
 }
 
 // ---- HAB-운동: 하루 여러 줄 기록(app_repeat_entries). 지우기는 휴지통(deleted_at)만 — 서버에 지우기 권한이 없다. ----
+// 앱 점검 03: 기록 줄마다 서버에서 마지막으로 본 줄(row)과 이 화면이 보낸 내용(mine, 다섯 개까지). 화면 메모리만.
+// 저장할 때 서버의 내용(data)이 이 둘과 다르면 다른 기기에서 고친 것이라 저장하지 않고 알린다(note_changed). 사진·휴지통 표시는 견주지 않는다.
+const entrySeen = new Map();
+// hold: 내용 저장이 되지 않았거나(실패) 다른 기기 것을 그대로 두기로 한 줄 — 그 뒤 목록을 다시 읽어도 견줄 줄을 새 줄로 바꾸지 않는다
+// (바꾸면 [다시 시도]·[내 글로 저장]이 그사이 또 바뀐 기록을 묻지 않고 덮는다). 저장이 되면 푼다.
+const keepRow = (row, settle = false) => { const was = row?.id ? entrySeen.get(row.id) : null; if (row?.id && (settle || !was?.hold)) entrySeen.set(row.id, {row, mine: was?.mine || []}); return row; };
 export const ENTRY_FIELDS = 'id,track_id,day,kind,data,photo,estimated,source,memo,sort,created_at,updated_at';
 // from~to, 휴지통 줄 빼고, 주어진 모양(kind)만.
 export async function readEntries({from, to, kinds}, rt = window.KPTURuntime) {
   const ws = enc(wsId(rt)), list = (kinds || []).filter(k => /^[a-z]+$/.test(k));
   if (!list.length) return [];
   const rows = await rt.api(`/rest/v1/app_repeat_entries?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&deleted_at=is.null&kind=in.(${list.join(',')})&select=${ENTRY_FIELDS}&order=day.asc,sort.asc,created_at.asc&limit=5000`);
-  return Array.isArray(rows) ? rows : [];
+  return (Array.isArray(rows) ? rows : []).map(row => keepRow(row));
 }
 // 넣으면 서버 트리거가 그날 '했음'도 만든다(설계 2-2).
 export async function addEntry({trackId, day, kind, data, sort = 0, estimated}, rt = window.KPTURuntime) {
   const body = {workspace_id: wsId(rt), track_id: trackId, day, kind, data, sort};
   if (estimated === true) body.estimated = true; // HAB-식사음주: 사진 AI가 채운 식사 줄만 '추정'
-  return one(await rt.api(`/rest/v1/app_repeat_entries?select=${ENTRY_FIELDS}`, {method: 'POST', prefer: 'return=representation', body}), '기록을');
+  return keepRow(one(await rt.api(`/rest/v1/app_repeat_entries?select=${ENTRY_FIELDS}`, {method: 'POST', prefer: 'return=representation', body}), '기록을'));
 }
 export async function updateEntry(id, changes, rt = window.KPTURuntime) {
   const body = {};
   for (const k of ['data', 'photo', 'memo', 'sort', 'deleted_at', 'estimated']) if (Object.hasOwn(changes, k)) body[k] = changes[k];
-  return one(await rt.api(`/rest/v1/app_repeat_entries?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}&select=${ENTRY_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body}), '기록을');
+  const at = `/rest/v1/app_repeat_entries?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}`, was = entrySeen.get(id);
+  if (!body.data || !was) return keepRow(one(await rt.api(`${at}&select=${ENTRY_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body}), '기록을'));
+  const seen = {data: [...was.mine]};
+  was.mine = [...was.mine, body.data].slice(-5);
+  try { return keepRow(await saveColumns({api: (p, o) => rt.api(p, o), at: `${at}&deleted_at=is.null`, base: was.row, body, check: ['data'], select: ENTRY_FIELDS, seen}), true); }
+  catch (error) { if (error?.fresh) keepRow(error.fresh, true); const now = entrySeen.get(id); if (now) now.hold = true; throw error; } // [내 글로 저장]은 방금 본 이 줄 위에 다시 저장한다
 }
 export const trashEntry = (id, rt) => updateEntry(id, {deleted_at: new Date().toISOString()}, rt);
 // MEALPHOTO(요청 4344): 기록 줄 사진 가리키기(기존 photo 칸, 1~4개 {src:'ph'|'att', id} — 서버 검사 private.app_repeat_photo_ok). 사진 바이트는 보내지 않는다.
