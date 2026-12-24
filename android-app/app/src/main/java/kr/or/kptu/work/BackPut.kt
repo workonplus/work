@@ -175,13 +175,14 @@ object BackPutRules {
         /** job = 작업표 줄 id, status = 그 줄 상태, url = 이어 올리기 주소(없으면 이미 끝남 — 0바이트·이미 다 받음), offset = 클라우드가 받은 데까지. */
         data class Ok(val job: String?, val status: String?, val url: String?, val offset: Long, val chunk: Long) : Reply()
         object SignedOut : Reply()
-        data class Failed(val code: String, val retry: Boolean) : Reply()
+        /** whole = 계정 전체의 거절(403 feature_off 등): 남은 파일도 올리지 않고 묶음을 거기서 끝낸다. */
+        data class Failed(val code: String, val retry: Boolean, val whole: Boolean = false) : Reply()
     }
 
     /** 서버 상태 → 실패 갈래. 409(이미 끝났거나 취소된 줄·파일이 다름)는 CONFLICT로 나눠 부른 곳이 끝났는지 다시 묻는다. */
-    fun failed(status: Int): Reply.Failed = when {
+    fun failed(status: Int, refused: Boolean = false): Reply.Failed = when {
         status == 409 -> Reply.Failed(CONFLICT, false)
-        status == 403 -> Reply.Failed(FORBIDDEN, false)
+        status == 403 -> Reply.Failed(FORBIDDEN, false, whole = refused)
         status == 404 || status == 410 -> Reply.Failed(GONE, false)
         status == 413 -> Reply.Failed(TOO_BIG, false)
         status == 429 || status == 408 || status in 500..599 -> Reply.Failed(SERVER, true)
@@ -189,7 +190,7 @@ object BackPutRules {
     }
 
     fun reply(status: Int, body: Any?): Reply {
-        if (status != 200) return failed(status)
+        if (status != 200) return failed(status, BackUploadRules.accountRefused(status, body))
         val map = MiniJson.obj(body) ?: return Reply.Failed(UNKNOWN, false)
         if (map["ok"] != true) return Reply.Failed(UNKNOWN, false)
         val job = MiniJson.obj(map["job"])
@@ -232,7 +233,7 @@ object BackPutRules {
 
     /** 파일 하나의 결과: null = 올림(서버가 맞춤). */
     private sealed class One {
-        data class Failed(val code: String, val retry: Boolean) : One()
+        data class Failed(val code: String, val retry: Boolean, val whole: Boolean = false) : One()
         object SignedOut : One()
     }
 
@@ -250,14 +251,24 @@ object BackPutRules {
     ): Run {
         val job = store.job(batch) ?: return Run.Done(0, 0, 0, null, "copy").also { store.drop(batch) }
         val total = job.items.size
+        var refused = false
         for (item in store.left(batch)) {
             if (stopped()) return Run.Stopped(INTERNAL, true, store.left(batch).size, total)
             when (val r = one(store, batch, root, item, stopped, after, call, put)) {
                 null -> store.finish(batch, item.index, null)
-                is One.Failed -> if (r.retry) return Run.Stopped(r.code, true, store.left(batch).size, total) else store.finish(batch, item.index, r.code)
+                is One.Failed -> when {
+                    r.retry -> return Run.Stopped(r.code, true, store.left(batch).size, total)
+                    // 계정 전체의 거절: 남은 파일을 하나씩 물어보지 않고 모두 같은 까닭으로 끝낸다(폰 원본은 그대로).
+                    r.whole -> {
+                        refused = true
+                        store.left(batch).forEach { store.finish(batch, it.index, r.code) }
+                    }
+                    else -> store.finish(batch, item.index, r.code)
+                }
                 One.SignedOut -> return Run.Stopped(SIGNED_OUT, false, store.left(batch).size, total)
             }
             after()
+            if (refused) break
         }
         val left = store.left(batch)
         if (left.isNotEmpty()) return Run.Stopped(INTERNAL, true, left.size, total)
@@ -269,7 +280,7 @@ object BackPutRules {
 
     private fun asOne(r: Reply): One = when (r) {
         Reply.SignedOut -> One.SignedOut
-        is Reply.Failed -> One.Failed(r.code, r.retry)
+        is Reply.Failed -> One.Failed(r.code, r.retry, r.whole)
         is Reply.Ok -> One.Failed(UNKNOWN, false)
     }
 
@@ -305,7 +316,7 @@ object BackPutRules {
                     // 이미 끝났거나(다른 실행이 마침) 취소된 줄: 끝났는지 서버에 묻고, 아니면 취소로 센다.
                     return when (val d = call(doneBody(job, null))) {
                         is Reply.Ok -> if (d.status == "done") null else One.Failed(CANCELLED, false)
-                        is Reply.Failed -> if (d.retry) One.Failed(d.code, true) else One.Failed(CANCELLED, false)
+                        is Reply.Failed -> if (d.retry) One.Failed(d.code, true) else if (d.whole) asOne(d) else One.Failed(CANCELLED, false)
                         Reply.SignedOut -> One.SignedOut
                     }
                 }
@@ -332,14 +343,15 @@ object BackPutRules {
                                 "paused", "failed", "queued" -> again = true
                             }
                             Reply.SignedOut -> return One.SignedOut
-                            is Reply.Failed -> {} // 진행 알림은 덧붙임: 다음 조각 때 다시
+                            // 진행 알림은 덧붙임: 다음 조각 때 다시. 계정 전체의 거절만 여기서 멈춘다(조각을 더 보내지 않는다).
+                            is Reply.Failed -> if (p.whole) return asOne(p)
                         }
                     }
                     is Sent.Finished -> return when (val d = call(doneBody(job, s.item))) {
                         is Reply.Ok -> null
                         Reply.SignedOut -> One.SignedOut
                         // 서버가 아직 못 맞춤: 다시 걸리면 upload_resume이 클라우드에 물어 끝낸다.
-                        is Reply.Failed -> if (d.retry) One.Failed(d.code, true) else One.Failed(UNKNOWN, false)
+                        is Reply.Failed -> if (d.retry) One.Failed(d.code, true) else if (d.whole) asOne(d) else One.Failed(UNKNOWN, false)
                     }
                     Sent.Expired -> again = true
                     is Sent.Failed -> {

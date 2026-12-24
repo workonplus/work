@@ -8,6 +8,7 @@ import {chipValue, trimNum} from './repeat-model.mjs';
 import {chipExtra, setsSummary, exerciseName, distanceLine} from './repeat-exercise-model.mjs';
 import {chipExtraMd, mealTotals, fmtInt, foodLabel} from './repeat-meal-model.mjs';
 import {DRINK_LEVELS, drinkLevelOf} from './habit-view.mjs';
+import {stepsValue, dayText} from './repeat-steps-model.mjs';
 
 const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const live = t => t && !t.archived_at && !t.deleted_at;
@@ -16,6 +17,7 @@ const entriesOf = (entries, id, day) => (Array.isArray(entries) ? entries : []).
 
 export function dayValue(track, check, dayEntries = []) {
   if (!track || (!check && !dayEntries.length)) return '';
+  if (track.shape === 'steps') return dayText(stepsValue(dayEntries[0], check)); // 걸음 · 거리 · 운동 시간(숫자가 없으면 '')
   if (track.shape === 'drink') return chipExtraMd('drink', dayEntries) || (check ? DRINK_LEVELS[drinkLevelOf(check)] : '');
   if (track.shape === 'meal') return chipExtraMd('meal', dayEntries) || (check ? '함' : '');
   if (track.shape === 'sets' || track.shape === 'distance') return chipExtra(track.shape, dayEntries) || (check ? '함' : '');

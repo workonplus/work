@@ -55,7 +55,7 @@ export async function updateTrack(id, changes, rt = window.KPTURuntime) {
   return one(await rt.api(`/rest/v1/app_repeat_tracks?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}&select=${TRACK_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body}), '습관을');
 }
 
-const isDuplicate = error => /23505|duplicate|409/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`);
+export const isDuplicate = error => /23505|duplicate|409/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`);
 // 했음 넣기(같은 날 이미 있으면 그대로 — 두 번 눌러 생긴 겹침은 서버 유일 열쇠가 막고 여기서는 성공으로 본다).
 export async function addCheck(trackId, day, values = {}, rt = window.KPTURuntime) {
   const body = {track_id: trackId, workspace_id: wsId(rt), day, ...values};
@@ -92,12 +92,14 @@ const entrySeen = new Map();
 // (바꾸면 [다시 시도]·[내 글로 저장]이 그사이 또 바뀐 기록을 묻지 않고 덮는다). 저장이 되면 푼다.
 const keepRow = (row, settle = false) => { const was = row?.id ? entrySeen.get(row.id) : null; if (row?.id && (settle || !was?.hold)) entrySeen.set(row.id, {row, mine: was?.mine || []}); return row; };
 export const ENTRY_FIELDS = 'id,track_id,day,kind,data,photo,estimated,source,memo,sort,created_at,updated_at';
-// from~to, 휴지통 줄 빼고, 주어진 모양(kind)만.
-export async function readEntries({from, to, kinds}, rt = window.KPTURuntime) {
+// from~to, 휴지통 줄 빼고, 주어진 모양(kind)만. look: 보기만 하는 화면(고치지 않음) — 견줄 줄을 새 줄로 바꾸지 않는다
+// (바꾸면 옛 줄을 띄워 둔 습관 화면이 다른 기기의 고침을 '이미 본 것'으로 알고 묻지 않고 덮는다).
+export async function readEntries({from, to, kinds, look = false}, rt = window.KPTURuntime) {
   const ws = enc(wsId(rt)), list = (kinds || []).filter(k => /^[a-z]+$/.test(k));
   if (!list.length) return [];
   const rows = await rt.api(`/rest/v1/app_repeat_entries?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&deleted_at=is.null&kind=in.(${list.join(',')})&select=${ENTRY_FIELDS}&order=day.asc,sort.asc,created_at.asc&limit=5000`);
-  return (Array.isArray(rows) ? rows : []).map(row => keepRow(row));
+  const got = Array.isArray(rows) ? rows : [];
+  return look ? got : got.map(row => keepRow(row));
 }
 // 넣으면 서버 트리거가 그날 '했음'도 만든다(설계 2-2).
 export async function addEntry({trackId, day, kind, data, sort = 0, estimated}, rt = window.KPTURuntime) {
@@ -114,6 +116,32 @@ export async function updateEntry(id, changes, rt = window.KPTURuntime) {
   was.mine = [...was.mine, body.data].slice(-5);
   try { return keepRow(await saveColumns({api: (p, o) => rt.api(p, o), at: `${at}&deleted_at=is.null`, base: was.row, body, check: ['data'], select: ENTRY_FIELDS, seen}), true); }
   catch (error) { if (error?.fresh) keepRow(error.fresh, true); const now = entrySeen.get(id); if (now) now.hold = true; throw error; } // [내 글로 저장]은 방금 본 이 줄 위에 다시 저장한다
+}
+// HLTH-걷기(요청 4321번): 폰에서 온 새 날들을 한 요청으로 넣는다(list = [{day, data}]). 한 줄이라도 겹치면(다른 기기가 먼저) 서버가 모두 거절한다(23505).
+export async function addStepsDays(trackId, list, rt = window.KPTURuntime) {
+  const workspace_id = wsId(rt), body = list.map(({day, data}) => ({workspace_id, track_id: trackId, day, kind: 'steps', data, sort: 0}));
+  const rows = await rt.api(`/rest/v1/app_repeat_entries?select=${ENTRY_FIELDS}`, {method: 'POST', prefer: 'return=representation', body});
+  if (!Array.isArray(rows) || rows.length !== list.length) throw new Error('걸음을 저장하지 못했어요.');
+  return rows.map(row => keepRow(row));
+}
+// 읽은 판(updated_at) 그대로일 때만 고친다. 그사이 다른 곳에서 고쳤으면 null(덮어쓰지 않음).
+export async function patchStepsDay(id, data, updatedAt, rt = window.KPTURuntime) {
+  const rows = await rt.api(`/rest/v1/app_repeat_entries?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}&updated_at=eq.${enc(updatedAt)}&select=${ENTRY_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body: {data}});
+  // 이 화면이 방금 저장한 줄이 '서버에서 마지막으로 본 줄'이다 — 적어 두지 않으면 바로 뒤의 손 저장이 제 저장을 다른 기기의 고침으로 본다.
+  return Array.isArray(rows) && rows[0] ? keepRow(rows[0]) : null;
+}
+// HLTH-달리기(요청 4321번): from~to의 거리 기록 줄을 휴지통 줄까지 읽는다(지운 달리기가 다시 들어오지 않게 견줄 재료 — 화면에 그리지 않는다).
+export async function readRunMarks({from, to}, rt = window.KPTURuntime) {
+  const rows = await rt.api(`/rest/v1/app_repeat_entries?workspace_id=eq.${enc(wsId(rt))}&day=gte.${enc(from)}&day=lte.${enc(to)}&kind=eq.distance&select=id,track_id,day,data,deleted_at,updated_at&order=day.asc,created_at.asc&limit=2000`);
+  if (!Array.isArray(rows)) throw new Error('달리기 기록을 읽지 못했어요.');
+  return rows;
+}
+// 폰에서 온 새 달리기들을 한 요청으로 넣는다(list = [{day, data}]). 겹치면(다른 기기가 먼저 넣음, 23505) 서버가 모두 거절한다.
+export async function addRunRows(trackId, list, rt = window.KPTURuntime) {
+  const workspace_id = wsId(rt), body = list.map(({day, data}) => ({workspace_id, track_id: trackId, day, kind: 'distance', data, sort: 0}));
+  const rows = await rt.api(`/rest/v1/app_repeat_entries?select=${ENTRY_FIELDS}`, {method: 'POST', prefer: 'return=representation', body});
+  if (!Array.isArray(rows) || rows.length !== list.length) throw new Error('달리기를 저장하지 못했어요.');
+  return rows.map(row => keepRow(row));
 }
 export const trashEntry = (id, rt) => updateEntry(id, {deleted_at: new Date().toISOString()}, rt);
 // MEALPHOTO(요청 4344): 기록 줄 사진 가리키기(기존 photo 칸, 1~4개 {src:'ph'|'att', id} — 서버 검사 private.app_repeat_photo_ok). 사진 바이트는 보내지 않는다.

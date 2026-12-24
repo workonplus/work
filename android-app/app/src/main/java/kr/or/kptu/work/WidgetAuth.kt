@@ -80,6 +80,8 @@ object WidgetRules {
         if (url == ShareSaveRules.LINK) return parts == null && method == "POST" && ShareSaveRules.allowedLink(body)
         // PHO5 ⑤: 사진 생김새 숫자 묶음·닮은 사진은 정해진 줄 모양·주소만(PhotoLooksRules.allowedBody).
         PhotoLooksRules.allowedBody(method, url, body)?.let { return parts == null && it }
+        // PHOTO-사람 ③: 얼굴 줄·묶음 줄 넣기와 비교할 얼굴 읽기는 정해진 주소·줄 모양만(PhotoPeopleRules.allowedBody).
+        PhotoPeopleRules.allowedBody(method, url, body)?.let { return parts == null && it }
         // APP-뒤에서올리기 ②(요청 #4226 ②): 이 폰 → 클라우드 올리기 네 모양(BackPutRules.allowedBody)도 같은 주소에.
         if (url == CLOUD_FILES) return parts == null && method == "POST" && (BackDownRules.allowedBody(body) || BackPutRules.allowedBody(body))
         if (parts == null) return url != BASKET_FILES && url != LIBRARY_FILES
@@ -122,7 +124,7 @@ object WidgetRules {
     }
 
     /** 위젯이 보내도 되는 요청인지. 이 밖의 주소·방식은 보내지 않는다. */
-    fun allowed(method: String, url: String): Boolean = PhotoLooksRules.allowed(method, url) || when (method) {
+    fun allowed(method: String, url: String): Boolean = PhotoLooksRules.allowed(method, url) || PhotoPeopleRules.allowed(method, url) || when (method) {
         "POST" -> url == HANDOFF || url == TOKEN || url == LOGOUT || url == NOTES || url == TASK_CREATE || url == BASKET_FILES || url == LIBRARY_FILES ||
             url == PhotoWordsRules.URL || url == CLOUD_FILES || url == ShareSaveRules.URL || url == ShareSaveRules.LINK
         "GET" -> url == TASKS || url == FEATURES || isCalendarUrl(url) || isWorkspaceUrl(url) || PhotoWordsRules.isMineUrl(url) || ShareSaveRules.isFindUrl(url)
@@ -621,6 +623,8 @@ class WidgetSession(
                 if (r.status == 401) return null
                 // 400 = 서버가 이 줄들을 받지 않음(낱말 검사 등). 다시 보내도 같으니 다시 시도 대신 거절로 알린다(요청 #3653).
                 if (r.status == 400) return PhotoWordsRules.Sent.Rejected
+                // 403 = 서버가 이 계정의 사진 찾는 말 쓰기를 받지 않음(기능 줄임): 다시 보내도 같다 → 되풀이하지 않고 멈춘다.
+                if (r.status == 403) return PhotoWordsRules.Sent.Denied
                 if (r.status !in 200..299) return PhotoWordsRules.Sent.Failed("http_" + r.status)
             }
             return PhotoWordsRules.Sent.Ok
@@ -668,6 +672,7 @@ class WidgetSession(
             when (r.status) {
                 401 -> null
                 200 -> { out = r.body; PhotoWordsRules.Sent.Ok }
+                403 -> PhotoWordsRules.Sent.Denied
                 else -> PhotoWordsRules.Sent.Failed("http_" + r.status)
             }
         }
@@ -684,6 +689,7 @@ class WidgetSession(
     private fun photoStatus(status: Int): PhotoWordsRules.Sent? = when {
         status == 401 -> throw PhotoUnauthorized()
         status == 400 -> PhotoWordsRules.Sent.Rejected
+        status == 403 -> PhotoWordsRules.Sent.Denied
         status !in 200..299 -> PhotoWordsRules.Sent.Failed("http_" + status)
         else -> null
     }
@@ -721,6 +727,46 @@ class WidgetSession(
             null
         } catch (_: IOException) {
             PhotoWordsRules.Sent.Failed("network")
+        }
+    }
+
+    // ── PHOTO-사람 ③: 얼굴 줄 올리기·비교할 얼굴 읽기(PhotoPeopleRules, DB 20261212040000_photo_people) ──
+
+    /**
+     * 위젯 세션으로 사람 묶기 요청 하나. 주소·본문은 ask가 내 작업공간 번호로 만들고(PhotoPeopleRules), send가 허용 모양인지 다시 본다.
+     * 작업공간은 위젯 세션 사용자의 것만(소유자 RLS와 서버 허용 photo_people이 다시 확인). 401이면 접근 토큰을 버리고 한 번만 다시
+     * (넣기는 겹침 무시라 다시 해도 해가 없다). 답 글은 부른 쪽 메모리에만 있고 기록하지 않는다.
+     */
+    fun people(ask: PhotoPeopleRules.Ask): PhotoPeopleRules.Reply = synchronized(lock) {
+        peopleOnce(ask) ?: run {
+            access = null
+            accessUntil = 0L
+            peopleOnce(ask) ?: PhotoPeopleRules.Reply(PhotoPeopleRules.SIGNED_OUT, null)
+        }
+    }
+
+    private fun peopleOnce(ask: PhotoPeopleRules.Ask): PhotoPeopleRules.Reply? {
+        val token = when (val t = tokenLocked()) {
+            is Outcome.Ok -> t.value
+            is Outcome.SignedOut -> return PhotoPeopleRules.Reply(PhotoPeopleRules.SIGNED_OUT, null)
+            is Outcome.Failed -> return PhotoPeopleRules.Reply(PhotoPeopleRules.NETWORK, null)
+        }
+        val user = stored()?.first ?: return PhotoPeopleRules.Reply(PhotoPeopleRules.SIGNED_OUT, null)
+        val headers = HashMap(mapOf("Authorization" to "Bearer $token", "apikey" to WidgetRules.PUBLIC_KEY))
+        return try {
+            val ws = when (val w = workspaceLocked(user, headers)) {
+                is Ws.Id -> w.id
+                Ws.Unauthorized -> return null
+                Ws.Missing -> return PhotoPeopleRules.Reply(PhotoPeopleRules.NO_WORKSPACE, null)
+            }
+            val (url, body) = ask.build(ws)
+            if (body != null) headers["Content-Type"] = "application/json"
+            ask.prefer?.let { headers["Prefer"] = it }
+            val r = send(WidgetRequest(ask.method, url, headers, body))
+            if (r.status == 401) return null
+            PhotoPeopleRules.Reply(r.status, r.body).also { it.sent = url.length + (body?.length ?: 0) + r.body.length }
+        } catch (_: IOException) {
+            PhotoPeopleRules.Reply(PhotoPeopleRules.NETWORK, null)
         }
     }
 
@@ -847,7 +893,11 @@ class WidgetSession(
                 if (attempt == 0) continue
                 return BackDownRules.Piece.SignedOut
             }
-            if (res.status != 200 && res.status != 206) return BackDownRules.pieceFailed(res.status)
+            if (res.status != 200 && res.status != 206) {
+                // 403은 까닭을 읽어 '계정 전체의 거절'(feature_off 등)이면 남은 파일도 묻지 않게 알린다. 까닭 글은 기록하지 않는다.
+                val text = if (res.status == 403 && res.bytes.size <= 2000) res.bytes.toString(Charsets.UTF_8) else null
+                return BackDownRules.pieceFailed(res.status, BackUploadRules.accountRefused(res.status, text))
+            }
             return BackDownRules.Piece.Got(res.bytes, if (res.status == 206) BackDownRules.rangeTotal(res.contentRange) else null)
         }
         return BackDownRules.Piece.SignedOut
@@ -911,7 +961,7 @@ class WidgetSession(
                 if (attempt == 0) continue
                 return Ask.No(BackDownRules.Piece.SignedOut)
             }
-            if (res.status != 200) return Ask.No(BackDownRules.pieceFailed(res.status))
+            if (res.status != 200) return Ask.No(BackDownRules.pieceFailed(res.status, BackUploadRules.accountRefused(res.status, res.body)))
             val body = try { MiniJson.parse(res.body) } catch (_: Exception) { null }
             val got = BackDownRules.direct(id, body, now()) ?: return Ask.No(BackDownRules.Piece.Failed(BackDownRules.REFUSED, false))
             return Ask.Ok(got)

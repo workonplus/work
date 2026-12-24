@@ -126,18 +126,18 @@ test('412: [수정] = 확정 시안 설정 화면 — 이름·적는 것·주 n�
   expect(f.errors).toEqual([]);
 });
 
-// 요청 4424: 걸음 수 본보기 — 숫자 칸(보) + 하루 목표 10,000이 채워지고, 고쳐서 저장하면 서버 fields.goal.num으로 간다.
-test('412: 걸음 수 본보기 — 단위 보·하루 목표 10000이 채워지고 저장하면 fields에 goal.num, 목표를 비우면 목표 없음', async ({ page }) => {
+// 요청 4321번(앞 판 요청 4424): 걸음 수 본보기 — 폰에서 가져오는 걷기 + 하루 목표 7,000이 채워지고, 고쳐서 저장하면 서버 fields.goal.num으로 간다.
+test('412: 걸음 수 본보기 — 하루 목표 7000이 채워지고 저장하면 걷기(steps) 모양과 goal.num, 하나 더는 만들지 못함', async ({ page }) => {
   const f = await boot(page, 412, 915, { tracks: [] });
   await line(page).locator('[data-repeat-new]').click();
   const form = sheetBox(page).locator('[data-repeat-form]');
   await form.locator('[data-repeat-preset="steps"]').click();
   await expect(form.locator('[data-repeat-name]')).toHaveValue('걷기');
-  await expect(form.locator('[data-repeat-desc]')).toHaveText('하루 걸음 수를 적어요');
-  await expect(form.locator('[data-repeat-goal="num"]')).toHaveValue('10000');
+  await expect(form.locator('[data-repeat-desc]')).toHaveText('걸음·거리·운동 시간을 폰 앱이 가져와요');
+  await expect(form.locator('[data-repeat-goal="num"]')).toHaveValue('7000');
   await form.locator('[data-repeat-goal="num"]').fill('8000');
   await form.locator('[data-repeat-form-save]').click();
   await expect.poll(() => f.state.tracks.length).toBe(1);
-  expect(f.state.tracks[0]).toMatchObject({ name: '걷기', shape: 'check', fields: { number_unit: '보', goal: { num: 8000 } } });
+  expect(f.state.tracks[0]).toMatchObject({ name: '걷기', shape: 'steps', fields: { goal: { num: 8000 } } });
   expect(f.errors).toEqual([]);
 });

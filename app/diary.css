@@ -152,6 +152,8 @@ html.diary-viewer-open,html.diary-viewer-open body{ overflow:hidden; }
 #appView :is(#diaryView,#photosView,#reviewView) .diary-viewer-info .diary-viewer-loc-open{ text-decoration:underline; }
 #appView :is(#diaryView,#photosView,#reviewView) .diary-viewer-caption{ margin:0; max-height:6.5em; overflow-y:auto; padding:6px 16px 4px; text-align:center; font-size:var(--ds-text-row); line-height:1.5; overflow-wrap:anywhere; }
 #appView :is(#diaryView,#photosView,#reviewView) .diary-viewer-caption:empty{ display:none; }
+/* HAB-보기 A①(요청 4184): 그날 습관 한 줄 — 글 위 작은 회색 한 줄, 길면 줄바꿈 */
+#appView #diaryView .diary-habit{ margin:0 0 .4em; color:var(--kptu-muted); font-size:var(--ds-text-meta); overflow-wrap:anywhere; }
 #appView #diaryView .diary-text{ white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--ds-text-read); line-height:1.6; }
 /* 고른 날: 코멘트가 있는 사진만 한 줄씩. */
 #appView #diaryView .diary-captions{ margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:2px; font-size:var(--ds-text-row); overflow-wrap:anywhere; }

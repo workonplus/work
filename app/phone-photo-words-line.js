@@ -17,6 +17,7 @@ const LAST = {
   error: '오류 · 다시 시도',
   signout: '위젯 로그인 풀림',
   blocked: '멈춤',
+  denied: '이 계정에서는 만들지 않음',
   busy: '도는 중',
 };
 

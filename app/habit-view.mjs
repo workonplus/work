@@ -8,8 +8,10 @@
 //   거리(distance)  = 기록 줄 meters·seconds 합(하루). 주 n회 = per_week.
 //   무게(sets)      = 했음 줄 = 한 날(칠하기). 옛 무게·횟수 기록 줄은 그대로 두고 보이지 않는다.
 //   숫자 목표 체크  = 했음 줄 num(걸음 등), 목표 = fields.goal.num.
+//   걷기(steps)     = 기록 줄 data(걸음·거리·운동 시간, 요청 4321번), 기록 줄이 없는 날은 전에 손으로 적은 했음 줄 num. 그림은 숫자 목표 체크와 같다.
 //   그 밖의 체크    = 했음 줄 = 한 날(칠하기).
 import {addDays, weekStartOf, isoWeekday, viewWeekIndex, WEEK_HEAD_NAMES, mealGoalOf, checkGoalOf, isLog, mealBaseOf, mealBand, MEAL_MAINT_KEY} from './repeat-model.mjs';
+import {stepsValue, dayParts, fromPhone} from './repeat-steps-model.mjs';
 import {emptyHtml} from './wait-state.js'; // 빈 칸 글은 공용 없음 부품(모양은 시안 empty-line — journal.css [data-hv-empty])
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -46,7 +48,7 @@ export function perOf(track) {
 // 화면이 이미 읽어 둔 서버 기록 → 시안 자료 모양. data = {done: Set<day>, checks: Map<day,{num}>, entries: [기록 줄]}.
 export function habitData(track, {done = new Set(), checks = new Map(), entries = []} = {}) {
   const kind = habitKind(track), mine = entries.filter(e => e.track_id === track.id);
-  const out = {kind, done, MEAL: {}, DRINK: {}, RUN: {}, STEPS: {}, goal: null, mealGoal: {}, mealBase: null};
+  const out = {kind, done, MEAL: {}, DRINK: {}, RUN: {}, STEPS: {}, WALK: null, goal: null, mealGoal: {}, mealBase: null};
   if (kind === 'meal') {
     for (const e of mine) for (const it of e.data?.items || []) {
       const v = out.MEAL[e.day] ||= [0, 0, 0, 0];
@@ -63,7 +65,11 @@ export function habitData(track, {done = new Set(), checks = new Map(), entries 
   }
   if (kind === 'check') {
     out.goal = checkGoalOf(track);
-    for (const [d, c] of checks) if (c && c.num != null && c.num !== '' && Number.isFinite(Number(c.num))) out.STEPS[d] = Number(c.num);
+    if (track.shape === 'steps') {
+      const byDay = new Map(mine.map(e => [e.day, e]));
+      out.WALK = {};
+      for (const d of new Set([...byDay.keys(), ...checks.keys()])) { const v = stepsValue(byDay.get(d), checks.get(d)); if (v) { out.WALK[d] = v; if (v.steps != null) out.STEPS[d] = v.steps; } }
+    } else for (const [d, c] of checks) if (c && c.num != null && c.num !== '' && Number.isFinite(Number(c.num))) out.STEPS[d] = Number(c.num);
   }
   return out;
 }
@@ -72,7 +78,7 @@ export function isEmpty(H) {
   if (H.kind === 'drink' || H.kind === 'sets') return false; // 카드 달력이 곧 적는 칸 — 기록이 없어도 보인다
   if (H.kind === 'meal') return !hasAny(H.MEAL);
   if (H.kind === 'distance') return !hasAny(H.RUN);
-  if (H.kind === 'check') return !hasAny(H.STEPS);
+  if (H.kind === 'check') return !hasAny(H.WALK || H.STEPS);
   return H.done.size === 0;
 }
 
@@ -106,6 +112,21 @@ function mealTrend(H, C) {
       + `<span class="hv-cnt">${noGoal ? '' : `${ss.filter(s => s === 'ok').length}/${n}`}</span>`;
   });
   return h + '</div>';
+}
+// 걷기 오늘 줄(안 A: 걸음 · 거리 · 운동 시간 한 줄).
+function walkToday(H, C) {
+  const [a, ...rest] = dayParts(H.WALK[C.TODAY]);
+  return a ? `<div class="hv-walk" data-walk-today><b>${esc(a)}</b>${rest.map(x => ` · ${esc(x)}`).join('')}</div>` : '<div class="hv-meta" data-walk-today>오늘은 아직 안 들어왔어요</div>';
+}
+// 꼬리표: 가장 최근에 폰에서 온 날의 앱 이름(예: 삼성 헬스).
+function walkSource(H) {
+  const day = H.WALK && Object.keys(H.WALK).filter(d => fromPhone(H.WALK[d]) && H.WALK[d].app).sort().at(-1);
+  return day ? H.WALK[day].app : '';
+}
+// 걷기 달력 아래: 이 달 합계·하루 평균.
+function walkMonth(H, month) {
+  const v = Object.keys(H.WALK).filter(d => d.slice(0, 7) === month && H.STEPS[d] != null).map(d => H.STEPS[d]), sum = v.reduce((a, b) => a + b, 0);
+  return v.length ? `<div class="hv-meta" data-walk-month>이 달 ${fmt(sum)}걸음 · 하루 평균 ${fmt(sum / v.length)}</div>` : '';
 }
 function dayGrid(C, {hit, label, weeks = 4, due = () => false}) {
   let h = '<div class="hv-wg"><span></span>' + WD.map(x => `<span class="hv-h">${x}</span>`).join('') + '<span></span>';
@@ -182,9 +203,9 @@ export function habitView(track, H, today) {
     }
     case 'sets': return {verdict: '', full: setsCal(H, C, perOf(track), id)};
     case 'check': {
-      const unit = track.fields?.number_unit || '', p7 = range(addDays(C.TODAY, -7), 7).filter(d => H.STEPS[d] != null);
+      const unit = H.WALK ? '걸음' : track.fields?.number_unit || '', p7 = range(addDays(C.TODAY, -7), 7).filter(d => H.STEPS[d] != null);
       const avg = p7.length ? p7.reduce((a, d) => a + H.STEPS[d], 0) / p7.length : null;
-      return {verdict: gauge('지난 7일', avg, H.goal, avg == null ? '기록 없음' : `하루 ${k1(avg)}${esc(unit)}`),
+      return {verdict: (H.WALK ? walkToday(H, C) : '') + gauge('지난 7일', avg, H.goal, avg == null ? '기록 없음' : `하루 ${k1(avg)}${esc(unit)}`),
         full: dayBars(C, {days: C.L7, val: d => H.STEPS[d] ?? null, goal: H.goal, unit}) + stepWeeks(H, C, H.goal, unit)};
     }
     default: {
@@ -197,11 +218,12 @@ export function habitView(track, H, today) {
 }
 
 // ---------- 화면 ----------
-const head = t => `<button type="button" class="hv-c-head" data-repeat-card="${esc(t.id)}" aria-label="${esc(t.name)} 자세히"><span class="hv-c-name">${esc(t.name)}</span><span class="hv-c-sp"></span><span class="hv-c-go" aria-hidden="true">›</span></button>`;
-export function cardHtml(track, H, today) {
+const head = (t, src = '') => `<button type="button" class="hv-c-head" data-repeat-card="${esc(t.id)}" aria-label="${esc(t.name)} 자세히"><span class="hv-c-name">${esc(t.name)}</span><span class="hv-c-sp"></span>${src ? `<span class="hv-c-src">${esc(src)}</span>` : ''}<span class="hv-c-go" aria-hidden="true">›</span></button>`;
+// note = 걷기 습관의 안내 한 줄 자리(repeat-steps.js noteHtml, 다른 습관은 '').
+export function cardHtml(track, H, today, note = '') {
   const v = habitView(track, H, today), sh = H.kind;
-  if (!v) return `<li class="hv-card" data-shape="${sh}" data-repeat-card-item="${esc(track.id)}">${head(track)}${emptyHtml('아직 기록 없음', {attrs: 'data-hv-empty'})}</li>`;
-  return `<li class="hv-card" data-shape="${sh}" data-repeat-card-item="${esc(track.id)}">${head(track)}<div class="hv-c-body">${v.verdict ? `<div class="hv-verdict">${v.verdict}</div>` : ''}${v.full}</div></li>`;
+  if (!v) return `<li class="hv-card" data-shape="${sh}" data-repeat-card-item="${esc(track.id)}">${head(track)}${emptyHtml('아직 기록 없음', {attrs: 'data-hv-empty'})}${note}</li>`;
+  return `<li class="hv-card" data-shape="${sh}" data-repeat-card-item="${esc(track.id)}">${head(track, walkSource(H))}<div class="hv-c-body">${v.verdict ? `<div class="hv-verdict">${v.verdict}</div>` : ''}${v.full}${note}</div></li>`;
 }
 // 카드 목록 화면(머리 '습관' + [+ 습관] + 카드들).
 export const listHeadHtml = () => '<div class="hv-sheet-head"><b>습관</b><span class="hv-sp"></span></div>';
@@ -227,7 +249,7 @@ export function calHtml(track, H, month, today, picked = '') {
       : H.kind === 'check' ? H.STEPS[d] != null && k1(H.STEPS[d]) : H.done.has(d) && '✓';
     // 요청 4886: 식사 칸은 기준(유지 칼로리) 대비 구간 색 — 감량 초록·증가 빨강(많이 벗어날수록 진하게), 유지는 칠하지 않음. 기준이 없으면 옛 모양(hv-on).
     const mb = H.kind === 'meal' && val ? mealBand(H.MEAL[d][0], H.mealBase) : null;
-    const inner = `<span>${+d.slice(8)}</span>${val ? `<b>${val}</b>` : ''}`, onc = `${cls}${mb ? ` hv-mb hv-mb-${mb.band}${mb.level || ''}` : val ? ' hv-on' : ''}`;
+    const inner = `<span>${+d.slice(8)}</span>${val ? `<b>${val}</b>` : ''}`, onc = `${cls}${mb ? ` hv-mb hv-mb-${mb.band}${mb.level || ''}` : val && !(H.WALK && H.STEPS[d] < H.goal) ? ' hv-on' : ''}`; // 걷기는 목표를 넘긴 날만 칠한다
     // 날짜를 누르면 그날 기록 칸(홈 칸과 같은 공용 칸 부품) — 지난 날도 넣고 고친다. 미래 날짜·다른 달 칸은 누르지 않는다.
     x += live ? `<button type="button" class="hv-cd${onc}" data-repeat-day="${d}" data-repeat-track="${id}" aria-expanded="${d === picked}"${d === today ? ' aria-current="date"' : ''} aria-label="${md(d)} 기록">${inner}</button>`
       : `<span class="hv-cd${onc}">${inner}</span>`;
@@ -237,11 +259,11 @@ export function calHtml(track, H, month, today, picked = '') {
 // 요청 4886: 달력 아래 범례 한 줄 — 칩만(감량 초록 3단계·유지 무색·증가 빨강 3단계).
 const mealLegend = `<div class="hv-mlg" data-hv-meal-legend><span class="hv-mlg-c"><i class="hv-mb-down1"></i><i class="hv-mb-down2"></i><i class="hv-mb-down3"></i>감량</span><span class="hv-mlg-c"><i class="hv-mb-keep"></i>유지</span><span class="hv-mlg-c"><i class="hv-mb-up1"></i><i class="hv-mb-up2"></i><i class="hv-mb-up3"></i>증가</span></div>`;
 // 세부 화면(한 겹 묶음 data-repeat-item, 모양 없음 display:contents): 머리(‹ 습관 · 이름 · [수정]) + 판단 줄 + 그림(달력만 쓰는 모양은 빼고) + 달 넘기기 + 달력 + 그날 기록 칸(pickHtml).
-export function detailHtml(track, H, {month, today, monthLabel, canNext, picked = '', pickHtml = ''}) {
+export function detailHtml(track, H, {month, today, monthLabel, canNext, picked = '', pickHtml = '', note = ''}) {
   const v = habitView(track, H, today), sh = H.kind, calOnly = sh === 'drink' || sh === 'sets' || sh === 'read';
   return `<div class="hv-top" data-repeat-item="${esc(track.id)}"><div class="hv-detail-head hv-card" data-shape="${sh}" style="border-left:0"><button type="button" class="hv-row-act" data-repeat-detail-back aria-label="습관 목록으로">‹ 습관</button><b class="hv-c-name">${esc(track.name)}</b><span class="hv-c-sp"></span><button type="button" class="hv-row-act" data-repeat-edit="${esc(track.id)}">수정</button></div>`
-    + `<div class="hv-detail-body hv-card" data-shape="${sh}" style="border-left:0">${v ? `${v.verdict ? `<div class="hv-verdict">${v.verdict}</div>` : ''}${calOnly ? '' : v.full}` : '<div class="hv-meta">아직 기록 없음</div>'}`
-    + `<div class="hv-cal-head"><button type="button" class="hv-row-act" data-repeat-month="-1" aria-label="이전 달">‹</button><b data-repeat-month-label>${esc(monthLabel)}</b><button type="button" class="hv-row-act" data-repeat-month="1" aria-label="다음 달"${canNext ? '' : ' disabled'}>›</button></div>${calHtml(track, H, month, today, picked)}${H.kind === 'meal' && H.mealBase ? mealLegend : ''}${pickHtml}</div></div>`;
+    + `<div class="hv-detail-body hv-card" data-shape="${sh}" style="border-left:0">${v ? `${v.verdict ? `<div class="hv-verdict">${v.verdict}</div>` : ''}${calOnly ? '' : v.full}` : '<div class="hv-meta">아직 기록 없음</div>'}${note}`
+    + `<div class="hv-cal-head"><button type="button" class="hv-row-act" data-repeat-month="-1" aria-label="이전 달">‹</button><b data-repeat-month-label>${esc(monthLabel)}</b><button type="button" class="hv-row-act" data-repeat-month="1" aria-label="다음 달"${canNext ? '' : ' disabled'}>›</button></div>${calHtml(track, H, month, today, picked)}${H.kind === 'meal' && H.mealBase ? mealLegend : ''}${H.WALK ? walkMonth(H, month) : ''}${pickHtml}</div></div>`;
 }
 
 // ---------- 설정([수정]) 화면 ----------
@@ -255,7 +277,9 @@ export function editDraft(track) {
   d.maint = g[MEAL_MAINT_KEY] ?? '';
   return d;
 }
+const unitOf = track => (track.shape === 'steps' ? '걸음' : track.fields?.number_unit || '');
 const kindText = (track, kind) => {
+  if (track.shape === 'steps') return '하루 걸음·거리·운동 시간';
   if (track.shape === 'check' && 'number_unit' in (track.fields || {})) return track.fields.number_unit === '보' ? '하루 걸음 수' : `하루 ${track.fields.number_unit || '숫자'}`;
   return {meal: '먹은 음식', drink: '마신 날(조금·적당히·많이)', distance: '거리·시간', sets: '한 날 칠하기', read: '한 날 칠하기'}[kind];
 };
@@ -274,7 +298,7 @@ export function editHtml(track, e, {canTrash = true, error = ''} = {}) {
   }
   if (kind === 'distance' || kind === 'sets') b += edRow('목표', `주 ${stepper(e.per)} 회`, '이번 주 동그라미·달력 오른쪽 숫자가 이 목표로 바뀌어요');
   if (kind === 'sets') b += edRow('적는 법', '<span>달력에서 한 날을 눌러 칠하기</span>', '무게·횟수는 적지 않아요');
-  if (kind === 'check' || (kind === 'read' && 'number_unit' in (track.fields || {}))) b += edRow('하루 목표', `<input class="hv-ed-in hv-num" inputmode="numeric" data-hv-f="goal" value="${esc(e.goal)}" aria-label="하루 목표 ${esc(track.fields?.number_unit || '')}"><i class="hv-ed-u">${esc(track.fields?.number_unit || '')}</i>`, '막대의 목표 점선과 진한 막대가 이 값으로 바뀌어요');
+  if (kind === 'check' || (kind === 'read' && 'number_unit' in (track.fields || {}))) b += edRow('하루 목표', `<input class="hv-ed-in hv-num" inputmode="numeric" data-hv-f="goal" value="${esc(e.goal)}" aria-label="하루 목표 ${esc(unitOf(track))}"><i class="hv-ed-u">${esc(unitOf(track))}</i>`, '막대의 목표 점선과 진한 막대가 이 값으로 바뀌어요');
   if (kind === 'read') {
     const cads = ['daily', 'weekly_n', ...(['weekdays', 'log'].includes(e.cad) ? [e.cad] : [])]; // 요일·정하지 않음으로 쓰던 습관은 그 칸도 보인다(저장해도 그대로)
     b += edRow('자주', `<span class="hv-ed-seg">${cads.map(v => `<button type="button" data-hv-cad="${v}" aria-pressed="${e.cad === v}">${CAD_NAMES[v]}</button>`).join('')}</span>${e.cad === 'weekly_n' ? ` 주 ${stepper(e.per)} 회` : ''}`, '적는 법: 달력에서 읽은 날을 눌러 칠하기');
@@ -289,6 +313,6 @@ export function editValue(track, e) {
   if (kind === 'distance' || kind === 'sets') cadence = 'weekly_n';
   if (kind === 'read') cadence = e.cad;
   if (kind === 'meal') fields.goal = {...Object.fromEntries(MEAL_GOAL_IDS.map((k, i) => [k, e['g' + i]])), [MEAL_MAINT_KEY]: e.maint};
-  if ('number_unit' in fields) fields.goal = {num: e.goal}; // 숫자 칸 습관의 하루 목표(비우면 목표 없음)
+  if ('number_unit' in fields || track.shape === 'steps') fields.goal = {num: e.goal}; // 숫자 칸 습관의 하루 목표(비우면 목표 없음)
   return {name: e.name, shape: track.shape, cadence, perWeek, weekdays: track.weekdays || [], fields};
 }

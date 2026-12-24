@@ -83,6 +83,50 @@ class HealthRulesTest {
         assertEquals(HealthRules.State.OFF, HealthRules.sdkState(3, false))
     }
 
+    private fun run(start: String, minutes: Long, m: Double?, origin: String = "com.sec.android.app.shealth", day: String = "2026-12-20", app: String? = null): HealthRules.Run {
+        val at = java.time.LocalDateTime.parse("${day}T$start:00").toInstant(java.time.ZoneOffset.ofHours(9)).toEpochMilli()
+        return HealthRules.Run(at, at + minutes * 60_000, LocalDate.parse(day), start, m, origin, app)
+    }
+
+    @Test
+    fun runsRangeUsesTheSameRulesAsDays() {
+        val today = LocalDate.parse("2026-12-24")
+        assertEquals(LocalDate.parse("2026-12-18") to today, HealthRules.parseRuns("health:runs:2026-12-18:2026-12-24", today))
+        assertEquals(LocalDate.parse("2026-11-25") to LocalDate.parse("2026-12-24"), HealthRules.parseRuns("health:runs:2026-11-25:2026-12-24", today))
+        for (bad in listOf("health:runs:2026-12-24:2026-12-18", "health:runs:2026-12-18:2026-12-25", "health:runs:2026-11-23:2026-12-24",
+            "health:get:2026-12-18:2026-12-24", "health:runs:2026-12-18:2026-12-24x", "health:runs:", null)) assertNull(bad, HealthRules.parseRuns(bad, today))
+        // 걸음 묻기는 달리기 글을 받지 않는다.
+        assertNull(HealthRules.parseGet("health:runs:2026-12-18:2026-12-24", today))
+    }
+
+    @Test
+    fun runsMessageKeepsOneOfOverlappingAndDropsBad() {
+        val garmin = run("07:00", 30, 5012.4, HealthRules.GARMIN, app = "Garmin Connect")
+        val samsung = run("07:01", 31, 5100.0)
+        val evening = run("19:30", 20, 3000.0)
+        val zero = run("12:00", 20, 0.0)
+        val none = run("13:00", 20, null)
+        val tooLong = run("00:00", 25 * 60, 1000.0, day = "2026-12-19")
+        // 같은 달리기(절반 이상 겹침)는 가민 것 하나, 거리 0·거리 없음·24시간 넘는 것은 버림, 시작 순서.
+        assertEquals(
+            "health:runs:{\"runs\":[{\"d\":\"2026-12-20\",\"start\":\"07:00\",\"sec\":1800,\"m\":5012,\"app\":\"Garmin Connect\"}," +
+                "{\"d\":\"2026-12-20\",\"start\":\"19:30\",\"sec\":1200,\"m\":3000}]}",
+            HealthRules.runsMessage(listOf(evening, zero, samsung, none, garmin, tooLong)),
+        )
+        // 가민 것이 없으면 거리가 긴 쪽.
+        assertEquals(listOf(5100L), HealthRules.pickRuns(listOf(run("07:00", 30, 4000.0, "a"), samsung)).map { it.meters!!.toLong() })
+        // 조금만 겹치면(짧은 쪽의 절반 미만) 다른 달리기.
+        assertEquals(2, HealthRules.pickRuns(listOf(run("07:00", 30, 5000.0), run("07:20", 30, 5000.0))).size)
+        assertEquals("health:runs:{\"runs\":[]}", HealthRules.runsMessage(emptyList()))
+        // 가장 최근 것부터 정해진 건수까지만.
+        val many = (0 until 70).map { run("%02d:%02d".format(it / 3, it % 3 * 20), 10, 1000.0 + it) }
+        assertEquals(HealthRules.MAX_RUNS, HealthRules.runsMessage(many).split("\"d\":").size - 1)
+        assertTrue(HealthRules.runsMessage(many).endsWith("\"m\":1069}]}"))
+        assertEquals("health:runs:{\"none\":\"no-permission\"}", HealthRules.runsNone("no-permission"))
+        assertEquals("health:runs:{\"none\":\"failed\"}", HealthRules.runsNone("\"}x"))
+        assertEquals(" KPTUHealth/2", HealthRules.UA)
+    }
+
     @Test
     fun manifestAsksReadOnlyThree() {
         // 읽기 셋만. 쓰기·뒤에서 읽기·옛 기록 읽기·다른 건강 자료 권한은 선언하지 않는다(설계 6절).

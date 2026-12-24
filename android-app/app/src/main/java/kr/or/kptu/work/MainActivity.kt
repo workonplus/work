@@ -361,6 +361,8 @@ class MainActivity : ComponentActivity() {
         BackUpload.listener = upListener
         // S73-132 PHOTO-찾는말 ④: 폰 사진 찾는 말 만들기(기본 켬) 주기 작업을 맞춘다(켜져 있으면 걸고, 꺼져 있으면 지움).
         WidgetGuard.run { PhotoWords.sync(applicationContext) }
+        // PHOTO-사람 ③: 폰이 얼굴을 찾아 올리는 주기 작업(github 판만, 서버 허용 photo_people이 꺼진 계정은 작업이 스스로 쉰다).
+        WidgetGuard.run { PhotoPeople.sync(applicationContext) }
         // 앱 안 녹음 삭제(2026-12-09 사용자 결정): 옛 판이 만든 '녹음' 알림 종류를 폰 설정의 알림 목록에서도 지운다. 녹음 파일은 건드리지 않는다.
         WidgetGuard.run { getSystemService(android.app.NotificationManager::class.java)?.deleteNotificationChannel(OLD_RECORDING_CHANNEL) }
 
@@ -2008,7 +2010,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 3-1절): 걷기 카드의 다리 글. 정해진 글 다섯 가지 말고는 무시한다.
+     * HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 3-1절): 걷기 카드의 다리 글. 정해진 글 여섯 가지(달리기 'health:runs:' 포함) 말고는 무시한다.
      * 권한 화면은 사용자가 [허용]을 누를 때(health:ask)만 띄우고 자동으로 되묻지 않는다. 플레이 판(HEALTH=false)은 늘 'off'.
      */
     private fun onHealthMessage(data: String, reply: JavaScriptReplyProxy) {
@@ -2040,6 +2042,19 @@ class MainActivity : ComponentActivity() {
                         HealthRead.daysMessage(applicationContext, range.first, range.second)
                     } catch (_: Exception) {
                         HealthRules.noneMessage("failed")
+                    }
+                    postHealth(message)
+                }
+            }
+            // HLTH-달리기(설계 docs/design/health-runs.md 3절): 달리기 운동 기록. 답은 늘 'health:runs:' 앞머리 하나.
+            data.startsWith(HealthRules.RUNS) -> {
+                val range = HealthRules.parseRuns(data, LocalDate.now())
+                if (range == null) { postHealth(HealthRules.runsNone("bad-range")); return }
+                lifecycleScope.launch {
+                    val message = try {
+                        HealthRead.runsMessage(applicationContext, range.first, range.second)
+                    } catch (_: Exception) {
+                        HealthRules.runsNone("failed")
                     }
                     postHealth(message)
                 }
