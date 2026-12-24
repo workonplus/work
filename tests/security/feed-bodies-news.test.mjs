@@ -25,7 +25,7 @@ function world({items=[],sources=[],clockStep=0,sites={}}={}){
    if(p==='rpc/app_workspace_ai_month')return res({month:'2026-11',exempt:false,cap_krw:3000,openai_input_tokens:0,openai_output_tokens:0,gemini:[]}); // AI-사람별한도: 기본은 한도 아래
    // NEWS-운영자만(S63-03): 'outside' 키 작업공간 = 켠 줄의 첫 작업공간.
    if(p==='rpc/app_operator_feature_workspace')return res(body?.p_feature==='outside'?(sources[0]?.workspace_id??null):null);
-   if(p==='app_outside_sources')return res(sources);
+   if(p==='app_outside_sources')return res(sources.map(r=>({enabled:true,...r}))); // 이 시험의 줄은 모두 켠 줄(서버 함수가 enabled 칸으로 가른다)
    if(/^(app_news_items|app_feed_bodies|app_news_id_map|app_now_details|rpc\/app_news_refs_sync)(\?|$|\/)/.test(p)){old.push(method+' '+p);throw new Error('옛 표 요청: '+method+' '+p);}
    if(p==='app_news_article_bodies'&&method==='POST'){for(const b of [].concat(body)){const i=bodies.findIndex(x=>x.article_id===b.article_id);
      if(i<0)bodies.push(b);else if(/merge-duplicates/.test(init.headers.Prefer))bodies[i]=b;}return res(null,201);}
