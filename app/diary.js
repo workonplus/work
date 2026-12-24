@@ -98,14 +98,14 @@ const monthKey = () => `${cursor.year}-${cursor.month}`;
 const monthOf = day => { const [y, m] = String(day ?? '').split('-').map(Number); return `${y}-${m - 1}`; };
 // HAB-보기 A①(요청 4184, 고른 안 docs/design/approved/repeat-carry.md): 고른 날의 글 위에 그날 습관 한 줄('습관 · 걷기 3,200보 · 약 ✕').
 // 읽어서 그리기만 한다(일기 글에 쓰지 않음 — 원본은 습관 기록 하나). 습관은 운영자 기능 'life'가 있는 작업공간만이라 그때만 읽는다.
-// 달을 읽을 때 그 달 습관 기록도 함께 읽어 두고(화면 메모리), 날짜를 누르면 읽어 둔 것으로 글과 함께 한 번에 그린다. 보일 것이 없으면 줄도 자리도 없다.
+// 달을 읽을 때 그 달 습관 기록도 함께 읽어 두고(화면 메모리, loadMonth가 둘 다 받은 뒤 그린다 — 줄이 늦게 끼어들어 글을 밀지 않게), 날짜를 누르면 글과 함께 한 번에 그린다. 보일 것이 없으면 줄도 자리도 없다.
 let habitMonth = {key:'', data:null};
 function loadHabits() {
   const key = `${owner}|${monthKey()}`, read = habitMonth = {key, data: habitMonth.key === key ? habitMonth.data : null};
   const from = seoulDateKey(seoulDate(cursor.year, cursor.month)), to = seoulDateKey(seoulDate(cursor.year, cursor.month + 1, 0));
-  Promise.all([import('./my-features.js'), import('./repeat-data.js'), import('./repeat-day-model.mjs')]).then(async ([f, d, m]) => {
+  return Promise.all([import('./my-features.js'), import('./repeat-data.js'), import('./repeat-day-model.mjs')]).then(async ([f, d, m]) => {
     if (!(await f.hasFeature(rt, 'life'))) return;
-    const [got, entries] = await Promise.all([d.readRepeat({from, to}, rt), d.readEntries({from, to, kinds:['sets', 'distance', 'meal', 'drink', 'steps']}, rt)]);
+    const [got, entries] = await Promise.all([d.readRepeat({from, to}, rt), d.readEntries({from, to, kinds:['sets', 'distance', 'meal', 'drink', 'steps'], look:true}, rt)]);
     if (habitMonth !== read || !got.ok) return;
     read.data = {m, tracks: got.tracks, checks: got.checks, entries};
     const slot = selected && detail.querySelector('[data-diary-habit]');
@@ -232,14 +232,14 @@ function renderList() {
 // quiet = 연 화면 유지(PERF-첫로딩, first-load.md 12절): 다 그린 같은 달로 돌아오면 보던 달력·열린 날을 그대로 두고,
 // 뒤에서 이 달 일기를 다시 읽어 바뀐 것이 있을 때만 다시 그린다(기다림 표시 없음). 탭 메모리뿐.
 async function loadMonth({force = false, quiet = false} = {}) {
-  loadHabits();
+  const habits = loadHabits();
   if (!force && loadedMonth === monthKey()) { renderMonth(); if (quiet) void refreshMonth(); return; }
   const run = ++epoch, key = monthKey();
   status.innerHTML = waitInlineHtml(); $('[data-diary-retry]').hidden = true;
   rows = new Map(); odMonth = null; starSet = new Set(); starsState = 'loading'; renderMonth();
   loadOd(run, key, force);
   try {
-    const list = await readDiaryMonth(cursor.year, cursor.month, rt);
+    const [list] = await Promise.all([readDiaryMonth(cursor.year, cursor.month, rt), habits]);
     if (!current(run)) return;
     rows = new Map((Array.isArray(list) ? list : []).map(row => [row.journal_day, row])); loadedMonth = key;
     status.textContent = rows.size ? '' : '이 달에는 아직 하루 기록이 없어요. [+]로 사진이나 글을 남겨 보세요.';
