@@ -146,6 +146,14 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // TGSEND2 PR7(20261223120000_tg_send_close_old, 요청 #4636, 설계 docs/design/tg-send-2.md 11.1절): 옛 바로 보내기 갈래(app_mcp_w_tg_send)를 같은 서명·같은 권한으로
     // 다시 만들어 늘 거절하게 함(시험은 tests/auth-handoff/tg-send-close-old-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
     && f !== '20261223120000_tg_send_close_old.sql'
+    // TGBOT(설계 docs/design/tg-bot-commands.md 2판 10절, 만들기 약속 docs/design/tg-bot-build.md): 전용 봇 도구(tgb_*)의 몸통 함수(private.app_mcp_w_*)를 만든다.
+    // 쓰기는 기존 한 입구(app_mcp_write)로만 들어온다. 시험은 파일마다 tests/auth-handoff 또는 tests의 봇 DB 시험 — 각 PR 글에 적는다.
+    && f !== '20261226000000_tg_bot_db.sql'
+    && f !== '20261226010000_tgb_alerts.sql'
+    && f !== '20261226020000_tg_bot_browse.sql'
+    && f !== '20261226030000_tg_bot_reading_add.sql'
+    && f !== '20261226040000_tg_bot_life.sql'
+    && f !== '20261226050000_tgb_report_add.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });
