@@ -76,7 +76,9 @@ const screenBack = {basket:'[data-note-back]:visible, .basket-back:visible', war
 async function tapAndBack(page, [text, to, shown, id], how) {
   // 사람이 굴리면(wheel·touch) 라우터의 자리 되돌리기가 끝난다. 시험의 굴리기에는 그 손짓이 없어 먼저 알린다.
   await page.evaluate(() => window.dispatchEvent(new Event('wheel')));
-  const el = line(page, id ? '가상 그날 노트' : text); await el.scrollIntoViewIfNeeded();
+  // 다 그려진 뒤에 굴린다. 돌아온 직후 줄이 새 요소로 바뀔 수 있어, 요소를 쥐고 기다리는 대신 그 순간의 줄을 한 번에 굴린다.
+  await expect(panel(page).locator('[aria-busy="true"]')).toHaveCount(0);
+  const el = line(page, id ? '가상 그날 노트' : text); await el.evaluate(n => n.scrollIntoView({block:'center'}));
   const before = await y(page), from = await index(page);
   if (id) await page.evaluate(async id => { void (await import('./memo-open.js')).openSource('note', id); }, id); else await el.click();
   await expect.poll(() => current(page)).toBe(to);
