@@ -66,8 +66,6 @@ export async function saveAsking(save, base, anchor, alive = () => true) {
     }
   }
 }
-// 화면부터 바꾸는 칸(보드 상자·식사·운동)은 물음을 닫으면 쓴 것이 화면에서 바뀌므로, 알림에서 한 번 더 고를 수 있게 한다(물음은 바깥을 눌러도 닫힌다).
-export const offerMine = run => notify('다른 곳에서 바뀐 것을 그대로 두었어요.', {record: false, ms: 10000, actions: [{label: '내 글로 저장', run: ({close}) => { close(); run(); }}]});
 // 작은 글 입력창(askText)으로 고치는 메모: save(쓴 글)가 false를 돌려주면(저장 못 함·아니오) 쓴 글을 담아 입력창을 다시 연다.
 export async function askAndSave(anchor, options, save) {
   for (let value = options.value;;) {

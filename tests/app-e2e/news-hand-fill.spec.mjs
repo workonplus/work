@@ -158,3 +158,23 @@ test('서버 거절 412: 운영자 기능 키 밖이면 입력 칸은 그대로 
   await expect(nd.locator('.nd-title')).toHaveText('못 읽은 기사 · example.org');
   expect(errors.filter(e => !/403/.test(e))).toEqual([]);
 });
+
+// INPUT-묻지않고버림(앱 점검 02 남은 줄): [직접 넣기] 칸에 쓰던 것을 둔 채 옆 글을 열거나 뒤로 가도 사라지지 않는다 — 그 글을 다시 열면 칸과 쓴 글이 그대로.
+for (const width of [1280, 412]) test(`직접 넣기 ${width}: 쓰다가 ${width > 760 ? '옆 글을 열고' : '뒤로 갔다가'} 돌아와도 쓴 글이 그대로, [취소]하면 버린다`, async ({ page }) => {
+  test.setTimeout(60000);
+  const { errors } = await setup(page, width), nd = detail(page), form = nd.locator('[data-nd-hand-form]');
+  const open = id => row(page, id).locator(`[data-nc-open="${id}"]`).click();
+  await open('x1'); await nd.locator('[data-nd-hand]').click(); await expect(form).toBeVisible();
+  await form.locator('[data-nd-hand-in="title"]').fill('가짜 쓰던 제목'); await form.locator('[data-nd-hand-in="body"]').fill('가짜 쓰던 본문 첫 문단.\n\n둘째 문단.');
+  if (width > 760) { await open('c1'); await expect(nd.locator('[data-nd-hand-form]')).toHaveCount(0); }
+  else { await page.goBack(); await expect(row(page, 'x1')).toBeVisible(); }
+  await expect(page.locator('#kptuNotice')).toContainText('쓰던 글은 남겨 뒀어요');
+  await open('x1'); await expect(form).toBeVisible();
+  await expect(form.locator('[data-nd-hand-in="title"]')).toHaveValue('가짜 쓰던 제목'); await expect(form.locator('[data-nd-hand-in="body"]')).toHaveValue('가짜 쓰던 본문 첫 문단.\n\n둘째 문단.');
+  // [취소]는 버린다. 쓴 것이 없으면 남기지 않는다.
+  await form.locator('[data-nd-hand-cancel]').click(); await expect(form).toHaveCount(0);
+  await nd.locator('[data-nd-hand]').click(); await expect(form.locator('[data-nd-hand-in="title"]')).toHaveValue('');
+  if (width > 760) await open('c1'); else { await page.goBack(); await expect(row(page, 'x1')).toBeVisible(); }
+  await open('x1'); await expect(nd.locator('[data-nd-hand]')).toBeVisible(); await expect(form).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
