@@ -43,6 +43,9 @@ for(const width of [412,1280]){
     await expect(card(page,'org_record',UP).locator('.ed-embed-title')).toHaveText('가상지부 · 가상 간담회 기록');
     await expect(card(page,'org_record',UP).locator('.link-kind')).toHaveText('조직');
     await expect(card(page,'org_record',UP).locator('.ed-embed-headtext')).toContainText('가상 간담회 기록 첫 줄');
+    // 제목 줄·꺾쇠는 노트 화면의 버튼 모양(테두리·가운데 정렬)을 입지 않는다
+    const looks=await card(page,'org_record',UP).evaluate(el=>{const line=el.querySelector('.ed-embed-line'),fold=el.querySelector('.ed-embed-fold'),l=getComputedStyle(line);return{border:l.borderTopWidth,fold:getComputedStyle(fold).borderTopColor,left:Math.round(line.firstElementChild.getBoundingClientRect().left-line.getBoundingClientRect().left)};});
+    expect(looks.border).toBe('0px');expect(looks.left).toBe(0);expect(looks.fold).toBe('rgba(0, 0, 0, 0)');
     // 한 줄: 화면이 가진 노트(요청 없음), 글 없음
     await expect(card(page,'note',N2).locator('.ed-embed-title')).toHaveText('가상 둘째 노트');
     await expect(card(page,'note',N2).locator('.ed-embed-body')).toHaveCount(0);
