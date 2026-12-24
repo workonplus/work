@@ -58,6 +58,9 @@ const CLASSIFIED = {
   'document-actions/brief-note.mjs': 'user-token',
   // 옷장 시트(요청 #4756): 그림 보기 전에 그 옷 노트의 시트 이음 칸만 로그인 토큰으로 읽는다(서버 키 없음, 쓰기 없음) — 휴지통에 간 옷의 그림은 안 보인다
   'wardrobe-sheet/handler.ts': 'user-token',
+  // 보드 링크 공유: 보드에 붙은 노트의 머리 칸(제목·종류·자리·첨부 종류)만 로그인 토큰으로 읽는다(본문 칸 없음, 서버 키로는 노트를 읽지 않음 —
+  // tests/security/board-share.test.mjs가 지킨다). 휴지통 숨김 정책이 그대로 거르고, 사본 짓기도 deleted_at이 찬 노트를 뺀다
+  'share-page-media/index.ts': 'user-token',
 };
 
 test('app_notes를 다루는 Edge 소스는 모두 분류돼 있다(새 읽는 곳은 여기서 걸린다)', () => {

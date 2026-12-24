@@ -260,6 +260,7 @@ on:
       - 'tests/note-read-check.test.mjs'
       - 'app/note-check-model.mjs'
       - 'tests/ed-table-paste.test.mjs'
+      - 'tests/board-share.test.mjs'
       - 'tests/ed-paste-paragraphs.test.mjs'
       - 'tests/fixtures/ed-paste-sources.mjs'
       - 'tests/ed-window.test.mjs'
@@ -720,6 +721,7 @@ on:
       - 'tests/note-read-check.test.mjs'
       - 'app/note-check-model.mjs'
       - 'tests/ed-table-paste.test.mjs'
+      - 'tests/board-share.test.mjs'
       - 'tests/ed-paste-paragraphs.test.mjs'
       - 'tests/fixtures/ed-paste-sources.mjs'
       - 'tests/ed-window.test.mjs'
@@ -1516,7 +1518,7 @@ jobs:
         run: node --test tests/note-evernote-model.test.mjs
 
       - name: Editor markdown paste unit tests (ED-폰마크다운붙여넣기 whole-text offer)
-        run: node --test tests/ed-paste-markdown.test.mjs tests/ed-check-lines.test.mjs tests/note-read-check.test.mjs tests/ed-table-paste.test.mjs
+        run: node --test tests/ed-paste-markdown.test.mjs tests/board-share.test.mjs tests/ed-check-lines.test.mjs tests/note-read-check.test.mjs tests/ed-table-paste.test.mjs
 
       - name: Editor paste keeps paragraphs unit tests (NOTE-붙여넣기문단사라짐)
         run: node --test tests/ed-paste-paragraphs.test.mjs
