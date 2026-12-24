@@ -1646,7 +1646,7 @@ button.report-filter-chip.is-on{ border-color:var(--ds-select-line,var(--kptu-bo
 :is(.ft-dots:not(.photo-fold-tile > *),.basket-row-more,.nbx-more,.row-more > summary,.le-more,.inbox-todo-more,.diary-lv-more,.task-inline-more,.basket-link-more,.lu-node-more,.lu-more-trigger) > .more-dots{ transform:rotate(90deg); }
 #appView :is(.nbx-more.icon-btn,.basket-row-more){ border:0; background:transparent; box-shadow:none; }
 /* 사진 크게 보기 위의 ⋯는 사진 위 글자색(어두운 사진 바탕). 크기·굵기는 위 공용 규칙 그대로. */
-.basket-photo-more-btn>.more-dots,.basket-photo-more-btn:hover>.more-dots,details[open]>.basket-photo-more-btn>.more-dots{ color:var(--ds-photo-ink); }
+.basket-photo-more-btn>.more-dots,.basket-photo-more-btn:hover>.more-dots,details[open]>.basket-photo-more-btn>.more-dots,.rr-menu.rr-on-photo>.more-dots{ color:var(--ds-photo-ink); }
 /* UI-색고르기통일(2026-10-29): 색을 고르는 칸은 모두 공용 부품(color-swatch.mjs) 하나. 칸 = 그 색으로 채운 작은 네모(.ui-swatch-fill, 색은 inline).
    고르면 그 네모 위에 ✓와 얇은 테두리만 더한다. 바탕·테두리 색으로 고름을 표시하지 않는다(고른 색이 다른 색으로 보이지 않게).
    단추는 투명한 누름 자리(PC 32px, 폰 터치 기준)이고 화면별 CSS는 이 모양을 바꾸지 않는다(tests/color-swatch.test.mjs). */
