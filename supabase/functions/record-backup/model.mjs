@@ -24,6 +24,14 @@ export const NOT_BACKED = Object.freeze({
   app_photo_thumbs: '옷 그림의 작은 사본. 원본은 드라이브에 있고 다시 만들어진다',
   app_input_drafts: '입력 창에 쓰던 글의 임시 보관. 저장·닫기 때 지우고 7일 뒤 사라지며, 저장한 글은 본 기록 표에 있다(표 권한이 없어 읽을 수도 없음)',
   app_photo_face_nots: "사진 '사람' 묶기의 '이 사람 아님' 표시. 얼굴 자료는 파일로 내보내지 않는다(docs/design/photo-people.md 4-4절)",
+  app_mind_pauses: "생활 › 마음챙김 칸의 '잠깐 멈춤'. 이 칸에 적은 글은 이 칸에만 둔다(모두 삭제하면 드라이브에 사본이 남지 않게). 백업 종류로 더할지는 따로 정한다(docs/design/mind-tab.md 3-4절)",
+  app_mind_controls: '생활 › 마음챙김 칸의 두 칸 적기. 까닭은 app_mind_pauses와 같다',
+  app_mind_moods: '생활 › 마음챙김 칸의 하루 낱말. 까닭은 app_mind_pauses와 같다',
+  app_mind_texts: '생활 › 마음챙김 칸의 내 말·담은 말·내 구절. 까닭은 app_mind_pauses와 같다',
+  app_mind_prefs: '생활 › 마음챙김 칸의 알림 켬 설정 한 줄(기록이 아님)',
+  app_occasion_people: "생활 '경조사' 칸의 사람(이름·관계). 1판은 본인 로그인으로만 읽는 표라(서버 열쇠 권한 없음) 백업이 읽을 길이 없다 — 백업에 넣을지는 따로 정한다(docs/design/approved/occasions.md)",
+  app_occasions: "생활 '경조사' 칸의 경조사. 위와 같은 까닭",
+  app_occasion_money: "생활 '경조사' 칸의 낸 돈·받은 돈. 위와 같은 까닭",
   app_goals: "생활 '준비' 칸의 목표. 1판은 본인 로그인으로만 읽는 표라(서버 열쇠 권한 없음) 백업이 읽을 길이 없다 — 백업에 넣을지는 따로 정한다(docs/design/approved/goals-tab.md)",
 });
 export const KEEP_WEEKS = 4;            // 11/16 명진 확정: 최근 4주만 보관(오래된 날짜 폴더는 드라이브 휴지통으로)

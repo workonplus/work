@@ -35,7 +35,7 @@ const GROUPS = ITEMS.filter(item => item.sub && !item.ownTabs && !item.bottomBar
   return {id: item.id, label: item.label, tabs, dock: item.subDock === 'bottom', swipe: item.tabSwipe !== false};
 }).filter(group => group.tabs.length > 1);
 const groupOf = view => GROUPS.find(group => group.tabs.some(tab => tab.view === view)) || null;
-const PANEL = {files: 'filesView', library: 'libraryView', photos: 'photosView', outside: 'outsideView', recs: 'recsView', reading: 'readingView', arsenal: 'arsenalView', habits: 'habitsView', wardrobe: 'wardrobeView', plants: 'plantsView', goals: 'goalsView'};
+const PANEL = {files: 'filesView', library: 'libraryView', photos: 'photosView', outside: 'outsideView', recs: 'recsView', reading: 'readingView', arsenal: 'arsenalView', habits: 'habitsView', wardrobe: 'wardrobeView', plants: 'plantsView', mind: 'mindView', occasions: 'occasionsView', goals: 'goalsView'};
 // 좌우 밀기로 옆 하위 탭(NAV-파일안브리핑 "좌우 스와이프로 탭 이동", V89-SW1): 하위 탭이 둘 이상인 묶음(GROUPS)은 같은 규칙으로 받는다(묶음 이름 목록을 두지 않음).
 // 받지 않는 묶음은 메뉴 표(menu-model.mjs)의 tabSwipe: false 한 곳이 정한다 — RSW1(2026-12-10 사용자 결정, 요청 3976번): [읽기]는 눌러서만 옮긴다.
 const stepIn = (view, dir) => { const tabs = groupOf(view)?.tabs || [], at = tabs.findIndex(tab => tab.view === view); return at < 0 ? null : tabs[at + dir]?.view || null; };
