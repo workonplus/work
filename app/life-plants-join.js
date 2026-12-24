@@ -5,6 +5,7 @@
 // 되돌리기·실패는 모두 putBack 하나: 옛 줄을 되살린 뒤 다시 읽어 '합칠 식물에 보이는 것이 확인된 줄'의 복사본만 치운다. 확인하지 못한 줄은 복사본을 남긴다(겹칠 수는 있어도 사라지지 않음).
 // 서버 길은 기존 것만(노트 칸 수정·기록 줄 더하기·휴지통).
 import {readNoteDoc, saveNoteProps, setNotePlant} from './basket-data.js';
+import {stampDoc} from './note-doc.mjs';
 import {listNoteTimeline, addNoteTimeline, trashNoteTimeline, restoreNoteTimeline} from './note-timeline-data.js';
 import {trashSubnotes} from './basket-record-delete.js';
 import {notify} from './small-notice.js';
@@ -47,7 +48,7 @@ export async function joinMemo(keep, from) {
 // 사진 연결·메모를 읽은 판 그대로일 때만 한 번에 저장한다.
 async function saveKeep(row, body, rt) {
   const saved = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(row.id)}&updated_at=eq.${encodeURIComponent(row.updated_at)}&select=id,updated_at,attachments,props,metadata`,
-    {method: 'PATCH', prefer: 'return=representation', body: {...body, updated_at: new Date().toISOString()}, singleFlight: false});
+    {method: 'PATCH', prefer: 'return=representation', body: {...body, ...(body.doc ? {doc: stampDoc(body.doc)} : {}), updated_at: new Date().toISOString()}, singleFlight: false}); // 본문을 보낼 때는 블록 세대 표시
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('note_changed'), {code: 'note_changed'});
   return saved[0];
 }

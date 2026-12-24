@@ -224,6 +224,8 @@ on:
       - 'tests/ed-toggle-nested.test.mjs'
       - 'tests/ed-record-nodes.test.mjs'
       - 'tests/ed-record-embed.test.mjs'
+      - 'tests/embed-model.test.mjs'
+      - 'tests/embed-read.test.mjs'
       - 'tests/note-calendar-block.test.mjs'
       - 'tests/photo-people-model.test.mjs'
       - 'tests/ed-list-icons-model.test.mjs'
@@ -678,6 +680,8 @@ on:
       - 'tests/ed-toggle-nested.test.mjs'
       - 'tests/ed-record-nodes.test.mjs'
       - 'tests/ed-record-embed.test.mjs'
+      - 'tests/embed-model.test.mjs'
+      - 'tests/embed-read.test.mjs'
       - 'tests/note-calendar-block.test.mjs'
       - 'tests/photo-people-model.test.mjs'
       - 'tests/ed-list-icons-model.test.mjs'
@@ -2346,6 +2350,8 @@ jobs:
         run: node --test tests/weekly-s48-43.test.mjs
       - name: Test link kinds and note places (LINK)
         run: node --test tests/link-kinds.test.mjs tests/link-model.test.mjs
+      - name: Test note record embeds - model and read (NOTE-기록넣기)
+        run: node --test tests/embed-model.test.mjs tests/embed-read.test.mjs
 
       - name: Check notification removal
         run: |

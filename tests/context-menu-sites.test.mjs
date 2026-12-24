@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 // UI-우클릭전수: app/context-menu.js가 우클릭으로 눌러 주는 ⋯ 버튼이 있는 파일의 목록. 새 파일이 ⋯ 버튼을 넣으면 이 시험이
 // 실패해서, 그 화면을 tests/app-e2e/context-menu-all.spec.mjs(공통 검사)에서 확인하고 아래 목록에 더하도록 한다.
 const KNOWN = [
+  'embed-view.js' /* 기록 넣기: 넣은 기록 칸의 ⋯ — 편집기 블록 메뉴(줄 손잡이·꾹 누르기·우클릭과 같은 메뉴, ed-block-menu-model.mjs 'embed'). 읽기 화면에는 ⋯가 없다 */,
   'feedback-panel.js' /* READ-추천 ⑤~⑦ 의견 칸: 의견 줄 ⋯([덧붙이기]·[끄기/켜기]·[삭제], <details>, data-ctx="off" — 옆 칸·아래 판 안 줄이라 우클릭 메뉴 없음) */,
   'bargaining-cases.js' /* BARGAIN ②: 조직 상세 '교섭' 칸 줄 ⋯([열기]·[삭제]) — 공통 우클릭이 그 줄 ⋯을 연다(tests/app-e2e/bargaining-cases.spec.mjs). 한 건 창 머리 ⋯는 창 전체 메뉴 */,
   'basket-link-records.js', 'basket-notes.js', 'basket.js', 'note-calendar-block.js' /* 노트 달력 블록 ⋯ — 편집기 블록 메뉴(손잡이·꾹 누르기·우클릭과 같은 메뉴, note-calendar-block.spec.mjs) */, 'note-boards.js' /* 보드·보드 폴더 줄 ⋯ — 우클릭·꾹 누르기도 같은 메뉴(note-board-list.spec.mjs) */, 'calendar-day-overflow.js', 'calendar-interactions-v2.js' /* 일정 수정 창 머리줄 ⋯(data-ctx="off", 우클릭은 달력 일정의 메뉴가 맡음) */, 'call-feed.js', 'diary-list.js', 'diary.js', 'family-remind.js' /* FAMILY-기억알림: 잊지 말기 맨 위 '가족 · 기억할 것' 줄마다 ⋯([노트에서 보기][과거 기록으로]) — 공통 우클릭이 그 줄 ⋯을 연다(tests/app-e2e/family-remind.spec.mjs) */, 'google-tasks.js', 'inbox-todos.js' /* TODO-내일만 챙길 것 줄 ⋯ */, 'notice-box.mjs' /* UI-잊지말기줄단추: 잊지 말기 한 목록 줄마다 ⋯(공용 줄 부품, 메뉴는 forget-list.js) — 공통 우클릭이 그 줄 ⋯을 연다(tests/app-e2e/forget-row-buttons.spec.mjs) */,

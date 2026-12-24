@@ -60,7 +60,7 @@ import {visibleRoom} from './anchored-popup.js';
 import {noteLinkHref} from './note-link-model.mjs';
 import {TEXT_STYLES, DEFAULT_BODY, BODY_STYLES, TEXT_COLORS, HIGHLIGHTS, LIMITS, PHOTO_ROW_MAX, PHOTO_TILE_MIN, PHOTO_TILE_MAX, PHOTO_STACK_LINES, leadShape, stackLines, fitRowWidths, fileSizeText, cleanDoc, emptyDoc, safeHref, nextCircled, CHECK_MARKER,
   circled, PHOTO_W_MIN, PHOTO_W_MAX, PHOTO_WHOLE_MIN, PHOTO_WHOLE_MAX, widthsOfRow, tableLayout, scaleWidths, stepWidths, evenWidths, BULLET_MARKERS, ORDER_MARKERS, autoMarker, bulletGlyph, orderedLabel, COLS_SPLIT_MIN, COLS_SPLIT_MAX, COLS_SPLIT_DEFAULT,
-  RECORD_NODES, recordNodesOf, keepRecordNodes, TOGGLE_DEPTH_MAX, QUOTE_ID, EMBED_TEXT, EMBED_KINDS, calendarOf} from './ed-schema.mjs';
+  RECORD_NODES, recordNodesOf, keepRecordNodes, TOGGLE_DEPTH_MAX, QUOTE_ID, EMBED_TEXT, EMBED_KINDS, embedOf, calendarOf} from './ed-schema.mjs';
 import {calendarText} from './note-calendar-text.mjs';
 import {calendarRoom} from './note-calendar-model.mjs';
 import {kindTagHtml} from './link-kinds.mjs';
@@ -201,14 +201,21 @@ export function buildSchema(pm) { // 시험(tests/ed-editor.test.mjs)도 이 스
       file: {group: 'block', atom: true, selectable: true, draggable: false,
         attrs: {src: {default: null}, name: {default: ''}, size: {default: null}},
         toDOM: n => ['div', {class: 'ed-file', contenteditable: 'false'}, ['span', {class: 'ed-file-name'}, n.attrs.name || '파일']]},
+      // 기록 넣기 01(docs/design/note-record-embed.md 2절): 넣은 다른 기록 한 칸(종류·id만). 붙여넣기로는 만들지 않는다(복사하면 글자 한 줄).
+      record_embed: {group: 'sub', atom: true, selectable: true, draggable: true, attrs: {kind: {default: null}, id: {default: null}, look: {default: null}},
+        // 요청 4980 댓글 3번: 이 편집기에서 잘라내 붙이면 글자로 바뀌지 않고 칸 그대로 옮겨진다(종류·id·모양만 실은 표시). 다른 곳에 붙이면 글자 한 줄이고,
+        // 밖에서 온 붙여넣기는 그 표시를 떼어(cleanPastedHtml) 칸을 만들지 못한다.
+        parseDOM: [{tag: 'div[data-record-embed]', getAttrs: el => {
+          const v = el.getAttribute('data-record-embed') || '', dot = v.indexOf('.');
+          const em = embedOf({type: 'record_embed', attrs: {kind: v.slice(0, Math.max(0, dot)), id: v.slice(dot + 1), look: el.getAttribute('data-embed-look') || undefined}});
+          return em ? {kind: em.attrs.kind, id: em.attrs.id, look: em.attrs.look || null} : false;
+        }}],
+        toDOM: n => ['div', {'data-record-embed': `${n.attrs.kind}.${n.attrs.id}`, ...(n.attrs.look ? {'data-embed-look': n.attrs.look} : {})}, EMBED_TEXT]},
       // NTB2 하위 노트 블록(docs/design/note-child-blocks.md): 노트 그림 + 제목 한 줄(subnoteView가 그린다). id만 저장, 제목은 노트 목록에서 읽는다.
       // 붙여넣기로는 만들지 않는다(parseDOM 없음): 복사하면 그 노트로 가는 보통 링크 줄이 되어, 다른 노트에 붙여도 노트가 옮겨지지 않는다
       // (같은 노트에 붙인 링크 줄은 다시 열 때 블록으로 보인다 — note-subnote-model.mjs linkLineId).
       subnote: {group: 'sub', atom: true, selectable: true, draggable: true, attrs: {id: {default: null}},
         toDOM: n => ['p', {class: `ed-p ed-${DEFAULT_BODY}`}, ['a', {href: noteLinkHref(n.attrs.id, location.href) || '#'}, SUBNOTE_TITLES.get(n.attrs.id) || '하위 노트']]},
-      // 기록 넣기 01(docs/design/note-record-embed.md 2절): 넣은 다른 기록 한 칸(종류·id만). 붙여넣기로는 만들지 않는다(복사하면 글자 한 줄).
-      record_embed: {group: 'sub', atom: true, selectable: true, draggable: true, attrs: {kind: {default: null}, id: {default: null}, look: {default: null}},
-        toDOM: () => ['p', {class: `ed-p ed-${DEFAULT_BODY}`}, EMBED_TEXT]},
       ...tables,
       text: {group: 'inline'},
       hard_break: {group: 'inline', inline: true, selectable: false, leafText: () => '\n', parseDOM: [{tag: 'br'}], toDOM: () => ['br']},
@@ -254,6 +261,7 @@ function cleanPastedHtml(html, plain = '') {
   try {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     if (!/data-pm-slice/.test(html)) keepLetterBreaks(doc, plain);
+    if (!/data-pm-slice/.test(html)) for (const el of doc.querySelectorAll('[data-record-embed]')) el.removeAttribute('data-record-embed'); // 밖에서 온 글은 넣은 기록 칸을 만들지 못한다
     for (const el of doc.querySelectorAll('script,style,template,iframe,object,embed,svg,math,link,meta')) el.remove();
     for (const img of doc.querySelectorAll('img')) {
       const src = img.getAttribute('src') || '';
@@ -1196,7 +1204,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   let built = false;
   const view = new pm.EditorView(box, {
     state,
-    nodeViews: {columns: (node, v, getPos) => colsView(node, v, getPos), image: (node, v, getPos) => photoView(node, getPos), photo_row: (node, v, getPos) => photoRowView(node, getPos), file: node => fileView(node), subnote: node => subnoteView(node), record_embed: node => embedView(node), calendar: (node, v, getPos) => calendarView(node, getPos), toggle: (node, v, getPos) => toggleView(node, v, getPos),
+    nodeViews: {columns: (node, v, getPos) => colsView(node, v, getPos), image: (node, v, getPos) => photoView(node, getPos), photo_row: (node, v, getPos) => photoRowView(node, getPos), file: node => fileView(node), subnote: node => subnoteView(node), record_embed: (node, v, getPos) => embedView(node, getPos), calendar: (node, v, getPos) => calendarView(node, getPos), toggle: (node, v, getPos) => toggleView(node, v, getPos),
       record_line: (node, v, getPos) => recordLineView(node, v, getPos), date_line: (node, v, getPos) => recordLineView(node, v, getPos), record_body: node => recordView(node)},
     attributes: {class: 'ed-doc ed-input', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, spellcheck: 'false',
       ...(placeholder ? {'data-placeholder': placeholder} : {})},
@@ -2562,14 +2570,24 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       update(n) { if (n.type !== node.type) return false; const same = n.sameMarkup(node); node = n; if (!same) part?.update(n.attrs); return true; },
       destroy() { gone = true; part?.destroy(); }};
   }
-  // 기록 넣기 01: 넣은 기록의 자리만 지키는 한 줄(종류 꼬리표 + '넣은 기록'). 내용 채우기·메뉴는 다음 단계(06·07)가 한다.
-  function embedView(node) {
+  // 기록 넣기 01·06: 넣은 기록 칸. 여는 곳이 칸에 줄 것(noteLinks.embeds — 노트 목록·잠금 판정)을 주면 읽기 화면과 같은 그림(embed-view.js mountEmbed),
+  // 없으면 자리만 지키는 한 줄(종류 꼬리표 + '넣은 기록'). 그리는 부품은 처음 쓸 때 받는다(받는 동안은 자리만 지키는 한 줄, 높이는 ed-doc.css가 먼저 잡는다).
+  function embedView(node, getPos = () => undefined) {
     const dom = document.createElement('div');
     dom.className = 'ed-embed'; dom.contentEditable = 'false';
-    const name = document.createElement('span'); name.className = 'ed-embed-name'; name.textContent = '넣은 기록';
-    dom.append(name);
-    if (EMBED_KINDS.includes(node.attrs.kind)) name.insertAdjacentHTML('beforebegin', kindTagHtml(node.attrs.kind)); // 고정 표의 글자만(저장 값은 들어가지 않는다)
-    return {dom, ignoreMutation: () => true};
+    const ctx = noteLinks?.embeds || null;
+    if (!ctx) {
+      const name = document.createElement('span'); name.className = 'ed-embed-name'; name.textContent = '넣은 기록';
+      dom.append(name);
+      if (EMBED_KINDS.includes(node.attrs.kind)) name.insertAdjacentHTML('beforebegin', kindTagHtml(node.attrs.kind)); // 고정 표의 글자만(저장 값은 들어가지 않는다)
+      return {dom, ignoreMutation: () => true};
+    }
+    let part = null, gone = false;
+    dom.dataset.embedKind = node.attrs.kind || ''; dom.dataset.embedId = node.attrs.id || ''; dom.dataset.embedLook = node.attrs.look || ''; dom.dataset.embedShow = node.attrs.look || 'mid';
+    void import('./embed-view.js').then(m => { if (!gone) part = m.mountEmbed(dom, node.attrs, ctx); }, () => { dom.textContent = '넣은 기록'; });
+    return {dom, ignoreMutation: () => true, stopEvent: e => !!e.target?.closest?.('button'),
+      update(n) { if (n.type !== node.type) return false; const same = n.sameMarkup(node); node = n; if (!same) part?.update(n.attrs); return true; },
+      destroy() { gone = true; }};
   }
   // Puts a block in at the given document position (a drop), else at the cursor.
   const moveCursorTo = at => {
