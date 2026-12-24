@@ -54,7 +54,7 @@ import {loadMemos} from './memo-store.js';
 import {SPLIT_QUERY} from './screen-width.mjs';
 import {mountSplitResize} from './split-resize.js';
 import {followPane} from './follow-pane.js';
-import {mountLinkLine, detachLinkLine} from './link-line.js'; // #4977: 글 아래 '연결' 줄
+import {mountLinkLine, detachLinkLine} from './link-line.js'; // 요청 4977: 글 아래 '연결' 줄
 import {endpointOfReading} from './link-model.mjs';
 import {registerScreenFind, refreshScreenFind, finderOf, toolsBox} from './screen-find.js';
 import {freshRead, quickAct, isPending, touched} from './quick-act.js'; // UI-바로반영(이슈 3885): 저장 빼기 등 누른 뜻이 서버에 들어간 뒤에 목록을 읽는다
@@ -679,7 +679,7 @@ function paintDetail() {
   parts.push(prose);
   // S69-94: 글 아래 메모 칸(노트·읽을 거리와 같은 부품). 칸은 한 번 만들어 다시 그려도 그대로 붙인다(쓰던 글·초점 유지).
   if (!memoHost) { memoHost = el('section', 'memo-th rd-memos'); memoHost.dataset.rdMemos = '1'; memoHost.setAttribute('aria-label', '메모'); }
-  // #4977: 글 아래 공용 '연결' 줄(link-line.js). 직접 쓴 글은 그 노트의 연결 줄과 같은 줄이 보인다(끝점이 그 노트). 칸은 한 번 만들어 다시 그려도 그대로.
+  // 요청 4977: 글 아래 공용 '연결' 줄(link-line.js). 직접 쓴 글은 그 노트의 연결 줄과 같은 줄이 보인다(끝점이 그 노트). 칸은 한 번 만들어 다시 그려도 그대로.
   if (!linkHost) { linkHost = el('section', 'rd-links'); linkHost.dataset.rdLinks = '1'; linkHost.setAttribute('aria-label', '연결'); }
   parts.push(linkHost, memoHost);
   headReveal?.destroy(); headReveal = null;

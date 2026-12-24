@@ -11,7 +11,7 @@ export function endpointOfNote(note) {
   return {type: 'note', ref: note.id};
 }
 
-// 저장한 글 줄 → 연결의 끝점. 직접 쓴 글 줄(note_id 있음)은 그 노트와 같은 기록이다(서버 app_tie_end와 같은 규칙, #4977).
+// 저장한 글 줄 → 연결의 끝점. 직접 쓴 글 줄(note_id 있음)은 그 노트와 같은 기록이다(서버 app_tie_end와 같은 규칙, 요청 4977).
 export function endpointOfReading(item) {
   if (!item?.id) return null;
   return item.note_id ? {type: 'note', ref: item.note_id} : {type: 'reading', ref: item.id};
@@ -70,7 +70,7 @@ export function rowTitle(row, {locked = false} = {}) {
   return line || '제목 없음';
 }
 
-// 지워진 밑줄·메모 줄(글 사본)을 가릴까(#4977 4-6). 달려 있던 노트를 화면이 알면 그 노트의 잠금(known)으로, 모르면(영구 삭제 등)
+// 지워진 밑줄·메모 줄(글 사본)을 가릴까(요청 4977 4-6). 달려 있던 노트를 화면이 알면 그 노트의 잠금(known)으로, 모르면(영구 삭제 등)
 // 또는 달려 있던 곳 자체를 모르면(보강 전에 지워진 줄) 노트 잠금을 쓰는 중(lockInUse)일 때 가린다. 달려 있던 곳이 노트가 아니면 가리지 않는다.
 export function goneCopyHidden(row, {noteKnown = false, noteLocked = false, lockInUse = false} = {}) {
   if (row?.state !== 'gone' || (row.type !== 'highlight' && row.type !== 'memo')) return false;
