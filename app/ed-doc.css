@@ -616,16 +616,17 @@
 @media(pointer:coarse){.ed-doc .ed-cal{--ed-cal-row:var(--ds-compact-height)}}
 .ed-doc .ed-cal.is-place{padding:.7em;color:var(--kptu-muted);font-size:var(--ds-text-meta);text-align:center}
 /* 기록 넣기 01(docs/design/note-record-embed.md): 편집기에서 넣은 기록의 자리를 지키는 한 줄. */
-.ed-input .ed-embed:not([data-embed-show]){display:flex;align-items:center;gap:.45em;box-sizing:border-box;margin:.15em 0;padding:.2em .3em;border:var(--ds-line-width,1px) solid var(--kptu-border-strong);border-radius:var(--ds-radius-control,8px);color:var(--kptu-muted);line-height:1.5;cursor:default}
+.ed-input .ed-embed:not([data-embed-kind]){display:flex;align-items:center;gap:.45em;box-sizing:border-box;margin:.15em 0;padding:.2em .3em;border:var(--ds-line-width,1px) solid var(--kptu-border-strong);border-radius:var(--ds-radius-control,8px);color:var(--kptu-muted);line-height:1.5;cursor:default}
 /* 기록 넣기 06(docs/design/note-record-embed.md 5절): 넣은 기록 칸 — 읽기 화면과 편집기가 같은 모양(embed-view.js). 상자 대신 왼쪽 가는 선.
    높이는 받기 전에 모양별로 먼저 잡는다(한 줄 = 한 줄, 앞 몇 줄·전체 글 = 머리 한 줄 + 글 세 줄). 긴 제목은 머리에서만 줄임표, 전체 글은 본문과 함께 흐른다. */
 .ed-doc .ed-embed[data-embed-show]{--ed-embed-line:1.7em;box-sizing:border-box;margin:.35em 0;padding:.05em 0 .05em .7em;border-left:calc(var(--ds-line-width) * 4) solid var(--kptu-border-strong);color:var(--kptu-ink);line-height:1.5;min-height:var(--ed-embed-line);min-width:0;max-width:100%;cursor:default}
 .ed-doc .ed-embed[data-embed-show="mid"],.ed-doc .ed-embed[data-embed-show="full"]{min-height:calc(var(--ed-embed-line) + 4.6em)}
+/* 그리는 부품을 받는 동안의 빈 틀(읽기 화면): 저장된 모양으로 같은 높이를 먼저 잡는다. */
+.ed-doc .ed-embed[data-embed-kind]:not([data-embed-show]){--ed-embed-line:1.7em;box-sizing:border-box;margin:.35em 0;min-height:calc(var(--ed-embed-line) + 4.6em)}
+.ed-doc .ed-embed[data-embed-kind][data-embed-look="line"]:not([data-embed-show]){min-height:var(--ed-embed-line)}
 .ed-doc .ed-embed[data-embed-state="self"],.ed-doc .ed-embed[data-embed-state="lock"],.ed-doc .ed-embed[data-embed-state="gone"],.ed-doc .ed-embed[data-embed-state="trash"],.ed-doc .ed-embed[data-embed-state="unknown"],.ed-doc .ed-embed[data-embed-state="fail"]{min-height:var(--ed-embed-line)}
 .ed-doc .ed-embed-head{display:flex;align-items:center;gap:.4em;min-width:0;min-height:var(--ed-embed-line)}
-.ed-doc .ed-embed-line{display:flex;align-items:center;gap:.45em;flex:1 1 auto;min-width:0;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
-.ed-doc button.ed-embed-line{cursor:pointer;border-radius:var(--ds-radius-control)}
-.ed-doc button.ed-embed-line:hover,.ed-doc button.ed-embed-line:focus-visible{background:var(--kptu-surface-subtle)}
+.ed-doc .ed-embed-line{display:flex;align-items:center;justify-content:flex-start;gap:.45em;flex:1 1 auto;min-width:0;margin:0;padding:0;color:inherit;font:inherit;text-align:left}
 .ed-doc .ed-embed-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--ds-weight-strong)}
 .ed-doc .ed-embed-title.is-muted{color:var(--kptu-muted);font-weight:inherit}
 .ed-doc .ed-embed-sub{flex:0 2 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--kptu-muted);font-size:var(--ds-text-meta)}

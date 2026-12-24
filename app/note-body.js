@@ -11,8 +11,6 @@ import {renderDoc} from './ed-render.mjs';
 import {fileHref} from './ed-schema.mjs';
 import {calendarRoom} from './note-calendar-model.mjs';
 import {toTelegram as docTelegram, toHangul} from './ed-text.mjs';
-import {fillEmbeds, embedTitle} from './embed-view.js';
-import {embedsOf} from './embed-model.mjs';
 import {hasDoc, needsMarkdown, noteStartDoc, NOTE_PHOTOS_MAX} from './note-doc.mjs';
 import {hasDrivePhotoLine} from './ed-markdown.mjs';
 import {diaryPhotoUrl, shrinkPhoto as diaryShrink} from './diary-data.js';
@@ -138,7 +136,8 @@ function drawDoc(box, note, value, {rt, tasks = null, subnote = null, embed = nu
   box.replaceChildren(doc);
   box.dataset.noteView = 'doc';
   fillPhotos(box, note, {rt});
-  if (embed) fillEmbeds(box, embed); // 빈 틀은 높이를 먼저 잡고(ed-doc.css) 화면 가까이 온 칸만 읽는다
+  // 그리는 부품(embed-view.js)은 넣은 기록이 있는 노트를 처음 열 때 받는다(첫 사슬을 늘리지 않는다). 받는 동안 빈 틀은 모양에 맞는 높이를 먼저 잡는다(ed-doc.css).
+  if (embed && box.querySelector('.ed-embed[data-embed-kind]')) void import('./embed-view.js').then(m => { if (doc.isConnected) m.fillEmbeds(box, embed); }, () => {});
   if (tasks) void readTaskState(doc, tasks);
 }
 // IMG1: a markdown note without doc (written through the Claude connection) whose letters put one of its own photos on a line of its
@@ -170,14 +169,15 @@ async function readTaskState(doc, tasks) {
 }
 
 // What [복사] puts on the clipboard for a note with doc (title first), or null to use the old one.
-export function docCopy(note) {
+// titleOf: 기록 넣기 — 넣은 기록의 제목 풀이({kind, id} → 제목, 노트 화면이 embed-read.js embedTitle을 준다). 없으면 '[넣은 기록]'.
+export function docCopy(note, {titleOf = null} = {}) {
   if (!hasDoc(note)) return null;
   // 기록 넣기 06: 넣은 기록은 받아 둔 제목만 이름으로 들어간다(새로 묻지 않는다 — embed-view.js embedTitle).
-  const title = String(note?.title || '').trim(), body = docTelegram(note.doc, embedTitle).trim();
+  const title = String(note?.title || '').trim(), body = docTelegram(note.doc, titleOf).trim();
   if (!body && !title) return null;
-  return {text: title && body ? `${title}\n\n${body}` : body || title, done: embedsOf(note.doc).length ? '복사했어요. 넣은 기록은 이름만 들어가요.' : '복사했습니다'};
+  return {text: title && body ? `${title}\n\n${body}` : body || title, done: JSON.stringify(note.doc).includes('"record_embed"') ? '복사했어요. 넣은 기록은 이름만 들어가요.' : '복사했습니다'};
 }
-export function docHangul(note) { return hasDoc(note) ? toHangul(note.doc, embedTitle) : null; }
+export function docHangul(note, {titleOf = null} = {}) { return hasDoc(note) ? toHangul(note.doc, titleOf) : null; }
 
 // PHOTO-넣기빠르게(S86-07): 노트에 넣는 사진은 올리기 전에 기기 안에서 긴 변 2560px·JPEG 0.85로 줄인다(방향은 그림에 맞춰 다시 그려 EXIF 회전이 깨지지 않고,
 // 사진 정보는 남지 않는다). 작은 사진(1.5MB 이하)·움직이는 그림(GIF·WebP)·못 여는 형식은 그대로 올린다. 노트 첨부는 이 사진이 곧 원본이다(원본 따로 두는 길 없음).

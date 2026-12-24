@@ -1,4 +1,4 @@
-// 기록 넣기 06(요청 #4980, docs/design/note-record-embed.md 3·5절): 넣은 기록의 순수 계산 — DOM·네트워크 없음.
+// 기록 넣기 06(요청 요청 4980, docs/design/note-record-embed.md 3·5절): 넣은 기록의 순수 계산 — DOM·네트워크 없음.
 // 본문에서 넣은 기록 뽑기, 어디서 읽을지 정하기(자기 자신·잠김·화면이 가진 노트·서버), 휴지통 종류 맞춤, 고를 때 같은 기록 맞추기.
 import {EMBED_KINDS, embedOf, recLinkRef} from './ed-schema.mjs';
 import {LINK_KINDS} from './link-kinds.mjs';

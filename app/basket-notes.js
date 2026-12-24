@@ -115,7 +115,7 @@ import { paintNotePhotos } from './note-photos.js'; // NOTE-사진만보기: 사
 import { diaryPhotoUrl } from './diary-data.js';
 // LIFE-L2(요청 4634, 확정 6번): 생활이 관리하는 폴더(옷장)와 그 안 노트는 노트 자료 모델에서 뺀다 — 찾기에서만 '생활' 줄로 보이고 누르면 생활 화면.
 import { LIFE_VIEWS, lifeFolder, withoutLife, splitLife } from './life-folders.mjs';
-import { embedOn } from './embed-read.js';
+import { embedOn, embedTitle } from './embed-read.js';
 import { recLinkTarget } from './embed-model.mjs'; // 기록 넣기 06: 운영자 기능 키가 있을 때만 칸을 그린다
 import { featureShown } from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): 폴더 ⋯ [생활 옷장으로]는 생활(운영자 기능 키 life)이 있는 작업공간에만
 import { LIFE_FEATURE } from './menu-model.mjs';
@@ -315,7 +315,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 제목을 아직 모르는 줄: 제목이 글에서 나오거나(제목 칸이 빔), 직접 쓴 제목인지 글을 봐야 아는 것(AI 제목이 함께 있음).
   const titleKnown = note => hasBody(note) || !!String(note?.title || '').trim() !== !!String(note?.metadata?.ai_title || '').trim();
   const lineTitle = note => (titleKnown(note) ? noteLineTitle(note) : String(note?.metadata?.ai_title || '').trim() || '노트');
-  // 기록 넣기 06(요청 #4980): 넣은 기록 칸에 줄 것 — 노트 목록·자기 id·잠금 판정·[원본 열기]. 새 기능이라 운영자 기능 키가 있는 작업공간에만(embed-read.js embedOn).
+  // 기록 넣기 06(요청 요청 4980): 넣은 기록 칸에 줄 것 — 노트 목록·자기 id·잠금 판정·[원본 열기]. 새 기능이라 운영자 기능 키가 있는 작업공간에만(embed-read.js embedOn).
   // 원본 열기: 노트는 openLinked(뒤로 한 번 = 읽던 노트), 그 밖은 연결 줄과 같은 길(link-open.js openLinkTarget).
   const embedCtx = (extra = null) => embedOn(rt) ? {selfId:() => selected?.id || '', notes:() => notes, hidden:note => pinLock.noteHidden(note), hasBody, titleOf:lineTitle,
     open:(kind, id, trigger) => { if (kind === 'note') void openLinked(id, {anchor:trigger}); else void window.KPTULinkOpen({type:kind, ref:id}, {kind:'note', trigger}); },
@@ -3236,7 +3236,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   async function telegram(note = selected, button = null) {
     // ED③ 노트: a note with doc copies the new editor's 텔레그램 letters (ed-text toTelegram); without, the old conversion.
-    const payload = docCopy(note) || noteCopyPayload(note); if (!payload) return;
+    const payload = docCopy(note, {titleOf:embedTitle}) || noteCopyPayload(note); if (!payload) return; // 넣은 기록은 받아 둔 제목만 이름으로(새로 묻지 않는다)
     const ok = await copyText(payload.text);
     if (ok && button) flashDone(button); // UI-눌림느낌 (an element, or a getter for a button that is looked up after the menu closed)
     showToast(ok ? payload.done : '복사하지 못했어요. 다시 눌러 주세요.');
