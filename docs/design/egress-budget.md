@@ -5,7 +5,7 @@
 ## 1. 바이트 예산 (화면 시험)
 
 - 시험: `tests/app-e2e/egress-budget.spec.mjs`. 가짜 서버(`helpers/speed-server.mjs` `real:true`)에 양을 실제에 가깝게 키운 지어낸 자료(`speed-real-data.mjs` `budgetTables`)를 끼우고, 홈 → 노트 → 파일(업무 자료) → 사업 관리를 두 바퀴 돈다. 첫 바퀴에는 앱을 켤 때 받는 것도 들어간다.
-- 재는 것: 답 **본문** 바이트(압축 전, 머리글 빼고)와 요청 수. 묶음은 표 이름·함수 이름이고 노트 표는 종류별로 나눈다(`app_notes:note`, `app_notes:basket`, 종류 없이 id로 읽으면 `app_notes:id`).
+- 재는 것: 답 **본문** 바이트(압축 전, 머리글 빼고)와 요청 수. 묶음은 표 이름·함수 이름이고 노트 표는 종류별로 나눈다(`app_notes:note`, `app_notes:basket`, 종류 없이 id로 읽으면 `app_notes:id`). 사업 보고 표는 목록(`app_meetings:list`)과 그 밖(홈의 이번 주 보고 등 `app_meetings`)으로 나눈다.
 - 상한: `tests/fixtures/egress-budget.json`
   - `first`: 첫 바퀴 묶음별 상한(잰 값 × 1.1).
   - `second_ratio`: 둘째 바퀴 ÷ 첫 바퀴의 상한. 다시 들어올 때 통째로 받지 않게 고친 PR이 자기 표를 넣는다(예: `0.05`).

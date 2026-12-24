@@ -202,6 +202,7 @@ class BackPutTest {
         assertTrue(BackPutRules.isUploadUrl("od", "https://api.onedrive.com/rup/abc"))
         assertTrue(BackPutRules.isUploadUrl("od", "https://my-x.sharepoint.com/personal/up?x=1"))
         assertTrue(BackPutRules.isUploadUrl("od", "https://graph.microsoft.com/v1.0/x"))
+        assertTrue(BackPutRules.isUploadUrl("od", "https://my.microsoftpersonalcontent.com/personal/up?tempauth=x"))
         val bad = listOf(
             "gd" to "https://api.onedrive.com/rup/abc",
             "od" to "https://www.googleapis.com/upload/drive/v3/files",
@@ -211,6 +212,12 @@ class BackPutTest {
             "od" to "https://onedrive.com.evil.com/x",
             "od" to "https://user@api.onedrive.com/x",
             "od" to "https://api.onedrive.com:8443/x",
+            "gd" to "https://my.microsoftpersonalcontent.com/up",
+            "od" to "https://evil-microsoftpersonalcontent.com/up",
+            "od" to "https://microsoftpersonalcontent.com.evil.test/up",
+            "od" to "http://my.microsoftpersonalcontent.com/up",
+            "od" to "https://my.microsoftpersonalcontent.com:8443/up",
+            "od" to "https://u:p@my.microsoftpersonalcontent.com/up",
             "od" to "https://xmlkxfjeagycwttklxjw.supabase.co/functions/v1/cloud-files",
             "od" to "",
         )
