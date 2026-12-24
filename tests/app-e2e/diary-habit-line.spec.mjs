@@ -43,8 +43,10 @@ for (const width of [412, 1280]) {
     await expect(habit).toHaveText('습관 · 약 함 · 달리기 5.20km');
     await expect(detail.locator('[data-diary-text-view]')).toHaveText('가상 하루 글'); // 글은 그대로
     // 줄은 글 바로 위.
-    const [a, b] = [await habit.boundingBox(), await detail.locator('[data-diary-text-view]').boundingBox()];
-    expect(a.y + a.height).toBeLessThanOrEqual(b.y + 1);
+    // 두 자리를 한 번에 잰다(따로 재면 그 사이 위쪽 사진 칸 높이가 바뀔 때 어긋난 값끼리 견주게 된다).
+    const gap = await detail.evaluate(el => { const r = q => el.querySelector(q).getBoundingClientRect(); return r('[data-diary-text-view]').top - r('[data-diary-habit]').bottom; });
+    expect(gap).toBeGreaterThanOrEqual(-1);
+    expect(await detail.evaluate(el => el.querySelector('[data-diary-habit]').nextElementSibling === el.querySelector('[data-diary-text-view]'))).toBe(true);
     await cell(page, '2026-10-04').click();
     await expect(habit).toHaveText('습관 · 약 ✕'); // 지난날에 안 한 매일 습관
     await cell(page, '2026-10-06').click();

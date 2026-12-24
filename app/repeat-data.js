@@ -120,12 +120,13 @@ export async function addStepsDays(trackId, list, rt = window.KPTURuntime) {
   const workspace_id = wsId(rt), body = list.map(({day, data}) => ({workspace_id, track_id: trackId, day, kind: 'steps', data, sort: 0}));
   const rows = await rt.api(`/rest/v1/app_repeat_entries?select=${ENTRY_FIELDS}`, {method: 'POST', prefer: 'return=representation', body});
   if (!Array.isArray(rows) || rows.length !== list.length) throw new Error('걸음을 저장하지 못했어요.');
-  return rows;
+  return rows.map(row => keepRow(row));
 }
 // 읽은 판(updated_at) 그대로일 때만 고친다. 그사이 다른 곳에서 고쳤으면 null(덮어쓰지 않음).
 export async function patchStepsDay(id, data, updatedAt, rt = window.KPTURuntime) {
   const rows = await rt.api(`/rest/v1/app_repeat_entries?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}&updated_at=eq.${enc(updatedAt)}&select=${ENTRY_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body: {data}});
-  return Array.isArray(rows) ? rows[0] || null : null;
+  // 이 화면이 방금 저장한 줄이 '서버에서 마지막으로 본 줄'이다 — 적어 두지 않으면 바로 뒤의 손 저장이 제 저장을 다른 기기의 고침으로 본다.
+  return Array.isArray(rows) && rows[0] ? keepRow(rows[0]) : null;
 }
 // HLTH-달리기(요청 4321번): from~to의 거리 기록 줄을 휴지통 줄까지 읽는다(지운 달리기가 다시 들어오지 않게 견줄 재료 — 화면에 그리지 않는다).
 export async function readRunMarks({from, to}, rt = window.KPTURuntime) {
@@ -138,7 +139,7 @@ export async function addRunRows(trackId, list, rt = window.KPTURuntime) {
   const workspace_id = wsId(rt), body = list.map(({day, data}) => ({workspace_id, track_id: trackId, day, kind: 'distance', data, sort: 0}));
   const rows = await rt.api(`/rest/v1/app_repeat_entries?select=${ENTRY_FIELDS}`, {method: 'POST', prefer: 'return=representation', body});
   if (!Array.isArray(rows) || rows.length !== list.length) throw new Error('달리기를 저장하지 못했어요.');
-  return rows;
+  return rows.map(row => keepRow(row));
 }
 export const trashEntry = (id, rt) => updateEntry(id, {deleted_at: new Date().toISOString()}, rt);
 // MEALPHOTO(요청 4344): 기록 줄 사진 가리키기(기존 photo 칸, 1~4개 {src:'ph'|'att', id} — 서버 검사 private.app_repeat_photo_ok). 사진 바이트는 보내지 않는다.

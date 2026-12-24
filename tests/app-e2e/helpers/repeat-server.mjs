@@ -136,8 +136,9 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
     }
     if (p.endsWith('/app_repeat_entries')) {
       if (state.entryFail && m !== 'GET') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"fail"}' }); // 시험이 켜는 저장 실패(요청 #4323)
-      // HLTH-달리기(요청 4321번): 휴지통 거르기(deleted_at=is.null)가 없는 읽기는 휴지통 줄까지 준다(지운 달리기 견주기).
-      if (m === 'GET' && !u.searchParams.has('deleted_at')) return ok(state.entries.filter(e => live(e.track_id) && e.kind === eq('kind')));
+      // HLTH-달리기(요청 4321번): 종류 하나를 휴지통 거르기(deleted_at=is.null) 없이 읽으면 휴지통 줄까지 준다(지운 달리기 견주기).
+      // 줄 하나를 id로 다시 읽는 요청(고치기 전 확인)은 종류 칸이 없으므로 아래 길로 간다.
+      if (m === 'GET' && !u.searchParams.has('deleted_at') && u.searchParams.has('kind')) return ok(state.entries.filter(e => live(e.track_id) && e.kind === eq('kind')));
       if (m === 'GET') return ok(state.entries.filter(e => !e.deleted_at && live(e.track_id) && (!eq('id') || e.id === eq('id'))));
       // MEALDAY(요청 #4184): DB 적용 전 서버 흉내 — 끼니 '하루'(slot day)를 표 검사가 거절한다(시험이 켜고 끈다).
       if (state.refuseDay && body?.data?.slot === 'day') return route.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"23514","message":"new row for relation \\"app_repeat_entries\\" violates check constraint \\"app_repeat_entries_data_check\\""}' });
