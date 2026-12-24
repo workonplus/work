@@ -14,7 +14,7 @@ import {notify} from './small-notice.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const states = new WeakMap(); // 칸 → {kind, id, look, show, row, ctx, depth}
-const VIA = {organization: '담긴 조직이 휴지통에 있어요', note: '담긴 노트가 휴지통에 있어요'};
+const VIA = {note: '담긴 노트가 휴지통에 있어요'}; // 그 밖(담긴 곳이 휴지통)은 얼굴마다 낱말이 달라 '담긴 곳'으로 적는다
 
 const slotOf = el => el?.closest?.('.ed-embed');
 const shownLook = s => s.depth ? 'line' : s.show ?? s.look;
