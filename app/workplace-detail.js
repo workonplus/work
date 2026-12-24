@@ -538,6 +538,8 @@ async function wdSave(){
         a.org=wdSaveOrgRow(e,row?[row]:[],a.put);a.stages.org='confirmed';e.base={...a.org}}
     }
     if(!wdSaveCurrent(e))return;stage='profile';
+    // 이름 연결은 이번 저장이 조직 이름을 바꿨을 때만 맞춘다: 이름을 손대지 않았는데 폼의 옛 이름을 쓰면, 그사이 다른 곳에서 바꾼 이름과 어긋난다.
+    if(a.stages.profile==='neverSent'&&!(a.put&&Object.hasOwn(a.put,'name')))a.stages.profile='notRequired';
     if(!['confirmed','notRequired'].includes(a.stages.profile)){
       if(!a.profileIds){a.stages.profile='reading';const rows=wdProfileRows(e,await wdSaveReadPages(wdProfilePath(e),e));a.profileIds=rows.map(r=>r.id);a.stages.profile=rows.length?'neverSent':'notRequired'}
       if(!wdSaveCurrent(e))return;

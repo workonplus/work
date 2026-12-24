@@ -650,7 +650,7 @@ function bindTaskPick(body){
     const action=selectKeyAction({key:e.key,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey,isComposing:e.isComposing,typing:!!t?.closest(TYPING),boxOpen:boxOpen()});
     if(action==='all'){if(taskSwipe.pickAll())e.preventDefault();return}
     const cursor=rowId(document.activeElement);
-    if(action==='delete'){const ids=taskSwipe.picking()?taskSwipe.picked():[cursor].filter(Boolean);if(!ids.length)return;e.preventDefault();taskSwipe.stopPicking();for(const id of ids)if(lastTasks.some(x=>x.id===id))queueDelete(id);return}
+    if(action==='delete'){if(taskSwipe.picking())taskSwipe.setPicked(taskSwipe.picked());/* 고른 뒤 접은 묶음 안 줄은 지우지 않는다(막대 [삭제]와 같이 보이는 줄만) */const ids=taskSwipe.picking()?taskSwipe.picked():[cursor].filter(Boolean);if(!ids.length)return;e.preventDefault();taskSwipe.stopPicking();for(const id of ids)if(lastTasks.some(x=>x.id===id))queueDelete(id);return}
     if(action==='rename'){const id=renameTarget(taskSwipe.picked(),cursor),task=id&&lastTasks.find(x=>x.id===id);if(!task)return;e.preventDefault();taskSwipe.stopPicking();const pc=pcColumns()&&!unlinkedOnly;void Promise.resolve(openEditor(task,{docked:pc,picked:pc})).then(()=>{const f=document.querySelector('#gtEditTitle');f?.focus({preventScroll:true});f?.select?.()})}
   });
   const area=document.querySelector('#tasksView');
