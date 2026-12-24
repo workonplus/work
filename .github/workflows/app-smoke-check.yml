@@ -319,6 +319,10 @@ on:
       - 'tests/summary-note-model.test.mjs'
       - 'tests/my-review-model.test.mjs'
       - 'tests/review-report-model.test.mjs'
+      - 'tests/review-star-targets.test.mjs'
+      - 'tests/review-photo-pos.test.mjs'
+      - 'tests/review-edits.test.mjs'
+      - 'tests/review-keep.test.mjs'
       - 'tests/review-day-model.test.mjs'
       - 'tests/summary-menu-route.test.mjs'
       - 'tests/summary-ai-note.test.mjs'
@@ -772,6 +776,10 @@ on:
       - 'tests/summary-note-model.test.mjs'
       - 'tests/my-review-model.test.mjs'
       - 'tests/review-report-model.test.mjs'
+      - 'tests/review-star-targets.test.mjs'
+      - 'tests/review-photo-pos.test.mjs'
+      - 'tests/review-edits.test.mjs'
+      - 'tests/review-keep.test.mjs'
       - 'tests/review-day-model.test.mjs'
       - 'tests/summary-menu-route.test.mjs'
       - 'tests/summary-ai-note.test.mjs'
@@ -1332,7 +1340,7 @@ jobs:
       - name: SUMMARY-자료요약노트 ① 요약 노트 모양·폴더·원문 줄·고정 쓰기
         run: node --test tests/summary-note-model.test.mjs
       - name: MY-주간월간정리 돌아보기 규칙(주 계산·타임라인·사람 글 지키기·제안)
-        run: node --test tests/my-review-model.test.mjs tests/review-report-model.test.mjs
+        run: node --test tests/my-review-model.test.mjs tests/review-report-model.test.mjs tests/review-star-targets.test.mjs tests/review-photo-pos.test.mjs tests/review-edits.test.mjs tests/review-keep.test.mjs
 
       - name: SUMMARY-자료요약노트 ③ 메뉴·옛 브리핑 화면 정리 약속(brief 별칭·삭제·밑줄 원문 열기)
         run: node --test tests/summary-menu-route.test.mjs

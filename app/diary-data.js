@@ -177,6 +177,11 @@ export async function readDiaryDay(day, rt = window.KPTURuntime) {
   const rows = await rt.api(`${base(rt)}&journal_day=eq.${checkDay(day)}&select=${FIELDS}&limit=1`);
   return Array.isArray(rows) ? rows[0] || null : null;
 }
+// 돌아보기 크게 보기 별표: 사진이 붙은 하루 기록 행(가져온 원본·날 확인용).
+export async function readDiaryRowsById(ids, rt = window.KPTURuntime) {
+  const rows = await rt.api(`${base(rt)}&id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,journal_day,attachments,metadata`);
+  return Array.isArray(rows) ? rows : [];
+}
 // S67-69 홈 '오늘 사진': 그날 하루 기록에 넣은 사진 정보만 읽는다 — 글(raw_text·doc)·제목·사진 코멘트는 읽지 않는다. 하루 기록이 잠겨 있어도
 // 사진 잠금만 따르는 홈 사진 칸이 쓴다(2026-11-21 08:32 명진). 같은 소유자 RLS 표(app_notes)·같은 열쇠. metadata는 body_photos(글 안 사진 표)만
 // 골라 읽어 diaryPhotos()가 글 안 사진을 빼게 한다. 돌려주는 행은 사진 그리기(photoElement: row.id)에만 쓴다.

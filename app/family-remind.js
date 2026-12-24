@@ -129,9 +129,8 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
   }
   async function openNote() {
     if (!note?.id) return;
-    const tasks = await import('./basket-note-tasks.js');
-    tasks.requestNoteDocOpen(note.id, rt);
-    win.KPTURouter?.go?.('basket', {source: 'delegated'});
+    const id = note.id, {openNote: openIt} = await import('./source-open.js');
+    await openIt(id, {rt});
   }
   host.addEventListener('click', event => {
     const b = event.target.closest?.('button');

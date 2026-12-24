@@ -91,6 +91,10 @@
   /* 돌아보기 보고서(요청 4182, 시안 docs/design/approved/review-report.html): 혼자 읽는 한 장이라 글이 크다. 맨 위 제목·묶음 제목은 화면 칸 폭(cqw)을 따라 커진다. */
   --ds-report-title:clamp(28px,7.4cqw,50px);--ds-report-h2:clamp(22px,5.6cqw,30px);--ds-report-h3:22px;--ds-report-quote:20px;--ds-report-lead:18px;--ds-report-body:16px;--ds-report-note:14px;--ds-report-small:13px;
   --ds-report-day-word:clamp(11px,2.9cqw,15px);
+  /* 돌아보기 모음의 잡지 표지·보는 모드(요청 4878, docs/design/approved/review-keep.md). 표지 글자는 표지 한 장의 폭(cqw)을 따라 커진다. 색은 사진 없는 표지의 바탕(테마와 상관없이 고정). */
+  --ds-cover-mast:clamp(14px,8cqw,36px);--ds-cover-mast-month:clamp(30px,15cqw,84px);--ds-cover-title:clamp(19px,11.4cqw,64px);--ds-cover-title-month:clamp(24px,9.6cqw,64px);--ds-cover-title-plain:clamp(24px,14cqw,96px);--ds-cover-sub:clamp(14px,4.4cqw,20px);--ds-cover-line:clamp(11.5px,3.7cqw,17px);
+  --ds-cover-ink:#fbf8ef;--ds-cover-0:#7a3f2e;--ds-cover-1:#2f4d57;--ds-cover-2:#4c5530;--ds-cover-3:#5b4766;--ds-cover-4:#76551f;--ds-cover-5:#34424f;--ds-cover-6:#5e2f3a;
+  --ds-mag-body:17px;--ds-mag-body-wide:18px;--ds-mag-h2:clamp(28px,8cqw,42px);--ds-mag-quote:24px;
   /* MENU-폰막대(요청 4123번): 폰 하단바는 숨긴 메뉴 뺀 모든 메뉴(+[메뉴], 기본 8칸)라 412px에서 칸 폭 약 51px — 칸 이름 11px·그림 둘레 가로 8px로 '조직·사업'도 한 줄. */
   --ds-tab-text:11px;--ds-tab-icon-pad-x:8px;
   /* S87-09 보드 노트·파일 카드(A안, docs/design/approved/board-card-A.md): 제목 14px · 아이콘 18px · 노트 아이콘 남색 선 · 고른 카드 연한 남색 바탕. 카드 기본 폭·높이(210×40)는 note-board-model.mjs CARD_W×CARD_H와 같다. */

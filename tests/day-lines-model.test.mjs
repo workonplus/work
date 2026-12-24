@@ -84,3 +84,44 @@ test('save path: the day\'s diary row gets the new line (with its doc); a photo 
   await assert.rejects(m.changeWorkDay({day:'2026-10-06', row:bold, change:m.editLine(0, '굵게', '고침')}, rt), e => e.code === 'line_formatted');
   assert.equal(rt.calls.length, 0);
 });
+
+// 요청 #4965: 맨 끝에 한 줄 더하기는 사진·서식 줄이 있어도 되고, 있던 블록과 글자는 하나도 바뀌지 않는다.
+const photo = {type:'image', attrs:{src:'drive:FAKE_photo_1', alt:'가짜 사진', width:240}};
+const rich = () => [P('가짜 첫 줄'), photo,
+  {type:'photo_row', content:[{type:'image', attrs:{src:'drive:FAKE_photo_2'}}, {type:'image', attrs:{src:'drive:FAKE_photo_3'}}]},
+  {type:'heading', attrs:{level:2}, content:[{type:'text', text:'가짜 제목'}]},
+  {type:'paragraph', attrs:{style:'body2'}, content:[{type:'text', text:'굵은 가짜', marks:[{type:'strong'}]}]},
+  {type:'bullet_list', content:[{type:'list_item', content:[P('가짜 항목')]}]}];
+const append = (row, text) => { const before = dayLines(row); return applyDayLines(row, before, [...before, text]); };
+
+test('append at the end keeps every block and letter: photos and formats, raw text with or without the photo lines', () => {
+  const whole = docRow(...rich());
+  // 저장된 글자가 doc에서 뽑은 것과 같은 날, 사진 줄이 글자에 없는 날, 글자 줄이 더 적은 날.
+  for (const raw_text of [whole.raw_text, '가짜 첫 줄\n\n가짜 제목\n\n굵은 가짜\n\n- 가짜 항목', '가짜 첫 줄', ' ']) {
+    const row = {...whole, raw_text};
+    const frozen = JSON.stringify(row.doc);
+    const out = append(row, '더한 가짜');
+    assert.equal(JSON.stringify(row.doc), frozen, '받은 행은 그대로');
+    assert.equal(JSON.stringify(out.doc.doc.content.slice(0, -1)), JSON.stringify(row.doc.doc.content), '있던 블록은 글자 하나 안 바뀜');
+    assert.deepEqual(out.doc.doc.content.at(-1), P('더한 가짜'));
+    assert.equal(out.doc.v, 'ed1');
+    assert.equal(out.raw_text, raw_text.trim() ? `${raw_text}\n\n더한 가짜` : '더한 가짜');
+  }
+  assert.equal(append(whole, '더한 가짜').raw_text, toPlain(append(whole, '더한 가짜').doc), '평소에는 글자와 doc이 같은 모양');
+});
+
+test('editing or removing an existing line is still refused when the lines of a formatted day cannot be matched', () => {
+  const row = {...docRow(...rich()), raw_text:'가짜 첫 줄\n가짜 제목'}, before = dayLines(row);
+  assert.throws(() => applyDayLines(row, before, ['고친 첫 줄', '가짜 제목']), e => e.code === 'line_formatted');
+  assert.throws(() => applyDayLines(row, before, ['가짜 첫 줄']), e => e.code === 'line_formatted');
+  const full = docRow(...rich()), lines = dayLines(full);
+  assert.throws(() => applyDayLines(full, lines, lines.map(l => (l === '굵은 가짜' ? '고친 가짜' : l))), e => e.code === 'line_formatted');
+});
+
+test('the line just appended can be taken back without touching the photos', () => {
+  const row = docRow(...rich()), added = append(row, '더한 가짜');
+  const next = {...row, ...added}, lines = dayLines(next);
+  const back = applyDayLines(next, lines, lines.slice(0, -1));
+  assert.equal(back.raw_text, row.raw_text);
+  assert.deepEqual(back.doc.doc.content.filter(b => b.type === 'image' || b.type === 'photo_row').length, 2);
+});
