@@ -318,7 +318,7 @@ function readAnswer(d: unknown) {
 // ---- 이번 달 금액(기존 사용량 기록, 호출한 사람 토큰 + 소유자 RLS로 읽음) ----
 async function userCap(workspaceId: string) {
   try { await assertAiUserCap(admin, workspaceId); }
-  catch (e) { if (e instanceof AiCapError) throw new Fail(e.code === 'ai_monthly_cap' ? 'ai_monthly_cap' : 'usage_unavailable'); throw e; }
+  catch (e) { if (e instanceof AiCapError) throw new Fail(e.code === 'ai_off' ? 'ai_off' : e.code === 'ai_monthly_cap' ? 'ai_monthly_cap' : 'usage_unavailable'); throw e; }
 }
 async function monthUsed(userDb: ReturnType<typeof userClient>, workspaceId: string) {
   const { data, error } = await userDb.from('app_ai_external_usage').select('ref,model,input_tokens,audio_tokens,output_tokens')

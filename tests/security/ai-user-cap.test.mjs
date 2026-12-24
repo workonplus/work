@@ -10,7 +10,7 @@ const base={month:'2026-11',exempt:false,cap_krw:3000,openai_input_tokens:0,open
 
 test('judge: OpenAI + Gemini won from the one price table; under / at / over the cap; operator exempt',()=>{
   const at={...base,openai_input_tokens:20_000_000,openai_output_tokens:280_000}; // 2,800 + 196 = 2,996원
-  assert.deepEqual(cap.judgeAiMonth(at),{month:'2026-11',exempt:false,cap_krw:3000,used_krw:2996,capped:false});
+  assert.deepEqual(cap.judgeAiMonth(at),{month:'2026-11',exempt:false,ai_off:false,cap_krw:3000,used_krw:2996,capped:false});
   const g={model:'gemini-3.5-transcribe',input_tokens:10_000,audio_tokens:10_000,output_tokens:0};
   const krwG=prices.geminiKrw(g.model,g.input_tokens,g.audio_tokens,g.output_tokens);
   const over=cap.judgeAiMonth({...at,gemini:[g]});
@@ -24,11 +24,11 @@ test('judge: OpenAI + Gemini won from the one price table; under / at / over the
 });
 
 test('judge: bad shapes are unknown (null) → callers stay closed (usage_unavailable)',async()=>{
-  for(const bad of [null,[],{},{...base,month:'2026-1'},{...base,exempt:'no'},{...base,cap_krw:-1},{...base,cap_krw:1.5},{...base,gemini:null},{...base,gemini:[{}]}])
+  for(const bad of [null,[],{},{...base,month:'2026-1'},{...base,exempt:'no'},{...base,cap_krw:-1},{...base,cap_krw:1.5},{...base,gemini:null},{...base,gemini:[{}]},{...base,ai_off:'yes'},{...base,ai_off:null},{...base,ai_off:true,exempt:true}])
     assert.equal(cap.judgeAiMonth(bad),null,JSON.stringify(bad));
   assert.deepEqual(await cap.checkAiUserCap(async()=>{throw new Error('down');}),{ok:false,status:503,code:'usage_unavailable',message:'AI 사용 기록을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.'});
   const r=await cap.checkAiUserCap(async()=>({...base,openai_input_tokens:30_000_000,cap_krw:12000}));
-  assert.deepEqual(r,{ok:true,month:{month:'2026-11',exempt:false,cap_krw:12000,used_krw:4200,capped:false}});
+  assert.deepEqual(r,{ok:true,month:{month:'2026-11',exempt:false,ai_off:false,cap_krw:12000,used_krw:4200,capped:false}});
 });
 
 test('message: one line with the cap amount; the screen helper recognizes it',async()=>{
@@ -66,18 +66,28 @@ test('news·outside: old news month limit first, then the per-person cap; unread
 
 // 이용자 기능 줄이기(이슈 #5071): DB가 허용 없는 작업공간에 cap_krw 0 + ai_off를 준다. 0을 '한도 없음'이나 기본값(3,000원)으로 읽는 곳이 없어야 한다.
 const OFF={...base,cap_krw:0,ai_off:true};
-test('ai off (cap 0): shared judge, reader, news stop and the screen line all read 0 as 0',async()=>{
-  assert.deepEqual(cap.judgeAiMonth(OFF),{month:'2026-11',exempt:false,cap_krw:0,used_krw:0,capped:true});
+test('ai off: the DB answer ai_off → 403 ai_off everywhere; an old answer without ai_off and cap 0 still reads 0 as 0 (429)',async()=>{
+  assert.deepEqual(cap.judgeAiMonth(OFF),{month:'2026-11',exempt:false,ai_off:true,cap_krw:0,used_krw:0,capped:true});
+  const off={ok:false,status:403,code:'ai_off',message:'이 계정에서는 AI 기능을 쓰지 않아요.'};
+  assert.deepEqual(await cap.checkAiUserCap(async()=>OFF),off);
+  assert.deepEqual(await cap.checkAiUserCap(async()=>({...OFF,cap_krw:3000})),off,'ai_off가 한도 숫자보다 먼저다(한도 표에 줄이 있어도 끔)');
+  await assert.rejects(cap.assertAiUserCap({rpc:async()=>({data:OFF,error:null})},'ws-1'),e=>e.code==='ai_off'&&e.status===403);
+  // DB 적용 전 옛 답(ai_off 칸 없음): 한도 0원은 전처럼 429.
+  const OLD={...base,cap_krw:0};
   const refused={ok:false,status:429,code:'ai_monthly_cap',message:cap.aiCapMessage(0)};
   assert.match(refused.message,/한도\(0원\)/);
-  assert.deepEqual(await cap.checkAiUserCap(async()=>OFF),refused);
-  assert.deepEqual(await cap.checkAiUserCap(async()=>({...OFF,cap_krw:'0'})),refused,'글자 0도 0');
+  assert.deepEqual(await cap.checkAiUserCap(async()=>OLD),refused);
+  assert.deepEqual(await cap.checkAiUserCap(async()=>({...OLD,cap_krw:'0'})),refused,'글자 0도 0');
   // 한도 칸이 비어 와도(null·없음) 열리지 않는다.
   assert.equal((await cap.checkAiUserCap(async()=>({...OFF,cap_krw:null}))).ok,false);
   assert.equal((await cap.checkAiUserCap(async()=>({...OFF,cap_krw:undefined}))).code,'usage_unavailable');
-  await assert.rejects(cap.assertAiUserCap({rpc:async()=>({data:OFF,error:null})},'ws-1'),e=>e.code==='ai_monthly_cap'&&e.status===429);
-  const db={get:async p=>p.startsWith('rpc/')?[OFF]:[],send:async()=>[]};
-  assert.equal(await aiMonthStop(db,'ws-1',Date.parse('2026-11-13T03:00:00Z')),'AI_MONTHLY_CAP');
+  await assert.rejects(cap.assertAiUserCap({rpc:async()=>({data:OLD,error:null})},'ws-1'),e=>e.code==='ai_monthly_cap'&&e.status===429);
+  // 함수가 없거나 읽지 못하면 닫힌 쪽.
+  await assert.rejects(cap.assertAiUserCap({rpc:async()=>({data:null,error:{code:'PGRST202'}})},'ws-1'),e=>e.code==='usage_unavailable'&&e.status===503);
+  for(const row of [OFF,OLD]){
+    const db={get:async p=>p.startsWith('rpc/')?[row]:[],send:async()=>[]};
+    assert.equal(await aiMonthStop(db,'ws-1',Date.parse('2026-11-13T03:00:00Z')),'AI_MONTHLY_CAP');
+  }
   assert.equal(app.isAiCap(refused),true);
   assert.equal(app.aiCapText(refused.message),refused.message,'화면도 0원을 3,000원으로 바꾸지 않는다');
   assert.deepEqual(app.aiMonthLine({ok:true,exempt:false,used_krw:0,cap_krw:0,capped:true}),{text:refused.message,capped:true});
