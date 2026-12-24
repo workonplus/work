@@ -16,7 +16,8 @@ async function calendarReady() {
 export async function openGoogleEvent(id, calendarId) {
   if (!id) return false;
   await calendarReady();
-  window.KPTUCalendarEvents.open(String(id), calendarId || 'primary');
+  // 넓은 화면에서도 이 창은 기록 칸 하나를 쓴다(history): 다른 화면의 겹(노트 등) 위에 뜨므로, 뒤로가기 한 번 = 이 창 닫기(아래 겹이 먼저 닫히지 않게).
+  window.KPTUCalendarEvents.open(String(id), calendarId || 'primary', {history: true});
   return true;
 }
 // BIZ-보고할일정 PR B: 일정 줄의 □(보고할 일정)를 눌렀을 때 — 달력 일정 메뉴 [결과 남기기]와 같은 길(KPTUCalendarEvents.act 'report':

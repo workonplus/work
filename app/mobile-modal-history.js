@@ -90,6 +90,8 @@
   new MutationObserver(list=>{for(const change of list)for(const node of change.addedNodes)if(node.nodeType===1)attach(node)}).observe(document.body,{childList:true,subtree:true});
 
   window.addEventListener('popstate',event=>{
+    // 화면 떠나기 물음창이 떠 있을 때의 뒤로가기는 물음창만 닫는다(#4979, 라우터가 떠난 칸으로 되돌린다): 아래 창은 그대로.
+    if(window.KPTURouter?.staying?.(event))return;
     const open=[...document.querySelectorAll('.modal')].filter(m=>tracks(m)&&isVisible(m)&&m.dataset.kptuHistoryOpen==='1').pop();
     if(!open||event.state?.kptuOverlay===open.id)return;
     const at=Number(open.dataset.kptuHistoryIndex),index=window.navigation?.currentEntry?.index;
