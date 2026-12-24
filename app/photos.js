@@ -2133,7 +2133,7 @@ function openViewer(index, own = null) {
     original:item => (item.kind === 'phone' ? {} : {download:true}), download:downloadOne,
     // PHOTO-정보위치: [정보] '위치' 줄(폰 폴더·원드라이브 폴더·구글 드라이브 폴더), 누르면 [폴더]에서 그 폴더.
     location:photoLocation,
-    // PHOTO-더하기 P5(요청 4180번 ①-6): 사진 바로 아래 '그 무렵' 한 줄(그날 일정·사업 보고·조직 기록·하루 기록). 운영자 작업공간만(photo_people, #5071) — 아니면 줄 자리도 없다.
+    // PHOTO-더하기 P5(요청 4180번 ①-6): 사진 바로 아래 '그 무렵' 한 줄(그날 일정·사업 보고·조직 기록·하루 기록). 운영자 작업공간만(photo_people, 요청 5071번) — 아니면 줄 자리도 없다.
     near:nearOn() ? {rows:item => nearReader().then(n => n.rows(item)), open:(row, item) => nearReader().then(n => n.open(row, item))} : null,
     // S73-140 PHOTO-정보찾는말: [정보] '찾는 말' 줄(읽기는 photo-words.js 한 곳). 칩을 누르면 그 낱말로 사진 찾기(맨 위 '사진에서 찾기'와 같은 길).
     words:item => (wordTarget(item) ? readWordsWithCopies(item) : null), findWord:findByWord,
