@@ -627,7 +627,9 @@ async function enabledMedia(db: Db): Promise<Map<string, string[]>> {
   return (await mediaPlan(db)).on;
 }
 async function mediaPlan(db: Db): Promise<{ on: Map<string, string[]>; missing: Map<string, string[]> }> {
-  const rows = await db.get(`app_outside_sources?source_key=like.news-*&enabled=is.true&select=workspace_id,source_key&limit=5000`);
+  // 나가는 데이터 10(요청 #4954): news- 줄을 한 번만 읽는다. 전에는 켠 줄을 읽고, 바로 아래에서 같은 줄을 켬·끔 가리지 않고 한 번 더 읽었다(매체 일마다 두 번).
+  const sources = await db.get(`app_outside_sources?source_key=like.news-*&select=workspace_id,source_key,enabled&limit=5000`);
+  const rows = sources.filter((r) => r.enabled === true);
   const on = new Map<string, string[]>(), missing = new Map<string, string[]>();
   // NEWS-운영자만(S63-03): 'outside' 키가 없는 작업공간은 켠 매체·키워드가 남아 있어도 수집 대상이 아니다(줄은 지우지 않음 — 다시 열 때 그대로).
   const allowedWs = await newsWs(db);
@@ -643,7 +645,7 @@ async function mediaPlan(db: Db): Promise<{ on: Map<string, string[]>; missing: 
   if (defaults.length) {
     // 켬·끔 상관없이 이미 있는 news- 줄(끈 줄이 있으면 기본 켬을 적용하지 않음) + 키워드가 있는 작업공간 = 뉴스를 쓰는 작업공간.
     const has = new Set<string>(), users = new Set<string>();
-    for (const r of await db.get(`app_outside_sources?source_key=like.news-*&select=workspace_id,source_key&limit=5000`)) {
+    for (const r of sources) {
       const w = String(r.workspace_id);
       if (!UUID.test(w) || !newsAllowed(w, allowedWs)) continue;
       users.add(w); has.add(`${w}|${String(r.source_key)}`);
