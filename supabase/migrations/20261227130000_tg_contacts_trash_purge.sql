@@ -25,8 +25,8 @@ begin
      or coalesce(current_setting('cron.timezone', true), '') not in ('GMT', 'UTC', 'Etc/UTC')
      or exists (select 1 from cron.job where jobname = 'web2_tg_contacts_purge')
      or to_regclass('public.app_tg_contacts') is null
-     or (select count(*) from pg_attribute where attrelid = to_regclass('public.app_tg_contacts') and attname = 'deleted_at'
-           and atttypid = 'timestamptz'::regtype and not attisdropped) <> 1
+     or (select count(*) from pg_attribute where attrelid = to_regclass('public.app_tg_contacts') and attname in ('deleted_at', 'updated_at')
+           and atttypid = 'timestamptz'::regtype and not attisdropped) <> 2
      -- 이 표를 가리키는 외래키가 생겼으면(지우기가 딸린 줄을 건드리게 되면) 멈춘다.
      or exists (select 1 from pg_constraint where contype = 'f' and confrelid = to_regclass('public.app_tg_contacts')) then
     raise exception 'TG_CONTACTS_PURGE_PREREQUISITE_CHANGED: already applied, function or job exists, pg_cron or the contacts table differs; stop';
@@ -49,6 +49,8 @@ begin
   delete from public.app_tg_contacts c
    where c.id in (select x.id from public.app_tg_contacts x
                    where x.deleted_at is not null and x.deleted_at < pg_catalog.now() - interval '30 days'
+                     -- deleted_at은 화면(기기 시각)이 넣는다. 기기 날짜가 틀려도 서버 시각(updated_at, 바뀔 때마다 트리거가 올림)으로 30일이 지나야 지운다.
+                     and x.updated_at < pg_catalog.now() - interval '30 days'
                    order by x.deleted_at, x.id limit 500 for update skip locked);
   get diagnostics v_n = row_count;
   return v_n;

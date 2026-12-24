@@ -35,7 +35,7 @@ const setup=`
     $f$ begin delete from cron.job where jobname=job_name; if not found then raise exception 'could not find valid entry for job %', job_name; end if; return true; end $f$;
   select cron.schedule('web2_feed_tick','* * * * *','select 1');
   select cron.schedule('web2_trash_auto_purge','27 19 * * *','select 2');
-  create table public.app_tg_contacts(id uuid primary key default gen_random_uuid(), workspace_id uuid not null, kind text not null default 'person', name text, deleted_at timestamptz);
+  create table public.app_tg_contacts(id uuid primary key default gen_random_uuid(), workspace_id uuid not null, kind text not null default 'person', name text, updated_at timestamptz not null default now(), deleted_at timestamptz);
   alter table public.app_tg_contacts enable row level security;
   create table public.app_tg_send_items(id bigserial primary key, contact_id uuid);`;
 
@@ -55,7 +55,7 @@ test('tg contacts trash purge: plan, guards, apply deletes nothing, job removes 
   const run=async sql=>{const c=await pool.connect();try{return await c.query(sql);}catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}};
   const snap=async()=>(await pool.query(snapshot)).rows.map(r=>[r.kind,r.name,r.definition].join(' | ')).join('\n');
   const WS='a0000000-0000-4000-8000-000000000001';
-  const add=(label,ago)=>pool.query(`insert into public.app_tg_contacts(workspace_id,name,deleted_at) values($1,$2,${ago===null?'null':`now()-interval '${ago}'`}) returning id`,[WS,label]).then(r=>r.rows[0].id);
+  const add=(label,ago)=>pool.query(`insert into public.app_tg_contacts(workspace_id,name,deleted_at,updated_at) values($1,$2,${ago===null?'null,now()':`now()-interval '${ago}',now()-interval '${ago}'`}) returning id`,[WS,label]).then(r=>r.rows[0].id);
   const names=async()=>(await pool.query('select name from public.app_tg_contacts order by name')).rows.map(r=>r.name);
 
   await t.test('files: approved plan for apply and dry-run, one schedule, nothing widened, summary 3 lines',()=>{
@@ -106,7 +106,11 @@ test('tg contacts trash purge: plan, guards, apply deletes nothing, job removes 
    assert.deepEqual(await names(),['가상 살아 있는 줄','가상 휴지통 29일']);
    assert.equal((await pool.query('select count(*)::int n from public.app_tg_send_items')).rows[0].n,1,'보낸 기록은 그대로');
    assert.equal((await pool.query(cmd)).rows[0].app_tg_contacts_trash_purge,0);
-   await pool.query(`insert into public.app_tg_contacts(workspace_id,name,deleted_at) select $1,'가상 묶음',now()-interval '40 days' from generate_series(1,520)`,[WS]);
+   // 기기 날짜가 틀려 옛 날짜로 휴지통에 들어온 줄: 서버 시각으로 방금이면 지우지 않는다.
+   const wrong=(await pool.query("insert into public.app_tg_contacts(workspace_id,name,deleted_at,updated_at) values($1,'가상 틀린 날짜',now()-interval '90 days',now()) returning id",[WS])).rows[0].id;
+   assert.equal((await pool.query(cmd)).rows[0].app_tg_contacts_trash_purge,0);
+   await pool.query('delete from public.app_tg_contacts where id=$1',[wrong]);
+   await pool.query(`insert into public.app_tg_contacts(workspace_id,name,deleted_at,updated_at) select $1,'가상 묶음',now()-interval '40 days',now()-interval '40 days' from generate_series(1,520)`,[WS]);
    assert.equal((await pool.query(cmd)).rows[0].app_tg_contacts_trash_purge,500);
    assert.equal((await pool.query(cmd)).rows[0].app_tg_contacts_trash_purge,20);
    assert.deepEqual(await names(),['가상 살아 있는 줄','가상 휴지통 29일']);
