@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { asUser } from './helpers/session-login.mjs';
 import { notePropsFixture, propsEditor as editor, openPropsEditor as openEditor, propsSettled as settled, U } from './helpers/note-props-fixture.mjs';
 import { OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 // NTP-내틀(요청 4332번, 설계 docs/design/note-prop-templates.md 1절): 폴더 ⋯ [속성 칸…] 창의 [내 틀로 저장] → 이름, [틀로 시작 ▾]에 미리 넣은 틀 + 내 틀,
@@ -103,6 +104,7 @@ test('같은 이름으로 다시 저장하면 한 번 묻고 그 틀을 지금 �
 
 for (const width of [412, 1280]) {
   test(`운영자 작업공간이 아니면 내 틀 단추·줄이 없고 서버에 묻지도 않는다 — 미리 넣은 틀은 지금처럼 (${width})`, async ({ page }) => {
+    asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
     const f = await notePropsFixture(page, width, { defs: { 3: DEF() }, templates: [{ id: U(801), name: '보이면 안 되는 틀', props: [{ name: '칸', type: 'text' }] }] });
     await openEditor(page, U(3));
     await expect(editor(page).locator('[data-np-ed-tpl-save], [data-np-ed-mine]')).toHaveCount(0);

@@ -2,6 +2,7 @@
 // ① 받는 사람 화면(share/board.js): 캔버스 한 장, 글자는 글자로만(스크립트 실행 없음), 붙인 노트는 제목만, 닫힌 링크 안내, 기기 저장·다른 요청 없음.
 // ② 공유 창(app/note-board-share.js): 보드 ⋯ [공유] → 기한·전화번호·사진 고르기 → 서버에는 보드 번호·기한·켠 글자·사진 짝·그려진 자리(숫자)만 간다.
 import { test, expect } from '@playwright/test';
+import { asUser } from './helpers/session-login.mjs';
 import { testOrigin } from './helpers/test-origin.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { chooseBasketKind } from './helpers/basket-kind.mjs';
@@ -96,6 +97,7 @@ async function ownerBoard(page, size, features = ['calls', 'full_app']) {
   const errors = [], media = [];
   page.on('pageerror', e => errors.push(e.message));
   await installViewPrefsServer(page, { note_boards: [{ id: BID, name: '가상 보드' }], note_board: BID });
+  if (!features.includes('full_app')) asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
   await openHome(page, { features }); // 운영자 작업공간 전용: 전체 기능 키(full_app)가 있는 계정
   const row = (rid, title, extra = {}) => ({ id: rid, workspace_id: 'w', kind: 'note', title, raw_text: title + '\n본문', occurred_at: '2026-10-10T01:00:00Z', created_at: '2026-10-10T01:00:00Z', updated_at: '2026-10-10T01:00:00Z', archived_at: null, ai_export_allowed: true, attachments: [], metadata: { boards: { [BID]: { x: 40, y: 40, r: 0, z: 1 } } }, ...extra });
   const rows = [row(id(1), '붙인 노트'), row(id(2), '칠판 사진', { raw_text: '', attachments: [{ drive_file_id: 'pm1', mime_type: 'image/png', file_name: 'b.png', size_bytes: 3 }], metadata: { boards: { [BID]: { x: 420, y: 120, r: 0, z: 2, w: 160, h: 120 } } } })];

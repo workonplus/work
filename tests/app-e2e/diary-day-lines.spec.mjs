@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { asUser } from './helpers/session-login.mjs';
 import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 import { fingerIfPhone } from './helpers/finger.mjs';
 import { fingerScroll } from './helpers/finger-scroll.mjs';
@@ -27,6 +28,7 @@ async function fixture(page, { width, hold = false, full = true }) {
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) state.errors.push(m.text()); });
   await page.setViewportSize({ width, height: 900 });
   await fingerIfPhone(page, width);
+  if (!full) asUser(page); // 시험 계정은 기본이 전체 기능(full_app)이라, 없는 계정은 따로 밝힌다
   await openHome(page, { features: full ? [...OPERATOR_MENU_FEATURES, 'full_app'] : OPERATOR_MENU_FEATURES });
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes', r => r.fulfill({ json: [] }));
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_diary_stars', r => r.fulfill({ json: [] }));
