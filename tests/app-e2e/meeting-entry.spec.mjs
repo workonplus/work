@@ -1105,8 +1105,9 @@ test('changing a meeting project leaves existing Google follow-up links untouche
     }
     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify([current])});
   });
-  let setLinksCalls=0;
-  await page.route(`${SB}/rest/v1/rpc/app_meeting_set_links`,route=>{setLinksCalls++;return route.fulfill({status:404,contentType:'application/json',body:JSON.stringify({code:'PGRST202',message:'Could not find the function public.app_meeting_set_links'})})});
+  // 앱 점검 10: '저장 함수가 없는 서버 → 옛 project_id 칸에 대신 저장' 대비를 걷었다. 연결은 저장 함수 한 번으로만 바뀐다(받은 곳을 적고 성공으로 답한다).
+  const setLinks=[];
+  await page.route(`${SB}/rest/v1/rpc/app_meeting_set_links`,route=>{setLinks.push(route.request().postDataJSON());return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,updated_at:'2026-10-06T01:00:01Z',created:1,removed:1})})});
   await page.route(`${SB}/functions/v1/google-tasks**`,route=>{
     const action=new URL(route.request().url()).searchParams.get('action');
     if(action==='link'||action==='unlink')linkChanges++;
@@ -1121,8 +1122,10 @@ test('changing a meeting project leaves existing Google follow-up links untouche
   await page.locator('#mrdEditPlaces').click();await openFolds(page.locator('#reportPlacesSheet'));await page.locator('#reportPlacesSheet [data-sheet-value]').filter({hasText:/하위/}).first().click();await page.locator('#reportPlacesSheet').getByRole('button',{name:'저장',exact:true}).click();
   await page.locator('#mrdSaveEdit').click();
   await expect(page.locator('#mrdTasks [data-mrd-task="existing"]')).toBeVisible();
-  await expect.poll(()=>current.project_id).toBe('child');
-  expect(setLinksCalls).toBe(1);
+  await expect.poll(()=>setLinks.length).toBe(1);
+  expect(setLinks[0].p_meeting_id).toBe(current.id);
+  expect(setLinks[0].p_targets).toEqual([{kind:'project',target_id:'child'}]);
+  expect(current.project_id).toBe(meeting.project_id); // 옛 칸에 대신 쓰지 않는다(연결은 저장 함수가 맡는다)
   await expect(page.locator('#mrdEditor')).toBeHidden();
   expect(linkedReads).toBe(readsBeforeSave);
   expect(linkChanges).toBe(0);
