@@ -13,6 +13,8 @@ export const LINK_KINDS = Object.freeze({
   meeting: {tag: '사업', tone: 'project', sub: '보고', name: word('사업 보고')},
   document: {tag: '파일', tone: 'document', sub: '', name: '파일'},
   event: {tag: '일정', tone: 'event', sub: '', name: '일정'},
+  // 저장한 글 한 줄(요청 #4325 12/23 더함, 설계 14절). 직접 쓴 글은 노트와 같은 기록이라 '노트'로 보인다(서버가 바꿔 저장).
+  reading: {tag: '저장', tone: 'reading', sub: '', name: '저장한 글'},
 });
 
 export function kindTagHtml(kind) {

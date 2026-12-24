@@ -13,12 +13,15 @@ test('꼬리표는 두 글자이고 조직 기록·사업 보고는 조직·사�
     assert.equal(LINK_KINDS[sub].sub, word);
   }
   assert.equal(kindTagHtml('project'), '<span class="link-kind" data-link-kind="project">사업</span>');
+  // 저장한 글 한 줄(설계 14절): 꼬리표 '저장', 칩 이름은 '저장한 글'.
+  assert.deepEqual([LINK_KINDS.reading.tag, LINK_KINDS.reading.name, LINK_KINDS.reading.tone], ['저장', '저장한 글', 'reading']);
+  assert.match(readFileSync(new URL('../app/ui-standard.css', import.meta.url), 'utf8'), /\.link-kind\[data-link-kind="reading"\]\{ background:var\(--ds-kind-task-soft\); color:var\(--ds-kind-task-ink\); \}/);
   assert.equal(kindTagHtml('nothing'), '');
 });
 
 test('꼬리표 낱말은 용어 기준표에 있다', () => {
   const words = readFileSync(new URL('../docs/design/ui-words.md', import.meta.url), 'utf8');
-  for (const want of ['**밑줄 · 메모 · 노트 · 조직 · 사업 · 파일 · 일정**', '**놓인 곳**']) assert.ok(words.includes(want), want);
+  for (const want of ['**밑줄 · 메모 · 노트 · 조직 · 사업 · 파일 · 일정**', '**놓인 곳**', '줄 꼬리표 **저장**', '칩 **저장한 글**', '**지워진 글**']) assert.ok(words.includes(want), want);
 });
 
 test('놓인 곳: 확정 줄의 조직·사업만, 조직 먼저, 같은 곳 한 번, 이름 없는 줄 빼고, 보관한 사업은 못 연다', () => {

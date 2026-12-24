@@ -1,7 +1,7 @@
 // LINK-서로연결 1단계 화면(요청 #4325): app/link-model.mjs — 저장 자리 가르기·두 표 합치기·줄 글자. 이름은 지어낸 것.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {endpointOfNote, recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, rowTitle, linkErrorText} from '../app/link-model.mjs';
+import {endpointOfNote, endpointOfReading, gatherGroups, secondRows, secondAsk, GATHER_ORDER, recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, rowTitle, linkErrorText} from '../app/link-model.mjs';
 
 const note = ref => ({type: 'note', ref}), meet = ref => ({type: 'meeting', ref});
 
@@ -35,4 +35,40 @@ test('줄 글자: 밑줄은 그 글, 지워진 것·잠긴 것·제목 없음', 
 test('오류 글', () => {
   assert.match(linkErrorText({message: 'TIE_NOT_FOUND'}), /찾지 못했어요/);
   assert.match(linkErrorText({message: 'x'}), /연결하지 못했어요/);
+});
+
+// 저장한 글 끝점(설계 14절): 직접 쓴 글은 그 노트와 같은 기록, 나머지는 저장한 글 한 줄. 노트 ↔ 저장한 글은 새 연결 표로 간다.
+test('저장한 글 줄의 끝점과 줄 글자', () => {
+  assert.deepEqual(endpointOfReading({id: 'r1', origin: 'direct', note_id: null}), {type: 'reading', ref: 'r1'});
+  assert.deepEqual(endpointOfReading({id: 'r2', origin: 'note', note_id: 'n9'}), {type: 'note', ref: 'n9'});
+  assert.deepEqual(endpointOfReading({id: 'r3', origin: 'news', news_article_id: 'a1'}), {type: 'reading', ref: 'r3'});
+  assert.equal(endpointOfReading(null), null);
+  assert.equal(recordLinkPair({type: 'note', ref: 'n'}, {type: 'reading', ref: 'r'}), null);
+  assert.equal(rowTitle({type: 'reading', state: 'live', title: '가상 글'}), '가상 글');
+  assert.equal(rowTitle({type: 'reading', state: 'gone', title: '가상 글'}), '지워진 글 · 가상 글');
+  assert.equal(rowTitle({type: 'reading', state: 'live', title: ''}), '제목 없음');
+});
+
+// 연결 모아 보기(설계 5-1·15절): 종류별 묶음과 한 다리 건너.
+test('모아 보기: 정한 차례의 묶음(빈 묶음 없음), 모르는 종류는 맨 뒤', () => {
+  const rows = [{type: 'note', ref: 'n1'}, {type: 'event', ref: 'e1'}, {type: 'highlight', ref: 'h1'}, {type: 'note', ref: 'n2'}, {type: 'record_link', ref: 'x'}, {type: 'reading', ref: 'r1'}];
+  assert.deepEqual(gatherGroups(rows).map(g => [g.type, g.rows.map(r => r.ref)]), [['highlight', ['h1']], ['note', ['n1', 'n2']], ['reading', ['r1']], ['event', ['e1']], ['record_link', ['x']]]);
+  assert.deepEqual(gatherGroups([]), []);
+  assert.deepEqual(GATHER_ORDER, ['highlight', 'memo', 'note', 'org_record', 'meeting', 'document', 'reading', 'event']);
+});
+
+test('한 다리 건너: 나 자신·바로 이어진 것은 빼고 같은 상대는 한 번, 지워진 줄·일정은 묻지 않는다', () => {
+  const me = {type: 'note', ref: 'n1'};
+  const first = [{type: 'org_record', ref: 'u1', state: 'live'}, {type: 'reading', ref: 'r1', state: 'live'}, {type: 'highlight', ref: 'h9', state: 'gone'}, {type: 'event', ref: 'e1', state: 'event'}];
+  assert.deepEqual(secondAsk(first), [{type: 'org_record', ref: 'u1'}, {type: 'reading', ref: 'r1'}]);
+  const tie = (id, forEnd, other) => ({id, for: forEnd, other: {state: 'live', title: other.ref, ...other}, origin: 'manual', started: true});
+  const ties = [
+    tie('t1', first[0], {type: 'note', ref: 'N1'}), // 나 자신(대소문자 무시)
+    tie('t2', first[0], {type: 'note', ref: 'n2'}),
+    tie('t3', first[1], {type: 'note', ref: 'n2'}), // 같은 상대 한 번
+    tie('t4', first[1], {type: 'org_record', ref: 'u1'}), // 바로 이어진 것
+    tie('t5', first[1], {type: 'meeting', ref: 'm1'}),
+  ];
+  assert.deepEqual(secondRows(me, first, ties).map(r => [r.key, r.id]), [['note:n2', 't2'], ['meeting:m1', 't5']]);
+  assert.deepEqual(secondRows(me, first, []), []);
 });

@@ -28,9 +28,13 @@ function project(row,select){
   return out;
 }
 
-export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],events=[],readFail=false,locks=null}={}){
+// 저장한 글 한 줄(가짜). 본문은 select에 body가 있을 때만 나간다(project).
+export const reading=(id,title,over={})=>({id,workspace_id:'w',url:`https://example.com/${id.slice(-4)}`,title,site:'example.com',saved_at:stamp,read_at:stamp,body:`${title} 첫 문단\n\n둘째 문단`,body_state:'ok',body_at:stamp,business_area_id:null,folder_id:null,origin:'direct',news_article_id:null,outside_article_id:null,note_id:null,deleted_at:null,updated_at:stamp,...over});
+
+// readings = 저장한 글 줄(있을 때만 그 표를 흉내 낸다). features = 서버 허용 기능 목록([] = 운영자가 아닌 계정). lateReading = 서버가 아직 저장한 글을 끝점으로 받지 않는 때(끝점 보강 DB 적용 전).
+export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],events=[],readings=null,lateReading=false,features=null,readFail=false,locks=null}={}){
   await page.setViewportSize({width,height:width>900?800:900});
-  await openHome(page);
+  await openHome(page,features?{features}:undefined); // features = 운영자 기능 목록(없으면 운영자 계정 기본)
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const db={
     ties:ties.map((t,i)=>({id:U('a',i+1),origin:'manual',...t})),
@@ -45,6 +49,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
     app_meetings:[meeting(R1,'가상 교섭 회의'),meeting(R2,'가상 다른 회의')],
     app_spaces:[{id:P1,workspace_id:'w',owner_id:'home-test',created_by:'home-test',name:'가상 임금 교섭',status:'active',visibility:'private',sort_order:10,parent_id:null,created_at:stamp,updated_at:stamp,metadata:{project_system:'v2'}}],
     app_documents:[{id:D1,workspace_id:'w',title:'가상 초안 파일',file_name:'draft.pdf',deleted_at:null,created_at:stamp}],
+    ...(readings?{app_reading_items:[...readings]}:{}),
     app_news_highlights:[...highlights],app_memos:[...memos],app_project_modules:[],app_project_workstreams:[],app_project_progress_updates:[],app_project_milestones:[],app_project_comments:[],
   };
   const one=(type,ref)=>{
@@ -52,6 +57,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
     if(type==='meeting'){const m=tables.app_meetings.find(x=>x.id===ref);return m&&{title:m.title,state:'live'};}
     if(type==='org_record'){const u=tables.app_suborganization_updates.find(x=>x.id===ref);return u&&{title:'가상지부 · '+u.raw_text,state:'live'};}
     if(type==='document'){const d=tables.app_documents.find(x=>x.id===ref);return d&&{title:d.title,state:'live'};}
+    if(type==='reading'){const r=tables.app_reading_items?.find(x=>x.id===ref);return r&&{title:r.title||r.site||r.url,state:r.deleted_at?'trash':'live'};}
     if(type==='highlight'){const h=tables.app_news_highlights.find(x=>x.id===ref);return h&&{title:h.source_title||null,quote:h.quote,home_type:h.source_type,home_ref:h.source_id,state:'live'};}
     if(type==='memo'){const m=tables.app_memos.find(x=>x.id===ref);return m&&{title:m.target_title||null,quote:m.body,home_type:m.target_type,home_ref:m.target_id,state:'live'};}
     return null;
@@ -61,6 +67,7 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
   await page.route(SB+'/rest/v1/rpc/app_ties_read',async route=>{
     if(db.fail)return route.fulfill({status:500,json:{message:'QA failure'}});
     const refs=route.request().postDataJSON().p_refs,rows=[];
+    if(lateReading&&refs.some(r=>r.type==='reading'))return route.fulfill({status:400,json:{code:'22023',message:'TIE_BAD_INPUT'}});
     for(const me of refs)for(const t of db.ties){
       const [a,b]=ends(t),mine=same(a,me)?a:same(b,me)?b:null;if(!mine)continue;
       const other=mine===a?b:a,now=one(other.type,other.ref);
