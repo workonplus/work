@@ -957,6 +957,9 @@ jobs:
       - name: Check public privacy page matches requested Google scopes (MULTI D4)
         run: node --test tests/about-privacy-page.test.mjs
 
+      - name: Check Telegram bot DB files (TGBOT)
+        run: node --test tests/tg-bot-db.test.mjs
+
       - name: Check public contact mail is the service mail and no personal mail is in the repository (ABOUT-문의메일안내문고침)
         run: node --test tests/about-contact-mail.test.mjs
 
