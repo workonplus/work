@@ -744,8 +744,13 @@ object PhotoPeopleRules {
      *    얼굴 고치기가 되지 않으면 묶음 줄을 지우지 않는다(지우면 얼굴이 자리 없는 얼굴이 되어 숨긴 묶음이 다시 나온다).
      * 2. 자리 없는 얼굴: '아님' 짝을 받아 다시 견주고 자리를 준다. 가리킨 사람·묶음이 방금 없어졌으면(Stale) 목록을 다시 받아 남은 얼굴만 한 번 더.
      * 서버가 줄을 받지 않으면(Rejected) 이번 정리는 건너뛴다(Ok — 사진 훑기를 막지 않는다. 다음 실행이 다시 해 본다).
+     * 잠깐 실패(Failed)는 그대로 돌려준다 — 부른 쪽(작업)은 적어만 두고 사진 훑기를 이어 간다. 로그인 풀림·서버 거절(403)만 실행을 멈춘다.
      */
-    fun tidy(nowMs: Long, holder: Array<Known?>, newId: () -> String, call: (Ask) -> Reply): Sent {
+    fun tidy(nowMs: Long, holder: Array<Known?>, newId: () -> String, call: (Ask) -> Reply): Sent =
+        // 읽기까지 포함해 서버가 요청을 받지 않으면(400 등 — 서버 표가 아직 옛 모양) 정리만 건너뛴다.
+        tidyOnce(nowMs, holder, newId, call).let { if (it == Sent.Rejected) Sent.Ok else it }
+
+    private fun tidyOnce(nowMs: Long, holder: Array<Known?>, newId: () -> String, call: (Ask) -> Reply): Sent {
         val h = call(Ask("GET", null) { staleHiddenUrl(it, hiddenBefore(nowMs)) to null })
         sent(h).let { if (it != Sent.Ok) return it }
         val stale = (hiddenIds(h.body) ?: return Sent.Failed("shape")).take(TIDY_GROUPS)

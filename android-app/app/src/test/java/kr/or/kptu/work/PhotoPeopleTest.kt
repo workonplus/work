@@ -643,6 +643,10 @@ class PhotoPeopleTest {
                 else -> assertEquals(PhotoPeopleRules.Sent.Ok, r) // 서버가 줄을 받지 않으면 이번 정리만 건너뛴다
             }
         }
+        // 서버가 읽기부터 받지 않으면(400 — 서버 표가 아직 옛 모양) 정리만 건너뛴다: 사진 훑기를 막지 않는다.
+        val old = object { val asks = ArrayList<String>() }
+        assertEquals(PhotoPeopleRules.Sent.Ok, PhotoPeopleRules.tidy(now, arrayOfNulls(1), ::newId) { ask -> old.asks += ask.method; reply(400, """{"code":"42703"}""") })
+        assertEquals(listOf("GET"), old.asks)
         // 읽지 못하면 아무것도 고치지 않는다.
         val broken = TidyServer().also { it.staleHidden = "{}" }
         assertEquals(PhotoPeopleRules.Sent.Failed("shape"), tidy(broken))

@@ -144,8 +144,11 @@ class PhotoPeopleWorker(context: Context, params: WorkerParameters) : Worker(con
         // 2. 묶기 뒷정리(사진을 읽지 않고 서버 줄만): 숨긴 지 10분 지난 묶음 비우기, 자리 없는 얼굴 다시 묶기. 새 사진이 없어도 한다.
         val known = arrayOfNulls<PhotoPeopleRules.Known>(1)
         PhotoPeopleRules.tidy(System.currentTimeMillis(), known, { UUID.randomUUID().toString() }, call).let { sent ->
-            if (sent != PhotoPeopleRules.Sent.Ok) {
-                if (sent is PhotoPeopleRules.Sent.Failed) Log.w(PhotoPeople.TAG, "tidy " + sent.reason)
+            // 잠깐 실패는 적어만 두고 사진 훑기를 이어 간다(정리는 다음 실행이 다시). 로그인 풀림·서버 거절만 여기서 멈춘다.
+            if (sent is PhotoPeopleRules.Sent.Failed) {
+                Log.w(PhotoPeople.TAG, "tidy " + sent.reason)
+                known[0] = null
+            } else if (sent != PhotoPeopleRules.Sent.Ok) {
                 return PhotoPeopleRules.endOf(sent)
             }
         }

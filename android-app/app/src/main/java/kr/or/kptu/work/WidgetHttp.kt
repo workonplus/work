@@ -139,6 +139,8 @@ class OkHttpWidgetHttp(
     /** 한 조각 받기: 200·206의 바이트만, max를 넘으면 IOException. */
     private fun take(request: Request, max: Long): WidgetBytes {
         downClient.newCall(request).execute().use { res ->
+            // 403은 까닭 글(작은 JSON)을 앞 2000바이트까지만 함께 준다 — 부른 쪽이 '계정 전체의 거절'인지 읽어 남은 파일을 묻지 않게(받은 글은 기록하지 않는다).
+            if (res.code == 403) return WidgetBytes(403, try { res.peekBody(2000L).bytes() } catch (_: IOException) { ByteArray(0) }, null)
             if (res.code != 200 && res.code != 206) return WidgetBytes(res.code, ByteArray(0), null)
             val body = res.body ?: return WidgetBytes(res.code, ByteArray(0), null)
             val len = body.contentLength()
