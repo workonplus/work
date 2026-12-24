@@ -21,6 +21,7 @@ import {createServer} from 'node:net';
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import {trackPool,closePool} from './pg-close.mjs';
+import {ensureOwnerOnceFunctions} from './owner-once-fns.mjs';
 import {existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {fixture,OWNER,STRANGER,WS_A,WS_B,PROJECT_A,ORG_A,ORG_B,MEETING_A} from './basket4-fixture.mjs';
@@ -109,6 +110,7 @@ test('agreement mcp read db: plan, apply, gate + feature, input, find (found / n
   const clearLog=()=>pool.query('delete from public.app_mcp_read_log');
   // 앞 단계가 모자라면(봇 DB·합의서 ① 없음) 바꾸지 않고 멈춘다.
   {const c=await pool.connect();try{await assert.rejects(c.query(migration),/AGREEMENT_MCP_READ_PREREQUISITE_CHANGED/);await c.query('rollback');}finally{c.release();}}
+  await ensureOwnerOnceFunctions(pool); // 조항 표 정책의 읽기 조건이 쓰는 '한 번만 묻기' 도우미(20261219060000 원문, 바탕에 있는 것은 그대로)
   // 원문 migration을 적용 차례대로: 봇 DB → 알림 → 지난 약속 단추 열기(쓰기 문지기만) → 합의서 ①.
   for(const [i,v] of ['20261226000000','20261226010000','20261226060000','20261226170000'].entries()){const r=await run('apply',String(9900+i),v);assert.equal(r.ok,true,v+': '+r.summary);}
   // 남의 작업공간(WS_B)에도 같은 일반 연결 줄(없으면 넣는다).

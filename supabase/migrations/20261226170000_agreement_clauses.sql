@@ -37,6 +37,8 @@ begin
            and pg_get_constraintdef(oid) ~ '''subcontract''' and pg_get_constraintdef(oid) !~ '''separate''') <> 1
      or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_is_workspace_owner(uuid)') and prosecdef)
      or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_workspace_has_feature(uuid,text)') and prosecdef)
+     or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_my_owner_workspaces()') and prosecdef and proretset)
+     or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_my_feature_workspaces(text)') and prosecdef and proretset)
      or exists (select 1 from pg_class where oid in (to_regclass('public.app_bargaining_cases'), to_regclass('public.app_bargaining_case_files')) and not relrowsecurity)
      or (select count(*) from pg_policy where polrelid = to_regclass('public.app_bargaining_case_files')
            and polname in ('bargaining_case_files_owner_all', 'bargaining_case_files_feature')) <> 2 then
@@ -119,11 +121,12 @@ grant insert (id, workspace_id, case_file_id, seq, piece_type, chapter, in_adden
 grant update (chapter, in_addendum, article_no, title, topics, topics_by, flag, flag_reason, edited_by_user, updated_at)
   on table public.app_bargaining_clauses to authenticated;
 
+-- 읽기 조건(USING)은 질의마다 한 번만 묻는 꼴로 쓴다(20261220070100과 같은 규칙). 쓰는 줄 확인(WITH CHECK)은 줄마다 그대로.
 create policy bargaining_clauses_owner_all on public.app_bargaining_clauses for all to authenticated
-  using (private.app_is_workspace_owner(workspace_id))
+  using (workspace_id = any (array(select private.app_my_owner_workspaces())))
   with check (private.app_is_workspace_owner(workspace_id));
 create policy bargaining_clauses_feature on public.app_bargaining_clauses as restrictive for all to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'bargaining'))
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('bargaining'))))
   with check (private.app_workspace_has_feature(workspace_id, 'bargaining'));
 
 -- 4) 한 문서의 조항 줄 갈아 끼우기(INVOKER: 주인 + bargaining 정책 그대로).
@@ -208,11 +211,11 @@ begin
      or (select count(*) from pg_policy where polrelid = t) <> 2
      or (select count(*) from pg_policy where polrelid = t and polpermissive and polcmd = '*'
            and polroles = array[to_regrole('authenticated')::oid]
-           and pg_get_expr(polqual, polrelid) = 'private.app_is_workspace_owner(workspace_id)'
+           and pg_get_expr(polqual, polrelid) like '%app_my_owner_workspaces()%' and pg_get_expr(polqual, polrelid) not like '%app_is_workspace_owner%'
            and pg_get_expr(polwithcheck, polrelid) = 'private.app_is_workspace_owner(workspace_id)') <> 1
      or (select count(*) from pg_policy where polrelid = t and not polpermissive and polcmd = '*'
            and polroles = array[to_regrole('authenticated')::oid]
-           and pg_get_expr(polqual, polrelid) = 'private.app_workspace_has_feature(workspace_id, ''bargaining''::text)'
+           and pg_get_expr(polqual, polrelid) like '%app_my_feature_workspaces(''bargaining''::text)%' and pg_get_expr(polqual, polrelid) not like '%app_workspace_has_feature%'
            and pg_get_expr(polwithcheck, polrelid) = 'private.app_workspace_has_feature(workspace_id, ''bargaining''::text)') <> 1
      or exists (select 1 from pg_trigger where tgrelid = t and not tgisinternal)
      or has_column_privilege('anon', 'public.app_bargaining_case_files', 'text_state', 'select')

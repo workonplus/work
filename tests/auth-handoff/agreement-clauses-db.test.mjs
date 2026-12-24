@@ -16,6 +16,7 @@ import pg from 'pg';
 import {trackPool,closePool} from './pg-close.mjs';
 import {fixture,OWNER,STRANGER,WS_A,WS_B,ORG_A,ORG_B} from './basket4-fixture.mjs';
 import {blogPrerequisites} from './blog-tables-fixture.mjs';
+import {ensureOwnerOnceFunctions} from './owner-once-fns.mjs';
 import {prepareMigration,toDryRun} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
 const version='20261226170000',name='agreement_clauses',stem=version+'_'+name;
@@ -42,6 +43,7 @@ test('agreement clauses db: plan, dry-run, apply, owner + feature, replace, shap
  try{
   await cluster.initialise();await cluster.start();pool=trackPool(new pg.Pool({host:'127.0.0.1',port,user:'postgres',password,database:'postgres',ssl:false}));
   await pool.query(fixture);await pool.query(prerequisites);await pool.query(blogPrerequisites);await pool.query(linkTargets);await pool.query(photoPeopleState);
+  await ensureOwnerOnceFunctions(pool); // 조항 표 정책의 읽기 조건이 쓰는 '한 번만 묻기' 도우미(20261219060000 원문)
   const migration=await read('supabase/migrations/'+stem+'.sql');
   const [precheck,postcheck,snapshot,rollbackSQL,summary]=await Promise.all(['precheck.sql','postcheck.sql','snapshot.sql','rollback.sql','summary.md'].map(k=>read('docs/'+stem+'.'+k)));
   const readOnly=async sql=>{const c=await pool.connect();try{await c.query('begin read only');await c.query('set local role supabase_read_only_user');const r=await c.query(sql);await c.query('commit');return r.rows;}catch(e){await c.query('rollback');throw e;}finally{c.release();}};
