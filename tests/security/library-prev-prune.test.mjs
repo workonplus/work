@@ -288,7 +288,8 @@ function keepHarness({ doc: d, role = 'owner', readError = null, updateError = n
   };
   const simple = result => { const b = { select: () => b, eq: () => b, maybeSingle: async () => result(), single: async () => result(), then: (res, rej) => Promise.resolve(result()).then(res, rej) }; return b; };
   const tables = { app_workspace_members: () => simple(() => ({ data: role ? { workspace_id: 'workspace-1', role } : null })), app_documents: documents };
-  const admin = { auth: { getUser: async () => ({ data: { user: { id: 'user-1' } }, error: null }) }, from: t => tables[t]() };
+  // 이슈 #5071: 이 시험의 작업공간은 전체 기능(full_app)이다 — 줄인 작업공간의 거절은 slim-gate-actions.test.mjs·slim-edge-functions.test.mjs가 본다.
+  const admin = { auth: { getUser: async () => ({ data: { user: { id: 'user-1' } }, error: null }) }, from: t => tables[t](), rpc: async fn => (fn === 'app_workspace_is_full' ? { data: true, error: null } : { data: null, error: { message: 'unexpected rpc ' + fn } }) };
   let handler = null;
   const Deno = { env: { get: key => ({ SUPABASE_URL: 'https://sb.example', SUPABASE_SERVICE_ROLE_KEY: 'service', OPENAI_API_KEY: '' }[key]) }, serve: fn => { handler = fn; } };
   new Function('Deno', 'createClient', 'HwpxReader', 'hwpToText', 'readMultipartForm', 'AI_REASONING_TOKEN_HEADROOM', 'DEFAULT_AI_MODEL', 'outputText', 'withReasoning', 'createLibraryPhotoHandler', 'setKeep', 'fetch', 'console', 'fileNameTitle', 'isMeaninglessName', SOURCE)(

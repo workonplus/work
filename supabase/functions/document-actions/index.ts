@@ -7,6 +7,8 @@ import { trashFile, restoreFile } from './file-trash.ts';
 import { sendDevInbox, readDevMade } from './dev-inbox.ts';
 import { briefAction } from './brief.ts';
 import { BriefError } from './brief-run.mjs';
+// 이용자 기능 줄이기(이슈 #5071): 동작 표·판정은 _shared/slim-gate.mjs 한 곳.
+import { createSlimGate, slimAttachedDocument, SLIM_CODE, SLIM_MESSAGE, SLIM_STATUS } from '../_shared/slim-gate.mjs';
 import { withWebCors } from "../_shared/web-cors.ts";
 import { callerOwnerWorkspace, WorkspaceDriveError, workspaceDriveToken } from '../_shared/workspace-drive-token.ts';
 import { safeErrorLog, safeErrorMessage } from "../_shared/safe-error.ts";
@@ -440,19 +442,59 @@ async function readDocumentText(userId: string, body: { document_id?: unknown })
   return { ok: true, status, reason: result.reason };
 }
 
+// ---- 이용자 기능 줄이기(이슈 #5071, docs/design/slim-users.md 3-2) ----
+// 요청 하나에 문 하나. 작업공간은 부른 사람의 owner 작업공간(서버가 정함), 판정은 서버 허용 표(app_workspace_is_full, 서버 키·읽기만).
+// keep 동작은 판정을 읽지 않는다. full 동작과 split 동작의 '업무 자료 줄'은 Drive·DB 쓰기 전에 403 feature_off. 못 읽으면 닫힌 쪽.
+function slimGateFor(userId: string) {
+  let own: Promise<string | null> | null = null;
+  const workspace = () => own ??= callerOwnerWorkspace({ rest: (path: string) => db(path) }, userId);
+  const gate = createSlimGate('document-actions', async () => {
+    const ws = await workspace();
+    return ws ? await db('rpc/app_workspace_is_full', { method: 'POST', body: { p_workspace: ws } }) : false;
+  });
+  // 남기는 기록에 붙은 자료 줄인가: 모두 내 작업공간 자료이고, 줄마다 사업 보고·사업·조직에 이어졌거나 내 노트가 그 파일을 가리킨다.
+  // (지우기 보호 _shared/basket-file-origin.ts의 '노트가 가리킴'과 같은 기준 — 휴지통 노트도 센다.) 하나라도 아니면 false.
+  const attached = async (ids: unknown) => {
+    if (!Array.isArray(ids) || !ids.length || ids.length > DOCUMENTS_MAX || ids.some(v => typeof v !== 'string' || !UUID.test(v)) || new Set(ids).size !== ids.length) return false;
+    const ws = await workspace();
+    if (!ws) return false;
+    const rows = await db(`app_documents?id=in.(${ids.map(encodeURIComponent).join(',')})&workspace_id=eq.${encodeURIComponent(ws)}&select=id,workspace_id,file_id,meeting_id,project_id,organization_id&limit=${ids.length}`);
+    if (!Array.isArray(rows) || rows.length !== ids.length) return false;
+    for (const row of rows) {
+      if (row?.workspace_id !== ws) return false;
+      if (slimAttachedDocument(row)) continue;
+      if (typeof row?.file_id !== 'string' || !DRIVE_ID.test(row.file_id)) return false;
+      const notes = await db(`app_notes?workspace_id=eq.${encodeURIComponent(ws)}&attachments=cs.${encodeURIComponent(JSON.stringify([{ drive_file_id: row.file_id }]))}&select=id&limit=1`);
+      if (!slimAttachedDocument(row, Array.isArray(notes) && notes.length === 1)) return false;
+    }
+    return true;
+  };
+  return { gate, attached };
+}
+const slimRefused = () => json({ error: SLIM_MESSAGE, code: SLIM_CODE }, SLIM_STATUS);
+
 Deno.serve(withWebCors(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
   try {
     const user = await getUser(req);
+    const slim = slimGateFor(user.id);
     if ((req.headers.get('content-type') || '').toLowerCase().startsWith('multipart/form-data')) {
       let form: FormData;
       try { form = await req.formData(); } catch { return json({ error: '저장 요청을 읽지 못했습니다. 아무것도 바꾸지 않았습니다.', code: 'INVALID_REQUEST' }, 400); }
       if (form.get('action') !== 'hwp-overwrite') return json({ error: 'Unknown action' }, 400);
+      if (!(await slim.gate.ok('hwp-overwrite'))) return slimRefused();
       try { return json(await hwpEditFor(user.id).overwrite(user.id, form)); } catch (e) { return hwpFailure(e); }
     }
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action || '');
+    // split 동작(자료 줄을 다루는 이름 바꾸기·휴지통·영구 삭제)은 대상 줄을 서버에서 읽어 가른다. 그 밖은 표대로(표에 없는 동작은 전체 기능만).
+    if (slim.gate.verdict(action) === 'split') {
+      const kept = action === 'rename-file'
+        ? () => body?.target === 'document' ? slim.attached([String(body?.id || '').toLowerCase()]) : Promise.resolve(body?.target === 'note' || body?.target === 'task')
+        : () => slim.attached(action === 'delete' ? [String(body?.document_id || '').toLowerCase()] : body?.document_ids);
+      if (!(await slim.gate.okSplit(action, kept))) return slimRefused();
+    } else if (!(await slim.gate.ok(action))) return slimRefused();
     if (action === 'hwp-open') {
       try {
         const { bytes, info } = await hwpEditFor(user.id).open(user.id, body);
