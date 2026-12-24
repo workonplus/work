@@ -46,6 +46,8 @@ function harness(o = {}) {
   const calls = [];
   let handler, seq = 0;
   const fetchMock = async (url, init = {}) => {
+    // 이슈 #5071: 이 시험의 작업공간은 전체 기능(full_app)이다 — 줄인 작업공간의 거절은 slim-gate-actions.test.mjs·slim-edge-functions.test.mjs가 본다.
+    if (String(url).includes('/rest/v1/rpc/app_workspace_is_full')) return Response.json(true);
     const u = new URL(String(url)), method = init.method || 'GET';
     const headers = new Headers(init.headers);
     calls.push({ host: u.host, path: u.pathname + u.search, method, auth: headers.get('Authorization') || '', body: typeof init.body === 'string' && init.body.startsWith('{') ? JSON.parse(init.body) : String(init.body ?? '') });

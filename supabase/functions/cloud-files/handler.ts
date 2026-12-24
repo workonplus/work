@@ -21,6 +21,7 @@
 //   영구 삭제는 purge 한 곳의 구글 DELETE뿐이고 그 앞에서 휴지통에 있는 내 파일인지 구글에 다시 묻는다(시험이 막음).
 // 토큰은 service role로만 읽고 응답·로그에 싣지 않는다. 임시 받기 주소는 media-url이 그 파일 하나 것만 그 응답 하나에 싣고(로그·DB에는 없음),
 //   다른 응답에는 싣지 않는다. 파일 본문은 저장하지 않는다(중계만).
+import { createSlimGate, slimFullRestReader } from "../_shared/slim-gate.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import { GRAPH, MEDIA_URL_TTL_S, normalizeScopes, safeDownloadUrl, SCOPE as OD_SCOPE, scopeAllowed, validItemId } from "../onedrive-photos/graph.ts";
 import { scopeHas } from "../gdrive-photos/handler.ts";
@@ -339,6 +340,10 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
     log(stage + "_too_many");
     throw new Fail(503, "store_unavailable");
   };
+
+  // 전체 기능(full_app) 판정: 서버 허용 표를 서버 키로 읽는다(app_workspace_is_full, 읽기만). 못 읽으면 닫힌 쪽.
+  const fullGate = (ws: string) => createSlimGate("cloud-files", slimFullRestReader(
+    (path: string, init: RequestInit) => db("full_app", path, init), ws));
 
   // ---- 문: 로그인 → owner(정확히 1개). 연결은 그 작업공간 행으로만(gdToken·odToken) ----
   async function authorize(jwt: string) {
@@ -1430,6 +1435,17 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       log("job_workspace_invalid");
       return;
     }
+    // 이용자 기능 줄이기(이슈 #5071): 줄인 작업공간의 기다리는 클라우드 사이 일은 받지 않고 끝낸다(feature_required, 원본 파일은 그대로).
+    // 판정을 읽지 못한 실행은 아무것도 하지 않는다(줄을 끝내지도 받지도 않음 — 다음 실행이 다시 본다).
+    let full: boolean;
+    try { full = (await db("job_full_app", "rpc/app_workspace_is_full", { method: "POST", body: JSON.stringify({ p_workspace: ws }) })) === true; }
+    catch { log("job_full_app_unknown"); return; }
+    if (!full) {
+      await db("job_slim_end", `${JOBS}?workspace_id=eq.${ws}&origin=eq.cloud&status=in.(queued,running)`, {
+        method: "PATCH", body: JSON.stringify({ status: "failed", error_code: "feature_required", lease_until: null, finished_at: at(), updated_at: at() }),
+      }, "return=minimal");
+      return;
+    }
     for (let n = 0; n <= JOB_ADD_MAX; n++) {
       const next = (await rows("job_next", `${JOBS}?workspace_id=eq.${ws}&origin=eq.cloud&status=in.(queued,running)&select=${JOB_COLUMNS}&order=created_at.asc&limit=1`))[0];
       if (!next) return;
@@ -2323,6 +2339,9 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       if (!b || typeof b !== "object" || Array.isArray(b)) throw new Fail(400, "json_invalid");
       const action = b.action;
       if (typeof action !== "string" || !Object.hasOwn(actions, action)) throw new Fail(400, "action_invalid");
+      // 이용자 기능 줄이기(이슈 #5071): 드라이브 화면·폰 앱 받기/보내기는 전체 기능 작업공간만. 동작 표는 _shared/slim-gate.mjs 한 곳.
+      // 색인·클라우드 읽기·쓰기 전에 거절한다. 판정을 못 읽으면 닫힌 쪽(403).
+      if (!(await fullGate(who.workspaceId).ok(action))) throw new Fail(403, "feature_off");
       return await actions[action]({ workspaceId: who.workspaceId, userId: who.userId, body: b, req });
     } catch (e) {
       if (e instanceof Fail) return json({ ok: false, error: e.code }, e.status);

@@ -25,6 +25,8 @@ function harness(o = {}) {
   const calls = [];
   let handler;
   const fetchMock = async (url, init = {}) => {
+    // 이슈 #5071: 이 시험의 작업공간은 전체 기능(full_app)이다 — 줄인 작업공간의 거절은 slim-gate-actions.test.mjs·slim-edge-functions.test.mjs가 본다.
+    if (String(url).includes('/rest/v1/rpc/app_workspace_is_full')) return Response.json(true);
     const u = new URL(String(url)), method = init.method || 'GET';
     calls.push({ path: u.pathname + u.search, method, body: typeof init.body === 'string' && init.body.startsWith('{') ? JSON.parse(init.body) : init.body });
     if (u.pathname === '/auth/v1/user') return Response.json({ id: 'owner-1' });
@@ -279,8 +281,10 @@ test('register-drive-file: refuses files outside this workspace\'s [파일] inde
   for (const [o, code] of cases) {
     const h = gdHarness(o);
     const r = await link(h, { workspace_id: 'ws-other' }); // 화면이 보낸 작업공간 값은 쓰지 않는다
-    assert.equal(r.status, 400, JSON.stringify(o));
-    assert.equal(r.body.code, code, JSON.stringify(o));
+    // 이슈 #5071: owner 작업공간이 정확히 하나가 아닌 사람은 전체 기능 문에서 먼저 403 feature_off로 닫힌다(전에는 400 FORBIDDEN) — 어느 쪽이든 아무것도 쓰지 않는다.
+    const gated = 'ownerRows' in o;
+    assert.equal(r.status, gated ? 403 : 400, JSON.stringify(o));
+    assert.equal(r.body.code, gated ? 'feature_off' : code, JSON.stringify(o));
     assert.equal(posts(h).length, 0);
     assert.equal(h.calls.some(c => c.path.startsWith('/drive/')), false);
   }

@@ -69,6 +69,8 @@ function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files
     ticks.push({sig:h[TICK_HEADER],body:JSON.parse(init.body)});return ok({ok:true},202);}
    if(u.pathname==='/auth/v1/user'){const t=h.Authorization?.slice(7);return t===JWT?ok({id:USER}):t===JWT2?ok({id:OTHER}):ok({msg:'bad'},401);}
    assert.equal(h.Authorization,'Bearer '+ENV.SUPABASE_SERVICE_ROLE_KEY);
+   // 이용자 기능 줄이기(이슈 #5071): 이 시험의 작업공간은 전체 기능(full_app)이다. 판정 읽기는 서버가 정한 작업공간으로만(줄인 작업공간의 거절은 slim-gate-actions.test.mjs).
+   if(u.pathname==='/rest/v1/rpc/app_workspace_is_full'){assert.equal(typeof JSON.parse(init.body).p_workspace,'string');return ok(true);}
    assert.ok(!u.pathname.startsWith('/rest/v1/rpc/'),'no feature or operator RPC: '+u.pathname);
    const name=u.pathname.replace('/rest/v1/',''),p=u.searchParams;
    if(name==='app_workspace_members'){const id=p.get('user_id').slice(3);return ok(id===USER?[{workspace_id:WS}]:id===OTHER?[{workspace_id:WS2}]:[]);}

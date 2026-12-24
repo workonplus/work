@@ -10,6 +10,8 @@ const AI_FEATURE=FUNCTION_FEATURES['library-files'];
 import { addAiRequest, readTodayAiUsage } from '../_shared/ai-daily-usage.mjs';
 // AI-사람별한도: 작업공간 이번 달 AI 한도에 닿으면 제목·한 줄 AI를 건너뛴다(올리기는 그대로, 파일 이름으로).
 import { assertAiUserCap } from '../_shared/ai-user-cap.mjs';
+// 이용자 기능 줄이기(이슈 #5071): 업무 자료에 쓰는 동작은 전체 기능 작업공간만. 동작 표·판정은 _shared/slim-gate.mjs 한 곳.
+import { createSlimGate, slimFullReader, slimLibraryUploadAction, SLIM_CODE, SLIM_MESSAGE, SLIM_STATUS } from '../_shared/slim-gate.mjs';
 type AiMeter={add:(raw:unknown)=>void};
 // S48-15: 요청마다 미터 하나(AI를 부르는 갈래에서만 만든다) — 제목 찾기·기록 한 줄 공용.
 const aiMeter=()=>createAiUsageMeter();
@@ -241,6 +243,10 @@ const photoView=(req:Request,workspaceId:string,authorization:string)=>createLib
 // S69-45: 로그인한 사람 토큰의 DB(owner RLS) — 같은 내용 자료의 폴더 이름 읽기(가져오기)·정리. 설정이 없으면 undefined.
 const userDbFor=(req:Request)=>{const key=Deno.env.get('SUPABASE_ANON_KEY');return key?createClient(SB,key,{auth:{persistSession:false},global:{headers:{Authorization:'Bearer '+(req.headers.get('Authorization')||'').replace(/^Bearer\s+/i,'')}}}):undefined};
 
+// 작업공간은 workspaceFor가 로그인에서 정한 값만 넘긴다. keep 동작은 판정을 읽지 않고 지나가고, full 동작은 Drive·자료 행·AI 전에 403 feature_off.
+async function slimCheck(workspaceId:string,action:string){
+  if(!(await createSlimGate('library-files',slimFullReader(admin,workspaceId)).ok(action)))throw new UploadError(SLIM_MESSAGE,{status:SLIM_STATUS,code:SLIM_CODE,stage:'authorize'});
+}
 Deno.serve(withWebCors(async(req:Request)=>{
   if(req.method==='OPTIONS')return new Response('ok',{headers:cors});
   try{
@@ -248,6 +254,7 @@ Deno.serve(withWebCors(async(req:Request)=>{
     // 자료 그림 작게 보기(읽기 전용). 로그인·소유자 확인은 아래 업로드와 같은 getUser·workspaceFor를 쓴다.
     if(req.method==='GET'&&new URL(req.url).searchParams.get('action')==='photo'){
       const wmPhoto=await workspaceFor(user.id);
+      await slimCheck(wmPhoto.workspace_id,'photo');
       return await photoView(req,wmPhoto.workspace_id,'Bearer '+(req.headers.get('Authorization')||'').replace(/^Bearer\s+/i,''));
     }
     if(req.method!=='POST')return json({error:'POST only'},405);
@@ -258,6 +265,7 @@ Deno.serve(withWebCors(async(req:Request)=>{
         const ids=parsePhotoBriefRequest(input);
         if(!ids)throw new UploadError('요청을 확인할 수 없습니다.',{code:'invalid_request'});
         const wmBrief=await workspaceFor(user.id);
+        await slimCheck(wmBrief.workspace_id,'photo-brief');
         return await photoBriefs(wmBrief.workspace_id,user.id,'Bearer '+(req.headers.get('Authorization')||'').replace(/^Bearer\s+/i,''),ids);
       }
       // S70-73 LIB-드라이브자동등록: 자료실을 열 때 드라이브 'WORK ON+ › 자료실' 나무 안 새 파일을 자료로 등록(drive-auto.mjs). 버튼 없음.
@@ -265,6 +273,7 @@ Deno.serve(withWebCors(async(req:Request)=>{
       if(input?.action==='drive-auto'){
         if(!parseAutoRequest(input))throw new UploadError('요청을 확인할 수 없습니다.',{code:'invalid_request'});
         const wmAuto=await workspaceFor(user.id);
+        await slimCheck(wmAuto.workspace_id,'drive-auto');
         const userDb=userDbFor(req);
         if(!userDb)throw new UploadError('지금은 확인할 수 없습니다.',{status:503,code:'drive_auto_unavailable',stage:'config',retryable:true});
         const token=await driveToken(wmAuto.workspace_id);
@@ -275,6 +284,7 @@ Deno.serve(withWebCors(async(req:Request)=>{
       // S70-29(2026-11-25 명진 '다 없애 1회용 기능'): 자료실 ⋯ [맨 위 파일 정리]·[같은 내용 자료 정리] 요청은 한 번 정리라 지웠다 — 아래 '지원하지 않는 작업'으로 거절.
       if(input?.action!=='previous-keep')throw new UploadError('지원하지 않는 작업입니다.',{code:'unsupported_request'});
       const wmKeep=await workspaceFor(user.id);
+      await slimCheck(wmKeep.workspace_id,'previous-keep');
       return await previousKeep(wmKeep.workspace_id,input);
     }
     let form:FormData;
@@ -290,6 +300,9 @@ Deno.serve(withWebCors(async(req:Request)=>{
     // 폴더를 정하는 일은 지금처럼 넣기 뒤 트리거가 한다(같은 규칙으로 다시 찾음). 요청의 폴더 id는 읽지 않는다.
     const wish=receiveWish(form);
     if(!wish.ok)throw new UploadError('보낼 곳을 확인할 수 없습니다.',{code:'receive_invalid',stage:'validate'});
+    // 이용자 기능 줄이기(이슈 #5071): 올리기 요청의 모양으로 동작을 정해 문을 지난다(받는 폴더 읽기·Drive·자료 행·AI 전).
+    // 사업 보고 첨부·기록 한 줄·이어진 곳 없는 새 파일은 그대로, 바꿔 올리기·받는 폴더 칸·정해 둔 업무 자료 폴더로 올리기는 전체 기능만.
+    await slimCheck(wm.workspace_id,slimLibraryUploadAction({mode:String(form.get('mode')||''),replaceId:String(form.get('replace_document_id')||'').trim(),receive:wish.wish||'',folderId:form.get('folder_id')===null?'':'set',meetingId:String(form.get('meeting_id')||'').trim()}));
     if(wish.wish==='required'){
       const live=await liveReceiveFolder(admin,user.id,wm.workspace_id);
       if(live.status==='error')throw new UploadError(GENERIC_FAILURE,{status:503,code:'receive_folder_unavailable',stage:'receive',retryable:true});
