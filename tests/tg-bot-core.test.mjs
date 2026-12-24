@@ -2,10 +2,10 @@
 // 바깥(Supabase·Auth·텔레그램)은 모두 가짜 fetch로 대신한다. 설계 docs/design/tg-bot-commands.md 5·6·10절의 거절·한 번만·정적 시험.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import {
   createTgBot, sameSecret, sessionKeyOf, seal, unseal, refreshScope, splitPlain, pkceVerifier, safeDetail, sha256Hex,
-  SERVER_FNS, SCREEN_FNS, SERVICE_READS, DRIVE_READS, SECRET_HEADER, TICK_HEADER, LIMITS,
+  SERVER_FNS, SCREEN_FNS, SERVICE_READS, DRIVE_READS, BOT_TOOLS, BOT_ATTACH_TOOLS, SECRET_HEADER, TICK_HEADER, LIMITS,
 } from '../supabase/functions/_shared/tg-bot/core.mjs';
 import * as commands from '../supabase/functions/_shared/tg-bot/commands.mjs';
 import { feature as records } from '../supabase/functions/_shared/tg-bot/features/records.mjs';
@@ -76,13 +76,14 @@ async function world(over = {}) {
     const headers = init.headers || {};
     const auth = headers.Authorization || '';
     const body = typeof init.body === 'string' ? init.body : null;
-    const call = { url: u, method: init.method || 'GET', auth, body, form: init.body instanceof FormData ? init.body : null };
+    const call = { url: u, method: init.method || 'GET', auth, body, form: init.body instanceof FormData ? init.body : null, signal: init.signal || null };
     w.calls.push(call);
     if (u.startsWith('https://api.telegram.org/')) {
       const method = u.split('/').pop();
       const payload = body ? JSON.parse(body) : {};
       w.sent.push({ method, ...payload });
       if (over.telegram) return over.telegram(method, payload);
+      if (method === 'getChat') return json({ ok: true, result: { id: payload.chat_id, type: 'private', first_name: '가상', last_name: '사람', username: 'gasang_person' } });
       return json({ ok: true, result: method === 'sendMessage' ? { message_id: ++w.tgMessageId } : true });
     }
     if (u === `${SB}/auth/v1/oauth/token`) return w.token(new URLSearchParams(body));
@@ -430,7 +431,8 @@ test('ctx.serviceFetch 드라이브 연결: 자료실 도구가 문지기를 지
   const feature = (first) => ({ id: 'probe', commands: { 노트: { help: '', run: async (ctx) => {
     if (first) out.push((await ctx.tool('tgb_library_file', { id: NOTE })).ok);
     for (const path of paths) out.push((await ctx.serviceFetch(path)).status);
-    out.push((await ctx.attach('web2_attach_drive_file', { kind: 'note', id: NOTE })).data);
+    out.push((await ctx.attach('web2_attach_file', { kind: 'note', id: NOTE })).data);
+    out.push(await ctx.attach('web2_attach_drive_file', { kind: 'note', id: NOTE }));
     return null;
   } } }, actions: {} });
   const w = await world({ features: [feature(true)], user: { app_mcp_write: () => ({ result: { ok: true } }) } });
@@ -441,7 +443,9 @@ test('ctx.serviceFetch 드라이브 연결: 자료실 도구가 문지기를 지
   assert.deepEqual(out[8], { ok: true, kind: 'note', id: NOTE, action: 'attach', file: { drive_file_id: 'drive-1', file_name: '가상.pdf' } });
   const attach = w.calls.find((c) => c.url.includes('basket-files'));
   assert.equal(attach.auth, `Bearer ${DELEGATED}`);
-  assert.deepEqual(JSON.parse(attach.body), { tool: 'web2_attach_drive_file', arguments: { kind: 'note', id: NOTE } });
+  assert.deepEqual(JSON.parse(attach.body), { tool: 'web2_attach_file', arguments: { kind: 'note', id: NOTE } });
+  assert.deepEqual(out[9], { ok: false, code: 'NOT_ALLOWED' }, '봇이 쓰지 않는 첨부 도구는 닫혀 있다');
+  assert.equal(w.calls.filter((c) => c.url.includes('basket-files')).length, 1);
   const closed = await world({ features: [feature(false)], user: { app_mcp_write: () => json({ message: 'NOT_ALLOWED' }, 403) } });
   out.length = 0;
   await closed.bot.handle(hook({ message: msg('노트 가상회의') }));
@@ -635,6 +639,145 @@ test('예약(tick): 공유 비밀값이 틀리면 401, 맞으면 깰 시각이 �
   assert.equal(w.rpcs('app_tg_bot_key_take').length, 0, '도구를 부르지 않으면 열쇠도 갱신하지 않는다');
 });
 
+test('처음 등록(action=setup): 예약 비밀값으로만, 웹훅(받는 종류 셋·밀린 것 버리기·비밀 머리글)과 명령 목록을 함께 등록', async () => {
+  const setup = (secret, query = '') => new Request(`${SB}/functions/v1/tg-bot?action=setup${query}`, { method: 'POST', headers: secret ? { [TICK_HEADER]: secret } : {} });
+  const w = await world();
+  for (const secret of [null, 'wrong', ENV.webhookSecret, `${ENV.tickSecret}x`]) {
+    const res = await w.bot.handle(setup(secret));
+    assert.deepEqual([res.status, await res.text()], [401, '{"ok":false}']);
+  }
+  // 비밀값을 주소에 실어 보내도 받지 않는다(머리글만 본다).
+  assert.equal((await w.bot.handle(setup(null, `&secret=${ENV.tickSecret}`))).status, 401);
+  assert.equal(w.calls.length, 0);
+  const res = await w.bot.handle(setup(ENV.tickSecret));
+  const body = await res.text();
+  assert.equal(res.status, 200);
+  const hook = w.sent.find((x) => x.method === 'setWebhook');
+  assert.deepEqual(hook, { method: 'setWebhook', url: `${SB}/functions/v1/tg-bot`, secret_token: ENV.webhookSecret, allowed_updates: ['message', 'edited_message', 'callback_query'], drop_pending_updates: true, max_connections: 4 });
+  const menu = w.sent.find((x) => x.method === 'setMyCommands');
+  assert.deepEqual(menu.scope, { type: 'all_private_chats' });
+  assert.ok(menu.commands.length >= 30 && menu.commands.every((c) => /^[a-z][a-z0-9_]{0,31}$/.test(c.command) && c.description));
+  assert.ok(menu.commands.some((c) => c.command === 'note') && !menu.commands.some((c) => c.command === 'delete'), '답장 전용 명령은 목록에 없다');
+  assert.equal(JSON.parse(body).commands, menu.commands.length);
+  // 답과 로그에는 비밀값·토큰이 없다. 웹훅 주소에도 비밀값·토큰을 싣지 않는다.
+  for (const secret of [ENV.webhookSecret, ENV.tickSecret, ENV.botToken, 'service-key']) {
+    assert.equal(body.includes(secret), false);
+    assert.equal(JSON.stringify(w.logs).includes(secret), false);
+    assert.equal(hook.url.includes(secret), false);
+  }
+  assert.equal(w.calls.filter((c) => c.rpc).length, 0, '등록은 DB를 건드리지 않는다');
+  // 텔레그램이 거절하면 비밀값이 틀렸을 때와 같은 답.
+  const bad = await world({ telegram: () => json({ ok: false, description: 'bad webhook: 가상 오류' }, 400) });
+  const r2 = await bad.bot.handle(setup(ENV.tickSecret));
+  assert.deepEqual([r2.status, await r2.text()], [401, '{"ok":false}']);
+  assert.equal(JSON.stringify(bad.logs).includes('가상 오류'), false);
+  const unready = await world({ env: { webhookSecret: '' } });
+  assert.equal((await unready.bot.handle(setup(ENV.tickSecret))).status, 401);
+  assert.equal(unready.sent.length, 0);
+});
+
+test('큰 묶음: 기다리는 답 자료가 크면 맡긴 글 표에 두고 번호만 싣고, 다음 글·고르기 단추에서 그대로 꺼낸다', async () => {
+  const big = { s: { b: 'batch01', i: Array.from({ length: 40 }, (_, n) => ({ t: `전달한 가상 글 ${n} ${'가'.repeat(200)}` })) } };
+  const got = [];
+  const holds = new Map();
+  let expect = null;
+  const feature = { id: 'capture', commands: {}, actions: {
+    'capture.forward': () => ({ text: '어디에 넣을까요?', expect: { action: 'capture.pick', data: big }, buttons: [[{ label: '노트', action: 'capture.pick', data: { b: 'batch01', to: 'note' } }]] }),
+    'capture.pick': (ctx, data) => { got.push(data); return { text: '받았어요' }; },
+  } };
+  const w = await world({ features: [feature], db: {
+    app_tg_bot_hold_put: (a) => { const id = `55555555-5555-4555-8555-${String(holds.size + 1).padStart(12, '0')}`; holds.set(id, a.p_body); return { status: 'ok', hold_id: id }; },
+    app_tg_bot_hold_take: (a) => { const body = holds.get(a.p_hold_id); if (!a.p_keep) holds.delete(a.p_hold_id); return body ? { status: 'ok', body } : { status: 'NONE' }; },
+    app_tg_bot_expect_set: (a) => { expect = { action: a.p_action, data: a.p_data }; return { status: 'ok' }; },
+    app_tg_bot_expect_take: () => { const e = expect; expect = null; return e ? { status: 'ok', ...e } : { status: 'NONE' }; },
+    app_tg_bot_button_use: () => ({ status: 'ok', workspace_id: WS, action: 'capture.pick', data: { b: 'batch01', to: 'note' } }),
+  } });
+  assert.ok(Buffer.byteLength(JSON.stringify(big)) > 20000, 'DB 기다리는 답 자리(2,048바이트)의 열 배가 넘는 묶음');
+  await w.bot.handle(hook({ message: msg('전달한 글', { forward_date: 1 }) }));
+  const set = w.rpcs('app_tg_bot_expect_set')[0].args;
+  assert.deepEqual(Object.keys(set.p_data), ['_hold'], '기다리는 답에는 맡긴 번호만');
+  assert.ok(JSON.stringify(set.p_data).length < 100);
+  assert.deepEqual(w.rpcs('app_tg_bot_hold_put')[0].args.p_body, big);
+  // 단추를 누르면 맡긴 묶음이 그대로 data.held에 온다(한 번 꺼내면 지운다).
+  await w.bot.handle(hook({ callback_query: { id: 'q', from: { id: TG }, data: 'H'.repeat(22), message: { message_id: 9001, chat: { id: TG, type: 'private' } } } }));
+  assert.deepEqual(got[0], { b: 'batch01', to: 'note', held: { action: 'capture.pick', data: big } });
+  assert.equal(holds.size, 0);
+  // 낱말로 답해도 같은 묶음이 온다.
+  await w.bot.handle(hook({ message: msg('전달한 글 둘', { forward_date: 1, message_id: 511 }) }));
+  await w.bot.handle(hook({ message: msg('아무 낱말', { message_id: 512 }) }));
+  assert.deepEqual(got[1].s, big.s);
+  assert.equal(got[1].input.raw, '아무 낱말');
+  // 작은 자료는 그대로 싣는다(맡기지 않는다).
+  const small = await world({ features: [{ id: 'probe', commands: { 노트: { help: '', run: () => ({ text: '제목?', expect: { action: 'probe.t', data: { step: 1 } } }) } }, actions: {} }] });
+  await small.bot.handle(hook({ message: msg('노트') }));
+  assert.deepEqual(small.rpcs('app_tg_bot_expect_set')[0].args.p_data, { step: 1 });
+  assert.equal(small.rpcs('app_tg_bot_hold_put').length, 0);
+  // 맡기지 못하면(너무 큼·DB 거절) 조용히 넘어가지 않고 알린다.
+  const refused = await world({ features: [feature], db: { app_tg_bot_hold_put: () => ({ status: 'OFF' }) } });
+  await refused.bot.handle(hook({ message: msg('전달한 글', { forward_date: 1 }) }));
+  assert.equal(refused.rpcs('app_tg_bot_expect_set').length, 0);
+  assert.match(refused.texts().at(-1), /맡아 둘 수 없어요.*저장하지 않았어요/);
+});
+
+test('사진 여러 장이 한꺼번에 와도 물음은 한 번: 같은 묶음은 차례로 처리하고 둘째 장부터는 첫 물음을 고쳐 쓴다', async () => {
+  let expect = null;
+  const seen = [];
+  const feature = { id: 'capture', commands: {}, actions: {
+    'capture.photos': (ctx, data) => { seen.push(['first', data.input.files.length]); return { text: '사진 1장 · 어디에 넣을까요?', expect: { action: 'capture.pick', data: { n: 1 } }, buttons: [[{ label: '노트', action: 'capture.pick', data: { to: 'note' } }]] }; },
+    'capture.pick': (ctx, data) => { seen.push(['more', data.n]); return { text: `사진 ${data.n + 1}장 · 어디에 넣을까요?`, expect: { action: 'capture.pick', data: { n: data.n + 1 } }, buttons: [[{ label: '노트', action: 'capture.pick', data: { to: 'note' } }]] }; },
+  } };
+  const later = [];
+  const w = await world({ features: [feature], waitUntil: (p) => later.push(p), db: {
+    app_tg_bot_expect_set: (a) => { expect = { action: a.p_action, data: a.p_data }; return { status: 'ok' }; },
+    app_tg_bot_expect_take: () => { const e = expect; expect = null; return e ? { status: 'ok', ...e } : { status: 'NONE' }; },
+  } });
+  const photo = (id) => msg(undefined, { message_id: id, media_group_id: 'album-1', photo: [{ file_id: `photo-file-${id}`, file_size: 1000 }] });
+  // 세 장이 거의 동시에 온다(앞 것이 끝나기 전에 뒤 것이 도착).
+  await Promise.all([601, 602, 603].map((id) => w.bot.handle(hook({ message: photo(id) }))));
+  await Promise.all(later);
+  assert.deepEqual(seen, [['first', 1], ['more', 1], ['more', 2]], '차례로 처리돼 한 묶음에 더해진다');
+  assert.equal(w.sent.filter((x) => x.method === 'sendMessage').length, 1, '물음은 한 번만 보낸다');
+  const edits = w.sent.filter((x) => x.method === 'editMessageText');
+  assert.deepEqual(edits.map((x) => [x.message_id, x.text]), [[9001, '사진 2장 · 어디에 넣을까요?'], [9001, '사진 3장 · 어디에 넣을까요?']]);
+  assert.ok(edits.every((x) => x.reply_markup && x.reply_markup.inline_keyboard.length === 1), '고쳐 쓴 물음에도 새 단추가 붙는다');
+  // 묶음이 아닌 사진은 지금처럼 메시지마다 답한다.
+  await w.bot.handle(hook({ message: msg(undefined, { message_id: 610, photo: [{ file_id: 'photo-file-610', file_size: 1 }] }) }));
+  await Promise.all(later);
+  assert.equal(w.sent.filter((x) => x.method === 'sendMessage').length, 2);
+});
+
+test('쓰지 않는 도구는 닫혀 있다: 기능이 쓰는 도구 이름만 열고, 그 밖은 Auth·DB에 닿기 전에 거절', async () => {
+  const out = {};
+  const closed = ['web2_ledger_add', 'ledger_add', 'web2_ledger_supersede', 'web2_call_edit', 'web2_family_line_set', 'web2_basket_search', 'basket_get', 'google_where', 'ledger_get', 'web2_tg_get', 'web2_family_get', 'web2_day_list', 'web2_business_reports', 'tgb_made_up_tool', 'tg_contact_save'];
+  const feature = { id: 'probe', commands: { 노트: { help: '', run: async (ctx) => { for (const name of closed) out[name] = await ctx.tool(name, {}); return null; } } }, actions: {} };
+  const w = await world({ features: [feature] });
+  await w.bot.handle(hook({ message: msg('노트 가상회의') }));
+  for (const name of closed) assert.deepEqual(out[name], { ok: false, code: 'NOT_ALLOWED' }, name);
+  assert.equal(w.userCalls().length, 0);
+  assert.equal(w.rpcs('app_tg_bot_key_take').length, 0, '닫힌 도구는 열쇠도 꺼내지 않는다');
+  // 기능 파일에 적힌 도구 이름은 모두 허용 목록에 있다(새 도구를 쓰면 목록에 더해야 한다).
+  const dir = new URL('../supabase/functions/_shared/tg-bot/', import.meta.url);
+  const files = ['alert-engine.mjs', 'files.mjs', 'google-api.mjs', ...readdirSync(new URL('features/', dir)).map((f) => `features/${f}`)].filter((f) => existsSync(new URL(f, dir)));
+  const used = new Set();
+  for (const f of files) for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/'((?:web2|tgb)_[a-z0-9_]+|ledger_search)'/g)) used.add(m[1]);
+  const open = new Set([...BOT_TOOLS, ...BOT_ATTACH_TOOLS]);
+  assert.deepEqual([...used].filter((n) => !open.has(n)).sort(), []);
+  assert.deepEqual([...BOT_TOOLS].filter((n) => !used.has(n)).sort(), [], '허용 목록에 쓰지 않는 이름이 남아 있지 않다');
+  assert.equal(new Set(BOT_TOOLS).size, BOT_TOOLS.length);
+});
+
+test('열쇠 갱신 요청은 10초 제한: 시간 안에 답이 없으면 연결을 비우지 않고 값은 두고 놓는다', async () => {
+  const w = await world({ token: () => { throw new DOMException('The operation timed out.', 'TimeoutError'); } });
+  await w.bot.handle(hook({ message: msg('노트 가상회의') }));
+  const call = w.calls.find((c) => c.url.endsWith('/auth/v1/oauth/token'));
+  assert.ok(call.signal instanceof AbortSignal, '제한 시간 신호를 건다');
+  assert.equal(LIMITS.tokenTimeoutMs, 10000);
+  assert.equal(w.rpcs('app_tg_bot_key_broken').length, 0);
+  assert.equal(w.rpcs('app_tg_bot_key_release').length, 1);
+  assert.equal(w.userCalls().length, 0);
+  assert.match(w.texts()[0], /확인 못 했어요/);
+});
+
 test('화면 길: 열쇠 없음·위임 열쇠는 401, 거절 답에는 code와 같은 이름의 error', async () => {
   const w = await world();
   for (const token of [null, DELEGATED]) {
@@ -658,11 +801,21 @@ test('화면 길: 열쇠 없음·위임 열쇠는 401, 거절 답에는 code와 
 test('화면 길: 상태·끊기는 화면의 로그인 열쇠를 그대로 실어 DB에 묻는다(서버 키 아님)', async () => {
   const w = await world({ user: { app_tg_bot_status: () => ({ available: true, enabled: true, state: 'ready', linked_at: '2026-12-24T00:00:00Z', paired_at: '2026-12-24T00:01:00Z', client_id: 'bot-client' }) } });
   const status = await (await w.bot.handle(screen('status'))).json();
-  assert.deepEqual(status, { ok: true, ready: true, available: true, enabled: true, state: 'ready', bot_username: 'gasang_bot', linked_at: '2026-12-24T00:00:00Z', paired_at: '2026-12-24T00:01:00Z' });
+  assert.deepEqual(status, { ok: true, ready: true, available: true, enabled: true, state: 'ready', bot_username: 'gasang_bot', linked_at: '2026-12-24T00:00:00Z', paired_at: '2026-12-24T00:01:00Z', locked: false, tg_name: '가상 사람 · @gasang_person' });
   const done = await (await w.bot.handle(screen('disconnect'))).json();
   assert.deepEqual(done, { ok: true, state: 'off', cleared: true });
   assert.ok(w.userCalls().every((c) => c.auth === `Bearer ${LOGIN}`));
-  assert.equal(w.calls.filter((c) => c.service).length, 0);
+  // 서버 키는 이름을 찾을 때 '켜진 연결의 번호 목록' 한 번만(그 사람 줄만 골라 텔레그램에 이름을 묻는다). 이름·번호는 로그에 없다.
+  assert.deepEqual(w.calls.filter((c) => c.service).map((c) => c.rpc), ['app_tg_bot_links_active']);
+  assert.deepEqual(w.sent.filter((x) => x.method === 'getChat').map((x) => x.chat_id), [TG]);
+  assert.equal(/가상|gasang_person|700001/.test(JSON.stringify(w.logs)), false);
+  // 쓰는 중이 아니면 이름을 묻지 않는다. 남의 줄만 있으면 이름이 없다(null).
+  const linked = await world({ user: { app_tg_bot_status: () => ({ available: true, enabled: true, state: 'linked' }) } });
+  assert.equal((await (await linked.bot.handle(screen('status'))).json()).tg_name, null);
+  assert.equal(linked.calls.filter((c) => c.service).length + linked.sent.length, 0);
+  const others = await world({ user: { app_tg_bot_status: () => ({ available: true, enabled: true, state: 'ready' }) }, db: { app_tg_bot_links_active: () => [{ workspace_id: USER, user_id: WS, tg_chat_id: TG + 9 }] } });
+  assert.equal((await (await others.bot.handle(screen('status'))).json()).tg_name, null);
+  assert.equal(others.sent.length, 0, '남의 방 이름은 묻지 않는다');
 
   // DB가 비웠다고 답하지 않으면 끊었다고 하지 않는다.
   for (const answer of [{ ok: false }, { ok: true, state: 'ready' }, json({ message: 'x' }, 500)]) {

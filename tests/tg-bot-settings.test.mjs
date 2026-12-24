@@ -9,8 +9,8 @@ const SERVER = 'https://server.example';
 
 test('상태 답 → 화면 상태: 아는 네 값만, 그 밖은 장 없음', () => {
   assert.deepEqual(B.botState({ok: true, ready: true, state: 'ready', bot_username: 'gasang_bot', linked_at: '2026-12-24T01:00:00Z', paired_at: '2026-12-24T01:05:00Z'}),
-    {state: 'ready', ready: true, botName: 'gasang_bot', linkedAt: '2026-12-24T01:00:00Z', pairedAt: '2026-12-24T01:05:00Z'});
-  assert.deepEqual(B.botState({ok: true, state: 'off', bot_username: null}), {state: 'off', ready: false, botName: '', linkedAt: '', pairedAt: ''});
+    {state: 'ready', ready: true, botName: 'gasang_bot', linkedAt: '2026-12-24T01:00:00Z', pairedAt: '2026-12-24T01:05:00Z', tgName: ''});
+  assert.deepEqual(B.botState({ok: true, state: 'off', bot_username: null}), {state: 'off', ready: false, botName: '', linkedAt: '', pairedAt: '', tgName: ''});
   for (const bad of [null, {}, {ok: false, state: 'off'}, {ok: true, state: 'connected'}, {ok: true}, {ok: 'true', state: 'off'}]) assert.equal(B.botState(bad), null);
   // 봇 이름은 모양이 맞을 때만(주소에 그대로 들어간다).
   for (const name of ['a/b', 'x', '../evil', 'bot?start=1', 'bot name', 7]) assert.equal(B.botState({ok: true, state: 'ready', bot_username: name}).botName, '', String(name));
@@ -127,4 +127,13 @@ test('동의 화면: 봇 연결에 한 번 알리는 세 줄', () => {
   const consent = read('app/oauth-consent/consent.js');
   for (const line of ['텔레그램 계정이 곧 내 기록 열쇠가 돼요.', '읽은 답과 받은 파일은 텔레그램 서버와 로그인한 모든 기기에 남아요.', '텔레그램 2단계 인증과 앱 잠금을 켜 두세요.'])
     assert.ok(consent.includes(line), line);
+});
+
+test('연결된 텔레그램 계정 이름: 서버가 준 한 줄만, 보이지 않는 글자·줄바꿈은 지우고 80자까지', () => {
+  assert.equal(B.botState({ok: true, state: 'ready', tg_name: '가상 사람 · @gasang_person'}).tgName, '가상 사람 · @gasang_person');
+  assert.equal(B.botState({ok: true, state: 'ready'}).tgName, '');
+  assert.equal(B.botState({ok: true, state: 'ready', tg_name: 12345}).tgName, '');
+  assert.equal(B.accountName('가상\u202e사람\n둘째 줄\u200b'), '가상 사람 둘째 줄');
+  assert.equal(B.accountName('가'.repeat(200)).length, 80);
+  assert.equal(B.ABSENT_STATE.tgName, '');
 });
