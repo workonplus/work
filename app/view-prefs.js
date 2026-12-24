@@ -44,7 +44,8 @@ export const REPORT_VIEWS = Object.freeze(['list', 'calendar', 'photo']); // 사
 export const PHOTO_COLS = Object.freeze([2, 3, 4, 6]), PHOTO_COLS_WIDE = Object.freeze([6, 8, 10]);
 export const DIARY_VIEWS = Object.freeze(['calendar', 'list']); // 일기 [달력|목록] (JOURNAL-일기목록, migration 20261028100000). 적용 전에는 쓰기가 400이라 달력 그대로
 // PHOTO-사진메뉴 2차: photo_view = 사진 메뉴 거르기·칸 수 {filter: all|star|video|shot, cols: 3~12}(둘 다 선택, 명진 결정 6 — 일기 photo_cols와 따로). migration 20261028220000
-export const PHOTO_VIEW_FILTERS = Object.freeze(['all', 'star', 'video', 'shot']);
+// PHOTO-더하기 P4b: 'alike'(비슷한 사진) — migration 20261227120000(적용 전에는 그 값 쓰기가 400이라 rejectable로 그 칸만 되돌린다).
+export const PHOTO_VIEW_FILTERS = Object.freeze(['all', 'star', 'video', 'shot', 'alike']);
 // PHOTO-연속묶기: photo_view.burst = 연속 사진 묶어 보기 켜기·끄기(boolean, 없으면 켜짐). migration 20261205030000(적용 전에는 끄기 쓰기가 400이라 rejectable로 되돌리고 알린다).
 // PHOTO-정렬: photo_view.sort = 사진·폴더·앨범 정렬 기준(없으면 찍은 날 최근 먼저). migration 20261030150000. 뜻은 photos-model.mjs SORTS. 적용 전에는 쓰기가 400이라 rejectable로 되돌리고 알린다.
 export const PHOTO_VIEW_SORTS = Object.freeze(['taken_desc', 'taken_asc', 'uploaded_desc', 'name_asc', 'size_desc', 'duration_desc']);

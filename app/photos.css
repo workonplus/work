@@ -385,6 +385,20 @@
 #appView #photosView .photos-face{ position:relative; display:block; flex:none; width:64px; aspect-ratio:1/1; overflow:hidden; border-radius:50%; background:var(--kptu-surface-subtle); }
 #appView #photosView .photos-face img{ position:absolute; max-width:none; }
 #appView #photosView .photos-face.is-square{ width:100%; border-radius:6px; }
+/* PHOTO-더하기 P4b 비슷한 사진 정리(A①): 묶음마다 남길 한 장 크게 + 나머지 작게. 이유 줄은 높이를 늘 잡아 둔다. 테두리·작은 글자만(굵은 카드 없음). */
+#appView #photosView .photos-alike{ margin:0 0 var(--ds-gap-pane); padding:0 0 var(--ds-gap-pane); border-bottom:1px solid var(--kptu-border); }
+#appView #photosView .photos-alike-head{ display:flex; align-items:center; justify-content:space-between; gap:var(--ds-gap-bar); }
+#appView #photosView .photos-alike-head .photos-pp-head{ margin:4px 0; }
+#appView #photosView button.row-act.photos-alike-del{ color:var(--kptu-danger); }
+#appView #photosView .photos-alike-body{ display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:var(--ds-gap-bar); align-items:start; max-width:720px; }
+#appView #photosView .photos-alike-rest{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--ds-gap-bar); }
+#appView #photosView .photos-alike-cell{ position:relative; display:block; width:100%; aspect-ratio:1/1; padding:0; overflow:hidden; border:1px solid var(--kptu-border); border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); cursor:pointer; }
+#appView #photosView .photos-alike-cell img{ display:block; width:100%; height:100%; object-fit:cover; }
+#appView #photosView .photos-alike-cell.is-keep{ border:2px solid var(--kptu-accent); cursor:default; }
+#appView #photosView .photos-alike-cell.is-drop img{ opacity:.72; }
+#appView #photosView .photos-alike-mark{ position:absolute; left:4px; top:4px; padding:0 5px; border-radius:var(--ds-radius-control); background:var(--kptu-surface); color:var(--kptu-ink); font-size:var(--ds-text-meta); line-height:1.5; }
+#appView #photosView .photos-alike-cell.is-drop .photos-alike-mark{ color:var(--kptu-danger); }
+#appView #photosView .photos-alike-why{ margin:2px 0 0; min-height:1.5em; font-size:var(--ds-text-meta); line-height:1.5; color:var(--kptu-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #appView #photosView .photos-pp-head{ margin:14px 0 4px; font-size:var(--ds-text-meta,12px); font-weight:var(--ds-weight-medium,500); color:var(--kptu-ink); }
 #appView #photosView .photos-pp-head small{ margin-left:5px; font-size:inherit; font-weight:400; color:var(--kptu-muted); }
 #appView #photosView .photos-pps{ display:grid; grid-template-columns:repeat(auto-fill,minmax(82px,1fr)); gap:8px 4px; }
@@ -427,3 +441,24 @@
 .photos-name-modal .photos-name-cover{ display:grid; place-items:center; min-width:0; height:auto; min-height:0; margin:0; padding:2px; border:0; border-radius:8px; background:none; box-shadow:none; }
 #appView #photosView .photos-act [data-photos-act-personmove]:not([hidden]),#appView #photosView .photos-act [data-photos-act-personnot]:not([hidden]){ flex:1 0 auto; }
 #appView #photosView .photos-act :is([data-photos-act-personmove],[data-photos-act-personnot]) .kptu-act-tx{ white-space:nowrap; }
+
+/* PHOTO-더하기 P7 [업무 기록에 넣기…] 판(photo-to-record.js, 요청 4180번 ①-7): 머리 → '조직 기록 | 사업 보고' → ＋ 새로 쓰기(맨 위 고정) → 찾기 → 그 무렵 줄.
+   줄은 테두리 없는 글자 줄, 목록 칸 높이는 미리 잡는다(늦게 온 목록이 위 줄을 밀지 않게). 크기·글자는 기준값만. */
+.ptr-head{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); }
+.ptr-head b{ flex:1; min-width:0; font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); }
+.ptr-sides{ display:flex; align-items:center; min-height:var(--ds-bar-touch); }
+.ptr-sides[hidden]{ display:none; }
+.ptr-new{ display:flex; align-items:center; min-height:var(--ds-bar-touch); }
+#appView .ptr-new button{ color:var(--kptu-ink); font-size:var(--ds-text-row); }
+#appView .ptr-find{ box-sizing:border-box; width:100%; height:var(--ds-bar-touch); margin:0; font-size:var(--ds-text-row); }
+.ptr-list{ min-height:30dvh; display:flex; flex-direction:column; padding-bottom:var(--ds-gap-bar); }
+.ptr-sec{ margin:var(--ds-gap-pane) 0 var(--ds-chip-row-gap); color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); }
+#appView .ptr-sheet button.ptr-row{ display:flex; align-items:center; width:100%; padding:0; color:var(--kptu-ink); font-size:var(--ds-text-row); text-align:left; white-space:normal; }
+.ptr-row-text{ display:flex; flex:1 1 0; flex-direction:column; justify-content:center; min-width:0; min-height:var(--ds-bar-touch); }
+.ptr-row-text b{ font-weight:var(--ds-weight-medium); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.ptr-row-text span,.ptr-ask-row span{ color:var(--kptu-muted); font-size:var(--ds-text-meta); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.ptr-ask{ margin:var(--ds-gap-pane) 0 var(--ds-chip-row-gap); font-size:var(--ds-text-row); }
+.ptr-ask-row{ display:flex; flex-direction:column; min-width:0; margin:0 0 var(--ds-gap-pane); font-size:var(--ds-text-row); }
+.ptr-ask-row b{ font-weight:var(--ds-weight-medium); }
+#appView .ptr-text{ box-sizing:border-box; width:100%; margin:0; font-size:var(--ds-text-row); }
+.ptr-foot{ display:flex; justify-content:flex-end; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); align-items:center; padding:var(--ds-gap-bar) 0; }

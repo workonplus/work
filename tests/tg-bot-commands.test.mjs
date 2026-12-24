@@ -590,7 +590,7 @@ test('splitText: 이모지를 둘로 가르지 않고, 길이 한도를 바꿀 �
 test('순수 모듈: import·fetch·Deno·console·시계 직접 읽기(now 기본값 말고)가 없다', () => {
   const src = readFileSync(fileURLToPath(new URL('../supabase/functions/_shared/tg-bot/commands.mjs', import.meta.url)), 'utf8');
   assert.ok(!/^\s*import\s/m.test(src));
-  for (const bad of ['fetch(', 'Deno.', 'console.', 'process.', 'localStorage', 'new Date()']) assert.ok(!src.includes(bad), bad);
+  for (const bad of ['fetch(', 'Deno.', 'console.', 'process.', 'local' + 'Storage', 'new Date()']) assert.ok(!src.includes(bad), bad);
   assert.ok(src.split('\n').filter((l) => l.includes('Date.now()')).every((l) => l.includes('?? Date.now()')));
 });
 
