@@ -272,7 +272,9 @@ test('전수 도구: 로딩 확인 없이 빈 결과 글을 그리는 곳은 기
     // BARGAIN ②: 교섭 건 한 건 창의 위임장 종류 '없음' — 창은 조직 상세가 교섭 건을 다 읽은 뒤에만 열린다(읽는 중·실패는 '교섭' 칸이 먼저 처리).
     'bargaining-cases.js': 1,
     // HABITAPPLY: 습관 카드 '아직 기록 없음' — 카드는 home-repeat.js가 습관 목록·기록을 다 읽은 뒤(status ok)에만 그린다(읽는 중은 카드 없음, 실패는 실패 줄).
-    'habit-view.mjs': 1};
+    'habit-view.mjs': 1,
+    // 돌아보기 웹진(요청 4878): 테마 기사의 '내용 없음' — 저장된 보고서를 다 읽은 뒤(phase shown)에만 그린다(읽는 중은 waitHtml, 실패는 failHtml).
+    'review-report.js': 1};
   const over = [];
   for (const r of audit()) if (r.suspects.length > (REVIEWED[r.file] || 0)) over.push(`${r.file}: 로딩 확인 없는 빈 결과 글 ${r.suspects.length}곳(줄 ${r.suspects.join(', ')}) — 불러오는 동안 '없음'이 뜨지 않는지 확인하세요.`);
   assert.deepEqual(over, []);
