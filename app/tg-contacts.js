@@ -26,7 +26,7 @@ const formFoot = group => `<div class="btn-row tgk-foot">${group ? '' : '<button
 const findFoot = busy => `<div class="btn-row tgk-foot"><button type="button" class="secondary" data-tgk-find-close>취소</button><button type="submit" class="primary"${busy ? ' disabled' : ''}>찾기</button></div>`;
 
 export function mountTgContacts(host, {rt = window.KPTURuntime} = {}) {
-  let people = null, trash = [], orgs = new Map(), picks = [], failed = false, editing = null, roles = [], busy = false, turn = 0, layer = null, loading = 0, again = false; // loading: 받는 중인 목록의 차례, again: 받던 목록을 저장 때문에 버렸으니 다시 받기
+  let people = null, trash = [], orgs = new Map(), picks = [], failed = false, editing = null, roles = [], busy = false, turn = 0, layer = null, loading = 0, again = false; // loading: 아직 답이 안 온 목록의 차례, again: 받던 목록을 저장 때문에 버렸으니 다시 받기
   let finder = null; // 열린 찾기 칸: {group(단체방 찾기인가), query, rows(null = 아직 안 찾음), busy, text}
   const find = id => people?.find(c => c.id === id);
 
