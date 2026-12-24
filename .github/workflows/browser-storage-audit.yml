@@ -106,6 +106,10 @@ jobs:
               'tests/app-e2e/library-list-filters.spec.mjs':[r'^\s*'+re.escape('expect(await page.evaluate(()=>Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter(k=>/library|group|categor|filter/i.test(k)))).toEqual([]);')+r'\s*$'],
               # LIB: exact read-only assertion that disclosure never creates storage keys.
               'tests/app-e2e/library-row-list.spec.mjs':[r'^\s*'+re.escape('const storageKeys=()=>page.evaluate(()=>({local:Object.keys(localStorage).sort(),session:Object.keys(sessionStorage).sort()}));')+r'\s*$'],
+              # 9A 시험(노트 속성 새 노트 창·내 틀·보드 공유): 기기 저장소에 아무것도 남지 않음을 읽기만 해서 확인하는 단언 줄. 저장 사용 없음.
+              'tests/app-e2e/note-window-props.spec.mjs':[r'^\s*'+re.escape('expect(await page.evaluate(() => Object.keys(localStorage).filter(k => /prop|draft/i.test(k)).length + Object.keys(sessionStorage).filter(k => /prop/i.test(k)).length)).toBe(0);')+r'\s*$'],
+              'tests/app-e2e/note-prop-templates.spec.mjs':[r'^\s*'+re.escape('expect(await page.evaluate(() => Object.keys(localStorage).filter(k => /templ|틀/i.test(k)).length)).toBe(0); // 기기 저장 없음')+r'\s*$'],
+              'tests/app-e2e/board-share.spec.mjs':[r'^\s*'+re.escape('expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);')+r'\s*$',r'^\s*'+re.escape('expect(await page.evaluate(t => JSON.stringify({ ...localStorage, ...sessionStorage }).includes(t), TOKEN)).toBe(false);')+r'\s*$'],
               # Active-saver tests: read-only privacy observation and a synthetic adapter
               # whose write always throws. No application storage permission.
               'tests/app-e2e/save-other-active.spec.mjs':[
