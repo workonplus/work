@@ -1,7 +1,7 @@
 {
  "boot": {
-  "files": 115,
-  "kb": 1408,
+  "files": 116,
+  "kb": 1417,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -25,6 +25,7 @@
    "capabilities.js",
    "color-swatch.mjs",
    "context-menu.js",
+   "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
    "details-menu-back.js",
@@ -121,8 +122,8 @@
   ]
  },
  "home": {
-  "files": 256,
-  "kb": 2960,
+  "files": 258,
+  "kb": 2984,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -164,6 +165,7 @@
    "connect-note.mjs",
    "context-menu.js",
    "copy-text.js",
+   "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
    "day-lines-model.mjs",
@@ -233,6 +235,7 @@
    "journal-draft-model.mjs",
    "journal-meeting-kinds.js",
    "journal.js",
+   "kept-mine.js",
    "keyboard-keys.js",
    "library-select.js",
    "link-kinds.mjs",
@@ -383,8 +386,8 @@
   ]
  },
  "basket": {
-  "files": 242,
-  "kb": 2868,
+  "files": 243,
+  "kb": 2884,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -431,6 +434,7 @@
    "color-swatch.mjs",
    "context-menu.js",
    "copy-text.js",
+   "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
    "details-menu-back.js",
@@ -631,8 +635,8 @@
   ]
  },
  "calendar": {
-  "files": 199,
-  "kb": 2293,
+  "files": 200,
+  "kb": 2303,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -686,6 +690,7 @@
    "choice-sheet.js",
    "color-swatch.mjs",
    "context-menu.js",
+   "create-once.mjs",
    "custom-words-boot.js",
    "data-freshness.js",
    "date-field.js",
@@ -836,8 +841,8 @@
   ]
  },
  "tasks": {
-  "files": 192,
-  "kb": 2279,
+  "files": 193,
+  "kb": 2289,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -877,6 +882,7 @@
    "color-swatch.mjs",
    "connect-note.mjs",
    "context-menu.js",
+   "create-once.mjs",
    "custom-words-boot.js",
    "data-freshness.js",
    "date-field.js",
@@ -1034,8 +1040,8 @@
   ]
  },
  "library": {
-  "files": 269,
-  "kb": 3160,
+  "files": 270,
+  "kb": 3171,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1077,6 +1083,7 @@
    "col-widths-model.mjs",
    "color-swatch.mjs",
    "context-menu.js",
+   "create-once.mjs",
    "custom-words-boot.js",
    "date-field.js",
    "details-menu-back.js",
