@@ -1,5 +1,5 @@
 import {mountLibraryDriveLine} from './library-drive-line.js'; // S69-20 ①: 자료실 저장 위치 한 줄(구글 드라이브 폴더 열기)
-import {readDocuments} from './report-list-read.js'; // APP-낭비줄이기 ①: 자료 목록은 쓰는 열만(글자 본문 열 제외)
+import {readDocuments,DOCUMENT_LIST_FIELDS} from './report-list-read.js'; // APP-낭비줄이기 ①: 자료 목록은 쓰는 열만(글자 본문 열 제외). 나가는 데이터 09: 한 건 읽기·저장 답도 같은 칸(파일 속 글자 제외)
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {placeMenuBox,bottomInset} from './anchored-popup.js'; // STD-C12: 메뉴 위아래 자리 공용
 import {renderFilterChips} from './filter-chips.js';
@@ -1527,7 +1527,7 @@ async function luRenameSave(d,value,refocus=false){
   }finally{luRenameBusy=false}
 }
 async function luRenamePatch(id,scope,body){
-  const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(scope.workspace)}&select=*`,{method:'PATCH',body,prefer:'return=representation',expectedSessionEpoch:scope.epoch});
+  const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(scope.workspace)}&select=${DOCUMENT_LIST_FIELDS}`,{method:'PATCH',body,prefer:'return=representation',expectedSessionEpoch:scope.epoch});
   if(!Array.isArray(rows)||rows.length!==1||rows[0]?.id!==id||rows[0]?.workspace_id!==scope.workspace||!rowMatches(rows[0],body))throw new Error('자료의 저장 결과를 확인하지 못했어요.');
   return rows[0];
 }
@@ -1668,11 +1668,11 @@ function luDriveOpen(id){const d=luDocuments.find(x=>x.id===id);if(d)openInDrive
 // S69-95 NOTE-메모넓히기: 자료 ⋯ [메모] = 자료 창(library-memo.js — 이름·종류·날짜·설명 + 노트와 같은 메모 칸). 메모가 있으면 [메모 n].
 function luMemoLabel(id){const n=memosNow().filter(m=>m.target_type==='document'&&m.target_id===id).length;return n?`메모 ${n}`:'메모'}
 async function luOpenMemo(id,trigger){const d=luDocuments.find(x=>x.id===id)||null;if(!(await openDocumentMemo(id,{doc:d,trigger})))notify('자료를 찾지 못했어요.',{error:true})}
-async function luFetchOne(id){const rows=await luApi('/rest/v1/app_documents?id=eq.'+encodeURIComponent(id)+'&select=*&limit=1');return rows?.[0]||null}
+async function luFetchOne(id){const rows=await luApi('/rest/v1/app_documents?id=eq.'+encodeURIComponent(id)+'&select='+DOCUMENT_LIST_FIELDS+'&limit=1');return rows?.[0]||null}
 async function luOpenEditById(id){
   const sequence=++luEditSequence,view=luEditView,scope=luEditScope();
   let d=luDocuments.find(x=>x.id===id);
-  if(!d){const rows=await luApi('/rest/v1/app_documents?id=eq.'+encodeURIComponent(id)+'&workspace_id=eq.'+encodeURIComponent(luWorkspace)+'&select=*&limit=1',{expectedSessionEpoch:scope?.epoch??null,singleFlight:false});d=rows?.[0]}
+  if(!d){const rows=await luApi('/rest/v1/app_documents?id=eq.'+encodeURIComponent(id)+'&workspace_id=eq.'+encodeURIComponent(luWorkspace)+'&select='+DOCUMENT_LIST_FIELDS+'&limit=1',{expectedSessionEpoch:scope?.epoch??null,singleFlight:false});d=rows?.[0]}
   if(sequence!==luEditSequence||view!==luEditView||(scope&&!luEditSameScope(scope))||d?.id!==id||d.workspace_id!==luWorkspace)return;
   await luEdit(d);
 }
@@ -1788,7 +1788,7 @@ function luEditNotice(editor,text,check=false){if(!luEditCurrent(editor))return;
 async function luCheckEdit(editor){
   const key=luEditKey(editor),attempt=luEditAttempts.get(key);if(!attempt||attempt.pending||attempt.reading||!luEditCurrent(editor))return;
   attempt.reading=true;const current=()=>luEditCurrent(editor)&&luEditAttempts.get(key)===attempt;
-  try{const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(editor.id)}&workspace_id=eq.${encodeURIComponent(editor.scope.workspace)}&select=*`,{expectedSessionEpoch:editor.scope.epoch,singleFlight:false});if(!current())return;const row=luEditRow(editor,rows,attempt.body);editor.original=structuredClone(row);editor.baseline=structuredClone(attempt.values);luDocuments=luDocuments.map(old=>old.id===row.id?structuredClone(row):old);luEditAttempts.delete(key);luEditNotice(editor,'제출한 자료 정보는 확인했습니다. 현재 입력은 남겨두었습니다.')}catch{if(current())luEditNotice(editor,'저장 결과를 아직 확인하지 못했어요. 입력을 유지했으며 다시 저장하지 않았어요.',true)}finally{attempt.reading=false}
+  try{const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(editor.id)}&workspace_id=eq.${encodeURIComponent(editor.scope.workspace)}&select=${DOCUMENT_LIST_FIELDS}`,{expectedSessionEpoch:editor.scope.epoch,singleFlight:false});if(!current())return;const row=luEditRow(editor,rows,attempt.body);editor.original=structuredClone(row);editor.baseline=structuredClone(attempt.values);luDocuments=luDocuments.map(old=>old.id===row.id?structuredClone(row):old);luEditAttempts.delete(key);luEditNotice(editor,'제출한 자료 정보는 확인했습니다. 현재 입력은 남겨두었습니다.')}catch{if(current())luEditNotice(editor,'저장 결과를 아직 확인하지 못했어요. 입력을 유지했으며 다시 저장하지 않았어요.',true)}finally{attempt.reading=false}
 }
 async function luEdit(d){const editor={id:d.id,original:structuredClone(d),scope:luEditScope(),sequence:++luEditSequence,view:luEditView};luEditor=editor;if(editor.scope)luEditObservedScope={...editor.scope};try{await window.__KPTU_START_TEAM_VIEW__?.('meetings');if(luEditor!==editor||editor.sequence!==luEditSequence||editor.view!==luEditView||(editor.scope&&!luEditSameScope(editor.scope)))return;const meetings=[...(window.KPTUTeamData?.meetings?.()||[])].sort((a,b)=>new Date(b.meeting_at)-new Date(a.meeting_at));if(d.meeting_id&&!meetings.some(m=>m.id===d.meeting_id))throw new Error(word('연결된 사업 보고를 확인하지 못했어요. 사업 보고 목록을 다시 연 뒤 수정해 주세요.'));document.querySelector('#libraryEditMeeting').innerHTML=luOption('','연결 안 함',d.meeting_id||'')+meetings.map(m=>luOption(m.id,window.KPTUMeetingNames.label(m),d.meeting_id||'')).join('');document.querySelector('#libraryEditId').value=d.id;document.querySelector('#libraryEditTitle').value=d.title||'';document.querySelector('#libraryEditCategory').innerHTML=categoryOptions(d.category);document.querySelector('#libraryEditProject').innerHTML=luProjectOptions(d.project_id||'',{keepStale:true});luAreaButton(document.querySelector('#libraryEditProject'));document.querySelector('#libraryEditSource').value=d.source||'';document.querySelector('#libraryEditDate').value=d.document_date||'';document.querySelector('#libraryEditTags').value=(d.tags||[]).join(', ');document.querySelector('#libraryEditDescription').value=d.description||'';document.querySelector('#libraryEditStatus').textContent='';luEditOriginal={...d};luEditBaseline=luEditFields();editor.baseline??=structuredClone(luEditBaseline);editor.replaceFile=null;editor.replacing=false;luRenderEditFile();luOpen('libraryEditModal');const button=document.querySelector('#libraryEditSave'),attempt=editor.scope&&luEditAttempts.get(luEditKey(editor));button.disabled=!!attempt?.pending;if(attempt?.pending){if(luEditCurrent(editor))document.querySelector('#libraryEditStatus').innerHTML=globalThis.KPTUWait?.waitInlineHtml?.()||'';attempt.done.then(()=>{if(luEditCurrent(editor)){button.disabled=false;luEditNotice(editor,'앞선 요청이 끝났습니다. 현재 입력은 유지했습니다.',attempt.state==='unknown')}})}else if(attempt)luEditNotice(editor,'앞선 저장 결과를 먼저 확인해 주세요.',true)}catch(e){if(luEditor===editor)notify(e.message||word('사업 보고 목록을 불러오지 못했어요. 다시 시도해 주세요.'),{error:true})}}
 const LU_EDIT_SOURCE='library-edit'; // 자료실 [정보 수정] 저장이 보낸 'kptu:documents-changed'(자료실 목록은 이미 그 줄로 그렸다)
@@ -1814,7 +1814,7 @@ async function luSaveEdit(){
   const button=document.querySelector('#libraryEditSave');button.disabled=true;
   st.textContent='저장 중…';st.className='status';
   try{
-    const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(editor.id)}&workspace_id=eq.${encodeURIComponent(editor.scope.workspace)}&select=*`,{method:'PATCH',body:request.body,prefer:'return=representation',expectedSessionEpoch:editor.scope.epoch});
+    const rows=await luApi(`/rest/v1/app_documents?id=eq.${encodeURIComponent(editor.id)}&workspace_id=eq.${encodeURIComponent(editor.scope.workspace)}&select=${DOCUMENT_LIST_FIELDS}`,{method:'PATCH',body:request.body,prefer:'return=representation',expectedSessionEpoch:editor.scope.epoch});
     const row=luEditRow(editor,rows,request.body);request.state='confirmed';
     if(!luEditSameScope(editor.scope))return;
     if(luEditAttempts.get(key)===request)luEditAttempts.delete(key);
