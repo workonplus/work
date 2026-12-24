@@ -77,9 +77,10 @@ export function keepPlace(root, change, at = '') {
 }
 // 표지가 그대로 첫 화면이 되는 전환(되돌아올 때도). 움직임 줄이기이거나 없는 브라우저면 바로 바뀐다. from·to = 전환할 표지(없으면 그냥 바뀐다).
 export function morph(from, work, to) {
-  if (!from || !document.startViewTransition || document.hidden || matchMedia('(prefers-reduced-motion:reduce)').matches) { work(); return; }
+  if (!from || !document.startViewTransition || document.hidden || matchMedia('(prefers-reduced-motion:reduce)').matches) { work(); return null; }
   const name = (el, v) => { if (el) el.style.viewTransitionName = v; };
   name(from, 'rk-cover');
   const t = document.startViewTransition(() => { name(from, ''); work(); name(to(), 'rk-cover'); });
   t.ready.catch(() => {}); t.finished.catch(() => {}).finally(() => { name(from, ''); for (const el of document.querySelectorAll('#reviewView .rk-cover')) name(el, ''); });
+  return t.updateCallbackDone.catch(() => {}); // 바뀐 화면을 그린 때. 그 전에 다음 그리기를 하지 않게 부르는 쪽이 기다린다
 }
