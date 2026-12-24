@@ -72,7 +72,8 @@ test('블록 옮기기: the gap a block is dropped in → its new place (droppin
 });
 
 test("'/' 목록: every asked kind is there; letters typed after / narrow it (Korean and English words)", () => {
-  assert.deepEqual(SLASH_ITEMS.map(x => x[0]), ['h1', 'h2', 'h3', 'bullet', 'ordered', 'check', 'quote', 'rule', 'vrule', 'table', 'photo', 'toggle', 'code', 'subnote', 'calendar', 'dateline']);
+  assert.deepEqual(SLASH_ITEMS.map(x => x[0]), ['h1', 'h2', 'h3', 'bullet', 'ordered', 'check', 'quote', 'rule', 'vrule', 'table', 'photo', 'toggle', 'code', 'subnote', 'embed', 'calendar', 'dateline']);
+  assert.deepEqual(slashMatches('기록 넣기').map(x => x[0]), ['embed']); // 기록 넣기 07
   assert.deepEqual(slashMatches('').length, SLASH_ITEMS.length);
   assert.deepEqual(slashMatches('제목').map(x => x[0]), ['h1', 'h2', 'h3']);
   assert.deepEqual(slashMatches('접기').map(x => x[0]), ['toggle']);
@@ -103,6 +104,6 @@ test("'/' 목록(노트 편집기 PC ①): 한글을 치는 중의 자모('ㅍ')
   assert.equal(slashMatches('ㅎ')[0][0], 'check'); // 할 일 → 'ㅎ'
   assert.deepEqual(slashMatches('없는말'), []);
   for (const it of SLASH_ITEMS) assert.ok(SLASH_GROUP_OF[it[0]], it[0] + ' 묶음 없음');
-  assert.deepEqual(slashOrdered(SLASH_ITEMS).map(x => x[0]), ['h1', 'h2', 'h3', 'bullet', 'ordered', 'check', 'quote', 'toggle', 'code', 'rule', 'vrule', 'table', 'photo', 'subnote', 'calendar', 'dateline']);
+  assert.deepEqual(slashOrdered(SLASH_ITEMS).map(x => x[0]), ['h1', 'h2', 'h3', 'bullet', 'ordered', 'check', 'quote', 'toggle', 'code', 'rule', 'vrule', 'table', 'photo', 'subnote', 'embed', 'calendar', 'dateline']);
   assert.equal(SLASH_HINT.h2, '##'); // 실제로 되는 입력 규칙만 적는다
 });

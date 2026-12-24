@@ -75,6 +75,8 @@ import {clipboardFiles, namePasted} from './paste-files.mjs';
 import {keepLetterBreaks, splitBlankLines} from './ed-paste.mjs';
 import {imageLinkUrl, imageLinkFailText} from './ed-image-link.mjs';
 import {splitPictures} from './picture-file.mjs';
+import {LOOK_ITEMS} from './embed-model.mjs'; // 기록 넣기 07: 칸 메뉴의 모양 항목
+import {notify} from './small-notice.js';
 import {rememberPhoto, photoRoom} from './ed-photo-room.js';
 import {spotAtLine, spotAtCaret, findSpot, showSpot, stickyBottom, viewHeight} from './read-spot.js'; // NRS1 읽던 자리
 // UI-올리기진행표시: [넣기] 사진·파일이 올라가는 동안 도구줄 아래 공용 올리는 줄(사진은 흐린 미리보기 위 막대 + %).
@@ -528,7 +530,8 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   const MORE_NEEDS = {form: forms, noteLink: noteLinks, subnote: noteLinks?.subnote, calendar};
   for (const [key, text, aria] of MORE) {
     if (key in MORE_NEEDS && !MORE_NEEDS[key]) continue;
-    const b = btn(text, {edCmd: key}, aria);
+    // 기록 넣기 07: 여는 곳이 넣는 재료(noteLinks.embeds.pick)를 주면 [노트 연결] 자리가 [기록 넣기]다(같은 목록이 노트도 고른다 — 입구 하나).
+    const b = btn(key === 'noteLink' && noteLinks?.embeds?.pick ? '기록 넣기' : text, {edCmd: key}, aria);
     if (OPENS[key]) { b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false'); }
     if (key === 'strike' || key === 'quote') b.setAttribute('aria-pressed', 'false');
     if (key === 'plainPaste') { b.title = PLAIN_PASTE_HINT; b.setAttribute('aria-description', PLAIN_PASTE_HINT); }
@@ -1201,6 +1204,16 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   const isFileTransfer = data => !!data && ([...(data.types || [])].includes('Files') || (data.files && data.files.length > 0));
   // 편집기 만들기 안에는 await(노트 연결 부품 불러오기)가 있어, 그 사이에 브라우저 선택·입력 알림이 오면 dispatchTransaction이 먼저 불린다.
   // 그때 paint는 아직 만들어지지 않은 도구 줄 부품(inNode 등)을 쓰므로, 만들기가 끝나기 전에는 paint를 부르지 않는다(끝에서 한 번 그린다).
+  // 기록 넣기 07 빼기: 넣은 기록 칸이 본문에서 빠지면(메뉴 [빼기]·Delete·Backspace·잘라내기) 한 줄 알림 + [되돌리기](편집기 되돌리기 한 걸음과 같다).
+  // 옮기기(끌기·Alt+↑↓)는 같은 걸음에 다시 들어가 빠진 것이 아니다. 되돌리기·다시하기로 바뀐 것에는 알리지 않는다.
+  const embedKeysOf = d => { const out = new Set(); d.descendants(n => { if (n.type === N.record_embed) out.add(`${n.attrs.kind}.${n.attrs.id}`); return n.type === N.toggle; }); return out; };
+  let embedKeys = null;
+  function embedsChanged(tr) {
+    const was = embedKeys || new Set(), now = embedKeysOf(view.state.doc);
+    embedKeys = now;
+    if (tr.getMeta('history$') || tr.getMeta('addToHistory') === false || ![...was].some(k => !now.has(k))) return;
+    notify('노트에서 뺐어요. 원본은 그대로예요.', {record: false, undo: () => { pm.undo(view.state, view.dispatch); view.focus(); }});
+  }
   let built = false;
   const view = new pm.EditorView(box, {
     state,
@@ -1335,6 +1348,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
         }
       } else view.updateState(next);
       if (tr.docChanged) onChange?.(getValue());
+      if (tr.docChanged && noteLinks?.embeds?.pick) embedsChanged(tr);
       if (tr.docChanged) gtaskPart?.changed(before, tr, view.state.doc);
       if (built) paint();
       blockPart?.update();
@@ -1407,6 +1421,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
         // NRI2 A-2: 다른 노트(records.org 아님)는 모양만 같은 날짜 줄(date_line — 등록 안 됨).
         dateline: records ? () => slashDateLine() : null,
         subnote: addSubnote,
+        embed: noteLinks?.embeds?.pick ? () => noteLinkPart?.pick() : null, // 기록 넣기 07: '/' › 기록 넣기 = 도구 줄과 같은 목록
         calendar: calendar ? () => insertCalendar() : null,
         // 블록 메뉴에 편집기가 더하는 항목(어느 항목이 어느 종류에 나오는지는 ed-block-menu-model.mjs의 표가 정한다):
         // 사진 = 자르기·정렬·원래 크기·따로 놓기/옆 사진과 나란히, 표 = 줄·칸 넣기/빼기·머리줄. 그 블록에 쓸 수 있는 것만 준다.
@@ -1433,6 +1448,14 @@ export async function createDocEditor({host, value = null, onChange = null, labe
               .concat([{key: 'indent', text: '들여쓰기', run: shift(1), disabled: level >= LIMITS.indent}, {key: 'outdent', text: '내어쓰기', run: shift(-1), disabled: level <= 0}], wide);
           }
           if (node.type === N.calendar) return CALENDARS.get(view.nodeDOM(blockPos))?.menuItems() || [];
+          // 기록 넣기 07: 넣은 기록 칸 — 원본 열기 / 한 줄 · 앞 몇 줄 · 전체 글(지금 모양에 ✓). 모양은 그 칸의 값(look)만 바뀐다(되돌리기 한 번).
+          if (node.type === N.record_embed) {
+            const ctx = noteLinks?.embeds; if (!ctx?.pick) return [];
+            const now = node.attrs.look === 'line' || node.attrs.look === 'full' ? node.attrs.look : '';
+            const look = v => () => view.dispatch(pm.closeHistory(view.state.tr.setNodeAttribute(at(), 'look', v || null)));
+            return [...(ctx.openFromEdit ? [{key: 'embed-open', text: '원본 열기', run: () => ctx.openFromEdit(node.attrs.kind, node.attrs.id)}] : []),
+              ...LOOK_ITEMS.map(([v, text]) => ({key: `embed-${v || 'mid'}`, text, on: now === v, run: look(v)}))];
+          }
           if (node.type !== N.image && node.type !== N.photo_row) return [];
           const c = typeof target === 'number' ? photoAt(view.state, target) : null;
           // 대표 1장 + 작은 사진(요청 3713): 묶음 전체에 걸리는 켜고 끄기(가리키는 사진과 무관, 묶음 메뉴와 묶음 안 사진 메뉴 둘 다).
@@ -1474,6 +1497,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   // 편집기와 같은 차례에 붙는다(늦게 오는 모듈 없음): 보이는 순간부터 친 '[['가 목록을 연다.
   if (noteLinks) {
     noteLinkPart = mountNoteLink({pm, view, schema, bar, noteLinks, insertBlock: node => insertBlock(node), changed: () => syncBox()});
+    if (noteLinks.embeds?.pick) embedKeys = embedKeysOf(view.state.doc);
   }
   // NOTE-글폭(S61-21): 글 줄 폭 묶음은 바로(.line-w), 손잡이는 부품을 불러온 뒤 붙인다(공유 페이지 편집기는 부르지 않음).
   let lineGrip = null, lineGone = false;
@@ -2584,7 +2608,9 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     }
     let part = null, gone = false;
     dom.dataset.embedKind = node.attrs.kind || ''; dom.dataset.embedId = node.attrs.id || ''; dom.dataset.embedLook = node.attrs.look || ''; dom.dataset.embedShow = node.attrs.look || 'mid';
-    void import('./embed-view.js').then(m => { if (!gone) part = m.mountEmbed(dom, node.attrs, ctx); }, () => { dom.textContent = '넣은 기록'; });
+    // 칸의 ⋯ = 줄 손잡이·우클릭·꾹 누르기와 같은 블록 메뉴(ed-block-menu-model.mjs 'embed').
+    const menu = ctx.pick && blockPart ? (slot, b) => { const pos = getPos(); if (typeof pos === 'number') blockPart.toggleMenuFor(pos, b); } : null;
+    void import('./embed-view.js').then(m => { if (!gone) part = m.mountEmbed(dom, node.attrs, {...ctx, ...(menu ? {menu} : {})}); }, () => { dom.textContent = '넣은 기록'; });
     return {dom, ignoreMutation: () => true, stopEvent: e => !!e.target?.closest?.('button'),
       update(n) { if (n.type !== node.type) return false; const same = n.sameMarkup(node); node = n; if (!same) part?.update(n.attrs); return true; },
       destroy() { gone = true; }};

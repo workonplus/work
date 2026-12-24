@@ -7,7 +7,7 @@ import {visibleMarks, marksNewsOn} from './note-news-marks-model.mjs';
 import {myFeaturesOrNull} from './my-features.js';
 import {readNoteFolders} from './note-folders-data.js';
 import {splitLife} from './life-folders.mjs';
-import {readTieRows} from './link-ties.js';
+import {readTieRows, tiesChanged} from './link-ties.js';
 import {seoulDateKey} from './meeting-time.js';
 import {goneEventError, goneEvent} from './calendar-gone.mjs';
 import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey, goneCopyHidden} from './link-model.mjs';
@@ -176,6 +176,20 @@ export async function restoreConnection(me, row) {
   else await addConnection(me, other, {origin: row.origin});
 }
 export const forget = me => cache.delete(linkKey(me));
+
+// 기록 넣기 08(docs/design/note-record-embed.md 5-5): 노트에 새로 넣은 기록들을 그 노트와 잇는다(지금 [+ 연결하기]와 같은 길 — origin 'manual').
+// 차례로 하나씩(서버가 작업공간 잠금을 쓴다). 실패는 알리지 않고 못 이은 것만 돌려준다(부른 쪽이 다음 저장에서 한 번 더).
+// 하나라도 이었으면 읽어 둔 연결 줄을 버리고, 떠 있는 연결 줄이 다시 읽게 알린다.
+export async function connectNew(me, list) {
+  const failed = [];
+  let links = false, done = 0;
+  for (const other of list || []) {
+    try { const got = await addConnection(me, other, {origin: 'manual'}); done++; links ||= got?.table === 'links'; }
+    catch { failed.push(other); }
+  }
+  if (done) { cache.clear(); if (links) window.dispatchEvent(new Event('kptu:basket-links-changed')); tiesChanged(); }
+  return failed;
+}
 
 // 고르기 창 후보. 종류마다 최근 것부터 LIMIT개(제목만). 한 종류를 못 읽어도 나머지는 보인다.
 export const PICK_LIMIT = 300;
