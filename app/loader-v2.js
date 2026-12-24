@@ -182,17 +182,25 @@
     for(const path of paths)window.KPTURuntime.prefetch?.(path);
   }).catch(err=>console.warn('home first reads',err?.name||'Error'));
   const BOOT_WORDS_MS=15000; // 소속 확인과 같은 기다림(runtime-client.js 기본 15초)
+  // 앱 점검 06 다(이슈 4488번): 내 프로필 한 줄을 시작 때 한 번만 읽는다. 전에는 여기서 custom_words를 읽고, 뒤(아래 view-prefs.js load)에서 같은 줄의
+  // view_prefs를 또 읽어 시작 물음이 한 단 더 줄을 섰다. 이제 두 칸을 함께 읽어 그 줄을 view-prefs.js에 넘긴다(window.__KPTU_BOOT_PROFILE__ — 메모리만,
+  // 같은 사람의 첫 읽기 한 번만 쓴다). 못 읽었거나(실패·시간 초과) 소속이 없으면 null을 넘기고, view-prefs.js는 전처럼 스스로 읽는다(전과 같은 실패 동작).
+  // 칸이 아직 없는 서버(400)는 전처럼 custom_words만 다시 읽는다. 소속 없는 사람에게 더 묻지 않는 규칙은 그대로(아래 소속 확인 뒤에만 읽는다).
+  let handProfile=()=>{};
+  window.__KPTU_BOOT_PROFILE__={userId:bootUserId,row:new Promise(resolve=>{handProfile=resolve})};
+  const profilePath=select=>'/rest/v1/app_profiles?user_id=eq.'+encodeURIComponent(bootUserId)+'&select='+select+'&limit=1';
   window.__KPTU_CUSTOM_WORDS__=bootUserId&&window.__KPTU_BOOT_MEMBERSHIP_PROMISE__?Promise.race([
     window.__KPTU_BOOT_MEMBERSHIP_PROMISE__.then(member=>member?.ok&&Array.isArray(member.rows)&&member.rows.length===1&&member.rows[0]?.role==='owner'
       ?Promise.all([
-        window.KPTURuntime.api('/rest/v1/app_profiles?user_id=eq.'+encodeURIComponent(bootUserId)+'&select=custom_words&limit=1',{timeoutMs:BOOT_WORDS_MS})
-          .then(rows=>Array.isArray(rows)&&rows.length===1?rows[0]?.custom_words??null:null).catch(()=>null),
+        window.KPTURuntime.api(profilePath('custom_words,view_prefs'),{timeoutMs:BOOT_WORDS_MS})
+          .catch(error=>error?.status===400?window.KPTURuntime.api(profilePath('custom_words'),{timeoutMs:BOOT_WORDS_MS}):Promise.reject(error))
+          .then(rows=>{const row=Array.isArray(rows)&&rows.length===1?rows[0]:null;handProfile(row);return row?.custom_words??null}).catch(()=>{handProfile(null);return null}),
         (window.__KPTU_BOOT_FEATURES__={userId:bootUserId,promise:window.KPTURuntime.api('/rest/v1/rpc/app_my_features',{timeoutMs:BOOT_WORDS_MS,singleFlight:false})
           .then(list=>Array.isArray(list)?list:null).catch(()=>null)}).promise
       ]).then(([custom_words,features])=>({custom_words,features}))
-      :null),
+      :(handProfile(null),null)),
     new Promise(resolve=>setTimeout(()=>resolve(null),BOOT_WORDS_MS+500))
-  ]).catch(()=>null):Promise.resolve(null);
+  ]).catch(()=>{handProfile(null);return null}):(handProfile(null),Promise.resolve(null));
   // 고친 이름이 있으면, 화면 모듈을 부르기 전(앱 바탕에 index.html 글자뿐일 때) 한 번 입힌다. 없으면(대부분) 아무것도 하지 않는다.
   // action-labels.js(+ 사업 보고 글자)도 word()를 써서, 고친 이름 약속(위)이 생긴 뒤인 이 묶음에서 부른다.
   await import('./custom-words-boot.js').catch(err=>console.warn('custom words shell',err?.name||'Error'));

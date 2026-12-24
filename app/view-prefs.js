@@ -472,6 +472,15 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
       return { status: 'ok', prefs: parsePrefs(rows[0]?.view_prefs) };
     } catch (error) { return { status: error?.status === 400 ? 'pending' : 'error' }; }
   }
+  // 앱 점검 06 다(이슈 4488번): 앱 시작 때 loader-v2.js가 내 프로필 한 줄(custom_words + view_prefs)을 이미 읽었으면 그 줄을 그대로 쓴다(같은 줄을 두 번 묻지 않는다).
+  // 같은 사람의 첫 읽기 한 번만. 넘겨받은 것이 없거나(실패·시간 초과·소속 없음), view_prefs 칸이 든 줄이 아니면 null — 그때는 전처럼 스스로 읽는다.
+  async function bootRow(id) {
+    const boot = globalThis.window?.__KPTU_BOOT_PROFILE__;
+    if (!boot || boot.used || !id || boot.userId !== id) return null;
+    boot.used = true;
+    try { const row = await boot.row; return row && typeof row === 'object' && 'view_prefs' in row ? row : null; } catch { return null; }
+  }
+  const firstRead = async (id, timeoutMs) => { const row = await bootRow(id); return row ? { status: 'ok', prefs: parsePrefs(row.view_prefs) } : fetchServer(id, timeoutMs); };
   const removeKeys = keys => { const s = storage(); if (!s) return; for (const k of keys) { try { s.removeItem(k); } catch { /* 막힌 저장소는 그대로 둔다 */ } } };
   // 이 기기에 남은 옛 값을 읽어 서버 값과 맞춘다. 서버에 없는 칸만 올릴 후보로 돌려주고, 이미 서버에 있거나 쓸 수 없는 값은 바로 지운다.
   function legacyPlan(server) {
@@ -499,7 +508,7 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
       if (!owner || !rt()?.api) { state = 'error'; return state; }
       let timedOut = false, cancel = null;
       const guard = new Promise(resolve => { cancel = setTimer(() => { timedOut = true; resolve({ status: 'error' }); }, loadTimeout + 500); });
-      const result = await Promise.race([fetchServer(owner, loadTimeout), guard]);
+      const result = await Promise.race([firstRead(owner, loadTimeout), guard]);
       clearTimer(cancel);
       if (timedOut || result.status !== 'ok') { state = result.status === 'pending' ? 'pending' : 'error'; return state; }
       prefs = { ...result.prefs }; lastRead = { ...result.prefs };

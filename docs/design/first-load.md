@@ -390,3 +390,48 @@ CC가 `perf-baseline.yml`을 main과 이 브랜치에서 돌린 값을 PR 마감
 - **Google 할 일 Edge 두 번**: 홈 요약 `overview&pending_scope=all`(할 일 화면 사본)과 업무일지 `tasks&completed_days=8`. overview가 `completed_days`도 받으므로 한 번으로 합칠 수 있으나, 할 일 화면의 [완료] 범위(3일)를 앱에서 거르는 손질이 필요하다(할 일 화면 파일).
 - **임원 요청 표 같은 행 두 번**(`weekly-exec-requests.js` items·`weekly-draft-store.js` draft): 이제 [주간 정리]를 열 때만 나간다. 합치려면 두 모듈의 읽기를 한 곳으로.
 - 챙길 것 찾기(AI)가 끝나면 홈 요약이 숫자를 다시 세며 정리함을 한 번 더 읽는다(후보만 바뀜).
+
+## 15. 무게 문지기와 무거운 줄 걷기 (2026-12-24, 앱 점검 06, 이슈 #4488)
+
+지시서 `docs/design/app-audit/06-첫화면-무게문지기.md`. 11절의 완료 기준("≤ 130개·≤ 1.6MB")은 시험이 아니어서 7주 동안 소리 없이 늘었다. 이번에 시험으로 만든다.
+
+### 15-1. 문지기
+
+- `tests/first-paint-budget.mjs`(셈) + `tests/first-paint-budget.test.mjs`(판정) + `tests/first-paint-budget-baseline.json`(기준표). 도구 없이 소스만 읽는다(`node --test`, `app-smoke-check.yml`).
+- 세는 것: 첫 화면이 보이기 전에 받아야 하는 JS의 **정적 가져오기 사슬** 파일 수·크기. 묶음은 앱 바탕(`loader-v2.js`가 첫 화면을 부르기 전에 `import()`하는 파일들의 사슬)과 화면(앱 바탕 + `view-loader.js` 미리 받기 뿌리의 사슬) — 홈·노트·일정·할 일·업무 자료.
+- 늘면 실패하고 새로 딸려 온 파일과 줄(`뿌리 → … → 파일`)을 보여 준다. 줄면 기준표를 줄이라고 실패한다(다시 늘 자리를 남기지 않는다). 크기는 주석 한 줄에 깨지지 않게 8KB까지 봐준다.
+- 기준표를 올려야 하면 PR 본문에 까닭을 적는다(CC가 본다). 다시 뽑기: `node tests/first-paint-budget.mjs --print > tests/first-paint-budget-baseline.json`.
+- 브라우저로 잰 값(`perf-baseline.yml`의 보이기 전 JS 수·크기)은 그대로 두고, 이 시험은 가벼운 문지기다(보이기 전에 `import()`로 부르는 것은 세지 않는다).
+
+### 15-2. 순수 함수 네 줄 걷기
+
+함수 한두 개 때문에 큰 묶음이 첫 화면 사슬에 딸려 오던 줄(지시서의 다섯 가운데 넷). 함수는 그대로이고 자리만 가벼운 파일로 옮겼다(옛 파일은 같은 이름으로 다시 내보낸다).
+
+| 줄 | 한 일 |
+| --- | --- |
+| `basket-data.js` → `note-wardrobe-model.mjs`(`cleanWorn`) | `worn-days.mjs`로 옮김 |
+| `basket-data.js` → `note-boards-model.mjs`(`withBoardPlace`) | 보드에 붙일 때만 `import()`(보드 화면은 이미 받은 파일) |
+| `forget-upcoming-model.mjs` → `family-remind-model.mjs`(`lineKey`) | **하지 않음** — `family-remind-model.mjs`는 서버 함수 쪽에 바이트 사본이 있어(`tests/security/phone-push-family-remind.test.mjs`) 앱 파일만 고칠 수 없다. 서버 사본과 함께 옮겨야 한다(Edge 배포가 따르는 일) |
+| `select-mode.js` → `library-bulk.js`(`rangeIds`) | `library-select.js`로 옮김 |
+| `photo-fold-model.mjs` → `files-model.mjs`(`kindOf`·`KIND`) | `file-kind.mjs`로 옮김 |
+
+정적 사슬(문지기 셈, 앱 바탕 포함):
+
+| 묶음 | 전 | 후 |
+| --- | ---: | ---: |
+| 앱 바탕 | 115개·1,406KB | 115개·1,408KB |
+| 홈 | 278개·3,261KB | 256개·2,960KB |
+| 노트 | 259개·3,095KB | 242개·2,868KB |
+| 일정 | 203개·2,332KB | 199개·2,293KB |
+| 할 일 | 198개·2,394KB | 192개·2,279KB |
+| 업무 자료 | 272개·3,250KB | 269개·3,160KB |
+
+### 15-3. 프로필 한 번에 읽기
+
+- 시작 때 내 프로필 한 줄을 두 번 읽던 것(`loader-v2.js`의 `custom_words`, 뒤이어 `view-prefs.js`의 `view_prefs`)을 한 번으로: `loader-v2.js`가 두 칸을 함께 읽어 그 줄을 `view-prefs.js`에 넘긴다(`window.__KPTU_BOOT_PROFILE__`, 메모리만·같은 사람의 첫 읽기 한 번만).
+- 넘겨받은 줄이 없거나(읽기 실패·시간 초과·소속 없음) `view_prefs` 칸이 없는 줄이면 `view-prefs.js`가 전처럼 스스로 읽는다. 칸이 아직 없는 서버(400)는 `custom_words`만 다시 읽는다. 소속 없는 사람에게 더 묻지 않는 규칙은 그대로다.
+
+### 15-4. 남은 것
+
+- 화면 부품 다섯 줄(지시서 나-2): `journal.js` → `home-today-sheet.js`·`report-plan-mark.js`, `home-repeat.js` → `repeat-meal.js`는 첫 화면에 바로 그려지는 것이라 그대로 둔다(늦게 그리면 자리가 밀린다). `topbar-actions.js` → `reorder-drag.js`(PC 메뉴 끌기), `home-day-fill.js` → `now-row-acts.js`(읽을 글 줄 밀기·단추)는 처음 누를 때 받게 바꿀 수 있으나 누르기 처리 길을 고쳐야 해 따로 한다.
+- `team.js`(앱 바탕 152KB) 나누기는 정비 이슈 #4499.

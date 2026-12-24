@@ -187,3 +187,24 @@ test('files split ratio and col_widths: shape, merge by screen, and a server tha
     assert.deepEqual(old.row,{nav_collapsed:true},'the other change was still saved');
   }finally{if(had===undefined)delete globalThis.window;else globalThis.window=had}
 });
+// 앱 점검 06 다(이슈 #4488): 앱 시작 때 loader-v2.js가 읽은 내 프로필 줄을 넘겨받으면 같은 줄을 다시 읽지 않는다.
+test('시작 때 넘겨받은 프로필 줄이 있으면 다시 읽지 않고, 없거나 못 쓰는 줄이면 전처럼 스스로 읽는다',async()=>{
+  const hand=row=>{globalThis.window={__KPTU_BOOT_PROFILE__:{userId:OWNER,row:Promise.resolve(row)}}};
+  try{
+    hand({custom_words:null,view_prefs:{theme:'ink'}});
+    const a=env({server:{theme:'navy'}});assert.equal(await a.api.load(),'ok');
+    assert.equal(a.api.get('theme'),'ink','넘겨받은 값');assert.equal(a.calls.length,0,'읽기 0번');
+    // 고칠 때는 전처럼 서버 값을 새로 읽고 보낸다(넘겨받은 줄은 첫 읽기 한 번만 쓴다).
+    a.api.set('calendar_view','list');await a.fire();await a.api.flush();
+    assert.deepEqual(a.calls.map(c=>c.method),['GET','PATCH']);
+    // view_prefs 칸이 없는 줄(칸이 아직 없는 서버에서 custom_words만 다시 읽은 줄)·못 읽음(null)·다른 사람 것이면 스스로 읽는다.
+    for(const row of [{custom_words:null},null]){hand(row);const b=env({server:{theme:'navy'}});assert.equal(await b.api.load(),'ok');assert.equal(b.api.get('theme'),'navy');assert.equal(b.calls.filter(c=>c.method==='GET').length,1)}
+    globalThis.window={__KPTU_BOOT_PROFILE__:{userId:'other',row:Promise.resolve({view_prefs:{theme:'ink'}})}};
+    const c=env({server:{theme:'navy'}});await c.api.load();assert.equal(c.api.get('theme'),'navy');assert.equal(c.calls.length,1);
+    // 넘겨받기가 실패한 뒤의 읽기 실패는 전과 같은 상태(기본값으로 연다).
+    hand(null);const d=env({status:500});await d.api.load();assert.equal(d.api.status(),'error');
+    // 넘겨받은 줄은 한 번만 쓴다.
+    hand({view_prefs:{theme:'ink'}});const e1=env({server:{theme:'navy'}});await e1.api.load();const e2=env({server:{theme:'navy'}});await e2.api.load();
+    assert.equal(e1.calls.length,0);assert.equal(e2.calls.length,1);
+  }finally{delete globalThis.window}
+});

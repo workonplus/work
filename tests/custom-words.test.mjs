@@ -144,7 +144,9 @@ test('시작 순서: 고친 이름 약속은 소유자 확인에 묶이고, word
   assert.ok(promiseAt > loader.indexOf("window.__KPTU_BOOT_MEMBERSHIP_PROMISE__=window.KPTURuntime.api(membershipPath)"), '소속 확인 뒤에 묶음');
   const block = loader.slice(promiseAt, loader.indexOf(';\n', loader.indexOf('Promise.resolve(null)', promiseAt)));
   assert.match(block, /member\.rows\[0\]\?\.role==='owner'/, '소유자만 읽는다(비구성원은 데이터 요청 없음)');
-  assert.match(block, /select=custom_words&limit=1/);
+  // 앱 점검 06 다: 같은 줄의 view_prefs도 함께 읽어 view-prefs.js에 넘긴다(한 번만 읽기). 칸이 없는 서버(400)는 custom_words만 다시.
+  assert.match(block, /profilePath\('custom_words,view_prefs'\)/);
+  assert.match(block, /error\?\.status===400\?window\.KPTURuntime\.api\(profilePath\('custom_words'\)/);
   // S71-32: 고친 이름은 소속 확인과 같은 기다림(15초)으로 받는다 — 3초 남짓에 끊겨 그 접속 내내 기본 이름으로 굳던 원인(사용자 폰).
   assert.match(loader, /const BOOT_WORDS_MS=15000;/);
   assert.match(block, /timeoutMs:BOOT_WORDS_MS\}/);

@@ -153,8 +153,8 @@ export function kindChoices(rootId, folders = []) {
 export const propNamed = (props, name, type = null) => (props || []).find(p => p.name === name && (!type || p.type === type)) || null;
 // 입은 날 목록(새 날 먼저, 같은 날 한 번, 365개까지). 노트 metadata.wardrobe.worn.
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-export const WORN_MAX = 365;
-export const cleanWorn = list => [...new Set((Array.isArray(list) ? list : []).filter(d => typeof d === 'string' && DAY.test(d)))].sort().reverse().slice(0, WORN_MAX);
+import {WORN_MAX, cleanWorn} from './worn-days.mjs'; // 입은 날 목록 모양은 가벼운 파일 한 곳(첫 화면 사슬의 basket-data.js도 그 파일만 가져온다)
+export {WORN_MAX, cleanWorn};
 export const wornDays = note => cleanWorn(note?.metadata?.wardrobe?.worn);
 // 'n일 전' — 오늘보다 뒤 날짜는 '오늘'로 본다.
 export function agoText(day, today) {
