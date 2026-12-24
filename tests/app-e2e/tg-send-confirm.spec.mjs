@@ -220,27 +220,37 @@ test('허용 없는 사람: 알림 주소로 와도 칸·장·줄이 없고 초�
 for (const [width, height] of [[412, 900], [1280, 900]]) test(`${width}: 단체방 초안 — 제목·받는 곳 줄·단추에 단체방임과 인원수, 눌러야만 보냄(한 번)`, async ({page}) => {
   await page.setViewportSize({width, height});
   const state = await boot(page, {room: {members: 12}});
-  const box = page.locator('[data-tgc]'), send = page.locator('[data-tgc-send]');
-  await expect(box).toHaveAttribute('data-tgc-group', ''); await expect(box.locator('.tgc-title')).toContainText('보낼 글 확인 · 단체방');
-  await expect(box.locator('[data-tgc-room] .sl-label')).toHaveText('[단체방] 가상지부 간부방'); await expect(box.locator('[data-tgc-room] .sl-desc')).toContainText('12명');
+  await fromPush(page);
+  const b = box(page), send = b.locator('[data-tgc-send]');
+  await expect(b).toBeVisible({timeout: 15000});
+  await expect(b).toHaveAttribute('data-tgc-group', ''); await expect(b.locator('.tgc-title')).toContainText('보낼 글 확인 · 단체방');
+  await expect(b.locator('[data-tgc-room] .sl-label')).toHaveText('[단체방] 가상지부 간부방'); await expect(b.locator('[data-tgc-room] .sl-desc')).toContainText('12명');
   await expect(send).toHaveText('단체방에 보내기 · 12명'); await expect(send).toBeEnabled();
-  await expect(box).not.toContainText('주소록에 넣고 24시간이 지난 사람은'); // 단체방은 대화의 "예"로 보내는 길이 없다
+  await expect(b).not.toContainText(FRESH); // 단체방은 대화의 "예"로 보내는 길이 없다
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}-tgc-room-${width}.png`});
-  expect(state.calls.filter(c => c.action === 'app-confirm')).toEqual([]); // 열기만으로는 아무것도 보내지 않음
+  expect(confirms(state)).toEqual([]); // 열기만으로는 아무것도 보내지 않음
   await send.dblclick();
-  await expect(page.locator('[data-tgc-outcome]')).toContainText('보냈어요 · [단체방] 가상지부 간부방');
-  expect(state.calls.filter(c => c.action === 'app-confirm')).toEqual([{action: 'app-confirm', body: {draft_id: ID, content_hash: HASH}}]);
+  await expect(result(page)).toContainText('보냈어요 · [단체방] 가상지부 간부방');
+  expect(confirms(state)).toEqual([{action: 'app-confirm', body: {draft_id: ID, content_hash: HASH}}]);
   expect(state.errors).toEqual([]);
 });
-test('단체방 초안: 서버가 방 인원수를 확인하지 못한 초안은 [보내기]가 열리지 않는다. 인원이 늘어 멈춘 일은 그 까닭을 말한다 (412px)', async ({page}) => {
+test('단체방 초안: 서버가 방 인원수를 확인하지 못한 초안은 [보내기]가 열리지 않는다 (412px)', async ({page}) => {
   await page.setViewportSize({width: 412, height: 900});
   const state = await boot(page, {room: {members: null}});
-  await expect(page.locator('[data-tgc-send]')).toBeDisabled(); await expect(page.locator('[data-tgc-send]')).toHaveText('단체방에 보내기');
-  await expect(page.locator('.tgc-body')).toContainText('방 인원수를 확인하지 못했어요');
-  expect(state.calls.filter(c => c.action === 'app-confirm')).toEqual([]);
-  const other = await boot(page, {room: {members: 12}, confirm: s => { s.open = false; s.job = {...s.job, status: 'done', confirmed_at: new Date().toISOString()}; s.items = [{...s.items[0], status: 'failed', reason: 'CHANGED', reason_detail: 'CHANGED_GROUP'}]; return 'TG_ERROR'; }});
-  await page.locator('[data-tgc-send]').click();
-  await expect(page.locator('[data-tgc-outcome]')).toContainText('보내지 못했어요'); await expect(page.locator('[data-tgc-outcome]')).toContainText('방 인원이 그사이 많이 늘어 보내지 않음');
-  expect(other.errors).toEqual([]);
+  await fromPush(page);
+  const b = box(page);
+  await expect(b).toBeVisible({timeout: 15000});
+  await expect(b.locator('[data-tgc-send]')).toBeDisabled(); await expect(b.locator('[data-tgc-send]')).toHaveText('단체방에 보내기');
+  await expect(b.locator('.tgc-body')).toContainText('방 인원수를 확인하지 못했어요');
+  expect(confirms(state)).toEqual([]); expect(state.errors).toEqual([]);
+});
+test('단체방 보내기: 방 인원이 그사이 많이 늘어 서버가 멈춘 일은 그 까닭을 말한다 (412px)', async ({page}) => {
+  await page.setViewportSize({width: 412, height: 900});
+  const state = await boot(page, {room: {members: 12}, confirm: s => { s.open = false; s.job = {...s.job, status: 'done', confirmed_at: new Date().toISOString()}; s.items = [{...s.items[0], status: 'failed', reason: 'CHANGED', reason_detail: 'CHANGED_GROUP'}]; return 'TG_ERROR'; }});
+  await fromPush(page);
+  await expect(box(page)).toBeVisible({timeout: 15000});
+  await box(page).locator('[data-tgc-send]').click();
+  await expect(result(page)).toContainText('보내지 못했어요'); await expect(result(page)).toContainText('방 인원이 그사이 많이 늘어 보내지 않음');
+  expect(state.errors).toEqual([]);
 });
