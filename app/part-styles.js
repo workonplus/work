@@ -29,7 +29,6 @@ export const PART_STYLES = Object.freeze({
   'list-edit': ['./list-edit.css'],
   'google-tasks': ['./google-tasks.css'],
   'task-files': ['./google-tasks.css'],
-  'todo-radar': ['./todo-radar.css'],
   'record-window-view': ['./weekly-org-lines.css'],
   'biz-detail-window': ['./weekly-org-lines.css', './biz-summary.css'],
   'weekly-summary-table': ['./biz-summary.css'],
