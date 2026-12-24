@@ -246,7 +246,7 @@ export async function misplacedOnly(db, { where, pairs, libraryId, goneFiles, si
   return { docs, itemOf, live };
 }
 
-async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.now, budgetMs = MIRROR_BUDGET_MS }) {
+async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.now, budgetMs = MIRROR_BUDGET_MS, log }) {
   const started = now();
   const out = emptyOut();
   if (typeof libraryId !== 'string' || !DRIVE_ID.test(libraryId)) return { ...out, state: 'none' };
@@ -264,17 +264,20 @@ async function mirrorOnce({ libraryId, db, drive, now = Date.now, clock = Date.n
   let partial = false; // 드라이브 목록을 끝까지 못 읽음(실패·쪽 끊김) → 이번에는 폴더를 휴지통에 보내지 않는다
   let short = false; // 그 가운데 살아 있는 폴더 쪽 목록이 모자람 → 이번에는 자료도 옮기지 않는다
   const cutOf = new Set(); // 목록이 잘린 부모
+  // 목록이 잘리면(쪽 한도·드라이브의 '다 못 찾음'·깨진 답) 그 부름은 조용히 미루기만 해서 서버 기록에 흔적이 없었다 — 부름마다 한 번, 낱말 하나만 남긴다(이름·id 없음).
+  let cutLogged = false;
+  const cutSeen = () => { partial = true; if (!cutLogged && typeof log === 'function') { cutLogged = true; try { log('list_cut'); } catch { /* 기록 실패는 맞추기를 막지 않는다 */ } } };
   async function listMany(parents) {
     const need = [...new Set(parents)].filter(p => !kids.has(p));
     for (let i = 0; i < need.length; i += PARENTS_PER_LIST) {
       const batch = need.slice(i, i + PARENTS_PER_LIST);
       if (typeof drive.list === 'function') {
         const all = await drive.list(batch);
-        if (!Array.isArray(all) || all.cut) { partial = true; for (const p of batch) cutOf.add(p); }
+        if (!Array.isArray(all) || all.cut) { cutSeen(); for (const p of batch) cutOf.add(p); }
         for (const p of batch) kids.set(p, []);
         for (const c of Array.isArray(all) ? all : []) for (const p of Array.isArray(c.parents) ? c.parents : []) if (kids.has(p) && batch.includes(p)) kids.get(p).push(c);
       } else {
-        for (const p of batch) { const all = await drive.children(p); if (!Array.isArray(all) || all.cut) { partial = true; cutOf.add(p); } kids.set(p, Array.isArray(all) ? all : []); }
+        for (const p of batch) { const all = await drive.children(p); if (!Array.isArray(all) || all.cut) { cutSeen(); cutOf.add(p); } kids.set(p, Array.isArray(all) ? all : []); }
       }
     }
   }
