@@ -302,11 +302,33 @@ export function kindDecision(kind: "family" | "signup" | "evening" | "morning", 
   return quiet ? "held_quiet" : "send";
 }
 export const familyDecision = (prefs: unknown, nowMs: number) => kindDecision("family", prefs, nowMs);
+// 나가는 데이터 10(요청 #4954): 한 번 부름(예약 실행 한 번) 안에서 작업공간 주인과 그 사람 알림 설정을 한 번만 읽는다.
+// 갈래(잊지 말기·기억할 것·가입·노트 / 아침 / 저녁)가 같은 줄을 저마다 다시 읽던 것을 같이 쓴다. 부름이 끝나면 버린다(인스턴스에 남기지 않는다).
+// 읽기는 전처럼 그 갈래가 실제로 보낼 것이 있을 때에만 일어난다(미리 읽지 않는다). 실패한 읽기는 기억하지 않아 다음 갈래가 전처럼 다시 읽는다.
+// 로그인한 사용자의 owner 확인(authorizeUser)은 이 길이 아니다 — 요청마다 그대로 읽는다.
+// 설정 칸: 아침 갈래만 보고 캘린더·끝낸 표시가 더 필요하다. 한 부름에는 한 시간대(slot)만 돌므로 그 시간대가 쓰는 칸만 고른다.
+const PROFILE_SELECT = "notify_prefs";
+const PROFILE_SELECT_MORNING = "notify_prefs,report_calendar:view_prefs->report_calendar,upcoming_done:view_prefs->upcoming_done";
+type OwnerReads = { owners: (ws: string) => Promise<string[]>; profile: (userId: string) => Promise<Record<string, unknown>> };
+function ownerReads(db: Db, select: string): OwnerReads {
+  const once = <T>(memo: Map<string, Promise<T>>, key: string, read: () => Promise<T>) => {
+    let p = memo.get(key);
+    if (!p) { p = read(); memo.set(key, p); p.catch(() => memo.delete(key)); }
+    return p;
+  };
+  const owners = new Map<string, Promise<string[]>>(), profiles = new Map<string, Promise<Record<string, unknown>>>();
+  return {
+    // 설정은 그 작업공간 owner 한 사람의 것(한 작업공간 = 주인 한 사람). 둘 이상이면 부르는 쪽이 넘긴다.
+    owners: (ws) => once(owners, ws, async () => (await db.get(`app_workspace_members?workspace_id=eq.${ws}&role=eq.owner&select=user_id&limit=2`)).map((r) => r.user_id).filter((v): v is string => typeof v === "string" && UUID.test(v))),
+    profile: (userId) => once(profiles, userId, async () => (await db.get(`app_profiles?user_id=eq.${userId}&select=${select}&limit=1`))[0] ?? {}),
+  };
+}
+
 export const familyTitle = (n: number) => `잊지 말기 ${n > 99 ? "99+" : n}건`;
 
 // 작업공간마다: 새 제안 수·가장 새 제안 시각 → 이미 같은 열쇠로 보냈거나(sent·failed·skipped_off) 보류 중이면서 아직 조용한 시간이면 넘김.
 // 실패해도 다른 작업공간·다른 일은 계속한다(로그에는 단계 코드만).
-async function familyPush(db: Db, ids: string[], nowMs: number, sender: FcmSender | null, log: Log) {
+async function familyPush(db: Db, who: OwnerReads, ids: string[], nowMs: number, sender: FcmSender | null, log: Log) {
   let sent = 0, held = 0, off = 0;
   if (!sender) return { sent, held, off };
   const since = new Date(nowMs - LOG_KEEP_DAYS * DAY_MS).toISOString(), nowIso = new Date(nowMs).toISOString(), day = kstDay(nowMs);
@@ -322,9 +344,9 @@ async function familyPush(db: Db, ids: string[], nowMs: number, sender: FcmSende
       const devices = (await activeDevices(db, ws)).slice(0, MAX_DEVICES);
       if (!devices.length) continue;
       // 설정은 그 작업공간 owner 한 사람의 것(한 작업공간 = 주인 한 사람).
-      const owners = (await db.get(`app_workspace_members?workspace_id=eq.${ws}&role=eq.owner&select=user_id&limit=2`)).map((r) => r.user_id).filter((v): v is string => typeof v === "string" && UUID.test(v));
+      const owners = await who.owners(ws);
       if (owners.length !== 1) continue;
-      const prefs = (await db.get(`app_profiles?user_id=eq.${owners[0]}&select=notify_prefs&limit=1`))[0]?.notify_prefs ?? null;
+      const prefs = (await who.profile(owners[0])).notify_prefs ?? null;
       const decision = familyDecision(prefs, nowMs);
       const logDay = typeof logged[0]?.day === "string" ? logged[0].day as string : day;
       if (decision === "held_quiet") { if (!logged.length) await logPush(db, ws, "family", ref, day, "held_quiet"); held++; continue; }
@@ -340,7 +362,7 @@ async function familyPush(db: Db, ids: string[], nowMs: number, sender: FcmSende
 }
 
 // 월요일 아침 '가족 · 이번 주 기억할 것'(FAMILY-기억알림 ②). 월요일 08시 전·다른 요일이면 아무것도 읽지 않는다.
-async function remindPush(db: Db, ids: string[], nowMs: number, sender: FcmSender | null, log: Log) {
+async function remindPush(db: Db, who: OwnerReads, ids: string[], nowMs: number, sender: FcmSender | null, log: Log) {
   let sent = 0, held = 0, off = 0;
   const week = remindWeek(nowMs);
   if (!sender || !week.due) return { sent, held, off };
@@ -354,9 +376,9 @@ async function remindPush(db: Db, ids: string[], nowMs: number, sender: FcmSende
       const note = (await db.get(remindNotePath(ws)))[0];
       const week3 = weekPicks(note, day);
       if (!week3) continue;
-      const owners = (await db.get(`app_workspace_members?workspace_id=eq.${ws}&role=eq.owner&select=user_id&limit=2`)).map((r) => r.user_id).filter((v): v is string => typeof v === "string" && UUID.test(v));
+      const owners = await who.owners(ws);
       if (owners.length !== 1) continue;
-      const prefs = (await db.get(`app_profiles?user_id=eq.${owners[0]}&select=notify_prefs&limit=1`))[0]?.notify_prefs ?? null;
+      const prefs = (await who.profile(owners[0])).notify_prefs ?? null;
       const decision = familyDecision(prefs, nowMs);
       if (decision === "held_quiet") { if (!logged.length) await logPush(db, ws, "family", ref, day, "held_quiet"); held++; continue; }
       if (decision === "skipped_off") { await logPush(db, ws, "family", ref, day, "skipped_off"); off++; continue; }
@@ -380,7 +402,7 @@ async function remindPush(db: Db, ids: string[], nowMs: number, sender: FcmSende
 // ---- 노트 알림(S69-97 ②, note-alarm.ts) ----------------------------------------------------------------------------
 
 const NOTE_CHUNK = 50; // 한 번 읽기에 넣는 작업공간 수(주소 길이)
-async function notePush(db: Db, ids: string[], nowMs: number, sender: FcmSender | null, log: Log) {
+async function notePush(db: Db, who: OwnerReads, ids: string[], nowMs: number, sender: FcmSender | null, log: Log) {
   const out = { sent: 0, off: 0, failed: 0 };
   if (!sender) return out;
   const nowIso = new Date(nowMs).toISOString(), day = kstDay(nowMs);
@@ -400,9 +422,9 @@ async function notePush(db: Db, ids: string[], nowMs: number, sender: FcmSender 
         const done = new Set(logged.filter((r) => ["sent", "failed", "skipped_off"].includes(String(r.status))).map((r) => r.ref_key));
         const todo = notes.filter((n) => !done.has(n.ref)).slice(0, NOTE_PER_WORKSPACE); // 넘치면 다음 실행
         if (!todo.length) continue;
-        const owners = (await db.get(`app_workspace_members?workspace_id=eq.${ws}&role=eq.owner&select=user_id&limit=2`)).map((r) => r.user_id).filter((v): v is string => typeof v === "string" && UUID.test(v));
+        const owners = await who.owners(ws);
         if (owners.length !== 1) continue;
-        const prefs = (await db.get(`app_profiles?user_id=eq.${owners[0]}&select=notify_prefs&limit=1`))[0]?.notify_prefs ?? null;
+        const prefs = (await who.profile(owners[0])).notify_prefs ?? null;
         if (noteDecision(prefs) === "skipped_off") {
           for (const n of todo) await logPush(db, ws, NOTE_KIND, n.ref, day, "skipped_off");
           out.off += todo.length;
@@ -454,7 +476,7 @@ export function signupSince(rows: Record<string, unknown>[], nowMs: number) {
   return w ?? Math.floor((nowMs - SIGNUP_FIRST_LOOKBACK_MS) / 1000);
 }
 
-async function signupPush(db: Db, nowMs: number, sender: FcmSender | null, log: Log) {
+async function signupPush(db: Db, who: OwnerReads, nowMs: number, sender: FcmSender | null, log: Log) {
   const out = { sent: 0, held: 0, off: 0, found: 0 };
   if (!sender) return out;
   try {
@@ -468,9 +490,9 @@ async function signupPush(db: Db, nowMs: number, sender: FcmSender | null, log: 
     out.found = count;
     const ref = signupRef(newest), day = kstDay(newest * 1000);
     if (logged.some((x) => x.ref_key === ref && (x.status !== "held_quiet" && x.status !== "shown" || x.opened_at))) return out;
-    const owners = (await db.get(`app_workspace_members?workspace_id=eq.${ws}&role=eq.owner&select=user_id&limit=2`)).map((x) => x.user_id).filter((v): v is string => typeof v === "string" && UUID.test(v));
+    const owners = await who.owners(ws);
     if (owners.length !== 1) return out;
-    const prefs = (await db.get(`app_profiles?user_id=eq.${owners[0]}&select=notify_prefs&limit=1`))[0]?.notify_prefs ?? null;
+    const prefs = (await who.profile(owners[0])).notify_prefs ?? null;
     const decision = kindDecision("signup", prefs, nowMs);
     // 조용한 시간: 기록하지 않고 넘긴다 — 끝난 뒤 첫 실행이 같은 자리(since)부터 그동안 가입을 묶어 한 번 보낸다.
     if (decision === "held_quiet") { out.held++; return out; }
@@ -510,7 +532,7 @@ async function signupNotice(db: Db, asUserRpc: (fn: string) => Promise<Record<st
 
 export const eveningRef = (day: string) => `now:${day}`;
 
-async function eveningPush(db: Db, ids: string[], nowMs: number, sender: FcmSender | null, log: Log) {
+async function eveningPush(db: Db, who: OwnerReads, ids: string[], nowMs: number, sender: FcmSender | null, log: Log) {
   const out = { lines: 0, sent: 0, held: 0, off: 0 };
   try {
     const ws = newsWorkspaceOf(await db.rpc("app_operator_feature_workspace", { p_feature: NEWS_FEATURE }));
@@ -522,9 +544,9 @@ async function eveningPush(db: Db, ids: string[], nowMs: number, sender: FcmSend
     if (!line) return out; // 개수 0이면 안 보냄(기록도 안 남김)
     out.lines = 1;
     if (!sender) return out;
-    const owners = (await db.get(`app_workspace_members?workspace_id=eq.${ws}&role=eq.owner&select=user_id&limit=2`)).map((r) => r.user_id).filter((v): v is string => typeof v === "string" && UUID.test(v));
+    const owners = await who.owners(ws);
     if (owners.length !== 1) return out;
-    const prefs = (await db.get(`app_profiles?user_id=eq.${owners[0]}&select=notify_prefs&limit=1`))[0]?.notify_prefs ?? null;
+    const prefs = (await who.profile(owners[0])).notify_prefs ?? null;
     const decision = kindDecision("evening", prefs, nowMs);
     if (decision === "held_quiet") { await logPush(db, ws, "evening", ref, day, "held_quiet"); out.held++; return out; }
     if (decision === "skipped_off") { await logPush(db, ws, "evening", ref, day, "skipped_off"); out.off++; return out; }
@@ -543,17 +565,17 @@ async function eveningPush(db: Db, ids: string[], nowMs: number, sender: FcmSend
 
 // 살아 있는 기기가 있는 작업공간마다: 단독 owner → 끄기·조용한 시간 → 그날 이미 적었으면 건너뜀 → 그 사람 자기 Google 연결로 내일 일정·할 일 읽기
 // → 줄이 있으면 제목 한 줄로 보냄. 한 작업공간이 실패해도 다음 작업공간은 계속한다(로그에는 단계 코드만).
-async function morningPush(db: Db, ids: string[], nowMs: number, sender: FcmSender | null, log: Log, doFetch: typeof fetch) {
+async function morningPush(db: Db, who: OwnerReads, ids: string[], nowMs: number, sender: FcmSender | null, log: Log, doFetch: typeof fetch) {
   const out = { sent: 0, held: 0, off: 0, none: 0, failed: 0 };
   if (!sender) return out;
   const day = kstDay(nowMs), tomorrow = kstDay(nowMs + DAY_MS), ref = upcomingRef(day);
   for (const ws of ids.filter((v) => UUID.test(v)).slice(0, 200)) {
     try {
-      const owners = (await db.get(`app_workspace_members?workspace_id=eq.${ws}&role=eq.owner&select=user_id&limit=2`)).map((r) => r.user_id).filter((v): v is string => typeof v === "string" && UUID.test(v));
+      const owners = await who.owners(ws);
       if (owners.length !== 1) continue;
       const logged = await db.get(`app_push_log?workspace_id=eq.${ws}&kind=eq.${UPCOMING_KIND}&ref_key=eq.${encodeURIComponent(ref)}&select=status&limit=1`);
       if (logged.length) continue; // 하루 한 번
-      const profile = (await db.get(`app_profiles?user_id=eq.${owners[0]}&select=notify_prefs,report_calendar:view_prefs->report_calendar,upcoming_done:view_prefs->upcoming_done&limit=1`))[0] ?? {};
+      const profile = await who.profile(owners[0]);
       const decision = kindDecision("morning", profile.notify_prefs ?? null, nowMs);
       if (decision === "skipped_off") { out.off++; continue; } // 끈 사람은 Google을 읽지 않는다(기록도 없음)
       const conn = (await db.get(`app_google_calendar_connections?user_id=eq.${owners[0]}&select=user_id,calendar_ids&limit=1`))[0];
@@ -587,22 +609,23 @@ async function runSlot(db: Db, slot: string, nowMs: number, sender: FcmSender | 
   // 받을 작업공간: 살아 있는 기기가 있는 곳. 기기 주인이 지금도 그 작업공간 owner인지는 보낼 때(N5) 다시 본다.
   const rows = await db.get("app_push_devices?revoked_at=is.null&select=workspace_id&limit=1000");
   const ids = [...new Set(rows.map((r) => r.workspace_id).filter((v): v is string => typeof v === "string"))];
+  const who = ownerReads(db, slot === "morning" ? PROFILE_SELECT_MORNING : PROFILE_SELECT);
   // 종류 판단·보내기는 N5(설계 6절)에서 더한다. 지금은 잊지 말기(15분 예약)만 보낸다.
   if (slot === "quarter") {
-    const fam = await familyPush(db, ids, nowMs, sender, log);
-    const remind = await remindPush(db, ids, nowMs, sender, log);
-    const signup = await signupPush(db, nowMs, sender, log);
-    const note = await notePush(db, ids, nowMs, sender, log);
+    const fam = await familyPush(db, who, ids, nowMs, sender, log);
+    const remind = await remindPush(db, who, ids, nowMs, sender, log);
+    const signup = await signupPush(db, who, nowMs, sender, log);
+    const note = await notePush(db, who, ids, nowMs, sender, log);
     return { ok: true, slot, workspaces: ids.length, sent: fam.sent + remind.sent + signup.sent + note.sent, pruned: pruned.length, family: fam, remind, signup, note };
   }
   if (slot === "morning") {
     // 아침: 내일 일정 준비·곧 기한 할 일(FORGETWORK ④-b). 응답에는 숫자만.
-    const morning = await morningPush(db, ids, nowMs, sender, log, doFetch);
+    const morning = await morningPush(db, who, ids, nowMs, sender, log, doFetch);
     return { ok: true, slot, workspaces: ids.length, sent: morning.sent, pruned: pruned.length, morning };
   }
   if (slot !== "evening") return { ok: true, slot, workspaces: ids.length, sent: 0, pruned: pruned.length };
   // 저녁: Now 한 줄('새 성명 n · 새 기사 n', now-line.ts)을 'outside' 작업공간에 폰 알림 하나로(줄 글은 응답·로그에 싣지 않음).
-  const evening = await eveningPush(db, ids, nowMs, sender, log);
+  const evening = await eveningPush(db, who, ids, nowMs, sender, log);
   return { ok: true, slot, workspaces: ids.length, sent: evening.sent, pruned: pruned.length, now_lines: evening.lines, evening: { sent: evening.sent, held: evening.held, off: evening.off } };
 }
 

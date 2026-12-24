@@ -88,14 +88,16 @@ export async function setCheckValues(trackId, day, values, rt = window.KPTURunti
 // 앱 점검 03: 기록 줄마다 서버에서 마지막으로 본 줄(row)과 이 화면이 보낸 내용(mine, 다섯 개까지). 화면 메모리만.
 // 저장할 때 서버의 내용(data)이 이 둘과 다르면 다른 기기에서 고친 것이라 저장하지 않고 알린다(note_changed). 사진·휴지통 표시는 견주지 않는다.
 const entrySeen = new Map();
-const keepRow = row => { if (row?.id) entrySeen.set(row.id, {row, mine: entrySeen.get(row.id)?.mine || []}); return row; };
+// hold: 내용 저장이 되지 않았거나(실패) 다른 기기 것을 그대로 두기로 한 줄 — 그 뒤 목록을 다시 읽어도 견줄 줄을 새 줄로 바꾸지 않는다
+// (바꾸면 [다시 시도]·[내 글로 저장]이 그사이 또 바뀐 기록을 묻지 않고 덮는다). 저장이 되면 푼다.
+const keepRow = (row, settle = false) => { const was = row?.id ? entrySeen.get(row.id) : null; if (row?.id && (settle || !was?.hold)) entrySeen.set(row.id, {row, mine: was?.mine || []}); return row; };
 export const ENTRY_FIELDS = 'id,track_id,day,kind,data,photo,estimated,source,memo,sort,created_at,updated_at';
 // from~to, 휴지통 줄 빼고, 주어진 모양(kind)만.
 export async function readEntries({from, to, kinds}, rt = window.KPTURuntime) {
   const ws = enc(wsId(rt)), list = (kinds || []).filter(k => /^[a-z]+$/.test(k));
   if (!list.length) return [];
   const rows = await rt.api(`/rest/v1/app_repeat_entries?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&deleted_at=is.null&kind=in.(${list.join(',')})&select=${ENTRY_FIELDS}&order=day.asc,sort.asc,created_at.asc&limit=5000`);
-  return (Array.isArray(rows) ? rows : []).map(keepRow);
+  return (Array.isArray(rows) ? rows : []).map(row => keepRow(row));
 }
 // 넣으면 서버 트리거가 그날 '했음'도 만든다(설계 2-2).
 export async function addEntry({trackId, day, kind, data, sort = 0, estimated}, rt = window.KPTURuntime) {
@@ -110,8 +112,8 @@ export async function updateEntry(id, changes, rt = window.KPTURuntime) {
   if (!body.data || !was) return keepRow(one(await rt.api(`${at}&select=${ENTRY_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body}), '기록을'));
   const seen = {data: [...was.mine]};
   was.mine = [...was.mine, body.data].slice(-5);
-  try { return keepRow(await saveColumns({api: (p, o) => rt.api(p, o), at: `${at}&deleted_at=is.null`, base: was.row, body, check: ['data'], select: ENTRY_FIELDS, seen})); }
-  catch (error) { if (error?.fresh) keepRow(error.fresh); throw error; } // [내 글로 저장]은 방금 본 이 줄 위에 다시 저장한다
+  try { return keepRow(await saveColumns({api: (p, o) => rt.api(p, o), at: `${at}&deleted_at=is.null`, base: was.row, body, check: ['data'], select: ENTRY_FIELDS, seen}), true); }
+  catch (error) { if (error?.fresh) keepRow(error.fresh, true); const now = entrySeen.get(id); if (now) now.hold = true; throw error; } // [내 글로 저장]은 방금 본 이 줄 위에 다시 저장한다
 }
 export const trashEntry = (id, rt) => updateEntry(id, {deleted_at: new Date().toISOString()}, rt);
 // MEALPHOTO(요청 4344): 기록 줄 사진 가리키기(기존 photo 칸, 1~4개 {src:'ph'|'att', id} — 서버 검사 private.app_repeat_photo_ok). 사진 바이트는 보내지 않는다.

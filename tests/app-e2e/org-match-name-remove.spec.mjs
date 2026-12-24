@@ -53,6 +53,24 @@ async function onlyNameField(page){
 }
 const shot=async(page,name)=>{if(!SHOTS)return;await page.waitForTimeout(250);await page.screenshot({path:`docs/design/screens/s61-4/${name}.png`})};
 
+// INPUT-묻지않고버림(앱 점검 02 남은 줄): 이름을 쓰다가 ✕·Esc·뒤로가기로 닫으려 하면 묻고, 아니오면 창과 쓴 이름이 그대로. [취소]와 쓴 것이 없을 때는 묻지 않는다.
+for(const width of [1280,412])test(`${width}: 주요 인물 이름을 쓰다가 닫으려 하면 묻는다`,async({page})=>{
+ const {errors,writes}=await fixture(page,width);
+ const modal=await openOrg(page),n=writes.length,ask=page.locator('.kptu-ask');
+ const answer=async yes=>{await expect(ask).toContainText('저장하지 않고 닫을까요?');await ask.locator('.kptu-ask-actions button').nth(yes?1:0).click();await expect(ask).toHaveCount(0)};
+ await modal.locator('#wdPeople [data-okp-add]').click();
+ const box=await onlyNameField(page),name=box.locator('#okpName');
+ await name.fill('합성 쓰던 이름');
+ await box.locator('.modal-head [data-okp-close]').click();await answer(false);await expect(box).toBeVisible();await expect(name).toHaveValue('합성 쓰던 이름');
+ await name.press('Escape');await answer(false);await expect(box).toBeVisible();await expect(name).toHaveValue('합성 쓰던 이름');
+ if(width<761){await page.goBack();await answer(false);await expect(box).toBeVisible();await expect(name).toHaveValue('합성 쓰던 이름')}
+ await box.locator('.modal-head [data-okp-close]').click();await answer(true);await expect(box).toBeHidden();
+ // 쓴 것이 없으면 묻지 않는다. [취소]는 묻지 않는다.
+ await modal.locator('#wdPeople [data-okp-add]').click();await expect(box).toBeVisible();await expect(name).toHaveValue('');
+ await box.locator('.modal-head [data-okp-close]').click();await expect(box).toBeHidden();await expect(ask).toHaveCount(0);
+ await modal.locator('#wdPeople [data-okp-add]').click();await name.fill('합성 버릴 이름');await box.locator('.modal-action-footer [data-okp-close]').click();await expect(box).toBeHidden();await expect(ask).toHaveCount(0);
+ expect(writes.length).toBe(n);expect(errors).toEqual([]);
+});
 for(const width of [1280,720,412])test(`${width}: [+ 인물]·[수정] 창은 이름 칸 + [취소][저장]만, 고쳐 저장해도 찾을 이름 보존`,async({page})=>{
  const {errors,writes,people}=await fixture(page,width);
  const modal=await openOrg(page);

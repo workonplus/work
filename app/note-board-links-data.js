@@ -17,7 +17,8 @@
 // - 화면은 바로 바뀌고(서버 답을 기다리지 않음) 실패하면 알리고 서버 값으로 다시 불러온다.
 import { parseLink, parseText, endId } from './note-board-links-model.mjs';
 import { nodeShape } from './note-board-mindmap-model.mjs';
-import { saveColumns, saveAsking, createRowQueue, offerMine } from './save-guard.mjs'; // 앱 점검 03: 상자 글이 그사이 바뀌었으면 묻는다
+import { saveColumns, saveAsking, createRowQueue } from './save-guard.mjs'; // 앱 점검 03: 상자 글이 그사이 바뀌었으면 묻는다
+import { keepMine, dropMine, hasMine } from './kept-mine.js'; // 그대로 두기로 한 내 글을 맨 위 줄에 남긴다
 
 const ws = rt => { const id = rt.context.read()?.workspace?.id; if (!id) throw new Error('작업공간을 확인하지 못했어요.'); return id; };
 const FIELDS_V1 = 'id,board_id,from_note,to_note,from_side,to_side,shape,dash,ends,label';
@@ -159,7 +160,7 @@ const needsLines = body => LINE_KEYS.some(k => body[k] != null) || body.shape ==
 // 노트 화면 하나가 쓰는 연결선·글 상자 모음(한 작업공간). scope(): 지금 작업공간 표시(바뀌면 늦은 답은 버림). onChange: 다시 그리기. toast: 알림 한 줄.
 export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, onChange = () => {}, toast = () => {}} = {}) {
   let links = [], texts = [], ready = false, v2 = false, lines = false, textsReady = false, mindmap = false, frame = false, decor = false, branch = false, photo = false, missing = false, loading = null, loadedFor;
-  const writing = createRowQueue(), bodies = new Map(); // bodies: 상자 id → 서버에서 마지막으로 받은 글
+  const writing = createRowQueue(), bodies = new Map(), shown = new Map(); // bodies: 상자 id → 서버에서 마지막으로 받은 글
   const aliases = new Map(); // BOARD-다시실행: 되살린 칸의 옛 id → 새 id(idNow)
   // STAB-main간헐(이슈 4041): 저장 중 임시 칸(tempId)이 저장된 칸으로 바뀔 때도 임시 id → 저장된 id를 적는다(보드가 고르기·초점을 저장된 칸으로 잇는다).
   async function load(force = false) {
@@ -235,15 +236,17 @@ export function createBoardLinks({rt = window.KPTURuntime, scope = () => null, o
   };
   // 앱 점검 03: 상자 하나 고치기. 글을 고친 것이면 그 글이 그사이 다른 곳에서 바뀌었는지 보고 묻는다.
   // 견주는 글은 서버에서 마지막으로 받은 글(bodies)이다 — 판은 저장을 부르기 전에 상자의 글을 먼저 바꿔 놓는다(note-board.js endEdit).
+  // shown: 물음에서 그대로 두기로 한 다른 곳의 글(상자 id → 글). [내 글로 저장]은 그 글 위에만 저장한다 — 그사이 판을 다시 읽어 또 바뀌었으면 다시 묻는다.
   const sendText = (id, patch, old) => {
-    const flags = {mindmap, frame, decor, branch, photo}, owner = scope(), was = {id, body:bodies.get(id) ?? old.body}, kept = row => { bodies.set(id, row.body); return row; };
+    const flags = {mindmap, frame, decor, branch, photo}, owner = scope(), was = {id, body:(hasMine(`board:${id}`) ? shown.get(id) : null) ?? bodies.get(id) ?? old.body}, kept = row => { bodies.set(id, row.body); if (typeof patch.body === 'string') { shown.delete(id); dropMine(`board:${id}`); } return row; };
     if (typeof patch.body !== 'string' || patch.body === was.body) return updateBoardText(id, patch, rt, flags).then(kept);
     return writing(id, was, {body:patch.body}, seen => saveAsking(base => updateBoardText(id, patch, rt, flags, {base, seen}), was, () => document.querySelector(`[data-nb-text="${CSS.escape(id)}"]`), () => owner === scope())).then(kept);
   };
   // 물음을 아니오로 닫았으면 다른 곳에서 바뀐 글을 보이고, 알림에서 한 번 더 고를 수 있게 한다.
   const keptOther = (id, patch, error) => {
     if (!error?.fresh) return false;
-    bodies.set(id, error.fresh.body); texts = texts.map(t => (t.id === id ? toNode(error.fresh) || t : t)); onChange(); offerMine(() => void api.updateText(id, {body:patch.body}));
+    bodies.set(id, error.fresh.body); shown.set(id, error.fresh.body); texts = texts.map(t => (t.id === id ? toNode(error.fresh) || t : t)); onChange();
+    const owner = scope(); keepMine(`board:${id}`, '보드 상자', () => { if (owner === scope() && texts.some(t => t.id === id)) void api.updateText(id, {body:patch.body}); else { toast('그 상자가 지금 화면에 없어 저장하지 못했어요.'); return false; } });
     return true;
   };
   // 지운 상자 아래 가지 id(서버 cascade와 같게 화면에서도 함께 뺀다).

@@ -20,7 +20,8 @@ import {picsHtml, keepEach, phoneIds, openPics, mountPics} from './repeat-meal-p
 import {addEntry, updateEntry, trashEntry, restoreEntry, searchFood, mealText, mealParse, setEntryPhoto} from './repeat-data.js';
 import {parseMealPaste, pasteTotalDiff, userValues, PASTE_KEYS} from './repeat-meal-paste.mjs'; // MEALPASTE: 붙여 넣은 영양 표 읽기 한 곳
 import {notify, askActions} from './small-notice.js';
-import {saveAsking, offerMine} from './save-guard.mjs';
+import {saveAsking} from './save-guard.mjs';
+import {keepMine, dropMine} from './kept-mine.js';
 import {iconSvg} from './tree-icons.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -90,7 +91,7 @@ export function createMealDrink(ctx) {
       // 앱 점검 03: 다른 곳에서 바뀐 기록을 덮지 않기로 했으면 그 기록을, 이미 삭제한 기록이면 줄을 빼서 보인다.
       const at = rid(entryId);
       if (error?.fresh) { const mine = byId(at); put(at, {data: error.fresh.data, estimated: error.fresh.estimated, photo: error.fresh.photo}); saved.set(at, sig(error.fresh)); dropKeys(at); ctx.redraw();
-        if (mine) offerMine(() => { put(at, {data: mine.data, estimated: mine.estimated}); ctx.redraw(); void persist(trackId, at); }); return false; }
+        if (mine) keepMine(`entry:${at}`, '식사 기록', () => { if (!byId(at)) { notify('그 기록이 지금 화면에 없어 저장하지 못했어요.', {error: true, record: false}); return false; } put(at, {data: mine.data, estimated: mine.estimated}); ctx.redraw(); void persist(trackId, at); }); return false; }
       if (error?.code === 'note_missing') { ctx.setEntries(list => list.filter(x => x.id !== at)); ctx.redraw(); notify('이미 삭제한 기록이에요.', {error: true}); return false; }
       const again = () => void persist(trackId, entryId);
       // 서버가 아직 '하루'를 모르면(DB 적용 전) 거절한다 — 적은 것은 화면에 그대로 두고 알린다. 끼니를 옮기거나 다시 시도하면 저장된다.
@@ -192,7 +193,7 @@ export function createMealDrink(ctx) {
     const s = sig(cur);
     if (saved.get(cur.id) === s) return;
     await saveAsking(() => updateEntry(cur.id, {data: cur.data, estimated: !!cur.estimated}, ctx.rt), null, null);
-    saved.set(cur.id, s);
+    saved.set(cur.id, s); dropMine(`entry:${cur.id}`);
   }
   function newEntry(t, day, kind, data, estimated = false, photo = null) {
     const e = {id: `tmp-${Date.now()}-${++seq}`, track_id: t.id, day, kind, data, estimated, photo, source: 'app', memo: null, created_at: new Date().toISOString(), tmp: true};

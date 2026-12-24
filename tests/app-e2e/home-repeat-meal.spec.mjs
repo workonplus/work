@@ -565,5 +565,6 @@ test('412: 다른 기기에서 바뀐 식사 기록은 묻고, 아니오면 그 
   await expect(kcal).toHaveValue('480'); await set('500'); await expect.poll(() => row.data.items[0].kcal).toBe(500); await set('510'); await expect.poll(() => row.data.items[0].kcal).toBe(510);
   Object.assign(row, { data: { slot: 'breakfast', items: [item(700)] }, updated_at: '2026-10-06T05:00:00Z' }); await set('520'); await answerAsk(page, false);
   await expect(kcal).toHaveValue('700'); expect(row.data.items[0].kcal).toBe(700);
-  await page.locator('#kptuNotice').getByRole('button', { name: '내 글로 저장' }).click(); await expect.poll(() => row.data.items[0].kcal).toBe(520); await expect(kcal).toHaveValue('520'); expect(f.errors).toEqual([]);
+  const line = page.locator('#noticeBar [data-notice="kept-mine"]'); await expect(line).toContainText('식사 기록'); expect(await line.evaluate(el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })).toBe(true);
+  await line.getByRole('button', { name: '내 글로 저장' }).click(); await expect.poll(() => row.data.items[0].kcal).toBe(520); await expect(line).toHaveCount(0); await expect(kcal).toHaveValue('520'); expect(f.errors).toEqual([]);
 });

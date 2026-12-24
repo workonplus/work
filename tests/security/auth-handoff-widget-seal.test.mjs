@@ -2,22 +2,18 @@
 // 실제 Edge 코드를 독립 JS 환경에서 돌리고 Auth·REST 전송만 가짜로 바꾼다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
-import { webcrypto } from 'node:crypto';
-// MCP-Claude읽기 M-2: 지운 import 대신 실제 위임 열쇠 거절 검사를 그대로 넘긴다.
-import { isDelegatedToken } from '../../supabase/functions/_shared/delegated-token-guard.mjs';
+import { createHash, randomBytes } from 'node:crypto';
+import { accessToken, handoffSource as source, runHandoff } from './helpers/auth-handoff.mjs';
 
 const SUBJECT = '00000000-0000-4000-8000-000000000001';
 const OTHER = '00000000-0000-4000-8000-000000000002';
 const SB = 'https://auth.example.invalid';
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
-const raw = readFileSync(new URL('../../supabase/functions/auth-handoff/index.ts', import.meta.url), 'utf8');
-const source = stripTypeScriptTypes(raw.replace(/^import .*\r?\n/gm, ''), { mode: 'strip' });
-
-function harness({ user = { id: SUBJECT, email: 'owner@example.invalid' }, userStatus = 200, link = null, linkStatus = 200, verify = null, verifyStatus = 200, claim = true } = {}) {
-  let handler;
+function harness({ user = { id: SUBJECT, email: 'owner@example.invalid' }, userStatus = 200, link = null, linkStatus = 200, verify = null, verifyStatus = 200, claim = true, iat = () => Math.floor(Date.now() / 1000) } = {}) {
+  let handler, claims = 0, refreshes = 0;
   const calls = [];
+  const logs = [];
+  const used = new Set();
   const Deno = {
     env: { get: key => ({ SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-test-only', SUPABASE_ANON_KEY: 'synthetic-public' })[key] },
     serve: fn => { handler = fn; }
@@ -25,7 +21,7 @@ function harness({ user = { id: SUBJECT, email: 'owner@example.invalid' }, userS
   const fetch = async (url, init = {}) => {
     calls.push(url);
     if (url === SB + '/auth/v1/user') {
-      assert.equal(init.headers.Authorization, 'Bearer synthetic-access');
+      assert.match(init.headers.Authorization, /^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.synthetic$/);
       assert.equal(init.headers.apikey, 'synthetic-public');
       return json(user, userStatus);
     }
@@ -41,20 +37,28 @@ function harness({ user = { id: SUBJECT, email: 'owner@example.invalid' }, userS
       assert.deepEqual(JSON.parse(init.body), { type: 'magiclink', token_hash: 'synthetic-hash' });
       return json(verify ?? { access_token: 'synthetic-widget-access', refresh_token: 'synthetic-widget-refresh', expires_in: 3600, user: { id: SUBJECT } }, verifyStatus);
     }
-    if (url === SB + '/rest/v1/rpc/app_consume_auth_handoff') return json(claim);
+    if (url === SB + '/rest/v1/rpc/app_consume_auth_handoff') {
+      // 한 번 쓰기 표: 같은 nonce는 두 번째부터 거절한다.
+      claims++;
+      const nonce = JSON.parse(init.body).p_nonce;
+      if (!claim || used.has(nonce)) return json(false);
+      used.add(nonce);
+      return json(true);
+    }
     if (url === SB + '/auth/v1/token?grant_type=refresh_token') {
       assert.equal(JSON.parse(init.body).refresh_token, 'synthetic-widget-refresh');
+      refreshes++;
       return json({ access_token: 'synthetic-access-2', refresh_token: 'synthetic-refresh-2', expires_in: 3600, user: { id: SUBJECT } });
     }
     throw new Error('unexpected ' + url);
   };
-  new Function('Deno', 'fetch', 'crypto', 'Date', 'isDelegatedToken', source)(Deno, fetch, webcrypto, Date, isDelegatedToken);
+  runHandoff(source, { Deno, fetch, logs });
   const send = (body, { origin = 'https://bokdoong.com', auth = true } = {}) => handler(new Request('https://edge.example.invalid/auth-handoff', {
     method: 'POST',
-    headers: { ...(origin === null ? {} : { Origin: origin }), 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer synthetic-access' } : {}) },
+    headers: { ...(origin === null ? {} : { Origin: origin }), 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer ' + accessToken({ iat: iat(), email: 'owner@example.invalid' }) } : {}) },
     body: JSON.stringify(body)
   }));
-  return { send, calls };
+  return { send, calls, logs, claims: () => claims, refreshes: () => refreshes };
 }
 
 test('로그인된 사용자는 위젯 전용 새 세션을 봉인으로만 받고, consume으로 그 세션이 열린다', async () => {
@@ -116,4 +120,82 @@ test('링크·확인 결과가 다른 사용자이거나 실패하면 봉인을 
 test('supabase-js 모양(properties.hashed_token, user.id)의 링크 응답도 받는다', async () => {
   const h = harness({ link: { properties: { hashed_token: 'synthetic-hash' }, user: { id: SUBJECT } } });
   assert.equal((await h.send({ action: 'widget_seal' })).status, 200);
+});
+
+// 앱이 만든 확인 값(32바이트 → base64url 43자)과 그 지문(SHA-256 base64url 43자).
+const pair = () => {
+  const verifier = randomBytes(32).toString('base64url');
+  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
+};
+const LINK = SB + '/auth/v1/admin/generate_link';
+const count = (h, url) => h.calls.filter(u => u === url).length;
+
+test('확인 값의 지문과 함께 받은 봉인은 맞는 확인 값이 있어야 한 번만 열린다', async () => {
+  const h = harness();
+  const { verifier, challenge } = pair();
+  const r = await h.send({ action: 'widget_seal', challenge });
+  assert.equal(r.status, 200);
+  const { token } = await r.json();
+  const wrong = [{}, { verifier: pair().verifier }, { verifier: '' }, { verifier: 7 }, { verifier: verifier.slice(0, 42) }, { verifier: verifier + '=' }, { verifier: challenge }];
+  for (const extra of wrong) {
+    const c = await h.send({ action: 'consume', token, ...extra }, { auth: false });
+    assert.equal(c.status, 401, JSON.stringify(Object.keys(extra)));
+    assert.equal((await c.json()).error, 'invalid_handoff');
+  }
+  assert.equal(h.claims(), 0, '틀린 확인 값으로는 한 번 쓰기 표를 건드리지 않는다');
+  assert.equal(h.refreshes(), 0);
+  const ok = await h.send({ action: 'consume', token, verifier }, { auth: false });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).session.user.id, SUBJECT);
+  assert.equal(h.claims(), 1);
+  assert.equal(h.refreshes(), 1);
+  const again = await h.send({ action: 'consume', token, verifier }, { auth: false });
+  assert.equal(again.status, 401);
+  assert.equal(h.refreshes(), 1);
+  assert.deepEqual(h.logs.map(l => JSON.parse(l)), [{ fn: 'auth-handoff', path: 'bound_consume' }]);
+});
+
+test('방금 갱신한 로그인으로 부를 때만 만든다: 120초를 넘겼거나 60초 넘게 앞선 열쇠는 링크를 만들지 않는다', async () => {
+  const now = () => Math.floor(Date.now() / 1000);
+  for (const [shift, status] of [[-121, 401], [-119, 200], [0, 200], [59, 200], [61, 401]]) {
+    const h = harness({ iat: () => now() + shift });
+    const r = await h.send({ action: 'widget_seal', challenge: pair().challenge });
+    assert.equal(r.status, status, String(shift));
+    if (status === 401) {
+      assert.equal((await r.json()).error, 'fresh_login_needed');
+      assert.equal(count(h, LINK), 0, String(shift));
+    }
+  }
+  for (const iat of [undefined, null, '1', 1.5]) {
+    const h = harness({ iat: () => iat });
+    assert.equal((await h.send({ action: 'widget_seal' })).status, 401);
+    assert.equal(count(h, LINK), 0);
+  }
+});
+
+test('확인 값 지문의 모양이 틀리면 400이고 링크를 만들지 않는다', async () => {
+  const { challenge } = pair();
+  for (const bad of ['', 'short', challenge.slice(1), challenge + 'a', challenge.slice(1) + '=', 7, {}, [challenge], true]) {
+    const h = harness();
+    const r = await h.send({ action: 'widget_seal', challenge: bad });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+    assert.equal(count(h, LINK), 0);
+    assert.deepEqual(h.logs, []);
+  }
+});
+
+test('지문 없는 요청은 지금처럼 되고, 기록에는 길 이름만 남는다', async () => {
+  const h = harness();
+  const r = await h.send({ action: 'widget_seal' });
+  assert.equal(r.status, 200);
+  const { token } = await r.json();
+  assert.deepEqual(h.logs.map(l => JSON.parse(l)), [{ fn: 'auth-handoff', path: 'legacy_widget_seal' }]);
+  const c = await h.send({ action: 'consume', token }, { auth: false });
+  assert.equal(c.status, 200);
+  assert.deepEqual(h.logs.map(l => JSON.parse(l)), [{ fn: 'auth-handoff', path: 'legacy_widget_seal' }, { fn: 'auth-handoff', path: 'legacy_consume' }]);
+  // 기록에 사람 id·메일·열쇠·봉인이 없다.
+  const text = h.logs.join('\n');
+  assert.doesNotMatch(text, /synthetic|example\.invalid|0000-4000|eyJ/);
+  assert.equal(text.includes(SUBJECT), false);
+  assert.equal(text.includes(token), false);
 });

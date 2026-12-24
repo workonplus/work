@@ -50,7 +50,8 @@ export function meetingWhen(m){
   if(!Number.isFinite(t))return {at:'',time:'',source:'none'};
   const p=seoulParts(new Date(t)),date=`${p.year}-${pad(p.month+1)}-${pad(p.day)}`;
   if(storedTimeIsSet(m.meeting_at))return {at:new Date(t).toISOString(),date,time:`${pad(p.hour)}:${pad(p.minute)}`,source:'set'};
-  const fromText=meetingTimeFromText(m?.transcript_text);
+  // 목록 줄에는 전문 대신 앞부분(transcript_head, report-list-read.js)이 붙어 온다. 전문이 있으면 전문을 쓴다.
+  const fromText=meetingTimeFromText(m?.transcript_text!=null?m.transcript_text:m?.transcript_head);
   if(fromText)return {at:new Date(`${date}T${fromText}:00+09:00`).toISOString(),date,time:fromText,source:'text'};
   return {at:date,date,time:'',source:'none'};
 }

@@ -132,7 +132,8 @@ async function driveMirrorOf(userId:string,auth:string,mode:'auto'){
   try{token=await workspaceDriveToken(admin,own,{fetch})}catch{return json({ok:false,code:'drive_not_connected',stage:'token'})}
   const db=libraryDb(auth,own);
   try{
-    const r=await mirrorLibrary({libraryId:s.library_folder_id,db,drive:mirrorDrive(token),budgetMs:MIRROR_BUDGET_MS});
+    // 요청 #4954 11: 드라이브 목록이 잘린 부름은 기록 한 줄(낱말만) — 옮길 것이 없어 아래 줄이 안 남는 때에도 흔적이 남는다.
+    const r=await mirrorLibrary({libraryId:s.library_folder_id,db,drive:mirrorDrive(token),budgetMs:MIRROR_BUDGET_MS,log:(code:string)=>console.error('workspace-drive mirror',{code})});
     if(r.pending||r.cant||r.stopped||r.more)console.log('workspace-drive mirror',{mode,pending:r.pending,cant:r.cant,stopped:r.stopped,more:r.more,left:r.left,moved:r.files_moved,stage:r.stage});
     return json(r);
   }catch(e){

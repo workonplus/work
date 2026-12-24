@@ -103,3 +103,30 @@ test('연달아 고친 내 앞 값은 그사이 바뀜이 아니다 — 앞 저�
   cut = true; await assert.rejects(save('둘', '셋')); await save('둘', '넷'); assert.equal(s.row.title, '넷'); // 화면은 '둘'로 되돌렸지만 서버에는 '셋'
   s.row.title = '남의 것'; s.row.updated_at = 'T9'; await assert.rejects(save('넷', '다섯'), e => e.code === 'note_changed');
 });
+
+// 식사·운동 기록 줄(repeat-data.js): 저장이 실패한 뒤 목록을 다시 읽어도, 그사이 다른 기기가 고친 기록을 [다시 시도]가 묻지 않고 덮지 않는다.
+test('기록 줄: 저장 실패 → 다른 기기가 고침 → 목록 다시 읽기 → 다시 저장은 note_changed, 고른 뒤에는 그 줄 위에 저장', async () => {
+  const {readEntries, updateEntry} = await import('../app/repeat-data.js');
+  const row = {id: 'e-hold', track_id: 't', day: '2026-12-24', kind: 'distance', data: {meters: 3000}, photo: null, deleted_at: null, updated_at: '2026-12-24T00:00:00+00:00'};
+  let fail = 0, n = 0; const patches = [];
+  const rt = {context: {read: () => ({user: {id: 'u'}, workspace: {id: 'w'}})}, api: async (path, options = {}) => {
+    const q = new URL(path, 'https://x.invalid').searchParams;
+    if ((options.method || 'GET') === 'GET') return [structuredClone(row)];
+    if (fail) { fail--; throw new Error('합성 실패'); }
+    if (q.get('updated_at') && q.get('updated_at') !== `eq.${row.updated_at}`) return [];
+    patches.push(options.body); Object.assign(row, structuredClone(options.body), {updated_at: `2026-12-24T01:00:0${++n}+00:00`}); return [structuredClone(row)];
+  }};
+  const read = () => readEntries({from: '2026-12-01', to: '2026-12-31', kinds: ['distance']}, rt);
+  await read();
+  fail = 1; await assert.rejects(updateEntry('e-hold', {data: {meters: 4000}}, rt), /합성 실패/);
+  Object.assign(row, {data: {meters: 9000}, updated_at: '2026-12-24T00:30:00+00:00'}); await read(); // 다른 기기가 고치고, 화면이 목록을 다시 읽음
+  await assert.rejects(updateEntry('e-hold', {data: {meters: 4000}}, rt), e => e.code === 'note_changed' && e.fresh.data.meters === 9000);
+  assert.equal(row.data.meters, 9000); assert.equal(patches.length, 0);
+  // 그대로 두기로 한 뒤 또 바뀌고 목록을 다시 읽었으면, [내 글로 저장]도 다시 묻는다.
+  Object.assign(row, {data: {meters: 9900}, updated_at: '2026-12-24T00:40:00+00:00'}); await read();
+  await assert.rejects(updateEntry('e-hold', {data: {meters: 4000}}, rt), e => e.code === 'note_changed' && e.fresh.data.meters === 9900);
+  const saved = await updateEntry('e-hold', {data: {meters: 4000}}, rt); assert.equal(saved.data.meters, 4000); assert.equal(row.data.meters, 4000);
+  // 저장된 뒤에는 다시 읽은 줄이 기준이다(혼자 고치면 묻지 않는다).
+  Object.assign(row, {photo: [{src: 'ph', id: 'p'}], updated_at: '2026-12-24T02:00:00+00:00'}); await read();
+  assert.equal((await updateEntry('e-hold', {data: {meters: 5000}}, rt)).data.meters, 5000);
+});

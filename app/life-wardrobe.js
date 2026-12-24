@@ -27,7 +27,7 @@ import {saveAsking} from './save-guard.mjs'; // 앱 점검 03: 메모가 그사�
 import {trashSubnotes} from './basket-record-delete.js';
 import {photoElement, dropLoosePhotos, isLoosePhoto, uploadDiaryPhoto, shrinkPhoto, todayKey, ownerScope} from './diary-data.js';
 import {takeLifeOpen} from './basket-note-tasks.js';
-import {quickAct, freshRead, isPending, onStays, paintStay, dropStays, reapplyStays} from './quick-act.js';
+import {quickAct, freshRead, isPending, onStays, stayed, paintStay, dropStays, reapplyStays} from './quick-act.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
 import {attachThumbPhotoMenu} from './photo-thumb-menu.js';
@@ -56,7 +56,7 @@ const shirt = `<svg class="lw-act-ico" viewBox="0 0 24 24" aria-hidden="true" fo
 export function mountWardrobe(el, rt = window.KPTURuntime) {
   const S = {phase: 'idle', folders: [], notes: [], kind: null, tab: 'outfit', past: false, reason: null, open: null, asked: null, from: null, month: null, fresh: [], seq: 0, scope: ''};
   const previews = new Map(), photos = new Map(), lastPic = new Map(); // 옷 id → 방금 고른 사진(이번 접속 미리보기) / 'id:파일' → 이미 만든 사진 요소(다시 그려도 깜박이지 않게)
-  const letters = new Map(); // 옷 id → 서버에 들어갔을 수 있는 메모 글들
+  const letters = new Map(); // 옷 id → {seen: 서버에 들어갔을 수 있는 메모 글들, at: 그 글을 읽은 판(목록을 다시 읽기 전의 판 — 없으면 지금 줄의 판)}
   const wantKind = new Map(), dirty = new Map(), lines = new Map();     // 옷 id → 서버에 아직 안 간 칸 열쇠 / 옷 하나의 서버 쓰기 줄(판 확인이 서로 부딪히지 않게 한 번에 하나)
   el.innerHTML = '<div class="lw"><div class="lw-list" data-lw-list></div><div class="lw-detail" data-lw-detail hidden></div></div><input type="file" accept="image/*" hidden data-lw-file>';
   const list = el.querySelector('[data-lw-list]'), detail = el.querySelector('[data-lw-detail]'), filePick = el.querySelector('[data-lw-file]'), frame = el.querySelector('.lw');
@@ -90,7 +90,10 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     try {
       const [got] = await Promise.all([freshRead(() => readWardrobe(rt)), lock.ready()]);
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
-      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; letters.clear(); reapplyStays(ofCloth); S.loaded = seq; // 이번에 새로 읽었다(시트 반영이 본다)
+      // 저장 안 된 메모가 남아 있는 옷은 기준(글·판)을 다시 읽기 전 것으로 둔다 — 새로 받은 판에 옛 기준 글을 붙이면 다른 기기가 고친 메모를 묻지 않고 덮는다.
+      const was = new Map(S.notes.map(n => [n.id, n.updated_at]));
+      for (const [id, l] of [...letters]) { if (stayed(`cloth:${id}:memo`) || isPending(`cloth:${id}:memo`)) l.at ??= was.get(id) ?? null; else letters.delete(id); }
+      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; reapplyStays(ofCloth); S.loaded = seq; // 이번에 새로 읽었다(시트 반영이 본다)
     } catch {
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
       if (S.phase !== 'ready') { S.phase = 'fail'; draw(); return; }
@@ -497,12 +500,12 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       if (S.open === id) drawDetail();
     };
     // letters: 서버에 들어갔을 수 있는 글들(처음 글과 이 화면이 보낸 글). 이것과 다르면 다른 곳에서 고친 메모라 묻는다. 아니오면 쓴 글은 칸에 남고 '저장 안 됨'이 보인다.
-    const seen = letters.get(id) || [before]; letters.set(id, seen);
+    const known0 = letters.get(id) || {seen: [before], at: null}, seen = known0.seen; letters.set(id, known0);
     const field = () => [detail.querySelector('[data-lw-memo]'), list.querySelector(`[data-lw-memo-in="${CSS.escape(id)}"]`)].find(t => t?.getClientRects().length) || null;
     void quickAct({key: `cloth:${id}:memo`, stay: true, apply: () => put(text), revert: () => put(before),
       send: () => inLine(id, async () => {
         const known = [...seen]; seen.push(text);
-        const row = await saveAsking(base => saveNoteLetters(id, {raw_text: text, base, seen: {raw_text: known}}, rt), {id, raw_text: known.at(-1), updated_at: noteOf(id)?.updated_at}, field, here);
+        const row = await saveAsking(base => saveNoteLetters(id, {raw_text: text, base, seen: {raw_text: known}}, rt), {id, raw_text: known.at(-1), updated_at: known0.at ?? noteOf(id)?.updated_at}, field, here);
         letters.delete(id); merge(id, row); return row;
       })});
   }

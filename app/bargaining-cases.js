@@ -172,6 +172,7 @@ function installWindow() {
     + '<button type="button" class="icon-btn" data-bg-win-menu="" aria-label="교섭 건 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button>'
     + '<button type="button" class="icon-btn" data-bg-close aria-label="닫기">×</button></div><div class="bg-body" id="bgBody"></div></div></div>');
   const modal = document.querySelector('#bgModal');
+  modal.kptuBack = () => { if (!held.length) { closeCase(); return true; } void requestClose(); return false; }; // 뒤로가기(mobile-modal-history.js)
   modal.addEventListener('click', onWindowClick);
   modal.addEventListener('change', onWindowChange);
   modal.addEventListener('input', onWindowInput);
@@ -188,7 +189,7 @@ function setVisible(on) {
   el.setAttribute('aria-hidden', on ? 'false' : 'true');
   const a = window.KPTUA11y?.dialog;
   if (!a) return;
-  if (on) a.activate(el, {trigger: document.activeElement, initialFocus: el.querySelector('[data-bg-close]'), onRequestClose: () => closeCase()});
+  if (on) a.activate(el, {trigger: document.activeElement, initialFocus: el.querySelector('[data-bg-close]'), onRequestClose: () => void requestClose()});
   else a.deactivate(el, {restoreFocus: true});
 }
 export function openCase(id, {fresh = false} = {}) {
@@ -201,7 +202,23 @@ export function openCase(id, {fresh = false} = {}) {
   fitAllSummaries(); // 창이 보인 뒤에야 글 높이를 잴 수 있다
   if (fresh) { const t = document.querySelector('#bgTitle'); t?.focus(); t?.select(); }
 }
-export function closeCase() { if (!win) return; const left = held.length; dropHeld(); win = null; setVisible(false); if (left && sec) paintSection(); }
+// 쓰던 칸에 초점을 둔 채 닫히면(Esc·PC 뒤로가기·다른 화면으로 감) 그 칸은 아직 보내지 않았다 — 닫기 전에 보낸다(칸을 나갈 때와 같은 저장).
+function sendTyping() {
+  const el = document.activeElement;
+  if (el?.matches?.('#bgModal [data-bg-f], #bgModal [data-bg-r], #bgModal [data-bg-m]')) el.dispatchEvent(new Event('change', {bubbles: true}));
+}
+export function closeCase() { if (!win) return; sendTyping(); const left = held.length; dropHeld(); win = null; setVisible(false); if (left && sec) paintSection(); }
+// 사람이 닫을 때(✕·Esc·뒤로가기): 저장되지 않은 칸(고르기를 기다리거나 저장에 실패한 글)이 있으면 묻는다. 아니오면 창과 쓴 글이 그대로다.
+let closeAsking = false;
+async function requestClose() {
+  if (!win || closeAsking) return;
+  if (held.length) {
+    const id = win.id; let yes = false; closeAsking = true;
+    try { yes = await askConfirm(document.querySelector('#bgModal [data-bg-close]'), {text: '쓰던 내용을 저장하지 않고 닫을까요?', ok: '닫기', cancel: '계속 쓰기', danger: true}); } finally { closeAsking = false; }
+    if (!yes || win?.id !== id) return;
+  }
+  closeCase();
+}
 
 const seg = (field, list, cur, {cls = '', can = true, attr = 'data-bg-seg'} = {}) => `<span class="ds-seg ds-seg-sm bg-seg ${cls}" role="group">${list.map(([k, n]) =>
   `<button type="button" class="ds-seg-btn" ${attr}="${esc(field)}" data-v="${esc(k)}" aria-pressed="${cur === k}"${can ? '' : ' disabled'}>${esc(n)}</button>`).join('')}</span>`;
@@ -317,9 +334,11 @@ function setMsg(text, error = false) {
 
 // 저장: 화면에 먼저, 서버가 실패하면 되돌림. 같은 줄은 차례로 보낸다.
 // 앱 점검 03: 고친 칸이 그사이 다른 곳에서 바뀌었으면 저장하지 않고, 쓴 값을 칸에 둔 채 창 위 한 줄에서 고르게 한다([바뀐 글 보기]·[내 글로 저장]).
-// 고르지 않고 창을 닫으면 서버 값으로 돌아간다(저장된 것처럼 보이지 않게).
+// 글·숫자 칸은 저장이 실패해도 쓴 값을 칸에 두고 같은 줄에서 [다시 시도]·[되돌리기]를 고르게 한다(고르는 단추는 지금처럼 되돌린다).
+// 고르지 않은 채 닫으려 하면 묻고(requestClose), 닫으면 서버 값으로 돌아간다(저장된 것처럼 보이지 않게).
 const writing = createRowQueue();
-let held = []; // 고르기를 기다리는 저장 {c, table, row, fresh: 서버의 그 칸들, mine}
+let held = []; // 고르기를 기다리는 저장 {c, table, row, fresh: 서버의 그 칸들, mine, failed: 저장 실패면 그 까닭}
+const failText = e => { const t = lostText(e).trim(); return t.startsWith('저장하지 못했어요') ? t : ('저장하지 못했어요. ' + t).trim(); };
 const dropHeld = () => { for (const h of held.splice(0)) Object.assign(h.row, h.fresh); };
 async function saveRow(c, table, row, patch, structural = true, from = null) {
   held = held.filter(h => !(h.row === row && Object.keys(patch).some(k => Object.hasOwn(h.fresh, k))));
@@ -334,10 +353,11 @@ async function saveRow(c, table, row, patch, structural = true, from = null) {
     const fresh = e?.fresh && Object.fromEntries(Object.keys(patch).map(k => [k, e.fresh[k] ?? null]));
     if (fresh) row.updated_at = e.fresh.updated_at;
     if (fresh && sec === s && win?.id === c.id) { held.push({c, table, row, fresh, mine: patch}); setMsg(''); return; }
+    if (!fresh && !structural && sec === s && win?.id === c.id) { held.push({c, table, row, fresh: keep, mine: patch, failed: failText(e)}); setMsg(''); return; }
     Object.assign(row, fresh || keep);
     if (sec !== s) return;
     changed();
-    if (win?.id === c.id) setMsg('저장하지 못했어요. ' + lostText(e), true); else notify(fresh ? lostText(e) : '저장하지 못했어요. ' + lostText(e), {error: true});
+    if (win?.id === c.id) setMsg(failText(e), true); else notify(fresh ? lostText(e) : failText(e), {error: true});
   }
 }
 function paintHeld() {
@@ -345,6 +365,11 @@ function paintHeld() {
   if (!el || !h) return;
   el.className = 'bg-msg error'; el.setAttribute('role', 'alert');
   const take = () => { const i = held.indexOf(h); if (i >= 0) held.splice(i, 1); return i >= 0; };
+  if (h.failed) {
+    const make = (text, run) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary'; b.textContent = text; b.onclick = run; return b; };
+    el.replaceChildren(`${h.failed.replace(/[.\s]*$/, '')}. 입력은 남겨 뒀어요.`, ' ', make('다시 시도', () => { if (take()) void saveRow(h.c, h.table, h.row, h.mine, false, h.fresh); }), ' ', make('되돌리기', () => { if (take()) { Object.assign(h.row, h.fresh); changed(); setMsg(''); } }));
+    return;
+  }
   paintConflict(el, {onView: () => { if (take()) { Object.assign(h.row, h.fresh); changed(); } }, onMine: () => { if (take()) void saveRow(h.c, h.table, h.row, h.mine, true, h.fresh); }});
 }
 const saveCase = (c, patch, structural = true) => saveRow(c, 'app_bargaining_cases', c, patch, structural);
@@ -373,7 +398,7 @@ async function deleteChild(c, table, listKey, id, anchor, text) {
 
 function onWindowClick(e) {
   const t = e.target;
-  if (t.closest('[data-bg-close]')) { closeCase(); return; }
+  if (t.closest('[data-bg-close]')) { void requestClose(); return; }
   const c = win && findCase(win.id);
   if (!c) return;
   const menuBtn = t.closest('[data-bg-win-menu]');
@@ -463,3 +488,5 @@ async function openFileAdd(c, btn) {
 }
 // 조직이 바뀌거나 상세가 닫히면 창도 닫는다(다른 조직의 교섭 건이 남지 않게).
 export function resetBargain() { closeCase(); sec = null; }
+// 조직 상세가 닫히거나 다른 조직으로 갈 때 함께 묻는다(workplace-detail.js wdUnsaved): 고르기를 기다리거나 저장에 실패한 칸이 있는 창.
+export const bargainDirty = () => !!win && held.length > 0;

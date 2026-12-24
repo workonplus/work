@@ -50,12 +50,20 @@ test('a letters-only edit of an update drops the saved form with the same write 
 });
 
 test('the basket screen reads the saved form; the other readers of the basket keep reading letters only', async () => {
-  const selects = [];
-  const rt = runtime(async path => { if (path.includes('app_notes')) selects.push(q(path).get('select')); return []; });
-  await readBasket(rt);
-  await readBasket(rt, {doc:true});
-  assert.ok(!/(^|,)doc(,|$)/.test(selects[0]));
-  assert.match(selects[1], /(^|,)doc(,|$)/);
+  // 목록 줄은 글만 한 벌로 받고, 서식은 기록 화면(doc:true)에서만 따로 받아 줄에 붙인다(나가는 데이터 06).
+  const selects = [], hasDoc = s => /(^|,)doc(,|$)/.test(s || '');
+  const row = {id:'n', raw_text:'글', updated_at:'2026-10-24T00:00:00.000Z', kind:'basket', status:'open'};
+  const rt = runtime(async path => {
+    if (!path.includes('app_notes?')) return [];
+    const select = q(path).get('select'); selects.push(select);
+    return hasDoc(select) ? [{id:'n', doc:DOC}] : [{...row}];
+  });
+  const plain = await readBasket(rt);
+  assert.equal(selects.some(hasDoc), false);
+  assert.equal(JSON.stringify(plain).includes(JSON.stringify(DOC)), false);
+  const full = await readBasket(rt, {doc:true});
+  assert.equal(selects.filter(hasDoc).length, 1);
+  assert.ok(JSON.stringify(full).includes(JSON.stringify(DOC)));
 });
 
 // MTG-프로젝트합치기 3단계: 프로젝트(사업영역) 하나도 진행 기록(500자 한 줄)이 아니라 바구니 업데이트 + 연결이므로 어느 곳이든 20000자다.
