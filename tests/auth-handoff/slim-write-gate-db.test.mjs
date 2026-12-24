@@ -24,7 +24,7 @@ const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
 const PHOTO=['app_photo_tags','app_photo_tag_items','app_photo_alikes','app_photo_word_skips','app_photo_info_edits'];
 const DOC_A='3d000000-0000-4000-8000-000000000001',DOC_B='3d000000-0000-4000-8000-000000000002';
-// 운영과 같은 모양의 최소 바탕: 허용 표·기능 확인 함수(서버 키에는 실행 권한 없음), 업무 자료 표(주인 정책 + 휴지통 숨김), 사진 표 다섯(주인 정책), 옛 문지기.
+// 운영과 같은 모양의 최소 바탕: 허용 표·기능 확인 함수(서버 키에는 실행 권한 없음), 업무 자료 표(주인 정책 + 휴지통 숨김), 사진 표 다섯(주인 정책), 앞 판 문지기.
 const base=`
   create role supabase_read_only_user login bypassrls;
   grant pg_read_all_data to supabase_read_only_user;
@@ -80,8 +80,11 @@ test('slim write gate: guards, reads unchanged, operator unchanged, slim writes 
   await cluster.initialise();await cluster.start();
   pool=trackPool(new pg.Pool({host:'127.0.0.1',port,user:'postgres',password,database:'postgres',ssl:false}));
   await pool.query(fixture);await pool.query(base);
-  // 옛 문지기: 운영 본문(20261217180000_mcp_clients)을 그대로 넣는다.
-  const mcp=await read('supabase/migrations/20261217180000_mcp_clients.sql');
+  // 앞 판 문지기: 봇이 든 운영 본문(20261226000000_tg_bot_db)과 그것이 부르는 봇 읽기 도구 목록 함수를 그대로 넣는다.
+  const mcp=await read('supabase/migrations/20261226000000_tg_bot_db.sql');
+  const toolsFrom=mcp.indexOf('create function private.app_mcp_tgb_read_tools()'),toolsTo=mcp.indexOf('\n',mcp.indexOf('grant execute on function private.app_mcp_tgb_read_tools() to authenticated;',toolsFrom))+1;
+  assert.ok(toolsFrom>0&&toolsTo>toolsFrom);
+  await pool.query(mcp.slice(toolsFrom,toolsTo));
   const from=mcp.indexOf('create or replace function private.app_mcp_gate(p_tool text)'),to=mcp.indexOf('\n',mcp.indexOf('grant execute on function private.app_mcp_gate(text) to authenticated;',from))+1;
   assert.ok(from>0&&to>from);
   await pool.query(mcp.slice(from,to));
@@ -100,6 +103,8 @@ test('slim write gate: guards, reads unchanged, operator unchanged, slim writes 
   await t.test('guard: stops when the full_app row is missing, and when the connection-gate step is not recorded',async()=>{
    await guardFails(/SLIM_WRITE_GATE_PREREQUISITE_CHANGED/);
    await pool.query("insert into supabase_migrations.schema_migrations(version,name) values ('20261217180000','mcp_clients')");
+   await guardFails(/SLIM_WRITE_GATE_PREREQUISITE_CHANGED/);
+   await pool.query("insert into supabase_migrations.schema_migrations(version,name) values ('20261226000000','tg_bot_db')");
    await guardFails(/SLIM_WRITE_GATE_OPERATOR_NOT_SINGLE/);
    await pool.query("insert into public.app_operator_features values ($1,'full_app')",[WS_B]);
    await guardFails(/SLIM_WRITE_GATE_OPERATOR_NOT_SINGLE/);
@@ -190,6 +195,10 @@ test('slim write gate: guards, reads unchanged, operator unchanged, slim writes 
    assert.equal((await call(OWNER,'claude-a')).rows[0].ws,WS_A);
    await assert.rejects(call(STRANGER,'claude-b'),e=>e.code==='PT403'&&/NOT_ALLOWED/.test(e.message));
    assert.equal(Number((await pool.query('select count(*) n from public.app_mcp_read_log where workspace_id=$1',[WS_B])).rows[0].n),0);
+   // 봇 줄이 남아 있다: 봇 읽기 도구는 일반 연결로는 못 쓰고, 문지기 원문에 봇 연결·봇 상한 줄이 그대로 있다.
+   await assert.rejects(as('authenticated',OWNER,c=>c.query("select private.app_mcp_gate('tgb_notes_list') ws"),{client_id:'claude-a',session_id:''}),e=>e.code==='PT403');
+   const src=(await pool.query("select prosrc from pg_proc where oid=to_regprocedure('private.app_mcp_gate(text)')")).rows[0].prosrc;
+   for(const keep of ["private.app_mcp_tgb_read_tools()","v_c.kind not in ('general', 'bot')","private.app_workspace_has_feature(v_ws, 'tg_bot')","v_per_min"])assert.ok(src.includes(keep),keep);
    // 한 줄로 되돌리기: 그 작업공간에 full_app 줄을 넣으면 다시 열린다(코드 배포 없음).
    const c=await pool.connect();
    try{await c.query('begin');await c.query("insert into public.app_operator_features values ($1,'full_app')",[WS_B]);

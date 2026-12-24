@@ -13,7 +13,7 @@ pol as (select count(*) as n,
 trg as (select count(*) as n from pg_trigger where tgrelid=to_regclass('public.app_documents') and tgname='app_documents_slim_update' and not tgisinternal and tgenabled='O'),
 fn as (select count(*) filter(where p.oid=to_regprocedure('private.app_documents_slim_update()') and not p.prosecdef and p.proconfig=array['search_path=""']) as slim_fn,
   count(*) filter(where p.oid=to_regprocedure('private.app_mcp_gate(text)') and p.prosecdef and p.proconfig=array['search_path=""'] and p.prosrc ~ 'web2_bargaining_case_get') as gate,
-  count(*) filter(where p.oid=to_regprocedure('private.app_mcp_gate(text)') and p.prosrc ~ 'full_app') as gate_new
+  count(*) filter(where p.oid=to_regprocedure('private.app_mcp_gate(text)') and p.prosrc ~ 'full_app' and p.prosrc ~ 'app_mcp_tgb_read_tools') as gate_new
   from pg_proc p where p.oid in (to_regprocedure('private.app_documents_slim_update()'),to_regprocedure('private.app_mcp_gate(text)')))
 select 'policies, trigger, functions and history agree' as item,case when fn.gate=1 and pol.reads=0 and (
   (history.n=0 and pol.n=0 and trg.n=0 and fn.slim_fn=0 and fn.gate_new=0)

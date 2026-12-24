@@ -54,19 +54,20 @@ test('업무 자료 트리거: 부른 역할 그대로 돌고, 로그인 역할�
   assert.match(code, /create trigger app_documents_slim_update before update on public\.app_documents\s+for each row execute function private\.app_documents_slim_update\(\);/);
 });
 
-test('AI 연결 읽기 문지기: 옛 본문에 전체 기능 확인 한 묶음만 더했다(되돌리기 파일은 옛 본문 그대로)', () => {
-  const old = read('supabase/migrations/20261217180000_mcp_clients.sql');
+test('AI 연결 읽기 문지기: 앞 판(봇이 든 판) 본문에 전체 기능 확인 한 묶음만 더했다(되돌리기 파일은 앞 판 본문 그대로)', () => {
+  const old = read('supabase/migrations/20261226000000_tg_bot_db.sql');
   const cut = (text, from = 0) => { const i = text.indexOf('create or replace function private.app_mcp_gate(p_tool text)', from); return text.slice(i, text.indexOf('revoke all on function private.app_mcp_gate(text) from public, anon, service_role;', i)); };
   const before = cut(old), after = cut(sql), back = cut(read(`docs/${stem}.rollback.sql`));
   assert.ok(before.length > 3000);
-  assert.equal(back, before, 'rollback은 옛 본문 글자 그대로');
+  assert.equal(back, before, 'rollback은 앞 판 본문 글자 그대로');
+  for (const keep of ['private.app_mcp_tgb_read_tools()', "v_c.kind not in ('general', 'bot')", "private.app_workspace_has_feature(v_ws, 'tg_bot')", 'v_per_min']) assert.ok(after.includes(keep), '봇 줄이 남아 있다: ' + keep);
   const added = after.split('\n').filter(line => !before.split('\n').includes(line));
   assert.deepEqual(added.map(l => l.trim()).filter(l => !l.startsWith('--')), ["if not private.app_workspace_has_feature(v_ws, 'full_app') then"]);
   assert.equal(after.split('\n').length - before.split('\n').length, 4);
   const at = after.indexOf("private.app_workspace_has_feature(v_ws, 'full_app')");
   assert.ok(at > after.indexOf('not private.app_is_workspace_owner(v_ws)') && at < after.indexOf('from public.app_mcp_clients c'), '작업공간 확인 뒤, 연결 줄을 읽기 전');
   // 문지기 함수를 다시 만든 더 새 migration이 없다(있으면 이 파일의 본문도 그 판에 맞춰야 한다).
-  const later = readdirSync(new URL('../../supabase/migrations/', import.meta.url)).filter(f => f.slice(0, 14) > '20261217180000' && f.slice(0, 14) < '20261227070000' && /function private\.app_mcp_gate\(p_tool text\)/.test(read('supabase/migrations/' + f)));
+  const later = readdirSync(new URL('../../supabase/migrations/', import.meta.url)).filter(f => f.slice(0, 14) > '20261226000000' && f.slice(0, 14) < '20261227070000' && /function private\.app_mcp_gate\(p_tool text\)/.test(read('supabase/migrations/' + f)));
   assert.deepEqual(later, []);
 });
 

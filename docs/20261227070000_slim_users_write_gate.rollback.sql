@@ -38,7 +38,7 @@ drop policy slim_full_app_delete on public.app_documents;
 drop trigger app_documents_slim_update on public.app_documents;
 drop function private.app_documents_slim_update();
 
--- 문지기 함수: 20261217180000_mcp_clients의 본문 그대로(실행 권한은 그대로 둔다).
+-- 문지기 함수: 봇이 든 판(20261226000000_tg_bot_db)의 본문 그대로(실행 권한은 그대로 둔다).
 create or replace function private.app_mcp_gate(p_tool text)
 returns uuid
 language plpgsql
@@ -58,6 +58,9 @@ declare
   v_area text;
   v_area_on boolean;
   v_c public.app_mcp_clients%rowtype;
+  v_tgb boolean;
+  v_per_min integer;
+  v_per_day integer;
   v_day_start timestamptz := ((pg_catalog.now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul';
 begin
   v_client := coalesce(v_claims ->> 'client_id', '');
@@ -66,7 +69,8 @@ begin
       'ledger_search', 'ledger_get', 'web2_notes_search', 'google_where',
       'web2_day_list', 'web2_day_get', 'web2_calls_list', 'web2_call_get', 'web2_recordings_list', 'web2_recording_get',
       'web2_basket_search', 'web2_basket_get', 'web2_family_list', 'web2_family_get',
-      'web2_tg_search', 'web2_tg_get', 'web2_bargaining_cases', 'web2_bargaining_case_get') then
+      'web2_tg_search', 'web2_tg_get', 'web2_bargaining_cases', 'web2_bargaining_case_get')
+     and not (p_tool = any (private.app_mcp_tgb_read_tools())) then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   -- 1. 로그인 + OAuth 클라이언트 열쇠(일반 Web2 로그인 열쇠는 client_id가 없어 거절).
@@ -81,12 +85,14 @@ begin
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   -- 1(이어서). 그 작업공간에 이 열쇠의 연결 줄이 있는지(없으면 등록하지 않은 연결). 줄을 잠가 같은 연결의 동시 호출을 한 줄로 세운다(상한 셈이 겹치지 않게).
-  --   사진 전용 연결(kind photo)은 읽기 도구를 못 쓴다.
+  --   사진 전용 연결(kind photo)은 읽기 도구를 못 쓴다. 봇 연결(kind bot)은 읽기 도구를 쓰고, 봇 읽기 도구(tgb_*)는 봇 연결만 쓴다.
   select c.* into v_c
     from public.app_mcp_clients c
    where c.workspace_id = v_ws and c.client_id = v_client
      for update;
-  if v_c.workspace_id is null or v_c.kind <> 'general' then
+  v_tgb := p_tool = any (private.app_mcp_tgb_read_tools());
+  if v_c.workspace_id is null or v_c.kind not in ('general', 'bot') or (v_tgb and v_c.kind <> 'bot')
+     or (v_c.kind = 'bot' and not private.app_workspace_has_feature(v_ws, 'tg_bot')) then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   v_enabled := v_c.enabled;
@@ -133,11 +139,13 @@ begin
   if p_tool in ('web2_bargaining_cases', 'web2_bargaining_case_get') and not private.app_workspace_has_feature(v_ws, 'bargaining') then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
-  -- 5. 상한(이 연결만 센다): 최근 1분 20번 미만, 오늘(KST) 300번 미만(통과한 호출만).
+  -- 5. 상한(이 연결만 센다): 최근 1분 20번 미만, 오늘(KST) 300번 미만(통과한 호출만). 봇 연결은 1분 60번(목록 넘기기)이고 하루는 같은 300번이다 — 예약은 깰 시각이 된 사람만 돌려(app_tg_bot_alerts_wake) 하루 몫을 넘지 않는다.
+  v_per_min := case when v_c.kind = 'bot' then 60 else 20 end;
+  v_per_day := 300;
   if (select pg_catalog.count(*) from public.app_mcp_read_log l
-       where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at > pg_catalog.now() - interval '1 minute') >= 20
+       where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at > pg_catalog.now() - interval '1 minute') >= v_per_min
      or (select pg_catalog.count(*) from public.app_mcp_read_log l
-       where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at >= v_day_start) >= 300 then
+       where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at >= v_day_start) >= v_per_day then
     raise exception using errcode = 'PT429', message = 'RATE_LIMITED';
   end if;
   -- 6. 기록 1행(연결 이름은 기록 표 트리거가 채움. 실패하면 읽기도 실패).
