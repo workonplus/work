@@ -181,7 +181,7 @@ export function pathTo(list,documentId){let found=null;walk(list,(n,parents)=>{i
 // S69-28 LIB-한칸탐색기(명진 11/24 '윈도우 탐색기처럼'): flat={node}이면 탐색기 오른쪽 칸 — list(그 자리 바로 안 폴더)를 0단 줄(data-lu-enter)로 두고
 // (S69-68: 누르면 그 자리 펼치기·접기 — 들어가지 않음), 이어서 node(지금 폴더·맨 위면 '폴더 밖' 묶음)의 자료 줄을 감싸지 않고 그린다.
 // 지금 폴더 줄 자신(위치 줄과 겹치는 제목)은 그리지 않는다. 자료 줄 모양·'n개 더 보기'·[사진 n]은 펼친 폴더 안과 같다.
-// 앱 점검 07(이슈 #4488, '보이는 만큼만'): lazy=true면 그 자리 펼치는 나무도 접힌 묶음의 속을 만들지 않는다(자료 2,300건에 화면 칸 요소 8,600 → 수백).
+// 앱 점검 07(이슈 4488, '보이는 만큼만'): lazy=true면 그 자리 펼치는 나무도 접힌 묶음의 속을 만들지 않는다(자료 2,300건에 화면 칸 요소 8,600 → 수백).
 //  속이 빈 칸에는 data-lu-unfilled 표시를 두고, 그리는 쪽이 펼치기 직전에 only=그 묶음 키로 속만 받아 채운다(library-upload.js luFillNode).
 //  접힌 속의 줄에 기대는 일(고르기·찾기·옮기기)은 모두 자료(나무·id) 기준이라 줄이 문서에 없어도 같다.
 export function treeHtml(list,{isOpen,showAll,fileHtml,esc,menu=null,canDrag=null,pick=null,emoji=false,isPhoto=null,photoTail=null,flat=null,lazy=false,only=null}){

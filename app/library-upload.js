@@ -1429,7 +1429,7 @@ function luToggleMove(button,forceOpen=false){
   if(opened)button.setAttribute('aria-expanded','true');
 }
 // 사용자가 토글을 여닫으면 그 상태만 기억한다(다시 그려도 유지). 그리기 중 생기는 toggle 이벤트도 같은 값이라 무해하다.
-// 앱 점검 07(이슈 #4488): 그 자리 펼치는 나무는 접힌 묶음의 속을 만들어 두지 않는다(library-tree.js lazy). 펼치기 직전에 그 묶음 속만 채운다 —
+// 앱 점검 07(이슈 4488): 그 자리 펼치는 나무는 접힌 묶음의 속을 만들어 두지 않는다(library-tree.js lazy). 펼치기 직전에 그 묶음 속만 채운다 —
 // 머리 누르기(luOnHeadClick, 기본 동작으로 펼쳐지기 전 같은 일 안)·⋯ [펼치기](luToggleNode)가 부르고, 다른 길로 열린 것은 toggle 알림(luOnToggle)이 받는다.
 // 속은 마지막 그리기와 같은 나무·같은 옵션으로 만든다(줄 모양·[더 보기]·[사진 n]이 통째 그리기와 같다). 채운 뒤 일은 통째 그리기의 줄 뒤처리와 같다.
 // 켜는 때: 지금 나무의 자료가 LU_LAZY건을 넘을 때만(아주 많은 줄 기준 LU_MANY와 같은 300). 그보다 적으면 전처럼 접힌 속도 만들어 둔다 —
