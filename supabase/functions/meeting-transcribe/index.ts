@@ -1108,7 +1108,9 @@ async function applyJoin(job: Job): Promise<Record<string, unknown>> {
   return { status: 'done', stage: 'done' };
 }
 
+// 단계마다 사람별 AI 한도를 먼저 본다(이슈 #5071): 시작할 때만이 아니라 돌던 작업·[다시]도 한도 0원(AI 끔)이면 AI를 부르지 않고 ai_monthly_cap으로 멈춘다.
 async function stepOnce(job: Job, cutBefore = false): Promise<Record<string, unknown>> {
+  await userCap(job.workspace_id);
   const started = job.started_at ? {} : { started_at: new Date().toISOString() };
   if (job.stage === 'combine') {
     const { more, rows } = await finishSegments(job.created_by, job.session_id);
@@ -1583,6 +1585,7 @@ function joinIo(userDb: UserDb) {
     },
     // 넣는 행은 join-job.mjs joinRow가 만든다(넣기 권한이 있는 칸만, 작업공간 = 부른 사람 로그인으로 읽은 보고 행의 값).
     insertJoin: async (row: Record<string, unknown>): Promise<{ job?: Job; conflict?: boolean }> => {
+      await userCap(String(row.workspace_id)); // 잇기는 AI 요약이 꼭 든다 — 한도에 걸렸으면 작업을 만들지 않고 바로 거절
       const { data, error } = await admin.from(JOIN_JOB_TABLE).insert(row).select(JOIN_VIEW_COLUMNS).single();
       if (error?.code === '23505') return { conflict: true };
       if (error || !data) throw jobsFail(error);
