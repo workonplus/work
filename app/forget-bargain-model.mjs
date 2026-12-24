@@ -22,5 +22,8 @@ export function hintLine(h) {
   return {body: `${[h.org, h.title].filter(Boolean).join(' · ')} — ${FIELD.get(h.field)} ${md(h.day)}`, meta: `근거: "${h.basis}" (${h.origin === 'call' ? '통화' : '텔레그램'})`};
 }
 export const HINT_ACTS = Object.freeze([['hint-apply', '넣기'], ['hint-reject', '아님']]);
+// 이 묶음의 화면 글자는 이 파일에만 둔다(기능 bargaining을 켠 작업공간에서만 그려짐 — 줄이 없으면 묶음도 없다).
+export const HINT_TEXT = Object.freeze({group: '교섭 건에 넣을까요?', applied: '교섭 건에 넣었어요.', rejected: '넣지 않기로 했어요.',
+  undoChanged: '그사이 날짜가 바뀌어 되돌리지 못했어요. 교섭 건에서 확인해 주세요.'});
 /** [넣기]가 안 된 까닭(서버 답) → 한 줄. */
 export const hintRefusal = reason => reason === 'FILLED' ? '그 칸에 이미 날짜가 있어요. 교섭 건에서 확인해 주세요' : reason === 'DECIDED' ? '이미 처리한 줄이에요' : '넣지 못했어요. 다시 눌러 주세요';

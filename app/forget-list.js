@@ -60,7 +60,7 @@ import {readWaiting, setWaiting} from './forget-waiting.js';
 import {waitingGroups, waitingLine, isLate, remindChoices} from './forget-waiting-model.mjs';
 import {askChoice} from './small-notice.js';
 import {readHints, applyHint, undoHint, setHint} from './forget-bargain.js';
-import {hintLine, hintRefusal, HINT_ACTS} from './forget-bargain-model.mjs';
+import {hintLine, hintRefusal, HINT_ACTS, HINT_TEXT} from './forget-bargain-model.mjs';
 import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT} from './forget-promise-model.mjs';
 
 export const UPC_REFUSED = '표시를 저장하지 못했어요. 다시 열면 이 줄이 또 보여요';
@@ -160,7 +160,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     const promGroup = pRows.length ? {html: groupHtml({key: 'promise', kind: 'promise', label: '지난 약속', count: pg.countText, rows: pRows, open: !shutMem.get('promise')})} : null;
     // FORGETWORK ③-b: 교섭 건에 넣을까요? — 지난 약속 아래. 줄마다 [넣기][아님](⋯ 없음). 넣기는 서버가 그 교섭 건의 빈 칸에만 한다.
     const hRows = hints.filter(h => hit(h.org, h.title, h.basis)).map(h => rowHtml({id: `b:${h.id}`, ...hintLine(h), busy: busy.has(`b:${h.id}`), src: '', dots: false, acts: HINT_ACTS.map(a => [...a]), attrs: 'data-forget-src="bargain"'}));
-    const hintGroup = hRows.length ? {html: groupHtml({key: 'bargain', kind: 'bargain', label: '교섭 건에 넣을까요?', count: hRows.length, rows: hRows, open: !shutMem.get('bargain')})} : null;
+    const hintGroup = hRows.length ? {html: groupHtml({key: 'bargain', kind: 'bargain', label: HINT_TEXT.group, count: hRows.length, rows: hRows, open: !shutMem.get('bargain')})} : null;
     if (!fOn && !upcGroup && !waitGroup && !promGroup && !hintGroup) return sorted;
     if (!fOn) return [upcGroup, waitGroup, promGroup, hintGroup, sorted.length && {html: groupHtml({key: 'work', kind: 'work', label: '업무 · 잊지 말기 제안', count: sorted.length, rows: sorted.map(x => x.html), open: !groupShut('work')})}].filter(Boolean);
     // V90-HM5 FORGET-색으로묶기(2026-12-08 사용자 결정 이슈 3776, 시안 docs/design/approved/home-forget-color-groups.html): 머리 줄 글자는 기억할 것 상자 머리와 같은 꼴
@@ -354,8 +354,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     } catch { busy.delete(key); say(apply ? hintRefusal('') : '바꾸지 못했어요. 다시 눌러 주세요'); return; }
     busy.delete(key);
     if (workspaceId === ws()) { hints = hints.filter(x => x.id !== id); paint(); }
-    offerUndoNotice({text: apply ? '교섭 건에 넣었어요.' : '넣지 않기로 했어요.', onUndo: async () => {
-      try { if (apply) { const out = await undoHint(rt, id); if (out?.ok !== true) return {status: 'failed', message: '그사이 날짜가 바뀌어 되돌리지 못했어요. 교섭 건에서 확인해 주세요.'}; } else await setHint(rt, id, 'open'); }
+    offerUndoNotice({text: apply ? HINT_TEXT.applied : HINT_TEXT.rejected, onUndo: async () => {
+      try { if (apply) { const out = await undoHint(rt, id); if (out?.ok !== true) return {status: 'failed', message: HINT_TEXT.undoChanged}; } else await setHint(rt, id, 'open'); }
       catch { return {status: 'failed', message: '되돌리지 못했어요. 다시 시도해 주세요.'}; }
       if (workspaceId === ws()) { hints = [h, ...hints.filter(x => x.id !== id)].sort((a, b) => String(b.created).localeCompare(String(a.created))); paint(); }
       return {status: 'done', message: '되돌렸어요.'};

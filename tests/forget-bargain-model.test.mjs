@@ -1,7 +1,7 @@
 // FORGETWORK ③-b(요청 #4411): 잊지 말기 '교섭 건에 넣을까요?' 줄의 글자·거르기(app/forget-bargain-model.mjs). 지어낸 자료만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cleanHints, hintLine, hintRefusal, HINT_ACTS} from '../app/forget-bargain-model.mjs';
+import {cleanHints, hintLine, hintRefusal, HINT_ACTS, HINT_TEXT} from '../app/forget-bargain-model.mjs';
 
 const C1 = '11111111-1111-4111-8111-111111111111', O1 = '22222222-2222-4222-8222-222222222222';
 const H = (n, o = {}) => ({id: `00000000-0000-4000-8000-00000000000${n}`, case_id: C1, field: 'tentative_on', value_day: '2026-12-12', basis: '가상지부 어제 잠정합의', origin: 'telegram', status: 'open', created_at: `2026-12-13T0${n}:00:00Z`, ...o});
@@ -17,6 +17,6 @@ test('줄: 조직 · 건 — 칸 이름 날짜, 근거 한 줄. 새 것이 위, 
   assert.deepEqual(cleanHints(null), []); assert.deepEqual(cleanHints([H(1)], [], orgs), []);
 });
 test('버튼은 [넣기][아님] 둘, 안 된 까닭은 한 줄로', () => {
-  assert.deepEqual(HINT_ACTS.map(a => a[1]), ['넣기', '아님']);
+  assert.deepEqual(HINT_ACTS.map(a => a[1]), ['넣기', '아님']); assert.equal(HINT_TEXT.group, '교섭 건에 넣을까요?');
   assert.match(hintRefusal('FILLED'), /이미 날짜가 있어요/); assert.match(hintRefusal('DECIDED'), /이미 처리한/); assert.match(hintRefusal(''), /넣지 못했어요/);
 });
