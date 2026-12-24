@@ -138,7 +138,7 @@ import {
 } from "./ledger-candidates.ts";
 import {
   AUTO_ENDED_COMMITMENTS, AUTO_ENDED_DAYS, AUTO_KNOWN_DAYS, AUTO_KNOWN_RECORDS, AUTO_MAX_OUTPUT_TOKENS, AUTO_OPEN_COMMITMENTS, AUTO_OUR_KNOWN_DAYS, AUTO_SOURCE_KINDS,
-  AUTO_TIMEOUT_MS, autoMaterial, buildAutoBatch, type AutoExtra, type AutoSource, type AutoTopic, type KnownRecord, type OurKnown,
+  AUTO_TIMEOUT_MS, autoMaterial, buildAutoBatch, stampRoom, type AutoExtra, type AutoSource, type AutoTopic, type KnownRecord, type OurKnown,
   CALL_FROM_ISO, CALL_KNOWN_DAYS, stripPhones,
   LEDGER_AUTO_INSTRUCTIONS, LEDGER_AUTO_SCHEMA, packAuto, type PackedAuto, parseLedgerAuto, sendable, sourceKey, web2Location,
 } from "./ledger-auto.ts";
@@ -2554,7 +2554,7 @@ async function runLedgerAuto(ctx: Ctx, deps: RadarDeps): Promise<Response> {
   const stampOnly = loaded.stampOnly;
   const packedResult = packAuto(loaded.sources);
   const packed = packedResult.packed;
-  const partial = loaded.partial || packedResult.partial;
+  const partial = loaded.partial || packedResult.partial || stampRoom(packed, stampOnly).length < stampOnly.length;
   // 새로 볼 원문이 없으면 실행도 AI도 없다(하루 횟수에 세지 않음).
   if (!packed.length) return json({ ok: true, kind: "ledger_auto", skipped: true, partial });
   const budget = await checkBudget(ctx, "ledger_auto", started, config.price);
