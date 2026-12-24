@@ -160,7 +160,7 @@ function unsupported(me, e) {
 
 // 연결 모아 보기의 '한 다리 건너': 바로 이어진 줄들의 연결을 한 번에 읽는다(끝점 200개씩, link-ties.js). 실패하면 던진다.
 export async function readSecond(me, first) {
-  const ask = secondAsk(first);
+  const ask = secondAsk((first || []).filter(r => !rowLocked(r))); // 잠긴 줄의 연결은 묻지 않는다(잠긴 노트가 무엇과 이어졌는지 드러나지 않게)
   if (!ask.length) return [];
   return withNoteFolders(secondRows(me, first, await readTieRows(ask)));
 }

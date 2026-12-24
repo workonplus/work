@@ -15,29 +15,33 @@ const rtOf = () => window.KPTURuntime;
 const scope = rt => { const now = rt?.context?.read?.(); return `${now?.user?.id || ''}|${now?.workspace?.id || ''}`; };
 const kept = new Map(); // scope|종류.id|f·h → {at, row}
 let picks = new Map(); // 고르기 목록(07): scope|종류|찾는 말 → {at, rows}
-const slot = (rt, kind, id, full) => `${scope(rt)}|${embedKey(kind, id)}|${full ? 'f' : 'h'}`;
+// 받아 둔 답의 자리: 전체 글(f) · 앞 몇 줄(h) · 앞 글 없이 제목만(t — 넣은 글 안의 칸)이 서로 섞이지 않게 따로 둔다.
+const mode = p => p?.full ? 'f' : p?.head === false ? 't' : 'h';
+const slot = (rt, kind, id, how) => `${scope(rt)}|${embedKey(kind, id)}|${how}`;
 // 받아 둔 제목(종류.id → 제목): 복사·한글 내보내기가 이름으로 쓴다(새로 묻지 않는다). 그리는 부품(embed-view.js)이 채운다.
 const titles = new Map();
 export const rememberTitle = (kind, id, title) => { if (title) titles.set(embedKey(kind, id), String(title)); };
 export const embedTitle = ({kind, id} = {}) => titles.get(embedKey(kind, id)) || '';
 export function clearEmbeds() { kept.clear(); picks.clear(); titles.clear(); }
 if (typeof window !== 'undefined') for (const type of ['kptu:session-changed', 'kptu:feature-lock-changed']) window.addEventListener(type, clearEmbeds);
-export function forgetEmbed(kind, id, rt = rtOf()) { for (const full of [false, true]) kept.delete(slot(rt, kind, id, full)); }
+export function forgetEmbed(kind, id, rt = rtOf()) { for (const how of ['f', 'h', 't']) kept.delete(slot(rt, kind, id, how)); }
 
 const rpc = (rt, name, body) => rt.api(`/rest/v1/rpc/${name}`, {method: 'POST', body, singleFlight: false});
 
 // refs: [{kind, id, full?, head?}] → Map(종류.id → 줄). 줄 state: live·trash·gone·lock·self·unknown·fail.
 // ctx: {selfId, notes, hidden(note), hasBody(note), titleOf(note)}. 서버에 물은 것 가운데 실패한 묶음은 state 'fail'(다른 칸은 그대로).
 export async function readEmbeds(refs, {selfId = '', notes = null, hidden = () => false, hasBody, titleOf, rt = rtOf(), now = Date.now} = {}) {
-  const out = new Map(), ask = [];
+  const out = new Map(), ask = [], rank = new Map(); // rank: 같은 기록을 여러 모양으로 물었으면 글이 가장 많은 답(전체 > 앞 몇 줄 > 제목만)을 남긴다
+  const RANK = {f: 3, h: 2, t: 1};
+  const put = (p, row) => { const key = embedKey(p.kind, p.id), r = RANK[mode(p)]; if ((rank.get(key) || 0) > r) return; rank.set(key, r); out.set(key, row); };
   for (const p of embedPlan(refs, {selfId, notes, hidden, ...(hasBody ? {hasBody} : {})})) {
     const key = embedKey(p.kind, p.id);
-    if (out.has(key) && !p.full) continue;
+    if ((rank.get(key) || 0) >= RANK[mode(p)] || (out.has(key) && !rank.has(key))) continue;
     if (p.from === 'self' || p.from === 'lock' || p.from === 'unknown') { out.set(key, {state: p.from}); continue; }
     if (p.from === 'local') { out.set(key, localRow(p.note, {full: !!p.full, titleOf})); continue; }
-    const had = kept.get(slot(rt, p.kind, p.id, !!p.full));
-    if (had && now() - had.at < KEEP_MS) { out.set(key, guardRow(had.row, hidden)); continue; }
-    if (!ask.some(a => a.kind === p.kind && a.id === p.id && !!a.full === !!p.full)) ask.push(p);
+    const had = kept.get(slot(rt, p.kind, p.id, mode(p)));
+    if (had && now() - had.at < KEEP_MS) { put(p, guardRow(had.row, hidden)); continue; }
+    if (!ask.some(a => a.kind === p.kind && a.id === p.id && mode(a) === mode(p))) ask.push(p);
   }
   await Promise.all(askChunks(ask).map(async chunk => {
     try {
@@ -46,10 +50,10 @@ export async function readEmbeds(refs, {selfId = '', notes = null, hidden = () =
       if (!rows || rows.length !== chunk.length) throw new Error('unexpected');
       chunk.forEach((p, i) => {
         const row = rows[i] && typeof rows[i] === 'object' ? rows[i] : {state: 'gone'};
-        kept.set(slot(rt, p.kind, p.id, !!p.full), {at: now(), row});
-        out.set(embedKey(p.kind, p.id), guardRow(row, hidden));
+        kept.set(slot(rt, p.kind, p.id, mode(p)), {at: now(), row});
+        put(p, guardRow(row, hidden));
       });
-    } catch { for (const p of chunk) out.set(embedKey(p.kind, p.id), {state: 'fail'}); }
+    } catch { for (const p of chunk) if (!rank.has(embedKey(p.kind, p.id))) out.set(embedKey(p.kind, p.id), {state: 'fail'}); }
   }));
   return out;
 }

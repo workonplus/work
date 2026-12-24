@@ -81,9 +81,12 @@ test('저장한 글 줄의 끝점과 줄 글자', () => {
 // 연결 모아 보기(설계 5-1·15절): 종류별 묶음과 한 다리 건너.
 test('모아 보기: 정한 차례의 묶음(빈 묶음 없음), 모르는 종류는 맨 뒤', () => {
   const rows = [{type: 'note', ref: 'n1'}, {type: 'event', ref: 'e1'}, {type: 'highlight', ref: 'h1'}, {type: 'note', ref: 'n2'}, {type: 'record_link', ref: 'x'}, {type: 'reading', ref: 'r1'}];
-  assert.deepEqual(gatherGroups(rows).map(g => [g.type, g.rows.map(r => r.ref)]), [['highlight', ['h1']], ['note', ['n1', 'n2']], ['reading', ['r1']], ['event', ['e1']], ['record_link', ['x']]]);
+  assert.deepEqual(gatherGroups(rows).map(g => [g.type, g.rows.map(r => r.ref)]), [['highlight', ['h1']], ['note', ['n1', 'n2']], ['org_record', ['x']], ['reading', ['r1']], ['event', ['e1']]]);
   assert.deepEqual(gatherGroups([]), []);
-  assert.deepEqual(GATHER_ORDER, ['highlight', 'memo', 'note', 'org_record', 'meeting', 'document', 'reading', 'event']);
+  assert.deepEqual(GATHER_ORDER, ['highlight', 'memo', 'note', 'org_record', 'meeting', 'project_record', 'document', 'reading', 'event']);
+  // 연결 기록은 놓인 곳대로: 조직에 놓였으면 조직 기록 묶음, 사업에 놓였으면 사업 기록 묶음(사업 보고 다음). 모르는 종류는 맨 뒤.
+  assert.deepEqual(gatherGroups([{type: 'record_link', ref: 'p', place: 'project'}, {type: 'org_record', ref: 'u'}, {type: 'record_link', ref: 'o', place: 'organization'}, {type: 'zzz', ref: 'z'}, {type: 'meeting', ref: 'm'}]).map(g => [g.type, g.rows.map(r => r.ref)]),
+    [['org_record', ['u', 'o']], ['meeting', ['m']], ['project_record', ['p']], ['zzz', ['z']]]);
 });
 
 test('한 다리 건너: 나 자신·바로 이어진 것은 빼고 같은 상대는 한 번, 지워진 줄·일정은 묻지 않는다', () => {

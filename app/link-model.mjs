@@ -80,10 +80,12 @@ export function goneCopyHidden(row, {noteKnown = false, noteLocked = false, lock
 }
 // ── 연결 모아 보기(설계 5-1) ──
 // 종류별 묶음(정한 차례, 빈 묶음 없음). 묶음 머리 이름은 link-kinds.mjs의 name(조직 기록·사업 보고는 전체 이름).
-export const GATHER_ORDER = Object.freeze(['highlight', 'memo', 'note', 'org_record', 'meeting', 'document', 'reading', 'event']);
+// 연결 기록(사진·파일을 넣어 저장한 기록)은 놓인 곳에 따라 조직 기록 묶음 또는 '사업 기록' 묶음(project_record)에 선다 — 연결 줄의 꼬리표와 같은 가르기(link-kinds.mjs kindOf).
+export const GATHER_ORDER = Object.freeze(['highlight', 'memo', 'note', 'org_record', 'meeting', 'project_record', 'document', 'reading', 'event']);
+export const gatherKey = row => row?.type === 'record_link' ? (row.place === 'project' ? 'project_record' : 'org_record') : row?.type;
 export function gatherGroups(rows) {
   const by = new Map();
-  for (const row of rows || []) { if (!by.has(row.type)) by.set(row.type, []); by.get(row.type).push(row); }
+  for (const row of rows || []) { const k = gatherKey(row); if (!by.has(k)) by.set(k, []); by.get(k).push(row); }
   const order = [...GATHER_ORDER, ...[...by.keys()].filter(t => !GATHER_ORDER.includes(t))];
   return order.filter(t => by.has(t)).map(type => ({type, rows: by.get(type)}));
 }

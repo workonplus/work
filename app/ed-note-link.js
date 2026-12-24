@@ -185,7 +185,7 @@ export function mountNoteLink({pm, view, schema, bar, noteLinks, insertBlock, ch
       if (!(asPick || now)) return;
       if (!E) { put(it, now, asPick); return; }
       if (it.kind === 'new') { // 새 노트를 만들어(같은 폴더, 제목 = 찾는 말) 그 노트를 넣는다. 못 만들면 아무것도 넣지 않는다(여는 곳이 알린다).
-        void E.create(String(q).trim()).then(made => { if (!gone && made?.id) putEmbed({kind: 'note', id: String(made.id).toLowerCase()}, made.title || String(q).trim(), asPick ? null : typing(view.state), asPick); }, () => {});
+        void E.create(String(q).trim()).then(made => { if (gone || !made?.id) return; const typed = asPick ? null : typing(view.state); putEmbed({kind: 'note', id: String(made.id).toLowerCase()}, made.title || String(q).trim(), typed, asPick || !typed); }, () => {});
         return;
       }
       const target = pickTarget(it);

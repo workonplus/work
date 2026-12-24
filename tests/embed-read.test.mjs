@@ -87,3 +87,23 @@ test('운영자 기능 키(full_app)가 있는 작업공간에서만 켠다. 아
   assert.equal(typeof embedOn, 'function');
   assert.equal(embedOn({context: {read: () => ({user: {id: 'nobody'}, workspace: {id: 'none'}})}, api: async () => []}), false);
 });
+
+// 받아 둔 답이 모양끼리 섞이지 않는다: 넣은 글 안의 칸(앞 글 없이 제목만)으로 받은 답을, 뒤에 같은 기록을 '앞 몇 줄'로 볼 때 다시 쓰지 않는다.
+// 한 번에 같은 기록을 전체 글과 앞 몇 줄로 함께 물으면 글이 많은 답(전체)이 남는다.
+test('받아 둔 답: 제목만 받은 것은 앞 몇 줄 물음에 쓰지 않고, 같은 기록은 글이 많은 답이 남는다', async () => {
+  const id = '90000000-0000-4000-8000-0000000000a1', asked = [];
+  const rt = {context: {read: () => ({workspace: {id: 'w-mix'}, user: {id: 'u-mix'}})}, api: async (path, {body}) => {
+    asked.push(body.p_refs);
+    return {rows: body.p_refs.map(r => ({type: r.type, ref: r.ref, state: 'live', title: '가상 기록', ...(r.full ? {text: '전체 글'} : r.head === false ? {} : {head: '앞 몇 줄'})}))};
+  }};
+  let got = await readEmbeds([{kind: 'org_record', id, head: false}], {rt});
+  assert.equal(got.get(`org_record.${id}`).head, undefined);
+  got = await readEmbeds([{kind: 'org_record', id}], {rt});
+  assert.equal(got.get(`org_record.${id}`).head, '앞 몇 줄');
+  assert.equal(asked.length, 2);
+  forgetEmbed('org_record', id, rt);
+  got = await readEmbeds([{kind: 'org_record', id, full: true}, {kind: 'org_record', id}], {rt});
+  assert.equal(got.get(`org_record.${id}`).text, '전체 글');
+  got = await readEmbeds([{kind: 'org_record', id}, {kind: 'org_record', id, full: true}], {rt});
+  assert.equal(got.get(`org_record.${id}`).text, '전체 글');
+});

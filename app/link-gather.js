@@ -2,7 +2,7 @@
 // 기록 창(record-sheet.js) 안의 한 칸이고 이 모듈이 그 칸의 유일한 renderer다. 새 저장·새 서버 함수 없음: 연결 줄과 같은 읽기(link-store.js)만 쓴다.
 //  - 바로 이어진 줄을 읽은 뒤 한 번에 그린다. 한 다리 건너는 그 뒤 한 번 더 읽어 맨 아래 접힌 줄의 개수만 채운다(위 묶음의 줄 수·자리는 그대로).
 //  - 줄 누르기 = 그 기록(link-open.js, 뒤로 한 번 = 이 창). 잠긴 줄은 잠금 물음, 원문이 지워진 줄은 회색(누르기 없음).
-import {LINK_KINDS, kindTagHtml} from './link-kinds.mjs';
+import {LINK_KINDS, kindOf, kindTagHtml} from './link-kinds.mjs';
 import {rowTitle, gatherGroups} from './link-model.mjs';
 import {readConnections, merged, readSecond, rowLocked, lockType, dressEvents, readEventLines} from './link-store.js';
 import {lockedTitle} from './source-lock.js';
@@ -25,14 +25,14 @@ export function detachGather() { now?.stop(); now = null; }
 function subOf(row, locked) {
   if (locked) return '';
   if ((row.type === 'highlight' || row.type === 'memo') && row.quote && row.title && row.title !== row.quote) return String(row.title).replace(/\s+/g, ' ').trim().slice(0, 40);
-  return LINK_KINDS[row.type]?.sub || '';
+  return kindOf(row.type, row.place)?.sub || '';
 }
 function rowHtml(row) {
   const locked = rowLocked(row), gone = row.state === 'gone' || row.state === 'closed', sub = subOf(row, locked);
-  const inner = `${kindTagHtml(row.type)}<span class="link-title">${esc(rowTitle(row, {locked}))}</span>${sub ? `<small class="link-sub">${esc(sub)}</small>` : ''}`;
+  const inner = `${kindTagHtml(row.type, row.place)}<span class="link-title">${esc(rowTitle(row, {locked}))}</span>${sub ? `<small class="link-sub">${esc(sub)}</small>` : ''}`;
   return `<li class="link-row" data-lg-key="${esc(row.key)}" data-link-state="${esc(row.state)}">${gone ? `<span class="link-open link-gone">${inner}</span>` : `<button type="button" class="row-act link-open" data-lg-go>${inner}</button>`}</li>`;
 }
-const groupsHtml = rows => gatherGroups(rows).map(g => `<section class="lg-group" data-lg-group="${esc(g.type)}"><h3 class="lg-head">${esc(LINK_KINDS[g.type]?.name || '기록')}<span class="link-count">${g.rows.length}</span></h3><ul class="link-list">${g.rows.map(rowHtml).join('')}</ul></section>`).join('');
+const groupsHtml = rows => gatherGroups(rows).map(g => `<section class="lg-group" data-lg-group="${esc(g.type)}"><h3 class="lg-head">${esc(g.type === 'project_record' ? kindOf('record_link', 'project').name : LINK_KINDS[g.type]?.name || '기록')}<span class="link-count">${g.rows.length}</span></h3><ul class="link-list">${g.rows.map(rowHtml).join('')}</ul></section>`).join('');
 
 /** opts: {me:{type,ref}, from:{kind,back}} */
 export function mountGather(host, opts) {
