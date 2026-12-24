@@ -1662,7 +1662,7 @@ function paintForgetEnd() {
 paintForgetEnd();
 window.addEventListener(HOME_ASKS_EVENT, paintForgetEnd);
 // HOME-오늘한장 TODAY-2(요청 4215, 설계 today-sheet.md 8절 '2단계'): 어제 열린 사업 보고 가운데 결과를 안 쓴 것을 '못 한 것'에 더한다.
-// - 운영자 작업공간 전용(이슈 #5071): 서버 기능 답(app_my_features)에 'full_app'이 있을 때만 읽는다. 없으면 읽기도 줄도 없다(홈은 지금 그대로).
+// - 운영자 작업공간 전용(이슈 5071번): 서버 기능 답(app_my_features)에 'full_app'이 있을 때만 읽는다. 없으면 읽기도 줄도 없다(홈은 지금 그대로).
 //   읽는 표는 주인 RLS 그대로(새 서버 길 없음) — 화면이 그릴지만 정한다.
 // - 홈에 들어올 때 한 번(기억할 것과 같은 때), 사업 보고가 바뀌면(kptu:meetings-changed) 조용히 다시. 못 읽으면 줄을 더하지 않는다(할 일은 그대로).
 // - '못 한 것' 줄을 끈 사람은 읽지 않는다. 기기 저장 없음. AI 없음.
