@@ -5,20 +5,20 @@
 ## 일상어 3줄
 - 무엇이 바뀌나: 본인의 AI 연결(위임 열쇠)이 부를 수 있는 서버 도구 목록에 '합의서 문서 목록'·'조항 찾기'·'조항 전문' 셋을 더합니다. 조항 표를 직접 읽거나 조항을 쓰는 길은 여전히 막혀 있고, 교섭 건 기능(서버 허용 표 'bargaining')을 켠 작업공간에서만 서버 함수가 답합니다.
 - 잘못되면: 요청 전 함수가 오류를 내면 Web2·읽생기의 서버 요청 전체가 멈춥니다. 적용 직후 두 화면을 한 번씩 엽니다.
-- 되돌리는 법: 짝 `mcp-claude-agreement-guard.rollback.sql`(목록을 앞 판 24개로)을 SQL Editor 새 창에서 실행합니다. 화면이 멈춘 급한 때는 `mcp-claude-read-guard.rollback.sql` 1단계(요청 전 설정 해제)를 먼저 실행합니다.
+- 되돌리는 법: 짝 `mcp-claude-agreement-guard.rollback.sql`(목록을 앞 판 26개로)을 SQL Editor 새 창에서 실행합니다. 화면이 멈춘 급한 때는 `mcp-claude-read-guard.rollback.sql` 1단계(요청 전 설정 해제)를 먼저 실행합니다.
 
 ## 짝 파일 (모두 `docs/ops/`)
 | 파일 | 하는 일 |
 | --- | --- |
 | `mcp-claude-agreement-guard.precheck.sql` | 사전 확인(SELECT만). 모든 `ok_*`가 true여야 진행 |
-| `mcp-claude-agreement-guard.apply.sql` | 적용(`begin;`…`commit;`). 앞 판(24개) 모양이 아니면 스스로 멈춤 |
+| `mcp-claude-agreement-guard.apply.sql` | 적용(`begin;`…`commit;`). 앞 판(26개 — 저장한 글 읽기까지) 모양이 아니면 스스로 멈춤 |
 | `mcp-claude-agreement-guard.postcheck.sql` | 사후 확인(SELECT만). 모든 `ok_*`가 true면 끝 |
-| `mcp-claude-agreement-guard.rollback.sql` | 되돌리기(앞 판 24개 목록) |
+| `mcp-claude-agreement-guard.rollback.sql` | 되돌리기(앞 판 26개 목록) |
 
 ## 순서 (CC)
-1. `20261226000000_tg_bot_db`(문지기 최신판)와 `20261226170000_agreement_clauses`가 적용돼 있어야 한다.
+1. 문지기 차례 셋 `20261226000000_tg_bot_db` → `20261227050000_mcp_reading_read`(+ 그 L1 `mcp-claude-reading-guard`, 목록 26개) → `20261227070000_slim_users_write_gate`와 `20261226170000_agreement_clauses`가 모두 적용돼 있어야 한다. 하나라도 빠지면 2단계 사전 확인이 멈춘다.
 2. `20261226180000_agreement_mcp_read`를 승인형 DB workflow로 dry-run → apply → 사후 확인.
-3. SQL Editor 새 창(+)에서 precheck → 모든 `ok_*` true. `ok_old_list`가 false면 운영의 요청 전 함수가 24개 판이 아니다(다른 작업이 먼저 넓혔다) — 멈추고 그 판 기준으로 이 파일들을 다시 만든다.
+3. SQL Editor 새 창(+)에서 precheck → 모든 `ok_*` true. `ok_old_list`가 false면 운영의 요청 전 함수가 26개 판이 아니다(저장한 글 L1이 아직이거나 다른 작업이 먼저 넓혔다) — 멈추고 그 판 기준으로 이 파일들을 다시 만든다.
 4. apply 붙여 넣기 → 첫 줄 `begin;`·마지막 줄 `commit;`·대상 프로젝트 확인 → 실행 → Success.
 5. postcheck → 모든 `ok_*` true. Web2·읽생기 첫 화면을 한 번씩 연다.
 6. Edge `mcp-read`를 merge한 커밋으로 배포(verify_jwt keep, 되돌리기 ref = 배포 전 운영 SHA).

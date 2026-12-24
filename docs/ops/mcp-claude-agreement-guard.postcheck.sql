@@ -4,7 +4,7 @@
 select
   exists (select 1 from pg_db_role_setting s join pg_roles r on r.oid = s.setrole cross join lateral unnest(s.setconfig) x(v)
           where r.rolname = 'authenticator' and x.v = 'pgrst.db_pre_request=public.app_mcp_pre_request') as ok_pre_request_set_to_mcp,
-  coalesce(pg_get_functiondef(to_regprocedure('public.app_mcp_pre_request()')) like '%(org_status|business_reports|project_status|ledger_search|ledger_get|notes_search|google_where|day_list|day_get|calls_list|call_get|recordings_list|recording_get|basket_search|basket_get|family_list|family_get|write|write_tools|attach_check|tg_search|tg_get|bargaining_cases|bargaining_case_get|agreement_outline|agreement_clauses_find|agreement_clause_get)$%', false) as ok_new_list,
+  coalesce(pg_get_functiondef(to_regprocedure('public.app_mcp_pre_request()')) like '%(org_status|business_reports|project_status|ledger_search|ledger_get|notes_search|google_where|day_list|day_get|calls_list|call_get|recordings_list|recording_get|basket_search|basket_get|family_list|family_get|write|write_tools|attach_check|tg_search|tg_get|bargaining_cases|bargaining_case_get|reading_list|reading_get|agreement_outline|agreement_clauses_find|agreement_clause_get)$%', false) as ok_new_list,
   coalesce(pg_get_functiondef(to_regprocedure('public.app_mcp_pre_request()')) not like '%app\_bargaining\_%'
        and pg_get_functiondef(to_regprocedure('public.app_mcp_pre_request()')) not like '%bargain\_row%'
        and pg_get_functiondef(to_regprocedure('public.app_mcp_pre_request()')) not like '%clauses\_replace%'

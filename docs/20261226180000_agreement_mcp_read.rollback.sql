@@ -1,7 +1,7 @@
 begin;
 -- 20261226180000_agreement_mcp_read의 짝 되돌리기(SQL Editor·폰 경로 C 전용). 새 쿼리 창(+)에서 실행한다.
 -- 먼저 docs/ops/mcp-claude-agreement-guard.rollback.sql로 요청 전 함수(L1) 목록을 되돌린 뒤 실행한다(안 그러면 목록에 없는 함수 이름이 남는다 — 해는 없지만 순서를 지킨다).
--- 되돌리는 것: 읽기 함수 셋·도우미 다섯 삭제, 교섭 건 읽기 도우미 둘을 20261216220000 원문으로, 문지기를 봇 판(20261226000000_tg_bot_db) 원문으로, 도구 이름 검사를 봇 판 36개로, 기록 1행.
+-- 되돌리는 것: 읽기 함수 셋·도우미 다섯 삭제, 교섭 건 읽기 도우미 둘을 20261216220000 원문으로, 문지기를 앞 판(봇 20261226000000 + 저장한 글 20261227050000 + 전체 기능 확인 20261227070000을 차례로 쌓은 본문 — 적용 전 사전 조건이 해시로 확인한 그 원문)으로, 도구 이름 검사를 앞 판 38개(봇 36 + 저장한 글 2)로, 기록 1행.
 -- 호출 기록에 합의서 도구 이름이 한 줄이라도 있으면 멈춘다(검사를 좁힐 수 없다) — 그때는 그 기록 줄을 먼저 지운 뒤(기록 표 정리 절차) 다시 실행하거나, 되돌리지 말고 기능을 끈다.
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
@@ -11,7 +11,7 @@ begin
   if (select count(*) from supabase_migrations.schema_migrations where version = '20261226180000' and name = 'agreement_mcp_read') <> 1 then
     raise exception 'AGREEMENT_MCP_READ_ROLLBACK_BLOCKED: migration record differs';
   end if;
-  if not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_mcp_gate(text)') and md5(prosrc) = '2b04b88b1bbe7148effca63a13d85f55') then
+  if not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_mcp_gate(text)') and md5(prosrc) = 'd9a9bd417ad2407cf7f7058a8c536089') then
     raise exception 'AGREEMENT_MCP_READ_ROLLBACK_BLOCKED: gate was replaced again by a later migration';
   end if;
   if exists (select 1 from public.app_mcp_read_log where tool in ('web2_agreement_outline', 'web2_agreement_clauses_find', 'web2_agreement_clause_get')) then
@@ -35,7 +35,8 @@ alter table public.app_mcp_read_log add constraint app_mcp_read_log_tool_check c
     'web2_recording_get', 'web2_basket_search', 'web2_basket_get', 'web2_family_list', 'web2_family_get', 'web2_tg_search',
     'web2_tg_get', 'web2_bargaining_cases', 'web2_bargaining_case_get', 'tgb_names_find', 'tgb_recent_targets', 'tgb_alerts_get',
     'tgb_alerts_due', 'tgb_waiting_list', 'tgb_meeting_brief', 'tgb_library_list', 'tgb_library_find', 'tgb_library_file',
-    'tgb_note_folders', 'tgb_notes_list', 'tgb_note_open', 'tgb_habits_week', 'tgb_plants_list', 'tgb_google_read'));
+    'tgb_note_folders', 'tgb_notes_list', 'tgb_note_open', 'tgb_habits_week', 'tgb_plants_list', 'tgb_google_read',
+    'reading_list', 'reading_get'));
 
 create or replace function private.app_mcp_gate(p_tool text)
 returns uuid
@@ -67,7 +68,8 @@ begin
       'ledger_search', 'ledger_get', 'web2_notes_search', 'google_where',
       'web2_day_list', 'web2_day_get', 'web2_calls_list', 'web2_call_get', 'web2_recordings_list', 'web2_recording_get',
       'web2_basket_search', 'web2_basket_get', 'web2_family_list', 'web2_family_get',
-      'web2_tg_search', 'web2_tg_get', 'web2_bargaining_cases', 'web2_bargaining_case_get')
+      'web2_tg_search', 'web2_tg_get', 'web2_bargaining_cases', 'web2_bargaining_case_get',
+      'reading_list', 'reading_get')
      and not (p_tool = any (private.app_mcp_tgb_read_tools())) then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
@@ -80,6 +82,10 @@ begin
     from public.app_workspace_members m
    where m.user_id = v_uid and m.role = 'owner';
   if v_owned <> 1 or v_ws is null or not private.app_is_workspace_owner(v_ws) then
+    raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+  end if;
+  -- 2-1. 이용자 기능 줄이기(이슈 #5071): AI 연결 읽기는 전체 기능(full_app) 작업공간만. 연결 줄·스위치를 보기 전에 닫는다(기록도 남기지 않음).
+  if not private.app_workspace_has_feature(v_ws, 'full_app') then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   -- 1(이어서). 그 작업공간에 이 열쇠의 연결 줄이 있는지(없으면 등록하지 않은 연결). 줄을 잠가 같은 연결의 동시 호출을 한 줄로 세운다(상한 셈이 겹치지 않게).
@@ -119,6 +125,7 @@ begin
     when p_tool in ('web2_basket_search', 'web2_basket_get') then 'basket'
     when p_tool in ('web2_family_list', 'web2_family_get') then 'family'
     when p_tool in ('web2_tg_search', 'web2_tg_get') then 'telegram'
+    when p_tool in ('reading_list', 'reading_get') then 'reading'
   end;
   if v_area is not null then
     if (v_area = 'calls' and not private.app_workspace_has_feature(v_ws, 'calls'))
@@ -128,7 +135,8 @@ begin
     end if;
     v_area_on := case v_area
       when 'diary' then v_c.area_diary when 'calls' then v_c.area_calls when 'recordings' then v_c.area_recordings
-      when 'basket' then v_c.area_basket when 'family' then v_c.area_family when 'telegram' then v_c.area_telegram end;
+      when 'basket' then v_c.area_basket when 'family' then v_c.area_family when 'telegram' then v_c.area_telegram
+      when 'reading' then v_c.area_reading end;
     if v_area_on is not true or v_area = any (private.app_mcp_locked_areas()) then
       raise exception using errcode = 'PT403', message = 'AREA_OFF';
     end if;

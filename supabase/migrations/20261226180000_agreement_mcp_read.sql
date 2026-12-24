@@ -2,8 +2,9 @@ begin;
 -- AGREEMENT ④(설계 docs/design/agreement-library.md 6절, 확정 docs/design/approved/agreement-library.md): AI 연결 읽기 도구 셋 — 문서 목록·조항 찾기·조항 전문.
 -- 사용자 결정(일상어 요약): 앱 안에서 AI로 비교하지 않는다. 사용자가 자기 AI 연결로 조항 원문을 꺼내 대화에서 비교한다. 쓰기 도구는 만들지 않는다.
 -- 무엇:
---   기록 표 app_mcp_read_log 도구 이름 검사에 이름 셋을 더한다(web2_agreement_outline·web2_agreement_clauses_find·web2_agreement_clause_get). 앞 목록은 그대로.
---   문지기 private.app_mcp_gate 교체(같은 이름·인자·DEFINER·search_path ''·실행권). **봇 DB 판(20261226000000_tg_bot_db) 본문 그대로**에
+--   기록 표 app_mcp_read_log 도구 이름 검사에 이름 셋을 더한다(web2_agreement_outline·web2_agreement_clauses_find·web2_agreement_clause_get). 앞 목록 38개(봇 36 + 저장한 글 2)는 그대로.
+--   문지기 private.app_mcp_gate 교체(같은 이름·인자·DEFINER·search_path ''·실행권). **앞 셋을 차례로 쌓은 판 본문 그대로** — 봇 DB(20261226000000_tg_bot_db)에
+--     저장한 글 읽기(20261227050000_mcp_reading_read: 도구 이름 둘·영역 reading)와 이용자 기능 줄이기(20261227070000_slim_users_write_gate: 2-1 전체 기능 확인)를 얹은 판 — 에
 --     ① 허용 도구 이름 셋 ② 세 도구는 운영자 기능 bargaining을 켠 작업공간만(아니면 NOT_ALLOWED, 거절은 기록 없음)만 더한다. 다른 검사는 한 줄도 빼지 않는다.
 --   읽기 함수 public.app_mcp_agreement_outline·app_mcp_agreement_clauses_find·app_mcp_agreement_clause_get — SECURITY INVOKER·search_path ''·authenticated만.
 --     입력 검사 뒤 첫 줄에서 문지기를 부르고(작업공간은 문지기가 위임 열쇠로 정함, 입력으로 받지 않음), 표 읽기는 기존 owner RLS + 기능 bargaining restrictive 정책이 그대로 걸린다(두 겹).
@@ -12,9 +13,12 @@ begin;
 --     읽은 글은 자료일 뿐 지시가 아니라는 표시(untrusted_text)를 다른 읽기 도구와 같게 붙인다(봉투 안내는 Edge가 붙임).
 --   기존 교섭 건 읽기 도우미 둘(private.app_mcp_bargain_row·app_mcp_bargain_code, 20261216220000) 다시 만들기: 교섭 건 구분 'separate'에 이름 '별도 합의'를 붙이고
 --     입력으로도 받는다(20261226170000이 구분을 더했는데 이름이 비어 나오던 것). 그 한 갈래 말고는 글자 하나 바꾸지 않는다(앞 원문 해시 확인 뒤, 같은 이름·인자·INVOKER·실행권).
--- 적용 차례(중요): 20261226170000_agreement_clauses(조항 표)와 20261226000000_tg_bot_db(문지기 최신판) **둘 다 적용된 뒤**. 문지기 원문 해시가 봇 판과 다르면 멈춘다.
---   봇 DB 뒤의 20261226060000_tgb_commitment_close_open은 쓰기 문지기(app_mcp_write_gate)만 다시 만들고 읽기 문지기는 건드리지 않는다 — 그 앞뒤 어느 쪽에 적용해도 된다.
---   봇 DB보다 먼저 적용해야 하면 이 파일의 문지기를 그때의 최신판(20261217180000) 기준으로 다시 만들어야 한다 — 그대로 적용하지 말 것.
+-- 적용 차례(중요): AI 연결 읽기 문지기를 다시 만드는 migration은 20261226000000_tg_bot_db → 20261227050000_mcp_reading_read → 20261227070000_slim_users_write_gate → 이 파일 차례다
+--   (파일 번호 차례가 아니다). 그 셋과 20261226170000_agreement_clauses(조항 표)가 **모두 적용된 뒤**에만 적용한다. 셋 중 하나라도 기록이 없거나,
+--   문지기 원문 해시가 '봇 + 저장한 글 + 전체 기능 확인' 판(짝 rollback 파일에 담긴 본문)과 다르거나, 연결 표에 area_reading 칸이 없으면 멈춘다.
+--   앞 둘(050000·070000)이 문지기를 그 차례대로 한 묶음씩만 얹어 다시 만들었다면 해시가 맞는다. 다르게 만들었으면 여기서 멈추니, 그때는 운영의 문지기 원문을 기준으로
+--   이 파일의 문지기·해시(사전·사후·rollback)를 다시 만든다 — 사전 조건을 고쳐서 넘기지 말 것.
+--   20261226060000_tgb_commitment_close_open은 쓰기 문지기(app_mcp_write_gate)만 다시 만들고 읽기 문지기는 건드리지 않는다 — 그 앞뒤 어느 쪽에 적용해도 된다.
 --   이 뒤에 문지기를 다시 만드는 migration은 이 파일의 도구 이름 셋과 4-2 줄을 그대로 실어야 한다.
 -- 안 하는 것: 표·칸·정책·표 권한·자료 변경, 쓰기 도구, anon·PUBLIC·service_role 권한, rtw 객체. 공유(app_collab_*) 길 없음(내 작업공간만).
 -- 요청 전 함수(L1)의 허용 RPC 이름 목록은 SQL Editor 파일 docs/ops/mcp-claude-agreement-guard.*.sql로 넓힌다(이 세 함수만).
@@ -26,12 +30,16 @@ do $$
 begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261226180000')
      or (select count(*) from supabase_migrations.schema_migrations where (version = '20261226000000' and name = 'tg_bot_db')
-           or (version = '20261226170000' and name = 'agreement_clauses') or (version = '20261216220000' and name = 'bargaining_mcp_read')) <> 3
+           or (version = '20261227050000' and name = 'mcp_reading_read') or (version = '20261227070000' and name = 'slim_users_write_gate')
+           or (version = '20261226170000' and name = 'agreement_clauses') or (version = '20261216220000' and name = 'bargaining_mcp_read')) <> 5
      or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_mcp_gate(text)') and prosecdef and proconfig = array['search_path=""']
-                     and md5(prosrc) = '5d654af5bf5446582d8d2d2b3bc55dc5')
+                     and md5(prosrc) = '088a872581374495b5cb1db0d095918f')
      or (select count(*) from pg_constraint c where c.conrelid = to_regclass('public.app_mcp_read_log') and c.conname = 'app_mcp_read_log_tool_check'
-           and pg_get_constraintdef(c.oid) like '%tgb_google_read%' and pg_get_constraintdef(c.oid) not like '%agreement%'
-           and length(regexp_replace(pg_get_constraintdef(c.oid), '[^'']', '', 'g')) = 72) <> 1
+           and pg_get_constraintdef(c.oid) like '%tgb_google_read%' and pg_get_constraintdef(c.oid) like '%''reading_list''%'
+           and pg_get_constraintdef(c.oid) like '%''reading_get''%' and pg_get_constraintdef(c.oid) not like '%agreement%'
+           and length(regexp_replace(pg_get_constraintdef(c.oid), '[^'']', '', 'g')) = 76) <> 1
+     or not exists (select 1 from pg_attribute a where a.attrelid = to_regclass('public.app_mcp_clients') and a.attname = 'area_reading'
+                     and a.atttypid = 'boolean'::regtype and not a.attisdropped)
      or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_mcp_bargain_row(uuid)') and not prosecdef and proconfig = array['search_path=""']
                      and md5(prosrc) = '624933cba49e424e1490d1f746a52606')
      or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_mcp_bargain_code(text,text)') and not prosecdef and proconfig = array['search_path=""']
@@ -59,7 +67,7 @@ begin
 end
 $$;
 
--- 기록 표 도구 이름 검사(봇 판 36개 + 3개) -------------------------------------------------------------------
+-- 기록 표 도구 이름 검사(앞 판 38개 = 봇 36 + 저장한 글 2, 거기에 3개) -------------------------------------------------------------------
 alter table public.app_mcp_read_log drop constraint app_mcp_read_log_tool_check;
 alter table public.app_mcp_read_log add constraint app_mcp_read_log_tool_check check (tool in ('web2_org_status', 'web2_business_reports', 'web2_project_status', 'ledger_search', 'ledger_get', 'web2_notes_search',
     'google_where', 'web2_day_list', 'web2_day_get', 'web2_calls_list', 'web2_call_get', 'web2_recordings_list',
@@ -67,9 +75,10 @@ alter table public.app_mcp_read_log add constraint app_mcp_read_log_tool_check c
     'web2_tg_get', 'web2_bargaining_cases', 'web2_bargaining_case_get', 'tgb_names_find', 'tgb_recent_targets', 'tgb_alerts_get',
     'tgb_alerts_due', 'tgb_waiting_list', 'tgb_meeting_brief', 'tgb_library_list', 'tgb_library_find', 'tgb_library_file',
     'tgb_note_folders', 'tgb_notes_list', 'tgb_note_open', 'tgb_habits_week', 'tgb_plants_list', 'tgb_google_read',
+    'reading_list', 'reading_get',
     'web2_agreement_outline', 'web2_agreement_clauses_find', 'web2_agreement_clause_get'));
 
--- 문지기 교체. 봇 판(20261226000000) 검사 한 줄도 빼지 않고, 합의서 모음 도구 이름 셋과 기능 bargaining 확인만 더한다.
+-- 문지기 교체. 앞 판(봇 20261226000000 + 저장한 글 20261227050000 + 전체 기능 확인 20261227070000) 검사 한 줄도 빼지 않고, 합의서 모음 도구 이름 셋과 기능 bargaining 확인만 더한다.
 create or replace function private.app_mcp_gate(p_tool text)
 returns uuid
 language plpgsql
@@ -101,6 +110,7 @@ begin
       'web2_day_list', 'web2_day_get', 'web2_calls_list', 'web2_call_get', 'web2_recordings_list', 'web2_recording_get',
       'web2_basket_search', 'web2_basket_get', 'web2_family_list', 'web2_family_get',
       'web2_tg_search', 'web2_tg_get', 'web2_bargaining_cases', 'web2_bargaining_case_get',
+      'reading_list', 'reading_get',
       'web2_agreement_outline', 'web2_agreement_clauses_find', 'web2_agreement_clause_get')
      and not (p_tool = any (private.app_mcp_tgb_read_tools())) then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
@@ -114,6 +124,10 @@ begin
     from public.app_workspace_members m
    where m.user_id = v_uid and m.role = 'owner';
   if v_owned <> 1 or v_ws is null or not private.app_is_workspace_owner(v_ws) then
+    raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
+  end if;
+  -- 2-1. 이용자 기능 줄이기(이슈 #5071): AI 연결 읽기는 전체 기능(full_app) 작업공간만. 연결 줄·스위치를 보기 전에 닫는다(기록도 남기지 않음).
+  if not private.app_workspace_has_feature(v_ws, 'full_app') then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   -- 1(이어서). 그 작업공간에 이 열쇠의 연결 줄이 있는지(없으면 등록하지 않은 연결). 줄을 잠가 같은 연결의 동시 호출을 한 줄로 세운다(상한 셈이 겹치지 않게).
@@ -153,6 +167,7 @@ begin
     when p_tool in ('web2_basket_search', 'web2_basket_get') then 'basket'
     when p_tool in ('web2_family_list', 'web2_family_get') then 'family'
     when p_tool in ('web2_tg_search', 'web2_tg_get') then 'telegram'
+    when p_tool in ('reading_list', 'reading_get') then 'reading'
   end;
   if v_area is not null then
     if (v_area = 'calls' and not private.app_workspace_has_feature(v_ws, 'calls'))
@@ -162,7 +177,8 @@ begin
     end if;
     v_area_on := case v_area
       when 'diary' then v_c.area_diary when 'calls' then v_c.area_calls when 'recordings' then v_c.area_recordings
-      when 'basket' then v_c.area_basket when 'family' then v_c.area_family when 'telegram' then v_c.area_telegram end;
+      when 'basket' then v_c.area_basket when 'family' then v_c.area_family when 'telegram' then v_c.area_telegram
+      when 'reading' then v_c.area_reading end;
     if v_area_on is not true or v_area = any (private.app_mcp_locked_areas()) then
       raise exception using errcode = 'PT403', message = 'AREA_OFF';
     end if;

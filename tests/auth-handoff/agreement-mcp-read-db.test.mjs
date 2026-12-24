@@ -2,11 +2,14 @@
 // AGREEMENT ④(20261226180000_agreement_mcp_read + docs/ops/mcp-claude-agreement-guard.*): AI 연결 읽기 도구 셋 — 문서 목록·조항 찾기·조항 전문.
 // 바탕: 봇 뒤 차례 DB 시험(tg-bot-commitment-close-db.test.mjs)과 같은 앞 단계 위에 **원문 migration을 적용 차례대로** 올린다 —
 //   봇 DB(20261226000000_tg_bot_db) → 알림(20261226010000) → 지난 약속 단추 열기(20261226060000) → 합의서 ①(20261226170000) → 이 파일(20261226180000).
-//   060000은 쓰기 문지기만 다시 만들고 읽기 문지기(app_mcp_gate)는 그대로 둔다 — 이 파일이 보는 앞 판 해시는 봇 DB 판 하나다(그것도 여기서 확인).
+//   060000은 쓰기 문지기만 다시 만들고 읽기 문지기(app_mcp_gate)는 그대로 둔다.
+//   읽기 문지기 차례는 봇 DB → 저장한 글 읽기(20261227050000) → 이용자 기능 줄이기(20261227070000) → 이 파일이다. 가운데 둘의 migration 파일은 다른 PR의 것이라
+//   여기서는 그 둘이 적용된 뒤의 모습(영역 칸 area_reading · 도구 이름 38개 · 문지기 = 짝 rollback에 담긴 앞 판 본문 · 기록 두 줄 · L1 26개)을 시험이 직접 만든다.
+//   앞 것이 하나라도 빠지면(봇만 있음 / 기록 한 줄 없음 / 문지기가 봇 판 그대로) 이 파일이 바꾸지 않고 멈추는 것을 먼저 확인한다.
 //   교섭 건 표·교섭 건 읽기 함수는 20261214100000·20261216220000 원문에서 그 부분만 잘라 올린다(그 migration의 사전 조건은 옛 기능 이름 목록을 전제로 해 통째로는 못 올림).
-// 지키는 것: 승인형 workflow 확장 규칙·전체 흐름, 문지기(위임 열쇠·기능 bargaining — 거절은 기록 없음), 입력 검사(BAD_INPUT은 문지기 전),
+// 지키는 것: 승인형 workflow 확장 규칙·전체 흐름, 문지기(위임 열쇠·기능 bargaining·전체 기능 full_app — 거절은 기록 없음, 저장한 글 영역·봇 연결 검사는 그대로), 입력 검사(BAD_INPUT은 문지기 전),
 // 내 작업공간·휴지통 제외만, 원문과 출처가 한 덩어리, '찾아봤지만 없음' / '읽을 수 있는 합의서 없음' / '합의서 없음' 가르기, 범위(현행·지난 판),
-// 원문 속 지시문은 값으로만, 응답 크기, 요청 전 함수(L1) 27개(조항 표·갈아 끼우기·도우미는 목록 밖), 되돌리기.
+// 원문 속 지시문은 값으로만, 응답 크기, 요청 전 함수(L1) 29개(조항 표·갈아 끼우기·도우미는 목록 밖), 되돌리기.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile} from 'node:fs/promises';
@@ -115,6 +118,27 @@ test('agreement mcp read db: plan, apply, gate + feature, input, find (found / n
   const gateHash=async()=>(await pool.query("select md5(prosrc) h from pg_proc where oid='private.app_mcp_gate(text)'::regprocedure")).rows[0].h;
   const botGate=await gateHash();
   assert.equal(botGate,'5d654af5bf5446582d8d2d2b3bc55dc5'); // 060000 뒤에도 읽기 문지기는 봇 DB 판 그대로
+  // 문지기 차례의 가운데 둘(저장한 글 읽기 20261227050000 · 이용자 기능 줄이기 20261227070000)이 아직 없으면 — 봇 DB와 합의서 ①만 있으면 — 바꾸지 않고 멈춘다.
+  const stops=async()=>{const c=await pool.connect();try{await assert.rejects(c.query(migration),/AGREEMENT_MCP_READ_PREREQUISITE_CHANGED/);await c.query('rollback');}finally{c.release();}
+   assert.equal((await pool.query("select count(*)::int n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where p.proname like 'app\\_mcp\\_agreement\\_%'")).rows[0].n,0);};
+  await stops();assert.equal(await gateHash(),botGate);
+  // 가운데 둘이 적용된 뒤의 모습을 만든다: 영역 칸 · 도구 이름 38개 · 문지기 앞 판(짝 rollback에 담긴 본문) · 전체 기능 허용.
+  const gateSrc=sql=>{const a=sql.indexOf('create or replace function private.app_mcp_gate(p_tool text)'),end='grant execute on function private.app_mcp_gate(text) to authenticated;';assert.ok(a>=0);return sql.slice(a,sql.indexOf(end,a)+end.length);};
+  const toolCheck=cutBlock(rollbackSQL,'alter table public.app_mcp_read_log drop constraint app_mcp_read_log_tool_check;',"'reading_list', 'reading_get'));");
+  await pool.query(`alter table public.app_mcp_clients add column area_reading boolean not null default true;
+${toolCheck}
+${gateSrc(rollbackSQL)}`);
+  const priorGate=await gateHash();
+  assert.notEqual(priorGate,botGate);
+  assert.ok(migration.includes(`md5(prosrc) = '${priorGate}'`)); // 이 파일의 사전 조건이 보는 해시 = 봇 + 저장한 글 + 전체 기능 확인 판
+  await stops(); // 문지기·칸은 맞아도 앞 두 migration의 적용 기록이 없으면 멈춘다
+  await pool.query("insert into supabase_migrations.schema_migrations(version,name) values ('20261227050000','mcp_reading_read')");
+  await stops(); // 기록이 한 줄만 있어도 멈춘다
+  await pool.query("insert into supabase_migrations.schema_migrations(version,name) values ('20261227070000','slim_users_write_gate')");
+  {await pool.query(gateSrc(await read('supabase/migrations/20261226000000_tg_bot_db.sql')));await stops();await pool.query(gateSrc(rollbackSQL));} // 기록은 다 있어도 문지기가 봇 판 그대로면 멈춘다
+  assert.equal(await gateHash(),priorGate);
+  const fullApp=(ws,on=true)=>pool.query(on?`insert into public.app_operator_features(workspace_id,feature) values ('${ws}','full_app') on conflict do nothing`:`delete from public.app_operator_features where workspace_id='${ws}' and feature='full_app'`);
+  await fullApp(WS_A);await fullApp(WS_B);
   // 자료(모두 지어낸 것). WS_A: 가 지부 = 현행 단협(F1)·지난 단협(F0)·휴지통 건(FT), 나 지부 = 못 나눈 별도 합의(F3), 스캔 지부 = 스캔본만(F2), 빈 지부 = 문서 없음. WS_B: 남의 문서(FB).
   await pool.query(`
    insert into public.app_suborganizations(id,workspace_id,name) values ('${ORG_SCAN}','${WS_A}','가상 다 지부'),('${ORG_NONE}','${WS_A}','가상 라 지부');
@@ -168,7 +192,7 @@ test('agreement mcp read db: plan, apply, gate + feature, input, find (found / n
    const apply=await run('apply','9992');assert.equal(apply.ok,true,apply.summary);
    for(const r of await readOnly(postcheck))assert.equal(r.value,'예',r.item);
    assert.equal((await run('apply','9993')).ok,false);
-   assert.notEqual(await gateHash(),botGate);
+   assert.notEqual(await gateHash(),priorGate);assert.notEqual(await gateHash(),botGate);
   });
 
   const text=j=>JSON.stringify(j);
@@ -352,6 +376,33 @@ test('agreement mcp read db: plan, apply, gate + feature, input, find (found / n
   });
 
   await clearLog();
+  await t.test('gate keeps the earlier editions: full_app off refuses every read tool without a log row, the reading area switch and the bot-only tools still hold',async()=>{
+   const gate=(claims,tool)=>as('authenticated',claims,'select private.app_mcp_gate($1) as ws',[tool]).then(r=>r[0].ws);
+   // 전체 기능(full_app)을 끄면 합의서·교섭 건·그 밖의 읽기 도구가 모두 닫히고 기록도 남지 않는다(20261227070000이 넣은 줄이 그대로 있다).
+   await fullApp(WS_A,false);
+   await refuse(find(delegated(),{p_topic:'휴일수당'}),'NOT_ALLOWED');
+   await refuse(outline(delegated()),'NOT_ALLOWED');
+   await refuse(get(delegated(),{p_doc_id:F(1)}),'NOT_ALLOWED');
+   for(const tool of ['web2_agreement_outline','web2_bargaining_cases','web2_org_status','reading_list'])await assert.rejects(gate(delegated(),tool),/NOT_ALLOWED/,tool);
+   assert.equal(await logCount(),0);
+   await fullApp(WS_A);
+   assert.equal((await find(delegated(),{p_topic:'휴일수당'})).records[0].type,'agreement_find_summary');
+   // 저장한 글 도구 이름은 그대로 받고(20261227050000), 영역 스위치를 끄면 AREA_OFF — 합의서 도구는 그 스위치와 상관없다.
+   assert.equal(await gate(delegated(),'reading_list'),WS_A);
+   assert.equal(await gate(delegated(),'reading_get'),WS_A);
+   await pool.query("update public.app_mcp_clients set area_reading=false where workspace_id=$1 and client_id=$2",[WS_A,CLIENT]);
+   await assert.rejects(gate(delegated(),'reading_list'),/AREA_OFF/);
+   assert.equal((await outline(delegated())).records[0].type,'agreement_outline');
+   await pool.query("update public.app_mcp_clients set area_reading=true where workspace_id=$1 and client_id=$2",[WS_A,CLIENT]);
+   // 봇 읽기 도구(tgb_*)는 일반 연결이 못 쓴다(봇 DB 판 검사 그대로), 모르는 이름은 거절.
+   await assert.rejects(gate(delegated(),'tgb_notes_list'),/NOT_ALLOWED/);
+   await assert.rejects(gate(delegated(),'web2_agreement_clause'),/NOT_ALLOWED/);
+   // 연결을 끄면 DISCONNECTED(스위치 검사 그대로).
+   await pool.query("update public.app_mcp_clients set enabled=false where workspace_id=$1 and client_id=$2",[WS_A,CLIENT]);
+   await refuse(outline(delegated()),'DISCONNECTED');
+   await pool.query("update public.app_mcp_clients set enabled=true where workspace_id=$1 and client_id=$2",[WS_A,CLIENT]);
+  });
+  await clearLog();
   await t.test('other workspace: the stranger reads only their own; feature off again refuses',async()=>{
    await refuse(find(delegated(STRANGER),{p_topic:'휴일수당'}),'NOT_ALLOWED');
    await allow(WS_B);
@@ -365,14 +416,22 @@ test('agreement mcp read db: plan, apply, gate + feature, input, find (found / n
    assert.equal((await pool.query('select count(*)::int n from public.app_bargaining_clauses')).rows[0].n,9+9+54);
   });
 
-  await t.test('L1 list: 27 names — the three read functions pass, the clause table, replace function and helpers do not',async()=>{
+  await t.test('L1 list: 29 names, after the reading edition (26) — the three read functions pass, the clause table, replace function and helpers do not',async()=>{
    const preq=(claims,path,method='POST')=>as('authenticated',claims,'select public.app_mcp_pre_request()',[],{path,method});
+   // 요청 전 함수가 아직 교섭 건 판(24개)이면 — 저장한 글 L1이 먼저 적용되지 않았으면 — 바꾸지 않고 멈춘다.
+   assert.equal((await pool.query(guardPre)).rows[0].ok_old_list,false);
+   {const c=await pool.connect();try{await assert.rejects(c.query(guardApply),/MCP_CLAUDE_AGREEMENT_GUARD_PREREQUISITE_CHANGED/);await c.query('rollback');}finally{c.release();}}
+   // 저장한 글 L1이 적용된 뒤의 모습(26개): 교섭 건 판 본문에서 목록 끝에 두 이름만 더한 것.
+   {const fn=cutBlock(await read('docs/ops/mcp-claude-bargain-guard.apply.sql'),'create or replace function public.app_mcp_pre_request()','grant execute on function public.app_mcp_pre_request() to anon, authenticated, service_role;');
+    assert.equal(fn.split('|bargaining_cases|bargaining_case_get)$').length,2);
+    await pool.query(fn.replace('|bargaining_cases|bargaining_case_get)$','|bargaining_cases|bargaining_case_get|reading_list|reading_get)$'));}
+   await preq(delegated(),'/rpc/app_mcp_reading_list');
    const pre=(await pool.query(guardPre)).rows[0];
    for(const [k,v] of Object.entries(pre))if(k.startsWith('ok_'))assert.equal(v,true,k);
    await refuse(preq(delegated(),'/rpc/app_mcp_agreement_outline'),'NOT_ALLOWED');
    await pool.query(guardApply);
    for(const [k,v] of Object.entries((await pool.query(guardPost)).rows[0]))if(k.startsWith('ok_'))assert.equal(v,true,k);
-   for(const fn of ['app_mcp_agreement_outline','app_mcp_agreement_clauses_find','app_mcp_agreement_clause_get','app_mcp_bargaining_cases','app_mcp_tg_get'])await preq(delegated(),'/rpc/'+fn);
+   for(const fn of ['app_mcp_agreement_outline','app_mcp_agreement_clauses_find','app_mcp_agreement_clause_get','app_mcp_bargaining_cases','app_mcp_tg_get','app_mcp_reading_list','app_mcp_reading_get'])await preq(delegated(),'/rpc/'+fn);
    for(const path of ['/rpc/app_bargaining_clauses_replace','/rpc/app_mcp_agreement_doc','/rpc/app_mcp_agreement_clause','/app_bargaining_clauses','/app_bargaining_case_files','/rpc/app_mcp_agreement_outline2'])
     await refuse(preq(delegated(),path),'NOT_ALLOWED');
    await refuse(preq(delegated(),'/rpc/app_mcp_agreement_outline','GET'),'NOT_ALLOWED');
@@ -381,6 +440,8 @@ test('agreement mcp read db: plan, apply, gate + feature, input, find (found / n
    await pool.query(guardRollback);
    await refuse(preq(delegated(),'/rpc/app_mcp_agreement_outline'),'NOT_ALLOWED');
    await preq(delegated(),'/rpc/app_mcp_bargaining_cases');
+   await preq(delegated(),'/rpc/app_mcp_reading_get'); // 되돌리면 앞 판 26개 그대로(저장한 글 도구는 남는다)
+   assert.equal((await pool.query(guardPre)).rows[0].ok_old_list,true);
   });
 
   await t.test('rollback: stops while call log rows exist, then returns to the snapshot and the old gate refuses the tool names',async()=>{
@@ -388,9 +449,13 @@ test('agreement mcp read db: plan, apply, gate + feature, input, find (found / n
    await clearLog();
    await pool.query(rollbackSQL);
    assert.deepEqual((await pool.query(snapshot)).rows,before);
-   assert.equal(await gateHash(),botGate); // 문지기·교섭 건 도우미가 받은 판 글자 그대로 되살아난다
+   assert.equal(await gateHash(),priorGate); // 문지기·교섭 건 도우미가 받은 판(봇 + 저장한 글 + 전체 기능 확인) 글자 그대로 되살아난다
    await assert.rejects(as('authenticated',delegated(),"select private.app_mcp_gate('web2_agreement_outline')"),/NOT_ALLOWED/);
    await as('authenticated',delegated(),"select private.app_mcp_gate('web2_bargaining_cases')");
+   await as('authenticated',delegated(),"select private.app_mcp_gate('reading_list')");
+   await fullApp(WS_A,false);
+   await assert.rejects(as('authenticated',delegated(),"select private.app_mcp_gate('web2_bargaining_cases')"),/NOT_ALLOWED/); // 되돌린 뒤에도 전체 기능 확인은 남는다
+   await fullApp(WS_A);
    await clearLog();
    await pool.query(migration);
   });
