@@ -17,6 +17,7 @@ import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteL
 import {stampDoc} from './note-doc.mjs';
 import {sameRecord} from './record-doc.mjs';
 import {saveIfSame, saveColumns, versionGuard} from './save-guard.mjs'; // 앱 점검 03: 고치려는 글이 그사이 바뀌었으면 저장하지 않는다
+import {createOnce} from './create-once.mjs'; // 앱 점검 04: 답이 끊긴 새로 만들기를 다시 눌러도 하나만
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
 const PAGE_SIZE = 100;
 // 기록 넣기 01(docs/design/note-record-embed.md 2-4): 노트 본문을 보내는 세 곳(saveNoteDoc·saveImportedNote·createNoteDoc)이 블록 세대 표시 g를 찍는다.
@@ -36,12 +37,19 @@ function savedRow(rows) {
   if (!Array.isArray(rows) || rows.length !== 1) throw new Error('저장 결과를 확인할 수 없어요. 접근 권한을 확인해 주세요.');
   return rows[0];
 }
+// 앱 점검 04: app_notes 새 줄은 화면이 정한 id로 보낸다 — 답이 끊겨 실패로 보인 저장을 다시 눌러도 하나만 생긴다(create-once.mjs).
+//   print = 같은 입력인지 견줄 내용, post(id) = 그 id로 넣기. '이미 있음'이면 그 id를 내 권한으로 다시 읽는다.
+function createNoteRow(kind, workspace_id, print, post, rt) {
+  return createOnce(`${kind}:${rt.context.read()?.user?.id || ''}:${workspace_id}`, print, {post,
+    read: async id => { const rows = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(workspace_id)}`, {singleFlight:false}); return Array.isArray(rows) && rows.length === 1 ? rows[0] : null; }});
+}
 // ED③ 업데이트: doc (optional) is the new editor's saved form, written with the letters in the same insert (설계 3.1·11.3).
 export async function createNote({raw_text, ai_export_allowed, occurred_at, doc}, rt = window.KPTURuntime) {
   validateNoteText(raw_text);
   const workspace_id = rt.context.read()?.workspace?.id;
   workspace(rt);
-  return savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, raw_text, ...(doc ? {doc} : {}), ...(ai_export_allowed === undefined ? {} : {ai_export_allowed}), ...(occurred_at === undefined ? {} : {occurred_at})}}));
+  return createNoteRow('note', workspace_id, {raw_text, doc, ai_export_allowed, occurred_at},
+    async id => savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{id, workspace_id, raw_text, ...(doc ? {doc} : {}), ...(ai_export_allowed === undefined ? {} : {ai_export_allowed}), ...(occurred_at === undefined ? {} : {occurred_at})}})), rt);
 }
 // ED③ 업데이트: an update made with files is created by the basket-files upload (letters only); its saved form is put on afterwards.
 // Only a basket row that has no saved form yet takes it (doc is null), so a form already there is never replaced. The letters are

@@ -57,7 +57,7 @@ test('담당조직 기록 저장(조직 상세·통화 조직 연결·업데이�
   await saveOrganizationUpdate({organization_id: 'o1', raw_text: '현장 면담', created_by: 'owner', doc: {a: 1}}, {api: async (path, options) => { sent.push({path, options}); return [{id: U(5), organization_id: 'o1', occurred_at: '2026-10-25T03:00:00Z'}]; }});
   assert.equal(sent[0].path, '/rest/v1/app_suborganization_updates');
   assert.equal(sent[0].options.prefer, 'return=representation');
-  assert.deepEqual(sent[0].options.body, {organization_id: 'o1', raw_text: '현장 면담', created_by: 'owner', doc: {a: 1}});
+  assert.deepEqual((({id,...rest})=>rest)(sent[0].options.body), {organization_id: 'o1', raw_text: '현장 면담', created_by: 'owner', doc: {a: 1}}); // 앱 점검 04: 새 줄 id는 화면이 정한다
   assert.deepEqual(saved(), [{kind: 'org_update', id: U(5), organization_id: 'o1', day: '2026-10-25', text: '현장 면담'}]);
 });
 
