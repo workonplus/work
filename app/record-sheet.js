@@ -52,7 +52,7 @@ export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title
   const sheet=install();if(state)close({focus:false,immediate:true});
   if(back)sheet.dataset.kptuHistoryAll='1';else delete sheet.dataset.kptuHistoryAll; // LINK: 연결에서 연 창·담당조직 기록 창은 PC에서도 뒤로 한 번 = 닫기
   // LINK(요청 4325): 아래 '연결' 줄의 끝점 — 담당조직 기록, 또는 부른 쪽이 준 것(밑줄·메모의 [연결 N개 보기]·업무 자료).
-  const ties=tie||(memo?.type==='org_record'?{type:'org_record',ref:memo.id,title:memo.title}:null);
+  const ties=tie||(memo?.type==='org_record'||memo?.type==='record_link'?{type:memo.type,ref:memo.id,title:memo.title}:null); // #4977: 사진·파일을 넣어 저장한 기록(연결 기록)에도
   const note=isNoteRecord(row),summary=recordText(row)||'',raw=String(row.raw_text??''),title=note&&String(row.title||'').trim()?row.title:(note?'노트':'기록');
   const date=Number.isFinite(Date.parse(row.occurred_at))?formatSeoulTime(row.occurred_at,{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric'}):'';
   sheet.querySelector('[data-record-sheet-title]').innerHTML=ownTitle!=null?`<span>${escape(ownTitle)}</span>`:(note?`${noteMark('record-sheet-mark')} <span>${escape(title)}</span>`:`<span>${escape(title)}</span>`);

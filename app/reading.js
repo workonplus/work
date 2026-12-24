@@ -54,6 +54,8 @@ import {loadMemos} from './memo-store.js';
 import {SPLIT_QUERY} from './screen-width.mjs';
 import {mountSplitResize} from './split-resize.js';
 import {followPane} from './follow-pane.js';
+import {mountLinkLine, detachLinkLine} from './link-line.js'; // #4977: 글 아래 '연결' 줄
+import {endpointOfReading} from './link-model.mjs';
 import {registerScreenFind, refreshScreenFind, finderOf, toolsBox} from './screen-find.js';
 import {freshRead, quickAct, isPending, touched} from './quick-act.js'; // UI-바로반영(이슈 3885): 저장 빼기 등 누른 뜻이 서버에 들어간 뒤에 목록을 읽는다
 
@@ -584,7 +586,7 @@ const folderMenu = createAnchoredMenu({id: 'rdFolderMenu', className: 'feed-menu
 // MENU125b(2026-12-17 03:27 사용자 결정, 안 A): [밑줄]·[메모] 모아 보기는 노트 안 [밑줄·메모] 칸 한 곳이다(노트·읽을 거리·저장한 글 어디서 남겼든 출처 칩으로 거름 — basket-notes.js).
 // 이 화면의 옛 [밑줄]·[메모] 보기와 그 줄·잠금 줄 코드는 없앴다. 글 아래 메모 칸(memoThread)만 이 화면에 남는다.
 const memoThread = createMemoThread();
-let memoHost = null;
+let memoHost = null, linkHost = null;
 
 // ---------- 보기 ----------
 let detailBox = null;
@@ -623,7 +625,7 @@ function paintDetail() {
   const box = detailBox, listBox = view()?.querySelector('[data-rd-list]');
   if (!box) return;
   const row = state.open ? rowOf(state.open) : null;
-  if (!row) { headReveal?.destroy(); headReveal = null; box.hidden = true; box.replaceChildren(); memoThread.detach(); if (listBox) listBox.hidden = false; view()?.classList.remove('rd-reading'); refreshScreenFind(); return; }
+  if (!row) { headReveal?.destroy(); headReveal = null; box.hidden = true; box.replaceChildren(); memoThread.detach(); if (linkHost) detachLinkLine(linkHost); if (listBox) listBox.hidden = false; view()?.classList.remove('rd-reading'); refreshScreenFind(); return; }
   view()?.classList.add('rd-reading');
   if (listBox) listBox.hidden = !split();
   refreshScreenFind(); // 폰은 글 보기가 목록 대신 — 그동안 맨 위 칸은 이 화면 찾기가 아니다
@@ -677,12 +679,15 @@ function paintDetail() {
   parts.push(prose);
   // S69-94: 글 아래 메모 칸(노트·읽을 거리와 같은 부품). 칸은 한 번 만들어 다시 그려도 그대로 붙인다(쓰던 글·초점 유지).
   if (!memoHost) { memoHost = el('section', 'memo-th rd-memos'); memoHost.dataset.rdMemos = '1'; memoHost.setAttribute('aria-label', '메모'); }
-  parts.push(memoHost);
+  // #4977: 글 아래 공용 '연결' 줄(link-line.js). 직접 쓴 글은 그 노트의 연결 줄과 같은 줄이 보인다(끝점이 그 노트). 칸은 한 번 만들어 다시 그려도 그대로.
+  if (!linkHost) { linkHost = el('section', 'rd-links'); linkHost.dataset.rdLinks = '1'; linkHost.setAttribute('aria-label', '연결'); }
+  parts.push(linkHost, memoHost);
   headReveal?.destroy(); headReveal = null;
   const zone = el('div', 'rd-zone'); zone.append(...parts); // 머리가 그 칸의 첫 자식 — 머리 위치를 재는 기준(read-head-reveal.js)
   box.replaceChildren(zone);
   headReveal = bindReadHeadReveal(zone);
   memoThread.attach(memoHost, {type: 'reading', id: row.id, title: l.title});
+  mountLinkLine(linkHost, {me: endpointOfReading(row), title: l.title, from: {kind: 'reading'}});
   box.hidden = false;
   if (split()) { followPane(box, {narrow: !wide(), reset: followed !== row.id}); followed = row.id; }
   paintTextSize(box);

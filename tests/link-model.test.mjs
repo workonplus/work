@@ -1,7 +1,7 @@
 // LINK-서로연결 1단계 화면(요청 #4325): app/link-model.mjs — 저장 자리 가르기·두 표 합치기·줄 글자. 이름은 지어낸 것.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {endpointOfNote, recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, rowTitle, linkErrorText} from '../app/link-model.mjs';
+import {endpointOfReading, goneCopyHidden, endpointOfNote, recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, rowTitle, linkErrorText} from '../app/link-model.mjs';
 
 const note = ref => ({type: 'note', ref}), meet = ref => ({type: 'meeting', ref});
 
@@ -35,4 +35,33 @@ test('줄 글자: 밑줄은 그 글, 지워진 것·잠긴 것·제목 없음', 
 test('오류 글', () => {
   assert.match(linkErrorText({message: 'TIE_NOT_FOUND'}), /찾지 못했어요/);
   assert.match(linkErrorText({message: 'x'}), /연결하지 못했어요/);
+});
+
+test('#4977 저장한 글 끝점: 직접 쓴 글 줄은 그 노트, 그 밖은 저장한 글', () => {
+  assert.deepEqual(endpointOfReading({id: 'r', note_id: 'n'}), {type: 'note', ref: 'n'});
+  assert.deepEqual(endpointOfReading({id: 'r', note_id: null}), {type: 'reading', ref: 'r'});
+  assert.equal(endpointOfReading(null), null);
+});
+
+test('#4977 답의 놓인 곳(place)과 지워진 줄의 달려 있던 곳(home)을 줄에 싣는다', () => {
+  const [a, b] = rowsFromTies([{id: 't', other: {type: 'record_link', ref: 'l', state: 'live', place: 'project'}},
+    {id: 'g', other: {type: 'highlight', ref: 'h', state: 'gone', quote: '가상 글', home_type: 'note', home_ref: 'n'}}]);
+  assert.equal(a.place, 'project');
+  assert.deepEqual([b.state, b.homeType, b.homeRef, b.place], ['gone', 'note', 'n', '']);
+});
+
+test('#4977 지워진 밑줄·메모의 글 사본 가림: 달려 있던 노트를 모를 때·달려 있던 곳이 없을 때, 노트 잠금을 쓰는 중이면 가린다', () => {
+  const gone = over => ({type: 'highlight', state: 'gone', quote: '가상 비밀 글', ...over});
+  assert.equal(goneCopyHidden(gone({homeType: 'note', homeRef: 'n'}), {noteKnown: false, lockInUse: true}), true); // 노트가 영구 삭제됨
+  assert.equal(goneCopyHidden(gone({homeType: '', homeRef: ''}), {lockInUse: true}), true); // 보강 전에 지워진 줄
+  assert.equal(goneCopyHidden(gone({type: 'memo'}), {lockInUse: true}), true);
+  assert.equal(goneCopyHidden(gone({homeType: 'note', homeRef: 'n'}), {noteKnown: false, lockInUse: false}), false); // 노트 잠금을 안 쓰면 보인다
+  assert.equal(goneCopyHidden(gone({}), {lockInUse: false}), false);
+  assert.equal(goneCopyHidden(gone({homeType: 'note'}), {noteKnown: true, noteLocked: false, lockInUse: true}), false); // 아는 노트는 그 노트의 잠금으로
+  assert.equal(goneCopyHidden(gone({homeType: 'news'}), {lockInUse: true}), false); // 노트가 아닌 원문
+  assert.equal(goneCopyHidden(gone({state: 'live'}), {lockInUse: true}), false);
+  assert.equal(goneCopyHidden({type: 'note', state: 'gone'}, {lockInUse: true}), false);
+  assert.equal(rowTitle(gone({}), {locked: true}), '잠긴 노트'); // 제목·글 대신
+  assert.equal(rowTitle({type: 'highlight', state: 'live', homeType: 'telegram', quote: 'x'}, {locked: true}), '잠김');
+  assert.equal(rowTitle({type: 'reading', state: 'gone', title: '가상 글'}), '지워진 글 · 가상 글');
 });

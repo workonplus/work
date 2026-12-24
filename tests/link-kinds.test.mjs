@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {LINK_KINDS, kindTagHtml, notePlaces} from '../app/link-kinds.mjs';
+import {LINK_KINDS, kindTagHtml, kindOf, notePlaces} from '../app/link-kinds.mjs';
 
 test('꼬리표는 두 글자이고 조직 기록·사업 보고는 조직·사업 꼬리표 + 기록·보고', () => {
   for (const [key, k] of Object.entries(LINK_KINDS)) assert.equal([...k.tag].length, 2, key);
@@ -39,4 +39,16 @@ test('놓인 곳: 확정 줄의 조직·사업만, 조직 먼저, 같은 곳 한
     {kind: 'project', id: 'a', name: '가상 지난 사업', open: false},
   ]);
   assert.deepEqual(notePlaces('n', []), []);
+});
+
+test('#4977 새 종류: 저장한 글 꼬리표, 연결 기록은 놓인 곳에 따라 조직·사업 꼬리표 + 기록', () => {
+  assert.deepEqual([LINK_KINDS.reading.tag, LINK_KINDS.reading.name, LINK_KINDS.reading.sub], ['저장', '저장한 글', '']);
+  assert.equal(kindTagHtml('reading'), '<span class="link-kind" data-link-kind="reading">저장</span>');
+  assert.deepEqual([kindOf('record_link').tag, kindOf('record_link').sub, kindOf('record_link', 'organization').tone], ['조직', '기록', 'organization']);
+  assert.deepEqual([kindOf('record_link', 'project').tag, kindOf('record_link', 'project').sub], ['사업', '기록']);
+  assert.equal(kindTagHtml('record_link', 'project'), '<span class="link-kind" data-link-kind="project">사업</span>');
+  assert.equal(kindOf('meeting', 'project'), LINK_KINDS.meeting); // 놓인 곳은 연결 기록만 가른다
+  assert.equal(kindOf('nothing'), null);
+  const words = readFileSync(new URL('../docs/design/ui-words.md', import.meta.url), 'utf8');
+  assert.ok(words.includes('연결 줄·고르기 창의 저장한 글 꼬리표'));
 });
