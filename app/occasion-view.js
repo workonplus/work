@@ -14,6 +14,8 @@
 import {KINDS, kindLabel, kindTone, MAX, QUICK, VIEWS, PHRASES, DIR, dayKey, dday, ddayText, weekday, md, ym, timeText, won, amountOf, lunarNext, lunarReady, nextDate, personOf, whoName, outOf, giftsOf, inSum, upcoming, groups, history, pastLines, personSums, yearSum, newForm, formOk, applyFill, formRows, eventBody, eventDiff, whenLine} from './occasion-model.mjs';
 import {readPaste, pasteNote, cleanField} from './occasion-paste.mjs';
 import {readOccasions, addRow, editRow, trashRow, restoreRow, dropMoney, StaleError, calendarConnected, calendarAdd, calendarMove, calendarRemove, calendarRead} from './occasion-data.js';
+import {chevHtml} from './fold-chevron.mjs';
+import {fitAll} from './auto-grow.js';
 import {createBackLayer} from './select-mode.js';
 import {openRowMenu, bindRowMenuInput} from './row-menu.js';
 import {notify} from './small-notice.js';
@@ -76,7 +78,7 @@ function listHtml() {
     else {
       body = groups(next, t).map(([name, list]) => `<h3 class="occ-gh">${name}</h3><div class="occ-lst">${list.map(x => rowHtml(x, t)).join('')}</div>`).join('');
       if (!next.length) body += emptyHtml('다가오는 경조사가 없어요.');
-      if (past.length) body += `<h3 class="occ-gh"><button type="button" class="row-act" data-occ="past" aria-expanded="${S.showPast}">${S.showPast ? '▾' : '▸'} 지난 것 ${past.length}건</button></h3>${S.showPast ? `<div class="occ-lst">${past.map(x => rowHtml(x, t)).join('')}</div>` : ''}`;
+      if (past.length) body += `<h3 class="occ-gh"><button type="button" class="row-act" data-occ="past" aria-expanded="${S.showPast}">지난 것 ${past.length}건 ${chevHtml(false)}</button></h3>${S.showPast ? `<div class="occ-lst">${past.map(x => rowHtml(x, t)).join('')}</div>` : ''}`;
     }
   } else if (S.view === 'people') {
     count = d.people.length ? `${d.people.length}명` : '';
@@ -117,7 +119,7 @@ function calLine(o) {
 }
 function phrasesHtml(kind) {
   const list = PHRASES[kind] || PHRASES.other;
-  return `<details class="occ-fold"><summary>인사말·화환 글 ${list.length}</summary>${list.map((p, i) => `<div class="occ-ph"><span class="occ-grow">${esc(p)}</span><button type="button" class="row-act" data-occ="copy" data-v="${i}">복사</button></div>`).join('')}</details>`;
+  return `<details class="occ-fold"><summary>인사말·화환 글 ${list.length} ${chevHtml(false)}</summary>${list.map((p, i) => `<div class="occ-ph"><span class="occ-grow">${esc(p)}</span><button type="button" class="row-act" data-occ="copy" data-v="${i}">복사</button></div>`).join('')}</details>`;
 }
 function occHtml(L) {
   const o = occ(L.id);
@@ -153,7 +155,7 @@ function addHtml(L) {
   const f = L.f, funeral = f.kind === 'funeral', lunar = f.kind === 'birthday' && f.cal === 'lunar';
   const miss = k => f.miss.includes(k) && !(k === 'name' ? f.name : f[k]) ? '<span class="occ-miss">못 읽음</span>' : '';
   const match = f.mine ? null : S.d.people.find(x => x.name === f.name.trim());
-  return `<textarea class="occ-paste" id="occPaste" maxlength="${MAX.paste}" placeholder="청첩장·부고 글 붙여 넣기" aria-label="청첩장·부고 글 붙여 넣기" data-occ-bind="raw">${esc(f.raw)}</textarea>
+  return `<textarea class="occ-paste" data-autogrow="6" rows="2" id="occPaste" maxlength="${MAX.paste}" placeholder="청첩장·부고 글 붙여 넣기" aria-label="청첩장·부고 글 붙여 넣기" data-occ-bind="raw">${esc(f.raw)}</textarea>
     <div class="occ-pline"><span class="occ-meta occ-grow" data-occ-note>${esc(f.note)}</span><button type="button" class="row-act" data-occ="fill"${f.raw.trim() ? '' : ' disabled'}>채우기</button></div>
     ${field(lb('종류'), `<div class="occ-chips" role="group" aria-label="종류">${KINDS.map(([k, l]) => chip('f-kind', k, l, f.kind === k)).join('')}</div>`)}
     ${field(lb('누구', 'occName'), `${f.mine ? '' : `<input class="occ-in" type="text" id="occName" maxlength="${MAX.name}" value="${esc(f.name)}" list="occPeople" autocomplete="off" data-occ-bind="name">${miss('name')}`}<div class="occ-chips occ-fit">${f.mine ? '' : (f.names.length > 1 ? f.names.map(n => chip('f-name', n, n, f.name === n)).join('') : '')}${chip('f-mine', '', '내 경조사', f.mine)}</div>`)}
@@ -185,6 +187,7 @@ function renderLayer({keepScroll = true} = {}) {
   document.body.classList.add('occ-layer-open');
   el.innerHTML = `<header class="occ-layer-head"><button type="button" class="icon-btn occ-back" data-occ="back" aria-label="뒤로">‹</button><span class="occ-layer-title">${L.t === 'add' ? TITLE.add : ''}</span><button type="button" class="icon-btn occ-close" data-occ="back" aria-label="닫기">✕</button></header>
     <div class="occ-layer-body"><div class="occ">${LAYER[L.t](L)}</div><datalist id="occPeople">${S.d.people.map(p => `<option value="${esc(p.name)}"></option>`).join('')}</datalist></div>`;
+  fitAll(el);
   el.querySelector('.occ-layer-body').scrollTop = keep;
 }
 const render = () => { renderHome(); renderLayer(); };

@@ -57,7 +57,7 @@
 .occ-chips{ display:flex; gap:0 2px; flex-wrap:wrap; padding:2px 0; flex:1; margin-left:-6px; }
 .occ-chips.occ-fit{ flex:none; margin-left:0; }
 .occ-chips > .ds-chip{ flex:none; }
-.occ-paste{ display:block; width:100%; min-height:58px; max-height:150px; resize:vertical; border:var(--ds-line-width) solid var(--kptu-border-strong); border-radius:var(--ds-radius-control); padding:6px 8px; background:var(--kptu-surface-subtle); color:inherit; font:inherit; font-size:var(--kptu-input-text,max(16px,1em)); line-height:1.4; }
+.occ-paste{ display:block; width:100%; min-height:58px; resize:none; border:var(--ds-line-width) solid var(--kptu-border-strong); border-radius:var(--ds-radius-control); padding:6px 8px; background:var(--kptu-surface-subtle); color:inherit; font:inherit; font-size:var(--kptu-input-text,max(16px,1em)); line-height:1.4; }
 .occ-pline{ display:flex; align-items:center; gap:6px; min-height:var(--ds-bar-touch); }
 .occ-past{ margin:6px 0 0; padding:5px 8px; border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); font-size:var(--ds-text-meta); color:var(--kptu-muted); overflow-wrap:anywhere; }
 .occ-past b{ color:var(--kptu-ink); font-weight:var(--ds-weight-medium); }
@@ -68,8 +68,6 @@
 .occ-fold{ border-bottom:var(--ds-line-width) solid var(--kptu-border); }
 .occ-fold > summary{ list-style:none; cursor:pointer; min-height:var(--ds-bar-touch); display:flex; align-items:center; gap:6px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
 .occ-fold > summary::-webkit-details-marker{ display:none; }
-.occ-fold > summary::before{ content:"▸"; }
-.occ-fold[open] > summary::before{ content:"▾"; }
 .occ-ph{ display:flex; gap:6px; align-items:center; padding:2px 0; line-height:1.45; }
 .occ-ph > .row-act{ flex:none; }
 .occ-hist{ display:flex; align-items:center; gap:8px; min-height:var(--ds-field-height); padding:3px 0; font-size:var(--ds-text-meta); border-bottom:var(--ds-line-width) solid var(--kptu-border); font-variant-numeric:tabular-nums; }
@@ -83,7 +81,7 @@
 .occ-sumt b{ display:block; font-size:var(--ds-text-title); font-weight:var(--ds-weight-strong); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .occ-yr{ display:flex; align-items:center; gap:2px; }
 .occ-yr b{ font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); padding:0 4px; font-variant-numeric:tabular-nums; }
-.occ-srow{ display:grid; grid-template-columns:52px 1fr 76px 76px; gap:8px; align-items:center; padding:6px 10px; border-top:var(--ds-line-width) solid var(--kptu-border); font-variant-numeric:tabular-nums; }
+.occ-srow{ display:grid; grid-template-columns:52px minmax(0,1fr) 76px 76px; gap:8px; align-items:center; padding:6px 10px; border-top:var(--ds-line-width) solid var(--kptu-border); font-variant-numeric:tabular-nums; }
 .occ-srow:first-child{ border-top:0; }
 .occ-srow.occ-shd{ font-size:var(--ds-text-meta); color:var(--kptu-muted); }
 .occ-srow > span:nth-child(n+3){ text-align:right; white-space:nowrap; }
