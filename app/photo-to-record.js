@@ -85,8 +85,9 @@ async function put(job, ctx) {
   const again = list => ({label: RECORD_WORD.retry, run: ({close}) => { close(); void put(job, {...ctx, items: list}); }});
   if (busy) { notify('앞에서 넣는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return; }
   busy = true;
+  let wait = null;
   try {
-    notify(takeText(items.length), {ms: 30000, record: false});
+    wait = notify(takeText(items.length), {ms: 30000, record: false});
     const took = await takeFiles(items, fileOf);
     if (!still()) return;
     if (!took.files.length) { notify(missText(items.length), {error: true, actions: [again(items)]}); return; }
@@ -103,7 +104,12 @@ async function put(job, ctx) {
       const org = job.kind === 'org' ? {id: job.row.orgId, name: job.row.title} : job.org, where = `${org.name} 기록`, place = [{kind: 'organization', id: org.id}];
       // 올리기는 그 기록의 뒤 줄에서 한 장씩(화면을 옮겨도 끝까지, 진행·끝·[다시 올리기]는 하단바 위 한 줄). 여기서는 줄에 세우는 데까지만 기다린다.
       if (job.kind === 'org') void places.addFilesToRecord({noteId: job.row.id, places: place, batch: uploadBatchOf(upload, job.row.id, [...job.row.attachments], took.files), where}, rt);
-      else await places.saveUpdateFilesBehind({places: place, text: job.text || '', batch: uploadBatchOf(upload, null, [], took.files), fileRecord: true, where}, rt);
+      else {
+        const saved = await places.saveUpdateFilesBehind({places: place, text: job.text || '', batch: uploadBatchOf(upload, null, [], took.files), fileRecord: true, where}, rt);
+        if (saved?.stale || !still()) return;
+        // 글은 저장됐지만 조직에 잇지 못했으면(잊지 말기에 남음) 넣었다고 말하지 않는다 — 조직 기록 입력칸과 같은 한 줄.
+        if (saved?.linkError) { wait?.close?.(); notify(places.linkFailText, {error: true, record: false, ms: 8000}); return; }
+      }
       if (!still()) return;
       look = () => import('./place-open.js').then(m => m.openPlace('organization', org.id));
     }
@@ -111,8 +117,9 @@ async function put(job, ctx) {
     const actions = [{label: RECORD_WORD.look, run: ({close}) => { close(); leave(); void look().catch(() => {}); }}, ...(took.failed.length ? [again(took.failed)] : [])];
     notify(queuedText(side, took.files.length), {ms: took.failed.length ? 8000 : 5000, record: false, actions, ...(took.failed.length ? {note: missText(took.failed.length)} : {})});
   } catch (error) {
+    wait?.close?.();
     if (still()) notify(failText(side), {error: true, record: false, note: error?.code || error?.status ? '' : String(error?.message || '').slice(0, 120), actions: [again(items)]});
-  } finally { busy = false; }
+  } finally { busy = false; if (!still()) wait?.close?.(); }
 }
 // 새 사업 보고: 보고 쓰기 창을 사진이 붙은 채 연다(저장은 그 창의 [저장]). 저장했을 때만 고르기를 푼다.
 async function newReport(ctx) {

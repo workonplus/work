@@ -198,8 +198,9 @@ test.describe('PC 1280', () => {
     await page.locator('[data-photos-act-more]').click();
     await expect(page.locator('#photoBarMenu')).toBeVisible();
     await expect(page.locator('#photoBarMenu').getByRole('button', {name: ITEM})).toHaveCount(0);
-    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-    await root(page).locator('[data-photos-open]').first().click();
+    await page.keyboard.press('Escape'); await expect(page.locator('#photoBarMenu')).toBeHidden();
+    await page.keyboard.press('Escape'); await expect(page.locator('[data-photos-sel-count]')).toBeHidden(); // 고르기가 끝난 뒤에야 누르면 크게 보기가 열린다
+    await cell(page, 'O1').click();
     await viewer(page).locator('[data-strip-act="more"]').click();
     await expect(page.locator('#photoBarMenu').getByRole('button', {name: '정보', exact: true})).toBeVisible();
     await expect(page.locator('#photoBarMenu').getByRole('button', {name: ITEM})).toHaveCount(0);

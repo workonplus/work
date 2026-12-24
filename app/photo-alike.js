@@ -13,10 +13,11 @@ const ROWS_PAGE = 1000, ROWS_PAGES = 4;
 const make = (tag, className = '', text = null) => { const n = document.createElement(tag); if (className) n.className = className; if (text !== null) n.textContent = text; return n; };
 const enc = encodeURIComponent;
 
-/** ctx: {rt, phone, host(그릴 칸), held(item) → 'star'|'album'|'', prepare()(★·앨범 읽기), trash(anchor, items) → Promise, shown()(지금 이 보기인지)} */
+/** ctx: {rt, phone, host(그릴 칸), held() → Promise<(item → 'star'|'album'|'') | null>(★·앨범을 서버에서 다시 읽기, 못 읽으면 null), hide() → 끈 폰 폴더 인자, trash(anchor, items) → Promise, say(text), shown()(지금 이 보기인지)} */
 export function createPhotoAlike(ctx) {
   const {rt, phone, host} = ctx;
   let groups = null, failed = false, loading = null, run = 0;
+  let heldNow = () => ''; // 마지막에 읽은 지킴(★·앨범). 못 읽으면 묶음을 그리지 않는다(지킬 사진을 모르는 채 '삭제할 ✓'를 내지 않는다).
   const picks = new Map(); // 묶음 id → {hand, slots}
 
   async function readRows() {
@@ -31,9 +32,11 @@ export function createPhotoAlike(ctx) {
     return out;
   }
   async function read() {
-    const [rows] = await Promise.all([readRows(), Promise.resolve(ctx.prepare?.()).catch(() => null)]);
+    const [rows, held, hide] = await Promise.all([readRows(), ctx.held(), Promise.resolve(ctx.hide?.()).catch(() => ({}))]);
+    if (typeof held !== 'function') throw new Error('held');
+    heldNow = held;
     const edges = alikeEdges(rows), keys = edgeKeys(edges);
-    const items = keys.length ? await phone.byIds(keys.map(phoneIdOfKey).filter(Boolean)) : [];
+    const items = keys.length ? await phone.byIds(keys.map(phoneIdOfKey).filter(Boolean), hide || {}) : []; // 끈 폰 폴더 사진은 묶지 않는다
     return alikeGroups(edges, new Map(items.map(it => [it.key, it])));
   }
   function load({quiet = false} = {}) {
@@ -45,7 +48,7 @@ export function createPhotoAlike(ctx) {
       .finally(() => { if (mine === run) { loading = null; if (ctx.shown()) paint(); } });
     return loading;
   }
-  const viewOf = g => { const p = picks.get(g.id) || {}; const v = groupView(g, {held: ctx.held, hand: p.hand || null, slots: p.slots || null}); picks.set(g.id, {hand: p.hand || null, slots: v.slots}); return v; };
+  const viewOf = g => { const p = picks.get(g.id) || {}; const v = groupView(g, {held: heldNow, hand: p.hand || null, slots: p.slots || null}); picks.set(g.id, {hand: p.hand || null, slots: v.slots}); return v; };
 
   function cellEl(item, v) {
     const keep = item.id === v.keepId, safe = v.safe.includes(item.id);
@@ -71,7 +74,7 @@ export function createPhotoAlike(ctx) {
   }
   function paintSum() {
     const el = host.querySelector('[data-alike-sum]'); if (!el || !groups) return;
-    el.textContent = alikeSummary(groups.map(g => groupView(g, {held: ctx.held, hand: picks.get(g.id)?.hand || null, slots: picks.get(g.id)?.slots || null})));
+    el.textContent = alikeSummary(groups.map(g => groupView(g, {held: heldNow, hand: picks.get(g.id)?.hand || null, slots: picks.get(g.id)?.slots || null})));
   }
   function paint() {
     if (!phone.available()) { host.innerHTML = emptyHtml('비슷한 사진 정리는 폰 앱에서 돼요'); return; }
@@ -94,9 +97,18 @@ export function createPhotoAlike(ctx) {
   let busy = false;
   async function drop(groupId, anchor) {
     const g = groups?.find(x => x.id === groupId); if (!g || busy) return;
-    const v = viewOf(g), items = g.items.filter(it => v.drop.includes(it.id)); if (!items.length) return;
     busy = true;
-    try { await ctx.trash(anchor, items); } catch { /* 지우기 길이 이유를 이미 알린다 */ } finally { busy = false; }
+    try {
+      // 누른 지금 ★·앨범을 다시 읽는다. 못 읽으면 지우지 않고, 그사이 지킴이 된 사진은 지울 것에서 뺀다(그 묶음을 다시 그린다).
+      const before = viewOf(g).drop.join(), held = await ctx.held();
+      if (typeof held !== 'function') { ctx.say?.('별표·앨범을 확인하지 못해 삭제하지 않았어요. 잠시 뒤 다시 해 주세요.'); return; }
+      if (groups?.find(x => x.id === groupId) !== g || !ctx.shown()) return;
+      heldNow = held;
+      const v = viewOf(g), items = g.items.filter(it => v.drop.includes(it.id));
+      if (v.drop.join() !== before) { host.querySelector(`[data-alike-group="${CSS.escape(groupId)}"]`)?.replaceWith(groupEl(g).sec); paintSum(); ctx.say?.('별표·앨범에 든 사진이 있어 다시 확인해 주세요.'); return; }
+      if (!items.length) return;
+      await ctx.trash(anchor, items);
+    } catch { /* 지우기 길이 이유를 이미 알린다 */ } finally { busy = false; }
     if (ctx.shown()) void load({quiet: true}); // 지운 사진은 폰이 더 주지 않는다 — 다시 묶어 그 묶음이 줄거나 빠진다
   }
   host.addEventListener('click', event => {

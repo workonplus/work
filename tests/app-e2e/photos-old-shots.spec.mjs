@@ -12,10 +12,11 @@ const shot = (id, days) => { const t = ago(days); return {id, name: `Screenshot_
 const SHOTS = [shot('S0', 3), shot('S1', 40), shot('S2', 50), shot('S3', 60)];
 
 async function start(page, {features = ['photo_people']} = {}) {
-  const calls = {deleted: [], restored: [], walks: 0};
+  const calls = {deleted: [], restored: [], walks: 0, stars: []}; // stars: 서버 별표 줄(가짜), 'fail'이면 별표 읽기 실패
   const gone = new Set();
   const {state} = await phonePhotosFixture(page, {before: async () => {
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES, ...features]}));
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_diary_stars' && u.search.includes('source=eq.onedrive'), r => (calls.stars === 'fail' ? r.fulfill({status: 500, json: {message: 'x'}}) : r.fulfill({json: calls.stars})));
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_tags', r => r.fulfill({json: [{id: 'T1', name: '모음', cover_key: null}]}));
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_tag_items', r => r.fulfill({json: [{tag_id: 'T1', source: 'onedrive', item_key: 'S3', taken_day: SHOTS[3].day}]}));
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', async r => {
@@ -34,6 +35,7 @@ async function start(page, {features = ['photo_people']} = {}) {
   return {state, calls};
 }
 const root = page => page.locator('#photosRoot'), line = page => root(page).locator('[data-photos-old-shots]');
+const ask = page => page.locator('.kptu-ask');
 const pickShots = page => page.locator('[data-sf-tools="photos"] [data-photos-filter]').selectOption('shot');
 
 test.use({viewport: {width: 1280, height: 860}, timezoneId: 'Asia/Seoul'});
@@ -50,7 +52,7 @@ test('스크린샷 거르기: 30일 지난 것 수(앨범 사진 빼고) 한 줄
   const y = await top(); await page.waitForTimeout(300); expect(await top()).toBe(y);
   if (process.env.SHOT) await page.screenshot({path: `${process.env.SHOT}/old-shots-1280.png`});
   await line(page).getByRole('button', {name: '휴지통으로'}).click();
-  await page.getByRole('button', {name: '휴지통으로', exact: true}).last().click(); // 작은 확인창
+  await ask(page).getByRole('button', {name: '휴지통으로', exact: true}).click(); // 작은 확인창
   await expect(page.getByText('2장을 휴지통으로 옮겼어요')).toBeVisible();
   expect(calls.deleted).toEqual([['S1', 'S2']]);
   await expect(root(page).locator('[data-photos-open]')).toHaveCount(2); // 3일 전 것·앨범 것만 남는다
@@ -60,6 +62,37 @@ test('스크린샷 거르기: 30일 지난 것 수(앨범 사진 빼고) 한 줄
   await expect(line(page).locator('[data-photos-old-shots-text]')).toHaveText('30일 지난 스크린샷 2장');
   await expect(root(page).locator('[data-photos-open]')).toHaveCount(4);
   expect(state.errors).toEqual([]);
+});
+
+test('별표를 못 읽으면 줄을 내지 않는다 · 줄을 본 뒤 별표가 붙은 사진은 옮기지 않는다 · 누를 때 못 읽으면 옮기지 않는다', async ({page}) => {
+  const {state, calls} = await start(page);
+  // 줄을 본 뒤 S1에 별표가 붙었다(다른 기기) → 누르면 S2만 옮긴다.
+  await pickShots(page);
+  await expect(line(page).locator('[data-photos-old-shots-text]')).toHaveText('30일 지난 스크린샷 2장');
+  calls.stars = [{source: 'onedrive', item_key: 'S1', taken_day: SHOTS[1].day}];
+  await line(page).getByRole('button', {name: '휴지통으로'}).click();
+  await expect(ask(page)).toContainText('원드라이브 스크린샷 1장을 휴지통으로 옮길까요?');
+  await ask(page).getByRole('button', {name: '휴지통으로', exact: true}).click();
+  await expect(page.getByText('1장을 휴지통으로 옮겼어요')).toBeVisible();
+  expect(calls.deleted).toEqual([['S2']]);
+  await expect(line(page)).toHaveCount(0); // 남은 S1은 별표라 세지 않는다
+  // 별표 읽기가 실패하는 동안에는 줄이 없다(지킬 사진을 모르는 채 지우지 않는다).
+  calls.stars = 'fail';
+  await page.locator('[data-sf-tools="photos"] [data-photos-filter]').selectOption('all'); await pickShots(page);
+  await expect(root(page).locator('[data-photos-open]').first()).toBeVisible();
+  await expect(line(page)).toHaveCount(0);
+  expect(calls.deleted).toEqual([['S2']]); expect(state.errors).toEqual([]);
+});
+
+test('줄이 보인 뒤 별표 읽기가 실패하면 [휴지통으로]는 아무것도 옮기지 않고 알린다', async ({page}) => {
+  const {calls} = await start(page);
+  await pickShots(page);
+  await expect(line(page).locator('[data-photos-old-shots-text]')).toHaveText('30일 지난 스크린샷 2장');
+  calls.stars = 'fail';
+  await line(page).getByRole('button', {name: '휴지통으로'}).click();
+  await expect(page.getByText('별표·앨범을 확인하지 못해 옮기지 않았어요')).toBeVisible();
+  await expect(ask(page)).toHaveCount(0);
+  expect(calls.deleted).toEqual([]);
 });
 
 test('서버 허용이 없는 작업공간은 줄이 없고 따로 세지도 않는다', async ({page}) => {

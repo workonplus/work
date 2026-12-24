@@ -84,7 +84,9 @@ test.describe('폰 412', () => {
   test.use({userAgent: ANDROID, viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true, timezoneId: 'Asia/Seoul'});
   test('줄 위 좌우 밀기는 기록만, 아래로 밀기는 아무것도 안 하고, 줄은 사진·아래 막대와 겹치지 않는다', async ({page}) => {
     const {state} = await start(page, 412, {app: true});
-    await root(page).locator('[data-photos-open]').nth(1).tap(); // 폰 사진(10/31) 다음 칸 = 원드라이브 O1(10/30)
+    // 폰 사진이 늦게 끼어들면 '둘째 칸'이 다른 사진이 된다 — 두 출처가 다 온 뒤(여섯 칸) 원드라이브 O1(10/30)을 이름으로 누른다.
+    await expect(root(page).locator('[data-photos-open]')).toHaveCount(6);
+    await root(page).locator('[data-photos-id="O1"]').tap();
     await expect(text(page)).toHaveText('그 무렵 · 11:30 · 사업 보고 · 가상 회의');
     const at = await count(page).textContent();
     await swipe(page, '[data-strip-near]', -80, 4);

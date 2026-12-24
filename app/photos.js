@@ -699,6 +699,20 @@ function ensureStars(r) {
   }, () => {}) : null));
   return starsReady;
 }
+// 지우기 지킴(★·앨범) — 한꺼번에 지우는 줄(스크린샷 정리·비슷한 사진)이 지울 것을 내기 전에 서버에서 지금 값을 다시 읽는다.
+// 하나라도 못 읽었거나 그사이 사람이 바뀌었으면 null: 부르는 쪽은 줄·삭제 단추를 내지 않는다('모름'을 '없음'으로 보지 않는다).
+// 화면이 이미 아는 ★·앨범(방금 누른 것 포함)도 함께 본다. 답: item → 'star' | 'album' | ''.
+async function readHeld() {
+  const scope = ownerScope(rt);
+  try {
+    const [odStars, phStars, tagData] = await Promise.all([readOdStars(rt), phone.usable ? readPhoneStars(rt) : [], readPhotoTags(rt)]);
+    if (scope !== ownerScope(rt) || !Array.isArray(tagData?.links)) return null;
+    const stars = new Set([...odStars.map(s => `onedrive|${s.item_key}`), ...phStars.map(s => `phone|${s.item_key}`)]);
+    const albums = new Set(tagData.links.map(l => `${l.source || 'onedrive'}|${l.item_key}`));
+    return it => { const k = `${it.source}|${it.key}`;
+      return stars.has(k) || isStarred(it) ? 'star' : albums.has(k) || links.some(l => (l.source || 'onedrive') === it.source && l.item_key === it.key) ? 'album' : ''; };
+  } catch { return null; }
+}
 const starIds = () => [...starSet].filter(k => k.startsWith('onedrive:')).map(k => k.slice('onedrive:'.length));
 const phoneStarIds = () => [...starSet].filter(k => k.startsWith('phone:')).map(k => phoneIdOfKey(k.slice('phone:'.length))).filter(Boolean);
 // PHOTO-폰사진못읽음: 실패 이유 글. 폰 다리 실패(error.phone·폰 접근 없음)는 폰 이유, 나머지는 원드라이브 이유.
@@ -2595,12 +2609,11 @@ async function readOldShots(alive) {
     }
     return {items:out, more};
   };
-  const [o, p] = await Promise.all([odPart(), phonePart(), loadTags().catch(() => null)]);
+  const [o, p, held] = await Promise.all([odPart(), phonePart(), readHeld()]);
+  if (!held) return {list:[], more:false}; // ★·앨범을 못 읽었으면 줄을 내지 않는다(지킬 사진을 모르는 채 지우지 않는다)
   const m = mergeSources([{source:'onedrive', items:o.items, ended:true}, {source:'phone', items:p.items, ended:true}], DEFAULT_SORT);
-  const inAlbum = new Set(links.map(l => `${l.source || 'onedrive'}|${l.item_key}`));
-  const held = it => isStarred(it) || inAlbum.has(`${it.source}|${it.key}`);
-  const keep = it => held(it) || (m.copies?.get(it.id) || []).some(held);
-  return {list:oldShots(m.items, {today, keep}), more:o.more || p.more};
+  const copies = m.copies || new Map(), keep = it => !!held(it) || (copies.get(it.id) || []).some(c => !!held(c));
+  return {list:oldShots(m.items, {today, keep}), more:o.more || p.more, copies};
 }
 function oldShotsHtml() {
   if (!oldShotsWanted() || !oldShot?.list.length) return '';
@@ -2616,7 +2629,15 @@ function paintOldShots() {
 const oldShotsAgain = () => { oldShotFor = ''; if (oldShotsWanted()) askOldShots(); };
 async function trashOldShots(anchor) {
   if (oldShotBusy || !oldShot?.list.length) return;
-  const all = oldShot.list.slice(0, SELECT_MAX);
+  const key = oldShotFor, shot = oldShot;
+  // 누른 지금 ★·앨범을 다시 읽어 거른다(줄을 본 뒤 ★를 누르거나 앨범에 넣은 사진은 옮기지 않는다). 못 읽으면 옮기지 않는다.
+  oldShotBusy = true;
+  let held = null;
+  try { held = await readHeld(); } finally { oldShotBusy = false; }
+  if (key !== oldShotFor || key !== oldShotsKey() || shot !== oldShot || !oldShotsWanted()) return;
+  if (!held) { notify('별표·앨범을 확인하지 못해 옮기지 않았어요. 잠시 뒤 다시 해 주세요.', {error:true}); return; }
+  const all = shot.list.filter(it => !held(it) && !(shot.copies?.get(it.id) || []).some(c => !!held(c))).slice(0, SELECT_MAX);
+  if (!all.length) { oldShotsAgain(); return; }
   try { await trashLoose(anchor, all); } finally { oldShotsAgain(); }
 }
 // 목록에 올라와 있지 않을 수도 있는 사진 묶음을 지금 지우기 길로 보낸다(스크린샷 정리가 씀). 폰 사진·짝 판단은 고른 사진 지우기와 같은 함수.
@@ -2630,7 +2651,9 @@ async function looseDirect(anchor, all) {
   if (phonePart.length) await trashPhonePicked(phonePart, anchor);
   if (!odPart.length || !od.canDelete) return;
   const ids = odPart.map(x => x.id);
+  const who = ownerScope(rt);
   if (!await askConfirm(anchor?.isConnected ? anchor : body, {text:`원드라이브 스크린샷 ${ids.length}장을 휴지통으로 옮길까요?`, note:'30일 안에 [휴지통]에서 되살릴 수 있어요.', ok:'휴지통으로', danger:true})) return;
+  if (who !== ownerScope(rt)) return; // 묻는 사이 사람이 바뀌었으면 옮기지 않는다
   if (batch) await commitBatch();
   const took = takeLater(ids), done = [], bad = [];
   for (const part of chunks(ids, SELECT_MAX)) {
@@ -4382,7 +4405,6 @@ function paintAlikeOption() {
   else if (!on && old) old.remove();
   sel.value = tab === 'all' || filter !== ALIKE_FILTER ? filter : 'all';
 }
-const heldKind = item => (isStarred(item) ? 'star' : links.some(l => (l.source || 'onedrive') === item.source && l.item_key === item.key) ? 'album' : '');
 function renderAlike() {
   io?.disconnect();
   if (!peopleKnown || entering) { body.innerHTML = waitHtml({rows:4, h:72}); return; }
@@ -4391,7 +4413,9 @@ function renderAlike() {
   if (alike) { alike.render(); return; }
   body.innerHTML = waitHtml({rows:4, h:72});
   alikeLoad ||= import('./photo-alike.js').then(m => {
-    alike = m.createPhotoAlike({rt, phone, host:body, held:heldKind, prepare:() => loadTags(), trash:(anchor, list) => trashLoose(anchor, list), shown:alikeShown});
+    // 지킴(★·앨범)은 그릴 때와 [나머지 삭제]를 누를 때마다 서버에서 다시 읽는다(readHeld — 못 읽으면 지우지 않는다).
+    // 지우기는 폰 사진 지우기 길만(폰 확인 창·폰 휴지통): 같은 사진의 원드라이브 사본은 건드리지 않는다(두 갈래 '모두 지우기'를 내지 않음 — 사본 쪽 ★·앨범을 여기서는 알 수 없다).
+    alike = m.createPhotoAlike({rt, phone, host:body, held:readHeld, hide:hideArg, trash:(anchor, list) => trashPhonePicked(list.filter(x => x.kind === 'phone'), anchor), say:text => notify(text, {error:true}), shown:alikeShown});
   }, () => { alikeFailed = true; }).then(() => { alikeLoad = null; if (alikeShown()) render(); });
 }
 
