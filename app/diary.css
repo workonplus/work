@@ -307,3 +307,25 @@ body:has([data-diary-viewer]) > :is(.kptu-ask,.kptu-notice,.kptu-undo-notice,.to
 .diary-inline-menu .diary-inline-grid .diary-inline-cell{ position:relative; display:grid; place-items:center; width:auto; aspect-ratio:1/1; padding:0; overflow:hidden; }
 .diary-inline-menu .diary-inline-grid img{ display:block; width:100%; height:100%; object-fit:cover; }
 #appView #diaryView .diary-panel-head .row-act{ color:var(--kptu-muted); }
+/* DAY-타임라인(요청 #4520): 그날 상세 [글｜그날 줄] 탭과 '그날 줄' 칸(diary-day-lines.js). 탭은 공용 ⑤ 보기 바꾸기(.ds-seg), 종류 줄은 공용 ④ 칩(button.ds-chip — 글자만) 그대로, 여기는 자리만.
+   줄 = 시각 · 종류 글자 · 한 줄(작은 회색 글자 둘 + 본문 글자). 상자·바탕·알약 없음. 크기는 기준값(--ds-*)만. */
+#appView #diaryView .diary-day-tabs{ margin-bottom:calc(.5em - var(--ds-seg-hit)); }
+#appView #diaryView .ddl{ min-width:0; }
+#appView #diaryView .ddl-bar{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-height:var(--ds-compact-height); }
+#appView #diaryView .ddl-kinds{ flex:1 1 auto; min-width:0; display:flex; flex-wrap:nowrap; align-items:center; gap:var(--ds-chip-row-gap); overflow-x:auto; scrollbar-width:none; min-height:var(--ds-compact-height); }
+#appView #diaryView .ddl-kinds::-webkit-scrollbar{ display:none; }
+#appView #diaryView .ddl-kinds > .ds-chip{ flex:0 0 auto; }
+#appView #diaryView .ddl-step{ flex:0 0 auto; }
+#appView #diaryView .ddl-list{ margin:0; padding:0; list-style:none; }
+#appView #diaryView .ddl-row{ margin:0; min-width:0; }
+#appView #diaryView .ddl-head{ display:flex; align-items:flex-start; gap:var(--ds-chip-row-gap); min-width:0; }
+#appView #diaryView .ddl-line{ flex:1 1 auto; min-width:0; display:grid; grid-template-columns:3.2em 4.6em minmax(0,1fr); column-gap:.5em; align-items:baseline; padding:calc((var(--ds-compact-height) - 1.5em) / 2) 0; text-align:left; color:var(--kptu-ink); font-size:var(--ds-text-row); line-height:1.5; background:none; border:0; }
+#appView #diaryView button.ddl-line{ cursor:pointer; }
+#appView #diaryView button.ddl-line::after{ display:none; }
+#appView #diaryView .ddl-time{ color:var(--kptu-muted); font-size:var(--ds-text-meta); font-variant-numeric:tabular-nums; }
+#appView #diaryView .ddl-kind{ color:var(--kptu-muted); font-size:var(--ds-text-meta); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#appView #diaryView .ddl-title{ min-width:0; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+#appView #diaryView .ddl-fold{ flex:0 0 auto; color:var(--kptu-muted); }
+#appView #diaryView .ddl-more{ margin:0 0 .5em 8.8em; color:var(--kptu-muted); font-size:var(--ds-text-row); line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
+#appView #diaryView .ddl-more[hidden]{ display:none; }
+#appView #diaryView .ddl-note{ margin:.5em 0 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
