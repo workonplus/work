@@ -181,7 +181,10 @@ export function pathTo(list,documentId){let found=null;walk(list,(n,parents)=>{i
 // S69-28 LIB-한칸탐색기(명진 11/24 '윈도우 탐색기처럼'): flat={node}이면 탐색기 오른쪽 칸 — list(그 자리 바로 안 폴더)를 0단 줄(data-lu-enter)로 두고
 // (S69-68: 누르면 그 자리 펼치기·접기 — 들어가지 않음), 이어서 node(지금 폴더·맨 위면 '폴더 밖' 묶음)의 자료 줄을 감싸지 않고 그린다.
 // 지금 폴더 줄 자신(위치 줄과 겹치는 제목)은 그리지 않는다. 자료 줄 모양·'n개 더 보기'·[사진 n]은 펼친 폴더 안과 같다.
-export function treeHtml(list,{isOpen,showAll,fileHtml,esc,menu=null,canDrag=null,pick=null,emoji=false,isPhoto=null,photoTail=null,flat=null}){
+// 앱 점검 07(이슈 #4488, '보이는 만큼만'): lazy=true면 그 자리 펼치는 나무도 접힌 묶음의 속을 만들지 않는다(자료 2,300건에 화면 칸 요소 8,600 → 수백).
+//  속이 빈 칸에는 data-lu-unfilled 표시를 두고, 그리는 쪽이 펼치기 직전에 only=그 묶음 키로 속만 받아 채운다(library-upload.js luFillNode).
+//  접힌 속의 줄에 기대는 일(고르기·찾기·옮기기)은 모두 자료(나무·id) 기준이라 줄이 문서에 없어도 같다.
+export function treeHtml(list,{isOpen,showAll,fileHtml,esc,menu=null,canDrag=null,pick=null,emoji=false,isPhoto=null,photoTail=null,flat=null,lazy=false,only=null}){
   // LIB-받는폴더: 받는 폴더 줄에 작은 '받는 폴더' 표시(시안 ①③).
   const receiveTag=n=>n.rc?'<span class="lu-receive-mark">받는 폴더</span>':'';
   const head=n=>{
@@ -205,13 +208,15 @@ export function treeHtml(list,{isOpen,showAll,fileHtml,esc,menu=null,canDrag=nul
   const emptyIn=n=>n.kind==='folder'&&!n.children.length&&!n.files.length?`<div class="lu-node-empty">${emptyHtml(FOLDER_EMPTY_TEXT)}</div>`:'';
   // lazy(탐색기 칸): 접힌 폴더는 안쪽을 그리지 않는다(보이는 줄만 화면에 — 고르기 수·사각형 고르기가 지금처럼). 펼치면 다시 그린다(library-upload.js luOnHeadClick).
   const body=(n,lazy=false)=>n.children.map(c=>one(c,'',lazy)).join('')+filesOf(n)+emptyIn(n);
-  const one=(n,top='',lazy=false)=>{const open=isOpen(n.key);return `<details class="lu-node${top?' lu-enter':''}" data-lu-node="${esc(n.key)}" data-lu-node-kind="${n.kind}"${top} style="--lu-depth:${folderIndent(n.depth)}"${open?' open':''}>${head(n)}<div class="lu-node-body">${lazy&&!open?'':body(n,lazy)}</div></details>`};
+  const one=(n,top='',lazy=false)=>{const open=isOpen(n.key),skip=lazy&&!open;return `<details class="lu-node${top?' lu-enter':''}" data-lu-node="${esc(n.key)}" data-lu-node-kind="${n.kind}"${top} style="--lu-depth:${folderIndent(n.depth)}"${open?' open':''}>${head(n)}<div class="lu-node-body"${skip&&lazy==='fill'?' data-lu-unfilled':''}>${skip?'':body(n,lazy)}</div></details>`};
   // S69-68 UI-오른쪽목록펼치기(명진 11/24 20:09 '노조를 클릭하면 노조가 펼쳐지는거야 거기로 들어가는게 아니고 들어가는건 무조건 왼쪽에서'):
   //  탐색기 오른쪽 칸 폴더 줄도 그 자리에서 펼치기·접기(한 칸 나무와 같은 줄 — 안의 하위 폴더·자료가 들여 보임). 들어가기는 왼쪽 나무·⋯ 첫 줄 [이 폴더로 들어가기]만.
   //  단(depth)은 이 칸 기준 0부터 다시 센다(지금 폴더 줄 자신은 그리지 않으므로). data-lu-enter는 '탐색기 칸 0단 폴더 줄' 표시(고르기·사각형 고르기가 읽음 — 이름은 옛 그대로).
   const shift=(n,d)=>({...n,depth:d,children:(n.children||[]).map(c=>shift(c,d+1))});
   if(flat)return list.map(n=>one(shift(n,0),' data-lu-enter',true)).join('')+(flat.node?filesOf(flat.node):'');
-  return list.map(n=>one(n)).join('');
+  const mode=lazy?'fill':false;
+  if(only!=null){let hit=null;walk(list,n=>{if(!hit&&n.key===only)hit=n});return hit?body(hit,mode):''}
+  return list.map(n=>one(n,'',mode)).join('');
 }
 
 // ---- 폴더 편집(LIB-토글트리 ③, 설계 4·6절) — 순수 함수. 저장은 library-upload.js가 기존 소유자 RLS REST로 한다. ----

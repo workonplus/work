@@ -105,9 +105,16 @@ function placeKey(el, box) {
   for (let e = el; e && e !== box; e = e.parentElement) out.unshift(segOf(e));
   return out.join('>');
 }
+// 앱 점검 05(이슈 #4488): 접힌 묶음(닫힌 <details>)의 속과 숨긴 칸([hidden])은 건너뛴다. 브라우저는 닫힌 <details>의 속을 '그리지 않는 칸'으로 두는데,
+// 그 안 요소의 scrollTop을 읽으면 묶음마다 그 속을 통째로 배치한다 — 업무 자료(접힌 묶음 41개)는 다시 그릴 때마다 배치를 42번 했다.
+// 접힌 속·숨긴 칸에는 지킬 스크롤 자리가 없다(보이지 않고, 펼치면 처음 자리에서 시작한다).
+const skipPlace = el => el.hidden || (el.parentElement?.tagName === 'DETAILS' && !el.parentElement.open && el.tagName !== 'SUMMARY');
 function scrolledIn(box) {
   const out = [];
-  for (const el of [box, ...box.querySelectorAll('*')]) if (el.scrollTop > 0) out.push({el, key: placeKey(el, box), top: el.scrollTop});
+  const take = el => { const top = el.scrollTop; if (top > 0) out.push({el, key: placeKey(el, box), top}); };
+  take(box);
+  const walk = document.createTreeWalker(box, NodeFilter.SHOW_ELEMENT, {acceptNode: el => (skipPlace(el) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)});
+  while (walk.nextNode()) take(walk.currentNode);
   return out;
 }
 function placeAgain(box, {el, key, top}) {
