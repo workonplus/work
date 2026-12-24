@@ -4353,7 +4353,7 @@ function renderPeople() {
 }
 
 // ---- 비슷한 사진 정리(PHOTO-더하기 P4b, 요청 4180번 ②): 화면은 photo-alike.js 한 곳. 여기는 거르기 줄을 넣고 뺄지와 ★·앨범·지우기 길을 이어 주는 것만. ----
-// 운영자 작업공간만(서버 허용 photo_people, #5071). 허용을 아직 모르면(null) 줄을 넣지 않고, 저장된 거르기가 alike면 답이 올 때까지 기다린다.
+// 운영자 작업공간만(서버 허용 photo_people, 요청 5071번). 허용을 아직 모르면(null) 줄을 넣지 않고, 저장된 거르기가 alike면 답이 올 때까지 기다린다.
 let alike = null, alikeLoad = null, alikeFailed = false;
 const alikeOn = () => !!featuresNow(rt)?.includes(PEOPLE_FEATURE);
 const alikeShown = () => tab === 'all' && filter === ALIKE_FILTER;
