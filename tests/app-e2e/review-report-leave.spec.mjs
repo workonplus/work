@@ -8,16 +8,19 @@ const ready = page => expect(view(page).locator('[data-rr-made]')).toBeVisible({
 const name = page => view(page).locator('[data-rr-name]');
 const MONTH = '2026년 12월', WEEK = '12월 3주';
 const edits = (state, kind) => state.notes.find(n => n.metadata.review.kind === kind)?.metadata.review.report.edits;
-const at = (page, key) => view(page).locator(`[data-rr-edit="${key}"]`);
+// 그날 짧은 글은 펼침 칸과 하루하루 두 곳에 있다: 여기서는 펼침 칸의 것.
+const at = (page, key) => view(page).locator(`${key.startsWith('d:') ? '[data-rr-day-panel] ' : ''}[data-rr-edit="${key}"]`);
+const firstTheme = page => view(page).locator('[data-rr-theme]').first().getAttribute('data-rr-theme');
 const menu = (page, id) => page.locator(`#rowMenu [data-row-item="${id}"]`);
 const quiet = page => page.waitForTimeout(700); // 저장이 있다면 끝났을 시간
 // 달 보고서 → 메뉴 [돌아보기] = 이번 주. 뒤로가기 한 번이 달로 돌아간다.
 async function monthThenWeek(page) {
   const got = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
   await ready(page);
+  const monthTitle = await at(page, 'title').textContent();
   await page.locator('[data-view="review"]:visible').first().click();
   await expect(name(page)).toHaveText(WEEK); await ready(page);
-  return got;
+  return {...got, monthTitle};
 }
 async function back(page) { await page.goBack(); await expect(name(page)).toHaveText(MONTH); await ready(page); }
 async function type(page, target, text) { await target.click(); await target.locator('textarea').fill(text); }
@@ -26,20 +29,27 @@ for (const [label, size] of [['폰 412', {width:412, height:900}], ['PC 1280', {
   test.describe(label, () => {
     test.use({viewport:size, hasTouch:size.width < 1000});
 
-    for (const [what, key] of [['제목', 'title'], ['여는 글', 'lead'], ['이야기 제목', 'w:2026-12-13:title'], ['이야기 문단', 'w:2026-12-13:0'], ['하루 글', 'd:']]) {
+    // 고칠 수 있는 글 자리 모두. 테마 제목·문단은 덩어리(t:<id>)에, 나머지는 제 이름에 저장된다.
+    for (const [what, open] of [
+      ['제목', async () => ({key:'title', saved:'title'})],
+      ['부제', async () => ({key:'sub', saved:'sub'})],
+      ['테마 제목', async page => { const id = await firstTheme(page); return {key:`h:${id}`, saved:`t:${id}`}; }],
+      ['테마 문단', async page => { const id = await firstTheme(page); return {key:`b:${id}:0`, saved:`t:${id}`}; }],
+      ['달력 짧은 글', async page => { await view(page).locator('[data-rr-day="2026-12-13"]').click(); return {key:'d:2026-12-13:w', saved:'d:2026-12-13:w'}; }],
+    ]) {
       test(`주의 ${what}을 쓰는 채로 뒤로가기 → 주에만 저장, 달은 그대로`, async ({page}) => {
-        const {seen, state} = await monthThenWeek(page);
-        const target = key === 'd:' ? view(page).locator('[data-rr-say] [data-rr-edit]') : at(page, key);
-        const real = await target.getAttribute('data-rr-edit');
-        await type(page, target, '주에 쓴 글');
-        const title = state.notes.find(n => n.metadata.review.kind === 'month').metadata.review.report.title;
+        const {seen, state, monthTitle} = await monthThenWeek(page);
+        const {key, saved} = await open(page);
+        await type(page, at(page, key), '주에 쓴 글');
         await back(page); await quiet(page);
         expect(edits(state, 'month') || {}).toEqual({});
-        expect(edits(state, 'week')).toEqual({[real]:'주에 쓴 글'});
-        await expect(at(page, 'title')).toHaveText(title);
+        expect(Object.keys(edits(state, 'week'))).toEqual([saved]);
+        expect(JSON.stringify(edits(state, 'week')[saved])).toContain('주에 쓴 글');
+        await expect(at(page, 'title')).toHaveText(monthTitle);
         await expect(view(page)).not.toContainText('주에 쓴 글');
         await page.goForward(); await expect(name(page)).toHaveText(WEEK); await ready(page);
-        if (key !== 'd:') await expect(at(page, real)).toHaveText('주에 쓴 글');
+        if (key.startsWith('d:')) await view(page).locator('[data-rr-day="2026-12-13"]').click();
+        await expect(at(page, key)).toHaveText('주에 쓴 글');
         expect(seen.errors).toEqual([]);
       });
     }
@@ -71,13 +81,13 @@ for (const [label, size] of [['폰 412', {width:412, height:900}], ['PC 1280', {
       const toast = page.getByRole('button', {name:'되돌리기'});
       await expect(toast).toBeVisible();
       await back(page);
-      const title = await at(page, 'title').textContent();
+      const title = await at(page, 'title').textContent(), heading = await view(page).locator('[data-rr-theme] h2').first().textContent();
       await toast.click();
       await expect.poll(() => edits(state, 'week')).toEqual({});
       expect(edits(state, 'month') || {}).toEqual({});
       await expect(name(page)).toHaveText(MONTH); await expect(at(page, 'title')).toHaveText(title);
       await view(page).locator('[data-rr-note]').click(); // 지금 보는 달의 노트가 열린다
-      await expect(page.locator('[data-note-detail] [data-basket-read-text]')).toContainText(title);
+      await expect(page.locator('[data-note-detail] [data-basket-read-text]')).toContainText(heading);
       expect(seen.errors).toEqual([]);
     });
 
@@ -94,31 +104,34 @@ for (const [label, size] of [['폰 412', {width:412, height:900}], ['PC 1280', {
       await back(page);
       await page.goForward(); await expect(name(page)).toHaveText(WEEK); await ready(page);
       await type(page, at(page, 'title'), '둘째 글'); await at(page, 'title').locator('textarea').press('Control+Enter');
-      await type(page, at(page, 'lead'), '치는 중');
+      await type(page, at(page, 'sub'), '치는 중');
       release();
       await expect.poll(() => edits(state, 'week')).toEqual({title:'둘째 글'});
       await quiet(page);
       await expect(at(page, 'title')).toHaveText('둘째 글');
-      await expect(at(page, 'lead').locator('textarea')).toBeFocused();
-      await expect(at(page, 'lead').locator('textarea')).toHaveValue('치는 중');
+      await expect(at(page, 'sub').locator('textarea')).toBeFocused();
+      await expect(at(page, 'sub').locator('textarea')).toHaveValue('치는 중');
       expect(seen.errors.filter(e => !/500/.test(String(e)))).toEqual([]);
     });
 
     test('다음 기간을 읽는 동안: 쓰던 글은 쓴 기간에 저장되고, 늦게 끝난 저장이 새 화면을 덮지 않는다', async ({page}) => {
       const {seen, state} = await monthThenWeek(page);
       let release; const hold = new Promise(r => { release = r; });
+      let finish; const slow = new Promise(r => { finish = r; });
       await page.route(`${SB}/rest/v1/app_notes**`, async r => {
         if (r.request().method() === 'GET' && r.request().url().includes('eq.2026-12-01')) await hold;
+        if (r.request().method() === 'PATCH') await slow;
         await r.fallback();
       });
       await type(page, at(page, 'title'), '주에 쓴 글');
       await page.goBack();
       await expect.poll(() => page.url()).toContain('rp=month.2026-12-01');
       await page.waitForTimeout(300);
-      await at(page, 'title').locator('textarea').press('Control+Enter'); // 달을 아직 읽는 중
-      await expect.poll(() => edits(state, 'week')).toEqual({title:'주에 쓴 글'});
+      await expect(view(page).locator('textarea')).toHaveCount(0); // 옮겨 가는 순간 칸을 닫고 저장을 보냈다(저장은 아직 가는 중)
       release();
-      await expect(name(page)).toHaveText(MONTH); await ready(page); await quiet(page);
+      await expect(name(page)).toHaveText(MONTH); await ready(page);
+      finish(); // 달이 다 뜬 뒤에 저장이 끝난다
+      await expect.poll(() => edits(state, 'week')).toEqual({title:'주에 쓴 글'}); await quiet(page);
       expect(edits(state, 'month') || {}).toEqual({});
       await expect(view(page)).not.toContainText('주에 쓴 글');
       expect(seen.errors).toEqual([]);
