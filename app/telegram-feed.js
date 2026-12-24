@@ -429,7 +429,6 @@ function trashDayRowHtml(d) {
 let tgMenus = []; const TG_SPOT = {attrs:['data-tg-rdmore', 'data-tg-more', 'data-tg-head-more', 'data-tg-person-more', 'data-tg-folder-more'], zones:['#tgList', '#tgDetail', '[data-tg-swipe]']};
 const paintListKept = () => keepMenus(tgMenus, TG_SPOT, paintListNow);
 function paintList() { hold.afterHold(paintListKept); }
-function paintDetailNow() { return keepMenus(tgMenus, TG_SPOT, paintDetailNow); }
 function paintListNow() {
   const box = $('#tgList');
   if (!state.loaded) { box.innerHTML = headHtml() + waitHtml({rows:6, h:34}); return; }
