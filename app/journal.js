@@ -562,7 +562,7 @@ function renderScheduleBody(card) {
   // 요청 4823: 할 일이 늦어도(멈춰도) 같은 규칙이다 — 전에는 할 일 답이 올 때까지 다 받은 일정까지 가려져 칸이 비어 보였다.
   // 저장본으로 먼저 그릴 때는 일정 줄은 바로 보이고, '오늘 한 장' 줄들 자리만 기다린다.
   const today = selected === todayKey();
-  const sheetWait = today && !remindLate && (card.tasks.loading || !sheet.remindReady() || unwritten?.status === 'loading');
+  const sheetWait = today && !remindLate && (card.tasks.loading || dayPlan.pending() || !sheet.remindReady() || unwritten?.status === 'loading');
   if (!part.loading && sheetWait && !remindTimer) remindTimer = setTimeout(() => { remindTimer = 0; remindLate = true; if ($('[data-journal-schedule] [data-journal-sheet-wait]')) renderSchedule(currentCard()); }, 1500);
   const waitSheet = () => { sheet.el.remove(); body.insertAdjacentHTML('beforeend', waitHtml({rows:2})); body.lastElementChild?.setAttribute('data-journal-sheet-wait', ''); };
   if (part.loading || (sheetWait && part.savedAt === undefined)) { waitSheet(); return; }

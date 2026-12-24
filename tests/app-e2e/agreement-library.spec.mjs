@@ -214,8 +214,10 @@ test('합의서 모음: 나누기·합치기는 조항 목록을 통째로 갈�
  await expect.poll(()=>db.rpcs.length).toBe(2);
  expect(db.rpcs[1].p_pieces[2].body).toBe('휴일에 일하면 통상임금의 100분의 150을 준다.\n제7조(연차휴가)\n연차휴가는 법에서 정한 날수에 2일을 더한다.');
  // [다시 나누기]: 고친 줄이 있으면 확인 한 번(취소하면 그대로), 확인하면 서버에 덮기(force)로 부른다.
- await docPane.locator('[data-ag-resplit]').click();
- await page.getByRole('button',{name:'취소',exact:true}).click();
+ // 앞의 [합치기] 저장이 도는 동안에는 '저장하는 중이에요'만 뜨고 받지 않는다 — 저장이 끝난 뒤 누른 것이 묻는 창을 연다.
+ const cancel=page.getByRole('button',{name:'취소',exact:true});
+ await expect(async()=>{await docPane.locator('[data-ag-resplit]').click();await expect(cancel).toBeVisible({timeout:700});}).toPass({timeout:15000});
+ await cancel.click();
  expect(db.splits).toHaveLength(0);
  await docPane.locator('[data-ag-resplit]').click();
  await page.getByRole('button',{name:'다시 나누기',exact:true}).last().click();

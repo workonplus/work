@@ -542,6 +542,8 @@
   #appView > .app-nav .nav-sub-btn:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:-2px; }
   /* F22: 손가락으로 누르는 PC(터치 화면)는 하위 메뉴도 누르는 범위를 지키려 예전 높이(36px). */
   @media (pointer:coarse){ #appView > .app-nav .nav-sub-btn{ min-height:36px; padding-top:8px; padding-bottom:8px; } }
+  /* 생활 하위 줄이 여섯이 되어도 800px 높이 노트북에서 맨 아래 줄까지 보이게: 줄 높이(28·24px)는 그대로, 줄 사이 빈틈만 줄인다. */
+  @media (max-height:880px){ #appView > .app-nav{ gap:1px; } #appView > .app-nav .nav-sub{ gap:0; margin-bottom:0; } #appView > .app-nav .nav-sub-btn{ padding-block:2px; } }
   /* [계정 ▾]도 메뉴와 같은 글자(13px·400). */
   #appView > .app-nav .account-trigger{ font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); }
 }

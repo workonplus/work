@@ -50,11 +50,12 @@ for (const [width, height] of [[344, 800], [412, 860], [884, 900], [1280, 860]])
     else console.log(`MIND-HEAD ${width}${query} 찾기 글 칸 없음 · ‖ ${first.pause.w}×${first.pause.h}`);
     expect(first.hostH).toBe(base.hostH);
     expect(first.over).toBeLessThanOrEqual(0);
-    expect(first.pause.w).toBeGreaterThanOrEqual(28); expect(first.pause.x + first.pause.w).toBeLessThanOrEqual(first.hostRight + 1);
-        // 세로 자리는 그대로. 가로는 ‖ 단추가 들어선 만큼(단추 폭 + 틈)까지만 왼쪽으로 밀린다 — 그보다 크게 움직이거나 오른쪽으로 가지 않는다.
+    expect(first.pause.w).toBeGreaterThanOrEqual(first.host === 'top' ? 28 : 18); expect(first.pause.x + first.pause.w).toBeLessThanOrEqual(first.hostRight + 1);
+        // 세로 자리는 그대로. 가로는 ‖ 단추가 들어선 만큼(단추 폭 + 틈)까지만 밀린다(PC는 왼쪽, 폰은 이름 뒤라 오른쪽). 폰 줄 맨 끝 단추는 제자리다.
     let moved = 0;
-    for (const [i, it] of first.items.entries()) { const was = base.items[i]; expect(it.y).toBe(was.y); const dx = was.x - it.x; expect(dx).toBeGreaterThanOrEqual(0); expect(dx).toBeLessThanOrEqual(first.pause.w + 8); moved = Math.max(moved, dx); }
-    console.log(`MIND-MOVE ${width}${query} 다른 것이 왼쪽으로 밀린 가장 큰 값 ${moved}px`);
+    for (const [i, it] of first.items.entries()) { const was = base.items[i]; expect(it.y).toBe(was.y); const dx = first.host === 'top' ? was.x - it.x : it.x - was.x; expect(dx).toBeGreaterThanOrEqual(0); expect(dx).toBeLessThanOrEqual(first.pause.w + 8); moved = Math.max(moved, dx); }
+    if (first.host === 'head' && first.items.length > 1) expect(Math.abs(first.items.at(-1).x + first.items.at(-1).w - base.items.at(-1).x - base.items.at(-1).w)).toBeLessThanOrEqual(1);
+    console.log(`MIND-MOVE ${width}${query} 다른 것이 밀린 가장 큰 값 ${moved}px`);
     await expect(btn(page)).toHaveAttribute('aria-label', '잠깐 멈춤');
     expect(errors).toEqual([]);
   });
