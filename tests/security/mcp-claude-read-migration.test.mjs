@@ -97,6 +97,8 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     && f !== '20261127120000_mcp_claude_read_areas.sql' && f !== '20261128100000_mcp_claude_write.sql'
     // ③ 첨부(20261128120000_mcp_claude_attach, 설계 11절 — 시험은 tests/security/mcp-claude-attach-migration.test.mjs·DB 시험 ③ 절).
     && f !== '20261128120000_mcp_claude_attach.sql'
+    // AGREEMENT ④(20261226180000_agreement_mcp_read, 설계 docs/design/agreement-library.md 6절 — 시험은 tests/security/agreement-mcp-read-migration.test.mjs·tests/auth-handoff/agreement-mcp-read-db.test.mjs).
+    && f !== '20261226180000_agreement_mcp_read.sql'
     // TG-수집함찾기 ②(20261201153000_tg_archive, 설계 docs/design/telegram-archive-search.md — 시험은 tests/auth-handoff/tg-archive-db.test.mjs).
     && f !== '20261201153000_tg_archive.sql'
     // TRASH-조직기록 ②(20261208200000_org_record_trash_db): 쓰기 되돌리기(app_mcp_write_undo)를 같은 서명·같은 권한으로 바꿔 조직 기록 '만들기' 되돌리기를 휴지통으로
@@ -144,6 +146,16 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // TGSEND2 PR7(20261223120000_tg_send_close_old, 요청 #4636, 설계 docs/design/tg-send-2.md 11.1절): 옛 바로 보내기 갈래(app_mcp_w_tg_send)를 같은 서명·같은 권한으로
     // 다시 만들어 늘 거절하게 함(시험은 tests/auth-handoff/tg-send-close-old-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
     && f !== '20261223120000_tg_send_close_old.sql'
+    // TGBOT(설계 docs/design/tg-bot-commands.md 2판 10절, 만들기 약속 docs/design/tg-bot-build.md): 전용 봇 도구(tgb_*)의 몸통 함수(private.app_mcp_w_*)를 만든다.
+    // 쓰기는 기존 한 입구(app_mcp_write)로만 들어온다. 시험은 파일마다 tests/auth-handoff 또는 tests의 봇 DB 시험 — 각 PR 글에 적는다.
+    && f !== '20261226000000_tg_bot_db.sql'
+    && f !== '20261226010000_tgb_alerts.sql'
+    && f !== '20261226020000_tg_bot_browse.sql'
+    && f !== '20261226030000_tg_bot_reading_add.sql'
+    && f !== '20261226040000_tg_bot_life.sql'
+    && f !== '20261226050000_tgb_report_add.sql'
+    // 봇 지난 약속 단추 열기(20261226060000_tgb_commitment_close_open — 봇 쓰기 도구 함수만 다시 만듦, 시험은 그 migration의 DB 시험).
+    && f !== '20261226060000_tgb_commitment_close_open.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });
