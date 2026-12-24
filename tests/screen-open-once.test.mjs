@@ -93,7 +93,7 @@ test('DEBT-RENDER ① 운영자 화면 막기: 기능 키 표 한 곳(VIEW_FEATU
   assert.ok(m, 'VIEW_FEATURES 표');
   const table = Object.fromEntries(m[1].split(',').map(x => x.split(':').map(s => s.trim().replace(/'/g, ''))));
   // OPS-생활주간운영자만(요청 4882번): [생활] 세 화면은 life, [주간 보고]는 weekly_report.
-  assert.deepEqual(table, { outside: 'outside', calls: 'calls', telegram: 'telegram', feedback: 'dev_inbox', signups: 'dev_inbox', habits: 'life', wardrobe: 'life', plants: 'life', weekly: 'weekly_report' });
+  assert.deepEqual(table, { outside: 'outside', calls: 'calls', telegram: 'telegram', feedback: 'dev_inbox', signups: 'dev_inbox', habits: 'life', wardrobe: 'life', plants: 'life', occasions: 'full_app', weekly: 'weekly_report' });
   // 막는 판정은 load() 맨 앞(모양·프로그램 받기 prepare 앞)에 있다.
   assert.match(loader, /const flight=featureAllowed\(key\)\.then\(allowed=>\{\n\s*if\(allowed\)return prepare\(key\)\.then\(\(\)=>loaders\[key\]\(\)\);/);
   assert.match(loader, /async function prepare\(view\)\{\n\s*const key=normalize\(view\);\n(?:\s*\/\/[^\n]*\n)*\s*if\(!await featureAllowed\(key\)\)return key;/);

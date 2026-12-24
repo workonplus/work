@@ -35,6 +35,7 @@ const exempt=[
  ['#lockView[data-lk-full]','잠금 숫자 판 전체 화면(쓰는 칸 없음, 자판 안 열림 — S67-76)'],
  ['.opening-view','처음 여는 화면을 받는 동안 본문을 덮는 회색 빈 줄(쓰는 칸 없음, 쓰던 칸에 커서가 있으면 덮지 않음 — SPEEDNAV, opening-view.mjs)'],
  ['#appView #basketView .nbw.nbw-full','노트 보드 전체 화면 보기(S69-33, Esc·뒤로가기 = 끝냄)'],
+ ['.occ-layer','생활 › 경조사 겹(화면 한 겹: 폰은 하단바 위까지, 자판이 열리면 occasions.css가 아래를 0으로 내려 화면을 채우고 안쪽 칸이 스크롤된다 — 쓰는 칸을 덮는 붙박이 줄이 아님)'],
 ];
 function bottomRules(){
  const out=[];
