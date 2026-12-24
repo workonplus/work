@@ -1,5 +1,5 @@
 {
-  "note": "OCCASIONS: 계좌·전화 모양 숫자 지우기 본보기(지어낸 글). 서버 함수(private.app_occasion_clean, tests/auth-handoff/occasions-db.test.mjs)와 화면 규칙(app/occasion-paste.mjs cleanField, tests/occasion-paste.test.mjs)이 같은 표로 같은 결과를 내야 한다. [넣은 글, 남는 글].",
+  "note": "OCCASIONS: 계좌·전화 모양 숫자 지우기 본보기(지어낸 글). 서버의 숫자 지우기 함수(tests/auth-handoff/occasions-db.test.mjs)와 화면 규칙(app/occasion-paste.mjs cleanField, tests/occasion-paste.test.mjs)이 같은 표로 같은 결과를 내야 한다. [넣은 글, 남는 글].",
   "remove": [
     ["가상은행 123-456-789012 예금주", "가상은행 예금주"],
     ["가상홀 2층 110-222-333444", "가상홀 2층"],
