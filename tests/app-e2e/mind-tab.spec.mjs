@@ -319,3 +319,24 @@ test('PC 1280: 왼쪽 메뉴 [생활] 아래 [마음챙김], 겹은 오른쪽 �
   expect(await over(page)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
 });
+
+test('로그인 이어 가기 알림이 와도 쓰던 글과 열린 겹이 그대로, 고쳐 쓰던 답은 겹을 닫았다 열어도 남는다', async ({ page }) => {
+  const { srv, errors } = await openMind(page, SEED());
+  const again = () => page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:session-changed', { detail: { session: window.KPTURuntime.session.read() } })));
+  await home(page).locator('[data-mind-bind="mood"]').fill('가짜 쓰던 한 줄');
+  await home(page).locator('[data-mind="open-pause"]').click();
+  await layer(page).locator('#mindSaid').fill('가짜 쓰던 말');
+  await again();
+  await expect(layer(page).locator('#mindSaid')).toHaveValue('가짜 쓰던 말');
+  await layer(page).locator('[data-mind="p-save"]').click();
+  await expect.poll(() => srv.state.pauses.some(p => p.said === '가짜 쓰던 말')).toBe(true);
+  await expect(home(page).locator('[data-mind-bind="mood"]')).toHaveValue('가짜 쓰던 한 줄');
+  await home(page).locator('[data-mind="review"]').last().click();
+  await layer(page).locator('[data-mind="r-edit"]').click();
+  await layer(page).locator('#mindEdit').fill('가짜 고치던 답');
+  await page.goBack(); await expect(layer(page)).toBeHidden();
+  await home(page).locator('[data-mind="review"]').last().click();
+  await layer(page).locator('[data-mind="r-edit"]').click();
+  await expect(layer(page).locator('#mindEdit')).toHaveValue('가짜 고치던 답');
+  expect(errors).toEqual([]);
+});

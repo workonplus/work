@@ -277,6 +277,14 @@ test('view prefs day plan: plan, dry-run, apply, own-row writes, CHECK and guard
    const c=await pool.connect();try{await assert.rejects(c.query(rollbackSQL),/PROFILE_VIEW_PREFS_DAY_PLAN_ROLLBACK_BLOCKED: day_plan saved/);await c.query('rollback');}finally{c.release();}
    assert.deepEqual(await saved_(OWNER),{day_plan:PLAN});
   });
+  await t.test('rollback refuses while a later view prefs step is applied',async()=>{
+   await write(OWNER,OWNER,ALL_OLD);
+   const now=await checkDef();
+   await pool.query("insert into supabase_migrations.schema_migrations(version,name) values('20270101000000','profile_view_prefs_later_test')");
+   const c=await pool.connect();try{await assert.rejects(c.query(rollbackSQL),/PROFILE_VIEW_PREFS_DAY_PLAN_ROLLBACK_BLOCKED: later view prefs step/);await c.query('rollback');}finally{c.release();}
+   await pool.query("delete from supabase_migrations.schema_migrations where version='20270101000000'");
+   assert.equal(await checkDef(),now);
+  });
   await t.test('rollback restores the previous check word for word once nothing is saved; re-apply works',async()=>{
    await write(OWNER,OWNER,ALL_OLD);
    await pool.query(rollbackSQL);

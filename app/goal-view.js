@@ -1,6 +1,7 @@
 // GOALS-TAB(설계 docs/design/goals-tab.md, 확정 docs/design/approved/goals-tab.md): '생활 › 준비' 칸 — #goalsView 안의 유일한 renderer.
 // 목록(하는 중 · 쉬는 · 끝낸 · 휴지통) + 목표 한 장(다음 날짜 → 지금 할 것 → 단계(세로 줄) → 점검 → 진도 → 기록·자료). 폰은 목록 → 한 장, 넓은 화면은 두 칸(생활 공통 틀 .lw).
-// 저장은 모두 서버(goal-data.js). 한 줄을 고치면 화면에 바로, 서버는 뒤에서 — 거절되면 서버 값을 다시 읽고 알린다. 기기 저장 없음.
+// 저장은 모두 서버(goal-data.js). 한 줄을 고치면 화면에 바로, 서버는 뒤에서. 저장이 실패하면 고친 글을 버리지 않고 '저장 안 됨'과 [다시 저장]을 보인다.
+// 다른 기기가 먼저 고쳤으면 서버 값을 다시 읽고, 내가 고친 것은 알림의 [내 것으로 저장]으로 살린다(말없이 덮지도 버리지도 않는다). 기기 저장 없음.
 // 할 일·일정의 원본은 Google: [할 일로]·[일정으로]는 이미 있는 할 일 창·일정 창을 열고, 거기서 저장된 것의 id만 이 목표에 이어 둔다.
 // 늦어도 탓하지 않는다: 빨강·경고 그림·연속 며칠·밀림 숫자가 없다. 지난 날짜는 흐린 글자일 뿐이다.
 import {ownerScope, todayKey} from './diary-data.js';
@@ -12,17 +13,21 @@ import {createBackLayer} from './select-mode.js';
 import {syncLifePanes} from './life-split.js';
 import {requestTaskOpen} from './basket-note-tasks.js';
 import {TEMPLATES, EXAM_PRESETS, CHECK_STATES, JOB_STAGES, shapeOf, startsOf, presetOf, firstBody} from './goal-templates.mjs';
-import {B, NOW_MAX, groups, stepsOf, atOf, stepState, dateText, nextDate, summaryLine, checkCount, pace, paceText, mockAvg, stageName, nowDone, ddLabel, mdLabel, daysLeft, officialDates, isDay, cleanName} from './goal-model.mjs';
+import {B, NOW_MAX, groups, stepsOf, atOf, stepState, dateText, nextDate, summaryLine, checkCount, pace, paceText, mockAvg, stageName, nowDone, ddLabel, mdLabel, daysLeft, officialDates, isDay, cleanName, cleanBody} from './goal-model.mjs';
 import {listGoals, createGoal, patchGoal, purgeGoal, readExamDates, readTaskStates, readNoteTitles, GoalStale} from './goal-data.js';
 
 const VIEW = 'goals';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const uid = () => (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`).slice(0, 12);
+// 칸 차례가 달라도(서버 jsonb) 같은 값인지 본다.
+const flat = v => (Array.isArray(v) ? v.map(flat) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, flat(v[k])])) : v ?? null);
+const same = (a, b) => JSON.stringify(flat(a)) === JSON.stringify(flat(b));
+const sameKey = (k, a, b) => (k === 'body' ? same(cleanBody(a), cleanBody(b)) : k === 'deleted_at' ? !a === !b : same(a, b));
 const FOLDS = [['paused', '쉬는 목표'], ['done', '끝낸 목표'], ['trash', '휴지통']];
 
 export function mountGoals(el, rt = window.KPTURuntime) {
   const S = {phase: 'idle', rows: [], open: null, file: null, tasks: null, titles: new Map(), seq: 0, scope: '', folds: new Set()};
-  const dirty = new Map(), running = new Set(); // 목표 id → 서버에 아직 안 간 칸 이름 / 지금 보내는 중인 목표
+  const dirty = new Map(), running = new Set(), unsent = new Set(); // 목표 id → 서버에 아직 안 간 칸 이름 / 지금 보내는 중인 목표 / 보내다 실패해 '저장 안 됨'인 목표
   el.innerHTML = '<div class="lw gl"><div class="lw-list" data-lw-list></div><div class="lw-detail" data-lw-detail hidden></div></div>';
   const frame = el.querySelector('.gl'), list = el.querySelector('[data-lw-list]'), detail = el.querySelector('[data-lw-detail]');
   const router = () => window.KPTURouter, here = () => router()?.current === VIEW, today = () => todayKey();
@@ -34,7 +39,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
   // ---------- 읽기 ----------
   async function load() {
     const seq = ++S.seq, scope = ownerScope(rt);
-    if (S.scope !== scope) { S.scope = scope; S.phase = 'idle'; S.rows = []; S.open = null; S.tasks = null; S.titles = new Map(); dirty.clear(); layer.sync(false); }
+    if (S.scope !== scope) { S.scope = scope; S.phase = 'idle'; S.rows = []; S.open = null; S.tasks = null; S.titles = new Map(); dirty.clear(); unsent.clear(); layer.sync(false); }
     if (S.phase !== 'ready') { S.phase = 'loading'; draw(); }
     try {
       // 목록·공식 날짜·이어 둔 할 일 상태를 다 받은 뒤 한 번에 그린다(늦게 온 값으로 줄이 바뀌지 않게).
@@ -43,13 +48,16 @@ export function mountGoals(el, rt = window.KPTURuntime) {
       const noteIds = rows.flatMap(g => (g.body?.links || []).filter(l => l.k === 'note').map(l => l.id));
       const [tasks, titles] = await Promise.all([linked ? readTaskStates(rt) : null, readNoteTitles(noteIds, rt)]);
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
-      S.rows = rows.map(g => (dirty.has(g.id) && goal(g.id) ? {...goal(g.id), rev: g.rev} : g)); S.file = file; S.tasks = tasks; S.titles = titles; S.phase = 'ready';
+      // 보내는 중이거나 아직 못 보낸 목표, 읽는 사이 저장이 끝나 이 답보다 새 판인 목표는 화면 값을 그대로 둔다. 판 번호만 새것으로 올리면
+      // 다른 기기가 고친 것을 말없이 덮으므로 판도 건드리지 않는다(그때는 저장이 '먼저 바뀜'으로 거절된다).
+      S.rows = rows.map(g => { const mine = goal(g.id); return mine && (running.has(g.id) || dirty.get(g.id)?.size || mine.rev > g.rev) ? mine : g; }); S.file = file; S.tasks = tasks; S.titles = titles; S.phase = 'ready';
     } catch {
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
       if (S.phase !== 'ready') { S.phase = 'fail'; draw(); return; }
       fail('준비 칸을 다시 읽지 못했어요');
     }
     if (S.open && (!cur() || cur().deleted_at)) shut();
+    for (const id of [...unsent]) void flush(id); // 다시 들어오면 못 보낸 것을 한 번 더 보낸다
     if (here() && resolveOpen()) return;
     draw();
   }
@@ -64,18 +72,39 @@ export function mountGoals(el, rt = window.KPTURuntime) {
   // 목표 하나의 서버 쓰기는 한 번에 하나: 보내는 동안 더 고친 칸은 끝난 뒤 한 번에 모아 보낸다(판 번호가 서로 부딪히지 않게).
   async function flush(id) {
     if (running.has(id)) return;
+    const scope = ownerScope(rt); let sending = {};
     running.add(id);
     try {
       while (dirty.get(id)?.size) {
         const g = goal(id); if (!g) { dirty.delete(id); break; }
-        const keys = [...dirty.get(id)]; dirty.delete(id);
-        const row = await patchGoal(g, Object.fromEntries(keys.map(k => [k, g[k]])), rt);
+        // 휴지통에서 꺼내기는 따로 먼저(서버는 휴지통에 든 줄의 다른 칸을 고치지 못하게 한다).
+        const all = [...dirty.get(id)], keys = all.includes('deleted_at') && !g.deleted_at ? ['deleted_at'] : all;
+        sending = Object.fromEntries(keys.map(k => [k, g[k]]));
+        dirty.set(id, new Set(all.filter(k => !keys.includes(k))));
+        const row = await patchGoal(g, sending, rt);
+        if (scope !== ownerScope(rt)) return;
+        sending = {};
         const now = goal(id); if (now) now.rev = row.rev;
       }
+      if (unsent.delete(id)) draw();
     } catch (error) {
-      dirty.delete(id);
-      fail(error instanceof GoalStale ? '다른 기기에서 바뀌어 다시 불러왔어요' : '저장하지 못했어요');
-      void load();
+      if (scope !== ownerScope(rt)) return;
+      const keys = new Set([...Object.keys(sending), ...(dirty.get(id) || [])]), g = goal(id);
+      if (error instanceof GoalStale) {
+        const mine = g ? Object.fromEntries([...keys].map(k => [k, g[k]])) : {};
+        dirty.delete(id); unsent.delete(id); running.delete(id);
+        await load();
+        const now = goal(id);
+        // 다시 읽지 못했으면 버리지 않고 못 보낸 것으로 남긴다.
+        if (now && now.rev === g?.rev) { dirty.set(id, keys); unsent.add(id); draw(); return; }
+        // 답만 못 받았을 뿐 내가 보낸 것이 이미 들어가 있으면 알릴 것이 없다.
+        if (now && [...keys].every(k => sameKey(k, now[k], mine[k]))) return;
+        const keep = now && !now.deleted_at && keys.size ? [{label: '내 것으로 저장', run: ({close}) => { close?.(); set(id, mine); }}] : [];
+        notify('다른 기기에서 바뀌어 다시 불러왔어요', {error: true, record: false, actions: keep, ...(keep.length ? {ms: 12000} : {})});
+        return;
+      }
+      dirty.set(id, keys); unsent.add(id); draw(); // 쓴 글은 그대로 두고 '저장 안 됨'을 보인다
+      notify('저장하지 못했어요', {error: true, record: false, actions: [{label: '다시 저장', run: ({close}) => { close?.(); void flush(id); }}]});
     } finally { running.delete(id); }
   }
   function set(id, patch) {
@@ -90,14 +119,25 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     const before = g.body, next = fn(before || {});
     if (next === before) return;
     set(id, {body: next});
-    if (text) say(text, {undo: async () => { if (goal(id)) set(id, {body: before}); return true; }});
+    if (text) say(text, {undo: () => undoBody(id, before, next)});
   }
-  const settled = async id => { while (running.has(id) || dirty.get(id)?.size) await new Promise(r => setTimeout(r, 30)); };
+  // 되돌리기: 그때 바꾼 칸만 옛것으로(그 뒤에 고친 다른 칸은 남긴다). 그 칸이 그사이 또 바뀌었으면 덮지 않는다.
+  function undoBody(id, before, next, more = {}) {
+    const g = goal(id); if (!g) return true;
+    const was = cleanBody(before), did = cleanBody(next), now = cleanBody(g.body), back = {...g.body};
+    for (const k of new Set([...Object.keys(was), ...Object.keys(did)])) {
+      if (same(was[k], did[k])) continue;
+      if (!same(now[k], did[k])) return {status: 'conflict'};
+      if (before && k in before) back[k] = before[k]; else delete back[k];
+    }
+    set(id, {...more, body: back}); return true;
+  }
+  const settled = async id => { while (running.has(id)) await new Promise(r => setTimeout(r, 30)); };
 
   // ---------- 그리기: 목록 ----------
   function rowHtml(g) {
     const off = official(g), nx = g.status === 'active' && !g.deleted_at ? nextDate(g, today(), off) : null;
-    return `<div class="gl-row${g.id === S.open ? ' is-on' : ''}" data-lw-card data-gl-row="${esc(g.id)}"><button type="button" class="row-act gl-open" data-gl-open="${esc(g.id)}"><span class="gl-main"><span class="gl-nm">${esc(g.name)}</span><span class="gl-mt">${esc(g.deleted_at ? '휴지통' : summaryLine(g, off))}</span></span>`
+    return `<div class="gl-row${g.id === S.open ? ' is-on' : ''}" data-lw-card data-gl-row="${esc(g.id)}"><button type="button" class="row-act gl-open" data-gl-open="${esc(g.id)}"><span class="gl-main"><span class="gl-nm">${esc(g.name)}</span><span class="gl-mt">${esc(unsent.has(g.id) ? '저장 안 됨' : g.deleted_at ? '휴지통' : summaryLine(g, off))}</span></span>`
       + `${nx ? `<span class="gl-dd">${esc(ddLabel(nx.a, today()))}<small>${esc(mdLabel(nx.a))}</small></span>` : ''}</button>`
       + (g.deleted_at ? `<span class="gl-row-acts"><button type="button" class="row-act" data-gl-restore="${esc(g.id)}">되살리기</button><button type="button" class="row-act" data-gl-purge="${esc(g.id)}">영구 삭제</button></span>` : '') + '</div>';
   }
@@ -183,6 +223,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     const tag = g.status === 'paused' ? '쉬는 중' : g.status === 'done' ? '끝냄' : '';
     const keep = detail.scrollTop;
     detail.innerHTML = `<div class="gl-top"><button type="button" class="icon-btn" data-gl-back aria-label="목록으로">‹</button><h2 class="gl-name">${esc(g.name)}</h2>${tag ? `<span class="gl-tag">${tag}</span>` : ''}<button type="button" class="icon-btn" data-gl-more aria-label="${esc(g.name)} 메뉴" aria-haspopup="true"><span class="more-dots" aria-hidden="true">⋯</span></button></div>`
+      + (unsent.has(g.id) ? '<div class="gl-late" data-gl-unsent role="status"><span>저장 안 됨</span><button type="button" class="row-act gl-sm gl-strong" data-gl-resend>다시 저장</button></div>' : '')
       + `<div class="gl-one">${nx ? `<p class="gl-hero"><b>${esc(ddLabel(nx.a, today()))}</b><span>${esc(nx.label)} · ${esc(mdLabel(nx.a))}</span></p>` : ''}`
       + nowHtml(g) + stepsHtml(g) + jobHtml(g) + checkHtml(g) + progHtml(g) + linksHtml(g) + '</div>';
     detail.scrollTop = keep;
@@ -225,17 +266,20 @@ export function mountGoals(el, rt = window.KPTURuntime) {
   const val = (panel, name) => panel.querySelector(`[name="${name}"]`)?.value ?? '';
   const picked = (panel, name) => panel.querySelector(`[data-gl-chips="${name}"] [aria-pressed="true"]`)?.dataset.glChip || '';
 
-  function newGoal(trigger) {
-    const html = field('틀', chips('tpl', TEMPLATES, 'exam'))
-      + `<div data-gl-if="exam">${field('시험', chips('preset', EXAM_PRESETS, 'tree_doctor'))}</div>`
-      + `<div data-gl-if="tree">${field('시작 단계', chips('start', startsOf('exam', 'tree_doctor'), 'elig'))}</div>`
-      + field('이름', '<input type="text" name="name" maxlength="80" autocomplete="off" enterkeyhint="done">');
+  // keep: 만들지 못했을 때 쓰던 이름과 고른 것으로 같은 창을 다시 연다.
+  function newGoal(trigger, keep = {}) {
+    const html = field('틀', chips('tpl', TEMPLATES, keep.template || 'exam'))
+      + `<div data-gl-if="exam">${field('시험', chips('preset', EXAM_PRESETS, keep.preset || 'tree_doctor'))}</div>`
+      + `<div data-gl-if="tree">${field('시작 단계', chips('start', startsOf('exam', 'tree_doctor'), keep.start || 'elig'))}</div>`
+      + field('이름', `<input type="text" name="name" maxlength="80" value="${esc(keep.name || '')}" autocomplete="off" enterkeyhint="done">`);
     const sheet = openForm({id: 'goalNewSheet', label: '새 목표', html, trigger, ready: p => !!cleanName(val(p, 'name')), onSave: async p => {
-      const template = picked(p, 'tpl') || 'blank', preset = presetOf(template, picked(p, 'preset')), name = cleanName(val(p, 'name'));
+      const template = picked(p, 'tpl') || 'blank', preset = presetOf(template, picked(p, 'preset')), name = cleanName(val(p, 'name')), start = picked(p, 'start'), scope = ownerScope(rt);
       try {
-        const row = await createGoal({name, template, preset, body: firstBody(template, preset, {start: picked(p, 'start'), today: today(), uid})}, rt);
-        S.rows.push(row); show(row.id); say('목표를 만들었어요');
-      } catch (error) { fail(/GOAL_FULL/.test(String(error?.message)) ? '목표는 200개까지예요' : '목표를 만들지 못했어요'); }
+        const row = await createGoal({name, template, preset, body: firstBody(template, preset, {start, today: today(), uid})}, rt);
+        if (scope !== ownerScope(rt)) return;
+        S.seq++; S.rows.push(row); show(row.id); // 먼저 시작한 읽기의 답에는 새 줄이 없으므로 버린다 say('목표를 만들었어요');
+      } catch (error) { fail(/GOAL_FULL/.test(String(error?.message)) ? '목표는 200개까지예요' : '목표를 만들지 못했어요');
+        if (scope === ownerScope(rt) && here()) newGoal(trigger, {template, preset: picked(p, 'preset'), start, name}); }
     }});
     const cond = () => { const t = picked(sheet.panel, 'tpl'), tree = t === 'exam' && picked(sheet.panel, 'preset') === 'tree_doctor';
       sheet.panel.querySelector('[data-gl-if="exam"]').hidden = t !== 'exam'; sheet.panel.querySelector('[data-gl-if="tree"]').hidden = !tree; };
@@ -319,7 +363,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
       {id: 'trash', label: '삭제', last: true}];
     openRowMenu(trigger, {key: `goal:${g.id}`, label: g.name, items, at, run: id => void menuAct(g.id, id, trigger)});
   }
-  const status = (id, to, text, body = b => b) => { const g = goal(id); if (!g) return; const before = {status: g.status, body: g.body}; set(id, {status: to, body: body(g.body)}); say(text, {undo: async () => { if (goal(id)) set(id, before); return true; }}); };
+  const status = (id, to, text, body = b => b) => { const g = goal(id); if (!g) return; const was = g.status, before = g.body, next = body(before); set(id, {status: to, body: next}); say(text, {undo: () => (goal(id) && goal(id).status !== to ? {status: 'conflict'} : undoBody(id, before, next, {status: was}))}); };
   async function trash(id) {
     const g = goal(id); if (!g) return;
     if (S.open === id) shut();
@@ -332,7 +376,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     const {askConfirm} = await import('./small-notice.js');
     if (!(await askConfirm(trigger, {text: `'${g.name}'을(를) 영구 삭제할까요? 되돌릴 수 없어요`, ok: '영구 삭제', danger: true}))) return;
     await settled(id);
-    try { await purgeGoal(goal(id), rt); S.rows = S.rows.filter(x => x.id !== id); draw(); say('영구 삭제했어요', {record: false}); }
+    try { await purgeGoal(goal(id), rt); S.seq++; dirty.delete(id); unsent.delete(id); S.rows = S.rows.filter(x => x.id !== id); draw(); say('영구 삭제했어요', {record: false}); }
     catch { fail('삭제하지 못했어요'); void load(); }
   }
   async function menuAct(id, act, trigger) {
@@ -368,6 +412,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     const t = event.target.closest('button'); if (!t) return;
     const d = t.dataset, n = v => Number(v);
     if (t.matches('[data-gl-back]')) shut();
+    else if (t.matches('[data-gl-resend]')) void flush(g.id);
     else if (t.matches('[data-gl-more]')) moreMenu(g, t);
     else if (d.glNowDone != null) {
       if (t.hasAttribute('data-gl-tied') && S.tasks?.has(g.body.now[n(d.glNowDone)]?.task?.id)) say('할 일에서 끝내면 여기에도 보여요', {record: false});
@@ -402,7 +447,7 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     else if (d.glProgEdit != null) progForm(g, n(d.glProgEdit), t);
     else if (t.matches('[data-gl-prog-add]')) progForm(g, null, t);
     else if (t.matches('[data-gl-plan-to]')) { const v = await askDate(t, {text: '끝 날', value: g.body.plan?.to || today()}); if (v && v > today()) edit(g.id, b => B.planTo(b, v, today())); else if (v) fail('끝 날은 오늘 뒤여야 해요'); }
-    else if (t.matches('[data-gl-replan]')) { const before = g.body; edit(g.id, b => B.replan(b, today())); const p = pace(cur(), today()); if (p) say(`남은 ${p.weeks}주에 다시 나눴어요 · 한 주 ${p.perWeek}${p.unit}`, {undo: async () => { if (goal(g.id)) set(g.id, {body: before}); return true; }}); }
+    else if (t.matches('[data-gl-replan]')) { const before = g.body; edit(g.id, b => B.replan(b, today())); const next = goal(g.id)?.body; const p = pace(cur(), today()); if (p) say(`남은 ${p.weeks}주에 다시 나눴어요 · 한 주 ${p.perWeek}${p.unit}`, {undo: () => undoBody(g.id, before, next)}); }
     else if (t.matches('[data-gl-mock]')) mockForm(g, t);
     else if (d.glApp != null) appForm(g, n(d.glApp), t);
     else if (t.matches('[data-gl-app-add]')) appForm(g, null, t);
@@ -411,7 +456,8 @@ export function mountGoals(el, rt = window.KPTURuntime) {
     else if (d.glUnlink != null) edit(g.id, b => B.linkDrop(b, n(d.glUnlink)), '연결을 끊었어요');
   });
 
-  window.addEventListener('kptu:session-changed', () => { S.scope = ''; if (here()) void load(); });
+  // 이 알림은 같은 사람의 로그인 이어 가기(약 1시간마다)에도 온다 — 사람·작업공간이 바뀐 때만 비우고 다시 읽는다(쓰던 것·못 보낸 것을 버리지 않게).
+  window.addEventListener('kptu:session-changed', () => { if (ownerScope(rt) === S.scope) return; S.scope = ''; if (here()) void load(); });
   // 첫 그림 약속: 화면 불러오기(view-loader screen())가 이 약속을 기다린 뒤에야 화면을 보인다 — 처음 보일 때 목록은 받은 자료로 한 번에 그려져 있다.
   const ready = load().then(() => { S.boot = true; });
   return {ready, enter() { if (S.boot) { S.boot = false; if (!resolveOpen() && S.open) setPlace(); return; } void load(); }};

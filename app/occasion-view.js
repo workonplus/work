@@ -13,7 +13,7 @@
 // 기기 저장 없음.
 import {KINDS, kindLabel, kindTone, MAX, QUICK, VIEWS, PHRASES, DIR, dayKey, dday, ddayText, weekday, md, ym, timeText, won, amountOf, lunarNext, lunarReady, nextDate, personOf, whoName, outOf, giftsOf, inSum, upcoming, groups, history, pastLines, personSums, yearSum, newForm, formOk, applyFill, formRows, eventBody, eventDiff, whenLine} from './occasion-model.mjs';
 import {readPaste, pasteNote, cleanField} from './occasion-paste.mjs';
-import {readOccasions, addRow, editRow, trashRow, restoreRow, dropMoney, StaleError, calendarConnected, calendarAdd, calendarMove, calendarRemove, calendarRead} from './occasion-data.js';
+import {readOccasions, addRow, editRow, trashRow, restoreRow, dropMoney, StaleError, calendarConnected, calendarAdd, calendarMove, calendarRemove, calendarGone, calendarRead} from './occasion-data.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {fitAll} from './auto-grow.js';
 import {createBackLayer} from './select-mode.js';
@@ -24,10 +24,13 @@ import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const uid = () => crypto.randomUUID();
 const empty = () => ({people: [], occasions: [], money: []});
-const S = {rt: null, box: null, state: 'idle', d: empty(), view: 'up', year: 0, showPast: false, layers: [], cal: false, links: {}, loading: null, seq: 0, chains: new Map(), revs: new Map()};
+const S = {rt: null, box: null, state: 'idle', d: empty(), view: 'up', year: 0, showPast: false, layers: [], cal: false, links: {}, loading: null, seq: 0, chains: new Map(), revs: new Map(), scope: '', draft: null};
 let layerEl = null;
 const top = () => S.layers[S.layers.length - 1] || null;
 const today = () => dayKey(new Date());
+const scopeNow = () => { const c = (S.rt || window.KPTURuntime)?.context?.read?.() || {}; return `${c.user?.id || ''}:${c.workspace?.id || ''}`; };
+// 새 경조사에 적은 것이 있는지: 저장·취소 없이 칸이 닫히면(뒤로가기·다른 화면) 이 화면이 열려 있는 동안 들고 있다가 다시 열면 잇는다.
+const written = f => ['raw', 'name', 'date', 'time', 'lm', 'ld', 'place', 'memo', 'out'].some(k => String(f?.[k] ?? '').trim());
 const occ = id => S.d.occasions.find(o => o.id === id) || null;
 const person = id => personOf(S.d.people, id);
 const fail = error => { console.error('occasion', error?.name || 'Error'); notify('저장하지 못했어요', {error: true}); };
@@ -40,7 +43,13 @@ async function load({fresh = false} = {}) {
   S.loading = (async () => {
     try {
       const rt = S.rt || window.KPTURuntime;
-      const [got, cal] = await Promise.all([readOccasions(rt), calendarConnected(rt)]);
+      let got, cal;
+      // 읽는 사이 사람·작업공간이 바뀌었으면 그 답은 버리고 지금 사람 것을 다시 읽는다.
+      do {
+        S.scope = scopeNow();
+        try { [got, cal] = await Promise.all([readOccasions(rt), calendarConnected(rt)]); }
+        catch (error) { if (S.scope === scopeNow()) throw error; }
+      } while (S.scope !== scopeNow());
       if (!got) { S.state = 'missing'; return 'missing'; }
       S.d = got; S.cal = cal; S.state = 'ready'; S.revs.clear();
       if (!S.year) S.year = +today().slice(0, 4);
@@ -167,7 +176,7 @@ function addHtml(L) {
     ${field(lb('메모', 'occFMemo'), `<input class="occ-in" type="text" id="occFMemo" maxlength="${MAX.memo}" value="${esc(f.memo)}" data-occ-bind="memo">`)}
     ${f.mine ? '' : field(lb(DIR.out, 'occFOut'), `${amountInput('id="occFOut" data-occ-bind="out"', f.out)}${quick('f-quick')}`)}
     ${S.cal ? field(lb('일정'), `<div class="occ-chips">${chip('f-tocal', '', '구글 일정에도 넣기', f.toCal)}</div>`) : ''}
-    <div class="occ-foot save-row"><button type="button" class="secondary" data-occ="back">취소</button><button type="button" class="primary" data-occ="save"${formOk(f) ? '' : ' disabled'}>저장</button></div>`;
+    <div class="occ-foot save-row"><button type="button" class="secondary" data-occ="cancel">취소</button><button type="button" class="primary" data-occ="save"${formOk(f) ? '' : ' disabled'}>저장</button></div>`;
 }
 const LAYER = {occ: occHtml, person: personHtml, add: addHtml};
 const TITLE = {occ: '경조사', person: '사람', add: '새 경조사'};
@@ -206,6 +215,7 @@ function push(L) {
 function pop({fromBack = false} = {}) {
   const L = S.layers.pop();
   if (!L) return;
+  if (L.t === 'add' && !L.done) S.draft = written(L.f) ? L.f : null;
   L.back?.close({fromBack});
   renderLayer({keepScroll: false}); renderHome();
 }
@@ -272,8 +282,8 @@ async function moveCalendar(id) {
 async function saveNew(L) {
   const f = L.f, rows = formRows(f);
   if (!rows && !(f.mine && formOk({...f, name: '나'}))) return;
-  const r = rows || formRows({...f, name: '나'}), mine = !!f.mine, wantCal = f.toCal && S.cal;
-  pop();
+  const r = rows || formRows({...f, name: '나'}), mine = !!f.mine, wantCal = f.toCal && S.cal, scope = scopeNow();
+  L.done = true; pop();
   let made = null, o = null;
   try {
     const p = mine ? null : await personFor(r.person.name);
@@ -286,7 +296,9 @@ async function saveNew(L) {
     console.error('occasion', error?.name || 'Error');
     if (o) { if (S.view === 'sum') S.view = 'up'; render(); notify('경조사는 저장했어요 · 금액은 저장하지 못했어요', {error: true}); return; }
     render(); notify('저장하지 못했어요', {error: true});
-    if (!S.layers.length) push(L); // 쓰던 칸 그대로 다시 연다
+    if (scope !== scopeNow()) return;
+    L.done = false;
+    if (!S.layers.length) push(L); else S.draft ||= f; // 쓰던 칸 그대로 다시 연다. 다른 칸을 보고 있으면 다음에 [＋ 새 경조사]를 열 때 잇는다
     return;
   }
   if (S.view === 'sum') S.view = 'up';
@@ -318,14 +330,16 @@ async function removeOccasion(id, {quiet = false} = {}) {
     if (error instanceof StaleError) await stale(); else fail(error);
     return;
   }
-  if (linked) await calendarRemove(o, S.rt).catch(() => {});
-  if (quiet) return;
-  const said = `${name} 삭제${linked ? ' · 구글 일정도 삭제' : ''}`;
-  notify(said, {deleted: true, label: said, undo: async () => {
+  // 구글 일정을 지우지 못했으면 지웠다고 하지 않는다. 되돌릴 때도 남아 있는 그 일정에 다시 잇는다(둘이 되지 않게).
+  const gone = linked && await calendarRemove(o, S.rt).then(() => true, error => calendarGone(error));
+  if (quiet && (gone || !linked)) return;
+  if (quiet) { notify('구글 일정은 삭제하지 못했어요', {error: true}); return; }
+  const said = `${name} 삭제${gone ? ' · 구글 일정도 삭제' : ''}`;
+  notify(said, {deleted: true, label: said, note: linked && !gone ? '구글 일정은 삭제하지 못했어요' : '', undo: async () => {
     const back = await restoreRow('occasions', trashed, S.rt);
     S.revs.set(id, back.rev);
     S.d.occasions = [...S.d.occasions, {...o, ...back}]; render();
-    if (linked) await linkCalendar(id);
+    if (gone) await linkCalendar(id); else if (linked) await patch('occasions', id, {cal_id: o.cal_id, event_id: o.event_id});
   }});
 }
 async function saveOut(o, value) {
@@ -441,10 +455,11 @@ async function onClick(event) {
   switch (a) {
     case 'retry': S.state = 'idle'; renderHome(); await load(); render(); return;
     case 'back': pop(); return;
+    case 'cancel': if (L) L.done = true; pop(); return;
     case 'view': S.view = v; renderHome(); return;
     case 'past': S.showPast = !S.showPast; renderHome(); return;
     case 'year': S.year += +v; renderHome(); return;
-    case 'add': if (L?.t === 'add') return; closeAll(); push({t: 'add', f: {...newForm(), mine: false, toCal: S.cal}}); layerEl.querySelector('#occPaste')?.focus({preventScroll: true}); return;
+    case 'add': if (L?.t === 'add') return; { closeAll(); const f = S.draft || {...newForm(), mine: false, toCal: S.cal}; S.draft = null; push({t: 'add', f}); } layerEl.querySelector('#occPaste')?.focus({preventScroll: true}); return;
     case 'open': if (fromList) closeAll(); openOccasion(v); return;
     case 'person': if (!person(v)) return; if (fromList) closeAll(); else if (L && L.t !== 'occ') pop(); push({t: 'person', id: v}); return;
     case 'delete': if (L?.t === 'occ') void removeOccasion(L.id); return;
@@ -508,9 +523,10 @@ window.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !top() || document.querySelector('dialog[open], .kptu-ask, #rowMenu:not([hidden])')) return;
   event.preventDefault(); pop();
 });
-// 다른 화면으로 가면 겹을 닫는다(겹은 보던 화면 위의 한 겹이다). 로그인이 바뀌면 받은 것을 버린다.
+// 다른 화면으로 가면 겹을 닫는다(겹은 보던 화면 위의 한 겹이다). 로그인한 사람·작업공간이 바뀌면 받은 것을 버린다.
+// 이 알림은 같은 사람의 로그인 이어 가기(약 1시간마다)에도 온다 — 그때는 쓰던 칸·받은 목록을 그대로 둔다.
 window.addEventListener('kptu:view-changed', event => { if (event.detail?.view === 'occasions') leaveIfMissing(); else if (S.layers.length) closeAll(); });
-window.addEventListener('kptu:session-changed', () => { closeAll(); S.state = 'idle'; S.d = empty(); S.links = {}; S.cal = false; S.view = 'up'; S.showPast = false; S.chains.clear(); S.revs.clear(); });
+window.addEventListener('kptu:session-changed', () => { if (S.scope === scopeNow()) return; S.scope = scopeNow(); closeAll(); S.draft = null; S.state = 'idle'; S.d = empty(); S.links = {}; S.cal = false; S.view = 'up'; S.showPast = false; S.chains.clear(); S.revs.clear(); if (S.scope.split(':')[1] && window.KPTURouter?.current === 'occasions') void enterOccasions(); else renderHome(); });
 // 화면 불러오기(view-loader occasions)가 기다리는 첫 그림 약속: life.js가 만든 자리에 붙고, 자료를 다 받은 뒤 한 번 그린다.
 const firstBox = typeof document !== 'undefined' ? document.querySelector('#occasionsView [data-life-occasions]') : null;
 window.__KPTU_OCCASIONS_READY__ = firstBox ? (mountOccasions(firstBox), load().then(() => { renderHome(); leaveIfMissing(); })) : null;

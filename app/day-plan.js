@@ -28,7 +28,9 @@ async function askGate(rt) {
   if (!Array.isArray(list) || !list.includes(DAY_PLAN_FEATURE)) return false; // 줄인 작업공간·못 읽음 → 닫힘(서버에 더 묻지 않는다)
   try { return (await rt.api('/rest/v1/rpc/app_day_plan_on', {singleFlight: false})) === true; } catch { return false; } // 함수 없음(적용 전)·거절 → 닫힘
 }
-if (typeof window !== 'undefined') window.addEventListener?.('kptu:session-changed', () => gates.clear());
+if (typeof window !== 'undefined') window.addEventListener?.('kptu:session-changed', () => { // 같은 사람의 로그인 이어 가기에는 받은 답을 그대로 쓴다(칸이 다시 기다리지 않게)
+  const now = scopeOf(window.KPTURuntime); for (const key of [...gates.keys()]) if (key !== now) gates.delete(key);
+});
 
 // 정리가 쓰는 홈의 기존 길(journal.js가 넘겨준다 — 여기서 새로 만들지 않는다):
 //   moveDue(id, day)  홈 할 일 줄 [내일로]·[기한 바꾸기]와 같은 함수(task-inline.js moveDue — 줄이 먼저 바뀌고, 서버가 거절하면 그 줄만 돌아오며 알린다). '' = 기한 없음
@@ -39,7 +41,7 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
   // sheet = 지금 펼친 한 장('' | 'open'). picks = 펼친 동안 고르는 중인 값(null = 저장 값·첫 일에서 정함). order = 펼친 동안의 줄 차례(고를 때마다 줄이 튀지 않게).
   let sheet = '', picks = null, order = null, fullNote = false, refused = false;
   // 정리: draft = 쓰는 중인 한 줄(null = 오늘 이미 남긴 글에서 시작), closing = [하루 닫기] 저장 중, noteError = 한 줄을 저장하지 못한 까닭.
-  let draft = null, closing = false, noteError = '';
+  let draft = null, draftDay = '', closing = false, noteError = '';
   const scope = () => scopeOf(rt);
   function allowed() {
     const key = scope();
@@ -260,7 +262,8 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
     } finally { closing = false; redraw(); }
   }
 
-  function fold() { sheet = ''; picks = null; order = null; fullNote = false; draft = null; noteError = ''; }
+  // keep: 접기만 할 때(입구 다시 누르기·Esc)는 쓰던 한 줄을 남겨, 그날 안에 다시 펼치면 이어 쓴다.
+  function fold({keep = false} = {}) { sheet = ''; picks = null; order = null; fullNote = false; if (!keep || draftDay !== today()) draft = null; noteError = ''; }
   // 홈의 누름 처리(journal.js)가 넘겨준다. 처리했으면 true.
   function onClick(button) {
     if (button.matches('[data-day-plan-entry="reopen"]')) { void save(withReopen(plan(), today())); redraw(); win.document.querySelector('[data-day-plan-entry]')?.focus?.({preventScroll: true}); return true; }
@@ -281,7 +284,7 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
     if (button.matches('[data-day-plan-shut]')) { void shut(); return true; }
     if (button.matches('[data-day-plan-entry]')) {
       const key = button.dataset.dayPlanEntry;
-      if (sheet === key) fold(); else { fold(); sheet = key; }
+      if (sheet === key) fold({keep: true}); else { fold({keep: true}); sheet = key; }
       redraw();
       // 다시 그린 뒤에도 같은 입구에 초점(자판으로 펼치고 접기)
       win.document.querySelector(`[data-day-plan-entry="${key}"]`)?.focus?.({preventScroll: true});
@@ -314,12 +317,12 @@ export function createDayPlan({rt = window.KPTURuntime, win = window, now = () =
   // Esc = 펼친 한 장 접기(입구로 초점).
   function onEscape() {
     if (!sheet) return false;
-    const key = sheet; fold(); redraw();
+    const key = sheet; fold({keep: true}); redraw();
     win.document.querySelector(`[data-day-plan-entry="${key}"]`)?.focus?.({preventScroll: true});
     return true;
   }
   // 한 줄 칸에 쓰는 글(다시 그려도 남게 들고 있는다). 쓰는 동안에는 다시 그리지 않는다(자판·커서를 건드리지 않음).
-  const onInput = el => { if (el.matches?.('[data-day-plan-note-input]')) { draft = el.value; return true; } return false; };
+  const onInput = el => { if (el.matches?.('[data-day-plan-note-input]')) { draft = el.value; draftDay = today(); return true; } return false; };
   return {line, openPanel, closePanel, entryButton, onClick, onInput, onEscape, pickedFirst, isPicked, lastDay, quiet, pending, reset: () => { fold(); refused = false; },
     get sheet() { return sheet; }};
 }

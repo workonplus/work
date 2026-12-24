@@ -175,11 +175,70 @@ for (const [label, width, height] of SIZES) test.describe(label, () => {
     await expect(one(page).locator('.gl-name')).toHaveText('다른 기기에서 바꾼 이름');
     await expect(sec(page, 'check').locator('.gl-h')).toHaveText('점검 2/10'); // 내 고침은 들어가지 않았다
     expect(srv.row(1).body.check[1].s).toBe(0); expect(srv.row(1).rev).toBe(2);
-    // 서버 오류도 되돌린다.
+    // 내가 고친 것은 버려지지 않는다: 알림 [내 것으로 저장]을 누르면 그 위에 저장된다(이름은 다른 기기 것 그대로).
+    await notice(page).getByRole('button', { name: '내 것으로 저장' }).click();
+    await expect(sec(page, 'check').locator('.gl-h')).toHaveText('점검 3/10');
+    await expect.poll(() => srv.row(1).body.check[1].s).toBe(2);
+    expect(srv.row(1).name).toBe('다른 기기에서 바꾼 이름');
+  });
+
+  test('저장이 실패하면 고친 것을 그대로 두고 [저장 안 됨] · [다시 저장], 로그인 이어 가기 알림에도 남는다', async ({ page }) => {
+    const { srv, errors } = await open(page, width, height);
+    await row(page, 1).locator('[data-gl-open]').click();
     srv.s.fail = true;
     await sec(page, 'check').locator('[data-gl-check="1.2"]').click();
     await expect(notice(page)).toContainText('저장하지 못했어요');
-    await expect(sec(page, 'check').locator('.gl-h')).toHaveText('점검 2/10');
+    await expect(sec(page, 'check').locator('.gl-h')).toHaveText('점검 3/10');
+    await expect(one(page).locator('[data-gl-unsent]')).toContainText('저장 안 됨');
+    expect(srv.row(1).body.check[1].s).toBe(0);
+    const reads = srv.s.reads;
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:session-changed', { detail: { session: window.KPTURuntime.session.read() } })));
+    await expect(one(page).locator('[data-gl-unsent]')).toBeVisible(); expect(srv.s.reads).toBe(reads);
+    expect(await overflow(page)).toBeLessThanOrEqual(1);
+    await one(page).locator('[data-gl-resend]').click();
+    await expect(one(page).locator('[data-gl-unsent]')).toHaveCount(0);
+    await expect.poll(() => srv.row(1).body.check[1].s).toBe(2);
+    expect(errors).toEqual([]);
+  });
+
+  test('저장하는 동안 다른 화면에 다녀와도 고친 것이 옛 값으로 덮이지 않고, 되돌리기는 그 칸만 되돌린다', async ({ page }) => {
+    const { srv, errors } = await open(page, width, height);
+    await row(page, 1).locator('[data-gl-open]').click();
+    let go; srv.s.hold = new Promise(r => { go = r; });
+    await sec(page, 'check').locator('[data-gl-check="1.2"]').click();
+    await expect.poll(() => srv.bodies().length).toBe(1);
+    const reads = srv.s.reads;
+    await page.evaluate(() => window.KPTURouter.go('mind')); await expect.poll(() => view(page)).not.toBe('goals');
+    await page.evaluate(() => window.KPTURouter.go('goals')); await expect.poll(() => view(page)).toBe('goals');
+    await expect.poll(() => srv.s.reads).toBeGreaterThan(reads); // 저장 전 값을 읽었다
+    srv.s.hold = null; go();
+    await expect.poll(() => srv.row(1).body.check[1].s).toBe(2);
+    if (!await one(page).locator('.gl-name').isVisible()) await row(page, 1).locator('[data-gl-open]').click();
+    await expect(sec(page, 'check').locator('.gl-h')).toHaveText('점검 3/10');
+    // 했음 표시 → 다른 칸 고침 → 되돌리기: 표시만 풀리고 다른 칸은 남는다.
+    await sec(page, 'now').locator('[data-gl-now-done="0"]').click();
+    await expect(notice(page)).toContainText('했음으로 표시했어요');
+    await sec(page, 'prog').locator('[data-gl-prog="1.1"]').click();
+    await notice(page).getByRole('button', { name: '되돌리기' }).click();
+    await expect(sec(page, 'now').locator('.gl-ln').first().locator('.gl-ck')).toHaveAttribute('aria-pressed', 'false');
+    await expect(sec(page, 'prog').locator('.gl-pv').nth(1)).toHaveText('10 / 24단원');
+    await expect.poll(() => [!!srv.row(1).body.now[0].done, srv.row(1).body.prog[1].done, srv.row(1).body.check[1].s]).toEqual([false, 10, 2]);
+    expect(errors).toEqual([]);
+  });
+
+  test('새 목표를 만들지 못하면 쓰던 이름과 고른 것으로 창이 다시 열린다', async ({ page }) => {
+    const { srv } = await open(page, width, height);
+    await list(page).locator('[data-gl-new]').click();
+    const sheet = page.locator('#goalNewSheet');
+    await sheet.locator('[data-gl-chips="tpl"] [data-gl-chip="job"]').click();
+    await sheet.locator('input[name="name"]').fill('가상 실패 목표');
+    srv.s.fail = true;
+    await sheet.locator('[data-gl-save]').click();
+    await expect(notice(page)).toContainText('목표를 만들지 못했어요');
+    await expect(sheet.locator('input[name="name"]')).toHaveValue('가상 실패 목표');
+    await expect(sheet.locator('[data-gl-chips="tpl"] [data-gl-chip="job"]')).toHaveAttribute('aria-pressed', 'true');
+    await sheet.locator('[data-gl-save]').click();
+    await expect(one(page).locator('.gl-name')).toHaveText('가상 실패 목표');
   });
 
   test('[할 일로]: 있는 할 일 창을 열고, 저장된 할 일의 번호만 이어 둔다 · 끝냄은 Google 값을 보인다', async ({ page }) => {

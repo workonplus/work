@@ -3,6 +3,8 @@
 // 모든 저장은 서버. 기기 저장 없음. 다른 화면·보고·찾기·공유는 이 표를 읽지 않는다.
 // 고치기는 '내가 본 판(rev)'을 조건으로 한다 — 다른 기기가 먼저 고쳤으면 0줄이 되어 덮어쓰지 않는다(STALE).
 // 일정의 원본은 Google: 이미 있는 연결(Edge google-calendar)의 일정 만들기·고치기·지우기·읽기를 그대로 부르고, 여기에는 일정 번호만 둔다.
+import {readPages} from './page-reads.mjs';
+
 const T = {people: '/rest/v1/app_occasion_people', occasions: '/rest/v1/app_occasions', money: '/rest/v1/app_occasion_money'}, enc = encodeURIComponent;
 // 표가 아직 없음(DB 적용 전) → 칸을 그리지 않는다.
 export const occasionMissing = error => /\b(404|PGRST205|42P01)\b/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`);
@@ -10,6 +12,8 @@ export class StaleError extends Error { constructor() { super('다른 곳에서 
 const wsId = rt => rt?.context?.read?.()?.workspace?.id || '';
 const one = rows => { if (!Array.isArray(rows) || rows.length !== 1) throw new Error('저장하지 못했어요.'); return rows[0]; };
 const write = (rt, path, method, body) => rt.api(path, {method, prefer: 'return=representation', body, singleFlight: false});
+// 서버는 한 번에 1,000줄까지만 준다 — 고정된 차례로 끝까지 이어 읽는다(잘리면 합계가 틀린다).
+const PAGE = 1000, all = (rt, path) => readPages(offset => rt.api(`${path}&limit=${PAGE}&offset=${offset}`), {size: PAGE});
 const at = (rt, name, id) => `${T[name]}?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}`;
 
 /** 모두 읽기(휴지통에 든 줄은 빼고). 표가 아직 없으면 null. 돌려줌 {people, occasions, money}. */
@@ -19,9 +23,9 @@ export async function readOccasions(rt = window.KPTURuntime) {
   const q = `workspace_id=eq.${enc(ws)}`;
   try {
     const [people, occasions, money] = await Promise.all([
-      rt.api(`${T.people}?${q}&deleted_at=is.null&select=id,name,relation,rev&order=name.asc&limit=2000`),
-      rt.api(`${T.occasions}?${q}&deleted_at=is.null&select=id,person_id,whose,kind,on_date,at_time,yearly,lunar_month,lunar_day,place,memo,alerts,cal_id,event_id,rev&order=on_date.asc.nullslast&limit=5000`),
-      rt.api(`${T.money}?${q}&select=id,occasion_id,person_id,dir,amount,rev&limit=20000`),
+      all(rt, `${T.people}?${q}&deleted_at=is.null&select=id,name,relation,rev&order=name.asc,id.asc`),
+      all(rt, `${T.occasions}?${q}&deleted_at=is.null&select=id,person_id,whose,kind,on_date,at_time,yearly,lunar_month,lunar_day,place,memo,alerts,cal_id,event_id,rev&order=on_date.asc.nullslast,id.asc`),
+      all(rt, `${T.money}?${q}&select=id,occasion_id,person_id,dir,amount,rev&order=id.asc`),
     ]);
     if (![people, occasions, money].every(Array.isArray)) throw new Error('불러오지 못했어요.');
     return {people, occasions, money};
@@ -59,12 +63,14 @@ export async function calendarAdd(body, rt = window.KPTURuntime) {
 }
 export const calendarMove = (o, body, rt = window.KPTURuntime) => calPost(rt, {action: 'update-event', calendar_id: o.cal_id, event_id: o.event_id, ...body});
 export const calendarRemove = (o, rt = window.KPTURuntime) => calPost(rt, {action: 'delete-event', calendar_id: o.cal_id, event_id: o.event_id});
+/** 일정이 이미 없다는 답인지(404·410). */
+export const calendarGone = error => /\b(404|410)\b|not ?found|deleted/i.test(`${error?.status || ''} ${error?.message || ''}`);
 /** 이어 둔 일정 하나 읽기. 돌려줌 일정({start, allDay, location, htmlLink}) | null(일정이 지워짐) | undefined(지금은 알 수 없음). */
 export async function calendarRead(o, rt = window.KPTURuntime) {
   try {
     const d = await rt.api(`${CAL}?action=event&calendarId=${enc(o.cal_id)}&eventId=${enc(o.event_id)}`);
     return d?.event && d.event.id ? d.event : undefined;
   } catch (error) {
-    return /\b(404|410)\b|not ?found|deleted/i.test(`${error?.status || ''} ${error?.message || ''}`) ? null : undefined;
+    return calendarGone(error) ? null : undefined;
   }
 }

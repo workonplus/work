@@ -66,9 +66,14 @@ async function watch() {
   const next = rows.map(at).filter(t => t > now).sort((a, b) => a - b)[0];
   if (next) st.timer = setTimeout(() => void watch(), Math.min(next - now + 500, 2147000000));
 }
+// 앱 잠금 중에는 겹을 열지 않는다(잠금 화면 위로 적은 글이 보이지 않게).
+const shutByLock = () => window.KPTUFeatureLock?.appLocked?.() === true;
 async function mindModule() { return import('./mind.js'); }
-async function openDue(id) { try { await (await mindModule()).openReview(id); } catch (error) { console.error('mind open', error?.name || 'Error'); } }
+async function openDue(id) {
+  if (shutByLock()) return;
+  try { await (await mindModule()).openReview(id); } catch (error) { console.error('mind open', error?.name || 'Error'); } }
 async function openPause() {
+  if (shutByLock()) return;
   try {
     const mind = await mindModule(), ok = await mind.openPause();
     if (!ok && mind.mindState().state === 'missing') { st.gone = true; syncPauseButton(); }
@@ -80,7 +85,8 @@ if (typeof document !== 'undefined') {
   window.addEventListener('kptu:menu-layout-applied', syncPauseButton);
   window.addEventListener('kptu:mind-changed', () => void watch());
   window.addEventListener('kptu:mind-remind', event => { st.remind = !!event.detail?.on; void watch(); });
-  window.addEventListener('kptu:session-changed', () => { clearTimeout(st.timer); Object.assign(st, {gone: false, asked: false, remind: false, due: [], timer: 0, scope: ''}); st.told.clear(); syncPauseButton(); });
+  // 같은 사람의 로그인 이어 가기(약 1시간마다)에도 오는 알림이다 — 사람·작업공간이 바뀐 때만 처음부터(같은 알림을 되풀이하지 않게).
+  window.addEventListener('kptu:session-changed', () => { if (st.asked && st.scope === scopeNow()) return; clearTimeout(st.timer); Object.assign(st, {gone: false, asked: false, remind: false, due: [], timer: 0, scope: ''}); st.told.clear(); syncPauseButton(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && st.remind) void watch(); });
   syncPauseButton();
 }

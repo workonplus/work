@@ -189,3 +189,17 @@ test('한 줄을 저장하지 못하면 닫지 않고 그 자리에서 알린다
  await expect(sheet).toBeVisible();await expect(sheet.locator('[data-day-plan-note-input]')).toHaveValue('가상 메모');
  expect(home.prefs.value?.day_plan?.close?.at).toBeUndefined();
 });
+
+test('쓰던 한 줄은 한 장을 접었다 펼쳐도, 로그인 이어 가기 알림이 와도 남는다',async({page})=>{
+ await page.setViewportSize({width:412,height:900});
+ const s=server(page);let asks=0;page.on('request',r=>{if(r.url().includes('/rpc/app_day_plan_on'))asks++;});
+ await openHome(page,{features:FULL,now:NOW,beforeLoad:s.install});
+ const {entry,sheet}=parts(page),note=sheet.locator('[data-day-plan-note-input]');
+ await entry.click();await note.fill('가짜 쓰던 한 줄');
+ const before=asks;
+ await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kptu:session-changed', { detail: { session: window.KPTURuntime.session.read() } })));
+ await expect(entry).toBeVisible();await expect(note).toHaveValue('가짜 쓰던 한 줄');
+ await entry.click();await expect(sheet).toHaveCount(0);
+ await entry.click();await expect(note).toHaveValue('가짜 쓰던 한 줄');
+ expect(asks).toBe(before);
+});

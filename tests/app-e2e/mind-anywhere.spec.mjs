@@ -143,3 +143,16 @@ test('마음챙김 첫 화면 [알림 켜기] → 서버 설정 저장, 알림 �
   await expect.poll(() => srv.state.prefs[0].remind).toBe(false);
   await expect(toggle).toHaveText('알림 켜기');
 });
+
+test('앱 잠금 중에는 ‖를 눌러도 겹이 열리지 않는다', async ({ page }) => {
+  const { srv } = await openMind(page, { query: '?view=calendar', pauses: [pause(1)] });
+  await expect(btn(page)).toBeVisible();
+  await page.evaluate(() => { window.KPTUFeatureLock.appLocked = () => true; });
+  await btn(page).click();
+  await page.waitForTimeout(300);
+  await expect(page.locator('#mindLayer:not([hidden])')).toHaveCount(0);
+  await page.evaluate(() => { window.KPTUFeatureLock.appLocked = () => false; });
+  await btn(page).click();
+  await expect(layer(page)).toBeVisible();
+  expect(srv.writes()).toEqual([]);
+});

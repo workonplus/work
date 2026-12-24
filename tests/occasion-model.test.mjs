@@ -136,3 +136,16 @@ test('화면 파일: 기기 저장·AI·보내기 없음, 표는 자료 모듈 �
   assert.doesNotMatch(view, /addRow\([^)]*raw/);
   assert.match(view, /const r = rows \|\| formRows\(/);
 });
+
+test('경조사 읽기: 서버가 한 번에 1,000줄만 줘도 끝까지 이어 읽는다', async () => {
+  const {readOccasions} = await import('../app/occasion-data.js');
+  const money = Array.from({length: 2300}, (_, i) => ({id: `m${i}`})), calls = [];
+  const rt = {context: {read: () => ({workspace: {id: 'w'}})}, api: async path => {
+    const u = new URL(path, 'https://x.example'), name = u.pathname.split('/').pop(), offset = Number(u.searchParams.get('offset')), limit = Math.min(1000, Number(u.searchParams.get('limit')));
+    calls.push(name); assert.match(u.searchParams.get('order'), /id\.asc$/);
+    return name === 'app_occasion_money' ? money.slice(offset, offset + limit) : [];
+  }};
+  const got = await readOccasions(rt);
+  assert.equal(got.money.length, 2300); assert.equal(new Set(got.money.map(m => m.id)).size, 2300);
+  assert.equal(calls.filter(n => n === 'app_occasions').length, 1);
+});

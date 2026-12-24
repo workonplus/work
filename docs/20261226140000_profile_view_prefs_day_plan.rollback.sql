@@ -12,6 +12,11 @@ begin
       where version = '20261226140000' and name = 'profile_view_prefs_day_plan') <> 1 then
     raise exception 'PROFILE_VIEW_PREFS_DAY_PLAN_ROLLBACK_BLOCKED: migration record differs';
   end if;
+  -- 뒤에 화면 기억 검사를 다시 바꾼 단계가 있으면 멈춘다(그 단계가 더한 칸까지 빠지지 않게 — 뒤 단계부터 되돌린다).
+  if exists (select 1 from supabase_migrations.schema_migrations
+      where version > '20261226140000' and name like 'profile_view_prefs%') then
+    raise exception 'PROFILE_VIEW_PREFS_DAY_PLAN_ROLLBACK_BLOCKED: later view prefs step applied; undo it first';
+  end if;
   if exists (select 1 from public.app_profiles where view_prefs ? 'day_plan') then
     raise exception 'PROFILE_VIEW_PREFS_DAY_PLAN_ROLLBACK_BLOCKED: day_plan saved; decide it first';
   end if;

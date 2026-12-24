@@ -338,3 +338,34 @@ test('폭 344: 긴 이름·장소는 줄임표, 단추 글자가 꺾이지 않�
   expect(await layer(page).locator('.occ-layer-body').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   expect(await over(page)).toBeLessThanOrEqual(0);
 });
+
+test('쓰던 새 경조사: 로그인 이어 가기 알림에도 그대로, 뒤로가기로 닫아도 다시 열면 이어지고 [취소]만 버린다', async ({ page }) => {
+  const { srv, errors } = await openOccasions(page, SEED());
+  await home(page).locator('[data-occ="add"]').click();
+  await layer(page).locator('#occName').fill('가짜 이름');
+  await layer(page).locator('#occFMemo').fill('가짜 적던 메모');
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('kptu:session-changed', { detail: { session: window.KPTURuntime.session.read() } })));
+  await expect(layer(page).locator('#occName')).toHaveValue('가짜 이름');
+  await expect(home(page).locator('[data-occ="open"]')).toHaveCount(4);
+  await page.goBack(); await expect(layer(page)).toBeHidden();
+  await home(page).locator('[data-occ="add"]').click();
+  await expect(layer(page).locator('#occName')).toHaveValue('가짜 이름'); await expect(layer(page).locator('#occFMemo')).toHaveValue('가짜 적던 메모');
+  await layer(page).getByRole('button', { name: '취소' }).click(); await expect(layer(page)).toBeHidden();
+  await home(page).locator('[data-occ="add"]').click();
+  await expect(layer(page).locator('#occName')).toHaveValue('');
+  expect(srv.writes()).toEqual([]); expect(errors).toEqual([]);
+});
+
+test('구글 일정을 지우지 못했으면 그대로 알리고, 되돌리면 남아 있던 그 일정에 다시 잇는다(둘이 되지 않음)', async ({ page }) => {
+  const { srv, errors } = await openOccasions(page, { ...SEED(), events: EV12 });
+  await row(page, '한가람').click();
+  srv.state.fail.add('CAL delete-event');
+  await layer(page).locator('[data-occ="delete"]').click();
+  await expect(notice(page)).toContainText('한가람 결혼 삭제'); await expect(notice(page)).toContainText('구글 일정은 삭제하지 못했어요');
+  await expect(notice(page)).not.toContainText('구글 일정도 삭제');
+  await page.getByRole('button', { name: '되돌리기' }).click();
+  await expect(row(page, '한가람')).toHaveCount(1);
+  await expect.poll(() => { const o = srv.state.occasions.find(x => x.id === U(12)); return [o.deleted_at, o.event_id]; }).toEqual([null, 'ev12']);
+  expect(srv.state.cal.some(c => c.action === 'create-event')).toBe(false);
+  expect(errors).toEqual([]);
+});

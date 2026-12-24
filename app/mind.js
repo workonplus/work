@@ -23,10 +23,13 @@ import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const uid = () => crypto.randomUUID();
 const wide = () => window.matchMedia('(min-width: 1100px)').matches;
-const S = {rt: null, box: null, state: 'idle', d: {pauses: [], controls: [], moods: [], texts: []}, layers: [], mood: {words: [], line: '', dirty: false}, loading: null, counts: null, seq: 0, remind: false, drafts: {pause: null, done: null}};
+// 쓰던 글: 잠깐 멈춤·두 칸·고쳐 쓰던 답(글 id → 글). 겹을 닫아도 이 화면이 열려 있는 동안 남는다.
+function noDrafts() { return {pause: null, done: null, edits: new Map()}; }
+const S = {rt: null, box: null, state: 'idle', d: {pauses: [], controls: [], moods: [], texts: []}, layers: [], mood: {words: [], line: '', dirty: false}, loading: null, counts: null, seq: 0, remind: false, drafts: noDrafts(), scope: ''};
 let layerEl = null;
 const top = () => S.layers[S.layers.length - 1] || null;
 const now = () => new Date();
+const scopeNow = () => { const c = (S.rt || window.KPTURuntime)?.context?.read?.() || {}; return `${c.user?.id || ''}:${c.workspace?.id || ''}`; };
 const fail = error => { console.error('mind', error?.name || 'Error'); notify('저장하지 못했어요', {error: true}); };
 
 // ── 읽기 ──
@@ -36,7 +39,13 @@ async function load({fresh = false} = {}) {
   if (S.state === 'ready' && !fresh) return 'ready';
   S.loading = (async () => {
     try {
-      const [got, remind] = await Promise.all([readMind(S.rt || window.KPTURuntime), readRemind(S.rt || window.KPTURuntime)]);
+      let got, remind;
+      // 읽는 사이 사람·작업공간이 바뀌었으면 그 답은 버리고 지금 사람 것을 다시 읽는다.
+      do {
+        S.scope = scopeNow();
+        try { [got, remind] = await Promise.all([readMind(S.rt || window.KPTURuntime), readRemind(S.rt || window.KPTURuntime)]); }
+        catch (error) { if (S.scope === scopeNow()) throw error; }
+      } while (S.scope !== scopeNow());
       S.remind = remind === true;
       if (!got) { S.state = 'missing'; window.__KPTU_MIND_MISSING__ = true; return 'missing'; }
       S.d = got; S.state = 'ready'; window.__KPTU_MIND_MISSING__ = false;
@@ -208,9 +217,10 @@ const closeAll = () => { while (S.layers.length) pop(); };
 
 // ── 저장(화면에 바로 + 서버 뒤 + 실패하면 되돌림) ──
 async function commit(apply, server, revert) {
+  const scope = scopeNow();
   apply(); render();
   try { const got = await server(); return got ?? true; }
-  catch (error) { revert(); render(); fail(error); return false; }
+  catch (error) { if (scope === scopeNow()) { revert(); render(); } fail(error); return false; }
 }
 const list = name => S.d[name];
 const swap = (name, id, row) => { S.d[name] = list(name).map(x => x.id === id ? row : x); };
@@ -276,7 +286,7 @@ async function wipeAll(anchor) {
   const text = n ? `마음챙김 칸에 적은 것 ${n}개${more ? ' 이상' : ''}를 모두 삭제해요. 되돌릴 수 없어요.` : '마음챙김 칸에 적은 것을 모두 삭제해요. 되돌릴 수 없어요.';
   if (!await askConfirm(anchor, {text, ok: '모두 삭제', danger: true})) return;
   try { await deleteAllMind(S.rt); } catch (error) { fail(error); return; }
-  closeAll(); S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; S.drafts = {pause: null, done: null}; S.remind = false;
+  closeAll(); S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; S.drafts = noDrafts(); S.remind = false;
   render(); notify('모두 삭제했어요'); window.dispatchEvent(new CustomEvent('kptu:mind-changed')); window.dispatchEvent(new CustomEvent('kptu:mind-remind', {detail: {on: false}}));
 }
 
@@ -293,7 +303,7 @@ function onInput(event) {
   }
   const L = top();
   if (!L) return;
-  if (L.t === 'review') { L[key] = event.target.value; return; }
+  if (L.t === 'review') { L[key] = event.target.value; if (L.edit) S.drafts.edits.set(L.id, L.text); return; }
   if (L.d) L.d[key] = event.target.value;
   if (L.t === 'pause') { const b = layerEl.querySelector('[data-mind="p-save"]'); if (b) b.disabled = !(L.d.said.trim() || L.d.reply.trim()); }
 }
@@ -346,23 +356,23 @@ async function onClick(event) {
     case 'p-save': {
       const row = pauseRow(L.d, now());
       if (!row) return;
-      const whenText = labelOf(WHEN, L.d.when), draft = L.d;
+      const whenText = labelOf(WHEN, L.d.when), draft = L.d, scope = scopeNow();
       S.drafts.pause = null;
       pop();
       const ok = await addTo('pauses', {id: uid(), ...row, outcome: null, final: '', helped: [], created_at: now().toISOString()}, {said: `넣어 뒀어요 · ${whenText} 뒤 다시 보기`});
       if (ok) window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
       // 저장 실패: 쓴 글을 버리지 않는다 — 초안을 되살리고, 다른 겹을 열지 않았으면 쓰던 겹을 다시 연다.
-      else if (S.state === 'ready' && !S.drafts.pause) { S.drafts.pause = draft; if (!S.layers.length) push({t: 'pause', d: draft}); }
+      else if (scope === scopeNow() && !S.drafts.pause) { S.drafts.pause = draft; if (!S.layers.length) push({t: 'pause', d: draft}); }
       return;
     }
     case 'r-out': { const p = pauseOf(); if (p) { await patch('pauses', p.id, {outcome: v, helped: [...(p.first || [])], updated_at: now().toISOString()}, {said: OUT[v]}); window.dispatchEvent(new CustomEvent('kptu:mind-changed')); } return; }
-    case 'r-edit': { const p = pauseOf(); if (!p) return; L.edit = true; L.text = p.outcome === 'edit' ? p.final : p.reply; break; }
-    case 'r-cancel': L.edit = false; break;
+    case 'r-edit': { const p = pauseOf(); if (!p) return; L.edit = true; L.text = S.drafts.edits.get(p.id) ?? (p.outcome === 'edit' ? p.final : p.reply); break; }
+    case 'r-cancel': L.edit = false; S.drafts.edits.delete(L.id); break;
     case 'r-edit-save': {
       const p = pauseOf(); if (!p) return;
       L.edit = false;
       const ok = await patch('pauses', p.id, {outcome: 'edit', final: String(L.text || '').trim().slice(0, MAX.reply), ...(p.outcome ? {} : {helped: [...(p.first || [])]}), updated_at: now().toISOString()}, {said: OUT.edit});
-      if (ok) window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
+      if (ok) { S.drafts.edits.delete(p.id); window.dispatchEvent(new CustomEvent('kptu:mind-changed')); }
       else if (S.layers.includes(L)) { L.edit = true; render(); } // 저장 실패: 고치던 글(L.text) 그대로 고치는 칸을 다시 연다
       return;
     }
@@ -376,11 +386,11 @@ async function onClick(event) {
       const t = layerEl.querySelector('#mindDid')?.value.trim().slice(0, MAX.did);
       const row = controlRow({...L.d, did: t ? [...L.d.did, t] : L.d.did}, now());
       if (!row) return;
-      const draft = {...L.d, did: t ? [...L.d.did, t] : L.d.did}, blank = {what: '', did: [], next: '', outside: ''};
+      const draft = {...L.d, did: t ? [...L.d.did, t] : L.d.did}, blank = {what: '', did: [], next: '', outside: ''}, scope = scopeNow();
       L.d = S.drafts.done = blank;
       const ok = await addTo('controls', {id: uid(), ...row, created_at: now().toISOString()}, {said: '적어 뒀어요'});
       // 저장 실패: 쓴 글을 버리지 않는다 — 그사이 새로 적기 시작하지 않았으면 칸에 되살린다.
-      if (!ok && S.state === 'ready' && S.drafts.done === blank && !blank.what && !blank.did.length && !blank.next && !blank.outside) { Object.assign(blank, draft); render(); }
+      if (!ok && scope === scopeNow() && S.drafts.done === blank && !blank.what && !blank.did.length && !blank.next && !blank.outside) { Object.assign(blank, draft); render(); }
       return;
     }
     case 'c-del': void removeRow('controls', v); return;
@@ -435,9 +445,10 @@ window.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !top() || document.querySelector('dialog[open], .kptu-ask')) return;
   event.preventDefault(); pop();
 });
-// 다른 화면으로 가면 겹을 닫는다(겹은 보던 화면 위의 한 겹이다). 로그인이 바뀌면 받은 것을 버린다.
+// 다른 화면으로 가면 겹을 닫는다(겹은 보던 화면 위의 한 겹이다). 로그인한 사람·작업공간이 바뀌면 받은 것을 버린다.
+// 이 알림은 같은 사람의 로그인 이어 가기(약 1시간마다)에도 온다 — 그때는 쓰던 글·열린 겹을 그대로 둔다.
 window.addEventListener('kptu:view-changed', event => { if (S.layers.length) closeAll(); if (event.detail?.view === 'mind') leaveIfMissing(); });
-window.addEventListener('kptu:session-changed', () => { closeAll(); S.drafts = {pause: null, done: null}; S.state = 'idle'; S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; });
+window.addEventListener('kptu:session-changed', () => { if (S.scope === scopeNow()) return; S.scope = scopeNow(); S.drafts = noDrafts(); closeAll(); S.state = 'idle'; S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; if (S.scope.split(':')[1] && window.KPTURouter?.current === 'mind') void enterMind(); else renderHome(); });
 // 화면 불러오기(view-loader mind)가 기다리는 첫 그림 약속: life.js가 만든 자리에 붙고, 자료를 다 받은 뒤 한 번 그린다.
 const firstBox = typeof document !== 'undefined' ? document.querySelector('#mindView [data-life-mind]') : null;
 window.__KPTU_MIND_READY__ = firstBox ? (mountMind(firstBox), load().then(() => { renderHome(); })) : null;
