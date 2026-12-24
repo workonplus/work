@@ -39,6 +39,7 @@ export const CATEGORIES = Object.freeze([
     { name: 'app_note_folders', label: '노트 폴더', ...ws },
     { name: 'app_note_timeline', label: '노트 날짜 기록(식물 등)', ...ws },
     { name: 'app_note_templates', label: '노트 틀', ...ws },
+    { name: 'app_note_prop_templates', label: '노트 속성 틀', ...ws }, // 표가 아직 없으면 handler가 건너뜀
     { name: 'app_note_boards', label: '보드', ...ws },
     { name: 'app_note_board_folders', label: '보드 폴더', ...ws },
     { name: 'app_note_board_links', label: '보드 선', ...ws },
