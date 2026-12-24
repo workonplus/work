@@ -22,7 +22,7 @@ async function open(page,{width=412,features=FEATURES,rows=[hint(2,{field:'signe
       if(r.request().method()!=='GET'){state.caseWrites++;return r.fulfill({status:403,json:{}});}
       return r.fulfill({json:[{id:CASE,title:'2026 임금교섭',organization_id:ORG}]});
     });
-    await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_suborganizations'&&u.search.includes(`id=in.(${ORG})`),r=>r.fulfill({json:[{id:ORG,name:'가상지부'}]}));
+    await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_suborganizations'&&decodeURIComponent(u.search).includes(`id=in.(${ORG})`),r=>r.fulfill({json:[{id:ORG,name:'가상지부'}]}));
     await page.route(u=>u.origin===SB&&/\/rest\/v1\/rpc\/app_bargaining_hint_(apply|undo)$/.test(u.pathname),r=>{
       const name=new URL(r.request().url()).pathname.split('/').pop(),body=r.request().postDataJSON();state.rpc.push([name,body]);
       const out=name.endsWith('apply')?state.apply():{ok:true};
