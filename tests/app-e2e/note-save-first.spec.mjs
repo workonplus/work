@@ -157,6 +157,37 @@ test('글 저장이 실패하면 큰 창은 닫히지 않고 파일도 보내지
   expect(f.writes.filter(w => w.method === 'POST')).toHaveLength(1);
 });
 
+// 글이 저장돼 창이 닫힌 뒤 그 노트를 다시 읽어 목록에 올리는 뒷일(읽기 답을 기다리는 동안)은 다른 화면으로 가는 것을 막지 않는다.
+// 막던 때는 [저장] 직후 누른 다른 화면이 말없이 무시됐다(아래 '늦게 온 뒤로가기' 시험이 여러 번 돌리기에서 드물게 떨어진 원인: 읽기 답보다 이동이 먼저).
+for (const width of [412, 1280]) {
+  test(`새 노트 [저장] 직후 다른 화면: 저장한 노트를 다시 읽는 중에도 바로 옮겨지고, 그 노트는 목록에만 오른다 ${width}`, async ({page}) => {
+    const f = await fixture(page, width);
+    await page.evaluate(() => window.KPTUViewLoader.load('files'));
+    // 방금 만든 노트를 다시 읽는 요청(id=eq.new-1)을 풀어 줄 때까지 잡아 둔다.
+    let open, asked; const held = new Promise(r => { open = r; }), came = new Promise(r => { asked = r; });
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes' && u.searchParams.get('id') === 'eq.new-1', async r => { if (r.request().method() !== 'GET') return r.fallback(); asked(); await held; return r.fallback(); });
+    const win = await openNew(page);
+    await win.locator('[data-edw-title]').fill('현장 점검 메모');
+    await win.locator('[data-edw-save]').click();
+    await expect(edWin(page)).toHaveCount(0);
+    await came; // 다시 읽기를 보냈고 답은 아직 없다
+    expect(await page.evaluate(() => window.KPTURouter.go('files', {source: 'menu'}))).toBe(true);
+    await expect(page.locator('#filesView')).toBeVisible();
+    const at = await page.evaluate(() => window.navigation.currentEntry.index);
+    open();
+    // 답이 와 목록에 오른 뒤에도(줄이 생김) 파일 화면 그대로이고, 기록 칸도 늘지 않는다(다른 화면에서 노트를 열지 않는다).
+    await expect(page.locator('[data-note-row="new-1"]')).toBeAttached();
+    await expect(page.locator('#filesView')).toBeVisible();
+    expect(await page.evaluate(() => [window.KPTURouter.current, window.navigation.currentEntry.index])).toEqual(['files', at]);
+    await page.evaluate(() => window.KPTURouter.go('basket', {source: 'menu', sub: 'note'}));
+    await expect(page.locator('[data-note-row="new-1"]')).toBeVisible();
+    await expect(page.locator('[data-note-detail]')).toBeHidden();
+    expect(await page.evaluate(() => window.navigation.currentEntry.index)).toBe(at + 1);
+    expect(f.writes.filter(w => w.method === 'POST')).toHaveLength(1);
+    expect(f.errors).toEqual([]);
+  });
+}
+
 // 저장하고 닫힌 창은 자기 기록 칸을 지우려 뒤로가기를 부른다. 그 뒤로가기가 늦게 와도, 그사이 간 화면을 노트로 되돌리지 않는다(되돌리던 것: PR #5037 발견 6번).
 for (const width of [412, 1280]) for (const how of ['api', 'menu', 'openFrom']) {
   test(`새 노트 [저장] 직후 다른 화면: 늦게 온 뒤로가기가 노트로 되돌리지 않는다 ${width} ${how}`, async ({page}) => {

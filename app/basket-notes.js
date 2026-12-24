@@ -225,7 +225,7 @@ function showToast(message) {
   toast.textContent = message; kptuHoldToast(toast);
 }
 export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = () => {}, onMovedToBasket = () => {}, takeFirstRead = () => null}) {
-  let linkOpen = false, notes = [], links = [], selected = null, editing = false, fieldLoading = false, busy = false, epoch = 0, query = '', loaded = false, bigWriter = null, pendingOpen = null, pendingFolder = null;
+  let linkOpen = false, notes = [], links = [], selected = null, editing = false, fieldLoading = false, busy = false, placing = false, epoch = 0, query = '', loaded = false, bigWriter = null, pendingOpen = null, pendingFolder = null;
   // BUG-뒤로가기: an openSet note is one router layer, so Back returns to the list at the same scroll.
   let layer = null, listScroll = 0;
   // 요청 4855번: 수정 화면은 읽던 노트 위의 한 겹이다 — 뒤로가기·‹ 한 번 = 읽던 그 노트의 읽던 자리, 한 번 더 = 들어왔던 곳. 수정이 끝나는 길(dropField)이 겹을 돌려준다.
@@ -3565,7 +3565,10 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 빠른 입력칸 [추가]는 만든 줄 전체를, 큰 창은 id만 넘긴다 — id만 왔으면 그 한 줄만 서버에서 읽는다. 목록을 아직 못 읽었거나 줄을 못 읽으면 전처럼 다시 읽는다.
   async function putNewNote(saved, into, owner, openIt = true) {
     let row = saved?.workspace_id ? saved : null, failed = false;
-    busy = true;
+    // 글은 이미 저장됐다. 아래는 그 노트를 다시 읽어 목록·폴더에 올리는 뒷일이라, 이 화면 안의 다른 일만 잠깐 막고(busy) 다른 화면으로 가는 것은 막지 않는다(placing).
+    // 막으면 [저장] 직후 누른 다른 화면이 말없이 무시됐다(읽기 답이 올 때까지). 떠난 뒤에 끝나면 목록에만 올리고 노트를 열지 않는다(아래 here).
+    busy = true; placing = true;
+    const here = () => window.KPTURouter?.current === 'basket';
     try {
       if (into) {
         try { const meta = await setNoteFolderRef(saved, folderById(into), rt); if (row && meta) row = mergeNote(row, {metadata:meta.metadata, updated_at:meta.updated_at}); }
@@ -3573,8 +3576,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       }
       if (!row && owner === scope()) row = await readNoteDoc(saved.id, rt).catch(() => null);
       if (into && !failed && row?.updated_at && owner === scope()) row = await fillAutoNumbers(row, into);
-    } finally { busy = false; }
+    } finally { busy = false; placing = false; }
     if (owner !== scope()) return;
+    openIt = openIt && here();
     if (failed) folderSay(`노트는 저장했지만 '${folderName(into) || ''}' 폴더에 넣지 못했어요. 노트 ⋯의 [폴더로 옮기기]로 옮겨 주세요.`);
     if (!row || !loaded) { if (openIt) pendingOpen = saved.id; void refresh(); return; }
     takeNote(row, {reveal:true});
@@ -4571,6 +4575,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     close,
     reset() { pendingFolder = null; closeMenu(); closePropsEditor(); boards.reset(); boardLinks.reset(); board?.closeMenu(); newsMarks.reset(); if (folderSheetOpen()) closeFolderSheet(); addPick = null; endSelect(); at = null; openSet = new Set(); paneOpen = new Set(); moreSet = new Set(); recentAll = false; treeScroll = null; { const l = folderLayer; folderLayer = null; l?.close(); } folders = []; foldersReady = false; folderSay(''); endQuoteTrip(); releaseSubLayers(); const openedLayer = layer; layer = null; pageOwnsScroll(false); openedLayer?.close(); ++epoch; bigWriter?.close({silent:true}); bigWriter = null; dropField(); selected = null; sendWhere(null); editing = false; busy = false; manual.reset(); noteComments.reset(); resetMemos(); tagSel = []; tagTouched = false; readPick = null; editPick = null; memoGroup = ''; hlGroup = ''; calMonth = monthNow(); calDay = ''; notes = []; lifeNotes = []; links = []; loaded = false; waiting = false; bodies.reset(); bodiesFailed = false; sideKnown.clear(); sideRun = {}; linksKnown = false; linkOne.clear(); ++linkRun; ++openAsk; marksRun = 0; query = ''; noteTrash.reset(); mirrorPlaces.clear(); tied = null; tiedFor = ''; detail.replaceChildren(); placeDetail(); findText = ''; refreshScreenFind(); host.querySelector('[data-note-rows]').replaceChildren(); status.textContent = ''; onOpenChange(false); },
     isBusy: () => busy,
+    holdsLeave: () => busy && !placing, // 다른 화면으로 가는 것을 막을 일(저장·옮기기 중). 이미 저장한 새 노트를 목록에 올리는 뒷일은 막지 않는다
     isUploading: () => fileQueue.any(), // 뒤에서 노트 첨부를 올리는 중(최신화 전에 막는 데 쓴다)
     hasDraft: () => textDirty() || (!!selected && (manual.hasDraft() || noteComments.hasDraft())),
     isOpen: () => !!selected,
