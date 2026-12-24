@@ -154,6 +154,8 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     && f !== '20261226030000_tg_bot_reading_add.sql'
     && f !== '20261226040000_tg_bot_life.sql'
     && f !== '20261226050000_tgb_report_add.sql'
+    // 봇 지난 약속 단추 열기(20261226060000_tgb_commitment_close_open — 봇 쓰기 도구 함수만 다시 만듦, 시험은 그 migration의 DB 시험).
+    && f !== '20261226060000_tgb_commitment_close_open.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });

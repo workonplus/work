@@ -1,7 +1,7 @@
 begin;
 -- 20261226180000_agreement_mcp_read의 짝 되돌리기(SQL Editor·폰 경로 C 전용). 새 쿼리 창(+)에서 실행한다.
 -- 먼저 docs/ops/mcp-claude-agreement-guard.rollback.sql로 요청 전 함수(L1) 목록을 되돌린 뒤 실행한다(안 그러면 목록에 없는 함수 이름이 남는다 — 해는 없지만 순서를 지킨다).
--- 되돌리는 것: 읽기 함수 셋·도우미 다섯 삭제, 문지기를 봇 판(20261226000000_tg_bot_db) 원문으로, 도구 이름 검사를 봇 판 36개로, 기록 1행.
+-- 되돌리는 것: 읽기 함수 셋·도우미 다섯 삭제, 교섭 건 읽기 도우미 둘을 20261216220000 원문으로, 문지기를 봇 판(20261226000000_tg_bot_db) 원문으로, 도구 이름 검사를 봇 판 36개로, 기록 1행.
 -- 호출 기록에 합의서 도구 이름이 한 줄이라도 있으면 멈춘다(검사를 좁힐 수 없다) — 그때는 그 기록 줄을 먼저 지운 뒤(기록 표 정리 절차) 다시 실행하거나, 되돌리지 말고 기능을 끈다.
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
@@ -153,6 +153,105 @@ end
 $$;
 revoke all on function private.app_mcp_gate(text) from public, anon, service_role;
 grant execute on function private.app_mcp_gate(text) to authenticated;
+
+create or replace function private.app_mcp_bargain_row(p_case_id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  c public.app_bargaining_cases%rowtype;
+  v_org text;
+  v_last record;
+  v_conclude date;
+  v_warn jsonb := '[]'::jsonb;
+  v_bad text[] := '{}';
+  v_names text[] := array['요구안 전달', '1차 본교섭', '결렬', '쟁의권 확보', '잠정합의', '조인'];
+  v_days date[];
+  v_files jsonb;
+  i integer;
+  j integer;
+begin
+  select * into c from public.app_bargaining_cases b where b.id = p_case_id;
+  if c.id is null then
+    return null;
+  end if;
+  select o.name into v_org from public.app_suborganizations o where o.id = c.organization_id;
+  select r.round, r.voted, r.yes, r.result into v_last from public.app_bargaining_ratifications r where r.case_id = c.id order by r.round desc limit 1;
+  select pg_catalog.min(m.issued_on) into v_conclude from public.app_bargaining_mandates m where m.case_id = c.id and m.kind = 'conclude' and m.issued_on is not null;
+  if c.signed_on is not null and v_conclude is not null and c.signed_on < v_conclude then
+    v_warn := v_warn || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('key', 'signed-before-mandate',
+      'text', pg_catalog.format('조인일(%s.%s)이 체결권 위임장 날짜(%s.%s)보다 빨라요.',
+        pg_catalog.date_part('month', c.signed_on)::int, pg_catalog.date_part('day', c.signed_on)::int,
+        pg_catalog.date_part('month', v_conclude)::int, pg_catalog.date_part('day', v_conclude)::int)));
+  end if;
+  v_days := array[c.demand_sent_on, c.first_session_on, c.broke_off_on, c.strike_right_on, c.tentative_on, c.signed_on];
+  for i in 1..6 loop
+    for j in (i + 1)..6 loop
+      if v_days[i] is not null and v_days[j] is not null and v_days[j] < v_days[i] then
+        if not (v_names[i] = any (v_bad)) then v_bad := v_bad || v_names[i]; end if;
+        if not (v_names[j] = any (v_bad)) then v_bad := v_bad || v_names[j]; end if;
+      end if;
+    end loop;
+  end loop;
+  if pg_catalog.cardinality(v_bad) > 0 then
+    select pg_catalog.array_agg(n order by pg_catalog.array_position(v_names, n)) into v_bad from pg_catalog.unnest(v_bad) n;
+    v_warn := v_warn || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('key', 'date-order',
+      'text', '날짜 순서가 어긋나요: ' || pg_catalog.array_to_string(v_bad, ' · ')));
+  end if;
+  select coalesce(pg_catalog.jsonb_object_agg(k.file_kind, k.n), '{}'::jsonb) into v_files
+    from (select f.file_kind, pg_catalog.count(*)::int n from public.app_bargaining_case_files f where f.case_id = c.id group by f.file_kind) k;
+  return pg_catalog.jsonb_build_object(
+    'type', 'bargaining_case', 'id', c.id,
+    'organization', pg_catalog.jsonb_build_object('id', c.organization_id, 'name', private.app_mcp_clip(v_org, 100)),
+    'title', private.app_mcp_clip(c.title, 60), 'year', c.year,
+    'kind', case c.kind when 'wage' then '임협' when 'collective' then '단협' when 'supplement' then '보충협약' when 'subcontract' then '원하청' end,
+    'counterpart', private.app_mcp_clip(c.counterpart, 80),
+    'status', case c.status when 'preparing' then '준비중' when 'bargaining' then '교섭진행중' when 'tentative' then '잠정합의' when 'concluded' then '체결' end,
+    'start_day', coalesce(c.first_session_on, c.demand_sent_on), 'tentative_on', c.tentative_on, 'signed_on', c.signed_on,
+    'approval_rate', case when v_last.voted > 0 and v_last.yes is not null then pg_catalog.round(v_last.yes::numeric * 100 / v_last.voted, 1) end,
+    'last_round', case when v_last.round is not null then pg_catalog.jsonb_build_object('round', v_last.round,
+      'result', case v_last.result when 'passed' then '가결' when 'failed' then '부결' end) end,
+    'valid_from', c.valid_from, 'valid_to', c.valid_to,
+    'demand_summary', private.app_mcp_clip(c.demand_summary, 1000), 'employer_summary', private.app_mcp_clip(c.employer_summary, 1000),
+    'agreed_summary', private.app_mcp_clip(c.agreed_summary, 1000),
+    'warnings', v_warn, 'file_counts', v_files);
+end
+$$;
+revoke all on function private.app_mcp_bargain_row(uuid) from public, anon, service_role;
+grant execute on function private.app_mcp_bargain_row(uuid) to authenticated;
+
+create or replace function private.app_mcp_bargain_code(p_text text, p_what text)
+returns text
+language plpgsql
+immutable
+security invoker
+set search_path = ''
+as $$
+declare
+  v text := private.app_mcp_arg(p_text, 20);
+  r text;
+begin
+  if v is null then
+    return null;
+  end if;
+  if p_what = 'kind' then
+    r := case v when '임협' then 'wage' when '단협' then 'collective' when '보충협약' then 'supplement' when '원하청' then 'subcontract'
+                when 'wage' then 'wage' when 'collective' then 'collective' when 'supplement' then 'supplement' when 'subcontract' then 'subcontract' end;
+  else
+    r := case v when '준비중' then 'preparing' when '교섭진행중' then 'bargaining' when '잠정합의' then 'tentative' when '체결' then 'concluded'
+                when 'preparing' then 'preparing' when 'bargaining' then 'bargaining' when 'tentative' then 'tentative' when 'concluded' then 'concluded' end;
+  end if;
+  if r is null then
+    raise exception using errcode = '22023', message = 'BAD_INPUT';
+  end if;
+  return r;
+end
+$$;
+revoke all on function private.app_mcp_bargain_code(text, text) from public, anon, service_role;
+grant execute on function private.app_mcp_bargain_code(text, text) to authenticated;
 
 delete from supabase_migrations.schema_migrations where version = '20261226180000' and name = 'agreement_mcp_read';
 commit;

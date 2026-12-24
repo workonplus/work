@@ -192,7 +192,7 @@ export const TOOLS = Object.freeze([
       properties: {
         organization: str(50, '조직 이름 또는 WORK ON+ ID'),
         year: { type: 'integer', minimum: 2000, maximum: 2100, description: '연도' },
-        kind: { type: 'string', enum: ['임협', '단협', '보충협약', '원하청'], description: '교섭 구분' },
+        kind: { type: 'string', enum: ['임협', '단협', '보충협약', '원하청', '별도 합의'], description: '교섭 구분' },
         status: { type: 'string', enum: ['준비중', '교섭진행중', '잠정합의', '체결'], description: '진행상황' },
         limit: { type: 'integer', minimum: 1, maximum: 50, description: '최대 건수(기본 20)' },
       },

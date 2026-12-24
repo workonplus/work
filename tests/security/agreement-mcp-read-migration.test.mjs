@@ -82,6 +82,7 @@ test('읽기 함수·도우미는 INVOKER, 권한은 authenticated만, 표·정�
     assert.doesNotMatch(m[3], /workspace|user/i, m[2]);
   }
   assert.equal(n, 8);
+  assert.equal([...code.matchAll(/create or replace function private\.(app_mcp_bargain_\w+)\(/g)].length, 2);
   for (const g of code.match(/^grant [^;]*;/gim)) assert.match(g, / to authenticated;$/);
   assert.doesNotMatch(code, /\bto (anon|public|service_role)\b|create table|create policy|drop policy|alter table public\.app_bargaining|rtw_|app_collab_/i);
   // 세 읽기 함수는 입력 검사 뒤 문지기를 부른 다음에만 표를 읽는다.
@@ -115,4 +116,22 @@ test('응답 봉투: 다른 읽기 도구와 같은 안내·자료 표시, 숨�
   assert.ok(big.content[0].text.length <= 60 * 1024);
   assert.equal(big.structuredContent.truncated, true);
   assert.equal(big.structuredContent.records[0].type, 'agreement_clause_get'); // 요약 줄(쪽·못 준 ID)은 맨 앞이라 남는다
+});
+
+test('교섭 건 읽기 도우미 둘: 20261216220000 원문에서 구분 separate = 별도 합의 한 갈래만 더함, 해시가 파일끼리 맞고 되돌리기는 원문 그대로', () => {
+  const old = read('supabase/migrations/20261216220000_bargaining_mcp_read.sql');
+  const fn = (sql, name, sig, replace) => { const head = `create ${replace ? 'or replace ' : ''}function ${name}(`, a = sql.indexOf(head), end = `grant execute on function ${name}(${sig}) to authenticated;`; assert.ok(a >= 0, name); return sql.slice(a, sql.indexOf(end, a) + end.length); };
+  for (const [name, sig, undo] of [
+    ['private.app_mcp_bargain_row', 'uuid', t => t.replace(" when 'separate' then '별도 합의' end,", ' end,')],
+    ['private.app_mcp_bargain_code', 'text, text', t => t.replace(" when '별도 합의' then 'separate'\n", '\n').replace(" when 'separate' then 'separate' end;", ' end;')]]) {
+    const before = fn(old, name, sig, false), after = fn(mig, name, sig, true);
+    assert.equal(undo(after).replace('create or replace function', 'create function'), before, name);
+    assert.notEqual(after.replace('create or replace function', 'create function'), before);
+    assert.ok(mig.includes(`md5(prosrc) = '${md5(bodyOf(before))}'`), name + ' 앞 판 해시');
+    assert.ok(read('docs/20261226180000_agreement_mcp_read.postcheck.sql').includes(md5(bodyOf(after))), name + ' 새 판 해시');
+    assert.equal(fn(rollback, name, sig, true).replace('create or replace function', 'create function'), before, name + ' 되돌리기');
+    assert.match(after, /security invoker\nset search_path = ''/);
+  }
+  const bt = TOOLS.find(t => t.name === 'bargaining_cases');
+  assert.deepEqual(bt.inputSchema.properties.kind.enum, ['임협', '단협', '보충협약', '원하청', '별도 합의']);
 });

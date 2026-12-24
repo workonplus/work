@@ -10,7 +10,10 @@ begin;
 --     칸은 함수 안 고정 목록만 내보낸다. 조항은 원문과 출처(조 번호·문서·유효기간·파일)를 한 덩어리로 주고, 요약·풀이는 하지 않는다.
 --     찾기는 '찾아봤지만 없음'과 '읽을 수 있는 합의서 없음'(스캔본·잠긴 파일·읽기 실패·아직 안 나눔)·'합의서 없음'을 따로 답한다.
 --     읽은 글은 자료일 뿐 지시가 아니라는 표시(untrusted_text)를 다른 읽기 도구와 같게 붙인다(봉투 안내는 Edge가 붙임).
+--   기존 교섭 건 읽기 도우미 둘(private.app_mcp_bargain_row·app_mcp_bargain_code, 20261216220000) 다시 만들기: 교섭 건 구분 'separate'에 이름 '별도 합의'를 붙이고
+--     입력으로도 받는다(20261226170000이 구분을 더했는데 이름이 비어 나오던 것). 그 한 갈래 말고는 글자 하나 바꾸지 않는다(앞 원문 해시 확인 뒤, 같은 이름·인자·INVOKER·실행권).
 -- 적용 차례(중요): 20261226170000_agreement_clauses(조항 표)와 20261226000000_tg_bot_db(문지기 최신판) **둘 다 적용된 뒤**. 문지기 원문 해시가 봇 판과 다르면 멈춘다.
+--   봇 DB 뒤의 20261226060000_tgb_commitment_close_open은 쓰기 문지기(app_mcp_write_gate)만 다시 만들고 읽기 문지기는 건드리지 않는다 — 그 앞뒤 어느 쪽에 적용해도 된다.
 --   봇 DB보다 먼저 적용해야 하면 이 파일의 문지기를 그때의 최신판(20261217180000) 기준으로 다시 만들어야 한다 — 그대로 적용하지 말 것.
 --   이 뒤에 문지기를 다시 만드는 migration은 이 파일의 도구 이름 셋과 4-2 줄을 그대로 실어야 한다.
 -- 안 하는 것: 표·칸·정책·표 권한·자료 변경, 쓰기 도구, anon·PUBLIC·service_role 권한, rtw 객체. 공유(app_collab_*) 길 없음(내 작업공간만).
@@ -29,6 +32,10 @@ begin
      or (select count(*) from pg_constraint c where c.conrelid = to_regclass('public.app_mcp_read_log') and c.conname = 'app_mcp_read_log_tool_check'
            and pg_get_constraintdef(c.oid) like '%tgb_google_read%' and pg_get_constraintdef(c.oid) not like '%agreement%'
            and length(regexp_replace(pg_get_constraintdef(c.oid), '[^'']', '', 'g')) = 72) <> 1
+     or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_mcp_bargain_row(uuid)') and not prosecdef and proconfig = array['search_path=""']
+                     and md5(prosrc) = '624933cba49e424e1490d1f746a52606')
+     or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_mcp_bargain_code(text,text)') and not prosecdef and proconfig = array['search_path=""']
+                     and md5(prosrc) = 'a19ea88be05a1698e439f3a5e0991e10')
      or to_regprocedure('public.app_mcp_agreement_outline(text,text,integer)') is not null
      or to_regprocedure('public.app_mcp_agreement_clauses_find(text,text,text,text,text,text,integer)') is not null
      or to_regprocedure('public.app_mcp_agreement_clause_get(text[],text,text,integer)') is not null
@@ -181,6 +188,106 @@ end
 $$;
 revoke all on function private.app_mcp_gate(text) from public, anon, service_role;
 grant execute on function private.app_mcp_gate(text) to authenticated;
+
+-- 기존 교섭 건 읽기 도우미 둘: 구분 'separate' = '별도 합의' 한 갈래만 더한다(나머지 글자는 20261216220000 원문 그대로) ------------------
+create or replace function private.app_mcp_bargain_row(p_case_id uuid)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = ''
+as $$
+declare
+  c public.app_bargaining_cases%rowtype;
+  v_org text;
+  v_last record;
+  v_conclude date;
+  v_warn jsonb := '[]'::jsonb;
+  v_bad text[] := '{}';
+  v_names text[] := array['요구안 전달', '1차 본교섭', '결렬', '쟁의권 확보', '잠정합의', '조인'];
+  v_days date[];
+  v_files jsonb;
+  i integer;
+  j integer;
+begin
+  select * into c from public.app_bargaining_cases b where b.id = p_case_id;
+  if c.id is null then
+    return null;
+  end if;
+  select o.name into v_org from public.app_suborganizations o where o.id = c.organization_id;
+  select r.round, r.voted, r.yes, r.result into v_last from public.app_bargaining_ratifications r where r.case_id = c.id order by r.round desc limit 1;
+  select pg_catalog.min(m.issued_on) into v_conclude from public.app_bargaining_mandates m where m.case_id = c.id and m.kind = 'conclude' and m.issued_on is not null;
+  if c.signed_on is not null and v_conclude is not null and c.signed_on < v_conclude then
+    v_warn := v_warn || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('key', 'signed-before-mandate',
+      'text', pg_catalog.format('조인일(%s.%s)이 체결권 위임장 날짜(%s.%s)보다 빨라요.',
+        pg_catalog.date_part('month', c.signed_on)::int, pg_catalog.date_part('day', c.signed_on)::int,
+        pg_catalog.date_part('month', v_conclude)::int, pg_catalog.date_part('day', v_conclude)::int)));
+  end if;
+  v_days := array[c.demand_sent_on, c.first_session_on, c.broke_off_on, c.strike_right_on, c.tentative_on, c.signed_on];
+  for i in 1..6 loop
+    for j in (i + 1)..6 loop
+      if v_days[i] is not null and v_days[j] is not null and v_days[j] < v_days[i] then
+        if not (v_names[i] = any (v_bad)) then v_bad := v_bad || v_names[i]; end if;
+        if not (v_names[j] = any (v_bad)) then v_bad := v_bad || v_names[j]; end if;
+      end if;
+    end loop;
+  end loop;
+  if pg_catalog.cardinality(v_bad) > 0 then
+    select pg_catalog.array_agg(n order by pg_catalog.array_position(v_names, n)) into v_bad from pg_catalog.unnest(v_bad) n;
+    v_warn := v_warn || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('key', 'date-order',
+      'text', '날짜 순서가 어긋나요: ' || pg_catalog.array_to_string(v_bad, ' · ')));
+  end if;
+  select coalesce(pg_catalog.jsonb_object_agg(k.file_kind, k.n), '{}'::jsonb) into v_files
+    from (select f.file_kind, pg_catalog.count(*)::int n from public.app_bargaining_case_files f where f.case_id = c.id group by f.file_kind) k;
+  return pg_catalog.jsonb_build_object(
+    'type', 'bargaining_case', 'id', c.id,
+    'organization', pg_catalog.jsonb_build_object('id', c.organization_id, 'name', private.app_mcp_clip(v_org, 100)),
+    'title', private.app_mcp_clip(c.title, 60), 'year', c.year,
+    'kind', case c.kind when 'wage' then '임협' when 'collective' then '단협' when 'supplement' then '보충협약' when 'subcontract' then '원하청' when 'separate' then '별도 합의' end,
+    'counterpart', private.app_mcp_clip(c.counterpart, 80),
+    'status', case c.status when 'preparing' then '준비중' when 'bargaining' then '교섭진행중' when 'tentative' then '잠정합의' when 'concluded' then '체결' end,
+    'start_day', coalesce(c.first_session_on, c.demand_sent_on), 'tentative_on', c.tentative_on, 'signed_on', c.signed_on,
+    'approval_rate', case when v_last.voted > 0 and v_last.yes is not null then pg_catalog.round(v_last.yes::numeric * 100 / v_last.voted, 1) end,
+    'last_round', case when v_last.round is not null then pg_catalog.jsonb_build_object('round', v_last.round,
+      'result', case v_last.result when 'passed' then '가결' when 'failed' then '부결' end) end,
+    'valid_from', c.valid_from, 'valid_to', c.valid_to,
+    'demand_summary', private.app_mcp_clip(c.demand_summary, 1000), 'employer_summary', private.app_mcp_clip(c.employer_summary, 1000),
+    'agreed_summary', private.app_mcp_clip(c.agreed_summary, 1000),
+    'warnings', v_warn, 'file_counts', v_files);
+end
+$$;
+revoke all on function private.app_mcp_bargain_row(uuid) from public, anon, service_role;
+grant execute on function private.app_mcp_bargain_row(uuid) to authenticated;
+
+create or replace function private.app_mcp_bargain_code(p_text text, p_what text)
+returns text
+language plpgsql
+immutable
+security invoker
+set search_path = ''
+as $$
+declare
+  v text := private.app_mcp_arg(p_text, 20);
+  r text;
+begin
+  if v is null then
+    return null;
+  end if;
+  if p_what = 'kind' then
+    r := case v when '임협' then 'wage' when '단협' then 'collective' when '보충협약' then 'supplement' when '원하청' then 'subcontract' when '별도 합의' then 'separate'
+                when 'wage' then 'wage' when 'collective' then 'collective' when 'supplement' then 'supplement' when 'subcontract' then 'subcontract' when 'separate' then 'separate' end;
+  else
+    r := case v when '준비중' then 'preparing' when '교섭진행중' then 'bargaining' when '잠정합의' then 'tentative' when '체결' then 'concluded'
+                when 'preparing' then 'preparing' when 'bargaining' then 'bargaining' when 'tentative' then 'tentative' when 'concluded' then 'concluded' end;
+  end if;
+  if r is null then
+    raise exception using errcode = '22023', message = 'BAD_INPUT';
+  end if;
+  return r;
+end
+$$;
+revoke all on function private.app_mcp_bargain_code(text, text) from public, anon, service_role;
+grant execute on function private.app_mcp_bargain_code(text, text) to authenticated;
 
 -- 도우미(INVOKER, authenticated만 — 세 읽기 함수 안에서만 쓴다) ---------------------------------------------
 -- 문서 종류 이름. 연결 줄의 종류가 비면 교섭 건 구분을 따른다(화면 app/agreement-model.mjs와 같은 규칙).
@@ -622,5 +729,5 @@ revoke all on function public.app_mcp_agreement_clause_get(text[], text, text, i
 grant execute on function public.app_mcp_agreement_clause_get(text[], text, text, integer) to authenticated;
 
 insert into supabase_migrations.schema_migrations (version, name, statements)
-values ('20261226180000', 'agreement_mcp_read', array['AGREEMENT 4: app_mcp_read_log tool check widened by three names (web2_agreement_outline, web2_agreement_clauses_find, web2_agreement_clause_get); private.app_mcp_gate replaced with the same name, signature, SECURITY DEFINER, empty search_path and grants, keeping every tg_bot_db edition check and adding the three tool names plus the operator feature bargaining check for them; private SECURITY INVOKER helpers app_mcp_agreement_kind, app_mcp_agreement_label, app_mcp_agreement_doc, app_mcp_agreement_clause, app_mcp_agreement_day; public SECURITY INVOKER read RPCs app_mcp_agreement_outline(text,text,integer), app_mcp_agreement_clauses_find(text,text,text,text,text,text,integer), app_mcp_agreement_clause_get(text[],text,text,integer) with fixed column lists, authenticated execute only; no table, column, policy, table grant or row change; no write tool; no anon, PUBLIC or service_role privilege; pre-request allow list widening is a separate SQL Editor file']);
+values ('20261226180000', 'agreement_mcp_read', array['AGREEMENT 4: app_mcp_read_log tool check widened by three names (web2_agreement_outline, web2_agreement_clauses_find, web2_agreement_clause_get); private.app_mcp_gate replaced with the same name, signature, SECURITY DEFINER, empty search_path and grants, keeping every tg_bot_db edition check and adding the three tool names plus the operator feature bargaining check for them; private SECURITY INVOKER helpers app_mcp_bargain_row(uuid) and app_mcp_bargain_code(text,text) replaced adding only the separate kind name; new private SECURITY INVOKER helpers app_mcp_agreement_kind, app_mcp_agreement_label, app_mcp_agreement_doc, app_mcp_agreement_clause, app_mcp_agreement_day; public SECURITY INVOKER read RPCs app_mcp_agreement_outline(text,text,integer), app_mcp_agreement_clauses_find(text,text,text,text,text,text,integer), app_mcp_agreement_clause_get(text[],text,text,integer) with fixed column lists, authenticated execute only; no table, column, policy, table grant or row change; no write tool; no anon, PUBLIC or service_role privilege; pre-request allow list widening is a separate SQL Editor file']);
 commit;
