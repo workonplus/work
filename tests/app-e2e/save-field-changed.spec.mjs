@@ -36,6 +36,17 @@ test('사업영역 ⋯ 메뉴: 연 채로 상세 자료가 다시 와도 닫히�
   await expect(page.locator('#ps3Body > [data-before]')).toHaveCount(0);
   await expect(more).toHaveAttribute('open','');await edit.click();await expect(page.locator('#ps3CreateModal')).toBeVisible();expect(db.errors).toEqual([]);
 });
+// 저장 뒤처럼 메뉴 글자가 바뀌어 다시 그려질 때도 같다: 막 연 메뉴가 닫히면 [수정]을 누를 수 없었다(여러 번 돌리기에서 드물게 30초 초과).
+test('사업영역 ⋯ 메뉴: 연 채로 메뉴 내용이 바뀌어 다시 그려져도 닫히지 않고 새 내용을 보인다',async({page})=>{
+  const db=await openArea(page,1280),row=db.spaces.rows[0],more=page.locator('#ps3Menu .ps3-more'),edit=page.locator('#ps3Menu [data-ps3-edit-project]');
+  await more.locator('> summary').click();await expect(edit).toBeVisible();await expect(more.locator('[data-ps3-toggle-done]')).toHaveText('완료');
+  await more.evaluate(el=>{el.dataset.same='1'});elsewhere(row,{status:'done'});
+  await page.evaluate(()=>{document.querySelector('#ps3Body').firstElementChild.dataset.before='1';window.dispatchEvent(new CustomEvent('kptu:basket-notes-restored'))});
+  await expect(page.locator('#ps3Body > [data-before]')).toHaveCount(0);
+  await expect(more.locator('[data-ps3-toggle-done]')).toHaveText('완료 취소');
+  await expect(more).toHaveAttribute('open','');await expect(more).toHaveAttribute('data-same','1');
+  await edit.click();await expect(page.locator('#ps3CreateModal')).toBeVisible();expect(db.errors).toEqual([]);
+});
 test('사업영역 정보·접어 두기: 묶음 칸(metadata)의 다른 표시를 옛 값으로 되돌리지 않고, 손댄 칸이 바뀌었을 때만 고르게 한다',async({page})=>{
   const db=await openArea(page,1280),row=db.spaces.rows[0],modal=page.locator('#ps3CreateModal'),status=page.locator('#ps3CreateStatus');
   const openEdit=async()=>{await page.locator('#ps3Menu .ps3-more > summary').click();await page.locator('#ps3Menu [data-ps3-edit-project]').click();await expect(modal).toBeVisible()};

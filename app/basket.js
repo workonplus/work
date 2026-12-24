@@ -433,7 +433,7 @@ function loadNotes({read=false}={}){
   return notesLoading;
 }
 const noteDocs={
-  isOpen:()=>!!notesPart?.isOpen(),isBusy:()=>!!notesPart?.isBusy(),hasDraft:()=>!!notesPart?.hasDraft(),isUploading:()=>!!notesPart?.isUploading(),
+  isOpen:()=>!!notesPart?.isOpen(),isBusy:()=>!!notesPart?.isBusy(),holdsLeave:()=>!!notesPart?.holdsLeave(),hasDraft:()=>!!notesPart?.hasDraft(),isUploading:()=>!!notesPart?.isUploading(),
   close:options=>notesPart?.close(options),reset:()=>notesPart?.reset(),reload:()=>notesPart?.reload(),show:options=>notesPart?.show(options),
   // 앞서 보낸 첫 읽기(earlyNotes)에는 방금 넣은 노트가 없을 수 있어 버리고 새로 읽는다.
   landed:folder=>loadNotes().then(part=>{earlyNotes=null;return part.landed(folder)}),
@@ -1423,7 +1423,7 @@ window.addEventListener('kptu:before-view-change',e=>{
   if(e.detail?.source==='popstate'&&!e.detail.canRestoreHistory&&(busy||dirty()||manualDraft())){
     e.detail.retainBasketDraft=true;return;
   }
-  const blockedBusy=noteDocs.isBusy()||busy;
+  const blockedBusy=noteDocs.holdsLeave()||busy;
   // UI-알림창정리(S61-31): 쓰던 것이 있으면 라우터의 공용 작은 확인창으로 묻는다(e.detail.ask, app-router.js). 저장 중이면 묻지 않고 막는다.
   if(blockedBusy){e.preventDefault();return}
   const ask=text=>e.detail.ask(text);
