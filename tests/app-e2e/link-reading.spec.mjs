@@ -8,7 +8,8 @@ const reading=(id,title,over={})=>({id,workspace_id:'w',url:'https://example.com
 const row=(box,key)=>box.locator(`[data-link-key="${key}"]`);
 const rd=page=>page.locator('#readingView');
 async function openReading(page,id){
-  await page.evaluate(()=>window.KPTUViewLoader.load('reading'));
+  // 화면 묶음(저장한 글·노트)을 다 받은 뒤에 옮긴다: 받는 시간이 아래 '보임' 기다림에 섞이지 않게.
+  await page.evaluate(()=>Promise.all([window.KPTUViewLoader.load('reading'),window.KPTUViewLoader.load('basket')]));
   await page.evaluate(x=>window.KPTUReading.open(x),id);
   await expect(rd(page).locator('[data-rd-prose]')).toContainText('가상 저장 글 본문');
 }
