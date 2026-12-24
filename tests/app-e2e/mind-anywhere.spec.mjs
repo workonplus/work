@@ -130,15 +130,16 @@ test('알림 켬: 다시 볼 때가 되면 점 + 고정 문장 한 줄(받은 �
   await expect(layer(page)).toContainText('가짜 받은 말 1');
 });
 
-test('마음챙김 ⋯ [알림 켜기] → 서버 설정 저장, 알림 글은 고정 문장만 보인다고 알린다', async ({ page }) => {
+test('마음챙김 첫 화면 [알림 켜기] → 서버 설정 저장, 알림 글은 고정 문장만 보인다고 알린다', async ({ page }) => {
   const { srv } = await openMind(page, {});
-  await page.locator('#mindView [data-mind="menu"]').click();
-  const menu = page.locator('#mindMenuSheet');
-  await expect(menu.locator('button')).toHaveText(['알림 켜기', '모두 삭제']);
-  await menu.locator('[data-mind-sheet="remind"]').click();
+  const toggle = page.locator('#mindView [data-mind="remind"]');
+  await expect(toggle).toHaveText('알림 켜기');
+  await toggle.click();
   await expect.poll(() => srv.state.prefs.length).toBe(1);
   expect(srv.state.prefs[0]).toMatchObject({ remind: true, workspace_id: 'w' });
   await expect(page.getByText('알림을 켰어요 · ‘다시 볼 글이 있어요’만 보여요')).toBeVisible();
-  await page.locator('#mindView [data-mind="menu"]').click();
-  await expect(page.locator('#mindMenuSheet button').first()).toHaveText('알림 끄기');
+  await expect(toggle).toHaveText('알림 끄기');
+  await toggle.click();
+  await expect.poll(() => srv.state.prefs[0].remind).toBe(false);
+  await expect(toggle).toHaveText('알림 켜기');
 });

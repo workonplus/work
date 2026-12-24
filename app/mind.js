@@ -16,7 +16,7 @@ import {partStyles} from './part-styles.js';
 // 어느 화면에서나 열리는 겹이라 모양 파일을 이 모듈이 스스로 부른다(화면별 모양 목록에 기대지 않는다).
 await partStyles('mind');
 import {createBackLayer} from './select-mode.js';
-import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
+import {openBottomSheet} from './bottom-sheet.js';
 import {notify, askConfirm} from './small-notice.js';
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 
@@ -53,6 +53,7 @@ const chip = (act, key, label, on, extra = '') => `<button type="button" class="
 const rowBtn = (act, v, a, b, cls = '') => `<div class="mind-row${cls}" role="button" tabindex="0" data-mind="${act}" data-v="${esc(v)}"><span class="mind-tx"><span class="mind-a">${a}</span>${b ? `<span class="mind-b">${b}</span>` : ''}</span><span class="mind-gt" aria-hidden="true">›</span></div>`;
 const TITLE_HTML = {done: '<span class="mind-nb">통제할 수 있는 것과</span> <span class="mind-nb">그렇지 않은 것</span>'};
 const titleHtml = t => TITLE_HTML[t] || esc(TITLES[t]);
+const DEL_BUTTON = '<button type="button" class="danger" data-mind="p-del">삭제</button>';
 const quote = text => `<div class="mind-quote">${esc(text) || '—'}</div>`;
 
 // ── 첫 화면 ──
@@ -68,7 +69,7 @@ function homeHtml() {
   <div class="mind-box">${rowBtn('open', 'practice', titleHtml('practice'), mine ? `내 말 ${mine}개` : `문장 ${CATS.length * 2}개`)}</div>
   <div class="mind-box">${rowBtn('open', 'lines', titleHtml('lines'), kept ? `담은 말 ${kept}개` : '아직 담은 말 없음')}</div>
   <div class="mind-box">${rowBtn('open', 'look', titleHtml('look'), `이번 달 잠깐 멈춤 ${lookOf(d, now()).count}번`)}</div>
-  <div class="mind-foot"><span class="mind-sp"></span><button type="button" class="icon-btn" data-mind="menu" aria-label="마음챙김 메뉴" aria-haspopup="dialog">⋯</button></div>`;
+  <div class="mind-foot"><button type="button" class="row-act" data-mind="remind" aria-pressed="${S.remind}">${S.remind ? '알림 끄기' : '알림 켜기'}</button><span class="mind-sp"></span><button type="button" class="danger" data-mind="wipe">모두 삭제</button></div>`;
 }
 function renderHome() {
   const box = S.box;
@@ -82,6 +83,7 @@ function renderHome() {
 // ── 겹 ──
 function pauseHtml(L) {
   const d = L.d, lines = phrasesOf('boundary', S.d.texts);
+  const whenSeg = WHEN.map(([k, l]) => `<button type="button" class="ds-seg-btn" data-mind="p-when" data-v="${k}" aria-pressed="${d.when === k}">${l}</button>`).join('');
   return `<div class="mind-box"><div class="mind-bx">
     <label class="mind-lb" for="mindSaid">받은 말</label>
     <textarea class="mind-ta" data-autogrow="8" id="mindSaid" rows="2" maxlength="${MAX.said}" data-mind-bind="said">${esc(d.said)}</textarea>
@@ -96,7 +98,7 @@ function pauseHtml(L) {
     ${d.unfair ? `<div class="mind-sub">${lines.map((p, i) => `<div class="mind-row mind-wrap mind-flat" role="button" tabindex="0" data-mind="p-line" data-v="${i}"><span class="mind-tx"><span class="mind-a">${esc(p.text)}</span></span><span class="mind-meta">답에 넣기</span></div>`).join('')}</div>` : ''}
     <label class="mind-lb" for="mindReply">지금 하고 싶은 답</label>
     <textarea class="mind-ta" data-autogrow="8" id="mindReply" rows="3" maxlength="${MAX.reply}" data-mind-bind="reply">${esc(d.reply)}</textarea>
-    <div class="mind-footline"><span class="mind-meta">다시 보기</span><span class="ds-seg" role="group" aria-label="다시 보기">${WHEN.map(([k, l]) => `<button type="button" class="ds-seg-btn" data-mind="p-when" data-v="${k}" aria-pressed="${d.when === k}">${l}</button>`).join('')}</span><span class="mind-sp"></span><button type="button" class="primary" data-mind="p-save"${d.said.trim() || d.reply.trim() ? '' : ' disabled'}>넣어 두기</button></div>
+    <div class="mind-footline"><span class="mind-meta">다시 보기</span><span class="ds-seg" role="group" aria-label="다시 보기">${whenSeg}</span><span class="mind-sp"></span><button type="button" class="primary" data-mind="p-save"${d.said.trim() || d.reply.trim() ? '' : ' disabled'}>넣어 두기</button></div>
   </div></div>`;
 }
 function factsHtml(p) {
@@ -116,7 +118,7 @@ function reviewHtml(L) {
       <div class="mind-footline"><button type="button" class="secondary" data-mind="r-out" data-v="keep">${OUT.keep}</button><button type="button" class="secondary" data-mind="r-edit">${OUT.edit}</button><button type="button" class="secondary" data-mind="r-out" data-v="drop">${OUT.drop}</button></div>`;
   } else {
     h += `<span class="mind-lb">${OUT[p.outcome]}</span>${p.outcome === 'edit' ? `<div class="mind-quote mind-meta mind-below">${esc(p.reply) || '—'}</div>` : ''}${quote(p.outcome === 'edit' ? p.final : p.reply)}
-      <div class="mind-footline">${p.outcome !== 'drop' ? '<button type="button" class="row-act" data-mind="copy">복사</button>' : ''}<span class="mind-sp"></span><button type="button" class="danger" data-mind="p-del">삭제</button></div>
+      <div class="mind-footline">${p.outcome !== 'drop' ? '<button type="button" class="row-act" data-mind="copy">복사</button>' : ''}<span class="mind-sp"></span>${DEL_BUTTON}</div>
       <span class="mind-lb">도움이 된 것</span><div class="mind-chips" role="group" aria-label="도움이 된 것">${HELPED.map(([k, l]) => chip('r-help', k, l, (p.helped || []).includes(k))).join('')}</div>`;
   }
   return h + '</div></div>';
@@ -261,26 +263,12 @@ function openOwn(L) {
     }});
   sheet.panel.querySelector('#mindOwnText')?.focus({preventScroll: true});
 }
-// 머리 ⋯: 두 줄 — [알림 켜기/끄기](기본 꺼짐, 서버 설정)와 [모두 삭제](경고색).
-function openMenu(anchor) {
-  const sheet = openBottomSheet({id: 'mindMenuSheet', label: '마음챙김', trigger: anchor, html: `<div class="mind mind-sheet mind-menu"><button type="button" class="row-act mind-mrow" data-mind-sheet="remind">${S.remind ? '알림 끄기' : '알림 켜기'}</button><button type="button" class="danger mind-mrow" data-mind-sheet="wipe">모두 삭제</button></div>`,
-    onClick: async button => {
-      const act = button.dataset.mindSheet;
-      if (act === 'remind') {
-        await sheet.close();
-        const want = !S.remind;
-        try { S.remind = await saveRemind(want, S.rt); } catch (error) { fail(error); return; }
-        notify(S.remind ? `알림을 켰어요 · ‘${NOTICE_TEXT}’만 보여요` : '알림을 껐어요');
-        window.dispatchEvent(new CustomEvent('kptu:mind-remind', {detail: {on: S.remind}}));
-        return;
-      }
-      if (act !== 'wipe') return;
-      await sheet.close();
-      if (!await askConfirm(anchor, {text: '마음챙김 칸에 적은 것을 모두 지워요. 되돌릴 수 없어요.', ok: '모두 삭제', danger: true})) return;
-      try { await deleteAllMind(S.rt); } catch (error) { fail(error); return; }
-      closeAll(); S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; S.drafts = {pause: null, done: null}; S.remind = false;
-      render(); notify('모두 삭제했어요'); window.dispatchEvent(new CustomEvent('kptu:mind-remind', {detail: {on: false}})); window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
-    }});
+// [모두 삭제]: 한 번 묻고 이 칸에 적은 것을 통째로 지운다(되돌릴 수 없음, 서버 함수).
+async function wipeAll(anchor) {
+  if (!await askConfirm(anchor, {text: '마음챙김 칸에 적은 것을 모두 지워요. 되돌릴 수 없어요.', ok: '모두 삭제', danger: true})) return;
+  try { await deleteAllMind(S.rt); } catch (error) { fail(error); return; }
+  closeAll(); S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; S.drafts = {pause: null, done: null}; S.remind = false;
+  render(); notify('모두 삭제했어요'); window.dispatchEvent(new CustomEvent('kptu:mind-changed')); window.dispatchEvent(new CustomEvent('kptu:mind-remind', {detail: {on: false}}));
 }
 
 // ── 동작 ──
@@ -315,7 +303,15 @@ async function onClick(event) {
   switch (a) {
     case 'retry': S.state = 'idle'; renderHome(); await load(); render(); return;
     case 'back': pop(); return;
-    case 'menu': openMenu(b); return;
+    case 'wipe': void wipeAll(b); return;
+    case 'remind': {
+      // 알림 켬(서버 설정, 기본 꺼짐). 알림 글은 고정 문장 하나뿐이다.
+      const want = !S.remind;
+      try { S.remind = await saveRemind(want, S.rt); } catch (error) { fail(error); return; }
+      renderHome(); notify(S.remind ? `알림을 켰어요 · ‘${NOTICE_TEXT}’만 보여요` : '알림을 껐어요');
+      window.dispatchEvent(new CustomEvent('kptu:mind-remind', {detail: {on: S.remind}}));
+      return;
+    }
     case 'open-pause': openPause(); return;
     case 'open':
       if (v === 'lines') { const first = nextLine('전체'); push({t: 'lines', cat: '전체', seen: first.seen, cur: first.id, view: 'one'}); }

@@ -204,7 +204,7 @@ test('폰 412: 이렇게 말해보기(내 말로 고쳐 저장) · 곁에 둘 �
   expect(await over(page)).toBeLessThanOrEqual(0);
 });
 
-test('폰 412: 마음챙김 돌아보기는 횟수만 · ⋯ [모두 삭제]는 한 번 묻고 통째로 지운다', async ({ page }) => {
+test('폰 412: 마음챙김 돌아보기는 횟수만 · [모두 삭제]는 한 번 묻고 통째로 지운다', async ({ page }) => {
   const { srv } = await openMind(page, SEED());
   await home(page).locator('[data-mind="open"][data-v="look"]').click();
   await expect(layer(page).locator('.mind-layer-title')).toHaveText('마음챙김 돌아보기');
@@ -214,13 +214,10 @@ test('폰 412: 마음챙김 돌아보기는 횟수만 · ⋯ [모두 삭제]는 
   const bars = await layer(page).locator('.mind-bar > i').evaluateAll(list => [...new Set(list.map(i => getComputedStyle(i).backgroundColor))]);
   expect(bars).toHaveLength(1);
   await layer(page).locator('[data-mind="back"]').first().click();
-  await home(page).locator('[data-mind="menu"]').click();
-  const menu = page.locator('#mindMenuSheet');
-  await expect(menu.locator('button')).toHaveText(['알림 켜기', '모두 삭제']);
-  await menu.locator('[data-mind-sheet="wipe"]').click();
+  await home(page).locator('[data-mind="wipe"]').click();
   await expect(page.getByText('마음챙김 칸에 적은 것을 모두 지워요. 되돌릴 수 없어요.')).toBeVisible();
   expect(srv.state.wiped).toBe(0);
-  await page.getByRole('button', { name: '모두 삭제' }).click();
+  await page.locator('.kptu-ask button', { hasText: '모두 삭제' }).click();
   await expect.poll(() => srv.state.wiped).toBe(1);
   await expect(home(page).locator('[data-mind="review"]')).toHaveCount(0);
   await expect(home(page).locator('[data-mind="open"][data-v="lines"] .mind-b')).toHaveText('아직 담은 말 없음');
