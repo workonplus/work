@@ -30,9 +30,9 @@ function install() {
   if (document.querySelector('#agModal')) return;
   document.body.insertAdjacentHTML('beforeend', '<div id="agModal" class="modal hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="agTitle">'
     + `<div class="modal-card medium-card ag-card"><div class="modal-head ag-head"><h2 id="agTitle"><i>${esc(word('조직 관리'))} › </i>${esc(word('합의서 모음'))}</h2>`
-    + `<span class="ag-grow"></span><span class="ag-tabs ag-tabs-top" role="group" aria-label="보기" data-ag-tabs></span><button type="button" class="icon-btn" data-ag-upload aria-label="${esc(word('합의서 업로드'))}" aria-haspopup="dialog">＋</button>`
+    + `<span class="ag-grow"></span><span class="ag-top"><span class="ds-seg" role="group" aria-label="보기" data-ag-tabs></span></span><button type="button" class="icon-btn" data-ag-upload aria-label="${esc(word('합의서 업로드'))}" aria-haspopup="dialog">＋</button>`
     + '<button type="button" class="icon-btn" data-ag-close aria-label="닫기">×</button></div><div class="ag-body" id="agBody"></div>'
-    + '<div class="ag-tabs ag-tabs-low" role="group" aria-label="보기" data-ag-tabs></div><div class="ag-sheet" id="agSheet" hidden></div></div></div>');
+    + '<div class="ag-low"><div class="ds-seg" role="group" aria-label="보기" data-ag-tabs></div></div><div class="ag-sheet" id="agSheet" hidden></div></div></div>');
   const m = document.querySelector('#agModal');
   m.addEventListener('click', e => void onClick(e));
   m.addEventListener('change', e => void onChange(e));
@@ -130,7 +130,7 @@ const VIEWS = [['gap', '점검표'], ['docs', '문서'], ['find', '찾기']];
 function paint() {
   const root = document.querySelector('#agModal'), body = document.querySelector('#agBody');
   if (!root || !body || !st) return;
-  const tabs = VIEWS.map(([k, n]) => `<button type="button" class="ds-chip ag-chip" data-ag-view="${k}" aria-pressed="${st.view === k}">${n}</button>`).join('');
+  const tabs = VIEWS.map(([k, n]) => `<button type="button" class="ds-seg-btn" data-ag-view="${k}" aria-pressed="${st.view === k}">${n}</button>`).join('');
   root.querySelectorAll('[data-ag-tabs]').forEach(el => { el.innerHTML = tabs; });
   const layer = st.view === 'docs' ? (st.pieceId ? 2 : st.docId ? 1 : 0) : 0;
   body.dataset.agShow = st.view; body.dataset.agDepth = String(layer);
