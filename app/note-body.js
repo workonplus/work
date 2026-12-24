@@ -13,6 +13,8 @@ import {calendarRoom} from './note-calendar-model.mjs';
 import {toTelegram as docTelegram, toHangul} from './ed-text.mjs';
 import {hasDoc, needsMarkdown, noteStartDoc, NOTE_PHOTOS_MAX} from './note-doc.mjs';
 import {hasDrivePhotoLine} from './ed-markdown.mjs';
+import {guardDateLines} from './markdown-render.mjs';
+import {mdCheckLines} from './note-check-model.mjs';
 import {diaryPhotoUrl, shrinkPhoto as diaryShrink} from './diary-data.js';
 import {attachmentName} from './attachment-name.mjs';
 import {slotLoading, slotImg, slotFailed} from './img-slot.js';
@@ -29,13 +31,15 @@ function ensureStyles() {
     const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = path; link.dataset.kptuViewStyle = '1'; document.head.append(link);
   }
 }
-let mdFlight = null;
+let mdFlight = null, mdLib = null;
 const editorModule = () => import('./ed-editor.js');
 async function markdownFor(note) {
   if (!needsMarkdown(note)) return null;
   mdFlight ||= editorModule().then(m => m.loadMarkdownIt()).catch(error => { mdFlight = null; throw error; });
-  try { return await mdFlight; } catch { return null; }
+  try { return (mdLib = await mdFlight); } catch { return null; }
 }
+// NRC1 노트 읽기 화면 체크: 그림이 있는 마크다운 노트(paintMarkdownPhotos)에서 체크 줄로 그려지는 줄 — 그릴 때와 같은 읽기(noteStartDoc)로 센다. 아직 불러오기 전이면 null.
+export const markdownPhotoCheckLines = text => (mdLib ? mdCheckLines(mdLib, guardDateLines(String(text ?? '')).replace(/\r\n?/g, '\n'), 'ed') : null);
 // The saved form the editor starts from (own doc, or the old letters converted in memory).
 export async function startValue(note) { return noteStartDoc(note, await markdownFor(note)); }
 
@@ -162,6 +166,7 @@ async function readTaskState(doc, tasks) {
     if (!done.has(id)) continue;
     li.classList.toggle('ed-done', done.get(id));
     if (done.get(id)) li.setAttribute('data-checked', 'true'); else li.removeAttribute('data-checked');
+    li.querySelector(':scope > .ed-check-btn')?.setAttribute('aria-checked', String(done.get(id))); // NRC1: 누르는 칸(note-read-check.js)의 읽기 값도 함께
   }
 }
 

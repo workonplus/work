@@ -30,7 +30,7 @@ import { dateShortLabel } from './date-field.js';
 // basket.js owns the [메모 | 노트] switch and decides when this host is shown.
 import { createNoteBodies, carryBodies, hasBody, bodyAt, mergeNote } from './note-bodies.mjs'; // NFT1(요청 4855번): 목록은 가벼운 줄로 먼저, 글은 뒤에서 채운다
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
-import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteRows, readNoteLinks, readNoteDoc, detachNoteFile, saveNoteDoc, renameNoteTitle, saveNoteTags, saveNoteDay, saveNoteProps, moveToBasket, noteState, validateNoteTitle, validateNoteBody, sortNotes, notePinnedAt, setNotePinned, setNoteFolderRef, setNoteParent, setNoteOrder, noteBlockEdit, setNoteBlockEdit, recordLinesOf, isOrgNote, isRecordLineNote } from './basket-data.js';
+import { noteParentReady, createNoteDoc, readNoteList, readNoteBodies, readNoteRows, readNoteLinks, readNoteDoc, detachNoteFile, saveNoteDoc, saveNoteLetters, renameNoteTitle, saveNoteTags, saveNoteDay, saveNoteProps, moveToBasket, noteState, validateNoteTitle, validateNoteBody, sortNotes, notePinnedAt, setNotePinned, setNoteFolderRef, setNoteParent, setNoteOrder, noteBlockEdit, setNoteBlockEdit, recordLinesOf, isOrgNote, isRecordLineNote } from './basket-data.js';
 // NOTE-탐색기(2026-10-28 09:24·10:34·11:01): 폴더 안 폴더(app_note_folders, 100단), 한 줄 노트, 끌어 옮기기·선택 모드·되돌리기.
 import { readNoteFolders, createNoteFolder, updateNoteFolder, deleteNoteFolder, setNoteFolderColor, setNoteFolderSort, setNoteFolderProps, setNoteFolderTableView, trashWorkFolder } from './note-folders-data.js';
 import { isWorkFolder, isWorkRoot, isWorkChild, workRootOf, workMoveBlock, canMoveWork, workErrorKind, WORK_TAG, WORK_OPEN_LABEL } from './note-work-mirror.mjs'; // WORKNOTE PR-2: 업무 자료 거울 폴더(서버 표시) 알아보기·옮길 곳 규칙·말
@@ -71,7 +71,7 @@ import { deleteNoteOriginal, trashSubnotes } from './basket-record-delete.js';
 import { hasDoc } from './note-doc.mjs'; // NTB2: 본문(doc)이 있는 노트인지(읽기 화면 paintDoc과 같은 판단)
 import { otherDeleteText } from './project-trash-model.mjs'; // NT3: 하위 노트가 있을 때 묻는 글
 import { mountManualLink } from './basket-manual-link.js';
-import { renderMarkdownInto, showPlainText, preloadMarkdown } from './markdown-view.js';
+import { renderMarkdownInto, showPlainText, preloadMarkdown, markdownTaskLines } from './markdown-view.js';
 import { addVideoBoxes } from './video-embed.mjs';
 import { copyText } from './copy-text.js';
 import { GOTO_FOLDER_LABEL, flashRow } from './goto-folder.mjs'; // LIB-최근폴더로가기(S61-12): '최근' 노트 줄 메뉴 맨 위 [폴더로 가기]
@@ -83,7 +83,7 @@ import { zoomFoldControl, zoomScale, bindZoomKeys, NOTE_ZOOM_EVENT } from './not
 import { mountLineWidth } from './line-width.js'; // NOTE-글폭: 노트 글 줄 폭 손잡이
 // ED③ 노트: the note's body is the new editor (note-body.js); its big window is note-window.js.
 import { dropEmptyNewLines, adoptDateLines } from './record-line-model.mjs';
-import { paintDoc, paintMarkdownPhotos, docCopy, mountEditField, notePhotos, noteFiles, startValue, paintSubnoteRows } from './note-body.js';
+import { paintDoc, paintMarkdownPhotos, docCopy, mountEditField, notePhotos, noteFiles, startValue, paintSubnoteRows, markdownPhotoCheckLines } from './note-body.js';
 import { prepareSave } from './ed-window-model.mjs';
 import { toPlain } from './ed-text.mjs';
 import { driveFileUrl, fileSize, createUploadBatch, uploadNoteFiles, noteFileLine } from './basket-upload.js';
@@ -131,6 +131,7 @@ import { onBoard } from './note-boards-model.mjs';
 import { folderTone } from './note-board-model.mjs';
 import { noteMarkdown } from './note-markdown.mjs';
 import { endQuoteTrip } from './quote-jump.js'; // QUOTEJUMP PR2: 노트를 닫거나 고치기로 넘어가면 '↩ 인용' 다녀오기를 먼저 끝낸다(뒤로 가기 겹이 노트 겹과 함께 빠지게)
+import { createReadChecks } from './note-read-check.js'; // NRC1: 읽기 화면에서 체크 줄 네모를 바로 눌러 체크
 import { paintNoteBody } from './note-read-body.js'; // 요청 4420: 노트 읽기 본문 그리기 한 곳(업무 자료 오른쪽 칸 읽기와 같이 씀)
 import { basketNoteOrigin, basketBackHtml, takeNoteMark, requestLifeOpen } from './basket-note-tasks.js';
 import { noteTaskProvider } from './note-gtasks.js'; // S69-97 노트 안 할 일 → 구글 할 일
@@ -2194,6 +2195,18 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 고치기 화면: 이 화면의 태그 목록(editTagList)만 바꾼다(저장은 [저장] 그대로, [취소]하면 버림). 칩 이름 = 이름 바꾸기.
   // 고르기 칸의 태그 목록은 잠긴 폴더 노트의 태그를 빼고 모은다(잠금 전 태그 이름도 가림).
   let readPick = null, editPick = null, editTagList = null;
+  // NRC1 읽기 화면 체크(note-read-check.js): 주인의 노트 읽기 화면에서만 붙인다 — 수정 중·다른 저장 중·사진 올리는 중·가져오는 중에는 누르지 못하고,
+  // 기록 노트(날짜 줄이 있는 노트 — 저장이 조직 기록까지 고치는 서버 함수라 [수정]으로만)는 붙이지 않아 지금처럼 보기만 한다. 저장한 답은 [저장]과 같이 목록·머리 줄에 반영한다.
+  const readChecks = createReadChecks({rt, getNote:id => notes.find(n => n.id === id) || null, saveDoc:saveNoteDoc, saveLetters:saveNoteLetters,
+    usable:id => !!selected && selected.id === id && !editing && !busy && !waitLine.going(id) && !isImporting(id),
+    apply:(id, saved) => { notes = notes.map(n => n.id === id ? saved : n); if (selected?.id === id && !editing) { selected = saved; paintMeta(); } renderList(); pubPhotos(saved); },
+    say:text => say(text), toast:text => showToast(text), reload:() => { void reload(); }});
+  function mountReadChecks(text, note, tasks = null) {
+    if (!note || editing || isRecordLineNote(note) || pinLock.noteHidden(note)) return;
+    const kind = text.dataset.noteView;
+    if (kind === 'markdown') readChecks.mount(text, note, 'md-view', {read:markdownTaskLines});
+    else if (kind === 'doc') readChecks.mount(text, note, hasDoc(note) ? 'doc' : 'md-ed', {read:hasDoc(note) ? null : markdownPhotoCheckLines, tasks});
+  }
   const allTags = () => tagGroups(notes.filter(n => !pinLock.noteHidden(n)));
   const editTags = () => editTagList ?? tagsOfNote(selected);
   const tagsDirty = () => !!editTagList && !!selected && !sameTags(editTagList, tagsOfNote(selected));
@@ -2371,6 +2384,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   function paintRead() {
     syncHeadTitle(); paintPub(); paintAlarm(); paintRelatedNow(); paintSubs();
     const title = detail.querySelector('[data-note-read-title]'), text = detail.querySelector('[data-basket-read-text]'), raw = selected.raw_text || '';
+    readChecks.clear(text); // NRC1: 다시 그리는 동안 앞 그림의 체크 누르기는 끊는다(그린 뒤 mountReadChecks가 다시 붙인다)
     if (title) title.textContent = selected.title || '노트';
     sendWhere(selected.title || '제목 없음');
     detail.querySelector('[data-note-telegram]').hidden = !noteCopyPayload(selected);
@@ -2404,8 +2418,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     if (blank) return showPlainText(text, htmlCount || files || subs ? '' : '본문이 없는 노트입니다.');
     // ED③ 노트: 본문 그리기는 업무 자료 오른쪽 칸 읽기와 같은 부품 한 곳(note-read-body.js, 요청 4420).
     const isCurrent = () => owner === scope() && selected?.id === id && !editing, marks = () => { if (owner === scope() && selected?.id === id) noteMarksNow(); };
-    paintNoteBody(text, selected, {rt, docNote:blockOnly ? {...selected, doc:withBlocks(null)} : selected, docOpts:{tasks:noteTaskProvider(selected.id, {rt}), shape:docSubs ? withBlocks : null, subnote:subTitle},
-      isCurrent, onDoc:() => { paintWaits(); noteMarksNow(); bodyDrawn(); }, onText:() => { marks(); if (owner === scope() && selected?.id === id) bodyDrawn(); }});
+    const gtasks = noteTaskProvider(selected.id, {rt}), checks = () => { if (isCurrent() && !blockOnly) mountReadChecks(text, selected, gtasks); }; // NRC1
+    paintNoteBody(text, selected, {rt, docNote:blockOnly ? {...selected, doc:withBlocks(null)} : selected, docOpts:{tasks:gtasks, shape:docSubs ? withBlocks : null, subnote:subTitle},
+      isCurrent, onDoc:() => { paintWaits(); noteMarksNow(); checks(); bodyDrawn(); }, onText:() => { marks(); checks(); if (owner === scope() && selected?.id === id) bodyDrawn(); }});
   }
   function paintMode() {
     if (!selected) return;
@@ -2664,6 +2679,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   function retryBody() { if (!selected || editing || busy) return; bodyMiss = null; paintRead(); }
   async function startEdit({keep = false} = {}) {
+    if (selected && readChecks.going(selected.id)) await readChecks.settled(selected.id); // NRC1: 읽기 화면에서 누른 체크가 저장된 뒤의 판으로 연다
     if (!selected || editing || busy) return;
     if (!hasBody(selected)) { // 고치기는 같은 판의 글로만 연다
       const id = selected.id, run = epoch, row = await bodyRow(id);

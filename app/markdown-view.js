@@ -2,7 +2,8 @@
 // 라이브러리는 scripts/markdown/md-pin.json으로 고정해 app/markdown-lib/에 넣은 같은 주소 파일만 쓴다(CDN 없음).
 // markdown-it·DOMPurify는 처음 표시할 때, KaTeX는 수식이 있을 때, Mermaid는 도식이 있을 때만 불러온다.
 // 모든 결과는 DOMPurify로 정화한 DOM 조각으로 넣고(문자열 재해석 없음), 외부 주소를 부르는 요소·속성은 남기지 않는다.
-import {createMarkdown, renderMarkdown, renderMath, safeHref, MERMAID_CONFIG} from './markdown-render.mjs';
+import {createMarkdown, renderMarkdown, renderMath, safeHref, guardDateLines, MERMAID_CONFIG} from './markdown-render.mjs';
+import {mdCheckLines} from './note-check-model.mjs';
 import {chatgptShareLinks} from './chatgpt-html.mjs';
 import {addVideoBoxes} from './video-embed.mjs';
 import {partStyles} from './part-styles.js';
@@ -220,6 +221,9 @@ export async function renderMarkdownInto(el, text, {isCurrent = () => true, vide
   await Promise.all(tasks);
   return {ok: live()};
 }
+
+// NRC1 노트 읽기 화면 체크: 이 글에서 체크 칸으로 그려지는 줄(글 차례, 줄 번호·체크 여부) — 그릴 때와 같은 읽기(renderMarkdown)로 센다. 아직 불러오기 전이면 null.
+export const markdownTaskLines = text => (coreLib ? mdCheckLines(coreLib.md, guardDateLines(text), 'view') : null);
 
 // Warm the two small core libraries (no Mermaid/KaTeX) when a reading screen is about to be used.
 export function preloadMarkdown() { return loadCore().then(() => true, () => false); }
