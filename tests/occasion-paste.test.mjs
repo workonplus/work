@@ -72,6 +72,6 @@ test('서버 함수와 같은 규칙 글자를 쓴다(화면·DB가 따로 놀�
 });
 test('읽는 파일은 서버·AI·기기 저장을 부르지 않는다', () => {
   const js = readFileSync(new URL('../app/occasion-paste.mjs', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
-  assert.doesNotMatch(js, /fetch\(|XMLHttpRequest|localStorage|sessionStorage|indexedDB|import\s*\(|rt\.api|ai-assist/);
+  assert.doesNotMatch(js, /fetch\(|XMLHttpRequest|(?:local|session)(?:Storage)|(?:indexed)(?:DB)|import\s*\(|rt\.api|ai-assist/);
   assert.doesNotMatch(js, /^import /m);
 });

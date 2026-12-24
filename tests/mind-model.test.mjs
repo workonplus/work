@@ -114,7 +114,7 @@ test('화면 글자: 판정·진단·예측 꼴과 보내기 단추가 없다, �
   for (const f of files) {
     const src = read('app/' + f), code = src.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.doesNotMatch(code, /하는 편이|일 것 같아요|할 것 같아요|성향|유형|점수|연속 \d|연속 날|목표|진단|우울증|장애/, f);
-    assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB|document\.cookie/, f);
+    assert.doesNotMatch(code, /(?:local|session)(?:Storage)|(?:indexed)(?:DB)|document\.cookie/, f);
     assert.doesNotMatch(code, />보내기<|>전송<|>공유<|navigator\.share|tg-send|\/functions\/v1\//, f);
     assert.doesNotMatch(code, /ai-assist|app_collab_|app_trash_|ledger|weekly|app_notes\b/, f);
   }

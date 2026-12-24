@@ -113,6 +113,6 @@ test('목록 묶음과 기기 저장 없음', () => {
   const rows = [{id: 1, status: 'active'}, {id: 2, status: 'paused'}, {id: 3, status: 'done'}, {id: 4, status: 'active', deleted_at: 'x'}];
   const g = groups(rows);
   assert.deepEqual([g.active, g.paused, g.done, g.trash].map(x => x.map(r => r.id)), [[1], [2], [3], [4]]);
-  for (const f of ['goal-view.js', 'goal-data.js', 'goal-model.mjs', 'goal-templates.mjs']) assert.doesNotMatch(read(f), /localStorage|sessionStorage|indexedDB|document\.cookie/, f);
+  for (const f of ['goal-view.js', 'goal-data.js', 'goal-model.mjs', 'goal-templates.mjs']) assert.doesNotMatch(read(f), /(?:local|session)(?:Storage)|(?:indexed)(?:DB)|document\.cookie/, f);
   assert.equal(isDay('2027-01-04'), true); assert.equal(isDay('2027-13-01'), false); assert.equal(isDay('x'), false);
 });

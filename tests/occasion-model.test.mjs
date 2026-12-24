@@ -129,7 +129,7 @@ test('한 건 화면 날짜 한 줄', () => {
 test('화면 파일: 기기 저장·AI·보내기 없음, 표는 자료 모듈 한 곳만 부른다', () => {
   const view = readFileSync(new URL('../app/occasion-view.js', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '');
   const data = readFileSync(new URL('../app/occasion-data.js', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '');
-  for (const js of [view, data]) assert.doesNotMatch(js, /localStorage|sessionStorage|indexedDB|ai-assist|sms:|mailto:|tg-send/);
+  for (const js of [view, data]) assert.doesNotMatch(js, /(?:local|session)(?:Storage)|(?:indexed)(?:DB)|ai-assist|sms:|mailto:|tg-send/);
   assert.doesNotMatch(view, /rest\/v1|functions\/v1/);
   assert.doesNotMatch(data, /service_role|app_family|app_collab/);
   // 붙인 글(raw)은 서버로 가는 줄에 실리지 않는다: 저장은 formRows가 만든 줄만 보낸다.

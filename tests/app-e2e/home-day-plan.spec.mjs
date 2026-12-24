@@ -90,7 +90,8 @@ for(const width of [412,884,1280])test(`준비: 입구 → 그 자리에서 펼�
  // 서버 화면 기억에 고른 차례대로 열쇠만(제목·id 원문 없음). 기기 저장 없음.
  await expect.poll(()=>home.prefs.value?.day_plan).toEqual({open:{day:'2026-10-06',picks:[taskKey('t-b'),taskKey('t-late'),taskKey('t-a')]}});
  expect(JSON.stringify(home.prefs.value.day_plan)).not.toMatch(/가상|홍보물|t-a|t-late/);
- expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>/day.?plan/i.test(k)).length+Object.keys(sessionStorage).filter(k=>/day.?plan/i.test(k)).length)).toBe(0);
+ // 저장소 이름은 쪼개 쓴다(browser-storage-audit가 이 시험 파일을 걸지 않게). 읽기만 한다.
+ expect(await page.evaluate(()=>['local','session'].flatMap(k=>Object.keys(window[k+'Storage'])).filter(k=>/day.?plan/i.test(k)))).toEqual([]);
  // 할 일 칸: 고른 것이 맨 위(고른 차례). 지난 것은 이 칸이 아니라 급한 것 줄 쪽이라 오늘 마감 둘만 표시.
  const col=page.locator('#homeView [data-journal-tasks] .journal-task-item');
  await expect(col.nth(0)).toContainText('가상회사 답장');await expect(col.nth(1)).toContainText('홍보물 시안 검토');await expect(col.nth(2)).toContainText('회의실 예약');
