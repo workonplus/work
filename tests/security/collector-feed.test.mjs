@@ -862,15 +862,16 @@ test('CALLNAME: 연락처 이름이 사람 이름이면 분석 본문과 달라�
   assert.ok(!h.calls.logs.some(l=>/김가상|홍길동/.test(l)),'이름은 로그에 없다');
 });
 
-test('CALLNAME: 번호 연락처 + 통화 무렵 일정 참석자 한 사람 → 그 사람(근거 일정). 일정 칸은 저장하지 않고, 틀린 일정 줄은 버린다',async()=>{
+// 2026-12-16 사용자 결정(요청 #4503): 통화 무렵 일정은 상대 이름 재료가 아니다. 칸이 와도 읽지 않고 통화는 그대로 저장한다.
+test('CALLNAME: 번호 연락처에 통화 무렵 일정 칸이 와도 일정으로 상대를 정하지 않는다. 칸 모양이 틀려도 통화는 저장한다',async()=>{
   const h=harness();
   const cal=[{start:'2026-10-24T09:00:00+09:00',end:'2026-10-24T10:00:00+09:00',title:'교섭 일정 협의',people:['박가상']},'깨진줄',{start:'아님'}];
   const r=await h.send('call',callBody({head:'- 상대 이름: 확인필요\n- 주체 확인필요: 예',body:{calendar:cal}}));
   assert.equal(r.status,200);
   const row=h.db.app_feed_items[0];
-  assert.equal(row.counterpart,'박가상');assert.equal(row.counterpart_basis,'calendar');
-  assert.ok(!JSON.stringify(h.calls.rest).includes('교섭 일정 협의'),'일정 제목은 어디에도 저장하지 않는다');
-  // 일정 칸 모양이 틀려도(배열 아님) 통화는 저장한다
+  assert.notEqual(row.counterpart,'박가상');assert.notEqual(row.counterpart_basis,'calendar');
+  assert.ok(!(h.calls.sets??[]).some(x=>x.p_basis==='calendar'),'일정 근거는 새로 붙지 않는다');
+  assert.ok(!JSON.stringify(h.calls.rest).includes('교섭 일정 협의')&&!JSON.stringify(h.calls.rest).includes('박가상'),'일정 제목·참석자는 어디에도 저장하지 않는다');
   const h2=harness();assert.equal((await h2.send('call',callBody({body:{calendar:'x'}}))).status,200);assert.equal(h2.db.app_feed_items.length,1);
 });
 

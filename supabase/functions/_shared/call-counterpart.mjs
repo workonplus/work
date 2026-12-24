@@ -4,10 +4,11 @@
 // 재료 순서(앞이 이긴다):
 //  1) 전사 파일 이름의 연락처 이름(사용자가 폰에 저장한 이름). `가상노조 홍길동 위원장` → 소속 가상노조 · 이름 홍길동 · 직책 위원장.
 //     사람 이름이 있으면 그대로 확정한다(확신 높음, 근거 'contact'). 분석 본문 이름과 다르면 연락처 이름이 이기고 conflict=true.
-//  2) 연락처가 번호뿐이거나 사람 이름이 없으면: 통화 시각 ±1시간 일정(제목·참석자 이름)이 한 사람을 가리킬 때만 확정(근거 'calendar').
-//  3) 그 다음: 분석 본문 이름이 최근 7일 텔레그램 보낸 이 이름 하나와 맞을 때만 확정(근거 'telegram').
-//  4) 그 밖: 분석 본문 이름(분석이 '주체 확인필요'라고 하지 않았을 때만, 근거 'analysis', 확신 낮음). 아니면 모름(확인필요).
-// 일정·텔레그램 재료는 이름 맞추기에만 쓰고 어디에도 저장하지 않는다. 결과에 남는 것은 이름·직책·소속과 근거 낱말 하나뿐이다.
+//  2) 연락처가 번호뿐이거나 사람 이름이 없으면: 분석 본문 이름이 최근 7일 텔레그램 보낸 이 이름 하나와 맞을 때만 확정(근거 'telegram').
+//  3) 그 밖: 분석 본문 이름(분석이 '주체 확인필요'라고 하지 않았을 때만, 근거 'analysis', 확신 낮음). 아니면 모름(확인필요).
+// 통화 무렵 캘린더 일정은 재료로 쓰지 않는다(2026-12-16 사용자 결정: 틀릴 확률이 높다 — 저장된 연락처 이름만 잘 맞추면 된다).
+//   근거 낱말 'calendar'는 그 결정 전에 저장된 줄을 읽으려고 목록·화면 글에만 남긴다. 새로 붙이지 않는다.
+// 텔레그램 재료는 이름 맞추기에만 쓰고 어디에도 저장하지 않는다. 결과에 남는 것은 이름·직책·소속과 근거 낱말 하나뿐이다.
 import { matchOrg, mentionedOrgs } from "./org-name-match.mjs";
 
 export const COUNTERPART_BASES = Object.freeze(["contact", "calendar", "telegram", "analysis"]);
@@ -15,7 +16,6 @@ export const COUNTERPART_BASES = Object.freeze(["contact", "calendar", "telegram
 export const COUNTERPART_BASIS_LABEL = Object.freeze({
   contact: "연락처 이름", calendar: "일정", telegram: "텔레그램 대화", analysis: "분석 본문",
 });
-export const CALENDAR_WINDOW_MS = 3600 * 1000;
 export const TELEGRAM_WINDOW_DAYS = 7;
 
 const HANGUL_NAME = /^[가-힣]{2,4}$/;
@@ -91,39 +91,12 @@ export function parseContact(raw, orgs = []) {
   return { phone: false, name, role, orgText, org: hits.length === 1 ? hits[0] : null };
 }
 
-// 일정 재료: [{start, end, title, people:[이름]}] 중 통화 시각 ±1시간에 걸친 것만. start·end는 ISO 또는 ms. 시각이 없는 줄은 버린다.
-/** @param {any[]} events @param {number} atMs @returns {any[]} */
-export function calendarNear(events, atMs) {
-  if (!Array.isArray(events) || !Number.isFinite(atMs)) return [];
-  const lo = atMs - CALENDAR_WINDOW_MS, hi = atMs + CALENDAR_WINDOW_MS;
-  const ms = (v) => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) : NaN);
-  return events.filter((e) => {
-    if (!e || typeof e !== "object") return false;
-    const s = ms(e.start), t = Number.isFinite(ms(e.end)) ? ms(e.end) : s;
-    return Number.isFinite(s) && Number.isFinite(t) && s <= hi && t >= lo;
-  });
-}
-
-// 일정이 가리키는 사람들(참석자 이름 + 제목 안의 사람 이름 낱말), 같은 이름은 하나로.
-function calendarPeople(events) {
-  const out = new Map();
-  for (const e of events) {
-    for (const p of Array.isArray(e.people) ? e.people : []) {
-      if (typeof p !== "string" || p.includes("@") || PHONE.test(p)) continue;
-      const pp = personPart(p);
-      if (pp.name && !out.has(pp.name)) out.set(pp.name, pp);
-    }
-  }
-  return [...out.values()];
-}
-const titleHas = (events, name) => events.some((e) => typeof e.title === "string" && clean(e.title, 200).replace(/\s+/g, "").includes(name));
-
 // analysis: {name, role, unsure} — 분석 본문이 본 상대(unsure = '주체 확인필요: 예' 등). 없으면 null.
 // 돌려주는 값: {name, role, orgText, org, basis, confidence: 'high'|'low'|'none', conflict}
 /**
- * @param {{contact?: string|null, analysis?: {name?: string, role?: string, unsure?: boolean}|null, calendar?: any[], telegram?: string[], orgs?: any[], atMs?: number}} [input]
+ * @param {{contact?: string|null, analysis?: {name?: string, role?: string, unsure?: boolean}|null, telegram?: string[], orgs?: any[]}} [input]
  */
-export function resolveCallCounterpart({ contact = null, analysis = null, calendar = [], telegram = [], orgs = [], atMs = NaN } = {}) {
+export function resolveCallCounterpart({ contact = null, analysis = null, telegram = [], orgs = [] } = {}) {
   const c = parseContact(contact, orgs);
   const a = analysis && typeof analysis === "object" ? { ...personPart(analysis.name), unsure: !!analysis.unsure, role0: clean(analysis.role, 30) } : null;
   const aName = a?.name || "";
@@ -135,24 +108,12 @@ export function resolveCallCounterpart({ contact = null, analysis = null, calend
     const role = c.role || (!conflict && aName === c.name ? aRole : "");
     return { ...base, name: c.name, role, basis: "contact", confidence: "high", conflict };
   }
-  // 2) 일정
-  const near = calendarNear(calendar, atMs);
-  if (near.length) {
-    const people = calendarPeople(near);
-    if (aName && (people.some((p) => p.name === aName) || titleHas(near, aName))) {
-      return { ...base, name: aName, role: aRole, basis: "calendar", confidence: "high", conflict: false };
-    }
-    if (people.length === 1) {
-      const p = people[0];
-      return { ...base, name: p.name, role: p.role, basis: "calendar", confidence: "high", conflict: !!aName && aName !== p.name };
-    }
-  }
-  // 3) 텔레그램(분석 본문 이름이 보낸 이 이름 하나와 맞을 때)
+  // 2) 텔레그램(분석 본문 이름이 보낸 이 이름 하나와 맞을 때)
   if (aName && Array.isArray(telegram)) {
     const hits = new Set(telegram.filter((t) => typeof t === "string").map((t) => personPart(t).name).filter((n) => n === aName));
     if (hits.size === 1) return { ...base, name: aName, role: aRole, basis: "telegram", confidence: "high", conflict: false };
   }
-  // 4) 분석 본문(확인필요가 아닐 때만)
+  // 3) 분석 본문(확인필요가 아닐 때만)
   if (aName && !a.unsure) return { ...base, name: aName, role: aRole, basis: "analysis", confidence: "low", conflict: false };
   return { ...base, name: "", role: "", basis: null, confidence: "none", conflict: false };
 }
