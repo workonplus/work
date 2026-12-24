@@ -5,7 +5,7 @@ export const MIND_FEATURE = 'full_app'; // 전체 기능 작업공간만(서버 
 const pairs = list => Object.freeze(list.map(p => Object.freeze(p)));
 export const WORDS = pairs([['calm', '차분함'], ['proud', '뿌듯함'], ['grateful', '고마움'], ['excited', '설렘'], ['soso', '그저 그럼'], ['tired', '피곤함'], ['stuffy', '답답함'], ['hurt', '서운함'], ['anxious', '불안함'], ['angry', '화남'], ['low', '가라앉음'], ['lonely', '외로움']]);
 export const PLACES = pairs([['messenger', '메신저'], ['meeting', '회의'], ['phone', '전화'], ['face', '마주 보고']]);
-export const FIRST = pairs([['breath', '숨 고르기'], ['leave', '자리 뜨기'], ['putdown', '물건 내려놓기']]);
+export const FIRST = pairs([['breath', '숨 고르기'], ['leave', '자리 뜨기'], ['putdown', '물건 내려놓기']]); // ui-words-ok: '숨 고르기'는 숨을 가다듬는다는 말(선택이 아님)
 export const HELPED = pairs([...FIRST, ['time', '시간 두기'], ['write', '적어 보기']]);
 // 고정 문장: 앱이 받은 말을 읽고 풀이하지 않는다.
 export const OTHERS = Object.freeze(['급해서 짧게 말했을 수도', '나 말고 일 얘기였을 수도', '글이라 말투가 안 보였을 수도', '물어본 것뿐일 수도']);
@@ -87,7 +87,7 @@ export const mineCount = texts => texts.filter(t => t.kind === 'phrase').length;
 export const keptIds = texts => texts.filter(t => t.kind === 'line').map(t => t.line_id);
 export const ownLines = texts => texts.filter(t => t.kind === 'own');
 // '오늘 기록에서' 후보: 이미 앱이 받은 자료의 개수·종류만 숫자 문장으로. 제목·내용은 받지 않는다. 0인 것은 뺀다.
-const CAND = [['meetings', n => `회의 기록 ${n}건 씀`], ['tasksDone', n => `할 일 ${n}개 끝냄`], ['calls', n => `전화 ${n}통 함`], ['documents', n => `자료 ${n}개 정리함`], ['notes', n => `노트 ${n}개 씀`], ['steps', n => `${Number(n).toLocaleString('ko-KR')}걸음 걸음`]];
+const CAND = [['meetings', n => `회의 기록 ${n}건 씀`], ['tasksDone', n => `할 일 ${n}개 끝냄`], ['calls', n => `전화 ${n}통 함`], ['documents', n => `자료 ${n}개 올림`], ['notes', n => `노트 ${n}개 씀`], ['steps', n => `${Number(n).toLocaleString('ko-KR')}걸음 걸음`]];
 export const candidates = counts => CAND.filter(([k]) => Number.isFinite(counts?.[k]) && counts[k] > 0).map(([k, say]) => say(Math.floor(counts[k])));
 // 돌아보기: 이번 달 사실만(횟수). 문장으로 풀지 않고, 앞 달과 견주지 않는다.
 const tally = (keys, list) => keys.map(([k, label]) => ({label, n: list.filter(x => x === k).length}));

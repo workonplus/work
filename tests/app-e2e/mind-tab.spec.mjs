@@ -215,7 +215,7 @@ test('폰 412: 마음챙김 돌아보기는 횟수만 · [모두 삭제]는 한 
   expect(bars).toHaveLength(1);
   await layer(page).locator('[data-mind="back"]').first().click();
   await home(page).locator('[data-mind="wipe"]').click();
-  await expect(page.getByText('마음챙김 칸에 적은 것을 모두 지워요. 되돌릴 수 없어요.')).toBeVisible();
+  await expect(page.getByText('마음챙김 칸에 적은 것을 모두 삭제해요. 되돌릴 수 없어요.')).toBeVisible();
   expect(srv.state.wiped).toBe(0);
   await page.locator('.kptu-ask button', { hasText: '모두 삭제' }).click();
   await expect.poll(() => srv.state.wiped).toBe(1);

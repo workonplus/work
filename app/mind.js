@@ -260,7 +260,7 @@ function openOwn(L) {
 }
 // [모두 삭제]: 한 번 묻고 이 칸에 적은 것을 통째로 지운다(되돌릴 수 없음, 서버 함수).
 async function wipeAll(anchor) {
-  if (!await askConfirm(anchor, {text: '마음챙김 칸에 적은 것을 모두 지워요. 되돌릴 수 없어요.', ok: '모두 삭제', danger: true})) return;
+  if (!await askConfirm(anchor, {text: '마음챙김 칸에 적은 것을 모두 삭제해요. 되돌릴 수 없어요.', ok: '모두 삭제', danger: true})) return;
   try { await deleteAllMind(S.rt); } catch (error) { fail(error); return; }
   closeAll(); S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; S.drafts = {pause: null, done: null};
   render(); notify('모두 삭제했어요'); window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
