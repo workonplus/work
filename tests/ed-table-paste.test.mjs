@@ -55,9 +55,9 @@ test('a cell keeps "\\|" as a letter, bold and a link', () => {
   assert.equal(inline.find(n => n.text === '글').marks[0].attrs.href, 'https://ok.example/');
 });
 
-test('rows with fewer or more cells than the head row: every row gets the head row\'s columns', () => {
+test('rows with fewer or more cells than the head row: every row gets the widest row\'s columns, no typed cell is lost', () => {
   const [table] = blocks('| 가 | 나 | 다 |\n|---|---|---|\n| 1 |\n| 1 | 2 | 3 | 4 |');
-  assert.deepEqual(grid(table), [['가', '나', '다'], ['1', '', ''], ['1', '2', '3']]);
+  assert.deepEqual(grid(table), [['가', '나', '다', ''], ['1', '', '', ''], ['1', '2', '3', '4']]);
 });
 
 test('a |---| line with a different column count than the head line still makes the table (the strict reader lets it go)', () => {

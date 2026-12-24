@@ -22,10 +22,12 @@ const plain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const num = (v, min, max) => (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? Math.round(v * 100) / 100 : null);
 const int = (v, min, max) => (Number.isInteger(v) && v >= min && v <= max ? v : null);
 const word = (v, set) => (typeof v === "string" && set.has(v) ? v : null);
-// 글자: 제어문자(줄바꿈 빼고)·방향 바꿈 문자를 지우고 길이를 자른다.
+// 보이지 않는 글자: 제어문자(줄바꿈 빼고)·폭 없는 글자·방향 바꿈 문자·부드러운 하이픈.
+const UNSEEN = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
+// 글자: 보이지 않는 글자를 지우고 길이를 자른다.
 function letters(v, max) {
   if (typeof v !== "string") return "";
-  const t = v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "");
+  const t = v.replace(/\r\n?/g, "\n").replace(UNSEEN, "");
   return [...t].slice(0, max).join("");
 }
 
@@ -33,17 +35,23 @@ function letters(v, max) {
 // 늘 가리는 것(주인이 켤 수 없음): 주민등록번호·카드 번호·계좌 번호 모양. 주인이 고르는 것: 전화번호·메일(처음 값은 가림).
 const MASK = "●●●";
 const MAIL = /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
-// 지역·통신 번호를 괄호로 감싼 모양((010)1234-5678, 02)123-4567)도 번호로 본다.
-const PHONE = /(?<![\d-])\(?(?:\+82[- .]?\d{1,2}|0\d{1,2})\)?[- .]?\d{3,4}[- .]?\d{4}(?![\d-])/g;
-const RRN = /(?<!\d)\d{6}[- ]?[1-8]\d{6}(?!\d)/g;
-const CARD = /(?<!\d)\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{4}(?!\d)|(?<!\d)\d{16}(?!\d)/g;
-const ACCOUNT = /(?<![\d-])\d{2,6}-\d{2,6}-\d{2,8}(?:-\d{1,6})?(?![\d-])/g;
+// 지역·통신 번호를 괄호로 감싼 모양((010)1234-5678, 02)123-4567)도 번호로 본다. 번호 사이는 줄표·점·빗금 하나와 앞뒤 빈칸까지.
+// 대표번호(1588-1234)는 앞 네 자리가 정해져 있고, 뒤가 연도 모양(1588-1650)이면 햇수로 본다.
+const PHONE = /(?<!\d)(?<!\d-)\(?(?:\+82[- .]?(?:\(0\))?\d{1,2}|050\d|0\d{1,2})\)? ?[-./]? ?\d{3,4} ?[-./]? ?\d{4}(?!-?\d)|(?<!\d)(?<!\d-)1(?:5(?:00|22|33|44|47|55|66|70|77|88|99)|6(?:00|11|22|33|44|46|55|61|66|68|70|77|88)|8(?:00|11|33|44|55|66|70|77|99)) ?[-./ ] ?(?!1[5-9]\d\d|20\d\d)\d{4}(?!-?\d)/g;
+const RRN = /(?<!\d)\d{6} ?[- ]? ?[1-8]\d{6}(?!\d)/g;
+const CARD = /(?<!\d)\d{4} ?[-./ ] ?\d{4} ?[-./ ] ?\d{4} ?[-./ ] ?\d{4}(?!\d)|(?<!\d)\d{16}(?!\d)/g;
+const ACCOUNT = /(?<!\d)(?<!\d-)\d{2,6} ?- ?\d{2,6} ?- ?\d{2,8}(?: ?- ?\d{1,6})?(?!-?\d)/g;
 const digits = (s) => s.replace(/\D/g, "").length;
+// 찾기 전에 글자를 고른다: 웹·메신저에서 복사한 번호에 낀 폭 없는 글자를 지우고(남겨 두면 번호로 못 보고 사본에는 멀쩡한 번호가 남는다),
+// 특수 빈칸은 빈칸으로, 전각 글자는 반각으로, 숫자 사이의 긴 줄표는 '-'로. 찾기·가리기·돌려주는 글이 모두 이 글자를 쓴다.
+const even = (text) => String(text ?? "").replace(/\r\n?/g, "\n").replace(UNSEEN, "").replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ")
+  .replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+  .replace(/(?<=[\d)] ?)[\u2010-\u2015\u2043\u2212\ufe58\ufe63](?= ?\d)/g, "-");
 // 차례: 주민·카드 모양을 먼저 가리고 → 메일·전화번호를 자리표로 빼 두고 → 남은 계좌 모양을 가린 뒤 → 자리표를 되돌린다(pick이 정함).
 function sweep(text, pick) {
   const kept = [];
   const hold = (kind) => (m) => { kept.push({ kind, value: m }); return `\u0001${kept.length - 1}\u0001`; };
-  const t = String(text ?? "").replace(/[\u0000-\u0008]/g, "").replace(RRN, MASK).replace(CARD, MASK)
+  const t = even(text).replace(RRN, MASK).replace(CARD, MASK)
     .replace(MAIL, hold("mail")).replace(PHONE, hold("phone"))
     .replace(ACCOUNT, (m) => (digits(m) < 10 || digits(m) > 16 ? m : MASK));
   return { kept, text: t.replace(/\u0001(\d+)\u0001/g, (_, i) => pick(kept[Number(i)])) };
@@ -198,6 +206,13 @@ export function buildBoard({ boardId, board, texts = [], links = [], notes = [],
     if (!plain(place) || !kind) continue;
     rows.push({ src: note.id, note, place, kind });
   }
+  // 접힌 가지 아래는 받는 화면에 그리지 않는다 → 사본에도 담지 않는다(응답을 열어 보면 읽히지 않게). 그 상자에 이은 선도 함께 빠진다.
+  const rowOf = new Map(rows.map((r) => [r.src, r]));
+  const tucked = (r) => {
+    for (let q = r, hops = 0; q?.text && hops <= rows.length; hops++) { q = rowOf.get(q.text.parent_id) || rowOf.get(q.text.parent_note); if (q === r) return false; if (q?.text?.collapsed === true) return true; }
+    return false;
+  };
+  const shown = rows.filter((r) => !tucked(r)); rows.length = 0; rows.push(...shown);
   if (rows.length > LIMITS.boxes) return { ok: false, error: "too_big", what: "boxes" };
   for (const r of rows) idOf.set(r.src, "n" + (++n));
   // 화면에 그려진 자리(주인 화면이 보낸 숫자 넷 — 자동 배치된 가지의 실제 자리·크기). 숫자만 받고 cleanBoard가 범위를 다시 본다.

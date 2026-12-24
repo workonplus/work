@@ -12,6 +12,13 @@ begin
       where version = '20261226100000' and name = 'ledger_weekly_note') <> 1 then
     raise exception 'LEDGER_WEEKLY_ROLLBACK_BLOCKED: migration record differs';
   end if;
+  -- 뒤에 더해진 기능 키가 있으면 멈춘다(아래에서 24개로 다시 쓰면 그 키가 조용히 빠진다). 그때는 지금 목록에서 ledger_weekly만 뺀 글로 다시 만든다.
+  if (select count(*) from pg_constraint where conrelid = 'public.app_operator_features'::regclass
+        and conname = 'app_operator_features_feature_check' and contype = 'c'
+        and pg_get_constraintdef(oid) ~ '''ledger_weekly'''
+        and length(regexp_replace(pg_get_constraintdef(oid), '[^'']', '', 'g')) = 50) <> 1 then
+    raise exception 'LEDGER_WEEKLY_ROLLBACK_BLOCKED: feature keys differ';
+  end if;
   if exists (select 1 from cron.job where jobname = 'web2_ledger_weekly_note') then
     perform cron.unschedule('web2_ledger_weekly_note');
   end if;

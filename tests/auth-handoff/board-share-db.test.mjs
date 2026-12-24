@@ -132,7 +132,8 @@ test('board share: guard, pair files, owner read-only, server-only writes, count
    await server(c=>c.query(pairSql,[WS_A,page.id,'bboard002']));
    await server(c=>c.query('update public.app_board_share_pages set snapshot=$1,snapshot_bytes=$2,taken_at=now(),source_hash=$3 where page_id=$4',[SNAP,SNAP.length,HASH,page.id]));
    await assert.rejects(pool.query(rollback),/BOARD_SHARE_ROLLBACK_BLOCKED: shared boards exist/);await pool.query('rollback');
-   await pool.query('update public.app_board_share_pages set snapshot=null,snapshot_bytes=0,taken_at=null,source_hash=null');
+   await pool.query("delete from public.app_note_boards where id='bboard002'");
+   assert.equal((await pool.query('select count(*)::int n from public.app_board_share_pages where board_id is null and snapshot is not null')).rows[0].n,1,'보드를 지운 짝(이미 404)은 되돌리기를 막지 않는다');
    await pool.query(rollback);
    const after=items((await pool.query(precheck)).rows);
    for(const k of Object.keys(pre))assert.equal(after[k],pre[k],k);

@@ -2691,7 +2691,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   }
   function retryBody() { if (!selected || editing || busy) return; bodyMiss = null; paintRead(); }
   async function startEdit({keep = false} = {}) {
-    if (selected && readChecks.going(selected.id)) await readChecks.settled(selected.id); // NRC1: 읽기 화면에서 누른 체크가 저장된 뒤의 판으로 연다
+    if (selected && readChecks.going(selected.id)) { const id = selected.id; await readChecks.settled(id); if (selected?.id !== id) return; } // 기다리는 사이 다른 노트로 갔으면 그만. NRC1: 읽기 화면에서 누른 체크가 저장된 뒤의 판으로 연다
     if (!selected || editing || busy) return;
     if (!hasBody(selected)) { // 고치기는 같은 판의 글로만 연다
       const id = selected.id, run = epoch, row = await bodyRow(id);

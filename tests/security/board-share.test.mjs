@@ -257,6 +257,6 @@ test('코드 경계: 본문 칸을 읽지 않고, 사본 쓰기는 서버 키 �
  assert.doesNotMatch(code,/grant select \([^)]*\bsnapshot\b[^)]*\)[^;]*to authenticated/);
  assert.match(code,/revoke all on function public\.app_board_share_seen\(uuid\) from public, anon, authenticated, service_role;\s*grant execute on function public\.app_board_share_seen\(uuid\) to service_role;/);
  for(const mode of ['apply','dry-run']){const plan=prepareMigration({mode,version:'20261226110000',runId:'1',root:process.cwd()});assert.equal(plan.rules,'expanded');assert.equal(plan.summaryLines.length,3);}
- assert.match(readFileSync(`docs/${stem}.rollback.sql`,'utf8'),/where snapshot is not null\) then\s+raise exception/);
+ assert.match(readFileSync(`docs/${stem}.rollback.sql`,'utf8'),/where board_id is not null and snapshot is not null\) then\s+raise exception/);
  assert.match(readFileSync(`docs/${stem}.summary.md`,'utf8'),/무엇이 바뀌나:[\s\S]*잘못되면:[\s\S]*되돌리는 법:/);
 });

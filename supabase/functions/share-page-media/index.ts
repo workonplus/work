@@ -99,14 +99,26 @@ Deno.serve(withWebCors(createShareMediaHandler({
       const db = asUser(token);
       // 노트는 머리 칸만 고른다. 본문 칸(raw_text·doc)은 읽지 않고, '본문이 빈 노트'는 DB에 빈 것만 물어 번호만 받는다.
       const onBoard = `metadata->boards->${boardId}`;
+      // 끝까지 읽는다: PostgREST는 답 하나를 1,000줄에서 말없이 자른다(limit을 크게 줘도). 한도(LIMITS)를 넘은 것이 보이면 멈춘다(buildBoard가 too_big으로 알린다).
+      const PAGE = 1000;
+      const every = async (max: number, page: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: unknown }>) => {
+        const data: any[] = [];
+        while (data.length <= max) {
+          const got = await page(data.length, data.length + PAGE - 1);
+          if (got.error) return { data: null, error: got.error };
+          data.push(...(got.data || []));
+          if ((got.data || []).length < PAGE) break;
+        }
+        return { data, error: null };
+      };
       const [texts, links, notes, empty, locks] = await Promise.all([
-        db.from("app_note_board_texts").select("id,body,x,y,w,h,parent_id,parent_note,ord,side,kind,color,shape,font,collapsed,pinned,z,stroke,stroke_w,dash,alpha,bold,align,ink,created_at")
-          .eq("workspace_id", workspaceId).eq("board_id", boardId).limit(3001),
-        db.from("app_note_board_links").select("id,from_note,to_note,from_text,to_text,from_side,to_side,shape,dash,ends,label,bend_x,bend_y,from_x,from_y,to_x,to_y,color,width,created_at")
-          .eq("workspace_id", workspaceId).eq("board_id", boardId).limit(5001),
-        db.from("app_notes").select("id,kind,title,metadata,attachments,deleted_at,archived_at,created_at")
-          .eq("workspace_id", workspaceId).not(onBoard, "is", null).limit(3001),
-        db.from("app_notes").select("id").eq("workspace_id", workspaceId).not(onBoard, "is", null).eq("raw_text", "").limit(3001),
+        every(3000, (from, to) => db.from("app_note_board_texts").select("id,body,x,y,w,h,parent_id,parent_note,ord,side,kind,color,shape,font,collapsed,pinned,z,stroke,stroke_w,dash,alpha,bold,align,ink,created_at")
+          .eq("workspace_id", workspaceId).eq("board_id", boardId).order("id").range(from, to)),
+        every(5000, (from, to) => db.from("app_note_board_links").select("id,from_note,to_note,from_text,to_text,from_side,to_side,shape,dash,ends,label,bend_x,bend_y,from_x,from_y,to_x,to_y,color,width,created_at")
+          .eq("workspace_id", workspaceId).eq("board_id", boardId).order("id").range(from, to)),
+        every(3000, (from, to) => db.from("app_notes").select("id,kind,title,metadata,attachments,deleted_at,archived_at,created_at")
+          .eq("workspace_id", workspaceId).not(onBoard, "is", null).order("id").range(from, to)),
+        every(3000, (from, to) => db.from("app_notes").select("id").eq("workspace_id", workspaceId).not(onBoard, "is", null).eq("raw_text", "").order("id").range(from, to)),
         db.rpc("app_lock_note_folders"),
       ]);
       // 하나라도 못 읽으면 공유하지 않는다(잠금 목록을 못 읽은 채 제목을 내보내지 않게).

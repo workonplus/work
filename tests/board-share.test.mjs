@@ -122,3 +122,27 @@ test('노트 종류 판정과 한도·지문',async()=>{
  const moved=source();moved.texts[0].x=5;
  assert.notEqual(await sourceHash(moved),h1);
 });
+
+test('전화번호: 복사하면서 낀 보이지 않는 글자·특수 줄표·전각·빗금 모양도 찾고 가린다',()=>{
+ const z='\u200b',nb='\u00a0',shapes=[`010-${z}1234-${z}5678`,`010${nb}1234${nb}5678`,'010\u20111234\u20115678','010–1234–5678','010 - 1234 - 5678','０１０-１２３４-５６７８','010/1234/5678','010.1234.5678','1588-1234','+82 10-1234-5678','+82(0)10-1234-5678','tel-010-1234-5678','0507-1234-5678','(010)1234-5678','02)123-4567'];
+ for(const p of shapes){
+  assert.equal(scanText(`연락 ${p} 끝`).filter(f=>f.kind==='phone').length,1,`찾음 ${p}`);
+  const out=maskText(`연락 ${p} 끝`).replace(/[^0-9]/g,'');
+  assert.equal(out,'',`가림 ${p}`);
+  const src=source();src.texts[0].body=`연락 ${p} 끝`;
+  const r=buildBoard(src);assert.ok(r.found.some(f=>f.value===scanText(p)[0].value),`보드 ${p}`);
+  assert.ok(!r.snapshot.boxes[0].text.match(/\d{4}/),`사본 ${p}`);
+  const [{value}]=scanText(p);assert.ok(maskText(p,new Set([value])).includes(value),`켜면 보임 ${p}`);
+ }
+ for(const p of [`900101-${z}1234567`,'900101 – 1234567','1234–5678–9012–3456','110–123–456789',`110-${z}123-456789`])assert.doesNotMatch(maskText(p),/\d{3}/,`늘 가림 ${p}`);
+ for(const keep of ['1950-1953','1588-1650','2026-12-24 ~ 2026-12-31','1,234,567원','10:30 - 11:30','3–4월'])assert.equal(maskText(keep).replace(/-/g,'–'),keep.replace(/-/g,'–'),`그대로 ${keep}`);
+});
+
+test('접힌 가지 아래는 사본에 없다(글·사진·찾은 번호·이은 선 모두)',()=>{
+ const src=source();src.texts[0].collapsed=true;
+ src.texts.push({id:u(6),body:'손자 GRANDCHILD',x:0,y:0,kind:'topic',parent_id:u(2),created_at:'2026-12-01T00:00:05Z'},{id:u(7),x:0,y:0,kind:'photo',parent_id:u(6),created_at:'2026-12-01T00:00:06Z'});
+ const r=buildBoard(src),s=text(r.snapshot);
+ assert.ok(s.includes('뿌리 주제'));assert.ok(!s.includes('연락'));assert.ok(!s.includes('GRANDCHILD'));
+ assert.ok(!r.found.some(f=>f.value==='010-1234-5678'));assert.ok(!r.photoBoxes.includes(u(7)));
+ assert.equal(r.snapshot.lines.length,1,'접힌 상자에 이은 선은 빠진다');
+});

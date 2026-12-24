@@ -67,13 +67,15 @@ export function pasteParts(text, {max = PASTE_TABLE_MAX} = {}) {
           rows.push(lines[j]);
         }
         const indent = /^\s*/.exec(line)[0];
-        if (fits(rows.length + 1, head.length)) {
+        // A row with more cells than the head row: the head gets empty cells, so no typed cell is lost.
+        const cols = Math.max(head.length, ...rows.map(r => rowCells(r).length)), more = cols - head.length;
+        if (fits(rows.length + 1, cols)) {
           const out = md();
           if (out.length && !blank(out[out.length - 1])) out.push('');
           const bar = row => { const s = row.trim(); return indent + (s.startsWith('|') ? s : '| ' + s); };
-          out.push(bar(line), indent + '| ' + head.map((_, k) => alignMark(marks[k])).join(' | ') + ' |', ...rows.map(bar));
+          out.push(more ? indent + '| ' + [...head, ...Array(more).fill('')].join(' | ') + ' |' : bar(line), indent + '| ' + Array.from({length: cols}, (_, k) => alignMark(marks[k])).join(' | ') + ' |', ...rows.map(bar));
           if (j < lines.length && !blank(lines[j])) out.push('');
-          tables++; cells += (rows.length + 1) * head.length;
+          tables++; cells += (rows.length + 1) * cols;
         } else {
           cur = null; big++;
           parts.push({kind: 'letters', lines: lines.slice(i, j).filter(l => !blank(l))});

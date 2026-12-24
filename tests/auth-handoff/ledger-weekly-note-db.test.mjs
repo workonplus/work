@@ -262,6 +262,11 @@ test('ledger weekly note: plan, off by default, counts, fixed text, one note per
 
   await t.test('rollback: 예약·함수·열쇠 이름·허용 줄·기록 걷어 냄, 노트는 남음, snapshot 같음, 다시 적용 가능',async()=>{
    const kept=(await notes()).length;
+   const check=(await pool.query("select pg_get_constraintdef(oid) d from pg_constraint where conname='app_operator_features_feature_check'")).rows[0].d;
+   const setCheck=d=>pool.query('alter table public.app_operator_features drop constraint app_operator_features_feature_check; alter table public.app_operator_features add constraint app_operator_features_feature_check '+d);
+   await setCheck(check.replace("'ledger_weekly'","'later_key'::text, 'ledger_weekly'"));
+   await assert.rejects(pool.query(rollbackSQL),/LEDGER_WEEKLY_ROLLBACK_BLOCKED: feature keys differ/);await pool.query('rollback');
+   await setCheck(check);
    await pool.query(rollbackSQL);
    assert.equal((await pool.query('select count(*)::int n from supabase_migrations.schema_migrations where version=$1',[version])).rows[0].n,0);
    assert.equal((await pool.query('select count(*)::int n from cron.job where jobname=$1',[JOB])).rows[0].n,0);
