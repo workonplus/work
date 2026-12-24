@@ -37,7 +37,7 @@ import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the 
 import {weekStart, viewWeekStart, weekDays, shiftWeek, todayKey, ownerScope, readWorkWeek, changeWorkDay, validateWorkLine, WORK_LINE_MAX,
   workLines, addLine, readWeekScheduleEvents, readDoneTasksWindow, readBasketUpdates, readOrgUpdates, readProjectUpdates,
   readWeekMeetings, readWeekDocuments, readWeekSharePages, readScheduleEvents, DONE_TASK_DAYS, WEEK_READ_CAP,
-  dayCard, shownItems, freshOnly, savedWeekScheduleEvents, DAY_SOURCES, dueDay, dayRangeNote, readWeekDrafts, requestDayDraft, readWeekCalls, readTaskMeetingNames, readUpcomingMilestones} from './journal-data.js';
+  dayCard, shownItems, freshOnly, savedWeekScheduleEvents, DAY_SOURCES, dueDay, dayRangeNote, readWeekDrafts, requestDayDraft, readWeekCalls, readTaskMeetingNames, readUpcomingMilestones, readUnwrittenReports, dayBefore} from './journal-data.js';
 import {dueLabel, shortDay} from './task-due.mjs';
 import {openGoogleEvent, openGoogleEventMenu, eventAttrs, bindLineHold} from './event-open.js';
 import {planMarkOf, planMarkEl, planMarkSuffix, REPORT_MARKS_CHANGED} from './report-plan-mark.js'; // BIZ-보고할일정 PR B: 그날 일정 줄 제목 앞 ✓(보고 씀)·□(보고할 일정)
@@ -64,7 +64,7 @@ import {mountDayFill} from './home-day-fill.js'; // HOME-하루채우기: 오늘
 import {readDayPicks, askDayPicks, markSuggestDone, setSuggestDone} from './home-day-picks-data.js'; // HOME-하루채우기 ②·③ 서버 결과(ai-assist·owner 표)
 import {urgentLine} from './home-urgent-model.mjs'; // HOME-급한것(요청 4510): 홈 맨 위 '급한 것' 한 줄 계산은 이 모델 하나
 import {homeCardOff, hideHomeCard, HOME_OFF_EVENT} from './home-off.js'; // S67-52 HOME-칸끄기: 끈 칸은 그리지도 AI에 묻지도 않는다(서버 화면 기억 view_prefs.home_off)
-import {myFeaturesOrNull} from './my-features.js';
+import {myFeaturesOrNull, featuresNow} from './my-features.js';
 import {notify} from './small-notice.js';
 import {lastWeekOf, lastMonthOf, homeLineDay as reviewLineDay, homeMonthLineDay as reviewMonthLineDay} from './my-review-model.mjs'; // MY-주간월간정리 1단계: [하루] '지난주 돌아보기' 한 줄(일·월요일만)
 import {sendEvents, sendDone} from './home-day-picks-model.mjs';
@@ -145,6 +145,8 @@ const reviewSlot = document.createElement('div'); reviewSlot.className = 'journa
 const forgetSlot = document.createElement('div'); forgetSlot.className = 'journal-forget-end-slot'; forgetSlot.dataset.journalForgetEnd = '';
 // 기억할 것 값이 온 때: 칸이 그 값을 기다리던 중이면 그때 한 번 그린다(이미 그린 뒤면 부품이 그 줄의 값만 채운다).
 let sheetOn = false, remindLate = false, remindTimer = 0;
+// TODAY-2: 어제 결과를 안 쓴 사업 보고(아래 refreshUnwritten). null = 읽지 않음, {status:'loading'|'ok', scope, day, items}
+let unwritten = null, unwrittenRun = 0;
 const sheet = createTodaySheet({rt, isOff:id => homeCardOff(id), onHide:id => hideHomeCard(id), reviewSlot, forgetSlot,
   onRemind:() => { if (sheetOn && $('[data-journal-schedule] [data-journal-sheet-wait]')) renderSchedule(currentCard()); }});
 const repeatLine = mountHomeRepeat({host:repeatHost, rt, today:() => todayKey(), scope:() => ownerScope(rt), isOff:() => homeCardOff('repeat'), onHide:() => hideHomeCard('repeat')});
@@ -552,7 +554,7 @@ function renderScheduleBody(card) {
   // 요청 4823: 할 일이 늦어도(멈춰도) 같은 규칙이다 — 전에는 할 일 답이 올 때까지 다 받은 일정까지 가려져 칸이 비어 보였다.
   // 저장본으로 먼저 그릴 때는 일정 줄은 바로 보이고, '오늘 한 장' 줄들 자리만 기다린다.
   const today = selected === todayKey();
-  const sheetWait = today && !remindLate && (card.tasks.loading || !sheet.remindReady());
+  const sheetWait = today && !remindLate && (card.tasks.loading || !sheet.remindReady() || unwritten?.status === 'loading');
   if (!part.loading && sheetWait && !remindTimer) remindTimer = setTimeout(() => { remindTimer = 0; remindLate = true; if ($('[data-journal-schedule] [data-journal-sheet-wait]')) renderSchedule(currentCard()); }, 1500);
   const waitSheet = () => { sheet.el.remove(); body.insertAdjacentHTML('beforeend', waitHtml({rows:2})); body.lastElementChild?.setAttribute('data-journal-sheet-wait', ''); };
   if (part.loading || (sheetWait && part.savedAt === undefined)) { waitSheet(); return; }
@@ -567,7 +569,7 @@ function renderScheduleBody(card) {
   if (sheetWait) { waitSheet(); return; }
   // 못 한 것: 읽는 중이면 모름(null → '…'), 못 읽었고 앞서 본 값도 없으면 'failed'(없음이라고 쓰지 않는다), 구글 연결 전이면 false(줄 없음).
   const missed = !today || card.tasks.loading ? null : card.tasks.link ? false : card.tasks.failed && card.tasks.savedAt === undefined ? 'failed' : card.tasks.overdue || [];
-  const sheetEl = sheet.paint({today, missed, taskRow});
+  const sheetEl = sheet.paint({today, missed, taskRow, unwritten: unwritten?.status === 'ok' && unwritten.scope === ownerScope(rt) ? unwritten.items : [], reportRow: itemRow});
   if (host.lastElementChild !== sheetEl) host.append(sheetEl);
 }
 // HOME-업무일지홈: 옛 홈 '주요 일정' D-day 칩(사업영역 주요 일정, 오늘부터 3개)은 오늘을 볼 때 그날 일정 칸 맨 위 한 줄. 3일 안은 진한 테두리.
@@ -1659,6 +1661,33 @@ function paintForgetEnd() {
 }
 paintForgetEnd();
 window.addEventListener(HOME_ASKS_EVENT, paintForgetEnd);
+// HOME-오늘한장 TODAY-2(요청 4215, 설계 today-sheet.md 8절 '2단계'): 어제 열린 사업 보고 가운데 결과를 안 쓴 것을 '못 한 것'에 더한다.
+// - 운영자 작업공간 전용(이슈 #5071): 서버 기능 답(app_my_features)에 'full_app'이 있을 때만 읽는다. 없으면 읽기도 줄도 없다(홈은 지금 그대로).
+//   읽는 표는 주인 RLS 그대로(새 서버 길 없음) — 화면이 그릴지만 정한다.
+// - 홈에 들어올 때 한 번(기억할 것과 같은 때), 사업 보고가 바뀌면(kptu:meetings-changed) 조용히 다시. 못 읽으면 줄을 더하지 않는다(할 일은 그대로).
+// - '못 한 것' 줄을 끈 사람은 읽지 않는다. 기기 저장 없음. AI 없음.
+// 다시 그리는 때: 이 읽기를 기다리느라 칸이 기다림 모양이거나, 보이는 줄이 실제로 바뀌었을 때만(값이 그대로면 일정 줄을 다시 만들지 않는다).
+const unwrittenIds = () => (unwritten?.status === 'ok' ? unwritten.items.map(item => item.id).join(',') : '');
+const paintUnwritten = before => {
+  if (mode === 'week') return;
+  if ($('[data-journal-schedule] [data-journal-sheet-wait]') || ($('[data-journal-schedule] .journal-schedule-head') && before !== unwrittenIds())) renderSchedule(currentCard());
+};
+function refreshUnwritten({quiet = false} = {}) {
+  const run = ++unwrittenRun, scope = ownerScope(rt), day = dayBefore(todayKey());
+  const had = unwritten, known = featuresNow(rt), before = unwrittenIds();
+  if (homeCardOff('today_missed') || (Array.isArray(known) && !known.includes('full_app'))) { unwritten = null; if (had) paintUnwritten(before); return; }
+  // 같은 사람·같은 날을 다시 읽는 동안은 보던 줄을 그대로 둔다(줄이 사라졌다 돌아오지 않게).
+  if (!(quiet && had?.status === 'ok' && had.scope === scope && had.day === day)) unwritten = {status:'loading', scope, day, items:[]};
+  void (async () => {
+    const features = await myFeaturesOrNull(rt);
+    let items = null;
+    if (Array.isArray(features) && features.includes('full_app')) { try { items = await readUnwrittenReports(day, rt); } catch { items = null; } }
+    if (run !== unwrittenRun || scope !== ownerScope(rt)) return;
+    unwritten = items ? {status:'ok', scope, day, items} : null;
+    paintUnwritten(before);
+  })();
+}
+window.addEventListener('kptu:meetings-changed', () => { if (unwritten && window.KPTURouter?.current === 'home') refreshUnwritten({quiet:true}); });
 // HOME-오늘한장 TODAY-1: 칸을 끄거나 켜면(이 줄 끄기·내 프로필 '홈 칸') 일정 칸을 다시 그린다. 기억할 것을 다시 켰으면 서버에서 다시 읽는다.
 // 화면 기억이 처음 준비될 때도 이 알림이 오므로, 오늘 한 장 줄의 켜고 끔이 실제로 바뀐 때만 다시 그린다(그대로면 일정 줄을 다시 만들지 않음).
 let sheetOffKey = '';
@@ -1666,7 +1695,7 @@ const sheetOff = () => ['today_remind', 'today_missed'].filter(id => homeCardOff
 window.addEventListener(HOME_OFF_EVENT, () => {
   const now = sheetOff(), changed = now !== sheetOffKey; sheetOffKey = now;
   if (!changed || mode === 'week' || !$('[data-journal-schedule] .journal-schedule-head')) return;
-  sheet.refreshRemind(); renderSchedule(currentCard());
+  sheet.refreshRemind(); refreshUnwritten({quiet:true}); renderSchedule(currentCard());
 });
 
 // MTG-기록겹침거르기 4단계: [주간 정리]를 열 때 이 주에 보이는 줄의 겹침 표를 읽고, 판정이 없고 이어질 만한 짝만 서버 AI(overlap_check)에 물은 뒤
@@ -2093,7 +2122,7 @@ function enter(detail, want = 'day') {
   if (switched) { mode = want; }
   if (want === 'day') homeTop?.enter();
   // HOME-오늘한장(사용자 결정 6): 홈에 새로 들어올 때마다 줄은 모두 접힌 채, 기억할 것은 다시 읽는다. 뒤로가기로 돌아올 때는 보던 그대로.
-  if (want === 'day' && !(back && ['popstate', 'back'].includes(detail?.source))) { sheet.reset(); remindLate = false; sheetOn = true; sheet.refreshRemind(); }
+  if (want === 'day' && !(back && ['popstate', 'back'].includes(detail?.source))) { sheet.reset(); remindLate = false; sheetOn = true; sheet.refreshRemind(); refreshUnwritten(); }
   takeBasketReturn(view, rt); // an update/note opened from here has done its job once this screen shows again
   if (back && back.owner === ownerScope(rt) && back.mode === want && back.start === start && back.day === selected && ['popstate', 'back'].includes(detail?.source)) {
     if (renderedMode === mode) renderMode(); else render();

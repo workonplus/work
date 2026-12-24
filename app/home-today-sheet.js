@@ -3,6 +3,8 @@
 //   ① (요청 4890번, 2026-12-21 사용자 결정: 습관 한 줄은 이 칸을 나와 홈 맨 위 독립 한 줄 — journal.js [data-journal-repeat]. 이 칸에는 없다)
 //   ② 기억할 것 n · 첫 줄 ›  — 펼치면 업무·가족 기억할 것(잊지 말기 화면과 같은 family-remind.js 부품, 사용자 결정 3 '가족도 펼쳐 둠')
 //   ③ 못 한 것 n · 가장 오래된 것 ›  — 기한 지난 할 일 전부(사용자 결정 4), 펼치면 할 일 줄 부품 그대로(체크·⋯)
+//      TODAY-2(사용자 결정 5 '행사 전부'): 어제 열린 사업 보고 가운데 결과를 안 쓴 것을 할 일 아래 한 줄씩 더한다(숫자·첫 줄은 합친 값).
+//      읽기·규칙은 journal-data.js unwrittenReportsOn, 운영자 작업공간(full_app)에서만 journal.js가 넘긴다 — 넘기지 않으면 지금 그대로.
 //   ④ 요일 줄(일·월 '지난주 돌아보기' — journal.js renderReviewLine이 그리는 한 줄, 자리만 여기)
 //   ⑤ 잊지 말기 n ›  — 늘 있는 입구(옛 홈 맨 끝 입구를 이 칸 끝으로, 폰 하단바 위 띠는 없앰 — 사용자 결정 7)
 // 규칙:
@@ -102,27 +104,38 @@ export function createTodaySheet({rt = window.KPTURuntime, isOff = () => false, 
 
   // 그리기: journal.js가 재료를 다 받은 뒤(또는 늦는 값의 기다림이 끝난 뒤) 부른다.
   // today: 오늘을 보는가. missed: 기한 지난 할 일 줄 목록(null = 아직 모름, 'failed' = 못 읽음, false = 구글 연결 전이라 줄 없음). taskRow: 할 일 줄 부품(journal.js).
-  function paint({today = false, missed = null, taskRow = null} = {}) {
+  // unwritten: 어제 결과를 안 쓴 사업 보고 줄 목록(TODAY-2, 없으면 빈 목록), reportRow: 그 줄 부품(journal.js itemRow — 누르면 그 사업 보고).
+  function paint({today = false, missed = null, taskRow = null, unwritten = [], reportRow = null} = {}) {
     const want = [];
     const decide = (id, value) => {
       if (!today || isOff(SHEET_ROWS[id])) return;
       if (value === null || value > 0 || (value === 'failed' && id === 'remind') || kept.has(id)) { kept.add(id); want.push(id); }
     };
     const rv = remindValue();
-    const lost = missed === 'failed', missedCount = lost ? 'failed' : missed ? missed.length : null;
+    const extra = reportRow && Array.isArray(unwritten) ? unwritten : [];
+    const lost = missed === 'failed', missedCount = lost ? 'failed' : missed ? missed.length + extra.length : null;
     if (lost) missed = null;
     decide('remind', remindShown(rv));
     if (missed === false) kept.delete('missed'); else decide('missed', missedCount);
     if (want.includes('remind')) setRow('remind', remindShown(rv), {first: rv?.first || ''});
     if (want.includes('missed')) {
-      setRow('missed', missedCount, {first: missed?.[0]?.text || ''});
+      setRow('missed', missedCount, {first: missed?.[0]?.text || (missed ? extra[0]?.text : '') || ''});
       const body = rows.missed.querySelector('[data-sheet-body]');
+      const lists = [];
       if (missed?.length && taskRow) {
         const ul = document.createElement('ul'); ul.className = 'journal-items';
         ul.dataset.journalGroup = 'missed';
         ul.append(...missed.map(item => taskRow(item, {pending: true})));
-        body.replaceChildren(ul);
-      } else body.replaceChildren();
+        lists.push(ul);
+      }
+      // TODAY-2: 결과를 안 쓴 어제 사업 보고(할 일이 아니라 체크·⋯ 없음 — 줄을 누르면 그 사업 보고가 열린다). 할 일 묶음과 다른 묶음 이름.
+      if (missed && extra.length) {
+        const ul = document.createElement('ul'); ul.className = 'journal-items';
+        ul.dataset.journalGroup = 'unwritten'; ul.setAttribute('aria-label', '어제 결과를 안 쓴 것');
+        ul.append(...extra.map(item => reportRow(item)));
+        lists.push(ul);
+      }
+      body.replaceChildren(...lists);
     }
     for (const id of Object.keys(rows)) if (!want.includes(id) && rows[id].open) { rows[id].open = false; if (open === id) open = ''; }
     // 줄 차례: 기억할 것 → 못 한 것 → 요일 줄 → 잊지 말기. 같은 줄 묶음이면 DOM을 옮기지 않는다(초점·펼침 그대로).
