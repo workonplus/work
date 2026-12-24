@@ -118,7 +118,7 @@ const NEAR_HTML = '<div class="diary-viewer-near" data-strip-near><button type="
 export function openPhotoStrip(opts) {
   const {host, list, index, title, layerName = 'diary-photo', element, label, when, caption = () => '', info, original, isStarred, toggleStar,
     deletable, take, restore, commit, errorText = (error, act = 'delete') => stripFailText(act), onError, onClose, play = null, download = null, badge = () => '', hires = null,
-    editable = null, edit = null, choose = null, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null, near = null} = opts;
+    editable = null, edit = null, choose = null, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null, near:nearby = null} = opts;
   const first = list();
   if (!first[index] || viewer) return null;
   let items = first.slice(), at = index, noteTimer = null, dir = 1, near = new Set();
@@ -128,7 +128,7 @@ export function openPhotoStrip(opts) {
   const trigger = document.activeElement, box = document.createElement('div');
   box.className = 'diary-viewer'; box.dataset.diaryViewer = '';
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
-  box.innerHTML = `<div class="diary-viewer-bar"><button type="button" class="diary-viewer-close" data-diary-viewer-close aria-label="크게 보기 닫기">✕</button><span class="diary-viewer-count" data-diary-viewer-count aria-live="polite"></span><span class="diary-viewer-when" data-diary-viewer-when></span></div><div class="diary-viewer-stage"><div class="diary-viewer-strip" data-diary-viewer-strip tabindex="0"></div><span class="diary-viewer-starfx" data-strip-starfx aria-hidden="true">★</span><span class="diary-viewer-finger" data-strip-finger aria-hidden="true" hidden></span></div>${near ? NEAR_HTML : ''}<p class="diary-viewer-hint" data-diary-viewer-hint hidden>${HINT_TEXT}</p><p class="diary-viewer-caption" data-diary-viewer-caption></p><dl class="diary-viewer-info" data-diary-viewer-info hidden></dl><p class="diary-viewer-note" data-diary-viewer-note role="status"><span data-diary-viewer-note-text></span><button type="button" class="diary-viewer-undo" data-diary-undo hidden>되돌리기</button></p><div class="diary-viewer-actions kptu-actbar kptu-actbar-icon" role="group" aria-label="사진 동작">${photoActButtons(barIds, barAttr)}</div>`;
+  box.innerHTML = `<div class="diary-viewer-bar"><button type="button" class="diary-viewer-close" data-diary-viewer-close aria-label="크게 보기 닫기">✕</button><span class="diary-viewer-count" data-diary-viewer-count aria-live="polite"></span><span class="diary-viewer-when" data-diary-viewer-when></span></div><div class="diary-viewer-stage"><div class="diary-viewer-strip" data-diary-viewer-strip tabindex="0"></div><span class="diary-viewer-starfx" data-strip-starfx aria-hidden="true">★</span><span class="diary-viewer-finger" data-strip-finger aria-hidden="true" hidden></span></div>${nearby ? NEAR_HTML : ''}<p class="diary-viewer-hint" data-diary-viewer-hint hidden>${HINT_TEXT}</p><p class="diary-viewer-caption" data-diary-viewer-caption></p><dl class="diary-viewer-info" data-diary-viewer-info hidden></dl><p class="diary-viewer-note" data-diary-viewer-note role="status"><span data-diary-viewer-note-text></span><button type="button" class="diary-viewer-undo" data-diary-undo hidden>되돌리기</button></p><div class="diary-viewer-actions kptu-actbar kptu-actbar-icon" role="group" aria-label="사진 동작">${photoActButtons(barIds, barAttr)}</div>`;
   const strip = box.querySelector('[data-diary-viewer-strip]'), count = box.querySelector('[data-diary-viewer-count]'), captionEl = box.querySelector('[data-diary-viewer-caption]');
   const whenEl = box.querySelector('[data-diary-viewer-when]'), infoEl = box.querySelector('[data-diary-viewer-info]'), infoBtn = box.querySelector('[data-diary-info]');
   const starBtn = box.querySelector('[data-diary-star]'), delBtn = box.querySelector('[data-od-delete]'), undoBtn = box.querySelector('[data-diary-undo]');
@@ -567,11 +567,11 @@ export function openPhotoStrip(opts) {
   }
   // 사진이 바뀌면 그 사진의 첫 기록으로. 같은 날이면 답이 올 때까지 보이던 글을 두고(깜박임 없음), 다른 날이면 글만 비운다(자리는 그대로).
   function askNear(item) {
-    if (!nearEl || !near || nearItem === item) return;
+    if (!nearEl || !nearby || nearItem === item) return;
     nearItem = item;
     const day = item?.day || null;
     if (day !== nearDay) { nearDay = day; nearList = []; nearAt = 0; paintNear(); }
-    Promise.resolve().then(() => near.rows(item)).then(list => {
+    Promise.resolve().then(() => nearby.rows(item)).then(list => {
       if (viewer?.box !== box || nearItem !== item) return;
       const next = Array.isArray(list) ? list : [];
       if (nearSame(nearList, next) && nearAt === 0) return;
@@ -579,7 +579,7 @@ export function openPhotoStrip(opts) {
     }, () => {});
   }
   const stepNear = d => { const next = nearStep(nearAt, nearList.length, d); if (next === nearAt) return; nearAt = next; nearEl.dataset.stripNearDir = d < 0 ? 'back' : 'next'; paintNear(); };
-  const openNear = () => { const row = nearList[nearAt], item = nearItem; if (!row || !near?.open) return; closePhotoStrip({restore:false}); void Promise.resolve().then(() => near.open(row, item)).catch(() => {}); };
+  const openNear = () => { const row = nearList[nearAt], item = nearItem; if (!row || !nearby?.open) return; closePhotoStrip({restore:false}); void Promise.resolve().then(() => nearby.open(row, item)).catch(() => {}); };
   if (nearEl) {
     nearEl.addEventListener('click', event => {
       event.stopPropagation();
