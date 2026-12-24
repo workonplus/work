@@ -68,7 +68,7 @@ async function boot(page,width,{app=null,height=900}={}){
     if(path==='/rest/v1/app_workspace_members')return ok([{workspace_id:'ws',user_id:'owner',role:'owner',workspace:{id:'ws',name:'테스트'}}]);
     if(path==='/rest/v1/app_workspaces')return ok([{id:'ws',name:'테스트'}]);
     if(path==='/rest/v1/app_meetings'){
-      if(req.method()==='POST'){const row={id:NEW_ID,workspace_id:'ws',created_by:'owner',...req.postDataJSON()};state.meetings=[...state.meetings,row];return ok([row])}
+      if(req.method()==='POST'){const row={workspace_id:'ws',created_by:'owner',...req.postDataJSON(),id:NEW_ID};state.meetings=[...state.meetings,row];return ok([row])}
       const id=url.searchParams.get('id')?.replace(/^eq\./,'');
       return ok(state.meetings.filter(m=>!id||m.id===id));
     }
