@@ -1,8 +1,9 @@
 // PHOTO-더하기 P1 스크린샷 정리(요청 4180번, 고른 모양 docs/design/approved/photo-more.md D①): 거르기 '스크린샷'일 때 목록 위 한 줄
 // '30일 지난 스크린샷 n장 [휴지통으로]' — 누르면 앱 휴지통으로 옮기고 알림 [되돌리기]. ★·앨범 사진은 빼고, 서버 허용이 없으면 줄이 없다. 사진은 가짜.
 import {test, expect} from '@playwright/test';
-import {phonePhotosFixture, openPhotos} from './helpers/phone-photos-fixture.mjs';
+import {phonePhotosFixture, openPhotos, ANDROID} from './helpers/phone-photos-fixture.mjs';
 import {OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
+import {pickSource} from './helpers/photo-head.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const ago = days => new Date(Date.parse('2026-10-06T01:00:00Z') - days * 86400000); // 시험 시계(home-entry.mjs now)는 2026-10-06 10:00 서울
@@ -11,12 +12,14 @@ const shot = (id, days) => { const t = ago(days); return {id, name: `Screenshot_
 // 40·50·60일 전 스크린샷 셋(S3은 앨범에 든 것) + 3일 전 하나.
 const SHOTS = [shot('S0', 3), shot('S1', 40), shot('S2', 50), shot('S3', 60)];
 
+// 서버는 별표를 한 번에 1,000줄까지만 준다(limit이 더 커도).
+const starPage = (r, rows) => { const q = new URL(r.request().url()).searchParams, from = Number(q.get('offset') || 0); return r.fulfill({json: rows.slice(from, from + Math.min(1000, Number(q.get('limit') || 1000)))}); };
 async function start(page, {features = ['photo_people']} = {}) {
   const calls = {deleted: [], restored: [], walks: 0, stars: []}; // stars: 서버 별표 줄(가짜), 'fail'이면 별표 읽기 실패
   const gone = new Set();
   const {state} = await phonePhotosFixture(page, {before: async () => {
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES, ...features]}));
-    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_diary_stars' && u.search.includes('source=eq.onedrive'), r => (calls.stars === 'fail' ? r.fulfill({status: 500, json: {message: 'x'}}) : r.fulfill({json: calls.stars})));
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_diary_stars' && u.search.includes('source=eq.onedrive'), r => (calls.stars === 'fail' ? r.fulfill({status: 500, json: {message: 'x'}}) : starPage(r, calls.stars)));
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_tags', r => r.fulfill({json: [{id: 'T1', name: '모음', cover_key: null}]}));
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_tag_items', r => r.fulfill({json: [{tag_id: 'T1', source: 'onedrive', item_key: 'S3', taken_day: SHOTS[3].day}]}));
     await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', async r => {
@@ -101,4 +104,48 @@ test('서버 허용이 없는 작업공간은 줄이 없고 따로 세지도 않
   await expect(root(page).locator('[data-photos-open]')).toHaveCount(4);
   await expect(line(page)).toHaveCount(0);
   expect(calls.walks).toBe(0); expect(state.errors).toEqual([]);
+});
+
+test('별표가 1,000개를 넘어도 끝까지 읽어, 뒤쪽 별표가 붙은 옛 스크린샷도 지킨다', async ({page}) => {
+  const {calls} = await start(page);
+  calls.stars = [...Array.from({length: 1500}, (_, i) => ({source: 'onedrive', item_key: `X${i}`, taken_day: '2026-09-30'})), {source: 'onedrive', item_key: 'S1', taken_day: SHOTS[1].day}];
+  await pickShots(page);
+  await expect(line(page).locator('[data-photos-old-shots-text]')).toHaveText('30일 지난 스크린샷 1장');
+});
+
+// 가져올 곳에서 원드라이브를 끄면 목록은 폰 사진뿐이라 원드라이브 사본을 아직 모른다 → [완전히 삭제]를 누른 뒤 뒤에서 찾은 사본에 별표가 있으면 그 사진은 짝째 남긴다.
+test.describe('폰 412', () => {
+  test.use({userAgent: ANDROID, viewport: {width: 412, height: 860}, hasTouch: true, isMobile: true});
+  test('원드라이브를 꺼 둔 채 [완전히 삭제]: 뒤에서 찾은 사본에 별표가 있으면 폰 사진도 사본도 남긴다', async ({page}) => {
+    const deleted = [], P = [['51', 'C1', 40], ['52', 'C2', 50]].map(([id, copy, days], i) => ({copy, row: {...shot(id, days), size_bytes: 500 + i, width: 10, height: 10}}));
+    const {state} = await phonePhotosFixture(page, {app: true, before: async () => {
+      await page.addInitScript(() => { const send = window.KPTUAppShell.postMessage; window.__trashed = [];
+        const listeners = [], add = window.KPTUAppShell.addEventListener;
+        window.KPTUAppShell.addEventListener = (type, fn) => { if (type === 'message') listeners.push(fn); add(type, fn); };
+        window.KPTUAppShell.postMessage = m => { send(m); if (String(m).startsWith('photos:trash:')) { const ids = String(m).slice(13).split(','); window.__trashed.push(...ids); setTimeout(() => listeners.forEach(fn => fn({data: `photos:trashed:{"ok":true,"count":${ids.length}}`})), 0); } }; });
+      await page.route(u => u.origin === SB && u.pathname === '/rest/v1/rpc/app_my_features', r => r.fulfill({json: [...OPERATOR_MENU_FEATURES, 'photo_people']}));
+      await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_diary_stars' && u.search.includes('source=eq.onedrive'), r => starPage(r, [{source: 'onedrive', item_key: 'C1', taken_day: P[0].row.day}]));
+      await page.route(u => u.pathname.includes('/__phone/') && u.pathname.endsWith('/page'), r => {
+        const q = new URL(r.request().url()).searchParams, before = Number(q.get('before') || 0), list = P.map(p => p.row).filter(p => !before || Date.parse(p.taken_at) < before);
+        return r.fulfill({json: {items: list, next: null, total: list.length}});
+      });
+      await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', r => {
+        const body = r.request().postDataJSON();
+        if (body.action === 'library') { const list = P.map(p => ({...p.row, id: p.copy})).filter(p => !body.cursor || p.taken_at < body.cursor.t); return r.fulfill({json: {items: list, next_cursor: null, indexing: false}}); }
+        if (body.action === 'copy-check') return r.fulfill({json: {ok: body.pairs.map(p => p.id), missing: [], unsure: []}});
+        if (body.action === 'photo-delete') { deleted.push(...body.ids); return r.fulfill({json: {moved: body.ids, failed: {}}}); }
+        return r.fallback();
+      });
+    }});
+    await openPhotos(page, 412);
+    await pickSource(page, 'onedrive'); // 끄기
+    await pickShots(page);
+    await expect(line(page).locator('[data-photos-old-shots-text]')).toHaveText('30일 지난 스크린샷 2장');
+    await line(page).getByRole('button', {name: '휴지통으로'}).tap();
+    await page.locator('.kptu-ask').getByRole('button', {name: /^완전히 삭제/}).tap();
+    await expect(page.getByText('★·앨범 사진 1장은 남겼어요')).toBeVisible();
+    expect(await page.evaluate(() => window.__trashed)).toEqual(['52']);
+    expect(deleted).toEqual(['C2']);
+    expect(state.errors).toEqual([]);
+  });
 });

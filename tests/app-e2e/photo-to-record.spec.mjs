@@ -136,6 +136,24 @@ test.describe('PC 1280', () => {
     expect(calls.basket[0]).toEqual({note: '', file: 'a.jpg'});
   });
 
+  test('새 조직 기록에서 한 장만 못 받으면 [다시]는 새 기록을 또 만들지 않고 방금 만든 기록에 더한다', async ({page}) => {
+    const {calls, state} = await start(page, 1280);
+    calls.failPhoto.add('O2');
+    await selectTwo(page, 'O1', 'O2');
+    await openFromBar(page);
+    await side(page, '조직 기록').click();
+    await newLine(page).click();
+    await sheet(page).locator('[data-ptr-org="o2"]').click();
+    await sheet(page).getByRole('button', {name: '넣기', exact: true}).click();
+    await expect(notice(page).filter({hasText: '사진 1장을 받지 못했어요'})).toBeVisible();
+    await expect.poll(() => calls.basket).toEqual([{note: '', file: 'a.jpg'}]);
+    await expect(page.locator('[data-photos-sel-count]')).toHaveText('2개 선택됨');
+    calls.failPhoto.clear();
+    await notice(page).getByRole('button', {name: '다시', exact: true}).click();
+    await expect.poll(() => calls.basket).toEqual([{note: '', file: 'a.jpg'}, {note: NOTE, file: 'b.jpg'}]);
+    expect(state.errors).toEqual([]);
+  });
+
   test('다른 기록 찾기: 사업 보고는 이름으로(날짜 줄), 조직 기록은 조직 이름으로 — 지우면 그 무렵 줄로', async ({page}) => {
     const {calls} = await start(page, 1280);
     await root(page).locator('[data-photos-open]').first().click();

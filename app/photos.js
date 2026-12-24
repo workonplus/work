@@ -32,7 +32,7 @@ import {nearOptions} from './photo-queue.mjs'; // 사진 미리 받기 여유 �
 import {odStatusCached, odPhotoElement, odDelete, odDeleteMany, forgetOdPhoto, odErrorText, odSync, odSyncDelay, odLibrary, odMonths, odDays, odMediaUrl,
   odTrashList, odTrashRestore, odTrashPurge, odPhotoBlob, readOdStars, readPhoneStars, addStar, removeStar, starKey, takenLabel, takeOdReturn,
   odCopyCheck, odTrashLog, odKeptList, odKeptDrop} from './diary-onedrive.js';
-import {keptItems, keptFilter, keptInFolder, keptMerge, deletePlan, deleteChoices, keepLogRows, keptIdsFor, twinPairs, knownPairs, settlePairs, nearWindows, readNear, DEL_CHECK_MS, backupSplit, gateText} from './photo-keep-model.mjs';
+import {keptItems, keptFilter, keptInFolder, keptMerge, deletePlan, deleteChoices, keepLogRows, keptIdsFor, twinPairs, knownPairs, settlePairs, heldOut, nearWindows, readNear, DEL_CHECK_MS, backupSplit, gateText} from './photo-keep-model.mjs';
 import {phonePhotos} from './phone-photos.js';
 import {within, isLoadTimeout, onResume} from './load-deadline.js';
 import {keptText, COPY_BATCH, LOG_BATCH, copyPairs, copyCheckPair} from './photo-keep-model.mjs';
@@ -2638,12 +2638,13 @@ async function trashOldShots(anchor) {
   if (!held) { notify('별표·앨범을 확인하지 못해 옮기지 않았어요. 잠시 뒤 다시 해 주세요.', {error:true}); return; }
   const all = shot.list.filter(it => !held(it) && !(shot.copies?.get(it.id) || []).some(c => !!held(c))).slice(0, SELECT_MAX);
   if (!all.length) { oldShotsAgain(); return; }
-  try { await trashLoose(anchor, all); } finally { oldShotsAgain(); }
+  try { await trashLoose(anchor, all, held); } finally { oldShotsAgain(); }
 }
 // 목록에 올라와 있지 않을 수도 있는 사진 묶음을 지금 지우기 길로 보낸다(스크린샷 정리가 씀). 폰 사진·짝 판단은 고른 사진 지우기와 같은 함수.
 // 원드라이브 몫은 바로 앱 휴지통으로 보내고 알림 [되돌리기] = 앱 휴지통에서 되살리기(목록에 없는 칸은 5초 미루기 묶음에 넣을 수 없다).
-function trashLoose(anchor, all) {
-  if (needTwoWay(all)) return chooseDelete(anchor, all, looseDirect);
+// held: 지킴(★·앨범) — 누른 뒤 뒤에서 찾은 짝이 지킴이면 그 사진은 짝째 남긴다(heldOut).
+function trashLoose(anchor, all, held) {
+  if (needTwoWay(all)) return chooseDelete(anchor, all, looseDirect, held);
   return looseDirect(anchor, all);
 }
 async function looseDirect(anchor, all) {
@@ -2695,14 +2696,15 @@ async function trashPhonePicked(list, anchor = null) {
   const g = await phoneGate(anchor?.isConnected ? anchor : $('[data-photos-act-delete]'), list);
   if (!g) return;
   const took = takeLater(list.map(x => x.id));
-  const wait = sayDel(`${took.taken.length}장을 폰 휴지통으로 옮기는 중…`, {ms:DEL_CHECK_MS * 3, record:false});
+  const wait = sayDel(`${list.length}장을 폰 휴지통으로 옮기는 중…`, {ms:DEL_CHECK_MS * 3, record:false});
   return delLater(async () => {
     let gone = [], error = '';
     try {
       const s = await g.settle();
       if (s.list.length) ({gone, error} = await trashLogged(s.list, s.copyOf, {keep:false}));
     } catch { error = error || 'failed'; }
-    const left = took.back(took.taken.map(x => x.item.id).filter(id => !gone.includes(id)));
+    took.back(took.taken.map(x => x.item.id).filter(id => !gone.includes(id)));
+    const left = list.filter(x => !gone.includes(x.id)).length; // 고른 것 기준(비슷한 사진·스크린샷 정리는 목록에 없는 칸도 보낸다)
     wait?.close?.();
     if (!gone.length) { sayDel(error ? phoneTrashText(error) : '원드라이브 백업을 확인하지 못해 삭제하지 않았어요', {error:!!error && error !== 'refused'}); return; }
     sayDel(`${gone.length}장을 폰 휴지통으로 옮겼어요${left ? ` · ${left}장은 남겼어요` : ''}`);
@@ -2751,7 +2753,7 @@ async function pairCheck(phonePart, odPart, alive) {
 }
 // 요청 4249: 고르기 창은 누르는 즉시 이 화면이 가진 짝(copyMap)으로 그린다 — 서버·폰을 기다리지 않는다(창이 뜬 뒤 덮어쓰지도 않는다).
 // 아직 모르는 칸은 '폰 공간만 비우기' 후보로 세고, 고른 뒤 뒤에서 찾는다. plain = 두 갈래가 아닐 때(폰 짝이 없음) 할 예전 지우기.
-async function chooseDelete(anchor, all, plain = null) {
+async function chooseDelete(anchor, all, plain = null, held = null) {
   const trashOk = !!phone.state().trash, look = ready() && trashOk;
   const k = look ? knownNow(all)
     : {pairs:{pairs:[], noCopy:all.filter(x => x.kind === 'phone')}, twins:[], unsurePhone:[], unsureOd:[]};
@@ -2764,18 +2766,18 @@ async function chooseDelete(anchor, all, plain = null) {
     {value:'space', icon:CLOUD_ICON, ...text.space, disabled:!text.spaceCount || !trashOk},
     {value:'full', icon:TRASH_ICON, danger:true, ...text.full, disabled:(plan.phone.length > 0 && !trashOk) || (!plan.phone.length && !plan.gd.length && !od.canDelete)}],
     foot:text.foot, check});
-  if (pick === 'space') return spaceFree(all, k);
-  if (pick === 'full') return fullDelete(all, k, anchor, {withBare:!!check?.checked});
+  if (pick === 'space') return spaceFree(all, k, held);
+  if (pick === 'full') return fullDelete(all, k, anchor, {withBare:!!check?.checked, held});
 }
 // 폰 공간만 비우기(목록에는 남는 일이라 칸은 그대로): 창을 닫고 한 줄 → 뒤에서 짝 찾기·서버 사본 확인 → 폰 휴지통 → 비운 기록(keep)
 // → 목록에서 폰 칸을 빼고 비운 사진 칸으로 다시 섞는다.
-async function spaceFree(all, k) {
+async function spaceFree(all, k, held = null) {
   select.stop(); paintSelect();
   const wait = sayDel('폰 공간을 비우는 중…', {ms:DEL_CHECK_MS * 3, record:false});
   return delLater(async () => {
     const found = await findLater(k), slow = !found && (k.unsurePhone.length > 0 || k.unsureOd.length > 0);
     const s = settlePairs(k, found);
-    const plan = deletePlan(all, s.pairs, s.twins);
+    const plan = deletePlan(heldOut(all, s, held).list, s.pairs, s.twins);
     const c = plan.space.length && ready() ? await checkedWithin(plan.space, plan.noCopy) : {list:[], copyOf:new Map(), kept:''};
     wait?.close?.();
     if (!c.list.length) { sayDel(slow ? '확인이 오래 걸려 폰 공간을 비우지 않았어요. 다시 해 주세요.' : `비울 사진이 없어요${c.kept ? `. ${c.kept}` : '(원드라이브에 같은 사진이 없어요)'}`, {error:slow}); return; }
@@ -2794,20 +2796,22 @@ async function spaceFree(all, k) {
 // 구글 드라이브는 그 확인 한 번(gdTrashPicked). 폰에서 거절하면 아무것도 지우지 않고 모두 제자리로.
 // S52-06: 폰 칸은 서버가 사본을 확인한 것(copyOf)만, 백업 없음은 체크(withBare)했을 때만. 남은 칸(백업 없음·확인 못 함·실패)은 제자리로 + 한 줄.
 // 원드라이브 휴지통 요청은 keepalive — 보낸 뒤 앱을 나가도 서버까지 간다(폰 휴지통은 폰 확인 창이라 앱 안에서만).
-async function fullDelete(all, k, anchor, {withBare = false} = {}) {
+async function fullDelete(all, k, anchor, {withBare = false, held = null} = {}) {
   select.stop(); paintSelect();
   const gdPart = all.filter(x => x.kind === 'gdrive'), rest = all.filter(x => x.kind !== 'gdrive');
   if (gdPart.length) gdTrashPicked(anchor?.isConnected ? anchor : $('[data-photos-act-delete]'), gdPart);
   if (!rest.length) return;
   const took = takeLater(rest.map(x => x.id));
-  const wait = sayDel(`${took.taken.length}장을 휴지통으로 옮기는 중…`, {ms:DEL_CHECK_MS * 4, record:false});
+  const wait = sayDel(`${rest.length}장을 휴지통으로 옮기는 중…`, {ms:DEL_CHECK_MS * 4, record:false});
   return delLater(async () => {
     const removed = new Set();
-    const finish = (text, o) => { const left = took.back(took.taken.map(x => x.item.id).filter(id => !removed.has(id))); wait?.close?.(); sayDel(text(left), o); };
+    let safe = 0; // ★·앨범이라 남긴 장수
+    // 남은 장수는 고른 것 기준(목록에 올라와 있지 않던 칸도 센다).
+    const finish = (text, o) => { took.back(took.taken.map(x => x.item.id).filter(id => !removed.has(id))); wait?.close?.(); sayDel(text(rest.filter(x => !removed.has(x.id)).length - safe) + (safe ? ` · ★·앨범 사진 ${safe}장은 남겼어요` : ''), o); };
     try {
       const found = await findLater(k), slow = !found && (k.unsurePhone.length > 0 || k.unsureOd.length > 0);
       const s = settlePairs(k, found);
-      const plan = deletePlan(all, s.pairs, s.twins);
+      const out = heldOut(all, s, held), plan = deletePlan(out.list, s.pairs, s.twins); safe = out.kept.length;
       const {copyOf} = plan.space.length && ready() ? await checkedWithin(plan.space, plan.noCopy) : {copyOf:new Map()};
       let phoneGone = [];
       const phoneList = plan.phone.filter(x => withBare || copyOf.has(x.id));
@@ -2840,7 +2844,7 @@ async function fullDelete(all, k, anchor, {withBare = false} = {}) {
       const twinGone = phoneGone.filter(x => [...(plan.twinOf?.values() || [])].includes(x.id)).length;
       const n = Math.max(0, phoneGone.length - twinGone + done.filter(id => !extra.includes(id)).length);
       if (bad.length) { finish(() => `${bad.length}장은 원드라이브에서 삭제하지 못했어요.`, {error:true}); return; }
-      if (!n) { finish(() => (slow ? '확인이 오래 걸려 삭제하지 않았어요. 다시 해 주세요.' : '원드라이브 백업이 없어 삭제하지 않았어요(체크하면 함께 삭제)'), {error:true}); return; }
+      if (!n) { finish(() => (safe && !plan.full ? '삭제한 사진이 없어요' : slow ? '확인이 오래 걸려 삭제하지 않았어요. 다시 해 주세요.' : '원드라이브 백업이 없어 삭제하지 않았어요(체크하면 함께 삭제)'), {error:true}); return; }
       finish(left => `${n}장을 삭제했어요${extra.length ? ` (원드라이브 사본 ${extra.length}장 포함 휴지통으로)` : ''}${left ? ` · ${left}장은 백업이 없거나 확인하지 못해 남겼어요` : ''}${dropped ? '' : ' · 비운 기록을 다 삭제하지 못했어요'}`);
     } catch { finish(() => '삭제하지 못했어요. 잠시 뒤 다시 해 주세요.', {error:true}); }
   });

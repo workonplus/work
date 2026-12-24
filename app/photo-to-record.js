@@ -82,7 +82,8 @@ let busy = false;
 async function put(job, ctx) {
   const {items, rt, fileOf, done, leave} = ctx, side = job.kind === 'meeting' ? 'meeting' : 'org';
   const scope = ownerScope(rt), still = () => scope === ownerScope(rt);
-  const again = list => ({label: RECORD_WORD.retry, run: ({close}) => { close(); void put(job, {...ctx, items: list}); }});
+  let after = null; // 새 조직 기록이 이미 생긴 뒤의 [다시] — 또 새 기록을 만들지 않고 그 기록에 더한다
+  const again = list => ({label: RECORD_WORD.retry, run: ({close}) => { close(); if (after) void after(list); else void put(job, {...ctx, items: list}); }});
   if (busy) { notify('앞에서 넣는 중이에요. 잠시 뒤 다시 눌러 주세요.'); return; }
   busy = true;
   let wait = null;
@@ -105,8 +106,18 @@ async function put(job, ctx) {
       // 올리기는 그 기록의 뒤 줄에서 한 장씩(화면을 옮겨도 끝까지, 진행·끝·[다시 올리기]는 하단바 위 한 줄). 여기서는 줄에 세우는 데까지만 기다린다.
       if (job.kind === 'org') void places.addFilesToRecord({noteId: job.row.id, places: place, batch: uploadBatchOf(upload, job.row.id, [...job.row.attachments], took.files), where}, rt);
       else {
-        const saved = await places.saveUpdateFilesBehind({places: place, text: job.text || '', batch: uploadBatchOf(upload, null, [], took.files), fileRecord: true, where}, rt);
+        const batch = uploadBatchOf(upload, null, [], took.files);
+        let sent = false, first; const sending = new Promise(ok => { first = ok; });
+        const saved = await places.saveUpdateFilesBehind({places: place, text: job.text || '', batch, fileRecord: true, where, done: () => { sent = true; first(); }}, rt);
         if (saved?.stale || !still()) return;
+        // 못 받은 사진의 [다시]: 앞 사진이 다 올라간 뒤(글이 없으면 그때 기록이 생긴다) 그 기록의 첨부 길로.
+        after = async list => {
+          if (!sent) notify('앞 사진을 다 올린 뒤 이어서 넣을게요.', {record: false});
+          await sending;
+          if (!still()) return;
+          if (!batch.note_id) { notify('앞 사진이 올라가지 않아 이어 넣지 못했어요. 앞 사진을 먼저 다시 올려 주세요.', {error: true, record: false, actions: [again(list)]}); return; }
+          await put({kind: 'org', row: {id: batch.note_id, orgId: org.id, title: org.name, attachments: batch.attachments || []}}, {...ctx, items: list});
+        };
         // 글은 저장됐지만 조직에 잇지 못했으면(잊지 말기에 남음) 넣었다고 말하지 않는다 — 조직 기록 입력칸과 같은 한 줄.
         if (saved?.linkError) { wait?.close?.(); notify(places.linkFailText, {error: true, record: false, ms: 8000}); return; }
       }
@@ -135,7 +146,7 @@ async function newReport(ctx) {
     if (!window.KPTUReportEntry?.open) throw new Error('missing');
     if (scope !== ownerScope(rt)) return;
     leave();
-    const taken = photoTaken(items), opened = await window.KPTUReportEntry.open({at: taken ? seoulInputValue(taken) : '', files: took.files, trigger: document.body, onSaved: () => done()});
+    const taken = photoTaken(items), opened = await window.KPTUReportEntry.open({at: taken ? seoulInputValue(taken) : '', files: took.files, trigger: document.body, onSaved: () => { if (!took.failed.length) done(); }}); // 못 받은 사진이 있으면 고른 채로 둔다
     if (opened && took.failed.length) notify(missText(took.failed.length), {error: true, record: false}); // 붙은 사진은 쓰기 창의 사진 칸에 보인다
   } catch { notify(`${sideName('meeting')} 쓰기 창을 열지 못했어요. 잠시 뒤 다시 해 주세요.`, {error: true, record: false}); }
   finally { busy = false; }
