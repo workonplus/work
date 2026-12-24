@@ -16,6 +16,7 @@ import {pickMyOrganizations} from './my-organizations.js';
 import {seoulClock, seoulDateKey, seoulInputValue, addSeoulDays} from './meeting-time.js';
 import {reportKindOf} from './report-kinds.mjs';
 import {anyMouse} from './input-kind.mjs';
+import {word} from './brand/brand.mjs';
 import {RECORD_SIDES, RECORD_WORD, RECORD_FIND_MAX, sideName, newText, headText, photoDays, photoTaken, meetingRows, orgRows, nearFirst, recentFirst, rowText, findWord, nameHit,
   askText, takeText, queuedText, failText, missText} from './photo-to-record-model.mjs';
 
@@ -36,7 +37,7 @@ async function readMyOrgs(rt) {
     readRecordPages(`/rest/v1/app_suborganizations?workspace_id=eq.${enc(workspaceOf(rt))}&active=eq.true&select=id,name,active&order=id.asc`, rt),
     readRecordPages(`/rest/v1/app_suborganization_assignees?user_id=eq.${enc(userOf(rt))}&select=organization_id&order=organization_id.asc`, rt),
   ]);
-  return pickMyOrganizations(orgs, mine, {whenNone: 'none'}).filter(o => o?.id).map(o => ({id: String(o.id), name: String(o.name || '').trim() || '이름 없는 조직'}))
+  return pickMyOrganizations(orgs, mine, {whenNone: 'none'}).filter(o => o?.id).map(o => ({id: String(o.id), name: String(o.name || '').trim() || word('이름 없는 조직')}))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
 }
 const shownLinks = rows => rows.filter(r => !recordLocked(r));
@@ -168,7 +169,7 @@ export function openRecordPick(trigger, {items, rt = window.KPTURuntime, fileOf,
         + `<div class="ptr-foot"><button type="button" class="secondary" data-ptr-back>${RECORD_WORD.cancel}</button><button type="button" class="primary" data-ptr-put>${RECORD_WORD.add}</button></div>`;
       q('[data-ptr-put]').focus({preventScroll: true});
     } else if (P.step === 'orgs') {
-      body.innerHTML = `<h4 class="ptr-sec">${esc(newText('org').replace(/^＋\s*/, ''))} · 조직 선택</h4><div class="ptr-list">${P.orgs?.length ? P.orgs.map(orgHtml).join('') : emptyHtml('기록할 담당조직이 없어요')}</div>`
+      body.innerHTML = `<h4 class="ptr-sec">${esc(newText('org').replace(/^＋\s*/, ''))} · ${esc(word('조직 선택'))}</h4><div class="ptr-list">${P.orgs?.length ? P.orgs.map(orgHtml).join('') : emptyHtml(word('기록할 담당조직이 없어요'))}</div>`
         + `<div class="ptr-foot"><button type="button" class="secondary" data-ptr-back>${RECORD_WORD.cancel}</button></div>`;
     } else if (P.step === 'write') {
       body.innerHTML = `<p class="ptr-ask">${esc(P.org.name)} · 사진 ${items.length}장</p><textarea class="ptr-text" data-ptr-text data-autogrow="6" rows="3" maxlength="2000" placeholder="${esc(RECORD_WORD.text)}" aria-label="${esc(RECORD_WORD.text)}"></textarea>`
@@ -185,16 +186,16 @@ export function openRecordPick(trigger, {items, rt = window.KPTURuntime, fileOf,
   }
   let findTimer = 0;
   function onFind(event) {
-    const word = findWord(event.target.value), side = P.side;
+    const asked = findWord(event.target.value), side = P.side;
     clearTimeout(findTimer);
-    if (word === P.q) return;
-    P.q = word; P.found = null;
-    if (!word) { P.finding = 0; paintList(); return; }
+    if (asked === P.q) return;
+    P.q = asked; P.found = null;
+    if (!asked) { P.finding = 0; paintList(); return; }
     const run = ++P.finding; paintList();
     findTimer = setTimeout(async () => {
       let rows = [];
-      try { rows = await findRecords(side, word, P.orgs || [], rt); } catch { rows = []; }
-      if (!live() || run !== P.finding || side !== P.side || word !== P.q) return;
+      try { rows = await findRecords(side, asked, P.orgs || [], rt); } catch { rows = []; }
+      if (!live() || run !== P.finding || side !== P.side || asked !== P.q) return;
       P.found = rows; P.finding = 0; paintList();
     }, FIND_WAIT_MS);
   }
