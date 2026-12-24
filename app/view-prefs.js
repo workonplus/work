@@ -472,7 +472,7 @@ export function createViewPrefs({ onRefused = tellRefused, runtime = () => globa
       return { status: 'ok', prefs: parsePrefs(rows[0]?.view_prefs) };
     } catch (error) { return { status: error?.status === 400 ? 'pending' : 'error' }; }
   }
-  // 앱 점검 06 다(이슈 #4488): 앱 시작 때 loader-v2.js가 내 프로필 한 줄(custom_words + view_prefs)을 이미 읽었으면 그 줄을 그대로 쓴다(같은 줄을 두 번 묻지 않는다).
+  // 앱 점검 06 다(이슈 4488번): 앱 시작 때 loader-v2.js가 내 프로필 한 줄(custom_words + view_prefs)을 이미 읽었으면 그 줄을 그대로 쓴다(같은 줄을 두 번 묻지 않는다).
   // 같은 사람의 첫 읽기 한 번만. 넘겨받은 것이 없거나(실패·시간 초과·소속 없음), view_prefs 칸이 든 줄이 아니면 null — 그때는 전처럼 스스로 읽는다.
   async function bootRow(id) {
     const boot = globalThis.window?.__KPTU_BOOT_PROFILE__;

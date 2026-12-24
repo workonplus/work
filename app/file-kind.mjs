@@ -1,4 +1,4 @@
-// 앱 점검 06(이슈 #4488): 파일 종류 판정(순수 함수). files-model.mjs에서 옮겼다 —
+// 앱 점검 06(이슈 4488번): 파일 종류 판정(순수 함수). files-model.mjs에서 옮겼다 —
 // 홈 사슬(photo-fold-model.mjs)이 종류 판정 둘(kindOf·KIND) 때문에 [파일] 계산 묶음 전체를 첫 화면 전에 받지 않게.
 // [파일]·사진 접기·자료 줄이 모두 이 판정 하나를 쓴다(files-model.mjs가 같은 이름으로 다시 내보낸다).
 export const ext = name => { const m = /\.([A-Za-z0-9]{1,8})$/.exec(String(name || '')); return m ? m[1].toLowerCase() : ''; };

@@ -182,7 +182,7 @@
     for(const path of paths)window.KPTURuntime.prefetch?.(path);
   }).catch(err=>console.warn('home first reads',err?.name||'Error'));
   const BOOT_WORDS_MS=15000; // 소속 확인과 같은 기다림(runtime-client.js 기본 15초)
-  // 앱 점검 06 다(이슈 #4488): 내 프로필 한 줄을 시작 때 한 번만 읽는다. 전에는 여기서 custom_words를 읽고, 뒤(아래 view-prefs.js load)에서 같은 줄의
+  // 앱 점검 06 다(이슈 4488번): 내 프로필 한 줄을 시작 때 한 번만 읽는다. 전에는 여기서 custom_words를 읽고, 뒤(아래 view-prefs.js load)에서 같은 줄의
   // view_prefs를 또 읽어 시작 물음이 한 단 더 줄을 섰다. 이제 두 칸을 함께 읽어 그 줄을 view-prefs.js에 넘긴다(window.__KPTU_BOOT_PROFILE__ — 메모리만,
   // 같은 사람의 첫 읽기 한 번만 쓴다). 못 읽었거나(실패·시간 초과) 소속이 없으면 null을 넘기고, view-prefs.js는 전처럼 스스로 읽는다(전과 같은 실패 동작).
   // 칸이 아직 없는 서버(400)는 전처럼 custom_words만 다시 읽는다. 소속 없는 사람에게 더 묻지 않는 규칙은 그대로(아래 소속 확인 뒤에만 읽는다).
