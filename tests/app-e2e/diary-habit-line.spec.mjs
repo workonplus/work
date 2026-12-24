@@ -17,6 +17,12 @@ async function boot(page, width, opts = {}) {
   srv.state.diaries.push({ ...DIARY });
   await openHome(page, { beforeLoad: srv.install, ...opts });
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_diary_stars', r => r.fulfill({ json: [] }));
+  // 달 읽기(journal_day=gte.…&lte.…): 공용 가짜 서버는 하루 기록을 '그날 하나'로만 주므로, 달 범위 읽기는 여기서 준다(쓰기·그날 읽기는 그대로 공용 쪽).
+  await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_notes' && u.searchParams.get('kind') === 'eq.diary' && (u.searchParams.get('journal_day') || '').startsWith('gte.'), (r, req) => {
+    if (req.method() !== 'GET') return r.fallback();
+    const [from, to] = new URL(req.url()).searchParams.getAll('journal_day').map(v => v.slice(4));
+    return r.fulfill({ json: srv.state.diaries.filter(d => d.journal_day >= from && d.journal_day <= to) });
+  });
   await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', r => r.fulfill({ json: { configured: false, connected: false } }));
   if (width <= 760) {
     await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();

@@ -87,7 +87,7 @@ export function createRuns(ctx) {
     const to = lastDay(), far = addDays(to, 1 - RUN_FIRST_DAYS);
     let rows = await readRunMarks({from: far, to}, ctx.rt);
     if (gone()) return true;
-    const first = !rows.some(x => x.track_id === t.id && x.data?.start);
+    const first = !rows.some(x => x.track_id === t.id && !x.deleted_at && x.data?.start); // 살아 있는 폰 줄이 없으면 처음으로 본다(지운 줄은 아래 견주기가 막아 되살아나지 않는다)
     const from = first ? far : addDays(to, 1 - RUN_DAYS);
     const got = await readHealthRuns(from, to);
     if (gone()) return true;
