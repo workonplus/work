@@ -25,13 +25,34 @@ const files = DIRS.flatMap(d => walk(join(ROOT, d))).map(p => ({name: relative(R
 const having = re => files.filter(f => re.test(f.text)).map(f => f.name).sort();
 const read = name => readFileSync(join(ROOT, name), 'utf8');
 
-test('전수: 텔레그램으로 글·파일을 내보내는 코드는 tg-send/telegram.ts 한 파일뿐이다(봇 주소·다른 보내기 호출 없음)', () => {
+test('전수: 내 이름으로 글·파일을 내보내는 코드는 tg-send/telegram.ts 한 파일뿐이고, 봇(tg-bot/core.mjs)은 연결한 본인에게만 답한다', () => {
   assert.ok(files.length > 3000, `실행 코드를 빠짐없이 읽었는지: ${files.length}`);
-  assert.deepEqual(having(/api\.telegram\.org|messages\.(SendMessage|SendMedia|SendMultiMedia|ForwardMessages|SendInlineBotResult|SendScheduledMessages)\b|\bsend_message\(|\bsend_file\(|\bforward_messages\(|\bsendMessage\b/), ['supabase/functions/tg-send/telegram.ts']);
+  assert.deepEqual(having(/api\.telegram\.org|messages\.(SendMessage|SendMedia|SendMultiMedia|ForwardMessages|SendInlineBotResult|SendScheduledMessages)\b|\bsend_message\(|\bsend_file\(|\bforward_messages\(|\bsendMessage\b/), ['supabase/functions/_shared/tg-bot/core.mjs', 'supabase/functions/tg-send/telegram.ts']);
+  assert.deepEqual(having(/api\.telegram\.org/), ['supabase/functions/_shared/tg-bot/core.mjs']);
   const tg = read('supabase/functions/tg-send/telegram.ts');
   // 그 파일 안에서도 보내는 호출은 send·sendMedia 두 함수 안 세 곳(글 한 통·첨부 한 통·첨부 묶음)뿐이다. 전달·예약·봇 결과 보내기는 없다.
   assert.equal(tg.match(/new Api\.messages\.Send\w+\(/g).length, 3);
   assert.doesNotMatch(tg, /ForwardMessages|scheduleDate|SendInlineBotResult/);
+});
+
+// 봇은 남에게 보내는 길이 아니다: 받는 방 번호는 늘 '1:1 방이고 방 번호 = 보낸 사람 번호'를 지난 본인이거나 DB에 묶인 본인이다. 사용자 계정으로 보내지도, 전달하지도 않는다.
+test('봇: 답은 연결한 본인의 1:1 방으로만 나가고, 단체방·다른 사람·전달·내 계정으로 보내기는 없다', () => {
+  const bot = read('supabase/functions/_shared/tg-bot/core.mjs');
+  const person = bot.slice(bot.indexOf('function personOf('), bot.indexOf('return { userId: from.id, chatId: chat.id };'));
+  assert.ok(person.length > 0);
+  assert.match(person, /chat\.type !== 'private'[^\n]*return null;/); assert.match(person, /from\.id !== chat\.id\) return null;/);
+  // 받는 방 번호를 적는 자리 전부: 받은 1:1 방 또는 DB에 묶인 방. 글 내용이나 기록에서 온 번호는 없다.
+  const to = [...bot.matchAll(/\bchat_id(?:: |', String\()([\w.[\]]+)/g)].filter(m => !/tg_$/.test(bot.slice(Math.max(0, m.index - 3), m.index))).map(m => m[1]);
+  assert.ok(to.length >= 8);
+  for (const v of to) assert.ok(['target.chatId', 'person.chatId', 'chatId', 'mine[0].tg_chat_id'].includes(v), v);
+  const targets = [...bot.matchAll(/\bchatId: ([\w.]+)/g)].map(m => m[1]);
+  assert.deepEqual([...new Set(targets)].sort(), ['chat.id', 'link.tg_chat_id']);
+  for (const m of bot.matchAll(/const chatId = ([^;]+);/g)) assert.match(m[1], /^(query\.)?message\.chat\.id$/);
+  const all = files.filter(f => /^supabase\/functions\/(_shared\/)?tg-bot\//.test(f.name)).map(f => f.text).join('\n');
+  assert.doesNotMatch(all, /forwardMessage|copyMessage|api\.telegram\.org\/bot[^`]*sendMessage|new Api\.|StringSession|from ['"][^'"]*tg-send\//);
+  // DB도 묶을 때 방 번호가 본인 번호와 다르면 거절한다.
+  const sql = read('supabase/migrations/20261226000000_tg_bot_db.sql'), pair = sql.slice(sql.indexOf('create function public.app_tg_bot_pair_claim'));
+  assert.match(pair.slice(0, 1200), /p_tg_chat_id is distinct from p_tg_user_id then\s*raise exception/);
 });
 
 test('전수: 확인된 일 잡기·화면 확인 함수를 부르는 곳은 tg-send 한 곳, 화면 확인 요청을 보내는 곳은 확인 칸 자료 파일 한 곳', () => {
