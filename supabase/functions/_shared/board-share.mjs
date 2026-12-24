@@ -33,7 +33,8 @@ function letters(v, max) {
 // 늘 가리는 것(주인이 켤 수 없음): 주민등록번호·카드 번호·계좌 번호 모양. 주인이 고르는 것: 전화번호·메일(처음 값은 가림).
 const MASK = "●●●";
 const MAIL = /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
-const PHONE = /(?<![\d-])(?:\+82[- .]?\d{1,2}|0\d{1,2})[- .]?\d{3,4}[- .]?\d{4}(?![\d-])/g;
+// 지역·통신 번호를 괄호로 감싼 모양((010)1234-5678, 02)123-4567)도 번호로 본다.
+const PHONE = /(?<![\d-])\(?(?:\+82[- .]?\d{1,2}|0\d{1,2})\)?[- .]?\d{3,4}[- .]?\d{4}(?![\d-])/g;
 const RRN = /(?<!\d)\d{6}[- ]?[1-8]\d{6}(?!\d)/g;
 const CARD = /(?<!\d)\d{4}[- ]\d{4}[- ]\d{4}[- ]\d{4}(?!\d)|(?<!\d)\d{16}(?!\d)/g;
 const ACCOUNT = /(?<![\d-])\d{2,6}-\d{2,6}-\d{2,8}(?:-\d{1,6})?(?![\d-])/g;
@@ -163,7 +164,7 @@ export function noteKind(note, emptyBody, locks) {
   if (note.kind !== "note") return "locked";
   const meta = plain(note.metadata) ? note.metadata : {};
   const covered = new Set(Array.isArray(locks?.covered) ? locks.covered : []), names = new Set(Array.isArray(locks?.top_names) ? locks.top_names : []);
-  if (typeof meta.folder_id === "string" && meta.folder_id ? covered.has(meta.folder_id) : typeof meta.folder === "string" && names.has(meta.folder)) return "locked";
+  if (typeof meta.folder_id === "string" && meta.folder_id ? covered.has(meta.folder_id) : typeof meta.folder === "string" && names.has(meta.folder.trim())) return "locked";
   if (emptyBody.has(note.id)) {
     const list = mimes(note);
     if (list.length === 1 && list[0] !== null) return /^image\//.test(list[0]) ? "photo" : "file";

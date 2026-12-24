@@ -75,6 +75,7 @@ test('전화번호·메일: 기본 가림, 켠 글자만 남고 주민·카드·
  assert.ok(t.includes('010-1234-5678'));
  for(const bad of ['a@example.com','010-9999-8888','900101-1234567','110-123-456789'])assert.ok(!t.includes(bad),bad);
  assert.equal(maskText('문의 02-123-4567, 2026-12-24 회의, 3-2 대 1'),'문의 ●●●, 2026-12-24 회의, 3-2 대 1');
+ assert.equal(maskText('가 (010)1234-5678 나 02)123-4567 다 (2026) 12-24'),'가 ●●● 나 ●●● 다 (2026) 12-24','괄호로 감싼 번호도 가린다');
  assert.deepEqual(scanText('x@y.kr +82 10-1234-5678'),[{kind:'mail',value:'x@y.kr'},{kind:'phone',value:'+82 10-1234-5678'}]);
 });
 
@@ -111,6 +112,7 @@ test('노트 종류 판정과 한도·지문',async()=>{
  const locks={covered:[SUB],top_names:['잠근이름']},empty=new Set();
  assert.equal(noteKind({id:'a',kind:'note',metadata:{folder_id:SUB}},empty,locks),'locked');
  assert.equal(noteKind({id:'a',kind:'note',metadata:{folder_id:u(5),folder:'잠근이름'}},empty,locks),'note','폴더 번호가 있으면 이름으로 보지 않는다');
+ assert.equal(noteKind({id:'a',kind:'note',metadata:{folder:'잠근이름 '}},empty,locks),'locked','옛 폴더 이름의 앞뒤 빈칸은 화면과 같이 떼고 견준다');
  assert.equal(noteKind({id:'a',kind:'family_note',metadata:{}},empty,locks),'locked');
  assert.equal(noteKind({id:'a',kind:'note',metadata:{},attachments:[{drive_file_id:'x',mime_type:'image/png'}]},empty,locks),'note','본문이 비었는지 모르면 사진 칸으로 보지 않는다');
  const many={...source(),texts:Array.from({length:LIMITS.boxes+1},(_,i)=>({id:u(1000+i),body:'x',x:0,y:0,kind:'topic'})),notes:[],links:[]};
