@@ -151,7 +151,7 @@ test('AI-사람별한도: over the monthly per-workspace cap → 429 ai_monthly_
     assert.equal(calls.openai.length,0);
     assert.equal(db.app_ai_daily_usage.length,0,'no usage row written');
     assert.equal(db.app_notes[0].metadata?.ai_title,undefined);
-    assert.deepEqual(seen,[{p_workspace:WS}],'the workspace comes from the server, not the request');
+    assert.deepEqual(seen,[{p_workspace:WS}],'the workspace comes from the server, not the request; the front gate answer is reused (one read)');
   }
   {
     const {handler,calls}=harness({aiMonth:{...over({}),cap_krw:5000}});
@@ -165,8 +165,9 @@ test('AI-사람별한도: over the monthly per-workspace cap → 429 ai_monthly_
   }
   {
     const {handler,calls}=harness({aiMonth:()=>new Response('{"code":"PGRST202"}',{status:404})});
-    assert.equal((await post(handler,{kind:'note_title',id:id(1)})).status,200,'DB function not applied yet → only the old monthly limit');
-    assert.equal(calls.openai.length,1);
+    const res=await post(handler,{kind:'note_title',id:id(1)});
+    assert.equal(res.status,503,'DB function missing → closed (이슈 #5071: a workspace with AI off must not open because the function is gone)');
+    assert.equal((await res.json()).error,'usage_unavailable');assert.equal(calls.openai.length,0);
   }
   for(const bad of [()=>new Response('{}',{status:500}),()=>new Response('{"code":"42501"}',{status:403}),{month:'bad'},null]){
     const {handler,calls}=harness({aiMonth:bad});
@@ -181,7 +182,7 @@ test('AI-사람별한도: kind=ai_month gives only my own month line (no AI call
   const {handler,calls,db}=harness({aiMonth:b=>{seen.push(b);return {...AI_MONTH_UNDER,openai_input_tokens:10_000_000};}});
   const res=await post(handler,{kind:'ai_month'});
   assert.equal(res.status,200);
-  assert.deepEqual(await res.json(),{ok:true,kind:'ai_month',month:'2026-11',used_krw:1400,cap_krw:3000,exempt:false,capped:false});
+  assert.deepEqual(await res.json(),{ok:true,kind:'ai_month',month:'2026-11',used_krw:1400,cap_krw:3000,exempt:false,capped:false,ai_off:false});
   assert.deepEqual(seen,[{p_workspace:WS}]);
   assert.equal(calls.openai.length,0);assert.equal(db.app_ai_daily_usage.length,0);
   assert.equal((await post(handler,{kind:'ai_month',workspace_id:OTHER_WS})).status,400,'the screen cannot choose a workspace');
@@ -191,14 +192,19 @@ test('AI-사람별한도: kind=ai_month gives only my own month line (no AI call
 });
 
 // 이용자 기능 줄이기(이슈 #5071): DB가 한도 0원 + ai_off를 주면(이번 달 사용 0이어도) 지금 서버 코드가 첫 요청부터 거절한다. 0을 3,000원으로 읽지 않는다.
-test('AI off (cap 0, nothing used yet): 429 ai_monthly_cap, no AI call, no usage written; the operator answer still works',async()=>{
+test('AI off (ai_off from the DB): 403 ai_off at the front gate, nothing read, no AI call, no usage written; the operator answer still works',async()=>{
   const off={...AI_MONTH_UNDER,cap_krw:0,ai_off:true};
   const {handler,calls,db}=harness({aiMonth:off});
   const res=await post(handler,{kind:'note_title',id:id(1)});
-  assert.equal(res.status,429);assert.equal((await res.json()).error,'ai_monthly_cap');
+  assert.equal(res.status,403);assert.deepEqual(await res.json(),{ok:false,error:'ai_off',message:'이 계정에서는 AI 기능을 쓰지 않아요.'});
   assert.equal(calls.openai.length,0);assert.deepEqual(db.app_ai_daily_usage,[]);assert.equal(calls.rest.filter(c=>c.method!=='GET').length,0);
+  assert.equal(calls.rest.filter(c=>/app_notes|app_ai_daily_usage/.test(c.path??c.table??JSON.stringify(c))).length,0,'the gate answers before any record is read');
   const month=await (await post(handler,{kind:'ai_month'})).json();
-  assert.deepEqual([month.cap_krw,month.capped,month.exempt],[0,true,false]);
+  assert.deepEqual([month.cap_krw,month.capped,month.exempt,month.ai_off],[0,true,false,true],'ai_month itself is not gated (the profile line reads it)');
+  // 옛 DB 답(ai_off 칸 없음, 한도 0원)은 전처럼 429로 닫힌다.
+  const old=harness({aiMonth:{...AI_MONTH_UNDER,cap_krw:0}});
+  const r2=await post(old.handler,{kind:'note_title',id:id(1)});
+  assert.equal(r2.status,429);assert.equal((await r2.json()).error,'ai_monthly_cap');assert.equal(old.calls.openai.length,0);
   const op=harness({aiMonth:{...AI_MONTH_UNDER,exempt:true,ai_off:false}});
   assert.equal((await post(op.handler,{kind:'note_title',id:id(1)})).status,200);assert.equal(op.calls.openai.length,1);
 });

@@ -13,7 +13,7 @@ import {isShot} from './home-day-photos-model.mjs';
 import {photoRefs} from './repeat-meal-model.mjs';
 import {myFeatures} from './my-features.js';
 import {callAiAssist, AI_SUMMARY_TEXT} from './basket-ai-summary.js';
-import {NOTE_TEXT_MAX} from './note-doc.mjs';
+import {NOTE_TEXT_MAX, stampDoc} from './note-doc.mjs';
 import {toPlain} from './ed-text.mjs';
 import {seoulDateKey, seoulClock} from './meeting-time.js';
 import {reviewPeriod, reviewOf, buildReviewMeta, periodOver} from './my-review-model.mjs';
@@ -116,7 +116,7 @@ async function write(note, body, rt) {
 }
 async function patch(note, body, rt) {
   const rows = await rt.api(`/rest/v1/app_notes?id=eq.${enc(note.id)}&workspace_id=eq.${enc(ws(rt))}&kind=eq.note&updated_at=eq.${enc(note.updated_at)}&select=${FIELDS}`,
-    {method:'PATCH', prefer:'return=representation', body:{...body, updated_at:new Date().toISOString()}});
+    {method:'PATCH', prefer:'return=representation', body:{...body, ...(body.doc ? {doc:stampDoc(body.doc)} : {}), updated_at:new Date().toISOString()}}); // 본문을 보낼 때는 블록 세대 표시(note-doc.mjs stampDoc)
   if (!Array.isArray(rows) || rows.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 눌러 주세요.'), {code:'note_changed'});
   return rows[0];
 }
@@ -126,7 +126,7 @@ async function reserve(period, note, rt, today) {
   if (note) return write(note, {metadata:{...note.metadata, review:{...rawReview(note), runs}}}, rt);
   const folder = await ensureReviewFolder(period, rt).catch(() => null), made = reportDoc(null);
   const review = {...buildReviewMeta({kind:period.kind, from:period.from, to:period.to, blocks:made.blocks}), runs};
-  const rows = await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id:ws(rt), kind:'note', title:period.title, raw_text:letters(made.doc), doc:made.doc,
+  const rows = await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id:ws(rt), kind:'note', title:period.title, raw_text:letters(made.doc), doc:stampDoc(made.doc),
     occurred_at:`${period.to}T${period.kind === 'month' ? '23' : '12'}:00:00+09:00`, metadata:{...(folder ? {folder_id:folder.id, folder:folder.name} : {}), review}}});
   const row = Array.isArray(rows) ? rows[0] : rows;
   if (!row?.id) throw new Error('돌아보기를 만들지 못했어요.');

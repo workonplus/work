@@ -888,6 +888,9 @@
     if(api.current!==view){forgetLayers();pickNow=null}
     if(late>0){releasing=late;windowHeld=held;windowUnder=under;lateSteps=addLateStep(steps,{view,sub,replace:replaceUrl||source==='api',y:leftY});watchBacks()}
     document.querySelectorAll('#appView .view-panel').forEach(panel=>panel.classList.toggle('hidden',panel!==target));
+    // 앱 점검 05(이슈 4488번): 지금 보이는 화면 이름을 html에 한 번 표시한다(data-kptu-view = 화면 칸 id에서 View를 뗀 이름). 화면 칸을 바꾸는 이 한 곳에서 같은 순간에 붙이므로
+    // 늦게 붙어 깜박이지 않는다. CSS는 '지금 어느 화면인가'를 :has(보이는 화면 칸)으로 문서 전체를 뒤져 묻지 않고 이 표시를 본다(topbar-actions.css 검색 화면 머리 줄).
+    document.documentElement.dataset.kptuView=target.id.replace(/View$/,'');
     syncNavigationState(view);
     api.current=view;api.sub=sub;
     const navBehavior=['restore','ready','session','popstate'].includes(source)?'auto':'smooth';

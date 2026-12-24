@@ -148,17 +148,25 @@ test('저장 표시: saveNoteDoc·saveImportedNote·createNoteDoc이 보내는 �
   await saveNoteDoc('n', {title: '제목', raw_text: '글'}, rt); await createNoteDoc({title: '제목', raw_text: '글'}, rt);
   assert.deepEqual(sent.slice(4), [undefined, undefined], '본문을 보내지 않는 저장에는 표시도 없다');
 });
-test('소스 검사: 노트 본문(app_notes.doc)을 PATCH하는 곳은 basket-data.js뿐이고, 거기서도 표시를 찍는다', () => {
+test('소스 검사: 노트 본문(app_notes.doc)을 PATCH하는 곳은 아는 파일뿐이고, 모두 표시를 찍는다', () => {
   // 예외: 하루 기록(kind=diary) 줄의 본문. 넣은 기록은 보통 노트(kind=note)에만 있어 표시가 필요 없다.
   const DIARY = ['diary-data.js', 'journal-data.js'];
+  // 받은 body를 그대로 펼쳐 보내는 길(#4980 댓글 1번): 돌아보기 노트(write), 식물 합치기(saveKeep). 본문이 들었으면 표시를 찍어 보낸다.
+  const SPREAD = ['review-report-data.js', 'life-plants-join.js'];
   const files = readdirSync('app', {recursive: true}).map(f => String(f).replaceAll('\\', '/')).filter(f => /\.m?js$/.test(f) && !/(^|\/)(editor-lib|markdown-lib|hwp-lab)\//.test(f));
   const code = f => readFileSync('app/' + f, 'utf8').replace(/^\s*\/\/.*$/gm, '');
-  // 보내는 body 안의 doc 칸(doc, · doc: · body.doc =)과 PATCH가 함께 있고 app_notes를 부르는 파일.
-  const writes = f => { const src = code(f); return /app_notes\b/.test(src) && /method:\s*['"]PATCH['"][^;]*?body:\s*\{(?:[^;]*?[{,\s])?doc\s*[,:}]/.test(src) || (/app_notes\b/.test(src) && /method:\s*['"]PATCH['"]/.test(src) && /\bbody\.doc\s*=|\bbody\s*=\s*\{[^;]*?[{,\s]doc\s*[,:}]/.test(src)); };
+  // app_notes를 PATCH하는 파일 가운데 ① 보내는 body 안에 doc 칸이 있거나(doc, · doc: · body.doc =) ② 받은 값을 펼쳐 보내고(body:{...이름) 그 파일 어딘가에서 doc 칸을 만드는 파일.
+  const patches = src => /app_notes\b/.test(src) && /method:\s*['"]PATCH['"]/.test(src);
+  const direct = src => /method:\s*['"]PATCH['"][^;]*?body:\s*\{(?:[^;]*?[{,\s])?doc\s*[,:}]/.test(src) || /\bbody\.doc\s*=|\bbody\s*=\s*\{[^;]*?[{,\s]doc\s*[,:}]/.test(src);
+  const spread = src => /app_notes\?[^;]*?method:\s*['"]PATCH['"][^;]*?body:\s*\{\s*\.\.\.\w+/.test(src) && /[{,\s]doc\s*[,:}](?!\s*null)/.test(src.replace(/select=[^'"`&]*/g, '').replace(/doc:\s*stampDoc\([^)]*\)/g, ''));
+  const writes = f => { const src = code(f); return patches(src) && (direct(src) || spread(src)); };
   const found = files.filter(writes).filter(f => f !== 'basket-data.js' && !DIARY.includes(f));
-  assert.deepEqual(found, []);
+  assert.deepEqual(found.sort(), [...SPREAD].sort());
   assert.ok(files.includes('basket-data.js') && writes('basket-data.js'), '검사 무늬가 살아 있다');
   for (const f of DIARY) assert.match(code(f), /kind[=:]\s*(eq\.)?'?diary/, f);
+  // 펼쳐 보내는 두 길은 PATCH body에서 본문이 있으면 표시를 찍는다(표시 함수는 note-doc.mjs 한 곳).
+  for (const f of SPREAD) assert.match(code(f), /method:\s*'PATCH'[^;]*?body:\s*\{\s*\.\.\.body,\s*\.\.\.\(body\.doc \? \{doc:\s*stampDoc\(body\.doc\)\} : \{\}\)/, f);
+  assert.match(readFileSync('app/note-doc.mjs', 'utf8'), /export const stampDoc = doc => \(doc && typeof doc === 'object' && !Array\.isArray\(doc\) \? \{\.\.\.doc, g: DOC_GEN\} : doc\);/);
   // basket-data.js 안: 본문을 보내는 함수는 표시를 찍거나, 업데이트(kind basket) 길이다(이름으로 예외. createNote는 kind를 보내지 않는 새 업데이트).
   const src = code('basket-data.js'), fns = src.split(/^(?=export (?:async )?function )/m);
   const BASKET = ['attachNoteDoc', 'createNote', 'saveUpdateDoc'], seen = [];
@@ -171,4 +179,13 @@ test('소스 검사: 노트 본문(app_notes.doc)을 PATCH하는 곳은 basket-d
     else assert.match(fn, /doc:stampDoc\(/, name);
   }
   assert.deepEqual(seen.sort(), [...BASKET, 'createNoteDoc', 'saveImportedNote', 'saveNoteDoc'].sort());
+});
+
+test('공개 글 거르기: 손으로 만든 기록 주소 꼴의 링크도 주소를 뗀다(글자 무늬와 같은 넓이)', () => {
+  const id = '70000000-0000-4000-8000-000000000001';
+  const link = href => ({type: 'paragraph', content: [{type: 'text', text: '가상 기록', marks: [{type: 'link', attrs: {href}}, {type: 'bold'}]}]});
+  const marksOf = href => publicValue({v: 'ed1', doc: {type: 'doc', content: [link(href)]}}).doc.content[0].content[0].marks.map(m => m.type);
+  for (const href of [`https://app.example/app/?view=basket&rec=meeting.${id}`, `https://app.example/other/path?rec=meeting.${id}`, `https://app.example/app/?view=home&x=1&rec=org_record%2e${id}`,
+    `http://evil.example/?rec=note.${id.toUpperCase()}`, ` https://app.example/app/index.html?view=basket&rec=reading.${id}#top`]) assert.deepEqual(marksOf(href), ['bold'], href);
+  for (const href of [`https://app.example/app/?view=basket&note=${id}`, 'https://example.com/?rec=1', `https://example.com/?record=meeting.${id}`]) assert.deepEqual(marksOf(href), ['link', 'bold'], href);
 });

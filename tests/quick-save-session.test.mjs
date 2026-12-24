@@ -34,7 +34,8 @@ test('project update saves the same row shape as the project screen progress inp
   const {saveProjectProgress}=await import('../app/quick-save.js');const sent=[];
   await saveProjectProgress({project_id:'project-a',raw_text:'내용',created_by:'owner-a'},{api:(path,options)=>{sent.push({path,options});return Promise.resolve([]);}});
   assert.equal(sent[0].path,'/rest/v1/app_project_progress_updates');assert.equal(sent[0].options.method,'POST');
-  const {effective_on,...rest}=sent[0].options.body;
+  const {effective_on,id,...rest}=sent[0].options.body;assert.match(id,/^[0-9a-f-]{36}$/); // 앱 점검 04: 새 줄 id는 화면이 정한다
+ 
   assert.deepEqual(rest,{project_id:'project-a',workstream_id:null,author_id:'owner-a',status_label:null,summary:'내용',next_step:null,metadata:{}});
   assert.match(effective_on,/^\d{4}-\d{2}-\d{2}$/);
 });

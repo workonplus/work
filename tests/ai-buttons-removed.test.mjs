@@ -5,7 +5,7 @@ import {join} from 'node:path';
 // 요청 #4189 사용자 결정(2026-12-12): 앱 AI 단추 셋을 지운다 — 찾기 창 [Web2에 묻기](ai-assist ask_web2),
 // HWP [노조 서식으로 만들기](ai-assist hwp_convert), 회의 [요약 초안](Edge meeting-ai-draft).
 // 서버 쪽(ai-assist kind·Edge 함수)은 남기되 앱에서 부르는 곳이 없어야 한다. 옛 회의 AI 창(workflow-ai-v3.js)은
-// 이미 로더에 없는 보관 파일이라(시험 workflow-ai-model.spec) 부르는 곳으로 세지 않는다.
+// 앱 점검 08에서 파일째 지웠다(되살아나지 않는지도 본다).
 const APP = new URL('../app/', import.meta.url).pathname;
 const VENDORED = /^hwp-lab\/rhwp-|^vendor\/|\.min\.js$/;
 function files(dir, base = '') {
@@ -16,7 +16,7 @@ function files(dir, base = '') {
   });
 }
 const sources = files(APP).map(rel => [rel, readFileSync(join(APP, rel), 'utf8')]);
-const callers = re => sources.filter(([rel, src]) => rel !== 'workflow-ai-v3.js' && re.test(src)).map(([rel]) => rel);
+const callers = re => sources.filter(([, src]) => re.test(src)).map(([rel]) => rel);
 
 test('앱에서 ask_web2·hwp_convert·meeting-ai-draft를 부르는 곳이 없다', () => {
   assert.deepEqual(callers(/kind\s*:\s*['"]ask_web2['"]|askWeb2\s*\(/), []);
@@ -24,6 +24,7 @@ test('앱에서 ask_web2·hwp_convert·meeting-ai-draft를 부르는 곳이 없�
   assert.deepEqual(callers(/functions\/v1\/meeting-ai-draft/), []);
   const loader = ['loader-v2.js', 'view-loader.js', 'app.js'].map(f => readFileSync(join(APP, f), 'utf8')).join('\n');
   assert.doesNotMatch(loader, /workflow-ai-v3\.js/, '옛 회의 AI 창(요약 초안)은 로더에 없다');
+  assert.ok(!sources.some(([rel]) => rel === 'workflow-ai-v3.js'), '옛 회의 AI 창 파일은 지웠다');
 });
 
 test('지운 단추·창의 자리가 화면에 남지 않는다(숨김이 아니라 코드째)', () => {

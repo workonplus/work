@@ -123,7 +123,7 @@ test('new meeting stores raw result exactly and creates linked Google follow-up 
   expect(s.appTaskWrites).toBe(0);
 });
 
-test('meeting AI frontend execution path is retired while legacy AI implementation and backend functions stay in the repository',async()=>{
+test('meeting AI frontend execution path is retired; the old window file is removed and backend functions stay in the repository',async()=>{
   const loader=readFileSync('app/loader-v2.js','utf8');
   const html=readFileSync('app/index.html','utf8');
   const detail=readFileSync('app/meeting-round-detail.js','utf8');
@@ -131,7 +131,7 @@ test('meeting AI frontend execution path is retired while legacy AI implementati
   expect(html).not.toContain('meetingAutoClassify');
   expect(html).not.toContain('meetingDecisions');
   expect(detail).not.toContain('mrdAiDraft');
-  expect(existsSync('app/workflow-ai-v3.js')).toBe(true);
+  expect(existsSync('app/workflow-ai-v3.js')).toBe(false); // 앱 점검 08: 파일째 지움
   expect(existsSync('supabase/functions/meeting-ai-draft/index.ts')).toBe(true);
   expect(existsSync('supabase/functions/meeting-ai-ingest/index.ts')).toBe(true);
 });
@@ -150,4 +150,44 @@ test('meeting materials keep multiple upload and the existing 100MB per-file ser
   expect(readFileSync('app/library-upload.js','utf8')).toContain('const LU_MAX_FILE_BYTES=100*1024*1024');
   expect(edge).toContain('file.size>100*1024*1024');
   expect(edge).toContain('파일당 100MB까지 지원합니다.');
+});
+
+// 앱 점검 08: 옛 할 일 화면 시험(task-layout-groups.spec)을 지우며, 그 안에 있던 살아 있는 파일의 지킴 시험은 여기로 옮겼다.
+test('task mutations have one canonical owner and obsolete task filters stay removed',async()=>{
+  const team=readFileSync(new URL('../../app/team.js',import.meta.url),'utf8');
+  const index=readFileSync(new URL('../../app/index.html',import.meta.url),'utf8');
+  const loader=readFileSync(new URL('../../app/loader-v2.js',import.meta.url),'utf8');
+  const views=readFileSync(new URL('../../app/view-loader.js',import.meta.url),'utf8');
+  const app=readFileSync(new URL('../../app/app.js',import.meta.url),'utf8');
+  const workflow=readFileSync(new URL('../../app/task-workflow.js',import.meta.url),'utf8');
+  const meeting=readFileSync(new URL('../../app/meeting-round-detail.js',import.meta.url),'utf8');
+  const project=readFileSync(new URL('../../app/project-system-v3.js',import.meta.url),'utf8');
+
+  expect(team).not.toContain('async function saveTask(){');
+  expect(team).not.toContain("$('#saveTaskBtn').onclick=saveTask");
+  expect(team).not.toContain('dataset.taskToggle');
+  expect(team).not.toContain("$('#taskProject').innerHTML");
+  expect(team).not.toContain("$('#taskAssignee').innerHTML");
+
+  expect(index).not.toContain('id="taskScope"');
+  expect(index).not.toContain('id="taskStatus"');
+  expect(index).not.toContain('id="taskAssignee"');
+  expect(existsSync('app/task-layout.js')).toBe(false); // 앱 점검 08: 옛 할 일 화면 파일째 지움
+  expect(existsSync('app/task-row-view.js')).toBe(false);
+  expect(workflow).not.toContain('meeting-action-assignee');
+  expect(meeting).not.toContain('mrdTaskAssignee');
+  expect(meeting).toContain('await window.KPTUGoogleTasks?.waitForPendingToggles?.()');
+  expect(meeting).toContain("mrdTaskEndpoint('linked')+'&meeting_id='+encodeURIComponent(meetingId)");
+  expect(meeting).not.toContain('/rest/v1/app_tasks');
+  expect(views).not.toContain("module('./task-layout.js");
+  expect(views).toContain("module('./task-workflow.js'");
+  expect(views).toContain("module('./meeting-round-detail.js'");
+  // TASK-구현 PR 4: the project screen shows linked Google tasks and counts them from app_record_links, not app_tasks.
+  expect(project).not.toContain('/rest/v1/app_tasks?project_id=${');
+  expect(project).toContain('/rest/v1/app_record_links?project_id=');
+  expect(index).not.toContain('rel="modulepreload" href="./team.js');
+  expect(index).toContain('./loader-v2.js');
+  expect(index).toContain('./app.js');
+  expect(loader).toContain("import('./team.js')");
+  expect(app).toContain("import('./loader-v2.js')");
 });

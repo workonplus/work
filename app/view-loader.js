@@ -62,7 +62,7 @@ const routeStyles={
   // SEC-기능PIN잠금 ②: 잠금 화면(설정 목록·숫자 판).
   lock:['./lock.css','./ui-standard.css'],
   // S68-09 READ-읽을거리함: 읽을 거리 목록·글 보기(줄 메뉴는 feed.css 공용 작은 메뉴).
-  reading:['./feed.css','./choice-sheet.css','./area-org-picker.css','./filter-chips.css','./news-mark-rows.css','./folder-look.css','./folder-tree.css','./row-swipe.css','./reading.css','./memo-thread.css','./od-link.css','./ui-standard.css'],
+  reading:['./feed.css','./choice-sheet.css','./area-org-picker.css','./filter-chips.css','./news-mark-rows.css','./folder-look.css','./folder-tree.css','./row-swipe.css','./reading.css','./memo-thread.css','./od-link.css','./link-line.css','./ui-standard.css'],
 };
 // PERF-첫로딩 P4: 화면 프로그램을 처음 부를 때(첫 화면은 이 도구가 실행되는 즉시 — loader-v2.js) 그 화면 첫 프로그램의 정적 사슬 전체를
 // 받기만 먼저 걸어 둔다(실행 순서는 아래 loaders 그대로). 사슬은 Pages 빌드가 채운다(/*static-chain*/, scripts/build-pages.mjs).
@@ -254,11 +254,12 @@ const VIEW_ALIAS={updates:'home',help:'home','hwp-lab':'hwp',reports:'meetings',
 // (메뉴 myFeaturesOrNull 규칙과 같음). 화면 판정은 편의일 뿐 보안이 아니다: 자료 읽기·쓰기는 서버(RLS·함수·Edge)가 같은 키로 막는다(그대로).
 // 운영자 전용 화면을 새로 만들면 여기에 한 줄 더한다(tests/screen-open-once.test.mjs가 표를 지킨다).
 // OPS-생활주간운영자만(요청 4882번): [생활] 세 화면은 'life', [주간 보고]는 'weekly_report'(menu-model.mjs LIFE_FEATURE·WEEKLY_FEATURE와 같은 글자).
-const VIEW_FEATURES={outside:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',weekly:'weekly_report'};
+// 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기·한글 편집은 전체 기능(full_app — 통화 작업공간도 전체 기능으로 봄, full-app.mjs)만.
+const VIEW_FEATURES={outside:'outside',calls:'calls',telegram:'telegram',feedback:'dev_inbox',signups:'dev_inbox',habits:'life',wardrobe:'life',plants:'life',weekly:'weekly_report',files:'full_app',photos:'full_app',review:'full_app',hwp:'full_app'};
 async function featureAllowed(key){
   const need=VIEW_FEATURES[key];
   if(!need)return true;
-  try{const {myFeaturesOrNull}=await import('./my-features.js');const got=await myFeaturesOrNull();return !Array.isArray(got)||got.includes(need)}
+  try{const [{myFeaturesOrNull},{hasKey}]=await Promise.all([import('./my-features.js'),import('./full-app.mjs')]);return hasKey(await myFeaturesOrNull(),need)}
   catch{return true}
 }
 function normalize(view){

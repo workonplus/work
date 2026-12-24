@@ -7,21 +7,20 @@ import { requestsGuard } from './update-requests.js';
 import { noteJournalAt, journalGuard, othersGuard, MOVED_KEY } from './update-journal.js';
 import { bodyWithoutTitleLine } from './note-markdown.mjs';
 import { attachmentName } from './attachment-name.mjs';
-import { withBoardPlace } from './note-boards-model.mjs';
 import {word} from './brand/brand.mjs';
 import {attachEntry} from './same-file-model.mjs'; // DUP1: 붙일 노트 첨부 한 칸(서버에서 다시 읽은 줄로)
-import {cleanWorn} from './note-wardrobe-model.mjs'; // LIFE-L2 입은 날 목록 모양
+import {cleanWorn} from './worn-days.mjs'; // LIFE-L2 입은 날 목록 모양(옷장 계산 묶음을 끌고 오지 않게 가벼운 파일에서)
 import {readPages, eachLane} from './page-reads.mjs';
 import {addLists, listInfo, listRead, markField, readList, readStamps} from './list-sync.mjs';
 import {NOTE_LIST_BASE, NOTE_LIST_FIELDS, NOTE_LIST_PAGE, NOTE_LIST_LANES, noteListPath} from './view-first-reads.mjs';
-import {DOC_GEN} from './ed-schema.mjs';
+import {stampDoc} from './note-doc.mjs';
 import {sameRecord} from './record-doc.mjs';
 import {saveIfSame, saveColumns, versionGuard} from './save-guard.mjs'; // 앱 점검 03: 고치려는 글이 그사이 바뀌었으면 저장하지 않는다
+import {createOnce} from './create-once.mjs'; // 앱 점검 04: 답이 끊긴 새로 만들기를 다시 눌러도 하나만
 import {validateProps} from './note-props-model.mjs'; // NTP 노트 속성 값 검사(서버 표 검사와 같은 규칙)
 const PAGE_SIZE = 100;
 // 기록 넣기 01(docs/design/note-record-embed.md 2-4): 노트 본문을 보내는 세 곳(saveNoteDoc·saveImportedNote·createNoteDoc)이 블록 세대 표시 g를 찍는다.
 // 서버는 이 표시로 '넣은 기록 블록을 아는 판이 저장했다'를 안다. 읽을 때는 cleanDoc이 떨어뜨린다.
-const stampDoc = doc => ({...doc, g:DOC_GEN});
 export function validateNoteText(raw_text) {
   if (typeof raw_text !== 'string' || !raw_text.trim()) throw new Error('글을 입력해 주세요.');
   // PostgreSQL length(text) counts Unicode characters, not UTF-16 code units.
@@ -37,12 +36,19 @@ function savedRow(rows) {
   if (!Array.isArray(rows) || rows.length !== 1) throw new Error('저장 결과를 확인할 수 없어요. 접근 권한을 확인해 주세요.');
   return rows[0];
 }
+// 앱 점검 04: app_notes 새 줄은 화면이 정한 id로 보낸다 — 답이 끊겨 실패로 보인 저장을 다시 눌러도 하나만 생긴다(create-once.mjs).
+//   print = 같은 입력인지 견줄 내용, post(id) = 그 id로 넣기. '이미 있음'이면 그 id를 내 권한으로 다시 읽는다.
+function createNoteRow(kind, workspace_id, print, post, rt) {
+  return createOnce(`${kind}:${rt.context.read()?.user?.id || ''}:${workspace_id}`, print, {post,
+    read: async id => { const rows = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(workspace_id)}`, {singleFlight:false}); return Array.isArray(rows) && rows.length === 1 ? rows[0] : null; }});
+}
 // ED③ 업데이트: doc (optional) is the new editor's saved form, written with the letters in the same insert (설계 3.1·11.3).
 export async function createNote({raw_text, ai_export_allowed, occurred_at, doc}, rt = window.KPTURuntime) {
   validateNoteText(raw_text);
   const workspace_id = rt.context.read()?.workspace?.id;
   workspace(rt);
-  return savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, raw_text, ...(doc ? {doc} : {}), ...(ai_export_allowed === undefined ? {} : {ai_export_allowed}), ...(occurred_at === undefined ? {} : {occurred_at})}}));
+  return createNoteRow('note', workspace_id, {raw_text, doc, ai_export_allowed, occurred_at},
+    async id => savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{id, workspace_id, raw_text, ...(doc ? {doc} : {}), ...(ai_export_allowed === undefined ? {} : {ai_export_allowed}), ...(occurred_at === undefined ? {} : {occurred_at})}})), rt);
 }
 // ED③ 업데이트: an update made with files is created by the basket-files upload (letters only); its saved form is put on afterwards.
 // Only a basket row that has no saved form yet takes it (doc is null), so a form already there is never replaced. The letters are
@@ -235,6 +241,17 @@ export async function saveNoteTags(id, {tags, version}, rt = window.KPTURuntime,
   if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) throw Object.assign(new Error('노트를 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
   const where = `/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note&updated_at=eq.${encodeURIComponent(version)}&select=${noteFields()}`;
   const saved = await rt.api(where, {method:'PATCH', prefer:'return=representation', body:{tags:checked, updated_at:now.toISOString()}});
+  if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
+  return saved[0];
+}
+// NRC1 노트 읽기 화면 체크(마크다운 노트): 글자만 바꾸는 저장 — 읽기 화면에서 체크 줄의 `[ ]`↔`[x]` 한 글자를 바꾼 글. 태그 저장과 같은 owner-RLS PATCH,
+// 읽은 판(updated_at)이 그대로일 때만(다른 곳에서 바뀌었으면 note_changed, 덮지 않음). 제목·서식(doc)·metadata는 보내지 않는다(마크다운 노트 그대로).
+// 이름: 옷장 메모의 saveNoteLetters(아래, 묻고 내 글로 저장하는 길)와 다른 길이라 이름을 따로 둔다 — 체크는 그사이 바뀌었으면 묻지 않고 최신 글을 다시 읽는다.
+export async function saveNoteCheckLetters(id, {raw_text, version}, rt = window.KPTURuntime, now = new Date()) {
+  const text = validateNoteBody(raw_text);
+  if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) throw Object.assign(new Error('노트를 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
+  const where = `/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${workspace(rt)}&kind=eq.note&updated_at=eq.${encodeURIComponent(version)}&select=${noteFields()}`;
+  const saved = await rt.api(where, {method:'PATCH', prefer:'return=representation', body:{raw_text:text, updated_at:now.toISOString()}});
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('노트가 그사이 바뀌었어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'});
   return saved[0];
 }
@@ -459,7 +476,9 @@ export async function createNoteDoc({title, raw_text, markdown, doc, ai_export_a
   const body = {...(uuid(id) ? {id:uuid(id)} : {}), kind:'note', title:validateNoteTitle(title), raw_text:validateNoteBody(raw_text), ...(Object.keys(metadata).length ? {metadata} : {}), ...(doc ? {doc:stampDoc(doc)} : {}), ...(ai_export_allowed === false ? {ai_export_allowed:false} : {}), ...(uuid(parent_note_id) && parentColumn ? {parent_note_id:uuid(parent_note_id).toLowerCase()} : {}), ...(noteDayValue(day) ? {occurred_at:noteDayValue(day)} : {}), ...(props ? {props:validateProps(props)} : {})};
   const workspace_id = rt.context.read()?.workspace?.id;
   workspace(rt);
-  return savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, ...body}}));
+  if (body.id) return savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{workspace_id, ...body}})); // id를 정해 온 쪽(옷장 시트)은 그쪽이 다시 시도를 가린다
+  // 앱 점검 04 둘째(이슈 4988번의 2번): 새 노트도 화면이 정한 id로 보낸다 — 저장 답만 끊겨 다시 저장해도 노트가 둘 생기지 않는다(하위 노트도 같은 길).
+  return createNoteRow('notedoc', workspace_id, body, async id => savedRow(await rt.api('/rest/v1/app_notes', {method:'POST', prefer:'return=representation', body:{id, workspace_id, ...body}})), rt);
 }
 // markdown (optional, NOTE-마크다운선택): true/false to keep as metadata.markdown with the text. Without it the save is the same
 // PATCH as before. With it the row is read again and the other metadata keys are kept: the PATCH only applies while the row is
@@ -736,7 +755,8 @@ export function setNoteRemind(note, remind, rt = window.KPTURuntime) {
 // NOTE-보드여러개: 이름 붙은 보드에 붙인 자리는 같은 metadata의 boards = {보드 id: {x, y, r, z}}(같은 읽고-지키며-쓰기, updated_at 그대로).
 // place가 null이면 그 보드에서 뺀다(노트는 그대로). 값의 뜻은 note-boards-model.mjs가 정한다.
 export function setNoteBoardPlace(note, boardId, place, rt = window.KPTURuntime) {
-  return patchNoteMetadata(note, metadata => withBoardPlace(metadata, boardId, place), rt);
+  // 앱 점검 06: 보드 자리 계산(note-boards-model.mjs 묶음)은 보드에 붙일 때만 받는다 — 보드 화면은 이미 받은 파일이라 기다림이 없다.
+  return import('./note-boards-model.mjs').then(({withBoardPlace}) => patchNoteMetadata(note, metadata => withBoardPlace(metadata, boardId, place), rt));
 }
 // UI-노트폴더 1단계 (docs/design/note-folders.md 결정 1·3): a note's folder is one name in its existing metadata jsonb
 // (metadata.folder; no folder = "폴더 없음"). One level, 0 or 1 folder per note, names of 1~20 letters, at most 30 folders,

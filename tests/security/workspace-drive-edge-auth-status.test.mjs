@@ -37,7 +37,8 @@ function harness() {
     };
     return b;
   };
-  const client = { auth: { getUser: async token => AUTH[token] || AUTH['no-status'] }, from: query };
+  // 이슈 #5071: 이 시험의 작업공간은 전체 기능(full_app)이다(줄인 작업공간의 거절은 slim-edge-functions.test.mjs).
+  const client = { auth: { getUser: async token => AUTH[token] || AUTH['no-status'] }, from: query, rpc: async fn => (fn === 'app_workspace_is_full' ? { data: true, error: null } : { data: null, error: { message: 'unexpected rpc ' + fn } }) };
   let handler = null;
   const Deno = {
     env: { get: key => ({ SUPABASE_URL: 'https://sb.example', SUPABASE_SERVICE_ROLE_KEY: 'service' }[key]) },
@@ -256,7 +257,7 @@ async function mirrorRun({ rpc, list = {}, rest = () => null }) {
     return out({ id: path.split('/').pop(), name: '자료실', parents: ['root'], mimeType: folderMime, appProperties: { won_mirror: '1' } });
   };
   const rows = { app_workspace_members: [{ workspace_id: M_WS, role: 'owner' }], app_drive_settings: { library_folder_id: M_LIB } };
-  const client = { auth: { getUser: async token => AUTH[token] }, from: t => { const b = { select: () => b, eq: () => b, limit: async () => ({ data: rows[t], error: null }), maybeSingle: async () => ({ data: rows[t], error: null }) }; return b; } };
+  const client = { auth: { getUser: async token => AUTH[token] }, rpc: async fn => (fn === 'app_workspace_is_full' ? { data: true, error: null } : { data: null, error: { message: 'unexpected rpc ' + fn } }), from: t => { const b = { select: () => b, eq: () => b, limit: async () => ({ data: rows[t], error: null }), maybeSingle: async () => ({ data: rows[t], error: null }) }; return b; } };
   const Deno = { env: { get: k => ({ SUPABASE_URL: 'https://sb.example', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon' }[k]) }, serve: fn => { handler = fn; } };
   const quiet = { log: () => {}, error: () => {}, warn: () => {} };
   new Function('Deno', 'createClient', 'readMultipartForm', 'fetch', 'console', 'drivePlace', 'metaUrl', 'parsePlaceRequest', 'DriveFail', 'MIRROR_BUDGET_MS', 'mirrorLibrary', 'parseMirrorBody', 'gatherCandidates', 'gatherFolders', 'gatherIntoNewRoot', 'GatherError', 'parseGatherRequest', MIRROR_SOURCE)(Deno, () => client, null, fetchMock, quiet, drivePlace, metaUrl, parsePlaceRequest, DriveFail, MIRROR_BUDGET_MS, mirrorLibrary, parseMirrorBody, gatherCandidates, gatherFolders, gatherIntoNewRoot, GatherError, parseGatherRequest);

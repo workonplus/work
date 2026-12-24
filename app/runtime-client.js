@@ -399,7 +399,12 @@
   function quiet(){return new Promise(done=>{quietWaiters.push(done);quietTimer||=setTimeout(checkQuiet,QUIET_MS)})}
   function countScreen(flight){const mine={at:clock()};lastTurn=mine.at;screenFlights.add(mine);const end=()=>{screenFlights.delete(mine);lastTurn=clock();if(quietTimer){clearTimeout(quietTimer);quietTimer=setTimeout(checkQuiet,QUIET_MS)}};flight.then(end,end);return flight}
   window.addEventListener?.('kptu:view-changed',()=>{lastTurn=clock()});
+  // 이용자 기능 줄이기(이슈 5071): AI가 꺼진 계정은 AI 주소로 요청을 보내지 않는다. 어떤 주소가 AI인지·켬 판정은 ai-on.mjs 한 곳이 정한다(AI 주소가 아니면 null — 기다림 없음).
+  let aiGate=null;
+  function setAiGate(gate){aiGate=typeof gate==='function'?gate:null}
   async function api(path,options={}){
+    const wait=aiGate?.(path,options.body)||null;
+    if(wait)await wait;
     // Validate before sharing a flight: a stale caller must not join a current one.
     checkRequestSession(options.expectedSessionEpoch);
     if(options.back)return apiRequest(path,options); // 뒤에서 하는 요청은 화면 요청과 합치지 않는다(차례를 기다리는 것에 화면이 붙지 않게)
@@ -432,6 +437,7 @@
     ownerCache:{prefix:OWNER_CACHE_PREFIX,clear:clearOwnerCaches,read:readOwnerCache},
     context:{read:contextRead,set:contextSet,clear:contextClear},
     api,
+    setAiGate,
     quiet,
     prefetch
   };

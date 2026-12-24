@@ -253,6 +253,50 @@ export function propsDef(def, props, rand) {
   }
   return validateDef(list);
 }
+// NTP-내틀(요청 4332번, 설계 docs/design/note-prop-templates.md): 폴더 칸 세트를 이름을 붙여 '내 틀'로 저장해 두고 다른 폴더에서 다시 쓴다.
+//   틀의 칸 모양 = 미리 넣은 틀(PROP_TEMPLATES)의 props와 같은 모양(칸 id 없음). 쓸 때 propsDef가 새 id를 붙여 복사하므로 틀과 폴더는 이어져 있지 않다.
+//   서버 표 app_note_prop_templates와 같은 숫자(이름 20자, 작업공간마다 30개, 칸 20개·16,384바이트).
+export const MY_TEMPLATE_MAX = 30, MY_TEMPLATE_NAME_MAX = 20;
+// 지금 칸 세트 → 틀의 칸 모양(지운 칸은 뺌). 칸이 없으면 빈 배열.
+export function templateProps(def) {
+  return live(def).map(p => {
+    const out = {name:p.name, type:p.type};
+    if (p.prefix) out.prefix = p.prefix;
+    if (p.digits) out.digits = p.digits;
+    if (p.unit) out.unit = p.unit;
+    if (p.age === true) out.age = true;
+    if (Array.isArray(p.options)) out.options = p.options.map((o, i) => (p.type === 'status' ? [o.name, o.color ?? (i % 8) + 1, o.group] : [o.name, o.color ?? (i % 8) + 1]));
+    return out;
+  });
+}
+// 서버에서 읽은 틀의 칸 모양을 거른다: 빈 칸 세트에 넣어 보아 그대로 쓸 수 있는 것만(아니면 null — 그 틀은 목록에 보이지 않는다).
+export function cleanTemplateProps(props, rand) {
+  if (!Array.isArray(props) || !props.length || props.length > PROP_LIMIT) return null;
+  try {
+    const safe = props.map(src => {
+      if (!src || typeof src !== 'object' || Array.isArray(src)) throw new Error('bad');
+      const out = {name:src.name, type:src.type};
+      for (const k of ['prefix', 'digits', 'unit']) if (src[k] !== undefined && src[k] !== null) out[k] = src[k];
+      if (src.age === true) out.age = true;
+      if (src.options !== undefined && src.options !== null) {
+        if (!Array.isArray(src.options) || src.options.some(o => !Array.isArray(o))) throw new Error('bad');
+        out.options = src.options.map(([name, color, group], i) => (src.type === 'status' ? [name, color ?? (i % 8) + 1, group] : [name, color ?? (i % 8) + 1]));
+      }
+      return out;
+    });
+    propsDef([], safe, rand);
+    if (new TextEncoder().encode(JSON.stringify(safe)).length > PROPS_BYTES) return null;
+    return safe;
+  } catch { return null; }
+}
+// 틀 이름 검사: 문제가 없으면 '', 있으면 알림 글.
+export function checkMyTemplateName(name) {
+  const n = String(name ?? '');
+  if (!n.trim()) return '틀 이름을 써 주세요.';
+  if (n !== n.trim() || /[\u0000-\u001f\u007f]/.test(n)) return '틀 이름을 확인해 주세요.';
+  if ([...n].length > MY_TEMPLATE_NAME_MAX) return `틀 이름은 ${MY_TEMPLATE_NAME_MAX}자까지예요.`;
+  return '';
+}
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 // 화면 글자(칸 안·폰 작은 줄 같은 글): 날짜 12.18 (목) · 숫자 1,200,000원 · 체크 ✓ · 고르기 항목 이름. 빈 값·지운 항목 = ''.
 export function formatValue(prop, value) {

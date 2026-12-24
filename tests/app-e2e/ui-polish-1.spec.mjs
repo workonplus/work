@@ -48,7 +48,7 @@ async function boot(page,width,{dark=false}={}){
   if(path==='/rest/v1/app_spaces')return ok((q.get('select')||'').includes('milestones:')?[]:spaces);
   if(path==='/rest/v1/app_record_links')return ok([{note_id:N1,status:'confirmed',project_id:'p1',organization_id:null,project:{name:'2026 임금교섭'}},{note_id:N1,status:'confirmed',project_id:null,organization_id:'o1',organization:{name:'전국철도노동조합'}}]);
   if(path==='/rest/v1/app_notes'){
-   if(req.method()==='POST'){const body=req.postDataJSON();state.posts.push(body);const row={id:'10000000-0000-4000-8000-000000000099',occurred_at:now.toISOString(),updated_at:now.toISOString(),created_at:now.toISOString(),archived_at:null,attachments:[],metadata:{},ai_export_allowed:true,...body};state.notes.unshift(row);return ok([row]);}
+   if(req.method()==='POST'){const body=req.postDataJSON();state.posts.push(body);const row={occurred_at:now.toISOString(),updated_at:now.toISOString(),created_at:now.toISOString(),archived_at:null,attachments:[],metadata:{},ai_export_allowed:true,...body,id:'10000000-0000-4000-8000-000000000099'};state.notes.unshift(row);return ok([row]);}
    if(req.method()==='PATCH'){state.patches.push(req.postDataJSON());return ok([]);}
    if(q.get('metadata'))return ok([]);return ok(state.notes.slice(Number(q.get('offset')||0)));
   }

@@ -2950,7 +2950,7 @@ for(const width of [412,1280])test(`[주간 정리] 4. 조직보고: 일정 줄 
  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_suborganization_updates',r=>{
   if(r.request().method()!=='POST')return r.fallback();
   const b=r.request().postDataJSON();posts.push(b);
-  const row={id:'filled-'+posts.length,detail_text:null,doc:null,end_day:null,source_kind:null,created_at:'2026-11-19T01:00:05Z',...b};f.more.orgUpdates.push(row);
+  const row={detail_text:null,doc:null,end_day:null,source_kind:null,created_at:'2026-11-19T01:00:05Z',...b,id:'filled-'+posts.length};f.more.orgUpdates.push(row);
   return r.fulfill({status:201,json:[row]});
  });
  await openJournal(page,width);await openWeekly(page);
@@ -3010,7 +3010,7 @@ for(const width of [412,1280])test(`[주간 정리] 수정본 업로드: 4. 1) �
  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_report_snapshots',r=>{const m=r.request().method();return m==='GET'?r.fulfill({json:[]}):m==='PATCH'?r.fulfill({json:[]}):r.fulfill({status:201,json:[{week_start:'2026-11-16',confirmed_at:'2026-11-19T05:00:00Z'}]})});
  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_suborganization_updates',r=>{
   const req=r.request(),m=req.method();
-  if(m==='POST'){const b=req.postDataJSON();posts.push(b);const row={id:'filled-'+posts.length,detail_text:null,doc:null,end_day:null,source_kind:null,created_at:'2026-11-20T01:00:05Z',...b};f.more.orgUpdates.push(row);return r.fulfill({status:201,json:[row]});}
+  if(m==='POST'){const b=req.postDataJSON();posts.push(b);const row={detail_text:null,doc:null,end_day:null,source_kind:null,created_at:'2026-11-20T01:00:05Z',...b,id:'filled-'+posts.length};f.more.orgUpdates.push(row);return r.fulfill({status:201,json:[row]});}
   if(m==='DELETE'){const q=new URL(req.url()).searchParams,id=(q.get('id')||'').replace(/^eq\./,''),org=(q.get('organization_id')||'').replace(/^eq\./,'');deletes.push({id,org});
    const i=f.more.orgUpdates.findIndex(x=>x.id===id&&x.organization_id===org);if(i>=0)trash.push({...f.more.orgUpdates.splice(i,1)[0],deleted_at:'2026-11-20T02:00:00Z'});return r.fulfill({status:204,body:''});}
   return r.fallback();

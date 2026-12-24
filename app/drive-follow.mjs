@@ -3,6 +3,7 @@
 // {mode:'auto'} — 옮기기 규칙은 서버 supabase/functions/_shared/library-mirror.mjs 한 곳, 새 경로 없음).
 // 서버는 로그인한 본인 작업공간·본인 구글 연결로만 한다. 밀린 것은 서버 DB 기준으로 다음 부름에 서버가 다시 하므로 여기서는 기기에 적어 두지 않는다.
 // 겹친 부탁은 하나로 묶는다(도는 중에 또 부탁하면 끝난 뒤 한 번 더). 서버가 시간 한도로 남겼으면(more) 이어서 부른다. DOM 없음.
+import {fullApp} from './my-features.js'; // 이용자 기능 줄이기(이슈 5071): 자료실↔드라이브 맞추기는 전체 기능 계정만
 export const FOLLOW_PATH = '/functions/v1/workspace-drive?action=drive-mirror';
 export const FOLLOW_ROUNDS = 8;
 export const FOLLOW_WAIT_MS = 30000;
@@ -23,7 +24,7 @@ export function followFailed(r) {
 
 /** 드라이브도 같게 부탁. api(path, {method, body, singleFlight, timeoutMs}) → 서버 답. 반환: 마지막 서버 답(실패해도 throw하지 않음). */
 export function followDrive(api) {
-  if (typeof api !== 'function') return Promise.resolve(null);
+  if (typeof api !== 'function' || !fullApp()) return Promise.resolve(null);
   if (running) { again = true; return running; }
   running = (async () => {
     let r = null;
@@ -72,7 +73,7 @@ export function mountDriveFollow({win = globalThis.window, rt = () => globalThis
     retried = true;
     retry = setTimeout(() => { retry = null; void followDrive(api); }, retryMs);
   });
-  const saved = event => { if (affectsLibrary(event?.detail, rt()?.config?.url || '')) { retried = false; void followDrive(api); } };
+  const saved = event => { if (fullApp(rt()) && affectsLibrary(event?.detail, rt()?.config?.url || '')) { retried = false; void followDrive(api); } };
   const reset = () => { clearTimeout(retry); retry = null; retried = false; };
   win.addEventListener('kptu:api-saved', saved);
   win.addEventListener('kptu:session-changed', reset);

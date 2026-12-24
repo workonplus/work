@@ -50,6 +50,9 @@ import {copyText} from './copy-text.js';
 import {isPhoneApp} from './phone-push-model.mjs';
 import {bookmarkletLine, saveAddress} from './save-bookmarklet-model.mjs';
 import {createMemoThread} from './memo-thread.js';
+import {mountLinkLine, detachLinkLine} from './link-line.js'; // LINK-서로연결(요청 4325): 글 아래 '연결' 줄
+import {endpointOfReading} from './link-model.mjs';
+import {fullNow, fullKnown} from './link-store.js';
 import {loadMemos} from './memo-store.js';
 import {SPLIT_QUERY} from './screen-width.mjs';
 import {mountSplitResize} from './split-resize.js';
@@ -140,7 +143,7 @@ const editBack = createEditBack({
 });
 
 async function load() {
-  if (state.scope !== scopeNow()) { state.scope = scopeNow(); state.rows = []; state.loaded = false; state.open = null; state.body = null; state.bodyFor = null; state.lines.clear(); state.newsOn = false; state.folders = []; state.foldersReady = false; state.folderOpen.clear(); autoTried.clear(); titleHold.clear(); }
+  if (state.scope !== scopeNow()) { state.scope = scopeNow(); state.rows = []; state.loaded = false; state.open = null; state.body = null; state.bodyFor = null; askedFull = false; state.lines.clear(); state.newsOn = false; state.folders = []; state.foldersReady = false; state.folderOpen.clear(); autoTried.clear(); titleHold.clear(); }
   const scope = state.scope;
   // newsOn: News 기능 키가 있다는 답일 때만 true(모르면 false — 그 사람에게 서버가 거절할 수 있는 길을 부르지 않는다).
   const news = myFeaturesOrNull().catch(() => null).then(features => { if (scope !== state.scope) return; state.newsOn = Array.isArray(features) && features.includes('outside'); });
@@ -584,7 +587,7 @@ const folderMenu = createAnchoredMenu({id: 'rdFolderMenu', className: 'feed-menu
 // MENU125b(2026-12-17 03:27 사용자 결정, 안 A): [밑줄]·[메모] 모아 보기는 노트 안 [밑줄·메모] 칸 한 곳이다(노트·읽을 거리·저장한 글 어디서 남겼든 출처 칩으로 거름 — basket-notes.js).
 // 이 화면의 옛 [밑줄]·[메모] 보기와 그 줄·잠금 줄 코드는 없앴다. 글 아래 메모 칸(memoThread)만 이 화면에 남는다.
 const memoThread = createMemoThread();
-let memoHost = null;
+let memoHost = null, linkHost = null, askedFull = false;
 
 // ---------- 보기 ----------
 let detailBox = null;
@@ -629,7 +632,7 @@ function paintDetail() {
   const box = detailBox, listBox = view()?.querySelector('[data-rd-list]');
   if (!box) return;
   const row = state.open ? rowOf(state.open) : null;
-  if (!row) { headReveal?.destroy(); headReveal = null; box.hidden = true; box.replaceChildren(); memoThread.detach(); if (listBox) listBox.hidden = false; view()?.classList.remove('rd-reading'); refreshScreenFind(); return; }
+  if (!row) { headReveal?.destroy(); headReveal = null; box.hidden = true; box.replaceChildren(); memoThread.detach(); if (linkHost) detachLinkLine(linkHost); if (listBox) listBox.hidden = false; view()?.classList.remove('rd-reading'); refreshScreenFind(); return; }
   view()?.classList.add('rd-reading');
   if (listBox) listBox.hidden = !split();
   refreshScreenFind(); // 폰은 글 보기가 목록 대신 — 그동안 맨 위 칸은 이 화면 찾기가 아니다
@@ -682,12 +685,17 @@ function paintDetail() {
   } else prose.insertAdjacentHTML('beforeend', waitHtml({rows: 3}));
   parts.push(prose);
   // S69-94: 글 아래 메모 칸(노트·읽을 거리와 같은 부품). 칸은 한 번 만들어 다시 그려도 그대로 붙인다(쓰던 글·초점 유지).
+  // LINK-서로연결(요청 4325, 설계 14절): 글 아래 '연결' 줄(노트·사업 보고·조직 기록과 같은 부품) — 메모 칸 위. 칸은 한 번 만들어 다시 그려도 그대로 붙인다.
+  if (!linkHost) { linkHost = el('section', 'rd-links'); linkHost.dataset.rdLinks = '1'; linkHost.setAttribute('aria-label', '연결'); }
   if (!memoHost) { memoHost = el('section', 'memo-th rd-memos'); memoHost.dataset.rdMemos = '1'; memoHost.setAttribute('aria-label', '메모'); }
-  parts.push(memoHost);
+  parts.push(linkHost, memoHost);
   headReveal?.destroy(); headReveal = null;
   const zone = el('div', 'rd-zone'); zone.append(...parts); // 머리가 그 칸의 첫 자식 — 머리 위치를 재는 기준(read-head-reveal.js)
   box.replaceChildren(zone);
   headReveal = bindReadHeadReveal(zone);
+  // 운영자 작업공간에만(이슈 5071). 기능 목록을 아직 모르면 받은 뒤 한 번 다시 그린다.
+  if (fullNow()) mountLinkLine(linkHost, {me: endpointOfReading(row), title: l.title, from: {kind: 'reading'}});
+  else { detachLinkLine(linkHost); if (!askedFull) { askedFull = true; void fullKnown().then(on => { if (on && state.open) drawDetail(); }); } }
   memoThread.attach(memoHost, {type: 'reading', id: row.id, title: l.title});
   box.hidden = false;
   if (split()) { followPane(box, {narrow: !wide(), reset: followed !== row.id}); followed = row.id; }

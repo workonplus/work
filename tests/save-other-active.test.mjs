@@ -11,9 +11,10 @@ const {originAfterEdit}=await import('../app/library-ai-fill.js');
 const {lastSeen}=await import('../app/split-last.js');
 const {reportKindOf}=await import('../app/report-kinds.mjs');
 const {createReportSummaries}=await import('../app/report-link-summaries.js');
+const {fullApp}=await import('../app/my-features.js'),{aiOn}=await import('../app/ai-on.mjs'); // 이슈 5071: 기능 답을 아직 모르는 계정 = 전체 기능(실제 판정 그대로)
 // 앱 점검 03: 조직 [기본 정보] 저장은 공용 견주기(save-guard.mjs — 손댄 칸만, 그 칸이 그사이 바뀌었으면 묻기)를 실제 그대로 쓴다.
 const {saveColumns,saveAsking,changedOnly}=await import('../app/save-guard.mjs');
-const pureModels={createReportSummaries,saveColumns,saveAsking,changedOnly,...await import('../app/meeting-when.js'),...await import('../app/report-kinds.mjs'),...await import('../app/report-words.mjs'),...await import('../app/report-links-model.mjs'),...await import('../app/record-doc.mjs'),...await import('../app/note-preview.mjs'),...await import('../app/pick-fold.mjs'),...await import('../app/meeting-doc.mjs'),
+const pureModels={createReportSummaries,fullApp,aiOn,saveColumns,saveAsking,changedOnly,...await import('../app/meeting-when.js'),...await import('../app/report-kinds.mjs'),...await import('../app/report-words.mjs'),...await import('../app/report-links-model.mjs'),...await import('../app/record-doc.mjs'),...await import('../app/note-preview.mjs'),...await import('../app/pick-fold.mjs'),...await import('../app/meeting-doc.mjs'),
   // V90-BR1: 사업 보고 글 칸은 편집기(record-text-write.js, DOM)이지만 저장이 읽는 글자는 그대로 글 상자 값이다 — 이 시험은 글자 길만 본다.
   setRecordDoc:(box,{text=''}={})=>{box.value=text;},recordDocOf:()=>null,recordDocTouched:()=>false};
 

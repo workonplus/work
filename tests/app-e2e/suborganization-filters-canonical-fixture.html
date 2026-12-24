@@ -64,7 +64,7 @@ async function fixtureCollab(name,body){
  if(name==='app_collab_leave'){window.__collabGroups=window.__collabGroups.filter(g=>g.id!==body.p_group);return null}
  return null;
 }
-window.KPTURuntime={context:{read:()=>({user:{id:fixtureUser},workspace:{id:'ws-1'},membership:{role:fixtureRole}})},session:{ensure:async()=>true,epoch:()=>0,read:()=>({user:{id:fixtureUser}})},api:async(path,opt={})=>{
+window.KPTURuntime={context:{read:()=>({user:{id:fixtureUser},workspace:{id:'ws-1'},membership:{role:fixtureRole}})},session:{ensure:async()=>true,epoch:()=>0,read:()=>({user:{id:fixtureUser}})},api:async(path,opt={})=>{if(String(path).includes('/rpc/app_my_features'))return ['full_app','ai_no_cap'];/* 이슈 5071: 시험 계정은 기본이 운영자 */
  const probe=window.__saveLockProbe;
  if(probe&&path.split('?')[0]===`/rest/v1/${probe.table}`&&opt.method===probe.method){
    probe.count++;

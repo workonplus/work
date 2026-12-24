@@ -33,6 +33,7 @@
 //   '읽을 거리' 줄이 맡는 화면(제목 '읽을 거리 ▾' 고르기 [전체·추천·아스날]로 간다). sub는 화면 목록(기능 키·머리 이름·잠금 줄이 읽는다) 그대로다.
 // 화면 내용은 그대로이고 들어가는 길과 이름만 바뀌었다(라우터 화면 이름·주소·서버 이름은 그대로).
 // OPS-생활주간운영자만(요청 4882번): 생활·주간 보고의 운영자 기능 키(서버 허용 표 app_operator_features 검사 제약과 같은 글자). 화면·서버가 이 이름 하나로 본다.
+import {FULL_APP, hasKey} from './full-app.mjs'; // 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기 줄은 전체 기능(full_app)만
 export const LIFE_FEATURE = 'life';
 export const WEEKLY_FEATURE = 'weekly_report';
 const ICON = Object.freeze({
@@ -93,7 +94,7 @@ export const ITEMS = Object.freeze([
   // subDock: 폰·폴드(~760px)에서 이 칸 하위 탭 줄의 자리 — 'bottom'이면 하단바 바로 위 가운데 전환 줄(menu-sub-tabs.js, V93-FT1 — [조직·사업] 큰 탭 V90-TB1과 같은 자리),
   //   그 화면 머리 줄의 같은 줄 단추([data-sub-tabs-line])는 앱 머리 줄 제목 오른쪽(V90-TB1 [목록|전체 표]와 같은 자리)으로 올라간다. 없으면 지금처럼 칸 맨 위(화면 머리 줄 맨 앞).
   {id: 'files', label: '파일', view: 'files', firstSub: true, group: ['files', 'library', 'photos'], subDock: 'bottom', icon: ICON.files,
-    sub: Object.freeze([sub('library', '업무 자료'), sub('files', '드라이브'), sub('photos', '사진')])}, // V93-FT1: 짧은 이름 '업무'는 없앴다(하단바 위 줄은 폭이 넉넉해 늘 긴 이름)
+    sub: Object.freeze([sub('library', '업무 자료'), sub('files', '드라이브', FULL_APP), sub('photos', '사진', FULL_APP)])}, // V93-FT1: 짧은 이름 '업무'는 없앴다(하단바 위 줄은 폭이 넉넉해 늘 긴 이름)
   // NOTE-게시 ③(명진 11/24 21:41 "별도 메뉴에서 공유 페이지 삭제"): [공유 페이지] 메뉴·화면은 없다. 공유는 노트 ⋯ [공유 링크 만들기]로 하고,
   // 옛 주소 ?view=pages는 라우터 별칭으로 노트를 연다. 저장된 메뉴 순서의 'pages'는 모르는 이름이라 버려진다. 표·데이터·받는 화면(share/)은 그대로.
   // NAV-조직사업합침(2026-11-28 사용자 결정 10:22~10:55): 옛 [조직 관리](team)·[사업 관리](meetings) 두 메뉴를 [조직·사업] 하나로 합쳤다.
@@ -174,7 +175,7 @@ export const viewLabel = view => SUB_VIEWS.get(view)?.label || ITEMS.find(item =
 export const iconOfView = view => SUB_VIEWS.get(view)?.icon || ITEMS.find(item => item.view === view && !item.firstSub)?.icon || '';
 /** 화면 이름 → 그 화면을 맡는 기능 키(서버 허용 표, 없으면 null). */
 export const featureOfView = view => SUB_VIEWS.get(view)?.feature || null;
-const allowed = (entry, features) => !entry.feature || !Array.isArray(features) || features.includes(entry.feature);
+const allowed = (entry, features) => !entry.feature || hasKey(features, entry.feature);
 /** 메뉴 칸의 하위 줄 목록. features가 목록이 아니면(서버 답 전) 빼지 않는다 — 운영자 화면이 답을 기다리는 동안 줄이 빠졌다 생기지 않게. */
 export const subsOf = (id, features = null) => (KNOWN.get(id)?.sub || []).filter(s => allowed(s, features));
 /** 메뉴 칸의 보이는 줄 목록(PC 왼쪽 하위 줄·[읽기] 아래 막대가 같이 읽는다). rows가 없는 칸은 하위 화면 하나가 줄 하나.

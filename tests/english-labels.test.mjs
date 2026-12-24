@@ -16,7 +16,6 @@ const inventory=[
   ['app/project-system-v3.js','ARCHIVED PROJECTS','보관한 사업영역'],
   ['app/suborganizations.js','SUB ORGANIZATION','담당조직 추가'],
   ['app/suborganizations.js','ASSIGNEES','담당자 지정'],
-  ['app/workflow-ai-v3.js','AI MEETING DRAFT','회의 결과 초안 만들기'],
   ['app/workplace-detail.js','AFFILIATIONS','협의회·사업단 소속'],
   ['app/login/index.html','KPTU PUBLIC INSTITUTIONS TEAM','<span class="login-wordmark">WORK ON+</span> 로그인']
 ];

@@ -26,7 +26,7 @@ html .modal.ed-window[data-ed-nav="side"] { right:var(--ed-window-right, 0px); b
 html .modal.ed-window { align-items:stretch !important; overflow:hidden !important; padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left) !important; }
 /* 폰: 하단 탭 높이(창이 열린 동안 0) + 안전 여백 위에서 끝난다. 자판이 열리면 위 기본값(자판 위)으로 돌아간다. */
 @media (max-width:760px) {
-  html:has(body.kptu-workspace-shell):not(:has(body.kptu-mobile-keyboard)) .modal.ed-window { bottom:calc(var(--kptu-mobile-tab-height, 0px) + env(safe-area-inset-bottom)); }
+  html.kptu-workspace-shell:is(html):not(html.kptu-mobile-keyboard) .modal.ed-window { bottom:calc(var(--kptu-mobile-tab-height, 0px) + env(safe-area-inset-bottom)); }
 }
 .ed-window-head {
   display:flex; flex-wrap:nowrap; align-items:center; gap:6px; min-height:var(--kptu-touch-target, 44px);

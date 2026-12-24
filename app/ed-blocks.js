@@ -13,7 +13,7 @@
 // Every change is one ordinary editor step (↶ undoes it).
 import {DEFAULT_BODY, CHECK_MARKER, PHOTO_ROW_MAX} from './ed-schema.mjs';
 import {createEdgeScroll} from './drag-edge-scroll.js';
-import {menuKindOf, menuKeysFor, COMMON_LABELS, HEAD_TURNS, sectionEnd, canFoldAt} from './ed-block-menu-model.mjs';
+import {menuKindOf, menuKeysFor, COMMON_LABELS, DEL_LABELS, HEAD_TURNS, sectionEnd, canFoldAt} from './ed-block-menu-model.mjs';
 import {blockIcon} from './ed-icons.js';
 import {placeMenuBox, visibleRoom} from './anchored-popup.js';
 import {placeAtCaret, followView} from './caret-pop.js';
@@ -35,6 +35,8 @@ export const SLASH_ITEMS = [
   ['photo', '사진', 'image photo picture img 사진 그림'], ['toggle', '접기 블록', 'toggle fold details 접기 토글'], ['code', '코드', 'code pre 코드'],
   // NOTE-하위노트: 새 노트를 만들어 이 줄에 그 노트로 가는 제목 줄을 넣는다(노트 열기 화면에서만 — insert.subnote가 있을 때).
   ['subnote', '하위 노트', 'subnote child sub note 하위노트 하위 노트'],
+  // 기록 넣기 07: 다른 노트·조직 기록·사업 보고·저장한 글을 골라 이 줄에 넣는다(여는 곳이 재료를 줄 때만 — insert.embed가 있을 때).
+  ['embed', '기록 넣기', 'embed record link note 기록 넣기 기록넣기 노트 연결 넣은 기록'],
   // 노트 달력 블록(요청 4349): 구글 일정을 보여 주는 달력(노트에서만 — insert.calendar가 있을 때).
   ['calendar', '달력', 'calendar month week 달력 일정 캘린더'],
   // NRI2(요청 4088): 날짜 칩 + 한 줄 = 조직 기록 한 줄(조직 노트에서만 — insert.dateline이 있을 때).
@@ -48,7 +50,7 @@ export const TURN_ITEMS = [['p', '본문'], ['h1', '제목 1'], ['h2', '제목 2
 // 기호는 실제로 되는 입력 규칙만 적는다(ed-editor.js shortcutRules). 묶음은 목록 위에서 이 순서로 그린다.
 export const SLASH_GROUPS = [['text', '글'], ['insert', '넣기']];
 export const SLASH_GROUP_OF = {h1: 'text', h2: 'text', h3: 'text', bullet: 'text', ordered: 'text', check: 'text', quote: 'text', toggle: 'text', code: 'text',
-  rule: 'insert', vrule: 'insert', table: 'insert', photo: 'insert', subnote: 'insert', calendar: 'insert', dateline: 'insert'};
+  rule: 'insert', vrule: 'insert', table: 'insert', photo: 'insert', subnote: 'insert', embed: 'insert', calendar: 'insert', dateline: 'insert'};
 export const SLASH_HINT = {h1: '#', h2: '##', h3: '###', bullet: '-', ordered: '1.', check: '[]', quote: '>', rule: '---', code: '```'};
 // 글자를 자모로 풀어 앞부분이 맞는지 본다 — 한글을 치는 중('ㅍ' → '표')에도 목록이 닫히지 않는다.
 const jamo = s => String(s || '').normalize('NFKD').replace(/\s+/g, '').toLowerCase();
@@ -718,7 +720,7 @@ export function mountBlocks({pm, view, schema, root, box, bar = root, handles = 
         const b = item(key, turnName.get(key.slice(5)) || key.slice(5)); b.disabled = !text || (key === 'turn:toggle' && !canFoldAt(blk.folds));
         const now = text && key === 'turn:' + kindOf(node); b.setAttribute('aria-pressed', String(now)); b.dataset.edCurrent = now ? '1' : '';
         menu.append(b);
-      } else { const b = item(key, kind === 'photoRow' && key === 'del' ? '묶음 전체 삭제' : COMMON_LABELS[key] || key); if (key === 'del') b.classList.add('ed-danger'); menu.append(b); }
+      } else { const b = item(key, key === 'del' && DEL_LABELS[kind] ? DEL_LABELS[kind] : COMMON_LABELS[key] || key); if (key === 'del' && kind !== 'embed') b.classList.add('ed-danger'); menu.append(b); }
     }
     menu.dataset.edKind = kind;
     menu.hidden = false; opener?.setAttribute('aria-expanded', 'true');
@@ -919,7 +921,7 @@ export function mountBlocks({pm, view, schema, root, box, bar = root, handles = 
     const b = blockAtResolved($f);
     return canFoldAt(b ? b.folds : 0);
   };
-  const available = () => SLASH_ITEMS.filter(it => (it[0] !== 'photo' || !!insert.photo) && (it[0] !== 'subnote' || !!insert.subnote) && (it[0] !== 'calendar' || !!insert.calendar) && (it[0] !== 'dateline' || !!insert.dateline) && (it[0] !== 'toggle' || foldHere()));
+  const available = () => SLASH_ITEMS.filter(it => (it[0] !== 'photo' || !!insert.photo) && (it[0] !== 'subnote' || !!insert.subnote) && (it[0] !== 'embed' || !!insert.embed) && (it[0] !== 'calendar' || !!insert.calendar) && (it[0] !== 'dateline' || !!insert.dateline) && (it[0] !== 'toggle' || foldHere()));
   // The '/' word at the end of a paragraph: {from, to, query, kept} when the cursor stands at the end of "/word" that starts the line or follows a space
   // ("12/1" 같은 글자 사이 '/'는 아님). from = the '/' position, kept = the letters before it on the line.
   const slashWord = st => {
@@ -986,6 +988,7 @@ export function mountBlocks({pm, view, schema, root, box, bar = root, handles = 
       case 'table': insert.table(); break;
       case 'photo': insert.photo?.(); break;
       case 'subnote': insert.subnote?.(); break;
+      case 'embed': insert.embed?.(); break;
       case 'calendar': insert.calendar?.(); break;
       case 'dateline': insert.dateline?.(); break;
       case 'toggle': {

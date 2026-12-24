@@ -11,7 +11,7 @@
 const now=Date.now(),other=new URLSearchParams(location.search).has('other'),currentId=other?'user-other':'user-me';
 window.__patches=[];window.__routed='';
 window.KPTURouter={go:view=>{window.__routed=view;document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.view===view))}};
-window.KPTURuntime={session:{ensure:async()=>true},api:async(path,opt={})=>{
+window.KPTURuntime={session:{ensure:async()=>true},api:async(path,opt={})=>{if(String(path).includes('/rpc/app_my_features'))return ['full_app','ai_no_cap'];/* 이슈 5071: 시험 계정은 기본이 운영자 */
  if(path==='/auth/v1/user')return {id:currentId,user_metadata:{display_name:other?'한소영':'김명진'}};
  if(path.startsWith('/rest/v1/app_workspace_members?user_id='))return [{workspace_id:'ws-1'}];
  if(path==='/rest/v1/app_profiles?select=user_id,display_name')return [{user_id:'user-me',display_name:'김명진'},{user_id:'user-other',display_name:'한소영'}];

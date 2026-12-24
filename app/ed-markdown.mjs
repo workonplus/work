@@ -121,7 +121,9 @@ function parse(tokens, i, stop) {
           else if (k.type === 'tr_open') row = [];
           else if (k.type === 'tr_close') { rows.push({type:'table_row', content:row}); row = null; }
           else if (k.type === 'th_open' || k.type === 'td_open') {
-            row.push({type:header || k.type === 'th_open' ? 'table_header' : 'table_cell', content:[{type:'paragraph', attrs:{style:DEFAULT_BODY}, content:inlineNodes(tokens[i + 1].children)}]});
+            // NOTE-표붙여넣기: the column's `:--:` / `--:` mark is the cell's line alignment (left is the look without one).
+            const align = /text-align:\s*(center|right)/.exec(k.attrGet('style') || '')?.[1];
+            row.push({type:header || k.type === 'th_open' ? 'table_header' : 'table_cell', content:[{type:'paragraph', attrs:align ? {style:DEFAULT_BODY, align} : {style:DEFAULT_BODY}, content:inlineNodes(tokens[i + 1].children)}]});
             i += 2;
           }
           i++;

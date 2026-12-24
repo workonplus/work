@@ -4,6 +4,7 @@
 // 옛 이름은 기능이 그 폴더를 쓸 때 바뀐다(app-folders.mjs renameIfOld). 이 칸은 위치만 보인다 — 서버 세기(dry_run, 바꾸지 않음) 한 번으로 이름·주소를 받는다.
 // 이 장(host) 안은 이 모듈만 그린다.
 import {groupHtml, linkRow, infoRow} from './settings-list.mjs';
+import {fullApp} from './my-features.js'; // 이용자 기능 줄이기(이슈 5071): 앱 폴더 세기는 서버가 전체 기능 계정에만 답한다
 
 const PLACE = '/functions/v1/workspace-drive?action=gather-folders';
 const DRIVE_FOLDER_URL = /^https:\/\/drive\.google\.com\/drive\/folders\/[A-Za-z0-9_-]{10,200}$/;
@@ -41,7 +42,8 @@ export function mountDriveFolders(host, {rt = globalThis.window?.KPTURuntime, ac
   async function load() {
     const mine = ++owner;
     let next = null;
-    try { next = cleanPlan(await rt.api(PLACE, {method: 'POST', body: {dry_run: true}})); } catch { next = null; }
+    // 전체 기능 계정이 아니면 묻지 않는다(서버가 닫는 동작). 읽기 실패 때와 같이 칸을 비운다.
+    try { next = fullApp(rt) ? cleanPlan(await rt.api(PLACE, {method: 'POST', body: {dry_run: true}})) : null; } catch { next = null; }
     if (mine !== owner) return;
     plan = next; loaded = true; render();
   }

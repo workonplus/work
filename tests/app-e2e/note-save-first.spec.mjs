@@ -24,7 +24,7 @@ async function fixture(page, width, {postFails = false} = {}) {
     if (method === 'POST') {
       const body = req.postDataJSON(); writes.push({method, body});
       if (postFails) return r.fulfill({status: 500, json: {message: 'down'}});
-      const row = {id: 'new-' + writes.length, occurred_at: at, created_at: at, updated_at: `2026-11-11T04:00:${String(stamp++).padStart(2, '0')}Z`, archived_at: null, ai_export_allowed: true, attachments: [], metadata: {}, doc: null, ...body};
+      const row = {occurred_at: at, created_at: at, updated_at: `2026-11-11T04:00:${String(stamp++).padStart(2, '0')}Z`, archived_at: null, ai_export_allowed: true, attachments: [], metadata: {}, doc: null, ...body, id: 'new-' + writes.length}; // 화면이 정해 보낸 id 대신 이 가짜 서버의 차례 id로 답한다(아래 시험들이 그 id로 노트를 가리킨다 — 화면은 답의 id를 쓴다)
       notes.unshift(row); return r.fulfill({status: 201, json: [row]});
     }
     if (method === 'PATCH') { const body = req.postDataJSON(); writes.push({method, query: Object.fromEntries(q), body}); const hit = notes.filter(pick); for (const row of hit) Object.assign(row, body); return r.fulfill({json: hit.map(x => structuredClone(x))}); }

@@ -207,7 +207,7 @@ function subnoteOf(n) {
   var id = isObject(n.attrs) && typeof n.attrs.id === 'string' ? n.attrs.id.toLowerCase() : '';
   return SUBNOTE_ID.test(id) ? {type:'subnote', attrs:{id:id}} : null;
 }
-// 기록 넣기 01(요청 #4980, docs/design/note-record-embed.md 2절): 본문에 넣은 다른 기록 한 칸. 종류와 id(와 보는 모양)만 든다 — 제목·글은 볼 때마다 원본에서 읽는다.
+// 기록 넣기 01(요청 요청 4980, docs/design/note-record-embed.md 2절): 본문에 넣은 다른 기록 한 칸. 종류와 id(와 보는 모양)만 든다 — 제목·글은 볼 때마다 원본에서 읽는다.
 // 맨 위 단과 접기 안에만 놓인다. 다른 곳(표 칸·목록·인용)에서 온 것은 본문이 유일한 자리라 버리지 않고 본문 끝에 붙인다(cleanDoc).
 // 종류는 낱말 모양이면 모르는 것도 지킨다(뒤에 종류가 늘어도 이 판이 지우지 않게). 읽고 그리는 것은 EMBED_KINDS뿐이다.
 // DOC_GEN: 노트 본문을 저장할 때 {v, g, doc}의 g로 찍는 블록 세대(basket-data.js) — '이 판은 넣은 기록 블록을 안다'는 표시. cleanDoc은 늘 {v, doc}만 돌려준다.
@@ -250,6 +250,16 @@ export function recLinkRef(href) {
 // 글자로 적힌 기록 주소(붙여 넣은 주소)도 id가 나가지 않게 EMBED_TEXT로 바꾼다. 받은 값은 고치지 않고 새 값을 돌려준다.
 const REC_URL = /https?:\/\/\S{0,2000}?[?&]rec=[a-z_]{1,40}(?:\.|%2e)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const PUBLIC_DEPTH = 100;
+// 링크 주소가 기록 주소 꼴인가 — 글자 무늬(REC_URL)와 같은 넓이로 본다(요청 4980 댓글 2번). 앱이 만든 주소(recLinkRef)뿐 아니라 손으로 만든 주소
+// (다른 경로·다른 view·%2e로 적은 점)도 공개 글에서는 주소를 떼고 글자만 남긴다.
+function recLinkLoose(href) {
+  if (typeof href !== 'string' || href.length > LIMITS.href) return false;
+  if (recLinkRef(href)) return true;
+  REC_URL.lastIndex = 0;
+  var hit = REC_URL.test(href.trim());
+  REC_URL.lastIndex = 0;
+  return hit;
+}
 export function publicText(text) {
   return typeof text === 'string' && text.indexOf('rec=') >= 0 ? text.replace(REC_URL, EMBED_TEXT) : text;
 }
@@ -298,7 +308,7 @@ export function publicValue(value, depth) {
     if (k === 'marks' && Array.isArray(v)) {
       // 글자 꾸밈 자리에 낀 블록 모양 값(넣은 기록·달력)은 빼고, 남는 꾸밈도 안쪽까지 같은 거르기를 지난다.
       var marks = v.filter(function (m) {
-        return !(isObject(m) && (m.type === 'record_embed' || m.type === 'calendar' || (m.type === 'link' && isObject(m.attrs) && recLinkRef(m.attrs.href))));
+        return !(isObject(m) && (m.type === 'record_embed' || m.type === 'calendar' || (m.type === 'link' && isObject(m.attrs) && recLinkLoose(m.attrs.href))));
       });
       if (marks.length || !v.length) out.marks = publicValue(marks, d + 1);
     } else out[k] = k === 'text' ? publicValue(publicText(v), d + 1) : publicValue(v, d + 1);

@@ -66,6 +66,20 @@ Deno.serve(createShareReadHandler({
     if (error) throw new Error("note pair lookup failed");
     return data;
   },
+  // 보드 링크 공유(docs/design/board-share-security.md): 사본 표는 page_id·board_id·snapshot·taken_at 칸만 읽는다. 원본 보드 표는 읽지 않는다.
+  async boardForPage(pageId) {
+    const { data, error } = await admin.from("app_board_share_pages")
+      .select("board_id,snapshot,taken_at")
+      .eq("page_id", pageId)
+      .maybeSingle();
+    if (error) throw new Error("board pair lookup failed");
+    return data;
+  },
+  // 본 횟수 +1(숫자 하나). 누가·어디서 봤는지는 적지 않는다.
+  async boardSeen(pageId) {
+    const { error } = await admin.rpc("app_board_share_seen", { p_page: pageId });
+    if (error) throw new Error("board seen failed");
+  },
   async noteById(id) {
     const { data, error } = await admin.from("app_notes")
       .select("id,kind,title,raw_text,doc,deleted_at,archived_at")

@@ -17,6 +17,7 @@
 import {SLOTS, DAY_SLOT, ONE, MEAL_ITEMS_MAX, MEAL_PHOTOS_MAX, firstSlot, slotClash, slotNames, dayHead, slotName, foodName, foodLabel, mergeAmount, nameQty, tableQty, mealAsk, itemFromRef, cleanItems, editItem, slotTotalText, mealTotals, totalText, fmtInt, goalProgress, hasGoal, goalPartText, goalBar, photoRefs, photoWithout, photoValue} from './repeat-meal-model.mjs';
 import {mealGoalOf} from './repeat-model.mjs';
 import {picsHtml, keepEach, phoneIds, openPics, mountPics} from './repeat-meal-photos.js'; // MEALPHOTO(요청 4344): 식사 사진 남기기·그리기·크게 보기
+import {aiOn} from './ai-on.mjs';
 import {addEntry, updateEntry, trashEntry, restoreEntry, searchFood, mealText, mealParse, setEntryPhoto} from './repeat-data.js';
 import {parseMealPaste, pasteTotalDiff, userValues, PASTE_KEYS} from './repeat-meal-paste.mjs'; // MEALPASTE: 붙여 넣은 영양 표 읽기 한 곳
 import {notify, askActions} from './small-notice.js';
@@ -333,6 +334,7 @@ export function createMealDrink(ctx) {
   // 표에 없는 음식: 서버 AI 추정(이름+양). 숫자 칸·안내 자리는 그대로 두고 값만 채운다(깜박임 없음). 실패·못 알아봄 = '직접 넣기'.
   async function aiFill(t, entryId, i, name) {
     const k0 = keyOf(entryId, i), ask = mealAsk(name);
+    if (!aiOn(ctx.rt)) { hints.set(k0, {none: true}); paintMealNumbers(t, entryId); return; } // AI가 꺼진 계정(이슈 5071): 추정하지 않고 바로 '직접 넣기'
     hints.set(k0, {busy: true}); paintMealNumbers(t, entryId);
     let got = null, failMsg = '';
     try {

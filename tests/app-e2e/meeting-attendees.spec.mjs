@@ -25,8 +25,7 @@ function state({column=true}={}){
 }
 async function open(page,s,width,{column=true}={}){
   await page.setViewportSize({width,height:width>760?900:915});await mockApp(page,s);
-  // 서버에 참석인원 칸이 아직 없을 때(적용 전): 그 칸을 묻는 요청만 400.
-  if(!column)await page.route(/\/rest\/v1\/app_meetings\?select=attendees&limit=1/,route=>route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({code:'42703',message:'column app_meetings.attendees does not exist'})}));
+  // 앱 점검 10: '칸이 있나' 묻는 요청은 걷었다(흉내 400도 걷음). 읽은 줄에 칸이 없으면 숨기는 길은 그대로라 아래 시험은 남긴다.
   await signIn(page,testOrigin+'/app/?view=reports');await page.waitForFunction(()=>window.KPTUViewLoader?.isLoaded('meetings'));
   await expect(page.locator('#meetingsView')).toBeVisible();await showAllReportWeeks(page);
 }
@@ -99,8 +98,9 @@ test('1280: 다른 칸 기록 고치기에는 참석인원 줄이 없고 보내�
   expect(Object.hasOwn(s.meetingWrites.at(-1),'attendees')).toBe(false);
 });
 
-test('412: 서버에 칸이 아직 없으면 쓰기 창·고치기 모두 참석인원 줄을 숨기고 보내지 않는다',async({page})=>{
+test('412: 읽은 줄에 참석인원 칸이 없으면 쓰기 창·고치기 모두 참석인원 줄을 숨기고 보내지 않는다(서버에 묻지 않음)',async({page})=>{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const asked=[];page.on('request',r=>{if(/app_meetings\?select=attendees&limit=1/.test(r.url()))asked.push(r.url())});
   const s=state({column:false});await open(page,s,412,{column:false});
   await pickReportKind(page,'회의');await addReport(page);
   await expect(page.locator('#meetingModal')).toBeVisible();await expect(page.locator('#meetingLocationRow')).toBeVisible();
@@ -116,5 +116,6 @@ test('412: 서버에 칸이 아직 없으면 쓰기 창·고치기 모두 참석
   await fillRecordText(page.locator('#mrdEditTranscript'),'합성 결과 고침');await page.locator('#mrdSaveEdit').click();
   await expect.poll(()=>s.meetingWrites.at(-1)?.transcript_text).toBe('합성 결과 고침');
   expect(Object.hasOwn(s.meetingWrites.at(-1),'attendees')).toBe(false);
+  expect(asked).toEqual([]);
   expect(errors).toEqual([]);
 });

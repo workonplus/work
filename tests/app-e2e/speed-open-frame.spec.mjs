@@ -67,8 +67,12 @@ test('아주 긴 노트 목록: 화면 밖 줄은 그리지 않되 줄은 모두
 test('자료실 접힌 폴더 안 긴 이름: 폴더를 펼치면 그때 재어 펼치기 단추가 붙는다', async ({ page }) => {
   const errors = await start(page, 1280);
   await openScreen(page, 'library'); expect(await screenShown(page, 'library', {timeout: 20000})).not.toBeNull();
-  const node = page.locator('#documentList details[data-lu-node]:not([open]):not(:has(details[data-lu-node])):has(.lu-row)').first();
-  const id = await node.locator('.lu-row').first().getAttribute('data-lu-document'), row = page.locator(`#documentList [data-lu-document="${id}"]`);
+  // 자료가 많으면 접힌 폴더의 속은 펼칠 때 만든다(앱 점검 07) — 자료 줄이 나올 때까지 안쪽 폴더를 차례로 펼쳐 줄을 만들고, 그 폴더를 도로 접은 뒤 잰다.
+  await expect(page.locator('#documentList [data-lu-unfilled]').first()).toBeAttached();
+  const heads = page.locator('#documentList details[data-lu-node]:not([open]) > summary:visible'), rows = page.locator('#documentList .lu-row');
+  for (let i = 0; i < 6 && !await rows.count(); i++) await heads.last().click();
+  const id = await rows.first().getAttribute('data-lu-document'), row = page.locator(`#documentList [data-lu-document="${id}"]`);
+  await row.evaluate(el => { el.closest('details').open = false; }); await expect(row).toBeHidden();
   await row.locator('.lu-row-title').evaluate(el => { el.textContent = '아주 긴 가상 자료 이름 '.repeat(30); });
   await row.evaluate(el => { for (let d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; });
   await expect(row.locator('[data-lu-expand]')).toBeVisible();

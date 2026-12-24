@@ -87,7 +87,8 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
     await wait(delays.rest);
     if (path === '/rest/v1/app_workspace_members') return ok([{workspace_id: SPEED_WS.id, user_id: SPEED_USER.id, role: 'owner', workspace: SPEED_WS}]);
     if (path === '/rest/v1/app_workspaces') return ok([SPEED_WS]);
-    if (path === '/rest/v1/app_profiles') return ok([{user_id: SPEED_USER.id, display_name: '속도'}]);
+    // 실제 서버처럼 고른 칸을 준다(시작 때 custom_words·view_prefs를 함께 읽는 한 번 읽기를 잴 수 있게). 고른 칸이 없으면 예전 줄 그대로.
+    if (path === '/rest/v1/app_profiles') { const cols = (url.searchParams.get('select') || '').split(',').filter(c => /^(custom_words|view_prefs)$/.test(c)); return ok([cols.length ? Object.fromEntries(cols.map(c => [c, null])) : {user_id: SPEED_USER.id, display_name: '속도'}]); }
     if (path === '/rest/v1/rpc/app_my_features') return ok(features);
     if (real && marks && path === '/rest/v1/rpc/app_list_stamp') return ok(stampLists(tables, bodyOf(request)?.p_lists));
     if (path.startsWith('/rest/v1/rpc/')) return ok(null);

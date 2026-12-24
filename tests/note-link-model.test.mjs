@@ -56,7 +56,7 @@ test('연결: 노트 편집기만 [[ 목록, 읽기 화면은 앱 안에서 열�
   assert.match(ed, /if \(noteLinks\) \{\n    noteLinkPart = mountNoteLink\(/);
   const notes = readFileSync(new URL('../app/basket-notes.js', import.meta.url), 'utf8');
   assert.match(notes, /noteLinks:linksFor\(id\), tasks:noteTaskProvider\(id, \{rt\}\),/); // S69-97: 노트 칸은 구글 할 일(tasks)도 함께 넘긴다
-  assert.match(notes, /const target = noteLinkId\(a\.getAttribute\('href'\)\); if \(!target\) return;/);
+  assert.match(notes, /const target = noteLinkId\(a\.getAttribute\('href'\)\);\n    if \(!target\) \{/); // 노트 연결이 아니면 기록 주소(rec=)인지 본다(기록 넣기 06)
   assert.match(readFileSync(new URL('../app/note-related.js', import.meta.url), 'utf8'), /backlinks\(note\.id, notes, \{hidden, titleOf\}\)/);
   assert.doesNotMatch(readFileSync(new URL('../app/ed-note-link.js', import.meta.url), 'utf8'), /(?:local|session)Storag[e]|fetch\(/);
 });

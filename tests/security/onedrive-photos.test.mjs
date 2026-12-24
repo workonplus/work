@@ -13,6 +13,8 @@ const ENV={ONEDRIVE_CLIENT_ID:'synthetic-client-id',ONEDRIVE_CLIENT_SECRET:'synt
 const REFRESH='synthetic-refresh-token-AAAA',REFRESH2='synthetic-refresh-token-BBBB',ACCESS='synthetic-access-token';
 
 // 연결 표는 운영 권한을 흉내 낸다(workspace_id 고치기·upsert 거절). 색인 표 두 개는 메모리 표(onedrive-fake-db.mjs).
+// 이용자 기능 줄이기(이슈 #5071): 이 파일의 시험은 전체 기능(full_app) 작업공간 — 운영자 — 의 동작을 본다. 줄인 작업공간의 거절은 slim-gate-actions.test.mjs.
+const FULL_APP=async()=>true;
 function fakeAdmin({role='owner',row=null,saveError=false,index={}}={}){
   const mem=memTables(index);
   const state={row,writes:[],mem};
@@ -168,7 +170,7 @@ const connected={refresh_token:REFRESH,scope:'files.readwrite user.read',folder_
 const FIX0='2000-01-01T00:00:00Z';
 // takenFixAt: 찍은 시각 고침 기준(운영 값은 graph.ts TAKEN_FIX_AT). 다른 시험은 옛 색인 다시 받기와 상관없게 아주 이른 값으로 둔다.
 const make=({admin=fakeAdmin({row:{...connected}}),ms=fakeMicrosoft(),env=ENV,now=()=>NOW,takenFixAt=FIX0}={})=>({
-  admin,ms,handler:createOneDriveHandler(admin,{env:n=>env[n],fetch:ms.fetch,now,log:()=>{},takenFixAt}),
+  admin,ms,handler:createOneDriveHandler(admin,{fullApp:FULL_APP,env:n=>env[n],fetch:ms.fetch,now,log:()=>{},takenFixAt}),
 });
 const post=(handler,body,{jwt=JWT,type='application/json',method='POST'}={})=>handler(new Request('https://synthetic.test/functions/v1/onedrive-photos',{
   method,headers:{...(jwt?{Authorization:`Bearer ${jwt}`}:{}),...(type?{'Content-Type':type}:{})},...(method==='POST'?{body:typeof body==='string'?body:JSON.stringify(body)}:{})}));
@@ -243,7 +245,7 @@ test('auth-finish: exchanges the code on the server, stores the refresh token, a
 
 test('auth-finish first connection: plain insert with workspace_id, no upsert; save failures log the stage and DB code only',async()=>{
   const logs=[];const admin=fakeAdmin();const ms=fakeMicrosoft();
-  const handler=createOneDriveHandler(admin,{env:n=>ENV[n],takenFixAt:FIX0,fetch:ms.fetch,now:()=>NOW,log:c=>logs.push(c)});
+  const handler=createOneDriveHandler(admin,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:ms.fetch,now:()=>NOW,log:c=>logs.push(c)});
   const r=await post(handler,{action:'auth-finish',code:'synthetic-code-123',state:await startState(handler)});
   assert.equal(r.status,200);assert.deepEqual(admin.state.writes.map(w=>w.op),['insert']);
   assert.equal(admin.state.writes[0].v.workspace_id,WS);assert.equal(admin.state.row.refresh_token,REFRESH2);
@@ -252,7 +254,7 @@ test('auth-finish first connection: plain insert with workspace_id, no upsert; s
   assert.equal((await read(await post(handler,{action:'status'}))).connected,true);
   for(const [saveError,row,code] of [['insert',null,'onedrive_save_failed:insert:42501'],['update',{...connected},'onedrive_save_failed:update:42501']]){
     const logs2=[];const a=fakeAdmin({row,saveError});const m=fakeMicrosoft();
-    const h=createOneDriveHandler(a,{env:n=>ENV[n],takenFixAt:FIX0,fetch:m.fetch,now:()=>NOW,log:c=>logs2.push(c)});
+    const h=createOneDriveHandler(a,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:m.fetch,now:()=>NOW,log:c=>logs2.push(c)});
     const res=await post(h,{action:'auth-finish',code:'synthetic-code-123',state:await startState(h)});
     assert.equal(res.status,503);assert.deepEqual(await read(res),{error:'onedrive_unavailable'});
     assert.deepEqual(logs2,[code]);
@@ -265,7 +267,7 @@ test('auth-finish first connection: plain insert with workspace_id, no upsert; s
     [{status:500,body:{error:'server_error'}},503,'onedrive_token_rejected:500:server_error'],
   ]){
     const logs3=[];const a=fakeAdmin();const m=fakeMicrosoft({tokenReply:()=>reply});
-    const h=createOneDriveHandler(a,{env:n=>ENV[n],takenFixAt:FIX0,fetch:m.fetch,now:()=>NOW,log:c=>logs3.push(c)});
+    const h=createOneDriveHandler(a,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:m.fetch,now:()=>NOW,log:c=>logs3.push(c)});
     const res=await post(h,{action:'auth-finish',code:'synthetic-code-123',state:await startState(h)});
     assert.equal(res.status,status,code);assert.deepEqual(logs3,[code]);assert.equal(a.state.writes.length,0);
   }
@@ -278,7 +280,7 @@ test('auth-finish rejects forged, other-user, expired and replayed-shape states 
   for(const bad of [forged,state+'x','a.b','nodot',body,42,null,state+'.extra']){
     const r=await post(ctx.handler,{action:'auth-finish',code:'synthetic-code-123',state:bad});assert.equal(r.status,400,String(bad));
   }
-  const late=createOneDriveHandler(ctx.admin,{env:n=>ENV[n],takenFixAt:FIX0,fetch:ctx.ms.fetch,now:()=>NOW+11*60*1000,log:()=>{}});
+  const late=createOneDriveHandler(ctx.admin,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:ctx.ms.fetch,now:()=>NOW+11*60*1000,log:()=>{}});
   assert.equal((await post(late,{action:'auth-finish',code:'synthetic-code-123',state})).status,400);
   // 같은 서명이어도 다른 사용자 이름으로는 못 쓴다: 다른 사용자가 만든 상태를 이 사용자가 내면 거절
   const otherAdmin=fakeAdmin();const otherUser=createOneDriveHandler({...otherAdmin,from:t=>t==='app_workspace_members'?{select(){return this;},eq(){return this;},maybeSingle:async()=>({data:{workspace_id:WS,role:'owner'},error:null})}:otherAdmin.from(t)},{env:n=>ENV[n],takenFixAt:FIX0,fetch:ctx.ms.fetch,now:()=>NOW,log:()=>{}});
@@ -614,12 +616,12 @@ test('sync: 410 from Graph clears the index and starts over; deleted items and n
   assert.equal(ctx.admin.state.mem.tables.app_onedrive_photos.length,5);
   ctx.ms.calls.length=0;
   const changes=[{id:'P1',deleted:{}},{id:'S21',deleted:{}},{id:'P2',name:'now.mp4',file:{mimeType:'video/mp4'},parentReference:{id:'S2'}}];
-  const later=createOneDriveHandler(ctx.admin,{env:n=>ENV[n],takenFixAt:FIX0,fetch:fakeMicrosoft({deltaPages:tree(),deltaChanges:changes}).fetch,now:()=>NOW,log:()=>{}});
+  const later=createOneDriveHandler(ctx.admin,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:fakeMicrosoft({deltaPages:tree(),deltaChanges:changes}).fetch,now:()=>NOW,log:()=>{}});
   assert.deepEqual(await read(await post(later,{action:'sync'})),{more:false,indexing:false,changed:2},'지운 사진·지운 폴더만 셈(사진 아닌 파일은 세지 않음)');
   assert.deepEqual(ctx.admin.state.mem.tables.app_onedrive_photos.map(p=>p.item_id).sort(),['P0']);
   assert.ok(!ctx.admin.state.mem.tables.app_onedrive_folders.some(f=>f.item_id==='S21'));
   let gone=0;
-  const resync=createOneDriveHandler(ctx.admin,{env:n=>ENV[n],takenFixAt:FIX0,fetch:fakeMicrosoft({deltaPages:tree(),deltaReply:tok=>tok==='latest'&&!gone++?new Response('{}',{status:410}):null}).fetch,now:()=>NOW,log:()=>{}});
+  const resync=createOneDriveHandler(ctx.admin,{fullApp:FULL_APP,env:n=>ENV[n],takenFixAt:FIX0,fetch:fakeMicrosoft({deltaPages:tree(),deltaReply:tok=>tok==='latest'&&!gone++?new Response('{}',{status:410}):null}).fetch,now:()=>NOW,log:()=>{}});
   assert.deepEqual(await read(await post(resync,{action:'sync'})),{more:false,indexing:false,changed:5});
   assert.equal(ctx.admin.state.mem.tables.app_onedrive_photos.length,5,'rebuilt from the first page');
 });
@@ -867,7 +869,7 @@ test('index reads: a missing DB function is remembered for 5 minutes (one failed
     const admin=fakeAdmin({row:{...fresh},index:library()});let asked=0,clock=NOW;
     const fail=()=>{asked++;const b={select:()=>b,order:()=>b,range:()=>b,then:(res,rej)=>Promise.resolve({data:null,error:{code}}).then(res,rej)};return b;};
     admin.rpc=fail;
-    const h=createOneDriveHandler(admin,{env:n=>ENV[n],fetch:async()=>{throw new Error('no network');},now:()=>clock,log:()=>{}});
+    const h=createOneDriveHandler(admin,{fullApp:FULL_APP,env:n=>ENV[n],fetch:async()=>{throw new Error('no network');},now:()=>clock,log:()=>{}});
     for(const body of [{action:'library'},{action:'months'},{action:'photos',month:'2026-10'},{action:'folders-tree'},{action:'library',sort:'name_asc'}])assert.equal((await post(h,{sync:false,...(body.action==='photos'?{sync:undefined}:{}),...body})).status,200,code+body.action);
     assert.equal(asked,1,'한 번만 묻는다');
     clock=NOW+5*60*1000+1;admin.rpc=(fn,args)=>{asked++;return admin.state.mem.rpc(fn,args);};
@@ -1347,7 +1349,7 @@ test('whole-drive: the chosen folder and its visible sub-folders stay on, hidden
   ms.calls.length=0;
   const rootPages=[[{id:'ROOT!1',name:'root',folder:{},root:{}},dir('PIC!1','ROOT!1','Pictures'),dir('DOC!1','ROOT!1','문서'),...tree()[0],pic('R0','ROOT!1'),pic('D0','DOC!1')]];
   const ms2=fakeMicrosoft({deltaPages:rootPages});
-  const ctx2={admin:ctx.admin,ms:ms2,handler:createOneDriveHandler(ctx.admin,{env:n=>ENV[n],fetch:ms2.fetch,now:()=>NOW,log:()=>{},takenFixAt:FIX0})};
+  const ctx2={admin:ctx.admin,ms:ms2,handler:createOneDriveHandler(ctx.admin,{fullApp:FULL_APP,env:n=>ENV[n],fetch:ms2.fetch,now:()=>NOW,log:()=>{},takenFixAt:FIX0})};
   await post(ctx2.handler,{action:'sync'});
   assert.ok(ms2.calls.some(c=>c.url.includes('/me/drive/items/ROOT!1/delta')),'the index now walks from the drive root');
   assert.deepEqual([f('DOC!1').enabled,f('ROOT!1').enabled,f('F1!100').enabled,f('S1').enabled],[false,false,true,true],'new folders and the root start off; kept switches are not overwritten');

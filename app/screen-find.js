@@ -14,6 +14,7 @@
 //     ([data-screen-note="head"]), PC 틀은 맨 위 줄 위치(›) 뒤([data-screen-note="top"]). 단추 상자와 같이 지금 화면 것만 보이고, 글자는 그 화면이 채운다.
 // 저장하는 것 없음(화면 찾기 글자·비슷한 말은 이 탭 메모리).
 import {compileFind, inPeriod, markRanges, wantsMeaning, looksSentence} from './find-match-model.mjs';
+import {aiOn} from './ai-on.mjs';
 import {viewLabel, viewInfo} from './menu-model.mjs'; // 요청 4512번: 메뉴 화면 이름(화면 안 글자 찾기 칸 이름)
 import {word} from './brand/brand.mjs';
 import {lineSlot} from './screen-tools.js'; // S71-59 UI-화면메뉴안으로: PC 틀 단추 상자 자리 = 그 화면 안 첫 줄 오른쪽 끝(표는 screen-tools.js 한 곳)
@@ -247,7 +248,7 @@ export function askMeaning(text) {
   const t = norm(text);
   if (!t) return null;
   if (meanings.has(t)) { const m = meanings.get(t); return m instanceof Promise ? m : Promise.resolve(m); }
-  if (meaningOff || meaningCalls >= MEANING_MAX || !window.KPTURuntime?.api) return null;
+  if (!aiOn() || meaningOff || meaningCalls >= MEANING_MAX || !window.KPTURuntime?.api) return null;
   meaningCalls++;
   const ask = window.KPTURuntime.api('/functions/v1/ai-assist', {method: 'POST', body: {kind: 'find_expand', text: t}, singleFlight: false, timeoutMs: 20000})
     .then(data => {

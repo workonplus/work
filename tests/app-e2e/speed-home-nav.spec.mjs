@@ -171,7 +171,10 @@ test('notes first open reads the remind lists once', async ({page}) => {
   await expect(page.locator('#basketView')).toBeVisible();
   await page.waitForTimeout(1200);
   // 업데이트 목록 읽기는 들어오기 때 다시 건다(닫기가 모듈이 건 읽기 차례를 넘기므로 — basket.js). 응답 중이면 붙어 한 번, 이미 왔으면 두 번이다.
-  expect(rows.filter(r => r.table === 'app_notes' && r.url.includes('kind=eq.basket')).length).toBeLessThanOrEqual(2);
+  // 목록 한 번 읽기는 첫 쪽과 둘째 쪽을 함께 묻는다(basket-data.js lanes: 2). 요청 수가 아니라 읽기 횟수를 세므로 첫 쪽(offset=0)만 센다.
+  const updateReads = rows.filter(r => r.table === 'app_notes' && r.url.includes('kind=eq.basket'));
+  expect(updateReads.filter(r => /[?&]offset=0(&|$)/.test(r.url)).length).toBeLessThanOrEqual(2);
+  expect(updateReads.filter(r => !/[?&]offset=(0|1000)(&|$)/.test(r.url))).toEqual([]);
   // 잊지 말기·가족 알림 줄 읽기도 첫 열기에 한 번씩(모듈이 막 읽은 것을 들어오기가 다시 보내지 않음).
   for (const mark of ['family_list', 'work_list']) expect(rows.filter(r => r.table === 'app_notes' && r.url.includes(mark)).length, mark).toBe(1);
   await tap(page, '홈');

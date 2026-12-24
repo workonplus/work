@@ -26,7 +26,7 @@
 /* 버튼(8-9c2): 높이 하나(--ds-control-height = 홈 빠른 입력 [추가] 높이)·모서리 8px·13px·굵기 500, 그림자·그라데이션 없음.
    종류는 넷만: ① 채운 버튼(계정 테마색, 화면당 1개) ② 종류 색(연한 바탕 + 진한 글자) ③ 흰 바탕 + 0.5px 테두리(기본) ④ 빨간 테두리(삭제).
    목록 행·첨부 클립·× 아이콘·글자 링크·글 본문 안 요소·고르기 시트의 칩은 버튼 모양이 아니므로 뺀다. 노트 [달력]의 날짜 칸(.rv-table)은 사업 관리 달력과 같은 month-cal.css 모양. */
-#appView #basketView :is(button:not(.basket-row,.basket-clip,.icon-btn,.quick-text-link,.home-quick-big,.basket-icon-button,.basket-row-copy,.basket-row-more,.kptu-act,.kptu-sb-act,.basket-file-thumb,.note-photo-open,.basket-file-link,.basket-photo-view *,.md-body *,.ed-editor *,.ed-video *,.ed-cal *,.md-share-cards *,.home-choice-sheet *,.basket-more-menu *,.inbox-find,.inbox-chip,.ft-btn,.nbx *,.nb-node-bar *,.nb-text *,.ds-seg-btn,.ds-doc-icon,.rv-table *,.ed-grip,.ed-toggle-btn,.nxt-q,.ed-qback,.hs-btn,.row-swipe-acts *,.ds-chip,.ds-pick,.mr-top *),[data-basket-attachments] a:where(:not(.basket-file-link))):where(:not([hidden])){
+#appView #basketView :is(button:not(.basket-row,.basket-clip,.icon-btn,.quick-text-link,.home-quick-big,.basket-icon-button,.basket-row-copy,.basket-row-more,.kptu-act,.kptu-sb-act,.basket-file-thumb,.note-photo-open,.basket-file-link,.basket-photo-view *,.md-body *,.ed-editor *,.ed-video *,.ed-cal *,.ed-embed *,.md-share-cards *,.home-choice-sheet *,.basket-more-menu *,.inbox-find,.inbox-chip,.ft-btn,.nbx *,.nb-node-bar *,.nb-text *,.ds-seg-btn,.ds-doc-icon,.rv-table *,.ed-grip,.ed-toggle-btn,.nxt-q,.ed-qback,.hs-btn,.row-swipe-acts *,.ds-chip,.ds-pick,.mr-top *),[data-basket-attachments] a:where(:not(.basket-file-link))):where(:not([hidden])){
   box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:6px;
   height:auto; min-height:var(--ds-compact-height); max-width:100%; margin:0; padding:0 var(--ds-compact-pad-x);
   font-family:inherit; font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); line-height:1.3; text-align:center; text-decoration:none;
@@ -943,8 +943,8 @@
      S70-57: 앱 머리 '사업 관리'에 찾기 돋보기(맨 위 칸 하나로) — 화면 첫 줄의 아이콘·제목은 없앴고 첫 줄은 고르기·[녹음][+][⋯]. */
   /* S70-57: 사진은 앱 머리 '사진'에 찾기 돋보기·출처 아이콘(맨 위 칸 하나로) — 화면 첫 줄 제목은 없앴고 첫 줄은 도구 줄. */
   /* SHARE-제목줄더하기: 공유 페이지 목록은 앱 머리를 숨기고 화면 첫 줄이 제목 '공유 페이지'와 오른쪽 작은 +를 한 줄에 보인다(사업 보고·자료실과 같은 방식). 쓰는 화면(편집기)은 그대로. */
-  html:has(#appView #pagesView:not(.hidden) .sp-list-view:not([hidden])) #appView > .mobile-shell-header{ display:none; }
-  html:has(body.kptu-mobile-keyboard){ --kptu-switch-dock:0px; }
+  /* 앱 점검 05: 공유 페이지 화면(#pagesView)은 없어진 화면이라 그 머리 숨김 규칙(html:has(…#pagesView…))은 지웠다. */
+  html.kptu-mobile-keyboard:is(html){ --kptu-switch-dock:0px; }
   /* 전체 화면 쓰기 창(ed-window.js)이 열려 있으면 전환 줄은 창 아래에 가려지므로 0(하단 탭도 숨음, topbar-actions.css S48-6b). */
   html.ed-window-open{ --kptu-switch-dock:0px; }
 
@@ -1360,8 +1360,8 @@ html #appView > .app-nav :is(.nav-btn,.nav-sub-btn,.sidebar-brand):not(.active,[
 .bottom-sheet .bottom-sheet-head{ position:sticky; top:0; z-index:1; background:var(--kptu-surface); }
 .bottom-sheet .bottom-sheet-body :is(input,select,textarea,button,[tabindex]){ scroll-margin-top:calc(var(--ds-compact-height) + 8px); }
 /* 자판이 열린 동안: 판 아래 끝 = 자판 위 끝(화면이 자판만큼 줄어드는 곳은 값이 0이라 그대로). */
-html:has(body.kptu-mobile-keyboard) .bottom-sheet{ bottom:var(--kptu-keyboard-inset,0px); max-height:calc(100dvh - 16px - var(--kptu-keyboard-inset,0px)); }
-html:has(body.kptu-workspace-shell):not(:has(body.kptu-mobile-keyboard)) .bottom-sheet{ bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom)); max-height:calc(100dvh - 16px - var(--kptu-mobile-tab-height,0px) - var(--kptu-switch-dock,0px) - env(safe-area-inset-bottom)); padding-bottom:8px; }
+html.kptu-mobile-keyboard:is(html) .bottom-sheet{ bottom:var(--kptu-keyboard-inset,0px); max-height:calc(100dvh - 16px - var(--kptu-keyboard-inset,0px)); }
+html.kptu-workspace-shell:is(html):not(html.kptu-mobile-keyboard) .bottom-sheet{ bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom)); max-height:calc(100dvh - 16px - var(--kptu-mobile-tab-height,0px) - var(--kptu-switch-dock,0px) - env(safe-area-inset-bottom)); padding-bottom:8px; }
 @media (prefers-reduced-motion:no-preference){ .bottom-sheet[open]{ animation:bottom-sheet-rise .16s ease-out; } @keyframes bottom-sheet-rise{ from{ transform:translateY(100%); } to{ transform:translateY(0); } } }
 /* [다음주] 요일 목록: 메뉴 창은 .task-inline-menu 그대로, 토·일은 옅은 글자, 지금 기한인 날은 굵게. */
 .task-week-menu .task-week-end{ color:var(--kptu-muted); }
@@ -2421,3 +2421,4 @@ button.row-act.is-danger{ color:var(--kptu-danger); }
 .link-kind[data-link-kind="organization"]{ background:var(--ds-kind-journal-soft); color:var(--ds-kind-journal-ink); }
 .link-kind[data-link-kind="project"]{ background:var(--ds-kind-basket-soft); color:var(--ds-kind-basket-ink); }
 .link-kind[data-link-kind="event"]{ background:var(--ds-kind-diary-soft); color:var(--ds-kind-diary-ink); }
+.link-kind[data-link-kind="reading"]{ background:var(--ds-kind-task-soft); color:var(--ds-kind-task-ink); }
