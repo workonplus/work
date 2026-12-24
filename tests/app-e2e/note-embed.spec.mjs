@@ -2,6 +2,7 @@
 // 운영자 기능 키(full_app)가 있는 작업공간에서만 보인다. 서버·이름은 모두 가상.
 import {test,expect} from '@playwright/test';
 import {OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
+import {asUser} from './helpers/session-login.mjs';
 import {noteMenuAction} from './helpers/note-menu.mjs';
 import {linkFixture,openNotes,openNote,linksOf,N1,N2,O,R1,UP,U,SB} from './helpers/record-links-fixture.mjs';
 
@@ -103,6 +104,7 @@ test('읽기 실패: 본문 글은 그대로, 칸에 불러오지 못했어요 +
 });
 
 test('운영자 기능 키가 없으면: 칸을 그리지 않고 서버에 묻지 않으며, 넣는 입구는 [노트 연결] 그대로',async({page})=>{
+  asUser(page); // 시험 계정은 기본이 운영자(전체 기능)라, 키 없는 계정은 로그인 전에 이렇게 정한다
   await linkFixture(page,1280,{notes:[withEmbeds()]});
   const calls=await embedServer(page);
   await openNotes(page);await openNote(page,NE);
