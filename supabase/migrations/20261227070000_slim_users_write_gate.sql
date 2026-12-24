@@ -42,6 +42,8 @@ begin
     raise exception 'SLIM_WRITE_GATE_OPERATOR_NOT_SINGLE; stop';
   end if;
   if not has_function_privilege('authenticated', 'private.app_workspace_has_feature(uuid,text)', 'execute')
+     or to_regprocedure('private.app_my_feature_workspaces(text)') is null
+     or not has_function_privilege('authenticated', 'private.app_my_feature_workspaces(text)', 'execute')
      or not has_schema_privilege('authenticated', 'private', 'usage') then
     raise exception 'SLIM_WRITE_GATE_FEATURE_CHECK_NOT_CALLABLE; stop';
   end if;
@@ -49,40 +51,41 @@ end
 $$;
 
 -- ① 사진 화면만 쓰는 표: 쓰기는 전체 기능 작업공간만(기존 owner 정책과 '그리고'로 묶인다).
+-- USING은 한 번만 묻기(20261219060000_rls_owner_once의 app_my_feature_workspaces), WITH CHECK는 쓰는 줄에서만 묻는다.
 create policy slim_full_app_insert on public.app_photo_tags as restrictive for insert to authenticated
   with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 create policy slim_full_app_update on public.app_photo_tags as restrictive for update to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'full_app')) with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app')))) with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 create policy slim_full_app_delete on public.app_photo_tags as restrictive for delete to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))));
 create policy slim_full_app_insert on public.app_photo_tag_items as restrictive for insert to authenticated
   with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 create policy slim_full_app_update on public.app_photo_tag_items as restrictive for update to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'full_app')) with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app')))) with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 create policy slim_full_app_delete on public.app_photo_tag_items as restrictive for delete to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))));
 create policy slim_full_app_insert on public.app_photo_alikes as restrictive for insert to authenticated
   with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 create policy slim_full_app_update on public.app_photo_alikes as restrictive for update to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'full_app')) with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app')))) with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 create policy slim_full_app_delete on public.app_photo_alikes as restrictive for delete to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))));
 create policy slim_full_app_insert on public.app_photo_word_skips as restrictive for insert to authenticated
   with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 create policy slim_full_app_update on public.app_photo_word_skips as restrictive for update to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'full_app')) with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app')))) with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 create policy slim_full_app_delete on public.app_photo_word_skips as restrictive for delete to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))));
 create policy slim_full_app_insert on public.app_photo_info_edits as restrictive for insert to authenticated
   with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 create policy slim_full_app_update on public.app_photo_info_edits as restrictive for update to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'full_app')) with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app')))) with check (private.app_workspace_has_feature(workspace_id, 'full_app'));
 create policy slim_full_app_delete on public.app_photo_info_edits as restrictive for delete to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))));
 
 -- ② 업무 자료: 로그인 역할의 직접 지우기는 전체 기능만.
 create policy slim_full_app_delete on public.app_documents as restrictive for delete to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'full_app'));
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('full_app'))));
 
 -- 로그인 역할의 직접 고치기: 줄인 작업공간은 파일 바꾸기 칸·자료 정보 칸을 못 바꾼다. 부른 역할 그대로 돈다(SECURITY INVOKER) —
 -- 서버 키·서버 함수(주인 역할로 도는 SECURITY DEFINER) 안의 고치기는 current_user가 authenticated가 아니라 지나간다.

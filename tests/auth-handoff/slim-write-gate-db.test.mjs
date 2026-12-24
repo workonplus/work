@@ -37,6 +37,15 @@ const base=`
        and exists (select 1 from public.app_operator_features f where f.workspace_id = p_workspace and f.feature = p_feature) $f$;
   revoke all on function private.app_workspace_has_feature(uuid,text) from public, anon, authenticated, service_role;
   grant execute on function private.app_workspace_has_feature(uuid,text) to authenticated;
+  -- 한 번만 묻기 짝 함수(20261219060000_rls_owner_once와 같은 본문·권한).
+  create function private.app_my_owner_workspaces() returns setof uuid language sql stable security definer set search_path='' as $f$
+    select wm.workspace_id from public.app_workspace_members wm where wm.user_id = (select auth.uid()) and wm.role = 'owner' $f$;
+  create function private.app_my_feature_workspaces(p_feature text) returns setof uuid language sql stable security definer set search_path='' as $f$
+    select f.workspace_id from public.app_operator_features f where f.feature = p_feature and f.workspace_id in (select private.app_my_owner_workspaces()) $f$;
+  revoke all on function private.app_my_owner_workspaces() from public, anon, authenticated, service_role;
+  revoke all on function private.app_my_feature_workspaces(text) from public, anon, authenticated, service_role;
+  grant execute on function private.app_my_owner_workspaces() to authenticated, service_role;
+  grant execute on function private.app_my_feature_workspaces(text) to authenticated;
   insert into public.app_operator_features values ('${WS_A}','calls'),('${WS_A}','ai_no_cap');
   create table public.app_documents(id uuid primary key default gen_random_uuid(), workspace_id uuid not null, title text, category text, file_id text, file_name text, drive_url text,
     mime_type text, file_size bigint, tags text[], document_date date, source text, description text, project_id uuid, organization_id uuid, meeting_id uuid, deleted_at timestamptz, updated_at timestamptz);

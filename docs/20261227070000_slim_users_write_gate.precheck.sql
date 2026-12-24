@@ -18,6 +18,7 @@ union all select 'document columns present',case when (select count(*) from pg_a
 union all select 'connection gate is the old one',case when (select count(*) from pg_proc where oid=to_regprocedure('private.app_mcp_gate(text)')
   and prosecdef and prosrc ~ 'web2_bargaining_case_get' and prosrc ~ 'app_mcp_clients' and prosrc !~ 'full_app')=1 then '예' else '아니오' end
 union all select 'feature check callable by login role',case when has_function_privilege('authenticated','private.app_workspace_has_feature(uuid,text)','execute')
+  and to_regprocedure('private.app_my_feature_workspaces(text)') is not null and has_function_privilege('authenticated',to_regprocedure('private.app_my_feature_workspaces(text)'),'execute')
   and has_schema_privilege('authenticated','private','usage') then '예' else '아니오' end
 union all select 'calls rows',(select count(*) from public.app_operator_features where feature='calls')::text
 union all select 'full_app rows',(select count(*) from public.app_operator_features where feature::text='full_app')::text

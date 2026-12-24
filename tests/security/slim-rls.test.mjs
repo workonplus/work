@@ -14,6 +14,8 @@ const stem = '20261227070000_slim_users_write_gate';
 const sql = read(`supabase/migrations/${stem}.sql`), code = sql.replace(/--.*$/gm, '');
 const PHOTO = ['app_photo_tags', 'app_photo_tag_items', 'app_photo_alikes', 'app_photo_word_skips', 'app_photo_info_edits'];
 const FULL = "private.app_workspace_has_feature(workspace_id, 'full_app')";
+// USING은 한 번만 묻기(rls-owner-rest-migration.test.mjs가 줄마다 묻는 USING을 막는다). WITH CHECK는 쓰는 줄에서만 묻는다.
+const ONCE = "workspace_id = any (array(select private.app_my_feature_workspaces('full_app')))";
 
 test('승인형 DB workflow 확장 규칙을 지나고 짝 파일 다섯이 있다', () => {
   for (const mode of ['apply', 'dry-run']) assert.equal(prepareMigration({mode, version: '20261227070000', runId: '1', root}).flow, 'full');
@@ -30,7 +32,7 @@ test('정책: restrictive·로그인 역할·쓰기 명령만 16개(읽기 정�
     assert.equal(p.kind, 'restrictive', p.table); assert.equal(p.role, 'authenticated', p.table);
     assert.ok(['insert', 'update', 'delete'].includes(p.cmd), `${p.table} ${p.cmd}`);
     assert.equal(p.name, 'slim_full_app_' + p.cmd);
-    assert.equal(p.body, p.cmd === 'insert' ? `with check (${FULL})` : p.cmd === 'update' ? `using (${FULL}) with check (${FULL})` : `using (${FULL})`);
+    assert.equal(p.body, p.cmd === 'insert' ? `with check (${FULL})` : p.cmd === 'update' ? `using (${ONCE}) with check (${FULL})` : `using (${ONCE})`);
   }
   assert.deepEqual(policies.filter(p => p.table !== 'app_documents').map(p => `${p.table}.${p.cmd}`).sort(), PHOTO.flatMap(t => ['insert', 'update', 'delete'].map(c => `${t}.${c}`)).sort());
   assert.deepEqual(policies.filter(p => p.table === 'app_documents').map(p => p.cmd), ['delete'], '업무 자료는 직접 지우기만 정책으로(넣기는 남기는 기능이 쓴다)');

@@ -123,6 +123,9 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // WORKNOTE PR-5(20261214150000_mcp_note_folder_id, 요청 #4393): 같은 쓰기 함수를 같은 서명·같은 권한으로 다시 만들어 노트 폴더를 id로도 받고
     // 노트 읽기에 folder_id만 더함(시험은 tests/security/mcp-note-folder-id-migration.test.mjs·tests/auth-handoff/mcp-claude-write-db.test.mjs WN-5 절). 새 app_mcp_ 함수는 만들지 않는다.
     && f !== '20261214150000_mcp_note_folder_id.sql'
+    // 이용자 기능 줄이기 PR 6(20261227070000_slim_users_write_gate, 이슈 #5071): 읽기 문지기(app_mcp_gate)를 같은 서명·같은 권한으로 다시 만들어
+    // 전체 기능(full_app) 작업공간 확인 한 묶음만 더함(시험은 tests/security/slim-rls.test.mjs·tests/auth-handoff/slim-write-gate-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
+    && f !== '20261227070000_slim_users_write_gate.sql'
     // TGSEND PR2(20261215030000_tg_send_db, 요청 #4380, 설계 docs/design/tg-send.md 7절): 묶음 도구 목록·묶음 갈래·도구 목록 함수를 같은 서명·같은 권한으로 다시 만들고
     // 텔레그램 보내기 묶음 도구 셋(app_mcp_w_tg_*)을 더함(시험은 tests/auth-handoff/tg-send-db.test.mjs). 요청 전 함수(L1) 목록은 바꾸지 않는다.
     && f !== '20261215030000_tg_send_db.sql'
