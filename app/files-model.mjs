@@ -5,6 +5,8 @@ import {phoneErrorText} from './phone-files-model.mjs';
 import {pcErrorText} from './pc-files-model.mjs';
 import {naturalCompare} from './head-sort.mjs';
 import {folderFileText, countText} from './folder-count.mjs';
+import {ext, KIND, kindOf} from './file-kind.mjs'; // 종류 판정은 가벼운 파일 한 곳(홈 사슬의 photo-fold-model.mjs도 그 파일만 가져온다)
+export {KIND, kindOf};
 
 export const SOURCES = Object.freeze(['od', 'gd']);
 // 'ph' = 이 폰 저장 공간(S49-51 FILES-통합 3단계, 폰 앱에서만). 클라우드 목록(SOURCES)에는 넣지 않는다 — 서버 색인·맞추기·쓰기는 클라우드 둘만.
@@ -31,42 +33,6 @@ export const PDF_FIRST_PAGES = 3;
 export const OD_PDF_EXT = /\.(docx?|dotx?|dotm|pptx?|ppsx?|xlsx?|xlsm|odt|odp|ods|rtf)$/i;
 export const GD_EXPORT_MIME = /^application\/vnd\.google-apps\.(document|spreadsheet|presentation|drawing)$/;
 
-const ext = name => { const m = /\.([A-Za-z0-9]{1,8})$/.exec(String(name || '')); return m ? m[1].toLowerCase() : ''; };
-const KIND_BY_EXT = {
-  jpg: 'image', jpeg: 'image', png: 'image', gif: 'image', webp: 'image', heic: 'image', heif: 'image', bmp: 'image',
-  mp4: 'video', mov: 'video', m4v: 'video', webm: 'video', avi: 'video', mkv: 'video',
-  mp3: 'audio', m4a: 'audio', wav: 'audio', aac: 'audio', ogg: 'audio', flac: 'audio', amr: 'audio',
-  pdf: 'pdf', hwp: 'hwp', hwpx: 'hwp',
-  doc: 'word', docx: 'word', dot: 'word', dotx: 'word', dotm: 'word', odt: 'word', rtf: 'word',
-  xls: 'excel', xlsx: 'excel', xlsm: 'excel', ods: 'excel', csv: 'excel',
-  ppt: 'slide', pptx: 'slide', pps: 'slide', ppsx: 'slide', odp: 'slide',
-  txt: 'text', md: 'text', log: 'text', json: 'text', xml: 'text',
-  html: 'web', htm: 'web',
-  zip: 'zip', '7z': 'zip', rar: 'zip', gz: 'zip', alz: 'zip', egg: 'zip',
-};
-export const KIND = Object.freeze({
-  // S51-25: 그림 문자(📁📄)·기기마다 그림이 되는 기호(▶♪)는 글자 대신 공용 SVG(tree-icons.js, svg = 그림 이름). 나머지는 짧은 글자.
-  folder: {label: '폴더', icon: '', svg: 'folder'}, image: {label: '사진', icon: '▣'}, video: {label: '동영상', icon: '', svg: 'play'},
-  audio: {label: '소리', icon: '', svg: 'note'}, pdf: {label: 'PDF', icon: 'P'}, hwp: {label: '한글', icon: '한'},
-  word: {label: '워드', icon: 'W'}, excel: {label: '표', icon: '표'}, slide: {label: '발표', icon: '슬'},
-  text: {label: '글', icon: '글'}, web: {label: '웹', icon: '<>'}, zip: {label: '압축', icon: '압'},
-  gdoc: {label: '구글 문서', icon: 'G'}, file: {label: '파일', icon: '', svg: 'doc'},
-});
-// 종류: 폴더 → 구글 문서류(mime) → 확장자 → mime 앞부분 → 파일.
-export function kindOf(row) {
-  if (!row) return 'file';
-  if (row.is_folder) return 'folder';
-  const mime = String(row.mime || '').toLowerCase();
-  if (mime.startsWith('application/vnd.google-apps.')) return 'gdoc';
-  const byExt = KIND_BY_EXT[ext(row.name)];
-  if (byExt) return byExt;
-  if (mime === 'application/pdf') return 'pdf';
-  if (mime.startsWith('image/')) return 'image';
-  if (mime.startsWith('video/')) return 'video';
-  if (mime.startsWith('audio/')) return 'audio';
-  if (mime.startsWith('text/')) return 'text';
-  return 'file';
-}
 export const kindLabel = row => KIND[kindOf(row)].label;
 export const kindIcon = row => KIND[kindOf(row)].icon;
 export const kindSvg = row => KIND[kindOf(row)].svg || '';

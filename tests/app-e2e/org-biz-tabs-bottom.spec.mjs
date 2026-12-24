@@ -181,7 +181,7 @@ test('412px: 자판이 열리면 하단 큰 탭 줄은 숨는다',async({page})=
  const tabs=page.locator('#teamView [data-orgbiz-tabs]');
  await expect(tabs).toBeVisible();
  // 공용 감지가 class를 곧바로 걷지 않게 한 번에 켜고 읽고 끈다(숨는 규칙 자체를 본다).
- const hidden=await page.evaluate(()=>{const el=document.querySelector('#teamView [data-orgbiz-tabs]');document.body.classList.add('kptu-mobile-keyboard');const d=getComputedStyle(el).display;document.body.classList.remove('kptu-mobile-keyboard');return d});
+ const hidden=await page.evaluate(()=>{const el=document.querySelector('#teamView [data-orgbiz-tabs]');document.body.classList.add('kptu-mobile-keyboard');document.documentElement.classList.add('kptu-mobile-keyboard');const d=getComputedStyle(el).display;document.body.classList.remove('kptu-mobile-keyboard');document.documentElement.classList.remove('kptu-mobile-keyboard');return d});
  expect(hidden).toBe('none');
  await expect(tabs).toBeVisible();
  expect(errors).toEqual([]);
