@@ -34,7 +34,13 @@
 // 화면 내용은 그대로이고 들어가는 길과 이름만 바뀌었다(라우터 화면 이름·주소·서버 이름은 그대로).
 // OPS-생활주간운영자만(요청 4882번): 생활·주간 보고의 운영자 기능 키(서버 허용 표 app_operator_features 검사 제약과 같은 글자). 화면·서버가 이 이름 하나로 본다.
 export const LIFE_FEATURE = 'life';
+// MIND-TAB(이슈 5071번 새 기능은 전체 기능 작업공간 전용): [생활] 아래 [마음챙김] 줄의 기능 키. 서버 정책(migration 20261226130000)·view-loader.js VIEW_FEATURES·mind-model.mjs MIND_FEATURE와 같은 글자.
+export const MIND_FEATURE = 'full_app';
+// OCCASIONS(이슈 5071번 새 기능은 전체 기능 작업공간 전용): [생활] 아래 [경조사] 줄의 기능 키. 서버 정책(migration 20261226160000)·view-loader.js VIEW_FEATURES·occasion-model.mjs OCCASION_FEATURE와 같은 글자.
+export const OCCASION_FEATURE = 'full_app';
 export const WEEKLY_FEATURE = 'weekly_report';
+// GOALS-TAB(이슈 #5071 새 기능은 전체 기능 작업공간 전용): [생활] 하위 줄 [준비]는 허용 키 full_app이 있는 작업공간에만 있다(자료는 서버가 같은 키로 거절).
+export const FULL_FEATURE = 'full_app';
 const ICON = Object.freeze({
   files: 'M3 6h7l2 2h9v11H3zM3 10h18',
   // LIFE-L1: [생활] 칸과 하위 줄(습관·옷장·식물)
@@ -42,6 +48,11 @@ const ICON = Object.freeze({
   habits: 'M5 12l4 4 10-10M5 20h14',
   wardrobe: 'M12 4a2 2 0 0 1 2 2c0 1-1 1.5-2 2v1.5L21 15v3H3v-3l9-5.5M12 8',
   plants: 'M12 21v-9M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2-5 6-5 0 3-2 5-6 5z',
+  // MIND-TAB: [마음챙김] 하위 줄(뜻이 드러나지 않는 중립 그림 — 동그라미와 짧은 곡선)
+  mind: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8.5 13.5c1.2 1.8 5.8 1.8 7 0',
+  // OCCASIONS: [경조사] 하위 줄(봉투 그림)
+  occasions: 'M4 7h16v11H4zM4 7l8 6 8-6',
+  goals: 'M6 21V4M6 5h11l-2 4 2 4H6',
   library: 'M4 4h16v5H4zM5 9v11h14V9M10 13h4',
   // MENU125b: [노트] 안 6칸(노트·보드·달력·밑줄·메모)의 그림 — 노트 화면(라우터 이름 basket)이 [노트] 칸 첫 줄을 맡는다
   basket: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
@@ -116,8 +127,13 @@ export const ITEMS = Object.freeze([
   // 하위 탭 줄은 [파일]처럼 하단바 바로 위(subDock). 하단바는 9칸 그대로(일정 뒤) — 기본 구성에서 [생활]은 일정 바로 뒤.
   // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "생활 메뉴는 운영자 전용"): [생활] 칸과 하위 줄은 운영자 기능 키 life가 있는 작업공간에만 있다
   // (withFeatures가 목록에서 뺀다 — 숨김이 아니라 빼기). 주소 ?view=habits·wardrobe·plants는 view-loader.js VIEW_FEATURES가 홈으로, 옷장 표 서버(wardrobe-sheet)는 403으로 막는다.
-  {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants'], subDock: 'bottom', icon: ICON.life,
-    sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE)])}
+  {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants', 'mind', 'occasions', 'goals'], subDock: 'bottom', icon: ICON.life,
+    // MIND-TAB(2026-12-24 사용자 결정 A, docs/design/approved/mind-tab.md): [마음챙김]은 [생활] 안 한 칸(하단바는 9칸 그대로). 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
+    // 없으면 withFeatures가 목록에서 빼고, 주소 ?view=mind는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
+    // OCCASIONS(2026-12-24 사용자 결정 A, docs/design/approved/occasions.md): [경조사]는 [생활] 안 한 칸(하단바는 9칸 그대로). 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
+    // 없으면 withFeatures가 목록에서 빼고, 주소 ?view=occasions는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
+    // GOALS-TAB(사용자 결정 '생활 탭 안의 칸', docs/design/approved/goals-tab.md): [준비]는 생활 하위 줄 한 칸(하단바 칸은 늘지 않음). 키는 FULL_FEATURE.
+    sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), sub('mind', '마음챙김', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('goals', '준비', FULL_FEATURE)])}
 ].map(item => Object.freeze(item)));
 // 내 프로필 화면 안 묶음 '소식'의 줄로 옮긴 화면(NAV-파일·읽기합침 D → NAV-프로필안수집). 서버 허용 표의 키가 있는 사람에게만 줄이 있다(데이터는 서버가 같은 표로 거절).
 export const PROFILE_VIEWS = Object.freeze([
