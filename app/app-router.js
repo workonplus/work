@@ -398,7 +398,8 @@
     const el=document.getElementById(id);
     return !!el&&!el.classList.contains('hidden');
   }
-  function onTraversal(){
+  // leftWindow = 이 뒤로가기가 닫힌 창(.modal)이 제 칸을 떠나려 부른 것의 도착이면 그 창 이름(mobile-modal-history.js arrived).
+  function onTraversal(leftWindow=null){
     if(layerReturn){layerReturn=false;return}
     if(releasing){
       if(windowUnder){
@@ -420,6 +421,12 @@
     const closed=sameView?closeLeftLayers():0;
     if(closed==='declined')return;
     restoreFromUrl('popstate');
+    // 창 위에 겹이 열린 채 창만 닫혔다(그사이 옮기지도 기다리지도 않음): 창이 부른 뒤로가기는 그 겹의 칸만 떠났고 겹은 방금 닫혔다.
+    // 아래에 남은 닫힌 창의 칸도 떠난다(위 windowUnder와 같은 뜻). 그 뒤로가기가 올 때까지의 이동·자리·겹은 겹 닫기와 같이 미룬다.
+    if(leftWindow&&closed&&!returningTo&&history.state?.kptuOverlay===leftWindow&&!overlayOpen(leftWindow)&&canBack()){
+      const entry=here();
+      if(entry){releasing++;landing=entry.index-1;watchBacks();history.back();return}
+    }
     // One press, one change: when this Back already closed something, an entry left over below is not passed over now.
     if(!returningTo&&!closed)skipStaleLayer();
     // NAV-PC뒤로직전: a step between two picked items of the same screen shows the item of the entry landed on.
@@ -790,7 +797,7 @@
 
   // 떠나기 물음(위 go 안 detail.ask). 누른 단추(초점) 아래, 없으면 가운데. 한 번에 하나만.
   let leaveConfirmed=null,leaveAsking=false,leaveStay=false,leaveClose=null,stayPop=null;
-  // 물음창이 떠 있을 때의 뒤로가기(#4979) = [머물기]: 물음창만 닫고, 떠난 칸으로 되돌아가 아래 화면(노트·창)은 그대로 둔다.
+  // 물음창이 떠 있을 때의 뒤로가기(요청 4979번) = [머물기]: 물음창만 닫고, 떠난 칸으로 되돌아가 아래 화면(노트·창)은 그대로 둔다.
   // 물음창은 기록 칸을 쓰지 않아(history:false) 뒤로가기가 아래 겹·창의 칸을 떠난다 — 그 걸음을 되돌린다. 창(.modal)의 뒤로가기 듣기
   // (mobile-modal-history.js)도 같은 판정을 물어, 어느 쪽이 먼저 불려도 창을 닫지 않는다(같은 사건은 한 번만 되돌린다).
   function stayOnAsk(event){
@@ -1043,10 +1050,10 @@
     movedSoon();
   });
   window.addEventListener('popstate',event=>{
-    window.KPTUMobileModalHistory?.arrived?.(event);
+    const leftWindow=window.KPTUMobileModalHistory?.arrived?.(event)||null;
     if(returningTo&&window.navigation?.currentEntry?.key===returningTo){returningTo=null;traverseDelta=0;rememberRoute();return;}
     if(stayOnAsk(event)){traverseDelta=0;return}
-    onTraversal();
+    onTraversal(leftWindow);
     traverseDelta=0;
     returnHere();
     movedSoon();

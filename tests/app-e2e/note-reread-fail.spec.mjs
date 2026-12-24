@@ -25,7 +25,7 @@ for (const width of [412, 1280]) test(`다시 들어올 때 읽기 실패: 보�
   await pickBasketView(page, 'unclassified'); await chooseBasketKind(page, 'note');
   const row = page.locator(`[data-note-row="${ID}"]`).first();
   await expect(row).toBeVisible();
-  await page.evaluate(() => window.KPTURouter.go('home'));
+  await page.evaluate(() => { window.KPTURouter.go('home', {source: 'menu'}); }); // 메뉴로 옮김 = 칸 하나(뒤로가기로 돌아온다)
   await expect(page.locator('#basketView')).toBeHidden();
   fail = true; const before = reads;
   await page.goBack();
@@ -36,7 +36,7 @@ for (const width of [412, 1280]) test(`다시 들어올 때 읽기 실패: 보�
   await expect(page.locator('#basketView')).not.toContainText('노트를 불러오지 못했어요');
   // 다음에 들어오면 다시 읽고, 바뀐 제목이 보인다.
   fail = false; note.title = '가상 고친 제목'; note.updated_at = '2026-10-06T01:00:00Z';
-  await page.evaluate(() => window.KPTURouter.go('home'));
+  await page.evaluate(() => { window.KPTURouter.go('home', {source: 'menu'}); }); // 메뉴로 옮김 = 칸 하나(뒤로가기로 돌아온다)
   await page.goBack();
   await expect(row).toContainText('가상 고친 제목');
   expect(errors).toEqual([]);

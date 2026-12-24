@@ -340,7 +340,7 @@ function askCheckRow(doc,panel,check,sync){
   lab.append(box,doc.createTextNode(String(check.label??'')));panel.append(lab);
   box.addEventListener('change',()=>{check.checked=box.checked;sync()});
 }
-// 떠 있는 물음창을 '아니오'(Esc와 같은 답)로 닫는다. 닫았으면 true. 라우터의 화면 떠나기 물음이 뒤로가기를 [머물기]로 받을 때 쓴다(#4979).
+// 떠 있는 물음창을 '아니오'(Esc와 같은 답)로 닫는다. 닫았으면 true. 라우터의 화면 떠나기 물음이 뒤로가기를 [머물기]로 받을 때 쓴다(요청 4979번).
 export function closeAsk(){if(!ask)return false;ask.finish(ask.none);return true}
 // needCheck = 체크해야만 [ok]를 누를 수 있음(지울 것이 체크한 것뿐일 때).
 export function askConfirm(anchor,{text,ok='확인',cancel='취소',danger=false,note='',check=null,needCheck=false,history=true,doc=globalThis.document}={}){

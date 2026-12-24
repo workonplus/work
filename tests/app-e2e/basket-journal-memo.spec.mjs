@@ -88,7 +88,8 @@ for (const width of [390, 1280]) {
     await expect(notice(page)).toContainText('업무일지에 남겼어요.');
     await expect(notice(page).getByRole('button', { name: '되돌리기' })).toBeVisible();
     // One metadata-only write, every other key kept, guarded by the version read; the text and updated_at are untouched.
-    expect(f.writes).toHaveLength(1);
+    // 요청 3885번(바로 반영): 알림은 누르자마자 뜨고 서버 쓰기는 뒤에서 간다 — 쓰기가 닿기를 기다린 뒤 본다.
+    await expect.poll(() => f.writes.length).toBe(1);
     expect(Object.keys(f.writes[0].body)).toEqual(['metadata']);
     expect(f.writes[0].body.metadata).toEqual({ tasks: [], other: 'keep', journal_at: '2026-10-06T01:00:00.000Z' });
     expect(f.writes[0].query).toMatchObject({ id: 'eq.' + A, kind: 'eq.basket', updated_at: 'eq.' + stamp, 'metadata->>journal_at': 'is.null' });
@@ -114,6 +115,7 @@ for (const width of [390, 1280]) {
     await press(page, detailA.locator('[data-basket-note-more]'), width);
     await press(page, detailA.locator('#basketNoteMenu').getByRole('button', { name: '업무일지에서 빼기', exact: true }), width);
     await expect(notice(page)).toContainText('업무일지에서 뺐어요.');
+    await expect.poll(() => f.writes.length).toBe(2);
     expect(f.writes.at(-1).body.metadata).toEqual({ tasks: [], other: 'keep' });
     expect(f.writes.at(-1).query['metadata->>journal_at']).toBe('eq.2026-10-06T01:00:00.000Z');
     await press(page, detailA.locator('[data-basket-close]'), width);

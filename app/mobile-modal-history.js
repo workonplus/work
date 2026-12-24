@@ -16,41 +16,57 @@
     const open=isVisible(modal),tracked=modal.dataset.kptuHistoryOpen==='1';
     if(open&&!tracked){
       modal.dataset.kptuHistoryOpen='1';
-      // NAV-원문열기나머지(S56-14): a window opened first on a screen reached from a line on another screen (KPTURouter.openFrom)
-      // takes that screen's entry, so one Back closes it and returns to the line (the router writes kptuOverlay on it).
-      if(!window.KPTURouter?.adoptSourceWindow?.(modal.id))history.pushState({...(history.state||{}),kptuOverlay:modal.id},'',location.href);
-      // NAV-PC앞뒤통일: the entry position of this window. Entries added on top of it (a menu, a detail inside the window) do not
-      // carry its name, so going back to one of them must not close it: only a step below its own entry does.
-      const index=window.navigation?.currentEntry?.index;
-      if(Number.isInteger(index))modal.dataset.kptuHistoryIndex=String(index);else delete modal.dataset.kptuHistoryIndex;
+      // 닫을 때 부른 뒤로가기가 아직 오지 않았는데 창이 (다시) 열렸다: 지금 칸을 쌓으면 그 뒤로가기가 새 칸 아래로 내려가 막 연 창을 닫는다.
+      // 칸은 그 뒤로가기가 온 뒤에 쌓는다(아래 popstate 듣기의 pushWaiting). 그 전에 다시 닫히면 쌓지 않는다.
+      if(asked){waiting.add(modal);delete modal.dataset.kptuHistoryIndex;return}
+      pushEntry(modal);
       return;
     }
     if(!open)touched.delete(modal);
     if(!open&&tracked){
       modal.dataset.kptuHistoryOpen='0';
+      if(waiting.delete(modal)){delete modal.dataset.kptuHistoryClosing;return} // 제 칸을 아직 쌓지 않았다: 떠날 칸이 없다
       if(modal.dataset.kptuHistoryClosing==='pop'){
         delete modal.dataset.kptuHistoryClosing;
         return;
       }
-      if(history.state?.kptuOverlay===modal.id){askBack();history.back()}
+      if(history.state?.kptuOverlay===modal.id){askBack(modal.id);history.back()}
     }
+  }
+  function pushEntry(modal){
+    // NAV-원문열기나머지(S56-14): a window opened first on a screen reached from a line on another screen (KPTURouter.openFrom)
+    // takes that screen's entry, so one Back closes it and returns to the line (the router writes kptuOverlay on it).
+    if(!window.KPTURouter?.adoptSourceWindow?.(modal.id))history.pushState({...(history.state||{}),kptuOverlay:modal.id},'',location.href);
+    // NAV-PC앞뒤통일: the entry position of this window. Entries added on top of it (a menu, a detail inside the window) do not
+    // carry its name, so going back to one of them must not close it: only a step below its own entry does.
+    const index=window.navigation?.currentEntry?.index;
+    if(Number.isInteger(index))modal.dataset.kptuHistoryIndex=String(index);else delete modal.dataset.kptuHistoryIndex;
+  }
+  // 뒤로가기를 기다리느라 칸을 쌓지 못한 채 열려 있는 창들(위 sync). 부른 뒤로가기가 모두 온 뒤(또는 오지 않기로 한 뒤) 연 차례대로 쌓는다.
+  const waiting=new Set();
+  function pushWaiting(){
+    if(asked||!waiting.size)return;
+    const list=[...waiting];waiting.clear();
+    for(const modal of list)if(modal.isConnected&&tracks(modal)&&isVisible(modal)&&modal.dataset.kptuHistoryOpen==='1')pushEntry(modal);
   }
   // 닫힌 창의 뒤로가기가 아직 오지 않았는가: 이미 불렀거나(asked), 숨긴 직후라 위 sync가 곧 부를 때.
   // 그 사이의 화면 이동은 app-router.js가 이 값을 보고 주소 적기를 뒤로가기가 온 뒤로 미룬다(늦은 뒤로가기가 이동을 되돌리지 않게).
   // 왔는지는 창 이름(kptuOverlay)으로 보지 않는다: 아래 칸에도 같은 이름이 남을 수 있다(창을 연 채 새로고침, 창 위에 얹힌 작은 칸).
   // 부른 칸을 떠난 popstate를 센다. 앞서 부른 겹의 뒤로가기가 남아 있으면 그것부터 온다(backs).
-  let asked=null,lastPop=null;
+  let asked=null,lastPop=null,lastLeft=null;
   const entryKey=()=>window.navigation?.currentEntry?.key||null;
-  function askBack(){asked={key:entryKey(),waits:1+(window.KPTURouter?.layer?.backs?.()||0)}}
+  function askBack(id){asked={id,key:entryKey(),waits:1+(window.KPTURouter?.layer?.backs?.()||0)}}
   // 라우터의 popstate가 이 파일의 것보다 먼저 불릴 수 있어 라우터도 부른다(같은 사건은 한 번만 센다).
+  // 돌려주는 값: 이 popstate가 닫힌 창이 부른 뒤로가기의 도착이면 그 창 이름, 아니면 null(라우터가 그 창의 남은 칸을 떠날 때 쓴다).
   function arrived(event){
-    if(event===lastPop)return;
-    lastPop=event;
-    if(!asked)return;
+    if(event===lastPop)return lastLeft;
+    lastPop=event;lastLeft=null;
+    if(!asked)return null;
     const key=entryKey();
-    if(key&&key===asked.key)return;
+    if(key&&key===asked.key)return null;
     asked.key=key;
-    if(--asked.waits<=0)asked=null;
+    if(--asked.waits<=0){lastLeft=asked.id||null;asked=null}
+    return lastLeft;
   }
   window.addEventListener('popstate',arrived);
   function leaving(){
@@ -59,7 +75,7 @@
     return !!modal&&modal.dataset.kptuHistoryOpen==='1'&&modal.dataset.kptuHistoryClosing!=='pop'&&tracks(modal)&&!isVisible(modal);
   }
   // 끝내 오지 않았다(라우터의 안전판): 더 기다리지 않는다.
-  function giveUp(){asked=null}
+  function giveUp(){asked=null;pushWaiting()}
 
   // Consume the old overlay entry before showing its successor. A microtask runs
   // after every popstate listener has handled the traversal, without a timer.
@@ -90,9 +106,14 @@
   new MutationObserver(list=>{for(const change of list)for(const node of change.addedNodes)if(node.nodeType===1)attach(node)}).observe(document.body,{childList:true,subtree:true});
 
   window.addEventListener('popstate',event=>{
-    // 화면 떠나기 물음창이 떠 있을 때의 뒤로가기는 물음창만 닫는다(#4979, 라우터가 떠난 칸으로 되돌린다): 아래 창은 그대로.
+    // 화면 떠나기 물음창이 떠 있을 때의 뒤로가기는 물음창만 닫는다(요청 4979번, 라우터가 떠난 칸으로 되돌린다): 아래 창은 그대로.
     if(window.KPTURouter?.staying?.(event))return;
-    const open=[...document.querySelectorAll('.modal')].filter(m=>tracks(m)&&isVisible(m)&&m.dataset.kptuHistoryOpen==='1').pop();
+    arrived(event);
+    // 칸을 아직 쌓지 못한 창(waiting)은 이 뒤로가기가 떠난 칸의 주인이 아니다: 닫지 않는다. 판정이 끝난 뒤 그 창의 칸을 쌓는다.
+    const open=[...document.querySelectorAll('.modal')].filter(m=>tracks(m)&&isVisible(m)&&m.dataset.kptuHistoryOpen==='1'&&!waiting.has(m)).pop();
+    try{closeLeft(open,event)}finally{pushWaiting()}
+  });
+  function closeLeft(open,event){
     if(!open||event.state?.kptuOverlay===open.id)return;
     const at=Number(open.dataset.kptuHistoryIndex),index=window.navigation?.currentEntry?.index;
     if(open.dataset.kptuHistoryIndex&&Number.isInteger(at)&&Number.isInteger(index)&&index>=at)return;
@@ -109,7 +130,7 @@
       open.classList.add('hidden');
       open.setAttribute('aria-hidden','true');
     }
-  });
+  }
   // S49-6 CAL-날칸누르기·바깥닫기 ③: 창 바깥(어둡게 가려진 자리)을 한 번 누르면 [×]를 누른 것과 같이 닫는다(공용, 폰·PC).
   // - 닫기는 창의 닫기 버튼(data-close·data-pm2-close)을 그대로 누른다: 뒤로가기 기록·창마다의 닫기 확인이 같은 길로 돈다.
   // - 창 안에서 글을 쓰거나 고른 적이 있으면(input·change) 바깥 누르기로는 닫지 않는다(쓰던 글 보호 — [×]의 '버릴까요' 확인 유지).
