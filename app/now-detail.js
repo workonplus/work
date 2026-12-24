@@ -642,13 +642,24 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
     } finally { c.asking = false; }
   }
   // from: 어디서 열었나 — 'saved'면 저장한 글에서 연 글(아래 줄에 [관심 없음] 없음). 같은 글을 다시 열면 새 값으로.
+  // INPUT-묻지않고버림(앱 점검 02): [직접 넣기] 칸에 쓰던 것을 둔 채 옆 글을 열거나 뒤로 가면 묻지 않고 사라졌다 —
+  // 그 글의 쓰던 칸(값·고른 사진)을 이 탭 메모리에 남겨 두고, 그 글을 다시 열면 칸을 그대로 다시 연다. 저장하거나 [취소]하면 버린다. 기기에 저장하지 않는다.
+  const handKept = new Map(); // 글 열쇠 → 쓰던 직접 넣기 칸
+  function leaveHand(c) {
+    const h = c?.hand, form = h?.open && !h.busy && h.init ? part('[data-nd-hand-form]') : null;
+    if (!form || !(h.touched || [...h.pics.values()].some(p => p.file))) { dropPics(h); return; }
+    handKept.set(itemKey(c.item), {...h, shown: handValues(form), note: '', up: ''});
+    notify('쓰던 글은 남겨 뒀어요. 그 글을 다시 열면 이어서 쓸 수 있어요.', {record: false});
+  }
+  globalThis.addEventListener?.('kptu:session-changed', () => { for (const h of handKept.values()) dropPics(h); handKept.clear(); });
   function open(item, head, {highlight = null, from = ''} = {}) {
     if (!item || !head) return;
     const same = cur && itemKey(cur.item) === itemKey(item);
-    if (!same) { dropPics(cur?.hand); dropField(cur?.edit); }
+    if (!same) { leaveHand(cur); dropField(cur?.edit); }
     // READ-번역기본: 이 탭에서 서버 저장 번역본을 이미 받은 글(translations — 서버 body_ko에서만 채워짐)은 닫았다 다시 열어도 처음부터 번역 보기.
     if (!same) cur = {item, head, detail: null, failed: '', unread: '', reading: false, show: {summary: false, implications: false}, ready: null, asking: false, note: '', marks: null, memo: null, busy: false, tr: {on: translations.has(itemKey(item)) && !edited.has(itemKey(item)) && canTranslate(item, head), busy: false, note: ''}, hand: idleHand(), edit: idleEdit()};
     else cur.head = head;
+    if (!same && handKept.has(itemKey(item))) { cur.hand = handKept.get(itemKey(item)); handKept.delete(itemKey(item)); cur.tr.on = false; }
     cur.reveal = highlight;
     cur.revealTr = false;
     cur.from = from;
@@ -657,7 +668,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
     box?.querySelector('.nd-title')?.focus({preventScroll: true});
     if (!same || cur.failed || cur.unread) { cur.failed = ''; cur.unread = ''; if (same) paintAi(); load(item); }
   }
-  function close() { seq++; dropField(cur?.edit); cur = null; paint(); }
+  function close() { seq++; leaveHand(cur); dropField(cur?.edit); cur = null; paint(); }
 
   // ---------- 누르기 ----------
   // UI-바로반영(이슈 3885): 별표·관심 없음·저장 빼기·삭제는 누르는 즉시 단추(와 목록)를 바꾸고 서버는 뒤에서(quick-act.js — 같은 글은 목록 줄과 한 줄).
@@ -1158,6 +1169,7 @@ export function createNowDetail({box, topics = () => [], onClose, onChanged, onS
     addPics(input.closest('[data-nd-hand-form]'), files);
   });
   box?.addEventListener('input', event => {
+    if (cur?.hand.open && event.target.closest?.('[data-nd-hand-form]')) cur.hand.touched = true; // 쓰기 시작함(떠날 때 남길지 가린다)
     const area = event.target;
     if (!(area instanceof HTMLTextAreaElement) || !area.matches('[data-nd-hand-in="body"]') || !cur?.hand.pics.size) return;
     const on = new Set(tokensIn(area.value)), strip = area.parentElement?.querySelector('[data-nd-hand-pics]');

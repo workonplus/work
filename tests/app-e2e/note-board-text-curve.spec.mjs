@@ -341,7 +341,7 @@ test('폰: [+ 상자]·두 번 누르기로 만들기, 누르면 고르기·다�
 });
 
 // 앱 점검 03: 상자 글을 고치는 사이 다른 기기에서 그 글이 바뀌었으면 묻는다. 자리만 옮긴 것·연달아 고친 것은 묻지 않는다.
-test('PC 1280: 상자 글이 다른 곳에서 바뀌었으면 묻고, 물음을 닫아도 알림에서 내 글로 저장할 수 있다', async ({ page }) => {
+test('PC 1280: 상자 글이 다른 곳에서 바뀌었으면 묻고, 물음을 닫아도 맨 위 줄에서 내 글로 저장할 수 있다', async ({ page }) => {
   const f = await fixture(page, 1280), box = page.locator('[data-nb-text]').first(), row = () => f.textRows[0];
   await page.locator('[data-nb-add-text]').click(); await expect(editor(page)).toBeFocused(); await editor(page).fill('처음'); await page.keyboard.press('Control+Enter');
   await expect.poll(() => row()?.body).toBe('처음'); await expect(box).not.toHaveClass(/nb-pending/);
@@ -349,6 +349,9 @@ test('PC 1280: 상자 글이 다른 곳에서 바뀌었으면 묻고, 물음을 
   await write('하나'); await write('둘'); await expect.poll(() => row().body).toBe('둘'); await expect(page.locator('.kptu-ask')).toHaveCount(0);
   row().x += 5; row().body = '다른 기기 글'; await write('내 글'); await answerAsk(page, false);
   await expect(box.locator('.nb-tx')).toHaveText('다른 기기 글'); expect(row().body).toBe('다른 기기 글');
-  await page.locator('#kptuNotice').getByRole('button', { name: '내 글로 저장' }).click(); await expect.poll(() => row().body).toBe('내 글'); await expect(box.locator('.nb-tx')).toHaveText('내 글');
+  const line = page.locator('#noticeBar [data-notice="kept-mine"]'); await expect(line).toContainText('보드 상자');
+  // 그사이 또 바뀌었으면 [내 글로 저장]도 덮지 않고 다시 묻는다(본 글 위에만 저장).
+  row().body = '셋째 기기 글'; await line.getByRole('button', { name: '내 글로 저장' }).click(); await answerAsk(page, false); expect(row().body).toBe('셋째 기기 글'); await expect(box.locator('.nb-tx')).toHaveText('셋째 기기 글');
+  await line.getByRole('button', { name: '내 글로 저장' }).click(); await expect.poll(() => row().body).toBe('내 글'); await expect(box.locator('.nb-tx')).toHaveText('내 글'); await expect(line).toHaveCount(0);
   row().body = '또 다른 글'; await write('마지막'); await answerAsk(page, true); await expect.poll(() => row().body).toBe('마지막'); expect(f.errors).toEqual([]);
 });

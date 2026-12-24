@@ -282,7 +282,7 @@ function sumBoxHtml(r) {
 
 // ---------- actions
 function openLayer(id) {
-  if (!pc.matches) layer ||= window.KPTURouter?.layer?.open('call-detail', {reopen:() => select(id), close:() => { layer = null; closeDetail({fromBack:true}); return true; }}) || null;
+  if (!pc.matches) layer ||= window.KPTURouter?.layer?.open('call-detail', {reopen:() => select(id), close:({ask} = {}) => { if (boxesDirty() && !ask?.(LEAVE_TEXT)) return false; layer = null; closeDetail({fromBack:true}); return true; }}) || null;
 }
 function select(id, {picked = false} = {}) {
   if (!dropBoxes(() => select(id, {picked}))) return;
@@ -330,11 +330,16 @@ function setBox(next, {fromBack = false} = {}) {
 }
 // 열려 있는 고치기 박스(조직 연결·조직/이름·핵심내용)를 닫는다. 쓰던 내용이 있으면 한 번 묻는다. false면 닫지 않는다.
 // 작은 확인창은 화면을 멈추지 않으므로 쓰던 내용이 있으면 일단 false(닫지 않음)를 돌려주고, [버리기]면 버린 뒤 again()으로 같은 동작을 다시 한다.
+const whoDirty = who => !!who && (who.busy || who.orgId !== who.start.orgId || joinPerson(who.name, who.role) !== who.start.person);
+const sumDirty = sum => !!sum && (sum.busy || !samePoints(cleanPointLines(sum.lines), sum.start));
+const linkDirty = link => { const r = rowOf(link?.rowId); return !!link && !!r && link.summary.trim() !== newLinkBox(r).summary.trim(); };
+// INPUT-묻지않고버림(앱 점검 02 남은 줄): 폰 뒤로가기와 다른 화면으로 가는 길도 쓰던 고치기 칸(핵심내용·조직/이름·요약)이 있으면 묻는다(라우터의 공용 작은 확인창).
+const boxesDirty = () => whoDirty(state.who) || sumDirty(state.sum) || linkDirty(state.link);
+const LEAVE_TEXT = '쓰던 내용을 저장하지 않고 나갈까요?';
 function dropBoxes(again) {
   if (state.link && !dropLink(again)) return false;
   const who = state.who, sum = state.sum;
-  const dirtyWho = who && (who.busy || who.orgId !== who.start.orgId || joinPerson(who.name, who.role) !== who.start.person);
-  const dirtySum = sum && (sum.busy || !samePoints(cleanPointLines(sum.lines), sum.start));
+  const dirtyWho = whoDirty(who), dirtySum = sumDirty(sum);
   if (dirtyWho || dirtySum) { askDrop('쓰던 내용을 저장하지 않을까요?', () => state.who === who && state.sum === sum, () => { state.who = null; state.sum = null; }, again); return false; }
   state.who = null; state.sum = null; return true;
 }
@@ -629,6 +634,10 @@ function bind() {
 }
 bind();
 
+window.addEventListener('kptu:before-view-change', e => {
+  if (window.KPTURouter?.current !== 'calls' || e.detail?.view === 'calls' || e.detail?.hold) return;
+  if (boxesDirty()) e.detail.ask(LEAVE_TEXT);
+});
 window.addEventListener('kptu:view-changed', e => {
   if (e.detail?.view === 'calls') { if (!state.loaded || state.owner !== scopeOf(rt)) { if (!inFlight) void load(); } else paint(); return; }
   layer = null; boxLayer = null; state.link = null; state.who = null; state.sum = null; state.edit = null; state.confirm = null; state.box = 'work'; menu.close?.(null, true);

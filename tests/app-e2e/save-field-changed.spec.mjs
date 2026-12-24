@@ -97,12 +97,34 @@ for(const width of [1280,412])test(`${width} 교섭 건 칸: 고친 칸이 그�
   await win.locator('#bg_employer_summary').fill('회사 안');await win.locator('#bg_employer_summary').blur();await expect.poll(()=>row.employer_summary).toBe('회사 안');await expect(msg).toContainText(CHANGED);await expect(box).toHaveValue('내 요구');
   const mine=msg.getByRole('button',{name:'내 글로 저장'});await inside(mine);await mine.click();await expect.poll(()=>row.demand_summary).toBe('내 요구');await expect(msg).toBeHidden();
   elsewhere(row,{demand_summary:'또 다른 요구',updated_at:T0});await type('버릴 글');await msg.getByRole('button',{name:'바뀐 글 보기'}).click();await expect(box).toHaveValue('또 다른 요구');
-  // 고르지 않고 닫으면 저장된 것처럼 남지 않는다.
-  elsewhere(row,{demand_summary:'마지막 요구'});await type('안 고른 글');await expect(msg).toContainText(CHANGED);await win.locator('[data-bg-close]').click();await expect(win).toBeHidden();
-  await page.locator('#wdBargain').getByText('합성 교섭').first().click();await expect(box).toHaveValue('마지막 요구');expect(row.demand_summary).toBe('마지막 요구');expect(db.errors).toEqual([]);
+  // 고르지 않고 닫으려 하면 묻는다(✕·Esc·뒤로가기). 아니오면 창과 쓴 글이 그대로, 닫으면 저장된 것처럼 남지 않는다.
+  elsewhere(row,{demand_summary:'마지막 요구'});await type('안 고른 글');await expect(msg).toContainText(CHANGED);
+  await win.locator('[data-bg-close]').click();expect(await answerAsk(page,false)).toContain('저장하지 않고 닫을까요?');await expect(win).toBeVisible();await expect(box).toHaveValue('안 고른 글');
+  await page.keyboard.press('Escape');await answerAsk(page,false);await expect(win).toBeVisible();await expect(box).toHaveValue('안 고른 글');
+  if(width<761){await page.goBack();await answerAsk(page,false);await expect(win).toBeVisible();await expect(box).toHaveValue('안 고른 글');await expect(msg).toContainText(CHANGED)}
+  await win.locator('[data-bg-close]').click();await answerAsk(page,true);await expect(win).toBeHidden();
+  await page.locator('#wdBargain').getByText('합성 교섭').first().click();await expect(box).toHaveValue('마지막 요구');expect(row.demand_summary).toBe('마지막 요구');
+  // 고를 것이 없으면 묻지 않고 닫힌다.
+  await win.locator('[data-bg-close]').click();await expect(win).toBeHidden();await expect(page.locator('.kptu-ask')).toHaveCount(0);expect(db.errors).toEqual([]);
+});
+for(const width of [1280,412])test(`${width} 교섭 건 칸: 저장이 실패해도 쓴 글이 칸에 남고, 다시 시도하면 저장된다. 닫으려 하면 묻는다`,async({page})=>{
+  const db=await openOrg(page,width,{features:['bargaining']}),row=db.cases.rows[0],win=page.locator('#bgModal'),msg=win.locator('[data-bg-msg]'),box=win.locator('#bg_demand_summary');
+  await page.locator('#wdBargain').getByText('합성 교섭').first().click();await expect(win).toBeVisible();
+  db.cases.fail=1;await box.fill('실패한 내 글');await box.blur();await expect(msg).toContainText('저장하지 못했어요');await expect(msg).toContainText('입력은 남겨 뒀어요');
+  await expect(box).toHaveValue('실패한 내 글');expect(row.demand_summary).toBe('처음 요구');expect(await msg.textContent()).not.toMatch(/저장하지 못했어요.*저장하지 못했어요/);
+  await win.locator('[data-bg-close]').click();expect(await answerAsk(page,false)).toContain('저장하지 않고 닫을까요?');await expect(box).toHaveValue('실패한 내 글');
+  const retry=msg.getByRole('button',{name:'다시 시도'});await inside(retry);await retry.click();await expect.poll(()=>row.demand_summary).toBe('실패한 내 글');await expect(msg).toBeHidden();
+  // [되돌리기]면 서버 값으로. 고르는 단추(종류)는 지금처럼 실패하면 되돌린다.
+  db.cases.fail=1;await box.fill('버릴 글');await box.blur();await msg.getByRole('button',{name:'되돌리기'}).click();await expect(box).toHaveValue('실패한 내 글');await expect(msg).toBeHidden();
+  await win.locator('[data-bg-close]').click();await expect(win).toBeHidden();expect(row.demand_summary).toBe('실패한 내 글');expect(db.errors).toEqual([]);
+});
+test('교섭 건 칸: 쓰던 칸에 초점을 둔 채 뒤로가기·Esc로 닫혀도 쓴 글이 저장된다(PC)',async({page})=>{
+  const db=await openOrg(page,1280,{features:['bargaining']}),row=db.cases.rows[0],win=page.locator('#bgModal'),box=win.locator('#bg_demand_summary');
+  await page.locator('#wdBargain').getByText('합성 교섭').first().click();await expect(win).toBeVisible();await box.fill('Esc 전에 쓴 글');await page.keyboard.press('Escape');await expect(win).toBeHidden();await expect.poll(()=>row.demand_summary).toBe('Esc 전에 쓴 글');
+  await page.locator('#wdBargain').getByText('합성 교섭').first().click();await expect(win).toBeVisible();await box.fill('뒤로가기 전에 쓴 글');await page.goBack();await expect.poll(()=>row.demand_summary).toBe('뒤로가기 전에 쓴 글');expect(db.errors).toEqual([]);
 });
 test('교섭 건 칸: 서버에는 들어갔는데 답이 끊긴 내 저장 뒤에 고쳐도 묻지 않는다',async({page})=>{
   const db=await openOrg(page,1280,{features:['bargaining']}),row=db.cases.rows[0],win=page.locator('#bgModal'),box=win.locator('#bg_demand_summary');
-  await page.locator('#wdBargain').getByText('합성 교섭').first().click();db.cases.cut=1;await box.fill('끊긴 글');await box.blur();await expect(win.locator('[data-bg-msg]')).toContainText('저장하지 못했어요');expect(row.demand_summary).toBe('끊긴 글');
+  await page.locator('#wdBargain').getByText('합성 교섭').first().click();db.cases.cut=1;await box.fill('끊긴 글');await box.blur();await expect(win.locator('[data-bg-msg]')).toContainText('저장하지 못했어요');await expect(box).toHaveValue('끊긴 글');expect(row.demand_summary).toBe('끊긴 글');
   await box.fill('다시 쓴 글');await box.blur();await expect.poll(()=>row.demand_summary).toBe('다시 쓴 글');await expect(win.locator('[data-bg-msg]')).toBeHidden();expect(db.errors).toEqual([]);
 });
