@@ -2008,7 +2008,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 3-1절): 걷기 카드의 다리 글. 정해진 글 다섯 가지 말고는 무시한다.
+     * HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 3-1절): 걷기 카드의 다리 글. 정해진 글 여섯 가지(달리기 'health:runs:' 포함) 말고는 무시한다.
      * 권한 화면은 사용자가 [허용]을 누를 때(health:ask)만 띄우고 자동으로 되묻지 않는다. 플레이 판(HEALTH=false)은 늘 'off'.
      */
     private fun onHealthMessage(data: String, reply: JavaScriptReplyProxy) {
@@ -2040,6 +2040,19 @@ class MainActivity : ComponentActivity() {
                         HealthRead.daysMessage(applicationContext, range.first, range.second)
                     } catch (_: Exception) {
                         HealthRules.noneMessage("failed")
+                    }
+                    postHealth(message)
+                }
+            }
+            // HLTH-달리기(설계 docs/design/health-runs.md 3절): 달리기 운동 기록. 답은 늘 'health:runs:' 앞머리 하나.
+            data.startsWith(HealthRules.RUNS) -> {
+                val range = HealthRules.parseRuns(data, LocalDate.now())
+                if (range == null) { postHealth(HealthRules.runsNone("bad-range")); return }
+                lifecycleScope.launch {
+                    val message = try {
+                        HealthRead.runsMessage(applicationContext, range.first, range.second)
+                    } catch (_: Exception) {
+                        HealthRules.runsNone("failed")
                     }
                     postHealth(message)
                 }
