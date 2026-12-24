@@ -150,7 +150,7 @@ test('시작 순서: 고친 이름 약속은 소유자 확인에 묶이고, word
   // S71-32: 고친 이름은 소속 확인과 같은 기다림(15초)으로 받는다 — 3초 남짓에 끊겨 그 접속 내내 기본 이름으로 굳던 원인(사용자 폰).
   assert.match(loader, /const BOOT_WORDS_MS=15000;/);
   assert.match(block, /timeoutMs:BOOT_WORDS_MS\}/);
-  assert.match(block, /setTimeout\(\(\)=>resolve\(null\),BOOT_WORDS_MS\+500\)/, '서버가 끝내 답하지 않을 때만 기본 이름으로 연다');
+  assert.match(block, /setTimeout\(\(\)=>\{handProfile\(null\);resolve\(null\)\},BOOT_WORDS_MS\+500\)/, '서버가 끝내 답하지 않을 때만 기본 이름으로 열고, 화면 설정도 스스로 읽게 놓아준다');
   assert.doesNotMatch(block, /timeoutMs:3000|3500/, '짧게 끊지 않는다');
   // S67-62: 바탕 낱말 묶음은 같은 소유자 확인 뒤 서버 기능 목록(GET)에서만 — 그 답은 my-features.js 첫 물음이 그대로 쓴다(두 번 묻지 않음).
   assert.match(block, /window\.__KPTU_BOOT_FEATURES__=\{userId:bootUserId,promise:window\.KPTURuntime\.api\('\/rest\/v1\/rpc\/app_my_features'/);
