@@ -490,9 +490,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // LIFE-L2: 서버에서 읽은 폴더·노트를 화면 자료로 넣는 길은 이 둘뿐 — 생활이 관리하는 것은 여기서 갈라 목록·나무·개수·고르기 어디에도 들어가지 않는다.
   function takeFolders(list) { allFolders = list; folders = withoutLife(list); }
   function takeNotes(rows) { const s = foldersReady ? splitLife(rows, allFolders) : {notes:rows, life:[]}; notes = s.notes; lifeNotes = s.life; }
-  function openLife(id) { // 생활 노트면 그 화면으로(주소는 지금 자리를 바꿔 쓴다 — 뒤로가기 = 앞 화면)
+  function openLife(id) { // 생활 노트면 그 화면으로(뒤로가기 한 번 = 이 노트 화면). 다른 화면에서 온 노트는 source-open.js openNote가 처음부터 생활로 보낸다.
     const hit = lifeNotes.find(x => x.note.id === id); if (!hit) return false;
-    requestLifeOpen(id, rt); window.KPTURouter?.go?.(LIFE_VIEWS[hit.kind], {source:'delegated'}); return true;
+    requestLifeOpen(id, rt); void openOnScreen(LIFE_VIEWS[hit.kind]); return true;
   }
   // 돌아보기 노트를 누르면 보고서 화면(뒤로가기 한 번 = 이 목록). 보고서의 [노트로 보기]로 온 때만 노트 그대로 연다.
   function openReportOf(id) {
