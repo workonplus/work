@@ -19,14 +19,17 @@
 //   시트 맨 아래 접힌 '휴지통 N'은 공용 휴지통 부품(trash-box.js, 종류 'repeat_track')이 그린다 — 되살리기·영구 삭제·[휴지통 비우기]·고르기·밀기.
 //   모양 바꾸기(요청 4270)는 서버 함수 하나(reshapeTrack): 다른 모양 기록 줄이 있으면 확인 한 번 → 그 줄은 휴지통 + 알림 [되돌리기].
 //   음주는 주기 '기록만' 고정 — 주기 고르기 줄 대신 글자만, 목표·연속 숫자 없음(repeat-model isLog).
+//   걷기(steps, 요청 4321번): 칸·안내 한 줄·폰에서 가져오기는 repeat-steps.js. '했음' = 하루 목표를 넘긴 날(doneSet), 칩·날짜 = 숫자 셋 칸 열기.
 // 기기 저장 없음(모든 값·지난번 값은 서버 기록에서). 숫자는 repeat-model.mjs가 계산한다.
 import {SHAPES, CADENCES, WEEKDAY_NAMES, VIEW_ISO_ORDER, FIELD_KEYS, FIELD_NAMES, NAME_MAX, MEMO_MAX, STAT_DAYS, addDays, chipValue,
   monthOf, shiftMonth, monthLabel, trackDraft, checkValues, shapeOf, isDay, isLogOnlyShape, PRESETS, presetOf, CHECK_GOAL_MAX,
-  MEAL_GOAL_KEYS, MEAL_GOAL_NAMES, MEAL_GOAL_MAX, isNumberCheck, isEntryCheck, CHECK_NUM_MAX} from './repeat-model.mjs';
+  MEAL_GOAL_KEYS, MEAL_GOAL_NAMES, MEAL_GOAL_MAX, isNumberCheck, isEntryCheck, CHECK_NUM_MAX, checkGoalOf} from './repeat-model.mjs';
 import {patchHtml} from './dom-patch.mjs';
 import {readRepeat, readEntries, createTrack, updateTrack, reshapeTrack, trashTrack, REPEAT_TRASH_KIND, addCheck, removeCheck, recordCheck} from './repeat-data.js';
 import {createExercise, EXERCISE_SHAPES} from './repeat-exercise.js'; // HAB-운동: 세트·거리 빠른 입력 칸과 시트 추이
 import {createMealDrink, MD_SHAPES} from './repeat-meal.js'; // HAB-식사음주: 식사(사진 AI·음식 찾기)·음주(+1) 칸과 시트 주간 합
+import {createSteps} from './repeat-steps.js'; // HLTH-걷기(요청 4321번): 폰 걸음 가져오기·고치기
+import {isWalk, stepsValue} from './repeat-steps-model.mjs';
 import {habitIconKey, habitIconSvg} from './habit-icons.mjs'; // HABITCHIP A안: 칩 앞 아이콘
 import {openBottomSheet, sheetWide} from './bottom-sheet.js';
 import {placeAnchored, clearAnchored} from './anchored-popup.js';
@@ -111,12 +114,23 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     markDone: (id, day) => { if (!checkOf(id, day)) putCheck({track_id: id, day, num: null, minutes: null, memo: null}); },
     redraw: () => { draw(); paintSheet(); }, chip: id => { redrawChip(id); paintSheet({keepPick: true}); }, focus,
     saveFail, hour: () => seoulHour(), today});
+  const steps = createSteps({rt, today, scope, ready: () => S.status === 'ok' && S.key === scope(), visible: () => !!(sheet?.page ? sheet.panel : host).offsetParent,
+    tracks: () => S.tracks, entries: () => S.entries, setEntries: fn => { S.entries = fn(S.entries); }, checkOf: (id, day) => checkOf(id, day), putCheck: c => putCheck(c), dropCheck: (id, day) => dropCheck(id, day),
+    hasHand: id => [...(S.checks.get(id)?.values() || [])].some(c => c.num != null), setTrack: row => { S.tracks = S.tracks.map(x => (x.id === row.id ? row : x)); },
+    roots: () => [host, sheet?.panel].filter(Boolean), dayOf: el => dayOf(el), changed: id => { redrawChip(id); paintSheet({keepPick: true}); steps.refresh(id); },
+    redraw: () => { draw(); paintSheet(); }, reload: () => { S.status = 'idle'; render(S.day); }, showSaved: (id, day) => showSaved(id, day), saveFail,
+    flush: () => { flushInputs(host); flushInputs(sheet?.panel); return Promise.all(inflight.values()); }});
   globalThis.addEventListener?.('pagehide', () => { void ex.flushAll(); void md.flushAll(); });
 
   // 칸 안 초점 옮기기: 시트가 열려 있으면 시트 칸 먼저(어두운 바탕 뒤 홈 칸이 아니라).
   function focus(sel) { (sheet?.panel.querySelector(sel) || host.querySelector(sel))?.focus({preventScroll: true}); }
   const active = () => S.tracks.filter(t => !t.archived_at);
-  const doneSet = id => { const m = S.checks.get(id); return new Set(m ? m.keys() : []); };
+  const doneSet = id => {
+    const m = S.checks.get(id), t = S.tracks.find(x => x.id === id);
+    if (!isWalk(t)) return new Set(m ? m.keys() : []);
+    const goal = checkGoalOf(t), mine = new Map(S.entries.filter(e => e.track_id === id && e.kind === 'steps').map(e => [e.day, e])); // 걷기: 목표를 넘긴 날
+    return new Set([...new Set([...mine.keys(), ...(m ? m.keys() : [])])].filter(d => stepsValue(mine.get(d), m?.get(d))?.steps >= goal));
+  };
   const doneMap = () => new Map(S.tracks.map(t => [t.id, doneSet(t.id)]));
   const checkOf = (id, day) => S.checks.get(id)?.get(day) || null;
   const putCheck = c => { if (!S.checks.has(c.track_id)) S.checks.set(c.track_id, new Map()); S.checks.get(c.track_id).set(c.day, {...c}); };
@@ -133,7 +147,8 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const t = today(), key = scope(), seq = ++S.seq;
     const from = addDays(day < t ? day : t, -STAT_DAYS), to = day > t ? day : t;
     S.status = 'loading';
-    const [got, entries] = await Promise.all([readRepeat({from, to}, rt), readEntries({from: addDays(day < t ? day : t, -ENTRY_DAYS), to, kinds: [...EXERCISE_SHAPES, ...MD_SHAPES]}, rt).catch(() => null)]);
+    steps.wake();
+    const [got, entries] = await Promise.all([readRepeat({from, to}, rt), readEntries({from: addDays(day < t ? day : t, -ENTRY_DAYS), to, kinds: [...EXERCISE_SHAPES, ...MD_SHAPES, 'steps']}, rt).catch(() => null)]);
     if (seq !== S.seq || key !== scope()) return;
     if (!got.ok) { settle(); S.status = got.missing ? 'missing' : 'error'; draw(); return; }
     S.key = key; S.from = from; S.to = to; S.status = 'ok';
@@ -147,6 +162,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     settle();
     S.entries = entries || [];
     draw(); paintSheet();
+    if (entries) steps.kick(); // 다 그린 뒤 한가할 때만(기록 줄을 못 읽었으면 비교할 값이 없어 가져오지 않는다)
   }
 
   // 요청 4890번(2026-12-21 사용자 결정 "생활 메뉴는 운영자 전용", 습관은 생활의 일부, 4883번 PR 뒤로 줄 세우기): 홈 습관 줄도 운영자 기능 'life'가 있어야 그린다(서버 허용 표, 화면은 줄을 그릴지만 정함).
@@ -169,12 +185,13 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const fresh = S.status === 'ok' && S.key === scope() && day >= S.from && day <= S.to;
     if (!fresh && S.status !== 'loading') void load(day); // 받는 동안에는 줄 자리만 — 받으면 load가 그린다
     draw();
+    if (fresh) steps.kick();
   }
 
   // ---- 줄 ----
   // HABITCHIP: 음주·근력 칩은 시트 달력 칸과 같은 말·같은 단계(data-lv → 시트와 같은 색). 근력 칩 한 번 = 시트와 같은 저장 함수(paintDay), 음주 칩 한 번 = 음주 달력 열기(요청 4848번).
   function chipHtml(t, day) {
-    const c = checkOf(t.id, day), done = !!c, drink = t.shape === 'drink', paint = t.shape === 'sets';
+    const c = checkOf(t.id, day), done = isWalk(t) ? doneSet(t.id).has(day) : !!c, drink = t.shape === 'drink', paint = t.shape === 'sets';
     const lv = !done ? 0 : drink ? drinkLevelOf(c) : paint ? 3 : 0;
     // HABITCHIPB: '지금 열림'(아래 기록 칸이 이 칩 것)은 '오늘 했음'(data-rec)과 따로 보인다. 칸이 있는 종류는 모두 aria-expanded + data-open(칩 그리는 곳 한 곳).
     const open = S.field === t.id && hasPanel(t) && (opensFirst(t) || done);
@@ -183,9 +200,9 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const ik = habitIconKey(t);
     return `<button type="button" class="ds-chip hrp-chip" data-repeat-chip="${esc(t.id)}" data-shape="${esc(t.shape)}" data-ic="${ik}" data-rec="${done}"${lv ? ` data-lv="${lv}"` : ''}${press}${exp} aria-label="${esc(label)}">${habitIconSvg(ik)}<span class="hrp-name">${esc(t.name)}</span></button>`;
   }
-  const hasPanel = t => EXERCISE_SHAPES.has(t.shape) || MD_SHAPES.has(t.shape) || Object.keys(t.fields || {}).length > 0;
+  const hasPanel = t => isWalk(t) || EXERCISE_SHAPES.has(t.shape) || MD_SHAPES.has(t.shape) || Object.keys(t.fields || {}).length > 0;
   // '했음' 없이도 칸이 먼저 열리는 종류: 식사·음주(기록 줄이 했음을 만듦)와 적을 칸이 있는 체크(요청 4707·4732).
-  const opensFirst = t => MD_SHAPES.has(t.shape) || isEntryCheck(t);
+  const opensFirst = t => isWalk(t) || MD_SHAPES.has(t.shape) || isEntryCheck(t);
   // 기록 칸 글(홈 줄 아래 칸·시트의 날짜 고르기 칸 같은 부품). pickDay가 있으면 시트 칸 — 누름·입력은 그 날짜로 간다.
   // 값은 그 날짜의 기록에서만(다른 날 값을 미리 채우지 않음 — WALKSAVE). 끝에 [저장] + '저장됨' 자리(글자 폭을 미리 잡아 둠 — 나타나도 줄이 움직이지 않게).
   function checkFieldHtml(t, day) {
@@ -210,6 +227,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     // 칸은 칩 이름을 다시 쓰지 않는다(중복 제목 없음). 닫기 ✕ 없음 — 칩을 다시 누르면 닫힌다.
     if (MD_SHAPES.has(t.shape)) return `<div class="hrp-field hrp-field-ex" data-repeat-field="${esc(t.id)}"${at}>${md.panelHtml(t, day)}</div>`;
     if (EXERCISE_SHAPES.has(t.shape)) return `<div class="hrp-field hrp-field-ex" data-repeat-field="${esc(t.id)}"${under}${at}>${ex.panelHtml(t, day)}</div>`;
+    if (isWalk(t)) return `<div class="hrp-field hrp-field-ex" data-repeat-field="${esc(t.id)}"${under}${at}>${pickDay || day === today() ? '' : `<span class="hrp-field-day">${esc(dayLabel(day))}</span>`}${steps.panelHtml(t, day)}</div>`;
     // 홈 칸이 오늘이 아닌 날이면 맨 앞에 그 날짜(어느 날에 넣는지 늘 보이게).
     const past = pickDay || day === today() ? '' : dayLabel(day);
     return `<div class="hrp-field" data-repeat-field="${esc(t.id)}"${under}${at} role="group" aria-label="${esc(t.name)}${past ? ` ${esc(past)}` : ''}">${past ? `<span class="hrp-field-day">${esc(past)}</span>` : ''}${checkFieldHtml(t, day)}</div>`;
@@ -233,7 +251,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     if (ft) armBack(); else { dropBack(); S.at = null; }
     const keep = host.querySelector('[data-repeat-chips]')?.scrollLeft || 0;
     const focusChip = document.activeElement?.closest?.('[data-repeat-chip]')?.dataset.repeatChip;
-    host.innerHTML = `<div class="hrp-line" data-repeat-line role="group" aria-label="습관" aria-busy="${S.status === 'loading'}"><span class="hrp-head">습관</span>${body}</div>${ft ? fieldHtml(ft, day) : ''}`;
+    host.innerHTML = `<div class="hrp-line" data-repeat-line role="group" aria-label="습관" aria-busy="${S.status === 'loading'}"><span class="hrp-head">습관</span>${body}</div>${ft ? fieldHtml(ft, day) + steps.noteHtml(ft) : ''}`;
     const chips = host.querySelector('[data-repeat-chips]'); if (chips) chips.scrollLeft = keep;
     fitChips();
     placeField();
@@ -388,7 +406,8 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   // 칸에 친 뒤 아직 보내지 않은 값(입력 중 다시 그리기·칩 누름)을 저장한다. 친 칸(data-dirty)만, 칸마다 한 번(saveField가 그 칸 입력을 모두 읽는다).
   function flushInputs(root) {
     for (const box of root?.querySelectorAll?.('[data-repeat-field][data-dirty]') || []) {
-      const inp = box.querySelector('[data-repeat-input]'); if (inp) void saveField(inp);
+      const inp = box.querySelector('[data-repeat-input]'), w = box.querySelector('[data-walk-in]');
+      if (inp) void saveField(inp); else if (w) void steps.saveBox(w, trackOf(w));
     }
   }
   // '저장됨' 표시: 그 습관·그 날짜 칸(홈·시트 어디든 지금 보이는 칸)에 잠깐(2초) — 자리는 칸을 그릴 때 이미 잡혀 있다.
@@ -424,11 +443,13 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const day = dayOf(b);
     if (b.matches('[data-repeat-save]')) { void saveField(b, {button: true}); return true; }
     if (b.matches('[data-repeat-undo]')) { void clearRecord(t, day); return true; }
+    if (isWalk(t) && steps.onClick(b, t, day)) return true;
     if (b.closest('.hrp-md') && md.onClick(b, t, day)) return true;
     if (b.closest('.hrp-ex') && ex.onClick(b, t, day)) return true;
     return false;
   }
   function fieldChange(event) {
+    if (event.target.matches?.('[data-walk-in]')) return true; // 걷기 숫자 셋은 칸 묶음을 떠날 때 한 번에(fieldOut)
     const mdEl = event.target.closest?.('.hrp-md input,.hrp-md select');
     if (mdEl) { const t = trackOf(mdEl); if (t && md.onChange(mdEl, t, dayOf(mdEl))) return true; }
     const exEl = event.target.closest?.('.hrp-ex [data-ex-new],.hrp-ex [data-ex-kg],.hrp-ex [data-ex-reps],.hrp-ex [data-ex-dist],.hrp-ex [data-ex-time]');
@@ -437,8 +458,13 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     return false;
   }
   const fieldDown = () => { cleared = ''; }; // 새로 누르기 시작하면 앞서 비운 것과는 다른 누름이다(saveField)
+  // 걷기 숫자 셋: 같은 묶음 안에서 칸을 옮기는 동안은 보내지 않고, 묶음을 떠날 때 한 번만 저장한다([저장]은 그 단추가 저장).
+  function fieldOut(event) {
+    const el = event.target.closest?.('[data-walk-in]'), box = el?.closest('[data-repeat-field]'); if (!box?.hasAttribute('data-dirty') || box.contains(event.relatedTarget)) return;
+    const t = trackOf(el); if (t) void steps.saveBox(el, t);
+  }
   function fieldInput(event) {
-    const rin = event.target.closest?.('[data-repeat-input]'); if (rin) { rin.closest('[data-repeat-field]')?.setAttribute('data-dirty', ''); return; } // 아직 안 보낸 값 표시(flushInputs)
+    const rin = event.target.closest?.('[data-repeat-input],[data-walk-in]'); if (rin) { rin.closest('[data-repeat-field]')?.setAttribute('data-dirty', ''); return; } // 아직 안 보낸 값 표시(flushInputs)
     const el = event.target.closest?.('.hrp-md [data-meal-q]'); if (!el) return;
     const t = trackOf(el); if (t) md.onInput(el, t, dayOf(el), !!event.isComposing); // MEALPASTE3: 글은 그대로 두고 찾기만(읽기는 [입력])
   }
@@ -452,10 +478,11 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     if (event.key !== 'Enter' || event.isComposing) return;
     const q = event.target.closest?.('.hrp-md [data-meal-q]');
     if (q) { event.preventDefault(); const t = trackOf(q); if (t) md.onEnter(q, t, dayOf(q)); return; }
-    if (event.target.matches?.('[data-repeat-input],.hrp-ex input,.hrp-md input:not([type="file"])')) { event.preventDefault(); event.target.blur(); }
+    if (event.target.matches?.('[data-repeat-input],[data-walk-in],.hrp-ex input,.hrp-md input:not([type="file"])')) { event.preventDefault(); event.target.blur(); }
   }
   host.addEventListener('click', event => {
     const b = event.target.closest?.('button'); if (!b || !host.contains(b)) return;
+    if (steps.onAct(b)) return;
     if (b.closest('[data-repeat-field]') && fieldClick(b)) return;
     if (b.matches('[data-repeat-chip]')) {
       const id = b.dataset.repeatChip, shape = S.tracks.find(x => x.id === id)?.shape;
@@ -469,6 +496,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   });
   host.addEventListener('pointerdown', fieldDown);
   host.addEventListener('change', fieldChange);
+  host.addEventListener('focusout', fieldOut);
   host.addEventListener('input', fieldInput);
   host.addEventListener('compositionend', fieldInput); // 조합이 끝나면 찾기 글 다듬기(onInput)
   host.addEventListener('beforeinput', fieldBeforeInput);
@@ -526,7 +554,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   const dataOf = t => habitData(t, {done: doneSet(t.id), checks: S.checks.get(t.id) || new Map(), entries: S.entries});
   function itemHtml(t, month) {
     const picked = sheet?.pick?.id === t.id ? sheet.pick.day : '';
-    return detailHtml(t, dataOf(t), {month, today: today(), monthLabel: monthLabel(month), canNext: month < monthOf(today()), picked, pickHtml: pickHtml(t)});
+    return detailHtml(t, dataOf(t), {month, today: today(), monthLabel: monthLabel(month), canNext: month < monthOf(today()), picked, pickHtml: pickHtml(t), note: steps.noteHtml(t)});
   }
   function formHtml(form) {
     const t = form.mode === 'edit' ? S.tracks.find(x => x.id === form.id) : null;
@@ -536,7 +564,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const preset = form.mode === 'new' ? presetOf(d.preset) : null, showShape = form.mode === 'edit' || preset?.custom, cur = shapeOf(d.shape);
     const presetRow = form.mode === 'new' ? `<div class="hrp-form-row" role="group" aria-label="습관 종류"><span class="hrp-form-k">본보기</span><span class="hrp-form-chips">${PRESETS.map(p => `<button type="button" class="ds-chip" data-repeat-preset="${p.id}" ${pressed(d.preset === p.id)}>${esc(p.name)}</button>`).join('')}</span></div>` : '';
     const descRow = preset && !preset.custom ? `<p class="hrp-form-row hrp-form-desc" data-repeat-desc>${esc(preset.desc || cur.desc)}</p>` : '';
-    const shapeRow = !showShape ? '' : `<div class="hrp-form-row" role="group" aria-label="기록 방식"><span class="hrp-form-k">기록 방식</span><span class="hrp-form-chips">${SHAPES.map(s => `<button type="button" class="ds-chip" data-repeat-shape="${s.id}" ${pressed(d.shape === s.id)}>${esc(s.name)}</button>`).join('')}</span></div><p class="hrp-form-row hrp-form-desc" data-repeat-desc>${esc(cur.desc)}</p>`;
+    const shapeRow = !showShape ? '' : `<div class="hrp-form-row" role="group" aria-label="기록 방식"><span class="hrp-form-k">기록 방식</span><span class="hrp-form-chips">${SHAPES.filter(s => !s.presetOnly).map(s => `<button type="button" class="ds-chip" data-repeat-shape="${s.id}" ${pressed(d.shape === s.id)}>${esc(s.name)}</button>`).join('')}</span></div><p class="hrp-form-row hrp-form-desc" data-repeat-desc>${esc(cur.desc)}</p>`;
     const cad = isLogOnlyShape(d.shape) ? `<p class="hrp-form-row" data-repeat-cadence-fixed><span class="hrp-form-k">자주</span><span>${esc(CADENCES.find(c => c.id === 'log').name)}</span></p>`
       : `<div class="hrp-form-row" role="group" aria-label="자주"><span class="hrp-form-k">자주</span><span class="ds-seg ds-seg-sm">${CADENCES.map(c => `<button type="button" class="ds-seg-btn" data-repeat-cadence="${c.id}" ${pressed(d.cadence === c.id)}>${esc(c.name)}</button>`).join('')}</span></div>`;
     const per = d.cadence === 'weekly_n' && !isLogOnlyShape(d.shape) ? `<div class="hrp-form-row" role="group" aria-label="주 몇 번"><span class="hrp-form-k">주</span><span class="hrp-form-chips">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button type="button" class="ds-chip" data-repeat-per="${n}" ${pressed(+d.perWeek === n)}>${n}회</button>`).join('')}</span></div>` : '';
@@ -546,14 +574,14 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const goalIn = k => `<input type="number" inputmode="decimal" min="1" max="${MEAL_GOAL_MAX[k]}" step="any" class="hrp-goal-in" data-repeat-goal="${k}" value="${esc(d.fields.goal?.[k] ?? '')}" placeholder="없음" aria-label="하루 목표 ${MEAL_GOAL_NAMES[k]}${k === 'kcal' ? '' : '(g)'}">`;
     const goalRow = d.shape === 'meal' ? `<div class="hrp-form-row" role="group" aria-label="하루 목표"><span class="hrp-form-k">하루 목표</span><span class="hrp-form-chips">${MEAL_GOAL_KEYS.map(k => `<label class="hrp-f">${k === 'kcal' ? `${goalIn(k)}<span>kcal</span>` : `<span>${MEAL_GOAL_NAMES[k]}</span>${goalIn(k)}<span>g</span>`}</label>`).join('')}</span></div>` : '';
     // 요청 4424: 숫자 칸이 있는 했다·안 했다 습관(걸음 수 등)도 '하루 목표' 한 칸(비우면 목표 없음). 저장 자리 = fields.goal.num.
-    const unit = d.fields.number_unit === true ? '' : d.fields.number_unit || '';
-    const checkGoalRow = d.shape === 'check' && 'number_unit' in d.fields ? `<div class="hrp-form-row" role="group" aria-label="하루 목표"><span class="hrp-form-k">하루 목표</span><span class="hrp-form-chips"><label class="hrp-f"><input type="number" inputmode="decimal" min="1" max="${CHECK_GOAL_MAX}" step="any" class="hrp-goal-in" data-repeat-goal="num" value="${esc(d.fields.goal?.num ?? '')}" placeholder="없음" aria-label="하루 목표 ${esc(unit || '숫자')}"><span>${esc(unit)}</span></label></span></div>` : '';
+    const unit = d.shape === 'steps' ? '걸음' : d.fields.number_unit === true ? '' : d.fields.number_unit || '';
+    const checkGoalRow = d.shape === 'steps' || (d.shape === 'check' && 'number_unit' in d.fields) ? `<div class="hrp-form-row" role="group" aria-label="하루 목표"><span class="hrp-form-k">하루 목표</span><span class="hrp-form-chips"><label class="hrp-f"><input type="number" inputmode="decimal" min="1" max="${CHECK_GOAL_MAX}" step="any" class="hrp-goal-in" data-repeat-goal="num" value="${esc(d.fields.goal?.num ?? '')}" placeholder="없음" aria-label="하루 목표 ${esc(unit || '숫자')}"><span>${esc(unit)}</span></label></span></div>` : '';
     const canTrash = t && sheet?.trash?.state() !== TRASH_MISSING;
     const acts = `<div class="hrp-form-acts">${t ? `<button type="button" class="row-act" data-repeat-archive="${esc(t.id)}">그만 챙기기</button>` : ''}${canTrash ? `<button type="button" class="row-act" data-repeat-trash-track="${esc(t.id)}">삭제</button>` : ''}<span class="hrp-form-gap"></span><button type="button" class="row-act" data-repeat-form-cancel>취소</button><button type="button" class="primary" data-repeat-form-save>${t ? '저장' : '만들기'}</button></div>`;
     return `<form class="hrp-form" data-repeat-form novalidate><label class="hrp-form-row"><span class="hrp-form-k">이름</span><input type="text" data-repeat-name maxlength="${NAME_MAX}" value="${esc(d.name)}" placeholder="예: 걷기" required></label>${presetRow}${descRow}${shapeRow}${cad}${per}${wd}${fields}${goalRow}${checkGoalRow}<p class="hrp-form-err" data-repeat-form-err role="alert"></p>${acts}</form>`;
   }
   // 카드 목록의 한 장(확정 시안 '가 다 펼침'): 글은 habit-view.mjs 한 곳.
-  const cardOf = t => cardHtml(t, dataOf(t), today());
+  const cardOf = t => cardHtml(t, dataOf(t), today(), steps.noteHtml(t));
   function sheetHtml() {
     if (!sheet) return '';
     const month = sheet.month, list = active(), old = S.tracks.filter(t => t.archived_at);
@@ -652,6 +680,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     sheet.panel.addEventListener('input', e => { onSheetInput(e); fieldInput(e); });
     sheet.panel.addEventListener('change', e => { if (fieldChange(e)) draw(); });
     sheet.panel.addEventListener('pointerdown', fieldDown);
+    sheet.panel.addEventListener('focusout', fieldOut);
     sheet.panel.addEventListener('keydown', fieldKey);
     sheet.panel.addEventListener('compositionend', fieldInput);
     sheet.panel.addEventListener('beforeinput', fieldBeforeInput);
@@ -690,6 +719,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   }
   function onSheetClick(b) {
     if (!sheet) return;
+    if (steps.onAct(b)) return;
     const d = sheet.form?.draft;
     if (b.closest('[data-repeat-pick-panel]')) { if (pickClick(b)) return; }
     if (b.matches('[data-repeat-day]')) {
@@ -754,7 +784,9 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const fields = Object.fromEntries(Object.entries(d.fields).map(([k, v]) => [k, k === 'number_unit' ? (v || true) : v]));
     const got = trackDraft({...d, fields});
     if (got.error) { if (err) err.textContent = got.error; return; }
+    if (d.shape === 'steps' && active().some(isWalk)) { if (err) err.textContent = '걸음 수 습관은 하나만 만들 수 있어요.'; return; }
     const save = sheet.panel.querySelector('[data-repeat-form-save]'); if (save) save.disabled = true;
+    let made = false;
     try {
       const was = form.mode === 'edit' ? S.tracks.find(t => t.id === form.id) : null;
       if (was && was.shape !== d.shape) {
@@ -767,9 +799,11 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
         const sort = S.tracks.reduce((m, t) => Math.max(m, t.sort || 0), 0) + 1;
         const row = await createTrack({...got.value, shape: d.shape, sort}, rt);
         S.tracks = [...S.tracks, row];
+        made = isWalk(row);
       }
       if (sheet) sheet.form = null;
       draw(); paintSheet();
+      if (made) steps.created();
     } catch {
       if (save?.isConnected) save.disabled = false;
       if (err?.isConnected) err.textContent = SAVE_FAIL + ' 다시 눌러 주세요.';

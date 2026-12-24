@@ -26,14 +26,14 @@ test('설정 안 홈 칸 이름과 모델 말', () => {
   assert.equal(HOME_OFF_CARDS.find(c => c.id === 'repeat').name, '습관');
   assert.deepEqual(CADENCES.map(c => c.name), ['매일', '주 몇 번', '요일', '정하지 않음']);
   assert.equal(cadenceLabel({cadence: 'log'}), '정하지 않음');
-  assert.deepEqual(SHAPES.map(s => s.id), ['check', 'sets', 'distance', 'meal', 'drink']); // 서버 값 그대로
-  assert.deepEqual(SHAPES.map(s => s.name), ['했다·안 했다만', '무게·횟수', '거리·시간', '먹은 음식', '마신 술']);
+  assert.deepEqual(SHAPES.map(s => s.id), ['check', 'sets', 'distance', 'meal', 'drink', 'steps']); // 서버 값 그대로
+  assert.deepEqual(SHAPES.map(s => s.name), ['했다·안 했다만', '무게·횟수', '거리·시간', '먹은 음식', '마신 술', '걸음 수']);
   assert.deepEqual(CADENCES.map(c => c.id), ['daily', 'weekly_n', 'weekdays', 'log']);
 });
 
 test('본보기: 일곱 가지, 서버 모양 값에 이어지고 설명은 한 줄', () => {
   assert.deepEqual(PRESETS.map(p => p.name), ['걷기·달리기', '걸음 수', '근력 운동', '식사', '음주', '독서', '직접 만들기']);
-  assert.deepEqual(PRESETS.map(p => p.shape), ['distance', 'check', 'sets', 'meal', 'drink', 'check', 'check']);
+  assert.deepEqual(PRESETS.map(p => p.shape), ['distance', 'steps', 'sets', 'meal', 'drink', 'check', 'check']);
   assert.equal(presetOf('walk').shape, 'distance');
   assert.equal(shapeOf('distance').desc, '거리와 시간을 적어요');
   for (const s of SHAPES) assert.ok(s.desc && !s.desc.includes('\n'));

@@ -55,7 +55,7 @@ export async function updateTrack(id, changes, rt = window.KPTURuntime) {
   return one(await rt.api(`/rest/v1/app_repeat_tracks?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}&select=${TRACK_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body}), '습관을');
 }
 
-const isDuplicate = error => /23505|duplicate|409/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`);
+export const isDuplicate = error => /23505|duplicate|409/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`);
 // 했음 넣기(같은 날 이미 있으면 그대로 — 두 번 눌러 생긴 겹침은 서버 유일 열쇠가 막고 여기서는 성공으로 본다).
 export async function addCheck(trackId, day, values = {}, rt = window.KPTURuntime) {
   const body = {track_id: trackId, workspace_id: wsId(rt), day, ...values};
@@ -114,6 +114,18 @@ export async function updateEntry(id, changes, rt = window.KPTURuntime) {
   was.mine = [...was.mine, body.data].slice(-5);
   try { return keepRow(await saveColumns({api: (p, o) => rt.api(p, o), at: `${at}&deleted_at=is.null`, base: was.row, body, check: ['data'], select: ENTRY_FIELDS, seen}), true); }
   catch (error) { if (error?.fresh) keepRow(error.fresh, true); const now = entrySeen.get(id); if (now) now.hold = true; throw error; } // [내 글로 저장]은 방금 본 이 줄 위에 다시 저장한다
+}
+// HLTH-걷기(요청 4321번): 폰에서 온 새 날들을 한 요청으로 넣는다(list = [{day, data}]). 한 줄이라도 겹치면(다른 기기가 먼저) 서버가 모두 거절한다(23505).
+export async function addStepsDays(trackId, list, rt = window.KPTURuntime) {
+  const workspace_id = wsId(rt), body = list.map(({day, data}) => ({workspace_id, track_id: trackId, day, kind: 'steps', data, sort: 0}));
+  const rows = await rt.api(`/rest/v1/app_repeat_entries?select=${ENTRY_FIELDS}`, {method: 'POST', prefer: 'return=representation', body});
+  if (!Array.isArray(rows) || rows.length !== list.length) throw new Error('걸음을 저장하지 못했어요.');
+  return rows;
+}
+// 읽은 판(updated_at) 그대로일 때만 고친다. 그사이 다른 곳에서 고쳤으면 null(덮어쓰지 않음).
+export async function patchStepsDay(id, data, updatedAt, rt = window.KPTURuntime) {
+  const rows = await rt.api(`/rest/v1/app_repeat_entries?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}&updated_at=eq.${enc(updatedAt)}&select=${ENTRY_FIELDS}`, {method: 'PATCH', prefer: 'return=representation', body: {data}});
+  return Array.isArray(rows) ? rows[0] || null : null;
 }
 export const trashEntry = (id, rt) => updateEntry(id, {deleted_at: new Date().toISOString()}, rt);
 // MEALPHOTO(요청 4344): 기록 줄 사진 가리키기(기존 photo 칸, 1~4개 {src:'ph'|'att', id} — 서버 검사 private.app_repeat_photo_ok). 사진 바이트는 보내지 않는다.

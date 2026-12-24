@@ -1,0 +1,211 @@
+import { test, expect } from '@playwright/test';
+import { openHome } from './helpers/home-entry.mjs';
+import { repeatServer, repeatTrack as T, repeatEntry as E, REPEAT_TODAY as TODAY, gotoRepeatDetail } from './helpers/repeat-server.mjs';
+// HLTH-걷기 ③(요청 4321번, 설계 docs/design/health-steps.md 3-1·5절): 폰 앱의 걷기 다리('health:' 글)를 흉내 내어 자동 가져오기·고친 칸 지킴·
+// 손 기록 이어 쓰기·상황 안내 한 줄을 본다. 숫자·앱 이름은 모두 지어낸 값. 시계 2026-10-06(화).
+const APP = '가상 건강';
+const line = page => page.locator('#journalRoot [data-journal-repeat]');
+const chip = (page, name) => line(page).locator('[data-repeat-chip]', { hasText: name });
+const sheetBox = page => page.locator('#repeatSheet[open], #repeatPanel');
+const entryWrites = f => f.state.calls.filter(c => c.method !== 'GET' && c.path.endsWith('/app_repeat_entries'));
+const live = (f, day) => f.state.entries.filter(e => e.day === day && !e.deleted_at);
+const WALK = T('w', '걷기', { shape: 'steps', fields: { goal: { num: 7000 } } });
+const HAND = T('w', '걷기', { fields: { number_unit: '보', goal: { num: 9000 } } });
+const DAYS = [['2026-09-30', 5000, 3200, 0], ['2026-10-01', 8000, 5100, 30], ['2026-10-02', 0, 0, 0], ['2026-10-03', 7500, 4800, 12], ['2026-10-04', 3000, 1900, 0], ['2026-10-05', 9100, 6000, 41], [TODAY, 4200, 2700, 15]]
+  .map(([d, steps, m, min]) => ({ d, steps, m, min }));
+
+// 가짜 앱 다리. ua: 'new' = 걷기 다리가 있는 앱, 'old' = 옛 앱, '' = 브라우저. window.__health로 상태·숫자를 바꾼다.
+async function phone(page, { ua = 'new', state = 'ready', fields = 'steps,m,min', days = DAYS, afterAsk = 'ready' } = {}) {
+  await page.addInitScript(o => {
+    if (!o.ua) return;
+    const base = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', { get: () => `${base} KPTUAndroid/0.5.61${o.ua === 'new' ? ' KPTUHealth/1' : ''}` });
+    const subs = [], H = window.__health = { ...o, sent: [], say: data => { for (const fn of subs) fn({ data }); }, tell: () => H.say('health:state:' + H.state + (H.state === 'ready' ? ':' + H.fields : '')) };
+    window.KPTUAppShell = {
+      addEventListener: (_, fn) => subs.push(fn), removeEventListener() {},
+      postMessage: text => {
+        if (typeof text !== 'string' || !text.startsWith('health:')) return;
+        H.sent.push(text);
+        if (o.ua !== 'new') return;
+        setTimeout(() => {
+          if (text === 'health:state') H.tell();
+          else if (text === 'health:ask') { H.state = H.afterAsk; H.tell(); }
+          else if (text.startsWith('health:get:')) {
+            const [from, to] = text.slice(11).split(':');
+            H.say('health:days:' + JSON.stringify({ app: '가상 건강', days: H.days.filter(d => d.d >= from && d.d <= to) }));
+          }
+        }, 5);
+      },
+    };
+  }, { ua, state, fields, days, afterAsk });
+}
+async function boot(page, width, height, { app = {}, ...opts } = {}) {
+  await page.setViewportSize({ width, height });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await phone(page, app);
+  const srv = repeatServer(page, { tracks: [WALK], ...opts });
+  await openHome(page, { repeatLine: true, beforeLoad: srv.install });
+  await expect(line(page).locator('[data-repeat-chip]')).toHaveCount((opts.tracks || [WALK]).length);
+  return { ...srv, errors };
+}
+const sent = page => page.evaluate(() => window.__health.sent);
+const gets = async page => (await sent(page)).filter(x => x.startsWith('health:get:'));
+async function openList(page) { await line(page).locator('[data-repeat-open]').click(); return sheetBox(page); }
+
+for (const [width, height] of [[412, 915], [1280, 900]]) {
+  test(`${width}: 앱을 열면 최근 7일을 한 요청으로 저장하고 카드에 숫자 셋, 다시 열면 바뀐 날만`, async ({ page }) => {
+    const f = await boot(page, width, height);
+    await expect.poll(() => entryWrites(f).length).toBe(1);
+    expect(entryWrites(f)[0].body.map(b => b.day)).toEqual(DAYS.filter(d => d.steps).map(d => d.d)); // 0인 날은 만들지 않는다
+    expect(await gets(page)).toEqual(['health:get:2026-09-30:2026-10-06']);
+    const sheet = await openList(page), card = sheet.locator('[data-repeat-card-item="w"]');
+    await expect(card.locator('[data-walk-today]')).toHaveText('4,200걸음 · 2.7km · 운동 15분');
+    await expect(card.locator('.hv-c-src')).toHaveText(APP);
+    await expect(card.locator('.hv-bars').first().locator('.hv-bar:not(.hv-none)')).toHaveCount(6);
+    await expect(card.locator('[data-walk-note]')).toBeHidden(); // 잘 들어오면 안내 없음
+    const h = (await card.boundingBox()).height;
+    // 앱으로 돌아옴: 10분 안이면 묻지 않고, 지나면 다시 물어 바뀐 날(오늘)만 고친다.
+    await page.evaluate(() => { window.__health.days.at(-1).steps = 7300; window.__health.tell(); });
+    await page.waitForTimeout(400);
+    expect((await gets(page)).length).toBe(1);
+    await page.clock.setFixedTime(new Date('2026-10-06T01:11:00Z'));
+    await page.evaluate(() => window.__health.tell());
+    await expect(card.locator('[data-walk-today]')).toContainText('7,300걸음');
+    expect(entryWrites(f).length).toBe(2);
+    expect(entryWrites(f)[1]).toMatchObject({ method: 'PATCH', body: { data: { steps: 7300, m: 2700, min: 15, app: APP } } });
+    expect((await card.boundingBox()).height).toBeCloseTo(h, 0); // 숫자가 바뀌어도 카드 높이는 그대로
+    await expect(chip(page, '걷기')).toHaveAttribute('data-rec', 'true'); // 목표 7,000을 넘긴 날 = 했음
+    expect(f.errors).toEqual([]);
+  });
+
+  test(`${width}: 손으로 고친 칸은 다음 가져오기가 지키고, [다시 가져오기]로 폰 숫자로`, async ({ page }) => {
+    const f = await boot(page, width, height);
+    await expect.poll(() => entryWrites(f).length).toBe(1);
+    const sheet = await openList(page), item = await gotoRepeatDetail(sheet, 'w');
+    await item.locator('[data-repeat-day="2026-10-05"]').click();
+    const pick = item.locator('[data-repeat-pick-panel]'), steps = pick.locator('[data-walk-in="steps"]');
+    await expect(steps).toHaveValue('9100');
+    await expect(pick.locator('[data-walk-in="m"]')).toHaveValue('6');
+    await steps.fill('9500');
+    await pick.locator('[data-walk-save]').click();
+    await expect.poll(() => live(f, '2026-10-05')[0].data).toEqual({ steps: 9500, m: 6000, min: 41, edited: ['steps'], app: APP });
+    expect(entryWrites(f).length).toBe(2); // 칸을 떠나며 저장 + [저장] = 한 번만
+    await expect(pick.locator('[data-walk-src]')).toContainText('수정함');
+    await expect(item.locator('[data-repeat-day="2026-10-05"] b')).toHaveText('9,500');
+    // 다음 가져오기: 걸음은 그대로, 거리만 새 숫자.
+    await page.clock.setFixedTime(new Date('2026-10-06T01:11:00Z'));
+    await page.evaluate(() => { const d = window.__health.days.find(x => x.d === '2026-10-05'); d.steps = 9200; d.m = 6100; window.__health.tell(); });
+    await expect.poll(() => live(f, '2026-10-05')[0].data).toMatchObject({ steps: 9500, m: 6100, edited: ['steps'] });
+    await expect(pick.locator('[data-walk-in="m"]')).toHaveValue('6.1');
+    await pick.locator('[data-walk-again]').click();
+    await expect.poll(() => live(f, '2026-10-05')[0].data).toEqual({ steps: 9200, m: 6100, min: 41, app: APP });
+    await expect(steps).toHaveValue('9200');
+    await expect(pick.locator('[data-walk-again]')).toHaveCount(0);
+    expect(f.errors).toEqual([]);
+  });
+
+  test(`${width}: 손으로 적던 걸음 수 습관 — [허용] 한 번이면 같은 습관 그대로 이어지고 적어 둔 숫자·목표가 남는다`, async ({ page }) => {
+    const checks = [{ track_id: 'w', day: '2026-10-05', num: 8800 }, { track_id: 'w', day: '2026-08-20', num: 6100 }];
+    const f = await boot(page, width, height, { tracks: [HAND], checks, app: { state: 'ask' } });
+    const sheet = await openList(page), note = sheet.locator('[data-walk-note="w"]');
+    await expect(note).toHaveText('걸음·거리·운동 기록을 폰에서 읽어요허용');
+    expect((await sent(page)).filter(x => x === 'health:ask')).toEqual([]); // 저절로 묻지 않는다
+    expect(entryWrites(f)).toEqual([]);
+    await note.locator('[data-walk-act="ask"]').click();
+    await expect.poll(() => f.state.tracks[0]).toMatchObject({ id: 'w', name: '걷기', shape: 'steps', fields: { goal: { num: 9000 } } });
+    await expect.poll(() => live(f, '2026-10-05')[0]?.data).toEqual({ steps: 8800, m: 6000, min: 41, edited: ['steps'], app: APP });
+    expect(f.state.checks.find(c => c.day === '2026-10-05').num).toBe(8800); // 옛 기록은 지우지 않는다
+    await expect(sheet.locator('[data-walk-today]')).toContainText('4,200걸음');
+    const item = await gotoRepeatDetail(sheet, 'w');
+    await item.locator('[data-repeat-month="-1"]').click();
+    await item.locator('[data-repeat-month="-1"]').click();
+    await expect(item.locator('[data-repeat-day="2026-08-20"] b')).toHaveText('6,100');
+    expect(f.state.calls.filter(c => c.method === 'DELETE')).toEqual([]);
+    expect(f.errors).toEqual([]);
+  });
+
+  test(`${width}: 브라우저 — 저장된 숫자를 보고 손으로도 적고, 비우면 삭제·되돌리기`, async ({ page }) => {
+    const f = await boot(page, width, height, { app: { ua: '' }, entries: [E('old', 'w', '2026-10-05', 'steps', { steps: 7700, m: 5000, min: 20, app: APP })] });
+    await chip(page, '걷기').click();
+    const field = line(page).locator('[data-repeat-field="w"]');
+    await field.locator('[data-walk-in="steps"]').fill('7200');
+    await field.locator('[data-walk-in="m"]').fill('4.5');
+    await field.locator('[data-walk-save]').click();
+    await expect.poll(() => live(f, TODAY)[0]?.data).toEqual({ steps: 7200, m: 4500, edited: ['steps', 'm'] });
+    expect(live(f, TODAY).length).toBe(1);
+    expect(entryWrites(f).length).toBe(1); // 칸 셋을 옮겨 다녀도 한 번에 저장
+    await expect(chip(page, '걷기')).toHaveAttribute('data-rec', 'true');
+    await expect(line(page).locator('[data-walk-note]')).toBeHidden();
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over).toBeLessThanOrEqual(0);
+    await field.locator('[data-walk-in="steps"]').fill('');
+    await field.locator('[data-walk-in="m"]').fill('');
+    await field.locator('[data-walk-save]').click();
+    await expect.poll(() => live(f, TODAY).length).toBe(0);
+    await page.getByRole('button', { name: '되돌리기' }).click();
+    await expect.poll(() => live(f, TODAY)[0]?.data.steps).toBe(7200);
+    await expect(field.locator('[data-walk-in="steps"]')).toHaveValue('7200');
+    const sheet = await openList(page);
+    await expect(sheet.locator('.hv-c-src')).toHaveText(APP);
+    expect(f.errors).toEqual([]);
+  });
+}
+
+// 상황마다 한 줄(설계 5-3절).
+for (const [name, app, text, extra] of [
+  ['브라우저·숫자 없음', { ua: '' }, '폰 앱에서 가져와요'],
+  ['옛 앱', { ua: 'old' }, '폰 앱을 새 판으로 바꾸면 걸음이 저절로 들어와요'],
+  ['Health Connect 없음', { state: 'no-app' }, 'Health Connect 앱이 있어야 해요설치'],
+  ['거리·운동 시간은 꺼짐', { fields: 'steps' }, '거리·운동 시간 읽기는 꺼져 있어요설정 열기'],
+  ['7일 내내 0', { days: DAYS.map(d => ({ ...d, steps: 0, m: 0, min: 0 })) }, '삼성 헬스에서 Health Connect 연결을 켜 주세요순서 보기'],
+  ['허용했다가 끔', { state: 'ask' }, '폰 건강 자료 읽기가 꺼져 있어요설정 열기', { entries: [E('old', 'w', '2026-10-05', 'steps', { steps: 7700, app: APP })] }],
+]) test(`412: 안내 — ${name}`, async ({ page }) => {
+  const f = await boot(page, 412, 915, { app, ...extra });
+  const sheet = await openList(page), note = sheet.locator('[data-walk-note="w"]');
+  await expect(note).toContainText(text.slice(0, 12));
+  expect((await note.textContent()).replace(/삼성 헬스 앱 열기.*/, '')).toBe(text);
+  if (name !== '거리·운동 시간은 꺼짐') expect(entryWrites(f)).toEqual([]);
+  expect(f.errors).toEqual([]);
+});
+
+test('412: 권한을 거절하면 [설정 열기]로 바뀌고 저절로 되묻지 않는다', async ({ page }) => {
+  const f = await boot(page, 412, 915, { app: { state: 'ask', afterAsk: 'ask' } });
+  const sheet = await openList(page);
+  await sheet.locator('[data-walk-act="ask"]').click();
+  await expect(sheet.locator('[data-walk-note]')).toHaveText('폰 건강 자료 읽기가 꺼져 있어요설정 열기');
+  await page.evaluate(() => window.__health.tell()); // 앱으로 돌아옴
+  await expect(sheet.locator('[data-walk-note]')).toContainText('설정 열기');
+  expect((await sent(page)).filter(x => x === 'health:ask').length).toBe(1);
+  expect(entryWrites(f)).toEqual([]);
+});
+
+test('412: 저장이 실패하면 안내 한 줄과 [다시], 누르면 들어온다', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await phone(page);
+  const f = repeatServer(page, { tracks: [WALK] });
+  f.state.entryFail = true;
+  await openHome(page, { repeatLine: true, beforeLoad: f.install });
+  const sheet = await openList(page);
+  await expect(sheet.locator('[data-walk-note]')).toHaveText('걸음을 가져오지 못했어요다시');
+  f.state.entryFail = false;
+  await sheet.locator('[data-walk-act="again"]').click();
+  await expect(sheet.locator('[data-walk-today]')).toContainText('4,200걸음');
+  await expect(sheet.locator('[data-walk-note]')).toBeHidden();
+});
+
+test('412: 다른 기기가 먼저 고친 날은 덮지 않고 다시 읽어 맞춘다, 입력 중인 칸은 그대로', async ({ page }) => {
+  const f = await boot(page, 412, 915);
+  await expect.poll(() => entryWrites(f).length).toBe(1);
+  await chip(page, '걷기').click();
+  const min = line(page).locator('[data-repeat-field="w"] [data-walk-in="min"]');
+  await expect(min).toHaveValue('15');
+  await min.fill('2'); // 치는 중(아직 안 떠남)
+  Object.assign(live(f, TODAY)[0], { data: { steps: 9999, m: 2700, edited: ['steps'] }, updated_at: '2026-10-06T01:05:00Z' }); // PC에서 고침
+  await page.clock.setFixedTime(new Date('2026-10-06T01:11:00Z'));
+  await page.evaluate(() => { window.__health.days.at(-1).steps = 4300; window.__health.tell(); });
+  await expect.poll(() => live(f, TODAY)[0].data).toMatchObject({ steps: 9999, min: 15, edited: ['steps'] });
+  await expect(min).toHaveValue('2');
+  await expect(min).toBeFocused();
+  expect(f.errors).toEqual([]);
+});
