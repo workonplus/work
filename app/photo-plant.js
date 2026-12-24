@@ -14,6 +14,7 @@ import {plantCover, seoulDay} from './note-timeline-model.mjs';
 import {markIconHtml} from './note-timeline-icons.mjs';
 import {photoElement, ownerScope} from './diary-data.js';
 import {requestLifeOpen} from './basket-note-tasks.js';
+import {openOnScreen} from './source-open.js';
 import {anyMouse} from './input-kind.mjs';
 import * as lock from './feature-lock.js';
 import {doneText, findPlants, inPlant, recentFirst} from './photo-plant-model.mjs';
@@ -35,7 +36,7 @@ export function plantsOfPhoto(item, {rt = window.KPTURuntime, copies = []} = {})
   reading ||= Promise.all([readPlantNotes(rt), lock.ready()]).then(([rows]) => { if (scope === own(rt)) index = new Map(rows.map(n => [n.id, n])); }).finally(() => { reading = null; });
   return reading;
 }
-export function openPlant(id, rt = window.KPTURuntime) { requestLifeOpen(id, rt); window.KPTURouter?.go?.('plants', {source: 'delegated'}); }
+export function openPlant(id, rt = window.KPTURuntime) { requestLifeOpen(id, rt); void openOnScreen('plants'); }
 
 // ---------- 넣기(뒤에서 차례로) ----------
 let line = Promise.resolve();
