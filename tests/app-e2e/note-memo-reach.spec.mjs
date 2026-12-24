@@ -160,7 +160,7 @@ test('NMR1 폰 자판이 올라오면 판이 자판 위에서 끝나고 쓰기 �
   await fixture(page, 412, { memos: Array.from({ length: 30 }, (_, i) => memoRow(i + 1)) });
   await openNote(page, LONG); await icon(page).click();
   // 앱 공용 자판 감지가 다는 표시를 그대로 흉내 낸다(화면 위만 덮는 자판 360px).
-  await page.evaluate(() => { document.body.classList.add('kptu-mobile-keyboard'); document.documentElement.style.setProperty('--kptu-keyboard-inset', '360px'); });
+  await page.evaluate(() => { document.body.classList.add('kptu-mobile-keyboard'); document.documentElement.classList.add('kptu-mobile-keyboard'); document.documentElement.style.setProperty('--kptu-keyboard-inset', '360px'); });
   await expect.poll(async () => { const b = await sheet(page).locator('[data-cm-text]').boundingBox(); return b.y + b.height; }).toBeLessThanOrEqual(900 - 360);
   expect((await sheet(page).boundingBox()).y).toBeGreaterThanOrEqual(0);
 });

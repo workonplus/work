@@ -1,5 +1,5 @@
 // SET-보기선택서버저장: 화면 선택(프로필 view_prefs 칸)을 서버 대신 흉내 내는 시험 도구.
-// 화면의 fetch를 가로채 app_profiles?select=view_prefs 읽기(본 기록 한 칸 읽기 select=seen:view_prefs->forget_seen 포함)와 view_prefs PATCH만 답한다(다른 요청은 그대로 통과).
+// 화면의 fetch를 가로채 app_profiles?select=view_prefs 읽기(켤 때의 custom_words,view_prefs 한 번에 읽기·본 기록 한 칸 읽기 select=seen:view_prefs->forget_seen 포함)와 view_prefs PATCH만 답한다(다른 요청은 그대로 통과).
 // 상태는 시험(Node) 쪽에 있어 새로고침해도 이어진다. 앱 코드는 바꾸지 않고, 기기 저장소를 쓰지 않는다.
 import {jsonbTextBytes} from '../../../app/view-prefs-size.mjs';
 const installed=new WeakMap();
@@ -15,6 +15,7 @@ export async function installViewPrefsServer(page,initial=null,{missingColumn=fa
   installed.set(page,state);
   await page.exposeFunction('__kptuViewPrefsServer',({method,body})=>{
     if(state.missingColumn)return {status:400,rows:{message:'column app_profiles.view_prefs does not exist'}};
+    if(method==='GET-boot'){if(state.failRead)return {status:200,rows:[{}]};state.reads++;return {status:200,rows:[{view_prefs:served()}]}}
     if(method==='GET'){state.reads++;return state.failRead?{status:500,rows:{}}:{status:200,rows:[{view_prefs:served()}]}}
     // 잊지 말기 숫자 '새 것만': 홈 숫자를 셀 때 본 기록 한 칸만 다시 읽는다(forget-seen.js readSeenFresh, select=seen:view_prefs->forget_seen).
     if(method==='GET-seen'){state.seenReads=(state.seenReads||0)+1;return state.failRead?{status:500,rows:{}}:{status:200,rows:[{seen:served()?.forget_seen??null}]}}
@@ -41,6 +42,15 @@ export async function installViewPrefsServer(page,initial=null,{missingColumn=fa
           if(method==='GET'&&url.searchParams.get('select')==='seen:view_prefs->forget_seen'){
             const answer=await window.__kptuViewPrefsServer({method:'GET-seen',body:null});
             return new Response(JSON.stringify(answer.rows),{status:answer.status,headers:{'content-type':'application/json'}});
+          }
+          // 앱 점검 06 다: 앱은 켤 때 같은 줄의 두 칸(custom_words,view_prefs)을 한 번에 읽는다. 이름 칸은 원래 답(그 시험의 가짜 서버)을 그대로 쓰고 화면 선택 칸만 여기 값으로 채운다.
+          // 화면 선택 칸을 못 읽는 상황(failRead)은 칸을 뺀 줄로 답해, 앱이 전처럼 스스로 다시 읽고 거기서 실패하게 둔다. 칸이 없는 서버(missingColumn)는 진짜처럼 400.
+          if(method==='GET'&&url.searchParams.get('select')==='custom_words,view_prefs'){
+            const got=await real(input,init);if(!got.ok)return got;
+            const rows=await got.json(),row={custom_words:null,...(Array.isArray(rows)?rows[0]:null)},answer=await window.__kptuViewPrefsServer({method:'GET-boot',body:null});
+            delete row.view_prefs;
+            if(answer.status===400)return new Response(JSON.stringify(answer.rows),{status:400,headers:{'content-type':'application/json'}});
+            return new Response(JSON.stringify([{...row,...answer.rows[0]}]),{status:200,headers:{'content-type':'application/json'}});
           }
           if((method==='GET'&&url.searchParams.get('select')==='view_prefs')||(method==='PATCH'&&body&&Object.keys(body).length===1&&'view_prefs' in body)){
             const answer=await window.__kptuViewPrefsServer({method,body});

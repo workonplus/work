@@ -90,7 +90,9 @@ test('화면 연결: 보드 칸 줄·PC 끌어 놓기·폰 고르기·서버 저
   assert.match(js, /readBoardData\(rt\)/); assert.match(js, /createBoardRow\(r\.board, rt\)/); assert.doesNotMatch(js, /viewPrefs\.set\('note_boards'/);
   assert.match(js, /viewPrefs\.set\('note_board', current, \{rejectable:true\}\)/);
   assert.match(js, /setNoteBoardPlace\(note, boardId, place, rt\)/);
-  assert.match(data, /export function setNoteBoardPlace\(note, boardId, place, rt = window\.KPTURuntime\) \{\n  return patchNoteMetadata\(note, metadata => withBoardPlace\(metadata, boardId, place\), rt\);/);
+  // 앱 점검 06: 보드 자리 계산 묶음은 붙일 때만 받는다(첫 화면 사슬에서 빠짐). 저장 길(읽고-지키며-쓰기)은 그대로.
+  assert.match(data, /export function setNoteBoardPlace\(note, boardId, place, rt = window\.KPTURuntime\) \{[^}]*return import\('\.\/note-boards-model\.mjs'\)\.then\(\(\{withBoardPlace\}\) => patchNoteMetadata\(note, metadata => withBoardPlace\(metadata, boardId, place\), rt\)\);/);
+  assert.doesNotMatch(data, /^import [^\n]*note-boards-model/m);
   assert.match(js, /data-nbb-new>\+ 새 보드</); assert.match(js, /data-nbb-new-folder>\+ 새 폴더</);
   assert.doesNotMatch(js, /data-nbb-pick>/); assert.match(board, /data-nb-add-note[^>]*aria-label="노트 붙이기"/); assert.match(notes, /onNotePick:trigger => boards\.openPicker\(trigger\)/); // [노트 붙이기]는 판 도구줄 그림 단추
   // S69-83: [전체] 칸·모든 노트 판은 없다(보드가 없으면 판 대신 빈 안내 한 줄).
