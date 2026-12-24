@@ -114,8 +114,7 @@ test('칸·표가 있는지 묻는 요청을 보내지 않는다(늘 있음), �
   assert.deepEqual(await Promise.all([R.attendeesAvailable(rt),R.areaAvailable(rt),R.locationAvailable(rt)]),[false,true,true]);
   assert.deepEqual(calls,[],'읽은 줄로 정할 때도 요청 0');R.resetProbes();
   await R.readReportTargets('m1',rt);await R.readAllReportTargets([],rt);await R.readLinkedReports(O1,rt);
-  assert.deepEqual(calls,['GET /rest/v1/app_record_links','GET /rest/v1/app_record_links','GET /rest/v1/app_record_links','GET /rest/v1/app_meetings'].slice(0,calls.length));
-  assert.equal(calls.filter(c=>c==='GET /rest/v1/app_record_links').length,3,'읽기마다 연결 표 한 번씩, 앞서 묻는 요청 없음');
+  assert.deepEqual(calls,['GET /rest/v1/app_record_links','GET /rest/v1/app_record_links','GET /rest/v1/app_record_links'],'읽기마다 연결 표 한 번씩, 앞서 묻는 요청 없음');
   const src=(await import('node:fs')).readFileSync(new URL('../app/report-links.js',import.meta.url),'utf8');
   assert.doesNotMatch(src,/limit=1(?!\d)/);assert.doesNotMatch(src,/isMissingColumn|isMissingFunction/);
 });
