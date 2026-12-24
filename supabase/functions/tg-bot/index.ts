@@ -12,6 +12,7 @@ import { withWebCors } from "../_shared/web-cors.ts";
 
 const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
 const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
+const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 
 // 알림 엔진은 알림 갈래가 채운다. 아직 없으면 예약은 아무것도 보내지 않는다.
 const engine = await import("../_shared/tg-bot/alert-engine.mjs").then((m) => (typeof m.runTick === "function" ? m : null)).catch(() => null);
@@ -23,7 +24,7 @@ Deno.serve(withWebCors(createTgBotHandler({
   env: {
     supabaseUrl,
     anonKey: Deno.env.get("SUPABASE_ANON_KEY") || "",
-    serviceKey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
+    serviceKey,
     botToken: Deno.env.get("TG_BOT_TOKEN") || "",
     webhookSecret: Deno.env.get("TG_BOT_WEBHOOK_SECRET") || "",
     sessionKey: Deno.env.get("TG_BOT_SESSION_KEY") || "",
@@ -39,7 +40,7 @@ Deno.serve(withWebCors(createTgBotHandler({
   engine,
   tickKeyOk: (given) => cronKeyMatches(given, {
     sb: supabaseUrl,
-    serviceKey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
+    serviceKey,
     doFetch: fetch,
     log,
   }, "web2_tgb_tick"),
