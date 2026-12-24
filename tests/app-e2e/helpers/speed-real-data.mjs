@@ -82,6 +82,8 @@ export function selectRows(tables, table, params, {marks = false} = {}) {
     if (raw.startsWith('eq.')) rows = rows.filter(r => String(get(r)) === raw.slice(3));
     else if (raw.startsWith('in.(')) { const set = new Set(raw.slice(4, -1).split(',').map(x => x.replace(/^"|"$/g, ''))); rows = rows.filter(r => set.has(String(get(r)))); }
     else if (marks && /^(gte|lt)\./.test(raw) && /^(id|document_id)$/.test(key)) { const edge = raw.slice(raw.indexOf('.') + 1); rows = rows.filter(r => (raw[0] === 'g' ? r[key] >= edge : r[key] < edge)); }
+    // 회의·보고는 날짜 범위로 읽는다(한 주·어제 하루). 범위를 무시하면 하루 읽기에도 전부를 줘서 바이트가 실제와 달라진다.
+    else if (key === 'meeting_at' && /^(gte|lt)\./.test(raw)) { const edge = Date.parse(raw.slice(raw.indexOf('.') + 1)); rows = rows.filter(r => (raw[0] === 'g' ? Date.parse(r[key]) >= edge : Date.parse(r[key]) < edge)); }
     else if (raw.startsWith('ilike.')) { const re = new RegExp('^' + raw.slice(6).replace(/\\(.)|[*%]|_|[.+?^${}()|[\]]/g, (c, lit) => (lit ? lit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : c === '*' || c === '%' ? '[^]*' : c === '_' ? '[^]' : '\\' + c)) + '$', 'i'); rows = rows.filter(r => re.test(String(get(r) ?? ''))); }
     else if (raw === 'is.null') rows = rows.filter(r => get(r) == null);
     else if (raw === 'not.is.null') rows = rows.filter(r => get(r) != null);

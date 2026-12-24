@@ -1673,12 +1673,12 @@ const paintUnwritten = before => {
   if (mode === 'week') return;
   if ($('[data-journal-schedule] [data-journal-sheet-wait]') || ($('[data-journal-schedule] .journal-schedule-head') && before !== unwrittenIds())) renderSchedule(currentCard());
 };
-function refreshUnwritten({quiet = false} = {}) {
+function refreshUnwritten() {
   const run = ++unwrittenRun, scope = ownerScope(rt), day = dayBefore(todayKey());
   const had = unwritten, known = featuresNow(rt), before = unwrittenIds();
   if (homeCardOff('today_missed') || (Array.isArray(known) && !known.includes('full_app'))) { unwritten = null; if (had) paintUnwritten(before); return; }
-  // 같은 사람·같은 날을 다시 읽는 동안은 보던 줄을 그대로 둔다(줄이 사라졌다 돌아오지 않게).
-  if (!(quiet && had?.status === 'ok' && had.scope === scope && had.day === day)) unwritten = {status:'loading', scope, day, items:[]};
+  // 같은 사람·같은 날을 다시 읽는 동안은 보던 줄을 그대로 둔다(줄이 사라졌다 돌아오지 않게) — 다른 화면에 갔다 홈에 다시 들어올 때도 같다(연 화면 유지).
+  if (!(had?.status === 'ok' && had.scope === scope && had.day === day)) unwritten = {status:'loading', scope, day, items:[]};
   void (async () => {
     const features = await myFeaturesOrNull(rt);
     let items = null;
@@ -1688,7 +1688,7 @@ function refreshUnwritten({quiet = false} = {}) {
     paintUnwritten(before);
   })();
 }
-window.addEventListener('kptu:meetings-changed', () => { if (unwritten && window.KPTURouter?.current === 'home') refreshUnwritten({quiet:true}); });
+window.addEventListener('kptu:meetings-changed', () => { if (unwritten && window.KPTURouter?.current === 'home') refreshUnwritten(); });
 // HOME-오늘한장 TODAY-1: 칸을 끄거나 켜면(이 줄 끄기·내 프로필 '홈 칸') 일정 칸을 다시 그린다. 기억할 것을 다시 켰으면 서버에서 다시 읽는다.
 // 화면 기억이 처음 준비될 때도 이 알림이 오므로, 오늘 한 장 줄의 켜고 끔이 실제로 바뀐 때만 다시 그린다(그대로면 일정 줄을 다시 만들지 않음).
 let sheetOffKey = '';
@@ -1696,7 +1696,7 @@ const sheetOff = () => ['today_remind', 'today_missed'].filter(id => homeCardOff
 window.addEventListener(HOME_OFF_EVENT, () => {
   const now = sheetOff(), changed = now !== sheetOffKey; sheetOffKey = now;
   if (!changed || mode === 'week' || !$('[data-journal-schedule] .journal-schedule-head')) return;
-  sheet.refreshRemind(); refreshUnwritten({quiet:true}); renderSchedule(currentCard());
+  sheet.refreshRemind(); refreshUnwritten(); renderSchedule(currentCard());
 });
 
 // MTG-기록겹침거르기 4단계: [주간 정리]를 열 때 이 주에 보이는 줄의 겹침 표를 읽고, 판정이 없고 이어질 만한 짝만 서버 AI(overlap_check)에 물은 뒤

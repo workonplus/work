@@ -1,11 +1,11 @@
 {
   "first": {
-    "total": 10100000,
+    "total": 9640000,
     "app_documents": 2805000,
     "app_notes:basket": 1390000,
     "app_notes:note": 3548000,
     "app_record_links": 312000,
-    "app_meetings": 490000,
+    "app_meetings": 28400,
     "app_library_folder_items": 549800,
     "app_note_folders": 153100,
     "app_library_folders": 9800,
