@@ -6,8 +6,6 @@
 .ag-grow{flex:1;min-width:0}
 /* 보기 탭 모양은 공용 ⑤(.ds-seg). 여기는 자리만: PC는 머리 줄, 폰은 창 아래 줄. */
 .ag-chip{height:var(--ds-compact-height-sm);border:0;background:transparent;padding:0;color:var(--kptu-muted);position:relative;white-space:nowrap;font-size:var(--ds-text-row)}
-.ag-chip[aria-pressed="true"]{color:var(--kptu-ink);font-weight:var(--ds-weight-strong)}
-.ag-chip[aria-pressed="true"]::after{content:"";position:absolute;left:25%;right:25%;bottom:var(--ds-chip-mark-gap);height:var(--ds-chip-mark-h);background:var(--kptu-ink)}
 .ag-top{margin-right:var(--ds-gap-bar)}
 .ag-low{display:none;flex:none;justify-content:center;align-items:center;min-height:var(--ds-bar-touch);border-top:var(--ds-line-width) solid var(--ds-line);background:var(--kptu-surface)}
 .ag-body{flex:1;min-height:0;display:flex;position:relative}

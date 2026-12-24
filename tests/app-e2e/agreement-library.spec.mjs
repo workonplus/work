@@ -229,6 +229,9 @@ test('합의서 모음: 찾기 — 조직마다 한 덩어리, 없음은 까닭�
  await win(page).locator('[data-ag-topic="휴일수당"]').click();
  const res=win(page).locator('[data-ag-results]');
  await expect(res.locator('[data-ag-hit]')).toHaveCount(1); // 기본은 현행만
+ // 고른 주제는 공용 칩 모양(글자 + 짧은 밑줄): 덧그린 칠이 글자를 덮지 않는다(고른 칩이 검은 상자로 보이던 것).
+ const mark=await win(page).locator('[data-ag-topic="휴일수당"]').evaluate(el=>['::before','::after'].map(k=>{const c=getComputedStyle(el,k),on=c.content!=='none'&&c.backgroundColor!=='rgba(0, 0, 0, 0)';return on?parseFloat(c.height):0}));
+ expect(Math.max(...mark)).toBeGreaterThan(0);expect(Math.max(...mark)).toBeLessThanOrEqual(4);
  await expect(res.locator('[data-ag-hit="p3"] .ag-c')).toContainText('제6조(휴일근로수당)');
  await expect(res.locator('[data-ag-hit="p3"] .ag-c')).toContainText('2025 단체협약 · 2025.04~2027.03 · 현행');
  await expect(res.locator('[data-ag-hit="p3"] .ag-q')).toContainText('통상임금의 100분의 150');
