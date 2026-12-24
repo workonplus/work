@@ -5,6 +5,7 @@
 // - 합계는 이번 달(서울 날짜)만: 지난달 줄은 빠진다. 기존 사용 기록 표 셋(daily·news·external)만 읽는다.
 // - owner 본인 작업공간만(app_my_ai_month), 남의 작업공간은 42501. 서버 함수는 service_role만. anon은 둘 다 못 부른다.
 // - 운영자(calls) 작업공간만 exempt. 되돌리기는 함수·표·허용 행·검사·기록만 원래대로.
+// 이용자 기능 줄이기 PR 1(20261225020000, 이슈 #5071): 허용(ai_no_cap·ai_on)이 없는 작업공간은 한도 0원 + ai_off — 맨 아래 묶음.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile} from 'node:fs/promises';
@@ -18,6 +19,7 @@ import {trackPool,closePool} from './pg-close.mjs';
 import {fixture,OWNER,STRANGER,WS_A,WS_B} from './basket4-fixture.mjs';
 import {prepareMigration,toDryRun,checkSQL} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
+import {judgeAiMonth,checkAiUserCap} from '../../supabase/functions/_shared/ai-user-cap.mjs';
 const version='20261113160000',name='ai_user_cap',stem=version+'_'+name;
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
@@ -188,6 +190,131 @@ test('ai user cap: per-workspace month totals, owner-only read, server-only cap,
    await guardFails(/AI_USER_CAP_SEED_WORKSPACE_NOT_SINGLE/);
    await pool.query("delete from public.app_operator_features where workspace_id=$1 and feature='calls'",[WS_B]);
    assert.deepEqual(await feats(),['calls','dev_inbox','family','files','gdrive_photos','telegram']);
+  });
+
+  // ---- 이용자 기능 줄이기 PR 1: 20261225020000_slim_users_ai_off ----
+  const sVersion='20261225020000',sStem=sVersion+'_slim_users_ai_off';
+  const slim=await read('supabase/migrations/'+sStem+'.sql');
+  const [sPre,sPost,sSnap,sRollback,sSummary]=await Promise.all(['precheck.sql','postcheck.sql','snapshot.sql','rollback.sql','summary.md'].map(k=>read('docs/'+sStem+'.'+k)));
+  const sRun=(mode,id)=>runMigrationPlan(prepareMigration({mode,version:sVersion,runId:id,root}),query,{saveSnapshot:async()=>{}});
+  const sFails=async(pattern)=>{const c=await pool.connect();try{await assert.rejects(c.query(slim),pattern);await c.query('rollback');}finally{c.release();}};
+  const keysOf=sql=>[...sql.matchAll(/check \(feature in \(([^)]*)\)\)/g)].at(-1)[1].split(',').map(k=>k.trim().replaceAll("'",''));
+  // postcheck: 예/아니오 줄은 모두 예. 개수 줄은 글자로 온다.
+  const sPostRows=async()=>Object.fromEntries((await readOnly(sPost)).map(r=>[r.item,r.ok]));
+  const sAllYes=async()=>{for(const [k,v] of Object.entries(await sPostRows()))if(!/^\d+$/.test(v))assert.equal(v,'예',k);};
+  const month=async(ws)=>(await server(c=>c.query('select public.app_workspace_ai_month($1) m',[ws]))).rows[0].m;
+  let sBefore,opBefore,userBefore;
+
+  await t.test('slim: guard stops before the 22-key step; then the real 20261221110000 runs on a 20-key check',async()=>{
+   const c=await pool.connect();try{await c.query(migration);}finally{c.release();}
+   await sFails(/SLIM_USERS_PREREQUISITE_CHANGED/);
+   const life=await read('supabase/migrations/20261221110000_life_weekly_features.sql');
+   const keys20=keysOf(life).filter(k=>!['life','weekly_report'].includes(k));assert.equal(keys20.length,20);
+   await pool.query(`alter table public.app_operator_features drop constraint app_operator_features_feature_check;
+    alter table public.app_operator_features add constraint app_operator_features_feature_check check (feature in (${keys20.map(k=>`'${k}'`).join(',')}));
+    insert into supabase_migrations.schema_migrations(version,name) values('20261218110000','ledger_commitment_cols');`);
+   await pool.query(life);
+   assert.deepEqual(keysOf(slim),[...keysOf(life),'ai_on','full_app'],'옛 키 22개가 하나도 빠지지 않는다');
+   assert.deepEqual(keysOf(sRollback),keysOf(life));
+  });
+
+  await t.test('slim: files pass the workflow rules; no fixed id; no widening grant',async()=>{
+   for(const sql of [sPre,sPost,sSnap])assert.equal(checkSQL(sql).baselineNull,false);
+   for(const mode of ['apply','dry-run']){const plan=prepareMigration({mode,version:sVersion,runId:'1',root});assert.equal(plan.flow,'full');assert.deepEqual([...plan.createdTables],[]);}
+   const lines=sSummary.trim().split('\n');assert.equal(lines.length,3);
+   ['무엇이 바뀌나:','잘못되면:','되돌리는 법:'].forEach((p,i)=>assert.ok(lines[i].startsWith(p)));
+   const code=slim.replace(/--.*$/gm,'');
+   assert.deepEqual([...code.matchAll(/^grant .*$/gm)].map(m=>m[0]),['grant execute on function public.app_workspace_is_full(uuid) to service_role;']);
+   assert.doesNotMatch(code,/disable row level security|create policy|drop policy|rtw_/i);
+   assert.doesNotMatch(code,/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+   assert.doesNotMatch(sSnap,/from public\./i);
+  });
+
+  await t.test('slim: guard stops when the operator is not exactly one calls workspace holding ai_no_cap',async()=>{
+   await pool.query("insert into public.app_operator_features(workspace_id,feature) values($1,'calls')",[WS_B]);
+   await sFails(/SLIM_USERS_OPERATOR_NOT_SINGLE/);
+   await pool.query("delete from public.app_operator_features where feature='calls'");
+   await sFails(/SLIM_USERS_OPERATOR_NOT_SINGLE/);
+   await pool.query("insert into public.app_operator_features(workspace_id,feature) values($1,'calls')",[WS_A]);
+   await pool.query("delete from public.app_operator_features where feature='ai_no_cap'");
+   await sFails(/SLIM_USERS_OPERATOR_NOT_SINGLE/);
+   await pool.query("insert into public.app_operator_features(workspace_id,feature) values($1,'ai_no_cap')",[WS_B]);
+   await sFails(/SLIM_USERS_OPERATOR_NOT_SINGLE/);
+   await pool.query("update public.app_operator_features set workspace_id=$1 where feature='ai_no_cap'",[WS_A]);
+   sBefore=(await pool.query(sSnap)).rows;opBefore=await month(WS_A);userBefore=await month(WS_B);
+   assert.equal(userBefore.cap_krw,3000);assert.equal(opBefore.exempt,true);
+  });
+
+  await t.test('slim: precheck counts; dry-run changes nothing; apply passes; second apply refused',async()=>{
+   const v=values(await readOnly(sPre));
+   for(const [item,value] of Object.entries(v))if(/^(예|아니오)$/.test(value))assert.equal(value,'예',item);
+   const total=Number((await pool.query('select count(*) n from public.app_workspaces')).rows[0].n);
+   assert.deepEqual([v['calls rows'],v['ai_no_cap rows'],v['ai_no_cap rows on calls workspace'],v['ai_on rows'],v['full_app rows'],v['workspaces'],v['workspaces that lose AI']],['1','1','1','0','0',String(total),String(total-1)]);
+   const dry=await sRun('dry-run','9991');assert.equal(dry.ok,true,dry.summary);
+   assert.deepEqual((await pool.query(sSnap)).rows,sBefore);assert.deepEqual(await month(WS_B),userBefore);
+   const apply=await sRun('apply','9992');assert.equal(apply.ok,true,apply.summary);
+   await sAllYes();assert.equal((await sPostRows())['workspaces with AI allowed'],'1');
+   assert.equal((await sRun('apply','9993')).ok,false);
+  });
+
+  await t.test('slim: operator answer is unchanged; everyone else gets cap 0 and ai_off, and the deployed judge refuses',async()=>{
+   assert.deepEqual(await month(WS_A),{...opBefore,ai_off:false});
+   assert.equal(judgeAiMonth(await month(WS_A)).capped,false);
+   const mine=(await owner(c=>c.query('select public.app_my_ai_month($1) m',[WS_A]))).rows[0].m;
+   assert.equal(mine.exempt,true);assert.equal(mine.ai_off,false);
+   assert.deepEqual(await month(WS_B),{...userBefore,cap_krw:0,ai_off:true});
+   const user=(await stranger(c=>c.query('select public.app_my_ai_month($1) m',[WS_B]))).rows[0].m;
+   assert.deepEqual([user.exempt,user.cap_krw,user.ai_off],[false,0,true]);
+   // 이번 달에 한 번도 안 쓴 사람(합계 0)도 첫 요청부터 막힌다. 허용 표에 아예 없는 작업공간도 같다.
+   for(const m of [user,{...user,openai_input_tokens:0,openai_output_tokens:0,gemini:[]},await month('00000000-0000-4000-8000-00000000dead')]){
+    const r=await checkAiUserCap(async()=>m);assert.deepEqual([r.ok,r.status,r.code],[false,429,'ai_monthly_cap']);
+   }
+  });
+
+  await t.test('slim: a per-workspace cap row does not reopen AI; an ai_on row does (with that cap); removing it closes again',async()=>{
+   await pool.query('insert into public.app_workspace_ai_caps(workspace_id,monthly_cap_krw) values($1,5000)',[WS_B]);
+   assert.deepEqual([(await month(WS_B)).cap_krw,(await month(WS_B)).ai_off],[0,true]);
+   // summary의 한 문장 그대로: 모든 작업공간에 ai_on.
+   const undo=sSummary.match(/`(insert into public\.app_operator_features[^`]*;)`/)[1];
+   await pool.query(undo);await pool.query(undo);
+   assert.deepEqual([(await month(WS_B)).cap_krw,(await month(WS_B)).ai_off,(await month(WS_B)).exempt],[5000,false,false]);
+   assert.deepEqual(await month(WS_A),{...opBefore,ai_off:false},'운영자는 한도 없음 그대로');
+   await pool.query('delete from public.app_workspace_ai_caps where workspace_id=$1',[WS_B]);
+   assert.deepEqual(await month(WS_B),{...userBefore,ai_off:false},'기본 한도로 전과 같다');
+   assert.equal((await checkAiUserCap(async()=>({...userBefore,ai_off:false}))).ok,true);
+   await pool.query("delete from public.app_operator_features where feature='ai_on'");
+   assert.equal((await month(WS_B)).cap_krw,0);
+  });
+
+  await t.test('slim: permissions — full check is service_role only, month function stays closed, users cannot allow themselves',async()=>{
+   const full=ws=>server(c=>c.query('select public.app_workspace_is_full($1) f',[ws])).then(r=>r.rows[0].f);
+   assert.deepEqual([await full(WS_A),await full(WS_B),await full(null)],[true,false,false]);
+   for(const fn of [owner,stranger,anon])await assert.rejects(fn(c=>c.query('select public.app_workspace_is_full($1)',[WS_A])),{code:'42501'});
+   for(const fn of [owner,server,anon])await assert.rejects(fn(c=>c.query('select private.app_ai_month_usage($1)',[WS_B])),{code:'42501'});
+   await assert.rejects(stranger(c=>c.query('select public.app_my_ai_month($1)',[WS_A])),{code:'42501'});
+   for(const k of ['ai_on','full_app'])for(const fn of [stranger,server])await assert.rejects(fn(c=>c.query('insert into public.app_operator_features(workspace_id,feature) values($1,$2)',[WS_B,k])),{code:'42501'});
+   assert.ok((await owner(c=>c.query('select public.app_my_features() f'))).rows[0].f.includes('full_app'));
+   assert.deepEqual((await stranger(c=>c.query('select public.app_my_features() f'))).rows[0].f,[]);
+  });
+
+  await t.test('slim: rollback restores the old function, keys and rows; refuses when later keys exist; re-apply works',async()=>{
+   const c=await pool.connect();
+   try{
+    await c.query('begin');
+    await c.query(`alter table public.app_operator_features drop constraint app_operator_features_feature_check;
+     alter table public.app_operator_features add constraint app_operator_features_feature_check check (feature in (${[...keysOf(slim),'later_key'].map(k=>`'${k}'`).join(',')}))`);
+    await c.query('commit');
+    await assert.rejects(c.query(sRollback),/SLIM_USERS_ROLLBACK_BLOCKED: feature keys changed later/);await c.query('rollback');
+    await c.query(`alter table public.app_operator_features drop constraint app_operator_features_feature_check;
+     alter table public.app_operator_features add constraint app_operator_features_feature_check check (feature in (${keysOf(slim).map(k=>`'${k}'`).join(',')}))`);
+   }finally{c.release();}
+   await pool.query("insert into public.app_operator_features(workspace_id,feature) values($1,'ai_on')",[WS_B]);
+   await pool.query(sRollback);
+   assert.deepEqual((await pool.query(sSnap)).rows,sBefore);
+   assert.deepEqual(await month(WS_A),opBefore);assert.deepEqual(await month(WS_B),userBefore);
+   assert.deepEqual(await feats(),['ai_no_cap','calls','dev_inbox','family','files','gdrive_photos','life','telegram','weekly_report']);
+   await sAllYes();
+   const again=await sRun('apply','9994');assert.equal(again.ok,true,again.summary);await sAllYes();
   });
  }finally{await closePool(pool);await cluster.stop().catch(()=>{});}
 });
