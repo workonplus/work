@@ -71,7 +71,7 @@ class WidgetWeekTest {
         // 앱 달력 월 보기 머리도 일요일 시작.
         // 요일 머리 이름은 월 보기와 노트 달력이 함께 쓰는 calendar-week-row.js로 옮겨졌다(월 보기가 그 값을 그대로 쓴다).
         assertTrue(java.io.File("../../app/calendar-week-row.js").readText().contains("WEEK_NAMES=['일','월','화','수','목','금','토']"))
-        assertTrue(java.io.File("../../app/calendar-month-view.js").readText().contains("WEEK_NAMES"))
+        assertTrue(java.io.File("../../app/calendar-month-view.js").readText().contains("weekHead"))
     }
 
     @Test
