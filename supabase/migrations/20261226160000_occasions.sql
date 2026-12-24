@@ -8,7 +8,8 @@ begin;
 --     일정의 제목·내용은 복사하지 않는다(원본은 Google, 여기에는 번호만). 붙여 넣은 글 원문·청첩장 주소 칸은 없다.
 --   app_occasion_money 한 줄 = 낸 돈(out) 또는 받은 돈(in) 하나. 금액(0 이상 정수)뿐 — 은행·계좌·보낸 방법 칸은 없다.
 -- 계좌번호는 어디에도 저장하지 않는다: 글자 칸(이름·관계·장소·메모)은 넣거나 고칠 때 서버가 계좌·전화 모양 숫자 묶음을 지우고 저장한다
---   (private.app_occasion_clean — 하이픈으로 이은 숫자 묶음의 숫자가 9개 이상이거나 붙어 있는 숫자가 10개 이상이면 지움. 날짜 2027-03-13은 8개라 남는다).
+--   (private.app_occasion_clean — ① 하이픈으로 이은 숫자 9개 이상·붙은 숫자 10개 이상은 어디서나, ② 은행·계좌·예금주 같은 말이 같은 줄이나 앞뒤 줄에 있으면
+--    빈칸·점으로 끊은 숫자 묶음(합 9개 이상)도 지운다. 날짜·시각·금액은 남는다).
 --   화면도 같은 규칙으로 미리 지우지만, 화면을 거치지 않은 요청도 여기서 걸린다.
 -- 권한: 세 표 모두 RLS 켬. 주인이면서 'full_app' 허용이 있는 작업공간만(읽기 조건은 private.app_my_feature_workspaces 한 번 확인,
 --   쓰는 줄은 private.app_workspace_has_feature — 둘 다 안에서 주인을 먼저 본다).
@@ -169,7 +170,10 @@ create policy app_occasion_people_delete_trash_only on public.app_occasion_peopl
 create policy app_occasions_delete_trash_only on public.app_occasions as restrictive for delete to authenticated
   using (deleted_at is not null);
 
--- 계좌·전화 모양 숫자 묶음을 지운다(읽기만 하는 순수 함수, 표를 읽지 않음).
+-- 계좌·전화 모양 숫자 묶음을 지운다(읽기만 하는 순수 함수, 표를 읽지 않음). 화면(app/occasion-paste.mjs)과 같은 규칙·같은 본보기 표(tests/occasion-clean-cases.json).
+--   ① 어디서나: 하이픈으로 이은 숫자 묶음의 숫자가 9개 이상이거나 붙어 있는 숫자가 10개 이상이면 지운다.
+--   ② 같은 줄이나 바로 앞뒤 줄에 은행·계좌·예금주·입금·송금·'마음 전하실 곳' 같은 말이 있으면: 그 줄에서 빈칸·점·하이픈으로 끊은 숫자 묶음(합 9개 이상)과
+--      붙은 숫자 9개 이상도 지운다. 날짜(2027.1.16 · 2027년 1월 16일 · 1월 16일)·시각(14:00 · 2시 30분)·금액(100,000원 · 10만 원)은 먼저 떼어 두고 남긴다.
 create function private.app_occasion_clean(p_text text)
 returns text
 language plpgsql
@@ -178,8 +182,19 @@ security invoker
 set search_path = ''
 as $$
 declare
+  c_words constant text := '은행|뱅크|농협|수협|신협|축협|우체국|새마을|금고|증권|카카오|토스|계좌|예금주|입금|송금|이체|마음 ?전하실|보내실 ?곳';
+  c_keep constant text := '(?:19|20)[0-9]{2} ?[-./년] ?[0-9]{1,2} ?[-./월] ?[0-9]{1,2}(?: ?일)?(?![-–.]?[0-9])|[0-9]{1,2} ?월 ?[0-9]{1,2} ?일|[0-9]{1,2}:[0-9]{2}|[0-9]{1,2} ?시(?: ?[0-9]{1,2} ?분)?|[0-9]{1,3}(?:,[0-9]{3})+(?: ?원)?|[0-9]+ ?(?:만 ?원|천 ?원|원|만)';
+  c_group constant text := '[0-9]{1,7}(?:[-–. ][0-9]{1,7}){1,5}|[0-9]{9,}';
   v_text text := p_text;
   v_hit text;
+  v_lines text[];
+  v_near boolean[];
+  v_parts text[];
+  v_kept text[];
+  v_part text;
+  v_line text;
+  v_i integer;
+  v_k integer;
 begin
   if v_text is null then
     return null;
@@ -191,7 +206,32 @@ begin
       v_text := pg_catalog.replace(v_text, v_hit, '');
     end if;
   end loop;
-  return pg_catalog.btrim(pg_catalog.regexp_replace(v_text, '[ \t]{2,}', ' ', 'g'));
+  v_lines := pg_catalog.string_to_array(v_text, E'\n');
+  if v_lines is not null and pg_catalog.cardinality(v_lines) > 0 then
+    for v_i in 1 .. pg_catalog.cardinality(v_lines) loop
+      v_near[v_i] := v_lines[v_i] ~ c_words;
+    end loop;
+    for v_i in 1 .. pg_catalog.cardinality(v_lines) loop
+      if coalesce(v_near[v_i], false) or coalesce(v_near[v_i - 1], false) or coalesce(v_near[v_i + 1], false) then
+        v_parts := pg_catalog.regexp_split_to_array(v_lines[v_i], c_keep);
+        v_kept := array(select r[1] from pg_catalog.regexp_matches(v_lines[v_i], '(' || c_keep || ')', 'g') as r);
+        v_line := '';
+        for v_k in 1 .. pg_catalog.cardinality(v_parts) loop
+          v_part := v_parts[v_k];
+          for v_hit in select r[1] from pg_catalog.regexp_matches(v_part, c_group, 'g') as r loop
+            if pg_catalog.length(pg_catalog.regexp_replace(v_hit, '[^0-9]', '', 'g')) >= 9 then
+              v_part := pg_catalog.replace(v_part, v_hit, '');
+            end if;
+          end loop;
+          v_line := v_line || v_part || coalesce(v_kept[v_k], '');
+        end loop;
+        v_lines[v_i] := v_line;
+      end if;
+    end loop;
+    v_text := pg_catalog.array_to_string(v_lines, E'\n');
+  end if;
+  v_text := pg_catalog.regexp_replace(v_text, '[ \t]*\n[ \t]*', E'\n', 'g');
+  return pg_catalog.btrim(pg_catalog.regexp_replace(v_text, '[ \t]{2,}', ' ', 'g'), E' \t\n');
 end
 $$;
 revoke all on function private.app_occasion_clean(text) from public, anon, authenticated, service_role;
