@@ -13,7 +13,7 @@ if [ ! -d "$W" ]; then
 fi
 SHA=$(git -C "$W" rev-parse HEAD)
 echo "{\"sha\":\"$SHA\",\"run\":\"$B\",\"batch\":${BATCH:-140},\"minutes\":8.5,\"helpers\":{\"$K\":{\"type\":\"shards\",\"total\":$N,\"shards\":[$K]}}}" > "$ST/PLAN.json"
-P=8141; export PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers WEB2_TEST_ORIGIN=http://127.0.0.1:$P APP_E2E_ORIGIN=http://127.0.0.1:$P
+P=8123; export PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers WEB2_TEST_ORIGIN=http://127.0.0.1:$P APP_E2E_ORIGIN=http://127.0.0.1:$P
 cd "$W"
 if [ "$ACT" = push ]; then
   node "$HERE/run.mjs" summary "$ST/PLAN.json" "$K" "$ST" > "$ST/RESULT.md" || exit 2
