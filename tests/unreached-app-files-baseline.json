@@ -1,0 +1,17 @@
+{
+  "note": "들머리(HTML 문서·서비스 워커)에서 닿지 않는 앱 JS. 늘면 실패, 닿게 되거나 지우면 여기서도 뺀다(줄이기만). 까닭 없는 줄은 넣지 않는다.",
+  "files": {
+    "app/day-timeline-model.mjs": "돌아보기 웹진 화면(열린 PR #4952)이 쓸 계산",
+    "app/review-day-data.js": "돌아보기 웹진 화면(열린 PR #4952)이 쓸 읽기",
+    "app/review-day-model.mjs": "돌아보기 웹진 화면(열린 PR #4952)이 쓸 계산",
+    "app/hwp-lab/studio-fit.js": "편집기 문서(hwp-lab)가 글자 경로를 이어 만들어 부른다",
+    "app/hwp-lab/studio-focus.js": "편집기 문서(hwp-lab)가 글자 경로를 이어 만들어 부른다",
+    "app/hwp-lab/studio-guard.js": "편집기 문서(hwp-lab)가 글자 경로를 이어 만들어 부른다",
+    "app/hwp-lab/studio-styles.js": "편집기 문서(hwp-lab)가 글자 경로를 이어 만들어 부른다",
+    "app/ledger-candidate-model.mjs": "옛 원장 화면 잔재. 원장 DB 함수 시험(tests/auth-handoff)이 아직 쓴다 — 앱 점검 09의 옛 원장 DB 함수 정리와 함께 지운다",
+    "app/ledger-import-model.mjs": "옛 원장 화면 잔재. 원장 DB 함수 시험(tests/auth-handoff)이 아직 쓴다 — 앱 점검 09의 옛 원장 DB 함수 정리와 함께 지운다",
+    "app/myspace-return.js": "'내 공간' 옛 기능(my-work.html과 함께 지울지 사용자 결정 대기 — 앱 점검 08)",
+    "app/task-layout.js": "옛 할 일 화면. 화면 시험 여럿이 이 파일을 직접 불러 쓴다 — 그 시험 정리와 함께 지운다(앱 점검 08 가 둘째 묶음)",
+    "app/task-row-view.js": "옛 할 일 줄. task-layout.js와 함께 지운다(앱 점검 08 가 둘째 묶음)"
+  }
+}
