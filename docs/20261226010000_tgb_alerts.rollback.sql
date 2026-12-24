@@ -17,6 +17,10 @@ begin
      or exists (select 1 from cron.job where jobname = 'web2_tgb_alert_tick') then
     raise exception 'TGB_ALERTS_ROLLBACK_BLOCKED: roll back 20261226010100_tgb_alert_cron first';
   end if;
+  -- 지난 약속 봇 단추 열기(20261226060000)가 이 파일의 함수 셋과 스위치 칸을 고쳤다. 그 되돌리기가 먼저다.
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261226060000') then
+    raise exception 'TGB_ALERTS_ROLLBACK_BLOCKED: roll back 20261226060000_tgb_commitment_close_open first';
+  end if;
   lock table public.app_tg_bot_alert_items in access exclusive mode;
   if exists (select 1 from public.app_tg_bot_alert_items where state = 'waiting') then
     raise exception 'TGB_ALERTS_ROLLBACK_BLOCKED: waiting alerts exist';

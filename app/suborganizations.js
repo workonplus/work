@@ -136,7 +136,7 @@ const SEP='<hr class="so-menu-sep" role="separator">';
 const joinParts=parts=>parts.filter(Boolean).join(SEP);
 function screenMenuHtml(){return joinParts([
  (isAdmin()?soMenuItem('data-so-add-org',word('새 담당조직')):'')+soMenuItem('data-so-add-group',OW.newSection),
- soMenuItem('data-so-settings aria-haspopup="dialog"',ORG_SETTINGS_ITEM)+(bargainOn?soMenuItem('data-so-bargain-report aria-haspopup="dialog"',word('교섭 현황 표')):''), // BARGAIN ⑥: 기능 bargaining 켠 작업공간만 — 메뉴 줄 자체가 없다
+ soMenuItem('data-so-settings aria-haspopup="dialog"',ORG_SETTINGS_ITEM)+(bargainOn?soMenuItem('data-so-bargain-report aria-haspopup="dialog"',word('교섭 현황 표'))+soMenuItem('data-so-agreements aria-haspopup="dialog"',word('합의서 모음')):''), // BARGAIN ⑥: 기능 bargaining 켠 작업공간만 — 메뉴 줄 자체가 없다
  (!isAdmin()||!pickableIds().length?'':soMenuItem('data-so-pick-start',OW.pick))+trashItem()])}
 // S71-35: '담당 조직에서 제외'/'담당 조직으로 추가'는 이름을 [보관]/[꺼내기]로 맞췄다(용어 기준표 '보관', 같은 값 org_order.hidden·같은 함수).
 const isArchived=o=>!!o&&!!window.KPTUOrganizationOrder?.PICKER_EXCLUDED?.includes(o.name);
@@ -200,6 +200,10 @@ async function installStageMenu(trigger,org=null,from=org?'ctx':'screen'){
    if(button.matches('[data-so-bargain-report]')){const at=active.trigger,ids=[...document.querySelectorAll('#soOrganizationList [data-so-org]')].map(r=>r.dataset.soOrg),names=new Map(soOrganizations.map(o=>[o.id,o.name]));
     const orgs=[...new Set(ids)].filter(id=>names.has(id)).map(id=>({id,name:names.get(id)})).concat(soOrganizations.filter(o=>!ids.includes(o.id)).map(o=>({id:o.id,name:o.name})).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')));
     import('./bargaining-report.js').then(m=>m.openReport({rt,workspaceId:soWorkspace,orgs,trigger:at})).catch(()=>notify(word('교섭 현황 표를 불러오지 못했어요.'),{error:true}));return}
+   // AGREEMENT ③: [합의서 모음] — 기능 bargaining 켠 작업공간만(메뉴 줄 자체가 그때만 있다). 조직 순서는 화면 순서 그대로.
+   if(button.matches('[data-so-agreements]')){const at=active.trigger,ids=[...document.querySelectorAll('#soOrganizationList [data-so-org]')].map(r=>r.dataset.soOrg),names=new Map(soOrganizations.map(o=>[o.id,o.name]));
+    const orgs=[...new Set(ids)].filter(id=>names.has(id)).map(id=>({id,name:names.get(id)})).concat(soOrganizations.filter(o=>!ids.includes(o.id)).map(o=>({id:o.id,name:o.name})).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ko')));
+    import('./agreement-library.js').then(m=>m.openAgreements({rt,workspaceId:soWorkspace,orgs,trigger:at})).catch(()=>notify(word('합의서 모음을 불러오지 못했어요.'),{error:true}));return}
    if(button.matches('[data-so-add-group]')){openGroupEdit(null,active.trigger);return}
    if(button.matches('[data-so-add-org]')){openEdit(null,{trigger:active.trigger});return}
    // ORG-기록자료폴더(명진 11/24): 모으는 폴더 바꾸기 — org-files-folder.js([설정…] 창 줄). 지난 자료 모으기는 처음 정할 때 저절로(S70-29, 메뉴 줄 지움).

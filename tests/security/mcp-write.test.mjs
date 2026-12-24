@@ -23,10 +23,10 @@ function fake(calls, { allowed = false, write = { status: 200, body: { result: {
 }
 const rest = (calls) => calls.filter((c) => !c.url.includes('/auth/v1/'));
 
-test('도구 이름 고정: 읽기 21 + 쓰기 15, 쓰기는 모두 app_mcp_write, 이름 겹침 없음, 설명에 쓰기 규칙', () => {
-  assert.equal(TOOLS.length, 21);
+test('도구 이름 고정: 읽기 24 + 쓰기 15, 쓰기는 모두 app_mcp_write, 이름 겹침 없음, 설명에 쓰기 규칙', () => {
+  assert.equal(TOOLS.length, 24);
   assert.equal(WRITE_TOOLS.length, 15);
-  assert.equal(new Set([...TOOLS, ...WRITE_TOOLS].map((t) => t.name)).size, 36); // ③ 첨부 2개는 tests/security/mcp-attach.test.mjs
+  assert.equal(new Set([...TOOLS, ...WRITE_TOOLS].map((t) => t.name)).size, 39); // ③ 첨부 2개는 tests/security/mcp-attach.test.mjs
   for (const t of WRITE_TOOLS) {
     assert.equal(t.rpc, 'app_mcp_write');
     assert.ok(t.description.includes(WRITE_RULE), t.name);
@@ -42,11 +42,11 @@ test('도구 이름 고정: 읽기 21 + 쓰기 15, 쓰기는 모두 app_mcp_writ
   assert.match(WRITE_TOOLS.find((t) => t.name === 'call_edit').description, /전사 원문은 바뀌지 않는다/);
 });
 
-test('허용 안 된 계정: 목록은 읽기 21개 그대로(쓰기 이름 없음), DB 확인 실패도 읽기만', async () => {
+test('허용 안 된 계정: 목록은 읽기 24개 그대로(쓰기 이름 없음), DB 확인 실패도 읽기만', async () => {
   for (const allowed of [false, 'error']) {
     const calls = [];
     const list = await (await createHandler({ env, fetchImpl: fake(calls, { allowed }) })(post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }))).json();
-    assert.equal(list.result.tools.length, 21);
+    assert.equal(list.result.tools.length, 24);
     assert.equal(list.result.tools.some((t) => t.name.startsWith('note_')), false);
     assert.deepEqual(rest(calls).map((c) => [c.url, c.init.method, c.init.headers.Authorization]), [['https://example.supabase.co/rest/v1/rpc/app_mcp_write_tools', 'POST', `Bearer ${tok}`]]);
   }
@@ -63,11 +63,11 @@ test('허용 안 된 계정이 쓰기 도구를 불러도 DB 거절 문구만(NO
   }
 });
 
-test('허용된 계정: 목록 38개(③ 첨부 2개·MCX 열기 4개·교섭 건 읽기 2개 포함), 쓰기 호출은 같은 열쇠로 RPC 하나·입력 그대로, 결과는 서버 칸만', async () => {
+test('허용된 계정: 목록 41개(③ 첨부 2개·MCX 열기 4개·교섭 건 읽기 2개·합의서 모음 읽기 3개 포함), 쓰기 호출은 같은 열쇠로 RPC 하나·입력 그대로, 결과는 서버 칸만', async () => {
   const calls = [];
   const handle = createHandler({ env, fetchImpl: fake(calls, { allowed: true, write: { status: 200, body: { result: { ok: true, kind: 'note', id: 'n1', version: 'v', action: 'edit', title: '비밀 제목', body: '숨은 글' }, records: undefined } } }) });
   const list = await (await handle(post({ jsonrpc: '2.0', id: 3, method: 'tools/list' }))).json();
-  assert.equal(list.result.tools.length, 38);
+  assert.equal(list.result.tools.length, 41);
   assert.equal(list.result.tools.find((t) => t.name === 'trash').annotations.destructiveHint, true);
   assert.equal(list.result.tools.find((t) => t.name === 'record_get').annotations.readOnlyHint, true);
   assert.equal('rpc' in list.result.tools[20], false);

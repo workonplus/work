@@ -19,7 +19,7 @@ const source = withEdgeShared(stripTypeScriptTypes(
     "utf8",
   ),
   { mode: "strip" },
-).replace(/^import .*basket-file-origin\.ts.*;\s*$/m, "").replace(/^import .*bounded-json\.mjs.*;\s*$/m, "").replace(/^import .*hwp-edit\.ts.*;\s*$/m, "").replace(/^import .*document-text\.ts.*;\s*$/m, "").replace(/^import .*file-rename\.ts.*;\s*$/m, "").replace(/^import .*file-trash\.ts.*;\s*$/m, "").replace(/^import .*dev-inbox\.ts.*;\s*$/m, "").replace(/^import .*\/brief\.ts.*;\s*$/m, "").replace(/^import .*brief-run\.mjs.*;\s*$/m, ""));
+).replace(/^import .*(?:pdf-text\.mjs|agreement-run\.mjs).*;\s*$/gm, '').replace(/^import .*basket-file-origin\.ts.*;\s*$/m, "").replace(/^import .*bounded-json\.mjs.*;\s*$/m, "").replace(/^import .*hwp-edit\.ts.*;\s*$/m, "").replace(/^import .*document-text\.ts.*;\s*$/m, "").replace(/^import .*file-rename\.ts.*;\s*$/m, "").replace(/^import .*file-trash\.ts.*;\s*$/m, "").replace(/^import .*dev-inbox\.ts.*;\s*$/m, "").replace(/^import .*\/brief\.ts.*;\s*$/m, "").replace(/^import .*brief-run\.mjs.*;\s*$/m, ""));
 export const folder = (id = "basket-1") => ({
   id,
   name: "Web2 바구니",

@@ -7,7 +7,7 @@ import {
   pickAlerts, needsRefresh, nextWake, fullPrefs, toSnapshot, runTick, tickFailed, kst, atMs, addDays, isNight, lockInDays,
   buildMorning, buildPromise, buildEvent, eventKey, REFRESH_SLOTS,
 } from '../supabase/functions/_shared/tg-bot/alert-engine.mjs';
-import { feature, parseOnce, parseTime } from '../supabase/functions/_shared/tg-bot/features/alerts.mjs';
+import { feature, parseOnce, parseTime, PROMISE_UNDO_TTL } from '../supabase/functions/_shared/tg-bot/features/alerts.mjs';
 
 const DAY = '2026-12-28'; // 월요일(가짜 날짜)
 const T = (hm, day = DAY) => atMs(day, hm);
@@ -371,17 +371,17 @@ test('명령: 알림(목록·새로)·알림설정·약속', async () => {
   r = await feature.commands['알림설정'].run(ctx, cmd('알림설정', '일정 08:00'));
   assert.equal(ctx.calls.length, 0);
   assert.match(r.text, /시각을 바꿀 수 없어요/);
-  // 약속: 스위치가 닫혀 있으면 [앱에서 열기]만.
+  // 약속: 서버에서 꺼 둔 작업공간이면 [앱에서 열기]만, 아니면 줄마다 [지킴]·[됐어].
   r = await feature.commands['약속'].run(cmdCtx({ tgb_waiting_list: () => ({ ok: true, data: { rows: [PROMISE], count: 1, hidden: 0, can_close: false } }) }), cmd('약속'));
   assert.deepEqual(r.buttons, [[{ label: '앱에서 열기', url: 'https://example.test/app/?view=basket' }]]);
   r = await feature.commands['약속'].run(cmdCtx({ tgb_waiting_list: () => ({ ok: true, data: { rows: [PROMISE], count: 1, hidden: 0, can_close: true } }) }), cmd('약속'));
   assert.deepEqual(r.buttons[0].map(b => b.label), ['1 지킴', '1 됐어']);
 });
 
-test('단추: 1시간 뒤·10분 뒤·이 회의 그만·지킴(닫혀 있으면 앱으로)·계속 쓰기', async () => {
+test('단추: 1시간 뒤·10분 뒤·이 회의 그만·지킴·됐어와 되돌리기(꺼 둔 곳은 앱으로)·계속 쓰기', async () => {
   const names = Object.keys(feature.actions);
   for (const n of names) assert.match(n, /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$/, n);
-  for (const n of ['alerts.task_done', 'alerts.task_tomorrow', 'alerts.item_later', 'alerts.event_again', 'alerts.promise_close', 'alerts.meeting_mute', 'alerts.keep_using']) assert.ok(names.includes(n), n);
+  for (const n of ['alerts.task_done', 'alerts.task_tomorrow', 'alerts.item_later', 'alerts.event_again', 'alerts.promise_close', 'alerts.promise_undo', 'alerts.meeting_mute', 'alerts.keep_using']) assert.ok(names.includes(n), n);
   const now = T('14:00');
   let ctx = cmdCtx({ tgb_alert_time_set: () => ({ ok: true, data: {} }) }, now);
   let r = await feature.actions['alerts.item_later'](ctx, { item: 'i1', minutes: 60 });
@@ -395,11 +395,38 @@ test('단추: 1시간 뒤·10분 뒤·이 회의 그만·지킴(닫혀 있으면
   ctx = cmdCtx({ tgb_commitment_close: () => ({ ok: false, code: 'CLOSED' }) });
   r = await feature.actions['alerts.promise_close'](ctx, { id: PROMISE.id, to: 'fulfilled' });
   assert.deepEqual(r.buttons, [[{ label: '앱에서 열기', url: 'https://example.test/app/?view=basket' }]]);
-  ctx = cmdCtx({ tgb_commitment_close: a => ({ ok: true, data: { status: a.to } }) });
+  // 닫으면 그 줄 하나만 처리하고, 새 약속 id로 [되돌리기]를 10분 동안 붙인다(한 번만 눌린다).
+  const NEW_ID = 'bbbbbbbb-0000-4000-8000-000000000002';
+  ctx = cmdCtx({ tgb_commitment_close: a => ({ ok: true, data: { status: a.to, id: NEW_ID, action: 'close' } }) });
   r = await feature.actions['alerts.promise_close'](ctx, { id: PROMISE.id, to: 'cancelled' });
   assert.match(r.text, /됐어으로 닫았어요/);
+  assert.deepEqual(ctx.calls, [['tgb_commitment_close', { id: PROMISE.id, to: 'cancelled' }]]);
+  assert.deepEqual(r.buttons, [[{ label: '되돌리기', action: 'alerts.promise_undo', data: { id: NEW_ID }, ttl: 600 }]]);
+  assert.equal(PROMISE_UNDO_TTL, 600);
+  assert.ok(!r.buttons[0][0].reuse, '되돌리기 단추는 한 번만');
   r = await feature.actions['alerts.promise_close'](ctx, { id: 'x', to: 'deleted' });
   assert.equal(ctx.calls.length, 1, '모르는 값은 도구를 부르지 않는다');
+  r = await feature.actions['alerts.promise_close'](ctx, { id: PROMISE.id, to: 'undo' });
+  assert.equal(ctx.calls.length, 1, '닫기 단추로는 되돌리기를 부르지 못한다');
+  // 두 번 누름·옛 단추·그사이 앱에서 바뀐 줄: DB 거절을 그대로 알리고 단추를 붙이지 않는다.
+  for (const code of ['CHANGED', 'NOT_FOUND']) {
+    ctx = cmdCtx({ tgb_commitment_close: () => ({ ok: false, code }) });
+    r = await feature.actions['alerts.promise_close'](ctx, { id: PROMISE.id, to: 'fulfilled' });
+    assert.match(r.text, /이미 처리됐거나 그사이 앱에서 바뀐 약속/);
+    assert.ok(!r.buttons || !r.buttons.length);
+  }
+  // 되돌리기: 새 약속 id로 to='undo' 한 번. 10분 지남·이미 되돌림(NOT_FOUND), 그사이 바뀜(CHANGED)은 거절을 알린다.
+  ctx = cmdCtx({ tgb_commitment_close: () => ({ ok: true, data: { action: 'undo' } }) });
+  r = await feature.actions['alerts.promise_undo'](ctx, { id: NEW_ID });
+  assert.deepEqual(ctx.calls, [['tgb_commitment_close', { id: NEW_ID, to: 'undo' }]]);
+  assert.match(r.text, /되돌렸어요/);
+  assert.ok(!r.buttons || !r.buttons.length);
+  ctx = cmdCtx({ tgb_commitment_close: () => ({ ok: false, code: 'NOT_FOUND' }) });
+  assert.match((await feature.actions['alerts.promise_undo'](ctx, { id: NEW_ID })).text, /10분이 지났거나 이미 되돌렸어요/);
+  ctx = cmdCtx({ tgb_commitment_close: () => ({ ok: false, code: 'CHANGED' }) });
+  assert.match((await feature.actions['alerts.promise_undo'](ctx, { id: NEW_ID })).text, /그사이 앱에서 바뀌어서 되돌리지 못했어요/);
+  ctx = cmdCtx({ tgb_commitment_close: () => ({ ok: false, code: 'UNKNOWN' }) });
+  assert.match((await feature.actions['alerts.promise_undo'](ctx, { id: NEW_ID })).text, /확인 못 했어요/, '저장됐는지 모르면 되돌렸다고 하지 않는다');
   ctx = cmdCtx({});
   r = await feature.actions['alerts.keep_using'](ctx, {});
   assert.equal(ctx.calls.length, 0);
@@ -452,6 +479,15 @@ test('정적: migration — 함수마다 첫 문지기, 가족·통화 표 없�
   assert.match(code, /grant insert \(workspace_id\) on table public\.app_tg_bot_alert_state to authenticated;/);
   assert.ok(!/grant update \([^)]*promise_close_on/.test(code), '스위치 칸은 API 역할이 못 고친다');
   assert.ok(!/\bto (anon|public)\b/i.test(code), 'anon·PUBLIC 권한 없음');
+  // 지난 약속 봇 단추 열기(20261226060000): 문지기의 따로 막기 줄을 빼고, 스위치는 '끄는 스위치'(처음 값 켜짐, SQL로만), 되돌리기는 기존 함수로.
+  const open = await readFile(new URL('../supabase/migrations/20261226060000_tgb_commitment_close_open.sql', import.meta.url), 'utf8');
+  const gate = open.match(/create or replace function private\.app_mcp_write_gate\(p_tool text\)[\s\S]*?\n\$\$;\n/)[0];
+  assert.ok(!/app_workspace_has_feature/.test(gate) && /app_mcp_bot_write_tools\(\)/.test(gate) && /pg_catalog\.left\(p_tool, 4\) = 'tgb_' and coalesce\(v_c ->> 'kind', ''\) <> 'bot'/.test(gate), '봇 연결만·봇 목록만은 그대로, 별도 이름 줄만 없다');
+  const close2 = open.match(/create or replace function private\.app_mcp_w_tgb_commitment_close\(p_args jsonb\)[\s\S]*?\n\$\$;\n/)[0];
+  assert.match(close2, /app_mcp_write_gate\('tgb_commitment_close'\)[\s\S]*promise_close_on[\s\S]*'CLOSED'[\s\S]*interval '10 minutes'[\s\S]*public\.app_ledger_commitment_close_undo\(v_id\)[\s\S]*public\.app_ledger_commitment_close\(v_id, v_to\)/);
+  assert.ok(!/(insert into|update|delete from) public\.app_ledger/.test(close2), '원장 표를 직접 고치지 않는다(지우기 없음)');
+  assert.match(open, /alter column promise_close_on set default true;/);
+  assert.ok(!/grant [^;]*promise_close_on/.test(open) && !/\bto (anon|public)\b/i.test(open) && !/app_operator_features_feature_check/.test(open), '스위치 칸 권한·기능 이름 제약은 건드리지 않는다');
   for (const t of ['state', 'items', 'sent']) assert.match(code, new RegExp(`alter table public\\.app_tg_bot_alert_${t} enable row level security;`));
   assert.match(code, /revoke all on function public\.app_tg_bot_alerts_wake\(\) from public, anon, authenticated, service_role;\s*grant execute on function public\.app_tg_bot_alerts_wake\(\) to service_role;/);
   assert.ok(!/cron\.schedule|net\.http/.test(code), '이 파일에는 예약·바깥 호출이 없다');
