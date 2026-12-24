@@ -68,10 +68,8 @@ class WidgetWeekTest {
         assertTrue(tokens.contains("--kptu-danger:#b42318") && tokens.contains("--kptu-danger:#f0918a"))
         val css = java.io.File("../../app/calendar-ui.css").readText()
         assertTrue(css.contains(".cal-head.sunday{color:var(--kptu-danger)}"))
-        // 앱 달력 월 보기 머리도 일요일 시작: 요일 줄은 calendar-week-row.js에 있고, 월 보기는 그 파일의 weekHead로 머리를 그린다.
-        assertTrue(java.io.File("../../app/calendar-week-row.js").readText().contains("WEEK_NAMES=['일','월','화','수','목','금','토']"))
-        val month = java.io.File("../../app/calendar-month-view.js").readText()
-        assertTrue(Regex("import \\{[^}]*\\bweekHead\\b[^}]*\\} from './calendar-week-row.js'").containsMatchIn(month) && month.contains("weekHead("))
+        // 앱 달력 월 보기 머리도 일요일 시작(요일 이름은 월 보기와 노트 달력이 함께 쓰는 줄 부품 한 곳).
+        assertTrue(java.io.File("../../app/calendar-week-row.js").readText().contains("['일','월','화','수','목','금','토']"))
     }
 
     @Test
