@@ -143,12 +143,13 @@ object BackDownRules {
         /** total = 서버가 알려 준 파일 전체 크기(Content-Range 끝, 모르면 null). */
         class Got(val bytes: ByteArray, val total: Long?) : Piece()
         object SignedOut : Piece()
-        data class Failed(val code: String, val retry: Boolean) : Piece()
+        /** whole = 계정 전체의 거절(403 feature_off 등): 남은 파일도 받지 않고 묶음을 거기서 끝낸다. */
+        data class Failed(val code: String, val retry: Boolean, val whole: Boolean = false) : Piece()
     }
 
     /** 서버 답 상태 → 실패 갈래(200·206이 아닌 것만). 429·5xx는 잠시 뒤 다시(서버 중계 cloud_unavailable 포함). */
-    fun pieceFailed(status: Int): Piece.Failed = when {
-        status == 403 -> Piece.Failed(FORBIDDEN, false)
+    fun pieceFailed(status: Int, refused: Boolean = false): Piece.Failed = when {
+        status == 403 -> Piece.Failed(FORBIDDEN, false, whole = refused)
         status == 404 || status == 410 -> Piece.Failed(GONE, false)
         status == 413 || status == 415 -> Piece.Failed(REFUSED, false)
         status == 429 || status in 500..599 || status == 408 -> Piece.Failed(SERVER, true)
@@ -162,13 +163,13 @@ object BackDownRules {
         /** gone = 휴지통으로 간 것(이미 없던 것 포함), kept = 못 보낸 것(원본 그대로). */
         data class Ok(val gone: Int, val kept: Int) : Trashed()
         object SignedOut : Trashed()
-        data class Failed(val code: String, val retry: Boolean) : Trashed()
+        data class Failed(val code: String, val retry: Boolean, val whole: Boolean = false) : Trashed()
     }
 
     /** trash 답 → 결과. 404(이미 색인에 없음 = 앞선 실행에서 이미 보냄)는 간 것으로 센다. */
     fun trashResult(status: Int, body: Any?, sent: Int): Trashed {
         if (status == 404) return Trashed.Ok(sent, 0)
-        if (status != 200) return pieceFailed(status).let { Trashed.Failed(it.code, it.retry) }
+        if (status != 200) return pieceFailed(status, BackUploadRules.accountRefused(status, body)).let { Trashed.Failed(it.code, it.retry, it.whole) }
         val map = MiniJson.obj(body)
         if (map?.get("ok") != true) return Trashed.Failed(UNKNOWN, false)
         val failed = MiniJson.list(map["failed"])?.size ?: 0
@@ -203,15 +204,25 @@ object BackDownRules {
         val job = store.job(batch) ?: return Run.Done(0, 0, 0, null, 0, "copy").also { store.drop(batch) }
         val total = job.items.size
         var left = store.left(batch)
+        // 서버가 계정 전체를 거절했나(403 feature_off 등): 남은 파일을 하나씩 물어보지 않고, 옮기기 원본 휴지통도 묻지 않는다.
+        var refused = false
         for (item in left) {
             if (stopped()) return Run.Stopped(INTERNAL, true, store.left(batch).size, total)
             when (val r = one(store, batch, root, item, stopped, after, scan, fetch)) {
                 null -> {}
-                is Piece.Failed -> if (r.retry) return Run.Stopped(r.code, true, store.left(batch).size, total) else store.finish(batch, item.index, r.code)
+                is Piece.Failed -> when {
+                    r.retry -> return Run.Stopped(r.code, true, store.left(batch).size, total)
+                    r.whole -> {
+                        refused = true
+                        store.left(batch).forEach { store.finish(batch, it.index, r.code) }
+                    }
+                    else -> store.finish(batch, item.index, r.code)
+                }
                 Piece.SignedOut -> return Run.Stopped(SIGNED_OUT, false, store.left(batch).size, total)
                 is Piece.Got -> {}
             }
             after()
+            if (refused) break
         }
         left = store.left(batch)
         if (left.isNotEmpty()) return Run.Stopped(INTERNAL, true, left.size, total)
@@ -222,15 +233,20 @@ object BackDownRules {
         var kept = store.kept(batch)
         if (job.mode == "move" && kept == null) {
             val landed = results.filter { it.error == null }.mapNotNull { r -> job.items.getOrNull(r.index) }
-            kept = if (job.whole && failed > 0) landed.size else {
+            kept = if ((job.whole && failed > 0) || refused) landed.size else {
                 var k = 0
                 for ((source, group) in landed.groupBy { it.source }) {
                     for (chunk in group.map { it.id }.chunked(TRASH_CHUNK)) {
                         if (stopped()) return Run.Stopped(INTERNAL, true, 0, total)
+                        // 앞 묶음에서 계정 전체가 거절됐으면 남은 묶음은 묻지 않고 원본을 그대로 둔다.
+                        if (refused) { k += chunk.size; continue }
                         when (val t = trash(source, chunk)) {
                             is Trashed.Ok -> k += t.kept
                             Trashed.SignedOut -> return Run.Stopped(SIGNED_OUT, false, 0, total)
-                            is Trashed.Failed -> if (t.retry) return Run.Stopped(t.code, true, 0, total) else k += chunk.size
+                            is Trashed.Failed -> when {
+                                t.retry -> return Run.Stopped(t.code, true, 0, total)
+                                else -> { k += chunk.size; if (t.whole) refused = true }
+                            }
                         }
                     }
                 }

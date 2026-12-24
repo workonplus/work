@@ -79,7 +79,9 @@ object PhotoLooks {
     /** 사진은 다 봤고 올릴 조각만 남았을 때(모델을 열지 않음). 올리다 실패하면 이번엔 끝(드라이브 연결 없음 등 — 다시 시도로 몰지 않음). */
     fun uploadRest(ctx: Context, session: WidgetSession, ver: String, until: Long, stopped: () -> Boolean): PhotoWordsRules.End {
         val store = load(ctx)?.takeIf { it.ver == ver } ?: return PhotoWordsRules.End.Finished
-        val ok = WidgetGuard.get { uploadDrive(ctx, session, store, until, stopped) } ?: false
+        var denied = false
+        val ok = WidgetGuard.get { uploadDrive(ctx, session, store, until, stopped) { denied = true } } ?: false
+        if (denied) return PhotoWordsRules.End.Denied
         return if (ok && driveLeft(ctx, ver)) PhotoWordsRules.End.Leftover else PhotoWordsRules.End.Finished
     }
 
@@ -103,9 +105,12 @@ object PhotoLooks {
         val ids = list.map { it.id }
         val byId = list.associateBy { it.id }
         val keep = ids.toHashSet()
+        // 서버가 이 계정을 거절(403)하면 다시 시도로 몰지 않고 Denied로 끝낸다(이슈 5071).
+        var denied = false
         val store: PhotoLooksRules.Store = load(ctx)?.takeIf { it.ver == ver && it.dim == dim } ?: run {
             // 드라이브 조각이 있으면 받는다(받은 조각은 이미 올린 것으로 기록 — 다시 올리지 않게). 없으면 처음부터 계산한다.
-            val (got, parts) = WidgetGuard.get { restoreDrive(session, ver, dim, keep) } ?: return PhotoWordsRules.End.SendFailed
+            val (got, parts) = WidgetGuard.get { restoreDrive(session, ver, dim, keep) { denied = true } }
+                ?: return if (denied) PhotoWordsRules.End.Denied else PhotoWordsRules.End.SendFailed
             WidgetGuard.run { saveSent(ctx, ver, parts) }
             save(ctx, got)
             got
@@ -145,12 +150,14 @@ object PhotoLooks {
         } finally {
             if (changed) WidgetGuard.run { save(ctx, store) }
         }
-        val ok = if (!stopped() && SystemClock.elapsedRealtime() < until) WidgetGuard.get { uploadDrive(ctx, session, store, until, stopped) } ?: false else true
+        val ok = if (!stopped() && SystemClock.elapsedRealtime() < until) WidgetGuard.get { uploadDrive(ctx, session, store, until, stopped) { denied = true } } ?: false else true
+        if (denied) return PhotoWordsRules.End.Denied
         return if (PhotoLooksRules.plan(ids, store, 1).isNotEmpty() || (ok && driveLeft(ctx, ver))) PhotoWordsRules.End.Leftover else PhotoWordsRules.End.Finished
     }
 
     private fun endOf(sent: PhotoWordsRules.Sent): PhotoWordsRules.End = when (sent) {
         PhotoWordsRules.Sent.SignedOut -> PhotoWordsRules.End.SignedOut
+        PhotoWordsRules.Sent.Denied -> PhotoWordsRules.End.Denied
         else -> PhotoWordsRules.End.SendFailed
     }
 
@@ -158,10 +165,11 @@ object PhotoLooks {
      * 드라이브 조각을 모두 받아 사본으로(이 폰에 없는 사진은 버림). 조각이 없거나 드라이브 연결이 없으면 빈 사본(처음부터 계산).
      * 조각 하나가 없거나 깨졌으면 그 구간만 빼고(다시 계산·다시 올림) 이어 간다. 서버·인터넷이 잠깐 안 되면 null — 다음에 처음부터 다시 받는다.
      */
-    private fun restoreDrive(session: WidgetSession, ver: String, dim: Int, keep: Set<Long>): Pair<PhotoLooksRules.Store, MutableMap<Long, String>>? {
+    private fun restoreDrive(session: WidgetSession, ver: String, dim: Int, keep: Set<Long>, denied: () -> Unit): Pair<PhotoLooksRules.Store, MutableMap<Long, String>>? {
         val store = PhotoLooksRules.Store(ver, dim)
         val got = HashMap<Long, String>()
         val (sent, body) = session.listPhotoLookParts(ver)
+        if (sent == PhotoWordsRules.Sent.Denied) { denied(); return null }
         when (PhotoLooksRules.driveListAnswer(sent)) {
             PhotoLooksRules.DriveAnswer.Empty -> return store to got
             PhotoLooksRules.DriveAnswer.Retry -> return null
@@ -169,6 +177,7 @@ object PhotoLooks {
         }
         for (b in PhotoLooksRules.readDriveList(body) ?: return null) {
             val (s, partBody) = session.getPhotoLookPart(ver, b)
+            if (s == PhotoWordsRules.Sent.Denied) { denied(); return null }
             when (PhotoLooksRules.drivePartAnswer(s)) {
                 PhotoLooksRules.DriveAnswer.Empty -> continue
                 PhotoLooksRules.DriveAnswer.Retry -> return null
@@ -183,7 +192,7 @@ object PhotoLooks {
     }
 
     /** 바뀐 조각만 드라이브에 올린다(한 번에 DRIVE_PER_RUN개까지). 하나라도 실패하면 이번엔 멈추고 false(드라이브 연결 없음 등 — 조용히). */
-    private fun uploadDrive(ctx: Context, session: WidgetSession, store: PhotoLooksRules.Store, until: Long, stopped: () -> Boolean): Boolean {
+    private fun uploadDrive(ctx: Context, session: WidgetSession, store: PhotoLooksRules.Store, until: Long, stopped: () -> Boolean, denied: () -> Unit): Boolean {
         val sent = loadSent(ctx, store.ver)
         val plan = PhotoLooksRules.drivePlan(store, sent)
         if (plan.isEmpty()) return true
@@ -191,7 +200,9 @@ object PhotoLooks {
         try {
             for ((b, part) in plan) {
                 if (stopped() || SystemClock.elapsedRealtime() > until) break
-                if (session.putPhotoLookPart(store.ver, b, part) != PhotoWordsRules.Sent.Ok) return false
+                val put = session.putPhotoLookPart(store.ver, b, part)
+                if (put == PhotoWordsRules.Sent.Denied) denied()
+                if (put != PhotoWordsRules.Sent.Ok) return false
                 val d = PhotoLooksRules.digest(part.encode())
                 // 빈 조각을 올렸으면 기록에서 뺀다(다음부터 볼 필요 없음 — 드라이브엔 빈 조각만 남음).
                 if (part.size == 0) sent.remove(b) else sent[b] = d
