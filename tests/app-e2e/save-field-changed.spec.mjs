@@ -98,6 +98,20 @@ test('조직 이름: 그사이 이름이 바뀌었으면 묻고, 다른 정보�
   await edit();await name.fill('내 둘째 지부');elsewhere(row,{organization_type:'본부',updated_at:T0});await page.locator('#soSaveOrg').click();await expect(modal).toBeHidden();
   expect(row).toMatchObject({name:'내 둘째 지부',organization_type:'본부'});expect(db.errors).toEqual([]);
 });
+// 조직 상세 [기본 정보]: 손댄 칸만 보내고, 그 칸이 그사이 바뀌었으면 묻는다. 손대지 않은 칸을 옛 값으로 되돌리지 않는다.
+test('조직 기본 정보: 고친 칸이 그사이 바뀌었으면 묻고, 다른 칸만 바뀌었으면 그 칸을 되돌리지 않고 저장한다',async({page})=>{
+  const db=await openOrg(page,1280),row=db.orgs.rows[0],form=page.locator('#wdBasicForm'),rep=page.locator('#wdRep'),save=page.locator('#wdSave');
+  await page.route(SB+'/rest/v1/app_profile_workplaces?**',r=>r.fulfill({json:[]}));
+  const edit=async()=>{await page.evaluate(()=>{for(const d of document.querySelectorAll('#wdModal details'))if(d.querySelector('#wdEditBasic'))d.open=true});const tab=page.locator('#wdModal [data-wd-tab="basic"]');if(await tab.count())await tab.click();await page.locator('#wdEditBasic').click();await expect(form).toBeVisible()};
+  await edit();await rep.fill('내 대표');elsewhere(row,{representative_name:'다른 대표'});await save.click();expect(await answerAsk(page,false)).toContain('내 글로 저장할까요?');
+  await expect(page.locator('#wdState')).toContainText(CHANGED);await expect(page.locator('#wdState button')).toHaveCount(0);await expect(rep).toHaveValue('내 대표');expect(row.representative_name).toBe('다른 대표');expect(db.orgs.patches).toEqual([]);
+  await save.click();await answerAsk(page,true);await expect(form).toBeHidden();expect(row.representative_name).toBe('내 대표');
+  // 손대지 않은 칸(연락처)이 다른 곳에서 바뀐 것은 묻지 않고, 옛 값으로 되돌리지도 않는다.
+  await edit();await rep.fill('내 둘째 대표');elsewhere(row,{contact:'02-000-0000',updated_at:T0});await save.click();await expect(form).toBeHidden();
+  expect(row).toMatchObject({representative_name:'내 둘째 대표',contact:'02-000-0000'});
+  expect(Object.keys(db.orgs.patches.at(-1)).sort()).toEqual(['representative_name','updated_at']);
+  expect(db.errors).toEqual([]);
+});
 for(const width of [1280,412])test(`${width} 교섭 건 칸: 고친 칸이 그사이 바뀌었으면 쓴 글을 둔 채 고르게 하고, 연달아 고친 것은 막지 않는다`,async({page})=>{
   const db=await openOrg(page,width,{features:['bargaining']}),row=db.cases.rows[0],win=page.locator('#bgModal'),msg=win.locator('[data-bg-msg]'),box=win.locator('#bg_demand_summary');
   await page.locator('#wdBargain').getByText('합성 교섭').first().click();await expect(win).toBeVisible();

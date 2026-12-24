@@ -590,6 +590,7 @@ let memoHost = null;
 let detailBox = null;
 let headReveal = null; // V91-RD1
 function closeDetail({fromBack = false} = {}) {
+  if (state.open && split()) window.KPTURouter?.setPlace?.('reading', {read: null});
   state.open = null; state.reveal = null; state.body = null; state.bodyFor = null; state.editing = null; state.editNote = ''; state.editBusy = false;
   void editBack.off({scroll: false});
   if (!fromBack && layer) { const l = layer; layer = null; void l.close(); }
@@ -600,13 +601,18 @@ function openLayer(id) {
   if (split() || layer) return;
   layer = window.KPTURouter?.layer?.open?.('reading-detail', {reopen: () => openItem(id), close: () => { layer = null; closeDetail({fromBack: true}); return true; }}) || null;
 }
-async function openItem(id, {highlight = null, auto = false} = {}) {
+// picked = 사람이 고른 글(줄 누름·다른 기록의 연결 줄). 두 칸에서는 고른 글마다 뒤로가기 한 걸음(NAV-PC뒤로직전, 라우터 pick — News·통화와 같은 규칙).
+// step = 이 화면 안에서 다른 창의 줄이 열어 달라고 한 글: 화면이 저절로 연 글 위에서도 한 걸음을 쌓는다(뒤로 한 번 = 누르던 창).
+async function openItem(id, {highlight = null, auto = false, picked = false, step = false} = {}) {
   if (!isId(id)) return;
+  const had = state.open;
   if (state.editing !== id) { state.editing = null; state.editNote = ''; state.editBusy = false; void editBack.off({scroll: false}); }
   state.open = id; state.body = null; state.bodyFor = null; state.reveal = highlight; state.revealing = false; // HL-밑줄위치로: 본문·밑줄이 그려진 뒤 drawDetail 끝에서 한 번 옮긴다(여기서 미리 부르지 않는다)
   openLayer(id);
   if (!state.editing) editBack.adopt(); // 수정 중 새로고침: 기록에 남은 수정 칸을 이어받아 돌려준다(뒤로가기가 헛돌지 않게)
   draw();
+  if (split() && !auto) window.KPTURouter?.setPlace?.('reading', {read: id}); // 새로고침해도 같은 글(저절로 연 맨 위 글은 남기지 않는다)
+  if (picked && split() && had !== id) window.KPTURouter?.pick?.record?.('reading', {read: id}, {fromNone: step || !had});
   if (!auto) void markOpened(id);
   try {
     const mark = {n: touched('reading:' + id), busy: isPending('reading:' + id)}, full = await getItem(id); if (state.open !== id) return;
@@ -756,9 +762,16 @@ function mountSplit() {
 function autoOpenTop() {
   if (!split() || !here() || !state.loaded || state.open) return;
   const f = keepFilter(state.filter);
-  const first = shownEntries('')[0];
-  if (first) void openItem(first.key, {auto: true});
+  const kept = window.KPTURouter?.place?.('reading')?.read, first = shownEntries('')[0];
+  if (kept && rowOf(kept)) void openItem(kept, {auto: true}); // 새로고침: 주소에 남은 글
+  else if (first) void openItem(first.key, {auto: true});
 }
+// ‹ › 가 고른 글의 칸에 닿으면 그 글을 다시 연다. 없어진 글·'글 없음' 칸이면 지금 모양 그대로(목록만 또는 저절로 연 글).
+window.KPTURouter?.pick?.on?.('reading', ({read = null} = {}) => {
+  if (!split() || !state.loaded || !read || read === state.open || !rowOf(read)) return true;
+  void openItem(read, {auto: true});
+  return true;
+});
 
 // ---------- 동작 ----------
 async function startFetch(row) {
@@ -1120,7 +1133,7 @@ function bind() {
     if (open && !t.closest('a,button,input')) {
       const id = open.dataset.rdOpen, link = newsLinkOf(id);
       // 두 칸은 오른쪽 칸에 연다. 이 화면이 열 수 없는 줄(id 모양이 아님)은 전처럼 읽을 거리 글 보기로.
-      if (link && (!split() || !isId(id))) { void markOpened(id); void openNews(link); } else void openItem(id);
+      if (link && (!split() || !isId(id))) { void markOpened(id); void openNews(link); } else void openItem(id, {picked: true});
       return;
     }
   });
@@ -1185,11 +1198,11 @@ async function refresh() {
   if (state.loaded && !state.failed) void autoRefetch();
 }
 // 다른 화면(전체 검색·노트 › 밑줄·폰 공유 알림 [열기])에서 이 화면의 한 줄을 열어 달라는 요청(한 번만).
-function takeAsked() {
+function takeAsked({step = false} = {}) {
   if (window.KPTURouter?.current !== 'reading') return; // 화면 묶음만 먼저 왔고 아직 앞 화면이면 두었다가 들어올 때 — 미리 열면 뒤로가기 겹이 앞 화면 칸에 쌓인다
   const ask = window.KPTUReadingOpen;
   window.KPTUReadingOpen = null;
-  if (ask && isId(ask.id)) void openItem(ask.id, {highlight: ask.highlight || null});
+  if (ask && isId(ask.id)) void openItem(ask.id, {highlight: ask.highlight || null, picked: true, step});
 }
 
 install(); bind();
@@ -1227,4 +1240,4 @@ async function landed(id) {
   draw();
   if (split() && row && state.open !== id) await openItem(id, {auto: true});
 }
-window.KPTUReading = {refresh, landed, open: (id, opts) => { window.KPTUReadingOpen = {id, ...(opts || {})}; if (window.KPTURouter?.current === 'reading') takeAsked(); else void openOnScreen('reading'); }};
+window.KPTUReading = {refresh, landed, open: (id, opts) => { window.KPTUReadingOpen = {id, ...(opts || {})}; if (window.KPTURouter?.current === 'reading') takeAsked({step: true}); else void openOnScreen('reading'); }};

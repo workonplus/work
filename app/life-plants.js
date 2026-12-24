@@ -86,7 +86,8 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     const got = await freshRead(() => readPlants(rt)), rows = await readLogSummary(got.notes.map(n => n.id), rt).catch(() => undefined);
     return {got, rows};
   }
-  async function load({quiet = false} = {}) {
+  // told = 부른 쪽이 결과를 이미 알렸다(식물 합치기). 다시 읽기가 실패해도 그 알림을 '다시 읽지 못했어요'로 덮지 않는다(요청 4989번 ③).
+  async function load({quiet = false, told = false} = {}) {
     const seq = ++S.seq, scope = ownerScope(rt);
     if (S.scope !== scope) reset(scope);
     if (S.phase !== 'ready' && !quiet) { S.phase = 'loading'; drawList(); }
@@ -98,7 +99,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     } catch {
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
       if (S.phase !== 'ready') { S.phase = 'fail'; draw(); return; }
-      notify('식물을 다시 읽지 못했어요', {error: true, record: false});
+      if (!told) notify('식물을 다시 읽지 못했어요', {error: true, record: false});
     }
     if (S.open && !noteOf(S.open)) shut();
     draw();
@@ -518,7 +519,7 @@ export function mountPlants(el, rt = window.KPTURuntime) {
     openJoinSheet({keepName: noteLineTitle(note), others, rt, trigger, subOf: n => placeOf(n, props)?.name || '', onJoin: async pickedId => {
       const from = noteOf(pickedId); if (!from) return;
       await Promise.all([id, pickedId].map(x => lines.get(x)));
-      const res = await joinPlants({keep: note, from, skip, keepName: noteLineTitle(note), fromName: noteLineTitle(from), rt, onKeep: row => merge(id, row), onDone: () => { S.logs.delete(pickedId); void load({quiet: true}); if (S.open) void loadLog(S.open); }});
+      const res = await joinPlants({keep: note, from, skip, keepName: noteLineTitle(note), fromName: noteLineTitle(from), rt, onKeep: row => merge(id, row), onDone: () => { S.logs.delete(pickedId); void load({quiet: true, told: true}); if (S.open) void loadLog(S.open); }});
       if (res.ok) { S.notes = S.notes.filter(n => n.id !== pickedId); S.logs.delete(pickedId); void loadLog(id); if (here()) draw(); }
     }});
   }

@@ -5,7 +5,7 @@
 // - 본문 글자를 누르면 그 자리에서 펼치고, 다시 누르면 접는다(펼칠 것이 있는 줄만 — 없는 줄은 누르면 지금처럼 그 줄을 연다).
 // 상태 하나: 본문 글자(el)의 .is-open. 줄 모양(두 줄 높이·펼친 뒤 아래 띠)은 CSS가 그 상태로 정한다. 저장하지 않는다(화면 메모리).
 import {chevHtml} from './fold-chevron.mjs';
-import {autoLink,removeAutoLinks} from './video-embed.mjs';
+import {autoLink} from './video-embed.mjs';
 
 export const CLAMP_LINES=2;
 export const clampCut=el=>!!el&&!el.classList.contains('is-open')&&el.scrollHeight>el.clientHeight+1;
@@ -18,12 +18,12 @@ async function showMarkdown(el){
   if(!el.isConnected)return;
   // EDIT-번호모양보존: a text with no markdown marks opens as written (the line's own text box keeps its line breaks), never read as markdown.
   if(el.dataset.writtenRaw&&!el.dataset.mdRaw){
-    if(!el.classList.contains('is-open')){restorePlain(el);removeAutoLinks(el);return;}
+    if(!el.classList.contains('is-open')){restorePlain(el);autoLink(el);return;}
     if(plainKids.has(el))return;
     plainKids.set(el,[...el.childNodes]);el.textContent=el.dataset.writtenRaw;autoLink(el);return;
   }
   if(!el.dataset.mdRaw)return;
-  if(!el.classList.contains('is-open')){restorePlain(el);removeAutoLinks(el);return;}
+  if(!el.classList.contains('is-open')){restorePlain(el);autoLink(el);return;}
   if(plainKids.has(el))return;
   try{
     mdView=mdView||await import('./markdown-view.js');
@@ -50,8 +50,9 @@ export function syncRecordFold(host,opts){
     // RECORD-한줄: data-oneline = 한 줄만 보이는 기록(원문은 data-md-raw·data-written-raw) — 잘리지 않아도 펼치면 원문을 연다.
     const needs=open||clampCut(el)||el.dataset.oneline==='1'||hiddenFiles(row)||!!opts.extra?.(row);
     row.toggleAttribute('data-rec-foldable',needs);row.toggleAttribute('data-rec-open',open);
-    // 요청 4944: 펼친 글·펼칠 것이 없는 글의 주소는 링크. 접힌 줄은 글자 그대로(그 누름은 펴기).
-    if(open||!needs)autoLink(el);else removeAutoLinks(el);
+    // 요청 4944 · 이슈 4956 ②: 글 속 주소는 접힌 줄에서도 링크다(전에는 펼쳐야 눌렸다). 링크를 누르면 주소만 열리고(아래 foldClick이 링크 누름은 지나친다),
+    // 링크 밖 글자를 누르면 전처럼 펴진다.
+    autoLink(el);
     if(needs&&!btn){btn=document.createElement('button');btn.type='button';btn.className='kptu-rec-fold-btn';btn.setAttribute(BTN,'');btn.innerHTML=chevHtml();(opts.slot?.(row)||row).append(btn);}
     else if(!needs&&btn){btn.remove();return;}
     if(btn){btn.setAttribute('aria-expanded',String(open));btn.setAttribute('aria-label',open?'접기':'펼치기');}

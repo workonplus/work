@@ -1717,6 +1717,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       if (run !== epoch && owner === scope() && lastRead === run) missedRead = true;
       if (run !== epoch || owner !== scope()) return;
       if (late) { missedRead = true; return; } // 뒤에서 맞추기 실패: 보던 목록 그대로 두고 다음에
+      // 다시 들어왔을 때의 읽기 실패: 이미 그린 목록은 비우지 않는다(전에는 보던 목록·연 노트 자리가 '불러오지 못했어요' 한 줄로 바뀌었다). 다음에 다시 읽는다.
+      if (loaded) { missedRead = true; notify('노트를 새로 읽지 못했어요. 보던 목록은 그대로예요.', {error:true, record:false}); return; }
       notes = []; lifeNotes = []; links = []; loaded = false; waiting = false; linksKnown = false; bodies.reset(); host.querySelector('[data-note-rows]').replaceChildren();
       status.textContent = '노트를 불러오지 못했어요. 다시 시도해 주세요.';
       host.querySelector('[data-note-retry]').hidden = false;

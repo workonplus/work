@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.window = {addEventListener() {}, dispatchEvent() {}};
-const {joinPlants, joinMemo, putBack} = await import('../app/life-plants-join.js');
+const {joinPlants, joinMemo, putBack, joinMark, earlierCopies} = await import('../app/life-plants-join.js');
 const {DOC_VERSION} = await import('../app/ed-schema.mjs');
 
 const KEEP = 'keep', FROM = 'from', copy = v => structuredClone(v);
@@ -119,4 +119,45 @@ test('합치기: 서식 있는 메모는 서식째 잇는다', async () => {
   assert.equal(await joinMemo(a, {raw_text: '제목', doc: doc('제목')}), null);
   assert.deepEqual((await joinMemo({raw_text: '제목', doc: doc('제목')}, {raw_text: '보통 글'})).doc.doc.content.map(n => n.type), ['heading', 'paragraph']);
   assert.match((await joinMemo({}, {raw_text: '제목', doc: doc('제목')})).raw_text, /^제목$/);
+});
+
+// 요청 4989번 ①: 중간에 끊겨 복사본이 이 식물에 남은 채로 다시 합쳐도 같은 기록이 두 번 보이지 않는다(이어 하기).
+test('합치기 이어 하기: 복사 도중 끊겨 복사본이 남은 뒤 다시 합치면 이미 옮긴 줄은 건너뛴다(반영 전 끊김·반영 뒤 답 유실 모두)', async () => {
+  const base = server(); await run(base);
+  const posts = base.log.map((l, i) => [l, i + 1]).filter(([l]) => l === 'POST app_note_timeline').map(([, n]) => n); assert.equal(posts.length, 3);
+  for (const how of ['before', 'after']) for (const at of posts.slice(1)) {
+    const s = server(), label = `${at}번째부터 ${how}`;
+    for (let i = at; i < at + 300; i++) s.cut.set(i, how);
+    assert.equal((await run(s)).ok, false, label); nothingLost(s, label);
+    assert.ok(s.seen(KEEP).length >= 1 && s.live(FROM), `${label}: 복사본이 남고 합칠 식물도 그대로인 끊긴 상태`);
+    assert.equal(s.live(KEEP).metadata.plant_join.from, FROM, `${label}: 이어 하기 표시가 남아 있다`);
+    s.cut.clear(); const before = s.log.length;
+    assert.deepEqual(await run(s), {ok: true, moved: 3}, label);
+    assert.deepEqual(s.seen(KEEP).sort(), MEMOS, `${label}: 같은 기록이 두 번 보이지 않는다`); assert.equal(s.live(FROM), undefined, label);
+    assert.ok(s.log.slice(before).filter(l => l === 'POST app_note_timeline').length < 3, `${label}: 이미 옮긴 줄은 다시 더하지 않는다`);
+    assert.equal(s.live(KEEP).metadata.plant_join, undefined, `${label}: 끝나면 표시를 지운다`);
+  }
+});
+
+test('합치기 이어 하기: 이 식물에 원래 있던 같은 내용의 기록은 복사본으로 보지 않는다. 다른 식물과의 옛 표시는 쓰지 않는다', async () => {
+  const own = line('own', '2026-10-01', {note_id: KEEP, memo: '가상 기록 a', photo_files: [], created_at: '2026-09-30T00:00:00Z'});
+  const rows = [line('a', '2026-10-01'), line('b', '2026-10-02')];
+  assert.deepEqual(joinMark({metadata: {}}, FROM, [own]), {mark: {from: FROM, after: '2026-09-30T00:00:00Z'}, resumed: false});
+  assert.equal(joinMark({metadata: {plant_join: {from: 'other', after: ''}}}, FROM, []).resumed, false);
+  const mark = {from: FROM, after: '2026-09-30T00:00:00Z'};
+  assert.equal(joinMark({metadata: {plant_join: mark}}, FROM, [own]).resumed, true);
+  assert.equal(earlierCopies(rows, [own], mark).size, 0, '표시보다 먼저 있던 줄은 원래 기록이다');
+  const copyA = {...line('n1', '2026-10-01', {note_id: KEEP, memo: '가상 기록 a'}), created_at: '2026-10-05T00:00:00Z'};
+  const got = earlierCopies([...rows, line('a2', '2026-10-01', {memo: '가상 기록 a'})], [own, copyA], mark);
+  assert.deepEqual([...got].map(([k, v]) => [k, v.id]), [['a', 'n1']], '복사본 하나는 옛 줄 하나에만 짝짓는다');
+  // 통째로: 원래 있던 같은 내용 기록이 있어도 합치면 그 기록과 옮겨 온 기록이 모두 보인다.
+  const s = server(); s.db.rows.push({...own, photo_files: []});
+  assert.equal((await run(s)).ok, true); assert.deepEqual(s.seen(KEEP).sort(), ['가상 기록 a', ...MEMOS].sort());
+});
+
+// 요청 4989번 ⑥: 노트 첨부에서 뺀 사진을 옛 기록이 아직 가리키면 서버가 복사를 막는다 → 기록은 합칠 식물에 그대로 남고 합친 식물도 그대로다.
+test('합치기: 기록이 가리키는 사진이 합칠 식물 첨부에 없어 서버가 막으면 아무 기록도 옮기지 않고 두 식물 모두 그대로 둔다', async () => {
+  const s = server(); s.db.rows.find(r => r.id === 'b').photo_files = ['gone'];
+  assert.equal((await run(s)).ok, false);
+  assert.ok(s.live(FROM)); assert.deepEqual(s.seen(FROM).sort(), MEMOS); assert.deepEqual(s.seen(KEEP), []);
 });
