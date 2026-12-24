@@ -2,14 +2,14 @@
 
 - 가지 SHA: a5ca3d8b10010ba1ebf109a58aa97f7351a1035b
 - 맡은 것: 전체 16조각 가운데 10번
-- 맡은 시험 703개 · 돈 것 560개 · 통과 552 · 건너뜀(시험이 스스로) 1 · 실패 7 · 못 돈 것 143
+- 맡은 시험 703개 · 돈 것 703개 · 통과 689 · 건너뜀(시험이 스스로) 2 · 실패 12 · 못 돈 것 0
 - 방법: workers=2, 재시도 없음, chromium
 
 | 조각 | 돈 것 | 실패 |
 |---|---:|---:|
-| 10/16 | 560/703 | 7 |
+| 10/16 | 703/703 | 12 |
 
-## 실패 7건
+## 실패 12건
 
 ### tests/app-e2e/report-library-pick.spec.mjs:64 › 새 사업 보고: 자료 + 는 두 갈래, 자료실에서 고른 자료는 칩으로 있다가 저장하면 붙고 다시 올리지 않는다 412px (failed, 조각 10)
 
@@ -114,5 +114,55 @@ Call log:
   - waiting for fonts to load...
   - fonts loaded
   - 2110 pixels (ratio 0.01 of all image pixels) are different.
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:140 › Library runtime same-owner refresh preserves pending raw input (failed, 조각 10)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:147 › Meeting committed unknown response followed by positive read restores the old name and leaves added raw text (failed, 조각 10)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:149 › Library denied save keeps editor and draft (failed, 조각 10)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:160 › Affiliation confirmed DELETE is not resent after denied POST (failed, 조각 10)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:164 › Report pending A cannot close B (failed, 조각 10)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
 ```
 
