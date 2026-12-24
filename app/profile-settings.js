@@ -21,19 +21,20 @@ const $=sel=>document.querySelector(sel);
 // 줄을 누르면 그 화면(?view=profile&pane=…, 라우터 한 겹), 뒤로가기·‹는 내 프로필로. 줄은 공용 설정 줄 부품(settings-list.mjs)이 그린다.
 // 화면 하나에 한 장(data-ps-page)만 보이고, 어떤 장이 보일지는 이 파일의 show() 하나가 정한다(라우터의 sub와 같음).
 // 각 장 안은 지금처럼 각 모듈이 그리고 바로 서버에 저장한다(아래 load*). 맨 아래 큰 [저장]은 없다: 이름도 바꾸면 바로 저장.
-const PAGES=['name','home','edit','push','backup','drive','mcp','tgsend','weekly','account','status'];
-const PAGE_TITLE={name:'이름',home:'홈 칸',edit:'글쓰기 손잡이',push:'알림 설정',backup:'내 기록 백업',drive:'구글 드라이브',mcp:'Claude 연결',tgsend:'텔레그램 보내기',weekly:'주간 보고 폴더',account:'계정',status:'사용 현황'};
+const PAGES=['name','home','edit','push','backup','drive','mcp','tgsend','tgbot','weekly','account','status'];
+const PAGE_TITLE={name:'이름',home:'홈 칸',edit:'글쓰기 손잡이',push:'알림 설정',backup:'내 기록 백업',drive:'구글 드라이브',mcp:'Claude 연결',tgsend:'텔레그램 보내기',tgbot:'텔레그램 봇 연결',weekly:'주간 보고 폴더',account:'계정',status:'사용 현황'};
 const titleOf=key=>PAGE_TITLE[key];
 // 모듈이 알려 주는 첫 화면 요약(오른쪽 회색 글). show=false면 그 줄을 그리지 않는다(드라이브 연결 없음·Claude 연결 행 없음·사용 현황 줄 없음 — 서버 답이 정함).
 // known=false: 아직 서버 답을 못 받음(그동안은 주소로 바로 연 그 장을 닫지 않는다).
 // 첫 화면은 아래 장 요약을 모두 받은 뒤(또는 그 장이 못 읽혀 빈 요약으로 정해진 뒤) 한 번에 그린다 — 오른쪽 회색 글·줄이 나중에 끼어들거나 바뀌지 않게(AGENTS.md 4절).
-const SUMMARY_KEYS=['home','edit','push','backup','drive','mcp','tgsend','weekly','status'];
-const freshSummaries=()=>Object.fromEntries(SUMMARY_KEYS.map(k=>[k,{show:!['drive','mcp','tgsend','status','weekly'].includes(k),text:'',known:false}]));
+// TGBOT PR4: [텔레그램 봇 연결 ›]은 서버 허용 표에 tg_bot이 있고 tg-bot 함수가 상태를 답하는 작업공간에만(tg-bot-settings.js가 정함).
+const HIDEABLE=['drive','mcp','tgsend','tgbot','status','weekly'];
+const SUMMARY_KEYS=['home','edit','push','backup','drive','mcp','tgsend','tgbot','weekly','status'];
+const freshSummaries=()=>Object.fromEntries(SUMMARY_KEYS.map(k=>[k,{show:!HIDEABLE.includes(k),text:'',known:false}]));
 const summaries=freshSummaries();
 const summariesKnown=()=>SUMMARY_KEYS.every(k=>summaries[k].known);
 // 요청 3838 LB5: '업무' 묶음 [주간 보고 폴더 ›](weekly-folder-settings.js). 서버 칸이 아직 없으면 줄이 없다. 첫 화면은 이 답을 받은 뒤 한 번에 그린다(줄이 나중에 끼어들지 않게).
 // TGSEND PR4: [텔레그램 보내기 ›]는 서버 화면 확인(운영자 기능 tg_send)이 참일 때만(tg-send-settings.js가 정함).
-const HIDEABLE=['drive','mcp','tgsend','status','weekly'];
 let sl=null,page='',entered=false;
 const slReady=import('./settings-list.mjs').then(m=>(sl=m));
 // NAV-프로필안수집(2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말"): 묶음 '소식' 안 줄 [통화 ›][텔레그램 소식 ›].
@@ -60,6 +61,7 @@ const PAGE_BODY={
   drive:'<div id="psDriveFoldersPanel"></div>',
   mcp:'<div id="psMcpReadPanel"></div>',
   tgsend:'<div id="psTgSendPanel"></div>',
+  tgbot:'<div id="psTgBotPanel"></div>',
   weekly:'<div id="psWeeklyFolderPanel"></div>',
   account:'<div id="psAccountPanel"><div class="ps-account-actions" data-ps-account-rows></div><div data-ps-widget></div><div data-ps-phone-words></div><div data-ps-phone-face></div><div data-ps-voice></div><div data-ps-account-delete></div></div>',
   status:'<div class="ps-status" id="psStatusPanel"></div>',
@@ -77,7 +79,7 @@ function renderRoot(){
   const text=key=>summaries[key]?.text||'';
   const html=sl.groupHtml([nav('name',saved.name)])
     +sl.groupHtml([nav('home',text('home')),nav('edit',text('edit')),nav('push',text('push'))],{title:'앱'})
-    +sl.groupHtml([nav('backup',text('backup')),show('drive')&&nav('drive',text('drive')),show('mcp')&&nav('mcp',text('mcp')),show('tgsend')&&nav('tgsend',text('tgsend'))],{title:'자료'})
+    +sl.groupHtml([nav('backup',text('backup')),show('drive')&&nav('drive',text('drive')),show('mcp')&&nav('mcp',text('mcp')),show('tgsend')&&nav('tgsend',text('tgsend')),show('tgbot')&&nav('tgbot',text('tgbot'))],{title:'자료'})
     +sl.groupHtml([show('weekly')&&nav('weekly',text('weekly'))],{title:'업무'})
     +sl.groupHtml(feeds.filter(v=>v.view!=='blog').map(v=>sl.navRow({label:v.label,attrs:feedAttrs(v)})),{title:'소식'})
     +sl.groupHtml(feeds.filter(v=>v.view==='blog').map(v=>sl.navRow({label:v.label,attrs:feedAttrs(v)})),{title:'블로그'})
@@ -136,6 +138,7 @@ async function load(){
   void loadDriveFolders();
   void loadMcpRead();
   if(!tgFirst)void loadTgSend();
+  void loadTgBot();
   void loadHomeOff();
   void loadEdGrips();
   return true;
@@ -172,6 +175,23 @@ const loadDriveFolders=()=>loadPart('drive','#psDriveFoldersPanel',host=>import(
 const loadMcpRead=()=>loadPart('mcp','#psMcpReadPanel',host=>import('./mcp-read-settings.js').then(m=>m.mountMcpReadSettings(host,{rt,onSummary:summaryTo('mcp')})));
 // TGSEND PR4(요청 4380): '텔레그램 보내기' 장은 tg-send-settings.js. 서버 화면 확인이 참인 작업공간에서만 첫 화면 줄이 있다.
 const loadTgSend=()=>loadPart('tgsend','#psTgSendPanel',host=>import('./tg-send-settings.js').then(m=>m.mountTgSendSettings(host,{rt,onSummary:summaryTo('tgsend')})));
+// TGBOT PR4: '텔레그램 봇 연결' 장은 tg-bot-settings.js. 동의하고 돌아온 주소의 tgbot 값(linked·failed·denied)은 한 번만 읽고 주소에서 지운다(takeBotBack).
+// 돌아왔을 때는 이 장을 바로 연다(botOpen): 라우터가 내 프로필에 온 뒤 하위 장으로 바꿔 쓴다(한 걸음을 쌓지 않음 — 뒤로 가면 앞 화면).
+let botBack=null,botOpen=false;
+function subOrBot(sub){
+  if(sub||!botOpen)return sub||'';
+  if(window.KPTURouter?.current==='profile'){botOpen=false;window.KPTURouter.setSub?.('profile','tgbot',{replace:true})}
+  return 'tgbot';
+}
+function takeBotBack(){
+  try{
+    const u=new URL(location.href),v=u.searchParams.get('tgbot');
+    if(v===null)return;
+    u.searchParams.delete('tgbot');history.replaceState(history.state,'',u.pathname+u.search+u.hash);
+    if(/^(linked|failed|denied)$/.test(v)){botBack=v;botOpen=true}
+  }catch{}
+}
+const loadTgBot=()=>{const back=botBack;botBack=null;return loadPart('tgbot','#psTgBotPanel',host=>import('./tg-bot-settings.js').then(m=>m.mountTgBotSettings(host,{rt,onSummary:summaryTo('tgbot')})),part=>part.load({back}))};
 // 요청 3838 LB5: '주간 보고 폴더' 장(weekly-folder-settings.js — LB4와 같은 서버 칸 weekly_folder). 못 불러오면 줄 없이 첫 화면을 그린다.
 // OPS-생활주간운영자만(요청 4882번): 주간 보고는 운영자 기능 키 weekly_report가 있는 작업공간만 — 키가 없다는 답이면 이 장을 붙이지 않고 줄도 없다
 // (목록에서 빼기, 서버 칸은 그대로). 답을 못 읽었으면(null) 지금처럼 붙인다(메뉴와 같은 규칙).
@@ -228,7 +248,7 @@ function bind(){
   });
   view?.addEventListener('change',e=>{if(e.target.matches?.('#psName'))void saveName();else if(e.target.matches?.('#psAffil'))void saveAffil()});
   view?.addEventListener('keydown',e=>{if(e.key!=='Enter')return;if(e.target.matches?.('#psName')){e.preventDefault();void saveName()}else if(e.target.matches?.('#psAffil')){e.preventDefault();void saveAffil()}});
-  window.KPTURouter?.on?.('profile',detail=>{show(detail?.sub||'');return load()});
+  window.KPTURouter?.on?.('profile',detail=>{show(subOrBot(detail?.sub));return load()});
   window.addEventListener('kptu:sub-changed',e=>{if(e.detail?.view!=='profile')return;if(!e.detail.sub)entered=false;show(e.detail.sub||'')});
 }
 // 이름 장을 떠나면(다른 화면으로 가도) 고치던 이름·소속을 저장한다. 묻지 않는다(바꾸면 바로 저장).
@@ -253,8 +273,8 @@ function installAccountDelete(){import('./account-delete.js').then(m=>m.mountAcc
 // (지우는 규칙은 collab-groups-model.mjs dropInviteToken 한 곳, 조직 관리도 같은 것을 부른다). 일반 스크립트라 동적 import.
 function dropInvite(){try{if(new URL(location.href).searchParams.has('join'))import('./collab-groups-model.mjs').then(m=>m.dropInviteToken()).catch(()=>{})}catch{}}
 async function boot(){
-  installView();await slReady;renderRoot();renderAccountRows();installWidgetLine();installVoiceLine();installAccountDelete();
-  show(window.KPTURouter?.current==='profile'?window.KPTURouter.sub||'':'');
+  installView();takeBotBack();await slReady;renderRoot();renderAccountRows();installWidgetLine();installVoiceLine();installAccountDelete();
+  show(subOrBot(window.KPTURouter?.current==='profile'?window.KPTURouter.sub:''));
   dropInvite();window.KPTURouter?.on?.('profile',dropInvite);
   if(!(await context()))return false;
   // 사용 현황은 로그인·작업공간을 안 뒤에 붙인다(그 전 첫 읽기는 운영자 기능을 '없음'으로 잘못 알아 장을 닫을 수 있다).
