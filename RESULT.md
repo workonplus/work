@@ -2,14 +2,14 @@
 
 - 가지 SHA: a5ca3d8b10010ba1ebf109a58aa97f7351a1035b
 - 맡은 것: 전체 16조각 가운데 16번
-- 맡은 시험 704개 · 돈 것 555개 · 통과 546 · 건너뜀(시험이 스스로) 3 · 실패 6 · 못 돈 것 149
+- 맡은 시험 704개 · 돈 것 704개 · 통과 687 · 건너뜀(시험이 스스로) 5 · 실패 12 · 못 돈 것 0
 - 방법: workers=2, 재시도 없음, chromium
 
 | 조각 | 돈 것 | 실패 |
 |---|---:|---:|
-| 16/16 | 555/704 | 6 |
+| 16/16 | 704/704 | 12 |
 
-## 실패 6건
+## 실패 12건
 
 ### tests/app-e2e/photos-sort-share.spec.mjs:103 › 사진 정렬: 기준 6가지마다 서버 순서·날짜 머리줄은 찍은 날만·서버 저장·새로고침 뒤 같은 기준·달력엔 없음 412 (failed, 조각 16)
 
@@ -107,5 +107,72 @@ Call log:
   - waiting for fonts to load...
   - fonts loaded
   - 311 pixels (ratio 0.01 of all image pixels) are different.
+```
+
+### tests/app-e2e/home-quick.spec.mjs:6 › organization detail retains the existing shared inbox save payload and failure draft (failed, 조각 16)
+
+```
+Error: expect(received).toEqual(expected) // deep equality
+
+- Expected  - 0
++ Received  + 1
+
+  Object {
+    "created_by": "home-test",
++   "id": "f31e8f43-2e77-4344-94e6-034367164d5a",
+    "organization_id": "o",
+    "raw_text": "첫 줄
+  둘째 줄",
+  }
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:84 › Library confirmed rename saves retained original title on reopen after success (failed, 조각 16)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:102 › Report first finalization timestamp survives reopen after success (failed, 조각 16)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:119 › Affiliation confirmed defaults survive check completion nonempty (failed, 조각 16)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:157 › Organization absent optional profile needs no mutation (failed, 조각 16)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:135 › Affiliation late timestamp for A cannot change B choices or later B defaults (failed, 조각 16)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
 ```
 
