@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createOnce, dropOnce, UNKNOWN_TEXT} from '../app/create-once.mjs';
-import {createNote} from '../app/basket-data.js';
+import {createNote, createNoteDoc} from '../app/basket-data.js';
 import {saveOrganizationUpdate, saveProjectProgress} from '../app/quick-save.js';
 
 const err = (status, code = 'request_failed') => Object.assign(new Error(`합성 ${status || code}`), {status, code});
@@ -68,6 +68,8 @@ test('같은 내용을 한꺼번에 여러 개 만들면 저마다 새 줄이다
 // 종류마다: 잊지 말기 새 글 · 조직 기록 직접 쓰기 · 사업 기록(사업 보고는 tests/app-e2e/create-once.spec.mjs).
 const KINDS = [
   ['잊지 말기 새 글', (s, text) => createNote({raw_text: text}, s.rt)],
+  ['노트', (s, text) => createNoteDoc({title: '합성 노트', raw_text: text}, s.rt)],
+  ['하위 노트', (s, text) => createNoteDoc({title: '합성 하위 노트', raw_text: text, parent_note_id: '00000000-0000-4000-8000-000000000001'}, s.rt)],
   ['조직 기록 직접 쓰기', (s, text) => saveOrganizationUpdate({organization_id: 'o', raw_text: text, created_by: 'u', source_kind: 'user'}, s.rt)],
   ['사업 기록', (s, text) => saveProjectProgress({project_id: 'p', raw_text: text, created_by: 'u'}, s.rt)],
 ];
