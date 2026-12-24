@@ -267,7 +267,10 @@ test('ai user cap: per-workspace month totals, owner-only read, server-only cap,
    assert.deepEqual([user.exempt,user.cap_krw,user.ai_off],[false,0,true]);
    // 이번 달에 한 번도 안 쓴 사람(합계 0)도 첫 요청부터 막힌다. 허용 표에 아예 없는 작업공간도 같다.
    for(const m of [user,{...user,openai_input_tokens:0,openai_output_tokens:0,gemini:[]},await month('00000000-0000-4000-8000-00000000dead')]){
-    const r=await checkAiUserCap(async()=>m);assert.deepEqual([r.ok,r.status,r.code],[false,429,'ai_monthly_cap']);
+    // 새 판정(이슈 #5071 서버 AI 문)은 ai_off 칸을 읽어 403 ai_off로 답한다.
+    const r=await checkAiUserCap(async()=>m);assert.deepEqual([r.ok,r.status,r.code],[false,403,'ai_off']);
+    // ai_off 칸을 모르는 옛 판정(새 Edge 배포 전)도 한도 0원으로 닫힌다: 그 칸을 뺀 답은 429.
+    const {ai_off:_,...old}=m;const before=await checkAiUserCap(async()=>old);assert.deepEqual([before.ok,before.status,before.code],[false,429,'ai_monthly_cap']);
    }
   });
 
