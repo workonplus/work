@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import router from '../cloudflare/bokdoong-router.mjs';
-import {WEB2_CSP, WEB2_ENFORCE_CSP, WEB2_ENFORCE_DIRECTIVES, WEB2_REFERRER_POLICY, WEB2_REPORTING_ENDPOINTS, CSP_REPORT_URL, CSP_REPORT_GROUP, THEME_BOOTSTRAP_HASH, web2Csp, web2CspPage} from '../cloudflare/web2-csp.mjs';
+import {WEB2_CSP, WEB2_ENFORCE_CSP, WEB2_ENFORCE_DIRECTIVES, WEB2_ENFORCE_CSP_NEXT, WEB2_ENFORCE_NEXT_DIRECTIVES, WEB2_REFERRER_POLICY, WEB2_REPORTING_ENDPOINTS, CSP_REPORT_URL, CSP_REPORT_GROUP, THEME_BOOTSTRAP_HASH, web2Csp, web2CspPage} from '../cloudflare/web2-csp.mjs';
 
 const PAGES = ['app/index.html', 'app/login/index.html', 'app/oauth-consent/index.html'];
 const directive = name => WEB2_CSP.split('; ').find(part => part.startsWith(name + ' '))?.split(' ').slice(1) || null;
@@ -49,6 +49,21 @@ test('정책: 옛 Web1 게시판 원문 주소·wss: 없음, 앱 코드도 그 �
   assert.ok(!connect.includes('https://raw.githubusercontent.com'));
   assert.ok(!connect.some(v => v.startsWith('wss:')));
   for (const file of ['app/index.html', 'app/app.js', 'app/loader-v2.js']) assert.doesNotMatch(readFileSync(file, 'utf8'), /raw\.githubusercontent\.com/);
+});
+
+// #3646 CSP 2-2단계 준비: 다음에 켤 막는 정책은 준비만 해 두고 Worker는 아직 지금 정책을 붙인다. 값은 1단계와 한 글자도 다르지 않다.
+test('다음 막는 정책(준비): 지금 것 + 스타일·연결·영상·글꼴·칸막이·manifest·form, img-src·default-src는 아직 없음, Worker는 아직 안 씀', () => {
+  const next = WEB2_ENFORCE_CSP_NEXT.split('; '), names = next.map(part => part.split(' ')[0]);
+  assert.deepEqual(names, [...WEB2_ENFORCE_NEXT_DIRECTIVES]);
+  assert.deepEqual(names.slice(0, WEB2_ENFORCE_DIRECTIVES.length), [...WEB2_ENFORCE_DIRECTIVES], '지금 막는 것은 그대로 앞에');
+  assert.deepEqual(names.slice(WEB2_ENFORCE_DIRECTIVES.length), ['style-src', 'connect-src', 'media-src', 'font-src', 'frame-src', 'manifest-src', 'form-action']);
+  for (const part of next) assert.ok(WEB2_CSP.split('; ').includes(part), part);
+  assert.ok(!names.includes('img-src') && !names.includes('default-src'), '기사 사진(읽을 거리 원문) 결정 전에는 넣지 않는다');
+  assert.ok(!/report-(uri|to)/.test(WEB2_ENFORCE_CSP_NEXT));
+  // 켜기 전: Worker 원본은 다음 정책을 아직 가져가지 않는다(켤 때 이 줄과 아래 Worker 응답 시험을 함께 고친다).
+  assert.doesNotMatch(readFileSync('cloudflare/bokdoong-router.mjs', 'utf8'), /WEB2_ENFORCE_CSP_NEXT/);
+  // 읽을 거리 원문의 기사 사진은 지금도 기사 사이트 주소에서 바로 온다 — img-src를 넣기 전에 정할 것.
+  assert.match(readFileSync('app/now-detail.js', 'utf8'), /<img class="nd-img" data-nd-img src="\$\{esc\(b\.src\)\}"/);
 });
 
 // OPS1(#3646) 2단계 첫 판: 막는 정책은 스크립트 쪽 지시어만, 값은 보고 전용 정책과 한 글자도 다르지 않고, 넓히는 값이 없다.
