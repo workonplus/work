@@ -53,9 +53,17 @@ export function bindLineHold(root, {selector, onHold, wide = () => window.matchM
     const line = e.target.closest?.(selector); if (!line || !root.contains(line)) return;
     const x = e.clientX, y = e.clientY;
     clearTimeout(hold?.timer);
-    hold = {x, y, timer:setTimeout(() => { hold = null; swallow = true; try { navigator.vibrate?.(10); } catch {} onHold(line, x, y + 4); }, HOLD_MS)};
+    const fire = () => { clearTimeout(hold?.timer); hold = null; swallow = true; try { navigator.vibrate?.(10); } catch {} onHold(line, x, y + 4); };
+    hold = {x, y, t:e.timeStamp, fire, timer:setTimeout(fire, HOLD_MS)};
   });
-  const cancel = e => { if (!hold) return; if (e.type === 'pointermove' && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) < MOVE_PX) return; clearTimeout(hold.timer); hold = null; };
+  // 화면이 바쁘면 손 떼기가 밀린 타이머보다 먼저 온다: 그때도 누른 시간이 HOLD_MS를 넘었으면 꾹 누르기다(feed-hold.js·photos.js와 같은 규칙).
+  const cancel = e => {
+    if (!hold) return;
+    const still = Math.hypot(e.clientX - hold.x, e.clientY - hold.y) < MOVE_PX;
+    if (e.type === 'pointermove' && still) return;
+    if (e.type === 'pointerup' && still && e.timeStamp - hold.t >= HOLD_MS) { hold.fire(); return; }
+    clearTimeout(hold.timer); hold = null;
+  };
   root.addEventListener('pointermove', cancel); root.addEventListener('pointerup', cancel); root.addEventListener('pointercancel', cancel);
   root.addEventListener('contextmenu', e => {
     const line = e.target.closest?.(selector); if (!line || !root.contains(line)) return;
