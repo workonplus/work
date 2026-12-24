@@ -61,7 +61,7 @@ test('공용 단추 줄: AI가 꺼진 계정에는 그리지 않는다', async t
 // 빠뜨림 막기: AI를 부르는 화면 파일은 ai-on.mjs로 단추를 가른다. 아래는 아직 판정을 읽지 않는 파일(대부분 운영자만 여는 화면) — 줄이기만 한다.
 // 이 파일들도 요청은 위 안전망이 막는다.
 const NOT_YET = ['feed-data.js', 'journal-data.js', 'journal-hwpx.js', 'life-plant-info.js', 'now-detail.js', 'outside-statements.js', 'overlap-data.js', 'overlap-weekly-data.js',
-  'repeat-data.js', 'review-report-data.js', 'summary-ai-start.js', 'todo-radar-data.js', 'weekly-learn-panel.js', 'work-scope.js', 'workflow-ai-v3.js', 'note-ai-title.js', 'record-one-line-ai.js',
+  'repeat-data.js', 'review-report-data.js', 'summary-ai-start.js', 'todo-radar-data.js', 'weekly-learn-panel.js', 'work-scope.js', 'note-ai-title.js', 'record-one-line-ai.js',
   'home-day-picks-data.js', 'library-ai-fill.js', 'library-sort.js', 'recs-data.js'];
 test('AI를 부르는 파일은 ai-on.mjs를 읽는다(기준 목록은 줄이기만)', () => {
   const dir = new URL('../app/', import.meta.url);
