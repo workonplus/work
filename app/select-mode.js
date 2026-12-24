@@ -33,13 +33,13 @@ function whenActivated(run) {
 }
 export function createBackLayer(layer, {router = () => globalThis.window?.KPTURouter, onBack = null, canLeave = null} = {}) {
   let opened = null, waiting = null;
-  const open = () => {
+  const open = ({adoptOnly = false} = {}) => {
     if (!layer || opened || waiting) return;
     let ran = false;
     const cancel = whenActivated(() => {
       ran = true; waiting = null;
       if (opened) return;
-      opened = router()?.layer?.open(layer, {close: () => { if (canLeave?.() === false) return false; opened = null; onBack?.(); return true; }}) || null;
+      opened = router()?.layer?.open(layer, {close: () => { if (canLeave?.() === false) return false; opened = null; onBack?.(); return true; }, adoptOnly}) || null;
     });
     if (!ran) waiting = cancel;
   };
@@ -47,7 +47,8 @@ export function createBackLayer(layer, {router = () => globalThis.window?.KPTURo
   let last = Promise.resolve();
   const close = ({fromBack = false} = {}) => { waiting?.(); waiting = null; const l = opened; opened = null; if (!fromBack && l) last = Promise.resolve(l.close()); return last; };
   return {
-    sync(on) { if (on) open(); else if (opened || waiting) close(); },
+    // adoptOnly: 새 칸을 쌓지 않고, 새로고침·앞으로 가기로 돌아온 기록에 이 겹이 적혀 있을 때만 이어받는다.
+    sync(on, {adoptOnly = false} = {}) { if (on) open({adoptOnly}); else if (opened || waiting) close(); },
     open, close,
     get isOpen() { return !!opened; },
     // 마지막으로 닫은 겹의 뒤로가기가 도착하면 풀린다.

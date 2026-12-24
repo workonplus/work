@@ -205,7 +205,7 @@ const readCalendarStatus = async rt => {
   if (!Array.isArray(data?.calendars) || data?.connected === false || data?.warning) throw new Error('calendar');
   return data;
 };
-async function readCalendarNames(rt) {
+export async function readCalendarNames(rt) {
   return new Map((await readCalendarStatus(rt)).calendars.map(c => [c?.id, String(c?.summary ?? '')]));
 }
 // JOURNAL-하루일정다시: the [하루] card's 그날 일정 line. The same events read as the calendar screen (owner's selected calendars; a
