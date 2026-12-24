@@ -221,3 +221,87 @@ test('workspace-drive drive-check: 지운 요청은 DB·드라이브를 부르�
   }
   assert.doesNotMatch(SOURCE, /driveCheckOf|scanLibrary|fixLibrary|undoLibrary|action==='drive-check'/);
 });
+
+// 요청 #4954 07: 맞추기는 어긋난 자료만 DB 함수로 받는다. 부르는 토큰은 로그인한 본인 것, 함수가 없으면(404) 옛 길, 다른 실패는 멈춤(드라이브 고치기 0).
+const MIRROR_SOURCE = SOURCE.replace("token=await workspaceDriveToken(admin,own,{fetch})}catch{return json({ok:false,code:'drive_not_connected'", "token='drive-token'}catch{return json({ok:false,code:'drive_not_connected'");
+const M_LIB = 'libraryFolder0001', M_WS = 'a0000000-0000-4000-8000-000000000001', M_F = 'f0000000-0000-4000-8000-000000000001', M_D = 'd0000000-0000-4000-8000-000000000001';
+async function mirrorRun({ rpc, list = {}, rest = () => null }) {
+  assert.notEqual(MIRROR_SOURCE, SOURCE, '토큰 자리만 시험용으로');
+  const seen = { rpc: [], full: [], patch: [], auth: new Set() }; let handler = null;
+  const out = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
+  const folderMime = 'application/vnd.google-apps.folder';
+  const files = [{ id: 'pairA00000000001', name: '가', mimeType: folderMime, parents: [M_LIB], ownedByMe: true }, { id: 'pairGone0000001', name: '지운 폴더', mimeType: folderMime, parents: [M_LIB], ownedByMe: true },
+    { id: 'fileLoose000001', name: 'x.pdf', mimeType: 'application/pdf', parents: ['pairA00000000001'], ownedByMe: true }];
+  const fetchMock = async (url, init = {}) => {
+    const u = new URL(String(url)), path = u.pathname, method = init.method || 'GET';
+    if (u.host === 'sb.example') {
+      seen.auth.add(init.headers.Authorization);
+      if (path.endsWith('/rpc/app_library_mirror_lock')) return out(true);
+      if (path.endsWith('/rpc/app_library_trashed_drive_folders')) return out([{ id: 'x', drive_folder_id: 'pairGone0000001' }]);
+      if (path.endsWith('/rpc/app_library_mirror_todo')) { const body = JSON.parse(init.body); seen.rpc.push(body); return rpc(body, out); }
+      const special = rest(path.split('/').pop(), Number(u.searchParams.get('offset') || 0), Number(u.searchParams.get('limit') || 0), out); if (special) { seen.full.push(path.split('/').pop()); return special; }
+      if (path.endsWith('/app_library_folders')) return out([{ id: M_F, parent_id: null, name: '가', sort_order: 1, drive_folder_id: 'pairA00000000001' }]);
+      seen.full.push(path.split('/').pop());
+      return out(path.endsWith('/app_documents') ? [{ id: M_D, file_id: 'fileLoose000001' }] : []);
+    }
+    assert.equal(u.host, 'www.googleapis.com');
+    if (method === 'PATCH') { seen.patch.push([path.split('/').pop(), u.searchParams.get('addParents'), JSON.parse(init.body)]); return out({ id: 'ok' }); }
+    if (u.searchParams.has('q')) {
+      assert.match(u.searchParams.get('fields'), /nextPageToken,incompleteSearch,files\(/);
+      if (list.broken) return new Response('<html>', { status: 200 });
+      const q = u.searchParams.get('q');
+      return out({ files: files.filter(f => q.includes(`'${f.parents[0]}'`)), incompleteSearch: list.incomplete === true, ...(list.endless ? { nextPageToken: 'more' } : {}) });
+    }
+    const one = files.find(f => f.id === path.split('/').pop()); if (one) return list.brokenGet ? new Response('<html>', { status: 200 }) : out(one); // 폴더 하나 묻기는 그 폴더의 진짜 자리
+    return out({ id: path.split('/').pop(), name: '자료실', parents: ['root'], mimeType: folderMime, appProperties: { won_mirror: '1' } });
+  };
+  const rows = { app_workspace_members: [{ workspace_id: M_WS, role: 'owner' }], app_drive_settings: { library_folder_id: M_LIB } };
+  const client = { auth: { getUser: async token => AUTH[token] }, from: t => { const b = { select: () => b, eq: () => b, limit: async () => ({ data: rows[t], error: null }), maybeSingle: async () => ({ data: rows[t], error: null }) }; return b; } };
+  const Deno = { env: { get: k => ({ SUPABASE_URL: 'https://sb.example', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon' }[k]) }, serve: fn => { handler = fn; } };
+  const quiet = { log: () => {}, error: () => {}, warn: () => {} };
+  new Function('Deno', 'createClient', 'readMultipartForm', 'fetch', 'console', 'drivePlace', 'metaUrl', 'parsePlaceRequest', 'DriveFail', 'MIRROR_BUDGET_MS', 'mirrorLibrary', 'parseMirrorBody', 'gatherCandidates', 'gatherFolders', 'gatherIntoNewRoot', 'GatherError', 'parseGatherRequest', MIRROR_SOURCE)(Deno, () => client, null, fetchMock, quiet, drivePlace, metaUrl, parsePlaceRequest, DriveFail, MIRROR_BUDGET_MS, mirrorLibrary, parseMirrorBody, gatherCandidates, gatherFolders, gatherIntoNewRoot, GatherError, parseGatherRequest);
+  const r = await send({ handler }, { token: 'token-a', action: 'drive-mirror', body: { mode: 'auto' } });
+  assert.equal(r.status, 200); assert.deepEqual([...seen.auth], ['Bearer token-a'], '앱 표·함수는 늘 로그인한 본인 토큰');
+  return { ...seen, body: r.body, moved: seen.patch.filter(p => p[1]).map(p => [p[0], p[1]]), trashed: seen.patch.filter(p => p[2].trashed === true).map(p => p[0]) };
+}
+const M_ANSWER = (b, out) => out({ todo: [{ d: M_D, f: 'fileLoose000001', folder: null, moved_at: null }], live: [], asked: Object.values(b.p_where).flat().length, asked_gone: b.p_gone_files.length });
+
+test('workspace-drive drive-mirror 07: 어긋난 자료만 묻고(전부 읽기 0) 옮긴다. DB 함수가 아직 없으면 옛 길로 같은 결과', async () => {
+  const less = await mirrorRun({ rpc: M_ANSWER });
+  assert.deepEqual(less.full, []);
+  const ask = { p_workspace: M_WS, p_library: M_LIB, p_where: { pairA00000000001: ['fileLoose000001'] }, p_pairs: { [M_F]: 'pairA00000000001' }, p_gone_files: [] };
+  assert.deepEqual(less.rpc, [ask, ask], '한 번 묻고, 옮기기 바로 앞에서 그 자료 하나만 다시');
+  assert.deepEqual([less.moved, less.trashed], [[['fileLoose000001', M_LIB]], ['pairGone0000001']]);
+  const old = await mirrorRun({ rpc: (b, out) => out({ code: 'PGRST202' }, 404) });
+  assert.deepEqual(old.full.sort(), ['app_documents', 'app_library_folder_items']);
+  assert.deepEqual([old.body, old.moved, old.trashed], [less.body, less.moved, less.trashed]);
+});
+
+test('workspace-drive drive-mirror 07 반례: 권한 잃음·시간 초과·빈 답이면 옮기기·휴지통 0, 드라이브 목록이 덜 와도 옮기기·휴지통 0', async () => {
+  const bad = { '권한 잃음': (b, out) => out({ code: '42501' }, 403), '로그인 끝남': (b, out) => out({}, 401), '서버 오류': (b, out) => out({}, 500), '빈 목록': (b, out) => out([]), 'null': (b, out) => out(null), '빈 묶음': (b, out) => out({}),
+    '시간 초과': () => { throw new DOMException('timeout', 'TimeoutError'); } };
+  for (const [name, rpc] of Object.entries(bad)) {
+    const r = await mirrorRun({ rpc });
+    assert.deepEqual([r.body.ok, r.patch, r.full], [false, [], []], name);
+  }
+  for (const list of [{ incomplete: true }, { endless: true }, { broken: true }, { broken: true, brokenGet: true }]) {
+    const r = await mirrorRun({ rpc: M_ANSWER, list });
+    assert.deepEqual([r.moved, r.trashed], [[], []], JSON.stringify(list));
+  }
+});
+
+test('workspace-drive drive-mirror 07 반례: 1,000줄 상한에 잘린 목록은 끝까지 이어 읽고, 가운데 쪽이 실패하거나 목록이 아니면 옮기기·휴지통 0', async () => {
+  const missing = (b, out) => out({ code: 'PGRST202' }, 404); // DB 함수가 아직 없는 옛 길 — 연결 줄을 덜 읽으면 '폴더 밖'으로 보여 맨 위로 옮겨질 자리
+  const filler = Array.from({ length: 1000 }, (_, i) => ({ document_id: 'c0000000-0000-4000-8000-' + String(i).padStart(12, '0'), folder_id: M_F, moved_at: null }));
+  const items = second => (table, offset, limit, out) => { if (table !== 'app_library_folder_items') return null; assert.equal(limit, 1000); return offset === 0 ? out(filler) : second(out); };
+  const whole = await mirrorRun({ rpc: missing, rest: items(out => out([{ document_id: M_D, folder_id: M_F, moved_at: null }])) });
+  assert.deepEqual([whole.body.ok, whole.moved], [true, []], '둘째 쪽에 있는 연결 줄까지 읽어 제자리로 본다');
+  for (const second of [out => out({}, 500), out => out({}), out => out(null), () => { throw new DOMException('timeout', 'TimeoutError'); }]) {
+    const r = await mirrorRun({ rpc: missing, rest: items(second) });
+    assert.deepEqual([r.body.ok, r.patch], [false, []], String(second));
+  }
+  // 폴더 목록의 둘째 쪽 실패(새 길): 함수에 묻기도 전에 멈춘다.
+  const folders = Array.from({ length: 1000 }, (_, i) => ({ id: 'f0000000-0000-4000-9000-' + String(i).padStart(12, '0'), parent_id: null, name: 'n' + i, sort_order: i, drive_folder_id: null }));
+  const r = await mirrorRun({ rpc: M_ANSWER, rest: (table, offset, limit, out) => table !== 'app_library_folders' ? null : offset === 0 ? out(folders) : out({}, 500) });
+  assert.deepEqual([r.body.ok, r.patch, r.rpc], [false, [], []]);
+});
