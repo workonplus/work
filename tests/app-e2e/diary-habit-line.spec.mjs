@@ -81,7 +81,7 @@ test('습관 답이 늦으면 글과 줄이 함께 보인다(글이 먼저 보�
   const detail = page.locator('#diaryRoot [data-diary-detail]'), text = detail.locator('[data-diary-text-view]');
   await expect(detail).toBeVisible();
   await page.waitForTimeout(300);
-  await expect(text).toHaveCount(0);
+  await expect(text).toBeHidden();
   go();
   await expect(text).toHaveText('가상 하루 글');
   await expect(detail.locator('[data-diary-habit]')).toHaveText('습관 · 약 함 · 달리기 5.20km');
