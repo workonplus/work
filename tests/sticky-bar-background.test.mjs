@@ -51,6 +51,7 @@ const WHITE_OK = {
 const BOTTOM_WHITE_OK = {
   'base-ui.css': { '.hl-bar': '둥근 모서리·그림자로 떠 있는 원문 고른 글 줄(화면 폭 띠가 아님)' },
   // (HOME-잊지말기줄하단의 홈 잊지 말기 띠는 HOME-오늘한장 TODAY-1, 2026-12-12 사용자 결정 7로 없앴다 — 표에서도 뺌.)
+  'occasions.css': { '.occ-layer': '경조사 한 건·쓰기 창(폰은 화면 위에서 아래 탭까지 다 덮는 흰 창, PC는 오른쪽 그림자 판 — 띠가 아님)' },
   'files.css': {
     '.fx-prev': '폰 미리보기 창(화면 전체를 덮는 흰 창)',
     '.fx-askbox': '묻기 칸(그림자로 떠 있는 작은 창)',
