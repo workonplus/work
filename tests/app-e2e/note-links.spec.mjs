@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import { openHome } from './helpers/home-entry.mjs';
 import { basketKindButton, openKindMenu } from './helpers/basket-kind.mjs';
 import { noteMenuAction } from './helpers/note-menu.mjs';
@@ -31,6 +32,7 @@ async function fixture(page,width,extra=[]){
 }
 for(const width of [390,1280]){
  test(`[[ 노트 연결: 고르기 → 링크 저장 → 누르면 그 노트 · 가리키는 노트 한 줄 (${width})`,async({page})=>{
+  asUser(page); // 넣은 기록(운영자 기능)이 없는 계정의 [[ 목록 — 노트만 나온다. 운영자 계정의 목록은 note-embed.spec.mjs가 본다
   test.setTimeout(60000);
   const f=await fixture(page,width);
   await page.locator(`[data-note-row="${A}"]`).click();
@@ -152,6 +154,7 @@ for(const width of [412,700]){
   expect(f.errors).toEqual([]);
  });
  test(`폰 고치기: 커서 줄이 자판에 가려도 [[·/ 목록은 자판 위 · [노트 연결]은 찾기 칸으로 (${width})`,async({page})=>{
+  asUser(page); // 넣은 기록(운영자 기능)이 없는 계정의 [[ 목록 — 노트만 나온다. 운영자 계정의 목록은 note-embed.spec.mjs가 본다
   test.setTimeout(120000);
   const f=await phone(page,width,[note(D,'긴 노트',Array.from({length:40},(_,i)=>`줄 ${i}`).join('\n'),'2026-11-21T01:00:00Z')]);
   await page.locator(`[data-note-row="${D}"]`).click();

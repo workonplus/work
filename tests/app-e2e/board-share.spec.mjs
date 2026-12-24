@@ -45,7 +45,7 @@ for (const size of SIZES) {
     await expect(main).toHaveAttribute('data-sb-boxes', '6'); // 접힌 가지 아래 한 칸은 빠진다
     await expect(page.locator('.sb-foot')).toHaveText('12월 24일 기준 · 1월 23일까지');
     await expect(page).toHaveTitle('가상 보드 · 공유 페이지');
-    expect(await painted(page)).toBeGreaterThan(2); // 바탕색만이 아니라 상자·글자가 그려졌다
+    await expect.poll(() => painted(page)).toBeGreaterThan(2); // 바탕색만이 아니라 상자·글자가 그려졌다
     // 글자는 글자로만: 스크립트 글이 실행되지도, 요소가 되지도 않는다.
     expect(await page.evaluate(() => window.__xss)).toBeUndefined();
     await expect(page.locator('#srMain img, #srMain script')).toHaveCount(0);
