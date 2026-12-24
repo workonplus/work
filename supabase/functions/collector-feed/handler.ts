@@ -101,7 +101,7 @@ import {
   familyCallSpeakers, familyFinish, familyTelegramWho, type FamilyMessage, type FamilyRecent, type FamilyWho, parseFamily,
 } from "./family.ts";
 import {
-  parseTelegram, rawLines, TELEGRAM_INSTRUCTIONS, TELEGRAM_SCHEMA, telegramMaterial, tgOrgEvidenced, TG_LIMITS, type TgDay, type TgEarlier, type TgMessage, type TgOpenPromise, type TgPromise,
+  parseBargainDates, parseTelegram, rawLines, TELEGRAM_BARGAIN_INSTRUCTIONS, TELEGRAM_INSTRUCTIONS, TELEGRAM_SCHEMA, TELEGRAM_SCHEMA_BARGAIN, telegramMaterial, type LinkOption, type TgBargainDate, tgOrgEvidenced, TG_LIMITS, type TgDay, type TgEarlier, type TgMessage, type TgOpenPromise, type TgPromise,
 } from "./telegram.ts";
 
 export type Env = (name: string) => string | undefined;
@@ -995,6 +995,46 @@ export async function closeKeptWaiting(db: Db, ws: string, open: OpenWaiting[], 
   }
 }
 
+// ---- 교섭 건 칸 채우기 후보(FORGETWORK ③-b, 요청 4411, 설계 3절) ---------------------------------------------------------------------
+// 표 app_bargaining_hints(migration 20261227141000)에 넣는 길은 서버 함수 app_bargaining_hints_save 하나다: 그 조직의 진행 중인 교섭 건·빈 칸인지·같은 후보인지는 DB가 정한다.
+// 여기서는 ① 후보를 찾아 볼 조직(app_bargaining_hints_ready — 기능이 꺼졌거나 함수가 없으면 빈 목록 → 지시문·답 칸을 더하지 않음, 토큰 0)
+// ② AI가 고른 줄 가운데 근거 메시지에 그 조직 이름·약칭이 실제로 적힌 것만 ③ 근거 한 줄(그 메시지 글 200자, 전화번호·메일 가림)과 함께 넘긴다.
+// 교섭 건을 쓰지 않는다 — 사람이 잊지 말기 '교섭 건에 넣을까요?'에서 [넣기]를 눌러야 들어간다. 실패해도 소식 저장은 그대로 두고 개수만 로그에 남긴다.
+export const BARGAIN_READY_FN = "app_bargaining_hints_ready";
+export const BARGAIN_SAVE_FN = "app_bargaining_hints_save";
+export async function bargainOrgs(db: Db, ws: string, orgs: LinkOption[]): Promise<LinkOption[]> {
+  if (!orgs.length) return [];
+  try {
+    const r = await db.rpcObject(BARGAIN_READY_FN, { p_workspace: ws });
+    if (!r.ok || r.value.on !== true || !Array.isArray(r.value.organization_ids)) return [];
+    const ids = new Set(r.value.organization_ids.filter((v: unknown) => typeof v === "string"));
+    return orgs.filter((o) => ids.has(o.id));
+  } catch { return []; }
+}
+const hideContacts = (v: string) => v.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "(메일)").replace(/(?:\+?\d[\d -]{7,}\d)/g, "(번호)");
+export function bargainHintRows(input: TelegramInput, found: TgBargainDate[], orgRows: Parameters<typeof tgOrgEvidenced>[1], names: ReadonlyMap<string, string>, batch: string) {
+  const rows: Record<string, string>[] = [];
+  for (const [n, f] of found.entries()) {
+    const m = input.messages[f.quote];
+    if (!m) continue;
+    // 조직 연결과 같은 규칙(ORG-근거만): 방 이름·그 메시지·보낸 이 이름에 조직 이름·약칭이 적혀 있어야 한다.
+    if (!tgOrgEvidenced(f.organization_id, orgRows, [input.room_label, `${names.get(m.sender) ?? ""} ${m.text}`].join("\n"))) continue;
+    const basis = [...hideContacts(m.text.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim())].slice(0, 200).join("");
+    if (!basis) continue;
+    rows.push({ organization_id: f.organization_id, field: f.field, day: f.day, basis, origin: "telegram", source_ref: `hint:tg:${batch}:${n + 1}` });
+  }
+  return rows;
+}
+export async function saveBargainHints(db: Db, ws: string, rows: Record<string, string>[], log: Log) {
+  if (!rows.length) return 0;
+  try {
+    const r = await db.rpcObject(BARGAIN_SAVE_FN, { p_workspace: ws, p_rows: rows });
+    if (!r.ok) { log("telegram_bargain_hint_failed", { count: rows.length, stage: r.code }); return 0; }
+    log("telegram_bargain_hint_saved", { count: num(r.value.added), skipped: num(r.value.skipped) });
+    return num(r.value.added);
+  } catch { log("telegram_bargain_hint_failed", { count: rows.length, stage: "INTERNAL" }); return 0; }
+}
+
 async function runTelegram(db: Db, ws: string, input: TelegramInput, nowMs: number, deps: AiDeps) {
   const today = kstDay(nowMs);
   if (await isFamilyRoom(db, ws, input.room_key, deps.log)) throw new Fail(400, "FAMILY_ROOM");
@@ -1042,7 +1082,10 @@ async function runTelegram(db: Db, ws: string, input: TelegramInput, nowMs: numb
   const filter = settledValue(settled[5]);
   const open = await openWaiting(db, ws, input, self, deps.log);
   const partial = input.part > 1 || input.cont || input.total > input.messages.length;
-  const material = telegramMaterial(input.day, input.room_label, input.messages, orgs, projects, partial, names, earlier.items, self, input.chat_kind, filter.notMine, open);
+  const baseMaterial = telegramMaterial(input.day, input.room_label, input.messages, orgs, projects, partial, names, earlier.items, self, input.chat_kind, filter.notMine, open);
+  // FORGETWORK ③-b: 진행 중인 교섭 건이 있는 조직이 이 묶음 목록에 있을 때만 '교섭 날짜' 답 칸을 더한다(같은 호출, 없으면 지시문·재료 그대로).
+  const bargainAt = await bargainOrgs(db, ws, orgs);
+  const material = bargainAt.length ? `${baseMaterial}\n교섭 날짜를 볼 조직: ${bargainAt.map((o) => o.ref).join(", ")}` : baseMaterial;
   // 부르기 전에 횟수를 먼저 센다(ai-assist와 같음).
   await addDay(db, ws, today, "telegram", { ai_requests: 1 }, nowMs);
   const result = await callOpenAi({ doFetch: deps.doFetch, sleep: deps.sleep, log: deps.log }, config.key, {
@@ -1050,10 +1093,10 @@ async function runTelegram(db: Db, ws: string, input: TelegramInput, nowMs: numb
     store: false,
     max_output_tokens: TG_MAX_OUTPUT_TOKENS,
     input: [
-      { role: "developer", content: TELEGRAM_INSTRUCTIONS },
+      { role: "developer", content: bargainAt.length ? `${TELEGRAM_INSTRUCTIONS}\n${TELEGRAM_BARGAIN_INSTRUCTIONS}` : TELEGRAM_INSTRUCTIONS },
       { role: "user", content: material },
     ],
-    text: { format: { type: "json_schema", name: "telegram_feed", strict: true, schema: TELEGRAM_SCHEMA } },
+    text: { format: { type: "json_schema", name: "telegram_feed", strict: true, schema: bargainAt.length ? TELEGRAM_SCHEMA_BARGAIN : TELEGRAM_SCHEMA } },
   }, { url: OPENAI_URL, timeoutMs: OPENAI_TIMEOUT_MS, retryDelayMs: RETRY_DELAY_MS, maxResponseBytes: OPENAI_RESPONSE_BYTES });
   const usage = result.ok ? result.usage : result.charged ? { input: [...material].length * 2, output: TG_MAX_OUTPUT_TOKENS } : { input: 0, output: 0 };
   if (usage.input || usage.output) {
@@ -1124,6 +1167,10 @@ async function runTelegram(db: Db, ws: string, input: TelegramInput, nowMs: numb
   // 먼저 '왔다'고 한 옛 약속을 닫고, 그다음 새 약속을 넣는다(거꾸로면 받은 뒤 새로 한 같은 약속이 옛 줄에 합쳐진 채 함께 닫힌다).
   await closeKeptWaiting(db, ws, open, parsedAi.kept, nowMs, deps.log);
   await saveWaiting(db, ws, waiting, deps.log);
+  if (bargainAt.length) {
+    const found = parseBargainDates(text, input.messages.length, orgs, new Set(bargainAt.map((o) => o.id)), input.day);
+    await saveBargainHints(db, ws, bargainHintRows(input, found, orgRows, names, batch), deps.log);
+  }
   return callResult({ kept });
 }
 
