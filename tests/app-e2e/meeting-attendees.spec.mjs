@@ -14,8 +14,7 @@ test.use({timezoneId:'Asia/Seoul'});
 const SHOTS=process.env.KPTU_SHOTS==='1';
 const shot=async(target,name)=>{if(SHOTS)await target.screenshot({path:`docs/design/screens/s56-31/${name}.png`})};
 
-function state(){const column=true; // 앱 점검 10: '칸 없는 서버' 흉내는 걷었다(20261110231000 적용 확인)
-
+function state({column=true}={}){
   const s=baseState();s.meetingWrites=[];
   const row=(id,name,at,extra={})=>({id,workspace_id:s.workspace.id,title:name,series_name:name,round_no:null,meeting_at:at,transcript_text:'합성 결과 '+id,location:'합성 회의실',created_by:s.user.id,...extra});
   s.meetings=[
@@ -24,8 +23,9 @@ function state(){const column=true; // 앱 점검 10: '칸 없는 서버' 흉내
   ];
   return s;
 }
-async function open(page,s,width){
+async function open(page,s,width,{column=true}={}){
   await page.setViewportSize({width,height:width>760?900:915});await mockApp(page,s);
+  // 앱 점검 10: '칸이 있나' 묻는 요청은 걷었다(흉내 400도 걷음). 읽은 줄에 칸이 없으면 숨기는 길은 그대로라 아래 시험은 남긴다.
   await signIn(page,testOrigin+'/app/?view=reports');await page.waitForFunction(()=>window.KPTUViewLoader?.isLoaded('meetings'));
   await expect(page.locator('#meetingsView')).toBeVisible();await showAllReportWeeks(page);
 }
@@ -98,3 +98,24 @@ test('1280: 다른 칸 기록 고치기에는 참석인원 줄이 없고 보내�
   expect(Object.hasOwn(s.meetingWrites.at(-1),'attendees')).toBe(false);
 });
 
+test('412: 읽은 줄에 참석인원 칸이 없으면 쓰기 창·고치기 모두 참석인원 줄을 숨기고 보내지 않는다(서버에 묻지 않음)',async({page})=>{
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const asked=[];page.on('request',r=>{if(/app_meetings\?select=attendees&limit=1/.test(r.url()))asked.push(r.url())});
+  const s=state({column:false});await open(page,s,412,{column:false});
+  await pickReportKind(page,'회의');await addReport(page);
+  await expect(page.locator('#meetingModal')).toBeVisible();await expect(page.locator('#meetingLocationRow')).toBeVisible();
+  await expect(page.locator('#meetingAttendeesRow')).toBeHidden();
+  await nameOther(page);await page.locator('#meetingTitle').fill('합성 운영위원회');await fillDateTime(page,'#meetingAt','2026-10-22T10:00');
+  await page.locator('#meetingAttendees').evaluate(el=>{el.value='숨은 값'});
+  await page.locator('#saveMeetingBtn').click();
+  await expect.poll(()=>s.meetingWrites.at(-1)?.series_name).toBe('합성 운영위원회');
+  expect(Object.hasOwn(s.meetingWrites.at(-1),'attendees')).toBe(false);
+  await expect(page.locator('#meetingModal')).toBeHidden();
+  await openMeetingResult(page,'m-1');await mrdMenu(page,'edit');
+  await expect(page.locator('#mrdEditLocationRow')).toBeVisible();await expect(page.locator('#mrdEditAttendeesRow')).toBeHidden();
+  await fillRecordText(page.locator('#mrdEditTranscript'),'합성 결과 고침');await page.locator('#mrdSaveEdit').click();
+  await expect.poll(()=>s.meetingWrites.at(-1)?.transcript_text).toBe('합성 결과 고침');
+  expect(Object.hasOwn(s.meetingWrites.at(-1),'attendees')).toBe(false);
+  expect(asked).toEqual([]);
+  expect(errors).toEqual([]);
+});

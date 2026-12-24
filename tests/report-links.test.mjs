@@ -109,6 +109,10 @@ test('칸·표가 있는지 묻는 요청을 보내지 않는다(늘 있음), �
   const {rt,calls}=fakeRuntime();
   assert.deepEqual(await Promise.all([R.linksAvailable(rt),R.locationAvailable(rt),R.areaAvailable(rt),R.areaNoneAvailable(rt),R.attendeesAvailable(rt)]),[true,true,true,true,true]);
   assert.deepEqual(calls,[],'묻는 요청 0');
+  // 읽은 줄이 있으면 그 줄에 칸이 있는지로 답한다(서버에 묻지 않고), 처음 정한 답을 지킨다.
+  R.resetProbes();R.noteAttendeesFromMeetings([{id:'x'}],rt);R.noteAreaFromMeetings([{id:'x',business_area_id:null}],rt);R.noteAttendeesFromMeetings([{id:'y',attendees:''}],rt);
+  assert.deepEqual(await Promise.all([R.attendeesAvailable(rt),R.areaAvailable(rt),R.locationAvailable(rt)]),[false,true,true]);
+  assert.deepEqual(calls,[],'읽은 줄로 정할 때도 요청 0');R.resetProbes();
   await R.readReportTargets('m1',rt);await R.readAllReportTargets([],rt);await R.readLinkedReports(O1,rt);
   assert.deepEqual(calls,['GET /rest/v1/app_record_links','GET /rest/v1/app_record_links','GET /rest/v1/app_record_links','GET /rest/v1/app_meetings'].slice(0,calls.length));
   assert.equal(calls.filter(c=>c==='GET /rest/v1/app_record_links').length,3,'읽기마다 연결 표 한 번씩, 앞서 묻는 요청 없음');

@@ -74,7 +74,7 @@ test('화면 연결(전수): [달기] 창·쓰기/수정 창은 [없음]을 두�
   assert.match(fields,/suggest\(id\)\{if\(touched\|\|none\|\|/);
   assert.doesNotMatch(read('report-oneline.js'),/allowNone/);
   // 앱 점검 10: '칸이 있나' 묻는 요청은 걷었다(20261030090000 적용 확인) — 늘 있음으로 답하고 서버에 묻지 않는다.
-  assert.match(read('report-links.js'),/export const areaNoneAvailable=yes;/);
+  assert.match(read('report-links.js'),/export const areaNoneAvailable=\(rt\)=>answer\('areaNone',rt\);/);
   assert.doesNotMatch(read('report-links.js'),/select=business_area_none&limit=1/);
   const team=read('team.js');
   assert.match(team,/noteAreaNoneFromMeetings\(meetings\)/);

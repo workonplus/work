@@ -92,7 +92,7 @@ test('화면 연결: 쓰기 창·고치기 창·보기 면·미리보기·⋯ �
   assert.match(read('basket-manual-link.js'), /data-manual-pick="project"[^>]*>사업영역 꼬리표 달기 ▾</);
   assert.match(read('journal.js'), /show:showDay, showWeek\};/);
   assert.doesNotMatch(read('report-links.js'), /select=business_area_id,next_plan&limit=1/); // 앱 점검 10: 묻는 요청을 걷음(20261028191500 적용 확인)
-  assert.match(read('report-links.js'), /export const areaAvailable=yes;/);
+  assert.match(read('report-links.js'), /export const areaAvailable=\(rt\)=>answer\('area',rt\);/);
 });
 
 test('사업영역 선택: 보고가 있는 1단만(트리 순서), 옛 보고는 빌린 꼬리표로, 안 단 보고는 목록에 없음(S52-22)', () => {

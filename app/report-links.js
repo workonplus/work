@@ -20,20 +20,28 @@ const FK='app_record_links_source_meeting_id_fkey';
 
 // 앱 점검 10(2026-12-24): 아래 칸·표가 서버에 있는지 접속마다 묻던 요청을 걷었다. 해당 DB 변경은 모두 운영에 적용돼 있다
 // (docs/migration-history.md: 20261023023500 연결 줄 · 20261028191500 사업영역·다음 할 일 · 20261030090000 사업영역 없음 ·
-// 20261110231000 참석인원, 장소 칸 포함). 이름은 부르는 곳(team.js·meeting-round-detail.js·business-area-fields.js)이 그대로 쓰도록 남겼고
-// 늘 '있음'으로 답한다 — 부르는 곳의 '없을 때' 가지는 그 파일을 고치는 다음 PR에서 걷는다.
-const yes=()=>Promise.resolve(true);
-export const resetProbes=()=>{};
-export const noteColumnFromRows=()=>{};
-export const linksAvailable=yes;
-export const locationAvailable=yes;
-export const areaAvailable=yes;
-export const noteAreaFromMeetings=()=>{};
-export const areaNoneAvailable=yes;
-export const noteAreaNoneFromMeetings=()=>{};
-export const noteLocationFromMeetings=()=>{};
-export const noteAttendeesFromMeetings=()=>{};
-export const attendeesAvailable=yes;
+// 20261110231000 참석인원, 장소 칸 포함). 서버에 묻지 않는다: 이미 읽은 사업 보고 줄이 있으면 그 줄에 칸이 있는지로 답하고(전과 같음),
+// 읽은 줄이 없으면 '있음'으로 답한다(전에는 이때만 서버에 물었다). 연결 표(links)는 늘 '있음'이다.
+// 부르는 곳(team.js·meeting-round-detail.js·business-area-fields.js)의 '없을 때' 가지와 읽은 줄로 정하는 길은 그 파일을 고치는 다음 PR에서 걷는다.
+const noted=new Map();
+const keyOf=(key,rt)=>(rt.context?.read?.()?.user?.id||'')+'|'+key;
+const answer=(key,rt=rtOf())=>noted.get(keyOf(key,rt))??Promise.resolve(true);
+export const resetProbes=()=>noted.clear();
+// 이미 select=* 로 읽은 사업 보고 줄이 있으면 그 줄에 칸이 있는지로 답을 정해 둔다. 줄이 없으면 정하지 않는다(처음 정한 답을 지킨다).
+export function noteColumnFromRows(key,column,rows,rt=rtOf()){
+  const row=Array.isArray(rows)?rows.find(r=>r&&typeof r==='object'):null;if(!row)return;
+  const k=keyOf(key,rt);
+  if(!noted.has(k))noted.set(k,Promise.resolve(Object.hasOwn(row,column)));
+}
+export const linksAvailable=()=>Promise.resolve(true);
+export const locationAvailable=(rt)=>answer('location',rt);
+export const areaAvailable=(rt)=>answer('area',rt);
+export const noteAreaFromMeetings=(rows,rt)=>noteColumnFromRows('area','business_area_id',rows,rt);
+export const areaNoneAvailable=(rt)=>answer('areaNone',rt);
+export const noteAreaNoneFromMeetings=(rows,rt)=>noteColumnFromRows('areaNone','business_area_none',rows,rt);
+export const noteLocationFromMeetings=(rows,rt)=>noteColumnFromRows('location','location',rows,rt);
+export const noteAttendeesFromMeetings=(rows,rt)=>noteColumnFromRows('attendees','attendees',rows,rt);
+export const attendeesAvailable=(rt)=>answer('attendees',rt);
 
 // 사업 보고 하나에 연결된 곳(프로젝트·조직) 목록.
 export async function readReportTargets(meeting,rt=rtOf()){
