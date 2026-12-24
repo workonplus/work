@@ -22,6 +22,7 @@ const FAIL_TEXT={
   // 한도·준비 중은 [다시]를 눌러도 같은 답이다(REC-정리상태확인못함). 폰 띠는 두 줄에서 잘리므로 그 말을 앞에 둔다. 한도가 풀리거나 준비가 끝나면 [다시]로 이어진다.
   monthly_limit:`이번 달 녹음 전사 한도에 닿았어요. 한도가 풀리기 전엔 [다시]도 같아요. ${KEEP}`,
   ai_monthly_cap:'이번 달 AI 사용 한도(3,000원)를 다 썼어요. 다음 달 1일에 다시 쓸 수 있어요.',
+  ai_off:'이 계정에서는 AI 기능을 쓰지 않아요.',
   too_long:'녹음은 구간마다 1시간까지 전사할 수 있어요.',
   too_large:'녹음 파일은 100MB까지 전사할 수 있어요.',
   bad_type:'녹음 파일(m4a·mp3·wav 등)만 전사할 수 있어요.',
@@ -78,6 +79,7 @@ export const SERVER_TEXT=Object.freeze({
   not_ready:'녹음 전사는 준비 중이에요.',
   monthly_limit:'이번 달 녹음 전사 한도에 닿았어요.',
   ai_monthly_cap:'이번 달 AI 사용 한도(3,000원)를 다 썼어요. 다음 달 1일에 다시 쓸 수 있어요.',
+  ai_off:'이 계정에서는 AI 기능을 쓰지 않아요.',
   busy:'다른 녹음을 전사하는 중이에요. 끝난 뒤 다시 눌러 주세요.',
   too_large:'녹음 파일은 100MB까지 전사할 수 있어요.',
   too_long:'녹음은 1시간까지 전사할 수 있어요.',
@@ -143,4 +145,4 @@ const UNDO_FAIL_TEXT={
 };
 export const undoFailText=code=>UNDO_FAIL_TEXT[code]||'되돌리지 못했어요. 바뀐 것은 없어요. 잠시 뒤 다시 해 주세요.';
 // 잇기 [다시]가 뜻이 있는 실패인가. 찾지 못함·이미 다른 보고에 들어감·전문 없음·칸 다름·글 너무 김은 다시 해도 같다.
-export const joinCanRetry=code=>!['report_gone','source_gone','already_joined','no_first_transcript','bad_target','not_found','text_too_long','not_applied'].includes(code);
+export const joinCanRetry=code=>!['report_gone','source_gone','already_joined','no_first_transcript','bad_target','not_found','text_too_long','not_applied','ai_off'].includes(code);

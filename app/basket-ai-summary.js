@@ -29,6 +29,8 @@ export const AI_SUMMARY_TEXT=Object.freeze({
   [AI_OFF_CODE]:AI_OFF_TEXT,
   monthly_limit:'이번 달 AI 한도에 닿았어요. 요약은 직접 써 주세요.',
   ai_monthly_cap:'이번 달 AI 사용 한도(3,000원)를 다 썼어요. 다음 달 1일에 다시 쓸 수 있어요.',
+  ai_off:'이 계정에서는 AI 기능을 쓰지 않아요.',
+  feature_off:'이 계정에서는 쓰지 않는 기능이에요.',
   daily_limit:'오늘 AI 요약을 쓸 수 있는 횟수를 다 썼어요. 요약은 직접 써 주세요.',
   usage_unavailable:'AI 사용 기록을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.',
   read_unavailable:'자료를 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.',
