@@ -1014,25 +1014,25 @@ html #appView #basketView .note-source-line .note-source-chip { max-width:100%; 
 
 /* NTP 노트 속성(요청 3640번, 설계 docs/design/note-properties.md 2-3·5절): 정보 줄 바로 아래 속성 줄.
    PC = 이름(--ds-prop-name-width 흐린 글) | 값 두 칸 — 값은 칸 종류와 상관없이 같은 x에서 시작(숫자도 왼쪽 맞춤), 줄 높이 --ds-compact-height-sm. 폰(760 이하) = '이름 값' 짝을 가로로 이어 붙임(줄바꿈). 크기는 --ds-* 기준값만. */
-#basketView .note-props { display:grid; grid-template-columns:var(--ds-prop-name-width) minmax(0,1fr); column-gap:12px; row-gap:2px; align-items:center; margin:4px 0 8px; font-size:var(--ds-text-meta); color:var(--kptu-ink); }
-#basketView .note-props[hidden] { display:none; }
-#basketView .note-props[aria-busy="true"] { opacity:.7; }
-#basketView .note-props .np-row { display:contents; }
-#basketView .note-props .np-name { color:var(--kptu-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#basketView .note-props .np-val { display:flex; align-items:center; gap:4px; min-width:0; min-height:var(--ds-compact-height-sm); }
-#appView #basketView .note-props input.np-in { min-height:0; height:var(--ds-compact-height-sm); margin:0; padding:0 4px; font:inherit; font-size:var(--ds-text-meta); color:inherit; background:transparent; border:1px solid transparent; border-radius:var(--ds-radius-control); box-shadow:none; width:auto; min-width:0; max-width:100%; }
-#appView #basketView .note-props input.np-in:hover, #appView #basketView .note-props input.np-in:focus { border-color:var(--kptu-border); background:var(--kptu-surface); }
-#appView #basketView .note-props input.np-num { text-align:left; width:12ch; }
-#appView #basketView .note-props input.np-text { flex:1 1 auto; width:100%; }
-#appView #basketView .note-props input.np-check { width:auto; height:auto; min-height:0; margin:0 4px 0 0; }
-#basketView .note-props .np-unit { color:var(--kptu-muted); }
-#basketView .note-props .np-val .date-field { flex:0 0 auto; width:auto; max-width:12em; }
-#basketView .note-props .np-pick { position:relative; display:inline-flex; align-items:center; max-width:100%; }
-#appView #basketView .note-props select.np-select { position:absolute; inset:0; width:100%; height:100%; min-height:0; margin:0; padding:0; opacity:0; cursor:pointer; font-size:var(--ds-text-meta); }
+:is(#basketView .note-props, .note-props.edw-props) { display:grid; grid-template-columns:var(--ds-prop-name-width) minmax(0,1fr); column-gap:12px; row-gap:2px; align-items:center; margin:4px 0 8px; font-size:var(--ds-text-meta); color:var(--kptu-ink); }
+:is(#basketView .note-props, .note-props.edw-props)[hidden] { display:none; }
+:is(#basketView .note-props, .note-props.edw-props)[aria-busy="true"] { opacity:.7; }
+:is(#basketView .note-props, .note-props.edw-props) .np-row { display:contents; }
+:is(#basketView .note-props, .note-props.edw-props) .np-name { color:var(--kptu-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:is(#basketView .note-props, .note-props.edw-props) .np-val { display:flex; align-items:center; gap:4px; min-width:0; min-height:var(--ds-compact-height-sm); }
+:is(#appView #basketView .note-props, .modal.ed-window .note-props.edw-props) input.np-in { min-height:0; height:var(--ds-compact-height-sm); margin:0; padding:0 4px; font:inherit; font-size:var(--ds-text-meta); color:inherit; background:transparent; border:1px solid transparent; border-radius:var(--ds-radius-control); box-shadow:none; width:auto; min-width:0; max-width:100%; }
+:is(#appView #basketView .note-props, .modal.ed-window .note-props.edw-props) input.np-in:hover, :is(#appView #basketView .note-props, .modal.ed-window .note-props.edw-props) input.np-in:focus { border-color:var(--kptu-border); background:var(--kptu-surface); }
+:is(#appView #basketView .note-props, .modal.ed-window .note-props.edw-props) input.np-num { text-align:left; width:12ch; }
+:is(#appView #basketView .note-props, .modal.ed-window .note-props.edw-props) input.np-text { flex:1 1 auto; width:100%; }
+:is(#appView #basketView .note-props, .modal.ed-window .note-props.edw-props) input.np-check { width:auto; height:auto; min-height:0; margin:0 4px 0 0; }
+:is(#basketView .note-props, .note-props.edw-props) .np-unit { color:var(--kptu-muted); }
+:is(#basketView .note-props, .note-props.edw-props) .np-val .date-field { flex:0 0 auto; width:auto; max-width:12em; }
+:is(#basketView .note-props, .note-props.edw-props) .np-pick { position:relative; display:inline-flex; align-items:center; max-width:100%; }
+:is(#appView #basketView .note-props, .modal.ed-window .note-props.edw-props) select.np-select { position:absolute; inset:0; width:100%; height:100%; min-height:0; margin:0; padding:0; opacity:0; cursor:pointer; font-size:var(--ds-text-meta); }
 .np-tag { display:inline-block; max-width:100%; padding:0 6px; border-radius:var(--ds-radius-control); background:var(--fl-tag, var(--kptu-surface-subtle)); color:var(--kptu-ink); font-weight:400; line-height:var(--ds-compact-height-sm); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .np-tag.is-empty { background:transparent; color:var(--kptu-muted); }
-#basketView .note-props .np-pick:focus-within .np-tag { outline:2px solid var(--ds-focus-ring, var(--kptu-primary)); outline-offset:1px; }
-#basketView .note-props .np-more { grid-column:1 / -1; justify-self:start; }
+:is(#basketView .note-props, .note-props.edw-props) .np-pick:focus-within .np-tag { outline:2px solid var(--ds-focus-ring, var(--kptu-primary)); outline-offset:1px; }
+:is(#basketView .note-props, .note-props.edw-props) .np-more { grid-column:1 / -1; justify-self:start; }
 /* NTP-표(요청 3640번 ③): [목록] 속성 칸 — 숫자 오른쪽 맞춤, 체크 가운데, 고르기·상태는 작은 색 꼬리표(노트 열기 속성 줄과 같은 .np-tag). 칸 안 고치기는 떠 있는 작은 칸
    (노트 메뉴와 같은 상자 모양, 안은 노트 열기 속성 줄과 같은 .note-props 한 줄). 폰은 아래 작은 줄에 값 글자만(지금 .nl-cols 규칙 그대로). */
 .nl-cols .nl-prop-number { text-align:right; }
@@ -1051,16 +1051,30 @@ html #appView #basketView .note-source-line .note-source-chip { max-width:100%; 
 #appView #basketView .nl-prop-pop { position:fixed; z-index:30; min-width:0; padding:4px 8px; }
 #basketView .nl-prop-pop .note-props { margin:0; }
 @media(max-width:760px){
-  #basketView .note-props { display:flex; flex-wrap:wrap; column-gap:12px; row-gap:2px; }
-  #basketView .note-props .np-row { display:inline-flex; align-items:center; gap:4px; max-width:100%; }
-  #basketView .note-props .np-name { flex:0 0 auto; max-width:8em; }
-  #appView #basketView .note-props input.np-text { width:12ch; }
+  :is(#basketView .note-props, .note-props.edw-props) { display:flex; flex-wrap:wrap; column-gap:12px; row-gap:2px; }
+  :is(#basketView .note-props, .note-props.edw-props) .np-row { display:inline-flex; align-items:center; gap:4px; max-width:100%; }
+  :is(#basketView .note-props, .note-props.edw-props) .np-name { flex:0 0 auto; max-width:8em; }
+  :is(#appView #basketView .note-props, .modal.ed-window .note-props.edw-props) input.np-text { width:12ch; }
 }
+/* NPSHEET 새 노트 창 속성 줄(요청 4327번, note-window.js .edw-props): 노트 열기와 같은 부품·같은 규칙(위 :is 묶음). 창 안 자리(여백·아래 선)만 여기. */
+:is(#basketView, .modal) .note-props.edw-props { margin:0; padding:4px 8px; border-bottom:1px solid var(--kptu-border); background:var(--kptu-surface); }
 /* 폴더 ⋯ [속성 칸…] 창: 폰 = 아래 판(.bottom-sheet.np-sheet), PC = 떠 있는 작은 창(폭 360). */
 .np-panel { position:fixed; z-index:60; width:360px; max-width:calc(100vw - 16px); max-height:80vh; overflow:auto; margin:0; padding:8px 10px; background:var(--kptu-surface); color:var(--kptu-ink); border:1px solid var(--kptu-border); border-radius:var(--ds-radius-box); box-shadow:var(--kptu-shadow-float); }
 .np-ed { display:flex; flex-direction:column; gap:4px; font-size:var(--ds-text-row); }
 .np-ed[aria-busy="true"], [data-np-ed-body][aria-busy="true"] { opacity:.7; }
-.np-ed-head { margin:0 0 4px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+/* NPSHEET ①안(요청 4327번): 머리 줄 = 제목 + 오른쪽 [완료](공용 머리 줄 단추 가족 .head-btns). 폰 판은 공용 .bottom-sheet-head가, PC 창은 아래 한 줄이 위에 붙인다. */
+.np-ed-head { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:var(--ds-compact-height); margin:0 0 4px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+.np-ed-title { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.np-panel .np-ed-head { position:sticky; top:0; z-index:1; background:var(--kptu-surface); }
+.np-panel :is(input,select,button) { scroll-margin-top:calc(var(--ds-compact-height) + 8px); }
+/* 줄 표시: 저장되면 '저장됨 ✓'가 줄 오른쪽(✕ 왼쪽)에 겹쳐 잠깐 뜬다 — 자리를 미리 잡지 않아 좁은 폭에서도 이름 칸이 줄지 않는다. 실패하면 왼쪽 빨간 선 + '저장 못 함' + 줄 아래 사유. */
+.np-ed-line, .np-ed-opt { position:relative; }
+.np-ed-saved { position:absolute; right:calc(var(--ds-compact-height-sm) + 6px); top:calc(var(--ds-compact-height-sm) / 2); transform:translateY(-50%); padding:0 6px; font-size:var(--ds-text-meta); color:var(--kptu-success); background:var(--kptu-surface); border-radius:var(--ds-radius-control); white-space:nowrap; pointer-events:none; }
+.np-ed-line > .np-ed-saved { top:50%; }
+.np-ed-saved.is-bad { color:var(--kptu-danger); }
+.np-ed-row.is-failed, .np-ed-opt.is-failed { box-shadow:inset 2px 0 0 var(--kptu-danger); padding-left:4px; }
+.np-ed-opt { flex-wrap:wrap; }
+.np-ed-why { flex:1 0 100%; margin:0; font-size:var(--ds-text-meta); color:var(--kptu-danger); }
 .np-ed-row { display:flex; flex-direction:column; gap:2px; padding:2px 0; border-top:1px solid transparent; border-bottom:1px solid transparent; }
 .np-ed-row.np-drop-before { border-top-color:var(--kptu-primary); }
 .np-ed-row.np-drop-after { border-bottom-color:var(--kptu-primary); }
@@ -1079,9 +1093,9 @@ html #appView #basketView .note-source-line .note-source-chip { max-width:100%; 
 .np-ed-add-label { font-size:var(--ds-text-meta); color:var(--kptu-muted); }
 .np-ed-gone > summary { cursor:pointer; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
 /* PLT-틀(요청 4187번, 설계 docs/design/plants.md 2-1·3-2): 날짜 칸 옆 나이(흐린 작은 글), 번호 칸은 숫자 폭 고정, 창 [나이] 작은 체크·[틀로 시작 ▾]. 기준값만(새 px 없음). */
-#basketView .note-props .np-age { flex:0 0 auto; color:var(--kptu-muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
-#basketView .note-props .np-age:empty { display:none; }
-#appView #basketView .note-props input.np-autonum { flex:0 1 auto; width:10ch; font-variant-numeric:tabular-nums; }
+:is(#basketView .note-props, .note-props.edw-props) .np-age { flex:0 0 auto; color:var(--kptu-muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+:is(#basketView .note-props, .note-props.edw-props) .np-age:empty { display:none; }
+:is(#appView #basketView .note-props, .modal.ed-window .note-props.edw-props) input.np-autonum { flex:0 1 auto; width:10ch; font-variant-numeric:tabular-nums; }
 .nl-cols .nl-prop .nl-prop-age { margin-left:0.4em; color:var(--kptu-muted); font-variant-numeric:tabular-nums; }
 .nl-cols .nl-prop-autonum { font-variant-numeric:tabular-nums; color:var(--kptu-muted); }
 .np-ed-age { flex:0 0 auto; display:inline-flex; align-items:center; gap:2px; font-size:var(--ds-text-meta); color:var(--kptu-muted); cursor:pointer; }
