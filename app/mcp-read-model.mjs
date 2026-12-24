@@ -48,10 +48,15 @@ export const AREAS = Object.freeze([
   {key: 'basket', label: '잊지 말기 원문', desc: '글·첨부 이름'},
   {key: 'family', label: '가족 방', desc: '잊지 말기 줄·가족 노트'},
   {key: 'telegram', label: '텔레그램 수집함', desc: '단체방 메시지·첨부 이름', feature: 'telegram'},
+  {key: 'reading', label: '저장한 글', desc: '받아 둔 본문·내 밑줄·메모', late: true},
 ]);
-/** 이 계정에 그릴 영역 줄(features: 서버 허용 표의 기능 이름 목록). 기능이 필요한 영역은 그 기능이 있을 때만. */
-export const shownAreas = features => AREAS.filter(a => !a.feature || (Array.isArray(features) && features.includes(a.feature)));
+// 저장한 글(요청 #4994, 설계 18절): 칸 area_reading은 DB 20261227050000이 더한다. 화면이 DB보다 먼저 나가도 연결 칸 전체가 사라지지 않게,
+// 늦게 생기는 칸(late)은 설정 행에 그 칸이 있을 때만 줄을 그린다(화면은 그 칸을 뺀 모양으로 한 번 더 읽는다 — mcp-read-settings.js).
+/** 이 계정에 그릴 영역 줄(features: 서버 허용 표의 기능 이름 목록, has: 설정 행에 있는 영역 칸). 기능이 필요한 영역은 그 기능이 있을 때만. */
+export const shownAreas = (features, has = null) => AREAS.filter(a => (!a.feature || (Array.isArray(features) && features.includes(a.feature)))
+  && (!a.late || (!!has && has[a.key] === true)));
 export const AREA_COLUMNS = AREAS.map(a => `area_${a.key}`);
+export const AREA_COLUMNS_BASE = AREAS.filter(a => !a.late).map(a => `area_${a.key}`);
 const areaOn = (row, key) => key === 'family' ? row[`area_${key}`] === true : row[`area_${key}`] !== false;
 
 // 내 프로필 칸에서 쓰는 설정 행. 행이 없으면(운영자 작업공간 말고는 SQL로 넣지 않음, 설계 7.6) 칸을 보이지 않는다.
@@ -64,6 +69,7 @@ export function settingsState(rows) {
     revokedBefore: row.revoked_before || null,
     allowedClientId: typeof row.allowed_client_id === 'string' ? row.allowed_client_id : null,
     areas: Object.fromEntries(AREAS.map(a => [a.key, areaOn(row, a.key)])),
+    has: Object.fromEntries(AREAS.map(a => [a.key, typeof row[`area_${a.key}`] === 'boolean'])),
   };
 }
 
@@ -112,6 +118,8 @@ export const TOOL_LABELS = Object.freeze({
   web2_recordings_list: '녹음 목록', web2_recording_get: '녹음 한 건', web2_basket_search: '잊지 말기 검색', web2_basket_get: '잊지 말기 한 건',
   web2_family_list: '가족 방 목록', web2_family_get: '가족 노트',
   web2_tg_search: '텔레그램 수집함 찾기', web2_tg_get: '텔레그램 메시지 앞뒤',
+  web2_bargaining_cases: '교섭 건 찾기', web2_bargaining_case_get: '교섭 건 한 건',
+  reading_list: '저장한 글 목록', reading_get: '저장한 글 한 건',
 });
 export const STATUS_LABELS = Object.freeze({ok: '읽음', limited: '잠깐 멈춤', denied: '막음', error: '오류'});
 // MCP-Claude쓰기(설계 docs/design/mcp-claude-write.md 5.2): 최근 Claude가 수정한 것 한 줄(종류·동작·글자 수만, 내용은 기록에 없다).

@@ -28,7 +28,7 @@ const WRITES = [
   {id: 'w2', called_at: '2026-11-28T01:10:00Z', kind: 'org_record', action: 'create', chars_before: 0, chars_after: 80, undone_at: '2026-11-28T01:15:00Z'},
 ];
 
-async function boot(page, {settings = 'row', row = ROW, logs = LOGS, monthCount = 42, details = null, consent = null, features = [], writes = WRITES, undo = null} = {}) {
+async function boot(page, {settings = 'row', row = ROW, logs = LOGS, monthCount = 42, details = null, consent = null, features = [], writes = WRITES, undo = null, noReadingColumn = false} = {}) {
   const state = {patches: [], consents: [], errors: [], undos: [], writeReads: 0, current: row ? {...row} : null};
   page.on('pageerror', e => state.errors.push(e.message));
   await page.route('https://claude.ai/**', route => route.fulfill({status: 200, contentType: 'text/html', body: '<p>claude</p>'}));
@@ -57,6 +57,7 @@ async function boot(page, {settings = 'row', row = ROW, logs = LOGS, monthCount 
         state.current = {...state.current, ...body};
         data = [state.current];
       } else if ((url.searchParams.get('select') || '').includes('allowed_client_id')) { status = 403; data = {message: 'permission denied'}; }
+      else if (noReadingColumn && (url.searchParams.get('select') || '').includes('area_reading')) { status = 400; data = {code: '42703', message: 'column app_mcp_settings.area_reading does not exist'}; }
       else data = state.current ? [state.current] : [];
     }
     else if (path === '/rest/v1/app_mcp_read_log') {
@@ -187,6 +188,36 @@ for (const width of [412, 884, 1280]) test(`동의 화면: 읽기만·볼 수 �
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   await page.screenshot({path: `${SHOTS}/consent-${width}.png`});
   expect(state.consents).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+// 저장한 글(요청 #4994, 설계 docs/design/mcp-claude-read.md 18절): 칸 area_reading이 설정 행에 있으면 마지막 줄 '저장한 글'(기본 켬), 끄면 그 칸만 저장.
+test('칸: 설정 행에 area_reading이 있으면 마지막 줄 저장한 글(기본 켬), 끄면 area_reading만 저장', async ({page}) => {
+  const state = await boot(page, {row: {...ROW, area_reading: true}, features: ['telegram']});
+  await openProfile(page);
+  const p = panel(page);
+  await expect(p.locator('[data-mr-enabled]')).toBeVisible({timeout: 15000});
+  expect(await p.locator('[data-mr-area]').evaluateAll(list => list.map(i => i.getAttribute('data-mr-area')))).toEqual(['diary', 'calls', 'recordings', 'basket', 'family', 'telegram', 'reading']);
+  const rd = p.locator('[data-mr-area="reading"]');
+  await expect(rd).toBeChecked();
+  await expect(p.locator('.sl-row:has([data-mr-area="reading"])')).toContainText('저장한 글');
+  await rd.uncheck();
+  await expect.poll(() => state.patches.length).toBe(1);
+  expect(state.patches).toEqual([{area_reading: false}]);
+  await expect(rd).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  expect(state.errors).toEqual([]);
+});
+
+test('칸: DB에 area_reading 칸이 아직 없어도 연결 칸은 그대로 뜨고 저장한 글 줄만 없다', async ({page}) => {
+  const state = await boot(page, {noReadingColumn: true});
+  await openProfile(page);
+  const p = panel(page);
+  await expect(p.locator('[data-mr-enabled]')).toBeVisible({timeout: 15000});
+  expect(await p.locator('[data-mr-area]').evaluateAll(list => list.map(i => i.getAttribute('data-mr-area')))).toEqual(['diary', 'calls', 'recordings', 'basket', 'family']);
+  await p.locator('[data-mr-area="calls"]').uncheck();
+  await expect.poll(() => state.patches.length).toBe(1);
+  expect(state.patches).toEqual([{area_calls: false}]);
   expect(state.errors).toEqual([]);
 });
 

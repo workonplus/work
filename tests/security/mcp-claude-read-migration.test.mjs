@@ -123,6 +123,9 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // WORKNOTE PR-5(20261214150000_mcp_note_folder_id, 요청 #4393): 같은 쓰기 함수를 같은 서명·같은 권한으로 다시 만들어 노트 폴더를 id로도 받고
     // 노트 읽기에 folder_id만 더함(시험은 tests/security/mcp-note-folder-id-migration.test.mjs·tests/auth-handoff/mcp-claude-write-db.test.mjs WN-5 절). 새 app_mcp_ 함수는 만들지 않는다.
     && f !== '20261214150000_mcp_note_folder_id.sql'
+    // MCP 저장한 글 읽기(20261227050000_mcp_reading_read, 요청 #4994, 설계 18절): 저장한 글 읽기 함수 2개(app_mcp_reading_list·app_mcp_reading_get)와 영역 칸
+    // (시험은 tests/security/mcp-reading-read-migration.test.mjs·tests/auth-handoff/mcp-reading-read-db.test.mjs).
+    && f !== '20261227050000_mcp_reading_read.sql'
     // TGSEND PR2(20261215030000_tg_send_db, 요청 #4380, 설계 docs/design/tg-send.md 7절): 묶음 도구 목록·묶음 갈래·도구 목록 함수를 같은 서명·같은 권한으로 다시 만들고
     // 텔레그램 보내기 묶음 도구 셋(app_mcp_w_tg_*)을 더함(시험은 tests/auth-handoff/tg-send-db.test.mjs). 요청 전 함수(L1) 목록은 바꾸지 않는다.
     && f !== '20261215030000_tg_send_db.sql'

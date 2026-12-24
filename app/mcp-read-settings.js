@@ -8,7 +8,7 @@
 //   ③ 첨부 줄(파일 수·크기)의 되돌리기는 첨부 [삭제] 서버 길(document-actions trash-file) → app_mcp_attach_undone(일반 로그인만).
 //   허용 확인은 DB 문지기가 한다 — 칸을 그리는 것은 편의다. 쓰기 칸 자료를 못 읽으면(DB 적용 전 등) 쓰기 칸만 없다.
 // - 기기에는 아무것도 남기지 않는다(모두 서버 저장).
-import {settingsState, toolLabel, statusLabel, monthStartIso, COUNT_CAP, countText, AREAS, AREA_COLUMNS, shownAreas, writeLabel, writeChars, undoError, isAttachRow, attachDone, isExtRow} from './mcp-read-model.mjs';
+import {settingsState, toolLabel, statusLabel, monthStartIso, COUNT_CAP, countText, AREAS, AREA_COLUMNS, AREA_COLUMNS_BASE, shownAreas, writeLabel, writeChars, undoError, isAttachRow, attachDone, isExtRow} from './mcp-read-model.mjs';
 import {myFeatures} from './my-features.js';
 import {formatSeoulTime} from './meeting-time.js';
 import {waitHtml, failHtml} from './wait-state.js';
@@ -62,7 +62,7 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
     host.innerHTML = groupHtml([
       switchRow({label: '연결 켜기', desc: write ? 'claude.ai의 Claude가 내 기록을 읽어요(쓰기는 아래 스위치)' : 'claude.ai의 Claude가 내 기록을 읽기만 해요', checked: s.enabled, disabled: busy, attrs: {'data-mr-enabled': true}, ariaLabel: 'Claude 연결 켜기'}),
       infoRow({label: '이번 달 읽은 횟수', sum: month == null ? '' : countText(month), sumAttrs: {'data-mr-month': true}}),
-    ]) + groupHtml(shownAreas(features).map(a => switchRow({label: a.label, desc: a.desc, checked: s.areas[a.key], disabled: busy,
+    ]) + groupHtml(shownAreas(features, s.has).map(a => switchRow({label: a.label, desc: a.desc, checked: s.areas[a.key], disabled: busy,
         attrs: {'data-mr-area': a.key}, ariaLabel: `Claude가 ${a.label} 읽기`})), {title: '읽을 영역'})
       + noteHtml('앱 잠금을 건 영역·잠근 폴더는 읽지 않아요')
       + (write ? groupHtml([
@@ -182,9 +182,11 @@ export function mountMcpReadSettings(host, {rt = window.KPTURuntime, now = () =>
       try {
         // 이 칸은 allowed_client_id를 읽지도 고치지도 않는다(동의 화면만 비교용으로 읽어 본다).
         // 기능 목록은 못 읽어도 빈 목록(텔레그램 줄·쓰기 칸 없음) — 나머지는 그대로 그린다.
+        // 늦게 생기는 영역 칸(저장한 글 — DB 20261227050000)이 아직 없으면 그 칸을 뺀 모양으로 한 번 더 읽는다(그 줄만 안 그림, 설계 18절).
+        const readRow = cols => rt.api(`${SETTINGS}?select=workspace_id,enabled,revoked_before,${cols.join(',')}&limit=1`, {singleFlight: false});
         const [list, rows] = await Promise.all([
           myFeatures(rt).catch(() => []),
-          rt.api(`${SETTINGS}?select=workspace_id,enabled,revoked_before,${AREA_COLUMNS.join(',')}&limit=1`, {singleFlight: false}),
+          readRow(AREA_COLUMNS).catch(() => readRow(AREA_COLUMNS_BASE)),
         ]);
         const w = settingsState(rows) ? await loadWrite(list) : null;
         settings = settingsState(rows);
