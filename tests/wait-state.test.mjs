@@ -273,6 +273,13 @@ test('전수 도구: 로딩 확인 없이 빈 결과 글을 그리는 곳은 기
     'bargaining-cases.js': 1,
     // HABITAPPLY: 습관 카드 '아직 기록 없음' — 카드는 home-repeat.js가 습관 목록·기록을 다 읽은 뒤(status ok)에만 그린다(읽는 중은 카드 없음, 실패는 실패 줄).
     'habit-view.mjs': 1,
+    // MIND-TAB: 겹 안 '아직 … 없어요' 세 곳(담은 말·마음챙김 돌아보기·지난 날) — 겹 본문은 다 읽은 뒤(state ready)에만 이 함수들로 그린다(읽는 중은 회색 빈 줄, mind.js renderLayer).
+    'mind.js': 3,
+    // OCCASIONS: 경조사 목록·사람·합계의 빈 줄 넷과 사람 겹의 '아직 없어요' — 목록 그리기(listHtml)는 다 읽은 뒤(state ready)에만 부르고(읽는 중은 기다림 줄, 실패는 실패 줄),
+    // 겹은 다 읽은 목록에서 줄을 눌러야 열린다.
+    'occasion-view.js': 5,
+    // GOALS-TAB: 준비 한 장의 '이은 노트가 없어요' — 한 장은 목록·이은 노트 제목을 다 읽은 뒤(S.phase ready)에만 그린다(읽는 중은 목록 칸의 기다림, 실패는 실패 줄).
+    'goal-view.js': 1,
     // 돌아보기 웹진(요청 4878): 테마 기사의 '내용 없음' — 저장된 보고서를 다 읽은 뒤(phase shown)에만 그린다(읽는 중은 waitHtml, 실패는 failHtml).
     'review-report.js': 1};
   const over = [];
