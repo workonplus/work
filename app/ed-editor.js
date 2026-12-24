@@ -73,6 +73,7 @@ import {nowText} from './ed-now-text.mjs';
 import {slotLoading, slotShown, slotFailed} from './img-slot.js';
 import {clipboardFiles, namePasted} from './paste-files.mjs';
 import {keepLetterBreaks, splitBlankLines} from './ed-paste.mjs';
+import {hasPasteTable, pastedToDoc} from './ed-table-paste.mjs';
 import {imageLinkUrl, imageLinkFailText} from './ed-image-link.mjs';
 import {splitPictures} from './picture-file.mjs';
 import {rememberPhoto, photoRoom} from './ed-photo-room.js';
@@ -237,13 +238,16 @@ export function buildSchema(pm) { // 시험(tests/ed-editor.test.mjs)도 이 스
 
 // ED-폰마크다운붙여넣기: a formatted copy (text/html) whose own letters still show the markdown signs ("## 공통" in a <p>) only
 // wraps the letters — a phone's copy brings one with almost any text. Then the letters are the paste, not the wrapper.
-function htmlShowsMarkdown(html) {
+// NOTE-표붙여넣기: looks(text) is what counts as such letters (markdown signs, or a table written as letters: ed-table-paste.mjs).
+// A table cell's letters are kept apart by a tab, so a formatted copy with a real table in it never counts (it stays that table).
+function htmlShowsMarkdown(html, looks = looksLikeMarkdown) {
   try {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     for (const el of doc.querySelectorAll('script,style,template')) el.remove();
     for (const br of doc.querySelectorAll('br')) br.replaceWith('\n');
+    if (doc.body.querySelector('table')) return false;
     for (const el of doc.body.querySelectorAll('p,div,li,h1,h2,h3,h4,h5,h6,tr,pre,blockquote')) el.append('\n');
-    return looksLikeMarkdown(doc.body.textContent || '');
+    return looks(doc.body.textContent || '');
   } catch { return false; }
 }
 
@@ -660,6 +664,10 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   const pasteKey = new pm.PluginKey('edPaste');
   // Inside a code block letters stay letters (no markdown paste there).
   const inCode = st => !!st.selection.$from.parent.type.spec.code;
+  // NOTE-표붙여넣기: letters to convert after a paste — markdown signs, or a table written as letters (a markdown table the strict
+  // signs miss, columns kept apart by tabs). Inside a table cell no table is made, so there only the markdown signs count.
+  const inCell = ($pos, N) => { for (let d = $pos.depth; d > 0; d--) if ($pos.node(d).type === N.table_cell || $pos.node(d).type === N.table_header) return true; return false; };
+  const looksFor = st => inCell(st.selection.$from, st.schema.nodes) ? looksLikeMarkdown : text => looksLikeMarkdown(text) || hasPasteTable(text);
   const pastePlugin = new pm.Plugin({
     key: pasteKey,
     state: {
@@ -1240,7 +1248,8 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       if (imageUrl) { pendingImage = imageUrl; pendingPaste = null; return false; }
       // Decide after the paste lands: mark its range when the letters look like markdown and no formatted copy came with them,
       // or the formatted copy only wraps the same letters (signs and all; a phone's copy). Then those letters are pasted.
-      const md = !inCode(v.state) && looksLikeMarkdown(text) && (!html || htmlShowsMarkdown(html));
+      const looks = looksFor(v.state);
+      const md = !inCode(v.state) && looks(text) && (!html || htmlShowsMarkdown(html, looks));
       pendingPaste = md ? {text, before: v.state.selection.from} : null;
       if (md && html) { pasteLetters(v, text, event); return true; }
       return false;
@@ -1273,7 +1282,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
           // the cursor is set by the editor, at the end of the pasted letters.
           if (/\n/.test(text) && !v.composing && !inCode(v.state)) {
             event.preventDefault();
-            pendingPaste = looksLikeMarkdown(text) ? {text, before: v.state.selection.from} : null;
+            pendingPaste = looksFor(v.state)(text) ? {text, before: v.state.selection.from} : null;
             pasteLetters(v, text);
             return true;
           }
@@ -1883,15 +1892,28 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     }
     const now = pasteKey.getState(view.state);
     if (!now) return;
-    const converted = markdownToDoc(md, view.state.doc.textBetween(now.from, now.to, '\n', '\n'));
-    const nodes = pm.Node.fromJSON(schema, converted.doc).content;
+    // NOTE-표붙여넣기: tables written as letters become tables (ed-table-paste.mjs); in a table cell they become lines of letters.
+    const letters = view.state.doc.textBetween(now.from, now.to, '\n', '\n');
+    const signs = looksLikeMarkdown(letters);
+    const converted = pastedToDoc(md, letters, {looks: looksLikeMarkdown, inTable: inCell(view.state.doc.resolve(now.from), N)});
+    if (!converted.value) { view.dispatch(view.state.tr.setMeta(pasteKey, null).setMeta('addToHistory', false)); return; }
+    // A table too big to keep whole and nothing else to convert: the letters stay as pasted.
+    if (converted.big && !converted.tables && !signs) {
+      view.dispatch(view.state.tr.setMeta(pasteKey, null).setMeta('addToHistory', false));
+      showNote('표가 너무 커서 글자 그대로 붙였어요.');
+      return;
+    }
+    const nodes = pm.Node.fromJSON(schema, converted.value.doc).content;
     // Its own undo step: [↶] puts the pasted letters back (not the paste and the change together).
     const tr = pm.closeHistory(view.state.tr.replaceWith(now.from, now.to, nodes).setMeta(pasteKey, null));
     view.dispatch(tr.scrollIntoView());
     if (!now.auto) view.focus();
     say('서식으로 바꿨어요. 되돌리기(↶)로 글자로 돌아가요.');
     // After a paste converted by itself, [↶] back to the letters is the choice: no whole-text offer for them afterwards.
-    if (now.auto) { wholeDismissed = true; showNote('마크다운을 서식으로 바꿨어요. 기호 그대로는 되돌리기(↶)'); }
+    if (now.auto) {
+      wholeDismissed = true;
+      showNote(converted.big ? '너무 큰 표는 글자 그대로 두었어요. 나머지는 서식으로 바꿨어요.' : signs ? '마크다운을 서식으로 바꿨어요. 기호 그대로는 되돌리기(↶)' : '표로 바꿨어요. 글자 그대로는 되돌리기(↶)');
+    }
   }
   // ED-폰마크다운붙여넣기 ②: the whole text, when it is only plain lines that look like markdown (pasted as letters before).
   let wholeDismissed = false, wholeSeen = null, wholeText = null;
