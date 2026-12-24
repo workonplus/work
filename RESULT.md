@@ -2,14 +2,14 @@
 
 - 가지 SHA: a5ca3d8b10010ba1ebf109a58aa97f7351a1035b
 - 맡은 것: 전체 16조각 가운데 14번
-- 맡은 시험 703개 · 돈 것 559개 · 통과 552 · 건너뜀(시험이 스스로) 2 · 실패 5 · 못 돈 것 144
+- 맡은 시험 703개 · 돈 것 703개 · 통과 689 · 건너뜀(시험이 스스로) 3 · 실패 11 · 못 돈 것 0
 - 방법: workers=2, 재시도 없음, chromium
 
 | 조각 | 돈 것 | 실패 |
 |---|---:|---:|
-| 14/16 | 559/703 | 5 |
+| 14/16 | 703/703 | 11 |
 
-## 실패 5건
+## 실패 11건
 
 ### tests/app-e2e/report-save-close.spec.mjs:88 › 사진 7장 + 자료 1개 [저장]: 창이 바로 닫히고 아래 한 줄이 끝까지, 다시 열면 모두 붙어 있다 1280px (failed, 조각 14)
 
@@ -83,5 +83,74 @@ Call log:
   - waiting for fonts to load...
   - fonts loaded
   - 5287 pixels (ratio 0.02 of all image pixels) are different.
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:119 › Affiliation confirmed defaults survive direct completion empty (failed, 조각 14)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:151 › Library A late response cannot close B (failed, 조각 14)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:129 › Affiliation partial confirmation leaves defaults until remaining POST and timestamp succeed (failed, 조각 14)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:155 › Meeting same-ID cancel and reopen keeps new draft (failed, 조각 14)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/save-other-active.spec.mjs:158 › Organization profile refusal leaves partial draft open (failed, 조각 14)
+
+```
+Error: page.evaluate: TypeError: Failed to fetch
+    at window.fetch (<anonymous>:7:35)
+    at eval (eval at evaluate (:311:30), <anonymous>:9:30)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)
+```
+
+### tests/app-e2e/suborganization-filters.spec.mjs:80 › 저장하면 날짜·시간과 함께 기록 맨 위에 쌓이고 입력칸이 비워진다 (failed, 조각 14)
+
+```
+Error: expect(received).toEqual(expected) // deep equality
+
+- Expected  - 0
++ Received  + 2
+
+  Array [
+    Object {
+      "created_by": "user-me",
++     "id": "df939438-0d64-4197-b9b6-edddde869465",
+      "organization_id": "org-rail",
+      "raw_text": "오늘 지부장 통화. 사측 12명, 노조 20명 요구.",
+    },
+    Object {
+      "created_by": "user-me",
 ```
 
