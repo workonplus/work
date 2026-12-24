@@ -32,13 +32,14 @@ class AccountGateTest {
         }
     }
     private val gate = AccountGate()
+    private val verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
     private var now = 1_000_000_000_000L
     private val session = WidgetSession(http, vault, gate) { now }
 
     private fun signIn(user: String, quiet: Boolean = false): Boolean {
         val before = answer
         answer = { WidgetResponse(200, """{"session":{"access_token":"a1","refresh_token":"r1","expires_in":3600,"user":{"id":"$user"}}}""") }
-        val ok = session.consume(handoff, quiet) is WidgetSession.Outcome.Ok
+        val ok = session.consume(handoff, verifier, quiet) is WidgetSession.Outcome.Ok
         answer = before
         sent.clear()
         return ok
@@ -113,7 +114,7 @@ class AccountGateTest {
             if (r.url == WidgetRules.HANDOFF) gate.web(AccountGate.NONE)
             WidgetResponse(200, """{"session":{"access_token":"a1","refresh_token":"r1","expires_in":3600,"user":{"id":"$b"}}}""")
         }
-        assertEquals(WidgetSession.Outcome.Failed("account"), session.consume(handoff))
+        assertEquals(WidgetSession.Outcome.Failed("account"), session.consume(handoff, verifier))
         assertNull(vault.value)
         assertEquals(WidgetRules.LOGOUT, sent.last().url)
     }

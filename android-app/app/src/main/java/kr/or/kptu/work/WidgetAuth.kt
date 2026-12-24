@@ -3,6 +3,9 @@ package kr.or.kptu.work
 import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 
 /** 위젯 세션의 새로고침 토큰을 두는 곳. 기기에서는 KeystoreVault(Android Keystore 암호화), 시험에서는 메모리. */
 interface WidgetVault {
@@ -14,7 +17,7 @@ interface WidgetVault {
 }
 
 /**
- * 위젯이 부를 수 있는 주소와 로그인 주소(설계 docs/design/phone-widget-auth.md 3·4·6절).
+ * 위젯이 부를 수 있는 주소(설계 docs/design/phone-widget-auth.md 3·4·6절).
  * 위젯 코드가 만드는 요청은 여기 적은 것뿐이다(WidgetAuthTest·WidgetWeekTest·WidgetRefreshTest가 고정).
  */
 object WidgetRules {
@@ -103,16 +106,16 @@ object WidgetRules {
         url.startsWith(WORKSPACE_PREFIX) && url.endsWith(WORKSPACE_SUFFIX) &&
             isUserId(url.substring(WORKSPACE_PREFIX.length, url.length - WORKSPACE_SUFFIX.length))
 
-    /** 단계 ①과 같은 로그인 주소(돌아올 주소가 같아 Supabase 허용 주소를 늘리지 않는다). */
-    val LOGIN_URL: String =
-        "$SUPABASE/auth/v1/authorize?provider=google&redirect_to=" +
-            URLEncoder.encode(ShellRules.HOME + "native-callback.html?native=" + BuildConfig.LOGIN_RETURN, "UTF-8")
-
     private val HANDOFF_VALUE = Regex("^[A-Za-z0-9_-]{16,32768}$")
     private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOption.IGNORE_CASE)
     private val ISO = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$")
 
     fun isHandoff(value: String?): Boolean = value != null && HANDOFF_VALUE.matches(value)
+
+    private val VERIFIER_VALUE = Regex("^[A-Za-z0-9_-]{43}$")
+
+    /** 앱이 만든 확인 값·그 지문의 모양(base64url 43자). */
+    fun isVerifier(value: String?): Boolean = value != null && VERIFIER_VALUE.matches(value)
 
     fun isUserId(value: String?): Boolean = value != null && UUID.matches(value)
 
@@ -141,31 +144,41 @@ object WidgetRules {
 
 /**
  * 위젯 로그인 줄을 눌렀을 때의 단계(설계 docs/design/phone-widget-auth.md 12절). 안드로이드 API 없이 시험한다.
- * WAITING: 웹2 화면의 'widget:ready'(로그인됨)를 기다림 → MINTING: 'widget:mint'를 보내고 봉인을 기다림 → 봉인이 오면 IDLE.
- * 웹 화면이 로그아웃(로그인 화면)·실패·시간 초과면 FALLBACK(구글 로그인 탭). FALLBACK은 곧바로 IDLE로 돌린다.
+ * WAITING: 웹2 화면의 'widget:ready'(로그인됨)를 기다림 → MINTING: 'widget:mint:<지문>'을 보내고 봉인을 기다림 → 봉인이 오면 IDLE.
+ * 웹 화면이 로그아웃(로그인 화면)이면 NEED_LOGIN: 앱 로그인을 안내하고, 로그인된 화면('widget:ready')이 오면 MINTING으로 잇는다.
+ * 실패·시간 초과는 IDLE로 끝낸다(다른 창을 열지 않는다).
  */
 object WidgetLoginFlow {
-    enum class Step { IDLE, WAITING, MINTING, FALLBACK }
+    enum class Step { IDLE, WAITING, MINTING, NEED_LOGIN }
     enum class Event { WEB_READY, WEB_SIGNED_OUT, MINT_FAILED, TIMEOUT, HANDOFF }
 
     fun next(step: Step, event: Event): Step = when (step) {
         Step.WAITING -> when (event) {
             Event.WEB_READY -> Step.MINTING
             Event.HANDOFF -> Step.WAITING
-            else -> Step.FALLBACK
+            Event.WEB_SIGNED_OUT -> Step.NEED_LOGIN
+            Event.MINT_FAILED, Event.TIMEOUT -> Step.IDLE
         }
         Step.MINTING -> when (event) {
-            Event.HANDOFF -> Step.IDLE
             Event.WEB_READY -> Step.MINTING
-            else -> Step.FALLBACK
+            else -> Step.IDLE
         }
-        Step.IDLE, Step.FALLBACK -> step
+        Step.NEED_LOGIN -> when (event) {
+            Event.WEB_READY -> Step.MINTING
+            Event.TIMEOUT -> Step.IDLE
+            else -> Step.NEED_LOGIN
+        }
+        Step.IDLE -> Step.IDLE
     }
+
+    /** 이 사건으로 로그인이 마치지 못하고 끝났는가(봉인을 받아 끝난 것은 아니다). */
+    fun failed(step: Step, event: Event): Boolean =
+        step != Step.IDLE && event != Event.HANDOFF && next(step, event) == Step.IDLE
 }
 
 /**
  * 위젯 전용 로그인 세션(같은 사용자의 두 번째 세션, 설계 2·3·5절).
- * - 새로고침 토큰: vault(암호화)에만. 접근 토큰: 메모리에만. 로그인 표시: 메모리에만, 10분·한 번.
+ * - 새로고침 토큰: vault(암호화)에만. 접근 토큰: 메모리에만. 로그인 표시와 앱이 만든 확인 값: 메모리에만, 10분·한 번.
  * - 토큰 갱신은 잠금 하나로 묶고, 새 토큰을 먼저 저장한 뒤 쓴다.
  * - 토큰·응답 본문은 어디에도 출력하지 않는다.
  */
@@ -191,28 +204,52 @@ class WidgetSession(
     private var access: String? = null
     private var accessUntil = 0L
     private var loginSince = 0L
+    /** 앱이 만든 확인 값. 메모리에만 두고 기록·저장·화면 상태 저장에 넣지 않는다. */
+    private var loginSecret: String? = null
 
     // ── 로그인 표시(설계 3절 1·3) ──
 
+    /** 표시를 세우고 앱이 만든 확인 값을 새로 만든다. */
     fun beginLogin() {
-        synchronized(lock) { loginSince = now() }
+        synchronized(lock) {
+            loginSince = now()
+            loginSecret = newSecret()
+        }
     }
 
     fun loginPending(): Boolean = synchronized(lock) { fresh(loginSince) }
 
+    /** 표시가 살아 있을 때만: 앱이 만든 확인 값의 지문(SHA-256 base64url 43자). 원래 값은 내보내지 않는다. */
+    fun loginChallenge(): String? = synchronized(lock) {
+        val secret = loginSecret
+        if (secret == null || !fresh(loginSince)) null else fingerprint(secret)
+    }
+
     /** 표시를 세운 시각(없으면 0). 화면 상태 저장(savedInstanceState)에 시각만 넣는다(비밀 아님, 폰 저장소에 쓰지 않음). */
     fun loginStartedAt(): Long = synchronized(lock) { if (fresh(loginSince)) loginSince else 0L }
 
-    /** 화면이 다시 만들어질 때 저장해 둔 시각을 잇는다. 10분이 지났거나 미래 시각이면 무시한다. */
+    /** 화면이 다시 만들어질 때 저장해 둔 시각을 잇는다. 10분이 지났거나 미래 시각이면 무시한다. 확인 값은 잇지 않고 새로 만든다. */
     fun resumeLogin(since: Long) {
-        synchronized(lock) { if (loginSince <= 0L && fresh(since)) loginSince = since }
+        synchronized(lock) {
+            if (loginSince <= 0L && fresh(since)) {
+                loginSince = since
+                loginSecret = newSecret()
+            }
+        }
     }
 
-    /** 표시가 살아 있으면 true를 돌려주고 지운다(한 번만). */
-    fun takeLogin(): Boolean = synchronized(lock) {
-        val ok = fresh(loginSince)
+    /** 표시가 살아 있으면 앱이 만든 확인 값을 돌려주고 지운다(한 번만). 없으면 null. */
+    fun takeLogin(): String? = synchronized(lock) {
+        val secret = loginSecret.takeIf { fresh(loginSince) }
         loginSince = 0L
-        ok
+        loginSecret = null
+        secret
+    }
+
+    private fun newSecret(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 
     private fun fresh(since: Long): Boolean {
@@ -260,16 +297,16 @@ class WidgetSession(
 
     // ── handoff 받기(설계 3절 3·4) ──
 
-    /** quiet: 앱이 저절로 만든 로그인(요청 4992) — 웹에 로그인한 사람과 같을 때만 받는다. */
-    fun consume(handoff: String, quiet: Boolean = false): Outcome<Unit> = synchronized(lock) {
-        if (!WidgetRules.isHandoff(handoff)) return Outcome.Failed("invalid_handoff")
+    /** verifier: 앱이 만든 확인 값(takeLogin이 준 것). 봉인과 함께 보내야 열린다. quiet: 앱이 저절로 만든 로그인(요청 4992) — 웹에 로그인한 사람과 같을 때만 받는다. */
+    fun consume(handoff: String, verifier: String, quiet: Boolean = false): Outcome<Unit> = synchronized(lock) {
+        if (!WidgetRules.isHandoff(handoff) || !WidgetRules.isVerifier(verifier)) return Outcome.Failed("invalid_handoff")
         val web = gate.state
         val res = try {
             send(
                 WidgetRequest(
                     "POST", WidgetRules.HANDOFF,
                     mapOf("Content-Type" to "application/json", "Origin" to WidgetRules.ORIGIN),
-                    "{\"action\":\"consume\",\"token\":" + ShellRules.jsonString(handoff) + "}",
+                    "{\"action\":\"consume\",\"token\":" + ShellRules.jsonString(handoff) + ",\"verifier\":" + ShellRules.jsonString(verifier) + "}",
                 ),
             )
         } catch (_: IOException) {
@@ -1005,6 +1042,7 @@ class WidgetSession(
         val last = synchronized(lock) {
             userId()?.let(gate::turnOff)
             loginSince = 0L
+            loginSecret = null
             takeKeys()
         }
         endRemote(last)
@@ -1069,6 +1107,10 @@ class WidgetSession(
     }
 
     companion object {
+        /** 확인 값의 지문: SHA-256 → base64url(43자, padding 없음). */
+        fun fingerprint(value: String): String =
+            Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.US_ASCII)))
+
         const val LOGIN_WINDOW_MS = 10 * 60 * 1000L
         private const val VAULT_PREFIX = "v1\n"
     }

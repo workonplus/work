@@ -29,8 +29,8 @@
 - 지금 남은 위젯(2026-11-22 S68-13): 빠른 쓰기·한 칸·이번 주. '지금'(다음 일정)·'아스날' 위젯은 쓰지 않아 지웠다(사용자). 두 위젯만 읽던 처리 전 후보(`app_todo_candidates`)·아스날 경기 파일 주소도 위젯 허용 목록에서 뺐다. 아래 절의 두 위젯 설명은 지난 기록이다.
 
 - '웹2 오늘' 위젯(홈 화면 전용): 오늘 일정(서울 0시~24시)·할 일(기한 오늘·지난 것) 몇 줄, [＋바구니], [↻]. 줄을 누르면 앱의 달력·할 일 화면, 바구니는 `?view=basket`.
-- 위젯 로그인(W-D1): 위젯 [로그인] 줄 → 내보내지 않은 `WidgetLoginActivity`가 메모리 표시(10분·한 번)를 세움 → 단계 ①과 같은 로그인 주소 → 돌아온 handoff를 표시가 있을 때만 앱이 직접 `auth-handoff` `consume`(Origin `https://bokdoong.com`, 0.3.0까지는 desk). 표시가 없으면 지금처럼 웹 화면으로 넘긴다. 서버·허용 주소는 바꾸지 않았다.
-- 위젯 자동 로그인(0.3.2, 설계 12절): 앱 웹 화면이 로그인돼 있으면 그 화면(`app/phone-widget-auth.js`)이 `auth-handoff` `widget_seal`로 같은 사용자의 새 세션 봉인만 받아 다리(`widget:ready`→`widget:mint`→`widget:handoff:`)로 넘기고, 앱이 지금의 consume으로 위젯 세션을 만든다(구글 화면 없음). 웹이 로그아웃·실패·시간 초과면 구글 로그인 탭(대체 길)을 화면이 앞에 나온 뒤 연다(`WidgetLoginFlow`).
+- 위젯 로그인: 위젯 [로그인] 줄 → 내보내지 않은 `WidgetLoginActivity`가 메모리 표시(10분·한 번)와 앱이 만든 확인 값(메모리에만)을 세움 → 앱 로그인으로 위젯 로그인(아래 줄). 로그인·연결 복귀(`kptuwork://auth?…`)는 늘 웹에 넘긴다(앱은 값을 열어 쓰지 않는다). 서버·허용 주소는 바꾸지 않았다.
+- 앱 로그인으로 위젯 로그인(설계 12절): 앱 웹 화면이 로그인돼 있으면 그 화면(`app/phone-widget-auth.js`)이 `auth-handoff` `widget_seal`로 같은 사용자의 새 세션 봉인만 받아 다리(`widget:ready`→`widget:mint:<지문>`→`widget:handoff:`)로 넘기고, 앱이 그 봉인을 앱이 만든 확인 값과 함께 consume해 위젯 세션을 만든다(구글 화면 없음). 웹이 로그아웃이면 "앱에 먼저 로그인해 주세요"라고 알리고 표시가 살아 있는 동안(10분) 앱 로그인을 기다려 이어서 한다. 실패·시간 초과는 "위젯 로그인을 마치지 못했어요"로 끝난다(`WidgetLoginFlow`).
 - HTTP 도구는 OkHttp. 자바 표준 `HttpURLConnection`은 Origin 머리글을 소리 없이 버린다(`WidgetHttpTest`가 둘 다 확인).
 - 토큰: 새로고침 토큰은 Android Keystore AES-GCM 키로 암호화해 `noBackupFilesDir/widget_session.bin` 하나에(`KeystoreVault.kt`), 접근 토큰은 메모리에만. 위젯 내용은 폰에 저장하지 않는다(W-D2, 마지막 그림은 프로세스 메모리에만). 자동으로 끊지 않는다(W-D3).
 - 갱신: WorkManager 고유 작업(30분 주기 + 지금 한 번, 같은 이름은 KEEP), 토큰 갱신은 `WidgetSession` 잠금 하나, 새 토큰을 먼저 저장한 뒤 사용. 400·401·403은 열쇠 삭제 → [로그인] 줄, 네트워크·5xx·429는 그대로 두고 다음 갱신.

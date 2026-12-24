@@ -24,4 +24,15 @@ class ReturnEnvelopeTest {
             ShellRules.homeForReturn("kptuwork://auth?google=error&reason=drive.invalid_state"),
         )
     }
+
+    @Test
+    fun loginReturnPassesHandoffAndReasonUnchanged() {
+        // 로그인 복귀도 앱은 값을 열지 않고 두 칸을 그대로 웹에 넘긴다.
+        val handoff = "abcDEF0123456789_-abcDEF0123456789ab"
+        assertEquals(36, handoff.length)
+        assertEquals(
+            "https://workonplus.com/work/app/?handoff=$handoff&reason=12",
+            ShellRules.homeForReturn("kptuwork://auth?handoff=$handoff&reason=12"),
+        )
+    }
 }

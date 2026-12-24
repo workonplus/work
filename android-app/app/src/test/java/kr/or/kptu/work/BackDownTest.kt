@@ -151,7 +151,7 @@ class BackDownTest {
             override fun clear() { v = null }
         }
         val session = WidgetSession(http, vault) { clock }
-        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789") is WidgetSession.Outcome.Ok)
+        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") is WidgetSession.Outcome.Ok)
         sent.clear()
         answers.add { WidgetBytes(401, ByteArray(0), null) }
         answers.add { WidgetBytes(206, byteArrayOf(1, 2), "bytes 10-11/40") }
@@ -201,7 +201,7 @@ class BackDownTest {
             override fun clear() { v = null }
         }
         val session = WidgetSession(http, vault) { clock }
-        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789") is WidgetSession.Outcome.Ok)
+        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") is WidgetSession.Outcome.Ok)
         sent.clear()
         fun address(n: Int) = WidgetResponse(200, """{"ok":true,"url":"https://a$n.files.1drv.com/x?tempauth=t$n","expires_in":3000,"size":40}""")
         fun piece() = WidgetBytes(206, byteArrayOf(1, 2), "bytes 10-11/40")

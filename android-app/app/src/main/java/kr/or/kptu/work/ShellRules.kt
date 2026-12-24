@@ -37,7 +37,10 @@ object ShellRules {
     val ALLOWED_ORIGINS: Set<String> = INTERNAL_HOSTS.map { "https://$it" }.toSet()
     private const val APP_PATH = "/work/app/"
 
-    /** 로그인·캘린더 복귀에서 웹으로 넘기는 값. 토큰 원문(access_token 등)은 넘기지 않는다. */
+    /**
+     * 로그인·캘린더 복귀에서 웹으로 넘기는 값. 토큰 원문(access_token 등)은 넘기지 않는다.
+     * 세 칸은 웹과의 약속이다. 이름을 바꾸거나 빼지 않는다(웹은 바깥 브라우저에서 앱 판을 알 수 없다).
+     */
     val RETURN_PARAMS: List<String> = listOf("handoff", "google", "reason")
     private const val MAX_RETURN_VALUE = 4096
 
@@ -97,7 +100,7 @@ object ShellRules {
         return "https://$WEB2_HOST" + path + (u.rawQuery?.let { "?$it" } ?: "") + (u.rawFragment?.let { "#$it" } ?: "")
     }
 
-    /** 웹2 로그인 화면(/work/app/login/)인지. 웹 화면이 로그아웃 상태라 이리로 보낸 것으로 본다(위젯 로그인 대체 길). */
+    /** 웹2 로그인 화면(/work/app/login/)인지. 웹 화면이 로그아웃 상태라 이리로 보낸 것으로 본다(위젯 로그인은 앱 로그인을 안내한다). */
     fun isLoginPage(url: String?): Boolean {
         if (!isInternalApp(url)) return false
         val path = parse(url)?.rawPath ?: return false

@@ -59,7 +59,7 @@ class BackUploadTest {
 
     private fun signIn() {
         http.answers.add(reply(200, """{"session":{"access_token":"a1","refresh_token":"r1","expires_in":3600,"user":{"id":"$user"}}}"""))
-        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789") is WidgetSession.Outcome.Ok)
+        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") is WidgetSession.Outcome.Ok)
         http.sent.clear()
     }
 
@@ -617,16 +617,19 @@ class BackUploadTest {
     }
 
     @Test
-    fun silentLoginReusesWidgetSealWithoutGoogleTab() {
+    fun silentLoginReusesWidgetSealWithoutNotice() {
         // up:login은 설계 12절 자동 로그인 길(widget:mint → 웹이 widget_seal → widget:handoff → consume)을 그대로 쓴다. 토큰은 다리 쪽 코드에 나오지 않는다.
         val main = File("src/main/java/kr/or/kptu/work/MainActivity.kt").readText()
         assertTrue(main.contains("BackUploadRules.Message.Login -> startUploadLogin()"))
         val login = main.substringAfter("private fun startUploadLogin()").substringBefore("private fun endUploadLogin(")
         assertTrue(login.contains("beginLogin()"))
         assertTrue(login.contains("askMint(ready)"))
-        for (bad in listOf("accessToken", "Authorization", "openTab", "openWidgetTab")) assertFalse(bad, login.contains(bad))
-        // 실패해도 구글 로그인 탭(대체 길)을 열지 않는다: 표시를 지우고 실패만 알린다.
-        val fallback = main.substringAfter("WidgetLoginFlow.Step.FALLBACK -> {").substringBefore("WidgetLoginFlow.Step.IDLE ->")
-        assertTrue(fallback.indexOf("uploadLogin") in 0 until fallback.indexOf("openWidgetTab()"))
+        for (bad in listOf("accessToken", "Authorization", "openTab", "Toast")) assertFalse(bad, login.contains(bad))
+        // 실패하거나 웹 화면이 로그아웃이어도 안내·알림 없이 표시를 지우고 실패만 알린다(안내 묶음보다 먼저 끝낸다).
+        val step = main.substringAfter("private fun onWidgetAuto(event: WidgetLoginFlow.Event): Boolean {").substringBefore("private fun widgetLoginFailed()")
+        val quiet = step.indexOf("if (uploadLogin && (failed || next == WidgetLoginFlow.Step.NEED_LOGIN))")
+        assertTrue(quiet >= 0)
+        assertTrue(step.indexOf("endUploadLogin(false)") in quiet until step.indexOf("Toast"))
+        assertTrue(step.indexOf("return true") in quiet until step.indexOf("Toast"))
     }
 }

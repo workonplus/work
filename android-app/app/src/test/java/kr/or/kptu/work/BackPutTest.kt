@@ -452,7 +452,7 @@ class BackPutTest {
             override fun clear() { v = null }
         }
         val session = WidgetSession(http, vault) { clock }
-        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789") is WidgetSession.Outcome.Ok)
+        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") is WidgetSession.Outcome.Ok)
         sent.clear()
         val j = "aaaaaaaa-bbbb-4ccc-8ddd-000000000001"
         answers.add(WidgetResponse(401, ""))
