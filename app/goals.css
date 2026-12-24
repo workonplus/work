@@ -133,7 +133,7 @@
 .gl-sheet .gl-chips{ flex:1 1 0; display:flex; flex-wrap:wrap; gap:0 2px; min-width:0; }
 .gl-sheet .gl-acts{ display:flex; justify-content:flex-end; align-items:center; gap:6px; margin-top:12px; padding:0 6px; }
 .gl-sheet .gl-acts .gl-left{ margin-right:auto; }
-.gl-sheet .gl-sc5{ display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:8px 0; padding:0 6px; }
+.gl-sheet .gl-sc5{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin:8px 0; padding:0 6px; }
 .gl-sheet .gl-sc5 label{ display:flex; flex-direction:column; gap:3px; margin:0; font-size:var(--ds-tab-text); font-weight:var(--ds-weight-regular); color:var(--kptu-muted); }
 .gl-sheet .gl-sc5 input{ width:100%; text-align:right; }
 .gl-sheet .gl-pick-list{ max-height:50dvh; overflow:auto; }

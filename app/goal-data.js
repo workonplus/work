@@ -58,7 +58,7 @@ export async function readNoteTitles(ids, rt = window.KPTURuntime) {
   const ws = wsOf(rt), list = [...new Set(ids)].filter(id => /^[0-9a-f-]{36}$/i.test(id)).slice(0, 60);
   if (!ws || !list.length) return new Map();
   try {
-    const rows = await rt.api(`/rest/v1/app_notes?workspace_id=eq.${enc(ws)}&id=in.(${list.join(',')})&select=id,title,raw_text&limit=60`, {singleFlight: false});
-    return new Map((Array.isArray(rows) ? rows : []).map(n => [n.id, String(n.title || '').trim() || String(n.raw_text || '').trim().split('\n')[0].slice(0, 60) || '제목 없는 노트']));
+    const rows = await rt.api(`/rest/v1/app_notes?workspace_id=eq.${enc(ws)}&kind=eq.note&id=in.(${list.join(',')})&select=id,title&limit=60`, {singleFlight: false});
+    return new Map((Array.isArray(rows) ? rows : []).map(n => [n.id, String(n.title || '').trim() || '제목 없는 노트']));
   } catch { return new Map(); }
 }
