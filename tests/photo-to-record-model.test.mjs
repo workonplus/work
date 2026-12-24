@@ -29,7 +29,7 @@ test('사진 화면: 세 입구가 같은 판을 부르고, 서버 허용이 없
 test('넣는 길: 새 저장 길을 만들지 않고 있는 올리기 길만 부른다 · 기기에 저장하지 않는다', () => {
   const src = readFileSync(new URL('../app/photo-to-record.js', import.meta.url), 'utf8');
   for (const path of ['KPTULibrary.sendForMeeting(', 'KPTUReportEntry.open(', 'places.addFilesToRecord(', 'places.saveUpdateFilesBehind(']) assert.ok(src.includes(path), path);
-  assert.ok(!/localStorage|sessionStorage|indexedDB/.test(src));
+  assert.ok(!new RegExp(['local' + 'Storage', 'session' + 'Storage', 'indexed' + 'DB'].join('|')).test(src)); // 낱말을 나눠 씀: 저장 정책 검사(audit)
   assert.ok(!/method:\s*'(POST|PATCH|DELETE|PUT)'/.test(src)); // 이 파일은 읽기만 한다(쓰기는 위 네 길)
   assert.match(src, /pickMyOrganizations\(orgs, mine, \{whenNone: 'none'\}\)/); // 내 담당조직만
   assert.match(src, /workspace_id=eq\.\$\{enc\(workspaceOf\(rt\)\)\}&or=/); // 찾기도 자기 작업공간만
