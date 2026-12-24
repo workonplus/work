@@ -73,6 +73,8 @@ jobs:
               'tests/app-e2e/project-pc-split.spec.mjs':[r'^\s*'+re.escape("expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.includes('project-last')))).toEqual([]);")+r'\s*$'],
               # QA-미완점검(S47-54) 정적 시험: 로그아웃이 runtime-client.js에서 세션 저장 이름을 지우는지 원문을 읽어 확인한다(저장 사용 없음).
               'tests/security/session-key-owner.test.mjs':[r'^\s*'+re.escape("assert.match(runtime,/else localStorage\\.removeItem\\(config\\.sessionKey\\);/);")+r'\s*$'],
+              # 텔레그램 봇 명령 규칙이 기기 저장을 쓰지 않는지 보는 시험의 낱말 목록 한 줄(저장하지 않는다).
+              'tests/tg-bot-commands.test.mjs':[r'^\s*'+re.escape("for (const bad of ['fetch(', 'Deno.', 'console.', 'process.', 'localStorage', 'new Date()']) assert.ok(!src.includes(bad), bad);")+r'\s*$'],
               'app/suborganizations.js':[r'SO_SESSION'],
               # config.loginKey: 로그인 상태 — 이 브라우저가 시작한 로그인의 한 번짜리 짝 값(PKCE, 10분, 내용 없음). 한 번 쓰거나 로그아웃하면 지운다.
               'app/runtime-client.js':[r'config\.sessionKey',r'config\.loginKey',r'OWNER_CACHE_PREFIX'],
