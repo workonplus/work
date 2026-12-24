@@ -22,7 +22,6 @@ import { connectNoteFor, connectText } from './connect-note.mjs'; // S62-16 TASK
 import { noteChecked, noteUnchecked, checkPopAttr } from './check-motion.js'; // UI-누름움직임: 방금 끝낸 할 일의 체크 움직임(모든 목록 공용)
 import { bindRowSwipe, PICK, EDIT, DELETE } from './row-swipe.js';
 import { selectKeyAction, renameTarget, TYPING } from './select-keys.js'; // 요청 4386 C: 할 일 PC 여러 개 고르기(표준 S2~S5·K1·K2)
-import { bindMarquee } from './marquee-select.js';
 import { anyMouse } from './input-kind.mjs';
 import { mountAreaOrgLines, loadUsedKeys } from './area-org-picker.js';
 import { orgWriteInFor } from './feed-link.js'; // S61-52: 조직 줄 [직접 쓰기] // S52-01: 사업영역·조직 두 줄 + 누르면 고르기 창
@@ -655,8 +654,9 @@ function bindTaskPick(body){
     if(action==='rename'){const id=renameTarget(taskSwipe.picked(),cursor),task=id&&lastTasks.find(x=>x.id===id);if(!task)return;e.preventDefault();taskSwipe.stopPicking();const pc=pcColumns()&&!unlinkedOnly;void Promise.resolve(openEditor(task,{docked:pc,picked:pc})).then(()=>{const f=document.querySelector('#gtEditTitle');f?.focus({preventScroll:true});f?.select?.()})}
   });
   const area=document.querySelector('#tasksView');
-  bindMarquee(area,{enabled:()=>tasksViewShown()&&pcColumns()&&!unlinkedOnly&&anyMouse(),blank:t=>!t.closest('button,input,select,textarea,a,summary,label,[contenteditable],.gt-row,#gtDetailPane,#gtTaskModal,.row-swipe-pickbar,.split-resize,[data-split-resize]'),
-    items:()=>[...body.querySelectorAll('.gt-row[data-google-task]')].filter(shown),keyOf:el=>el.dataset.googleTask,live:()=>body,anchor:()=>body,begin:add=>(add?taskSwipe.picked():[]),onChange:set=>taskSwipe.setPicked([...set])});
+  // 사각형 부품(과 그 모양 파일)은 마우스가 있는 넓은 화면에서만 받는다 — 할 일 줄을 쓰는 다른 화면(사업·회의)의 첫 그리기에 싣지 않는다.
+  if(anyMouse())void import('./marquee-select.js').then(({bindMarquee})=>bindMarquee(area,{enabled:()=>tasksViewShown()&&pcColumns()&&!unlinkedOnly&&anyMouse(),blank:t=>!t.closest('button,input,select,textarea,a,summary,label,[contenteditable],.gt-row,#gtDetailPane,#gtTaskModal,.row-swipe-pickbar,.split-resize,[data-split-resize]'),
+    items:()=>[...body.querySelectorAll('.gt-row[data-google-task]')].filter(shown),keyOf:el=>el.dataset.googleTask,live:()=>body,anchor:()=>body,begin:add=>(add?taskSwipe.picked():[]),onChange:set=>taskSwipe.setPicked([...set])})).catch(()=>{});
 }
 
 const DELETE_DELAY_MS=5000;
