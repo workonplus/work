@@ -39,6 +39,14 @@ const linkTargets=`
     using (private.app_is_workspace_owner(workspace_id)) with check (private.app_is_workspace_owner(workspace_id));
   create policy folders_owner_all on public.app_library_folders for all to authenticated
     using (private.app_is_workspace_owner(workspace_id)) with check (private.app_is_workspace_owner(workspace_id));`;
+// 질의마다 한 번만 묻는 주인·기능 확인(20261219060000이 만든 것과 같은 모양). 운영자 표가 생긴 뒤에 만든다.
+const onceHelpers=`
+  create function private.app_my_owner_workspaces() returns setof uuid language sql stable security definer set search_path='' as $$
+   select wm.workspace_id from public.app_workspace_members wm where wm.user_id=(select auth.uid()) and wm.role='owner' $$;
+  create function private.app_my_feature_workspaces(p_feature text) returns setof uuid language sql stable security definer set search_path='' as $$
+   select f.workspace_id from public.app_operator_features f where f.feature=p_feature and f.workspace_id in (select private.app_my_owner_workspaces()) $$;
+  revoke all on function private.app_my_owner_workspaces() from public; revoke all on function private.app_my_feature_workspaces(text) from public;
+  grant execute on function private.app_my_owner_workspaces() to authenticated,service_role; grant execute on function private.app_my_feature_workspaces(text) to authenticated;`;
 // 앞앞 단계 photo_people(20261212040000)가 남기는 운영자 표 모양.
 const photoPeopleState=`
   alter table public.app_operator_features drop constraint app_operator_features_feature_check;
@@ -53,7 +61,7 @@ test('bargaining hints db: plan, apply, server-only save into an empty date fiel
  let pool;
  try{
   await cluster.initialise();await cluster.start();pool=trackPool(new pg.Pool({host:'127.0.0.1',port,user:'postgres',password,database:'postgres',ssl:false}));
-  await pool.query(fixture);await pool.query(prerequisites);await pool.query(blogPrerequisites);await pool.query(linkTargets);await pool.query(photoPeopleState);
+  await pool.query(fixture);await pool.query(prerequisites);await pool.query(blogPrerequisites);await pool.query(linkTargets);await pool.query(photoPeopleState);await pool.query(onceHelpers);
   await pool.query(await read('supabase/migrations/20261214100000_bargaining_cases.sql'));
   const migration=await read('supabase/migrations/'+stem+'.sql');
   const [precheck,postcheck,snapshot,rollbackSQL,summary]=await Promise.all(['precheck.sql','postcheck.sql','snapshot.sql','rollback.sql','summary.md'].map(k=>read('docs/'+stem+'.'+k)));

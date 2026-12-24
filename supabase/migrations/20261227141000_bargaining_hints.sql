@@ -7,6 +7,7 @@ begin;
 --   새 표 public.app_bargaining_hints: 교섭 건·칸 이름(날짜 칸 여섯 가운데 하나)·제안 날짜·근거 한 줄(200자)·출처(telegram|call, 수집 묶음 참조)·
 --     상태(open 묻는 중 / applied 넣음 / rejected 아님). 대화 원문 칸이 없다. 같은 건·같은 칸·같은 날짜는 한 번만(아님이라 한 것을 다시 묻지 않음).
 --   RLS 켬. 정책: 소유자 읽기·소유자 고치기(authenticated만) + restrictive(기능 bargaining 그리고 출처의 운영자 기능 calls|telegram).
+--     읽기 조건(USING)은 질의마다 한 번만 묻는 꼴(private.app_my_owner_workspaces·app_my_feature_workspaces, 20261219060000) — 뜻은 주인·기능 확인 그대로.
 --   authenticated: 읽기 + status·decided_at·updated_at 고치기만(넣기·지우기 없음). service_role: 표 권한 없음(아래 함수로만 넣음).
 --   public.app_bargaining_hints_save(uuid, jsonb)   — Edge(서버 키)만. 기능 둘이 켜진 작업공간에서, 그 조직의 진행 중인 교섭 건(가장 최근 수정) 하나의 그 칸이 비어 있을 때만 후보를 넣는다.
 --   public.app_bargaining_hints_ready(uuid)         — Edge(서버 키)만. 후보를 찾아 볼 작업공간인지(기능 둘 + 진행 중인 건이 있는 조직 id). 아니면 AI 재료에 넣지 않게.
@@ -25,6 +26,8 @@ begin
      or to_regclass('public.app_bargaining_cases') is null or to_regclass('public.app_operator_features') is null
      or to_regprocedure('private.app_workspace_has_feature(uuid,text)') is null
      or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_is_workspace_owner(uuid)') and prosecdef)
+     or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_my_owner_workspaces()') and prosecdef and proretset)
+     or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_my_feature_workspaces(text)') and prosecdef and proretset)
      or (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'app_bargaining_cases' and data_type = 'date'
            and column_name in ('demand_sent_on', 'first_session_on', 'broke_off_on', 'strike_right_on', 'tentative_on', 'signed_on')) <> 6
      or not has_column_privilege('authenticated', 'public.app_bargaining_cases', 'tentative_on', 'update')
@@ -63,12 +66,13 @@ create index app_bargaining_hints_open_idx on public.app_bargaining_hints (works
 alter table public.app_bargaining_hints enable row level security;
 revoke all on table public.app_bargaining_hints from public, anon, authenticated, service_role;
 create policy app_bargaining_hints_owner_select on public.app_bargaining_hints
-  for select to authenticated using (private.app_is_workspace_owner(workspace_id));
+  for select to authenticated using (workspace_id = any (array(select private.app_my_owner_workspaces())));
 create policy app_bargaining_hints_owner_update on public.app_bargaining_hints
-  for update to authenticated using (private.app_is_workspace_owner(workspace_id)) with check (private.app_is_workspace_owner(workspace_id));
+  for update to authenticated using (workspace_id = any (array(select private.app_my_owner_workspaces()))) with check (private.app_is_workspace_owner(workspace_id));
 create policy app_bargaining_hints_feature on public.app_bargaining_hints as restrictive for all to authenticated
-  using (private.app_workspace_has_feature(workspace_id, 'bargaining')
-     and private.app_workspace_has_feature(workspace_id, case origin when 'call' then 'calls' else 'telegram' end))
+  using (workspace_id = any (array(select private.app_my_feature_workspaces('bargaining')))
+     and case origin when 'call' then workspace_id = any (array(select private.app_my_feature_workspaces('calls')))
+         else workspace_id = any (array(select private.app_my_feature_workspaces('telegram'))) end)
   with check (private.app_workspace_has_feature(workspace_id, 'bargaining')
      and private.app_workspace_has_feature(workspace_id, case origin when 'call' then 'calls' else 'telegram' end));
 grant select on table public.app_bargaining_hints to authenticated;
