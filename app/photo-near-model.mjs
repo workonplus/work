@@ -1,9 +1,11 @@
 // PHOTO-더하기 P5(요청 4180번 ①-6, 고른 모양 docs/design/approved/photo-more.md B①): 사진 크게 보기 '그 무렵' 한 줄의 계산 한 곳.
 // 찍은 날의 일정·사업 보고·조직 기록·하루 기록을 찍은 시각에 가까운 순서로 줄 세운다(시각이 없는 것 — 종일 일정·하루 기록 — 은 뒤).
 // 화면에 보이는 것은 시각·종류·제목 한 줄뿐이고, 사진·위치·본문은 쓰지 않는다. 저장 없음(읽기만).
+import {word} from './brand/brand.mjs';
 export const NEAR_MAX = 8;
 export const NEAR_WORD = '그 무렵';
-export const NEAR_KIND = Object.freeze({event: '일정', meeting: '사업 보고', org: '조직 기록', day: '하루 기록'});
+// 종류 이름: 사업 보고·조직 기록은 사람마다 고친 이름(word)을 따른다.
+export const nearKind = kind => (kind === 'event' ? '일정' : kind === 'meeting' ? word('사업 보고') : kind === 'org' ? word('조직 기록') : kind === 'day' ? '하루 기록' : '');
 const one = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const ms = v => { const t = Date.parse(v); return Number.isFinite(t) ? t : null; };
 
@@ -32,7 +34,7 @@ export function nearRows(got, {takenAt = '', clock = () => ''} = {}) {
   return rows.map((r, i) => ({r, i})).sort((a, b) => far(a.r) - far(b.r) || a.i - b.i).slice(0, NEAR_MAX).map(({r}) => r);
 }
 // 한 줄 글: '14:00 · 사업 보고 · 가상지부 간담회'(없는 칸은 뺀다).
-export const nearText = row => (row ? [row.time, NEAR_KIND[row.kind] || '', row.title].filter(Boolean).join(' · ') : '');
+export const nearText = row => (row ? [row.time, nearKind(row.kind), row.title].filter(Boolean).join(' · ') : '');
 // 줄 넘기기: 끝에서 멈춘다(돌지 않음).
 export const nearStep = (at, count, dir) => Math.max(0, Math.min(Math.max(0, count - 1), at + (dir < 0 ? -1 : 1)));
 // 목록이 같은지(같은 날 같은 기록이면 글을 다시 그리지 않는다).

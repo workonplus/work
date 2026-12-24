@@ -112,9 +112,9 @@ export const stripPrio = (d, dir = 1) => stripPrioOf(d, dir);
 // PHOTO-더하기 P5 '그 무렵' 줄(요청 4180번 ①-6, 고른 모양 B①): 부르는 화면이 near({rows(item), open(row, item)})를 주면 사진 칸 바로 아래 한 줄.
 // 자리(높이)는 열 때부터 늘 잡아 두고 글만 바꾼다(기록이 늦게 와도 사진이 밀리지 않음). 사진 칸 밖 형제라 사진 넘기기·별표·닫기 손동작과 겹치지 않는다.
 // 줄 위 좌우 밀기·‹ ›·(줄에 초점이 있을 때) ←/→ = 앞뒤 기록, 누르기·Enter = 그 기록으로(크게 보기는 닫는다). 저절로 돌지 않는다.
-const NEAR_HTML = '<div class="diary-viewer-near" data-strip-near><button type="button" class="diary-viewer-near-step" data-strip-near-step="-1" aria-label="이전 기록" hidden>‹</button>'
-  + '<button type="button" class="diary-viewer-near-row" data-strip-near-open hidden><span class="diary-viewer-near-word"></span><span class="diary-viewer-near-text" data-strip-near-text></span></button>'
-  + '<span class="diary-viewer-near-count" data-strip-near-count aria-hidden="true"></span><button type="button" class="diary-viewer-near-step" data-strip-near-step="1" aria-label="다음 기록" hidden>›</button></div>';
+const NEAR_HTML = '<div class="diary-viewer-near" data-strip-near><button type="button" class="icon-btn diary-viewer-near-step" data-strip-near-step="-1" aria-label="이전 기록" hidden>‹</button>'
+  + '<button type="button" class="row-act diary-viewer-near-row" data-strip-near-open hidden><span class="diary-viewer-near-word"></span><span class="diary-viewer-near-text" data-strip-near-text></span></button>'
+  + '<span class="diary-viewer-near-count" data-strip-near-count aria-hidden="true"></span><button type="button" class="icon-btn diary-viewer-near-step" data-strip-near-step="1" aria-label="다음 기록" hidden>›</button></div>';
 export function openPhotoStrip(opts) {
   const {host, list, index, title, layerName = 'diary-photo', element, label, when, caption = () => '', info, original, isStarred, toggleStar,
     deletable, take, restore, commit, errorText = (error, act = 'delete') => stripFailText(act), onError, onClose, play = null, download = null, badge = () => '', hires = null,
