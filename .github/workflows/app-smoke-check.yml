@@ -1279,7 +1279,7 @@ jobs:
         run: node --test tests/review-day-model.test.mjs
 
       - name: Check repeat tracks model (HAB-홈 요청 4184 — due today n/m, streak, week counts, month grid, create form rules)
-        run: node --test tests/repeat-model.test.mjs tests/repeat-steps-model.test.mjs
+        run: node --test tests/repeat-model.test.mjs tests/repeat-steps-model.test.mjs tests/repeat-runs-model.test.mjs
 
       - name: 습관 이름 바꾸기·본보기 시험 (요청 #4312)
         run: node --test tests/habit-words.test.mjs

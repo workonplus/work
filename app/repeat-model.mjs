@@ -245,6 +245,8 @@ export function trackDraft({name, shape = 'check', cadence, perWeek, weekdays, f
     if (g.error) return {error: g.error};
     if (g.goal) out.fields = {goal: g.goal};
   }
+  // HLTH-달리기(요청 4321번): 거리 습관의 '폰에서 달리기 받기' 표시(fields.phone_run)는 설정을 저장해도 그대로 둔다(켜기는 카드의 [가져오기]).
+  if (shape === 'distance' && fields?.phone_run === true) out.fields = {phone_run: true};
   if (shape === 'check' && fields) {
     const f = {};
     for (const k of FIELD_KEYS) if (fields[k] != null && fields[k] !== false) {
