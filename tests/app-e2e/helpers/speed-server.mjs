@@ -5,7 +5,8 @@ export const SPEED_SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 export const SPEED_USER = {id: 'speed-user', email: 'qa@example.org', user_metadata: {display_name: '속도'}};
 export const SPEED_WS = {id: 'speed-ws', slug: 'speed', name: '웹2'};
 export const SPEED_DELAYS = {calendarEvents: 1200, calendarStatus: 800, tasks: 1000, edge: 300, rest: 250, auth: 100};
-import { realTables, selectRows, photoAnswer, cloudAnswer, cloudRows } from './speed-real-data.mjs';
+import { fakePage } from './cloud-page-fake.mjs';
+import { realTables, selectRows, stampLists, photoAnswer, cloudAnswer, cloudRows } from './speed-real-data.mjs';
 const DAY = 86400000;
 export const kstDay = (offset = 0) => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
 const at = (offset, hour) => new Date(Date.parse(kstDay(offset) + 'T00:00:00+09:00') + hour * 3600000).toISOString();
@@ -18,24 +19,44 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // 가로채기는 Playwright page.route가 아니라 CDP Fetch로 한다: page.route를 하나라도 걸면 Playwright가 브라우저 파일 캐시를 끈다.
 // 그러면 '평소 다시 켜기'(앱 파일이 캐시에 있음)를 잴 수 없다. Fetch는 Supabase 주소만 잡고 앱 파일 캐시는 그대로 둔다.
-export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false} = {}) {
+// 나가는 데이터 재기(요청 #4954, docs/design/egress-budget.md): 답 본문 바이트를 묶음별로 더한다.
+// 묶음 = 표 이름·함수 이름(rpc/…, functions/…). 노트 표는 종류별로 나눈다(app_notes:note·app_notes:basket, 종류 없이 id로 읽으면 app_notes:id).
+export function egressGroup(address) {
+  const url = new URL(address), path = url.pathname.replace(/^\/(rest|auth)\/v1\//, (_, kind) => kind === 'auth' ? 'auth/' : '').replace(/^\/functions\/v1\//, 'functions/');
+  if (path === 'app_meetings') return /^id,workspace_id,/.test(url.searchParams.get('select') || '') ? 'app_meetings:list' : path;
+  if (path !== 'app_notes') return path;
+  const kind = /^eq\.(\w+)$/.exec(url.searchParams.get('kind') || '')?.[1];
+  return 'app_notes:' + (kind || 'id');
+}
+// marks: 목록 판(app_list_stamp·<표>_mark)을 아는 서버로 답한다(끄면 그 전 서버).
+// realFor: 자료를 바꿔 끼울 때 (작업공간 id, 사람 id) → 표들(기본 realTables, 바이트 예산은 budgetTables).
+export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables, marks = false} = {}) {
   // real: '운영과 비슷한' 자료 양과 사진·드라이브 연결까지(speed-real-data.mjs). 끄면 예전처럼 거의 빈 계정이다.
-  const state = {counts: {}};
-  const tables = real ? realTables(SPEED_WS.id, SPEED_USER.id) : null;
+  // counts: 주소별 요청 수(처음부터 끝까지). take(): 지난번 뒤로 나간 묶음별 {counts, bytes}를 돌려주고 비운다. pending: 답을 기다리는 요청 수. last: 마지막 답 시각.
+  let span = {counts: {}, bytes: {}};
+  const state = {counts: {}, pending: 0, last: Date.now(), take() { const got = span; span = {counts: {}, bytes: {}}; return got; }};
+  // tables: 다른 기기에서 바뀐 것을 흉내 낼 때 시험이 직접 고친다. gate(요청 주소, 몸): 답하기 직전에 기다리게 하거나(약속) 'cut'을 주면 망이 끊긴 것처럼 끝낸다.
+  const tables = state.tables = real ? realFor(SPEED_WS.id, SPEED_USER.id) : null;
   const bodyOf = request => { try { return JSON.parse(request.postData || 'null'); } catch { return null; } };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Fetch.enable', {patterns: [{urlPattern: `${SPEED_SB}/*`, requestStage: 'Request'}, ...(real ? [{urlPattern: 'https://od-thumb.example.test/*', requestStage: 'Request'}] : [])]});
   const CORS = [{name: 'access-control-allow-origin', value: '*'}, {name: 'access-control-allow-headers', value: '*'}, {name: 'access-control-allow-methods', value: 'GET,POST,PATCH,DELETE,OPTIONS'}];
-  const reply = (requestId, data, status = 200) => cdp.send('Fetch.fulfillRequest', {requestId, responseCode: status,
-    responseHeaders: [{name: 'content-type', value: 'application/json'}, ...CORS], body: Buffer.from(JSON.stringify(data ?? null)).toString('base64')}).catch(() => {});
+  const reply = (requestId, address, data, status = 200) => {
+    const body = Buffer.from(JSON.stringify(data ?? null)), group = egressGroup(address);
+    span.counts[group] = (span.counts[group] || 0) + 1; span.bytes[group] = (span.bytes[group] || 0) + body.byteLength;
+    state.pending--; state.last = Date.now();
+    return cdp.send('Fetch.fulfillRequest', {requestId, responseCode: status, responseHeaders: [{name: 'content-type', value: 'application/json'}, ...CORS], body: body.toString('base64')}).catch(() => {});
+  };
   cdp.on('Fetch.requestPaused', async ({requestId, request}) => {
     // 작은 그림 자리(원드라이브가 주는 주소 흉내): 1×1 그림.
     if (request.url.startsWith('https://od-thumb.example.test/')) return cdp.send('Fetch.fulfillRequest', {requestId, responseCode: 200, responseHeaders: [{name: 'content-type', value: 'image/png'}, ...CORS], body: PIXEL}).catch(() => {});
     const url = new URL(request.url), path = url.pathname, method = request.method;
     const action = url.searchParams.get('action') || '';
     if (method === 'OPTIONS') return cdp.send('Fetch.fulfillRequest', {requestId, responseCode: 204, responseHeaders: CORS}).catch(() => {});
-    const ok = data => reply(requestId, data);
+    const ok = data => reply(requestId, request.url, data);
+    state.pending++;
     state.counts[path] = (state.counts[path] || 0) + 1;
+    if (state.gate && await state.gate(url, bodyOf(request)) === 'cut') { state.pending--; return cdp.send('Fetch.failRequest', {requestId, errorReason: 'InternetDisconnected'}).catch(() => {}); }
     if (path.startsWith('/auth/v1/')) {
       await wait(delays.auth);
       if (path === '/auth/v1/token') return ok({access_token: 'speed-access', refresh_token: 'speed-refresh', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, token_type: 'bearer', user: SPEED_USER});
@@ -62,13 +83,15 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
     }
     if (path.startsWith('/functions/v1/')) { await wait(delays.edge); return ok({}); }
     if (real && path === '/rest/v1/rpc/app_cloud_list') { await wait(delays.cloudList); return ok(cloudRows(bodyOf(request))); }
+    if (real && path === '/rest/v1/rpc/app_cloud_list_page') { await wait(delays.cloudList); return ok(fakePage(cloudRows(bodyOf(request)), bodyOf(request))); }
     await wait(delays.rest);
     if (path === '/rest/v1/app_workspace_members') return ok([{workspace_id: SPEED_WS.id, user_id: SPEED_USER.id, role: 'owner', workspace: SPEED_WS}]);
     if (path === '/rest/v1/app_workspaces') return ok([SPEED_WS]);
     if (path === '/rest/v1/app_profiles') return ok([{user_id: SPEED_USER.id, display_name: '속도'}]);
     if (path === '/rest/v1/rpc/app_my_features') return ok(features);
+    if (real && marks && path === '/rest/v1/rpc/app_list_stamp') return ok(stampLists(tables, bodyOf(request)?.p_lists));
     if (path.startsWith('/rest/v1/rpc/')) return ok(null);
-    if (real && path.startsWith('/rest/v1/') && method === 'GET') { const rows = selectRows(tables, path.slice(9), url.searchParams); if (rows) return ok(rows); }
+    if (real && path.startsWith('/rest/v1/') && method === 'GET') { const rows = selectRows(tables, path.slice(9), url.searchParams, {marks}); if (rows) return ok(rows); }
     if (path.startsWith('/rest/v1/')) return ok([]);
     return ok({});
   });

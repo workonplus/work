@@ -40,7 +40,7 @@ test('소스 목록은 뿌리만 적는다(사슬은 빌드가 채움)', () => {
 });
 
 test('기능 모듈 미리 받기는 로그인 확인 뒤에만', () => {
-  const authOnly = new Set(['auth-handoff-client.js', 'auth-bootstrap.js', 'auth-service.js']);
+  const authOnly = new Set(['auth-bootstrap.js', 'auth-service.js']);
   const gate = loader.indexOf('if(!authenticated)');
   assert.ok(gate > 0);
   for (const {at, files} of lists) if (at < gate) for (const file of files) {
@@ -78,7 +78,7 @@ test('P5-b: 사업 보고 전용 묶음은 team.js 정적 사슬 밖, 사업 보
   // 사업 보고 자료 읽기와 함께 묶음을 기다린다(그리기 전), 연결 다시 읽기도 묶음을 먼저 부른다.
   // V93-PF1: 묶음 약속(kitRead)을 먼저 걸고 목록 읽기와 같이 기다린다(보고 연결·회의명 묶음 읽기는 그 앞에서 함께 보냄).
   assert.match(team, /const kitRead=reportKit\(\);/);
-  assert.match(team, /readDocuments\(api,wid\),\s*kitRead,\s*fetchAreaTree\(\)\s*\]\);/); // RULE-한번에그리기: 사업영역 나무도 같은 기다림
+  assert.match(team, /readDocuments\(api,wid,\{onFresh\}\),\s*kitRead,\s*fetchAreaTree\(\)\s*\]\);/); // RULE-한번에그리기: 사업영역 나무도 같은 기다림
   assert.match(team, /async function loadReportLinks\(early\)\{\s*try\{await reportKit\(\)\}/);
   // 묶음 전에는 사업 보고 화면을 그리지 않는다(그리는 주인 renderMeetings 하나는 그대로).
   assert.match(team, /function renderMeetings\(opts\)\{const box=\$\('#meetingList'\);if\(!box\|\|!reportKitLoaded\)return;/);

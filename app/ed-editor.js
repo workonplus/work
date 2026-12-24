@@ -60,7 +60,10 @@ import {visibleRoom} from './anchored-popup.js';
 import {noteLinkHref} from './note-link-model.mjs';
 import {TEXT_STYLES, DEFAULT_BODY, BODY_STYLES, TEXT_COLORS, HIGHLIGHTS, LIMITS, PHOTO_ROW_MAX, PHOTO_TILE_MIN, PHOTO_TILE_MAX, PHOTO_STACK_LINES, leadShape, stackLines, fitRowWidths, fileSizeText, cleanDoc, emptyDoc, safeHref, nextCircled, CHECK_MARKER,
   circled, PHOTO_W_MIN, PHOTO_W_MAX, PHOTO_WHOLE_MIN, PHOTO_WHOLE_MAX, widthsOfRow, tableLayout, scaleWidths, stepWidths, evenWidths, BULLET_MARKERS, ORDER_MARKERS, autoMarker, bulletGlyph, orderedLabel, COLS_SPLIT_MIN, COLS_SPLIT_MAX, COLS_SPLIT_DEFAULT,
-  RECORD_NODES, recordNodesOf, keepRecordNodes, TOGGLE_DEPTH_MAX, QUOTE_ID} from './ed-schema.mjs';
+  RECORD_NODES, recordNodesOf, keepRecordNodes, TOGGLE_DEPTH_MAX, QUOTE_ID, EMBED_TEXT, EMBED_KINDS, calendarOf} from './ed-schema.mjs';
+import {calendarText} from './note-calendar-text.mjs';
+import {calendarRoom} from './note-calendar-model.mjs';
+import {kindTagHtml} from './link-kinds.mjs';
 import {renderDoc} from './ed-render.mjs';
 import {seoulToday, newRecordId, addLineIndex, datePlace} from './record-line-model.mjs';
 import {looksLikeMarkdown} from './note-markdown.mjs';
@@ -108,7 +111,7 @@ const nameFrom = (el, prefix, list) => { const m = new RegExp(`\\b${prefix}-([a-
 const newQuoteId = () => { const b = new Uint8Array(12); crypto.getRandomValues(b); return 'q' + [...b].map(x => (x % 36).toString(36)).join(''); };
 // NTB2: 하위 노트 블록 복사 글자(toDOM)가 쓸 제목 — 그린 블록(subnoteView)이 적어 둔다.
 const SUBNOTE_TITLES = new Map();
-function buildSchema(pm) {
+export function buildSchema(pm) { // 시험(tests/ed-editor.test.mjs)도 이 스키마로 문서를 연다
   const tables = pm.tableNodes({tableGroup: 'block', cellContent: 'block+', cellAttributes: {}});
   // 글 폭 넘게 보기(이슈 3698) · 들여쓰기(이슈 3718, 문단·제목과 같은 1–8단계). 복사·붙여넣기에서도 단계가 따라가도록 DOM 쪽에도 싣는다.
   tables.table = {...tables.table, attrs: {wide: {default: null}, indent: {default: 0}},
@@ -172,6 +175,12 @@ function buildSchema(pm) {
       horizontal_rule: {group: 'block', parseDOM: [{tag: 'hr'}], toDOM: () => ['hr', {class: 'ed-hr'}]},
       // 세로 구분선(S87-04): 읽기·공유와 같은 모양(div.ed-vr). 칸 없는 낱개 블록이라 구분선처럼 고르고 지운다.
       vertical_rule: {group: 'block', parseDOM: [{tag: 'div.ed-vr'}], toDOM: () => ['div', {class: 'ed-vr', role: 'separator', 'aria-orientation': 'vertical'}]},
+      // 노트 달력 블록(요청 4349): 설정만 든 한 칸(일정은 calendarView가 그때그때 읽는다). 맨 위 단에만. 복사하면 보기·기간 글자가 함께 가고,
+      // 편집기에 붙이면 다시 달력이 된다 — 고른 캘린더 키는 복사 자료에 싣지 않아 붙인 달력은 전체 캘린더로 보인다.
+      calendar: {group: 'top', atom: true, selectable: true, draggable: true,
+        attrs: {view: {default: 'month'}, anchor: {default: 'today'}, cals: {default: 'all'}, weekShape: {default: 'row'}, open: {default: false}},
+        parseDOM: [{tag: 'div[data-ed-calendar]', getAttrs: el => calendarOf({type: 'calendar', attrs: {view: el.dataset.edCalendar, anchor: el.dataset.anchor, weekShape: el.dataset.shape, open: el.dataset.open === '1'}}).attrs}],
+        toDOM: n => ['div', {'data-ed-calendar': n.attrs.view, 'data-anchor': n.attrs.anchor, 'data-shape': n.attrs.weekShape, ...(n.attrs.open ? {'data-open': '1'} : {})}, calendarText(n.attrs)]},
       // 좌우 칸(NOTE-칸세로선, 요청 3681): 왼쪽·오른쪽 칸 둘과 그 사이 세로 구분선. split = 왼쪽 몫(%), 없으면 반반. 편집기에서는 colsView가 선 끌기를 더한다.
       columns: {group: 'top', content: 'column column', isolating: true, attrs: {split: {default: null}},
         parseDOM: [{tag: 'div.ed-cols', contentElement: '.ed-cols-in', getAttrs: el => ({split: colsSplitOf(parseFloat(el.style.getPropertyValue('--ed-split')))})}],
@@ -197,6 +206,9 @@ function buildSchema(pm) {
       // (같은 노트에 붙인 링크 줄은 다시 열 때 블록으로 보인다 — note-subnote-model.mjs linkLineId).
       subnote: {group: 'sub', atom: true, selectable: true, draggable: true, attrs: {id: {default: null}},
         toDOM: n => ['p', {class: `ed-p ed-${DEFAULT_BODY}`}, ['a', {href: noteLinkHref(n.attrs.id, location.href) || '#'}, SUBNOTE_TITLES.get(n.attrs.id) || '하위 노트']]},
+      // 기록 넣기 01(docs/design/note-record-embed.md 2절): 넣은 다른 기록 한 칸(종류·id만). 붙여넣기로는 만들지 않는다(복사하면 글자 한 줄).
+      record_embed: {group: 'sub', atom: true, selectable: true, draggable: true, attrs: {kind: {default: null}, id: {default: null}, look: {default: null}},
+        toDOM: () => ['p', {class: `ed-p ed-${DEFAULT_BODY}`}, EMBED_TEXT]},
       ...tables,
       text: {group: 'inline'},
       hard_break: {group: 'inline', inline: true, selectable: false, leafText: () => '\n', parseDOM: [{tag: 'br'}], toDOM: () => ['br']},
@@ -276,7 +288,7 @@ const MORE = [
   // V91-NM1(2026-12-08 사용자 "서식으로 새 노트는 없애고 노트 편집화면에서 서식 불러오기로 대체"): 이름만 [서식 불러오기]로(같은 기능).
   ['form', '서식 불러오기', '서식 불러오기'],
   // 요청 4981: '[['·'/' 없이 넣는 입구(여는 곳이 noteLinks를 줄 때만). 기록·글을 잇는 항목은 이 줄과 GROUPS 넣기·WIDE_MORE·MORE_NEEDS에 한 낱말씩 더한다.
-  ['noteLink', '노트 연결', null], ['subnote', '하위 노트', null],
+  ['noteLink', '노트 연결', null], ['subnote', '하위 노트', null], ['calendar', '달력', '달력 넣기'],
 ];
 const ALIGNS = [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽'], ['justify', '양쪽']];
 // Signs that open a row of similar signs (사용자 19:33: 비슷한 기호 펼치기). The first one is the button's own sign.
@@ -312,7 +324,7 @@ const GROUPS = [
   ['gPara', '문단 ▾', '문단 서식 선택', ['align', 'bullet', 'ordered', 'indent', 'outdent', 'quote', 'gtask']],
   // S69-98 NOTE-에버노트 ⑥: [문서 스캔] (only where the opener's photos say scan: notes) sits after [링크] — inside [넣기 ▾] on a phone, on the row on a PC (ed-toolbar-model.mjs).
   // S71-65: [서식] (only where the opener gives forms) is the last of 넣기, inside the list at every width.
-  ['gInsert', '넣기 ▾', '넣을 것 선택', ['table', 'photo', 'file', 'link', 'noteLink', 'subnote', 'scan', 'rule', 'vrule', 'nowStamp', 'plainPaste', 'form']],
+  ['gInsert', '넣기 ▾', '넣을 것 선택', ['table', 'photo', 'file', 'link', 'noteLink', 'subnote', 'calendar', 'scan', 'rule', 'vrule', 'nowStamp', 'plainPaste', 'form']],
   ['gSym', '기호 ▾', '기호 선택', ['symNote', 'symArrow', 'symCircled', 'symBracket']],
 ];
 const GROUP_KEYS = GROUPS.map(g => g[0]);
@@ -445,7 +457,7 @@ function followWindowHead(root) {
 // tabMoves: true leaves Tab / Shift+Tab to the page (the focus goes to the next box — a table cell is left and saved). Default false (indent).
 // records: NRI2 조직 노트(요청 4088) — {org:true}이면 '/' › 날짜 줄과 addRecordLine()(맨 위 [+ 기록])이 날짜 줄을 넣는다. 날짜 칩을 바꾸면 그 줄이
 //   날짜 순서 자리로 옮겨 간다(record-line-model.mjs). 없으면(다른 노트·다른 화면) 날짜 줄을 새로 만드는 길이 없다.
-export async function createDocEditor({host, value = null, onChange = null, label = '본문', placeholder = '', head = null, lead = null, photos = null, files = null, onFiles = null, onBox = null, shortcuts = false, lineWidth = false, blocks = null, slash = shortcuts, noteLinks = null, tasks = null, forms = null, pictures = null, tools: showTools = true, only = null, tabMoves = false, records = null} = {}) {
+export async function createDocEditor({host, value = null, onChange = null, label = '본문', placeholder = '', head = null, lead = null, photos = null, files = null, onFiles = null, onBox = null, shortcuts = false, lineWidth = false, blocks = null, slash = shortcuts, noteLinks = null, calendar = false, tasks = null, forms = null, pictures = null, tools: showTools = true, only = null, tabMoves = false, records = null} = {}) {
   const pm = await loadEditorLib();
   // (묶음 단추·⋯ 는 안에 보일 단추가 있을 때만 서므로 only 와 상관없이 둔다.)
   const shown = key => !only || only.includes(key) || GROUP_KEYS.includes(key) || key === 'gMore';
@@ -505,7 +517,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   wideIcon(buttons.align, alignIcon('left'));
   wideIcon(buttons.gSym, (() => { const svg = svgEl('svg', {viewBox: '0 0 24 24', width: '16', height: '16', 'aria-hidden': 'true', focusable: 'false', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round'}); svg.append(svgEl('path', {d: 'M12 4v16M5.2 8l13.6 8M18.8 8 5.2 16'})); return svg; })());
   const panels = {};
-  const MORE_NEEDS = {form: forms, noteLink: noteLinks, subnote: noteLinks?.subnote};
+  const MORE_NEEDS = {form: forms, noteLink: noteLinks, subnote: noteLinks?.subnote, calendar};
   for (const [key, text, aria] of MORE) {
     if (key in MORE_NEEDS && !MORE_NEEDS[key]) continue;
     const b = btn(text, {edCmd: key}, aria);
@@ -997,7 +1009,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     if (!parent.isTextblock || (dir < 0 ? $c.parentOffset !== 0 : $c.parentOffset !== parent.content.size)) return false;
     const $edge = state.doc.resolve(dir < 0 ? $c.before() : $c.after());
     const other = dir < 0 ? $edge.nodeBefore : $edge.nodeAfter;
-    if (!other || !(other.type === N.table || other.type === N.image || other.type === N.photo_row || other.type === N.file || other.type === N.subnote || other.type === N.horizontal_rule || other.type === N.vertical_rule)) return false;
+    if (!other || !(other.type === N.table || other.type === N.image || other.type === N.photo_row || other.type === N.file || other.type === N.subnote || other.type === N.record_embed || other.type === N.calendar || other.type === N.horizontal_rule || other.type === N.vertical_rule)) return false;
     if (!dispatch) return true;
     // An empty line between a block and the end goes first only when it is not the last line (the end line always stays).
     const at = dir < 0 ? $edge.pos - other.nodeSize : $edge.pos;
@@ -1184,7 +1196,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   let built = false;
   const view = new pm.EditorView(box, {
     state,
-    nodeViews: {columns: (node, v, getPos) => colsView(node, v, getPos), image: (node, v, getPos) => photoView(node, getPos), photo_row: (node, v, getPos) => photoRowView(node, getPos), file: node => fileView(node), subnote: node => subnoteView(node), toggle: (node, v, getPos) => toggleView(node, v, getPos),
+    nodeViews: {columns: (node, v, getPos) => colsView(node, v, getPos), image: (node, v, getPos) => photoView(node, getPos), photo_row: (node, v, getPos) => photoRowView(node, getPos), file: node => fileView(node), subnote: node => subnoteView(node), record_embed: node => embedView(node), calendar: (node, v, getPos) => calendarView(node, getPos), toggle: (node, v, getPos) => toggleView(node, v, getPos),
       record_line: (node, v, getPos) => recordLineView(node, v, getPos), date_line: (node, v, getPos) => recordLineView(node, v, getPos), record_body: node => recordView(node)},
     attributes: {class: 'ed-doc ed-input', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, spellcheck: 'false',
       ...(placeholder ? {'data-placeholder': placeholder} : {})},
@@ -1387,6 +1399,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
         // NRI2 A-2: 다른 노트(records.org 아님)는 모양만 같은 날짜 줄(date_line — 등록 안 됨).
         dateline: records ? () => slashDateLine() : null,
         subnote: addSubnote,
+        calendar: calendar ? () => insertCalendar() : null,
         // 블록 메뉴에 편집기가 더하는 항목(어느 항목이 어느 종류에 나오는지는 ed-block-menu-model.mjs의 표가 정한다):
         // 사진 = 자르기·정렬·원래 크기·따로 놓기/옆 사진과 나란히, 표 = 줄·칸 넣기/빼기·머리줄. 그 블록에 쓸 수 있는 것만 준다.
         // NOTE-사진우클릭(2026-12-07): 사진 메뉴는 '메뉴가 가리키는 사진 한 장'(target = 그 사진의 자리)에만 적용한다 — ⠿ 메뉴와 PC 우클릭이 같은 이 목록을 쓴다.
@@ -1411,6 +1424,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
               .map(([key, text]) => ({key, text, run: go(key)}))
               .concat([{key: 'indent', text: '들여쓰기', run: shift(1), disabled: level >= LIMITS.indent}, {key: 'outdent', text: '내어쓰기', run: shift(-1), disabled: level <= 0}], wide);
           }
+          if (node.type === N.calendar) return CALENDARS.get(view.nodeDOM(blockPos))?.menuItems() || [];
           if (node.type !== N.image && node.type !== N.photo_row) return [];
           const c = typeof target === 'number' ? photoAt(view.state, target) : null;
           // 대표 1장 + 작은 사진(요청 3713): 묶음 전체에 걸리는 켜고 끄기(가리키는 사진과 무관, 묶음 메뉴와 묶음 안 사진 메뉴 둘 다).
@@ -1703,6 +1717,18 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     const end = at + node.nodeSize;
     if (!tr.doc.resolve(end).nodeAfter) tr.insert(end, para());
     tr.setSelection(pm.TextSelection.create(tr.doc, at + 3));
+    view.dispatch(tr.scrollIntoView());
+    view.focus();
+  }
+  // 달력 블록 넣기: 맨 위에만 놓이므로 좌우 칸처럼 커서가 있는 맨 위 블록 뒤(빈 줄이면 그 자리)에 넣고, 커서는 그 아래 줄로.
+  function insertCalendar() {
+    const st = view.state, $from = st.selection.$from, node = N.calendar.create(), tr = st.tr;
+    let at = $from.depth === 0 ? st.selection.to : $from.after(1);
+    if ($from.depth > 0 && $from.node(1).type === N.paragraph && !$from.node(1).content.size) { at = $from.before(1); tr.replaceWith(at, $from.after(1), node); }
+    else tr.insert(at, node);
+    const end = at + node.nodeSize;
+    if (!tr.doc.resolve(end).nodeAfter?.isTextblock) tr.insert(end, N.paragraph.create({style: DEFAULT_BODY}));
+    tr.setSelection(pm.TextSelection.create(tr.doc, end + 1));
     view.dispatch(tr.scrollIntoView());
     view.focus();
   }
@@ -2519,6 +2545,32 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     return {dom, ignoreMutation: () => true, stopEvent: own,
       update(n) { if (n.type !== node.type) return false; if (n.attrs.id !== node.attrs.id) paint(n); node = n; return true; }};
   }
+  // 노트 달력 블록(요청 4349): 읽기 화면과 같은 부품(note-calendar-block.js)에 저장 길을 더한 것. 설정을 바꾸면 그 칸(attrs)만 바뀐다(되돌리기 한 번).
+  const CALENDARS = new WeakMap();
+  function calendarView(node, getPos) {
+    const dom = document.createElement('div'); dom.className = 'ed-cal'; dom.contentEditable = 'false';
+    dom.style.minHeight = calendarRoom(node.attrs);
+    let part = null, gone = false;
+    const save = patch => {
+      const pos = getPos(); if (gone || typeof pos !== 'number') return;
+      const tr = view.state.tr; for (const [k, v] of Object.entries(patch)) tr.setNodeAttribute(pos, k, v);
+      view.dispatch(pm.closeHistory(tr));
+    };
+    const menu = b => { const pos = getPos(); if (blockPart && typeof pos === 'number') blockPart.toggleMenuFor(pos, b); };
+    void import('./note-calendar-block.js').then(m => { if (gone) return; part = m.mountCalendarBlock(dom, node.attrs, {save, menu}); CALENDARS.set(dom, part); }, () => { dom.textContent = '달력을 불러오지 못했어요'; });
+    return {dom, ignoreMutation: () => true, stopEvent: e => !!e.target?.closest?.('button'),
+      update(n) { if (n.type !== node.type) return false; const same = n.sameMarkup(node); node = n; if (!same) part?.update(n.attrs); return true; },
+      destroy() { gone = true; part?.destroy(); }};
+  }
+  // 기록 넣기 01: 넣은 기록의 자리만 지키는 한 줄(종류 꼬리표 + '넣은 기록'). 내용 채우기·메뉴는 다음 단계(06·07)가 한다.
+  function embedView(node) {
+    const dom = document.createElement('div');
+    dom.className = 'ed-embed'; dom.contentEditable = 'false';
+    const name = document.createElement('span'); name.className = 'ed-embed-name'; name.textContent = '넣은 기록';
+    dom.append(name);
+    if (EMBED_KINDS.includes(node.attrs.kind)) name.insertAdjacentHTML('beforebegin', kindTagHtml(node.attrs.kind)); // 고정 표의 글자만(저장 값은 들어가지 않는다)
+    return {dom, ignoreMutation: () => true};
+  }
   // Puts a block in at the given document position (a drop), else at the cursor.
   const moveCursorTo = at => {
     if (typeof at !== 'number' || at < 0 || at > view.state.doc.content.size) return;
@@ -3225,6 +3277,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
     check: () => { const a = listAround(view.state); if (a?.kind === 'bullet' && a.marker === CHECK_MARKER) liftList(); else setListStyle('bullet', CHECK_MARKER); },
     gtask: () => { void gtaskPart?.press(); },
     subnote: () => { void addSubnote?.(); },
+    calendar: () => insertCalendar(),
     form: () => { const at = [buttons.gInsert, buttons.gMore].find(b => b?.isConnected && !b.hidden) || buttons.form; void forms?.pick(at); },
     file: () => pickFiles(),
     indent: () => pm.chainCommands(tableIndentBy(1), pm.sinkListItem(N.list_item), indentBy(1))(view.state, view.dispatch),

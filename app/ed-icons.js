@@ -23,6 +23,7 @@ export const BLOCK_ICONS = {
   table: LINE('M4 5h16v14H4zM4 10h16M4 15h16M10 5v14'),
   photo: [['path', {d: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5'}], ['circle', {cx: '9', cy: '9.5', r: '1.3'}]],
   subnote: LINE('M6 3h9l4 4v14H6z', 'M14 3v5h5', 'M9 13h7M9 17h7'),
+  calendar: LINE('M4 5h16v15H4zM4 10h16M8 3v4M16 3v4'),
 };
 export function blockIcon(key, size = 16) {
   const svg = document.createElementNS(NS, 'svg');

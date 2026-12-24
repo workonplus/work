@@ -18,14 +18,14 @@ const tok=Object.fromEntries(Object.keys(P).map((k,i)=>[k,(i+1).toString(16).pad
 const h=t=>createHash('sha256').update(Buffer.from(t,'hex')).digest('hex');
 const doc=content=>({v:'ed1',doc:{type:'doc',content}});
 
-function harness({pairFail=false}={}){
+function harness({pairFail=false,noteA={},oldBlocks=[{type:'summary',text:'옛 블록'}]}={}){
  const links=new Map(Object.entries(P).map(([k,id])=>[h(tok[k]),{page_id:id,token_hash:h(tok[k]),expires_at:null,disabled_at:null}]));
  const page=(id,status='published',blocks=[])=>[id,{id,title:'제목 사본',blocks,status}];
- const pages=new Map([page(P.note),page(P.stopped,'draft'),page(P.old,'published',[{type:'summary',text:'옛 블록'}]),page(P.trashed),page(P.purged),page(P.memo),page(P.plain),page(P.kept)]);
+ const pages=new Map([page(P.note),page(P.stopped,'draft'),page(P.old,'published',oldBlocks),page(P.trashed),page(P.purged),page(P.memo),page(P.plain),page(P.kept)]);
  const pairs=new Map([[P.note,N.a],[P.stopped,N.a],[P.trashed,N.trashed],[P.purged,null],[P.memo,N.memo],[P.plain,N.plain],[P.kept,N.kept]]);
  const note=(id,extra={})=>[id,{id,kind:'note',title:'회의 정리',raw_text:'',doc:null,deleted_at:null,archived_at:null,...extra}];
  const notes=new Map([
-  note(N.a,{doc:doc([{type:'paragraph',content:[{type:'text',text:'지금 글'}]},{type:'image',attrs:{src:'drive:FILEID123',alt:'현장',title:'x'}}])}),
+  note(N.a,{doc:doc([{type:'paragraph',content:[{type:'text',text:'지금 글'}]},{type:'image',attrs:{src:'drive:FILEID123',alt:'현장',title:'x'}}]),...noteA}),
   note(N.trashed,{deleted_at:'2026-11-24T00:00:00Z'}),note(N.memo,{kind:'basket'}),note(N.plain,{title:'  ',raw_text:'첫 줄\n\n셋째 줄'}),
   note(N.kept,{archived_at:'2026-11-24T00:00:00Z'}),note(N.secret,{title:'남의 노트',raw_text:'비밀'}),
  ]);
@@ -170,4 +170,86 @@ test('S86-01 a note photo keeps its width and align (also inside a photo row); b
  assert.deepEqual(c[1].content,[{type:'image',attrs:{width:150,align:'left'}},{type:'image',attrs:{}}]);
  assert.deepEqual(c.slice(2),[{type:'image',attrs:{}},{type:'image',attrs:{}},{type:'image',attrs:{}}]);
  assert.doesNotMatch(JSON.stringify(out),/drive:/);
+});
+
+// 기록 넣기 01(요청 #4980): 넣은 기록은 비공개 기록이다. 블록과 그 id는 공개 응답 어디에도(글·미리보기·옛 사본) 나가지 않는다.
+const EMB='e5000000-0000-4000-8000-000000000001',REC=`https://work.example.org/app/?view=basket&rec=meeting.${EMB}`;
+const embed={type:'record_embed',attrs:{kind:'meeting',id:EMB,look:'full'},content:[{type:'text',text:'속글자'}]};
+const noLeak=body=>assert.doesNotMatch(JSON.stringify(body),/record_embed|e5000000|rec=|속글자|"meeting"/i);
+const embedDoc=()=>({...doc([{type:'paragraph',content:[{type:'text',text:'기록 이름',marks:[{type:'link',attrs:{href:REC}},{type:'strong'}]}]},
+ embed,{type:'toggle',content:[{type:'paragraph',content:[{type:'text',text:'접기'}]},embed]},
+ {type:'table',content:[{type:'table_row',content:[{type:'table_cell',content:[embed,{type:'paragraph',content:[{type:'text',text:REC,marks:[{type:'link',attrs:{href:REC}}]}]}]}]}]}]),g:2});
+
+test('넣은 기록 블록과 그 id는 공유 글 응답에 없고, 기록 링크는 글자만 남는다',async()=>{
+ const {handler}=harness({noteA:{doc:embedDoc(),raw_text:'기록 이름\n[넣은 기록]'}});
+ const body=await (await post(handler,{token:tok.note})).json();
+ noLeak(body);
+ assert.deepEqual(body.page.blocks,[{type:'doc',doc:doc([{type:'paragraph',content:[{type:'text',text:'기록 이름',marks:[{type:'strong'}]}]},
+  {type:'toggle',content:[{type:'paragraph',content:[{type:'text',text:'접기'}]}]},
+  {type:'table',content:[{type:'table_row',content:[{type:'table_cell',content:[{type:'paragraph',content:[{type:'text',text:'[넣은 기록]'}]}]}]}]}])}]);
+ const preview=await (await post(handler,{token:tok.note,preview:true})).json();
+ noLeak(preview);assert.equal(preview.page.description,'기록 이름 접기');
+});
+test('넣은 기록만 있는 글·서식 없는 글·옛 공유 페이지의 응답과 미리보기에도 id가 없다',async()=>{
+ const only=harness({noteA:{doc:doc([embed]),raw_text:'[넣은 기록]'}});
+ const body=await (await post(only.handler,{token:tok.note})).json();
+ noLeak(body);assert.deepEqual(body.page.blocks,[{type:'doc',doc:doc([])}]);
+ assert.deepEqual(await (await post(only.handler,{token:tok.note,preview:true})).json(),{ok:true,page:{title:'회의 정리'}});
+ const letters=harness({noteA:{doc:null,raw_text:`주소 ${REC}\n끝`}});
+ for(const extra of [{},{preview:true}]){const got=await (await post(letters.handler,{token:tok.note,...extra})).json();noLeak(got);assert.match(JSON.stringify(got),/주소 \[넣은 기록\]/);}
+ const old=harness({oldBlocks:[{type:'doc',doc:embedDoc()}]});
+ for(const extra of [{},{preview:true}])noLeak(await (await post(old.handler,{token:tok.old,...extra})).json());
+});
+
+// 노트 달력 블록 ②(요청 #4349): 공개 글에는 달력 자리와 보기 종류만 나간다. 기준 날짜·캘린더 키·옛 사본(snap)·모르는 칸은 어디에도 없다.
+const CALKEY='c0ffee123456',calendar=(attrs={})=>({type:'calendar',attrs:{view:'week',anchor:'2031-02-03',cals:[CALKEY],weekShape:'list',open:true,snap:{events:[{title:'비밀 일정'}]},later:'2031-02-03',...attrs},content:[{type:'text',text:'비밀 일정'}],marks:[{type:'link',attrs:{href:'https://example.com/2031-02-03'}}],extra:CALKEY});
+const seat=view=>({type:'calendar',attrs:{view}});
+const noCal=body=>assert.doesNotMatch(JSON.stringify(body),/2031|c0ffee|비밀 일정|anchor|cals|weekShape|snap|later|extra/);
+const text=t=>({type:'paragraph',content:[{type:'text',text:t}]});
+test('달력 블록은 공유 글 응답에 보기 종류만 남고(맨 위·접기·표 칸), 미리보기에는 없다',async()=>{
+ const {handler}=harness({noteA:{doc:doc([text('앞'),calendar(),{type:'toggle',content:[text('접기'),calendar({view:'day'})]},
+  {type:'table',content:[{type:'table_row',content:[{type:'table_cell',content:[calendar({view:'month'})]}]}]},text('뒤')]),raw_text:'앞'}});
+ const body=await (await post(handler,{token:tok.note})).json();
+ noCal(body);
+ assert.deepEqual(body.page.blocks,[{type:'doc',doc:doc([text('앞'),seat('week'),{type:'toggle',content:[text('접기'),seat('day')]},
+  {type:'table',content:[{type:'table_row',content:[{type:'table_cell',content:[seat('month')]}]}]},text('뒤')])}]);
+ const preview=await (await post(handler,{token:tok.note,preview:true})).json();
+ noCal(preview);assert.equal(preview.page.description,'앞 접기 뒤');
+});
+test('달력 블록의 보기 값이 이상하거나 칸이 없어도 한 달 자리만 남는다',()=>{
+ for(const attrs of [{view:'2031-02-03'},{view:{a:CALKEY}},{view:['week']},{view:undefined}])assert.deepEqual(noteBlocks({doc:doc([calendar(attrs)]),raw_text:''})[0].doc.doc.content,[seat('month')]);
+ for(const node of [{type:'calendar'},{type:'calendar',attrs:null},{type:'calendar',attrs:[CALKEY]}])assert.deepEqual(noteBlocks({doc:doc([node]),raw_text:''})[0].doc.doc.content,[seat('month')]);
+});
+test('달력만 있는 글·서식 없는 글·옛 공유 페이지에도 기준 날짜와 캘린더 키가 없다',async()=>{
+ const line='[달력: 한 주 · 2031년 2월 3일~9일]';
+ const only=harness({noteA:{doc:doc([calendar()]),raw_text:line}});
+ assert.deepEqual((await (await post(only.handler,{token:tok.note})).json()).page.blocks,[{type:'doc',doc:doc([seat('week')])}]);
+ assert.deepEqual(await (await post(only.handler,{token:tok.note,preview:true})).json(),{ok:true,page:{title:'회의 정리'}});
+ const mine='내가 쓴 [달력: 2월] 글';
+ const letters=harness({noteA:{doc:null,raw_text:`${line}\r\n${mine}\n[달력: 한 달 · 2031년 2월(오늘 따라감)]`}});
+ const got=await (await post(letters.handler,{token:tok.note})).json();
+ noCal(got);assert.deepEqual(got.page.blocks,[{type:'doc',doc:doc([text('[달력]'),text(mine),text('[달력]')])}]);
+ const preview=await (await post(letters.handler,{token:tok.note,preview:true})).json();
+ noCal(preview);assert.equal(preview.page.description,mine);
+ const old=harness({oldBlocks:[{type:'doc',doc:doc([calendar()])}]});
+ for(const extra of [{},{preview:true}])noCal(await (await post(old.handler,{token:tok.old,...extra})).json());
+});
+test('글자 사본의 달력 글이 줄 중간(표 칸·목록)에 있어도 기준 날짜가 나가지 않고, 사람이 쓴 [달력]은 남는다',async()=>{
+ const raw='[달력: 한 주 · 2031년 2월 3일~9일] | 옆 칸 | [달력: 하루 · 2031년 2월 3일]\n- [달력: 한 달 · 2031년 2월(오늘 따라감)]\n내 [달력] 글';
+ const letters=harness({noteA:{doc:null,raw_text:raw}});
+ const got=await (await post(letters.handler,{token:tok.note})).json();
+ noCal(got);assert.deepEqual(got.page.blocks,[{type:'doc',doc:doc([text('[달력] | 옆 칸 | [달력]'),text('- [달력]'),text('내 [달력] 글')])}]);
+ const preview=await (await post(letters.handler,{token:tok.note,preview:true})).json();
+ noCal(preview);assert.equal(preview.page.description,'| 옆 칸 | - 내 [달력] 글');
+});
+test('글자 꾸밈(marks) 자리에 낀 달력·넣은 기록 모양 값도 나가지 않고, 보통 꾸밈은 그대로다',async()=>{
+ const link={type:'link',attrs:{href:'https://example.com/'}};
+ const marked=marks=>({type:'paragraph',content:[{type:'text',text:'글',marks}]});
+ const content=[marked([calendar(),{type:'strong'},embed,link]),marked([calendar()]),marked([{type:'highlight',attrs:{color:'blue',inner:[calendar({view:'day'})]}}])];
+ const want=[marked([{type:'strong'},link]),text('글'),marked([{type:'highlight',attrs:{color:'blue',inner:[seat('day')]}}])];
+ const {handler}=harness({noteA:{doc:doc(content),raw_text:'글'},oldBlocks:[{type:'doc',doc:doc(content)}]});
+ for(const token of [tok.note,tok.old]){
+  const body=await (await post(handler,{token})).json();
+  noCal(body);noLeak(body);assert.deepEqual(body.page.blocks,[{type:'doc',doc:doc(want)}]);
+ }
 });

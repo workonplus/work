@@ -1122,11 +1122,12 @@ async function resumeProjects(){
   }
   placeDetail();
 }
-async function boot(){ensureUi();bind();window.addEventListener('kptu:session-changed',handleProjectSessionChange);if(!(await context(projectEpoch)))return false;await loadProjects();installProjectToolbar();const b=$('#newProjectBtn');if(b){b.classList.add('ps3-toolbar-btn');b.onclick=e=>{e.preventDefault();e.stopImmediatePropagation();openCreate()}}await renderGrid();document.documentElement.classList.add('kptu-project-v3-ready');return true}
+async function boot(){ensureUi();$('#ps3DetailModal').kptuHold=()=>{const id=current?.id;return id?()=>window.KPTUProjects.openId()===id?null:openProject(id):null};/* 이 창 위의 연결 줄로 다른 화면에 갔다 돌아올 때(link-open.js) */bind();window.addEventListener('kptu:session-changed',handleProjectSessionChange);if(!(await context(projectEpoch)))return false;await loadProjects();installProjectToolbar();const b=$('#newProjectBtn');if(b){b.classList.add('ps3-toolbar-btn');b.onclick=e=>{e.preventDefault();e.stopImmediatePropagation();openCreate()}}await renderGrid();document.documentElement.classList.add('kptu-project-v3-ready');return true}
 window.__KPTU_PROJECT_V3_READY__=boot().catch(err=>{console.error(err);return false});
 // 창 밖 화면 이동: 창 없이 다른 화면 위에 연 상세 창(옛 길)은 화면을 옮기면 닫는다(창이 떠 있으면 area-window.js가 창과 함께 닫음).
 window.addEventListener('kptu:view-changed',e=>{if(e.detail?.areas||areaOpen())return;orderMode=false;if(current)closeDetail();else{detailEpoch++;basketTargetId=null;disposeBasketEditor()}placeDetail()});
 // UI-상단줄중간단계(S48-30): 위쪽 줄 '사업영역 관리 › 상위 › 하위'의 상위를 누르면 그 사업영역을 연다(같은 여는 길).
 window.addEventListener('kptu:where-step',e=>{if(e.detail?.view!=='projects')return;const step=String(e.detail?.step||'');if(!step.startsWith('project:'))return;const id=step.slice(8);if(projects.some(p=>p.id===id))void openProject(id)});
 window.KPTUProjects={open:openProject,shown:onProjectsView,hide:hideProjects,place:placeDetail,back:onBack};
+window.KPTUProjects.openId=()=>current&&!$('#ps3DetailModal')?.classList.contains('hidden')?current.id:null; // 지금 보이는 상세의 사업영역
 })();

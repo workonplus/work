@@ -45,7 +45,7 @@ test('saving letters and form together applies only while the update is still th
 
 test('a letters-only edit of an update drops the saved form with the same write (letters and form never disagree)', async () => {
   let body = null;
-  await updateNote('n', {raw_text:'다른 글'}, runtime(async (path, options) => { body = options.body; return [{id:'n'}]; }));
+  await updateNote('n', {raw_text:'다른 글', version:'2026-10-24T00:00:00.000Z'}, runtime(async (path, options) => { body = options.body; return [{id:'n'}]; }));
   assert.equal(body.doc, null);
 });
 
@@ -110,5 +110,5 @@ test('the update window has no switch to a note, no autosave and no browser stor
   // QUICK-입력정리(2026-11-28): 홈·잊지 말기 입력칸의 [크게](updateVia)는 입력칸째 지웠다. 창은 자기 저장 길 하나만 쓴다.
   assert.ok(!/updateVia/.test(win));
   assert.doesNotMatch(readFileSync('app/home-quick.js', 'utf8'), /update-window|updateVia/);
-  assert.match(readFileSync('app/basket.js', 'utf8'), /saveUpdateDoc\(id, \{raw_text:changes\.raw_text, doc:changes\.doc, version:changes\.version\}\)/);
+  assert.match(readFileSync('app/basket.js', 'utf8'), /saveUpdateText\(id, \{base:selected, \.\.\.changes\}\)/);
 });

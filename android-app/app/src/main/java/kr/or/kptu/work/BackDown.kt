@@ -395,6 +395,9 @@ object BackDownRules {
  * 안드로이드 API 없이 java.io만 써서 JVM 시험 대상이다.
  */
 class BackDownStore(private val root: File, private val now: () -> Long = System::currentTimeMillis) {
+    /** 목록(batches·pending)에 보일 묶음(기본 모두). 화면·이어 하기는 지금 로그인한 사람 것만(BackUpload.mine). */
+    var mine: (String) -> Boolean = { true }
+
     data class Result(val index: Int, val error: String?)
 
     private val random = SecureRandom()
@@ -504,7 +507,7 @@ class BackDownStore(private val root: File, private val now: () -> Long = System
 
     /** 목록을 다 쓴 묶음들(새 것부터). */
     fun batches(): List<String> =
-        root.listFiles().orEmpty().filter { it.isDirectory && QuickPhotoRules.isBatch(it.name) && File(it, JOB).isFile }
+        root.listFiles().orEmpty().filter { it.isDirectory && QuickPhotoRules.isBatch(it.name) && File(it, JOB).isFile && mine(it.name) }
             .sortedByDescending { createdAt(it.name) ?: 0L }.map { it.name }
 
     /** 아직 끝나지 않은 묶음(받을 것이 남았거나 옮기기 원본 정리가 남음). */

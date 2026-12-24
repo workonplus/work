@@ -155,16 +155,18 @@ test('메뉴: [저장한 글](옛 이름 읽을 거리, S68-34)은 [읽기] 칸 
   assert.match(read('app/index.html'), /data-read-bar-item="saved" data-nav-views="reading" href="\.\/\?view=reading">저장한 글</); // RLN1: 왼쪽 줄 = 아래 막대 칸
   const manifest = read('android-app/app/src/main/AndroidManifest.xml');
   const alias = manifest.match(/<activity-alias\s+android:name="\.ShareToReading"[\s\S]*?<\/activity-alias>/)?.[0] || '';
-  assert.match(alias, /android:targetActivity="\.MainActivity"/);
+  assert.match(alias, /android:targetActivity="\.ShareSaveActivity"/);
   assert.match(alias, /android:label="WORK ON\+ 저장한 글"/);
-  assert.match(alias, /android:mimeType="text\/plain"/);
+  assert.match(alias, /android:mimeType="text\/\*"/); // 요청 4992: text/html·charset 붙은 글도
   assert.doesNotMatch(alias, /android:permission=|uses-permission/);
-  assert.match(read('android-app/app/src/main/java/kr/or/kptu/work/ShellRules.kt'), /SHARE_TO_READING -> "reading"/);
+  assert.match(read('android-app/app/src/main/java/kr/or/kptu/work/ShellRules.kt'), /SHARE_TO_READING, SHARE_TO_READING_OPEN -> "reading"/);
   // 원문은 글자로만 그린다(HTML로 넣지 않음). 원문 받기는 기존 note-import 하나.
   const view = read('app/reading.js').replace(/^\s*\/\/.*$/gm, '');
   assert.doesNotMatch(view, /innerHTML\s*=|insertAdjacentHTML\('beforeend', *(state|row|para|l\.)/);
   assert.match(read('app/reading-data.js'), /const FN = '\/functions\/v1\/note-import';/);
-  assert.doesNotMatch(read('app/reading-data.js'), /news-feed|ai-assist/);
+  // 요청 4992: news-feed는 공유로 넣은 줄을 기사에 잇는 save_url 하나만. AI(ai-assist)는 여전히 부르지 않는다.
+  assert.deepEqual([...read('app/reading-data.js').matchAll(/\/functions\/v1\/([a-z-]+)(?:\?action=([a-z_]+))?/g)].map(m => [m[1], m[2]]), [['note-import', undefined], ['news-feed', 'save_url']]);
+  assert.doesNotMatch(read('app/reading-data.js'), /ai-assist/);
 });
 
 // S68-32 READ-보관글원문다시: 다시 가져오기 단추·자동 다시 가져오기(한 줄 한 번, 2개씩)·News 본문 사본.

@@ -16,7 +16,9 @@ export const SELECT_MAX = 50;
 const dayRe = /^\d{4}-\d{2}-\d{2}$/;
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
-export const validTab = v => (TABS.includes(v) ? v : 'all');
+// PHOTO-사람 ③-1: [사람]은 폰 앱이고 서버 허용(photo_people)이 있을 때만 고르기 상자에 더한다(photos.js paintPeopleOption) — 늘 있는 보기(TABS)가 아니다.
+export const PEOPLE_TAB = 'people', PEOPLE_TAB_TEXT = '사람';
+export const validTab = v => (TABS.includes(v) || v === PEOPLE_TAB ? v : 'all');
 export const monthKey = (year, month) => `${year}-${String(month + 1).padStart(2, '0')}`;
 export function prevMonth({year, month}) { return month === 0 ? {year: year - 1, month: 11} : {year, month: month - 1}; }
 export function nextMonth({year, month}) { return month === 11 ? {year: year + 1, month: 0} : {year, month: month + 1}; }

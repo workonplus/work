@@ -1,0 +1,17 @@
+-- SELECT only. pg_catalog·cron 예약 표·migration 기록만 읽는다(앱 표 줄 없음). 예/아니오 항목은 적용 뒤 모두 예, 되돌린 뒤에는 모두 아니오.
+-- 'other cron jobs hash'는 기대 주석 없이 둔다: 승인형 workflow가 사전 값과 같은지 본다.
+select 'migration recorded' as item,case when (select count(*) from supabase_migrations.schema_migrations where version='20261223190000' and name='input_drafts')=1 then '예' else '아니오' end as value
+union all select 'RLS on, no policy, no trigger',case when exists(select 1 from pg_class where oid=to_regclass('public.app_input_drafts') and relrowsecurity)
+  and not exists(select 1 from pg_policy where polrelid=to_regclass('public.app_input_drafts')) and not exists(select 1 from pg_trigger where tgrelid=to_regclass('public.app_input_drafts') and not tgisinternal) then '예' else '아니오' end
+union all select 'no API role touches the table',case when exists(select 1 from pg_class where oid=to_regclass('public.app_input_drafts') and relacl::text !~ '(^|[{,])(anon|authenticated|service_role)?=')
+  and coalesce(not has_any_column_privilege('anon',to_regclass('public.app_input_drafts'),'select,insert,update,references') and not has_any_column_privilege('authenticated',to_regclass('public.app_input_drafts'),'select,insert,update,references') and not has_any_column_privilege('service_role',to_regclass('public.app_input_drafts'),'select,insert,update,references'),false) then '예' else '아니오' end
+union all select 'one live draft per edited record index',case when exists(select 1 from pg_index where indexrelid=to_regclass('public.app_input_drafts_target_unique') and indisunique and indisvalid) then '예' else '아니오' end
+union all select 'removed with the workspace',case when exists(select 1 from pg_constraint where conrelid=to_regclass('public.app_input_drafts') and contype='f' and confrelid=to_regclass('public.app_workspaces') and confdeltype='c') then '예' else '아니오' end
+union all select 'four public functions: definer, empty search_path, authenticated only',case when (select count(*) from pg_proc where oid in (to_regprocedure('public.app_input_draft_save(uuid,bigint,text,text,text,jsonb)'),to_regprocedure('public.app_input_draft_drop(uuid)'),to_regprocedure('public.app_input_draft_take(uuid,uuid)'),to_regprocedure('public.app_input_draft_list()'))
+  and prosecdef and proconfig=array['search_path=""'] and has_function_privilege('authenticated',oid,'execute') and not has_function_privilege('anon',oid,'execute') and not has_function_privilege('service_role',oid,'execute'))=4 then '예' else '아니오' end
+union all select 'private helper: nobody executes directly',case when exists(select 1 from pg_proc where oid=to_regprocedure('private.app_input_draft_ws()')
+  and not prosecdef and proconfig=array['search_path=""'] and not has_function_privilege('authenticated',oid,'execute') and not has_function_privilege('anon',oid,'execute') and not has_function_privilege('service_role',oid,'execute')) then '예' else '아니오' end
+-- 예약 명령은 글자 그대로인지 md5로 비교한다.
+union all select 'expire job daily 18:53 UTC by date only',case when exists(select 1 from cron.job where jobname='web2_input_drafts_expire' and schedule='53 18 * * *' and active
+  and md5(command)=md5('delete from public.app_input_drafts where updated_at < now() - interval ''7 days''')) then '예' else '아니오' end
+union all select 'other cron jobs hash',coalesce((select md5(string_agg(jobid::text||':'||jobname||':'||schedule||':'||active::text||':'||md5(command),',' order by jobid)) from cron.job where jobname is distinct from 'web2_input_drafts_expire'),'none');

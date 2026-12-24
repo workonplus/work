@@ -4,7 +4,8 @@
 // 길이는 모두 1000 × 1500 칸 기준으로 적고, 잰 칸 수(cols × rows)로 바꿔 쓴다.
 import {WORN} from './wardrobe-worn-model.mjs';
 
-const SOLID = 128, UNDER = 10, NECK = 20, NECK_MAX = 75, JUMP = 60, THIN = 18, SEED = 95, WIDE = 300, TORSO = 155, DROP = 45, CURVE = 35, EDGE = 5;
+const SOLID = 128, UNDER = 10, NECK = 20, NECK_MAX = 75, JUMP = 60, THIN = 18, SEED = 95, WIDE = 300, TORSO = 155, DROP = 45, CURVE = 35;
+export const EDGE = 5;
 // 한 줄의 불투명 구간 [왼쪽, 오른쪽 다음].
 function runsOf(alpha, cols, y, solid = SOLID) {
   const out = []; let from = -1;
@@ -63,16 +64,56 @@ function armsOf(all, first, hem, torso, k, mid) {
   }
   return out;
 }
-/** 덮는 옷의 알파 → 안의 옷이 보여도 되는 자리(0~255, cols × rows). 가려 주는 옷 밑으로는 조금 파고들어 가장자리가 덮는 옷의 선 그대로 보인다. 몸통이 없는 그림이면 null(자르지 않음). */
-export function coverMask(alpha, cols, rows) {
+// 덮는 옷의 목이 안의 깃을 어디까지 내보이나(그림 모양으로만, 요청 4885번): {wrap: 목 앞의 윗줄} 목을 감쌈(터틀넥·끝까지 올린 집업 — 안의 옷은 목 위에 안 보임) |
+// {l, r, ly, ry} 깃이 있음(겉옷·셔츠·깃 선 집업 — 안의 깃은 좌우 깃의 윗끝보다 아래, 그 사이에서만) | null 라운드·브이넥처럼 깃이 없음(셔츠 깃이 목선 위로 그대로 섬).
+// ROOT = 기준 몸에서 목이 어깨로 넓어지는 줄. 깃 윗끝은 목 옆(가운데에서 COLLAR칸 안)의 가장 높은 줄. 깃이 있는 종류(collared: 겉옷·셔츠)는 깃이 얼마나 낮든 그 윗끝이 경계다. 그 밖(니트·티셔츠·깃 없는 겉옷)은 윗끝이 ROOT 위이고 양쪽 모두 그 옷의 어깨(가운데에서 SHOULDERS칸)보다 STAND칸 넘게 서 있어야 깃으로 본다. 감쌈 = 목 앞(WRAP칸 안)의 여덟 할이 ROOT에서 LOW칸 안까지 올라와 덮임.
+const ROOT = 335, COLLAR = [35, 85], WRAP = 40, LOW = 18, STAND = 15, SHOULDERS = 120;
+export function neckOf(alpha, cols, rows, collared = false) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, high = x => { for (let y = 0; y < rows; y++) if (alpha[y * cols + x] >= SOLID) return y; return rows; };
+  const peak = side => { let best = null; for (let d = COLLAR[0] * k; d <= COLLAR[1] * k; d++) { const x = Math.floor(mid + side * d), y = high(x); if (!best || y < best.y) best = {x, y}; } return best; }, l = peak(-1), r = peak(1), top = Math.min(l.y, r.y);
+  if (top >= rows || (!collared && (top > ROOT * ky || high(Math.floor(mid - SHOULDERS * k)) - l.y < STAND * ky || high(Math.floor(mid + SHOULDERS * k)) - r.y < STAND * ky))) return null;
+  const front = []; for (let x = Math.ceil(mid - WRAP * k); x < mid + WRAP * k; x++) front.push(high(x)); if (front.filter(y => y <= (ROOT + LOW) * ky).length >= front.length * .8) return {wrap: front.sort((a, b) => a - b)[front.length >> 1]};
+  return {l: l.x, r: r.x + 1, ly: l.y, ry: r.y};
+}
+// 어깨가 몸보다 지나치게 높은 윗옷(깃 없이 목 옆부터 부푼 겉옷 — 앱은 옷 위 끝을 목 자리로 믿고 놓으므로 어깨가 턱 옆까지 솟는다)을 몸의 어깨선에 맞춰 내리는 법.
+// 견주는 자리: 가운데에서 SPAN칸(머리·깃보다 바깥, 어깨 끝보다 안)의 세로줄마다 '몸 어깨선 − 옷 윗선'. 그중 낮은 쪽(열에 하나)이 좌우 모두 HIGH칸을 넘을 때만 — 깃·모자는 목 가까이만 높아 들지 않는다.
+// 한 칸은 몸 키로 보아 0.12cm쯤: 남기는 여유 EASE = 2.5cm(두꺼운 옷과 안에 받친 옷의 두께), HIGH = 3.7cm(이 아래는 그 옷의 두께로 보고 그대로).
+// 어깨 윗선(from)보다 위(깃·모자)는 모양 그대로 by칸 내리고, 거기서 SOFT칸 동안(가슴까지) 덜 내려 아래(소매 끝·밑단·주머니)는 그대로다. MOST = 가장 눌리는 줄도 원래 높이의 0.65배보다 납작해지지 않는 끝.
+// → {by, from, to} 또는 null(그대로).
+const SPAN = [95, 165], EASE = 20, HIGH = 30, SOFT = 240, MOST = 55, FULL = .6;
+export function shoulderDrop(alpha, body, cols, rows) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, over = []; let from = rows;
+  // 몸 어깨선: 목이 어깨로 넓어지는 줄(ROOT) 둘레에서 시작하는 덩이의 윗줄. 머리는 그보다 위에서 시작해 들지 않는다.
+  const shoulder = x => { for (let y = Math.floor((ROOT - 35) * ky); y < (ROOT + 125) * ky; y++) if (body[y * cols + x] >= SOLID && body[(y - 1) * cols + x] < SOLID) return y; return -1; };
+  for (const side of [-1, 1]) {
+    const rise = []; let n = 0;
+    for (let d = Math.ceil(SPAN[0] * k); d < SPAN[1] * k; d++, n++) { const x = Math.floor(mid + side * d), b = shoulder(x); if (b < 0) continue; let y = 0; while (y < rows && alpha[y * cols + x] < SOLID) y++; if (y >= rows) continue; rise.push((b - y) / ky); from = Math.min(from, y); }
+    if (!n || rise.length < n * FULL) return null; over.push(rise.sort((a, b) => a - b)[Math.floor(rise.length / 10)]);
+  }
+  const high = Math.min(...over); return high > HIGH ? {by: Math.min(MOST, high - EASE), from: from / ky, to: from / ky + SOFT} : null;
+}
+// 내린 그림의 줄 y(1000 × 1500 칸)에 올 원래 줄. 위에서 아래로 늘 늘어나므로(접히지 않음) 반씩 좁혀 찾는다.
+export function dropFrom(drop, y) {
+  if (y >= drop.to) return y; if (y <= drop.from + drop.by) return y - drop.by;
+  let a = y - drop.by, b = y; for (let i = 0; i < 16; i++) { const m = (a + b) / 2, u = Math.max(0, (m - drop.from) / (drop.to - drop.from)); if (m + drop.by * (1 - u * u * (3 - 2 * u)) < y) a = m; else b = m; } return (a + b) / 2;
+}
+// 겉옷에 깃이 있나: ① 그림에 양쪽 깃이 서 있으면 있음 ② 아니면 이름(neck = note-wardrobe-model.mjs outerNeckOf의 'collar'·'bare'. 'hood'는 모자가 목 뿌리 ROOT 위까지 올라왔을 때 깃처럼 — 모자가 목을 둘러 셔츠 깃 뒤쪽을 가린다) ③ 이름도 모르면 소매로 — 소매 없는 겉옷(조끼)은 없음, 소매 있는 겉옷은 있음(자켓·코트·점퍼는 거의 모두 깃이 있다).
+export function outerCollar(alpha, cols, rows, neck = '') {
+  if (neckOf(alpha, cols, rows)) return true; if (neck === 'collar' || neck === 'bare') return neck === 'collar';
+  if (neck === 'hood') { const n = neckOf(alpha, cols, rows, true); if (n && (n.wrap ?? Math.min(n.ly, n.ry)) <= ROOT * rows / WORN.h) return true; }
+  const arms = coverShape(alpha, cols, rows)?.arms; return !(arms?.l?.from === 0 && arms?.r?.from === 0);
+}
+/** 덮는 옷의 알파 → 안의 옷이 보여도 되는 자리(0~255, cols × rows). 가려 주는 옷 밑으로는 조금 파고들어 가장자리가 덮는 옷의 선 그대로 보인다. 몸통이 없는 그림이면 null(자르지 않음). collared = 깃이 있는 종류(겉옷·셔츠), inner = 안의 옷이 목을 감싸면 그 목 앞의 윗줄(겉옷 깃보다 높은 터틀넥은 자르지 않게). */
+export function coverMask(alpha, cols, rows, {collared = false, inner = null} = {}) {
   const s = coverShape(alpha, cols, rows); if (!s) return null;
-  const k = cols / WORN.w, out = new Uint8Array(cols * rows), low = new Int32Array(cols).fill(-1), high = new Int32Array(cols).fill(rows), solid = i => alpha[i] >= SOLID, [tl, tr] = [s.torso[0] - EDGE * k, s.torso[1] + EDGE * k];
+  const k = cols / WORN.w, ky = rows / WORN.h, out = new Uint8Array(cols * rows), low = new Int32Array(cols).fill(-1), high = new Int32Array(cols).fill(rows), solid = i => alpha[i] >= SOLID, [tl, tr] = [s.torso[0] - EDGE * k, s.torso[1] + EDGE * k];
   for (let y = 0; y <= s.hem; y++) for (let x = 0; x < cols; x++) if (solid(y * cols + x)) { low[x] = y; if (y < high[x]) high[x] = y; }
+  const collar = neckOf(alpha, cols, rows, collared), mid = WORN.mid * k, aboveNeck = (c, x, y) => collar?.wrap !== undefined ? false : collar ? c > collar.l && c < collar.r && y >= Math.min(inner ?? rows, c < mid ? collar.ly : collar.ry) && y < high[x] : c > s.neck.l && c < s.neck.r && (y < s.neck.y || (y < high[x] && y < s.neck.y + DROP * k));
   // 1 = 보여도 되는 빈 곳, 2 = 안 되는 빈 곳, 0 = 덮는 옷
   const kind = new Uint8Array(cols * rows);
   for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
     if (solid(i)) continue; const c = x + .5, o = s.open[y];
-    const front = o && c > o[0] && c < o[1], above = c > s.neck.l && c < s.neck.r && (y < s.neck.y || (y < high[x] && y < s.neck.y + DROP * k)), below = c > tl && c < tr && y > (low[x] < s.hem - CURVE * k ? s.hem : low[x]);
+    const front = o && c > o[0] && c < o[1] && !(collar?.wrap !== undefined && y <= (ROOT + LOW) * ky), above = aboveNeck(c, x, y), below = c > tl && c < tr && y > (low[x] < s.hem - CURVE * k ? s.hem : low[x]);
     const arm = (s.arms.l && y >= s.arms.l.from && c < s.arms.l.edge[y]) || (s.arms.r && y >= s.arms.r.from && c > s.arms.r.edge[y]);
     kind[i] = front || above || below || arm ? 1 : 2;
   }
@@ -126,7 +167,7 @@ function shoulderSlivers(body, tops, cols, rows) {
 
 // ---------- 맨 위로 다시 올리는 몸(얼굴·손) ----------
 // 입은 그림은 따로 그려져 깃·모자·소매 끝이 얼굴이나 손가락을 덮기도 한다 → 기준 몸에서 얼굴(턱 위)과 손(손목 아래)만 골라 옷 위에 한 번 더 그린다(요청 4885번 이음새 ①·③).
-// 턱: chinOf. 손: 몸통·다리와 떨어진 팔 줄기의 끝에서 HAND칸 — 다리에 붙은 손은 찾지 않는다(못 찾으면 그쪽 손은 그대로).
+// 턱: chinOf. 손: handsIn — 다리에 붙은 손은 찾지 않는다(못 찾으면 그쪽 손은 그대로).
 // body = 기준 몸 알파 → 0/255(cols × rows) 또는 null(못 찾음).
 const HEAD = 320, TIP = 40, CHIN = .15, SKULL = 150, NARROW = .8, BROAD = 1.15, SLOPE = .25, NAPE = 60, ARM = 120, ARM_FREE = 40, HAND = 110;
 // 턱 줄(이 줄 위까지가 얼굴): 머리 맨 위 top에서 HEAD칸 안의 폭만 본다. 머리·어깨를 가를 수 없으면 top(얼굴을 두지 않음).
@@ -144,21 +185,89 @@ function chinOf(wide, top, rows, ky) {
   let shoulder = skull; while (shoulder < end && wide(shoulder) <= head + (below[top] - head) * SLOPE) shoulder++;
   return Math.max(top, Math.round(shoulder - NAPE * ky));
 }
-export function frontMask(body, cols, rows) {
-  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, out = new Uint8Array(cols * rows), lines = Array.from({length: rows}, (_, y) => runsOf(body, cols, y, 24)), center = y => lines[y].find(([a, b]) => a <= mid + 30 * k && b >= mid - 30 * k), wide = y => { const r = center(y); return r ? r[1] - r[0] : 0; };
+// 손: 팔 줄기(가운데에서 ARM칸 넘게 바깥이고 몸통 쪽으로 ARM_FREE칸 넘게 떨어진 맨 바깥 덩이)의 끝에서 위로 HAND칸. 바로 아래 줄에 그 자리가 비어야 손끝이다. → {l, r}: {tip(손끝 줄), lines: [[줄, 왼쪽, 오른쪽 다음], …] 아래부터 위로} 또는 null(못 찾음).
+const linesOf = (body, cols, rows) => Array.from({length: rows}, (_, y) => runsOf(body, cols, y, 24));
+function handsIn(lines, cols, rows, from) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, out = {l: null, r: null};
+  for (const side of ['l', 'r']) {
+    const left = side === 'l', arm = y => { const r = lines[y], x = left ? r[0] : r.at(-1); if (!x || r.length < 2) return null; return (left ? x[1] < mid - ARM_FREE * k && (x[0] + x[1]) / 2 < mid - ARM * k : x[0] > mid + ARM_FREE * k && (x[0] + x[1]) / 2 > mid + ARM * k) ? x : null; };
+    let tip = -1; for (let y = rows - 1; y > from; y--) if (arm(y)) { tip = y; break; }
+    if (tip < 0) continue;
+    const [a, b] = arm(tip), got = []; if (tip + 1 < rows && lines[tip + 1].some(([p, q]) => p < b && q > a)) continue;
+    let run = [a, b]; for (let y = tip; y > tip - HAND * ky && y >= 0; y--) { const r = lines[y].find(([p, q]) => p < run[1] && q > run[0]); if (!r || (left ? r[1] >= mid - ARM_FREE * k : r[0] <= mid + ARM_FREE * k)) break; /* 몸통에 붙은 줄부터는 손이 아니다 */ run = r; got.push([y, r[0], r[1]]); }
+    if (got.length) out[side] = {tip, lines: got};
+  }
+  return out;
+}
+// 소매 끝선(한쪽): 손목 조금 위(손끝에서 HAND + WRIST칸)부터 맨 바깥 세로줄에서 안쪽으로 가며 옷이 처음 끊기는 줄을 잰다. 소매 폭(SLEEVED칸)을 지나 끝이 STEP칸 넘게 뚝 내려가고 그 자리가 가운데까지 이어지면 거기부터는 몸판이고, 옷이 없거나 뚝 올라가면 소매 안쪽 끝이다.
+// → {at: 손 자리 끝선의 가운데값(이 줄부터 소매 아님), ends: 세로줄 → 끝줄, last: 맨 아래 끝줄, body: 몸판이 시작하는 세로줄 또는 null, rim: 끝에서 몸판과 떨어져 있는 가장 안쪽 세로줄 또는 null} | null(소매가 손까지 안 옴, 또는 긴 코트처럼 소매와 몸판의 끝을 가를 수 없음).
+const WRIST = 40, SLEEVED = 40, STEP = 20, PAST = 150;
+function sleeveEnd(alpha, hand, left, cols, rows) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, top = Math.max(0, Math.round(hand.tip - (HAND + WRIST) * ky)), dir = left ? 1 : -1, solid = (x, y) => alpha[y * cols + x] >= SOLID;
+  const low = x => { let y = top; while (y <= hand.tip && !solid(x, y)) y++; if (y > hand.tip) return -1; while (y < rows && solid(x, y)) y++; return y; };
+  const joined = (x, y) => { while (left ? x < mid - ARM_FREE * k : x > mid + ARM_FREE * k) { if (!solid(x, y)) return false; x += dir; } return true; };
+  const ends = new Map(); let was = -1, body = null, rim = null;
+  for (let x = left ? 0 : cols - 1; left ? x < mid - ARM_FREE * k : x > mid + ARM_FREE * k; x += dir) {
+    const y = low(x), wide = ends.size >= SLEEVED * k; if (y < 0) { if (ends.size) break; continue; }
+    if (wide && y - was > STEP * ky && joined(x, y - 1)) { body = x; break; } if (wide && was - y > STEP * ky) break;
+    ends.set(x, was = y); if (!joined(x, y - 1)) rim = x;
+  }
+  const a = Math.min(...hand.lines.map(l => l[1])), b = Math.max(...hand.lines.map(l => l[2])), under = [...ends].filter(([x]) => x >= a && x < b).map(([, y]) => y).sort((p, q) => p - q); if (!under.length) return null;
+  const at = under[under.length >> 1]; if (at <= hand.tip - HAND * ky || at > hand.tip + PAST * ky) return null;
+  return {at, ends, last: Math.max(...ends.values()), body, rim};
+}
+const joinedOf = (list, size) => { if (list.length === 1) return list[0]; const out = new Uint8Array(size); for (const a of list) for (let i = 0; i < size; i++) if (a[i] > out[i]) out[i] = a[i]; return out; };
+// 손은 소매 끝선(sleeveEnd) 아래만 올린다 — 소매 끝단이 온전히 보이고 손이 그 밑에서 나온다(2026-12-23 사용자 요청). tops = 윗옷들의 (자른 뒤) 알파, rest = 그 밖의 옷(바지 등). 끝선에 닿은 칸은 다른 옷이 손을 덮은 자리만 올린다(소매 선을 덧칠하지 않게).
+export function frontMask(body, cols, rows, tops = [], rest = []) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, out = new Uint8Array(cols * rows), lines = linesOf(body, cols, rows), center = y => lines[y].find(([a, b]) => a <= mid + 30 * k && b >= mid - 30 * k), wide = y => { const r = center(y); return r ? r[1] - r[0] : 0; };
   let top = 0; while (top < rows && !center(top)) top++; if (top >= rows) return null;
   const chin = chinOf(wide, top, rows, ky);
   for (let y = top; y < chin; y++) { const r = center(y); if (r) out.fill(255, y * cols + r[0], y * cols + r[1]); }
-  let any = chin > top;
-  for (const left of [true, false]) {
-    // 팔 줄기: 가운데에서 ARM칸 넘게 바깥이고 몸통 쪽으로 ARM_FREE칸 넘게 떨어진 맨 바깥 덩이. 바로 아래 줄에 그 자리가 비어야 손끝이다.
-    const arm = y => { const r = lines[y], x = left ? r[0] : r.at(-1); if (!x || r.length < 2) return null; return (left ? x[1] < mid - ARM_FREE * k && (x[0] + x[1]) / 2 < mid - ARM * k : x[0] > mid + ARM_FREE * k && (x[0] + x[1]) / 2 > mid + ARM * k) ? x : null; };
-    let tip = -1; for (let y = rows - 1; y > chin; y--) if (arm(y)) { tip = y; break; }
-    if (tip < 0) continue;
-    const [a, b] = arm(tip); if (tip + 1 < rows && lines[tip + 1].some(([p, q]) => p < b && q > a)) continue;
-    let run = [a, b]; for (let y = tip; y > tip - HAND * ky && y >= 0; y--) { const r = lines[y].find(([p, q]) => p < run[1] && q > run[0]); if (!r || (left ? r[1] >= mid - ARM_FREE * k : r[0] <= mid + ARM_FREE * k)) break; /* 몸통에 붙은 줄부터는 손이 아니다 */ run = r; out.fill(255, y * cols + r[0], y * cols + r[1]); any = true; }
+  let any = chin > top; const hands = handsIn(lines, cols, rows, chin), dress = tops.length ? joinedOf(tops, cols * rows) : null;
+  for (const side of ['l', 'r']) {
+    const hand = hands[side]; if (!hand) continue;
+    const end = dress && sleeveEnd(dress, hand, side === 'l', cols, rows), from = x => Math.min(end.at + STEP * ky, Math.max(end.at - STEP * ky, end.ends.get(x) ?? end.at));
+    for (const [y, a, b] of hand.lines) for (let x = a; x < b; x++) { const i = y * cols + x; if (end && (y < from(x) || (y < from(x) + 1 && !rest.some(r => r[i] >= SOLID)))) continue; out[i] = 255; any = true; }
   }
   return any ? out : null;
+}
+// 소매가 손가락까지 덮는 윗옷의 소매만 줄이는 법(한쪽씩): 손이 SHOWN칸(7cm쯤 — 손가락이 보이는 만큼)은 나오게 끝을 올린다. 그만큼 나와 있으면 그대로.
+// 끝단(끝에서 CUFF칸)은 모양 그대로 by칸 올라가고, 그 위 SLACK칸 동안 덜 올라가 어깨·윗팔은 그대로다. UP = 가장 눌리는 줄도 원래 높이의 0.57배보다 납작해지지 않는 끝.
+// inner = 줄마다 소매와 몸판의 경계 세로줄: 사이가 뜬 줄은 그 틈의 가운데, 붙은 줄은 가까운 틈(소매 안쪽 선은 몸판의 옆선으로 남긴다), 틈이 없으면 손 안쪽 끝(소매는 손을 덮고 있으므로).
+// body = 소매 끝보다 아래까지 내려간 몸판이 시작하는 세로줄(긴 코트) 또는 null: 여기부터 inner까지는 소매가 몸판 위에 겹쳐 있던 자리라, 올라간 끝단 밑을 비우지 않고 몸판을 이어 그린다(trimUnder).
+// → {l, r}: {by, from, to, last(원래 소매의 맨 아래 줄), inner, body} 또는 null. by·from·to는 1000 × 1500 칸.
+export const SLACK = 300;
+const SHOWN = 60, CUFF = 60, UP = 150, OVERLAP = 20;
+export function sleeveTrim(alpha, body, cols, rows) {
+  const k = cols / WORN.w, ky = rows / WORN.h, mid = WORN.mid * k, hands = handsIn(linesOf(body, cols, rows), cols, rows, Math.round(ROOT * ky)), out = {l: null, r: null};
+  for (const side of ['l', 'r']) {
+    const hand = hands[side], left = side === 'l', end = hand && sleeveEnd(alpha, hand, left, cols, rows); if (!end) continue;
+    const by = Math.min(UP, SHOWN - (hand.tip + 1 - end.at) / ky); if (by <= 0) continue;
+    const to = end.at / ky - by - CUFF, from = to - SLACK, first = Math.max(0, Math.floor(from * ky)), inner = new Float32Array(rows).fill(-1);
+    for (let y = first; y < Math.min(rows, end.last); y++) {
+      const r = runsOf(alpha, cols, y), i = left ? 0 : r.length - 1, run = r[i], next = r[left ? 1 : i - 1]; /* 맞은편 소매는 이웃이 아니다 */ const near = next && (left ? next[0] < mid : next[1] > mid); if (!run || (left ? run[1] >= mid - ARM_FREE * k : run[0] <= mid + ARM_FREE * k)) continue;
+      inner[y] = near ? (left ? run[1] + next[0] : run[0] + next[1]) / 2 : left ? run[1] + 1 : run[0] - 1;
+    }
+    const known = [...inner.keys()].filter(y => inner[y] >= 0), over = end.body === null ? 0 : OVERLAP * k, rim = left ? Math.max(end.body ?? 0, ...hand.lines.map(l => l[2])) + over : Math.min((end.body ?? cols) + 1, ...hand.lines.map(l => l[1])) - over;
+    const fill = new Float32Array(rows); let n = 0; for (let y = 0; y < rows; y++) { if (inner[y] >= 0) continue; while (n + 1 < known.length && Math.abs(known[n + 1] - y) <= Math.abs(known[n] - y)) n++; fill[y] = known.length ? inner[known[n]] + (left ? -2 : 2) : rim; }
+    for (let y = 0; y < rows; y++) if (inner[y] < 0) inner[y] = fill[y];
+    out[side] = {by, from, to, last: end.last / ky, inner, body: end.body === null ? null : end.body + (left ? 0 : 1)};
+  }
+  return out.l || out.r ? out : null;
+}
+// 줄인 그림의 줄 y(1000 × 1500 칸)에 올 원래 줄.
+export function trimFrom(trim, y) { const u = Math.min(1, Math.max(0, (y - trim.from) / (trim.to - trim.from))); return y + trim.by * u * u * (3 - 2 * u); }
+// 올라간 끝단 밑의 몸판: 그 아래 몸판을 끌어올려 채우고 SLACK칸 동안 제자리로 돌아간다.
+export function trimUnder(trim, y) { const u = Math.min(1, Math.max(0, (y - trim.last + trim.by) / SLACK)); return y + trim.by * (1 - u * u * (3 - 2 * u)); }
+// 덮는 옷의 소매 끝선 아래로 나온 안쪽 소매를 자를 자리(손 자리 세로줄만): mask(coverMask)에 바로 0을 적는다.
+export function sleeveUnder(mask, cover, body, cols, rows) {
+  const k = cols / WORN.w, hands = handsIn(linesOf(body, cols, rows), cols, rows, Math.round(ROOT * rows / WORN.h));
+  for (const side of ['l', 'r']) {
+    const hand = hands[side], left = side === 'l', end = hand && sleeveEnd(cover, hand, left, cols, rows); if (!end) continue;
+    const a = left ? 0 : Math.min((end.rim ?? cols) - OVERLAP * k, ...hand.lines.map(l => l[1])), b = left ? Math.max((end.rim ?? 0) + OVERLAP * k, ...hand.lines.map(l => l[2])) : cols, low = Math.min(rows, hand.tip + PAST * rows / WORN.h);
+    for (let x = Math.max(0, Math.floor(a)); x < b; x++) for (let y = end.ends.get(x) ?? end.at; y < low; y++) mask[y * cols + x] = 0;
+  }
+  return mask;
 }
 // 그중 옷이 실제로 덮은 자리가 있을 때만 다시 올린다(덮은 게 없으면 null — 그릴 것 없음). worn = 입은 옷들의 (자른 뒤) 알파.
 export function frontOver(front, worn) { if (!front) return null; for (const a of worn) for (let i = 0; i < a.length; i++) if (front[i] && a[i] >= SOLID) return front; return null; }

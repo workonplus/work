@@ -38,6 +38,6 @@ test('the organization and project screens wire the new window, never the old on
   assert.doesNotMatch(project, /update-window\.js/);
   assert.match(org, /record-window\.js/);
   assert.match(project, /record-window\.js/);
-  assert.match(org, /select=id,occurred_at,raw_text,detail_text,doc/);
+  assert.match(org, /WD_UP_COLS='id,occurred_at,end_day,raw_text,detail_text,doc,/); // 앱 점검 03: 저장 전 다시 읽기도 이 칸 목록 하나를 쓴다
   assert.ok(!/select=id,occurred_at,raw_text,detail_text(?!,doc)/.test(org));
 });

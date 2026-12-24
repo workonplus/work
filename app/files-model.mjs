@@ -122,7 +122,8 @@ export const isLockedItem = r => !!r && r.source === 'od' && !r.is_folder && !r.
 // 폴더 줄 개수: 그 폴더를 실제로 읽어 센 값(counts)이 있을 때만 글을 준다. 모르면 빈 글(색인 장수는 아직 안 읽은 폴더에서 0으로 나와 틀린다).
 // LIB-폴더개수: '폴더 n · 파일 m' 글자는 자료실과 같은 한 곳(folder-count.mjs).
 export function folderCountText(c) {
-  if (!c || !Number.isFinite(c.files) || !Number.isFinite(c.folders)) return '';
+  // files는 'n+'일 수 있다(한 폴더 5,000줄 상한에 닿아 더 있는 폴더 — 딱 떨어지는 수로 보이지 않는다).
+  if (!c || !(Number.isFinite(c.files) || /^\d+\+$/.test(String(c.files))) || !Number.isFinite(c.folders)) return '';
   return folderFileText(c.folders, c.files, {alone: n => `${countText(n)}개`});
 }
 export {countText};
@@ -329,6 +330,7 @@ export function errorText(code) {
   if (c === 'feature_required' || c === 'forbidden' || c === 'drive_owner_mismatch' || c === 'http_403') return '이 작업공간에서는 쓰지 않는 기능입니다';
   if (/not_connected|not_configured|reconnect|auth_expired|scope_missing|cloud_denied/.test(c)) return '클라우드 연결을 다시 해야 합니다';
   if (c === 'cloud_throttled') return '클라우드가 잠시 바쁩니다. 조금 뒤 다시 보세요';
+  if (c === 'folder_too_many') return '한 폴더에 5,000개가 넘게 든 폴더는 폴더째 보내지 못해요';
   if (c === 'preview_unsupported' || c === 'media_unsupported') return '미리보기가 없는 파일입니다';
   if (c.startsWith('direct_')) return '원드라이브에서 바로 받지 못했어요. 잠시 뒤 다시 해 주세요';
   if (c === 'preview_too_large') return '너무 커서 미리보기를 하지 않습니다';
@@ -725,16 +727,19 @@ export function applyStars(rows, source, ids, on) {
 // 그 폴더 맨 끝에 {type:'pending', rest} 한 줄 — 화면이 그 줄('n개 더 보기')에 닿으면 다음 쪽을 받는다. rest가 숫자가 아니면(옛 앱 안내 등) 화면이 그 줄을 정한다.
 // FILES-빈폴더줄(S70-70): loading이면 펼쳤는데 아직 못 읽은 폴더 안에 {type:'wait'}(뼈대 줄), failed(folderKey 묶음)에 든 폴더는 {type:'fail'}(불러오지 못했어요 [다시]).
 // '빈 폴더'({type:'empty'})는 다 읽었고 정말 비었을 때만 — 셋은 섞이지 않는다.
-export function boxRows({source, children = new Map(), files = new Map(), open = new Set(), more = new Set(), order = (s, rows) => rows, limit = 5, isPhoto = null, pending = null, loading = false, failed = new Set()} = {}) {
+export function boxRows({source, children = new Map(), files = new Map(), open = new Set(), more = new Set(), order = (s, rows) => rows, limit = 5, isPhoto = null, pending = null, waiting = null, photoAny = null, loading = false, failed = new Set()} = {}) {
   const out = [];
   const fileRows = (parent, depth) => {
     const key = folderKey(source, parent), all = files.get(key) || [], cap = more.has(key) ? Infinity : limit;
     const list = isPhoto ? all.filter(r => !isPhoto(r)) : all, photos = isPhoto ? all.filter(isPhoto) : [];
     for (const r of list.slice(0, cap)) out.push({type: 'file', source, row: r, key: source + ':' + r.item_id, parent: key, depth});
-    if (list.length > cap) out.push({type: 'more', source, key, parent: key, depth, rest: list.length - cap});
-    if (photos.length) out.push({type: 'photos', source, key, parent: key, depth, rows: photos});
-    const rest = list.length > cap ? 0 : pending?.(key) || 0;
-    if (rest) out.push({type: 'pending', source, key, parent: key, depth, rest});
+    // 드라이브 이어 받기: waiting = 사진 아닌 줄 가운데 아직 안 받은 수(그 줄은 [사진 n] 위), photoAny = 아직 안 받은 사진이라도 있는가.
+    const wait = waiting?.(key) || 0;
+    if (list.length > cap) out.push({type: 'more', source, key, parent: key, depth, rest: list.length - cap + wait});
+    const rest = list.length > cap ? 0 : pending?.(key) || 0, last = {type: 'pending', source, key, parent: key, depth, rest};
+    if (rest && wait) out.push(last);
+    if (photos.length || photoAny?.(key)) out.push({type: 'photos', source, key, parent: key, depth, rows: photos});
+    if (rest && !wait) out.push(last);
   };
   const walk = (parent, depth) => {
     if (depth > 40) return;

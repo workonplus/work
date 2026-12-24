@@ -23,7 +23,7 @@ function iconSvg(shape, css) {
   return `<svg class="lo-ico" ${SVG_NS} viewBox="0 0 ${shape === 'shoes' ? 48 : 24} 24" preserveAspectRatio="none" aria-hidden="true" focusable="false"${css ? ` style="--nw-fill:${esc(css)}"` : ''}>${shape === 'shoes' ? `<g transform="translate(24 0) scale(-1 1)">${path}</g><g transform="translate(24 0)">${path}</g>` : path}</svg>`;
 }
 
-// {rt, about(옷 노트) → {kind, css(아이콘 색)}, shown(자리) = 늦게 온 그림을 다 그렸을 때}
+// {rt, about(옷 노트) → {kind, css(아이콘 색), neck(이름으로 아는 깃)}, shown(자리) = 늦게 온 그림을 다 그렸을 때}
 export function createFlats({rt, about, shown = () => {}}) {
   const art = createWornArt(), last = new Map(), ready = new Map(), loading = new Map(), made = new Map(); // 옷 id → 마지막으로 잰 옷 그림(새 그림을 못 받은 동안 보임) / 그림 열쇠 → 잰 그림 / 아직 오고 있는 그림 / 자리 → {sig, el, both, why}(한 자리는 늘 같은 요소)
   const keyOf = note => { const file = picMark(note, 'pic'), svg = file ? null : drawingOf(note); return file ? `${note.id}:${file}` : svg ? `${note.id}:svg:${note.updated_at}` : ''; };
@@ -64,7 +64,7 @@ export function createFlats({rt, about, shown = () => {}}) {
   // 셔츠를 넣어 입을 수 있는 코디면 그 셔츠 id(wardrobe-worn-clip.mjs). 셔츠인지는 자리(셔츠 줄)가 말한다.
   const shirtOf = list => tuckable(list.map(({slot, note}) => ({id: note.id, slot})));
   function fillWorn(el, list, lay) {
-    const body = ready.get(bodyKey(list[0].note)), rows = wornOrder(list).map(x => ({id: x.note.id, slot: x.slot, pic: ready.get(wearKey(x.note))})), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null), v = wornView(body.box, on.rows.map(x => x.pic.box)); // 보일 자리는 줄인 뒤의 자리로
+    const body = ready.get(bodyKey(list[0].note)), rows = wornOrder(list).map(x => ({id: x.note.id, slot: x.slot, neck: about(x.note).neck, pic: ready.get(wearKey(x.note))})), on = art.dress(rows, body, lay.tuck ? shirtOf(list) : null), v = wornView(body.box, on.rows.map(x => x.pic.box)); // 보일 자리는 줄인 뒤의 자리로
     const at = {left: -v.x / v.w, top: -v.y / v.h, width: WORN.w / v.w, height: WORN.h / v.h}, part = b => ({x: b.x0 / WORN.w, y: b.y0 / WORN.h, w: (b.x1 - b.x0) / WORN.w, h: (b.y1 - b.y0) / WORN.h});
     // 몸을 고친 조각(목 빈틈 메움 — 몸 바로 위·옷 아래, 얼굴·손 — 옷 위·모자와 소품 아래)은 누르지 않는 따로 칸(lo-g-lift).
     const lift = art => { const g = piece(at, body, part(body.box), '', art); g.className = 'lo-g-lift'; g.style.position = 'absolute'; g.style.pointerEvents = 'none'; return g; };

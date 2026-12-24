@@ -155,8 +155,9 @@ for (const width of [390, 1280]) {
     expect(await detail.locator('[data-note-more]').evaluate(el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.borderLeftWidth, s.backgroundColor]; })).toEqual(['0px', '0px', 'rgba(0, 0, 0, 0)']);
     await expect(detail.locator('[data-note-read-actions]')).toHaveCount(0);
     for (const name of ['수정', '연결하기']) await expect(detail.getByRole('button', { name, exact: true })).toHaveCount(0);
-    // The connection state stays under the body.
-    await expect(detail.locator('[data-note-meta]')).toContainText('연결 없음');
+    // 연결은 본문 아래 '연결' 줄이 맡는다(정보 줄의 '연결 없음' 글자는 없다).
+    await expect(detail.locator('[data-note-links] [data-link-add]')).toBeVisible();
+    await expect(detail.locator('[data-note-meta]')).not.toContainText('연결 없음');
     await press(page, detail.locator('[data-note-more]'), width);
     // NOTE-링크원문: 이 노트 본문에는 https 링크가 있어 [원문 가져오기]도 보인다(링크 없는 노트에는 없음 — note-link-import.spec.mjs).
     await expect(menu(page).locator('button')).toHaveText(['고정', '폴더로 옮기기', '수정', '원문 가져오기', '연결하기', '잊지 말기로 돌리기', '공유…', '알림 걸기…', '서식으로 저장', '하루 기록으로 보내기', '삭제']);

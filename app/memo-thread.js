@@ -12,16 +12,18 @@
 // 모아 보기 줄(memoRowHtml)은 memo-lines.js(MML1 — 밑줄 목록 줄과 같은 공용 줄 부품·⋯ 메뉴). 여기는 칩 줄(memoChipsHtml)만.
 import {partStyles} from './part-styles.js';
 import {MEMO_LIMITS, memoDraft, memosOf} from './memo-model.mjs';
-import {memosNow, memoState, loadMemos, onMemos, leaveMemo, editMemo, removeMemo, restoreMemo} from './memo-store.js';
+import {memosNow, memoState, loadMemos, onMemos, leaveMemo, editMemo} from './memo-store.js';
 import {takeMemoReveal, onMemoReveal} from './memo-reveal.js';
 import {noteLineDate} from './note-tree.mjs';
 import {notify} from './small-notice.js';
 import {waitInlineHtml} from './wait-state.js';
 import {fitAll} from './auto-grow.js';
-import {memoBodyHtml} from './memo-body.mjs'; // 요청 4324: 줄바꿈·목록·굵게 그대로 + READ-메모링크(http·https 주소만 링크, 나머지는 글자 그대로)
+import {memoBodyHtml, memoPreview} from './memo-body.mjs'; // 요청 4324: 줄바꿈·목록·굵게 그대로 + READ-메모링크(http·https 주소만 링크, 나머지는 글자 그대로)
 import {openRowMenu, bindRowMenuInput} from './row-menu.js'; // MTL1: 메모 줄 메뉴(⋯·우클릭·꾹 누르기 같은 메뉴)
 import {rowDotsShown} from './input-kind.mjs'; // MTL1: 줄 ⋯는 좁은 터치 화면만(C11 판정 한 곳)
 import {copyText} from './copy-text.js';
+import {memoTies, withMemoTies, runMemoTies, dropMemo} from './memo-ties.js'; // LINK(요청 4325): 메모의 연결
+import {onCounts} from './link-counts.js';
 
 await partStyles('memo-thread');
 
@@ -45,23 +47,43 @@ export function createMemoThread({onChange = () => {}} = {}) {
     const flash = m.id === flashId && Date.now() < flashUntil ? ' memo-th-flash' : '';
     // MTL1: 꼬리(날짜 · 폰 ⋯)는 글 단락 안 맨 끝 — 오른쪽으로 띄워(memo-thread.css .memo-th-tail) 마지막 줄 끝에 붙고, 자리가 없으면 그 아래 오른쪽.
     const more = dots ? `<button type="button" class="icon-btn memo-th-more" data-cm-more="${esc(m.id)}" aria-label="메모 메뉴" aria-haspopup="true"><span class="more-dots" aria-hidden="true">⋯</span></button>` : '';
-    return `<li class="memo-th-row${flash}" data-cm-row="${esc(m.id)}" tabindex="0"><div class="memo-th-text">${m.quote ? `<q class="memo-th-quote">${esc(m.quote)}</q>` : ''}${memoBodyHtml(m.body, esc, {tail: `<span class="memo-th-tail"><time datetime="${esc(m.created_at || '')}">${esc(noteLineDate(m.created_at))}${edited ? ' · 수정됨' : ''}</time>${more}</span>`})}</div></li>`;
+    return `<li class="memo-th-row${flash}" data-cm-row="${esc(m.id)}" tabindex="0"><div class="memo-th-text">${m.quote ? `<q class="memo-th-quote">${esc(m.quote)}</q>` : ''}${memoBodyHtml(m.body, esc, {tail: `<span class="memo-th-tail"><time datetime="${esc(m.created_at || '')}">${esc(noteLineDate(m.created_at))}${edited ? ' · 수정됨' : ''}</time><span class="memo-th-ties" data-cm-ties>${tiesText(m)}</span>${more}</span>`})}</div></li>`;
+  }
+  const tiesText = m => { const n = memoTies(m); return n ? `연결 ${n}` : ''; };
+  // 연결 수는 뒤에 온다: 줄을 다시 그리지 않고 그 글자만(쓰던 글·초점 그대로).
+  function paintTies() { for (const el of box?.querySelectorAll('[data-cm-ties]') || []) { const id = el.closest('[data-cm-row]')?.dataset.cmRow, t = tiesText(memosNow().find(m => m.id === id)); if (el.textContent !== t) el.textContent = t; } }
+  // 파일 창 머리 아래 '메모 한 줄'(설계 9-2): 그 파일의 최근 메모 첫 줄 + [수정], 없으면 '메모 없음' + [+ 메모]. 누르면 아래 메모 칸에서 쓴다(저장 길은 하나).
+  let lineBox = null;
+  function paintLine() {
+    if (!lineBox || !target) return;
+    const st = memoState(), last = st.loaded ? memosOf(memosNow(), target.type, target.id).at(-1) : null, ok = st.loaded && st.ready && !st.legacy;
+    lineBox.innerHTML = !st.loaded ? '' : `<span class="memo-th-line-text">${last ? esc(memoPreview(last.body)) : '메모 없음'}</span>${ok ? `<button type="button" class="row-act" data-cm-line="${last ? esc(last.id) : ''}">${last ? '수정' : '+ 메모'}</button>` : ''}`;
+  }
+  function onLine(e) {
+    const b = e.target.closest?.('[data-cm-line]'); if (!b || busy) return;
+    const m = memosNow().find(x => x.id === b.dataset.cmLine);
+    if (m && editing !== m.id) { editing = m.id; editText = m.body; paint(); }
+    const field = box?.querySelector(m ? '[data-cm-edit-text]' : '[data-cm-text]'); if (!field) return;
+    field.focus({preventScroll: true}); field.scrollIntoView({block: 'nearest', behavior: 'instant'});
+    if (!m) field.classList.add('memo-th-open');
   }
   let dots = false; // 이번에 그리는 줄에 ⋯를 그리나(paint마다 한 번 묻는다 — 그려진 줄은 그대로, U 화면 한 번에 그리기)
   // MTL1 줄 메뉴: ⋯·우클릭·Shift+F10·꾹 누르기가 모두 이것 하나(같은 항목·같은 순서). 옛 메모(legacy)는 고칠 수 없어 [메모 수정]이 없다.
   function openMemoMenu(row, {at = null, trigger = null} = {}) {
     const id = row?.dataset?.cmRow, m = id && memosNow().find(x => x.id === id);
     if (!m || busy || editing) return false;
-    const items = [!memoState().legacy && {id: 'edit', label: '메모 수정'}, {id: 'copy', label: '복사'}, {id: 'delete', label: '메모 삭제', last: true}];
+    const items = withMemoTies([!memoState().legacy && {id: 'edit', label: '메모 수정'}, {id: 'copy', label: '복사'}, {id: 'delete', label: '메모 삭제', last: true}], m);
     return openRowMenu(trigger || row, {key: `memo-th:${id}`, label: '메모', items, at, row, run: key => {
       if (key === 'edit') { editing = m.id; editText = m.body; paint(); }
       else if (key === 'copy') void copyText(m.body || '').then(ok => notify(ok ? '복사했어요' : '복사하지 못했어요. 다시 눌러 주세요.', {error: !ok, record: false}));
       else if (key === 'delete') void remove(m.id);
+      else runMemoTies(key, m, trigger?.isConnected ? trigger : row);
     }});
   }
   let openOff = false; // 남긴 직후 다시 그릴 때 쓰기 칸을 한 줄로(아래 paint·save)
   function paint() {
     if (!box || !target) return;
+    paintLine();
     const st = memoState();
     if (!st.loaded) { box.innerHTML = `<p class="memo-th-head">메모</p>${waitInlineHtml()}`; return; }
     if (!st.ready) { box.innerHTML = `<p class="memo-th-head">메모</p><p class="memo-th-wait" data-cm-wait>${st.missing ? '메모는 준비 중이에요.' : '메모를 읽지 못했어요.'}</p>`; return; }
@@ -131,14 +153,10 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (busy) return;
     busy = true;
     try {
-      const was = await removeMemo(id);
+      if (!await dropMemo(memosNow().find(m => m.id === id), {onRestored: onChange})) return;
       if (editing === id) { editing = null; editText = ''; }
       onChange(); paint();
-      if (was) notify('메모를 삭제했어요', {deleted: true, undo: async () => {
-        try { await restoreMemo(was); onChange(); } catch { notify('메모를 되돌리지 못했어요.', {error: true}); }
-      }});
-    } catch { notify('메모를 삭제하지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
-    finally { busy = false; }
+    } finally { busy = false; }
   }
   function onClick(e) {
     // READ-메모링크: 메모 글 속 주소는 링크만 열린다(브라우저가 새 탭으로). 위쪽 줄·목록의 누르기 동작으로 번지지 않게 막는다.
@@ -157,6 +175,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (e.target.matches('[data-cm-text]')) { drafts.set(key(), e.target.value); say(''); canSave(); }
     else if (e.target.matches('[data-cm-edit-text]')) editText = e.target.value;
   }
+  const offTies = onCounts(() => { if (box?.isConnected) paintTies(); });
   const off = onMemos(() => { if (box?.isConnected && !busy) paint(); });
   // HLJ1: 글 전체 메모 요청이 뒤에 왔거나(같은 화면 안에서 연 경우) 본문에서 못 찾은 메모가 이 칸으로 넘어왔으면, 붙어 보이는 칸이 그 줄로 내려간다.
   const offReveal = onMemoReveal(() => {
@@ -165,10 +184,11 @@ export function createMemoThread({onChange = () => {}} = {}) {
     if (want) { reveal = want; waitLeft = 180; showReveal(); }
   });
   let unbindMenu = () => {};
-  function detach() { box?.removeEventListener('click', onClick); box?.removeEventListener('input', onInput); box?.removeEventListener('pointerdown', onPress); unbindMenu(); unbindMenu = () => {}; box = null; target = null; }
+  function detach() { box?.removeEventListener('click', onClick); box?.removeEventListener('input', onInput); box?.removeEventListener('pointerdown', onPress); unbindMenu(); unbindMenu = () => {}; lineBox?.removeEventListener('click', onLine); lineBox = null; box = null; target = null; }
   return {
     // 원문을 그릴 때마다 칸을 받는다. 같은 원문이면 쓰던 글은 그대로. target = {type, id, title}.
-    attach(nextBox, nextTarget) {
+    // line = 그 메모 한 줄을 따로 보일 칸(파일 창).
+    attach(nextBox, nextTarget, {line = null} = {}) {
       const same = box === nextBox && target && nextTarget && target.type === nextTarget.type && target.id === nextTarget.id;
       if (!same) { detach(); editing = null; editText = ''; }
       box = nextBox; target = nextTarget ? {...nextTarget} : null;
@@ -180,6 +200,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
         // 줄 우클릭·Shift+F10·꾹 누르기 = 그 메모 줄 메뉴. 글 속 링크·⋯ 위는 받지 않는다(링크는 기기 기본, ⋯는 위 onClick).
         unbindMenu = bindRowMenuInput(box, {item: '.memo-th-row[data-cm-row]:not(.memo-th-editing)', skip: 'a.memo-th-link,[data-cm-more]', open: (row, at) => openMemoMenu(row, {at})});
       }
+      if (line && line !== lineBox) { lineBox = line; line.addEventListener('click', onLine); }
       if (!memoState().loaded) void loadMemos();
       paint();
     },
@@ -190,7 +211,7 @@ export function createMemoThread({onChange = () => {}} = {}) {
     detach,
     hasDraft: () => !!(box && target && String(drafts.get(key()) || '').trim()),
     reset() { detach(); drafts.clear(); editing = null; editText = ''; busy = false; reveal = null; },
-    destroy() { this.reset(); off(); offReveal(); },
+    destroy() { this.reset(); off(); offTies(); offReveal(); },
   };
 }
 

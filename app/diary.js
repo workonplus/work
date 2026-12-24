@@ -49,6 +49,8 @@ import {dayEndMs, phoneDayItems} from './time-photos-model.mjs';
 import {phoneLocationParts} from './photo-location-model.mjs';
 // S70-57 UI-검색창하나로(명진 11/26 "메뉴별 검색창은 그 메뉴에서 찾기로 통일 / 검색창은 하나로만"): 목록 보기의 찾기는 맨 위 칸 '하루 기록에서 찾기'.
 import {registerScreenFind, refreshScreenFind} from './screen-find.js';
+import {watchDraft} from './input-draft.js'; // INPUT-쓰던글임시저장(요청 5020번)
+import {textMark, oneLine} from './input-draft-model.mjs';
 
 (() => {
 if (window.KPTUDiary) return;
@@ -676,7 +678,8 @@ const textChanged = () => !!edit?.field && JSON.stringify(edit.field.getValue())
 const dirty = () => !!edit && (edit.pending.length > 0 || edit.dropped.length > 0 || textChanged() || commentsChanged());
 const EDITOR_LOADING = '\u0000wait'; // UI-기다림표시통일 2차: 편집기를 받는 동안 상태 줄은 글자 없는 회색 칸
 // line·onSaved: HOME-하루채우기 ③ [일기 쓰기] — 제안 한 줄을 글 칸에 채워(있던 일기면 그 아래 줄로) 연다. 저장하면 onSaved를 한 번 부른다.
-async function openEditor(day, {line = '', onSaved = null} = {}) {
+// resume: INPUT-쓰던글임시저장 — 맡겨 둔 쓰던 글을 이어 쓴다(input-draft.js).
+async function openEditor(day, {line = '', onSaved = null, resume = null} = {}) {
   if (edit) return;
   // 요청 3665 ②: 저장 뒤 글 안 사진을 뒤에서 올리는 하루 기록은 다 올라가 자리를 채운 뒤에 고친다(노트와 같음 — 채우는 저장과 고친 글이 겹치지 않게).
   const known = rows.get(day);
@@ -692,6 +695,8 @@ async function openEditor(day, {line = '', onSaved = null} = {}) {
   // 채운 줄은 '바뀐 글'로 센다(처음 글 = 원래 일기, 채운 줄은 편집기가 뜬 뒤 넣음 — 그대로 [저장]만 눌러도 저장된다).
   if (String(line).trim()) edit.pendingMerge = joinDiaryDocs(edit.startDoc, plainToDocKeep(String(line).trim()));
   edit.onSaved = typeof onSaved === 'function' ? onSaved : null;
+  edit.resume = resume;
+  edit.keep = keepDraft(edit);
   cal.hidden = true; detail.hidden = true; list.hidden = true; $('[data-diary-new]').hidden = true; $('.diary-head').hidden = true; status.hidden = true;
   if (!allHost.hidden) listView.hide();
   renderEditor(EDITOR_LOADING); renderOdPanel();
@@ -729,9 +734,49 @@ async function mountField(session) {
     if (session.startDoc !== used) field.setValue(session.startDoc);
     session.field = field; session.baseJson = JSON.stringify(field.getValue());
     if (session.pendingMerge) { field.setValue(session.pendingMerge); session.pendingMerge = null; }
+    const told = resumeDraft(session);
     // Clear only our own loading line: a notice shown meanwhile (e.g. the 20-photo limit) stays.
     if (!session.busy && editor.querySelector('[data-diary-editor-status]')?.dataset.diaryEditorWait === '1') setEditorStatus('');
+    if (told) setEditorStatus(told);
   } catch { if (edit === session) setEditorStatus('수정 화면을 불러오지 못했어요. 닫고 다시 열어 주세요.'); }
+}
+// ── INPUT-쓰던글임시저장(요청 5020번, 설계 docs/design/input-resume.md 3절): 쓰던 하루 기록을 서버에 맡긴다(input-draft.js) ──
+// 그날 기록이 이미 있으면 '고치던 기록'(target = 그 기록 id, base = 고치기 시작할 때 글의 지문). 이 창에서 사진을 붙들려고 만든 빈 기록(createdHere)은
+// 새 글로 본다. 지문은 글(raw_text·doc)만 본다 — 사진이 뒤에서 올라가며 판만 옮겨진 것은 '글이 바뀜'이 아니다([저장]의 기준과 같음).
+const draftBase = session => !session.row || session.createdHere ? {target:null, base:null} : {target:session.row.id, base:textMark(session.baseRaw ?? '', session.baseDoc ?? null)};
+function draftOf(session) {
+  if (edit !== session || !session.field || session.resume || session.busy) return undefined; // 이어 쓸 글을 아직 넣지 못했으면 모르는 것이다
+  const text = textChanged(), notes = commentsChanged();
+  if (!text && !notes) return null; // 사진만 고른 창: 사진은 고르자마자 그날 기록에 올라간다
+  const doc = session.field.getValue(), letters = session.field.getText();
+  if (!letters.trim() && !session.hadRow && !notes) return null;
+  return {kind:'diary', ...draftBase(session), body:{label:oneLine(`${shortDay(session.day)} ${letters}`), day:session.day, doc:text ? doc : null, comments:notes ? cleanLive() : null,
+    files:session.pending.filter(entry => !entry.up).length + (session.field.pendingCount?.() || 0)}};
+}
+// 맡겨 둔 글을 이 창에 넣는다. 고치기 시작한 글이 지금 글과 다르면 덮지 않고 지금 글 아래에 붙이고 알린다. 돌려주는 값: 알릴 글('' = 없음).
+function fillDraft(session, body, same) {
+  if (body?.comments) { session.comments = {...session.comments, ...Object.fromEntries(Object.entries(body.comments).filter(([id]) => keptPhotos(session).some(file => file.drive_file_id === id)))}; renderEditor(); }
+  if (!body?.doc) return '';
+  const now = session.field.getValue(), empty = !session.field.getText().trim();
+  session.field.setValue(same || empty ? body.doc : joinDiaryDocs(now, body.doc));
+  return same || empty ? '' : '그사이 이 하루 기록의 글이 바뀌어 덮지 않았어요. 쓰던 글은 아래에 붙였으니 확인하고 저장해 주세요.';
+}
+// 편집기가 실린 뒤 이어 쓸 글을 넣는다. 편집기를 못 받으면 여기에 오지 않으므로 창을 닫아도 맡긴 글은 그대로다.
+function resumeDraft(session) {
+  const {resume} = session;
+  if (!resume) return '';
+  const now = draftBase(session), told = fillDraft(session, resume.body, (resume.target ?? null) === now.target && (resume.base ?? null) === now.base);
+  session.resume = null; session.keep.shown();
+  return told;
+}
+function keepDraft(session) {
+  return watchDraft({el:editor, resume:session.resume, look:() => draftOf(session), fill:body => {
+    if (edit !== session || !session.field) return;
+    // 다른 창에서 쓰던 글을 이 창으로: 여기서 이미 쓴 글이 있으면 지우지 않고 아래에 붙인다.
+    const typed = textChanged() ? session.field.getValue() : null;
+    if (body.doc) session.field.setValue(typed ? joinDiaryDocs(body.doc, typed) : body.doc);
+    setEditorStatus(typed ? '맡겨 둔 글 아래에 지금 쓰던 글을 붙였어요. 확인하고 저장해 주세요.' : '');
+  }});
 }
 function dropField() {
   closeBoxLayer();
@@ -1116,6 +1161,7 @@ function closeEditor({fromBack = false, force = false, ask = null} = {}) {
   if (edit.busy) return false;
   if (!force && dirty() && !ask?.(CLOSE_TEXT)) return false;
   const session = edit;
+  void session.keep?.end(); // 저장했거나 닫았다: 맡긴 글을 지운다
   releasePending(); dropField(); edit = null; if (!session.behind) discardSession(session); editor.hidden = true; editor.replaceChildren(); listDirty = true;
   cal.hidden = false; renderList(); renderOdPanel(); $('[data-diary-new]').hidden = false; $('.diary-head').hidden = false; status.hidden = false;
   const opened = editLayer; editLayer = null; if (!fromBack) opened?.close();
@@ -1529,7 +1575,7 @@ window.addEventListener('kptu:session-changed', () => {
   odStopPrefetch(); odKeepForOwner(rt);
   closeViewer({fromBack:true, restore:false});
   stopOdSync(); odSyncState.done = false; od = {...OD_NONE}; odStatusFlight = null; odMonth = null; odSettings.setOpen(false); odSettings.drop(); odMessage = ''; odFault = false; odShowChosen = null; starSet = new Set(); starsState = 'loading'; clearOdPhotoCache(); renderOdPanel();
-  if (edit) { releasePending(); dropField(); edit = null; editor.hidden = true; editor.replaceChildren(); cal.hidden = false; $('.diary-head').hidden = false; $('[data-diary-new]').hidden = false; status.hidden = false; }
+  if (edit) { edit.keep?.stop(); releasePending(); dropField(); edit = null; editor.hidden = true; editor.replaceChildren(); cal.hidden = false; $('.diary-head').hidden = false; $('[data-diary-new]').hidden = false; status.hidden = false; }
   editLayer = null; dayLayer = null; selected = null; sendWhere(null); detail.hidden = true; rows = new Map(); loadedMonth = ''; chosenView = null; lastListDay = null; listView.hide(); listView.reset(); renderMonth();
 });
 function enter() {
@@ -1550,12 +1596,12 @@ function enter() {
     const write = takeRequestedWrite(day, rt);
     const [y, m] = day.split('-').map(Number);
     if (y !== cursor.year || m - 1 !== cursor.month) { cursor = {year:y, month:m - 1}; closeDetail(); }
-    loadMonth().then(() => { selectDay(day, {focus:true}); if (write) void openEditor(day, {line:write.line, onSaved:write.onSaved}); });
+    loadMonth().then(() => { selectDay(day, {focus:true}); if (write) void openEditor(day, {line:write.line, onSaved:write.onSaved, resume:write.resume || null}); });
     return;
   }
   writePlace(); loadMonth({quiet:true});
 }
 window.KPTURouter?.on?.('diary', enter);
-window.KPTUDiary = {refresh:() => loadMonth({force:true})};
+window.KPTUDiary = {refresh:() => loadMonth({force:true}), enter, editing:() => !!edit};
 if (window.KPTURouter?.current === 'diary') enter();
 })();

@@ -2,7 +2,7 @@
 // 저장은 서버 표 public.app_reading_items(DB 20261122100000 — 자기 작업공간 주인만). 원문 받아 오기는 기존 Edge note-import 답(글자 블록)을 그대로 쓴다.
 // 밑줄은 기존 표 app_news_highlights(종류 'reading')와 공용 부품 text-highlights.js. 여기서는 주소 다듬기·줄 값·거르기·원문 글자·상태 한 줄만 만든다.
 import {readImportUrl, hostOf, resultOutcome, failInfo, makeSource, NOTE_BODY_MAX, NOTE_TITLE_MAX} from './note-import-model.mjs';
-import {shareArticleUrl, shareArticleTitle} from './share-intake-model.mjs';
+import {shareArticleUrl, shareArticleTitle, cleanShareUrl, cleanShareTitle} from './share-intake-model.mjs';
 import {urlTitle} from './url-title.mjs';
 
 export const TITLE_MAX = 500, SITE_MAX = 120, BODY_MAX = 200000, URL_MAX = 2000, LIST_LIMIT = 500;
@@ -39,7 +39,7 @@ export function readingUrl(text) {
 export function sharedReading({subject = '', text = ''} = {}) {
   const raw = shareArticleUrl({subject, text});
   const got = raw ? readingUrl(raw) : {ok: false};
-  return {url: got.ok ? got.url : '', title: oneLine(shareArticleTitle({subject, text}), TITLE_MAX)};
+  return {url: got.ok ? cleanShareUrl(got.url) : '', title: oneLine(cleanShareTitle(shareArticleTitle({subject, text})), TITLE_MAX)};
 }
 // 새 줄(넣기 칸만): 주소·제목·사이트. 작업공간 칸은 부르는 쪽이 붙인다.
 export function newRow(url, title = '') {
@@ -105,6 +105,11 @@ export function bodyText(blocks) {
   }
   const all = parts.join('\n\n');
   return [...all].length > BODY_MAX ? [...all].slice(0, BODY_MAX).join('').trim() : all;
+}
+// 사람이 붙여 넣은 본문 → 저장할 원문 사본(글자만, bodyText와 같은 다듬기). 빈 글이면 null(본문은 그대로).
+export function pastedBody(text, nowIso = new Date().toISOString()) {
+  const body = bodyText([{t: 'p', text: String(text ?? '')}]);
+  return body ? {body, body_state: 'ok', body_at: nowIso} : null;
 }
 const FAIL_STATE = {robots: 'robots', bot_check: 'bot_check', paywall: 'paywall', too_big: 'too_big', blocked: 'blocked', redirect: 'blocked', login_page: 'login'};
 export function bodyPatch(result, nowIso = new Date().toISOString()) {

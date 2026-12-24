@@ -5,16 +5,17 @@ function gcrsToast(message,type=''){
   if(t){t.textContent=message;if(type)t.dataset.type=type;else delete t.dataset.type;kptuHoldToast(t);return}
   gcrsNotify(message);
 }
-function gcrsRun(){
+async function gcrsRun(){
   const url=new URL(location.href),result=url.searchParams.get('google');
   if(!result||result==='connected')return;
   const reason=url.searchParams.get('reason')||'';
   let message='구글 캘린더 연결을 끝내지 못했어요. 다시 시도해 주세요.';
   if(/access_denied|denied/i.test(reason)||result==='denied')message='구글 캘린더 연결이 취소됐거나 이 구글 계정은 연결할 수 없어요.';
   if(/token/i.test(reason))message='구글에서 연결 정보를 받지 못했어요. 다시 시도해 주세요.';
-  gcrsToast(message,'error');
   url.searchParams.delete('google');url.searchParams.delete('reason');
   history.replaceState({},'',url.pathname+(url.searchParams.toString()?'?'+url.searchParams.toString():'')+url.hash);
-  const label=document.querySelector('#googleAccountLabel');if(label)label.textContent='연결 실패 · 다시 시도 필요';
+  const known=await import('./google-connect-return.js').then(m=>m.googleReturnText(reason)).catch(()=>''); // 마무리 실패 글 한 곳(자료실과 같은 말)
+  gcrsToast(known||message,'error');
+  const label=document.querySelector('#googleAccountLabel');if(label&&reason!=='not_finished')label.textContent='연결 실패 · 다시 시도 필요';
 }
 setTimeout(gcrsRun,350);

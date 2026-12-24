@@ -165,7 +165,8 @@ object BackPutRules {
         if (u.scheme != "https" || u.rawUserInfo != null || u.port != -1) return false
         val h = u.host?.lowercase() ?: return false
         return if (source == "gd") h == "www.googleapis.com" && (u.rawPath ?: "").startsWith("/upload/drive/v3/files")
-        else source == "od" && (h == "graph.microsoft.com" || h == "api.onedrive.com" || h.endsWith(".onedrive.com") || h.endsWith(".1drv.com") || h.endsWith(".sharepoint.com"))
+        else source == "od" && (h == "graph.microsoft.com" || h == "api.onedrive.com" || h.endsWith(".onedrive.com") || h.endsWith(".1drv.com") || h.endsWith(".sharepoint.com") ||
+            h.endsWith(".microsoftpersonalcontent.com"))
     }
 
     // ── 서버 답 ──
@@ -454,6 +455,9 @@ object BackPutRules {
  * 안드로이드 API 없이 java.io만 써서 JVM 시험 대상이다.
  */
 class BackPutStore(private val root: File, private val now: () -> Long = System::currentTimeMillis) {
+    /** 목록(batches·pending)에 보일 묶음(기본 모두). 화면·이어 하기는 지금 로그인한 사람 것만(BackUpload.mine). */
+    var mine: (String) -> Boolean = { true }
+
     data class Result(val index: Int, val error: String?)
 
     private val random = SecureRandom()
@@ -573,7 +577,7 @@ class BackPutStore(private val root: File, private val now: () -> Long = System:
     fun exists(batch: String): Boolean = dir(batch).isDirectory
 
     fun batches(): List<String> =
-        root.listFiles().orEmpty().filter { it.isDirectory && QuickPhotoRules.isBatch(it.name) && File(it, JOB).isFile }
+        root.listFiles().orEmpty().filter { it.isDirectory && QuickPhotoRules.isBatch(it.name) && File(it, JOB).isFile && mine(it.name) }
             .sortedByDescending { createdAt(it.name) ?: 0L }.map { it.name }
 
     /** 아직 올릴 것이 남은 묶음. */

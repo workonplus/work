@@ -6,17 +6,23 @@
   // PERF-첫로딩 P4: /*static-chain*/ 목록에는 뿌리 파일만 적는다. Pages 빌드(scripts/build-pages.mjs fillStaticChains)가 그 정적 import 사슬 전체를 채운다
   // (modulepreload는 적힌 파일만 받으므로, 사슬을 단계마다 줄 서서 받지 않게).
   const preload=paths=>{for(const path of paths){const link=document.createElement('link');link.rel='modulepreload';link.href=path;document.head.appendChild(link)}};
+  // SHARE-저장하나(요청 4992): 폰 공유로 새로 열렸으면 공유한 칸을 앱에 미리 묻는다(아래 로그인 확인 뒤, 라우터가 주소를 읽기 전에 쓴다). 그 밖에는 아무것도 하지 않는다.
+  const firstSearch=location.search; // 아래 로그인 단계가 handoff를 주소에서 지우기 전 글자
+  const shareStart=/KPTUAndroid/i.test(navigator.userAgent||'')&&/[?&](share|handoff)=/.test(firstSearch)
+    ?import('./share-start.mjs').then(async m=>{const answer=await m.askShareStart(window,firstSearch);return()=>m.placeShareStart(window,answer)}).catch(()=>null):null;
   const runtimeReady=import('./runtime-client.js');
   // 로그인 확인에 쓰는 파일(기능 모듈 아님): 차례로 실행하되 받기는 처음에 한꺼번에.
-  preload(/*static-chain*/['./auth-handoff-client.js','./auth-bootstrap.js','./auth-service.js']);
+  preload(/*static-chain*/['./auth-bootstrap.js','./auth-service.js']);
   await Promise.all([
     import('./native-auth-bridge.js'),
     import('./calendar-return-bridge.js')
   ]);
   if(window.__KPTU_NATIVE_BRIDGE__||window.__KPTU_CALENDAR_BRIDGE__)return;
+  // 구글 연결에서 돌아왔을 때만: 마무리 표를 로그인 확인보다 먼저 주소에서 꺼내 지운다(로그인 화면으로 가는 주소에 실리지 않게).
+  const googleReturn=/[#&]gfin=|[?&]google=(?:finish|error)/.test(location.search+location.hash)?await import('./google-connect-return.js'):null;
+  const googleTicket=googleReturn?.takeGoogleReturn();
   await runtimeReady;
-  // Scrub/finish a handoff before OAuth bootstrap can inspect mixed URL input.
-  await import('./auth-handoff-client.js');
+  await window.KPTURuntime.login.ready; // 돌아온 로그인 값 처리와 주소 정리를 다른 무엇보다 먼저 끝낸다.
   await Promise.all([
     import('./auth-bootstrap.js'),
     import('./auth-service.js')
@@ -81,9 +87,13 @@
     else redirectToLogin();
     return;
   }
+  if(shareStart)(await shareStart)?.();
   // 로그인 확인 뒤: 다음 묶음(앱 바탕·사업 공간 확인 — 로그인한 누구나 받는 것)은 첫 묶음과 함께 받아만 둔다.
   // 화면 기능 모듈(view-loader·창 그릇 등)은 사업 공간 소유자로 확인된 뒤에만 받는다(비구성원은 거절 화면만, nonmember-access 시험).
   preload(/*static-chain*/['./action-labels.js','./topbar-actions.js','./context-menu.js','./select-menu.js','./date-field.js','./team.js']);
+
+  // 구글 연결 마무리는 로그인한 이 화면이 부른다. 답을 받은 뒤에 첫 화면을 그린다(연결 안 됨을 먼저 그렸다 바꾸지 않게).
+  if(googleTicket){await googleReturn.finishGoogleReturn(window.KPTURuntime,googleTicket);if(!window.KPTURuntime.session.read()){redirectToLogin();return}}
 
   const bootSession=window.KPTURuntime.session.read();
   const bootOwner=sessionOwner(bootSession);
@@ -351,6 +361,8 @@
   }
   // SEARCH-전체검색: 첫 화면을 그린 뒤 검색칸(PC 상단 줄)·메뉴 검색 입구를 붙인다. 기다리지 않는다.
   viewLoader.load('search').catch(err=>console.warn('search load failed',err?.name||'Error'));
+  // LINK-서로연결(요청 4325): '연결' 줄(link-line.js)을 눌러 기록을 여는 길. 누를 때만 link-open.js를 받는다.
+  window.KPTULinkOpen=(row,from)=>import('./link-open.js').then(m=>m.openLinkTarget(row,from));
   // V93-RM1(2026-12-09 사용자 결정 '녹음 기능 전체 삭제, 녹음은 앱 밖에서만'): 노트북·폰 앱 녹음기는 불러오지 않는다(파일째 지움).
   // REC-한회의로잇기 PR-4: 보고 ⋯ [다른 보고에 합치기]·맨 위 합치는 중/합쳤어요 줄·되돌리기의 주인(meeting-join.js). 기다리지 않는다.
   import('./meeting-join.js').catch(err=>console.warn('meeting join load failed',err?.name||'Error'));

@@ -108,4 +108,6 @@ window.addEventListener('kptu:view-changed',e=>{
   if(isOpen())close({silent:true});
 });
 
+// 이 창 위의 연결 줄로 다른 화면·노트에 갔다 돌아올 때(link-open.js) 지금 모습으로 다시 연다: PC 칸·바로 연 창은 고른 사업영역까지(폰에서 따로 뜬 상세는 그 창이 스스로).
+if(win())win().kptuHold=()=>{const id=!PHONE?.matches||win().dataset.areaDirect==='1'?window.KPTUProjects?.openId?.()||null:null;return ()=>open({id,trigger:null})};
 window.KPTUAreaWindow=Object.freeze({open,close,isOpen});
