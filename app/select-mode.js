@@ -3,8 +3,7 @@
 // 그리기·서버 일은 부르는 화면이 한다. 고르기 규칙은 자료실과 같은 순수 함수(library-select.js toggleAll·pruneSelected, library-bulk.js rangeIds).
 // layer(선택): 라우터 한 겹 이름. 주면 선택 모드를 켤 때 한 겹을 열어 폰 뒤로가기(갤럭시 뒤로)가 선택 모드를 끈다(노트·자료실). 안 주면 겹 없음.
 // canLeave(선택): 뒤로가기로 끄려 할 때 false를 돌려주면(예: 고른 것을 옮기거나 지우는 중) 선택 모드를 그대로 두고 겹으로 돌아간다.
-import {toggleAll, pruneSelected} from './library-select.js';
-import {rangeIds} from './library-bulk.js';
+import {toggleAll, pruneSelected, rangeIds} from './library-select.js';
 
 // 폰 길게 누르기 공용 규칙(S69 LONGPRESS-선택, 2026-11-24 명진 "꾹 누르면 선택이 활성화 … 우클릭 메뉴는 옆에 점점점으로"):
 // 줄을 움직이지 않고 꾹 누르면 선택 모드를 켜고 그 줄을 고른다. 이미 선택 모드면 그 줄을 더한다(토글 아님 — 다시 꾹 눌러도 풀리지 않는다).

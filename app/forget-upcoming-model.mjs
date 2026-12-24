@@ -2,7 +2,7 @@
 // 사용자 결정(2026-12-14): 일정 준비 알림은 하루 전 아침 · 업무 달력만, 반복 회의·하루 종일 일정 빼기. AI를 부르지 않는다.
 // 일정·할 일 원본은 Google(읽기만). 일정 제목·할 일 제목은 저장하지 않는다(표시 상태는 일정 id의 짧은 해시·날짜뿐, view-prefs.js upcoming_done).
 import {seoulDateKey, addSeoulDays} from './meeting-time.js';
-import {lineKey} from './family-remind-model.mjs';
+import {lineKey} from './line-key.mjs';
 import {calendarKey} from './report-calendar.mjs';
 import {dueDay} from './task-due.mjs';
 

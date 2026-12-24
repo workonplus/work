@@ -75,6 +75,7 @@ on:
       - 'tests/wait-state.test.mjs'
       - 'tests/screen-page-find.test.mjs'
       - 'tests/loader-preload.test.mjs'
+      - 'tests/first-paint-budget*'
       - 'tests/basket-first-load.test.mjs'
       - 'tests/part-styles.test.mjs'
       - 'tests/time-input.test.mjs'
@@ -532,6 +533,7 @@ on:
       - 'tests/wait-state.test.mjs'
       - 'tests/screen-page-find.test.mjs'
       - 'tests/loader-preload.test.mjs'
+      - 'tests/first-paint-budget*'
       - 'tests/basket-first-load.test.mjs'
       - 'tests/part-styles.test.mjs'
       - 'tests/time-input.test.mjs'
@@ -1074,6 +1076,10 @@ jobs:
 
       - name: Check loader preload lists (PERF-첫로딩 P3)
         run: node --test tests/loader-preload.test.mjs
+
+      # 앱 점검 06(이슈 #4488): 첫 화면 무게 문지기 — 첫 화면 전에 받는 JS(앱 바탕·홈·주요 화면의 정적 사슬) 파일 수·크기가 기준표보다 늘면 실패.
+      - name: Check first paint weight stays at or below baseline (첫 화면 무게 문지기)
+        run: node --test tests/first-paint-budget.test.mjs
 
       - name: 잊지 말기 첫 사슬에 노트 쪽 묶음 없음(STAB113c)
         run: node --test tests/basket-first-load.test.mjs

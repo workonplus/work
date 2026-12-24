@@ -7,6 +7,7 @@
 //   [↻ 다른 줄]은 지금 3줄을 빼고 같은 규칙으로 다음 3줄.
 // - 폰 알림(supabase/functions/phone-push 주 1회)도 같은 칸·같은 규칙(이 파일과 같은 셈을 서버 쪽 family-remind.ts가 한다).
 import {cleanDoc} from './ed-schema.mjs';
+import {lineKey} from './line-key.mjs'; // 줄 열쇠는 가벼운 파일 한 곳(앱 바탕 사슬도 그 파일만 가져온다)
 
 export const REMIND_KEY = 'remind';
 export const PAST_KEY = 'family_past';
@@ -18,17 +19,7 @@ const KEY = /^[0-9a-z]{1,13}$/;
 const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const textOf = node => (node?.content || []).map(c => (typeof c?.text === 'string' ? c.text : '')).join('');
 
-// 줄 글자의 짧은 열쇠(같은 글이면 같은 열쇠 — 줄 순서가 바뀌어도 본 기록이 따라간다). 글 내용은 저장하지 않는다.
-export function lineKey(text) {
-  let h1 = 0x811c9dc5, h2 = 5381;
-  const s = String(text || '');
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
-    h2 = (Math.imul(h2, 33) + c) >>> 0;
-  }
-  return (h1.toString(36) + h2.toString(36)).slice(0, 13);
-}
+export {lineKey};
 // 노트 저장 모양(ed1)의 맨 위 문단 중 글이 있는 것만 줄로. {key, text, index(맨 위 자리)}. 같은 글이 두 번이면 처음 것만.
 export function remindLines(doc) {
   const base = cleanDoc(doc);
