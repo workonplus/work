@@ -43,10 +43,6 @@
   "star": 0,
   "body": 1
  },
- "app/library-upload.js": {
-  "star": 5,
-  "body": 0
- },
  "app/link-store.js": {
   "star": 0,
   "body": 1
@@ -85,7 +81,7 @@
  },
  "app/report-list-read.js": {
   "star": 3,
-  "body": 1
+  "body": 0
  },
  "app/suborganizations.js": {
   "star": 1,

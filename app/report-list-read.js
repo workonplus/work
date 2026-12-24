@@ -49,24 +49,53 @@ export async function readDocuments(api,workspaceId,{page=DOCUMENT_PAGE,max=1000
   catch(error){if(!isColumnRefused(error))throw error;return all('*')}
 }
 
-// 직접 고른 시각이 없는 줄(0시·초가 있는 값)만 전문이 필요하다. 그 줄의 번호만 모아 transcript_text를 더 받아 붙인다.
-// 한 벌에서 온 줄이면 한 번 받은 전문을 줄 지문과 함께 들고(탭 메모리, 주인이 바뀌면 함께 버림) 지문이 바뀐 줄만 다시 받는다.
+// 직접 고른 시각이 없는 줄(0시·초가 있는 값)만 결과 글에서 시각을 읽는다(meeting-when.js — 앞 40줄만 본다). 그 줄의 번호만 모아 글 앞부분을 더 받아 붙인다.
+// 나가는 데이터 09: 전문(transcript_text) 대신 서버가 잘라 주는 앞부분(계산 칸 app_meetings_transcript_head = 앞 6,000자, migration 20261227010000)을 받아
+// 줄의 새 칸 transcript_head에 붙인다(잘린 글을 transcript_text에 넣지 않는다 — 그 칸은 어디서나 전문이다).
+// 앞부분이 잘렸는데 온전한 앞 40줄이 다 들어 있지 않은 줄(한 줄이 아주 긴 글)만 전처럼 전문을 받는다. 그래서 보이는 시각은 전과 같다.
+// 그 칸을 모르는 서버(적용 전·되돌린 뒤)면 이번 접속 동안 전처럼 전문을 받는다.
+// 한 벌에서 온 줄이면 한 번 받은 글을 줄 지문과 함께 들고(탭 메모리, 주인이 바뀌면 함께 버림) 지문이 바뀐 줄만 다시 받는다.
 // 전문은 지문에 '크기'로만 들어가 있다. 전문을 고치는 길은 모두 고친 시각(updated_at)도 함께 바꿔 지문이 달라지지만(tests/list-docs-meetings.test.mjs가 지킴),
 // 그러지 않는 고침이 생겨도 옛 시각이 오래 남지 않게 TEXT_KEEP_MS가 지나면 지문이 같아도 다시 받는다.
 export const TEXT_KEEP_MS=30*60000;
+export const HEAD_FIELD='h:app_meetings_transcript_head',HEAD_MAX=6000,HEAD_LINES=40;
+// 받은 앞부분으로 시각을 전문과 똑같이 읽을 수 있으면 그 글, 아니면 null(전문이 필요). 잘렸으면 끊긴 마지막 줄은 버린다.
+export function headText(head){
+  if(head===null)return '';
+  if(typeof head!=='string')return null;
+  if(head.length<HEAD_MAX)return head;
+  const cut=head.slice(0,Math.max(head.lastIndexOf('\n'),head.lastIndexOf('\r'))+1);
+  return cut.split(/\r\n?|\n/).filter(line=>line.trim()).length>=HEAD_LINES?cut:null;
+}
+const headOff=new WeakSet(); // 앞부분 칸을 모르는 서버(api마다)
 async function addTimeText(api,workspaceId,rows){
   if(!Array.isArray(rows))return rows;
   const info=listInfo(rows),marks=info?.marks(),notes=info?.notes,now=Date.now();
   let need=rows.filter(m=>m&&m.id&&m.transcript_text===undefined&&Number.isFinite(Date.parse(m.meeting_at))&&!storedTimeIsSet(m.meeting_at));
+  const put=(m,kept)=>{if(kept.text!==undefined)m.transcript_text=kept.text;else m.transcript_head=kept.head};
   if(info){
     const ids=new Set(need.map(m=>m.id));for(const id of notes.keys())if(!ids.has(id))notes.delete(id);
-    need=need.filter(m=>{const kept=notes.get(m.id);if(!kept||kept.mark!==marks.get(m.id)||now-kept.at>=TEXT_KEEP_MS)return true;m.transcript_text=kept.text;return false});
+    need=need.filter(m=>{const kept=notes.get(m.id);if(!kept||kept.mark!==marks.get(m.id)||now-kept.at>=TEXT_KEEP_MS)return true;put(m,kept);return false});
   }
   if(!need.length)return rows;
-  const chunks=[];for(let i=0;i<need.length;i+=TEXT_CHUNK)chunks.push(need.slice(i,i+TEXT_CHUNK).map(m=>m.id));
-  const pages=await Promise.all(chunks.map(ids=>api('/rest/v1/app_meetings?workspace_id=eq.'+workspaceId+'&id=in.('+ids.map(encodeURIComponent).join(',')+')&select=id,transcript_text')));
-  const text=new Map();for(const page of pages)for(const row of page||[])text.set(row.id,row.transcript_text);
-  for(const m of need)if(text.has(m.id)){m.transcript_text=text.get(m.id);notes?.set(m.id,{mark:marks.get(m.id),text:m.transcript_text,at:now})}
+  const read=async(list,field)=>{
+    const chunks=[];for(let i=0;i<list.length;i+=TEXT_CHUNK)chunks.push(list.slice(i,i+TEXT_CHUNK).map(m=>m.id));
+    const pages=await Promise.all(chunks.map(ids=>api('/rest/v1/app_meetings?workspace_id=eq.'+workspaceId+'&id=in.('+ids.map(encodeURIComponent).join(',')+')&select=id,'+field)));
+    const got=new Map();for(const page of pages)for(const row of page||[])got.set(row.id,row);
+    return got;
+  };
+  const keep=(m,kept)=>{put(m,kept);notes?.set(m.id,{mark:marks.get(m.id),at:now,...kept})};
+  let whole=need;
+  if(!headOff.has(api)){
+    let got=null;
+    try{got=await read(need,HEAD_FIELD)}catch(error){if(!isColumnRefused(error))throw error}
+    if(!got||[...got.values()].some(row=>!Object.hasOwn(row,'h')))headOff.add(api);
+    else{
+      whole=[];
+      for(const m of need){if(!got.has(m.id))continue;const head=headText(got.get(m.id).h);if(head===null)whole.push(m);else keep(m,{head})}
+    }
+  }
+  if(whole.length){const got=await read(whole,'transcript_text');for(const m of whole)if(got.has(m.id))keep(m,{text:got.get(m.id).transcript_text})}
   return rows;
 }
 
