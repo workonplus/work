@@ -7,7 +7,7 @@
 import {KIND_ICONS, TOPS, clothKindOf, kindIconOf, kindNameIn, PAST_CLOTH, colorOfItem, propNamed, wardrobeItems, traitsOf, wornDays, CONDITION, FAVORITE, SEASONS, wardrobeWorn, wardrobeWornView, neckWordOf, outerNeckOf} from './note-wardrobe-model.mjs';
 import {sheetFile} from './wardrobe-sheet-model.mjs';
 import {SLOT_NAMES, accSpot, kindRows, outfitOf as storedOutfit, sameLook, setSlot, shownSlots} from './wardrobe-outfit-model.mjs';
-import {anchorOf, carryLay, cleanLay, layFrom, layIn, nextSeed, putLay, sameLay, seedOf, setKey} from './wardrobe-lay-model.mjs';
+import {anchorOf, carryLay, cleanLay, layDiff, layFrom, layIn, mergeLay, nextSeed, putLay, sameLay, seedOf, setKey} from './wardrobe-lay-model.mjs';
 import {pickLooks, seasonOf} from './wardrobe-weather-pick.mjs';
 import {createOutfit, readWeather, saveRegion, saveWorn} from './life-wardrobe-data.js';
 import {createFlats} from './life-wardrobe-flat.js';
@@ -184,21 +184,31 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   const lookLay = i => { const rows = rowsAt(i), saved = savedLike(rows), ids = idsIn(rows); return saved ? noteLay(saved) : layIn(noteOf(anchorOf(ids))?.metadata?.wardrobe, ids) || H.lay.get(i) || {seed: seedOf(textOf(H.looks[i]?.rows || []))}; };
   // 자리를 적는 노트. at = {id}(코디 한 벌) 또는 {rows}(오늘 코디 — 그사이 코디로 저장했으면 그 코디).
   const keeperOf = at => { const saved = at.id ? noteOf(at.id) : savedLike(at.rows), ids = at.id ? [] : idsIn(at.rows), note = saved || noteOf(anchorOf(ids)), was = note?.metadata?.wardrobe || {}; return note && {note, saved, ids, lay: saved ? was.lay || null : layIn(was, ids)}; };
-  function putLayAt(at, lay) {
-    const k = keeperOf(at); if (!k) return null; const {saved, ids, lay: before} = k, id = k.note.id, part = (w, l) => (saved ? {lay: l} : {lays: putLay(w, ids, l)});
+  // 서버에 아직 들어가지 않은 내 바뀜(자리표 열쇠 → layDiff 모양). 저장할 때 서버의 지금 자리표에 이것만 합친다(요청 4842번: 두 기기에서 서로 다른 옷을 옮겨도 둘 다 남는다).
+  const dirts = new Map();
+  // only = 이번에 바꾼 것만 아는 곳이 알려 준다({ids: [옮긴 옷]} 또는 {z: true}). 없으면 앞 모양과 견준다.
+  function putLayAt(at, lay, only = null) {
+    const k = keeperOf(at); if (!k) return null; const {saved, ids, lay: before} = k, id = k.note.id, part = (w, l) => (saved ? {lay: l} : {lays: putLay(w, ids, l)}), key = `lay:${id}:${saved ? '' : setKey(ids)}`;
     const put = l => patchNote(id, n => ({...n, metadata: {...(n.metadata || {}), wardrobe: {...(n.metadata?.wardrobe || {}), ...part(n.metadata?.wardrobe, l)}}}));
-    return quickAct({key: `lay:${id}:${saved ? '' : setKey(ids)}`, apply: () => put(lay), revert: () => put(before), send: () => inLine(id, async () => { const row = await saveWardrobeNote(id, fresh => ({wardrobe: part(fresh.metadata?.wardrobe, lay)}), rt); if (!row) throw new Error('missing'); merge(id, row); return row; })});
+    const d = {seed: false, tuck: false, z: false, ids: [], ...(only || layDiff(before, lay))}, was = isPending(key) ? dirts.get(key) : null;
+    dirts.set(key, was && !d.seed ? {seed: was.seed, tuck: was.tuck || d.tuck, z: was.z || d.z, ids: [...new Set([...was.ids, ...d.ids])]} : d);
+    return quickAct({key, apply: () => put(lay), revert: () => put(before), send: ({latest} = {}) => inLine(id, async () => {
+      const dirt = dirts.get(key), theirs = fresh => (saved ? fresh.metadata?.wardrobe?.lay : layIn(fresh.metadata?.wardrobe, ids));
+      const row = await saveWardrobeNote(id, fresh => ({wardrobe: part(fresh.metadata?.wardrobe, lay && mergeLay(lay, theirs(fresh), dirt))}), rt); if (!row) throw new Error('missing'); merge(id, row);
+      if (latest?.() !== false && !sameLay(theirs(row), lay)) redraw(); // 다른 기기에서 옮긴 옷이 섞여 왔으면 그 모양으로 다시 그린다
+      return row;
+    })});
   }
   // 놓기를 바꾸고 되돌리기 기록에 올린다(Ctrl+Z). say가 있으면 [되돌리기]가 붙은 알림도. 그사이 다른 곳에서 바뀌었으면 되돌리지 않는다.
-  function setLay(place, next, label, say = '', tuck = layOf(place).tuck === true) {
+  function setLay(place, next, label, say = '', tuck = layOf(place).tuck === true, only = null) {
     const lay = cleanLay({...next, tuck}); // 옷을 옮기거나 다시 놓아도 넣어 입기는 그대로
-    const at = place.startsWith('look:') ? {rows: rowsAt(+place.slice(5))} : {id: S.open}, before = layOf(place), sent = putLayAt(at, lay); if (!sent) return;
-    const go = (from, to) => () => { if (!sameLay(keeperOf(at)?.lay, from)) return {status: 'conflict'}; void putLayAt(at, to); const p = picked(); if (p) pickIn(p.el, p.row.id); return true; }, back = {label, undo: go(lay, before), redo: go(before, lay)};
+    const at = place.startsWith('look:') ? {rows: rowsAt(+place.slice(5))} : {id: S.open}, before = layOf(place), sent = putLayAt(at, lay, only); if (!sent) return;
+    const go = (from, to) => () => { if (!sameLay(keeperOf(at)?.lay, from)) return {status: 'conflict'}; void putLayAt(at, to, only); const p = picked(); if (p) pickIn(p.el, p.row.id); return true; }, back = {label, undo: go(lay, before), redo: go(before, lay)};
     const undoId = say ? notify(say, back).undoId : recordUndo(back); void sent.then(got => { if (got?.ok === false) dropUndo(undoId); });
   }
   const layOf = place => (place.startsWith('look:') ? lookLay(+place.slice(5)) : noteLay(noteOf(S.open)));
   // 손을 뗀 뒤: 지금 놓인 모양을 저장한다.
-  function keepLay(el, id) { const place = placeOf(el), a = el.loFrom, b = el.loRows.find(p => p.id === id), turned = Math.abs(a.r - b.r) > .1; if (!turned && a.x === b.x && a.y === b.y) return; setLay(place, layFrom(layOf(place).seed, el.loRows), turned ? '옷 돌리기' : '옷 옮기기', turned ? '옷을 돌렸어요' : '옷을 옮겼어요'); }
+  function keepLay(el, id) { const place = placeOf(el), a = el.loFrom, b = el.loRows.find(p => p.id === id), turned = Math.abs(a.r - b.r) > .1; if (!turned && a.x === b.x && a.y === b.y) return; setLay(place, layFrom(layOf(place).seed, el.loRows), turned ? '옷 돌리기' : '옷 옮기기', turned ? '옷을 돌렸어요' : '옷을 옮겼어요', undefined, {ids: [id]}); }
   function again(place) { if (pictureOf(place)?.dataset.look !== 'flat') return; tip.hide(); const was = layOf(place); setLay(place, {seed: nextSeed(was.seed)}, '다시 놓기', was.at ? '옷을 다시 놓았어요' : ''); }
   function setTuck(place, on) { const was = layOf(place); if (!flats.shirt(place) || pictureOf(place)?.dataset.look !== 'worn' || (was.tuck === true) === on) return; tip.hide(); setLay(place, was, on ? '넣어 입기' : '빼서 입기', '', on); }
   // 고른 옷(이름표가 떠 있는 펼친 코디의 옷)과 그 그림.
@@ -215,6 +225,9 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   const LAYER = 'wardrobe-outfit-pick', back = createBackLayer(LAYER, {onBack: () => tip.hide()}), entryKey = () => window.navigation?.currentEntry?.key; let mineKey = null, later = 0;
   const onTop = () => history.state?.kptuLayers?.at(-1) === LAYER && (!mineKey || mineKey === entryKey());
   const leave = () => { if (!picked() && back.isOpen && onTop()) back.close(); };
+  // 옷을 고른 채 새로고침하면 고름은 풀리는데 기록에는 '고름' 한 칸이 남아 첫 뒤로가기가 헛돈다(요청 4842번). 화면을 처음 그릴 때 한 번, 남은 칸을 이어받아 바로 돌려준다(edit-back.js adopt와 같은 길).
+  let leftSeen = false;
+  function dropLeft() { if (leftSeen) return; leftSeen = true; if (back.isOpen || picked() || history.state?.kptuLayers?.at(-1) !== LAYER) return; void window.KPTURouter?.layer?.open(LAYER, {adoptOnly: true, close: () => true})?.close(); }
   function syncBack(on, e) {
     clearTimeout(later); if (on) { if (!back.isOpen) { mineKey = null; back.open(); } later = setTimeout(() => { if (!mineKey && onTop()) mineKey = entryKey(); }); return; }
     if (!back.isOpen) { back.close(); return; }
@@ -231,7 +244,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   function order(step) {
     const p = picked(); if (!p) return; const {el, row} = p, rows = [...el.loRows], i = rows.indexOf(row), [w, h] = halfOf(row), meets = o => { const [a, b] = halfOf(o); return Math.abs(o.x - row.x) < a + w && Math.abs(o.y - row.y) < b + h; };
     let to = i + step; while (rows[to] && !meets(rows[to])) to += step; rows.splice(i, 1); rows.splice(Math.max(0, Math.min(rows.length, to)), 0, row);
-    if (rows.every((r, n) => r === el.loRows[n])) return; setLay(placeOf(el), layFrom(layOf(placeOf(el)).seed, rows), step > 0 ? '앞으로' : '뒤로'); pickIn(el, row.id);
+    if (rows.every((r, n) => r === el.loRows[n])) return; setLay(placeOf(el), layFrom(layOf(placeOf(el)).seed, rows), step > 0 ? '앞으로' : '뒤로', '', undefined, {z: true}); pickIn(el, row.id);
   }
   for (const box of [home, detail]) {
     box.addEventListener('pointerdown', e => { if (!e.target.closest?.('.lo-turn')) byMouse = e.pointerType !== 'touch'; }, true);
@@ -329,7 +342,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   // 목록 틀 안에 놓은 뒤 부른다. 떼었다 붙이면 굴린 자리가 처음으로 가므로 되돌린다.
   const held = () => home.contains(document.activeElement) ? document.activeElement : null;
   function place(slot, focus) {
-    tall(); if (!looks().length) { slot.remove(); return; }
+    dropLeft(); tall(); if (!looks().length) { slot.remove(); return; }
     slot.replaceWith(home); syncHome(home.dataset.loHome === ''); settle(); focus?.focus?.({preventScroll: true});
   }
   function settle() {
@@ -406,7 +419,7 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   // ---------- 저장한 코디 한 벌 ----------
   const boardHtml = '<div class="lo-board" data-lo-board></div><div class="lo-lay-bar">' + orderHtml + againHtml + '</div>', swapHtml = `<div class="lw-sec lo-swap-sec">${wornHtml}${tuckHtml}</div><div class="lo-slots" data-lo-slots></div>`;
   function sync(note) {
-    tall(); const rows = outfitOf(note), board = detail.querySelector('[data-lo-board]'), el = flat(`board:${note.id}`, rows, noteLay(note)), first = board.firstChild !== el;
+    dropLeft(); tall(); const rows = outfitOf(note), board = detail.querySelector('[data-lo-board]'), el = flat(`board:${note.id}`, rows, noteLay(note)), first = board.firstChild !== el;
     if (first) board.replaceChildren(el);
     syncSlots(detail.querySelector('[data-lo-slots]'), rows, first); syncWorn();
   }
