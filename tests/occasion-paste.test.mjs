@@ -43,33 +43,32 @@ test('못 읽은 칸은 비우고 miss에 적는다(지어내지 않는다)', ()
   assert.equal(readPaste('', TODAY).miss.length, 3);
   assert.equal(readPaste('신랑 한가람\n3월 13일', '').date, '', '오늘을 모르면 해 없는 날짜는 비운다');
 });
-test('숫자 묶음 지우기: 계좌·전화 모양은 지우고 날짜·시간·층수는 남긴다', () => {
-  // [넣은 글, 남는 글] — 서버 시험(occasions-db.test.mjs)과 같은 본보기.
-  const cases = [
-    ['가상은행 123-456-789012 예금주', '가상은행 예금주'],
-    ['가상홀 2층 110-222-333444', '가상홀 2층'],
-    ['발인 2027-03-13 06:30 · 조의금 987-65-432109', '발인 2027-03-13 06:30 · 조의금'],
-    ['동네 01000000000', '동네'],
-    ['직장 02-000-0000', '직장'],
-    ['표나루 3333-01-1234567', '표나루'],
-    ['2027-03-13 가상홀 3층', '2027-03-13 가상홀 3층'],
-    ['가상동 12번길 34-5 빵집', '가상동 12번길 34-5 빵집'],
-    ['부친상 · 발인 12/25', '부친상 · 발인 12/25'],
-    ['1234567890123', ''],
-    ['계좌 123–456–789012 끝', '계좌 끝'],
-  ];
-  for (const [raw, want] of cases) assert.equal(cleanField(raw).text, want, raw);
-  assert.equal(cleanField('가상은행 123-456-789012').cut, 1);
-  assert.equal(cleanField('가상홀 3층').cut, 0);
+test('숫자 묶음 지우기: 서버와 같은 본보기 표 — 지워야 할 것·남겨야 할 것·알려진 한계', () => {
+  const cases = JSON.parse(readFileSync(new URL('./occasion-clean-cases.json', import.meta.url), 'utf8'));
+  assert.ok(cases.remove.length >= 20 && cases.keep.length >= 10);
+  for (const [raw, want] of cases.remove) { assert.equal(cleanField(raw).text, want, raw); assert.ok(cleanField(raw).cut >= 1, raw); }
+  for (const raw of cases.keep) assert.deepEqual(cleanField(raw), {text: raw, cut: 0}, raw);
+  for (const [raw, want] of cases.limits) assert.equal(cleanField(raw).text, want, raw);
   assert.deepEqual(stripNumbers('010-0000-0000 / 3333-01-1234567'), {text: ' / ', acct: 1, phone: 1});
+  assert.deepEqual(stripNumbers('계좌 010 0000 0000 · 110 222 333444'), {text: '계좌  · ', acct: 1, phone: 1});
   assert.equal(cleanField(null).text, '');
 });
-test('서버 함수와 같은 규칙 글자를 쓴다(화면·DB가 따로 놀지 않게)', () => {
+test('빈칸·점으로 끊은 계좌가 든 청첩장: 어느 칸에도 숫자가 들어가지 않고 날짜·시간·장소는 그대로 읽는다', () => {
+  const r = readPaste('신랑 한가람 · 신부 서다온\n2027.11.16 14:00\n장소: 가상웨딩홀 3층 그랜드홀\n\n마음 전하실 곳\n신랑 한가람 123 456 789012\n신부 서다온 가상뱅크 3333.01.1234567\n예금주 서다온 010 0000 0000', TODAY);
+  assert.deepEqual({names: r.names, date: r.date, time: r.time, place: r.place}, {names: ['한가람', '서다온'], date: '2027-11-16', time: '14:00', place: '가상웨딩홀 3층 그랜드홀'});
+  assert.equal(r.acct, 2); assert.equal(r.phone, 1);
+  assert.doesNotMatch(flat(r), /789012|1234567|3333|0000/);
+});
+test('서버 함수와 같은 규칙 글자를 쓴다(화면·DB가 따로 놀지 않게)', async () => {
   const sql = readFileSync(new URL('../supabase/migrations/20261226160000_occasions.sql', import.meta.url), 'utf8');
   const js = readFileSync(new URL('../app/occasion-paste.mjs', import.meta.url), 'utf8');
+  const P = await import('../app/occasion-paste.mjs');
   assert.match(sql, /'\[0-9\]\{2,6\}\(\?:\[-–\]\[ \]\?\[0-9\]\{2,7\}\)\{1,3\}\|\[0-9\]\{10,\}'/);
   assert.match(js, /const NUMS = \/\\d\{2,6\}\(\?:\[-–\] \?\\d\{2,7\}\)\{1,3\}\|\\d\{10,\}\/g;/);
-  assert.match(sql, />= 9 then/); assert.match(js, /\.length < 9\) return m;/);
+  assert.ok(sql.includes(`c_words constant text := '${P.WORDS_SRC}';`), '은행·계좌 낱말');
+  assert.ok(sql.includes(`c_keep constant text := '${P.KEEP_SRC}';`), '남길 날짜·시각·금액');
+  assert.ok(sql.includes(`c_group constant text := '${P.GROUP_SRC}';`), '끊어 쓴 숫자 묶음');
+  assert.equal((sql.match(/>= 9 then/g) || []).length, 2);
 });
 test('읽는 파일은 서버·AI·기기 저장을 부르지 않는다', () => {
   const js = readFileSync(new URL('../app/occasion-paste.mjs', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');

@@ -2,11 +2,12 @@
 // 운영과 같은 규칙만 흉내 낸다: 읽기는 휴지통 아닌 줄, 넣기·고치기·지우기는 돌려줌 있는 한 줄, 고치기는 판 번호(rev)가 맞을 때만(아니면 0줄),
 // 글자 칸의 계좌·전화 모양 숫자는 서버가 지움, 표가 없으면 404(PGRST205), 허용이 없으면 빈 목록·넣기 거절.
 import { openHome, OPERATOR_MENU_FEATURES } from './home-entry.mjs';
+import { cleanField } from '../../../app/occasion-paste.mjs';
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 export const FULL = Object.freeze([...OPERATOR_MENU_FEATURES, 'full_app']);
 export const WS = '11111111-1111-4111-8111-111111111111';
 export const U = k => `78000000-0000-4000-8000-${String(k).padStart(12, '0')}`;
-const clean = s => String(s ?? '').replace(/\d{2,6}(?:[-–] ?\d{2,7}){1,3}|\d{10,}/g, m => (m.replace(/\D/g, '').length >= 9 ? '' : m)).replace(/[ \t]{2,}/g, ' ').trim();
+const clean = s => cleanField(s).text; // 서버 함수와 같은 규칙(tests/occasion-clean-cases.json으로 둘을 견준다)
 export const man = (k, name, relation = '') => ({ id: U(k), workspace_id: WS, name, relation, rev: 1, deleted_at: null });
 export const occ = (k, o = {}) => ({ id: U(k), workspace_id: WS, person_id: null, whose: o.person_id === null ? 'mine' : 'theirs', kind: 'wedding', on_date: null, at_time: null, yearly: false, lunar_month: null, lunar_day: null, place: '', memo: '', alerts: [], cal_id: null, event_id: null, rev: 1, deleted_at: null, ...o });
 export const pay = (k, occasion_id, person_id, dir, amount) => ({ id: U(k), workspace_id: WS, occasion_id, person_id, dir, amount, rev: 1 });

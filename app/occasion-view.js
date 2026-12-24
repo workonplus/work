@@ -490,7 +490,8 @@ export async function enterOccasions() {
   return state;
 }
 // 표가 아직 없거나 서버가 거절: 이 칸을 보고 있으면 홈으로 보낸다(아무것도 그리지 않는다).
-// 앱 첫 화면이 아직 준비 중이라 라우터가 이동을 받지 않으면, 준비됐다는 알림(kptu:app-ui-ready)에 한 번 더 보낸다.
+// 라우터는 홈을 아직 받지 않았으면 받은 뒤에 옮기고(그때도 false를 돌려준다), 앱 첫 화면이 준비 전이면 받지 않는다(false) — 둘을 가를 수 없어
+// 준비됐다는 알림(kptu:app-ui-ready)에 한 번 더 보낸다(같은 이동을 다시 청하는 것이라 해롭지 않다).
 function leaveIfMissing() {
   if (S.state !== 'missing' || window.KPTURouter?.current !== 'occasions') return;
   if (window.KPTURouter.go?.('home', {source: 'delegated'}) === false) window.addEventListener('kptu:app-ui-ready', leaveIfMissing, {once: true});

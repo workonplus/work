@@ -49,7 +49,8 @@ test('전체 기능 키가 없는 작업공간: 메뉴에 [경조사]가 없고 
 
 test('표가 아직 없거나 서버가 거절하면 아무것도 그리지 않고 홈으로', async ({ page }) => {
   await openOccasions(page, { noTable: true });
-  await expect.poll(() => view(page)).toBe('home');
+  // 홈 화면 프로그램을 받은 뒤에 옮겨진다(처음 여는 주소라 홈을 아직 받지 않았다) — 화면 열기와 같은 기다림 값.
+  await expect.poll(() => view(page), { timeout: 20000 }).toBe('home');
   await expect(page.locator('#occasionsView .occ')).toHaveCount(0);
 });
 
@@ -93,7 +94,7 @@ test('청첩장 글 붙여 넣기: [채우기]는 칸만 채우고 저장하지 
   expect(srv.writes()).toEqual([]); expect(srv.state.cal.filter(c => c.action !== 'event')).toEqual([]);
   // 아는 쪽을 고르고, 손으로 계좌를 적어도 저장 전에 지운다
   await layer(page).locator('[data-occ="f-name"]', { hasText: '서다온' }).click();
-  await layer(page).locator('#occFMemo').fill('축의 가상은행 110-222-333444');
+  await layer(page).locator('#occFMemo').fill('축의 가상은행 110.222.333444');
   await layer(page).locator('[data-occ="f-quick"][data-v="100000"]').click();
   await expect(layer(page).locator('#occFOut')).toHaveValue('100000');
   await layer(page).locator('[data-occ="save"]').click();
@@ -127,7 +128,7 @@ test('한 건: 칸을 그 자리에서 고침(판 번호 조건) — 메모의 �
   await expect(layer(page).locator('[data-occ-link]')).toHaveAttribute('href', 'https://calendar.example/ev12');
   await expect(layer(page).getByText('⋯')).toHaveCount(0);
   const memo = layer(page).locator('#occMemo');
-  await memo.fill('화환 보내기로 · 가상은행 123-456-789012'); await memo.blur();
+  await memo.fill('화환 보내기로 · 가상은행 123 456 789012'); await memo.blur();
   await expect(notice(page)).toContainText('계좌번호는 빼고 저장했어요');
   await expect(memo).toHaveValue('화환 보내기로 · 가상은행');
   await expect.poll(() => srv.writes().length).toBe(1);
