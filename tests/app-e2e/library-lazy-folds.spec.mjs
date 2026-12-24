@@ -6,9 +6,12 @@ import {bootLibrary,libFolder,libDoc,childrenOf,openFolderMenu,folderMenuItem} f
 //  ① 접힌 묶음 속에는 줄이 없다 ② 머리를 누르면 펼쳐지는 바로 그 순간 줄이 있다(빈 채로 한 번 그려지지 않음)
 //  ③ 닫았다 다시 열어도 그대로 ④ ⋯ [펼치기]·[모두 펴기]도 같은 줄 ⑤ 고르기([전체])는 접힌 속 자료까지 센다(자료 기준)
 //  ⑥ 안쪽 묶음이 열린 채 바깥이 닫혀 있다가 바깥을 열면 안쪽 줄도 함께 있다. 이름은 모두 지어낸 것이다.
-const FOLDERS=[libFolder('fa',null,{name:'가상 폴더 가',sort_order:1024}),libFolder('fb',null,{name:'가상 폴더 나',sort_order:2048}),libFolder('fa1',null,{name:'가상 폴더 가-1',parent_id:'fa',sort_order:1024})];
-const DOCS=[libDoc('d1',null),libDoc('d2',null),libDoc('d3',null),libDoc('d4',null),libDoc('d5',null)];
-const ITEMS=[{document_id:'d1',folder_id:'fa'},{document_id:'d2',folder_id:'fa'},{document_id:'d3',folder_id:'fa1'},{document_id:'d4',folder_id:'fb'}];
+const FOLDERS=[libFolder('fa',null,{name:'가상 폴더 가',sort_order:1024}),libFolder('fb',null,{name:'가상 폴더 나',sort_order:2048}),libFolder('fa1',null,{name:'가상 폴더 가-1',parent_id:'fa',sort_order:1024}),libFolder('fc',null,{name:'가상 폴더 다',sort_order:3072})];
+// 늦게 채우기는 자료가 300건을 넘을 때만 켜진다(library-upload.js LU_LAZY) — 셋째 폴더에 310건을 둔다(펼치면 20줄 + 'n개 더 보기').
+const MANY=Array.from({length:310},(_,i)=>libDoc('m'+i,null,{title:'가상 자료 '+i}));
+const DOCS=[libDoc('d1',null),libDoc('d2',null),libDoc('d3',null),libDoc('d4',null),libDoc('d5',null),...MANY];
+const ITEMS=[{document_id:'d1',folder_id:'fa'},{document_id:'d2',folder_id:'fa'},{document_id:'d3',folder_id:'fa1'},{document_id:'d4',folder_id:'fb'},...MANY.map(d=>({document_id:d.id,folder_id:'fc'}))];
+const FEW=[libDoc('d1',null),libDoc('d2',null),libDoc('d3',null)],FEW_ITEMS=[{document_id:'d1',folder_id:'fa'},{document_id:'d2',folder_id:'fa'},{document_id:'d3',folder_id:'fa1'}];
 const node=(page,key)=>page.locator(`#documentList details[data-lu-node="${key}"]`);
 const rowsIn=(page,key)=>node(page,key).locator(':scope > .lu-node-body > .lu-row');
 const allRows=page=>page.locator('#documentList .lu-row');
@@ -66,7 +69,20 @@ test.describe('업무 자료: 접힌 묶음 속은 펼칠 때 만든다 (폰 390
     await expect(row).toBeVisible();
     await expect(node(page,'f:fa1')).toHaveAttribute('open','');
     await expandLibraryTree(page);
-    await expect(allRows(page)).toHaveCount(DOCS.length);
+    // 모두 펴면 묶음마다 20줄까지 + 'n개 더 보기': 가 2 · 가-1 1 · 나 1 · 폴더 밖 1 · 다 20.
+    await expect(allRows(page)).toHaveCount(25);
+    await expect(node(page,'f:fc').locator('[data-lu-more]')).toHaveText(/290개 더 보기/);
+    await expect(page.locator('#documentList [data-lu-unfilled]')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('자료가 적으면(300건 이하) 전처럼 접힌 속도 만들어 둔다',async({page})=>{
+    const {errors}=await bootLibrary(page,390,{folders:FOLDERS,items:FEW_ITEMS,docs:FEW,group:'폴더'});
+    await expect(node(page,'f:fa')).toBeAttached();
+    await expect(node(page,'f:fa')).not.toHaveAttribute('open','');
+    await expect(allRows(page)).toHaveCount(FEW.length);
+    await expect(page.locator('#documentList [data-lu-unfilled]')).toHaveCount(0);
+    expect(await pressAndCount(page,'f:fa')).toEqual({open:true,rows:2,unfilled:false});
     expect(errors).toEqual([]);
   });
 
