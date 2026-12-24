@@ -21,6 +21,9 @@ import { createTaskInline, moreButtonHtml, openTaskDue, closeTaskDue, shortName,
 import { connectNoteFor, connectText } from './connect-note.mjs'; // S62-16 TASK-구글할일연결문구: 처음 = '연결', 권한 빠짐 = '다시 연결'(글 한 줄 → 아래 버튼 공용 부품)
 import { noteChecked, noteUnchecked, checkPopAttr } from './check-motion.js'; // UI-누름움직임: 방금 끝낸 할 일의 체크 움직임(모든 목록 공용)
 import { bindRowSwipe, PICK, EDIT, DELETE } from './row-swipe.js';
+import { selectKeyAction, renameTarget, TYPING } from './select-keys.js'; // 요청 4386 C: 할 일 PC 여러 개 고르기(표준 S2~S5·K1·K2)
+import { bindMarquee } from './marquee-select.js';
+import { anyMouse } from './input-kind.mjs';
 import { mountAreaOrgLines, loadUsedKeys } from './area-org-picker.js';
 import { orgWriteInFor } from './feed-link.js'; // S61-52: 조직 줄 [직접 쓰기] // S52-01: 사업영역·조직 두 줄 + 누르면 고르기 창
 import { SPLIT_QUERY } from './screen-width.mjs'; // FILES-폴드나무목록 ⑥: 칸 나누기 폭은 공용 판정 한 곳
@@ -619,10 +622,12 @@ function renderTasks(tasks){
   // UI-목록밀기 → UI-줄밀기 Raindrop식(S68-26): 폰 할 일 줄 — 왼쪽으로 밀기 [완료]/[완료 취소](✓와 같은 길, 다시 밀면 되돌아감).
   // S68-31(명진 11/23 02:24): 맨 끝에 [삭제] — ⋯ [삭제]와 같은 queueDelete(5초 '삭제 대기 [되돌리기]' 뒤에 지움). 삭제가 맨 끝이라 끝까지 밀어도 칸만 열린다.
   // 오른쪽으로 밀기 = 여러 개 선택(막대 '[전체 선택][삭제]' 두 칸, S70-64b — 완료는 줄 밀기·✓로).
-  bindRowSwipe(body,{row:'.gt-row[data-google-task]',actions:el=>{const t=lastTasks.find(x=>x.id===el.dataset.googleTask);return t?{start:PICK,end:[{key:'toggle',label:t.status==='completed'?'완료 취소':'완료',tone:'info'},EDIT,DELETE]}:null},
+  if(!body.dataset.rowSwipe){taskSwipe=bindRowSwipe(body,{row:'.gt-row[data-google-task]',actions:el=>{const t=lastTasks.find(x=>x.id===el.dataset.googleTask);return t?{start:PICK,end:[{key:'toggle',label:t.status==='completed'?'완료 취소':'완료',tone:'info'},EDIT,DELETE]}:null},
     run:(key,el)=>{const t=lastTasks.find(x=>x.id===el.dataset.googleTask);if(!t)return;if(key==='toggle')void completeTask(t);else if(key==='edit')openEditor(t,{docked:false,picked:false});else if(key==='delete')queueDelete(t.id)},
     // S70-64 UI-오른쪽밀기고르기: 고르기 막대 [삭제] = 고른 할 일을 한꺼번에 줄 [삭제]와 같은 길(queueDelete — 5초 '삭제 대기 [되돌리기]', 확인 없음).
-    select:{attr:'data-google-task',label:'선택한 할 일',acts:()=>[{key:'delete',label:'삭제',danger:true}],run:async(key,ids)=>{if(key!=='delete')return;for(const id of ids)if(lastTasks.some(t=>t.id===id))queueDelete(id)}}});
+    // 요청 4386 C(주간 점검 3·12·14번): PC는 Ctrl·Shift+누름·Ctrl+A·빈 곳 사각형·Delete·F2, 손가락은 꾹 누르기로도 같은 고르기(막대·[삭제] 길 하나).
+    select:{attr:'data-google-task',label:'선택한 할 일',pc:true,hold:true,shown:el=>el.checkVisibility?.()??el.getClientRects().length>0,acts:()=>[{key:'delete',label:'삭제',danger:true}],run:async(key,ids)=>{if(key!=='delete')return;for(const id of ids)if(lastTasks.some(t=>t.id===id))queueDelete(id)}}});bindTaskPick(body)}
+  else if(taskSwipe?.picking())taskSwipe.setPicked(taskSwipe.picked()); // 목록에서 빠진 줄은 고른 것에서도 뺀다
   body.querySelectorAll('[data-gt-edit]').forEach(b=>b.onclick=()=>{const task=lastTasks.find(t=>t.id===b.dataset.gtEdit);if(task)openEditor(task,{docked:pc,picked:pc})});
   body.querySelectorAll('[data-gt-menu]').forEach(b=>b.onclick=()=>taskMenu.open(b));
   body.querySelectorAll('[data-gt-source-note]').forEach(a=>a.onclick=openSourceNote);
@@ -632,6 +637,26 @@ function renderTasks(tasks){
   // A task open in the pane that is no longer listed (deleted elsewhere, or older than the 3-day completed window) closes the pane.
   if(isDocked()&&editing?.id&&!document.querySelector('#gtTaskModal').classList.contains('hidden')&&(!pc||!body.querySelector(`[data-gt-edit="${CSS.escape(editing.id)}"]`)))closeEditor();
   paintSelection();
+}
+
+// 요청 4386 C: 할 일 목록의 PC 고르기 길. 고르기 상태·막대·[삭제]는 줄 밀기 공용 부품(row-swipe.js select) 하나가 주인이고, 여기서는 키와 사각형만 잇는다.
+// 오른쪽 수정 칸(붙은 창)은 .modal이라 공용 bindSelectKeys의 '창이 열려 있으면 안 받음'에 걸린다 — 같은 키 표(selectKeyAction)를 쓰되 붙은 창은 창으로 세지 않는다.
+let taskSwipe=null;
+function bindTaskPick(body){
+  const rowId=el=>el?.closest?.('.gt-row[data-google-task]')?.dataset.googleTask||null,shown=el=>el.checkVisibility?.()??el.getClientRects().length>0;
+  const boxOpen=()=>[...document.querySelectorAll('.modal:not(.hidden):not(.gt-docked),[aria-modal="true"],dialog[open],.kptu-ask')].some(shown);
+  document.addEventListener('keydown',e=>{
+    const t=e.target instanceof Element?e.target:null;if(e.defaultPrevented||!taskSwipe||!tasksViewShown()||!body.isConnected||taskMenu?.active)return;
+    if(t&&t!==document.body&&!body.contains(t)&&!t.closest('.row-swipe-pickbar'))return; // 목록(또는 아무 데도 없는 초점)에서만
+    const action=selectKeyAction({key:e.key,ctrlKey:e.ctrlKey,metaKey:e.metaKey,altKey:e.altKey,shiftKey:e.shiftKey,isComposing:e.isComposing,typing:!!t?.closest(TYPING),boxOpen:boxOpen()});
+    if(action==='all'){if(taskSwipe.pickAll())e.preventDefault();return}
+    const cursor=rowId(document.activeElement);
+    if(action==='delete'){const ids=taskSwipe.picking()?taskSwipe.picked():[cursor].filter(Boolean);if(!ids.length)return;e.preventDefault();taskSwipe.stopPicking();for(const id of ids)if(lastTasks.some(x=>x.id===id))queueDelete(id);return}
+    if(action==='rename'){const id=renameTarget(taskSwipe.picked(),cursor),task=id&&lastTasks.find(x=>x.id===id);if(!task)return;e.preventDefault();taskSwipe.stopPicking();const pc=pcColumns()&&!unlinkedOnly;void Promise.resolve(openEditor(task,{docked:pc,picked:pc})).then(()=>{const f=document.querySelector('#gtEditTitle');f?.focus({preventScroll:true});f?.select?.()})}
+  });
+  const area=document.querySelector('#tasksView');
+  bindMarquee(area,{enabled:()=>tasksViewShown()&&pcColumns()&&!unlinkedOnly&&anyMouse(),blank:t=>!t.closest('button,input,select,textarea,a,summary,label,[contenteditable],.gt-row,#gtDetailPane,#gtTaskModal,.row-swipe-pickbar,.split-resize,[data-split-resize]'),
+    items:()=>[...body.querySelectorAll('.gt-row[data-google-task]')].filter(shown),keyOf:el=>el.dataset.googleTask,live:()=>body,anchor:()=>body,begin:add=>(add?taskSwipe.picked():[]),onChange:set=>taskSwipe.setPicked([...set])});
 }
 
 const DELETE_DELAY_MS=5000;
