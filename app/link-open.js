@@ -275,7 +275,8 @@ export async function openLinkTarget(row, from = {}) {
       requestLibraryDocument(id);
       return void await go('library', async () => (await import('./library-memo.js')).openDocumentMemo(id));
     }
-    if (part) {
+    // 저장한 글·연결 기록(요청 4977): 메모 원문 여는 길(memo-open.js) 그대로 — 저장한 글 화면의 그 글, 그 기록이 놓인 조직·사업의 기록 창.
+    if (part || home === 'reading' || home === 'record_link') {
       if (!await leave()) return;
       if (openMemoSource({target_type: home, target_id: id, ...(memo ? {id: memo} : {})}, {back, mark})) return;
       notify('원래 기록이 없어요', {record: false}); back?.();

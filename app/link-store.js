@@ -10,7 +10,7 @@ import {splitLife} from './life-folders.mjs';
 import {readTieRows} from './link-ties.js';
 import {seoulDateKey} from './meeting-time.js';
 import {goneEventError, goneEvent} from './calendar-gone.mjs';
-import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey} from './link-model.mjs';
+import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey, goneCopyHidden} from './link-model.mjs';
 
 const rtOf = () => window.KPTURuntime;
 const ws = () => rtOf()?.context?.read?.()?.workspace?.id || '';
@@ -129,7 +129,8 @@ async function eventCandidates() {
 }
 // 잠긴 원문(노트 폴더·텔레그램 등)의 줄인가. 연결 줄과 고르기 창 후보가 같은 판정(source-lock.js)을 쓴다.
 export const lockType = row => row.type === 'highlight' || row.type === 'memo' ? row.homeType : row.type;
-export const rowLocked = row => sourceLocked(lockType(row), row.note);
+// 지워진 밑줄·메모의 글 사본(요청 4977): 달려 있던 노트를 화면이 모르거나 달려 있던 곳 기록이 없으면, 노트 잠금을 쓰는 중일 때 가린다(link-model.mjs goneCopyHidden).
+export const rowLocked = row => sourceLocked(lockType(row), row.note) || goneCopyHidden(row, {noteKnown: !!row.note, lockInUse: !!window.KPTUFeatureLock?.notesHidden?.()});
 
 // me의 연결 줄. noteLinks = 노트 화면이 이미 읽은 app_record_links 줄(있으면 다시 읽지 않는다). 실패하면 던진다(부른 쪽이 한 줄로 알림).
 export async function readConnections(me, {noteLinks = null, links: given = null} = {}) {
@@ -178,7 +179,7 @@ export const forget = me => cache.delete(linkKey(me));
 
 // 고르기 창 후보. 종류마다 최근 것부터 LIMIT개(제목만). 한 종류를 못 읽어도 나머지는 보인다.
 export const PICK_LIMIT = 300;
-export const PICK_KINDS = Object.freeze(['note', 'org_record', 'meeting', 'document', 'highlight', 'memo', 'event']);
+export const PICK_KINDS = Object.freeze(['note', 'org_record', 'meeting', 'reading', 'document', 'highlight', 'memo', 'event']);
 // 글이 딸린 후보(조직 기록·밑줄·메모)는 잠깐(KEEP) 다시 쓴다: 이어서 여러 번 이을 때 같은 글을 또 받지 않게. 새 기록을 저장하거나 로그인이 바뀌면 버린다.
 // 제목뿐인 것(노트·보고·파일)은 가벼우니 창을 열 때마다 읽는다 — 방금 만들거나 지운 것이 바로 맞게.
 const KEEP = 60000, kept = new Map();
@@ -217,6 +218,8 @@ export async function readCandidates() {
     org_record: keep('org_record', orgs).then(rows => rows.map(r => ({ref: r.id, title: [r.organization?.name, r.line].filter(Boolean).join(' · ')}))),
     meeting: list(`/rest/v1/app_meetings?workspace_id=eq.${w}&deleted_at=is.null&select=id,title&order=meeting_at.desc.nullslast,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title}))),
     document: list(`/rest/v1/app_documents?workspace_id=eq.${w}&deleted_at=is.null&select=id,title,file_name&order=created_at.desc,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.file_name}))),
+    // 저장한 글(요청 4977): 제목·사이트만(글 없음). 직접 쓴 글 줄(note_id 있음)은 노트 쪽 후보가 맡는다(같은 기록이 두 번 나오지 않게).
+    reading: list(`/rest/v1/app_reading_items?workspace_id=eq.${w}&note_id=is.null&deleted_at=is.null&select=id,title,site,url&order=saved_at.desc,id.desc${tail}`).then(rows => rows.map(r => ({ref: r.id, title: r.title || r.site || r.url}))),
     highlight: Promise.all([marks, features]).then(([rows, mine]) => withHome(visibleMarks(rows, {newsOn: marksNewsOn(mine)}), 'source_type', 'source_id', 'quote')),
     event: eventCandidates(),
     memo: said.then(rows => withHome(rows, 'target_type', 'target_id', 'body')),
