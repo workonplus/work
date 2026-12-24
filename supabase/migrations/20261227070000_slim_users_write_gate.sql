@@ -8,7 +8,7 @@ begin;
 --      로그인 역할의 직접 고치기는 줄인 작업공간에서 '파일 바꾸기 칸'(file_id·drive_url·mime_type·file_size)과 '자료 정보 칸'(tags·document_date·source·description)을 못 바꾼다(트리거).
 --      잇는 칸(사업·조직·사업 보고)·종류·이름(file_name·title, 첨부 이름 바꾸기가 같이 맞춤)·글자 읽기 칸·휴지통 표시는 전과 같다.
 --      넣기는 좁히지 않는다: 남기는 기능(녹음 파일 줄, 사업의 링크 자료)이 로그인 역할로 넣는다.
---   ③ AI 연결 읽기 문지기(private.app_mcp_gate): 전체 기능 작업공간만(작업공간 확인 바로 뒤 한 줄). 그 밖의 줄은 20261217180000_mcp_clients와 글자 그대로 같다.
+--   ③ AI 연결 읽기 문지기(private.app_mcp_gate): 전체 기능 작업공간만(작업공간 확인 바로 뒤 한 줄). 그 밖의 줄은 봇이 든 새 판(20261226000000_tg_bot_db)과 글자 그대로 같다(봇 읽기 도구·봇 연결·상한 줄을 그대로 둔다).
 -- 운영자 작업공간(통화 기능 한 곳)은 full_app 줄이 있어 달라지지 않는다. 적용 스스로 그 줄이 정확히 하나이고 통화 작업공간과 같은 곳일 때만 진행한다.
 -- 서버 키(service_role)·서버 함수(SECURITY DEFINER)의 쓰기는 이 정책·트리거에 걸리지 않는다(Edge 문 _shared/slim-gate.mjs가 맡는다).
 -- 새 권한 없음(anon·PUBLIC·authenticated·service_role에 주는 권한 0), 자료 변경 없음.
@@ -21,6 +21,7 @@ begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261227070000')
      or (select count(*) from supabase_migrations.schema_migrations where version = '20261225020000' and name = 'slim_users_ai_off') <> 1
      or (select count(*) from supabase_migrations.schema_migrations where version = '20261217180000' and name = 'mcp_clients') <> 1
+     or (select count(*) from supabase_migrations.schema_migrations where version = '20261226000000' and name = 'tg_bot_db') <> 1
      or to_regprocedure('private.app_workspace_has_feature(uuid,text)') is null
      or to_regprocedure('private.app_documents_slim_update()') is not null
      or to_regclass('public.app_documents') is null
@@ -32,7 +33,7 @@ begin
      or (select count(*) from pg_attribute where attrelid = 'public.app_documents'::regclass and not attisdropped
          and attname in ('workspace_id', 'file_id', 'drive_url', 'mime_type', 'file_size', 'tags', 'document_date', 'source', 'description')) <> 9
      or (select count(*) from pg_proc where oid = to_regprocedure('private.app_mcp_gate(text)')
-         and prosecdef and prosrc ~ 'web2_bargaining_case_get' and prosrc ~ 'app_mcp_clients' and prosrc !~ 'full_app') <> 1 then
+         and prosecdef and prosrc ~ 'web2_bargaining_case_get' and prosrc ~ 'app_mcp_clients' and prosrc ~ 'app_mcp_tgb_read_tools' and prosrc !~ 'full_app') <> 1 then
     raise exception 'SLIM_WRITE_GATE_PREREQUISITE_CHANGED; stop';
   end if;
   if (select count(*) from public.app_operator_features where feature = 'calls') <> 1
@@ -135,6 +136,9 @@ declare
   v_area text;
   v_area_on boolean;
   v_c public.app_mcp_clients%rowtype;
+  v_tgb boolean;
+  v_per_min integer;
+  v_per_day integer;
   v_day_start timestamptz := ((pg_catalog.now() at time zone 'Asia/Seoul')::date)::timestamp at time zone 'Asia/Seoul';
 begin
   v_client := coalesce(v_claims ->> 'client_id', '');
@@ -143,7 +147,8 @@ begin
       'ledger_search', 'ledger_get', 'web2_notes_search', 'google_where',
       'web2_day_list', 'web2_day_get', 'web2_calls_list', 'web2_call_get', 'web2_recordings_list', 'web2_recording_get',
       'web2_basket_search', 'web2_basket_get', 'web2_family_list', 'web2_family_get',
-      'web2_tg_search', 'web2_tg_get', 'web2_bargaining_cases', 'web2_bargaining_case_get') then
+      'web2_tg_search', 'web2_tg_get', 'web2_bargaining_cases', 'web2_bargaining_case_get')
+     and not (p_tool = any (private.app_mcp_tgb_read_tools())) then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   -- 1. 로그인 + OAuth 클라이언트 열쇠(일반 Web2 로그인 열쇠는 client_id가 없어 거절).
@@ -162,12 +167,14 @@ begin
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   -- 1(이어서). 그 작업공간에 이 열쇠의 연결 줄이 있는지(없으면 등록하지 않은 연결). 줄을 잠가 같은 연결의 동시 호출을 한 줄로 세운다(상한 셈이 겹치지 않게).
-  --   사진 전용 연결(kind photo)은 읽기 도구를 못 쓴다.
+  --   사진 전용 연결(kind photo)은 읽기 도구를 못 쓴다. 봇 연결(kind bot)은 읽기 도구를 쓰고, 봇 읽기 도구(tgb_*)는 봇 연결만 쓴다.
   select c.* into v_c
     from public.app_mcp_clients c
    where c.workspace_id = v_ws and c.client_id = v_client
      for update;
-  if v_c.workspace_id is null or v_c.kind <> 'general' then
+  v_tgb := p_tool = any (private.app_mcp_tgb_read_tools());
+  if v_c.workspace_id is null or v_c.kind not in ('general', 'bot') or (v_tgb and v_c.kind <> 'bot')
+     or (v_c.kind = 'bot' and not private.app_workspace_has_feature(v_ws, 'tg_bot')) then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   v_enabled := v_c.enabled;
@@ -214,11 +221,13 @@ begin
   if p_tool in ('web2_bargaining_cases', 'web2_bargaining_case_get') and not private.app_workspace_has_feature(v_ws, 'bargaining') then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
-  -- 5. 상한(이 연결만 센다): 최근 1분 20번 미만, 오늘(KST) 300번 미만(통과한 호출만).
+  -- 5. 상한(이 연결만 센다): 최근 1분 20번 미만, 오늘(KST) 300번 미만(통과한 호출만). 봇 연결은 1분 60번(목록 넘기기)이고 하루는 같은 300번이다 — 예약은 깰 시각이 된 사람만 돌려(app_tg_bot_alerts_wake) 하루 몫을 넘지 않는다.
+  v_per_min := case when v_c.kind = 'bot' then 60 else 20 end;
+  v_per_day := 300;
   if (select pg_catalog.count(*) from public.app_mcp_read_log l
-       where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at > pg_catalog.now() - interval '1 minute') >= 20
+       where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at > pg_catalog.now() - interval '1 minute') >= v_per_min
      or (select pg_catalog.count(*) from public.app_mcp_read_log l
-       where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at >= v_day_start) >= 300 then
+       where l.workspace_id = v_ws and l.client_key = v_c.client_key and l.status = 'ok' and l.called_at >= v_day_start) >= v_per_day then
     raise exception using errcode = 'PT429', message = 'RATE_LIMITED';
   end if;
   -- 6. 기록 1행(연결 이름은 기록 표 트리거가 채움. 실패하면 읽기도 실패).
@@ -242,7 +251,7 @@ begin
      or (select count(*) from pg_proc where oid = to_regprocedure('private.app_documents_slim_update()')
         and not prosecdef and proconfig = array['search_path=""'] and proacl::text !~ '(^|[{,])(anon|authenticated|service_role)?=') <> 1
      or (select count(*) from pg_proc where oid = to_regprocedure('private.app_mcp_gate(text)')
-        and prosecdef and proconfig = array['search_path=""'] and prosrc ~ 'full_app' and prosrc ~ 'web2_bargaining_case_get'
+        and prosecdef and proconfig = array['search_path=""'] and prosrc ~ 'full_app' and prosrc ~ 'web2_bargaining_case_get' and prosrc ~ 'app_mcp_tgb_read_tools'
         and proacl::text !~ '(^|[{,])(anon|service_role)?=') <> 1
      or not has_function_privilege('authenticated', 'private.app_mcp_gate(text)', 'execute')
      or has_function_privilege('anon', 'private.app_mcp_gate(text)', 'execute')
