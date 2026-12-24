@@ -2,6 +2,9 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { farSession } from './helpers/habit-view-fixture.mjs';
 import { goalServer, GOAL_NOW, GOAL_FEATURES, U } from './helpers/goal-server.mjs';
+import { mindServer } from './helpers/mind-server.mjs';
+import { occasionServer } from './helpers/occasion-server.mjs';
+import { repeatServer } from './helpers/repeat-server.mjs';
 
 // GOALS-TAB(확정 docs/design/approved/goals-tab.md): 생활 › 준비 — 목록 → 한 장(지금 할 것 먼저, 단계는 세로 줄), 저장은 서버, 삭제는 휴지통,
 // 판 번호로 덮어쓰기 막기, 전체 기능 작업공간 전용(없으면 메뉴·경로 없음). 가짜 서버·가짜 이름만. 오늘 = 2026-12-24(목) 10:00 KST.
@@ -230,4 +233,64 @@ test('공식 날짜 자료의 회차가 지나면 틀 날짜는 모두 공고 �
   await expect(steps.nth(3).locator('.gl-dt')).toHaveText(['접수공고 확인', '시험공고 확인', '발표공고 확인']);
   await expect(steps.nth(5).locator('.gl-dt')).toHaveText('신청10/20(수)');
   await expect(one(page).locator('.gl-hero')).toContainText('자격증 신청');
+});
+
+// 생활 하위 줄이 여섯(습관·옷장·식물·마음챙김·경조사·준비)일 때: 폰 탭 줄은 글자가 잘리거나 겹치지 않고 화면 안에 다 들어오며, 좌우 밀기·뒤로가기가 한 칸씩,
+// 폴드·PC 왼쪽 메뉴는 여섯 줄이고 창이 낮아 메뉴가 굴러갈 때도 지금 칸 줄이 보인다(공용 app-router.js 지금 칸 표시). 세 칸의 가짜 서버를 함께 쓴다.
+async function openSix(page, width, height, v) {
+  await page.setViewportSize({ width, height });
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  const servers = [repeatServer(page, {}), goalServer(page), mindServer(page), occasionServer(page)];
+  await openHome(page, { menuLayout: null, query: `?view=${v}`, now: GOAL_NOW, features: GOAL_FEATURES, beforeLoad: async () => { for (const srv of servers) await srv.install(); await farSession(page); } });
+  await expect.poll(() => view(page), { timeout: 20000 }).toBe(v);
+  return errors;
+}
+const SIX = ['습관', '옷장', '식물', '마음챙김', '경조사', '준비'];
+for (const [width, height] of [[344, 800], [412, 915]]) test(`생활 하위 탭 여섯 폰 ${width}: 글자가 잘리거나 겹치지 않고 화면 안에 다 보이며, 지금 칸이 눌린 칸`, async ({ page }) => {
+  for (const [v, name] of [['habits', '습관'], ['mind', '마음챙김'], ['goals', '준비']]) {
+    const errors = await openSix(page, width, height, v);
+    const dock = page.locator('.menu-sub-tabs-dock');
+    await expect(dock.locator('button')).toHaveText(SIX);
+    const got = await dock.locator('button').evaluateAll(els => els.map(b => { const r = b.getBoundingClientRect(); return { l: r.left, r: r.right, cut: b.scrollWidth > b.clientWidth + 1, lines: Math.round(r.height), on: b.getAttribute('aria-pressed') === 'true', t: b.textContent.trim() }; }));
+    for (let i = 0; i < got.length; i++) {
+      expect(got[i].cut, got[i].t).toBe(false); expect(got[i].l).toBeGreaterThanOrEqual(0); expect(got[i].r).toBeLessThanOrEqual(width);
+      if (i) expect(got[i].l).toBeGreaterThanOrEqual(got[i - 1].r - 1); // 겹치지 않음
+      expect(got[i].lines).toBe(got[0].lines); // 두 줄로 꺾이지 않음
+    }
+    expect(got.filter(b => b.on).map(b => b.t)).toEqual([name]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+  }
+});
+test.describe('생활 여섯 칸 손가락', () => {
+  test.use({ hasTouch: true });
+  test('폰 412: 좌우 밀기로 한 칸씩(준비 ↔ 경조사 ↔ 마음챙김 ↔ 식물), 맨 끝에서는 그대로, 뒤로가기는 지나온 칸으로', async ({ page }) => {
+    const errors = await openSix(page, 412, 915, 'goals');
+    const swipe = async dx => {
+      const cdp = await page.context().newCDPSession(page), y = 620, x0 = 206 - dx / 2;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y }] });
+      for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + dx * i / 6, y }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach();
+    };
+    for (const [dx, want] of [[140, 'occasions'], [140, 'mind'], [140, 'plants'], [-140, 'mind'], [-140, 'occasions'], [-140, 'goals']]) { await swipe(dx); await expect.poll(() => view(page), { timeout: 20000 }).toBe(want); }
+    await swipe(-140); await page.waitForTimeout(500); expect(await view(page)).toBe('goals'); // 맨 끝
+    await expect(row(page, 1)).toBeVisible();
+    await page.goBack(); await expect.poll(() => view(page)).toBe('occasions');
+    await page.goBack(); await expect.poll(() => view(page)).toBe('mind');
+    expect(errors).toEqual([]);
+  });
+});
+for (const [width, height] of [[884, 700], [1280, 900]]) test(`생활 하위 줄 여섯 왼쪽 메뉴 ${width}×${height}: 여섯 줄이고, 메뉴가 굴러가는 낮은 창에서도 지금 칸 줄이 보인다`, async ({ page }) => {
+  const errors = await openSix(page, width, height, 'goals');
+  const subs = page.locator('#appNav [data-nav-sub="life"] .nav-sub-btn');
+  await expect(subs).toHaveText(SIX);
+  const cur = page.locator('#appNav [data-nav-sub="life"] .nav-sub-btn[aria-current]');
+  await expect(cur).toHaveText('준비');
+  const at = await page.evaluate(() => { const n = document.querySelector('#appNav').getBoundingClientRect(), c = document.querySelector('#appNav [data-nav-sub="life"] .nav-sub-btn[aria-current]').getBoundingClientRect(); return { top: c.top - n.top, bottom: n.bottom - c.bottom, h: c.height }; });
+  expect(at.h).toBeGreaterThan(0); expect(at.top).toBeGreaterThanOrEqual(0); expect(at.bottom).toBeGreaterThanOrEqual(0);
+  // 다른 칸으로 가도 그 줄이 보인다(위쪽 줄).
+  await subs.filter({ hasText: '경조사' }).click(); await expect.poll(() => view(page), { timeout: 20000 }).toBe('occasions');
+  const at2 = await page.evaluate(() => { const n = document.querySelector('#appNav').getBoundingClientRect(), c = document.querySelector('#appNav [data-nav-sub="life"] .nav-sub-btn[aria-current]').getBoundingClientRect(); return { top: c.top - n.top, bottom: n.bottom - c.bottom }; });
+  expect(at2.top).toBeGreaterThanOrEqual(0); expect(at2.bottom).toBeGreaterThanOrEqual(0);
+  expect(errors).toEqual([]);
 });

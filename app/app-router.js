@@ -722,6 +722,11 @@
       // 칸 머리와 같은 화면 줄(data-nav-entry = 그 화면)은 [일정]의 [달력]처럼 그 화면에서 '같은 화면 줄'(true) — 머리가 이 화면(page)이다.
       rows.forEach(btn=>{btn.classList.toggle('active',btn===pick);if(btn===pick)btn.setAttribute('aria-current',btn.dataset.navEntry===target?'true':'page');else btn.removeAttribute('aria-current');});
     });
+    // NAV-지금칸보이기(생활 하위 줄이 여섯으로 늘며 드러남): PC·폴드 왼쪽 메뉴가 화면보다 길어 굴러갈 때(낮은 창·하위 줄이 많은 칸) 지금 칸 줄이 창 밖이면
+    // 메뉴 칸 안에서만 굴려 보이게 한다(페이지는 굴리지 않는다). 보이는 줄은 건드리지 않아, 사람이 굴려 둔 자리가 화면을 바꿀 때마다 튀지 않는다.
+    {const nav=document.querySelector('.app-nav'),row=nav?.querySelector(':is(.nav-sub-btn,.nav-btn)[aria-current]');
+      if(nav&&row&&nav.scrollHeight>nav.clientHeight+1){const n=nav.getBoundingClientRect(),c=row.getBoundingClientRect();
+        if(c.height&&c.top<n.top)nav.scrollTop+=c.top-n.top-8;else if(c.height&&c.bottom>n.bottom)nav.scrollTop+=c.bottom-n.bottom+8;}}
     // UI-모바일메뉴순서: the phone bottom tabs are marked in one place (mobile-tab-selection.mjs): exactly one is current —
     // [메뉴] while its sheet is open, else the tab of this screen ([메뉴] for screens reached through the sheet).
     window.KPTUMobileTabs?.paint(document,{view:target,noteMode:inNote});
