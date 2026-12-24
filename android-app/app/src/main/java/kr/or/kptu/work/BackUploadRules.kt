@@ -216,6 +216,27 @@ object BackUploadRules {
 
     // ── 한 개 올린 결과 ──
 
+    /**
+     * 서버가 '이 계정은 이 기능을 쓰지 않는다'고 답했나(403 + feature_off·feature_required·forbidden).
+     * 파일 하나의 문제가 아니라 계정 전체의 거절이라, 뒤에서 도는 일은 남은 파일도 보내지 않고 거기서 멈춘다(요청 4226 ①·이슈 5071).
+     * 같은 403이라도 파일 하나의 까닭(not_owner·cannot_delete 등)은 여기 들지 않는다.
+     */
+    val ACCOUNT_REFUSED = setOf("feature_off", "feature_required", "forbidden")
+
+    fun accountRefused(status: Int, body: Any?): Boolean {
+        if (status != 403) return false
+        val map = MiniJson.obj(body) ?: return false
+        val code = MiniJson.str(map["code"]) ?: MiniJson.str(map["error"])
+        return code?.lowercase() in ACCOUNT_REFUSED
+    }
+
+    /** 글로 온 답(바이트 받기 길의 오류 답)에서 같은 판정. 길거나 JSON이 아니면 false. */
+    fun accountRefused(status: Int, text: String?): Boolean {
+        if (status != 403 || text == null || text.length > 2000) return false
+        val body = try { MiniJson.parse(text) } catch (_: Exception) { return false }
+        return accountRefused(status, body)
+    }
+
     sealed class One {
         data class Saved(val docId: String) : One()
         /** 위젯 로그인이 없거나 끝남. 남은 파일을 두고 멈춘다. */

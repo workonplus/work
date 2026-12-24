@@ -475,4 +475,49 @@ class BackPutTest {
         assertEquals(BackPutRules.Sent.Failed(BackPutRules.NETWORK, true), session.cloudPut("od", "https://api.onedrive.com/up/1", f, 99, 100, 200))
         assertEquals(listOf("https://api.onedrive.com/up/1", "https://api.onedrive.com/up/1"), putUrls)
     }
+
+    // ── 서버가 계정 전체를 거절(403 feature_off): 남은 파일을 하나씩 물어보지 않는다(이슈 5071) ──
+
+    @Test
+    fun accountRefusalStopsTheWholeBatchAfterOneAsk() {
+        val refusal = MiniJson.parse("""{"ok":false,"code":"feature_off"}""")
+        assertEquals(BackPutRules.Reply.Failed(BackPutRules.FORBIDDEN, false, whole = true), BackPutRules.reply(403, refusal))
+        // 까닭이 다른 403은 그 파일만의 실패다.
+        assertEquals(BackPutRules.Reply.Failed(BackPutRules.FORBIDDEN, false), BackPutRules.reply(403, MiniJson.parse("""{"ok":false,"code":"not_owner"}""")))
+        assertEquals(BackPutRules.Reply.Failed(BackPutRules.FORBIDDEN, false), BackPutRules.reply(403, null))
+        val s = store()
+        val items = (0 until 4).map { phoneFile("Download/f$it.bin", 20, it); item(it, "Download/f$it.bin", 20) }
+        val batch = s.create(BackPutRules.Job("move", items))
+        var calls = 0
+        var puts = 0
+        val out = BackPutRules.run(
+            s, batch, root(),
+            call = { calls++; BackPutRules.reply(403, refusal) },
+            put = { _, _, _, _, _, _ -> puts++; BackPutRules.Sent.Next },
+        )
+        assertEquals(1, calls)
+        assertEquals(0, puts)
+        assertTrue(out is BackPutRules.Run.Done)
+        out as BackPutRules.Run.Done
+        assertEquals(0, out.done)
+        assertEquals(4, out.failed)
+        assertEquals(BackPutRules.FORBIDDEN, out.first)
+        assertTrue(s.left(batch).isEmpty())
+        // 옮기기라도 폰 원본은 그대로다(올린 것이 없다).
+        for (i in 0 until 4) assertTrue(File(root(), "Download/f$i.bin").isFile)
+    }
+
+    @Test
+    fun oneFileRefusalStillMovesOnToTheNextFile() {
+        val s = store()
+        val c = Cloud()
+        phoneFile("Download/a.bin", 20, 1)
+        phoneFile("Download/b.bin", 20, 2)
+        val batch = s.create(BackPutRules.Job("copy", listOf(item(0, "Download/a.bin", 20), item(1, "Download/b.bin", 20))))
+        var first = true
+        val out = BackPutRules.run(s, batch, root(), call = { if (first) { first = false; BackPutRules.failed(403) } else c.call(it) }, put = c::put)
+        out as BackPutRules.Run.Done
+        assertEquals(1, out.done)
+        assertEquals(1, out.failed)
+    }
 }

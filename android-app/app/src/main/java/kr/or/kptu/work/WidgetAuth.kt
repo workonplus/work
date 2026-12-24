@@ -621,6 +621,8 @@ class WidgetSession(
                 if (r.status == 401) return null
                 // 400 = 서버가 이 줄들을 받지 않음(낱말 검사 등). 다시 보내도 같으니 다시 시도 대신 거절로 알린다(요청 #3653).
                 if (r.status == 400) return PhotoWordsRules.Sent.Rejected
+                // 403 = 서버가 이 계정의 사진 찾는 말 쓰기를 받지 않음(기능 줄임): 다시 보내도 같다 → 되풀이하지 않고 멈춘다.
+                if (r.status == 403) return PhotoWordsRules.Sent.Denied
                 if (r.status !in 200..299) return PhotoWordsRules.Sent.Failed("http_" + r.status)
             }
             return PhotoWordsRules.Sent.Ok
@@ -668,6 +670,7 @@ class WidgetSession(
             when (r.status) {
                 401 -> null
                 200 -> { out = r.body; PhotoWordsRules.Sent.Ok }
+                403 -> PhotoWordsRules.Sent.Denied
                 else -> PhotoWordsRules.Sent.Failed("http_" + r.status)
             }
         }
@@ -684,6 +687,7 @@ class WidgetSession(
     private fun photoStatus(status: Int): PhotoWordsRules.Sent? = when {
         status == 401 -> throw PhotoUnauthorized()
         status == 400 -> PhotoWordsRules.Sent.Rejected
+        status == 403 -> PhotoWordsRules.Sent.Denied
         status !in 200..299 -> PhotoWordsRules.Sent.Failed("http_" + status)
         else -> null
     }
@@ -847,7 +851,11 @@ class WidgetSession(
                 if (attempt == 0) continue
                 return BackDownRules.Piece.SignedOut
             }
-            if (res.status != 200 && res.status != 206) return BackDownRules.pieceFailed(res.status)
+            if (res.status != 200 && res.status != 206) {
+                // 403은 까닭을 읽어 '계정 전체의 거절'(feature_off 등)이면 남은 파일도 묻지 않게 알린다. 까닭 글은 기록하지 않는다.
+                val text = if (res.status == 403 && res.bytes.size <= 2000) res.bytes.toString(Charsets.UTF_8) else null
+                return BackDownRules.pieceFailed(res.status, BackUploadRules.accountRefused(res.status, text))
+            }
             return BackDownRules.Piece.Got(res.bytes, if (res.status == 206) BackDownRules.rangeTotal(res.contentRange) else null)
         }
         return BackDownRules.Piece.SignedOut
@@ -911,7 +919,7 @@ class WidgetSession(
                 if (attempt == 0) continue
                 return Ask.No(BackDownRules.Piece.SignedOut)
             }
-            if (res.status != 200) return Ask.No(BackDownRules.pieceFailed(res.status))
+            if (res.status != 200) return Ask.No(BackDownRules.pieceFailed(res.status, BackUploadRules.accountRefused(res.status, res.body)))
             val body = try { MiniJson.parse(res.body) } catch (_: Exception) { null }
             val got = BackDownRules.direct(id, body, now()) ?: return Ask.No(BackDownRules.Piece.Failed(BackDownRules.REFUSED, false))
             return Ask.Ok(got)
