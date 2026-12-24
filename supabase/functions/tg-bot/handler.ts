@@ -34,6 +34,8 @@ export type TgBotDeps = {
     botCommandList?: () => { command: string; description: string }[];
   };
   engine?: { runTick: (ctx: unknown) => Promise<unknown>; tickFailed?: (ctx: unknown, keys: string[]) => Promise<unknown> } | null;
+  // 예약·등록 머리글 값의 지문 확인(cron-key.ts). 없으면 Edge 비밀값과만 견준다.
+  tickKeyOk?: ((given: string) => Promise<boolean>) | null;
   fetchImpl?: typeof fetch;
   now?: () => Date;
   waitUntil?: ((work: Promise<unknown>) => void) | null;
@@ -47,6 +49,7 @@ export function createTgBotHandler(deps: TgBotDeps): (req: Request) => Promise<R
     features: deps.features,
     commands: deps.commands,
     engine: deps.engine ?? null,
+    tickKeyOk: deps.tickKeyOk ?? null,
     fetchImpl: deps.fetchImpl ?? fetch,
     now: deps.now ?? (() => new Date()),
     waitUntil: deps.waitUntil ?? null,

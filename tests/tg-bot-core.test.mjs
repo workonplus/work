@@ -103,8 +103,7 @@ async function world(over = {}) {
     if (u.includes('/rest/v1/')) { call.service = auth === 'Bearer service-key'; return json([{ ok: true }]); }
     return json({ message: 'unexpected' }, 500);
   };
-  w.bot = createTgBot({
-    env: { ...ENV, ...(over.env || {}) }, fetchImpl: w.fetch, now: () => new Date('2026-12-24T01:00:00Z'), commands,
+  w.bot = createTgBot({ tickKeyOk: over.tickKeyOk ?? null, env: { ...ENV, ...(over.env || {}) }, fetchImpl: w.fetch, now: () => new Date('2026-12-24T01:00:00Z'), commands,
     features: over.features || [records], engine: over.engine || null, log: (code, detail) => w.logs.push({ code, detail }), sleep: async (ms) => { w.waits.push(ms); },
     ...(over.waitUntil ? { waitUntil: over.waitUntil } : {}),
   });
@@ -676,6 +675,25 @@ test('처음 등록(action=setup): 예약 비밀값으로만, 웹훅(받는 종�
   assert.equal(unready.sent.length, 0);
 });
 
+test('예약·등록 열쇠: Edge 비밀값과 달라도 금고 지문이 맞으면 통과, 지문이 틀리거나 못 읽으면 401', async () => {
+  const key = 'f'.repeat(64), seen = [];
+  const req = (action, secret) => new Request(`${SB}/functions/v1/tg-bot?action=${action}`, { method: 'POST', headers: secret ? { [TICK_HEADER]: secret } : {} });
+  const w = await world({ engine: { runTick: async () => [] }, tickKeyOk: async (given) => { seen.push(given); return given === key; } });
+  for (const action of ['tick', 'setup']) {
+    assert.equal((await w.bot.handle(req(action, null))).status, 401);
+    assert.equal((await w.bot.handle(req(action, 'e'.repeat(64)))).status, 401);
+  }
+  assert.equal(w.calls.length + w.sent.length, 0);
+  assert.equal((await w.bot.handle(req('setup', key))).status, 200);
+  assert.equal((await w.bot.handle(req('tick', key))).status, 200);
+  assert.equal(seen.includes(''), false, '머리글이 없으면 지문도 보지 않는다');
+  const broken = await world({ tickKeyOk: async () => { throw new Error('x'); } });
+  assert.equal((await broken.bot.handle(req('setup', key))).status, 401);
+  const loose = await world({ tickKeyOk: async () => 'yes' });
+  assert.equal((await loose.bot.handle(req('setup', key))).status, 401, '참(true)이 아니면 거절');
+  assert.equal(broken.sent.length + loose.sent.length, 0);
+});
+
 test('큰 묶음: 기다리는 답 자료가 크면 맡긴 글 표에 두고 번호만 싣고, 다음 글·고르기 단추에서 그대로 꺼낸다', async () => {
   const big = { s: { b: 'batch01', i: Array.from({ length: 40 }, (_, n) => ({ t: `전달한 가상 글 ${n} ${'가'.repeat(200)}` })) } };
   const got = [];
@@ -962,7 +980,7 @@ test('정적: 로그에 주소·받은 몸통·텔레그램 답 원문·본문�
   assert.match(code, /rawLog\(String\(code\)\.replace\(\/\[\^a-z0-9_\]\/gi, ''\)\.slice\(0, 40\), safeDetail\(detail\)\)/);
   // 입구의 console.log는 코드와 거른 값만.
   const logs = noComments(indexSrc).split('\n').filter((l) => l.includes('console.'));
-  assert.deepEqual(logs.map((l) => l.trim()), ['log: (code, detail) => console.log(JSON.stringify({ fn: "tg-bot", code, ...detail })),']);
+  assert.deepEqual(logs.map((l) => l.trim()), ['const log = (code: string, detail?: Record<string, unknown>) => console.log(JSON.stringify({ fn: "tg-bot", code, ...detail }));']);
   // 텔레그램 주소(봇 토큰 포함)를 만드는 곳은 두 줄뿐이고, 오류를 던지거나 글로 돌려주지 않는다.
   const tokenLines = code.split('\n').filter((l) => l.includes('env.botToken'));
   assert.equal(tokenLines.length, 3, tokenLines.join('\n'));

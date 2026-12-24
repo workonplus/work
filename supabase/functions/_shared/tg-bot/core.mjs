@@ -220,7 +220,7 @@ export function safeDetail(detail) {
 // commands: { parseMessage, splitText? }(commands.mjs), features: registry의 FEATURES, engine: { runTick, tickFailed? }(alert-engine.mjs, 없으면 null)
 // waitUntil: 200을 먼저 돌려주고 뒤에서 처리하게 하는 길(없으면 그 자리에서 기다린다).
 /** @param {any} deps — Edge(Deno) 형 검사용. 값은 아래에서 하나씩 확인한다. */
-export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), features = [], commands = {}, engine = null, log: rawLog = () => {}, waitUntil = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), random = (n) => crypto.getRandomValues(new Uint8Array(n)) }) {
+export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), features = [], commands = {}, engine = null, tickKeyOk = null, log: rawLog = () => {}, waitUntil = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), random = (n) => crypto.getRandomValues(new Uint8Array(n)) }) {
   const sb = String(env.supabaseUrl || '').replace(/\/+$/, '');
   const appBase = String(env.appUrl || 'https://workonplus.com/work/app/');
   const functionUrl = String(env.functionUrl || `${sb}/functions/v1/tg-bot`);
@@ -899,9 +899,19 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     return quiet();
   }
 
+  // 예약·등록 길의 열쇠: Edge 비밀값과 같거나, 금고 값의 지문(app_cron_keys 'web2_tgb_tick', cron-key.ts — 값은 DB 밖으로 나오지 않는다)과 맞아야 한다.
+  // 지문을 못 읽으면 닫힌다(거절).
+  async function tickAllowed(req) {
+    const given = req.headers.get(TICK_HEADER) || '';
+    if (!given) return false;
+    if (await sameSecret(given, String(env.tickSecret || ''))) return true;
+    if (typeof tickKeyOk !== 'function') return false;
+    try { return (await tickKeyOk(given)) === true; } catch { return false; }
+  }
+
   // ---- 예약(5분마다): 공유 비밀값 확인 뒤 연결마다 alert-engine의 runTick. 읽기만 한다(바뀌는 것은 단추를 눌렀을 때뿐).
   async function tick(req) {
-    if (!(await sameSecret(req.headers.get(TICK_HEADER) || '', String(env.tickSecret || '')))) return jsonRes(401, { ok: false });
+    if (!(await tickAllowed(req))) return jsonRes(401, { ok: false });
     if (!ready()) return jsonRes(503, { ok: false, code: 'NOT_READY' });
     if (!engine || typeof engine.runTick !== 'function') return jsonRes(200, { ok: true, links: 0, sent: 0 });
     let rows;
@@ -931,7 +941,7 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
   // ---- 처음 한 번 하는 등록(action=setup): 예약 공유 비밀값으로 지킨다. 텔레그램에 웹훅(받는 종류 셋만·밀린 것 버리기·비밀 머리글)과
   // 명령 목록을 함께 등록한다. 비밀값·봇 토큰은 주소 줄·로그·답 어디에도 싣지 않는다(텔레그램에 보내는 몸통에만).
   async function setup(req) {
-    if (!(await sameSecret(req.headers.get(TICK_HEADER) || '', String(env.tickSecret || '')))) return jsonRes(401, { ok: false });
+    if (!(await tickAllowed(req))) return jsonRes(401, { ok: false });
     if (!ready() || !/^https:\/\//.test(functionUrl)) return jsonRes(401, { ok: false });
     const hook = await tg('setWebhook', {
       url: functionUrl, secret_token: env.webhookSecret, allowed_updates: ['message', 'edited_message', 'callback_query'], drop_pending_updates: true, max_connections: 4,
