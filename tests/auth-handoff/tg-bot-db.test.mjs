@@ -616,6 +616,46 @@ test('tg bot db: plan, dry-run, apply, bot gate list, limits, placeholders, name
    await refuse(svc('app_tg_bot_message_save',WS_A,7003,JSON.stringify({t:'가'.repeat(500)})),'BAD_INPUT');
   });
 
+  // Edge 몸통(core.mjs)을 진짜 DB 함수에 물려 본다: 전달한 글 묶음(기다리는 답 자리 2,048바이트의 열 배)을 맡기고 그대로 다시 꺼낸다.
+  await t.test('core on the real database: a forwarded bundle far larger than the expect slot is held and taken back whole',async()=>{
+   const {createTgBot,SECRET_HEADER}=await import('../../supabase/functions/_shared/tg-bot/core.mjs');
+   assert.equal((await svc('app_tg_bot_link_find',TG_A,TG_A)).status,'ok');
+   const big={s:{b:'batch01',i:Array.from({length:40},(_,n)=>({t:`전달한 가상 글 ${n} ${'가'.repeat(220)}`}))}};
+   assert.ok(Buffer.byteLength(JSON.stringify(big))>25000);
+   await refuse(svc('app_tg_bot_expect_set',WS_A,'capture.pick',JSON.stringify(big),600),'BAD_INPUT');          // 기다리는 답 자리에는 안 들어간다
+   const got=[],sent=[],fns=[];
+   const feature={id:'capture',commands:{},actions:{
+    'capture.forward':()=>({text:'어디에 넣을까요?',expect:{action:'capture.pick',data:big}}),
+    'capture.pick':(ctx,data)=>{got.push(data);return {text:'받았어요'};}}};
+   const fetchImpl=async(url,init={})=>{
+    const u=String(url);
+    if(u.startsWith('https://api.telegram.org/')){sent.push(JSON.parse(init.body));return new Response(JSON.stringify({ok:true,result:{message_id:8000+sent.length}}),{status:200});}
+    const m=/\/rest\/v1\/rpc\/(app_tg_bot_[a-z_]+)$/.exec(u);
+    assert.ok(m,'server functions only');assert.equal(init.headers.Authorization,'Bearer service-key');
+    const args=JSON.parse(init.body),keys=Object.keys(args);fns.push(m[1]);
+    const rows=await as('service_role',null,`select public.${m[1]}(${keys.map((k,i)=>`${k} => $${i+1}`).join(', ')}) as r`,keys.map(k=>args[k]!==null&&typeof args[k]==='object'?JSON.stringify(args[k]):args[k]));
+    return new Response(JSON.stringify(rows[0].r),{status:200,headers:{'Content-Type':'application/json'}});};
+   const bot=createTgBot({env:{supabaseUrl:'https://project.example',anonKey:'anon',serviceKey:'service-key',botToken:'1:tok',webhookSecret:'webhook-secret-0123456789',
+     sessionKey:'ab'.repeat(32),tickSecret:'tick-secret-0123456789abcdef',oauthClientId:BOT,botUsername:'gasang_bot'},fetchImpl,
+    commands:{parseMessage:text=>({name:null,title:'',body:text,prefix:''})},features:[feature]});
+   const hook=(update)=>bot.handle(new Request('https://project.example/functions/v1/tg-bot',{method:'POST',headers:{[SECRET_HEADER]:'webhook-secret-0123456789'},body:JSON.stringify(update)}));
+   const from={id:TG_A,is_bot:false},chat={id:TG_A,type:'private'};
+   assert.equal((await hook({update_id:990001,message:{message_id:99001,date:1,from,chat,text:'전달한 가상 글',forward_date:1}})).status,200);
+   const slot=(await pool.query('select action, data, octet_length(data::text) as n from public.app_tg_bot_expect where workspace_id=$1',[WS_A])).rows;
+   assert.equal(slot.length,1);assert.equal(slot[0].action,'capture.pick');assert.deepEqual(Object.keys(slot[0].data),['_hold']);assert.ok(slot[0].n<100);
+   const held=(await pool.query('select id, octet_length(body::text) as n from public.app_tg_bot_holds where workspace_id=$1 and id=$2',[WS_A,slot[0].data._hold])).rows;
+   assert.equal(held.length,1);assert.ok(held[0].n>25000&&held[0].n<=65536);
+   assert.equal(sent.at(-1).text,'어디에 넣을까요?');
+   // 다음 글(낱말로 고르기): 맡긴 묶음이 글자 하나 다르지 않게 돌아오고, 맡긴 줄·기다리는 답은 비워진다.
+   assert.equal((await hook({update_id:990002,message:{message_id:99002,date:2,from,chat,text:'노트'}})).status,200);
+   assert.equal(got.length,1);assert.deepEqual(got[0].s,big.s);assert.equal(got[0].input.raw,'노트');
+   assert.equal(await count('select count(*)::int n from public.app_tg_bot_holds where id=$1',[slot[0].data._hold]),0);
+   assert.equal(await count('select count(*)::int n from public.app_tg_bot_expect where workspace_id=$1',[WS_A]),0);
+   assert.equal(sent.at(-1).text,'받았어요');
+   assert.ok(fns.includes('app_tg_bot_hold_put')&&fns.includes('app_tg_bot_hold_take')&&fns.includes('app_tg_bot_expect_set')&&fns.includes('app_tg_bot_expect_take'));
+   assert.ok(fns.every(n=>!/key_take|key_save/.test(n)),'도구를 부르지 않으면 열쇠도 꺼내지 않는다');
+  });
+
   await t.test('refresh key: take then save, one holder at a time, a stale holder cannot save, ciphertext only from key_take',async()=>{
    const a=await svc('app_tg_bot_key_take',WS_A);assert.equal(a.status,'ok');assert.equal(a.refresh_ct,CT);
    assert.deepEqual(await svc('app_tg_bot_key_take',WS_A),{status:'BUSY'});
