@@ -1,6 +1,7 @@
 // LINK-서로연결 2단계(요청 #4325, 설계 highlight-note-link.md 5-1·15절): 연결 모아 보기 — 종류별 묶음, 한 다리 건너, 줄 누르기·뒤로, 운영자 작업공간에만.
 // 서버는 모두 가상(helpers/record-links-fixture.mjs). 이름은 지어낸 것.
 import {test,expect} from '@playwright/test';
+import {asUser} from './helpers/session-login.mjs';
 import {linkFixture,openNotes,openNote,onNote,linksOf,sheet,reading,highlight,U,N1,N2,R1,UP,D1,H1} from './helpers/record-links-fixture.mjs';
 
 const B=U(8,602);
@@ -53,6 +54,7 @@ for(const width of [412,1280]){
   });
 
   test(`운영자가 아닌 계정: 모아 보기 단추·저장한 글 칩·저장한 글의 연결 칸이 없다, 다른 연결 줄은 그대로 (${width})`,async({page})=>{
+    asUser(page); // 시험 계정은 기본이 전체 기능이라, 없는 계정은 따로 밝힌다
     const {errors}=await linkFixture(page,width,{...seed(),features:[]});
     await openNotes(page);await openNote(page,N1);
     await expect(linksOf(page).locator('[data-link-count]')).toHaveText('4');
