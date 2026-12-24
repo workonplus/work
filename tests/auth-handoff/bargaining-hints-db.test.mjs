@@ -25,6 +25,9 @@ const prerequisites=`
   insert into auth.users values ('${OWNER}'), ('${STRANGER}');
   create role supabase_read_only_user login bypassrls;
   grant pg_read_all_data to supabase_read_only_user;
+  create function auth.jwt() returns jsonb language sql stable
+    as $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
+  grant execute on function auth.jwt() to anon, authenticated, service_role;
   grant authenticated to postgres;
   grant service_role to postgres;`;
 // 교섭 건 표가 연결하는 표(자료실 자료·폴더)의 합성 모양: 작업공간 칸 + 주인 RLS.
@@ -138,6 +141,10 @@ test('bargaining hints db: plan, apply, server-only save into an empty date fiel
    await assert.rejects(server('select public.app_bargaining_hint_apply($1) r',[id]),{code:'42501'});await assert.rejects(as('anon','','select public.app_bargaining_hint_apply($1) r',[id]),{code:'42501'});
    assert.deepEqual(await caseRow(caseA),{t:null,s:null,status:'bargaining'});
    // [넣기]: 빈 칸에만, 한 번만. 진행상황은 건드리지 않는다
+   // 위임 열쇠(AI 연결, client_id 있음)로는 넣기·되돌리기를 못 부른다 — 사람이 화면에서 누른 것만. 교섭 건은 그대로.
+   const viaAi=async sql=>{const c=await pool.connect();try{await c.query('begin');await c.query("select set_config('request.jwt.claim.sub',$1,true)",[OWNER]);await c.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:OWNER,role:'authenticated',client_id:'00000000-0000-4000-8000-00000000c11e'})]);await c.query('set local role authenticated');const r=await c.query(sql,[id]);await c.query('commit');return r.rows;}catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}};
+   await assert.rejects(viaAi('select public.app_bargaining_hint_apply($1) r'),e=>e.message==='NOT_ALLOWED');await assert.rejects(viaAi('select public.app_bargaining_hint_undo($1) r'),e=>e.message==='NOT_ALLOWED');
+   assert.deepEqual(await caseRow(caseA),{t:null,s:null,status:'bargaining'});
    assert.deepEqual((await owner('select public.app_bargaining_hint_apply($1) r',[id]))[0].r,{ok:true,case_id:caseA,field:'tentative_on',day:'2026-12-12'});
    assert.deepEqual(await caseRow(caseA),{t:'2026-12-12',s:null,status:'bargaining'});
    assert.deepEqual((await owner('select public.app_bargaining_hint_apply($1) r',[id]))[0].r,{ok:false,reason:'DECIDED'});

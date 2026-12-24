@@ -76,5 +76,5 @@ test('서버: 단체방 일은 사람이 앱에서 확인한 일만 견줄 인�
   // 견줄 값이 없는 줄이 하나라도 있으면 멈춘다 — 이 검사는 세션 풀기·연결보다 앞에 있다.
   assert.match(job, /if \(!items\.every\(\(it\) => base\.has\(it\.item_id\)\)\) \{\s*await stop\("ERROR"\);\s*return;/);
   // 보내기 직전: 인원수를 못 읽으면(null) 보내지 않는다.
-  assert.match(h, /if \(!g \|\| g\.members == null\) reason = "GONE";/);
+  assert.match(h, /if \(!g \|\| g\.members == null \|\| g\.members < 1\) reason = "GONE";/);
 });

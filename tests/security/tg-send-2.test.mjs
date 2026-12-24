@@ -37,7 +37,7 @@ const u = (id, extra = {}) => ({ id: String(id), accessHash: String(9000 + Numbe
 const ok = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 const PREVIEW = '텔레그램에서는 이렇게 보입니다\n받는 곳(2):\n- 홍길동 · A노조 위원장 (텔레그램: 홍길동 · …0101)\n────────\n가상 공지\n────────\n확인: ...';
-function fakeDb({ write = null, appConfirm = null, draftItems = null, claimItems = null, groupBase = null, groupsOpen = null, previewPut = null } = {}) {
+function fakeDb({ write = null, appConfirm = null, draftItems = null, claimItems = null, groupBase = null, groupsOpen = null, previewPut = null, draftOpen = null } = {}) {
   const calls = [];
   const fn = async (url, init = {}) => {
     const auth = init.headers?.Authorization || '';
@@ -59,6 +59,7 @@ function fakeDb({ write = null, appConfirm = null, draftItems = null, claimItems
     if (name === 'app_tg_send_login_check') return ok({ allowed: true });
     if (name === 'app_tg_send_app_confirm') return appConfirm ? appConfirm(body) : ok({ ok: true, job_id: DRAFT, confirm_via: 'app',
       recipients: [{ item_id: ITEM1, name: '홍길동', status: 'sending', reason: null }] });
+    if (name === 'app_tg_send_draft_open' && draftOpen) return draftOpen();
     if (name === 'app_tg_send_draft_open') return ok({ draft_id: DRAFT, workspace_id: WS, confirm_level: 'normal', session_ct: SEALED,
       items: draftItems ?? [{ item_id: ITEM1, peer_kind: 'user', peer_id: '101', name: '홍길동', access_hash: '-5001' }, { item_id: ITEM2, peer_kind: 'user', peer_id: '102', name: '김가상', access_hash: '5002' }] });
     if (name === 'app_tg_send_preview_put' && previewPut) return previewPut(body);
@@ -200,7 +201,7 @@ const ROOM = { kind: 'channel', id: '880', accessHash: '77', title: '가상지�
 const ROOM_DRAFT = [{ item_id: ITEM1, peer_kind: 'channel', peer_id: '880', name: '가상지부 간부방', access_hash: '77' }];
 const ROOM_CLAIM = [{ item_id: ITEM1, user_id: '880', peer_kind: 'channel', name: '가상지부 간부방', access_hash: '77' }];
 const strictWrite = (b) => b.p_tool === 'web2_tg_send_prepare' ? ok({ result: { draft_id: DRAFT, content_hash: HASH, confirm_level: 'strict', preview_text: PREVIEW,
-  recipients: [{ item_id: ITEM1, name: '가상지부 간부방', id_tail: '0880', contact_id: CONTACT, status: 'draft', reason: null }] } }) : null;
+  recipients: [{ item_id: ITEM1, peer_kind: 'channel', name: '가상지부 간부방', id_tail: '0880', contact_id: CONTACT, status: 'draft', reason: null }] } }) : null;
 const sends = (tg) => tg.log.filter((l) => l[0] === 'send');
 test('단체방 초안: 방 이름·지금 인원수를 텔레그램에서 읽어 미리 보기에 채우고 보내지 않음 — 늘 WORK ON+ 확인(next=app)', async () => {
   const db = fakeDb({ write: strictWrite, draftItems: ROOM_DRAFT }), tg = fakeTg({ groups: { 880: ROOM } });
@@ -212,7 +213,7 @@ test('단체방 초안: 방 이름·지금 인원수를 텔레그램에서 읽�
   assert.deepEqual(sends(tg), []);assert.ok(!db.svc().includes('app_tg_send_claim'));
 });
 test('단체방 초안: 방을 확인하지 못하면(없는 방·방송 채널·인원수 모름·연결 오류·다른 방) 초안을 안 보냄으로 — 확인 안 된 단체방 초안은 남지 않는다', async () => {
-  const cases = [[{}, 409, 'GONE'], [{ 880: { ...ROOM, members: null } }, 409, 'GONE'], [{ 880: { ...ROOM, id: '881' } }, 409, 'GONE'], [{ 880: { ...ROOM, kind: 'chat' } }, 409, 'GONE'],
+  const cases = [[{}, 409, 'GONE'], [{ 880: { ...ROOM, members: null } }, 409, 'GONE'], [{ 880: { ...ROOM, members: 0 } }, 409, 'GONE'], [{ 880: { ...ROOM, id: '881' } }, 409, 'GONE'], [{ 880: { ...ROOM, kind: 'chat' } }, 409, 'GONE'],
     [{ 880: { errorMessage: 'CHANNEL_PRIVATE' } }, 409, 'GONE'], [{ 880: { errorMessage: 'RPC_CALL_FAIL' } }, 502, 'TG_ERROR'], [{ 880: { errorMessage: 'FLOOD_WAIT_30' } }, 429, 'TG_BLOCKED']];
   for (const [groups, status, code] of cases) {
     const db = fakeDb({ write: strictWrite, draftItems: ROOM_DRAFT }), tg = fakeTg({ groups });
@@ -225,6 +226,11 @@ test('단체방 초안: 방을 확인하지 못하면(없는 방·방송 채널�
     const db = fakeDb({ write: strictWrite, draftItems: ROOM_DRAFT }), tg = fakeTg({ connectError: Object.assign(new Error('x'), { errorMessage: 'NETWORK_TIMEOUT' }) });
     const res = await make(db, tg).handler(req('mcp-prepare', DELEGATED, { text: '가상', to: [{ contact_id: CONTACT }] }));
     assert.equal(res.status, 502);assert.ok(db.user().some((c) => c.body.p_tool === 'web2_tg_send_cancel'));
+  }
+  { // 초안을 서버 키로 열지 못하면(DB 응답 없음·거절): 텔레그램에 닿기 전이라도 단체방 초안은 남기지 않는다
+    const db = fakeDb({ write: strictWrite, draftOpen: () => ok({ message: 'x' }, 500) }), tg = fakeTg({ groups: { 880: ROOM } });
+    const res = await make(db, tg).handler(req('mcp-prepare', DELEGATED, { text: '가상', to: [{ contact_id: CONTACT }] }));
+    assert.ok(res.status >= 400);assert.ok(db.user().some((c) => c.body.p_tool === 'web2_tg_send_cancel' && c.body.p_args.draft_id === DRAFT));assert.deepEqual(tg.log, []);
   }
   { // 방·인원수는 읽었지만 미리 보기에 적지 못하면(DB 거절·응답 없음): 사람이 볼 인원수가 없는 단체방 초안도 남기지 않는다
     for (const previewPut of [() => ok({ message: 'NOT_FOUND' }, 404), () => ok({ message: 'x' }, 500)]) {
@@ -276,12 +282,13 @@ test('단체방 보내기: 보내기 직전 방이 없거나·방송 채널이 �
   assert.deepEqual(r.done, [['failed', 'CHANGED', 'CHANGED_GROUP']]);assert.deepEqual(sends(r.tg), []);
   r = await run({ groups: {} });assert.deepEqual(r.done, [['failed', 'GONE', null]]);assert.deepEqual(sends(r.tg), []);
   r = await run({ groups: { 880: { ...ROOM, members: null } } });assert.deepEqual(r.done, [['failed', 'GONE', null]]);assert.deepEqual(sends(r.tg), []);
+  r = await run({ groups: { 880: { ...ROOM, members: 0 } } });assert.deepEqual(r.done, [['failed', 'GONE', null]]);assert.deepEqual(sends(r.tg), []);
   r = await run({ groups: { 880: { ...ROOM, kind: 'chat' } } });assert.deepEqual(r.done, [['failed', 'CHANGED', null]]);assert.deepEqual(sends(r.tg), []);
   r = await run({ groups: { 880: { errorMessage: 'CHANNEL_PRIVATE' } } });assert.deepEqual(r.done, [['failed', 'GONE', 'CHANNEL_PRIVATE']]);assert.deepEqual(sends(r.tg), []);
   r = await run({ groups: { 880: ROOM }, send: async () => { throw { errorMessage: 'CHAT_WRITE_FORBIDDEN' }; } });assert.deepEqual(r.done, [['failed', 'PRIVACY', 'CHAT_WRITE_FORBIDDEN']]);
   r = await run({ groups: { 880: ROOM }, send: async () => { throw { errorMessage: 'SLOWMODE_WAIT_30' }; } });assert.deepEqual(r.done, [['failed', 'TG_BLOCKED', 'SLOWMODE_WAIT_30']]);assert.deepEqual(r.finish, [['stopped', 'TG_BLOCKED']]);
   // 초안 때 인원수가 없거나(확인 안 된 초안)·견줄 값을 못 읽거나·방이 둘이거나·사람과 섞였으면 텔레그램에 연결하지 않고 멈춘다
-  for (const over of [{ base: [] }, { base: [{ item_id: ITEM1, member_count: null }] }, { base: null },
+  for (const over of [{ base: [] }, { base: [{ item_id: ITEM1, member_count: null }] }, { base: [{ item_id: ITEM1, member_count: 0 }] }, { base: null },
     { claimItems: [...ROOM_CLAIM, { ...ROOM_CLAIM[0], item_id: ITEM2, user_id: '881' }], base: [{ item_id: ITEM1, member_count: 12 }, { item_id: ITEM2, member_count: 12 }] },
     { claimItems: [...ROOM_CLAIM, { item_id: ITEM2, user_id: '102', peer_kind: 'user', name: '김가상', access_hash: '1' }] }]) {
     r = await run({ groups: { 880: ROOM, 881: ROOM }, ...over });

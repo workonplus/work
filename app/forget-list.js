@@ -62,6 +62,7 @@ import {askChoice} from './small-notice.js';
 import {hasFeature} from './my-features.js';
 import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT} from './forget-promise-model.mjs';
 
+const HINT_PART_WAIT_MS = 10000;
 export const UPC_REFUSED = '표시를 저장하지 못했어요. 다시 열면 이 줄이 또 보여요';
 // 줄 앞 흐린 출처 꼬리표(거르기가 아니라 어디서 왔는지 보이기만). FORGETWORK: 업무 제안 출처(텔레그램·소식·AI 제안·상대 약속)는 목록에 없다.
 export const SOURCE_TAG = Object.freeze({family: '가족', update: ''});
@@ -98,7 +99,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   let waiting = [], wLoaded = false, wWs = '';
   // FORGETWORK ③-b(요청 4411): '교섭 건에 넣을까요?' — 수집한 대화에서 찾은 교섭 날짜 후보(app_bargaining_hints). 읽기가 끝나기 전에는 목록을 그리지 않는다.
   // 교섭 쪽 파일(forget-bargain.js와 그 속)은 기능 bargaining을 켠 작업공간에서만 불러온다 — 잊지 말기 첫 사슬에 넣지 않는다(tests/basket-first-load.test.mjs).
-  let hints = [], hLoaded = false, hWs = '', hintPart = null, hintLoading = null;
+  let hints = [], hLoaded = false, hWs = '', hTurn = 0, hintPart = null, hintLoading = null;
   // FORGETPROMISE(요청 4890번): 원장 기한 지난 약속(줄 버튼 [지킴]·[됐어], 요청 4905번). 읽기가 끝나기 전에는 목록을 그리지 않는다.
   let promises = {status: 'failed'}, pLoaded = false, pWs = '';
   let fKnown = false; // 가족 기능 판정이 끝났나 — 끝나기 전에는 목록을 그리지 않는다(한 목록이었다가 두 묶음으로 바뀌는 깜박임 방지)
@@ -208,12 +209,18 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   async function loadHints() {
     const workspace = ws();
     if (hWs !== workspace) { hWs = workspace; hLoaded = false; }
+    const turn = ++hTurn;
     let got = [];
     // 기능이 없으면 파일도 받지 않고 읽지도 않는다(화면 숨김은 보안이 아님 — 서버가 어차피 막음). 파일을 못 받아도 목록은 그린다(이 묶음만 빠짐).
     try {
-      if (workspace && await hasFeature(rt, 'bargaining')) { hintPart ||= await (hintLoading ||= import('./forget-bargain.js')); got = await hintPart.readHints(rt); }
-    } catch { hintLoading = null; got = []; }
-    if (workspace !== ws()) return;
+      if (workspace && await hasFeature(rt, 'bargaining')) {
+        // 파일 받기가 끝나지 않으면 10초 뒤 이 묶음 없이 그린다(잊지 말기 전체가 기다림에 묶이지 않게). 늦게 오면 다음 읽기 때 붙는다.
+        hintPart ||= await Promise.race([hintLoading ||= import('./forget-bargain.js'), new Promise((_, no) => win.setTimeout(() => no(new Error('slow')), HINT_PART_WAIT_MS))]);
+        got = await hintPart.readHints(rt);
+      }
+    } catch (e) { if (e?.message !== 'slow') hintLoading = null; got = []; }
+    // 겹친 읽기는 마지막 것만 쓴다(늦게 온 옛 답이 방금 처리한 줄을 되살리지 않게).
+    if (workspace !== ws() || turn !== hTurn) return;
     hints = got; hLoaded = true; paint();
   }
   async function loadPromises() {

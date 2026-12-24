@@ -673,7 +673,7 @@ async function runCall(db: Db, ws: string, input: CallInput & { clues?: CallClue
     else if (saved[0]?.choice === "personal") resolve = "personal";
   }
   if (!resolve && contactIsWork(contact, orgs)) resolve = "business";
-  // CALLNAME: 상대 이름 확정 재료(연락처 이름에 사람 이름이 없을 때만): 앱 스크립트가 보낸 일정 + 최근 7일 텔레그램 보낸 이 이름.
+  // CALLNAME: 상대 이름 확정 재료(연락처 이름에 사람 이름이 없을 때만): 최근 7일 텔레그램 보낸 이 이름(통화 무렵 일정은 쓰지 않는다).
   input = { ...input, clues: await callClues(db, ws, input.analysis_md, log) };
   let parsed = parseCall(input, orgs, nowMs, resolve);
   const inRange = !!parsed.day && parsed.day <= today && parsed.day >= addDays(today, -MAX_PAST_DAYS);

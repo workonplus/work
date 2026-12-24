@@ -186,7 +186,8 @@ declare
   v_h public.app_bargaining_hints%rowtype;
   v_n integer;
 begin
-  if (select auth.uid()) is null or p_id is null then
+  -- 사람이 화면에서 누른 것만: 일반 로그인만 받고 위임 열쇠(AI 연결, client_id 있음)는 거절한다.
+  if (select auth.uid()) is null or coalesce((select auth.jwt()) ->> 'client_id', '') <> '' or p_id is null then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   select h.* into v_h from public.app_bargaining_hints h where h.id = p_id;
@@ -233,7 +234,8 @@ declare
   v_h public.app_bargaining_hints%rowtype;
   v_n integer;
 begin
-  if (select auth.uid()) is null or p_id is null then
+  -- 사람이 화면에서 누른 것만: 일반 로그인만 받고 위임 열쇠(AI 연결, client_id 있음)는 거절한다.
+  if (select auth.uid()) is null or coalesce((select auth.jwt()) ->> 'client_id', '') <> '' or p_id is null then
     raise exception using errcode = 'PT403', message = 'NOT_ALLOWED';
   end if;
   select h.* into v_h from public.app_bargaining_hints h where h.id = p_id;

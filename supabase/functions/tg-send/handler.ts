@@ -572,8 +572,16 @@ export function createTgSendHandler(deps: TgSendDeps) {
       await userRpc(token, "app_mcp_write", { p_tool: "web2_tg_send_cancel", p_args: { draft_id: draft } }).catch(() => null);
       await files.discard(ws, made);
     };
+    // 단체방 초안인지는 DB가 준 받는 곳 종류로 먼저 안다 — 아래 어느 갈래에서 멈추든 방·인원수를 확인하지 못한 단체방 초안은 남기지 않는다.
+    const groupDraft = Array.isArray(r.recipients) && r.recipients.some((x: Record<string, unknown>) => x?.peer_kind === "chat" || x?.peer_kind === "channel");
     // 여기서부터 서버 키·드라이브·텔레그램.
-    const opened = await svc("app_tg_send_draft_open", { p_job: draft });
+    let opened: Record<string, unknown> | null = null;
+    try {
+      opened = await svc("app_tg_send_draft_open", { p_job: draft });
+    } catch (e) {
+      if (groupDraft) await cancel();
+      throw e;
+    }
     ws = String(opened?.workspace_id || "");
     const items: { item_id: string; peer_kind: string; peer_id: string; access_hash: string | null }[] = Array.isArray(opened?.items) ? opened.items : [];
     // 단체방 초안: DB가 방 하나만·사람과 섞지 않게 만든다. 어긋나면(DB가 달라짐) 보내지 않는 쪽으로 닫는다.
@@ -584,7 +592,13 @@ export function createTgSendHandler(deps: TgSendDeps) {
     }
     let previewText = String(r.preview_text || "");
     let checked = false;
-    const key = await keyOrFail();
+    let key: Awaited<ReturnType<typeof keyOrFail>>;
+    try {
+      key = await keyOrFail();
+    } catch (e) {
+      if (hasGroup || groupDraft) await cancel();
+      throw e;
+    }
     const session = await unseal(key, "session", opened?.session_ct);
     if (!session) {
       if (UUID.test(ws)) await svc("app_tg_send_session_lost", { p_workspace: ws }).catch(() => null);
@@ -617,7 +631,8 @@ export function createTgSendHandler(deps: TgSendDeps) {
         if (it.peer_kind !== "user") {
           // 방 이름·지금 인원수는 텔레그램에서 읽은 값만 미리 보기에 넣는다(확인 화면이 이 값을 보여 준다).
           const g = await client.getGroup(it.peer_kind as "chat" | "channel", String(it.peer_id), it.access_hash);
-          if (!g || g.id !== String(it.peer_id) || g.kind !== it.peer_kind || g.members == null) {
+          // 인원수는 1명 이상으로 읽혀야 한다(내가 든 방이므로 0은 못 읽은 것으로 본다).
+          if (!g || g.id !== String(it.peer_id) || g.kind !== it.peer_kind || g.members == null || g.members < 1) {
             await cancel();
             throw new Refusal(409, "GONE");
           }
@@ -786,7 +801,7 @@ export function createTgSendHandler(deps: TgSendDeps) {
     if (items.some(isGroup)) {
       const rows = items.length === 1 && ["chat", "channel"].includes(String(items[0].peer_kind))
         ? await svc("app_tg_send_group_base", { p_job: job }).catch(() => null) : null;
-      for (const x of Array.isArray(rows) ? rows : []) if (Number.isInteger(x?.member_count) && x.member_count >= 0) base.set(String(x.item_id), x.member_count);
+      for (const x of Array.isArray(rows) ? rows : []) if (Number.isInteger(x?.member_count) && x.member_count >= 1) base.set(String(x.item_id), x.member_count);
       if (!items.every((it) => base.has(it.item_id))) {
         await stop("ERROR");
         return;
@@ -846,7 +861,7 @@ export function createTgSendHandler(deps: TgSendDeps) {
           let user: TgPeer | null = null;
           if (isGroup(item)) {
             const g = await client.getGroup(item.peer_kind as "chat" | "channel", item.user_id, item.access_hash);
-            if (!g || g.members == null) reason = "GONE";
+            if (!g || g.members == null || g.members < 1) reason = "GONE";
             else if (g.id !== item.user_id || g.kind !== item.peer_kind) reason = "CHANGED";
             else if (g.members > Math.floor((base.get(item.item_id) ?? -1) * TG_SEND_LIMITS.groupGrowth)) { reason = "CHANGED"; detail = "CHANGED_GROUP"; }
             else user = g;
