@@ -218,7 +218,8 @@ test('purge_page index: the trash check and the page row delete go through the c
  assert.match(index,/asUser\(token\)\.rpc\("app_trash_purge", \{ p_kind: "share_page", p_id: pageId \}\)/);
  assert.doesNotMatch(index,/from\("app_share_pages"\)\.delete\(\)/);
  assert.match(index,/admin\.storage\.from\(BUCKET\)\.list\(folder/);
- assert.doesNotMatch(index,/admin\.from\(/);
+ // 보드 링크 공유: 서버 키로 DB를 쓰는 곳은 board 묶음의 사본 표(app_board_share_pages) 두 곳뿐이다(tests/security/board-share.test.mjs가 그 묶음을 본다). 그 밖은 예전 그대로 저장소에만.
+ {const a=index.indexOf('\n  board: {'),b=index.indexOf('\n  },\n',a);assert.ok(a>0&&b>a);assert.doesNotMatch(index.slice(0,a)+index.slice(b),/admin\.from\(/);}
  const handler=readFileSync('supabase/functions/share-page-media/handler.ts','utf8');
  assert.match(handler,/deps\.listFiles\(pageId\)/);
  assert.match(handler,/deps\.trashedPage\(token, pageId\)/);
@@ -286,7 +287,8 @@ test('share-page-media is registered (verify_jwt=true) and the index keeps the s
  const index=readFileSync('supabase/functions/share-page-media/index.ts','utf8');
  assert.match(index,/const BUCKET = "share-page-media"/);
  assert.match(index,/asUser\(token\)\.from\("app_share_pages"\)/);
- assert.doesNotMatch(index,/admin\.from\(/);
+ // 보드 링크 공유: 서버 키로 DB를 쓰는 곳은 board 묶음의 사본 표(app_board_share_pages) 두 곳뿐이다(tests/security/board-share.test.mjs가 그 묶음을 본다). 그 밖은 예전 그대로 저장소에만.
+ {const a=index.indexOf('\n  board: {'),b=index.indexOf('\n  },\n',a);assert.ok(a>0&&b>a);assert.doesNotMatch(index.slice(0,a)+index.slice(b),/admin\.from\(/);}
 });
 test('BLP2 prune: a page with more used photos than one prune removes still reaches the unused ones; more:true until done',async()=>{
  const {state,handler}=media();

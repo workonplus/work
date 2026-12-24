@@ -9,6 +9,7 @@ export const PRUNE_MAX = 100; // 한 번에 정리하는 사진 수(남은 것�
 // BLP2: 정리할 때 읽는 이 페이지 사진 기록 수. 한 글 사진 한도(ed-schema PUBLISH_PHOTO_MAX, 500)보다 넉넉히 — 쓰는 사진이 PRUNE_MAX보다 많아도
 // 앞쪽 기록에 막히지 않고 안 쓰는 사진까지 닿는다. 한 번에 지우는 것은 PRUNE_MAX장이고, 더 남으면 more:true(화면이 이어서 다시 부른다).
 export const PRUNE_SCAN = 1000;
+import { BOARD_ID, buildBoard, DAYS, LIMITS, sourceHash } from "../_shared/board-share.mjs";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export type MediaRow = { id: string; page_id: string; storage_path: string };
@@ -31,7 +32,31 @@ export type MediaDeps = {
   // deletePage = DB 함수 app_trash_purge로 휴지통 페이지 행을 지운다(링크·사진 기록은 cascade, 지운 행 수).
   trashedPage(token: string, pageId: string): Promise<boolean>;
   deletePage(token: string, pageId: string): Promise<number>;
+  // 보드 링크 공유(docs/design/board-share-security.md). 모두 선택 — 없으면 board_* 요청은 400.
+  board?: BoardDeps;
 };
+// token = 호출자 로그인 토큰(owner RLS). 원본 읽기·공유 페이지·링크 쓰기는 모두 그 토큰으로 한다(남의 보드는 줄이 안 보인다).
+// 서버 키는 pairInsert·pairUpdate(사본 표 — 화면은 쓸 수 없는 표)에만 쓴다.
+export type BoardSource = { texts: unknown[]; links: unknown[]; notes: unknown[]; emptyBody: string[]; locks: unknown };
+export type BoardPair = { page_id: string; taken_at: string | null; source_hash: string | null; views: number };
+export type BoardDeps = {
+  // 운영자 작업공간 전용(이슈 #5071, docs/design/slim-users.md): 호출자의 기능 목록(app_my_features, 서버 허용 표)에 'full_app'이 있을 때만 참.
+  // 못 읽으면 거짓(닫힘 쪽). 화면 숨김이 아니라 여기서 거절한다.
+  allowed(token: string): Promise<boolean>;
+  boardRow(token: string, boardId: string): Promise<{ workspace_id: string; name: string; bg: string | null } | null>;
+  // 노트는 머리 칸만(id·kind·title·metadata·attachments·deleted_at·archived_at). 본문 칸(raw_text·doc)은 고르지 않는다.
+  source(token: string, workspaceId: string, boardId: string): Promise<BoardSource>;
+  pair(token: string, boardId: string): Promise<BoardPair | null>;
+  createPage(token: string, workspaceId: string, title: string): Promise<string | null>;
+  setPage(token: string, pageId: string, patch: { title?: string; status: "draft" | "published" }): Promise<boolean>;
+  link(token: string, pageId: string): Promise<{ id: string; token: string } | null>;
+  createLink(token: string, workspaceId: string, pageId: string): Promise<{ id: string; token: string } | null>;
+  setLink(token: string, linkId: string, expiresAt: string | null): Promise<boolean>;
+  pairInsert(row: { workspace_id: string; page_id: string; board_id: string }): Promise<boolean>;
+  pairUpdate(pageId: string, patch: { snapshot: unknown; snapshot_bytes: number; taken_at: string | null; source_hash: string | null }): Promise<boolean>;
+};
+const TOKEN = /^[0-9a-f]{64}$/;
+const only = (body: Record<string, unknown>, keys: string[]) => Object.keys(body).every((k) => keys.includes(k));
 export const PURGE_ROUNDS = 5; // 한 번 부를 때 기록을 읽는 횟수(한 번 PRUNE_MAX장). 다 못 지우면 페이지를 남기고 503(다시 누르면 이어서)
 
 const headers: Record<string, string> = {
@@ -92,7 +117,8 @@ export function usedPhotoIds(blocks: unknown): Set<string> | null {
   return ok ? found : null;
 }
 
-export function createShareMediaHandler(deps: MediaDeps, options: { newId?: () => string; log?: (code: string) => void } = {}) {
+export function createShareMediaHandler(deps: MediaDeps, options: { newId?: () => string; log?: (code: string) => void; now?: () => number } = {}) {
+  const now = options.now ?? (() => Date.now());
   const newId = options.newId ?? (() => crypto.randomUUID());
   const log = options.log ?? ((code: string) => console.error(code));
   const reply = (body: unknown, status: number) => new Response(JSON.stringify(body), { status, headers });
@@ -214,6 +240,89 @@ export function createShareMediaHandler(deps: MediaDeps, options: { newId?: () =
         // 지우는 사이 올라온 사진이 있으면 한 번 더 비운다(페이지가 없어져 그 뒤 올리기는 기록에서 거절되고 파일도 지워진다).
         if (!(await sweep())) log("share_page_media_purge_left");
         return reply({ ok: true, removed }, 200);
+      }
+      // 보드 링크 공유: board_scan(공유 창 열 때 — 찾은 전화번호·메일, 사진 상자, 바뀜 여부), board_share(사본 찍고 열기), board_stop(멈춤).
+      // 요청에서 받는 것은 보드 번호·기한·켠 글자·사진 짝뿐이다. 사본 자료·작업공간·주인 번호는 받지 않는다(모르는 키는 400).
+      if (body.action === "board_scan" || body.action === "board_share" || body.action === "board_stop") {
+        const bd = deps.board;
+        if (!bd) return reply({ error: "bad_request" }, 400);
+        const boardId = body.board;
+        if (typeof boardId !== "string" || !BOARD_ID.test(boardId)) return reply({ error: "bad_request" }, 400);
+        const wipeMedia = async (pageId: string, keep: Set<string>) => {
+          let failed = 0;
+          for (const row of (await deps.rowsForPage(token, pageId, PRUNE_SCAN)).filter((r) => r.page_id === pageId && !keep.has(r.id))) {
+            if (!(await deps.removeFile(row.storage_path) && await deps.deleteRow(token, row.id))) failed++;
+          }
+          if (failed) log("share_page_media_prune_left");
+        };
+        if (body.action === "board_stop") {
+          if (!only(body, ["action", "board"])) return reply({ error: "bad_request" }, 400);
+          const pair = await bd.pair(token, boardId);
+          if (!pair) return reply({ error: "not_found" }, 404);
+          // 닫기 먼저(그 순간부터 404), 그다음 사본 비우기·사진 지우기. 뒤 단계가 실패해도 링크는 닫혀 있다.
+          if (!(await bd.setPage(token, pair.page_id, { status: "draft" }))) return reply({ error: "unavailable" }, 503);
+          if (!(await bd.pairUpdate(pair.page_id, { snapshot: null, snapshot_bytes: 0, taken_at: null, source_hash: null }))) return reply({ error: "unavailable" }, 503);
+          await wipeMedia(pair.page_id, new Set());
+          return reply({ ok: true }, 200);
+        }
+        // 공유 창 열기·공유하기는 전체 기능 작업공간만(403 feature_off). 원본을 읽거나 무엇을 만들기 전에 거절한다. 공유 멈춤(위)은 닫는 쪽이라 늘 된다.
+        let full = false;
+        try { full = (await bd.allowed(token)) === true; } catch { full = false; }
+        if (!full) return reply({ error: "feature_off" }, 403);
+        const row = await bd.boardRow(token, boardId);
+        if (!row || !UUID.test(String(row.workspace_id))) return reply({ error: "not_found" }, 404);
+        const src = await bd.source(token, row.workspace_id, boardId);
+        const input = { boardId, board: { name: row.name, bg: row.bg }, texts: src.texts, links: src.links, notes: src.notes, emptyBody: new Set(src.emptyBody), locks: src.locks };
+        const hash = await sourceHash(input);
+        let pair = await bd.pair(token, boardId);
+        if (body.action === "board_scan") {
+          if (!only(body, ["action", "board"])) return reply({ error: "bad_request" }, 400);
+          const built = buildBoard({ ...input, at: new Date(now()).toISOString() });
+          if (!built.ok) return reply({ error: built.error, ...(built.what ? { what: built.what } : {}) }, built.error === "too_big" ? 413 : 400);
+          const shared = !!pair && pair.taken_at !== null;
+          return reply({ ok: true, shared, changed: shared && pair!.source_hash !== hash, found: built.found, photos: built.photoBoxes, counts: built.counts,
+            ...(pair ? { page_id: pair.page_id, views: pair.views, taken_at: pair.taken_at } : {}) }, 200);
+        }
+        if (!only(body, ["action", "board", "days", "reveal", "photos", "rects", "prepare"])) return reply({ error: "bad_request" }, 400);
+        const days = body.days === undefined ? 30 : body.days;
+        const reveal = body.reveal === undefined ? [] : body.reveal;
+        const wanted = body.photos === undefined ? {} : body.photos;
+        if (!DAYS.includes(days as number) || !Array.isArray(reveal) || reveal.length > LIMITS.reveal || !reveal.every((x) => typeof x === "string" && x.length <= 120)
+          || !wanted || typeof wanted !== "object" || Array.isArray(wanted) || (body.prepare !== undefined && body.prepare !== true)) return reply({ error: "bad_request" }, 400);
+        const pairs = Object.entries(wanted as Record<string, unknown>);
+        if (pairs.length > LIMITS.photos || !pairs.every(([k, v]) => UUID.test(k) && typeof v === "string" && UUID.test(v))) return reply({ error: "bad_request" }, 400);
+        // 그려진 자리: 원본 상자·노트 번호 → [x, y, w, h] 숫자 넷만. 글자·다른 모양은 400.
+        const rectIn = body.rects === undefined ? {} : body.rects;
+        if (!rectIn || typeof rectIn !== "object" || Array.isArray(rectIn)) return reply({ error: "bad_request" }, 400);
+        const rectPairs = Object.entries(rectIn as Record<string, unknown>);
+        if (rectPairs.length > LIMITS.boxes || !rectPairs.every(([k, v]) => UUID.test(k) && Array.isArray(v) && v.length === 4 && v.every((x) => typeof x === "number" && Number.isFinite(x)))) return reply({ error: "bad_request" }, 400);
+        const rects = new Map(rectPairs as [string, number[]][]);
+        // 공유 페이지·링크는 주인 토큰으로 만든다(기존 owner 권한). 짝 줄만 서버 키로 넣는다.
+        if (!pair) {
+          const pageId = await bd.createPage(token, row.workspace_id, "보드");
+          if (!pageId || !UUID.test(pageId)) return reply({ error: "unavailable" }, 503);
+          if (!(await bd.pairInsert({ workspace_id: row.workspace_id, page_id: pageId, board_id: boardId }))) return reply({ error: "unavailable" }, 503);
+          pair = { page_id: pageId, taken_at: null, source_hash: null, views: 0 };
+        }
+        const pageId = pair.page_id;
+        if (body.prepare === true) return reply({ ok: true, page_id: pageId }, 200);
+        // 사진 짝은 믿지 않고 다시 확인한다: 이 페이지 소속으로 기록된 사본 사진만.
+        const mediaIds = [...new Set(pairs.map(([, v]) => v as string))];
+        const mine = new Set((mediaIds.length ? await deps.rowsFor(token, pageId, mediaIds) : []).filter((r) => r.page_id === pageId).map((r) => r.id));
+        const photos = new Map(pairs.filter(([, v]) => mine.has(v as string)).map(([k, v]) => [k, v as string]));
+        const at = new Date(now()).toISOString();
+        const built = buildBoard({ ...input, reveal: new Set(reveal as string[]), photos, rects, at });
+        if (!built.ok) return reply({ error: built.error, ...(built.what ? { what: built.what } : {}) }, built.error === "too_big" ? 413 : 400);
+        let link = await bd.link(token, pageId);
+        if (!link) link = await bd.createLink(token, row.workspace_id, pageId);
+        if (!link || !TOKEN.test(String(link.token))) return reply({ error: "unavailable" }, 503);
+        const until = days ? new Date(now() + (days as number) * 86400000).toISOString() : null;
+        // 차례: 사본 → 기한 → 열기. 앞 단계가 실패하면 열지 않는다.
+        if (!(await bd.pairUpdate(pageId, { snapshot: built.snapshot, snapshot_bytes: built.bytes, taken_at: at, source_hash: hash }))) return reply({ error: "unavailable" }, 503);
+        if (!(await bd.setLink(token, link.id, until))) return reply({ error: "unavailable" }, 503);
+        if (!(await bd.setPage(token, pageId, { title: built.snapshot.title || "보드", status: "published" }))) return reply({ error: "unavailable" }, 503);
+        await wipeMedia(pageId, new Set(Object.values(built.snapshot.media as Record<string, string>)));
+        return reply({ ok: true, token: link.token, until, taken_at: at, counts: built.counts }, 200);
       }
       return reply({ error: "bad_request" }, 400);
     } catch {

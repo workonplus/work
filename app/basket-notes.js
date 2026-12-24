@@ -115,7 +115,7 @@ import { paintNotePhotos } from './note-photos.js'; // NOTE-사진만보기: 사
 import { diaryPhotoUrl } from './diary-data.js';
 // LIFE-L2(요청 4634, 확정 6번): 생활이 관리하는 폴더(옷장)와 그 안 노트는 노트 자료 모델에서 뺀다 — 찾기에서만 '생활' 줄로 보이고 누르면 생활 화면.
 import { LIFE_VIEWS, lifeFolder, withoutLife, splitLife } from './life-folders.mjs';
-import { featureShown } from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): 폴더 ⋯ [생활 옷장으로]는 생활(운영자 기능 키 life)이 있는 작업공간에만
+import { featureShown, featuresNow } from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): 폴더 ⋯ [생활 옷장으로]는 생활(운영자 기능 키 life)이 있는 작업공간에만
 import { LIFE_FEATURE } from './menu-model.mjs';
 import { PAST, isPast } from './life-plants-model.mjs'; // 찾기의 지난 식물 표시
 import { PAST_CLOTH, isPastCloth } from './note-wardrobe-model.mjs'; // 찾기의 지난 옷 표시
@@ -423,8 +423,20 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     openNote:id => { if (busy || !notes.some(n => n.id === id)) return; open(id); },
     // S70-32 ③: 보드 칸 메뉴 [PDF로 내보내기]·[HTML로 내보내기] — 보드 전체를 이 기기로 내려받기(서버 사본 없음).
     onExport:kind => { void exportThisBoard(kind); },
+    // 보드 링크 공유(docs/design/board-share-security.md): 보드 칸 메뉴 [공유] — 사본은 서버가 짓고, 화면은 기한·고른 것·그려진 자리만 보낸다.
+    onShare:anchor => { void shareThisBoard(anchor); },
+    // 운영자 작업공간 전용(전체 기능 키 full_app): 기능 목록에 그 키가 있다고 확인된 때만 메뉴 줄을 만든다(모르면 만들지 않음). 막는 것은 서버다(403).
+    canShare:() => { const got = featuresNow(rt); return Array.isArray(got) && got.includes('full_app'); },
     // S71-50 NOTE-보드배경색: 색을 바꾸면 판 바탕만 바꾼다(카드·선은 다시 그리지 않음).
     onBg:() => { if (board && boards.isNamed()) board.setBg(boards.bgOf(boards.current())); }});
+  let sharing = false;
+  async function shareThisBoard(anchor) {
+    if (sharing || exporting || !board || !boards.isNamed()) return;
+    sharing = true;
+    try { const {openBoardShare} = await import('./note-board-share.js'); await openBoardShare({rt, boardId:boards.current(), name:boards.name(boards.current()), snapshot:() => board.exportSnapshot(), trigger:anchor, toast:showToast}); }
+    catch (e) { showToast(e?.message || '공유 창을 열지 못했어요. 다시 눌러 주세요.'); }
+    finally { sharing = false; }
+  }
   let exporting = false;
   async function exportThisBoard(kind) {
     if (exporting || !board || !boards.isNamed()) return;

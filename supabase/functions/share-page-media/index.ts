@@ -5,6 +5,7 @@ import { withWebCors } from "../_shared/web-cors.ts";
 
 // verify_jwt=true(신규, docs/web2-env6b-edge-source.md 5절). 코드에서도 로그인을 다시 확인한다.
 // 소유 확인·사진 기록 읽기·쓰기는 호출자의 로그인 토큰으로 DB(owner RLS)가 한다. 서버 키는 비공개 버킷 읽기·쓰기에만 쓴다.
+// 예외 하나(보드 링크 공유, docs/design/board-share-security.md 4절): 사본 표(app_board_share_pages) 넣기·고치기만 서버 키로 한다 — 화면이 사본을 직접 쓸 수 없게 그 표에는 authenticated 쓰기 권한이 없다.
 const URL = Deno.env.get("SUPABASE_URL")!;
 const BUCKET = "share-page-media";
 const admin = createClient(URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -80,6 +81,72 @@ Deno.serve(withWebCors(createShareMediaHandler({
       throw new Error("page purge failed");
     }
     return data && data.ok === true ? 1 : 0;
+  },
+  // 보드 링크 공유(docs/design/board-share-security.md): 원본 읽기·공유 페이지·링크 쓰기는 호출자 토큰(owner RLS)으로만.
+  // 서버 키는 사본 표(app_board_share_pages — 화면에는 쓰기 권한이 없다)의 넣기·고치기에만 쓴다.
+  board: {
+    // 운영자 작업공간 전용: 호출자 토큰으로 서버 허용 표의 내 기능 목록을 읽는다(화면이 보낸 값이 아님). 'full_app'이 없거나 못 읽으면 거절.
+    async allowed(token) {
+      const { data, error } = await asUser(token).rpc("app_my_features");
+      return !error && Array.isArray(data) && data.includes("full_app");
+    },
+    async boardRow(token, boardId) {
+      const { data, error } = await asUser(token).from("app_note_boards").select("workspace_id,name,bg").eq("id", boardId).maybeSingle();
+      if (error) throw new Error("board lookup failed");
+      return data ? { workspace_id: String(data.workspace_id), name: String(data.name), bg: data.bg ?? null } : null;
+    },
+    async source(token, workspaceId, boardId) {
+      const db = asUser(token);
+      // 노트는 머리 칸만 고른다. 본문 칸(raw_text·doc)은 읽지 않고, '본문이 빈 노트'는 DB에 빈 것만 물어 번호만 받는다.
+      const onBoard = `metadata->boards->${boardId}`;
+      const [texts, links, notes, empty, locks] = await Promise.all([
+        db.from("app_note_board_texts").select("id,body,x,y,w,h,parent_id,parent_note,ord,side,kind,color,shape,font,collapsed,pinned,z,stroke,stroke_w,dash,alpha,bold,align,ink,created_at")
+          .eq("workspace_id", workspaceId).eq("board_id", boardId).limit(3001),
+        db.from("app_note_board_links").select("id,from_note,to_note,from_text,to_text,from_side,to_side,shape,dash,ends,label,bend_x,bend_y,from_x,from_y,to_x,to_y,color,width,created_at")
+          .eq("workspace_id", workspaceId).eq("board_id", boardId).limit(5001),
+        db.from("app_notes").select("id,kind,title,metadata,attachments,deleted_at,archived_at,created_at")
+          .eq("workspace_id", workspaceId).not(onBoard, "is", null).limit(3001),
+        db.from("app_notes").select("id").eq("workspace_id", workspaceId).not(onBoard, "is", null).eq("raw_text", "").limit(3001),
+        db.rpc("app_lock_note_folders"),
+      ]);
+      // 하나라도 못 읽으면 공유하지 않는다(잠금 목록을 못 읽은 채 제목을 내보내지 않게).
+      if (texts.error || links.error || notes.error || empty.error || locks.error || !locks.data || typeof locks.data !== "object") throw new Error("board source failed");
+      return { texts: texts.data || [], links: links.data || [], notes: notes.data || [], emptyBody: (empty.data || []).map((r: { id: string }) => String(r.id)), locks: locks.data };
+    },
+    async pair(token, boardId) {
+      const { data, error } = await asUser(token).from("app_board_share_pages").select("page_id,taken_at,source_hash,views").eq("board_id", boardId).maybeSingle();
+      if (error) throw new Error("board pair lookup failed");
+      return data ? { page_id: String(data.page_id), taken_at: data.taken_at ?? null, source_hash: data.source_hash ?? null, views: Number(data.views) || 0 } : null;
+    },
+    async createPage(token, workspaceId, title) {
+      const { data, error } = await asUser(token).from("app_share_pages").insert({ workspace_id: workspaceId, title, blocks: [], status: "draft" }).select("id").maybeSingle();
+      return error || !data ? null : String(data.id);
+    },
+    async setPage(token, pageId, patch) {
+      const { data, error } = await asUser(token).from("app_share_pages").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", pageId).select("id");
+      return !error && Array.isArray(data) && data.length === 1;
+    },
+    async link(token, pageId) {
+      const { data, error } = await asUser(token).from("app_share_page_links").select("id,token").eq("page_id", pageId).order("created_at").limit(1).maybeSingle();
+      if (error) throw new Error("link lookup failed");
+      return data ? { id: String(data.id), token: String(data.token) } : null;
+    },
+    async createLink(token, workspaceId, pageId) {
+      const { data, error } = await asUser(token).from("app_share_page_links").insert({ workspace_id: workspaceId, page_id: pageId, label: "보드" }).select("id,token").maybeSingle();
+      return error || !data ? null : { id: String(data.id), token: String(data.token) };
+    },
+    async setLink(token, linkId, expiresAt) {
+      const { data, error } = await asUser(token).from("app_share_page_links").update({ expires_at: expiresAt, disabled_at: null }).eq("id", linkId).select("id");
+      return !error && Array.isArray(data) && data.length === 1;
+    },
+    async pairInsert(row) {
+      const { error } = await admin.from("app_board_share_pages").insert(row);
+      return !error;
+    },
+    async pairUpdate(pageId, patch) {
+      const { error } = await admin.from("app_board_share_pages").update(patch).eq("page_id", pageId);
+      return !error;
+    },
   },
   async signFile(path, seconds) {
     const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(path, seconds);
