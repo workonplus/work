@@ -10,7 +10,7 @@ import {waitInlineHtml, failHtml} from './wait-state.js';
 
 const make = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text != null) n.textContent = text; return n; };
 
-// 기록 넣기 07(요청 #4980, docs/design/note-record-embed.md 5절): 여는 곳이 noteLinks.embeds.pick을 주면 같은 목록이 '기록 넣기' 목록이 된다 —
+// 기록 넣기 07(요청 요청 4980, docs/design/note-record-embed.md 5절): 여는 곳이 noteLinks.embeds.pick을 주면 같은 목록이 '기록 넣기' 목록이 된다 —
 // 종류 칩(전체·노트·조직 기록·사업 보고·저장한 글), 줄마다 꼬리표·이름·날짜, 찾는 말이 있으면 맨 아래 [새 노트 ‘찾는 말’ 만들어 넣기].
 // 노트는 화면이 가진 목록, 기록은 embeds.pick(찾는 말, 종류)(서버 app_embed_pick — 입력 250ms 뒤 한 번). 고르면 빈 줄·도구 줄에서는 칸(record_embed),
 // 글 중간 '[['와 표 칸·목록·인용 안에서는 이름 링크(embed-model.mjs embedPlace). 사업 보고의 거울 노트·직접 쓴 글 줄은 같은 기록으로 맞춘다(pickTarget).

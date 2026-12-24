@@ -2751,7 +2751,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     locked:sid => { const row = findNote(sid); return !!row && isReportNote(row) && parentIdOf(row) === String(id).toLowerCase(); }, // NT3: 세 단계째 노트에는 [하위 노트] 없음
     // NTB3(요청 4475): 편집 중 하위 노트 줄에서 제목을 그 자리에 고치고(renameSub) 줄을 눌러 그 노트를 바로 편집으로 연다(openSub — 큰 창에서는 없음).
     canRename:sid => canRenameSub(sid, id), renameSub:renameSubnote, openSub:big ? null : sid => openSubnoteEdit(id, sid)});
-  // 기록 넣기 07·08(요청 #4980): 편집기에 주는 넣는 재료와, 이번 편집에서 넣기 명령으로 넣은 것의 기억(이 화면 메모리만 — 서버·기기에 두지 않는다).
+  // 기록 넣기 07·08(요청 요청 4980): 편집기에 주는 넣는 재료와, 이번 편집에서 넣기 명령으로 넣은 것의 기억(이 화면 메모리만 — 서버·기기에 두지 않는다).
   // 보통 노트에만(기록 노트는 서버가 본문을 다시 짠다), 운영자 기능 키가 있을 때만(embedCtx). opened = 편집을 시작할 때 본문이 가리키던 기록, put = 넣기 명령으로 넣은 것,
   // retry = 지난 저장에서 못 이은 것. 저장이 성공하면 put·retry 가운데 본문에 새로 생긴 것만 그 노트와 잇는다(붙여넣기·복제로 따라온 칸, ✕로 끊은 것은 잇지 않는다).
   function editEmbeds(id) {
