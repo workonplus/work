@@ -111,11 +111,11 @@ test('재발 방지: ⑤ 부품(.ds-seg)을 쓰는 모든 묶음은 화면 CSS�
   for (const f of readdirSync('app').filter(n => /\.(m?js|html)$/.test(n)))
     for (const m of readFileSync(`app/${f}`, 'utf8').matchAll(/\bclass(?:Name)?\s*=\s*(["'`])((?:(?!\1)[^<>])*?\bds-seg(?:-btn)?\b(?:(?!\1)[^<>])*)\1/g))
       for (const c of m[2].replace(/\$\{[^}]*\}\S*/g, ' ').split(/\s+/)) if (/^[a-z][\w-]+$/i.test(c) && !/^(ds-seg|hidden$|is-)/.test(c)) names.add(c);
-  assert.ok(names.has('orgbiz-tabs') || names.has('schedule-switch'), '묶음 이름을 찾는다');
+  assert.ok(names.has('menu-sub-tabs') && names.has('diary-source'), '묶음 이름을 찾는다');
   // :not(…) 안의 이름은 공용 칸을 빼는 규칙이라 보지 않는다. 자리 규칙(폰 아래 줄 바탕)과 탭 안 숫자·그림은 위 시험과 같은 예외.
   const strip = sel => sel.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, '');
   const LOOK = /^(border(-(width|style|top|bottom|left|right))?|background(-color)?|height|min-height|padding(-(top|bottom|block))?|box-shadow)$/;
-  const DOCK = /:is\(\.schedule-switch,\.orgbiz-tabs,\.rd-bar,\.menu-sub-tabs-dock\)/;
+  const DOCK = /:is\(\.orgbiz-tabs,\.rd-bar,\.menu-sub-tabs-dock\)/;
   const one = [...names].map(n => n.replace(/-/g, '\\-')).join('|'), hit = new RegExp(`\\.(${one})(?![\\w-])(?:\\[[^\\]]*\\])*(\\s*>\\s*(\\*|button[^\\s]*)|\\s+button[^\\s]*)?$`);
   const bad = [];
   for (const f of readdirSync('app').filter(n => n.endsWith('.css'))) {

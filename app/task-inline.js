@@ -55,7 +55,7 @@ export function openTaskDue(anchor, opts) {
   loadDue().then(m => { if (ask === dueAsk) m.openTaskDue(anchor, opts); }, () => toast('기한 창을 열지 못했어요. 다시 눌러 주세요.'));
 }
 export function closeTaskDue(opts = {}) {
-  dueAsk++; // 받는 중에 화면을 떠났으면 늦게 열지 않는다
+  dueAsk++; // 창을 받기 전에 화면을 떠났으면 열지 않는다
   if (duePick) duePick.closeTaskDue(opts); else void closeBottomSheet(opts);
 }
 
