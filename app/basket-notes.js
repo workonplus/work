@@ -2468,6 +2468,8 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
     const from = !!selected && !!basketNoteOrigin(selected.id, rt);
     // NAV-PC앞뒤통일: › (or the browser's forward) over this note's entry opens the same note again (reopen).
     const reopenId = selected?.id;
+    // 요청 5177: 밖에서 이 노트 주소로 새로 열었으면(겹 없는 첫 칸에 ?doc=) 그 칸은 목록 자리로 돌려 둔다 — 뒤로가기 한 번이 노트 목록이고, 거기서 새로고침해도 목록이다.
+    if (!from && !layer && !history.state?.kptuLayers?.includes('basket-notedoc')) window.KPTURouter?.setPlace?.('basket', {doc:null});
     if (!from) layer ||= window.KPTURouter?.layer?.open('basket-notedoc', {close: () => !busy && close({fromBack:true}), reopen: () => open(reopenId)}) || null;
     // 수정 중 새로고침하면 노트는 읽기로 열린다 — 기록에 남은 수정 칸을 이어받아 바로 돌려준다(뒤로가기 한 번이 헛돌지 않게).
     if (!from && !editing && !editLayer) void window.KPTURouter?.layer?.open('basket-noteedit', {adoptOnly:true, close: () => true})?.close();

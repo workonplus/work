@@ -301,11 +301,13 @@ window.addEventListener('kptu:view-changed',event=>{
 });
 // RTB2(2026-12-10 사용자 결정, 요청 3992): 폰 머리 이름 칸의 유일한 그리는 곳. [읽기] 화면은 read-title.js 마디('읽기' + 읽을 거리 칸만 작은 '전체 ▾' — RLB1),
 // 그 밖은 화면 이름 글자. 저장한 글 보기가 바뀌면(kptu:read-place) 다시 그린다.
+// 잊지 말기·노트 칸이 보이는 쪽(붙기 전 첫 열기에는 여는 쪽 — app-router.js data-opening)
+function basketSide(){const side=document.getElementById('basketView')?.dataset;return side?.opening||side?.kind}
 function paintMobileName(view=window.KPTURouter?.current){
   const name=document.querySelector('[data-mobile-view-name]');if(!name)return;
   const read=readTitle(view);
   if(read)name.replaceChildren(readTitleNode(read));
-  else name.textContent=view==='home'?'':({basket:document.getElementById('basketView')?.dataset.kind==='note'?'노트':'잊지 말기',calendar:'일정',tasks:'할 일',diary:'하루 기록',projects:word('사업영역 관리'),team:'조직·사업',meetings:'조직·사업',weekly:'조직·사업',library:'업무 자료',files:'드라이브',hwp:'HWP 편집',profile:'내 프로필',settings:'설정',updates:'업데이트 기록',whatsnew:NEWS_NAME,review:'돌아보기',lock:'잠금',feedback:'받은 의견',signups:'가입자 현황',blog:'블로그',search:'검색',photos:'사진',calls:'통화',telegram:'텔레그램 소식',arsenal:'아스날',recs:'추천',outside:'읽을 거리',reading:'저장한 글',habits:'습관',wardrobe:'옷장',plants:'식물',mind:'마음챙김',occasions:'경조사',goals:'준비'})[view]||'';
+  else name.textContent=view==='home'?'':({basket:basketSide()==='note'?'노트':'잊지 말기',calendar:'일정',tasks:'할 일',diary:'하루 기록',projects:word('사업영역 관리'),team:'조직·사업',meetings:'조직·사업',weekly:'조직·사업',library:'업무 자료',files:'드라이브',hwp:'HWP 편집',profile:'내 프로필',settings:'설정',updates:'업데이트 기록',whatsnew:NEWS_NAME,review:'돌아보기',lock:'잠금',feedback:'받은 의견',signups:'가입자 현황',blog:'블로그',search:'검색',photos:'사진',calls:'통화',telegram:'텔레그램 소식',arsenal:'아스날',recs:'추천',outside:'읽을 거리',reading:'저장한 글',habits:'습관',wardrobe:'옷장',plants:'식물',mind:'마음챙김',occasions:'경조사',goals:'준비'})[view]||'';
   const head=name.closest('.mobile-shell-header');if(head)head.hidden=!name.textContent;
 }
 window.addEventListener('kptu:read-place',()=>{const v=window.KPTURouter?.current;if(readTitle(v)){paintMobileName(v);paintWhere(v)}window.KPTURouter?.syncNavigation?.()}); // RLN1: 저장한 글 보기가 바뀌면 왼쪽 [읽기] 줄의 고른 표시도(라우터 한 곳)
@@ -586,7 +588,7 @@ function paintWhere(view=window.KPTURouter?.current){
   const groupKey=read?null:GROUPS[view]||null;
   if(groupKey)parts.push({name:GROUP_HEAD[groupKey].name,go:GROUP_HEAD[groupKey].view});
   // BASKET-정리함이름: 정리함 and 노트 are two menu items, so the top line names the one shown (no group word).
-  const screenName=read?read.text:view==='basket'&&basketKind==='note'?'노트':VIEW_NAMES[view]||'';
+  const screenName=read?read.text:view==='basket'&&(basketKind||basketSide())==='note'?'노트':VIEW_NAMES[view]||'';
   parts.push({name:screenName,read});
   // UI-PC손맛묶음 ⑤: the browser tab names the screen shown (one painter: this one). The open item's name is not put in the tab.
   document.title=screenName?`${screenName} · ${APP_TITLE}`:APP_TITLE;
