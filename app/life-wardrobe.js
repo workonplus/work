@@ -264,6 +264,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const file = note && (via ? sheetShot(note, via) : shownPhoto(note)); if (!file) return;
     const key = `${note.id}:${file.drive_file_id}:${size}:${spot}${file.ver ? `:${file.ver}` : ''}`, place = `${note.id}:${file.via}:${size}:${spot}`;
     let pic = photos.get(key); const dead = pic && lost.delete(pic) ? pic : null; if (dead) pic = null;
+    if (pic && pic.parentNode === slot) return; // 이미 그 칸에 있다(달력은 목록 안이라 두 번 채운다): 새로 만들면 사진이 깜박인다
     // 드라이브에서 바뀐 시트 그림: 새 그림이 다 올 때까지 앞 그림을 남긴다(깜박임 없음).
     const old = dead || (file.via && !pic ? photos.get(lastPic.get(place)) : null), before = old?.dataset.state === 'shown' ? old.querySelector('img:not(.img-slot-preview)')?.src || '' : old?.lwBefore || '';
     if (!pic || pic.isConnected) { pic = photoElement({id: note.id}, file, size, {rt, label: noteLineTitle(note), link: false, retry: size === 'large', via: file.via || '', before}); pic.lwBefore = before; photos.set(key, pic); }
