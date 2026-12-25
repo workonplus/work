@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { plain, isSheetEvent, sheetKey, readSheet, ourTasks, buildSheet, SHEET_TEXT_MAX } from '../supabase/functions/_shared/tg-bot/event-sheet.mjs';
-import { runTick, tickFailed, pickAlerts, toSnapshot, fullPrefs, atMs, addDays, SHEETS_PER_TICK } from '../supabase/functions/_shared/tg-bot/alert-engine.mjs';
+import { runTick, tickFailed, pickAlerts, toSnapshot, fullPrefs, atMs, addDays, SHEETS_PER_TICK, TICK_REPLIES } from '../supabase/functions/_shared/tg-bot/alert-engine.mjs';
 import { sheetCommand } from '../supabase/functions/_shared/tg-bot/features/alerts.mjs';
 import { parseMessage } from '../supabase/functions/_shared/tg-bot/commands.mjs';
 import * as googleApi from '../supabase/functions/_shared/tg-bot/google-api.mjs';
@@ -20,7 +20,7 @@ const SHEET = {
     { kind: 'decision', title: '가상 공동 요구안 채택', date: '2026-12-10', precision: 'day', turn: null, call: false, internal: false, check: false },
     { kind: 'event', title: '가상 1차 협의', date: '2025-11-01', precision: 'month', turn: null, call: true, internal: false, check: true },
   ],
-  promises: [{ title: '가상 인력 충원안 제출', who: '가상회사', due: '2026-12-10', auto: false, times: 3, call: true, internal: false, check: false }], promise_count: 1,
+  promises: [{ title: '가상 인력 충원안 제출', who: '가상회사', due: '2026-12-10', times: 3, call: true, internal: false, check: false }], promise_count: 1,
   evidence: [{ title: '시설 12곳 중 5곳이 1인 근무', date: '2026-11-01', precision: 'month', source: '가상 현장 조사', call: false, internal: false, check: false }],
   task_ids: ['t1'], task_words: ['가상지부', '가상회사'],
 };
@@ -51,9 +51,18 @@ test('빈 묶음은 그리지 않는다. 할 일을 못 읽었으면 그렇게 �
   const r = buildSheet({ event: EVENT, sheet: { ...SHEET, past: [], evidence: [], task_ids: [], task_words: [] }, tasks: [], now: T('17:30') });
   assert.ok(!/지난 경과|우리 할 일|쓸 근거/.test(r.text));
   assert.deepEqual(r.buttons, []);
-  // 저절로 붙은 확인일은 상대가 말한 기한처럼 적지 않는다.
-  assert.match(buildSheet({ event: EVENT, sheet: { ...SHEET, promises: [{ ...SHEET.promises[0], auto: true }] }, tasks: [], now: T('17:30') }).text, /· 가상회사 · 기한 말 없음 · 3번 약속/);
   assert.match(buildSheet({ event: EVENT, sheet: SHEET, tasks: null, now: T('17:30') }).text, /우리 할 일\n할 일은 지금 못 읽었어요/);
+});
+
+test('붙인 조직이 여럿이면 줄마다 조직 이름이 앞에 붙는다(할 일도), 하나면 붙지 않는다', () => {
+  const sheet = { ...SHEET, orgs: ['가상지부', '나래지부'], past: [{ ...SHEET.past[0], org: '가상지부' }, { ...SHEET.past[1], org: '가상지부, 나래지부' }], promises: [{ ...SHEET.promises[0], org: '나래지부' }], evidence: [{ ...SHEET.evidence[0], org: '나래지부' }],
+    task_ids: ['t1'], task_words: ['가상지부', '나래지부', '가상회사'], task_orgs: { t1: ['나래지부'] }, word_orgs: { 가상지부: ['가상지부'], 나래지부: ['나래지부'], 가상회사: ['가상지부', '나래지부'] } };
+  const r = buildSheet({ event: EVENT, sheet, tasks: TASKS, now: T('17:30') });
+  assert.deepEqual(r.text.split('\n').filter(l => /^(- |\d\. |조직)/.test(l)), [
+    '조직 가상지부, 나래지부', '- [가상지부] 12/18 가상 2차 협의 결렬 (결렬·내부용)', '- [가상지부, 나래지부] 12/10 가상 공동 요구안 채택 (결정)',
+    '- [나래지부] 가상 인력 충원안 제출 · 가상회사 · 기한 12/10 · 3번 약속 (통화)', '1. [나래지부] 자료 보내기 (12/28)', '2. [가상지부, 나래지부] 가상 회사 공문 쓰기 (12/26 지남)',
+    '- [나래지부] 시설 12곳 중 5곳이 1인 근무 — 2026-11, 가상 현장 조사']);
+  assert.ok(!buildSheet({ event: EVENT, sheet: SHEET, tasks: TASKS, now: T('17:30') }).text.includes('['));
 });
 
 test('기록 글은 자료일 뿐: 줄바꿈·숨은 글자·꾸밈 글자·명령 모양이 서식이나 명령이 되지 않는다', async () => {
@@ -121,7 +130,7 @@ test('읽기: 새 입력을 모르는 서버(DB 적용 전·되돌린 뒤)는 �
 
 // ── 저녁 알림 한 판 ─────────────────────────────────────────────────────────────────────────────
 function world({ events, sheets = {}, tasks = TASKS, prefs = {} }) {
-  const w = { now: T('17:30'), events, tasks, prefs, muted: [], sent: new Map(), tries: new Map(), cache: null, wake: null, calls: [], lists: 0, sheets, failSheet: '' };
+  const w = { now: T('17:30'), events, tasks, prefs, muted: [], sent: new Map(), tries: new Map(), cache: null, wake: null, calls: [], lists: 0, sheets, failSheet: '', items: [], waiting: { count: 0, hidden: 0, fresh: [] } };
   const mark = a => {
     if (a.claim) { const s = w.sent.get(a.claim); if (s === 'claimed') return { claimed: false }; w.sent.set(a.claim, 'claimed'); return { claimed: true }; }
     if (a.release && w.sent.get(a.release) === 'claimed') w.sent.set(a.release, 'failed');
@@ -134,7 +143,7 @@ function world({ events, sheets = {}, tasks = TASKS, prefs = {} }) {
     now: () => w.now, userId: 'u', workspaceId: 'w', appUrl: p => `https://example.test/${p}`,
     tool: async (name, args) => {
       w.calls.push([name, args]);
-      if (name === 'tgb_alerts_due') return { ok: true, data: { prefs: w.prefs, muted: w.muted, items: [], sent: [...w.sent].filter(([, s]) => s !== 'failed').map(([k]) => k), cache: w.cache, waiting: { count: 0, hidden: 0, fresh: [] }, last_direct_at: null } };
+      if (name === 'tgb_alerts_due') return { ok: true, data: { prefs: w.prefs, muted: w.muted, items: w.items, sent: [...w.sent].filter(([, s]) => s !== 'failed').map(([k]) => k), cache: w.cache, waiting: w.waiting, last_direct_at: null } };
       if (name === 'tgb_alert_mark') return { ok: true, data: mark(args) };
       if (name === 'tgb_meeting_brief') return w.failSheet ? { ok: false, code: w.failSheet } : { ok: true, data: w.sheets[args.title] || NONE };
       return { ok: false, code: 'NOT_READY' };
@@ -224,6 +233,70 @@ test('저녁 판: 일정이 많으면 나눠서 이어 보고 하나도 빠뜨�
   for (const hm of ['17:30', '17:35', '17:40', '17:45']) { const r = onlySheets(await w.tick(hm)); assert.ok(r.length <= SHEETS_PER_TICK); seen.push(...r.map(x => x.alert)); if (hm === '17:30') assert.equal(w.wake, T('17:35')); }
   assert.equal(new Set(seen).size, events.length);
   assert.equal(seen.length, events.length);
+});
+
+test('저녁 판: 할 일 읽기가 실패하거나 예외를 던져도 한 장은 할 일 묶음만 빼고 간다(그날 저녁에 사라지지 않는다)', async () => {
+  const boom = async () => { throw new Error('x'); };
+  const no = async () => ({ ok: false, code: 'UNKNOWN' });
+  for (const bad of [boom, no]) for (const cached of [true, false]) {
+    const w = world({ events: [gev('e1', '가상회사 실무협의')], sheets: { '가상회사 실무협의': SHEET } });
+    if (cached) await w.tick('15:00');
+    w.g.listTasks = bad;
+    const got = onlySheets(await w.tick('17:30'));
+    assert.equal(got.length, 1, `${bad === boom ? '예외' : '실패'} · 복사본 ${cached}`);
+    assert.match(got[0].text, /우리 할 일\n할 일은 지금 못 읽었어요/);
+    assert.equal(onlySheets(await w.tick('17:35')).length, 0, '보낸 뒤에는 다시 보내지 않는다');
+    // `한장` 명령도 같다.
+    assert.match((await sheetCommand(w.ctx, { title: '' }, { google: w.g }))[0].text, /할 일은 지금 못 읽었어요/);
+  }
+});
+
+test('저녁 판: 열쇠를 잡은 뒤 무엇이 예외를 던져도 열쇠를 풀고 다음 판에 다시 보낸다', async () => {
+  for (const at of ['getEvent', 'sheet']) {
+    const w = world({ events: [gev('e1', '가상회사 실무협의')], sheets: { '가상회사 실무협의': SHEET } });
+    const real = at === 'sheet' ? w.ctx.tool : w.g.getEvent;
+    if (at === 'sheet') w.ctx.tool = async (n, a) => { if (n === 'tgb_meeting_brief') throw new Error('x'); return real(n, a); }; else w.g.getEvent = async () => { throw new Error('x'); };
+    assert.equal(onlySheets(await w.tick('17:30')).length, 0);
+    assert.equal(w.sent.get(`sheet:${DAY}:e1`), 'failed', at);
+    assert.equal(w.wake, T('17:35'));
+    if (at === 'sheet') w.ctx.tool = real; else w.g.getEvent = real;
+    assert.equal(onlySheets(await w.tick('17:35')).length, 1, at);
+  }
+});
+
+test('저녁 판: 한 판 20개 한도에서 넘칠 한 장은 열쇠를 잡지 않고 다음 판으로, 다른 알림을 밀어내지 않는다', async () => {
+  const src = await readFile(new URL('../supabase/functions/_shared/tg-bot/core.mjs', import.meta.url), 'utf8');
+  assert.ok(src.includes(`(replies ? [replies] : [])).slice(0, ${TICK_REPLIES}))`), 'core가 한 판에 보내는 수와 같다');
+  const events = Array.from({ length: 6 }, (_, i) => gev(`e${i}`, `가상회의 ${i}`));
+  const w = world({ events, sheets: Object.fromEntries(events.map(e => [e.title, SHEET])), prefs: { waiting: { time: '17:30' }, prep_eve: { on: false } } });
+  // 같은 때에 예약 알림 16개 + 저녁 남은 일 1 + 지난 약속 2 = 19개. 한 장 자리는 하나뿐이다.
+  w.items = Array.from({ length: 16 }, (_, i) => ({ id: `i${i}`, kind: 'once', text: `가상 알림 ${i}`, at: new Date(T('17:30')).toISOString() }));
+  w.waiting = { count: 2, hidden: 0, can_close: true, fresh: [{ id: 'p1', title: '가상 약속 1', due: '2026-12-20' }, { id: 'p2', title: '가상 약속 2', due: '2026-12-20' }] };
+  const first = await w.tick('17:30');
+  assert.equal(first.length, TICK_REPLIES);
+  assert.equal(first.filter(r => /^기한이 지난 약속/.test(r.text)).length, 2, '지난 약속 알림이 밀리지 않는다');
+  assert.equal(onlySheets(first).length, 1);
+  assert.equal([...w.sent.keys()].filter(k => k.startsWith('sheet:')).length, 1, '못 보낼 한 장은 잡지 않는다');
+  assert.equal(w.wake, T('17:35'));
+  w.items = [];
+  assert.equal(onlySheets(await w.tick('17:35')).length, 5);
+  assert.equal(onlySheets(await w.tick('17:40')).length, 0);
+});
+
+test('읽기 몫: 저녁 한 판과 `한장` 명령이 봇 연결 상한(1분 60번·하루 300번)에 걸리지 않는다', async () => {
+  const gate = await readFile(new URL('../supabase/migrations/20261228110000_agreement_mcp_read.sql', import.meta.url), 'utf8');
+  assert.match(gate, /v_per_min := case when v_c\.kind = 'bot' then 60 else 20 end;\n\s+v_per_day := 300;/);
+  // 읽기로 세는 것: 예약 한 번 읽기(tgb_alerts_due) + 한 장 읽기 + 구글 문지기(한 판·한 메시지에 한 번).
+  const events = Array.from({ length: 40 }, (_, i) => gev(`e${i}`, `가상회의 ${i}`));
+  const w = world({ events, sheets: Object.fromEntries(events.map(e => [e.title, SHEET])), prefs: { prep_eve: { on: false } } });
+  const readsOf = async run => { const from = w.calls.length; await run(); return 1 + w.calls.slice(from).filter(([n]) => n !== 'tgb_alert_mark').length; };
+  const ticks = [];
+  for (const hm of ['17:30', '17:35', '17:40', '17:45', '17:50', '17:55']) ticks.push(await readsOf(() => w.tick(hm)));
+  assert.equal(Math.max(...ticks), SHEETS_PER_TICK + 2);
+  assert.equal(ticks.reduce((a, b) => a + b), 52, '일정 40개인 저녁: 한 장 40 + 판마다 2');
+  const command = await readsOf(() => sheetCommand(w.ctx, { title: '' }, { google: w.g }));
+  assert.equal(command, 13, '한장 한 번: 일정 12개 + 구글 문지기 1');
+  assert.ok(Math.max(...ticks) + command * 3 <= 60, '같은 1분에 저녁 판과 한장 세 번이 겹쳐도');
 });
 
 test('복사본과 구글 일정: 붙인 조직 id를 함께 가져온다', async () => {

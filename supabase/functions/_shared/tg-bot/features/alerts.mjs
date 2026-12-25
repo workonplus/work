@@ -8,7 +8,7 @@ import {
 } from '../alert-engine.mjs';
 import { undoRetry } from '../core.mjs';
 import { parseWhen } from '../commands.mjs';
-import { isSheetEvent, readSheet, buildSheet, plain } from '../event-sheet.mjs';
+import { isSheetEvent, readSheet, buildSheet, readOpenTasks, plain } from '../event-sheet.mjs';
 
 const MIN = 60 * 1000;
 const ITEM_ROWS = 10;
@@ -159,11 +159,6 @@ async function promisesCommand(ctx) {
 // `한장`: 내일 · `한장 오늘`·`한장 12/28`: 그날 · `한장 가상지부`: 그 조직. 저녁 알림과 같은 글이고, 읽기만 한다.
 const SHEET_EVENTS = 12; // 한 번에 살펴볼 일정 수
 const SHEET_REPLIES = 8; // 한 번에 보낼 한 장 수(core는 답 10개까지 보낸다)
-async function openTasksOf(ctx, google) {
-  if (!google) return null;
-  const r = await google.listTasks(ctx, { done: false });
-  return r?.ok ? r.tasks : null;
-}
 const sheetFail = code => ({ text: code === 'UNKNOWN' ? '지금은 못 읽었어요. 잠시 뒤 다시 해 주세요.' : failText(code) });
 export async function sheetCommand(ctx, cmd, deps = {}) {
   const now = toMs(ctx.now()) ?? Date.now();
@@ -178,7 +173,7 @@ export async function sheetCommand(ctx, cmd, deps = {}) {
 하나만 써 주세요.` };
     if (got.match === 'none') return { text: `'${plain(words, 40)}'에 맞는 담당조직을 찾지 못했어요.` };
     if (!got.sheet) return { text: `${plain(got.orgs[0], 40)}에는 아직 모인 기록이 없어요.` };
-    return buildSheet({ sheet: got.sheet, tasks: await openTasksOf(ctx, google), now });
+    return buildSheet({ sheet: got.sheet, tasks: await readOpenTasks(ctx, google), now });
   }
   const today = kst(now).day;
   const day = when?.date || addDays(today, 1);
@@ -198,7 +193,7 @@ export async function sheetCommand(ctx, cmd, deps = {}) {
     if (got.sheet) found.push({ event: e, sheet: got.sheet });
   }
   if (!found.length) return failed ? sheetFail(failed) : { text: `${label} 일정 ${events.length}개 가운데 한 장이 있는 일정이 없어요. 일정에 조직을 붙이거나 제목에 조직 이름을 쓰면 찾아요.` };
-  const tasks = await openTasksOf(ctx, google);
+  const tasks = await readOpenTasks(ctx, google);
   const replies = found.slice(0, SHEET_REPLIES).map(x => buildSheet({ ...x, tasks, now }));
   if (failed) replies.push({ text: '나머지 일정은 지금 못 읽었어요. 잠시 뒤 다시 해 주세요.' });
   else if (found.length > SHEET_REPLIES || events.length > SHEET_EVENTS) replies.push({ text: '일정이 많아 앞의 것만 보냈어요. 나머지는 `한장 조직이름`으로 보세요.' });

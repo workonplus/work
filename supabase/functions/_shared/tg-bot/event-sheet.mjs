@@ -62,6 +62,23 @@ export function ourTasks(tasks, sheet) {
   return (Array.isArray(tasks) ? tasks : []).filter(t => t && t.id && !t.done && (ids.has(String(t.id)) || words.some(w => compact(t.title).includes(w))));
 }
 
+// 끝내지 않은 할 일 전체(null = 못 읽음). 구글 읽기가 실패하거나 예외를 던져도 한 장은 할 일 묶음만 빼고 보낸다.
+export async function readOpenTasks(ctx, google) {
+  try {
+    const r = google ? await google.listTasks(ctx, { done: false }) : null;
+    return r?.ok && Array.isArray(r.tasks) ? r.tasks : null;
+  } catch { return null; }
+}
+
+// 일정에 붙인 조직이 여럿이면 줄 맨 앞에 어느 조직 것인지 적는다(하나면 서버가 이름을 주지 않아 빈 글자).
+const orgMark = names => { const s = (Array.isArray(names) ? names : [names]).map(n => plain(n, 40)).filter(Boolean).join(', '); return s ? `[${s}] ` : ''; };
+function taskOrgs(sheet, task) {
+  const linked = sheet?.task_orgs?.[String(task.id)];
+  if (linked) return linked;
+  const title = compact(task.title);
+  return [...new Set(Object.entries(sheet?.word_orgs || {}).filter(([w]) => compact(w).length >= 2 && title.includes(compact(w))).flatMap(([, names]) => names))];
+}
+
 const rows = value => (Array.isArray(value) ? value : []).filter(r => r && typeof r === 'object').slice(0, SHEET_ROWS);
 
 // 한 장 글. tasks: 할 일 목록 전체(null = 구글을 못 읽음). event가 없으면(이름으로 물었을 때) 조직 이름이 머리다.
@@ -85,20 +102,20 @@ export function buildSheet({ event = null, sheet, tasks = null, now, max = SHEET
   const parts = [
     {
       title: () => '지난 경과',
-      lines: rows(sheet.past).map(r => `- ${join(dateText(r.date, r.precision, now), plain(r.title))}${marks(r, [r.kind === 'decision' ? '결정' : '', TURN[r.turn] || ''])}`),
+      lines: rows(sheet.past).map(r => `- ${orgMark(r.org)}${join(dateText(r.date, r.precision, now), plain(r.title))}${marks(r, [r.kind === 'decision' ? '결정' : '', TURN[r.turn] || ''])}`),
     },
     {
       title: () => `안 지킨 약속 ${lateCount}건`, rest: n => (lateCount > n ? `그 밖 ${lateCount - n}건` : ''),
-      lines: late.map(r => `- ${plain(r.title)} · ${[plain(r.who, 40), r.auto === true ? '기한 말 없음' : r.due ? `기한 ${dateText(r.due, 'day', now)}` : '', `${Math.max(1, Number(r.times) || 1)}번 약속`].filter(Boolean).join(' · ')}${marks(r)}`),
+      lines: late.map(r => `- ${orgMark(r.org)}${plain(r.title)} · ${[plain(r.who, 40), r.due ? `기한 ${dateText(r.due, 'day', now)}` : '', `${Math.max(1, Number(r.times) || 1)}번 약속`].filter(Boolean).join(' · ')}${marks(r)}`),
     },
     {
       title: () => '우리 할 일', rest: n => (mine.length > n ? `외 ${mine.length - n}개` : ''), tasks: true,
-      lines: shown.map((t, i) => `${i + 1}. ${plain(t.title)}${t.due ? ` (${dateText(t.due, 'day', now)}${t.due < today ? ' 지남' : ''})` : ''}`),
+      lines: shown.map((t, i) => `${i + 1}. ${orgMark(taskOrgs(sheet, t))}${plain(t.title)}${t.due ? ` (${dateText(t.due, 'day', now)}${t.due < today ? ' 지남' : ''})` : ''}`),
       note: tasks === null ? '할 일은 지금 못 읽었어요.' : '',
     },
     {
       title: () => '쓸 근거',
-      lines: rows(sheet.evidence).map(r => { const from = [dateText(r.date, r.precision, now), plain(r.source, 60)].filter(Boolean).join(', '); return `- ${plain(r.title)}${from ? ` — ${from}` : ''}${marks(r)}`; }),
+      lines: rows(sheet.evidence).map(r => { const from = [dateText(r.date, r.precision, now), plain(r.source, 60)].filter(Boolean).join(', '); return `- ${orgMark(r.org)}${plain(r.title)}${from ? ` — ${from}` : ''}${marks(r)}`; }),
     },
   ];
   let cut = 0;
