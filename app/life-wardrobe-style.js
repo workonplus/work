@@ -17,6 +17,8 @@ import {ownerScope, todayKey} from './diary-data.js';
 import {esc} from './list-edit.mjs';
 
 export const ASK_AGAIN_MS = 12 * 36e5; // 못 만든 주는 이만큼 지난 뒤에 다시 부탁한다(서버와 같음)
+// 만들어 보지도 못한 까닭(인터넷·로그인·다른 기기가 만드는 중): 다음에 들어올 때 다시 부탁한다.
+const LATER = new Set(['offline', 'not_ready', 'ai_timeout', 'ai_busy', 'session_required', 'auth_unavailable', 'in_progress']);
 const NONE = '아직 스타일이 없어요', OUT = '<svg class="lws-out" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 6h10v10M18 6L6 18"/></svg>';
 
 // live(옷 id) → 지금 입을 수 있는 옷 노트(지운 옷·지난 옷·잠긴 옷은 null), looks = [코디]의 부품({picture, saved, save}), picHtml·fillPhotos = 옷 목록과 같은 옷 그림, openCloth(id), count() = 옷 수.
@@ -41,14 +43,14 @@ export function createStyle({rt, live, looks, picHtml, fillPhotos, openCloth, co
     void make(); draw();
   }
   async function make() {
-    const today = todayKey(), week = weekOf(today), key = `${T.scope}:${week}`, last = asked.get(key), seq = T.seq;
+    const today = todayKey(), week = weekOf(today), key = `${T.scope}:${week}`, last = asked.get(key);
     if (!T.able || T.making || T.weeks.some(w => w.week >= week) || count() < FEW_CLOTHES || (last && Date.now() - last < ASK_AGAIN_MS)) return;
     asked.set(key, Date.now()); T.making = true; T.said = '';
     const got = await makeStyle(today, {rt});
     if (T.scope !== ownerScope(rt) || !asked.has(key)) return; // 그사이 다른 사람으로 바뀌었다
     T.making = false;
-    if (got.week) { T.weeks = [got.week, ...T.weeks.filter(w => w.week !== week)]; if (!T.at) T.at = week; } else T.said = got.code;
-    if (seq === T.seq || T.phase === 'ready') draw();
+    if (got.week) { T.weeks = [got.week, ...T.weeks.filter(w => w.week !== week)]; if (!T.at) T.at = week; } else { T.said = got.code; if (LATER.has(got.code)) asked.delete(key); }
+    draw();
   }
 
   // ---------- 그리기 ----------
@@ -78,15 +80,12 @@ export function createStyle({rt, live, looks, picHtml, fillPhotos, openCloth, co
   const readHtml = r => `<li>${outLink(r, 'lws-read', `<b>${esc(r.title)}${OUT}</b>${r.line ? `<span>${esc(r.line)}</span>` : ''}<small>${esc([r.publisher, agoText(r.day, todayKey())].filter(Boolean).join(' · '))}</small>`)}</li>`;
   // 처음 보는 주는 첫 조언이 펼쳐져 있다.
   function opened() { const w = weekNow(), first = w && tipsShown(w, can)[0]; if (!T.open.has(T.at)) T.open.set(T.at, new Set(first ? [`t${first.n}`] : [])); return T.open.get(T.at); }
-  function noneHtml() {
-    if (count() < FEW_CLOTHES || /few|cloth/.test(T.said)) return emptyHtml(NONE, {hint: '옷을 더 넣으면 가진 옷으로 만들어요'});
-    if (T.making) return waitHtml({rows: 5, h: 62});
-    return T.said === 'in_progress' ? emptyHtml('만드는 중이에요', {hint: '잠시 뒤 다시 열면 보여요'}) : emptyHtml(NONE);
-  }
   function bodyHtml() {
     if (T.phase === 'fail') return failHtml({retry: 'data-lws-retry'});
     if (T.phase !== 'ready') return waitHtml({rows: 5, h: 62});
-    const w = weekNow(); if (!w) return noneHtml();
+    const w = weekNow();
+    if (!w && T.making) return waitHtml({rows: 5, h: 62}); // 첫 주를 만드는 중
+    if (!w) return count() < FEW_CLOTHES || T.said === 'few_clothes' ? emptyHtml(NONE, {hint: '옷을 더 넣으면 가진 옷으로 만들어요'}) : T.said === 'in_progress' ? emptyHtml('만드는 중이에요', {hint: '잠시 뒤 다시 열면 보여요'}) : emptyHtml(NONE);
     const i = T.weeks.indexOf(w), tips = tipsShown(w, can), buys = buysShown(w, T.marks, can);
     const step = (d, label) => `<button type="button" class="icon-btn" data-lws-week="${d}" aria-label="${label}"${T.weeks[i - d] ? '' : ' disabled'}>${d < 0 ? '‹' : '›'}</button>`;
     return `<div class="lws-week"><h3 class="lws-h" aria-live="polite">${esc(reviewWeek(w.week).name)}</h3>${step(-1, '앞 주')}${step(1, '다음 주')}</div>`

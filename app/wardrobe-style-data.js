@@ -2,6 +2,7 @@
 // - 주마다 한 묶음은 app_home_day_picks의 그 주 월요일 줄 style 칸(주인만), 평가·[이미 있음]·[필요 없음]은 공용 의견 표 app_ai_feedback(곳 'wardrobe', 주인만).
 // - 만들기는 서버 함수 ai-assist wardrobe_style 하나(생활 기능·하루·월 상한은 서버가 본다). 그 주 묶음이 이미 있으면 화면이 부르지 않고, 불러도 서버가 저장된 것을 돌려준다.
 import {callAiAssist} from './basket-ai-summary.js';
+import {aiOn, AI_OFF_CODE} from './ai-on.mjs';
 import {cleanStyle, weekOf, weeksOf, WEEKS_MAX} from './wardrobe-style-model.mjs';
 
 const q = encodeURIComponent, PLACE = 'wardrobe';
@@ -22,6 +23,7 @@ export async function readStyle(rt = window.KPTURuntime) {
 }
 // 이번 주 묶음을 부탁한다 → {week}(만든 것 또는 이미 있던 것) | {code}(까닭).
 export async function makeStyle(today, {rt = window.KPTURuntime, call = callAiAssist} = {}) {
+  if (!aiOn(rt)) return {code: AI_OFF_CODE};
   const got = await call({kind: 'wardrobe_style', day: today}, {rt, timeoutMs: MAKE_TIMEOUT_MS}).catch(() => null);
   const style = got?.ok ? cleanStyle(got.data.style) : null, week = weekOf(today);
   return style ? {week: {week, ...style}} : {code: got?.code || got?.data?.skipped || 'none'};
