@@ -7,10 +7,12 @@ import assert from 'node:assert/strict';
 import {readdirSync,readFileSync,lstatSync} from 'node:fs';
 import {join,relative} from 'node:path';
 const root=new URL('../../',import.meta.url).pathname;
-const MIGRATION='supabase/migrations/20261226130000_mind_tab.sql',BACKUP='supabase/functions/record-backup/model.mjs';
+const MIGRATION='supabase/migrations/20261226130000_mind_tab.sql',EDIT='supabase/migrations/20261229110000_mind_words_edit.sql',BACKUP='supabase/functions/record-backup/model.mjs';
 const ALLOWED=new Set([
  MIGRATION,
  'docs/20261226130000_mind_tab.precheck.sql','docs/20261226130000_mind_tab.snapshot.sql','docs/20261226130000_mind_tab.postcheck.sql',
+ // 오늘 마음 낱말·말해보기 예시 고치기(이슈 #5215): 같은 두 표의 글 모양 검사만 넓힌다.
+ EDIT,...['precheck.sql','snapshot.sql','postcheck.sql','rollback.sql','summary.md'].map(k=>'docs/20261229110000_mind_words_edit.'+k),'tests/auth-handoff/mind-words-edit-db.test.mjs',
  'docs/20261226130000_mind_tab.rollback.sql','docs/20261226130000_mind_tab.summary.md',
  'docs/migration-history.md','docs/design/mind-tab.md','docs/design/approved/mind-tab.md','app/ARCHITECTURE.md',
  'tests/auth-handoff/mind-tab-db.test.mjs','tests/security/mind-tab-isolation.test.mjs',
@@ -36,7 +38,7 @@ test('app_mind_ tables are named only in the allowed files',()=>{
  assert.deepEqual(hits,[],`마음챙김 표를 부르는 허용되지 않은 파일: ${hits.join(', ')}`);
 });
 test('no Edge function and no other migration (sharing, trash, search, ledger, AI) names the tables',()=>{
- const server=files.filter(f=>f.startsWith('supabase/')&&f!==MIGRATION&&f!==BACKUP);
+ const server=files.filter(f=>f.startsWith('supabase/')&&f!==MIGRATION&&f!==EDIT&&f!==BACKUP);
  assert.ok(server.length>100);
  assert.deepEqual(server.filter(f=>/app_mind_/.test(text(f))),[]);
 });
@@ -60,4 +62,11 @@ test('the migration: no SECURITY DEFINER, no anon, PUBLIC or service_role grant,
  assert.equal((sql.match(/app_my_feature_workspaces\('full_app'\)/g)||[]).length,6);
  assert.equal((sql.match(/app_workspace_has_feature\(workspace_id, 'full_app'\)/g)||[]).length,5);
  assert.doesNotMatch(sql,/alter table public\.app_operator_features|insert into public\.app_operator_features/);
+});
+test('the edit migration only widens two checks: no table, policy, grant, function, trigger or row change',()=>{
+ const sql=text(EDIT).replace(/--.*$/gm,'').replace(/do \$\$[\s\S]*?\$\$;/g,'').replace(/insert into supabase_migrations[\s\S]*?;/,'');
+ assert.deepEqual([...sql.matchAll(/^(create|alter|drop|grant|revoke|insert|update|delete|truncate)[^\n(]*/gm)].map(m=>m[0].trim()),[
+  'alter table public.app_mind_texts drop constraint app_mind_texts_shape_check;','alter table public.app_mind_texts add constraint app_mind_texts_shape_check check',
+  'create unique index app_mind_texts_word_unique on public.app_mind_texts','alter table public.app_mind_moods drop constraint app_mind_moods_check;',
+  'alter table public.app_mind_moods add constraint app_mind_moods_check check']);
 });
