@@ -1142,7 +1142,8 @@
 .hv .hv-tb.hv-under i{background:color-mix(in srgb,var(--ds-goal-under-ink) 55%,var(--ds-goal-under-bg))}
 .hv .hv-tb.hv-today i{background:none;border:1px dashed var(--kptu-border-strong);border-bottom:0}
 .hv .hv-tb s{position:absolute;left:0;right:0;border-top:1px dashed var(--kptu-muted);opacity:.7}
-.hv .hv-mt .hv-cnt{text-align:right;font-variant-numeric:tabular-nums;color:var(--kptu-muted)}
+.hv .hv-mt .hv-cnt{text-align:right;font-variant-numeric:tabular-nums;color:var(--kptu-muted);line-height:1.15}
+.hv .hv-mt .hv-cnt i{display:block;font-style:normal;color:var(--kptu-faint)}
 /* 하루 한 칸 격자(지키기) */
 .hv .hv-wg{display:grid;grid-template-columns:3.9em repeat(7,minmax(0,1fr)) 4.6em;gap:2px;font-size:var(--ds-tab-text)}
 .hv .hv-wg .hv-h{color:var(--kptu-faint);text-align:center}
