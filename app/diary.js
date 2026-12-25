@@ -416,7 +416,7 @@ let dayTab = 'text';
 const linesAllowed = () => { const got = featuresNow(rt); return Array.isArray(got) && got.includes('full_app'); };
 const askLinesAllowed = () => { const mine = owner; void myFeaturesOrNull(rt).then(() => { if (mine === owner && selected && !edit && linesAllowed() && !detail.querySelector('[data-diary-tab]')) renderDetail(); }); };
 const dayLines = createDayLines({rt, owner:() => owner, today:() => todayKey(), showText:() => setDayTab('text'), moveDay:step => moveDay(step), note:text => diaryStatus(text),
-  mind:day => mindMod().then(m => m.readLines(day, rt)), mindHeld:day => mindDay?.heldLines(day, rt) ?? null, openMind:(kind, ref) => mindDay.openMindRecord(kind, ref)});
+  mind:day => mindMod().then(m => m.readLines(day, rt)).catch(() => ({lines:[], failed:true})), mindHeld:day => mindDay?.heldLines(day, rt) ?? null, openMind:(kind, ref) => mindDay.openMindRecord(kind, ref)});
 function setDayTab(tab) {
   if (dayTab === tab || !selected || (tab === 'lines' && !linesAllowed())) return;
   dayTab = tab; renderDetail();
