@@ -79,6 +79,7 @@ for (const [w, h] of SIZES) {
     await expect(notice(page)).toContainText('받은 돈 준 사람: 한가람 → 표나루'); await expect(head).toHaveText('받은 돈 25만 원 · 2명');
     expect(srv.state.money.filter(m => m.dir === 'in').map(m => m.amount).sort()).toEqual([200000, 50000]);
     await undo(page); await expect.poll(() => srv.state.money.filter(m => m.dir === 'in' && m.person_id === U(1)).map(m => m.amount)).toEqual([200000]);
+    await expect(notice(page)).toContainText('되돌렸어요'); // 되돌리기가 끝난 뒤에 이어 간다(서버에 먼저 들어가고 알림은 나중에 뜬다)
     // 이미 적은 사람으로는 바꾸지 않고, 쓴 이름은 남긴다
     const first = layer(page).locator('[data-occ-edit="gname"]', { visible: true }); await expect(first).toHaveCount(2);
     await put(cell(page, 'gname', 23), '한가람'); await expect(notice(page)).toContainText('이미 적은 사람이에요');
@@ -87,7 +88,7 @@ for (const [w, h] of SIZES) {
     await layer(page).locator('#occGiftName').fill('서다온'); await layer(page).locator('#occGiftAmt').fill('70000'); await layer(page).locator('[data-occ="gift-add"]').click();
     await expect(notice(page)).toContainText('서다온 받은 돈 5만 원 → 7만 원'); await expect(head).toHaveText('받은 돈 27만 원 · 2명');
     await layer(page).getByRole('button', { name: '삭제: 서다온' }).click();
-    await expect(head).toHaveText('받은 돈 20만 원 · 1명'); await undo(page); await expect(head).toHaveText('받은 돈 27만 원 · 2명');
+    await expect(head).toHaveText('받은 돈 20만 원 · 1명'); await expect(notice(page)).toContainText('서다온 받은 돈 삭제'); await undo(page); await expect(head).toHaveText('받은 돈 27만 원 · 2명');
     await fits(page);
     await page.keyboard.press('Escape'); await viewTab(page, 'sum'); await home(page).locator('[data-occ="year"][data-v="-1"]').click();
     await expect(home(page).locator('.occ-sumt')).toContainText('27만 원');
