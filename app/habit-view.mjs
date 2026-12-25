@@ -1,5 +1,5 @@
 // HABITAPPLY(확정 시안 docs/design/approved/habit-view.html, 사용자 결정 12/15: 카드 안 '가 다 펼침' · 식사 목표 4개 다 · 습관별 설정 화면):
-// 습관 시트의 세 화면(카드 목록 · 세부(‹ 습관, 월 달력). 설정([수정])은 habit-edit.mjs — 누를 때만 불러온다) 글을 만드는 한 곳. 순수 함수(DOM·서버·저장 없음) — 상태·누름은 home-repeat.js.
+// 습관 시트의 카드 목록 · 세부(‹ 습관, 월 달력) 글을 만드는 한 곳(설정([수정]) 화면은 habit-edit.mjs). 순수 함수(DOM·서버·저장 없음) — 상태·누름은 home-repeat.js.
 // 글 구조·계산은 시안 파일의 함수(view·cardHtml·calHtml·editHtml)를 그대로 옮겼다. 클래스 이름은 시안 이름 앞에 'hv-'만 붙인다
 // (앱 공용 이름 .card·.bar·.today 등과 부딪히지 않게, 모양은 journal.css '.hv' 한 곳). 시안과 똑같은지는 tests/app-e2e/habit-view-match.spec.mjs가 본다.
 // 서버 값 → 시안 자료:
@@ -212,8 +212,8 @@ export function habitView(track, H, today) {
     case 'drink': return {verdict: '', full: drinkCal(H, C, id)};
     case 'distance': {
       const per = perOf(track), vals = C.W8.map((_, w) => weekSum(H.RUN, C, w, x => x.km)), days = {...H.RUN, ...H.HIKE}, cnt = C.W8.map((_, w) => weekCount(days, C, w));
-      // 등산: 주마다 횟수·합친 시간을 거리 옆에. 거리가 하나도 없는 습관(등산만)은 거리 글자 없이, 막대도 등산 시간으로.
-      const hikes = C.W8.map((_, w) => ({n: weekSum(H.HIKE, C, w, x => x.n), sec: weekSum(H.HIKE, C, w, x => x.sec)})), far = hasAny(H.RUN);
+      // 등산: 주마다 횟수·합친 시간을 거리 옆에. 여덟 주 안에 등산만 있으면 거리 글자 없이, 막대도 등산 시간으로.
+      const hikes = C.W8.map((_, w) => ({n: weekSum(H.HIKE, C, w, x => x.n), sec: weekSum(H.HIKE, C, w, x => x.sec)})), far = vals.some(v => v > 0) || (hasAny(H.RUN) && !hikes.some(x => x.n));
       const sum = w => [far ? f1(vals[w]) + 'km' : '', hikes[w].n ? `등산 ${hikes[w].n}회 ${hikeTimeText(hikes[w].sec)}` : far ? '' : '0회'].filter(Boolean).join(' · ');
       return {verdict: cmpRow('이번 주', dots(cnt[7], per), sum(7)) + cmpRow('지난주', dots(cnt[6], per), sum(6)),
         full: weekBars(C, {vals: far ? vals : hikes.map(x => x.sec), hits: cnt.map(c => c >= per), cnt, ...(far ? {fmtv: f1} : {fmtv: hikeTimeInput, unit: ''})})};

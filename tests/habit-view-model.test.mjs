@@ -163,6 +163,7 @@ test('등산(HAB-등산): 한 날로 세고 횟수·합친 시간으로 보이�
   // 등산만 적은 습관: 거리 글자 없음, 막대 = 등산 시간.
   const H = habitData(t, {entries: [hike('2026-10-05', 12000)]}), only = habitView(t, H, today);
   assert.match(only.verdict, /등산 1회 3시간 20분/); assert.match(only.full, /10\/4 주 3:20 · 1회/); assert.doesNotMatch(only.verdict + only.full, /km|NaN/);
+  assert.doesNotMatch(habitView(t, habitData(t, {entries: [hike('2026-10-05', 12000), run('2026-06-01', 5000)]}), today).verdict, /km/); // 여덟 주보다 옛 달리기는 상관없음
   assert.match(calHtml(t, H, '2026-10', today), /<b>3:20<\/b>/);
   assert.match(calHtml(t, habitData(t, {entries: [run('2026-10-05', 5000), hike('2026-10-05', 12000)]}), '2026-10', today), /<b>5km\+<\/b>/);
 });
