@@ -16,16 +16,16 @@ const write = (rt, path, method, body) => rt.api(path, {method, prefer: 'return=
 const PAGE = 1000, all = (rt, path) => readPages(offset => rt.api(`${path}&limit=${PAGE}&offset=${offset}`), {size: PAGE});
 const at = (rt, name, id) => `${T[name]}?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}`;
 
-/** 모두 읽기(휴지통에 든 줄은 빼고). 표가 아직 없으면 null. 돌려줌 {people, occasions, money}. */
+/** 모두 읽기(휴지통에 든 사람·경조사도 deleted_at과 함께 — 화면이 occasion-model visible·trashRows로 가른다). 표가 아직 없으면 null. 돌려줌 {people, occasions, money}. */
 export async function readOccasions(rt = window.KPTURuntime) {
   const ws = wsId(rt);
   if (!ws) return null;
   const q = `workspace_id=eq.${enc(ws)}`;
   try {
     const [people, occasions, money] = await Promise.all([
-      all(rt, `${T.people}?${q}&deleted_at=is.null&select=id,name,relation,rev&order=name.asc,id.asc`),
-      all(rt, `${T.occasions}?${q}&deleted_at=is.null&select=id,person_id,whose,kind,on_date,at_time,yearly,lunar_month,lunar_day,place,memo,alerts,cal_id,event_id,rev&order=on_date.asc.nullslast,id.asc`),
-      all(rt, `${T.money}?${q}&select=id,occasion_id,person_id,dir,amount,rev&order=id.asc`),
+      all(rt, `${T.people}?${q}&select=id,name,relation,rev,deleted_at&order=name.asc,id.asc`),
+      all(rt, `${T.occasions}?${q}&select=id,person_id,whose,kind,on_date,at_time,yearly,lunar_month,lunar_day,place,memo,alerts,cal_id,event_id,rev,deleted_at&order=on_date.asc.nullslast,id.asc`),
+      all(rt, `${T.money}?${q}&select=id,occasion_id,person_id,dir,amount,rev,created_at&order=id.asc`),
     ]);
     if (![people, occasions, money].every(Array.isArray)) throw new Error('불러오지 못했어요.');
     return {people, occasions, money};
@@ -43,8 +43,10 @@ export async function editRow(name, row, patch, rt = window.KPTURuntime) {
 export const trashRow = (name, row, extra = {}, rt = window.KPTURuntime) => editRow(name, row, {...extra, deleted_at: new Date().toISOString()}, rt);
 /** 휴지통에서 꺼내기. */
 export const restoreRow = (name, row, rt = window.KPTURuntime) => editRow(name, row, {deleted_at: null}, rt);
-/** 돈 줄 지우기(값 하나를 비우는 것 — 되돌리기는 같은 줄을 다시 넣는다). */
-export async function dropMoney(id, rt = window.KPTURuntime) { one(await write(rt, at(rt, 'money', id), 'DELETE')); }
+/** 휴지통에서 영구 삭제(사람·경조사). 서버는 휴지통에 든 줄만 지운다 — 경조사의 돈 줄은 함께 사라지고, 사람은 이어진 줄이 남아 있으면 지워지지 않는다. */
+export async function purgeRow(name, id, rt = window.KPTURuntime) { one(await write(rt, `${at(rt, name, id)}&deleted_at=not.is.null`, 'DELETE')); }
+/** 돈 줄 지우기(값 하나를 비우는 것 — 되돌리기는 같은 줄을 다시 넣는다). 다른 곳에서 이미 지웠으면 그대로 지운 것이다. */
+export async function dropMoney(id, rt = window.KPTURuntime) { await write(rt, at(rt, 'money', id), 'DELETE'); }
 
 // ── 구글 일정(이미 있는 연결) ──
 const CAL = '/functions/v1/google-calendar';

@@ -48,7 +48,7 @@ const routeStyles={
   habits:['./journal.css','./life.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   wardrobe:['./life.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   mind:['./life.css','./mind.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
-  occasions:['./life.css','./occasions.css','./od-link.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
+  occasions:['./life.css','./occasions.css','./od-link.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./trash-row.css','./ui-standard.css'],
   plants:['./life.css','./life-plants-map.css','./od-link.css','./marquee-select.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   // GOALS-TAB: 생활 › 준비(생활 두 칸 틀 life.css + 이 칸의 줄 모양 goals.css)
   goals:['./life.css','./goals.css','./od-link.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],

@@ -131,6 +131,8 @@ export const SCREEN_VIEWS = new Map([
   ['mind-edit.spec.mjs', ['mind']],
   ['mind-diary.spec.mjs', ['mind', 'diary']],
   ['occasion-tab.spec.mjs', ['occasions']],
+  ['occasion-edit.spec.mjs', ['occasions']],
+  ['occasion-sort.spec.mjs', ['occasions']],
   ['life-plants-past.spec.mjs', ['plants']],
   ['life-plants-map.spec.mjs', ['plants']],
   ['life-wardrobe-past.spec.mjs', ['wardrobe']],

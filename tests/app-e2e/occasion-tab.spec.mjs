@@ -124,8 +124,8 @@ test('청첩장 글 붙여 넣기: [채우기]는 칸만 채우고 저장하지 
 test('한 건: 칸을 그 자리에서 고침(판 번호 조건) — 메모의 계좌는 빼고, 날짜를 바꾸면 구글 일정도 옮김', async ({ page }) => {
   const { srv, errors } = await openOccasions(page, { ...SEED(), events: EV12 });
   await row(page, '한가람').click();
-  await expect(layer(page).locator('.occ-h1')).toContainText('한가람');
-  await expect(layer(page).locator('[data-occ-when]')).toHaveText('2026. 10. 9. (금) 12:30 · 3일 뒤');
+  await expect(layer(page).locator('.occ-layer-title')).toContainText('한가람');
+  await expect(layer(page).locator('[data-occ-live="when"]')).toHaveText('2026. 10. 9. (금) 12:30 · 3일 뒤');
   await expect(layer(page).locator('.occ-past')).toContainText('지난번 받은 돈 10만 원 · 2025-05 내 결혼식');
   await expect(layer(page).locator('[data-occ-link]')).toHaveAttribute('href', 'https://calendar.example/ev12');
   await expect(layer(page).getByText('⋯')).toHaveCount(0);
@@ -145,13 +145,13 @@ test('한 건: 칸을 그 자리에서 고침(판 번호 조건) — 메모의 �
   await expect(notice(page)).toContainText('구글 일정도 옮겼어요');
   const moved = srv.state.cal.find(c => c.action === 'update-event');
   expect(moved).toMatchObject({ event_id: 'ev12', calendar_id: 'primary', title: '한가람 결혼', memo: '', start_iso: '2026-10-10T03:30:00.000Z' });
-  await expect(layer(page).locator('[data-occ-when]')).toHaveText('2026. 10. 10. (토) 12:30 · 4일 뒤');
+  await expect(layer(page).locator('[data-occ-live="when"]')).toHaveText('2026. 10. 10. (토) 12:30 · 4일 뒤');
   expect(sent(srv)).not.toMatch(/789012/);
   expect(JSON.stringify(srv.state.cal)).not.toMatch(/화환|5만|50000/);
   expect(errors).toEqual([]);
 });
 
-test('다른 기기가 먼저 고쳤으면 덮어쓰지 않고 새로 읽는다', async ({ page }) => {
+test('다른 기기가 먼저 고쳤으면 덮어쓰지 않고 새로 읽되, 내 글은 칸에 남기고 [내 글로 저장]·[취소]로 정한다', async ({ page }) => {
   const { srv } = await openOccasions(page, SEED());
   await row(page, '강하늘').click();
   srv.state.occasions.find(o => o.id === U(14)).rev = 5; srv.state.occasions.find(o => o.id === U(14)).place = '다른 기기가 고친 곳';
@@ -159,7 +159,20 @@ test('다른 기기가 먼저 고쳤으면 덮어쓰지 않고 새로 읽는다'
   await place.fill('내가 고친 곳'); await place.blur();
   await expect(notice(page)).toContainText('다른 곳에서 먼저 수정했어요');
   expect(srv.state.occasions.find(o => o.id === U(14)).place).toBe('다른 기기가 고친 곳');
-  await expect(layer(page).locator('#occPlace')).toHaveValue('다른 기기가 고친 곳');
+  await expect(place).toHaveValue('내가 고친 곳');
+  await expect(layer(page).locator('.occ-keep')).toContainText('저장 안 됨 · 다른 곳에서 수정함: 다른 기기가 고친 곳');
+  // 닫았다 다시 열어도 남아 있고, 저절로 보내지 않는다
+  await page.goBack(); await row(page, '강하늘').click();
+  await expect(place).toHaveValue('내가 고친 곳');
+  expect(srv.state.occasions.find(o => o.id === U(14)).place).toBe('다른 기기가 고친 곳');
+  await layer(page).getByRole('button', { name: '내 글로 저장' }).click();
+  await expect.poll(() => srv.state.occasions.find(o => o.id === U(14)).place).toBe('내가 고친 곳');
+  await expect(layer(page).locator('.occ-keep')).toHaveCount(0);
+  // [취소] = 서버 값으로
+  srv.state.occasions.find(o => o.id === U(14)).rev += 3; srv.state.occasions.find(o => o.id === U(14)).place = '또 고친 곳';
+  await place.fill('버릴 글'); await place.blur();
+  await layer(page).getByRole('button', { name: '취소' }).click();
+  await expect(place).toHaveValue('또 고친 곳');
 });
 
 test('한 건을 열 때 구글 일정과 다르면 일정에 맞춘다, 일정이 지워졌으면 [일정에 넣기]', async ({ page }) => {
@@ -167,7 +180,7 @@ test('한 건을 열 때 구글 일정과 다르면 일정에 맞춘다, 일정�
   const { srv } = await openOccasions(page, { ...seed, events: { ev12: { start: '2026-10-11T05:00:00.000Z', allDay: false, location: '가상컨벤션 3층' } } });
   await row(page, '한가람').click();
   await expect(notice(page)).toContainText('구글 일정에 맞췄어요');
-  await expect(layer(page).locator('[data-occ-when]')).toHaveText('2026. 10. 11. (일) 14:00 · 5일 뒤');
+  await expect(layer(page).locator('[data-occ-live="when"]')).toHaveText('2026. 10. 11. (일) 14:00 · 5일 뒤');
   await expect(layer(page).locator('#occPlace')).toHaveValue('가상컨벤션 3층');
   expect(srv.writes()[0].body).toMatchObject({ on_date: '2026-10-11', at_time: '14:00', place: '가상컨벤션 3층' });
   await page.goBack();
@@ -199,15 +212,19 @@ test('삭제 = 휴지통 + [되돌리기]: 이어 둔 일정도 지우고 되돌
   expect(errors).toEqual([]);
 });
 
-test('저장이 실패하면 되돌리고 알린다', async ({ page }) => {
+test('저장이 실패하면 목록은 되돌리고 알리며, 쓴 글은 칸에 남아 [다시 시도]로 저장한다', async ({ page }) => {
   const { srv } = await openOccasions(page, SEED());
   await row(page, '강하늘').click();
   srv.state.fail.add('PATCH occasions');
   const place = layer(page).locator('#occPlace');
   await place.fill('가짜 새 장소'); await place.blur();
   await expect(notice(page)).toContainText('저장하지 못했어요');
-  await expect(layer(page).locator('#occPlace')).toHaveValue('가상동 12번길 빵집');
+  await expect(place).toHaveValue('가짜 새 장소');
   await expect(row(page, '강하늘')).toContainText('가상동 12번길 빵집');
+  await layer(page).getByRole('button', { name: '다시 시도' }).click();
+  await expect.poll(() => srv.state.occasions.find(o => o.id === U(14)).place).toBe('가짜 새 장소');
+  await expect(row(page, '강하늘')).toContainText('가짜 새 장소');
+  await expect(layer(page).locator('.occ-keep')).toHaveCount(0);
 });
 
 test('새 경조사 저장이 실패해도 적은 것을 잃지 않는다 · 금액만 실패하면 저장된 경조사는 화면에 남는다(두 건이 되지 않게)', async ({ page }) => {
@@ -252,11 +269,11 @@ test('내 경조사: 받은 돈을 사람별로 적으면 그 사람의 지난 �
   const { srv, errors } = await openOccasions(page, SEED());
   await home(page).locator('[data-occ="past"]').click();
   await row(page, '나').click();
-  await expect(layer(page).locator('.occ-gh').first()).toHaveText('받은 돈 15만 원 · 2명');
+  await expect(layer(page).locator('[data-occ-live="gifts"]')).toHaveText('받은 돈 15만 원 · 2명');
   await layer(page).locator('#occGiftName').fill('표나루 010-0000-0000');
   await layer(page).locator('#occGiftAmt').fill('70000');
   await layer(page).locator('[data-occ="gift-add"]').click();
-  await expect(layer(page).locator('.occ-gh').first()).toHaveText('받은 돈 22만 원 · 3명');
+  await expect(layer(page).locator('[data-occ-live="gifts"]')).toHaveText('받은 돈 22만 원 · 3명');
   const w = srv.writes();
   expect(w.map(c => `${c.method} ${c.name}`)).toEqual(['POST people', 'POST money']);
   expect(w[0].body.name).toBe('표나루'); expect(w[1].body).toMatchObject({ dir: 'in', amount: 70000, occasion_id: U(16) });
@@ -266,8 +283,8 @@ test('내 경조사: 받은 돈을 사람별로 적으면 그 사람의 지난 �
   const p = home(page).locator('[data-occ="person"]', { hasText: '표나루' });
   await expect(p).toContainText('받은 돈 7만 원');
   await p.click();
-  await expect(layer(page).locator('.occ-h1')).toHaveText('표나루');
-  await expect(layer(page).locator('.occ-hist')).toContainText('받은 돈 7만 원');
+  await expect(layer(page).locator('.occ-layer-title')).toHaveText('표나루');
+  await expect(layer(page).locator('.occ-rec')).toContainText('2025-05 내 결혼식받은 돈'); await expect(layer(page).locator('.occ-rec .occ-amt')).toHaveValue('70,000');
   const rel = layer(page).locator('#occRel');
   await rel.fill('가짜 동네'); await rel.blur();
   await expect.poll(() => srv.state.people.find(x => x.name === '표나루').relation).toBe('가짜 동네');
@@ -295,7 +312,7 @@ test('음력 생일: 월·일 두 칸 + 바뀐 양력 날짜, 날짜 없이 저�
   expect(srv.writes()[0].body).toMatchObject({ kind: 'birthday', yearly: true, lunar_month: 9, lunar_day: 15, on_date: null, at_time: null, person_id: U(1) });
   expect(srv.state.cal.filter(c => c.action !== 'event')).toEqual([]);
   await row(page, '민들레').click();
-  await expect(layer(page).locator('[data-occ-when]')).toHaveText('2026. 10. 25. (일) · 음력 9월 15일 · 해마다 · 19일 뒤');
+  await expect(layer(page).locator('[data-occ-live="when"]')).toHaveText('2026. 10. 25. (일) · 음력 9월 15일 · 해마다 · 19일 뒤');
   await expect(layer(page).locator('[data-occ-cal]')).toHaveText('일정일정에 없음');
   await expect(layer(page).locator('.occ-date')).toHaveCount(0);
 });
@@ -311,8 +328,8 @@ test('PC 1280: 왼쪽 메뉴 생활 아래 [경조사], 한 건은 오른쪽 칸
   await expect(layer(page).locator('.occ-close')).toBeVisible(); await expect(layer(page).locator('.occ-back')).toBeHidden();
   // 다른 줄을 누르면 오른쪽 칸이 바뀐다(겹이 쌓이지 않음)
   await row(page, '윤새벽').click();
-  await expect(layer(page).locator('.occ-h1')).toContainText('윤새벽');
-  await expect(layer(page).locator('.occ-l').first()).toHaveText('발인');
+  await expect(layer(page).locator('.occ-layer-title')).toContainText('윤새벽');
+  await expect(layer(page).locator('.occ-l', { hasText: '발인' })).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(layer(page)).toBeHidden();
   await row(page, '강하늘').click({ button: 'right' });

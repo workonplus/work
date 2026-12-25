@@ -1,0 +1,6 @@
+-- SELECT only. pg_catalog·migration 기록만 읽는다(앱 표 줄 없음). 적용 뒤 모두 예. 되돌린 뒤에는 앞의 두 줄이 아니오.
+select 'migration recorded' as item,case when (select count(*) from supabase_migrations.schema_migrations where version='20261229100000' and name='occasion_lunar_once')=1 then '예' else '아니오' end as value
+union all select 'lunar once needs a date',case when exists(select 1 from pg_constraint where conrelid=to_regclass('public.app_occasions') and conname='app_occasions_date_check' and convalidated and pg_get_constraintdef(oid) ~ 'yearly OR \(on_date IS NOT NULL\)') then '예' else '아니오' end
+union all select 'owner only as before',case when (select relrowsecurity from pg_class where oid=to_regclass('public.app_occasions')) and (select count(*) from pg_policy where polrelid=to_regclass('public.app_occasions') and polroles=array['authenticated'::regrole::oid])=3
+  and not has_table_privilege('anon','public.app_occasions','select,insert,update,delete') and not has_table_privilege('service_role','public.app_occasions','select,insert,update,delete')
+  and not has_column_privilege('authenticated','public.app_occasions','person_id','update') and not has_column_privilege('authenticated','public.app_occasions','whose','update') then '예' else '아니오' end;
