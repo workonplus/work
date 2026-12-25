@@ -333,7 +333,9 @@ test.describe('생활 여섯 칸 손가락', () => {
       for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + dx * i / 6, y }] });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach();
     };
-    for (const [dx, want] of [[140, 'occasions'], [140, 'mind'], [140, 'review'], [-140, 'mind'], [-140, 'occasions'], [-140, 'goals']]) { await swipe(dx); await expect.poll(() => view(page), { timeout: 20000 }).toBe(want); }
+    for (const [dx, want] of [[140, 'occasions'], [140, 'mind'], [140, 'review'], [-140, 'mind'], [-140, 'occasions'], [-140, 'goals']]) { await swipe(dx); await expect.poll(() => view(page), { timeout: 20000 }).toBe(want);
+      if (want === 'review') await expect(page.locator('#reviewView')).toContainText('다시'); // 이 가짜 서버에는 돌아보기 자료가 없다 — 다 그린 뒤에 민다
+    }
     await swipe(-140); await page.waitForTimeout(500); expect(await view(page)).toBe('goals'); // 맨 끝
     await expect(row(page, 1)).toBeVisible();
     await page.goBack(); await expect.poll(() => view(page)).toBe('occasions');
