@@ -76,6 +76,11 @@ test('PC 1440 한 칸: 다시 그려도 고르기 막대·받을 곳 창·같은
   await enterRow(page, row(page, 'od:OD!1'));
   await row(page, 'od:OD!11').click({ modifiers: ['Control'] });
   await row(page, 'od:OD!13').click({ modifiers: ['Control'] });
+  // 막대 [별표]를 키보드로 누르면 글이 '별표 빼기'로 바뀌어 새로 그려지지만 초점은 같은 단추에 남는다.
+  await bar(page).locator('[data-fx-star]').focus();
+  await page.keyboard.press('Enter');
+  await expect(bar(page).locator('[data-fx-star]')).toContainText('별표 빼기');
+  await expect(bar(page).locator('[data-fx-star]')).toBeFocused();
   await keeps(page, bar(page).locator('[data-fx-copy]'));
   await page.keyboard.press('Enter');
   const twist = sheet(page).locator('[data-fx-dest-twist="gd:"]').first();
@@ -219,7 +224,7 @@ test('PC 1280 전송 목록: 다시 그려도 단추 초점이 남고, 그 단�
   const job = (n, o) => ({ id: id(n), kind: 'copy', origin: 'cloud', src_source: 'od', src_id: 'OD!' + n, dest_source: 'gd', dest_parent: null, name: `가짜 파일 ${n}.pdf`, result_name: null, same_name: null, is_folder: false,
     size_bytes: 62000, big: false, status: 'paused', sent_bytes: 0, result_item_id: null, kept_original: false, error_code: null, created_at: `2026-10-06T01:00:0${n}Z`, finished_at: null, ...o });
   server.jobsHold = true;
-  server.jobs.push(job(2, {}), job(3, {}));
+  server.jobs.push(job(2, {}), job(3, { status: 'running', sent_bytes: 1000 }));
   await page.reload();
   await openFiles(page, 1280);
   await root(page).locator('[data-fx-jobs-open]').click();
@@ -231,6 +236,7 @@ test('PC 1280 전송 목록: 다시 그려도 단추 초점이 남고, 그 단�
   await page.keyboard.press('Enter');
   await expect(line(2).locator('[data-fx-job-act="pause"]')).toBeFocused();
   // 머리 [모두 멈춤]에 초점이 있는데 보내던 줄이 실패로 끝나 그 단추가 없어지고 '멈춘 것 모두 취소'만 남는다.
+  await expect(jobs.locator('[data-fx-jobs-cancel]')).toHaveCount(0);
   await jobs.locator('[data-fx-jobs-all]').focus();
   for (const j of server.jobs) { j.status = 'failed'; j.error_code = 'no_space'; }
   await poll();

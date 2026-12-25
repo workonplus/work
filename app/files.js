@@ -2899,7 +2899,11 @@ function fxBarRows() {
 // 막대 내용이 같으면 그대로 둔다: 고른 채로 뒤에서 다시 그려도 막대 단추의 초점이 남는다. 공용 막대가 넣은 [메뉴]·⋯(select-bar.js)도 그대로라 patchHtml로 견주지 않는다.
 function drawBar(bar, html) {
   if (bar.fxHtml === html && !!bar.firstChild === !!html) return;
+  // 내용이 달라져 새로 그릴 때(별표 ↔ 별표 빼기 등) 초점은 같은 일을 하는 새 단추로 — 키보드로 누른 자리가 사라지지 않게.
+  const f = document.activeElement, act = f && bar.contains(f) ? f.getAttributeNames().find(n => n.startsWith('data-fx-')) : '';
+  const at = act ? `[${act}="${CSS.escape(f.getAttribute(act))}"]` : '';
   bar.innerHTML = html; bar.fxHtml = html;
+  if (at) bar.querySelector(at)?.focus({preventScroll: true});
 }
 function paintBarNow() {
   pickBack.sync(state.panes.some(p => p.picked.size));
