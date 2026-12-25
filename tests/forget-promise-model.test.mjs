@@ -135,3 +135,8 @@ test('줄 빼기·제자리 넣기: 숫자도 함께, 원래 재료는 그대로
   assert.equal(promiseGroup(one.promises, TODAY), null);
   assert.equal(promiseGroup(withPromise(one.promises, one.item, 0), TODAY).count, 1);
 });
+
+test("저절로 붙은 확인일이 온 약속은 '지남'이 아니라 '확인할 때'(2주 뒤에 다시 포함, 요청 #4696)", () => {
+  const g = promiseGroup({status: 'ok', count: 2, items: [{id: 'a', title: '가', counterparty: '가상회사', followUpOn: '2026-10-03', auto: true}, {id: 'b', title: '나', counterparty: '가상회사', followUpOn: '2026-10-03'}]}, '2026-10-06');
+  assert.deepEqual(g.rows.map(r => r.meta), ['확인할 때 10/3 · 가상회사', '10-03(3일 지남) · 가상회사']);
+});

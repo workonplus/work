@@ -244,7 +244,6 @@
 .lc-more{ position:absolute; right:1px; bottom:1px; z-index:1; min-width:1.4em; border-radius:var(--ds-tag-radius); background:var(--kptu-ink); color:var(--kptu-surface); font-style:normal; line-height:1.4; text-align:center; }
 .lc-dot{ position:absolute; right:4px; top:4px; z-index:1; width:.5em; height:.5em; border-radius:50%; background:var(--kptu-primary); box-shadow:0 0 0 1.5px var(--kptu-surface); } /* 옷을 아직 고르지 않은 기록 */
 @media (prefers-color-scheme:dark){ .lc-grid,.lc-pics{ --lo-bg:color-mix(in srgb,var(--kptu-ink) 68%,var(--kptu-surface)); } }
-#lifeWornSheet .bottom-sheet-head{ box-shadow:0 calc(var(--ds-gap-bar) * -1) 0 var(--kptu-surface); } /* 내려 볼 때 머리 위 틈으로 내용이 비치지 않게 */
 @media (min-width:1100px){ #lifeWornSheet.bottom-sheet{ max-height:calc(100dvh - 48px); } }
 .lc-date{ flex:1; min-width:0; }
 .lc-date input[type="date"]{ box-sizing:border-box; width:9.5em; height:var(--ds-compact-height); min-height:0; margin:0; font-size:var(--ds-text-row); }

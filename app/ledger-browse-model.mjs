@@ -286,7 +286,7 @@ export function isSearching(filters) {
 // 조건은 overdue()와 같다: 대기 중인 약속 + 후속확인일이 오늘(서울)보다 앞.
 export const LEDGER_ROW_COLS = 'id,ledger_id,kind,title,summary,date_start,date_end,date_precision,validity,sensitivity,counterparty,commitment_status,follow_up_on';
 export const overdueRecordsPath = (workspaceId, today, limit = 30) =>
-  `/rest/v1/app_ledger_records?workspace_id=eq.${encodeURIComponent(workspaceId)}&kind=eq.commitment&commitment_status=eq.waiting&validity=in.(current,needs_check)&follow_up_on=lt.${today}&select=${LEDGER_ROW_COLS}&order=follow_up_on.asc&limit=${limit}`;
+  `/rest/v1/app_ledger_records?workspace_id=eq.${encodeURIComponent(workspaceId)}&kind=eq.commitment&commitment_status=eq.waiting&validity=in.(current,needs_check)&follow_up_on=lt.${today}&select=${LEDGER_ROW_COLS},follow_up_basis&order=follow_up_on.asc&limit=${limit}`;
 // HOME-급한것(요청 #4510·#4696) → 요청 4890번: 잊지 말기 안 '지난 약속' 묶음(forget-promise-model.mjs)이 위 overdueRecordsPath를 그대로 쓴다.
 // ORG-주요인물: 아직 기다리는 약속 전부(놓친 약속과 같은 조건에서 확인일 조건만 뺌). 상대(counterparty)로 사람을 고른다.
 export const waitingCommitmentsPath = (workspaceId, limit = MAX_LIMIT) =>
