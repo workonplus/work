@@ -73,6 +73,32 @@ test.describe('터치 되는 PC 1280', () => {
   });
 });
 
+// 화면이 바쁘면 브라우저는 밀린 0.5초 예약보다 손 뗌을 먼저 처리한다. 그 차례를 늘 같게 만들려고 누르기 직전에 0.5초 예약만 늦춘다
+// (photos-delete-two-way.spec.mjs holdWithLateTimer와 같은 방법). 꾹인지는 누른 시각과 뗀 시각으로 가린다.
+const lateHoldTimer = page => page.evaluate(() => {
+  const real = window.setTimeout;
+  window.setTimeout = (fn, wait, ...rest) => real(fn, wait === 500 ? 2500 : wait, ...rest);
+});
+for (const [name, open] of HOLD) test.describe(`${name} 바쁜 화면`, () => {
+  test.use({ hasTouch: false, isMobile: false });
+  test('손 뗌이 0.5초 예약보다 먼저 처리돼도 꾹 누르기는 메뉴를 열고 뒤따르는 누름은 삼킨다, 짧게 누르기는 메뉴 없음', async ({ page }) => {
+    await touchLaptop(page);
+    const screen = await open(page, 1280);
+    await firstRow(page, screen);
+    await lateHoldTimer(page);
+    await holdTouch(await firstRow(page, screen), 150);
+    await page.waitForTimeout(300);
+    await expect(page.locator(MENUS).filter({ visible: true })).toHaveCount(0);
+    await page.evaluate(() => { window.__clicks = 0; document.addEventListener('click', () => { window.__clicks++; }, true); });
+    await holdTouch(await firstRow(page, screen));
+    await menuShown(page);
+    await page.waitForTimeout(300);
+    await expect(page.locator(MENUS).filter({ visible: true })).toHaveCount(1);
+    expect(await page.evaluate(() => window.__clicks), '뒤따르는 누름은 줄에 닿지 않음').toBe(0);
+    expect(screen.errors).toEqual([]);
+  });
+});
+
 for (const [name, open] of HOLD) test.describe(`${name} 폰 412`, () => {
   test.use({ hasTouch: true, isMobile: true });
   test('폰은 줄 ⋯(항목 하나뿐인 줄은 그 단추)가 있고 눌러 열린다', async ({ page }) => {
