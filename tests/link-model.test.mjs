@@ -1,7 +1,8 @@
 // LINK-서로연결 1단계 화면(요청 #4325): app/link-model.mjs — 저장 자리 가르기·두 표 합치기·줄 글자. 이름은 지어낸 것.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {endpointOfReading, goneCopyHidden, endpointOfNote, gatherGroups, secondRows, secondAsk, GATHER_ORDER, recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, rowTitle, linkErrorText, similarRows, similarWhy, dismissPlace} from '../app/link-model.mjs';
+import {endpointOfReading, goneCopyHidden, endpointOfNote, gatherGroups, secondRows, secondAsk, GATHER_ORDER, recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, rowTitle, linkErrorText} from '../app/link-model.mjs';
+import {similarRows, similarWhy, dismissPlace} from '../app/link-similar-model.mjs';
 import {mapLayout, mapNodes} from '../app/link-map-model.mjs';
 
 const note = ref => ({type: 'note', ref}), meet = ref => ({type: 'meeting', ref});

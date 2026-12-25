@@ -4,7 +4,6 @@
 // 전체: 가로 다섯 칸 = 종류 묶음(서버 col). 칸마다 위에서부터, 넘으면 맨 아래 '+N'.
 import {linkKey} from './link-model.mjs';
 
-export const MAP_MODES = Object.freeze(['ring', 'all']);
 const INNER = [[-1, 1], [1, 1], [0, 0], [0, 2], [-1, 0], [1, 2], [-1, 2], [1, 0]]; // [줄, 칸] — 적을 때도 고르게
 const OUTER = [[-2, 1], [2, 1], [-2, 0], [2, 2], [-2, 2], [2, 0], [-3, 1], [3, 1]];
 

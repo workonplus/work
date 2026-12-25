@@ -5,7 +5,7 @@
 import {kindTagHtml, kindOf} from './link-kinds.mjs';
 import {rowTitle} from './link-model.mjs';
 import {mapLayout} from './link-map-model.mjs';
-import {readMap, rowLocked, lockType, dressEvents, readEventLines} from './link-store.js';
+import {rowLocked, lockType, dressEvents, readEventLines} from './link-store.js';
 import {lockedTitle} from './source-lock.js';
 import {waitHtml} from './wait-state.js';
 import {notify} from './small-notice.js';
@@ -15,6 +15,8 @@ await partStyles('link-map');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 // 조직 기록·연결 기록의 제목은 '조직 · 글'이라 좁은 상자에는 글만(조직은 꼬리표와 선이 말한다). 전체 제목은 title.
 const short = (r, title) => (r.type === 'org_record' || r.type === 'record_link') && title.includes(' · ') ? title.slice(title.indexOf(' · ') + 3) : title;
+// 연결 지도(설계 17절): 그릴 것 한 번에(많아야 41개, 제목만). all = 전체, 아니면 이 기록 둘레.
+const readMap = (me, all) => window.KPTURuntime.api('/rest/v1/rpc/app_ties_map', {method: 'POST', body: {p_type: me.type, p_ref: me.ref, p_all: !!all}, singleFlight: false});
 const WORDS = {ring: '둘레', all: '전체'};
 let mode = 'ring', now = null; // 떠 있는 지도(기록 창이 하나라 하나뿐)
 window.addEventListener('kptu:ties-changed', () => now?.reload());

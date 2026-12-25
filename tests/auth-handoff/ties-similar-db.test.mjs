@@ -27,6 +27,9 @@ const NOTE=n=>id('a',n),REC=n=>id('d',n),DOC=n=>id('e',n),READ=n=>id('f',n),FOLD
 
 const tables=`
  create role supabase_read_only_user login bypassrls;grant pg_read_all_data to supabase_read_only_user;grant authenticated to postgres;
+ create function private.app_my_owner_workspaces() returns setof uuid language sql stable security definer set search_path='' as $$
+  select wm.workspace_id from public.app_workspace_members wm where wm.user_id=(select auth.uid()) and wm.role='owner' $$;
+ revoke all on function private.app_my_owner_workspaces() from public;grant execute on function private.app_my_owner_workspaces() to authenticated;
  create function private.app_is_owner_organization(p uuid) returns boolean language sql stable security definer set search_path='' as $$
   select exists(select 1 from public.app_suborganizations o where o.id=p and private.app_is_workspace_owner(o.workspace_id)) $$;
  revoke all on function private.app_is_owner_organization(uuid) from public;grant execute on function private.app_is_owner_organization(uuid) to authenticated;
@@ -95,6 +98,9 @@ test('ties similar db: plan, dry-run, apply, who is found and who never is, perm
   await pool.query(fixture);
   await pool.query('alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;');
   await pool.query(tables);await pool.query(rows);await pool.query(await read('supabase/migrations/'+HIDDEN+'.sql'));
+  // 운영의 지금 정책: 20261220070100(rls_owner_once_rest)이 읽기 조건만 한 번 묻기로 바꿨다. 그 전 모양이면 멈춘다.
+  assert.equal((await runMigrationPlan(prepareMigration({mode:'dry-run',version,runId:'9',root}),async(sql,o={})=>{const c=await pool.connect();try{if(o.readOnly)await c.query('begin read only');const r=await c.query(sql);if(o.readOnly)await c.query('commit');return Array.isArray(r)?[]:r.rows;}catch(e){await c.query('rollback');throw e;}finally{c.release();}},{saveSnapshot:async()=>{}})).ok,false);
+  await pool.query('alter policy note_related_hidden_owner_all on public.app_note_related_hidden using (workspace_id = any (array(select private.app_my_owner_workspaces())))');
   const [precheck,postcheck,snapshot,rollbackSQL]=await Promise.all(['precheck','postcheck','snapshot','rollback'].map(k=>read('docs/'+stem+'.'+k+'.sql')));
   const query=async(sql,options={})=>{const c=await pool.connect();try{if(options.readOnly)await c.query('begin read only');const r=await c.query(sql);if(options.readOnly)await c.query('commit');return Array.isArray(r)?[]:r.rows;}catch(e){await c.query('rollback');throw e;}finally{c.release();}};
   const run=(mode,rid)=>runMigrationPlan(prepareMigration({mode,version,runId:rid,root}),query,{saveSnapshot:async()=>{}});
@@ -105,8 +111,8 @@ test('ties similar db: plan, dry-run, apply, who is found and who never is, perm
 
   allYes((await pool.query(precheck)).rows,['recent migrations','hidden rows','full_app rows']);
   const before=(await pool.query(snapshot)).rows;
-  await run('dry-run','1');assert.deepEqual((await pool.query(snapshot)).rows,before,'dry-run은 아무것도 남기지 않는다');
-  await run('apply','2');allYes((await pool.query(postcheck)).rows,['hidden rows']);
+  assert.equal((await run('dry-run','1')).ok,true);assert.deepEqual((await pool.query(snapshot)).rows,before,'dry-run은 아무것도 남기지 않는다');
+  assert.equal((await run('apply','2')).ok,true);allYes((await pool.query(postcheck)).rows,['hidden rows']);
 
   // 겹치는 것만. 안 나와야 할 것은 하나도 없다.
   const got=await ask('note',NOTE(1)),want=['note:'+NOTE(2),'note:'+NOTE(4),'note:'+NOTE(14),'org_record:'+REC(1),'meeting:'+MEETING_A,'document:'+DOC(1),'reading:'+READ(1)];
@@ -164,6 +170,6 @@ test('ties similar db: plan, dry-run, apply, who is found and who never is, perm
   await assert.rejects(pool.query(rollbackSQL),/meeting rows exist/);await pool.query('rollback');
   await pool.query('delete from public.app_note_related_hidden');await pool.query(rollbackSQL);
   assert.deepEqual((await pool.query(snapshot)).rows,before);
-  await run('apply','3');allYes((await pool.query(postcheck)).rows,['hidden rows']);
+  assert.equal((await run('apply','3')).ok,true);allYes((await pool.query(postcheck)).rows,['hidden rows']);
  }finally{if(pool)await closePool(pool);await cluster.stop();}
 });
