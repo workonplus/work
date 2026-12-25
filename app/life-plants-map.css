@@ -1,0 +1,43 @@
+/* 생활 › 식물의 장소 그림(요청 4187, 확정 docs/design/approved/plants.md B①): 바탕 칸과 식물 점. 자리는 판에 대한 비율이라 폭이 바뀌어도 같은 곳이다. 틀은 life.css .lw 그대로. */
+#appView .lw button.lpm-right{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
+.lpm-add > .lpm-right{ margin-left:auto; }
+#appView .lw .lpm-add button.row-act{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); white-space:nowrap; }
+.lpm{ padding:var(--ds-gap-bar); }
+.lpm-stage{ position:relative; box-sizing:border-box; width:min(100%,calc(68dvh * var(--lpm-w) / var(--lpm-h))); aspect-ratio:var(--lpm-w) / var(--lpm-h); border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); outline:var(--ds-line-width) solid var(--ds-line); -webkit-touch-callout:none; user-select:none; }
+.lpm-stage[data-lpm-editing]{ outline-color:var(--kptu-primary); }
+/* 바탕 칸: 옅은 채움과 가는 선(.lpm-art). 이름은 화면 글자 크기 그대로라 좁은 폰에서도 읽힌다. */
+.lpm-shape,#appView .lw button.lpm-shape{ position:absolute; box-sizing:border-box; display:flex; align-items:flex-start; justify-content:center; min-width:0; padding:var(--ds-chip-mark-gap); color:var(--ds-note-ink,var(--kptu-ink)); font-size:var(--ds-text-meta); line-height:1.2; text-align:center; }
+.lpm-shape::after{ content:none; }
+.lpm-art{ position:absolute; inset:0; box-sizing:border-box; width:100%; height:100%; border:var(--ds-line-width) solid transparent; border-radius:var(--ds-radius-control); }
+svg.lpm-art{ border:0; }
+.lpm-shape[data-look="rect"] > .lpm-art{ border-radius:var(--ds-chip-radius); }
+.lpm-shape[data-look="ellipse"] > .lpm-art{ border-radius:50%; }
+#appView .lw .lpm-shape:is([data-look="ellipse"],[data-look="art"],[data-kind="label"]){ align-items:center; }
+#appView .lw .lpm-shape[data-kind="label"]{ color:var(--kptu-muted); }
+.lpm-tx{ position:relative; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#appView .lw button.lpm-shape[aria-pressed="true"]{ z-index:1; outline:none; cursor:move; touch-action:none; }
+.lpm-shape[aria-pressed="true"] > .lpm-art{ outline:var(--ds-chip-mark-h) solid var(--kptu-primary); }
+.lpm-grip{ position:absolute; right:calc(var(--ds-row-icon) / -2); bottom:calc(var(--ds-row-icon) / -2); width:var(--ds-row-icon); height:var(--ds-row-icon); cursor:nwse-resize; touch-action:none; }
+.lpm-grip::after{ content:''; position:absolute; inset:calc(var(--ds-row-icon) / 3); border-radius:50%; background:var(--kptu-primary); }
+/* 식물 점: 자리 = 동그라미 가운데 */
+.lpm-pin,#appView .lw button.lpm-pin{ position:absolute; z-index:2; display:flex; flex-direction:column; align-items:center; min-width:0; padding:0; transform:translate(-50%,calc(var(--ds-row-icon) / -2)); cursor:grab; -webkit-touch-callout:none; }
+.lpm-dot{ box-sizing:border-box; flex:none; display:flex; align-items:center; justify-content:center; width:var(--ds-row-icon); height:var(--ds-row-icon); border:var(--ds-chip-mark-h) solid var(--kptu-muted); border-radius:50%; background:var(--kptu-surface); color:var(--kptu-ink); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); line-height:1; }
+.lpm-no{ padding:0 var(--ds-chip-mark-gap); border-radius:var(--ds-tag-radius); background:color-mix(in srgb,var(--kptu-surface) 80%,transparent); color:var(--kptu-ink); font-size:var(--ds-tab-text); font-weight:var(--ds-weight-regular); line-height:1.2; white-space:nowrap; }
+.lpm-no:empty{ display:none; }
+#appView .lw button.lpm-pin:is(:hover,:focus-visible){ z-index:3; }
+#appView .lw button:is(.lpm-pin,.lpm-rest):focus-visible{ outline:none; }
+:is(.lpm-pin,.lpm-rest):focus-visible .lpm-dot,.lpm-pin.is-on .lpm-dot,:is(.lpm-pin,.lpm-rest).is-held .lpm-dot{ outline:var(--ds-chip-mark-h) solid var(--kptu-primary); outline-offset:1px; }
+.lpm-pin.is-drag,#appView .lw button.lpm-pin.is-drag{ z-index:4; opacity:.85; cursor:grabbing; pointer-events:none; }
+.lpm-pin[hidden]{ display:none; }
+#appView .lw .lpm-stage[data-lpm-editing] .lpm-pin{ opacity:.35; pointer-events:none; }
+.lpm-sec{ margin-top:var(--ds-gap-bar); }
+.lpm-tray{ display:flex; flex-wrap:wrap; gap:var(--ds-gap-pane); }
+.lpm-pin::after,.lpm-rest::after{ content:none; }
+#appView .lw button.lpm-rest{ display:inline-flex; align-items:center; gap:var(--ds-chip-row-gap); max-width:100%; padding:0; color:var(--kptu-ink); font-size:var(--ds-text-meta); cursor:grab; -webkit-touch-callout:none; user-select:none; }
+.lpm-tools{ padding:0; }
+#appView .lw .lpm-tools input[type="text"]{ flex:1 1 0; box-sizing:border-box; min-width:0; height:var(--ds-compact-height); min-height:0; margin:0; padding:0 var(--ds-chip-mark-gap); border:0; border-bottom:var(--ds-line-width) solid var(--ds-line); border-radius:0; background:transparent; box-shadow:none; color:var(--kptu-ink); }
+#appView .lw .lpm-tools button.row-act{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); white-space:nowrap; }
+#appView .lw .lpm-tools button.lpm-del{ color:var(--kptu-danger); }
+.lpm-brief{ display:flex; gap:var(--ds-gap-pane); padding:var(--ds-gap-bar) 0; }
+.lpm-brief > .lw-pic{ flex:none; width:25%; }
+.lpm-brief > div{ flex:1 1 0; min-width:0; }
