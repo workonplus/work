@@ -205,9 +205,10 @@ details.more[open]>summary{margin-bottom:4px}
 .detail-head b{font-size:var(--ds-text-head)}
 .detail-body{padding:0 12px 16px;display:flex;flex-direction:column;gap:10px}
 .cal-head{display:flex;align-items:center;gap:6px}
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;font-size:var(--ds-tab-text)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(6,38px);gap:2px;font-size:var(--ds-tab-text)}
+.cal-head b{display:inline-block;width:7.5em;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cal .wd{text-align:center;color:var(--kptu-faint)}
-.cal .cd{min-height:38px;border-radius:4px;background:var(--kptu-surface-subtle);padding:2px 3px;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
+.cal .cd{min-height:0;overflow:hidden;border-radius:4px;background:var(--kptu-surface-subtle);padding:2px 3px;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
 .cal button.cd{cursor:pointer;font:inherit;text-align:left}
 .cal .cd.out{opacity:.35}.cal .cd.fut{background:none;border:1px dashed var(--kptu-border)}
 .cal .cd.on{background:var(--hc-soft)}
@@ -532,9 +533,9 @@ function mealBand(kcal, base) {
 }
 const mealLegend = '<div class="mlg" data-hv-meal-legend><span class="mlg-c"><i class="mb-down1"></i><i class="mb-down2"></i><i class="mb-down3"></i>감량</span><span class="mlg-c"><i class="mb-keep"></i>유지</span><span class="mlg-c"><i class="mb-up1"></i><i class="mb-up2"></i><i class="mb-up3"></i>증가</span></div>';
 function calHtml(h) {
-  const first = S.month + '-01', last = add(S.month === '2026-12' ? '2027-01-01' : '2026-12-01', -1);
+  const first = S.month + '-01';
   let x = '<div class="cal">' + WD.map(w => `<span class="wd">${w}</span>`).join('');
-  for (let d = weekStart(first); d <= add(weekStart(last),6); d = add(d,1)) {
+  for (const d of range(weekStart(first), 42)) { // 늘 여섯 주 자리(2026-12-25, 요청 5175: 달을 넘겨도 ‹ › 가 제자리)
     const val = ({meal: () => MEAL[d] && k1(MEAL[d][0]), drink: () => DRINK[d] && DL[DRINK[d]], distance: () => RUN[d] && RUN[d].km + 'km', sets: () => SETS[d] && '○', check: () => h.goal ? STEPS[d] != null && k1(STEPS[d]) : STRETCH.has(d) && '✓'}[h.shape] || (() => ''))();
     if (h.shape === 'drink' || h.shape === 'sets' || h.shape === 'read') { const tap = h.shape !== 'read' && d <= TODAY && d.slice(0,7) === S.month ? ` data-${h.shape === 'drink' ? 'dd' : 'sd'}="${d}"` : '', tag = tap ? 'button' : 'span';
       x += `<${tag}${tap ? ' type="button"' : ''}${tap} class="cd dc ${h.shape === 'drink' ? dlv(DRINK[d]) : (h.shape === 'read' ? STRETCH.has(d) : SETS[d]) ? 'on lv3' : ''}${d.slice(0,7)!==S.month?' out':''}${d>TODAY?' fut':''}${d===TODAY?' today':''}" style="height:auto;align-items:flex-start;justify-content:flex-start"><span style="color:inherit">${+d.slice(8)}</span></${tag}>`; continue; }

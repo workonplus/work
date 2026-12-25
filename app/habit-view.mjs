@@ -135,7 +135,7 @@ function walkSource(H) {
 // 걷기 달력 아래: 이 달 합계·하루 평균.
 function walkMonth(H, month) {
   const v = Object.keys(H.WALK).filter(d => d.slice(0, 7) === month && H.STEPS[d] != null).map(d => H.STEPS[d]), sum = v.reduce((a, b) => a + b, 0);
-  return v.length ? `<div class="hv-meta" data-walk-month>이 달 ${fmt(sum)}걸음 · 하루 평균 ${fmt(sum / v.length)}</div>` : '';
+  return `<div class="hv-meta" data-walk-month>${v.length ? `이 달 ${fmt(sum)}걸음 · 하루 평균 ${fmt(sum / v.length)}` : '이 달 기록 없음'}</div>`; // 줄 자리는 늘 있다(요청 5175)
 }
 function dayGrid(C, {hit, label, weeks = 4, due = () => false}) {
   let h = '<div class="hv-wg"><span></span>' + WD.map(x => `<span class="hv-h">${x}</span>`).join('') + '<span></span>';
@@ -243,10 +243,11 @@ export const cardsHtml = cards => `<ul class="hv-cards">${cards.join('')}</ul>`;
 const CAL_TAP = {drink: 'drink', sets: 'paint', read: 'paint'};
 // 세부 달력(그 달). 음주·무게·체크(칠하기)는 칸을 눌러 바로 바꾸고, 식사·거리·숫자 칸 습관은 칸을 누르면 그날 기록 칸(pick, 지금 동작 그대로).
 export function calHtml(track, H, month, today, picked = '') {
-  const first = `${month}-01`, next = `${+month.slice(5) === 12 ? +month.slice(0, 4) + 1 : month.slice(0, 4)}-${String(+month.slice(5) % 12 + 1).padStart(2, '0')}-01`, last = addDays(next, -1);
+  const first = `${month}-01`;
   const tap = CAL_TAP[H.kind], fields = Object.keys(track.fields || {}).length > 0, id = esc(track.id);
   let x = '<div class="hv-cal">' + WD.map(w => `<span class="hv-wd">${w}</span>`).join('');
-  for (let d = weekStartOf(first); d <= addDays(weekStartOf(last), 6); d = addDays(d, 1)) {
+  // 늘 여섯 주 자리(42칸): 달마다 주 수(4~6)가 달라도 창 높이가 같아 ‹ › 가 제자리에 있다(요청 5175). 남는 칸은 다음 달 날짜(흐린 칸).
+  for (const d of range(weekStartOf(first), 42)) {
     const inM = d.slice(0, 7) === month, live = inM && d <= today, cls = `${inM ? '' : ' hv-out'}${d > today ? ' hv-fut' : ''}${d === today ? ' hv-today' : ''}`;
     if (tap && !(H.kind === 'read' && fields)) {
       const on = H.kind === 'drink' ? dlv(H.DRINK[d]) : H.done.has(d) ? 'hv-on hv-lv3' : '';
