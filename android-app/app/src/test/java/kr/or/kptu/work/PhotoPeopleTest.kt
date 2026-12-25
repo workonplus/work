@@ -423,7 +423,7 @@ class PhotoPeopleTest {
     fun sessionSendsWithTheSignedInWorkspaceAndReportsRefusal() {
         val http = FakeHttp()
         val session = WidgetSession(http, MemoryVault()) { 1_000_000_000_000L }
-        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789") is WidgetSession.Outcome.Ok)
+        assertTrue(session.consume("abcDEF0123456789_-abcDEF0123456789", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") is WidgetSession.Outcome.Ok)
         http.sent.clear()
         val rows = listOf(PhotoPeopleRules.Placed(fresh(1, center()), "cluster", null, clusterC, null))
         val ok = session.people(PhotoPeopleRules.Ask("POST", PhotoPeopleRules.PREFER_IGNORE) { PhotoPeopleRules.FACES_URL to PhotoPeopleRules.facesBody(it, rows) })

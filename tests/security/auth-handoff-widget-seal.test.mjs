@@ -199,3 +199,17 @@ test('지문 없는 요청은 지금처럼 되고, 기록에는 길 이름만 �
   assert.equal(text.includes(SUBJECT), false);
   assert.equal(text.includes(token), false);
 });
+
+test('확인 값을 낸 앱에는 지문 없는 봉인을 열어 주지 않는다(검사를 건너뛰는 길 없음), 한 번 쓰기 표도 그대로다', async () => {
+  const h = harness();
+  const { token } = await (await h.send({ action: 'widget_seal' })).json();
+  for (const verifier of [pair().verifier, '', null, 7]) {
+    const r = await h.send({ action: 'consume', token, verifier }, { auth: false });
+    assert.equal(r.status, 401);
+    assert.equal((await r.json()).error, 'invalid_handoff');
+  }
+  assert.equal(h.claims(), 0);
+  assert.equal(h.refreshes(), 0);
+  // 옛 앱(0.5.64까지)은 확인 값 칸을 보내지 않는다: 그대로 열린다.
+  assert.equal((await h.send({ action: 'consume', token }, { auth: false })).status, 200);
+});

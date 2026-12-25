@@ -139,9 +139,12 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
     // 세 번째 load(이동·새로고침·다시 열어 쓰기)나 두 번째 준비 신호(안쪽 문서가 다시 만들어짐)면 바로 닫는다.
     // 두 번째 load가 써 넣은 문서의 것인지는 host에만 넘긴 MessagePort의 'drawn'으로 안다. 써 넣은 문서가 자기 load 전에 이동하면
     // 'drawn'이 오지 않으므로 DRAWN_WAIT_MS 뒤에 닫는다. 창 message로 오는 신호는 안쪽 HTML이 흉내 낼 수 있어 쓰지 않는다.
-    let loads = 0, readies = 0, drawn = false, port = null, drawnTimer = 0;
+    // 같은 port의 'leaving'(문서가 떠나려는 순간)이 오면 load를 기다리지 않고 바로 닫는다 — 끝나지 않는 주소는 load가 오지 않는다(이슈 4945번 ②).
+    // 앱 화면 자체가 움직이려 할 때(새로고침·앱의 전화 링크)도 안쪽 문서에 beforeunload가 난다. 그것은 문서의 이동이 아니라서 세지 않는다(안쪽 문서는 앱 화면을 움직일 수 없다).
+    let loads = 0, readies = 0, drawn = false, port = null, drawnTimer = 0, pageMoving = false, pageTimer = 0;
     const view = frame;
-    const stopWaiting = () => { window.removeEventListener('message', onReady); clearTimeout(drawnTimer); port?.close(); };
+    const onPageMove = () => { pageMoving = true; clearTimeout(pageTimer); pageTimer = setTimeout(() => { pageMoving = false; }, 1000); };
+    const stopWaiting = () => { window.removeEventListener('message', onReady); window.removeEventListener('beforeunload', onPageMove); clearTimeout(drawnTimer); clearTimeout(pageTimer); port?.close(); };
     // 부모 화면이 칸막이를 옮겨 붙이면(폴드 펼침·창 폭: 노트 상세 칸이 두 칸 ↔ 한 화면 자리로 옮겨 감, 요청 4945번) 브라우저는 iframe 창을 버리고 새 창으로
     // 다시 불러온다. 이것은 문서의 이동이 아니라서, 새 칸막이로 처음 HTML을 다시 그린다. 창 객체(WindowProxy)는 안쪽 문서가 어디로 이동해도 같고
     // 부모 DOM에서 떼었다 붙일 때만 바뀐다. 안쪽 문서(고유 origin)는 부모 DOM에 손댈 수 없어 이 판정을 만들어 낼 수 없다.
@@ -170,14 +173,14 @@ export function mountHtmlFrame(host, html, {title = 'ChatGPT HTML', showTitle = 
       if (++readies > 1) return leave();
       const channel = new MessageChannel();
       port = channel.port1;
-      // {type:'drawn'} 한 번만 인정한다.
       port.onmessage = ({data}) => {
-        if (data?.type !== 'drawn') return;
-        drawn = true; clearTimeout(drawnTimer); port.close();
+        if (data?.type === 'leaving' && !pageMoving) return leave();
+        if (data?.type === 'drawn') { drawn = true; clearTimeout(drawnTimer); }
       };
       view.contentWindow.postMessage({type: 'web2-html-frame', html: doc}, '*', [channel.port2]);
     };
     window.addEventListener('message', onReady);
+    window.addEventListener('beforeunload', onPageMove);
     stopWaitingNow = stopWaiting;
     frame.src = FRAME_HOST_URL;
     frames.add(frame);

@@ -59,8 +59,8 @@ import java.time.LocalDate
  * 화면은 모두 workonplus.com/work/app/ 웹이다(0.5.16까지 bokdoong.com, DOMAIN-workonplus). 앱은 시스템 바 색, 뒤로가기, 로그인 복귀, 바깥 링크, 파일 선택만 맡는다.
  * 단계 ②: 다른 앱의 [공유]로 받은 것을 메모리에 들고 웹 바구니 확인 줄로 넘긴다(ShareIntake, 폰에 저장하지 않음).
  * 앱은 웹 화면의 토큰·업무 데이터를 따로 저장하지 않는다. 로그인은 브라우저 탭에서 하고 기존 handoff로 돌아온다.
- * 단계 ③: 홈 화면 위젯은 따로 로그인한 위젯 세션(WidgetSession)을 쓴다. 위젯 로그인 표시가 있을 때만 앱이 handoff를 직접 받고,
- * 없으면 지금처럼 웹 화면으로 넘긴다(설계 docs/design/phone-widget-auth.md 3절). 위젯 토큰은 WebView에 넘기지 않는다.
+ * 단계 ③: 홈 화면 위젯은 따로 로그인한 위젯 세션(WidgetSession)을 쓴다. 위젯 로그인이 연 창에서 돌아온 것(번호로 앎)만 앱이 직접 받고,
+ * 그 밖은 지금처럼 웹 화면으로 넘긴다(설계 docs/design/phone-widget-auth.md 3·22절). 위젯 토큰은 WebView에 넘기지 않는다.
  */
 class MainActivity : ComponentActivity() {
     private lateinit var root: LinearLayout
@@ -629,10 +629,12 @@ class MainActivity : ComponentActivity() {
         }
         val data = intent?.data?.toString()
         if (ShellRules.isAppReturn(data)) {
-            // 위젯 로그인 표시(메모리, 10분·한 번)가 살아 있을 때만 앱이 직접 받는다. 캘린더 연결 복귀(google=)는 건드리지 않는다.
-            val handoff = ShellRules.queryValue(data, "handoff")
-            if (handoff != null && WidgetHub.session(this).takeLogin()) {
-                finishWidgetLogin(handoff)
+            // 위젯 로그인이 연 구글 창에서 돌아온 것(번호 앞말)만 앱이 받는다. 웹 로그인·캘린더 연결(google=) 복귀는 아래에서 웹으로 넘긴다.
+            val id = ShellRules.queryValue(data, "reason")
+            if (WidgetRules.isLoginId(id)) {
+                val session = WidgetHub.session(this)
+                // 지금 기다리는 로그인이 아니면(이미 끝났거나 앞에 연 창) 아무것도 하지 않는다. 확인 값은 한 번만 꺼낸다.
+                if (session.expectsLogin(id)) finishWidgetTab(ShellRules.queryValue(data, "handoff").orEmpty(), session.takeLogin())
                 if (!ShellRules.isInternalApp(webView.url)) load(ShellRules.HOME, "signin")
                 return
             }
@@ -716,7 +718,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * 위젯 [로그인] 줄 → WidgetLoginActivity가 표시를 세운 뒤 여기로 온다. 표시가 없으면(밖에서 보낸 동작) 아무것도 열지 않는다.
-     * 1) 웹2 화면이 로그인돼 있으면(widget:ready) 그 화면에 widget:mint를 보내 위젯 전용 새 세션의 봉인을 받는다(구글 화면 없음).
+     * 1) 웹2 화면이 로그인돼 있으면(widget:ready) 그 화면에 widget:mint:<확인 값의 지문>을 보내 위젯 전용 새 세션의 봉인을 받는다(구글 화면 없음).
      * 2) 웹 화면이 로그아웃이거나(로그인 화면으로 감) 정해진 시간 안에 봉인이 안 오면 구글 로그인 탭을 연다(대체 길).
      */
     private fun startWidgetLogin() {
@@ -740,8 +742,13 @@ class MainActivity : ComponentActivity() {
 
     private fun askMint(reply: JavaScriptReplyProxy) {
         if (!onWidgetAuto(WidgetLoginFlow.Event.WEB_READY)) return
+        val proof = WidgetHub.session(this).newProof()
+        if (proof == null) {
+            onWidgetAuto(WidgetLoginFlow.Event.MINT_FAILED)
+            return
+        }
         try {
-            reply.postMessage("widget:mint")
+            reply.postMessage("widget:mint:" + proof.challenge)
             ui.removeCallbacks(widgetTimeout)
             ui.postDelayed(widgetTimeout, MINT_WAIT_MS)
         } catch (_: Exception) {
@@ -781,21 +788,32 @@ class MainActivity : ComponentActivity() {
         if (!WidgetHub.session(this).loginPending()) return
         if (resumed) {
             widgetTabWanted = false
+            val proof = WidgetHub.session(this).newProof() ?: return
             Toast.makeText(this, "위젯 로그인: 구글 로그인 창을 엽니다", Toast.LENGTH_SHORT).show()
-            openTab(Uri.parse(WidgetRules.LOGIN_URL))
+            openTab(Uri.parse(WidgetRules.loginUrl(proof)))
         } else {
             widgetTabWanted = true
         }
     }
 
     /**
-     * 위젯용 handoff를 앱이 직접 consume한다(Origin: 웹2 주소 ShellRules.WEB2_HOST). 결과만 짧게 알리고 토큰은 보이지 않는다.
-     * fallbackOnFail: 자동 로그인(웹 화면이 만든 봉인)이 실패하면 표시를 다시 세우고 구글 로그인 탭(대체 길)으로 간다.
+     * 자동 로그인: 웹 화면이 만든 봉인을 앱이 확인 값과 함께 직접 consume한다(Origin: 웹2 주소 ShellRules.WEB2_HOST).
+     * 실패하면 표시를 다시 세우고 구글 로그인 탭(대체 길)으로 간다.
      */
-    private fun finishWidgetLogin(handoff: String, fallbackOnFail: Boolean = false) {
+    private fun finishWidgetLogin(handoff: String, verifier: String) =
+        finishWidget(fallbackOnFail = true) { it.consume(handoff, verifier) }
+
+    /** 구글 창에서 돌아온 코드를 확인 값과 함께 낸다. 확인 값이 없으면(앱이 그사이 꺼졌다 켜짐) 받지 않고 다시 누르라고 알린다. */
+    private fun finishWidgetTab(code: String, verifier: String?) =
+        finishWidget(fallbackOnFail = false) {
+            if (verifier == null) WidgetSession.Outcome.Failed("no_verifier") else it.exchange(code, verifier)
+        }
+
+    /** 위젯 로그인을 뒤 스레드에서 마친다. 결과만 짧게 알리고 토큰은 보이지 않는다. */
+    private fun finishWidget(fallbackOnFail: Boolean, login: (WidgetSession) -> WidgetSession.Outcome<Unit>) {
         val app = applicationContext
         Thread {
-            val ok = WidgetHub.session(app).consume(handoff) is WidgetSession.Outcome.Ok
+            val ok = login(WidgetHub.session(app)) is WidgetSession.Outcome.Ok
             HomeWidgets.signedInChanged(app, WidgetHub.session(app).signedIn())
             runOnUiThread {
                 if (!alive) return@runOnUiThread
@@ -812,7 +830,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * S67-38(명진 결정 11/14 ①: 위젯 로그인 없어도 앱 로그인으로 뒤에서 끝까지): 웹이 up:login을 보내면 위젯 자동 로그인(12절)과 같은 길로 세션을 만든다.
-     * 앱이 표시(10분·한 번)를 세우고 로그인된 웹 화면에 widget:mint → 웹이 자기 접근 토큰으로 widget_seal 봉인만 받아 widget:handoff → 앱이 consume.
+     * 앱이 표시(10분·한 번)를 세우고 로그인된 웹 화면에 widget:mint:<지문> → 웹이 자기 접근 토큰으로 widget_seal 봉인만 받아 widget:handoff → 앱이 확인 값과 함께 consume.
      * 다리에는 토큰을 싣지 않는다. 실패·시간 초과면 구글 탭을 열지 않고 up:ack login 실패만 알린다(웹은 지금 길, 화면 안 올리기).
      * 이미 위젯 로그인이 있으면 바로 성공. 다른 위젯 로그인이 진행 중이면 기다리지 않고 실패(busy).
      */
@@ -885,11 +903,11 @@ class MainActivity : ComponentActivity() {
     }
 
     /** up:login이 받은 봉인을 consume한다(토스트 없음). 되면 멈춰 있던 묶음(로그인 풀림 등)을 다시 건다. */
-    private fun finishUploadLogin(handoff: String) {
+    private fun finishUploadLogin(handoff: String, verifier: String) {
         val app = applicationContext
         val quiet = quietLogin
         Thread {
-            val ok = WidgetHub.session(app).consume(handoff, quiet) is WidgetSession.Outcome.Ok
+            val ok = WidgetHub.session(app).consume(handoff, verifier, quiet) is WidgetSession.Outcome.Ok
             HomeWidgets.signedInChanged(app, WidgetHub.session(app).signedIn())
             if (ok) WidgetGuard.run { BackUpload.resume(app) }
             runOnUiThread {
@@ -903,11 +921,12 @@ class MainActivity : ComponentActivity() {
     /** 웹 프로필의 [위젯 로그아웃] 줄(phone-widget-line.js)과 주고받는다. 허용 Origin 최상위 화면만 이 다리를 본다. */
     private fun onWidgetMessage(data: String, reply: JavaScriptReplyProxy) {
         if (data.startsWith("widget:handoff:")) {
-            // 로그인된 웹2 화면이 위젯 전용 새 세션의 봉인을 보냈다. 표시(10분·한 번)가 살아 있을 때만 앱이 consume한다.
+            // 로그인된 웹2 화면이 위젯 전용 새 세션의 봉인을 보냈다. 확인 값(10분·한 번)이 살아 있을 때만 앱이 consume한다.
             val handoff = data.substring("widget:handoff:".length)
-            if (widgetAuto == WidgetLoginFlow.Step.MINTING && WidgetRules.isHandoff(handoff) && WidgetHub.session(this).takeLogin()) {
+            if (widgetAuto == WidgetLoginFlow.Step.MINTING && WidgetRules.isHandoff(handoff)) {
+                val verifier = WidgetHub.session(this).takeLogin() ?: return
                 onWidgetAuto(WidgetLoginFlow.Event.HANDOFF)
-                if (uploadLogin) finishUploadLogin(handoff) else finishWidgetLogin(handoff, fallbackOnFail = true)
+                if (uploadLogin) finishUploadLogin(handoff, verifier) else finishWidgetLogin(handoff, verifier)
             }
             return
         }

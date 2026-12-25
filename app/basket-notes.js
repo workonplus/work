@@ -1744,7 +1744,9 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   let fieldText = null;
   const textOf = row => (row ? {title:row.title ?? '', raw_text:row.raw_text ?? '', doc:JSON.stringify(row.doc ?? null)} : null);
   const sameText = (row, base) => !!row && !!base && (row.title ?? '') === base.title && (row.raw_text ?? '') === base.raw_text && JSON.stringify(row.doc ?? null) === base.doc;
-  const followBase = row => { if (fieldBase && sameText(row, fieldText) && Date.parse(row.updated_at) > Date.parse(fieldBase)) fieldBase = fieldBodyAt = row.updated_at; }; // 글이 같은 판이라 글의 판도 함께
+  // 요청 3669: 새 판인지는 시각만으로 못 가린다 — 노트 저장은 판을 기기 시계로, 사진 올리기는 서버 시계로 찍어, 기기 시계가 빠르면 사진이 올라간 새 판이 '옛 시각'이 되고
+  // 저장이 끝까지 '그사이 바뀌었어요'로 거절됐다. from = 읽기를 시작할 때의 기준 판: 그 뒤 기준이 안 바뀌었으면 읽은 판이 더 새것이다. 바뀌었으면(늦게 온 답) 전처럼 시각을 본다.
+  const followBase = (row, from) => { if (fieldBase && sameText(row, fieldText) && (from === fieldBase || Date.parse(row.updated_at) > Date.parse(fieldBase))) fieldBase = fieldBodyAt = row.updated_at; }; // 글이 같은 판이라 글의 판도 함께
   detail.addEventListener('focusin', e => { if (editing && e.target?.closest?.('.ProseMirror')) bodyCursor = true; });
   const fields = () => ({title: detail.querySelector('[data-note-title-input]')});
   // NRS1 읽던 자리(read-spot.js, 이슈 4824): [수정]은 읽던 문장에서 열리고, 취소하면 읽던 자리·저장하면 마지막에 고치던 자리로 돌아온다.
@@ -3026,11 +3028,11 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       }
       if (more && selected?.id === id) return out(batch.attachments);
       const reread = (async () => {
-        const row = await readNoteDoc(id, rt);
+        const from = fieldBase, row = await readNoteDoc(id, rt);
         if (row && selected?.id === id) {
           // The new file moved the note's version: the edit keeps its guard on that new version (the photo upload is this edit's own change) —
           // only when the text is still the edit's own (요청 3667: a text changed elsewhere meanwhile keeps the old guard, so the save stops).
-          followBase(row);
+          followBase(row, from);
           notes = notes.map(n => n.id === id ? row : n); selected = row; renderList(); paintMeta();
         }
         return row;
@@ -3106,10 +3108,10 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 저장 직전의 판: 이 편집 동안 사진이 올라가며(more=true는 노트를 다시 읽지 않는다) 서버 판이 바뀌었으면 그 판을 쓴다. 글(제목·본문·서식)이 다른 곳에서 바뀐 경우에는
   // 판을 옮기지 않아 그대로 '그사이 바뀌었어요'로 멈춘다(다른 사람이 실제로 고친 것은 덮어쓰지 않는다).
   async function syncBase(id) {
-    let row = null;
+    const from = fieldBase; let row = null;
     try { row = await readNoteDoc(id, rt); } catch {}
     if (!row || !selected || selected.id !== id || !fieldBase) return;
-    followBase(row); // 첨부·목록은 건드리지 않는다(올라가는 사진이 그때그때 맞춰 두고, 이 읽기는 그 사이 낡을 수 있다)
+    followBase(row, from); // 첨부·목록은 건드리지 않는다(올라가는 사진이 그때그때 맞춰 두고, 이 읽기는 그 사이 낡을 수 있다)
   }
   // 저장의 마지막 막음: 이 편집이 연 글의 판이 저장할 판과 같을 때만 보낸다(글을 못 받은 줄·옛 판 글로 연 편집이면 거절 — 서버의 새 글을 덮지 않게).
   const bodyGuard = version => { if (!fieldText || !fieldBodyAt || fieldBodyAt !== version) throw Object.assign(new Error('노트 글이 그사이 바뀌었거나 받지 못했어요. 다시 불러온 뒤 저장해 주세요.'), {code:'note_changed'}); };
@@ -3223,7 +3225,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
       const retry = error && !batch.blocked && batch.entries.some(entry => entry.kind !== 'success') ? () => sendNoteFiles(id, batch) : null;
       if (retry) for (const entry of batch.entries.filter(e => e.kind === 'error')) setUploadRetry(entry.file, retry);
       // The note is read again so the cards and the list show what the server stored, whatever happened to each file.
-      let row = null;
+      const from = fieldBase; let row = null;
       try { row = await readNoteDoc(id, rt); } catch {}
       if (!here()) return;
       if (row) {
@@ -3233,7 +3235,7 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
           selected = row;
           // These files moved the note's version: an edit open on it keeps its guard on that new version (the upload is its own change) —
           // only when the text is still the edit's own (요청 3667, followBase).
-          followBase(row);
+          followBase(row, from);
           if (!editing) paintRead(); paintMeta();
           if (bigFiles?.note_id === id) bigFiles.attachments = row.attachments || [];
         }
@@ -3253,14 +3255,14 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   // 글 속 자리를 맞추느라 글이 바뀌었으면(text) 열린 고치기의 기준 판은 그대로 둔다(그 고치기는 저장할 때 '그사이 바뀌었어요'로 멈춘다 — 덮어쓰지 않는다).
   // 목록을 아직 읽는 중이라(새 노트를 막 더함) 그 노트가 목록에 없으면, 목록 읽기가 끝난 뒤 한 번 더 읽는다(lateSent — 먼저 읽은 목록이 올리기 전 모습일 수 있다).
   async function rereadSent(id, text) {
-    const owner = scope();
+    const owner = scope(), from = fieldBase;
     let row = null;
     try { row = await readNoteDoc(id, rt); } catch {}
     if (!row || owner !== scope()) return;
     notes = notes.map(n => n.id === id ? row : n); renderList();
     if (selected?.id === id) {
       selected = row;
-      if (!text) followBase(row);
+      if (!text) followBase(row, from);
       if (!editing) paintRead(); paintMeta();
       if (bigFiles?.note_id === id) bigFiles.attachments = row.attachments || [];
     }

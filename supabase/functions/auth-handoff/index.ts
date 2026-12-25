@@ -149,6 +149,8 @@ Deno.serve(async req=>{
          p.exp<=now||p.iat>now+60000||p.exp<=p.iat||p.exp-p.iat>TTL||p.exp>now+TTL)
         return fail('invalid_handoff',401);
       // 확인 값은 한 번 쓰기 표에 적기 전에 본다. 틀리면 표를 건드리지 않는다.
+      // 확인 값을 낸 앱에는 지문 없는 봉인을 열어 주지 않는다(검사를 건너뛰는 길이 없게). 옛 앱은 확인 값을 내지 않는다.
+      if(!bound&&body.verifier!==undefined) return fail('invalid_handoff',401);
       if(bound){
         if(typeof p.ch!=='string'||!CHALLENGE.test(p.ch)||typeof body.verifier!=='string'||!VERIFIER.test(body.verifier)||
            !sameText(await fingerprint(body.verifier),p.ch)) return fail('invalid_handoff',401);

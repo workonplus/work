@@ -99,6 +99,15 @@ test('코드와 번호는 요청 없이 우리 앱의 정해진 두 칸으로 �
   }
 });
 
+test('폰 앱 위젯이 연 구글 창: 위젯 번호와 코드를 봉인 없이 그대로 앱에 넘긴다', async () => {
+  const code = '3f0c1a52-8d1e-4f6b-9a77-0c5d2e9b1a34', lr = 'widget-' + 'aB3_-'.repeat(4) + 'zz';
+  const b = browser(`${callback}&lr=${lr}&code=${code}`, () => { throw new Error('unexpected network'); });
+  vm.runInContext(bridge, b.ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(b.requests(), 0);
+  assert.equal(b.location.href, `intent://auth?handoff=${code}&reason=${lr}#Intent;scheme=kptuwork;package=kr.or.kptu.work;end`);
+});
+
 test('다리는 앱으로 돌려보내는 페이지에서만 돈다', () => {
   for (const suffix of ['?native=android#access_token=synthetic-access&refresh_token=synthetic-refresh', '?native=android&code=3f0c1a52-8d1e-4f6b-9a77-0c5d2e9b1a34&lr=abcdefgh01']) {
     const b = browser('https://desk.bokdoong.com/work/app/' + suffix, () => { throw new Error('unexpected network'); });
