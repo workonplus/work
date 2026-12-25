@@ -28,14 +28,24 @@ export async function readMind(rt = window.KPTURuntime) {
 }
 export const addRow = async (name, row, rt = window.KPTURuntime) => one(await write(rt, T(name), 'POST', {...row, workspace_id: wsId(rt)}));
 export const editRow = async (name, id, patch, rt = window.KPTURuntime) => one(await write(rt, `${T(name)}?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}`, 'PATCH', patch));
+// 되돌리기 전용(예시 숨긴 줄): 아직 글이 빈 줄일 때만 전 글로 돌리거나(body) 그 줄을 뺀다(body 없음). 그사이 바뀌었거나 없어졌으면 서버 줄을 건드리지 않고 null.
+export async function unhideRow(id, body = null, rt = window.KPTURuntime) {
+  const at = `${T('texts')}?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}&body=is.null`;
+  const got = await (body == null ? write(rt, at, 'DELETE') : write(rt, at, 'PATCH', {body}));
+  return Array.isArray(got) && got.length === 1 ? got[0] : null;
+}
+// 넣으려는 줄이 서버에 이미 있음(다른 기기에서 먼저 씀).
+export const mindExists = error => Number(error?.status) === 409 || /23505|duplicate key/i.test(`${error?.code || ''} ${error?.message || ''}`);
 export async function dropRow(name, id, rt = window.KPTURuntime) { one(await write(rt, `${T(name)}?id=eq.${enc(id)}&workspace_id=eq.${enc(wsId(rt))}`, 'DELETE')); }
 // 오늘 마음: 하루 한 줄. 있으면 고치고 없으면 넣는다(서버가 작업공간·날짜 칸 고치기를 막아 합쳐 넣기를 쓰지 않는다).
 export async function saveMood(row, rt = window.KPTURuntime) {
   const at = `${T('moods')}?workspace_id=eq.${enc(wsId(rt))}&day=eq.${enc(row.day)}`;
   const got = await write(rt, at, 'PATCH', {words: row.words, line: row.line, updated_at: new Date().toISOString()});
   if (Array.isArray(got) && got.length === 1) return got[0];
-  return one(await write(rt, T('moods'), 'POST', {...row, workspace_id: wsId(rt)}));
+  return addMood(row, rt);
 }
+// 지난 날 되돌리기: 넣기만 한다. 그날 줄이 이미 있으면 서버가 거절한다(mindExists) — 덮지 않는다.
+export const addMood = async (row, rt = window.KPTURuntime) => one(await write(rt, T('moods'), 'POST', {...row, workspace_id: wsId(rt)}));
 // 적은 날 하나 지우기(이 표는 날짜가 열쇠다).
 export async function dropMood(day, rt = window.KPTURuntime) { one(await write(rt, `${T('moods')}?workspace_id=eq.${enc(wsId(rt))}&day=eq.${enc(day)}`, 'DELETE')); }
 // 알림 켬(설정 한 줄, 기본 꺼짐). 표가 아직 없으면 null. 줄이 없으면 false.

@@ -198,3 +198,99 @@ for (const [width, height] of [sizes[0], sizes[3]]) test(`폭 ${width}: 내 구�
   await act(layer(page), 'ln-unkeep').click(); await expect.poll(() => srv.state.texts.some(t => t.kind === 'line')).toBe(false);
   expect(errors).toEqual([]);
 });
+
+// ── 되돌리기는 그사이 바뀐 줄을 덮지도 지우지도 않는다(PR #5234 검토에서 찾은 것). ──
+const ctrlZ = page => page.evaluate(() => { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true })); });
+const TODAY = '2026-10-06', kindOf = (srv, kind) => srv.state.texts.filter(t => t.kind === kind);
+const addWord = async (page, text) => { const sheet = page.locator('#mindWordSheet'); await act(layer(page), 'w-edit', '').click(); await sheet.locator('#mindWord').fill(text); await sheet.locator('[data-mind-sheet="save"]').click(); await expect(sheet).toHaveCount(0); };
+const dropToday = async page => { await act(home(page), 'open', 'moods').click(); await act(layer(page), 'md-open', TODAY).click(); await act(layer(page), 'md-del').click(); await expect(act(layer(page), 'md-open', TODAY)).toHaveCount(0); await expect(undo(page)).toBeVisible(); };
+
+for (const [width, height] of [sizes[0], sizes[3]]) test(`폭 ${width}: 오늘 마음 삭제 → 새로 저장 → Ctrl+Z 여도 새 글이 그대로 남는다`, async ({ page }) => {
+  const { srv, errors } = await openMind(page, { width, height, ...SEED() });
+  await dropToday(page); await back(page);
+  await act(home(page), 'mood-w', 'proud').click(); await home(page).locator('[data-mind-bind="mood"]').fill('가짜 새 줄'); await act(home(page), 'mood-save').click();
+  await expect(page.getByText('적어 뒀어요')).toBeVisible();
+  await ctrlZ(page);
+  await expect(page.getByText('그날 새로 적은 것이 있어 되돌리지 않았어요')).toBeVisible();
+  expect(srv.state.moods.filter(m => m.day === TODAY)).toMatchObject([{ words: ['proud'], line: '가짜 새 줄' }]);
+  await expect(home(page).locator('[data-mind-bind="mood"]')).toHaveValue('가짜 새 줄');
+  expect(errors).toEqual([]);
+});
+
+test('오늘 마음: 지운 뒤 다른 기기에서 그날을 적었으면 되돌리기가 덮지 않고 그 글을 보인다', async ({ page }) => {
+  const { srv } = await openMind(page, SEED());
+  await dropToday(page);
+  srv.state.moods = [{ day: TODAY, words: ['low'], line: '가짜 다른 기기 줄' }, ...srv.state.moods];
+  await undo(page).click();
+  await expect(page.getByText('다른 곳에서 바뀌어 되돌리지 않았어요')).toBeVisible();
+  expect(srv.state.moods.filter(m => m.day === TODAY)).toMatchObject([{ words: ['low'], line: '가짜 다른 기기 줄' }]);
+  await expect(act(layer(page), 'md-open', TODAY)).toContainText('가짜 다른 기기 줄');
+});
+
+test('오늘 마음: 지우기가 서버에 늦게 닿는 동안 새로 저장해도 새 글이 지워지지 않는다', async ({ page }) => {
+  const { srv } = await openMind(page, SEED());
+  let go; const held = new Promise(done => { go = done; });
+  await page.route(/app_mind_moods/, async r => { if (r.request().method() === 'DELETE') await held; await r.fallback(); });
+  await act(home(page), 'open', 'moods').click(); await act(layer(page), 'md-open', TODAY).click(); await act(layer(page), 'md-del').click();
+  await expect(act(layer(page), 'md-open', TODAY)).toHaveCount(0);
+  await back(page);
+  await act(home(page), 'mood-w', 'proud').click(); await act(home(page), 'mood-save').click();
+  await expect(home(page).locator('[data-mind-saved]')).toHaveText('적어 둠');
+  go();
+  await expect(page.getByText('적어 뒀어요')).toBeVisible();
+  expect(srv.state.moods.filter(m => m.day === TODAY)).toMatchObject([{ words: ['proud'] }]);
+});
+
+test('낱말: 기본 낱말·내 낱말을 지우고 같은 낱말을 새로 더한 뒤 되돌려도 둘이 되지 않고, 이미 있는 낱말은 안내한다', async ({ page }) => {
+  const { srv } = await openMind(page, {});
+  await act(home(page), 'open', 'words').click();
+  await act(layer(page), 'w-del', 'calm').click(); await expect(undo(page)).toBeVisible();
+  await addWord(page, '차분함'); await expect.poll(() => kindOf(srv, 'word').length).toBe(2);
+  await ctrlZ(page);
+  await expect(page.getByText('이미 있는 낱말이에요')).toBeVisible();
+  expect(kindOf(srv, 'word').map(t => [t.slot, t.body]).sort()).toEqual([[0, null], [null, '차분함']].sort());
+  await expect(act(layer(page), 'w-edit', 'calm')).toHaveCount(1);
+  // 새로 더한 것을 지우면 정말 사라진다(뒤에 숨은 같은 낱말이 없음)
+  await act(layer(page), 'w-del', 'calm').click(); await expect(act(layer(page), 'w-edit', 'calm')).toHaveCount(0);
+  // 내 낱말
+  await addWord(page, '든든함'); await expect.poll(() => kindOf(srv, 'word').length).toBe(2);
+  await act(layer(page), 'w-del', '든든함').click(); await expect.poll(() => kindOf(srv, 'word').length).toBe(1); await expect(undo(page)).toBeVisible();
+  await addWord(page, '든든함'); await expect.poll(() => kindOf(srv, 'word').length).toBe(2);
+  await ctrlZ(page);
+  await expect(page.getByText('이미 있는 낱말이에요')).toBeVisible();
+  expect(kindOf(srv, 'word').filter(t => t.body === '든든함')).toHaveLength(1);
+});
+
+test('낱말: 이미 있는 낱말을 저장하면 짧게 알리고 아무것도 넣지 않는다', async ({ page }) => {
+  const { srv } = await openMind(page, {});
+  await act(home(page), 'open', 'words').click(); await addWord(page, '피곤함');
+  await expect(page.getByText('이미 있는 낱말이에요')).toBeVisible();
+  expect(srv.writes()).toEqual([]);
+});
+
+test('말해보기: 지운 예시 자리가 다른 기기에서 바뀌었으면 되돌리기가 그 글을 덮거나 지우지 않는다', async ({ page }) => {
+  const { srv } = await openMind(page, {});
+  await act(home(page), 'open', 'practice').click();
+  const sheet = page.locator('#mindPhraseSheet'), first = act(layer(page), 'pr-edit', '0');
+  const hide = async () => { await first.click(); await sheet.locator('[data-mind-sheet="del"]').click(); await expect(undo(page)).toBeVisible(); };
+  const other = async body => { kindOf(srv, 'phrase').find(t => t.body == null).body = body; await undo(page).click(); await expect(page.getByText('다른 곳에서 바뀌어 되돌리지 않았어요')).toBeVisible(); await expect(layer(page).getByText(body)).toBeVisible(); };
+  // 고치지 않은 예시(되돌리기 = 숨긴 줄 빼기)
+  await hide(); await other('가짜 다른 기기 문장');
+  expect(kindOf(srv, 'phrase').map(t => t.body)).toEqual(['가짜 다른 기기 문장']);
+  // 고친 예시(되돌리기 = 전 글로)
+  await layer(page).getByText('가짜 다른 기기 문장').click(); await sheet.locator('[data-mind-sheet="del"]').click(); await expect(undo(page)).toBeVisible();
+  await other('가짜 또 바뀐 문장');
+  expect(kindOf(srv, 'phrase').map(t => t.body)).toEqual(['가짜 또 바뀐 문장']);
+});
+
+test('곁에 둘 말: 뺀 말을 다시 담은 뒤 되돌려도 하나만 남는다', async ({ page }) => {
+  const { srv } = await openMind(page, {});
+  await act(home(page), 'open', 'lines').click();
+  const keep = act(layer(page), 'ln-keep');
+  await keep.click(); await expect.poll(() => kindOf(srv, 'line').length).toBe(1);
+  await keep.click(); await expect.poll(() => kindOf(srv, 'line').length).toBe(0); await expect(undo(page)).toBeVisible();
+  await keep.click(); await expect.poll(() => kindOf(srv, 'line').length).toBe(1);
+  await ctrlZ(page);
+  await expect(page.getByText('이미 담은 말이에요')).toBeVisible();
+  expect(kindOf(srv, 'line')).toHaveLength(1); await expect(keep).toHaveAttribute('aria-pressed', 'true');
+});
