@@ -1,5 +1,5 @@
 // 돌아보기 보고서 화면(?view=review, 요청 4182·4878, 설계 docs/design/review-week-days.md, 눌러 본 모양 docs/design/prototypes/review-week-days/). #reviewView의 유일한 그리기 주인.
-// 들어오는 길: 메뉴 [생활] › [돌아보기]([생활]이 없으면 [일정] 아래)(늘 이번 주), 홈 '지난주·지난달 돌아보기' 줄, 노트 '돌아보기' 폴더의 노트(basket-notes.js openReportOf), 이 화면의 ‹ ›·[주|월|모음]. 뒤로가기 한 번 = 들어온 자리.
+// 들어오는 길: [노트] › 읽을 거리 제목 고르기 [돌아보기](늘 이번 주), 홈 '지난주·지난달 돌아보기' 줄, 노트 '돌아보기' 폴더의 노트(basket-notes.js openReportOf), 이 화면의 ‹ ›·[주|월|모음]. 뒤로가기 한 번 = 들어온 자리.
 // - 차례: 표지(사진·제목·부제) → 한눈에 보기(사진 달력, 날짜를 누르면 그 줄 아래 그날 돌아보기) → 하루하루(날짜순 제목·글·사진) → 테마 기사 → 마디·먹은 것·경기·빠진 것. 주·월 같은 한 부품.
 //   하루하루의 제목·글·사진은 달력 칸·그날 펼침과 같은 값(d:<날>:w·t, p:d:<날>)이라 한쪽을 고치면 다른 쪽도 바로 같다.
 // - 저장된 보고서는 노트 읽기 한 번으로 통째로 그린다(사진 칸은 크기를 먼저 잡고 그림만 나중에 채움).
@@ -996,7 +996,7 @@ window.KPTURouter?.on?.('review', () => {
   if (first && window.KPTUViewLoader?.justLoaded?.('review')) { first = false; adoptLayers(); writePlace(); return; } // 모듈을 불러오며 막 그린 첫 들어오기
   first = false; void enter();
 });
-// 이 화면 안에서 메뉴 [돌아보기]를 또 누르면 기록 칸이 하나 는다. 뒤로가기로 앞 칸에 오면 그 칸의 기간을 다시 그린다(라우터가 자리를 다 고쳐 쓴 다음에 본다).
+// 이 화면 안에서 제목 고르기 [돌아보기]를 또 누르면 기록 칸이 하나 는다. 뒤로가기로 앞 칸에 오면 그 칸의 기간을 다시 그린다(라우터가 자리를 다 고쳐 쓴 다음에 본다).
 window.addEventListener('resize', foldDay);
 // 다른 화면으로 간다: 쓰던 글은 저장하고 위치 맞추기는 그만둔다(숨은 화면에 남지 않게).
 window.addEventListener('kptu:view-changed', event => { if (event.detail?.view === 'review') return; if (document.querySelector('#reviewView > .diary-viewer')) void import('./photo-strip.js').then(m => m.closePhotoStrip({fromBack:true, restore:false})); adjusting?.cancel(); commitOpen(); edits.leave(); st.edit = false; editLayer = readLayer = null; });

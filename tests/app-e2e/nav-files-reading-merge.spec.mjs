@@ -102,7 +102,7 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [파일](하위 업
   for (const next of ['reading', 'arsenal']) {
     if (width > 760) { // RLN1: 저장한 글은 왼쪽 줄, 아스날은 '읽을 거리' 줄 → 제목 고르기
       if (next === 'reading') await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="saved"]').click();
-      else { await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await expectView(page, 'outside'); await openReadPlace(page, next); }
+      else { await page.locator('#appView > .app-nav [data-nav-sub="note"] [data-read-bar-item="feed"]').click(); await expectView(page, 'recs'); await openReadPlace(page, next); }
     }
     else {
       // RTB2(2026-12-10 사용자 결정, 요청 3992): 폰 [읽기]는 맨 위 하위 탭 줄 대신 아래 막대 + 제목 '읽을 거리 ▾' 고르기(read-bottom-bar.spec.mjs가 자세히 지킨다).
@@ -114,7 +114,7 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [파일](하위 업
     if (width > 760) await expect(pcHead(page, 'note')).toHaveClass(/active/);
   }
   // 뒤로가기 = 이전 화면. RTB2: 폰은 저장한 글 → 아래 막대 [읽을 거리](읽을 거리 한 걸음) → 제목 고르기 [아스날]이라 한 걸음이 더 있다.
-  await page.goBack(); await expectView(page, 'outside'); // RLN1: PC도 왼쪽 '읽을 거리' 줄 → 제목 고르기 [아스날]이라 한 걸음이 더 있다
+  await page.goBack(); await expectView(page, 'recs'); // P10: 읽을 거리 줄 = 추천. RLN1: PC도 왼쪽 '읽을 거리' 줄 → 제목 고르기 [아스날]이라 한 걸음이 더 있다
   await page.goBack();
   await expectView(page, 'reading');
   await page.goBack();

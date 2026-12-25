@@ -15,7 +15,7 @@ import { NOTE_CELLS_NO_FEED, NOTE_CELLS } from './helpers/note-view.mjs';
 const origin = appOrigin;
 const SHOTS = process.env.RLN1_SHOTS ? 'docs/design/screens/rln1/' : 'test-results/';
 const ROWS = NOTE_CELLS;
-async function boot(page, path, { features = ['outside', 'arsenal'] } = {}) {
+async function boot(page, path, { features = ['outside', 'arsenal', 'full_app'] } = {}) {
   await serveBuiltShell(page, origin);
   const user = { id: 'rln-user', email: 'rln@example.org' }, workspace = { id: 'rln-workspace', name: 'QA', slug: 'qa' };
   await page.route('https://xmlkxfjeagycwttklxjw.supabase.co/**', route => {
@@ -68,15 +68,15 @@ test('PC 1280: 왼쪽 [읽기] 아래 줄 = 아래 막대와 같은 여섯 줄·
   await onlyOne(page, '읽을 거리');
   await page.screenshot({ path: `${SHOTS}pc-1280-outside.png` });
   // 왼쪽 줄을 누르면 그 자리, 고른 줄은 늘 하나.
-  for (const [name, view, nv] of [['저장한 글', 'reading', null], ['밑줄·메모', 'basket', 'highlight'], ['보드', 'basket', 'board'], ['달력', 'basket', 'calendar'], ['노트', 'basket', 'folder'], ['저장한 글', 'reading', null], ['읽을 거리', 'outside', null]]) {
+  for (const [name, view, nv] of [['저장한 글', 'reading', null], ['밑줄·메모', 'basket', 'highlight'], ['보드', 'basket', 'board'], ['달력', 'basket', 'calendar'], ['노트', 'basket', 'folder'], ['저장한 글', 'reading', null], ['읽을 거리', 'recs', null]]) {
     await readRows(page).getByText(name, { exact: true }).click();
     await expect.poll(() => current(page)).toBe(view);
     await expect.poll(() => new URL(page.url()).searchParams.get('nv')).toBe(nv);
     await onlyOne(page, name);
     await expect(page.locator('[data-read-bar]')).toHaveCount(0); // RBP1: 어느 화면에서도 아래 막대 없음
   }
-  // 추천·아스날(제목 고르기)에서도 왼쪽은 '읽을 거리' 줄.
-  for (const view of ['recs', 'arsenal']) {
+  // 아스날·돌아보기·전체(제목 고르기)에서도 왼쪽은 '읽을 거리' 줄.
+  for (const view of ['review', 'outside', 'arsenal']) {
     await page.locator('[data-read-pick]:visible').click();
     await page.locator(`#readPickMenu [data-read-pick-view="${view}"]`).click();
     await expect.poll(() => current(page)).toBe(view);

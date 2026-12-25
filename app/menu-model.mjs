@@ -9,8 +9,8 @@
 
 // feature: 운영자 기능 키(서버 허용 표 app_operator_features, app_my_features 답). 이 키가 없는 계정은 메뉴 목록에서 뺀다(withFeatures, 숨김이 아니라 빼기 —
 //   데이터는 서버가 같은 표로 거절한다). MULTI-처음쓰는사람 ④, 설계 docs/design/new-user-start.md 2-1.
-// view: 라우터 화면 이름(없으면 note처럼 정리함 노트 쪽). group: 이 메뉴가 대표하는 화면들(일정 = 달력·할 일). 하루 기록·돌아보기는 [생활]과 [일정] 두 칸의 sub에 있고 어느 한 칸에만 선다(DAY_VIEWS·dayHome).
-// LIFE-하루기록(요청 5219번, 2026-12-25 사용자 결정): [생활] 칸이 보이는 작업공간은 [하루 기록][돌아보기]가 [생활] 안 [마음챙김] 바로 앞, [생활]이 없거나 숨긴 사람은 전처럼 [일정] 안.
+// view: 라우터 화면 이름(없으면 note처럼 정리함 노트 쪽). group: 이 메뉴가 대표하는 화면들(일정 = 달력·할 일). 하루 기록은 [생활]과 [일정] 두 칸의 sub에 있고 어느 한 칸에만 선다(DAY_VIEWS·dayHome).
+// LIFE-하루기록(요청 5219번, 2026-12-25 사용자 결정): [생활] 칸이 보이는 작업공간은 [하루 기록]이 [생활] 안 [마음챙김] 바로 앞, [생활]이 없거나 숨긴 사람은 전처럼 [일정] 안.
 // HOME-업무일지홈: [홈]은 업무일지 화면이다(라우터 이름 home, 옛 이름 journal은 라우터 별칭). 그래서 [일정] 묶음에 업무일지가 없다.
 // icon: 24칸 선 그림 한 줄(폰 하단바·[메뉴] 창이 같이 쓴다).
 // APP-올인원다이어리 단계 2: 노조 색 메뉴 이름은 얼굴 단어표(app/brand/brand.mjs)를 거쳤다. NAV-조직사업합침(2026-11-28)으로 그런 메뉴가 없어져
@@ -28,8 +28,8 @@
 //   RTB2(2026-12-10 사용자 결정, 요청 3992): [읽기]는 아래 막대 [읽을 거리 · 저장한 글 · 밑줄 · 메모] + 머리 제목 고르기(read-bar-model.mjs).
 // rows: 보이는 줄 목록이 하위 화면 목록(sub)과 다른 칸. 줄 하나가 하위 화면 여럿을 맡거나(views) 한 화면 안 보기(tab)를 연다.
 //   PC 왼쪽 하위 줄(topbar-actions.js)과 [읽기] 아래 막대(read-bar-model.mjs)가 같은 이 표 하나(navRowsOf)를 읽는다 — 두 벌 목록 없음.
-//   RLN1(2026-12-10 사용자 결정, 요청 4014): [읽기] 왼쪽 하위 줄 = 아래 막대와 같은 [읽을 거리 · 저장한 글 · 밑줄 · 메모]. 추천·아스날은 줄이 아니라
-//   '읽을 거리' 줄이 맡는 화면(제목 '읽을 거리 ▾' 고르기 [전체·추천·아스날]로 간다). sub는 화면 목록(기능 키·머리 이름·잠금 줄이 읽는다) 그대로다.
+//   RLN1(2026-12-10 사용자 결정, 요청 4014): [읽기] 왼쪽 하위 줄 = 아래 막대와 같은 [읽을 거리 · 저장한 글 · 밑줄 · 메모]. 추천·아스날·돌아보기는 줄이 아니라
+//   '읽을 거리' 줄이 맡는 화면(제목 '읽을 거리 ▾' 고르기 [전체·추천·아스날·돌아보기]로 간다). sub는 화면 목록(기능 키·머리 이름·잠금 줄이 읽는다) 그대로다.
 // 화면 내용은 그대로이고 들어가는 길과 이름만 바뀌었다(라우터 화면 이름·주소·서버 이름은 그대로).
 // OPS-생활주간운영자만(요청 4882번): 생활·주간 보고의 운영자 기능 키(서버 허용 표 app_operator_features 검사 제약과 같은 글자). 화면·서버가 이 이름 하나로 본다.
 import {FULL_APP, hasKey} from './full-app.mjs'; // 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기 줄은 전체 기능(full_app)만
@@ -75,31 +75,34 @@ const ICON = Object.freeze({
 // short: 좁은 폭에서 한 줄에 안 들어갈 때만 쓰는 짧은 이름(FILES-머리한줄 — 읽기 이름은 늘 긴 이름, menu-sub-tabs.js가 폭을 재어 고른다).
 // wordSlot: 이름을 word(이름, 자리)로 그리는 줄(사람이 고친 이름 칸이 있는 줄 — [조직·사업]의 '조직 관리#tab'·'사업 관리#tab', custom-words-model.mjs).
 const sub = (view, label, feature, short, wordSlot) => Object.freeze({view, label, icon: ICON[view], ...(feature ? {feature} : {}), ...(short ? {short} : {}), ...(wordSlot ? {wordSlot} : {})});
+// READ-돌아보기자리(2026-12-26 사용자 결정): 돌아보기는 여기 없고 [노트] 칸 '읽을 거리' 고르기의 넷째 칸이다.
 // LIFE-하루기록(요청 5219번): 두 칸의 sub에 같이 드는 줄. 이 줄이 서는 칸은 dayHome 한 곳이 정하고 다른 칸의 목록에서는 빠진다(두 번 나오지 않는다).
-const DAY_SUBS = Object.freeze([sub('diary', '하루 기록'), sub('review', '돌아보기', FULL_FEATURE)]);
+const DAY_SUBS = Object.freeze([sub('diary', '하루 기록')]);
 export const DAY_VIEWS = Object.freeze(DAY_SUBS.map(s => s.view));
-/** 하루 기록·돌아보기가 서는 칸: [생활]이 있고 숨기지 않았으면 'life', 아니면 'calendar'(숨긴 [생활]을 따라 두 화면까지 사라지지 않게). features null = 모름(있는 것으로 본다). */
+/** 하루 기록이 서는 칸: [생활]이 있고 숨기지 않았으면 'life', 아니면 'calendar'(숨긴 [생활]을 따라 이 화면까지 사라지지 않게). features null = 모름(있는 것으로 본다). */
 export const dayHome = (features = null, hidden = []) => hasKey(features, LIFE_FEATURE) && !hidden?.includes('life') ? 'life' : 'calendar';
 const standsIn = (id, view, home) => !DAY_VIEWS.includes(view) || id === home;
-// 보이는 줄(rows): id, 이름, 맡는 하위 화면들(views — 기능 키는 그 화면의 sub에서), 한 화면 안 보기(tab, 없으면 '').
-const row = (id, label, views, tab = '', icon = ICON[tab || views[0]]) => Object.freeze({id, label, views: Object.freeze(views), tab, icon});
+// 보이는 줄(rows): id, 이름, 맡는 하위 화면들(views — 기능 키는 그 화면의 sub에서), 한 화면 안 보기(tab, 없으면 ''), 누르면 먼저 여는 화면(first — 이 사람에게 없거나 안 적으면 views의 첫 화면).
+const row = (id, label, views, tab = '', first = '') => Object.freeze({id, label, views: Object.freeze(views), tab, first, icon: ICON[tab || views[0]]});
 export const ITEMS = Object.freeze([
   {id: 'home', label: '홈', view: 'home', icon: 'M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9'},
   // MENU125(요청 4688번, 2026-12-17 03:24 사용자 결정 "읽기는 노트 안으로" · "목표는 7개 유지"): 옛 [읽기] 칸은 [노트] 안으로 들어왔다. 이 칸의 하위 줄(읽을 거리·저장한 글·밑줄·메모)과
   // 아래 막대(read-bar.js)·옛 주소(?view=outside·recs·reading·arsenal)는 그대로이고 들어가는 자리만 [노트] 아래다. 노트 자체는 여전히 노트 화면(kind note — view 없음)이라
   // 칸을 누르면 노트가 열리고(firstSub 아님), 읽기 화면에서는 이 칸이 묶음 머리처럼 켜진다(group). 폰 맨 위 탭 줄은 없고 아래 막대가 그 자리다(bottomBar).
   // MENU125b(2026-12-17 03:27 사용자 결정, 안 A): 노트 안 6칸 = 노트 · 보드 · 달력 · 밑줄·메모 · 읽을 거리 · 저장한 글. 앞 넷은 노트 화면(basket)의 보기(주소 nv — 노트 안 [폴더·목록·태그] 고르기는 [노트] 칸 안),
-  // '밑줄·메모'는 노트·읽기 어디서 남겼든 한 칸(출처 칩으로 거름), '읽을 거리' 안에 추천·아스날(머리 제목 고르기). 옛 [읽기] 안 [밑줄]·[메모] 줄은 없다(?view=reading&tab=marks·memos 옛 주소는 이 칸).
-  {id: 'note', label: '노트', kind: 'note', tabSwipe: false, bottomBar: true, group: ['outside', 'recs', 'reading', 'arsenal'], icon: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
-    sub: Object.freeze([sub('basket', '노트'), sub('outside', '읽을 거리', 'outside'), sub('recs', '추천', 'outside'), sub('reading', '저장한 글'), sub('arsenal', '아스날', 'arsenal')]),
+  // '밑줄·메모'는 노트·읽기 어디서 남겼든 한 칸(출처 칩으로 거름), '읽을 거리' 안에 추천·아스날·돌아보기(머리 제목 고르기).
+  // READ-추천기본·READ-돌아보기자리(2026-12-26 사용자 결정): 고르기 차례는 [전체·추천·아스날·돌아보기]이고 '읽을 거리'를 누르면 추천이 열린다(row의 first).
+  // 옛 [읽기] 안 [밑줄]·[메모] 줄은 없다(?view=reading&tab=marks·memos 옛 주소는 이 칸).
+  {id: 'note', label: '노트', kind: 'note', tabSwipe: false, bottomBar: true, group: ['outside', 'recs', 'reading', 'arsenal', 'review'], icon: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
+    sub: Object.freeze([sub('basket', '노트'), sub('outside', '읽을 거리', 'outside'), sub('recs', '추천', 'outside'), sub('reading', '저장한 글'), sub('arsenal', '아스날', 'arsenal'), sub('review', '돌아보기', FULL_FEATURE)]),
     rows: Object.freeze([row('note', '노트', ['basket']), row('board', '보드', ['basket'], 'board'), row('calendar', '달력', ['basket'], 'calendar'), row('marks', '밑줄·메모', ['basket'], 'marks'),
-      row('feed', '읽을 거리', ['outside', 'recs', 'arsenal']), row('saved', '저장한 글', ['reading'])])},
+      row('feed', '읽을 거리', ['outside', 'recs', 'arsenal', 'review'], '', 'recs'), row('saved', '저장한 글', ['reading'])])},
   // NAV-잊지말기메뉴뺌(2026-11-30 16:45 사용자 결정 "메뉴에 잊지 말기는 아예 없애주고 … 그 소식이 있을 때마다 보이는 그걸로만 하자"): [잊지 말기]는 메뉴 칸이 아니다
   // (PC 왼쪽 메뉴·폰 하단바·[메뉴] 창·메뉴 수정 어디에도 없음). 들어가는 길은 홈 '오늘 한 장' 칸 맨 끝 늘 있는 입구 하나(home-forget-line.js, HOME-오늘한장 2026-12-12 — 폰 하단 탭 위 띠는 없앰). 화면·주소 ?view=basket·서버 자료는 그대로다.
   // 저장된 메뉴 순서의 'basket'은 메뉴 이름이 아니다(normalizeLayout — 저장값은 손대지 않음): 하단바에 있었으면 그 자리에 다른 기본 하단바 칸이 서고(barFill), 다른 칸이면 버려진다.
   // S68-09 READ-읽을거리함: 저장한 글은 모든 사람. NEWS-운영자만(S63-03): 읽을 거리(id outside 시절)는 운영자 기능 키 'outside'. 주소 개편 ② E1: 아스날은 키 'arsenal'.
   // NAV-파일·읽기합침: 셋을 [읽기] 한 칸으로. 자리는 옛 저장한 글 자리(위 메뉴 맨 앞), 옛 reading·outside·news·arsenal 칸은 OLD_IDS가 read로 읽는다.
-  {id: 'calendar', label: '일정', view: 'calendar', group: ['calendar', 'tasks', 'diary', 'review'], subDock: 'bottom', tabSwipe: false, icon: ICON.calendar,
+  {id: 'calendar', label: '일정', view: 'calendar', group: ['calendar', 'tasks', 'diary'], subDock: 'bottom', tabSwipe: false, icon: ICON.calendar,
     // 폰 하위 줄은 하단바 바로 위(옛 '일정 보기 전환' 줄 자리), 좌우 밀기로는 옮기지 않는다(전과 같음 — 달력은 밀기가 달 넘기기).
     sub: Object.freeze([sub('calendar', '달력'), sub('tasks', '할 일'), ...DAY_SUBS])},
   // 사업영역 관리 화면(라우터 이름 projects)은 메뉴 칸이 없고 [조직·사업] 칸이 맡는다.
@@ -129,7 +132,7 @@ export const ITEMS = Object.freeze([
   // 하위 탭 줄은 [파일]처럼 하단바 바로 위(subDock). 하단바는 9칸 그대로(일정 뒤) — 기본 구성에서 [생활]은 일정 바로 뒤.
   // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "생활 메뉴는 운영자 전용"): [생활] 칸과 하위 줄은 운영자 기능 키 life가 있는 작업공간에만 있다
   // (withFeatures가 목록에서 뺀다 — 숨김이 아니라 빼기). 주소 ?view=habits·wardrobe·plants는 view-loader.js VIEW_FEATURES가 홈으로, 옷장 표 서버(wardrobe-sheet)는 403으로 막는다.
-  {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants', 'diary', 'review', 'mind', 'occasions', 'goals'], subDock: 'bottom', icon: ICON.life,
+  {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants', 'diary', 'mind', 'occasions', 'goals'], subDock: 'bottom', icon: ICON.life,
     // [마음챙김]·[경조사]·[준비](사용자 결정, docs/design/approved/mind-tab.md·occasions.md·goals-tab.md): [생활] 안 칸이고 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
     // 없으면 withFeatures가 목록에서 빼고, 주소는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
     sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), ...DAY_SUBS, sub('mind', '마음챙김', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('goals', '준비', FULL_FEATURE)])}
@@ -185,14 +188,14 @@ export const iconOfView = view => SUB_VIEWS.get(view)?.icon || ITEMS.find(item =
 /** 화면 이름 → 그 화면을 맡는 기능 키(서버 허용 표, 없으면 null). */
 export const featureOfView = view => SUB_VIEWS.get(view)?.feature || null;
 const allowed = (entry, features) => !entry.feature || hasKey(features, entry.feature);
-/** 메뉴 칸의 하위 줄 목록. hidden = 숨긴 메뉴(하루 기록·돌아보기의 자리, dayHome). features가 목록이 아니면(서버 답 전) 빼지 않는다 — 운영자 화면이 답을 기다리는 동안 줄이 빠졌다 생기지 않게. */
+/** 메뉴 칸의 하위 줄 목록. hidden = 숨긴 메뉴(하루 기록의 자리, dayHome). features가 목록이 아니면(서버 답 전) 빼지 않는다 — 운영자 화면이 답을 기다리는 동안 줄이 빠졌다 생기지 않게. */
 export const subsOf = (id, features = null, hidden = []) => (KNOWN.get(id)?.sub || []).filter(s => allowed(s, features) && standsIn(id, s.view, dayHome(features, hidden)));
-/** 메뉴 칸이 대표하는 화면들(메뉴 켜짐 표시). home = 하루 기록·돌아보기가 서는 칸. */
+/** 메뉴 칸이 대표하는 화면들(메뉴 켜짐 표시). home = 하루 기록이 서는 칸. */
 export const groupViews = (id, home = dayHome()) => { const item = KNOWN.get(id); return (item?.group || [item?.view]).filter(v => v && standsIn(id, v, home)); };
 /** 화면 이름 → 그 화면이 하위 줄로 서 있는 메뉴 칸 id(없으면 null). layout = withFeatures의 답(없으면 기능을 모르는 처음 모양). */
 export const menuOfView = (view, layout = null) => ITEMS.find(item => (layout?.subs?.[item.id] || subsOf(item.id).map(s => s.view)).includes(view))?.id || null;
 /** 메뉴 칸의 보이는 줄 목록(PC 왼쪽 하위 줄·[읽기] 아래 막대가 같이 읽는다). rows가 없는 칸은 하위 화면 하나가 줄 하나.
- * 줄: {id, label, view(누르면 여는 화면 = 맡는 화면 중 이 사람에게 있는 첫 화면), views(이 사람에게 있는 맡는 화면들), tab, icon, short?, wordSlot?, feature?}.
+ * 줄: {id, label, view(누르면 여는 화면 = 줄의 first, 이 사람에게 없으면 있는 첫 화면), views(이 사람에게 있는 맡는 화면들), tab, icon, short?, wordSlot?, feature?}.
  * 맡는 화면이 하나도 없는 줄(운영자 기능이 없는 사람의 '읽을 거리')은 빠진다. features null = 모름(빼지 않음). */
 export function navRowsOf(id, features = null, hidden = []) {
   const item = KNOWN.get(id);
@@ -200,7 +203,7 @@ export function navRowsOf(id, features = null, hidden = []) {
   const subs = subsOf(id, features, hidden);
   if (!item.rows) return subs.map(s => Object.freeze({...s, id: s.view, views: Object.freeze([s.view]), tab: ''}));
   const have = new Set(subs.map(s => s.view));
-  return item.rows.map(r => ({...r, views: Object.freeze(r.views.filter(v => have.has(v)))})).filter(r => r.views.length).map(r => Object.freeze({...r, view: r.views[0]}));
+  return item.rows.map(r => ({...r, views: Object.freeze(r.views.filter(v => have.has(v)))})).filter(r => r.views.length).map(r => Object.freeze({...r, view: r.views.includes(r.first) ? r.first : r.views[0]}));
 }
 /** 그려 둔 하위 줄이 지금 줄 목록과 같은지 보는 열쇠(PC 왼쪽 하위 줄 data-nav-key — index.html 처음 모양과 같으면 다시 그리지 않는다). label = 보이는 이름(고친 이름 칸을 거친 글자). */
 export const navRowKey = (r, entry, label = r.label) => `${r.id}:${r.view === entry && !r.tab ? 'g' : 'v'}:${r.views.join(' ')}:${r.tab}:${label}`;

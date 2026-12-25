@@ -1,6 +1,7 @@
 // 돌아보기에서 고치던 중에 다른 기간·다른 화면으로 옮겨 가도, 쓴 글·고른 것은 '칸을 연 때의 기간'에만 저장된다.
 // 고장: 달 → 메뉴 [돌아보기](이번 주) → 제목을 쓰는 채로 뒤로가기 = 주에 쓴 글이 달의 제목으로 저장됐다.
 import {test, expect} from '@playwright/test';
+import {pickRead} from './helpers/shell-navigation.mjs';
 import {openReviewHome, SB} from './helpers/review-report-server.mjs';
 
 const view = page => page.locator('#reviewView');
@@ -13,12 +14,12 @@ const at = (page, key) => view(page).locator(`${key.startsWith('d:') ? '[data-rr
 const firstTheme = page => view(page).locator('[data-rr-theme]').first().getAttribute('data-rr-theme');
 const menu = (page, id) => page.locator(`#rowMenu [data-row-item="${id}"]`);
 const quiet = page => page.waitForTimeout(700); // 저장이 있다면 끝났을 시간
-// 달 보고서 → 메뉴 [돌아보기] = 이번 주. 뒤로가기 한 번이 달로 돌아간다.
+// 달 보고서 → 제목 고르기 [돌아보기] = 이번 주. 뒤로가기 한 번이 달로 돌아간다.
 async function monthThenWeek(page) {
   const got = await openReviewHome(page, {query:'?view=review&rp=month.2026-12-01'});
   await ready(page);
   const monthTitle = await at(page, 'title').textContent();
-  await page.locator('[data-view="review"]:visible').first().click();
+  await pickRead(page, 'review');
   await expect(name(page)).toHaveText(WEEK); await ready(page);
   return {...got, monthTitle};
 }
