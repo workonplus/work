@@ -1,6 +1,6 @@
 # 옷장 코디 — 오늘 코디 세 벌·바꿔 보기·펼친 그림·시트 '코디' 탭 (요청 #4756, 설계 `wardrobe.md` 4절의 구현)
 
-앱은 옷을 골라 놓아 보여 주기만 한다. 옷 그림은 다른 AI가 시트와 그림 폴더에 만들고, 앱은 AI를 부르지 않는다. 화면의 기준은 승인된 가상 사이트([`approved/wardrobe-today.md`](approved/wardrobe-today.md))다.
+앱은 옷을 골라 놓아 보여 주기만 한다. 등록하지 않고 색만 고르는 기본 무지티와 티셔츠 등록은 [`wardrobe-tee.md`](wardrobe-tee.md). 옷 그림은 다른 AI가 시트와 그림 폴더에 만들고, 앱은 AI를 부르지 않는다. 화면의 기준은 승인된 가상 사이트([`approved/wardrobe-today.md`](approved/wardrobe-today.md))다.
 
 ## 1. 화면
 

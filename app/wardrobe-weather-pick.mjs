@@ -98,7 +98,8 @@ export function pickLooks({clothes, saved = [], today, weather = null, count = L
   // 그 니트 안에 받칠 옷 네 벌까지(받칠 수 있는 것 가운데서 고른다 — 셔츠가 많아도 티셔츠가 밀려나지 않게)
   // 봄·가을(12~22도)의 셔츠 안에는 깃 없는 티셔츠를 받친다. 등록한 것이 있으면 그것, 없으면 기본 무지티.
   const tees = mild ? best(mine(of('tee')).filter(c => !unfit(c, plan) && !['collar', 'wrap'].includes(neckWordOf(c.name))), 4) : [];
-  const under = new Map(mains.map(top => [top.id, worn(top) ? [...best(mine(tops).filter(c => !worn(c) && goesUnder(top, c)), 4), ...basics] : top.shape === 'shirt' && mild ? [...tees, ...basics] : []]));
+  const pads = top => best(basics.filter(b => !sameHue(b.color, top.color)), 2);
+  const under = new Map(mains.map(top => [top.id, worn(top) ? [...best(mine(tops).filter(c => !worn(c) && goesUnder(top, c)), 4), ...pads(top)] : top.shape === 'shirt' && mild ? [...tees, ...pads(top)] : []]));
   const outers = best(of('outer'), 6), bottoms = best(of('bottom'), 6), shoes = best(of('shoes'), 4);
   if (!mains.length || !bottoms.length) {
     const slots = {outer: plan.outer === 'no' ? null : outers[0], top: mains[0] || inners[0], bottom: bottoms[0], shoes: shoes[0]}; if (!slots.outer && !slots.top) slots.outer = outers[0];

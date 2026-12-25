@@ -5,7 +5,7 @@
 // '바로 그 옷'으로 읽힌 것만 미리 골라 두고, 저장은 늘 사람이 [저장]을 눌러야 된다. 새 저장 길 없음(노트·첨부·AI 모두 있던 길), 기기 저장 없음.
 import {SLOT_NAMES, outfitOf as storedOutfit, setSlot, shownSlots} from './wardrobe-outfit-model.mjs';
 import {wornDays, wardrobeItems, kindChoices, clothKindOf, colorOfItem} from './note-wardrobe-model.mjs';
-import {isShot, isShotTitle, clothesList, cropRect, firstIn, groupShots, guessFrom, guessOf, kindForSlot, newName, openGuess, shotDay, shotTitle, withSure, wornByDay, wornGaps, PHOTOS_MAX} from './wardrobe-shot-model.mjs';
+import {isShot, isShotTitle, clothesList, cropRect, firstIn, groupShots, guessFrom, guessOf, kindForSlot, newName, teeKind, openGuess, shotDay, shotTitle, withSure, wornByDay, wornGaps, PHOTOS_MAX} from './wardrobe-shot-model.mjs';
 import {canReadWear, createShot, outfitPlace, readWear} from './life-wardrobe-data.js';
 import {readNoteDoc, saveWardrobeNote} from './basket-data.js';
 import {colorField} from './wardrobe-colors.js';
@@ -251,7 +251,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
   // ---------- 새 옷으로 더하기(그 줄 바로 아래) ----------
   function openForm(note, slot, g) {
     const r = root();
-    const kinds = kindChoices(r?.id, S.folders), kind = kindForSlot(kinds, slot, name => { const s = clothKindOf(name, SLOT_NAMES[slot]); return s === 'hanger' ? null : s; }), el = document.createElement('form'); el.className = 'lc-new';
+    const kinds = kindChoices(r?.id, S.folders), kind = (slot === 'tee' && teeKind(kinds, newName(g, slot))) || kindForSlot(kinds, slot, name => { const s = clothKindOf(name, SLOT_NAMES[slot]); return s === 'hanger' ? null : s; }), el = document.createElement('form'); el.className = 'lc-new';
     el.innerHTML = `<span class="lw-pic">${iconSvg('camera')}</span><input type="text" data-lc-name maxlength="200" value="${esc(newName(g, slot))}" aria-label="새 옷 이름" autocomplete="off" enterkeyhint="done"><select data-lc-kind aria-label="종류">${kinds.map((k, i) => `<option value="${i}"${k === kind ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`
       + `<span data-lc-color-at></span><button type="submit" class="row-act">더하기</button><button type="button" class="icon-btn" data-lc-form-close aria-label="새 옷 닫기">✕</button><p class="lw-form-say" role="status"></p>`;
     const color = colorField({names: colorNames, value: g?.color || ''}); el.querySelector('[data-lc-color-at]').replaceWith(color.line); el.querySelector('.lw-form-say').before(color.list); color.input.placeholder = '색';
