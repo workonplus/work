@@ -6,7 +6,8 @@
 // 늦어도 탓하지 않는다: 빨강·경고 그림·연속 며칠·밀림 숫자가 없다. 지난 날짜는 흐린 글자일 뿐이다.
 import {ownerScope, todayKey} from './diary-data.js';
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
-import {notify, askText, askDate, askChoice} from './small-notice.js';
+import {notify, askText} from './small-notice.js';
+import {askDate, askChoice} from './ask-pick.js';
 import {openBottomSheet} from './bottom-sheet.js';
 import {openRowMenu} from './row-menu.js';
 import {createBackLayer} from './select-mode.js';

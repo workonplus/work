@@ -3,7 +3,8 @@
 // - 칸은 한 줄(반복 [안 함 ▾])이고, 반복을 고르면 그 아래 두 줄(간격 · 요일 / 끝)이 펼쳐진다.
 // - 앱이 그대로 나타낼 수 없는 규칙은 서버가 준 글 그대로 한 항목으로 보이고(고르면 규칙을 건드리지 않음), 다른 것을 고르면 바꾼다.
 // - 값: undefined = 그대로 · null = 반복 안 함 · {freq, interval, days, until, count} = 고른 규칙.
-import {askChoice,askConfirm} from './small-notice.js';
+import {askConfirm} from './small-notice.js';
+import {askChoice} from './ask-pick.js';
 import {offerUndoNotice} from './basket-record-delete.js'; // 공용 [되돌리기] 알림(달력 끌기와 같은 것)
 import {goneEventError,seriesReady,seriesWhole} from './calendar-gone.mjs';
 export {seriesReady};

@@ -22,7 +22,8 @@
 //        [그 보고에 잇기](join_start + 그 전사 작업 id). 안 고르면 지금처럼 그 회의 [수정] 창에 넣고 저장은 사람이.
 //   (라) [회의] 입력 창의 전사 글 물음은 S61-24(REC-요약단추삭제)에서 화면과 함께 뺐다.
 // 글 내용은 서버로 다시 보내지 않고(잇기는 id만), 기기에 저장하지 않는다. 바깥 행동(할 일·일정·공유·삭제)을 저절로 하지 않는다(3-6절).
-import {askChoice,askConfirm,notify} from './small-notice.js';
+import {askConfirm,notify} from './small-notice.js';
+import {askChoice} from './ask-pick.js';
 import {putNotice,removeNotice} from './notice-bar.js';
 import {joinFailText,joinCanRetry,joinErrorCode,joinUnknown,undoFailText} from './meeting-server-job.mjs';
 import {atMs,seoulDayKey,whenText,mergeCandidates,pickRows,lineState,progressText,doneText,stopText,labelWhen,reportName,undoChoice,UNDO_LABEL,candidateItems,hasJoinMark,isMeetingReport,watchJoin} from './meeting-join-model.mjs';

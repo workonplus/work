@@ -360,7 +360,7 @@ for(const [name,viewport] of SIZES.filter(([n])=>n!=='폰 360'))test.describe(na
     }
     for(const kind of ['choice','foot','check','confirm','note','text','date']){
       await page.evaluate(async kind=>{
-        const m=await import('./small-notice.js'),a=document.querySelector('#ciGoogleSave'),choices=[{value:'a',label:'가'},{value:'b',label:'나',note:'설명'}];
+        const m={...await import('./small-notice.js'),...await import('./ask-pick.js')},a=document.querySelector('#ciGoogleSave'),choices=[{value:'a',label:'가'},{value:'b',label:'나',note:'설명'}];
         void ({choice:()=>m.askChoice(a,{text:'고르기',choices,cancel:'취소'}),foot:()=>m.askChoice(a,{text:'고르기',choices,foot:'아래 글'}),check:()=>m.askChoice(a,{choices,check:{label:'함께'},cancel:'취소'}),confirm:()=>m.askConfirm(a,{text:'할까요?'}),note:()=>m.askConfirm(a,{text:'할까요?',note:'설명',danger:true}),text:()=>m.askText(a,{text:'이름'}),date:()=>m.askDate(a,{text:'날짜'})})[kind]();
       },kind);
       await expect(ask(page)).toBeVisible();

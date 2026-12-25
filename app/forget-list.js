@@ -58,9 +58,12 @@ import {createUpcoming} from './forget-upcoming.js';
 import {upcomingLine} from './forget-upcoming-model.mjs';
 import {readWaiting, setWaiting} from './forget-waiting.js';
 import {waitingGroups, waitingLine, isLate, remindChoices} from './forget-waiting-model.mjs';
-import {askChoice} from './small-notice.js';
 import {hasFeature} from './my-features.js';
 import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT} from './forget-promise-model.mjs';
+
+// [다시 알림] 고르기 창(ask-pick.js)은 첫 화면에 쓰지 않아 기다리는 줄이 보일 때 미리 받아 둔다(누르면 바로 뜸).
+let askPickMod = null;
+const loadAskPick = () => askPickMod ||= import('./ask-pick.js').catch(error => { askPickMod = null; throw error; });
 
 const HINT_PART_WAIT_MS = 10000;
 export const UPC_REFUSED = '표시를 저장하지 못했어요. 다시 열면 이 줄이 또 보여요';
@@ -205,6 +208,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     const got = workspace ? await readWaiting(rt) : [];
     if (workspace !== ws()) return;
     waiting = got; wLoaded = true; paint();
+    if (got.length) void loadAskPick().catch(() => {}); // 못 받았으면 누를 때 다시 받는다
   }
   async function loadHints() {
     const workspace = ws();
@@ -334,7 +338,9 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     let remindAt = null;
     if (act === 'wait-remind') {
       const choices = remindChoices();
-      const pick = await askChoice(anchor, {text: '언제 다시 알릴까요?', choices: choices.map(([value, label]) => ({value, label}))}).catch(() => null);
+      let ask; try { ask = await loadAskPick(); } catch { say('창을 열지 못했어요. 다시 눌러 주세요'); return; }
+      status = '';
+      const pick = await ask.askChoice(anchor, {text: '언제 다시 알릴까요?', choices: choices.map(([value, label]) => ({value, label}))}).catch(() => null);
       remindAt = choices.find(([value]) => value === pick)?.[2] || null;
       if (!remindAt) return;
     }

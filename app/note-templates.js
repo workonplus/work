@@ -3,7 +3,8 @@
 //   - 새 노트 창 도구 줄 [넣기 ▾] › [서식 불러오기](note-window.js → ed-editor.js forms)에서 골라 쓴다.
 //   - 노트 ⋯ [서식으로 저장]: 그 노트 글을 이름을 붙여 저장한다(같은 이름이 있으면 바꿀지 묻는다).
 //   - 내 서식이 없으면 고르기 창은 안내 한 줄(TEMPLATE_EMPTY_HINT)만. 표를 읽지 못하면 그 사실 한 줄.
-import {askChoice, askConfirm, askText} from './small-notice.js';
+import {askConfirm, askText} from './small-notice.js';
+import {askChoice} from './ask-pick.js';
 import {cleanDoc} from './ed-schema.mjs';
 import {TEMPLATE_EMPTY_HINT, TEMPLATE_MAX, TEMPLATE_NAME_MAX, checkTemplateName, templateBody} from './note-templates-model.mjs';
 
