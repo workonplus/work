@@ -22,7 +22,7 @@ async function fixture(page,{width,ahead,lastDelay}){
  // 기기 시계: 서버(시험 도구)의 지금보다 ahead(ms)만큼 빠르게(음수면 느리게) 맞추고 흐르게 둔다. openHome이 멈춰 둔 시계를 여기서 바꾼다.
  await page.clock.setSystemTime(new Date(Date.now()+ahead));
  const seen=await page.evaluate(()=>Date.now())-Date.now();expect(Math.abs(seen-ahead)).toBeLessThan(5000);
- const t0=await page.evaluate(()=>Date.now());await page.waitForTimeout(30);expect(await page.evaluate(()=>Date.now())).toBeGreaterThan(t0);
+ const t0=await page.evaluate(()=>Date.now());await expect.poll(()=>page.evaluate(t0=>Date.now()-t0,t0)).toBeGreaterThan(100); // 멈춰 있지 않고 흐른다(시험 도구의 시계는 바쁠 때 몇 ms 뒤로 맞춰져, 짧게 한 번 견주면 흔들린다)
  await page.route(u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes',async r=>{
   const req=r.request(),q=new URL(req.url()).searchParams;
   const hit=()=>(!q.get('kind')||q.get('kind')==='eq.note')&&(!q.get('id')||q.get('id')==='eq.n-six')&&(!q.get('updated_at')||q.get('updated_at')==='eq.'+note.updated_at);
