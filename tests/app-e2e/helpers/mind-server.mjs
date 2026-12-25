@@ -21,6 +21,11 @@ export function mindServer(page, { pauses = [], controls = [], moods = [], texts
       if (state.hold) await state.hold;
       if (state.fail.delete(`${method} ${name}`)) return json(r, { message: 'x' }, 500);
       const eq = k => (p.get(k) || '').replace(/^eq\./, ''), rows = state[name];
+      // 그날 것만 읽기(하루 기록 '이날 마음'): 날짜·때로 거르고, 고른 칸만 돌려준다 — 화면이 부르지 않은 받은 말·답이 새지 않는지 본다.
+      if (method === 'GET' && !denied && (p.has('day') || p.has('created_at'))) {
+        const cols = p.get('select').split(','), [from, to] = ['gte.', 'lt.'].map(k => Date.parse((p.getAll('created_at').find(v => v.startsWith(k)) || '').slice(k.length)));
+        return json(r, rows.filter(x => (p.has('day') ? x.day === eq('day') : Date.parse(x.created_at) >= from && Date.parse(x.created_at) < to)).map(x => Object.fromEntries(cols.map(c => [c, x[c] ?? null]))));
+      }
       if (method === 'GET') return json(r, denied ? [] : name === 'pauses' && p.get('outcome') === 'is.null' ? rows.filter(x => !x.outcome).map(({ id, review_at }) => ({ id, review_at })) : rows);
       if (denied) return json(r, { code: '42501', message: 'new row violates row-level security policy' }, 403);
       if (method === 'POST') { const body = req.postDataJSON(), row = { id: body.id || U(9000 + ++n), created_at: ago(0), ...body }; state[name] = [row, ...rows]; return json(r, [row], 201); }

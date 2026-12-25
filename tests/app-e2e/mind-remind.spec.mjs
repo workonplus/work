@@ -7,7 +7,7 @@ import { OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
 // 가짜 서버·가짜 글만.
 test.use({ hasTouch: true });
 const view = page => page.evaluate(() => window.KPTURouter?.current);
-const layer = page => page.locator('#mindLayer');
+const record = page => page.locator('#mindView .mind-form');
 const NONE = OPERATOR_MENU_FEATURES.filter(f => f !== 'calls');
 // 보이는 머리 줄(폰·폴드 = 화면 이름 줄, PC = 위 줄)의 누를 것들 자리·폭.
 const headShape = page => page.evaluate(() => {
@@ -78,27 +78,27 @@ test('알림 켬: 다시 볼 때가 되면 고정 문장 한 줄(받은 말 없�
   expect(srv.state.calls.filter(c => c.name === 'pauses').every(c => /select=id%2Creview_at|select=id,review_at/.test(c.query))).toBe(true);
   await open.click();
   await expect.poll(() => view(page)).toBe('mind');
-  await expect(layer(page).locator('.mind-layer-title')).toHaveText('다시 보기');
-  await expect(layer(page)).toContainText('가짜 받은 말 1');
-  // 뒤로가기 한 번 = 겹 닫기(마음챙김 그대로)
+  await expect(record(page)).toContainText('가짜 받은 말 1');
+  // 뒤로가기 한 번 = 펼친 기록 접기(마음챙김 그대로)
   await page.goBack();
-  await expect(layer(page)).toBeHidden();
+  await expect(record(page)).toHaveCount(0);
   expect(await view(page)).toBe('mind');
   expect(errors).toEqual([]);
 });
 
-test('마음챙김 첫 화면 [알림 켜기] → 서버 설정 저장, 알림 글은 고정 문장만 보인다고 알린다', async ({ page }) => {
+test('잠깐 멈춤을 펼치면 [다시 볼 때 알림 켜기] → 서버 설정 저장, 알림 글은 고정 문장만 보인다고 알린다', async ({ page }) => {
   const { srv } = await openMind(page, {});
   const toggle = page.locator('#mindView [data-mind="remind"]');
-  await expect(toggle).toHaveText('알림 켜기');
+  await page.locator('#mindView [data-mind="sec"][data-v="pause"]').click();
+  await expect(toggle).toHaveText('다시 볼 때 알림 켜기');
   await toggle.click();
   await expect.poll(() => srv.state.prefs.length).toBe(1);
   expect(srv.state.prefs[0]).toMatchObject({ remind: true, workspace_id: 'w' });
   await expect(page.getByText('알림을 켰어요 · ‘다시 볼 글이 있어요’만 보여요')).toBeVisible();
-  await expect(toggle).toHaveText('알림 끄기');
+  await expect(toggle).toHaveText('다시 볼 때 알림 끄기');
   await toggle.click();
   await expect.poll(() => srv.state.prefs[0].remind).toBe(false);
-  await expect(toggle).toHaveText('알림 켜기');
+  await expect(toggle).toHaveText('다시 볼 때 알림 켜기');
 });
 
 test('앱 잠금 중에는 다시 볼 때가 되어도 알리지 않고, 풀리면 알린다', async ({ page }) => {

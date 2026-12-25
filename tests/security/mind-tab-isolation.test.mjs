@@ -70,3 +70,13 @@ test('the edit migration only widens two checks: no table, policy, grant, functi
   'create unique index app_mind_texts_word_unique on public.app_mind_texts','alter table public.app_mind_moods drop constraint app_mind_moods_check;',
   'alter table public.app_mind_moods add constraint app_mind_moods_check check']);
 });
+test('one other screen shows a day of it (MIND-한장): diary only, through mind-day.js, without the received words or replies, never while locked',()=>{
+ const readers=files.filter(f=>f.startsWith('app/')&&/\.m?js$/.test(f)&&/mind-(day|data)\.js/.test(text(f).replace(/^\s*\/\/.*$/gm,'')));
+ assert.deepEqual(readers.sort(),['app/diary.js','app/mind-day.js','app/mind-remind.js','app/mind.js']);
+ const data=text('app/mind-data.js'),day=data.slice(data.indexOf('export async function readMindDay'),data.indexOf('export const addRow'));
+ assert.equal((day.match(/select=/g)||[]).length,3);
+ for(const m of day.matchAll(/select=([a-z_,]+)/g))for(const col of m[1].split(','))assert.ok(['id','place','outcome','created_at','did','day','words','line'].includes(col),col);
+ assert.doesNotMatch(text('app/mind-day.js'),/localStorage|sessionStorage|indexedDB/);
+ assert.match(text('app/mind-day.js'),/export function readLines\([^)]*\) \{\n  if \(mindShut\(\)\)/);
+ assert.match(text('app/diary.js'),/const mindSlotHtml = \(\) => \(linesAllowed\(\) \?/);
+});

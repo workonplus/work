@@ -28,11 +28,8 @@ test('다시 볼 때: 10분·1시간·내일(다음 날 9시), 남은 때 글', 
   assert.equal(M.remainText(at(24, 14, 20), NOW), '지금 볼 때');
   assert.equal(M.remainText(at(22, 9), NOW), '지금 볼 때');
 });
-test('첫 화면의 다시 볼 글 줄에는 받은 말·답 글이 없다', () => {
-  const p = {id: 'a', said: '비밀 받은 말', reply: '비밀 답', created_at: at(24, 14, 10), review_at: at(24, 14, 30), outcome: null};
-  const line = M.waitLine(p, NOW);
-  assert.equal(line, '오늘 14:10에 넣음 · 10분 뒤');
-  assert.ok(!line.includes('비밀'));
+test('다시 볼 글: 아직 고르지 않은 것과 때가 된 것', () => {
+  const p = {id: 'a', created_at: at(24, 14, 10), review_at: at(24, 14, 30), outcome: null};
   assert.deepEqual(M.waiting([p, {...p, id: 'b', outcome: 'keep'}]).map(x => x.id), ['a']);
   assert.equal(M.dueCount([p, {...p, id: 'c', review_at: at(24, 14, 0)}, {...p, id: 'd', review_at: at(24, 13), outcome: 'drop'}], NOW), 1);
 });
@@ -103,25 +100,24 @@ test('말해보기 예시 글: 상황마다 받는 사람 셋에 넷 이상, 자
   }
   assert.ok(all.filter(t => /ㅎㅎ|ㅜㅜ/.test(t)).length <= all.length / 8, 'ㅎㅎ·ㅜㅜ는 가끔만');
 });
-test("'오늘 기록에서' 후보는 개수·종류 숫자 문장뿐(제목·내용을 받지 않는다)", () => {
-  assert.deepEqual(M.candidates(null), []);
-  assert.deepEqual(M.candidates({meetings: 1, tasksDone: 3, calls: 0, steps: 5200, title: '비밀 제목', notes: 'x'}), ['회의 기록 1건 씀', '할 일 3개 끝냄', '5,200걸음 걸음']);
+test('하루 기록의 그날 마음 줄: 오늘 마음 → 내가 한 것 → 잠깐 멈춤(시각순), 받은 말·답 글은 들어와도 싣지 않는다', () => {
+  const secret = {said: '비밀 받은 말', reply: '비밀 답', final: '비밀 고친 답', took: '비밀 뜻'};
+  const lines = M.dayMindLines({mood: {day: '2026-12-24', words: ['calm', '든든함'], line: '한 줄'},
+    controls: [{id: 'c1', did: ['하나', '둘'], what: '비밀 일', outside: '비밀 밖'}, {id: 'c2', did: []}],
+    pauses: [{id: 'p2', place: null, outcome: null, created_at: at(24, 15), ...secret}, {id: 'p1', place: 'meeting', outcome: 'drop', created_at: at(24, 9), ...secret}]});
+  assert.deepEqual(lines.map(l => [l.kind, l.ref, l.at, l.label, l.title]), [
+    ['mood', '2026-12-24', null, '오늘 마음', '차분함 · 든든함 — 한 줄'], ['control', 'c1', null, '내가 한 것', '하나 · 둘'],
+    ['pause', 'p1', at(24, 9), '잠깐 멈춤', '회의 · 안 보냄'], ['pause', 'p2', at(24, 15), '잠깐 멈춤', '다시 볼 글']]);
+  assert.ok(!JSON.stringify(lines).includes('비밀'));
+  // 적은 것이 없으면(빈 줄·한 것 없는 일뿐이어도) 아무것도 없다
+  for (const none of [null, {mood: null, controls: [], pauses: []}, {mood: {day: 'x', words: [], line: ''}, controls: [{id: 'c', did: ['']}], pauses: []}]) assert.deepEqual(M.dayMindLines(none), []);
+  assert.deepEqual(M.dayMindLines({mood: {day: 'd', words: [], line: '글만'}}).map(l => l.title), ['글만']);
 });
-test('마음챙김 돌아보기: 이번 달 횟수만(풀이 문장·견주기 없음)', () => {
-  const P = [
-    {id: 'a', created_at: at(24, 9), outcome: null, helped: [], place: 'messenger'},
-    {id: 'b', created_at: at(21, 15), outcome: 'edit', helped: ['time', 'write'], place: 'meeting'},
-    {id: 'c', created_at: at(18, 23), outcome: 'drop', helped: ['time'], place: null},
-    {id: 'old', created_at: new Date(2026, 10, 30, 10).toISOString(), outcome: 'keep', helped: ['breath'], place: 'phone'},
-  ];
-  const k = M.lookOf({pauses: P, controls: [{day: '2026-12-02'}, {day: '2026-11-30'}], moods: [{day: '2026-12-24'}, {day: '2026-12-20'}]}, NOW);
-  assert.equal(k.count, 3); assert.equal(k.controls, 1); assert.equal(k.moodDays, 2);
-  const bar = t => Object.fromEntries(k.bars.find(b => b.title === t).rows.map(r => [r.label, r.n]));
-  assert.deepEqual(bar('다시 본 뒤'), {'그대로 둠': 0, '고쳐 씀': 1, '안 보냄': 1, '아직 안 봄': 1});
-  assert.deepEqual(bar('도움이 됐다고 표시한 것'), {'숨 고르기': 0, '자리 뜨기': 0, '물건 내려놓기': 0, '시간 두기': 2, '적어 보기': 1});
-  assert.deepEqual(bar('때'), {'오전': 1, '오후': 1, '저녁': 0, '밤': 1});
-  assert.equal(Object.values(bar('요일')).reduce((a, b) => a + b, 0), 3);
-  assert.equal(M.TITLES.look, '마음챙김 돌아보기', "결산 화면 '돌아보기'와 이름이 겹치지 않게");
+test('마음챙김 돌아보기 묶음은 없다: 묶음 다섯, 이번 달 횟수·막대를 세는 것이 화면·계산 어디에도 없다', () => {
+  assert.deepEqual(Object.values(M.TITLES), ['잠깐 멈춤', '통제할 수 있는 것과 그렇지 않은 것', '오늘 마음', '이렇게 말해보기', '곁에 둘 말']);
+  assert.deepEqual([...M.READING], ['practice', 'lines']);
+  assert.ok(!('lookOf' in M));
+  for (const f of ['app/mind.js', 'app/mind-model.mjs', 'app/mind.css']) assert.doesNotMatch(read(f), /돌아보기'|lookOf|lookHtml|mind-bar|barsHtml/, f);
 });
 test('곁에 둘 말: 196개, 번호는 이어지고, 인용에는 사람·출처, 앱에서 쓴 글에는 이름이 없다', () => {
   assert.equal(LINES.length, 196);

@@ -1,17 +1,19 @@
 import { test, expect } from '@playwright/test';
 import { openMind, pause, U, ago } from './helpers/mind-server.mjs';
 
-// MIND-고치기(이슈 #5215, 2026-12-25 사용자 결정): 마음챙김의 모든 기록은 더하고 고치고 지울 수 있다. 앱이 넣어 둔 예시(오늘 마음 낱말·말해보기 문장)도 같다.
-// 지운 예시는 다시 열어도(다른 기기) 되살아나지 않고, 지우면 [되돌리기]. 가짜 서버·가짜 글만. 시계 2026-10-06(화) 10:00 KST.
+// MIND-고치기(이슈 #5215, 2026-12-25 사용자 결정): 마음챙김의 모든 기록은 추가·수정·삭제할 수 있다. 앱이 넣어 둔 예시(오늘 마음·말해보기 문장)도 같다.
+// 지운 예시는 다시 열어도(다른 기기) 되살아나지 않고, 지우면 [되돌리기]. 모두 한 장 안 그 자리에서(MIND-한장). 가짜 서버·가짜 글만. 시계 2026-10-06(화) 10:00 KST.
 test.use({ hasTouch: true });
-const home = page => page.locator('#mindView .mind-home');
-const layer = page => page.locator('#mindLayer');
-const act = (host, name, v) => host.locator(`[data-mind="${name}"]${v == null ? '' : `[data-v="${v}"]`}`);
+const home = page => page.locator('#mindView .mind-page');
+const act = (page, name, v) => home(page).locator(`[data-mind="${name}"]${v == null ? '' : `[data-v="${v}"]`}`);
+const body = (page, k) => home(page).locator(`[data-mind-sec="${k}"] .mind-body`);
+// 묶음을 펼친다(이미 펼쳐 있으면 그대로 — PC의 읽는 말).
+const open = async (page, k) => { if (!await body(page, k).count()) await act(page, 'sec', k).click(); await expect(body(page, k)).toBeVisible(); };
 const over = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-const words = page => act(home(page), 'mood-w').allTextContents();
+const words = page => act(page, 'mood-w').allTextContents();
 const undo = page => page.getByRole('button', { name: '되돌리기' });
-const back = async page => { await layer(page).locator('[data-mind="back"]:visible').first().click(); await expect(layer(page)).toBeHidden(); };
-const sizes = [[412, 860], [360, 800], [344, 800], [1280, 860]];
+const save = page => act(page, 'save');
+const sizes = [[412, 860], [360, 800], [344, 800], [880, 900], [1280, 860]];
 const SEED = () => ({
   pauses: [pause(1), pause(2, { outcome: 'keep', helped: ['time'], created_at: ago(60 * 26), review_at: ago(60 * 25) })],
   controls: [{ id: U(31), day: '2026-10-05', what: '가짜 일', did: ['한 것 하나'], next: '', outside: '밖의 것', created_at: ago(900) }],
@@ -19,182 +21,152 @@ const SEED = () => ({
   texts: [{ id: U(41), kind: 'own', body: '가짜 구절', source: '가짜 책', created_at: ago(100) }],
 });
 
-for (const [width, height] of sizes) test(`폭 ${width}: 오늘 마음 낱말 더하기·고치기·지우기·되돌리기, 다시 열어도 지운 낱말이 되살아나지 않는다`, async ({ page }) => {
-  const { srv, errors } = await openMind(page, { width, height });
+for (const [width, height] of sizes) test(`폭 ${width}: 오늘 마음 예시 추가·수정·삭제·되돌리기, 다시 열어도 지운 예시가 되살아나지 않는다`, async ({ page }) => {
+  const { srv, errors } = await openMind(page, { width, height }), field = page.locator('#mindWord');
   expect(await words(page)).toHaveLength(12);
-  await act(home(page), 'open', 'words').click();
-  await expect(layer(page).locator('.mind-layer-title')).toHaveText('오늘 마음 낱말');
-  const sheet = page.locator('#mindWordSheet');
-  // 더하기(Enter로 저장)
-  await act(layer(page), 'w-edit', '').click();
-  await sheet.locator('#mindWord').fill('든든함'); await sheet.locator('#mindWord').press('Enter');
-  await expect(sheet).toHaveCount(0);
-  await expect(act(layer(page), 'w-edit', '든든함')).toBeVisible();
-  // 기본 낱말 고치기
-  await act(layer(page), 'w-edit', 'calm').click();
-  await expect(sheet.locator('#mindWord')).toHaveValue('차분함');
-  await sheet.locator('#mindWord').fill('편안함'); await sheet.locator('[data-mind-sheet="save"]').click();
-  await expect(act(layer(page), 'w-edit', '편안함')).toBeVisible(); await expect(act(layer(page), 'w-edit', 'calm')).toHaveCount(0);
-  // 기본 낱말 지우기 → 되돌리기 → 다시 지우기
-  await act(layer(page), 'w-del', 'proud').click();
-  await expect(act(layer(page), 'w-edit', 'proud')).toHaveCount(0);
-  await undo(page).click();
-  await expect(act(layer(page), 'w-edit', 'proud')).toBeVisible();
-  await act(layer(page), 'w-del', 'proud').click();
-  await expect(act(layer(page), 'w-edit', 'proud')).toHaveCount(0);
-  // 고친 기본 낱말 지우기 → 원래 낱말로 되살아나지 않는다
-  await act(layer(page), 'w-del', '편안함').click();
-  await expect(act(layer(page), 'w-edit', '편안함')).toHaveCount(0); await expect(act(layer(page), 'w-edit', 'calm')).toHaveCount(0);
+  await act(page, 'words').click();
+  // 추가(Enter로 저장)
+  await field.fill('든든함'); await field.press('Enter');
+  await expect(act(page, 'w-edit', '든든함')).toBeVisible(); await expect(field).toHaveValue('');
+  // 넣어 둔 예시 수정
+  await act(page, 'w-edit', 'calm').click(); await expect(field).toHaveValue('차분함'); await expect(field).toBeFocused();
+  await field.fill('편안함'); await act(page, 'w-save').click();
+  await expect(act(page, 'w-edit', '편안함')).toBeVisible(); await expect(act(page, 'w-edit', 'calm')).toHaveCount(0);
+  // 넣어 둔 예시 삭제 → 되돌리기 → 다시 삭제
+  await act(page, 'w-del', 'proud').click(); await expect(act(page, 'w-edit', 'proud')).toHaveCount(0);
+  await undo(page).click(); await expect(act(page, 'w-edit', 'proud')).toBeVisible();
+  await act(page, 'w-del', 'proud').click(); await expect(act(page, 'w-edit', 'proud')).toHaveCount(0);
+  // 고친 예시를 지우면 원래 예시로 되살아나지 않는다
+  await act(page, 'w-del', '편안함').click();
+  await expect(act(page, 'w-edit', '편안함')).toHaveCount(0); await expect(act(page, 'w-edit', 'calm')).toHaveCount(0);
   await expect.poll(() => srv.state.texts.filter(t => t.kind === 'word').map(t => [t.slot, t.body]).sort()).toEqual([[0, null], [1, null], [null, '든든함']].sort());
   expect(await over(page)).toBeLessThanOrEqual(0);
-  await back(page);
+  await page.goBack(); // 예시 수정 한 겹
   const want = ['고마움', '설렘', '그저 그럼', '피곤함', '답답함', '서운함', '불안함', '화남', '가라앉음', '외로움', '든든함'];
-  expect(await words(page)).toEqual(want);
-  // 내 낱말로 저장
-  await act(home(page), 'mood-w', '든든함').click(); await act(home(page), 'mood-save').click();
+  await expect(act(page, 'mood-w')).toHaveText(want);
+  await act(page, 'mood-w', '든든함').click(); await act(page, 'mood-save').click();
   await expect.poll(() => srv.state.moods[0]?.words).toEqual(['든든함']);
   // 다른 기기에서 여는 것과 같게: 서버 줄만으로 새로 연다
   const again = await openMind(page, { width, height, texts: srv.state.texts, moods: srv.state.moods });
   expect(await words(page)).toEqual(want);
-  await expect(act(home(page), 'mood-w', '든든함')).toHaveAttribute('aria-pressed', 'true');
+  await expect(act(page, 'mood-w', '든든함')).toHaveAttribute('aria-pressed', 'true');
   expect([...errors, ...again.errors]).toEqual([]);
 });
 
-test('낱말: 이미 있는 낱말은 두 번 들어가지 않고, 저장이 실패하면 쓰던 글이 남고, 고르던 낱말을 지워도 고른 것은 보인다', async ({ page }) => {
-  const { srv } = await openMind(page, {});
-  await act(home(page), 'mood-w', 'tired').click();
-  await act(home(page), 'open', 'words').click();
-  const sheet = page.locator('#mindWordSheet');
-  await act(layer(page), 'w-edit', '').click(); await sheet.locator('#mindWord').fill('피곤함'); await sheet.locator('[data-mind-sheet="save"]').click();
-  await expect(sheet).toHaveCount(0); expect(srv.writes()).toEqual([]);
+test('예시: 이미 있는 예시는 두 번 들어가지 않고, 저장이 실패하면 쓰던 글이 남고, 고르던 예시를 지워도 고른 것은 보인다', async ({ page }) => {
+  const { srv } = await openMind(page, {}), field = page.locator('#mindWord');
+  await act(page, 'mood-w', 'tired').click(); await act(page, 'words').click();
+  await field.fill('피곤함'); await act(page, 'w-save').click();
+  await expect(page.getByText('이미 있는 예시예요')).toBeVisible(); expect(srv.writes()).toEqual([]);
   srv.state.fail.add('POST texts');
-  await act(layer(page), 'w-edit', '').click(); await sheet.locator('#mindWord').fill('후련함'); await sheet.locator('[data-mind-sheet="save"]').click();
-  await expect(page.getByText('저장하지 못했어요')).toBeVisible();
-  await expect(sheet.locator('#mindWord')).toHaveValue('후련함');
-  await sheet.locator('[data-mind-sheet="save"]').click();
-  await expect(act(layer(page), 'w-edit', '후련함')).toBeVisible();
-  await act(layer(page), 'w-del', 'tired').click();
-  await expect.poll(() => srv.state.texts.length).toBe(2);
-  await back(page);
-  await expect(act(home(page), 'mood-w', 'tired')).toHaveAttribute('aria-pressed', 'true');
-  await act(home(page), 'mood-w', 'tired').click();
-  await expect(act(home(page), 'mood-w', 'tired')).toHaveCount(0);
+  await field.fill('후련함'); await act(page, 'w-save').click();
+  await expect(page.getByText('저장하지 못했어요')).toBeVisible(); await expect(field).toHaveValue('후련함');
+  await act(page, 'w-save').click(); await expect(act(page, 'w-edit', '후련함')).toBeVisible();
+  await act(page, 'w-del', 'tired').click(); await expect.poll(() => srv.state.texts.length).toBe(2);
+  await home(page).getByRole('button', { name: '완료' }).click();
+  await expect(act(page, 'mood-w', 'tired')).toHaveAttribute('aria-pressed', 'true');
+  await act(page, 'mood-w', 'tired').click(); await expect(act(page, 'mood-w', 'tired')).toHaveCount(0);
 });
 
-for (const [width, height] of sizes) test(`폭 ${width}: 이렇게 말해보기 — 예시·내 문장 더하기·고치기·지우기, 지운 예시는 되살아나지 않는다`, async ({ page }) => {
+for (const [width, height] of sizes) test(`폭 ${width}: 이렇게 말해보기 — 예시·내 문장 추가·수정·삭제, 지운 예시는 되살아나지 않는다`, async ({ page }) => {
   const { srv, errors } = await openMind(page, { width, height });
-  await expect(act(home(page), 'open', 'practice').locator('.mind-b')).toHaveText('문장 80개');
-  await act(home(page), 'open', 'practice').click();
-  const rows = act(layer(page), 'pr-copy'), sheet = page.locator('#mindPhraseSheet');
-  await expect(layer(page).locator('.mind-h')).toHaveText(['가까운 사람', '동료', '어른']);
+  await open(page, 'practice');
+  const b = body(page, 'practice'), rows = act(page, 'pr-copy'), field = page.locator('#mindPhrase');
+  await expect(b.locator('.mind-sub')).toHaveText(['가까운 사람', '동료', '어른']);
   const n = await rows.count(); expect(n).toBe(14);
   const text = '오늘 좀 지쳐 보여요. 무슨 일 있었어요?';
-  await layer(page).getByText(text).click();
-  await sheet.locator('[data-mind-sheet="del"]').click();
-  await expect(layer(page).getByText(text)).toHaveCount(0);
-  await undo(page).click(); await expect(layer(page).getByText(text)).toBeVisible();
-  await expect.poll(() => srv.state.texts.length).toBe(0);
-  await layer(page).getByText(text).click(); await sheet.locator('[data-mind-sheet="del"]').click();
-  await expect(rows).toHaveCount(n - 1);
+  await b.getByText(text).click(); await act(page, 'pr-del').click(); await expect(b.getByText(text)).toHaveCount(0);
+  await undo(page).click(); await expect(b.getByText(text)).toBeVisible(); await expect.poll(() => srv.state.texts.length).toBe(0);
+  await b.getByText(text).click(); await act(page, 'pr-del').click(); await expect(rows).toHaveCount(n - 1);
   // 예시를 고친 뒤 지우면 그 자리가 사라진다(예시로 돌아가지 않음), 되돌리면 고친 글로
-  await act(layer(page), 'pr-edit', '0').click(); await sheet.locator('#mindPhrase').fill('가짜 고친 예시'); await sheet.locator('[data-mind-sheet="save"]').click();
+  await act(page, 'pr-edit', 'ask/10').click(); await field.fill('가짜 고친 예시'); await save(page).click();
   await expect.poll(() => srv.state.texts.some(t => t.body === '가짜 고친 예시')).toBe(true);
-  await layer(page).getByText('가짜 고친 예시').click(); await sheet.locator('[data-mind-sheet="del"]').click();
-  await expect(rows).toHaveCount(n - 2);
-  await undo(page).click(); await expect(layer(page).getByText('가짜 고친 예시')).toBeVisible();
-  // 내 문장 더하기 → 고치기 → 지우기
-  await act(layer(page), 'pr-edit', '-1').click(); await sheet.locator('#mindPhrase').fill('가짜 내 문장'); await sheet.locator('[data-mind-sheet="save"]').click();
+  await b.getByText('가짜 고친 예시').click(); await act(page, 'pr-del').click(); await expect(rows).toHaveCount(n - 2);
+  await undo(page).click(); await expect(b.getByText('가짜 고친 예시')).toBeVisible();
+  // 내 문장 추가 → 수정 → 삭제
+  await act(page, 'pr-edit', 'ask/new').click(); await expect(field).toBeFocused(); await field.fill('가짜 내 문장'); await save(page).click();
   await expect.poll(() => srv.state.texts.some(t => t.body === '가짜 내 문장')).toBe(true);
-  await layer(page).getByText('가짜 내 문장').click(); await sheet.locator('#mindPhrase').fill('가짜 새 문장'); await sheet.locator('[data-mind-sheet="save"]').click();
+  await b.getByText('가짜 내 문장').click(); await field.fill('가짜 새 문장'); await save(page).click();
   await expect.poll(() => srv.state.texts.some(t => t.body === '가짜 새 문장' && t.slot === null)).toBe(true);
-  await layer(page).getByText('가짜 새 문장').click(); await sheet.locator('[data-mind-sheet="del"]').click();
+  await b.getByText('가짜 새 문장').click(); await act(page, 'pr-del').click();
   await expect.poll(() => srv.state.texts.some(t => t.body === '가짜 새 문장')).toBe(false);
   expect(await over(page)).toBeLessThanOrEqual(0);
-  const again = await openMind(page, { width, height, texts: srv.state.texts });
-  await act(home(page), 'open', 'practice').click();
-  await expect(layer(page).getByText('가짜 고친 예시')).toBeVisible(); await expect(layer(page).getByText(text)).toHaveCount(0);
+  const again = await openMind(page, { width, height, texts: srv.state.texts }); await open(page, 'practice');
+  await expect(b.getByText('가짜 고친 예시')).toBeVisible(); await expect(b.getByText(text)).toHaveCount(0);
   expect([...errors, ...again.errors]).toEqual([]);
 });
 
-for (const [width, height] of [sizes[0], sizes[3]]) test(`폭 ${width}: 잠깐 멈춤 글 수정·다시 고르기·삭제(다시 보기 전에도)·되돌리기`, async ({ page }) => {
-  const { srv, errors } = await openMind(page, { width, height, ...SEED() });
-  await act(home(page), 'review').click();
-  await act(layer(page), 'p-edit').click();
-  await expect(layer(page).locator('#mindSaid')).toHaveValue('가짜 받은 말 1');
-  await expect(act(layer(page), 'p-when').and(page.locator('[aria-pressed="true"]'))).toHaveCount(0);
+for (const [width, height] of [sizes[0], sizes[4]]) test(`폭 ${width}: 잠깐 멈춤 글 수정·다시 고르기·삭제(다시 보기 전에도)·되돌리기`, async ({ page }) => {
+  const { srv, errors } = await openMind(page, { width, height, ...SEED() }), said = page.locator('#mindSaid'), box = body(page, 'pause').locator('.mind-form');
+  await open(page, 'pause'); await act(page, 'review', U(1)).click(); await act(page, 'p-edit').click();
+  await expect(said).toHaveValue('가짜 받은 말 1');
+  await expect(home(page).locator('[data-mind="p-when"][aria-pressed="true"]')).toHaveCount(0);
   const due = srv.state.pauses[0].review_at;
-  await layer(page).locator('#mindSaid').fill('가짜 고친 받은 말');
-  srv.state.fail.add('PATCH pauses');
-  await act(layer(page), 'p-save').click();
-  await expect(page.getByText('저장하지 못했어요')).toBeVisible();
-  await expect(layer(page).locator('#mindSaid')).toHaveValue('가짜 고친 받은 말');
-  await act(layer(page), 'p-save').click();
-  await expect(layer(page).locator('.mind-layer-title')).toHaveText('다시 보기');
-  await expect(layer(page)).toContainText('가짜 고친 받은 말');
+  await said.fill('가짜 고친 받은 말');
+  srv.state.fail.add('PATCH pauses'); await save(page).click();
+  await expect(page.getByText('저장하지 못했어요')).toBeVisible(); await expect(said).toHaveValue('가짜 고친 받은 말');
+  await save(page).click();
+  await expect(said).toHaveCount(0); await expect(box).toContainText('가짜 고친 받은 말'); // 저장하면 펼친 기록으로 돌아온다
   await expect.poll(() => srv.state.pauses[0].said).toBe('가짜 고친 받은 말');
   expect(srv.state.pauses[0].review_at).toBe(due); expect(srv.state.pauses[0].outcome).toBeNull();
   // 고른 뒤에도 다시 고를 수 있다
-  await act(layer(page), 'r-out', 'drop').click();
-  await expect.poll(() => srv.state.pauses[0].outcome).toBe('drop');
-  await act(layer(page), 'r-out', 'keep').click();
-  await expect.poll(() => srv.state.pauses[0].outcome).toBe('keep');
-  await expect(act(layer(page), 'r-out', 'keep')).toHaveAttribute('aria-pressed', 'true');
-  await back(page);
+  await act(page, 'r-out', 'drop').click(); await expect.poll(() => srv.state.pauses[0].outcome).toBe('drop');
+  await act(page, 'r-out', 'keep').click(); await expect.poll(() => srv.state.pauses[0].outcome).toBe('keep');
+  await expect(act(page, 'r-out', 'keep')).toHaveAttribute('aria-pressed', 'true');
   // 다시 보기 전 글도 지울 수 있다
   const two = await openMind(page, { width, height, ...SEED() });
-  await act(home(page), 'review').click(); await act(layer(page), 'p-del').click();
+  await open(page, 'pause'); await act(page, 'review', U(1)).click(); await act(page, 'p-del').click();
   await expect.poll(() => two.srv.state.pauses.length).toBe(1);
   await undo(page).click(); await expect.poll(() => two.srv.state.pauses.length).toBe(2);
   expect([...errors, ...two.errors]).toEqual([]);
 });
 
-for (const [width, height] of [sizes[0], sizes[3]]) test(`폭 ${width}: 두 칸 적은 것 수정·삭제·되돌리기`, async ({ page }) => {
+for (const [width, height] of [sizes[0], sizes[4]]) test(`폭 ${width}: 두 칸 적은 것 수정·삭제·되돌리기`, async ({ page }) => {
   const { srv, errors } = await openMind(page, { width, height, ...SEED() });
-  await act(home(page), 'open', 'done').click();
-  await layer(page).locator('.mind-two').click();
-  await expect(layer(page).locator('#mindWhat')).toHaveValue('가짜 일');
-  await expect(layer(page).locator('.mind-ctrl')).toHaveCount(0);
-  await layer(page).locator('#mindWhat').fill('가짜 고친 일');
-  await layer(page).locator('#mindDid').fill('한 것 둘'); await act(layer(page), 'c-save').click();
-  await expect(layer(page).locator('.mind-ctrl')).toContainText('가짜 고친 일');
+  await open(page, 'done'); await act(page, 'c-edit', U(31)).click();
+  await expect(page.locator('#mindWhat')).toHaveValue('가짜 일'); await expect(act(page, 'c-edit')).toHaveCount(0);
+  await page.locator('#mindWhat').fill('가짜 고친 일'); await page.locator('#mindDid').fill('한 것 둘'); await save(page).click();
+  await expect(act(page, 'c-edit', U(31))).toContainText('가짜 고친 일');
   await expect.poll(() => srv.state.controls[0]).toMatchObject({ what: '가짜 고친 일', did: ['한 것 하나', '한 것 둘'], day: '2026-10-05', outside: '밖의 것' });
-  await expect(layer(page).locator('#mindWhat')).toHaveValue(''); // 새로 적는 칸은 그대로 빈 칸
-  await act(layer(page), 'c-del').click();
+  await act(page, 'c-edit', U(31)).click(); await act(page, 'c-del').click();
   await expect.poll(() => srv.state.controls.length).toBe(0);
   await undo(page).click(); await expect.poll(() => srv.state.controls.length).toBe(1);
   expect(errors).toEqual([]);
 });
 
-for (const [width, height] of [sizes[0], sizes[3]]) test(`폭 ${width}: 지난 날 오늘 마음 수정·삭제·되돌리기(오늘 것을 지우면 첫 화면도 빈 칸)`, async ({ page }) => {
+for (const [width, height] of [sizes[0], sizes[4]]) test(`폭 ${width}: 지난 날 마음 수정·삭제·되돌리기, 오늘 것은 위 칸에서`, async ({ page }) => {
   const { srv, errors } = await openMind(page, { width, height, ...SEED() });
-  await expect(home(page).locator('[data-mind-saved]')).toHaveText('적어 둠');
-  await act(home(page), 'open', 'moods').click();
-  await act(layer(page), 'md-open', '2026-10-04').click();
-  await act(layer(page), 'md-w', 'proud').click(); await layer(page).locator('[data-mind-bind="line"]').fill('가짜 고친 줄'); await act(layer(page), 'md-save').click();
-  await expect(layer(page)).toContainText('가짜 고친 줄');
+  await act(page, 'past').click(); await expect(act(page, 'md-open')).toHaveCount(1);
+  await act(page, 'md-open', '2026-10-04').click();
+  await act(page, 'md-w', 'proud').click(); await page.locator('#mindLine').fill('가짜 고친 줄'); await save(page).click();
+  await expect(act(page, 'md-open', '2026-10-04')).toContainText('가짜 고친 줄');
   await expect.poll(() => srv.state.moods.find(m => m.day === '2026-10-04')).toMatchObject({ words: ['tired'], line: '가짜 고친 줄' });
-  await act(layer(page), 'md-open', '2026-10-06').click(); await act(layer(page), 'md-del').click();
-  await expect(act(layer(page), 'md-open')).toHaveCount(1);
-  await expect(home(page).locator('[data-mind-saved]')).toHaveText('');
-  await undo(page).click();
-  await expect(act(layer(page), 'md-open')).toHaveCount(2);
-  await expect(home(page).locator('[data-mind-saved]')).toHaveText('적어 둠');
+  await act(page, 'md-open', '2026-10-04').click(); await act(page, 'md-del').click();
+  await expect.poll(() => srv.state.moods.length).toBe(1); await expect(body(page, 'mood')).toContainText('지난 날 없음');
+  await undo(page).click(); await expect(act(page, 'md-open')).toHaveCount(1);
+  await page.locator('#mindMood').fill('가짜 고친 오늘'); await act(page, 'mood-save').click();
+  await expect.poll(() => srv.state.moods.find(m => m.day === '2026-10-06')?.line).toBe('가짜 고친 오늘');
   expect(srv.state.moods).toHaveLength(2); expect(errors).toEqual([]);
 });
 
-for (const [width, height] of [sizes[0], sizes[3]]) test(`폭 ${width}: 내 구절 더하기·수정·삭제·되돌리기, 담은 말 빼기`, async ({ page }) => {
-  const { srv, errors } = await openMind(page, { width, height, ...SEED() });
-  await act(home(page), 'open', 'lines').click(); await act(layer(page), 'ln-view', 'kept').click();
-  const sheet = page.locator('#mindOwnSheet');
-  await layer(page).getByText('가짜 구절').click();
-  await expect(sheet.locator('#mindOwnSrc')).toHaveValue('가짜 책');
-  await sheet.locator('#mindOwnText').fill('가짜 고친 구절'); await sheet.locator('#mindOwnSrc').fill(''); await sheet.locator('[data-mind-sheet="save"]').click();
+for (const [width, height] of [sizes[0], sizes[4]]) test(`폭 ${width}: 내 구절 추가·수정·삭제·되돌리기, 담은 말 빼기`, async ({ page }) => {
+  const { srv, errors } = await openMind(page, { width, height, ...SEED() }), text = page.locator('#mindOwnText'), src = page.locator('#mindOwnSrc');
+  await open(page, 'lines'); await act(page, 'ln-view', 'kept').click();
+  await act(page, 'ln-own-edit', U(41)).click(); await expect(src).toHaveValue('가짜 책');
+  await text.fill('가짜 고친 구절'); await src.fill(''); await save(page).click();
   await expect.poll(() => srv.state.texts[0]).toMatchObject({ body: '가짜 고친 구절', source: null });
-  await act(layer(page), 'ln-own').click(); await sheet.locator('#mindOwnText').fill('가짜 새 구절'); await sheet.locator('[data-mind-sheet="save"]').click();
+  await act(page, 'ln-own').click(); await text.fill('가짜 새 구절'); await save(page).click();
   await expect.poll(() => srv.state.texts.length).toBe(2);
-  await act(layer(page), 'ln-own-del').first().click(); await expect.poll(() => srv.state.texts.length).toBe(1);
+  await act(page, 'ln-own-edit').first().click(); await act(page, 'ln-own-del').click(); await expect.poll(() => srv.state.texts.length).toBe(1);
   await undo(page).click(); await expect.poll(() => srv.state.texts.length).toBe(2);
-  await act(layer(page), 'ln-view', 'one').click(); await act(layer(page), 'ln-keep').click(); await act(layer(page), 'ln-view', 'kept').click();
-  await act(layer(page), 'ln-unkeep').click(); await expect.poll(() => srv.state.texts.some(t => t.kind === 'line')).toBe(false);
+  await act(page, 'ln-view', 'one').click(); await act(page, 'ln-keep').click(); await expect(act(page, 'ln-keep')).toHaveText('담음 ✓'); await act(page, 'ln-view', 'kept').click();
+  await act(page, 'ln-unkeep').click(); await expect.poll(() => srv.state.texts.some(t => t.kind === 'line')).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('폰 412: 적은 것이 많으면 다섯 줄까지 보이고 [n개 더]로 모두 — 줄에서 고른 기록은 늘 보인다', async ({ page }) => {
+  const { errors } = await openMind(page, { pauses: Array.from({ length: 12 }, (_, i) => pause(i + 1, { outcome: 'keep', created_at: ago(60 * (i + 1)) })) });
+  await open(page, 'pause'); await expect(act(page, 'review')).toHaveCount(5);
+  await home(page).getByText('7개 더').click(); await expect(act(page, 'review')).toHaveCount(12);
   expect(errors).toEqual([]);
 });

@@ -1,7 +1,7 @@
 // MIND-TAB(설계 docs/design/mind-tab.md, 결정 docs/design/approved/mind-tab.md): 생활 › 마음챙김 칸의 순수 계산.
 // 화면(mind.js)과 서버 길(mind-data.js)이 같이 쓴다. 네트워크·DOM·기기 저장 없음.
 // 오늘 마음 낱말·말해보기 예시는 사용자가 더하고 고치고 지운다: 기본 것을 고치면 그 자리(slot)에 내 글, 지우면 글이 빈 줄이 남아 되살아나지 않는다(migration 20261229110000).
-// 지키는 선: 진단·성격 판정·점수·연속 날짜를 만들지 않는다(여기에는 횟수 세기만 있다). 낱말·고르는 값의 열쇠는 서버 검사(migration 20261226130000)와 같은 글자.
+// 지키는 선: 진단·성격 판정·점수·연속 날짜·이번 달 횟수를 만들지 않는다. 낱말·고르는 값의 열쇠는 서버 검사(migration 20261226130000)와 같은 글자.
 export const MIND_FEATURE = 'full_app'; // 전체 기능 작업공간만(서버 정책이 같은 키로 거절)
 const pairs = list => Object.freeze(list.map(p => Object.freeze(p)));
 export const WORDS = pairs([['calm', '차분함'], ['proud', '뿌듯함'], ['grateful', '고마움'], ['excited', '설렘'], ['soso', '그저 그럼'], ['tired', '피곤함'], ['stuffy', '답답함'], ['hurt', '서운함'], ['anxious', '불안함'], ['angry', '화남'], ['low', '가라앉음'], ['lonely', '외로움']]);
@@ -113,7 +113,8 @@ export const PHRASES0 = Object.freeze({
 // 화면 입력 상한(서버 검사보다 같거나 작다).
 export const MAX = Object.freeze({said: 2000, reply: 2000, box: 500, line: 80, what: 40, did: 80, didCount: 10, next: 80, outside: 200, phrase: 120, own: 300, source: 60, word: 12, words: 30});
 export const NOTICE_TEXT = '다시 볼 글이 있어요'; // 알림 글은 이 고정 문장 하나(받은 말·답·낱말을 싣지 않는다)
-export const TITLES = Object.freeze({pause: '잠깐 멈춤', review: '다시 보기', done: '통제할 수 있는 것과 그렇지 않은 것', practice: '이렇게 말해보기', lines: '곁에 둘 말', look: '마음챙김 돌아보기', moods: '오늘 마음', mood: '오늘 마음', words: '오늘 마음 낱말', control: '통제할 수 있는 것과 그렇지 않은 것'});
+export const TITLES = Object.freeze({pause: '잠깐 멈춤', done: '통제할 수 있는 것과 그렇지 않은 것', mood: '오늘 마음', practice: '이렇게 말해보기', lines: '곁에 둘 말'});
+export const READING = Object.freeze(['practice', 'lines']); // 읽는 말: PC에서는 처음부터 펼쳐 둔다
 export const labelOf = (list, key) => list.find(p => p[0] === key)?.[1] || '';
 
 const pad = n => String(n).padStart(2, '0');
@@ -145,8 +146,6 @@ export function remainText(reviewIso, now = new Date()) {
 }
 export const waiting = pauses => pauses.filter(p => !p.outcome);
 export const dueCount = (pauses, now = new Date()) => waiting(pauses).filter(p => new Date(p.review_at).getTime() <= now.getTime()).length;
-// 첫 화면 줄: 받은 말·답 글은 싣지 않는다(옆 사람이 봐도 내용이 없게).
-export const waitLine = (p, now = new Date()) => `${dayText(dayKey(new Date(p.created_at)), now)} ${timeText(p.created_at)}에 넣음 · ${remainText(p.review_at, now)}`;
 const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 const oldFirst = list => [...list].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
 const only = (list, allowed) => [...new Set((list || []).filter(k => allowed.some(p => p[0] === k)))];
@@ -191,26 +190,15 @@ export const mineCount = texts => texts.filter(t => t.kind === 'phrase' && t.bod
 export const phraseCount = texts => CATS.reduce((n, [tag]) => n + phrasesOf(tag, texts).length, 0);
 export const keptIds = texts => texts.filter(t => t.kind === 'line').map(t => t.line_id);
 export const ownLines = texts => texts.filter(t => t.kind === 'own');
-// '오늘 기록에서' 후보: 이미 앱이 받은 자료의 개수·종류만 숫자 문장으로. 제목·내용은 받지 않는다. 0인 것은 뺀다.
-const CAND = [['meetings', n => `회의 기록 ${n}건 씀`], ['tasksDone', n => `할 일 ${n}개 끝냄`], ['calls', n => `전화 ${n}통 함`], ['documents', n => `자료 ${n}개 올림`], ['notes', n => `노트 ${n}개 씀`], ['steps', n => `${Number(n).toLocaleString('ko-KR')}걸음 걸음`]];
-export const candidates = counts => CAND.filter(([k]) => Number.isFinite(counts?.[k]) && counts[k] > 0).map(([k, say]) => say(Math.floor(counts[k])));
-// 돌아보기: 이번 달 사실만(횟수). 문장으로 풀지 않고, 앞 달과 견주지 않는다.
-const tally = (keys, list) => keys.map(([k, label]) => ({label, n: list.filter(x => x === k).length}));
-const SLOTS = [['am', '오전'], ['pm', '오후'], ['eve', '저녁'], ['night', '밤']], DAYS = [[1, '월'], [2, '화'], [3, '수'], [4, '목'], [5, '금'], [6, '토'], [0, '일']];
-const slotOf = h => h < 12 ? 'am' : h < 18 ? 'pm' : h < 22 ? 'eve' : 'night';
-export function lookOf({pauses = [], controls = [], moods = []}, now = new Date()) {
-  const month = dayKey(now).slice(0, 7), inMonth = iso => dayKey(new Date(iso)).slice(0, 7) === month;
-  const P = pauses.filter(p => inMonth(p.created_at));
-  const after = [...Object.entries(OUT), ...(P.some(p => !p.outcome) ? [['wait', '아직 안 봄']] : [])];
-  return {
-    pauses: P, count: P.length, controls: controls.filter(c => String(c.day).slice(0, 7) === month).length, moodDays: moods.filter(m => String(m.day).slice(0, 7) === month).length,
-    bars: [
-      {title: '다시 본 뒤', rows: tally(after, P.map(p => p.outcome || 'wait'))},
-      {title: '도움이 됐다고 표시한 것', rows: tally(HELPED, P.flatMap(p => p.helped || []))},
-      {title: '어디서', rows: tally(PLACES, P.map(p => p.place))},
-      {title: '요일', rows: tally(DAYS, P.map(p => new Date(p.created_at).getDay()))},
-      {title: '때', rows: tally(SLOTS, P.map(p => slotOf(new Date(p.created_at).getHours())))},
-    ],
-  };
-}
 export const toggle = (list, key) => list.includes(key) ? list.filter(k => k !== key) : [...list, key];
+// 하루 기록의 그날 마음 줄(mind-day.js): 오늘 마음 → 내가 한 것 → 잠깐 멈춤(시각순). 받은 말·하고 싶던 답은 받지도 싣지도 않는다.
+// 줄 = {kind, ref, at, label, title}: at = 잠깐 멈춤을 적은 때(그 밖은 null), ref = 줄 번호 또는 날짜.
+export function dayMindLines(got) {
+  if (!got) return [];
+  const m = got.mood, out = [];
+  const word = m ? [(m.words || []).map(wordLabel).join(' · '), m.line].filter(Boolean).join(' — ') : '';
+  if (word) out.push({kind: 'mood', ref: m.day, at: null, label: TITLES.mood, title: word});
+  for (const c of got.controls || []) { const did = (c.did || []).filter(Boolean); if (did.length) out.push({kind: 'control', ref: c.id, at: null, label: '내가 한 것', title: did.join(' · ')}); }
+  for (const p of oldFirst(got.pauses || [])) out.push({kind: 'pause', ref: p.id, at: p.created_at, label: TITLES.pause, title: [labelOf(PLACES, p.place), OUT[p.outcome] || '다시 볼 글'].filter(Boolean).join(' · ')});
+  return out;
+}
