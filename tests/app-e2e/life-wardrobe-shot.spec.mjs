@@ -114,6 +114,16 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     expect(asked.length).toBeGreaterThan(0); expect([...new Set(asked)]).toEqual(['small']); expect(s.writes.filter(w => w.id === U(304))).toEqual([]); expect(errors).toEqual([]);
   });
 
+  test('달력 칸의 사진은 잘리지 않고 다 보인다: 세로·가로 사진, 칸 높이는 사진이 있든 없든 같고 늦게 와도 자리가 그대로', async ({ page }) => {
+    const tall = artPng([[0, 0, 60, 130, [225, 222, 214]], [14, 20, 32, 100, [45, 60, 92]]], 60, 130), flat = artPng([[0, 0, 80, 60, [225, 222, 214]]], 80, 60), notes = [...NOTES(), shot(301, TODAY, ['tall'], [line(KNIT, 'knit')]), shot(302, YESTERDAY, ['flat']), shot(303, '2026-10-04', [], [line(PANTS, 'bottom')])];
+    const { errors } = await open(page, width, height, { notes }); let go; const wait = new Promise(ok => { go = ok; });
+    await page.route(u => u.pathname === '/functions/v1/basket-files' && ['tall', 'flat'].includes(u.searchParams.get('file_id')), async r => { await wait; return r.fulfill({ contentType: 'image/png', body: new URL(r.request().url()).searchParams.get('file_id') === 'tall' ? tall : flat }); }); await reload(page); await day(page).scrollIntoViewIfNeeded();
+    const grid = () => view(page).locator('.lc-grid').boundingBox(), before = await grid(); go(); await expect.poll(() => photo(page).evaluate(i => i.naturalHeight)).toBe(130); await expect.poll(() => photo(page, YESTERDAY).evaluate(i => i.naturalWidth)).toBe(80); expect(await grid()).toEqual(before);
+    for (const d of [TODAY, YESTERDAY]) { const at = await photo(page, d).evaluate(i => { const c = i.closest('.lc-cell').getBoundingClientRect(), r = i.getBoundingClientRect(), k = Math.min(r.width / i.naturalWidth, r.height / i.naturalHeight); return { fit: getComputedStyle(i).objectFit, inside: r.top >= c.top - .5 && r.bottom <= c.bottom + .5 && r.left >= c.left - .5 && r.right <= c.right + .5, tall: k * i.naturalHeight, wide: k * i.naturalWidth, cell: c.width }; });
+      expect([at.fit, at.inside]).toEqual(['contain', true]); if (d === TODAY) expect(at.tall).toBeGreaterThanOrEqual(width > 760 ? 90 : 56); else expect(at.wide).toBeGreaterThanOrEqual(at.cell * .85); }
+    expect(new Set(await view(page).locator('.lc-cell').evaluateAll(l => l.map(c => Math.round(c.getBoundingClientRect().height)))).size).toBe(1); expect(errors).toEqual([]);
+  });
+
   test('올리는 중 사진도 칸에, 옷을 고르고 저장해도 같은 사진이 그대로(깜박임 없음), 지우면 그림', async ({ page }) => {
     let up; const { s, errors } = await open(page, width, height, { notes: [...NOTES(), look([TODAY])] }); s.uploadHold = new Promise(ok => { up = ok; });
     await day(page).click(); await give(page); await expect(says(page)).toHaveText('사진 저장 중'); await expect(photo(page)).toHaveAttribute('src', /^blob:/); await mark(photo(page)); await pick(page, 'knit', KNIT).click(); await save(page).click(); await expect(sheet(page)).toHaveCount(0); await expect.poll(() => shots(s).length).toBe(1);
