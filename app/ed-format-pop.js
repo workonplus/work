@@ -26,7 +26,7 @@ export function mountFormatPop({root, view, pm, read, act, busy, only = null, ch
   root.append(box);
   let mode = 'main', shut = null, focusAt = 0, drawn = '';
   // 손가락 기기만: live = 줄이 떠 있음(손잡이를 다시 끄는 동안 잠깐 숨어도 떠 있는 것으로 본다), ready·next = 자리를 잡은/멈추기를 기다리는 고른 글.
-  let live = false, saved = null, ready = '', next = '', timer = 0, pressAt = 0, finger = false, colorLayer = null;
+  let live = false, saved = null, ready = '', next = '', timer = 0, pressAt = 0, finger = false, byFinger = false, colorLayer = null;
   const setMode = m => {
     mode = m;
     if (m !== 'main') { if (live) colorLayer ||= openLayer?.(() => { colorLayer = null; mode = 'main'; drawn = ''; place(); return true; }) || null; }
@@ -156,11 +156,11 @@ export function mountFormatPop({root, view, pm, read, act, busy, only = null, ch
 
   // 마우스: 창을 눌러도 글자 고른 것이 풀리지 않게 하고(mousedown 막음), 누르면 그 명령을 한다.
   box.addEventListener('mousedown', e => e.preventDefault());
-  box.addEventListener('pointerdown', e => { if (!live) return; pressAt = Date.now(); if (e.target.closest('button')) e.preventDefault(); });
+  box.addEventListener('pointerdown', e => { if (!live) return; pressAt = Date.now(); byFinger = true; if (e.target.closest('button')) e.preventDefault(); });
   box.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (live && !restore()) { pressAt = 0; hide(); return; }
-    const byKey = e.detail === 0; // 키보드(Enter·Space)로 누른 것이면 초점이 창에 남는다
+    const byKey = e.detail === 0 && !byFinger; // 키보드(Enter·Space)로 누른 것이면 초점이 창에 남는다. 손가락이 닿은 누름은 detail이 0이어도 키보드가 아니다(초점을 옮기면 폰 자판이 닫힌다)
     const index = buttons().indexOf(b);
     if (b.dataset.edFmtBack) { backToMain(byKey); return; }
     if ('edFmtPick' in b.dataset) { act(mode, b.dataset.edFmtPick); backToMain(byKey); if (!byKey) view.focus(); place(); return; }
@@ -171,6 +171,7 @@ export function mountFormatPop({root, view, pm, read, act, busy, only = null, ch
     act(key); drawn = ''; draw(); if (byKey) setFocus(index); else view.focus();
   });
   box.addEventListener('keydown', e => {
+    byFinger = false;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (mode !== 'main') backToMain(true); else leave(); return; }
     if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); setFocus(nextIndex(focusAt, buttons().length, e.key)); }
     if (e.key === 'Tab') { e.preventDefault(); leave(); }

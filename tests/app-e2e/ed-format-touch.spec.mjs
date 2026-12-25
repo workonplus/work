@@ -174,6 +174,18 @@ test.describe('폰 412 때와 놓침', () => {
     await expect(pop(page)).toBeHidden();
   });
 
+  // CI에서 한 번 난 실패(누른 뒤 글 칸 초점이 빠짐): 누름이 누른 횟수 0(detail 0)으로 와도 키보드 누름으로 보고 초점을 줄로 옮기면 안 된다(폰 자판이 닫힌다).
+  test('ED2 손가락 누름은 누른 횟수가 0으로 와도 글 칸 초점을 지킨다', async ({page}) => {
+    await open(page, docOf(p('가나다 라마바 사아자')));
+    await choose(page, '라마바');
+    await expect(pop(page)).toBeVisible();
+    for (const name of ['형광펜', '형광펜 하늘', '굵게']) {
+      await press(page, name).evaluate(b => { b.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerType: 'touch'})); b.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, detail: 0})); });
+      await expect(page.getByRole('textbox', {name: '본문'})).toBeFocused();
+    }
+    expect((await marks(page))[0]).toEqual(expect.arrayContaining(['highlight:blue', 'strong']));
+  });
+
   test('ED2 코드 칸·빈칸만 고른 때·한글 조합 중에는 뜨지 않는다', async ({page}) => {
     await open(page, docOf({type: 'code_block', content: [{type: 'text', text: 'abc def'}]}, p('가   나')));
     await choose(page, 'abc');
