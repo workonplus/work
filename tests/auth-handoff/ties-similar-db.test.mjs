@@ -105,8 +105,8 @@ test('ties similar db: plan, dry-run, apply, who is found and who never is, perm
 
   allYes((await pool.query(precheck)).rows,['recent migrations','hidden rows','full_app rows']);
   const before=(await pool.query(snapshot)).rows;
-  await run('dry-run','1');assert.deepEqual((await pool.query(snapshot)).rows,before,'dry-run은 아무것도 남기지 않는다');
-  await run('apply','2');allYes((await pool.query(postcheck)).rows,['hidden rows']);
+  assert.equal((await run('dry-run','1')).ok,true);assert.deepEqual((await pool.query(snapshot)).rows,before,'dry-run은 아무것도 남기지 않는다');
+  assert.equal((await run('apply','2')).ok,true);allYes((await pool.query(postcheck)).rows,['hidden rows']);
 
   // 겹치는 것만. 안 나와야 할 것은 하나도 없다.
   const got=await ask('note',NOTE(1)),want=['note:'+NOTE(2),'note:'+NOTE(4),'note:'+NOTE(14),'org_record:'+REC(1),'meeting:'+MEETING_A,'document:'+DOC(1),'reading:'+READ(1)];
@@ -164,6 +164,6 @@ test('ties similar db: plan, dry-run, apply, who is found and who never is, perm
   await assert.rejects(pool.query(rollbackSQL),/meeting rows exist/);await pool.query('rollback');
   await pool.query('delete from public.app_note_related_hidden');await pool.query(rollbackSQL);
   assert.deepEqual((await pool.query(snapshot)).rows,before);
-  await run('apply','3');allYes((await pool.query(postcheck)).rows,['hidden rows']);
+  assert.equal((await run('apply','3')).ok,true);allYes((await pool.query(postcheck)).rows,['hidden rows']);
  }finally{if(pool)await closePool(pool);await cluster.stop();}
 });
