@@ -8,3 +8,6 @@ export const goneEvent = ev => ev?.status === 'cancelled' || !!(ev?.id && !ev.st
 
 // 반복 범위를 아는 서버의 답인가(옛 서버는 etag 칸이 없다).
 export const seriesReady = ev => !!ev && Object.prototype.hasOwnProperty.call(ev, 'etag');
+
+// 묶음째 고치거나 지울 수 있나(초대받은 일정·본 일정을 못 읽은 일정은 그 한 회차만).
+export const seriesWhole = ev => !!ev?.recurring && seriesReady(ev) && !!ev.series && !ev.series.locked;

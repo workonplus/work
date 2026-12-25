@@ -391,7 +391,9 @@ button.back-text:focus-visible{outline:2px solid var(--kptu-info);outline-offset
 .kptu-ask.kptu-ask-choice .kptu-ask-check{padding:0 6px}
 .kptu-ask-actions button{min-height:var(--kptu-action-compact-height)}
 /* S48-17 작은 고르기창(askChoice): 줄마다 [아이콘 | 굵은 글 + 작은 설명]. 위험한 줄은 빨간 글자. 맨 아래 흐린 글자 한 줄. */
-.kptu-ask.kptu-ask-choice{padding:6px}
+.kptu-ask.kptu-ask-choice{--ask-pad:6px;padding:var(--ask-pad)}
+/* 고르기창 맨 아래 [취소] 줄: 누르는 범위(--kptu-touch-target)를 줄 높이로 가져, 고르는 줄을 덮지도 창 밖으로 넘치지도 않는다(창 아래 여백은 그 줄 안에 든다). */
+.kptu-ask-choice .kptu-ask-actions{align-items:center;min-height:var(--kptu-touch-target);margin:0 0 calc(var(--ask-pad) * -1)}
 .kptu-ask-pick{display:flex;align-items:flex-start;gap:8px;width:100%;margin:0;padding:6px;border:0;border-radius:var(--kptu-radius-sm,6px);background:none;color:var(--kptu-ink);font:inherit;text-align:left;cursor:pointer}
 .kptu-ask-pick:hover:not(:disabled),.kptu-ask-pick:focus-visible{background:var(--kptu-surface-subtle)}
 .kptu-ask-pick:disabled{opacity:.45;cursor:default}

@@ -325,7 +325,8 @@ function askPanel(anchor,{doc,none,maxHeight=220,build,history:own=true}){
     place();stopView=back instanceof Element?followAnchor(panel,back,{place,lost:()=>keepInside(panel,8,isWide()?0:bottomInset())}):onViewportChange(place);
     // history:false = 기록 칸을 쓰지 않는다(라우터의 화면 떠나기 물음: 앞뒤 기록을 그대로 두어야 같은 칸으로 다시 갈 수 있다).
     state={kptuAsk:++askSeq};if(own)history.pushState({...(history.state||{}),...state},'',location.href);
-    onKey=e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();finish(none)}};
+    // 창을 연 Enter를 누르고 있는 동안의 반복 입력은 받지 않는다(첫 줄이 저절로 골라지지 않게). 따로 누른 Enter는 그대로.
+    onKey=e=>{if(e.key==='Enter'&&e.repeat){e.preventDefault();e.stopImmediatePropagation();return}if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();finish(none)}};
     onOutside=e=>{if(!panel.contains(e.target))finish(none)};
     onPop=e=>{if(e.state?.kptuAsk!==state.kptuAsk)finish(none,true)};
     doc.addEventListener('keydown',onKey,true);doc.addEventListener('pointerdown',onOutside,true);if(own)globalThis.addEventListener?.('popstate',onPop);

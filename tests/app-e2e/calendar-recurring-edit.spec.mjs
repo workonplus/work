@@ -15,15 +15,16 @@ const MASTER={id:'ser',calendarId:'own',title:'합성 주간 회의',start:iso('
 const SIZES=[['PC 1280',{width:1280,height:844}],['폰 412',{width:412,height:915}],['폰 360',{width:360,height:780}],['폰 344',{width:344,height:882}]];
 test.use({timezoneId:'Asia/Seoul'});
 // oldServer = 범위를 모르는 옛 서버(etag·series 칸이 없다).
-async function open(page,{oldServer=false,view='week'}={}){
+async function open(page,{oldServer=false,view='week',over={}}={}){
   const base={description:'메모',location:'가상 회의실',organizationIds:[],source:'google',allDay:false};
   const mark=e=>oldServer?e:{...e,etag:'"e-'+e.id+'"',recurringEventId:e.recurring?e.id.split('_')[0]:null};
-  const state={writes:[],failDelete:false,partialOnce:false,events:[
+  const state={writes:[],reads:0,gate:null,readFail:null,failDelete:false,partialOnce:false,events:[
     mark({...base,id:SER,calendarId:'own',title:'합성 주간 회의',start:iso('2026-10-21','10:00'),end:iso('2026-10-21','11:00'),recurring:true}),
     mark({...base,id:CX,calendarId:'own',title:'합성 월말 마감',start:iso('2026-10-22','10:00'),end:iso('2026-10-22','11:00'),recurring:true}),
     mark({...base,id:'one',calendarId:'own',title:'합성 한 번 일정',start:iso('2026-10-20','10:00'),end:iso('2026-10-20','11:00'),recurring:false})
   ]};
   const series={[SER]:{id:'ser',etag:'"m-ser"',rule:{freq:'weekly',interval:1,days:[3],until:null,count:null},text:'매주 수',complex:false,first:false,locked:false},[CX]:{id:'cx',etag:'"m-cx"',rule:null,text:'매월 말일',complex:true,first:false,locked:false}};
+  for(const id of Object.keys(over))Object.assign(series[id],over[id]);
   await page.clock.setFixedTime(new Date('2026-10-20T00:00:00Z'));
   await installViewPrefsServer(page,{calendar_view:view});
   await page.route('**/*',async route=>{
@@ -51,6 +52,7 @@ async function open(page,{oldServer=false,view='week'}={}){
         if(body.scope==='following')ev.id='next_'+ev.id.split('_')[1];
         return ok(body.scope?{ok:true,scope:body.scope,event:{...ev},undo:UNDO}:{ok:true,event:{...ev}});
       }
+      if(action==='event'){state.reads++;if(state.gate)await state.gate;if(state.readFail)return route.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:state.readFail})})}
       if(action==='event'&&url.searchParams.get('eventId')==='ser'&&!oldServer)return ok({event:{...MASTER,series:{...series[SER],first:true,master:true}},eventColors:{}});
       if(action==='event'){const e=state.events.find(x=>x.id===url.searchParams.get('eventId'));return ok({event:e&&!oldServer&&e.recurring?{...e,series:series[e.id]||null}:e,eventColors:{}})}
       const status={connected:true,enabled:true,selected:['own','second'],calendars,colors:{},eventColors:{}};
@@ -339,5 +341,144 @@ test.describe('PC 1280 끌어 옮기기',()=>{
     }
     expect(state.writes[1].request_id).toBe(state.writes[0].request_id);
     expect(state.writes[1]).toMatchObject({scope:'following',start_iso:iso('2026-10-21','11:00')});
+  });
+});
+
+// 검증에서 나온 것(e3422c686 확인 뒤): 흐려진 묻는 창 · 잘린 횟수 · 기기 모양 날짜 칸 · 여는 동안 밀리는 자리 · 초대받은 일정 삭제 · 창 밖 삭제의 판 · 누르고 있는 Enter.
+const gate=state=>{let go;state.gate=new Promise(r=>{go=r});return ()=>{state.gate=null;go()}};
+// 묻는 창 안이 넘치지 않고(아래가 흐려지지 않음), 고르는 줄 아래 끝을 눌러도 [취소]가 받지 않는다.
+const askWhole=page=>page.evaluate(()=>{const p=document.querySelector('.kptu-ask'),last=[...p.querySelectorAll('[data-ask-pick]')].at(-1),b=last?.getBoundingClientRect(),no=p.querySelector('.kptu-ask-actions button'),n=no?.getBoundingClientRect(),at=(x,y)=>document.elementFromPoint(x,y)?.closest('button');return {over:p.scrollHeight-p.clientHeight,faded:p.dataset.scrollBelow||'',mask:getComputedStyle(p).maskImage,pick:!no||!last||at(n.left+n.width/2,b.bottom-1)===last,cancel:!no||!last||(at(n.left+n.width/2,n.top+n.height/2-21)===no&&at(n.left+n.width/2,n.top+n.height/2+21)===no)}});
+const WHOLE={over:0,faded:'',mask:'none',pick:true,cancel:true};
+for(const [name,viewport] of SIZES.filter(([n])=>n!=='폰 360'))test.describe(name+' 검증 뒤 손질',()=>{
+  test.use({viewport});
+  test('묻는 창은 넘치지 않아 아래가 흐려지지 않는다(저장·삭제·공용 묻는 창 모두)',async({page})=>{
+    await open(page);await openEvent(page,SER);
+    for(const id of ['#ciGoogleSave','#ciGoogleDelete']){
+      await page.locator(id).click();await expect(ask(page)).toBeVisible();
+      expect(await askWhole(page)).toEqual(WHOLE);
+      await page.keyboard.press('Escape');await expect(ask(page)).toHaveCount(0);
+    }
+    for(const kind of ['choice','foot','check','confirm','note','text','date']){
+      await page.evaluate(async kind=>{
+        const m=await import('./small-notice.js'),a=document.querySelector('#ciGoogleSave'),choices=[{value:'a',label:'가'},{value:'b',label:'나',note:'설명'}];
+        void ({choice:()=>m.askChoice(a,{text:'고르기',choices,cancel:'취소'}),foot:()=>m.askChoice(a,{text:'고르기',choices,foot:'아래 글'}),check:()=>m.askChoice(a,{choices,check:{label:'함께'},cancel:'취소'}),confirm:()=>m.askConfirm(a,{text:'할까요?'}),note:()=>m.askConfirm(a,{text:'할까요?',note:'설명',danger:true}),text:()=>m.askText(a,{text:'이름'}),date:()=>m.askDate(a,{text:'날짜'})})[kind]();
+      },kind);
+      await expect(ask(page)).toBeVisible();
+      expect({kind,...await askWhole(page)}).toEqual({kind,...WHOLE});
+      await page.keyboard.press('Escape');await expect(ask(page)).toHaveCount(0);
+    }
+  });
+  test('반복 횟수 세 자리가 다 보이고, 끝나는 날은 다른 날짜 칸과 같은 공용 칸이다(등록 창·수정 창)',async({page})=>{
+    await open(page);
+    const look=async host=>{
+      const r=page.locator(host);
+      await r.locator('.cal-repeat-freq').selectOption('weekly');
+      await r.locator('.cal-repeat-endkind').selectOption('count');
+      for(const v of ['100','730']){
+        await r.locator('.cal-repeat-count input').fill(v);
+        expect(await r.locator('.cal-repeat-count input').evaluate(el=>{const cs=getComputedStyle(el),c=document.createElement('canvas').getContext('2d');c.font=cs.font;return el.offsetWidth-['paddingLeft','paddingRight','borderLeftWidth','borderRightWidth'].reduce((n,k)=>n+parseFloat(cs[k]),0)-16/* 위아래 화살표 */-c.measureText(el.value).width})).toBeGreaterThanOrEqual(0);
+      }
+      await r.locator('.cal-repeat-endkind').selectOption('until');
+      await r.locator('.cal-repeat-until').fill('2027-12-31');
+      await expect(r.locator('.date-field')).toHaveAttribute('data-date-text','2027.12.31 (금)');
+      expect(await r.evaluate(el=>{const box=el.querySelector('.date-field'),i=box.querySelector('.cal-repeat-until'),c=document.createElement('canvas').getContext('2d'),cs=getComputedStyle(i);c.font=cs.font;const b=box.getBoundingClientRect(),e=el.querySelector('.cal-repeat-endkind').getBoundingClientRect(),h=el.getBoundingClientRect();
+        return {seen:getComputedStyle(i).opacity,fits:c.measureText('2027.12.31 (금)').width<=b.width-parseFloat(cs.paddingLeft)-22,line:Math.abs(b.top-e.top)<1&&Math.abs(b.height-e.height)<1,inside:b.right<=h.right+0.5}})).toEqual({seen:'0',fits:true,line:true,inside:true});
+      await r.locator('.cal-repeat-endkind').selectOption('never');
+      await expect(r.locator('.date-field')).toBeHidden();
+    };
+    await page.evaluate(()=>document.querySelector('#newEventBtn').click());
+    await expect(page.locator('#eventRepeat .cal-repeat-freq')).toBeEnabled();
+    await look('#eventRepeat');
+    await page.locator('#eventModal [data-close]').click();
+    await openEvent(page,'one');
+    await look('#ciGoogleRepeat');
+  });
+  for(const [what,id,patch] of [['매주',SER,{}],['매주·끝나는 날',SER,{rule:{freq:'weekly',interval:2,days:[1,3],until:'2027-12-31',count:null}}],['매주·횟수',SER,{rule:{freq:'weekly',interval:1,days:[3],until:null,count:730}}],['매일',SER,{rule:{freq:'daily',interval:1,days:[],until:null,count:null}}],['매월',SER,{rule:{freq:'monthly',interval:1,days:[],until:null,count:null}}],['나타낼 수 없는 규칙',CX,{}],['초대받은 일정',SER,{locked:true}],['반복 아님','one',null]])
+  test('창을 여는 동안 반복 칸은 틀린 값을 보이지 않고 고를 수 없으며, 다 읽어도 아래가 밀리지 않는다 — '+what,async({page})=>{
+    const state=await open(page,{over:patch?{[id]:patch}:{}});
+    // 첫 번째는 부품을 처음 받을 때, 두 번째는 다른 일정을 본 뒤 다시 열 때.
+    for(const round of [1,2]){
+      const go=gate(state);
+      await page.evaluate(id=>window.KPTUCalendarEvents.open(id,'own'),id);
+      await expect(page.locator('#ciGoogleModal')).toBeVisible();
+      const freq=page.locator('#ciGoogleRepeat .cal-repeat-freq');
+      const below=()=>page.evaluate(()=>{const r=document.querySelector('#ciGoogleRepeat').getBoundingClientRect(),l=document.querySelector('#ciGoogleLocation').getBoundingClientRect();return Math.round((l.top-r.top)*10)/10});
+      if(patch){await expect.poll(()=>state.reads).toBeGreaterThan(0);await page.waitForTimeout(150);await expect(freq).toBeDisabled();expect(await freq.evaluate(el=>el.selectedOptions[0]?.textContent||'')).toBe('');await expect(page.locator('#ciGoogleRepeat .cal-repeat-more')).toBeHidden()}
+      const before=await below();
+      go();await expect(page.locator('#ciGoogleSave')).toBeEnabled();
+      expect(await below()).toBe(before);
+      await expect(freq).not.toHaveValue('');
+      if(id===CX){
+        if(round===1){await freq.selectOption('none');expect(await below()).toBeLessThan(before);await freq.selectOption('keep')}
+        else expect(await page.locator('#ciGoogleRepeat').evaluate(el=>el.getBoundingClientRect().height)).toBeLessThan(40); // 한 번 본 일정은 빈자리도 없다
+      }
+      await page.locator('#ciGoogleClose').click();await expect(page.locator('#ciGoogleModal')).toBeHidden();
+      if(round===1){await openEvent(page,id==='one'?SER:'one');await page.locator('#ciGoogleClose').click();await expect(page.locator('#ciGoogleModal')).toBeHidden()}
+      state.reads=0;
+    }
+  });
+});
+test.describe('PC 1280 삭제·Enter',()=>{
+  test.use({viewport:{width:1280,height:844}});
+  test('초대받은(남이 만든) 반복 일정 삭제는 이 일정만 고를 수 있다(창·창 밖 모두) — 서버가 받지 않는 범위는 보이지 않는다',async({page})=>{
+    const state=await open(page,{over:{[SER]:{locked:true}}});
+    await openEvent(page,SER);
+    await page.locator('#ciGoogleDelete').click();
+    await expect(picks(page)).toHaveText(['이 일정만']);
+    await ask(page).getByRole('button',{name:'취소'}).click();
+    await page.locator('#ciGoogleClose').click();
+    await page.evaluate(id=>{void window.KPTUCalendarEvents.act(id,'own','delete')},SER);
+    await expect(picks(page)).toHaveText(['이 일정만']);
+    expect(state.writes).toEqual([]);
+    await picks(page).click();
+    await expect.poll(()=>state.writes.length).toBe(1);
+    expect(state.writes[0]).toEqual({action:'delete-event',calendar_id:'own',event_id:SER,scope:'this',series_etag:'"m-ser"'});
+  });
+  test('창 밖에서 바로 삭제해도 먼저 그 일정을 읽어 읽은 판을 같이 보낸다 · 이미 지워졌거나 읽지 못하면 묻지도 보내지도 않는다',async({page})=>{
+    const state=await open(page);
+    const remove=id=>page.evaluate(id=>{const at=document.querySelector(`#calendarWeek [data-google-event="${id}"]`);void window.KPTUCalendarEvents.act(id,'own','delete',{anchor:at})},id);
+    state.readFail='잠시 뒤 다시 해 주세요.';
+    await remove(SER);
+    await expect(page.locator('#toast')).toContainText('잠시 뒤 다시 해 주세요.');
+    await expect(ask(page)).toHaveCount(0);
+    state.readFail=null;
+    await remove(SER);
+    await expect(picks(page)).toHaveText(['이 일정만','이후 모두','전체']);
+    await picks(page).filter({hasText:'전체'}).click();
+    await expect.poll(()=>state.writes.length).toBe(1);
+    expect(state.writes[0]).toEqual({action:'delete-event',calendar_id:'own',event_id:SER,scope:'all',series_etag:'"m-ser"'});
+    state.readFail='Google Calendar 요청 실패 (410)';
+    await remove(CX);
+    await expect(page.locator('#toast')).toContainText('삭제된 항목입니다.');
+    await expect(ask(page)).toHaveCount(0);
+    expect(state.writes.length).toBe(1);
+    state.readFail=null;state.reads=0;
+    await remove('one'); // 반복이 아니면 지금 그대로: 읽지 않고 바로 묻는다
+    await expect(ask(page).locator('.kptu-ask-text')).toHaveText('이 Google 일정을 삭제할까요?');
+    expect(state.reads).toBe(0);
+  });
+  test("창을 여는 순간의 '반복' 칸 자리는 달력이 아는 것만으로 정한다(목록에 없는 회차·묶음 자신·옛 서버·한 번 본 모양)",async({page})=>{
+    await open(page);
+    expect(await page.evaluate(async()=>{
+      const m=await import('./calendar-repeat.js'),id='abc_20261021T010000Z',ev={id,recurring:true,recurringEventId:'abc',etag:'"e"'},h=(...a)=>{const r=m.seriesHold(...a);return [r.none,r.hold]};
+      const out=[h('one',{id:'one',recurring:false}),h(id,ev),h(id,null),h('abc',null,[ev]),h('one',null),h(id,{id,recurring:true})];
+      m.keepSeriesShape(ev,true);out.push(h('abc_20261028T010000Z',{...ev,id:'abc_20261028T010000Z'}),h(id,null));
+      m.keepSeriesShape(ev,false);out.push(h(id,ev));return out;
+    })).toEqual([[true,false],[false,true],[false,true],[false,true],[false,false],[false,false],[false,false],[false,false],[false,true]]);
+  });
+  test('Enter를 누르고 있어도 묻는 창이 저절로 골라지지 않는다 · 따로 누른 Enter는 고른다',async({page})=>{
+    const state=await open(page);
+    await openEvent(page,SER);
+    await page.locator('#ciGoogleTitle').fill('엔터 저장');
+    await page.keyboard.down('Enter');
+    await expect(picks(page).first()).toBeFocused();
+    for(let i=0;i<3;i++)await page.keyboard.down('Enter');
+    await page.waitForTimeout(100);
+    await expect(ask(page)).toBeVisible();
+    expect(state.writes).toEqual([]);
+    await page.keyboard.up('Enter');
+    await page.keyboard.press('Enter');
+    await expect.poll(()=>state.writes.length).toBe(1);
+    expect(state.writes[0]).toMatchObject({title:'엔터 저장',scope:'this'});
   });
 });

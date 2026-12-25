@@ -1,11 +1,11 @@
 // CAL-반복일정수정(요청 5206번): 일정 창의 '반복' 칸과 반복 일정 범위 묻기. 일정 수정 창(calendar-interactions-v2.js)과
 // 일정 등록 창(calendar-plus.js)이 같은 부품을 쓴다. 규칙 계산·Google 쓰기는 서버(google-calendar series.ts)가 한다.
-// - 칸은 한 줄(반복 [안 함 ▾])이고, 반복을 고르면 그 아래 한 줄(간격 · 요일 · 끝)이 펼쳐진다.
+// - 칸은 한 줄(반복 [안 함 ▾])이고, 반복을 고르면 그 아래 두 줄(간격 · 요일 / 끝)이 펼쳐진다.
 // - 앱이 그대로 나타낼 수 없는 규칙은 서버가 준 글 그대로 한 항목으로 보이고(고르면 규칙을 건드리지 않음), 다른 것을 고르면 바꾼다.
 // - 값: undefined = 그대로 · null = 반복 안 함 · {freq, interval, days, until, count} = 고른 규칙.
-import {askChoice} from './small-notice.js';
+import {askChoice,askConfirm} from './small-notice.js';
 import {offerUndoNotice} from './basket-record-delete.js'; // 공용 [되돌리기] 알림(달력 끌기와 같은 것)
-import {seriesReady} from './calendar-gone.mjs';
+import {goneEventError,seriesReady,seriesWhole} from './calendar-gone.mjs';
 export {seriesReady};
 import {syncEventAreas} from './quick-save.js';
 import {syncEventCopy} from './report-plan-data.js';
@@ -25,17 +25,46 @@ export function normalRule(rule,startDate){
 export const sameRule=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 // 범위 묻기에 보일 줄: 규칙을 바꾸면 한 회차만 바꿀 수 없고, 캘린더를 옮기면 전체만 된다.
 // wholeOnly = 연 일정이 어느 날의 회차가 아니라 묶음 자체(본 일정 id로 열림)라 전체만 된다.
-export function scopeChoices({ruleChanged=false,calendarChanged=false,wholeOnly=false}={}){
-  return [['this','이 일정만'],['following','이후 모두'],['all','전체']].filter(([v])=>calendarChanged||wholeOnly?v==='all':!(ruleChanged&&v==='this')).map(([value,label])=>({value,label}));
+// oneOnly = 묶음을 고칠 수 없는 일정(초대받음·본 일정을 못 읽음)이라 이 일정만 된다(서버가 거절할 범위는 보이지 않는다).
+export function scopeChoices({ruleChanged=false,calendarChanged=false,wholeOnly=false,oneOnly=false}={}){
+  return [['this','이 일정만'],['following','이후 모두'],['all','전체']].filter(([v])=>oneOnly?v==='this':calendarChanged||wholeOnly?v==='all':!(ruleChanged&&v==='this')).map(([value,label])=>({value,label}));
 }
 // 저장·삭제·끌어 옮기기에서 한 번 묻는다. 고른 값('this'·'following'·'all') 또는 null(취소).
-export function askScope(anchor,{remove=false,ruleChanged=false,calendarChanged=false,wholeOnly=false,doc=globalThis.document}={}){
-  return askChoice(anchor,{text:remove?'반복 일정 삭제':'반복 일정 수정',choices:scopeChoices({ruleChanged,calendarChanged,wholeOnly}).map(c=>({...c,danger:remove})),cancel:'취소',doc});
+export function askScope(anchor,{remove=false,ruleChanged=false,calendarChanged=false,wholeOnly=false,oneOnly=false,doc=globalThis.document}={}){
+  return askChoice(anchor,{text:remove?'반복 일정 삭제':'반복 일정 수정',choices:scopeChoices({ruleChanged,calendarChanged,wholeOnly,oneOnly}).map(c=>({...c,danger:remove})),cancel:'취소',doc});
 }
-// 반복 일정을 지우기 전에 한 번 묻는다. 반환: 요청에 더할 칸 또는 null(취소).
+// 일정을 지우기 전에 한 번 묻는다(반복 일정이면 범위, 아니면·옛 서버면 확인만). 반환: 요청에 더할 칸 또는 null(취소).
 export async function askRemove(e,anchor){
-  const scope=await askScope(anchor,{remove:true,wholeOnly:!!e.series?.master});
+  if(!e?.recurring||!seriesReady(e))return (await askConfirm(anchor,{text:'이 Google 일정을 삭제할까요?',ok:'삭제',danger:true}))?{}:null;
+  const scope=await askScope(anchor,{remove:true,wholeOnly:!!e.series?.master,oneOnly:!seriesWhole(e)});
   return scope?{scope,...(e.series?.etag?{series_etag:e.series.etag}:{})}:null;
+}
+// 창 밖에서 바로 지우기(달력 메뉴·목록 밀기 [삭제]). 창의 것(서버 부르기·지금 연 일정·알림)은 일정 창(calendar-interactions-v2.js)이 넘긴다. 반환: 지웠나.
+// 달력 목록에는 묶음 정보가 없다: 반복 일정(또는 목록에 없는 일정)은 묻기 전에 읽어, 되는 범위만 보이고 읽은 판(series_etag)을 같이 보낸다.
+let removeTurn=0;
+export async function removeAt({eventId,calendarId,anchor,call,toast,epoch,opened,find,check,dropPlan,shut,done}){
+  const started=epoch(),turn=++removeTurn,seq=opened(),view=window.KPTURouter?.current;
+  // 읽는 사이 다른 것을 지우거나 창을 열거나 화면을 옮겼으면 뒤늦게 묻지 않는다.
+  const still=()=>turn===removeTurn&&seq===opened()&&started===epoch()&&view===window.KPTURouter?.current;
+  let e=find();
+  if(!e||(e.recurring&&seriesReady(e)&&!e.series)){
+    try{e=(await call('event',{expectedSessionEpoch:started,params:{eventId,calendarId}}))?.event;if(e?.id!==eventId)throw new Error('Google 일정을 확인하지 못했어요.')}
+    catch(err){
+      if(!still())return false;
+      if(goneEventError(err)){window.KPTUCalendarPersistence?.forget?.(eventId,calendarId);toast('삭제된 항목입니다. 다른 곳에서 삭제돼 목록에서 뺐습니다.')}else toast(err?.message||String(err));
+      return false;
+    }
+    if(!still())return false;
+  }
+  const extra=await askRemove(e,anchor?.isConnected&&anchor.getClientRects().length?anchor:document.activeElement);
+  if(!extra||started!==epoch())return false;
+  try{
+    const d=await call('',{method:'POST',body:{action:'delete-event',calendar_id:calendarId,event_id:eventId,...extra}});
+    check(d);
+    window.KPTUCalendarDayOverflow?.renew?.();window.KPTUCalendarPersistence?.forget?.(eventId,calendarId);void dropPlan(eventId).catch(()=>{});
+    shut();
+    await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.();done('Google 일정을 삭제했습니다.',calendarId,d?.undo,started,{deleted:true});return true;
+  }catch(err){toast(err?.message||String(err));return false}
 }
 // [되돌리기]: 서버가 준 되돌리기 표를 그대로 돌려보낸다. call = 일정 창의 서버 부르기(calendar-interactions-v2.js).
 export async function undoSeries(call,calendarId,undo,epoch=null){
@@ -68,7 +97,7 @@ export async function finishScoped({r,result,body,areas,areaRows,title,allDay,st
   const reload=()=>window.__KPTU_RELOAD_GOOGLE_EVENTS__?.();
   if(result?.partial_failure){status(result.message||'저장을 끝내지 못했어요. 다시 저장해 주세요.');reload()?.catch?.(()=>{});return false}
   if(result?.ok!==true||typeof result.event?.id!=='string'||!result.event.id)throw new Error('일정 저장 결과를 확인하지 못했어요.');
-  const old=r.current,event=result.event,store=window.KPTUCalendarPersistence;
+  const old=r.current,event=result.event,store=window.KPTUCalendarPersistence;keepSeriesShape(old,null);
   if(event.id!==old.id||event.calendarId!==old.calendarId)store?.forget?.(old.id,old.calendarId);else store?.put?.(event,old.calendarId);
   void syncEventCopy(event).catch(()=>{});
   const notes=savedNotes(result);
@@ -108,12 +137,21 @@ export function scopeForMove({fresh,next,scope,body,ids}){
   Object.assign(body,{scope,request_id:ids.get(key)},fresh.etag?{etag:fresh.etag}:{},fresh.series.etag?{series_etag:fresh.series.etag}:{});
   return key;
 }
+// 일정 창을 여는 순간 '반복' 칸에 펼쳐질 줄의 자리를 잡아 둘지: 달력이 이미 아는 것만으로 정한다.
+// 반환 {none: 반복이 아닌 것을 이미 앎, hold: 자리를 잡음}. 한 번 본 묶음은 펼칠 줄이 있었는지(flat)를 이 화면 메모리에 기억한다(기기 저장 없음).
+const flat = new Set(), shapeKey = ev => ev.recurringEventId || String(ev.id).replace(/_\d{8}(?:T\d{6}Z)?$/, '');
+export function keepSeriesShape(ev, isFlat) { if (isFlat) flat.add(shapeKey(ev)); else flat.delete(shapeKey(ev)); }
+export function seriesHold(id, listed, events = []) {
+  if (listed && !listed.recurring) return {none: true, hold: false};
+  const repeats = listed ? seriesReady(listed) : /_\d{8}(?:T\d{6}Z)?$/.test(id) || events.some(e => e.recurringEventId === id);
+  return {none: false, hold: repeats && !flat.has(shapeKey(listed || {id}))};
+}
 let seq=0;
 export function mountRepeat(host,{startDate=()=>'',onChange=()=>{}}={}){
   const id='calRepeat'+(++seq),doc=host.ownerDocument;
   host.classList.add('cal-repeat');
-  host.innerHTML=`<label class="cal-repeat-line" for="${id}">반복<select id="${id}" class="cal-repeat-freq"></select></label><div class="cal-repeat-more" hidden><label class="cal-repeat-every"><input class="cal-repeat-interval" type="number" inputmode="numeric" min="1" max="99" aria-label="간격"><span class="cal-repeat-unit"></span></label><div class="cal-repeat-days" role="group" aria-label="요일">${DAYS.map((d,i)=>`<button type="button" class="ds-chip" data-day="${i}" aria-pressed="false">${d}</button>`).join('')}</div><label class="cal-repeat-end">끝<select class="cal-repeat-endkind" aria-label="끝"><option value="never">계속</option><option value="until">날짜</option><option value="count">횟수</option></select></label><input class="cal-repeat-until" type="date" aria-label="끝나는 날" hidden><label class="cal-repeat-count" hidden><input type="number" inputmode="numeric" min="1" max="730" aria-label="횟수">회</label></div>`;
-  const q=sel=>host.querySelector(sel),freq=q('.cal-repeat-freq'),more=q('.cal-repeat-more'),interval=q('.cal-repeat-interval'),unit=q('.cal-repeat-unit'),daysBox=q('.cal-repeat-days'),endKind=q('.cal-repeat-endkind'),until=q('.cal-repeat-until'),countRow=q('.cal-repeat-count'),count=countRow.querySelector('input');
+  host.innerHTML=`<label class="cal-repeat-line" for="${id}">반복<select id="${id}" class="cal-repeat-freq"></select></label><div class="cal-repeat-more" hidden><div class="cal-repeat-row"><label class="cal-repeat-every"><input class="cal-repeat-interval" type="number" inputmode="numeric" min="1" max="99" aria-label="간격"><span class="cal-repeat-unit"></span></label><div class="cal-repeat-days" role="group" aria-label="요일">${DAYS.map((d,i)=>`<button type="button" class="ds-chip" data-day="${i}" aria-pressed="false">${d}</button>`).join('')}</div></div><div class="cal-repeat-row"><label class="cal-repeat-end">끝<select class="cal-repeat-endkind" aria-label="끝"><option value="never">계속</option><option value="until">날짜</option><option value="count">횟수</option></select></label><span class="cal-repeat-day" hidden><input class="cal-repeat-until" type="date" aria-label="끝나는 날"></span><label class="cal-repeat-count" hidden><input type="number" inputmode="numeric" min="1" max="730" aria-label="횟수">회</label></div></div>`;
+  const q=sel=>host.querySelector(sel),freq=q('.cal-repeat-freq'),more=q('.cal-repeat-more'),interval=q('.cal-repeat-interval'),unit=q('.cal-repeat-unit'),daysBox=q('.cal-repeat-days'),endKind=q('.cal-repeat-endkind'),until=q('.cal-repeat-until'),untilRow=q('.cal-repeat-day'),countRow=q('.cal-repeat-count'),count=countRow.querySelector('input');
   let initial=null,keepText='',daysTouched=false,locked=true;
   const pressed=()=>[...daysBox.querySelectorAll('[aria-pressed="true"]')].map(b=>Number(b.dataset.day));
   const setDays=list=>daysBox.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(list.includes(Number(b.dataset.day)))));
@@ -126,7 +164,7 @@ export function mountRepeat(host,{startDate=()=>'',onChange=()=>{}}={}){
     if(!open)return;
     unit.textContent=UNIT[f];daysBox.hidden=f!=='weekly';
     if(f==='weekly'&&!daysTouched&&!pressed().length)setDays([dow(startDate())??0]);
-    until.hidden=endKind.value!=='until';countRow.hidden=endKind.value!=='count';
+    untilRow.hidden=endKind.value!=='until';countRow.hidden=endKind.value!=='count';
   }
   function fill(rule){
     daysTouched=!!rule?.days?.length;
@@ -162,19 +200,20 @@ export function mountRepeat(host,{startDate=()=>'',onChange=()=>{}}={}){
     return '';
   }
   const changed=()=>{paint();onChange()};
-  freq.addEventListener('change',()=>{if(freq.value==='weekly'&&!pressed().length){daysTouched=false}changed()});
+  freq.addEventListener('change',()=>{host.removeAttribute('data-hold');if(freq.value==='weekly'&&!pressed().length){daysTouched=false}changed()});
   for(const el of [interval,endKind,until,count])el.addEventListener('input',changed);
   endKind.addEventListener('change',changed);
   daysBox.addEventListener('click',e=>{const b=e.target.closest('button[data-day]');if(!b||locked)return;daysTouched=true;b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'));changed()});
   options();fill(null);
   return {
-    // 기다리는 동안: 칸 자리는 그대로 두고 누르지 못하게 한다. hold = 반복 일정이라 아래 줄이 펼쳐질 것(자리를 미리).
-    wait({hold=false}={}){locked=true;keepText='';initial=null;options();fill(null);freq.disabled=true;host.toggleAttribute('data-hold',!!hold)},
+    // 일정을 읽는 동안: 고르지 못하고, 아직 모르는 값은 빈칸으로 둔다(none = 달력이 이미 아는 '반복 안 함').
+    // 펼쳐질 두 줄의 자리(data-hold)는 창이 잡아 두고(seriesHold), 읽은 뒤 펼친 줄이 그 자리에 그대로 들어온다.
+    wait({none=false}={}){locked=true;keepText='';initial=null;options();fill(null);if(!none)freq.replaceChildren(new Option('',''));freq.disabled=true},
     // rule = 지금 규칙(없으면 null) · text = 앱이 나타낼 수 없는 규칙의 글 · off = 고칠 수 없음(옛 서버·초대받은 일정)
-    set({rule=null,text='',off=false}={}){initial=rule?{...rule}:null;keepText=!rule&&text?String(text):'';locked=!!off;options();fill(initial);freq.disabled=!!off;host.removeAttribute('data-hold');paint()},
+    set({rule=null,text='',off=false}={}){initial=rule?{...rule}:null;keepText=!rule&&text?String(text):'';locked=!!off;options();fill(initial);freq.disabled=!!off;if(!more.hidden)host.removeAttribute('data-hold')},
     value,problem,draft:()=>JSON.stringify([freq.value,interval.value,pressed(),endKind.value,until.value,count.value]),
     refresh:paint,
     // 연 일정으로 칸을 채운다. on = 규칙을 바꿀 수 있나(아니면 보이기만: 옛 서버·초대받은 일정·본 일정을 못 읽음).
-    show(e,on){const sr=e.series;host.removeAttribute('data-hold');this.set(on?{rule:sr?.rule||null,text:sr?.complex?sr.text:''}:{text:e.recurring?(sr?.text||'반복 일정'):'',off:true})},
+    show(e,on){const sr=e.series;/* 펼칠 줄이 없는 일정(나타낼 수 없는 규칙·초대받음)은 잡아 둔 자리를 이번에는 그대로 두고(아래가 밀리지 않게), 다음부터는 잡지 않는다 */this.set(on?{rule:sr?.rule||null,text:sr?.complex?sr.text:''}:{text:e.recurring?(sr?.text||'반복 일정'):'',off:true});if(e.recurring)keepSeriesShape(e,more.hidden)},
   };
 }
