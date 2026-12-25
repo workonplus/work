@@ -81,8 +81,8 @@ for(const dark of [false,true])test(`메뉴 판(폰${dark?'·어두운 화면':'
  await expect(page.locator('#mobileMenu nav')).toHaveCount(0);
  // 계정 줄: 내 프로필·설정·(앱 설치·내려받기)·잠금. 로그아웃은 내 프로필 화면 맨 아래(창에 없음). 사본 갱신 줄은 없다(ORG-사본갱신퇴장).
  const account=page.locator('#mobileAccountGroup');
- // MENU-폰막대②: 내 프로필 · 설정 · 업데이트 · 잠금(+ 기기별 앱 설치·내려받기). 로그아웃은 창에 없고 내 프로필 화면 맨 아래.
- await expect(account.locator('button')).toHaveText(['내 프로필','설정','업데이트','잠금','앱 내려받기']);
+ // MENU-폰막대②: 내 프로필 · 설정 · 업데이트(+ 기기별 앱 설치·내려받기). 로그아웃은 창에 없고 내 프로필 화면 맨 아래.
+ await expect(account.locator('button')).toHaveText(['내 프로필','설정','업데이트','앱 내려받기']);
  await expect(account.locator('[data-kptu-logout]')).toHaveCount(0);
  await expect(account).toHaveAttribute('aria-label','계정');await expect(page.locator('#mobileMenu h2')).toHaveCount(0);
  // Keyboard: Tab goes in screen order — grip → settings links (내 프로필 first); Esc closes and returns to the [메뉴] tab.
@@ -127,8 +127,8 @@ test('메뉴 판(폰): 화면이 낮아 판이 길면 아래 끝(메뉴 칸)에 
  const m=await panel.evaluate(el=>({over:el.scrollHeight>el.clientHeight+1,top:el.scrollTop}));
  // S68-36(사용자 11/23): 메뉴 칸이 먼저 보이게 아래 끝에 맞춰 열린다.
  expect(m.over).toBe(true);expect(await panel.evaluate(el=>Math.abs(el.scrollHeight-el.clientHeight-el.scrollTop)<=1)).toBe(true);
- // MENU-폰막대: 창에는 메뉴 칸이 없어 맨 아래 줄은 계정 줄 끝(잠금)이다.
- const p=await rect(panel),last=await rect(page.locator('#mobileMenu [data-lock-open]')),bar=await rect(page.locator('.mobile-tabs'));
+ // MENU-폰막대: 창에는 메뉴 칸이 없어 맨 아래 줄은 계정 줄 끝(업데이트)이다.
+ const p=await rect(panel),last=await rect(page.locator('#mobileMenu [data-whatsnew-open]')),bar=await rect(page.locator('.mobile-tabs'));
  expect(last.top).toBeGreaterThanOrEqual(p.top);expect(last.bottom).toBeLessThanOrEqual(bar.top);
  // 판 안을 맨 위까지 밀면 설정 링크 묶음이 손잡이 아래에 보인다.
  await panel.evaluate(el=>{el.scrollTop=0;});

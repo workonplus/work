@@ -50,19 +50,18 @@ const accounts=accountSlots.map(slot=>{
   // 설정 화면(?view=settings, settings-view.js) 한 곳으로 옮겼다(두 곳에 두지 않음). 여는 길은 아래 KPTUAccountActions 하나를 설정 화면이 부른다.
   // 요청 4140: '앱 내려받기' 한 줄(브라우저일 때만). 폰 앱·설치한 창 안에서는 줄이 없다(앱이 스스로 업데이트한다).
   const appDl=appDownloadRow();
-  // SEC-기능PIN잠금 ②: [잠금] — 기능별 PIN 잠금 켜기/끄기(?view=lock). 모든 이용자.
-  const lockRow=document.createElement('button');lockRow.type='button';lockRow.className='account-action';lockRow.dataset.lockOpen='';lockRow.textContent='잠금';
+  // 요청 4315(2026-12-13 사용자 결정): [잠금](?view=lock)은 계정 메뉴 줄이 아니다. 내 프로필 화면 '앱' 묶음의 줄이다(profile-settings.js).
   // MENU-폰막대②(2026-12-11 사용자 가안): '설정' 줄(PC 오른쪽 위 [⚙ 설정] 단추를 없애고 계정 메뉴로) · '업데이트' 줄(설정 화면 '도움'의 '업데이트 소식'을 옮김, 이름 네 글자).
   // 폰 [메뉴] 창·PC 계정 메뉴가 같은 부품·같은 순서다(두 곳에 따로 만들지 않음).
   const settingsRow=document.createElement('button');settingsRow.type='button';settingsRow.className='account-action';settingsRow.dataset.settingsOpen='';settingsRow.textContent='설정';
   const newsRow=document.createElement('button');newsRow.type='button';newsRow.className='account-action';newsRow.dataset.whatsnewOpen='';newsRow.textContent=NEWS_NAME;
-  const row={profile,settingsRow,newsRow,appDl,lockRow};
+  const row={profile,settingsRow,newsRow,appDl};
   slot.replaceWith(host);host.append(trigger);panel.append(...settingsRows(row),...opsRows({updates}));document.body.append(panel);
   return {host,trigger,panel,updates,nativePopover,...row};
 });
-// S68-36 메뉴 창 정리(명진 11/23 확정) → UIU3(요청 3638 ① B) → MENU-폰막대②(2026-12-11 사용자 가안): 계정 줄은 내 프로필 · 설정 · 업데이트 · 잠금 ·
+// S68-36 메뉴 창 정리(11/23 사용자 확정) → UIU3(요청 3638 ① B) → MENU-폰막대②(2026-12-11 사용자 가안): 계정 줄은 내 프로필 · 설정 · 업데이트 ·
 // (앱 내려받기 — 브라우저일 때만, 요청 4140), 다음에 운영자 줄(업데이트 기록 — 꺼 둠). 폰 [메뉴] 창·PC 계정 메뉴 모두 같은 순서, 로그아웃 없음.
-function settingsRows(a){return [a.profile,a.settingsRow,a.newsRow,a.lockRow,a.appDl].filter(Boolean)}
+function settingsRows(a){return [a.profile,a.settingsRow,a.newsRow,a.appDl].filter(Boolean)}
 // 운영자 줄 묶음(보이는 조건은 위 서버 기능 확인 그대로). 요청 4021: 음영 표시는 붙이지 않는다(다른 줄과 같은 모양).
 function opsRows(a){return [UPDATES_LOG_ENTRY?a.updates:null].filter(Boolean)}
 // 요청 4140(2026-12-11 사용자 결정): 계정 메뉴의 '앱 내려받기' 줄 하나(폰 [메뉴] 창·PC 계정 메뉴 같은 부품). 브라우저로 들어왔을 때만 있고,
@@ -301,11 +300,13 @@ window.addEventListener('kptu:view-changed',event=>{
 });
 // RTB2(2026-12-10 사용자 결정, 요청 3992): 폰 머리 이름 칸의 유일한 그리는 곳. [읽기] 화면은 read-title.js 마디('읽기' + 읽을 거리 칸만 작은 '전체 ▾' — RLB1),
 // 그 밖은 화면 이름 글자. 저장한 글 보기가 바뀌면(kptu:read-place) 다시 그린다.
+// 잊지 말기·노트 칸이 보이는 쪽(붙기 전 첫 열기에는 여는 쪽 — app-router.js data-opening)
+function basketSide(){const side=document.getElementById('basketView')?.dataset;return side?.opening||side?.kind}
 function paintMobileName(view=window.KPTURouter?.current){
   const name=document.querySelector('[data-mobile-view-name]');if(!name)return;
   const read=readTitle(view);
   if(read)name.replaceChildren(readTitleNode(read));
-  else name.textContent=view==='home'?'':({basket:document.getElementById('basketView')?.dataset.kind==='note'?'노트':'잊지 말기',calendar:'일정',tasks:'할 일',diary:'하루 기록',projects:word('사업영역 관리'),team:'조직·사업',meetings:'조직·사업',weekly:'조직·사업',library:'업무 자료',files:'드라이브',hwp:'HWP 편집',profile:'내 프로필',settings:'설정',updates:'업데이트 기록',whatsnew:NEWS_NAME,review:'돌아보기',lock:'잠금',feedback:'받은 의견',signups:'가입자 현황',blog:'블로그',search:'검색',photos:'사진',calls:'통화',telegram:'텔레그램 소식',arsenal:'아스날',recs:'추천',outside:'읽을 거리',reading:'저장한 글',habits:'습관',wardrobe:'옷장',plants:'식물',mind:'마음챙김',occasions:'경조사',goals:'준비'})[view]||'';
+  else name.textContent=view==='home'?'':({basket:basketSide()==='note'?'노트':'잊지 말기',calendar:'일정',tasks:'할 일',diary:'하루 기록',projects:word('사업영역 관리'),team:'조직·사업',meetings:'조직·사업',weekly:'조직·사업',library:'업무 자료',files:'드라이브',hwp:'HWP 편집',profile:'내 프로필',settings:'설정',updates:'업데이트 기록',whatsnew:NEWS_NAME,review:'돌아보기',lock:'잠금',feedback:'받은 의견',signups:'가입자 현황',blog:'블로그',search:'검색',photos:'사진',calls:'통화',telegram:'텔레그램 소식',arsenal:'아스날',recs:'추천',outside:'읽을 거리',reading:'저장한 글',habits:'습관',wardrobe:'옷장',plants:'식물',mind:'마음챙김',occasions:'경조사',goals:'준비'})[view]||'';
   const head=name.closest('.mobile-shell-header');if(head)head.hidden=!name.textContent;
 }
 window.addEventListener('kptu:read-place',()=>{const v=window.KPTURouter?.current;if(readTitle(v)){paintMobileName(v);paintWhere(v)}window.KPTURouter?.syncNavigation?.()}); // RLN1: 저장한 글 보기가 바뀌면 왼쪽 [읽기] 줄의 고른 표시도(라우터 한 곳)
@@ -586,7 +587,7 @@ function paintWhere(view=window.KPTURouter?.current){
   const groupKey=read?null:GROUPS[view]||null;
   if(groupKey)parts.push({name:GROUP_HEAD[groupKey].name,go:GROUP_HEAD[groupKey].view});
   // BASKET-정리함이름: 정리함 and 노트 are two menu items, so the top line names the one shown (no group word).
-  const screenName=read?read.text:view==='basket'&&basketKind==='note'?'노트':VIEW_NAMES[view]||'';
+  const screenName=read?read.text:view==='basket'&&(basketKind||basketSide())==='note'?'노트':VIEW_NAMES[view]||'';
   parts.push({name:screenName,read});
   // UI-PC손맛묶음 ⑤: the browser tab names the screen shown (one painter: this one). The open item's name is not put in the tab.
   document.title=screenName?`${screenName} · ${APP_TITLE}`:APP_TITLE;
@@ -688,8 +689,6 @@ if(document.querySelector('#appView.kptu-ui-ready'))start();else window.addEvent
 accounts.forEach(account=>account.profile.addEventListener('click',()=>closeAccount(()=>window.KPTURouter?.go('profile',{source:'delegated'}))));
 // [업데이트 기록]: 같은 길(메뉴 닫기 → 라우터가 화면을 연다, 폰 뒤로가기 = 이전 화면). 화면 모듈은 처음 열 때 불러온다.
 accounts.forEach(account=>account.updates.addEventListener('click',()=>closeAccount(()=>window.KPTURouter?.go('updates',{source:'delegated'}))));
-// SEC-기능PIN잠금 ②: [잠금]도 같은 길(메뉴 닫기 → 라우터). 화면 모듈은 처음 열 때 불러온다.
-accounts.forEach(account=>account.lockRow.addEventListener('click',()=>closeAccount(()=>window.KPTURouter?.go('lock',{source:'delegated'}))));
 // UIU3(요청 3638 ① B) → MENU-폰막대②: '설정' 줄(PC 계정 메뉴·폰 [메뉴] 창 같은 부품). 같은 길(메뉴 닫기 → 라우터가 ?view=settings를 연다, 뒤로가기 = 이전 화면).
 accounts.forEach(account=>account.settingsRow.addEventListener('click',()=>closeAccount(()=>window.KPTURouter?.go('settings',{source:'delegated'}))));
 // MENU-폰막대②: '업데이트' 줄(옛 설정 화면 '업데이트 소식') — 같은 길로 ?view=whatsnew.

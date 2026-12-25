@@ -59,8 +59,8 @@ test('식사: 오늘 4칸(목표 대비 막대) + 7일 × 목표가 있는 줄, 
   const v = habitView(t, H, TODAY);
   assert.match(v.verdict, /<span class="hv-td-l">단백질<\/span><span class="hv-td-v "><b>40<\/b><i>\/100<\/i>/);
   assert.equal(count(v.full, /<span class="hv-rl">/g), 4);
-  assert.match(v.full, /<span class="hv-rl">열량<\/span>.*?<span class="hv-cnt">1\/2<\/span>/); // 12/14 알맞음, 12/13 넘침
-  assert.match(v.full, /<span class="hv-rl">단백질<\/span>.*?<span class="hv-cnt">1\/2<\/span>/); // 95 ok, 80 모자람(노랑)
+  assert.match(v.full, /<span class="hv-rl">열량<\/span>.*?<span class="hv-cnt">1\/2<i [^>]*>112%<\/i><\/span>/); // 12/14 알맞음, 12/13 넘침, 평균 112%
+  assert.match(v.full, /<span class="hv-rl">단백질<\/span>.*?<span class="hv-cnt">1\/2<i [^>]*>87%<\/i><\/span>/); // 95 ok, 80 모자람(노랑)
   assert.match(v.full, /class="hv-tb hv-over" title="12\/13 단백질/);
   assert.match(v.full, /class="hv-tb hv-today" title="12\/15 열량/);
   // 오늘 기록이 없으면 '오늘 기록 없음'
@@ -123,4 +123,31 @@ test('달력 칸 글은 이름·값을 글자로만(태그 끼워 넣기 없음)
   const t = T('x"><img>', {name: '<b>가상</b>'});
   const html = cardHtml(t, habitData(t, data({done: ['2026-12-15']})), TODAY) + calHtml(t, habitData(t, data()), '2026-12', TODAY);
   assert.doesNotMatch(html, /<img>|<b>가상/);
+});
+
+test('목표 대비 %: 버림·초과·0으로 나눔·목표 없음', async () => {
+  const {goalPct} = await import('../app/habit-view.mjs');
+  assert.equal(goalPct(9900, 10000), 99);
+  assert.equal(goalPct(9999, 10000), 99);
+  assert.equal(goalPct(10000, 10000), 100);
+  assert.equal(goalPct(12000, 10000), 120);
+  assert.equal(goalPct(0, 10000), 0);
+  for (const g of [0, null, undefined, NaN, -5]) assert.equal(goalPct(100, g), null);
+  assert.equal(goalPct(null, 10000), null);
+});
+
+test('목표 대비 %: 걷기 막대·지난 7일 글, 목표 없는 습관에는 없음', () => {
+  const today = '2026-12-15';
+  const walk = {id: 'w', name: '걷기', shape: 'check', cadence: 'daily', fields: {number_unit: '보', goal: {num: 10000}}};
+  const checks = new Map([['2026-12-13', {num: 9999}], ['2026-12-14', {num: 12000}]]);
+  const html = cardHtml(walk, habitData(walk, {done: new Set(checks.keys()), checks}), today);
+  assert.match(html, /하루 1\.1만보 · 109%/);
+  assert.match(html, /data-hv-goal-pct[^>]*>(<span><\/span>){4}<span>99%<\/span><span><b>120%<\/b><\/span><span><\/span><\/div>/);
+  const read = {id: 'r', name: '독서', shape: 'check', cadence: 'daily', fields: {}};
+  assert.doesNotMatch(cardHtml(read, habitData(read, {done: new Set(['2026-12-14'])}), today), /%<|data-hv-goal-pct/);
+  const meal = {id: 'm', name: '식사', shape: 'meal', cadence: 'log', fields: {}};
+  const entries = [{track_id: 'm', day: '2026-12-14', data: {items: [{kcal: 2000}]}}];
+  assert.doesNotMatch(cardHtml(meal, habitData(meal, {entries}), today), /<i title=/);
+  const withGoal = {...meal, fields: {goal: {kcal: 1600}}};
+  assert.match(cardHtml(withGoal, habitData(withGoal, {entries}), today), /0\/1<i title="열량 지난 날 평균 · 목표 대비">125%<\/i>/);
 });

@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {openHome,OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 // MENU-폰막대(요청 #4123, 2026-12-11 사용자 "폰화면 메뉴를 폴드 펼침 처럼 바꿔줘 파일 읽기도 저기 아래 넣어주고 로그아웃은 둘 다에서 프로필 안으로 넣어"):
 // 폰 하단바(접은 폰 412·펼친 폴드 600~760 모두)는 숨긴 메뉴를 뺀 모든 메뉴 + [메뉴], 순서는 메뉴 수정의 사용자 순서(PC 왼쪽 메뉴와 같음).
-// [메뉴] 창에는 메뉴 줄·구분선이 없다(계정 줄 내 프로필·설정·업데이트·잠금만 — MENU-폰막대②, 로그아웃 없음). 옛 FBB1(펼친 폴드만 +2칸)·FBB2(빈 묶음)를 대신한다.
+// [메뉴] 창에는 메뉴 줄·구분선이 없다(계정 줄 내 프로필·설정·업데이트만 — MENU-폰막대②, 로그아웃 없음). 옛 FBB1(펼친 폴드만 +2칸)·FBB2(빈 묶음)를 대신한다.
 // 화면을 열 때 한 번에 최종 칸 수이고, 접기·펼치기(폭 바꾸기)에도 칸이 바뀌지 않는다. 761px~는 PC 틀이라 하단바가 없다.
 const USER={bar:['home','note','calendar','team','photos'],rest:['read','files','bottom']};
 // MENU125(2026-12-17 사용자 결정): 메뉴는 6칸 — 저장값의 옛 사진 칸은 [파일], 옛 읽기 칸은 [노트]로 읽는다(위 USER도 그 옛 모양 그대로 둔다).
@@ -42,7 +42,7 @@ for(const width of [412,700,760]){
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     expect(await labelsFit(page)).toEqual([]);
     await openSheet(page);
-    expect(await sheetShape(page)).toEqual({nav:false,sep:false,rows:['내 프로필','설정','업데이트','잠금'],logout:0});
+    expect(await sheetShape(page)).toEqual({nav:false,sep:false,rows:['내 프로필','설정','업데이트'],logout:0});
     await closeSheet(page);
     // 막대의 [파일]을 누르면 그 화면이고 그 칸이 켜진다.
     await page.locator('#appView .mobile-tabs [data-menu-id="files"]').click();
@@ -71,7 +71,7 @@ test('MENU-폰막대 412px: 숨긴 메뉴는 하단바에 없고, 아래 붙는 
   await openHome(page,{features:OPERATOR_MENU_FEATURES,menuLayout:{bar:['home','note','calendar','files'],rest:['bottom','team','hidden','life']}});
   await expect.poll(()=>barIds(page)).toEqual(['home','note','calendar','files','team','menu']);
   await openSheet(page);
-  expect(await sheetShape(page)).toEqual({nav:false,sep:false,rows:['내 프로필','설정','업데이트','잠금'],logout:0});
+  expect(await sheetShape(page)).toEqual({nav:false,sep:false,rows:['내 프로필','설정','업데이트'],logout:0});
   await closeSheet(page);
 });
 

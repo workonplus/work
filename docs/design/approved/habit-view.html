@@ -133,7 +133,8 @@ button{font:inherit;color:inherit;white-space:nowrap}
 .tb s{position:absolute;left:0;right:0;border-top:1px dashed var(--kptu-muted);opacity:.7}
 .tc.main{height:24px;display:flex;align-items:center;justify-content:center;font-size:var(--ds-text-meta);font-weight:var(--ds-weight-strong);color:var(--kptu-surface)}
 .tc.main.ok{background:var(--st-ok-ink)}.tc.main.over{background:var(--st-over-ink)}.tc.main.under{background:var(--st-under-ink)}
-.mt .cnt{text-align:right;font-variant-numeric:tabular-nums;color:var(--kptu-muted)}
+.mt .cnt{text-align:right;font-variant-numeric:tabular-nums;color:var(--kptu-muted);line-height:1.15}
+.mt .cnt i{display:block;font-style:normal;color:var(--kptu-faint)}
 .mt .cnt b{color:var(--st-ok-ink);font-weight:var(--ds-weight-strong)}
 .legend{display:flex;flex-wrap:wrap;gap:3px 10px;font-size:var(--ds-tab-text);color:var(--kptu-muted)}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align:-1px;margin-right:3px}
@@ -204,9 +205,10 @@ details.more[open]>summary{margin-bottom:4px}
 .detail-head b{font-size:var(--ds-text-head)}
 .detail-body{padding:0 12px 16px;display:flex;flex-direction:column;gap:10px}
 .cal-head{display:flex;align-items:center;gap:6px}
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;font-size:var(--ds-tab-text)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(6,38px);gap:2px;font-size:var(--ds-tab-text)}
+.cal-head b{display:inline-block;width:7.5em;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cal .wd{text-align:center;color:var(--kptu-faint)}
-.cal .cd{min-height:38px;border-radius:4px;background:var(--kptu-surface-subtle);padding:2px 3px;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
+.cal .cd{min-height:0;overflow:hidden;border-radius:4px;background:var(--kptu-surface-subtle);padding:2px 3px;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
 .cal button.cd{cursor:pointer;font:inherit;text-align:left}
 .cal .cd.out{opacity:.35}.cal .cd.fut{background:none;border:1px dashed var(--kptu-border)}
 .cal .cd.on{background:var(--hc-soft)}
@@ -358,6 +360,13 @@ function trendLine(vals, unit, fmtv) { // 지난 4주(이번 주 빼고) vs 그 
 }
 
 // ---------- 그림 조각 ----------
+// 목표 대비 %(2026-12-25 더함, 요청 4314 — 사용자 결정 12/13). 버림, 목표·기록이 없으면 그리지 않음.
+const goalPct = (v, g) => (v != null && g > 0 ? Math.floor((v * 100) / g) : null);
+function pctRow(vals, goal, cols) {
+  const ps = vals.map(v => goalPct(v, goal));
+  if (ps.every(p => p == null)) return '';
+  return `<div class="axis cnt" style="${cols}">${ps.map(p => `<span>${p == null ? '' : p >= 100 ? `<b>${p}%</b>` : `${p}%`}</span>`).join('')}</div>`;
+}
 function mealGrid(m) { return mealTrend(m); }
 function mealTrend(m) {
   const keys = MEAL_KEYS.map((_,i) => i).filter(i => goalOfMeal(i)), n = m.done.length;
@@ -369,7 +378,7 @@ function mealTrend(m) {
   keys.forEach(i => {
     const k = MEAL_KEYS[i], g = goalOfMeal(i);
     const ss = m.days.map(x => !x.v ? 'none' : x.d === TODAY ? 'today' : mealState(i, x.v[i], g));
-    h += `<span class="rl">${k.n}</span>` + m.days.map((x,j) => `<span class="tb ${ss[j]}" title="${md(x.d)} ${k.n} ${x.v ? fmt(x.v[i]) + k.u + ' / 목표 ' + fmt(g) : '기록 없음'}">${x.v ? `<i style="height:${Math.min(x.v[i]/g,1.5)/1.5*100}%"></i>` : ''}<s style="bottom:${100/1.5}%"></s></span>`).join('') + `<span class="cnt">${ss.filter(s => s === 'ok').length}/${n}</span>`;
+    h += `<span class="rl">${k.n}</span>` + m.days.map((x,j) => `<span class="tb ${ss[j]}" title="${md(x.d)} ${k.n} ${x.v ? fmt(x.v[i]) + k.u + ' / 목표 ' + fmt(g) : '기록 없음'}">${x.v ? `<i style="height:${Math.min(x.v[i]/g,1.5)/1.5*100}%"></i>` : ''}<s style="bottom:${100/1.5}%"></s></span>`).join('') + `<span class="cnt">${ss.filter(s => s === 'ok').length}/${n}${n ? `<i title="${k.n} 지난 날 평균 · 목표 대비">${goalPct(m.done.reduce((a,x) => a + x.v[i], 0) / n, g)}%</i>` : ''}</span>`;
   });
   return h + '</div>';
 }
@@ -442,14 +451,14 @@ function dayBars({days, val, goal}) {
   const vals = days.map(val), top = Math.max(goal || 0, ...vals.map(v => v || 0));
   const cols = `grid-template-columns:repeat(${days.length},minmax(0,1fr))`;
   return `<div class="bars" style="${cols}">${goal ? `<i class="goal" style="bottom:${goal/top*100}%" role="img" aria-label="목표 ${k1(goal)}"></i>` : ''}${days.map((d,i) => { const v = vals[i];
-    return `<span class="bar${v!=null&&goal&&v>=goal?' hit':''}${v==null?' none':''}${d===TODAY?' today':''}" style="height:${v==null?0:v/top*100}%" title="${md(d)} ${v==null?'안 적음':fmt(v)+'보'}"><b>${v==null?'':k1(v)}</b></span>`; }).join('')}</div>`
+    return `<span class="bar${v!=null&&goal&&v>=goal?' hit':''}${v==null?' none':''}${d===TODAY?' today':''}" style="height:${v==null?0:v/top*100}%" title="${md(d)} ${v==null?'안 적음':fmt(v)+'보'}"><b>${v==null?'':k1(v)}</b></span>`; }).join('')}</div>` + pctRow(vals, goal, cols)
    + `<div class="axis" style="${cols}">${days.map(d => `<span class="${d===TODAY?'today':''}">${WD[wd(d)]}<br>${+d.slice(8)}</span>`).join('')}</div>`;
 }
 const dots = (n, per) => `<span class="dots" aria-label="${n}/${per}">${Array.from({length:per}, (_,i) => `<i class="${i<n?'f':''}"></i>`).join('')}</span>`;
 function stepWeeks(goal) { // 최근 5주: 주마다 하루 평균 걸음(오늘은 진행 중이라 뺌)
   const ws = W8.slice(3), vals = ws.map(w => { const ds = range(w,7).filter(d => d < TODAY && STEPS[d] != null); return ds.length ? ds.reduce((a,d)=>a+STEPS[d],0)/ds.length : null; });
   const top = Math.max(goal, ...vals.map(v => v || 0)), cols = `grid-template-columns:repeat(${ws.length},minmax(0,1fr))`, L = ws.length - 1;
-  return `<div class="bars" style="${cols}"><i class="goal" style="bottom:${goal/top*100}%" role="img" aria-label="목표 ${k1(goal)}"></i>${vals.map((v,i) => `<span class="bar${v!=null&&v>=goal?' hit':''}${v==null?' none':''}${i===L?' today':''}" style="height:${v==null?0:v/top*100}%" title="${md(ws[i])}~ 하루 평균 ${v==null?'기록 없음':fmt(v)+'보'}"><b>${v==null?'':k1(v)}</b></span>`).join('')}</div>`
+  return `<div class="bars" style="${cols}"><i class="goal" style="bottom:${goal/top*100}%" role="img" aria-label="목표 ${k1(goal)}"></i>${vals.map((v,i) => `<span class="bar${v!=null&&v>=goal?' hit':''}${v==null?' none':''}${i===L?' today':''}" style="height:${v==null?0:v/top*100}%" title="${md(ws[i])}~ 하루 평균 ${v==null?'기록 없음':fmt(v)+'보'}"><b>${v==null?'':k1(v)}</b></span>`).join('')}</div>` + pctRow(vals, goal, cols)
    + `<div class="axis" style="${cols}">${ws.map((w,i) => `<span class="${i===L?'today':''}">${i===L?'이번 주':md(w)+'~'}</span>`).join('')}</div>`;
 }
 function streak(set) { let d = set.has(TODAY) ? TODAY : add(TODAY,-1), n = 0; while (set.has(d)) { n++; d = add(d,-1); } return n; }
@@ -482,7 +491,7 @@ function view(h) {
         week: L7.map(d => `<span class="dc ${SETS[d]?'on lv3':''}" title="${md(d)} ${SETS[d]?'함':'안 함'}"></span>`),
         wsum: `이번 주 ${cnt[7]}/${h.per}<br>지난주 ${cnt[6]}/${h.per}`}; }
     case 'read': case 'check': if (h.goal) { const done = L7.filter(d => STEPS[d] != null && d !== TODAY), hit = done.filter(d => STEPS[d] >= h.goal).length, p7 = range(add(TODAY,-7),7).filter(d => STEPS[d] != null), avg = p7.reduce((a,d)=>a+STEPS[d],0)/p7.length;
-      return {verdict: gauge('지난 7일', avg, h.goal, `하루 ${k1(avg)}보`),
+      return {verdict: gauge('지난 7일', avg, h.goal, `하루 ${k1(avg)}보${p7.length ? ` · ${goalPct(avg, h.goal)}%` : ''}`),
         full: dayBars({days: L7, val: d => STEPS[d] ?? null, goal: h.goal}) + stepWeeks(h.goal),
         strip: L7.map(d => `<span class="dc ${STEPS[d]>=h.goal?'on lv2':STEPS[d]!=null?'on':''}${d===TODAY?' today':''}">${STEPS[d]!=null?k1(STEPS[d]):''}</span>`).join(''),
         week: L7.map(d => `<span class="dc ${STEPS[d]>=h.goal?'on lv2':STEPS[d]!=null?'on':''}">${STEPS[d]!=null?k1(STEPS[d]):'·'}</span>`),
@@ -524,9 +533,9 @@ function mealBand(kcal, base) {
 }
 const mealLegend = '<div class="mlg" data-hv-meal-legend><span class="mlg-c"><i class="mb-down1"></i><i class="mb-down2"></i><i class="mb-down3"></i>감량</span><span class="mlg-c"><i class="mb-keep"></i>유지</span><span class="mlg-c"><i class="mb-up1"></i><i class="mb-up2"></i><i class="mb-up3"></i>증가</span></div>';
 function calHtml(h) {
-  const first = S.month + '-01', last = add(S.month === '2026-12' ? '2027-01-01' : '2026-12-01', -1);
+  const first = S.month + '-01';
   let x = '<div class="cal">' + WD.map(w => `<span class="wd">${w}</span>`).join('');
-  for (let d = weekStart(first); d <= add(weekStart(last),6); d = add(d,1)) {
+  for (const d of range(weekStart(first), 42)) { // 늘 여섯 주 자리(2026-12-25, 요청 5175: 달을 넘겨도 ‹ › 가 제자리)
     const val = ({meal: () => MEAL[d] && k1(MEAL[d][0]), drink: () => DRINK[d] && DL[DRINK[d]], distance: () => RUN[d] && RUN[d].km + 'km', sets: () => SETS[d] && '○', check: () => h.goal ? STEPS[d] != null && k1(STEPS[d]) : STRETCH.has(d) && '✓'}[h.shape] || (() => ''))();
     if (h.shape === 'drink' || h.shape === 'sets' || h.shape === 'read') { const tap = h.shape !== 'read' && d <= TODAY && d.slice(0,7) === S.month ? ` data-${h.shape === 'drink' ? 'dd' : 'sd'}="${d}"` : '', tag = tap ? 'button' : 'span';
       x += `<${tag}${tap ? ' type="button"' : ''}${tap} class="cd dc ${h.shape === 'drink' ? dlv(DRINK[d]) : (h.shape === 'read' ? STRETCH.has(d) : SETS[d]) ? 'on lv3' : ''}${d.slice(0,7)!==S.month?' out':''}${d>TODAY?' fut':''}${d===TODAY?' today':''}" style="height:auto;align-items:flex-start;justify-content:flex-start"><span style="color:inherit">${+d.slice(8)}</span></${tag}>`; continue; }

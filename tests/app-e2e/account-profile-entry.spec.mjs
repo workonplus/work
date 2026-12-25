@@ -54,7 +54,7 @@ for(const [name,width] of [['PC',1440],['mid',900],['phone',390]]){
     const entries=panel.locator(phoneLike?'#mobileAccountGroup button':'button');
     await accountButton(page).click();
     await expect(panel).toBeVisible();
-    expect(await entries.allTextContents()).toEqual(['내 프로필','설정','업데이트','잠금','앱 내려받기'] /* MENU-폰막대②: PC·폰 같은 줄, 로그아웃은 내 프로필 맨 아래 */);
+    expect(await entries.allTextContents()).toEqual(['내 프로필','설정','업데이트','앱 내려받기'] /* MENU-폰막대②: PC·폰 같은 줄, 로그아웃은 내 프로필 맨 아래 */);
     const profile=panel.locator('[data-profile-open]');
     await expect(profile).toHaveClass(/account-action/);
     await profile.click();
@@ -107,7 +107,7 @@ test('PC 계정 메뉴: Esc로 닫으면 화면은 그대로이고, 메뉴를 �
 // ORG-사본갱신퇴장: [사본 갱신] 칸(버튼·갱신 시각·사본 링크)은 앱에서 없어졌고, 앱은 시작 때 drive-summary를 부르지 않는다.
 // ORG-사본자동갱신: 저장 뒤 자동 갱신 모듈(window.KPTUDriveSummary, saved만)은 화면에 아무것도 그리지 않는다.
 for(const [name,width] of [['PC',1440],['mid',900],['phone',390]]){
-  test(`계정 메뉴에 [사본 갱신]이 없고 순서가 내 프로필·설정·업데이트·잠금이다 (${name} ${width}px)`,async({page})=>{
+  test(`계정 메뉴에 [사본 갱신]이 없고 순서가 내 프로필·설정·업데이트이다 (${name} ${width}px)`,async({page})=>{
     test.setTimeout(60000);
     const driveCalls=[];
     page.on('request',request=>{if(new URL(request.url()).pathname==='/functions/v1/drive-summary')driveCalls.push(request.method())});
@@ -120,7 +120,7 @@ for(const [name,width] of [['PC',1440],['mid',900],['phone',390]]){
     const panel=page.locator(phoneLike?'#mobileMenu':'#sidebarAccountPanel');
     await accountButton(page).click();
     await expect(panel).toBeVisible();
-    await expect(panel.locator(phoneLike?'#mobileAccountGroup button':'button')).toHaveText(['내 프로필','설정','업데이트','잠금','앱 내려받기'] /* MENU-폰막대②: PC·폰 같은 줄, 로그아웃은 내 프로필 맨 아래 */);
+    await expect(panel.locator(phoneLike?'#mobileAccountGroup button':'button')).toHaveText(['내 프로필','설정','업데이트','앱 내려받기'] /* MENU-폰막대②: PC·폰 같은 줄, 로그아웃은 내 프로필 맨 아래 */);
     await expect(panel.locator('[data-drive-summary-refresh],[data-drive-summary-status],[data-account-drive-slot],.drive-summary-time,.drive-summary-links')).toHaveCount(0);
     await expect(panel).not.toContainText('사본');
     await expect(page.locator('body')).not.toContainText('사본 갱신');
