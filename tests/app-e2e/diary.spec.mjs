@@ -297,7 +297,7 @@ test('같은 날은 하나: [+]는 있는 날을 수정으로, 날짜를 있는 
  await page.locator('#diaryRoot #newDiaryBtn').click();
  const ed=page.locator('#diaryRoot [data-diary-editor]');
  await expect(ed.locator('h3')).toHaveText('하루 기록 수정');await expect(field(ed)).toHaveText('가을 산책 DIARY_TEXT_SECRET',plain);
- await expect(ed.locator('[data-diary-date]')).toBeDisabled();await expect(ed.locator('[data-diary-thumb]')).toHaveCount(2);
+ await expect(ed.locator('[data-diary-date]')).toBeEnabled();await expect(ed.locator('[data-diary-thumb]')).toHaveCount(2); // 요청 5190: 저장한 뒤에도 날짜를 바꾼다(diary-change-day.spec.mjs)
  await typeInto(page,field(ed),'가을 산책, 수정해 씀');await ed.locator('[data-diary-save]').click();
  await expect(page.locator('#diaryRoot [data-diary-text-view]')).toHaveText('가을 산책, 수정해 씀');
  expect(f.writes.filter(w=>w.method==='POST')).toHaveLength(0);

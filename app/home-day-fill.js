@@ -368,6 +368,12 @@ export function mountDayFill(host, {rt = window.KPTURuntime, owner = () => '', o
     if (read?.odPending) ensurePhotos(last.day, {force:true});
   });
   // SEC-기능PIN잠금 ②: 잠금 설정을 읽었거나 잠기고 풀리면 '오늘 사진' 칸만 다시 판정한다(풀렸으면 그때 읽는다).
+  // 하루 기록의 날짜를 바꿨다(diary.js): 그 두 날에 읽어 둔 하루 기록 사진은 버리고 다음에 보일 때 다시 읽는다.
+  globalThis.window?.addEventListener?.('kptu:day-lines-changed', event => {
+    const {day, moved} = event.detail || {};
+    if (!moved) return;
+    if (onHome() && last && !last.hidden && last.day === day) ensurePhotos(day, {force:true}); else photoReads.delete(`${owner()}:${day}`);
+  });
   globalThis.window?.addEventListener?.('kptu:feature-lock-changed', () => {
     if (!last || last.hidden || !onHome()) return; // 홈 밖이면 돌아올 때(kptu:view-changed) 다시 판정한다
     drawPhotos();

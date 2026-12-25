@@ -303,3 +303,18 @@ test('prefetch: ten years of kept photos — requests and bytes on app start', a
   assert.ok(now.bytes * 20 < old.bytes, `${old.bytes} -> ${now.bytes}`);
   t.diagnostic(`lists ${old.lists} -> ${now.lists}, photo-months 0 -> ${now.counts}, bytes ${old.bytes} -> ${now.bytes}`);
 });
+
+// DIARY-날짜바꾸기(요청 5190): 하루 기록이 다른 달로 가면 올린 사진 별표의 날짜도 옮긴다.
+test('moveUploadStars: 지우고 새 날짜로 넣고, 끝내 못 넣으면 옛 날짜로라도 남긴 뒤 false', async () => {
+  const m = await mod, day = '2026-09-20', old = '2026-10-03', log = [];
+  const server = fails => runtime((path, o = {}) => {
+    if (!o.method) { assert.match(path, /source=eq\.upload&item_key=in\.\(a,b\)/); return [{source:'upload', item_key:'a', taken_day:old}, {source:'upload', item_key:'b', taken_day:day}]; }
+    log.push(o.method === 'DELETE' ? 'x' : o.body.taken_day);
+    if (o.method === 'POST' && o.body.taken_day === day && fails-- > 0) throw new Error('offline');
+    return [];
+  });
+  assert.equal(await m.moveUploadStars(['a', 'b'], day, server(0)), true); assert.deepEqual(log.splice(0), ['x', day]);
+  assert.equal(await m.moveUploadStars(['a', 'b'], day, server(1)), true); assert.deepEqual(log.splice(0), ['x', day, day]);
+  assert.equal(await m.moveUploadStars(['a', 'b'], day, server(2)), false); assert.deepEqual(log.splice(0), ['x', day, day, old]);
+  assert.equal(await m.moveUploadStars(['a'], day, runtime(() => { throw new Error('offline'); })), false); assert.equal(await m.moveUploadStars([], day, null), true);
+});
