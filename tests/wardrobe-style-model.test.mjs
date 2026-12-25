@@ -33,7 +33,11 @@ test('[이미 있음]은 그 종류·색만, [필요 없음]은 그 종류 모�
   assert.deepEqual(goneMark(HAVE, 'loafer:9'), {key: 'have:loafer:9', value: 1}); assert.deepEqual(goneMark(NO, 'loafer:9'), {key: 'skip:loafer', value: -1});
   assert.deepEqual(left(goneMark(HAVE, 'loafer:9')), ['loafer:1', 'belt:9']); assert.deepEqual(left(goneMark(NO, 'loafer:9')), ['belt:9']);
 });
-test('buyShape: 종류 낱말마다 아이콘 모양', () => assert.deepEqual(['로퍼', '터틀넥', '벨트', '슬랙스', '코트', '비니', '셔츠'].map(buyShape), ['shoes', 'top', 'acc', 'bottom', 'outer', 'hat', 'top']));
+// 서버가 내는 종류 이름 모두(supabase/functions/ai-assist/wardrobe-style.ts BUY_KINDS).
+test('buyShape: 서버가 내는 살 것 종류마다 맞는 아이콘 모양', () => {
+  const want = {outer: '코트 패딩 블레이저 재킷 바람막이', top: '터틀넥 가디건 니트 맨투맨 후드 셔츠 카라티 티셔츠', bottom: '청바지 슬랙스 코듀로이_바지 면바지 반바지', shoes: '운동화 로퍼 구두 부츠 샌들', hat: '볼캡 비니', acc: '목도리 장갑 벨트 가방 양말'};
+  for (const [shape, names] of Object.entries(want)) for (const name of names.split(' ')) assert.equal(buyShape(name.replace('_', ' ')), shape, name);
+});
 
 // ---------- 서버 길 ----------
 globalThis.window ??= new EventTarget();
@@ -47,7 +51,8 @@ test('readStyle: 내 작업공간의 저장된 주와 누른 것만 읽고, 적�
 });
 test('makeStyle: 날짜만 보내고, 묶음이 아니면 까닭만 돌려준다', async () => {
   const sent = [], call = data => async body => { sent.push(body); return data; };
-  assert.equal((await makeStyle('2026-10-06', {rt: {}, call: call({ok: true, data: {style: {tips: [tip(1, ['a', 'b'])]}}})})).week.week, '2026-10-05'); assert.deepEqual(sent[0], {kind: 'wardrobe_style', day: '2026-10-06'});
+  assert.equal((await makeStyle('2026-10-06', {rt: {}, call: call({ok: true, data: {made: '2026-10-05', style: {tips: [tip(1, ['a', 'b'])]}}})})).week.week, '2026-10-05');
+  assert.deepEqual(await makeStyle('2026-10-06', {rt: {}, call: call({ok: true, data: {made: '2026-09-28', skipped: 'wait', style: {tips: [tip(1, ['a', 'b'])]}}})}), {code: 'wait'}, '앞 주를 대신 주면 이번 주로 적지 않는다'); assert.deepEqual(sent[0], {kind: 'wardrobe_style', day: '2026-10-06'});
   assert.deepEqual(await makeStyle('2026-10-06', {rt: {}, call: call({ok: false, code: 'daily_limit'})}), {code: 'daily_limit'}); assert.deepEqual(await makeStyle('2026-10-06', {rt: {}, call: async () => { throw new Error('x'); }}), {code: 'none'});
 });
 test('saveMark: 지우고 다시 넣는다(0이면 지우기만)', async () => {

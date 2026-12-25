@@ -25,8 +25,9 @@ export async function readStyle(rt = window.KPTURuntime) {
 export async function makeStyle(today, {rt = window.KPTURuntime, call = callAiAssist} = {}) {
   if (!aiOn(rt)) return {code: AI_OFF_CODE};
   const got = await call({kind: 'wardrobe_style', day: today}, {rt, timeoutMs: MAKE_TIMEOUT_MS}).catch(() => null);
-  const style = got?.ok ? cleanStyle(got.data.style) : null, week = weekOf(today);
-  return style ? {week: {week, ...style}} : {code: got?.code || got?.data?.skipped || 'none'};
+  // 이번 주 것을 못 만들었으면 서버가 앞 주 것을 대신 준다(made = 그 묶음의 월요일). 앞 주는 이미 읽어 두었으니 까닭만 쓴다.
+  const week = weekOf(today), style = got?.ok && got.data.made === week ? cleanStyle(got.data.style) : null;
+  return style ? {week: {week, ...style}} : {code: got?.code || (typeof got?.data?.skipped === 'string' ? got.data.skipped : 'none')};
 }
 // 누른 것 하나를 value로(0 = 없앰). 값은 고칠 수 없는 칸이라 지우고 다시 넣는다. 여러 번 보내도 같은 모양이 된다.
 export async function saveMark(key, value, rt = window.KPTURuntime) {

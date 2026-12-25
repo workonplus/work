@@ -16,7 +16,7 @@ const tip = (n, say, wear, how, from) => ({ n, about: 'layer', say, how: how.map
 const BUNDLE = () => ({ v: 1,
   tips: [tip(1, '오트밀 니트 안에 하늘 셔츠, 소매는 셔츠째 두 번 접기', [KNIT, SHIRT, JEAN, BOOTS], [['겹치기', '셔츠를 안에 입고 깃만 니트 위로 꺼낸다. 맨 위 단추 하나는 푼다.'], ['소매', '니트와 셔츠를 함께 손목 위로 두 번 접어 하늘색이 1cm 보이게 한다.'], ['허리', '셔츠는 바지에 다 넣고 니트는 그대로 내린다.'], ['밑단', '바지는 한 번 넓게 접어 부츠 목에 닿게 한다.']], R1),
     tip(2, '회색 코트는 단추를 잠그지 말고 안을 한 색으로', [COAT, KNIT, JEAN, BOOTS], [['단추', '코트는 다 열고, 바람이 불면 가운데 하나만 잠근다.'], ['신발', '부츠와 벨트를 같은 갈색으로 맞춘다.']], 'none')],
-  buys: [{ key: 'loafer:9', kind: '로퍼', color: '갈색', material: '가죽', fit: '보통', low: 10, high: 18, why: '부츠와 운동화 사이에 신을 신발이 없어요', wear: [JEAN, KNIT, COAT] }, { key: 'turtleneck:1', kind: '터틀넥', color: '검정', material: '울', fit: '보통', low: 4, high: 9, why: '겉옷 안에 모두 들어가요', wear: [COAT, JEAN] }],
+  buys: [{ key: 'loafer:9', kind: '로퍼', color: '갈색', material: '가죽', fit: '보통', low: 10, high: 18, why: '부츠와 운동화 사이에 신을 신발이 없어요', wear: [JEAN, KNIT, COAT] }, { key: 'turtle:1', kind: '터틀넥', color: '검정', material: '울', fit: '보통', low: 4, high: 9, why: '겉옷 안에 모두 들어가요', wear: [COAT, JEAN] }],
   reads: [{ id: R1, title: '니트와 셔츠, 겹칠 때 깃을 어디에 둘까', publisher: '가상잡지 ㄱ', url: 'https://example.com/a?x=1&y=2', day: '2026-10-06', line: '깃을 꺼내면 편하고 넣으면 단정하다. 니트 목 넓이로 고른다.' }, { id: R2, title: '코트 단추, 몇 개까지 잠그나', publisher: '가상잡지 ㄴ', url: 'https://example.com/b', day: '2026-10-04', line: '맨 아래는 늘 열고, 걸을 때는 하나면 충분하다.' }, { id: U(903), title: '나쁜 주소', publisher: 'x', url: 'javascript:alert(1)', day: '2026-10-01', line: 'x' }] });
 const OLD = () => ({ v: 1, tips: [tip(1, '지난주 조언: 니트에 진청 바지', [KNIT, JEAN], [['허리', '니트는 그대로 내린다.'], ['밑단', '접지 않는다.']], '')], buys: [{ key: 'loafer:9', kind: '로퍼', color: '갈색', material: '가죽', fit: '보통', low: 12, high: 12, why: '한 켤레 있으면 좋아요', wear: [JEAN, KNIT] }], reads: [] });
 
@@ -50,7 +50,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     const { s, errors } = await open(page, width, height); await expect(row(page, 'bloafer:9')).toContainText('갈색 가죽 로퍼'); await expect(row(page, 'bloafer:9')).toContainText('10만~18만 원 · 부츠와 운동화 사이에 신을 신발이 없어요');
     await row(page, 'bloafer:9').click(); await expect(box(page).locator('[data-lws-strip="bloafer:9"] button')).toHaveCount(3); await box(page).locator('[data-lws-gone="have"]').click(); await expect(row(page, 'bloafer:9')).toHaveCount(0); await expect.poll(() => s.style.marks.get('have:loafer:9')).toBe(1);
     await notice(page).getByRole('button', { name: '되돌리기' }).click(); await expect(row(page, 'bloafer:9')).toHaveCount(1); await expect.poll(() => s.style.marks.has('have:loafer:9')).toBe(false);
-    await expect(box(page).locator('[data-lws-gone="skip"]')).toHaveCount(1); await box(page).locator('[data-lws-gone="skip"]').click(); await expect(row(page, 'bloafer:9')).toHaveCount(0); await expect.poll(() => s.style.marks.get('skip:loafer')).toBe(-1); await expect(row(page, 'bturtleneck:1')).toBeFocused();
+    await expect(box(page).locator('[data-lws-gone="skip"]')).toHaveCount(1); await box(page).locator('[data-lws-gone="skip"]').click(); await expect(row(page, 'bloafer:9')).toHaveCount(0); await expect.poll(() => s.style.marks.get('skip:loafer')).toBe(-1); await expect(row(page, 'bturtle:1')).toBeFocused();
     const up = box(page).locator('[data-lws-key="tip:2026-10-05:1"][data-lws-rate="1"]'), down = box(page).locator('[data-lws-key="tip:2026-10-05:1"][data-lws-rate="-1"]'); await up.click(); await expect(up).toHaveAttribute('aria-pressed', 'true'); await down.click(); await expect(up).toHaveAttribute('aria-pressed', 'false'); await expect(down).toHaveAttribute('aria-pressed', 'true'); await expect.poll(() => s.style.marks.get('tip:2026-10-05:1')).toBe(-1);
     await page.reload(); await expect(down).toHaveAttribute('aria-pressed', 'true'); await expect(row(page, 'bloafer:9')).toHaveCount(0); await box(page).getByRole('button', { name: '앞 주' }).click(); await expect(row(page, 't1')).toContainText('지난주 조언'); await expect(row(page, 'bloafer:9')).toHaveCount(0); await box(page).getByRole('button', { name: '다음 주' }).click(); await expect(week(page)).toHaveText('10월 2주');
     const end = box(page).locator('[data-lws-read]').last(); await end.scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); expect(await end.evaluate(a => { const r = a.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 6); return a.contains(hit) || hit === a; })).toBe(true);
@@ -88,9 +88,12 @@ test('첫 주: 아직 아무 주도 없으면 다 되는 대로 보임 · 못 �
   await expect(box(page)).toHaveText('아직 스타일이 없어요'); await tab(page, 'cloth').click(); await tab(page, 'style').click(); await expect(box(page)).toHaveText('아직 스타일이 없어요'); expect(s.styleCalls).toHaveLength(1);
   fail = false; await page.reload(); await expect(week(page)).toHaveText('10월 2주'); await expect(row(page, 't1')).toHaveCount(1); expect(errors).toEqual([]);
 });
-test('적용 전 서버·옷이 하나뿐·옷이 없을 때: 한 줄만 보이고 만들기를 부탁하지 않음', async ({ page }) => {
+test('서버가 이번 주를 못 만들고 앞 주를 대신 주면 앞 주 그대로(이번 주로 잘못 적지 않음)', async ({ page }) => {
+  const { s, errors } = await open(page, 412, 860, { style: { weeks: [[LAST, OLD()]], make: () => ({ skipped: 'wait', day: LAST }) } }); await expect(week(page)).toHaveText('10월 1주'); await expect.poll(() => s.styleCalls?.length).toBe(1); await page.waitForTimeout(300); await expect(box(page).getByRole('button', { name: '다음 주' })).toBeDisabled(); await expect(row(page, 't1')).toContainText('지난주 조언'); expect(errors).toEqual([]);
+});
+test('적용 전 서버·옷이 셋뿐·옷이 없을 때: 한 줄만 보이고 만들기를 부탁하지 않음', async ({ page }) => {
   const { s, errors } = await open(page, 412, 860, { style: null }); await expect(box(page)).toHaveText('아직 스타일이 없어요'); expect(s.styleCalls || []).toEqual([]);
-  s.style = { weeks: new Map(), marks: new Map() }; s.notes = NOTES().slice(0, 1); await page.reload(); await expect(box(page)).toHaveText('아직 스타일이 없어요 · 옷을 더 넣으면 가진 옷으로 만들어요');
+  s.style = { weeks: new Map(), marks: new Map() }; s.notes = NOTES().slice(0, 3); await page.reload(); await expect(box(page)).toHaveText('아직 스타일이 없어요 · 옷을 더 넣으면 가진 옷으로 만들어요');
   s.notes = []; await page.reload(); await expect(view(page)).toContainText('아직 옷이 없어요'); await expect(view(page).locator('[data-lw-new]')).toHaveCount(1); expect(s.styleCalls || []).toEqual([]); expect(errors).toEqual([]);
 });
 test('읽기 실패는 [다시], 저장 실패는 되돌아옴', async ({ page }) => {

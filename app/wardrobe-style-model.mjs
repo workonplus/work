@@ -2,7 +2,7 @@
 // 한 주 묶음은 서버가 만들어 그 주 월요일 줄에 둔다(app_home_day_picks.style): {v, tips, buys, reads}. 여기서는 모양이 틀린 줄을 버리고, 무엇을 보일지만 정한다.
 import {shapeOf} from './note-wardrobe-model.mjs';
 
-export const WEEKS_MAX = 12, FEW_CLOTHES = 2; // ‹ ›로 다시 보는 주 / 이보다 옷이 적으면 만들지 않는다
+export const WEEKS_MAX = 12, FEW_CLOTHES = 4; // ‹ ›로 다시 보는 주 / 이보다 옷이 적으면 서버가 만들지 않는다(ai-assist STYLE_CLOTHES_MIN)
 const DAY = /^\d{4}-\d{2}-\d{2}$/, DAY_MS = 864e5;
 const list = v => (Array.isArray(v) ? v : []);
 const text = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -59,4 +59,4 @@ export const tipsShown = (week, can) => (week?.tips || []).filter(t => t.wear.ev
 export const buysShown = (week, marks, can) => (week?.buys || []).filter(b => !isGone(b.key, marks)).map(b => ({...b, wear: b.wear.filter(can)}));
 
 // 살 것의 아이콘 모양: 종류 폴더 이름 판별(shapeOf)이 모르는 낱말(터틀넥·벨트 등)만 여기서.
-export function buyShape(kind) { const s = shapeOf(kind); return s !== 'hanger' ? s : /터틀|폴라|[가카]디건|맨투맨|후디|조끼|집업/.test(kind) ? 'top' : /데님|슬랙스|청바지|치노/.test(kind) ? 'bottom' : 'acc'; }
+export function buyShape(kind) { const s = shapeOf(kind); return s !== 'hanger' ? s : /블레이저|바람막이/.test(kind) ? 'outer' : /터틀|[가카]디건/.test(kind) ? 'top' : /슬랙스/.test(kind) ? 'bottom' : 'acc'; }
