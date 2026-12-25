@@ -515,6 +515,8 @@ async function fillArticle(db: Db, reader: FeedReader, ai: AiDeps, article: Row,
     }
     return "ok";
   }
+  // 본문을 두지 않는 매체(brief): 누가 부르든(수집·다시 뽑기·사람이 연 읽기·원문 다시 가져오기) 글 쪽을 읽지도 저장하지도 않는다 — 화면은 원문으로 보낸다.
+  if (article.lane === "media" && newsSourceByKey(article.source_key)?.brief) return "original_only";
   const got = await reader.get(url, ACCEPT_HTML);
   if (!got.ok && opts.betterThan !== undefined) return "same";
   if (!got.ok) {

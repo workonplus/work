@@ -63,3 +63,28 @@ test('수집: 거른 글은 하루 칸을 쓰지 않고, 피드에 전문이 있
   assert.deepEqual(posted.map(r => r.title), ['회색 니트 입는 법', '바지 밑단 길이 고르기']);
   for (const r of posted) { assert.deepEqual([r.body, r.body_kind, r.state], [null, null, 'ok']); assert.ok(r.summary.length <= 201 && r.summary.startsWith('가짜 소개 글')); assert.doesNotMatch(JSON.stringify(r), /가짜 본문/); }
 });
+
+test('열기: 본문을 두지 않는 매체는 사람이 열거나 [원문 다시 가져오기]를 눌러도 글 쪽을 읽지 않고 저장하지 않는다(원문에서 보는 기사). 다른 매체는 그대로 읽는다', async () => {
+  const SB = 'https://synthetic.supabase.test', JWT = 'synthetic-jwt', WS = 'a0000000-0000-4000-8000-000000000001', USER = 'b0000000-0000-4000-8000-000000000001', ID = 'e0000000-0000-4000-8000-000000000001';
+  const res = (v, s = 200) => new Response(v === null ? null : JSON.stringify(v), {status: s, headers: {'content-type': 'application/json'}});
+  const run = async (key, host, body, more = {}) => {
+    const art = {id: ID, url: `https://${host}/article/1`, url_key: `${host}/article/1`, origin: 'site', lane: 'media', source_key: key, title: '가짜 니트 입는 법', lang: 'ko', state: 'ok', summary: '가짜 소개', body: null, body_kind: null, manual_at: null, ...more};
+    const sites = [], writes = [];
+    const doFetch = async (url, init = {}) => {
+      const u = new URL(url), method = init.method ?? 'GET';
+      if (u.origin !== SB) { sites.push(u.href); return u.pathname === '/robots.txt' ? new Response('User-agent: *\nAllow: /', {headers: {'content-type': 'text/plain'}}) : new Response(`<html><body><article>${'<p>가짜 본문 문장이 충분히 길게 이어집니다. 소매를 접고 단추를 풉니다.</p>'.repeat(12)}</article></body></html>`, {headers: {'content-type': 'text/html; charset=utf-8'}}); }
+      if (u.pathname === '/auth/v1/user') return res({id: USER});
+      const p = u.pathname.replace('/rest/v1/', '');
+      if (p === 'app_workspace_members') return res([{workspace_id: WS}]);
+      if (p === 'rpc/app_operator_feature_workspace') return res(WS);
+      if (method !== 'GET' && !p.startsWith('rpc/')) writes.push(p);
+      return method === 'GET' ? res(p === 'app_news_articles' ? [art] : []) : res(p.startsWith('rpc/') ? [] : null, p.startsWith('rpc/') ? 200 : 204);
+    };
+    const h = H.createNewsFeedHandler({env: k => ({SUPABASE_URL: SB, SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service-key', SUPABASE_ANON_KEY: 'synthetic-anon', NEWS_FEED_CRON_SECRET: 'x'.repeat(40)})[k], fetch: doFetch, now: () => Date.parse('2026-12-25T03:00:00Z'), sleep: async () => {}, log: () => {}, resolve: async () => ['93.184.216.34']});
+    const r = await h(new Request(`${SB}/functions/v1/news-feed?action=open`, {method: 'POST', headers: {'content-type': 'application/json', authorization: `Bearer ${JWT}`}, body: JSON.stringify({id: ID, ...body})}));
+    return {status: (await r.json()).status, sites, writes};
+  };
+  for (const k of ADDED) for (const body of [{}, {again: true}]) assert.deepEqual(await run(k, C.newsSourceByKey(k).hosts[0], body), {status: 'original_only', sites: [], writes: []}, k);
+  assert.deepEqual(await run(ADDED[0], 'www.esquirekorea.co.kr', {again: true}, {body: '짧음', body_kind: 'full', manual_at: '2026-12-25T00:00:00Z'}), {status: 'original_only', sites: [], writes: []}, '손으로 넣은 짧은 본문을 원문으로 바꾸지도 않음');
+  const other = await run('news-vogue-kr', 'www.vogue.co.kr', {}); assert.equal(other.status, 'ok'); assert.ok(other.sites.length && other.writes.includes('app_news_articles'), '앞서 받던 매체는 지금처럼 연다');
+});
