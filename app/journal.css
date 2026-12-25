@@ -1083,7 +1083,7 @@
    똑같은지는 tests/app-e2e/habit-view-match.spec.mjs(시안 파일과 요소별 글자 크기·굵기·줄 높이·색·바탕·줄 수·폭 비교). */
 .bottom-sheet.hrp-bsheet{ width:100%; padding:0 0 env(safe-area-inset-bottom); border-radius:14px 14px 0 0; border-top:1px solid var(--kptu-border); }
 .hrp-sheet.hv{ display:block; gap:0; font:var(--ds-text-row)/1.45 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; color:var(--kptu-ink); }
-.hv :where(button[class^="hv-"],.hv-ed-step button){ font:inherit; color:inherit; white-space:nowrap; margin:0; }
+.hv :where(button[class^="hv-"],.hv-ed-step button,.hv-ed-seg button){ font:inherit; color:inherit; white-space:nowrap; margin:0; }
 .hv .hv-pad{ padding:0 12px; }
 .hv .hv-top{ display:contents; }
 .hv .hv-sheet-head{ display:flex; align-items:center; gap:8px; padding:4px 12px 8px; }
@@ -1234,6 +1234,9 @@
 .hv .hv-ed-step{display:inline-flex;align-items:center;gap:2px}
 .hv .hv-ed-step button{border:0;background:var(--kptu-surface-subtle);border-radius:6px;width:var(--ds-habit-step-w);height:var(--ds-habit-step-h);min-height:0;padding:0;cursor:pointer;color:var(--kptu-muted)}
 .hv .hv-ed-step b{min-width:1.6em;text-align:center;font-weight:var(--ds-weight-strong);color:var(--hc-ink)}
+.hv .hv-ed-seg{display:inline-flex;gap:2px}
+.hv .hv-ed-seg button{border:0;background:none;border-radius:6px;padding:3px 10px;cursor:pointer;color:var(--kptu-muted)}
+.hv .hv-ed-seg button[aria-pressed=true]{background:var(--hc-soft);color:var(--hc-ink);font-weight:var(--ds-weight-strong)}
 .hv .hv-ed-lv{display:inline-flex;gap:3px}
 .hv .hv-ed-lv .hv-dc{padding:0 8px}
 .hv .hv-ed-foot{display:flex;align-items:center;gap:4px;padding-top:10px}

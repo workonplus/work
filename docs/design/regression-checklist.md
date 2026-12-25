@@ -132,7 +132,7 @@
 | RC6-09 | 머리 줄 부가 단추는 오른쪽 끝으로 올려 줄 수를 줄이되, 좁은 폭에서 제목·개수와 겹치지 않는다 | 2 | #4206(열림) #3692 | trash-standard 3-2 | **시험 없음(요청 #4206 진행 중 — 머리 줄로 올리는 PR이 폰 360 겹침 시험을 함께 넣는다)** |
 | RC6-12 | PC에서 공간이 넉넉하면 목록을 임의 개수로 자르지 않고, 넓은 화면 글 폭은 읽기 좋은 폭·왼쪽 정렬 | 2 | #3801 #3716 | — | `note-recent-all.spec.mjs`, `blog-reader-width.spec.mjs` |
 | RC6-13 | 창 머리 닫기는 테두리 없는 ✕ 하나, 같은 부품 창은 모두 같게 | 1 | #3803 | design-decisions 'UI-메뉴창정리' | `modal-action-footer.spec.mjs` 'RC6-13 … 창 머리 닫기는 테두리 없는 ✕ 하나'(일정·구글 일정·할 일·구글 할 일 창, 360·1280) |
-| RC6-15 | 붙은 칸 고르기 단추(⑤ `.ds-seg`)는 고른 바탕이 칸을 꽉 채우고 줄 안에 든다. 화면 CSS가 높이·테두리·바탕을 다시 정하지 않고, 작게는 `.ds-seg-sm`, 뜻 색은 `data-seg-tone` | 1 | #5215 | design-decisions 'UI-버튼기준' | `view-tabs-one-look.test.mjs`(모든 ⑤ 묶음), `goal-tab-edit.spec.mjs` |
+| RC6-15 | 붙은 칸 고르기 단추(⑤ `.ds-seg`)는 고른 바탕이 칸을 꽉 채우고 줄 안에 든다. 화면 CSS가 높이·테두리·바탕을 다시 정하지 않고, 작게는 `.ds-seg-sm`, 뜻 색은 `data-seg-tone` | 1 | #5215 | design-decisions 'UI-버튼기준' | `view-tabs-one-look.test.mjs`(⑤를 쓰는 모든 묶음), `goal-tab-edit.spec.mjs` |
 
 ## 7. 저장(서버 저장·제자리 유지·되돌리기)
 
