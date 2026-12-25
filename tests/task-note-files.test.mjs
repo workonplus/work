@@ -60,7 +60,7 @@ test('edit-window rows: icon, one-line name (누르면 열기), ⋯ [다운로�
   assert.equal((html.match(/data-fa-menu="download"/g) || []).length, 2);
   assert.match(html, /data-fa-id="f1"/);
   assert.ok(!html.includes('<b>"x"'), 'names are escaped');
-  // DESIGN-단추정리 ①(조사표 #12): 줄마다 반복되던 [열기]·[다운로드] 테두리 단추 대신 이름 누르기 = 열기, 다운로드는 줄 끝 ⋯.
+  // DESIGN-단추정리 ①(조사표 #12): 줄마다 반복되던 [열기]·[내려받기] 테두리 단추 대신 이름 누르기 = 열기, 내려받기는 줄 끝 ⋯.
   assert.match(html, /<span class="gt-att-name gt-att-open"[^>]*role="button"[^>]*data-fa-menu="open"/);
   assert.match(html, /<details class="journal-kind-more row-more gt-att-more-menu">[^]*>다운로드<\/button>/);
   assert.doesNotMatch(html, /class="ghost/);

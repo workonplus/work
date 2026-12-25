@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {clickKind, driveOpenUrl, driveDownloadUrl, canDownload, canOpenInDrive, menuItemsHtml, fileAttrs, pressFile, downloadFile, openInDrive} from '../app/file-actions.js';
 
-// FILE-누르면동작: 파일 종류별 누르기 규칙과 두 다운로드 길.
+// FILE-누르면동작: 파일 종류별 누르기 규칙과 두 내려받기 길.
 function fakeDom() {
   const clicked = [];
   globalThis.document = {createElement: () => { const a = {click() { clicked.push({href: a.href, target: a.target, rel: a.rel}); }, remove() {}}; return a; }, body: {append() {}}};

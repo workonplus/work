@@ -222,7 +222,7 @@ test('⋯ 메뉴 항목: [이름 수정] 속성(줄 정보 담김, 값 이스케
   assert.equal(ui.renameMenuAttrs(null), '');
   assert.equal(ui.renameMenuAttrs({ ...spec, driveId: '' }), '');
   assert.match(ui.renameMenuAttrs({ ...spec, name: '"><b>x' }), /data-fr-name="&quot;&gt;&lt;b&gt;x"/);
-  // ⋯ 칸의 공용 항목 만들기(file-actions.js): rename을 넘기면 [다운로드] 뒤 [이름 수정] 하나, 넘기지 않으면 예전 그대로.
+  // ⋯ 칸의 공용 항목 만들기(file-actions.js): rename을 넘기면 [내려받기] 뒤 [이름 수정] 하나, 넘기지 않으면 예전 그대로.
   const {menuItemsHtml} = await import('../app/file-actions.js');
   const file = {name: '216079.jpg', mime: 'image/jpeg', driveId: 'F1', documentId: 'd1'};
   const withRename = menuItemsHtml(file, {attrs: ' data-x="1"', attr: 'data-fa-menu', rename: attrs});
