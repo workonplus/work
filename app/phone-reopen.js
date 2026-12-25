@@ -1,5 +1,5 @@
 // APP-다시열림(요청함 11/01 13:43): 폰 앱이 웹2 화면을 통째로 다시 여는(첫 화면 '업무 공간을 확인하고 있습니다.'가 다시 뜨는) 일을 줄인다.
-// 폰 앱(KPTUAndroid)에서만 붙는다. 웹 브라우저에서는 아무것도 하지 않는다.
+// 폰 앱(KPTUAndroid)에서만 붙는다. 웹 브라우저에서는 기록 하나를 가리키는 주소로 새로 열 때(openStartAddress)만 쓴다.
 // 1) KPTUAppNav.open(질의): 폰 알림·웹2 링크로 들어올 때 앱(MainActivity.openInPlace)이 먼저 이것을 부른다. 화면이 준비돼 있고
 //    알아듣는 주소(?view=…&pane=… 또는 빈 주소=홈)면 기존 화면 이동(KPTURouter.go)으로 자리만 옮기고 true. 아니면 false → 앱이 지금처럼 통째로 연다.
 //    기록 하나의 주소(요청 5180: 텔레그램 봇 [열기]의 ?view=basket&note=… 등)는 phone-link-open.js가 앱 안 여는 길로 그 기록을 연다.
@@ -12,7 +12,13 @@ const NAME = /^[a-z][a-z0-9-]{0,31}$/;
 const RECORD_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 // 기록 하나를 가리키는 칸 → 그 칸을 쓰는 화면. 앱 ShellRules.ITEM_VIEWS와 같다(tests/fixtures/app-link-cases.tsv를 두 쪽 시험이 읽음).
-const ITEMS = {note: ['basket'], doc: ['basket'], org: ['team'], meeting: ['meetings', 'reports'], report: ['meetings', 'reports'], folder: ['library'], date: ['calendar']};
+// rec = 그 화면에 있는 기록 하나(조직 기록·사업 기록·저장한 글·식물·자료실 파일), task·event = 구글 할 일·일정, day = 업무일지 그날.
+const ITEMS = {rec: ['team', 'meetings', 'reports', 'reading', 'plants', 'library'], task: ['tasks'], event: ['calendar'], day: ['home'], note: ['basket'], doc: ['basket'], org: ['team'], meeting: ['meetings', 'reports'], report: ['meetings', 'reports'], folder: ['library'], date: ['calendar']};
+// 둘이 함께 와도 되는 짝: 앞의 것이 열 기록, 뒤의 것은 그것이 든 조직·폴더·날.
+const PAIRS = {rec: ['org', 'folder'], event: ['date']};
+const TOKEN = /^[A-Za-z0-9_.-]{1,80}$/;
+const SHAPE = {date: DAY, day: DAY, task: TOKEN, event: TOKEN};
+const fits = (kind, id, view) => ITEMS[kind].includes(view) && (SHAPE[kind] || RECORD_ID).test(id);
 const KEYS = new Set(['view', 'pane', ...Object.keys(ITEMS)]);
 
 /** 질의 글 → {view, sub} (기록 하나의 주소면 item: {kind, id}도) 또는 null(이 길로 옮길 수 없음). 빈 질의는 홈. */
@@ -29,9 +35,10 @@ export function navTarget(query) {
   const kinds = Object.keys(ITEMS).filter(key => params.has(key));
   if (!kinds.length) return {view, sub};
   const [kind] = kinds, id = params.get(kind);
-  if (kinds.length > 1 || !ITEMS[kind].includes(view) || !(kind === 'date' ? DAY : RECORD_ID).test(id)) return null;
+  if (kinds.some(key => !fits(key, params.get(key), view))) return null;
+  if (kinds.length > 2 || (kinds.length === 2 && !PAIRS[kind]?.includes(kinds[1]))) return null;
   if (sub !== null && !(kind === 'doc' && sub === 'note')) return null;
-  return {view, sub, item: {kind, id}};
+  return {view, sub, item: {kind, id, ...(kind === 'rec' ? {view} : {}), ...(kind === 'event' && kinds[1] ? {day: params.get('date')} : {})}};
 }
 
 /** 앱이 다시 연 까닭(종류) → 화면에 보일 말. */
@@ -124,16 +131,25 @@ export function startReopen(win = window, {openItem = openRecord} = {}) {
       }
     },
   };
-  // 앱을 이 주소로 새로 켰을 때: 사업 보고 하나(?meeting=)는 화면이 주소에서 읽지 않으므로 여기서 연다. 다시 열리지 않게 주소에서 지운다.
-  try {
-    const url = new URL(win.location.href), target = navTarget(`?view=${url.searchParams.get('view')}&meeting=${url.searchParams.get('meeting')}`);
-    if (target?.item) {
-      url.searchParams.delete('meeting');
-      win.history.replaceState(win.history.state, '', url);
-      run(target.item);
-    }
-  } catch { /* 주소를 못 읽으면 목록 그대로 */ }
   return true;
 }
 
-if (typeof window !== 'undefined' && window.document) startReopen();
+// 이 주소로 새로 열었을 때(폰 앱·웹 브라우저 모두): 화면이 주소에서 스스로 읽지 않는 기록(사업 보고 meeting·기록 하나 rec·일정 event)은 여기서 연다.
+// 새로고침에 다시 열리지 않게 주소에서 지운다. loader-v2.js가 첫 화면을 띄운 뒤에 부른다.
+const START = ['rec', 'event', 'meeting'];
+export function openStartAddress(win = window, {openItem = openRecord} = {}) {
+  try {
+    const url = new URL(win.location.href), at = url.searchParams, kind = START.find(key => at.has(key));
+    if (!kind) return false;
+    const date = kind === 'event' && at.has('date') ? `&date=${at.get('date')}` : '';
+    const target = navTarget(`?view=${at.get('view')}&${kind}=${at.get(kind)}${date}`);
+    START.forEach(key => at.delete(key));
+    if (at.get('view') === 'meetings') at.set('view', 'reports'); // 라우터가 쓰는 이름으로 — 같은 화면의 빈 뒤로가기 칸이 생기지 않게
+    win.history.replaceState(win.history.state, '', url);
+    if (!target?.item) return false;
+    void Promise.resolve().then(() => openItem(target.item)).catch(err => console.warn('app link open', err?.name || 'Error'));
+    return true;
+  } catch { return false; /* 주소를 못 읽으면 목록 그대로 */ }
+}
+
+if (typeof window !== 'undefined' && window.document) { startReopen(); openStartAddress(); }

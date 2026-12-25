@@ -427,8 +427,8 @@
   if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./phone-widget-write.js').catch(err=>console.warn('widget write load failed',err?.name||'Error'));
   // APP-당겨서새로고침: 폰 앱이면 맨 위에서 당겨 새로고침을 켜고 끄는 다리(pull:on/off)와 저장 안 한 글 확인을 붙인다. 앱이 아니면 아무것도 하지 않는다.
   if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./phone-pull-refresh.js').catch(err=>console.warn('pull refresh load failed',err?.name||'Error'));
-  // APP-다시열림: 폰 앱이면 알림·링크로 들어올 때 화면을 통째로 다시 열지 않고 자리만 옮기는 길(KPTUAppNav)을 붙인다. 앱이 아니면 아무것도 하지 않는다.
-  if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./phone-reopen.js').catch(err=>console.warn('phone reopen load failed',err?.name||'Error'));
+  // APP-다시열림: 폰 앱이면 알림·링크로 들어올 때 자리만 옮기는 길(KPTUAppNav)을 붙인다. 웹은 기록 주소로 열 때만.
+  if(/KPTUAndroid/i.test(navigator.userAgent||'')||/[?&](rec|event|meeting)=/.test(location.search))import('./phone-reopen.js').catch(err=>console.warn('phone reopen load failed',err?.name||'Error'));
   // APP-폰알림 N4: 폰 앱이면 이 폰이 알림을 '받는 중'일 때 다시 등록해 바뀐 폰 주소·마지막 시각을 맞춘다(phone-push-settings.js). 앱이 아니면 아무것도 하지 않는다. 기다리지 않는다.
   if(/KPTUAndroid/i.test(navigator.userAgent||''))import('./phone-push-settings.js').then(m=>m.startDeviceSync(window)).catch(err=>console.warn('phone push sync load failed',err?.name||'Error'));
   // APP-뒤에서올리기 PR-2(S58-12): 폰 앱이면 앱에 한 번 묻는다(up:hello, app-upload.js) — 앱이 뒤에서 올리다 멈춘 묶음은 이 물음에 다시 걸린다(화면을 닫았다 열어도 이어 올림). 화면이 닫힌 사이 끝났거나 멈춘 묶음이 있으면 자료실 올리기 부품을 불러 그 끝을 알린다. 옛 앱은 답하지 않는다(아무 일 없음). 기다리지 않는다.

@@ -2,6 +2,7 @@
 // 명령마다 한 번씩 웹훅 → 문지기 → 기능 → 답 보내기까지 끝까지 도는지 본다. 지어낸 자료만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createTgBot, sessionKeyOf, seal, refreshScope, SECRET_HEADER, TICK_HEADER, SERVER_FNS } from '../supabase/functions/_shared/tg-bot/core.mjs';
 import * as commands from '../supabase/functions/_shared/tg-bot/commands.mjs';
 import { FEATURES } from '../supabase/functions/_shared/tg-bot/registry.mjs';
@@ -194,6 +195,48 @@ for (const [shape, part] of Object.entries(SHAPES)) {
     assert.deepEqual(w.logs.filter((l) => BAD_LOGS.has(l.code)), []);
   });
 }
+
+// [열기]가 홈으로 가지 않고 그 기록으로 간다(2026-12-26 사용자 요청). 앱이 알아듣는지는 tests/phone-reopen.test.mjs, 눌러 보는 것은 bot-open-target.spec.mjs.
+test('통합: 만들고 나온 [열기]는 모두 그 기록의 주소다 — 앱 첫 화면으로 가는 것이 없다', async () => {
+  const APP = 'https://app.example/work/app/';
+  const openOf = (w) => buttonsOf(lastAsk(w)).find((b) => b.text === '열기')?.url;
+  for (const [line, want] of [
+    ['노트 가상회의 준비\n본문', `?view=basket&note=${REC}`], ['메모 가상 메모', `?view=basket&note=${REC}`],
+    ['조직 가상지부\n가상 간담회', `?view=team&org=${REC}&rec=${REC}`], ['사업 가상사업\n가상 진행', `?view=reports&rec=${REC}`],
+    ['일지 자료 정리함', '?view=home&day=2026-12-24'], ['저장 https://news.example.com/a/1', `?view=reading&rec=${REC}`],
+  ]) {
+    const w = await world();
+    await w.bot.handle(hook({ message: msg(line) }));
+    assert.equal(openOf(w), APP + want, line);
+  }
+  // 전달한 글을 넣은 답, 답장으로 고친 답도 같다.
+  for (const [label, want] of [['메모', `?view=basket&note=${REC}`], ['노트', `?view=basket&note=${REC}`], ['저장한 글', `?view=reading&rec=${REC}`]]) {
+    const w = await world();
+    await w.bot.handle(hook({ message: msg(T1, { ...FWD, ...SHAPES['글자로 보이는 주소'] }) }));
+    await tap(w, buttonsOf(lastAsk(w)).find((b) => b.text === label));
+    assert.equal(openOf(w), APP + want, label);
+  }
+  const org = await world();
+  await org.bot.handle(hook({ message: msg('가상 글', FWD) }));
+  await tap(org, buttonsOf(lastAsk(org)).find((b) => b.text === '조직'));
+  await tap(org, buttonsOf(lastAsk(org)).find((b) => b.text === '가상지부'));
+  assert.equal(openOf(org), `${APP}?view=team&org=${REC}&rec=${REC}`);
+  for (const [line, want] of [['사업 가상사업\n가상 진행', `?view=reports&rec=${REC}`], ['조직 가상지부\n가상 간담회', `?view=team&rec=${REC}`]]) {
+    const w = await world();
+    await w.bot.handle(hook({ message: msg(line) }));
+    await w.bot.handle(hook({ message: msg('수정\n새 글', { reply_to_message: { message_id: w.mid } }) }));
+    assert.equal(openOf(w), APP + want, `수정: ${line}`);
+  }
+});
+test('정적: [열기] 주소는 open-path.mjs에서 만든다 — 기능 파일이 앱 첫 화면이나 손으로 쓴 주소를 싣지 않는다', () => {
+  const dir = new URL('../supabase/functions/_shared/tg-bot/', import.meta.url);
+  const allowed = { 'core.mjs': ['?view=profile'], 'alert-engine.mjs': ['?view=basket'], 'features/reports.mjs': ['?view=meetings', '?view=meetings&meeting='], 'open-path.mjs': ['?view='] };
+  for (const name of readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith('.mjs'))) {
+    const code = readFileSync(new URL(name, dir), 'utf8').replace(/\/\/.*$/gm, '');
+    assert.doesNotMatch(code, /[aA]ppUrl\((?:ctx, )?''\)/, name);
+    for (const [found] of code.matchAll(/\?view=[a-z]*(?:&[a-z]+=)*/g)) assert.ok(allowed[name]?.includes(found), `${name}: ${found}`);
+  }
+});
 
 test('통합: 고르기를 기다리는 동안 명령과 같은 낱말 하나는 답이다(저장·노트). 뒤에 글이 있거나 기다리는 것이 없으면 명령이다', async () => {
   const ask = async () => { const w = await world(); await w.bot.handle(hook({ message: msg(T1, { ...FWD, ...SHAPES['글자로 보이는 주소'] }) })); return w; };

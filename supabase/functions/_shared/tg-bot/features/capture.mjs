@@ -14,6 +14,7 @@
 //
 // 주소 검사(https만·안쪽 주소 거절·추적 꼬리 떼기)는 뉴스 저장과 같은 규칙 파일을 그대로 쓴다(복사 없음). DB 함수가 한 번 더 본다.
 import { openArticleUrl, cleanArticleUrl } from '../../news-url.ts';
+import { openPath } from '../open-path.mjs';
 
 export const CAPTURE_LIMITS = Object.freeze({
   memo: 4000,        // 저장한 글 메모(app_memos 본문 상한)
@@ -138,7 +139,7 @@ async function addReadings(ctx, urls, memoText = '', names = new Map()) {
     ok += 1;
     const memo = memoText ? (d.memo_added === false ? ' · 같은 메모가 이미 있어요' : d.created === false ? ' · 메모는 붙였어요' : ' · 메모 붙임') : '';
     lines.push(d.created === false ? `이미 저장한 글에 있어요 · ${name}${memo}` : `저장한 글에 넣었어요 · ${name}${memo}`);
-    if (!record && d.id) record = { kind: 'reading', id: d.id, version: d.version ?? null, title: name, url: appUrl(ctx, '?view=reading') };
+    if (!record && d.id) record = { kind: 'reading', id: d.id, version: d.version ?? null, title: name, url: appUrl(ctx, openPath('reading', d.id)) };
   }
   return { lines, record, unknown, ok };
 }
@@ -314,7 +315,7 @@ async function putReading(ctx, held) {
   const more = s.i.reduce((n, it) => n + (it.o || 0), 0);
   if (more) lines.push(`함께 있던 다른 링크 ${more}개는 넣지 않았어요. 넣으려면 그 링크만 보내 주세요.`);
   if (record && urls.length === 1) return done(lines.join('\n'), record);
-  const url = ok ? appUrl(ctx, '?view=reading') : null;
+  const url = ok ? appUrl(ctx, openPath('reading')) : null;
   return { ...done(lines.join('\n')), ...(url ? { buttons: [[{ label: '열기', url }]] } : {}) };
 }
 
@@ -330,14 +331,14 @@ async function putForward(ctx, deps, s, to, org) {
     const out = await ctx.tool('web2_note_create', { title, body });
     if (!out?.ok) return out?.code === 'UNKNOWN' ? done(FAIL.UNKNOWN) : askForward(ctx, s, failText(out?.code));
     const d = out.data || {};
-    return done(`노트 만들었어요 · ${title}${skipped}`, { kind: 'note', id: d.id, version: d.version, title, url: appUrl(ctx, `?view=basket&note=${d.id}`) });
+    return done(`노트 만들었어요 · ${title}${skipped}`, { kind: 'note', id: d.id, version: d.version, title, url: appUrl(ctx, openPath('note', d.id)) });
   }
   if (to === 'memo') {
     if (size > L.update) return askForward(ctx, s, '메모로 넣기에는 너무 길어요. 노트를 골라 주세요.');
     const out = await ctx.tool('web2_update_create', { body });
     if (!out?.ok) return out?.code === 'UNKNOWN' ? done(FAIL.UNKNOWN) : askForward(ctx, s, failText(out?.code));
     const d = out.data || {};
-    return done(`메모 만들었어요 · 전달한 글 ${s.i.length}개${skipped}`, { kind: 'update', id: d.id, version: d.version, title: fwdTitle(s.i), url: appUrl(ctx, '?view=updates') });
+    return done(`메모 만들었어요 · 전달한 글 ${s.i.length}개${skipped}`, { kind: 'update', id: d.id, version: d.version, title: fwdTitle(s.i), url: appUrl(ctx, openPath('update', d.id)) });
   }
   if (to === 'task') {
     // 할 일은 구글이 원본이다. 여기서 만들지 않고 그 기능의 동작에 제목·설명 글자만 넘긴다.
@@ -351,7 +352,7 @@ async function putForward(ctx, deps, s, to, org) {
     const out = await ctx.tool('web2_org_record_add', { organization: org, text: body });
     if (!out?.ok) return out?.code === 'UNKNOWN' ? done(FAIL.UNKNOWN) : askOrg(ctx, s, failText(out?.code));
     const d = out.data || {};
-    return done(`조직 기록 만들었어요 · 전달한 글 ${s.i.length}개${skipped}`, { kind: 'org_record', id: d.id, version: d.version, title: '조직 기록', url: null });
+    return done(`조직 기록 만들었어요 · 전달한 글 ${s.i.length}개${skipped}`, { kind: 'org_record', id: d.id, version: d.version, title: '조직 기록', url: appUrl(ctx, openPath('org_record', d.id, { org })) });
   }
   return askForward(ctx, s);
 }
@@ -389,7 +390,7 @@ async function putPhotos(ctx, deps, s, to, org) {
     });
     const ok = r?.ok || 0;
     const text = ok ? `노트 만들었어요 · ${title} · 사진 ${ok}장${failedPart(r)}` : `노트는 만들었지만 사진은 붙이지 못했어요 · ${title}`;
-    return done(text, { kind: 'note', id: d.id, version, title, url: appUrl(ctx, `?view=basket&note=${d.id}`) });
+    return done(text, { kind: 'note', id: d.id, version, title, url: appUrl(ctx, openPath('note', d.id)) });
   }
   // 조직: 조직 기록에는 첨부 칸이 없다(사실). 사진은 자료실에 올리고, 기록 글 끝에 사진 이름을 적는다.
   const r = await files.saveMany(ctx, s.i, (file) => files.saveToLibrary(ctx, { file, folderId: null, title: null }));
@@ -405,7 +406,7 @@ async function putPhotos(ctx, deps, s, to, org) {
   }
   const d = out.data || {};
   return done(`조직 기록 만들었어요${ok ? ` · 사진 ${ok}장은 자료실에` : ' · 사진은 못 올렸어요'}${failedPart(r)}`,
-    { kind: 'org_record', id: d.id, version: d.version, title: '조직 기록', url: null });
+    { kind: 'org_record', id: d.id, version: d.version, title: '조직 기록', url: appUrl(ctx, openPath('org_record', d.id, { org })) });
 }
 const put = (ctx, deps, s, to, org) => (s.k === 'pho' ? putPhotos(ctx, deps, s, to, org) : putForward(ctx, deps, s, to, org));
 

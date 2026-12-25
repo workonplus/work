@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {navTarget, parseReopenList, entryText, startReopen, KIND_LABEL} from '../app/phone-reopen.js';
+import {navTarget, parseReopenList, entryText, startReopen, KIND_LABEL, openStartAddress} from '../app/phone-reopen.js';
+import {openPath} from '../supabase/functions/_shared/tg-bot/open-path.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -89,7 +90,7 @@ test('웹이 스스로 다시 열 때는 까닭을 앱에 먼저 알린다(로�
   assert.match(loader, /markReopen\('bfcache'\);\n\s+location\.reload\(\);/);
   // 같은 사람의 토큰 갱신은 다시 열지 않는다(기존 동작 유지).
   assert.match(loader, /if\(next&&nextOwner&&nextOwner===bootOwner\)return;\n\s+lockPrivateUi\(\);/);
-  assert.match(loader, /if\(\/KPTUAndroid\/i\.test\(navigator\.userAgent\|\|''\)\)import\('\.\/phone-reopen\.js'\)/);
+  assert.match(loader, /if\(\/KPTUAndroid\/i\.test\(navigator\.userAgent\|\|''\)\|\|\/\[\?&\]\(rec\|event\|meeting\)=\/\.test\(location\.search\)\)import\('\.\/phone-reopen\.js'\)/);
   // 조용한 시작 줄은 로그인 확인이 끝난 뒤, 같은 첫 화면 칸에만 붙는다.
   const shown = loader.indexOf("bootView.classList.add('boot-quiet')"), checked = loader.indexOf("startup?.mark('sessionCheckComplete'");
   assert.ok(checked > 0 && shown > checked);
@@ -152,16 +153,32 @@ test('잠근 기능 화면으로 가면 잠금 화면이 맡는다(통째로 다
   assert.equal(win.KPTUAppNav.open('?view=diary'), true);
 });
 
-test('사업 보고 하나의 주소로 앱을 새로 켜면 그 보고를 열고 주소에서 지운다', async () => {
+test('화면이 주소에서 읽지 않는 기록(사업 보고·기록 하나·일정)의 주소로 새로 열면 그 기록을 열고 주소에서 지운다(앱·웹 모두)', async () => {
   const start = async search => {
     const {win} = routerWin(), opened = [], written = [];
     win.location = {href: 'https://workonplus.com/work/app/' + search};
     win.history = {state: null, replaceState: (_, __, url) => written.push(String(url))};
-    startReopen(win, {openItem: item => { opened.push(item); }});
+    openStartAddress(win, {openItem: item => { opened.push(item); }});
     await tick();
     return {opened, written};
   };
-  assert.deepEqual(await start(`?view=meetings&meeting=${MEETING}`), {opened: [{kind: 'meeting', id: MEETING}], written: ['https://workonplus.com/work/app/?view=meetings']});
+  assert.deepEqual(await start(`?view=meetings&meeting=${MEETING}`), {opened: [{kind: 'meeting', id: MEETING}], written: ['https://workonplus.com/work/app/?view=reports']});
   assert.deepEqual(await start(`?view=basket&note=${NOTE}`), {opened: [], written: []}, '노트 주소는 화면이 읽는다');
-  assert.deepEqual(await start('?view=meetings&meeting=1'), {opened: [], written: []});
+  assert.deepEqual(await start(`?view=team&org=${NOTE}&rec=${MEETING}`), {opened: [{kind: 'rec', id: MEETING, view: 'team'}], written: [`https://workonplus.com/work/app/?view=team&org=${NOTE}`]});
+  assert.deepEqual(await start('?view=calendar&date=2026-12-25&event=ev1'), {opened: [{kind: 'event', id: 'ev1', day: '2026-12-25'}], written: ['https://workonplus.com/work/app/?view=calendar&date=2026-12-25']});
+  for (const bad of ['?view=meetings&meeting=1', '?view=basket&rec=' + NOTE, '?view=calendar&event=%27x']) assert.deepEqual((await start(bad)).opened, [], bad);
+  assert.deepEqual(await start('?view=calendar&date=2026-12-25'), {opened: [], written: []});
+});
+
+test('텔레그램 봇이 만드는 [열기] 주소는 모두 앱이 그 기록으로 알아듣는다(두 쪽이 갈라지지 않게)', () => {
+  const kinds = {note: 'note', update: 'note', org_record: 'rec', business_record: 'rec', reading: 'rec', file: 'rec', plant: 'rec', google_task: 'task', google_event: 'event'};
+  for (const [kind, item] of Object.entries(kinds)) for (const at of [{}, {org: MEETING, folder: MEETING, day: '2026-12-25'}]) {
+    const path = openPath(kind, NOTE, at), target = navTarget(path);
+    assert.equal(target?.item?.kind, item, path); assert.equal(target.item.id, NOTE);
+  }
+  assert.deepEqual(navTarget(openPath('work', null, {day: '2026-12-25'})).item, {kind: 'day', id: '2026-12-25'});
+  // 번호를 모르거나 모양이 다르면 그 화면까지만. 다른 글자는 주소에 실리지 않는다.
+  assert.equal(openPath('reading'), '?view=reading');
+  assert.equal(openPath('org_record', "x'&org=1", {org: 'y'}), '?view=team');
+  assert.equal(openPath('모름', NOTE), '');
 });

@@ -355,7 +355,7 @@ test('올리기: 같은 이름이면 DB가 붙인 번호를 드라이브 이름�
   const patch = ctx.calls.find((c) => c[0] === 'net' && c[1] === 'PATCH');
   assert.equal(patch[2], 'https://www.googleapis.com/drive/v3/files/driveupload_000001?fields=id');
   assert.deepEqual(toolCalls(ctx, 'tgb_library_file_add').map((c) => c[2].folder_id), [id(60), id(60)], '고른 폴더에');
-  assert.equal(button(r, '앱에서 열기').url, `https://app.test/app/?view=library&folder=${id(60)}`);
+  assert.equal(button(r, '앱에서 열기').url, `https://app.test/app/?view=library&folder=${id(60)}&rec=${id(301)}`);
   assert.equal(files.uploadName(ctx, { kind: 'photo', name: '사진.jpg', mime: 'image/jpeg' }), '사진 2026-12-24 0935.jpg');
   assert.equal(files.uploadName(ctx, { kind: 'document', name: ' 가상/자료.hwp ' }), '가상 자료.hwp');
   assert.equal(files.uploadName(ctx, { fileId: 'x' }, { name: 'file_7.png', mime: 'image/png' }), '사진 2026-12-24 0935.png');
