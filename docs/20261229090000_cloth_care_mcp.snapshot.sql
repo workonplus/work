@@ -1,0 +1,5 @@
+-- SELECT only. Save before apply. System catalogs and the migration history only (no app table rows).
+select 'function' as kind, p.oid::regprocedure::text as name, md5(pg_get_functiondef(p.oid)) as definition from pg_proc p where p.oid in (to_regprocedure('private.app_mcp_w_clothes(uuid,uuid)'), to_regprocedure('private.app_mcp_w_clothes_find(jsonb)'), to_regprocedure('private.app_mcp_w_cloth_care_set(jsonb)'), to_regprocedure('private.app_mcp_write_ext_tools()'), to_regprocedure('private.app_mcp_write_ext(text,jsonb)'), to_regprocedure('public.app_mcp_write_undo_ext(uuid)'), to_regprocedure('private.app_mcp_write_gate(text)'), to_regprocedure('public.app_mcp_write(text,jsonb)'))
+union all select 'constraint', c.conname::text, md5(pg_get_constraintdef(c.oid)) from pg_constraint c where c.conrelid = to_regclass('public.app_mcp_write_log') and c.contype = 'c'
+union all select 'history', version, name from supabase_migrations.schema_migrations where version in ('20261226000000', '20261226060000', '20261229090000')
+order by 1, 2, 3;
