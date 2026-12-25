@@ -110,6 +110,15 @@ export async function createCloth(folders, {name, kind, values}, rt = window.KPT
   const note = await createNoteDoc({title: name, raw_text: '', folder: place.kind, props: values(effectiveProps(place.kind.id, place.folders))}, rt);
   return {...place, note};
 }
+// 뺀 사진 되돌리기: 그 첨부 한 칸을 있던 자리에 다시 적는다(드라이브 파일은 빼도 그대로 남는다). 읽은 판일 때만 쓰고, 그사이 다시 붙었으면 그대로 둔다.
+export async function putPhotoBack(id, file, at, rt = window.KPTURuntime) {
+  const row = await readNoteDoc(id, rt); if (!row) throw new Error('missing');
+  const files = Array.isArray(row.attachments) ? row.attachments : []; if (files.some(f => f?.drive_file_id === file.drive_file_id)) return row;
+  const ws = rt.context.read()?.workspace?.id, where = `id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&kind=eq.note&updated_at=eq.${encodeURIComponent(row.updated_at)}`;
+  const saved = await rt.api(`/rest/v1/app_notes?${where}&select=id`, {method: 'PATCH', prefer: 'return=representation', body: {attachments: [...files.slice(0, at), file, ...files.slice(at)], updated_at: new Date().toISOString()}});
+  if (!Array.isArray(saved) || saved.length !== 1) throw new Error('note_changed');
+  return readNoteDoc(id, rt);
+}
 export async function moveCloth(note, folders, kind, rt = window.KPTURuntime) {
   const place = await ensurePlace(folders, kind, rt);
   const saved = await setNoteFolderRef(note, place.kind, rt);

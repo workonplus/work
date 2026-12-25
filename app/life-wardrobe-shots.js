@@ -37,8 +37,8 @@ async function aiCopy(blob, count) {
   throw new Error('big');
 }
 
-// {rt, S, list, root, noteOf, hidden, inLine, patchNote, takeFolders, picHtml, fillPhotos, propsOf, folderOf, preview(id, 파일), setWorn, toggleWorn, remove, addCloth, colorNames() 색 목록, openOutfit(id), kit(코디 부품), redraw, here}
-export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNote, takeFolders, picHtml, fillPhotos, propsOf, folderOf, preview, setWorn, toggleWorn, remove, addCloth, colorNames, openOutfit, kit, redraw, here}) {
+// {rt, S, list, root, noteOf, hidden, inLine, patchNote, takeFolders, picHtml, fillPhotos, propsOf, folderOf, preview(id, 파일), setWorn, toggleWorn, remove, dropPhoto(id, 첨부 id), addCloth, colorNames() 색 목록, openOutfit(id), kit(코디 부품), redraw, here}
+export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNote, takeFolders, picHtml, fillPhotos, propsOf, folderOf, preview, setWorn, toggleWorn, remove, dropPhoto, addCloth, colorNames, openOutfit, kit, redraw, here}) {
   const rowsOf = note => kit.outfitOf(note), listed = outfit => { const r = root(); return r ? wardrobeItems({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, outfit, title: noteLineTitle}).map(x => x.note).filter(n => !hidden(n)) : []; };
   const shots = () => listed('shot'), days = () => wornByDay([...shots(), ...listed(true)]), entriesOf = day => days().get(day) || [];
   // jobs = 이번에 올린 기록: id → {folder, files: [{file, url, sent(첨부 id)}], made(노트가 서버에 있나), state: save·lost·read·fail·none·''}. drafts = 아직 저장하지 않은 고름. fresh = 같은 날 물음을 보일 기록, swap = [바꾸기]로 둔 기록.
@@ -171,7 +171,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     const at = day ? entriesOf(day) : [], first = pick ? null : at.find(n => n.id === id) || at[0] || null, label = day ? `${dateLabel(day, {today: todayKey()})} 입은 옷` : '입은 옷';
     const w = {day, id: first?.id || null, sheet: null, wide: '', form: null, open: null};
     const html = first ? `<div class="lw-form lc-form">${headHtml(`<span class="lc-date"><input type="date" data-lc-date max="${todayKey()}" aria-label="입은 날"></span>`, true)}<div class="lw-chips" data-lc-tabs role="group" aria-label="이 날 입은 옷" hidden></div>`
-      + '<div class="lc-pics" data-lc-pics><button type="button" class="row-act lc-pane" data-lc-wide="photo" aria-label="사진 크게"><span class="lc-face lc-strip" data-lc-photos></span></button><button type="button" class="row-act lc-pane lc-draw" data-lc-wide="draw" aria-label="코디 그림 크게"><span class="lc-face" data-lc-draw></span></button></div>'
+      + '<div class="lc-pics" data-lc-pics><button type="button" class="row-act lc-pane" data-lc-wide="photo" aria-label="사진 크게"><span class="lc-face lc-strip" data-lc-photos></span></button><button type="button" class="row-act lc-pane lc-draw" data-lc-wide="draw" aria-label="코디 그림 크게"><span class="lc-face" data-lc-draw></span></button></div><div class="lc-outs" data-lc-outs hidden></div>'
       + '<p class="lc-say" data-lc-say role="status"></p><div class="lc-both" data-lc-both hidden><span>이 날 입은 옷이 또 있어요</span><span class="ds-seg" role="group" aria-label="같은 날 입은 옷"><button type="button" class="ds-seg-btn" data-lc-keep="both">둘 다</button><button type="button" class="ds-seg-btn" data-lc-keep="swap">바꾸기</button></span></div>'
       + `<div class="lo-look-name lc-names" data-lc-names></div><div class="lw lc-lw"><div class="lw-acts lc-acts"><button type="button" class="row-act" data-lc-photo="${mouseOnly() ? 'file' : 'camera'}">＋ 사진</button>${mouseOnly() ? '' : '<button type="button" class="row-act" data-lc-photo="file">＋ 앨범</button>'}<button type="button" class="row-act" data-lc-more-day hidden>그날 사진</button><button type="button" class="row-act" data-lc-outfit>코디 열기</button><button type="button" class="row-act" data-lc-unwear>입음 빼기</button><button type="button" class="row-act lc-del" data-lc-delete>삭제</button></div>`
       + `<details class="lw-more-box" data-lc-swap><summary>옷 바꾸기</summary><div class="lo-slots" data-lo-slots></div></details></div>${inputs}</div>`
@@ -222,7 +222,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     return !d.rows.length && !d.guess.length ? `아직 옷을 선택하지 않았어요${canReadWear(rt) ? again('옷 찾기') : ''}` : '';
   }
   const setHtml = (el, html) => { if (el.lcHtml === html) return false; el.innerHTML = html; el.lcHtml = html; return true; };
-  function photosHtml(note) { const job = jobs.get(note.id); return job?.files.length ? job.files.map((f, i) => `<img alt="입은 옷 사진 ${i + 1}" src="${esc(f.url)}">`).join('') : imagesOf(note).map(f => `<span class="lw-photo" data-lc-pic="${esc(f.drive_file_id)}"></span>`).join('') || iconSvg('camera', {size: 28}); }
+  function photosHtml(note) { const job = jobs.get(note.id), kept = new Set(imagesOf(note).map(f => f.drive_file_id)), fresh = (job?.files || []).filter(f => !f.sent || kept.has(f.sent)), all = fresh.length && fresh.length >= kept.size; return all ? fresh.map((f, i) => `<img alt="입은 옷 사진 ${i + 1}" src="${esc(f.url)}">`).join('') : imagesOf(note).map(f => `<span class="lw-photo" data-lc-pic="${esc(f.drive_file_id)}"></span>`).join('') || iconSvg('camera', {size: 28}); }
   // go = 고른 옷이 보이게 줄을 굴린다(처음 열 때·읽은 것이 왔을 때).
   function paint(go = false) {
     if (!W?.id) return; const w = W, p = w.sheet.panel, q = s => p.querySelector(s), note = noteOf(w.id); if (!note) { void w.sheet.close({focus: false}); return; }
@@ -231,6 +231,8 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     const tabs = q('[data-lc-tabs]'); tabs.hidden = at.length < 2; setHtml(tabs, at.map((n, i) => `<button type="button" class="ds-chip" data-lc-tab="${esc(n.id)}" aria-pressed="${n.id === w.id}">${isShot(n) ? `사진 ${i + 1}` : esc(noteLineTitle(n))}</button>`).join(''));
     q('[data-lc-pics]').dataset.wide = !shot ? 'draw' : w.wide; const photos = q('[data-lc-photos]');
     if (shot && setHtml(photos, photosHtml(note))) for (const s of photos.querySelectorAll('[data-lc-pic]')) { const key = `${note.id}:${s.dataset.lcPic}`, file = imagesOf(note).find(f => f.drive_file_id === s.dataset.lcPic); if (!shownPics.has(key) || shownPics.get(key).isConnected) shownPics.set(key, photoElement({id: note.id}, file, 'large', {rt, label: '입은 옷 사진', link: false})); s.replaceChildren(shownPics.get(key)); }
+    // 사진을 크게 보는 동안 한 장씩 뺄 수 있다(한 장뿐이면 [삭제]로 기록째 지운다).
+    const out = shot && w.wide === 'photo' ? imagesOf(note) : [], outs = q('[data-lc-outs]'); outs.hidden = out.length < 2 || jobs.get(note.id)?.state === 'save'; setHtml(outs, out.map((f, i) => `<button type="button" class="row-act" data-lc-out="${esc(f.drive_file_id)}">사진 ${i + 1} 빼기</button>`).join(''));
     const draw = q('[data-lc-draw]'), pic = kit.flat(`shot:${note.id}`, d.rows, kit.noteLay(note)); if (draw.firstChild !== pic) draw.replaceChildren(pic);
     setHtml(q('[data-lc-say]'), shot ? sayHtml(note, d) : ''); setHtml(q('[data-lc-names]'), kit.namesHtml(d.rows));
     q('[data-lc-both]').hidden = !(shot && others && fresh.has(note.id)); for (const b of p.querySelectorAll('[data-lc-keep]')) b.setAttribute('aria-pressed', String((b.dataset.lcKeep === 'swap') === swap.has(note.id)));
@@ -274,6 +276,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     else if (d.lcWide) { w.wide = w.wide === d.lcWide ? '' : d.lcWide; paint(); }
     else if ('lcSave' in d) void save();
     else if (d.lcKeep) { for (const n of entriesOf(w.day)) swap.delete(n.id); if (d.lcKeep === 'swap') swap.add(note.id); paint(); }
+    else if (d.lcOut) dropPhoto(note.id, d.lcOut);
     else if ('lcAgain' in d) void (jobs.get(note.id)?.state === 'lost' ? run(note.id) : read(note.id));
     else if ('lcDelete' in d) void w.sheet.close().then(() => drop([note.id]));
     else if ('lcOutfit' in d) void w.sheet.close({focus: false}).then(() => openOutfit(note.id));

@@ -9,7 +9,7 @@
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → (코디에서 연 옷 →) 한 벌 → (지난 옷 →) 앞 화면, 한 겹씩. 기기 저장 없음(고른 종류·새 사진 미리보기는 화면 메모리).
 import {autoLink} from './video-embed.mjs';
 import {isShot, wardrobeFolder, wardrobeItems, kindChips, kindChoices, kindOf, drawingOf, drawingSrc, firstPhoto, shapeOf, SHAPE_PATHS, colorOfItem, propNamed, SEASONS, wornDays, cleanWorn, agoText, parsePrice, priceText, wardrobeLook, wardrobeLookView, detailLine, CONDITION, CONDITIONS, FAVORITE, FIT, FITS, MEASURE_MEMO, measureNames, measureText, parseMeasure, PAST_CLOTH, PAST_NAMES, BOUGHT_DAY, BOUGHT_PRICE, CLOTH_PAST_PROPS, clothPastProps, clothProps, pastCloth, clothBackPatch, dealText, dealSum} from './note-wardrobe-model.mjs';
-import {readWardrobe, createCloth, moveCloth, saveLook, saveColors, readColorUsers, ensureDetailProps, ensurePastCloth} from './life-wardrobe-data.js';
+import {readWardrobe, createCloth, moveCloth, saveLook, saveColors, readColorUsers, ensureDetailProps, ensurePastCloth, putPhotoBack} from './life-wardrobe-data.js';
 import {COLOR, colorNamed, colorProp, colorUsers} from './wardrobe-color-model.mjs';
 import {colorField, openColorNames} from './wardrobe-colors.js';
 import {createPastMover, openPastSheet} from './life-past.js';
@@ -499,7 +499,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     try {
       const got = await saveColors(S.folders, {add: [name]}, rt); if (scope !== ownerScope(rt)) return;
       const option = colorNamed(takeColors(got), name), still = saving.delete(id); if (still && option && noteOf(id)) setProps(id, {[prop.id]: option.id}); // 그사이 다른 색을 골랐으면 그 색이 남는다
-    } catch (error) { if (scope !== ownerScope(rt)) return; saving.delete(id); if (here()) draw(); notify(error?.plain ? error.message : `'${name}'을 저장하지 못했어요`, {error: true, record: false, actions: error?.plain ? [] : [{label: '다시 시도', run: ({close}) => { close(); void setColor(id, name); }}]}); }
+    } catch (error) { if (scope !== ownerScope(rt)) return; saving.delete(id); if (colorAt?.id === id && noteOf(id)) colorAt.field.set(colorOf(noteOf(id))); notify(error?.plain ? error.message : `색을 저장하지 못했어요 · ${name}`, {error: true, record: false, actions: error?.plain ? [] : [{label: '다시 시도', run: ({close}) => { close(); void setColor(id, name); }}]}); }
   }
   const plainError = text => Object.assign(new Error(text), {plain: true});
   function openColors(trigger = null) {
@@ -669,7 +669,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (scope !== ownerScope(rt)) return null;
     takeFolders(got.folders); S.notes = [got.note, ...S.notes]; S.fresh = [got.note.id, ...S.fresh]; if (file) setPhoto(got.note.id, file); else if (here()) draw(); return got.note.id;
   }
-  const shots = createShots({rt, S, list, root, noteOf, hidden, inLine, patchNote: (id, fn) => { patchNote(id, fn); shots.paint(); }, takeFolders, picHtml, fillPhotos, propsOf, folderOf, setWorn, toggleWorn, remove, addCloth, colorNames, openOutfit: id => show(id), kit: outfits.kit, redraw: () => { if (here()) draw(); }, here,
+  const shots = createShots({rt, S, list, root, noteOf, hidden, inLine, patchNote: (id, fn) => { patchNote(id, fn); shots.paint(); }, takeFolders, picHtml, fillPhotos, propsOf, folderOf, setWorn, toggleWorn, remove, dropPhoto, addCloth, colorNames, openOutfit: id => show(id), kit: outfits.kit, redraw: () => { if (here()) draw(); }, here,
     preview: (id, file) => { dropPreview(id); previews.set(id, URL.createObjectURL(file)); }});
 
   // ---------- 사진 ----------
@@ -692,6 +692,14 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     });
   }
 
+  // 사진 한 장 빼기(옷 사진·그날 사진): 화면부터 빼고, 실패하면 돌려놓는다. 드라이브 원본은 그대로라 [되돌리기]가 된다.
+  function dropPhoto(id, fileId) {
+    const note = noteOf(id), files = note?.attachments || [], at = files.findIndex(f => f?.drive_file_id === fileId), file = files[at]; if (!file) return;
+    const only = f => f?.drive_file_id !== fileId, off = () => patchNote(id, n => ({...n, attachments: (n.attachments || []).filter(only)})), on = () => patchNote(id, n => ({...n, attachments: (n.attachments || []).some(f => !only(f)) ? n.attachments : [...(n.attachments || []).slice(0, at), file, ...(n.attachments || []).slice(at)]}));
+    const send = (show, job) => { show(); shots.paint(); return inLine(id, job).then(row => { merge(id, row); return true; }); };
+    dropPreview(id); void send(off, async () => (await detachNoteFile(id, fileId, rt)).row).then(() => notify('사진을 뺐어요', {undo: () => send(on, () => putPhotoBack(id, file, at, rt)).catch(() => { off(); shots.paint(); return false; })}),
+      () => { if (!noteOf(id)) return; on(); shots.paint(); notify('사진을 빼지 못했어요', {error: true, record: false}); });
+  }
   // ---------- 지우기 ----------
   async function remove(ids) {
     const gone = ids.filter(noteOf); if (!gone.length) return;
@@ -713,8 +721,8 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       openRowMenu(trigger, {key: `cloth:${id}`, label: noteLineTitle(note), at, row: cardEl(id), items: [{id: 'wear', label: on ? '오늘 입음 빼기' : '오늘 입음'}, {id: 'delete', label: '삭제', last: true}], run: act => { if (act === 'wear') wearToday(id); else void remove([id]); }});
       return;
     }
-    openRowMenu(trigger, {key: `cloth:${id}`, label: noteLineTitle(note), at, row: cardEl(id), items: [{id: 'photo', label: firstPhoto(note) ? '사진 바꾸기' : '사진 넣기', icon: SB_ICON.upload}, ...(pastNow(note) ? [{id: 'past', label: '사유·날짜 수정', icon: SB_ICON.edit}, {id: 'back', label: '다시 옷장으로', icon: SB_ICON.undo}] : [{id: 'past', label: `${PAST_CLOTH}으로`, icon: SB_ICON.archive}]), {id: 'delete', label: '삭제', last: true}],
-      run: act => { if (act === 'photo') askPhoto(id); else if (act === 'past') openSend([id], trigger); else if (act === 'back') void backToCloset([id]); else void remove([id]); }});
+    openRowMenu(trigger, {key: `cloth:${id}`, label: noteLineTitle(note), at, row: cardEl(id), items: [{id: 'photo', label: firstPhoto(note) ? '사진 바꾸기' : '사진 넣기', icon: SB_ICON.upload}, ...(firstPhoto(note) ? [{id: 'unphoto', label: '사진 빼기', icon: SB_ICON.close}] : []), ...(pastNow(note) ? [{id: 'past', label: '사유·날짜 수정', icon: SB_ICON.edit}, {id: 'back', label: '다시 옷장으로', icon: SB_ICON.undo}] : [{id: 'past', label: `${PAST_CLOTH}으로`, icon: SB_ICON.archive}]), {id: 'delete', label: '삭제', last: true}],
+      run: act => { if (act === 'photo') askPhoto(id); else if (act === 'unphoto') dropPhoto(id, firstPhoto(note).drive_file_id); else if (act === 'past') openSend([id], trigger); else if (act === 'back') void backToCloset([id]); else void remove([id]); }});
   }
   function screenMenu(trigger) {
     const on = sheet.connected(), asks = sheet.askCount();
