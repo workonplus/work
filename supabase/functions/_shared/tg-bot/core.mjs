@@ -199,6 +199,32 @@ const FAIL_TEXT = Object.freeze({
 });
 export const failText = (code) => FAIL_TEXT[code] || FAIL_TEXT.UNKNOWN;
 
+// ---- 되돌리기가 잠깐 안 됐을 때(요청: 다시 누를 수 있게). 답을 못 받은 것은 '저장됐는지'가 아니라 '되돌렸는지'로 말한다.
+export const UNDO_TEXT = Object.freeze({
+  done: '되돌렸어요.',
+  unsure: '되돌렸는지 확인하지 못했어요. 다시 눌러 주세요.',
+  rate: '잠깐만요. 너무 자주 불렀어요. 조금 뒤에 다시 눌러 주세요.',
+  check: '되돌렸는지 확인하지 못했어요. 앱에서 확인해 주세요.',
+});
+// [다시 되돌리기]를 붙인 답. 단추는 다른 단추와 같은 길(서버에 해시로, 한 번 쓰기, 10분)이고, 되돌릴 수 있는 시간은 DB가 정한 그대로다.
+// textNoButtons = 단추를 만들지 못했을 때 대신 보낼 글(없는 단추를 누르라고 하지 않는다).
+export const undoRetry = (text, action, data) => ({
+  text, textNoButtons: UNDO_TEXT.check, buttons: [[{ label: '다시 되돌리기', action, data }]],
+});
+// 지금 기록이 남아 있는지 읽어 본다(읽기 도구가 있는 종류만). 'gone'(없음 = 휴지통) · 'there' · 'unknown'(못 읽음·읽을 수 없는 종류).
+// 노트와 빠른 메모는 앱에서 서로 바뀔 수 있어, 둘 다 없을 때만 없다고 본다.
+const UNDO_READ_KINDS = Object.freeze({ note: ['note', 'update'], update: ['update', 'note'], org_record: ['org_record'], business_record: ['business_record'] });
+async function recordState(ctx, args) {
+  const kinds = Object.hasOwn(UNDO_READ_KINDS, args.kind) ? UNDO_READ_KINDS[args.kind] : null;
+  if (!kinds || !UUID.test(String(args.id || ''))) return 'unknown';
+  for (const kind of kinds) {
+    const got = await ctx.tool('web2_record_get', { kind, id: args.id });
+    if (got.ok || got.code === 'LOCKED') return 'there';
+    if (got.code !== 'NOT_FOUND') return 'unknown';
+  }
+  return 'gone';
+}
+
 // PKCE 확인 값: state마다 서버 비밀값에서 다시 만들어 낸다(저장하지 않는다). 암호화 열쇠와는 다른 쓰임으로 갈라 쓴다.
 export async function pkceVerifier(rawKey, state) {
   const seed = await crypto.subtle.digest('SHA-256', enc.encode(`workonplus:tg-bot:pkce:v1:${String(rawKey || '').trim()}`));
@@ -551,10 +577,16 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     if (typeof reply !== 'object') return 0;
     const ws = link.workspace_id;
     let markup = null;
-    try { markup = await keyboardOf(ws, reply); } catch { log('buttons_failed'); }
+    let unmade = false;
+    // 다시 누를 단추가 꼭 있어야 하는 답(textNoButtons)은 잠깐 쉬고 한 번 더 만들어 본다.
+    for (let i = 0; i < (reply.textNoButtons ? 2 : 1); i++) {
+      if (i) await sleep(500);
+      try { markup = await keyboardOf(ws, reply); unmade = false; break; } catch { unmade = true; log('buttons_failed'); }
+    }
     let lastId = null;
     let sent = 0;
-    const text = typeof reply.text === 'string' ? reply.text : '';
+    const said = unmade && typeof reply.textNoButtons === 'string' ? reply.textNoButtons : reply.text;
+    const text = typeof said === 'string' ? said : '';
     if (!markup && Array.isArray(reply.keyboard)) {
       // 입력칸 아래 단추 줄: 누르면 그 낱말이 글로 온다(보통 명령과 같은 길로 처리된다).
       const rows = reply.keyboard.slice(0, 4).map((row) => (Array.isArray(row) ? row : []).filter((t) => typeof t === 'string' && t.trim()).slice(0, 6).map((t) => ({ text: t.trim().slice(0, 20) }))).filter((row) => row.length);
@@ -620,9 +652,18 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     }
     return { action: took.action, data };
   }
+  // 되돌리기용: 자리표가 없는 것(null)과 지금 못 읽은 것(failed)을 가른다. 못 읽으면 한 번 더 읽는다.
+  async function slotLookup(ws, messageId) {
+    if (!Number.isSafeInteger(messageId)) return { failed: false, slot: null };
+    let found = await dbQuiet('app_tg_bot_message_find', { p_workspace_id: ws, p_message_id: messageId });
+    if (found.status === 'ERROR') { await sleep(500); found = await dbQuiet('app_tg_bot_message_find', { p_workspace_id: ws, p_message_id: messageId }); }
+    return { failed: found.status === 'ERROR', slot: slotFrom(found) };
+  }
   async function slotOf(ws, messageId) {
     if (!Number.isSafeInteger(messageId)) return null;
-    const found = await dbQuiet('app_tg_bot_message_find', { p_workspace_id: ws, p_message_id: messageId });
+    return slotFrom(await dbQuiet('app_tg_bot_message_find', { p_workspace_id: ws, p_message_id: messageId }));
+  }
+  function slotFrom(found) {
     const r = found.status === 'ok' && found.record && typeof found.record === 'object' ? found.record : null;
     if (!r || typeof r.kind !== 'string' || typeof r.id !== 'string') return null;
     return { kind: r.kind, id: r.id, version: r.version ?? null, day: r.day ?? null };
@@ -666,8 +707,26 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     'core.undo': async (ctx, data) => {
       const name = String(data.tool || '');
       if (name !== 'tgb_undo') return { text: '이 기록은 앱에서 되돌릴 수 있어요.' };
-      const done = await ctx.tool(name, data.args && typeof data.args === 'object' ? data.args : {});
-      return { text: done.ok ? '되돌렸어요.' : `되돌리지 못했어요. ${failText(done.code)}` };
+      const args = data.args && typeof data.args === 'object' ? data.args : {};
+      // unsure = 앞선 누름의 답을 못 받았다(서버에서는 이미 되돌렸을 수 있다).
+      const unsure = data.unsure === true;
+      const done = await ctx.tool(name, args);
+      if (done.ok) return { text: UNDO_TEXT.done };
+      const { code } = done;
+      const again = (text, mark) => undoRetry(text, 'core.undo', { tool: name, args, ...(mark ? { unsure: true } : {}) });
+      if (code === 'RATE_LIMITED') return again(UNDO_TEXT.rate, unsure);
+      // 답을 못 받았거나, 앞선 누름 뒤의 '바뀜·없음'(DB는 이미 되돌린 것도 이 코드로 답한다)이면 기록이 남아 있는지 읽어 가른다.
+      const twice = unsure && (code === 'CHANGED' || code === 'NOT_FOUND');
+      if (code === 'UNKNOWN' || twice) {
+        const state = await recordState(ctx, args);
+        if (state === 'gone') return { text: UNDO_TEXT.done };
+        if (code === 'UNKNOWN') return again(UNDO_TEXT.unsure, true);
+        if (state === 'unknown') {
+          // 읽을 수 있는 종류면 다시 눌러 확인할 수 있고, 아니면(습관·식물 기록·사업 보고) 앱에서 본다.
+          return Object.hasOwn(UNDO_READ_KINDS, args.kind) ? again(UNDO_TEXT.unsure, true) : { text: UNDO_TEXT.check };
+        }
+      }
+      return { text: `되돌리지 못했어요. ${failText(code)}` };
     },
   };
   async function runAction(ctx, name, data) {
@@ -806,6 +865,8 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     const key = String(query.data || '');
     // 누른 사람·방·만료를 DB가 한 번에 본다(뜻 없는 값의 해시만 넘긴다).
     const used = KEY_RE.test(key) ? await dbQuiet('app_tg_bot_button_use', { p_tg_user_id: query.from.id, p_tg_chat_id: chatId, p_key_hash: await sha256Hex(key) }) : { status: 'NONE' };
+    // 확인 자체를 못 한 것은 '지난 단추'가 아니다(단추가 아직 살아 있을 수 있다). 실행하지 않고 다시 누르게 한다.
+    if (used.status === 'ERROR') { await answer('잠깐 안 됐어요. 한 번 더 눌러 주세요.'); return 'button_error'; }
     if (used.status !== 'ok' || used.workspace_id !== ws || typeof used.action !== 'string' || !ACTION_RE.test(used.action)) {
       await answer('지난 단추예요. 다시 해 주세요.');
       return 'button_stale';
@@ -823,7 +884,16 @@ export function createTgBot({ env, fetchImpl = fetch, now = () => new Date(), fe
     }
     if (action !== 'core.undo' && /\.undo$/.test(action)) {
       // 기능의 되돌리기 단추(예: google.undo): 누른 봇 메시지의 자리표(기록 종류·번호·판)를 서버 표에서 찾아 함께 넘긴다.
-      data = { ...data, slot: await slotOf(ws, query.message.message_id) };
+      // [다시 되돌리기]는 처음 누른 메시지 번호(slotMessageId, 서버에 둔 단추 자료)로 찾는다.
+      const slotMessageId = Number.isSafeInteger(data.slotMessageId) ? data.slotMessageId : query.message.message_id;
+      const { failed, slot } = await slotLookup(ws, slotMessageId);
+      if (failed) {
+        // 자리표를 지금 못 읽었다 — 기능을 부르지 않고(지우지 않음) 같은 자료로 다시 누를 단추를 준다.
+        const text = data.unsure === true ? UNDO_TEXT.unsure : '지금은 확인하지 못해 되돌리지 않았어요. 다시 눌러 주세요.';
+        await deliver(link, { chatId }, undoRetry(text, action, { ...data, slotMessageId }));
+        return 'button';
+      }
+      data = { ...data, slotMessageId, slot };
     }
     if (action === 'capture.pick' || data.withHeld === true) {
       // 고르기 단추: 서버에 맡아 둔 묶음(기다리는 답)을 꺼내 함께 넘긴다. 단추에는 묶음을 싣지 않는다(설계 10절 8번).

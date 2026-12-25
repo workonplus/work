@@ -6,6 +6,7 @@
 // - 저장됐는지 모르면 "확인 못 했어요" + [다시 확인]. 다시 확인은 같은 제목·날짜가 이미 있는지 먼저 본다(두 번 만들지 않기).
 // - 로그를 남기지 않는다(제목·본문·토큰·구글 주소·구글 답 없음).
 import * as api from '../google-api.mjs';
+import { undoRetry } from '../core.mjs';
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const DAY_MS = 24 * 60 * 60 * 1000, KST_MS = 9 * 60 * 60 * 1000;
@@ -243,20 +244,30 @@ async function recheck(ctx, d) {
 
 // ---- 만들기 되돌리기 -----------------------------------------------------------------------------------------------
 // 단추는 한 번만 쓰인다(core). data.slot은 core가 서버 표에서 읽어 주는 '누른 봇 메시지가 만든 기록'이다 — 없으면 지우지 않는다.
-// 지우지 않은 경우에는 [열기]만 다시 붙인다(되돌리기 단추는 다시 주지 않는다).
+// 답을 못 받았거나 너무 자주 부른 것만 [다시 되돌리기]를 주고, 그 밖에 지우지 않은 경우에는 [열기]만 다시 붙인다.
+// 다시 눌러도 undoCreated의 확인(자리표·10분·지금 상태)을 처음부터 다 거친다. unsure = 앞선 누름에서 지워졌을 수 있다.
 async function undo(ctx, d) {
   const isEvent = d?.kind === 'event', what = isEvent ? '일정' : '할 일';
   const open = typeof d?.id === 'string' && d.id
     ? { record: { kind: isEvent ? 'google_event' : 'google_task', id: d.id, version: typeof d.etag === 'string' ? d.etag : null, url: appUrl(ctx, isEvent ? '?view=calendar' : '?view=tasks') } }
     : {};
   const r = await api.undoCreated(ctx, { kind: d?.kind, id: d?.id, calendarId: d?.calendarId ?? null, etag: d?.etag, updated: d?.updated ?? null, at: d?.at, slot: d?.slot });
-  if (r.ok) return { text: r.gone ? `이미 없어요. ${what}은 지워져 있어요.` : `되돌렸어요. 방금 만든 ${what}을 지웠어요.` };
+  const unsure = d?.unsure === true;
+  if (r.ok) return { text: r.gone ? (unsure ? `되돌렸어요. ${what}은 지워져 있어요.` : `이미 없어요. ${what}은 지워져 있어요.`) : `되돌렸어요. 방금 만든 ${what}을 지웠어요.` };
+  if (['UNKNOWN', 'UNAVAILABLE', 'RATE_LIMITED'].includes(r.code)) {
+    const mark = unsure || r.code === 'UNKNOWN';
+    const text = r.code === 'RATE_LIMITED' ? `너무 잦아서 잠깐 막혔어요. ${mark ? '' : '지우지 않았어요. '}조금 뒤에 다시 눌러 주세요.`
+      : mark ? '되돌렸는지 확인하지 못했어요. 다시 눌러 주세요.' : '지금 구글에 닿지 못해 지우지 않았어요. 다시 눌러 주세요.';
+    const { slot: _slot, ...keep } = d;
+    return { ...open, ...undoRetry(text, 'google.undo', { ...keep, unsure: mark }) };
+  }
+  // 앞선 누름에서 지워졌을 수 있으면 '지우지 않았어요'라고 말하지 않는다.
+  if (unsure && (r.code === 'EXPIRED' || r.code === 'NOT_FOUND')) return { text: '되돌렸는지 확인하지 못했어요. 앱에서 확인해 주세요.', ...open };
   switch (r.code) {
     case 'CHANGED': return { text: `만든 뒤에 바뀌었거나 끝낸 ${what}이라 지우지 않았어요. 앱에서 확인해 주세요.`, ...open };
     case 'REFUSED': return { text: '되풀이 일정이거나 손님이 있는 일정이라 지우지 않았어요. 앱에서 확인해 주세요.', ...open };
     case 'EXPIRED': return { text: '만든 지 10분이 지나 되돌릴 수 없어요. 지우지 않았어요. 앱에서 지워 주세요.', ...open };
     case 'NOT_FOUND': return { text: '봇이 방금 만든 것인지 확인하지 못해 지우지 않았어요. 앱에서 확인해 주세요.', ...open };
-    case 'UNKNOWN': return { text: '확인 못 했어요. 되돌려졌는지 모르겠어요. 앱에서 확인해 주세요.', ...open };
     default: return { text: problem(r.code, '지우지 않았어요.'), ...open };
   }
 }
