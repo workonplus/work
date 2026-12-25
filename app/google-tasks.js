@@ -19,7 +19,7 @@ import { readTaskFiles, fileLinksHtml, mountTaskAttach, applyTaskAttachPlan, tas
 import { paintFreshness } from './data-freshness.js';
 import { mountSplitResize } from './split-resize.js';
 import { followPane } from './follow-pane.js';
-import { createTaskInline, moreButtonHtml, openTaskDue, closeTaskDue, shortName, objectParticle, toast as inlineToast } from './task-inline.js';
+import { createTaskInline, moreButtonHtml, openTaskDue, closeTaskDue, readyTaskDue, shortName, objectParticle, toast as inlineToast } from './task-inline.js';
 import { connectNoteFor, connectText } from './connect-note.mjs'; // S62-16 TASK-구글할일연결문구: 처음 = '연결', 권한 빠짐 = '다시 연결'(글 한 줄 → 아래 버튼 공용 부품)
 import { noteChecked, noteUnchecked, checkPopAttr } from './check-motion.js'; // UI-누름움직임: 방금 끝낸 할 일의 체크 움직임(모든 목록 공용)
 import { bindRowSwipe, PICK, EDIT, DELETE } from './row-swipe.js';
@@ -83,7 +83,7 @@ function section(){
     // TASK-파일붙이기: "파일 붙이기" only once the server and table answered action=files for this owner.
     // 첨부 목록 답이 오기 전에 연 메뉴는 자리를 흐리게 잡아 두고, 답이 오면 열린 채로 바꾼다(loadTaskFiles → refresh). 전에는 다시 열 때까지 항목이 없었다(이슈 3383).
     // S69-18(명진 11/24): [수정] 바로 아래 [기한 바꾸기] — 메뉴 자리에 작은 기한 고르기(task-inline.js 날짜 칸), 고르면 바로 저장·5초 [되돌리기]. 끝낸 할 일에는 없다.
-    render:raw=>{const id=currentTaskId(raw);const failed=newTaskState(id)==='failed';return `<button type="button" data-gt-menu-action="${failed?'retry':'edit'}">${failed?'다시 시도':'수정'}</button>`+(failed||lastTasks.find(t=>t.id===id)?.status==='completed'?'':'<button type="button" data-gt-menu-action="due">기한 바꾸기</button>')+(!isNewId(id)&&(filesSupported()||filesUnknown())?`<button type="button" data-gt-menu-action="files"${filesUnknown()?' disabled':''}>파일 붙이기</button>`:'')+'<button type="button" class="gt-menu-danger" data-gt-menu-action="delete">삭제</button>'},
+    render:raw=>{readyTaskDue();const id=currentTaskId(raw);const failed=newTaskState(id)==='failed';return `<button type="button" data-gt-menu-action="${failed?'retry':'edit'}">${failed?'다시 시도':'수정'}</button>`+(failed||lastTasks.find(t=>t.id===id)?.status==='completed'?'':'<button type="button" data-gt-menu-action="due">기한 바꾸기</button>')+(!isNewId(id)&&(filesSupported()||filesUnknown())?`<button type="button" data-gt-menu-action="files"${filesUnknown()?' disabled':''}>파일 붙이기</button>`:'')+'<button type="button" class="gt-menu-danger" data-gt-menu-action="delete">삭제</button>'},
     onAction:(button,active)=>{active.trigger.focus({preventScroll:true});const action=button.dataset.gtMenuAction,id=currentTaskId(active.id),task=lastTasks.find(t=>t.id===id);if(action==='retry')retryNewTask(id);else if(action==='edit'){if(task)openEditor(task,{docked:true,picked:true})}else if(action==='due'){chooseTaskDue(id,active.trigger)}else if(action==='files'){if(task)openFiles(task)}else queueDelete(active.id)}
   });
   return sec;

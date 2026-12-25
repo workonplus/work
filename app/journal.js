@@ -53,7 +53,6 @@ import {requestTagsHtml, normalizeRequests, noteRequests} from './update-request
 import {requestBasketNoteFrom, requestNoteDocFrom, requestTaskOpen, takeBasketReturn} from './basket-note-tasks.js';
 import {flashRecord, orgRecordSelector} from './record-flash.js';
 import {scopeKey, hasLines, keepLines} from './work-scope-model.mjs';
-import {requestLibraryDocument} from './basket-library-send.js';
 import {readKinds, changeKind, changeRule} from './journal-meeting-kinds.js';
 import {mountHomeSummary} from './home-summary.js';
 import {homeAsks, homeAsksKnown, HOME_ASKS_EVENT} from './home-asks.js'; // HOME-잊지말기한줄: 할 일 칸 맨 아래 '잊지 말기 n ›'(숫자 주인 하나)
@@ -78,7 +77,6 @@ import {RECORD_ONE_FROM} from './record-window-model.mjs'; // ORG/BIZ-기록하�
 import {keepMenus} from './anchored-menu.js';
 import {googleLinkState, startGoogleLink, linkText} from './google-link.js'; // MULTI-처음쓰는사람 ①: 구글 연결 없음 안내
 import {photoBriefTargets} from './weekly-photo-material.mjs'; // WEEKLY-재료전체 ②: 설명이 없는 기록 사진
-import {requestPhotoBriefs, PHOTO_BRIEF_BATCH} from './photo-brief-request.js';
 import {word} from './brand/brand.mjs';
 import {voiceButtonHtml} from './voice-model.mjs'; // REC-말로남기기: 홈 머리 줄 [말](받아쓰기가 되는 곳만, 처음부터 그 모양)
 import {WEEK_HEAD_ONE_LINE_QUERY, weekRangeShort, weekNumberShort} from './org-biz-tabs.mjs'; // WEEKLY-머리한줄: 폰·폴드 주간 보고 머리 한 줄(폭 기준 한 곳)
@@ -1358,10 +1356,12 @@ async function maybePhotoBriefs() {
   const key = `${ownerScope(rt)}:${start}`;
   if (photoAsked.has(key)) return;
   const days = new Set(weekDays(start)), memos = (ok_('basket')?.notes || []).filter(memo => memo?.occurred_at && days.has(seoulDateKey(memo.occurred_at)));
-  const ids = photoBriefTargets(memos, ok_('documents'), PHOTO_BRIEF_BATCH);
   photoAsked.add(key);
+  const documents = ok_('documents'), run = epoch, scope = owner;
+  const {requestPhotoBriefs, PHOTO_BRIEF_BATCH} = await import('./photo-brief-request.js').catch(() => ({}));
+  if (!requestPhotoBriefs || !current(run, scope)) return;
+  const ids = photoBriefTargets(memos, documents, PHOTO_BRIEF_BATCH);
   if (!ids.length) return;
-  const run = epoch, scope = owner;
   const {done} = await requestPhotoBriefs(ids, rt);
   if (done && current(run, scope)) loadGroup('documents', run, scope, true);
 }
@@ -2077,7 +2077,7 @@ root.addEventListener('click', event => {
   }
   if (button.matches('[data-journal-retry]')) { for (const key of DAY_SOURCES[button.dataset.journalRetry] || []) if (materials[key]?.status === 'failed') loadGroup(key); return; }
   // WEEKLY-자료요약: [주간 정리]의 자료 줄 → 자료실에서 그 자료를 연다(바구니·검색과 같은 열기 요청, 돌아오기는 다른 원본 열기와 같음).
-  if (button.matches('[data-journal-weekly-file-open]')) { rememberReturn(button); requestLibraryDocument(button.dataset.journalWeeklyFileOpen, rt); goView('library'); return; }
+  if (button.matches('[data-journal-weekly-file-open]')) { const id = button.dataset.journalWeeklyFileOpen; rememberReturn(button); void import('./basket-library-send.js').then(m => { m.requestLibraryDocument(id, rt); goView('library'); }).catch(() => goView('library')); return; }
   if (button.matches('[data-journal-calendar]')) { void openOriginal({type:'calendar-day', day:selected}, button); return; }
   // HOME-업무일지홈: 할 일 칸 머리 [할 일 ›] → 할 일 화면. D-day 칩 → 이어진 일정 수정 창, 아니면 그 사업영역 창.
   if (button.matches('[data-journal-tasks-open]')) { rememberReturn(button); goView('tasks'); return; }
