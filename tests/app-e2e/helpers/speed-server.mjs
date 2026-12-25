@@ -7,13 +7,27 @@ export const SPEED_WS = {id: 'speed-ws', slug: 'speed', name: '웹2'};
 export const SPEED_DELAYS = {calendarEvents: 1200, calendarStatus: 800, tasks: 1000, edge: 300, rest: 250, auth: 100};
 import { fakePage } from './cloud-page-fake.mjs';
 import { realTables, selectRows, stampLists, photoAnswer, cloudAnswer, cloudRows } from './speed-real-data.mjs';
-const DAY = 86400000;
-export const kstDay = (offset = 0) => new Date(Date.now() + 9 * 3600000 + offset * DAY).toISOString().slice(0, 10);
-const at = (offset, hour) => new Date(Date.parse(kstDay(offset) + 'T00:00:00+09:00') + hour * 3600000).toISOString();
-export const SPEED_EVENTS = [['e1', '아침 회의', 9], ['e2', '점심 약속', 12], ['e3', '오후 협의', 15]]
-  .map(([id, title, hour]) => ({id, title, start: at(0, hour), end: at(0, hour + 1), allDay: false, calendarId: 'primary', source: 'google', location: '', recurring: false, organizationIds: []}));
-export const SPEED_TASKS = [['t1', '자료 보내기'], ['t2', '전화 돌리기'], ['t3', '보고서 고치기'], ['t4', '사진 정리']]
-  .map(([id, title]) => ({id, title, taskListId: 'l1', taskListTitle: '업무', due: kstDay(0) + 'T00:00:00.000Z', notes: '', status: 'needsAction', source: 'google-task'}));
+const EVENTS = [['e1', '아침 회의', 9], ['e2', '점심 약속', 12], ['e3', '오후 협의', 15]];
+const TASKS = [['t1', '자료 보내기'], ['t2', '전화 돌리기'], ['t3', '보고서 고치기'], ['t4', '사진 정리']];
+export const SPEED_EVENT_COUNT = EVENTS.length, SPEED_TASK_COUNT = TASKS.length;
+// 시험 하나의 '오늘'(한국 날짜)과 그날 자료를 정한다. 모듈을 읽을 때 정하면 실행이 자정을 넘은 뒤의 시험이 모두 '오늘 일정 0개'가 된다 — 시험마다 부른다.
+// 시험 도중에 자정을 넘지 않게, 자정까지 30분이 안 남았으면 그 화면의 시계(Date)만 한 시간 이르게 둔다(날짜는 그대로, 흐르는 빠르기·performance.now는 그대로).
+// 앱을 열기 전에 부른다. installSpeedServer는 스스로 부른다.
+const HOUR = 3600000, DAY = 24 * HOUR, EDGE = HOUR / 2;
+export async function holdSpeedDay(page) {
+  const kst = Date.now() + 9 * HOUR, day = new Date(kst).toISOString().slice(0, 10);
+  if (DAY - kst % DAY <= EDGE) await page.addInitScript(back => {
+    const Real = Date;
+    window.Date = class extends Real {
+      constructor(...args) { if (args.length) super(...args); else super(Real.now() - back); }
+      static now() { return Real.now() - back; }
+    };
+  }, HOUR);
+  const at = hour => new Date(Date.parse(day + 'T00:00:00+09:00') + hour * HOUR).toISOString();
+  return {day,
+    events: EVENTS.map(([id, title, hour]) => ({id, title, start: at(hour), end: at(hour + 1), allDay: false, calendarId: 'primary', source: 'google', location: '', recurring: false, organizationIds: []})),
+    tasks: TASKS.map(([id, title]) => ({id, title, taskListId: 'l1', taskListTitle: '업무', due: day + 'T00:00:00.000Z', notes: '', status: 'needsAction', source: 'google-task'}))};
+}
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -33,6 +47,7 @@ export function egressGroup(address) {
 export async function installSpeedServer(page, {delays = SPEED_DELAYS, features = ['outside'], real = false, realFor = realTables, marks = false} = {}) {
   // real: '운영과 비슷한' 자료 양과 사진·드라이브 연결까지(speed-real-data.mjs). 끄면 예전처럼 거의 빈 계정이다.
   // counts: 주소별 요청 수(처음부터 끝까지). take(): 지난번 뒤로 나간 묶음별 {counts, bytes}를 돌려주고 비운다. pending: 답을 기다리는 요청 수. last: 마지막 답 시각.
+  const today = await holdSpeedDay(page);
   let span = {counts: {}, bytes: {}};
   const state = {counts: {}, pending: 0, last: Date.now(), take() { const got = span; span = {counts: {}, bytes: {}}; return got; }};
   // tables: 다른 기기에서 바뀐 것을 흉내 낼 때 시험이 직접 고친다. gate(요청 주소, 몸): 답하기 직전에 기다리게 하거나(약속) 'cut'을 주면 망이 끊긴 것처럼 끝낸다.
@@ -67,7 +82,7 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
       if (action === 'events') {
         await wait(delays.calendarEvents);
         const min = Date.parse(url.searchParams.get('timeMin')), max = Date.parse(url.searchParams.get('timeMax'));
-        return ok({connected: true, events: SPEED_EVENTS.filter(e => Date.parse(e.start) < max && Date.parse(e.end) > min), eventColors: {}});
+        return ok({connected: true, events: today.events.filter(e => Date.parse(e.start) < max && Date.parse(e.end) > min), eventColors: {}});
       }
       await wait(delays.calendarStatus);
       return ok({connected: true, enabled: true, selected: ['primary'], colors: {}, eventColors: {}, calendars: [{id: 'primary', summary: '내 캘린더', primary: true, backgroundColor: '#4285f4', accessRole: 'owner'}]});
@@ -75,7 +90,7 @@ export async function installSpeedServer(page, {delays = SPEED_DELAYS, features 
     if (path === '/functions/v1/google-tasks') {
       await wait(delays.tasks);
       if (action === 'links') return ok({links: [], meeting_links: []});
-      return ok({connected: true, authorized: true, needs_reconnect: false, pending_scope: 'all', completed_days: 8, tasks: SPEED_TASKS, lists: [{id: 'l1', title: '업무'}]});
+      return ok({connected: true, authorized: true, needs_reconnect: false, pending_scope: 'all', completed_days: 8, tasks: today.tasks, lists: [{id: 'l1', title: '업무'}]});
     }
     if (real && (path === '/functions/v1/onedrive-photos' || path === '/functions/v1/cloud-files')) {
       const got = (path.endsWith('cloud-files') ? cloudAnswer : photoAnswer)(bodyOf(request), delays);

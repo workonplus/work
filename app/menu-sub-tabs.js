@@ -1,5 +1,5 @@
 // NAV-파일·읽기합침(2026-11-28·11-29 사용자 결정): 폰(760px 이하, 펼친 폴드 포함)에서 [파일]·[읽기] 메뉴 칸 안 하위 화면을 오가는 줄의 유일한 renderer.
-// PC(761px~)는 왼쪽 메뉴 칸 아래 하위 줄(.nav-sub, topbar-actions.js)이 맡으므로 이 줄을 화면에 두지 않는다([일정]의 [달력|할 일|하루 기록|돌아보기] 전환이 PC에서 없는 것과 같다).
+// PC(761px~)는 왼쪽 메뉴 칸 아래 하위 줄(.nav-sub, topbar-actions.js)이 맡으므로 이 줄을 화면에 두지 않는다([일정]의 [달력|할 일] 줄도 이 줄이다 — LIFE-하루기록 5219번, 옛 index.html 전환 줄 셋을 없앰).
 // 뜻(하위 줄 목록·운영자 기능 줄 빼기)은 menu-model.mjs subsOf 한 곳. 단추는 공용 ⑤ 보기 바꾸기(.ds-seg)이고 data-view라서, 누르기·처음 받기 기다림·주소·뒤로가기는
 // 라우터(app-router.js)와 loader-v2.js의 [data-view] 길 그대로다(뒤로가기 = 이전 하위 화면).
 // 자리: 그 화면 칸 맨 위 첫 줄([조직·사업] 큰 탭 줄과 같은 자리). 아래 전환 줄 자리는 저장한 글 [안 읽음|전체|밑줄]·읽을 거리 보기 줄 등 화면 자기 줄이 이미 쓴다.
@@ -29,13 +29,14 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 // 화면 이름 → 그 화면이 속한 메뉴 칸(하위 줄이 둘 이상인 칸만 — 하위 줄 하나뿐인 [파일]은 칸 화면 + 그 하위 화면을 함께 오간다).
 // NAV-조직사업하위줄: [조직·사업](ownTabs)의 폰 큰 탭 줄은 org-biz-tabs.js가 그린다(같은 하위 줄 목록 — 짧은 이름·보기 메뉴·주간 보고 한 줄 머리까지 그 줄이 맡음).
 // RTB2: bottomBar 칸([읽기])은 맨 위 탭 줄이 없다 — 아래 막대(read-bar.js)가 그 자리다.
-const GROUPS = ITEMS.filter(item => item.sub && !item.ownTabs && !item.bottomBar).map(item => {
-  const list = subsOf(item.id, features);
-  const tabs = item.firstSub ? list : [{view: item.view, label: item.label}, ...list];
+// LIFE-하루기록: 하루 기록·돌아보기가 서는 칸은 기능·숨긴 메뉴에 따라 달라져, 묶음은 지금 메뉴 구성(menu-layout.js)이 바뀔 때마다 다시 읽는다.
+const readGroups = () => ITEMS.filter(item => item.sub && !item.ownTabs && !item.bottomBar).map(item => {
+  const tabs = subsOf(item.id, window.KPTUMenuLayout?.currentFeatures?.() ?? features, window.KPTUMenuLayout?.current?.().hidden);
   return {id: item.id, label: item.label, tabs, dock: item.subDock === 'bottom', swipe: item.tabSwipe !== false};
 }).filter(group => group.tabs.length > 1);
+let GROUPS = readGroups();
 const groupOf = view => GROUPS.find(group => group.tabs.some(tab => tab.view === view)) || null;
-const PANEL = {files: 'filesView', library: 'libraryView', photos: 'photosView', outside: 'outsideView', recs: 'recsView', reading: 'readingView', arsenal: 'arsenalView', habits: 'habitsView', wardrobe: 'wardrobeView', plants: 'plantsView', mind: 'mindView', occasions: 'occasionsView', goals: 'goalsView'};
+const PANEL = {calendar: 'calendarView', tasks: 'tasksView', diary: 'diaryView', review: 'reviewView', files: 'filesView', library: 'libraryView', photos: 'photosView', outside: 'outsideView', recs: 'recsView', reading: 'readingView', arsenal: 'arsenalView', habits: 'habitsView', wardrobe: 'wardrobeView', plants: 'plantsView', mind: 'mindView', occasions: 'occasionsView', goals: 'goalsView'};
 // 좌우 밀기로 옆 하위 탭(NAV-파일안브리핑 "좌우 스와이프로 탭 이동", V89-SW1): 하위 탭이 둘 이상인 묶음(GROUPS)은 같은 규칙으로 받는다(묶음 이름 목록을 두지 않음).
 // 받지 않는 묶음은 메뉴 표(menu-model.mjs)의 tabSwipe: false 한 곳이 정한다 — RSW1(2026-12-10 사용자 결정, 요청 3976번): [읽기]는 눌러서만 옮긴다.
 const stepIn = (view, dir) => { const tabs = groupOf(view)?.tabs || [], at = tabs.findIndex(tab => tab.view === view); return at < 0 ? null : tabs[at + dir]?.view || null; };
@@ -143,7 +144,15 @@ function headFits() {
   });
 }
 
-function place(view = window.KPTURouter?.current) {
+// LIFE-하루기록: 칸이 많아 옆으로 밀리는 줄([생활] 여덟 칸)은 화면을 열 때 고른 칸을 가운데로 — 같은 일 안이라 처음 그림부터 그 자리다. 다시 재기(크기 알림)만으로는 사람이 밀어 둔 자리를 바꾸지 않는다.
+function showPicked(strip) {
+  const on = strip.querySelector('[aria-pressed="true"]');
+  if (!on || strip.scrollWidth <= strip.clientWidth) return;
+  const s = strip.getBoundingClientRect(), b = on.getBoundingClientRect();
+  strip.scrollLeft += b.left + b.width / 2 - (s.left + s.width / 2);
+}
+
+function place(view = window.KPTURouter?.current, show = false) {
   // 폰이 아니면 줄을 두지 않는다(화면 칸의 첫 줄을 바꾸지 않게 — PC는 왼쪽 메뉴 하위 줄). 올렸던 단추는 화면 머리 줄로 돌아간다.
   if (!PHONE.matches) { lower(); document.querySelectorAll('#appView [data-menu-sub-tabs]').forEach(el => el.remove()); return; }
   const group = groupOf(view), panel = document.getElementById(PANEL[view] || '');
@@ -152,20 +161,21 @@ function place(view = window.KPTURouter?.current) {
   // 다른 화면(하위 줄이 없는 화면 포함)이 되면 앞 화면에서 올렸던 단추는 그 화면 머리 줄로 돌아간다.
   lower(group?.dock && panel ? panel : null);
   if (!group || !panel) return;
-  if (group.swipe) bindTabSwipe(panel, () => (window.KPTURouter?.current === view && PHONE.matches ? view : null), stepIn);
+  if (group.swipe) bindTabSwipe(panel, () => (window.KPTURouter?.current === view && PHONE.matches && groupOf(view)?.swipe ? view : null), stepIn);
   let strip = panel.querySelector('[data-menu-sub-tabs]'); // 칸 맨 위 또는 머리 줄 자리 안(FILES-머리한줄)
   if (!strip) {
     strip = document.createElement('div');
     strip.className = 'menu-sub-tabs ds-seg';
     strip.setAttribute('role', 'group');
-    strip.dataset.menuSubTabs = group.id;
   }
+  strip.dataset.menuSubTabs = group.id;
   strip.setAttribute('aria-label', group.label);
   // V93-FT1: 하단바 위 전환 줄(subDock 'bottom'). 줄은 칸의 첫 자식(자리는 CSS가 화면 아래에 고정), 이름은 늘 긴 이름(줄 폭이 넉넉하다), 머리 줄 단추는 앱 머리 줄로.
   strip.classList.toggle('menu-sub-tabs-dock', group.dock);
   if (group.dock) {
     if (panel.firstElementChild !== strip) panel.prepend(strip);
     paint(strip, tabsHtml(group, view));
+    if (show) showPicked(strip);
     // 앱 머리 줄 찾기 칸을 펼친 동안(.sf-open — 제목·이 자리가 찾기 칸에 비켜 준다)은 단추를 화면 머리 줄에 둔다(찾는 동안에도 [분류 ▾] 등을 쓸 수 있게).
     // 찾기 칸이 열리고 닫힐 때 제목이 숨었다 나타나므로 아래 머리 줄 칸 크기 알림(headSize)이 다시 부른다.
     if (headSlot()?.closest('.mobile-shell-header')?.classList.contains('sf-open')) { lower(); return; }
@@ -214,12 +224,17 @@ function place(view = window.KPTURouter?.current) {
 // V93-FT1: 하단 묶음 화면은 같은 화면 바꿈의 다른 받는 곳(앱 머리 줄 이름 글자 — topbar-actions.js)이 끝난 뒤 한 번 더 잰다(같은 일 안, 그리기 전 — 이름이 바뀐 그림에서 크기 알림을 기다리면 한 그림 늦을 수 있다).
 window.addEventListener('kptu:view-changed', event => {
   const view = event.detail?.view;
-  place(view);
+  place(view, true);
   if (groupOf(view)?.dock) queueMicrotask(() => { if (PHONE.matches && !document.getElementById(PANEL[view])?.classList.contains('hidden')) place(view); });
 });
 // FILES-폴드한줄: 화면이 머리 줄 부품을 바꿔 그렸을 때(위치 길 글자, 단추 보이기·숨기기 — 크기 알림이 오지 않는 바뀜) 그 화면 줄을 다시 잰다. 같은 일 안.
 window.addEventListener('kptu:sub-tabs-line-changed', event => { if (PHONE.matches) place(event.detail?.view); });
-PHONE.addEventListener?.('change', () => place());
+PHONE.addEventListener?.('change', () => place(undefined, true));
+window.addEventListener('kptu:menu-layout-applied', () => {
+  GROUPS = readGroups();
+  // 자리가 바뀐 화면(하루 기록·돌아보기)의 줄은 다음에 열 때 새 묶음으로 그린다. 지금 화면은 바로.
+  place(undefined, true);
+});
 // 같은 줄 단추의 크기가 바뀌면(화면이 처음 그려 출처 단추가 생김·분류 단추 글자가 바뀜) 다시 잰다. 크기 알림은 그림을 그리기 바로 전에 오므로
 // 화면이 처음 보이는 그림부터 최종 모양이다. 단추들은 줄어들지 않는 칸(flex:none)이라 탭 글자를 바꿔도 그 크기는 그대로 — 알림이 되풀이되지 않는다.
 // 다시 잴 화면은 크기가 바뀐 단추가 있는 칸의 화면이다(라우터의 '지금 화면'이 아직 앞 화면일 수 있는 열기 도중에도 그 칸을 맞춘다).
@@ -243,5 +258,5 @@ if (headBoxes.length && typeof ResizeObserver === 'function') {
   headBoxes.forEach(el => headSize.observe(el));
 }
 // 폭이 바뀌면(폴드 접기·펴기, 창 크기) 짧은/긴 이름을 다시 잰다. 지금 화면의 줄만, 같은 일 안에서.
-window.addEventListener('resize', () => { if (PHONE.matches) place(); });
-place();
+window.addEventListener('resize', () => { if (PHONE.matches) place(undefined, true); });
+place(undefined, true);

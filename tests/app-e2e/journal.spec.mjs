@@ -6629,7 +6629,7 @@ for(const width of [412,884,1280]){
   expect(lb.x).toBeGreaterThan(hb.x+hb.width);expect(Math.abs((lb.y+lb.height/2)-(hb.y+hb.height/2))).toBeLessThan(8);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   expect(f.errors.filter(e=>!/400|404|429|500|503/.test(e))).toEqual([]);
-  // 누르면 그 날 하루 기록 화면(일정 › 하루 기록), 뒤로가기는 홈.
+  // 누르면 그 날 하루 기록 화면, 뒤로가기는 홈.
   await diaryLink(page).click();
   await expect.poll(()=>page.evaluate(()=>window.KPTURouter?.current)).toBe('diary');
   await expect(page.locator('#homeView')).toBeHidden();

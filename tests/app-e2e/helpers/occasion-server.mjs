@@ -1,5 +1,5 @@
 // OCCASIONS: 생활 › 경조사 칸 화면 시험의 가짜 서버(표 app_occasion_people·app_occasions·app_occasion_money와 구글 일정 연결). 가짜 이름·가짜 장소만.
-// 운영과 같은 규칙만 흉내 낸다: 읽기는 휴지통 아닌 줄, 넣기·고치기·지우기는 돌려줌 있는 한 줄, 고치기는 판 번호(rev)가 맞을 때만(아니면 0줄),
+// 운영과 같은 규칙만 흉내 낸다: 읽기는 부른 조건대로(휴지통 줄 포함 여부), 휴지통 줄은 꺼내기만·영구 삭제는 휴지통 줄만·이어진 줄이 있는 사람은 못 지움, 고칠 수 없는 칸은 거절, 넣기·고치기·지우기는 돌려줌 있는 한 줄, 고치기는 판 번호(rev)가 맞을 때만(아니면 0줄),
 // 글자 칸의 계좌·전화 모양 숫자는 서버가 지움, 표가 없으면 404(PGRST205), 허용이 없으면 빈 목록·넣기 거절.
 import { openHome, OPERATOR_MENU_FEATURES } from './home-entry.mjs';
 import { cleanField } from '../../../app/occasion-paste.mjs';
@@ -40,16 +40,27 @@ export function occasionServer(page, { people = [], occasions = [], money = [], 
       if (state.hold) await state.hold;
       if (state.fail.delete(`${method} ${name}`)) return json(r, { message: 'x' }, 500);
       const eq = k => (p.get(k) || '').replace(/^eq\./, ''), rows = state[name];
-      if (method === 'GET') return json(r, denied ? [] : rows.filter(x => !x.deleted_at));
+      if (method === 'GET') return json(r, denied ? [] : p.get('deleted_at') === 'is.null' ? rows.filter(x => !x.deleted_at) : rows);
       if (denied) return json(r, { code: '42501', message: 'new row violates row-level security policy' }, 403);
       const tidy = row => { for (const k of TEXT[name]) if (k in row) row[k] = clean(row[k]); return row; };
-      if (method === 'POST') { const row = tidy({ ...(name === 'money' ? {} : { deleted_at: null }), ...(name === 'people' ? { relation: '' } : {}), ...body, id: body.id || U(9000 + ++state.n), rev: 1 }); state[name] = [...rows, row]; return json(r, [row], 201); }
-      const i = rows.findIndex(x => x.id === eq('id') && (!p.has('rev') || String(x.rev) === eq('rev')));
+      // 서버 검사(20261226160000 + 20261229100000): 음력은 생일만, 한 번만이면 날짜가 있어야 한다.
+      const wrong = row => name === 'occasions' && ((row.whose === 'theirs') !== !!row.person_id || (!row.on_date && !row.lunar_month) || (row.lunar_month && (row.kind !== 'birthday' || !(row.yearly || row.on_date))));
+      if (method === 'POST' && wrong(body)) return json(r, { code: '23514', message: 'app_occasions_date_check' }, 400);
+      if (method === 'POST' && name === 'money' && rows.some(m => m.occasion_id === body.occasion_id && m.person_id === body.person_id && m.dir === body.dir)) return json(r, { code: '23505', message: 'app_occasion_money_one_key' }, 409);
+      if (method === 'POST') { const row = tidy({ ...(name === 'money' ? {} : { deleted_at: null }), ...(name === 'people' ? { relation: '' } : {}), ...body, id: body.id || U(9000 + ++state.n), rev: 1, created_at: '2026-10-06T01:00:00Z' }); state[name] = [...rows, row]; return json(r, [row], 201); }
+      const i = rows.findIndex(x => x.id === eq('id') && (!p.has('rev') || String(x.rev) === eq('rev')) && (p.get('deleted_at') !== 'not.is.null' || x.deleted_at));
       if (i < 0) return json(r, []);
       if (method === 'PATCH') {
         if (body.rev !== rows[i].rev + 1) return json(r, { code: '40001', message: 'OCCASION_STALE' }, 409);
+        const LOCK = { people: ['id', 'workspace_id'], occasions: ['id', 'workspace_id', 'person_id', 'whose'], money: ['id', 'workspace_id', 'person_id', 'occasion_id', 'dir'] };
+        if (LOCK[name].some(k => k in body)) return json(r, { code: '42501', message: 'permission denied' }, 403);
+        if (rows[i].deleted_at && body.deleted_at !== null) return json(r, { code: '55000', message: 'OCCASION_IN_TRASH' }, 400);
+        if (wrong({ ...rows[i], ...body })) return json(r, { code: '23514', message: 'app_occasions_date_check' }, 400);
         rows[i] = tidy({ ...rows[i], ...body }); return json(r, [rows[i]]);
       }
+      if (method === 'DELETE' && name !== 'money' && !rows[i].deleted_at) return json(r, []);
+      if (method === 'DELETE' && name === 'people' && [...state.occasions, ...state.money].some(x => x.person_id === rows[i].id)) return json(r, { code: '23503', message: 'app_occasions_person_fkey' }, 409);
+      if (method === 'DELETE' && name === 'occasions') state.money = state.money.filter(m => m.occasion_id !== rows[i].id);
       if (method === 'DELETE') { const [gone] = rows.splice(i, 1); return json(r, [gone]); }
       return json(r, { message: 'x' }, 405);
     });
@@ -82,3 +93,22 @@ export async function openOccasions(page, { width = 412, height = 860, query = '
   await openHome(page, { menuLayout: null, query, features, beforeLoad: srv.install });
   return { srv, errors };
 }
+
+// 받은 돈·지난 기록 줄: 읽는 글자이고, 금액을 눌러야 그 줄이 칸(이름·금액)이 된다.
+const giftLayer = page => page.locator('#occasionLayer');
+export const giftNames = page => giftLayer(page).locator('.occ-read-name').allTextContents();
+export const giftAmounts = page => giftLayer(page).locator('.occ-read-amt').evaluateAll(els => els.map(e => +e.textContent.replace(/[^\d]/g, '')));
+export const readAmount = (page, id) => giftLayer(page).locator(`[data-occ="money-edit"][data-v="${id}"]`);
+export async function openMoney(page, id, key = 'amount') {
+  await readAmount(page, id).click();
+  return giftLayer(page).locator(`[data-occ-edit="${key}"][data-id="${id}"]`);
+}
+export async function putMoney(page, id, key, value) { const el = await openMoney(page, id, key); await el.fill(value); await el.blur(); }
+// 사람 210명(받은 돈 206줄, 돈 없는 사람 4명). 이름에 숫자·영문·괄호를 섞는다.
+export const MANY = () => {
+  const A = '가나다라마바사아자차카타파하', B = ['람', '온', '새', '별', '솔'], C = ['', '빛', '이(모임)'], names = [];
+  for (const c of C) for (const b of B) for (const a of A) names.push(`${a}${b}${c}`);
+  const list = ['Alpha', '2조 가짜', '10조 가짜', ...names].slice(0, 210).map((n, i) => man(1000 + (i * 97) % 210, n));
+  const mine = occ(16, { person_id: null, whose: 'mine', on_date: '2025-05-17', memo: '내 결혼식' });
+  return { people: list, occasions: [mine], money: list.slice(0, 206).map((p, i) => pay(3000 + i, U(16), p.id, 'in', [50000, 100000, 30000, 200000, 70000][(i * 7) % 5])) };
+};

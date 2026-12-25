@@ -14,7 +14,6 @@ const staticRule=(section.match(/body\.kptu-mobile-keyboard :is\(([^)]*(?:\([^)]
 // 숨김 목록 밖에 두는 것과 그 까닭(셀렉터 앞부분으로 찾음).
 const exempt=[
  ['.modal','팝업 창 바탕(칸이 그 안에 있음). 자판 위에서 끝나게 bottom만 맞춘다'],
- ['.mind-layer','마음챙김 겹(쓰는 칸이 그 안에 있음, MIND-TAB). 자판 위에서 끝나게 bottom만 맞춘다(mind.css)'],
  ['.modal-action-footer','팝업 아래 버튼 줄: 자판이 열리면 data-keyboard-open으로 제자리 흐름(base-ui.css)'],
  ['#profileView .tgc-actions','보낼 글 확인 단추 줄: 자기 칸(.tgc) 안에서만 붙고 그 칸에는 쓰는 칸이 없다(입력칸은 그 아래라 덮지 않음)'],
  ['.kptu-select-inset','보이지 않는 높이 재기 막대'],
@@ -75,8 +74,8 @@ test('감지 한 곳: 쓰는 칸 표시, 자판 위로 올리기, 손으로 스�
 
 test('숨김 목록 한 곳: 쓰는 칸이 든 줄만 남기고, 화면마다 따로 숨기는 옛 규칙은 없음',()=>{
  assert.ok(hideRule,'UI-자판가림 숨김 규칙이 있어야 함');
- for(const dock of ['.mobile-tabs','#newEventBtn','.home-quick[data-home-quick]','.schedule-switch','.save-row-sticky','.photos-act','.photos-rail','.feed-undo'])assert.ok(hideRule.includes(dock),dock);
- assert.doesNotMatch(css,/body\.kptu-mobile-keyboard #appView \.schedule-switch\{ display:none; \}/);
+ for(const dock of ['.mobile-tabs','#newEventBtn','.home-quick[data-home-quick]','.menu-sub-tabs-dock','.save-row-sticky','.photos-act','.photos-rail','.feed-undo'])assert.ok(hideRule.includes(dock),dock);
+ assert.doesNotMatch(css,/body\.kptu-mobile-keyboard #appView \.menu-sub-tabs-dock\{ display:none; \}/);
  assert.doesNotMatch(css,/body\.kptu-mobile-keyboard #appView :is\(#calendarView[^{]*\{ display:none; \}/);
  assert.match(section,/body\.kptu-mobile-keyboard \.modal:not\(\.ed-window\)\{ bottom:var\(--kptu-keyboard-inset,0px\); \}/);
 });

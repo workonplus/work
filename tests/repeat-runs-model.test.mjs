@@ -91,3 +91,14 @@ test('안내 한 줄', () => {
   assert.equal(runNote({app: 'old', offer: true}), null);
   assert.equal(runNote({app: '', on: true}), null); // 브라우저: 저장된 줄만 본다
 });
+
+test('등산 줄(HAB-등산): 폰 달리기 받기 고르기에서 세지 않고, 손 달리기로 보지 않으며, 달리기에서 바꾼 등산(시작 시각 있음)은 다시 들어오지 않는다', () => {
+  const t = {id: 'r', shape: 'distance', fields: {}}, hike = {sport: 'hike', mountain: '가상산', seconds: 7200};
+  const e = data => ({id: 'x', track_id: 'r', day: '2026-12-20', kind: 'distance', data, updated_at: 'v'});
+  assert.deepEqual(pickRun([t], [e(hike)]).offer, [t]);
+  assert.deepEqual(pickRun([t], [e(hike), e({sport: 'swim', meters: 100, seconds: 100})]).offer, []);
+  const runs = [{day: '2026-12-20', start: '09:00', seconds: 7200, meters: 8000}];
+  assert.equal(planRuns(runs, [e(hike)], 'r').add.length, 1);
+  assert.deepEqual(planRuns(runs, [e(hike)], 'r').mark, []);
+  assert.deepEqual(planRuns(runs, [e({...hike, start: '09:00'})], 'r'), {add: [], mark: []});
+});

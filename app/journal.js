@@ -44,6 +44,8 @@ import {planMarkOf, planMarkEl, planMarkSuffix, REPORT_MARKS_CHANGED} from './re
 import {shouldAskDraft, draftFor, draftMaterial} from './journal-draft-model.mjs';
 import {createTaskInline, objectParticle} from './task-inline.js';
 import {applyCheckPop} from './check-motion.js';
+import {currentTaskId, isNewId} from './task-new.mjs';
+import {liveTasks} from './home-tasks-live.js';
 import {loadDocumentCategories} from './document-categories.js';
 import {formatSeoulTime, seoulParts, seoulDateKey, seoulClock} from './meeting-time.js';
 import {offerUndoNotice} from './basket-record-delete.js';
@@ -51,7 +53,6 @@ import {requestTagsHtml, normalizeRequests, noteRequests} from './update-request
 import {requestBasketNoteFrom, requestNoteDocFrom, requestTaskOpen, takeBasketReturn} from './basket-note-tasks.js';
 import {flashRecord, orgRecordSelector} from './record-flash.js';
 import {scopeKey, hasLines, keepLines} from './work-scope-model.mjs';
-import {requestLibraryDocument} from './basket-library-send.js';
 import {readKinds, changeKind, changeRule} from './journal-meeting-kinds.js';
 import {mountHomeSummary} from './home-summary.js';
 import {homeAsks, homeAsksKnown, HOME_ASKS_EVENT} from './home-asks.js'; // HOME-잊지말기한줄: 할 일 칸 맨 아래 '잊지 말기 n ›'(숫자 주인 하나)
@@ -76,7 +77,6 @@ import {RECORD_ONE_FROM} from './record-window-model.mjs'; // ORG/BIZ-기록하�
 import {keepMenus} from './anchored-menu.js';
 import {googleLinkState, startGoogleLink, linkText} from './google-link.js'; // MULTI-처음쓰는사람 ①: 구글 연결 없음 안내
 import {photoBriefTargets} from './weekly-photo-material.mjs'; // WEEKLY-재료전체 ②: 설명이 없는 기록 사진
-import {requestPhotoBriefs, PHOTO_BRIEF_BATCH} from './photo-brief-request.js';
 import {word} from './brand/brand.mjs';
 import {voiceButtonHtml} from './voice-model.mjs'; // REC-말로남기기: 홈 머리 줄 [말](받아쓰기가 되는 곳만, 처음부터 그 모양)
 import {WEEK_HEAD_ONE_LINE_QUERY, weekRangeShort, weekNumberShort} from './org-biz-tabs.mjs'; // WEEKLY-머리한줄: 폰·폴드 주간 보고 머리 한 줄(폭 기준 한 곳)
@@ -362,7 +362,7 @@ function renderLine({keepStatus = false} = {}) {
   renderList();
 }
 // HOMEFOLD2(명진 "홈화면에서 보여주지 말고 그냥 오늘 일기로 가는 링크만"): 홈에는 줄 목록을 그리지 않는다. 입력칸 아래 줄 대신 머리 오른쪽 링크 하나 —
-// 그날 하루 기록 화면(일정 › 하루 기록, 그 날짜)으로 간다. 줄 수는 읽어 온 뒤에만 붙이고, 잠겨 있으면 글자만(누르면 하루 기록 화면의 기존 잠금 풀기).
+// 그날 하루 기록 화면(그 날짜)으로 간다. 줄 수는 읽어 온 뒤에만 붙이고, 잠겨 있으면 글자만(누르면 하루 기록 화면의 기존 잠금 풀기).
 function renderList() {
   const link = $('[data-journal-diary-open]');
   const n = linesState === 'ok' ? workLines(lines.get(selected)).length : 0;
@@ -610,7 +610,8 @@ let urgentOpen = false;
 // 처음 그리기: 허용 답까지 받은 뒤 줄을 한 번에 그린다(입구가 나중에 붙어 줄이 바뀌지 않게). 펼친 동안에는 아래 일정·할 일·오늘 한 일 칸을 두지 않는다(같은 것을 두 번 보이지 않기).
 // 퇴근 전 정리는 홈의 기존 길만 쓴다: 날짜 옮기기 = 할 일 줄 [내일로]·[기한 바꾸기]와 같은 함수(taskLine.moveDue), 한 줄 = '오늘 한 일'과 같은 저장 길(apply → changeWorkDay).
 const dayPlan = createDayPlan({rt, today:() => todayKey(), redraw:() => { if ($('[data-journal-urgent]')) { renderDay(); paintForgetEnd(); } }, taskRow:(item, opt) => taskRow(item, opt), openKey:target => keyFor(target),
-  moveDue:(id, day) => taskLine.moveDue(id, day), taskOf:id => taskById(id), allTasks:() => shownTasks() || [],
+  moveDue:(id, day) => taskLine.moveDue(id, day), taskOf:id => taskById(id), allTasks:() => (shownTasks() || []).filter(t => !isNewId(t.id)), // 저장 중인 새 할 일은 번호가 바뀌므로 고를 거리에 넣지 않는다
+ 
   dayLines:() => (linesState === 'ok' ? dayLines(lines.get(todayKey())) : []),
   changeLines:async change => { if (linesState !== 'ok') return {ok:false, message:'하루 기록을 불러오지 못해 한 줄을 저장하지 못했어요.'}; const out = await apply(todayKey(), change); return {ok:out?.ok === true, message:out?.message}; }});
 // 어제 남긴 한 줄을 찾을 하루 기록 줄: 그 주에 읽어 둔 것에서 고르고, 주가 바뀐 날(어제가 지난주)만 그 하루를 한 번 읽는다. undefined = 아직 모름.
@@ -1276,7 +1277,7 @@ const readers = {
   // 5. 주요 일정 of [주간 정리] and the draft: the two weeks from the Monday after the shown week (one more calendar read a week).
   upcoming: () => readScheduleEvents(start, rt),
   // One Google Tasks read: finished tasks (끝낸 할 일) and pending tasks in the server's range (할 일 예정).
-  tasks: async () => { const read = await readDoneTasksWindow(rt); doneDays = read.days; return [...read.tasks, ...read.pending]; },
+  tasks: async opt => { const read = await readDoneTasksWindow(rt, undefined, opt); doneDays = read.days; return [...read.tasks, ...read.pending]; },
   // HOME-업무일지홈: 그날 일정 칸 안 D-day 주요 일정(오늘을 볼 때만 그린다).
   milestones: () => readUpcomingMilestones(rt),
   basket: () => readBasketUpdates(rt),
@@ -1342,7 +1343,7 @@ async function loadGroupNow(key, run, scope, quiet) {
   if (read.status === 'failed' && !read.link) { const shown = materials[key], saved = shown?.status === 'ok' ? {items:shown.items, at:shown.at || 0} : shown?.saved; if (saved) read.saved = saved; }
   materials[key] = read; refreshing.delete(key);
   renderDayFor(key); queueWeekly(); markRefreshing();
-  if (key === 'tasks' && materials.tasks?.status === 'ok') void loadTaskMeetings(run, scope);
+  if (key === 'tasks' && materials.tasks?.status === 'ok') { void loadTaskMeetings(run, scope); live.loaded(); }
   void checkOverlaps();
   void maybeDraft();
   void maybePhotoBriefs();
@@ -1355,10 +1356,12 @@ async function maybePhotoBriefs() {
   const key = `${ownerScope(rt)}:${start}`;
   if (photoAsked.has(key)) return;
   const days = new Set(weekDays(start)), memos = (ok_('basket')?.notes || []).filter(memo => memo?.occurred_at && days.has(seoulDateKey(memo.occurred_at)));
-  const ids = photoBriefTargets(memos, ok_('documents'), PHOTO_BRIEF_BATCH);
   photoAsked.add(key);
+  const documents = ok_('documents'), run = epoch, scope = owner;
+  const {requestPhotoBriefs, PHOTO_BRIEF_BATCH} = await import('./photo-brief-request.js').catch(() => ({}));
+  if (!requestPhotoBriefs || !current(run, scope)) return;
+  const ids = photoBriefTargets(memos, documents, PHOTO_BRIEF_BATCH);
   if (!ids.length) return;
-  const run = epoch, scope = owner;
   const {done} = await requestPhotoBriefs(ids, rt);
   if (done && current(run, scope)) loadGroup('documents', run, scope, true);
 }
@@ -1661,12 +1664,14 @@ async function openOriginal(target, trigger) {
 const shownTasks = () => shownItems(materials, 'tasks');
 // 보이는 할 일 값을 바꾼다. 다시 읽기에 실패해 앞서 본 값(saved)을 보이는 중이면 그 값을(실패 줄은 그대로) — 요청 4823.
 const putTasks = items => { const read = materials.tasks; materials.tasks = read?.status !== 'ok' && read?.saved ? {...read, saved:{...read.saved, items}} : {status:'ok', items, at:read?.at || Date.now()}; };
-const taskById = id => shownTasks()?.find(t => t.id === id) || null;
-const patchTask = (id, patch) => { const items = shownTasks(); if (items) putTasks(items.map(t => t.id === id ? (typeof patch === 'function' ? patch(t) : {...t, ...patch}) : t)); };
+// 방금 넣은 할 일은 저장되면 번호가 바뀐다 — 줄이 들고 있던 번호는 늘 지금 번호로 찾는다(currentTaskId).
+const taskById = raw => { const id = currentTaskId(raw); return shownTasks()?.find(t => t.id === id) || null; };
+const patchTask = (raw, patch) => { const id = currentTaskId(raw), items = shownTasks(); if (items) putTasks(items.map(t => t.id === id ? (typeof patch === 'function' ? patch(t) : {...t, ...patch}) : t)); };
 const redraw = () => { renderDay(); renderWeekly_(); };
 const groupOf = id => taskById(id)?.status === 'completed' ? 'done' : 'todo';
 // After a line was changed or removed the focus would be lost with the redrawn row: it goes to the row's new place, else the heading.
-function focusAfter(id, group) {
+function focusAfter(raw, group) {
+  const id = currentTaskId(raw);
   // 할 일 줄은 '오늘 할 일' 칸 또는 '오늘 한 장'의 '못 한 것'(data-journal-group="missed")에 있다.
   const groups = group === 'todo' ? '[data-journal-group="todo"], [data-journal-group="missed"]' : `[data-journal-group="${group}"]`;
   const target = root.querySelector(`:is(${groups}) [data-journal-task="${CSS.escape(id)}"] .journal-item-open`) || root.querySelector(`[data-journal-group="${group}"] > h4`);
@@ -1685,26 +1690,18 @@ const taskLine = createTaskInline({menuId:'journalTaskMenu', historyKey:'kptuJou
     redraw(); if (done !== null) focusAfter(id, done ? 'done' : 'todo');
   },
   saved:(id, task) => { patchTask(id, {...task}); redraw(); focusAfter(id, 'todo'); },
-  removed:(id, task) => { putTasks((shownTasks() || []).filter(t => t.id !== id)); redraw(); focusAfter('', task.status === 'completed' ? 'done' : 'todo'); },
+  removed:(raw, task) => { const id = currentTaskId(raw); putTasks((shownTasks() || []).filter(t => t.id !== id)); redraw(); focusAfter('', task.status === 'completed' ? 'done' : 'todo'); },
   // 요청 3885: 기한 바꾸기·지우기는 줄이 먼저 바뀐다 — 서버가 거절하면 줄을 원래 모양으로 돌려놓는다.
-  restored:(id, task) => {
-    const items = shownTasks() || [];
+  restored:(raw, was) => {
+    const id = currentTaskId(raw), task = {...was, id}, items = shownTasks() || [];
     putTasks(items.some(t => t.id === id) ? items.map(t => t.id === id ? {...t, ...task} : t) : [...items, task]);
     redraw(); focusAfter(id, groupOf(id));
   },
   reopenedText:task => dueDay(task) ? '다시 할 일로 돌려놨어요.' : '다시 할 일로 돌려놨어요. 기한이 없어 이 화면에는 안 보여요.'});
 // A task changed somewhere else while this screen is shown (the editor window opened by [고치기]): read the tasks again, quietly.
-let refreshSeq = 0;
-async function refreshTasks() {
-  if (materials.tasks?.status !== 'ok') return;
-  const run = epoch, scope = owner, seq = ++refreshSeq;
-  try {
-    const items = await readers.tasks();
-    if (!current(run, scope) || seq !== refreshSeq) return;
-    materials.tasks = {status:'ok', items, at:Date.now()}; redraw();
-  } catch { /* keep what is shown */ }
-}
-window.addEventListener('kptu:google-tasks-changed', () => { if (!selfBusy && window.KPTURouter?.current === 'home') void refreshTasks(); });
+// A task just added anywhere is put in at once (home-tasks-live.js).
+const live = liveTasks({rt, value:shownTasks, ready:() => materials.tasks?.status === 'ok', put:putTasks, redraw, read:opt => readers.tasks(opt),
+  shown:() => window.KPTURouter?.current === 'home', busy:() => selfBusy > 0, mark:() => `${epoch}:${owner}`});
 // NAV-잊지말기홈맨아래: 홈 내용 맨 아래 늘 있는 입구 '잊지 말기 n ›'(0이면 '잊지 말기 ›'). 자리(칸 높이)는 처음부터 잡혀 있고(journal.css),
 // 숫자를 받은 뒤 한 번에 채운다. 숫자가 바뀌면 같은 부품으로 바꾼다. 그리는 곳은 여기 하나, 숫자 주인은 home-asks.js 하나.
 function paintForgetEnd() {
@@ -2080,7 +2077,7 @@ root.addEventListener('click', event => {
   }
   if (button.matches('[data-journal-retry]')) { for (const key of DAY_SOURCES[button.dataset.journalRetry] || []) if (materials[key]?.status === 'failed') loadGroup(key); return; }
   // WEEKLY-자료요약: [주간 정리]의 자료 줄 → 자료실에서 그 자료를 연다(바구니·검색과 같은 열기 요청, 돌아오기는 다른 원본 열기와 같음).
-  if (button.matches('[data-journal-weekly-file-open]')) { rememberReturn(button); requestLibraryDocument(button.dataset.journalWeeklyFileOpen, rt); goView('library'); return; }
+  if (button.matches('[data-journal-weekly-file-open]')) { const id = button.dataset.journalWeeklyFileOpen; rememberReturn(button); void import('./basket-library-send.js').then(m => { m.requestLibraryDocument(id, rt); goView('library'); }).catch(() => goView('library')); return; }
   if (button.matches('[data-journal-calendar]')) { void openOriginal({type:'calendar-day', day:selected}, button); return; }
   // HOME-업무일지홈: 할 일 칸 머리 [할 일 ›] → 할 일 화면. D-day 칩 → 이어진 일정 수정 창, 아니면 그 사업영역 창.
   if (button.matches('[data-journal-tasks-open]')) { rememberReturn(button); goView('tasks'); return; }

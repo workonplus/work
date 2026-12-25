@@ -24,8 +24,7 @@ const code = files.filter(f => /\.(js|mjs|html)$/.test(f.name));
 const styles = files.filter(f => f.name.endsWith('.css'));
 const COLORISH = /colou?r|swatch/i;
 // 색 견본 칸이 아닌 것: 편집기 글자색·형광펜 메뉴는 '가' 글자 견본이 든 목록 줄(✓ 표시, 바탕이 견본을 덮지 않음).
-// data-ls-color(LIFE-L2 새 옷 판): 색 이름 글자를 고르는 칩(앞에 공용 색 점 .ui-color-dot) — 네모 색 칸이 아니다.
-const NOT_A_SWATCH = [/data-ed-colou?r/, /data-ed-highlight/, /data-ls-color/];
+const NOT_A_SWATCH = [/data-ed-colou?r/, /data-ed-highlight/];
 // 아직 공용 부품이 아닌 곳(이름을 적어 둔 예외만 허용, 새로 생기면 실패):
 // CAL-캘린더색칩(S52-18): 캘린더별 색도 브라우저 기본 색 칸을 없애고 공용 색 칸(작은 색 고르기 상자)으로 옮겼다. 예외 없음.
 const NATIVE_ALLOWED = new Set();

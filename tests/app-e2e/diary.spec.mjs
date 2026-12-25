@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import {openDayView} from './helpers/shell-navigation.mjs';
 import {expectDiaryDay} from './helpers/screen-title.mjs';
 import {typeInto} from './helpers/note-editor.mjs';
 import {answerAsk} from './helpers/small-notice.mjs';
@@ -126,9 +127,7 @@ async function fixture(page,{rows=store(),failUploadAt=0,photoView=true,width=39
 }
 async function openDiary(page,width){
  if(width<=760){
-  await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
-  await expect(page.locator('#calendarView')).toBeVisible();
-  await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+  await openDayView(page);
  }else await page.locator('.app-nav [data-view="diary"]').click();
  await expect(page.locator('#diaryView')).toBeVisible();
  await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');
@@ -138,19 +137,19 @@ async function photoFiles(page,n,{w=3000,h=1500}={}){
  const out=[];for(let i=0;i<n;i++)out.push({name:`IMG_${i+1}.png`,mimeType:'image/png',buffer:await pngFor(page,['#e85','#5a8','#58e'][i%3],w,h)});return out;
 }
 
-// HOME-업무일지홈: 업무일지는 홈이라 [일정] 전환 줄은 [달력|할 일|일기] 셋이다.
-test('[일정] 머리줄 [달력|할 일|하루 기록]: 높이 32·선택한 쪽 테마색, [하루 기록] 화면, 탭은 늘 달력',async({page})=>{
+// HOME-업무일지홈: 업무일지는 홈이라 [일정] 하위 줄에 없다. LIFE-하루기록(요청 5219번): 하루 기록은 [생활] 아래.
+test('하위 줄: [일정]은 [달력|할 일], [하루 기록]은 [생활] 줄 — 높이 32·선택한 쪽 테마색, 탭은 늘 달력',async({page})=>{
  const f=await fixture(page);
  await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
- const sw=page.locator('#calendarView .schedule-switch');
- await expect(sw).toBeVisible();await expect(sw.locator('button')).toHaveText(['달력','할 일','하루 기록','돌아보기']);
+ const sw=page.locator('#calendarView [data-menu-sub-tabs]');
+ await expect(sw).toBeVisible();await expect(sw.locator('button')).toHaveText(['달력','할 일']);
  await expect(sw.locator('[data-view="journal"]')).toHaveCount(0);
  // UI-버튼작게 ③: 폰은 아래 탭 바로 위 한 줄.
  const box=await segBox(sw),tabs=await page.locator('.mobile-tabs').boundingBox();
  expect(Math.round(box.height)).toBe(32);expect(Math.round(tabs.y-(box.y+box.height))).toBe(6);expect(box.x+box.width).toBeLessThanOrEqual(390);
- await sw.locator('[data-view="diary"]').click();
+ await openDayView(page);
  await expect(page.locator('#diaryView')).toBeVisible();await expect(page.locator('#diaryView')).not.toContainText('준비 중');
- const pressed=page.locator('#diaryView .schedule-switch [aria-pressed="true"]');await expect(pressed).toHaveText('하루 기록');
+ const pressed=page.locator('#diaryView [data-menu-sub-tabs] [aria-pressed="true"]');await expect(pressed).toHaveText('하루 기록');
  expect(await pressed.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(await page.evaluate(()=>{const e=document.createElement('span');e.style.backgroundColor='var(--ds-pick-bg)';document.body.append(e);const c=getComputedStyle(e).backgroundColor;e.remove();return c;}));
  await page.locator('.mobile-tabs [data-view="home"]').click();await expect(page.locator('#homeView')).toBeVisible();
  await expect(page.locator('#journalRoot [data-journal-input]')).toBeAttached();
@@ -158,9 +157,9 @@ test('[일정] 머리줄 [달력|할 일|하루 기록]: 높이 32·선택한 �
  await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
  await expect(page.locator('#calendarView')).toBeVisible();await expect(page).toHaveURL(/view=calendar/);await expect(page.locator('#diaryView')).toBeHidden();
  await expect(page.locator('.mobile-tabs [data-mobile-schedule-tab]')).toHaveAttribute('aria-current','page');
- await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+ await openDayView(page);
  await expect(page.locator('#diaryView')).toBeVisible();await expect(page).toHaveURL(/view=diary/);
- await expect(page.locator('.mobile-tabs [data-mobile-schedule-tab]')).toHaveAttribute('aria-current','page');
+ await expect(page.locator('.mobile-tabs [data-menu-id="life"]')).toHaveAttribute('aria-current','page');
  expect(f.writes).toEqual([]);expect(f.errors).toEqual([]);
 });
 
@@ -466,7 +465,7 @@ test('[달력] 날짜 목록 맨 위에 그날 하루 기록 첫 사진 작게, 
  await expectDiaryDay(page,'10월 3일 토요일');
  await expect(cell(page,'2026-10-03')).toHaveAttribute('aria-pressed','true');
  // 일기 없는 날은 미리보기 없음.
- await page.locator('#diaryView .schedule-switch [data-view="calendar"]').click();
+ await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
  await page.locator('#calendarGrid .cmv-date-list[data-date="2026-10-05"]').click();
  await expect(page.locator('#calendarDayModal')).toBeVisible();await expect(page.locator('#calendarDayDiary')).toHaveCount(0);
  expect(f.errors).toEqual([]);
@@ -834,8 +833,7 @@ test('[하루 기록] 연 화면 유지: 탭을 갔다 오면 보던 달 그대�
  const notes=u=>u.origin===SB&&u.pathname==='/rest/v1/app_notes',hold=async r=>{await held;await r.fallback();};
  await page.route(notes,hold);
  // [일정] 탭은 달력을 연다(UI-일정탭달력기본) — 위 줄 [하루 기록]으로 돌아간다.
- await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();await expect(page.locator('#calendarView')).toBeVisible();
- await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();await expect(page.locator('#diaryView')).toBeVisible();
+ await openDayView(page);await expect(page.locator('#diaryView')).toBeVisible();
  await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');
  // 읽기가 붙잡혀 있는 동안에도 보던 목록 그대로, 기다림 표시 없음.
  await expect(items).toHaveCount(2);

@@ -1,6 +1,5 @@
 import {waitInlineHtml as ciWaitHtml} from './wait-state.js'; // UI-기다림표시통일 2차: 창 상태 줄의 기다림은 글자 없는 회색 칸
 import {holdToast as kptuHoldToast} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
-import {askConfirm} from './small-notice.js'; // UI-알림창정리: 브라우저 기본 확인창 대신 공용 작은 확인창
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {seoulInputValue,seoulDateKey,seoulClock,seoulDayStart,addSeoulDays,toSeoulISO} from './meeting-time.js';
 import {linkEventEnd,normalizeTime,paintTimeHint} from './time-input.js';
@@ -8,11 +7,13 @@ import {googleSaveFailure,unknownRetryText,addressConfirmedText,calendarName,log
 import {updateBody,createBody,same as ciSameTimes} from './calendar-drag-model.js';
 import {clickSlot,allDaySlot,dateSlot,minuteAtY} from './calendar-create-slot.js';
 import {word} from './brand/brand.mjs';
-import {goneEventError as ciGoneError,goneEvent} from './calendar-gone.mjs'; // 지워진 일정 판정 한 곳
+import {goneEventError as ciGoneError,goneEvent,seriesReady,seriesWhole as ciWhole} from './calendar-gone.mjs'; // 지워진 일정 판정 한 곳
 import {eventAreaRows,syncEventAreas} from './quick-save.js'; // CAL-일정사업영역: 일정의 사업영역 = 사업영역 주요 일정 행
 import {loadReportPlans,eventPlan,eventPlanById,setEventPlan,syncEventCopy,dropEventPlan} from './report-plan-data.js'; // BIZ-보고할일정: '보고할 일정' 표시(서버 저장)
 import {mountEventFiles,sendEventFilesBehind} from './event-files.js'; // CAL-일정첨부: [메모] 아래 [사진·파일] 칸(원본 Drive + Google 캘린더 첨부)
-let ciFiles=null,ciGoogleAreaRows=null,ciEndLink=null,ciGoogleCurrent=null,ciGoogleSavePending=false,ciGoogleOpenSeq=0,ciGoogleReadySeq=0,ciGoogleOwner=null,ciSaveRequest=null;const ciUncertain=new Map(),ciPendingWrites=new Map();
+// 요청 5206번: 반복 칸·범위 묻기·되돌리기(calendar-repeat.js)는 창을 열 때 받는다.
+let ciRepeatMod=null,ciRepeatNow=null;const ciRepeatLoad=()=>ciRepeatMod||=import('./calendar-repeat.js').then(mod=>ciRepeatNow=mod).catch(e=>{ciRepeatMod=null;throw e});
+const ciMoveIds=new Map();let ciRepeat=null,ciScoped=null,ciFiles=null,ciGoogleAreaRows=null,ciEndLink=null,ciGoogleCurrent=null,ciGoogleSavePending=false,ciGoogleOpenSeq=0,ciGoogleReadySeq=0,ciGoogleOwner=null,ciSaveRequest=null;const ciUncertain=new Map(),ciPendingWrites=new Map();
 function ciRuntime(){const rt=window.KPTURuntime;if(!rt?.session||!rt?.api)throw new Error('앱 런타임을 불러오지 못했어요.');return rt}
 async function ciGoogleCall(action,{method='GET',body=null,params=null,expectedSessionEpoch=null}={}){const rt=ciRuntime();if(!(await rt.session.ensure()))throw new Error('로그인이 필요합니다.');const u=new URL(rt.config.url+'/functions/v1/google-calendar');if(action)u.searchParams.set('action',action);if(params)Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,String(v)));const d=await rt.api(u.toString(),{method,body,expectedSessionEpoch});if(d?.error)throw new Error(d.error||'Google Calendar 요청 실패');
   // 'cancelled'로 답한 일정도 404·410과 같은 '삭제된 항목' 길(서버 거절과 같은 꼴의 오류로).
@@ -34,7 +35,7 @@ function ciCloseDay(openNext){
   if(window.KPTUMobileModalHistory)return window.KPTUMobileModalHistory.closeThen(m,openNext);
   m.classList.add('hidden');m.setAttribute('aria-hidden','true');window.KPTUA11y?.dialog.deactivate?.(m,{restoreFocus:false});openNext();
 }
-function ciInject(){if(document.querySelector('#ciGoogleModal'))return;document.body.insertAdjacentHTML('beforeend',`<div id="ciGoogleModal" class="modal hidden" data-enter-save aria-hidden="true"><div class="modal-card small-card ci-card"><div class="modal-head"><div><h2 id="ciGoogleHero">일정 수정</h2></div><span class="ci-head-ends"><button id="ciGoogleClose" class="icon-btn" type="button" aria-label="닫기">×</button></span></div><label>캘린더<select id="ciGoogleCalendar" aria-label="캘린더"></select></label><div id="ciGoogleCalendarHint" class="muted"></div><label>제목<input id="ciGoogleTitle" type="text"></label><label class="ci-all"><input id="ciGoogleAllDay" type="checkbox"> 종일</label><div class="ci-date-grid"><label>시작 날짜<input id="ciGoogleStartDate" type="date"></label><label class="ci-gtime">시작 시간<input id="ciGoogleStartTime" type="text" inputmode="numeric" autocomplete="off" placeholder="시간" maxlength="5" data-time-input aria-label="시작 시간"></label><label>종료 날짜<input id="ciGoogleEndDate" type="date"></label><label class="ci-gtime">종료 시간<input id="ciGoogleEndTime" type="text" inputmode="numeric" autocomplete="off" placeholder="시간" maxlength="5" data-time-input aria-label="종료 시간"></label></div><label>장소<input id="ciGoogleLocation" type="text"></label><div class="calendar-color-field"><span class="calendar-color-label">색상</span><div id="ciGoogleColor" class="calendar-color-presets" aria-label="Google 일정 색상"></div></div><label>메모<textarea data-autogrow id="ciGoogleMemo" rows="5"></textarea></label><div id="ciGoogleFiles"></div><label id="ciGooglePlanRow" class="ci-all ci-plan hidden"><input id="ciGooglePlan" type="checkbox" disabled> 보고할 일정</label><section id="ciGoogleLinks" aria-label="연결" hidden></section><div class="modal-action-footer"><div id="ciGoogleStatus" class="status"></div><div class="ci-actions save-row"><button id="ciGoogleDelete" class="ghost ci-delete" type="button">삭제</button><button id="ciGoogleReport" class="ghost ci-report" type="button">결과 남기기</button><button id="ciGoogleSave" data-enter-save-submit class="primary" type="button">변경사항 저장</button></div></div></div></div>`);document.querySelector('#ciGoogleClose').onclick=()=>{ciGoogleOpenSeq++;ciGoogleCurrent=null;ciClose('#ciGoogleModal')};const linkModal=document.querySelector('#ciGoogleModal');linkModal.kptuUnsaved=ciUnsaved;const dropWhenShut=()=>{if(linkModal.classList.contains('hidden'))ciDropLinks()};window.addEventListener('kptu:dialog-closed',e=>{if(e.detail?.modal===linkModal)dropWhenShut()});window.addEventListener('popstate',dropWhenShut);/* 뒤로가기는 mobile-modal-history.js가 먼저 숨긴다 */document.querySelector('#ciGoogleSave').onclick=ciSaveGoogle;document.querySelector('#ciGoogleDelete').onclick=()=>ciDeleteGoogle();document.querySelector('#ciGoogleReport').onclick=ciLeaveReport;document.querySelector('#ciGooglePlan').onchange=ciTogglePlan;document.querySelector('#ciGoogleAllDay').onchange=ciToggleGoogleTime;document.querySelector('#ciGoogleTitle').addEventListener('input',()=>document.querySelector('#ciGoogleHero').textContent=document.querySelector('#ciGoogleTitle').value.trim()||'일정 수정');ciFiles=mountEventFiles(document.querySelector('#ciGoogleFiles'),{isBusy:()=>ciGoogleSavePending,onError:t=>ciStatus('#ciGoogleStatus',t,!!t),onChange:files=>{if(ciGoogleCurrent)ciGoogleCurrent.files=files}});const q=id=>document.querySelector('#ciGoogle'+id);ciEndLink=linkEventEnd({startDate:q('StartDate'),startTime:q('StartTime'),endDate:q('EndDate'),endTime:q('EndTime'),allDay:q('AllDay')})}
+function ciInject(){if(document.querySelector('#ciGoogleModal'))return;document.body.insertAdjacentHTML('beforeend',`<div id="ciGoogleModal" class="modal hidden" data-enter-save aria-hidden="true"><div class="modal-card small-card ci-card"><div class="modal-head"><div><h2 id="ciGoogleHero">일정 수정</h2></div><span class="ci-head-ends"><button id="ciGoogleClose" class="icon-btn" type="button" aria-label="닫기">×</button></span></div><label>캘린더<select id="ciGoogleCalendar" aria-label="캘린더"></select></label><div id="ciGoogleCalendarHint" class="muted"></div><label>제목<input id="ciGoogleTitle" type="text"></label><label class="ci-all"><input id="ciGoogleAllDay" type="checkbox"> 종일</label><div class="ci-date-grid"><label>시작 날짜<input id="ciGoogleStartDate" type="date"></label><label class="ci-gtime">시작 시간<input id="ciGoogleStartTime" type="text" inputmode="numeric" autocomplete="off" placeholder="시간" maxlength="5" data-time-input aria-label="시작 시간"></label><label>종료 날짜<input id="ciGoogleEndDate" type="date"></label><label class="ci-gtime">종료 시간<input id="ciGoogleEndTime" type="text" inputmode="numeric" autocomplete="off" placeholder="시간" maxlength="5" data-time-input aria-label="종료 시간"></label></div><div id="ciGoogleRepeat" class="cal-repeat"><label class="cal-repeat-line">반복<select class="cal-repeat-freq" aria-label="반복" disabled></select></label></div><label>장소<input id="ciGoogleLocation" type="text"></label><div class="calendar-color-field"><span class="calendar-color-label">색상</span><div id="ciGoogleColor" class="calendar-color-presets" aria-label="Google 일정 색상"></div></div><label>메모<textarea data-autogrow id="ciGoogleMemo" rows="5"></textarea></label><div id="ciGoogleFiles"></div><label id="ciGooglePlanRow" class="ci-all ci-plan hidden"><input id="ciGooglePlan" type="checkbox" disabled> 보고할 일정</label><section id="ciGoogleLinks" aria-label="연결" hidden></section><div class="modal-action-footer"><div id="ciGoogleStatus" class="status"></div><div class="ci-actions save-row"><button id="ciGoogleDelete" class="ghost ci-delete" type="button">삭제</button><button id="ciGoogleReport" class="ghost ci-report" type="button">결과 남기기</button><button id="ciGoogleSave" data-enter-save-submit class="primary" type="button">변경사항 저장</button></div></div></div></div>`);document.querySelector('#ciGoogleClose').onclick=()=>{ciGoogleOpenSeq++;ciGoogleCurrent=null;ciClose('#ciGoogleModal')};const linkModal=document.querySelector('#ciGoogleModal');linkModal.kptuUnsaved=ciUnsaved;const dropWhenShut=()=>{if(linkModal.classList.contains('hidden'))ciDropLinks()};window.addEventListener('kptu:dialog-closed',e=>{if(e.detail?.modal===linkModal)dropWhenShut()});window.addEventListener('popstate',dropWhenShut);/* 뒤로가기는 mobile-modal-history.js가 먼저 숨긴다 */document.querySelector('#ciGoogleSave').onclick=ciSaveGoogle;document.querySelector('#ciGoogleDelete').onclick=()=>ciDeleteGoogle();document.querySelector('#ciGoogleReport').onclick=ciLeaveReport;document.querySelector('#ciGooglePlan').onchange=ciTogglePlan;document.querySelector('#ciGoogleAllDay').onchange=ciToggleGoogleTime;document.querySelector('#ciGoogleTitle').addEventListener('input',()=>document.querySelector('#ciGoogleHero').textContent=document.querySelector('#ciGoogleTitle').value.trim()||'일정 수정');ciFiles=mountEventFiles(document.querySelector('#ciGoogleFiles'),{isBusy:()=>ciGoogleSavePending,onError:t=>ciStatus('#ciGoogleStatus',t,!!t),onChange:files=>{if(ciGoogleCurrent)ciGoogleCurrent.files=files}});const q=id=>document.querySelector('#ciGoogle'+id);ciEndLink=linkEventEnd({startDate:q('StartDate'),startTime:q('StartTime'),endDate:q('EndDate'),endTime:q('EndTime'),allDay:q('AllDay')})}
 function ciToggleGoogleTime(){const on=document.querySelector('#ciGoogleAllDay').checked;document.querySelectorAll('.ci-gtime').forEach(x=>x.classList.toggle('hidden',on))}
 function ciGoogleDisplayColor(e){const state=window.__KPTU_GOOGLE_STATE__||{},cal=state.calendars?.find(x=>x.id===e?.calendarId);return e?.color||state.colors?.[e?.calendarId]||cal?.backgroundColor||'#4285f4'}
 // 요청 3791 MU2-7(사용자 확정 12/08, 메뉴 규칙 MN3 '항목 1개짜리 ⋯ 없음'): 옛 머리줄 ⋯ [일정 삭제] 하나짜리 메뉴를 없애고 창 아래 줄 왼쪽 끝 [삭제](.ci-delete, UI-창아래버튼통일 자리)로.
@@ -46,9 +47,9 @@ function ciPopulateGoogleCalendars(event){
     const current=state.calendars?.find(c=>c.id===event.calendarId),option=new Option(current?.summary||'현재 캘린더',event.calendarId);
     option.disabled=true;sel.prepend(option);
   }
-  sel.value=event.calendarId;sel.disabled=!!event.recurring||!rows.length;
+  sel.value=event.calendarId;sel.disabled=(!!event.recurring&&!ciWhole(event))||!rows.length;
   // UI-전수디자인점검 F18: 캘린더 목록을 아직 못 받았으면(빈 목록) '쓰기 가능한 캘린더가 없습니다'를 띄우지 않는다. 목록을 받았는데 쓸 수 있는 것이 없을 때만.
-  document.querySelector('#ciGoogleCalendarHint').textContent=event.recurring?'반복 일정은 Google 캘린더에서 옮겨 주세요':!rows.length&&(state.calendars||[]).length?'쓰기 가능한 캘린더가 없어요.':'';
+  document.querySelector('#ciGoogleCalendarHint').textContent=event.recurring&&!ciWhole(event)?'반복 일정은 Google 캘린더에서 옮겨 주세요':!rows.length&&(state.calendars||[]).length?'쓰기 가능한 캘린더가 없어요.':'';
 }
 let ciGoogleGoneSeq=-1;
 // 저장된 일정이 있어야 되는 아래 줄 버튼([삭제]·[결과 남기기])의 잠금은 여기 한 곳. 읽는 동안·저장 중에는 [변경사항 저장]과 같이 잠가,
@@ -59,7 +60,7 @@ async function ciOpenGoogle(eventId,calendarId,{fresh=false,fallback=null}={}){
   const seq=++ciGoogleOpenSeq,owner=window.KPTURuntime?.session?.read?.()?.user?.id,epoch=ciRuntime().session.epoch();ciSaveRequest=null;ciGoogleSavePending=false;const pending=ciPendingWrites.get(ciUncertainKey(eventId,calendarId));
   ciGoogleOwner=owner;
   const active=()=>seq===ciGoogleOpenSeq&&epoch===ciRuntime().session.epoch()&&owner===window.KPTURuntime?.session?.read?.()?.user?.id&&!document.querySelector('#ciGoogleModal').classList.contains('hidden');
-  ciInject();ciGoogleCurrent=null;ciLoadedDraft=null;ciPaintPlan(null);ciFiles?.hide();ciOpen('#ciGoogleModal');void ciShowLinks(eventId,calendarId,active);ciWait('#ciGoogleStatus');
+  ciInject();ciGoogleCurrent=null;ciLoadedDraft=null;ciPaintPlan(null);ciFiles?.hide();const repeatHost=document.querySelector('#ciGoogleRepeat'),listed=ciFindEvent(eventId,calendarId),repeatHold=()=>{const h=ciRepeatNow?.seriesHold(eventId,listed,window.__KPTU_GOOGLE_EVENTS__);ciRepeat?.wait(h);repeatHost.toggleAttribute('data-hold',h?h.hold:!!listed?.recurring)},repeatReady=ciRepeatLoad().then(mod=>{if(ciRepeat)return;ciRepeat=mod.mountRepeat(repeatHost,{startDate:()=>document.querySelector('#ciGoogleStartDate').value});repeatHold()}).catch(()=>{});repeatHold();ciOpen('#ciGoogleModal');void ciShowLinks(eventId,calendarId,active);ciWait('#ciGoogleStatus');
   const save=document.querySelector('#ciGoogleSave');save.disabled=true;save.textContent='변경사항 저장';save.removeAttribute('aria-busy');ciLockEventActions(true);document.querySelector('#ciGoogleCalendar').disabled=true;
   try{
     ciRuntime();if(!owner)throw new Error('로그인이 필요합니다.');
@@ -70,7 +71,7 @@ async function ciOpenGoogle(eventId,calendarId,{fresh=false,fallback=null}={}){
     // Google may still answer a read by ID for an event deleted elsewhere, so the shown range is read again as well: gone there = deleted.
     // Saving waits for that answer.
     const confirmed=latest?null:(window.KPTUCalendarPersistence?.confirm?.(eventId,calendarId)||Promise.resolve('unknown')).catch(()=>'unknown');
-    try{d=!fresh&&latest&&cached&&typeof cached.recurring==='boolean'?{event:cached}:await ciGoogleCall('event',{expectedSessionEpoch:epoch,params:{eventId,calendarId}})}catch(e){if(ciGoneError(e)){if(active()){ciGoneEvent(eventId,calendarId)}return}if(!fallback)throw e;d={event:fallback};readFailed=true}
+    try{d=!fresh&&latest&&cached&&typeof cached.recurring==='boolean'&&!(cached.recurring&&seriesReady(cached))?{event:cached}:await ciGoogleCall('event',{expectedSessionEpoch:epoch,params:{eventId,calendarId}})}catch(e){if(ciGoneError(e)){if(active()){ciGoneEvent(eventId,calendarId)}return}if(!fallback)throw e;d={event:fallback};readFailed=true}
     if(!active())return;
     if(d.eventColors)window.__KPTU_GOOGLE_STATE__={...(window.__KPTU_GOOGLE_STATE__||{}),eventColors:d.eventColors};
     ciGoogleCurrent=d.event;const e=ciGoogleCurrent;
@@ -83,13 +84,16 @@ async function ciOpenGoogle(eventId,calendarId,{fresh=false,fallback=null}={}){
     if(e.allDay){document.querySelector('#ciGoogleStartDate').value=e.start;document.querySelector('#ciGoogleEndDate').value=ciMinusDay(e.end)}
     else{const s=ciParts(e.start),en=ciParts(e.end);document.querySelector('#ciGoogleStartDate').value=s.date;document.querySelector('#ciGoogleStartTime').value=s.time;document.querySelector('#ciGoogleEndDate').value=en.date;document.querySelector('#ciGoogleEndTime').value=en.time}
     ['#ciGoogleStartTime','#ciGoogleEndTime'].forEach(id=>paintTimeHint(document.querySelector(id),false));ciEndLink.reset({touched:true});
+    // 반복 칸(묶음째 수정할 수 없으면 보이기만). 아직 받는 중이면 아래에서 — 제목·시간 칸은 기다리지 않고 바로 채워 그사이 고친 글을 덮지 않는다.
+    const repeatShown=!!ciRepeat,showRepeat=()=>ciRepeat?.show(e,seriesReady(e)&&(!e.recurring||ciWhole(e)));if(repeatShown)showRepeat();
     window.KPTUCalendarColors?.render?.('#ciGoogleColor',{value:ciGoogleDisplayColor(e),colorId:e.colorId||null,touched:false,label:'Google 일정 색상'});
     // CAL-일정사업영역: 이 일정에 걸린 사업영역(주요 일정 행)을 읽는다. 읽지 못하면(null) 사업영역 줄만 누를 수 없고 저장은 사업영역을 건드리지 않는다.
-    ciGoogleAreaRows=null;const areaRead=eventAreaRows(e.id,ciRuntime(),{expectedSessionEpoch:epoch}).catch(()=>null);
+    ciGoogleAreaRows=null;const areaRead=eventAreaRows(e.id,ciRuntime(),{expectedSessionEpoch:epoch,seriesId:e.recurringEventId}).catch(()=>null);
     ciToggleGoogleTime();window.__KPTU_GOOGLE_EDIT_ORGS_PENDING__=e.organizationIds||[];window.__KPTU_GOOGLE_EDIT_AREAS_PENDING__=null;
     if(window.__KPTU_SUBORGANIZATIONS_READY__)await window.__KPTU_SUBORGANIZATIONS_READY__;
-    const areaRows=await areaRead;
+    const areaRows=await areaRead;await repeatReady;
     if(!active())return;
+    if(!repeatShown)showRepeat();
     ciGoogleAreaRows=areaRows;const areaIds=areaRows?[...new Set(areaRows.map(x=>x.project_id))]:null;window.__KPTU_GOOGLE_EDIT_AREAS_PENDING__=areaIds;
     window.__KPTU_EDIT_GOOGLE_ORGS__?.(e.organizationIds||[],{areas:areaIds});if(pending){ciWait('#ciGoogleStatus');await pending.done;if(!active())return;}if(confirmed){ciWait('#ciGoogleStatus');const r=await confirmed;if(!active())return;if(r==='gone'){ciGoneEvent(eventId,calendarId);return}}if(ciGoogleGoneSeq===seq)return {seq,readFailed};ciGoogleReadySeq=seq;ciStatus('#ciGoogleStatus','');document.querySelector('#ciGoogleSave').disabled=ciGoogleSavePending;ciLockEventActions(ciGoogleSavePending);
     if(ciLinkMe?.ref===e.id&&e.calendarId)ciLinkMe.calendar=e.calendarId;
@@ -115,7 +119,7 @@ function ciUnsaved(){
   if(!ciGoogleCurrent||ciLoadedDraft===null||(ciDraft(false)===ciLoadedDraft&&!ciPicksChanged(ciGoogleCurrent)))return false;
   ciStatus('#ciGoogleStatus','수정한 내용을 먼저 저장해 주세요.',true);return true;
 }
-function ciDraft(picks=true){return JSON.stringify([...['ciGoogleCalendar','ciGoogleTitle','ciGoogleMemo','ciGoogleLocation','ciGoogleStartDate','ciGoogleStartTime','ciGoogleEndDate','ciGoogleEndTime'].map(id=>document.getElementById(id).value),document.getElementById('ciGoogleAllDay').checked,window.KPTUCalendarColors?.value?.('#ciGoogleColor'),...(picks?[window.__KPTU_SELECTED_GOOGLE_EDIT_ORGS__?.()||[],window.__KPTU_SELECTED_GOOGLE_EDIT_AREAS__?.()??null]:[])])}
+function ciDraft(picks=true){return JSON.stringify([...['ciGoogleCalendar','ciGoogleTitle','ciGoogleMemo','ciGoogleLocation','ciGoogleStartDate','ciGoogleStartTime','ciGoogleEndDate','ciGoogleEndTime'].map(id=>document.getElementById(id).value),document.getElementById('ciGoogleAllDay').checked,window.KPTUCalendarColors?.value?.('#ciGoogleColor'),ciRepeat?.draft(),...(picks?[window.__KPTU_SELECTED_GOOGLE_EDIT_ORGS__?.()||[],window.__KPTU_SELECTED_GOOGLE_EDIT_AREAS__?.()??null]:[])])}
 // 조직·사업영역 고르기는 창보다 늦게 채워질 수 있어, 이 일정으로 채운 뒤에만(…FILLED__, suborganizations.js) 읽어 온 값과 견준다. 모두 해제한 것도 바뀐 것이다.
 function ciPicksChanged(e){
   if(window.__KPTU_GOOGLE_EDIT_ORGS_FILLED__!==window.__KPTU_GOOGLE_EDIT_ORGS_PENDING__)return false;
@@ -142,6 +146,17 @@ async function ciSaveGoogle(){
   if(color?.touched)body.color_hex=color.hex;
   if(!allDay){const st=document.querySelector('#ciGoogleStartTime').value,et=document.querySelector('#ciGoogleEndTime').value;if(!st||!et)return ciStatus('#ciGoogleStatus','시작 시간과 종료 시간을 입력해 주세요.',true);const sn=normalizeTime(st),en=normalizeTime(et);if(!sn||!en)return ciStatus('#ciGoogleStatus','시작·종료 시간을 확인해 주세요. 예: 0930 → 09:30',true);const s=new Date(toSeoulISO(startDate+'T'+sn)),e=new Date(toSeoulISO(endDate+'T'+en));if(e<=s)return ciStatus('#ciGoogleStatus','종료 시각은 시작 시각보다 뒤여야 합니다.',true);body.start_iso=s.toISOString();body.end_iso=e.toISOString()}
   body.organization_ids=[...(window.__KPTU_SELECTED_GOOGLE_EDIT_ORGS__?.()||current.organizationIds||[])];
+  // 반복 일정은 저장 때 한 번 범위를 묻는다(취소 = 보내지 않음).
+  const repeatProblem=ciRepeat?.problem();if(repeatProblem)return ciStatus('#ciGoogleStatus',repeatProblem,true);
+  const rule=ciRepeat?.value();let scoped=false;
+  if(ciWhole(current)||(!current.recurring&&rule)){
+    const plan=await (await ciRepeatLoad()).scopeForSave({current,rule,selected:r.selected,body,anchor:document.querySelector('#ciGoogleSave'),whole:ciWhole(current)});
+    if(!plan||ciGoogleCurrent!==current||ciGoogleSavePending||r.seq!==ciGoogleOpenSeq)return;
+    if(plan.error)return ciStatus('#ciGoogleStatus',plan.error,true);
+    scoped=true;
+  }
+  // 같은 내용을 다시 보내면 같은 요청 번호로(서버가 한 번만 적용).
+  if(scoped){const sent=JSON.stringify([current.id,body]);if(ciScoped?.sent!==sent)ciScoped={sent,id:crypto.randomUUID()};body.request_id=ciScoped.id}
   const b=document.querySelector('#ciGoogleSave'),label=b.textContent,key=ciUncertainKey(current.id,current.calendarId);r.done=new Promise(resolve=>{r.finish=resolve});ciPendingWrites.set(key,r);ciSaveRequest=r;ciGoogleSavePending=true;b.disabled=true;b.textContent='저장 중…';b.setAttribute('aria-busy','true');ciLockEventActions(true);ciStatus('#ciGoogleStatus','Google Calendar에 저장 중…');
   let dispatched=false,verified=false,checking=false;
   try{
@@ -161,8 +176,9 @@ async function ciSaveGoogle(){
       ciStatus('#ciGoogleStatus',addressConfirmedText(calendarName(d.event.calendarId),label),true);return;
     }
     if(!ciSaveActive(r))return;
-    dispatched=true;ciUncertain.set(key,{source:body.calendar_id,target:body.target_calendar_id||null});const result=await ciGoogleCall('',{method:'POST',body,expectedSessionEpoch:r.epoch});
+    dispatched=true;if(!scoped)ciUncertain.set(key,{source:body.calendar_id,target:body.target_calendar_id||null});const result=await ciGoogleCall('',{method:'POST',body,expectedSessionEpoch:r.epoch});
     if(!ciSaveActive(r))return;
+    if(scoped){verified=await ciScopedSaved(r,result,{body,areas,areaRows,title,allDay,startDate});return}
     const destination=body.target_calendar_id||body.calendar_id;
     if(typeof result?.event?.id!=='string'||result.event.id!==current.id||result.event.calendarId!==destination)throw new Error('일정 저장 결과를 확인하지 못했어요.');
     if(result.partial_failure&&result.moved){
@@ -192,11 +208,20 @@ async function ciSaveGoogle(){
     if(!ciSaveActive(r))return;
     const f=checking?{kind:'unknown',detail:String(e?.message||e),text:'앞선 저장 결과를 아직 확인하지 못했어요. 입력은 유지했어요.'}:googleSaveFailure(e);logSaveDetail(f.detail);
     // A rejected write changed nothing, so the next click saves directly instead of re-checking the address.
-    if(dispatched&&!verified){if(f.kind==='rejected')ciUncertain.delete(key);else ciUncertain.set(key,{source:body.calendar_id,target:body.target_calendar_id||null})}
+    if(dispatched&&!verified&&!scoped){if(f.kind==='rejected')ciUncertain.delete(key);else ciUncertain.set(key,{source:body.calendar_id,target:body.target_calendar_id||null})}
     ciStatus('#ciGoogleStatus',f.text+(f.kind==='unknown'?unknownRetryText(label):''),true)
   }
   finally{if(ciPendingWrites.get(key)===r)ciPendingWrites.delete(key);r.finish();if(ciSaveRequest===r){ciSaveRequest=null;ciGoogleSavePending=false;if(ciSameSession(r)&&r.seq===ciGoogleOpenSeq){const ready=!!ciGoogleCurrent&&ciGoogleReadySeq===ciGoogleOpenSeq;b.disabled=!ready;b.textContent=label;b.removeAttribute('aria-busy');ciLockEventActions(!ready)}}}
 }
+async function ciScopedSaved(r,result,x){
+  return (await ciRepeatLoad()).finishScoped({...x,r,result,runtime:ciRuntime(),status:t=>ciStatus('#ciGoogleStatus',t,true),active:()=>ciSaveActive(r),same:()=>ciSameSession(r),close:()=>{ciScoped=null;ciClose('#ciGoogleModal');ciGoogleCurrent=null},files:ciFiles,done:ciDone});
+}
+async function ciDone(text,calendarId,undo,epoch,{deleted=false}={}){
+  if(!undo)return ciToast(text);
+  try{(await ciRepeatLoad()).doneNotice({call:ciGoogleCall,toast:ciToast,text,calendarId,undo,epoch,deleted})}catch{ciToast(text)}
+}
+async function ciUndoSeries(calendarId,undo,epoch=null){try{return await (await ciRepeatLoad()).undoSeries(ciGoogleCall,calendarId,undo,epoch)}catch{return {status:'failed',message:'되돌리지 못했어요.'}}}
+const ciAskRemove=(e,anchor)=>ciRepeatLoad().then(m=>m.askRemove(e,anchor)).catch(()=>{ciToast('불러오지 못했어요');return null});
 // MTG-사업보고 7단계: 일정 창 [결과 남기기] → 칸 고르기 → 일정 제목·시작·장소가 채워진 사업 보고 입력 창. 같은 날·같은 이름이 이미 있으면 먼저 묻는다(team.js KPTUReportEntry).
 // BIZ-보고할일정: 어느 일정에서 왔는지(event)를 같이 넘겨, 저장할 때 보고 줄에 일정 id가 이어져 남는다(team.js saveMeeting).
 async function ciLeaveReport(){
@@ -237,7 +262,8 @@ async function ciSetPlan(eventId,calendarId,on){
     return true;
   }catch(err){console.warn('report plan save failed',err?.message||err);ciToast('보고할 일정 표시를 저장하지 못했어요.');return false}
 }
-async function ciDeleteGoogle(){if(!ciGoogleCurrent)return;if(!(await askConfirm(document.activeElement,{text:'이 Google 일정을 삭제할까요?',ok:"삭제",danger:true})))return false;ciLockEventActions(true);ciStatus('#ciGoogleStatus','삭제 중…');try{await ciGoogleCall('',{method:'POST',body:{action:'delete-event',calendar_id:ciGoogleCurrent.calendarId||'primary',event_id:ciGoogleCurrent.id}});window.KPTUCalendarPersistence?.forget?.(ciGoogleCurrent.id,ciGoogleCurrent.calendarId||'primary');void dropEventPlan(ciGoogleCurrent.id).catch(()=>{});ciClose('#ciGoogleModal');ciGoogleCurrent=null;await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.();ciToast('Google 일정을 삭제했습니다.')}catch(e){ciStatus('#ciGoogleStatus',e.message||String(e),true)}finally{if(ciGoogleCurrent&&ciGoogleReadySeq===ciGoogleOpenSeq)ciLockEventActions(false)}}
+function ciRemoved(d){if(d?.ok===false){window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()?.catch?.(()=>{});throw new Error(d.message||'삭제 결과를 확인하지 못했어요.')}}
+async function ciDeleteGoogle(){if(!ciGoogleCurrent)return;const e=ciGoogleCurrent,extra=await ciAskRemove(e,document.activeElement);if(!extra||ciGoogleCurrent!==e)return false;const calendarId=e.calendarId||'primary',epoch=ciRuntime().session.epoch();ciLockEventActions(true);ciStatus('#ciGoogleStatus','삭제 중…');try{const d=await ciGoogleCall('',{method:'POST',body:{action:'delete-event',calendar_id:calendarId,event_id:e.id,...extra}});ciRemoved(d);window.KPTUCalendarPersistence?.forget?.(e.id,calendarId);void dropEventPlan(e.id).catch(()=>{});ciClose('#ciGoogleModal');ciGoogleCurrent=null;await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.();ciDone('Google 일정을 삭제했습니다.',calendarId,d?.undo,epoch,{deleted:true})}catch(e){ciStatus('#ciGoogleStatus',e.message||String(e),true)}finally{if(ciGoogleCurrent&&ciGoogleReadySeq===ciGoogleOpenSeq)ciLockEventActions(false)}}
 // CAL-빈칸시간채우기: 일정 만들기 창을 열고 누른 자리의 날짜·시간만 채운다(창 모양은 그대로). slot = calendar-create-slot.js 값.
 function ciCreateSlot(slot){const btn=document.querySelector('#newEventBtn');if(!btn||!slot)return;btn.click();const q=id=>document.querySelector('#event'+id),allDay=q('AllDay');if(allDay){allDay.checked=slot.kind==='allday';allDay.dispatchEvent(new Event('change',{bubbles:true}))}
   if(q('StartDate'))q('StartDate').value=slot.startDate;
@@ -253,15 +279,15 @@ function ciSlotFor(cell,e){const date=cell.dataset.date,week=cell.classList.cont
   return clickSlot(date,minuteAtY(e.clientY,line.getBoundingClientRect().top+line.clientTop,line.clientHeight/24))}
 
 ciInject();
-let ciSessionEpoch=ciRuntime().session.epoch();window.addEventListener('kptu:session-changed',()=>{if(ciSessionEpoch===ciRuntime().session.epoch())return;ciSessionEpoch=ciRuntime().session.epoch();ciUncertain.clear();ciPendingWrites.clear();ciClose('#ciGoogleModal');ciGoogleCurrent=null});
+let ciSessionEpoch=ciRuntime().session.epoch();window.addEventListener('kptu:session-changed',()=>{if(ciSessionEpoch===ciRuntime().session.epoch())return;ciSessionEpoch=ciRuntime().session.epoch();ciUncertain.clear();ciPendingWrites.clear();ciMoveIds.clear();ciClose('#ciGoogleModal');ciGoogleCurrent=null});
 document.addEventListener('click',e=>{const g=e.target.closest?.('.cp-event[data-google-event]');if(g){e.preventDefault();e.stopImmediatePropagation();ciCloseDay(()=>ciOpenGoogle(g.dataset.googleEvent,g.dataset.googleCalendar));return}const cell=e.target.closest?.('#calendarGrid .cal-cell, #calendarWeek .cwv-day');if(!cell||window.KPTUCalendarMonthView?.suppressClick?.()||e.target.closest?.('.cal-event,.kptu-day-more,.cmv-date-list,.cmv-task-count,a,input,select,textarea'))return;if(!/^\d{4}-\d{2}-\d{2}$/.test(String(cell.dataset.date||'')))return;e.preventDefault();e.stopPropagation();ciCreateSlot(ciSlotFor(cell,e))},true);
 // CAL-끌어옮기기: 달력에서 끌어 놓은 시간·날짜를 수정 창 [변경사항 저장]과 같은 Edge google-calendar update-event로 저장한다.
 // Google에서 일정을 먼저 다시 읽어 제목·메모·장소·담당조직은 그대로 보내고(시간만 바뀜), 읽은 시간이 끌기 전 시간(expected)과
 // 다르면(다른 곳에서 바뀜) 쓰지 않는다. 수정 창과 같은 진행 중 저장·결과 모름 표시(ciPendingWrites·ciUncertain)를 함께 써서,
 // 끌기 저장 중에 수정 창을 열면 그 결과를 기다리고, 결과를 모르는 저장 뒤에는 수정 창이 Google 상태를 먼저 확인한다.
-// 반복 일정은 Google이 보여 준 그 회차(인스턴스 ID)만 바뀐다. 수정 창에도 '이후 전부' 선택은 없다.
-// 결과: {status:'saved',event,recurring} | 'gone' | 'changed' | 'busy' | 'rejected' | 'unknown' | 'stale', text = 화면 안내.
-async function ciSaveMoved(eventId,calendarId,expected,next){
+// 반복 일정은 놓은 뒤 한 번 범위를 묻는다(anchor 옆, 취소 = 옮기지 않음). scope를 받으면 묻지 않는다.
+// 결과: {status:'saved',event,recurring,scope,undo} | 'cancelled' | 'gone' | 'changed' | 'busy' | 'rejected' | 'unknown' | 'stale', text = 화면 안내.
+async function ciSaveMoved(eventId,calendarId,expected,next,{anchor=null,scope=null}={}){
   const rt=ciRuntime(),owner=rt.session.read()?.user?.id,epoch=rt.session.epoch(),key=ciUncertainKey(eventId,calendarId);
   const alive=()=>owner===ciRuntime().session.read()?.user?.id&&epoch===ciRuntime().session.epoch();
   if(!owner)return {status:'rejected',text:'로그인이 풀려 옮기지 않았어요.'};
@@ -269,7 +295,7 @@ async function ciSaveMoved(eventId,calendarId,expected,next){
   // 결과를 모르는 앞선 저장: 캘린더 이동이 섞였으면 수정 창의 위치 확인에 맡기고, 시간만이면 아래에서 Google을 먼저 읽어 끌기 전 시간과 비교한다.
   if(ciUncertain.get(key)?.target)return {status:'busy',text:'앞선 저장 결과를 확인하지 못한 일정이라 옮기지 않았어요. 일정을 열어 확인해 주세요.'};
   const r={};r.done=new Promise(resolve=>{r.finish=resolve});ciPendingWrites.set(key,r);
-  let dispatched=false;
+  let dispatched=false,moveKey='';
   try{
     if(window.KPTUCalendarPersistence?.fromCopy?.()){const seen=await window.KPTUCalendarPersistence.confirm(eventId,calendarId).catch(()=>'unknown');if(!alive())return {status:'stale'};if(seen==='gone')return {status:'gone',text:'삭제된 항목입니다. 다른 곳에서 삭제돼 목록에서 뺐습니다.'}}
     let fresh;
@@ -278,18 +304,25 @@ async function ciSaveMoved(eventId,calendarId,expected,next){
     if(fresh?.id!==eventId)throw new Error('Google 일정을 확인하지 못했어요.');
     if(!ciSameTimes(fresh,expected))return {status:'changed',text:'다른 곳에서 시간이 바뀐 일정이라 옮기지 않았어요. 최신 시간으로 다시 불러옵니다.'};
     const body=updateBody({...fresh,calendarId},next);
-    dispatched=true;ciUncertain.set(key,{source:calendarId,target:null});
+    if(ciWhole(fresh)){
+      if(!scope){scope=await (await ciRepeatLoad()).askScope(anchor?.isConnected?anchor:document.activeElement,{});if(!alive())return {status:'stale'};if(!scope)return {status:'cancelled'}}
+      moveKey=(await ciRepeatLoad()).scopeForMove({fresh,next,scope,body,ids:ciMoveIds});
+    }else scope=null;
+    const whole=!!scope&&scope!=='this';
+    dispatched=true;if(!whole)ciUncertain.set(key,{source:calendarId,target:null});
     const result=await ciGoogleCall('',{method:'POST',body,expectedSessionEpoch:epoch});
     if(!alive())return {status:'stale'};
-    if(result?.ok!==true||result.event?.id!==eventId||result.event.calendarId!==calendarId)throw new Error('일정 저장 결과를 확인하지 못했어요.');
-    ciUncertain.delete(key);window.KPTUCalendarPersistence?.put?.(result.event,calendarId);void syncEventCopy(result.event).catch(()=>{});
+    if(result?.partial_failure){window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()?.catch?.(()=>{});return {status:'rejected',text:result.message||'옮기지 못했어요.'}}
+    if(result?.ok!==true||typeof result.event?.id!=='string'||(!whole&&result.event.id!==eventId)||result.event.calendarId!==calendarId)throw new Error('일정 저장 결과를 확인하지 못했어요.');
+    ciUncertain.delete(key);if(result.event.id===eventId)window.KPTUCalendarPersistence?.put?.(result.event,calendarId);else window.KPTUCalendarPersistence?.forget?.(eventId,calendarId);void syncEventCopy(result.event).catch(()=>{});
     window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()?.catch?.(()=>{});
-    return {status:'saved',event:result.event,recurring:!!fresh.recurring};
+    if(moveKey)ciMoveIds.delete(moveKey);
+    return {status:'saved',event:result.event,recurring:!!fresh.recurring,scope,undo:result.undo||null,epoch};
   }catch(e){
     if(!alive())return {status:'stale'};
     const f=googleSaveFailure(e);logSaveDetail(f.detail);
-    if(dispatched&&f.kind==='rejected')ciUncertain.delete(key);
-    return f.kind==='rejected'?{status:'rejected',text:'옮기지 못했어요. 일정은 그대로입니다.'}:{status:'unknown',text:'저장 결과를 확인하지 못했어요. 달력을 다시 불러와 실제 시간을 보여 드립니다.'};
+    if(dispatched&&f.kind==='rejected'){ciUncertain.delete(key);if(moveKey)ciMoveIds.delete(moveKey)}
+    return f.kind==='rejected'?{status:'rejected',text:/바뀐 일정|옮길 수 없어요|수정할 수|선택해 주세요/.test(f.detail)?f.detail:'옮기지 못했어요. 일정은 그대로입니다.'}:{status:'unknown',text:'저장 결과를 확인하지 못했어요. 달력을 다시 불러와 실제 시간을 보여 드립니다.'};
   }finally{if(ciPendingWrites.get(key)===r)ciPendingWrites.delete(key);r.finish()}
 }
 // V91-CD1 Ctrl+끌기 = 복사: 놓은 자리에 같은 내용의 새 일정을 일정 만들기(create-event)로 만든다. 원래 일정은 쓰지 않는다(잠금·결과 모름 표시도 원래 일정 것은 건드리지 않음).
@@ -329,16 +362,7 @@ async function ciRemoveCopy(eventId,calendarId,epoch=null){
 function ciFocusOrgs(){const box=document.querySelector('#soGoogleEditOrganizations');if(!box)return;box.scrollIntoView?.({block:'nearest'});(box.querySelector('input:not(:disabled)')||box.querySelector('button:not(:disabled)'))?.focus?.({preventScroll:true})}
 // 주간 점검 12/13 4번(요청 4386 D): 메뉴 [삭제]·목록 밀기 [삭제]는 수정 창을 열지 않고, 누른 일정 자리 옆에서 한 번 묻고 지운다(창 안 [삭제]와 같은 서버 길·같은 뒤처리).
 // anchor = 메뉴를 연 일정(막대·줄). 그날 창 안 줄이면 그날 창은 그대로 두고 그 자리에서 묻는다.
-async function ciDeleteAt(eventId,calendarId,anchor){
-  const at=anchor?.isConnected&&anchor.getClientRects().length?anchor:document.activeElement;
-  if(!(await askConfirm(at,{text:'이 Google 일정을 삭제할까요?',ok:'삭제',danger:true})))return false;
-  try{
-    await ciGoogleCall('',{method:'POST',body:{action:'delete-event',calendar_id:calendarId,event_id:eventId}});
-    window.KPTUCalendarDayOverflow?.renew?.();window.KPTUCalendarPersistence?.forget?.(eventId,calendarId);void dropEventPlan(eventId).catch(()=>{});
-    if(ciGoogleCurrent?.id===eventId){ciGoogleOpenSeq++;ciGoogleCurrent=null;ciClose('#ciGoogleModal')}
-    await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.();ciToast('Google 일정을 삭제했습니다.');return true;
-  }catch(e){ciToast(e?.message||String(e));return false}
-}
+const ciDeleteAt=(eventId,calendarId,anchor)=>ciRepeatLoad().then(m=>m.removeAt({eventId,calendarId,anchor,call:ciGoogleCall,toast:ciToast,epoch:()=>ciRuntime().session.epoch(),opened:()=>ciGoogleOpenSeq,find:()=>ciGoogleCurrent?.id===eventId?ciGoogleCurrent:ciFindEvent(eventId,calendarId),check:ciRemoved,dropPlan:dropEventPlan,shut:()=>{if(ciGoogleCurrent?.id===eventId){ciGoogleOpenSeq++;ciGoogleCurrent=null;ciClose('#ciGoogleModal')}},done:ciDone})).catch(()=>{ciToast('불러오지 못했어요');return false});
 async function ciActOn(eventId,calendarId,what,{anchor=null}={}){
   if(!eventId)return;
   if(what==='delete')return ciDeleteAt(String(eventId),calendarId||'primary',anchor);
@@ -349,7 +373,7 @@ async function ciActOn(eventId,calendarId,what,{anchor=null}={}){
   else if(what==='report')await ciLeaveReport();
 }
 // history: 연결 줄에서 연 창은 PC에서도 뒤로 한 번 = 닫기(LINK, 요청 4325). 달력에서 여는 창은 지금처럼.
-window.KPTUCalendarEvents={open:(eventId,calendarId,{history=false}={})=>{if(eventId)ciCloseDay(()=>{ciInject();const m=document.querySelector('#ciGoogleModal');if(history)m.dataset.kptuHistoryAll='1';else if(!m.kptuStep)delete m.dataset.kptuHistoryAll;ciOpenGoogle(String(eventId),calendarId||'primary')})},act:ciActOn,saveMove:ciSaveMoved,saveCopy:ciSaveCopy,removeCopy:ciRemoveCopy,toast:ciToast,createSlot:ciCreateSlot,slotFor:ciSlotFor,planOf:ciPlanOf,setPlan:ciSetPlan};
+window.KPTUCalendarEvents={open:(eventId,calendarId,{history=false}={})=>{if(eventId)ciCloseDay(()=>{ciInject();const m=document.querySelector('#ciGoogleModal');if(history)m.dataset.kptuHistoryAll='1';else if(!m.kptuStep)delete m.dataset.kptuHistoryAll;ciOpenGoogle(String(eventId),calendarId||'primary')})},act:ciActOn,saveMove:ciSaveMoved,undoSeries:ciUndoSeries,saveCopy:ciSaveCopy,removeCopy:ciRemoveCopy,toast:ciToast,createSlot:ciCreateSlot,slotFor:ciSlotFor,planOf:ciPlanOf,setPlan:ciSetPlan};
 // BIZ-보고할일정: 메뉴가 누른 자리에서 바로 열리도록 '보고할 일정' 줄을 미리 읽어 둔다(표가 없는 서버면 없음으로 끝난다).
 void loadReportPlans().catch(()=>{});
 window.__KPTU_CALENDAR_INTERACTIONS_READY__=Promise.resolve(true);

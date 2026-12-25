@@ -9,16 +9,15 @@
 
 // feature: 운영자 기능 키(서버 허용 표 app_operator_features, app_my_features 답). 이 키가 없는 계정은 메뉴 목록에서 뺀다(withFeatures, 숨김이 아니라 빼기 —
 //   데이터는 서버가 같은 표로 거절한다). MULTI-처음쓰는사람 ④, 설계 docs/design/new-user-start.md 2-1.
-// view: 라우터 화면 이름(없으면 note처럼 정리함 노트 쪽). group: 이 메뉴가 대표하는 화면들(일정 = 달력·할 일·하루 기록·돌아보기).
+// view: 라우터 화면 이름(없으면 note처럼 정리함 노트 쪽). group: 이 메뉴가 대표하는 화면들(일정 = 달력·할 일). 하루 기록·돌아보기는 [생활]과 [일정] 두 칸의 sub에 있고 어느 한 칸에만 선다(DAY_VIEWS·dayHome).
+// LIFE-하루기록(요청 5219번, 2026-12-25 사용자 결정): [생활] 칸이 보이는 작업공간은 [하루 기록][돌아보기]가 [생활] 안 [마음챙김] 바로 앞, [생활]이 없거나 숨긴 사람은 전처럼 [일정] 안.
 // HOME-업무일지홈: [홈]은 업무일지 화면이다(라우터 이름 home, 옛 이름 journal은 라우터 별칭). 그래서 [일정] 묶음에 업무일지가 없다.
-// icon: 24칸 선 그림 한 줄(폰 하단바·[메뉴] 창이 같이 쓴다). pc: PC 왼쪽 메뉴에서 이 항목 밑에 같이 따라오는 작은 메뉴 이름.
+// icon: 24칸 선 그림 한 줄(폰 하단바·[메뉴] 창이 같이 쓴다).
 // APP-올인원다이어리 단계 2: 노조 색 메뉴 이름은 얼굴 단어표(app/brand/brand.mjs)를 거쳤다. NAV-조직사업합침(2026-11-28)으로 그런 메뉴가 없어져
 // 이 표는 얼굴 단어표를 부르지 않는다(메뉴 이름은 모두 글자 그대로, 고칠 수 있는 이름은 큰 탭 쪽 custom-words-model.mjs).
 // NAV-파일·읽기합침(2026-11-28 19:54·19:55, 2026-11-29 07:21·07:22 사용자 결정): 메뉴 칸을 합쳤다.
 // - [파일] 한 칸 아래 하위 줄 [업무 자료](옛 [자료실], 라우터 library). [파일]을 누르면 파일 화면.
 // - [읽기] 한 칸(id read) 아래 하위 줄 [읽을 거리](outside)·[추천](recs, READ-추천 ③ — 읽을 거리와 같은 기능 키)·[저장한 글](reading)·[아스날](arsenal). [읽기]를 누르면 보이는 첫 하위 화면(viewOf).
-// NAV-파일안브리핑(2026-11-29 20:24 사용자 결정 "브리핑룸도 걍 파일 안에 옮겨요"): [브리핑 룸]은 메뉴 칸이 아니라 [파일] 아래 하위 줄이었다(뒤에 [자료 요약]).
-//   V93-FT1(2026-12-09 사용자 결정)로 그 하위 줄도 없앴다. 옛 brief 칸은 OLD_IDS가 files로 읽는다(저장값은 손대지 않음).
 // - [통화]·[텔레그램 소식]은 메뉴 칸도 계정 메뉴 줄도 아니다. 내 프로필 화면 안 묶음 '소식'의 줄이다(PROFILE_VIEWS, profile-settings.js가 그린다 —
 //   NAV-프로필안수집, 2026-11-29 19:59 사용자 "통화 텔레그램 소식은 아예 내 프로필을 누르면 나오게 하라는 말").
 // sub: 하위 줄(PC 왼쪽 메뉴의 .nav-sub · 폰은 그 화면 맨 위 하위 탭 줄 menu-sub-tabs.js). feature가 있는 하위 줄은 서버 허용 표에 그 키가 있을 때만
@@ -35,15 +34,16 @@
 // OPS-생활주간운영자만(요청 4882번): 생활·주간 보고의 운영자 기능 키(서버 허용 표 app_operator_features 검사 제약과 같은 글자). 화면·서버가 이 이름 하나로 본다.
 import {FULL_APP, hasKey} from './full-app.mjs'; // 이용자 기능 줄이기(이슈 5071): 드라이브·사진·돌아보기 줄은 전체 기능(full_app)만
 export const LIFE_FEATURE = 'life';
-// MIND-TAB(이슈 5071번 새 기능은 전체 기능 작업공간 전용): [생활] 아래 [마음챙김] 줄의 기능 키. 서버 정책(migration 20261226130000)·view-loader.js VIEW_FEATURES·mind-model.mjs MIND_FEATURE와 같은 글자.
+// 이슈 5071번: 새 기능은 전체 기능 작업공간 전용 — [생활] 아래 [마음챙김]·[경조사]·[준비] 줄의 기능 키(서버 정책·view-loader.js VIEW_FEATURES·각 화면 model과 같은 글자).
 export const MIND_FEATURE = 'full_app';
-// OCCASIONS(이슈 5071번 새 기능은 전체 기능 작업공간 전용): [생활] 아래 [경조사] 줄의 기능 키. 서버 정책(migration 20261226160000)·view-loader.js VIEW_FEATURES·occasion-model.mjs OCCASION_FEATURE와 같은 글자.
 export const OCCASION_FEATURE = 'full_app';
 export const WEEKLY_FEATURE = 'weekly_report';
-// GOALS-TAB(이슈 #5071 새 기능은 전체 기능 작업공간 전용): [생활] 하위 줄 [준비]는 허용 키 full_app이 있는 작업공간에만 있다(자료는 서버가 같은 키로 거절).
 export const FULL_FEATURE = 'full_app';
 const ICON = Object.freeze({
   files: 'M3 6h7l2 2h9v11H3zM3 10h18',
+  tasks: 'M4 6.5 5.5 8 8 5M11 7h9M4 12.5 5.5 14 8 11M11 13h9M11 19h9M4.5 19h3',
+  diary: 'M5 5a2 2 0 0 1 2-2h11v15H7a2 2 0 0 0-2 2zM5 20a2 2 0 0 0 2 1h11v-3M9 7h5',
+  review: 'M5 4v5h5M5.6 9A8 8 0 1 1 4 13.5M12 9v4.5l3 2',
   // LIFE-L1: [생활] 칸과 하위 줄(습관·옷장·식물)
   life: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
   habits: 'M5 12l4 4 10-10M5 20h14',
@@ -75,6 +75,12 @@ const ICON = Object.freeze({
 // short: 좁은 폭에서 한 줄에 안 들어갈 때만 쓰는 짧은 이름(FILES-머리한줄 — 읽기 이름은 늘 긴 이름, menu-sub-tabs.js가 폭을 재어 고른다).
 // wordSlot: 이름을 word(이름, 자리)로 그리는 줄(사람이 고친 이름 칸이 있는 줄 — [조직·사업]의 '조직 관리#tab'·'사업 관리#tab', custom-words-model.mjs).
 const sub = (view, label, feature, short, wordSlot) => Object.freeze({view, label, icon: ICON[view], ...(feature ? {feature} : {}), ...(short ? {short} : {}), ...(wordSlot ? {wordSlot} : {})});
+// LIFE-하루기록(요청 5219번): 두 칸의 sub에 같이 드는 줄. 이 줄이 서는 칸은 dayHome 한 곳이 정하고 다른 칸의 목록에서는 빠진다(두 번 나오지 않는다).
+const DAY_SUBS = Object.freeze([sub('diary', '하루 기록'), sub('review', '돌아보기', FULL_FEATURE)]);
+export const DAY_VIEWS = Object.freeze(DAY_SUBS.map(s => s.view));
+/** 하루 기록·돌아보기가 서는 칸: [생활]이 있고 숨기지 않았으면 'life', 아니면 'calendar'(숨긴 [생활]을 따라 두 화면까지 사라지지 않게). features null = 모름(있는 것으로 본다). */
+export const dayHome = (features = null, hidden = []) => hasKey(features, LIFE_FEATURE) && !hidden?.includes('life') ? 'life' : 'calendar';
+const standsIn = (id, view, home) => !DAY_VIEWS.includes(view) || id === home;
 // 보이는 줄(rows): id, 이름, 맡는 하위 화면들(views — 기능 키는 그 화면의 sub에서), 한 화면 안 보기(tab, 없으면 '').
 const row = (id, label, views, tab = '', icon = ICON[tab || views[0]]) => Object.freeze({id, label, views: Object.freeze(views), tab, icon});
 export const ITEMS = Object.freeze([
@@ -93,25 +99,20 @@ export const ITEMS = Object.freeze([
   // 저장된 메뉴 순서의 'basket'은 메뉴 이름이 아니다(normalizeLayout — 저장값은 손대지 않음): 하단바에 있었으면 그 자리에 다른 기본 하단바 칸이 서고(barFill), 다른 칸이면 버려진다.
   // S68-09 READ-읽을거리함: 저장한 글은 모든 사람. NEWS-운영자만(S63-03): 읽을 거리(id outside 시절)는 운영자 기능 키 'outside'. 주소 개편 ② E1: 아스날은 키 'arsenal'.
   // NAV-파일·읽기합침: 셋을 [읽기] 한 칸으로. 자리는 옛 저장한 글 자리(위 메뉴 맨 앞), 옛 reading·outside·news·arsenal 칸은 OLD_IDS가 read로 읽는다.
-  {id: 'calendar', label: '일정', view: 'calendar', group: ['calendar', 'tasks', 'diary', 'review'], icon: 'M5 5h14v16H5zM8 3v4m8-4v4M5 10h14', pc: ['tasks', 'diary', 'review']},
-  // MTG-프로젝트합치기 3단계: [프로젝트] 메뉴는 없다. 사업영역 관리 화면(라우터 이름 projects)은 사업 보고 ⋯ 안에서 열고, 하단바·왼쪽 메뉴에서는 사업 보고 칸이 그 화면을 맡는다.
+  {id: 'calendar', label: '일정', view: 'calendar', group: ['calendar', 'tasks', 'diary', 'review'], subDock: 'bottom', tabSwipe: false, icon: ICON.calendar,
+    // 폰 하위 줄은 하단바 바로 위(옛 '일정 보기 전환' 줄 자리), 좌우 밀기로는 옮기지 않는다(전과 같음 — 달력은 밀기가 달 넘기기).
+    sub: Object.freeze([sub('calendar', '달력'), sub('tasks', '할 일'), ...DAY_SUBS])},
+  // 사업영역 관리 화면(라우터 이름 projects)은 메뉴 칸이 없고 [조직·사업] 칸이 맡는다.
   // FILES-클라우드탐색기 ④·S62-11: [파일](원드라이브·구글 드라이브 탐색기)은 모두에게 — 각자 자기 드라이브·자기 작업공간만(서버 cloud-files·RLS가 owner로 막음).
   // NAV-파일·읽기합침: 옛 [자료실]은 [파일] 아래 하위 줄 [업무 자료](라우터 library 그대로). 옛 library 칸은 OLD_IDS가 files로 읽는다(하단바 자리 그대로).
-  // V93-FT1(2026-12-09 사용자 결정 "자료요약 탭은 파일 메뉴 안에서 삭제", 요청 3879): 옛 [자료 요약] 하위 줄(노트 '자료 요약' 폴더로 가던 링크, 옛 브리핑 룸)은 없다.
-  //   옛 주소 ?view=brief는 [파일] 화면(라우터 별칭). 노트의 '자료 요약' 폴더·요약 노트·서버 자료는 그대로다(노트 화면 폴더 목록·자료 ⋯ [요약 ›]로 들어간다).
-  // V93-FT1 보강(2026-12-09 13:58 사용자 결정 "큰 메뉴랑 이름이 같아서 … '파일'은 '드라이브'로 바꿔서 넣어 / 파일 / * 드라이브 / * 업무자료"): [파일] 하위 줄은
-  //   [드라이브](라우터 files — 드라이브 파일 탐색 화면, 옛 하위 이름 '파일') · [업무 자료](library) 둘. 큰 메뉴 이름 '파일'은 그대로. firstSub라 칸을 누르면 첫 줄 [업무 자료](FILETAB 순서 바꿈)
-  //   (PC 왼쪽 메뉴는 [읽기]·[조직·사업]처럼 하위 줄에 머리와 같은 화면 줄, 폰 하단바 위 탭 줄도 이 두 줄 그대로). 사람이 고치는 이름 칸이 없는 글자라 서버 설정은 손대지 않는다.
+  // [파일] 하위 줄은 [업무 자료](library)·[드라이브](files)·[사진]. firstSub라 칸을 누르면 첫 줄 [업무 자료].
   // subDock: 폰·폴드(~760px)에서 이 칸 하위 탭 줄의 자리 — 'bottom'이면 하단바 바로 위 가운데 전환 줄(menu-sub-tabs.js, V93-FT1 — [조직·사업] 큰 탭 V90-TB1과 같은 자리),
   //   그 화면 머리 줄의 같은 줄 단추([data-sub-tabs-line])는 앱 머리 줄 제목 오른쪽(V90-TB1 [목록|전체 표]와 같은 자리)으로 올라간다. 없으면 지금처럼 칸 맨 위(화면 머리 줄 맨 앞).
   {id: 'files', label: '파일', view: 'files', firstSub: true, group: ['files', 'library', 'photos'], subDock: 'bottom', icon: ICON.files,
     sub: Object.freeze([sub('library', '업무 자료'), sub('files', '드라이브', FULL_APP), sub('photos', '사진', FULL_APP)])}, // V93-FT1: 짧은 이름 '업무'는 없앴다(하단바 위 줄은 폭이 넉넉해 늘 긴 이름)
   // NOTE-게시 ③(명진 11/24 21:41 "별도 메뉴에서 공유 페이지 삭제"): [공유 페이지] 메뉴·화면은 없다. 공유는 노트 ⋯ [공유 링크 만들기]로 하고,
   // 옛 주소 ?view=pages는 라우터 별칭으로 노트를 연다. 저장된 메뉴 순서의 'pages'는 모르는 이름이라 버려진다. 표·데이터·받는 화면(share/)은 그대로.
-  // NAV-조직사업합침(2026-11-28 사용자 결정 10:22~10:55): 옛 [조직 관리](team)·[사업 관리](meetings) 두 메뉴를 [조직·사업] 하나로 합쳤다.
-  // 안은 큰 탭 [조직 관리][사업 관리][주간 보고](org-biz-tabs.mjs). 누르면 늘 맨 앞 [조직 관리](view team), 묶음은 세 탭 화면 + 사업영역 관리 창.
-  // 이름은 모든 사람의 기본 '조직·사업'(WORK ON+ 기본 단어 '거래처'·'활동' 계열을 이 메뉴에는 쓰지 않음 — 얼굴 단어표를 거치지 않는 글자).
-  // id는 team 그대로라 저장된 메뉴 순서의 team 자리가 이어지고, 옛 meetings는 아래 OLD_IDS가 team으로 읽는다(둘 다 있으면 먼저 나온 자리).
+  // NAV-조직사업합침(2026-11-28 사용자 결정): 옛 [조직 관리](team)·[사업 관리](meetings)는 [조직·사업] 하나(이름은 얼굴 단어표를 거치지 않는 글자). id는 team 그대로이고 옛 meetings는 아래 OLD_IDS가 team으로 읽는다.
   // NAV-조직사업하위줄(사용자 요청 "pc화면에서 조직 사업도 조직 관리 / 사업 관리 / 주간 보고 다른데처럼 트리 메뉴 해줘"): 큰 탭 셋은 이 칸의 하위 줄(sub)이다 —
   // 큰 탭 목록의 원본은 여기 하나(org-biz-tabs.mjs TABS가 이 줄을 읽는다). PC는 왼쪽 메뉴 하위 줄(.nav-sub, topbar-actions.js), 폰·폴드는 칸 맨 위 큰 탭 줄
   // (ownTabs: 그 줄의 renderer는 org-biz-tabs.js — 짧은 이름·주간 보고 한 줄 머리·보기 메뉴를 그 줄이 맡아 menu-sub-tabs.js는 그리지 않는다).
@@ -124,17 +125,14 @@ export const ITEMS = Object.freeze([
   // 노트 화면 ⋯ [HWP 편집]과 업무 자료·파일의 한글 [편집]으로만 연다. 화면·주소 ?view=hwp는 그대로다.
   // 저장된 메뉴 순서의 'hwp'는 모르는 이름이라 버려진다(normalizeLayout — 저장값은 손대지 않음).
   // MULTI-처음쓰는사람 ④·LEDGER-화면에서빼기(2026-11-25): [원장] 메뉴·화면은 없다(옛 주소는 홈). 저장된 메뉴 순서의 'ledger'는 모르는 이름이라 버려진다.
-  // LIFE-L1(요청 4634번, 2026-12-17 사용자 결정 "생활 추천대로", docs/design/approved/life-tab.md): [생활] 한 칸 아래 하위 줄 [습관][옷장][식물].
+  // LIFE-L1(요청 4634번, 2026-12-17 사용자 결정 "생활 추천대로", docs/design/approved/life-tab.md): [생활] 한 칸 아래 하위 줄(sub).
   // 하위 탭 줄은 [파일]처럼 하단바 바로 위(subDock). 하단바는 9칸 그대로(일정 뒤) — 기본 구성에서 [생활]은 일정 바로 뒤.
   // OPS-생활주간운영자만(요청 4882번, 2026-12-21 사용자 결정 "생활 메뉴는 운영자 전용"): [생활] 칸과 하위 줄은 운영자 기능 키 life가 있는 작업공간에만 있다
   // (withFeatures가 목록에서 뺀다 — 숨김이 아니라 빼기). 주소 ?view=habits·wardrobe·plants는 view-loader.js VIEW_FEATURES가 홈으로, 옷장 표 서버(wardrobe-sheet)는 403으로 막는다.
-  {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants', 'mind', 'occasions', 'goals'], subDock: 'bottom', icon: ICON.life,
-    // MIND-TAB(2026-12-24 사용자 결정 A, docs/design/approved/mind-tab.md): [마음챙김]은 [생활] 안 한 칸(하단바는 9칸 그대로). 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
-    // 없으면 withFeatures가 목록에서 빼고, 주소 ?view=mind는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
-    // OCCASIONS(2026-12-24 사용자 결정 A, docs/design/approved/occasions.md): [경조사]는 [생활] 안 한 칸(하단바는 9칸 그대로). 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
-    // 없으면 withFeatures가 목록에서 빼고, 주소 ?view=occasions는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
-    // GOALS-TAB(사용자 결정 '생활 탭 안의 칸', docs/design/approved/goals-tab.md): [준비]는 생활 하위 줄 한 칸(하단바 칸은 늘지 않음). 키는 FULL_FEATURE.
-    sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), sub('mind', '마음챙김', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('goals', '준비', FULL_FEATURE)])}
+  {id: 'life', label: '생활', view: 'habits', firstSub: true, feature: LIFE_FEATURE, group: ['habits', 'wardrobe', 'plants', 'diary', 'review', 'mind', 'occasions', 'goals'], subDock: 'bottom', icon: ICON.life,
+    // [마음챙김]·[경조사]·[준비](사용자 결정, docs/design/approved/mind-tab.md·occasions.md·goals-tab.md): [생활] 안 칸이고 전체 기능 키(full_app)가 있는 작업공간에만 있다 —
+    // 없으면 withFeatures가 목록에서 빼고, 주소는 view-loader.js VIEW_FEATURES가 홈으로, 표 읽기·쓰기는 서버 정책이 거절한다.
+    sub: Object.freeze([sub('habits', '습관', LIFE_FEATURE), sub('wardrobe', '옷장', LIFE_FEATURE), sub('plants', '식물', LIFE_FEATURE), ...DAY_SUBS, sub('mind', '마음챙김', MIND_FEATURE), sub('occasions', '경조사', OCCASION_FEATURE), sub('goals', '준비', FULL_FEATURE)])}
 ].map(item => Object.freeze(item)));
 // 내 프로필 화면 안 묶음 '소식'의 줄로 옮긴 화면(NAV-파일·읽기합침 D → NAV-프로필안수집). 서버 허용 표의 키가 있는 사람에게만 줄이 있다(데이터는 서버가 같은 표로 거절).
 export const PROFILE_VIEWS = Object.freeze([
@@ -150,16 +148,10 @@ export const FIXED_ID = 'home';
 export const BAR_MAX = 5;
 // MENU-세칸(명진 요청 2026-10-30 10:19): 메뉴는 세 칸이다. bar = 폰 하단바, rest = 위 메뉴(폰 [메뉴] 창 · PC 왼쪽 위),
 // tail = 아래 붙는 메뉴(PC 왼쪽 맨 아래 · 폰 [메뉴] 창 맨 아래 선 아래). 어느 메뉴든 세 칸 사이를 옮길 수 있다.
-// MULTI-하단바기본노트(명진 결정 11/13 15:24, 설계 docs/design/new-user-start.md 2-1): 처음 하단바는 홈·노트·일정·조직 보고·사업 보고.
-// 빠진 잊지 말기는 위 메뉴 맨 앞. 저장된 순서(view_prefs.menu_layout)가 있는 사람은 기본값을 쓰지 않으므로 그대로다.
-// S68-37(명진 11/23 08:00·08:01 "자료실 사진"): 처음 하단바는 홈·노트·일정·자료실·사진. 빠진 조직 관리·사업 관리(얼굴 단어표 이름)는
-// 위 메뉴 잊지 말기·읽을 거리 다음. 저장된 순서가 있는 사람(운영자 포함)은 그대로다.
+// 저장된 순서(view_prefs.menu_layout)가 있는 사람은 기본값을 쓰지 않는다.
 // NAV-파일·읽기합침: 하단바의 [자료실] 자리는 [파일](하위 업무 자료). 위 메뉴의 저장한 글 자리는 [읽기], 옛 [파일]·[읽을 거리] 칸은 합쳐져 없다.
 // 아래 칸(통화·텔레그램 소식·아스날)은 비었다 — 통화·텔레그램은 내 프로필 화면 안, 아스날은 [읽기] 안.
 export const DEFAULT_BAR = Object.freeze(['home', 'note', 'calendar', 'life', 'files']); // LIFE-L1: [생활]이 일정 뒤 하단바 칸, [사진]은 위 메뉴 첫 칸으로 — 폰·PC 순서(홈·노트·일정·생활·파일·사진·읽기·조직·사업)는 그대로 9칸
-// NAV-조직사업합침: 위 메뉴의 [조직 관리]·[사업 관리] 두 칸 자리는 [조직·사업] 한 칸(team)이다.
-// NAV-파일안브리핑: 위 메뉴 끝의 [브리핑 룸] 칸은 [파일] 안으로 들어가 없다.
-// NAV-잊지말기메뉴뺌: 위 메뉴 맨 앞이던 잊지 말기는 메뉴에서 빠졌다.
 export const DEFAULT_REST = Object.freeze(['team']); // MENU125: [사진]은 [파일] 안, [읽기]는 [노트] 안 — 처음 구성은 홈·노트·일정·생활·파일·조직·사업 6칸
 export const DEFAULT_TAIL = Object.freeze([]);
 // 저장된 순서에 빠진 항목을 끼워 넣을 자리의 기준(placeMissing). S68-37 전 기본 위 메뉴 순서 그대로 둔다:
@@ -181,7 +173,8 @@ export const itemOf = id => KNOWN.get(id) || null;
 export const labelOf = id => KNOWN.get(id)?.label || '';
 // 하위 줄·내 프로필 줄 화면(메뉴 칸이 아닌 화면): 라우터 화면 이름 → {view, label, icon, feature?, parent?}. 쓰는 법·잠금 줄·머리 이름이 읽는다.
 const SUB_VIEWS = new Map([
-  ...ITEMS.flatMap(item => (item.sub || []).map(s => [s.view, Object.freeze({...s, parent: item.id})])),
+  // 칸 머리와 같은 화면인 줄([일정]의 [달력])은 화면 이름이 메뉴 이름 그대로라 뺀다(firstSub 칸은 줄 이름이 화면 이름).
+  ...ITEMS.flatMap(item => (item.sub || []).filter(s => item.firstSub || s.view !== item.view).map(s => [s.view, Object.freeze({...s, parent: item.id})])),
   ...PROFILE_VIEWS.map(v => [v.view, Object.freeze({...v, parent: null})])
 ]);
 export const viewInfo = view => SUB_VIEWS.get(view) || null;
@@ -192,15 +185,19 @@ export const iconOfView = view => SUB_VIEWS.get(view)?.icon || ITEMS.find(item =
 /** 화면 이름 → 그 화면을 맡는 기능 키(서버 허용 표, 없으면 null). */
 export const featureOfView = view => SUB_VIEWS.get(view)?.feature || null;
 const allowed = (entry, features) => !entry.feature || hasKey(features, entry.feature);
-/** 메뉴 칸의 하위 줄 목록. features가 목록이 아니면(서버 답 전) 빼지 않는다 — 운영자 화면이 답을 기다리는 동안 줄이 빠졌다 생기지 않게. */
-export const subsOf = (id, features = null) => (KNOWN.get(id)?.sub || []).filter(s => allowed(s, features));
+/** 메뉴 칸의 하위 줄 목록. hidden = 숨긴 메뉴(하루 기록·돌아보기의 자리, dayHome). features가 목록이 아니면(서버 답 전) 빼지 않는다 — 운영자 화면이 답을 기다리는 동안 줄이 빠졌다 생기지 않게. */
+export const subsOf = (id, features = null, hidden = []) => (KNOWN.get(id)?.sub || []).filter(s => allowed(s, features) && standsIn(id, s.view, dayHome(features, hidden)));
+/** 메뉴 칸이 대표하는 화면들(메뉴 켜짐 표시). home = 하루 기록·돌아보기가 서는 칸. */
+export const groupViews = (id, home = dayHome()) => { const item = KNOWN.get(id); return (item?.group || [item?.view]).filter(v => v && standsIn(id, v, home)); };
+/** 화면 이름 → 그 화면이 하위 줄로 서 있는 메뉴 칸 id(없으면 null). layout = withFeatures의 답(없으면 기능을 모르는 처음 모양). */
+export const menuOfView = (view, layout = null) => ITEMS.find(item => (layout?.subs?.[item.id] || subsOf(item.id).map(s => s.view)).includes(view))?.id || null;
 /** 메뉴 칸의 보이는 줄 목록(PC 왼쪽 하위 줄·[읽기] 아래 막대가 같이 읽는다). rows가 없는 칸은 하위 화면 하나가 줄 하나.
  * 줄: {id, label, view(누르면 여는 화면 = 맡는 화면 중 이 사람에게 있는 첫 화면), views(이 사람에게 있는 맡는 화면들), tab, icon, short?, wordSlot?, feature?}.
  * 맡는 화면이 하나도 없는 줄(운영자 기능이 없는 사람의 '읽을 거리')은 빠진다. features null = 모름(빼지 않음). */
-export function navRowsOf(id, features = null) {
+export function navRowsOf(id, features = null, hidden = []) {
   const item = KNOWN.get(id);
   if (!item) return [];
-  const subs = subsOf(id, features);
+  const subs = subsOf(id, features, hidden);
   if (!item.rows) return subs.map(s => Object.freeze({...s, id: s.view, views: Object.freeze([s.view]), tab: ''}));
   const have = new Set(subs.map(s => s.view));
   return item.rows.map(r => ({...r, views: Object.freeze(r.views.filter(v => have.has(v)))})).filter(r => r.views.length).map(r => Object.freeze({...r, view: r.views[0]}));
@@ -302,10 +299,10 @@ export function normalizeLayout(raw) {
 // 운영자(명진) 화면이 답을 기다리는 동안 메뉴가 빠졌다 다시 생기지 않게. 뺀 이름은 off에 담는다(저장값에는 손대지 않음).
 export function withFeatures(layout, features) {
   const base = normalizeLayout(layout);
-  // subs: 하위 줄이 있는 칸 → 보이는 하위 화면 이름들, views: 칸 → 누르면 여는 화면(viewOf). trimmed: 하위 줄이 하나라도 빠졌나(처음 모양과 다름).
-  const subs = Object.fromEntries(ITEMS.filter(item => item.sub).map(item => [item.id, subsOf(item.id, features).map(s => s.view)]));
+  // subs: 하위 줄이 있는 칸 → 보이는 하위 화면 이름들, views: 칸 → 누르면 여는 화면(viewOf). trimmed: 하위 줄이 처음 모양(index.html = 기능을 다 가진 기본 구성)과 다른가.
+  const subs = Object.fromEntries(ITEMS.filter(item => item.sub).map(item => [item.id, subsOf(item.id, features, base.hidden).map(s => s.view)]));
   const views = Object.fromEntries(ITEMS.filter(item => item.sub).map(item => [item.id, viewOf(item.id, features)]));
-  const trimmed = ITEMS.some(item => item.sub && subs[item.id].length !== item.sub.length);
+  const trimmed = ITEMS.some(item => item.sub && subs[item.id].join() !== subsOf(item.id).map(s => s.view).join());
   if (!Array.isArray(features)) return {...base, off: [], subs, views, trimmed};
   const have = new Set(features), keep = id => { const f = KNOWN.get(id)?.feature; return !f || have.has(f); };
   const off = ITEMS.map(item => item.id).filter(id => !keep(id));
@@ -392,7 +389,8 @@ export function pcMoveFor(layout, id, slot) {
   return a === 'rest' ? after('rest', prev) : before('rest', next);
 }
 // 폰 하단바에서 이 화면이 어느 칸의 것인가. 칸 이름은 항목 id. 하단바에 없는 화면은 null([메뉴] 칸이 지금 화면).
-export const barItemForView = (layout, view, noteMode = false) => barItemIn(normalizeLayout(layout).bar, view, noteMode);
+const homeOf = (layout, base = normalizeLayout(layout)) => (layout?.off?.includes('life') || base.hidden.includes('life') ? 'calendar' : 'life');
+export const barItemForView = (layout, view, noteMode = false) => barItemIn(normalizeLayout(layout).bar, view, noteMode, homeOf(layout));
 // MENU-폰막대(요청 4123번, 2026-12-11 사용자 "폰화면 메뉴를 폴드 펼침 처럼 바꿔줘 파일 읽기도 저기 아래 넣어주고"): 폰 하단바(접은 폰·펼친 폴드, ~760px)는
 // 숨긴 메뉴를 뺀 모든 메뉴다 — 순서는 메뉴 수정의 사용자 순서(하단바 칸 → 위 메뉴 → 아래 붙는 메뉴, PC 왼쪽 메뉴와 같은 순서) 그대로.
 // 옛 FBB1(펼친 폴드만 +2칸)을 이 규칙이 대신한다. 저장 칸은 새로 만들지 않는다(bar·BAR_MAX 그대로 — 서버 검사 bar ≤ 6을 건드리지 않음).
@@ -403,19 +401,20 @@ export function phoneSplit(layout, wide = false) { // eslint-disable-line no-unu
   return {bar: [...bar, ...rest, ...tail], rest: [], tail: [], fromRest: rest.length, fromTail: tail.length};
 }
 // 하단바 칸 목록(그려진 그대로, 펼친 폴드면 +2 포함)에서 이 화면이 어느 칸의 것인가.
-export function barItemIn(bar, view, noteMode = false) {
+// home을 안 주면 그려진 하단바(숨긴 메뉴 뺀 모든 메뉴)에 [생활]이 있는지로 안다.
+export function barItemIn(bar, view, noteMode = false, home = bar.includes('life') ? 'life' : 'calendar') {
   if (noteMode) return bar.includes('note') ? 'note' : null;
   for (const id of bar) {
     const item = KNOWN.get(id);
     if (!item) continue;
     if (id === 'note') { if (item.group?.includes(view)) return id; continue; } // MENU125: 읽기 화면은 [노트] 칸의 것
 
-    if (item.view === view || item.group?.includes(view)) return id;
+    if (item.view === view || groupViews(id, home).includes(view)) return id;
   }
   return null;
 }
 // 하단바에 칸이 없어 [메뉴] 칸이 지금 화면이 되는 화면 이름들.
 export function menuSheetViews(layout) {
-  const bar = new Set(normalizeLayout(layout).bar);
-  return ITEMS.filter(item => !bar.has(item.id) && (item.view || item.group)).flatMap(item => item.group || [item.view]);
+  const bar = new Set(normalizeLayout(layout).bar), home = homeOf(layout);
+  return ITEMS.filter(item => !bar.has(item.id) && (item.view || item.group)).flatMap(item => groupViews(item.id, home));
 }

@@ -97,9 +97,12 @@ on:
       - 'tests/wardrobe-sheet-requests.test.mjs'
       - 'tests/wardrobe-outfit-model.test.mjs'
       - 'tests/wardrobe-weather-pick.test.mjs'
+      - 'tests/wardrobe-style-model.test.mjs'
       - 'tests/wardrobe-lay-model.test.mjs'
       - 'tests/wardrobe-worn-model.test.mjs'
       - 'tests/wardrobe-shot-model.test.mjs'
+      - 'tests/wardrobe-color-model.test.mjs'
+      - 'tests/wardrobe-looks-model.test.mjs'
       - 'tests/wardrobe-worn-clip.test.mjs'
       - 'tests/wardrobe-cutout.test.mjs'
       - 'tests/life-folders.test.mjs'
@@ -423,6 +426,8 @@ on:
       - 'tests/news-feed-plan-order.test.mjs'
       - 'tests/news-topic-retention.test.mjs'
       - 'tests/news-topic-retention-more.test.mjs'
+      - 'tests/news-topic-retention-style.test.mjs'
+      - 'tests/style-read.test.mjs'
       - 'tests/news-topic-regions.test.mjs'
       - 'tests/news-feed-default-on.test.mjs'
       - 'tests/news-more-sources.test.mjs'
@@ -586,9 +591,12 @@ on:
       - 'tests/wardrobe-sheet-requests.test.mjs'
       - 'tests/wardrobe-outfit-model.test.mjs'
       - 'tests/wardrobe-weather-pick.test.mjs'
+      - 'tests/wardrobe-style-model.test.mjs'
       - 'tests/wardrobe-lay-model.test.mjs'
       - 'tests/wardrobe-worn-model.test.mjs'
       - 'tests/wardrobe-shot-model.test.mjs'
+      - 'tests/wardrobe-color-model.test.mjs'
+      - 'tests/wardrobe-looks-model.test.mjs'
       - 'tests/wardrobe-worn-clip.test.mjs'
       - 'tests/wardrobe-cutout.test.mjs'
       - 'tests/life-folders.test.mjs'
@@ -903,6 +911,8 @@ on:
       - 'tests/news-feed-plan-order.test.mjs'
       - 'tests/news-topic-retention.test.mjs'
       - 'tests/news-topic-retention-more.test.mjs'
+      - 'tests/news-topic-retention-style.test.mjs'
+      - 'tests/style-read.test.mjs'
       - 'tests/news-topic-regions.test.mjs'
       - 'tests/news-feed-default-on.test.mjs'
       - 'tests/news-more-sources.test.mjs'
@@ -1294,7 +1304,7 @@ jobs:
       - name: Check news daily limits count only what a person used (S69-72 등록)
         run: node --test tests/news-limit-count.test.mjs
       - name: Check outside statements and news clipping models (S47-9·S47-48 등록)
-        run: node --test tests/feed-old-tables-stop.test.mjs tests/outside-statements-model.test.mjs tests/news-clipping-model.test.mjs tests/news-feed-script.test.mjs tests/news-backfill-script.test.mjs tests/news-feed-date-source.test.mjs tests/news-feed-text.test.mjs tests/news-feed-keyword-take.test.mjs tests/news-feed-keyword-scan.test.mjs tests/news-rank.test.mjs tests/news-rank-fill.test.mjs tests/news-feed-keep-hours.test.mjs tests/news-feed-plan-order.test.mjs tests/news-topic-retention.test.mjs tests/news-topic-retention-more.test.mjs tests/news-topic-regions.test.mjs tests/news-feed-default-on.test.mjs tests/news-more-sources.test.mjs tests/news-reading-curation.test.mjs tests/outside-search-model.test.mjs tests/feed-shared-model.test.mjs tests/now-model.test.mjs tests/now-media-remove.test.mjs tests/now-hidden-model.test.mjs tests/news-colors.test.mjs tests/news-name.test.mjs tests/news-fold.test.mjs tests/news-find-model.test.mjs tests/text-highlights-model.test.mjs tests/body-edit-model.test.mjs tests/body-edit-doc.test.mjs tests/select-bar-place-model.test.mjs tests/text-size-model.test.mjs tests/name-order.test.mjs tests/picker-panes.test.mjs
+        run: node --test tests/feed-old-tables-stop.test.mjs tests/outside-statements-model.test.mjs tests/news-clipping-model.test.mjs tests/news-feed-script.test.mjs tests/news-backfill-script.test.mjs tests/news-feed-date-source.test.mjs tests/news-feed-text.test.mjs tests/news-feed-keyword-take.test.mjs tests/news-feed-keyword-scan.test.mjs tests/news-rank.test.mjs tests/news-rank-fill.test.mjs tests/news-feed-keep-hours.test.mjs tests/news-feed-plan-order.test.mjs tests/news-topic-retention.test.mjs tests/news-topic-retention-more.test.mjs tests/news-topic-retention-style.test.mjs tests/style-read.test.mjs tests/news-topic-regions.test.mjs tests/news-feed-default-on.test.mjs tests/news-more-sources.test.mjs tests/news-reading-curation.test.mjs tests/outside-search-model.test.mjs tests/feed-shared-model.test.mjs tests/now-model.test.mjs tests/now-media-remove.test.mjs tests/now-hidden-model.test.mjs tests/news-colors.test.mjs tests/news-name.test.mjs tests/news-fold.test.mjs tests/news-find-model.test.mjs tests/text-highlights-model.test.mjs tests/body-edit-model.test.mjs tests/body-edit-doc.test.mjs tests/select-bar-place-model.test.mjs tests/text-size-model.test.mjs tests/name-order.test.mjs tests/picker-panes.test.mjs
       - name: Check reading recommend DB shape and app_now_interests readers (S73-147 READ-추천 ①)
         run: node --test tests/read-recs-schema.test.mjs
       - name: Check cloud files explorer model (FILES-클라우드탐색기 ④)
@@ -1344,6 +1354,9 @@ jobs:
       - name: Check forget-list past promises group model (요청 4890번 — 홈 약속 지남을 잊지 말기 안 '지난 약속'으로, 5줄·그 밖 n건·숫자에 안 셈)
         run: node --test tests/forget-promise-model.test.mjs
 
+      - name: Check promise history sheet model (약속 이력 한 장 요청 #4696 — 모르는 칸은 비움·안 지킴은 말한 기한만·복사 글에 통화·내부 없음)
+        run: node --test tests/promise-history-model.test.mjs
+
       - name: Check forget count counts only unseen rows (잊지 말기 숫자 새 것만 — 본 줄은 숫자에서 빠지고 새 줄·다시 떠오른 줄만 셈)
         run: node --test tests/forget-seen-model.test.mjs
 
@@ -1363,7 +1376,7 @@ jobs:
         run: node --test tests/review-day-model.test.mjs
 
       - name: Check repeat tracks model (HAB-홈 요청 4184 — due today n/m, streak, week counts, month grid, create form rules)
-        run: node --test tests/repeat-model.test.mjs tests/repeat-steps-model.test.mjs tests/repeat-runs-model.test.mjs
+        run: node --test tests/repeat-model.test.mjs tests/repeat-order.test.mjs tests/repeat-steps-model.test.mjs tests/repeat-runs-model.test.mjs
 
       - name: 습관 이름 바꾸기·본보기 시험 (요청 #4312)
         run: node --test tests/habit-words.test.mjs
@@ -1419,7 +1432,7 @@ jobs:
         run: node --test tests/mobile-tab-selection.test.mjs tests/menu-model.test.mjs tests/read-bar-model.test.mjs tests/fold-bottom-bar.test.mjs tests/blog-app-model.test.mjs tests/blog-store.test.mjs tests/org-biz-tabs.test.mjs tests/menu-home-prefs.test.mjs tests/record-backup-model.test.mjs tests/record-backup-restore.test.mjs tests/mcp-read-model.test.mjs tests/help-removed.test.mjs tests/app-download-guide-short.test.mjs tests/tg-send-model.test.mjs tests/tg-confirm-model.test.mjs tests/tg-contacts-model.test.mjs tests/note-six.test.mjs tests/tg-bot-settings.test.mjs tests/mind-model.test.mjs
 
       - name: Check basket data and sequential file uploads
-        run: node --test tests/basket-data.test.mjs tests/save-guard.test.mjs tests/note-day-value.test.mjs tests/note-props-model.test.mjs tests/fresh-name.test.mjs tests/note-prop-templates.test.mjs tests/note-wardrobe-model.test.mjs tests/wardrobe-sheet-model.test.mjs tests/wardrobe-sheet-requests.test.mjs tests/wardrobe-outfit-model.test.mjs tests/wardrobe-shot-model.test.mjs tests/wardrobe-weather-pick.test.mjs tests/wardrobe-worn-model.test.mjs tests/wardrobe-worn-clip.test.mjs tests/wardrobe-cutout.test.mjs tests/life-folders.test.mjs tests/life-plants-model.test.mjs tests/life-plant-info-model.test.mjs tests/life-plants-join.test.mjs tests/note-timeline-model.test.mjs tests/note-timeline-pieces.test.mjs tests/note-calendar-key.test.mjs tests/upload-done-model.test.mjs tests/upload-done-open.test.mjs tests/basket-upload.test.mjs tests/paste-files.test.mjs tests/record-attach.test.mjs tests/basket-clip-icon-only.test.mjs tests/basket-ocr-text.test.mjs tests/basket-ocr.test.mjs tests/basket-ocr-runtime.test.mjs tests/basket-classification.test.mjs tests/basket-link-records.test.mjs tests/basket-record-delete.test.mjs tests/basket-manual-link.test.mjs tests/basket-ai-summary.test.mjs tests/todo-radar-data.test.mjs tests/todo-feedback-model.test.mjs tests/basket-note-tasks.test.mjs tests/basket-kind-filter.test.mjs tests/basket-library-send.test.mjs tests/diary-data.test.mjs tests/journal-data.test.mjs tests/home-first-reads.test.mjs tests/open-speed-first-reads.test.mjs tests/note-address.test.mjs tests/day-lines-model.test.mjs tests/google-link.test.mjs tests/connect-note.test.mjs tests/journal-weekly.test.mjs tests/weekly-file-lines.test.mjs tests/journal-org-summary.test.mjs tests/journal-meeting-kinds.test.mjs tests/project-order.test.mjs tests/basket-file-docs.test.mjs tests/document-categories.test.mjs tests/basket-note-pin.test.mjs tests/update-requests.test.mjs tests/update-journal.test.mjs tests/task-files.test.mjs tests/task-note-files.test.mjs tests/file-actions.test.mjs tests/chip-no-ellipsis.test.mjs tests/color-swatch.test.mjs tests/home-asks-word.test.mjs tests/grid-fr-guard.test.mjs tests/library-ai-fill.test.mjs tests/library-drop.test.mjs tests/open-window.test.mjs tests/quick-links.test.mjs tests/feed-model.test.mjs tests/call-row-tag.test.mjs tests/call-counterpart-resolve.test.mjs tests/org-write-in.test.mjs tests/call-personal-screen.test.mjs tests/call-user-edit.test.mjs tests/project-trash-model.test.mjs tests/summary-part-unify.test.mjs tests/tg-sender-model.test.mjs tests/tg-day-model.test.mjs tests/tg-mark-model.test.mjs tests/ai-tone.test.mjs tests/quick-links-groups.test.mjs tests/tg-summary-edit-model.test.mjs tests/wardrobe-lay-model.test.mjs tests/create-once.test.mjs tests/life-plants-map-model.test.mjs
+        run: node --test tests/basket-data.test.mjs tests/save-guard.test.mjs tests/note-day-value.test.mjs tests/note-props-model.test.mjs tests/fresh-name.test.mjs tests/note-prop-templates.test.mjs tests/note-wardrobe-model.test.mjs tests/wardrobe-sheet-model.test.mjs tests/wardrobe-sheet-requests.test.mjs tests/wardrobe-outfit-model.test.mjs tests/wardrobe-shot-model.test.mjs tests/wardrobe-color-model.test.mjs tests/wardrobe-looks-model.test.mjs tests/wardrobe-weather-pick.test.mjs tests/wardrobe-style-model.test.mjs tests/wardrobe-worn-model.test.mjs tests/wardrobe-worn-clip.test.mjs tests/wardrobe-cutout.test.mjs tests/life-folders.test.mjs tests/life-plants-model.test.mjs tests/life-plant-info-model.test.mjs tests/life-plants-join.test.mjs tests/note-timeline-model.test.mjs tests/note-timeline-pieces.test.mjs tests/note-calendar-key.test.mjs tests/upload-done-model.test.mjs tests/upload-done-open.test.mjs tests/basket-upload.test.mjs tests/paste-files.test.mjs tests/record-attach.test.mjs tests/basket-clip-icon-only.test.mjs tests/basket-ocr-text.test.mjs tests/basket-ocr.test.mjs tests/basket-ocr-runtime.test.mjs tests/basket-classification.test.mjs tests/basket-link-records.test.mjs tests/basket-record-delete.test.mjs tests/basket-manual-link.test.mjs tests/basket-ai-summary.test.mjs tests/todo-radar-data.test.mjs tests/todo-feedback-model.test.mjs tests/basket-note-tasks.test.mjs tests/basket-kind-filter.test.mjs tests/basket-library-send.test.mjs tests/diary-data.test.mjs tests/journal-data.test.mjs tests/home-first-reads.test.mjs tests/open-speed-first-reads.test.mjs tests/note-address.test.mjs tests/day-lines-model.test.mjs tests/google-link.test.mjs tests/connect-note.test.mjs tests/journal-weekly.test.mjs tests/weekly-file-lines.test.mjs tests/journal-org-summary.test.mjs tests/journal-meeting-kinds.test.mjs tests/project-order.test.mjs tests/basket-file-docs.test.mjs tests/document-categories.test.mjs tests/basket-note-pin.test.mjs tests/update-requests.test.mjs tests/update-journal.test.mjs tests/task-files.test.mjs tests/task-note-files.test.mjs tests/file-actions.test.mjs tests/chip-no-ellipsis.test.mjs tests/color-swatch.test.mjs tests/home-asks-word.test.mjs tests/grid-fr-guard.test.mjs tests/library-ai-fill.test.mjs tests/library-drop.test.mjs tests/open-window.test.mjs tests/quick-links.test.mjs tests/feed-model.test.mjs tests/call-row-tag.test.mjs tests/call-counterpart-resolve.test.mjs tests/org-write-in.test.mjs tests/call-personal-screen.test.mjs tests/call-user-edit.test.mjs tests/project-trash-model.test.mjs tests/summary-part-unify.test.mjs tests/tg-sender-model.test.mjs tests/tg-day-model.test.mjs tests/tg-mark-model.test.mjs tests/ai-tone.test.mjs tests/quick-links-groups.test.mjs tests/tg-summary-edit-model.test.mjs tests/wardrobe-lay-model.test.mjs tests/create-once.test.mjs tests/life-plants-map-model.test.mjs
 
       - name: TG-방고정 텔레그램 방 고정 칸 규칙·고정 읽기쓰기·메뉴 문구
         run: node --test tests/tg-room-pin.test.mjs
@@ -1745,7 +1758,7 @@ jobs:
         run: node --test tests/arsenal-model.test.mjs
 
       - name: Check diary list view (JOURNAL-일기목록, month groups·pin·star·find·view memory·no device storage, synthetic)
-        run: node --test tests/diary-list-model.test.mjs
+        run: node --test tests/diary-list-model.test.mjs tests/diary-tags.test.mjs
 
       - name: Check diary day context (JOURNAL-일기원드라이브 10.6, events·meetings only·photo time caption·no new save, synthetic)
         run: node --test tests/diary-context-model.test.mjs
@@ -1793,7 +1806,7 @@ jobs:
         run: node --test tests/web2-csp.test.mjs
 
       - name: Check home, inbox, quick save and trash units (STAB-단위시험등록)
-        run: node --test tests/inbox-count.test.mjs tests/inbox-promise.test.mjs tests/quick-save-session.test.mjs tests/trash-actions.test.mjs
+        run: node --test tests/inbox-count.test.mjs tests/inbox-promise.test.mjs tests/quick-save-session.test.mjs tests/task-new.test.mjs tests/trash-actions.test.mjs
 
       - name: Check notes, editor tables and text units (STAB-단위시험등록)
         run: node --test tests/basket-note-folder.test.mjs tests/note-window-folder.test.mjs tests/video-embed.test.mjs tests/chatgpt-html.test.mjs tests/diary-doc.test.mjs tests/diary-onedrive.test.mjs tests/ed-table-colbuttons.test.mjs tests/ed-table-indent.test.mjs tests/ed-table-resize.test.mjs tests/note-files.test.mjs tests/preview-text.test.mjs tests/report-words.test.mjs tests/report-modal-fields.test.mjs tests/report-default-at.test.mjs tests/doc-scan-model.test.mjs tests/note-image-crop-model.test.mjs tests/note-related-model.test.mjs tests/note-link-model.test.mjs tests/note-subnote-model.test.mjs tests/note-subnote-wiring.test.mjs tests/edit-back-wiring.test.mjs tests/note-tree-subs.test.mjs tests/note-subnote-blocks.test.mjs tests/report-group-model.test.mjs tests/share-cover-photo.test.mjs

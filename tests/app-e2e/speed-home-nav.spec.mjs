@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { appOrigin } from './helpers/test-origin.mjs';
 import { openSignedIn } from './helpers/session-login.mjs';
-import { SPEED_SB, SPEED_USER, SPEED_WS, SPEED_EVENTS, SPEED_TASKS } from './helpers/speed-server.mjs';
+import { SPEED_SB, SPEED_USER, SPEED_WS, SPEED_EVENT_COUNT, SPEED_TASK_COUNT, holdSpeedDay } from './helpers/speed-server.mjs';
 
 // SPEED117(요청 #4488 "홈화면 오늘일정 오늘 할일 늦게뜸"): 시간 대신 흔들리지 않는 셀 수 있는 기준으로 지킨다.
 // ① 홈 오늘로 열면 구글 일정·할 일 읽기를 홈 프로그램(journal.js)을 받기 전에 보낸다(로그인 확인 직후, KPTURuntime.prefetch).
@@ -10,6 +10,7 @@ import { SPEED_SB, SPEED_USER, SPEED_WS, SPEED_EVENTS, SPEED_TASKS } from './hel
 // 재는 도구(시간 표)는 tests/app-e2e/speed-nav-benchmark.mjs, 문서는 docs/design/speed-home-nav.md.
 const APP = `${appOrigin}/app/`;
 async function mock(page, state) {
+  const today = await holdSpeedDay(page);
   await page.route(`${SPEED_SB}/**`, async route => {
     const url = new URL(route.request().url()), path = url.pathname, action = url.searchParams.get('action') || '';
     const ok = data => route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify(data ?? null)});
@@ -21,7 +22,7 @@ async function mock(page, state) {
       // 센다: 홈 오늘의 그 주 일정 읽기(앱 시작이 미리 보내는 주소와 같은 것)만. 다른 범위(잊지 말기 '다가오는 일' 등)는 세지 않는다.
       // (앱 파일을 시험에서 import하지 않는다 — 그 주 읽기는 7일 범위, 오늘 할 일 읽기는 completed_days=8로 가린다.)
       if (action === 'events' && Date.parse(url.searchParams.get('timeMax')) - Date.parse(url.searchParams.get('timeMin')) === 7 * 86400000) state.events++;
-      if (action === 'events') return ok({connected: true, events: SPEED_EVENTS, eventColors: {}});
+      if (action === 'events') return ok({connected: true, events: today.events, eventColors: {}});
       return ok({connected: true, enabled: true, selected: ['primary'], colors: {}, eventColors: {}, calendars: [{id: 'primary', summary: '내 캘린더', primary: true, accessRole: 'owner'}]});
     }
     if (path === '/functions/v1/google-tasks') {
@@ -29,7 +30,7 @@ async function mock(page, state) {
       if (action === 'tasks' && url.searchParams.get('completed_days') === '8') state.tasks++;
       if (action === 'tasks' && url.searchParams.get('completed_days') === '3') state.probe++;
       if (state.failTasks && url.searchParams.get('completed_days') === '3') { state.failTasks = false; return route.fulfill({status: 503, contentType: 'application/json', body: '{"error":"busy"}'}); }
-      return ok({connected: true, authorized: true, completed_days: 8, tasks: SPEED_TASKS, lists: []});
+      return ok({connected: true, authorized: true, completed_days: 8, tasks: today.tasks, lists: []});
     }
     if (path.startsWith('/functions/v1/')) return ok({});
     if (path === '/rest/v1/app_workspace_members') return ok([{workspace_id: SPEED_WS.id, user_id: SPEED_USER.id, role: 'owner', workspace: SPEED_WS}]);
@@ -59,8 +60,8 @@ function order(page) {
   return seen;
 }
 const homeLines = page => Promise.all([
-  expect(page.locator('[data-journal-schedule] .journal-events li')).toHaveCount(SPEED_EVENTS.length),
-  expect(page.locator('[data-journal-tasks] .journal-items li')).toHaveCount(SPEED_TASKS.length),
+  expect(page.locator('[data-journal-schedule] .journal-events li')).toHaveCount(SPEED_EVENT_COUNT),
+  expect(page.locator('[data-journal-tasks] .journal-items li')).toHaveCount(SPEED_TASK_COUNT),
 ]);
 
 test('home today sends the Google reads before the home program, once each', async ({page}) => {
@@ -108,11 +109,11 @@ test('an early read is shared until the first screen is shown; a failed one is r
     const c = await rt.api(path);
     return [a?.tasks?.length, b?.tasks?.length, c?.tasks?.length];
   }, path);
-  expect(got).toEqual([SPEED_TASKS.length, SPEED_TASKS.length, SPEED_TASKS.length]);
+  expect(got).toEqual([SPEED_TASK_COUNT, SPEED_TASK_COUNT, SPEED_TASK_COUNT]);
   expect(state.probe).toBe(2);
   state.failTasks = true;
   const again = await page.evaluate(async path => { window.KPTURuntime.prefetch(path); return (await window.KPTURuntime.api(path))?.tasks?.length; }, path);
-  expect(again).toBe(SPEED_TASKS.length);
+  expect(again).toBe(SPEED_TASK_COUNT);
   expect(state.probe).toBe(4);
 });
 
@@ -205,8 +206,8 @@ test('the membership check leaves while the shared programs are still on their w
   });
   await openSignedIn(page, APP);
   // 붙든 시간(길어야 3초)까지 넉넉히 기다린다 — 판정은 아래 '보낸 차례'다.
-  await expect(page.locator('[data-journal-schedule] .journal-events li')).toHaveCount(SPEED_EVENTS.length, {timeout: 20000});
-  await expect(page.locator('[data-journal-tasks] .journal-items li')).toHaveCount(SPEED_TASKS.length, {timeout: 20000});
+  await expect(page.locator('[data-journal-schedule] .journal-events li')).toHaveCount(SPEED_EVENT_COUNT, {timeout: 20000});
+  await expect(page.locator('[data-journal-tasks] .journal-items li')).toHaveCount(SPEED_TASK_COUNT, {timeout: 20000});
   expect(seen).toContain('member');
   expect(seen).not.toContain('member-late');
   // 차례는 그대로: 소속 확인 → 잠금 설정 → 구글 읽기. 소속 확인은 한 번만.
@@ -233,6 +234,6 @@ test('the signed-in boot shell shows while the membership answer is held', async
   // 소속을 모르는 동안에는 다른 자료를 묻지 않는다(구글 읽기 0번).
   expect(state.events + state.tasks).toBe(0);
   release();
-  await expect(page.locator('[data-journal-schedule] .journal-events li')).toHaveCount(SPEED_EVENTS.length, {timeout: 20000});
+  await expect(page.locator('[data-journal-schedule] .journal-events li')).toHaveCount(SPEED_EVENT_COUNT, {timeout: 20000});
   expect(state.events).toBe(1);
 });

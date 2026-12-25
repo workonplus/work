@@ -1094,6 +1094,15 @@
 .hv .hv-cards{list-style:none;margin:0;padding:0 12px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ds-gap-pane)}
 @media (min-width:600px){ .hv .hv-cards{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start} }
 .hv .hv-card{--hc-ink:var(--ds-kind-journal-ink);--hc-soft:var(--ds-kind-journal-soft);border-left:var(--ds-habit-bar-width) solid var(--hc-ink);background:var(--kptu-surface);border-radius:0 var(--ds-habit-card-radius) var(--ds-habit-card-radius) 0;min-width:0}
+.hv .hv-card.re-drop-before,.hv .hv-card.re-drop-end{border-top:0;border-bottom:0;position:relative}
+.hv .hv-card.re-drop-before::after,.hv .hv-card.re-drop-end::after{content:"";position:absolute;pointer-events:none;background:var(--kptu-primary-ink);left:0;right:0;height:var(--ds-chip-mark-h)}
+.hv .hv-card.re-drop-before::after{bottom:calc(100% + var(--ds-gap-pane) / 2 - var(--ds-chip-mark-h) / 2)}
+.hv .hv-card.re-drop-end::after{top:calc(100% + var(--ds-gap-pane) / 2 - var(--ds-chip-mark-h) / 2)}
+@media (min-width:600px){
+  .hv .hv-card.re-drop-before::after,.hv .hv-card.re-drop-end::after{top:0;bottom:0;width:var(--ds-chip-mark-h);height:auto}
+  .hv .hv-card.re-drop-before::after{left:auto;right:calc(100% + var(--ds-gap-pane) / 2 + var(--ds-chip-mark-h))}
+  .hv .hv-card.re-drop-end::after{right:auto;left:calc(100% + var(--ds-gap-pane) / 2 - var(--ds-chip-mark-h) / 2)}
+}
 .hv .hv-card[data-shape=meal]{--hc-ink:var(--ds-kind-basket-ink);--hc-soft:var(--ds-kind-basket-soft)}
 .hv .hv-card[data-shape=drink]{--hc-ink:var(--ds-kind-diary-ink);--hc-soft:var(--ds-kind-diary-soft)}
 .hv .hv-card[data-shape=distance]{--hc-ink:var(--ds-kind-note-ink);--hc-soft:var(--ds-kind-note-soft)}
@@ -1165,6 +1174,23 @@
 .hv .hv-dcal.hv-wc{grid-template-columns:repeat(7,minmax(0,1fr)) 2.6em}
 .hv .hv-dcal .hv-wn{align-self:center;text-align:right;color:var(--kptu-muted);font-variant-numeric:tabular-nums}
 .hv .hv-dcal .hv-wn.hv-hit{color:var(--hc-ink);font-weight:var(--ds-weight-strong)}
+/* 근력 운동 그날 내용: 내용이 있는 날은 칸 아래 작은 점, 달력 아래 '날짜 · 첫 줄' 줄. 자리는 늘 있어 달력이 움직이지 않는다. */
+.hv .hv-dc[data-noted]{position:relative}
+.hv .hv-dc[data-noted]::after{content:"";position:absolute;left:50%;bottom:3px;width:var(--ds-habit-note-dot);height:var(--ds-habit-note-dot);margin-left:calc(var(--ds-habit-note-dot) / -2);border-radius:50%;background:currentColor}
+.hv .hv-dc[data-noted]:not(.hv-on)::after{background:var(--hc-ink)}
+.hv .hv-notes{display:flex;flex-direction:column;min-width:0}
+.hv .hv-note{display:flex;align-items:center;gap:8px;min-width:0;min-height:var(--ds-compact-height);padding:0 2px;border:0;border-radius:0;background:none;color:var(--kptu-ink);text-align:left;cursor:pointer;font-size:var(--ds-text-row)}
+.hv .hv-note::after{content:none}
+.hv .hv-note + .hv-note{border-top:var(--ds-line-width) solid var(--ds-line)}
+.hv .hv-note b{flex:none;min-width:2.9em;font-weight:var(--ds-weight-medium);color:var(--kptu-muted);font-size:var(--ds-text-meta);font-variant-numeric:tabular-nums}
+.hv .hv-note span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hv .hv-note .hv-off{color:var(--kptu-faint)}
+@media (hover:hover){ .hv .hv-note:hover{background:var(--kptu-surface-subtle)} }
+.hv .hv-note:focus-visible{outline:1px solid var(--kptu-primary-ink);outline-offset:-1px}
+/* 떠 있는 습관 창(폰 판·PC 창)의 세부: 줄 수가 달마다 달라도 창 높이와 ‹ › 자리가 그대로이게(요청 5175) 줄 칸 높이를 다섯 줄로 고정하고 그 안에서 민다. 생활 › 습관 화면은 그대로 다 보인다. */
+:is(.hrp-bsheet,.hrp-panel) .hv .hv-detail-body > .hv-notes{height:calc(var(--ds-compact-height) * 5);overflow-y:auto;overscroll-behavior:contain}
+.hv .hv-note,.hv .hv-notes [data-hv-notes-more]{flex:none}
+.hv .hv-notes [data-hv-notes-more]{align-self:flex-start}
 .hv .hv-cal .hv-cd.hv-dc.hv-lv2{background:color-mix(in srgb,var(--hc-ink) 30%,var(--hc-soft))}
 .hv .hv-cal .hv-cd.hv-dc.hv-lv3{background:color-mix(in srgb,var(--hc-ink) 55%,var(--hc-soft));color:var(--kptu-surface)}
 /* 막대(하루·주) */
@@ -1294,6 +1320,9 @@
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-run{ display:flex; align-items:center; flex-wrap:wrap; gap:var(--ds-chip-row-gap) var(--ds-button-gap); min-height:var(--ds-compact-height); border-top:var(--ds-line-width) solid var(--ds-line); }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-run .hrp-f{ display:inline-flex; flex-direction:row; align-items:center; gap:4px; margin:0; white-space:nowrap; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-run input{ box-sizing:border-box; width:var(--ds-habit-num-w); min-width:5em; height:var(--ds-field-height); min-height:0; margin:0; padding:0 6px; font-size:var(--ds-text-meta); }
+/* 등산(이슈 #5215): 산 이름이 잘리지 않게 좁은 폭에서는 이름이 한 줄을 다 쓰고, 왕복 시간·[삭제]가 그 아래 한 줄에 함께 놓인다. */
+#appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-ex .hrp-run[data-hike] .hrp-memo{ flex:1 1 12em; width:auto; min-width:12em; max-width:20em; }
+@media (max-width:520px){ #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-ex .hrp-run[data-hike] .hrp-memo{ flex-basis:100%; max-width:none; } }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-pace{ color:var(--ds-kind-journal-ink,var(--kptu-primary-ink)); font-variant-numeric:tabular-nums; }
 .hrp-ex-sum{ margin-top:2px; }
 .hrp-ex-sum .hrp-mini{ margin:0; }

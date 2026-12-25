@@ -471,7 +471,8 @@ function followWindowHead(root) {
 // tabMoves: true leaves Tab / Shift+Tab to the page (the focus goes to the next box — a table cell is left and saved). Default false (indent).
 // records: NRI2 조직 노트(요청 4088) — {org:true}이면 '/' › 날짜 줄과 addRecordLine()(맨 위 [+ 기록])이 날짜 줄을 넣는다. 날짜 칩을 바꾸면 그 줄이
 //   날짜 순서 자리로 옮겨 간다(record-line-model.mjs). 없으면(다른 노트·다른 화면) 날짜 줄을 새로 만드는 길이 없다.
-export async function createDocEditor({host, value = null, onChange = null, label = '본문', placeholder = '', head = null, lead = null, photos = null, files = null, onFiles = null, onBox = null, shortcuts = false, lineWidth = false, blocks = null, slash = shortcuts, noteLinks = null, calendar = false, tasks = null, forms = null, pictures = null, tools: showTools = true, only = null, tabMoves = false, records = null} = {}) {
+// typed: noteLinks 자리에 끼우는 목록 부품(ed-tag-suggest.js)
+export async function createDocEditor({host, value = null, onChange = null, label = '본문', placeholder = '', head = null, lead = null, photos = null, files = null, onFiles = null, onBox = null, shortcuts = false, lineWidth = false, blocks = null, slash = shortcuts, noteLinks = null, calendar = false, tasks = null, forms = null, pictures = null, tools: showTools = true, only = null, tabMoves = false, records = null, typed = null} = {}) {
   const pm = await loadEditorLib();
   // (묶음 단추·⋯ 는 안에 보일 단추가 있을 때만 서므로 only 와 상관없이 둔다.)
   const shown = key => !only || only.includes(key) || GROUP_KEYS.includes(key) || key === 'gMore';
@@ -1507,7 +1508,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   if (noteLinks) {
     noteLinkPart = mountNoteLink({pm, view, schema, bar, noteLinks, insertBlock: node => insertBlock(node), changed: () => syncBox()});
     if (noteLinks.embeds?.pick) embedKeys = embedKeysOf(view.state.doc);
-  }
+  } else if (typed) noteLinkPart = typed({view, bar, changed: () => syncBox()});
   // NOTE-글폭(S61-21): 글 줄 폭 묶음은 바로(.line-w), 손잡이는 부품을 불러온 뒤 붙인다(공유 페이지 편집기는 부르지 않음).
   let lineGrip = null, lineGone = false;
   if (lineWidth) {
@@ -2621,6 +2622,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   function embedView(node, getPos = () => undefined) {
     const dom = document.createElement('div');
     dom.className = 'ed-embed'; dom.contentEditable = 'false';
+    const own = noteLinks?.own?.[node.attrs.kind]; if (own) return own(node); // 여는 곳이 스스로 그리는 종류(근력 운동 내용 창의 운동 한 줄, habit-sets.js)
     const ctx = noteLinks?.embeds || null;
     if (!ctx) {
       const name = document.createElement('span'); name.className = 'ed-embed-name'; name.textContent = '넣은 기록';

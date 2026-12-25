@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { asUser } from './helpers/session-login.mjs';
 import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
+import {openDayView} from './helpers/shell-navigation.mjs';
 import { fingerIfPhone } from './helpers/finger.mjs';
 import { fingerScroll } from './helpers/finger-scroll.mjs';
 // DAY-타임라인(요청 #4520): 하루 기록 그날 상세의 [글｜그날 줄] 탭(app/diary-day-lines.js). 지어낸 서버만 쓴다(가상지부·가상 공동방).
@@ -47,9 +48,7 @@ async function fixture(page, { width, hold = false, full = true }) {
 }
 async function openDiary(page, width) {
   if (width <= 760) {
-    await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
-    await expect(page.locator('#calendarView')).toBeVisible();
-    await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+    await openDayView(page);
   } else await page.locator('.app-nav [data-view="diary"]').click();
   await expect(page.locator('#diaryView')).toBeVisible();
   await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');
@@ -231,3 +230,31 @@ test('그날 줄: 전체 기능 키(full_app)가 없는 작업공간에는 탭�
   expect(f.reads).toEqual([]);
   expect(f.errors).toEqual([]);
 });
+
+// 약속 이력 한 장(요청 #4696): 약속 줄은 잊지 말기 '지난 약속'과 같이 누르면 이력 창, 펼치기는 줄 끝 표시. 결정·사건 줄과 S2 약속은 전처럼 보기만.
+for (const width of [412, 1280]) {
+  test(`그날 줄: 약속 줄을 누르면 약속 이력, 뒤로 한 번 = 이 날 이 줄 ${width}`, async ({ page }) => {
+    const f = await fixture(page, { width }), asked = [];
+    await page.route('**/rest/v1/rpc/app_day_lines', r => r.fulfill({ json: { day: '2026-10-05', lines: [
+      { at: null, kind: 'ledger', sub: 'commitment', ref: 'C1', title: '가상 약속 하나', more: '약속 요지 글', s2: false },
+      { at: null, kind: 'ledger', sub: 'commitment', ref: 'C2', title: '가려진 약속 제목', more: null, s2: true }] } }));
+    await page.route('**/rest/v1/rpc/app_ledger_promise_history', r => { asked.push(r.request().postDataJSON().p_record_id); return r.fulfill({ json: { id: 'C1', title: '가상 약속 하나', counterparty: '가상회사', status: 'waiting', due: '2026-10-05', check: null, count: 1, delays: 0,
+      lines: [{ day: '2026-10-01', by: null, place: '1차 가상 협의', quotes: ['보내겠다'], source: '가상', location: '', skip: null, closed: false }], others: { kept: 0, late: 0, waiting: 0, rows: [] }, copy: { title: null, due: null } } }); });
+    await openDiary(page, width);
+    const ddl = page.locator('#diaryRoot [data-diary-lines]'), promise = ddl.locator('[data-ddl-row="ledger:commitment:C1"]'), sheet = page.locator('#promiseHistorySheet');
+    await cell(page, '2026-10-05').click();
+    await page.locator('#diaryRoot [data-diary-tab="lines"]').click();
+    await expect(ddl.locator('[data-ddl-row="ledger:commitment:C2"] button')).toHaveCount(0);
+    await promise.locator('[data-ddl-more]').click();
+    await expect(promise.locator('.ddl-more')).toHaveText('약속 요지 글');
+    await expect(sheet).toHaveCount(0);
+    await promise.locator('[data-ddl-open]').click();
+    await expect(sheet.locator('[data-ph-lines] li')).toHaveText('10/1 · 1차 가상 협의보내겠다');
+    await page.goBack();
+    await expect(sheet).toHaveCount(0);
+    await expect(promise).toBeVisible();
+    await expect(page.locator('#diaryView')).toBeVisible();
+    expect(asked).toEqual(['C1']);
+    expect(f.errors).toEqual([]);
+  });
+}

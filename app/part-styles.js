@@ -28,8 +28,6 @@ export const PART_STYLES = Object.freeze({
   'tree-icons': ['./folder-tree.css'],
   'list-edit': ['./list-edit.css'],
   'google-tasks': ['./google-tasks.css'],
-  // MIND-TAB ③: 어느 화면에서나 열리는 잠깐 멈춤 겹(mind.js)
-  'mind': ['./mind.css'],
   'task-files': ['./google-tasks.css'],
   'record-window-view': ['./weekly-org-lines.css'],
   'biz-detail-window': ['./weekly-org-lines.css', './biz-summary.css'],
@@ -47,6 +45,7 @@ export const PART_STYLES = Object.freeze({
   'link-map': ['./link-line.css', './link-map.css'],
   'lock-pad': ['./lock.css'],
   'trash-row': ['./trash-row.css'],
+  'promise-history': ['./promise-history.css'], // 약속 이력 한 장(잊지 말기·그날 줄·조직 '지금' 어디서 열어도)
   'voice-write': ['./voice-write.css'], // REC-말로남기기: '말로 남기기' 아래 판(홈·위젯·바로가기 어디서 열어도)
 });
 

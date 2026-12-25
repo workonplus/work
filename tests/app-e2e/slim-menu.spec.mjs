@@ -30,7 +30,7 @@ const shell = async page => {
   await page.waitForFunction(() => document.querySelector('#appView > .mobile-tabs > button[data-view="home"]')?.hasAttribute('data-home-name'));
   return shellHtml(page);
 };
-const shellHtml = page => page.evaluate(() => [...document.querySelectorAll('#appView .app-nav, #appView .mobile-tabs, #appView .schedule-switch, #libraryView .lu-head-actions')]
+const shellHtml = page => page.evaluate(() => [...document.querySelectorAll('#appView .app-nav, #appView .mobile-tabs, #appView [data-menu-sub-tabs], #libraryView .lu-head-actions')]
   .map(el => el.outerHTML.replace(/ (aria-(current|pressed|selected|expanded)|style|tabindex)="[^"]*"/g, '').replace(/ class="[^"]*"/g, '')).join('\n'));
 
 for (const [name, viewport] of SIZES) {

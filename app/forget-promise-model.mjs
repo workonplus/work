@@ -5,6 +5,7 @@
 // 세면 홈 숫자가 부담으로 되돌아온다. 묶음 머리의 숫자만 이 묶음의 줄 수다.
 import {overdueRecordsPath} from './ledger-browse-model.mjs';
 import {daysLate} from './home-urgent-model.mjs';
+import {MENU_WORDS} from './menu-words.mjs';
 
 export const PROMISE_CAP = 100;
 export const PROMISE_ROWS = 5; // 펼쳤을 때 5줄까지, 나머지는 '그 밖 n건'
@@ -18,7 +19,7 @@ export async function readPromises({rt, workspaceId, today}) {
   try {
     const rows = await rt.api(overdueRecordsPath(workspaceId, today, PROMISE_CAP), {singleFlight: false});
     if (!Array.isArray(rows)) return {status: 'failed'};
-    const items = rows.map(r => ({id: r?.id, title: r?.title || '', counterparty: r?.counterparty || '', followUpOn: r?.follow_up_on || ''}));
+    const items = rows.map(r => ({id: r?.id, title: r?.title || '', counterparty: r?.counterparty || '', followUpOn: r?.follow_up_on || '', ...(r?.follow_up_basis === 'auto' ? {auto: true} : {})}));
     return {status: 'ok', count: items.length, items};
   } catch {
     return {status: 'failed'};
@@ -33,7 +34,8 @@ export function promiseGroup(promises, today) {
   const rows = (Array.isArray(promises.items) ? promises.items : []).slice(0, PROMISE_ROWS).map(row => {
     const day = String(row?.followUpOn || ''), days = daysLate(day, today);
     const who = String(row?.counterparty || '').trim();
-    const date = DAY_RE.test(day) ? `${day.slice(5)}${days ? `(${days}일 지남)` : ''}` : '';
+    // 저절로 붙은 확인일(기한을 말하지 않은 약속, 2주 뒤에 다시 보기로 한 것)은 '지남'이라 하지 않는다(ui-words '확인할 때').
+    const date = !DAY_RE.test(day) ? '' : row.auto ? `확인할 때 ${Number(day.slice(5, 7))}/${Number(day.slice(8))}` : `${day.slice(5)}${days ? `(${days}일 지남)` : ''}`;
     return {id: row?.id, title: String(row?.title || '').trim() || '(제목 없음)', meta: [date, who].filter(Boolean).join(' · ')};
   });
   return {count, countText: promiseCountText(count), rows, more: count > rows.length ? `그 밖 ${promiseCountText(count - rows.length)}건` : ''};
@@ -46,15 +48,19 @@ export function promiseGroup(promises, today) {
 //   되돌리기는 app_ledger_commitment_close_undo(새 약속 id) — 새 약속은 폐기(지우지 않음), 옛 약속은 기다림으로. 그사이 다른 변경이 있으면 서버가 거절.
 // 화면은 원장 표를 직접 고치지 않는다(PATCH 없음). 작업공간은 서버가 로그인으로 정한다(화면이 보낸 작업공간 값을 믿지 않음).
 export const PROMISE_ACTS = Object.freeze([['promise-kept', '지킴'], ['promise-dropped', '됐어']]);
-const CLOSE_TO = Object.freeze({'promise-kept': 'fulfilled', 'promise-dropped': 'cancelled'});
+// 줄 메뉴(꾹 누르기·우클릭·Shift+F10, 요청 4696번 설계 A5): [열기] = 약속 이력(promise-history.js, 줄을 누른 것과 같음), [2주 뒤에 다시] = 옛 약속 대체됨 + 확인일만 오늘 + 14일인 새 약속.
+// 늘 보이는 [지킴]·[됐어]는 메뉴에 두지 않는다. 약속 줄이 나오는 곳은 모두 이 표 하나를 쓴다.
+export const PROMISE_MENU = Object.freeze([{id: 'open', label: MENU_WORDS.open}, {id: 'later', label: '2주 뒤에 다시', icon: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 1 0 0-11zM8 5v3.2l2.2 1.6'}]);
+export const PROMISES_CHANGED = 'kptu:promises-changed'; // 이력 창에서 다른 약속을 미뤘을 때 목록이 다시 읽게
+const CLOSE_TO = Object.freeze({'promise-kept': 'fulfilled', 'promise-dropped': 'cancelled', 'promise-later': 'later'});
 export const promiseCloseTo = act => CLOSE_TO[act] || '';
-export const PROMISE_DONE_TEXT = Object.freeze({fulfilled: '지킨 약속으로 옮겼어요.', cancelled: '기다리지 않기로 했어요.'});
+export const PROMISE_DONE_TEXT = Object.freeze({fulfilled: '지킨 약속으로 옮겼어요.', cancelled: '기다리지 않기로 했어요.', later: '2주 뒤에 다시 보여요.'});
 export const PROMISE_FAIL_TEXT = '바꾸지 못했어요. 다시 눌러 주세요';
 export const PROMISE_CLOSE_RPC = '/rest/v1/rpc/app_ledger_commitment_close';
 export const PROMISE_UNDO_RPC = '/rest/v1/rpc/app_ledger_commitment_close_undo';
 // 약속 하나 닫기. 성공하면 새 약속 id(되돌리기에 씀)를 돌려주고, 아니면 던진다.
 export async function closePromise({rt, id, to}) {
-  if (!rt?.api || !id || (to !== 'fulfilled' && to !== 'cancelled')) throw new Error('bad move');
+  if (!rt?.api || !id || !Object.values(CLOSE_TO).includes(to)) throw new Error('bad move');
   const r = await rt.api(PROMISE_CLOSE_RPC, {method: 'POST', singleFlight: false, body: {p_record_id: id, p_to: to}});
   if (r?.ok !== true || !r.id) throw new Error('not saved');
   return r.id;

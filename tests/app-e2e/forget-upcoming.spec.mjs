@@ -47,6 +47,24 @@ for(const width of [412,1280])test(`${width}px: 업무 달력의 내일 일정 +
   // 잊지 말기 숫자 '새 것만'(사용자 결정 2026-12-21): 목록을 열어 본 줄은 홈 숫자에서 빠진다(줄은 그대로).
   await expect(page.locator('#appView')).not.toHaveAttribute('data-home-asks');
 });
+// 이슈 #5218: 홈이 숫자를 세는 중에(본 기록 읽기의 답이 아직 안 옴) 잊지 말기를 열어 보면, 늦게 끝난 홈 셈이 목록이 내린 숫자를 옛 숫자로 다시 덮었다.
+for(const width of [412,1280])test(`${width}px: 홈이 세는 중에 목록을 열어 봐도, 늦게 끝난 셈이 본 줄을 다시 숫자로 올리지 않는다`,async({page})=>{
+  const h=await open(page,{width});
+  await expect(page.locator('#appView')).toHaveAttribute('data-home-asks','2'); // 아직 안 봐서 2
+  // 홈에 다시 들어와 새로 세게 하고, 그 셈의 본 기록 답만 붙들어 둔다(물은 때는 아직 안 봄).
+  let release;h.prefs.seenHold=new Promise(r=>{release=r;});const asked=h.prefs.seenReads;
+  await page.evaluate(()=>window.KPTURouter.go('tasks'));await expect(page.locator('#tasksView')).toBeVisible();
+  await page.evaluate(()=>window.KPTURouter.go('home'));await expect(page.locator('#homeView')).toBeVisible();
+  await expect.poll(()=>h.prefs.seenReads).toBeGreaterThan(asked);
+  await goBasket(page);await expect(rows(page)).toHaveCount(2);
+  await expect(page.locator('#appView')).not.toHaveAttribute('data-home-asks'); // 목록을 봐서 내려감
+  // 붙든 답을 보내 늦은 셈이 끝난 뒤에도(그림 틀이 지나도록) 숫자가 다시 뜨지 않는다.
+  await page.evaluate(()=>{window.__asks=[];new MutationObserver(()=>window.__asks.push(document.querySelector('#appView').dataset.homeAsks||'')).observe(document.querySelector('#appView'),{attributes:true,attributeFilter:['data-home-asks']});});
+  release();await expect.poll(()=>h.prefs.seenAnswers).toBe(h.prefs.seenReads);
+  await page.evaluate(async()=>{for(let i=0;i<20;i++)await new Promise(r=>requestAnimationFrame(r));}); // 다른 재료는 이미 와 있어 답 뒤 바로 셈이 끝난다
+  expect(await page.evaluate(()=>window.__asks)).toEqual([]);
+  await expect(page.locator('#appView')).not.toHaveAttribute('data-home-asks');
+});
 test('일정 준비 줄은 하루 전 아침 6시 전에는 아직 없다(할 일 줄만)',async({page})=>{
   await open(page,{width:1280,now:'2026-12-13T20:59:00Z'}); // 한국 12/14 05:59 — 내일(12/15) 일정이지만 아직 아침 전
   await goBasket(page);

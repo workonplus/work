@@ -12,6 +12,7 @@ import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 // - DAY-합치기(요청 4273): '오늘 한 일'은 하루 기록 글 그 자체다(따로 읽어 붙이던 '한 일만 있는 날' 줄은 없앴다).
 // - 기기 저장 없음: 펼친 달·찾기 글자·밀어 둔 줄은 메모리만, 고정·별표는 서버(일기 행 metadata).
 import {readDiaryList, setDiaryMark, diaryPhotos, diaryCover, photoElement, ownerScope} from './diary-data.js';
+import {readDiaryShortRows} from './diary-tags-data.js';
 import {findFor} from './screen-find.js'; // S70-67 SEARCH-비슷한것찾기: 공용 판정
 import {buildDiaryList, rowText, dayLabel, diaryPinnedAt, diaryStarredAt, MARK_KEYS, withMark} from './diary-list-model.mjs';
 import {quickAct, freshRead} from './quick-act.js'; // UI-바로반영(이슈 3885)
@@ -24,17 +25,28 @@ import {iconHtml} from './tree-icons.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-export function createDiaryList({host, rt = window.KPTURuntime, odReady = async () => false, onOpen = () => {}, onMarked = () => {}}) {
-  const state = {owner:'', loaded:false, loading:null, error:'', rows:[], truncated:false, filter:'all', query:'', opened:{}, busy:new Set(), note:'', epoch:0};
+export function createDiaryList({host, rt = window.KPTURuntime, odReady = async () => false, onOpen = () => {}, onMarked = () => {}, onRetryTag = () => {}}) {
+  const state = {owner:'', loaded:false, loading:null, error:'', rows:[], truncated:false, filter:'all', query:'', opened:{}, busy:new Set(), note:'', epoch:0, tag:null};
+  // 태그로 모아 보기(diary.js setTag): {days:Set|null, error, rows:짧은 줄|null}. 태그만이면 서버가 준 짧은 줄로 그리고(글을 받지 않음), 찾는 말이 함께면 전체 목록에서 그 날만 남긴다.
+  const shortNow = () => !!state.tag && !state.query.trim();
+  const rowsNow = () => shortNow() ? state.tag.rows || [] : state.tag ? state.rows.filter(row => state.tag.days?.has(row.journal_day)) : state.rows;
+  const mapRows = change => { state.rows = change(state.rows); if (state.tag?.rows) state.tag.rows = change(state.tag.rows); };
+  function loadTag() {
+    const tag = state.tag;
+    if (!shortNow() || host.hidden || !tag.days || tag.fresh || tag.loading) return;
+    tag.loading = readDiaryShortRows([...tag.days], rt).then(rows => { tag.rows = rows; tag.fresh = true; }, () => { tag.error = true; })
+      .finally(() => { tag.loading = null; if (state.tag === tag) paint(); });
+  }
   const odCache = new Map(); // 'YYYY-MM' → Promise<odMonth|null>
   let observer = null;
   host.innerHTML = '<p class="diary-lv-note" data-diary-lv-note role="status"></p><div class="diary-lv-body" data-diary-lv-body></div>';
   const body = host.querySelector('[data-diary-lv-body]'), note = host.querySelector('[data-diary-lv-note]');
-  const rowOf = day => state.rows.find(row => row.journal_day === day) || null;
+  const rowOf = day => rowsNow().find(row => row.journal_day === day) || null;
   const scopeNow = () => ownerScope(rt);
 
   async function load({force = false} = {}) {
     if (state.owner !== scopeNow()) reset();
+    if (shortNow()) { if (force) state.loaded = false; if (force && state.tag.error) onRetryTag(); else loadTag(); return; }
     if (state.loaded && !force) return;
     if (state.loading && !force) return state.loading;
     const run = ++state.epoch, owner = scopeNow();
@@ -69,11 +81,11 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
   function paintNow() {
     if (host.hidden) return;
     observer?.disconnect();
-    if (state.error) { note.textContent = ''; body.innerHTML = failHtml({retry: 'data-diary-lv-retry'}); return; }
-    if (!state.loaded) { note.textContent = ''; body.innerHTML = waitHtml({rows:6}); return; }
-    const list = buildDiaryList(state.rows, {filter:state.filter, query:state.query, opened:state.opened, find:state.query.trim() ? findFor('diary', state.query) : null});
-    const empty = !list.total ? (state.query ? '맞는 하루 기록 없음' : state.filter === 'star' ? '별표 하루 기록 없음' : '없음') : '';
-    note.textContent = state.note || (state.truncated ? '최근 하루 기록 1,000편만 보여요.' : '');
+    if (shortNow() ? state.tag.error : state.error) { note.textContent = ''; body.innerHTML = failHtml({retry: 'data-diary-lv-retry'}); return; }
+    if (shortNow() ? !state.tag.rows : !state.loaded || (state.tag && !state.tag.days)) { note.textContent = ''; body.innerHTML = waitHtml({rows:6}); return; }
+    const list = buildDiaryList(rowsNow(), {narrow:!!state.tag, filter:state.filter, query:state.query, opened:state.opened, find:state.query.trim() ? findFor('diary', state.query) : null});
+    const empty = !list.total ? (state.query || (state.tag && state.filter !== 'star') ? '맞는 하루 기록 없음' : state.filter === 'star' ? '별표 하루 기록 없음' : '없음') : '';
+    note.textContent = state.note || (state.truncated && !shortNow() ? '최근 하루 기록 1,000편만 보여요.' : '');
     const parts = [];
     if (list.pinned.length) parts.push(`<section class="diary-lv-group" aria-label="고정한 하루 기록"><h4 class="diary-lv-head is-pin">${iconHtml('pin')} 고정 <span>· ${list.pinned.length}</span></h4><div class="diary-lv-rows">${list.pinned.map(rowHtml).join('')}</div></section>`);
     for (const month of list.months) {
@@ -117,12 +129,12 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
   function toggleMark(day, kind) {
     const row = rowOf(day); if (!row) return;
     const key = MARK_KEYS[kind], on = !(kind === 'pin' ? diaryPinnedAt(row) : diaryStarredAt(row)), owner = state.owner, now = new Date();
-    const put = v => () => { if (owner !== state.owner) return; state.rows = state.rows.map(r => (r.journal_day === day ? {...r, metadata:withMark(r.metadata, key, v, now)} : r)); state.note = ''; paint(); };
+    const put = v => () => { if (owner !== state.owner) return; mapRows(list => list.map(r => (r.journal_day === day ? {...r, metadata:withMark(r.metadata, key, v, now)} : r))); state.note = ''; paint(); };
     quickAct({key: 'diary:' + day, apply: put(on), revert: put(!on), fail: kind === 'pin' ? '고정을 저장하지 못했어요' : '별표를 저장하지 못했어요',
       send: async opt => {
         const saved = await setDiaryMark(rowOf(day) || row, key, on, rt, now);
         if (owner !== state.owner || !opt.latest()) return;
-        state.rows = state.rows.map(r => (r.journal_day === day ? {...r, metadata:saved.metadata, updated_at:saved.updated_at} : r));
+        mapRows(list => list.map(r => (r.journal_day === day ? {...r, metadata:saved.metadata, updated_at:saved.updated_at} : r)));
         onMarked(saved);
       }});
     host.querySelector(`[data-diary-lv-star="${CSS.escape(day)}"]`)?.focus({preventScroll:true});
@@ -137,7 +149,7 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
   dlMenus = [menu];
 
   // 줄 밀기(폰, 터치만): 공용 row-swipe.js. 한 일만 있는 날(일기 없음)은 고정·별표가 없어 밀지 않는다.
-  const swipe = bindRowSwipe(body, {row:'[data-diary-lv-swipe]', enabled:() => !host.hidden && state.loaded,
+  const swipe = bindRowSwipe(body, {row:'[data-diary-lv-swipe]', enabled:() => !host.hidden && (shortNow() ? !!state.tag.rows : state.loaded),
     actions:el => { const row = rowOf(el.dataset.diaryLvSwipe); if (!row || state.busy.has(row.journal_day)) return null;
       return {start:PICK, end:[{key:'pin', label:diaryPinnedAt(row) ? '고정 풀기' : '고정', tone:'muted'}, {key:'star', label:diaryStarredAt(row) ? '별표 풀기' : '별표', tone:'warning'}, {...EDIT, tone:'info'}]}; },
     run:(key, el) => { const day = el.dataset.diaryLvSwipe; if (!rowOf(day)) return; if (key === 'edit') onOpen(day); else if (key === 'pin' || key === 'star') toggleMark(day, key); },
@@ -162,13 +174,21 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
     // 맨 위 칸 '하루 기록에서 찾기'(diary.js)가 친 글자. 같은 글자면 다시 그리지 않는다. 메모리만.
     setQuery(q, {again} = {}) { const next = String(q ?? ''); if (next === state.query && !again) return; state.query = next; state.opened = {}; paint(); },
     get query() { return state.query; },
+    // 태그로 모아 볼 날들(null = 풀기). 같은 태그를 다시 읽은 것이면 새 줄이 올 때까지 앞 줄을 그대로 둔다.
+    setTag(tag) {
+      const was = state.tag;
+      if (!tag && !was) return;
+      state.tag = tag && {key:tag.key, days:tag.days, error:tag.error, rows:was?.key === tag.key && tag.days && !tag.error ? was.rows : null, fresh:false, loading:null};
+      if (was?.key !== state.tag?.key) state.opened = {};
+      paint(); if (!host.hidden) load();
+    },
     // 그날 일기에서 돌아왔을 때 그 줄로.
     focusDay(day) { const b = host.querySelector(`[data-diary-lv-open="${CSS.escape(day)}"]`); if (b) { b.scrollIntoView({block:'nearest'}); b.focus({preventScroll:true}); } },
     // 일기 화면(달력 쪽)에서 바뀐 행을 목록에도 반영한다(없던 날이면 다음 reload 때).
     syncRow(row) { if (!row?.journal_day) return; const at = state.rows.findIndex(r => r.journal_day === row.journal_day); if (at >= 0) { state.rows[at] = {...state.rows[at], ...row}; } },
     // 하루 기록의 날짜를 바꿨다: 다시 읽기 전에도 옛 날짜 줄이 남지 않게 그 줄을 새 날짜로.
     moveRow(row) { if (state.rows.some(r => r.id === row.id)) state.rows = [...state.rows.filter(r => r.id !== row.id), row]; },
-    dropDay(day) { state.rows = state.rows.filter(r => r.journal_day !== day); },
+    dropDay(day) { mapRows(list => list.filter(r => r.journal_day !== day)); },
     reset,
   };
 }

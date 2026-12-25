@@ -4,6 +4,7 @@
 //   toggle: 끝냄·되살림. pick: 연결된 할 일 몇 개의 지금 상태(지운 것은 gone).
 // 다른 할 일 화면에 알리기: 만들거나 끝내면 kptu:google-tasks-changed(source 'note') — 할 일 목록이 다시 읽는다.
 import {dueInText} from './when-in-text.mjs';
+import {noteTaskMade} from './task-new.mjs';
 import {noteTaskEntry, recordNoteTask} from './basket-note-tasks.js';
 
 const endpoint = action => `/functions/v1/google-tasks?action=${encodeURIComponent(action)}`;
@@ -16,7 +17,9 @@ export function noteTaskProvider(noteId, {rt = window.KPTURuntime} = {}) {
       const r = await rt.api(endpoint('create'), {method: 'POST', body: {action: 'create', title, notes: '', ...(due ? {due} : {})}});
       const task = r?.task;
       if (!task?.id) throw new Error('할 일을 만들지 못했어요.');
-      if (done) { try { await rt.api(endpoint('toggle'), {method: 'POST', body: {action: 'toggle', task_list_id: task.taskListId, task_id: task.id, completed: true}}); } catch { /* 다음 열 때 구글 상태로 맞춘다 */ } }
+      let made = task;
+      if (done) { try { made = (await rt.api(endpoint('toggle'), {method: 'POST', body: {action: 'toggle', task_list_id: task.taskListId, task_id: task.id, completed: true}}))?.task || task; } catch { /* 다음 열 때 구글 상태로 맞춘다 */ } }
+      noteTaskMade(made, {rt}); // TASK-넣자마자보임: 할 일 화면·홈·달력에 바로
       if (noteId) { try { await recordNoteTask(noteId, noteTaskEntry(task), {rt}); } catch { /* 기록이 없어도 연결은 노트 글에 있다 */ } }
       told();
       return {id: task.id};

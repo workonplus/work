@@ -55,6 +55,8 @@ async function calendarServer(page, events) {
     if (body.action === 'create-event') {
       const ev = {id: 'new-ev', calendarId: body.calendar_id, source: 'google', title: body.title, start: body.start_iso || body.start_date, end: body.end_iso || body.end_date,
         allDay: !!body.all_day, color: '#4285f4', location: body.location || '', description: body.memo || '', organizationIds: [], recurring: false, files: []};
+      // 반복 일정이면 실제 서버처럼 첫 회차를 답한다(묶음 id = recurringEventId).
+      if (body.recurrence) { const series = {...ev, id: 'new-series', recurring: true, recurringEventId: null, etag: '"s"'}; state.events.set(series.id, series); Object.assign(ev, {id: 'new-series_20261020', recurring: true, recurringEventId: 'new-series', etag: '"i"'}); }
       state.events.set(ev.id, ev);
       return ok({ok: true, event: ev});
     }
@@ -199,6 +201,25 @@ test('새 일정 만들기 창도 같은 고르기 칸 — 만든 뒤 그 일정
   await expect(modal).toBeHidden();
   await expect.poll(() => state.uploads.map(c => [c.event_id, c.name])).toEqual([['new-ev', '미리 붙일 그림.png']]);
   expect(state.calls.findIndex(c => c.action === 'create-event')).toBeLessThan(state.calls.findIndex(c => c.action === 'attach-file'));
+});
+
+// 요청 5206번: 새 반복 일정에 고른 파일은 첫 회차가 아니라 묶음 전체에 붙는다(묶음 id로 올린다).
+test('새 반복 일정에 고른 파일은 묶음 전체에 붙인다(첫 회차 id가 아니라 묶음 id로)', async ({page}) => {
+  await page.setViewportSize({width: 1280, height: 900});
+  const events = [blue, meetingEvent([])];
+  await openEmphasisFixture(page, {events});
+  const state = await calendarServer(page, events);
+  await page.locator('#newEventBtn').click();
+  const modal = page.locator('#eventModal'), pick = page.locator('#eventTaskFiles');
+  await expect(pick).toBeVisible();
+  await page.locator('#eventTitle').fill('예시 반복 일정');
+  await page.locator('#eventRepeat .cal-repeat-freq').selectOption('weekly');
+  await pick.locator('[data-gt-pick-input]').setInputFiles({name: '매주 볼 그림.png', mimeType: 'image/png', buffer: PNG});
+  await expect(pick.locator('.gt-pick-list li')).toHaveCount(1);
+  await page.locator('#saveEventBtn').click();
+  await expect(modal).toBeHidden();
+  await expect.poll(() => state.uploads.map(c => [c.event_id, c.name])).toEqual([['new-series', '매주 볼 그림.png']]);
+  expect(state.calls.find(c => c.action === 'create-event').recurrence).toMatchObject({freq: 'weekly'});
 });
 
 test('새 일정 창: 달력 목록이 오기 전에 열어도, 목록이 오면 [파일 붙이기]가 보인다(전에는 숨은 채 남음)', async ({page}) => {

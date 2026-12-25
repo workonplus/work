@@ -16,13 +16,27 @@ async function setup(page,width=390){
     await route.fulfill({status:rule?.status||200,json:rule?.response===undefined?result:rule.response});if(rule)rule.done=true;
   });await page.evaluate(()=>window.KPTURouter.go('tasks'));await expect(quick(page).locator('[data-quick-input]')).toBeVisible();return{...base,state};
 }
-test('quick task unknown negative pure read never permits another create',async({page})=>{
-  const {state}=await setup(page),q=quick(page);await q.locator('[data-quick-input]').fill('불명 초안');state.next('create',{status:503,apply:false,response:{message:'unknown task reply'}});await q.locator('[data-quick-input]').press('Enter');await expect(q.locator('[data-quick-status]')).toContainText('unknown task reply');await q.getByRole('button',{name:'할 일 목록에서 확인',exact:true}).click();await expect(q.locator('[data-quick-status]')).toContainText('찾지 못');await q.locator('[data-quick-input]').fill('새 제목');await q.locator('[data-quick-input]').press('Enter');expect(state.calls.filter(c=>c.action==='create')).toHaveLength(1);expect(state.calls.find(c=>c.action==='tasks').query.pending_scope).toBe('all');expect(state.calls.filter(c=>c.action==='link'||c.action==='update')).toHaveLength(0);
+// TASK-넣자마자보임(2026-12-25 사용자 지적)으로 바뀐 규칙: 실패한 글은 목록의 그 줄에 남고, [다시 시도]를 눌렀을 때만 — 됐는지 모르면 구글 목록을 새로 읽어 없을 때만 — 다시 만든다.
+const row=(page,title)=>page.locator('#gtTaskBody .gt-row').filter({hasText:title}),unsaved=(page,title)=>row(page,title).locator('.kptu-unsaved');
+const add=async(page,title)=>{const i=quick(page).locator('[data-quick-input]');await i.fill(title);await i.press('Enter')};
+const reads=state=>state.calls.filter(c=>c.action==='overview'||c.action==='tasks').length;
+test('quick task unknown is sent again only by [다시 시도], after a fresh read shows it is not there',async({page})=>{
+  const {state}=await setup(page);state.next('create',{status:503,apply:false,response:{message:'unknown task reply'}});await add(page,'불명 초안');await expect(unsaved(page,'불명 초안')).toBeVisible();
+  await add(page,'새 제목');await expect(row(page,'새 제목')).toHaveAttribute('data-google-task',/^created-/);
+  expect(state.calls.filter(c=>c.action==='create').map(c=>c.body.title)).toEqual(['불명 초안','새 제목']);
+  await unsaved(page,'불명 초안').getByRole('button',{name:'다시 시도'}).click();await expect(row(page,'불명 초안')).toHaveAttribute('data-google-task',/^created-/);await expect(unsaved(page,'불명 초안')).toHaveCount(0);
+  expect(state.calls.filter(c=>c.action==='create').map(c=>c.body.title)).toEqual(['불명 초안','새 제목','불명 초안']);
+  expect(state.calls.filter(c=>c.action==='link'||c.action==='update')).toHaveLength(0);
 });
-test('quick task unknown uses explicit existing identity and exact link GET before continuing',async({page})=>{
-  const {state}=await setup(page),q=quick(page);await q.locator('[data-quick-input]').fill('목록에서 확인');state.next('create',{status:503,apply:true,response:{message:'reply lost'}});await q.locator('[data-quick-input]').press('Enter');await expect(q.locator('[data-quick-status]')).toContainText('reply lost');await q.getByRole('button',{name:'할 일 목록에서 확인',exact:true}).click();await q.getByRole('button',{name:'목록에서 확인 · 이 항목 사용',exact:true}).click();await expect(q.locator('[data-quick-status]')).toContainText('선택한 기존');await q.locator('[data-quick-input]').press('Enter');await expect(q.locator('[data-quick-input]')).toHaveValue('');expect(state.calls.filter(c=>c.action==='create')).toHaveLength(1);expect(state.calls.some(c=>c.action==='links'&&c.query.task_id==='created-1')).toBe(true);
+test('quick task unknown that did reach Google is taken from the fresh list, never created twice',async({page})=>{
+  const base=await setup(page),{state}=base;
+  await page.route(SB+'/functions/v1/google-tasks?action=overview**',r=>{state.calls.push({action:'overview'});return r.fulfill({json:{connected:true,authorized:true,pending_scope:'all',tasks:state.tasks}})});
+  state.next('create',{status:503,apply:true,response:{message:'reply lost'}});await add(page,'목록에서 확인');await expect(unsaved(page,'목록에서 확인')).toBeVisible();
+  const before=reads(state);await unsaved(page,'목록에서 확인').getByRole('button',{name:'다시 시도'}).click();
+  await expect(row(page,'목록에서 확인')).toHaveAttribute('data-google-task','created-1');expect(reads(state)).toBeGreaterThan(before);
+  expect(state.calls.filter(c=>c.action==='create')).toHaveLength(1);
 });
-test('full quick task success preserves text added after its submitted snapshot',async({page})=>{
-  const {state}=await setup(page),q=quick(page);await q.locator('[data-quick-input]').fill('제출할 글');const first=state.next('create',{hold:true});await q.locator('[data-quick-input]').press('Enter');await expect.poll(()=>first.claimed).toBe(true);await q.locator('[data-quick-input]').evaluate(input=>{input.value='후속 입력';input.dispatchEvent(new Event('input',{bubbles:true}))});first.release();await expect(page.locator('#toast')).toContainText('할 일을 추가');await expect(q.locator('[data-quick-input]')).toHaveValue('후속 입력');expect(state.calls.find(c=>c.action==='create').body.title).toBe('제출할 글');
+test('text typed while the earlier task is still saving stays in the input',async({page})=>{
+  const {state}=await setup(page),input=quick(page).locator('[data-quick-input]'),first=state.next('create',{hold:true});await add(page,'제출할 글');await expect.poll(()=>first.claimed).toBe(true);
+  await input.fill('후속 입력');first.release();await expect(page.locator('#toast')).toContainText('할 일을 추가');await expect(input).toHaveValue('후속 입력');expect(state.calls.find(c=>c.action==='create').body.title).toBe('제출할 글');
 });
-

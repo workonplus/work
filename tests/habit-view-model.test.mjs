@@ -48,7 +48,7 @@ test('근력: 한 날 칠하기 달력 + 오른쪽 그 주 횟수, 주 n회를 �
   assert.equal(count(html, /data-hv-paint="/g), 31);
   assert.match(html, /<span class="hv-wn hv-hit">2회<\/span>/); // 12/6(일) 주
   assert.match(html, /<div class="hv-dcal hv-wc"><span class="hv-h">일<\/span><span class="hv-h">월<\/span>/); // 요일 머리 첫 칸 일
-  assert.match(html, /<span class="hv-wn">1회<\/span><\/div><\/div><\/li>$/); // 이번 주(오늘 1번)
+  assert.match(html, /<span class="hv-wn">1회<\/span><\/div><div class="hv-notes" data-hv-notes>/); // 이번 주(오늘 1번), 그 아래 그날 내용 줄
   assert.doesNotMatch(html, /kg|세트/); // 무게·횟수는 보이지 않는다
 });
 
@@ -150,4 +150,65 @@ test('목표 대비 %: 걷기 막대·지난 7일 글, 목표 없는 습관에�
   assert.doesNotMatch(cardHtml(meal, habitData(meal, {entries}), today), /<i title=/);
   const withGoal = {...meal, fields: {goal: {kcal: 1600}}};
   assert.match(cardHtml(withGoal, habitData(withGoal, {entries}), today), /0\/1<i title="열량 지난 날 평균 · 목표 대비">125%<\/i>/);
+});
+
+test('등산(HAB-등산): 한 날로 세고 횟수·합친 시간으로 보이며 거리 합·막대에 섞이지 않는다', () => {
+  const t = T('r', {shape: 'distance', cadence: 'weekly_n', per_week: 2}), today = '2026-10-06'; // 이번 주 = 10/4~
+  const run = (day, m) => ({track_id: 'r', day, kind: 'distance', data: {sport: 'run', meters: m, seconds: 1800}});
+  const hike = (day, s) => ({track_id: 'r', day, kind: 'distance', data: {sport: 'hike', mountain: '가상산', seconds: s}});
+  const both = habitView(t, habitData(t, {entries: [run('2026-10-05', 5000), run('2026-10-06', 3000), hike('2026-10-04', 12000), hike('2026-10-06', 3600), hike('2026-09-29', 7200)]}), today);
+  assert.match(both.verdict, /aria-label="3\/2".*8km · 등산 2회 4시간 20분/); // 사흘(같은 날 달리기+등산은 하루)
+  assert.match(both.verdict, /aria-label="1\/2".*0km · 등산 1회 2시간/);
+  assert.match(both.full, /10\/4 주 8km · 3회/); assert.doesNotMatch(both.full + both.verdict, /NaN|undefined/);
+  // 등산만 적은 습관: 거리 글자 없음, 막대 = 등산 시간.
+  const H = habitData(t, {entries: [hike('2026-10-05', 12000)]}), only = habitView(t, H, today);
+  assert.match(only.verdict, /등산 1회 3시간 20분/); assert.match(only.full, /10\/4 주 3:20 · 1회/); assert.doesNotMatch(only.verdict + only.full, /km|NaN/);
+  assert.doesNotMatch(habitView(t, habitData(t, {entries: [hike('2026-10-05', 12000), run('2026-06-01', 5000)]}), today).verdict, /km/); // 여덟 주보다 옛 달리기는 상관없음
+  assert.match(calHtml(t, H, '2026-10', today), /<b>3:20<\/b>/);
+  assert.match(calHtml(t, habitData(t, {entries: [run('2026-10-05', 5000), hike('2026-10-05', 12000)]}), '2026-10', today), /<b>5km\+<\/b>/);
+});
+
+test('근력 내용: 내용 있는 날만 점, 카드 줄은 누른 날(처음엔 오늘), 목록은 이 달 한 날·내용 최신 먼저 + 앞 달 내용', async () => {
+  const {noteListHtml, noteLines, isBlank, firstLine, habitNoteId} = await import('../app/habit-note.js');
+  const t = T('g', {shape: 'sets', cadence: 'weekly_n', per_week: 2}), notes = [{id: 'n1', day: '2026-12-11', line: '<b>첫 줄'}, {id: 'n2', day: '2025-11-02', line: '지난해'}];
+  const old = [{track_id: 'g', day: '2026-12-08', kind: 'sets', data: {exercise: '스쿼트', sets: [{kg: 0, reps: 9}, {kg: 0, reps: 9}]}}];
+  const H = habitData(t, {...data({done: ['2026-12-08', '2026-12-11']}), entries: old, notes, noteDay: '2026-12-11'});
+  const card = cardHtml(t, H, TODAY);
+  assert.equal(count(card, / data-noted/g), 1);
+  assert.match(card, /data-hv-note="2026-12-11" data-hv-note-id="n1"/);
+  assert.match(card, /&lt;b&gt;첫 줄/);
+  assert.deepEqual(noteLines(H, '2026-12', TODAY).map(n => n.day), [TODAY, '2026-12-11', '2026-12-08', '2025-11-02']);
+  assert.deepEqual(noteLines(H, '2025-11', TODAY).map(n => n.day), ['2025-11-02']);
+  const list = noteListHtml(H, '2026-12', TODAY, 'g');
+  assert.match(list, /스쿼트 9회 × 2세트/); // 옛 기록은 내용이 없는 날의 흐린 글로
+  assert.match(list, /25\.11\/2/);
+  // 아직 모르면 '내용 적기'라고 하지 않는다
+  assert.doesNotMatch(cardHtml(t, habitData(t, data({done: []})), TODAY), /내용 적기/);
+  const p = (...c) => ({v: 'ed1', doc: {type: 'doc', content: c}});
+  assert.equal(isBlank(p({type: 'paragraph'}), ' \n'), true);
+  assert.equal(isBlank(p({type: 'image', attrs: {src: 'drive:x'}}), ''), false); // 사진만 있는 글은 빈 글이 아니다
+  assert.equal(firstLine('\n  둘째 '), '둘째');
+  const id = await habitNoteId('w', 'g', TODAY), again = await habitNoteId('w', 'g', TODAY);
+  assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(id, again); assert.notEqual(id, await habitNoteId('w', 'g', TODAY, 1)); assert.notEqual(id, await habitNoteId('w2', 'g', TODAY));
+});
+
+test('운동 넣기: 폼 읽기(맨몸·더한 무게·틀린 칸), 글 한 줄, 지난번, 찾기 글자', async () => {
+  const {readForm, workoutLine, lastTime, workoutText, workoutIds} = await import('../app/habit-sets.js');
+  const r = (kg, reps, body = false) => ({kg, reps, body});
+  assert.deepEqual(readForm('  벤치  프레스 ', [r('60', '8'), r('62,5', '6')]).data, {exercise: '벤치 프레스', sets: [{kg: 60, reps: 8}, {kg: 62.5, reps: 6}]});
+  assert.deepEqual(readForm('턱걸이', [r('', '8', true), r('10', '5', true)]).data.sets, [{kg: 0, reps: 8}, {kg: 10, reps: 5, body: true}]);
+  for (const [name, rows, at] of [['', [r('60', '8')], 'name'], ['가', [r('', '8')], 'kg0'], ['가', [r('0', '8')], 'kg0'], ['가', [r('60', '8'), r('60', '')], 'reps1'], ['가', [r('60', '101')], 'reps0'], ['가', [r('501', '1')], 'kg0'], ['가', [r('육', '1')], 'kg0'], ['가', [r('60', '1.5')], 'reps0']]) assert.equal(readForm(name, rows).at, at);
+  const L = (...sets) => workoutLine({exercise: '가', sets});
+  assert.equal(L({kg: 60, reps: 8}, {kg: 60, reps: 8}), '가 60kg × 8회 × 2세트');
+  assert.equal(L({kg: 0, reps: 8}), '가 맨몸 × 8회 × 1세트');
+  assert.equal(L({kg: 10, reps: 8, body: true}), '가 맨몸+10kg × 8회 × 1세트');
+  assert.equal(L({kg: 10, reps: 8, body: true}, {kg: 10, reps: 8}), '가 맨몸+10kg×8 · 10kg×8'); // 맨몸+10kg과 10kg은 다른 것
+  const e = (day, exercise, kg) => ({day, data: {exercise, sets: [{kg, reps: 5}]}});
+  assert.deepEqual(lastTime([e('2026-12-01', '가', 1), e('2026-12-05', ' 가', 2), e('2026-12-09', '가', 3)], '가', '2026-12-09'), [{kg: 2, reps: 5}]);
+  assert.equal(lastTime([e('2026-12-09', '가', 3)], '가', '2026-12-09'), null);
+  const A = '00000000-0000-4000-8000-000000000001', B = '00000000-0000-4000-8000-000000000002', em = (kind, id) => ({type: 'record_embed', attrs: {kind, id}});
+  const v = {v: 'ed1', doc: {type: 'doc', content: [em('workout', A), {type: 'paragraph', content: [{type: 'text', text: '글'}]}, em('workout', B)]}};
+  assert.deepEqual(workoutIds(v), [A, B]);
+  assert.equal(workoutText(v, '[넣은 기록]\n\n글\n\n[넣은 기록]', id => (id === A ? {exercise: '가', sets: [{kg: 60, reps: 8}]} : null)), '가 60kg × 8회 × 1세트\n\n글\n\n[넣은 기록]'); // 휴지통에 간 줄은 고정 낱말
 });

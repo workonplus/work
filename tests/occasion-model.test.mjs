@@ -149,3 +149,71 @@ test('경조사 읽기: 서버가 한 번에 1,000줄만 줘도 끝까지 이어
   assert.equal(got.money.length, 2300); assert.equal(new Set(got.money.map(m => m.id)).size, 2300);
   assert.equal(calls.filter(n => n === 'app_occasions').length, 1);
 });
+
+test('해마다 끈 생일: 음력은 적어 둔 날짜 한 번, 저장할 줄에는 다음 날짜가 함께 간다', () => {
+  const x = o('l', {kind: 'birthday', yearly: false, lunar_month: 9, lunar_day: 15, on_date: '2026-10-25'});
+  assert.equal(M.nextDate(x, T), '2026-10-25');
+  assert.equal(M.eventBody(x, people, T).start_date, '2026-10-25');
+  assert.doesNotMatch(M.whenLine(x, T), /해마다/);
+  const f = {...M.newForm(), kind: 'birthday', name: '한가람', date: '2026-12-30', yearly: false};
+  assert.equal(M.formRows(f, T).occasion.yearly, false);
+  if (!M.lunarReady()) return;
+  assert.deepEqual(M.lunarOf('2026-09-25'), {m: 8, d: 15});
+  const r = M.formRows({...f, cal: 'lunar', lm: '12', ld: '5'}, T).occasion;
+  assert.deepEqual([r.yearly, r.on_date, r.lunar_month], [false, '2027-01-12', 12]);
+});
+test('휴지통인 사람: 경조사·돈이 함께 빠지고(지우지 않음) 꺼내면 그대로, 합계도 맞는다', () => {
+  const all = {people: people.map(p => p.id === 'p2' ? {...p, deleted_at: '2026-12-20T00:00:00Z'} : p), occasions: occs, money};
+  const v = M.visible(all);
+  assert.deepEqual(v.people.map(p => p.id), ['p1']);
+  assert.deepEqual(v.occasions.map(x => x.id), ['a', 'b', 'f', 'g']);
+  assert.deepEqual(v.money.map(m => m.id), ['m2', 'm4']);
+  assert.equal(M.yearSum(v.occasions, v.money, 2025).in, 100000);
+  assert.equal(M.tiedTo('p2', all), '경조사 3건·받은 돈 1건');
+  assert.deepEqual(M.trashRows(all).map(x => [x.name, x.title, x.stuck]), [['people', '서다온 · 경조사 3건·받은 돈 1건', false], ['occasions', '한가람 결혼', false]]);
+  const back = M.visible({...all, people});
+  assert.equal(back.money.length, 4); assert.equal(M.yearSum(back.occasions, back.money, 2025).in, 150000);
+});
+test('해마다 오는 내 생일에 받은 돈은 적은 해의 합계에 들어간다(태어난 해·빈 날짜로 새지 않는다)', () => {
+  const mine = o('b1', {whose: 'mine', person_id: null, kind: 'birthday', yearly: true, on_date: '1990-05-03'}), lunar = {...mine, id: 'b2', on_date: null, lunar_month: 4, lunar_day: 9};
+  const m = [{id: 'x1', occasion_id: 'b1', person_id: 'p1', dir: 'in', amount: 30000, created_at: '2025-12-31T16:00:00Z'}, {id: 'x2', occasion_id: 'b2', person_id: 'p1', dir: 'in', amount: 20000, created_at: '2026-05-03T00:00:00Z'}];
+  assert.deepEqual([2026, 2025, 1990].map(y => M.yearSum([mine, lunar], m, y).in), [50000, 0, 0]);
+});
+
+test('음력 계산을 못 하는 기기: 한 번만인 음력은 날짜를 만들 수 없으므로 저장할 수 없다고 본다(빈 날짜를 서버에 보내지 않는다)', async () => {
+  const Real = Intl.DateTimeFormat;
+  Intl.DateTimeFormat = function (l, o) { return new Real(String(l).replace('-u-ca-dangi', ''), o); };
+  try {
+    const N = await import('../app/occasion-model.mjs?no-dangi'), f = {...N.newForm(), kind: 'birthday', cal: 'lunar', name: '한가람', lm: '9', ld: '15'};
+    assert.equal(N.lunarReady(), false);
+    assert.equal(N.formOk({...f, yearly: false}), false); assert.equal(N.formRows({...f, yearly: false}, T), null);
+    assert.equal(N.formOk(f), true); assert.equal(N.formRows(f, T).occasion.yearly, true);
+  } finally { Intl.DateTimeFormat = Real; }
+});
+
+test('정렬: 이름은 한국어 가나다순(숫자·영문·괄호가 섞여도 늘 같은 순서), 금액은 큰 것·작은 것, 같은 금액은 이름순, 금액 없는 줄은 늘 맨 아래', () => {
+  const r = (id, name, ...amounts) => ({id, name, amounts}), names = (list, sort) => M.sortRows(list, sort).map(x => x.name);
+  const mixed = [r('7', 'Kim'), r('1', '하늘'), r('2', '가람(모임)'), r('3', '나루'), r('4', '가람'), r('5', '10조'), r('6', '2조'), r('8', '까치')];
+  const asc = ['2조', '10조', '가람', '가람(모임)', '까치', '나루', '하늘', 'Kim'];
+  assert.deepEqual(names(mixed), asc); // 처음 = 이름 오름차순
+  assert.deepEqual(names([...mixed].reverse(), {key: 'name', dir: 'asc'}), asc);
+  assert.deepEqual(names(mixed, {key: 'name', dir: 'desc'}), [...asc].reverse());
+  const paid = [r('1', '하늘', 50000), r('2', '나루', null), r('3', '가람', 50000), r('4', '다온', 100000), r('5', '가온'), r('6', '바다', 0)];
+  assert.deepEqual(names(paid, {key: 'amount', dir: 'desc'}), ['다온', '가람', '하늘', '바다', '가온', '나루']);
+  assert.deepEqual(names(paid, {key: 'amount', dir: 'asc'}), ['바다', '가람', '하늘', '다온', '가온', '나루']);
+  // 사람 목록: 받은 돈이 없는 사람끼리는 낸 돈으로, 둘 다 없으면 맨 아래. 받은 돈이 같으면 낸 돈이 달라도 이름순
+  const two = [r('1', '가', null, 10000), r('2', '나', null, null), r('3', '다', 30000, 10000), r('4', '라', null, 70000), r('5', '마', 50000, null), r('6', '바', 30000, 90000)];
+  assert.deepEqual(names(two, {key: 'amount', dir: 'desc'}), ['마', '다', '바', '라', '가', '나']);
+  assert.deepEqual(names(two, {key: 'amount', dir: 'asc'}), ['다', '바', '마', '가', '라', '나']);
+  // 같은 이름·같은 금액도 넣은 차례와 상관없이 같은 순서, 원본은 그대로
+  const same = [r('b', '가람', 1), r('a', '가람', 1)];
+  for (const key of ['name', 'amount']) for (const dir of ['asc', 'desc']) assert.deepEqual([same, [...same].reverse()].map(l => M.sortRows(l, {key, dir}).map(x => x.id)), [['a', 'b'], ['a', 'b']]);
+  assert.deepEqual(same.map(x => x.id), ['b', 'a']); assert.deepEqual(M.sortRows(null), []);
+});
+
+test('맞는 사람: 이름 일부·초성·치는 중인 글자로 찾고, 똑같은 이름 하나뿐이면 비우며, 같은 정도면 이름순', () => {
+  const list = ['나가람', '가람빛', '한가람', '가람', '하늘'].map((name, i) => ({id: String(i), name})), names = q => M.matchPeople(list, q).map(p => p.name);
+  assert.deepEqual(names('가람'), ['가람', '가람빛', '나가람', '한가람']); // 똑같은 이름, 앞에서 맞은 이름이 먼저
+  assert.deepEqual(names('ㅎㄱㄹ'), ['한가람']); assert.deepEqual(names('하느'), ['하늘']); assert.deepEqual(names('한가람'), []);
+  assert.deepEqual(names('  '), []); assert.deepEqual(M.matchPeople(null, '가'), []);
+});

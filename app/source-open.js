@@ -19,15 +19,15 @@ export function openOnScreen(view, open = null, {back = null, sub = null} = {}) 
 // mark: 그 노트의 밑줄 자리로. gone: 지워진 노트면 옮기지 않고 이것을 부른다(없으면 노트 화면으로).
 async function noteHome(id, rt) {
   const ws = rt?.context?.read?.()?.workspace?.id; if (!ws) return {};
-  const [{readNoteFolders}, {splitLife, LIFE_VIEWS}] = await Promise.all([import('./note-folders-data.js'), import('./life-folders.mjs')]);
+  const [{readNoteFolders}, {splitLife, lifeViewOf}] = await Promise.all([import('./note-folders-data.js'), import('./life-folders.mjs')]);
   const [rows, got] = await Promise.all([
     rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&select=id,metadata&limit=1`, {singleFlight: false}),
-    readNoteFolders(rt),
+    readNoteFolders(rt).catch(() => null), // 폴더를 못 읽어도 습관의 그날 내용은 노트 표시만으로 가린다
   ]);
   if (!Array.isArray(rows)) return {};
   const note = rows.find(n => n.id === id);
   if (!note) return {gone: true};
-  return {view: got.ready ? LIFE_VIEWS[splitLife([note], got.folders).life[0]?.kind] : null};
+  return {view: lifeViewOf(splitLife([note], got?.ready ? got.folders : []).life[0]?.kind)};
 }
 export async function openNote(id, {mark = '', gone = null, rt = window.KPTURuntime} = {}) {
   const r = router(), token = r?.askGo?.();

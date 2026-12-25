@@ -68,6 +68,19 @@ test("D-숫자 경계: 어제는 안 뜨고 오늘 D-day, 내일 D-1, 모레 D-2
   await open(page, { events: [], milestones: [m("y", "어제 일", "2026-10-05"), m("t", "오늘 일", "2026-10-06"), m("n", "내일 일", "2026-10-07"), m("m", "모레 일", "2026-10-08")] });
   await expect(chips(page)).toHaveText(["D-day 오늘 일", "D-1 내일 일", "D-2 모레 일"]);
 });
+test("반복 칸을 늦게 받아도 제목은 바로 채워지고, 그사이 고친 제목이 그대로 저장된다", async ({ page }) => {
+  let go; const held = new Promise((done) => { go = done; });
+  await page.route((u) => u.pathname.endsWith("/app/calendar-repeat.js"), async (r) => { await held; await r.continue(); });
+  await open(page, { milestones: [row("a", "2026-10-08T05:00:00.000Z")], events: [ev("a", "2026-10-08T14:00:00+09:00", "일정 A")] });
+  await chips(page).first().click();
+  await expect(page.locator("#ciGoogleTitle")).toHaveValue("일정 A"); // 반복 칸을 기다리지 않는다
+  await page.locator("#ciGoogleTitle").fill("일정 A 바꾼 제목");
+  await expect(page.locator("#ciGoogleSave")).toBeDisabled(); // 반복 칸을 다 받기 전에는 저장하지 않는다
+  go();
+  await page.locator("#ciGoogleSave").click();
+  await expect(page.locator("#ciGoogleModal")).toBeHidden();
+  await expect(chips(page)).toHaveText(["D-2 일정 A 바꾼 제목"]);
+});
 test("일정 창에서 제목을 고쳐 저장하면 새로고침 없이 홈 칩이 바뀐다", async ({ page }) => {
   const { patches } = await open(page, { milestones: [row("a", "2026-10-08T05:00:00.000Z")], events: [ev("a", "2026-10-08T14:00:00+09:00", "일정 A")] });
   await expect(chips(page)).toHaveText(["D-2 일정 A"]);

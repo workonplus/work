@@ -231,6 +231,15 @@ test('습관: 이번 주 모습', async () => {
   assert.match(weekText({ from: '2026-12-20', to: '2026-12-21', tracks: [], checks: [], entries: [] }), /습관이 없어요/);
 });
 
+test('이번 주 모습: 등산 줄은 거리·횟수에 섞지 않고 따로 보인다(HAB-등산)', () => {
+  const run = TRACKS.filter(t => t.id === T.run), e = data => ({ track_id: T.run, day: '2026-12-21', kind: 'distance', data });
+  const text = entries => weekText({ from: '2026-12-20', to: '2026-12-21', tracks: run, checks: [{ track_id: T.run, day: '2026-12-21' }], entries }).split('\n')[1];
+  const hike = e({ sport: 'hike', mountain: '가상산', seconds: 12000 });
+  assert.equal(text([e({ sport: 'run', meters: 5200, seconds: 1700 }), hike]), '러닝 ○● 1번 · 5.2km · 등산 1번 3시간 20분');
+  assert.equal(text([hike]), '러닝 ○● 등산 1번 3시간 20분');
+  assert.equal(text([]), '러닝 ○● 0번 · 0km');
+});
+
 // ───────── 식물 ─────────
 
 const PLANTS = Array.from({ length: 8 }, (_, i) => ({ id: `n${i + 1}`, title: `가상나무${i + 1}`, seen: false, version: `pv${i + 1}` }));

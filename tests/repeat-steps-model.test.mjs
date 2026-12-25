@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {healthApp, samsungOnlyApp, parseHealth, handData, mergeDay, EMPTY_DAY, editDay, dayText, readInput, pickWalk, noteLine, kmInput} from '../app/repeat-steps-model.mjs';
-import {habitData, habitView, cardHtml, detailHtml, editDraft, editValue} from '../app/habit-view.mjs';
+import {habitData, habitView, cardHtml, detailHtml} from '../app/habit-view.mjs';
+import {editDraft, editValue} from '../app/habit-edit.mjs';
 import {checkGoalOf, trackDraft} from '../app/repeat-model.mjs';
 import {dayValue, noteDraft} from '../app/repeat-day-model.mjs';
 
