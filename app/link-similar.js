@@ -4,14 +4,29 @@
 //  - 제목 누르기 = 그 기록(뒤로 한 번이면 이 칸이 열린 그대로). [연결] = 연결 줄의 잇기 그대로. [아니요] = 서버에 뺀 것으로 적고 [되돌리기].
 //  - 줄이 빠지면 다음 것이 그 자리로 온다(서버가 여섯 개까지 준다).
 import {kindTagHtml} from './link-kinds.mjs';
-import {linkKey, similarRows, similarWhy, SIMILAR_SHOW} from './link-model.mjs';
-import {readSimilar, dismissSimilar, undoDismiss} from './link-store.js';
+import {linkKey} from './link-model.mjs';
+import {similarRows, similarWhy, dismissPlace, SIMILAR_SHOW} from './link-similar-model.mjs';
+import {addRelatedHidden, removeRelatedHidden} from './note-related-hidden-data.js';
 import {waitHtml, emptyHtml} from './wait-state.js';
 import {notify} from './small-notice.js';
 import {partStyles} from './part-styles.js';
 await partStyles('link-similar');
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const rpc = (name, body) => window.KPTURuntime.api(`/rest/v1/rpc/${name}`, {method: 'POST', body, singleFlight: false});
+// 비슷한 것 찾기(설계 16절): 서버가 고른 제목·겹친 낱말만. 운영자 작업공간이 아니면 서버가 거절한다.
+const readSimilar = me => rpc('app_ties_similar', {p_type: me.type, p_ref: me.ref});
+// [아니요]: 서버에 뺀 것으로 적고, 되돌릴 표시를 돌려준다.
+async function dismissSimilar(me, other) {
+  const place = dismissPlace(me, other);
+  if (place.table === 'hidden') { await addRelatedHidden(place.noteId, place.kind, place.targetId); return place; }
+  const got = await rpc('app_tie_add', {p_a: {type: me.type, ref: me.ref}, p_b: {type: other.type, ref: other.ref}, p_origin: 'ai', p_dismiss: true}); // 거절 줄의 출처 낱말은 서버가 'ai' 하나만 받는다
+  return {table: 'ties', id: got?.status === 'dismissed' ? got.id : null}; // 그사이 이은 짝이면 서버가 그대로 둔다(지울 거절 줄 없음)
+}
+async function undoDismiss(mark) {
+  if (mark.table === 'hidden') await removeRelatedHidden(mark.noteId, mark.kind, mark.targetId);
+  else if (mark.id) await rpc('app_tie_remove', {p_id: mark.id});
+}
 // 펼쳐 둔 칸(끝점 열쇠 → 받은 줄). 화면 메모리만. 다른 기록에 갔다 뒤로 오면 다시 묻지 않고 그대로 보인다.
 const kept = new Map();
 window.addEventListener('kptu:session-changed', () => kept.clear());
