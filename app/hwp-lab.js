@@ -229,7 +229,7 @@ async function save(){
     document.body.appendChild(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),60000);
     if(current===shown)shown.savedSeq=seq;
-    status(`${name}(${Math.max(1,Math.round(bytes.length/1024))}KB)을 내려받았습니다. 원본과 비교해 보세요.`,'ok');
+    status(`${name}(${Math.max(1,Math.round(bytes.length/1024))}KB)을 다운로드했습니다. 원본과 비교해 보세요.`,'ok');
   }catch(err){
     console.error('hwp-lab save',err?.kind||err);
     status(err?.kind?err.message:'파일을 만들지 못했어요. 다시 시도해 주세요.','error');

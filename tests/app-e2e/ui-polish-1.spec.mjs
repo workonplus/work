@@ -82,7 +82,7 @@ for(const dark of [false,true])test(`메뉴 판(폰${dark?'·어두운 화면':'
  // 계정 줄: 내 프로필·설정·(앱 설치·내려받기)·잠금. 로그아웃은 내 프로필 화면 맨 아래(창에 없음). 사본 갱신 줄은 없다(ORG-사본갱신퇴장).
  const account=page.locator('#mobileAccountGroup');
  // MENU-폰막대②: 내 프로필 · 설정 · 업데이트(+ 기기별 앱 설치·내려받기). 로그아웃은 창에 없고 내 프로필 화면 맨 아래.
- await expect(account.locator('button')).toHaveText(['내 프로필','설정','업데이트','앱 내려받기']);
+ await expect(account.locator('button')).toHaveText(['내 프로필','설정','업데이트','앱 다운로드']);
  await expect(account.locator('[data-kptu-logout]')).toHaveCount(0);
  await expect(account).toHaveAttribute('aria-label','계정');await expect(page.locator('#mobileMenu h2')).toHaveCount(0);
  // Keyboard: Tab goes in screen order — grip → settings links (내 프로필 first); Esc closes and returns to the [메뉴] tab.

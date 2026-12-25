@@ -64,7 +64,7 @@ import {shareFrom, wideShare} from './share-menu.js';
 import {PHOTO_ACT_TEXT, PHOTO_MENUS, PHOTO_BAR_MENUS, SEND_NOTE, diaryDoneText, releaseAfter, FOLDER_DELETE_OFF, folderDeleteOff, photoOffWhy} from './photo-menu-items.mjs';
 import {openBarMenu} from './photo-bar-menu.js'; // PHOTO-아래줄정돈(S49-34): [더보기] 글자 메뉴
 import {photoActButtons} from './photo-act-bar.mjs'; // PHOTO-크게보기메뉴통일(S49-23): 아래 버튼줄 그리기 하나(고르기·크게 보기)
-import {appShare} from './app-share.js';
+import {appShare, inPhoneApp} from './app-share.js';
 import {odLinkState, odLinkLabel, createOdLinkMenu} from './od-link.js';
 import {brandIconSvg} from './brand-icons.js';
 import {treeIconHtml} from './tree-icons.js';
@@ -2030,9 +2030,23 @@ async function commitOne(taken, {keepalive = false} = {}) {
   try { await odDelete(rt, id, {keepalive}); forgetOdPhoto(id); trash = null; void dropKept(keptIdsFor(kept, [id])); }
   catch (error) { if (error?.message === 'onedrive_item_missing') { forgetOdPhoto(id); return; } throw error; }
 }
+async function downloadInApp(item) {
+  const say = (text, error = false) => (photoStripOpen() ? photoStripNote(text) : notify(text, {error}));
+  const cannot = '이 앱에서는 이 파일을 다운로드하지 못해요. PC나 폰 브라우저에서 해 주세요.';
+  if (item.video || !phone.canEdit()) { say(cannot, true); return false; }
+  let blob;
+  try { blob = await gdMediaBlob(rt, item.gdId); }
+  catch (error) { gdProblemFrom(error); say(`원본을 받지 못했어요: ${gdriveErrorText(error)}`, true); return false; }
+  const saved = await phone.save(blob, item.name || '');
+  if (!saved.ok) { say(saved.error === 'big' || saved.error === 'type' ? cannot : '폰에 저장하지 못했어요.', true); return false; }
+  say(word('폰에 저장했어요(사진첩 노조+ 폴더).'));
+  return true;
+}
 // 원본 받기: 짧게 사는 주소로 브라우저가 바로 받는다(파일이 Web2 서버를 거치지 않음, 저장은 기기 받은 파일 폴더).
 async function downloadOne(item) {
   if (item.kind === 'phone') { const text = '폰 사진은 이미 이 폰에 있어요.'; if (photoStripOpen()) photoStripNote(text); else notify(text); return true; }
+  // 폰 앱 화면(WebView)은 메모리 주소(blob:) 내려받기를 받지 않는다(photo-share.js). 구글 드라이브 원본은 앱 다리로 사진첩에 저장하고, 못 하는 판·형식이면 못 한다고 말한다.
+  if (item.kind === 'gdrive' && inPhoneApp()) return downloadInApp(item);
   if (item.kind === 'gdrive') {
     // 서버를 거쳐 원본을 받아 메모리 주소로 내려받기(받은 뒤 바로 놓음).
     try {
@@ -2432,8 +2446,8 @@ async function starPicked() {
   if (filter === 'star') { setListFor('all', items.filter(isStarred)); paintList({full:true}); }
 }
 // 여러 장 받기: 원본 주소를 하나씩 받아 차례로(한 번에 20장까지).
-async function downloadPicked() {
-  const picked = pickedItems(), list = picked.filter(x => x.kind !== 'phone'), some = list.slice(0, DOWNLOAD_MAX);
+async function downloadPicked(picked = pickedItems()) {
+  const list = picked.filter(x => x.kind !== 'phone'), some = list.slice(0, DOWNLOAD_MAX);
   if (!some.length) { if (picked.length) notify('폰 사진은 이미 이 폰에 있어요.'); return; }
   notify(`${some.length}장 받는 중…${list.length > some.length ? ` (한 번에 ${DOWNLOAD_MAX}장까지)` : ''}`);
   let bad = 0;
@@ -2551,11 +2565,11 @@ function shareButton(trigger) {
 }
 async function sharePicked() {
   const list = pickedItems().filter(x => !x.video).slice(0, SHARE_MAX);
-  if (!list.length) { notify('공유할 사진이 없어요(동영상은 [⤓ 받기]로).'); return; }
+  if (!list.length) { notify('공유할 사진이 없어요(동영상은 [다운로드]로).'); return; }
   if (appShare().known()) return sharePickedInApp(list);
   const files = await pickedFiles(list);
   if (!files.length) { notify('사진을 받지 못했어요. 잠시 뒤 다시 해 주세요.', {error:true}); return; }
-  if (!navigator.canShare?.({files})) { notify('이 기기는 여러 장 공유를 못 해요. [⤓ 받기]로 받아 주세요.'); return; }
+  if (!navigator.canShare?.({files})) { notify('이 기기는 여러 장 공유를 못 해요. [다운로드]로 받아 주세요.'); return; }
   window.KPTUFeatureLock?.stepOut?.(); // S67-23: 공유 창 동안은 '자리 비움'이 아니다
   try { await navigator.share({files}); shareReady = null; notify(`${files.length}장을 넘겼어요`); }
   catch (error) {
@@ -2858,7 +2872,7 @@ async function fullDelete(all, k, anchor, {withBare = false, held = null} = {}) 
 }
 // [폰으로 되돌리기](폰 앱 0.4.11+): 비운 사진의 원드라이브 원본을 받아 원래 폰 폴더·원래 찍은 시각으로 사진첩에 넣고 기록을 지운다.
 // 먼저 한 장씩 시험(요청함: 날짜 자리·동기화 앱 중복 확인 뒤 여러 장).
-const RESTORE_ERROR = {big:'파일이 너무 커서 폰에 넣지 못했어요(사진 60MB·동영상 500MB까지).', type:'이 형식은 폰에 되돌리지 못해요. [⤓ 받기]로 받아 주세요.', busy:'앞 작업이 아직 끝나지 않았어요. 잠시 뒤 다시 눌러 주세요.'};
+const RESTORE_ERROR = {big:'파일이 너무 커서 폰에 넣지 못했어요(사진 60MB·동영상 500MB까지).', type:'이 형식은 폰에 되돌리지 못해요. [다운로드]로 받아 주세요.', busy:'앞 작업이 아직 끝나지 않았어요. 잠시 뒤 다시 눌러 주세요.'};
 let restoring = false;
 async function restorePicked(from = pickedItems()) {
   const list = from.filter(x => x.kept);
@@ -4534,12 +4548,17 @@ const gdMenu = createAnchoredMenu({id:'photosGdMenu', className:'od-link-menu', 
     if (b.matches('[data-gdm-retry]')) return gdRetry();
     if (b.matches('[data-gdm-off]')) return toggleSourceName('gdrive');
   }});
-// S48-56: 사진 우클릭 메뉴의 [별표]·[공유]·[일기에 넣기](휴지통·동영상은 없음). 이름은 공용 목록(photo-menu-items.mjs) 하나.
+// S48-56: 사진 우클릭 메뉴의 [별표]·[공유]·[다운로드]·[일기에 넣기](휴지통은 없음, 동영상은 [다운로드]만). 이름은 공용 목록(photo-menu-items.mjs) 하나.
 function sendMenuBtns(id) {
   const it = (shownList() || []).find(x => x.id === id);
-  if (tab === 'trash' || !it || it.video) return [];
-  return [String(id).startsWith('gd:') ? '' : menuBtn('data-pm-star', PHOTO_ACT_TEXT.star), canShare() || wideShare() ? menuBtn('data-pm-share', PHOTO_ACT_TEXT.share) : '', menuBtn('data-pm-diary', PHOTO_ACT_TEXT.diary), lifeShown() ? menuBtn('data-pm-plant', PHOTO_ACT_TEXT.plant) : '', recordOn() ? menuBtn('data-pm-record', PHOTO_ACT_TEXT.record) : ''];
+  if (tab === 'trash' || !it) return [];
+  // [다운로드]: 고르기 아래 줄과 같은 규칙(actAvail 'down')에, 대상이 모두 폰 사진이면(이미 이 폰에 있음) 뺀다.
+  const group = menuGroup(it), down = group.some(x => x.kind !== 'phone') && !actAvail('down', group).disabled ? menuBtn('data-pm-down', PHOTO_ACT_TEXT.download) : '';
+  if (it.video) return [down];
+  return [String(id).startsWith('gd:') ? '' : menuBtn('data-pm-star', PHOTO_ACT_TEXT.star), canShare() || wideShare() ? menuBtn('data-pm-share', PHOTO_ACT_TEXT.share) : '', down, menuBtn('data-pm-diary', PHOTO_ACT_TEXT.diary), lifeShown() ? menuBtn('data-pm-plant', PHOTO_ACT_TEXT.plant) : '', recordOn() ? menuBtn('data-pm-record', PHOTO_ACT_TEXT.record) : ''];
 }
+// 고른 사진 위에서 연 메뉴는 고른 것 모두, 아니면 그 사진 하나.
+const menuGroup = it => (select.active && select.has(it.id) ? pickedItems() : [it]);
 const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-menu', label:'사진 메뉴', historyKey:'kptuPhotosPhotoMenu',
   key:t => t.dataset.photosId || '',
   // S53-12 메뉴 모양 통일: [지우기]는 늘 맨 아래 같은 자리. 지금 못 지우면(구글 권한 없음·폰 앱이 지우기를 모름·원드라이브 쓰기 권한 없음) 흐리게, 누르면 이유 한 줄.
@@ -4554,8 +4573,7 @@ const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-m
   onAction:(b, {trigger}) => {
     if (offPressed(b)) return;
     const it = itemOf(trigger); if (!it) return;
-    // 고른 사진 위에서 연 메뉴는 고른 것 모두, 아니면 그 사진 하나.
-    const group = select.active && select.has(it.id) ? pickedItems() : [it];
+    const group = menuGroup(it);
     if (b.matches('[data-pm-select]')) { if (!select.active) startSelect(it); else { for (const id of cellIds(it.id)) select.add(id); paintSelect(); } return; }
     // S48-56: 우클릭 [별표]·[공유]·[일기에 넣기] = 고른 사진 아래 줄과 같은 동작(고르지 않은 사진이면 그 한 장만 골라서).
     // SHARE-노트로(2026-11-28 사용자 결정): 사진 '업데이트로 보내기'(잊지 말기로 보냄)는 없앴다.
@@ -4567,6 +4585,8 @@ const photoMenu = createAnchoredMenu({id:'photosPhotoMenu', className:'od-link-m
       if (b.matches('[data-pm-record]')) return toRecord(sendablePicked(), trigger, {fromPick:true});
       return sendPickedTo('diary', trigger);
     }
+    // 받기는 고르기를 바꾸지 않고 아래 줄 [다운로드]와 같은 길로.
+    if (b.matches('[data-pm-down]')) return downloadPicked(group);
     if (b.matches('[data-pm-rename]')) return gdRenamePhoto(it);
     if (b.matches('[data-pm-move]')) return openPick(trigger, {kind:'photos', ids:group.map(x => x.id)});
     if (b.matches('[data-pm-tag]')) return openPick(trigger, {kind:'tag', items:group});

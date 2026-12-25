@@ -182,3 +182,57 @@ test('notes first open reads the remind lists once', async ({page}) => {
   await tap(page, '노트');
   await expect.poll(() => rows.filter(r => r.table === 'app_notes' && r.url.includes('kind=eq.basket')).length).toBeGreaterThanOrEqual(2);
 });
+
+// 요청 #4488(CC144): 소속 확인은 로그인이 확인되면 바로 보낸다 — 공용 프로그램(app-router.js 등 열 개)을 다 받을 때까지 기다리지 않는다.
+// 전에는 그 묶음을 받고 실행한 뒤에야 물어, 그 시간이 뒤에 줄 선 읽기(소속 → 잠금·프로필 → 구글 일정·할 일)와 작업공간 확인에 그대로 더해졌다.
+// 시간이 아니라 '공용 프로그램 응답을 붙든 동안 소속 확인이 떠났나'로 본다. 차례(소속 → 잠금 → 구글)는 그대로여야 한다.
+test('the membership check leaves while the shared programs are still on their way', async ({page}) => {
+  const state = {events: 0, tasks: 0}, seen = [];
+  let asked = () => {}, free = false;
+  const memberAsked = new Promise(resolve => { asked = resolve; });
+  page.on('request', req => {
+    const u = new URL(req.url());
+    if (u.pathname === '/rest/v1/app_workspace_members') { seen.push(free ? 'member-late' : 'member'); asked(); }
+    else if (u.pathname === '/rest/v1/rpc/app_lock_read') seen.push('lock');
+    else if (u.pathname === '/functions/v1/google-calendar' && u.searchParams.get('action') === 'events') seen.push('events');
+  });
+  await mock(page, state);
+  // 공용 프로그램 하나를 붙든다: 소속 확인이 떠나면 바로 놓고, 안 떠나면 3초 뒤에 놓는다(그러면 'member-late'가 적힌다).
+  await page.route(/\/app\/app-router\.js(\?.*)?$/, async route => {
+    await Promise.race([memberAsked, new Promise(r => setTimeout(r, 3000))]);
+    free = true;
+    await route.continue();
+  });
+  await openSignedIn(page, APP);
+  // 붙든 시간(길어야 3초)까지 넉넉히 기다린다 — 판정은 아래 '보낸 차례'다.
+  await expect(page.locator('[data-journal-schedule] .journal-events li')).toHaveCount(SPEED_EVENTS.length, {timeout: 20000});
+  await expect(page.locator('[data-journal-tasks] .journal-items li')).toHaveCount(SPEED_TASKS.length, {timeout: 20000});
+  expect(seen).toContain('member');
+  expect(seen).not.toContain('member-late');
+  // 차례는 그대로: 소속 확인 → 잠금 설정 → 구글 읽기. 소속 확인은 한 번만.
+  expect(seen.filter(s => s.startsWith('member'))).toHaveLength(1);
+  expect(seen.indexOf('member')).toBeLessThan(seen.indexOf('lock'));
+  expect(seen.indexOf('lock')).toBeLessThan(seen.indexOf('events'));
+  expect(state.events).toBe(1);
+  expect(state.tasks).toBe(1);
+});
+
+// 로그인된 바탕('업무 공간을 확인하고 있습니다')은 소속 확인 답을 기다리지 않고 보인다 — 소속 확인을 앞당겨도 그대로다(답을 붙든 동안 바탕이 보이고, 앱 화면은 아직 숨음).
+test('the signed-in boot shell shows while the membership answer is held', async ({page}) => {
+  const state = {events: 0, tasks: 0};
+  let release = () => {};
+  const held = new Promise(resolve => { release = resolve; });
+  await mock(page, state);
+  await page.route(`${SPEED_SB}/rest/v1/app_workspace_members**`, async route => {
+    await Promise.race([held, new Promise(r => setTimeout(r, 15000))]);
+    await route.fulfill({status: 200, contentType: 'application/json', body: JSON.stringify([{workspace_id: SPEED_WS.id, user_id: SPEED_USER.id, role: 'owner', workspace: SPEED_WS}])});
+  });
+  await openSignedIn(page, APP);
+  await expect(page.locator('#bootView')).not.toHaveClass(/hidden/, {timeout: 10000});
+  await expect(page.locator('#appView')).toHaveClass(/hidden/);
+  // 소속을 모르는 동안에는 다른 자료를 묻지 않는다(구글 읽기 0번).
+  expect(state.events + state.tasks).toBe(0);
+  release();
+  await expect(page.locator('[data-journal-schedule] .journal-events li')).toHaveCount(SPEED_EVENTS.length, {timeout: 20000});
+  expect(state.events).toBe(1);
+});

@@ -5,6 +5,9 @@
 // 넓은 화면(PC·펼친 폴드 761px~) 기준 한 곳 — 사진 [공유](share-menu.js)도 이 값을 쓴다.
 export const WIDE_SHARE_QUERY = '(min-width:761px)';
 export const wideShare = (mm = globalThis.matchMedia) => !!(typeof mm === 'function' && mm(WIDE_SHARE_QUERY)?.matches);
+// 데스크톱 브라우저인가(화면 폭이 아니라 기기): 주 입력이 마우스·터치패드이고 폰 앱이 아니다. 폰·펼친 폴드(안드로이드 브라우저·폰 앱)는 false.
+export const desktopBrowser = (mm = globalThis.matchMedia, ua = globalThis.navigator?.userAgent) =>
+  !!(typeof mm === 'function' && mm('(pointer: fine)')?.matches) && !/KPTUAndroid|Android|iPhone|iPad/i.test(ua || '');
 export const SHARE_LABEL = '공유';
 export const SHARE_NOTE = Object.freeze({copied: '복사했어요', copyFail: '복사하지 못했어요. 다시 눌러 주세요.', openFail: '공유 창을 열지 못했어요', noUrl: '공유할 주소가 없어요'});
 const TITLE_MAX = 300, URL_MAX = 2000;

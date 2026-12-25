@@ -55,7 +55,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
 
   test('코디: 내 코디 카드와 [바꿔 보기] 칸도 새 그림', async ({ page }) => {
     const { s, errors, pictures } = await open(page, width, height, { query: '&outfit=all' }), look = card(page, 201).locator('.lo-flat'), piece = look.locator(`[data-lo-g="${U(101)}"] img`);
-    await expect(look).toHaveAttribute('data-state', 'ready'); await expect.poll(() => color(piece)).toBe('red'); await card(page, 201).locator('[data-lw-open]').click();
+    await look.scrollIntoViewIfNeeded(); await expect(look).toHaveAttribute('data-state', 'ready'); await expect.poll(() => color(piece)).toBe('red'); await card(page, 201).locator('[data-lw-open]').click();
     const tile = detail(page).locator(`[data-lo-slot="knit"] [data-lo-pick="${U(101)}"]`), board = detail(page).locator(`.lo-board [data-lo-g="${U(101)}"] img`); await tile.scrollIntoViewIfNeeded(); await is(tile, 'red'); await expect.poll(() => color(board)).toBe('red');
     pictures[KNIT] = box(BLUE); s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2') }; await later(page, 61000); await back(page);
     await expect.poll(() => color(board)).toBe('blue'); await is(tile, 'blue'); await detail(page).locator('[data-lw-back]').first().click(); await expect.poll(() => color(piece)).toBe('blue'); expect(errors).toEqual([]);
@@ -112,7 +112,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(`바뀐 직후 
   });
 
   test('코디 그림을 못 받으면 앞 그림이 남고 다음에 돌아오면 새 그림', async ({ page }) => {
-    const { s, errors, pictures } = await open(page, width, height, { query: '&outfit=all' }), look = card(page, 201).locator('.lo-flat'), piece = look.locator(`[data-lo-g="${U(101)}"] img`); await expect(look).toHaveAttribute('data-state', 'ready'); await expect.poll(() => color(piece)).toBe('red');
+    const { s, errors, pictures } = await open(page, width, height, { query: '&outfit=all' }), look = card(page, 201).locator('.lo-flat'), piece = look.locator(`[data-lo-g="${U(101)}"] img`); await look.scrollIntoViewIfNeeded(); await expect(look).toHaveAttribute('data-state', 'ready'); await expect.poll(() => color(piece)).toBe('red');
     pictures[KNIT] = box(BLUE); s.picBad = true; s.sheet = { ...s.sheet, stamp: 's2', pics: PICS('a2') }; await later(page, 61000); await back(page); await expect.poll(() => s.folders[0].table_view.wardrobe.source.stamp).toBe('a4:s2'); await page.waitForTimeout(600); await expect.poll(() => color(piece)).toBe('red');
     s.picBad = false; await later(page, 61000); await back(page); await expect.poll(() => color(piece)).toBe('blue'); expect(errors).toEqual([]);
   });

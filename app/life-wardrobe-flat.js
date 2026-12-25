@@ -97,8 +97,8 @@ export function createFlats({rt, about, shown = () => {}}) {
     // 입은 그림과 옷 그림 가운데 실제로 그릴 것만 다 온 뒤 한 번에 그린다.
     const put = () => { if (el.loHeld) { now.sig = null; return; } const got = verdict(list), {ok} = got; judge(now, got, on); if (on && ok) fillWorn(el, list, lay); else { fillFlat(el, list, lay); if (!laid() || (on && ok === null)) now.sig = null; } };
     const first = verdict(list).ok, drawn = on && first ? true : (!on || first === false) && laid();
-    // 펼친 코디로 보는 중이면 [입은 모습]을 누를 수 있는지 뒤에서 재어 둔다(작은 그림 카드는 단추가 없어 받지 않음).
-    const both = !on && first === null && !place.startsWith('card:');
+    // 펼친 코디로 보는 중이면 [입은 모습]을 누를 수 있는지 뒤에서 재어 둔다(작은 그림 카드·달력 칸·입은 옷 창은 단추가 없어 받지 않음).
+    const both = !on && first === null && !/^(card|day|shot):/.test(place);
     if (drawn) put(); else el.dataset.state = 'loading';
     if (drawn && !both) return el;
     const receive = () => {
@@ -107,7 +107,7 @@ export function createFlats({rt, about, shown = () => {}}) {
       if (both) void wornAll(list).then(() => { if (!mine()) return; judge(now, verdict(list), true); shown(place); });
     };
     // 화면 아래의 내 코디와 옆으로 밀려난 오늘 코디는 가까이 올 때 받는다(사진 칸과 같은 규칙 photo-queue.mjs). 연 코디 한 벌은 바로.
-    if (place.startsWith('board:')) receive(); else whenNear(el, receive);
+    if (/^(board|shot):/.test(place)) receive(); else whenNear(el, receive);
     return el;
   }
   // (x, y)(화면 기준)를 그 옷의 자리에서 잰 값: u·v = 옷 칸 안 0~1.

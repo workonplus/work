@@ -44,7 +44,13 @@ test('authenticated session exposes a non-sensitive startup shell before workspa
   expect(html).toContain('id="bootView"');
   expect(html).toContain('업무 공간을 확인하고 있습니다.');
   const loader=read('app/loader-v2.js');
-  expect(loader.indexOf("document.querySelector('#bootView')")).toBeLessThan(loader.indexOf("workspacePrefetchStart"));
+  // 요청 #4488(CC144): 소속 확인은 로그인 확인 직후에 보내고(공용 프로그램을 기다리지 않음) 로그인된 바탕은 그 답을 기다리지 않고 보인다.
+  // 그래서 '바탕 코드가 소속 확인 코드보다 앞'이 아니라 뜻 그대로 본다: 소속 확인은 세션 확인 뒤에 시작하고, 바탕을 보인 뒤에야 그 답(작업공간 준비)을 기다린다.
+  // 실제 동작(소속 확인 답을 붙든 동안 바탕이 보임)은 speed-home-nav.spec.mjs가 화면으로 본다.
+  expect(loader.indexOf("mark('sessionCheckComplete'")).toBeLessThan(loader.indexOf("workspacePrefetchStart"));
+  expect(loader.indexOf("workspacePrefetchStart")).toBeLessThan(loader.indexOf("document.querySelector('#bootView')"));
+  expect(loader.indexOf("document.querySelector('#bootView')")).toBeLessThan(loader.indexOf("await window.__KPTU_TEAM_READY__"));
+  expect(loader.slice(loader.indexOf("workspacePrefetchStart"),loader.indexOf("mark('authenticatedShellVisible')"))).not.toMatch(/await\s+(?:window\.)?__KPTU_(?:BOOT_MEMBERSHIP_PROMISE|TEAM_READY|CUSTOM_WORDS)__/);
   expect(loader).toContain("mark('authenticatedShellVisible')");
   expect(loader).toContain("mark('membershipCheckStart')");
   expect(loader).toContain("mark('membershipCheckComplete')");

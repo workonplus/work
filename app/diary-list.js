@@ -166,6 +166,8 @@ export function createDiaryList({host, rt = window.KPTURuntime, odReady = async 
     focusDay(day) { const b = host.querySelector(`[data-diary-lv-open="${CSS.escape(day)}"]`); if (b) { b.scrollIntoView({block:'nearest'}); b.focus({preventScroll:true}); } },
     // 일기 화면(달력 쪽)에서 바뀐 행을 목록에도 반영한다(없던 날이면 다음 reload 때).
     syncRow(row) { if (!row?.journal_day) return; const at = state.rows.findIndex(r => r.journal_day === row.journal_day); if (at >= 0) { state.rows[at] = {...state.rows[at], ...row}; } },
+    // 하루 기록의 날짜를 바꿨다: 다시 읽기 전에도 옛 날짜 줄이 남지 않게 그 줄을 새 날짜로.
+    moveRow(row) { if (state.rows.some(r => r.id === row.id)) state.rows = [...state.rows.filter(r => r.id !== row.id), row]; },
     dropDay(day) { state.rows = state.rows.filter(r => r.journal_day !== day); },
     reset,
   };

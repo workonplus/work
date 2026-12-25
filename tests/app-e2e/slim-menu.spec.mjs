@@ -101,7 +101,7 @@ async function openGroup(page) {
   return row;
 }
 for (const [name, viewport] of SIZES) {
-  test(`이용자 ${name}: 업무 자료는 보기 전용 — 메뉴는 열기·내려받기뿐이고 쓰는 요청 0번`, async ({ page }) => {
+  test(`이용자 ${name}: 업무 자료는 보기 전용 — 메뉴는 열기·다운로드뿐이고 쓰는 요청 0번`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const seen = watch(page), state = libraryState();
     await mockApp(page, state);
@@ -115,7 +115,7 @@ for (const [name, viewport] of SIZES) {
     const dots = row.locator('[data-lu-menu]');
     if (await dots.count()) await dots.click(); else await row.click({ button: 'right' });
     await expect(page.locator('#luMorePanel')).toBeVisible();
-    expect((await page.locator('#luMorePanel button').allTextContents()).filter(t => t !== '폴더로 가기')).toEqual(['Drive에서 열기', '내려받기']);
+    expect((await page.locator('#luMorePanel button').allTextContents()).filter(t => t !== '폴더로 가기')).toEqual(['Drive에서 열기', '다운로드']);
     await page.keyboard.press('Escape');
     await expect(page.locator('#luMorePanel')).toBeHidden();
     // 자판(F2·Delete·Ctrl+A)·끌어다 놓기도 아무 일도 하지 않는다.

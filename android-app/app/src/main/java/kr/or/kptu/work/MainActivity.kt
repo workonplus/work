@@ -31,6 +31,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -87,6 +88,10 @@ class MainActivity : ComponentActivity() {
     private var widgetAuto = WidgetLoginFlow.Step.IDLE
     /** S67-38: 지금 자동 로그인이 뒤에서 올리기(up:login)를 위한 것인가. 그러면 실패해도 구글 탭을 열지 않고 다리에 실패만 알린다. */
     private var uploadLogin = false
+    /** 요청 5180: 로그아웃 상태에서 누른 웹2 주소(ShellRules.outsideLink가 다시 지은 것)와 시각. 로그인하고 돌아올 때 한 번 쓴다. */
+    private var waitingLink: String? = null
+    private var waitingLinkAt = 0L
+    private val linkGate = ShellRules.LinkGate()
     /** 요청 4992: 지금 자동 로그인이 앱이 미리 갖추는 것인가(알림·답 없이 조용히). 한 사람에 한 번만 해 본다(quietTried). */
     private var quietLogin = false
     private var quietTried = ""
@@ -405,6 +410,9 @@ class MainActivity : ComponentActivity() {
         val reopenKind = if (ReopenBook.engineGone) "engine" else ReopenRules.createKind(savedInstanceState != null, ReopenBook.freshProcess)
         ReopenBook.engineGone = false
         ReopenBook.freshProcess = false
+        // 요청 5180: 화면을 다시 만들거나 최근 앱 목록에서 다시 열면 안드로이드가 처음 눌렀던 주소를 또 준다. 이미 처리한 주소라 버린다.
+        if ((savedInstanceState != null || (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) && ShellRules.isWebAddress(intent?.dataString)) intent.data = null
+        savedInstanceState?.getString(STATE_LINK)?.let { waitingLink = it; waitingLinkAt = savedInstanceState.getLong(STATE_LINK_AT) }
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) loadFromIntent(intent)
         ReopenBook.log.expect(reopenKind, System.currentTimeMillis())
         if (savedInstanceState == null) checkForUpdate(force = true)
@@ -640,8 +648,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         when {
-            ShellRules.isAppReturn(data) -> load(ShellRules.homeForReturn(data), "signin")
-            ShellRules.isInternalApp(data) -> load(data!!, "link")
+            ShellRules.isAppReturn(data) -> load(ShellRules.homeForReturn(data, takeWaitingLink(data)), "signin")
+            ShellRules.isWebAddress(data) -> openLink(data!!, false, ::load)
             else -> load(ShellRules.HOME, "start")
         }
     }
@@ -665,6 +673,38 @@ class MainActivity : ComponentActivity() {
         webView.evaluateJavascript(NAV_SCRIPT.replace("%Q%", query)) { value ->
             if (value != "true") load(url, kind)
         }
+    }
+
+    /**
+     * 요청 5180: 밖에서 누른 웹2 주소(텔레그램 봇 [열기] 등). 받은 글이 아니라 ShellRules.outsideLink가 다시 지은 주소만 연다.
+     * open: 앱을 새로 켤 때는 load, 떠 있을 때는 openInPlace(쓰던 글 물음을 거치는 화면 안 이동).
+     * running: 화면이 이미 떠 있다 — 맞지 않는 주소면 첫 화면으로 보내지 않고 보던 화면을 그대로 둔다(ShellRules.linkTarget).
+     */
+    private fun openLink(data: String, running: Boolean, open: (String, String) -> Unit) {
+        val now = System.currentTimeMillis()
+        val link = ShellRules.outsideLink(data)
+        if (link == ShellRules.Link.Browser && linkGate.mayReturn(data, now)) {
+            // 구글 연결·브라우저 로그인에서 돌아오던 주소를 앱이 가로챈 것이다. 값을 읽지 않고 브라우저 화면으로 돌려보낸다(거기서 kptuwork 길로 돌아온다).
+            openTab(Uri.parse(data))
+            if (!ShellRules.isInternalApp(webView.url)) load(ShellRules.HOME, "start")
+            return
+        }
+        if (!linkGate.fresh(data, now)) return
+        val target = ShellRules.linkTarget(link, running && ShellRules.isInternalApp(webView.url))
+        if (target == null) return
+        if (readyReply == null) {
+            waitingLink = (link as? ShellRules.Link.Place)?.url
+            waitingLinkAt = now
+        }
+        open(target, "link")
+    }
+
+    /** 로그인에서 돌아올 때 열 자리(한 번만, 10분 안). 캘린더 연결 복귀(google=)는 건드리지 않는다. */
+    private fun takeWaitingLink(data: String?): String? {
+        if (ShellRules.queryValue(data, "handoff").isNullOrEmpty()) return null
+        val url = waitingLink
+        waitingLink = null
+        return url?.takeIf { System.currentTimeMillis() - waitingLinkAt in 0..ShellRules.LINK_WAIT_MS }
     }
 
     /** APP-다시열림: 웹2(프로필 '다시 연 기록')가 묻는 기록과, 웹2가 스스로 다시 열기 직전에 보내는 까닭. */
@@ -708,12 +748,12 @@ class MainActivity : ComponentActivity() {
         }
         val data = intent.data?.toString()
         // APP-다시열림: 웹2 링크로 들어오면 떠 있는 화면 안에서 자리만 옮긴다(못 옮기는 주소만 통째로 연다).
-        if (!ShellRules.isAppReturn(data) && ShellRules.isInternalApp(data) && intent.action != WidgetRules.ACTION_WIDGET_LOGIN) {
-            openInPlace(data!!, "link")
+        if (ShellRules.isWebAddress(data) && intent.action != WidgetRules.ACTION_WIDGET_LOGIN) {
+            openLink(data!!, true, ::openInPlace)
             return
         }
-        // 로그인·캘린더 복귀 또는 웹2 주소일 때만 화면을 바꾼다. 아이콘으로 다시 열면 보던 화면을 그대로 둔다.
-        if (ShellRules.isAppReturn(data) || ShellRules.isInternalApp(data) || intent.action == WidgetRules.ACTION_WIDGET_LOGIN) loadFromIntent(intent)
+        // 로그인·캘린더 복귀일 때만 화면을 바꾼다. 아이콘으로 다시 열면 보던 화면을 그대로 둔다.
+        if (ShellRules.isAppReturn(data) || intent.action == WidgetRules.ACTION_WIDGET_LOGIN) loadFromIntent(intent)
     }
 
     /**
@@ -933,6 +973,7 @@ class MainActivity : ComponentActivity() {
         when (data) {
             "widget:ready" -> {
                 readyReply = reply
+                waitingLink = null // 로그인된 화면이 떴다 = 누른 주소를 이미 열었다
                 if (widgetAuto == WidgetLoginFlow.Step.WAITING && WidgetHub.session(this).loginPending()) askMint(reply)
                 else startQuietLogin()
                 return
@@ -2001,6 +2042,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         webView.saveState(outState)
+        waitingLink?.let { outState.putString(STATE_LINK, it); outState.putLong(STATE_LINK_AT, waitingLinkAt) }
         WidgetHub.session(this).loginStartedAt().takeIf { it > 0L }?.let { outState.putLong(STATE_WIDGET_LOGIN, it) }
     }
 
@@ -2016,15 +2058,22 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openTab(uri: Uri) {
+        val ours = ShellRules.isInternalApp(uri.toString())
         val colors = CustomTabColorSchemeParams.Builder().setToolbarColor(barColor).setNavigationBarColor(barColor).build()
         try {
-            CustomTabsIntent.Builder()
+            val tab = CustomTabsIntent.Builder()
                 .setShowTitle(true)
                 .setDefaultColorSchemeParams(colors)
                 .build()
-                .launchUrl(this, uri)
+            if (ours) {
+                // 요청 5180: 이 앱이 우리 웹 주소를 받으므로, 우리 주소를 탭으로 열 때는 브라우저를 정해 준다(정하지 않으면 앱이 다시 받는다).
+                val browser = CustomTabsClient.getPackageName(this, null)
+                if (browser != null) tab.intent.setPackage(browser)
+                else tab.intent.selector = Intent(Intent.ACTION_VIEW, Uri.fromParts("https", "", null)).addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+            tab.launchUrl(this, uri)
         } catch (_: ActivityNotFoundException) {
-            openView(uri)
+            if (!ours) openView(uri)
         }
     }
 
@@ -2356,6 +2405,8 @@ class MainActivity : ComponentActivity() {
         const val BAR_BRIDGE = "KPTUAppShell"
         /** PHOTO-갤러리편집: 편집기를 열지 않은 상태. */
         const val EDIT_IDLE = Long.MIN_VALUE
+        const val STATE_LINK = "waiting_link"
+        const val STATE_LINK_AT = "waiting_link_at"
         const val STATE_WIDGET_LOGIN = "widget_login_since"
         /** 없앤 앱 안 녹음(0.5.40까지)의 알림 종류 이름. 폰 설정에 남지 않게 지울 때만 쓴다. */
         const val OLD_RECORDING_CHANNEL = "recording"

@@ -244,3 +244,22 @@ test('diaryCover picks the day photo, then a text photo, then the first OneDrive
   assert.equal(m.diaryCover(row(), []), null);
   assert.equal(m.diaryCover(null), null);
 });
+
+// DIARY-날짜바꾸기(요청 5190)
+test('저장한 하루 기록의 날짜: 글과 같은 한 번의 저장에 날짜만 더하고, 그 날에 있으면(409) 아무것도 쓰지 않는다', async () => {
+  const m = await mod, row = {id:'d1', journal_day:'2026-10-03', raw_text:'글', doc:null, attachments:[], metadata:{starred_at:'x'}, updated_at:'v1'};
+  let rt = runtime((path, o) => [{...row, ...o.body}]);
+  assert.equal((await m.saveDiaryText(row, '새 글', rt, {doc:null, strict:true, day:'2026-10-01'})).journal_day, '2026-10-01');
+  assert.equal(rt.calls.length, 1); assert.match(rt.calls[0].path, /id=eq\.d1&updated_at=eq\.v1/); assert.equal(rt.calls[0].body.journal_day, '2026-10-01'); assert.equal('metadata' in rt.calls[0].body, false);
+  await m.saveDiaryText(row, '새 글', rt, {doc:null, strict:true}); assert.equal('journal_day' in rt.calls[1].body, false);
+  const taken = runtime(() => { throw Object.assign(new Error('dup'), {status:409}); });
+  await assert.rejects(m.saveDiaryText(row, '새 글', taken, {day:'2026-10-04'}), {code:'diary_exists'}); await assert.rejects(m.moveDiaryDay(row, '2026-10-04', taken), {code:'diary_exists'});
+  await assert.rejects(m.saveDiaryText(row, '새 글', rt, {day:'2026-02-30'}), /날짜/);
+});
+test('날짜 되돌리기: 판만 바뀌었으면 다시 읽어 되돌리고, 다른 곳에서 또 옮겼거나 없어졌으면 그대로 둔다', async () => {
+  const m = await mod; let reads = 0, writes = 0;
+  const rt = runtime((path, o) => o?.method === 'PATCH' ? (++writes === 1 ? [] : [{id:'d1', ...o.body}]) : [{id:'d1', journal_day:'2026-10-01', updated_at:'v' + ++reads}]);
+  assert.equal((await m.returnDiaryDay('d1', {from:'2026-10-03', to:'2026-10-01'}, rt)).journal_day, '2026-10-03'); assert.equal(writes, 2); assert.equal(reads, 2);
+  assert.equal(await m.returnDiaryDay('d1', {from:'2026-10-03', to:'2026-10-02'}, rt), null); assert.equal(await m.returnDiaryDay('d1', {from:'2026-10-03', to:'2026-10-01'}, runtime(() => [])), null); assert.equal(writes, 2);
+  assert.equal(await m.diaryDayOf('d1', '2026-10-03', rt), '2026-10-01'); assert.equal(await m.diaryDayOf(null, '2026-10-03', rt), '2026-10-03'); assert.equal(await m.diaryDayOf('d1', '2026-10-03', runtime(() => [])), '2026-10-03');
+});
