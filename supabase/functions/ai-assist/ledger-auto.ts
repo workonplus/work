@@ -506,6 +506,14 @@ export function parseLedgerAuto(text: string | null, packed: PackedAuto[], prior
       const party = partyKey(c.counterparty, index);
       const same = party ? waiting.filter((r) => partyKey(r.counterparty, index) === party && normalizeTitle(r.title) === want) : [];
       if (same.length === 1) return same[0];
+      // 같은 약속이 기한만 달리 둘 이상 있으면(아래 '기한이 다르면 묶지 않는다'로 생긴 것): 말한 기한이 같은 것 하나, 기한을 말하지 않았으면 기한이 가장 늦은 것.
+      if (same.length > 1) {
+        const exact = c.follow ? same.filter((r) => statedDue(r) === c.follow) : [];
+        if (exact.length === 1) return exact[0];
+        if (!c.follow) return [...same].sort((x, y) => (y.follow_up_on ?? "").localeCompare(x.follow_up_on ?? ""))[0];
+        c.sure = false; tally("due_differs"); // 어느 쪽 기한과도 다르다 → 새 약속, 확인필요
+        return undefined;
+      }
     } else if (!c.old) {
       const same = live.find((r) => kindClass(r.kind) === kindClass(c.kind) && normalizeTitle(r.title) === want
         && (c.kind === "evidence" ? r.date_start === c.day : !r.date_start || !c.day || daysApart(r.date_start, c.day) <= 1));
@@ -514,6 +522,8 @@ export function parseLedgerAuto(text: string | null, packed: PackedAuto[], prior
     // 통화에서 나온 새 항목의 정리한 제목이 보낸 기록 제목과 같으면 새 기록 대신 근거만 더한다(AI가 same_as를 놓쳐도 같은 제목 둘이 생기지 않게, 설계 2.3-3).
     return ["call", "calendar_ref", "weekly_personal"].includes(c.source.kind) ? live.find((r) => normalizeTitle(r.title) === want) : undefined;
   };
+  // 말한 기한(저절로 붙인 확인일은 기한이 아니다).
+  const statedDue = (r: KnownRecord) => (r.follow_up_basis === "auto" ? "" : r.follow_up_on ?? "");
   const attach = (c: Cand, id: string) => {
     // 그 원문이 이미 그 기록의 근거면 줄을 또 더하지 않는다(글을 고쳐 저장할 때마다 '몇 번 약속했나'가 늘지 않게).
     const k = `add:${id}:${sourceKey(c.source)}`;
@@ -551,8 +561,31 @@ export function parseLedgerAuto(text: string | null, packed: PackedAuto[], prior
         continue;
       }
       if (c.effect) tally("effect_held");
-      attach(c, target.ledger_id);
-      continue;
+      // 기한이 다른 약속은 함부로 묶지 않는다(요청 #4696): 글이 '바뀌었다'고 분명히 말한 것(effect)은 위에서 끝났다. 여기는 같은 약속으로 보이는데 글이 다른 기한을 말한 경우다.
+      const apart = c.kind === "commitment" && target.kind === "commitment" && (target.commitment_status ?? "waiting") === "waiting"
+        && !!c.follow && c.follow !== (target.follow_up_on ?? "") && c.source.kind !== "calendar_ref";
+      if (apart && statedDue(target)) {
+        // 둘 다 말한 기한인데 다르다: 기한이 바뀐 것인지 다른 회차인지 알 수 없다 → 묶지 않고 새 약속을 '확인필요'로 둔다(옛 약속은 그대로).
+        if (!c.counterparty) c.counterparty = target.counterparty ?? "";
+        if (c.counterparty) { c.sure = false; tally("due_differs"); }
+        else { unsure.add(target.ledger_id); tally("due_unsure"); attach(c, target.ledger_id); continue; }
+      } else if (apart) {
+        // 옛 약속의 날짜는 저절로 붙은 확인일(또는 빈칸)이고 글이 진짜 기한을 말했다: 약속한 문장이 글에 있고 앞날이면 그 기한으로 고친다(대체됨 + 새 기록, 제목·요지는 그대로).
+        const k = `replace:${target.ledger_id}`;
+        if (c.sure && c.said.quote && c.follow! >= c.source.day && !added.has(k) && mentions(sourceText(c.source), [target.counterparty, target.title])) {
+          added.add(k);
+          c.out = "replace"; c.effect = "changed"; c.target = target.ledger_id; c.set = { follow_up_on: c.follow! };
+          tally("due_stated");
+          continue;
+        }
+        // 고칠 만큼 분명하지 않으면 근거만 더하고 옛 약속을 '확인필요'로.
+        unsure.add(target.ledger_id); tally("due_unsure");
+        attach(c, target.ledger_id);
+        continue;
+      } else {
+        attach(c, target.ledger_id);
+        continue;
+      }
     }
     // 개인 공유 캘린더 일정은 새 기록(변화 이어 붙이기 포함)을 만들지 않는다(설계 5.4). 서버가 마지막으로 막고 개수만 센다.
     if (c.source.kind === "calendar_ref") { c.out = "gone"; calendarNew++; continue; }
@@ -562,6 +595,12 @@ export function parseLedgerAuto(text: string | null, packed: PackedAuto[], prior
     if (!first && !c.old) {
       first = cands.find((x) => x.n < c.n && !x.root && x.out === "new" && kindClass(x.kind) === kindClass(c.kind) && x.source !== c.source && normalizeTitle(x.title) === normalizeTitle(c.title)
         && (c.kind === "commitment" ? partyKey(x.counterparty, index) === partyKey(c.counterparty, index) : c.kind === "evidence" ? x.day === c.day : !x.day || !c.day || daysApart(x.day, c.day) <= 1)) ?? null;
+    }
+    // 한 묶음 안에서도 같다: 두 글이 같은 약속에 서로 다른 기한을 말했으면(바뀌었다는 말 없이) 묶지 않고 뒤 것을 '확인필요'로. 앞 글에 기한이 없으면 뒤 글의 기한을 쓴다.
+    if (first && c.kind === "commitment" && first.kind === "commitment" && !c.effect && c.follow) {
+      const due = first.target ? statedDue(sent.get(first.target) ?? ({} as KnownRecord)) : first.follow ?? "";
+      if (due && due !== c.follow && first.source !== c.source) { first = null; c.sure = false; tally("due_differs"); }
+      else if (!due && first.out === "new" && !first.target) first.follow = c.follow;
     }
     if (first) {
       // 앞 글의 새 약속을 뒤 글이 지켰다·미뤘다고 하면(밀린 글을 한 번에 읽을 때) 새 기록에 끝 상태로 바로 쓴다.
