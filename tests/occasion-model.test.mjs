@@ -179,3 +179,14 @@ test('해마다 오는 내 생일에 받은 돈은 적은 해의 합계에 들�
   const m = [{id: 'x1', occasion_id: 'b1', person_id: 'p1', dir: 'in', amount: 30000, created_at: '2025-12-31T16:00:00Z'}, {id: 'x2', occasion_id: 'b2', person_id: 'p1', dir: 'in', amount: 20000, created_at: '2026-05-03T00:00:00Z'}];
   assert.deepEqual([2026, 2025, 1990].map(y => M.yearSum([mine, lunar], m, y).in), [50000, 0, 0]);
 });
+
+test('음력 계산을 못 하는 기기: 한 번만인 음력은 날짜를 만들 수 없으므로 저장할 수 없다고 본다(빈 날짜를 서버에 보내지 않는다)', async () => {
+  const Real = Intl.DateTimeFormat;
+  Intl.DateTimeFormat = function (l, o) { return new Real(String(l).replace('-u-ca-dangi', ''), o); };
+  try {
+    const N = await import('../app/occasion-model.mjs?no-dangi'), f = {...N.newForm(), kind: 'birthday', cal: 'lunar', name: '한가람', lm: '9', ld: '15'};
+    assert.equal(N.lunarReady(), false);
+    assert.equal(N.formOk({...f, yearly: false}), false); assert.equal(N.formRows({...f, yearly: false}, T), null);
+    assert.equal(N.formOk(f), true); assert.equal(N.formRows(f, T).occasion.yearly, true);
+  } finally { Intl.DateTimeFormat = Real; }
+});

@@ -248,3 +248,22 @@ for (const w of [1280, 412]) test(`폭 ${w}: 칸을 고친 뒤 바로 누른 단
   await expect.poll(() => db(srv, 'occasions', 16).memo).toBe('쓰던 가짜 X글');
   expect(errors).toEqual([]);
 });
+
+test('음력 계산을 못 하는 기기: [해마다]를 끈 뒤 음력으로 바꾸면 까닭을 보이고 저장을 막는다 · [해마다]를 켜면 저장된다', async ({ page }) => {
+  await page.addInitScript(() => { const Real = Intl.DateTimeFormat; Intl.DateTimeFormat = new Proxy(Real, { construct: (t, [l, o]) => new t(typeof l === 'string' ? l.replace('-u-ca-dangi', '') : l, o) }); });
+  const { srv, errors } = await openOccasions(page, { width: 344, height: 820, people: [man(1, '민들레')], occasions: [occ(11, { person_id: U(1), kind: 'birthday', yearly: false, lunar_month: 9, lunar_day: 15, on_date: '2026-10-25' })] });
+  await home(page).locator('[data-occ="add"]').click();
+  await layer(page).locator('[data-occ="f-kind"][data-v="birthday"]').click();
+  await layer(page).locator('#occName').fill('민들레'); await layer(page).locator('#occDate').fill('2026-11-02');
+  const box = layer(page).getByRole('checkbox', { name: '해마다' }), save = layer(page).locator('[data-occ="save"]');
+  await box.uncheck(); await layer(page).locator('[data-occ="f-cal"][data-v="lunar"]').click();
+  await layer(page).locator('#occLm').fill('9'); await layer(page).locator('#occLd').fill('15');
+  await expect(layer(page).locator('[data-occ-lunar]')).toHaveText('이 기기는 음력을 해마다만 저장해요'); await expect(save).toBeDisabled(); await fits(page);
+  await box.check(); await expect(layer(page).locator('[data-occ-lunar]')).toHaveText('이 기기는 음력 계산을 못 해요'); await expect(save).toBeEnabled();
+  await save.click(); await expect.poll(() => srv.state.occasions.find(o => o.yearly)?.lunar_day).toBe(15);
+  // 이미 한 번만으로 적어 둔 것: 월·일을 고치면 날짜가 어긋나므로 까닭을 알리고, [해마다]는 켤 수 있다
+  await row(page, '10/25').click(); await put(cell(page, 'ld'), '16');
+  await expect(notice(page)).toContainText('이 기기는 음력 계산을 못 해요'); expect(db(srv, 'occasions', 11).lunar_day).toBe(15);
+  await layer(page).getByRole('button', { name: '취소' }).click(); await box.check(); await expect.poll(() => db(srv, 'occasions', 11).yearly).toBe(true);
+  expect(errors).toEqual([]);
+});

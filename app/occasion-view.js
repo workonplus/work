@@ -182,7 +182,7 @@ function occHtml(L) {
   return `<p class="occ-sub" data-occ-live="when">${live.when(L)}</p>
     ${kindRow('kind', o.kind)}
     ${field(lb('누구', 'occWho'), `${asks ? '' : ed(o.id, 'name', mine ? '' : whoName(o, S.d.people), `type="text" id="occWho" maxlength="${MAX.name}" list="occPeople" autocomplete="off"`)}<div class="occ-chips occ-fit">${chip('mine', '', '내 경조사', asks)}</div>`)}${keep(o.id, 'name', mine ? '' : whoName(o, S.d.people))}
-    ${birthday ? field(lb('달력'), `<div class="occ-chips" role="group" aria-label="달력">${chip('cal', 'solar', '양력', !lunar)}${chip('cal', 'lunar', '음력', lunar)}</div>${check('data-occ-yearly', o.yearly, lunar && !lunarReady())}`) : ''}
+    ${birthday ? field(lb('달력'), `<div class="occ-chips" role="group" aria-label="달력">${chip('cal', 'solar', '양력', !lunar)}${chip('cal', 'lunar', '음력', lunar)}</div>${check('data-occ-yearly', o.yearly, lunar && o.yearly && !lunarReady())}`) : ''}
     ${lunar ? `${field(lb('음력'), `${ed(o.id, 'lm', o.lunar_month, 'type="text" inputmode="numeric" maxlength="2" aria-label="음력 월"', ' occ-num')}<span>월</span>${ed(o.id, 'ld', o.lunar_day, 'type="text" inputmode="numeric" maxlength="2" aria-label="음력 일"', ' occ-num')}<span>일</span><span class="occ-v occ-meta occ-right" data-occ-lunar>${esc(lunarText({lm: typed('lm', o.lunar_month), ld: typed('ld', o.lunar_day)}))}</span>`)}${keep(o.id, 'lm', `${o.lunar_month}월`)}${keep(o.id, 'ld', `${o.lunar_day}일`)}`
       : `${field(lb(funeral ? '발인' : '날짜'), `${ed(o.id, 'on_date', o.on_date, 'type="date" aria-label="날짜"', ' occ-date')}${ed(o.id, 'at_time', timeText(o.at_time), 'type="time" aria-label="시간"', ' occ-time')}`)}${keep(o.id, 'on_date', o.on_date)}${keep(o.id, 'at_time', timeText(o.at_time))}`}
     ${field(lb('장소', 'occPlace'), ed(o.id, 'place', o.place, `type="text" id="occPlace" maxlength="${MAX.place}"`))}${keep(o.id, 'place', o.place)}
@@ -213,7 +213,8 @@ function personHtml(L) {
 const newpHtml = L => `${field(lb('이름', 'occNName'), `<input class="occ-in" type="text" id="occNName" maxlength="${MAX.name}" value="${esc(L.f.name)}" autocomplete="off" data-occ-bind="name">`)}
     ${field(lb('관계', 'occNRel'), `<input class="occ-in" type="text" id="occNRel" maxlength="${MAX.relation}" value="${esc(L.f.relation)}" autocomplete="off" data-occ-bind="relation">`)}
     <div class="occ-foot save-row"><button type="button" class="secondary" data-occ="cancel">취소</button><button type="button" class="primary" data-occ="save"${cleanField(L.f.name).text ? '' : ' disabled'}>저장</button></div>`;
-const lunarText = f => { if (!lunarReady()) return '이 기기는 음력 계산을 못 해요'; const a = lunarNext(today(), +f.lm, +f.ld); return a ? `다음 ${a.replace(/-/g, '. ')} (${weekday(a)})` : ''; };
+// 한 번만인 음력은 다음 날짜를 함께 저장해야 해서, 음력 계산을 못 하는 기기에서는 까닭을 보이고 저장을 막는다(model formOk).
+const lunarText = f => { if (!lunarReady()) return f.yearly === false ? '이 기기는 음력을 해마다만 저장해요' : '이 기기는 음력 계산을 못 해요'; const a = lunarNext(today(), +f.lm, +f.ld); return a ? `다음 ${a.replace(/-/g, '. ')} (${weekday(a)})` : ''; };
 function addHtml(L) {
   const f = L.f, funeral = f.kind === 'funeral', lunar = f.kind === 'birthday' && f.cal === 'lunar';
   const miss = k => f.miss.includes(k) && !(k === 'name' ? f.name : f[k]) ? '<span class="occ-miss">못 읽음</span>' : '';
@@ -223,7 +224,7 @@ function addHtml(L) {
     ${kindRow('f-kind', f.kind)}
     ${field(lb('누구', 'occName'), `${f.mine ? '' : `<input class="occ-in" type="text" id="occName" maxlength="${MAX.name}" value="${esc(f.name)}" list="occPeople" autocomplete="off" data-occ-bind="name">${miss('name')}`}<div class="occ-chips occ-fit">${f.mine ? '' : (f.names.length > 1 ? f.names.map(n => chip('f-name', n, n, f.name === n)).join('') : '')}${chip('f-mine', '', '내 경조사', f.mine)}</div>`)}
     <div data-occ-past>${match ? pastHtml(match.id) : ''}</div>
-    ${f.kind === 'birthday' ? field(lb('달력'), `<div class="occ-chips" role="group" aria-label="달력">${chip('f-cal', 'solar', '양력', f.cal === 'solar')}${chip('f-cal', 'lunar', '음력', f.cal === 'lunar')}</div>${check('data-occ-bind="yearly"', f.yearly !== false, lunar && !lunarReady())}`) : ''}
+    ${f.kind === 'birthday' ? field(lb('달력'), `<div class="occ-chips" role="group" aria-label="달력">${chip('f-cal', 'solar', '양력', f.cal === 'solar')}${chip('f-cal', 'lunar', '음력', f.cal === 'lunar')}</div>${check('data-occ-bind="yearly"', f.yearly !== false, lunar && f.yearly !== false && !lunarReady())}`) : ''}
     ${lunar ? field(lb('음력'), `<input class="occ-in occ-num" type="text" inputmode="numeric" maxlength="2" id="occLm" value="${esc(f.lm)}" aria-label="음력 월" data-occ-bind="lm"><span>월</span><input class="occ-in occ-num" type="text" inputmode="numeric" maxlength="2" id="occLd" value="${esc(f.ld)}" aria-label="음력 일" data-occ-bind="ld"><span>일</span><span class="occ-v occ-meta occ-right" data-occ-lunar>${esc(lunarText(f))}</span>`)
       : field(lb(funeral ? '발인' : '날짜', 'occDate'), `<input class="occ-in occ-date" type="date" id="occDate" value="${esc(f.date)}" data-occ-bind="date"><input class="occ-in occ-time" type="time" id="occTime" value="${esc(f.time)}" aria-label="시간" data-occ-bind="time">${miss('date')}`)}
     ${field(lb('장소', 'occFPlace'), `<input class="occ-in" type="text" id="occFPlace" maxlength="${MAX.place}" value="${esc(f.place)}" data-occ-bind="place">${miss('place')}`)}
@@ -616,6 +617,7 @@ function saveLunar(id, col, value, max) {
   const o = occ(id), n = +value;
   if (!(Number.isInteger(n) && n >= 1 && n <= max)) return bad('음력 월·일을 확인해 주세요');
   if (n === o[col]) return '';
+  if (!o.yearly && !lunarReady()) return bad('이 기기는 음력 계산을 못 해요');
   const next = {...o, [col]: n};
   return edit(id, {[col]: n, ...(o.yearly ? {} : {on_date: lunarNext(today(), next.lunar_month, next.lunar_day) || o.on_date})});
 }
@@ -699,7 +701,7 @@ function onInput(event) {
   L.f[key] = t.type === 'checkbox' ? t.checked : t.value;
   if (key === 'raw') { const b = layerEl.querySelector('[data-occ="fill"]'); if (b) b.disabled = !L.f.raw.trim(); return; }
   if (key === 'name') { const m = S.d.people.find(x => x.name === L.f.name.trim()), at = layerEl.querySelector('[data-occ-past]'); if (at) at.innerHTML = m ? pastHtml(m.id) : ''; }
-  if (key === 'lm' || key === 'ld') { const at = layerEl.querySelector('[data-occ-lunar]'); if (at) at.textContent = lunarText(L.f); }
+  if (key === 'lm' || key === 'ld' || key === 'yearly') { const at = layerEl.querySelector('[data-occ-lunar]'); if (at) at.textContent = lunarText(L.f); }
   syncSave();
 }
 function onChange(event) {

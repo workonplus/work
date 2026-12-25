@@ -187,7 +187,7 @@ export function yearSum(occs, money, year) {
 export const newForm = (name = '') => ({raw: '', note: '', miss: [], kind: 'wedding', name, names: [], cal: 'solar', yearly: true, date: '', time: '', lm: '', ld: '', place: '', memo: '', out: '', toCal: true});
 export function formOk(f) {
   if (!f || !KINDS.some(k => k[0] === f.kind) || !cleanField(f.name).text) return false;
-  if (f.kind === 'birthday' && f.cal === 'lunar') return +f.lm >= 1 && +f.lm <= 12 && +f.ld >= 1 && +f.ld <= 30 && Number.isInteger(+f.lm) && Number.isInteger(+f.ld);
+  if (f.kind === 'birthday' && f.cal === 'lunar') return (f.yearly !== false || lunarReady()) && +f.lm >= 1 && +f.lm <= 12 && +f.ld >= 1 && +f.ld <= 30 && Number.isInteger(+f.lm) && Number.isInteger(+f.ld);
   return isDay(f.date);
 }
 /** 읽은 결과를 칸에 채운다(읽기 = 칸 채우기까지. 저장은 사람이 누른다). */
