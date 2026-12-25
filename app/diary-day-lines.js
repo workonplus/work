@@ -98,7 +98,7 @@ export function createDayLines(ctx) {
       + (read.data.eventsFailed ? '<p class="ddl-note" data-ddl-note>일정을 불러오지 못했어요</p>' : '')
       + (read.mind?.failed ? '<p class="ddl-note" data-ddl-note="mind">마음을 불러오지 못했어요</p>' : '');
   }
-  let at = {day:'', read:null};
+  let at = {day:'', read:null}, mindTurn = 0; // mindTurn: 마음 줄을 마지막으로 물은 차례(늦게 온 앞 답이 새 답을 덮지 않게)
   /** slot: 그날 상세 안 자리. sign: 그날 하루 기록의 판. 같은 칸(host)을 옮겨 붙이므로 상세를 다시 그려도 줄은 그대로다. */
   function mount(slot, day, sign = '') {
     if (!slot || !day) return;
@@ -108,7 +108,7 @@ export function createDayLines(ctx) {
     const held = ctx.mindHeld?.(day) ?? (ctx.mind ? null : []);
     if (held) read.mind = {lines:held, failed:false};
     if (read.data && held) draw(day, read, 'ready'); else draw(day, read, 'wait');
-    const mind = Promise.resolve(ctx.mind?.(day) ?? read.mind).then(got => { read.mind = got; });
+    const turn = ++mindTurn, mind = Promise.resolve(ctx.mind?.(day) ?? read.mind).then(got => { if (turn === mindTurn) read.mind = got; });
     const settle = () => { if (run === seq && at.read === read && host.isConnected) { draw(day, read, 'ready'); arrive(day); } };
     Promise.all([read.p, mind]).then(settle, () => { if (run === seq && at.read === read) { if (read.data) draw(day, read, 'ready'); else draw(day, read, 'fail'); } });
   }
@@ -175,7 +175,20 @@ export function createDayLines(ctx) {
     /** 다른 화면에서 돌아올 그 날(있으면 그 줄 자리로 간다). */
     returning:day => !!back && back.day === day && back.owner === ctx.owner(),
     /** 하루 기록이 잠겼다 → 그려 둔 마음 줄을 걷는다(가려진 화면에도 글을 남기지 않게). */
-    shutMind() { if (at.read?.data && host.isConnected) { at.read.mind = {lines:[], failed:false}; draw(at.day, at.read, 'ready'); } },
+    shutMind() { mindTurn++; if (at.read?.data && host.isConnected) { at.read.mind = {lines:[], failed:false}; draw(at.day, at.read, 'ready'); } },
+    /** 마음챙김 저장이 이 화면에 돌아온 뒤에 끝남 → 보이는 날의 마음 줄만 다시 읽어 맞춘다(그린 줄은 그대로 두고, 초점도 그 줄에). */
+    refreshMind() {
+      const {day, read} = at, turn = ++mindTurn;
+      if (!read || !host.isConnected || !ctx.mind) return;
+      void Promise.resolve(ctx.mind(day)).then(got => {
+        if (turn !== mindTurn || at.read !== read || got.failed) return;
+        read.mind = got;
+        if (!read.data || !host.isConnected) return;
+        const key = host.contains(document.activeElement) ? document.activeElement.closest('[data-ddl-row]')?.dataset.ddlRow : '';
+        draw(day, read, 'ready');
+        if (key && !host.contains(document.activeElement)) [...host.querySelectorAll('[data-ddl-row]')].find(el => el.dataset.ddlRow === key)?.querySelector('button')?.focus({preventScroll:true});
+      });
+    },
     /** 달력에서 일정이 바뀜 → 가진 것을 버리고 열려 있으면 다시 받는다. */
     forget() { reads.clear(); tasksRead = null; shown.key = ''; if (host.isConnected && at.day) mount(host.parentElement, at.day, at.read?.sign || ''); },
     reset() { reads.clear(); tasksRead = null; open.clear(); back = null; pick = 'all'; at = {day:'', read:null}; shown = {key:'', state:''}; host.replaceChildren(); },
