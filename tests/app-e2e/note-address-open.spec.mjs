@@ -131,8 +131,8 @@ for (const width of [1280, 412, 360, 344]) test.describe(`글 하나의 주소�
 
 test('로그인 화면을 거쳐도 그 노트가 열린다 412', async ({ page }) => {
   const s = await boot(page, 412);
-  await page.evaluate(() => { const w = window; w.KPTURuntime.session.clear?.(); localStorage.removeItem(w.KPTURuntime.config.sessionKey); });
-  await page.goto('about:blank'); await page.goto(address(NOTE));
+  await page.evaluate(() => window.KPTURuntime.session.write(null)); // 로그아웃된 기기
+  await page.waitForURL(/\/app\/login\//); await page.goto('about:blank'); await page.goto(address(NOTE));
   await page.waitForURL(/\/app\/login\//);
   await signInWithSession(page, 'home@example.org');
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 });

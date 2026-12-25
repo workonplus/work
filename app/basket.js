@@ -403,8 +403,8 @@ let kind='memo';
 // 노트 쪽으로 들어오는 첫 열기인가(아래 맨 끝에서 노트 쪽을 붙인 뒤 이 모듈을 끝낸다). 그때는 붙이는 동안 잊지 말기 목록을 처음부터 내려 두고
 // 메뉴·제목 표시도 노트로 둔다 — 잊지 말기가 잠깐 그려졌다 노트로 바뀌지 않게(요청 5177). 보이는 쪽을 정하는 것은 그대로 showKind다.
 const notesFirst=(()=>{const view=initialUrl.searchParams.get('view');return (view==='basket'&&initialUrl.searchParams.get('pane')==='note')||view==='pages'||peekNoteSide(rt);})();
-root.dataset.kind=notesFirst?'note':kind;
-if(notesFirst){list.hidden=true;root.setAttribute('aria-busy','true');basketTitle.textContent='노트';}
+root.dataset.kind=kind;
+if(notesFirst){root.dataset.opening='note';list.hidden=true;root.setAttribute('aria-busy','true');basketTitle.textContent='노트';}else delete root.dataset.opening;
 // RADAR-AI없앰(2026-12-12 사용자 결정 "업무 쪽 잊지 말기 찾기 AI는 쓸모가 없어 없앤다"): 맨 위 줄 ↻(다시 찾기, 서버 ai-assist todo_radar)와
 // 그 단추 상자(screen-find.js toolsBox 'forget')는 화면째 없앴다. 목록은 화면에 들어올 때·처리할 때 다시 읽는다.
 // 목록에서 줄이 사라진 뒤 초점은 목록 첫 단추로(없으면 그대로).
@@ -448,7 +448,7 @@ const noteDocs={
 // The menu marks ([정리함] / [노트] in the sidebar, tabs and menu sheet) follow the side shown: the router reads #basketView[data-kind].
 function paintNavKind(){
   const on=window.KPTURouter?.current==='basket';
-  window.dispatchEvent(new CustomEvent('kptu:basket-kind',{detail:{kind:on?root.dataset.kind:null}}));
+  window.dispatchEvent(new CustomEvent('kptu:basket-kind',{detail:{kind:on?root.dataset.opening||kind:null}}));
   window.KPTURouter?.syncNavigation?.();
 }
 window.addEventListener('kptu:view-changed',paintNavKind);
@@ -503,7 +503,7 @@ function showKind(next,{openId=null,folder=null,address='replace'}={}){
     return;
   }
   root.removeAttribute('aria-busy');
-  closeRowMenu();kind=next;root.dataset.kind=kind;refreshScreenFind();
+  closeRowMenu();kind=next;root.dataset.kind=kind;delete root.dataset.opening;refreshScreenFind();
   basketTitle.textContent=kind==='note'?'노트':'잊지 말기';
   const memo=kind==='memo';
   paintListChrome();
