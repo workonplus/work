@@ -999,7 +999,7 @@ jobs:
       # 텔레그램 봇 단위 시험(docs/design/tg-bot-build.md 1절: core 갈래가 한 번에 등록). 파일을 하나씩 적는다.
       # 설정 화면 시험(tg-bot-settings)은 아래 화면 모델 묶음에서, DB 시험(tg-bot-*-db)은 PostgreSQL이 있는 단계에서 돈다 — 여기 넣지 않는다.
       - name: Check Telegram bot unit tests (TGBOT)
-        run: node --test tests/tg-bot-commands.test.mjs tests/tg-bot-core.test.mjs tests/tg-bot-records.test.mjs tests/tg-bot-google.test.mjs tests/tg-bot-alerts.test.mjs tests/tg-bot-browse.test.mjs tests/tg-bot-capture.test.mjs tests/tg-bot-life.test.mjs tests/tg-bot-reports.test.mjs tests/tg-bot-integration.test.mjs
+        run: node --test tests/tg-bot-commands.test.mjs tests/tg-bot-core.test.mjs tests/tg-bot-records.test.mjs tests/tg-bot-google.test.mjs tests/tg-bot-alerts.test.mjs tests/tg-bot-event-sheet.test.mjs tests/tg-bot-browse.test.mjs tests/tg-bot-capture.test.mjs tests/tg-bot-life.test.mjs tests/tg-bot-reports.test.mjs tests/tg-bot-integration.test.mjs
 
       - name: Check public privacy page matches requested Google scopes (MULTI D4)
         run: node --test tests/about-privacy-page.test.mjs
