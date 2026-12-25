@@ -341,7 +341,7 @@ function cmdCtx(handlers, now = T('14:00')) {
 const cmd = (name, title = '', body = '') => ({ name, title, body, raw: '', messageId: 1, replyTo: null, forwarded: null, files: [], date: 0 });
 
 test('명령: 알림(목록·새로)·알림설정·약속', async () => {
-  assert.deepEqual(Object.keys(feature.commands), ['알림', '알림설정', '약속']);
+  assert.deepEqual(Object.keys(feature.commands), ['알림', '알림설정', '약속', '한장']);
   // 새 알림: 저장 도구를 한 번, 못 알아들으면 부르지 않는다.
   let ctx = cmdCtx({ tgb_alert_time_set: () => ({ ok: true, data: { id: 'i1' } }) });
   let r = await feature.commands['알림'].run(ctx, cmd('알림', '15:00 가상 전화하기'));
