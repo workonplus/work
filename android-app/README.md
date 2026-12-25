@@ -109,11 +109,13 @@
 
 설계: [docs/design/health-steps.md](../docs/design/health-steps.md). 결정 D2(운동 시간 = 운동 기록 시간 합)·D3(지금은 앱 열 때만).
 
+- **걷기는 삼성 헬스 것만, 달리기는 가민 것만(0.5.66, 2026-12-26 사용자 결정, 설계 13절)**: 합계 묻기에 삼성 헬스(`HealthRules.SAMSUNG`)만 거르고, 다른 앱만 있는 날은 0으로 보낸다. 삼성 헬스가 달리기로 넣은 운동의 거리·시간은 걷기에서 뺀다. 0인 칸에만 옛 기준(모든 앱) 숫자를 `was`로 붙여, 웹이 전에 저장한 다른 앱 숫자를 가려 비운다.
+
 - 앱은 Health Connect(안드로이드 공용 건강 자료함)에서 **읽기만** 한다: `READ_STEPS`·`READ_DISTANCE`·`READ_EXERCISE` 셋. 쓰기·뒤에서 읽기·옛 기록 읽기 권한은 없다(`HealthRulesTest`·`check-flavor-manifests.py`가 지킴). 삼성 헬스와 직접 붙지 않는다.
 - 웹 꾸준히 '걷기' 카드가 다리로 묻는다(`HealthRules`, 다리 `health:`): `health:state`·`health:ask`(사용자가 [허용]을 누를 때만 권한 화면)·`health:get:<시작일>:<끝일>`(최대 31일, 오늘까지, 30일 전까지)·`health:settings`·`health:install`. 답은 `health:state:<상태>`·`health:days:<JSON>`·`health:none:<이유>`.
-- 읽기는 날짜별 합계 묻기(`aggregateGroupByPeriod`)만 — 여러 앱이 겹쳐 넣은 걸음을 두 번 세지 않는다. 숫자는 폰에 저장하지 않고 다리 글로만 넘긴다. 서버 저장은 웹의 로그인 세션이 한다(앱은 토큰을 보지 않음).
+- 읽기는 날짜별 합계 묻기(`aggregateGroupByPeriod`)만. 자료가 없는 날은 Health Connect가 빼고 주므로 앱이 0으로 채운다. 숫자는 폰에 저장하지 않고 다리 글로만 넘긴다. 서버 저장은 웹의 로그인 세션이 한다(앱은 토큰을 보지 않음).
 - 권한 설명 화면(`HealthRationaleActivity`, 13 이하 `ACTION_SHOW_PERMISSIONS_RATIONALE`·14 이상 `VIEW_PERMISSION_USAGE`)은 개인정보 처리방침 건강 절을 연다.
-- 달리기(HLTH-달리기, 설계 `docs/design/health-runs.md`): `health:runs:<시작일>:<끝일>` → 달리기·러닝머신 운동 기록만 읽어 `health:runs:{"runs":[{"d","start","sec","m","app"?}]}`(못 읽으면 `{"none":"이유"}`). 새 권한 없음(운동·거리 둘 다 허용돼야 함). 여러 앱이 겹쳐 넣은 같은 달리기는 가민 것 하나만. 표시 ` KPTUHealth/2`.
+- 달리기(HLTH-달리기, 설계 `docs/design/health-runs.md`): `health:runs:<시작일>:<끝일>` → 달리기·러닝머신 운동 기록만 읽어 `health:runs:{"runs":[{"d","start","sec","m","app"?}]}`(못 읽으면 `{"none":"이유"}`). 새 권한 없음(운동·거리 둘 다 허용돼야 함). 가민 커넥트가 넣은 것만 넘긴다(0.5.66~, 삼성 헬스가 저절로 잡은 달리기는 넣지 않음). 표시 ` KPTUHealth/2` 이상, 0.5.66부터 ` KPTUHealth/3`.
 - 웹은 사용자 에이전트의 ` KPTUHealth/1` 이상 표시로 가져오기를 할지 안다. 플레이 판은 권한을 빼고(`src/play`) `BuildConfig.HEALTH=false`라 표시가 없다(건강 앱 신고서 전).
 - 실기기 확인 필요(D4): 삼성 헬스 → 설정 → Health Connect 연결이 켜져 있는지, 거리·워치 걸음이 넘어오는지.
 

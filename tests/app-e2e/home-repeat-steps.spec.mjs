@@ -14,12 +14,12 @@ const HAND = T('w', '걷기', { fields: { number_unit: '보', goal: { num: 9000 
 const DAYS = [['2026-09-30', 5000, 3200, 0], ['2026-10-01', 8000, 5100, 30], ['2026-10-02', 0, 0, 0], ['2026-10-03', 7500, 4800, 12], ['2026-10-04', 3000, 1900, 0], ['2026-10-05', 9100, 6000, 41], [TODAY, 4200, 2700, 15]]
   .map(([d, steps, m, min]) => ({ d, steps, m, min }));
 
-// 가짜 앱 다리. ua: 'new' = 걷기 다리가 있는 앱, 'old' = 옛 앱, '' = 브라우저. window.__health로 상태·숫자를 바꾼다.
-async function phone(page, { ua = 'new', state = 'ready', fields = 'steps,m,min', days = DAYS, afterAsk = 'ready' } = {}) {
+// 가짜 앱 다리. ua: 'new' = 걷기 다리가 있는 앱(v = 다리 표시, 3 = 삼성 헬스 것만 넘기는 앱), 'old' = 옛 앱, '' = 브라우저. window.__health로 상태·숫자를 바꾼다.
+async function phone(page, { ua = 'new', state = 'ready', fields = 'steps,m,min', days = DAYS, afterAsk = 'ready', v = 1 } = {}) {
   await page.addInitScript(o => {
     if (!o.ua) return;
     const base = navigator.userAgent;
-    Object.defineProperty(navigator, 'userAgent', { get: () => `${base} KPTUAndroid/0.5.61${o.ua === 'new' ? ' KPTUHealth/1' : ''}` });
+    Object.defineProperty(navigator, 'userAgent', { get: () => `${base} KPTUAndroid/0.5.61${o.ua === 'new' ? ` KPTUHealth/${o.v}` : ''}` });
     const subs = [], H = window.__health = { ...o, sent: [], say: data => { for (const fn of subs) fn({ data }); }, tell: () => H.say('health:state:' + H.state + (H.state === 'ready' ? ':' + H.fields : '')) };
     window.KPTUAppShell = {
       addEventListener: (_, fn) => subs.push(fn), removeEventListener() {},
@@ -37,7 +37,7 @@ async function phone(page, { ua = 'new', state = 'ready', fields = 'steps,m,min'
         }, 5);
       },
     };
-  }, { ua, state, fields, days, afterAsk });
+  }, { ua, state, fields, days, afterAsk, v });
 }
 async function boot(page, width, height, { app = {}, ...opts } = {}) {
   await page.setViewportSize({ width, height });
@@ -151,6 +151,55 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
     expect(f.errors).toEqual([]);
   });
 }
+
+// 2026-12-26 사용자 결정: 걷기는 삼성 헬스 것만. 새 앱(표시 3)은 삼성 숫자와, 0인 칸의 옛 기준 숫자(was)를 넘긴다.
+const zeroWas = (d, was) => ({ d, steps: 0, m: 0, min: 0, was });
+const OLD_ROWS = () => [
+  E('g1', 'w', '2026-09-10', 'steps', { steps: 4000, m: 3000, min: 30 }), // 다른 앱 숫자뿐이던 옛날
+  E('g2', 'w', '2026-09-12', 'steps', { steps: 9500, m: 7000, min: 90, app: APP }), // 섞여 있던 옛날
+  E('h1', 'w', '2026-09-14', 'steps', { steps: 5000, m: 3000, edited: ['steps'] }), // 걸음을 손으로 고친 날
+  E('h2', 'w', '2026-09-16', 'steps', { steps: 5100, edited: ['steps'] }), // 손으로만 적은 날
+  E('n1', 'w', '2026-09-18', 'steps', { steps: 8800, m: 6000, min: 20, app: APP }), // 폰 자료가 덜 찬 날(저장된 것이 더 큼)
+  E('g3', 'w', '2026-10-02', 'steps', { steps: 2000, m: 1500, min: 0 }), // 최근 7일 안, 다른 앱뿐
+  E('x1', 'w', '2026-09-01', 'steps', { steps: 7000, m: 4000 }), // 30일보다 옛날
+];
+const NEW_DAYS = [zeroWas('2026-09-10', { steps: 4000, m: 3000, min: 30 }), { d: '2026-09-12', steps: 8000, m: 0, min: 0, was: { m: 7000, min: 90 } }, zeroWas('2026-09-14', { steps: 4000, m: 3000 }),
+  { d: '2026-09-16', steps: 4000, m: 1000, min: 10 }, zeroWas('2026-09-18', { steps: 500, m: 300, min: 5 }), { d: '2026-09-20', steps: 6000, m: 0, min: 0 }, ...DAYS.map(x => (x.d === '2026-10-02' ? zeroWas(x.d, { steps: 2000, m: 1500 }) : x))];
+for (const [width, height] of [[412, 915], [1280, 900]]) test(`${width}: 새 앱 — 지난 30일을 한 번 새 기준으로 맞추고, 손으로 고친 숫자·30일보다 옛날은 그대로`, async ({ page }) => {
+  const entries = OLD_ROWS(), checks = ['2026-09-10', '2026-10-02'].map(day => ({ track_id: 'w', day, num: null, minutes: null, memo: day === '2026-10-02' ? '가짜 메모' : null }));
+  const f = await boot(page, width, height, { entries, checks, app: { v: 3, days: NEW_DAYS } });
+  const data = day => live(f, day)[0]?.data;
+  await expect.poll(() => live(f, '2026-10-02').length).toBe(0); // 다른 앱 숫자뿐이던 날은 휴지통으로(지우지 않음)
+  expect(await gets(page)).toEqual(['health:get:2026-09-07:2026-10-06']);
+  expect(live(f, '2026-09-10')).toEqual([]);
+  expect(f.state.entries.find(e => e.id === 'g1').data.steps).toBe(4000);
+  expect(f.state.calls.filter(c => c.method === 'DELETE' && c.path.endsWith('/app_repeat_entries'))).toEqual([]);
+  await expect.poll(() => f.state.checks.filter(c => ['2026-09-10', '2026-10-02'].includes(c.day)).map(c => c.day)).toEqual(['2026-10-02']); // 메모가 있는 날은 둔다
+  expect(data('2026-09-12')).toEqual({ steps: 8000, min: 0, app: APP });
+  expect(data('2026-09-14')).toMatchObject({ steps: 5000, edited: ['steps'] });
+  expect(data('2026-09-14').m).toBeUndefined();
+  expect(data('2026-09-16')).toEqual({ steps: 5100, edited: ['steps'] });
+  expect(data('2026-09-18')).toEqual({ steps: 8800, m: 6000, min: 20, app: APP });
+  expect(live(f, '2026-09-20')).toEqual([]); // 옛날에 없던 날은 새로 넣지 않는다
+  expect(data('2026-09-01')).toEqual({ steps: 7000, m: 4000 });
+  expect(data('2026-10-05')).toMatchObject({ steps: 9100, app: APP });
+  // 다음부터는 최근 7일만 묻고, 바뀐 것이 없으면 쓰지 않는다.
+  const n = entryWrites(f).length;
+  await page.clock.setFixedTime(new Date('2026-10-06T01:11:00Z'));
+  await page.evaluate(() => window.__health.tell());
+  await expect.poll(() => gets(page)).toEqual(['health:get:2026-09-07:2026-10-06', 'health:get:2026-09-30:2026-10-06']);
+  await page.waitForTimeout(300);
+  expect(entryWrites(f).length).toBe(n);
+  expect(f.errors).toEqual([]);
+});
+
+test('412: 새 앱 — 최근 7일에 삼성 헬스 걸음이 없으면(다른 앱에만 있음) 채우지 않고 연결 안내', async ({ page }) => {
+  const f = await boot(page, 412, 915, { app: { v: 3, days: [{ d: '2026-09-20', steps: 6000, m: 0, min: 0 }, ...DAYS.map(d => zeroWas(d.d, { steps: 4000 }))] } });
+  const sheet = await openList(page), note = sheet.locator('[data-walk-note="w"]');
+  await expect(note).toContainText('삼성 헬스에서 Health Connect 연결을 켜 주세요');
+  expect(entryWrites(f)).toEqual([]);
+  expect(f.errors).toEqual([]);
+});
 
 // 상황마다 한 줄(설계 5-3절).
 for (const [name, app, text, extra] of [

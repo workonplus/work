@@ -1,18 +1,19 @@
 // HLTH-걷기 ③(요청 4321번, 설계 docs/design/health-steps.md 3-1·5절): 걷기(걸음 수) 습관의 가져오기·고치기·안내 한 줄.
 // home-repeat.js가 줄·시트의 주인이고, 이 파일은 걷기 칸 글(HTML)과 그 안 누름·입력·저장, 폰에서 가져오기만 맡는다(그리기는 ctx로 주인에게).
 // - 가져오기: 습관을 다 그린 뒤 한가할 때 최근 7일을 폰에 묻고, 서버 값과 달라진 날만 저장한다(새 날은 한 번에 한 요청). 10분 안에는 다시 묻지 않는다.
+// - 걷기를 삼성 헬스 것만 넘기는 앱(0.5.66~)이면 화면을 연 뒤 처음 한 번은 30일을 물어, 저장된 날도 새 기준으로 맞춘다(저장은 repeat-steps-pull.js).
 // - 손으로 고친 칸(data.edited)은 가져오기가 덮지 않는다. [다시 가져오기]가 그날의 고친 표시를 푼다.
 // - 손으로 적던 '걸음 수' 습관은 사용자가 [허용]·[가져오기]를 누를 때 같은 습관 그대로 걷기 모양으로 바꾼다(이름·목표·적어 둔 숫자 그대로).
 // 기기 저장 없음. 숫자를 기록(log)에 남기지 않는다.
 import {STEP_KEYS, STEP_DAYS, STEP_GAP_MS, STEP_BACK_DAYS, stepsValue, mergeDay, editDay, fromPhone, kmInput, readInput, pickWalk, isWalk, noteLine} from './repeat-steps-model.mjs';
 import {addDays, checkGoalOf, STEPS_GOAL} from './repeat-model.mjs';
-import {readEntries, addEntry, updateEntry, trashEntry, restoreEntry, addStepsDays, patchStepsDay, reshapeTrack, removeCheck, recordCheck, isDuplicate} from './repeat-data.js';
-import {phoneHealthApp, phoneHealthState, onPhoneHealth, askHealthState, askHealthPermission, openHealthSettings, openHealthInstall, readHealthDays} from './phone-health.js';
+import {readEntries, addEntry, updateEntry, trashEntry, restoreEntry, reshapeTrack, removeCheck, recordCheck, isDuplicate} from './repeat-data.js';
+import {phoneHealthApp, phoneSamsungOnly, phoneHealthState, onPhoneHealth, askHealthState, askHealthPermission, openHealthSettings, openHealthInstall, readHealthDays} from './phone-health.js';
 import {notify} from './small-notice.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const idle = fn => (globalThis.requestIdleCallback ? requestIdleCallback(fn, {timeout: 3000}) : setTimeout(fn, 300));
-let last = {key: '', at: 0}; // 홈 줄과 생활 › 습관이 함께 쓰는 '마지막으로 가져온 때'(화면 메모리)
+let last = {key: '', at: 0, wide: ''}; // 홈 줄과 생활 › 습관이 함께 쓰는 '마지막으로 가져온 때'와 지난 30일을 맞춘 습관(wide). 화면 메모리
 const phoneDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // ctx: {rt, today(), scope(), ready(), loading(), visible(), tracks(), entries(), setEntries(fn), checkOf(id, day), putCheck(c), dropCheck(id, day),
@@ -101,51 +102,15 @@ export function createSteps(ctx) {
     if (!walk || syncing || !ctx.ready() || !ctx.visible() || phoneHealthState().state !== 'ready') return syncing || Promise.resolve();
     const key = `${ctx.scope()}|${walk.id}`;
     if (!force && last.key === key && Date.now() - last.at < STEP_GAP_MS) return Promise.resolve();
-    last = {key, at: Date.now()};
-    const to = lastDay();
-    syncing = pull(walk, addDays(to, 1 - STEP_DAYS), to).then(got => { flags.fail = !got; if (got?.length) flags.zero = phoneHealthState().fields.includes('steps') && !got.some(d => d.steps > 0); },
+    last = {...last, key, at: Date.now()};
+    const to = lastDay(), near = addDays(to, 1 - STEP_DAYS), wide = phoneSamsungOnly() && last.wide !== key;
+    syncing = import('./repeat-steps-pull.js').then(m => m.pullSteps({ctx, entryOf, queue}, walk, wide ? addDays(to, -STEP_BACK_DAYS) : near, to, near)).then(got => { // 가져올 때만 받는 파일(첫 화면 무게)
+      flags.fail = !got; if (!got?.length) return;
+      if (wide) last.wide = key;
+      flags.zero = phoneHealthState().fields.includes('steps') && !got.some(d => d.day >= near && d.steps > 0);
+    },
       () => { flags.fail = true; }).finally(() => { syncing = null; paintNotes(); });
     return syncing;
-  }
-  // 폰에 묻고 바뀐 날만 저장. 돌려줌: 받은 날들(실패면 null, 그사이 계정·화면이 바뀌었으면 []).
-  async function pull(t, from, to) {
-    const scope = ctx.scope(), gone = () => ctx.scope() !== scope || !ctx.tracks().some(x => x.id === t.id && isWalk(x));
-    const got = await readHealthDays(from, to);
-    if (gone()) return [];
-    if (got.none === 'no-permission' || got.none === 'no-app') { askHealthState(); return []; } // 그사이 권한이 꺼짐: 상태 줄이 알린다
-    if (got.none) return got.none === 'busy' ? [] : null;
-    const days = got.days.filter(d => d.day >= from && d.day <= to);
-    await Promise.all(queue.values());
-    let wrote = false;
-    for (let turn = 0; turn < 2 && !gone(); turn++) {
-      const add = [], fix = [];
-      for (const d of days) {
-        const e = entryOf(t.id, d.day), data = e?.tmp ? null : mergeDay(e, ctx.checkOf(t.id, d.day), d, got.app);
-        if (data) (e ? fix : add).push({e, day: d.day, data});
-      }
-      if (!add.length && !fix.length) break;
-      let stale = false;
-      if (add.length) try {
-        const rows = await addStepsDays(t.id, add, ctx.rt);
-        const mine = new Set(rows.map(r => r.day));
-        ctx.setEntries(list => [...list, ...rows.filter(r => !list.some(x => x.track_id === t.id && x.day === r.day && mine.has(x.day)))]);
-        wrote = true;
-      } catch (error) { if (!isDuplicate(error)) { if (wrote) ctx.changed(t.id); throw error; } stale = true; } // 다른 기기가 먼저 넣은 날
-      try {
-        for (const f of fix) {
-          const row = await patchStepsDay(f.e.id, f.data, f.e.updated_at, ctx.rt);
-          if (!row) { stale = true; continue; } // 그사이 다른 곳에서 고침 — 다시 읽어 맞춘다
-          ctx.setEntries(list => list.map(x => (x.id === row.id && x.data === f.e.data ? row : x))); // 보내는 사이 손으로 고쳤으면 그 값이 이긴다
-          wrote = true;
-        }
-      } catch (error) { if (wrote) ctx.changed(t.id); throw error; }
-      if (!stale) break;
-      const fresh = await readEntries({from, to, kinds: ['steps']}, ctx.rt);
-      ctx.setEntries(list => [...list.filter(x => x.tmp || x.track_id !== t.id || x.day < from || x.day > to), ...fresh.filter(f => f.track_id === t.id && !list.some(x => x.tmp && x.track_id === t.id && x.day === f.day))]);
-      wrote = true;
-    }
-    if (wrote) ctx.changed(t.id);
-    return days;
   }
 
   // ---- 그날 칸(숫자 셋) ----

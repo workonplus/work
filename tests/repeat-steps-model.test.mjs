@@ -1,7 +1,7 @@
 // HLTH-걷기 ③(요청 4321번): 걷기 계산(app/repeat-steps-model.mjs)과 카드·노트 글. 숫자는 모두 지어낸 값.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {healthApp, parseHealth, handData, mergeDay, editDay, dayText, readInput, pickWalk, noteLine, kmInput} from '../app/repeat-steps-model.mjs';
+import {healthApp, samsungOnlyApp, parseHealth, handData, mergeDay, EMPTY_DAY, editDay, dayText, readInput, pickWalk, noteLine, kmInput} from '../app/repeat-steps-model.mjs';
 import {habitData, habitView, cardHtml, detailHtml, editDraft, editValue} from '../app/habit-view.mjs';
 import {checkGoalOf, trackDraft} from '../app/repeat-model.mjs';
 import {dayValue, noteDraft} from '../app/repeat-day-model.mjs';
@@ -35,6 +35,27 @@ test('가져온 날 합치기: 새 날은 넣고, 같으면 보내지 않고, �
   assert.equal(mergeDay(E({steps: 4000, m: 2500}), null, {steps: 0, m: 0}), null);
   assert.deepEqual(mergeDay(null, null, {steps: 4000, m: 0}), {steps: 4000}); // 거리를 넣지 않는 앱: 0km로 적지 않는다
   assert.equal(mergeDay(E({steps: 4000, app: '가상 건강'}), null, {steps: 4000}, ''), null); // 앱 이름을 못 찾은 날 때문에 다시 보내지 않는다
+});
+
+test('삼성 헬스 것만 넘기는 앱(표시 3)과 옛 기준 숫자(was) 읽기: 0인 칸의 양수만', () => {
+  assert.deepEqual([1, 2, 3, 10].map(v => samsungOnlyApp(`${UA} KPTUAndroid/0.5.66 KPTUHealth/${v}`)), [false, false, true, true]);
+  assert.equal(samsungOnlyApp(`${UA} KPTUAndroid/0.5.60`), false);
+  assert.equal(samsungOnlyApp(`${UA} KPTUAndroid/0.5.66 KPTUHealth/3 WorkOnPlay`), false);
+  const got = parseHealth('health:days:{"days":[{"d":"2026-10-05","steps":0,"m":0,"min":5,"was":{"steps":4000,"m":-1,"min":30,"x":1}},{"d":"2026-10-06","steps":0,"was":"x"}]}');
+  assert.deepEqual(got.days, [{day: '2026-10-05', steps: 0, m: 0, min: 5, was: {steps: 4000}}, {day: '2026-10-06', steps: 0}]);
+});
+
+test('저장된 숫자를 새 기준으로: 다른 앱 것이던 칸은 비우고, 다 비면 그날을 뺀다. 고친 칸·더 큰 숫자는 지킨다', () => {
+  const was = {steps: 4000, m: 3000, min: 30}, none = {steps: 0, m: 0, min: 0, was};
+  assert.equal(mergeDay(E({steps: 4000, m: 3000, min: 30}), null, none), EMPTY_DAY);
+  assert.equal(mergeDay(E({steps: 3500, min: 0}), null, none), EMPTY_DAY); // 덜 찼을 때 저장된 숫자, 남는 것이 0뿐
+  assert.equal(mergeDay(E({steps: 8000, m: 5000, min: 40}), null, none), null); // 새 폰: 저장된 숫자가 더 크면 그대로
+  assert.deepEqual(mergeDay(E({steps: 5000, m: 3000, min: 30, edited: ['steps']}), null, none), {steps: 5000, min: 0, edited: ['steps']}); // 고친 칸
+  // 삼성 걸음은 있고 거리·운동은 다른 앱 것이던 날: 걸음은 삼성 것, 거리는 비움, 운동은 0분.
+  assert.deepEqual(mergeDay(E({steps: 9500, m: 7000, min: 90}), null, {steps: 8000, m: 0, min: 0, was: {m: 7000, min: 90}}, '삼성 헬스'), {steps: 8000, min: 0, app: '삼성 헬스'});
+  assert.equal(mergeDay(null, null, none), null); // 저장된 것이 없으면 만들지도 않는다
+  assert.equal(mergeDay(null, {num: 6000}, none), null);
+  assert.equal(mergeDay(E({steps: 4000}), null, {steps: 0}), null); // 옛 앱(was 없음)은 지금 그대로
 });
 
 test('손으로 적어 둔 걸음(했음 줄 num)은 고친 값으로 이어지고 거리·운동 시간만 채워진다', () => {

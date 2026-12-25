@@ -43,9 +43,9 @@ test('습관 화면이 다시 읽어 새 값을 띄웠으면 그 값에서 고�
   await updateEntry(s.row.id, {data:meal(520)}, s.rt);
   assert.equal(s.row.data.items[0].kcal, 520);
 });
-// 전수: 읽은 줄을 화면에 띄우고 고치는 습관 화면 둘만 편집용 읽기를 쓴다. 나머지(보기만)는 look:true.
+// 전수: 읽은 줄을 화면에 띄우고 고치는 습관 화면(걷기는 그 저장 부분 repeat-steps-pull.js까지)만 편집용 읽기를 쓴다. 나머지(보기만)는 look:true.
 test('보기만 하는 화면은 모두 look:true로 읽는다', () => {
-  const EDITS = new Set(['home-repeat.js', 'repeat-steps.js', 'repeat-data.js']), bad = [];
+  const EDITS = new Set(['home-repeat.js', 'repeat-steps.js', 'repeat-steps-pull.js', 'repeat-data.js']), bad = [];
   let looks = 0;
   for (const f of readdirSync(new URL('../app/', import.meta.url), {recursive:true}).filter(f => /\.m?js$/.test(f))) {
     if (EDITS.has(f)) continue;

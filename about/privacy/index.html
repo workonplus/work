@@ -21,7 +21,7 @@
   <article class="card">
     <h1>개인정보 처리방침</h1>
     <p class="lead">WORK ON+는 사용자 본인의 업무 정리에 필요한 범위에서만 개인정보와 Google 사용자 데이터를 처리합니다. 판매하거나 광고에 쓰지 않습니다.</p>
-    <p class="meta">시행일: 2026년 12월 21일 (이전 판: 2026년 11월 24일)</p>
+    <p class="meta">시행일: 2026년 12월 26일 (이전 판: 2026년 12월 21일)</p>
 
     <h2>1. WORK ON+는 어떤 서비스인가요</h2>
     <p>WORK ON+는 각자 쓰는 개인 업무 관리 앱입니다. 한 사람이 자기 작업공간 하나를 쓰고, 작업공간의 내용은 그 사람만 볼 수 있습니다. 다른 사람의 작업공간을 보거나 함께 쓰는 화면은 없습니다.</p>
@@ -60,16 +60,17 @@
         <tr><td><code>FOREGROUND_SERVICE</code></td><td>아래 '올리는 중' 동작이 앱을 나가도 이어지도록 알림을 띄운 채 동작합니다. 앱은 마이크를 쓰지 않습니다.</td></tr>
         <tr><td><code>POST_NOTIFICATIONS</code></td><td>사진·자료를 올리는 중 표시, 사용자가 켠 WORK ON+ 알림을 보여 줍니다.</td></tr>
         <tr><td><code>FOREGROUND_SERVICE_DATA_SYNC</code></td><td>사용자가 고른 사진·자료를 앱을 나가거나 화면을 꺼도 끝까지 올리도록, '올리는 중' 알림을 띄운 채 동작합니다. 올리는 곳은 사용자 본인의 WORK ON+ 자료실뿐입니다.</td></tr>
-        <tr><td><code>android.permission.health.READ_STEPS</code>, <code>android.permission.health.READ_DISTANCE</code>, <code>android.permission.health.READ_EXERCISE</code></td><td>꾸준히 '걷기'에서 [허용]을 누를 때만 Health Connect가 칸마다 묻습니다. 아래 '건강 숫자' 절의 하루 합계만 읽고, 쓰지 않습니다.</td></tr>
+        <tr><td><code>android.permission.health.READ_STEPS</code>, <code>android.permission.health.READ_DISTANCE</code>, <code>android.permission.health.READ_EXERCISE</code></td><td>꾸준히 '걷기'·달리기에서 [허용]을 누를 때만 Health Connect가 칸마다 묻습니다. 아래 '건강 숫자' 절에 적은 것만 읽고, 쓰지 않습니다.</td></tr>
       </tbody>
     </table>
     <p>Google Play 스토어에서 받은 WORK ON+에는 모든 파일 접근('이 폰' 저장 공간 보기)과 앱 스스로 새 판 설치 권한이 없습니다. 새 판은 Play 스토어가 설치합니다.</p>
 
-    <h3 id="health">건강 숫자(걷기)</h3>
+    <h3 id="health">건강 숫자(걷기·달리기)</h3>
     <ul>
-      <li>폰 앱은 Health Connect(안드로이드 공용 건강 자료함)에서 날짜별 걸음 수·걸은 거리·운동 기록 시간의 <b>하루 합계</b>만 읽습니다. 삼성 헬스 같은 앱이 Health Connect에 넣은 숫자입니다.</li>
-      <li>시각별 기록·심박·수면·위치·운동 경로는 읽지 않고, Health Connect에 쓰지 않으며, 앱이 화면에 없을 때는 읽지 않습니다.</li>
-      <li>읽은 숫자는 폰에 저장하지 않고, 사용자 본인의 작업공간 꾸준히 기록(날짜마다 한 줄)으로만 저장합니다. 광고·판매·다른 사람과의 공유에 쓰지 않습니다.</li>
+      <li>폰 앱은 Health Connect(안드로이드 공용 건강 자료함)에서 날짜별 걸음 수·걸은 거리·운동 기록 시간의 <b>하루 합계</b>를 읽습니다. 걷기 기록에는 삼성 헬스가 넣은 숫자만 쓰고, 다른 앱의 합계는 전에 저장한 숫자를 바로잡을 때 견주기만 하고 저장하지 않습니다.</li>
+      <li>거리 습관에서 달리기 [가져오기]를 켜면 Garmin Connect가 넣은 달리기 기록의 날짜·시작 시각·시간·거리도 읽습니다.</li>
+      <li>시각별 걸음·심박·수면·위치·운동 경로는 읽지 않고, Health Connect에 쓰지 않으며, 앱이 화면에 없을 때는 읽지 않습니다.</li>
+      <li>읽은 숫자는 폰에 저장하지 않고, 사용자 본인의 작업공간 꾸준히 기록(걷기는 날짜마다, 달리기는 한 번마다 한 줄)으로만 저장합니다. 광고·판매·다른 사람과의 공유에 쓰지 않습니다.</li>
       <li>권한은 Health Connect 설정에서 언제든 끌 수 있고, 꾸준히 '걷기' 항목을 삭제하면 그 기록도 휴지통으로 갑니다. Google Play 스토어 판에는 이 기능이 없습니다.</li>
     </ul>
 
