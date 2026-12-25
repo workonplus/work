@@ -101,6 +101,11 @@ export async function readEntries({from, to, kinds, look = false}, rt = window.K
   const got = Array.isArray(rows) ? rows : [];
   return look ? got : got.map(row => keepRow(row));
 }
+// HAB-등산: 전에 적은 산 이름의 재료(기간 없이 등산 줄만, 최근 순). 고르는 목록에만 쓰므로 견줄 줄(entrySeen)로 두지 않는다.
+export async function readHikes(rt = window.KPTURuntime) {
+  const rows = await rt.api(`/rest/v1/app_repeat_entries?workspace_id=eq.${enc(wsId(rt))}&kind=in.(distance)&data-%3E%3Esport=eq.hike&deleted_at=is.null&select=day,created_at,data&order=day.desc,created_at.desc&limit=500`);
+  return Array.isArray(rows) ? rows : [];
+}
 // 넣으면 서버 트리거가 그날 '했음'도 만든다(설계 2-2).
 export async function addEntry({trackId, day, kind, data, sort = 0, estimated}, rt = window.KPTURuntime) {
   const body = {workspace_id: wsId(rt), track_id: trackId, day, kind, data, sort};

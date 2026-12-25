@@ -151,3 +151,18 @@ test('목표 대비 %: 걷기 막대·지난 7일 글, 목표 없는 습관에�
   const withGoal = {...meal, fields: {goal: {kcal: 1600}}};
   assert.match(cardHtml(withGoal, habitData(withGoal, {entries}), today), /0\/1<i title="열량 지난 날 평균 · 목표 대비">125%<\/i>/);
 });
+
+test('등산(HAB-등산): 한 날로 세고 횟수·합친 시간으로 보이며 거리 합·막대에 섞이지 않는다', () => {
+  const t = T('r', {shape: 'distance', cadence: 'weekly_n', per_week: 2}), today = '2026-10-06'; // 이번 주 = 10/4~
+  const run = (day, m) => ({track_id: 'r', day, kind: 'distance', data: {sport: 'run', meters: m, seconds: 1800}});
+  const hike = (day, s) => ({track_id: 'r', day, kind: 'distance', data: {sport: 'hike', mountain: '가상산', seconds: s}});
+  const both = habitView(t, habitData(t, {entries: [run('2026-10-05', 5000), run('2026-10-06', 3000), hike('2026-10-04', 12000), hike('2026-10-06', 3600), hike('2026-09-29', 7200)]}), today);
+  assert.match(both.verdict, /aria-label="3\/2".*8km · 등산 2회 4시간 20분/); // 사흘(같은 날 달리기+등산은 하루)
+  assert.match(both.verdict, /aria-label="1\/2".*0km · 등산 1회 2시간/);
+  assert.match(both.full, /10\/4 주 8km · 3회/); assert.doesNotMatch(both.full + both.verdict, /NaN|undefined/);
+  // 등산만 적은 습관: 거리 글자 없음, 막대 = 등산 시간.
+  const H = habitData(t, {entries: [hike('2026-10-05', 12000)]}), only = habitView(t, H, today);
+  assert.match(only.verdict, /등산 1회 3시간 20분/); assert.match(only.full, /10\/4 주 3:20 · 1회/); assert.doesNotMatch(only.verdict + only.full, /km|NaN/);
+  assert.match(calHtml(t, H, '2026-10', today), /<b>3:20<\/b>/);
+  assert.match(calHtml(t, habitData(t, {entries: [run('2026-10-05', 5000), hike('2026-10-05', 12000)]}), '2026-10', today), /<b>5km\+<\/b>/);
+});

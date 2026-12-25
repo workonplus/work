@@ -3,9 +3,11 @@
 // home-repeat.js가 줄·시트의 주인이고, 이 파일은 두 모양의 칸 글(HTML)과 그 안 누름·입력 처리만 맡는다(그리기는 ctx.redraw로 주인에게).
 // - 세트(웨이트): HABITCHIP으로 무게·횟수 칸을 걷어 냄 — 근력은 칩·시트 달력 칸에서 한 날 칠하기 ↔ 지우기. 옛 세트 기록 줄은 그대로 남는다.
 // - 거리·시간: 종류(달리기·수영) · 거리(km / 수영 m) · 시간(분:초) 칸, 페이스는 계산 글자. 두 칸이 다 맞으면 저장(그날 줄 하나 더하기).
+// - 등산(설계 22절): 종류 칸에서 [등산]을 고르면 거리·페이스 대신 산 이름(전에 적은 산은 목록에서 골라 넣기)·왕복 시간(시:분) 두 칸. 저장 규칙은 같다(둘 다 맞으면 저장).
+//   저장한 줄의 종류를 바꿨는데 새 종류의 칸이 아직 비었으면(달리기 → 등산) 서버 줄은 그대로 두고, 칸이 다 차면 그때 고친다.
 // - 지우기는 휴지통만(줄 [삭제] → deleted_at, 알림 [되돌리기]). 기기 저장 없음.
-import {SPORTS, parseDuration, fmtDuration, parseDistance, distanceInput, paceText} from './repeat-exercise-model.mjs';
-import {addEntry, updateEntry, trashEntry, restoreEntry} from './repeat-data.js';
+import {SPORTS, parseDuration, fmtDuration, parseDistance, distanceInput, paceText, isHike, mountainName, parseHikeTime, hikeTimeInput, recentMountains} from './repeat-exercise-model.mjs';
+import {addEntry, updateEntry, trashEntry, restoreEntry, readHikes} from './repeat-data.js';
 import {notify} from './small-notice.js';
 import {saveAsking} from './save-guard.mjs';
 import {keepMine, dropMine} from './kept-mine.js';
@@ -14,33 +16,69 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&l
 export const EXERCISE_SHAPES = new Set(['distance']); // HABITCHIP: 근력('sets')은 칩·시트 달력 칸 칠하기(home-repeat.js paintDay) — 무게·횟수 칸 없음
 const SAVE_MS = 500;
 
-// ctx: {rt, day(), entries() → 배열(이 화면 메모리), setEntries(fn), markDone(trackId, day), redraw(), saveFail(text, retry)}
+// ctx: {rt, day(), entries() → 배열(이 화면 메모리), setEntries(fn), markDone(trackId, day), redraw(), changed(trackId) = 칩·카드·달력 글자만, saveFail(text, retry)}
 export function createExercise(ctx) {
-  const ui = new Map(); // trackId → {pick: 종목 이름, adding: bool, draft: {sport, dist, time}, more: bool}
+  const ui = new Map(); // trackId → {pick: 종목 이름, adding: bool, draft: {sport, dist, time, mountain}, swap: Map(기록 줄 id → 종류를 바꾸는 중인 칸 값), more: bool}
   const timers = new Map(); // entryId → {timer, data}
-  const st = id => { if (!ui.has(id)) ui.set(id, {pick: '', adding: false, draft: null, more: false}); return ui.get(id); };
+  const st = id => { if (!ui.has(id)) ui.set(id, {pick: '', adding: false, draft: null, swap: new Map(), more: false}); return ui.get(id); };
   const of = (trackId, day) => ctx.entries().filter(e => e.track_id === trackId && e.day === day);
   const hist = trackId => ctx.entries().filter(e => e.track_id === trackId);
 
   // ---- 칸 글 ---- (칸 닫기 ✕ 없음 — 칸은 칩을 다시 눌러 닫는다)
   function defaultSport(t) {
     const last = hist(t.id).at(-1)?.data?.sport;
-    return last || (/수영|swim/i.test(t.name) ? 'swim' : 'run');
+    return last || (/수영|swim/i.test(t.name) ? 'swim' : /등산|산행|hik/i.test(t.name) ? 'hike' : 'run');
   }
-  function runRow({id = '', sport, dist = '', time = '', meters = 0, seconds = 0}) {
-    const pace = paceText(sport, meters, seconds);
+  const parseTime = (sport, text) => (sport === 'hike' ? parseHikeTime(text) : parseDuration(text));
+  const timeText = (sport, sec) => (sport === 'hike' ? hikeTimeInput(sec) : fmtDuration(sec));
+  // 기록 줄 ↔ 칸 값({sport, dist, time, mountain}). 칸이 다 맞지 않으면 null(아직 저장하지 않음).
+  const rowOf = d => ({sport: d.sport, dist: distanceInput(d.sport, d.meters), time: timeText(d.sport, d.seconds), mountain: d.mountain || ''});
+  function dataOf(r) {
+    const seconds = parseTime(r.sport, r.time), mountain = mountainName(r.mountain), meters = r.sport === 'hike' ? null : parseDistance(r.sport, r.dist);
+    if (!seconds) return null;
+    if (r.sport === 'hike') return mountain ? {sport: r.sport, mountain, seconds} : null;
+    return meters ? {sport: r.sport, meters, seconds} : null;
+  }
+  // 심박·시작 시각(폰에서 온 달리기 표시)은 종류를 바꿔도 남는다 — 지워지면 같은 운동이 폰에서 다시 들어온다.
+  const keepOf = d => Object.fromEntries(['avg_hr', 'start'].filter(k => d[k] != null).map(k => [k, d[k]]));
+  // 종류를 바꾼 칸 값: 시간 글자는 종류마다 뜻이 달라(28:04 = 분:초, 3:20 = 시:분) 같은 시간으로 다시 쓴다.
+  function turn(r, sport) {
+    if ((r.sport === 'hike') === (sport === 'hike')) return {...r, sport};
+    const sec = parseTime(r.sport, r.time);
+    return {...r, sport, time: sec ? timeText(sport, sec) : ''};
+  }
+
+  // ---- 전에 적은 산 ---- (고르는 목록. 화면이 읽어 둔 12주 줄 + 그 앞은 등산 칸을 처음 그릴 때 한 번 읽어 목록 안만 채운다 — 줄 모양은 그대로)
+  const past = {key: '', rows: []};
+  const mountainOptions = () => recentMountains([...ctx.entries(), ...past.rows]).map(n => `<option value="${esc(n)}"></option>`).join('');
+  function loadMountains() {
+    const key = ctx.rt.context.read()?.workspace?.id || ''; if (!key || past.key === key) return;
+    past.key = key; past.rows = [];
+    void readHikes(ctx.rt).then(rows => {
+      if (past.key !== key) return;
+      past.rows = rows; const html = mountainOptions();
+      for (const el of document.querySelectorAll('[data-ex-mountains]')) if (el.innerHTML !== html) el.innerHTML = html;
+    }, () => { if (past.key === key) past.key = ''; }); // 못 읽으면 다음에 칸을 그릴 때 다시(12주 안 산은 그대로 고를 수 있다)
+  }
+  function runRow({id = '', sport, dist = '', time = '', mountain = ''}, listId = '') {
+    const pace = paceText(sport, parseDistance(sport, dist) || 0, parseTime(sport, time) || 0), hike = sport === 'hike';
     const seg = `<span class="ds-seg ds-seg-sm ds-seg-meta" role="group" aria-label="종류">${SPORTS.map(s => `<button type="button" class="ds-seg-btn" data-ex-sport="${s.id}" aria-pressed="${sport === s.id}">${s.name}</button>`).join('')}</span>`;
     return `<div class="hrp-run" ${id ? `data-ex-run="${esc(id)}"` : 'data-ex-run-draft'}>${seg}`
-      + `<label class="hrp-f"><input type="number" inputmode="decimal" step="any" min="0" data-ex-dist value="${esc(dist)}" aria-label="거리(${sport === 'swim' ? 'm' : 'km'})"><span>${sport === 'swim' ? 'm' : 'km'}</span></label>`
+      + (hike ? `<input type="text" class="hrp-memo" data-ex-mountain list="${esc(listId)}" autocomplete="off" maxlength="30" value="${esc(mountain)}" placeholder="산 이름" aria-label="산 이름">`
+        + `<label class="hrp-f"><span>왕복</span><input type="text" inputmode="numeric" class="hrp-time" data-ex-time value="${esc(time)}" placeholder="시:분" aria-label="왕복 시간(시:분)"></label>`
+        : `<label class="hrp-f"><input type="number" inputmode="decimal" step="any" min="0" data-ex-dist value="${esc(dist)}" aria-label="거리(${sport === 'swim' ? 'm' : 'km'})"><span>${sport === 'swim' ? 'm' : 'km'}</span></label>`
       + `<label class="hrp-f"><input type="text" inputmode="numeric" class="hrp-time" data-ex-time value="${esc(time)}" placeholder="분:초" aria-label="시간(분:초)"></label>`
-      + `<span class="hrp-pace" data-ex-pace>${esc(pace)}</span>${id ? `<button type="button" class="row-act" data-ex-trash="${esc(id)}">삭제</button>` : ''}</div>`;
+        + `<span class="hrp-pace" data-ex-pace>${esc(pace)}</span>`)
+      + `${id ? `<button type="button" class="row-act" data-ex-trash="${esc(id)}">삭제</button>` : ''}</div>`;
   }
   function distanceHtml(t, day) {
     const s = st(t.id), today = of(t.id, day);
-    const rows = today.map(e => runRow({id: e.id, sport: e.data.sport, dist: distanceInput(e.data.sport, e.data.meters), time: fmtDuration(e.data.seconds), meters: e.data.meters, seconds: e.data.seconds}));
-    if (!today.length || s.more) { s.draft ||= {sport: defaultSport(t), dist: '', time: ''}; const d = s.draft; rows.push(runRow({sport: d.sport, dist: d.dist, time: d.time, meters: parseDistance(d.sport, d.dist) || 0, seconds: parseDuration(d.time) || 0})); }
+    const list = today.map(e => ({id: e.id, ...(s.swap.get(e.id) || rowOf(e.data))}));
+    if (!today.length || s.more) { s.draft ||= {sport: defaultSport(t), dist: '', time: '', mountain: ''}; list.push({...s.draft, id: ''}); }
     const more = today.length && !s.more ? '<button type="button" class="row-act" data-ex-more>+ 한 번 더</button>' : '';
-    return rows.join('') + (more ? `<div class="hrp-ex-foot">${more}</div>` : '');
+    const listId = `hrpMountains-${t.id}-${day}`, hike = list.some(r => r.sport === 'hike');
+    if (hike) loadMountains();
+    return list.map(r => runRow(r, listId)).join('') + (hike ? `<datalist id="${esc(listId)}" data-ex-mountains>${mountainOptions()}</datalist>` : '') + (more ? `<div class="hrp-ex-foot">${more}</div>` : '');
   }
   // 줄 아래 칸 안쪽(HABITCHIP: 근력 칸은 걷어 냄 — 칩·시트 달력 칸 모두 칠하기 ↔ 지우기).
   function panelHtml(t, day) {
@@ -58,6 +96,7 @@ export function createExercise(ctx) {
     const cur = timers.get(id); if (!cur) return;
     clearTimeout(cur.timer); timers.delete(id);
     ctx.setEntries(list => list.map(x => (x.id === id ? {...x, data: cur.data} : x)));
+    const track = ctx.entries().find(x => x.id === id)?.track_id; if (track) ctx.changed?.(track); // 고친 값이 칩·카드·달력에도 바로 보이게(열린 칸은 그대로)
     try {
       const row = await saveAsking(() => updateEntry(id, {data: cur.data}, ctx.rt), null, null);
       ctx.setEntries(list => list.map(x => (x.id === id ? {...x, ...row} : x))); dropMine(`entry:${id}`);
@@ -71,7 +110,7 @@ export function createExercise(ctx) {
       ctx.saveFail('운동 기록을', () => { const e = ctx.entries().find(x => x.id === id); if (e) { queueSave(e, cur.data); void flush(id); } });
     }
   }
-  const flushAll = () => Promise.all([...timers.keys()].map(flush));
+  const flushAll = () => { for (const s of ui.values()) s.swap.clear(); return Promise.all([...timers.keys()].map(flush)); }; // 칸을 떠난다: 채우지 않은 종류 바꾸기는 없던 일로
   async function create(t, day, kind, data) {
     const temp = {id: `tmp-${Date.now()}`, track_id: t.id, day, kind, data, created_at: new Date().toISOString(), tmp: true};
     ctx.setEntries(list => [...list, temp]); ctx.markDone(t.id, day); ctx.redraw();
@@ -104,31 +143,43 @@ export function createExercise(ctx) {
   function onClick(b, t, day) {
     const s = st(t.id), today = of(t.id, day);
     if (b.matches('[data-ex-trash]')) { void trash(b.dataset.exTrash); return true; }
-    if (b.matches('[data-ex-more]')) { s.more = true; s.draft = {sport: defaultSport(t), dist: '', time: ''}; ctx.redraw(); return true; }
+    if (b.matches('[data-ex-more]')) { s.more = true; s.draft = {sport: defaultSport(t), dist: '', time: '', mountain: ''}; ctx.redraw(); return true; }
     if (b.matches('[data-ex-sport]')) {
       const box = b.closest('[data-ex-run],[data-ex-run-draft]'), sport = b.dataset.exSport;
-      if (box?.hasAttribute('data-ex-run-draft')) { s.draft = {...readRow(box), sport}; ctx.redraw(); return true; }
-      const e = today.find(x => x.id === box?.dataset.exRun); if (!e || e.tmp || e.data.sport === sport) return true;
-      const meters = parseDistance(sport, box.querySelector('[data-ex-dist]').value);
-      if (meters) { queueSave(e, {...e.data, sport, meters}); void flush(e.id); ctx.redraw(); }
+      if (box?.hasAttribute('data-ex-run-draft')) { s.draft = turn(readRow(box, s.draft), sport); ctx.redraw(); return true; }
+      const e = today.find(x => x.id === box?.dataset.exRun); if (!e || e.tmp) return true;
+      const now = s.swap.get(e.id) || rowOf(e.data); if (now.sport === sport) return true;
+      const next = turn(readRow(box, now), sport), data = dataOf(next);
+      if (sport === e.data.sport) s.swap.delete(e.id); // 고르다 만 것: 저장된 줄 그대로
+      else if (data) { s.swap.delete(e.id); queueSave(e, {...keepOf(e.data), ...data}); void flush(e.id); }
+      else s.swap.set(e.id, next);
+      ctx.redraw();
       return true;
     }
     return false;
   }
-  const readRow = box => ({sport: box.querySelector('[data-ex-sport][aria-pressed="true"]')?.dataset.exSport || 'run', dist: box.querySelector('[data-ex-dist]')?.value || '', time: box.querySelector('[data-ex-time]')?.value || ''});
+  // 칸에 보이는 값 + 지금 종류에 없는 칸은 앞 값 그대로(달리기 ↔ 등산을 오가도 친 거리·산 이름이 남는다).
+  const readRow = (box, was) => ({sport: box.querySelector('[data-ex-sport][aria-pressed="true"]')?.dataset.exSport || 'run',
+    dist: box.querySelector('[data-ex-dist]')?.value ?? was?.dist ?? '', time: box.querySelector('[data-ex-time]')?.value || '', mountain: box.querySelector('[data-ex-mountain]')?.value ?? was?.mountain ?? ''});
   function onChange(el, t, day) {
     const s = st(t.id), today = of(t.id, day);
-    if (el.matches('[data-ex-dist],[data-ex-time]')) {
-      const box = el.closest('[data-ex-run],[data-ex-run-draft]'), r = readRow(box);
-      const meters = parseDistance(r.sport, r.dist), seconds = parseDuration(r.time);
-      const pace = box.querySelector('[data-ex-pace]'); if (pace) pace.textContent = paceText(r.sport, meters || 0, seconds || 0);
-      if (box.hasAttribute('data-ex-run-draft')) {
+    if (el.matches('[data-ex-dist],[data-ex-time],[data-ex-mountain]')) {
+      const box = el.closest('[data-ex-run],[data-ex-run-draft]'), draft = box.hasAttribute('data-ex-run-draft');
+      const e = draft ? null : today.find(x => x.id === box.dataset.exRun); if (!draft && (!e || e.tmp)) return true;
+      const r = readRow(box, draft ? s.draft : s.swap.get(e.id) || rowOf(e.data)), data = dataOf(r);
+      const pace = box.querySelector('[data-ex-pace]'); if (pace) pace.textContent = paceText(r.sport, parseDistance(r.sport, r.dist) || 0, parseDuration(r.time) || 0);
+      const hikeSec = r.sport === 'hike' && el.matches('[data-ex-time]') && parseHikeTime(r.time); if (hikeSec) el.value = r.time = hikeTimeInput(hikeSec); // '320'·'3'으로 쳐도 읽은 시간을 바로 보인다
+      if (draft) {
         s.draft = r;
-        if (meters && seconds) { s.draft = null; s.more = false; void create(t, day, 'distance', {sport: r.sport, meters, seconds}); }
+        if (data) { s.draft = null; s.more = false; void create(t, day, 'distance', data); }
         return true;
       }
-      const e = today.find(x => x.id === box.dataset.exRun);
-      if (e && !e.tmp && meters && seconds && (meters !== e.data.meters || seconds !== e.data.seconds)) { queueSave(e, {...e.data, meters, seconds}); void flush(e.id); }
+      if (!data) { if (s.swap.has(e.id)) s.swap.set(e.id, r); return true; }
+      const same = data.sport === e.data.sport && data.seconds === e.data.seconds && (isHike(data) ? data.mountain === e.data.mountain : data.meters === e.data.meters);
+      if (same) return true;
+      const swapped = s.swap.delete(e.id);
+      queueSave(e, {...keepOf(e.data), ...data}); void flush(e.id);
+      if (swapped) ctx.redraw();
       return true;
     }
     return false;

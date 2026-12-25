@@ -40,11 +40,11 @@ export function parseRuns(data) {
 const liveDistance = t => t?.shape === 'distance' && !t.archived_at;
 export const isRunTrack = t => liveDistance(t) && t.fields?.phone_run === true;
 // 살아 있는 습관에서 {on: 달리기를 받는 습관, offer: [가져오기]를 보일 습관들(받는 습관이 아직 없을 때만)}.
-// offer = 거리 습관 가운데 읽어 둔 기록에 수영만 있는 것을 뺀 것(달리기 기록이 있거나 아직 기록이 없는 습관).
+// offer = 거리 습관 가운데 읽어 둔 기록에 수영만 있는 것을 뺀 것(달리기 기록이 있거나 아직 기록이 없는 습관). 등산 줄은 세지 않는다.
 export function pickRun(tracks, entries = []) {
   const live = (tracks || []).filter(liveDistance), on = live.find(isRunTrack) || null;
   if (on) return {on, offer: []};
-  const sports = id => entries.filter(e => e.track_id === id && e.kind === 'distance').map(e => e.data?.sport);
+  const sports = id => entries.filter(e => e.track_id === id && e.kind === 'distance' && e.data?.sport !== 'hike').map(e => e.data?.sport);
   return {on: null, offer: live.filter(t => { const s = sports(t.id); return !s.length || s.includes('run'); })};
 }
 
