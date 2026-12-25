@@ -8,8 +8,9 @@
 .ph-meta{ color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular,400); line-height:1.4; }
 .ph-title .ph-meta{ display:block; }
 .ph-body{ padding:0 4px; }
-.ph-bar{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-compact-height); }
-.ph-nums{ flex:1; min-width:0; line-height:1.4; font-variant-numeric:tabular-nums; }
+.ph-bar{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-compact-height); }
+.ph-nums{ flex:1; min-width:min-content; line-height:1.4; font-variant-numeric:tabular-nums; }
+.ph-nums > span{ white-space:nowrap; } /* 좁으면 '안 지킴 · 3일 지남' 같은 한 덩어리째 다음 줄로 */
 .ph-late{ color:var(--kptu-danger); }
 .ph-skip{ flex:none; color:var(--kptu-faint); font-size:var(--ds-text-meta); }
 .ph-copy{ flex:none; }

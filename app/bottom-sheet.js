@@ -6,6 +6,7 @@
 // 한 번에 판 하나. 기기에 아무것도 저장하지 않는다.
 //   openBottomSheet({id, className, label, html, host, trigger, onClick(button, event), onClose()}) → {panel, close}
 //   onClick: 판 안 단추를 누르면 부른다(닫을지는 부르는 쪽이 close로 정한다).
+//   onClose({by}): 'back'(뒤로가기) · 'esc' · 'close'(그 밖).
 import {SHEET_WIDE_QUERY} from './screen-width.mjs';
 const HISTORY_KEY = 'kptuBottomSheet';
 // 판을 쓸지 떠 있는 메뉴를 쓸지(06:23 사용자 결정 "ㅇ"): 1100px 미만(폰·폴드 접음·폴드 펼침) = 판, 이상(PC) = 메뉴.
@@ -14,6 +15,12 @@ export const sheetWide = () => window.matchMedia(SHEET_WIDE_QUERY).matches;
 const SWIPE_CLOSE = 56, SWIPE_START = 6;
 let open = null, seq = 0;
 
+// 큰 창이 하단바를 덮고 있나(BS7).
+function barCovered() {
+  const bar = document.querySelector('.mobile-tabs'), r = bar?.getBoundingClientRect();
+  if (!r?.height) return false;
+  return !bar.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+}
 export const bottomSheetOpen = () => !!open;
 export function closeBottomSheet(opts) { return open ? open.close(opts) : Promise.resolve(); }
 
@@ -21,14 +28,14 @@ export function openBottomSheet({id = 'bottomSheet', className = '', label = '',
   // 이미 열린 판이 있으면 그 뒤로가기 칸을 이어 쓴다(닫으며 history.back()을 부르면 새 판의 칸이 지워진다).
   const reuse = !!open && history.state?.[HISTORY_KEY] === open.token;
   if (open) void open.close({focus:false, fromBack:true});
-  const panel = document.createElement('dialog');
-  panel.id = id; panel.className = 'bottom-sheet' + (className ? ' ' + className : '');
+  const covered = barCovered(), panel = document.createElement('dialog');
+  panel.id = id; panel.className = 'bottom-sheet' + (className ? ' ' + className : '') + (covered ? ' is-bar-covered' : '');
   if (label) panel.setAttribute('aria-label', label);
   panel.innerHTML = `<div class="bottom-sheet-handle" aria-hidden="true"></div><div class="bottom-sheet-body">${html}</div>`;
   host.append(panel);
   const token = `${id}-${++seq}`;
   let done = false;
-  function close({focus = true, fromBack = false} = {}) {
+  function close({focus = true, fromBack = false, by = 'close'} = {}) {
     if (done) return Promise.resolve();
     done = true; if (open?.panel === panel) open = null;
     watch?.disconnect();
@@ -37,15 +44,15 @@ export function openBottomSheet({id = 'bottomSheet', className = '', label = '',
     panel.remove();
     if (trigger) trigger.setAttribute('aria-expanded', 'false');
     return new Promise(resolve => {
-      const finish = () => queueMicrotask(() => { if (focus && trigger?.isConnected) trigger.focus({preventScroll:true}); onClose(); resolve(); });
+      const finish = () => queueMicrotask(() => { if (focus && trigger?.isConnected) trigger.focus({preventScroll:true}); onClose({by}); resolve(); });
       if (!fromBack && history.state?.[HISTORY_KEY] === token) { window.addEventListener('popstate', finish, {once:true}); history.back(); }
       else finish();
     });
   }
-  function onPop(event) { if (event.state?.[HISTORY_KEY] !== token) void close({fromBack:true, focus:false}); }
+  function onPop(event) { if (event.state?.[HISTORY_KEY] !== token) void close({fromBack:true, focus:false, by:'back'}); }
   // Esc(dialog의 cancel) — 다른 겹(열린 창)의 Esc 처리로 번지지 않게 여기서 멈춘다.
-  panel.addEventListener('cancel', event => { event.preventDefault(); void close(); });
-  panel.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); event.stopPropagation(); void close(); } });
+  panel.addEventListener('cancel', event => { event.preventDefault(); void close({by:'esc'}); });
+  panel.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); event.stopPropagation(); void close({by:'esc'}); } });
   // 아래로 밀기: 짧은 판(안 넘침)은 판 어디서든, 넘치는 판(is-scroll)은 손잡이에서 — 그리고 판 안 스크롤이 맨 위일 때 아래로 당기는 손가락(BS5).
   // 손가락(마우스)으로 아래로 끌면 판이 따라 내려오고, 56px 넘게 내리고 떼면 닫힌다. 덜 내리면 제자리.
   // 끌었으면 그 누름의 click은 단추로 가지 않는다(밀다가 줄이 눌리지 않게).
@@ -129,7 +136,11 @@ export function openBottomSheet({id = 'bottomSheet', className = '', label = '',
   // 넘침 판정: 내용이 판보다 길면 is-scroll(손가락 스크롤 + 손잡이 밀기). 내용·판 높이가 바뀌면 다시 본다. 모양은 안 바뀌고 터치 동작만 바뀐다.
   const syncScroll = () => panel.classList.toggle('is-scroll', panel.scrollHeight > panel.clientHeight + 1);
   const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(syncScroll) : null;
-  panel.addEventListener('focusin', event => { const t = event.target; if (t !== panel && t.scrollIntoView) requestAnimationFrame(() => t.scrollIntoView({block:'nearest'})); });
+  // 초점 받은 칸을 보이게. 늘 보이는 머리 줄 단추는 판을 움직이지 않는다.
+  panel.addEventListener('focusin', event => {
+    const t = event.target;
+    if (t !== panel && !t.closest?.('.bottom-sheet-head')) requestAnimationFrame(() => t.scrollIntoView({block:'nearest'}));
+  });
   if (reuse) history.replaceState({...history.state, [HISTORY_KEY]:token}, '', location.href);
   else history.pushState({...history.state, [HISTORY_KEY]:token}, '', location.href);
   window.addEventListener('popstate', onPop, true);

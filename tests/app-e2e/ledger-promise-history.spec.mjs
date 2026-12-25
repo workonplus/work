@@ -52,6 +52,8 @@ for(const width of [1280,412,360,344]){
     if(width===1280){expect(box.x+box.width).toBeGreaterThan(width-40);expect(box.y+box.height).toBeGreaterThan(900-60);expect(box.width).toBeLessThan(600);}
     else{const bar=await page.evaluate(()=>{const n=document.querySelector('.mobile-tabs');return n.getBoundingClientRect().top;});
       expect(box.y+box.height).toBeLessThanOrEqual(bar+.5);expect(box.y+box.height).toBeLessThan(900);}
+    // 숫자 줄은 '안 지킴 · 3일 지남' 같은 한 덩어리째 넘어간다(말 중간에서 꺾이지 않음).
+    expect(await sheet(page).locator('[data-ph-nums] > span').evaluateAll(ns=>ns.every(n=>n.getClientRects().length===1))).toBe(true);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     expect(await sheet(page).evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);
     await page.goBack();await expect(sheet(page)).toHaveCount(0);
@@ -119,7 +121,41 @@ test('같은 상대의 다른 약속: 펼쳐 누르면 그 이력, 뒤로 한 �
   await expect(sheet(page).locator('[data-ph-title]')).toHaveText('가상 약속 8');await expect(lines(page)).toHaveCount(3);
   await page.goBack();await expect(sheet(page).locator('[data-ph-title]')).toHaveText('가상 약속 1');await expect(lines(page)).toHaveCount(3);
   await page.goBack();await expect(sheet(page)).toHaveCount(0);await expect(btn(page,1)).toBeVisible();
-  expect(srv.asked).toEqual(['p1','p8','p1']);
+  expect(srv.asked).toEqual(['p1','p8']);
+});
+
+for(const width of [1280,412,344]){
+  test(`${width}px 다른 약속에서: 뒤로가기·Esc = 앞 이력(펼침·넘긴 자리 그대로, 한 번에), ✕·바깥 = 창 닫고 목록`,async({page})=>{
+    const many=[...Array(14)].map((_,i)=>line({day:`2026-08-${String(28-i).padStart(2,'0')}`,place:`가상 협의 ${i}`,quotes:['공개하겠다']}));
+    const srv=await open(page,width,{reply:id=>({json:history(id,{lines:id==='p1'?many:LINES})})});
+    const others=sheet(page).locator('[data-ph-others]'),title=sheet(page).locator('[data-ph-title]'),top=()=>sheet(page).evaluate(n=>n.scrollTop);
+    await btn(page,1).click();await expect(lines(page)).toHaveCount(14);await still(page);
+    await others.locator('summary').click();await sheet(page).evaluate(n=>{n.scrollTop=n.scrollHeight-n.clientHeight-20;});
+    // 견주는 자리는 줄을 누른 그 순간의 자리(시험 도구가 누르기 전에 줄을 화면 안으로 당길 수 있다).
+    await page.evaluate(()=>document.addEventListener('click',e=>{if(e.target.closest?.('[data-ph-other]'))window.__at=document.querySelector('#promiseHistorySheet').scrollTop;},true));
+    const child=async()=>{await others.locator('[data-ph-other="p8"]').click();await expect(title).toHaveText('가상 약속 8');await expect(lines(page)).toHaveCount(3);await still(page);};
+    for(const back of [()=>page.goBack(),()=>page.keyboard.press('Escape')]){
+      await child();await back();
+      await expect(title).toHaveText('가상 약속 1');await expect(others).toHaveAttribute('open','');await still(page);
+      const at=await page.evaluate(()=>window.__at);expect(at).toBeGreaterThan(100);expect(Math.abs(await top()-at)).toBeLessThan(1);await expect(others.locator('[data-ph-other="p8"]')).toBeFocused();
+    }
+    expect(srv.asked).toEqual(['p1','p8','p8']);   // 앞 이력은 받아 둔 것으로 바로 그린다
+    await child();await sheet(page).getByRole('button',{name:'닫기'}).click();
+    await expect(sheet(page)).toHaveCount(0);await expect(btn(page,1)).toBeFocused();
+    await btn(page,1).click();await expect(lines(page)).toHaveCount(14);await still(page);await others.locator('summary').click();await child();
+    await page.mouse.click(200,60);await expect(sheet(page)).toHaveCount(0);await expect(btn(page,1)).toBeFocused();
+    expect(await page.evaluate(()=>[window.KPTURouter.current,!!history.state?.kptuBottomSheet])).toEqual(['basket',false]);
+  });
+}
+
+test('다른 약속에 들어간 사이 미룬 것이 있으면 앞 이력으로 돌아올 때 다시 읽는다',async({page})=>{
+  const srv=await open(page,412),others=sheet(page).locator('[data-ph-others]'),menu=page.locator('#rowMenu');
+  await btn(page,1).click();await others.locator('summary').click();await others.locator('[data-ph-other="p8"]').click();
+  await expect(sheet(page).locator('[data-ph-title]')).toHaveText('가상 약속 8');await expect(lines(page)).toHaveCount(3);
+  await others.locator('summary').click();await others.locator('[data-ph-other="p8"]').click({button:'right'});await menu.getByRole('button',{name:'2주 뒤에 다시'}).click();
+  await expect.poll(()=>srv.asked).toEqual(['p1','p8','p8']);
+  await page.goBack();await expect(sheet(page).locator('[data-ph-title]')).toHaveText('가상 약속 1');
+  await expect.poll(()=>srv.asked).toEqual(['p1','p8','p8','p1']);await expect(others).toHaveAttribute('open','');
 });
 
 test('원문 열기: 창이 닫히고 그날 업무일지로, 뒤로 한 번 = 잊지 말기 그 줄. 지워진 원문이면 자리를 옮기지 않고 알린다',async({page})=>{

@@ -98,6 +98,10 @@ for(const width of [412,1280]){
     await nowBox(page).locator('[data-now-more] summary').click();
     await expect(promise).toHaveText('사측 자료 보내 주기로 함');
     await promise.click();await expect(sheet.locator('[data-ph-lines] li')).toHaveText('9/20 · 합성 협의보내겠다');
+    if(width<761){ // 조직 창이 하단바를 덮고 있으니 그 자리를 비우지 않고 화면 아래 끝에 붙는다
+      await sheet.evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished.catch(()=>{}))));
+      const box=await sheet.boundingBox();expect(Math.abs(box.y+box.height-page.viewportSize().height)).toBeLessThan(.5);
+    }
     await page.goBack();await expect(sheet).toHaveCount(0);await expect(nowBox(page)).toBeVisible();
     await promise.focus();await page.keyboard.press('Enter');await expect(sheet.locator('[data-ph-lines] li')).toHaveCount(1);
     await page.keyboard.press('Escape');await expect(sheet).toHaveCount(0);await expect(nowBox(page)).toBeVisible();

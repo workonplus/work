@@ -1352,20 +1352,22 @@ html #appView > .app-nav :is(.nav-btn,.nav-sub-btn,.sidebar-brand):not(.active,[
 .task-due-native{ position:fixed; width:1px; height:1px; margin:0; padding:0; border:0; opacity:0; pointer-events:none; }
 /* 공용 아래 판(bottom-sheet.js): 1100px 미만(폰·폴드)에서 화면 아래에서 올라온다. 폭은 --ds-sheet-width까지, 넓으면 가운데. 어두운 바탕은 하단바까지 덮고, 판은 하단바·전환 줄 바로 위에서 끝난다
    (choice-sheet.css와 같은 자리 — BUG-내보내기탭이동). 맨 위 작은 손잡이, 아래로 밀면 따라 내려온다. */
-.bottom-sheet{ position:fixed; inset:auto 0 0; margin:0 auto; box-sizing:border-box; width:min(var(--ds-sheet-width),100%); max-width:100%; max-height:calc(100dvh - 16px); border:0; border-radius:var(--ds-radius-box) var(--ds-radius-box) 0 0; padding:6px 8px calc(8px + env(safe-area-inset-bottom)); background:var(--kptu-surface); color:var(--kptu-ink); box-shadow:var(--kptu-shadow-float); overflow:auto; overscroll-behavior:contain; touch-action:none; }
+.bottom-sheet{ position:fixed; inset:auto 0 0; margin:0 auto; box-sizing:border-box; width:min(var(--ds-sheet-width),100%); max-width:100%; max-height:calc(100dvh - 16px); border:0; border-radius:var(--ds-radius-box) var(--ds-radius-box) 0 0; padding:var(--ds-gap-bar) 8px calc(8px + env(safe-area-inset-bottom)); background:var(--kptu-surface); color:var(--kptu-ink); box-shadow:var(--kptu-shadow-float); overflow:auto; overscroll-behavior:contain; touch-action:none; }
 /* 넘치는 판(is-scroll, bottom-sheet.js가 켬): 판 안은 손가락 세로 밀기 = 스크롤(NPSHEET-1). 밀어 닫기는 손잡이에서만. 안 넘치는 짧은 판은 위 touch-action:none 그대로 판 어디서든 밀어 닫는다. */
 .bottom-sheet.is-scroll{ touch-action:pan-y; }
 .bottom-sheet[open]{ display:block; }
 .bottom-sheet::backdrop{ background:color-mix(in srgb,var(--kptu-ink) 40%,transparent); }
 .bottom-sheet .bottom-sheet-handle{ box-sizing:content-box; width:36px; height:4px; padding:8px 0; margin:-6px auto 0; border-radius:var(--ds-grip-radius); background:var(--kptu-border-strong); background-clip:content-box; touch-action:none; } /* 보이는 막대는 그대로(4px), 누르는 칸만 위아래 8px씩 넓힘 — 화면마다 덮던 값을 공용으로 올림 */
 /* 머리 줄(제목 + 오른쪽 단추)을 받는 판은 부르는 쪽이 .bottom-sheet-head로 감싸면 스크롤해도 판 위에 붙어 있고, 판 안 칸은 그 밑으로 숨지 않는다. */
-.bottom-sheet .bottom-sheet-head{ position:sticky; top:0; z-index:1; background:var(--kptu-surface); }
+.bottom-sheet .bottom-sheet-head{ position:sticky; top:0; z-index:1; background:var(--kptu-surface); box-shadow:0 calc(var(--ds-gap-bar) * -1) 0 var(--kptu-surface); } /* 붙는 자리는 판 위 여백 안쪽이라, 그 여백까지 머리 줄 바탕을 올려 칠한다(지나가는 글이 비치지 않게) */
 /* 판 안 두 줄짜리 목록 줄(약속 이력 promise-history.js): 글자 버튼(row-act)이지만 높이는 글만큼, 줄 어디를 눌러도 열린다. */
 .bottom-sheet .ph-list button.row-act.ph-line{ width:100%; height:auto; min-height:var(--ds-compact-height); padding:var(--ds-gap-bar) 0; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular,400); text-align:left; white-space:normal; }
 .bottom-sheet .bottom-sheet-body :is(input,select,textarea,button,[tabindex]){ scroll-margin-top:calc(var(--ds-compact-height) + 8px); }
 /* 자판이 열린 동안: 판 아래 끝 = 자판 위 끝(화면이 자판만큼 줄어드는 곳은 값이 0이라 그대로). */
 html.kptu-mobile-keyboard:is(html) .bottom-sheet{ bottom:var(--kptu-keyboard-inset,0px); max-height:calc(100dvh - 16px - var(--kptu-keyboard-inset,0px)); }
 html.kptu-workspace-shell:is(html):not(html.kptu-mobile-keyboard) .bottom-sheet{ bottom:calc(var(--kptu-mobile-tab-height,0px) + var(--kptu-switch-dock,0px) + env(safe-area-inset-bottom)); max-height:calc(100dvh - 16px - var(--kptu-mobile-tab-height,0px) - var(--kptu-switch-dock,0px) - env(safe-area-inset-bottom)); padding-bottom:8px; }
+/* 하단바까지 덮는 창 위에서 연 판(is-bar-covered, bottom-sheet.js가 켬): 가려진 하단바 자리를 비우지 않고 화면 아래 끝에 붙는다. */
+html.kptu-workspace-shell:is(html):not(html.kptu-mobile-keyboard) .bottom-sheet.is-bar-covered{ bottom:0; max-height:calc(100dvh - 16px); padding-bottom:calc(8px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion:no-preference){ .bottom-sheet[open]{ animation:bottom-sheet-rise .16s ease-out; } @keyframes bottom-sheet-rise{ from{ transform:translateY(100%); } to{ transform:translateY(0); } } }
 /* [다음주] 요일 목록: 메뉴 창은 .task-inline-menu 그대로, 토·일은 옅은 글자, 지금 기한인 날은 굵게. */
 .task-week-menu .task-week-end{ color:var(--kptu-muted); }
