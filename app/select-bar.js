@@ -9,7 +9,8 @@
 import {openRowMenu} from './row-menu.js';
 import {SB_ICON, sbIconHtml, foldOrder, sbAllIcon, sbMenuPlan, SB_MENU_LABEL} from './select-bar-model.mjs';
 
-const seen = new WeakSet(), widths = new WeakMap(), menus = new WeakMap();
+const seen = new WeakSet(), widths = new WeakMap(), menus = new WeakMap(), fits = new WeakMap();
+const stateOf = bar => `${bar.clientWidth}|${getComputedStyle(bar).fontSize}|${bar.className}|${bar.innerHTML}`;
 let watcher = null;
 const watch = bar => {
   if (seen.has(bar)) return;
@@ -87,6 +88,9 @@ export function fitSelectBar(bar) {
   watch(bar);
   bar.classList.add('kptu-selbar');
   syncMenuButton(bar);
+  // 막대 안에 초점이 있고 지난번 맞춘 그대로면 다시 재지 않는다: 재는 동안 ⋯를 잠깐 숨기는데, 그때 브라우저가 ⋯의 초점을 거둔다(이슈 5218번).
+  if (!bar.hidden && bar.contains(document.activeElement) && fits.get(bar) === stateOf(bar)) return;
+  fits.delete(bar);
   const acts = [...bar.querySelectorAll('button.kptu-sb-act')].filter(isAct);
   for (const b of acts) b.classList.remove('kptu-sb-folded');
   bar.classList.remove('kptu-sb-icons');
@@ -109,6 +113,10 @@ export function fitSelectBar(bar) {
   const always = shown.filter(b => b.hasAttribute('data-sb-more'));
   always.forEach(fold);
   if (always.length) more.hidden = false;
+  foldOver(bar, shown, more, fold);
+  fits.set(bar, stateOf(bar));
+}
+function foldOver(bar, shown, more, fold) {
   if (!over(bar)) return;
   bar.classList.add('kptu-sb-icons');
   if (!over(bar)) return;
