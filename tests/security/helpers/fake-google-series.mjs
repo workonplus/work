@@ -3,6 +3,7 @@
 // - PATCH는 칸을 합치고 null이면 지운다 · If-Match가 다르면 412 · 지운 일정의 id로 다시 만들면 409
 // - 답 잃음: failNext(…, {after:true})는 쓰기를 적용한 뒤 실패 답(또는 끊김)을 준다 — "쓰였는데 답만 못 받음"
 // - 예외만 읽기: events 목록(singleEvents=false, showDeleted=true)은 본 일정과 예외 일정을 펼치지 않고 쪽을 나눠 준다(pageLimit)
+// - touchMaster: 회차를 고치면 본 일정의 판(etag)도 바뀐다
 // - strictCancelled: 지운 일정은 PATCH·PUT으로 되살릴 수 없다(410) — 되살리기가 안 되는 Google을 가정한 시험용
 // - Google이 거절하는 꼴: 시작에 date와 dateTime이 함께 있음, 반복인 시간 일정에 시간대 없음, UNTIL 꼴이 시작과 다름
 import { toNaive, fromNaive, dateKey, compactUtc, compactDate, parseDateKey, DAY } from '../../../supabase/functions/_shared/calendar-recurrence.mjs';
@@ -53,10 +54,11 @@ export function occurrences(master, limit = 800) {
   }
   return out.filter(n => !ex.has(n));
 }
-export function createFakeGoogle(seed = [], { strictCancelled = false, pageLimit = 2500, rejectConference = false } = {}) {
+export function createFakeGoogle(seed = [], { strictCancelled = false, pageLimit = 2500, rejectConference = false, touchMaster = false } = {}) {
   const store = new Map(), calls = [], fail = [];
   let tick = 0;
-  const put = e => { const next = { status: 'confirmed', ...e, etag: `"v${++tick}"` }; store.set(next.id, next); return next; };
+  // touchMaster: 회차(예외)를 쓰면 본 일정의 판(etag)도 바뀐다 — 실제 Google이 그럴 수 있다고 보고 시험한다.
+  const put = e => { const next = { status: 'confirmed', ...e, etag: `"v${++tick}"` }; store.set(next.id, next); const m = touchMaster && next.recurringEventId && store.get(next.recurringEventId); if (m) store.set(m.id, { ...m, etag: `"v${++tick}"` }); return next; };
   for (const e of seed) put(structuredClone(e));
   const keyOf = (naive, allDay, tz) => allDay ? compactDate(naive) : compactUtc(fromNaive(naive, tz));
   // 펼친 결과는 본 일정의 판(etag)마다 한 번만 계산한다.
@@ -162,7 +164,7 @@ export function createFakeGoogle(seed = [], { strictCancelled = false, pageLimit
     for (const e of store.values()) if (e.recurringEventId && e.status !== 'cancelled' && !seen.has(e.id) && store.get(e.recurringEventId)?.status !== 'cancelled') out.push(e);
     return out.map(e => ({ id: e.id, start: e.start.date || new Date(edgeMs(e.start, e.start.timeZone || 'Asia/Seoul')).toISOString(), title: e.summary || '', location: e.location || '' })).sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
   }
-  return { fetch: fetchMock, calls, store, read, visible, failNext: (method, match, status, times = 1, { after = false } = {}) => fail.push({ method, match, status, times, after }), clearFails: () => { fail.length = 0; }, touch: id => put(store.get(id)) };
+  return { fetch: fetchMock, calls, store, read, visible, failNext: (method, match, status, times = 1, { after = false } = {}) => fail.push({ method, match, status, times, after }), clearFails: () => { fail.length = 0; }, touch: (id, change = {}) => put({ ...store.get(id), ...change }) };
 }
 // 부른 사람 권한의 표 흉내(주인 RLS는 시험하지 않는다 — 어떤 줄을 어떻게 옮기는지만 본다).
 export function createFakeDb(tables = {}, { failInsert = null } = {}) {

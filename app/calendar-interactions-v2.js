@@ -90,7 +90,7 @@ async function ciOpenGoogle(eventId,calendarId,{fresh=false,fallback=null}={}){
     ciRepeat?.show(e,seriesReady(e)&&(!e.recurring||ciWhole(e))); // 반복 칸(묶음째 수정할 수 없으면 보이기만)
     window.KPTUCalendarColors?.render?.('#ciGoogleColor',{value:ciGoogleDisplayColor(e),colorId:e.colorId||null,touched:false,label:'Google 일정 색상'});
     // CAL-일정사업영역: 이 일정에 걸린 사업영역(주요 일정 행)을 읽는다. 읽지 못하면(null) 사업영역 줄만 누를 수 없고 저장은 사업영역을 건드리지 않는다.
-    ciGoogleAreaRows=null;const areaRead=eventAreaRows(e.id,ciRuntime(),{expectedSessionEpoch:epoch}).catch(()=>null);
+    ciGoogleAreaRows=null;const areaRead=eventAreaRows(e.id,ciRuntime(),{expectedSessionEpoch:epoch,seriesId:e.recurringEventId}).catch(()=>null);
     ciToggleGoogleTime();window.__KPTU_GOOGLE_EDIT_ORGS_PENDING__=e.organizationIds||[];window.__KPTU_GOOGLE_EDIT_AREAS_PENDING__=null;
     if(window.__KPTU_SUBORGANIZATIONS_READY__)await window.__KPTU_SUBORGANIZATIONS_READY__;
     const areaRows=await areaRead;

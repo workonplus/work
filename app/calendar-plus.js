@@ -219,11 +219,13 @@ function cmLinkFailed(message){
 async function cmSyncAreas(r,saved,body){
   const rows=saved.areaRows||=[],want=r.areas;
   if(want.length===rows.length&&want.every(id=>rows.some(x=>x.project_id===id)))return;
-  await syncEventAreas({had:rows,next:want,...(r.fields||=cmLinkFields(body)),google_calendar_id:saved.record.calendarId,google_event_id:saved.record.id,created_by:r.owner,expectedSessionEpoch:r.epoch},cmRuntime());
+  await syncEventAreas({had:rows,next:want,...(r.fields||=cmLinkFields(body)),google_calendar_id:saved.record.calendarId,google_event_id:cmWholeId(saved.record),created_by:r.owner,expectedSessionEpoch:r.epoch},cmRuntime());
 }
 // 새 일정이 만들어졌다: 고른 파일은 뒤에서 그 일정에 올리고(event-files.js, 파일은 탭 메모리만), 잊지 말기에서 보낸 창이면 한 번 알린다.
+// 새 반복 일정에 고른 파일·사업영역은 첫 회차가 아니라 묶음 전체에 건다(묶음 id = recurringEventId).
+const cmWholeId=event=>event.recurring&&event.recurringEventId||event.id;
 function cmEventMade(r,event){
-  const files=r.files;r.files=[];if(files.length){if(cmActive(r))cmFiles?.clear();void sendEventFilesBehind({calendarId:event.calendarId,eventId:event.id,files})}
+  const files=r.files;r.files=[];if(files.length){if(cmActive(r))cmFiles?.clear();void sendEventFilesBehind({calendarId:event.calendarId,eventId:cmWholeId(event),files})}
   cmCreated(r,event.id);
 }
 // 저장은 됐고 창은 먼저 닫혔다: 남은 사업영역 연결 → 목록 → 알림 한 번. tried = 연결이 방금 실패해 [다시 시도]만 보인다.

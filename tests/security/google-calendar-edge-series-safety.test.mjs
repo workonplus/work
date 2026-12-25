@@ -111,14 +111,16 @@ test('같은 요청이 다시 왔는데 만든 새 묶음이 지워져 있으면
 });
 
 // 단계별 끊김 표: 어떤 쓰기에서 끊겨도 일정이 줄어들지 않는다.
-// 길마다 깨끗이 한 번 돌려 쓰기 수와 바른 결과를 얻고, 쓰기 k번째마다 네 가지 끊김을 넣어 본다:
-//   답 잃음(쓰임, 끊김) · 답 잃음(쓰임, 503) · 안 쓰임(503 한 번) · 안 쓰임(503 계속) · 답 잃음 + 다시 읽기도 실패
+// 길마다 깨끗이 한 번 돌려 쓰기 수와 바른 결과를 얻고, 쓰기 k번째마다 여섯 가지 끊김을 넣어 본다:
+//   답 잃음(쓰임, 끊김) · 답 잃음(쓰임, 503) · 안 쓰임(503 한 번) · 안 쓰임(503 계속) · 답 잃음 + 다시 읽기도 실패 · 그 쓰기만 거절(400)
 const MODES = {
   '답 잃음(끊김)': { after: true, status: 0, times: 1 },
   '답 잃음(503)': { after: true, status: 503, times: 1 },
   '안 쓰임(한 번)': { after: false, status: 503, times: 1 },
   '안 쓰임(계속)': { after: false, status: 503, times: 99 },
   '답 잃음 + 다시 읽기 실패': { after: true, status: 0, times: 1, blind: true },
+  // 그 쓰기 하나만 Google이 거절한다(다시 해 볼 일이 아닌 실패) — 되살리기 한 건이 안 됐는데 다음 단계로 가는 고장을 잡는다.
+  '그 쓰기만 거절(400)': { after: false, status: 400, times: 1 },
 };
 const count = h => h.google.visible().length;
 const seedWith = async h => { await h.post(edit('13', { title: '앞쪽 따로' })); await h.post(edit('27', { title: '뒤쪽 따로' })); await h.post({ action: 'delete-event', event_id: 'ser_20270203T010000Z' }); };
@@ -156,6 +158,8 @@ test('단계별 끊김 표: 어떤 쓰기에서 끊겨도 일정이 줄어들지
     const expected = shape(clean.h), writes = clean.h.writes().length - base;
     // 지우는 길은 "지우려던 것 말고는 남아 있나", 그 밖의 길은 "개수가 줄지 않았나"를 본다.
     const least = path.remove ? expected.length : Math.min(clean.start.length, expected.length);
+    // 시작 모양과 바른 결과에 모두 있는 줄(따로 고친 회차의 제목 포함)은 어떤 끊김 뒤에도 남아 있어야 한다.
+    const kept = clean.start.filter(line => expected.includes(line));
     const row = { 길: name, 쓰기: writes };
     for (const [mode, m] of Object.entries(MODES)) {
       let worst = '그대로 끝남';
@@ -169,6 +173,7 @@ test('단계별 끊김 표: 어떤 쓰기에서 끊겨도 일정이 줄어들지
         const now = shape(x.h), where = `${name} · ${mode} · 쓰기 ${k + 1}/${writes}`;
         assert.ok(now.length >= least, `${where}: 일정이 줄었다 ${now.length} < ${least}\n${now.join('\n')}`);
         if (path.remove) for (const line of expected) assert.ok(now.includes(line), `${where}: 지우지 않을 일정이 사라졌다 ${line}`);
+        for (const line of kept) assert.ok(now.includes(line), `${where}: 그대로여야 할 일정(따로 고친 회차 포함)이 사라졌다 ${line}\n${now.join('\n')}`);
         // 실패했다고 답했으면 사실대로(ok가 아니거나 400), 성공이라고 답했으면 바른 결과와 같다.
         const clean = b => b.ok === true && !b.exceptions_lost && !b.cleanup_failed;
         if (clean(r.body)) assert.deepEqual(now, expected, where + ': 성공이라고 답했는데 결과가 다르다');
@@ -181,7 +186,7 @@ test('단계별 끊김 표: 어떤 쓰기에서 끊겨도 일정이 줄어들지
           const after = shape(x.h);
           assert.ok(after.length >= least, `${where}: 다시 한 뒤 일정이 줄었다`);
           if (clean(again.body)) assert.deepEqual(after, expected, where + ': 다시 한 뒤 결과가 다르다');
-          else if (path.remove || path.first) for (const line of path.remove ? expected : []) assert.ok(after.includes(line), where);
+          for (const line of [...kept, ...(path.remove ? expected : [])]) assert.ok(after.includes(line), `${where}: 다시 한 뒤 그대로여야 할 일정이 사라졌다 ${line}`);
         }
       }
       row[mode] = worst;
@@ -383,4 +388,73 @@ test('되살릴 수 있는 Google이면 지운 그 일정을 그대로 되살린
     assert.deepEqual(h.google.visible().slice(0, 6), before, scope);
     assert.equal(h.writes().filter(c => c.method === 'POST').length, 0);
   }
+});
+
+// ── 재검토 손질 ──
+test('전체 수정은 예전에 나눴을 때 남은 표시를 따라가지 않는다: 일부러 지운 뒤 묶음을 되살리지 않는다', async () => {
+  const h = harness([weekly()]);
+  await h.post(edit('20', { scope: 'following', title: '뒤쪽', request_id: 'req-split-0001' }));
+  const n = made(h).id;
+  assert.equal((await h.post({ action: 'delete-event', event_id: `${n}_20270127T010000Z`, scope: 'all' })).body.ok, true);
+  assert.equal(shape(h).length, 2);
+  const body = edit('13', { scope: 'all', title: '앞쪽 이름', request_id: 'req-front-0001' });
+  const first = await h.post(body), writes = h.writes().length, second = await h.post(body);
+  assert.deepEqual([first.body.ok, second.body.ok, second.body.repeated], [true, true, true], JSON.stringify(second.body));
+  assert.equal(h.writes().length, writes);
+  assert.equal(h.google.store.get(n).status, 'cancelled');
+  assert.deepEqual(shape(h), ['2027-01-06T01:00 앞쪽 이름', '2027-01-13T01:00 앞쪽 이름']);
+  const p = h.google.store.get('ser').extendedProperties.private;
+  assert.deepEqual([p.won_next, p.won_at, p.won_delta], [undefined, undefined, undefined]);
+});
+
+test('되살리기가 잠깐 막힌 것(한도 403·429·서버 5xx)이면 다시 해 보고, 그래도 안 되면 새로 만들지 않고 실패로 알린다', async () => {
+  for (const status of [429, 403, 503]) {
+    const h = harness([weekly()]);
+    const before = shape(h);
+    const d = await h.post({ action: 'delete-event', event_id: inst('20'), scope: 'all' });
+    h.google.failNext('PATCH', c => c.path.endsWith('/ser'), status, 1);
+    const once = await h.post({ action: 'undo-series', undo: d.body.undo });
+    assert.deepEqual([once.body.ok, once.body.message], [true, undefined], status + JSON.stringify(once.body));
+    assert.deepEqual(shape(h), before);
+    assert.equal(h.writes().filter(c => c.method === 'POST').length, 0);
+    const h2 = harness([weekly()]);
+    const d2 = await h2.post({ action: 'delete-event', event_id: inst('20'), scope: 'all' });
+    h2.google.failNext('PATCH', c => c.path.endsWith('/ser'), status, 9);
+    h2.google.failNext('GET', c => c.path.endsWith('/ser'), status, 9);
+    const stuck = await h2.post({ action: 'undo-series', undo: d2.body.undo });
+    assert.equal(stuck.status, 400, String(status));
+    assert.match(stuck.body.error, /되돌리지 못했어요/);
+    assert.equal(h2.writes().filter(c => c.method === 'POST').length, 0, '새로 만들지 않는다');
+    assert.equal([...h2.google.store.values()].filter(e => e.recurrence).length, 1);
+  }
+});
+
+test('회차를 고치면 본 일정의 판도 바뀌는 Google이어도 되돌리기가 끝난다. 정말 바뀌었으면 되살린 회차를 도로 치워 두 벌이 남지 않는다', async () => {
+  const start = async () => { const h = harness([weekly({ recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=WE;COUNT=8'] })], {}, { touchMaster: true }); await h.post(edit('27', { title: '뒤쪽 따로' })); await h.post({ action: 'delete-event', event_id: 'ser_20270203T010000Z' }); return h; };
+  for (const forward of [edit('20', { scope: 'following', title: '바뀐 회의' }), edit('20', { scope: 'all', start_iso: '2027-01-20T03:00:00.000Z', end_iso: '2027-01-20T04:00:00.000Z' })]) {
+    const h = await start(), original = shape(h);
+    const r = await h.post(forward);
+    assert.equal(r.body.ok, true, JSON.stringify(r.body));
+    const back = await h.post({ action: 'undo-series', undo: r.body.undo });
+    assert.equal(back.body.ok, true, forward.scope + JSON.stringify(back.body));
+    assert.deepEqual(shape(h), original, forward.scope);
+    // 되돌리는 사이 다른 곳에서 본 일정 내용이 바뀐 경우: 되돌리지 않고, 되살린 옛 회차도 남기지 않는다.
+    const h2 = await start();
+    const r2 = await h2.post(forward), moved = shape(h2);
+    let touched = false;
+    h2.google.failNext('PATCH', c => { if (!touched && /\/ser_/.test(c.path)) { touched = true; h2.google.touch('ser', { description: '다른 곳에서 고침' }); } return false; }, 500, 1);
+    const refused = await h2.post({ action: 'undo-series', undo: r2.body.undo });
+    assert.deepEqual([refused.status, refused.body.code], [400, 'changed'], forward.scope + JSON.stringify(refused.body));
+    assert.deepEqual(shape(h2), moved, forward.scope + ': 되돌리기가 거절된 뒤 모양이 그대로(두 벌 없음)');
+  }
+});
+
+test('전체로 시각을 옮길 때 새 id에 옮기지 못한 회차는 개수를 알리고, 그 옛 회차는 지우지 않는다', async () => {
+  const h = harness([weekly()]);
+  await h.post(edit('27', { title: '따로' }));
+  h.google.failNext('PATCH', c => c.path.endsWith('/ser_20270127T030000Z'), 400, 1);
+  const r = await h.post(edit('20', { scope: 'all', start_iso: '2027-01-20T03:00:00.000Z', end_iso: '2027-01-20T04:00:00.000Z' }));
+  assert.deepEqual([r.body.ok, r.body.exceptions_lost], [true, 1], JSON.stringify(r.body));
+  assert.deepEqual([h.google.store.get(inst('27')).status, h.google.store.get(inst('27')).summary], ['confirmed', '따로']);
+  assert.equal(h.writes().filter(c => c.method === 'DELETE').length, 0);
 });

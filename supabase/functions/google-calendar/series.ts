@@ -25,6 +25,8 @@ const NO_SHIFT = '이 반복 규칙은 날짜를 옮길 수 없어요. 시간만
 const UNSURE = '저장 결과를 확인하지 못했어요. 다시 저장하면 이어서 마무리해요.';
 const TWICE = '저장을 끝내지 못해 이후 일정이 두 벌로 보일 수 있어요. 다시 저장하면 이어서 마무리해요.';
 const DELETE_UNSURE = '삭제 결과를 확인하지 못했어요. 달력에서 확인해 주세요.';
+// 예외 일정 목록에서 받을 칸: 묶음 가리기(recurringEventId·originalStartTime·status)와 본 일정과 견줄 칸만.
+const EX_FIELDS = 'nextPageToken,items(id,status,recurringEventId,originalStartTime,start,end,summary,description,location,colorId,transparency,visibility,extendedProperties/private,attachments,reminders,attendees)';
 const stop = (message: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(message), extra);
 const priv = (e: any) => e?.extendedProperties?.private || {};
 const recurring = (e: any) => !!(e?.recurringEventId || e?.recurrence?.length);
@@ -155,7 +157,8 @@ export function createSeries(deps: Deps) {
     const out: any[] = [];
     let pageToken = '';
     for (let page = 0; page < MAX_PAGES; page++) {
-      const q = new URLSearchParams({ showDeleted: 'true', singleEvents: 'false', maxResults: '2500' });
+      // 필요한 칸만 받는다(캘린더 전체를 쪽 나눠 읽으므로 가볍게).
+      const q = new URLSearchParams({ showDeleted: 'true', singleEvents: 'false', maxResults: '2500', fields: EX_FIELDS });
       if (pageToken) q.set('pageToken', pageToken);
       const d = need(await call(ctx, `${events(ctx)}?${q}`));
       for (const it of d.items || []) {
@@ -215,6 +218,8 @@ export function createSeries(deps: Deps) {
     if (attendees !== undefined) body.attendees = attendees;
     return body;
   }
+  // 본 일정의 내용이 같은가(판 etag만 바뀌었는지 가릴 때): 제목·메모·장소·색·시각·규칙·담당조직·첨부·알림·참석자·상태.
+  const sameContent = (a: any, b: any) => { const key = (e: any) => JSON.stringify([FIELDS.map(f => e[f] ?? null), e.start, e.end, e.recurrence || [], priv(e).kptu_suborg_ids || '', fileIds(e), alarms(e), guests(e), e.status]); return key(a) === key(b); };
   // 되돌리기 표에는 참석자(남의 주소)를 넣지 않는다.
   const forToken = (body: any) => { const { attendees: _drop, ...rest } = body; return rest; };
 
@@ -331,6 +336,12 @@ export function createSeries(deps: Deps) {
     return failed;
   }
 
+  // 회차를 쓰고 지우는 사이 본 일정의 판(etag)만 바뀌었을 수 있다: 다시 읽어 내용이 우리가 쓴 그대로면 그 판을 되돌리기 표에 적는다.
+  // 내용이 달라졌으면(그사이 다른 곳에서 고침) null — 되돌리기를 주지 않는다.
+  async function settledEtag(ctx: Ctx, written: any) {
+    const now = await get(ctx, written.id);
+    return now.ok && sameContent(now.data, written) ? (now.data.etag as string) : null;
+  }
   // 되돌리기 표: 서버가 만들어 화면에 주고, [되돌리기]를 누르면 화면이 그대로 돌려보낸다. 부른 사람 자기 Google 일정에만 쓰인다.
   const undoToken = (ctx: Ctx, steps: any[]) => {
     const token = { v: 1, calendar_id: ctx.calendarId, steps };
@@ -344,12 +355,19 @@ export function createSeries(deps: Deps) {
   }
   const opId = async (requestId: string, stage: string, m: { id: string; etag?: string }) => (await sha(`${requestId || randomId()}|${stage}|${m.id}|${m.etag || ''}`)).slice(0, 32);
   // 지운 일정을 되살린다: 먼저 그 일정을 다시 살리고(PATCH), 안 되면 원래 내용으로 새로 만든다. 반환: {ok, id, made, data}.
+  // 잠깐의 막힘(한도 403·429, 서버 5xx, 끊김)은 짧게 다시 해 본다. 그래도 안 되면 새로 만들지 않고 실패로 알린다(잠깐 막힌 것을 두 벌로 만들지 않는다).
+  // 새로 만들기는 되살리기가 규칙상 안 될 때(없음 404·410, 거절 400류, 살렸다는데 여전히 지워진 채)만 한다.
   async function revive(ctx: Ctx, id: string, body: any) {
-    const r = await patch(ctx, id, { ...body, status: 'confirmed' });
+    const busy = (r: any) => unsure(r) || r.status === 403 || r.status === 429;
+    let r: any = await patch(ctx, id, { ...body, status: 'confirmed' });
+    for (let attempt = 1; !r.ok && busy(r) && attempt <= 2; attempt++) {
+      await new Promise(done => setTimeout(done, 150 * attempt));
+      const now = await get(ctx, id);
+      if (now.ok && now.data.status !== 'cancelled') return { ok: true, id, made: false, data: now.data };
+      r = await patch(ctx, id, { ...body, status: 'confirmed' });
+    }
     if (r.ok && r.data.status !== 'cancelled') return { ok: true, id, made: false, data: r.data };
-    const check = unsure(r) ? await get(ctx, id) : null;
-    if (check?.ok && check.data.status !== 'cancelled') return { ok: true, id, made: false, data: check.data };
-    if (check && !check.ok && !absent(check)) return { ok: false, id, made: false, data: null };
+    if (!r.ok && busy(r)) return { ok: false, id, made: false, data: null };
     const copy: any = { ...body, status: 'confirmed', id: (await sha(`revive|${id}|${JSON.stringify(body)}`)).slice(0, 40) };
     for (const side of ['start', 'end']) { copy[side] = { ...(copy[side] || {}) }; for (const k of Object.keys(copy[side])) if (copy[side][k] === null) delete copy[side][k]; }
     for (const k of Object.keys(copy)) if (copy[k] === null) delete copy[k];
@@ -392,7 +410,7 @@ export function createSeries(deps: Deps) {
     const m = masterOf(raw);
     if (raw.organizer && raw.organizer.self === false) throw stop(LOCKED);
     if (raw.eventType && raw.eventType !== 'default') throw stop('이 종류의 일정은 Google 캘린더에서 수정해 주세요.');
-    if (repeated) return await again(ctx, scope, raw);
+    if (repeated) return await again(ctx, scope, raw, requestId);
     if (!inst) throw gone(410);
     if (typeof body.series_etag === 'string' && body.series_etag && m.etag && body.series_etag !== m.etag) throw stop(CHANGED, { code: 'changed' });
     const instOrig = original(inst, m), first = instOrig === m.start;
@@ -400,7 +418,8 @@ export function createSeries(deps: Deps) {
     const p = planTimes(m, inst, body, all ? m.start : instOrig);
     if (wanted && wanted.freq === 'weekly' && m.parsed?.rule?.wkst) wanted = { ...wanted, wkst: m.parsed.rule.wkst };
     const base = baseOf(raw, fields), oldBase = baseOf(raw), shift = shiftOf(p);
-    const mark = (extra: Record<string, unknown> = {}) => ({ private: { ...(fields.extendedProperties?.private || {}), won_req: requestId || null, ...extra } });
+    // 전체 수정의 표시. 예전에 이 묶음을 나눴을 때 남은 칸(won_next·won_at·won_delta)은 비운다 — 같은 요청이 다시 왔을 때 옛 뒤 묶음을 따라가지 않게.
+    const mark = (extra: Record<string, unknown> = {}) => ({ private: { ...(fields.extendedProperties?.private || {}), won_req: requestId || null, won_next: null, won_at: null, won_delta: null, ...extra } });
 
     if (all) {
       // 전체: 본 일정 하나를 고친다. 시각이 옮겨지면 회차 id가 모두 바뀌므로 지운 회차는 규칙(EXDATE)으로, 따로 고친 회차는 새 id에 다시 쓴다.
@@ -450,7 +469,10 @@ export function createSeries(deps: Deps) {
         if (carried.has(o.orig) && !alive && !written.has(id) && !(await delSure(ctx, id)).ok) stale++;
       }
       let lastEtag: string | null = saved.etag;
-      if (todo && !lost && !stale) { const fin = await patchAgain(ctx, m.id, { extendedProperties: { private: { won_todo: null } } }); lastEtag = fin.ok ? fin.data.etag : null; }
+      if (todo || modified.length) {
+        const fin = todo && !lost && !stale ? await patchAgain(ctx, m.id, { extendedProperties: { private: { won_todo: null } } }) : null;
+        lastEtag = fin && !fin.ok ? null : await settledEtag(ctx, fin?.ok ? fin.data : saved);
+      }
       const link: Relink | null = single ? { from: m.id, to: m.id, split: null, delta: 0, fromAllDay: m.allDay, toAllDay: at.allDay, tz: m.tz, one: { from: inst.id, to: m.id } }
         : p.moved ? { from: m.id, to: m.id, split: null, delta: p.delta, fromAllDay: m.allDay, toAllDay: p.allDay, tz: m.tz } : null;
       const linksFailed = link ? await relink(ctx.db, link) : [];
@@ -483,13 +505,13 @@ export function createSeries(deps: Deps) {
     const lines = nextLines(m, p, wanted, { exNaives: after.filter(o => o.cancelled).map(o => shift(o.orig)), before, from: instOrig });
     const oldLines = cutLines(m, instOrig);
     const newId = requestId ? await sha(`${m.id}|${instOrig}|${requestId}`) : randomId();
-    const made: any = { id: newId, ...Object.fromEntries(FIELDS.map(f => [f, base[f] ?? undefined])), ...startEnd(p, m.tz), ...(lines ? { recurrence: lines } : {}), extendedProperties: { ...(raw.extendedProperties?.shared ? { shared: raw.extendedProperties.shared } : {}), private: { ...priv(raw), ...(fields.extendedProperties?.private || {}), won_req: requestId || undefined, won_op: undefined, won_next: undefined, won_at: undefined, won_delta: undefined, won_todo: undefined, won_split_of: m.id } }, attachments: base.attachments };
+    const made: any = { id: newId, ...Object.fromEntries(FIELDS.map(f => [f, base[f] ?? undefined])), ...startEnd(p, m.tz), ...(lines ? { recurrence: lines } : {}), extendedProperties: { ...(raw.extendedProperties?.shared ? { shared: raw.extendedProperties.shared } : {}), private: { ...priv(raw), ...(fields.extendedProperties?.private || {}), won_req: requestId || undefined, won_op: undefined, won_next: undefined, won_at: undefined, won_delta: undefined, won_todo: undefined, won_split: undefined, won_split_of: m.id } }, attachments: base.attachments };
     for (const f of ['reminders', 'attendees', 'guestsCanModify', 'guestsCanInviteOthers', 'guestsCanSeeOtherGuests', 'conferenceData', 'source']) if (raw[f] !== undefined) made[f] = raw[f];
     for (const side of ['start', 'end']) for (const k of Object.keys(made[side])) if (made[side][k] === null) delete made[side][k];
     const created = await insertSure(ctx, made);
     if (!created.ok && created.unknown) return partial(ctx, 'following', 'create', UNSURE, inst);
     const fresh = need(created), freshId = fresh.id as string;
-    const cut = await patchSure(ctx, m.id, { recurrence: oldLines, extendedProperties: { private: { won_req: requestId || null, won_next: freshId, won_at: String(instOrig), won_delta: String(p.delta) } } }, m.etag, await opId(requestId, 'cut', m));
+    const cut = await patchSure(ctx, m.id, { recurrence: oldLines, extendedProperties: { private: { won_req: requestId || null, won_next: freshId, won_at: String(instOrig), won_delta: String(p.delta), won_split: requestId || null } } }, m.etag, await opId(requestId, 'cut', m));
     if (!cut.ok) {
       // 앞 묶음을 끝냈는지 모르면 새 묶음을 지우지 않는다. 끝내지 못한 것이 확인됐을 때만 새 묶음을 지워 원래대로 둔다.
       if (cut.unknown) return partial(ctx, 'following', 'split', TWICE, inst);
@@ -498,14 +520,15 @@ export function createSeries(deps: Deps) {
       return partial(ctx, 'following', 'split', TWICE, inst);
     }
     const { lost, stale, linksFailed, link } = await finishSplit(ctx, m, fresh, instOrig, p.delta, after);
-    const steps: any[] = [{ op: 'patch', id: m.id, etag: cut.data.etag, body: { recurrence: m.lines, extendedProperties: { private: { won_req: null, won_next: null, won_at: null, won_delta: null } } } }];
+    const cutEtag = after.some(o => o.dev) ? await settledEtag(ctx, cut.data) : cut.data.etag;
+    const steps: any[] = [{ op: 'patch', id: m.id, etag: cutEtag || undefined, body: { recurrence: m.lines, extendedProperties: { private: { won_req: null, won_next: null, won_at: null, won_delta: null, won_split: null } } } }];
     for (const o of after) {
       if (o.cancelled) steps.push({ op: 'delete', id: idAt(m, o.orig) });
       else steps.push({ op: 'patch', id: idAt(m, o.orig), body: forToken(fullBody(oldBase, o.dev, { naive: o.orig, dur: m.dur, allDay: m.allDay, tz: m.tz })) });
     }
     steps.push({ op: 'delete', id: freshId }, { op: 'relink', spec: reverse(link) });
     const shown = await shownEvent(ctx, lines ? R.instanceId(freshId, p.start, p.allDay, m.tz) : null, fresh);
-    return { ...answer(ctx, shown, { scope: 'following', undo: undoToken(ctx, steps) }), ...(lost ? { exceptions_lost: lost } : {}), ...(stale ? { cleanup_failed: stale } : {}), ...(linksFailed.length ? { links_failed: linksFailed } : {}), ...(created.conferenceLost ? { conference_lost: true } : {}) };
+    return { ...answer(ctx, shown, { scope: 'following', undo: cutEtag ? undoToken(ctx, steps) : null }), ...(lost ? { exceptions_lost: lost } : {}), ...(stale ? { cleanup_failed: stale } : {}), ...(linksFailed.length ? { links_failed: linksFailed } : {}), ...(created.conferenceLost ? { conference_lost: true } : {}) };
   }
   // 이후 모두의 뒤처리: 가르는 회차 뒤에 남은 옛 회차(따로 고친 것)를 새 묶음의 같은 회차에 다시 쓰고, 쓰였을 때만 옛 것을 지운다(끝난 뒤 날짜라
   // 살아 있는 회차와 겹치지 않는다). 우리 기록의 id도 새 묶음으로 옮긴다. 여러 번 해도 같은 결과라, 중간에 끊긴 요청이 다시 와도 여기서 마저 한다.
@@ -526,8 +549,10 @@ export function createSeries(deps: Deps) {
   }
   // 같은 요청이 이미 본 일정에 쓰였다: 다시 쓰지 않는다. 뒤처리가 끊겼을 수 있으니 이후 모두는 뒤처리를 마저 하고,
   // 전체는 회차에 다시 쓰지 못한 수를 사실대로 알린다. 만든 새 묶음이 지워져 있으면 되살리고, 못 살리면 실패로 알린다.
-  async function again(ctx: Ctx, scope: string, raw: any) {
-    const nextId = priv(raw).won_next ? String(priv(raw).won_next) : '', todo = Number(priv(raw).won_todo) || 0;
+  // 뒤 묶음(won_next)은 이 요청이 '이후 모두'로 만든 것일 때만(won_split이 같은 요청) 따라간다 — 다른 때 남은 칸을 따라가 일부러 지운 묶음을 되살리지 않는다.
+  async function again(ctx: Ctx, scope: string, raw: any, requestId: string) {
+    const mine = !!requestId && priv(raw).won_split === requestId;
+    const nextId = mine && priv(raw).won_next ? String(priv(raw).won_next) : '', todo = Number(priv(raw).won_todo) || 0;
     if (!nextId) return answer(ctx, raw, { scope, repeated: true, undo: null, ...(todo ? { exceptions_lost: todo } : {}) });
     let made = await get(ctx, nextId);
     if (!made.ok && !absent(made)) return partial(ctx, scope, 'read', UNSURE, raw);
@@ -611,6 +636,7 @@ export function createSeries(deps: Deps) {
       if (o.dev) { if (!(await delSure(ctx, id)).ok) stale++; steps.push({ op: 'patch', id, body: forToken(fullBody(oldBase, o.dev, { naive: o.orig, dur: m.dur, allDay: m.allDay, tz: m.tz })) }); }
       else steps.push({ op: 'delete', id });
     }
+    if (after.some(o => o.dev)) { const e = await settledEtag(ctx, done); if (e) steps[0].etag = e; else return { ok: true, scope: 'following', undo: null, ...(stale ? { cleanup_failed: stale } : {}) }; }
     return { ok: true, scope: 'following', undo: undoToken(ctx, steps), ...(stale ? { cleanup_failed: stale } : {}) };
   }
 
@@ -635,7 +661,7 @@ export function createSeries(deps: Deps) {
         const p = (v as any)?.private;
         if (!p || typeof p !== 'object' || Object.keys(v as any).some(x => x !== 'private')) return null;
         const keep: any = {};
-        for (const [pk, pv] of Object.entries(p)) { if (!['kptu_suborg_ids', 'won_req', 'won_next', 'won_at', 'won_delta'].includes(pk) || (pv !== null && (typeof pv !== 'string' || pv.length > 4000))) return null; keep[pk] = pv; }
+        for (const [pk, pv] of Object.entries(p)) { if (!['kptu_suborg_ids', 'won_req', 'won_next', 'won_at', 'won_delta', 'won_split'].includes(pk) || (pv !== null && (typeof pv !== 'string' || pv.length > 4000))) return null; keep[pk] = pv; }
         out.extendedProperties = { private: keep };
       } else if (k === 'attachments') {
         if (!Array.isArray(v) || v.length > 25) return null;
@@ -687,18 +713,34 @@ export function createSeries(deps: Deps) {
     } else if (head.op === 'patch') {
       // 고친 것 되돌리기. 차례: ① 그사이 바뀌었나 읽어 본다 ② 옛 회차의 따로 고친 것부터 되살린다 ③ 본 일정을 원래 값으로(읽은 판일 때만)
       // ④ 새로 만든 것을 치운다. ②가 하나라도 안 되면 ③으로 가지 않는다(본 일정만 돌아가면 그 회차가 빈다). ④는 앞이 다 됐을 때만.
-      let applied = false;
+      let applied = false, seen: any = null;
       if (head.etag) {
         const now = await get(ctx, head.id);
         if (!now.ok) { if (absent(now)) throw gone(now.status); throw stop('되돌리기 결과를 확인하지 못했어요. 달력에서 확인해 주세요.'); }
         applied = priv(now.data).won_op === op;
         if (!applied && now.data.etag !== head.etag) throw stop('그사이 다른 곳에서 바뀌어 되돌리지 않았어요.', { code: 'changed' });
-        shown = now.data;
+        shown = seen = now.data;
       }
-      for (const s of restores) { const r = await patchAgain(ctx, s.id, s.body, s.etag); if (!r.ok) throw stop('되돌리지 못했어요. 달력에서 확인해 주세요.'); }
+      // ② 옛 회차 되살리기. 되살리기 전 모양을 적어 둔다 — ③에서 정말 바뀐 것으로 드러나면 도로 돌려 두 벌이 남지 않게 한다.
+      const undone: { id: string; was: any }[] = [];
+      const rollback = async () => { for (const u of undone.reverse()) { if (u.was === null) await delSure(ctx, u.id); else await patchAgain(ctx, u.id, u.was); } };
+      for (const s of restores) {
+        const pre = await get(ctx, s.id);
+        const was = pre.ok && pre.data.status !== 'cancelled' ? forToken(fullBody(baseOf(pre.data), null, { naive: 0, dur: 0, allDay: false, tz: ZONE })) : null;
+        if (was) { was.start = whole(pre.data.start); was.end = whole(pre.data.end); }
+        const r = await patchAgain(ctx, s.id, s.body, s.etag);
+        if (!r.ok) { await rollback(); throw stop('되돌리지 못했어요. 달력에서 확인해 주세요.'); }
+        undone.push({ id: s.id, was });
+      }
       if (!applied) {
-        const r = await patchSure(ctx, head.id, head.body, head.etag, op);
+        let r: any = await patchSure(ctx, head.id, head.body, head.etag, op);
+        if (!r.ok && r.status === 412 && seen) {
+          // 회차를 되살리면서 본 일정의 판만 바뀌었을 수 있다: 다시 읽어 내용이 ①에서 본 그대로면 새 판으로 이어서 하고, 정말 바뀌었으면 되살린 회차를 도로 치운다.
+          const now = await get(ctx, head.id);
+          if (now.ok && sameContent(now.data, seen)) r = await patchSure(ctx, head.id, head.body, now.data.etag, op);
+        }
         if (!r.ok && r.unknown) throw stop('되돌리기 결과를 확인하지 못했어요. 달력에서 확인해 주세요.');
+        if (!r.ok) await rollback();
         if (r.status === 412) throw stop('그사이 다른 곳에서 바뀌어 되돌리지 않았어요.', { code: 'changed' });
         shown = need(r);
       }

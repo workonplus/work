@@ -73,7 +73,9 @@ export async function finishScoped({r,result,body,areas,areaRows,title,allDay,st
   void syncEventCopy(event).catch(()=>{});
   const notes=savedNotes(result);
   if(areas&&areaRows){
-    try{await syncEventAreas({had:areaRows,next:areas,title,start_at:allDay?toSeoulISO(startDate+'T00:00'):body.start_iso,notes:body.memo.trim()||null,google_calendar_id:event.calendarId,google_event_id:event.id,created_by:r.owner,expectedSessionEpoch:r.epoch},runtime)}
+    // 이후 모두·전체로 저장한 사업영역은 묶음 전체에 건다(묶음 id). 이후 모두는 새 묶음이라 고른 사업영역을 모두 새로 건다(앞 묶음 것은 그대로).
+    const whole=body.scope!=='this'&&!!event.recurringEventId,fresh=whole&&event.recurringEventId!==old.recurringEventId;
+    try{await syncEventAreas({had:fresh?[]:areaRows,next:areas,title,start_at:allDay?toSeoulISO(startDate+'T00:00'):body.start_iso,notes:body.memo.trim()||null,google_calendar_id:event.calendarId,google_event_id:whole?event.recurringEventId:event.id,created_by:r.owner,expectedSessionEpoch:r.epoch},runtime)}
     catch{notes.push(word('사업영역 연결은 저장하지 못했어요.'))}
     if(!active())return true;
   }
