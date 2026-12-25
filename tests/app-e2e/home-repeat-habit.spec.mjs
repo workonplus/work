@@ -133,7 +133,7 @@ test('412: 걸음 수 본보기 — 하루 목표 7000이 채워지고 저장하
   const form = sheetBox(page).locator('[data-repeat-form]');
   await form.locator('[data-repeat-preset="steps"]').click();
   await expect(form.locator('[data-repeat-name]')).toHaveValue('걷기');
-  await expect(form.locator('[data-repeat-desc]')).toHaveText('걸음·거리·운동 시간을 폰 앱이 가져와요');
+  await expect(form.locator('[data-repeat-desc]')).toHaveText('걸음 수를 폰 앱이 가져와요');
   await expect(form.locator('[data-repeat-goal="num"]')).toHaveValue('7000');
   await form.locator('[data-repeat-goal="num"]').fill('8000');
   await form.locator('[data-repeat-form-save]').click();

@@ -129,7 +129,7 @@ dependencies {
     implementation 'androidx.fragment:fragment:1.8.5'
     // S48-60 PHOTO-정보고치기: 사진 EXIF 시각·위치 읽기·다시 쓰기(JPEG·PNG·WebP).
     implementation 'androidx.exifinterface:exifinterface:1.3.7'
-    // HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md): Health Connect에서 하루 걸음·거리·운동 시간 합계를 읽기만(삼성 헬스와 직접 붙지 않음).
+    // HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md): Health Connect에서 하루 걸음 합계(걷기)와 달리기 운동 기록을 읽기만(삼성 헬스와 직접 붙지 않음).
     implementation 'androidx.health.connect:connect-client:1.1.0'
     // 위 읽기는 suspend 함수라 화면 수명에 묶인 코루틴(lifecycleScope)으로 부른다.
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.9.1'

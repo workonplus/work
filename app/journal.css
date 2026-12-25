@@ -1037,7 +1037,7 @@
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-tail{ display:inline-grid; align-items:center; justify-items:start; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-tail > *{ grid-area:1 / 1; }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) :is(.hrp-tail:not([data-blank]) > button,.hrp-tail[data-blank] > .hrp-saved){ visibility:hidden; }
-/* HLTH-걷기(요청 4321번): 걸음·거리·운동 시간 칸 한 줄 + 출처 줄, 상황 안내 한 줄(없으면 자리도 없음). 칸 높이·글자는 위 .hrp-field 그대로. */
+/* HLTH-걷기(요청 4321번): 걸음 수 칸 한 줄 + 출처 줄, 상황 안내 한 줄(없으면 자리도 없음). 칸 높이·글자는 위 .hrp-field 그대로. */
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-walk{ display:flex; align-items:center; flex-wrap:wrap; gap:var(--ds-chip-row-gap) var(--ds-button-gap); min-height:var(--ds-compact-height); }
 #appView :is(#homeView,#habitsView,.hrp-bsheet,.hrp-panel) .hrp-walk input[type="number"]{ width:5em; }
 .hrp-walk-src,.hrp-walk-note{ display:flex; align-items:center; flex-wrap:wrap; gap:var(--ds-chip-row-gap) var(--ds-button-gap); font-size:var(--ds-text-meta); color:var(--kptu-muted); }

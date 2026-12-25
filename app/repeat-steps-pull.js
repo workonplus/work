@@ -1,4 +1,4 @@
-// HLTH-걷기 ③(요청 4321번, 설계 docs/design/health-steps.md 3-1·13절): 폰에서 온 걷기 숫자를 서버 값과 견줘 달라진 날만 저장한다.
+// HLTH-걷기 ③(요청 4321번, 설계 docs/design/health-steps.md 3-1·13절): 폰에서 온 걸음 수를 서버 값과 견줘 달라진 날만 저장한다.
 // 습관을 다 그린 뒤 가져올 때만 repeat-steps.js가 import()로 받는다(폰 앱에서만 쓰므로 첫 화면 사슬에 넣지 않음). 화면·안내는 repeat-steps.js가 맡는다.
 import {mergeDay, EMPTY_DAY, fromPhone, isWalk} from './repeat-steps-model.mjs';
 import {ENTRY_FIELDS, wsId, readEntries, addStepsDays, patchStepsDay, removeCheck, isDuplicate} from './repeat-data.js';
@@ -20,11 +20,16 @@ export async function pullSteps({ctx, entryOf, queue}, t, from, to, near) {
   const days = got.days.filter(d => d.day >= from && d.day <= to);
   await Promise.all(queue.values());
   let wrote = false;
+  // 걸음을 비운 날: 서버가 저절로 만든 빈 '했음'도 뺀다(손으로 적은 값·메모가 있으면 둔다).
+  const uncheck = async day => {
+    const c = ctx.checkOf(t.id, day);
+    if (c && c.num == null && c.minutes == null && !c.memo) { await removeCheck(t.id, day, ctx.rt); ctx.dropCheck(t.id, day); }
+  };
   for (let turn = 0; turn < 2 && !gone(); turn++) {
     const add = [], fix = [], drop = [];
     for (const d of days) {
       const e = entryOf(t.id, d.day);
-      if (d.day < near && !fromPhone(e?.data)) continue; // 옛날은 폰에서 온 칸이 있는 줄만(없는 날·손으로만 적은 날은 그대로)
+      if (d.day < near && !fromPhone(e?.data)) continue; // 옛날은 폰에서 온 걸음이 있는 줄만(없는 날·손으로 적은 날은 그대로)
       const data = e?.tmp ? null : mergeDay(e, ctx.checkOf(t.id, d.day), d, got.app);
       if (data === EMPTY_DAY) drop.push(e);
       else if (data) (e ? fix : add).push({e, day: d.day, data});
@@ -43,14 +48,14 @@ export async function pullSteps({ctx, entryOf, queue}, t, from, to, near) {
         if (!row) { stale = true; continue; } // 그사이 다른 곳에서 고침 — 다시 읽어 맞춘다
         ctx.setEntries(list => list.map(x => (x.id === row.id && x.data === f.e.data ? row : x))); // 보내는 사이 손으로 고쳤으면 그 값이 이긴다
         wrote = true;
+        if (f.data.steps == null) await uncheck(f.day);
       }
-      for (const e of drop) { // 다른 앱 숫자뿐이던 날: 기록 줄은 휴지통으로, 서버가 저절로 만든 빈 '했음'도 뺀다(메모가 있으면 둔다)
+      for (const e of drop) { // 다른 앱 걸음뿐이던 날: 기록 줄은 휴지통으로
         if (entryOf(t.id, e.day)?.data !== e.data) continue; // 보내는 사이 손으로 적음
         if (!await dropStepsDay(e.id, e.updated_at, ctx.rt)) { stale = true; continue; }
         ctx.setEntries(list => list.filter(x => x.id !== e.id || x.data !== e.data));
         wrote = true;
-        const c = ctx.checkOf(t.id, e.day);
-        if (c && c.num == null && c.minutes == null && !c.memo) { await removeCheck(t.id, e.day, ctx.rt); ctx.dropCheck(t.id, e.day); }
+        await uncheck(e.day);
       }
     } catch (error) { if (wrote) ctx.changed(t.id); throw error; }
     if (!stale) break;
