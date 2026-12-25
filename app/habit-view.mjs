@@ -281,7 +281,6 @@ export function calHtml(track, H, month, today, picked = '', read = true) {
       continue;
     }
     const val = H.kind === 'meal' ? H.MEAL[d] && k1(H.MEAL[d][0]) : H.kind === 'distance' ? (H.RUN[d] ? f1(H.RUN[d].km) + 'km' + (H.HIKE[d] ? '+' : '') : H.HIKE[d] && hikeTimeInput(H.HIKE[d].sec)) // 등산 = 왕복 시간(시:분), 둘 다 한 날 = 거리 뒤 '+'
-     
       : H.kind === 'check' ? H.STEPS[d] != null && k1(H.STEPS[d]) : H.done.has(d) && '✓';
     // 요청 4886: 식사 칸은 기준(유지 칼로리) 대비 구간 색 — 감량 초록·증가 빨강(많이 벗어날수록 진하게), 유지는 칠하지 않음. 기준이 없으면 옛 모양(hv-on).
     const mb = H.kind === 'meal' && val ? mealBand(H.MEAL[d][0], H.mealBase) : null;
