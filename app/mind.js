@@ -1,5 +1,7 @@
 // MIND-TAB(설계 docs/design/mind-tab.md, 결정 docs/design/approved/mind-tab.md, 가상 사이트 docs/design/prototypes/mind-tab/): 생활 › 마음챙김 칸.
-// #mindView 안(첫 화면)과 겹(#mindLayer — 잠깐 멈춤·다시 보기·두 칸·말해보기·곁에 둘 말·마음챙김 돌아보기·지난 날)의 유일한 주인.
+// #mindView 안(첫 화면)과 겹(#mindLayer — 잠깐 멈춤·다시 보기·두 칸·오늘 마음 낱말·말해보기·곁에 둘 말·마음챙김 돌아보기·지난 날)의 유일한 주인.
+// - 적은 것은 모두 더하고 고치고 지운다(2026-12-25 사용자 결정). 오늘 마음 낱말·말해보기 예시처럼 앱이 넣어 둔 것도 고치거나 지울 수 있고, 지운 것은 되살아나지 않는다(빈 줄이 서버에 남음).
+// - 잠깐 멈춤은 이 화면 안에서만 연다(머리 줄에 단추를 두지 않는다).
 // - 첫 화면: 잠깐 멈춤(단추 + 다시 볼 글 줄) → 통제할 수 있는 것과 그렇지 않은 것 → 오늘 마음 → 이렇게 말해보기 → 곁에 둘 말 → 마음챙김 돌아보기.
 //   다시 볼 글 줄에는 받은 말·답 글이 없다(넣은 때와 남은 때만).
 // - 겹은 화면 한 겹: 폰·폴드는 화면 전체(하단바는 남음), PC는 오른쪽 칸. 뒤로가기 한 번에 한 겹(공용 createBackLayer).
@@ -8,23 +10,23 @@
 // - 전체 기능 작업공간 전용: 서버가 거절하면(또는 표가 아직 없으면) 칸에 아무것도 그리지 않고 홈으로 돌려보낸다. 메뉴·주소는 menu-model.mjs·view-loader.js가 같은 키로 뺀다.
 // - 쓰던 글: 서버의 쓰던 글 보관(input-draft)에는 이 칸 종류가 없어 쓰지 않는다(만들지 않음). 대신 적던 잠깐 멈춤·두 칸 글은 겹을 닫아도(뒤로가기·다른 화면)
 //   이 화면이 열려 있는 동안 그대로 두었다가 다시 열면 이어 쓴다(말없이 버리지 않음). 새로고침하면 사라진다(기기에 남기지 않는다).
-import {WORDS, PLACES, FIRST, HELPED, OTHERS, WHEN, OUT, CATS, MAX, TITLES, labelOf, dayKey, dayText, timeText, waiting, waitLine, pauseRow, newPause, controlRow, moodRow, phrasesOf, mineCount, keptIds, ownLines, candidates, lookOf, toggle, NOTICE_TEXT} from './mind-model.mjs';
-import {LINE_CATS, lineOf, lineKind, linePool, nextLine} from './mind-lines.mjs';
-import {readMind, addRow, editRow, dropRow, saveMood, deleteAllMind, readRemind, saveRemind, READ_CAP} from './mind-data.js';
+import {AUDIENCES, PLACES, FIRST, HELPED, OTHERS, WHEN, OUT, CATS, MAX, TITLES, labelOf, dayKey, dayText, timeText, waiting, waitLine, pauseRow, newPause, controlRow, moodRow, wordsOf, wordLabel, wordValue, phrasesOf, phraseCount, replyPicks, mineCount, keptIds, ownLines, candidates, lookOf, toggle, NOTICE_TEXT} from './mind-model.mjs';
+import {LINE_CATS, lineOf, lineKind, lineFrom, linePool, nextLine} from './mind-lines.mjs';
+import {readMind, addRow, editRow, dropRow, saveMood, dropMood, readRemind, saveRemind} from './mind-data.js';
 import {partStyles} from './part-styles.js';
 
-// 어느 화면에서나 열리는 겹이라 모양 파일을 이 모듈이 스스로 부른다(화면별 모양 목록에 기대지 않는다).
+// 겹이 화면 밖(body)에 서므로 모양 파일을 이 모듈이 스스로 부른다(화면별 모양 목록에 기대지 않는다).
 await partStyles('mind');
 import {createBackLayer} from './select-mode.js';
 import {openBottomSheet} from './bottom-sheet.js';
-import {notify, askConfirm} from './small-notice.js';
+import {notify} from './small-notice.js';
 import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const uid = () => crypto.randomUUID();
 const wide = () => window.matchMedia('(min-width: 1100px)').matches;
-// 쓰던 글: 잠깐 멈춤·두 칸·고쳐 쓰던 답(글 id → 글). 겹을 닫아도 이 화면이 열려 있는 동안 남는다.
-function noDrafts() { return {pause: null, done: null, edits: new Map()}; }
+// 쓰던 글: 새 잠깐 멈춤·새 두 칸·고쳐 쓰던 답(글 id → 글)·고치던 줄('겹:id' → 칸들). 겹을 닫아도 이 화면이 열려 있는 동안 남는다.
+function noDrafts() { return {pause: null, done: null, edits: new Map(), forms: new Map()}; }
 const S = {rt: null, box: null, state: 'idle', d: {pauses: [], controls: [], moods: [], texts: []}, layers: [], mood: {words: [], line: '', dirty: false}, loading: null, seq: 0, remind: false, drafts: noDrafts(), scope: ''};
 let layerEl = null;
 const top = () => S.layers[S.layers.length - 1] || null;
@@ -60,9 +62,9 @@ async function load({fresh = false} = {}) {
 // ── 조각 ──
 const chip = (act, key, label, on, extra = '') => `<button type="button" class="ds-chip" data-mind="${act}" data-v="${esc(key)}" aria-pressed="${!!on}"${extra}>${esc(label)}</button>`;
 const rowBtn = (act, v, a, b, cls = '') => `<div class="mind-row${cls}" role="button" tabindex="0" data-mind="${act}" data-v="${esc(v)}"><span class="mind-tx"><span class="mind-a">${a}</span>${b ? `<span class="mind-b">${b}</span>` : ''}</span><span class="mind-gt" aria-hidden="true">›</span></div>`;
-const TITLE_HTML = {done: '<span class="mind-nb">통제할 수 있는 것과</span> <span class="mind-nb">그렇지 않은 것</span>'};
+const TWO = '<span class="mind-nb">통제할 수 있는 것과</span> <span class="mind-nb">그렇지 않은 것</span>', TITLE_HTML = {done: TWO, control: TWO};
 const titleHtml = t => TITLE_HTML[t] || esc(TITLES[t]);
-const DEL_BUTTON = '<button type="button" class="danger" data-mind="p-del">삭제</button>';
+const moodChips = (act, words) => wordsOf(S.d.texts, words).map(w => chip(act, w.v, w.label, words.includes(w.v))).join('');
 const quote = text => `<div class="mind-quote">${esc(text) || '—'}</div>`;
 
 // ── 첫 화면 ──
@@ -72,13 +74,13 @@ function homeHtml() {
   return `<div class="mind-box"><div class="mind-hd"><span class="mind-h">잠깐 멈춤</span><span class="mind-r"><button type="button" class="primary" data-mind="open-pause">멈춤</button></span></div>
     ${w.map(p => rowBtn('review', p.id, '다시 볼 글', esc(waitLine(p, now())))).join('')}</div>
   <div class="mind-box">${rowBtn('open', 'done', titleHtml('done'), d.controls.length ? `적은 일 ${d.controls.length}개` : '아직 없음', ' mind-wrap')}</div>
-  <div class="mind-box"><div class="mind-hd"><span class="mind-h">오늘 마음</span><span class="mind-n" data-mind-saved>${saved ? '적어 둠' : ''}</span><span class="mind-r"><button type="button" class="row-act" data-mind="open" data-v="moods">지난 날</button></span></div>
-    <div class="mind-bx mind-bx-top0"><div class="mind-chips" role="group" aria-label="오늘 마음 낱말">${WORDS.map(([k, l]) => chip('mood-w', k, l, m.words.includes(k))).join('')}</div>
+  <div class="mind-box"><div class="mind-hd"><span class="mind-h">오늘 마음</span><span class="mind-n" data-mind-saved>${saved ? '적어 둠' : ''}</span><span class="mind-r"><button type="button" class="row-act" data-mind="open" data-v="words" aria-label="낱말 수정">수정</button><button type="button" class="row-act" data-mind="open" data-v="moods">지난 날</button></span></div>
+    <div class="mind-bx mind-bx-top0"><div class="mind-chips" role="group" aria-label="오늘 마음 낱말">${moodChips('mood-w', m.words)}</div>
     <div class="mind-line mind-gap"><input class="mind-in" type="text" data-mind-bind="mood" aria-label="한 줄" placeholder="한 줄" maxlength="${MAX.line}" value="${esc(m.line)}" enterkeyhint="done"><button type="button" class="row-act" data-mind="mood-save"${m.words.length || m.line.trim() ? '' : ' disabled'}>저장</button></div></div></div>
-  <div class="mind-box">${rowBtn('open', 'practice', titleHtml('practice'), mine ? `내 말 ${mine}개` : `문장 ${CATS.length * 2}개`)}</div>
+  <div class="mind-box">${rowBtn('open', 'practice', titleHtml('practice'), mine ? `내 말 ${mine}개` : `문장 ${phraseCount(d.texts)}개`)}</div>
   <div class="mind-box">${rowBtn('open', 'lines', titleHtml('lines'), kept ? `담은 말 ${kept}개` : '아직 담은 말 없음')}</div>
   <div class="mind-box">${rowBtn('open', 'look', titleHtml('look'), `이번 달 잠깐 멈춤 ${lookOf(d, now()).count}번`)}</div>
-  <div class="mind-foot"><button type="button" class="row-act" data-mind="remind" aria-pressed="${S.remind}">${S.remind ? '알림 끄기' : '알림 켜기'}</button><span class="mind-sp"></span><button type="button" class="danger" data-mind="wipe">모두 삭제</button></div>`;
+  <div class="mind-foot"><button type="button" class="row-act" data-mind="remind" aria-pressed="${S.remind}">${S.remind ? '알림 끄기' : '알림 켜기'}</button></div>`;
 }
 function renderHome() {
   const box = S.box;
@@ -91,7 +93,7 @@ function renderHome() {
 
 // ── 겹 ──
 function pauseHtml(L) {
-  const d = L.d, lines = phrasesOf('boundary', S.d.texts);
+  const d = L.d, lines = replyPicks(S.d.texts), old = L.id ? S.d.pauses.find(x => x.id === L.id) : null;
   const whenSeg = WHEN.map(([k, l]) => `<button type="button" class="ds-seg-btn" data-mind="p-when" data-v="${k}" aria-pressed="${d.when === k}">${l}</button>`).join('');
   return `<div class="mind-box"><div class="mind-bx">
     <label class="mind-lb" for="mindSaid">받은 말</label>
@@ -107,32 +109,38 @@ function pauseHtml(L) {
     ${d.unfair ? `<div class="mind-sub">${lines.map((p, i) => `<div class="mind-row mind-wrap mind-flat" role="button" tabindex="0" data-mind="p-line" data-v="${i}"><span class="mind-tx"><span class="mind-a">${esc(p.text)}</span></span><span class="mind-meta">답에 넣기</span></div>`).join('')}</div>` : ''}
     <label class="mind-lb" for="mindReply">지금 하고 싶은 답</label>
     <textarea class="mind-ta" data-autogrow="8" id="mindReply" rows="3" maxlength="${MAX.reply}" data-mind-bind="reply">${esc(d.reply)}</textarea>
-    <div class="mind-footline"><span class="mind-meta">다시 보기</span><span class="ds-seg" role="group" aria-label="다시 보기">${whenSeg}</span><span class="mind-sp"></span><button type="button" class="primary" data-mind="p-save"${d.said.trim() || d.reply.trim() ? '' : ' disabled'}>넣어 두기</button></div>
+    <div class="mind-footline">${old?.outcome ? '' : `<span class="mind-meta">다시 보기</span><span class="ds-seg" role="group" aria-label="다시 보기">${whenSeg}</span>`}<span class="mind-sp"></span><button type="button" class="primary" data-mind="p-save"${d.said.trim() || d.reply.trim() ? '' : ' disabled'}>${L.id ? '저장' : '넣어 두기'}</button></div>
   </div></div>`;
 }
 function factsHtml(p) {
   const rows = [['실제로 한 말', p.fact], ['받아들인 뜻', p.took], ['다른 뜻일 수도', p.other], ['표시', p.unfair ? '정말 부당한 말일 수도' : '']].filter(r => r[1]);
   return rows.length ? `<dl class="mind-kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '';
 }
+// 고른 것. 고른 뒤에도 다시 고를 수 있다.
+const outOn = (cur, k) => cur ? ` aria-pressed="${cur === k}"` : '';
+const outRow = cur => `<div class="mind-footline"><button type="button" class="secondary" data-mind="r-out" data-v="keep"${outOn(cur, 'keep')}>${OUT.keep}</button><button type="button" class="secondary" data-mind="r-edit"${outOn(cur, 'edit')}>${OUT.edit}</button><button type="button" class="secondary" data-mind="r-out" data-v="drop"${outOn(cur, 'drop')}>${OUT.drop}</button></div>`;
 const pauseHead = p => `${dayText(dayKey(new Date(p.created_at)), now())} ${timeText(p.created_at)}${p.place ? ' · ' + labelOf(PLACES, p.place) : ''}`;
 function reviewHtml(L) {
   const p = S.d.pauses.find(x => x.id === L.id);
   if (!p) return '';
-  let h = `<div class="mind-box"><div class="mind-bx"><span class="mind-lb">받은 말 · ${esc(pauseHead(p))}</span>${quote(p.said)}${factsHtml(p)}</div></div><div class="mind-box"><div class="mind-bx">`;
+  let h = `<div class="mind-box"><div class="mind-bx"><span class="mind-lb">받은 말 · ${esc(pauseHead(p))}</span>${quote(p.said)}${factsHtml(p)}
+    <div class="mind-footline"><span class="mind-sp"></span><button type="button" class="row-act" data-mind="p-edit">수정</button><button type="button" class="danger" data-mind="p-del">삭제</button></div></div></div><div class="mind-box"><div class="mind-bx">`;
   if (L.edit) {
     h += `<label class="mind-lb" for="mindEdit">답</label><textarea class="mind-ta" data-autogrow="8" id="mindEdit" rows="3" maxlength="${MAX.reply}" data-mind-bind="text">${esc(L.text)}</textarea>
       <div class="mind-footline"><span class="mind-sp"></span><button type="button" class="row-act" data-mind="r-cancel">취소</button><button type="button" class="primary" data-mind="r-edit-save">저장</button></div>`;
   } else if (!p.outcome) {
     h += `<span class="mind-lb">그때 하고 싶던 답</span>${quote(p.reply)}
-      <div class="mind-footline"><button type="button" class="secondary" data-mind="r-out" data-v="keep">${OUT.keep}</button><button type="button" class="secondary" data-mind="r-edit">${OUT.edit}</button><button type="button" class="secondary" data-mind="r-out" data-v="drop">${OUT.drop}</button></div>`;
+      ${outRow('')}`;
   } else {
     h += `<span class="mind-lb">${OUT[p.outcome]}</span>${p.outcome === 'edit' ? `<div class="mind-quote mind-meta mind-below">${esc(p.reply) || '—'}</div>` : ''}${quote(p.outcome === 'edit' ? p.final : p.reply)}
-      <div class="mind-footline">${p.outcome !== 'drop' ? '<button type="button" class="row-act" data-mind="copy">복사</button>' : ''}<span class="mind-sp"></span>${DEL_BUTTON}</div>
+      ${p.outcome !== 'drop' ? '<div class="mind-footline"><button type="button" class="row-act" data-mind="copy">복사</button></div>' : ''}
+      ${outRow(p.outcome)}
       <span class="mind-lb">도움이 된 것</span><div class="mind-chips" role="group" aria-label="도움이 된 것">${HELPED.map(([k, l]) => chip('r-help', k, l, (p.helped || []).includes(k))).join('')}</div>`;
   }
   return h + '</div></div>';
 }
-function doneHtml(L) {
+// 두 칸 적기 칸(새로 적기·고치기 같은 칸)
+function controlForm(L) {
   const d = L.d, cand = candidates(null).filter(c => !d.did.includes(c));
   return `<div class="mind-box"><div class="mind-bx"><label class="mind-lb" for="mindWhat">일</label><input class="mind-in" type="text" id="mindWhat" maxlength="${MAX.what}" data-mind-bind="what" value="${esc(d.what)}"></div></div>
   <div class="mind-box"><div class="mind-hd"><span class="mind-h">통제할 수 있는 것</span></div><div class="mind-bx mind-bx-top0">
@@ -144,14 +152,25 @@ function doneHtml(L) {
   </div></div>
   <div class="mind-box mind-sunk"><div class="mind-hd"><label class="mind-h" for="mindOut">그렇지 않은 것</label></div><div class="mind-bx mind-bx-top0">
     <textarea class="mind-ta" data-autogrow="8" id="mindOut" rows="2" maxlength="${MAX.outside}" data-mind-bind="outside">${esc(d.outside)}</textarea>
-    <div class="mind-footline"><span class="mind-sp"></span><button type="button" class="primary" data-mind="c-save">저장</button></div></div></div>
-  ${S.d.controls.length ? `<div class="mind-box">${S.d.controls.map(c => `<div class="mind-ctrl"><div class="mind-line"><span class="mind-meta mind-grow">${esc(dayText(c.day, now()))}${c.what && c.what !== '—' ? ' · ' + esc(c.what) : ''}</span><button type="button" class="icon-btn" data-mind="c-del" data-v="${c.id}" aria-label="삭제">✕</button></div>
-    <div class="mind-two"><div><span class="mind-k">통제할 수 있는 것</span>${(c.did || []).map(esc).join('<br>') || '—'}${c.next ? `<span class="mind-k mind-k2">다음에 할 작은 것 하나</span>${esc(c.next)}` : ''}</div><div><span class="mind-k">그렇지 않은 것</span><span class="mind-dim">${esc(c.outside) || '—'}</span></div></div></div>`).join('')}</div>` : ''}`;
+    <div class="mind-footline"><span class="mind-sp"></span><button type="button" class="primary" data-mind="c-save">저장</button></div></div></div>`;
+}
+function doneHtml(L) {
+  return `${controlForm(L)}
+  ${S.d.controls.length ? `<div class="mind-box">${S.d.controls.map(c => `<div class="mind-ctrl"><div class="mind-line"><span class="mind-meta mind-grow" data-mind="c-edit" data-v="${c.id}">${esc(dayText(c.day, now()))}${c.what && c.what !== '—' ? ' · ' + esc(c.what) : ''}</span><button type="button" class="icon-btn" data-mind="c-del" data-v="${c.id}" aria-label="삭제">✕</button></div>
+    <div class="mind-two" role="button" tabindex="0" data-mind="c-edit" data-v="${c.id}" aria-label="수정: ${esc(c.what === '—' ? dayText(c.day, now()) : c.what)}"><div><span class="mind-k">통제할 수 있는 것</span>${(c.did || []).map(esc).join('<br>') || '—'}${c.next ? `<span class="mind-k mind-k2">다음에 할 작은 것 하나</span>${esc(c.next)}` : ''}</div><div><span class="mind-k">그렇지 않은 것</span><span class="mind-dim">${esc(c.outside) || '—'}</span></div></div></div>`).join('')}</div>` : ''}`;
+}
+// 오늘 마음 낱말: 누르면 고치고, ✕로 지운다(기본 낱말도).
+function wordsHtml() {
+  const list = wordsOf(S.d.texts);
+  return `<div class="mind-box">${list.map(w => `<div class="mind-row"><div class="mind-tx" role="button" tabindex="0" data-mind="w-edit" data-v="${esc(w.v)}"><span class="mind-a">${esc(w.label)}</span></div><button type="button" class="icon-btn" data-mind="w-del" data-v="${esc(w.v)}" aria-label="삭제: ${esc(w.label)}">✕</button></div>`).join('')}
+  ${list.length < MAX.words ? '<div class="mind-row" role="button" tabindex="0" data-mind="w-edit" data-v=""><span class="mind-tx"><span class="mind-a mind-dim">＋ 낱말</span></span></div>' : ''}</div>`;
 }
 function practiceHtml(L) {
+  const list = phrasesOf(L.cat, S.d.texts);
+  const row = p => `<div class="mind-row mind-wrap"><div class="mind-tx" role="button" tabindex="0" data-mind="pr-edit" data-v="${list.indexOf(p)}"><span class="mind-a">${esc(p.text)}</span>${p.mine && p.who ? '<span class="mind-b">내 말</span>' : ''}</div><button type="button" class="row-act" data-mind="pr-copy" data-v="${list.indexOf(p)}">복사</button></div>`;
   return `<div class="mind-chips mind-one mind-under" role="group" aria-label="갈래">${CATS.map(([k, l]) => chip('pr-cat', k, l, k === L.cat)).join('')}</div>
-  <div class="mind-box">${phrasesOf(L.cat, S.d.texts).map((p, i) => `<div class="mind-row mind-wrap"><div class="mind-tx" role="button" tabindex="0" data-mind="pr-edit" data-v="${i}"><span class="mind-a">${esc(p.text)}</span>${p.mine ? '<span class="mind-b">내 말</span>' : ''}</div><button type="button" class="row-act" data-mind="pr-copy" data-v="${i}">복사</button></div>`).join('')}
-  <div class="mind-row" role="button" tabindex="0" data-mind="pr-edit" data-v="-1"><span class="mind-tx"><span class="mind-a mind-dim">＋ 내 문장</span></span></div></div>`;
+  <div class="mind-box">${list.filter(p => !p.who).map(row).join('')}<div class="mind-row" role="button" tabindex="0" data-mind="pr-edit" data-v="-1"><span class="mind-tx"><span class="mind-a mind-dim">＋ 내 문장</span></span></div></div>
+  ${AUDIENCES.map(([who, label]) => { const some = list.filter(p => p.who === who); return some.length ? `<div class="mind-box"><div class="mind-hd"><span class="mind-h">${label}</span></div>${some.map(row).join('')}</div>` : ''; }).join('')}`;
 }
 function linesHtml(L) {
   const kept = keptIds(S.d.texts), own = ownLines(S.d.texts), n = kept.length + own.length;
@@ -159,13 +178,13 @@ function linesHtml(L) {
   if (L.view === 'one') {
     const l = lineOf(L.cur), on = kept.includes(L.cur);
     h += `<div class="mind-chips mind-one mind-under" role="group" aria-label="갈래">${LINE_CATS.map(c => chip('ln-cat', c, c, c === L.cat)).join('')}</div>`;
-    if (l) h += `<div class="mind-box"><div class="mind-bx mind-say-box"><p class="mind-say">${esc(l.text)}</p><p class="mind-meta mind-src">${esc(l.who)} · ${esc(l.src)}</p><p class="mind-meta mind-kind">${esc(lineKind(l))}</p>
+    if (l) h += `<div class="mind-box"><div class="mind-bx mind-say-box"><p class="mind-say">${esc(l.text)}</p>${lineFrom(l) ? `<p class="mind-meta mind-src">${esc(lineFrom(l))}</p>` : ''}<p class="mind-meta mind-kind">${esc(lineKind(l))}</p>
       <div class="mind-footline"><button type="button" class="secondary" data-mind="ln-keep" aria-pressed="${on}">${on ? '담음 ✓' : '담기'}</button><span class="mind-sp"></span><button type="button" class="primary" data-mind="ln-next">다른 말</button></div></div></div>`;
     return h;
   }
   if (!n) return h + `<div class="mind-box mind-box-lone">${emptyHtml('아직 담은 말이 없어요.')}</div>`;
-  return h + `<div class="mind-box">${own.map(m => `<div class="mind-row mind-wrap"><span class="mind-tx"><span class="mind-a">${esc(m.body)}</span><span class="mind-b mind-b-wrap">내 구절${m.source ? ' · ' + esc(m.source) : ''}</span></span><button type="button" class="icon-btn" data-mind="ln-own-del" data-v="${m.id}" aria-label="삭제">✕</button></div>`).join('')}
-    ${kept.map(id => { const l = lineOf(id); return l ? `<div class="mind-row mind-wrap"><span class="mind-tx"><span class="mind-a">${esc(l.text)}</span><span class="mind-b mind-b-wrap">${esc(l.who)} · ${esc(l.src)} · ${esc(lineKind(l))}</span></span><button type="button" class="icon-btn" data-mind="ln-unkeep" data-v="${id}" aria-label="담은 말에서 빼기">✕</button></div>` : ''; }).join('')}</div>`;
+  return h + `<div class="mind-box">${own.map(m => `<div class="mind-row mind-wrap"><div class="mind-tx" role="button" tabindex="0" data-mind="ln-own-edit" data-v="${m.id}"><span class="mind-a">${esc(m.body)}</span><span class="mind-b mind-b-wrap">내 구절${m.source ? ' · ' + esc(m.source) : ''}</span></div><button type="button" class="icon-btn" data-mind="ln-own-del" data-v="${m.id}" aria-label="삭제">✕</button></div>`).join('')}
+    ${kept.map(id => { const l = lineOf(id); return l ? `<div class="mind-row mind-wrap"><span class="mind-tx"><span class="mind-a">${esc(l.text)}</span><span class="mind-b mind-b-wrap">${esc([lineFrom(l), lineKind(l)].filter(Boolean).join(' · '))}</span></span><button type="button" class="icon-btn" data-mind="ln-unkeep" data-v="${id}" aria-label="담은 말에서 빼기">✕</button></div>` : ''; }).join('')}</div>`;
 }
 function barsHtml({title, rows}) {
   const max = Math.max(1, ...rows.map(r => r.n));
@@ -180,9 +199,17 @@ function lookHtml() {
 function moodsHtml() {
   const list = S.d.moods;
   if (!list.length) return `<div class="mind-box mind-box-lone">${emptyHtml('아직 적은 날이 없어요.')}</div>`;
-  return `<div class="mind-box">${list.map(m => `<div class="mind-row mind-wrap mind-topalign"><span class="mind-meta mind-day">${esc(dayText(m.day, now()))}</span><span class="mind-tx"><span class="mind-a">${(m.words || []).map(w => labelOf(WORDS, w)).filter(Boolean).join(' · ') || '—'}</span>${m.line ? `<span class="mind-b mind-b-wrap">${esc(m.line)}</span>` : ''}</span></div>`).join('')}</div>`;
+  return `<div class="mind-box">${list.map(m => `<div class="mind-row mind-wrap mind-topalign" role="button" tabindex="0" data-mind="md-open" data-v="${esc(m.day)}"><span class="mind-meta mind-day">${esc(dayText(m.day, now()))}</span><span class="mind-tx"><span class="mind-a">${esc((m.words || []).map(wordLabel).filter(Boolean).join(' · ')) || '—'}</span>${m.line ? `<span class="mind-b mind-b-wrap">${esc(m.line)}</span>` : ''}</span></div>`).join('')}</div>`;
 }
-const LAYER_HTML = {pause: pauseHtml, review: reviewHtml, done: doneHtml, practice: practiceHtml, lines: linesHtml, look: lookHtml, moods: moodsHtml};
+// 지난 날 하루: 고치고 지운다.
+function moodHtml(L) {
+  const d = L.d;
+  return `<div class="mind-box"><div class="mind-bx"><span class="mind-lb">${esc(dayText(L.id, now()))}</span>
+    <div class="mind-chips" role="group" aria-label="오늘 마음 낱말">${moodChips('md-w', d.words)}</div>
+    <div class="mind-gap"><input class="mind-in" type="text" data-mind-bind="line" aria-label="한 줄" placeholder="한 줄" maxlength="${MAX.line}" value="${esc(d.line)}"></div>
+    <div class="mind-footline"><button type="button" class="danger" data-mind="md-del">삭제</button><span class="mind-sp"></span><button type="button" class="primary" data-mind="md-save"${d.words.length || d.line.trim() ? '' : ' disabled'}>저장</button></div></div></div>`;
+}
+const LAYER_HTML = {pause: pauseHtml, review: reviewHtml, done: doneHtml, control: controlForm, words: wordsHtml, mood: moodHtml, practice: practiceHtml, lines: linesHtml, look: lookHtml, moods: moodsHtml};
 function ensureLayer() {
   if (layerEl?.isConnected) return layerEl;
   layerEl = document.createElement('section');
@@ -205,7 +232,7 @@ const render = () => { renderHome(); renderLayer(); };
 function push(L) {
   L.back = createBackLayer(`mind-${L.t}-${++S.seq}`, {onBack: () => { if (top() === L) pop({fromBack: true}); }});
   S.layers.push(L); L.back.open(); renderLayer({keepScroll: false});
-  if (L.t === 'pause') layerEl.querySelector('#mindSaid')?.focus({preventScroll: true});
+  if (L.t === 'pause' && !L.id) layerEl.querySelector('#mindSaid')?.focus({preventScroll: true});
 }
 function pop({fromBack = false} = {}) {
   const L = S.layers.pop();
@@ -243,12 +270,32 @@ function removeRow(name, id, said = '삭제했어요') {
   }, back);
 }
 
+// 앱이 넣어 둔 예시(오늘 마음 낱말·말해보기 문장) 지우기: 그 자리에 글이 빈 줄을 남긴다(다른 기기·다음 판에서도 되살아나지 않게). [되돌리기] = 그 줄을 전대로.
+async function hideBuiltin(kind, tag, slot) {
+  const old = S.d.texts.find(t => t.kind === kind && (t.tag || null) === tag && t.slot === slot);
+  const ok = old ? await patch('texts', old.id, {body: null}) : await addTo('texts', {id: uid(), kind, ...(tag ? {tag} : {}), slot, body: null, created_at: now().toISOString()});
+  if (!ok) return;
+  const id = old ? old.id : ok.id;
+  notify('삭제했어요', {deleted: true, label: '삭제했어요', undo: async () => { if (old) await editRow('texts', id, {body: old.body}, S.rt).then(got => swap('texts', id, got)); else { await dropRow('texts', id, S.rt); S.d.texts = S.d.texts.filter(t => t.id !== id); } render(); }});
+}
+// 지난 날 하루 지우기(이 표는 날짜가 열쇠). [되돌리기]는 같은 날을 다시 넣는다.
+async function removeMood(day) {
+  const before = S.d.moods, old = before.find(m => m.day === day), today = day === dayKey(now());
+  if (!old) return;
+  const clear = () => { if (today && !S.mood.dirty) S.mood = {words: [], line: '', dirty: false}; }, fill = () => { if (today && !S.mood.dirty) S.mood = {words: [...old.words], line: old.line, dirty: false}; };
+  const put = () => { S.d.moods = [...S.d.moods.filter(m => m.day !== day), old].sort((a, b) => String(b.day).localeCompare(String(a.day))); fill(); };
+  await commit(() => { S.d.moods = before.filter(m => m.day !== day); clear(); }, async () => {
+    await dropMood(day, S.rt);
+    notify('삭제했어요', {deleted: true, label: '삭제했어요', undo: async () => { await saveMood({day, words: old.words, line: old.line}, S.rt); put(); render(); }});
+  }, put);
+}
+
 // ── 아래 창 ──
 // 저장이 실패하면 쓰던 글(keep)을 담아 같은 창을 다시 연다(쓴 글을 잃지 않게).
 function openPhrase(L, i, keep = null) {
   const rows = phrasesOf(L.cat, S.d.texts), p = i >= 0 ? rows[i] : null;
   const sheet = openBottomSheet({id: 'mindPhraseSheet', label: labelOf(CATS, L.cat), html: `<div class="mind mind-sheet"><label class="mind-lb" for="mindPhrase">${esc(labelOf(CATS, L.cat))}</label><textarea class="mind-ta" data-autogrow="8" id="mindPhrase" rows="3" maxlength="${MAX.phrase}">${esc(keep ?? (p?.text || ''))}</textarea>
-    <div class="mind-footline">${p?.mine ? '<button type="button" class="danger" data-mind-sheet="del">삭제</button>' : ''}<span class="mind-sp"></span><button type="button" class="primary" data-mind-sheet="save">저장</button></div></div>`,
+    <div class="mind-footline">${p ? '<button type="button" class="danger" data-mind-sheet="del">삭제</button>' : ''}<span class="mind-sp"></span><button type="button" class="primary" data-mind-sheet="save">저장</button></div></div>`,
     onClick: button => {
       const act = button.dataset.mindSheet;
       if (act === 'save') {
@@ -258,11 +305,32 @@ function openPhrase(L, i, keep = null) {
         const sent = p?.mine ? patch('texts', p.id, {body}, {said: '내 말로 저장했어요'})
           : addTo('texts', {id: uid(), kind: 'phrase', tag: L.cat, slot: p ? p.slot : null, body, created_at: now().toISOString()}, {said: '내 말로 저장했어요'});
         void sent.then(ok => { if (!ok && top() === L) openPhrase(L, i, body); });
-      } else if (act === 'del' && p?.mine) { void sheet.close(); void removeRow('texts', p.id); }
+      } else if (act === 'del' && p) { void sheet.close(); if (p.slot == null) void removeRow('texts', p.id); else void hideBuiltin('phrase', L.cat, p.slot); }
     }});
   sheet.panel.querySelector('#mindPhrase')?.focus({preventScroll: true});
 }
-function openOwn(L, keep = null) {
+// 오늘 마음 낱말 하나 쓰기(v가 비면 새 낱말).
+function openWord(L, v, keep = null) {
+  const w = v ? wordsOf(S.d.texts).find(x => x.v === v) : null;
+  const sheet = openBottomSheet({id: 'mindWordSheet', label: '낱말', html: `<div class="mind mind-sheet"><label class="mind-lb" for="mindWord">낱말</label><div class="mind-line"><input class="mind-in" type="text" id="mindWord" maxlength="${MAX.word}" enterkeyhint="done" value="${esc(keep ?? (w?.label || ''))}"><button type="button" class="primary" data-mind-sheet="save">저장</button></div></div>`,
+    onClick: button => {
+      if (button.dataset.mindSheet !== 'save') return;
+      const body = sheet.panel.querySelector('#mindWord').value.trim().slice(0, MAX.word), value = wordValue(body);
+      if (!body) return;
+      void sheet.close();
+      if (value === v || wordsOf(S.d.texts).some(x => x.v === value)) return; // 그대로이거나 이미 있는 낱말
+      const sent = w?.id ? patch('texts', w.id, {body}, {said: '저장했어요'}) : addTo('texts', {id: uid(), kind: 'word', slot: w ? w.slot : null, body, created_at: now().toISOString()}, {said: '저장했어요'});
+      void sent.then(ok => {
+        if (!ok) { if (top() === L) openWord(L, v, body); return; }
+        // 오늘 고르던 낱말이면 고친 글로 이어 둔다(저장은 사용자가).
+        if (v && S.mood.words.includes(v)) { S.mood.words = S.mood.words.map(x => x === v ? value : x); S.mood.dirty = true; renderHome(); }
+      });
+    }});
+  const field = sheet.panel.querySelector('#mindWord');
+  field?.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); sheet.panel.querySelector('[data-mind-sheet="save"]').click(); } });
+  field?.focus({preventScroll: true});
+}
+function openOwn(L, keep = null, id = '') {
   const sheet = openBottomSheet({id: 'mindOwnSheet', label: '내 구절', html: `<div class="mind mind-sheet"><label class="mind-lb" for="mindOwnText">구절</label><textarea class="mind-ta" data-autogrow="8" id="mindOwnText" rows="3" maxlength="${MAX.own}">${esc(keep?.body || '')}</textarea>
     <label class="mind-lb" for="mindOwnSrc">누구 · 어디서</label><input class="mind-in" type="text" id="mindOwnSrc" maxlength="${MAX.source}" value="${esc(keep?.source || '')}">
     <div class="mind-footline"><span class="mind-sp"></span><button type="button" class="primary" data-mind-sheet="save">저장</button></div></div>`,
@@ -271,23 +339,20 @@ function openOwn(L, keep = null) {
       const body = sheet.panel.querySelector('#mindOwnText').value.trim().slice(0, MAX.own), source = sheet.panel.querySelector('#mindOwnSrc').value.trim().slice(0, MAX.source);
       if (!body) return;
       void sheet.close(); L.view = 'kept';
-      void addTo('texts', {id: uid(), kind: 'own', body, source: source || null, created_at: now().toISOString()}, {said: '담았어요'}).then(ok => { if (!ok && top() === L) openOwn(L, {body, source}); });
+      const sent = id ? patch('texts', id, {body, source: source || null}, {said: '저장했어요'}) : addTo('texts', {id: uid(), kind: 'own', body, source: source || null, created_at: now().toISOString()}, {said: '담았어요'});
+      void sent.then(ok => { if (!ok && top() === L) openOwn(L, {body, source}, id); });
     }});
   sheet.panel.querySelector('#mindOwnText')?.focus({preventScroll: true});
 }
-// [모두 삭제]: 몇 개가 지워지는지 보이고 한 번 물은 뒤 이 칸에 적은 것을 통째로 지운다(되돌릴 수 없음, 서버 함수).
-// 개수는 읽어 온 네 표의 줄 수. 읽기 상한에 닿은 표가 있으면 더 있을 수 있어 'n개 이상'으로 적는다(서버는 상한 없이 모두 지운다).
-function wipeCount() {
-  const names = Object.keys(READ_CAP), n = names.reduce((sum, name) => sum + list(name).length, 0);
-  return {n, more: names.some(name => list(name).length >= READ_CAP[name])};
-}
-async function wipeAll(anchor) {
-  const {n, more} = wipeCount();
-  const text = n ? `마음챙김 칸에 적은 것 ${n}개${more ? ' 이상' : ''}를 모두 삭제해요. 되돌릴 수 없어요.` : '마음챙김 칸에 적은 것을 모두 삭제해요. 되돌릴 수 없어요.';
-  if (!await askConfirm(anchor, {text, ok: '모두 삭제', danger: true})) return;
-  try { await deleteAllMind(S.rt); } catch (error) { fail(error); return; }
-  closeAll(); S.d = {pauses: [], controls: [], moods: [], texts: []}; S.mood = {words: [], line: '', dirty: false}; S.drafts = noDrafts(); S.remind = false;
-  render(); notify('모두 삭제했어요'); window.dispatchEvent(new CustomEvent('kptu:mind-changed')); window.dispatchEvent(new CustomEvent('kptu:mind-remind', {detail: {on: false}}));
+// 고치는 겹 열기·저장: 저장하면 화면에는 바로, 실패하면 고치던 칸 그대로 다시 연다.
+const formKey = (t, id) => `${t}:${id}`;
+function openForm(t, id, fresh) { const key = formKey(t, id); if (!S.drafts.forms.has(key)) S.drafts.forms.set(key, fresh); push({t, id, d: S.drafts.forms.get(key)}); }
+async function saveForm(L, send) {
+  const key = formKey(L.t, L.id), draft = L.d, scope = scopeNow(), under = S.layers[S.layers.length - 2] || null;
+  S.drafts.forms.delete(key); pop();
+  const ok = await send();
+  if (!ok && scope === scopeNow() && !S.drafts.forms.has(key)) { S.drafts.forms.set(key, draft); if (top() === under) push({t: L.t, id: L.id, d: draft}); }
+  return ok;
 }
 
 // ── 동작 ──
@@ -305,6 +370,7 @@ function onInput(event) {
   if (!L) return;
   if (L.t === 'review') { L[key] = event.target.value; if (L.edit) S.drafts.edits.set(L.id, L.text); return; }
   if (L.d) L.d[key] = event.target.value;
+  if (L.t === 'mood') { const b = layerEl.querySelector('[data-mind="md-save"]'); if (b) b.disabled = !(L.d.words.length || L.d.line.trim()); }
   if (L.t === 'pause') { const b = layerEl.querySelector('[data-mind="p-save"]'); if (b) b.disabled = !(L.d.said.trim() || L.d.reply.trim()); }
 }
 function onKey(event) {
@@ -322,7 +388,6 @@ async function onClick(event) {
   switch (a) {
     case 'retry': S.state = 'idle'; renderHome(); await load(); render(); return;
     case 'back': pop(); return;
-    case 'wipe': void wipeAll(b); return;
     case 'remind': {
       // 알림 켬(서버 설정, 기본 꺼짐). 알림 글은 고정 문장 하나뿐이다.
       const want = !S.remind;
@@ -351,11 +416,18 @@ async function onClick(event) {
     case 'p-first': L.d.first = toggle(L.d.first, v); break;
     case 'p-other': L.d.other = v; break;
     case 'p-unfair': L.d.unfair = !L.d.unfair; break;
-    case 'p-line': L.d.reply = phrasesOf('boundary', S.d.texts)[+v]?.text || L.d.reply; break;
+    case 'p-line': L.d.reply = replyPicks(S.d.texts)[+v]?.text || L.d.reply; break;
     case 'p-when': L.d.when = v; break;
     case 'p-save': {
       const row = pauseRow(L.d, now());
       if (!row) return;
+      if (L.id) {
+        const id = L.id;
+        if (!WHEN.some(w => w[0] === L.d.when)) delete row.review_at; // 다시 볼 때를 새로 고르지 않았으면 그대로
+        await saveForm(L, () => patch('pauses', id, {...row, updated_at: now().toISOString()}, {said: '저장했어요'}));
+        window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
+        return;
+      }
       const whenText = labelOf(WHEN, L.d.when), draft = L.d, scope = scopeNow();
       S.drafts.pause = null;
       pop();
@@ -365,8 +437,9 @@ async function onClick(event) {
       else if (scope === scopeNow() && !S.drafts.pause) { S.drafts.pause = draft; if (!S.layers.length) push({t: 'pause', d: draft}); }
       return;
     }
-    case 'r-out': { const p = pauseOf(); if (p) { await patch('pauses', p.id, {outcome: v, helped: [...(p.first || [])], updated_at: now().toISOString()}, {said: OUT[v]}); window.dispatchEvent(new CustomEvent('kptu:mind-changed')); } return; }
-    case 'r-edit': { const p = pauseOf(); if (!p) return; L.edit = true; L.text = S.drafts.edits.get(p.id) ?? (p.outcome === 'edit' ? p.final : p.reply); break; }
+    case 'p-edit': { const p = pauseOf(); if (p) openForm('pause', p.id, {said: p.said, fact: p.fact, took: p.took, other: p.other, unfair: p.unfair, reply: p.reply, when: '', place: p.place || '', first: [...(p.first || [])]}); return; }
+    case 'r-out': { const p = pauseOf(); if (p && p.outcome !== v) { await patch('pauses', p.id, {outcome: v, ...(p.outcome ? {} : {helped: [...(p.first || [])]}), updated_at: now().toISOString()}, {said: OUT[v]}); window.dispatchEvent(new CustomEvent('kptu:mind-changed')); } return; }
+    case 'r-edit': { const p = pauseOf(); if (!p) return; L.edit = true; L.text = S.drafts.edits.get(p.id) ?? (p.final || p.reply); break; }
     case 'r-cancel': L.edit = false; S.drafts.edits.delete(L.id); break;
     case 'r-edit-save': {
       const p = pauseOf(); if (!p) return;
@@ -386,6 +459,12 @@ async function onClick(event) {
       const t = layerEl.querySelector('#mindDid')?.value.trim().slice(0, MAX.did);
       const row = controlRow({...L.d, did: t ? [...L.d.did, t] : L.d.did}, now());
       if (!row) return;
+      if (L.id) {
+        const {day, ...change} = row, id = L.id; // 적은 날은 그대로
+        if (t) L.d.did = [...L.d.did, t].slice(0, MAX.didCount);
+        await saveForm(L, () => patch('controls', id, change, {said: '저장했어요'}));
+        return;
+      }
       const draft = {...L.d, did: t ? [...L.d.did, t] : L.d.did}, blank = {what: '', did: [], next: '', outside: ''}, scope = scopeNow();
       L.d = S.drafts.done = blank;
       const ok = await addTo('controls', {id: uid(), ...row, created_at: now().toISOString()}, {said: '적어 뒀어요'});
@@ -394,6 +473,18 @@ async function onClick(event) {
       return;
     }
     case 'c-del': void removeRow('controls', v); return;
+    case 'c-edit': { const c = S.d.controls.find(x => x.id === v); if (c) openForm('control', c.id, {what: c.what === '—' ? '' : c.what, did: [...(c.did || [])], next: c.next, outside: c.outside}); return; }
+    case 'w-edit': openWord(L, v); return;
+    case 'w-del': { const w = wordsOf(S.d.texts).find(x => x.v === v); if (w) { if (w.slot == null) void removeRow('texts', w.id); else void hideBuiltin('word', null, w.slot); } return; }
+    case 'md-open': { const m = S.d.moods.find(x => x.day === v); if (m) openForm('mood', v, {words: [...(m.words || [])], line: m.line || ''}); return; }
+    case 'md-w': L.d.words = toggle(L.d.words, v); break;
+    case 'md-del': { const day = L.id; S.drafts.forms.delete(formKey('mood', day)); pop(); await removeMood(day); return; }
+    case 'md-save': {
+      const row = moodRow(L.d.words, L.d.line, now(), L.id), before = S.d.moods, today = L.id === dayKey(now()), mood = S.mood;
+      if (!row) return;
+      await saveForm(L, () => commit(() => { S.d.moods = before.map(m => m.day === row.day ? row : m); if (today) S.mood = {words: [...row.words], line: row.line, dirty: false}; }, async () => { await saveMood(row, S.rt); notify('저장했어요'); }, () => { S.d.moods = before; if (today) S.mood = mood; }));
+      return;
+    }
     case 'pr-cat': L.cat = v; break;
     case 'pr-edit': openPhrase(L, +v); return;
     case 'pr-copy': void copy(phrasesOf(L.cat, S.d.texts)[+v]?.text || ''); return;
@@ -403,6 +494,7 @@ async function onClick(event) {
     case 'ln-keep': { const row = S.d.texts.find(t => t.kind === 'line' && t.line_id === L.cur); if (row) void removeRow('texts', row.id, '담은 말에서 뺐어요'); else void addTo('texts', {id: uid(), kind: 'line', line_id: L.cur, created_at: now().toISOString()}); return; }
     case 'ln-unkeep': { const row = S.d.texts.find(t => t.kind === 'line' && t.line_id === +v); if (row) void removeRow('texts', row.id, '담은 말에서 뺐어요'); return; }
     case 'ln-own': openOwn(L); return;
+    case 'ln-own-edit': { const m = S.d.texts.find(t => t.id === v); if (m) openOwn(L, {body: m.body, source: m.source || ''}, m.id); return; }
     case 'ln-own-del': void removeRow('texts', v); return;
     default: return;
   }
@@ -427,17 +519,21 @@ export async function enterMind() {
   leaveIfMissing();
   return state;
 }
-/** 잠깐 멈춤 적기 겹을 연다(첫 화면 [멈춤]·어느 화면에서나 머리 줄 ‖). 닫으면 보던 화면 그 자리. */
-export async function openPause(rt = window.KPTURuntime) {
-  S.rt ||= rt;
+/** 잠깐 멈춤 적기 겹을 연다(첫 화면 [멈춤]). */
+async function openPause() {
   if (top()?.t === 'pause') return true;
   if (S.state !== 'ready' && await load() !== 'ready') { if (S.state === 'failed') notify('불러오지 못했어요', {error: true}); return false; }
   push({t: 'pause', d: (S.drafts.pause ||= newPause())});
   return true;
 }
-/** 다시 볼 글 하나를 연다(머리 줄 ‖ 표시에서). */
-export async function openReview(id) { if (S.state !== 'ready' && await load() !== 'ready') return false; if (!S.d.pauses.some(p => p.id === id)) return false; push({t: 'review', id}); return true; }
-export const mindState = () => ({state: S.state, pauses: S.d.pauses});
+/** 다시 볼 글 하나를 연다(다시 볼 때 알림의 [보기] — mind-remind.js가 이 화면으로 온 뒤에 부른다). 받아 둔 것에 없으면 새로 읽고 본다. */
+export async function openReview(id) {
+  const has = () => S.d.pauses.some(p => p.id === id);
+  if (S.state !== 'ready' || !has()) await load({fresh: S.state === 'ready'});
+  if (S.state !== 'ready' || !has()) return false;
+  push({t: 'review', id});
+  return true;
+}
 // Esc = 맨 위 겹 하나 닫기(아래 창·확인창이 열려 있으면 그쪽이 먼저 받는다).
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !top() || document.querySelector('dialog[open], .kptu-ask')) return;

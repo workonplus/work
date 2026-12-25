@@ -72,7 +72,7 @@ test('폰 412: 잠깐 멈춤 — 적는 동안 초점 유지, [넣어 두기] �
   // 정말 부당한 말일 수도 → 선 긋기 문장이 나오고 누르면 답 칸에
   await layer(page).locator('[data-mind="p-unfair"]').click();
   await layer(page).locator('[data-mind="p-line"]').first().click();
-  await expect(layer(page).locator('#mindReply')).toHaveValue('그 표현은 받아들이기 어려워요. 내용만 말해 주세요.');
+  await expect(layer(page).locator('#mindReply')).toHaveValue('저를 생각해서 하는 말인 건 알아요. 근데 그 말은 저한테 좀 아파요.');
   await layer(page).locator('[data-mind="p-when"][data-v="1h"]').click();
   await layer(page).locator('[data-mind="p-save"]').click();
   await expect(layer(page)).toBeHidden();
@@ -232,21 +232,22 @@ test('폰 412: 이렇게 말해보기(내 말로 고쳐 저장) · 곁에 둘 �
   await layer(page).locator('[data-mind="pr-cat"][data-v="refuse"]').click();
   await layer(page).locator('[data-mind="pr-edit"][data-v="0"]').click();
   const sheet = page.locator('#mindPhraseSheet');
-  await expect(sheet.locator('#mindPhrase')).toHaveValue('이번엔 어렵겠어요. 다음 주라면 할 수 있어요.');
+  await expect(sheet.locator('#mindPhrase')).toHaveValue('말해줘서 고마워요. 근데 오늘은 제가 좀 지쳐서, 다음에 같이 해요.');
   await sheet.locator('#mindPhrase').fill('가짜 내 말');
   await sheet.locator('[data-mind-sheet="save"]').click();
   await expect.poll(() => srv.writes().length).toBe(1);
-  expect(srv.writes()[0].body).toMatchObject({ kind: 'phrase', tag: 'refuse', slot: 0, body: '가짜 내 말' });
-  await expect(layer(page).locator('.mind-row').first()).toContainText('가짜 내 말'); await expect(layer(page).locator('.mind-row').first()).toContainText('내 말');
+  expect(srv.writes()[0].body).toMatchObject({ kind: 'phrase', tag: 'refuse', slot: 10, body: '가짜 내 말' });
+  const mine = layer(page).locator('.mind-row', { hasText: '가짜 내 말' }); await expect(mine.locator('.mind-b')).toHaveText('내 말');
+  await expect(layer(page).locator('.mind-h')).toHaveText(['가까운 사람', '동료', '어른']);
   await layer(page).locator('[data-mind="back"]').first().click();
   await expect(home(page).locator('[data-mind="open"][data-v="practice"] .mind-b')).toHaveText('내 말 1개');
   // 곁에 둘 말
   await home(page).locator('[data-mind="open"][data-v="lines"]').click();
   await expect(layer(page).locator('.mind-say')).not.toBeEmpty();
-  await expect(layer(page).locator('.mind-kind')).toHaveText(/옮긴 말|풀어 쓴 글|영화·드라마 장면/);
-  await expect(layer(page).locator('.mind-src')).toHaveText(/ · /);
+  await expect(layer(page).locator('.mind-kind')).toHaveText(/옮긴 말|우리 옛글|풀어 쓴 글|앱에서 쓴 글|영화·드라마 장면/);
   await layer(page).locator('[data-mind="ln-cat"][data-v="영화·드라마"]').click();
   await expect(layer(page).locator('.mind-kind')).toHaveText('영화·드라마 장면');
+  await expect(layer(page).locator('.mind-src')).toHaveText(/ · /);
   const first = await layer(page).locator('.mind-say').textContent();
   await layer(page).locator('[data-mind="ln-next"]').click();
   await expect(layer(page).locator('.mind-say')).not.toHaveText(first);
@@ -261,7 +262,7 @@ test('폰 412: 이렇게 말해보기(내 말로 고쳐 저장) · 곁에 둘 �
   expect(await over(page)).toBeLessThanOrEqual(0);
 });
 
-test('폰 412: 마음챙김 돌아보기는 횟수만 · [모두 삭제]는 몇 개인지 보이고 한 번 물은 뒤 통째로 지운다', async ({ page }) => {
+test('폰 412: 마음챙김 돌아보기는 횟수만 · 첫 화면에 [모두 삭제]가 없다', async ({ page }) => {
   const { srv } = await openMind(page, SEED());
   await home(page).locator('[data-mind="open"][data-v="look"]').click();
   await expect(layer(page).locator('.mind-layer-title')).toHaveText('마음챙김 돌아보기');
@@ -271,15 +272,9 @@ test('폰 412: 마음챙김 돌아보기는 횟수만 · [모두 삭제]는 몇 
   const bars = await layer(page).locator('.mind-bar > i').evaluateAll(list => [...new Set(list.map(i => getComputedStyle(i).backgroundColor))]);
   expect(bars).toHaveLength(1);
   await layer(page).locator('[data-mind="back"]').first().click();
-  await home(page).locator('[data-mind="wipe"]').click();
-  // 지워질 개수 = 멈춘 글 2 + 두 칸 1 + 오늘 마음 1 + 담은 말 1
-  await expect(page.getByText('마음챙김 칸에 적은 것 5개를 모두 삭제해요. 되돌릴 수 없어요.')).toBeVisible();
-  await expect(page.locator('.kptu-ask')).toHaveCount(1);
-  expect(srv.state.wiped).toBe(0);
-  await page.locator('.kptu-ask button', { hasText: '모두 삭제' }).click();
-  await expect.poll(() => srv.state.wiped).toBe(1);
-  await expect(home(page).locator('[data-mind="review"]')).toHaveCount(0);
-  await expect(home(page).locator('[data-mind="open"][data-v="lines"] .mind-b')).toHaveText('아직 담은 말 없음');
+  await expect(home(page).getByText('모두 삭제')).toHaveCount(0);
+  await expect(home(page).locator('.mind-foot button')).toHaveText(['알림 켜기']);
+  expect(srv.writes()).toEqual([]);
 });
 
 test('전체 기능 키가 없는 작업공간: [마음챙김] 줄이 없고 주소로 들어와도 홈, 표를 부르지 않는다', async ({ page }) => {

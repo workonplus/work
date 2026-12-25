@@ -8,8 +8,8 @@ const wsId = rt => rt?.context?.read?.()?.workspace?.id || '';
 const one = rows => { if (!Array.isArray(rows) || rows.length !== 1) throw new Error('저장하지 못했어요.'); return rows[0]; };
 const write = (rt, path, method, body) => rt.api(path, {method, prefer: 'return=representation', body, singleFlight: false});
 
-// 한 번에 읽는 줄 수 상한(표마다). 화면이 '모두 삭제' 개수를 셀 때 상한에 닿았는지 본다.
-export const READ_CAP = Object.freeze({pauses: 1000, controls: 300, moods: 400, texts: 700});
+// 한 번에 읽는 줄 수 상한(표마다).
+const READ_CAP = Object.freeze({pauses: 1000, controls: 300, moods: 400, texts: 700});
 // 모두 읽기. 표가 아직 없으면 null. 돌려줌 {pauses, controls, moods, texts}(새 것이 위).
 export async function readMind(rt = window.KPTURuntime) {
   const ws = wsId(rt);
@@ -36,8 +36,8 @@ export async function saveMood(row, rt = window.KPTURuntime) {
   if (Array.isArray(got) && got.length === 1) return got[0];
   return one(await write(rt, T('moods'), 'POST', {...row, workspace_id: wsId(rt)}));
 }
-// 모두 삭제: 내 작업공간의 네 표 줄을 한 번에 지운다(서버 함수, 되돌릴 수 없음). 돌려줌 지운 줄 수.
-export const deleteAllMind = (rt = window.KPTURuntime) => rt.api('/rest/v1/rpc/app_mind_delete_all', {method: 'POST', body: {}, singleFlight: false});
+// 적은 날 하나 지우기(이 표는 날짜가 열쇠다).
+export async function dropMood(day, rt = window.KPTURuntime) { one(await write(rt, `${T('moods')}?workspace_id=eq.${enc(wsId(rt))}&day=eq.${enc(day)}`, 'DELETE')); }
 // 알림 켬(설정 한 줄, 기본 꺼짐). 표가 아직 없으면 null. 줄이 없으면 false.
 export async function readRemind(rt = window.KPTURuntime) {
   const ws = wsId(rt);
