@@ -345,7 +345,6 @@
    폰(760px 이하)만 바꾼다. PC 사이드바·PC 화면 배치는 그대로. 화면 전환은 app-router.js, 메뉴는 topbar-actions.js가 그대로 맡는다. */
 
 /* 일정+할 일: [일정] 탭 위쪽의 [달력 | 할 일] 전환은 폰에서만 보인다. */
-#appView .schedule-switch{ display:none; }
 /* 정리함 [업데이트 | 챙길 것] 전환도 같다(BASKET-PC메뉴): PC(761px~)는 왼쪽 메뉴 [정리함] 아래 하위 줄이 맡으므로 화면 위에는 그리지 않는다. */
 /* 담당조직 추가 링크는 폰에서만(PC는 위쪽 [+ 담당조직] 그대로). */
 #appView #teamView .so-add-link{ display:none; }
@@ -916,15 +915,14 @@
 #appView #basketView .note-photo-cap .note-photo-more{ flex:none; margin-left:auto; color:var(--kptu-muted); }
 
 /* ───────── UI-버튼작게 ③(2026-10-18 사용자 결정): 폰 전환 줄은 아래 탭 바로 위 ─────────
-   폰(760px 이하)에서 일정 [달력 | 할 일 | 하루 기록 | 돌아보기]와 바구니 [업데이트 | 노트]를 화면 위에서 빼서 아래 탭 6칸 바로 위 한 줄에 둔다.
+   폰(760px 이하)에서 일정 [달력 | 할 일]와 바구니 [업데이트 | 노트]를 화면 위에서 빼서 아래 탭 6칸 바로 위 한 줄에 둔다.
    알약 세그먼트(보이는 높이 32px, 고른 쪽 회색, 누르는 범위 44px), 줄 높이 44px(--kptu-switch-dock), 바탕은 아래 탭과 같은 색.
-   그리는 주인은 화면마다 하나 그대로다: 일정 네 화면은 각 화면 칸 안 .schedule-switch(그 화면이 보일 때만 보임 — 돌아보기는 열 때 만드는 화면이라 review-report.js가 달력 칸의 줄을 베껴 단다),
+   그리는 주인은 화면마다 하나 그대로다: 일정·생활·파일 화면은 각 화면 칸 안 하위 줄(menu-sub-tabs.js .menu-sub-tabs-dock),
    (BASKET-정리함한화면: 정리함은 한 화면이 되어 이 줄에 들어가는 전환이 없다.)
    같은 요소의 자리만 이 규칙이 화면 기준 fixed로 옮기고, 다른 곳에 따로 그리지 않는다. PC(761px~)는 지금처럼 위.
    자판이 열리면(accessibility-dialog.js 공용 감지, body.kptu-mobile-keyboard) 아래 탭과 함께 숨고 --kptu-switch-dock은 0.
    공용 [+]·빠른 입력·목록 끝 여백·알림은 --kptu-switch-dock만큼 위로 올라간다(위 8-9e-2 규칙들, [+] 위치 규칙은 그 한 곳). */
 @media(max-width:760px){
-  html:has(:where(#appView :is(#calendarView,#tasksView,#diaryView,#reviewView):not(.hidden) > .schedule-switch:not([hidden]))){ --kptu-switch-dock:var(--kptu-touch-target,44px); }
   /* MENU125b(2026-12-17 사용자 결정, 안 A): 폰 노트 화면의 아래 전환 줄은 [노트 · 보드 · 달력 · 밑줄·메모 · 읽을 거리 · 저장한 글](read-bar.js .rd-bar — 아래 읽기 규칙과 한 줄)이다.
      노트 안 [폴더|목록|태그]·[밑줄|메모]는 노트 화면 머리 줄의 작은 전환(.nv-switch)이라 아래에 붙지 않는다. */
   /* V90-TB1(2026-12-08 사용자 결정, docs/design/approved/org-biz-tabs-bottom.html): 폰·폴드(~760px) [조직·사업] 세 칸(조직 관리·사업 관리·주간 보고)의 큰 탭 줄
@@ -952,16 +950,23 @@
 
   /* 자리만(UI-보기탭한모양 S52-17): 모양은 공용 ⑤ 보기 바꾸기(.ds-seg) 그대로. 이 줄은 아래 탭 바로 위 화면 기준 fixed 한 줄(44px)이고,
      묶음 밖 줄 바탕은 아래 탭과 같은 색으로 화면 폭을 채운다(뒤 목록이 비치지 않게). 칸이 적어 옆으로 밀 일이 없으므로 줄 바탕 판이 잘리지 않게 넘침은 보이게 둔다. */
-  #appView :is(.schedule-switch,.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock):not([hidden]){
+  #appView :is(.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock):not([hidden]){
     position:fixed; z-index:28; left:0; right:0; bottom:calc(var(--kptu-mobile-tab-height,0px) + env(safe-area-inset-bottom));
     display:flex; max-width:calc(100% - 24px); margin:0 auto; overflow:visible;
     background:var(--kptu-surface);
     box-shadow:0 0 0 100vmax var(--kptu-surface); clip-path:inset(0 -100vmax);
   }
   /* 칠한 줄 바탕은 누름을 받지 않으므로, 같은 자리에 보이지 않는 판을 깔아 알약 옆을 눌러도 뒤 화면이 눌리지 않게 한다. */
-  #appView :is(.schedule-switch,.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock):not([hidden])::before{
+  #appView :is(.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock):not([hidden])::before{
     content:""; position:absolute; z-index:-1; left:-100vmax; right:-100vmax; top:0; bottom:0;
   }
+  /* LIFE-하루기록(요청 5219번): [생활] 하위 줄은 여덟 칸이라 좁은 폰에서 옆으로 밀린다(이름은 자르지도 두 줄로도 만들지 않음). 줄이 화면 폭을 다 써 옆 판(::before)이 필요 없고,
+     양끝 빈자리는 테두리로 둔다 — 밀리는 칸이 그 아래로 지나가지 않아 하루 기록 [+](줄 오른쪽 끝)와 겹치지 않는다. 다 들어가면 가운데. */
+  #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden]){ width:100%; max-width:none; overflow-x:auto; overflow-y:hidden; border:0 solid var(--kptu-surface); border-inline-width:var(--kptu-space-3); }
+  #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden])::before{ content:none; }
+  #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] > :first-child{ margin-left:auto; }
+  #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] > :last-child{ margin-right:auto; }
+  @media(max-width:599px){ #appView #diaryView > .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden]){ border-right-width:calc(var(--kptu-space-3) + var(--ds-compact-height) + var(--kptu-space-2)); } }
   /* UI-폴드보기탭가운데(S68-44, 명진 11/23 11:43): 펼친 폴드(600~760px, 폰 틀 — 공용 판정 screen-width.mjs)도 접은 폰과 같이 이 줄 하나로 아래 가운데.
      예전 노트만 오른쪽 아래(FILES-폴드나무목록 S51-18)였던 예외 규칙은 지웠다. 일정·노트·조직 관리 전환 줄이 모두 이 규칙 하나를 따른다. PC 틀(761px~)은 위 그대로. */
 
@@ -1763,7 +1768,7 @@ body.kptu-mobile-keyboard :is(
   .mobile-tabs,
   #appView :is(#calendarView .calendar-toolbar #newEventBtn,#diaryView #newDiaryBtn,#basketView [data-note-list] [data-note-new]),
   #appView #tasksView .home-quick[data-home-quick],
-  #appView :is(.schedule-switch,.nv-switch,.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock),
+  #appView :is(.nv-switch,.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock),
   .save-row-sticky,
   #appView #photosView .photos-act,
   #appView #photosView .photos-rail,

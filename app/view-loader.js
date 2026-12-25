@@ -243,7 +243,7 @@ async function files(){ await screen('./files.js','__KPTU_FILES_READY__'); retur
 async function updates(){ await module('./release-notes-ui.js'); return {ok:true} }
 // UPDATE-운영자전용기록업데이트소식 PR3: [업데이트 소식](?view=whatsnew, 계정 메뉴 — 모든 이용자). 열 때만 불러온다(모듈이 #whatsnewView를 만든다).
 async function whatsnew(){ await screen('./update-news-ui.js','__KPTU_WHATSNEW_READY__'); return {ok:true} }
-// 돌아보기 보고서(요청 4182): ?view=review. 메뉴 [일정] 하위 줄·홈 줄·노트 '돌아보기' 폴더에서 연다. 열 때만 불러온다(모듈이 #reviewView를 만든다).
+// 돌아보기 보고서(요청 4182): ?view=review. 메뉴 [생활] 하위 줄([생활]이 없으면 [일정])·홈 줄·노트 '돌아보기' 폴더에서 연다. 열 때만 불러온다(모듈이 #reviewView를 만든다).
 async function review(){ await screen('./review-report.js','__KPTU_REVIEW_READY__'); return {ok:true} }
 // FEEDBACK-의견보내기 PR5: 운영자 '받은 의견'(?view=feedback, 운영자 계정 메뉴). 열 때만 불러온다(모듈이 #feedbackView를 만든다, 읽기는 서버가 운영자만).
 async function feedback(){ await screen('./feedback-inbox.js','__KPTU_FEEDBACK_READY__'); return {ok:true} }
