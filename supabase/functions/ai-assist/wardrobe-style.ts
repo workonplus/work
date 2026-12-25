@@ -62,7 +62,8 @@ export function slotOf(kindName: string, name: string): StyleSlot | null {
   for (const text of [kindName, name]) { const hit = TOP_KINDS.find(([, re]) => re.test(text)); if (hit) return hit[0]; }
   return "knit";
 }
-export const STYLE_COLORS = ["흰색", "검정", "회색", "남색", "파랑", "하늘", "초록", "카키", "베이지", "갈색", "빨강", "분홍"] as const;
+// 자리(번호)가 평가 열쇠(have:loafer:9)에 들어간다: 차례를 바꾸지 말고 새 색은 맨 뒤에만 더한다. 옷장의 색 낱말은 모두 여기 있어야 한다(시험이 대조).
+export const STYLE_COLORS = ["흰색", "검정", "회색", "남색", "파랑", "하늘", "초록", "카키", "베이지", "갈색", "빨강", "분홍", "올리브"] as const;
 export const SLOT_WORDS: Record<StyleSlot, string> = { outer: "겉옷", knit: "니트", shirt: "셔츠", tee: "티셔츠", bottom: "바지", shoes: "신발", hat: "모자", acc: "소품" };
 export type StyleCloth = { id: string; slot: StyleSlot; name: string; kind: string; color: string; material: string; fit: string; thick: string; seasons: string[]; last: string | null };
 
@@ -277,8 +278,8 @@ export function parseStyle(raw: string, o: { clothes: StyleCloth[]; articles: St
     if (!Number.isInteger(low) || !Number.isInteger(high) || low < 1 || high > 300 || low > high) continue;
     const key = buyKey(kind[0], color);
     if (taste.skip.has(kind[0]) || taste.have.has(key) || taste.pastBuys.has(key) || buys.some((x) => x.kind === kind[1])) continue;
-    // 이미 가진 것: 같은 종류이면서 색이 같거나 색을 모르는 옷.
-    if (clothes.some((c) => c.slot === kind[2] && kind[3].test(textOf(c)) && (!c.color || c.color === color))) continue;
+    // 이미 가진 것: 같은 종류이면서 색이 같거나, 색이 비었거나 사람이 직접 쓴 색이라 견줄 수 없는 옷.
+    if (clothes.some((c) => c.slot === kind[2] && kind[3].test(textOf(c)) && (!(STYLE_COLORS as readonly string[]).includes(c.color) || c.color === color))) continue;
     if (!claimsOnly(why, wear, `${kind[1]} ${SLOT_WORDS[kind[2]]}`)) continue;
     buys.push({ key, kind: kind[1], color, material: mat, fit, low, high, why, wear: wear.map((c) => c.id) });
   }

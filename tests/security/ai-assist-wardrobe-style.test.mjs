@@ -108,6 +108,7 @@ test('살 것: 이미 가진 종류·색, 지운 것, 값·종류가 틀린 것,
   assert.equal(n({}), 1);
   for (const bad of [{kind: '부츠'}, {kind: '슬랙스', color: '회색'}, {kind: '청바지', color: '파랑'}, {kind: '우주복'}, {color: '무지개'}, {low: 0}, {low: 20, high: 10}, {high: 999}, {low: 1.5}, {wear: [3]}, {wear: [3, 77]}, {why: '이 가게 쿠폰으로 사기'}, {why: '코트와 잘 맞음'}, {material: 'https://x.test'}]) assert.equal(n(bad), 0, JSON.stringify(bad));
   assert.equal(n({kind: '슬랙스', color: '남색'}), 1, '같은 종류라도 색이 다르면 낸다');
+  const own = clothes.map(c => c.name === '회색 슬랙스' ? {...c, color: '먹색'} : c); assert.equal(parse({buys: [buy({kind: '슬랙스', color: '남색'})]}, {clothes: own}).buys.length, 0, '직접 쓴 색은 견줄 수 없어 이미 가진 것으로 본다');
   const rate = (k, r) => ws.readTaste([], [{target_key: k, rating: r}]);
   assert.equal(n({}, rate('have:loafer:9', 1)), 0); assert.equal(n({}, rate('buy:loafer:9', -1)), 0); assert.equal(n({}, rate('skip:loafer', -1)), 0);
   assert.equal(n({color: '검정'}, rate('have:loafer:9', 1)), 1); assert.equal(n({color: '검정'}, rate('skip:loafer', -1)), 0, '필요 없음은 색과 상관없이');
@@ -160,7 +161,8 @@ test('앱과 같은 판별: 옷 종류·색 낱말·계절·월요일', () => {
   const kinds = ['겉옷', '상의', '니트', '셔츠', '티셔츠', '하의', '신발', '모자', '소품', '반팔 상의', '맨투맨', '잡동사니', ''], names = ['회색 니트', '흰 셔츠', '티셔츠', '스웨트셔츠', '가디건', '카라티', '집업', '남방', '스웨트 셔츠'];
   for (const k of kinds) for (const n of names) { const mine = ws.slotOf(k, n), theirs = app.clothKindOf(k, n); assert.equal(mine ?? 'hanger', theirs, `${k}/${n}`); }
   assert.deepEqual([...ws.STYLE_SLOTS].sort(), Object.keys(SLOT_NAMES).sort());
-  assert.deepEqual([...ws.STYLE_COLORS], PROP_TEMPLATES.find(p => p.key === 'wardrobe').props.find(p => p.name === '색').options.map(o => o[0]));
+  for (const [c] of PROP_TEMPLATES.find(p => p.key === 'wardrobe').props.find(p => p.name === '색').options) assert.ok(ws.STYLE_COLORS.includes(c), c + ': 옷장의 색은 모두 살 것 색에도 있다');
+  assert.deepEqual([ws.STYLE_COLORS[0], ws.STYLE_COLORS[9], ws.STYLE_COLORS[12]], ['흰색', '갈색', '올리브'], '저장된 평가 열쇠의 번호가 바뀌지 않게');
   for (let m = 1; m <= 12; m++) { const d = `2026-${String(m).padStart(2, '0')}-15`; assert.equal(ws.seasonOf(d), seasonOf(d)); }
   assert.deepEqual(['2026-12-21', '2026-12-27', '2026-12-28', '2027-01-01'].map(ws.mondayOf), ['2026-12-21', '2026-12-21', '2026-12-28', '2026-12-28']);
   assert.ok(ws.BUY_KINDS.every(([key, name, slot, re]) => /^[a-z_]+$/.test(key) && re.test(name) && ws.STYLE_SLOTS.includes(slot)));
