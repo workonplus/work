@@ -125,6 +125,7 @@ test('3판 영역: 여섯 칸(텔레그램 수집함은 기능 telegram 계정�
   assert.equal(M.toolLabel('reading_list'), '저장한 글 목록');
   assert.equal(M.toolLabel('reading_get'), '저장한 글 한 건');
   assert.equal(M.toolLabel('web2_bargaining_cases'), '교섭 건 찾기');
+  assert.deepEqual(['web2_agreement_outline', 'web2_agreement_clauses_find', 'web2_agreement_clause_get'].map(M.toolLabel), ['합의서 목록', '합의서 조항 찾기', '합의서 조항 전문']);
   assert.equal(M.toolLabel('web2_tg_search'), '텔레그램 수집함 찾기');
   assert.equal(M.toolLabel('web2_tg_get'), '텔레그램 메시지 앞뒤');
   assert.equal(M.toolLabel('web2_call_get'), '통화 한 건');

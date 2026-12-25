@@ -585,6 +585,9 @@ create policy app_mcp_no_delegated_storage on storage.objects
 | --- | --- | --- |
 | `bargaining_cases` | `app_mcp_bargaining_cases` | 교섭 건 찾기(조직·연도·구분·진행상황·50건), 건마다 요지·찬성률·경고·종류별 파일 개수 |
 | `bargaining_case_get` | `app_mcp_bargaining_case_get` | 교섭 건 한 건 — 날짜 6개·인준투표 차수·위임장·파일(종류·이름·올린 날·Drive 파일 ID) |
+| `agreement_outline` | `app_mcp_agreement_outline` | 합의서 모음 — 문서 목록(빠진 것 포함) 또는 한 문서의 조항 목록(원문 없음). 설계 `docs/design/agreement-library.md` 6절 |
+| `agreement_clauses_find` | `app_mcp_agreement_clauses_find` | 합의서 조항 찾기 — 조직마다 한 줄(있으면 조항 원문 앞 700자와 출처, 없으면 '찾아봤지만 없음'·'읽을 수 있는 합의서 없음'·'합의서 없음'을 가름) |
+| `agreement_clause_get` | `app_mcp_agreement_clause_get` | 합의서 조항 원문 전체 — 조항 ID 1~10개 또는 문서 ID + 쪽(한 번에 원문 30,000자까지) |
 
 - 표: `app_bargaining_*`(migration `20261214100000_bargaining_cases`) 그대로. 읽기 함수·도우미는 `20261216220000_bargaining_mcp_read`, L1 목록은 `docs/ops/mcp-claude-bargain-guard.*`.
 - 문지기: 운영자 기능 `bargaining`을 켠 작업공간만(아니면 `NOT_ALLOWED`). 영역 스위치 칸·앱 잠금 칸은 없다(기능 켬 = 영역 켬). 같은 셈(1분 20번·하루 300번).
@@ -604,6 +607,7 @@ create policy app_mcp_no_delegated_storage on storage.objects
 - 속 이름: DB 문지기·기록 표의 도구 이름도 접두사 없이 `reading_list`·`reading_get`(새로 더하는 도구라 옛 이름이 없다 — `dbName` 없음, 옛 이름 받기 없음).
 - 영역 스위치: 연결 줄 `app_mcp_clients.area_reading`(처음 값 켬). 옛 설정 표 `app_mcp_settings`에도 같은 칸을 두고 옮기기 트리거가 연결 줄로 옮긴다(설정 화면이 아직 옛 표를 고치므로). 꺼져 있으면 `AREA_OFF`. 운영자 기능 키·앱 잠금 칸은 없다(저장한 글은 잠금 영역이 아니다).
 - 문지기는 **적용 때 main의 마지막 판**(`20261227070000_slim_users_write_gate` — 봇 연결 판 `20261226000000_tg_bot_db`에 전체 기능 `full_app` 확인을 얹은 판) 본문에 도구 이름 2개와 영역 `reading`만 더했다. 위임 열쇠만·주인 작업공간 하나·전체 기능 작업공간만(이용자 기능 줄이기)·연결 줄(일반·봇, 봇 도구는 봇 연결만)·연결 켬·끊기 시각·운영자 기능·앱 잠금·상한(연결마다 1분 20번·하루 300번, 봇 1분 60번)·기록 1행(도구 이름·건수만, 글자 없음)은 한 줄도 바뀌지 않는다(정적 시험이 앞 판 본문과 글자 대조, 적용 SQL이 앞 판 원문 해시를 확인하고 다르면 멈춤). 기록 표 도구 이름 검사는 봇 판 36개에 2개를 더한 38개다. 되돌리기는 옛 판이 아니라 바로 앞 판(`20261227070000`)으로 돌아간다.
+- 합의서 모음 읽기(`20261228110000_agreement_mcp_read`)는 이 판(저장한 글까지 든 판) 위에 도구 이름 3개와 기능 `bargaining` 확인만 더한다. 문지기를 다시 만드는 차례는 `20261226000000` → `20261227070000` → `20261228100000` → `20261228110000`이고, 각 파일이 바로 앞 판 원문 해시를 확인한다.
 - 봇 연결(`kind 'bot'`)은 앞 판 규칙 그대로 일반 읽기 도구를 쓸 수 있으므로 이 두 도구도 영역 칸이 켜져 있으면 통과한다(봇 줄도 `area_reading` 칸을 가진다). 봇 입구(`tg-bot`)는 이 도구를 부르지 않는다.
 - 읽기 함수는 INVOKER라 주인 RLS와 휴지통 숨김 정책이 그대로 걸린다. 작업공간·사용자를 입력으로 받지 않는다. 칸은 함수 안 고정 목록.
 - **읽기만**: 어떤 줄도 고치지 않는다. AI가 읽어도 읽음 시각(`read_at`)은 그대로다(DB 시험이 읽기 전후를 대조).
