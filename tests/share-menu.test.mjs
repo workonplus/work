@@ -10,7 +10,7 @@ const blob = (type = 'image/jpeg') => new Blob([new Uint8Array([1, 2, 3])], {typ
 
 test('메뉴 줄: 사진 3줄, 동영상은 복사 없음, 여러 장은 복사 없음, 기기 공유 창이 없으면 그 줄 없음(SHARE-노트로: 업데이트로 보내기 없음)', () => {
   assert.deepEqual(shareRows({native: true}), ['copy', 'download', 'native']);
-  assert.deepEqual(shareRows({native: true}).map(r => SHARE_ROW_TEXT[r]), ['사진 복사', '내려받기', '다른 앱으로 공유…']);
+  assert.deepEqual(shareRows({native: true}).map(r => SHARE_ROW_TEXT[r]), ['사진 복사', '다운로드', '다른 앱으로 공유…']);
   assert.deepEqual(shareRows({video: true, native: true}), ['download', 'native']);
   assert.deepEqual(shareRows({count: 3, native: true}), ['download', 'native']);
   assert.deepEqual(shareRows({native: false}), ['copy', 'download']);
@@ -62,8 +62,42 @@ test('화면 연결: [공유]가 있는 곳 모두(사진 크게 보기·문서 
 
 test('S48-56: [일기에 넣기]는 부르는 쪽이 diary()를 줄 때만, 동영상은 없음', async () => {
   const {shareRows, SHARE_ROW_TEXT} = await import('../app/share-menu.js');
-  assert.deepEqual(shareRows({count:2, diary:true}).map(r => SHARE_ROW_TEXT[r]), ['하루 기록으로', '내려받기']);
-  assert.deepEqual(shareRows({count:2, diary:true, plant:true}).map(r => SHARE_ROW_TEXT[r]), ['하루 기록으로', '식물에 넣기', '내려받기']);
-  assert.deepEqual(shareRows({plant:true}).map(r => SHARE_ROW_TEXT[r]), ['사진 복사', '식물에 넣기', '내려받기']);
+  assert.deepEqual(shareRows({count:2, diary:true}).map(r => SHARE_ROW_TEXT[r]), ['하루 기록으로', '다운로드']);
+  assert.deepEqual(shareRows({count:2, diary:true, plant:true}).map(r => SHARE_ROW_TEXT[r]), ['하루 기록으로', '식물에 넣기', '다운로드']);
+  assert.deepEqual(shareRows({plant:true}).map(r => SHARE_ROW_TEXT[r]), ['사진 복사', '식물에 넣기', '다운로드']);
   assert.deepEqual(shareRows({video:true, diary:true, plant:true}), ['download']);
+});
+
+// 2026-12-25 사용자 결정: 데스크톱 브라우저의 사진 메뉴에는 [다른 앱으로 공유…]가 없다(윈도우 공유 창이 빈 채 멈춤). 화면 폭이 아니라 기기로 가린다.
+test('데스크톱 판단: 마우스가 주 입력이고 폰 앱·안드로이드·아이폰이 아닐 때만', async () => {
+  const {desktopBrowser} = await import('../app/link-share-model.mjs');
+  const fine = q => ({matches: q === '(pointer: fine)'}), coarse = () => ({matches: false});
+  const win = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0';
+  assert.equal(desktopBrowser(fine, win), true);
+  assert.equal(desktopBrowser(coarse, win), false, '터치 기기');
+  assert.equal(desktopBrowser(fine, 'Mozilla/5.0 (Linux; Android 14) SamsungBrowser/27.0'), false, '펼친 폴드');
+  assert.equal(desktopBrowser(fine, 'Mozilla/5.0 (Linux; Android 14; wv) KPTUAndroid/0.5.0'), false, '폰 앱');
+  assert.equal(desktopBrowser(undefined, win), false);
+});
+
+test('데스크톱은 폭이 좁아도 작은 메뉴를 열고 기기 공유 창을 바로 부르지 않는다', () => {
+  let called = 0;
+  assert.equal(shareFrom(null, {native: () => { called++; }}, {wide: false, desktop: false}), 'native');
+  assert.equal(called, 1);
+  assert.match(read('app/share-menu.js'), /if \(\(!wide && !desktop\) \|\| !trigger\)/);
+  assert.match(read('app/share-menu.js'), /const canNative = !desktop && /);
+});
+
+test('[다운로드] 줄: 폰 앱 화면에서는 파일로 저장하지 못하니 받지 않고 안 된다고 말한다(조용히 끝나거나 저장했다고 하지 않음)', async () => {
+  const {downloadRow, SHARE_NOTE} = shareMenu, said = [], saved = [], say = text => said.push(text), file = {name: 'a.jpg'};
+  let asked = 0; const c = {getFiles: async () => { asked++; return [file]; }};
+  assert.equal(await downloadRow(c, say, {inApp: true, save: f => saved.push(f)}), 'app');
+  assert.deepEqual([said, saved, asked], [[SHARE_NOTE.appDownload], [], 0]);
+  assert.ok(SHARE_NOTE.appDownload.includes(`[${SHARE_ROW_TEXT.native}]`) && !SHARE_NOTE.appDownload.includes('저장했어요'));
+  said.length = 0;
+  assert.equal(await downloadRow(c, say, {inApp: false, save: f => saved.push(f)}), 'saved');
+  assert.deepEqual([said, saved], [[], [file]]);
+  // 부르는 쪽이 준 길(사진 화면의 앱 받기)과 동영상 안내는 앱에서도 그대로
+  let own = 0; await downloadRow({download: () => { own++; }}, say, {inApp: true}); assert.equal(own, 1);
+  assert.equal(await downloadRow({video: true}, say, {inApp: true}), 'video'); assert.deepEqual(said, [SHARE_NOTE.videoDownload]);
 });

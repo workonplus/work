@@ -27,7 +27,7 @@ S69-10, 2026-11-24 사용자 결정(08:05). S62-34(APP-플레이스토어비공�
 
 ## Android App Links(`workonplus.com/.well-known/assetlinks.json`)
 
-- **지금은 두지 않는다.** 앱에 `https` + `autoVerify` intent filter가 없다(App Links를 쓰지 않음). 로그인 복귀는 패키지를 지정한 `intent://`라 App Links 없이도 다른 앱이 가로채지 못한다. 파일을 두려면 Worker 경로를 더해야 해서(Cloudflare 변경 = 6절 정지 지점) 쓸 일이 생길 때 한다.
+- **플레이 판은 지금도 두지 않는다.** play 판에는 `https` + `autoVerify` intent filter가 없다(github 판만 우리 웹 주소를 받는다 — 요청 5180, `docs/design/phone-app-links.md`). 로그인 복귀는 패키지를 지정한 `intent://`라 App Links 없이도 다른 앱이 가로채지 못한다. 파일을 두려면 Worker 경로를 더해야 해서(Cloudflare 변경 = 6절 정지 지점) 쓸 일이 생길 때 한다.
 - 쓰게 되면 넣을 모양(자리):
 
 ```json
@@ -41,7 +41,7 @@ S69-10, 2026-11-24 사용자 결정(08:05). S62-34(APP-플레이스토어비공�
 }]
 ```
 
-- 업로드 키 지문은 **넣지 않는다**고 판단한다: 플레이로 받은 앱은 구글의 앱 서명 키로 서명된다. 업로드 키로 서명된 AAB는 플레이에 올리는 용도라 폰에 직접 깔리지 않는다. github 판(`kr.or.kptu.work`)은 다른 패키지라 이 파일과 관계없다.
+- 업로드 키 지문은 **넣지 않는다**고 판단한다: 플레이로 받은 앱은 구글의 앱 서명 키로 서명된다. 업로드 키로 서명된 AAB는 플레이에 올리는 용도라 폰에 직접 깔리지 않는다. github 판(`kr.or.kptu.work`)은 다른 패키지라 이 파일에 자기 항목을 따로 둔다(`docs/design/phone-app-links.md` 4절).
 
 ## 플레이 정책 점검표
 

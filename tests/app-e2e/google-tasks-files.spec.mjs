@@ -234,7 +234,7 @@ async function watchDrive(context){
 const sameFrame=(page,sels)=>page.evaluate(sels=>Object.fromEntries(Object.entries(sels).map(([k,s])=>{const r=document.querySelector(s).getBoundingClientRect();return[k,{x:r.x,y:r.y,width:r.width,height:r.height}]})),sels);
 const withLines=['내 메모',line('n1','회의록 최종.pdf'),line('n2','자료 모음.xlsx')].join('\n');
 
-test('phone: edit window shows 첨부 under 할 일, the memo box holds only the memo, 열기 and 내려받기 use Drive',async({browser})=>{
+test('phone: edit window shows 첨부 under 할 일, the memo box holds only the memo, 열기 and 다운로드 use Drive',async({browser})=>{
   const {context,page,state,google}=await openTasks(browser,{viewport:{width:390,height:844},notes:withLines,files:[{google_task_id:'a',drive_file_id:'n1',file_name:'회의록 최종.pdf',size_bytes:9}]});
   const urls=await watchDrive(context);
   await row(page,'a').locator('[data-gt-edit]').click();
@@ -302,7 +302,7 @@ for(const viewport of [{width:412,height:915}]){
     // ATT-이름고치기: the file name now carries a small ✎ (rename in place) before the row buttons.
     await expect(att.locator('.gt-att-row').first().locator(':scope > button')).toHaveText(['✎']);
     await expect(att.locator('.gt-att-row').first().locator('.gt-att-open')).toHaveAttribute('data-fa-menu','open');
-    await expect(att.locator('.gt-att-row').first().locator('.row-more-menu button')).toHaveText(['내려받기','교체','빼기']);
+    await expect(att.locator('.gt-att-row').first().locator('.row-more-menu button')).toHaveText(['다운로드','교체','빼기']);
     // 이름과 ⋯가 한 줄.
     const {n,m}=await sameFrame(page,{n:'#gtEditAttach .gt-att-row .gt-att-open',m:'#gtEditAttach .gt-att-row details.row-more>summary'});
     expect(Math.abs((n.y+n.height/2)-(m.y+m.height/2))).toBeLessThan(8);
@@ -405,7 +405,7 @@ for(const viewport of [{width:412,height:915},{width:1280,height:800}]){
     await expect(dialog.locator('.gt-files-list li button:visible')).toHaveCount(0);
     for(const name of await dialog.locator('.gt-files-list .gt-file').all())expect(await name.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
     await dialog.locator('[data-gt-file-more="old1"] > summary').click();
-    await expect(dialog.locator('[data-gt-file-more="old1"] .row-more-menu button')).toHaveText(['열기','내려받기','이름 바꾸기','빼기','삭제']);
+    await expect(dialog.locator('[data-gt-file-more="old1"] .row-more-menu button')).toHaveText(['열기','다운로드','이름 바꾸기','빼기','삭제']);
     if(process.env.CAPTURE_DIR)await page.screenshot({path:`${process.env.CAPTURE_DIR}/task-file-menu-${viewport.width}.png`});
     await page.keyboard.press('Escape');
     expect(await noSideScroll(page)).toBe(true);
@@ -469,7 +469,7 @@ test('412px: 파일 붙이기 창 ⋯ [이름 수정]는 이름 칸을 그 자�
   await dialog.locator('[data-gt-file-more="old1"] > summary').click();
   const menu=dialog.locator('[data-gt-file-more="old1"] .row-more-menu');
   for(const label of ['이름 바꾸기','빼기','삭제'])await expect(menu.getByRole('button',{name:label,exact:true})).toBeDisabled();
-  for(const label of ['열기','내려받기'])await expect(menu.getByRole('button',{name:label,exact:true})).toBeEnabled();
+  for(const label of ['열기','다운로드'])await expect(menu.getByRole('button',{name:label,exact:true})).toBeEnabled();
   state.hold=null;release();
   await expect(page.locator('#uploadDock:not([hidden]) .up-dock-text')).toContainText('1개 붙였습니다');
   expect(await noSideScroll(page)).toBe(true);

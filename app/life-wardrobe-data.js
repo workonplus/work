@@ -12,6 +12,7 @@ import {outfitFolders, outfitGone, outfitId, mergeOutfit, readOutfits} from './w
 import {REASON, reasonProp} from './life-past-model.mjs';
 import {savePastProps} from './life-past-data.js';
 import {lifeOf} from './life-folders.mjs';
+import {aiOn} from './ai-on.mjs';
 import {dropOldThumbs, dropThumbs, thumbKey, thumbVer} from './photo-thumbs.js';
 
 export const WARDROBE_NAME = '옷장';
@@ -215,6 +216,21 @@ async function ensureOutfitFolder(root, folders, rt) {
 export async function createOutfit(folders, {name, outfit, lay = null}, rt = window.KPTURuntime) {
   const a = await ensureRoot(folders, rt), b = await ensureOutfitFolder(a.root, a.folders, rt);
   return {folders: b.folders, note: await createNoteDoc({title: name, raw_text: '', folder: b.folder, wardrobe: {outfit, ...(lay ? {lay} : {})}}, rt)};
+}
+// ---------- 입은 옷 사진 기록(요청 5186번, 설계 docs/design/wardrobe-shot.md) ----------
+// '코디' 폴더까지 갖춘다. 돌려줌 {folders, folder}.
+export async function outfitPlace(folders, rt = window.KPTURuntime) { const a = await ensureRoot(folders, rt); return ensureOutfitFolder(a.root, a.folders, rt); }
+// 그날 기록 노트 하나. id는 화면이 정한다 — 답이 끊겨 다시 보내면 서버가 거절(409)하고, 이미 있는 그 기록을 쓴다.
+export async function createShot(folder, {id, day, title}, rt = window.KPTURuntime) {
+  try { return await createNoteDoc({id, title, raw_text: '', folder, wardrobe: {shot: true, worn: [day], outfit: []}}, rt); }
+  catch (error) { const row = error?.status === 409 ? await readNoteDoc(id, rt) : null; if (!row) throw error; return row; }
+}
+// 사진 속 옷 읽기(서버 함수 ai-assist wear_photo — 운영자 생활 기능만, 하루·월 상한 안에서). images = 줄인 사진 data URL, clothes = 번호 순서의 내 옷({slot, color, text}).
+export const canReadWear = (rt = window.KPTURuntime) => aiOn(rt); // AI를 끈 계정이면 부르지 않고 단추도 없다(사진·달력·손으로 고르기는 그대로)
+export async function readWear(images, clothes, rt = window.KPTURuntime) {
+  const got = await rt.api('/functions/v1/ai-assist', {method: 'POST', body: {kind: 'wear_photo', images, clothes}, singleFlight: false, timeoutMs: 70000});
+  if (got?.kind !== 'wear_photo' || !Array.isArray(got.items)) throw new Error('옷을 읽지 못했어요.');
+  return got.items;
 }
 // 시트 '코디' 탭 줄 반영. jobs = [{item, id|null}], ids = 코드 → 옷 노트 id, clothes = 옷 노트(윗옷 종류를 알려고 — 코디 줄과 같은 판별). 입을 옷을 하나도 못 찾은 새 줄은 만들지 않는다(skipped).
 // 같은 이름은 늘 같은 노트 id라 두 번 읽어도 하나만 생기고, 휴지통에 있으면(서버가 거절하는데 안 보임) 만들지 않고 gone에 적는다.

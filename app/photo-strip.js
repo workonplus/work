@@ -22,7 +22,7 @@ import {attachPhotoLongPress, pointAnchor, LONG_PRESS_MS, LONG_PRESS_MOVE} from 
 import {notify} from './small-notice.js';
 import {shareFrom} from './share-menu.js';
 import {ACT_ICON} from './action-bar.mjs'; // UI-고르기줄(S48-54): 아래 줄 공용 부품
-import {PHOTO_MENUS, PHOTO_BAR_MENUS} from './photo-menu-items.mjs';
+import {PHOTO_ACT_TEXT, PHOTO_MENUS, PHOTO_BAR_MENUS} from './photo-menu-items.mjs';
 import {openBarMenu} from './photo-bar-menu.js'; // PHOTO-아래줄정돈(S49-34): [편집 ▾]·[더보기] 글자 메뉴
 import {photoActButtons} from './photo-act-bar.mjs'; // PHOTO-크게보기메뉴통일(S49-23): 아래 버튼줄 그리기는 고르기 줄과 같은 코드 하나
 import {playGot, playInto} from './video-play.js'; // 칸 안 재생·다음 원본·실패 판단(노트 영상과 같은 부품)
@@ -100,7 +100,7 @@ export const photoStripPlantsChanged = () => viewer?.plantsChanged?.();
 //  (PHOTO-전체화면확대, 선택) hires(item) → Promise<주소 | {url, revoke}>: 확대할 때 받을 원본 해상도 그림 주소. revoke:true면 다 쓰고 놓는다(blob:).
 //  (PHOTO-갤러리편집, 선택) editable(item) → true면 [✎ 편집]을 보인다(폰 앱만, 부르는 쪽이 정함). edit(item, 단추)는 누를 때.
 //  (S48-32, 선택) choose(item, 단추, plain) → true면 부르는 쪽이 지우기를 맡는다(두 갈래 창 등). 두 갈래가 아니면 plain()으로 예전 지우기.
-//   original(item)이 {download:true}를 돌려주면 [ⓘ] 판 맨 아래가 [⤓ 원본 받기] 단추가 되고 download(item)을 부른다. badge(item): 칸 위 작은 글('▶ 0:42').
+//   original(item)이 {download:true}를 돌려주면 [ⓘ] 판 맨 아래가 [⤓ 원본 다운로드] 단추가 되고 download(item)을 부른다. badge(item): 칸 위 작은 글('▶ 0:42').
 // 크게 보기 받는 순서(작을수록 먼저): 보는 장 -2, 바로 앞뒤 -1, 두 장 건너 0. 격자 칸은 보이는 것 0·곧 보일 것 1(od-thumb-loader.js)이라 크게 보기가 앞선다.
 // 크게 보기 아래 줄의 기본 목록(부르는 화면이 acts를 안 줄 때: 일기). 속성은 예전 이름 그대로(시험·손동작이 찾는다).
 export {PLAY_WAIT_MS, PLAY_FAIL} from './video-play.js';
@@ -363,10 +363,10 @@ export function openPhotoStrip(opts) {
     if (wi) { wedit.focus = false; wi.focus(); wi.select?.(); }
     const o = original(item) || {}, dd = document.createElement('dd');
     if (o.download && download) {
-      const b = Object.assign(document.createElement('button'), {type:'button', className:'diary-viewer-original', textContent:'⤓ 원본 받기'});
+      const b = Object.assign(document.createElement('button'), {type:'button', className:'diary-viewer-original', textContent:`⤓ ${PHOTO_ACT_TEXT.original}`});
       b.dataset.stripOriginal = ''; dd.append(b);
     } else if (o.href) {
-      const a = Object.assign(document.createElement('a'), {href:o.href, target:'_blank', rel:'noopener noreferrer', className:'diary-viewer-original', textContent:'원본 내려받기'});
+      const a = Object.assign(document.createElement('a'), {href:o.href, target:'_blank', rel:'noopener noreferrer', className:'diary-viewer-original', textContent:PHOTO_ACT_TEXT.original});
       a.dataset.diaryOriginal = ''; dd.append(a);
     } else dd.textContent = o.text || '';
     // PHOTO-정보위치: 받을 길도 글도 없으면(폰 사진 = 폰에 있는 그 파일이 원본) 빈 '원본' 줄을 그리지 않는다.

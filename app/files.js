@@ -1,3 +1,4 @@
+import {MENU_WORDS} from './menu-words.mjs';
 import {waitHtml, barHtml, failHtml, emptyHtml} from './wait-state.js';
 import {sendUpload} from './upload-send.mjs';
 import {readPages, LIST_CAP} from './files-pages.mjs';
@@ -2865,7 +2866,7 @@ const trashOff = (html, code) => html.replace(/data-fx-trash(?=[\s>])/, m => `${
 const oneFileHtml = p => {
   const rows = tapOpens() ? pickedRows(p) : [];
   if (rows.length !== 1 || rows[0].is_folder || rows[0].source === PC) return '';
-  return sbActHtml({attrs: 'data-fx-save-one', label: '내려받기', more: true}) + (canShare() ? sbActHtml({attrs: 'data-fx-share-one', label: '공유', more: true}) : '');
+  return sbActHtml({attrs: 'data-fx-save-one', label: MENU_WORDS.download, more: true}) + (canShare() ? sbActHtml({attrs: 'data-fx-share-one', label: '공유', more: true}) : '');
 };
 const sendButtonsHtml = (i, off, keys) => ['copy', 'move'].map(m => sbActHtml({attrs: `data-fx-send="${m}"${off}`, icon: m === 'copy' ? 'copy' : 'send', label: `${sendLabel(i, m, VERT())}${keys ? (m === 'copy' ? ' (F5)' : ' (F6)') : ''}`, rank: m === 'copy' ? 5 : 10})).join('');
 // S69-89 UI-고르기모드통일(명진 11/25): 고른 줄이 있으면(= 고르기 모드) 폰·브라우저 뒤로가기 한 번 = 고른 것을 모두 풀고 이 화면에 그대로(공용 select-mode.js createBackLayer).

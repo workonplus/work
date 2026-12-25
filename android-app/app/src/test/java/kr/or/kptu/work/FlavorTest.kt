@@ -102,4 +102,21 @@ class FlavorTest {
         assertFalse(main.contains("FOREGROUND_SERVICE_MICROPHONE"))
         assertFalse(main.contains("RecorderService"))
     }
+
+    @Test
+    fun onlyTheGithubFlavorTakesOurWebAddresses() {
+        // 요청 5180: https 주소를 받는 문은 src/github 매니페스트 한 곳, 호스트·경로는 정확히 이것만.
+        val text = File("src/github/AndroidManifest.xml").readText().replace(Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL), "")
+        fun all(name: String) = Regex("""<data android:$name="([^"]+)" />""").findAll(text).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("https"), all("scheme"))
+        assertEquals(ShellRules.LINK_HOSTS, all("host").toSet())
+        assertEquals(listOf("/work/app/"), all("path"))
+        assertEquals(4, Regex("<data ").findAll(text).count())
+        assertEquals(1, Regex("<intent-filter").findAll(text).count())
+        assertTrue(text.contains("""<intent-filter android:autoVerify="true">"""))
+        assertFalse(text.contains("uses-permission"))
+        for (other in listOf("src/main/AndroidManifest.xml", "src/play/AndroidManifest.xml")) {
+            assertFalse(other, File(other).readText().contains("android:scheme=\"https\""))
+        }
+    }
 }

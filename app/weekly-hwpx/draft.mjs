@@ -36,7 +36,7 @@ export const DRAFT_TEXT = Object.freeze({
   noSummary: word('확정본에서 요약 표(사업영역 | 세부 과제 | 진행 상황 및 이후 계획 | 담당 팀원)를 찾지 못해 멈췄어요. 아무것도 만들지 않았어요.'),
   notBlank: '확정본에서 빈 서식을 뽑았는데 원본 글이 남아 멈췄어요. 아무것도 만들지 않았어요.',
   noForm: '확정본에서 양식 표를 찾지 못해 멈췄어요. 아무것도 만들지 않았어요.',
-  invalid: '만든 파일이 한글 파일 규격 검사를 통과하지 못해 내려받지 않았어요.',
+  invalid: '만든 파일이 한글 파일 규격 검사를 통과하지 못해 다운로드하지 않았어요.',
 });
 
 export async function openConfirmed(bytes, zlib = browserZlib) { return openHwpxAsync(bytes, zlib); }

@@ -9,8 +9,8 @@ import {INSTALL_BUTTON, INSTALL_FALLBACK, runInstall} from './pwa-install.mjs';
 const el = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text != null) n.textContent = text; return n; };
 
 function androidButton() {
-  const a = el('a', 'secondary mini adg-link', '안드로이드 앱 내려받기'); a.href = RELEASES_PAGE; a.rel = 'noopener'; a.dataset.adgAndroid = '';
-  void loadPhoneAppInfo().then(info => { const apk = apkFromInfo(info); if (apk) { a.href = apk.url; a.textContent = `안드로이드 앱 내려받기 (${apk.version})`; } });
+  const a = el('a', 'secondary mini adg-link', '안드로이드 앱 다운로드'); a.href = RELEASES_PAGE; a.rel = 'noopener'; a.dataset.adgAndroid = '';
+  void loadPhoneAppInfo().then(info => { const apk = apkFromInfo(info); if (apk) { a.href = apk.url; a.textContent = `안드로이드 앱 다운로드 (${apk.version})`; } });
   return a;
 }
 function installButton(note) {
@@ -39,7 +39,7 @@ export function appGuideEl({ua = navigator.userAgent || ''} = {}) {
 /** 계정 메뉴 '앱 내려받기'(브라우저일 때만): 작은 창으로 지금 기기 한 줄을 연다. */
 export async function openAppGuide(trigger) {
   const {openFormModal} = await import('./small-form-modal.js');
-  openFormModal({id: 'appGuideModal', title: '앱 내려받기', ok: false, trigger, className: 'adg-modal',
+  openFormModal({id: 'appGuideModal', title: '앱 다운로드', ok: false, trigger, className: 'adg-modal',
     fill(body) { const g = appGuideEl(); body.append(g); return g.querySelector('.adg-link') ? '.adg-link' : null; },
     onSubmit: async () => true});
 }

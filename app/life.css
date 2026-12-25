@@ -102,6 +102,7 @@
 .lw-sec{ margin:var(--ds-gap-pane) 0 var(--ds-chip-row-gap); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 .lw-cal-head{ display:flex; align-items:center; gap:var(--ds-button-gap); font-size:var(--ds-text-row); }
 .lw-cal{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); grid-template-rows:auto; grid-auto-rows:var(--ds-bar-touch); max-width:24em; }
+.lw-cal-month{ display:inline-block; width:7.5em; text-align:center; white-space:nowrap; font-variant-numeric:tabular-nums; } /* 달 이름 길이가 달라도 › 가 제자리 */
 .lw-cal-w{ color:var(--kptu-muted); font-size:var(--ds-text-meta); text-align:center; }
 #appView .lw button.lw-cal-d{ display:flex; align-items:center; justify-content:center; width:100%; min-width:0; padding:0; color:var(--kptu-ink); font-size:var(--ds-text-row); }
 #appView .lw button.lw-cal-d:disabled{ color:var(--kptu-faint); }
@@ -110,7 +111,7 @@
 .lw-worn li{ display:flex; align-items:center; justify-content:space-between; max-width:24em; min-height:var(--ds-bar-touch); border-bottom:var(--ds-line-width) solid var(--ds-line); }
 #appView .lw .lw-acts button.row-act[aria-pressed="true"]{ color:var(--kptu-primary-text); }
 /* [＋ 새 옷] 판: 폰·폴드는 공용 아래 판 그대로, PC(1100px~)는 오른쪽 아래 떠 있는 판. */
-@media (min-width:1100px){ :is(#lifeClothSheet,#lifeOutfitSheet).bottom-sheet{ inset:auto 24px 24px auto; border-radius:var(--ds-radius-box); } }
+@media (min-width:1100px){ :is(#lifeClothSheet,#lifeOutfitSheet,#lifeWornSheet).bottom-sheet{ inset:auto 24px 24px auto; border-radius:var(--ds-radius-box); } }
 .lw-form-head{ display:flex; align-items:center; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); }
 .lw-form-head b{ flex:1; font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); }
 .lw-form-head .primary{ order:1; }
@@ -227,6 +228,56 @@
 #appView .lw button.lo-pick:focus-visible{ outline:none; }
 .lo-pick:focus-visible .lw-pic{ outline:2px solid var(--kptu-primary); outline-offset:1px; }
 .lo-mine{ margin-bottom:0; }
+/* 입은 옷 달력과 그날 창(요청 5186번, life-wardrobe-shots.js, 설계 docs/design/wardrobe-shot.md). 달력은 늘 여섯 줄·같은 칸 높이(넘겨도 ‹ › 제자리). */
+.lc{ margin-top:var(--ds-gap-pane); border-top:var(--ds-line-width) solid var(--ds-line); }
+.lc-alone{ padding:0 var(--ds-gap-bar); }
+.lc-alone:empty{ display:none; }
+.lc-title{ flex:1; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.lc-grid{ --lo-bg:var(--kptu-surface-subtle); display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); grid-template-rows:auto repeat(6,var(--ds-wear-cal-row)); gap:2px; }
+#appView .lw button.lc-d{ display:block; width:100%; min-width:0; padding:0; color:var(--kptu-ink); font-size:var(--ds-text-meta); }
+.lc-cell{ position:relative; display:block; height:var(--ds-wear-cal-row); overflow:hidden; border-radius:var(--ds-radius-control); }
+#appView .lw button.lc-d:disabled{ color:var(--kptu-faint); }
+.lc-n{ position:absolute; left:3px; top:1px; z-index:1; line-height:1.3; }
+.lc-d:has(.lc-pic) .lc-n{ left:1px; padding:0 3px; border-radius:var(--ds-radius-control); background:color-mix(in srgb,var(--kptu-surface) 78%,transparent); }
+.lc-pic{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:var(--lo-bg); }
+.lc-pic .lo-flat,.has-worn .lc-pic .lo-flat{ height:100%; aspect-ratio:auto; }
+.lc-more{ position:absolute; right:1px; bottom:1px; z-index:1; min-width:1.4em; border-radius:var(--ds-tag-radius); background:var(--kptu-ink); color:var(--kptu-surface); font-style:normal; line-height:1.4; text-align:center; }
+.lc-dot{ position:absolute; right:4px; top:4px; z-index:1; width:.5em; height:.5em; border-radius:50%; background:var(--kptu-primary); box-shadow:0 0 0 1.5px var(--kptu-surface); } /* 옷을 아직 고르지 않은 기록 */
+@media (prefers-color-scheme:dark){ .lc-grid,.lc-pics{ --lo-bg:color-mix(in srgb,var(--kptu-ink) 68%,var(--kptu-surface)); } }
+#lifeWornSheet .bottom-sheet-head{ box-shadow:0 calc(var(--ds-gap-bar) * -1) 0 var(--kptu-surface); } /* 내려 볼 때 머리 위 틈으로 내용이 비치지 않게 */
+@media (min-width:1100px){ #lifeWornSheet.bottom-sheet{ max-height:calc(100dvh - 48px); } }
+.lc-date{ flex:1; min-width:0; }
+.lc-date input[type="date"]{ box-sizing:border-box; width:9.5em; height:var(--ds-compact-height); min-height:0; margin:0; font-size:var(--ds-text-row); }
+.lc-pics{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--ds-gap-bar); }
+#appView .lc-pics button.lc-pane{ display:block; width:100%; min-width:0; padding:0; }
+.lc-face{ position:relative; display:block; height:var(--ds-wear-pane); overflow:hidden; border-radius:var(--ds-radius-box); background:var(--lo-bg,var(--kptu-surface-subtle)); }
+.lc-pics:is([data-wide="photo"],[data-wide="draw"]){ grid-template-columns:minmax(0,1fr); }
+#appView .lc-pics[data-wide="photo"] > button.lc-draw,#appView .lc-pics[data-wide="draw"] > button.lc-pane:not(.lc-draw){ display:none; }
+.lc-strip{ display:flex; align-items:center; justify-content:center; gap:2px; color:var(--kptu-faint); }
+.lc-strip > :is(img,.lw-photo){ position:relative; inset:auto; flex:1 1 0; min-width:0; width:100%; height:100%; object-fit:cover; }
+.lc-pics[data-wide="photo"] .lc-strip :is(img){ object-fit:contain; }
+.lc-draw .lo-flat,.has-worn .lc-draw .lo-flat{ height:100%; aspect-ratio:auto; }
+.lc-say{ min-height:1.5em; margin:var(--ds-chip-row-gap) 0 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+#appView .lc-say button.row-act{ color:var(--kptu-primary-text); font-size:var(--ds-text-meta); }
+.lc-both{ display:flex; align-items:center; justify-content:space-between; gap:var(--ds-button-gap); min-height:var(--ds-bar-touch); font-size:var(--ds-text-meta); }
+#appView .lc-form [hidden][hidden][hidden]{ display:none; }
+.lc-names{ height:auto; min-height:1.3em; max-height:3.9em; }
+.lc-lw{ display:block; }
+.lc-acts{ gap:var(--ds-button-gap); }
+#appView .lw .lc-acts button.lc-del{ margin-left:auto; color:var(--kptu-danger); }
+.lo-now em.lc-ask{ color:var(--kptu-primary-text); }
+.lc-add .lw-pic{ box-sizing:border-box; background:none; border:var(--ds-line-width) dashed var(--kptu-border-strong); }
+.lc-add img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.lc-add b{ position:relative; color:var(--kptu-ink); font-size:var(--ds-text-title); font-weight:var(--ds-weight-medium); line-height:1; }
+.lc-add img + b{ padding:2px 5px; border-radius:var(--ds-radius-control); background:color-mix(in srgb,var(--kptu-surface) 78%,transparent); font-size:var(--ds-text-row); }
+.lc-new{ display:grid; grid-template-columns:3.6rem minmax(0,1fr) minmax(0,1fr) auto auto; align-items:center; gap:0 var(--ds-chip-row-gap); padding:0 0 var(--ds-gap-bar); }
+.lc-new > .lw-pic{ grid-row:1/3; width:3.6rem; }
+.lc-new > .lw-pic img{ width:100%; height:100%; object-fit:cover; }
+#appView .lc-new :is(input,select){ box-sizing:border-box; width:100%; min-width:0; height:var(--ds-compact-height); min-height:0; margin:0; padding:0 2px; border:0; border-bottom:var(--ds-line-width) solid var(--ds-line); border-radius:0; background:transparent; color:var(--kptu-ink); font-size:var(--ds-text-row); }
+#appView .lc-new input{ grid-column:2/5; }
+#appView .lc-new button.icon-btn{ grid-column:5; grid-row:1; }
+#appView .lc-new button[type="submit"]{ grid-column:4/6; grid-row:2; color:var(--kptu-primary-text); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
+.lc-new .lw-form-say{ grid-column:1/-1; min-height:0; }
 /* 옷 이름표(life-wardrobe-tip.js): 달력 말풍선과 같은 색. 그림 칸 안에 떠서 다른 자리를 바꾸지 않는다. */
 .lo-look,.lo-board{ position:relative; }
 /* 모양은 감싼 칸이, 누르기는 안쪽 공용 글자 단추가 맡는다. */

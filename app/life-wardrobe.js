@@ -4,16 +4,17 @@
 // - [자세히](요청 4749번): 같은 목록을 사진 옆 글(브랜드·색·사이즈·계절·특이사항)·상태·바로 적는 메모로. 보기 모양은 폴더 보기 설정에 서버 저장.
 // - 한 벌: 폰은 목록 자리에, PC는 오른쪽 칸. 노트 머리·본문 안내·'관련' 칸이 없다. 칸은 그 자리에서 고치면 화면부터, 서버는 뒤에서(quick-act, 실패하면 되돌림).
 // - 시트에서 가져오기(요청 4756번, 설계 docs/design/wardrobe-sheet.md): ⋯ [시트 연결]·[시트 다시 읽기]·[이을 옷 선택], 열 때 저절로. life-wardrobe-sheet.js.
-// - [코디 | 옷](요청 4756번, 설계 docs/design/wardrobe-outfit.md): 열면 [코디]부터(주소에 값 없음), [옷]은 주소에 cloth=all. [코디]는 오늘 코디 세 벌 + [바꿔 보기] + 내 코디. 내 코디 목록과 코디 판은 같은 목록·한 벌 틀을 쓴다. 코디만의 것은 life-wardrobe-outfit.js.
+// - [코디 | 옷](요청 4756번, 설계 docs/design/wardrobe-outfit.md): 열면 [코디]부터(주소에 값 없음), [옷]은 주소에 cloth=all. [코디]는 오늘 코디 세 벌 + [바꿔 보기] + 내 코디. 내 코디 목록과 코디 판은 같은 목록·한 벌 틀을 쓴다. 코디만의 것은 life-wardrobe-outfit.js, [＋ 입은 옷]과 입은 옷 달력(요청 5186번)은 life-wardrobe-shots.js.
 // - 지난 옷(요청 4851번, 설계 docs/design/wardrobe.md 12절): 팔았거나 준 옷의 보관함. [옷] 보기의 [지난 옷 n]으로 열고, 보내는 판·되돌리기는 지난 식물과 같은 life-past.js.
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → (코디에서 연 옷 →) 한 벌 → (지난 옷 →) 앞 화면, 한 겹씩. 기기 저장 없음(고른 종류·새 사진 미리보기는 화면 메모리).
 import {autoLink} from './video-embed.mjs';
-import {wardrobeFolder, wardrobeItems, kindChips, kindChoices, kindOf, drawingOf, drawingSrc, firstPhoto, shapeOf, SHAPE_PATHS, colorOfItem, colorCss, propNamed, SEASONS, wornDays, cleanWorn, agoText, parsePrice, priceText, wardrobeLook, wardrobeLookView, detailLine, CONDITION, CONDITIONS, FAVORITE, FIT, FITS, MEASURE_MEMO, measureNames, measureText, parseMeasure, PAST_CLOTH, PAST_NAMES, BOUGHT_DAY, BOUGHT_PRICE, CLOTH_PAST_PROPS, clothPastProps, clothProps, pastCloth, clothBackPatch, dealText, dealSum} from './note-wardrobe-model.mjs';
+import {isShot, wardrobeFolder, wardrobeItems, kindChips, kindChoices, kindOf, drawingOf, drawingSrc, firstPhoto, shapeOf, SHAPE_PATHS, colorOfItem, colorCss, propNamed, SEASONS, wornDays, cleanWorn, agoText, parsePrice, priceText, wardrobeLook, wardrobeLookView, detailLine, CONDITION, CONDITIONS, FAVORITE, FIT, FITS, MEASURE_MEMO, measureNames, measureText, parseMeasure, PAST_CLOTH, PAST_NAMES, BOUGHT_DAY, BOUGHT_PRICE, CLOTH_PAST_PROPS, clothPastProps, clothProps, pastCloth, clothBackPatch, dealText, dealSum} from './note-wardrobe-model.mjs';
 import {readWardrobe, createCloth, moveCloth, saveLook, ensureDetailProps, ensurePastCloth} from './life-wardrobe-data.js';
 import {createPastMover, openPastSheet} from './life-past.js';
 import {PAST_DAY, PAST_MEMO, PAST_PRICE, REASON, reasonCounts, reasonNames, sentPatch} from './life-past-model.mjs';
 import {createWardrobeSheet} from './life-wardrobe-sheet.js';
 import {createOutfits} from './life-wardrobe-outfit.js';
+import {createShots} from './life-wardrobe-shots.js';
 import {PICS, sheetFile} from './wardrobe-sheet-model.mjs';
 import {picMark, picTag} from './life-wardrobe-flat.js';
 import {outfitFolders, outfitOf, putWorn, restoreDay, wornBy} from './wardrobe-outfit-model.mjs';
@@ -95,7 +96,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       // 저장 안 된 메모가 남아 있는 옷은 기준(글·판)을 다시 읽기 전 것으로 둔다 — 새로 받은 판에 옛 기준 글을 붙이면 다른 기기가 고친 메모를 묻지 않고 덮는다.
       const was = new Map(S.notes.map(n => [n.id, n.updated_at]));
       for (const [id, l] of [...letters]) { if (stayed(`cloth:${id}:memo`) || isPending(`cloth:${id}:memo`)) l.at ??= was.get(id) ?? null; else letters.delete(id); }
-      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; reapplyStays(ofCloth); S.loaded = seq; // 이번에 새로 읽었다(시트 반영이 본다)
+      const old = S.notes; S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; reapplyStays(ofCloth); S.loaded = seq; shots.loaded(old); // 이번에 새로 읽었다(시트 반영이 본다)
     } catch {
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
       if (S.phase !== 'ready') { S.phase = 'fail'; draw(); return; }
@@ -126,7 +127,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   }
   function reset(scope = '') {
     S.scope = scope; S.find = ''; S.asked = null; S.tab = 'outfit'; S.phase = 'idle'; S.folders = []; S.notes = []; S.kind = null; S.past = false; S.reason = null; S.open = null; S.from = null; S.fresh = [];
-    pastLayer.sync(false); sheet.reset(); outfits.reset(); pick.stop(); for (const url of previews.values()) URL.revokeObjectURL(url);
+    pastLayer.sync(false); sheet.reset(); outfits.reset(); shots.reset(); pick.stop(); for (const url of previews.values()) URL.revokeObjectURL(url);
     previews.clear(); photos.clear(); lastPic.clear(); lost.clear(); dirty.clear(); lines.clear(); letters.clear(); dropStays(ofCloth);
   }
 
@@ -210,7 +211,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     }
     const tab = (key, label) => `<button type="button" class="ds-seg-btn" data-lw-tab="${key}" aria-pressed="${S.tab === key}">${label}</button>`;
     return `<div class="lw-head"><div class="ds-seg lw-tabs" role="group" aria-label="옷장 보기">${tab('outfit', '코디')}${tab('cloth', '옷')}</div><span class="lw-top-name"></span>`
-      + (worn && all ? '<span class="lw-add"></span>' : `${!worn && r && all ? `<button type="button" class="ds-chip lw-look" data-lw-look aria-pressed="${detailed()}">자세히</button>` : ''}<button type="button" class="row-act lw-add" data-lw-new>＋ 새 옷</button>`)
+      + (worn && (all || shots.any()) ? '<button type="button" class="row-act lw-add" data-lc-new>＋ 입은 옷</button>' : `${!worn && r && all ? `<button type="button" class="ds-chip lw-look" data-lw-look aria-pressed="${detailed()}">자세히</button>` : ''}<button type="button" class="row-act lw-add" data-lw-new>＋ 새 옷</button>`)
       + `<button type="button" class="icon-btn" data-lw-screen data-ctx="screen" aria-label="옷장 메뉴" aria-haspopup="true" aria-expanded="false"><span class="more-dots" aria-hidden="true">⋯</span></button></div>${kinds}`;
   }
   const pickable = rows => rows.filter(x => !hidden(x.note)).map(x => x.note.id);
@@ -233,8 +234,9 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const back = held?.matches('[data-lw-reason]') ? `[data-lw-reason="${CSS.escape(held.dataset.lwReason)}"]` : held?.matches('[data-lw-tab]') ? `[data-lw-tab="${held.dataset.lwTab}"]` : held?.matches('[data-lw-look]') ? '[data-lw-look]' : held?.matches('[data-lw-cond]') ? `[data-lw-card="${CSS.escape(held.closest('[data-lw-card]').dataset.lwCard)}"] [data-lw-cond="${CSS.escape(held.dataset.lwCond)}"]` : held?.matches('[data-lw-open]') ? `[data-lw-open="${CSS.escape(held.dataset.lwOpen)}"]` : held ? `[data-lw-kind="${CSS.escape(held.dataset.lwKind)}"]` : '';
     const body = rows.length ? `<div class="${detailed() || inPast() ? 'lw-rows' : 'lw-grid'}" role="group" aria-label="${S.tab === 'outfit' ? '코디' : inPast() ? PAST_CLOTH : '옷'} ${rows.length}벌">${rows.map(detailed() || inPast() ? rowHtml : cardHtml).join('')}</div>`
       : finding() && clothCount() + (inPast() ? listOf(true).length : 0) ? emptyHtml(S.tab === 'outfit' ? '찾는 코디가 없어요' : '찾는 옷이 없어요') : inPast() ? emptyHtml(`${PAST_CLOTH} 없음`) : S.tab === 'outfit' && clothCount() ? emptyHtml(EMPTY_OUTFIT, {hint: EMPTY_OUTFIT_HINT}) : emptyHtml(clothCount() ? '이 종류의 옷 없음' : EMPTY, {hint: clothCount() ? '' : EMPTY_HINT});
-    drawing = true; list.innerHTML = headHtml(rows) + (S.tab === 'outfit' && clothCount() && !finding() ? '<div data-lo-place></div>' : '') + body; drawing = false;
+    drawing = true; list.innerHTML = headHtml(rows) + (S.tab === 'outfit' && (clothCount() || shots.any()) && !finding() ? `${clothCount() ? '<div data-lo-place></div>' : ''}<div class="lc-alone" data-lc-alone></div>` : '') + body; drawing = false;
     const home = list.querySelector('[data-lo-place]'); if (home) outfits.place(home, inHome);
+    shots.place(list.querySelector('[data-lc-place]') || list.querySelector('[data-lc-alone]'));
     const chipBox = list.querySelector('.lw-chips'); if (chipBox) chipBox.scrollLeft = chipsAt;
     fillPhotos(list);
     for (const slot of list.querySelectorAll('[data-lo-card]')) slot.replaceChildren(outfits.card(noteOf(slot.dataset.loCard)));
@@ -387,6 +389,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   function show(id, {focus = true, from = null, stay = false, landed = ''} = {}) {
     const note = noteOf(id); if (!note) return;
     if (hidden(note)) { draw(); lock.askNotes(); return; }
+    if (isShot(note)) { if (S.open) shut(); seat('outfit'); setPlace(); draw(); shots.open(id); return; } // 입은 옷 기록은 한 벌 칸이 아니라 그날 창으로
     if (!S.open) scrollAt = window.scrollY;
     if (!from && !stay) { const past = !!pastNow(note); if (past !== S.past) { S.past = past; S.reason = null; if (!past || landed !== 'asked') pastLayer.sync(past, {adoptOnly: !!landed}); } } // 여기서 연 지난 옷은 보관함 위에 열려 뒤로가기 = 지난 옷 → 옷장
     S.from = from; if (!from) { if (!stay) S.tab = isOutfit(note) ? 'outfit' : 'cloth'; if (inner.isOpen) inner.close(); }
@@ -564,11 +567,11 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (quiet && quiet()) return;
     notify(`${label} 입음${on ? '' : ' 뺌'} · ${noteLineTitle(note)}${worn && ids.length ? ` · 옷 ${ids.filter(noteOf).length}벌` : ''}`, {undo: async () => { if (worn) setOutfitWorn(id, day, !on, ids); else setWorn(id, day, !on); undone?.(); return true; }});
   }
-  // 입은 날: 달력(날짜를 누르면 넣고 뺌, 앞날은 못 누름)과 목록(새 날 먼저)을 함께.
+  // 입은 날: 달력(날짜를 누르면 넣고 뺌, 앞날은 못 누름)과 목록(새 날 먼저)을 함께. 달력은 늘 여섯 줄(monthCells)이라 달을 넘겨도 ‹ › 가 제자리(요청 5186번).
   function wornHtml(worn, today) {
     const month = S.month || monthOf(worn[0] || today), cells = monthCells(month, new Set(worn), today), names = '일월화수목금토';
     const nav = (step, label, off) => `<button type="button" class="icon-btn" data-lw-month="${step}" aria-label="${label}"${off ? ' disabled' : ''}>${step < 0 ? '‹' : '›'}</button>`;
-    return `<p class="lw-sec">입은 날</p><div class="lw-cal-head">${nav(-1, '앞 달')}<span>${monthLabel(month)}</span>${nav(1, '다음 달', month >= monthOf(today))}</div>`
+    return `<p class="lw-sec">입은 날</p><div class="lw-cal-head">${nav(-1, '앞 달')}<span class="lw-cal-month">${monthLabel(month)}</span>${nav(1, '다음 달', month >= monthOf(today))}</div>`
       + `<div class="lw-cal" role="group" aria-label="${monthLabel(month)} 입은 날">${cells.slice(0, 7).map(c => `<span class="lw-cal-w" aria-hidden="true">${names[new Date(c.day + 'T00:00:00Z').getUTCDay()]}</span>`).join('')}`
       + cells.map(c => c.inMonth ? `<button type="button" class="row-act lw-cal-d${c.today ? ' ds-today ds-today-sm' : ''}${c.done ? ' ds-day-sel' : ''}" data-lw-day="${c.day}" aria-pressed="${c.done}" aria-label="${esc(dateLabel(c.day, {today}))} 입음"${c.future ? ' disabled' : ''}><span class="ds-day-num${c.today ? ' ds-today-num' : ''}">${+c.day.slice(8)}</span></button>` : '<span></span>').join('') + '</div>'
       + (worn.length ? `<ul class="lw-worn">${worn.map(d => `<li><span>${esc(dateLabel(d, {today}))}</span><button type="button" class="row-act" data-lw-day-off="${d}" aria-label="${esc(dateLabel(d, {today}))} 빼기">빼기</button></li>`).join('')}</ul>` : '');
@@ -603,6 +606,16 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   const outfits = createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf, propsOf, noteOf, hidden, gone: note => !!pastNow(note), inLine, patchNote, merge, takeFolders, picHtml, fillPhotos, openCloth: id => show(id, {from: S.open, stay: true}),
     wear: (id, on, opts) => toggleWorn(id, todayKey(), opts), remove, redraw: () => { if (here()) draw(); }});
 
+  // ---------- 입은 옷 사진 기록과 달력(life-wardrobe-shots.js) ----------
+  // 사진에서 찾은 새 옷 하나: [＋ 새 옷]과 같은 길(종류 폴더 안 노트 + 옷 사진)로 넣고 옷 id를 돌려준다. 그사이 다른 사람으로 바뀌었으면 null.
+  async function addCloth({name, kind, color, file}) {
+    const scope = ownerScope(rt), got = await createCloth(S.folders, {name, kind, values: defs => { const p = propNamed(defs, '색', 'select'), o = color && (p?.options || []).find(x => x.name === color); return o ? setValue(null, p.id, o.id) : null; }}, rt);
+    if (scope !== ownerScope(rt)) return null;
+    takeFolders(got.folders); S.notes = [got.note, ...S.notes]; S.fresh = [got.note.id, ...S.fresh]; if (file) setPhoto(got.note.id, file); else if (here()) draw(); return got.note.id;
+  }
+  const shots = createShots({rt, S, list, root, noteOf, hidden, inLine, patchNote: (id, fn) => { patchNote(id, fn); shots.paint(); }, takeFolders, picHtml, fillPhotos, propsOf, folderOf, setWorn, toggleWorn, remove, addCloth, openOutfit: id => show(id), kit: outfits.kit, redraw: () => { if (here()) draw(); }, here,
+    preview: (id, file) => { dropPreview(id); previews.set(id, URL.createObjectURL(file)); }});
+
   // ---------- 사진 ----------
   let photoFor = null;
   const askPhoto = id => { photoFor = id; filePick.value = ''; filePick.click(); };
@@ -626,14 +639,14 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   // ---------- 지우기 ----------
   async function remove(ids) {
     const gone = ids.filter(noteOf); if (!gone.length) return;
-    const before = S.notes, what = isOutfit(noteOf(gone[0])) ? '코디' : '옷'; pick.stop(); if (gone.includes(S.open)) { S.notes = S.notes.filter(n => !gone.includes(n.id)); shut(); } else { S.notes = S.notes.filter(n => !gone.includes(n.id)); draw(); }
+    const before = S.notes, shot = isShot(noteOf(gone[0])), what = shot ? '입은 옷' : isOutfit(noteOf(gone[0])) ? '코디' : '옷'; pick.stop(); if (gone.includes(S.open)) { S.notes = S.notes.filter(n => !gone.includes(n.id)); shut(); } else { S.notes = S.notes.filter(n => !gone.includes(n.id)); draw(); }
     await Promise.all(gone.map(id => lines.get(id)));
-    const result = await trashSubnotes(gone, {rt, text: n => `${what} ${n}벌을 휴지통으로 옮겼어요.`}).catch(() => ({status: 'failed', ids: []}));
+    const result = await trashSubnotes(gone, {rt, text: n => (shot ? `입은 옷 기록${n > 1 ? ` ${n}개` : ''}을 휴지통으로 옮겼어요.`.replace('개을', '개를') : `${what} ${n}벌을 휴지통으로 옮겼어요.`)}).catch(() => ({status: 'failed', ids: []}));
     const left = gone.filter(id => !result.ids.some(x => x.toLowerCase() === id.toLowerCase()));
     if (result.status !== 'stale') void sheet.dropped(before.filter(n => gone.includes(n.id) && !left.includes(n.id)));
     if (!left.length || result.status === 'stale') return;
     S.notes = before.filter(n => left.includes(n.id) || S.notes.some(m => m.id === n.id)); if (here()) draw();
-    notify(result.message || `${what === '옷' ? '옷을' : '코디를'} 삭제하지 못했어요. 다시 시도해 주세요.`, {error: true, record: false});
+    notify(result.message || `${what === '코디' ? '코디를' : `${what}을`} 삭제하지 못했어요. 다시 시도해 주세요.`, {error: true, record: false});
   }
 
   // ---------- 메뉴 ----------
@@ -738,6 +751,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (b.matches('[data-lw-retry]')) { void load(); return; }
     if (b.dataset.lwTab) { setTab(b.dataset.lwTab); return; }
     if (b.matches('[data-lw-new]')) { openNew(b); return; }
+    if (b.matches('[data-lc-new]')) { shots.openNew(b); return; }
     if (outfits.homeClick(b, e)) return;
     if (b.matches('[data-lw-screen]')) { screenMenu(b); return; }
     if (b.matches('[data-lw-look]')) { setLook(detailed() ? 'grid' : 'detail'); return; }

@@ -811,6 +811,7 @@ function observers() {
   return views;
 }
 const RETRY_GAP_MS = 3000;
+export const URL_SHOW_MS = 20000;
 // PHOTO-크게보기빨리(2026-10-30 명진 결정 "둘다 넣어"): 크게 보기를 누른 순간 먼저 띄울 작은 그림(요청 없음).
 // ① 화면에 이미 떠 있는 같은 사진 칸(격자·날짜 칸; 크게 보기 안은 빼고) ② 대기열 메모리의 작은 그림 주소. 둘 다 없으면 null(부르는 쪽이 폰 보관 사본을 찾는다).
 export function shownSmallSrc(id, rt = window.KPTURuntime, doc = globalThis.document) {
@@ -905,9 +906,16 @@ export function odPhotoElement(item, size, {label = '', rt = window.KPTURuntime,
     img.onerror = () => { img.onload = img.onerror = null; URL.revokeObjectURL(local); forgetPhotoBlob(box); img.removeAttribute('src'); if (url) l.bad(item.id, size, url); else if (keep) keepStore().remove(keep.owner, item.id); else if (big) heldLarge.delete(item.id); busy = false; failed('img-blob'); };
     img.src = local;
   }
+  // 주소로 띄우는 그림도 끝이 있다: URL_SHOW_MS 안에 안 뜨면(답 없이 멈춤 — 작은 미리보기가 늘어난 채 남음) 실패로 치고 그 사진만 한 장씩 받는 길로.
+  // 주소와 처리기를 떼므로 뒤늦게 온 답은 새 그림을 덮지 않는다.
   function showUrl(url) {
-    img.onload = () => { img.onload = img.onerror = null; holdPhotoMaker(box, () => odShownBlob(rt, item.id, size, url)); shown(); };
-    img.onerror = () => { img.onload = img.onerror = null; forgetPhotoBlob(box); img.removeAttribute('src'); l.bad(item.id, size, url); busy = false; failed('img-url'); };
+    let timer = 0;
+    const end = () => { clearTimeout(timer); img.onload = img.onerror = null; };
+    const drop = why => { end(); forgetPhotoBlob(box); img.removeAttribute('src'); l.bad(item.id, size, url); busy = false; failed(why); };
+    img.onload = () => { end(); holdPhotoMaker(box, () => odShownBlob(rt, item.id, size, url)); shown(); };
+    img.onerror = () => drop('img-url');
+    // 이미 닫힌 칸(크게 보기를 닫음)은 다시 받지 않는다.
+    timer = setTimeout(() => { if (box.isConnected) drop('img-slow'); else { end(); img.removeAttribute('src'); busy = false; box.dataset.state = 'idle'; } }, URL_SHOW_MS);
     img.src = url;
   }
   function fromLoader(keep, force = false) {
@@ -984,6 +992,23 @@ export async function addStar({source, key, day}, rt = window.KPTURuntime) {
 export async function removeStar({source, key}, rt = window.KPTURuntime) {
   if (!STAR_SOURCES.includes(source) || !key) throw new Error('별표를 풀 사진을 확인해 주세요.');
   await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.${source}&item_key=eq.${encode(key)}`, {method: 'DELETE', prefer: 'return=representation'});
+}
+// DIARY-날짜바꾸기(요청 5190): 하루 기록에 올린 사진의 별표는 그 하루 기록의 날짜로 달마다 읽는다(readStars) → 기록이 다른 달로 가면 별표 날짜도 옮긴다.
+// 표에 고치기 권한이 없어(넣기·지우기만) 지우고 새 날짜로 넣는다. 넣지 못하면 한 번 더, 그래도 안 되면 옛 날짜로라도 남긴다. 던지지 않는다. 답: 모두 옮겼는가.
+export async function moveUploadStars(keys, day, rt = window.KPTURuntime) {
+  if (!keys.length) return true;
+  let ok = true;
+  try {
+    const rows = await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.upload&item_key=in.(${keys.map(encode).join(',')})&select=source,item_key,taken_day`, {singleFlight: false});
+    for (const row of rows) {
+      if (row.taken_day === day) continue;
+      const star = {source: 'upload', key: row.item_key, day};
+      await removeStar(star, rt);
+      await addStar(star, rt).catch(() => addStar(star, rt)).catch(() => { ok = false; return addStar({...star, day: row.taken_day}, rt); });
+    }
+  } catch { ok = false; }
+  warm.stars.clear();
+  return ok;
 }
 // 별표 켜기·끄기(하루 기록·돌아보기 크게 보기 공용). targets = [{source, key, day}]. set(starKey 모음)을 먼저 바꾸고 paint()한 뒤 서버에 저장한다.
 // 하나라도 저장하지 못하면 화면과 서버를 누르기 전으로 되돌리고 false. 저장됐으면 'kptu:stars-changed'로 다른 화면이 이미 읽어 둔 별표를 맞춘다.

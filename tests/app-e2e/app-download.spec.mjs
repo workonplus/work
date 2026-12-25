@@ -38,14 +38,14 @@ const login=page=>page.goto(`${testOrigin}/app/login/`);
 
 test.describe('안드로이드 폰 브라우저',()=>{
   test.use({userAgent:ANDROID,viewport:{width:412,height:900}});
-  test('로그인 화면: [안드로이드 앱 내려받기] = 최신 APK, 아래 설치 안내 한 줄',async({page})=>{
+  test('로그인 화면: [안드로이드 앱 다운로드] = 최신 APK, 아래 설치 안내 한 줄',async({page})=>{
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const seen=await phoneAppJson(page);
     await login(page);
     const link=page.locator('[data-login-app-link]');
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute('href',APK);
-    await expect(link).toHaveText('안드로이드 앱 내려받기 (0.5.10)');
+    await expect(link).toHaveText('안드로이드 앱 다운로드 (0.5.10)');
     await expect(page.locator('[data-login-app-hint]')).toHaveText("받은 뒤 '알 수 없는 앱 설치 허용'을 한 번 켜야 해요");
     expect(seen.length).toBe(1);
     // BASKET-노조플러스업로드: 폰에서는 안드로이드 줄이 위, 그 아래 윈도우 PC 안내 한 줄(내려받기 버튼 없음).
@@ -60,10 +60,10 @@ test.describe('안드로이드 폰 브라우저',()=>{
   test('로그인 화면: 배포 파일이 없으면 폰 앱 릴리스 목록으로',async({page})=>{
     await phoneAppJson(page,{missing:true});
     await login(page);
-    await expect(page.locator('[data-login-app-link]')).toHaveText('안드로이드 앱 내려받기');
+    await expect(page.locator('[data-login-app-link]')).toHaveText('안드로이드 앱 다운로드');
     await expect(page.locator('[data-login-app-link]')).toHaveAttribute('href',LIST);
   });
-  test('로그인 뒤 [메뉴] 창 아래 계정 줄: 앱 내려받기 한 줄, 누르면 단추 하나뿐인 안내 창(탭·단계 없음, 요청 4140)',async({page})=>{
+  test('로그인 뒤 [메뉴] 창 아래 계정 줄: 앱 다운로드 한 줄, 누르면 단추 하나뿐인 안내 창(탭·단계 없음, 요청 4140)',async({page})=>{
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await phoneAppJson(page);
     await openHome(page);
@@ -71,11 +71,11 @@ test.describe('안드로이드 폰 브라우저',()=>{
     const row=page.locator('#mobileAccountGroup [data-app-download]');
     await expect(row).toHaveCount(1);
     await expect(row).toBeVisible();
-    await expect(row).toHaveText('앱 내려받기');
+    await expect(row).toHaveText('앱 다운로드');
     await expect(page.locator('[data-app-install]')).toHaveCount(0);
     // 계정 줄 순서(S68-36 → UIU3 요청 3638 ① B → MENU-폰막대②): 내 프로필 · 설정 · 업데이트 · 앱 내려받기
     const names=await page.locator('#mobileAccountGroup .account-action').evaluateAll(list=>list.map(el=>(el.querySelector('.account-action-name')||el).textContent.trim()));
-    expect(names.slice(0,5)).toEqual(['내 프로필','설정','업데이트','앱 내려받기']);
+    expect(names.slice(0,5)).toEqual(['내 프로필','설정','업데이트','앱 다운로드']);
     await page.waitForTimeout(400);
     await shot(page,'412-2-menu');
     await row.click();
@@ -83,7 +83,7 @@ test.describe('안드로이드 폰 브라우저',()=>{
     await expect(modal).toBeVisible();
     const link=modal.locator('[data-adg-android]');
     await expect(link).toHaveAttribute('href',APK);
-    await expect(link).toHaveText('안드로이드 앱 내려받기 (0.5.10)');
+    await expect(link).toHaveText('안드로이드 앱 다운로드 (0.5.10)');
     await expect(modal.locator('[role="tab"], ol, li')).toHaveCount(0);
     await expect(modal.locator('[data-adg-install],[data-adg-pc]')).toHaveCount(0);
     expect(errors).toEqual([]);
@@ -92,7 +92,7 @@ test.describe('안드로이드 폰 브라우저',()=>{
 
 test.describe('폰 앱 안',()=>{
   test.use({userAgent:APP,viewport:{width:412,height:900}});
-  test('로그인 화면·메뉴 어디에도 내려받기가 없다(앱이 스스로 업데이트)',async({page})=>{
+  test('로그인 화면·메뉴 어디에도 다운로드가 없다(앱이 스스로 업데이트)',async({page})=>{
     await phoneAppJson(page);
     await login(page);
     await expect(page.locator('[data-login-app]')).toBeHidden();
@@ -107,7 +107,7 @@ test.describe('폰 앱 안',()=>{
 
 test.describe('설치한 창(standalone) 안',()=>{
   test.use({userAgent:PC,viewport:{width:1280,height:900}});
-  test('PC 계정 메뉴에 앱 내려받기·앱 설치 줄이 없다(요청 4140)',async({page})=>{
+  test('PC 계정 메뉴에 앱 다운로드·앱 설치 줄이 없다(요청 4140)',async({page})=>{
     await page.addInitScript(()=>{const real=window.matchMedia.bind(window);window.matchMedia=q=>/display-mode:\s*standalone/.test(q)?{matches:true,media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){},onchange:null,dispatchEvent(){return false}}:real(q)});
     await phoneAppJson(page);await pcAppJson(page);
     await openHome(page);
@@ -158,14 +158,14 @@ for(const width of [840,1280])test.describe(`PC·폴드 펼침 ${width}`,()=>{
     await expect(page.locator('[data-login-pc-link]')).toHaveText('WORK ON+ 파일 올리기 내려받기');
     await expect(page.locator('[data-login-pc-link]')).toHaveAttribute('href',PC_LIST);
   });
-  test('계정 메뉴: 앱 내려받기 한 줄 → 안내 창 [PC에 앱 설치] 단추 하나 + 파일 올리기 작은 링크(요청 4140)',async({page})=>{
+  test('계정 메뉴: 앱 다운로드 한 줄 → 안내 창 [PC에 앱 설치] 단추 하나 + 파일 올리기 작은 링크(요청 4140)',async({page})=>{
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await noRealPrompt(page);await phoneAppJson(page);const seen=await pcAppJson(page);
     await openHome(page);
     await accountButton(page).click();
     const row=page.locator('#sidebarAccountPanel [data-app-download]');
     await expect(row).toHaveCount(1);
-    await expect(row).toHaveText('앱 내려받기');
+    await expect(row).toHaveText('앱 다운로드');
     await expect(page.locator('#sidebarAccountPanel [data-app-install]')).toHaveCount(0);
     expect(seen.length).toBe(0); // 메뉴를 그릴 때는 받을 파일 정보를 읽지 않는다(창을 열 때만)
     await shot(page,`${width}-2-account`);

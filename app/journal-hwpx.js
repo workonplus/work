@@ -43,6 +43,7 @@
 //   (data-hwpx-requests-slot)만 두고 그리기는 journal.js가 [주간 정리]와 같은 부품·같은 자료로 한다(onRequestsSlot). 3) 줄(draft.discuss)은
 //   2) 줄처럼 읽은 그대로 다시 실어 보내고, 한글 파일 2) 아래에 '3) 상집 논의 요청' 작은 제목 + 줄(없으면 빈 칸)로 넣는다.
 // - 이 상자 하나만 이 모듈이 그린다(journal.js는 자리만 주고 주·자료가 바뀌면 알려 줌). 브라우저 저장소에 아무것도 두지 않는다.
+import {MENU_WORDS} from './menu-words.mjs';
 import {selectMyOrganizations} from './my-organizations.js';
 import {waitHtml, waitInlineHtml, emptyEl} from './wait-state.js'; // UI-기다림표시통일 2차
 import {loadDisputeState} from './org-dispute-stage.js';
@@ -262,9 +263,9 @@ export function mountWeeklyHwpx(host, {getWeek, onCarry, onMemory, onDraft, onFl
     const g = el('span', 'weekly-file-glyph', glyph); g.setAttribute('aria-hidden', 'true');
     b.append(g, el('span', 'weekly-file-act-t', label)); return b;
   };
-  const draftGet = act('⤓', '내려받기', 'hwpxDraftGet', word('주간 보고 초안 한글 파일 내려받기'));
+  const draftGet = act('⤓', MENU_WORDS.download, 'hwpxDraftGet', word('주간 보고 초안 한글 파일 다운로드'));
   const finalPick = putUploadLabel(button('', 'hwpxFinalPick', 'row-act weekly-file-act'), '업로드'); finalPick.setAttribute('aria-label', '수정본 업로드');
-  const finalGet = act('⤓', '내려받기', 'hwpxFinalGet', '수정본 내려받기');
+  const finalGet = act('⤓', MENU_WORDS.download, 'hwpxFinalGet', '수정본 다운로드');
   const finalSwap = act('⇄', '바꾸기', 'hwpxFinalSwap', '수정본 바꾸기');
   const draftSub = el('span', 'weekly-file-sub'); draftSub.dataset.weeklyFileSub = 'draft';
   const finalSub = el('span', 'weekly-file-sub'); finalSub.dataset.weeklyFileSub = 'final';
@@ -563,7 +564,7 @@ export function mountWeeklyHwpx(host, {getWeek, onCarry, onMemory, onDraft, onFl
       const {bytes, info} = await drive.openHwpFromDrive({kind:'library', document:{id:c.document_id}}, {rt});
       const name = c.final.file_name || `주간보고_수정본.${info.format}`;
       download(bytes, name, info.format === 'hwpx' ? HWPX_TYPE : HWP_TYPE);
-      say(`"${name}"을(를) 내려받았어요.`, 'ok');
+      say(`"${name}"을(를) 다운로드했어요.`, 'ok');
     } catch (error) { say(error?.kind ? error.message : '수정본을 받지 못했어요. 잠시 뒤 다시 해 주세요.', 'error'); }
     finally { finalBusy = false; paintConfirm(); }
   }
@@ -1331,7 +1332,7 @@ export function mountWeeklyHwpx(host, {getWeek, onCarry, onMemory, onDraft, onFl
       download(f.bytes, f.name, f.type);
       const c = weekConfirmed();
       if (c?.final) {
-        say(`"${f.name}"을(를) 내려받았어요. 이번 주 최종본은 업로드한 수정본 그대로예요.${fellNote(f)}${b.docNote ? ` ${b.docNote}` : ''}`, f.fell ? 'error' : 'ok');
+        say(`"${f.name}"을(를) 다운로드했어요. 이번 주 최종본은 업로드한 수정본 그대로예요.${fellNote(f)}${b.docNote ? ` ${b.docNote}` : ''}`, f.fell ? 'error' : 'ok');
         void recordIssued(s, b.bytes); return;
       }
       const {drive} = await lazy();
@@ -1342,7 +1343,7 @@ export function mountWeeklyHwpx(host, {getWeek, onCarry, onMemory, onDraft, onFl
       const ok = result.kind === 'created' || result.kind === 'replaced';
       if (ok) toWeeklyFolder(result.document?.id ?? prev, target);
       state.saved = result;
-      say(ok ? `"${f.name}"을(를) 내려받았어요. 다음 주 바탕으로 업무 자료에도 저장했어요.${fellNote(f)}${b.docNote ? ` ${b.docNote}` : ''}` : `"${f.name}"을(를) 내려받았어요. 업무 자료에는 저장하지 못했어요 — ${result.message}${fellNote(f)}`, ok && !f.fell ? 'ok' : 'error');
+      say(ok ? `"${f.name}"을(를) 다운로드했어요. 다음 주 바탕으로 업무 자료에도 저장했어요.${fellNote(f)}${b.docNote ? ` ${b.docNote}` : ''}` : `"${f.name}"을(를) 다운로드했어요. 업무 자료에는 저장하지 못했어요 — ${result.message}${fellNote(f)}`, ok && !f.fell ? 'ok' : 'error');
       if (ok && s.store) {
         s.store.confirmed = {document_id:String(result.document?.id ?? prev), at:new Date().toISOString()};
         // ORG-기록하나로 O-6(설계 2-8): 개인본 저장에 성공한 직후 한 번, 이 파일을 만든 창 결과를 사진으로. 실패해도 파일은 그대로(그 주는 창 규칙으로 보임).

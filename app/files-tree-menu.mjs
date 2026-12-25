@@ -18,9 +18,10 @@
 export const TREE_MENU_LABEL = Object.freeze({
   goto: GOTO_FOLDER_LABEL, select: '선택', open: '열기', only: FOLDER_ROW_LABEL.open, mkdir: FOLDER_ROW_LABEL.newFolder, upload: '업로드', copy: '복사', move: FOLDER_ROW_LABEL.move, tocloud: '클라우드에 복사',
   rename: FOLDER_ROW_LABEL.rename, color: FOLDER_ROW_LABEL.color, up: '위로', down: '아래로', star: '별표', unstar: '별표 빼기', trash: FOLDER_ROW_LABEL.delete,
-  tolib: '업무 자료로 보내기', libview: '업무 자료에서 보기', pin: '위에 고정', unpin: '고정 풀기', path: '경로 복사', zip: '여러 개 내려받기',
-  ext: '새 창에서 열기', pcopen: '이 PC에서 열기', reveal: '탐색기에서 위치', save: '내려받기', share: '공유'
+  tolib: '업무 자료로 보내기', libview: '업무 자료에서 보기', pin: '위에 고정', unpin: '고정 풀기', path: '경로 복사', zip: MENU_WORDS.downloadMany,
+  ext: '새 창에서 열기', pcopen: '이 PC에서 열기', reveal: '탐색기에서 위치', save: MENU_WORDS.download, share: '공유'
 });
+import {MENU_WORDS} from './menu-words.mjs';
 import {GOTO_FOLDER_LABEL} from './goto-folder.mjs';
 // V91-MU1 ③: 폴더 줄 ⋯ 한 표(열기·새 폴더·이름 바꾸기·폴더로 옮기기…·색 선택… — 삭제). 폴더 줄은 이 표 순서, 파일 줄은 아래 세 묶음 그대로.
 import {folderRowItems, FOLDER_ROW_LABEL} from './folder-row-menu.mjs';
