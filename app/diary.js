@@ -134,7 +134,7 @@ function habitLine(day) {
 // 전체 기능 작업공간([그날 줄] 탭과 같은 조건)에서만 읽는 모듈(mind-day.js)을 받는다. 적은 것이 없으면 제목도 자리도 없다. 잠금 판정은 mind-day.js.
 // 아직 받지 못한 날은 아래 단추 줄을 잠깐 비워 두었다가 함께 보인다(단추가 밀려 내려가지 않게). MIND_WAIT_MS를 넘기면 줄 없이 보이고, 뒤늦은 답은 다음에 그릴 때 쓴다.
 const MIND_WAIT_MS = 4000;
-let mindDay = null, mindShown = []; // 읽는 모듈(처음 쓸 때 받음), 지금 보이는 줄
+let mindDay = null, mindTurn = 0, mindShown = []; // 읽는 모듈(처음 쓸 때 받음), 지금 보이는 줄
 const mindMod = () => import('./mind-day.js').then(m => (mindDay = m));
 const mindSlotHtml = () => (linesAllowed() ? '<div class="diary-mind" data-diary-mind></div>' : '');
 function drawMind(slot, lines) {
@@ -146,13 +146,21 @@ function paintMind(slot, day) {
   if (!slot) return;
   const held = mindDay?.heldLines(day, rt) ?? null, here = () => slot.isConnected && selected === day;
   if (held) drawMind(slot, held); else slot.setAttribute('data-diary-mind-wait', '');
-  const late = held ? 0 : setTimeout(() => slot.removeAttribute('data-diary-mind-wait'), MIND_WAIT_MS);
+  const late = held ? 0 : setTimeout(() => slot.removeAttribute('data-diary-mind-wait'), MIND_WAIT_MS), turn = ++mindTurn;
   void mindMod().then(m => m.readLines(day, rt)).then(got => got.lines, () => []).then(lines => {
     clearTimeout(late);
-    if (!here() || (!held && !slot.hasAttribute('data-diary-mind-wait'))) return;
+    if (turn !== mindTurn || !here() || (!held && !slot.hasAttribute('data-diary-mind-wait'))) return;
     drawMind(slot, lines); slot.removeAttribute('data-diary-mind-wait');
   });
 }
+// 마음챙김에서 저장하고 바로 돌아오면 저장 답이 늦게 온다: 받아 둔 옛 줄을 이미 그렸으니, 저장이 끝났다는 알림에 보이는 날만 다시 읽어 맞춘다(그린 줄은 그대로 두고 바뀐 것만).
+window.addEventListener('kptu:mind-rows', () => {
+  const slot = detail.querySelector('[data-diary-mind]'), day = selected;
+  if (!slot || !detail.getClientRects().length) return; // 다른 화면에 있으면 돌아올 때 새로 읽는다
+  const turn = ++mindTurn;
+  void mindMod().then(m => m.readLines(day, rt)).then(got => { if (turn !== mindTurn || got.failed || !slot.isConnected || selected !== day) return; drawMind(slot, got.lines); slot.removeAttribute('data-diary-mind-wait'); }, () => {});
+  dayLines.refreshMind();
+});
 // 잠기면 그려 둔 줄을 걷는다(풀고 돌아오면 그날 상세를 다시 그리며 읽는다).
 window.addEventListener('kptu:feature-lock-changed', () => { if (!mindDay?.mindShut()) return; const slot = detail.querySelector('[data-diary-mind]'); if (slot) drawMind(slot, []); dayLines.shutMind(); });
 const habitSlotHtml = day => { const text = habitLine(day); return `<p class="diary-habit" data-diary-habit${text ? '' : ' hidden'}>${esc(text)}</p>`; };
