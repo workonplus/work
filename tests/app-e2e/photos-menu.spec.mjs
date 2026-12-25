@@ -3,6 +3,7 @@ import { srcPick, openSrcMenu, openHeadMenu, sizeBtn } from './helpers/photo-hea
 import { openHome } from './helpers/home-entry.mjs';
 import { installViewPrefsServer } from './helpers/view-prefs-server.mjs';
 import { holdCell } from './helpers/photo-hold.mjs';
+import { phonePhotosFixture, openPhotos as openPhonePhotos, ANDROID } from './helpers/phone-photos-fixture.mjs';
 // PHOTO-사진메뉴(docs/design/photo-menu.md): '사진' 메뉴 = 원드라이브 사진·동영상 최신순 격자(서버 library 쪽 읽기)·날짜 머리줄·[달력](days)·[휴지통](trash-*)·
 // 거르기(전체·★·동영상·스크린샷, view_prefs.photo_view)·크게 보기(일기와 같은 부품)·길게 눌러 여러 장 고르기·설정 창(일기와 같은 부품, 이 화면 안에서).
 // 지어낸 Supabase: onedrive-photos(Edge)·app_diary_stars·프로필 view_prefs. 시계는 2026-10-06 KST.
@@ -124,7 +125,7 @@ for (const width of [390, 1280]) {
     await expect(viewer.locator('[data-diary-viewer-count]')).toHaveText('1 / 7');
     await expect(viewer.locator('.diary-viewer-actions button:not([hidden])')).toHaveText(['별표', '공유▾', '삭제', '메뉴']); // S49-34 PHOTO-아래줄정돈: 다섯 칸까지(이 흉내는 앱이 아니라 [편집 ▾] 없음)
     await viewer.locator('[data-strip-act="more"]').click(); await page.locator('#photoBarMenu').getByRole('button', { name: '정보', exact: true }).click();
-    await expect(viewer.locator('[data-strip-original]')).toHaveText('⤓ 원본 받기');
+    await expect(viewer.locator('[data-strip-original]')).toHaveText('⤓ 원본 다운로드');
     await page.keyboard.press('s');
     await expect.poll(() => f.starWrites.length).toBe(1);
     expect(f.starWrites[0].body).toMatchObject({ source: 'onedrive', item_key: 'A3', taken_day: '2026-10-05' });
@@ -539,4 +540,84 @@ test('C15 사진 휴지통 머리 줄 우클릭 = [휴지통 비우기] 한 줄 
   await expect(items(page)).toHaveCount(0);
   expect(f.edge.find(b => b.action === 'trash-purge').ids.slice().sort()).toEqual(['B1', 'C2']);
   expect(f.errors).toEqual([]);
+});
+
+// 사진 우클릭 [다운로드](2026-12-25): 고르기 아래 줄 [공유] › [다운로드]와 같은 길. 원드라이브 원본 주소를 브라우저가 바로 받는다.
+test('사진 우클릭 [다운로드] 1280: 한 장·선택한 여러 장(고르기 그대로)·동영상, 휴지통에는 없음', async ({ page }) => {
+  const f = await fixture(page, { width: 1280 }), asked = [];
+  await page.route('https://od-file.example.test/**', r => {
+    const name = new URL(r.request().url()).pathname.slice(1);
+    return r.fulfill({ status: 200, contentType: 'application/octet-stream', headers: { 'content-disposition': `attachment; filename="${name}"` }, body: PNG });
+  });
+  await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', r => {
+    const body = r.request().postDataJSON();
+    if (body.action !== 'media-url') return r.fallback();
+    asked.push(`${body.purpose}:${body.id}`);
+    return r.fulfill({ json: { url: `https://od-file.example.test/${body.id}.bin`, kind: 'photo', name: `${body.id}.bin` } });
+  });
+  const files = [];
+  page.on('download', d => files.push(d.suggestedFilename()));
+  await openPhotos(page, 1280);
+  await expect(items(page)).toHaveCount(7);
+  const cell = id => root(page).locator(`[data-photos-id="${id}"]`), pm = page.locator('#photosPhotoMenu'), down = pm.getByRole('button', { name: '다운로드' });
+  await cell('A3').click({ button: 'right' });
+  expect((await pm.locator('button').allTextContents()).slice(0, 4)).toEqual(['선택', '별표', '공유', '다운로드']);
+  await down.click();
+  await expect.poll(() => files).toEqual(['A3.bin']);
+  await expect(root(page).locator('[data-photos-sel]')).toBeHidden();
+  // 맨 아래 줄 사진에서 열어도 메뉴가 화면 안.
+  await cell('C1').click({ button: 'right' });
+  const box = await pm.boundingBox();
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(900);
+  await page.keyboard.press('Escape');
+  // 동영상은 선택·다운로드(보내기 줄 없음).
+  await cell('V1').click({ button: 'right' });
+  await expect(pm.getByRole('button', { name: '공유' })).toHaveCount(0);
+  await down.click();
+  await expect.poll(() => files).toEqual(['A3.bin', 'V1.bin']);
+  // 선택한 사진 위에서 = 선택한 것 모두.
+  await cell('A1').click({ button: 'right' });
+  await pm.getByRole('button', { name: '선택' }).click();
+  await cell('A2').click();
+  await cell('A2').click({ button: 'right' });
+  await down.click();
+  await expect.poll(() => files.slice(2).sort()).toEqual(['A1.bin', 'A2.bin']);
+  await expect(root(page).locator('[data-photos-sel-count]')).toHaveText('2개 선택됨');
+  expect(asked.slice().sort()).toEqual(['download:A1', 'download:A2', 'download:A3', 'download:V1']);
+  await root(page).locator('[data-photos-sel-off]').click();
+  // 휴지통 사진은 우클릭 메뉴가 없다(지금 규칙).
+  await page.locator('[data-sf-tools="photos"] [data-photos-view]').selectOption('trash');
+  await expect(pm).toBeHidden();
+  expect(f.errors).toEqual([]);
+});
+
+test('폰 412: 사진 선택 [공유] 메뉴·크게 보기 [공유]의 글자는 다운로드', async ({ page }) => {
+  await fixture(page, { width: 412 });
+  await openPhotos(page, 412);
+  await expect(items(page)).toHaveCount(7);
+  await holdCell(page, items(page).nth(0));
+  await root(page).locator('[data-photos-act-share]').click();
+  await expect(page.locator('#shareMenu').getByRole('button', { name: '다운로드' })).toBeVisible();
+  await expect(page.locator('#shareMenu')).not.toContainText('내려받기');
+  await page.keyboard.press('Escape');
+  await root(page).locator('[data-photos-sel-off]').click();
+  await items(page).first().click();
+  await root(page).locator('[data-diary-viewer] [data-diary-share]').click();
+  await expect(page.locator('#shareMenu').getByRole('button', { name: '다운로드' })).toBeVisible();
+});
+
+test.describe('폰 사진', () => {
+  test.use({ userAgent: ANDROID, viewport: { width: 1280, height: 900 } });
+  test('우클릭 메뉴: 폰 사진에는 [다운로드] 없음(이미 폰에 있음), 원드라이브 사진에는 있음', async ({ page }) => {
+    await phonePhotosFixture(page, { app: true });
+    await openPhonePhotos(page, 1280);
+    const pm = page.locator('#photosPhotoMenu');
+    await page.locator('#photosRoot [data-photos-id="ph:1"]').click({ button: 'right' });
+    await expect(pm.getByRole('button', { name: '선택' })).toBeVisible();
+    await expect(pm.getByRole('button', { name: '다운로드' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.locator('#photosRoot [data-photos-id="O1"]').click({ button: 'right' });
+    await expect(pm.getByRole('button', { name: '다운로드' })).toBeVisible();
+  });
 });

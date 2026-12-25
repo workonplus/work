@@ -177,7 +177,7 @@ test.describe('PC 1440', () => {
     await page.locator('#photosRoot [data-photos-id="gd:G1"]').click({ button: 'right' });
     const menu = page.locator('#photosPhotoMenu');
     await expect(menu).toBeVisible();
-    await expect(menu.locator('button')).toHaveText(['선택', '공유', '하루 기록으로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']); // OPS-생활주간운영자만(요청 4882번): 생활 키 없는 계정은 [식물에 넣기] 없음
+    await expect(menu.locator('button')).toHaveText(['선택', '공유', '다운로드', '하루 기록으로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']); // OPS-생활주간운영자만(요청 4882번): 생활 키 없는 계정은 [식물에 넣기] 없음
     await menu.getByRole('button', { name: '삭제' }).click();
     const ask = page.locator('.kptu-ask');
     await expect(ask).toBeVisible();
@@ -519,3 +519,57 @@ for (const [label, width] of [['PC 1280', 1280], ['폰 412', 412]]) {
     });
   });
 }
+
+// 사진 우클릭 [다운로드](2026-12-25): 구글 드라이브 원본. 폰 앱 화면은 blob: 내려받기를 받지 않으므로 앱 다리로 저장하고, 못 하면 못 한다고 말한다.
+const GD_PREFS = { photo_sources_pc: { onedrive: false, gdrive: true, phone: false }, photo_sources_phone: { onedrive: false, gdrive: true, phone: false } };
+async function gdDownloadFixture(page) {
+  const got = await fixture(page, { od: false, prefs: GD_PREFS, status: { ok: true, scope: true, folders_on: 1, synced_at: null } });
+  got.state.folders.root[0].enabled = true;
+  got.media = [];
+  await page.route(u => u.origin === SB && u.pathname === '/functions/v1/gdrive-photos', r => {
+    const body = r.request().postDataJSON();
+    if (body.action !== 'media') return r.fallback();
+    got.media.push(body.id);
+    return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
+  });
+  await openPhotos(page, 1280);
+  await expect.poll(() => ids(page)).toEqual(['gd:G1', 'gd:G2', 'gd:G3']);
+  await page.locator('#photosRoot [data-photos-id="gd:G1"]').click({ button: 'right' });
+  return got;
+}
+test.describe('우클릭 [다운로드] 구글 드라이브', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+  test('PC: [공유] 바로 아래 [다운로드] → 원본 파일 하나', async ({ page }) => {
+    const got = await gdDownloadFixture(page);
+    await expect(page.locator('#photosPhotoMenu button')).toHaveText(['선택', '공유', '다운로드', '하루 기록으로', '이름 바꾸기…', '폴더로 옮기기…', '정보 수정', '삭제']);
+    const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#photosPhotoMenu').getByRole('button', { name: '다운로드' }).click()]);
+    expect(file.suggestedFilename()).toBe('IMG_1.jpg');
+    expect(got.media).toEqual(['G1']);
+    expect(got.state.errors).toEqual([]);
+  });
+});
+for (const bridge of [true, false]) test.describe(`우클릭 [다운로드] 폰 앱 화면, 저장 다리 ${bridge ? '있음' : '없음'}`, () => {
+  test.use({ viewport: { width: 1280, height: 900 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Chrome/141.0 Safari/537.36 KPTUAndroid/0.5.0' });
+  test(bridge ? '사진첩에 저장하고 그렇게 말한다' : 'blob 내려받기를 하지 않고 못 한다고 말한다', async ({ page }) => {
+    await page.addInitScript(on => {
+      const listeners = []; window.__saved = [];
+      const say = data => setTimeout(() => listeners.forEach(fn => fn({ data })), 0);
+      if (on) window.KPTUAppShell = {
+        postMessage(m) {
+          if (m === 'photos:hello' || m === 'photos:ask') say('photos:state:{"access":"full","key":"PhoneKeyForTest_0123456789","trash":true,"edit":true}');
+          if (m.startsWith('photos:save:')) { window.__saved.push(m.split(':')[2]); say(`photos:save:${JSON.stringify({ ok: true, step: m.split(':')[2], id: m === 'photos:save:end' ? '77' : '' })}`); }
+        },
+        addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
+      };
+    }, bridge);
+    await page.route('**/__phone/**', r => r.fulfill({ json: { items: [], next: null, total: 0, folders: [], months: {}, days: {} } }));
+    let downloads = 0;
+    page.on('download', () => { downloads++; });
+    const got = await gdDownloadFixture(page);
+    await page.locator('#photosPhotoMenu').getByRole('button', { name: '다운로드' }).click();
+    await expect(page.locator('.kptu-notice-text')).toContainText(bridge ? '폰에 저장했어요' : '이 파일을 다운로드하지 못해요');
+    if (bridge) expect(await page.evaluate(() => window.__saved)).toEqual(['begin', 'part', 'end']);
+    else expect(got.media).toEqual([]);
+    expect(downloads).toBe(0);
+  });
+});

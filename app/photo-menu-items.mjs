@@ -12,12 +12,14 @@ export const PHOTO_ACT_TEXT = Object.freeze({
   copy: '사진 복사',
   diary: '하루 기록으로',
   plant: '식물에 넣기', // PLANTPICK(요청 4187): 고른 사진을 생활 › 식물 한 그루에(photo-plant.js)
-  download: '내려받기',
+  // 사진 메뉴의 내려받기 글자는 '다운로드'(2026-12-25 사용자 결정 — 업무 자료·문서는 MENU_WORDS '내려받기' 그대로). original = 정보 칸의 원본 받는 단추·링크.
+  download: '다운로드',
+  original: '원본 다운로드',
   native: '다른 앱으로 공유…',
   // PHOTO-정보수정버튼(S49-18): 사진 정보(찍은 시각·위치) 고치기 — 아래 줄·우클릭 메뉴·크게 보기 모두 이 이름 하나.
   info: '정보 수정',
   // PHOTO-크게보기메뉴통일(S49-23): 고르기 아래 줄과 크게 보기 아래 줄이 같은 버튼 목록(PHOTO_MENUS.selectBar·viewBar)을 이 이름으로 그린다.
-  down: '내려받기',
+  down: '다운로드',
   move: '옮기기',
   tag: '앨범',
   untag: '앨범에서 빼기',
@@ -62,10 +64,11 @@ export const releaseAfter = (act, ok) => !!ok && RELEASE_AFTER[act] === true;
 // 사진 메뉴별 항목 표(전수, PR 본문 표와 같다). 메뉴 그리는 쪽이 이 순서로 고른다(조건에 맞지 않는 줄은 빠짐).
 //  - viewerShare: 크게 보기 [공유] 넓은 화면 작은 메뉴(share-menu.js). 좁은 화면(폰)은 바로 기기 공유 창.
 //  - context: 사진 우클릭(PC)·⋯ 메뉴(photos.js photoMenu)의 보내기 묶음.
+//  - 'native'(다른 앱으로 공유…)는 데스크톱 브라우저에서는 뺀다(share-menu.js shareFrom 한 곳, 2026-12-25 사용자 결정).
 //  - selectBar: 여러 장 고르기 아래 줄(photos.js). 폰은 꾹 눌러 고르면 이 줄이 뜬다.
 export const PHOTO_MENUS = Object.freeze({
   viewerShare: Object.freeze(['copy', ...SEND_ROWS, 'download', 'native']),
-  context: Object.freeze(['star', 'share', ...SEND_ROWS, 'record', 'info']),
+  context: Object.freeze(['star', 'share', 'download', ...SEND_ROWS, 'record', 'info']),
   // PHOTO-아래줄정돈(S49-34, 명진 결정 11/04 12:06 'A안'): 아래 줄은 다섯 칸까지(PHOTO_BAR_MAX). 칸 목록은 아래 두 줄, 칸 안 펼침 항목은 PHOTO_BAR_MENUS.
   // 고르기 줄(selectBar)과 크게 보기 줄(viewBar)이 같은 원칙, 우클릭·꾹 누르기 메뉴(context)는 지금처럼 모두 펼친 목록.
   selectBar: Object.freeze(['star', 'share', 'move', 'delete', 'more']),

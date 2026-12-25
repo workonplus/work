@@ -73,8 +73,13 @@ test('항목 표가 한 곳의 말을 쓴다: [파일] 줄 메뉴 · 사진 메�
   assert.equal(TREE_MENU_LABEL.trash, MENU_WORDS.delete, "휴지통으로 가는 것도 [삭제](라-3)");
   assert.equal(TREE_MENU_LABEL.move, MENU_WORDS.moveToFolder);
   assert.equal(PHOTO_ACT_TEXT.rename, MENU_WORDS.rename);
-  assert.equal(PHOTO_ACT_TEXT.download, MENU_WORDS.download);
-  assert.equal(PHOTO_ACT_TEXT.down, MENU_WORDS.download);
+  // 2026-12-25 사용자 결정: 사진 메뉴만 '다운로드'(업무 자료·문서는 '내려받기' 그대로).
+  assert.deepEqual([PHOTO_ACT_TEXT.download, PHOTO_ACT_TEXT.down, PHOTO_ACT_TEXT.original], ['다운로드', '다운로드', '원본 다운로드']);
+  assert.ok(read('docs/design/ui-words.md').includes('사진 메뉴는 **다운로드**(2026-12-25 사용자 결정)'));
+  for (const f of ['photo-menu-items.mjs', 'share-menu.js', 'photo-strip.js', 'photos.js']) {
+    const screen = read(`app/${f}`).split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n');
+    assert.ok(!/['`][^'`\n]*(내려받|원본 받기)[^'`\n]*['`]/.test(screen), `${f}에 옛 다운로드 글자`);
+  }
   assert.equal(PHOTO_ACT_TEXT.diary, MENU_WORDS.toDay);
   assert.equal(PHOTO_BAR_TEXT.move, MENU_WORDS.moveToFolder);
   assert.ok(eventMenuItems(true).some(it => it.label.endsWith('연결하기')), '담당조직 연결하기');
