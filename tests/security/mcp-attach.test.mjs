@@ -34,7 +34,7 @@ function entry(calls, { attach = { status: 200, body: { ok: true, result: { ok: 
 const callFile = (args, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'attach_file', arguments: args } });
 const fileArgs = (extra = {}) => ({ kind: 'note', id: NOTE, base_version: VERSION, file_name: '회의 자료.pdf', mime_type: 'application/pdf', content_base64: Buffer.from('hello').toString('base64'), ...extra });
 
-test('mcp-read: 첨부 도구 2개는 쓰기 규칙·고정 입력, 허용되면 목록 32개', async () => {
+test('mcp-read: 첨부 도구 2개는 쓰기 규칙·고정 입력, 허용되면 목록 45개', async () => {
   assert.deepEqual(ATTACH_TOOLS.map((t) => t.name), ['attach_file', 'attach_drive_file']);
   for (const t of ATTACH_TOOLS) {
     assert.ok(t.description.includes(WRITE_RULE));
@@ -43,7 +43,7 @@ test('mcp-read: 첨부 도구 2개는 쓰기 규칙·고정 입력, 허용되면
     for (const key of Object.keys(t.inputSchema.properties)) assert.doesNotMatch(key, /workspace|user|url|folder/i);
   }
   const list = await (await createHandler({ env, fetchImpl: entry([]) })(post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }))).json();
-  assert.equal(list.result.tools.length, 43); // 읽기 26(교섭 건 2·저장한 글 2·합의서 모음 3 포함) + 쓰기 15(MCX 열기 4 포함) + 첨부 2
+  assert.equal(list.result.tools.length, 45); // 읽기 26(교섭 건 2·저장한 글 2·합의서 모음 3 포함) + 쓰기 17(MCX 열기 4·옷장 2 포함) + 첨부 2
   assert.ok(list.result.tools.some((t) => t.name === 'attach_drive_file'));
 });
 

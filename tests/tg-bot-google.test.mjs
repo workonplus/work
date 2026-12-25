@@ -271,6 +271,23 @@ test('구글이 끊겨 있으면 NOT_CONNECTED: 연결 줄 없음·갱신 열쇠
   assert.deepEqual(await api.listTasks(w.ctx), { ok: false, code: 'NOT_CONNECTED' });
 });
 
+test('할 일 읽기는 통신·열쇠·문지기·답 모양이 어떻게 깨져도 예외를 던지지 않고 실패 코드만 준다(한 장은 할 일 묶음만 빠진다)', async () => {
+  const breaks = [
+    (w) => w.faults.push({ once: false, match: () => true, respond: () => { throw new TypeError('network'); } }),
+    (w) => w.faults.push({ once: false, match: () => true, respond: () => new Response('<html>', { status: 200 }) }),
+    (w) => w.faults.push({ once: false, match: () => true, respond: () => json([], 500) }),
+    (w) => { w.ctx.tool = async () => { throw new Error('down'); }; },
+    (w) => { w.ctx.serviceFetch = async () => { throw new Error('down'); }; },
+  ];
+  for (const [i, damage] of breaks.entries()) {
+    const w = world();
+    damage(w);
+    const r = await api.listTasks(w.ctx, { done: false });
+    assert.equal(r.ok, false, String(i));
+    assert.equal(typeof r.code, 'string');
+  }
+});
+
 test('시간 넘김·통신 끊김·5xx는 UNKNOWN, 429는 RATE_LIMITED, 그 밖은 FAILED', async () => {
   const w = world();
   const once = (respond) => w.faults.push({ match: (u) => u.includes('/tasks'), respond });
