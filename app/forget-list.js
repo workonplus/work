@@ -36,11 +36,12 @@
 // - FORGETPROMISE(요청 4890번, 사용자 결정 2026-12-21 "약속 지남 저거 너무 부담스러워 / 잊지 말기 안으로"): 홈 맨 위 급한 것 줄의 '약속 지남 n'을 이 목록 안 한 묶음 '지난 약속 n'으로 옮겼다
 //   (원장 기한 지난 약속, 한 줄씩 확인일·제목·상대, 5줄까지 + '그 밖 n건' — 빨간 강조 없이 다른 묶음과 같은 톤). 읽기·줄 계산은 forget-promise-model.mjs 한 곳.
 //   요청 4905번(2026-12-21 사용자 결정): 줄마다 [지킴][됐어] — 서버 함수로 '옛 약속 대체됨 + 상태만 바꾼 새 약속'(설계 A3.1), 줄은 바로 빠지며 [되돌리기](promiseAct).
+//   요청 4696번(2026-12-25 사용자 결정): 줄을 누르면 약속 이력 한 장(promise-history.js, 눌렀을 때 받음), 줄 메뉴 [열기][2주 뒤에 다시]. 운영자 작업공간(full_app)만 — 막는 것은 서버다.
 //   잊지 말기 숫자(forgetOpenCount)에는 세지 않는다(요청 4905번 [지킴]·[됐어]가 생겼어도 그대로 — 세면 홈 숫자가 부담으로 되돌아온다).
 //   읽기가 끝나기 전에는 목록을 그리지 않는다(묶음이 끼어드는 깜박임 방지), 못 읽으면 그 묶음만 빠진다.
 // 이 파일이 이 목록 자리의 유일한 renderer다. 기기 저장 없음.
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
-import {bindRowMenuInput} from './row-menu.js';
+import {bindRowMenuInput, openRowMenu, rowMenuFollower} from './row-menu.js';
 import {rowDotsShown} from './input-kind.mjs'; // PCM2: 넓은 화면이면 줄 ⋯ 없이 줄 우클릭·꾹 누르기
 import {setHomeAsks} from './home-asks.js';
 import {forgetOpenCount} from './inbox-count.js';
@@ -58,8 +59,8 @@ import {createUpcoming} from './forget-upcoming.js';
 import {upcomingLine} from './forget-upcoming-model.mjs';
 import {readWaiting, setWaiting} from './forget-waiting.js';
 import {waitingGroups, waitingLine, isLate, remindChoices} from './forget-waiting-model.mjs';
-import {hasFeature} from './my-features.js';
-import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT} from './forget-promise-model.mjs';
+import {hasFeature, fullApp} from './my-features.js';
+import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT, PROMISE_MENU, PROMISES_CHANGED} from './forget-promise-model.mjs';
 
 // [다시 알림] 고르기 창(ask-pick.js)은 첫 화면에 쓰지 않아 기다리는 줄이 보일 때 미리 받아 둔다(누르면 바로 뜸). 누를 때는 미리 받기가 실패한 것이어도 한 번 새로 받아 본다.
 let askPickMod = null;
@@ -158,8 +159,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     const waitGroup = wRows.length ? {html: groupHtml({key: 'waiting', kind: 'waiting', label: '기다리는 것', count: wg.late.length, rows: wRows, open: !shutMem.get('waiting')})} : null;
     // FORGETPROMISE: 지난 약속 — 기다리는 것 바로 아래. 5줄까지 + '그 밖 n건'.
     // 요청 4905번: 줄마다 [지킴][됐어](같은 목록 '기다리는 것'·'다가오는 것' 묶음처럼 줄 버튼, ⋯·메뉴 없음). '그 밖 n건' 줄은 버튼 없음.
-    const today = seoulDay(), pg = promiseGroup(promises, today);
-    const pRows = pg ? [...pg.rows.filter(r => hit(r.title, r.meta)).map(r => rowHtml({id: `g:${r.id}`, body: r.title, meta: r.meta, src: '', dots: false, acts: PROMISE_ACTS.map(a => [...a]), attrs: 'data-forget-src="past"'})),
+    const today = seoulDay(), pg = promiseGroup(promises, today), hist = fullApp(rt);
+    const pRows = pg ? [...pg.rows.filter(r => hit(r.title, r.meta)).map(r => rowHtml({id: `g:${r.id}`, body: r.title, meta: r.meta, src: '', dots: false, acts: PROMISE_ACTS.map(a => [...a]), open: hist ? {attrs: 'data-forget-promise aria-haspopup="dialog"', mark: false} : null, attrs: `data-forget-src="past"${hist ? ' data-promise-row' : ''}`})),
       ...(pg.more && !q ? [rowHtml({id: 'g:more', body: pg.more, src: '', dots: false, acts: [], attrs: 'data-forget-src="past" data-promise-more'})] : [])] : [];
     const promGroup = pRows.length ? {html: groupHtml({key: 'promise', kind: 'promise', label: '지난 약속', count: pg.countText, rows: pRows, open: !shutMem.get('promise')})} : null;
     // FORGETWORK ③-b: 교섭 건에 넣을까요? — 지난 약속 아래. 줄마다 [넣기][아님](⋯ 없음). 넣기는 서버가 그 교섭 건의 빈 칸에만 한다.
@@ -174,7 +175,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     return [upcGroup, waitGroup, promGroup, hintGroup, sorted.length && shown('work', '업무', sorted), fam.length && shown('family', '가족', fam)].filter(Boolean);
   }
   // FILES-다시그리기메뉴자리: 메뉴가 열린 채 다시 그려도(재조회·다른 화면 알림) 열린 ⋯ 메뉴는 같은 줄의 새 칸에 붙는다(공용 keepMenus).
-  function paint() { return keepMenus([more], {attrs:['data-forget-more']}, paintNow); }
+  function paint() { return keepMenus([more, rowMenuFollower], {attrs:['data-forget-more', 'data-nbx-row']}, paintNow); }
   function paintNow() {
     const list = items(), u = updates();
     const focus = host.contains(document.activeElement) ? {row: document.activeElement.closest('[data-nbx-row]')?.dataset.nbxRow, act: document.activeElement.dataset.nbxAct || ''} : null;
@@ -397,6 +398,19 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
       return {status: 'done', message: '되돌렸어요.'};
     }});
   }
+  // 약속 이력 한 장: 줄을 누르면(글·아래 작은 줄·빈 곳, 키보드는 글 단추). 닫히면 다시 그려졌더라도 같은 줄로.
+  const promiseBtn = key => host.querySelector(`[data-nbx-row="${CSS.escape(key)}"] [data-forget-promise]`);
+  async function openPromise(key) {
+    const btn = promiseBtn(key);
+    if (!btn) return;
+    try { (await import('./promise-history.js')).openPromiseHistory({id: key.slice(2), title: btn.textContent, trigger: btn, rt, refocus: () => promiseBtn(key)}); }
+    catch { say('약속 이력을 열지 못했어요. 다시 눌러 주세요'); }
+  }
+  bindRowMenuInput(host, {item: '[data-promise-row]', open: (row, at) => {
+    const key = row.dataset.nbxRow;
+    if (!busy.has(key)) openRowMenu(row, {key, at, label: promiseBtn(key)?.textContent || '', items: PROMISE_MENU.map(it => ({...it})), run: act => { if (act === 'open') void openPromise(key); else rowAct(key, 'promise-later'); }});
+  }});
+  win.addEventListener(PROMISES_CHANGED, () => void loadPromises());
   // 줄 버튼과 ⋯ 메뉴 항목이 함께 쓰는 한 길(UI-잊지말기줄단추). anchor = 누른 줄 버튼 또는 그 줄의 ⋯(작은 창·고르기 창이 그 옆에 뜬다).
   function rowAct(row, act, anchor) {
     const [kind, id] = [row.slice(0, 1), row.slice(2)];
@@ -411,7 +425,8 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
   // ⋯와 같은 메뉴를 누른 자리에. 잊지 말기 줄은 꾹 누르기가 다른 일(고르기·끌기)에 쓰이지 않는다(PR 겹침 표).
   bindRowMenuInput(host, {item: 'li[data-nbx-row][data-forget-more]', open: (row, at) => openRow(row, at)});
   host.addEventListener('click', event => {
-    const b = event.target.closest?.('button');
+    const b = event.target.closest?.('button'), past = event.target.closest?.('[data-promise-row]');
+    if (past && (!b || b.matches('[data-forget-promise],[data-nbx-open]'))) { void openPromise(past.dataset.nbxRow); return; }
     if (!b || !host.contains(b) || b.disabled) return;
     if (openFromMeta(b)) return;
     if (b.dataset.forgetMore) { openRow(b); return; }
