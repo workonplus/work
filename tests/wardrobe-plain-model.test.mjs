@@ -49,7 +49,7 @@ test('추천: 더운 날은 무지티 한 장 + 하의가 꼭 나오고 바지�
   }
 });
 test('추천: 봄·가을은 셔츠·니트 안에 받치고(17도 아래 긴팔), 겉옷 안 셔츠와 같은 색은 피한다', () => {
-  for (const [w, sleeve] of [[[10, 18], LONG], [[15, 22], HALF]]) { const got = pickLooks(day(...w)); assert.ok(tees(got).length >= 2); for (const s of slots(got)) if (s.tee.length) { assert.equal(plainNote(s.tee[0]).plain.sleeve, sleeve); assert.ok(s.shirt.length + s.knit.length === 1); assert.ok(!(s.tee[0] === plainId(1, sleeve) && s.shirt[0] === U(13))); } }
+  for (const [w, sleeve] of [[[10, 18], LONG], [[15, 22], HALF]]) { const got = pickLooks(day(...w)); assert.equal(tees(got).length, got.length, '벌마다 받쳐 입음'); assert.ok(new Set(tees(got)).size >= 2, '벌마다 다른 색'); for (const s of slots(got)) if (s.tee.length) { assert.equal(plainNote(s.tee[0]).plain.sleeve, sleeve); assert.ok(s.shirt.length + s.knit.length === 1); assert.ok(!(s.tee[0] === plainId(1, sleeve) && s.shirt[0] === U(13))); } }
 });
 test('추천: 등록한 티셔츠가 있으면 그것이 먼저(무지티 없음), 철이 안 맞는 것뿐이면 무지티, 겨울은 무지티를 켜도 그대로', () => {
   const own = [...BASE, c(15, '가상 줄무늬 반팔 티셔츠', 'tee', {seasons: ['여름']}), c(16, '가상 긴팔 티셔츠', 'tee', {seasons: ['봄', '가을']})];
