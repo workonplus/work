@@ -8,6 +8,7 @@ const CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status });
 const tzOf = e => e.start?.timeZone || 'Asia/Seoul';
 const edgeNaive = (edge, tz) => edge.date ? parseDateKey(edge.date) : /[zZ]|[+-]\d\d:\d\d$/.test(edge.dateTime) ? toNaive(Date.parse(edge.dateTime), tz) : Date.parse(edge.dateTime + 'Z');
+const edgeMs = (edge, tz) => edge.date ? parseDateKey(edge.date) : fromNaive(edgeNaive(edge, tz), tz);
 const edgeOf = (naive, allDay, tz) => allDay ? { date: dateKey(naive) } : { dateTime: new Date(fromNaive(naive, tz)).toISOString(), timeZone: tz };
 const compact = v => { const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(v); return m ? { date: !m[4], utc: !!m[7], value: Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) } : null; };
 function merge(base, patch) {
@@ -105,7 +106,7 @@ export function createFakeGoogle(seed = []) {
       for (const n of spread(master).list) {
         const e = read(`${id}_${keyOf(n, allDay, tz)}`);
         if (!e || (e.status === 'cancelled' && url.searchParams.get('showDeleted') !== 'true')) continue;
-        const at = e.start?.dateTime ? Date.parse(e.start.dateTime) : e.start?.date ? parseDateKey(e.start.date) : allDay ? n : fromNaive(n, tz);
+        const at = e.start ? edgeMs(e.start, e.start.timeZone || tz) : allDay ? n : fromNaive(n, tz);
         if ((min && at < Date.parse(min) - DAY) || (max && at > Date.parse(max))) continue;
         items.push(e);
       }
@@ -139,7 +140,7 @@ export function createFakeGoogle(seed = []) {
     // 본 일정의 규칙에서 벗어난 예외(고아)도 Google 화면에 남아 보일 수 있다고 보고 함께 센다(가장 나쁜 경우로 시험).
     const seen = new Set(out.map(e => e.id));
     for (const e of store.values()) if (e.recurringEventId && e.status !== 'cancelled' && !seen.has(e.id) && store.get(e.recurringEventId)?.status !== 'cancelled') out.push(e);
-    return out.map(e => ({ id: e.id, start: e.start.date || new Date(Date.parse(e.start.dateTime)).toISOString(), title: e.summary || '', location: e.location || '' })).sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
+    return out.map(e => ({ id: e.id, start: e.start.date || new Date(edgeMs(e.start, e.start.timeZone || 'Asia/Seoul')).toISOString(), title: e.summary || '', location: e.location || '' })).sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
   }
   return { fetch: fetchMock, calls, store, read, visible, failNext: (method, match, status, times = 1) => fail.push({ method, match, status, times }), touch: id => put(store.get(id)) };
 }

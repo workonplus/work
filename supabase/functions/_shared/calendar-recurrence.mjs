@@ -44,7 +44,10 @@ function parseCompact(v) {
 // Google 일정의 start·end·originalStartTime 한 칸 → {allDay, naive, ms}. 종일은 ms 없음.
 export function edge(e, tz) {
   if (e?.date) return {allDay: true, naive: parseDateKey(e.date)};
-  const ms = Date.parse(e?.dateTime);
+  // Google 답은 늘 시차가 붙은 시각이지만, 시차 없는 꼴('2027-01-06T10:00:00' + timeZone)도 그 시간대의 벽시계 값으로 읽는다(실행 기기 시간대에 기대지 않는다).
+  const text = String(e?.dateTime || '');
+  if (!/(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(text)) { const naive = Date.parse(text + 'Z'); return {allDay: false, ms: fromNaive(naive, tz), naive}; }
+  const ms = Date.parse(text);
   return {allDay: false, ms, naive: toNaive(ms, tz)};
 }
 // 벽시계 값 → Google start·end 칸(PATCH는 칸을 합치므로 다른 꼴은 null로 지운다).

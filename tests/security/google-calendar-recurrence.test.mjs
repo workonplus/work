@@ -14,6 +14,9 @@ test('벽시계 값: 서머타임이 있는 시간대에서도 날짜를 옮기�
   assert.equal(R.localString(R.toNaive(after, tz)), '2027-03-17T10:00:00');
   assert.deepEqual(R.edgeOut(before + 7 * R.DAY, false, tz), { dateTime: '2027-03-17T10:00:00', timeZone: tz, date: null });
   assert.deepEqual(R.edgeOut(Date.UTC(2027, 2, 17), true, tz), { date: '2027-03-17', dateTime: null, timeZone: null });
+  // 시차 없는 시각 글자는 그 시간대의 벽시계 값으로 읽는다(시험을 돌리는 기기의 시간대와 상관없이).
+  assert.deepEqual(R.edge({ dateTime: '2027-03-17T10:00:00', timeZone: tz }, tz), { allDay: false, ms: Date.parse('2027-03-17T14:00:00Z'), naive: Date.UTC(2027, 2, 17, 10) });
+  assert.equal(R.edge({ dateTime: '2027-03-17T10:00:00-04:00' }, tz).naive, Date.UTC(2027, 2, 17, 10));
   assert.equal(R.validZone('Asia/Seoul'), true);
   assert.equal(R.validZone('Nowhere/Zone'), false);
 });
