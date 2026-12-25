@@ -17,7 +17,7 @@ export const WEAR_PHOTO_MAX_OUTPUT_TOKENS = 1600;
 export const WEAR_SLOTS = ["outer", "knit", "shirt", "tee", "bottom", "shoes", "hat", "acc"] as const;
 export type WearSlot = typeof WEAR_SLOTS[number];
 // 옷장 틀의 '색' 칸 낱말과 같다(app/note-props-model.mjs PROP_TEMPLATES 'wardrobe' — 시험이 대조).
-export const WEAR_COLORS = ["흰색", "검정", "회색", "남색", "파랑", "하늘", "초록", "카키", "베이지", "갈색", "빨강", "분홍"] as const;
+export const WEAR_COLORS = ["흰색", "검정", "회색", "남색", "파랑", "하늘", "초록", "올리브", "카키", "베이지", "갈색", "빨강", "분홍"] as const;
 export const WEAR_PATTERNS = ["민무늬", "줄무늬", "체크", "무늬", "글자·그림"] as const;
 export const WEAR_NECKS = ["깃", "라운드", "브이넥", "목 감쌈", "모자 달림", "해당 없음"] as const;
 
@@ -54,7 +54,7 @@ export const WEAR_PHOTO_INSTRUCTIONS = [
   "사람이 여럿이면 가장 크게 나온 한 사람(거울 사진이면 그 사람)의 옷만 본다. 얼굴·몸·나이·사람이 누구인지·장소는 읽지도 적지도 않는다. 옷만 본다.",
   `slot: ${WEAR_SLOTS.map((s) => `${s}=${SLOT_WORDS[s]}`).join(", ")}. 겹쳐 입은 옷은 저마다 한 줄. 소품은 가방·목도리·허리띠처럼 걸친 것만 많아야 4줄.`,
   "사진이 여러 장이면 같은 날 같은 차림이다. 같은 옷은 가장 잘 보이는 사진(photo=몇째 장) 한 줄로만 적는다.",
-  "name은 색과 종류를 넣은 짧은 한국어 이름(예 '회색 니트', 상표 없이). color·pattern·neck은 정해진 낱말에서 고른다(색을 모르겠으면 빈 글).",
+  "name은 색과 종류를 넣은 짧은 한국어 이름(예 '회색 니트', 상표 없이). color·pattern·neck은 정해진 낱말에서 고른다(색을 모르겠으면 빈 글). 올리브는 초록 기가 도는 어두운 색, 카키는 누런 갈색 기가 도는 흙색이다.",
   "box는 그 옷만 담는 네모(사진 왼쪽 위가 0, 오른쪽 아래가 1인 x, y, w, h). 윗옷·겉옷은 목 아래부터이고 얼굴·머리·다른 사람은 넣지 않는다. 모르겠으면 모두 0.",
   "no: 종류·색·무늬·깃·생김새가 모두 맞아 바로 그 옷이라고 볼 수 있을 때만 그 번호, 아니면 0. 비슷한 옷이 둘 이상이거나 조금이라도 헷갈리면 0으로 두고 alike에 비슷한 차례로 번호를 적는다(많아야 4개).",
   "비슷한 옷도 목록에 없으면 no는 0, alike는 빈 배열. 억지로 고르지 않는다. 옷을 입은 사람이나 옷이 안 보이면 items는 빈 배열.",
