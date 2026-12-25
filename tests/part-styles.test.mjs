@@ -126,7 +126,7 @@ const KNOWN = {
     'life-wardrobe-shots.js': {routes: ['wardrobe']}, 'life-wardrobe-outfit.js': {routes: ['wardrobe']}, 'life-wardrobe-sheet.js': {routes: ['wardrobe']}, 'life-wardrobe-hand.js': {routes: ['wardrobe']}, 'life-wardrobe-tip.js': {routes: ['wardrobe']},
   },
   'diary.css': {
-    'diary-context.js': {routes: ['diary']}, 'diary-list.js': {routes: ['diary']}, 'diary-day-lines.js': {routes: ['diary']}, 'od-settings.js': {routes: ['diary', 'photos']},
+    'diary-context.js': {routes: ['diary']}, 'diary-list.js': {routes: ['diary']}, 'diary-tags.js': {routes: ['diary']}, 'diary-day-lines.js': {routes: ['diary']}, 'od-settings.js': {routes: ['diary', 'photos']},
     'diary-data.js': {why: "'diary' 등은 자료 종류 이름(모양 이름표가 아님)"},
   },
 };
