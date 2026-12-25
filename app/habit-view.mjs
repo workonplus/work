@@ -235,12 +235,12 @@ export function habitView(track, H, today) {
 }
 
 // ---------- 화면 ----------
-const head = (t, src = '') => `<button type="button" class="hv-c-head" data-repeat-card="${esc(t.id)}" aria-label="${esc(t.name)} 자세히"><span class="hv-c-name">${esc(t.name)}</span><span class="hv-c-sp"></span>${src ? `<span class="hv-c-src">${esc(src)}</span>` : ''}<span class="hv-c-go" aria-hidden="true">›</span></button>`;
+const head = (t, src = '') => `<button type="button" class="hv-c-head" data-repeat-card="${esc(t.id)}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" aria-label="${esc(t.name)} 자세히"><span class="hv-c-name">${esc(t.name)}</span><span class="hv-c-sp"></span>${src ? `<span class="hv-c-src">${esc(src)}</span>` : ''}<span class="hv-c-go" aria-hidden="true">›</span></button>`;
 // note = 걷기 습관의 안내 한 줄 자리(repeat-steps.js noteHtml, 다른 습관은 '').
 export function cardHtml(track, H, today, note = '') {
   const v = habitView(track, H, today), sh = H.kind;
-  if (!v) return `<li class="hv-card" data-shape="${sh}" data-repeat-card-item="${esc(track.id)}">${head(track)}${emptyHtml('아직 기록 없음', {attrs: 'data-hv-empty'})}${note}</li>`;
-  return `<li class="hv-card" data-shape="${sh}" data-repeat-card-item="${esc(track.id)}">${head(track, walkSource(H))}<div class="hv-c-body">${v.verdict ? `<div class="hv-verdict">${v.verdict}</div>` : ''}${v.full}${note}</div></li>`;
+  if (!v) return `<li class="hv-card" data-shape="${sh}" data-repeat-card-item="${esc(track.id)}" data-reorder-id="${esc(track.id)}">${head(track)}${emptyHtml('아직 기록 없음', {attrs: 'data-hv-empty'})}${note}</li>`;
+  return `<li class="hv-card" data-shape="${sh}" data-repeat-card-item="${esc(track.id)}" data-reorder-id="${esc(track.id)}">${head(track, walkSource(H))}<div class="hv-c-body">${v.verdict ? `<div class="hv-verdict">${v.verdict}</div>` : ''}${v.full}${note}</div></li>`;
 }
 // 카드 목록 화면(머리 '습관' + [+ 습관] + 카드들).
 export const listHeadHtml = () => '<div class="hv-sheet-head"><b>습관</b><span class="hv-sp"></span></div>';
