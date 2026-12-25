@@ -123,30 +123,11 @@
     markReopen('bfcache');
     location.reload();
   });
-  await Promise.all([
-    import('./app-router.js'),
-    import('./accessibility-dialog.js'),
-    import('./enter-save.js'),
-    import('./auto-grow.js'),
-    import('./press-feedback.js'),
-    import('./native-back-guard.js'),
-    import('./details-menu-back.js'),
-    import('./session-resilience.js'),
-    import('./capabilities.js'),
-    import('./pwa.js')
-  ]);
-  document.body?.classList.remove('kptu-session-pending');
-  const bootView=document.querySelector('#bootView');
-  if(bootView){
-    ['accessDeniedView','appView'].forEach(id=>document.querySelector('#'+id)?.classList.add('hidden'));
-    // APP-다시열림: 새로고침·뒤로 돌아와 다시 여는 중이면 큰 안내 카드 대신 맨 위 가는 줄 하나만 보인다(문구는 화면 읽기용으로 남김).
-    // 로그인 확인은 이미 끝났고, 앱 화면 내용은 이 단계에서도 아직 그리지 않는다(시작 순서 그대로). 오류가 나면 team.js가 카드로 되돌린다.
-    try{const nav=performance.getEntriesByType?.('navigation')?.[0]?.type;if(nav==='reload'||nav==='back_forward')bootView.classList.add('boot-quiet')}catch{}
-    bootView.inert=false;
-    bootView.classList.remove('hidden');
-    bootView.setAttribute('aria-hidden','false');
-    startup?.mark('authenticatedShellVisible');
-  }
+  // 요청 4488(CC144): 소속 확인과 거기에 줄 선 시작 읽기(잠금 설정 → 구글 일정·할 일, 내 프로필·기능 목록)는 로그인이 확인된 바로 여기서 보낸다.
+  // 전에는 아래 공용 프로그램 열 개를 받고 실행한 뒤에야 소속을 물어, 그 시간(PC 약 0.3초·느린 폰 0.6초 넘게)이 뒤에 선 읽기 줄 전체
+  // (소속 → 잠금·프로필 → 구글)와 작업공간 확인에 그대로 더해졌다. 소속 확인은 로그인(세션)만 쓰고 공용 프로그램을 쓰지 않으므로 함께 간다.
+  // 차례는 그대로다: 세션 확인 → 소속 확인 → (소속 있는 사람만) 잠금·프로필 → (잠기지 않았을 때만) 구글. 묻는 주소·횟수도 같다.
+  // 화면을 여는 때도 그대로다 — 아래 공용 프로그램을 다 받은 뒤에야 로그인된 바탕을 보이고, 첫 화면은 작업공간·잠금 확인 뒤에 그린다.
   window.__KPTU_AUTHENTICATED_BOOT_SESSION__=bootSession;
   const bootUserId=bootSession?.user?.id||'';
   if(bootUserId){
@@ -202,6 +183,30 @@
       :(handProfile(null),null)),
     new Promise(resolve=>setTimeout(()=>{handProfile(null);resolve(null)},BOOT_WORDS_MS+500))
   ]).catch(()=>{handProfile(null);return null}):(handProfile(null),Promise.resolve(null));
+  await Promise.all([
+    import('./app-router.js'),
+    import('./accessibility-dialog.js'),
+    import('./enter-save.js'),
+    import('./auto-grow.js'),
+    import('./press-feedback.js'),
+    import('./native-back-guard.js'),
+    import('./details-menu-back.js'),
+    import('./session-resilience.js'),
+    import('./capabilities.js'),
+    import('./pwa.js')
+  ]);
+  document.body?.classList.remove('kptu-session-pending');
+  const bootView=document.querySelector('#bootView');
+  if(bootView){
+    ['accessDeniedView','appView'].forEach(id=>document.querySelector('#'+id)?.classList.add('hidden'));
+    // APP-다시열림: 새로고침·뒤로 돌아와 다시 여는 중이면 큰 안내 카드 대신 맨 위 가는 줄 하나만 보인다(문구는 화면 읽기용으로 남김).
+    // 로그인 확인은 이미 끝났고, 앱 화면 내용은 이 단계에서도 아직 그리지 않는다(시작 순서 그대로). 오류가 나면 team.js가 카드로 되돌린다.
+    try{const nav=performance.getEntriesByType?.('navigation')?.[0]?.type;if(nav==='reload'||nav==='back_forward')bootView.classList.add('boot-quiet')}catch{}
+    bootView.inert=false;
+    bootView.classList.remove('hidden');
+    bootView.setAttribute('aria-hidden','false');
+    startup?.mark('authenticatedShellVisible');
+  }
   // 고친 이름이 있으면, 화면 모듈을 부르기 전(앱 바탕에 index.html 글자뿐일 때) 한 번 입힌다. 없으면(대부분) 아무것도 하지 않는다.
   // action-labels.js(+ 사업 보고 글자)도 word()를 써서, 고친 이름 약속(위)이 생긴 뒤인 이 묶음에서 부른다.
   await import('./custom-words-boot.js').catch(err=>console.warn('custom words shell',err?.name||'Error'));
