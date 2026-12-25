@@ -87,3 +87,17 @@ test('데스크톱은 폭이 좁아도 작은 메뉴를 열고 기기 공유 창
   assert.match(read('app/share-menu.js'), /if \(\(!wide && !desktop\) \|\| !trigger\)/);
   assert.match(read('app/share-menu.js'), /const canNative = !desktop && /);
 });
+
+test('[다운로드] 줄: 폰 앱 화면에서는 파일로 저장하지 못하니 받지 않고 안 된다고 말한다(조용히 끝나거나 저장했다고 하지 않음)', async () => {
+  const {downloadRow, SHARE_NOTE} = shareMenu, said = [], saved = [], say = text => said.push(text), file = {name: 'a.jpg'};
+  let asked = 0; const c = {getFiles: async () => { asked++; return [file]; }};
+  assert.equal(await downloadRow(c, say, {inApp: true, save: f => saved.push(f)}), 'app');
+  assert.deepEqual([said, saved, asked], [[SHARE_NOTE.appDownload], [], 0]);
+  assert.ok(SHARE_NOTE.appDownload.includes(`[${SHARE_ROW_TEXT.native}]`) && !SHARE_NOTE.appDownload.includes('저장했어요'));
+  said.length = 0;
+  assert.equal(await downloadRow(c, say, {inApp: false, save: f => saved.push(f)}), 'saved');
+  assert.deepEqual([said, saved], [[], [file]]);
+  // 부르는 쪽이 준 길(사진 화면의 앱 받기)과 동영상 안내는 앱에서도 그대로
+  let own = 0; await downloadRow({download: () => { own++; }}, say, {inApp: true}); assert.equal(own, 1);
+  assert.equal(await downloadRow({video: true}, say, {inApp: true}), 'video'); assert.deepEqual(said, [SHARE_NOTE.videoDownload]);
+});

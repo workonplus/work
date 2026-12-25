@@ -12,7 +12,7 @@
 import {createAnchoredMenu} from './anchored-menu.js';
 import {notify} from './small-notice.js';
 import {saveBlobFile} from './photo-share.js';
-import {appShare} from './app-share.js';
+import {appShare, inPhoneApp} from './app-share.js';
 import {PHOTO_ACT_TEXT, SEND_ROWS} from './photo-menu-items.mjs';
 import {WIDE_SHARE_QUERY, wideShare, desktopBrowser} from './link-share-model.mjs';
 
@@ -24,6 +24,8 @@ export const SHARE_NOTE = Object.freeze({
   copyFail: `복사하지 못했어요. [${PHOTO_ACT_TEXT.download}]로 받아 주세요.`,
   copyUnsupported: `이 브라우저는 사진 복사를 못 해요. [${PHOTO_ACT_TEXT.download}]로 받아 주세요.`,
   none: '사진이 아직 뜨지 않았어요. 사진이 뜬 뒤 다시 눌러 주세요.',
+  // 폰 앱 화면(WebView)은 메모리의 그림을 파일로 받지 못한다(photo-share.js) — 아무 일 없이 끝나지 않게 말한다.
+  appDownload: `이 앱에서는 사진을 파일로 저장하지 못해요. [${PHOTO_ACT_TEXT.native}]로 보내 주세요.`,
   videoDownload: `동영상은 [ⓘ 정보]의 [⤓ ${PHOTO_ACT_TEXT.original}]로 받아 주세요.`,
 });
 
@@ -100,14 +102,18 @@ async function runRow(id) {
     say(result === 'copied' ? SHARE_NOTE.copied : result === 'none' ? SHARE_NOTE.none : result === 'unsupported' ? SHARE_NOTE.copyUnsupported : SHARE_NOTE.copyFail, 4000);
     return;
   }
-  if (id === 'download') {
-    if (c.download) return c.download();
-    if (c.video) { say(SHARE_NOTE.videoDownload, 5000); return; }
-    const files = await c.getFiles();
-    if (!files?.length) { say(SHARE_NOTE.none, 4000); return; }
-    files.forEach(file => saveBlobFile(file, file.name));
-    return;
-  }
+  if (id === 'download') return downloadRow(c, say);
+}
+// [다운로드] 줄. 부르는 쪽이 준 길(download)이 먼저, 동영상은 원본 받기 안내, 그 밖에는 이 화면 메모리의 그림을 파일로.
+// 폰 앱 화면에서는 그 파일 저장이 되지 않으므로 받지도 않고 안 된다고 말한다(조용히 끝나거나 저장했다고 하지 않는다).
+export async function downloadRow(c, say, {inApp = inPhoneApp(), save = saveBlobFile} = {}) {
+  if (c.download) return c.download();
+  if (c.video) { say(SHARE_NOTE.videoDownload, 5000); return 'video'; }
+  if (inApp) { say(SHARE_NOTE.appDownload, 6000); return 'app'; }
+  const files = await c.getFiles();
+  if (!files?.length) { say(SHARE_NOTE.none, 4000); return 'none'; }
+  files.forEach(file => save(file, file.name));
+  return 'saved';
 }
 
 // [공유]를 눌렀을 때 하나의 입구. 넓은 화면이면 메뉴를 열고 'menu', 좁은 화면이면 native()를 그대로 부르고 'native'.
