@@ -9,6 +9,7 @@ import {openMemoSource, requestMemoReveal} from './memo-open.js';
 import {existingTargets} from './memo-data.js';
 import {articleIdOf} from './feed-shared.js';
 import {notify} from './small-notice.js';
+import {orgOpener, projectOpener} from './place-open.js';
 import {formatSeoulTime} from './meeting-time.js';
 
 const rt = () => window.KPTURuntime;
@@ -281,8 +282,8 @@ export async function openLinkTarget(row, from = {}) {
     // 연결 지도의 조직·사업 상자(17절): 그 화면, 뒤로 한 번 = 지도.
     if (type === 'organization' || type === 'project') {
       if (!await leave()) return;
-      if (type === 'project') return void await go('projects', async () => window.KPTUProjects?.open?.(id));
-      return void await go('team', async () => { if (!window.KPTUWorkplace?.open) await window.KPTUWorkplace?.load?.(); return window.KPTUWorkplace?.open?.(id); });
+      if (type === 'project') return void await go('projects', projectOpener(id));
+      return void await go('team', orgOpener(id)); // 늦게 뜨는 상세는 그 화면에 그대로 있을 때만(place-open.js)
     }
     // 저장한 글·연결 기록(요청 4977): 메모 원문 여는 길(memo-open.js) 그대로 — 저장한 글 화면의 그 글, 그 기록이 놓인 조직·사업의 기록 창.
     if (part || home === 'reading' || home === 'record_link') {

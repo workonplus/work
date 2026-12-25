@@ -49,6 +49,26 @@ for(const width of [1280,412,360,344]){
   });
 }
 
+// 글꼴이 넓은 기기(시험 기계마다 글꼴 폭이 다르다)·큰 글자: 글자 사이를 10% 벌려 흉내 내도 머리 줄 단추 다섯이 한 줄에 칸 안에 있다. 그보다 커도 화면이 옆으로 밀리지 않는다.
+for(const width of [344,360,412]){
+  test(`연결 머리 줄: 글꼴이 10% 넓어도 한 줄에 넘치지 않음 (${width})`,async({page})=>{
+    const {errors}=await linkFixture(page,width,seed());
+    await openNotes(page);await openNote(page,N1);
+    await expect(linksOf(page).locator('[data-link-map]')).toBeVisible();
+    const measure=()=>linksOf(page).locator('.link-head > button:visible').evaluateAll(list=>list.map(b=>{const r=b.getBoundingClientRect();return [r.left,r.right,Math.round(r.top),b.scrollWidth-b.clientWidth];}));
+    const sideways=()=>page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
+    await page.addStyleTag({content:'.link-head button{letter-spacing:.1em}'});
+    const head=await measure(),edge=await linksOf(page).evaluate(e=>e.getBoundingClientRect().right);
+    expect(head).toHaveLength(5);expect(new Set(head.map(r=>r[2])).size).toBe(1);
+    head.forEach((r,i)=>{expect(r[3]).toBeLessThanOrEqual(1);if(i)expect(r[0]).toBeGreaterThanOrEqual(head[i-1][1]-0.5);expect(r[1]).toBeLessThanOrEqual(edge+0.5);});
+    expect(await sideways()).toBe(false);
+    await page.addStyleTag({content:'.link-head button{letter-spacing:.4em}'});
+    const big=await measure();expect(new Set(big.map(r=>r[2])).size).toBe(1);big.forEach(r=>expect(r[3]).toBeLessThanOrEqual(1)); // 한 줄 그대로, 이름은 잘리지 않고 이 줄만 옆으로 민다
+    expect(await sideways()).toBe(false);
+    expect(errors).toEqual([]);
+  });
+}
+
 for(const width of [1280,412]){
   test(`연결 지도: 상자를 누르면 그 기록, 뒤로 한 번이면 같은 보기의 지도 (${width})`,async({page})=>{
     const {errors}=await linkFixture(page,width,seed({map:(t,r,all)=>all?{...RING,nodes:RING.nodes}:RING}));
@@ -80,6 +100,27 @@ for(const width of [1280,412]){
     await page.goBack();
     await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).toBe('basket');
     await expect(map(page)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  // 조직 상세는 늦게 받는 파일을 기다린 뒤에 뜬다. 그 전에 뒤로 가면 늦게 온 조직 창이 돌아온 노트·지도를 덮지 않는다(느린 기기에서 지도가 안 보이던 고장).
+  test(`연결 지도: 조직 화면이 다 뜨기 전에 뒤로 가도 지도가 보이고 조직 창이 따라오지 않는다 (${width})`,async({page})=>{
+    const {errors}=await linkFixture(page,width,seed());
+    let release;const gate=new Promise(r=>release=r);let asked=false;
+    await page.route('**/app/workplace-detail.js*',async route=>{asked=true;await gate;await route.continue();});
+    await openNotes(page);await openNote(page,N1);await open(page);
+    await box(page,'organization:'+O).click();
+    await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).toBe('team');
+    await expect.poll(()=>asked).toBe(true);
+    await page.goBack();
+    await expect.poll(()=>page.evaluate(()=>window.KPTURouter.current)).toBe('basket');
+    await expect(map(page)).toBeVisible();
+    const done=page.waitForResponse(r=>r.url().includes('/app/workplace-detail.js'));release();await done;
+    await page.waitForFunction(()=>window.KPTUWorkplace?.openRecord); // 조직 상세가 다 실렸다
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    await expect(page.locator('#wdModal:not(.hidden)')).toHaveCount(0);
+    await expect(map(page)).toBeVisible();
+    expect(await page.evaluate(()=>history.state?.kptuOverlay)).toBe('kptuRecordSheet');
     expect(errors).toEqual([]);
   });
 
