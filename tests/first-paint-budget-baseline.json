@@ -128,7 +128,7 @@
   ]
  },
  "home": {
-  "files": 271,
+  "files": 270,
   "kb": 3151,
   "list": [
    "accessibility-dialog.js",
@@ -322,7 +322,6 @@
    "record-window-model.mjs",
    "reorder-drag.js",
    "repeat-data.js",
-   "repeat-day-model.mjs",
    "repeat-exercise-model.mjs",
    "repeat-exercise.js",
    "repeat-meal-model.mjs",

@@ -171,7 +171,8 @@ const place = (page, id) => page.evaluate(id => {
   const inputs = [...box.querySelectorAll('input')].map(R), save = box.querySelector('[data-repeat-save]'), parts = [...box.querySelectorAll('input,button,span')].map(R);
   // 요청 4890번: 그림만 보이는 칩(host data-icons)은 폭이 좁아 줄 왼쪽 끝 가까이에서는 입력 칸을 가운데에 맞출 수 없다(입력 앞 글자가 왼쪽 끝부터 시작) — 그때는 칩 가운데가 칸 상자 안(boxL~boxR)인지를 본다.
   const bx = R(box);
-  return { icons: host.hasAttribute('data-icons'), boxL: bx.l, boxR: bx.r, mid: (Math.max(c.l, line.l) + Math.min(c.r, line.r)) / 2, chipB: c.b, l: inputs[0].l, r: save ? R(save).r : inputs.at(-1).r, t: inputs[0].t, minL: Math.min(...parts.map(p => p.l)), maxR: Math.max(...parts.map(p => p.r)), host: R(host), first: inputs[0],
+  // 거리 칸(HV4-3)은 입력 앞에 종류 고르기 셋([달리기 | 수영 | 등산])이 있다: 왼쪽 끝 가까운 이름이면 고르기가 이름 바로 아래에 온다 — 같은 이유로 칸 상자 안인지를 본다.
+  return { icons: host.hasAttribute('data-icons') || !!box.querySelector('[data-ex-sport]'), boxL: bx.l, boxR: bx.r, mid: (Math.max(c.l, line.l) + Math.min(c.r, line.r)) / 2, chipB: c.b, l: inputs[0].l, r: save ? R(save).r : inputs.at(-1).r, t: inputs[0].t, minL: Math.min(...parts.map(p => p.l)), maxR: Math.max(...parts.map(p => p.r)), host: R(host), first: inputs[0],
     oneRow: new Set(inputs.concat(save ? [R(save)] : []).map(p => Math.round((p.t + p.b) / 2 / 6))).size === 1 };
 }, id);
 for (const [width, height] of [[344, 882], [412, 915], [884, 1104], [1280, 900]]) {
