@@ -103,3 +103,28 @@ test('재발 방지: 화면 CSS는 보기 탭 모양(테두리·바탕·글자·
   }
   assert.deepEqual(bad, [], '보기 탭 모양은 app/ui-standard.css "UI-버튼6가지" ⑤ 한 곳. 화면 CSS는 자리(여백·순서·위치)만.');
 });
+
+// SEG-칸채움(2026-12-25 사용자 지적, 이슈 #5215): 이름에 '보기'가 없는 칸 묶음(준비 › 점검 [안 함|하는 중|됨])은 위 검사에 잡히지 않아,
+// 화면 CSS가 높이·테두리를 따로 정해 고른 바탕이 테두리 상자를 못 채웠다. 그래서 ⑤ 부품을 쓰는 모든 묶음·칸의 다른 클래스를 함께 본다.
+test('재발 방지: ⑤ 부품(.ds-seg)을 쓰는 모든 묶음은 화면 CSS가 높이·테두리·바탕·안쪽 여백을 다시 정하지 않는다', () => {
+  const names = new Set();
+  for (const f of readdirSync('app').filter(n => /\.(m?js|html)$/.test(n)))
+    for (const m of readFileSync(`app/${f}`, 'utf8').matchAll(/\bclass(?:Name)?\s*=\s*(["'`])((?:(?!\1)[^<>])*?\bds-seg(?:-btn)?\b(?:(?!\1)[^<>])*)\1/g))
+      for (const c of m[2].replace(/\$\{[^}]*\}\S*/g, ' ').split(/\s+/)) if (/^[a-z][\w-]+$/i.test(c) && !/^(ds-seg|hidden$|is-)/.test(c)) names.add(c);
+  assert.ok(names.has('orgbiz-tabs') || names.has('schedule-switch'), '묶음 이름을 찾는다');
+  // :not(…) 안의 이름은 공용 칸을 빼는 규칙이라 보지 않는다. 자리 규칙(폰 아래 줄 바탕)과 탭 안 숫자·그림은 위 시험과 같은 예외.
+  const strip = sel => sel.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, '');
+  const LOOK = /^(border(-(width|style|top|bottom|left|right))?|background(-color)?|height|min-height|padding(-(top|bottom|block))?|box-shadow)$/;
+  const DOCK = /:is\(\.schedule-switch,\.orgbiz-tabs,\.rd-bar,\.menu-sub-tabs-dock\)/;
+  const one = [...names].map(n => n.replace(/-/g, '\\-')).join('|'), hit = new RegExp(`\\.(${one})(?![\\w-])(?:\\[[^\\]]*\\])*(\\s*>\\s*(\\*|button[^\\s]*)|\\s+button[^\\s]*)?$`);
+  const bad = [];
+  for (const f of readdirSync('app').filter(n => n.endsWith('.css'))) {
+    let css = readFileSync(`app/${f}`, 'utf8');
+    if (f === 'ui-standard.css') css = css.slice(0, css.indexOf('/* ===== UI-버튼6가지'));
+    for (const [sel, body] of cssRules(css)) {
+      if (DOCK.test(sel) || !strip(sel).split(',').some(s => hit.test(s.trim()))) continue;
+      for (const d of body.split(';')) { const p = d.split(':')[0].trim(); if (LOOK.test(p)) bad.push(`${f}: ${sel.slice(0, 90)} { ${p} }`); }
+    }
+  }
+  assert.deepEqual(bad, [], '칸 묶음 모양은 app/ui-standard.css ⑤ 한 곳(작은 판 .ds-seg-sm · 작은 글자 .ds-seg-meta · 뜻 색 data-seg-tone). 화면 CSS는 자리만.');
+});

@@ -116,3 +116,19 @@ test('목록 묶음과 기기 저장 없음', () => {
   for (const f of ['goal-view.js', 'goal-data.js', 'goal-model.mjs', 'goal-templates.mjs']) assert.doesNotMatch(read(f), /(?:local|session)(?:Storage)|(?:indexed)(?:DB)|document\.cookie/, f);
   assert.equal(isDay('2027-01-04'), true); assert.equal(isDay('2027-13-01'), false); assert.equal(isDay('x'), false);
 });
+test('추가한 것은 모두 고치고 지울 수 있다: 점검 · 진도 · 모의고사 · 서류 · 단계 (옛 내용은 그대로 — 되돌리기용)', () => {
+  const b = {check: [{g: '서류', t: '가', s: 2}, {g: '돈', t: '나', s: 1}], prog: [{n: '가', u: '장', done: 1, total: 3, step: 1}], mocks: [{d: '2026-12-19', s: [60]}, {d: '2026-12-05', s: [50]}],
+    docs: [{n: '이력서', v: 3, d: '2026-12-20', used: 1}], steps: [{id: 'a', n: '하나', m: '', d: [{k: ''}]}, {id: 'b', n: '둘', m: '', d: [{k: ''}]}, {id: 'ab', n: '셋', m: '', d: [{k: ''}]}], at: 1,
+    dates: {'a.0': {a: '2026-12-25'}, 'b.0': {a: '2026-12-26'}, 'ab.0': {a: '2026-12-27'}}, cal: {'a.0': {id: 'ev1'}, 'ab.0': {id: 'ev2'}}};
+  const was = JSON.stringify(b);
+  assert.deepEqual(B.checkSet(b, 0, {t: ' 새  글 '}).check[0], {g: '서류', t: '새 글', s: 2}); assert.deepEqual(B.checkSet(b, 1, {g: '서류'}).check[1], {g: '서류', t: '나', s: 1});
+  assert.equal(B.checkSet(b, 0, {t: '  '}), b, '빈 글이면 그대로'); assert.deepEqual(B.checkDrop(b, 0).check, [b.check[1]]);
+  assert.deepEqual(B.progDrop(b, 0).prog, []); assert.deepEqual(B.mockDrop(b, 0).mocks, [b.mocks[1]]);
+  assert.deepEqual(B.mockSet(b, 1, '2026-12-24', ['70']).mocks, [{d: '2026-12-24', s: [70]}, b.mocks[0]], '날짜를 바꾸면 차례도 맞춘다'); assert.equal(B.mockSet(b, 1, '', ['70']), b);
+  assert.deepEqual(B.docSave(b, 0, {n: '이력서', v: '4', d: '', used: '2'}).docs, [{n: '이력서', v: 4, d: '', used: 2}]); assert.equal(B.docSave(b, null, {n: '새 서류', v: 1}).docs.length, 2);
+  assert.equal(B.docSave(b, 0, {n: ' '}), b); assert.deepEqual(B.docDrop(b, 0).docs, []);
+  // 단계: 앞 단계를 지우면 지금 단계는 같은 단계를 가리키고, 그 단계의 날짜·일정 연결만 빠진다('a'를 지워도 'ab'는 남는다).
+  const d = B.stepDrop(b, 0); assert.deepEqual(d.steps.map(x => x.id), ['b', 'ab']); assert.equal(d.at, 0); assert.deepEqual(Object.keys(d.dates), ['b.0', 'ab.0']); assert.deepEqual(Object.keys(d.cal), ['ab.0']);
+  assert.equal(B.stepDrop({...b, at: 2}, 2).at, 1); assert.deepEqual([B.stepDrop({steps: [b.steps[0]], at: 0}, 0).steps, B.stepDrop({steps: [b.steps[0]], at: 0}, 0).at], [[], 0]); assert.equal(B.stepDrop(b, 9), b);
+  assert.deepEqual(cleanBody(d).dates, d.dates); assert.equal(JSON.stringify(b), was, '옛 내용을 바꾸지 않는다');
+});

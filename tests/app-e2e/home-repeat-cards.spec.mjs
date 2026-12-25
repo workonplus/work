@@ -1,3 +1,4 @@
+import { segFill } from './helpers/seg-fill.mjs';
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E, gotoRepeatDetail } from './helpers/repeat-server.mjs';
@@ -222,6 +223,8 @@ test('412: 설정 — 근력 주 n회 − +, 독서 매일 ↔ 주 몇 번, 걸�
   // 독서(책 읽기, 주 3회) → 매일
   box = await edit('c');
   await expect(box.locator('[data-hv-cad="weekly_n"]')).toHaveAttribute('aria-pressed', 'true');
+  // SEG-칸채움(이슈 #5215): [매일|주 몇 번]은 공용 ⑤ 작은 판 — 고른 바탕이 칸을 꽉 채우고 작은 단추 높이, 글자가 잘리지 않는다.
+  const [seg] = await segFill(box.locator('.ds-seg')); expect(seg).toMatchObject({ gap: 0, height: 28, heights: [28], fill: 1, cut: false }); expect(seg.contrast).toBeGreaterThanOrEqual(4.5);
   await box.locator('[data-hv-cad="daily"]').click();
   await expect(box.locator('.hv-ed-step')).toHaveCount(0);
   await box.locator('[data-hv-ed-save]').click();

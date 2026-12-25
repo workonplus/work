@@ -2278,6 +2278,9 @@ button.ds-chip:is([aria-pressed="true"],[aria-checked="true"])::before,button.ds
 .ds-seg-group{ display:flex; align-items:center; flex:none; }
 .ds-seg button.ds-seg-btn:is([aria-pressed="true"],[aria-selected="true"],[aria-checked="true"]),.ds-seg-group:has(> button.ds-seg-btn:is([aria-pressed="true"],[aria-checked="true"])) > button.ds-seg-btn{ z-index:1; background:var(--ds-pick-bg); color:var(--ds-pick-ink); }
 .ds-seg button.ds-seg-btn:is([aria-pressed="true"],[aria-selected="true"],[aria-checked="true"]){ font-weight:var(--ds-weight-strong); }
+/* 뜻 색(data-seg-tone): 고른 칸이 '상태'를 뜻할 때(준비 › 점검 [안 함|하는 중|됨]) 고른 칸의 바탕·글자색만 바꾼다. 높이·선·모서리는 기본 그대로라 바탕이 늘 칸을 꽉 채운다. */
+.ds-seg button.ds-seg-btn[data-seg-tone="mid"][aria-pressed="true"]{ background:var(--ds-goal-over-bg); color:var(--ds-goal-over-ink); }
+.ds-seg button.ds-seg-btn[data-seg-tone="ok"][aria-pressed="true"]{ background:var(--ds-goal-ok-bg); color:var(--ds-goal-ok-ink); }
 /* ▾ 거르기 상자(VIEW-탭거르기통일 2026-11-28 사용자 확정 '가번 연한 바탕 상자'): 사용자가 만들어 늘어나는 분류(폴더·태그·매체·종류 등)로 거르기.
    선 없는 상자, 모서리 --ds-pick-radius, 바탕·글자는 탭의 고른 칸과 같은 --ds-pick-bg·--ds-pick-ink, 높이·글자는 ⑤ 탭과 같은 --ds-compact-height·--ds-compact-text.
    글자는 '이름: 지금 고른 것'(이름 .ds-pick-k는 조금 흐리게), 끝에 가는 꺾쇠(--ds-pick-chev, [LIST-정렬꺾쇠]와 같은 선 모양). 값을 고른 상자(전체 아님)는 .is-set = 굵게 + 안쪽 얇은 선.
