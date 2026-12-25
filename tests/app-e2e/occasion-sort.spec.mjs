@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openOccasions, SEED, U, man, occ, pay } from './helpers/occasion-server.mjs';
+import { openOccasions, SEED, U, man, occ, pay, MANY, giftNames as gifts, giftAmounts as paid, openMoney, readAmount } from './helpers/occasion-server.mjs';
 import { expectSortMark } from './helpers/sort-mark.mjs';
 import { screenFind } from './helpers/screen-find.mjs';
 
@@ -10,11 +10,8 @@ const home = p => p.locator('#occasionsView .occ-home'), layer = p => p.locator(
 const head = (p, where) => where(p).locator('.occ-sorts'), by = (p, where, key) => head(p, where).locator(`[data-head-sort="${key}"]`);
 const press = (p, w, el) => w === 1280 ? el.click() : el.tap();
 const people = p => home(p).locator('[data-occ="person"] .occ-nm').allTextContents();
-const gifts = p => layer(p).locator('[data-occ-edit="gname"]').evaluateAll(els => els.map(e => e.value));
-const paid = p => layer(p).locator('[data-occ-edit="amount"]').evaluateAll(els => els.map(e => +e.value.replace(/,/g, '')));
 const openMine = async p => { await home(p).locator('[data-occ="past"]').click(); await home(p).locator('[data-occ="open"]', { hasText: '내 결혼식' }).click(); };
 const viewTab = (p, v) => home(p).locator(`[data-occ="view"][data-v="${v}"]`).click();
-const cell = (p, key, k) => layer(p).locator(`[data-occ-edit="${key}"][data-id="${U(k)}"]`);
 const fits = async p => {
   expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   if (await layer(p).isVisible()) expect(await body(p).evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
@@ -28,15 +25,6 @@ const tidy = async (p, where) => {
   expect(b.hit).toBe(false); expect(b.cut).toBeLessThanOrEqual(1); expect(b.tall).toBeGreaterThanOrEqual(24);
 };
 const ko = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
-// 사람 210명(받은 돈 206줄, 돈 없는 사람 4명). 이름에 숫자·영문·괄호를 섞는다.
-const MANY = () => {
-  const A = '가나다라마바사아자차카타파하', B = ['람', '온', '새', '별', '솔'], C = ['', '빛', '이(모임)'], names = [];
-  for (const c of C) for (const b of B) for (const a of A) names.push(`${a}${b}${c}`);
-  const list = ['Alpha', '2조 가짜', '10조 가짜', ...names].slice(0, 210).map((n, i) => man(1000 + (i * 97) % 210, n));
-  const mine = occ(16, { person_id: null, whose: 'mine', on_date: '2025-05-17', memo: '내 결혼식' });
-  return { people: list, occasions: [mine], money: list.slice(0, 206).map((p, i) => pay(3000 + i, U(16), p.id, 'in', [50000, 100000, 30000, 200000, 70000][(i * 7) % 5])) };
-};
-
 for (const [w, h] of SIZES) {
   test(`폭 ${w}: 사람 210명·받은 돈 206줄을 이름·금액으로, 다시 누르면 반대로 — 화살표·순서·넘침·속도`, async ({ page }) => {
     const seed = MANY(), { srv, errors } = await openOccasions(page, { width: w, height: h, ...seed });
@@ -75,18 +63,18 @@ for (const [w, h] of SIZES) {
     await openMine(page); await press(page, w, by(page, layer, 'amount'));
     const top = () => body(page).evaluate(el => el.scrollTop), order = async s => { const l = await paid(page); expect(l).toEqual([...l].sort((a, b) => s * (a - b))); };
     // 가운데 줄의 금액을 고치고 Enter
-    const mid = layer(page).locator('[data-occ-edit="amount"]').nth(100), id = await mid.getAttribute('data-id'), it = layer(page).locator(`[data-occ-edit="amount"][data-id="${id}"]`);
+    const mid = layer(page).locator('.occ-read-amt').nth(100), id = await mid.getAttribute('data-v'), it = layer(page).locator(`[data-occ-edit="amount"][data-id="${id}"]`);
     await mid.scrollIntoViewIfNeeded(); const was = await top(); expect(was).toBeGreaterThan(500);
-    await mid.fill('990000'); await mid.press('Enter');
+    await openMoney(page, id); expect(Math.abs(await top() - was)).toBeLessThanOrEqual(1); await it.fill('990000'); await it.press('Enter');
     await expect.poll(async () => (await paid(page))[0]).toBe(990000); await order(-1); expect(Math.abs(await top() - was)).toBeLessThanOrEqual(1);
     await expect.poll(() => srv.state.money.find(m => m.id === id).amount).toBe(990000);
-    // 고친 뒤 다음 칸으로 넘어가 있는 동안은 그대로, 칸에서 나오면 자리로 간다
-    await it.fill('1000'); await it.press('Tab'); await page.keyboard.press('Tab');
-    await expect(layer(page).locator('[data-occ-edit="gname"]').nth(1)).toBeFocused();
-    await expect.poll(() => srv.state.money.find(m => m.id === id).amount).toBe(1000); expect((await paid(page))[0]).toBe(1000);
-    await page.evaluate(() => document.activeElement.blur());
+    // 고친 뒤 그 줄 ✕에 있는 동안은 그대로, 줄에서 나오면 자리로 가고 초점은 다음 줄에 남는다
+    const next = (await gifts(page))[1];
+    await openMoney(page, id); await it.fill('1000'); await it.press('Tab');
+    await expect.poll(() => srv.state.money.find(m => m.id === id).amount).toBe(1000); await expect(it).toHaveCount(1); expect((await layer(page).locator('[data-occ-money]').first().getAttribute('data-occ-money'))).toBe(id);
+    await page.keyboard.press('Tab'); await expect(layer(page).locator('.occ-read-name', { hasText: next }).first()).toBeFocused();
     await expect.poll(async () => (await paid(page)).at(-1)).toBe(1000); await order(-1);
-    // 새로 더하기(맨 아래 칸, Enter): 자리로 들어가고, 적던 칸은 보던 자리에서 비워져 이어 적는다
+    // 새로 더하기(위에 붙은 칸, Enter): 자리로 들어가고, 적던 칸은 보던 자리에서 비워져 이어 적는다
     const name = layer(page).locator('#occGiftName'), amt = layer(page).locator('#occGiftAmt');
     await name.scrollIntoViewIfNeeded(); const at = (await name.boundingBox()).y;
     for (const [n, v] of [['가짜새이', '880000'], ['가짜두리', '770000']]) {
@@ -99,7 +87,7 @@ for (const [w, h] of SIZES) {
     await expect(layer(page).locator('[data-occ-live="gifts"]')).toContainText('208명');
     // 이름순에서 이름을 고치면 이름 자리로
     await press(page, w, by(page, layer, 'name'));
-    const first = layer(page).locator('[data-occ-edit="gname"]').first(); await first.fill('힣가짜'); await first.press('Enter');
+    const first = await openMoney(page, await layer(page).locator('.occ-read-amt').first().getAttribute('data-v'), 'gname'); await first.fill('힣가짜'); await first.press('Enter');
     await expect.poll(async () => (await gifts(page)).filter(n => /[가-힣]/.test(n[0])).at(-1)).toBe('힣가짜');
     await fits(page); expect(errors).toEqual([]);
   });
@@ -110,7 +98,7 @@ for (const [w, h] of SIZES) {
     expect((await people(page)).slice(0, 2)).toEqual(['한가람', '서다온']); // 받은 돈 10만·5만, 그 뒤 낸 돈만·없음
     await home(page).locator('[data-occ="person"]').first().click();
     const line = layer(page).locator('.occ-rec', { hasText: '내 결혼식' });
-    await expect(line).toBeInViewport({ ratio: 1 }); await expect(line).toContainText('받은 돈'); await expect(line.locator('[data-occ-edit="amount"]')).toHaveValue('100,000');
+    await expect(line).toBeInViewport({ ratio: 1 }); await expect(line).toContainText('받은 돈'); await expect(line.locator('.occ-read-amt')).toHaveText('100,000원');
     await expect(layer(page).locator('[data-occ-live="sums"]')).toContainText('10만 원'); await fits(page);
     await page.goBack(); await home(page).locator('[data-occ="view"][data-v="up"]').click(); await home(page).locator('[data-occ="add"]').click();
     await expect(layer(page).locator('#occPeople option[value="한가람"]')).toHaveCount(1);
@@ -122,20 +110,20 @@ for (const [w, h] of SIZES) {
   });
 }
 
-test('경조사에서 찾기를 쓰는 동안에도 정렬이 그대로이고, 정렬을 바꾸면 찾은 글자가 새 순서에서도 칠해진다', async ({ page }) => {
+test('경조사에서 찾기로 좁힌 목록도 고른 정렬 순서이고, 정렬을 바꾸면 찾은 글자가 새 순서에서도 칠해진다', async ({ page }) => {
   const { errors } = await openOccasions(page, { width: 1280, height: 800, ...MANY() });
-  await viewTab(page, 'people'); await by(page, home, 'amount').click(); const order = await people(page);
+  await viewTab(page, 'people'); await by(page, home, 'amount').click(); const order = await people(page), only = l => l.filter(n => n.includes('가람'));
   const find = await screenFind(page); await find.fill('가람');
   const painted = () => page.evaluate(() => [...(CSS.highlights.get('kptu-find') || [])].filter(r => r.startContainer.isConnected && !r.collapsed && r.toString() === '가람').length);
-  await expect.poll(painted).toBeGreaterThan(0); const n = await painted();
-  expect(await people(page)).toEqual(order);
-  await by(page, home, 'amount').click(); expect(await people(page)).not.toEqual(order); await expect.poll(painted).toBe(n);
+  await expect.poll(painted).toBe(3); expect(await people(page)).toEqual(only(order));
+  await by(page, home, 'amount').click(); const back = await people(page); expect([...back].sort()).toEqual([...only(order)].sort()); await expect.poll(painted).toBe(3);
   await expectSortMark(head(page, home), { key: 'amount', dir: 'asc' });
+  await find.fill(''); await expect(home(page).locator('[data-occ="person"]')).toHaveCount(210); expect(only(await people(page))).toEqual(back);
   expect(errors).toEqual([]);
 });
 
 test('줄이 하나뿐이면 정렬 머리 칸을 두지 않는다', async ({ page }) => {
   await openOccasions(page, { people: [man(1, '한가람')], occasions: [occ(16, { person_id: null, whose: 'mine', on_date: '2025-05-17', memo: '내 결혼식' })], money: [pay(22, U(16), U(1), 'in', 100000)] });
-  await openMine(page); await expect(cell(page, 'amount', 22)).toHaveValue('100,000'); await expect(head(page, layer)).toHaveCount(0);
+  await openMine(page); await expect(readAmount(page, U(22))).toHaveText('100,000원'); await expect(head(page, layer)).toHaveCount(0);
   await page.keyboard.press('Escape'); await viewTab(page, 'people'); await expect(home(page).locator('[data-occ="person"]')).toHaveCount(1); await expect(head(page, home)).toHaveCount(0);
 });

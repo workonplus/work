@@ -3,6 +3,7 @@
 // 기능 키: 전체 기능 작업공간 전용(menu-model.mjs OCCASION_FEATURE·view-loader.js VIEW_FEATURES·서버 정책과 같은 글자).
 import {cleanField} from './occasion-paste.mjs';
 import {compareName} from './name-order.mjs';
+import {compileFind, rankFound} from './find-match-model.mjs';
 
 export const OCCASION_FEATURE = 'full_app';
 // [열쇠, 화면 글자, 꼬리표 톤(경사 joy · 조사 sad)]
@@ -196,6 +197,12 @@ export function sortRows(rows, {key, dir} = SORT_START, read = x => x) {
   return (rows || []).map(row => ({row, v: read(row)}))
     .sort(({v: a}, {v: b}) => (key === 'amount' ? byAmount(a.amounts, b.amounts) || compareName(a.name, b.name) : sign * compareName(a.name, b.name)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map(x => x.row);
+}
+/** 친 글자에 맞는 사람(맞은 정도 순, 같으면 이름순). 똑같은 이름 하나만 맞으면 이미 고른 셈이라 비운다(지난번 줄이 따로 보인다). */
+export function matchPeople(people, text) {
+  const q = String(text ?? '').trim();
+  const hits = q ? rankFound(sortRows(people, SORT_START, p => ({id: p.id, name: p.name, amounts: []})), compileFind(q), p => p.name) : [];
+  return hits.some(p => p.name !== q) ? hits : [];
 }
 /** 연도 합계: 낸 돈·받은 돈·건수 + 종류별 줄(막대 폭 %). */
 export function yearSum(occs, money, year) {
