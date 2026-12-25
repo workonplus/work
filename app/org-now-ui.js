@@ -149,7 +149,7 @@ function refsHtml(evIdx, num) {
   return out.join('');
 }
 
-// 안 끝난 약속 줄: 근거가 원장 약속이면 누르면 약속 이력 한 장(요청 #4696, 잊지 말기 '지난 약속' 줄과 같은 창). 아니면 글.
+// 안 끝난 약속 줄: 근거가 원장 약속이면 누르면 약속 이력 한 장(요청 4696번, 잊지 말기 '지난 약속' 줄과 같은 창). 아니면 글.
 function promiseHtml(p) {
   const id = p.ev.map(i => ui.saved.evidence[i]).find(e => e?.kind === 'ledger')?.id;
   return id && fullApp(ui.rt) ? `<span role="button" tabindex="0" class="wd-now-promise" data-now-promise="${esc(id)}" aria-haspopup="dialog">${esc(p.text)}</span>` : esc(p.text);

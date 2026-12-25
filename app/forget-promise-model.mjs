@@ -48,7 +48,7 @@ export function promiseGroup(promises, today) {
 //   되돌리기는 app_ledger_commitment_close_undo(새 약속 id) — 새 약속은 폐기(지우지 않음), 옛 약속은 기다림으로. 그사이 다른 변경이 있으면 서버가 거절.
 // 화면은 원장 표를 직접 고치지 않는다(PATCH 없음). 작업공간은 서버가 로그인으로 정한다(화면이 보낸 작업공간 값을 믿지 않음).
 export const PROMISE_ACTS = Object.freeze([['promise-kept', '지킴'], ['promise-dropped', '됐어']]);
-// 줄 메뉴(꾹 누르기·우클릭·Shift+F10, 요청 #4696 설계 A5): [열기] = 약속 이력(promise-history.js, 줄을 누른 것과 같음), [2주 뒤에 다시] = 옛 약속 대체됨 + 확인일만 오늘 + 14일인 새 약속.
+// 줄 메뉴(꾹 누르기·우클릭·Shift+F10, 요청 4696번 설계 A5): [열기] = 약속 이력(promise-history.js, 줄을 누른 것과 같음), [2주 뒤에 다시] = 옛 약속 대체됨 + 확인일만 오늘 + 14일인 새 약속.
 // 늘 보이는 [지킴]·[됐어]는 메뉴에 두지 않는다. 약속 줄이 나오는 곳은 모두 이 표 하나를 쓴다.
 export const PROMISE_MENU = Object.freeze([{id: 'open', label: MENU_WORDS.open}, {id: 'later', label: '2주 뒤에 다시', icon: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 1 0 0-11zM8 5v3.2l2.2 1.6'}]);
 export const PROMISES_CHANGED = 'kptu:promises-changed'; // 이력 창에서 다른 약속을 미뤘을 때 목록이 다시 읽게

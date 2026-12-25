@@ -1,4 +1,4 @@
-// 약속 이력 한 장(요청 #4696, 설계 docs/design/ledger-commitment-auto.md 2.2절, 고른 안 docs/design/approved/promise-history.md): 서버 답 → 화면 글·복사 글(순수 함수, DOM·네트워크 없음).
+// 약속 이력 한 장(요청 4696번, 설계 docs/design/ledger-commitment-auto.md 2.2절, 고른 안 docs/design/approved/promise-history.md): 서버 답 → 화면 글·복사 글(순수 함수, DOM·네트워크 없음).
 // 서버 함수 app_ledger_promise_history(20261229070000)가 세고 가른다. 여기서는 받은 값을 글로만 바꾸고, 모르는 칸은 비운다(짐작해 채우지 않는다).
 // '안 지킴' = 말한 기한이 지났고 지킨 기록이 없음. 저절로 붙은 확인일은 '확인할 때'로 따로 보인다.
 import {web2Source, sourceHref, WEB2_SOURCE_NAME} from './ledger-browse-model.mjs';

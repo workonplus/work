@@ -7,7 +7,7 @@
 // - 종류 줄: 글자만(공용 ④ button.ds-chip — 고른 것 굵게 + 아래 짧은 줄). [전체] 또는 종류 하나. 고른 종류는 이 접속 동안만 기억한다.
 // - 줄을 누르면 원래 화면(일정·사업 보고·조직 기록은 이 화면 위 창, 통화·텔레그램·노트·할 일은 그 화면으로 — 뒤로가기 한 번이면 이 날 이 줄).
 //   원장(사건·결정)·사업 기록 줄·업데이트는 보기만: 누르면 그 자리에서 펼친다(원장 화면·고치기 칸은 없다, AGENTS.md 2절).
-//   약속 줄은 잊지 말기 '지난 약속'과 같이 누르면 약속 이력 한 장(요청 #4696), 펼치기는 줄 끝 표시.
+//   약속 줄은 잊지 말기 '지난 약속'과 같이 누르면 약속 이력 한 장(요청 4696번), 펼치기는 줄 끝 표시.
 import {timelineLines, groupCounts, visibleLines} from './day-timeline-model.mjs';
 import {waitHtml, emptyHtml, failHtml} from './wait-state.js';
 import {chevHtml} from './fold-chevron.mjs';

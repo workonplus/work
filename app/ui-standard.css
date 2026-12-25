@@ -1360,6 +1360,8 @@ html #appView > .app-nav :is(.nav-btn,.nav-sub-btn,.sidebar-brand):not(.active,[
 .bottom-sheet .bottom-sheet-handle{ box-sizing:content-box; width:36px; height:4px; padding:8px 0; margin:-6px auto 0; border-radius:var(--ds-grip-radius); background:var(--kptu-border-strong); background-clip:content-box; touch-action:none; } /* 보이는 막대는 그대로(4px), 누르는 칸만 위아래 8px씩 넓힘 — 화면마다 덮던 값을 공용으로 올림 */
 /* 머리 줄(제목 + 오른쪽 단추)을 받는 판은 부르는 쪽이 .bottom-sheet-head로 감싸면 스크롤해도 판 위에 붙어 있고, 판 안 칸은 그 밑으로 숨지 않는다. */
 .bottom-sheet .bottom-sheet-head{ position:sticky; top:0; z-index:1; background:var(--kptu-surface); }
+/* 판 안 두 줄짜리 목록 줄(약속 이력 promise-history.js): 글자 버튼(row-act)이지만 높이는 글만큼, 줄 어디를 눌러도 열린다. */
+.bottom-sheet .ph-list button.row-act.ph-line{ width:100%; height:auto; min-height:var(--ds-compact-height); padding:var(--ds-gap-bar) 0; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular,400); text-align:left; white-space:normal; }
 .bottom-sheet .bottom-sheet-body :is(input,select,textarea,button,[tabindex]){ scroll-margin-top:calc(var(--ds-compact-height) + 8px); }
 /* 자판이 열린 동안: 판 아래 끝 = 자판 위 끝(화면이 자판만큼 줄어드는 곳은 값이 0이라 그대로). */
 html.kptu-mobile-keyboard:is(html) .bottom-sheet{ bottom:var(--kptu-keyboard-inset,0px); max-height:calc(100dvh - 16px - var(--kptu-keyboard-inset,0px)); }
