@@ -58,7 +58,7 @@ for (const width of [412, 1280]) {
 }
 
 // 2026-12-26 사용자 결정: 걷기는 걸음 수만. 전에 저장한 거리·운동 시간이 남아 있어도 이 줄에 없고, 달리기의 거리는 그대로.
-for (const width of [344, 1280]) test(`하루 기록 습관 줄: 걷기는 걸음 수만, 걸음이 없는 날은 걷기 없음 ${width}`, async ({ page }) => {
+for (const width of [344, 1280]) test(`습관 줄: 걷기는 걸음 수만 ${width}`, async ({ page }) => {
   const data = { tracks: [T('w', '걷기', { shape: 'steps', cadence: 'weekly_n', per_week: 5 }), TRACKS[1]], checks: [],
     entries: [E('w1', 'w', '2026-10-05', 'steps', { steps: 4200, m: 2700, min: 15, app: '가상 건강' }), E('w2', 'w', '2026-10-04', 'steps', { m: 900, min: 8 }), ...ENTRIES, E('e2', 'r', '2026-10-04', 'distance', { sport: 'run', meters: 3000, seconds: 1200 })] };
   const f = await boot(page, width, { data }), habit = page.locator('#diaryRoot [data-diary-habit]');

@@ -162,7 +162,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) {
 }
 
 // 전에 저장된 거리·운동 시간(m·min)은 보이지 않지만 가져오기·고치기·비우기·되돌리기 어느 길에서도 지워지지 않는다.
-for (const width of [344, 360, 412, 1280]) test(`${width}: 저장된 거리·운동 시간은 어느 화면에도 없고, 가져오기·고치기·비우기가 그 값을 지우지 않는다`, async ({ page }) => {
+for (const width of [344, 360, 412, 1280]) test(`${width}: 옛 거리·운동 시간은 안 보이고 지워지지 않는다`, async ({ page }) => {
   const f = await boot(page, width, 900, { entries: [E('o1', 'w', '2026-10-05', 'steps', { steps: 9000, m: 5900, min: 40, app: APP }), E('o2', 'w', TODAY, 'steps', { steps: 4000, m: 2600, min: 10, app: APP }), E('o3', 'w', '2026-10-02', 'steps', { m: 800, min: 9 })] });
   await expect.poll(() => live(f, TODAY)[0].data).toEqual({ steps: 4200, m: 2600, min: 10, app: APP }); // 옛 앱이 새 거리를 보내도 옛 값 그대로
   expect(live(f, '2026-10-05')[0].data).toEqual({ steps: 9100, m: 5900, min: 40, app: APP });
@@ -204,7 +204,7 @@ const OLD_ROWS = () => [
 ];
 const NEW_DAYS = [zeroWas('2026-09-10', 4000), { d: '2026-09-12', steps: 8000 }, zeroWas('2026-09-13', 3000), zeroWas('2026-09-14', 4000),
   { d: '2026-09-16', steps: 4000 }, zeroWas('2026-09-18', 500), { d: '2026-09-20', steps: 6000 }, ...DAYS.map(x => (x.d === '2026-10-02' ? zeroWas(x.d, 2000) : x))];
-for (const [width, height] of [[412, 915], [1280, 900]]) test(`${width}: 새 앱 — 지난 30일을 한 번 새 기준으로 맞추고, 손으로 고친 숫자·30일보다 옛날은 그대로`, async ({ page }) => {
+for (const [width, height] of [[412, 915], [1280, 900]]) test(`${width}: 새 앱 — 지난 30일을 한 번 새 기준으로, 고친 숫자·더 옛날은 그대로`, async ({ page }) => {
   const entries = OLD_ROWS(), checks = ['2026-09-10', '2026-09-13', '2026-10-02'].map(day => ({ track_id: 'w', day, num: null, minutes: null, memo: day === '2026-10-02' ? '가짜 메모' : null }));
   const f = await boot(page, width, height, { entries, checks, app: { v: 3, days: NEW_DAYS } });
   const data = day => live(f, day)[0]?.data;
@@ -232,7 +232,7 @@ for (const [width, height] of [[412, 915], [1280, 900]]) test(`${width}: 새 앱
   expect(f.errors).toEqual([]);
 });
 
-test('412: 새 앱 — 최근 7일에 삼성 헬스 걸음이 없으면(다른 앱에만 있음) 채우지 않고 연결 안내', async ({ page }) => {
+test('412: 새 앱 — 삼성 헬스 걸음이 없으면 채우지 않고 연결 안내', async ({ page }) => {
   const f = await boot(page, 412, 915, { app: { v: 3, days: [{ d: '2026-09-20', steps: 6000 }, ...DAYS.map(d => zeroWas(d.d, 4000))] } });
   const sheet = await openList(page), note = sheet.locator('[data-walk-note="w"]');
   await expect(note).toContainText('삼성 헬스에서 Health Connect 연결을 켜 주세요');
@@ -257,7 +257,7 @@ for (const [name, app, text, extra] of [
   expect(f.errors).toEqual([]);
 });
 
-test('412: 거리·운동 읽기를 꺼 두어도 걸음은 들어오고 걷기 안내는 없다', async ({ page }) => {
+test('412: 거리·운동을 꺼도 걸음은 들어오고 안내는 없다', async ({ page }) => {
   const f = await boot(page, 412, 915, { app: { v: 3, fields: 'steps' } });
   const sheet = await openList(page);
   await expect(sheet.locator('[data-walk-today]')).toHaveText('4,200걸음');
@@ -308,7 +308,7 @@ test('412: 다른 기기가 먼저 고친 날은 덮지 않고 다시 읽어 맞
   expect(f.errors).toEqual([]);
 });
 
-test('412: 범위를 벗어난 숫자는 저장하지 않고 친 숫자를 남긴다, 고쳐 저장하면 들어간다', async ({ page }) => {
+test('412: 범위를 벗어난 숫자는 저장하지 않고 남긴다', async ({ page }) => {
   const f = await boot(page, 412, 915, { app: { ua: '' } });
   await chip(page, '걷기').click();
   const field = line(page).locator('[data-repeat-field="w"]'), input = field.locator('[data-walk-in]');
