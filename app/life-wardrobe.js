@@ -8,8 +8,10 @@
 // - 지난 옷(요청 4851번, 설계 docs/design/wardrobe.md 12절): 팔았거나 준 옷의 보관함. [옷] 보기의 [지난 옷 n]으로 열고, 보내는 판·되돌리기는 지난 식물과 같은 life-past.js.
 // - 뒤로가기: 판(bottom-sheet) → 고르기 → (코디에서 연 옷 →) 한 벌 → (지난 옷 →) 앞 화면, 한 겹씩. 기기 저장 없음(고른 종류·새 사진 미리보기는 화면 메모리).
 import {autoLink} from './video-embed.mjs';
-import {isShot, wardrobeFolder, wardrobeItems, kindChips, kindChoices, kindOf, drawingOf, drawingSrc, firstPhoto, shapeOf, SHAPE_PATHS, colorOfItem, colorCss, propNamed, SEASONS, wornDays, cleanWorn, agoText, parsePrice, priceText, wardrobeLook, wardrobeLookView, detailLine, CONDITION, CONDITIONS, FAVORITE, FIT, FITS, MEASURE_MEMO, measureNames, measureText, parseMeasure, PAST_CLOTH, PAST_NAMES, BOUGHT_DAY, BOUGHT_PRICE, CLOTH_PAST_PROPS, clothPastProps, clothProps, pastCloth, clothBackPatch, dealText, dealSum} from './note-wardrobe-model.mjs';
-import {readWardrobe, createCloth, moveCloth, saveLook, ensureDetailProps, ensurePastCloth} from './life-wardrobe-data.js';
+import {isShot, wardrobeFolder, wardrobeItems, kindChips, kindChoices, kindOf, drawingOf, drawingSrc, firstPhoto, shapeOf, SHAPE_PATHS, colorOfItem, propNamed, SEASONS, wornDays, cleanWorn, agoText, parsePrice, priceText, wardrobeLook, wardrobeLookView, detailLine, CONDITION, CONDITIONS, FAVORITE, FIT, FITS, MEASURE_MEMO, measureNames, measureText, parseMeasure, PAST_CLOTH, PAST_NAMES, BOUGHT_DAY, BOUGHT_PRICE, CLOTH_PAST_PROPS, clothPastProps, clothProps, pastCloth, clothBackPatch, dealText, dealSum} from './note-wardrobe-model.mjs';
+import {readWardrobe, createCloth, moveCloth, saveLook, saveColors, readColorUsers, ensureDetailProps, ensurePastCloth} from './life-wardrobe-data.js';
+import {COLOR, colorNamed, colorProp, colorUsers} from './wardrobe-color-model.mjs';
+import {colorField, openColorNames} from './wardrobe-colors.js';
 import {createPastMover, openPastSheet} from './life-past.js';
 import {PAST_DAY, PAST_MEMO, PAST_PRICE, REASON, reasonCounts, reasonNames, sentPatch} from './life-past-model.mjs';
 import {createWardrobeSheet} from './life-wardrobe-sheet.js';
@@ -91,7 +93,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     void outfits.readSky().then(read => { if (read && here() && S.phase === 'ready' && S.tab === 'outfit' && scope === ownerScope(rt)) draw(); }); // 오늘 날씨는 옷과 함께 읽는다([코디]는 둘 다 온 뒤 한 번에 그림)
     if (S.phase !== 'ready') { S.phase = 'loading'; drawList(); }
     try {
-      const [got] = await Promise.all([freshRead(() => readWardrobe(rt)), lock.ready()]);
+      const [got] = await Promise.all([freshRead(() => readWardrobe(rt)), lock.ready().then(() => shots.readMarks())]); // 달력의 '사진 있는 날'도 함께 읽어 한 번에 그린다(늦으면 1.5초까지만)
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
       // 저장 안 된 메모가 남아 있는 옷은 기준(글·판)을 다시 읽기 전 것으로 둔다 — 새로 받은 판에 옛 기준 글을 붙이면 다른 기기가 고친 메모를 묻지 않고 덮는다.
       const was = new Map(S.notes.map(n => [n.id, n.updated_at]));
@@ -318,7 +320,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       + (past ? pastFieldsHtml(note, props) : '')
       + (seasons.length ? fieldRow('계절', `<span class="lw-seasons" role="group" aria-label="계절">${seasons.map(p => propHtml(p, note)).join('')}</span>`) : '')
       + fieldRow('종류', `<select data-lw-kind-set aria-label="종류">${kindId ? '' : '<option value="">비어 있음</option>'}${kinds.map(k => `<option value="${esc(k.id || '+' + k.name)}"${k.id === kindId ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`)
-      + (color ? fieldRow('색', propHtml(color, note)) : '') + main.map(p => fieldRow(p.name, propHtml(p, note))).join('')
+      + (color ? `${fieldRow(COLOR, '<span data-lw-color-at></span>')}<div data-lw-color-list-at></div>` : '') + main.map(p => fieldRow(p.name, propHtml(p, note))).join('')
       + (fit ? fieldRow(FIT, fitHtml(fit, note)) : '') + (sizes.length ? fieldRow('실측', `<span class="lw-sizes" role="group" aria-label="실측">${sizes.map(p => `<label class="lw-size"><span>${esc(p.name)}</span>${propHtml(p, note)}</label>`).join('')}</span>`) : '')
       + `<details class="lw-more-box"><summary>더 적기${more.length ? ` · ${esc(more.slice(0, 2).map(p => p.name).join('·'))}·메모` : ' · 메모'}</summary>${more.map(p => fieldRow(sizes.length && p.name === MEASURE_MEMO ? '실측 메모' : p.name, propHtml(p, note))).join('')}${memoHtml}</details>`
       + '<div data-lw-worn></div>';
@@ -339,10 +341,18 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     // 종류가 바뀌면 그 종류의 실측 칸으로 다시 만든다(보던 자리·종류 칸 초점은 그대로).
     if (!same || detail.dataset.lwKindNow !== kindId) {
       const at = same ? detail.scrollTop : 0, onKind = same && document.activeElement?.matches?.('[data-lw-kind-set]');
-      detail.innerHTML = isOutfit(note) ? outfitHtml(note) : detailHtml(note); detail.dataset.lwId = note.id; detail.dataset.lwKindNow = kindId; detail.scrollTop = at; detail.querySelectorAll('.lw-memo-read').forEach(autoLink);
+      detail.innerHTML = isOutfit(note) ? outfitHtml(note) : detailHtml(note); detail.dataset.lwId = note.id; detail.dataset.lwKindNow = kindId; seatColor(note); detail.scrollTop = at; detail.querySelectorAll('.lw-memo-read').forEach(autoLink);
       if (onKind) detail.querySelector('[data-lw-kind-set]')?.focus({preventScroll: true});
     }
     syncDetail(note); paintStays();
+  }
+  // 색 칸(wardrobe-colors.js): 글로 쓰거나 있는 색에서 고른다. 새 이름은 색 목록에 더한 뒤 그 옷에 적는다.
+  let colorAt = null;
+  const colorOf = (note, prop = colorProp(folderOf(note), S.folders)) => (prop && optionOf(prop, note.props?.[prop.id])?.name) || '';
+  function seatColor(note) {
+    const slot = detail.querySelector('[data-lw-color-at]'), id = note.id; colorAt = null; if (!slot) return;
+    colorAt = {id, field: colorField({names: () => (colorProp(folderOf(noteOf(id) || note), S.folders)?.options || []).map(o => o.name), value: colorOf(note), pick: name => void setColor(id, name), tidy: openColors})};
+    colorAt.field.input.dataset.lwProp = colorProp(folderOf(note), S.folders).id; slot.replaceWith(colorAt.field.line); detail.querySelector('[data-lw-color-list-at]').replaceWith(colorAt.field.list);
   }
   // 열린 한 벌의 값만 맞춘다(칸을 다시 만들지 않아 쓰던 글·초점이 남는다). 글 쓰는 칸은 초점이 없을 때만 바꾼다.
   function syncDetail(note) {
@@ -378,7 +388,8 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     for (const b of detail.querySelectorAll('[data-lw-fit]')) b.setAttribute('aria-pressed', String(note.props?.[b.dataset.lwFitProp] === b.dataset.lwFit));
     const put = (input, value) => { if (input && input !== document.activeElement && input.value !== value) input.value = value; };
     put(detail.querySelector('[data-lw-title]'), noteLineTitle(note)); put(detail.querySelector('[data-lw-memo]'), String(note.raw_text || ''));
-    for (const input of detail.querySelectorAll('[data-lw-prop]')) { const v = note.props?.[input.dataset.lwProp]; put(input, typeof v === 'number' ? priceText(v) : String(v ?? '')); }
+    if (colorAt?.id === note.id) { if (colorAt.field.input !== document.activeElement && !saving.has(note.id)) colorAt.field.set(colorOf(note)); else colorAt.field.paint(); }
+    for (const input of detail.querySelectorAll('[data-lw-prop]')) { if (input === colorAt?.field.input) continue; const v = note.props?.[input.dataset.lwProp]; put(input, typeof v === 'number' ? priceText(v) : String(v ?? '')); }
     put(detail.querySelector('[data-lw-kind-set]'), kindFolderOf(note)?.id || '');
     if (isOutfit(note)) fitAll(detail); else fitHeight(detail.querySelector('[data-lw-care]'));
   }
@@ -478,8 +489,36 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
         return row;
       })});
   }
+  // ---------- 색(요청 #5215) ----------
+  const saving = new Set(); // 새 색을 목록에 더하는 중인 옷(그동안 쓴 이름을 그대로 보인다)
+  const takeColors = got => { takeFolders(got.folders); if (here()) draw(); return got.prop; };
+  async function setColor(id, name) {
+    const note = noteOf(id), prop = note && colorProp(folderOf(note), S.folders); if (!prop) return;
+    const known = name ? colorNamed(prop, name) : null; if (!name || known) { saving.delete(id); setProps(id, {[prop.id]: known?.id || null}); return; }
+    const scope = ownerScope(rt); saving.add(id);
+    try {
+      const got = await saveColors(S.folders, {add: [name]}, rt); if (scope !== ownerScope(rt)) return;
+      const option = colorNamed(takeColors(got), name), still = saving.delete(id); if (still && option && noteOf(id)) setProps(id, {[prop.id]: option.id}); // 그사이 다른 색을 골랐으면 그 색이 남는다
+    } catch (error) { if (scope !== ownerScope(rt)) return; saving.delete(id); if (here()) draw(); notify(error?.plain ? error.message : `'${name}'을 저장하지 못했어요`, {error: true, record: false, actions: error?.plain ? [] : [{label: '다시 시도', run: ({close}) => { close(); void setColor(id, name); }}]}); }
+  }
+  const plainError = text => Object.assign(new Error(text), {plain: true});
+  function openColors(trigger = null) {
+    const now = () => { const r = root(); return r ? colorProp(r.id, S.folders) : null; }, scope = ownerScope(rt), same = () => { if (scope !== ownerScope(rt)) throw plainError('로그인이 바뀌었어요. 창을 닫고 다시 열어 주세요.'); };
+    const put = async change => { const got = await saveColors(S.folders, change, rt); same(); return takeColors(got); };
+    openColorNames({trigger, rows: () => { const p = now(); return (p?.options || []).map(o => ({id: o.id, name: o.name, n: colorUsers(p, o.id, S.notes).length})); },
+      save: {add: name => put({add: [name]}), rename: (id, name) => put({rename: {id, name}}),
+        // 쓰는 옷이 있으면 모두 옮긴 뒤에만 지운다. 옮기기 전에 서버에서 다시 세어, 이 화면이 모르는 옷이 있으면 지우지 않는다.
+        remove: async (id, to) => {
+          const p = now(), at = p.options.findIndex(o => o.id === id), option = p.options[at], used = await readColorUsers(p.id, id, rt); same();
+          if (used.some(x => !noteOf(x))) { void load(); throw plainError('이 색을 쓰는 옷이 더 있어요. 다시 읽었으니 확인해 주세요.'); }
+          if (used.some(x => noteOf(x).props?.[p.id] !== id) || (used.length && !to)) throw plainError('이 색을 쓰는 옷이 바뀌었어요. 다시 눌러 주세요.');
+          if (used.length && (await putMany(new Map(used.map(x => [x, {[p.id]: to}])))).length) throw plainError('옮기지 못한 옷이 있어 삭제하지 않았어요.');
+          await put({remove: id});
+          notify(`색을 삭제했어요 · ${option.name}`, {undo: async () => { await put({put: {option, at}}); return !used.length || !(await putMany(new Map(used.filter(noteOf).map(x => [x, {[p.id]: id}])))).length; }});
+        }}});
+  }
   // ---------- 지난 옷으로 보내기 · 사유와 날짜 수정 · 다시 옷장으로(칸 값만 바꾼다 — 사진·입은 날·코디는 그대로) ----------
-  const {move: movePast} = createPastMover({S, rt, noteOf, inLine, merge, redraw: () => { if (here()) draw(); }});
+  const {move: movePast, putMany} = createPastMover({S, rt, noteOf, inLine, merge, redraw: () => { if (here()) draw(); }});
   const nameOrCount = ids => (ids.length === 1 ? noteLineTitle(noteOf(ids[0])) : `${ids.length}벌`);
   async function backToCloset(ids) {
     const going = ids.filter(id => noteOf(id) && pastNow(noteOf(id))), patch = clothBackPatch(pastDefs()); if (!going.length || !patch) return;
@@ -618,14 +657,19 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   const outfits = createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf, propsOf, noteOf, hidden, gone: note => !!pastNow(note), inLine, patchNote, merge, takeFolders, picHtml, fillPhotos, openCloth: id => show(id, {from: S.open, stay: true}),
     wear: (id, on, opts) => toggleWorn(id, todayKey(), opts), remove, redraw: () => { if (here()) draw(); }});
 
+  // 새 옷에 쓴 색이 목록에 없으면 먼저 더한다(옷장이 아직 없으면 옷장부터 만든다).
+  async function knowColor(name) { const r = root(), p = r && colorProp(r.id, S.folders); if (r ? p && !colorNamed(p, name) : true) takeFolders((await saveColors(S.folders, {add: [name]}, rt)).folders); }
+  const colorNames = () => { const r = root(); return ((r && colorProp(r.id, S.folders)?.options?.map(o => o.name)) || PROP_TEMPLATES.find(t => t.key === 'wardrobe').props.find(p => p.name === COLOR).options.map(o => o[0])); };
+
   // ---------- 입은 옷 사진 기록과 달력(life-wardrobe-shots.js) ----------
   // 사진에서 찾은 새 옷 하나: [＋ 새 옷]과 같은 길(종류 폴더 안 노트 + 옷 사진)로 넣고 옷 id를 돌려준다. 그사이 다른 사람으로 바뀌었으면 null.
   async function addCloth({name, kind, color, file}) {
-    const scope = ownerScope(rt), got = await createCloth(S.folders, {name, kind, values: defs => { const p = propNamed(defs, '색', 'select'), o = color && (p?.options || []).find(x => x.name === color); return o ? setValue(null, p.id, o.id) : null; }}, rt);
+    const scope = ownerScope(rt); if (color) await knowColor(color); if (scope !== ownerScope(rt)) return null;
+    const got = await createCloth(S.folders, {name, kind, values: defs => { const p = propNamed(defs, '색', 'select'), o = color && colorNamed(p, color); return o ? setValue(null, p.id, o.id) : null; }}, rt);
     if (scope !== ownerScope(rt)) return null;
     takeFolders(got.folders); S.notes = [got.note, ...S.notes]; S.fresh = [got.note.id, ...S.fresh]; if (file) setPhoto(got.note.id, file); else if (here()) draw(); return got.note.id;
   }
-  const shots = createShots({rt, S, list, root, noteOf, hidden, inLine, patchNote: (id, fn) => { patchNote(id, fn); shots.paint(); }, takeFolders, picHtml, fillPhotos, propsOf, folderOf, setWorn, toggleWorn, remove, addCloth, openOutfit: id => show(id), kit: outfits.kit, redraw: () => { if (here()) draw(); }, here,
+  const shots = createShots({rt, S, list, root, noteOf, hidden, inLine, patchNote: (id, fn) => { patchNote(id, fn); shots.paint(); }, takeFolders, picHtml, fillPhotos, propsOf, folderOf, setWorn, toggleWorn, remove, addCloth, colorNames, openOutfit: id => show(id), kit: outfits.kit, redraw: () => { if (here()) draw(); }, here,
     preview: (id, file) => { dropPreview(id); previews.set(id, URL.createObjectURL(file)); }});
 
   // ---------- 사진 ----------
@@ -680,20 +724,20 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
 
   // ---------- [＋ 새 옷] 판 ----------
   function openNew(trigger) {
-    const r = root(), props = r ? effectiveProps(r.id, S.folders) : [], palette = propNamed(props, '색', 'select')?.options?.map(o => o.name) || PROP_TEMPLATES.find(t => t.key === 'wardrobe').props.find(p => p.name === '색').options.map(o => o[0]);
+    const r = root();
     const kinds = kindChoices(r?.id, S.folders), seen = S.kind && kinds.find(k => k.id === S.kind);
-    const F = {file: null, url: '', kind: seen || kinds.find(k => k.name === '상의') || kinds[0], color: null, seasons: new Set(), fit: null, sizes: {}, busy: false};
-    const colors = palette.map(name => ({name, css: colorCss(name)}));
+    const F = {file: null, url: '', kind: seen || kinds.find(k => k.name === '상의') || kinds[0], seasons: new Set(), fit: null, sizes: {}, busy: false};
     const html = `<form class="lw-form" data-ls-form><div class="bottom-sheet-head lw-form-head"><b>새 옷</b><button type="button" class="icon-btn" data-ls-close aria-label="닫기">✕</button><button type="submit" class="primary" data-ls-save disabled>저장</button></div>`
       + `<div class="lw-pick"><span class="lw-pick-pic" data-ls-pic>${iconSvg('camera', {size: 28})}</span><span class="lw-pick-acts">${mouseOnly() ? '' : '<button type="button" class="row-act" data-ls-photo="camera">사진 찍기</button>'}<button type="button" class="row-act" data-ls-photo="file">사진 선택</button></span>`
       + '<input type="file" accept="image/*" capture="environment" hidden data-ls-file="camera"><input type="file" accept="image/*" hidden data-ls-file="file"></div>'
       + `<label class="lw-field"><span class="lw-label">이름</span><input type="text" data-ls-name maxlength="200" placeholder="예: 베이지 니트" autocomplete="off" enterkeyhint="done"></label>`
       + `<div class="lw-field"><span class="lw-label">종류</span><span class="lw-value lw-chips" role="group" aria-label="종류">${kinds.map((k, i) => `<button type="button" class="ds-chip" data-ls-kind="${i}" aria-pressed="${k === F.kind}">${esc(k.name)}</button>`).join('')}</span></div>`
-      + `<div class="lw-field"><span class="lw-label">색</span><span class="lw-value lw-chips" role="group" aria-label="색">${colors.map((c, i) => `<button type="button" class="ds-chip" data-ls-color="${i}" aria-pressed="false">${c.css ? dotHtml(c.css) : ''}${esc(c.name)}</button>`).join('')}</span></div>`
+      + `<div class="lw-field"><span class="lw-label">색</span><span class="lw-value"><span data-ls-color-at></span></span></div><div data-ls-colors-at></div>`
       + `<div class="lw-field"><span class="lw-label">계절</span><span class="lw-seasons" role="group" aria-label="계절">${SEASONS.map(s => `<button type="button" class="ds-chip" data-ls-season="${s}" aria-pressed="false">${s}</button>`).join('')}</span></div>`
       + `<details class="lw-more-box" data-ls-body><summary>${FIT}·실측</summary><div class="lw-field"><span class="lw-label">${FIT}</span><span class="lw-fits" role="group" aria-label="${FIT}">${FITS.map(f => `<button type="button" class="ds-chip" data-ls-fit="${f}" aria-pressed="false">${f}</button>`).join('')}</span></div><div class="lw-field"><span class="lw-label">실측</span><span class="lw-value lw-sizes" role="group" aria-label="실측" data-ls-sizes></span></div></details><p class="lw-form-say" data-ls-say role="status"></p></form>`;
     const sheet = openBottomSheet({id: 'lifeClothSheet', className: 'lw-sheet', label: '새 옷', html, trigger, host: document.querySelector('#appView') || document.body, onClick: b => click(b), onClose: () => { if (F.url) URL.revokeObjectURL(F.url); }});
     const p = sheet.panel, q = s => p.querySelector(s), name = q('[data-ls-name]'), save = q('[data-ls-save]');
+    const color = colorField({names: colorNames, always: true}); q('[data-ls-color-at]').replaceWith(color.line); q('[data-ls-colors-at]').replaceWith(color.list);
     const ready = () => { save.disabled = F.busy || !name.value.trim(); };
     const press = (attr, on) => { for (const b of p.querySelectorAll(`[${attr}]`)) b.setAttribute('aria-pressed', String(on(b))); };
     // 종류에 맞는 실측 칸(신발·소품 등은 없음). 종류를 바꿔도 적은 값은 남는다.
@@ -714,7 +758,6 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       if (b.dataset.lsPhoto) { const input = q(`[data-ls-file="${b.dataset.lsPhoto}"]`); input.value = ''; input.click(); return; }
       if (b.dataset.lsKind) { F.kind = kinds[+b.dataset.lsKind]; press('data-ls-kind', x => kinds[+x.dataset.lsKind] === F.kind); drawSizes(); return; }
       if (b.dataset.lsFit) { F.fit = F.fit === b.dataset.lsFit ? null : b.dataset.lsFit; press('data-ls-fit', x => x.dataset.lsFit === F.fit); return; }
-      if (b.dataset.lsColor) { const c = colors[+b.dataset.lsColor].name; F.color = F.color === c ? null : c; press('data-ls-color', x => colors[+x.dataset.lsColor].name === F.color); return; }
       if (b.dataset.lsSeason) { const s = b.dataset.lsSeason; if (!F.seasons.delete(s)) F.seasons.add(s); press('data-ls-season', x => F.seasons.has(x.dataset.lsSeason)); }
     }
     for (const input of p.querySelectorAll('[data-ls-file]')) input.addEventListener('change', () => { if (input.files?.[0]) take(input.files[0]); });
@@ -726,12 +769,13 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       const names = measureNames(F.kind?.name), bad = names.find(n => parseMeasure(F.sizes[n]) === undefined);
       if (bad) { q('[data-ls-say]').textContent = `${bad}은 숫자로 써 주세요.`; q('[data-ls-body]').open = true; q(`[data-ls-size="${bad}"]`).focus(); return; }
       F.busy = true; ready(); q('[data-ls-say]').textContent = '';
-      const scope = ownerScope(rt);
+      const scope = ownerScope(rt), colored = color.value();
       try {
+        if (colored) await knowColor(colored); if (scope !== ownerScope(rt)) return;
         const got = await createCloth(S.folders, {name: title, kind: F.kind, values: defs => {
-          const color = propNamed(defs, '색', 'select'), option = F.color && (color?.options || []).find(o => o.name === F.color);
+          const hue = propNamed(defs, COLOR, 'select'), option = colored && colorNamed(hue, colored);
           const fit = propNamed(defs, FIT, 'select'), fitOption = names.length && F.fit && (fit?.options || []).find(o => o.name === F.fit);
-          const first = [...names.map(n => [propNamed(defs, n, 'number')?.id, parseMeasure(F.sizes[n])]), [fit?.id, fitOption ? fitOption.id : null]].reduce((v, [k, x]) => (k && x != null ? setValue(v, k, x) : v), option ? setValue(null, color.id, option.id) : null);
+          const first = [...names.map(n => [propNamed(defs, n, 'number')?.id, parseMeasure(F.sizes[n])]), [fit?.id, fitOption ? fitOption.id : null]].reduce((v, [k, x]) => (k && x != null ? setValue(v, k, x) : v), option ? setValue(null, hue.id, option.id) : null);
           return SEASONS.reduce((v, s) => { const d = propNamed(defs, s, 'check'); return d && F.seasons.has(s) ? setValue(v, d.id, true) : v; }, first);
         }}, rt);
         if (scope !== ownerScope(rt)) return;
@@ -741,8 +785,8 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
         S.tab = 'cloth'; S.past = false; setPlace(); if (file) setPhoto(id, file); else draw();
         cardEl(id)?.querySelector('[data-lw-open]')?.focus({preventScroll: true});
         notify(`옷을 넣었어요 · ${title}`, {record: false, actions: [{label: '열기', run: ({close}) => { close(); show(id); }}]});
-      } catch {
-        F.busy = false; ready(); q('[data-ls-say]').textContent = '저장하지 못했어요. 다시 눌러 주세요.';
+      } catch (error) {
+        F.busy = false; ready(); q('[data-ls-say]').textContent = error?.plain ? error.message : '저장하지 못했어요. 다시 눌러 주세요.';
         // 폴더까지만 만들어지고 멈췄을 수 있다 — 다시 누를 때 같은 폴더를 또 만들지 않게 폴더 목록을 다시 읽는다.
         const again = await readNoteFolders(rt).catch(() => null); if (again?.ready && scope === ownerScope(rt)) S.folders = again.folders;
       }

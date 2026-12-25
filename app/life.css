@@ -86,6 +86,17 @@
 #appView .lw .lw-field textarea{ height:auto; padding:var(--ds-gap-bar) 2px; resize:none; }
 .lw-memo-read{ min-width:0; padding:var(--ds-gap-bar) 0; overflow-wrap:anywhere; white-space:pre-wrap; }
 .lw-seasons{ display:inline-flex; flex-wrap:nowrap; flex:none; }
+/* 색(요청 #5215, wardrobe-colors.js): 글로 쓰는 칸 + 아래에 펴지는 있는 색 */
+.lw-color{ flex:1 1 0; display:flex; align-items:center; gap:var(--ds-chip-row-gap); min-width:0; }
+.lw-color > [data-lw-color-dot]{ display:contents; }
+.lw-color-list{ align-items:center; padding:var(--ds-chip-row-gap) 0; border-bottom:var(--ds-line-width) solid var(--ds-line); }
+#appView .lw-color-list[hidden]{ display:none; }
+#appView .lw-color-list button.row-act{ color:var(--kptu-primary-text); font-size:var(--ds-text-meta); white-space:nowrap; }
+.lw-color-n{ flex:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-variant-numeric:tabular-nums; }
+#appView .lw-colors .lw-field button.row-act{ flex:none; color:var(--kptu-muted); font-size:var(--ds-text-meta); white-space:nowrap; }
+#appView .lw-colors .lw-field button.row-act:is([type="submit"],[data-ln-move]:not(:disabled)){ color:var(--kptu-primary-text); }
+.lw-color-move{ background:var(--kptu-surface-subtle); }
+#appView .lw-color-move select{ flex:1 1 0; box-sizing:border-box; min-width:0; height:var(--ds-compact-height); min-height:0; margin:0; padding:0 2px; border:0; background:transparent; color:var(--kptu-ink); font-size:var(--ds-text-row); }
 .lw-unit{ display:inline-flex; align-items:baseline; gap:2px; white-space:nowrap; }
 #appView .lw .lw-field .lw-unit input{ flex:none; width:auto; min-width:2ch; max-width:12ch; field-sizing:content; }
 .lw-unit em{ font-style:normal; color:var(--kptu-muted); }
@@ -243,6 +254,19 @@
 .lc-pic .lo-flat,.has-worn .lc-pic .lo-flat{ height:100%; aspect-ratio:auto; }
 .lc-more{ position:absolute; right:1px; bottom:1px; z-index:1; min-width:1.4em; border-radius:var(--ds-tag-radius); background:var(--kptu-ink); color:var(--kptu-surface); font-style:normal; line-height:1.4; text-align:center; }
 .lc-dot{ position:absolute; right:4px; top:4px; z-index:1; width:.5em; height:.5em; border-radius:50%; background:var(--kptu-primary); box-shadow:0 0 0 1.5px var(--kptu-surface); } /* 옷을 아직 고르지 않은 기록 */
+.lc-look{ position:absolute; inset:0; display:grid; place-items:center; color:var(--kptu-faint); } /* 데일리룩 사진이 있는데 아직 적지 않은 날(요청 #5215) */
+.lc-look svg{ display:block; }
+/* 그날 사진 한 줄: 읽는 동안·있을 때·없을 때 높이가 같다. 많으면 옆으로 민다. */
+.lc-day{ display:flex; align-items:center; gap:var(--ds-chip-row-gap); height:calc(var(--ds-wear-cal-row) * 2); margin:var(--ds-gap-bar) 0 0; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:thin; }
+.lc-day:is([aria-busy="true"],.is-empty){ justify-content:center; border-radius:var(--ds-radius-box); background:var(--kptu-surface-subtle); color:var(--kptu-faint); }
+#appView .lc-day button.lc-shot{ position:relative; flex:none; display:block; height:100%; aspect-ratio:3/4; padding:0; overflow:hidden; border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); }
+.lc-shot-pic,.lc-shot-pic > *{ display:block; width:100%; height:100%; }
+.lc-shot-pic img{ display:block; width:100%; height:100%; object-fit:cover; }
+.lc-shot-tag{ position:absolute; left:2px; bottom:2px; padding:0 4px; border-radius:var(--ds-tag-radius); background:var(--kptu-primary); color:var(--kptu-on-primary); font-size:var(--ds-text-meta); line-height:1.4; }
+#appView .lc-day button.lc-shot:focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
+#appView .lc-day button.lc-shot[aria-busy="true"]{ opacity:.5; }
+.lc-day-acts{ display:flex; align-items:center; gap:var(--ds-gap-pane); min-height:var(--ds-bar-touch); }
+#appView .lc-day-acts button.row-act{ flex:none; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 @media (prefers-color-scheme:dark){ .lc-grid,.lc-pics{ --lo-bg:color-mix(in srgb,var(--kptu-ink) 68%,var(--kptu-surface)); } }
 #lifeWornSheet .bottom-sheet-head{ box-shadow:0 calc(var(--ds-gap-bar) * -1) 0 var(--kptu-surface); } /* 내려 볼 때 머리 위 틈으로 내용이 비치지 않게 */
 @media (min-width:1100px){ #lifeWornSheet.bottom-sheet{ max-height:calc(100dvh - 48px); } }
@@ -274,7 +298,9 @@
 .lc-new > .lw-pic{ grid-row:1/3; width:3.6rem; }
 .lc-new > .lw-pic img{ width:100%; height:100%; object-fit:cover; }
 #appView .lc-new :is(input,select){ box-sizing:border-box; width:100%; min-width:0; height:var(--ds-compact-height); min-height:0; margin:0; padding:0 2px; border:0; border-bottom:var(--ds-line-width) solid var(--ds-line); border-radius:0; background:transparent; color:var(--kptu-ink); font-size:var(--ds-text-row); }
-#appView .lc-new input{ grid-column:2/5; }
+#appView .lc-new > input{ grid-column:2/5; }
+#appView .lc-new .lw-color input{ flex:1 1 0; }
+.lc-new > .lw-color-list{ grid-column:1/-1; }
 #appView .lc-new button.icon-btn{ grid-column:5; grid-row:1; }
 #appView .lc-new button[type="submit"]{ grid-column:4/6; grid-row:2; color:var(--kptu-primary-text); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
 .lc-new .lw-form-say{ grid-column:1/-1; min-height:0; }
