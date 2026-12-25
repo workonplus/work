@@ -36,11 +36,12 @@ import {openBottomSheet, sheetWide} from './bottom-sheet.js';
 import {placeAnchored, clearAnchored} from './anchored-popup.js';
 import {bindLineHold} from './event-open.js';
 import {notify, askConfirm} from './small-notice.js';
-import {failHtml, waitHtml} from './wait-state.js';
+import {emptyHtml, failHtml, waitHtml} from './wait-state.js';
 import {noteDraft} from './repeat-day-model.mjs'; // HAB-보기 C①(요청 4184): 그날 기록 → 새 노트 글
 import {createAnchoredMenu} from './anchored-menu.js';
 import {featuresNow, myFeaturesOrNull} from './my-features.js'; // 요청 4890번·4883번 PR: 습관(생활)은 운영자 기능 'life'가 있는 작업공간만
 import {habitData, cardHtml, cardsHtml, listHeadHtml, detailHtml, drinkLevelOf, nextDrinkLevel, DRINK_LEVELS, editDraft, editHtml, editValue} from './habit-view.mjs'; // HABITAPPLY: 확정 시안 그대로의 카드·세부 글
+import {registerScreenFind, refreshScreenFind, finderOf} from './screen-find.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const SAVE_FAIL = '저장하지 못했어요.';
@@ -130,6 +131,11 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   // 칸 안 초점 옮기기: 시트가 열려 있으면 시트 칸 먼저(어두운 바탕 뒤 홈 칸이 아니라).
   function focus(sel) { (sheet?.panel.querySelector(sel) || host.querySelector(sel))?.focus({preventScroll: true}); }
   const active = () => S.tracks.filter(t => !t.archived_at);
+  // 생활 › 습관의 맨 위 찾기 칸('습관에서'): 습관 이름으로 카드 목록(그만 챙긴 것 포함)을 거른다. 홈의 습관 창은 그대로. 공용 판정(screen-find.js)·서버 검색 없음.
+  let findText = '';
+  const find = finderOf('habits', () => findText);
+  const finding = () => !!sheet?.page && !!findText.trim();
+  const narrow = rows => { if (!finding()) return rows; const f = find(); return f.empty ? rows : f.rank(rows, t => [t.name]); };
   const doneSet = id => {
     const m = S.checks.get(id), t = S.tracks.find(x => x.id === id);
     if (!isWalk(t)) return new Set(m ? m.keys() : []);
@@ -594,14 +600,15 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     if (sheet.detail && !detail) { sheet.detail = null; dropDetail({user: true}); } // 그만 챙기기·삭제로 사라진 습관의 세부는 카드 목록으로
     // 카드 목록 = 머리('습관' + [+ 습관]) + 카드들 / 세부 = 시안 세부 화면(머리 ‹ 습관 · 이름 · [수정], 달 넘기기는 달력 위).
     // 설정([수정]) = 확정 시안 설정 화면(세부 자리를 바꿔 그림, [취소]·‹ = 세부로). [+ 습관] 만들기 칸은 지금 그대로 카드 목록 위.
+    const shown = narrow(list), gone = narrow(old);
     const edit = detail && sheet.form?.mode === 'edit' && sheet.form.id === detail.id ? sheet.form : null;
     const form = sheet.form?.mode === 'new' ? `<div class="hv-pad">${formHtml(sheet.form)}</div>` : '';
     const body = sheet.page && (S.status === 'idle' || S.status === 'loading') ? waitHtml({rows: 3}) // 생활 › 습관: 읽는 동안은 자리만(빈 목록을 먼저 그렸다 바꾸지 않게)
       : S.status === 'error' ? `<div class="hv-pad">${failHtml({text: '습관을 불러오지 못했어요.'})}</div>`
       : edit ? editHtml(detail, edit.draft, {canTrash: sheet?.trash?.state() !== TRASH_MISSING, error: edit.error || ''})
       : detail ? itemHtml(detail, month)
-      : `${listHeadHtml()}${form}${list.length ? cardsHtml(list.map(cardOf)) : ''}`;
-    const arch = !detail && old.length ? `<details class="hrp-old hv-pad"><summary>그만 챙긴 것 ${old.length}</summary><ul class="hrp-old-list">${old.map(t => `<li><span>${esc(t.name)}</span><button type="button" class="row-act" data-repeat-unarchive="${esc(t.id)}">다시 챙기기</button></li>`).join('')}</ul></details>` : '';
+      : `${listHeadHtml()}${form}${shown.length ? cardsHtml(shown.map(cardOf)) : finding() && !gone.length ? emptyHtml('찾는 습관이 없어요') : ''}`;
+    const arch = !detail && gone.length ? `<details class="hrp-old hv-pad"${finding() ? ' open' : ''}><summary>그만 챙긴 것 ${gone.length}</summary><ul class="hrp-old-list">${gone.map(t => `<li><span>${esc(t.name)}</span><button type="button" class="row-act" data-repeat-unarchive="${esc(t.id)}">다시 챙기기</button></li>`).join('')}</ul></details>` : '';
     return `<div class="hrp-sheet hv" data-repeat-sheet${detail ? ' data-repeat-detail' : ''}>${body}${arch}${detail ? '' : trashHtml()}</div>`;
   }
   // 시트 맨 아래 접힌 '휴지통 N'(그만 챙긴 것 아래). 서버에 휴지통 종류가 아직 없으면(DB 적용 전) 줄도 없다. 0개면 글자만 흐리게(숨기지 않음 — trash-standard 3-1).
@@ -629,6 +636,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   // keepPick: 날짜 고르기 칸 안에서 값만 고친 뒤 — 그 칸(입력 중인 초점)은 그대로 두고 달력·머리 숫자·주간 글만 바꾼다.
   function paintSheet({keepPick = false} = {}) {
     if (!sheet) return;
+    if (sheet.page) refreshScreenFind(); // 세부를 열고 닫으면 맨 위 찾기 칸도 맞춘다
     const box = sheet.panel.querySelector('[data-repeat-sheet-body]'); if (!box) return;
     flushInputs(box); // 날짜 칸에 친 값이 다시 그리기로 사라지지 않게(그 칸의 날짜로 저장)
     if (keepPick && sheet.pick && box.querySelector('[data-repeat-pick-panel]')) {
@@ -707,6 +715,9 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     sheet = {panel: el, close: () => {}, month: monthOf(isDay(S.day) ? S.day : today()), form: null, page: true};
     el.addEventListener('click', e => { const b = e.target.closest?.('button'); if (b && el.contains(b)) onSheetClick(b); }); // PC 창과 같은 누르기 처리(시트 껍데기 없는 자리)
     wireSheet(focus);
+    registerScreenFind('habits', {label: '습관에서 찾기', active: () => window.KPTURouter?.current === 'habits' && !!sheet?.page && !sheet.detail, value: () => findText,
+      marks: '#habitsView .hv-c-name, #habitsView .hrp-old-list span',
+      apply: (raw, {again} = {}) => { const next = String(raw ?? ''); if (next === findText && !again) return; findText = next; paintSheet(); }});
   }
   function onSheetInput(e) {
     const d = sheet?.form?.draft; if (!d) return;
