@@ -9,6 +9,8 @@
 // 가족·통화 내용은 재료로 읽지 않는다(구글 달력·할 일, 원장 약속, 조직 기록만).
 // 로그를 남기지 않는다(제목·이름·본문이 새지 않게 이 파일에는 로그 호출이 없다).
 
+import { isSheetEvent, sheetKey, readSheet, buildSheet, readOpenTasks } from './event-sheet.mjs';
+
 const KST = 9 * 3600 * 1000;
 const MIN = 60 * 1000;
 const DAY_MS = 24 * 3600 * 1000;
@@ -18,7 +20,9 @@ export const NIGHT_FROM = 22 * 60; // 22:00
 export const NIGHT_TO = 7 * 60; // 07:00
 export const REFRESH_SLOTS = Object.freeze(['00:05', '12:00', '15:00', '20:00']); // 정해진 다시 읽기 시각(한국 시간)
 export const DIGEST_FRESH_MIN = 10; // 묶음 알림(아침·저녁·하루 전)은 이보다 오래된 복사본이면 다시 읽고 보낸다.
-export const DIGEST_KINDS = Object.freeze(['morning', 'evening', 'prep_eve']);
+export const DIGEST_KINDS = Object.freeze(['morning', 'evening', 'prep_eve', 'sheet']);
+export const SHEETS_PER_TICK = 8; // 일정 전 한 장은 한 판에 8개까지 보고, 남으면 5분 뒤 판에서 이어서 본다.
+export const TICK_REPLIES = 20; // core가 한 판에 보내는 알림 수(core.mjs tick). 넘칠 한 장은 열쇠를 잡지 않고 다음 판으로 미룬다.
 export const TASK_ROWS = 5; // 할 일은 위 5개 + '외 n개'
 export const PROMISE_ROWS = 3; // 기다리는 약속은 한 번에 3건까지 따로 보낸다.
 export const BUTTON_TTL = 24 * 3600; // 알림 단추는 하루 동안 누를 수 있다(초).
@@ -34,7 +38,7 @@ export const ALERT_KINDS = Object.freeze({
   prep_day: { label: '회의 준비(당일 1시간 전)', word: '당일', on: true, lead: 60 },
   event: { label: '일정 알림(30분 전)', word: '일정', on: true, lead: 30 },
   task: { label: '할 일 알림', word: '할일', on: true },
-  evening: { label: '저녁 남은 일', word: '저녁', on: true, time: '17:30' },
+  evening: { label: '저녁 남은 일·내일 한 장', word: '저녁', on: true, time: '17:30' },
   waiting: { label: '기다리는 약속', word: '약속', on: true, time: '09:00' },
 });
 export const KIND_ALIASES = Object.freeze({
@@ -102,6 +106,7 @@ export function toSnapshot({ events = [], tasks = [], partial = false }, now) {
     events: events.filter(e => e && e.own !== false && e.id && Number.isFinite(e.startMs)).slice(0, 100).map(e => ({
       id: String(e.id), cal: String(e.calendarId || ''), title: clip(e.title || '(제목 없음)', 120), allDay: !!e.allDay,
       startMs: e.startMs, day: e.day || kst(e.startMs).day, location: clip(e.location || '', 80), recurring: !!e.recurring, work: e.work !== false,
+      ...(Array.isArray(e.organizationIds) && e.organizationIds.length ? { orgs: e.organizationIds } : {}),
     })),
     tasks: tasks.filter(t => t && t.id && !t.done && t.due && t.due <= tomorrow).slice(0, 200)
       .map(t => ({ id: String(t.id), title: clip(t.title || '(제목 없음)', 120), due: t.due })),
@@ -116,9 +121,10 @@ export const itemKey = it => `item:${it.id}:${it.atMs}`;
 // 지금 보낼 알림을 고른다(순수 함수).
 //   now: ms · prefs: fullPrefs 결과 · muted: '이 회의 그만'을 누른 일정 id 목록 · sent: 이미 잡았거나 보낸 알림 열쇠 묶음(Set)
 //   items: 예약 [{ id, kind:'once'|'task', text, taskId, atMs }] · snapshot: toSnapshot 결과(없으면 구글 알림은 고르지 않음)
+//   sheetEvents: 일정 전 한 장이 볼 일정(보통 snapshot의 일정. 할 일만 못 읽은 판에는 새로 읽은 달력)
 //   waiting: { count, hidden, canClose, fresh:[{ id, title, who, due }] } · lastDirectMs: 마지막 직접 사용 시각
-// 답 { send: [알림], skip: [{ key, itemId }] } — skip은 30분을 넘겨 버리는 예약(다시 고르지 않게 표시만 한다).
-export function pickAlerts({ now, prefs, muted = [], sent = new Set(), items = [], snapshot = null, waiting = null, lastDirectMs = null }) {
+// 답 { send: [알림], skip: [{ key, itemId }], more: 일정 전 한 장이 다음 판에 남음 } — skip은 30분을 넘겨 버리는 예약(다시 고르지 않게 표시만 한다).
+export function pickAlerts({ now, prefs, muted = [], sent = new Set(), items = [], snapshot = null, sheetEvents = snapshot?.events || null, waiting = null, lastDirectMs = null }) {
   const { day: today, minutes } = kst(now);
   const tomorrow = addDays(today, 1);
   const night = isNight(minutes);
@@ -126,6 +132,7 @@ export function pickAlerts({ now, prefs, muted = [], sent = new Set(), items = [
   const mutedSet = new Set(muted);
   const send = [];
   const skip = [];
+  let more = false;
   const events = snapshot?.events || [];
   const tasks = snapshot?.tasks || [];
 
@@ -192,7 +199,16 @@ export function pickAlerts({ now, prefs, muted = [], sent = new Set(), items = [
       more: i === n - 1 ? fresh.length - n : 0, hidden: i === n - 1 ? waiting.hidden || 0 : 0,
     }));
   }
-  return { send, skip };
+
+  // 8) 일정 전 한 장: 저녁 알림과 같은 스위치·같은 시각에, 내일 업무 달력의 시각 있는 일정마다 하루 한 번.
+  //    맞는 조직·기록이 있는지는 보내기 직전에 읽어 본다(없으면 보내지 않는다).
+  //    맨 뒤에 둔다: 한 판 20개 한도에서 다른 알림을 밀어내지 않고, 자리가 없으면 한 장만 다음 판으로 간다.
+  if (sheetEvents && prefs.evening.on && inWindow(now, atMs(today, prefs.evening.time))) {
+    const left = sheetEvents.filter(e => isSheetEvent(e, tomorrow) && !mutedSet.has(e.id) && !has(sheetKey(today, e)));
+    more = left.length > SHEETS_PER_TICK;
+    for (const e of left.slice(0, SHEETS_PER_TICK)) send.push({ key: sheetKey(today, e), kind: 'sheet', event: e });
+  }
+  return { send, skip, more };
 }
 
 // 다음에 깰 시각(ms). 예약은 5분마다 돌지만, 서버는 이 시각이 된 사람만 깨운다(읽기 상한을 아끼려고).
@@ -329,27 +345,28 @@ export const toMs = v => { const n = typeof v === 'number' ? v : Date.parse(Stri
 const mark = (ctx, args) => ctx.tool('tgb_alert_mark', args);
 export const appUrlOf = (ctx, path) => { try { return typeof ctx.appUrl === 'function' ? String(ctx.appUrl(path) || '') : ''; } catch { return ''; } };
 
-// 하루치 복사본을 구글에서 새로 읽어 저장한다(오늘·내일 이틀). 실패하면 null(옛 복사본을 그대로 쓴다).
+// 하루치 복사본을 구글에서 새로 읽어 저장한다(오늘·내일 이틀). 답 { snapshot, events }: 달력이나 할 일을 못 읽으면(예외 포함) snapshot은 null(옛 복사본을 그대로 쓴다).
+//   할 일만 못 읽었으면 새로 읽은 일정(events)은 준다 — 일정 전 한 장은 할 일 없이도 보낸다.
 async function refreshDay(ctx, google, now) {
   const today = kst(now).day;
   const from = dayStartMs(today);
-  const ev = await google.listEvents(ctx, new Date(from).toISOString(), new Date(from + 2 * DAY_MS).toISOString(), { ownOnly: true });
-  if (!ev?.ok) return null;
-  const tk = await google.listTasks(ctx, { done: false });
-  if (!tk?.ok) return null;
-  const snapshot = toSnapshot({ events: ev.events, tasks: tk.tasks, partial: ev.partial }, now);
+  const ev = await google.listEvents(ctx, new Date(from).toISOString(), new Date(from + 2 * DAY_MS).toISOString(), { ownOnly: true }).catch(() => null);
+  if (!ev?.ok) return { snapshot: null, events: null };
+  const tasks = await readOpenTasks(ctx, google);
+  const snapshot = toSnapshot({ events: ev.events, tasks: tasks || [], partial: ev.partial }, now);
+  if (!tasks) return { snapshot: null, events: snapshot.events };
   await mark(ctx, { cache: { day: today, snapshot } }); // 저장을 못 해도 이번 판은 새로 읽은 것으로 보낸다.
-  return snapshot;
+  return { snapshot, events: snapshot.events };
 }
 
 // 보내기 직전에 그 한 건을 다시 확인한다. 답: { go: true, ...새 값 } | { go: false, why: 'gone'|'moved'|'unknown' }
 async function recheck(ctx, google, a, now) {
-  if (a.kind === 'event' || a.kind === 'prep_day' || a.kind === 'prep_eve') {
+  if (a.kind === 'event' || a.kind === 'prep_day' || a.kind === 'prep_eve' || a.kind === 'sheet') {
     const r = await google.getEvent(ctx, a.event.cal, a.event.id);
     if (!r?.ok) return { go: false, why: 'unknown' };
     if (!r.event || r.event.own === false) return { go: false, why: 'gone' };
     if (r.event.allDay || r.event.startMs !== a.event.startMs) return { go: false, why: 'moved' };
-    return { go: true, event: { ...a.event, title: clip(r.event.title || a.event.title, 120), location: clip(r.event.location || '', 80) } };
+    return { go: true, event: { ...a.event, title: clip(r.event.title || a.event.title, 120), location: clip(r.event.location || '', 80), orgs: r.event.organizationIds || [] } };
   }
   if (a.kind === 'task') {
     const r = await google.getTask(ctx, a.item.taskId);
@@ -364,6 +381,21 @@ async function recheck(ctx, google, a, now) {
 async function briefFor(ctx, e, since) {
   const r = await ctx.tool('tgb_meeting_brief', { title: e.title, ...(since ? { since } : {}) });
   return r?.ok ? r.data : null;
+}
+
+// 일정 전 한 장 하나(열쇠를 잡은 뒤). 답 { reply } 보낼 글 | { again: true } 열쇠를 풀고 다음 판에 다시 | { stale: true } 달력을 다시 읽어야 함 | {} 보낼 것 없음(열쇠는 잡아 둠)
+//   예외도 again으로 본다: 잡아 둔 열쇠가 버려져 그날 저녁에 통째로 사라지지 않게.
+async function sheetReply(ctx, google, a, now, tasksOnce) {
+  try {
+    const extra = google ? await recheck(ctx, google, a, now) : { go: false, why: 'unknown' };
+    // 열쇠에는 시작 시각이 없다: 시각만 바뀌었으면 풀어 두고 다음 판에 새 시각으로 보낸다. 지워졌으면 풀지 않는다.
+    if (!extra.go) return { again: extra.why !== 'gone', stale: extra.why !== 'unknown' };
+    const got = await readSheet(ctx, { title: extra.event.title, orgs: extra.event.orgs });
+    if (!got.ok) return { again: got.again };
+    if (!got.sheet) return {}; // 맞는 조직·기록이 없으면 보내지 않는다. 열쇠는 잡아 둬 같은 저녁에 다시 읽지 않는다.
+    const made = buildSheet({ event: extra.event, sheet: got.sheet, tasks: await tasksOnce(), now });
+    return { reply: { text: made.text, alert: a.key, buttons: [...made.buttons.map(row => row.map(b => ({ ...b, ttl: BUTTON_TTL }))), [btn('이 회의 그만', 'alerts.meeting_mute', { id: a.event.id })]] } };
+  } catch { return { again: true }; }
 }
 
 // 예약 실행 한 번(깨울 사람마다 한 번 부른다). 보낼 reply 배열을 돌려준다. 예외를 던지지 않는다.
@@ -388,20 +420,41 @@ export async function runTick(ctx, deps = {}) {
     let snapshot = google && cache && cache.day === kst(now).day ? d.cache.snapshot || null : null;
     let picked = pickAlerts({ ...base, snapshot });
     if (google) {
-      const digest = picked.send.some(a => DIGEST_KINDS.includes(a.kind)) || !snapshot;
+      // 저녁 시각에는 보낼 것이 안 보여도 한 번 새로 읽는다(오후에 넣은 내일 일정이 옛 복사본에는 없다).
+      const eveAt = atMs(kst(now).day, prefs.evening.time);
+      const eveDue = prefs.evening.on && inWindow(now, eveAt) && !(cache && cache.fetchedAt >= eveAt);
+      const digest = picked.send.some(a => DIGEST_KINDS.includes(a.kind)) || !snapshot || eveDue;
       if (needsRefresh({ now, cache, digest })) {
         const fresh = await refreshDay(ctx, google, now);
-        if (fresh) { snapshot = fresh; picked = pickAlerts({ ...base, snapshot }); } else retry = true;
+        if (fresh.snapshot) snapshot = fresh.snapshot; else retry = true;
+        if (fresh.events) picked = pickAlerts({ ...base, snapshot, sheetEvents: fresh.events });
       }
     }
+
+    if (picked.more) retry = true;
+    // 일정 전 한 장의 '우리 할 일'은 끝내지 않은 할 일 전체에서 고른다(복사본에는 내일 마감까지만 있다). 한 판에 한 번만 읽는다.
+    let openTasks;
+    const tasksOnce = async () => {
+      if (openTasks === undefined) openTasks = await readOpenTasks(ctx, google);
+      return openTasks;
+    };
 
     for (const s of picked.skip) await mark(ctx, { skip: s.key, item: s.itemId });
 
     for (const a of picked.send) {
+      if (a.kind === 'sheet' && replies.length >= TICK_REPLIES) { retry = true; continue; } // 잡지 않고 다음 판에
       // 같은 알림은 한 번만: DB의 유일 칸에 먼저 잡는다. 예약·약속은 DB가 그 한 건이 아직 그대로인지 함께 본다.
       const claim = await mark(ctx, { claim: a.key, ...(a.item ? { item: a.item.id } : {}), ...(a.promise ? { promise: a.promise.id } : {}) });
       if (!claim?.ok) { retry = true; continue; }
       if (claim.data?.claimed !== true) continue;
+      if (a.kind === 'sheet') {
+        const r = await sheetReply(ctx, google, a, now, tasksOnce);
+        if (r.again) await mark(ctx, { release: a.key });
+        if (r.stale) await mark(ctx, { stale: true });
+        if (r.again || r.stale) retry = true;
+        if (r.reply) replies.push(r.reply);
+        continue;
+      }
       let extra = { go: true };
       if (a.kind === 'event' || a.kind === 'prep_day' || a.kind === 'prep_eve' || a.kind === 'task') {
         extra = google ? await recheck(ctx, google, a, now) : { go: false, why: 'unknown' };

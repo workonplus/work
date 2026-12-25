@@ -43,7 +43,7 @@ import {waitHtml, failHtml, emptyHtml} from './wait-state.js';
 import {dateLabel} from './date-field.js';
 import {iconSvg} from './tree-icons.js';
 import {notify} from './small-notice.js';
-import {fitAll} from './auto-grow.js';
+import {fitAll, fitHeight} from './auto-grow.js';
 import * as lock from './feature-lock.js';
 import {syncLifePanes} from './life-split.js';
 import {registerScreenFind, refreshScreenFind, finderOf} from './screen-find.js';
@@ -276,7 +276,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   const cardEl = id => list.querySelector(`[data-lw-card="${CSS.escape(id)}"]`);
 
   // ---------- 그리기: 한 벌 ----------
-  const MAIN = ['브랜드', '사이즈', '가격'], APART = [...SEASONS, ...MAIN, '색', '마지막 입은 날', ...PAST_NAMES];
+  const CARE = '관리법', MAIN = ['브랜드', '사이즈', '가격'], APART = [...SEASONS, ...MAIN, '색', '마지막 입은 날', ...PAST_NAMES];
   const fieldRow = (label, inner) => `<div class="lw-field"><span class="lw-label">${esc(label)}</span><span class="lw-value">${inner}</span></div>`;
   const selectHtml = (attr, value, options, label) => `<select ${attr} aria-label="${esc(label)}"><option value="">비어 있음</option>${options.map(o => `<option value="${esc(o.id)}"${o.id === value ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`;
   function propHtml(p, note) {
@@ -285,6 +285,8 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (p.type === 'select' || p.type === 'status') return selectHtml(attr, v, p.options || [], p.name);
     if (p.type === 'date') return `<input type="date" ${attr} value="${esc(v || '')}" aria-label="${esc(p.name)}">`;
     if (p.type === 'number') return `<span class="lw-unit"><input type="text" inputmode="${p.unit === 'cm' ? 'decimal' : 'numeric'}" ${attr} value="${esc(priceText(v))}" placeholder="—" aria-label="${esc(p.name)}${p.unit ? `(${esc(p.unit)})` : ''}">${p.unit ? `<em>${esc(p.unit)}</em>` : ''}</span>`;
+    // 관리법은 글이 길다(200자): 한 줄로 두면 폰에서 뒤가 잘려, 글만큼 늘어나는 한 줄 칸으로 둔다(요청 4185번).
+    if (p.type === 'text' && p.name === CARE) return `<textarea rows="1" ${attr} data-lw-care data-autogrow="20" data-enter-field="single" maxlength="${TEXT_MAX}" placeholder="비어 있음" aria-label="${esc(p.name)}" autocomplete="off">${esc(v || '')}</textarea>`;
     return `<input type="text" ${attr} value="${esc(v || '')}" maxlength="${TEXT_MAX}" placeholder="비어 있음" aria-label="${esc(p.name)}" autocomplete="off">`;
   }
   // 지난 옷의 여섯 칸: 값은 그 자리에서 고치고, 비어 있으면 칸 이름만 보인다. 사유는 비울 수 없다(옷장으로 되돌리는 것은 [다시 옷장으로]).
@@ -378,7 +380,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     put(detail.querySelector('[data-lw-title]'), noteLineTitle(note)); put(detail.querySelector('[data-lw-memo]'), String(note.raw_text || ''));
     for (const input of detail.querySelectorAll('[data-lw-prop]')) { const v = note.props?.[input.dataset.lwProp]; put(input, typeof v === 'number' ? priceText(v) : String(v ?? '')); }
     put(detail.querySelector('[data-lw-kind-set]'), kindFolderOf(note)?.id || '');
-    if (isOutfit(note)) fitAll(detail);
+    if (isOutfit(note)) fitAll(detail); else fitHeight(detail.querySelector('[data-lw-care]'));
   }
   function draw() { drawList(); drawDetail(); outfits.settle(); }
 
@@ -396,6 +398,16 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     S.open = id; S.month = null; layer.sync(true); if (from) inner.sync(true); setPlace(); draw();
     if (detail.offsetWidth >= frame.offsetWidth - 1) window.scrollTo(0, 0); else detail.scrollTop = 0;
     if (focus) detail.querySelector('[data-lw-back]')?.focus({preventScroll: true});
+    if (!landed) freshen(id); // 방금 다 읽고 연 옷은 다시 읽지 않는다
+  }
+  // 연 옷의 칸을 서버에서 한 번 더 읽는다: 옷장을 켜 둔 사이 Claude 대화나 다른 기기가 채운 칸이 보인다(요청 4185번).
+  // 칸 값만 맞춘다 — 판(updated_at)은 그대로 두어, 다음 저장이 서버의 새 판을 다시 읽고 고친 칸만 얹는다. 아직 저장 안 된 칸과 쓰는 중인 칸은 그대로. 못 읽으면 보던 값 그대로.
+  function freshen(id) {
+    const note = noteOf(id), scope = ownerScope(rt); if (!note || isOutfit(note)) return;
+    void readNoteDoc(id, rt).then(row => {
+      if (!row || scope !== ownerScope(rt) || noteOf(id)?.updated_at !== note.updated_at) return; // 읽는 사이 이 화면이 저장했으면 옛 답이다
+      if (row.updated_at !== note.updated_at) merge(id, {props: row.props});
+    }, () => {});
   }
   // 주소에 적는 자리: 열린 옷·코디, 없으면 보고 있는 칸(새로고침해도 그 자리).
   // [코디]는 첫 칸이라 적지 않고, [옷]은 cloth=all. 라우터는 준 칸만 고치므로 두 칸을 늘 함께 적는다(비우는 칸은 null).
@@ -815,7 +827,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     else if (b.dataset.lwFit) setProps(id, {[b.dataset.lwFitProp]: noteOf(id)?.props?.[b.dataset.lwFitProp] === b.dataset.lwFit ? null : b.dataset.lwFit});
     else if (b.dataset.lwCheck) setProps(id, {[b.dataset.lwCheck]: noteOf(id)?.props?.[b.dataset.lwCheck] === true ? null : true});
   });
-  detail.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target.matches('input')) { e.preventDefault(); e.target.blur(); } });
+  detail.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target.matches('input,[data-lw-care]')) { e.preventDefault(); e.target.blur(); } });
   detail.addEventListener('change', e => {
     const t = e.target, id = detail.dataset.lwId, note = noteOf(id); if (!note) return;
     if (t.matches('[data-lw-title]')) { const title = t.value.replace(/\s+/g, ' ').trim(); if (!title) t.value = noteLineTitle(note); else setTitle(id, title); return; }
@@ -830,7 +842,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   });
 
   // 옷장을 열어 둔 채 드라이브에서 사진을 바꾸고 돌아옴(요청 4857번). PC는 창을 나란히 두면 가려지지 않으므로 창 초점도 본다.
-  const cameBack = () => { if (document.visibilityState === 'visible' && here()) void sheet.read({back: true}).then(ran => { if (ran && here()) retryPics(); }); };
+  const cameBack = () => { if (document.visibilityState !== 'visible' || !here()) return; if (S.open && S.phase === 'ready') freshen(S.open); void sheet.read({back: true}).then(ran => { if (ran && here()) retryPics(); }); };
   document.addEventListener('visibilitychange', cameBack); window.addEventListener('focus', cameBack);
   window.addEventListener('kptu:basket-notes-restored', () => { if (S.phase === 'ready') { if (here()) void load(); else S.phase = 'idle'; } });
   window.addEventListener('kptu:feature-lock-changed', () => { if (here() && S.phase === 'ready') { if (S.open && hidden(noteOf(S.open))) shut(); draw(); } });
