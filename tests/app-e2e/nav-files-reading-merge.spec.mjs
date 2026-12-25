@@ -13,7 +13,7 @@ import { NOTE_CELLS, NOTE_CELLS_NO_FEED } from './helpers/note-view.mjs';
 // - 화면 내용·주소는 그대로이고 들어가는 길과 이름만 바뀌었다. 옛 주소·저장된 메뉴 구성(옛 칸)은 새 자리로 이어진다. 가짜 서버·합성 자료만 쓴다(openHome).
 
 const SHEET = '#mobileMenu .mobile-menu-panel nav[aria-label="더 보기"]';
-const PANEL = { photos: '#photosView', files: '#filesView', library: '#libraryView', outside: '#outsideView', reading: '#readingView', arsenal: '#arsenalView', calls: '#callsView', telegram: '#telegramView' };
+const PANEL = { photos: '#photosView', files: '#filesView', library: '#libraryView', outside: '#outsideView', recs: '#recsView', reading: '#readingView', arsenal: '#arsenalView', calls: '#callsView', telegram: '#telegramView' };
 const GONE = ['읽기', '사진', '자료실', '저장한 글', '읽을 거리', '아스날', '통화', '텔레그램 소식'];
 const view = page => page.evaluate(() => window.KPTURouter?.current);
 const texts = async loc => (await loc.allTextContents()).map(t => t.trim());
