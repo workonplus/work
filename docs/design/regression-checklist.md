@@ -141,7 +141,7 @@
 | RC7-03 | 저장한 것은 다시 열어도·공유·블로그에서도 같은 모양(서식 깨짐·기호 샘·사진 빠짐 없음) | 5 | #3757 #3763 #3785 #3806 #3982 | — | `meeting-doc-field.spec.mjs`, `weekly-cell-format.spec.mjs`, `blog-photo-look.spec.mjs`, `blog-row-photos.spec.mjs` |
 | RC7-13 | 모아 보기·찾기는 저장한 길로 반드시 잡힌다(태그·밑줄·찾는 말). 저장 방식을 바꿀 때 옛 길이 끊기지 않는다 | 3 | #3777 #3805 #3829 | G3, Q6·Q7 | `note-tag-field.spec.mjs`, `highlight-collected.spec.mjs`, `photos-words-phone.spec.mjs` |
 | RC7-06 | 같은 것을 여러 길로 저장해도 한 곳을 거쳐, 두 목록(나무·목록, 두 모아 보기)이 같은 항목·같은 개수 | 2 | #3985 #3838 | — | `note-news-marks.spec.mjs`, `library-drive-mirror.test.mjs` |
-| RC7-07 | 다른 곳에서 동시에 고친 내용을 내 저장이 덮어쓰지 않는다(판 비교) | 3 | #3667 #3669(열림) 앱 점검 03 | A4 | `note-photo-instant.spec.mjs`, `save-changed-elsewhere.spec.mjs`(잊지 말기·조직 기록 줄), `save-field-changed.spec.mjs`(짧은 칸) — **여러 장 올린 뒤 미저장은 시험 없음(요청 #3669 진행 중)** |
+| RC7-07 | 다른 곳에서 동시에 고친 내용을 내 저장이 덮어쓰지 않는다(판 비교) | 3 | #3667 #3669(열림) 앱 점검 03 | A4 | `note-photo-instant.spec.mjs`, `save-changed-elsewhere.spec.mjs`(잊지 말기·조직 기록 줄), `save-field-changed.spec.mjs`(짧은 칸), `review-report.spec.mjs`·`tests/repeat-look-read.test.mjs`(보기만 하는 화면의 습관 기록 읽기는 `look:true`) — **여러 장 올린 뒤 미저장은 시험 없음(요청 #3669 진행 중)** |
 | RC7-08 | 자동으로 들어온 줄도 손으로 고치고 지울 수 있고, 지운 줄은 다시 살아나지 않는다 | 2 | #3881 #3661 | — | `biz-week-records-inline.spec.mjs` |
 | RC7-09 | 표 줄·칸은 눌러 그 자리에서 고치고 바깥을 누르면 저장, 글이 있는 채 바깥을 눌러도 글을 잃지 않는다 | 2 | #3818 #3642 | C10·C16 | `journal.spec.mjs`, `note-boards.spec.mjs` |
 | RC7-10 | 이미 있는 자료를 붙일 때는 새로 올리지 않고 그 자료를 붙이는 길이 기본, 알림 글은 실제와 맞게 | 2 | #3969 PR #3974 | — | `note-existing-attach.spec.mjs`, `same-file-notice.spec.mjs` |

@@ -57,7 +57,7 @@ export async function oldReportNote(page, {id = N_PLAIN} = {}) {
 }
 
 // opts: ai 'ok'|'limit'|'down'|'bad', soon = 다음 주 투표를 앞둔 주, photos·records false면 그 재료 없음, hold(서버 답을 붙드는 약속)
-export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], soon = false, beforeLoad = null, calendar = false, od = {}, origins = {}, formatted = []} = {}) {
+export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', photos = true, rich = true, hold = null, features = OPERATOR_MENU_FEATURES, notes = [], soon = false, beforeLoad = null, calendar = false, od = {}, origins = {}, formatted = [], repeatLine = false} = {}) {
   const pics = calendar ? {...PHOTOS, ...CALENDAR} : PHOTOS;
   // od = {days:{'2026-12-13':[{id, name, taken_at}]}, connected, fail, hold} — 원드라이브 그날 사진. origins = {하루 기록 파일 id: 'onedrive:<id>'}.
   const seen = {diary:[], ai:[], posts:[], patches:[], photos:[], errors:[], od:[]}, state = {notes:[...notes], ai, hold, od:{days:{}, connected:true, fail:false, hold:null, ...od}};
@@ -145,6 +145,6 @@ export async function openReviewHome(page, {now = F.NOW, query = '', ai = 'ok', 
     });
     await beforeLoad?.(state);
   };
-  await openHome(page, {now, query, features, beforeLoad:routes});
+  await openHome(page, {now, query, features, repeatLine, beforeLoad:routes});
   return {seen, state};
 }
