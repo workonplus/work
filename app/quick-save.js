@@ -44,9 +44,10 @@ export async function saveProjectMilestone({id,project_id,title,start_at,notes=n
 }
 // CAL-일정사업영역: 일정의 사업영역은 따로 저장하지 않고 위와 같은 '사업영역 주요 일정' 행(같은 google_event_id, 사업영역마다 한 행)이다.
 // 일정 창은 열 때 이 행들을 읽어 고른 사업영역으로 보이고(eventAreaRows), 저장 때 고른 것과 맞춘다(syncEventAreas).
-export async function eventAreaRows(google_event_id, rt=window.KPTURuntime, {expectedSessionEpoch=null}={}) {
+// seriesId(요청 5206번) = 반복 일정의 묶음 id. 묶음 전체에 건 사업영역(새 반복 일정을 만들 때 고른 것)도 그 회차에 보인다.
+export async function eventAreaRows(google_event_id, rt=window.KPTURuntime, {expectedSessionEpoch=null,seriesId=null}={}) {
   if(!google_event_id)return [];
-  const rows=await rt.api('/rest/v1/app_project_milestones?google_event_id=eq.'+encodeURIComponent(google_event_id)+'&select=id,project_id', {singleFlight:false,...(expectedSessionEpoch==null?{}:{expectedSessionEpoch})});
+  const rows=await rt.api('/rest/v1/app_project_milestones?google_event_id='+(seriesId&&seriesId!==google_event_id?'in.('+[google_event_id,seriesId].map(v=>'"'+String(v).replace(/["\\]/g,'')+'"').map(encodeURIComponent).join(',')+')':'eq.'+encodeURIComponent(google_event_id))+'&select=id,project_id', {singleFlight:false,...(expectedSessionEpoch==null?{}:{expectedSessionEpoch})});
   if(!Array.isArray(rows))throw new Error(word('사업영역 연결을 확인하지 못했어요.'));
   return rows.filter(r=>r?.id&&r?.project_id).map(r=>({id:String(r.id),project_id:String(r.project_id)}));
 }

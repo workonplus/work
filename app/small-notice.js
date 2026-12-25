@@ -325,7 +325,8 @@ function askPanel(anchor,{doc,none,maxHeight=220,build,history:own=true}){
     place();stopView=back instanceof Element?followAnchor(panel,back,{place,lost:()=>keepInside(panel,8,isWide()?0:bottomInset())}):onViewportChange(place);
     // history:false = 기록 칸을 쓰지 않는다(라우터의 화면 떠나기 물음: 앞뒤 기록을 그대로 두어야 같은 칸으로 다시 갈 수 있다).
     state={kptuAsk:++askSeq};if(own)history.pushState({...(history.state||{}),...state},'',location.href);
-    onKey=e=>{if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();finish(none)}};
+    // 창을 연 Enter를 누르고 있는 동안의 반복 입력은 받지 않는다(첫 줄이 저절로 골라지지 않게). 따로 누른 Enter는 그대로.
+    onKey=e=>{if(e.key==='Enter'&&e.repeat){e.preventDefault();e.stopImmediatePropagation();return}if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();finish(none)}};
     onOutside=e=>{if(!panel.contains(e.target))finish(none)};
     onPop=e=>{if(e.state?.kptuAsk!==state.kptuAsk)finish(none,true)};
     doc.addEventListener('keydown',onKey,true);doc.addEventListener('pointerdown',onOutside,true);if(own)globalThis.addEventListener?.('popstate',onPop);
@@ -440,7 +441,8 @@ export function askDateTime(anchor,{text='',day='',time='09:00',note='',ok='확�
 // S48-17 작은 고르기창: 줄마다 [아이콘 + 굵은 글 + 작은 설명] 버튼, 맨 아래 흐린 글자 한 줄. 고른 값(value) 또는 null(닫음).
 // choices = [{value, label, note, icon(SVG 글), danger, disabled}]. 아이콘은 이 파일을 부르는 쪽이 만든 고정 SVG만 넣는다(사용자 글은 textContent).
 // S52-06: check = {label, checked} 체크 한 줄(맨 아래 글 다음). 줄마다 labelChecked(체크했을 때 글)·needCheck(체크해야 누를 수 있음).
-export function askChoice(anchor,{text='',choices=[],foot='',check=null,doc=globalThis.document}={}){
+// cancel(반복 일정 범위 묻기, 요청 5206번): 글이 있으면 맨 아래 오른쪽에 그 이름의 버튼 하나(= 닫기와 같은 답 null).
+export function askChoice(anchor,{text='',choices=[],foot='',check=null,cancel='',doc=globalThis.document}={}){
   return askPanel(anchor,{doc,none:null,maxHeight:320,build:(panel,finish)=>{
     panel.classList.add('kptu-ask-choice');
     if(text){const msg=doc.createElement('p');msg.className='kptu-ask-text';msg.id='kptuAskText';msg.textContent=String(text).trim();panel.setAttribute('aria-labelledby',msg.id);panel.append(msg)}
@@ -461,6 +463,7 @@ export function askChoice(anchor,{text='',choices=[],foot='',check=null,doc=glob
     for(const {b} of rows)if(!first&&!b.disabled)first=b;
     if(foot){const f=doc.createElement('small');f.className='kptu-ask-note kptu-ask-foot';f.textContent=String(foot);panel.append(f)}
     if(check)askCheckRow(doc,panel,check,sync);
+    if(cancel){const row=doc.createElement('div');row.className='kptu-ask-actions';const no=doc.createElement('button');no.type='button';no.className='secondary';no.textContent=String(cancel);no.addEventListener('click',()=>finish(null));row.append(no);panel.append(row)}
     return first;
   }});
 }

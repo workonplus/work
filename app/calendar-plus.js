@@ -11,6 +11,8 @@ import {word} from './brand/brand.mjs';
 import { eventFilesReady, sendEventFilesBehind } from './event-files.js'; // CAL-일정첨부: 새 일정도 같은 고르기 칸, 저장 뒤 뒤에서 올리기
 const CM_GOOGLE_DEFAULT='#4285f4';
 const CM_FALLBACK_EVENT_COLORS=['#a4bdfc','#7ae7bf','#dbadff','#ff887c','#fbd75b','#ffb878','#46d6db','#e1e1e1','#5484ed','#51b749','#dc2127'];
+// 요청 5206번: 새 일정의 '반복' 칸(calendar-repeat.js, 늦게 받음).
+let cmRepeat=null;const cmRepeatReady=import('./calendar-repeat.js').then(mod=>{const host=document.querySelector('#eventRepeat');if(host)cmRepeat=mod.mountRepeat(host,{startDate:()=>document.querySelector('#eventStartDate')?.value||''})}).catch(()=>{});
 let cmEndLink=null,cmGoogle=null,cmSavePending=false,cmMode='event',cmProject='',cmProjectRows=[],cmFormEpoch=0,cmRequest=null,cmSaved=null;const cmAttempts=new Map();
 function cmHexRgb(hex){const h=String(hex||'').replace('#','');if(!/^[0-9a-f]{6}$/i.test(h))return null;return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]}
 function cmColorDistance(a,b){const x=cmHexRgb(a),y=cmHexRgb(b);return x&&y?(x[0]-y[0])**2+(x[1]-y[1])**2+(x[2]-y[2])**2:Number.POSITIVE_INFINITY}
@@ -90,7 +92,7 @@ const cmSession=()=>cmRuntime().session.epoch();
 const cmCall=(r,path,options={})=>cmRuntime().api(path,{...options,expectedSessionEpoch:r.epoch});
 const cmSameSession=r=>r.owner===cmOwner()&&r.epoch===cmSession();
 const cmActive=r=>cmSameSession(r)&&cmRequest===r&&r.seq===cmFormEpoch&&!document.querySelector('#eventModal').classList.contains('hidden');
-function cmSnapshot(){return JSON.stringify([cmMode,cmProject,...['eventTitle','eventStartDate','eventStartTime','eventEndDate','eventEndTime','eventDescription','eventLocation','eventGoogleCalendar'].map(id=>document.getElementById(id)?.value||''),document.getElementById('eventAllDay')?.checked,cmColorValue('#eventGoogleColor'),window.__KPTU_SELECTED_EVENT_ORGS__?.()||[],cmEventAreas()])}
+function cmSnapshot(){return JSON.stringify([cmMode,cmProject,...['eventTitle','eventStartDate','eventStartTime','eventEndDate','eventEndTime','eventDescription','eventLocation','eventGoogleCalendar'].map(id=>document.getElementById(id)?.value||''),document.getElementById('eventAllDay')?.checked,cmColorValue('#eventGoogleColor'),window.__KPTU_SELECTED_EVENT_ORGS__?.()||[],cmEventAreas(),cmRepeat?.draft()||''])}
 const cmEventAreas=()=>[...(window.__KPTU_SELECTED_EVENT_AREAS__?.()||[])];
 function cmTaskLinks(d){if(!Array.isArray(d?.links)||(d.meeting_links!=null&&!Array.isArray(d.meeting_links)))throw new Error('연결 저장 결과를 확인하지 못했어요.');return [...d.links,...(d.meeting_links||[])].filter(l=>!l.status||l.status==='confirmed')}
 function cmUnknownNotice(kind,message){
@@ -217,11 +219,13 @@ function cmLinkFailed(message){
 async function cmSyncAreas(r,saved,body){
   const rows=saved.areaRows||=[],want=r.areas;
   if(want.length===rows.length&&want.every(id=>rows.some(x=>x.project_id===id)))return;
-  await syncEventAreas({had:rows,next:want,...(r.fields||=cmLinkFields(body)),google_calendar_id:saved.record.calendarId,google_event_id:saved.record.id,created_by:r.owner,expectedSessionEpoch:r.epoch},cmRuntime());
+  await syncEventAreas({had:rows,next:want,...(r.fields||=cmLinkFields(body)),google_calendar_id:saved.record.calendarId,google_event_id:cmWholeId(saved.record),created_by:r.owner,expectedSessionEpoch:r.epoch},cmRuntime());
 }
 // 새 일정이 만들어졌다: 고른 파일은 뒤에서 그 일정에 올리고(event-files.js, 파일은 탭 메모리만), 잊지 말기에서 보낸 창이면 한 번 알린다.
+// 새 반복 일정에 고른 파일·사업영역은 첫 회차가 아니라 묶음 전체에 건다(묶음 id = recurringEventId).
+const cmWholeId=event=>event.recurring&&event.recurringEventId||event.id;
 function cmEventMade(r,event){
-  const files=r.files;r.files=[];if(files.length){if(cmActive(r))cmFiles?.clear();void sendEventFilesBehind({calendarId:event.calendarId,eventId:event.id,files})}
+  const files=r.files;r.files=[];if(files.length){if(cmActive(r))cmFiles?.clear();void sendEventFilesBehind({calendarId:event.calendarId,eventId:cmWholeId(event),files})}
   cmCreated(r,event.id);
 }
 // 저장은 됐고 창은 먼저 닫혔다: 남은 사업영역 연결 → 목록 → 알림 한 번. tried = 연결이 방금 실패해 [다시 시도]만 보인다.
@@ -252,7 +256,7 @@ async function cmRetryLink(){
 async function cmSaveGoogle(){
   if(cmMode==='task')return cmSaveTask();if(cmSavePending||!await cmFilesSettled()||cmSavePending)return false;
   let body;
-  try{const f=cmForm(),calendar=document.querySelector('#eventGoogleCalendar').value;if(!calendar)throw new Error('Google 세부 캘린더를 선택해 주세요.');body={action:cmSaved?.kind==='event'?'update-event':'create-event',calendar_id:cmSaved?.kind==='event'?cmSaved.record.calendarId:calendar,...(cmSaved?.kind==='event'?{event_id:cmSaved.record.id}:{}),title:f.title,memo:f.memo,location:f.location,color_hex:f.color_hex,all_day:f.allDay,organization_ids:[...(window.__KPTU_SELECTED_EVENT_ORGS__?.()||[])]};if(cmSaved?.kind==='event'&&calendar!==cmSaved.record.calendarId)body.target_calendar_id=calendar;if(f.allDay){body.start_date=f.startDate;body.end_date=f.endDate}else{body.start_iso=f.start_iso;body.end_iso=f.end_iso}}catch(e){cmStatus(e.message||String(e),true);return false}
+  try{const f=cmForm(),calendar=document.querySelector('#eventGoogleCalendar').value;if(!calendar)throw new Error('Google 세부 캘린더를 선택해 주세요.');body={action:cmSaved?.kind==='event'?'update-event':'create-event',calendar_id:cmSaved?.kind==='event'?cmSaved.record.calendarId:calendar,...(cmSaved?.kind==='event'?{event_id:cmSaved.record.id,...(cmSaved.record.recurring&&Object.prototype.hasOwnProperty.call(cmSaved.record,'etag')?{scope:'all'}:{})}:{}),title:f.title,memo:f.memo,location:f.location,color_hex:f.color_hex,all_day:f.allDay,organization_ids:[...(window.__KPTU_SELECTED_EVENT_ORGS__?.()||[])]};if(cmSaved?.kind==='event'&&calendar!==cmSaved.record.calendarId)body.target_calendar_id=calendar;if(f.allDay){body.start_date=f.startDate;body.end_date=f.endDate}else{body.start_iso=f.start_iso;body.end_iso=f.end_iso}if(body.action==='create-event'&&cmRepeat){const problem=cmRepeat.problem();if(problem)throw new Error(problem);const rule=cmRepeat.value();if(rule){body.recurrence=rule;body.start_date=f.startDate;body.end_date=f.endDate}}}catch(e){cmStatus(e.message||String(e),true);return false}
   const r={owner:cmOwner(),epoch:cmSession(),seq:cmFormEpoch,snapshot:cmSnapshot(),selected:document.querySelector('#eventGoogleCalendar').value,files:!cmSaved&&cmEventFilesOn?cmFiles?.files()||[]:[],areas:cmEventAreas(),onCreated:cmOnCreated,saved:cmSaved};if(!r.owner){cmStatus('로그인이 필요합니다.',true);return false}
   const prior=cmAttempts.get('event');if(!cmSaved&&prior?.owner===r.owner&&prior.epoch===r.epoch){if(prior.pending)cmStatus(CM_BUSY.event);else cmUnknownNotice('event',CM_ASK.event);return false}
   const button=document.querySelector('#saveEventBtn'),label=button.textContent;cmRequest=r;cmRunStart(r);cmSavePending=true;cmSetBusy(true);button.textContent='저장 중…';cmStatus(CM_SAVING.event);let attempt=null;
@@ -275,7 +279,8 @@ async function cmSaveGoogle(){
       r.end();cmPriorEnded('event');await cmFinishClosed(r,{record:d.event,areaRows:r.saved?.areaRows},body);return false; // 만들어졌으니 쓰던 글은 연결을 기다리지 않고 바로 지운다
     }
     const destination=body.target_calendar_id||body.calendar_id;
-    if(typeof d.event?.id!=='string'||!d.event.id||(body.event_id&&d.event.id!==body.event_id)||d.event.calendarId!==destination)throw new Error('일정 저장 결과를 확인하지 못했어요.');
+    if(d?.partial_failure&&!d.moved)throw new Error(d.message||'일정 저장 결과를 확인하지 못했어요.');
+    if(typeof d.event?.id!=='string'||!d.event.id||(body.event_id&&!body.scope&&d.event.id!==body.event_id)||d.event.calendarId!==destination)throw new Error('일정 저장 결과를 확인하지 못했어요.');
     if(d.partial_failure&&d.moved){
       cmSaved={kind:'event',record:d.event,body:null,unknown:false};let readFailed=false;
       try{const fresh=await cmGoogleCall('event',{expectedSessionEpoch:r.epoch,params:{eventId:d.event.id,calendarId:destination}});if(!cmActive(r))return false;if(fresh?.event?.id!==d.event.id||fresh.event.calendarId!==destination)throw new Error('이동한 일정 조회 결과를 확인하지 못했어요.');cmSaved.record=fresh.event}catch{if(!cmActive(r))return false;readFailed=true}
@@ -288,6 +293,7 @@ async function cmSaveGoogle(){
     // CAL-일정첨부: 새 일정이 만들어졌으니 고른 파일은 창을 닫은 뒤 뒤에서 그 일정에 올린다(일정 창과 같은 줄). 파일은 탭 메모리만.
     if(body.action==='create-event')cmEventMade(r,d.event);
     if(!await cmLinkProject(r)){if(cmClosed(r)){r.end();await cmFinishClosed(r,saved,body,{tried:r.linkFailed});return false}try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{}return false}
+    if(body.recurrence&&d.event.recurring!==true){cmStatus('일정은 저장했어요. 반복은 저장하지 못했어요.',true);try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{}return false}
     if(d.event.location!==body.location){cmStatus('일정은 저장했어요. 장소 저장은 확인하지 못했어요. 장소와 수정 입력은 유지했어요. 확인한 뒤 다시 저장해 주세요.',true);try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{}return false}
     const linked=!!cmSaved.areaRows?.length,unchanged=r.snapshot===cmSnapshot();if(unchanged){r.finished=true;cmSetBusy(false);button.textContent=label;cmCloseModal()}else cmStatus('보낸 내용은 저장했어요. 이후 수정한 내용은 아직 저장하지 않았어요.');
     try{await window.__KPTU_RELOAD_GOOGLE_EVENTS__?.()}catch{if(cmSameSession(r)&&unchanged&&r.seq+1===cmFormEpoch)cmToast('일정은 저장했습니다. 목록을 최신화해 주세요.');return true}
@@ -305,7 +311,7 @@ async function cmSaveGoogle(){
 }
 // FAMILY-잊지말기: 이 창에서 새 일정이 처음 만들어지면 한 번 부를 것(openEventModal preset.onCreated). 다른 창을 열면 지운다.
 let cmOnCreated=null;
-async function cmPrepareNewEvent(opts={}){cmOnCreated=typeof opts?.onCreated==='function'?opts.onCreated:null;cmAskFiles();cmFormEpoch++;cmRequest=null;cmRun=null;cmSaved=null;cmWanted=null;cmFiles?.clear();cmSavePending=false;cmSetBusy(false);document.querySelector('#saveEventBtn').textContent='저장';cmMode='event';cmProject='';window.__KPTU_RESET_EVENT_PICKS__?.();cmPaintMode();cmPaintProject();cmStatus('');cmToggleAllDay();['#eventStartTime','#eventEndTime'].forEach(id=>{const el=document.querySelector(id);if(el)paintTimeHint(el,false)});cmEndLink?.reset({touched:!!opts?.keepSpan}); /* 글 속 시각으로 채운 길이는 시작을 고쳐도 지킨다 */await cmPopulateGoogleCalendars()}
+async function cmPrepareNewEvent(opts={}){cmOnCreated=typeof opts?.onCreated==='function'?opts.onCreated:null;cmAskFiles();cmFormEpoch++;cmRequest=null;cmRun=null;cmSaved=null;cmWanted=null;cmFiles?.clear();cmSavePending=false;cmSetBusy(false);document.querySelector('#saveEventBtn').textContent='저장';cmMode='event';cmProject='';cmRepeat?.set({});window.__KPTU_RESET_EVENT_PICKS__?.();cmPaintMode();cmPaintProject();cmStatus('');cmToggleAllDay();['#eventStartTime','#eventEndTime'].forEach(id=>{const el=document.querySelector(id);if(el)paintTimeHint(el,false)});cmEndLink?.reset({touched:!!opts?.keepSpan}); /* 글 속 시각으로 채운 길이는 시작을 고쳐도 지킨다 */await cmPopulateGoogleCalendars()}
 function cmBindCreate(){const modal=document.querySelector('#eventModal');window.addEventListener('kptu:dialog-closed',e=>{if(e.detail?.modal===modal)cmOnCreated=null;if(e.detail?.modal===modal&&cmRequest){cmFormEpoch++;cmRequest=null;cmSavePending=false}});const allDay=document.querySelector('#eventAllDay'),calendar=document.querySelector('#eventGoogleCalendar'),btn=document.querySelector('#saveEventBtn');if(!allDay||!btn)return false;document.querySelectorAll('[data-event-mode]').forEach(b=>b.onclick=()=>{if(cmSavePending)return;if(cmSaved||cmAttempts.has(cmMode==='task'?'task':'event')){cmStatus(CM_CHECK,true);return}cmMode=b.dataset.eventMode;cmPaintMode();cmStatus('');});cmProjectButton().onclick=()=>void cmOpenProject();allDay.addEventListener('change',cmToggleAllDay);const q=id=>document.querySelector('#event'+id);cmEndLink=linkEventEnd({startDate:q('StartDate'),startTime:q('StartTime'),endDate:q('EndDate'),endTime:q('EndTime'),allDay});calendar?.addEventListener('change',cmGoogleCalendarChanged);btn.onclick=e=>{e?.preventDefault?.();return cmSaveGoogle()};return true}
 async function cmInit(){if(!document.querySelector('#calendarView'))return false;cmInjectControls();cmBindCreate();cmAskFiles();return true}
 // INPUT-쓰던글임시저장(요청 5020번, input-draft.js): 이 창에 쓰던 글을 맡길 모양으로 내주고(draft), 맡겨 둔 것을 다시 채운다(fillDraft).
