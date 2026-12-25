@@ -147,7 +147,7 @@ export function bindRowMenuInput(root, {item, open, skip = '', enabled = () => t
     const target = e.target instanceof Element ? e.target : null, el = target && !target.closest(EDITABLE) ? rowAt(target) : null;
     clearTimeout(hold?.timer); hold = null;
     if (!el) return;
-    const h = {id: e.pointerId, x: e.clientX, y: e.clientY, el, held: false};
+    const h = {id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, el, held: false};
     h.timer = setTimeout(() => { if (hold !== h) return; h.held = true; swallow = true; try { navigator.vibrate?.(10); } catch { /* 진동 없음 */ } }, HOLD_MENU_MS);
     hold = h;
   };
@@ -156,6 +156,9 @@ export function bindRowMenuInput(root, {item, open, skip = '', enabled = () => t
     if (e.type === 'pointermove' && Math.hypot(e.clientX - h.x, e.clientY - h.y) < HOLD_MENU_PX) return;
     clearTimeout(h.timer); hold = null;
     if (e.type === 'pointermove') { swallow = false; return; } // 꾹 누른 뒤 움직임 = 메뉴 없음
+    // 누른 시간은 누른 시각과 뗀 시각으로 정한다(feed-hold.js·event-open.js·photos.js와 같은 규칙): 화면이 바쁘면 밀린 0.5초 예약보다 손 뗌이 먼저
+    // 처리돼, 0.5초 넘게 눌러도 메뉴가 안 열리고 뒤따르는 누름이 줄의 다른 일(옷 고르기 등)을 했다(옷장 코디에서 뒤로 간 직후의 화면 시험 흔들림).
+    if (e.type === 'pointerup' && !h.held && e.timeStamp - h.t >= HOLD_MENU_MS) h.held = swallow = true;
     // 손을 뗄 때만 연다(feed-hold.js와 같다 — 그 줄의 기기 기본 꾹 누르기 메뉴는 아래 contextmenu에서 막아 손가락을 거두지 않는다).
     if (e.type === 'pointerup' && h.held) fire(h); else if (e.type === 'pointercancel') swallow = false;
   };
