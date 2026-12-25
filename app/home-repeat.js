@@ -157,7 +157,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   const LINE_KINDS = [...EXERCISE_SHAPES, ...MD_SHAPES, 'steps'];
   // 세부 달력의 옛 달(요청 5175): 처음 읽기는 기록 줄을 12주까지만 받는다. 그보다 앞 달로 넘기면 아직 안 읽은 날만 더 읽어 얹고(여러 번 눌러도 읽기는 한 번에 하나),
   // 읽기 전·못 읽은 달은 '기록 없음'이라 하지 않으며 날짜를 누르지 못하게 둔다(모르는 채 그날 값을 덮지 않게).
-  let older = null; // {busy} 읽는 중 · {fail} 못 읽음
+  let older = null; // {busy} 아직 답을 기다림 · {fail} 못 읽음
   const monthRead = (t, month) => { const first = `${month}-01`; return S.key === scope() && first >= S.from && (first >= S.linesFrom || (t.shape === 'check' && !isWalk(t))); };
   async function loadOlder() {
     const t = sheet?.detail && S.tracks.find(x => x.id === sheet.detail);
@@ -177,7 +177,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
       if (first < S.from) S.from = first;
       if (first < S.linesFrom) S.linesFrom = first;
     }
-    paintSheet({keepPick: true});
+    paintSheet({inPlace: true}); // 잇달아 누르는 중에 ‹ › 를 새 단추로 갈아 끼우면 그 누름이 사라진다
   }
   async function load(day) {
     const t = today(), key = scope(), seq = ++S.seq;
@@ -660,13 +660,13 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   }
   const focusKey = el => { for (const a of el.attributes || []) if (a.name.startsWith('data-') && a.value) return `[${a.name}="${CSS.escape(a.value)}"]`; return el.tagName === 'SUMMARY' ? 'summary' : ''; };
   // keepPick: 날짜 고르기 칸 안에서 값만 고친 뒤 — 그 칸(입력 중인 초점)은 그대로 두고 달력·머리 숫자·주간 글만 바꾼다.
-  function paintSheet({keepPick = false} = {}) {
+  function paintSheet({keepPick = false, inPlace = false} = {}) {
     if (!sheet) return;
     if (sheet.page) refreshScreenFind(); // 세부를 열고 닫으면 맨 위 찾기 칸도 맞춘다
-    void loadOlder(); // 보는 달을 아직 안 읽었으면(읽었거나 읽는 중이면 아무것도 안 함)
+    void loadOlder(); // 보는 달을 아직 안 읽었으면(읽었거나 답을 기다리면 아무것도 안 함)
     const box = sheet.panel.querySelector('[data-repeat-sheet-body]'); if (!box) return;
     flushInputs(box); // 날짜 칸에 친 값이 다시 그리기로 사라지지 않게(그 칸의 날짜로 저장)
-    if (keepPick && sheet.pick && box.querySelector('[data-repeat-pick-panel]')) {
+    if ((keepPick && sheet.pick && box.querySelector('[data-repeat-pick-panel]')) || (inPlace && sheet.detail && !sheet.form && box.querySelector('[data-repeat-item]'))) {
       const tmp = document.createElement('div'); tmp.innerHTML = sheetHtml();
       // 세부의 판단 줄·그림·달력만 바꾼다(그날 기록 칸 = 입력 중인 초점은 그대로).
       for (const li of box.querySelectorAll('[data-repeat-item]')) {

@@ -32,7 +32,9 @@ for (const [width, height, mobile] of SIZES) for (const [id, name] of SHAPES) {
     await prev.scrollIntoViewIfNeeded();
     await page.waitForTimeout(400); // 판 올라오는 움직임이 끝난 뒤 잰다
     const before = { prev: await rect(prev), next: await rect(next), height: (await rect(win))[3] };
-    const same = async month => expect({ month, prev: await rect(prev), next: await rect(next), height: (await rect(win))[3] }).toEqual({ month, ...before });
+    // 한 순간에 함께 잰다(옛 달을 다 읽어 다시 그리는 사이 재면 떼어진 요소의 0이 나온다).
+    const at = () => page.evaluate(() => { const q = s => document.querySelector(s).getBoundingClientRect(), r = n => [n.x, n.y, n.width, n.height].map(v => Math.round(v * 10) / 10); return { prev: r(q('[data-repeat-month="-1"]')), next: r(q('[data-repeat-month="1"]')), height: r(q('#repeatSheet, #repeatPanel'))[3] }; });
+    const same = async month => expect({ month, ...await at() }).toEqual({ month, ...before });
     const [x, y, w, h] = before.prev;
     for (let i = 1; i <= 10; i++) {
       await page.mouse.click(x + w / 2, y + h / 2); // 늘 같은 자리
