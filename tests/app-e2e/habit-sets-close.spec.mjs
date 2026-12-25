@@ -143,6 +143,7 @@ test('HV9 412: 답만 끊긴 저장을 다시 눌러도 같은 운동이 둘이 
 for (const [w, h] of [[1280, 900], [412, 915]]) test(`HV9 ${w}: 운동이 든 날의 [했음 풀기]는 운동을 그대로 두고 되돌리기로 다시 칠한다, 다시 고치고 지운 뒤 ↶로도 돌아온다`, async ({ page }) => {
   const f = await boot(page, w, h), menu = page.locator('#hrpCellMenu'), cell = f.item.locator(`[data-hv-paint="${REPEAT_TODAY}"]`), done = () => f.srv.state.checks.some(c => c.track_id === 's' && c.day === REPEAT_TODAY);
   await put(page); await expect(line(page, '벤치프레스')).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-10-06T01:00:05Z')); // 시험 시계는 멈춰 있다: 옮기지 않으면 넣기와 지우기가 한 번의 ↶로 묶인다
   await line(page, '벤치프레스').click(); await form(page).locator('[data-hs-drop]').click(); await expect(text(page).locator('[data-workout]')).toHaveCount(0);
   await text(page).click(); await page.keyboard.press('Control+z'); await expect(line(page, '벤치프레스')).toBeVisible(); await close(page); await settled(f, ['벤치프레스']); await painted(f);
   if (w > 1000) await cell.click({ button: 'right' }); else await (await import('./helpers/finger.mjs')).holdTouch(cell);
