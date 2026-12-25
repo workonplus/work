@@ -480,6 +480,153 @@ test('단추: DB가 누른 사람·방·만료를 확인한 것만 실행, 두 �
   assert.equal(odd.userCalls().length, 0);
 });
 
+// ---- 되돌리기가 잠깐 안 될 때 [다시 되돌리기] -------------------------------------------------------------------------
+// 서버 단추 표를 흉내 낸다: 만든 단추를 해시로 담아 두고 한 번만 꺼내 준다.
+async function undoWorld({ undo, read = () => ({ records: [{ id: NOTE }] }), over = {}, kind = 'note' }) {
+  const store = new Map();
+  const first = 'A'.repeat(22);
+  store.set(await sha256Hex(first), { action: 'core.undo', data: { tool: 'tgb_undo', args: { kind, id: NOTE } } });
+  const answers = [...undo];
+  const w = await world({
+    ...over,
+    db: {
+      app_tg_bot_button_use: (a) => {
+        const found = a.p_tg_user_id === TG ? store.get(a.p_key_hash) : null;
+        if (!found) return { status: 'NONE' };
+        store.delete(a.p_key_hash);
+        return { status: 'ok', workspace_id: WS, user_id: USER, ...found };
+      },
+      app_tg_bot_buttons_make: (a) => { for (const b of a.p_buttons) store.set(b.key_hash, b); return { status: 'ok' }; },
+      ...(over.db || {}),
+    },
+    user: {
+      app_mcp_write: (a) => {
+        if (a.p_tool === 'web2_record_get') return read(a.p_args);
+        const next = answers.shift();
+        return next === 'ok' ? { result: { ok: true } } : json({ message: next }, next === 'boom' ? 500 : 400);
+      },
+    },
+  });
+  w.press = async (data, from = TG) => {
+    await w.bot.handle(hook({ callback_query: { id: 'q', from: { id: from }, data, message: { message_id: 9001, chat: { id: from, type: 'private' } } } }));
+    const last = w.sent.filter((x) => x.method === 'sendMessage').at(-1);
+    return { text: last?.text, button: last?.reply_markup?.inline_keyboard?.[0]?.[0] };
+  };
+  w.first = first;
+  w.undos = () => w.rpcs('app_mcp_write').filter((c) => c.args.p_tool === 'tgb_undo');
+  w.reads = () => w.rpcs('app_mcp_write').filter((c) => c.args.p_tool === 'web2_record_get').map((c) => c.args.p_args.kind);
+  return w;
+}
+const gone = () => json({ message: 'NOT_FOUND' }, 400);
+
+test('되돌리기 답을 못 받음 → [다시 되돌리기], 두 번째 누름 성공, 쓴 단추는 다시 못 쓴다', async () => {
+  const w = await undoWorld({ undo: ['boom', 'ok'] });
+  const one = await w.press(w.first);
+  assert.equal(one.text, '되돌렸는지 확인하지 못했어요. 다시 눌러 주세요.');
+  assert.equal(one.button.text, '다시 되돌리기');
+  const made = w.rpcs('app_tg_bot_buttons_make')[0].args.p_buttons[0];
+  assert.deepEqual({ action: made.action, data: made.data, reuse: made.reuse, ttl: made.ttl_seconds },
+    { action: 'core.undo', data: { tool: 'tgb_undo', args: { kind: 'note', id: NOTE }, unsure: true }, reuse: false, ttl: 600 });
+  assert.equal(made.key_hash, await sha256Hex(one.button.callback_data));
+  // 남이 누르면 거절(아무것도 부르지 않고 단추도 그대로).
+  const calls = w.userCalls().length;
+  await w.press(one.button.callback_data, TG + 1);
+  assert.equal(w.userCalls().length, calls);
+  assert.equal((await w.press(one.button.callback_data)).text, '되돌렸어요.');
+  assert.equal(w.undos().length, 2);
+  assert.deepEqual(w.undos()[1].args.p_args, { kind: 'note', id: NOTE });
+  await w.press(one.button.callback_data);
+  assert.equal(w.undos().length, 2, '한 번 쓰는 단추');
+});
+
+test('되돌리기 답을 못 받았지만 이미 되돌려짐: 기록이 없으면 바로, 또는 다시 눌렀을 때 되돌렸어요', async () => {
+  const now = await undoWorld({ undo: ['boom'], read: gone });
+  const done = await now.press(now.first);
+  assert.equal(done.text, '되돌렸어요.');
+  assert.equal(done.button, undefined);
+  assert.deepEqual(now.reads(), ['note', 'update'], '빠른 메모로 옮겨진 것이 아닌지도 본다');
+
+  let deleted = false; // 첫 확인 때는 아직 남아 있고, 그 뒤 서버에서 되돌리기가 끝났다.
+  const later = await undoWorld({ undo: ['boom', 'CHANGED'], read: () => (deleted ? gone() : { records: [{ id: NOTE }] }) });
+  const one = await later.press(later.first);
+  deleted = true;
+  const two = await later.press(one.button.callback_data);
+  assert.equal(two.text, '되돌렸어요.');
+  assert.equal(two.button, undefined);
+});
+
+test('다시 눌렀는데 기록이 남아 있으면 지금 글로: 시간 지남·그사이 고침. 앱에서 옮긴 기록을 지웠다고 하지 않는다', async () => {
+  for (const [code, text] of [['TOO_LATE', '되돌리지 못했어요. 시간이 지나 되돌릴 수 없어요. 앱에서 해 주세요.'],
+    ['NOT_FOUND', '되돌리지 못했어요. 찾는 기록이 없어요.'], ['CHANGED', '되돌리지 못했어요. 그사이 앱에서 바뀌었어요. 덮지 않았어요.']]) {
+    const w = await undoWorld({ undo: ['boom', code] });
+    const two = await w.press((await w.press(w.first)).button.callback_data);
+    assert.equal(two.text, text, code);
+    assert.equal(two.button, undefined);
+  }
+  // 빠른 메모가 노트로 바뀐 경우: update로는 없지만 note로 남아 있다.
+  const moved = await undoWorld({ kind: 'update', undo: ['boom', 'CHANGED'], read: (a) => (a.kind === 'update' ? gone() : { records: [{ id: NOTE }] }) });
+  const two = await moved.press((await moved.press(moved.first)).button.callback_data);
+  assert.match(two.text, /그사이 앱에서 바뀌었어요/);
+  // 처음 누름의 거절은 읽어 보지 않고 그대로.
+  const plain = await undoWorld({ undo: ['CHANGED'] });
+  assert.match((await plain.press(plain.first)).text, /그사이 앱에서 바뀌었어요/);
+  assert.deepEqual(plain.reads(), []);
+});
+
+test('너무 자주 부름 → 읽지 않고 [다시 되돌리기]. 확인을 못 하면 됐다고도 안 됐다고도 하지 않는다', async () => {
+  const rate = await undoWorld({ undo: ['RATE_LIMITED', 'ok'] });
+  const one = await rate.press(rate.first);
+  assert.equal(one.text, '잠깐만요. 너무 자주 불렀어요. 조금 뒤에 다시 눌러 주세요.');
+  assert.deepEqual(rate.reads(), []);
+  assert.equal((await rate.press(one.button.callback_data)).text, '되돌렸어요.');
+
+  const blind = await undoWorld({ undo: ['boom', 'CHANGED'], read: () => json({ message: 'boom' }, 500) });
+  const two = await blind.press((await blind.press(blind.first)).button.callback_data);
+  assert.equal(two.text, '되돌렸는지 확인하지 못했어요. 다시 눌러 주세요.');
+  assert.ok(two.button);
+  // 읽어 볼 수 없는 종류(습관)는 앱에서 확인하게 한다.
+  const habit = await undoWorld({ kind: 'habit', undo: ['boom', 'CHANGED'] });
+  const last = await habit.press((await habit.press(habit.first)).button.callback_data);
+  assert.equal(last.text, '되돌렸는지 확인하지 못했어요. 앱에서 확인해 주세요.');
+  assert.equal(last.button, undefined);
+  assert.deepEqual(habit.reads(), []);
+});
+
+test('단추를 만들지 못하면 없는 단추를 누르라고 하지 않는다. 단추 확인을 못 하면 지난 단추라고 하지 않는다', async () => {
+  const w = await undoWorld({ undo: ['boom'], over: { db: { app_tg_bot_buttons_make: () => json({}, 500) } } });
+  const one = await w.press(w.first);
+  assert.equal(one.text, '되돌렸는지 확인하지 못했어요. 앱에서 확인해 주세요.');
+  assert.equal(one.button, undefined);
+  assert.equal(w.rpcs('app_tg_bot_buttons_make').length, 2, '한 번 더 만들어 본다');
+
+  const down = await undoWorld({ undo: ['ok'], over: { db: { app_tg_bot_button_use: () => json({}, 500) } } });
+  await down.press(down.first);
+  assert.equal(down.userCalls().length, 0);
+  assert.equal(down.sent.find((x) => x.method === 'answerCallbackQuery').text, '잠깐 안 됐어요. 한 번 더 눌러 주세요.');
+});
+
+test('기능 되돌리기: 자리표를 못 읽으면 기능을 부르지 않고 처음 메시지 번호를 실은 [다시 되돌리기]', async () => {
+  const seen = [];
+  let up = false;
+  const feature = { id: 'probe', commands: {}, actions: { 'probe.undo': async (ctx, data) => { seen.push(data); return { text: '가상 되돌림' }; } } };
+  const store = [];
+  let press = { action: 'probe.undo', data: { id: 'task1' } };
+  const w = await world({ features: [feature], db: {
+    app_tg_bot_button_use: () => ({ status: 'ok', workspace_id: WS, ...press }),
+    app_tg_bot_buttons_make: (a) => { store.push(...a.p_buttons); return { status: 'ok' }; },
+    app_tg_bot_message_find: (a) => (up ? { status: 'ok', record: { kind: 'google_task', id: `m${a.p_message_id}` } } : json({}, 500)),
+  } });
+  const push = (messageId) => w.bot.handle(hook({ callback_query: { id: 'q', from: { id: TG }, data: 'C'.repeat(22), message: { message_id: messageId, chat: { id: TG, type: 'private' } } } }));
+  await push(9001);
+  assert.equal(seen.length, 0);
+  assert.equal(w.texts().at(-1), '지금은 확인하지 못해 되돌리지 않았어요. 다시 눌러 주세요.');
+  assert.deepEqual(store[0].data, { id: 'task1', slotMessageId: 9001 });
+  up = true;
+  press = { action: store[0].action, data: store[0].data };
+  await push(9005);
+  assert.equal(seen[0].slot.id, 'm9001', '처음 누른 메시지의 자리표를 찾는다');
+});
+
 test('고친 글: 새 명령으로 돌지 않는다. 기록을 만든 글이면 [기록도 고치기]만 묻고, 아니면 아무 일도 없다', async () => {
   const plain = await world();
   await plain.bot.handle(hook({ edited_message: msg('노트 가상회의 고침\n새 본문') }));

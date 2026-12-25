@@ -64,6 +64,7 @@ export const GIROK_ALLOW = Object.freeze([
   { file: 'app/bargaining-report-model.mjs', reason: "교섭 현황 표 칸 이름·파일 이름 — [교섭 현황 표] 창(기능 'bargaining' 켠 작업공간만)만 이 모듈을 부름" },
   { file: 'app/agreement-library.js', reason: "조직 관리 ⋯ [합의서 모음] 창 — 서버 허용 표 기능 'bargaining'을 켠 작업공간에만 메뉴 줄이 생김(꺼지면 메뉴·창 없음, 교섭 현황 표와 같은 자리)" },
   { file: 'app/agreement-model.mjs', reason: "합의서 모음 창의 주제 이름표·종류 값 목록(조항 표에 저장되는 값) — [합의서 모음] 창(기능 'bargaining' 켠 작업공간만)만 이 모듈을 부름" },
+  { file: 'app/mcp-read-model.mjs', text: '교섭', reason: "내 프로필 AI 연결 '최근 읽은 기록'의 도구 이름표(교섭 건 찾기·교섭 건 한 건) — 그 기록 줄은 서버 문지기가 기능 'bargaining'을 켠 작업공간에서만 남긴다(꺼진 곳은 거절하고 기록도 없어 이름표가 그려질 줄이 없음)" },
   { file: 'app/org-dispute-stage-model.mjs', reason: '겸용: 처음 열 때 DB에 넣는 기본 단계 이름(이후 사용자 글). 노조 전용 구조라 기록+에서 끌지 명진 결정 필요' },
 
   // ── 묶음 C 끝 ──
