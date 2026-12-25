@@ -515,6 +515,8 @@ W2 화면별 칸(2026-11-26, S70-65 — 결정 장부 W2 — 왼쪽으로 밀었
 | BS3 | 뒤로가기는 판만 닫고 화면은 그대로. | `bottom-sheet-scroll.spec.mjs` 넷째 시험 | 같음 |
 | BS4 | 판의 `touch-action`·손잡이 모양을 화면 CSS에서 덮어쓰지 않는다. | `tests/bottom-sheet-no-override.test.mjs` | 같음 |
 | BS5 | 넘치는 판 안 스크롤이 맨 위(scrollTop 0)일 때 손가락을 아래로 당기면 판이 따라 내려가고, 56px 넘게 내리고 떼면 닫힌다(덜 내리면 제자리). ① 맨 위에서 새로 손대 당김 ② 한 번 손댄 채 위로 스크롤해 맨 위에 닿은 뒤 계속 당김 — 둘 다. 맨 위가 아니면 스크롤만. 옆으로 먼저 움직인 손가락(가로 막대 줄·탭 넘기기)은 판을 움직이지 않고, 판 안에 따로 스크롤 중인 칸이 있으면 그 칸이 먼저다. 2026-12-15 08:12 사용자 결정(SHEETPULL). 폭 412·884. | `bottom-sheet-scroll.spec.mjs` BS5 시험 4개 | 같음 |
+| BS6 | 넘친 판을 넘겨 머리 줄(`.bottom-sheet-head`)이 위에 붙으면, 판 위 여백까지 머리 줄 바탕이 가린다 — 그 틈으로 지나가는 글이 비치지 않는다. 폭 412·884. | `bottom-sheet-scroll.spec.mjs` BS6 시험 | `ui-standard.css` |
+| BS7 | 판은 보이는 하단바 바로 위에서 끝난다. 큰 창이 하단바를 덮고 있을 때 연 판은 그 자리를 비우지 않고 화면 아래 끝에 붙는다. | `bottom-sheet-scroll.spec.mjs` BS7 시험, `org-now.spec.mjs` 약속 이력 | `bottom-sheet.js`, `ui-standard.css` |
 
 ## 23. 습관 시트 (HV)
 

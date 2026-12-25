@@ -45,6 +45,7 @@ export const PART_STYLES = Object.freeze({
   'link-map': ['./link-line.css', './link-map.css'],
   'lock-pad': ['./lock.css'],
   'trash-row': ['./trash-row.css'],
+  'promise-history': ['./promise-history.css'], // 약속 이력 한 장(잊지 말기·그날 줄·조직 '지금' 어디서 열어도)
   'voice-write': ['./voice-write.css'], // REC-말로남기기: '말로 남기기' 아래 판(홈·위젯·바로가기 어디서 열어도)
 });
 

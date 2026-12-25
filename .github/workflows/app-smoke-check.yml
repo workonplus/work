@@ -1348,6 +1348,9 @@ jobs:
       - name: Check forget-list past promises group model (요청 4890번 — 홈 약속 지남을 잊지 말기 안 '지난 약속'으로, 5줄·그 밖 n건·숫자에 안 셈)
         run: node --test tests/forget-promise-model.test.mjs
 
+      - name: Check promise history sheet model (약속 이력 한 장 요청 #4696 — 모르는 칸은 비움·안 지킴은 말한 기한만·복사 글에 통화·내부 없음)
+        run: node --test tests/promise-history-model.test.mjs
+
       - name: Check forget count counts only unseen rows (잊지 말기 숫자 새 것만 — 본 줄은 숫자에서 빠지고 새 줄·다시 떠오른 줄만 셈)
         run: node --test tests/forget-seen-model.test.mjs
 

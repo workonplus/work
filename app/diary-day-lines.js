@@ -7,12 +7,14 @@
 // - 한 번 받은 날은 이 접속 동안 메모리에 둔다(같은 날을 다시 열어도 다시 받지 않는다. 오늘은 5분, 하루 기록이 바뀐 날은 다시 받는다). 기기 저장 없음.
 // - 종류 줄: 글자만(공용 ④ button.ds-chip — 고른 것 굵게 + 아래 짧은 줄). [전체] 또는 종류 하나. 고른 종류는 이 접속 동안만 기억한다.
 // - 줄을 누르면 원래 화면(일정·사업 보고·조직 기록은 이 화면 위 창, 통화·텔레그램·노트·할 일은 그 화면으로 — 뒤로가기 한 번이면 이 날 이 줄).
-//   원장(사건·결정·약속)·사업 기록 줄·업데이트는 보기만: 누르면 그 자리에서 펼친다(원장 화면·고치기 칸은 없다, AGENTS.md 2절).
+//   원장(사건·결정)·사업 기록 줄·업데이트는 보기만: 누르면 그 자리에서 펼친다(원장 화면·고치기 칸은 없다, AGENTS.md 2절).
+//   약속 줄은 잊지 말기 '지난 약속'과 같이 누르면 약속 이력 한 장(요청 4696번), 펼치기는 줄 끝 표시.
 import {timelineLines, groupCounts, visibleLines} from './day-timeline-model.mjs';
 import {waitHtml, emptyHtml, failHtml} from './wait-state.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {bindSideSwipe} from './side-swipe.js';
 import {claimGesture} from './gesture-claim.js';
+import {fullApp} from './my-features.js';
 
 const RPC = '/rest/v1/rpc/app_day_lines';
 const KEEP_DAYS = 14, TODAY_MS = 5 * 60 * 1000, TASKS_MS = 5 * 60 * 1000;
@@ -32,6 +34,7 @@ export function createDayLines(ctx) {
   const reads = new Map(); // 주인|날 → {p, at, sign, data}
   let tasksRead = null, shown = {key:'', state:''}, pick = 'all', back = null, seq = 0;
   const open = new Set(); // 펼친 줄(날|줄 열쇠)
+  const isPromise = line => line.open.kind === 'ledger' && line.open.sub === 'commitment' && !!line.open.ref && !line.s2 && fullApp(rt); // S2(교섭·전략) 약속은 이 탭에서 제목만(설계 day-timeline.md) — 열지도 않는다
   const keyOf = day => `${ctx.owner()}|${day}`;
 
   async function readTasks(day) {
@@ -71,7 +74,7 @@ export function createDayLines(ctx) {
     return `<div class="ddl-bar"><button type="button" class="icon-btn ddl-step" data-ddl-step="-1" aria-label="전날">‹</button><div class="ddl-kinds" role="group" aria-label="종류">${counts ? chip('all', '전체') + counts.map(c => chip(c.group, `${c.name} ${c.n}`)).join('') : ''}</div><button type="button" class="icon-btn ddl-step" data-ddl-step="1" aria-label="다음 날"${day >= ctx.today() ? ' disabled' : ''}>›</button></div>`;
   };
   const lineHtml = (day, line) => {
-    const id = `${day}|${line.key}`, more = !!line.more, opens = OPENS.has(line.open.kind), on = open.has(id);
+    const id = `${day}|${line.key}`, more = !!line.more, opens = OPENS.has(line.open.kind) || isPromise(line), on = open.has(id);
     const inner = `<span class="ddl-time">${esc(line.time)}</span><span class="ddl-kind">${esc(line.label)}</span><span class="ddl-title">${esc(line.title)}</span>`;
     const name = `${line.time ? line.time + ' ' : ''}${line.label} ${line.title}`;
     // 여는 화면이 있는 줄 = 누르면 그 화면. 없는 줄 = 펼칠 글이 있으면 누르면 펼침, 없으면 글자 줄.
@@ -134,6 +137,7 @@ export function createDayLines(ctx) {
     let ok;
     if (o.kind === 'diary' || o.kind === 'photo') return ctx.showText();
     if (o.kind === 'event') ok = await (await import('./event-open.js')).openGoogleEvent(o.ref, o.sub);
+    else if (isPromise(line)) ok = !!(await import('./promise-history.js')).openPromiseHistory({id:o.ref, title:line.title, trigger, rt, refocus:() => [...host.querySelectorAll('[data-ddl-open]')].find(b => b.dataset.ddlOpen === line.key)});
     else if (o.kind === 'report') ok = await (await import('./report-open.js')).openReport(o.ref).then(() => true);
     else if (o.kind === 'org') ok = await (await import('./link-open.js')).openOrgRecord(o.ref, {trigger});
     else if (o.kind === 'call') ok = await (await import('./source-open.js')).openCallSource(o.ref);
