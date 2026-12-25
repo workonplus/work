@@ -158,6 +158,13 @@ export async function readDiaryList(rt = window.KPTURuntime, {max = DIARY_LIST_M
   const list = Array.isArray(rows) ? rows : [];
   return {rows:list.slice(0, max), truncated:list.length > max};
 }
+// 하루 기록 해시태그(migration 20261229140000): 날짜마다 '#'이 든 낱말만, 고른 날들의 목록 줄은 글 앞 두 줄만(raw_text 칸에) 온다 — 글을 통째로 받지 않는다.
+export const readDiaryTagWords = async (rt = window.KPTURuntime) => rt.api('/rest/v1/rpc/app_diary_tag_words', {method:'POST', body:{p_workspace_id:workspace(rt)}, singleFlight:false});
+export async function readDiaryShortRows(days, rt = window.KPTURuntime) {
+  if (!days.length) return [];
+  const rows = await rt.api('/rest/v1/rpc/app_diary_short_rows', {method:'POST', body:{p_workspace_id:workspace(rt), p_days:days}, singleFlight:false});
+  return Array.isArray(rows) ? rows : [];
+}
 // JOURNAL-일기목록: 📌 고정·★ 별표 = metadata.pinned_at·metadata.starred_at (diary-list-model.mjs withMark). Like the note pin, marking is
 // not an edit: updated_at is not touched. The row is read again and the PATCH applies only while updated_at and both marks are still
 // what was read, so a change made elsewhere (text, photos, comments, the other mark) is never overwritten; then note_changed.
