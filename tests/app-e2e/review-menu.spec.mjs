@@ -71,7 +71,7 @@ for (const [name, size] of [['폴드 884', {width:884, height:1000}], ['PC 1280'
       await page.addInitScript(() => {
         window.__rows = [];
         const look = () => { const box = document.querySelector('#appView > .app-nav .nav-sub[aria-label="일정"]'); if (!box || !box.checkVisibility({opacityProperty:true, visibilityProperty:true})) return; const now = [...box.querySelectorAll('a')].map(a => a.textContent.trim()).join('|'); if (window.__rows.at(-1) !== now) window.__rows.push(now); };
-        document.addEventListener('DOMContentLoaded', () => { if (!document.querySelector('#appView > .app-nav')) return; look(); new MutationObserver(look).observe(document.querySelector('#appView > .app-nav'), {childList:true, subtree:true, characterData:true}); });
+        const loop = () => { look(); requestAnimationFrame(loop); }; loop();
       });
       const {seen} = await openReviewHome(page);
       await expect(side(page).locator('a')).toHaveText(ROW);

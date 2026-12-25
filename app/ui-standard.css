@@ -966,6 +966,7 @@
   #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden])::before{ content:none; }
   #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] > :first-child{ margin-left:auto; }
   #appView .menu-sub-tabs-dock[data-menu-sub-tabs="life"] > :last-child{ margin-right:auto; }
+  #appView :is(#diaryView,#reviewView):has(> [data-menu-sub-tabs="life"]){ box-sizing:border-box; min-height:70dvh; } /* 빈 칸도 어디서나 좌우로 밀 수 있게([생활] 다른 칸과 같음, life.css) */
   @media(max-width:599px){ #appView #diaryView > .menu-sub-tabs-dock[data-menu-sub-tabs="life"]:not([hidden]){ border-right-width:calc(var(--kptu-space-3) + var(--ds-compact-height) + var(--kptu-space-2)); } }
   /* UI-폴드보기탭가운데(S68-44, 명진 11/23 11:43): 펼친 폴드(600~760px, 폰 틀 — 공용 판정 screen-width.mjs)도 접은 폰과 같이 이 줄 하나로 아래 가운데.
      예전 노트만 오른쪽 아래(FILES-폴드나무목록 S51-18)였던 예외 규칙은 지웠다. 일정·노트·조직 관리 전환 줄이 모두 이 규칙 하나를 따른다. PC 틀(761px~)은 위 그대로. */

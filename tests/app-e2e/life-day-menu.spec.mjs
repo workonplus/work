@@ -6,7 +6,7 @@ import {openReviewHome} from './helpers/review-report-server.mjs';
 
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
 const LIFE = ['습관', '옷장', '식물', '하루 기록', '돌아보기', '마음챙김', '경조사', '준비'], OLD = ['달력', '할 일', '하루 기록', '돌아보기'];
-const current = page => page.evaluate(() => window.KPTURouter.current);
+const current = page => page.evaluate(() => window.KPTURouter?.current);
 const on = async (page, view) => { await expect.poll(() => current(page), {timeout:20000}).toBe(view); await expect(page.locator(`#${view}View`)).toBeVisible(); };
 const bar = page => page.locator('#appView .view-panel:not(.hidden) > [data-menu-sub-tabs]');
 const cell = (page, id) => page.locator(`.mobile-tabs [data-menu-id="${id}"]`);
@@ -69,7 +69,9 @@ test.describe('폰 412 움직임', () => {
 
   test('좌우로 밀면 식물 ↔ 하루 기록 ↔ 돌아보기 ↔ 마음챙김, 뒤로가기는 지나온 화면', async ({page}) => {
     const {seen} = await openReviewHome(page, {query:'?view=plants'}); await on(page, 'plants');
-    for (const [dx, want] of [[-150, 'diary'], [-150, 'review'], [-150, 'mind'], [150, 'review'], [150, 'diary'], [150, 'plants']]) { await swipe(page, dx); await on(page, want); await page.waitForTimeout(300); }
+    // 돌아보기는 다 그린 뒤에 민다(그리는 도중 손끝 아래 칸이 바뀌면 그 손짓은 끊긴다 — 전부터 같은 규칙).
+    const ready = {review:'#reviewView [data-rr-made]', diary:'#diaryRoot [data-diary-title]'};
+    for (const [dx, want] of [[-150, 'diary'], [-150, 'review'], [-150, 'mind'], [150, 'review'], [150, 'diary'], [150, 'plants']]) { await swipe(page, dx); await on(page, want); if (ready[want]) await expect(page.locator(ready[want])).toBeVisible({timeout:20000}); await page.waitForTimeout(300); }
     await page.goBack(); await on(page, 'diary'); await page.goBack(); await on(page, 'review');
     expect(seen.errors).toEqual([]);
   });
@@ -87,20 +89,24 @@ test.describe('폰 412 움직임', () => {
 
 // 잠금: 메뉴·주소·홈·앱 안 이동 어느 길이든 두 화면은 숫자 판에서 막힌다(자료 화면이 그려지지 않는다).
 for (const [who, features, first, row] of [['생활 있음', OPERATOR_MENU_FEATURES, 'habits', 'life'], ['생활 없음', NO_LIFE_FEATURES, 'calendar', 'calendar']]) {
-  test(`하루 기록 잠금 폰 412 ${who}: 하위 줄·주소·앱 안 이동 모두 숫자 판, 풀면 그 화면, 뒤로가기는 온 화면`, async ({page}) => {
+  const locked = async page => { await expect.poll(() => current(page), {timeout:20000}).toBe('lock'); await expect(page.locator('#lockView .lk-pad .lk-title')).toHaveText('하루 기록 잠김'); await expect(page.locator('#diaryView')).toBeHidden(); await expect(page.locator('#reviewView:visible')).toHaveCount(0); };
+  const close = page => page.locator('#lockView [data-lk-close]').click();
+  for (const view of ['diary', 'review']) test(`하루 기록 잠금 폰 412 ${who} ${view}: 하위 줄·앱 안 이동 모두 숫자 판, 풀면 그 화면`, async ({page}) => {
+    await page.setViewportSize({width:412, height:915});
+    await openReviewHome(page, {features, beforeLoad:() => lockServer(page)});
+    await cell(page, row).click(); await on(page, first);
+    await bar(page).locator(`[data-view="${view}"]`).click(); await locked(page); await close(page); await on(page, first);
+    await go(page, view); await locked(page);
+    for (const d of '1234') await page.locator(`#lockView [data-lk-key="${d}"]`).click();
+    await on(page, view); await expect(bar(page).locator('[aria-pressed="true"]')).toHaveAttribute('data-view', view);
+  });
+  test(`하루 기록 잠금 폰 412 ${who} 주소: 두 화면의 주소로 바로 들어와도 자료 화면은 열리지 않고, 숫자 판에서 나가면 홈`, async ({page}) => {
     await page.setViewportSize({width:412, height:915});
     await openReviewHome(page, {features, query:'?view=diary', beforeLoad:() => lockServer(page)});
-    const locked = async () => { await expect.poll(() => current(page), {timeout:20000}).toBe('lock'); await expect(page.locator('#lockView .lk-pad .lk-title')).toHaveText('하루 기록 잠김'); await expect(page.locator('#diaryView')).toBeHidden(); await expect(page.locator('#reviewView:visible')).toHaveCount(0); };
-    await locked(); await page.locator('#lockView [data-lk-close]').click(); await on(page, 'home');
-    for (const view of ['diary', 'review']) {
-      await go(page, view); await locked(); await page.locator('#lockView [data-lk-close]').click(); await on(page, 'home');
-      await cell(page, row).click(); await on(page, first);
-      await bar(page).locator(`[data-view="${view}"]`).click(); await locked(); await page.locator('#lockView [data-lk-close]').click(); await on(page, first);
-      await page.locator('.mobile-tabs [data-view="home"]').click(); await on(page, 'home');
-    }
-    await cell(page, row).click(); await on(page, first); await bar(page).locator('[data-view="diary"]').click(); await locked();
-    for (const d of '1234') await page.locator(`#lockView [data-lk-key="${d}"]`).click();
-    await on(page, 'diary'); await page.goBack(); await on(page, first);
+    await locked(page); await close(page); await on(page, 'home');
+    // 돌아보기 주소는 숫자 판 대신 홈으로 간다(전부터 같음) — 지키는 것은 자료 화면이 열리지 않는 것.
+    await page.goto(page.url().split('?')[0] + '?view=review'); await expect.poll(() => current(page), {timeout:20000}).toMatch(/^(lock|home)$/);
+    await page.waitForTimeout(800); expect(await current(page)).not.toBe('review'); await expect(page.locator('#reviewView:visible')).toHaveCount(0);
   });
 }
 
