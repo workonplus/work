@@ -4,8 +4,8 @@ import {openHome,OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 // 폰 [메뉴] 창은 위에서부터 손잡이 → 설정 링크 묶음 → 운영 줄(운영자만 보이는 줄). MENU-폰막대(요청 #4123): 메뉴 칸은 모두 하단바, 로그아웃은 내 프로필 맨 아래.
 // 메뉴 칸 순서는 사람마다 서버에 저장한 메뉴 순서(view_prefs.menu_layout) 그대로. 운영 줄은 서버 기능 답(app_my_features의 dev_inbox)일 때만 그려진다.
 // UIU3(요청 3638 ① B): 업데이트 소식·앱 정보·메뉴 수정·화면 색·의견 보내기·운영자 줄은 설정 화면(?view=settings)으로 옮겨 창에는 '설정' 줄 하나.
-// MENU-폰막대②(2026-12-11 사용자 "업데이트 소식은 메인 메뉴로 빼줘 … 설정 밑에", 이름 '업데이트'): 내 프로필 · 설정 · 업데이트 · 잠금.
-const SETTINGS=['내 프로필','설정','업데이트','잠금'];
+// MENU-폰막대②(2026-12-11 사용자 결정, 이름 '업데이트'): 내 프로필 · 설정 · 업데이트.
+const SETTINGS=['내 프로필','설정','업데이트'];
 const OPERATOR=[...OPERATOR_MENU_FEATURES,'dev_inbox'];
 const LAYOUT={bar:['home','note','calendar','team'],rest:['pages','library','basket','reading','files','brief','hwp','photos','outside','bottom','calls','telegram','arsenal']};
 const names=locator=>locator.evaluateAll(list=>list.filter(el=>el.getClientRects().length).map(el=>(el.querySelector('.account-action-name')||el).textContent.trim()));
@@ -21,7 +21,7 @@ async function openSheet(page){
 
 for(const width of [390,412]){
   for(const who of ['운영자','일반 사용자']){
-    test(`메뉴 창 (${width}px · ${who}): 계정 줄 내 프로필·설정·업데이트·잠금만, 메뉴 칸은 모두 하단바`,async({page})=>{
+    test(`메뉴 창 (${width}px · ${who}): 계정 줄 내 프로필·설정·업데이트만, 메뉴 칸은 모두 하단바`,async({page})=>{
       test.setTimeout(90000);
       const operator=who==='운영자';
       await page.setViewportSize({width,height:844});

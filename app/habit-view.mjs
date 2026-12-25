@@ -86,6 +86,15 @@ export function isEmpty(H) {
 const ctxOf = today => ({TODAY: today, L7: range(addDays(today, -6), 7), W8: Array.from({length: 8}, (_, i) => addDays(weekStartOf(today), (i - 7) * 7))});
 const dlv = v => (v ? `hv-on${v > 1 ? ' hv-lv' + v : ''}` : '');
 const dayNum = d => (d.slice(8) === '01' ? md(d) : +d.slice(8));
+// 목표 대비 %(요청 4314, 사용자 결정 12/13: 9,900/10,000 = 99%, 넘으면 넘은 만큼 120%). 목표가 없거나 0, 기록이 없으면 null(그리지 않음).
+// 버림: 모자란 값이 반올림으로 100%가 되지 않게.
+export const goalPct = (v, g) => (v != null && g > 0 ? Math.floor((v * 100) / g) : null);
+// 막대 아래 % 한 줄(달리기의 'n회' 줄과 같은 모양). 목표를 채운 칸은 진하게.
+function pctRow(vals, goal, cols) {
+  const ps = vals.map(v => goalPct(v, goal));
+  if (ps.every(p => p == null)) return '';
+  return `<div class="hv-axis hv-cnt" data-hv-goal-pct style="${cols}">${ps.map(p => `<span>${p == null ? '' : p >= 100 ? `<b>${p}%</b>` : `${p}%`}</span>`).join('')}</div>`;
+}
 const cmpRow = (label, vis, total) => `<div class="hv-cmp"><span class="hv-cmp-l">${label}</span>${vis}<span class="hv-cmp-v">${total}</span></div>`;
 const dots = (n, per) => `<span class="hv-dots" aria-label="${n}/${per}">${Array.from({length: per}, (_, i) => `<i class="${i < n ? 'hv-f' : ''}"></i>`).join('')}</span>`;
 const state = (v, g) => { if (v == null || !g) return ''; const r = v / g; return r < 0.9 ? 'under' : r > 1.1 ? 'over' : 'ok'; };
@@ -109,7 +118,7 @@ function mealTrend(H, C) {
     const k = MEAL_KEYS[i], g = H.mealGoal[i] || Math.max(1, ...days.map(x => (x.v ? x.v[i] : 0))) / 1.5 * 1.0;
     const ss = days.map(x => (!x.v ? 'none' : x.d === C.TODAY ? 'today' : noGoal ? '' : mealState(i, x.v[i], g)));
     h += `<span class="hv-rl">${k.n}</span>` + days.map((x, j) => `<span class="hv-tb ${pre(ss[j])}" title="${md(x.d)} ${k.n} ${x.v ? fmt(x.v[i]) + k.u + (noGoal ? '' : ' / 목표 ' + fmt(g)) : '기록 없음'}">${x.v ? `<i style="height:${Math.min(x.v[i] / g, 1.5) / 1.5 * 100}%"></i>` : ''}${noGoal ? '' : `<s style="bottom:${100 / 1.5}%"></s>`}</span>`).join('')
-      + `<span class="hv-cnt">${noGoal ? '' : `${ss.filter(s => s === 'ok').length}/${n}`}</span>`;
+      + `<span class="hv-cnt">${noGoal ? '' : `${ss.filter(s => s === 'ok').length}/${n}${n ? `<i title="${k.n} 지난 날 평균 · 목표 대비">${goalPct(done.reduce((a, x) => a + x.v[i], 0) / n, H.mealGoal[i])}%</i>` : ''}`}</span>`;
   });
   return h + '</div>';
 }
@@ -126,7 +135,7 @@ function walkSource(H) {
 // 걷기 달력 아래: 이 달 합계·하루 평균.
 function walkMonth(H, month) {
   const v = Object.keys(H.WALK).filter(d => d.slice(0, 7) === month && H.STEPS[d] != null).map(d => H.STEPS[d]), sum = v.reduce((a, b) => a + b, 0);
-  return v.length ? `<div class="hv-meta" data-walk-month>이 달 ${fmt(sum)}걸음 · 하루 평균 ${fmt(sum / v.length)}</div>` : '';
+  return `<div class="hv-meta" data-walk-month>${v.length ? `이 달 ${fmt(sum)}걸음 · 하루 평균 ${fmt(sum / v.length)}` : '이 달 기록 없음'}</div>`; // 줄 자리는 늘 있다(요청 5175)
 }
 function dayGrid(C, {hit, label, weeks = 4, due = () => false}) {
   let h = '<div class="hv-wg"><span></span>' + WD.map(x => `<span class="hv-h">${x}</span>`).join('') + '<span></span>';
@@ -173,12 +182,14 @@ function dayBars(C, {days, val, goal, unit}) {
   const vals = days.map(val), top = Math.max(goal || 0, ...vals.map(v => v || 0)), cols = `grid-template-columns:repeat(${days.length},minmax(0,1fr))`;
   return `<div class="hv-bars" style="${cols}">${goal ? `<i class="hv-goal" style="bottom:${goal / top * 100}%" role="img" aria-label="목표 ${k1(goal)}"></i>` : ''}${days.map((d, i) => { const v = vals[i];
     return `<span class="hv-bar${v != null && goal && v >= goal ? ' hv-hit' : ''}${v == null ? ' hv-none' : ''}${d === C.TODAY ? ' hv-today' : ''}" style="height:${v == null ? 0 : v / top * 100}%" title="${md(d)} ${v == null ? '안 적음' : fmt(v) + esc(unit)}"><b>${v == null ? '' : k1(v)}</b></span>`; }).join('')}</div>`
+    + pctRow(vals, goal, cols)
     + `<div class="hv-axis" style="${cols}">${days.map(d => `<span class="${d === C.TODAY ? 'hv-today' : ''}">${WD[wd(d)]}<br>${+d.slice(8)}</span>`).join('')}</div>`;
 }
 function stepWeeks(H, C, goal, unit) { // 최근 5주: 주마다 하루 평균(오늘은 진행 중이라 뺌)
   const ws = C.W8.slice(3), vals = ws.map(w => { const ds = range(w, 7).filter(d => d < C.TODAY && H.STEPS[d] != null); return ds.length ? ds.reduce((a, d) => a + H.STEPS[d], 0) / ds.length : null; });
   const top = Math.max(goal, ...vals.map(v => v || 0)), cols = `grid-template-columns:repeat(${ws.length},minmax(0,1fr))`, L = ws.length - 1;
   return `<div class="hv-bars" style="${cols}"><i class="hv-goal" style="bottom:${goal / top * 100}%" role="img" aria-label="목표 ${k1(goal)}"></i>${vals.map((v, i) => `<span class="hv-bar${v != null && v >= goal ? ' hv-hit' : ''}${v == null ? ' hv-none' : ''}${i === L ? ' hv-today' : ''}" style="height:${v == null ? 0 : v / top * 100}%" title="${md(ws[i])}~ 하루 평균 ${v == null ? '기록 없음' : fmt(v) + esc(unit)}"><b>${v == null ? '' : k1(v)}</b></span>`).join('')}</div>`
+    + pctRow(vals, goal, cols)
     + `<div class="hv-axis" style="${cols}">${ws.map((w, i) => `<span class="${i === L ? 'hv-today' : ''}">${i === L ? '이번 주' : md(w) + '~'}</span>`).join('')}</div>`;
 }
 function gauge(label, v, g, txt) {
@@ -205,7 +216,7 @@ export function habitView(track, H, today) {
     case 'check': {
       const unit = H.WALK ? '걸음' : track.fields?.number_unit || '', p7 = range(addDays(C.TODAY, -7), 7).filter(d => H.STEPS[d] != null);
       const avg = p7.length ? p7.reduce((a, d) => a + H.STEPS[d], 0) / p7.length : null;
-      return {verdict: (H.WALK ? walkToday(H, C) : '') + gauge('지난 7일', avg, H.goal, avg == null ? '기록 없음' : `하루 ${k1(avg)}${esc(unit)}`),
+      return {verdict: (H.WALK ? walkToday(H, C) : '') + gauge('지난 7일', avg, H.goal, avg == null ? '기록 없음' : `하루 ${k1(avg)}${esc(unit)}${H.goal > 0 ? ` · ${goalPct(avg, H.goal)}%` : ''}`),
         full: dayBars(C, {days: C.L7, val: d => H.STEPS[d] ?? null, goal: H.goal, unit}) + stepWeeks(H, C, H.goal, unit)};
     }
     default: {
@@ -232,10 +243,11 @@ export const cardsHtml = cards => `<ul class="hv-cards">${cards.join('')}</ul>`;
 const CAL_TAP = {drink: 'drink', sets: 'paint', read: 'paint'};
 // 세부 달력(그 달). 음주·무게·체크(칠하기)는 칸을 눌러 바로 바꾸고, 식사·거리·숫자 칸 습관은 칸을 누르면 그날 기록 칸(pick, 지금 동작 그대로).
 export function calHtml(track, H, month, today, picked = '') {
-  const first = `${month}-01`, next = `${+month.slice(5) === 12 ? +month.slice(0, 4) + 1 : month.slice(0, 4)}-${String(+month.slice(5) % 12 + 1).padStart(2, '0')}-01`, last = addDays(next, -1);
+  const first = `${month}-01`;
   const tap = CAL_TAP[H.kind], fields = Object.keys(track.fields || {}).length > 0, id = esc(track.id);
   let x = '<div class="hv-cal">' + WD.map(w => `<span class="hv-wd">${w}</span>`).join('');
-  for (let d = weekStartOf(first); d <= addDays(weekStartOf(last), 6); d = addDays(d, 1)) {
+  // 늘 여섯 주 자리(42칸): 달마다 주 수(4~6)가 달라도 창 높이가 같아 ‹ › 가 제자리에 있다(요청 5175). 남는 칸은 다음 달 날짜(흐린 칸).
+  for (const d of range(weekStartOf(first), 42)) {
     const inM = d.slice(0, 7) === month, live = inM && d <= today, cls = `${inM ? '' : ' hv-out'}${d > today ? ' hv-fut' : ''}${d === today ? ' hv-today' : ''}`;
     if (tap && !(H.kind === 'read' && fields)) {
       const on = H.kind === 'drink' ? dlv(H.DRINK[d]) : H.done.has(d) ? 'hv-on hv-lv3' : '';
