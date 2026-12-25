@@ -111,3 +111,54 @@ test('바쁜 기기에서도 정상 문서는 남는다', async ({page}) => {
   await expect(page.locator('#hf-root iframe')).toHaveCount(4);
   expect(await page.evaluate(() => window.__loads)).toEqual([2, 2, 2, 2]);
 });
+
+// 이슈 4945번 ②: 답이 끝나지 않는 주소로 이동하면 load가 오지 않는다. 떠나려는 순간의 신호로 바로 닫는다.
+const HANG = 'https://elsewhere.example/hang';
+const hanging = async page => {
+  const asked = [];
+  await page.route('https://elsewhere.example/**', r => { asked.push(r.request().url()); /* 끝까지 답하지 않는다 */ });
+  return asked;
+};
+for (const [name, doc, click] of [
+  ['그린 뒤 스스로', `<!doctype html><body>x<script>addEventListener('load',function(){setTimeout(function(){location.href='${HANG}'},100)})</script>`, false],
+  ['링크를 눌러', `<!doctype html><body><a id="go" href="${HANG}">가기</a>`, true],
+  ['자기 load 전에', `<!doctype html><body>x<script>location.href='${HANG}'</script>`, false],
+  ['떠남 신호를 막으려 한 뒤', `<!doctype html><body>x<script>onbeforeunload=null;var o=MessagePort.prototype.postMessage;MessagePort.prototype.postMessage=function(){};addEventListener('beforeunload',function(e){e.stopImmediatePropagation()},true);window.addEventListener=function(){};addEventListener('load',function(){});setTimeout(function(){location.href='${HANG}'},300)</script>`, false],
+]) test(`끝나지 않는 주소로 이동하면 닫힌다: ${name}`, async ({page}) => {
+  await hanging(page);
+  await mountPage(page);
+  await page.evaluate(list => window.__mount(list), [doc]);
+  if (click) { await expect.poll(async () => (await inner(page, 0))?.locator('#go').count().catch(() => 0)).toBe(1); await (await inner(page, 0)).locator('#go').click({noWaitAfter: true}); }
+  await expect(page.locator('#hf-root iframe')).toHaveCount(0, {timeout: 5000});
+  await expect(page.locator('.html-frame-note')).toContainText(CLOSED);
+});
+
+test('떠나지 않는 누름은 닫지 않는다: 문서 안 자리·메일·전화·내려받기·새 창·폼·앱 화면의 전화 링크', async ({page}) => {
+  await hanging(page);
+  await mountPage(page);
+  const doc = `<!doctype html><body><a id="hash" href="#low">아래로</a> <a id="mail" href="mailto:a@example.org">메일</a> <a id="tel" href="tel:0000">전화</a> <a id="down" download="a.csv" href="data:text/csv,a">받기</a> <a id="blank" target="_blank" href="${HANG}">새 창</a><form action="${HANG}"><button id="send">보내기</button></form><p id="low">아래</p>`;
+  await page.evaluate(list => window.__mount(list), [doc]);
+  await expect.poll(async () => (await inner(page, 0))?.locator('#low').count().catch(() => 0)).toBe(1);
+  await page.waitForTimeout(1700); // 그리기 확인 여유가 지난 뒤
+  for (const id of ['hash', 'mail', 'tel', 'down', 'blank', 'send']) {
+    await (await inner(page, 0)).locator('#' + id).click({noWaitAfter: true});
+    await page.waitForTimeout(700);
+    await expect(page.locator('#hf-root iframe'), id).toHaveCount(1);
+    await expect(page.locator('.html-frame-note'), id).toHaveText('');
+  }
+  await page.evaluate(() => { const a = document.createElement('a'); a.id = 'appTel'; a.href = 'tel:0000'; a.textContent = '앱 전화'; document.body.prepend(a); });
+  await page.locator('#appTel').click({noWaitAfter: true});
+  await page.waitForTimeout(700);
+  await expect(page.locator('#hf-root iframe')).toHaveCount(1);
+  // 앞의 누름들이 이동 막기를 풀어 두지 않는다.
+  await page.waitForTimeout(600);
+  await (await inner(page, 0)).evaluate(url => { location.href = url; }, HANG).catch(() => {});
+  await expect(page.locator('#hf-root iframe')).toHaveCount(0, {timeout: 5000});
+});
+
+// 이슈 4945번 ③(그대로 둔다): load 뒤 스스로 다시 열어 쓰는 문서는 밖에서 보면 이동과 같은 세 번째 load라 닫는다. 가려내려면 답을 기다려야 하고 그동안 이동해 간 문서가 남는다.
+test('load 뒤 스스로 다시 열어 쓰면 닫힌다(이동과 가려낼 수 없어 닫는 쪽)', async ({page}) => {
+  await mountPage(page);
+  await page.evaluate(list => window.__mount(list), ['<!doctype html><body>x<script>addEventListener("load",function(){setTimeout(function(){document.open();document.write("<p>다시</p>");document.close()},50)})</script>']);
+  await expectClosed(page);
+});

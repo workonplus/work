@@ -32,6 +32,7 @@ import {chevHtml} from './fold-chevron.mjs';
 import {bizWeekOpen,setBizWeekOpen} from './biz-week-fold.js';
 import {layoutAreas} from './weekly-area-layout.mjs'; // S67-30: 주간보고 칸 빼기·다른 칸 안으로(홈 [주간 정리] 2. 1)만)
 import {rowMore} from './row-more.js';
+import {autoLink} from './video-embed.mjs'; // 이슈 4956 ④: 표 속 주소도 누르면 열린다(칸·줄 누름은 링크를 비켜 간다)
 import {askConfirm,notify} from './small-notice.js';
 import {word} from './brand/brand.mjs';
 import {partStyles} from './part-styles.js';
@@ -251,7 +252,7 @@ function renderPaper(){
   if(!state?.view)return;
   const {placed,records,untagged,all,lineOf}=state.view;
   state.rendering=true;
-  try{const old=$in('[data-bp-doc]');if(old)dropCellDoc(old);$in('[data-bp-paper]').innerHTML=paperHtml(laidOut(placed),records,untagged,all,lineOf)}finally{state.rendering=false}
+  try{const old=$in('[data-bp-doc]');if(old)dropCellDoc(old);$in('[data-bp-paper]').innerHTML=paperHtml(laidOut(placed),records,untagged,all,lineOf);autoLink($in('[data-bp-paper]'))}finally{state.rendering=false}
   const docField=$in('[data-bp-doc]');
   if(docField){const ed=state.editing,start=ed?.value??docField.dataset.bpValue??'';delete docField.dataset.bpValue;mountCellDoc(docField,{value:start,label:docField.dataset.bpLabel||'',onInput:v=>{if(state?.editing===ed)ed.value=v}})}
   for(const slot of box.querySelectorAll('[data-bp-more]')){let spec=null;try{spec=JSON.parse(slot.dataset.bpMore)}catch{/* 깨진 자리표는 ⋯ 없이 */}if(spec)slot.replaceWith(rowMore(document,spec));else slot.remove()}

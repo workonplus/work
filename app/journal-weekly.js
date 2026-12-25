@@ -1,5 +1,6 @@
 import {withoutNoteLines} from './day-plan-model.mjs';
 import {waitHtml, emptyEl} from './wait-state.js';
+import {autoLink} from './video-embed.mjs'; // 이슈 4956 ④: 표 속 주소도 누르면 열린다(칸·줄 누름은 링크를 비켜 간다)
 // JOURNAL-주간보고허브 2단계: [주간 정리] — one week of the journal's materials grouped in the order of the weekly report form
 // (docs/design/weekly-report-hub.md 4절 2단계, 7절 결정; the form is docs/design/weekly-hwpx-draft.md 1.2·1.3절):
 //   1. 요청사항 — 1) 임원 배정 요청 (WEEKLY-임원요청정리, 2026-10-23; S46-27에서 이름만 바꿈): the week's own request rows (일 | 시간/내용/장소 |
@@ -875,10 +876,11 @@ export function renderWeekly(host, model, esc, orgUi = {}, execUi = {}, memoryUi
   learned.append(learnedHead, ...memoryBox(doc, el, model.remembered, memoryUi, model.picks, model.titles?.groups), learn);
   const oldFive = only === 'calendar' ? host.querySelector?.('[data-journal-weekly-chapter="calendar"]') : null;
   const putBack = keepSlots(oldFive ? five : null);
-  if (oldFive) { oldFive.replaceWith(five); putBack(); fitAll(five); return true; }
+  if (oldFive) { autoLink(five); oldFive.replaceWith(five); putBack(); fitAll(five); return true; }
   // S67-31: only = 'ask' — 1) 임원 배정 요청 칸만(줄 [수정]·[+ 추가] 칸 열기·닫기·저장 중·저장됨). 그 칸 안에는 다른 모듈이 채우는 자리가 없다.
   const oldAsk = only === 'ask' ? host.querySelector?.('[data-journal-weekly="ask"]') : null;
-  if (oldAsk) { oldAsk.replaceWith(ask); fitAll(ask); return true; }
+  if (oldAsk) { autoLink(ask); oldAsk.replaceWith(ask); fitAll(ask); return true; }
+  for (const part of [one, two, three, four, five]) autoLink(part);
   host.replaceChildren(when, one, two, three, four, five, confirmSlot, learned);
   putBack();
   fitAll(host); // UI-줄입력늘어나기: 자료 줄·요청 표 고치기 칸은 열자마자 글 전체가 보이게
