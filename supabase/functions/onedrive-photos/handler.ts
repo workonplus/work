@@ -3,7 +3,7 @@ import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import {
   AUTO_SYNC_BUDGET_MS, AUTO_SYNC_MAX_PAGES, cleanFolderName, DELTA_SELECT, folderPathOf, GRAPH, GRAPH_BATCH_MAX, GRAPH_BATCH_PHOTOS, graphNextLink, insideFolder,
   isMediaMime, LIBRARY_DEFAULT, LIBRARY_MAX, LIBRARY_SCAN_PAGES, MAX_FOLDER_DEPTH, MAX_IMAGE_BYTES, MAX_ITEMS, MEDIA_URL_TTL_S, mediaFields,
-  MOVE_MAX, PHOTO_URLS_MAX, normalizeScopes, retryAfterSeconds, safeDownloadUrl, SCOPE, scopeAllowed, seoulDay, SIZES, STAR_IDS_MAX,
+  MOVE_MAX, PHOTO_URLS_MAX, directAddress, normalizeScopes, retryAfterSeconds, safeDownloadUrl, SCOPE, scopeAllowed, seoulDay, SIZES, STAR_IDS_MAX,
   SYNC_BUDGET_MS, SYNC_LOCK_MS, SYNC_MAX_PAGES, SYNC_STALE_MS, TAKEN_FIX_AT, takenOf, TRASH_DAYS, TRASH_LIST_MAX, TRASH_NAME, TRASH_OLD_NAMES, isTrashName, TRASH_PURGE_STEP, validItemId,
   SORTS, VIDEO_MIME,
 } from "./graph.ts";
@@ -303,6 +303,16 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     graphCheck("onedrive_item", r, "onedrive_item_missing");
     return (await bodyJson(r)) as OneDriveItem;
   }
+
+  // 파일 하나의 받기 주소(graph.ts directAddress). 정보 답에 주소가 빠져 오면 /content의 302 주소를 쓴다. 토큰은 Graph에만 보낸다.
+  const directOf = (stage: string, token: string, id: string, item: OneDriveItem) => directAddress({
+    stage, id, raw: item["@microsoft.graph.downloadUrl"], check: safeDownloadUrl, log,
+    ask: async (at, url, init) => {
+      const r = await call(at, url, { ...init, headers: { Authorization: `Bearer ${token}` } });
+      if (r.status < 300 || r.status >= 400) graphCheck(at, r, "onedrive_item_missing");
+      return r;
+    },
+  });
 
   const folderOf = (conn: Awaited<ReturnType<typeof readConnection>>) => {
     if (!conn) throw new Fail(424, "onedrive_not_connected");
@@ -1812,7 +1822,7 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     if (bad) throw new Fail(404, "onedrive_item_missing");
     const mime = String(item.file?.mimeType || "").toLowerCase();
     if (purpose === "play" && !VIDEO_MIME.test(mime)) throw new Fail(400, "onedrive_request_invalid");
-    const url = safeDownloadUrl(typeof item["@microsoft.graph.downloadUrl"] === "string" ? item["@microsoft.graph.downloadUrl"] : null);
+    const url = await directOf("onedrive_media_url", token, body.id, item);
     if (!url) throw new Fail(502, "onedrive_media_unavailable");
     return json({
       url: url.toString(), expires_in: MEDIA_URL_TTL_S, kind: VIDEO_MIME.test(mime) ? "video" : "photo", mime,
@@ -1950,8 +1960,18 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     if (trashId && item.parentReference?.id === trashId) return { why: "trashed" } as const;
     if (!isJpeg(item)) return { why: "not_jpeg" } as const;
     if (typeof item.size !== "number" || item.size <= 0 || item.size > META_BYTES) return { why: "too_big" } as const;
-    const url = safeDownloadUrl(typeof item["@microsoft.graph.downloadUrl"] === "string" ? item["@microsoft.graph.downloadUrl"] : null);
-    if (!url || typeof item.eTag !== "string" || !item.eTag || item.eTag.length > 300) return { why: "unavailable" } as const;
+    if (typeof item.eTag !== "string" || !item.eTag || item.eTag.length > 300) return { why: "unavailable" } as const;
+    let url: URL | null;
+    try {
+      url = await directOf("onedrive_meta_url", token, id, item);
+    } catch (e) {
+      // 이 사진만의 실패는 사진별 이름으로(위 정보 답과 같은 가르기). 연결 끊김·연결 풀림은 요청 전체 실패 그대로.
+      if (e instanceof Fail && e.status === 404) return { why: "missing" } as const;
+      if (e instanceof Fail && e.status === 429) return { why: "throttled", wait: Number(e.extra?.retry_after) || 30 } as const;
+      if (e instanceof Fail && e.status === 502) return { why: "unavailable" } as const;
+      throw e;
+    }
+    if (!url) return { why: "unavailable" } as const;
     return { item, url, etag: item.eTag } as const;
   }
   // 사전 인증 주소에서 받는다(토큰 없이). 앞부분만(head) 또는 전부. 크기 한도를 넘으면 중간에 멈춘다.
