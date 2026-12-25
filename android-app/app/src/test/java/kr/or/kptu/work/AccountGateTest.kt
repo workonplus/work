@@ -13,6 +13,7 @@ class AccountGateTest {
     private val a = "11111111-2222-4333-8444-555555555555"
     private val b = "99999999-2222-4333-8444-555555555555"
     private val handoff = "abcDEF0123456789_-abcDEF0123456789"
+    private val verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 
     private class MemoryVault : WidgetVault {
         var value: String? = null
@@ -38,7 +39,7 @@ class AccountGateTest {
     private fun signIn(user: String, quiet: Boolean = false): Boolean {
         val before = answer
         answer = { WidgetResponse(200, """{"session":{"access_token":"a1","refresh_token":"r1","expires_in":3600,"user":{"id":"$user"}}}""") }
-        val ok = session.consume(handoff, quiet) is WidgetSession.Outcome.Ok
+        val ok = session.consume(handoff, verifier, quiet) is WidgetSession.Outcome.Ok
         answer = before
         sent.clear()
         return ok
@@ -113,7 +114,16 @@ class AccountGateTest {
             if (r.url == WidgetRules.HANDOFF) gate.web(AccountGate.NONE)
             WidgetResponse(200, """{"session":{"access_token":"a1","refresh_token":"r1","expires_in":3600,"user":{"id":"$b"}}}""")
         }
-        assertEquals(WidgetSession.Outcome.Failed("account"), session.consume(handoff))
+        assertEquals(WidgetSession.Outcome.Failed("account"), session.consume(handoff, verifier))
+        assertNull(vault.value)
+        assertEquals(WidgetRules.LOGOUT, sent.last().url)
+    }
+
+    @Test
+    fun googleWindowLoginForAnotherPersonIsRefused() {
+        gate.web(b)
+        answer = { WidgetResponse(200, """{"access_token":"a1","refresh_token":"r1","expires_in":3600,"user":{"id":"$a"}}""") }
+        assertEquals(WidgetSession.Outcome.Failed("account"), session.exchange("3f0c1a52-8d1e-4f6b-9a77-0c5d2e9b1a34", verifier))
         assertNull(vault.value)
         assertEquals(WidgetRules.LOGOUT, sent.last().url)
     }

@@ -6,6 +6,7 @@
 // changeWeekDocs: 다시 읽고 그 칸만 바꿔 조건부 쓰기). 한글 파일 1. 2) 주요 일정 칸에도 같은 줄('- 11.6.(금) 13:00 / 내용 / 장소')이 들어간다.
 // 이 자리(data-journal-weekly-hq-slot)는 이 모듈 하나가 그린다. 브라우저 저장소에 아무것도 두지 않는다.
 // S46-27: 같은 표를 한글 파일 상자 1. 요청사항 안에도 그린다(place 'weekly' | 'box'). 고치기 상태·끌기는 자리마다 따로, 자료는 같은 그 주 행 하나.
+import {autoLink} from './video-embed.mjs'; // 이슈 4956 ④: 표 속 주소도 누르면 열린다(칸·줄 누름은 링크를 비켜 간다)
 import {dayFormHtml} from './record-day-edit.js';
 import {changeWeekDocs, withHq, withTitleEdit, draftHq, withLinePick} from './weekly-draft-store.js';
 import {withHqRow, withoutHqRow, movedHqRow, withPicked, eventFields, editFrom, cleanTime, hqLine, HQ_MAX, TITLE_MAX, PLACE_MAX, WHO_MAX} from './weekly-schedule-rows.mjs';
@@ -112,7 +113,7 @@ export function paintHqSchedule(slot, {model, start, rt = window.KPTURuntime, on
   if (ui.undo && !busy) { const back = el('button', 'mini', '되돌리기'); back.type = 'button'; back.dataset.journalHqSuggestUndo = ''; say.append(' ', back); }
   parts.push(say);
   const restoreCell = holdCell(slot); // 쓰던 칸(초점·글·커서)은 다시 그려도 그대로
-  slot.replaceChildren(...parts);
+  slot.replaceChildren(...parts); autoLink(slot);
   fitAll(slot); // UI-줄입력늘어나기
   restoreCell();
   slot.onclick = onClick; slot.oninput = onInput;
