@@ -13,7 +13,7 @@ const name = 'mcp_claude_open_all';
 const sql = readFileSync(`supabase/migrations/${version}_${name}.sql`, 'utf8');
 const code = sql.replace(/--.*$/gm, '');
 const rollback = readFileSync(`docs/${version}_${name}.rollback.sql`, 'utf8');
-const ext = WRITE_TOOLS.filter((t) => t.ext);
+const ext = WRITE_TOOLS.filter((t) => t.ext && !t.cloth); // 옷장 둘은 뒤 migration(20261229090000) — tests/security/mcp-cloth-care.test.mjs
 const fnBody = (fn) => { const at = code.indexOf(`function ${fn}(`); return code.slice(at, code.indexOf('\n$$;', at)); };
 
 test('plan: expanded rules accept the file; 22 functions; every grant is to authenticated only; definer only gate and area check', () => {
@@ -47,7 +47,7 @@ test('edge ext tools = db ext tools: names, argument keys, log check and gate li
   assert.match(fnBody('public.app_mcp_write'), /when 'web2_record_get' then array\['kind', 'id', 'day', 'page', 'ledger_id'\]/);
   const inList = (text) => [...text.matchAll(/'(web2_[a-z_]+)'/g)].map((m) => m[1]);
   const logCheck = /app_mcp_write_log_tool_check check \(tool in \(([^)]*)\)\)/.exec(code)[1];
-  for (const t of WRITE_TOOLS) assert.ok(inList(logCheck).includes(t.dbName), t.name);
+  for (const t of WRITE_TOOLS.filter((x) => !x.cloth)) assert.ok(inList(logCheck).includes(t.dbName), t.name);
   assert.match(fnBody('private.app_mcp_write_gate'), /p_tool = any \(private\.app_mcp_write_ext_tools\(\)\)/);
   // 원장 ID 모양은 입구·DB가 같다.
   assert.equal(TOOLS.find((t) => t.name === 'ledger_get').inputSchema.properties.ledger_id.pattern, '^[A-Z]{2,6}-\\d{1,6}$');
