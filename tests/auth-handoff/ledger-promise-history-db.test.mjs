@@ -3,8 +3,8 @@
 // - 파일: 확장 규칙 통과(DEFINER 없음), dry-run은 아무것도 안 바꿈, apply·사후 확인 예, 두 번째 apply 거절, rollback은 앞 함수 그대로.
 // - 이력: 대체된 약속까지 세 번 약속이면 3번, 옮겨 적은 근거 줄은 두 번 세지 않음, 지켰다는 원문은 약속으로 세지 않음, 모르는 칸은 null.
 // - 미룸: 말한 기한이 뒤로 간 것만. 앞당김·같은 일 묶기·내가 '2주 뒤에 다시'로 미룬 것은 세지 않음.
-// - 거절: 남·비로그인·운영자 기능 없는 주인·약속 아닌 기록. 글로 복사용 제목·기한에 통화·내부 전략 없음.
-// - 2주 뒤에 다시: 대체됨 + 확인일만 오늘 + 14일인 새 약속, 되돌리기, 앞 [지킴]·[됐어]는 그대로.
+// - 거절: 남·비로그인·운영자 기능 없는 주인·약속 아닌 기록·폐기된 약속. 글로 복사용 제목·기한에 통화·내부 전략 없음.
+// - 2주 뒤에 다시: 대체됨 + 확인일만 오늘 + 14일인 새 약속(매달린 사건 연결까지 이어받음), 되돌리기, 앞 [지킴]·[됐어]는 그대로.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile} from 'node:fs/promises';
@@ -213,6 +213,31 @@ test('약속 이력 한 장 DB: 파일, 권한, 횟수·미룸·원문 줄, 다�
    for(const [to,why] of [['fulfilled','사용자가 지킴으로 닫음'],['cancelled','사용자가 됐어로 닫음']]){const k=await add('닫을 약속',{who:'바 회사',validity:'needs_check'}),d=await close(k,to);
     assert.deepEqual([(await rec(d.id)).commitment_status,(await rec(d.id)).validity,(await rec(d.id)).follow_text,(await rec(k)).supersede_reason],[to,'current',plus(-20),why]);await undo(d.id);assert.equal((await rec(k)).validity,'needs_check');}
    for(const to of ['undo','waiting','broken','',null])await assert.rejects(close(b,to),/LEDGER_CLOSE_BAD_INPUT/);
+  });
+
+  await t.test("2주 뒤에 다시: 매달린 사건 연결(belongs_to)까지 새 약속이 이어받고, 되돌리면 옛 약속이 제 연결 그대로. 지킴·됐어는 전처럼 사건 연결을 옛 줄에 둔다",async()=>{
+   const org=(await owner(c=>c.query(`insert into public.app_ledger_organizations(workspace_id,name) values($1,'가상지부') returning id`,[WS_A]))).rows[0].id;
+   const ev=(await owner(c=>c.query(`insert into public.app_ledger_records(workspace_id,kind,title,event_status) values($1,'event','가상 협의','tracking') returning id`,[WS_A]))).rows[0].id;
+   const tie=(id,o)=>owner(c=>c.query(`insert into public.app_ledger_links(workspace_id,record_id,target_record_id,target_organization_id,relation,note) values($1,$2,$3,$4,$5,$6)`,[WS_A,id,o.rec||null,o.org||null,o.rel,o.note||'']));
+   const links=async id=>(await pool.query(`select target_record_id rec,target_organization_id org,relation rel,note from public.app_ledger_links where record_id=$1 order by relation,note`,[id])).rows;
+   const make=async title=>{const id=await add(title,{who:'사 회사',due:plus(-7)});await tie(id,{rec:ev,rel:'belongs_to',note:'가상 메모'});return id;};
+   const a=await make('사건으로만 조직을 아는 약속'),had=await links(a),n=await close(a,'later');
+   assert.deepEqual(await links(n.id),had,'새 약속이 같은 사건에 매달린다');assert.deepEqual(await links(a),had,'옛 약속의 연결은 그대로');
+   // 이 연결 때문에 '그사이 변경'으로 거절하지 않는다. 되돌린 뒤 옛 약속은 제 연결을 잃지 않고, 다시 미룰 수 있다.
+   assert.equal((await undo(n.id)).id,a);assert.deepEqual(await links(a),had);assert.equal((await rec(a)).validity,'current');assert.equal((await rec(n.id)).validity,'retired');
+   const again=await close(a,'later'),more=await close(again.id,'later');assert.deepEqual(await links(more.id),had,'거듭 미뤄도 이어진다');await undo(more.id);
+   // 미룬 뒤 새 약속에 연결을 더했으면(그사이 변경) 전처럼 거절.
+   await tie(again.id,{org,rel:'direct'});await assert.rejects(undo(again.id),/LEDGER_CLOSE_UNDO_CHANGED/);
+   for(const to of ['fulfilled','cancelled']){const b=await make('닫을 약속 '+to);await tie(b,{org,rel:'direct'});const d=await close(b,to);
+    assert.deepEqual((await links(d.id)).map(l=>[l.rec,l.org,l.rel]),[[null,org,'direct']],to);await undo(d.id);assert.equal((await links(b)).length,2);}
+  });
+
+  await t.test('폐기된 약속 id로 물으면 없음: 되돌린 2주 미룸의 새 약속, 폐기한 약속, 폐기한 약속으로 이어진 옛 약속',async()=>{
+   const a=await add('되돌린 약속',{who:'아 회사'}),n=await close(a,'later');await undo(n.id);
+   await assert.rejects(history(n.id),/LEDGER_HISTORY_NOT_FOUND/);assert.equal((await history(a)).id,a);
+   const gone=await add('폐기한 약속',{who:'아 회사',validity:'retired'});await assert.rejects(history(gone),/LEDGER_HISTORY_NOT_FOUND/);
+   const old=await add('옛 약속',{who:'아 회사'}),next=await replace(old,{due:plus(4)});await owner(c=>c.query(`update public.app_ledger_records set validity='retired' where id=$1`,[next]));
+   await assert.rejects(history(old),/LEDGER_HISTORY_NOT_FOUND/);
   });
 
   await t.test('거절: 남·비로그인·운영자 기능 없는 주인·약속 아닌 기록',async()=>{
