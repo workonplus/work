@@ -657,6 +657,12 @@ function toggleDay(day) {
   });
   if (st.open) loadDay(day);
 }
+// 하루 기록의 날짜를 바꿨다(diary.js): 펼쳐 둔 날이 그날이면 받아 둔 것을 버린다. 이 화면에 돌아오면(turn) 다시 받는다.
+window.addEventListener('kptu:day-lines-changed', event => {
+  if (!event.detail?.moved || event.detail.day !== st.open) return;
+  st.day = null;
+  if (window.KPTURouter?.current === 'review' && st.phase === 'shown') loadDay(st.open);
+});
 // 자리(size)를 먼저 잡고, 다 받으면 안쪽만 한 번에 바꾼다. 늦게 오는 원드라이브·폰 사진은 사진 칸만 바꾼다. 그사이 다른 날을 눌렀거나 닫았으면 버린다.
 const dayPhoto = (ref, label) => photo(ref, '', label);
 function loadDay(day, {ask = false} = {}) {
@@ -899,6 +905,7 @@ function turn({note, report}) {
   if (!kept && editLayer && inLayer('review-edit')) { const l = editLayer; editLayer = null; void l.close(); } // 다른 기기에서 확정을 취소했다
   if (!kept && st.via === 'read') { st.via = ''; writePlace(); }
   paint();
+  if (st.open && !st.day) loadDay(st.open);
 }
 const period0 = () => reviewPeriod(st.kind, st.from); // 가려는 기간
 async function finish(flight, run) {

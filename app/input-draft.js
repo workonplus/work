@@ -230,7 +230,7 @@ async function openWritten(resume) {
   }
   if (kind === 'diary') {
     const data = await import('./diary-data.js');
-    data.requestDiaryResume(body.day, resume);
+    data.requestDiaryResume(await data.diaryDayOf(resume.target, body.day), resume);
     if (window.KPTURouter?.current === 'diary') window.KPTUDiary?.enter?.();
     else await window.KPTURouter?.go('diary', {source: 'delegated'});
     return window.KPTURouter?.current === 'diary';
