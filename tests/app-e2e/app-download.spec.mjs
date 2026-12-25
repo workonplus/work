@@ -73,9 +73,9 @@ test.describe('안드로이드 폰 브라우저',()=>{
     await expect(row).toBeVisible();
     await expect(row).toHaveText('앱 내려받기');
     await expect(page.locator('[data-app-install]')).toHaveCount(0);
-    // 계정 줄 순서(S68-36 → UIU3 요청 3638 ① B → MENU-폰막대②): 내 프로필 · 설정 · 업데이트 · 잠금 · 앱 내려받기
+    // 계정 줄 순서(S68-36 → UIU3 요청 3638 ① B → MENU-폰막대②): 내 프로필 · 설정 · 업데이트 · 앱 내려받기
     const names=await page.locator('#mobileAccountGroup .account-action').evaluateAll(list=>list.map(el=>(el.querySelector('.account-action-name')||el).textContent.trim()));
-    expect(names.slice(0,5)).toEqual(['내 프로필','설정','업데이트','잠금','앱 내려받기']);
+    expect(names.slice(0,5)).toEqual(['내 프로필','설정','업데이트','앱 내려받기']);
     await page.waitForTimeout(400);
     await shot(page,'412-2-menu');
     await row.click();
