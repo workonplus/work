@@ -45,7 +45,8 @@ function latestFunctions() {
 // 함수도 조직 기록에 deleted_at is null을 직접 건다(아래 검사). 앞 migration의 사전 확인 목록(그때 있던 7개)과는 따로 둔다.
 // 요청 #4954(20261223090000_ledger_auto_unseen): 안 본 글의 id만 주는 읽기 함수도 같은 규칙.
 // NOTE-기록넣기 DB ①(note_embed_read, 요청 #4980): 노트 본문에 넣은 기록을 읽는 INVOKER 둘. 숨김 정책이 거르고, 함수도 조직 기록에 deleted_at is null을 직접 건다(아래 검사).
-const LATER_READERS = ['public.app_day_lines', 'public.app_auto_ledger_unseen', 'public.app_embed_pick', 'public.app_embed_read'];
+// LINK-서로잇기 2단계(20261229060000_ties_similar, 요청 #4325): 비슷한 기록의 제목과 겹친 낱말만 답하는 INVOKER. 같은 규칙.
+const LATER_READERS = ['public.app_day_lines', 'public.app_auto_ledger_unseen', 'public.app_embed_pick', 'public.app_embed_read', 'public.app_ties_similar'];
 
 // TGBOT(20261226000000_tg_bot_db·20261226010000_tgb_alerts): 텔레그램 봇 도구 셋도 INVOKER라 숨김 정책이 거르고, 함수도 휴지통 밖 조건을 직접 건다.
 // 최근 쓴 조직·사업(이름만), 회의 준비(앞 300자), 되돌리기(이 연결이 방금 만든 것만 휴지통으로).
@@ -89,7 +90,7 @@ const TIE_HELPERS = ['private.app_tie_end', 'private.app_tie_home_trashed'];
 // 조직 기록 표만 읽고, 휴지통 행(기록 또는 그 조직)만, 부른 사람이 주인인 작업공간(auth.uid()로 서버가 정함)만 고른다. 실행은 authenticated만.
 const EMBED_TRASH_DEFINERS = ['private.app_embed_hidden'];
 
-test('세 표를 읽는 DB 함수: INVOKER 14개(숨김 정책이 거른다) + 휴지통 DEFINER 4개(주인·휴지통 행만)', () => {
+test('세 표를 읽는 DB 함수: INVOKER 15개(숨김 정책이 거른다) + 휴지통 DEFINER 4개(주인·휴지통 행만)', () => {
   const readers = [...latestFunctions()].filter(([, f]) => TABLE_RX.test(f.body));
   const definers = readers.filter(([, f]) => /security\s+definer/i.test(f.header));
   const invokers = readers.filter(([n, f]) => !/security\s+definer/i.test(f.header) && !TIE_HELPERS.includes(n));

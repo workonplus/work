@@ -1,6 +1,6 @@
 begin;
 -- LINK-서로잇기 2단계 DB(요청 #4325, 설계 docs/design/highlight-note-link.md 5-2·16절): 비슷한 기록 찾기.
--- 앞 단계: 20261223183000_record_ties_more · 20261211091000_note_related_hidden.
+-- 앞 단계: 20261223183000_record_ties_more · 20261211091000_note_related_hidden · 20261220070100_rls_owner_once_rest(그 표의 읽기 조건).
 -- 무엇:
 --   1) 새 함수 public.app_ties_similar(p_type text, p_ref text) — 기록 하나와 낱말이 많이 겹치는 내 기록 6개까지. 읽기만 한다. AI를 부르지 않는다.
 --      묻는 기록·답하는 기록의 종류 다섯: 노트·조직 기록·사업 보고·업무 자료·저장한 글.
@@ -10,7 +10,7 @@ begin;
 --      빼는 것: 자기 자신, 휴지통, 다른 작업공간, 이미 이은 것, [아니요]·'관련' ✕로 뺀 것, 잠근 폴더 노트(지금 풀려 있어도), 생활 폴더(옷장·식물) 노트,
 --               '잊지 말기' 노트, 사업 보고·조직 노트의 거울(원본이 따로 나온다), 직접 쓴 글의 저장한 글 줄(그 노트로 나온다).
 --   2) 표 app_note_related_hidden의 대상 종류에 'meeting'(사업 보고) 하나를 더한다: 노트 ↔ 사업 보고 제안의 [아니요]를 둘 자리(설계 11-1이 2단계로 미룬 것).
---      검사 하나와 주인 정책의 넣기 확인만 바뀐다(같은 작업공간의 그 사업 보고여야 함). 표 권한·줄은 그대로.
+--      검사 하나와 주인 정책의 넣기 확인만 바뀐다(같은 작업공간의 그 사업 보고여야 함). 읽기 조건(20261220070100 rls_owner_once_rest가 바꾼 한 번만 묻기)·표 권한·줄은 그대로.
 -- 권한: 함수는 SECURITY INVOKER·STABLE·search_path 빈칸·authenticated만 실행. 표의 주인 RLS를 그대로 지나므로 남의 기록은 '없음'과 같은 답이다.
 --   운영자 기능(full_app)이 없는 계정은 자료를 읽기 전에 거절(#5071). 새 표·색인·트리거·DEFINER 함수 없음.
 -- 되돌리기: docs/20261229060000_ties_similar.rollback.sql(SQL Editor 전용 — 함수를 지우고 검사·정책을 앞 판으로. 'meeting' 줄이 있으면 멈춤).
@@ -29,7 +29,8 @@ begin
            and contype = 'c' and convalidated and pg_get_constraintdef(oid) ~ '''document''' and pg_get_constraintdef(oid) !~ '''meeting''') <> 1
      or (select count(*) from pg_policy where polrelid = to_regclass('public.app_note_related_hidden')) <> 1
      or (select count(*) from pg_policy where polrelid = to_regclass('public.app_note_related_hidden') and polname = 'note_related_hidden_owner_all'
-           and polpermissive and polcmd = '*' and polroles = array['authenticated'::regrole]::oid[]) <> 1
+           and polpermissive and polcmd = '*' and polroles = array['authenticated'::regrole]::oid[]
+           and pg_get_expr(polqual, polrelid) ~ 'app_my_owner_workspaces' and pg_get_expr(polwithcheck, polrelid) !~ 'app_meetings') <> 1
      or not exists (select 1 from pg_proc where oid = to_regprocedure('public.app_my_features()') and prosecdef and prorettype = 'text[]'::regtype
            and has_function_privilege('authenticated', oid, 'execute'))
      or not exists (select 1 from pg_proc where oid = to_regprocedure('private.app_mcp_note_locks()') and prorettype = 'jsonb'::regtype
@@ -233,7 +234,7 @@ alter table public.app_note_related_hidden drop constraint app_note_related_hidd
 alter table public.app_note_related_hidden add constraint app_note_related_hidden_kind_check check (target_kind in ('note', 'document', 'meeting'));
 drop policy note_related_hidden_owner_all on public.app_note_related_hidden;
 create policy note_related_hidden_owner_all on public.app_note_related_hidden for all to authenticated
-  using (private.app_is_workspace_owner(workspace_id))
+  using (workspace_id = any (array(select private.app_my_owner_workspaces())))
   with check (
     private.app_is_workspace_owner(workspace_id)
     and exists (
@@ -259,7 +260,7 @@ begin
          and not has_function_privilege('service_role', oid, 'execute') and proacl::text !~ '(^|[{,])=')
      or (select count(*) from pg_policy where polrelid = 'public.app_note_related_hidden'::regclass) <> 1
      or (select count(*) from pg_policy where polrelid = 'public.app_note_related_hidden'::regclass and polroles = array['authenticated'::regrole]::oid[]
-           and pg_get_expr(polqual, polrelid) ~ 'app_is_workspace_owner' and pg_get_expr(polwithcheck, polrelid) ~ 'app_is_workspace_owner'
+           and pg_get_expr(polqual, polrelid) ~ 'app_my_owner_workspaces' and pg_get_expr(polwithcheck, polrelid) ~ 'app_is_workspace_owner'
            and pg_get_expr(polwithcheck, polrelid) ~ 'app_meetings') <> 1
      or (select count(*) from pg_constraint where conrelid = 'public.app_note_related_hidden'::regclass and conname = 'app_note_related_hidden_kind_check' and convalidated) <> 1
      or not (select relrowsecurity from pg_class where oid = 'public.app_note_related_hidden'::regclass)
