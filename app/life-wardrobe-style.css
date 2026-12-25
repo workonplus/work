@@ -31,8 +31,8 @@
 #appView .lws .lws-rate button.icon-btn[aria-pressed="true"]{ color:var(--kptu-primary-text); }
 .lws-rate [aria-pressed="true"] svg path{ fill:currentColor; }
 .lws a.lws-read{ display:block; padding:var(--ds-button-gap) 0; border-bottom:var(--ds-line-width) solid var(--ds-line); }
-.lws-read b,.lws-out{ width:.9em; height:.9em; margin-left:var(--ds-chip-row-gap); fill:none; stroke:var(--kptu-faint); stroke-width:2; vertical-align:-.05em; }
-.lws-read span{ display:block; }
+.lws-out{ width:.9em; height:.9em; margin-left:var(--ds-chip-row-gap); fill:none; stroke:var(--kptu-faint); stroke-width:2; vertical-align:-.05em; }
+.lws-read b,.lws-read span{ display:block; }
 .lws-read b{ font-weight:var(--ds-weight-medium); }
 .lws-read span{ font-size:var(--ds-text-meta); }
 .lws :is(a,button):focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
