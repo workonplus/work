@@ -114,7 +114,7 @@ import { photoOnlyFile, photoOnlyFiles } from './note-board-image-model.mjs';
 import { paintNotePhotos } from './note-photos.js'; // NOTE-사진만보기: 사진만 있는 노트는 읽기 화면에 사진을 바로
 import { diaryPhotoUrl } from './diary-data.js';
 // LIFE-L2(요청 4634, 확정 6번): 생활이 관리하는 폴더(옷장)와 그 안 노트는 노트 자료 모델에서 뺀다 — 찾기에서만 '생활' 줄로 보이고 누르면 생활 화면.
-import { LIFE_VIEWS, lifeFolder, withoutLife, splitLife } from './life-folders.mjs';
+import { LIFE_VIEWS, lifeViewOf, lifeFolder, withoutLife, splitLife } from './life-folders.mjs';
 import { embedOn, embedTitle, pickRecords } from './embed-read.js';
 import { recLinkTarget, mentionsOf, tiePlan } from './embed-model.mjs'; // 기록 넣기 06: 운영자 기능 키가 있을 때만 칸을 그린다
 import { featureShown, featuresNow, fullApp, myFeaturesOrNull } from './my-features.js'; // OPS-생활주간운영자만(요청 4882번): 폴더 ⋯ [생활 옷장으로]는 생활(운영자 기능 키 life)이 있는 작업공간에만
@@ -502,10 +502,10 @@ export function mountNotes(host, {esc, rt = window.KPTURuntime, onOpenChange = (
   const matches = note => !query || !pinLock.noteHidden(note) && !!findNow().hitAt(String(note.updated_at || '').slice(0, 10), ...noteTexts(note));
   // LIFE-L2: 서버에서 읽은 폴더·노트를 화면 자료로 넣는 길은 이 둘뿐 — 생활이 관리하는 것은 여기서 갈라 목록·나무·개수·고르기 어디에도 들어가지 않는다.
   function takeFolders(list) { allFolders = list; folders = withoutLife(list); }
-  function takeNotes(rows) { const s = foldersReady ? splitLife(rows, allFolders) : {notes:rows, life:[]}; notes = s.notes; lifeNotes = s.life; }
+  function takeNotes(rows) { const s = foldersReady ? splitLife(rows, allFolders) : splitLife(rows); notes = s.notes; lifeNotes = s.life; }
   function openLife(id) { // 생활 노트면 그 화면으로(뒤로가기 한 번 = 이 노트 화면). 다른 화면에서 온 노트는 source-open.js openNote가 처음부터 생활로 보낸다.
     const hit = lifeNotes.find(x => x.note.id === id); if (!hit) return false;
-    requestLifeOpen(id, rt); void openOnScreen(LIFE_VIEWS[hit.kind]); return true;
+    requestLifeOpen(id, rt); void openOnScreen(lifeViewOf(hit.kind)); return true;
   }
   // 돌아보기 노트를 누르면 보고서 화면(뒤로가기 한 번 = 이 목록). 보고서의 [노트로 보기]로 온 때만 노트 그대로 연다.
   function openReportOf(id) {
