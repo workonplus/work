@@ -71,3 +71,23 @@ for(const width of [412,1280]){
     await expect.poll(()=>mark(page)).toBeNull();
   });
 }
+
+// 이슈 #5218의 반대쪽: 늦게 끝난 홈 셈이 '방금 본 기록'을 쓰더라도 숫자가 0에 붙들리면 안 된다 — 본 뒤에 생긴 줄은 그 셈에서도, 다음 셈에서도 센다.
+for(const width of [412,1280])test(`${width}px: 홈이 세는 중에 목록을 봐도, 본 뒤에 생긴 새 줄은 다시 숫자로 뜬다`,async({page})=>{
+  const notes=[note(4),note(6)];
+  await fixture(page,{width,notes});
+  const prefs=await installViewPrefsServer(page);
+  await expect.poll(()=>mark(page)).toBe('2');
+  let release;prefs.seenHold=new Promise(r=>{release=r;});const asked=prefs.seenReads||0;
+  await go(page,'tasks');await go(page,'home');
+  await expect.poll(()=>prefs.seenReads||0).toBeGreaterThan(asked);
+  await go(page,'basket');await expect(rows(page)).toHaveCount(2);
+  await expect.poll(()=>mark(page)).toBeNull();
+  release();prefs.seenHold=null;await expect.poll(()=>prefs.seenAnswers).toBe(prefs.seenReads);
+  await page.evaluate(async()=>{for(let i=0;i<20;i++)await new Promise(r=>requestAnimationFrame(r));});
+  expect(await mark(page)).toBeNull(); // 늦은 셈은 본 줄을 다시 올리지 않는다
+  notes.push(note(8,{created_at:'2026-10-06T03:00:00Z'})); // 본 시각(01:00) 뒤에 생김
+  await go(page,'home');
+  await expect.poll(()=>mark(page)).toBe('1');
+  await expect(page.locator('#homeView [data-home-forget-end]')).toHaveAttribute('data-home-forget-end','1');
+});

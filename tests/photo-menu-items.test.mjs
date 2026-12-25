@@ -187,7 +187,7 @@ test('S53-12 사진 한 장 ⋯·고르기 줄·크게 보기·파일 고르기 
   const files = read('app/files.js');
   // UI-고르기막대(S69-85): 막대 단추는 아이콘·글자 칸이 있어 표시는 data-fx-trash 바로 뒤에 붙인다(같은 단추·같은 글).
   assert.match(files, /const trashOff = \(html, code\) => html\.replace\(\/data-fx-trash\(\?=\[\\s>\]\)\/, m => `\$\{m\} aria-disabled="true" data-fx-off="\$\{code\}"`\);/);
-  for (const re of [/countHtml\(`\$\{n\}개 · \$\{SOURCE_NAME\[PC\]\} · 보기·열기만`, PC_READONLY_TEXT\) \+ trashOff\(PH_TRASH_HTML, 'pc'\);/, /: trashOff\(PH_TRASH_HTML, 'pc'\);/, /\+ PH_TRASH_HTML : trashOff\(PH_TRASH_HTML, 'ph'\)\)/]) assert.match(files, re);
+  for (const re of [/countHtml\(`\$\{n\}개 · \$\{SOURCE_NAME\[PC\]\} · 보기·열기만`, PC_READONLY_TEXT\) \+ trashOff\(PH_TRASH_HTML, 'pc'\)\);/, /: trashOff\(PH_TRASH_HTML, 'pc'\);/, /\+ PH_TRASH_HTML : trashOff\(PH_TRASH_HTML, 'ph'\)\)/]) assert.match(files, re);
   // S73-121 FILES-누르면열기: 덮는 상세 창 아래 동작 줄(PV_TRASH_HTML)은 지웠다.
   assert.ok(!files.includes('PV_TRASH_HTML'));
   const click = files.indexOf("b.matches('[data-fx-trash]') && b.dataset.fxOff");
