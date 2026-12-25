@@ -7,13 +7,13 @@
 // - 적은 것은 모두 추가·수정·삭제한다. 앱이 넣어 둔 예시(오늘 마음·말해보기)도 같고, 지운 것은 되살아나지 않는다(글이 빈 줄이 서버에 남음).
 // - 뒤로가기·Esc: 한 겹씩(수정 칸 → 펼친 기록 → 펼친 묶음). 겹 수는 depth() 하나로 세고 라우터 겹(createBackLayer)은 그 수에 맞춘다.
 //   하루 기록·알림에서 기록 하나를 열고 오면(openRecord) 묶음과 기록을 한 겹으로 센다 — 뒤로가기 한 번이면 온 화면.
-// - 저장: 누르면 화면에 바로, 서버는 뒤에서(mind-data.js), 실패하면 되돌리고 알림 + 쓰던 칸을 다시 연다. 삭제는 알림 [되돌리기]. 기기 저장 없음.
+// - 저장: 누르면 화면에 바로, 서버는 뒤에서(mind-data.js), 실패하면 되돌리고 알림 + 쓰던 칸을 다시 연다. 삭제는 알림 [되돌리기](다시 넣기만 하고, 그사이 새로 적었거나 바뀐 줄은 덮지 않고 알린다). 기기 저장 없음.
 // - 없는 것: 남에게 보내기, 진단·성격 판정·점수·연속 날짜·목표·이번 달 횟수, 사용법 안내 글, AI. 고른 뒤 평가하는 말도 하지 않는다.
 // - 전체 기능 작업공간 전용: 서버가 거절하면(또는 표가 아직 없으면) 아무것도 그리지 않고 홈으로 돌려보낸다. 메뉴·주소는 menu-model.mjs·view-loader.js가 같은 키로 뺀다.
 // - 쓰던 글: 적다가 닫은 글은(뒤로가기·다른 화면) 이 화면이 열려 있는 동안 그대로 두었다가 다시 열면 이어 쓴다. 새로고침하면 사라진다(기기에 남기지 않는다).
-import {AUDIENCES, PLACES, FIRST, HELPED, OTHERS, WHEN, OUT, CATS, MAX, TITLES, READING, labelOf, dayKey, dayText, timeText, remainText, waiting, pauseRow, newPause, controlRow, moodRow, wordsOf, wordLabel, wordValue, phrasesOf, phraseCount, replyPicks, mineCount, keptIds, ownLines, toggle, NOTICE_TEXT} from './mind-model.mjs';
+import {WORDS, AUDIENCES, PLACES, FIRST, HELPED, OTHERS, WHEN, OUT, CATS, MAX, TITLES, READING, labelOf, dayKey, dayText, timeText, remainText, waiting, pauseRow, newPause, controlRow, moodRow, wordsOf, wordLabel, wordValue, phrasesOf, phraseCount, replyPicks, mineCount, keptIds, ownLines, toggle, NOTICE_TEXT} from './mind-model.mjs';
 import {LINE_CATS, lineOf, lineKind, lineFrom, linePool, nextLine} from './mind-lines.mjs';
-import {readMind, addRow, editRow, dropRow, saveMood, dropMood, readRemind, saveRemind} from './mind-data.js';
+import {readMind, addRow, editRow, dropRow, unhideRow, mindExists, saveMood, addMood, dropMood, readRemind, saveRemind} from './mind-data.js';
 import {createBackLayer} from './select-mode.js';
 import {chevHtml} from './fold-chevron.mjs';
 import {notify} from './small-notice.js';
@@ -299,32 +299,68 @@ function patch(name, id, change, said = '') {
   if (!old) return Promise.resolve(false);
   return commit(() => swap(name, id, {...old, ...change}), async () => { const got = await editRow(name, id, change, S.rt); swap(name, id, got); if (said) notify(said); return got; }, () => swap(name, id, old));
 }
-// 줄 삭제: 바로 지우고, 알림 [되돌리기]는 같은 줄을 다시 넣는다.
+// ── 되돌리기: 지운 것을 다시 넣기만 한다. 그사이 새로 적었거나 다른 기기에서 바뀐 줄은 덮지도 지우지도 않고 알린다. ──
+const kept = message => ({status: 'failed', message});
+// 다른 기기에서 먼저 바뀜: 서버 것을 다시 읽어 보이고, 공용 알림이 '다른 곳에서 바뀌어 되돌리지 않았어요'라고 말한다.
+async function changedElsewhere() { await load({fresh: true}); render(); return {status: 'conflict'}; }
+// 같은 예시이 이미 있으면(지운 뒤 새로 더함, 다른 기기 포함) 되돌리지 않는다 — 같은 예시이 둘이 되지 않게.
+const hasWord = body => { const v = wordValue(body); return wordsOf(S.d.texts).some(w => w.v === v); };
+async function wordTaken(body) { if (hasWord(body)) return true; await load({fresh: true}); render(); return hasWord(body); }
+const WORD_TAKEN = '이미 있는 예시예요';
+// 줄 삭제: 바로 지우고, 알림 [되돌리기]는 같은 줄을 다시 넣는다(같은 id로 넣기만).
 function removeRow(name, id, said = '삭제했어요') {
   const at = list(name).findIndex(x => x.id === id), old = list(name)[at];
   if (!old) return Promise.resolve(false);
-  const back = () => { const next = [...list(name)]; next.splice(Math.min(at, next.length), 0, old); S.d[name] = next; };
-  return commit(() => { S.d[name] = list(name).filter(x => x.id !== id); }, async () => {
-    await dropRow(name, id, S.rt);
-    notify(said, {deleted: true, label: said, undo: async () => { const {workspace_id, ...row} = old; back(); render(); try { await addRow(name, row, S.rt); } catch (error) { S.d[name] = list(name).filter(x => x.id !== id); render(); throw error; } }});
-  }, back);
+  const back = () => { const next = list(name).filter(x => x.id !== id); next.splice(Math.min(at, next.length), 0, old); S.d[name] = next; };
+  const undo = async () => {
+    if (old.kind === 'word' && await wordTaken(old.body)) return kept(WORD_TAKEN);
+    if (old.kind === 'line' && keptIds(S.d.texts).includes(old.line_id)) return kept('이미 담은 말이에요');
+    const {workspace_id, ...row} = old;
+    back(); render();
+    try { await addRow(name, row, S.rt); }
+    catch (error) { S.d[name] = list(name).filter(x => x.id !== id); render(); if (mindExists(error)) return changedElsewhere(); throw error; }
+  };
+  return commit(() => { S.d[name] = list(name).filter(x => x.id !== id); }, async () => { await dropRow(name, id, S.rt); notify(said, {deleted: true, label: said, undo}); }, back);
 }
-// 앱이 넣어 둔 예시(오늘 마음·말해보기) 지우기: 그 자리에 글이 빈 줄을 남긴다(다른 기기·다음 판에서도 되살아나지 않게). [되돌리기] = 그 줄을 전대로.
+
+// 앱이 넣어 둔 예시(오늘 마음·말해보기) 지우기: 그 자리에 글이 빈 줄을 남긴다(다른 기기·다음 판에서도 되살아나지 않게). [되돌리기] = 그 줄이 아직 비어 있을 때만 전대로.
 async function hideBuiltin(kind, tag, slot) {
   const old = S.d.texts.find(t => t.kind === kind && (t.tag || null) === tag && t.slot === slot);
   const ok = old ? await patch('texts', old.id, {body: null}) : await addTo('texts', {id: uid(), kind, ...(tag ? {tag} : {}), slot, body: null, created_at: now().toISOString()});
   if (!ok) return;
-  const id = old ? old.id : ok.id;
-  notify('삭제했어요', {deleted: true, label: '삭제했어요', undo: async () => { if (old) await editRow('texts', id, {body: old.body}, S.rt).then(got => swap('texts', id, got)); else { await dropRow('texts', id, S.rt); S.d.texts = S.d.texts.filter(t => t.id !== id); } render(); }});
+  const id = old ? old.id : ok.id, body = old ? old.body : null;
+  notify('삭제했어요', {deleted: true, label: '삭제했어요', undo: async () => {
+    if (kind === 'word' && await wordTaken(body ?? WORDS[slot][1])) return kept(WORD_TAKEN);
+    const got = await unhideRow(id, body, S.rt);
+    if (!got) return changedElsewhere();
+    if (old) swap('texts', id, got); else S.d.texts = S.d.texts.filter(t => t.id !== id);
+    render();
+  }});
 }
-// 적은 날 하루 지우기(이 표는 날짜가 열쇠). [되돌리기]는 같은 날을 다시 넣는다.
+// 오늘 마음은 날짜가 열쇠라 같은 날 지우기·새 저장·되돌리기가 같은 줄에 닿는다: 서버에는 누른 차례대로 하나씩 보낸다(늦게 닿은 지우기가 새 글을 지우지 않게).
+let moodTurn = Promise.resolve();
+function inMoodTurn(send) {
+  const scope = scopeNow(), run = moodTurn.then(() => { if (scope !== scopeNow()) throw new Error('scope'); return send(); });
+  moodTurn = run.catch(() => {});
+  return run;
+}
+const moodOf = day => S.d.moods.find(m => m.day === day) || null;
+// 화면 목록에서 그날 하나만 바꾼다(row가 없으면 뺌). 다른 날은 건드리지 않는다.
+const setMood = (day, row) => { S.d.moods = [...S.d.moods.filter(m => m.day !== day), ...(row ? [row] : [])].sort((a, b) => String(b.day).localeCompare(String(a.day))); };
+// 적은 날 하루 지우기(이 표는 날짜가 열쇠). [되돌리기]는 그날이 아직 비어 있을 때만 다시 넣는다.
 async function removeMood(day) {
-  const before = S.d.moods, old = before.find(m => m.day === day), today = day === dayKey(now());
+  const old = moodOf(day), today = day === dayKey(now());
   if (!old) return;
-  const put = () => { S.d.moods = [...S.d.moods.filter(m => m.day !== day), old].sort((a, b) => String(b.day).localeCompare(String(a.day))); if (today && !S.mood.dirty) fillMood(); };
-  await commit(() => { S.d.moods = before.filter(m => m.day !== day); if (today) S.mood = {words: [], line: '', dirty: false}; }, async () => {
-    await dropMood(day, S.rt);
-    notify('삭제했어요', {deleted: true, label: '삭제했어요', undo: async () => { await saveMood({day, words: old.words, line: old.line}, S.rt); put(); render(); }});
+  const put = () => { if (moodOf(day)) return; setMood(day, old); if (day === dayKey(now()) && !S.mood.dirty) fillMood(); };
+  const undo = async () => {
+    if (moodOf(day)) return kept('그날 새로 적은 것이 있어 되돌리지 않았어요');
+    try { await inMoodTurn(() => addMood({day, words: old.words, line: old.line}, S.rt)); }
+    catch (error) { if (mindExists(error)) return changedElsewhere(); throw error; }
+    put(); render();
+  };
+  await commit(() => { setMood(day, null); if (today) S.mood = {words: [], line: '', dirty: false}; }, async () => {
+    await inMoodTurn(() => dropMood(day, S.rt));
+    notify('삭제했어요', {deleted: true, label: '삭제했어요', undo});
   }, put);
 }
 const pauseChanged = () => window.dispatchEvent(new CustomEvent('kptu:mind-changed'));
@@ -369,8 +405,8 @@ async function saveNow() {
     return void sendForm(() => patch('controls', f.id, change, '저장했어요'));
   }
   if (f.k === 'mood') {
-    const row = moodRow(d.words, d.line, now(), f.id), before = S.d.moods;
-    if (row) void sendForm(() => commit(() => { S.d.moods = before.map(m => m.day === row.day ? row : m); }, async () => { await saveMood(row, S.rt); notify('저장했어요'); }, () => { S.d.moods = before; }));
+    const row = moodRow(d.words, d.line, now(), f.id), was = moodOf(f.id);
+    if (row) void sendForm(() => commit(() => setMood(row.day, row), async () => { await inMoodTurn(() => saveMood(row, S.rt)); notify('저장했어요'); }, () => { if (moodOf(row.day) === row) setMood(row.day, was); }));
     return;
   }
   if (f.k === 'phrase') {
@@ -385,7 +421,7 @@ async function saveNow() {
 async function saveWord() {
   const w = S.words, body = w.text.trim().slice(0, MAX.word), value = wordValue(body), all = wordsOf(S.d.texts), old = w.v ? all.find(x => x.v === w.v) : null;
   if (!body) return;
-  if (value !== w.v && all.some(x => x.v === value)) { notify('이미 있는 예시예요'); return; }
+  if (value !== w.v && hasWord(body)) { notify(WORD_TAKEN); return; }
   const clean = S.words = {v: '', text: ''};
   if (value === w.v) { render(); return; }
   const ok = old?.id ? await patch('texts', old.id, {body}, '저장했어요') : await addTo('texts', {id: uid(), kind: 'word', slot: old ? old.slot : null, body, created_at: now().toISOString()}, '저장했어요');
@@ -462,10 +498,11 @@ async function onClick(event) {
     // 오늘 마음
     case 'mood-w': S.mood.words = toggle(S.mood.words, v); S.mood.dirty = true; break;
     case 'mood-save': {
-      const row = moodRow(S.mood.words, S.mood.line, now()), before = S.d.moods;
+      const row = moodRow(S.mood.words, S.mood.line, now());
       if (!row) return;
+      const was = moodOf(row.day);
       S.mood.dirty = false;
-      await commit(() => { S.d.moods = [row, ...before.filter(m => m.day !== row.day)]; }, async () => { await saveMood(row, S.rt); notify('적어 뒀어요'); }, () => { S.d.moods = before; S.mood.dirty = true; });
+      await commit(() => setMood(row.day, row), async () => { await inMoodTurn(() => saveMood(row, S.rt)); notify('적어 뒀어요'); }, () => { if (moodOf(row.day) === row) setMood(row.day, was); S.mood.dirty = true; });
       return;
     }
     case 'mood-del': void removeMood(dayKey(now())); return;

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openOccasions, SEED, U, man, occ, pay } from './helpers/occasion-server.mjs';
 
-// 경조사 칸에 적은 것은 모두 추가·수정·삭제가 된다(이슈 #5215, 점검표 RC7-20). 가짜 서버·가짜 이름만. 시계 2026-10-06(화) 10:00 KST.
+// 경조사 칸에 적은 것은 모두 추가·수정·삭제가 된다(이슈 #5215, 점검표 RC7-24). 가짜 서버·가짜 이름만. 시계 2026-10-06(화) 10:00 KST.
 test.use({ hasTouch: true });
 const SIZES = [[1280, 800], [412, 860], [360, 780], [344, 820]];
 const home = p => p.locator('#occasionsView .occ-home'), layer = p => p.locator('#occasionLayer');

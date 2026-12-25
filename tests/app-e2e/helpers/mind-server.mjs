@@ -10,6 +10,9 @@ export const U = k => `77000000-0000-4000-8000-${String(k).padStart(12, '0')}`;
 export const ago = min => new Date(Date.parse('2026-10-06T01:00:00Z') - min * 60000).toISOString();
 export const pause = (k, o = {}) => ({ id: U(k), workspace_id: WS, said: `가짜 받은 말 ${k}`, place: 'messenger', first: ['breath'], fact: '', took: '', other: '', unfair: false, reply: `가짜 답 ${k}`, final: '', review_at: ago(-10), outcome: null, helped: [], created_at: ago(5), updated_at: ago(5), ...o });
 
+// 운영 표의 하나뿐인 칸(기본 열쇠·unique index)과 같다: 오늘 마음은 날짜, 나머지는 id, 낱말·예시는 자리, 담은 말은 글감 번호.
+const sameKey = (name, a, b) => name === 'prefs' ? false : name === 'moods' ? a.day === b.day : (!!b.id && a.id === b.id)
+  || (name === 'texts' && a.kind === b.kind && (b.kind === 'line' ? a.line_id === b.line_id : b.slot != null && a.slot === b.slot && (a.tag || null) === (b.tag || null)));
 export function mindServer(page, { pauses = [], controls = [], moods = [], texts = [], prefs = [], noTable = false, denied = false } = {}) {
   const state = { pauses: [...pauses], controls: [...controls], moods: [...moods], texts: [...texts], prefs: [...prefs], calls: [], fail: new Set(), hold: null };
   const json = (r, data, status = 200) => r.fulfill({ status, json: data });
@@ -28,8 +31,8 @@ export function mindServer(page, { pauses = [], controls = [], moods = [], texts
       }
       if (method === 'GET') return json(r, denied ? [] : name === 'pauses' && p.get('outcome') === 'is.null' ? rows.filter(x => !x.outcome).map(({ id, review_at }) => ({ id, review_at })) : rows);
       if (denied) return json(r, { code: '42501', message: 'new row violates row-level security policy' }, 403);
-      if (method === 'POST') { const body = req.postDataJSON(), row = { id: body.id || U(9000 + ++n), created_at: ago(0), ...body }; state[name] = [row, ...rows]; return json(r, [row], 201); }
-      const hit = x => (p.has('id') ? x.id === eq('id') : p.has('day') ? x.day === eq('day') : true);
+      if (method === 'POST') { const body = req.postDataJSON(); if (rows.some(x => sameKey(name, x, body))) return json(r, { code: '23505', message: 'duplicate key value violates unique constraint' }, 409); const row = { id: body.id || U(9000 + ++n), created_at: ago(0), ...body }; state[name] = [row, ...rows]; return json(r, [row], 201); }
+      const hit = x => (p.get('body') !== 'is.null' || x.body == null) && (p.has('id') ? x.id === eq('id') : p.has('day') ? x.day === eq('day') : true);
       if (method === 'PATCH') { const i = rows.findIndex(hit); if (i < 0) return json(r, []); rows[i] = { ...rows[i], ...req.postDataJSON() }; return json(r, [rows[i]]); }
       if (method === 'DELETE') { const i = rows.findIndex(hit); if (i < 0) return json(r, []); const [gone] = rows.splice(i, 1); return json(r, [gone]); }
       return json(r, { message: 'x' }, 405);
