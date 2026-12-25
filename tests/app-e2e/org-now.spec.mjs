@@ -89,6 +89,21 @@ for(const width of [412,1280]){
     expect(errors).toEqual([]);
   });
 
+  test(`${width}: 안 끝난 약속을 누르면 약속 이력이 이 조직 창 위에 열리고, 뒤로 한 번이면 그 조직 상세(요청 #4696)`,async({page})=>{
+    const st=makeState(),asked=[];const {errors}=await fixture(page,width,st);
+    await page.route('**/rest/v1/rpc/app_ledger_promise_history',r=>{asked.push(r.request().postDataJSON().p_record_id);return r.fulfill({json:{id:'x',title:'합성 약속',counterparty:'합성 사측',status:'waiting',due:'2026-10-01',check:null,count:1,delays:0,
+      lines:[{day:'2026-09-20',by:null,place:'합성 협의',quotes:['보내겠다'],source:'합성',location:'',skip:null,closed:false}],others:{kept:0,late:0,waiting:0,rows:[]},copy:{title:null,due:null}}});});
+    await openOrg(page);
+    const promise=nowBox(page).locator('[data-now-promise]'),sheet=page.locator('#promiseHistorySheet');
+    await nowBox(page).locator('[data-now-more] summary').click();
+    await expect(promise).toHaveText('사측 자료 보내 주기로 함');
+    await promise.click();await expect(sheet.locator('[data-ph-lines] li')).toHaveText('9/20 · 합성 협의보내겠다');
+    await page.goBack();await expect(sheet).toHaveCount(0);await expect(nowBox(page)).toBeVisible();
+    await promise.focus();await page.keyboard.press('Enter');await expect(sheet.locator('[data-ph-lines] li')).toHaveCount(1);
+    await page.keyboard.press('Escape');await expect(sheet).toHaveCount(0);await expect(nowBox(page)).toBeVisible();
+    expect(asked).toHaveLength(2);expect(errors).toEqual([]);
+  });
+
   test(`${width}: 근거 번호를 누르면 그 기록이 열리고 닫으면 이 조직 상세로 돌아온다`,async({page})=>{
     const st=makeState();const {errors}=await fixture(page,width,st);
     await openOrg(page);

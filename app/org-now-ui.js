@@ -8,6 +8,8 @@
 import {callAiAssist} from './basket-ai-summary.js';
 import {aiOn} from './ai-on.mjs';
 import {emptyHtml} from './wait-state.js';
+import {notify} from './small-notice.js';
+import {fullApp} from './my-features.js';
 import {kstDay} from './feed-model.mjs';
 import {word} from './brand/brand.mjs';
 import {chevHtml} from './fold-chevron.mjs'; // 접기 표시는 공용 꺾쇠 하나(UI-접기꺾쇠)
@@ -147,12 +149,22 @@ function refsHtml(evIdx, num) {
   return out.join('');
 }
 
+// 안 끝난 약속 줄: 근거가 원장 약속이면 누르면 약속 이력 한 장(요청 #4696, 잊지 말기 '지난 약속' 줄과 같은 창). 아니면 글.
+function promiseHtml(p) {
+  const id = p.ev.map(i => ui.saved.evidence[i]).find(e => e?.kind === 'ledger')?.id;
+  return id && fullApp(ui.rt) ? `<span role="button" tabindex="0" class="wd-now-promise" data-now-promise="${esc(id)}" aria-haspopup="dialog">${esc(p.text)}</span>` : esc(p.text);
+}
+async function openPromise(el) {
+  const id = el.dataset.nowPromise, host = ui.host;
+  try { (await import('./promise-history.js')).openPromiseHistory({id, title: el.textContent, trigger: el, rt: ui.rt, refocus: () => host.querySelector(`[data-now-promise="${CSS.escape(id)}"]`)}); }
+  catch { notify('약속 이력을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
+}
 function savedBody() {
   const s = ui.saved, num = numberer();
   const stateHtml = `<p class="wd-now-state" data-now-state>${esc(s.state.text)}${refsHtml(s.state.ev, num)}</p>`;
   if (!s.next.length && !s.promises.length) return stateHtml;
   const nextRows = s.next.map(n => `<li${isPast(n.end, ui.today) ? ' class="wd-now-past"' : ''}><span class="wd-now-d">${esc(mdRange(n.day, n.end))}</span><span>${esc(n.text)}${refsHtml(n.ev, num)}</span></li>`).join('');
-  const proRows = s.promises.map(p => `<li><span class="wd-now-d">${esc(p.due ? md(p.due) : '')}</span><span>${esc(p.text)}${refsHtml(p.ev, num)}</span></li>`).join('');
+  const proRows = s.promises.map(p => `<li><span class="wd-now-d">${esc(p.due ? md(p.due) : '')}</span><span>${promiseHtml(p)}${refsHtml(p.ev, num)}</span></li>`).join('');
   const sum = `다음 일정 ${s.next.length} · 약속 ${s.promises.length}`;
   return stateHtml + `<details class="wd-now-more" data-now-more${ui.open ? ' open' : ''}><summary>${sum}${chevHtml()}</summary>`
     + (s.next.length ? `<div class="wd-now-sub">다음 일정</div><ul class="wd-now-rows" data-now-next>${nextRows}</ul>` : '')
@@ -268,6 +280,8 @@ function bind(host) {
       if (ev) ui.openEvidence?.(ev.kind, ev.id, ref);
       return;
     }
+    const promise = e.target.closest?.('[data-now-promise]');
+    if (promise) { void openPromise(promise); return; }
     if (e.target.closest?.('[data-now-why]')) { ui.showWhy = !ui.showWhy; paint(); host.querySelector('[data-now-why]')?.focus({preventScroll: true}); return; }
     if (e.target.closest?.('[data-now-new]')) { ui.showNew = !ui.showNew; paint(); host.querySelector('[data-now-new]')?.focus({preventScroll: true}); return; }
     if (e.target.closest?.('[data-now-edit]')) { if (mayEdit() && !ui.editing) { ui.editing = true; ui.mineErr = ''; ui.showNew = false; paint(); } return; }
@@ -289,7 +303,7 @@ function bind(host) {
   });
   // 글자 단추(번호·'다시 정리 못 함')는 줄 안 작은 글자라 단추 6가지 모양을 쓰지 않고 role=button 글자로 둔다 — Enter·Space로도 눌린다.
   host.addEventListener('keydown', e => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target?.matches?.('[role="button"][data-now-ref], [role="button"][data-now-why], [role="button"][data-now-new], [role="button"][data-now-edit]')) { e.preventDefault(); e.target.click(); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target?.matches?.('[role="button"][data-now-ref], [role="button"][data-now-promise], [role="button"][data-now-why], [role="button"][data-now-new], [role="button"][data-now-edit]')) { e.preventDefault(); e.target.click(); }
   });
   host.addEventListener('toggle', e => {
     if (ui && e.target?.matches?.('[data-now-more]')) ui.open = e.target.open;
