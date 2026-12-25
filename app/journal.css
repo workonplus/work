@@ -1178,6 +1178,9 @@
 .hv .hv-note .hv-off{color:var(--kptu-faint)}
 @media (hover:hover){ .hv .hv-note:hover{background:var(--kptu-surface-subtle)} }
 .hv .hv-note:focus-visible{outline:1px solid var(--kptu-primary-ink);outline-offset:-1px}
+/* 떠 있는 습관 창(폰 판·PC 창)의 세부: 줄 수가 달마다 달라도 창 높이와 ‹ › 자리가 그대로이게(요청 5175) 줄 칸 높이를 다섯 줄로 고정하고 그 안에서 민다. 생활 › 습관 화면은 그대로 다 보인다. */
+:is(.hrp-bsheet,.hrp-panel) .hv .hv-detail-body > .hv-notes{height:calc(var(--ds-compact-height) * 5);overflow-y:auto;overscroll-behavior:contain}
+.hv .hv-note,.hv .hv-notes [data-hv-notes-more]{flex:none}
 .hv .hv-notes [data-hv-notes-more]{align-self:flex-start}
 .hv .hv-cal .hv-cd.hv-dc.hv-lv2{background:color-mix(in srgb,var(--hc-ink) 30%,var(--hc-soft))}
 .hv .hv-cal .hv-cd.hv-dc.hv-lv3{background:color-mix(in srgb,var(--hc-ink) 55%,var(--hc-soft));color:var(--kptu-surface)}

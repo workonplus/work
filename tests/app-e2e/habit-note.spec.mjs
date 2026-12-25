@@ -221,7 +221,8 @@ test('1280: 내용은 노트 목록에 없고, 찾기에서 열면 습관 화면
     await expect(win(page).locator('.ed-window-head h2')).toHaveText(`가상 근력 ${day}`);
     await win(page).locator('[data-close]').click();
     await expect(win(page)).toHaveCount(0);
-    await expect(page.locator('#habitsView [data-repeat-card="s"]')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.KPTURouter.current)).toBe(i ? 'habits' : 'home'); // 닫으면 누른 화면으로
+    if (!i) { await page.evaluate(() => window.KPTURouter.go('habits')); await expect(page.locator('#habitsView [data-repeat-card="s"]')).toBeVisible(); }
   }
   const split = await page.evaluate(async rows => { const m = await import('./life-folders.mjs'); return m.splitLife(rows, []); }, [...NOTES(), { id: 'n', metadata: {} }]);
   expect(split.notes.map(n => n.id)).toEqual(['n']); expect(split.life.map(x => x.kind)).toEqual(['habits', 'habits']);

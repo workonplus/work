@@ -68,6 +68,7 @@ for (const [width, mobile] of [[412, true], [884, true], [1280, false]]) for (co
     await openHome(page, { repeatLine: true, beforeLoad: async () => { await srv.install(); await farSession(page); }, now: HV_NOW });
     await page.locator('#journalRoot [data-journal-repeat] [data-repeat-open]').click();
     await page.locator('[data-repeat-sheet] .hv-card').first().waitFor();
+    await page.addStyleTag({ content: '.hv .hv-notes{display:none}' }); // 근력 운동 그날 내용 줄(HV6, 2026-12-25 사용자 결정)은 시안 뒤에 더한 앱 전용 줄 — 빼고 잰다
     await page.waitForTimeout(300);
     const mockCtx = await browser.newContext({ ...opts, viewport: { width: width + 40, height: 1000 }, colorScheme: 'light' }), mp = await mockCtx.newPage();
     await mp.goto(MOCK);
