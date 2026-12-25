@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>옷장 관리법 — 눌러 보는 가상 사이트</title>
+<meta name="claude:search" content="옷장 앱에서 옷마다 세탁·보관 방법을 적고 보는 화면을 눌러 보는 시안. 글 한 줄, 세탁 기호, 세탁 방법끼리 묶어 보기 세 모양을 바꿔 보고, 택 사진으로 칸을 채우고, 세탁한 날을 남겨 본다. 가짜 옷만 든 폰·PC 화면 모양의 시제품.">
+<style>
+/* 앱 공용 토큰 값 복사(app/theme-tokens.css 기본 '먹' 테마·--ds-*). 옷장 화면 모양은 app/life.css .lw-* 를 본떴다. 가짜 자료만 쓰고 앱 파일을 부르지 않는다. */
+:root{color-scheme:light;
+ --kptu-bg:#f3f1ea;--kptu-surface:#fffefa;--kptu-surface-subtle:#f7f5ee;--kptu-ink:#2a2a23;--kptu-muted:#6e6c60;--kptu-faint:#8f8c7f;
+ --kptu-border:#e2ddd0;--kptu-border-strong:#cfc8b6;--kptu-primary:#22262b;--kptu-primary-soft:#e7e5df;--kptu-on-primary:#f3f1ea;--kptu-danger:#b42318;
+ --ds-text-head:15px;--ds-text-title:18px;--ds-text-row:13px;--ds-text-meta:12px;--ds-text-button:13px;--ds-tab-text:11px;
+ --ds-compact-height:32px;--ds-compact-height-sm:28px;--ds-bar-touch:36px;--ds-menu-row-height:28px;--ds-radius-box:12px;--ds-radius-control:8px;
+ --ds-chip-row-pad-x:8px;--ds-chip-row-gap:4px;--ds-chip-mark-h:2px;--ds-chip-mark-gap:2px;--ds-line-width:.5px;--ds-line:var(--kptu-border-strong);
+ --ds-weight-medium:500;--ds-weight-strong:600;--ds-gap-pane:10px;--ds-gap-bar:6px;--ds-button-gap:8px;--ds-color-dot:12px}
+@media (max-width:760px){:root{--ds-menu-row-height:44px}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;height:100dvh;background:#dcd9cf;color:var(--kptu-ink);font:var(--ds-text-row)/1.45 system-ui,"Noto Sans KR",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,select{font:inherit;color:inherit}
+:is(button,input):focus-visible{outline:2px solid var(--kptu-primary);outline-offset:-2px;border-radius:var(--ds-chip-row-gap)}
+p,h1,ul{margin:0;padding:0}ul{list-style:none}
+[hidden]{display:none!important}
+
+/* 고를 점(앱 화면이 아님) */
+.pick{flex:none;width:412px;max-width:100%;margin:0 auto;padding:var(--ds-gap-bar) var(--ds-button-gap);display:grid;gap:var(--ds-chip-row-gap)}
+body.pc .pick{width:1240px;grid-template-columns:repeat(4,auto);justify-content:start;column-gap:24px}
+.pick>div{display:flex;align-items:center;gap:var(--ds-gap-bar)}
+.pick b{flex:none;width:7.2em;font-size:var(--ds-text-meta);font-weight:var(--ds-weight-medium);color:var(--kptu-muted)}
+body.pc .pick b{width:auto}
+.seg{display:flex;flex:1;border:var(--ds-line-width) solid var(--kptu-border-strong);border-radius:var(--ds-gap-bar);overflow:hidden;background:var(--kptu-surface)}
+.seg button{flex:1 1 auto;min-height:var(--ds-compact-height-sm);padding:0 var(--ds-button-gap);font-size:var(--ds-text-meta);color:var(--kptu-muted);white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--kptu-primary);color:var(--kptu-on-primary)}
+@media (max-width:800px){.only-wide{display:none!important}}
+
+.app{position:relative;flex:1;min-height:0;width:412px;max-width:100%;max-height:860px;margin:0 auto var(--ds-button-gap);background:var(--kptu-bg);display:flex;overflow:hidden;border-radius:14px;box-shadow:0 1px 5px #0003}
+body.pc .app{width:1240px}
+@media (max-width:430px){.app{border-radius:0;max-height:none;margin-bottom:0}}
+.rail{display:none}
+body.pc .rail{display:flex;flex:none;flex-direction:column;width:150px;padding:var(--ds-gap-pane) var(--ds-gap-bar);background:var(--kptu-surface);border-right:var(--ds-line-width) solid var(--ds-line)}
+.rail b,.rail span{padding:0 var(--ds-gap-pane);height:var(--ds-compact-height);display:flex;align-items:center;font-weight:var(--ds-weight-medium)}
+.rail span{color:var(--kptu-muted);font-weight:400}.rail .on{background:var(--kptu-primary-soft);color:var(--kptu-ink);border-radius:var(--ds-radius-control)}
+.main{flex:1;display:flex;flex-direction:column;background:var(--kptu-surface)}
+.panes{flex:1;min-height:0;display:flex}
+.list,.detail{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.list{flex:1 1 0}.detail{display:none;padding:0 var(--ds-gap-pane) 70px}
+.has-detail .detail{display:block;flex:1 1 0}
+body:not(.pc) .has-detail .list{display:none}
+body.pc .has-detail .detail{flex:0 0 420px;border-left:var(--ds-line-width) solid var(--ds-line)}
+.bar{flex:none;height:50px;display:flex;justify-content:space-around;align-items:center;border-top:var(--ds-line-width) solid var(--ds-line);font-size:var(--ds-tab-text);color:var(--kptu-muted)}
+.bar .on{color:var(--kptu-ink);font-weight:var(--ds-weight-strong)}body.pc .bar{display:none}
+
+.head{display:flex;align-items:center;min-height:var(--ds-bar-touch);padding:0 var(--ds-gap-bar)}
+.head h1{flex:1;padding-left:var(--ds-chip-row-gap);font-size:var(--ds-text-head);font-weight:var(--ds-weight-medium)}
+.chips{display:flex;overflow-x:auto;scrollbar-width:none;padding:0 var(--ds-gap-bar)}.chips::-webkit-scrollbar{display:none}
+.chip{position:relative;flex:none;height:var(--ds-compact-height-sm);padding:0 var(--ds-chip-row-pad-x);font-size:var(--ds-text-meta);color:var(--kptu-muted);white-space:nowrap}
+.chip[aria-pressed=true]{color:var(--kptu-ink);font-weight:var(--ds-weight-strong)}
+.chip[aria-pressed=true]::before{content:'';position:absolute;left:var(--ds-chip-row-pad-x);right:var(--ds-chip-row-pad-x);bottom:var(--ds-chip-mark-gap);height:var(--ds-chip-mark-h);background:var(--kptu-primary)}
+.chips .end{margin-left:auto;color:var(--kptu-ink)}
+.ib{flex:none;width:var(--ds-bar-touch);height:var(--ds-bar-touch);display:inline-grid;place-items:center;color:var(--kptu-muted);font-size:var(--ds-text-title)}
+.ib svg{width:18px;height:18px}
+.act{flex:none;display:inline-flex;align-items:center;gap:var(--ds-chip-row-gap);min-height:var(--ds-bar-touch);font-size:var(--ds-text-button);font-weight:var(--ds-weight-medium);white-space:nowrap}
+.act svg{width:16px;height:16px}.act[aria-pressed=true]{font-weight:var(--ds-weight-strong)}
+.act[aria-pressed=true]::after{content:'✓'}
+.line{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--ds-gap-bar);padding:var(--ds-gap-bar)}
+body.pc .grid{grid-template-columns:repeat(6,minmax(0,1fr))}body.pc .has-detail .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{display:block;width:100%;text-align:left;font-size:var(--ds-text-meta)}
+.pic{display:grid;place-items:center;aspect-ratio:1/1;border-radius:var(--ds-radius-control);background:var(--kptu-surface-subtle)}
+.pic svg{width:58%;height:58%;stroke:var(--kptu-muted);stroke-width:1.1;stroke-linejoin:round}
+.card[aria-current=true] .pic,.wrow[aria-current=true] .pic{outline:2px solid var(--kptu-primary);outline-offset:-2px}
+.nm{display:block;margin-top:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+.top{display:flex;align-items:center;margin:0 calc(var(--ds-gap-bar)*-1)}.top span{flex:1}
+.hero{aspect-ratio:16/9;width:100%}.hero svg{height:80%;width:auto;aspect-ratio:1}
+.title{font-size:var(--ds-text-title);font-weight:var(--ds-weight-medium);min-height:var(--ds-bar-touch);display:flex;align-items:center}
+.facts{display:flex;flex-wrap:wrap;gap:0 var(--ds-gap-pane);color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+.facts span{white-space:nowrap}
+.acts{display:flex;gap:18px}
+.f{display:flex;align-items:center;gap:var(--ds-button-gap);min-height:var(--ds-bar-touch);border-bottom:var(--ds-line-width) solid var(--ds-line)}
+.f>.l{flex:none;width:4.5em;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+.f>.v{flex:1;display:flex;align-items:center;flex-wrap:wrap}
+.f input[type=text]{flex:1;width:100%;height:var(--ds-compact-height);padding:0 2px;border:0;background:transparent}
+.f textarea{flex:1;width:100%;padding:var(--ds-gap-bar) 2px;border:0;background:transparent;font:inherit;color:inherit;resize:none;field-sizing:content}
+.f :is(input[type=text],textarea):focus{outline:0;box-shadow:inset 0 -1.5px 0 var(--kptu-primary)}
+.f .ib{margin-right:calc(var(--ds-gap-bar)*-1)}
+.wait{color:var(--kptu-muted)}
+.syms{flex:0 0 100%;margin-left:calc(var(--ds-button-gap)*-1);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));max-width:300px}
+.sym{height:44px;display:grid;place-items:center;border-radius:var(--ds-radius-control)}
+.sym svg{width:28px;height:28px}.sym.none{color:var(--kptu-border-strong)}
+.sym[aria-expanded=true]{background:var(--kptu-primary-soft)}
+.say{flex-basis:100%;padding-bottom:var(--ds-gap-bar);font-size:var(--ds-text-meta);color:var(--kptu-muted);overflow-wrap:anywhere}
+.days li{display:flex;align-items:center;justify-content:space-between;min-height:var(--ds-bar-touch);border-bottom:var(--ds-line-width) solid var(--ds-line)}
+.sec{margin:var(--ds-gap-pane) 0 0;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+
+.g-head{display:flex;align-items:center;gap:var(--ds-gap-bar);min-height:var(--ds-bar-touch);padding:0 var(--ds-gap-pane);font-weight:var(--ds-weight-medium)}
+.g-head svg{width:22px;height:22px}.g-head .act{margin-left:auto}.g-head i{font-style:normal;color:var(--kptu-muted);font-weight:400}
+.rows{padding-bottom:var(--ds-gap-bar)}
+body.pc .rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--ds-gap-pane)}
+.wrow{display:flex;align-items:center;gap:var(--ds-button-gap);width:100%;padding:3px var(--ds-gap-pane);text-align:left}
+.wrow .pic{flex:none;width:40px}.wrow .t{flex:1}.wrow .t span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wrow small,.wrow em{font-size:var(--ds-text-meta);font-style:normal;color:var(--kptu-muted)}.wrow em{flex:none}
+
+.menu{position:absolute;z-index:20;min-width:150px;padding:var(--ds-chip-row-gap) 0;background:var(--kptu-surface);border-radius:var(--ds-radius-control);box-shadow:0 2px 12px #0003}
+.menu button{display:block;width:100%;height:var(--ds-menu-row-height);padding:0 var(--ds-gap-pane);text-align:left;white-space:nowrap}
+.menu button[aria-checked=true]{background:var(--kptu-primary-soft);font-weight:var(--ds-weight-strong)}.menu button:hover{background:var(--kptu-surface-subtle)}
+.shade{position:absolute;inset:0;z-index:15;background:#0000}
+.shade.dim{background:#0004}
+.sheet{position:absolute;z-index:20;left:0;right:0;bottom:0;max-height:88%;overflow-y:auto;padding:var(--ds-gap-bar) var(--ds-gap-pane) var(--ds-gap-pane);background:var(--kptu-surface);border-radius:var(--ds-radius-box) var(--ds-radius-box) 0 0}
+body.pc .sheet{left:50%;right:auto;bottom:auto;top:12%;width:480px;transform:translateX(-50%);border-radius:var(--ds-radius-box)}
+.s-head{display:flex;align-items:center;gap:var(--ds-gap-pane);min-height:var(--ds-bar-touch)}.s-head b{flex:1;font-size:var(--ds-text-head);font-weight:var(--ds-weight-medium)}
+.tagpic{height:150px;display:flex;justify-content:center;background:var(--kptu-surface-subtle);border-radius:var(--ds-radius-control);padding:var(--ds-gap-bar)}
+.tagpic svg{height:100%}
+.pickrow{display:flex;align-items:center;gap:var(--ds-button-gap);min-height:var(--ds-bar-touch);border-bottom:var(--ds-line-width) solid var(--ds-line)}
+.pickrow input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--kptu-primary)}
+.pickrow .l{flex:none;width:4em;color:var(--kptu-muted);font-size:var(--ds-text-meta)}.pickrow .t{flex:1;padding:var(--ds-gap-bar) 0}
+.pickrow small{display:block;color:var(--kptu-muted);font-size:var(--ds-text-meta)}
+.talk{display:grid;gap:var(--ds-button-gap);padding:var(--ds-gap-bar) 0}
+.talk p{max-width:86%;padding:var(--ds-button-gap) var(--ds-gap-pane);border-radius:var(--ds-radius-box);background:var(--kptu-surface-subtle);white-space:pre-line}
+.talk .me{justify-self:end;background:var(--kptu-primary-soft)}
+.toast{position:absolute;z-index:30;left:50%;bottom:62px;transform:translateX(-50%);display:flex;gap:var(--ds-gap-pane);align-items:center;width:max-content;max-width:92%;padding:0 var(--ds-gap-pane);min-height:var(--ds-bar-touch);border-radius:var(--ds-radius-control);background:var(--kptu-primary);color:var(--kptu-on-primary)}
+.toast button{flex:none;min-height:var(--ds-bar-touch);text-decoration:underline;text-underline-offset:2px}
+body.pc .toast{bottom:18px}
+</style></head><body>
+<div class="pick" aria-label="고를 점">
+ <div><b>① 모양</b><span class="seg" data-pick="look"><button data-v="line">한 줄</button><button data-v="sym">기호</button><button data-v="group">한 줄+빨래</button></span></div>
+ <div><b>② 채우는 길</b><span class="seg" data-pick="fill"><button data-v="app">앱에서 택 사진</button><button data-v="talk">Claude 대화</button></span></div>
+ <div><b>③ 세탁한 날</b><span class="seg" data-pick="wash"><button data-v="on">남김</button><button data-v="off">안 남김</button></span></div>
+ <div class="only-wide"><b>화면</b><span class="seg" data-pick="size"><button data-v="phone">폰</button><button data-v="pc">PC</button></span></div>
+</div>
+<div class="app" id="app">
+ <nav class="rail" aria-hidden="true"><b>WORK ON+</b><span>홈</span><span>노트</span><span>일정</span><span class="on">생활</span><span>사진</span></nav>
+ <div class="main"><div class="panes" id="panes"><section class="list" id="list" aria-label="옷장"></section><section class="detail" id="detail" aria-label="옷 한 벌"></section></div>
+ <div class="bar" aria-hidden="true"><span>홈</span><span>노트</span><span>일정</span><span class="on">생활</span><span>사진</span></div></div>
+</div>
+<script>{
+'use strict';
+const $ = (s, r = document) => r.querySelector(s), app = $('#app'), list = $('#list'), detail = $('#detail'), panes = $('#panes');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+// ---------- 가짜 자료 ----------
+const TODAY = '2026-12-25';
+const ago = d => { const n = Math.round((Date.parse(TODAY) - Date.parse(d)) / 864e5); return n <= 0 ? '오늘' : n === 1 ? '어제' : `${n}일 전`; };
+const dayText = d => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
+const SHAPE = {
+ top: 'M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z', outer: 'M8 3L3 6l1 15h5V8l3 4 3-4v13h5l1-15-5-3-4 5-4-5z',
+ bottom: 'M6 3h12l1 18h-5l-2-11-2 11H5L6 3z', acc: 'M7 8a5 5 0 0110 0h2l1 12H4L5 8h2zm2 0h6a3 3 0 00-6 0z'};
+const KINDS = [['top', '상의'], ['bottom', '하의'], ['outer', '겉옷'], ['acc', '소품']], KIND = Object.fromEntries(KINDS);
+const mk = (n, k, col, color, brand, size, mat, care, worn, washed = []) => ({n, k, col, color, brand, size, mat, care, worn, washed});
+const C = [
+ mk('흰 셔츠', 'top', '#f4f2ec', '흰색', '가상브랜드A', 'M', '', '', ['2026-12-23', '2026-12-18', '2026-12-11'], ['2026-12-05']),
+ mk('하늘 셔츠', 'top', '#9cc3e4', '하늘', '가상브랜드A', 'M', '면 100', '세탁기 30° · 널어 말리기 · 다림질 가능 · 걸어서 보관', ['2026-12-21', '2026-12-16'], ['2026-12-12']),
+ mk('회색 니트', 'top', '#8d8f93', '회색', '가상브랜드B', 'L', '울 70 · 나일론 30', '손빨래 · 표백 금지 · 눕혀 말리기 · 약하게 다림질 · 접어서 보관', ['2026-12-24', '2026-12-19', '2026-12-14', '2026-12-10'], ['2026-12-01']),
+ mk('남색 니트', 'top', '#2d3c5c', '남색', '가상브랜드B', 'L', '캐시미어 100', '드라이만 · 눕혀 말리기 · 접어서 보관', ['2026-12-22'], ['2026-11-30']),
+ mk('검정 티셔츠', 'top', '#2b2b2b', '검정', '가상브랜드C', 'M', '면 100', '세탁기 30° · 표백 금지 · 널어 말리기', ['2026-12-20'], ['2026-12-21']),
+ mk('청바지', 'bottom', '#3f6fb5', '파랑', '가상브랜드C', '32', '면 99 · 폴리우레탄 1', '세탁기 30° · 뒤집어 세탁 · 그늘에 말리기', ['2026-12-23', '2026-12-20', '2026-12-17', '2026-12-13', '2026-12-08'], ['2026-11-28']),
+ mk('회색 슬랙스', 'bottom', '#8d8f93', '회색', '가상브랜드A', '32', '폴리 65 · 울 35', '드라이 가능 · 세탁기 약하게 · 걸어서 보관', ['2026-12-24', '2026-12-18'], ['2026-12-09']),
+ mk('베이지 면바지', 'bottom', '#d9c8a6', '베이지', '가상브랜드C', '33', '면 100', '세탁기 40° · 건조기 가능 · 다림질 가능', [], ['2026-10-30']),
+ mk('베이지 코트', 'outer', '#d9c8a6', '베이지', '가상브랜드A', 'M', '울 60 · 폴리 40', '드라이만 · 커버 씌워 보관', ['2026-12-19', '2026-12-12', '2026-12-06'], ['2026-04-02']),
+ mk('남색 패딩', 'outer', '#2d3c5c', '남색', '가상브랜드B', 'L', '나일론 100 · 오리털', '', ['2026-12-24', '2026-12-22'], []),
+ mk('초록 목도리', 'acc', '#4f8a5b', '초록', '가상브랜드C', '', '울 100', '손빨래 · 눕혀 말리기 · 접어서 보관', ['2026-12-24', '2026-12-15'], []),
+].map((c, i) => ({...c, id: i + 1}));
+// 가짜 택에서 읽히는 값(사진 대신 그림)
+const TAG = {brand: '가상브랜드A', size: 'M', mat: '면 65 · 폴리 35', care: '세탁기 30° · 표백 금지 · 널어 말리기 · 다림질 가능 · 드라이 금지'};
+
+// ---------- 관리법 낱말: 저장은 늘 '관리법' 글 칸 하나. 기호는 그 글에서 읽는다 ----------
+const G = [
+ ['세탁', ['세탁기 40°', '세탁기 30°', '세탁기 약하게', '손빨래', '물세탁 금지']],
+ ['표백', ['표백 가능', '표백 금지']],
+ ['건조', ['건조기 가능', '널어 말리기', '그늘에 말리기', '눕혀 말리기']],
+ ['다림질', ['다림질 가능', '약하게 다림질', '다림질 금지']],
+ ['드라이', ['드라이 가능', '드라이만', '드라이 금지']],
+ ['보관', ['걸어서 보관', '접어서 보관', '커버 씌워 보관']]];
+const words = care => care.split('·').map(s => s.trim()).filter(Boolean), pickOf = (care, g) => words(care).find(w => G[g][1].includes(w)) || '';
+function setPick(care, g, w) { const rest = words(care).filter(x => !G[g][1].includes(x)); if (w) rest.push(w); const at = x => { const i = G.findIndex(([, l]) => l.includes(x)); return i < 0 ? 9 : i; }; return rest.sort((a, b) => at(a) - at(b)).join(' · '); }
+const X = '<path d="M4 5L24 24M24 5L4 24"/>', num = (t, y = 19) => `<text x="14" y="${y}" text-anchor="middle" font-size="8.5" fill="currentColor" stroke="none">${t}</text>`;
+const TUB = '<path d="M3 7l3 16h16l3-16M4 10q2.5 2.5 5 0t5 0 5 0 5 0"/>', TRI = '<path d="M14 5l10 18H4z"/>', BOX = '<path d="M5 5h18v18H5z"/>', IRON = '<path d="M4 22h20L21 9H11M4 22c0-5 3-8 8-8h10"/>', RING = '<circle cx="14" cy="14" r="9"/>', HANG = '<path d="M14 11V9.500a2.500 2.500 0 10-2.500-2.500M14 11L3 20h22z"/>';
+const SYM = {
+ '세탁기 40°': TUB + num('40'), '세탁기 30°': TUB + num('30'), '세탁기 약하게': TUB + num('약') + '<path d="M7 26h14"/>', '손빨래': TUB + num('손'), '물세탁 금지': TUB + X,
+ '표백 가능': TRI, '표백 금지': TRI + X, '건조기 가능': BOX + '<circle cx="14" cy="14" r="6"/>', '널어 말리기': BOX + '<path d="M5 5q9 10 18 0"/>', '그늘에 말리기': BOX + '<path d="M5 12l7-7M5 18L18 5M12 12v8"/>', '눕혀 말리기': BOX + '<path d="M9 14h10"/>',
+ '다림질 가능': IRON, '약하게 다림질': IRON + '<circle cx="14" cy="18" r="1" fill="currentColor"/>', '다림질 금지': IRON + X, '드라이 가능': RING, '드라이만': RING + num('P', 17), '드라이 금지': RING + X,
+ '걸어서 보관': HANG, '접어서 보관': '<path d="M4 9h20v5H4zM4 14h20v5H4zM4 19h20v4H4z"/>', '커버 씌워 보관': '<path d="M14 7V5M9 7h10l3 4v13H6V11zM14 11v13"/>'};
+const EMPTY = [TUB, TRI, BOX, IRON, RING, HANG], symSvg = (w, g) => `<svg class="line" viewBox="0 0 28 28" aria-hidden="true">${SYM[w] || EMPTY[g]}</svg>`;
+// 빨래 묶음: 세탁 방법 낱말 하나로 가른다
+const WAYS = [['세탁기', w => /^세탁기/.test(pickOf(w, 0)), '세탁기 30°'], ['손빨래', w => pickOf(w, 0) === '손빨래', '손빨래'], ['드라이', w => pickOf(w, 4) === '드라이만', '드라이 가능'], ['방법 모름', () => true, '']];
+const wayOf = care => (pickOf(care, 4) === '드라이만' ? 2 : WAYS.findIndex(([, t]) => t(care)));
+
+// ---------- 상태 ----------
+const S = {look: 'line', fill: 'app', wash: 'on', size: innerWidth >= 1000 ? 'pc' : 'phone', kind: '', laundry: false, open: 0, reading: 0};
+const byId = id => C.find(c => c.id === id), art = c => `<svg viewBox="0 0 24 24" fill="${c.col}" aria-hidden="true"><path d="${SHAPE[c.k]}"/></svg>`;
+const since = c => { const last = [...c.washed].sort().at(-1) || ''; return c.worn.filter(d => d > last).length; };
+const camera = '<svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.500"/></svg>';
+const shirt = `<svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="${SHAPE.top}"/></svg>`, tub = `<svg class="line" viewBox="0 0 28 28" aria-hidden="true">${TUB}</svg>`;
+
+// ---------- 뒤로가기: 겹마다 하나(판·메뉴 → 옷 한 벌 → 빨래 → 옷장) ----------
+const stack = [];
+const push = close => { stack.push(close); try { history.pushState({n: stack.length}, ''); } catch { /* 미리보기 창 */ } };
+const back = () => { if (stack.length) history.back(); };
+addEventListener('popstate', e => { const n = e.state?.n || 0; while (stack.length > n) stack.pop()(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) back(); });
+function closeAll() { const n = stack.length; if (!n) return; while (stack.length) stack.pop()(); history.go(-n); }
+
+// ---------- 목록 ----------
+function laundryRows() { return S.wash === 'on' ? C.filter(c => since(c)) : C; }
+function drawList() {
+  if (S.laundry) {
+    const rows = laundryRows();
+    list.innerHTML = `<div class="head"><button class="ib" data-back aria-label="옷장으로">‹</button><h1>빨래</h1></div>` + WAYS.map(([name, , w], i) => {
+      const got = rows.filter(c => wayOf(c.care) === i).sort((a, b) => since(b) - since(a)); if (!got.length) return '';
+      return `<div class="g-head">${w ? symSvg(i === 0 ? '' : w, 0) : ''}${name}<i>${got.length}</i>${S.wash === 'on' ? `<button class="act" data-wash-all="${i}">모두 세탁함</button>` : ''}</div><div class="rows">`
+        + got.map(c => `<button class="wrow" data-open="${c.id}" aria-current="${S.open === c.id}"><span class="pic">${art(c)}</span><span class="t"><span>${esc(c.n)}</span><small>${esc(c.care || '관리법 비어 있음')}</small></span>${S.wash === 'on' ? `<em>${since(c)}번 입음</em>` : ''}</button>`).join('') + '</div>';
+    }).join('') || '';
+    return;
+  }
+  const shown = C.filter(c => !S.kind || c.k === S.kind);
+  list.innerHTML = `<div class="head"><h1>옷장</h1></div><div class="chips"><button class="chip" data-kind="" aria-pressed="${!S.kind}">전체 ${C.length}</button>${KINDS.map(([k, n]) => `<button class="chip" data-kind="${k}" aria-pressed="${S.kind === k}">${n} ${C.filter(c => c.k === k).length}</button>`).join('')}${S.look === 'group' ? `<button class="chip end" data-laundry>빨래 ${laundryRows().length}</button>` : ''}</div>`
+    + `<div class="grid">${shown.map(c => `<button class="card" data-open="${c.id}" aria-current="${S.open === c.id}"><span class="pic">${art(c)}</span><span class="nm">${esc(c.n)}</span></button>`).join('')}</div>`;
+}
+// ---------- 옷 한 벌 ----------
+const field = (l, v) => `<div class="f"><span class="l">${l}</span><span class="v">${v}</span></div>`;
+function careHtml(c) {
+  const cam = S.fill === 'app' ? `<button class="ib" data-tag aria-label="택 사진으로 채우기" aria-haspopup="true">${camera}</button>` : '';
+  if (S.look === 'sym') {
+    return `<div class="f"><span class="l">관리법</span><span class="v"><span class="syms">${G.map(([n], g) => { const w = pickOf(c.care, g); return `<button class="sym${w ? '' : ' none'}" data-sym="${g}" aria-haspopup="true" aria-expanded="false" title="${w || n}" aria-label="${n}: ${w || '비어 있음'}">${symSvg(w, g)}</button>`; }).join('')}</span><span class="say">${esc(S.reading === c.id ? '택 읽는 중' : c.care || '비어 있음')}</span></span>${cam}</div>`;
+  }
+  return `<div class="f"><span class="l">관리법</span><span class="v">${S.reading === c.id ? '<span class="wait">택 읽는 중</span>' : `<textarea id="care" rows="1" maxlength="200" placeholder="비어 있음" aria-label="관리법">${esc(c.care)}</textarea>`}</span>${cam}</div>`;
+}
+function drawDetail() {
+  const c = byId(S.open); panes.classList.toggle('has-detail', !!c); if (!c) { detail.replaceChildren(); return; }
+  const last = [...c.washed].sort().at(-1), worn = [...c.worn].sort().reverse(), w = S.wash === 'on';
+  detail.innerHTML = `<div class="top"><button class="ib" data-back aria-label="목록으로">‹</button><span></span></div><div class="pic hero">${art(c)}</div><p class="title">${esc(c.n)}</p>`
+    + `<p class="facts"><span>${KIND[c.k]} · ${c.color}</span><span>${worn[0] ? `마지막 입음 ${ago(worn[0])}` : '아직 안 입음'}</span>${w ? `<span>${last ? `세탁 ${ago(last)}${since(c) ? ` · 그 뒤 ${since(c)}번 입음` : ''}` : '세탁한 날 없음'}</span>` : ''}</p>`
+    + `<div class="acts"><button class="act" data-day="worn" aria-pressed="${c.worn.includes(TODAY)}">${shirt}오늘 입음</button>${w ? `<button class="act" data-day="washed" aria-pressed="${c.washed.includes(TODAY)}">${tub}오늘 세탁함</button>` : ''}</div>`
+    + careHtml(c) + [['재질', 'mat'], ['브랜드', 'brand'], ['사이즈', 'size']].map(([l, k]) => field(l, `<input type="text" data-in="${k}" value="${esc(c[k])}" maxlength="200" placeholder="비어 있음" aria-label="${l}" autocomplete="off">`)).join('')
+    + (c.worn.length || w && c.washed.length ? `<p class="sec">입은 날${w ? ' · 세탁한 날' : ''}</p><ul class="days">${[...c.worn.map(d => [d, '입음', 'worn']), ...(w ? c.washed : []).map(d => [d, '세탁함', 'washed'])].sort((a, b) => b[0].localeCompare(a[0])).map(([d, t, k]) => `<li><span>${dayText(d)} · ${t}</span><button class="act" data-off="${k}:${d}" aria-label="${dayText(d)} ${t} 빼기">빼기</button></li>`).join('')}</ul>` : '');
+}
+const fitCare = () => { const t = $('#care'); if (t && !CSS.supports('field-sizing', 'content')) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; } };
+const draw = () => { const a = list.scrollTop, b = detail.scrollTop; drawList(); drawDetail(); list.scrollTop = a; detail.scrollTop = b; fitCare(); };
+// ---------- 알림 ----------
+let timer = 0;
+function toast(text, undo) {
+  $('.toast', app)?.remove(); clearTimeout(timer);
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.innerHTML = `<span>${esc(text)}</span>${undo ? '<button>되돌리기</button>' : ''}`;
+  if (undo) $('button', t).onclick = () => { undo(); t.remove(); draw(); }; app.append(t); timer = setTimeout(() => t.remove(), 5000);
+}
+// 옷 하나의 칸들을 바꾸고 되돌리기를 준다
+function change(ids, fn, say) { const old = ids.map(id => [id, structuredClone(byId(id))]); ids.forEach(id => fn(byId(id))); draw(); toast(say, () => old.forEach(([id, was]) => Object.assign(byId(id), was))); }
+// ---------- 메뉴·판 ----------
+function layer(el, dim) {
+  const shade = document.createElement('div'); shade.className = 'shade' + (dim ? ' dim' : ''); shade.onclick = back; app.append(shade, el);
+  const from = document.activeElement; push(() => { shade.remove(); el.remove(); if (from?.isConnected) { from.focus({preventScroll: true}); if (from.hasAttribute('aria-expanded')) from.setAttribute('aria-expanded', 'false'); } });
+}
+function menu(at, items, now, run) {
+  const el = document.createElement('div'); el.className = 'menu'; el.setAttribute('role', 'menu');
+  el.innerHTML = items.map(w => `<button role="menuitemradio" aria-checked="${w === now}">${esc(w)}</button>`).join(''); at.focus({preventScroll: true}); layer(el);
+  const a = app.getBoundingClientRect(), r = at.getBoundingClientRect(), h = el.offsetHeight, y = r.bottom - a.top + h > a.height - 8 ? r.top - a.top - h : r.bottom - a.top;
+  el.style.left = Math.max(8, Math.min(r.left - a.left, a.width - el.offsetWidth - 8)) + 'px'; el.style.top = Math.max(8, y) + 'px'; if (at.hasAttribute('aria-expanded')) at.setAttribute('aria-expanded', 'true');
+  [...el.children].forEach((b, i) => { b.onclick = () => { back(); addEventListener('popstate', () => run(items[i]), {once: true}); }; }); el.firstChild.focus({preventScroll: true});
+}
+function sheet(html) { const el = document.createElement('div'); el.className = 'sheet'; el.setAttribute('role', 'dialog'); el.innerHTML = html; $('.sheet', app) || layer(el, true); return el; }
+const tagPic = () => `<div class="tagpic"><svg viewBox="0 0 120 140" aria-label="가짜 택 그림" role="img"><path d="M8 4h104v132H8z" fill="#fff" stroke="#cfc8b6"/><g fill="#2a2a23" font-size="9" text-anchor="middle"><text x="60" y="22" font-weight="600">가상브랜드A</text><text x="60" y="38">M</text><text x="60" y="56">면 65% 폴리 35%</text></g><g color="#2a2a23">${['세탁기 30°', '표백 금지', '널어 말리기', '다림질 가능', '드라이 금지'].map((w, i) => `<svg class="line" x="${12 + i * 19.500}" y="76" width="18" height="18" viewBox="0 0 28 28">${SYM[w]}</svg>`).join('')}</g><path d="M20 108h80M20 118h56" stroke="#cfc8b6"/></svg></div>`;
+// 앱에서 택 사진: 사진을 고르면 칸 자리에서 '읽는 중' → 읽은 값을 보고 저장. 이미 적은 칸은 체크가 꺼져 있다(덮지 않음).
+function readTag(id) {
+  S.reading = id; draw();
+  setTimeout(() => {
+    if (S.reading !== id) return; S.reading = 0; draw(); if (S.open !== id) return;
+    const c = byId(id), rows = [['관리법', 'care'], ['재질', 'mat'], ['브랜드', 'brand'], ['사이즈', 'size']];
+    const el = sheet(`<div class="s-head"><b>택에서 읽은 값</b><button class="act" data-x>취소</button><button class="act" data-ok>저장</button></div>${tagPic()}${rows.map(([l, k]) => `<label class="pickrow"><input type="checkbox" data-k="${k}"${c[k] ? '' : ' checked'}><span class="l">${l}</span><span class="t">${esc(TAG[k])}${c[k] && c[k] !== TAG[k] ? `<small>지금 ${esc(c[k])}</small>` : ''}</span></label>`).join('')}`);
+    $('[data-x]', el).onclick = back;
+    $('[data-ok]', el).onclick = () => { const keys = [...el.querySelectorAll('input:checked')].map(i => i.dataset.k); back(); addEventListener('popstate', () => { if (keys.length) change([id], c => keys.forEach(k => { c[k] = TAG[k]; }), `${c.n} · ${keys.length}칸 저장`); }, {once: true}); };
+  }, 900);
+}
+function talk() {
+  const c = C[0]; const el = sheet(`<div class="s-head"><b>Claude 대화</b><button class="act" data-x>닫기</button></div>${tagPic()}<div class="talk"><p class="me">${esc(c.n)} 관리법 채워 줘</p><p>${esc(c.n)}에 저장했어요.\n관리법 ${esc(TAG.care)}\n재질 ${esc(TAG.mat)}</p></div>`);
+  c.care = TAG.care; c.mat = TAG.mat; draw(); $('[data-x]', el).onclick = back;
+}
+// ---------- 누르기 ----------
+function open(id) { const was = S.open; S.open = id; S.reading = 0; if (!was) push(() => { S.open = 0; S.reading = 0; draw(); }); draw(); detail.scrollTop = 0; }
+app.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.closest('.menu,.sheet,.toast')) return; const d = b.dataset, c = byId(S.open);
+  if ('back' in d) back();
+  else if ('kind' in d) { S.kind = d.kind; draw(); }
+  else if ('laundry' in d) { S.laundry = true; push(() => { S.laundry = false; draw(); }); draw(); }
+  else if (d.open) open(+d.open);
+  else if (d.washAll) { const ids = laundryRows().filter(x => wayOf(x.care) === +d.washAll).map(x => x.id); change(ids, x => { if (!x.washed.includes(TODAY)) x.washed.push(TODAY); }, `${WAYS[d.washAll][0]} ${ids.length}벌 세탁함`); }
+  else if (d.day) { const on = !c[d.day].includes(TODAY); change([c.id], x => { x[d.day] = on ? [...x[d.day], TODAY] : x[d.day].filter(v => v !== TODAY); }, `오늘 ${d.day === 'worn' ? '입음' : '세탁함'}${on ? '' : ' 뺌'} · ${c.n}`); }
+  else if (d.off) { const [k, day] = d.off.split(':'); change([c.id], x => { x[k] = x[k].filter(v => v !== day); }, `${dayText(day)} 뺌 · ${c.n}`); }
+  else if (d.sym) { const g = +d.sym, now = pickOf(c.care, g); menu(b, [...G[g][1], ...(now ? ['비우기'] : [])], now, w => change([c.id], x => { x.care = setPick(x.care, g, w === '비우기' ? '' : w); }, `${G[g][0]} · ${w}`)); }
+  else if ('tag' in d) menu(b, ['사진 찍기', '사진 선택'], '', () => readTag(c.id));
+});
+detail.addEventListener('change', e => { const c = byId(S.open), k = e.target.id === 'care' ? 'care' : e.target.dataset.in; if (c && k) { c[k] = e.target.value.trim(); drawList(); } });
+detail.addEventListener('input', fitCare);
+detail.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.target.matches('input,textarea')) { e.preventDefault(); e.target.blur(); }; });
+// ---------- 고를 점 ----------
+function paint() { document.body.classList.toggle('pc', S.size === 'pc' && innerWidth > 800); for (const s of document.querySelectorAll('[data-pick]')) for (const b of s.children) b.setAttribute('aria-pressed', String(S[s.dataset.pick] === b.dataset.v)); draw(); }
+$('.pick').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const k = b.parentElement.dataset.pick;
+  const over = $('.sheet,.menu', app); S[k] = b.dataset.v; if (over || k === 'look' && S.laundry && S.look !== 'group') closeAll(); paint();
+  if (k === 'fill' && S.fill === 'talk') setTimeout(talk, 200);
+});
+addEventListener('resize', paint);
+paint();
+}</script></body></html>
