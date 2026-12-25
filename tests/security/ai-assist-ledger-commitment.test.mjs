@@ -111,6 +111,64 @@ test('바뀜: AI가 기한 칸을 비웠다고 말한 기한을 지우지 않는
   assert.equal(same.op,'add_source','기한도 제목도 그대로면 약속을 새로 쓰지 않는다');
 });
 
+test('기한이 다른 약속은 함부로 묶지 않는다: 말한 기한끼리 다르면 새 약속을 확인필요로(옛 약속 그대로), AI가 같다고 해도 같다',()=>{
+  const text='가상회사가 설비 점검표를 12월 30일까지 주겠다고 함';
+  // AI가 놓쳐 서버 그물(같은 상대·같은 제목)이 잡은 경우와, AI가 same_as로 짚었지만 바뀌었다는 말(effect)은 없는 경우.
+  for(const over of [{},{same_as:'COM-0901'}]){
+    const {parsed,batch}=run([promise({follow_up_on:'2026-12-30',quote:'설비 점검표를 12월 30일까지 주겠다고 함',...over})],[src(1,'work',text)],{commitments:[known()]});
+    assert.deepEqual(ops(batch),['new'],JSON.stringify(over));
+    assert.equal(batch.items[0].record.follow_up_on,'2026-12-30');assert.equal(batch.items[0].record.validity,'needs_check');
+    assert.deepEqual(batch.needs_check,[],'옛 약속은 건드리지 않는다');assert.equal(parsed.counts.due_differs,1);
+  }
+  // 기한이 같거나 기한을 말하지 않았으면 전처럼 근거만.
+  for(const follow of ['2026-12-10',''])assert.deepEqual(ops(run([promise({follow_up_on:follow})],[src(1,'work','가상회사 설비 점검표 이야기 나옴')],{commitments:[known()]}).batch),['add_source'],follow);
+  // 상대를 쓰지 않은 항목은 옛 약속의 상대를 이어받는다(상대 없는 약속은 만들지 않는다).
+  const noParty=run([promise({counterparty:'',same_as:'COM-0901',follow_up_on:'2026-12-30'})],[src(1,'work',text)],{commitments:[known()]}).batch.items[0];
+  assert.equal(noParty.op,'new');assert.equal(noParty.record.counterparty,'가상회사');
+  // 끝난 약속·개인 공유 캘린더 일정은 전과 같다(근거만).
+  assert.deepEqual(ops(run([promise({same_as:'COM-0901',follow_up_on:'2026-12-30'})],[src(1,'work',text)],{commitments:[known({commitment_status:'fulfilled'})]}).batch),['add_source']);
+  assert.deepEqual(ops(run([promise({same_as:'COM-0901',follow_up_on:'2026-12-30'})],[src(1,'calendar_ref',text)],{commitments:[known()]}).batch),['add_source']);
+});
+
+test('저절로 붙은 확인일뿐인 약속에 글이 진짜 기한을 말하면 그 기한으로 고친다(대체됨 + 새 기록). 분명하지 않으면 근거만 + 옛 약속 확인필요',()=>{
+  const text='가상회사가 설비 점검표를 12월 30일까지 주겠다고 함',auto1=known({follow_up_on:'2026-12-04',follow_up_basis:'auto'});
+  const q={follow_up_on:'2026-12-30',quote:'설비 점검표를 12월 30일까지 주겠다고 함'};
+  for(const open of [auto1,known({follow_up_on:null,follow_up_basis:null})]){
+    const {parsed,batch}=run([promise(q)],[src(1,'work',text)],{commitments:[open]});
+    assert.deepEqual(ops(batch),['replace']);
+    assert.equal(batch.items[0].effect,'changed');assert.deepEqual(batch.items[0].set,{follow_up_on:'2026-12-30'},'제목·요지는 그대로');
+    assert.equal(batch.items[0].locator,q.quote);assert.equal(parsed.counts.due_stated,1);
+  }
+  // 약속한 문장이 글에 없음 · 자신 없음 · 이미 지난 날 · 그 약속 이야기가 아닌 글 → 고치지 않고 근거만, 옛 약속은 확인필요.
+  for(const [over,t] of [[{quote:''},text],[{sure:false},text],[{follow_up_on:'2026-12-01',quote:'설비 점검표를 12월 1일까지 주겠다고 했었음'},'가상회사가 설비 점검표를 12월 1일까지 주겠다고 했었음']]){
+    const {parsed,batch}=run([promise({...q,...over})],[src(1,'work',t)],{commitments:[auto1]});
+    assert.deepEqual(ops(batch),['add_source'],JSON.stringify(over));assert.deepEqual(batch.needs_check,[{record:'COM-0901'}]);assert.equal(parsed.counts.due_unsure,1);
+  }
+  // 한 실행에서 한 약속은 한 번만: 두 글이 같은 기한을 말하면 하나만 고치고 나머지는 새 기록에 근거로.
+  const two=run([promise(q),promise({...q,source:'r2'})],[src(1,'work',text),src(2,'meeting',text)],{commitments:[auto1]}).batch;
+  assert.deepEqual(ops(two),['replace','add_source']);assert.equal(two.items[1].target_item,1);
+  // 옛 DB 함수(1단계 전)에는 고치기가 없다 → 근거 추가로 낮아진다.
+  assert.deepEqual(ops(run([promise(q)],[src(1,'work',text)],{commitments:[auto1],v2:false}).batch),['add_source']);
+});
+
+test('같은 약속이 기한만 달리 둘 있을 때: 말한 기한이 같은 쪽에 근거를 더하고, 기한을 말하지 않았으면 기한이 늦은 쪽에. 어느 쪽과도 다르면 새 약속(확인필요)',()=>{
+  const open=[known(),known({ledger_id:'COM-0902',follow_up_on:'2026-12-30',validity:'needs_check'})],text='가상회사 설비 점검표 이야기';
+  const to=follow=>run([promise({follow_up_on:follow})],[src(1,'work',text)],{commitments:open}).batch.items[0];
+  assert.equal(to('2026-12-30').target,'COM-0902');assert.equal(to('2026-12-10').target,'COM-0901');assert.equal(to('').target,'COM-0902');
+  const third=to('2027-01-15');assert.equal(third.op,'new');assert.equal(third.record.validity,'needs_check');
+});
+
+test('한 묶음의 두 글이 같은 약속에 다른 기한을 말하면 묶지 않고 뒤 것을 확인필요로. 앞 글에 기한이 없으면 뒤 글의 기한을 쓴다',()=>{
+  const p=[src(1,'meeting','가상회사가 설비 점검표를 12월 24일까지 주겠다고 함'),src(2,'work','가상회사 설비 점검표 12월 30일까지 받기로')];
+  const apart=run([promise({follow_up_on:'2026-12-24'}),promise({source:'r2',follow_up_on:'2026-12-30'})],p).batch;
+  assert.deepEqual(ops(apart),['new','new']);
+  assert.deepEqual(apart.items.map(i=>[i.record.follow_up_on,i.record.validity]),[['2026-12-24','current'],['2026-12-30','needs_check']]);
+  const same=run([promise({follow_up_on:'2026-12-24'}),promise({source:'r2',follow_up_on:'2026-12-24',same_item:1})],p).batch;
+  assert.deepEqual(ops(same),['new','add_source']);
+  const fill=run([promise({}),promise({source:'r2',follow_up_on:'2026-12-30'})],p).batch;
+  assert.deepEqual(ops(fill),['new','add_source']);assert.equal(fill.items[0].record.follow_up_on,'2026-12-30');
+});
+
 test('안 바뀜: 근거 문장이 글에 없음·자신 없음·끝난 약속·다른 이야기 → 근거만. 자신 없으면 옛 약속을 확인필요로',()=>{
   const p=[src(1,'work','가상회사 설비 점검표, 준비 중이라고 함')];
   const ask=over=>promise({same_as:'COM-0901',effect:'fulfilled',quote:'준비 중이라고 함',...over});
