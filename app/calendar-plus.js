@@ -1,5 +1,4 @@
 import {createSwatch as cmCreateSwatch,setSwatchOn as cmSetSwatchOn} from './color-swatch.mjs';
-import {mountRepeat} from './calendar-repeat.js';
 import {holdToast as kptuHoldToast,notify as cmNotify} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
 import {toSeoulISO} from './meeting-time.js';
 import {waitInlineHtml as cmWaitHtml} from './wait-state.js'; // UI-기다림표시통일 2차: 창 상태 줄의 기다림은 글자 없는 회색 칸
@@ -13,7 +12,8 @@ import { eventFilesReady, sendEventFilesBehind } from './event-files.js'; // CAL
 const CM_GOOGLE_DEFAULT='#4285f4';
 const CM_FALLBACK_EVENT_COLORS=['#a4bdfc','#7ae7bf','#dbadff','#ff887c','#fbd75b','#ffb878','#46d6db','#e1e1e1','#5484ed','#51b749','#dc2127'];
 // CAL-반복일정수정(요청 5206번): 새 일정에도 수정 창과 같은 '반복' 칸(calendar-repeat.js). 새 일정을 만들 때만 보낸다.
-let cmRepeat=null;const cmRepeatBox=()=>{const host=document.querySelector('#eventRepeat');return cmRepeat||=host?mountRepeat(host,{startDate:()=>document.querySelector('#eventStartDate')?.value||''}):null};
+// 부품은 첫 화면 뒤에 받아 두고(첫 화면 전에 받지 않는다), 받기 전 자리는 index.html의 같은 모양 한 줄이 잡고 있다.
+let cmRepeat=null;const cmRepeatReady=import('./calendar-repeat.js').then(mod=>{const host=document.querySelector('#eventRepeat');if(host)cmRepeat=mod.mountRepeat(host,{startDate:()=>document.querySelector('#eventStartDate')?.value||''})}).catch(()=>{});
 let cmEndLink=null,cmGoogle=null,cmSavePending=false,cmMode='event',cmProject='',cmProjectRows=[],cmFormEpoch=0,cmRequest=null,cmSaved=null;const cmAttempts=new Map();
 function cmHexRgb(hex){const h=String(hex||'').replace('#','');if(!/^[0-9a-f]{6}$/i.test(h))return null;return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]}
 function cmColorDistance(a,b){const x=cmHexRgb(a),y=cmHexRgb(b);return x&&y?(x[0]-y[0])**2+(x[1]-y[1])**2+(x[2]-y[2])**2:Number.POSITIVE_INFINITY}
@@ -309,7 +309,7 @@ async function cmSaveGoogle(){
 }
 // FAMILY-잊지말기: 이 창에서 새 일정이 처음 만들어지면 한 번 부를 것(openEventModal preset.onCreated). 다른 창을 열면 지운다.
 let cmOnCreated=null;
-async function cmPrepareNewEvent(opts={}){cmOnCreated=typeof opts?.onCreated==='function'?opts.onCreated:null;cmAskFiles();cmFormEpoch++;cmRequest=null;cmRun=null;cmSaved=null;cmWanted=null;cmFiles?.clear();cmSavePending=false;cmSetBusy(false);document.querySelector('#saveEventBtn').textContent='저장';cmMode='event';cmProject='';cmRepeatBox()?.set({});window.__KPTU_RESET_EVENT_PICKS__?.();cmPaintMode();cmPaintProject();cmStatus('');cmToggleAllDay();['#eventStartTime','#eventEndTime'].forEach(id=>{const el=document.querySelector(id);if(el)paintTimeHint(el,false)});cmEndLink?.reset({touched:!!opts?.keepSpan}); /* 글 속 시각으로 채운 길이는 시작을 고쳐도 지킨다 */await cmPopulateGoogleCalendars()}
+async function cmPrepareNewEvent(opts={}){cmOnCreated=typeof opts?.onCreated==='function'?opts.onCreated:null;cmAskFiles();cmFormEpoch++;cmRequest=null;cmRun=null;cmSaved=null;cmWanted=null;cmFiles?.clear();cmSavePending=false;cmSetBusy(false);document.querySelector('#saveEventBtn').textContent='저장';cmMode='event';cmProject='';cmRepeat?.set({});window.__KPTU_RESET_EVENT_PICKS__?.();cmPaintMode();cmPaintProject();cmStatus('');cmToggleAllDay();['#eventStartTime','#eventEndTime'].forEach(id=>{const el=document.querySelector(id);if(el)paintTimeHint(el,false)});cmEndLink?.reset({touched:!!opts?.keepSpan}); /* 글 속 시각으로 채운 길이는 시작을 고쳐도 지킨다 */await cmPopulateGoogleCalendars()}
 function cmBindCreate(){const modal=document.querySelector('#eventModal');window.addEventListener('kptu:dialog-closed',e=>{if(e.detail?.modal===modal)cmOnCreated=null;if(e.detail?.modal===modal&&cmRequest){cmFormEpoch++;cmRequest=null;cmSavePending=false}});const allDay=document.querySelector('#eventAllDay'),calendar=document.querySelector('#eventGoogleCalendar'),btn=document.querySelector('#saveEventBtn');if(!allDay||!btn)return false;document.querySelectorAll('[data-event-mode]').forEach(b=>b.onclick=()=>{if(cmSavePending)return;if(cmSaved||cmAttempts.has(cmMode==='task'?'task':'event')){cmStatus(CM_CHECK,true);return}cmMode=b.dataset.eventMode;cmPaintMode();cmStatus('');});cmProjectButton().onclick=()=>void cmOpenProject();allDay.addEventListener('change',cmToggleAllDay);const q=id=>document.querySelector('#event'+id);cmEndLink=linkEventEnd({startDate:q('StartDate'),startTime:q('StartTime'),endDate:q('EndDate'),endTime:q('EndTime'),allDay});calendar?.addEventListener('change',cmGoogleCalendarChanged);btn.onclick=e=>{e?.preventDefault?.();return cmSaveGoogle()};return true}
 async function cmInit(){if(!document.querySelector('#calendarView'))return false;cmInjectControls();cmBindCreate();cmAskFiles();return true}
 // INPUT-쓰던글임시저장(요청 5020번, input-draft.js): 이 창에 쓰던 글을 맡길 모양으로 내주고(draft), 맡겨 둔 것을 다시 채운다(fillDraft).
