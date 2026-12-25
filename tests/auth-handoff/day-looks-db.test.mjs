@@ -38,7 +38,7 @@ const prerequisites=`
 test('dictionary: every word the function looks for is a word the phone really writes',async()=>{
  const words=new Set((await read('app/photo-labels/ko-dict.tsv')).split('\n').filter(l=>l&&!l.startsWith('#')).map(l=>l.split('\t')[2])),sql=await read('supabase/migrations/'+stem+'.sql');
  const lists=[...sql.matchAll(/c_\w+ constant text\[\] := array\[([\s\S]*?)\];/g)].flatMap(m=>[...m[1].matchAll(/'([^']+)'/g)].map(x=>x[1]));
- assert.ok(lists.length>60);assert.deepEqual([...lists,'거울 셀카'].filter(w=>!words.has(w)),[]);assert.ok(!words.has('데일리룩'),'the mark is never written by the phone model');
+ assert.ok(lists.length>60);assert.deepEqual([...lists,'거울 셀카'].filter(w=>!words.has(w)),[]);assert.ok(!words.has('입은 옷'),'the mark is never written by the phone model');
 });
 
 test('day looks db: plan, dry-run, apply, what counts, refusals, copies, permissions, index only, rollback',{timeout:240000},async t=>{
@@ -84,15 +84,15 @@ test('day looks db: plan, dry-run, apply, what counts, refusals, copies, permiss
   });
   await t.test('a copy on OneDrive is one photo; a word the person removed never comes back',async()=>{
    const D='2026-10-02';
-   await put(WS_A,'phone','ms:21',D,['거울 셀카']);await put(WS_A,'onedrive','od:21',D,['데일리룩'],{label:'ms:21'});
-   await put(WS_A,'onedrive','od:22',D,['데일리룩'],{origin:'me',label:null});
+   await put(WS_A,'phone','ms:21',D,['거울 셀카']);await put(WS_A,'onedrive','od:21',D,['입은 옷'],{label:'ms:21'});
+   await put(WS_A,'onedrive','od:22',D,['입은 옷'],{origin:'me',label:null});
    let got=await looks(D,D);assert.deepEqual(got.days,{[D]:2});assert.deepEqual(got.photos.map(p=>[p.k,p.r,p.l]),[['od:21',3,false],['od:22',3,false],['ms:21',2,true]]);
    await pool.query(`update public.app_photo_words set hidden_at=now() where item_key='od:21'`);assert.deepEqual((await looks(D,D)).days,{[D]:1}); // 사본에서 지움 → 폰 사진도
-   await put(WS_A,'phone','ms:23',D,['거울 셀카']);await put(WS_A,'phone','ms:23',D,['데일리룩'],{hidden:true,label:'ms:23'});assert.deepEqual((await looks(D,D)).days,{[D]:1});
+   await put(WS_A,'phone','ms:23',D,['거울 셀카']);await put(WS_A,'phone','ms:23',D,['입은 옷'],{hidden:true,label:'ms:23'});assert.deepEqual((await looks(D,D)).days,{[D]:1});
   });
   await t.test('looks like an outfit photo picked before (look rows only, never face rows)',async()=>{
    const D='2026-10-03',alike=(key,other,score,kind='look')=>pool.query('insert into public.app_photo_alikes(workspace_id,source,item_key,kind,other_source,other_key,score,model_ver) values ($1,$2,$3,$4,$5,$6,$7,$8)',[WS_A,'phone',key,kind,'phone',other,score,'clip:1']);
-   await put(WS_A,'phone','ms:30','2026-09-01',['데일리룩'],{label:'wear'});await put(WS_A,'onedrive','od:39','2026-09-02',['데일리룩'],{label:'ms:39'});
+   await put(WS_A,'phone','ms:30','2026-09-01',['입은 옷'],{label:'wear'});await put(WS_A,'onedrive','od:39','2026-09-02',['입은 옷'],{label:'ms:39'});
    for(const k of ['ms:31','ms:32','ms:33','ms:34'])await put(WS_A,'phone',k,D,['서 있는 사람']);await put(WS_A,'phone','ms:35',D,['나무']);
    await alike('ms:31','ms:30',.9);await alike('ms:32','ms:30',.7);await alike('ms:33','ms:30',.95,'face');await alike('ms:34','ms:39',.9);await alike('ms:35','ms:30',.95);
    const got=await looks(D,D);assert.deepEqual(got.photos.map(p=>[p.k,p.r]),[['ms:31',1],['ms:34',1]]);
