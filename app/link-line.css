@@ -23,6 +23,15 @@
 @media (hover: hover) and (pointer: fine) { :is(.link-box, #appView #basketView .link-box) .link-x { opacity: .35; } :is(.link-box, #appView #basketView .link-box) .link-row:hover .link-x, :is(.link-box, #appView #basketView .link-box) .link-x:focus-visible { opacity: 1; } }
 /* 줄은 붙어 있어 ③ 글자 단추의 넓힌 누름 범위(::after)를 두지 않는다(이웃 줄을 덮지 않게). */
 .link-box :is(.link-open, .link-toggle, .link-add)::after { content: none; }
+/* 비슷한 것 찾기 칸(link-similar.js, 설계 5-2·16절): 머리 바로 아래 연한 바탕. 줄은 연결 줄과 같은 높이, 제목 아래 까닭 한 줄. 기다리는 동안 줄 셋 자리를 잡는다. */
+.link-box .link-sim { margin: 2px 0 4px; padding: 2px 4px; border-radius: var(--ds-radius-control); background: var(--kptu-surface-subtle); }
+.link-box .link-sim[hidden] { display: none; }
+.link-box .link-sim .wait { --wait-h: calc(var(--ds-bar-touch) - 4px); gap: 4px; padding: 2px 0; }
+.link-box .link-sim-text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; line-height: 1.2; }
+.link-box .link-sim-text :is(.link-title, .link-sub) { flex: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(.link-box, #appView #basketView .link-box) .link-find[hidden] { display: none; }
+:is(.link-box, #appView #basketView .link-box) .link-sim-yes { color: var(--kptu-primary-ink); }
+.link-box .link-sim-line { display: flex; align-items: center; min-height: var(--ds-bar-touch); margin: 0; padding: 0 4px; color: var(--kptu-muted); font-size: var(--ds-text-meta); }
 /* 고르기 창 */
 #linkPickSheet .link-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 #linkPickSheet .link-chip[aria-pressed="true"] { background: var(--kptu-primary-soft); color: var(--kptu-primary-ink); font-weight: var(--ds-weight-strong); }

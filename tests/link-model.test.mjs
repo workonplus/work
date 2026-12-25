@@ -1,7 +1,7 @@
 // LINK-서로연결 1단계 화면(요청 #4325): app/link-model.mjs — 저장 자리 가르기·두 표 합치기·줄 글자. 이름은 지어낸 것.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {endpointOfReading, goneCopyHidden, endpointOfNote, gatherGroups, secondRows, secondAsk, GATHER_ORDER, recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, rowTitle, linkErrorText} from '../app/link-model.mjs';
+import {endpointOfReading, goneCopyHidden, endpointOfNote, gatherGroups, secondRows, secondAsk, GATHER_ORDER, recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, rowTitle, linkErrorText, similarRows, similarWhy, dismissPlace} from '../app/link-model.mjs';
 
 const note = ref => ({type: 'note', ref}), meet = ref => ({type: 'meeting', ref});
 
@@ -103,4 +103,18 @@ test('한 다리 건너: 나 자신·바로 이어진 것은 빼고 같은 상�
   ];
   assert.deepEqual(secondRows(me, first, ties).map(r => [r.key, r.id]), [['note:n2', 't2'], ['meeting:m1', 't5']]);
   assert.deepEqual(secondRows(me, first, []), []);
+});
+
+test('비슷한 것: 아는 종류만 줄이 되고, 까닭은 받침에 맞게, [아니요]는 짝마다 정한 자리', () => {
+  assert.deepEqual(similarRows({rows: [{type: 'note', ref: 'N2', title: '가', why: ['나', '다', '라']}, {type: 'event', ref: 'e1'}, {type: 'reading', ref: ''}, {type: 'meeting', ref: 'm1'}]}),
+    [{type: 'note', ref: 'N2', key: 'note:n2', state: 'live', title: '가', why: ['나', '다']}, {type: 'meeting', ref: 'm1', key: 'meeting:m1', state: 'live', title: '제목 없음', why: []}]);
+  assert.deepEqual(similarRows(null), []);
+  assert.equal(similarWhy(['회의', '도서관']), '회의·도서관이 겹쳐요');
+  assert.equal(similarWhy(['회의']), '회의가 겹쳐요');
+  assert.equal(similarWhy(['library']), 'library이(가) 겹쳐요');
+  assert.equal(similarWhy([]), '');
+  assert.deepEqual(dismissPlace(note('n1'), meet('m1')), {table: 'hidden', noteId: 'n1', kind: 'meeting', targetId: 'm1'});
+  assert.deepEqual(dismissPlace({type: 'document', ref: 'd1'}, note('n1')), {table: 'hidden', noteId: 'n1', kind: 'document', targetId: 'd1'});
+  assert.deepEqual(dismissPlace(note('n1'), note('n2')), {table: 'ties'});
+  assert.deepEqual(dismissPlace(meet('m1'), {type: 'document', ref: 'd1'}), {table: 'ties'});
 });

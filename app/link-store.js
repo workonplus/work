@@ -10,7 +10,8 @@ import {splitLife} from './life-folders.mjs';
 import {readTieRows, tiesChanged} from './link-ties.js';
 import {seoulDateKey} from './meeting-time.js';
 import {goneEventError, goneEvent} from './calendar-gone.mjs';
-import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey, goneCopyHidden, secondRows, secondAsk} from './link-model.mjs';
+import {recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, linkKey, goneCopyHidden, secondRows, secondAsk, dismissPlace} from './link-model.mjs';
+import {addRelatedHidden, removeRelatedHidden} from './note-related-hidden-data.js';
 
 const rtOf = () => window.KPTURuntime;
 const ws = () => rtOf()?.context?.read?.()?.workspace?.id || '';
@@ -194,6 +195,19 @@ export async function restoreConnection(me, row) {
   // 이은 쪽(a)이 상대였으면 그 차례 그대로.
   if (row.table === 'ties' && !row.started) await addConnection(other, me, {origin: row.origin});
   else await addConnection(me, other, {origin: row.origin});
+}
+// 비슷한 것 찾기(설계 16절): 서버가 고른 제목·겹친 낱말만. 운영자 작업공간이 아니면 서버가 거절한다.
+export const readSimilar = me => rpc('app_ties_similar', {p_type: me.type, p_ref: me.ref});
+// [아니요]: 서버에 뺀 것으로 적고, 되돌릴 표시를 돌려준다.
+export async function dismissSimilar(me, other) {
+  const place = dismissPlace(me, other);
+  if (place.table === 'hidden') { await addRelatedHidden(place.noteId, place.kind, place.targetId); return place; }
+  const got = await rpc('app_tie_add', {p_a: {type: me.type, ref: me.ref}, p_b: {type: other.type, ref: other.ref}, p_origin: 'ai', p_dismiss: true}); // 거절 줄의 출처 낱말은 서버가 'ai' 하나만 받는다
+  return {table: 'ties', id: got?.status === 'dismissed' ? got.id : null}; // 그사이 이은 짝이면 서버가 그대로 둔다(지울 거절 줄 없음)
+}
+export async function undoDismiss(mark) {
+  if (mark.table === 'hidden') await removeRelatedHidden(mark.noteId, mark.kind, mark.targetId);
+  else if (mark.id) await rpc('app_tie_remove', {p_id: mark.id});
 }
 export const forget = me => cache.delete(linkKey(me));
 

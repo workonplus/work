@@ -1,9 +1,10 @@
 // LINK-서로연결 1단계 화면(요청 4325, 설계 3-2·3-3·3-5): 공용 '연결' 줄 — 기록 맨 아래 접는 줄 `연결 N  + 연결하기`와 고르기 창.
 // 이 칸의 그리기 주인은 이 모듈 하나. 노트·사업 보고 창·담당조직 기록 창이 같은 부품을 쓴다.
 //  - 머리 줄은 붙는 즉시 최종 모양(늦게 끼어들지 않음), 줄은 읽은 뒤 한 번에. 읽기 실패는 이 칸 한 줄로만(본문은 그대로).
+//  - [비슷한 것 찾기] 칸(data-link-similar)은 link-similar.js가 그린다.
 //  - 줄 누르기 = 그 기록(link-open.js). ✕ = 끊기 + 5초 [되돌리기]. 원문이 영구 삭제된 회색 줄은 되돌리기 시간이 지난 뒤에 실제로 지운다(11-4).
 import {LINK_KINDS, kindTagHtml, kindOf} from './link-kinds.mjs';
-import {linkKey, rowTitle, linkErrorText} from './link-model.mjs';
+import {linkKey, rowTitle, linkErrorText, SIMILAR_KINDS} from './link-model.mjs';
 import {cache, readConnections, merged, addConnection, removeConnection, restoreConnection, readCandidates, rowLocked, lockType, PICK_KINDS, pickKinds, fullNow, fullKnown, forget, dressEvents, readEventLines, staleEvents} from './link-store.js';
 import {tiesChanged} from './link-ties.js';
 import {lockedTitle} from './source-lock.js';
@@ -21,6 +22,7 @@ const live = () => { for (const [host, line] of mounted) if (!host.isConnected) 
 window.addEventListener('kptu:feature-lock-changed', () => { for (const line of live()) line.repaint(); if (pick) sheet?.render(); });
 window.addEventListener('kptu:ties-changed', e => { for (const line of live()) if (line.self !== e.detail?.from) line.reload(); });
 window.addEventListener('kptu:calendar-changed', e => { staleEvents(e.detail?.id); for (const line of live()) line.retitle(); }); // 이 앱에서 일정을 저장·삭제함
+let similarModule = null; // link-similar.js — 처음 누를 때 부른다
 const opening = new Set(); // 누른 뒤 아직 열리지 않은 줄
 let folded = false; // 접힘 기억(이 화면 메모리만)
 window.addEventListener('kptu:session-changed', () => { folded = false; });
@@ -51,8 +53,10 @@ function createLine(host, first) {
   const hidden = new Set();
   host.hidden = false;
   host.classList.add('link-box');
-  host.innerHTML = `<div class="link-head"><button type="button" class="row-act link-toggle" data-link-toggle aria-expanded="${!folded}"><span>연결</span><span class="link-count" data-link-count></span>${chevHtml(false)}</button><button type="button" class="row-act link-add" data-link-add aria-haspopup="dialog" aria-expanded="false">+ 연결하기</button><button type="button" class="row-act link-add link-gather-open" data-link-gather hidden>모아 보기</button><span class="link-fail" data-link-fail role="status" hidden>연결을 못 읽었어요 <button type="button" class="row-act link-retry" data-link-retry>다시</button></span></div><ul class="link-list" data-link-list></ul>`;
+  host.innerHTML = `<div class="link-head"><button type="button" class="row-act link-toggle" data-link-toggle aria-expanded="${!folded}"><span>연결</span><span class="link-count" data-link-count></span>${chevHtml(false)}</button><button type="button" class="row-act link-add" data-link-add aria-haspopup="dialog" aria-expanded="false">+ 연결하기</button><button type="button" class="row-act link-add link-find" data-link-similar-open aria-expanded="false" hidden>비슷한 것 찾기</button><button type="button" class="row-act link-add link-gather-open" data-link-gather hidden>모아 보기</button><span class="link-fail" data-link-fail role="status" hidden>연결을 못 읽었어요 <button type="button" class="row-act link-retry" data-link-retry>다시</button></span></div><div class="link-sim" data-link-similar hidden></div><ul class="link-list" data-link-list></ul>`;
   const list = host.querySelector('[data-link-list]'), toggle = host.querySelector('[data-link-toggle]');
+  const find = host.querySelector('[data-link-similar-open]');
+  let finding = false, similar = null; // 펼친 비슷한 것 칸(link-similar.js)
   const rows = () => dressEvents(merged(me, data, opts.noteLinks?.() || null)).filter(r => !hidden.has(r.key));
   function paint() {
     if (!alive) return;
@@ -64,6 +68,8 @@ function createLine(host, first) {
     toggle.setAttribute('aria-expanded', String(!folded));
     host.querySelector('[data-link-fail]').hidden = !failed;
     host.querySelector('[data-link-gather]').hidden = !(all.length && known && fullNow()); // 모아 보기: 이은 것이 있을 때, 운영자 작업공간에만(이슈 5071)
+    find.hidden = !(SIMILAR_KINDS.includes(me.type) && fullNow()); // 비슷한 것 찾기도 운영자 작업공간에만(서버가 같은 확인을 한다)
+    similar?.paint();
     list.hidden = folded || !all.length;
     const html = all.map(r => {
       const locked = rowLocked(r), title = rowTitle(r, {locked}), gone = r.state === 'gone' || r.state === 'closed'; // closed = 지워진 일정(✕는 그대로)
@@ -96,6 +102,21 @@ function createLine(host, first) {
     if (alive) await load();
     tiesChanged(self); // 아래에 열려 있는 다른 연결 줄도 다시 읽게
   }
+  const openRow = (row, trigger) => {
+    // 여는 길은 loader-v2.js가 둔 KPTULinkOpen(누를 때 link-open.js를 부름). 여기서 직접 부르면 여는 화면들과 순환 참조가 된다.
+    if (opening.has(row.key)) return; // 빠르게 두 번 눌러도 한 번(같은 기록이 열릴 때까지)
+    opening.add(row.key);
+    void Promise.resolve().then(() => window.KPTULinkOpen(row, {...(opts.from || {}), trigger})).catch(() => notify('기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false})).finally(() => opening.delete(row.key));
+  };
+  const showSimilar = (m, reuse = false) => { similar = m.mountSimilar(host.querySelector('[data-link-similar]'), {me, reuse, connected: () => new Set(rows().map(r => r.key)), add, open: openRow, focusHome: () => find.focus({preventScroll: true})}); find.setAttribute('aria-expanded', 'true'); };
+  async function toggleSimilar() {
+    if (similar) { similar.close(); similar = null; find.setAttribute('aria-expanded', 'false'); return; }
+    if (finding) return;
+    finding = true;
+    try { similarModule ||= await import('./link-similar.js'); if (alive && !similar) showSimilar(similarModule); }
+    catch { notify('찾지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); }
+    finally { finding = false; }
+  }
   async function add(others) {
     const {done, links} = await addMany(me, others, other => hidden.delete(linkKey(other)));
     if (done) await changed(links);
@@ -125,26 +146,24 @@ function createLine(host, first) {
   }
   const rowNow = key => dressEvents(merged(me, data, opts.noteLinks?.() || null)).find(r => r.key === key);
   const onClick = e => {
-    const t = e.target.closest?.('[data-link-toggle],[data-link-add],[data-link-gather],[data-link-retry],[data-link-go],[data-link-x]');
+    const t = e.target.closest?.('[data-link-toggle],[data-link-add],[data-link-similar-open],[data-link-gather],[data-link-retry],[data-link-go],[data-link-x]');
     if (!t || !host.contains(t)) return;
     e.stopPropagation();
     if (t.hasAttribute('data-link-toggle')) { folded = !folded; paint(); return; }
     if (t.hasAttribute('data-link-retry')) { failed = false; paint(); void load(); return; }
+    if (t.hasAttribute('data-link-similar-open')) { void toggleSimilar(); return; }
     if (t.hasAttribute('data-link-gather')) { void window.KPTULinkOpen({type: 'ties', act: 'gather', me, title: opts.title}, {...(opts.from || {}), trigger: t}).catch(() => notify('모아 보기를 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false})); return; }
     if (t.hasAttribute('data-link-add')) { void openPicker(t, {me, title: opts.title, connected: new Set(rows().map(r => r.key)), add, newNote: opts.newNote}); return; }
     const row = rowNow(t.closest('[data-link-key]')?.dataset.linkKey);
     if (!row) return;
     if (t.hasAttribute('data-link-x')) { cut(row); return; }
     if (rowLocked(row)) { window.KPTUFeatureLock?.askHere?.({title: lockedTitle(lockType(row)), from: t}); return; }
-    const from = {...(opts.from || {}), trigger: t};
-    // 여는 길은 loader-v2.js가 둔 KPTULinkOpen(누를 때 link-open.js를 부름). 여기서 직접 부르면 여는 화면들과 순환 참조가 된다.
-    if (opening.has(row.key)) return; // 빠르게 두 번 눌러도 한 번(같은 기록이 열릴 때까지)
-    opening.add(row.key);
-    void Promise.resolve().then(() => window.KPTULinkOpen(row, from)).catch(() => notify('기록을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false})).finally(() => opening.delete(row.key));
+    openRow(row, t);
   };
   host.addEventListener('click', onClick);
   if (!fullNow()) void fullKnown().then(on => { if (on && alive) paint(); }); // 기능 목록을 늦게 받으면 [모아 보기]만 그때 보인다(줄 수·자리는 그대로)
   if (first.reuse && data) settled = true; // 뒤로 와서 다시 그리는 것: 잇기·끊기가 있었으면 읽어 둔 것이 비워져 있다(changed)
+  if (first.reuse && similarModule?.keptSimilar(id)) showSimilar(similarModule, true); // 비슷한 기록을 열어 보고 뒤로 온 것: 칸이 펼쳐진 그대로
   paint();
   if (!settled) void load(first.links);
   return {
@@ -153,7 +172,7 @@ function createLine(host, first) {
     repaint() { drawn = ''; paint(); },
     reload() { void load(); },
     retitle() { titled = false; paint(); },
-    detach() { alive = false; host.removeEventListener('click', onClick); },
+    detach() { alive = false; similar?.detach(); host.removeEventListener('click', onClick); },
   };
 }
 
