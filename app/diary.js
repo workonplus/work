@@ -1288,6 +1288,7 @@ async function dayHasOther(id, day) {
 }
 async function pickDay(day) {
   const session = edit;
+  if (!session?.row || session.createdHere) return; // 이어 쓸 글에 날짜가 있어도 그 기록이 없어졌으면(새 글 창) 옮길 것이 없다
   if (!day) return showDate(session.toDay || session.day);
   session.toDay = day === session.day ? null : day; showDate(day); session.keep?.touch();
   if (!session.toDay) { session.freeDay = null; return; }

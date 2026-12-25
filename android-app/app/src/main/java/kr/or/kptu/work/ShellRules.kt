@@ -227,7 +227,7 @@ object ShellRules {
     class LinkGate {
         private var last = 0
         private var lastAt = Long.MIN_VALUE
-        private val returned = mutableSetOf<Int>()
+        private val returned = mutableMapOf<Int, Long>()
 
         /** 방금(REPEAT_MS 안) 처리한 같은 주소면 false. */
         fun fresh(url: String, now: Long): Boolean {
@@ -238,10 +238,31 @@ object ShellRules {
             return true
         }
 
-        /** 브라우저로 돌려보낸 주소가 다시 앱으로 오면(브라우저가 또 넘김) false — 끝없이 오가지 않는다. */
-        fun mayReturn(url: String): Boolean = returned.add(url.hashCode())
+        /**
+         * 브라우저로 돌려보낸 주소가 곧바로(RETURN_MS 안) 다시 앱으로 오면(브라우저가 또 넘김) false — 끝없이 오가지 않는다.
+         * 시간이 지난 기억은 지운다: 나중에 다시 하는 연결·로그인 복귀는 또 돌려보내고, 기억이 끝없이 쌓이지 않는다.
+         */
+        fun mayReturn(url: String, now: Long): Boolean {
+            returned.values.removeAll { now - it !in 0 until RETURN_MS }
+            val key = url.hashCode()
+            if (key in returned) return false
+            returned[key] = now
+            return true
+        }
+    }
+
+    /**
+     * 밖에서 받은 주소로 무엇을 열까. 맞는 주소(Place)는 그 자리. 맞지 않는 주소(Home)는 앱을 새로 켤 때만 첫 화면이고,
+     * 화면이 이미 떠 있으면 null(아무것도 열지 않는다) — 엉뚱한 주소 하나로 보던 화면·쓰던 글이 첫 화면으로 밀려나지 않는다.
+     */
+    fun linkTarget(link: Link, running: Boolean): String? = when {
+        link is Link.Place -> link.url
+        running -> null
+        else -> HOME
     }
     const val REPEAT_MS = 1_500L
+    /** 브라우저로 돌려보낸 같은 주소를 다시 돌려보내지 않는 시간. */
+    const val RETURN_MS = 10_000L
     /** 로그인 전에 누른 주소를 기억하는 시간. */
     const val LINK_WAIT_MS = 10 * 60_000L
 

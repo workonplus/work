@@ -365,8 +365,28 @@ class ShellRulesTest {
         assertTrue(gate.fresh("b", 1_600))
         assertTrue(gate.fresh("a", 1_700))
         assertTrue("잠시 뒤 다시 누르면 다시 연다", gate.fresh("a", 1_700 + ShellRules.REPEAT_MS))
-        assertTrue(gate.mayReturn("c"))
-        assertFalse("브라우저로 한 번만 돌려보낸다", gate.mayReturn("c"))
+        assertTrue(gate.mayReturn("c", 5_000))
+        assertFalse("브라우저로 한 번만 돌려보낸다", gate.mayReturn("c", 5_001))
+        assertFalse(gate.mayReturn("c", 5_000 + ShellRules.RETURN_MS - 1))
+        assertTrue("다른 주소는 따로 센다", gate.mayReturn("d", 5_002))
+        assertTrue("시간이 지나면 다시 돌려보낸다(나중의 연결·로그인 복귀)", gate.mayReturn("c", 5_000 + ShellRules.RETURN_MS))
+        assertFalse(gate.mayReturn("c", 5_001 + ShellRules.RETURN_MS))
+        assertTrue("시계가 뒤로 가면 옛 기억은 버린다", gate.mayReturn("c", 1_000))
+    }
+
+    @Test
+    fun aWrongLinkLeavesTheOpenScreenAlone() {
+        val place = ShellRules.outsideLink("https://workonplus.com/work/app/?view=basket&note=11111111-2222-3333-4444-555555555555")
+        val wrong = ShellRules.outsideLink("https://workonplus.com/work/app/?view=basket&note=1")
+        assertTrue(place is ShellRules.Link.Place)
+        assertEquals(ShellRules.Link.Home, wrong)
+        assertEquals((place as ShellRules.Link.Place).url, ShellRules.linkTarget(place, running = true))
+        assertEquals(place.url, ShellRules.linkTarget(place, running = false))
+        assertEquals("앱을 새로 켤 때는 첫 화면", ShellRules.HOME, ShellRules.linkTarget(wrong, running = false))
+        assertNull("떠 있으면 보던 화면 그대로", ShellRules.linkTarget(wrong, running = true))
+        // 로그인 복귀 값이 든 주소가 곧바로 또 오면(이미 한 번 돌려보냄) 떠 있는 화면을 바꾸지 않는다
+        assertNull(ShellRules.linkTarget(ShellRules.Link.Browser, running = true))
+        assertEquals(ShellRules.HOME, ShellRules.linkTarget(ShellRules.Link.Browser, running = false))
     }
 
     @Test
@@ -374,10 +394,12 @@ class ShellRulesTest {
         val main = java.io.File("src/main/java/kr/or/kptu/work/MainActivity.kt").readText()
         val open = main.substringAfter("private fun openLink(").substringBefore("private fun takeWaitingLink(")
         assertTrue(open.contains("val link = ShellRules.outsideLink(data)"))
-        assertTrue(open.contains("open(url ?: ShellRules.HOME, \"link\")"))
+        assertTrue(open.contains("val target = ShellRules.linkTarget(link, running && ShellRules.isInternalApp(webView.url))"))
+        assertTrue(open.contains("if (target == null) return"))
+        assertTrue(open.contains("open(target, \"link\")"))
         assertFalse(open.contains("load(data") || open.contains("open(data"))
-        assertTrue(main.contains("ShellRules.isWebAddress(data) -> openLink(data!!, ::load)"))
-        assertTrue(main.contains("openLink(data!!, ::openInPlace)"))
+        assertTrue(main.contains("ShellRules.isWebAddress(data) -> openLink(data!!, false, ::load)"))
+        assertTrue(main.contains("openLink(data!!, true, ::openInPlace)"))
         assertFalse(main.contains("load(data!!") || main.contains("openInPlace(data!!"))
         assertTrue(main.contains("FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY"))
     }

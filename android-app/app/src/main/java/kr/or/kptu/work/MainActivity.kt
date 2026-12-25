@@ -649,7 +649,7 @@ class MainActivity : ComponentActivity() {
         }
         when {
             ShellRules.isAppReturn(data) -> load(ShellRules.homeForReturn(data, takeWaitingLink(data)), "signin")
-            ShellRules.isWebAddress(data) -> openLink(data!!, ::load)
+            ShellRules.isWebAddress(data) -> openLink(data!!, false, ::load)
             else -> load(ShellRules.HOME, "start")
         }
     }
@@ -678,23 +678,25 @@ class MainActivity : ComponentActivity() {
     /**
      * 요청 5180: 밖에서 누른 웹2 주소(텔레그램 봇 [열기] 등). 받은 글이 아니라 ShellRules.outsideLink가 다시 지은 주소만 연다.
      * open: 앱을 새로 켤 때는 load, 떠 있을 때는 openInPlace(쓰던 글 물음을 거치는 화면 안 이동).
+     * running: 화면이 이미 떠 있다 — 맞지 않는 주소면 첫 화면으로 보내지 않고 보던 화면을 그대로 둔다(ShellRules.linkTarget).
      */
-    private fun openLink(data: String, open: (String, String) -> Unit) {
+    private fun openLink(data: String, running: Boolean, open: (String, String) -> Unit) {
         val now = System.currentTimeMillis()
         val link = ShellRules.outsideLink(data)
-        if (link == ShellRules.Link.Browser && linkGate.mayReturn(data)) {
+        if (link == ShellRules.Link.Browser && linkGate.mayReturn(data, now)) {
             // 구글 연결·브라우저 로그인에서 돌아오던 주소를 앱이 가로챈 것이다. 값을 읽지 않고 브라우저 화면으로 돌려보낸다(거기서 kptuwork 길로 돌아온다).
             openTab(Uri.parse(data))
             if (!ShellRules.isInternalApp(webView.url)) load(ShellRules.HOME, "start")
             return
         }
         if (!linkGate.fresh(data, now)) return
-        val url = (link as? ShellRules.Link.Place)?.url
+        val target = ShellRules.linkTarget(link, running && ShellRules.isInternalApp(webView.url))
+        if (target == null) return
         if (readyReply == null) {
-            waitingLink = url
+            waitingLink = (link as? ShellRules.Link.Place)?.url
             waitingLinkAt = now
         }
-        open(url ?: ShellRules.HOME, "link")
+        open(target, "link")
     }
 
     /** 로그인에서 돌아올 때 열 자리(한 번만, 10분 안). 캘린더 연결 복귀(google=)는 건드리지 않는다. */
@@ -747,7 +749,7 @@ class MainActivity : ComponentActivity() {
         val data = intent.data?.toString()
         // APP-다시열림: 웹2 링크로 들어오면 떠 있는 화면 안에서 자리만 옮긴다(못 옮기는 주소만 통째로 연다).
         if (ShellRules.isWebAddress(data) && intent.action != WidgetRules.ACTION_WIDGET_LOGIN) {
-            openLink(data!!, ::openInPlace)
+            openLink(data!!, true, ::openInPlace)
             return
         }
         // 로그인·캘린더 복귀일 때만 화면을 바꾼다. 아이콘으로 다시 열면 보던 화면을 그대로 둔다.
