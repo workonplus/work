@@ -106,6 +106,23 @@ test('이날 마음: 마음챙김에서 고치거나 지우면 돌아왔을 때 
   expect(f.errors).toEqual([]);
 });
 
+for (const tab of ['글', '그날 줄']) test(`이날 마음(${tab}): 저장 답이 오기 전에 돌아와도, 답이 오면 보이는 줄이 맞춰진다`, async ({ page }) => {
+  const f = await boot(page);
+  if (tab === '그날 줄') await detail(page).locator('[data-diary-tab="lines"]').click();
+  const line = tab === '글' ? rows(page).nth(2) : detail(page).locator(`[data-ddl-row="mind:pause:${U(2)}"]`), press = tab === '글' ? line : line.locator('[data-ddl-open]');
+  await press.click();
+  let go; const held = new Promise(done => { go = done; });
+  await page.route(/app_mind_pauses/, async r => { if (r.request().method() === 'PATCH') { const send = r.fulfill.bind(r); r.fulfill = async o => { await held; return send(o); }; } await r.fallback(); });
+  await page.evaluate(() => { const real = window.fetch; window.fetch = async (...a) => { const got = await real(...a); if ((a[1]?.method || a[0]?.method) === 'PATCH' && String(a[0]?.url || a[0]).includes('app_mind_pauses')) await new Promise(done => { window.__goSave = done; }); return got; }; });
+  await form(page).locator('[data-mind="r-out"][data-v="keep"]').click();
+  await expect.poll(() => f.srv.state.pauses.find(p => p.id === U(2)).outcome).toBe('keep');
+  await page.goBack(); await expect.poll(() => view(page)).toBe('diary');
+  await expect(line).not.toContainText('그대로 둠'); // 아직 옛 줄
+  go(); await expect.poll(() => page.evaluate(() => typeof window.__goSave)).toBe('function'); await page.evaluate(() => window.__goSave());
+  await expect(line).toContainText('그대로 둠');
+  expect(f.errors).toEqual([]);
+});
+
 test('이날 마음: 답이 늦으면 아래 단추 줄이 함께 기다린다(보인 뒤 밀려 내려가지 않음)', async ({ page }) => {
   const f = await boot(page, { day: null });
   let go; f.srv.state.hold = new Promise(r => { go = r; });
