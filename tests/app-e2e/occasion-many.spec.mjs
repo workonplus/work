@@ -7,7 +7,7 @@ test.use({ hasTouch: true });
 const SIZES = [[1280, 800], [412, 860], [360, 780], [344, 820]];
 const home = p => p.locator('#occasionsView .occ-home'), layer = p => p.locator('#occasionLayer'), body = p => layer(p).locator('.occ-layer-body');
 const press = (p, w, el) => w === 1280 ? el.click() : el.tap();
-const openMine = async p => { await home(p).locator('[data-occ="past"]').click(); await home(p).locator('[data-occ="open"]', { hasText: '내 결혼식' }).or(home(p).locator('[data-occ="open"]', { hasText: '나' })).first().click(); };
+const openMine = async p => { await home(p).locator('[data-occ="past"]').click(); await home(p).locator(`[data-occ="open"][data-v="${U(16)}"]`).click(); };
 const people = p => home(p).locator('[data-occ="person"] .occ-nm').allTextContents();
 const viewTab = (p, v) => home(p).locator(`[data-occ="view"][data-v="${v}"]`).click();
 const find = p => layer(p).locator('#occFind'), scrollTop = p => body(p).evaluate(el => el.scrollTop);
