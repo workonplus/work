@@ -221,12 +221,12 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
   const autoSay = (word, bad = '') => { if (closed) return; autoSaid.textContent = word; status.textContent = bad; };
   function autoTouched() { if (closed) return; clearTimeout(autoTimer); autoTimer = setTimeout(() => void autoSave(), AUTO_MS); }
   // 앞 저장이 끝난 뒤 그때의 글로 저장한다(차례가 바뀌지 않게). 바뀐 것이 없으면 아무것도 쓰지 않는다. 돌려줌: 저장된 글이 화면의 글과 같은가.
-  function autoSave({last = false} = {}) {
+  function autoSave({last = false, force = false} = {}) {
     clearTimeout(autoTimer);
     return autoLine = autoLine.then(async () => {
       if (!autoEditor) return true;
       const value = autoEditor.getValue();
-      if (!isChanged(baseValue(), value)) return true;
+      if (!force && !isChanged(baseValue(), value)) return true;
       const prep = prepareSave({value, limit: typeof limit === 'function' ? limit() : limit});
       if (!prep.ok) { autoSay('', prep.message); return false; }
       autoSay('저장 중…', status.textContent);
@@ -402,6 +402,7 @@ export function openEdWindow({title = '크게 쓰기', doc = null, text = '', co
 
   const handle = {
     close, say, prior, exportAs, closeChoice,
+    saveNow: () => autoSave({force: true}), // auto: 글은 그대로인데 글자가 달라졌을 때(넣은 운동을 고침)
     get changed() { return changed(); }, get closed() { return closed; }, get editor() { return editor; }, get element() { return shell; },
     ready: null,
   };

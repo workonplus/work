@@ -5,16 +5,18 @@
 // - 한 습관의 하루에 한 장: 노트 번호를 (작업공간·습관·날짜)에서 정해, 두 기기가 함께 처음 적어도 둘이 생기지 않는다(서버가 409로 거절 → 있던 것을 읽음).
 //   휴지통에 간 장의 번호는 서버가 계속 쥐고 있어 다음 번호로 넘어간다. 되살려 같은 날에 두 장이 되면 두 줄로 보인다(아무것도 지우지 않음).
 // - 다 지운 글은 저장하지 않는다. 다 지운 채 닫으면 그 장을 휴지통으로 — [되돌리기]가 지우기 전 글을 되살린다.
+// - [운동 넣기](habit-sets.js): 글 안의 운동 한 줄 = 기록 줄(sets) 하나. 내용을 휴지통으로 보내면 그 줄들도 함께 가고, 되돌리면 함께 돌아온다.
 // 이 파일은 습관 화면(home-repeat.js)이 시트·화면을 열 때만 불러온다. 그리기는 home-repeat.js·habit-view.mjs가 맡는다. 기기 저장 없음.
 import {createNoteDoc, readNoteDoc, saveNoteDoc} from './basket-data.js';
 import {sameValue, askMine} from './save-guard.mjs';
-import {isDuplicate, readEntries} from './repeat-data.js';
+import {isDuplicate, trashEntry, restoreEntry} from './repeat-data.js';
 import {oldSetsLine, noteLineHtml} from './habit-view.mjs';
 import {isDay} from './repeat-model.mjs';
 import {isHabitNote} from './life-folders.mjs';
 import {deleteNoteOriginal} from './basket-record-delete.js';
 import {notify} from './small-notice.js';
 import {keepMine, dropMine} from './kept-mine.js';
+import {createWorkouts, workoutIds, workoutText, WORKOUT} from './habit-sets.js';
 
 const enc = encodeURIComponent;
 const wsOf = rt => rt.context.read()?.workspace?.id || '';
@@ -56,7 +58,7 @@ export function noteListHtml(H, month, today, id, more = 0) {
   return `${rows.slice(0, cut).map(n => noteLineHtml(H, n, today, id)).join('')}${rows.length > cut ? '<button type="button" class="row-act" data-hv-notes-more>더 보기</button>' : ''}`;
 }
 
-// ctx(home-repeat.js가 준다): {rt, scope(), S(습관·기록 상태, 읽기만), today(), days: Map(습관 → 카드 줄의 날), checkOf(id, day), paint(id, day, on): 칠하기 표시만, send(id, day): 칠하기 저장,
+// ctx(home-repeat.js가 준다): {rt, scope(), S(습관·기록 상태 — 여기서는 운동 줄만 얹고 뺀다), today(), days: Map(습관 → 카드 줄의 날), checkOf(id, day), paint(id, day, on): 칠하기 표시만, send(id, day): 칠하기 저장,
 //   saveFail(what, retry), changed(): 다시 그리기, leave() → Promise<돌아오기 함수>}
 export function createHabitNotes(ctx) {
   const {rt, S} = ctx, trackOf = id => S.tracks.find(t => t.id === id);
@@ -83,14 +85,11 @@ export function createHabitNotes(ctx) {
     ctx.paint(id, day, false);
     ctx.saveFail('한 날 칠하기를', () => void ensurePainted(id, day));
   }
-  // 그날의 옛 무게·횟수 줄(읽기만). 아직 안 읽은 옛 날이면 그날 것만 읽는다.
-  async function oldSets(id, day) {
-    const list = day >= S.linesFrom ? S.entries : await readEntries({from: day, to: day, kinds: ['sets'], look: true}, rt);
-    return list.filter(e => e.track_id === id && e.day === day && e.kind === 'sets' && !e.deleted_at).map(e => oldSetsLine(e.data));
-  }
+  const putEntry = row => { S.entries = [...S.entries.filter(e => e.id !== row.id), row]; };
+  const dropEntry = id => { S.entries = S.entries.filter(e => e.id !== id); };
 
   // 그날의 노트 한 장을 쓰고 고치는 길(창 하나에 하나). 저장은 창(ed-window auto)이 차례로 부른다.
-  function writer(track, day, first) {
+  function writer(track, day, first, textOf = (value, text) => text) {
     let cur = first, blank = false, stopped = false; // stopped: 다른 곳에서 바뀐 글을 덮지 않기로 했다 — 사람이 [저장]을 누를 때만 다시 묻는다
     const title = `${track.name} ${+day.slice(5, 7)}.${+day.slice(8)}`;
     async function create(value, text) {
@@ -134,6 +133,7 @@ export function createHabitNotes(ctx) {
       get note() { return cur; }, set note(v) { cur = v; }, get blank() { return blank; },
       async save(value, text, {ask, force = false} = {}) {
         blank = isBlank(value, text);
+        text = textOf(value, text);
         if (blank) return {ok: true, message: ''}; // 다 지운 글은 쓰지 않는다(위 머리말)
         if (stopped && !force) return {ok: false, message: '다른 곳에서 바뀌어 저장하지 않았어요. [저장]을 누르면 내 글로 저장할지 물어요.'};
         try {
@@ -146,7 +146,7 @@ export function createHabitNotes(ctx) {
         }
       },
       // 사진·파일을 넣으려면 노트가 먼저 있어야 한다.
-      ensure: (value, text) => turnOf(async () => { if (!cur) { cur = (await create(value, text)).row; put(cur); void ensurePainted(track.id, day); } return cur; }),
+      ensure: (value, text) => turnOf(async () => { if (!cur) { cur = (await create(value, textOf(value, text))).row; put(cur); void ensurePainted(track.id, day); } return cur; }),
     };
   }
 
@@ -157,13 +157,14 @@ export function createHabitNotes(ctx) {
     let back = null;
     try {
       const [body, win, upl, links, schema] = await Promise.all([import('./note-body.js'), import('./ed-window.js'), import('./basket-upload.js'), import('./note-links.js'), import('./ed-schema.mjs')]);
-      const oldLines = oldSets(trackId, day); oldLines.catch(() => {});
       const known = id || of(trackId)?.find(r => r.day === day)?.id || (of(trackId) ? '' : (await readHabitNotes(rt)).find(r => r.track === trackId && r.day === day)?.id) || '';
       const note = known ? await readNoteDoc(known, rt) : null;
       if (known && !note) { drop(known); ctx.changed(); notify('그 내용은 이미 삭제됐어요.', {error: true, record: false}); return false; }
-      const value = note ? await body.startValue(note) : schema.emptyDoc(), w = writer(track, day, note), name = `${track.name} ${dayTitle(day)}`;
-      const key = `habit-note:${trackId}:${day}`;
       let handle = null;
+      const sets = createWorkouts({rt, track, day, put: putEntry, drop: dropEntry, changed: () => void handle?.saveNow?.(), handle: () => handle});
+      const setsKnown = await sets.load().then(() => true, () => false);
+      const value = note ? await body.startValue(note) : schema.emptyDoc(), w = writer(track, day, note, (v, text) => workoutText(v, text, sets.dataOf)), name = `${track.name} ${dayTitle(day)}`;
+      const key = `habit-note:${trackId}:${day}`;
       const letters = () => handle?.editor?.getText?.() || '';
       const upload = async (files, {more = false} = {}) => {
         const cur = await w.ensure(handle.editor.getValue(), letters());
@@ -177,15 +178,15 @@ export function createHabitNotes(ctx) {
       };
       // 사진 부품은 노트 번호가 있어야 받는다: 아직 한 장이 없으면 먼저 만든다.
       const media = {getNote: () => w.note || {id: 'new', attachments: []}, upload, rt};
-      const old = await oldLines.catch(() => []);
+      const inText = workoutIds(value), old = sets.dayRows().filter(e => !inText.includes(e.id)).map(e => oldSetsLine(e.data)); // 글 안에 없는 옛 기록은 아래에 읽기로
       let foot = null;
       if (old.length) { foot = document.createElement('div'); foot.className = 'ed-window-old'; foot.dataset.habitOld = ''; for (const line of old) { const p = document.createElement('p'); p.textContent = line; foot.append(p); } }
       back = await ctx.leave();
       const ask = () => (handle && !handle.closed ? askMine(handle.element.querySelector('[data-edw-save]')) : Promise.resolve(false));
-      handle = win.openEdWindow({title: name, label: `${name} 내용`, doc: value, auto: true, limit: 100000, placeholder: '내용을 쓰세요', shortcuts: true, foot, remove: note ? {aria: `${name} 내용 삭제`} : null,
-        photos: body.notePhotos(media), files: body.noteFiles(media), noteLinks: links.windowNoteLinks({rt, self: () => w.note?.id || ''}),
+      handle = win.openEdWindow({title: name, label: `${name} 내용`, doc: value, auto: true, limit: 100000, placeholder: '내용을 쓰세요', shortcuts: true, head: setsKnown ? sets.host : null, foot, remove: note ? {aria: `${name} 내용 삭제`} : null,
+        photos: body.notePhotos(media), files: body.noteFiles(media), noteLinks: {...links.windowNoteLinks({rt, self: () => w.note?.id || ''}), own: {[WORKOUT]: sets.nodeView}},
         save: {aria: '내용 저장', run: ({value: next, text, last}) => w.save(next, text, {ask, force: last && !!handle && !handle.closed})},
-        onClose: result => { const home = result.leaving || result.silent ? null : afterBack(back); void closed(result, w, {key, name, trackId, day, home}); }});
+        onClose: result => { const home = result.leaving || result.silent ? null : afterBack(back); void closed(result, w, {key, name, trackId, day, home, sets, inText}); }});
       if (!handle) { back(); return false; }
       dropMine(key);
       handle.ready.catch(() => {});
@@ -194,11 +195,13 @@ export function createHabitNotes(ctx) {
     finally { opening = false; opener?.removeAttribute?.('aria-busy'); }
   }
   // 창이 닫힌 뒤: 마지막 저장을 기다려 줄을 맞춘다. 다 지웠으면 휴지통, 저장하지 못했으면 쓴 글을 알림 줄로 남긴다.
-  async function closed(result, w, {key, name, trackId, day, home}) {
+  async function closed(result, w, {key, name, trackId, day, home, sets, inText}) {
     const [end] = await Promise.all([result.done, home]); // 보던 습관 판이 돌아온 뒤에 알린다(알림이 판 아래로 깔리지 않게)
     if (w.note && (result.removed || w.blank)) { await remove(w.note.id); return; }
     ctx.changed();
-    if (end.ok || result.removed) return;
+    if (result.removed) return void await sets.trash([...sets.made]);
+    // 글에서 뺀 운동은 기록 줄도 휴지통으로. 글을 저장하지 못했으면 그대로 둔다(서버의 글이 아직 가리킨다).
+    if (end.ok) { const now = new Set(workoutIds(end.value)); await sets.trash([...new Set([...inText, ...sets.made])].filter(id => !now.has(id))); ctx.changed(); return; }
     const again = async () => {
       const got = await w.save(end.value, end.text, {ask: async () => true, force: true});
       ctx.changed();
@@ -208,11 +211,18 @@ export function createHabitNotes(ctx) {
     keep();
   }
   // 휴지통으로(묻지 않음, 알림 [되돌리기]). 칠한 날은 그대로 둔다.
+  const together = new Map(); // 휴지통으로 보낸 내용 → 함께 보낸 운동 줄(되돌리면 함께 되살린다)
   async function remove(id) {
+    const sets = workoutIds((await readNoteDoc(id, rt).catch(() => null))?.doc);
     const was = rows, gone = rows?.find(r => r.id === id);
     drop(id); ctx.changed();
     const r = await deleteNoteOriginal(id, {rt, trash: true, confirmed: true, movedText: gone ? `${dayTitle(gone.day)} 내용을 휴지통으로 옮겼어요.` : ''}).catch(() => null);
-    if (r?.status === 'deleted' || r?.status === 'missing') return true;
+    if (r?.status === 'deleted' || r?.status === 'missing') {
+      const sent = [];
+      for (const e of sets) await trashEntry(e, rt).then(() => { dropEntry(e); sent.push(e); }, () => {});
+      if (sent.length) { together.set(id, sent); ctx.changed(); }
+      return true;
+    }
     if (rows && was) { rows = was; ctx.changed(); }
     notify(r?.message || '삭제하지 못했어요.', {error: true, record: false});
     return false;
@@ -237,7 +247,16 @@ export function createHabitNotes(ctx) {
   // 꾹 누르기·우클릭 메뉴. [노트로]는 그날 기록이 있을 때만(지금 그대로).
   const menuHtml = (el, note) => { const had = noteOfCell(el), item = (key, word) => `<button type="button" class="row-act" data-repeat-menu-${key}>${word}</button>`;
     return item('text', had ? '내용 열기' : '내용 적기') + note + (had ? item('drop', '내용 삭제') : ''); };
-  window.addEventListener('kptu:basket-notes-restored', () => { if (rows) void load(); });
+  window.addEventListener('kptu:basket-notes-restored', async () => {
+    if (!rows) return;
+    await load();
+    for (const [id, sent] of together) {
+      if (!rows?.some(r => r.id === id)) continue;
+      together.delete(id);
+      for (const e of sent) await restoreEntry(e, rt).then(putEntry, () => notify('운동 기록을 되살리지 못했어요. 내용을 열어 [되살리기]를 눌러 주세요.', {error: true, record: false}));
+      ctx.changed();
+    }
+  });
   return {load, of, listHtml: noteListHtml, openCell, openId, removeCell: el => remove(noteOfCell(el)), menuHtml, failed: () => failed, ready: () => owner === ctx.scope() && !!rows};
 }
 // 창이 제 뒤로가기 칸을 다 돌려준 다음에 부른다(그 전에 새 판을 열면 늦은 뒤로가기가 그 판을 닫는다).

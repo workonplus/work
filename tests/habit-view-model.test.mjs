@@ -192,3 +192,23 @@ test('근력 내용: 내용 있는 날만 점, 카드 줄은 누른 날(처음�
   assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.equal(id, again); assert.notEqual(id, await habitNoteId('w', 'g', TODAY, 1)); assert.notEqual(id, await habitNoteId('w2', 'g', TODAY));
 });
+
+test('운동 넣기: 폼 읽기(맨몸·더한 무게·틀린 칸), 글 한 줄, 지난번, 찾기 글자', async () => {
+  const {readForm, workoutLine, lastTime, workoutText, workoutIds} = await import('../app/habit-sets.js');
+  const r = (kg, reps, body = false) => ({kg, reps, body});
+  assert.deepEqual(readForm('  벤치  프레스 ', [r('60', '8'), r('62,5', '6')]).data, {exercise: '벤치 프레스', sets: [{kg: 60, reps: 8}, {kg: 62.5, reps: 6}]});
+  assert.deepEqual(readForm('턱걸이', [r('', '8', true), r('10', '5', true)]).data.sets, [{kg: 0, reps: 8}, {kg: 10, reps: 5, body: true}]);
+  for (const [name, rows, at] of [['', [r('60', '8')], 'name'], ['가', [r('', '8')], 'kg0'], ['가', [r('0', '8')], 'kg0'], ['가', [r('60', '8'), r('60', '')], 'reps1'], ['가', [r('60', '101')], 'reps0'], ['가', [r('501', '1')], 'kg0'], ['가', [r('육', '1')], 'kg0'], ['가', [r('60', '1.5')], 'reps0']]) assert.equal(readForm(name, rows).at, at);
+  const L = (...sets) => workoutLine({exercise: '가', sets});
+  assert.equal(L({kg: 60, reps: 8}, {kg: 60, reps: 8}), '가 60kg × 8회 × 2세트');
+  assert.equal(L({kg: 0, reps: 8}), '가 맨몸 × 8회 × 1세트');
+  assert.equal(L({kg: 10, reps: 8, body: true}), '가 맨몸+10kg × 8회 × 1세트');
+  assert.equal(L({kg: 10, reps: 8, body: true}, {kg: 10, reps: 8}), '가 맨몸+10kg×8 · 10kg×8'); // 맨몸+10kg과 10kg은 다른 것
+  const e = (day, exercise, kg) => ({day, data: {exercise, sets: [{kg, reps: 5}]}});
+  assert.deepEqual(lastTime([e('2026-12-01', '가', 1), e('2026-12-05', ' 가', 2), e('2026-12-09', '가', 3)], '가', '2026-12-09'), [{kg: 2, reps: 5}]);
+  assert.equal(lastTime([e('2026-12-09', '가', 3)], '가', '2026-12-09'), null);
+  const A = '00000000-0000-4000-8000-000000000001', B = '00000000-0000-4000-8000-000000000002', em = (kind, id) => ({type: 'record_embed', attrs: {kind, id}});
+  const v = {v: 'ed1', doc: {type: 'doc', content: [em('workout', A), {type: 'paragraph', content: [{type: 'text', text: '글'}]}, em('workout', B)]}};
+  assert.deepEqual(workoutIds(v), [A, B]);
+  assert.equal(workoutText(v, '[넣은 기록]\n\n글\n\n[넣은 기록]', id => (id === A ? {exercise: '가', sets: [{kg: 60, reps: 8}]} : null)), '가 60kg × 8회 × 1세트\n\n글\n\n[넣은 기록]'); // 휴지통에 간 줄은 고정 낱말
+});
