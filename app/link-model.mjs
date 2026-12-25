@@ -101,6 +101,9 @@ export function secondRows(me, first, ties) {
 // 한 다리 건너를 물을 끝점: 살아 있는 바로 이어진 줄(지워진 것·일정은 묻지 않는다 — 일정끼리는 잇지 못하고 일정 줄은 어차피 그 기록 쪽에서 보인다).
 export const secondAsk = first => (first || []).filter(r => r.state !== 'gone' && r.state !== 'closed' && r.type !== 'event').map(r => ({type: r.type, ref: r.ref}));
 
+// [비슷한 것 찾기]가 있는 종류(서버 app_ties_similar와 같다). 계산은 link-similar-model.mjs.
+export const SIMILAR_KINDS = Object.freeze(['note', 'org_record', 'meeting', 'document', 'reading']);
+
 const MESSAGES = {
   TIE_SAME_RECORD: '같은 기록이라 연결할 수 없어요.',
   TIE_NOT_FOUND: '그 기록을 찾지 못했어요. 삭제됐을 수 있어요.',

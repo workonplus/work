@@ -8,6 +8,16 @@
 :is(.link-box, #appView #basketView .link-box) .link-toggle, :is(.link-box, #appView #basketView .link-box) .link-add, :is(.link-box, #appView #basketView .link-box) .link-retry { display: inline-flex; align-items: center; gap: 4px; width: auto; min-width: 0; height: var(--ds-compact-height); min-height: var(--ds-compact-height); margin: 0; padding: 0 6px; border: 0; border-radius: var(--kptu-radius-sm); background: transparent; box-shadow: none; color: var(--kptu-muted); font: inherit; font-size: var(--ds-text-meta); white-space: nowrap; cursor: pointer; }
 :is(.link-box, #appView #basketView .link-box) .link-toggle { padding-left: 4px; font-size: var(--ds-text-section); }
 .link-box.link-none .link-toggle svg { visibility: hidden; }
+/* 좁은 폰(폴드 접힘 344 등): 머리 줄 단추 다섯이 글꼴이 넓은 기기·큰 글자에서도 한 줄에 들어가게 사이와 안쪽 여백을 줄인다(이름은 그대로, 두 줄로 접지 않음).
+   그래도 넘치는 글자 크기에서는 화면이 옆으로 밀리지 않고 이 줄만 옆으로 민다. */
+.link-box .link-head { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.link-box .link-head::-webkit-scrollbar { display: none; }
+.link-box .link-head > button { flex: none; }
+.link-box .link-head > button:focus-visible { outline-offset: -2px; }
+@media (max-width: 420px) {
+  .link-box .link-head { gap: 0; }
+  :is(.link-box, #appView #basketView .link-box) .link-head > :is(.link-toggle, .link-add) { padding: 0 3px; }
+}
 .link-box .link-fail { display: inline-flex; align-items: center; min-width: 0; margin-left: auto; color: var(--kptu-muted); font-size: var(--ds-text-meta); }
 .link-box .link-fail[hidden] { display: none; }
 .link-box .link-list { list-style: none; margin: 0; padding: 0; }
@@ -23,6 +33,15 @@
 @media (hover: hover) and (pointer: fine) { :is(.link-box, #appView #basketView .link-box) .link-x { opacity: .35; } :is(.link-box, #appView #basketView .link-box) .link-row:hover .link-x, :is(.link-box, #appView #basketView .link-box) .link-x:focus-visible { opacity: 1; } }
 /* 줄은 붙어 있어 ③ 글자 단추의 넓힌 누름 범위(::after)를 두지 않는다(이웃 줄을 덮지 않게). */
 .link-box :is(.link-open, .link-toggle, .link-add)::after { content: none; }
+/* 비슷한 것 찾기 칸(link-similar.js, 설계 5-2·16절): 머리 바로 아래 연한 바탕. 줄은 연결 줄과 같은 높이, 제목 아래 까닭 한 줄. 기다리는 동안 줄 셋 자리를 잡는다. */
+.link-box .link-sim { margin: 2px 0 4px; padding: 2px 4px; border-radius: var(--ds-radius-control); background: var(--kptu-surface-subtle); }
+.link-box .link-sim[hidden] { display: none; }
+.link-box .link-sim .wait { --wait-h: calc(var(--ds-bar-touch) - 4px); gap: 4px; padding: 2px 0; }
+.link-box .link-sim-text { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; line-height: 1.2; }
+.link-box .link-sim-text :is(.link-title, .link-sub) { flex: none; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:is(.link-box, #appView #basketView .link-box) .link-find[hidden] { display: none; }
+:is(.link-box, #appView #basketView .link-box) .link-sim-yes { color: var(--kptu-primary-ink); }
+.link-box .link-sim-line { display: flex; align-items: center; min-height: var(--ds-bar-touch); margin: 0; padding: 0 4px; color: var(--kptu-muted); font-size: var(--ds-text-meta); }
 /* 고르기 창 */
 #linkPickSheet .link-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 #linkPickSheet .link-chip[aria-pressed="true"] { background: var(--kptu-primary-soft); color: var(--kptu-primary-ink); font-weight: var(--ds-weight-strong); }
@@ -36,8 +55,9 @@
 #linkPickSheet .link-pick-lost { margin: 4px 0; color: var(--kptu-muted); font-size: var(--ds-text-meta); }
 /* 연결 모아 보기(link-gather.js, 설계 5-1): 기록 창 안 종류별 묶음. 줄은 연결 줄과 같은 모양, 묶음 머리는 작은 글자 한 줄. */
 :is(.link-box, #appView #basketView .link-box) .link-gather-open { margin-left: auto; }
-:is(.link-box, #appView #basketView .link-box) .link-gather-open[hidden] { display: none; }
+:is(.link-box, #appView #basketView .link-box) :is(.link-gather-open, .link-map-open)[hidden] { display: none; }
 .link-box .link-gather-open ~ .link-fail { margin-left: 4px; }
+.link-box .link-map-open[hidden] ~ .link-fail, .link-box .link-gather-open[hidden] ~ .link-fail { margin-left: auto; }
 .lg-box.link-box { margin: 0; border-top: 0; padding-top: 0; }
 .lg-box .lg-group + .lg-group, .lg-box .lg-more { margin-top: 6px; }
 .lg-box .lg-head { display: flex; align-items: center; gap: 4px; min-height: var(--ds-compact-height-sm); margin: 0; padding: 0 4px; color: var(--kptu-muted); font-size: var(--ds-text-meta); font-weight: var(--ds-weight-strong); }
