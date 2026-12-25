@@ -20,6 +20,7 @@ import {rankDayPhotos, stripFit, eventWindows, CELL_PX, GAP_PX} from './home-day
 import {emptyHtml, failHtml} from './wait-state.js';
 import {cleanReads, openSuggests, suggestTime, readAtLabel, pickedNote, limitNote, READS_OPEN, READS_DONE_NOTE, newsIdOf, visibleReads} from './home-day-picks-model.mjs';
 import {readReadMarks} from './home-day-picks-data.js';
+import {fullApp} from './my-features.js'; // 이용자 기능 줄이기(이슈 5071): '오늘 사진' 칸은 전체 기능 계정만
 import {homeOffMoreHtml, hideHomeCard} from './home-off.js'; // S67-52 HOME-칸끄기 → 요청 3791 MU2-7: 칸 머리 [칸 끄기] 단추(공용 부품)
 import {bindNowRows, hoverActsHtml} from './now-row-acts.js'; // HOME-읽을글밀기: News 글 줄과 같은 줄 밀기·마우스 단추·우클릭(공용 부품 그대로)
 import {primeRatings} from './read-ratings.js'; // HOME-읽을거리평가: 줄 밀기 [좋아요]·[별로예요] 값(서버)을 처리 표시와 같은 때 읽어 둔다
@@ -51,9 +52,9 @@ const kit = () => (kitFlight ||= Promise.all([import('./diary-onedrive.js'), imp
 // 다른 화면으로 가면(alive()가 거짓) 다음 단계(폰 사진 목록·원드라이브 목록 기다리기)로 넘어가지 않고 멈춘다 — 다른 탭 읽기와 겹치지 않게 하던 목적은 '멈춤'으로 지킨다.
 // 멈춘 읽기는 홈으로 돌아와 그릴 때 다시 한다.
 const onHome = () => { const view = globalThis.window?.KPTURouter?.current; return !view || view === 'home'; };
-async function phoneDay(k, day, alive) {
+async function phoneDay(k, day, alive, all = false) {
   const phone = k.phone.phonePhotos();
-  if (!phone.usable || !k.sources.readDeviceSources().phone) return [];
+  if (!phone.usable || !(all || k.sources.readDeviceSources().phone)) return [];
   const s = await phone.hello();
   if (s.access === 'none' || !s.key || !alive()) return [];
   const page = await phone.page({sort:'taken_desc', filter:'all', before:k.time.dayEndMs(day), limit:200, hide:await k.folders.phoneHideList(phone)});
@@ -80,30 +81,33 @@ async function warmApi() {
   if (!win.KPTUOdWarm) await import('./od-warm.js').catch(() => null);
   return win.KPTUOdWarm || null;
 }
-async function odMonth(k, rt, year, month, alive) {
-  if (!k.sources.readDeviceSources().onedrive) return {data:null};
+// 돌아보기 '그날 돌아보기'(요청 4878)도 같은 길을 쓴다(review-day-data.js): wait = 미리 받기를 시작하지 못했으면 직접 받는다, ask = [다시]라서 상태·목록을 다시 묻는다.
+// off = 연결·폴더가 없음(또는 조금 전에 물어 없었음). all = 이 기기의 사진 출처 켜고 끄기와 상관없이 읽는다.
+async function odMonth(k, rt, year, month, alive, {wait = false, ask = false, all = false} = {}) {
+  if (!all && !k.sources.readDeviceSources().onedrive) return {data:null};
   const warm = await warmApi();
   if (!warm || !alive()) return {data:null, pending:true};
   if (!warm.listed && !warm.firstDone) warm.run?.({soon:true});
-  if (!warm.listed && !warm.firstDone) return {data:null, pending:true};
+  if (!wait && !warm.listed && !warm.firstDone) return {data:null, pending:true};
   await warm.listed;
   if (!alive()) return {data:null, pending:true};
   const ready = k.od.odWarmMonthKept(rt, year, month);
-  if (ready) return {data:await ready};
+  if (ready) { try { return {data:await ready}; } catch (error) { if (!ask) throw error; } }
   let status = k.od.odStatusIfWarm(rt);
   if (!status) {
-    if (Date.now() - Math.max(odAskedAt, warm.lastAt || 0, warm.firstAt || 0) < OD_ASK_MS) return {data:null};
+    if (!ask && Date.now() - Math.max(odAskedAt, warm.lastAt || 0, warm.firstAt || 0) < OD_ASK_MS) return {data:null, off:true};
     odAskedAt = Date.now(); status = k.od.odStatusCached(rt);
   }
   const st = await status;
-  if (!st?.connected || !st?.folder || !alive()) return {data:null};
+  if (!st?.connected || !st?.folder) return {data:null, off:true};
+  if (!alive()) return {data:null, pending:true};
   return {data:await kept(`${k.diary.ownerScope(rt)}:${year}-${month}`, () => k.od.odPhotos(rt, year, month))};
 }
-// → {items, starred:Set<'source:key'>, odPending} 또는 null(홈을 떠나 멈춤). 한 출처를 못 읽어도 나머지는 보인다.
+// → {items, starred:Set<'source:key'>, odPending, odState:''|'off'|'failed'} 또는 null(alive()가 거짓이 되어 멈춤). 한 출처를 못 읽어도 나머지는 보인다.
 // TODAYPHOTO(요청 4377): '오늘 사진' = 그날 찍은 사진. 하루 기록에 넣은 사진 중 찍은 때(첨부 칸 taken_at)가 다른 날인 것은 뺀다
 // (식사 기록·하루 기록에 옛 사진을 넣어도 그날 사진으로 세지 않음). 찍은 때를 모르는 첨부(옛 첨부)는 지금처럼 보인다. 판정은 photo-taken-model.mjs 한 곳.
 // HOME-오늘사진빨리 ③: 받는 대로 그린다 — 일기 사진·폰 사진·별표가 원드라이브보다 먼저 오면 onPart로 먼저 넘긴다.
-export async function readDayPhotos(day, rt, {alive = onHome, onPart = () => {}, diary = true} = {}) {
+export async function readDayPhotos(day, rt, {alive = onHome, onPart = () => {}, diary = true, wait = false, ask = false, allSources = false} = {}) {
   if (!alive()) return null;
   const k = await kit();
   if (!alive()) return null;
@@ -113,14 +117,14 @@ export async function readDayPhotos(day, rt, {alive = onHome, onPart = () => {},
   let odDone = false;
   const local = Promise.all([
     diary ? k.diary.readDiaryDayPhotos(day, rt).catch(() => null) : Promise.resolve(null), // 하루 기록에 넣은 사진 정보만(글 칸은 읽지 않음, S67-69)
-    phoneDay(k, day, alive).catch(() => []),
+    phoneDay(k, day, alive, allSources).catch(() => []),
     k.od.odWarmStars(rt, year, month).catch(() => []),
   ]);
-  const odPart = odMonth(k, rt, year, month, alive).catch(() => ({data:null})).finally(() => { odDone = true; });
+  const odPart = odMonth(k, rt, year, month, alive, {wait, ask, all:allSources}).catch(() => ({data:null, failed:true})).finally(() => { odDone = true; });
   local.then(([row, phone, stars]) => { if (!odDone && alive()) onPart(build(row, phone, stars, null)); });
   const [[row, phone, stars], od] = await Promise.all([local, odPart]);
   if (!alive()) return null;
-  return {...build(row, phone, stars, od.data), odPending:!!od.pending};
+  return {...build(row, phone, stars, od.data), odPending:!!od.pending, odState:od.failed ? 'failed' : od.off ? 'off' : ''};
 }
 function thumbOf(k, item, rt) {
   const opts = {label:'', link:false, rt};
@@ -142,6 +146,7 @@ export function mountDayFill(host, {rt = window.KPTURuntime, owner = () => '', o
   host.hidden = true;
   const photosHost = host.querySelector('[data-journal-photos]'), readsHost = host.querySelector('[data-journal-reads]'), suggestHost = host.querySelector('[data-journal-suggests]');
   const strip = photosHost.querySelector('[data-journal-photo-strip]');
+  if (!fullApp(rt)) photosHost.remove(); // 칸을 그리지 않고 사진도 읽지 않는다(아래 ensurePhotos·drawPhotos)
   const photoReads = new Map(); // `${owner}:${day}` → {state:'part'|'ok'|'failed', items, starred, at, odPending}
   let last = null, k = null, drawnWidth = -1;
   let gen = 0; // 홈을 떠날 때마다 늘어난다 — 그 전에 시작한 읽기는 다음 단계로 넘어가지 않고 멈춘다
@@ -154,6 +159,7 @@ export function mountDayFill(host, {rt = window.KPTURuntime, owner = () => '', o
   const busy = new Map(); // 지금 읽고 있는 날 → 그사이 다시 읽어야 할 일이 생겼는지
   const showing = key => last && !last.hidden && `${owner()}:${last.day}` === key;
   function ensurePhotos(day, {force = false} = {}) {
+    if (!photosHost.isConnected) return;
     const key = `${owner()}:${day}`, read = photoReads.get(key);
     if (busy.has(key)) { if (force) busy.set(key, true); return; }
     if (!onHome()) return; // 홈이 아닐 때는 읽지 않는다(돌아와 그릴 때 읽음)
@@ -193,7 +199,7 @@ export function mountDayFill(host, {rt = window.KPTURuntime, owner = () => '', o
       : kind === 'fail' ? failHtml({retry:'data-journal-photos-retry'}) : '';
   }
   function drawPhotos() {
-    if (!last) return;
+    if (!last || !photosHost.isConnected) return;
     const {day, today, events} = last, read = photoReads.get(`${owner()}:${day}`);
     const list = k ? rankedFor(day, events) : [];
     const label = day === today ? '오늘 사진' : '그날 사진';

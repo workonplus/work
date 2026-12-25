@@ -1,6 +1,11 @@
 import {seoulDateKey} from './meeting-time.js';
 import {announceRecordSaved, projectUpdateDetail, orgUpdateDetail} from './record-saved.js';
 import {word} from './brand/brand.mjs';
+import {createOnce} from './create-once.mjs'; // 앱 점검 04: 답이 끊긴 새로 만들기를 다시 눌러도 하나만
+// 화면이 정한 id로 새 줄을 넣고, '이미 있음'이면 그 id를 내 권한으로 다시 읽는다. 돌려주는 모양은 전처럼 줄 묶음.
+const insertOnce=(rt,table,key,body)=>createOnce(`${table}:${key}`,body,{
+  post:id=>rt.api('/rest/v1/'+table,{method:'POST',prefer:'return=representation',body:{id,...body}}),
+  read:async id=>{const rows=await rt.api('/rest/v1/'+table+'?id=eq.'+encodeURIComponent(id),{singleFlight:false});return Array.isArray(rows)&&rows.length===1?rows:null}});
 // Existing authenticated runtime remains responsible for session, RLS and save events.
 export function createGoogleTask({title,due=null,links=[],notes='',expectedSessionEpoch=null}, rt=window.KPTURuntime) {
   return rt.api('/functions/v1/google-tasks?action=create', {method:'POST',...(expectedSessionEpoch==null?{}:{expectedSessionEpoch}),body:{action:'create',task_id:null,title,notes,due,links}});
@@ -15,7 +20,8 @@ export async function saveOrganizationUpdate({organization_id,raw_text,created_b
   const body={organization_id,raw_text,created_by,...(doc?{doc}:{}),...(occurred_at?{occurred_at}:{}),...(end_day?{end_day}:{}),...(day_none===true?{day_none:true}:{}),...(kind?{source_kind:kind}:{}),...(kind&&kind!=='user'?{source_id}:{})};
   let rows;
   // 같은 원래 줄을 같은 조직에 두 번 넣으면 DB 고유 색인이 거절한다(409) — 이미 들어간 것이므로 저장된 것으로 본다.
-  try{rows=await rt.api('/rest/v1/app_suborganization_updates', {method:'POST',prefer:'return=representation',body});}
+  // 원래 줄이 있는 기록은 위 고유 색인이 막는다. 직접 쓴 기록은 화면이 정한 id로 보내 다시 눌러도 하나만 생긴다(앱 점검 04).
+  try{rows=kind&&kind!=='user'?await rt.api('/rest/v1/app_suborganization_updates', {method:'POST',prefer:'return=representation',body}):await insertOnce(rt,'app_suborganization_updates',`${created_by}:${organization_id}`,body);}
   catch(e){if(kind&&kind!=='user'&&e?.status===409)return [];throw e;}
   announceRecordSaved(orgUpdateDetail(rows,{organization_id,raw_text}));
   // RECORD-한줄AI요약: 긴 글이면 서버 AI 한 줄을 부탁한다(기다리지 않음, 실패해도 저장은 그대로 — 화면은 임시 한 줄).
@@ -65,7 +71,7 @@ export async function syncEventAreas({had,next,title,start_at,notes=null,google_
 // ED③ 기록: doc (optional) is the new editor's saved form, kept with the letters (summary) in the same insert.
 export async function saveProjectProgress({project_id,raw_text,created_by,doc=null}, rt=window.KPTURuntime) {
   const body={project_id,workstream_id:null,author_id:created_by,status_label:null,summary:raw_text,next_step:null,effective_on:seoulDateKey(),metadata:{},...(doc?{doc}:{})};
-  const rows=await rt.api('/rest/v1/app_project_progress_updates', {method:'POST',prefer:'return=representation',body});
+  const rows=await insertOnce(rt,'app_project_progress_updates',`${created_by}:${project_id}`,body);
   announceRecordSaved(projectUpdateDetail(rows,{project_id,summary:raw_text,effective_on:body.effective_on}));
   return rows;
 }

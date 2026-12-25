@@ -123,6 +123,11 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // WORKNOTE PR-5(20261214150000_mcp_note_folder_id, 요청 #4393): 같은 쓰기 함수를 같은 서명·같은 권한으로 다시 만들어 노트 폴더를 id로도 받고
     // 노트 읽기에 folder_id만 더함(시험은 tests/security/mcp-note-folder-id-migration.test.mjs·tests/auth-handoff/mcp-claude-write-db.test.mjs WN-5 절). 새 app_mcp_ 함수는 만들지 않는다.
     && f !== '20261214150000_mcp_note_folder_id.sql'
+    // 이용자 기능 줄이기 PR 6(20261227070000_slim_users_write_gate, 이슈 #5071): 읽기 문지기(app_mcp_gate)를 같은 서명·같은 권한으로 다시 만들어
+    // 전체 기능(full_app) 작업공간 확인 한 묶음만 더함(시험은 tests/security/slim-rls.test.mjs·tests/auth-handoff/slim-write-gate-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
+    && f !== '20261227070000_slim_users_write_gate.sql'
+    // 봇 지난 약속 단추 열기(20261226060000_tgb_commitment_close_open — 봇 쓰기 도구 함수만 다시 만듦, 시험은 그 migration의 DB 시험).
+    && f !== '20261226060000_tgb_commitment_close_open.sql'
     // TGSEND PR2(20261215030000_tg_send_db, 요청 #4380, 설계 docs/design/tg-send.md 7절): 묶음 도구 목록·묶음 갈래·도구 목록 함수를 같은 서명·같은 권한으로 다시 만들고
     // 텔레그램 보내기 묶음 도구 셋(app_mcp_w_tg_*)을 더함(시험은 tests/auth-handoff/tg-send-db.test.mjs). 요청 전 함수(L1) 목록은 바꾸지 않는다.
     && f !== '20261215030000_tg_send_db.sql'
@@ -144,6 +149,14 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // TGSEND2 PR7(20261223120000_tg_send_close_old, 요청 #4636, 설계 docs/design/tg-send-2.md 11.1절): 옛 바로 보내기 갈래(app_mcp_w_tg_send)를 같은 서명·같은 권한으로
     // 다시 만들어 늘 거절하게 함(시험은 tests/auth-handoff/tg-send-close-old-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
     && f !== '20261223120000_tg_send_close_old.sql'
+    // TGBOT(설계 docs/design/tg-bot-commands.md 2판 10절, 만들기 약속 docs/design/tg-bot-build.md): 전용 봇 도구(tgb_*)의 몸통 함수(private.app_mcp_w_*)를 만든다.
+    // 쓰기는 기존 한 입구(app_mcp_write)로만 들어온다. 시험은 파일마다 tests/auth-handoff 또는 tests의 봇 DB 시험 — 각 PR 글에 적는다.
+    && f !== '20261226000000_tg_bot_db.sql'
+    && f !== '20261226010000_tgb_alerts.sql'
+    && f !== '20261226020000_tg_bot_browse.sql'
+    && f !== '20261226030000_tg_bot_reading_add.sql'
+    && f !== '20261226040000_tg_bot_life.sql'
+    && f !== '20261226050000_tgb_report_add.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });

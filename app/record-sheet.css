@@ -22,7 +22,7 @@
 .record-sheet-foot{flex:none;display:flex;justify-content:flex-end;gap:var(--kptu-space-2);padding:var(--kptu-space-2) var(--kptu-space-4) calc(var(--kptu-space-2) + env(safe-area-inset-bottom));border-top:1px solid var(--kptu-border)}
 .record-sheet-foot[hidden],.record-sheet-foot [hidden]{display:none}
 @media(max-width:760px){
-  html:has(body.kptu-workspace-shell) .modal.record-sheet{--kptu-modal-lift:calc(var(--kptu-mobile-tab-height,0px) + env(safe-area-inset-bottom));bottom:var(--kptu-modal-lift)}
+  html.kptu-workspace-shell:is(html) .modal.record-sheet{--kptu-modal-lift:calc(var(--kptu-mobile-tab-height,0px) + env(safe-area-inset-bottom));bottom:var(--kptu-modal-lift)}
 }
 
 /* ORG-기록첨부(S50-22): 담당조직·프로젝트 기록 줄 아래 그 기록의 그림(작게, 누르면 크게)·파일(이름 줄, 누르면 열기). record-files.js가 그린다. */

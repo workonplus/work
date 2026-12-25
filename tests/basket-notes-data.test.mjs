@@ -106,12 +106,12 @@ test('a note that the basket rules would refuse is not sent back', async () => {
 
 test('a new note is one owner-RLS insert of kind=note, checked before it is sent', async () => {
   const calls = [];
-  const rt = runtime(async (path, options) => { calls.push({path, options}); return [{id:'new', ...options.body}]; });
+  const rt = runtime(async (path, options) => { calls.push({path, options}); return [{...options.body, id:'new'}]; });
   assert.deepEqual(await createNoteDoc({title:'새 노트', raw_text:''}, rt), {id:'new', workspace_id:'w', kind:'note', title:'새 노트', raw_text:''});
   assert.equal(calls.length, 1);
   assert.equal(calls[0].path, '/rest/v1/app_notes');
   assert.deepEqual({method:calls[0].options.method, prefer:calls[0].options.prefer}, {method:'POST', prefer:'return=representation'});
-  assert.deepEqual(Object.keys(calls[0].options.body).sort(), ['kind', 'raw_text', 'title', 'workspace_id']);
+  assert.deepEqual(Object.keys(calls[0].options.body).sort(), ['id', 'kind', 'raw_text', 'title', 'workspace_id']); // 앱 점검 04: 새 줄 id는 화면이 정한다
   const refuse = runtime(async () => { throw new Error('must not write'); });
   await assert.rejects(createNoteDoc({title:' ', raw_text:'본문'}, refuse), /제목/);
   await assert.rejects(createNoteDoc({title:'가'.repeat(201), raw_text:''}, refuse), /200자/);

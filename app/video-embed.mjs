@@ -291,15 +291,3 @@ export function autoLink(root) {
   for (var i = 0; i < runs.length; i++) count += linkRun(runs[i]);
   return count;
 }
-
-// autoLink가 만든 링크만 다시 글자로(접힌 기록 줄은 누르면 펴지는 글이라 링크를 두지 않는다 — text-clamp.js).
-export function removeAutoLinks(root) {
-  if (!root || !root.querySelectorAll) return;
-  var list = root.querySelectorAll('a[data-autolink]');
-  for (var i = 0; i < list.length; i++) {
-    var a = list[i], parent = a.parentNode;
-    while (a.firstChild) parent.insertBefore(a.firstChild, a);
-    parent.removeChild(a);
-    parent.normalize();
-  }
-}

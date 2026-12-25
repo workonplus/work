@@ -47,7 +47,8 @@ test('여럿 [삭제]: 내 것만 휴지통으로, 남의 작업공간·없는 �
 
 test('[삭제]: 주인 작업공간이 없거나 목록이 이상하면 아무것도 쓰지 않는다. 쓰기 결과를 모르면 RESULT_UNKNOWN', async () => {
   const none = harness({ docsById: store(doc(1)), owned: [] });
-  assert.equal((await none.send({ action: 'delete', document_id: uid(1) })).status, 400);
+  // 이슈 #5071: owner 작업공간이 없는 사람은 전체 기능 문에서 먼저 403 feature_off로 닫힌다(전에는 400 FORBIDDEN) — 어느 쪽이든 아무것도 쓰지 않는다.
+  assert.equal((await none.send({ action: 'delete', document_id: uid(1) })).status, 403);
   assert.equal(docPatches(none.calls).length, 0);
   for (const bad of [[], 'x', [uid(1), uid(1)], ['../x'], Array.from({ length: 51 }, (_, i) => uid(i + 1))]) {
     const h = harness({ docsById: store(doc(1)) });

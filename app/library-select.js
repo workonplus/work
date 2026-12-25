@@ -43,3 +43,11 @@ export function resultText({done,failed,skipped}){
   const left=failed.length+skipped.length;
   return `${done.length}개를 삭제했고 ${left}개는 삭제하지 못했어요. 남은 ${left}개는 그대로 선택해 두었어요. 자료 목록과 Drive 원본 상태를 확인한 뒤 다시 시도해 주세요.`;
 }
+
+// Ctrl/Shift+클릭용: 보이는 줄 차례(order)에서 anchor부터 target까지 id들.
+export function rangeIds(order,anchor,target){
+  const a=order.indexOf(anchor),b=order.indexOf(target);
+  if(b<0)return [];
+  if(a<0)return [target];
+  return order.slice(Math.min(a,b),Math.max(a,b)+1);
+}

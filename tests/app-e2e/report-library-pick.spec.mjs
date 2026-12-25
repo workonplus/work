@@ -35,7 +35,7 @@ async function boot(page,width){
     if(path==='/auth/v1/user')return ok({id:'owner',email:'owner@example.org'});
     if(path==='/rest/v1/app_workspace_members')return ok([{workspace_id:'ws',user_id:'owner',role:'owner',workspace:{id:'ws',name:'테스트'}}]);
     if(path==='/rest/v1/app_workspaces')return ok([{id:'ws',name:'테스트'}]);
-    if(path==='/rest/v1/app_meetings')return ok([{...meeting,...(['POST','PATCH'].includes(req.method())?req.postDataJSON():{})}]);
+    if(path==='/rest/v1/app_meetings')return ok([{...meeting,...(['POST','PATCH'].includes(req.method())?req.postDataJSON():{}),id:meeting.id}]);
     if(path==='/rest/v1/app_documents'){
       // PostgREST 거르기 흉내: id=eq.x|in.(a,b), meeting_id=eq.x|is.null, workspace_id=eq.x.
       const q=Object.fromEntries(url.searchParams),idQ=q.id||'',midQ=q.meeting_id||'';

@@ -1,5 +1,5 @@
 // Fresh local PostgreSQL only. No Supabase, Google or production credentials. All data synthetic (made-up names).
-// 요청 #4723·#4696의 남은 것(이미 저장된 것 한 번 바로잡기): 20261227091000_call_title_helpers · 20261227092000_call_title_person_fix · 20261227093000_ledger_commitment_fix.
+// 요청 #4723·#4696의 남은 것(이미 저장된 것 한 번 바로잡기): 20261228010000_call_title_helpers · 20261228020000_call_title_person_fix · 20261228030000_ledger_commitment_fix.
 // - 글자 함수 일곱이 서버 규칙(_shared/call-counterpart.mjs)과 같은 결과를 낸다(여러 가짜 글).
 // - 통화 제목: 믿을 만한 상대(손으로 고친 값·연락처 이름·텔레그램)만, 사람 이름 한 자리만. 사용자가 고친 제목·원문·요점은 그대로.
 // - 원장: 지우지 않고 '대체됨'만, 제목·요지 그대로, 사용자가 손댄 기록은 대표로만. 자국은 자동 기록과 같은 모양이라 주인의 실행 되돌리기로 풀린다.
@@ -108,13 +108,18 @@ test('통화 제목·원장 약속 한 번 바로잡기 DB: 글자 함수 = 서�
   await pool.query("update public.app_ledger_imports set status='confirmed',decided_at=now() where status='applied'");
 
   for(const stem of [COLS,FNS])await pool.query(mig[stem]);
+  // 약속 닫기(앱 [지킴]·[됐어], 텔레그램 봇 단추가 함께 부르는 서버 함수).
+  await pool.query(await read(MIG+'20261221193000_ledger_commitment_close.sql'));
   await pool.query("insert into public.app_operator_features(workspace_id,feature) values($1,'calls')",[WS_A]);
   const {personPart,callTitlePerson}=await import('../../supabase/functions/_shared/call-counterpart.mjs');
-  const H='20261227091000_call_title_helpers',TFIX='20261227092000_call_title_person_fix',LFIX='20261227093000_ledger_commitment_fix';
+  const H='20261228010000_call_title_helpers',TFIX='20261228020000_call_title_person_fix',LFIX='20261228030000_ledger_commitment_fix';
   const D2={};for(const stem of [H,TFIX,LFIX])D2[stem]=Object.fromEntries(await Promise.all(['precheck.sql','postcheck.sql','snapshot.sql','rollback.sql','summary.md'].map(async k=>[k.split('.')[0],await read('docs/'+stem+'.'+k)])));
   const M2={};for(const stem of [H,TFIX,LFIX])M2[stem]=await read(MIG+stem+'.sql');
   const titleCount=await read('docs/ops/call-title-person-count.sql'),ledgerCount=await read('docs/ops/ledger-commitment-fix-count.sql');
-  const counts=async sql=>Object.fromEntries((await pool.query(sql)).rows.map(r=>[r.item,r.value]));
+  // 건수 SQL은 숫자만 낸다: 읽기 전용으로 돌고, 줄마다 정해 둔 영어 이름표와 숫자 하나뿐(제목·이름·요지·id가 결과에 없다).
+  const counts=async sql=>{const c=await pool.connect();let rows;try{await c.query('begin read only');rows=(await c.query(sql)).rows;}finally{await c.query('rollback').catch(()=>{});c.release();}
+   for(const r of rows){assert.deepEqual(Object.keys(r),['item','value']);assert.match(r.value,/^\d+$/,r.item);assert.match(r.item,/^[\x20-\x7e]+$/);assert.ok(sql.includes("'"+r.item+"'"),'이름표는 SQL에 적힌 글 그대로');}
+   return Object.fromEntries(rows.map(r=>[r.item,r.value]));};
 
   // 가짜 통화: c1 틀린 이름+직책(근거 연락처) / c2 같은 모양(근거 분석 본문) / c3 사용자가 상대를 고침 / c4 사용자가 제목을 고침 / c5 이미 맞음 / p1 개인 통화함(근거 텔레그램)
   const CALLS=[
@@ -176,6 +181,16 @@ test('통화 제목·원장 약속 한 번 바로잡기 DB: 글자 함수 = 서�
    const ap=await run(TFIX,'apply','9975');assert.equal(ap.ok,true,ap.summary);await allYes(D2[TFIX].postcheck);assert.equal((await run(TFIX,'apply','9976')).ok,false);
    assert.deepEqual(await titles(),{...before,1:'가상노조 · 박가상 국장 · 일정 협의',3:'예시지부 · 이가상 · 회의 건',9:'박가상 · 안부'});
    assert.equal((await counts(titleCount))['would change: trusted (the migration fixes these)'],'0');
+   // 되돌리기: 실행 번호를 안 바꾸면 전체 취소, 적용 직전 사본(ops_backup)의 옛 제목으로. 그사이 업무 통화로 옮겨 새로 채운 제목은 그대로.
+   const after=await titles();
+   await assert.rejects(pool.query(D2[TFIX].rollback),/does not exist/);await pool.query('rollback');assert.deepEqual(await titles(),after);
+   await pool.query("update public.app_feed_items set title='새로 채운 제목',moved_at=now(),refilled_at=now() where id=$1",[uid(101)]);
+   await pool.query(D2[TFIX].rollback.replaceAll('<run_id>','9975'));
+   assert.deepEqual(await titles(),{...before,1:'새로 채운 제목'});
+   await pool.query('update public.app_feed_items set title=$2,moved_at=null,refilled_at=null where id=$1',[uid(101),before[1]]);
+   await allYes(D2[TFIX].precheck);assert.equal((await counts(titleCount))['would change: trusted (the migration fixes these)'],'3');
+   // 되돌린 뒤 다시 적용해도 같은 결과(뒤 단계는 맞춘 제목 위에서 돈다).
+   const ap2=await run(TFIX,'apply','9981');assert.equal(ap2.ok,true,ap2.summary);assert.deepEqual(await titles(),after);
    assert.equal((await one("select count(*)::int n from public.app_feed_items where raw_text is not null or points<>'[\"가상 요점\"]'")).n,0,'원문·요점은 그대로');
   });
 
@@ -245,6 +260,24 @@ test('통화 제목·원장 약속 한 번 바로잡기 DB: 글자 함수 = 서�
    await assert.rejects(undo(runId,stranger));
    const out=await undo(runId);assert.equal(out.status,'undone');assert.equal(out.records_restored,2);assert.equal(out.records_retired,1);assert.equal(out.sources_unlinked,1);
    for(const k of Object.keys(f)){const r=await recId(f[k].id);assert.equal(r.validity,f[k].validity,k);assert.equal(r.superseded_by,null,k);}
+  });
+
+  await t.test('바로잡은 뒤 사용자가 [지킴]으로 닫은 약속은 짝 rollback이 되살리지 않는다(닫지 않은 것만 되돌림)',async()=>{
+   await freshDay();
+   const mk=async(title,record,source)=>{assert.equal((await go([commit({title,record,source})])).ok,true,title);return made(title);};
+   const pair=async(title,n)=>{const a=await mk(title,{counterparty:'가상회사'},src('work',n));await pool.query("update public.app_ledger_records set created_at=created_at-interval '1 hour' where id=$1",[a.id]);return[a,await mk(title+'.',{counterparty:'가상 회사'},src('work',n+1))];};
+   const x=await mk('닫을 통화 약속',{counterparty:'김가상 위원장'},callSrc(1)),[a1,a2]=await pair('닫을 겹친 약속',31),[k1,k2]=await pair('안 닫을 겹친 약속',33);
+   // 앞 시험은 주인의 실행 되돌리기로 풀어 기록 1행이 남아 있다 → 다시 적용하려고 그 줄만 지운다.
+   await pool.query("delete from supabase_migrations.schema_migrations where version='20261228030000'");
+   const ap=await run(LFIX,'apply','9982');assert.equal(ap.ok,true,ap.summary);
+   const nx=(await recId(x.id)).superseded_by;assert.equal((await recId(a1.id)).superseded_by,a2.id);assert.equal((await recId(k1.id)).superseded_by,k2.id);
+   for(const id of [nx,a2.id])assert.equal((await call('public.app_ledger_commitment_close($1,$2)',[id,'fulfilled'])).ok,true);
+   const repLines=await lines(a2.id);
+   await pool.query(D2[LFIX].rollback);
+   for(const [old,rep] of [[x.id,nx],[a1.id,a2.id]]){const r=await recId(old);assert.equal(r.validity,'superseded');assert.equal(r.superseded_by,rep);assert.equal((await recId((await recId(rep)).superseded_by)).commitment_status,'fulfilled');}
+   assert.deepEqual(await lines(a2.id),repLines,'닫힌 약속의 근거 줄은 떼지 않는다');
+   const k=await recId(k1.id);assert.equal(k.validity,k1.validity);assert.equal(k.superseded_by,null);assert.deepEqual((await lines(k2.id)).map(l=>l.location),['web2:work:'+uid(34)]);
+   assert.equal((await one("select count(*)::int n from public.app_ledger_records where commitment_status='waiting' and superseded_by is null and validity in ('current','needs_check') and title like '닫을 %'")).n,0,'닫은 약속이 다시 기다림으로 나오지 않는다');
   });
 
   await t.test('글자 함수 치우기(rollback): 함수 일곱과 기록 1행만 지운다',async()=>{

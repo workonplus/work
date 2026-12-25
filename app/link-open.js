@@ -205,6 +205,8 @@ function unsaved(only = null) {
 // 밑줄·메모 메뉴: act 'link' = 고르기 창, 'ties' = 그 글과 '연결' 줄만 있는 기록 창.
 async function openTies({act, me, title, name, text, place, newNote = null}, trigger) {
   if (act === 'link') return void await (await import('./link-line.js')).openLinkPickerFor(trigger, {me, title, newNote});
+  // 연결 모아 보기(설계 5-1): 같은 기록 창에 종류별 묶음. 이미 기록 창이 떠 있으면 그 위에 한 겹(뒤로 한 번 = 그 기록).
+  if (act === 'gather') return void await openWindow(RECORD_SHEET, async () => openRecordSheet({row: {raw_text: '', summary: null}, title: '연결 모아 보기', meta: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 80), trigger, history: true, gather: {...me, title}}), trigger);
   openRecordSheet({row: {raw_text: String(text || ''), summary: null}, title: name, meta: place || '', trigger, history: true, tie: {...me, title}});
 }
 export async function openLinkTarget(row, from = {}) {
@@ -242,7 +244,7 @@ export async function openLinkTarget(row, from = {}) {
     await null;
     if (part && !id) { notify('이 기록은 아직 여기서 열 수 없어요', {record: false}); return; }
     // 저장한 글·News·텔레그램: 원문이 없으면 화면을 옮기기 전에 말한다(옮긴 뒤엔 목록만 보인다). 옛 글 id로 그은 밑줄은 공용 글 id로.
-    if (part && ELSEWHERE.includes(home)) {
+    if ((part || type === 'reading') && ELSEWHERE.includes(home)) {
       if (home !== 'reading' && home !== 'telegram') id = await articleIdOf(home, id).catch(() => id) || id;
       const there = await existingTargets(home, [id]);
       if (there && !there.has(id)) { notify('원래 기록이 없어요', {record: false}); return; }
@@ -275,7 +277,8 @@ export async function openLinkTarget(row, from = {}) {
       requestLibraryDocument(id);
       return void await go('library', async () => (await import('./library-memo.js')).openDocumentMemo(id));
     }
-    if (part) {
+    // 저장한 글·연결 기록(요청 4977): 메모 원문 여는 길(memo-open.js) 그대로 — 저장한 글 화면의 그 글, 그 기록이 놓인 조직·사업의 기록 창.
+    if (part || home === 'reading' || home === 'record_link') {
       if (!await leave()) return;
       if (openMemoSource({target_type: home, target_id: id, ...(memo ? {id: memo} : {})}, {back, mark})) return;
       notify('원래 기록이 없어요', {record: false}); back?.();

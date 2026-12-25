@@ -71,6 +71,8 @@ for(const width of [412,1280]){
     await goKey(inRec(page),`highlight:${H1}`);
     await expect(page.locator(`#readingView mark.hl-mark[data-hl-id="${H1}"]`).first()).toBeInViewport();
     await page.waitForTimeout(400);await expect(record(page)).toBeHidden();
+    // 두 칸(오른쪽만 바뀜)에서도 뒤로가기 한 번 = 누르던 창(전에는 기록 칸이 늘지 않아 돌아갈 길이 없었다).
+    if(await page.evaluate(()=>matchMedia('(min-width: 761px)').matches)){await page.goBack();await expect(record(page)).toBeVisible();}
     expect(f.errors).toEqual([]);
   });
 

@@ -407,4 +407,53 @@ class PhotoWordsTest {
         val web = File("../../app/phone-photo-words-line.js").readText()
         for (e in PhotoWordsRules.End.entries) assertTrue(e.code, web.contains("${e.code}:"))
     }
+
+    // ── 서버가 이 계정의 쓰기를 받지 않음(403): 되풀이하지 않고 멈춘다(이슈 5071) ──
+
+    @Test
+    fun serverDenialStopsWithoutRetryOrChain() {
+        val server = FakeServer()
+        val session = signedIn(server)
+        server.postStatus = 403
+        assertEquals(PhotoWordsRules.Sent.Denied, session.sendPhotoWords(sampleRows()))
+        // 거절은 묶음을 쪼개 다시 보내지 않는다(400 거절과 다름): 한 번 보내고 끝.
+        var sends = 0
+        val (sent, dropped) = PhotoWordsRules.sendTolerant(sampleRows()) { sends++; PhotoWordsRules.Sent.Denied }
+        assertEquals(PhotoWordsRules.Sent.Denied, sent)
+        assertEquals(0, dropped)
+        assertEquals(1, sends)
+        val end = PhotoWordsRules.endOf(PhotoWordsRules.Sent.Denied, listOf(1L, 2L), PhotoWordsRules.Progress())
+        assertEquals(PhotoWordsRules.End.Denied, end)
+        // 사진이 남아 있어도 다시 시도·이어 하기가 없다.
+        assertEquals(PhotoWordsRules.Decision(PhotoWordsRules.Verdict.Success, false), PhotoWordsRules.decide(end))
+        // 닮은 사진 쪽이 거절돼도 같다(찾는 말에 남은 것이 있어도 이어 하지 않음).
+        assertEquals(PhotoWordsRules.End.Denied, PhotoLooksRules.combine(PhotoWordsRules.End.Leftover, PhotoWordsRules.End.Denied))
+        assertEquals(PhotoWordsRules.End.Denied, PhotoLooksRules.combine(PhotoWordsRules.End.Denied, PhotoWordsRules.End.Finished))
+        assertEquals(PhotoWordsRules.End.SignedOut, PhotoLooksRules.combine(PhotoWordsRules.End.Denied, PhotoWordsRules.End.SignedOut))
+        // 드라이브 조각 답이 거절이면 '빈 것'(처음부터 다시 계산)으로 보지 않는다.
+        assertEquals(PhotoLooksRules.DriveAnswer.Retry, PhotoLooksRules.driveListAnswer(PhotoWordsRules.Sent.Denied))
+    }
+
+    @Test
+    fun afterDenialTheWorkerRestsInsteadOfAskingAgain() {
+        val day = 24L * 60 * 60 * 1000
+        val at = 1_765_000_000_000L
+        assertFalse(PhotoWordsRules.resting(0L, at))
+        assertTrue(PhotoWordsRules.resting(at, at))
+        assertTrue(PhotoWordsRules.resting(at, at + 6 * day))
+        assertFalse(PhotoWordsRules.resting(at, at + PhotoWordsRules.DENIED_REST_MS))
+        // 폰 시계가 뒤로 갔으면 쉬지 않는다(끝없이 쉬지 않게).
+        assertFalse(PhotoWordsRules.resting(at, at - 1))
+        val src = File("src/main/java/kr/or/kptu/work/PhotoWords.kt").readText()
+        for (t in listOf(
+            "if (PhotoWords.resting(ctx)) return PhotoWordsRules.End.Blocked",
+            "if (end == PhotoWordsRules.End.Denied) WidgetGuard.run { PhotoWords.markDenied(ctx) }",
+            "remove(KEY_DENIED)",
+        )) assertTrue(t, src.contains(t))
+        // 쉬는지 보는 것이 사진 목록 읽기·모델 열기보다 먼저다.
+        assertTrue(src.indexOf("PhotoWords.resting(ctx)") < src.indexOf("PhotoWords.photoIds(ctx) ?: return"))
+        val auth = File("src/main/java/kr/or/kptu/work/WidgetAuth.kt").readText()
+        assertTrue(auth.contains("status == 403 -> PhotoWordsRules.Sent.Denied"))
+        assertTrue(auth.contains("403 -> PhotoWordsRules.Sent.Denied"))
+    }
 }

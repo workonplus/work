@@ -1,3 +1,4 @@
+import { createSlimGate, slimFullReader } from "../_shared/slim-gate.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import {
   AUTO_SYNC_BUDGET_MS, AUTO_SYNC_MAX_PAGES, cleanFolderName, DELTA_SELECT, folderPathOf, GRAPH, GRAPH_BATCH_MAX, GRAPH_BATCH_PHOTOS, graphNextLink, insideFolder,
@@ -118,6 +119,8 @@ export type OneDriveAdmin = {
 };
 export type OneDriveOptions = {
   env?: (name: string) => string | undefined;
+  // 전체 기능 판정 읽기(시험이 바꿔 끼운다). 없으면 admin.rpc("app_workspace_is_full")로 읽고, 못 읽으면 닫힌 쪽.
+  fullApp?: (workspaceId: string) => Promise<unknown>;
   fetch?: typeof fetch;
   now?: () => number;
   log?: (code: string) => void;
@@ -142,6 +145,9 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
   const now = options.now ?? Date.now;
   const log = options.log ?? ((code: string) => console.error(code));
   const takenFixAt = Date.parse(options.takenFixAt ?? TAKEN_FIX_AT);
+  // 이용자 기능 줄이기(이슈 #5071): 그 작업공간이 전체 기능(full_app)인가. 기본은 서버 허용 표를 서버 키로 읽는다(app_workspace_is_full, 읽기만).
+  // deno-lint-ignore no-explicit-any
+  const fullApp = options.fullApp ?? ((workspaceId: string) => slimFullReader(admin as any, workspaceId)());
   // 찍은 시각 규칙(graph.ts cameraClockToUtc)을 고치기 전에 다 받은 색인인가. 그렇다면 한 번 처음부터 다시 받는다.
   const needsTakenRefix = (done: string | null | undefined) => !!done && Date.parse(done) < takenFixAt;
 
@@ -2112,6 +2118,8 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
     return json({ done, failed, ...(retryAfter ? { retry_after: retryAfter } : {}) });
   }
 
+  // actions 표 밖에서 바로 가르는 동작(아래 if 줄). 문(slim-gate)이 이 이름들도 표에서 찾는다 — 시험이 if 줄과 이 묶음을 맞춰 본다.
+  const DIRECT_ACTIONS = new Set(["photo", "photo-urls", "photo-delete", "media-url", "photos-meta-read", "photos-meta-write"]);
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
     try {
@@ -2140,6 +2148,13 @@ export function createOneDriveHandler(admin: OneDriveAdmin, options: OneDriveOpt
       }
       if (!body || typeof body !== "object" || Array.isArray(body)) throw new Fail(400, "json_invalid");
       const action = body.action;
+      // 이용자 기능 줄이기(이슈 #5071): 원드라이브·사진 기록에 쓰는 동작(지우기·옮기기·폴더·휴지통 되살리기/비우기·찍은 정보 쓰기)은 전체 기능 작업공간만.
+      // 연결·읽기(하루 기록의 그날 사진, 보드에 사진 넣기)는 그대로 — 판정을 읽지도 않는다. 동작 표는 _shared/slim-gate.mjs 한 곳.
+      // 모르는 동작은 아래에서 전처럼 400. 아는 동작은 원드라이브·색인에 닿기 전에 거절하고, 판정을 못 읽으면 닫힌 쪽(403).
+      if (typeof action === "string" && (DIRECT_ACTIONS.has(action) || Object.hasOwn(actions, action))) {
+        const gate = createSlimGate("onedrive-photos", () => fullApp(member.workspace_id));
+        if (!(await gate.ok(action))) throw new Fail(403, "feature_off");
+      }
       if (action === "photo") return await photo(member.workspace_id, body);
       if (action === "photo-urls") return await photoUrls(member.workspace_id, body);
       if (action === "photo-delete") return await photoDelete(member.workspace_id, body);

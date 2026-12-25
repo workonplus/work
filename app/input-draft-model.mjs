@@ -22,6 +22,7 @@ const ANSWERS = new Set(['saved', 'stale', 'closed', 'other', 'full', 'too_big']
 // 보내기 전에 멈춘 것(글 검사·로그인 없음)은 status도 이 code도 없다.
 export function saveOutcome(error) {
   const status = Number(error?.status) || 0;
+  if (error?.unknown) return 'unknown'; // 공용 '한 번만 만들기'(create-once.mjs)가 이미 '들어갔는지 모름'으로 가린 것
   return status >= 500 || [408, 425, 429].includes(status) || (!status && ['timeout', 'network_error', 'aborted'].includes(error?.code)) ? 'unknown' : 'refused';
 }
 export const bytesOf = value => new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value)).length;

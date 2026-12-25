@@ -3,8 +3,12 @@
 // ① 합칠 식물의 사진 연결·메모·빈 칸·빈 정보를 이 식물에 더함 → ② 기록 줄을 이 식물에 복사(줄의 노트 칸은 서버가 못 바꾸게 막혀 있어 '옮기기' = 복사 + 옛 줄 휴지통)
 // → ③ 옛 줄 휴지통, 합칠 식물에 남은 줄이 없는지 다시 읽음 → ④ 합칠 식물 휴지통. ①②는 더하기뿐이다.
 // 되돌리기·실패는 모두 putBack 하나: 옛 줄을 되살린 뒤 다시 읽어 '합칠 식물에 보이는 것이 확인된 줄'의 복사본만 치운다. 확인하지 못한 줄은 복사본을 남긴다(겹칠 수는 있어도 사라지지 않음).
+// 이어 하기(요청 4989번 ①): 복사를 시작하기 전에 이 식물에 표시(metadata.plant_join = {from, after})를 적어 둔다. after = 그때 이 식물에 있던 기록 줄 가운데 가장 늦게 만든 때(서버 시각).
+// 창이 닫히거나 끊겨서 복사본이 이 식물에 남은 채로 같은 식물을 다시 합치면, 표시 뒤에 생긴 줄 가운데 내용이 같은 것을 '이미 옮긴 줄'로 보고 다시 더하지 않는다(같은 기록이 두 번 보이지 않게).
+// 표시는 합치기가 끝나면 지운다. 되돌리지 못해 복사본이 남은 동안에는 남겨 둔다(다음에 이어 하게).
 // 서버 길은 기존 것만(노트 칸 수정·기록 줄 더하기·휴지통).
 import {readNoteDoc, saveNoteProps, setNotePlant} from './basket-data.js';
+import {stampDoc} from './note-doc.mjs';
 import {listNoteTimeline, addNoteTimeline, trashNoteTimeline, restoreNoteTimeline} from './note-timeline-data.js';
 import {trashSubnotes} from './basket-record-delete.js';
 import {notify} from './small-notice.js';
@@ -44,10 +48,28 @@ export async function joinMemo(keep, from) {
   return {doc, raw_text: toPlain(doc)};
 }
 
+// 이어 하기 표시. mark = 이번에 적을 표시, 이미 같은 식물로 적힌 표시가 있으면 그것(앞서 끊긴 합치기)을 그대로 쓴다.
+const JOIN_MARK = 'plant_join';
+const stamp = r => String(r?.created_at || '');
+export function joinMark(keep, fromId, had) {
+  const old = keep?.metadata?.[JOIN_MARK];
+  if (old && typeof old === 'object' && old.from === fromId && typeof old.after === 'string') return {mark: old, resumed: true};
+  return {mark: {from: fromId, after: (had || []).map(stamp).sort().at(-1) || ''}, resumed: false};
+}
+/** 앞서 끊긴 합치기가 이 식물에 남긴 복사본 찾기: 표시 뒤에 생긴 줄 가운데 합칠 식물의 줄과 내용이 같은 것을 하나씩 짝짓는다. 돌려줌 = Map(옛 줄 id → 이 식물의 줄). */
+export function earlierCopies(rows, had, mark) {
+  const free = (had || []).filter(x => stamp(x) > mark.after), out = new Map();
+  for (const r of rows) {
+    const at = free.findIndex(x => same(bodyOf(x), bodyOf(r)));
+    if (at >= 0) out.set(r.id, free.splice(at, 1)[0]);
+  }
+  return out;
+}
+
 // 사진 연결·메모를 읽은 판 그대로일 때만 한 번에 저장한다.
 async function saveKeep(row, body, rt) {
   const saved = await rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(row.id)}&updated_at=eq.${encodeURIComponent(row.updated_at)}&select=id,updated_at,attachments,props,metadata`,
-    {method: 'PATCH', prefer: 'return=representation', body: {...body, updated_at: new Date().toISOString()}, singleFlight: false});
+    {method: 'PATCH', prefer: 'return=representation', body: {...body, ...(body.doc ? {doc: stampDoc(body.doc)} : {}), updated_at: new Date().toISOString()}, singleFlight: false}); // 본문을 보낼 때는 블록 세대 표시
   if (!Array.isArray(saved) || saved.length !== 1) throw Object.assign(new Error('note_changed'), {code: 'note_changed'});
   return saved[0];
 }
@@ -80,18 +102,22 @@ export async function joinPlants({keep, from, skip = [], keepName, fromName, rt,
   try { [rows, had, nowKeep, nowFrom] = await Promise.all([listNoteTimeline(from.id, rt), listNoteTimeline(keep.id, rt), readNoteDoc(keep.id, rt), readNoteDoc(from.id, rt)]); }
   catch { return fail('식물을 읽지 못했어요. 다시 시도해 주세요.'); }
   if (!nowKeep || !nowFrom || rows === null || had === null) return fail('식물을 찾지 못했어요.');
-  // ① 모으기(더하기만)
-  const plan = joinFill(nowKeep, nowFrom, skip);
+  // ① 모으기(더하기만) + 이어 하기 표시. gathered = 되돌려도 이 식물에 남는 것(되돌릴 때 알린다).
+  const plan = joinFill(nowKeep, nowFrom, skip), {mark, resumed} = joinMark(nowKeep, from.id, had), gathered = [];
+  let row = nowKeep;
   try {
-    let row = nowKeep;
     const memo = await joinMemo(nowKeep, nowFrom);
-    if (plan.added || memo) { row = {...row, ...await saveKeep(row, {...(plan.added ? {attachments: plan.attachments} : {}), ...(plan.metadata ? {metadata: plan.metadata} : {}), ...(memo || {})}, rt)}; onKeep(row); }
-    if (plan.props && !same(plan.props, row.props)) { row = {...row, ...await saveNoteProps(keep.id, {props: plan.props, version: row.updated_at}, rt)}; onKeep(row); }
-    if (joinInfo(readInfo(nowKeep), readInfo(nowFrom))) { row = {...row, metadata: (await setNotePlant(nowKeep, cur => joinInfo(readInfo({metadata: {plant: cur}}), readInfo(nowFrom)), rt)).metadata}; onKeep(row); }
+    const metadata = {...(nowKeep.metadata || {}), ...(plan.metadata || {}), [JOIN_MARK]: mark};
+    if (plan.added || memo || !resumed) { row = {...row, ...await saveKeep(row, {...(plan.added ? {attachments: plan.attachments} : {}), metadata, ...(memo || {})}, rt)}; onKeep(row); }
+    if (plan.added) gathered.push('사진 연결'); if (memo) gathered.push('메모');
+    if (plan.props && !same(plan.props, row.props)) { row = {...row, ...await saveNoteProps(keep.id, {props: plan.props, version: row.updated_at}, rt)}; onKeep(row); gathered.push('채운 칸'); }
+    if (joinInfo(readInfo(nowKeep), readInfo(nowFrom))) { row = {...row, metadata: (await setNotePlant(nowKeep, cur => joinInfo(readInfo({metadata: {plant: cur}}), readInfo(nowFrom)), rt)).metadata}; onKeep(row); gathered.push('채운 정보'); }
   } catch (e) { return fail(e?.code === 'note_changed' ? '식물이 그사이 바뀌었어요. 다시 열어 주세요.' : '사진과 칸을 모으지 못했어요. 다시 시도해 주세요.'); }
   // ② 복사
   const copies = [], old = [...rows].sort((a, b) => (a.day === b.day ? String(a.created_at || '').localeCompare(String(b.created_at || '')) : a.day.localeCompare(b.day)));
+  const earlier = resumed ? earlierCopies(old, had, mark) : new Map(); // 앞서 끊긴 합치기가 이미 옮겨 둔 줄은 다시 더하지 않는다
   for (const r of old) {
+    if (earlier.has(r.id)) { copies.push({src: r, copy: earlier.get(r.id)}); continue; }
     try { copies.push({src: r, copy: await addNoteTimeline(keep.id, bodyOf(r), rt)}); }
     catch { // 더해졌는데 답만 못 받은 줄이 있으면 그것도 함께 치운다(옛 줄은 아직 그대로다)
       const known = new Set([...had, ...copies.map(c => c.copy)].map(x => x.id)), stray = (await liveRows(keep.id, rt) || []).find(x => !known.has(x.id) && same(bodyOf(x), bodyOf(r)));
@@ -106,15 +132,24 @@ export async function joinPlants({keep, from, skip = [], keepName, fromName, rt,
   const isLive = async () => { try { return !!await readNoteDoc(from.id, rt); } catch { return null; } }; // null = 모름
   const done = `${keepName}에 합쳤어요. 기록 ${copies.length}개를 옮기고 합친 식물은 휴지통으로 옮겼어요.`;
   // 되돌리기: 합친 식물이 정말 되살아났을 때만 기록을 돌려보낸다(휴지통에 있는 식물로 보내면 안 보인다).
-  const undo = async () => { const kept = await isLive() ? await putBack(copies, from.id, rt) : copies.length; onDone(); if (kept) notify(`기록 ${kept}개는 ${keepName}에 남아 있어요.`, {error: true, record: false}); };
+  // 되돌려도 이 식물에 모아 둔 사진 연결·메모·채운 칸은 그대로다(더하기만 했고, 어느 것이 합친 식물에서 왔는지 따로 적어 두지 않는다) → 한 줄로 알린다(요청 4989번 ②).
+  const stays = gathered.join('·');
+  const undo = async () => {
+    const kept = await isLive() ? await putBack(copies, from.id, rt) : copies.length; onDone();
+    const text = [kept ? `기록 ${kept}개는 ${keepName}에 남아 있어요.` : '', stays ? `${keepName}에 모아 둔 것(${stays})은 그대로 있어요.` : ''].filter(Boolean).join(' ');
+    if (text) notify(text, {error: !!kept, record: false});
+  };
+  // 이어 하기 표시 지우기(끝났을 때만). 못 지워도 합치기는 끝난 것이다 — 남은 표시는 같은 식물을 다시 합칠 때만 읽힌다.
+  const unmark = async () => { try { const now = await readNoteDoc(keep.id, rt); if (now?.metadata?.[JOIN_MARK]) { const {[JOIN_MARK]: _, ...rest} = now.metadata; onKeep({...now, ...await saveKeep(now, {metadata: rest}, rt)}); } } catch { /* 그대로 둔다 */ } };
   const result = await trashSubnotes([from.id], {rt, text: () => done, onRestored: undo}).catch(() => ({status: 'failed'}));
   if (result.status === 'stale') return {ok: false}; // 로그인이 바뀜: 기록은 이 식물에 그대로
   if (result.status !== 'deleted') {
     const live = await isLive();
-    if (live === false) notify(done, {record: false}); // 휴지통으로 갔는데 답만 못 받음
+    if (live === false) { await unmark(); notify(done, {record: false}); } // 휴지통으로 갔는데 답만 못 받음
     else if (live) { const kept = await putBack(copies, from.id, rt); onDone(); return fail(kept ? `합치지 못했어요. 기록 ${kept}개는 ${keepName}에 남아 있어요.` : '합친 식물을 휴지통으로 옮기지 못했어요. 기록은 그대로 두었어요.'); }
     else { onDone(); return fail(`${fromName} 상태를 확인하지 못했어요. 기록은 모두 ${keepName}에 있어요.`); }
   }
+  if (result.status === 'deleted') await unmark();
   onDone();
   return {ok: true, moved: copies.length};
 }

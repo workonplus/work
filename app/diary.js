@@ -1,4 +1,5 @@
 import {cameraButtonHtml} from './input-line.mjs'; // CAMPOS: 하루 기록 쓰기 위 사진 단추도 공용 카메라 아이콘 단추
+import {fullApp} from './my-features.js';
 import {createAnchoredMenu} from './anchored-menu.js';
 import {waitInlineHtml, emptyHtml} from './wait-state.js';
 // JOURNAL-일기 1차: the [일기] side of the schedule tab (?view=diary). This module is the only renderer of #diaryRoot:
@@ -21,7 +22,7 @@ import {openPhotoStrip, closePhotoStrip, photoStripOpen, photoStripNote, photoSt
 import {deleteNoteOriginal, offerUndoNotice} from './basket-record-delete.js';
 import {notify as notifySmall, askConfirm} from './small-notice.js';
 import {odStatusCached, odTakeWarmMonth, odDelete, odPhotos, odPhotoElement, coverElement, odPrefetchMonth, clearOdPhotoCache, forgetOdPhoto, odKeepReconcile, odStartPrefetch, odStopPrefetch, odKeepCount, odKeepClear, odKeepForOwner,
-  odErrorText, odMediaUrl, odSync, odSyncDelay, odFolderTree, readStars, addStar, removeStar, starKey, dayItems, takenLabel, takeOdReturn} from './diary-onedrive.js';
+  odErrorText, odMediaUrl, odSync, odSyncDelay, odFolderTree, readStars, saveStars, starKey, dayItems, takenLabel, takeOdReturn} from './diary-onedrive.js';
 // ED③ 일기: the day's text is the new editor (ed-editor.js) inside this panel; the read view draws its saved form (ed-render). The photos,
 // their comments, the calendar and the swipe stay as they were. Letters (raw_text) are still saved with it for every other reader.
 import {renderDoc} from './ed-render.mjs';
@@ -52,6 +53,9 @@ import {phoneLocationParts} from './photo-location-model.mjs';
 import {registerScreenFind, refreshScreenFind} from './screen-find.js';
 import {watchDraft} from './input-draft.js'; // INPUT-쓰던글임시저장(요청 5020번)
 import {textMark, oneLine} from './input-draft-model.mjs';
+// DAY-타임라인(요청 4520번): 그날 상세의 [글｜그날 줄] 탭 중 '그날 줄' 칸(diary-day-lines.js — 읽기·그리기·원래 화면 열기).
+import {createDayLines} from './diary-day-lines.js';
+import {featuresNow, myFeaturesOrNull} from './my-features.js';
 
 (() => {
 if (window.KPTUDiary) return;
@@ -96,6 +100,36 @@ let edit = null, editLayer = null;
 const monthKey = () => `${cursor.year}-${cursor.month}`;
 // 날짜 글자가 아닌 값(모양이 틀린 행)은 어느 달에도 맞지 않게 한다(목록·달력이 오류로 멈추지 않게).
 const monthOf = day => { const [y, m] = String(day ?? '').split('-').map(Number); return `${y}-${m - 1}`; };
+// HAB-보기 A①(요청 4184, 고른 안 docs/design/approved/repeat-carry.md): 고른 날의 글 위에 그날 습관 한 줄('습관 · 걷기 3,200보 · 약 ✕').
+// 읽어서 그리기만 한다(일기 글에 쓰지 않음 — 원본은 습관 기록 하나). 습관은 운영자 기능 'life'가 있는 작업공간만이라 그때만 읽는다.
+// 달을 읽을 때 그 달 습관 기록도 함께 읽어 두고(화면 메모리), 날짜를 누르면 글과 함께 한 번에 그린다. 보일 것이 없으면 줄도 자리도 없다.
+// 습관 답이 아직이면 사진 칸 아래(줄·글·단추)를 잠깐 비워 두었다가 함께 보인다(글이 먼저 보였다가 줄에 밀려 내려가지 않게). HABIT_WAIT_MS를 넘기면 줄 없이 글을 보이고, 뒤늦은 답은 다음에 그릴 때 쓴다.
+const HABIT_WAIT_MS = 4000;
+let habitMonth = {key:'', data:null, wait:false};
+function loadHabits() {
+  const key = `${owner}|${monthKey()}`, had = habitMonth.key === key ? habitMonth.data : null, read = habitMonth = {key, data:had, wait:!had};
+  const from = seoulDateKey(seoulDate(cursor.year, cursor.month)), to = seoulDateKey(seoulDate(cursor.year, cursor.month + 1, 0));
+  const got = Promise.all([import('./my-features.js'), import('./repeat-data.js'), import('./repeat-day-model.mjs')]).then(async ([f, d, m]) => {
+    if (!(await f.hasFeature(rt, 'life'))) return;
+    const [rep, entries] = await Promise.all([d.readRepeat({from, to}, rt), d.readEntries({from, to, kinds:['sets', 'distance', 'meal', 'drink', 'steps'], look:true}, rt)]);
+    if (rep.ok) read.data = {m, tracks: rep.tracks, checks: rep.checks, entries};
+  }).catch(() => {}); // 못 읽으면 줄 없이 둔다(하루 기록은 그대로)
+  void Promise.race([got, new Promise(done => setTimeout(done, HABIT_WAIT_MS))]).then(() => {
+    if (habitMonth !== read) return;
+    read.wait = false;
+    if (!selected || monthOf(selected) !== monthKey()) return;
+    const slot = detail.querySelector('[data-diary-habit]');
+    if (slot) { const text = habitLine(selected); if (slot.textContent !== text) slot.textContent = text; slot.hidden = !text; }
+    for (const el of detail.querySelectorAll('[data-diary-habit-wait]')) { el.hidden = false; el.removeAttribute('data-diary-habit-wait'); }
+  });
+}
+const habitWaiting = day => habitMonth.wait && habitMonth.key === `${owner}|${monthOf(day)}`;
+function habitLine(day) {
+  const h = habitMonth.data;
+  if (!h || habitMonth.key !== `${owner}|${monthOf(day)}`) return '';
+  return h.m.steadyLine(h.m.steadyItems(h.tracks, h.checks, h.entries, day, todayKey()));
+}
+const habitSlotHtml = day => { const text = habitLine(day); return `<p class="diary-habit" data-diary-habit${text ? '' : ' hidden'}>${esc(text)}</p>`; };
 const current = run => run === epoch && owner === ownerScope(rt);
 // JOURNAL-일기목록: 지금 보기('calendar' | 'list'). 이번 접속에서 고른 값(chosenView)이 먼저, 없으면 서버 기억, 없으면 달력.
 // DB 적용 전에는 서버가 diary_view를 거절(400)해 기억만 건너뛰고, 이번 접속 동안은 고른 보기를 메모리로 유지한다.
@@ -210,6 +244,7 @@ function renderList() {
 // quiet = 연 화면 유지(PERF-첫로딩, first-load.md 12절): 다 그린 같은 달로 돌아오면 보던 달력·열린 날을 그대로 두고,
 // 뒤에서 이 달 일기를 다시 읽어 바뀐 것이 있을 때만 다시 그린다(기다림 표시 없음). 탭 메모리뿐.
 async function loadMonth({force = false, quiet = false} = {}) {
+  loadHabits();
   if (!force && loadedMonth === monthKey()) { renderMonth(); if (quiet) void refreshMonth(); return; }
   const run = ++epoch, key = monthKey();
   status.innerHTML = waitInlineHtml(); $('[data-diary-retry]').hidden = true;
@@ -275,7 +310,7 @@ days.addEventListener('contextmenu', e => {
   const day = selected;
   requestAnimationFrame(() => { if (selected === day && more.isConnected) window.KPTUContextMenu.openAt(more, x, y); });
 });
-// scroll: 'smooth'(기본, 누른 날 상세가 부드럽게 들어옴) | 'instant'(바로 이어 메뉴를 여는 길 — 지금 바로 스크롤을 끝낸다).
+// scroll: 'smooth'(기본, 누른 날 상세가 부드럽게 들어옴) | 'instant'(바로 이어 메뉴를 여는 길 — 지금 바로 스크롤을 끝낸다) | 'keep'(그날 줄에서 전날·다음 날 — 보던 자리 그대로).
 function selectDay(day, {focus = false, scroll = 'smooth'} = {}) {
   selected = day; source = 'all'; refreshScreenFind(); // 그날 창 = 목록 없음 → 맨 위 찾기 칸 꺼짐
   days.querySelectorAll('[data-diary-day]').forEach(cell => { const on = cell.dataset.diaryDay === day; cell.setAttribute('aria-pressed', String(on)); cell.classList.toggle('ds-day-sel', on); });
@@ -284,7 +319,7 @@ function selectDay(day, {focus = false, scroll = 'smooth'} = {}) {
   dayLayer ||= window.KPTURouter?.layer?.open('diary-day', {close:() => { closeDetail({fromBack:true}); return true; }, reopen:() => selectDay(day)}) || null;
   writePlace();
   if (scroll === 'instant') detail.scrollIntoView({block:'nearest', behavior:'instant'});
-  requestAnimationFrame(() => { if (scroll !== 'instant') detail.scrollIntoView({block:'nearest', behavior:'smooth'}); if (focus) (detail.querySelector('h3') || detail.querySelector('[data-diary-detail-close]'))?.focus(); });
+  requestAnimationFrame(() => { if (scroll === 'smooth') detail.scrollIntoView({block:'nearest', behavior:'smooth'}); if (focus) (detail.querySelector('h3') || detail.querySelector('[data-diary-detail-close]'))?.focus(); });
 }
 // BUG-오늘버튼: [오늘] goes to this month (when needed) and chooses today, opening its detail like a tap on the day.
 // Today already chosen stays as it is. Another month first loads this month, then chooses today if still here.
@@ -321,11 +356,17 @@ function renderDetail() {
   sendWhere(longDay(selected));
   const row = rows.get(selected), text = diaryText(row), hasPhotos = dayItems(selected, row, odShown()).length + phoneShown(selected).length > 0;
   const keep = keepHeadMenu(!!(row || hasPhotos)); detail.hidden = false; list.hidden = true; if (!allHost.hidden) listView.hide(); // keep: 열린 그날 ⋯ 메뉴는 다시 그려도 그대로
-  detail.innerHTML = `<div class="diary-panel-head"><span class="diary-head-ends">${row || hasPhotos ? detailMenuHtml() : ''}<button type="button" class="icon-btn" data-diary-detail-close aria-label="날짜 닫기">×</button></span></div>${row || hasPhotos ? `<div class="diary-photo-bar"><div class="diary-source ds-seg" role="group" aria-label="사진 보기"><button type="button" class="ds-seg-btn" data-diary-source="all" aria-pressed="${source === 'all'}">전체</button><button type="button" class="ds-seg-btn" data-diary-source="star" aria-pressed="${source === 'star'}">별표</button></div>${SIZE_BUTTONS}</div><div data-diary-photos></div>${hasPhotos ? '<div class="diary-ctx-slot" data-diary-context-slot></div>' : ''}` : ''}${row ? `${text ? `<div class="diary-text${diaryHasDoc(row) ? ' is-doc' : ''}" data-diary-text-view>${diaryHasDoc(row) ? '' : esc(text)}</div>` : ''}<div class="diary-actions"><button type="button" class="secondary" data-diary-edit>수정</button><button type="button" class="secondary diary-danger" data-diary-delete>하루 기록 삭제</button></div>` : emptyHtml('하루 기록 없음')}`;
+  const allowed = linesAllowed(), lines = allowed && dayTab === 'lines';
+  if (!allowed) askLinesAllowed();
+  const tabs = !allowed ? '' : `<div class="diary-source diary-day-tabs ds-seg" role="group" aria-label="그날 보기"><button type="button" class="ds-seg-btn" data-diary-tab="text" aria-pressed="${!lines}">글</button><button type="button" class="ds-seg-btn" data-diary-tab="lines" aria-pressed="${lines}">그날 줄</button></div>`;
+  detail.innerHTML = `<div class="diary-panel-head"><span class="diary-head-ends">${row || hasPhotos ? detailMenuHtml() : ''}<button type="button" class="icon-btn" data-diary-detail-close aria-label="날짜 닫기">×</button></span></div>${tabs}${lines ? '<div class="diary-lines-slot" data-diary-lines-slot></div>' : row || hasPhotos ? `<div class="diary-photo-bar"><div class="diary-source ds-seg" role="group" aria-label="사진 보기"><button type="button" class="ds-seg-btn" data-diary-source="all" aria-pressed="${source === 'all'}">전체</button><button type="button" class="ds-seg-btn" data-diary-source="star" aria-pressed="${source === 'star'}">별표</button></div>${SIZE_BUTTONS}</div><div data-diary-photos></div>${hasPhotos ? '<div class="diary-ctx-slot" data-diary-context-slot></div>' : ''}` : ''}${habitSlotHtml(selected)}${row ? `${text ? `<div class="diary-text${diaryHasDoc(row) ? ' is-doc' : ''}" data-diary-text-view>${diaryHasDoc(row) ? '' : esc(text)}</div>` : ''}<div class="diary-actions"><button type="button" class="secondary" data-diary-edit>수정</button><button type="button" class="secondary diary-danger" data-diary-delete>하루 기록 삭제</button></div>` : loadedMonth === monthOf(selected) ? emptyHtml('하루 기록 없음') : ''}`; // 그 달을 아직 못 받았으면 '없음'이라 하지 않는다(받으면 loadMonth가 다시 그림)
+  if (habitWaiting(selected)) for (let el = detail.querySelector('[data-diary-habit]')?.nextElementSibling; el; el = el.nextElementSibling) { el.hidden = true; el.setAttribute('data-diary-habit-wait', ''); }
   keep.put();
   syncDetailTitle();
   fillDetailMenu(row, hasPhotos);
   keep.refocus();
+  // 그날 줄 탭: 사진·글 대신 그날 줄 칸 하나(읽기는 그 칸이 한다). 폰 사진·맥락 읽기는 [글] 탭에서만.
+  if (lines) { diaryGrip?.destroy(); diaryGrip = null; fitGrid = null; dayLines.mount(detail.querySelector('[data-diary-lines-slot]'), selected, rowSign(row)); return; }
   const view = detail.querySelector('[data-diary-text-view]');
   // S67-20 본문 사진: 글 안 사진은 노트와 같은 길(fillPhotos — 그 일기 첨부의 본인 전용 사진 보기)로 글 안에만 그린다.
   if (view && diaryHasDoc(row)) { view.replaceChildren(renderDoc(row.doc, null, {videos: true})); fillPhotos(view, row, {rt}); paintDiaryWaits(); }
@@ -341,6 +382,31 @@ function renderDetail() {
 // 크게 보기 캡션은 찍은 시각과 일정·회의 시간을 맞춘 한 줄(photoContextLine). 맥락은 보여 주기만 하고 일기 글에 쓰지 않는다.
 let dayContext = {key:'', p:null, entries:[]}, contextOpen = '';
 let diaryGrip = null; // NOTE-글폭: 일기 읽기 글 줄 손잡이(renderDetail)
+// DAY-타임라인(요청 4520번, 고른 안 A①): 그날 상세의 [글｜그날 줄] 탭. 고른 탭은 이 접속 동안 기억한다(다른 화면에 다녀와도 그대로).
+// '그날 줄' 칸은 한 요소(dayLines.host)를 옮겨 붙인다 — 달·사진이 늦게 와 상세를 다시 그려도 줄은 다시 그리지 않는다.
+let dayTab = 'text';
+// 운영자 작업공간 전용(이슈 5071번, docs/design/slim-users.md): 서버 기능 답(app_my_features)에 'full_app'이 있을 때만 탭을 만든다.
+// 답이 없거나 아직 모르면 만들지 않는다(가리기가 아니라 탭·읽기 자체가 없다 — 그날 줄 읽기 함수도 부르지 않는다).
+const linesAllowed = () => { const got = featuresNow(rt); return Array.isArray(got) && got.includes('full_app'); };
+const askLinesAllowed = () => { const mine = owner; void myFeaturesOrNull(rt).then(() => { if (mine === owner && selected && !edit && linesAllowed() && !detail.querySelector('[data-diary-tab]')) renderDetail(); }); };
+const dayLines = createDayLines({rt, owner:() => owner, today:() => todayKey(), showText:() => setDayTab('text'), moveDay:step => moveDay(step), note:text => diaryStatus(text)});
+function setDayTab(tab) {
+  if (dayTab === tab || !selected || (tab === 'lines' && !linesAllowed())) return;
+  dayTab = tab; renderDetail();
+  detail.querySelector(`[data-diary-tab="${tab}"]`)?.focus({preventScroll:true});
+}
+// 전날·다음 날(그날 줄 칸의 ‹ ›·좌우 밀기·← →). 달이 바뀌면 그 달을 읽는다(그날 상세는 닫지 않는다). 오늘 뒤로는 가지 않는다.
+function moveDay(step) {
+  if (!selected || edit) return;
+  const day = seoulDateKey(addSeoulDays(selected, step));
+  if (day > todayKey()) return;
+  const [y, m] = day.split('-').map(Number);
+  const cross = y !== cursor.year || m - 1 !== cursor.month;
+  if (cross) cursor = {year:y, month:m - 1};
+  selectDay(day, {scroll:'keep'});
+  if (cross) void loadMonth();
+}
+const rowSign = row => (row ? `${row.id}|${row.updated_at}` : '');
 function paintContext(slot, day) {
   if (!slot || !day) return;
   const key = `${owner}|${day}`;
@@ -366,10 +432,10 @@ function paintContext(slot, day) {
 }
 // 달력에서 일정이 바뀌면(kptu:calendar-changed) 열린 날의 맥락을 다시 읽는다(diary-context.js forgetEvents로 주 단위 일정 기억을 비운다).
 window.addEventListener('kptu:calendar-changed', () => {
-  if (!dayContext.p) return;
+  if (!dayContext.p) { import('./diary-context.js').then(m => { m.forgetEvents(); dayLines.forget(); }).catch(() => {}); return; }
   dayContext = {key:'', p:null, entries:[]};
   import('./diary-context.js').then(m => {
-    m.forgetEvents();
+    m.forgetEvents(); dayLines.forget();
     const slot = selected && detail.querySelector('[data-diary-context-slot]');
     if (slot) paintContext(slot, selected);
   }).catch(() => {});
@@ -507,17 +573,19 @@ async function toggleStar(item) {
   if (starsState !== 'ready') { viewerNote(starNote()); return; }
   const k = starKey(item.source, item.key);
   if (starBusy.has(k)) return;
-  const was = starSet.has(k), scope = owner;
+  const scope = owner;
   starBusy.add(k);
-  if (was) starSet.delete(k); else starSet.add(k);
-  paintStars();
-  try {
-    if (was) await removeStar(item, rt); else await addStar({source:item.source, key:item.key, day:item.day}, rt);
-    viewerNote('');
-  } catch {
-    if (scope === owner) { if (was) starSet.add(k); else starSet.delete(k); paintStars(); viewerNote('별표를 저장하지 못했어요. 다시 눌러 주세요.'); }
-  } finally { starBusy.delete(k); }
+  const saved = await saveStars({set:starSet, targets:[item], on:!starSet.has(k), rt, paint:paintStars});
+  starBusy.delete(k);
+  if (scope === owner) viewerNote(saved ? '' : '별표를 저장하지 못했어요. 다시 눌러 주세요.');
 }
+// 다른 화면(돌아보기)에서 바꾼 별표를 이미 읽어 둔 이 달 별표에도 맞춘다.
+window.addEventListener('kptu:stars-changed', event => {
+  const {targets, on, set} = event.detail;
+  if (set === starSet) return;
+  for (const t of targets) if (on) starSet.add(starKey(t.source, t.key)); else starSet.delete(starKey(t.source, t.key));
+  paintStars();
+});
 const viewerNote = text => photoStripNote(text);
 
 // Full-screen photo view (OD-크게보기 2026-10-28): 공용 부품 photo-strip.js(사진 메뉴와 같은 것). 이 화면은 목록·별표·지우기 상태만 넘긴다.
@@ -553,7 +621,8 @@ function openViewer(index) {
     // PHOTO-전체화면확대: 원드라이브 사진은 확대할 때 원본 해상도(받기 주소, 메모리에만). 직접 올린 사진은 큰 그림 그대로 확대.
     hires:shown => { const item = viewSrc(shown); return item.kind === 'od' && !item.video ? odMediaUrl(rt, item.id, 'download').then(r => r.url) : item.kind === 'phone' && !item.video ? Promise.resolve(phone.mediaUrl(item) || null) : null; },
     isStarred, toggleStar,
-    deletable:item => ({ok:item.kind === 'od' && od.canDelete, title:item.kind === 'od' ? (od.canDelete ? '원드라이브 휴지통으로' : '삭제하려면 원드라이브를 다시 연결해 주세요') : item.kind === 'phone' ? '폰 사진은 사진 메뉴에서 삭제해요' : '직접 올린 사진은 하루 기록 [수정]에서 빼요'}),
+    // 이용자 기능 줄이기(이슈 5071): 줄인 계정에서 그날 사진은 보기만 — 지우기 단추를 그리지 않는다.
+    deletable:item => !fullApp(rt) ? {ok:false, none:true, title:''} : ({ok:item.kind === 'od' && od.canDelete, title:item.kind === 'od' ? (od.canDelete ? '원드라이브 휴지통으로' : '삭제하려면 원드라이브를 다시 연결해 주세요') : item.kind === 'phone' ? '폰 사진은 사진 메뉴에서 삭제해요' : '직접 올린 사진은 하루 기록 [수정]에서 빼요'}),
     take:item => { const t = takeFromMonth(item); if (t) { renderMonth(); renderPhotos(); } return t; },
     restore:p => { if (putBackMonth(p)) { renderMonth(); if (selected === p.day && !edit) renderPhotos(); } },
     commit:async (p, {keepalive}) => {
@@ -1524,6 +1593,7 @@ root.addEventListener('click', event => {
   // UI-일기손질 ③: the shared [+] writes the chosen day (edits it when it has one), or today when no day is chosen.
   if (button.matches('[data-diary-new]')) return openEditor(selected || todayKey());
   if (button.matches('[data-diary-detail-close]')) return closeDetail();
+  if (button.matches('[data-diary-tab]')) return setDayTab(button.dataset.diaryTab === 'lines' ? 'lines' : 'text');
   if (button.matches('[data-diary-source]')) { source = button.dataset.diarySource; return renderDetail(); }
   if (button.matches('[data-photo-size]')) { if (changeCols(Number(button.dataset.photoSize))) sizeChanged(); return; }
   if (button.matches('[data-diary-more]')) { const key = `${selected}|${source}`; moreRows.set(key, (moreRows.get(key) || 0) + MORE_ROWS); fitGrid?.(); return; }
@@ -1581,6 +1651,7 @@ window.addEventListener('kptu:session-changed', () => {
   closeViewer({fromBack:true, restore:false});
   stopOdSync(); odSyncState.done = false; od = {...OD_NONE}; odStatusFlight = null; odMonth = null; odSettings.setOpen(false); odSettings.drop(); odMessage = ''; odFault = false; odShowChosen = null; starSet = new Set(); starsState = 'loading'; clearOdPhotoCache(); renderOdPanel();
   if (edit) { edit.keep?.stop(); releasePending(); dropField(); edit = null; editor.hidden = true; editor.replaceChildren(); cal.hidden = false; $('.diary-head').hidden = false; $('[data-diary-new]').hidden = false; status.hidden = false; }
+  dayLines.reset(); dayTab = 'text';
   editLayer = null; dayLayer = null; selected = null; sendWhere(null); detail.hidden = true; rows = new Map(); loadedMonth = ''; chosenView = null; lastListDay = null; listView.hide(); listView.reset(); renderMonth();
 });
 function enter() {
@@ -1601,7 +1672,8 @@ function enter() {
     const write = takeRequestedWrite(day, rt);
     const [y, m] = day.split('-').map(Number);
     if (y !== cursor.year || m - 1 !== cursor.month) { cursor = {year:y, month:m - 1}; closeDetail(); }
-    loadMonth().then(() => { selectDay(day, {focus:true}); if (write) void openEditor(day, {line:write.line, onSaved:write.onSaved, resume:write.resume || null}); });
+    // 그날 줄에서 다른 화면에 다녀왔으면 그 줄 자리로 간다(그 칸이 맞춘다) — 상세 머리로 끌어올리지 않는다.
+    loadMonth().then(() => { selectDay(day, dayLines.returning(day) ? {scroll:'keep'} : {focus:true}); if (write) void openEditor(day, {line:write.line, onSaved:write.onSaved, resume:write.resume || null}); });
     return;
   }
   writePlace(); loadMonth({quiet:true});

@@ -8,6 +8,7 @@ import './od-thumb-cache.js';
 import {reportLink} from './link-state.js';
 import {ownerScope, diaryPhotos, todayKey, photoElement} from './diary-data.js';
 import {seoulDateKey} from './meeting-time.js';
+import {readPages} from './page-reads.mjs';
 import {placeOf} from './time-photos-model.mjs'; // S48-58: 찍은 곳(lat·lon)은 모양이 맞을 때만 받는다(메모리에서만 씀)
 import {createThumbLoader, retryDelay, ThumbError, VISIBLE, NEAR, IDLE, GATHER_MS} from './od-thumb-loader.js';
 import {holdPhotoBlob, holdPhotoMaker, forgetPhotoBlob, localImageBlob, readyPhotoBlob} from './photo-share.js';
@@ -951,16 +952,17 @@ export function odPhotoElement(item, size, {label = '', rt = window.KPTURuntime,
 // ---- 별표 (app_diary_stars, owner RLS) ----
 export const starKey = (source, key) => `${source}:${key}`;
 // 사진 메뉴 ★ 거르기: 원드라이브 별표 전체(서버 owner RLS 표).
+// 서버는 한 번에 1,000줄까지만 준다 → 1,000줄씩 끝까지 이어 읽는다(잘리면 오래된 별표가 '별표 없음'으로 보여 한꺼번에 지우기의 지킴이 샌다).
+const STAR_PAGE = 1000;
+const readAllStars = (source, rt) => readPages(from => rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.${source}&select=source,item_key,taken_day&order=taken_day.desc,item_key.asc&limit=${STAR_PAGE}&offset=${from}`), {size: STAR_PAGE});
 export async function readOdStars(rt = window.KPTURuntime) {
-  const rows = await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.onedrive&select=source,item_key,taken_day&order=taken_day.desc&limit=10000`);
-  if (!Array.isArray(rows)) throw new Error('stars');
+  const rows = await readAllStars('onedrive', rt);
   return rows.filter(r => r && r.source === 'onedrive' && typeof r.item_key === 'string');
 }
 // PHOTO-출처 ①: 폰 사진 별표(source 'phone', 열쇠 'ms:<번호>'). DB 20261030230000 적용 전에는 읽기가 빈 목록이고 넣기가 400(별표가 저장되지 않음).
 const STAR_SOURCES = ['onedrive', 'upload', 'phone'];
 export async function readPhoneStars(rt = window.KPTURuntime) {
-  const rows = await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.phone&select=source,item_key,taken_day&order=taken_day.desc&limit=10000`);
-  if (!Array.isArray(rows)) throw new Error('stars');
+  const rows = await readAllStars('phone', rt);
   return rows.filter(r => r && r.source === 'phone' && typeof r.item_key === 'string');
 }
 // 일기 그 달 별표: 직접 올린 사진·원드라이브, 그리고 S46-20 ⑥부터 그날 폰 사진('phone', 사진 메뉴와 같은 줄).
@@ -982,6 +984,22 @@ export async function addStar({source, key, day}, rt = window.KPTURuntime) {
 export async function removeStar({source, key}, rt = window.KPTURuntime) {
   if (!STAR_SOURCES.includes(source) || !key) throw new Error('별표를 풀 사진을 확인해 주세요.');
   await rt.api(`/rest/v1/app_diary_stars?workspace_id=eq.${encode(workspace(rt))}&source=eq.${source}&item_key=eq.${encode(key)}`, {method: 'DELETE', prefer: 'return=representation'});
+}
+// 별표 켜기·끄기(하루 기록·돌아보기 크게 보기 공용). targets = [{source, key, day}]. set(starKey 모음)을 먼저 바꾸고 paint()한 뒤 서버에 저장한다.
+// 하나라도 저장하지 못하면 화면과 서버를 누르기 전으로 되돌리고 false. 저장됐으면 'kptu:stars-changed'로 다른 화면이 이미 읽어 둔 별표를 맞춘다.
+export async function saveStars({set, targets, on, rt = window.KPTURuntime, paint = () => {}}) {
+  const todo = targets.filter(t => set.has(starKey(t.source, t.key)) !== on);
+  const mark = value => { for (const t of todo) if (value) set.add(starKey(t.source, t.key)); else set.delete(starKey(t.source, t.key)); paint(); };
+  mark(on);
+  const results = await Promise.allSettled(todo.map(t => (on ? addStar(t, rt) : removeStar(t, rt))));
+  if (results.some(r => r.status !== 'fulfilled')) {
+    await Promise.allSettled(todo.filter((_, i) => results[i].status === 'fulfilled').map(t => (on ? removeStar(t, rt) : addStar(t, rt))));
+    mark(!on);
+    return false;
+  }
+  warm.stars.clear();
+  window.dispatchEvent(new CustomEvent('kptu:stars-changed', {detail:{targets:todo, on, set}}));
+  return true;
 }
 
 // ---- 그날의 사진 목록: 직접 올린 사진 먼저, 그 뒤 원드라이브(찍은 시각 순) ----

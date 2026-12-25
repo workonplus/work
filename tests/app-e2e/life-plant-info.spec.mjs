@@ -105,9 +105,13 @@ for (const edit of [false, true]) test(`채우는 중에 연 줄: ${edit ? '학�
 
 for (const ok of [true, false]) test(`빈 식물 35그루: 채우는 중에 두 번 새로고침해도 하루 10그루까지만 묻는다(${ok ? '채워질 때' : '모두 실패할 때'})`, async ({ page }) => {
   const names = Array.from({ length: 35 }, (_, i) => `가상 식물 ${i + 1}`), tries = s => new Set(marks(s).map(w => w.id)).size;
+  // 하루 상한 확인 조회(요청 4989번 ④): 한 그루마다 다시 묻지 않는다 — 화면을 한 번 열 때 한 번, 남은 자리가 적을 때만 다시.
+  let capReads = 0; page.on('request', r => { if (/app_notes\?/.test(r.url()) && decodeURIComponent(r.url()).includes('tried:metadata')) capReads++; });
   const { errors, s, t } = await open(page, 1280, 900, { folders: garden(), rows: [], notes: names.map((name, i) => note(U(300 + i), name, U(1))), plantInfo: ok ? Object.fromEntries(names.map(n => [n, INFO])) : null });
   for (const n of [3, 6]) { await expect.poll(() => t.asks.length).toBeGreaterThanOrEqual(n); await page.reload(); await expect(view(page).locator('[data-lw-card]')).toHaveCount(35); }
   await expect.poll(() => tries(s)).toBe(10); await page.waitForLoadState('networkidle');
   await page.reload(); await expect(view(page).locator('[data-lw-card]')).toHaveCount(35); await page.waitForLoadState('networkidle');
   expect(tries(s)).toBe(10); expect(t.asks.length).toBeLessThanOrEqual(10); expect(new Set(t.asks.map(a => a.name)).size).toBe(t.asks.length); expect(errors).toEqual([]);
+  // 화면을 네 번 열었다: 열 때마다 한 번 + 남은 자리가 적을 때(2 이하) 다시 확인 몇 번. 예전에는 한 그루마다 읽어 14번을 넘었다.
+  console.log('CAPREADS', capReads); expect(capReads).toBeLessThanOrEqual(9);
 });

@@ -41,7 +41,8 @@ export async function monthKrw(db: DayDb, ws: string, nowMs: number): Promise<nu
 export async function aiMonthStop(db: DayDb, ws: string, nowMs: number): Promise<null | "MONTHLY_LIMIT" | "AI_MONTHLY_CAP" | "USAGE_UNAVAILABLE"> {
   if (await monthKrw(db, ws, nowMs) >= MONTHLY_LIMIT_KRW) return "MONTHLY_LIMIT";
   const cap = await checkAiUserCap(async () => (await db.get(`rpc/app_workspace_ai_month?p_workspace=${encodeURIComponent(ws)}`))[0]);
-  return cap.ok ? null : cap.code === "ai_monthly_cap" ? "AI_MONTHLY_CAP" : "USAGE_UNAVAILABLE";
+  // AI를 끈 작업공간(ai_off, 이슈 #5071)도 한도와 같은 '멈춤'이다(잠깐 못 읽은 것이 아님).
+  return cap.ok ? null : cap.code === "ai_monthly_cap" || cap.code === "ai_off" ? "AI_MONTHLY_CAP" : "USAGE_UNAVAILABLE";
 }
 // 하루 횟수 하나 쓰기: 이미 상한이면 false(아무것도 더하지 않음), 아니면 1 더하고 true.
 export async function takeDaily(db: DayDb, ws: string, field: DayField, limit: number, nowMs: number): Promise<boolean> {

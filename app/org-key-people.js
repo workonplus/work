@@ -12,6 +12,7 @@ import {applyCallEdit, missingTable, kstDay, addDays} from './feed-model.mjs';
 import {readSenders} from './tg-sender-data.js';
 import {readOpenCandidates} from './todo-radar-data.js';
 import {callAiAssist} from './basket-ai-summary.js';
+import {aiOn} from './ai-on.mjs';
 import {openReport} from './report-open.js';
 import {askConfirm, notify} from './small-notice.js';
 import {savedNamesDraft, collectRecords, collectOpen, onlyPerson, dday, shortDay, briefStale, recordTag, PEOPLE_MAX} from './org-key-people-model.mjs';
@@ -95,7 +96,7 @@ async function load(run) {
 // '요즘': 오늘 것이 없거나 주요 인물이 바뀌었으면 서버 AI에 한 번 부탁한다(재료는 서버가 로그인으로 읽음). 실패하면 빈 상태 그대로.
 function askBrief(run) {
   const {rt, orgId, people, brief} = ui, today = kstDay();
-  if (!briefStale(brief, people, today) || briefAsked.has(orgId + ':' + today)) return;
+  if (!aiOn(rt) || !briefStale(brief, people, today) || briefAsked.has(orgId + ':' + today)) return;
   briefAsked.add(orgId + ':' + today);
   void callAiAssist({kind:'org_people_brief', organization_id:orgId}, {rt}).then(async r => {
     if (!r?.ok) return;
@@ -161,6 +162,7 @@ window.addEventListener('kptu:feature-lock-changed', () => { if (ui?.host?.isCon
 const failHtml = key => failed && failed.orgId === ui.orgId && failed.key === key ? '<li class="okp-fail" role="alert">원문을 열지 못했어요.</li>' : '';
 // '요즘' 줄은 늘 보인다. 문장이 없으면 빈 상태 글자. 세부(detail)는 접기.
 function briefHtml() {
+  if (!ui.brief?.brief && !aiOn(ui.rt)) return ''; // AI가 꺼진 계정(이슈 5071): 정리된 문장이 없으면 줄도 없다
   const b = ui.brief, text = b?.brief ? b.brief : '아직 정리된 문장이 없어요.';
   const head = `<span class="okp-brief-k">요즘</span><span class="okp-brief-t${b?.brief ? '' : ' okp-faint'}">${esc(text)}</span>`;
   return b?.detail ? `<details class="okp-brief"><summary>${head}</summary><p class="okp-brief-d">${esc(b.detail)}</p></details>` : `<p class="okp-brief">${head}</p>`;
@@ -310,9 +312,9 @@ function modal() {
     + '<div class="modal-action-footer"><div id="okpStatus" class="status" role="status"></div><button type="button" class="secondary" data-okp-close>취소</button><button type="button" class="primary" data-okp-save>저장</button></div></div>';
   document.body.append(m);
   m.addEventListener('click', e => {
-    if (e.target === m) { closeEditor(); return; }
+    if (e.target === m) { void requestClose(); return; }
     const b = e.target.closest?.('button'); if (!b) return;
-    if ('okpClose' in b.dataset) closeEditor();
+    if ('okpClose' in b.dataset) { if (b.classList.contains('secondary')) closeEditor(); else void requestClose(); } // [취소]는 버리겠다는 뜻이라 묻지 않는다
     else if ('okpSave' in b.dataset) void saveEditor();
   });
   m.addEventListener('keydown', e => {
@@ -329,8 +331,21 @@ function openEditor(person, back) {
   m.querySelector('#okpStatus').textContent = '';
   m.classList.remove('hidden');
   // UI-Esc로창닫기: 공용 창 규칙(accessibility-dialog.js) — Esc = ✕(한글 입력 중이면 닫지 않음). 따로 두던 Esc 처리는 뺐다.
-  window.KPTUA11y?.dialog?.activate?.(m, {trigger:back || document.activeElement, initialFocus:'#okpName', onRequestClose:closeEditor});
+  window.KPTUA11y?.dialog?.activate?.(m, {trigger:back || document.activeElement, initialFocus:'#okpName', onRequestClose:() => void requestClose()});
+  m.kptuBack = () => { if (!nameDirty()) { closeEditor(); return true; } void requestClose(); return false; }; // 뒤로가기(mobile-modal-history.js)
   m.querySelector('#okpName').focus();
+}
+// INPUT-묻지않고버림(앱 점검 02 남은 줄): 이름을 쓰다가 닫으면(✕·취소·바깥·Esc·뒤로가기) 묻는다. 아니오면 창과 쓴 이름이 그대로.
+const nameDirty = () => { const v = document.querySelector('#okpModal:not(.hidden) #okpName')?.value.trim(); return !!ed && !ed.busy && !!v && v !== String(ed.person?.name || '').trim(); };
+let closeAsking = false;
+async function requestClose() {
+  if (closeAsking) return;
+  if (nameDirty()) {
+    const mine = ed; let yes = false; closeAsking = true;
+    try { yes = await askConfirm(document.querySelector('#okpModal [data-okp-save]'), {text:'쓰던 내용을 저장하지 않고 닫을까요?', ok:'닫기', cancel:'계속 쓰기', danger:true}); } finally { closeAsking = false; }
+    if (!yes || ed !== mine) return;
+  }
+  closeEditor();
 }
 function closeEditor() {
   const m = document.getElementById('okpModal'); if (!m || m.classList.contains('hidden')) return;

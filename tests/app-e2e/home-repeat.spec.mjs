@@ -133,6 +133,26 @@ test('412: [›]·꾹 누르기 = 아래 시트, 뒤로가기는 시트만 닫�
   expect(f.errors).toEqual([]);
 });
 
+// 화면이 바쁘면 브라우저는 밀린 타이머보다 손 떼기(입력)를 먼저 처리한다. 500ms 넘게 누른 것은 그때도 꾹 누르기다(누른 시간으로 가린다).
+test('412: 화면이 바쁜 사이 꾹 눌렀다 떼도 시트가 열리고, 짧게 누른 것은 열지 않는다', async ({ page }) => {
+  const f = await boot(page, 412, 915, { tracks: TRACKS });
+  const press = ms => chip(page, '물 마시기').evaluate((el, ms) => {
+    const r = el.getBoundingClientRect(), at = { bubbles: true, cancelable: true, pointerType: 'touch', clientX: r.x + 5, clientY: r.y + 5, button: 0, isPrimary: true };
+    const send = type => el.dispatchEvent(new PointerEvent(type, at));
+    send('pointerdown'); const end = performance.now() + ms; while (performance.now() < end) { /* 화면이 바쁜 동안 */ } send('pointerup');
+  }, ms);
+  await expect(chip(page, '물 마시기')).toBeVisible();
+  await press(100);
+  await page.waitForTimeout(700);
+  await expect(sheetBox(page)).toHaveCount(0);
+  await press(700);
+  await expect(sheetBox(page)).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(sheetBox(page)).toHaveCount(0);
+  expect(writes(f.state)).toHaveLength(0);
+  expect(f.errors).toEqual([]);
+});
+
 test('412: 하나도 없으면 [+ 습관] 하나만 — 만들기(본보기·이름·자주) 뒤 칩이 생긴다', async ({ page }) => {
   const f = await boot(page, 412, 915, { tracks: [] });
   await expect(line(page).locator('[data-repeat-new]')).toHaveText('+ 습관');

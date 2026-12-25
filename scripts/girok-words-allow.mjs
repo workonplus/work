@@ -41,8 +41,6 @@ export const GIROK_ALLOW = Object.freeze([
   { file: 'app/calendar-ref-model.mjs', text: '투쟁', reason: '사용자 일정 제목에서 참고 일정을 고르는 낱말 목록(사용자 글 읽기용, 화면 글자 아님)' },
   { file: 'app/calendar-ref-model.mjs', text: '(조직 캘린더 일정)', reason: '주간 정리 AI에 보내는 자료 줄 머리말(서버·AI로 보내는 글, 화면 글자 아님)' },
   { file: 'app/google-tasks.js', text: '[Google Tasks] 조직 순서표 미등록', reason: '개발자 콘솔 경고(console.warn, 화면 글자 아님)' },
-  { file: 'app/legacy/startup-speed.js', reason: '불러오는 곳 없는 옛 classic script(app 어디서도 쓰지 않음)' },
-  { file: 'app/task-layout.js', reason: '불러오는 곳 없는 옛 파일(view-loader는 task-layout.css만 씀)' },
 
   // ── 묶음 A 끝 ──
 
@@ -60,9 +58,12 @@ export const GIROK_ALLOW = Object.freeze([
   // ── 묶음 C ──
   { file: 'app/org-name-match.mjs', text: '노조', reason: '사용자가 쓴 조직 이름 맞추기(노동조합→노조 줄임 비교), 화면에 안 나옴' },
   { file: 'app/bargaining-cases.js', reason: "서버 허용 표 기능 'bargaining'을 켠 작업공간에만 그리는 칸·창(켜지지 않으면 칸·창·메뉴가 없고 교섭 표도 읽지 않음 — 2026-12-14 사용자 결정 ①, 요청 4399번)" },
+  { file: 'app/forget-bargain-model.mjs', reason: "잊지 말기 '넣을까요?' 묶음의 글자 — 서버 허용 표 기능 'bargaining'을 켠 작업공간에서 후보 줄이 있을 때만 그려짐(꺼지면 표를 읽지도 묶음을 그리지도 않음, 요청 4411번 ③)" },
   { file: 'app/bargaining-model.mjs', reason: "교섭 건 칸·창(서버 허용 표 'bargaining' 켠 작업공간만)의 이름표·값 목록 — 다른 화면은 이 모듈을 부르지 않음" },
   { file: 'app/bargaining-report.js', reason: "조직 관리 ⋯ [교섭 현황 표] 창 — 서버 허용 표 기능 'bargaining'을 켠 작업공간에만 메뉴 줄이 생김(꺼지면 메뉴·창 없음, 요청 4399번 ⑥)" },
   { file: 'app/bargaining-report-model.mjs', reason: "교섭 현황 표 칸 이름·파일 이름 — [교섭 현황 표] 창(기능 'bargaining' 켠 작업공간만)만 이 모듈을 부름" },
+  { file: 'app/agreement-library.js', reason: "조직 관리 ⋯ [합의서 모음] 창 — 서버 허용 표 기능 'bargaining'을 켠 작업공간에만 메뉴 줄이 생김(꺼지면 메뉴·창 없음, 교섭 현황 표와 같은 자리)" },
+  { file: 'app/agreement-model.mjs', reason: "합의서 모음 창의 주제 이름표·종류 값 목록(조항 표에 저장되는 값) — [합의서 모음] 창(기능 'bargaining' 켠 작업공간만)만 이 모듈을 부름" },
   { file: 'app/org-dispute-stage-model.mjs', reason: '겸용: 처음 열 때 DB에 넣는 기본 단계 이름(이후 사용자 글). 노조 전용 구조라 기록+에서 끌지 명진 결정 필요' },
 
   // ── 묶음 C 끝 ──

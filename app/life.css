@@ -1,5 +1,5 @@
 /* [생활] 화면 틀(습관·옷장·식물). 습관 카드 모양은 journal.css(홈 습관 시트와 같은 한 벌). 글자 크기·간격은 --ds-* 토큰만. */
-#appView :is(#habitsView,#wardrobeView,#plantsView){ box-sizing:border-box; min-width:0; min-height:70dvh; } /* 빈 칸도 어디서나 좌우로 밀 수 있게 화면을 채운다 */
+#appView :is(#habitsView,#wardrobeView,#plantsView,#mindView,#occasionsView){ box-sizing:border-box; min-width:0; min-height:70dvh; } /* 빈 칸도 어디서나 좌우로 밀 수 있게 화면을 채운다 */
 #appView #habitsView .life-body{ padding:0 0 var(--ds-bar-touch); }
 
 /* LIFE-L2 생활 › 옷장(life-wardrobe.js, 확정 docs/design/approved/{life-tab,wardrobe}.md): 종류 칩 한 줄 + [＋ 새 옷] + 그림 칸(폰 3열·PC 6열, 정사각형 자리 고정), 한 벌은 폰 = 목록 자리, PC = 오른쪽 칸.

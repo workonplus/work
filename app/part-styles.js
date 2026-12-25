@@ -28,8 +28,9 @@ export const PART_STYLES = Object.freeze({
   'tree-icons': ['./folder-tree.css'],
   'list-edit': ['./list-edit.css'],
   'google-tasks': ['./google-tasks.css'],
+  // MIND-TAB ③: 어느 화면에서나 열리는 잠깐 멈춤 겹(mind.js)
+  'mind': ['./mind.css'],
   'task-files': ['./google-tasks.css'],
-  'todo-radar': ['./todo-radar.css'],
   'record-window-view': ['./weekly-org-lines.css'],
   'biz-detail-window': ['./weekly-org-lines.css', './biz-summary.css'],
   'weekly-summary-table': ['./biz-summary.css'],
@@ -41,6 +42,7 @@ export const PART_STYLES = Object.freeze({
   'memo-thread': ['./memo-thread.css'],
   'memo-lines': ['./news-mark-rows.css', './memo-thread.css'], // MML1: 메모 모아 보기 줄 = 밑줄 줄 공용 모양 + 메모만의 차이
   'link-line': ['./choice-sheet.css', './link-line.css'],
+  'link-gather': ['./link-line.css'], // 연결 모아 보기(기록 창 안 묶음 — 줄 모양은 연결 줄과 같은 파일)
   'lock-pad': ['./lock.css'],
   'trash-row': ['./trash-row.css'],
   'voice-write': ['./voice-write.css'], // REC-말로남기기: '말로 남기기' 아래 판(홈·위젯·바로가기 어디서 열어도)

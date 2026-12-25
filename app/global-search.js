@@ -17,9 +17,10 @@ import {placeAnchored, clearAnchored, followAnchor} from './anchored-popup.js';
 import {LIFE_VIEWS, lifeFolderMap} from './life-folders.mjs';
 import {requestBasketNote, requestNoteDocOpen, requestTaskOpen, requestLifeOpen} from './basket-note-tasks.js';
 import {requestLibraryDocument, requestLibrarySelection} from './basket-library-send.js';
+import {fullApp} from './my-features.js';
 import {createAnchoredMenu, keepMenus} from './anchored-menu.js';
 import {notify} from './small-notice.js';
-import {openCallSource, openTelegramSource} from './source-open.js';
+import {openCallSource, openNote, openTelegramSource} from './source-open.js';
 // SEC-기능PIN잠금 노트 폴더(S67-14): 잠근 노트 폴더(하위 포함)의 노트 결과는 제목·내용 대신 '잠김'. 판정은 feature-lock.js 한 곳.
 import * as lock from './feature-lock.js';
 import {word} from './brand/brand.mjs';
@@ -391,6 +392,8 @@ async function openView(target) {
     // 뒤로가기 한 번이면 검색을 연 화면 그 자리로 돌아온다.
     if (target.life) { requestLifeOpen(target.life); await r.openFrom(target.view); }
     else if (target.view === 'basket') {
+      // 생활 노트인지 아직 모르면(폴더 자리를 읽기 전에 누름) 여는 곳이 읽고 가른다.
+      if (target.note === 'doc' && !(lifeMap && (!lifeMap.size || noteMeta.get(target.id)))) { await openNote(target.id); if (mine === opening) void revealFound(find.words, {also: find.also, view: router()?.current}); return; }
       if (target.note === 'doc') requestNoteDocOpen(target.id); else requestBasketNote(target.id);
       await r.openFrom('basket');
     } else if (target.view === 'library') { requestLibraryDocument(target.id); await r.openFrom('library'); }
@@ -594,6 +597,7 @@ const docKeys = host => [...(host?.querySelectorAll('[role="option"][data-gs-key
 const isNoteDoc = key => rowsByKey.get(key)?.source === 'note' && rowsByKey.get(key)?.kind === 'note';
 const noteKeys = host => [...(host?.querySelectorAll('[role="option"][data-gs-key^="note:"]') || [])].map(o => o.dataset.gsKey).filter(isNoteDoc);
 const resultsHost = key => document.querySelector(`[role="option"][data-gs-key="${CSS.escape(key)}"]`)?.closest('.gs-panel, #searchView');
+const OPEN_ROW = '<button type="button" data-gs-act="open">열기</button>';
 function gsRowMenu() {
   if (rowMenu) return rowMenu;
   rowMenu = createAnchoredMenu({id: 'gsRowMenu', className: 'lu-more-panel gs-row-menu', label: '검색 결과 메뉴', historyKey: 'kptuSearchRowMenu',
@@ -601,10 +605,11 @@ function gsRowMenu() {
     render: key => {
       const host = resultsHost(key), docs = docKeys(host), notes = noteKeys(host);
       if (isNoteDoc(key)) {
-        return `<button type="button" data-gs-act="note-move">폴더로 옮기기…</button>${notes.length > 1 ? `<button type="button" data-gs-act="note-all">노트 결과 ${notes.length}개 폴더로 옮기기…</button>` : ''}${docs.length ? `<button type="button" data-gs-act="all">업무 자료 결과 ${docs.length}개 모두 선택</button>` : ''}<button type="button" data-gs-act="open">열기</button>`;
+        return `<button type="button" data-gs-act="note-move">폴더로 옮기기…</button>${notes.length > 1 ? `<button type="button" data-gs-act="note-all">노트 결과 ${notes.length}개 폴더로 옮기기…</button>` : ''}${docs.length && fullApp() ? `<button type="button" data-gs-act="all">업무 자료 결과 ${docs.length}개 모두 선택</button>` : ''}${OPEN_ROW}`;
       }
+      if (!fullApp()) return OPEN_ROW; // 이용자 기능 줄이기(이슈 5071): 업무 자료는 보기만
       // 빠짐11: 자료실 자료도 검색 결과 안에서 바로 폴더로(자료실 화면으로 넘어가지 않음) — 이 자료 하나, 또는 자료실 결과 모두.
-      return `<button type="button" data-gs-act="pick">선택</button><button type="button" data-gs-act="doc-move">폴더로 옮기기…</button>${docs.length > 1 ? `<button type="button" data-gs-act="doc-all">업무 자료 결과 ${docs.length}개 폴더로 옮기기…</button><button type="button" data-gs-act="all">업무 자료 결과 ${docs.length}개 모두 선택</button>` : ''}<button type="button" data-gs-act="open">열기</button>`;
+      return `<button type="button" data-gs-act="pick">선택</button><button type="button" data-gs-act="doc-move">폴더로 옮기기…</button>${docs.length > 1 ? `<button type="button" data-gs-act="doc-all">업무 자료 결과 ${docs.length}개 폴더로 옮기기…</button><button type="button" data-gs-act="all">업무 자료 결과 ${docs.length}개 모두 선택</button>` : ''}${OPEN_ROW}`;
     },
     onAction: (button, active) => {
       const act = button.dataset.gsAct, option = active.trigger, item = rowsByKey.get(active.id);

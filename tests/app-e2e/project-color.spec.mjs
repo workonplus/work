@@ -48,7 +48,8 @@ async function fixture(page,width=390){
   return state;
 }
 // Computed dot color must equal the theme token, so light and dark values come from theme-tokens.css only.
-const dotColor=(page,selector)=>page.locator(selector).evaluate(el=>getComputedStyle(el).backgroundColor);
+// 찾기와 읽기를 화면 안에서 한 번에 한다: 따로 하면 그 사이 목록이 다시 그려져 떨어져 나간 점에서 빈 값을 읽는다(#4579).
+const dotColor=(page,selector)=>page.evaluate(selector=>getComputedStyle(document.querySelector(selector)).backgroundColor,selector);
 const tokenColor=(page,name)=>page.evaluate(name=>{const probe=document.createElement('span');probe.style.background=`var(${name})`;document.body.append(probe);const value=getComputedStyle(probe).backgroundColor;probe.remove();return value},name);
 const rowDot=id=>`[data-ps3-project="${id}"] .ps3-color-dot`;
 

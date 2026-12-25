@@ -37,11 +37,12 @@ test('④ 화면 칸 전체의 버튼 기본 모양(#화면 button)이 글 편�
   // NOTE-달력보기(S67-42): 노트 [달력]의 달 넘기기 줄(.rv-cal-head)·날짜 숫자(.rv-table)도 뺀다(모양은 공용 6가지·month-cal.css).
   // QUOTEJUMP PR2(요청 4474): 원래 글 뒤 작은 '↩ 인용' 글자 단추(.ed-qback)도 뺀다(모양은 ed-doc.css 한 곳).
   // NOTE-유튜브보기(S67-04): 글 속 영상 칸(.ed-video)의 ▶도 뺀다(모양은 ed-doc.css 한 곳).
+  // NOTE-기록넣기(요청 4980): 글에 넣은 기록 칸(.ed-embed)의 제목 줄·꺾쇠도 뺀다(모양은 ed-doc.css 한 곳).
   // S69-82: 노트 보드 생각 지도 상자 안·선택한 상자 막대(.nb-node-bar·.nb-text)도 뺀다(모양은 공용 icon-btn·ds-chip·ui-swatch).
   // S71-59 UI-화면메뉴안으로: PC 틀 보기 탭 줄 끝 화면 단추 자리(.screen-line-slot)의 ⋯도 뺀다(맨 위 줄에 있을 때와 같은 공용 icon-btn).
   // MY-주간월간정리: 돌아보기 노트 위·아래 작은 칸(.mr-top·.mr-end)도 뺀다(모양은 공용 icon-btn·row-act·ds-chip).
   // RT1(UI-원문막대A안): 노트 읽기 머리 공용 아이콘 단추(.ds-doc-icon)도 뺀다(모양은 ui-standard.css .ds-doc-icon 한 곳).
-  assert.match(read('basket.css'), /#basketView button:not\(\.ed-editor \*(?:, \.ft-btn)?(?:, \.nbx \*)?(?:, \.nb-node-bar \*, \.nb-text \*(?:, \.nbb-bg \*)?(?:, \.nb-vx \*)?)?(?:, \.up-rows \*)?(?:, \.ds-seg-btn)?(?:, \.ds-doc-icon)?(?:, \.screen-line-slot \*)?(?:, \.ed-video \*)?(?:, \.ed-cal \*)?(?:, \.rv-cal-head \*, \.rv-table \*)?(?:, \.nxt-q)?(?:, \.ed-qback)?(?:, \.hs-btn)?(?:, \.fr-edit)?(?:, \.fr-acts \*)?(?:, \.row-swipe-acts \*)?(?:, \.ds-chip, \.ds-pick)?(?:, \.split-fold-btn)?(?:, \.nw-open)?(?:, \.mr-top \*)?\) \{/ /* PILL-A: 공용 칩·▾ 상자도 뺀다(모양은 UI-버튼6가지 한 곳). MAINFIX110: 공용 칸 접기 단추(split-resize.js 32px)도 */);
+  assert.match(read('basket.css'), /#basketView button:not\(\.ed-editor \*(?:, \.ft-btn)?(?:, \.nbx \*)?(?:, \.nb-node-bar \*, \.nb-text \*(?:, \.nbb-bg \*)?(?:, \.nb-vx \*)?)?(?:, \.up-rows \*)?(?:, \.ds-seg-btn)?(?:, \.ds-doc-icon)?(?:, \.screen-line-slot \*)?(?:, \.ed-video \*)?(?:, \.ed-cal \*)?(?:, \.ed-embed \*)?(?:, \.rv-cal-head \*, \.rv-table \*)?(?:, \.nxt-q)?(?:, \.ed-qback)?(?:, \.hs-btn)?(?:, \.fr-edit)?(?:, \.fr-acts \*)?(?:, \.row-swipe-acts \*)?(?:, \.ds-chip, \.ds-pick)?(?:, \.split-fold-btn)?(?:, \.nw-open)?(?:, \.mr-top \*)?\) \{/ /* PILL-A: 공용 칩·▾ 상자도 뺀다(모양은 UI-버튼6가지 한 곳). MAINFIX110: 공용 칸 접기 단추(split-resize.js 32px)도 */);
 });
 
 test('④ 편집 도구줄은 폰·PC 같은 [· ▾] 한 칸(따로 떨어진 [·][▾] 두 칸 없음)', () => {

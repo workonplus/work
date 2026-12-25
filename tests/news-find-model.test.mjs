@@ -3,7 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {findWords, ilikeAny, sinceIso, mergeFound, findTab, FIND_DAYS, FIND_EMPTY, FIND_SHORT} from '../app/news-find-model.mjs';
 import {tabForItem, titlePending} from '../app/now-model.mjs';
-import {intlSplitOn, splitIntl, intlKeys, INTL_LABEL} from '../app/outside-statements-model.mjs';
+import {readFileSync} from 'node:fs';
+import {rowHtml} from '../app/news-row.mjs';
+import {osSetItems, intlSplitOn, splitIntl, intlKeys, INTL_LABEL} from '../app/outside-statements-model.mjs';
 
 test('찾는 말: 뜻 있는 글자(* % _ \\ ")는 빼고 낱말로, 두 글자부터', () => {
   assert.deepEqual(findWords('  철도  파업 '), ['철도', '파업']);
@@ -57,4 +59,20 @@ test("사회운동 국제 묶음: 카탈로그 묶음 foreign 글만 아래로, 
   assert.equal(intlSplitOn('g:foreign', cat), false);
   assert.equal(intlSplitOn('s:jacobin', cat), false);
   assert.equal(intlSplitOn('s:kctu', cat), true);
+});
+
+// 옛 [메모] 탭 계산 파일과 함께 지운 시험에서, 지금도 쓰는 글 줄·설정 창을 지키던 둘을 옮겼다(앱 점검 08).
+test('글 줄의 메모 첫 줄은 글자 그대로(태그로 풀리지 않음), 없으면 그 칸 없음', () => {
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const base = {key: 'outside:a', openAttr: 'data-nm-open', openId: 'a', title: '제목', src: '단체', color: 'x', tag: '', time: '', read: null};
+  assert.match(rowHtml({...base, memo: '<b>메모</b>'}, esc), /<p class="nw-memo"><span class="nm-k">메모<\/span>&lt;b&gt;메모&lt;\/b&gt;<\/p>/);
+  assert.doesNotMatch(rowHtml(base, esc), /nw-memo/);
+});
+test('관심 주제 후보는 목록 위 줄이 아니라 [수집 설정…] 창 안 한 줄(0개면 없음, MU2-5)', () => {
+  const src = readFileSync(new URL('../app/outside-statements.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /data-now-cand|data-now-interests-open/);
+  assert.match(src, /osSetItems\(interests\.candidates\(\)\)/);
+  assert.match(src, /\$\{it\.cand \? ' data-os-cand' : ''\}/);
+  assert.equal(osSetItems(0).some(it => it.cand), false);
+  assert.deepEqual(osSetItems(1).filter(it => it.cand).map(it => [it.act, it.label]), [['interests', '관심 주제 후보 1']]);
 });

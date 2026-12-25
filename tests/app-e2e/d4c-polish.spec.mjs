@@ -69,7 +69,6 @@ for(const width of [360,1280])test(`modal titles and organization group boxes ${
   await page.locator('[data-google-event="blue-0"]').first().click();await pickerGroups('#soGoogleEditOrgChecks');await title('ciGoogleModal');await page.locator('#ciGoogleClose').click();
   await page.evaluate(()=>window.KPTUGoogleTasks.openEditor());await expect(page.locator('#gtEditLinkBody .aop-row')).toHaveCount(2);await title('gtTaskModal');await page.locator('[data-gt-close]').click();
   await page.evaluate(()=>window.KPTUGoogleTasks.openLinkPicker({project_id:'d4c-project'}));await title('gtPickModal');await page.locator('[data-gt-pick-close]').click();
-  await page.evaluate(async()=>{await import('/app/task-layout.js');window.KPTUTaskLayout.openCreate()});await title('taskModal');await page.locator('[data-close="taskModal"]').click();
   // Entering the screen reloads and redraws the list; read the boxes after that redraw (on a PC the detail opened on the
   // right, ORG-PC좌우, adds its own reads, so the redraw can land later than before).
   await page.evaluate(()=>new Promise(resolve=>{addEventListener('kptu:suborganizations-rendered',()=>resolve(),{once:true});window.KPTURouter.go('team')}));await page.mouse.move(0,0);/* 마지막 클릭 위치가 담당조직 줄 위에 남아 hover 배경이 섞이지 않게 */await groups('#soOrganizationList','.so-group-card','.so-card');

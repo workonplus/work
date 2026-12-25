@@ -1,7 +1,7 @@
 // 옷장 펼친 코디의 자리 계산(요청 4756번, 사용자 확정 12/20 — docs/design/approved/wardrobe-lay/index.html). 가짜 모양만.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {LAY, RULE, carryLay, cleanLay, excess, isSmall, keepIn, layFrom, layIn, layPlaces, measureLay, nextSeed, putLay, sameLay, shapeOfAlpha, turn} from '../app/wardrobe-lay-model.mjs';
+import {LAY, RULE, carryLay, cleanLay, excess, isSmall, keepIn, layDiff, layFrom, layIn, layPlaces, measureLay, mergeLay, nextSeed, putLay, sameLay, shapeOfAlpha, turn} from '../app/wardrobe-lay-model.mjs';
 
 const U = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // 실제 그림처럼 본 모양과 다른 옷 모양들: 반팔·긴팔·카라티·앞이 열린 겉옷·긴 코트·바지·반바지·신발·모자.
@@ -73,4 +73,21 @@ test('저장하지 않은 오늘 코디의 자리: 옷 묶음마다 따로, 새�
 test('그림 알파에서 옷이 있는 자리만의 모양을 뜬다', () => {
   const n = 10, alpha = new Uint8Array(100); for (let y = 2; y < 8; y++) for (let x = 3; x < 6; x++) alpha[y * n + x] = 255; alpha[3 * n + 4] = 0;
   const s = shapeOfAlpha(alpha, n, {x: .3, y: .2, w: .3, h: .6}); assert.deepEqual([s.cols, s.rows, s.bits.reduce((a, b) => a + b, 0)], [3, 6, 17]);
+});
+
+// 요청 4842번: 두 기기에서 같은 코디의 서로 다른 옷을 옮겨도 둘 다 남는다 — 저장할 때 서버의 지금 자리표에 내가 바꾼 것만 합친다.
+test('mergeLay: 서버의 지금 자리표에 내가 옮긴 옷만 합치고, [다시 놓기]는 통째로 내 것', () => {
+  const base = {seed: 4}, shown = {[U(1)]: [20, 30, 0], [U(2)]: [50, 60, 0], [U(3)]: [70, 80, 0]}, z = [U(1), U(2), U(3)];
+  const theirs = {seed: 4, at: {...shown, [U(1)]: [11, 12, 5]}, z}, mine = {seed: 4, at: {...shown, [U(2)]: [44, 45, -8]}, z};
+  // 옛 방식(통째로 덮기)이면 먼저 옮긴 옷(U1)이 제자리로 돌아간다
+  assert.deepEqual(mergeLay(mine, theirs, {ids: [U(2)]}), {seed: 4, at: {[U(1)]: [11, 12, 5], [U(2)]: [44, 45, -8], [U(3)]: [70, 80, 0]}, z});
+  assert.deepEqual(mergeLay(mine, base, {ids: [U(2)]}), mine); assert.deepEqual(mergeLay(mine, null, {ids: [U(2)]}), mine); assert.deepEqual(mergeLay(mine, theirs, null), mine);
+  // 차례만 바꿨으면 자리는 서버 것, 차례는 내 것. 넣어 입기도 바꾼 쪽만
+  const front = {...mine, at: shown, z: [U(3), U(1), U(2)]}; assert.deepEqual(mergeLay(front, {...theirs, tuck: true}, {z: true}), {seed: 4, at: theirs.at, z: front.z, tuck: true});
+  assert.deepEqual(mergeLay({...mine, tuck: true}, theirs, {tuck: true, ids: []}), {...theirs, tuck: true});
+  // 내가 [다시 놓기]: 통째로. 그쪽이 [다시 놓기]: 내가 옮긴 옷만 얹는다
+  assert.deepEqual(mergeLay({seed: 9}, theirs, layDiff(base, {seed: 9})), {seed: 9}); assert.deepEqual(mergeLay(mine, {seed: 9}, {ids: [U(2)]}), {seed: 9, at: {[U(2)]: [44, 45, -8]}, z});
+  // 옮긴 것을 되돌리기(자리표 없는 모양으로): 그 옷 자리만 지운다
+  assert.deepEqual(mergeLay(base, theirs, {ids: [U(1)]}), {seed: 4, at: {[U(2)]: [50, 60, 0], [U(3)]: [70, 80, 0]}, z});
+  assert.deepEqual(layDiff(base, mine), {seed: false, tuck: false, z: true, ids: [U(1), U(2), U(3)]}); assert.deepEqual(layDiff(theirs, {...theirs, at: {...theirs.at, [U(3)]: [1, 80, 0]}, tuck: true}), {seed: false, tuck: true, z: false, ids: [U(3)]});
 });

@@ -66,6 +66,7 @@ if (typeof document !== 'undefined') {
 const zoomed = () => (globalThis.visualViewport?.scale || 1) > 1.05;
 const still = () => !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 const buzz = () => { try { globalThis.navigator?.vibrate?.(12); } catch { /* 진동 없는 기기 */ } };
+import {NEAR_WORD, nearText, nearStep, nearSame, nearSwipe} from './photo-near-model.mjs';
 export const photoStripOpen = () => !!viewer;
 export const photoStripNote = text => viewer?.note(text);
 export const photoStripRefresh = () => viewer?.refresh();
@@ -91,6 +92,7 @@ export const photoStripPlantsChanged = () => viewer?.plantsChanged?.();
 //  (PLANTPICK, 선택) plant(item, 단추): [공유] 메뉴 [식물에 넣기]. plants(item) → [{id, name, open}] | Promise: 정보 칸 '식물' 줄(없으면 줄 없음).
 //   길이 길면 앞을 '…'로 줄이고 '…'를 누르면 전체, 길을 누르면 open()(그 폴더 열기 — 크게 보기는 닫는다). open이 없으면 글자만.
 //  isStarred(item), toggleStar(item): 별표(서버 저장은 부르는 쪽)
+//  (선택) ahead:false = 앞뒤 장을 미리 만들지 않고 보는 장만 받는다(돌아보기). deletable을 안 주면 [지우기] 단추가 없다.
 //  deletable(item) → {ok, title, remain?}, take(item) → token|null(목록에서 빼고 다시 그림), restore(token), commit(token, {keepalive}) → Promise,
 //  errorText(error, act), onError(text): 실패 알림 글. act = 'delete'(지우기) | 'play'(재생) — 글 머리는 동작별(stripFailText, 요청 4246). onClose({starChanged, restore})
 //  (PHOTO-사진메뉴 2차, 선택) play(item) → Promise<주소 | {url, next}>: item.video면 칸 위 ▶를 누를 때 받아 <video>로 재생(주소는 메모리에만, 닫으면 버림).
@@ -108,10 +110,16 @@ const STRIP_ACT_ATTR = Object.freeze({star:'data-diary-star aria-pressed="false"
 const STRIP_MENU_ATTR = Object.freeze({edit:'data-strip-act="edit"', more:'data-strip-act="more"'});
 // PHOTO-폰사진선명빨리(S73-139): 순서는 넘기는 방향을 따른다(photo-viewer-model.mjs stripOrder·stripPrio).
 export const stripPrio = (d, dir = 1) => stripPrioOf(d, dir);
+// PHOTO-더하기 P5 '그 무렵' 줄(요청 4180번 ①-6, 고른 모양 B①): 부르는 화면이 near({rows(item), open(row, item)})를 주면 사진 칸 바로 아래 한 줄.
+// 자리(높이)는 열 때부터 늘 잡아 두고 글만 바꾼다(기록이 늦게 와도 사진이 밀리지 않음). 사진 칸 밖 형제라 사진 넘기기·별표·닫기 손동작과 겹치지 않는다.
+// 줄 위 좌우 밀기·‹ ›·(줄에 초점이 있을 때) ←/→ = 앞뒤 기록, 누르기·Enter = 그 기록으로(크게 보기는 닫는다). 저절로 돌지 않는다.
+const NEAR_HTML = '<div class="diary-viewer-near" data-strip-near><button type="button" class="icon-btn diary-viewer-near-step" data-strip-near-step="-1" aria-label="이전 기록" hidden>‹</button>'
+  + '<button type="button" class="row-act diary-viewer-near-row" data-strip-near-open hidden><span class="diary-viewer-near-word"></span><span class="diary-viewer-near-text" data-strip-near-text></span></button>'
+  + '<span class="diary-viewer-near-count" data-strip-near-count aria-hidden="true"></span><button type="button" class="icon-btn diary-viewer-near-step" data-strip-near-step="1" aria-label="다음 기록" hidden>›</button></div>';
 export function openPhotoStrip(opts) {
   const {host, list, index, title, layerName = 'diary-photo', element, label, when, caption = () => '', info, original, isStarred, toggleStar,
     deletable, take, restore, commit, errorText = (error, act = 'delete') => stripFailText(act), onError, onClose, play = null, download = null, badge = () => '', hires = null,
-    editable = null, edit = null, choose = null, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null} = opts;
+    editable = null, edit = null, choose = null, ahead = true, diary = null, plant = null, plants = null, acts = null, location = null, words = null, findWord = null, wordsEdit = null, suggest = null, near:nearby = null} = opts;
   const first = list();
   if (!first[index] || viewer) return null;
   let items = first.slice(), at = index, noteTimer = null, dir = 1, near = new Set();
@@ -121,7 +129,7 @@ export function openPhotoStrip(opts) {
   const trigger = document.activeElement, box = document.createElement('div');
   box.className = 'diary-viewer'; box.dataset.diaryViewer = '';
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
-  box.innerHTML = `<div class="diary-viewer-bar"><button type="button" class="diary-viewer-close" data-diary-viewer-close aria-label="크게 보기 닫기">✕</button><span class="diary-viewer-count" data-diary-viewer-count aria-live="polite"></span><span class="diary-viewer-when" data-diary-viewer-when></span></div><div class="diary-viewer-stage"><div class="diary-viewer-strip" data-diary-viewer-strip tabindex="0"></div><span class="diary-viewer-starfx" data-strip-starfx aria-hidden="true">★</span><span class="diary-viewer-finger" data-strip-finger aria-hidden="true" hidden></span></div><p class="diary-viewer-hint" data-diary-viewer-hint hidden>${HINT_TEXT}</p><p class="diary-viewer-caption" data-diary-viewer-caption></p><dl class="diary-viewer-info" data-diary-viewer-info hidden></dl><p class="diary-viewer-note" data-diary-viewer-note role="status"><span data-diary-viewer-note-text></span><button type="button" class="diary-viewer-undo" data-diary-undo hidden>되돌리기</button></p><div class="diary-viewer-actions kptu-actbar kptu-actbar-icon" role="group" aria-label="사진 동작">${photoActButtons(barIds, barAttr)}</div>`;
+  box.innerHTML = `<div class="diary-viewer-bar"><button type="button" class="diary-viewer-close" data-diary-viewer-close aria-label="크게 보기 닫기">✕</button><span class="diary-viewer-count" data-diary-viewer-count aria-live="polite"></span><span class="diary-viewer-when" data-diary-viewer-when></span></div><div class="diary-viewer-stage"><div class="diary-viewer-strip" data-diary-viewer-strip tabindex="0"></div><span class="diary-viewer-starfx" data-strip-starfx aria-hidden="true">★</span><span class="diary-viewer-finger" data-strip-finger aria-hidden="true" hidden></span></div>${nearby ? NEAR_HTML : ''}<p class="diary-viewer-hint" data-diary-viewer-hint hidden>${HINT_TEXT}</p><p class="diary-viewer-caption" data-diary-viewer-caption></p><dl class="diary-viewer-info" data-diary-viewer-info hidden></dl><p class="diary-viewer-note" data-diary-viewer-note role="status"><span data-diary-viewer-note-text></span><button type="button" class="diary-viewer-undo" data-diary-undo hidden>되돌리기</button></p><div class="diary-viewer-actions kptu-actbar kptu-actbar-icon" role="group" aria-label="사진 동작">${photoActButtons(barIds, barAttr)}</div>`;
   const strip = box.querySelector('[data-diary-viewer-strip]'), count = box.querySelector('[data-diary-viewer-count]'), captionEl = box.querySelector('[data-diary-viewer-caption]');
   const whenEl = box.querySelector('[data-diary-viewer-when]'), infoEl = box.querySelector('[data-diary-viewer-info]'), infoBtn = box.querySelector('[data-diary-info]');
   const starBtn = box.querySelector('[data-diary-star]'), delBtn = box.querySelector('[data-od-delete]'), undoBtn = box.querySelector('[data-diary-undo]');
@@ -537,7 +545,8 @@ export function openPhotoStrip(opts) {
       const b = actBtn(id); if (!b) continue;
       let a = {hidden:false};
       // S53-7: 못 지우는 사진도 [지우기]를 눌리게 두고(흐리게·aria-disabled) 누르면 이유를 한 줄 보인다 — 폰에서는 title(마우스 올림)이 안 보여 무반응처럼 보였다.
-      if (id === 'delete') { const d = deletable(item); b.title = d.title; b.hidden = false; b.disabled = false; b.setAttribute('aria-disabled', String(!d.ok)); continue; }
+      if (id === 'delete' && !deletable) { b.hidden = true; continue; }
+      if (id === 'delete') { const d = deletable(item); b.title = d.title; b.hidden = !!d.none; b.disabled = false; b.setAttribute('aria-disabled', String(!d.ok)); continue; }
       else if (id === 'edit' && !acts) a = {hidden:!(editable && edit && editable(item))};
       else if (acts && (id === 'edit' || id === 'more')) {
         // [편집 ▾]·[더보기]도 안 항목이 모두 못 쓰는 때 무반응 대신 누르면 한 줄(S53-7).
@@ -546,16 +555,66 @@ export function openPhotoStrip(opts) {
       b.hidden = !!a.hidden; b.disabled = !!a.disabled;
     }
   };
+  const nearEl = box.querySelector('[data-strip-near]');
+  let nearList = [], nearAt = 0, nearDay = null, nearItem = null, nearTouch = null;
+  function paintNear() {
+    if (!nearEl) return;
+    const row = nearList[nearAt] || null, open = nearEl.querySelector('[data-strip-near-open]'), many = nearList.length > 1;
+    open.hidden = !row;
+    nearEl.querySelector('.diary-viewer-near-word').textContent = row ? `${NEAR_WORD} · ` : '';
+    nearEl.querySelector('[data-strip-near-text]').textContent = nearText(row);
+    if (row) open.setAttribute('aria-label', `${NEAR_WORD} ${nearText(row)}${many ? ` (${nearAt + 1}/${nearList.length})` : ''} 열기`);
+    nearEl.querySelector('[data-strip-near-count]').textContent = many ? `${nearAt + 1}/${nearList.length}` : '';
+    for (const b of nearEl.querySelectorAll('[data-strip-near-step]')) { b.hidden = !many; b.disabled = nearStep(nearAt, nearList.length, Number(b.dataset.stripNearStep)) === nearAt; }
+  }
+  // 사진이 바뀌면 그 사진의 첫 기록으로. 같은 날이면 답이 올 때까지 보이던 글을 두고(깜박임 없음), 다른 날이면 글만 비운다(자리는 그대로).
+  function askNear(item) {
+    if (!nearEl || !nearby || nearItem === item) return;
+    nearItem = item;
+    const day = item?.day || null;
+    if (day !== nearDay) { nearDay = day; nearList = []; nearAt = 0; paintNear(); }
+    Promise.resolve().then(() => nearby.rows(item)).then(list => {
+      if (viewer?.box !== box || nearItem !== item) return;
+      const next = Array.isArray(list) ? list : [];
+      if (nearSame(nearList, next) && nearAt === 0) return;
+      nearList = next; nearAt = 0; paintNear();
+    }, () => {});
+  }
+  const stepNear = d => { const next = nearStep(nearAt, nearList.length, d); if (next === nearAt) return; nearAt = next; nearEl.dataset.stripNearDir = d < 0 ? 'back' : 'next'; paintNear(); };
+  const openNear = () => { const row = nearList[nearAt], item = nearItem; if (!row || !nearby?.open) return; closePhotoStrip({restore:false}); void Promise.resolve().then(() => nearby.open(row, item)).catch(() => {}); };
+  if (nearEl) {
+    nearEl.addEventListener('click', event => {
+      event.stopPropagation();
+      const b = event.target.closest('[data-strip-near-step]');
+      if (b) { stepNear(Number(b.dataset.stripNearStep)); return; }
+      if (event.target.closest('[data-strip-near-open]')) { if (nearTouch?.moved) { nearTouch = null; return; } openNear(); }
+    });
+    nearEl.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault(); event.stopPropagation(); stepNear(event.key === 'ArrowRight' ? 1 : -1);
+    });
+    // 줄 안 손가락은 줄이 처리하고 위로 보내지 않는다(크게 보기 밖 탭 밀기·뒤로 밀기로 새지 않게). 위아래는 아무것도 하지 않는다.
+    nearEl.addEventListener('touchstart', event => { event.stopPropagation(); nearTouch = event.touches.length === 1 ? {x:event.touches[0].clientX, y:event.touches[0].clientY, moved:false} : null; }, {passive:true});
+    nearEl.addEventListener('touchmove', event => { event.stopPropagation(); }, {passive:true});
+    nearEl.addEventListener('touchend', event => {
+      event.stopPropagation();
+      const t = nearTouch, p = event.changedTouches[0]; if (!t || !p) return;
+      const d = nearSwipe(p.clientX - t.x, p.clientY - t.y);
+      if (d) { t.moved = true; stepNear(d); setTimeout(() => { if (nearTouch === t) nearTouch = null; }, 400); } else nearTouch = null;
+    }, {passive:true});
+    nearEl.addEventListener('touchcancel', () => { nearTouch = null; }, {passive:true});
+  }
   const show = () => {
     const item = items[at];
     count.textContent = `${at + 1} / ${items.length}`;
     whenEl.textContent = when(item);
     captionEl.textContent = caption(item) || '';
+    askNear(item);
     paintBar();
     // PHOTO-폰사진선명빨리(S73-139): 넘기는 쪽을 먼저 미리 받는다(stripOrder). 가까운 범위(앞뒤 두 장)를 벗어난 칸에는 STRIP_IDLE을 보내
     // 아직 받는 중이면 취소하게 한다(폰 원본 칸이 듣는다, 원드라이브 대기열은 순서를 당기기만 하므로 그대로).
     const nowNear = new Set();
-    for (const step of stripOrder(dir)) {
+    for (const step of ahead ? stripOrder(dir) : [0]) {
       const i = at + step;
       if (!strip.children[i]) continue;
       nowNear.add(i);
@@ -606,6 +665,7 @@ export function openPhotoStrip(opts) {
   function deleteCurrent() {
     const item = items[at];
     const d = item ? deletable(item) : {ok:false, title:''};
+    if (d.none) return; // 지우기가 없는 화면(보기만, 이슈 5071)
     if (!d.ok) { note(d.title, 3000); return; }
     if (choose && choose(item, delBtn, () => plainDelete(item))) return;
     plainDelete(item);

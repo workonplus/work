@@ -13,6 +13,7 @@
 //   (app_drive_settings.root_folder_id, 없으면 내 드라이브 맨 위) 바로 아래 만든다. 표식 폴더가 둘이면 만들지 않고 409.
 // 조각: 그 폴더 안 앱 표식(part)·판·조각 번호로 찾는다. 서버는 조각 머리(PLK1·판·길이·번호 구간)만 확인하고 숫자는 읽지 않는다(model.mjs parsePart).
 // 서버(DB)에는 아무것도 저장하지 않는다. 로그·응답에 파일 id·이름·내용을 싣지 않는다(코드와 숫자만).
+import { createSlimGate } from "../_shared/slim-gate.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
 import {
   BUCKET_KEY, FOLDER_DESCRIPTION, FOLDER_NAME, MARK_FOLDER, MARK_KEY, MARK_PART, MAX_PARTS, MAX_PART_BYTES, VER_KEY,
@@ -25,6 +26,8 @@ export type LooksDeps = {
   ownerWorkspace: (userId: string) => Promise<string | null>;
   driveToken: (workspaceId: string) => Promise<string>; // 연결 없음: Error code 'drive_not_connected' / 만료 'drive_auth_expired'
   appRootId?: (workspaceId: string) => Promise<string | null>;
+  // 이용자 기능 줄이기(이슈 #5071): 그 작업공간이 전체 기능(full_app)인가(서버 허용 표, 서버 키로 읽음). 없거나 못 읽으면 닫힌 쪽.
+  fullApp?: (workspaceId: string) => Promise<unknown>;
   fetch?: typeof fetch;
   log?: (code: string) => void;
 };
@@ -63,7 +66,14 @@ export function createPhotoLooksDriveHandler(deps: LooksDeps) {
     try { return await res.json(); } catch { throw new Fail(502, code); }
   }
 
-  async function who(req: Request): Promise<string> {
+  // 사진 뜻 묶음은 사진 화면 찾기용이라 전체 기능 작업공간만(동작 표는 _shared/slim-gate.mjs). 드라이브에 닿기 전에 거절한다.
+  async function who(req: Request, action: string): Promise<string> {
+    const workspaceId = await caller(req);
+    const gate = createSlimGate("photo-looks-drive", () => deps.fullApp ? deps.fullApp(workspaceId) : Promise.reject(new Error("no_reader")));
+    if (!(await gate.ok(action))) throw new Fail(403, "feature_off");
+    return workspaceId;
+  }
+  async function caller(req: Request): Promise<string> {
     const auth = req.headers.get("Authorization") || "";
     if (!/^Bearer\s+\S+$/i.test(auth)) throw new Fail(401, "UNAUTHORIZED");
     if (!SB || !ANON) throw new Fail(500, "SERVER_CONFIG_MISSING");
@@ -193,11 +203,11 @@ export function createPhotoLooksDriveHandler(deps: LooksDeps) {
         if (!verOk(ver)) throw new Fail(400, "BAD_REQUEST");
         let b: number | null = null;
         if (action === "get") { b = parseBucket(url.searchParams.get("b") ?? ""); if (b === null) throw new Fail(400, "BAD_REQUEST"); }
-        const ws = await who(req);
+        const ws = await who(req, action);
         return action === "list" ? await list(ws, ver!) : await get(ws, ver!, b!);
       }
       if (req.method === "POST" && action === "put") {
-        const ws = await who(req);
+        const ws = await who(req, action);
         const len = Number(req.headers.get("Content-Length") || "0");
         if (len > MAX_BODY) throw new Fail(413, "TOO_LARGE");
         const text = await req.text().catch(() => "");

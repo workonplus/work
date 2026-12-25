@@ -29,6 +29,8 @@ export const PHOTO_ACT_TEXT = Object.freeze({
   // S71-62 PHOTO-설명(사용자 결정 2026-11-26: 설명 하나로 — 태그 칸 없음): 크게 보기 [수정 ▾] '설명', 고르기 [메뉴] '설명 붙이기'(있던 설명 뒤에 더하기).
   desc: '설명',
   descAdd: '설명 붙이기',
+  // PHOTO-더하기 P7(요청 4180번 ①-7): 고른 사진·보고 있는 사진을 사업 보고·조직 기록에(photo-to-record.js). 창이 뜨는 항목이라 끝 '…'(MN4).
+  record: '업무 기록에 넣기…',
   // PHOTO-사람 ③-3: [사람] 한 사람 화면에서 고르면 별표·옮기기 자리에 서는 두 칸(photos.js paintSelect).
   personMove: '다른 사람으로',
   personNot: '이 사람 아님',
@@ -54,7 +56,7 @@ export const diaryDoneText = days => `${(days || []).map(shortDay).join(' · ')}
 
 // 고른 뒤 동작이 끝나면 고르기를 풀지(true) 그대로 둘지(false). 규칙(docs/design-decisions.md PHOTO-보낸뒤선택풀기):
 // 보내기·옮기기·넣기는 성공하면 풀고, 실패하면 고른 것을 그대로 둔다. 별표·받기처럼 그 자리에서 표시만 바뀌거나 기기로 받는 일은 고른 채 둔다.
-export const RELEASE_AFTER = Object.freeze({diary: true, plant: true, move: true, album: true, delete: true, star: false, download: false, share: false});
+export const RELEASE_AFTER = Object.freeze({diary: true, plant: true, record: true, move: true, album: true, delete: true, star: false, download: false, share: false});
 export const releaseAfter = (act, ok) => !!ok && RELEASE_AFTER[act] === true;
 
 // 사진 메뉴별 항목 표(전수, PR 본문 표와 같다). 메뉴 그리는 쪽이 이 순서로 고른다(조건에 맞지 않는 줄은 빠짐).
@@ -63,7 +65,7 @@ export const releaseAfter = (act, ok) => !!ok && RELEASE_AFTER[act] === true;
 //  - selectBar: 여러 장 고르기 아래 줄(photos.js). 폰은 꾹 눌러 고르면 이 줄이 뜬다.
 export const PHOTO_MENUS = Object.freeze({
   viewerShare: Object.freeze(['copy', ...SEND_ROWS, 'download', 'native']),
-  context: Object.freeze(['star', 'share', ...SEND_ROWS, 'info']),
+  context: Object.freeze(['star', 'share', ...SEND_ROWS, 'record', 'info']),
   // PHOTO-아래줄정돈(S49-34, 명진 결정 11/04 12:06 'A안'): 아래 줄은 다섯 칸까지(PHOTO_BAR_MAX). 칸 목록은 아래 두 줄, 칸 안 펼침 항목은 PHOTO_BAR_MENUS.
   // 고르기 줄(selectBar)과 크게 보기 줄(viewBar)이 같은 원칙, 우클릭·꾹 누르기 메뉴(context)는 지금처럼 모두 펼친 목록.
   selectBar: Object.freeze(['star', 'share', 'move', 'delete', 'more']),
@@ -76,11 +78,11 @@ export const PHOTO_BAR_MENUS = Object.freeze({
   viewBar: Object.freeze({
     share: Object.freeze(['copy', ...SEND_ROWS, 'down', 'native']),
     edit: Object.freeze(['edit', 'info', 'desc']),
-    more: Object.freeze(['detail', 'move', 'tag', 'untag', 'restore', 'rename']),
+    more: Object.freeze(['detail', 'record', 'move', 'tag', 'untag', 'restore', 'rename']),
   }),
   selectBar: Object.freeze({
     share: Object.freeze([...SEND_ROWS, 'down', 'native']),
-    more: Object.freeze(['tag', 'untag', 'restore', 'rename', 'info', 'descAdd']),
+    more: Object.freeze(['record', 'tag', 'untag', 'restore', 'rename', 'info', 'descAdd']),
   }),
 });
 // 아래 줄 칸 안 펼침 항목의 글자(아이콘 없이 글자만). 칸 이름과 달리 '무엇을 하는지' 풀어 쓴 이름. 없으면 PHOTO_ACT_TEXT 이름.

@@ -34,8 +34,9 @@ test('쓰기 창: [회의] 칸이고 서버 칸이 있을 때만 보이고 보�
  assert.match(team,/entryRoundRows\.paint\(meeting\);\n  paintAttendeesRow\(\);/,'칸을 바꾸면 다시 칠한다');
 });
 
-test('서버 칸 확인은 장소와 같은 방식: 목록 열에 넣고 읽은 줄로 정해 둔다(쓰기 창을 열 때 따로 묻지 않음), 줄이 없을 때만 묻는다',()=>{
- assert.match(links,/export const attendeesAvailable=\(rt\)=>probe\('attendees','\/rest\/v1\/app_meetings\?select=attendees&limit=1',rt\);/);
+test('서버에 묻지 않는다(앱 점검 10: 20261110231000 적용 확인): 목록 열에 넣고 읽은 줄로 정해 두며, 읽은 줄이 없으면 있음',()=>{
+ assert.match(links,/export const attendeesAvailable=\(rt\)=>answer\('attendees',rt\);/);
+ assert.doesNotMatch(links,/select=attendees&limit=1/);
  assert.match(links,/export const noteAttendeesFromMeetings=\(rows,rt\)=>noteColumnFromRows\('attendees','attendees',rows,rt\);/);
  assert.match(list,/business_area_none,location,attendees,next_plan/);
  assert.match(team,/noteLocationFromMeetings\(meetings\);noteAttendeesFromMeetings\(meetings\);/);

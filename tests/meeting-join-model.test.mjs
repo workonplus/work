@@ -124,7 +124,8 @@ test('잇기 문구 표: 서버 글로 실패 코드를 되찾고(서버 표와 
   assert.doesNotMatch(joinFailText('busy'),/전사/,'녹음 정리 글이 아님');
   assert.match(joinFailText('daily_limit'),/한도/,'요약 한도 등은 공용 실패 글');
   assert.match(joinFailText('__x__'),/보고는 그대로예요/);
-  for(const c of ['report_gone','source_gone','already_joined','no_first_transcript','bad_target','not_found'])assert.equal(joinCanRetry(c),false,c);
+  for(const c of ['report_gone','source_gone','already_joined','no_first_transcript','bad_target','not_found','ai_off'])assert.equal(joinCanRetry(c),false,c);
+  assert.equal(joinFailText('ai_off'),'이 계정에서는 AI 기능을 쓰지 않아요.','AI를 끈 계정(이슈 #5071): [다시]를 권하지 않는다');
   for(const c of ['report_changed','source_changed','draft_failed','interrupted','daily_limit'])assert.equal(joinCanRetry(c),true,c);
   assert.match(undoFailText('report_changed'),/통째로는 되돌릴 수 없어요/);
   assert.match(undoFailText('__x__'),/바뀐 것은 없어요/);

@@ -6,6 +6,8 @@
 // ORGNOW-수정(요청 4608, 설계 3절): 머리 끝 ✎로 문단을 직접 더하기·수정·삭제한다. 내 글은 AI 칸과 따로(now_edited) 저장해 AI가 덮지 않고,
 //   AI가 그 뒤 새로 정리하면 머리 오른쪽에 '새 정리 있음' → 누르면 새 정리와 [그대로]/[바꾸기]. 쓰기는 내 로그인(owner RLS)으로 새 칸 3개만.
 import {callAiAssist} from './basket-ai-summary.js';
+import {aiOn} from './ai-on.mjs';
+import {emptyHtml} from './wait-state.js';
 import {kstDay} from './feed-model.mjs';
 import {word} from './brand/brand.mjs';
 import {chevHtml} from './fold-chevron.mjs'; // 접기 표시는 공용 꺾쇠 하나(UI-접기꺾쇠)
@@ -175,10 +177,11 @@ function paint() {
   if (ui.editing) body = editorHtml();
   else if (mine) body = mineBody(mine);
   else if (saved) body = savedBody() + (ui.phase === 'failed' && ui.showWhy ? `<p class="wd-now-why" data-now-why-text>${esc(whyOf(ui.failCode))}</p>` : '');
+  else if (!aiOn(ui.rt)) body = emptyHtml('없음', {attrs: 'data-now-empty'});
   else if (phase === 'failed') body = '<p class="wd-now-empty wd-now-fixed" data-now-failed>지금은 정리하지 못했어요.</p>';
   else if (facts && facts.complete && !facts.materials) body = '<p class="wd-now-empty wd-now-fixed" data-now-empty>기록이 쌓이면 지금 상태를 정리해 보여 줘요.</p>';
   else body = '<div class="wd-now-skel wd-now-fixed" data-now-skel aria-hidden="true"><i></i><i></i></div>';
-  host.dataset.nowState = ui.editing ? 'editing' : mine ? 'mine' : saved ? 'saved' : phase === 'failed' ? 'failed' : facts && facts.complete && !facts.materials ? 'empty' : 'making';
+  host.dataset.nowState = ui.editing ? 'editing' : mine ? 'mine' : saved ? 'saved' : !aiOn(ui.rt) ? 'empty' : phase === 'failed' ? 'failed' : facts && facts.complete && !facts.materials ? 'empty' : 'making';
   host.innerHTML = word(headHtml() + body);
   host.hidden = false;
   if (ui.editing) {
@@ -202,6 +205,7 @@ async function settle(run) {
 // 지문을 보고 부탁할지 정한다(처음 열 때·기록이 바뀐 뒤 조용해졌을 때 같은 길).
 async function decide(run, facts) {
   ui.facts = facts;
+  if (!aiOn(ui.rt)) { ui.phase = 'idle'; paint(); return; } // AI가 꺼진 계정(이슈 5071): 저장된 글·내 글만 보인다
   const plan = askPlan({saved: ui.saved, key: facts.key, complete: facts.complete, materials: facts.materials, today: ui.today, row: ui.row});
   if (ui.canEdit && plan !== 'none') { await ask(run); return; }
   // 부탁하지 않는 경우: 저장된 문단이 있으면 그대로. 없는데 기록은 있으면(덜 읽음·오늘 횟수 다 씀·읽기용) 실패 한 줄, 기록이 아예 없으면 '기록 없음' 한 줄.

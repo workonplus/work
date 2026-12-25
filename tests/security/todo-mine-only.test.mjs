@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, existsSync} from 'node:fs';
 
 // TODO-내일만(요청함 10/29 16:41): [내 일 아님]·예외 방·쌓인 후보 다시 거르기의 화면 쪽 데이터와 서버 순수 함수. 가짜 ID·가짜 글만 쓴다.
 const mod=await import('../../app/todo-radar-data.js');
@@ -77,7 +77,7 @@ test('server recheck rules: keep me/support_named; group-wide only for listed te
 });
 // HOME-업무일지홈: 홈·업무일지 챙길 것 상자(todo-radar.js mountRadar)는 없앴다 — 후보 목록은 정리함(inbox-todos.js) 하나.
 test('screen: ⋯ menu with [내 일 아님] on the candidate list, shared anchored menu; settings panel saves on the server only',()=>{
-  assert.doesNotMatch(readFileSync('app/todo-radar.js','utf8'),/export function mountRadar/);
+  assert.equal(existsSync('app/todo-radar.js'),false); // 앱 점검 08: 옛 상자 파일째 지움
   for(const f of ['app/inbox-todos.js']){
     const src=readFileSync(f,'utf8');
     assert.match(src,/import \{createAnchoredMenu(, keepMenus)?\} from '\.\/anchored-menu\.js'/,f);

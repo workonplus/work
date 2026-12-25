@@ -61,6 +61,20 @@ test('옷 메모: 고치는 사이 다른 기기에서 그 메모가 바뀌었�
   await expect(memo).toHaveValue('내 메모');await expect(mark(memo)).toBeVisible();expect(row().raw_text).toBe('다른 기기 메모');
   await mark(memo).getByRole('button').click();await answerAsk(page,true);await expect.poll(()=>row().raw_text).toBe('내 메모');await expect(mark(memo)).toHaveCount(0);expect(f.errors).toEqual([]);
 });
+// 긴 메모(300자 넘음)는 주소에 글을 붙여 견줄 수 없어 판(updated_at)만으로 견준다 — 다시 읽은 새 판에 옛 기준 글을 붙이면 묻지 않고 덮는다.
+for(const how of ['저장 실패','물음에 아니오'])test(`옷 긴 메모: ${how} → 다른 기기가 고침 → 목록 다시 읽기 → [다시 시도]는 덮지 않고 묻는다`,async({page})=>{
+  const f=await openLife(page,1280,'#wardrobeView',wardrobeServer,'?view=wardrobe&cloth=all'),row=()=>f.row(U(101)),LONG='긴 메모 '.repeat(80)+'끝',MINE='내 긴 메모 '.repeat(70)+'끝',OTHER='다른 기기 긴 메모 '.repeat(50)+'끝';
+  await f.root.locator(`[data-lw-open="${U(101)}"]`).click();const memo=f.detail.locator('[data-lw-memo]');await expect(f.detail.locator('[data-lw-title]')).toBeVisible();await unfold(f.detail);
+  await memo.fill(LONG);await memo.blur();await expect.poll(()=>row().raw_text).toBe(LONG);
+  if(how==='저장 실패'){f.s.fail.add('patch');await memo.fill(MINE);await memo.blur();await expect(mark(memo)).toContainText('저장 안 됨');Object.assign(row(),{raw_text:OTHER,updated_at:T9})}
+  else{Object.assign(row(),{raw_text:OTHER,updated_at:T9});await memo.fill(MINE);await memo.blur();await answerAsk(page,false);await expect(mark(memo)).toContainText('저장 안 됨')}
+  await page.evaluate(()=>{window.dispatchEvent(new Event('kptu:basket-notes-restored'))});await page.waitForTimeout(700);
+  await expect(memo).toHaveValue(MINE);await expect(mark(memo)).toBeVisible();
+  await mark(memo).getByRole('button').click();expect(await answerAsk(page,false)).toContain('내 글로 저장할까요?');expect(row().raw_text).toBe(OTHER);await expect(memo).toHaveValue(MINE);
+  // 목록을 다시 읽은 뒤 그 칸을 또 고쳐도 묻는다.
+  await memo.fill(MINE+'더');await memo.blur();await answerAsk(page,false);expect(row().raw_text).toBe(OTHER);
+  await mark(memo).getByRole('button').click();await answerAsk(page,true);await expect.poll(()=>row().raw_text).toBe(MINE+'더');await expect(mark(memo)).toHaveCount(0);expect(f.errors).toEqual([]);
+});
 
 // ── 저장하는 중에 닫은 수정 창 ──
 const START='합성 처음 글',MINE='합성 내 글',OTHER='합성 다른 기기 글',org={id:'oa',workspace_id:'w',name:'합성 가 지부',active:true,created_by:'home-test',updated_at:T0};

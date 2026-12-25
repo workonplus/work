@@ -136,9 +136,29 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
     }
     if (p.endsWith('/app_repeat_entries')) {
       if (state.entryFail && m !== 'GET') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"fail"}' }); // 시험이 켜는 저장 실패(요청 #4323)
+      // HLTH-달리기(요청 4321번): 종류 하나를 휴지통 거르기(deleted_at=is.null) 없이 읽으면 휴지통 줄까지 준다(지운 달리기 견주기).
+      // 줄 하나를 id로 다시 읽는 요청(고치기 전 확인)은 종류 칸이 없으므로 아래 길로 간다.
+      if (m === 'GET' && !u.searchParams.has('deleted_at') && u.searchParams.has('kind')) return ok(state.entries.filter(e => live(e.track_id) && e.kind === eq('kind')));
       if (m === 'GET') return ok(state.entries.filter(e => !e.deleted_at && live(e.track_id) && (!eq('id') || e.id === eq('id'))));
       // MEALDAY(요청 #4184): DB 적용 전 서버 흉내 — 끼니 '하루'(slot day)를 표 검사가 거절한다(시험이 켜고 끈다).
       if (state.refuseDay && body?.data?.slot === 'day') return route.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"23514","message":"new row for relation \\"app_repeat_entries\\" violates check constraint \\"app_repeat_entries_data_check\\""}' });
+      // HLTH-걷기(요청 4321번): 걷기 새 날들은 배열 한 요청. 살아 있는 걷기 줄은 하루 하나(서버 20261221090000 부분 고유 색인), 겹치면 모두 거절.
+      if (m === 'POST' && [].concat(body)[0]?.kind === 'steps') {
+        const list = [].concat(body);
+        if (list.some(b => state.entries.some(e => e.track_id === b.track_id && e.day === b.day && e.kind === 'steps' && !e.deleted_at))) return route.fulfill({ status: 409, contentType: 'application/json', body: '{"code":"23505","message":"duplicate key value violates unique constraint \\"app_repeat_entries_steps_day_key\\""}' });
+        const rows = list.map(b => repeatEntry('e' + (++seq), b.track_id, b.day, b.kind, b.data));
+        state.entries.push(...rows);
+        for (const r of rows) if (!state.checks.some(c => c.track_id === r.track_id && c.day === r.day)) state.checks.push({ track_id: r.track_id, day: r.day, num: null, minutes: null, memo: null }); // 서버 트리거
+        return ok(rows, 201);
+      }
+      // HLTH-달리기: 폰에서 온 새 달리기들은 배열 한 요청.
+      if (m === 'POST' && Array.isArray(body)) {
+        const rows = body.map(b => repeatEntry('e' + (++seq), b.track_id, b.day, b.kind, b.data));
+        state.entries.push(...rows);
+        for (const r of rows) if (!state.checks.some(c => c.track_id === r.track_id && c.day === r.day)) state.checks.push({ track_id: r.track_id, day: r.day, num: null, minutes: null, memo: null }); // 서버 트리거
+        return ok(rows, 201);
+      }
+      if (m === 'PATCH' && eq('updated_at') && state.entries.find(e => e.id === eq('id'))?.updated_at !== eq('updated_at')) return ok([]); // 읽은 판이 아니면 고치지 않는다
       if (m === 'POST') {
         const row = repeatEntry('e' + (++seq), body.track_id, body.day, body.kind, body.data, { estimated: body.estimated ?? false, photo: body.photo ?? null });
         state.entries.push(row);

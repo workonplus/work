@@ -5,6 +5,7 @@ import {pressRow} from './helpers/area-org-picker.mjs';
 import {test,expect} from '@playwright/test';
 import {openHome} from './helpers/home-entry.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
+import {answerAsk} from './helpers/small-notice.mjs';
 test.use({hasTouch:true});
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
 const ORG='30000000-0000-4000-8000-0000000000c1',ORG2='30000000-0000-4000-8000-0000000000c2';
@@ -259,4 +260,23 @@ test('통화 1280: 수정한 값 표가 아직 없으면(DB 적용 전) 수정 �
  await view.locator(`[data-cf-row="${W1}"]`).focus();await page.keyboard.press('F2');
  await expect(view.locator('[data-cf-title-input]')).toHaveCount(0);
  expect(f.calls).toEqual([]);
+});
+
+// INPUT-묻지않고버림(앱 점검 02 남은 줄): 핵심내용을 고치다가 폰 뒤로가기·다른 화면으로 가도 묻지 않고 사라지지 않는다. 아니오면 쓴 글이 그대로.
+for(const width of [390,1280])test(`통화 ${width}: 핵심내용을 고치다가 ${width<761?'뒤로가기':'다른 화면으로 가기'} — 묻고, 아니오면 쓴 글이 그대로`,async({page})=>{
+ const f=await fixture(page,{width,ledgerSeen:[W1]});
+ await openCalls(page,width);
+ const view=page.locator('#callsView'),detail=view.locator('#cfDetail'),lines=detail.locator('[data-cf-sum-line]');
+ await openDetail(page,view,W1,width);
+ await tap(page,detail.locator('[data-cf-sum-open]').first(),width);await lines.nth(0).fill('합성 쓰던 핵심내용');
+ const leave=async()=>{if(width<761)await page.goBack();else await clickView(page,'home')};
+ await leave();expect(await answerAsk(page,false)).toContain('저장하지 않고');
+ await expect(view).toBeVisible();await expect(lines.nth(0)).toHaveValue('합성 쓰던 핵심내용');
+ // 나가기를 고르면 떠난다. 쓴 것이 없으면 묻지 않는다.
+ await leave();await answerAsk(page,true);
+ if(width<761)await expect(detail.locator('[data-cf-sum-line]')).toHaveCount(0);else await expect(view).toBeHidden();
+ if(width>=761){await openCalls(page,width);await openDetail(page,view,W1,width)}else await openDetail(page,view,W1,width);
+ await tap(page,detail.locator('[data-cf-sum-open]').first(),width);await expect(lines.nth(0)).toHaveValue('[확정] 다음 주 화요일로 변경');
+ await leave();await expect(page.locator('.kptu-ask')).toHaveCount(0);
+ expect(f.calls).toEqual([]);expect(f.errors).toEqual([]);
 });

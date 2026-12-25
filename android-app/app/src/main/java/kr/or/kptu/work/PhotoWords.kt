@@ -38,6 +38,8 @@ object PhotoWords {
     private const val KEY_PROGRESS = "progress_clip"
     /** 멈춤 기록(요청 #3653): 마지막으로 한 번 돈 끝 모양·시각. 이 폰의 작업 상태일 뿐 사용자 데이터가 아니다. */
     private const val KEY_LAST = "last_run"
+    /** 서버가 이 계정의 쓰기를 거절(403)한 시각. 이 폰의 작업 상태일 뿐 사용자 데이터가 아니다(PhotoWordsRules.resting). */
+    private const val KEY_DENIED = "denied_at"
     const val TAG = "PhotoWords"
 
     /** 이 판에 기능이 있는지(플레이 판은 폰 사진 보기가 없어 사진 권한도 없다). */
@@ -56,7 +58,8 @@ object PhotoWords {
         !prefs(context).contains(KEY_ON) && WidgetHub.session(context.applicationContext).gate.state.quiet
 
     fun setOn(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ON, on).apply()
+        // 스위치를 직접 만지면 거절 뒤 쉬는 것을 푼다(다시 한 번 해 본다).
+        prefs(context).edit().putBoolean(KEY_ON, on).remove(KEY_DENIED).apply()
         sync(context)
     }
 
@@ -71,6 +74,13 @@ object PhotoWords {
     fun saveLast(context: Context, end: PhotoWordsRules.End) {
         if (end == PhotoWordsRules.End.Busy) return
         prefs(context).edit().putString(KEY_LAST, PhotoWordsRules.encodeLast(PhotoWordsRules.Last(end, System.currentTimeMillis()))).apply()
+    }
+
+    /** 서버 거절(403) 뒤 쉬는 중인지. 쉬는 동안은 사진을 훑지도 보내지도 않는다. */
+    fun resting(context: Context): Boolean = PhotoWordsRules.resting(prefs(context).getLong(KEY_DENIED, 0L), System.currentTimeMillis())
+
+    fun markDenied(context: Context) {
+        prefs(context).edit().putLong(KEY_DENIED, System.currentTimeMillis()).apply()
     }
 
     private fun constraints(): Constraints {
@@ -154,6 +164,8 @@ class PhotoWordsWorker(context: Context, params: WorkerParameters) : Worker(cont
             RUNNING.set(false)
         }
         WidgetGuard.run { PhotoWords.saveLast(ctx, end) }
+        // 서버가 거절(403)했으면 그 시각을 적어 두고 쉰다 — 다시 시도·이어 하기 없이 끝난다(decide).
+        if (end == PhotoWordsRules.End.Denied) WidgetGuard.run { PhotoWords.markDenied(ctx) }
         val d = PhotoWordsRules.decide(end)
         if (d.chain) WidgetGuard.run { PhotoWords.continueSoon(ctx) }
         return if (d.verdict == PhotoWordsRules.Verdict.Retry) Result.retry() else Result.success()
@@ -166,6 +178,7 @@ class PhotoWordsWorker(context: Context, params: WorkerParameters) : Worker(cont
     private fun run(ctx: Context): PhotoWordsRules.End {
         if (!PhotoWords.isOn(ctx)) return PhotoWordsRules.End.Blocked
         if (PhotoWords.ready(ctx) != "ok") return PhotoWordsRules.End.Blocked
+        if (PhotoWords.resting(ctx)) return PhotoWordsRules.End.Blocked
         val list = PhotoWords.photoIds(ctx) ?: return PhotoWordsRules.End.ListFailed
         val byId = list.associateBy { it.id }
         val ids = list.map { it.id }

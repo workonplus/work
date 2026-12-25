@@ -1,5 +1,5 @@
--- 숫자만 낸다(제목·이름·내용 없음). 요청 #4723: 20261227092000_call_title_person_fix를 넣기 전에 '제목의 사람이 상대 칸과 달라 바뀔 통화'가 몇 건인지 센다. 넣은 뒤에는 would change가 0이어야 한다.
--- SELECT only. SQL Editor(DB 주인)에서 실행한다 — private 글자 함수(20261227091000_call_title_helpers)를 쓰므로 그 migration을 먼저 넣는다.
+-- 숫자만 낸다(제목·이름·내용 없음). 요청 #4723: 20261228020000_call_title_person_fix를 넣기 전에 '제목의 사람이 상대 칸과 달라 바뀔 통화'가 몇 건인지 센다. 넣은 뒤에는 would change가 0이어야 한다.
+-- SELECT only. SQL Editor(DB 주인)에서 실행한다 — private 글자 함수(20261228010000_call_title_helpers)를 쓰므로 그 migration을 먼저 넣는다.
 -- trusted = migration이 고치는 줄(손으로 고친 상대, 또는 근거가 연락처 이름·텔레그램). other = 근거가 분석 본문·일정·없음(고치지 않음 — 참고 숫자).
 
 with calls as (

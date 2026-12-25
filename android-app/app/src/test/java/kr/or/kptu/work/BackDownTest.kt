@@ -437,4 +437,85 @@ class BackDownTest {
         assertEquals("폰으로 받기가 멈췄어요(3개 남음) · 인터넷이 끊겨 있어요 · 앱을 열면 남은 것부터 이어 받아요",
             BackDownRules.stoppedText(BackDownRules.Run.Stopped(BackDownRules.NETWORK, true, 3, 5)))
     }
+
+    // ── 서버가 계정 전체를 거절(403 feature_off): 남은 파일을 하나씩 물어보지 않는다(이슈 5071) ──
+
+    @Test
+    fun accountRefusalIsToldApartFromOneFileRefusal() {
+        fun body(code: String) = MiniJson.parse("""{"ok":false,"code":"$code"}""")
+        for (code in listOf("feature_off", "feature_required", "forbidden", "FEATURE_OFF")) assertTrue(code, BackUploadRules.accountRefused(403, body(code)))
+        // 파일 하나의 까닭(내 것이 아님·지울 수 없음)이나 다른 상태는 계정 거절이 아니다.
+        for (code in listOf("not_owner", "cannot_delete", "origin_invalid", "")) assertFalse(code, BackUploadRules.accountRefused(403, body(code)))
+        assertFalse(BackUploadRules.accountRefused(500, body("feature_off")))
+        assertFalse(BackUploadRules.accountRefused(403, null as Any?))
+        assertTrue(BackUploadRules.accountRefused(403, """{"error":"feature_off"}"""))
+        assertFalse(BackUploadRules.accountRefused(403, "not json"))
+        assertFalse(BackUploadRules.accountRefused(403, "x".repeat(2001)))
+        assertFalse(BackUploadRules.accountRefused(403, null as String?))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.FORBIDDEN, false, whole = true), BackDownRules.pieceFailed(403, refused = true))
+        assertEquals(BackDownRules.Piece.Failed(BackDownRules.FORBIDDEN, false), BackDownRules.pieceFailed(403))
+        assertEquals(BackDownRules.Trashed.Failed(BackDownRules.FORBIDDEN, false, whole = true), BackDownRules.trashResult(403, body("feature_off"), 2))
+        assertEquals(BackDownRules.Trashed.Failed(BackDownRules.FORBIDDEN, false), BackDownRules.trashResult(403, body("cannot_delete"), 2))
+    }
+
+    @Test
+    fun accountRefusalStopsTheWholeBatchAfterOneAsk() {
+        val s = store()
+        File(root(), "Download").mkdirs()
+        val job = BackDownRules.Job("move", false, (0 until 5).map { item(it, "F$it", 10) })
+        val batch = s.create(job)
+        var asked = 0
+        var trashed = 0
+        val out = BackDownRules.run(
+            s, batch, root(),
+            trash = { _, ids -> trashed++; BackDownRules.Trashed.Ok(ids.size, 0) },
+            fetch = { _, _, _ -> asked++; BackDownRules.pieceFailed(403, refused = true) },
+        )
+        // 한 번 묻고 끝: 다섯 파일 모두 같은 까닭으로 실패, 다시 걸리지 않음(Stopped 아님), 옮기기 원본 휴지통도 묻지 않음.
+        assertEquals(1, asked)
+        assertEquals(0, trashed)
+        assertTrue(out is BackDownRules.Run.Done)
+        out as BackDownRules.Run.Done
+        assertEquals(0, out.done)
+        assertEquals(5, out.failed)
+        assertEquals(BackDownRules.FORBIDDEN, out.first)
+        assertTrue(s.left(batch).isEmpty())
+        // 받다 만 임시 파일이 남지 않는다.
+        assertTrue(File(root(), "Download").list().orEmpty().none { it.startsWith(PhoneFilesRules.TEMP_PREFIX) })
+    }
+
+    @Test
+    fun oneFileRefusalStillMovesOnToTheNextFile() {
+        val s = store()
+        File(root(), "Download").mkdirs()
+        val cloud = Cloud().apply { files["F1"] = bytes(10, 1) }
+        val batch = s.create(BackDownRules.Job("copy", false, listOf(item(0, "F0", 10), item(1, "F1", 10))))
+        var asked = 0
+        val out = BackDownRules.run(s, batch, root(), fetch = { it, a, b -> asked++; if (it.id == "F0") BackDownRules.pieceFailed(403) else cloud.fetch(it, a, b) })
+        out as BackDownRules.Run.Done
+        assertEquals(1, out.done)
+        assertEquals(1, out.failed)
+        assertEquals(2, asked)
+    }
+
+    @Test
+    fun trashRefusalStopsAskingForTheRestOfTheOriginals() {
+        val s = store()
+        File(root(), "Download").mkdirs()
+        val n = BackDownRules.TRASH_CHUNK + 5
+        val cloud = Cloud()
+        for (i in 0 until n) cloud.files["F$i"] = bytes(4, i)
+        val batch = s.create(BackDownRules.Job("move", false, (0 until n).map { item(it, "F$it", 4, name = "가짜$it.bin") }))
+        var trashed = 0
+        val out = BackDownRules.run(
+            s, batch, root(),
+            trash = { _, _ -> trashed++; BackDownRules.Trashed.Failed(BackDownRules.FORBIDDEN, false, whole = true) },
+            fetch = cloud::fetch,
+        )
+        out as BackDownRules.Run.Done
+        assertEquals(n, out.done)
+        // 받기는 다 됐고, 원본 휴지통은 한 번만 묻고 모두 그대로 둔다.
+        assertEquals(1, trashed)
+        assertEquals(n, out.kept)
+    }
 }

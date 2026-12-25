@@ -575,6 +575,9 @@ export function bindMarks(container) {
     }
     const mark = e.target.closest?.('mark.hl-mark');
     if (!mark || !container.contains(mark)) return;
+    // 이슈 4956 ③: 칠한 글이 주소(링크)이면 누름은 링크만 연다 — 밑줄 메뉴와 새 탭이 함께 뜨지 않게. 그 밑줄의 메뉴는 키보드(Enter)·밑줄 목록의 ⋯로 연다.
+    const link = e.target.closest?.('a[href]');
+    if (link && container.contains(link)) return;
     const sel = window.getSelection?.();
     if (sel && !sel.isCollapsed) return; // 글을 고르는 중이면 메뉴를 열지 않는다
     menuSource = null; menuList = false;

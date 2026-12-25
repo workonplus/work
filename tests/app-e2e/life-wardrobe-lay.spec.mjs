@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U, artPng } from './helpers/wardrobe-server.mjs';
 import { fingers, laidIn, reload, spotOf } from './helpers/wardrobe-lay.mjs';
+import { seedOf } from '../../app/wardrobe-lay-model.mjs';
 
 // 옷장 펼친 코디를 손으로 놓기(요청 #4756, 확정 예시 docs/design/approved/wardrobe-lay/index.html): 끌어 옮기기·두 손가락 돌리기(PC는 손잡이)·[다시 놓기]·[앞으로]·[뒤로]가 서버에 남고 새로고침해도 그대로. 가짜 서버·가짜 옷·가짜 그림만.
 const SIZES = [['폰 412', 412, 860, true], ['폴드 720', 720, 860, true], ['PC 1280', 1280, 900, false]], [KNIT, SHIRT, PANTS, COAT, SHOES, CAP] = [101, 102, 103, 106, 107, 110].map(U), LOOK = U(201);
@@ -129,4 +130,28 @@ test('PC: 고르지 않은 옷도 바로 끌리고 Ctrl+Z·Ctrl+Y로 되돌리�
   await drag(page, false, B, SHIRT, dx, dy); const one = await laidIn(B); await drag(page, false, B, PANTS, ...inward(before.find(p => p.id === PANTS))); const two = await laidIn(B); await page.keyboard.press('Control+z'); await expect(notice(page)).toContainText('되돌렸어요: 옷 옮기기'); sameAll(await laidIn(B), one); await page.keyboard.press('Control+z'); await expect.poll(async () => Math.abs((await at(B, SHIRT)).x - before.find(p => p.id === SHIRT).x) < 1).toBe(true); sameAll(await laidIn(B), before); await expect.poll(() => row(LOOK).metadata.wardrobe.lay?.at).toBe(undefined);
   await page.keyboard.press('Control+y'); await expect.poll(() => !!row(LOOK).metadata.wardrobe.lay?.at).toBe(true); sameAll(await laidIn(B), one); expect(two.length).toBe(5); expect(errors).toEqual([]);
   for (const width of [412, 720]) { const phone = await browser.newPage({ hasTouch: true }); await open(phone, width, 860); const help = view(phone).getByText(/두 손가락|옮기기/), head = home(phone).locator('.lo-swap-head'); await expect(head).toBeVisible(); await expect(help).toHaveCount(0); expect(await head.evaluate(el => el.getBoundingClientRect().height - parseFloat(getComputedStyle(el).minHeight))).toBeLessThanOrEqual(1); await openLook(phone); await expect(help).toHaveCount(0); expect(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); await phone.close(); }
+});
+
+// 요청 4842번(#4756 이어서): 재검증에서 나온 둘.
+test('두 기기: 다른 기기에서 먼저 옮긴 옷은 그 자리에 두고, 내가 옮긴 옷만 서버 자리표에 합친다', async ({ page }) => {
+  const srv = await open(page, 1280, 900), { errors } = srv; await openLook(page); const B = board(page), before = await laidIn(B), k = 100 / (await B.locator('.lo-laid').boundingBox()).width, r1 = v => Math.round(v * 10) / 10;
+  const shirt = before.find(p => p.id === SHIRT), coat = before.find(p => p.id === COAT), [sx, sy] = inward(shirt).map(v => v / 2), [dx, dy] = inward(coat), lay = () => srv.row(LOOK).metadata.wardrobe.lay;
+  // 다른 기기: 같은 코디에서 셔츠를 옮겨 먼저 저장했다(이 화면은 아직 모른다).
+  const theirs = { seed: seedOf(LOOK), at: Object.fromEntries(before.map(p => [p.id, [r1(p.x), r1(p.y), r1(p.r)]])), z: before.map(p => p.id) }; theirs.at[SHIRT] = [r1(shirt.x + sx), r1(shirt.y + sy), r1(shirt.r)];
+  const row = srv.row(LOOK); row.metadata = { ...row.metadata, wardrobe: { ...row.metadata.wardrobe, lay: theirs } }; row.updated_at = '2026-12-24T00:00:00.000Z';
+  await drag(page, false, B, COAT, dx, dy);
+  await expect.poll(() => lay()?.at?.[COAT]?.[0]).toBeCloseTo(coat.x + dx * k, 0); expect(lay().at[SHIRT]).toEqual(theirs.at[SHIRT]); expect(Object.keys(lay().at).length).toBe(5);
+  // 저장이 끝나면 이 화면에도 그쪽에서 옮긴 셔츠가 보인다.
+  await expect.poll(async () => Math.abs((await at(B, SHIRT)).x - theirs.at[SHIRT][0])).toBeLessThan(1.2); near(await at(B, COAT), { x: coat.x + dx * k, y: coat.y + dy * k, r: coat.r });
+  await reload(page); await ready(B); near(await at(B, SHIRT), { x: theirs.at[SHIRT][0], y: theirs.at[SHIRT][1], r: shirt.r }); near(await at(B, COAT), { x: coat.x + dx * k, y: coat.y + dy * k, r: coat.r }); expect(errors).toEqual([]);
+});
+
+test.describe('폰: 고른 채 새로고침', () => {
+  test.use({ hasTouch: true });
+  test('옷을 고른 채 새로고침해도 뒤로가기 한 번에 목록으로(남은 고름 한 칸이 헛돌지 않음)', async ({ page }) => {
+    const { errors } = await open(page, 412, 860), layers = () => page.evaluate(() => history.state?.kptuLayers || []); await openLook(page); const B = board(page);
+    await choose(page, true, B, SHIRT); await expect.poll(layers).toContain('wardrobe-outfit-pick');
+    await reload(page); await ready(B); await expect(chosen(B)).toHaveCount(0); await expect.poll(layers).not.toContain('wardrobe-outfit-pick');
+    await page.goBack(); await expect(detail(page)).toBeHidden(); await expect(home(page)).toBeVisible(); expect(errors).toEqual([]);
+  });
 });

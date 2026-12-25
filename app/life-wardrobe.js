@@ -27,7 +27,7 @@ import {saveAsking} from './save-guard.mjs'; // 앱 점검 03: 메모가 그사�
 import {trashSubnotes} from './basket-record-delete.js';
 import {photoElement, dropLoosePhotos, isLoosePhoto, uploadDiaryPhoto, shrinkPhoto, todayKey, ownerScope} from './diary-data.js';
 import {takeLifeOpen} from './basket-note-tasks.js';
-import {quickAct, freshRead, isPending, onStays, paintStay, dropStays, reapplyStays} from './quick-act.js';
+import {quickAct, freshRead, isPending, onStays, stayed, paintStay, dropStays, reapplyStays} from './quick-act.js';
 import {openBottomSheet, closeBottomSheet} from './bottom-sheet.js';
 import {openRowMenu, appMenuPoint} from './row-menu.js';
 import {attachThumbPhotoMenu} from './photo-thumb-menu.js';
@@ -56,7 +56,7 @@ const shirt = `<svg class="lw-act-ico" viewBox="0 0 24 24" aria-hidden="true" fo
 export function mountWardrobe(el, rt = window.KPTURuntime) {
   const S = {phase: 'idle', folders: [], notes: [], kind: null, tab: 'outfit', past: false, reason: null, open: null, asked: null, from: null, month: null, fresh: [], seq: 0, scope: ''};
   const previews = new Map(), photos = new Map(), lastPic = new Map(); // 옷 id → 방금 고른 사진(이번 접속 미리보기) / 'id:파일' → 이미 만든 사진 요소(다시 그려도 깜박이지 않게)
-  const letters = new Map(); // 옷 id → 서버에 들어갔을 수 있는 메모 글들
+  const letters = new Map(); // 옷 id → {seen: 서버에 들어갔을 수 있는 메모 글들, at: 그 글을 읽은 판(목록을 다시 읽기 전의 판 — 없으면 지금 줄의 판)}
   const wantKind = new Map(), dirty = new Map(), lines = new Map();     // 옷 id → 서버에 아직 안 간 칸 열쇠 / 옷 하나의 서버 쓰기 줄(판 확인이 서로 부딪히지 않게 한 번에 하나)
   el.innerHTML = '<div class="lw"><div class="lw-list" data-lw-list></div><div class="lw-detail" data-lw-detail hidden></div></div><input type="file" accept="image/*" hidden data-lw-file>';
   const list = el.querySelector('[data-lw-list]'), detail = el.querySelector('[data-lw-detail]'), filePick = el.querySelector('[data-lw-file]'), frame = el.querySelector('.lw');
@@ -90,7 +90,10 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     try {
       const [got] = await Promise.all([freshRead(() => readWardrobe(rt)), lock.ready()]);
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
-      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; letters.clear(); reapplyStays(ofCloth); S.loaded = seq; // 이번에 새로 읽었다(시트 반영이 본다)
+      // 저장 안 된 메모가 남아 있는 옷은 기준(글·판)을 다시 읽기 전 것으로 둔다 — 새로 받은 판에 옛 기준 글을 붙이면 다른 기기가 고친 메모를 묻지 않고 덮는다.
+      const was = new Map(S.notes.map(n => [n.id, n.updated_at]));
+      for (const [id, l] of [...letters]) { if (stayed(`cloth:${id}:memo`) || isPending(`cloth:${id}:memo`)) l.at ??= was.get(id) ?? null; else letters.delete(id); }
+      S.folders = got.folders; S.notes = got.notes; S.phase = 'ready'; reapplyStays(ofCloth); S.loaded = seq; // 이번에 새로 읽었다(시트 반영이 본다)
     } catch {
       if (seq !== S.seq || scope !== ownerScope(rt)) return;
       if (S.phase !== 'ready') { S.phase = 'fail'; draw(); return; }
@@ -98,7 +101,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     }
     const asked = S.asked || takeLifeOpen(rt), at = router()?.place?.(VIEW) || {}, want = asked || (S.open ? null : [at.cloth, at.outfit].find(v => v && v !== 'all')); S.asked = null;
     if (!asked && !S.open) seat(tabAt(at));
-    if (want && noteOf(want)) { if (asked) S.kind = null; show(want, {focus: !!asked}); return; }
+    if (want && noteOf(want)) { if (asked) S.kind = null; show(want, {focus: !!asked, landed: asked ? 'asked' : 'place'}); return; }
     if (asked) notify('옷을 찾지 못했어요. 휴지통에 있을 수 있어요', {error: true, record: false});
     if (S.from && !noteOf(S.from)) S.from = null;
     if (S.open && !noteOf(S.open)) shut();
@@ -367,11 +370,12 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   // ---------- 열기·닫기 ----------
   let scrollAt = 0;
   // from = 이 옷을 연 코디(뒤로가기 한 번 = 그 코디로). stay = [코디]에서 옷을 열었다 닫으면 다시 [코디].
-  function show(id, {focus = true, from = null, stay = false} = {}) {
+  // landed: 다른 화면에서 이 옷을 바로 열었으면 'asked'(보관함 겹 없음 — 뒤로가기 한 번 = 그 화면), 주소·기록에 적힌 자리로 돌아왔으면 'place'(적혀 있던 겹만).
+  function show(id, {focus = true, from = null, stay = false, landed = ''} = {}) {
     const note = noteOf(id); if (!note) return;
     if (hidden(note)) { draw(); lock.askNotes(); return; }
     if (!S.open) scrollAt = window.scrollY;
-    if (!from && !stay) { const past = !!pastNow(note); if (past !== S.past) { S.past = past; S.reason = null; pastLayer.sync(past); } } // 지난 옷은 보관함 위에 열려 뒤로가기 = 지난 옷 → 옷장
+    if (!from && !stay) { const past = !!pastNow(note); if (past !== S.past) { S.past = past; S.reason = null; if (!past || landed !== 'asked') pastLayer.sync(past, {adoptOnly: !!landed}); } } // 여기서 연 지난 옷은 보관함 위에 열려 뒤로가기 = 지난 옷 → 옷장
     S.from = from; if (!from) { if (!stay) S.tab = isOutfit(note) ? 'outfit' : 'cloth'; if (inner.isOpen) inner.close(); }
     S.open = id; S.month = null; layer.sync(true); if (from) inner.sync(true); setPlace(); draw();
     if (detail.offsetWidth >= frame.offsetWidth - 1) window.scrollTo(0, 0); else detail.scrollTop = 0;
@@ -497,12 +501,12 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       if (S.open === id) drawDetail();
     };
     // letters: 서버에 들어갔을 수 있는 글들(처음 글과 이 화면이 보낸 글). 이것과 다르면 다른 곳에서 고친 메모라 묻는다. 아니오면 쓴 글은 칸에 남고 '저장 안 됨'이 보인다.
-    const seen = letters.get(id) || [before]; letters.set(id, seen);
+    const known0 = letters.get(id) || {seen: [before], at: null}, seen = known0.seen; letters.set(id, known0);
     const field = () => [detail.querySelector('[data-lw-memo]'), list.querySelector(`[data-lw-memo-in="${CSS.escape(id)}"]`)].find(t => t?.getClientRects().length) || null;
     void quickAct({key: `cloth:${id}:memo`, stay: true, apply: () => put(text), revert: () => put(before),
       send: () => inLine(id, async () => {
         const known = [...seen]; seen.push(text);
-        const row = await saveAsking(base => saveNoteLetters(id, {raw_text: text, base, seen: {raw_text: known}}, rt), {id, raw_text: known.at(-1), updated_at: noteOf(id)?.updated_at}, field, here);
+        const row = await saveAsking(base => saveNoteLetters(id, {raw_text: text, base, seen: {raw_text: known}}, rt), {id, raw_text: known.at(-1), updated_at: known0.at ?? noteOf(id)?.updated_at}, field, here);
         letters.delete(id); merge(id, row); return row;
       })});
   }
@@ -804,6 +808,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   window.addEventListener('kptu:basket-notes-restored', () => { if (S.phase === 'ready') { if (here()) void load(); else S.phase = 'idle'; } });
   window.addEventListener('kptu:feature-lock-changed', () => { if (here() && S.phase === 'ready') { if (S.open && hidden(noteOf(S.open))) shut(); draw(); } });
   window.addEventListener('kptu:session-changed', () => { reset(''); if (here()) void load(); });
-  window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; S.open = null; S.from = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
+  // 화면을 떠나면 라우터가 이 화면의 겹을 잊는다: 손잡이도 놓아야 다시 와서 연 상세가 제 겹을 얻는다(안 놓으면 ‹가 듣지 않음).
+  window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; inner.close(); layer.close(); pastLayer.close(); S.open = null; S.from = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
   return {enter: () => { land(); const loading = load(), seq = S.seq; void loading.then(() => { if (!here()) return; if (S.phase === 'ready') retryPics(); void sheet.read({fresh: S.loaded === seq}); }); }};
 }

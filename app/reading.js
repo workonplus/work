@@ -50,6 +50,9 @@ import {copyText} from './copy-text.js';
 import {isPhoneApp} from './phone-push-model.mjs';
 import {bookmarkletLine, saveAddress} from './save-bookmarklet-model.mjs';
 import {createMemoThread} from './memo-thread.js';
+import {mountLinkLine, detachLinkLine} from './link-line.js'; // LINK-서로연결(요청 4325): 글 아래 '연결' 줄
+import {endpointOfReading} from './link-model.mjs';
+import {fullNow, fullKnown} from './link-store.js';
 import {loadMemos} from './memo-store.js';
 import {SPLIT_QUERY} from './screen-width.mjs';
 import {mountSplitResize} from './split-resize.js';
@@ -140,7 +143,7 @@ const editBack = createEditBack({
 });
 
 async function load() {
-  if (state.scope !== scopeNow()) { state.scope = scopeNow(); state.rows = []; state.loaded = false; state.open = null; state.body = null; state.bodyFor = null; state.lines.clear(); state.newsOn = false; state.folders = []; state.foldersReady = false; state.folderOpen.clear(); autoTried.clear(); titleHold.clear(); }
+  if (state.scope !== scopeNow()) { state.scope = scopeNow(); state.rows = []; state.loaded = false; state.open = null; state.body = null; state.bodyFor = null; askedFull = false; state.lines.clear(); state.newsOn = false; state.folders = []; state.foldersReady = false; state.folderOpen.clear(); autoTried.clear(); titleHold.clear(); }
   const scope = state.scope;
   // newsOn: News 기능 키가 있다는 답일 때만 true(모르면 false — 그 사람에게 서버가 거절할 수 있는 길을 부르지 않는다).
   const news = myFeaturesOrNull().catch(() => null).then(features => { if (scope !== state.scope) return; state.newsOn = Array.isArray(features) && features.includes('outside'); });
@@ -584,12 +587,13 @@ const folderMenu = createAnchoredMenu({id: 'rdFolderMenu', className: 'feed-menu
 // MENU125b(2026-12-17 03:27 사용자 결정, 안 A): [밑줄]·[메모] 모아 보기는 노트 안 [밑줄·메모] 칸 한 곳이다(노트·읽을 거리·저장한 글 어디서 남겼든 출처 칩으로 거름 — basket-notes.js).
 // 이 화면의 옛 [밑줄]·[메모] 보기와 그 줄·잠금 줄 코드는 없앴다. 글 아래 메모 칸(memoThread)만 이 화면에 남는다.
 const memoThread = createMemoThread();
-let memoHost = null;
+let memoHost = null, linkHost = null, askedFull = false;
 
 // ---------- 보기 ----------
 let detailBox = null;
 let headReveal = null; // V91-RD1
 function closeDetail({fromBack = false} = {}) {
+  if (state.open && split()) window.KPTURouter?.setPlace?.('reading', {read: null});
   state.open = null; state.reveal = null; state.body = null; state.bodyFor = null; state.editing = null; state.editNote = ''; state.editBusy = false;
   void editBack.off({scroll: false});
   if (!fromBack && layer) { const l = layer; layer = null; void l.close(); }
@@ -600,13 +604,18 @@ function openLayer(id) {
   if (split() || layer) return;
   layer = window.KPTURouter?.layer?.open?.('reading-detail', {reopen: () => openItem(id), close: () => { layer = null; closeDetail({fromBack: true}); return true; }}) || null;
 }
-async function openItem(id, {highlight = null, auto = false} = {}) {
+// picked = 사람이 고른 글(줄 누름·다른 기록의 연결 줄). 두 칸에서는 고른 글마다 뒤로가기 한 걸음(NAV-PC뒤로직전, 라우터 pick — News·통화와 같은 규칙).
+// step = 이 화면 안에서 다른 창의 줄이 열어 달라고 한 글: 화면이 저절로 연 글 위에서도 한 걸음을 쌓는다(뒤로 한 번 = 누르던 창).
+async function openItem(id, {highlight = null, auto = false, picked = false, step = false} = {}) {
   if (!isId(id)) return;
+  const had = state.open;
   if (state.editing !== id) { state.editing = null; state.editNote = ''; state.editBusy = false; void editBack.off({scroll: false}); }
   state.open = id; state.body = null; state.bodyFor = null; state.reveal = highlight; state.revealing = false; // HL-밑줄위치로: 본문·밑줄이 그려진 뒤 drawDetail 끝에서 한 번 옮긴다(여기서 미리 부르지 않는다)
   openLayer(id);
   if (!state.editing) editBack.adopt(); // 수정 중 새로고침: 기록에 남은 수정 칸을 이어받아 돌려준다(뒤로가기가 헛돌지 않게)
   draw();
+  if (split() && !auto) window.KPTURouter?.setPlace?.('reading', {read: id}); // 새로고침해도 같은 글(저절로 연 맨 위 글은 남기지 않는다)
+  if (picked && split() && had !== id) window.KPTURouter?.pick?.record?.('reading', {read: id}, {fromNone: step || !had});
   if (!auto) void markOpened(id);
   try {
     const mark = {n: touched('reading:' + id), busy: isPending('reading:' + id)}, full = await getItem(id); if (state.open !== id) return;
@@ -623,7 +632,7 @@ function paintDetail() {
   const box = detailBox, listBox = view()?.querySelector('[data-rd-list]');
   if (!box) return;
   const row = state.open ? rowOf(state.open) : null;
-  if (!row) { headReveal?.destroy(); headReveal = null; box.hidden = true; box.replaceChildren(); memoThread.detach(); if (listBox) listBox.hidden = false; view()?.classList.remove('rd-reading'); refreshScreenFind(); return; }
+  if (!row) { headReveal?.destroy(); headReveal = null; box.hidden = true; box.replaceChildren(); memoThread.detach(); if (linkHost) detachLinkLine(linkHost); if (listBox) listBox.hidden = false; view()?.classList.remove('rd-reading'); refreshScreenFind(); return; }
   view()?.classList.add('rd-reading');
   if (listBox) listBox.hidden = !split();
   refreshScreenFind(); // 폰은 글 보기가 목록 대신 — 그동안 맨 위 칸은 이 화면 찾기가 아니다
@@ -676,12 +685,17 @@ function paintDetail() {
   } else prose.insertAdjacentHTML('beforeend', waitHtml({rows: 3}));
   parts.push(prose);
   // S69-94: 글 아래 메모 칸(노트·읽을 거리와 같은 부품). 칸은 한 번 만들어 다시 그려도 그대로 붙인다(쓰던 글·초점 유지).
+  // LINK-서로연결(요청 4325, 설계 14절): 글 아래 '연결' 줄(노트·사업 보고·조직 기록과 같은 부품) — 메모 칸 위. 칸은 한 번 만들어 다시 그려도 그대로 붙인다.
+  if (!linkHost) { linkHost = el('section', 'rd-links'); linkHost.dataset.rdLinks = '1'; linkHost.setAttribute('aria-label', '연결'); }
   if (!memoHost) { memoHost = el('section', 'memo-th rd-memos'); memoHost.dataset.rdMemos = '1'; memoHost.setAttribute('aria-label', '메모'); }
-  parts.push(memoHost);
+  parts.push(linkHost, memoHost);
   headReveal?.destroy(); headReveal = null;
   const zone = el('div', 'rd-zone'); zone.append(...parts); // 머리가 그 칸의 첫 자식 — 머리 위치를 재는 기준(read-head-reveal.js)
   box.replaceChildren(zone);
   headReveal = bindReadHeadReveal(zone);
+  // 운영자 작업공간에만(이슈 5071). 기능 목록을 아직 모르면 받은 뒤 한 번 다시 그린다.
+  if (fullNow()) mountLinkLine(linkHost, {me: endpointOfReading(row), title: l.title, from: {kind: 'reading'}});
+  else { detachLinkLine(linkHost); if (!askedFull) { askedFull = true; void fullKnown().then(on => { if (on && state.open) drawDetail(); }); } }
   memoThread.attach(memoHost, {type: 'reading', id: row.id, title: l.title});
   box.hidden = false;
   if (split()) { followPane(box, {narrow: !wide(), reset: followed !== row.id}); followed = row.id; }
@@ -756,9 +770,16 @@ function mountSplit() {
 function autoOpenTop() {
   if (!split() || !here() || !state.loaded || state.open) return;
   const f = keepFilter(state.filter);
-  const first = shownEntries('')[0];
-  if (first) void openItem(first.key, {auto: true});
+  const kept = window.KPTURouter?.place?.('reading')?.read, first = shownEntries('')[0];
+  if (kept && rowOf(kept)) void openItem(kept, {auto: true}); // 새로고침: 주소에 남은 글
+  else if (first) void openItem(first.key, {auto: true});
 }
+// ‹ › 가 고른 글의 칸에 닿으면 그 글을 다시 연다. 없어진 글·'글 없음' 칸이면 지금 모양 그대로(목록만 또는 저절로 연 글).
+window.KPTURouter?.pick?.on?.('reading', ({read = null} = {}) => {
+  if (!split() || !state.loaded || !read || read === state.open || !rowOf(read)) return true;
+  void openItem(read, {auto: true});
+  return true;
+});
 
 // ---------- 동작 ----------
 async function startFetch(row) {
@@ -1120,7 +1141,7 @@ function bind() {
     if (open && !t.closest('a,button,input')) {
       const id = open.dataset.rdOpen, link = newsLinkOf(id);
       // 두 칸은 오른쪽 칸에 연다. 이 화면이 열 수 없는 줄(id 모양이 아님)은 전처럼 읽을 거리 글 보기로.
-      if (link && (!split() || !isId(id))) { void markOpened(id); void openNews(link); } else void openItem(id);
+      if (link && (!split() || !isId(id))) { void markOpened(id); void openNews(link); } else void openItem(id, {picked: true});
       return;
     }
   });
@@ -1185,11 +1206,11 @@ async function refresh() {
   if (state.loaded && !state.failed) void autoRefetch();
 }
 // 다른 화면(전체 검색·노트 › 밑줄·폰 공유 알림 [열기])에서 이 화면의 한 줄을 열어 달라는 요청(한 번만).
-function takeAsked() {
+function takeAsked({step = false} = {}) {
   if (window.KPTURouter?.current !== 'reading') return; // 화면 묶음만 먼저 왔고 아직 앞 화면이면 두었다가 들어올 때 — 미리 열면 뒤로가기 겹이 앞 화면 칸에 쌓인다
   const ask = window.KPTUReadingOpen;
   window.KPTUReadingOpen = null;
-  if (ask && isId(ask.id)) void openItem(ask.id, {highlight: ask.highlight || null});
+  if (ask && isId(ask.id)) void openItem(ask.id, {highlight: ask.highlight || null, picked: true, step});
 }
 
 install(); bind();
@@ -1227,4 +1248,4 @@ async function landed(id) {
   draw();
   if (split() && row && state.open !== id) await openItem(id, {auto: true});
 }
-window.KPTUReading = {refresh, landed, open: (id, opts) => { window.KPTUReadingOpen = {id, ...(opts || {})}; if (window.KPTURouter?.current === 'reading') takeAsked(); else void openOnScreen('reading'); }};
+window.KPTUReading = {refresh, landed, open: (id, opts) => { window.KPTUReadingOpen = {id, ...(opts || {})}; if (window.KPTURouter?.current === 'reading') takeAsked({step: true}); else void openOnScreen('reading'); }};

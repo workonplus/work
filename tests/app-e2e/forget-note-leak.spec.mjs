@@ -111,10 +111,10 @@ for(const width of [412,1280])test(`[노트 열기 ›]·뒤로가기·앞으로
     await remind(page,kind).locator('[data-fam-open]').click();
     await expect(noteDetail()).toBeVisible();
     await noteClean(page);
-    // 뒤로가기 = 노트 목록, 앞으로 = 그 노트(같은 화면 칸 안에서 오감).
+    // 뒤로가기 = 누른 줄이 있던 잊지 말기(표준 동작 B1), 앱을 열어 처음 누른 것도 같다. 앞으로 = 그 노트.
     await page.goBack();
     await expect(noteDetail()).toBeHidden();
-    await noteClean(page);
+    await forgetSettled(page);
     await page.goForward();
     await expect(noteDetail()).toBeVisible();
     await noteClean(page);

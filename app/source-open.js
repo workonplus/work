@@ -8,10 +8,36 @@ const router = () => window.KPTURouter;
 // 부르는 쪽이 그 화면에 "이 항목을 열어 줘"(request…)를 남긴 뒤 부른다. 라우터 openFrom이 화면 이동 기록 한 칸을 만들고,
 // 그 화면이 처음 여는 상세(폰 겹·창)가 같은 칸을 쓴다 → 뒤로가기 한 번 = 누른 화면 그 자리(스크롤 포함).
 // router.go로 옮기면 화면 칸 + 상세 칸 두 칸이 생겨 뒤로가기 한 번이 도착 화면 목록에 멈췄다(노트 › 저장한 글 → 읽을 거리 목록).
-export function openOnScreen(view, open = null, {back = null} = {}) {
+// sub: 도착 화면의 쪽(잊지 말기·노트처럼 한 화면을 나눠 쓰는 곳). 같은 화면의 다른 쪽에서 눌러도 새 기록 칸이 생기게 한다.
+export function openOnScreen(view, open = null, {back = null, sub = null} = {}) {
   const r = router();
-  if (r?.openFrom) return Promise.resolve(r.openFrom(view, open, {back})).catch(() => false);
-  return Promise.resolve(!!r?.go?.(view, {source: 'delegated'}));
+  if (r?.openFrom) return Promise.resolve(r.openFrom(view, open, {back, sub})).catch(() => false);
+  return Promise.resolve(!!r?.go?.(view, {source: 'delegated', sub}));
+}
+// 노트 하나를 여는 한 곳. 생활이 관리하는 노트(옷·식물)는 노트 화면을 거치지 않고 처음부터 그 화면의 그 상세를 연다 —
+// 노트 화면에 먼저 가면 이동 기록이 한 칸 더 남아 뒤로가기가 노트 폴더 목록에 멈춘다. 어느 쪽인지는 누를 때 읽는다(못 읽으면 노트 화면).
+// mark: 그 노트의 밑줄 자리로. gone: 지워진 노트면 옮기지 않고 이것을 부른다(없으면 노트 화면으로).
+async function noteHome(id, rt) {
+  const ws = rt?.context?.read?.()?.workspace?.id; if (!ws) return {};
+  const [{readNoteFolders}, {splitLife, LIFE_VIEWS}] = await Promise.all([import('./note-folders-data.js'), import('./life-folders.mjs')]);
+  const [rows, got] = await Promise.all([
+    rt.api(`/rest/v1/app_notes?id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&select=id,metadata&limit=1`, {singleFlight: false}),
+    readNoteFolders(rt),
+  ]);
+  if (!Array.isArray(rows)) return {};
+  const note = rows.find(n => n.id === id);
+  if (!note) return {gone: true};
+  return {view: got.ready ? LIFE_VIEWS[splitLife([note], got.folders).life[0]?.kind] : null};
+}
+export async function openNote(id, {mark = '', gone = null, rt = window.KPTURuntime} = {}) {
+  const r = router(), token = r?.askGo?.();
+  const [tasks, home] = await Promise.all([import('./basket-note-tasks.js'), noteHome(id, rt).catch(() => ({}))]);
+  if (token !== undefined && !r.stillLatest(token)) return false; // 읽는 사이 다른 곳으로 갔다
+  if (home.gone && gone) return gone();
+  if (home.view) { tasks.requestLifeOpen(id, rt); return openOnScreen(home.view); }
+  if (mark) tasks.requestNoteMarkOpen(id, mark, rt); else tasks.requestNoteDocOpen(id, rt);
+  // 쪽을 적지 않으면 잊지 말기에서 처음 누를 때 주소가 같아 칸이 늘지 않고, 누른 자리의 칸이 노트로 바뀌어 뒤로가기가 노트 목록에 멈춘다.
+  return openOnScreen('basket', null, {sub: 'note'});
 }
 // back: 창(조직 상세 같은 .modal) 안의 줄에서 열 때, 뒤로가기 한 번으로 그 창을 그 자리로 다시 여는 함수(라우터 openFrom의 back, S61-53).
 // 통화 한 건(업무·개인 통화함 어느 쪽이든). workOnly: 업무 통화만 여는 기존 길(KPTUCallFeed.open — 원장 근거·전체 검색). 열었으면 true.
