@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
 import { wardrobeServer, closet, folder, note, U } from './helpers/wardrobe-server.mjs';
+import { reload } from './helpers/wardrobe-lay.mjs';
 
 // 옷장 [스타일](요청 #4185, 승인 docs/design/approved/wardrobe-style.md): 이렇게 입기 · 살 것 · 글 · 주 넘기기.
 // 만드는 것은 서버 한 번뿐이고 화면은 저장된 묶음을 읽는다. 가짜 서버·가짜 옷·가짜 글만. 시계 2026-10-06(화) 10:00 KST → 이번 주 월요일 10-05.
@@ -22,10 +23,14 @@ const OLD = () => ({ v: 1, tips: [tip(1, '지난주 조언: 니트에 진청 바
 
 const view = page => page.locator('#wardrobeView'), box = page => view(page).locator('[data-lws]'), tab = (page, key) => view(page).locator(`[data-lw-tab="${key}"]`), row = (page, key) => box(page).locator(`[data-lws-open="${key}"]`), week = page => box(page).locator('.lws-week h3'), notice = page => page.locator('.kptu-notice');
 const place = page => page.evaluate(() => new URLSearchParams(location.search).get('cloth')), wide = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+// 옷장이 자료를 다 읽어 그린 신호: 옷장에 내용이 있고 기다림 자리(data-wait)가 없다. 앱이 켜진 신호(kptu-ui-ready)는 옷장이 그려지기 전에 온다 — 그 사이가 바쁜 기계에서 길어
+// 새로고침 바로 뒤의 첫 확인이 제한 시간에 걸렸다(혼자 돌리면 늘 통과, 화면은 언제나 끝내 그려짐).
+const drawn = page => page.waitForFunction(() => { const v = document.querySelector('#wardrobeView'); return !!v?.querySelector('.lw-head,[data-lw-new]') && !v.querySelector('[data-wait]'); }, null, { timeout: 20000 });
+const again = async page => { await reload(page); await drawn(page); };
 async function open(page, width, height, { style = { weeks: [[WEEK, BUNDLE()], [LAST, OLD()]] }, query = '?view=wardrobe&cloth=style', wait = true, ...server } = {}) {
   await page.setViewportSize({ width, height }); const errors = []; page.on('pageerror', e => errors.push(e.message));
   const srv = wardrobeServer(page, { folders: FOLDERS(), notes: NOTES(), ...server }); srv.s.style = style && { make: style.make, weeks: new Map(style.weeks || []), marks: new Map(style.marks || []) };
-  await openHome(page, { menuLayout: null, query, beforeLoad: srv.install }); if (wait) await expect(tab(page, 'style')).toHaveAttribute('aria-pressed', 'true'); return { ...srv, errors };
+  await openHome(page, { menuLayout: null, query, beforeLoad: srv.install }); await drawn(page); if (wait) await expect(tab(page, 'style')).toHaveAttribute('aria-pressed', 'true'); return { ...srv, errors };
 }
 
 for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
@@ -44,7 +49,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     expect(await wide(page)).toBeLessThanOrEqual(0);
     await box(page).locator(`[data-lws-strip="t2"] [data-lws-cloth="${COAT}"]`).click(); await expect(view(page).locator('[data-lw-title]')).toHaveValue('가상 회색 코트'); await expect.poll(() => place(page)).toBe(COAT);
     await page.goBack(); await expect(view(page).locator('[data-lw-title]')).toHaveCount(0); await expect(row(page, 't2')).toHaveAttribute('aria-expanded', 'true'); await expect.poll(() => place(page)).toBe('style'); await expect(tab(page, 'style')).toHaveAttribute('aria-pressed', 'true');
-    await page.reload(); await expect(week(page)).toHaveText('10월 2주'); expect(s.styleCalls || []).toEqual([]); expect(errors).toEqual([]);
+    await again(page); await expect(week(page)).toHaveText('10월 2주'); expect(s.styleCalls || []).toEqual([]); expect(errors).toEqual([]);
   });
   test('살 것: [이미 있음]은 바로 빠지고 되돌리기, 새로고침·지난 주에도 다시 안 나옴 · 좋아요는 서버에 · 맨 아래 줄이 하단바에 가리지 않음', async ({ page }) => {
     const { s, errors } = await open(page, width, height); await expect(row(page, 'bloafer:9')).toContainText('갈색 가죽 로퍼'); await expect(row(page, 'bloafer:9')).toContainText('10만~18만 원 · 부츠와 운동화 사이에 신을 신발이 없어요');
@@ -52,7 +57,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await notice(page).getByRole('button', { name: '되돌리기' }).click(); await expect(row(page, 'bloafer:9')).toHaveCount(1); await expect.poll(() => s.style.marks.has('have:loafer:9')).toBe(false);
     await expect(box(page).locator('[data-lws-gone="skip"]')).toHaveCount(1); await box(page).locator('[data-lws-gone="skip"]').click(); await expect(row(page, 'bloafer:9')).toHaveCount(0); await expect.poll(() => s.style.marks.get('skip:loafer')).toBe(-1); await expect(row(page, 'bturtle:1')).toBeFocused();
     const up = box(page).locator('[data-lws-key="tip:2026-10-05:1"][data-lws-rate="1"]'), down = box(page).locator('[data-lws-key="tip:2026-10-05:1"][data-lws-rate="-1"]'); await up.click(); await expect(up).toHaveAttribute('aria-pressed', 'true'); await down.click(); await expect(up).toHaveAttribute('aria-pressed', 'false'); await expect(down).toHaveAttribute('aria-pressed', 'true'); await expect.poll(() => s.style.marks.get('tip:2026-10-05:1')).toBe(-1);
-    await page.reload(); await expect(down).toHaveAttribute('aria-pressed', 'true'); await expect(row(page, 'bloafer:9')).toHaveCount(0); await box(page).getByRole('button', { name: '앞 주' }).click(); await expect(row(page, 't1')).toContainText('지난주 조언'); await expect(row(page, 'bloafer:9')).toHaveCount(0); await box(page).getByRole('button', { name: '다음 주' }).click(); await expect(week(page)).toHaveText('10월 2주');
+    await again(page); await expect(down).toHaveAttribute('aria-pressed', 'true'); await expect(row(page, 'bloafer:9')).toHaveCount(0); await box(page).getByRole('button', { name: '앞 주' }).click(); await expect(row(page, 't1')).toContainText('지난주 조언'); await expect(row(page, 'bloafer:9')).toHaveCount(0); await box(page).getByRole('button', { name: '다음 주' }).click(); await expect(week(page)).toHaveText('10월 2주');
     const end = box(page).locator('[data-lws-read]').last(); await end.scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); expect(await end.evaluate(a => { const r = a.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 6); return a.contains(hit) || hit === a; })).toBe(true);
     expect(await wide(page)).toBeLessThanOrEqual(0); expect(errors).toEqual([]);
   });
@@ -70,7 +75,7 @@ test('코디로 저장: 내 코디에 그 옷들로 하나, 저장됨으로 바�
   s.fail.add('create'); await save.click(); await expect(notice(page)).toContainText('코디를 저장하지 못했어요'); await expect(save).toHaveText('코디로 저장');
   await save.click(); await expect(save).toHaveText('저장됨'); await expect(notice(page)).toContainText('코디를 저장했어요'); await save.click({ force: true }); expect(made()).toHaveLength(2);
   expect(made()[1].body.metadata.wardrobe.outfit.map(r => [r.note_id, r.layer]).sort()).toEqual([[KNIT, 'knit'], [SHIRT, 'shirt'], [JEAN, 'bottom'], [BOOTS, 'shoes']].sort());
-  await tab(page, 'outfit').click(); await expect(view(page).locator('[data-lw-open]')).toHaveCount(1); await expect(view(page).locator('[data-lo-look]')).not.toHaveCount(0); await page.reload(); await tab(page, 'style').click(); await expect(save).toHaveText('저장됨'); expect(errors).toEqual([]);
+  await tab(page, 'outfit').click(); await expect(view(page).locator('[data-lw-open]')).toHaveCount(1); await expect(view(page).locator('[data-lo-look]')).not.toHaveCount(0); await again(page); await tab(page, 'style').click(); await expect(save).toHaveText('저장됨'); expect(errors).toEqual([]);
 });
 test('없어진 옷: 지운 옷·지난 옷이 든 조언은 보이지 않고, 살 것의 함께 입을 옷에서도 빠짐', async ({ page }) => {
   const b = BUNDLE(); b.tips.push(tip(3, '판 니트가 든 조언', [SOLD, JEAN], [['허리', '넣는다.'], ['밑단', '접는다.']], '')); const { errors } = await open(page, 412, 860, { style: { weeks: [[WEEK, b]] }, notes: NOTES().filter(n => n.id !== COAT) });
@@ -86,15 +91,15 @@ test('새 주: 만드는 동안 지난 주가 그대로 보이고, 다 되면 �
 test('첫 주: 아직 아무 주도 없으면 다 되는 대로 보임 · 못 만들면 한 줄로 알리고 다시 눌러도 또 부르지 않음', async ({ page }) => {
   let fail = true; const { s, errors } = await open(page, 412, 860, { style: { weeks: [], make: () => (fail ? { status: 502, body: { ok: false, error: 'ai_invalid_response' } } : BUNDLE()) } });
   await expect(box(page)).toHaveText('아직 스타일이 없어요'); await tab(page, 'cloth').click(); await tab(page, 'style').click(); await expect(box(page)).toHaveText('아직 스타일이 없어요'); expect(s.styleCalls).toHaveLength(1);
-  fail = false; await page.reload(); await expect(week(page)).toHaveText('10월 2주'); await expect(row(page, 't1')).toHaveCount(1); expect(errors).toEqual([]);
+  fail = false; await again(page); await expect(week(page)).toHaveText('10월 2주'); await expect(row(page, 't1')).toHaveCount(1); expect(errors).toEqual([]);
 });
 test('서버가 이번 주를 못 만들고 앞 주를 대신 주면 앞 주 그대로(이번 주로 잘못 적지 않음)', async ({ page }) => {
   const { s, errors } = await open(page, 412, 860, { style: { weeks: [[LAST, OLD()]], make: () => ({ skipped: 'wait', day: LAST }) } }); await expect(week(page)).toHaveText('10월 1주'); await expect.poll(() => s.styleCalls?.length).toBe(1); await page.waitForTimeout(300); await expect(box(page).getByRole('button', { name: '다음 주' })).toBeDisabled(); await expect(row(page, 't1')).toContainText('지난주 조언'); expect(errors).toEqual([]);
 });
 test('적용 전 서버·옷이 셋뿐·옷이 없을 때: 한 줄만 보이고 만들기를 부탁하지 않음', async ({ page }) => {
   const { s, errors } = await open(page, 412, 860, { style: null }); await expect(box(page)).toHaveText('아직 스타일이 없어요'); expect(s.styleCalls || []).toEqual([]);
-  s.style = { weeks: new Map(), marks: new Map() }; s.notes = NOTES().slice(0, 3); await page.reload(); await expect(box(page)).toHaveText('아직 스타일이 없어요 · 옷을 더 넣으면 가진 옷으로 만들어요');
-  s.notes = []; await page.reload(); await expect(view(page)).toContainText('아직 옷이 없어요'); await expect(view(page).locator('[data-lw-new]')).toHaveCount(1); expect(s.styleCalls || []).toEqual([]); expect(errors).toEqual([]);
+  s.style = { weeks: new Map(), marks: new Map() }; s.notes = NOTES().slice(0, 3); await again(page); await expect(box(page)).toHaveText('아직 스타일이 없어요 · 옷을 더 넣으면 가진 옷으로 만들어요');
+  s.notes = []; await again(page); await expect(view(page)).toContainText('아직 옷이 없어요'); await expect(view(page).locator('[data-lw-new]')).toHaveCount(1); expect(s.styleCalls || []).toEqual([]); expect(errors).toEqual([]);
 });
 test('읽기 실패는 [다시], 저장 실패는 되돌아옴', async ({ page }) => {
   const { s, errors } = await open(page, 412, 860, { query: '?view=wardrobe', wait: false }); await expect(tab(page, 'outfit')).toHaveAttribute('aria-pressed', 'true'); s.fail.add('style-read'); await tab(page, 'style').click(); await expect(box(page)).toContainText('불러오지 못했어요'); await box(page).getByRole('button', { name: '다시' }).click(); await expect(row(page, 't1')).toHaveCount(1);

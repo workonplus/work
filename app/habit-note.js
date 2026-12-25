@@ -5,6 +5,7 @@
 // - 한 습관의 하루에 한 장: 노트 번호를 (작업공간·습관·날짜)에서 정해, 두 기기가 함께 처음 적어도 둘이 생기지 않는다(서버가 409로 거절 → 있던 것을 읽음).
 //   휴지통에 간 장의 번호는 서버가 계속 쥐고 있어 다음 번호로 넘어간다. 되살려 같은 날에 두 장이 되면 두 줄로 보인다(아무것도 지우지 않음).
 // - 다 지운 글은 저장하지 않는다. 다 지운 채 닫으면 그 장을 휴지통으로 — [되돌리기]가 지우기 전 글을 되살린다.
+// - 창은 바로 닫히고 하던 저장(글·사진·넣는 중인 운동)은 뒤에서 끝난다(closing). 그사이 같은 날을 다시 열면 끝난 뒤에 연다.
 // - [운동 넣기](habit-sets.js): 글 안의 운동 한 줄 = 기록 줄(sets) 하나. 내용을 휴지통으로 보내면 그 줄들도 함께 가고, 되돌리면 함께 돌아온다.
 // 이 파일은 습관 화면(home-repeat.js)이 시트·화면을 열 때만 불러온다. 그리기는 home-repeat.js·habit-view.mjs가 맡는다. 기기 저장 없음.
 import {createNoteDoc, readNoteDoc, saveNoteDoc} from './basket-data.js';
@@ -63,6 +64,7 @@ export function noteListHtml(H, month, today, id, more = 0) {
 export function createHabitNotes(ctx) {
   const {rt, S} = ctx, trackOf = id => S.tracks.find(t => t.id === id);
   let rows = null, failed = false, owner = '', run = 0, opening = false;
+  const closing = new Map(), kept = new Map(), keyOf = (id, day) => `habit-note:${id}:${day}`; // closing: 닫은 창의 남은 저장, kept: 저장하지 못한 창의 다시 저장(알림 줄과 짝)
   const put = note => { if (!rows || !isHabitNote(note)) return; rows = [...rows.filter(r => r.id !== note.id), rowOf(note)].sort(order); };
   const drop = id => { rows = rows?.filter(r => r.id !== id) || null; };
 
@@ -152,11 +154,18 @@ export function createHabitNotes(ctx) {
 
   // 그날 내용 창을 연다. id를 모르면(처음 적는 날) 서버에 그날 것이 있는지 한 번 보고 연다.
   async function open(trackId, day, id = '', opener = null) {
-    const track = trackOf(trackId) || (id ? {id: trackId, name: '삭제한 습관'} : null); if (!track || opening) return false; // 지운 습관의 내용도 전체 찾기에서 열린다
+    const track = trackOf(trackId) || (id ? {id: trackId, name: '삭제한 습관'} : null), key = keyOf(trackId, day); if (!track || opening) return false; // 지운 습관의 내용도 전체 찾기에서 열린다
+    if (closing.has(key)) {
+      const at = window.KPTURouter?.current; opener?.setAttribute?.('aria-busy', 'true');
+      await closing.get(key); opener?.removeAttribute?.('aria-busy');
+      if (opening || at !== window.KPTURouter?.current) return false; // 기다리는 사이 다른 창을 열었거나 다른 화면으로 갔다
+      id ||= of(trackId)?.find(r => r.day === day)?.id || '';
+    }
     opening = true; opener?.setAttribute?.('aria-busy', 'true');
     let back = null;
     try {
-      const [body, win, upl, links, schema] = await Promise.all([import('./note-body.js'), import('./ed-window.js'), import('./basket-upload.js'), import('./note-links.js'), import('./ed-schema.mjs')]);
+      const [body, win, upl, links, schema, {toPlain}] = await Promise.all([import('./note-body.js'), import('./ed-window.js'), import('./basket-upload.js'), import('./note-links.js'), import('./ed-schema.mjs'), import('./ed-text.mjs')]);
+      if (kept.has(key) && await kept.get(key)(false)) dropMine(key); // 못 넣고 남은 글: 이제 저장되면 그 글로 연다. 아직 안 되면 알림 줄이 그대로 남는다
       const known = id || of(trackId)?.find(r => r.day === day)?.id || (of(trackId) ? '' : (await readHabitNotes(rt)).find(r => r.track === trackId && r.day === day)?.id) || '';
       const note = known ? await readNoteDoc(known, rt) : null;
       if (known && !note) { drop(known); ctx.changed(); notify('그 내용은 이미 삭제됐어요.', {error: true, record: false}); return false; }
@@ -164,7 +173,6 @@ export function createHabitNotes(ctx) {
       const sets = createWorkouts({rt, track, day, put: putEntry, drop: dropEntry, changed: () => void handle?.saveNow?.(), handle: () => handle});
       const setsKnown = await sets.load().then(() => true, () => false);
       const value = note ? await body.startValue(note) : schema.emptyDoc(), w = writer(track, day, note, (v, text) => workoutText(v, text, sets.dataOf)), name = `${track.name} ${dayTitle(day)}`;
-      const key = `habit-note:${trackId}:${day}`;
       const letters = () => handle?.editor?.getText?.() || '';
       const upload = async (files, {more = false} = {}) => {
         const cur = await w.ensure(handle.editor.getValue(), letters());
@@ -186,34 +194,45 @@ export function createHabitNotes(ctx) {
       handle = win.openEdWindow({title: name, label: `${name} 내용`, doc: value, auto: true, limit: 100000, placeholder: '내용을 쓰세요', shortcuts: true, head: setsKnown ? sets.host : null, foot, remove: note ? {aria: `${name} 내용 삭제`} : null,
         photos: body.notePhotos(media), files: body.noteFiles(media), noteLinks: {...links.windowNoteLinks({rt, self: () => w.note?.id || ''}), own: {[WORKOUT]: sets.nodeView}},
         save: {aria: '내용 저장', run: ({value: next, text, last}) => w.save(next, text, {ask, force: last && !!handle && !handle.closed})},
-        onClose: result => { const home = result.leaving || result.silent ? null : afterBack(back); void closed(result, w, {key, name, trackId, day, home, sets, inText}); }});
+        finish: sets.finish,
+        onClose: result => { const home = result.leaving || result.silent ? null : afterBack(back), rest = closed(result, w, {key, name, home, sets, inText, toPlain}).catch(() => {}).finally(() => closing.delete(key)); closing.set(key, rest); }});
       if (!handle) { back(); return false; }
-      dropMine(key);
       handle.ready.catch(() => {});
       return true;
     } catch { back?.(); notify('내용을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); return false; }
     finally { opening = false; opener?.removeAttribute?.('aria-busy'); }
   }
   // 창이 닫힌 뒤: 마지막 저장을 기다려 줄을 맞춘다. 다 지웠으면 휴지통, 저장하지 못했으면 쓴 글을 알림 줄로 남긴다.
-  async function closed(result, w, {key, name, trackId, day, home, sets, inText}) {
+  async function closed(result, w, {key, name, home, sets, inText, toPlain}) {
     const [end] = await Promise.all([result.done, home]); // 보던 습관 판이 돌아온 뒤에 알린다(알림이 판 아래로 깔리지 않게)
-    if (w.note && (result.removed || w.blank)) { await remove(w.note.id); return; }
+    if (sets.cut) notify('다 적지 않은 운동은 저장하지 않았어요.', {error: true, record: false});
+    if (w.note && (result.removed || (w.blank && !sets.unsent.length))) { await remove(w.note.id, [...sets.made]); return; }
     ctx.changed();
     if (result.removed) return void await sets.trash([...sets.made]);
+    if (!end.value) return; // 글이 뜨기 전에 닫았다: 바뀐 것이 없다
+    let {ok, value} = end;
     // 글에서 뺀 운동은 기록 줄도 휴지통으로. 글을 저장하지 못했으면 그대로 둔다(서버의 글이 아직 가리킨다).
-    if (end.ok) { const now = new Set(workoutIds(end.value)); await sets.trash([...new Set([...inText, ...sets.made])].filter(id => !now.has(id))); ctx.changed(); return; }
-    const again = async () => {
-      const got = await w.save(end.value, end.text, {ask: async () => true, force: true});
+    const tidy = async () => { const now = new Set(workoutIds(value)); await sets.trash([...new Set([...inText, ...sets.made])].filter(id => !now.has(id))); ctx.changed(); };
+    // 남은 것을 다시 저장한다. mine: 사람이 [내 글로 저장]을 눌렀다. 돌려줌: 모두 저장됐나.
+    const again = async mine => {
+      const {ids, edited} = await sets.resend(mine);
+      if (ids.length) value = {...value, doc: {...value.doc, content: [...value.doc.content, ...ids.map(id => ({type: 'record_embed', attrs: {kind: WORKOUT, id}}))]}};
+      if (ids.length || edited) ok = false; // 글에도 적어야 한다
+      if (!ok) { ok = (await w.save(value, toPlain(value), {ask: async () => mine, force: mine})).ok; if (ok) await tidy(); }
       ctx.changed();
-      if (!got.ok) keep();
+      if (ok && !sets.unsent.length) { kept.delete(key); return true; }
+      keep(); return false;
     };
-    const keep = () => keepMine(key, name, () => { void again(); return true; }, {why: '저장이 안 돼'});
-    keep();
+    // [버리기]: 저장된 글이 가리키지 않는 이번 운동 줄도 함께 치운다.
+    const gone = () => { kept.delete(key); const there = new Set(workoutIds(w.note?.doc)); void sets.trash([...sets.made].filter(id => !there.has(id)), {quiet: true}).then(() => ctx.changed()); };
+    const keep = () => { kept.set(key, again); keepMine(key, name, () => { void again(true); return true; }, {why: '저장이 안 돼', gone}); };
+    if (ok) await tidy();
+    if (!ok || sets.unsent.length) keep();
   }
   // 휴지통으로(묻지 않음, 알림 [되돌리기]). 칠한 날은 그대로 둔다.
   const together = new Map(); // 휴지통으로 보낸 내용 → 함께 보낸 운동 줄(되돌리면 함께 되살린다)
-  async function remove(id) {
-    const sets = workoutIds((await readNoteDoc(id, rt).catch(() => null))?.doc);
+  async function remove(id, made = []) { // made: 이번 창에서 넣은 줄(글에 못 적혔어도 함께)
+    const sets = [...new Set([...workoutIds((await readNoteDoc(id, rt).catch(() => null))?.doc), ...made])];
     const was = rows, gone = rows?.find(r => r.id === id);
     drop(id); ctx.changed();
     const r = await deleteNoteOriginal(id, {rt, trash: true, confirmed: true, movedText: gone ? `${dayTitle(gone.day)} 내용을 휴지통으로 옮겼어요.` : ''}).catch(() => null);
@@ -248,6 +267,9 @@ export function createHabitNotes(ctx) {
   const menuHtml = (el, note) => { const had = noteOfCell(el), item = (key, word) => `<button type="button" class="row-act" data-repeat-menu-${key}>${word}</button>`;
     // 내용이 있는 날은 칸을 누르면 내용이 열리므로(HV8), 했음을 풀고 다시 남기는 것은 여기서 한다.
     return item('text', had ? '내용 열기' : '내용 적기') + note + (had ? item('paint', ctx.checkOf(el.dataset.repeatTrack, dayOfCell(el)) ? '했음 풀기' : '했음') + item('drop', '내용 삭제') : ''); };
+  // 닫은 창의 저장이 아직 가는 중이면 앱을 다시 열지 않고(최신화), 브라우저를 닫을 때는 한 번 묻는다.
+  window.addEventListener('kptu:before-reload', e => { if (closing.size) e.preventDefault(); });
+  window.addEventListener('beforeunload', e => { if (closing.size) { e.preventDefault(); e.returnValue = ''; } });
   window.addEventListener('kptu:basket-notes-restored', async () => {
     if (!rows) return;
     await load();
@@ -258,12 +280,13 @@ export function createHabitNotes(ctx) {
       ctx.changed();
     }
   });
-  return {load, of, listHtml: noteListHtml, openCell, openId, removeCell: el => remove(noteOfCell(el)), menuHtml, failed: () => failed, ready: () => owner === ctx.scope() && !!rows};
+  return {load, of, listHtml: noteListHtml, openCell, openId, removeCell: async el => { await closing.get(keyOf(el.dataset.repeatTrack, dayOfCell(el))); return remove(noteOfCell(el)); }, menuHtml, failed: () => failed, ready: () => owner === ctx.scope() && !!rows};
 }
 // 창이 제 뒤로가기 칸을 다 돌려준 다음에 부른다(그 전에 새 판을 열면 늦은 뒤로가기가 그 판을 닫는다).
 function afterBack(fn) {
   return new Promise(done => {
-    const go = () => setTimeout(() => { fn(); done(); }, 0);
-    if (history.state?.kptuOverlay === 'edWindow') window.addEventListener('popstate', go, {once: true}); else go();
+    // 운동 폼이 펴진 채 닫으면 뒤로가기가 둘(폼·창) 온다: 창의 것이 올 때까지.
+    const go = () => setTimeout(() => { if (window.KPTUMobileModalHistory?.leaving?.()) wait(); else { fn(); done(); } }, 0), wait = () => window.addEventListener('popstate', go, {once: true});
+    if (history.state?.kptuOverlay === 'edWindow') wait(); else go();
   });
 }
