@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { withoutCheckoutRetry } from './helpers/checkout-retry.mjs';
 
 const workflowsDir = fileURLToPath(new URL('../../.github/workflows/', import.meta.url));
 const workflow = name => readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -125,7 +126,7 @@ test('spec-repeat-check plans on drafts, repeats 20 times without retries and re
   assert.match(blocks['spec-repeat'], /FILTER: \$\{\{ matrix\.filter \}\}/);
   assert.match(blocks['spec-repeat'], /bad filter/);
   assert.match(source, /^permissions:\n  contents: read\n/m);
-  assert.doesNotMatch(source, /continue-on-error|issues: write|actions: read/);
+  assert.doesNotMatch(withoutCheckoutRetry(source), /continue-on-error|issues: write|actions: read/);
 });
 
 // CI-흔들림막기 ②: 흔들림 기록 workflow는 workflow_run(main의 파일·main 코드)으로만 돌고, 이슈 쓰기는 이 workflow 하나, 재시도·건너뛰기는 쓰지 않는다.

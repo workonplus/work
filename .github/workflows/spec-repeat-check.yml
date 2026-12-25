@@ -34,6 +34,15 @@ jobs:
       repeat_count: ${{ steps.plan.outputs.repeat_count }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - name: Checkout again (first try hung or failed)
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
         with:
           fetch-depth: 0
 
@@ -82,6 +91,15 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.repeat) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          fetch-depth: 0
+      - name: Checkout again (first try hung or failed)
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
         with:
           fetch-depth: 0
 
