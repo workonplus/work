@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import {openDayView} from './helpers/shell-navigation.mjs';
 // JOURNAL-일기원드라이브 10.6 '그날 맥락' (2026-11-10 명진 결정): 사진 있는 날 사진 격자 아래 접힌 한 줄 '그날 맥락 · 일정 1 · 회의 1'
 // (네이티브 <details>, 일정·회의만), 펼치면 제목 줄, 누르면 그 화면. 크게 보기 캡션은 찍은 시각과 일정 시간을 맞춘 한 줄
 // ("14:20 시험 회의 3차 중"), 찍은 시각이 대략인 사진은 생략. 사진 없는 날에는 맥락을 그리지 않는다.
@@ -59,9 +60,7 @@ async function fixture(page, { width }) {
 }
 async function openDiary(page, width) {
   if (width <= 760) {
-    await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
-    await expect(page.locator('#calendarView')).toBeVisible();
-    await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+    await openDayView(page);
   } else await page.locator('.app-nav [data-view="diary"]').click();
   await expect(page.locator('#diaryView')).toBeVisible();
   await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');

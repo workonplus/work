@@ -147,7 +147,7 @@ test('[폰으로 되돌리기] 다리 말: 0.4.11(restore)만, 원래 폴더·�
 });
 
 test('화면 연결: [삭제] 두 갈래 창·[폰으로 되돌리기] 단추·비운 사진 섞기·비운 기록 삭제', () => {
-  const src = read('app/photos.js'), notice = read('app/small-notice.js'), css = read('app/base-ui.css');
+  const src = read('app/photos.js'), notice = read('app/ask-pick.js'), css = read('app/base-ui.css');
   assert.match(src, /if \(needTwoWay\(all\)\) \{ chooseDelete\(anchor, all\); return; \}/);
   // 요청 4249: 원드라이브 칸은 폰 짝을 알거나(copyMap) 아직 모를 때만 두 갈래 창(짝이 없다고 아는 칸은 바로 5초 되돌리기).
   assert.match(src, /return k\.twins\.length > 0 \|\| k\.unsureOd\.length > 0;/);

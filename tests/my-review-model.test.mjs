@@ -72,7 +72,7 @@ test('화면 연결: 돌아보기 노트·홈 한 줄은 모두 보고서 화면
   const notes = read('basket-notes.js'), journal = read('journal.js'), diary = read('diary.js');
   assert.match(notes, /data-note-review/); assert.match(notes, /if \(openReportOf\(id\)\) return;/); assert.doesNotMatch(notes, /data-note-review-end|mountReview/);
   assert.match(journal, /reviewLineDay\(today\)/); assert.match(journal, /reviewMonthLineDay\(today\)/); assert.match(journal, /openReview\(kind, period\.from, rt\)/);
-  assert.doesNotMatch(diary, /diary-review|openReview|review-open/); // 메뉴 [일정] › [돌아보기]로 옮김
+  assert.doesNotMatch(diary, /diary-review|openReview|review-open/); // 메뉴 하위 줄 [돌아보기]로 옮김
   assert.match(read('home-off.js') + read('home-off-model.mjs'), /review/);
   // 통화·텔레그램·가족·원장은 보고서 재료가 아니다(설계 8절 결정 6·7).
   assert.doesNotMatch(read('review-report-data.js'), /app_feed_items|telegram|app_ledger|family/);

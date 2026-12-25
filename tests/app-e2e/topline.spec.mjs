@@ -157,9 +157,9 @@ test('PC: where shows group › screen and the group word opens the group',async
  // HOME-업무일지홈: 홈 날짜는 본문 머리줄 제목([data-journal-title])이고 상단 줄에는 날짜를 두지 않는다(같은 이름 두 번 없음).
  await expect(line(page).locator('[data-topline-date]')).toHaveCount(0);
  await expect(page.locator('#journalRoot [data-journal-title]')).toHaveText(/\d+월 \d+일 [일월화수목금토]요일/);
- await show(page,'diary');
+ await show(page,'tasks');
  await expect(line(page).locator('[data-topline-date]')).toHaveCount(0);
- await expect(where(page).locator('[aria-current="page"]')).toHaveText('하루 기록');
+ await expect(where(page).locator('[aria-current="page"]')).toHaveText('할 일');
  await where(page).getByRole('button',{name:'일정'}).click();
  await expect(page.locator('#calendarView')).toBeVisible();
  await expect(where(page).locator('[aria-current="page"]')).toHaveText('달력');

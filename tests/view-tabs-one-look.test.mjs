@@ -52,7 +52,7 @@ test('재발 방지: 화면의 보기 탭은 공용 ⑤ 부품만(일정·노트
   const odd = tabs.filter(t => !isOneLook(t) && !FILTERS[keyOf(t)]).map(keyOf);
   assert.deepEqual(odd, [], '보기 탭은 class="… ds-seg" 묶음 + class="ds-seg-btn" 칸으로 만드세요(docs/design-decisions.md UI-버튼기준 · UI-보기탭한모양).');
   for (const k of Object.keys(FILTERS)) assert.ok(tabs.some(t => keyOf(t) === k), `${k}가 없어졌으면 FILTERS에서 지우세요`);
-  for (const k of ['app/index.html schedule-switch', 'app/index.html calendar-view-switch', 'app/basket-notes.js nv-switch', // NAV-조직사업합침: 홈 journal-mode-switch는 없앴다 → [조직·사업] 큰 탭(org-biz-tabs.js, 아래 MORE)
+  for (const k of ['app/index.html calendar-view-switch', 'app/basket-notes.js nv-switch', // NAV-조직사업합침: 홈 journal-mode-switch는 없앴다 → [조직·사업] 큰 탭(org-biz-tabs.js, 아래 MORE)
     'app/diary.js diary-source', 'app/org-team-seg.mjs so-team-tabs', 'app/telegram-feed.js feed-vsw'])  // RTB2: 읽을 거리 os-tabs는 없앴다(아래 막대 read-bar.js)
     assert.ok(tabs.some(t => keyOf(t) === k && isOneLook(t)), `${k}는 공용 ⑤`);
   for (const [f, re] of MORE) assert.match(readFileSync(f, 'utf8'), re, f);
@@ -79,7 +79,7 @@ test('재발 방지: 화면 CSS는 보기 탭 모양(테두리·바탕·글자·
   // 바탕 위아래 투명 여백(누르는 범위)만큼 바깥 여백을 빼 두었으므로, 위·아래 바깥 여백을 바꾸려면 --ds-seg-hit를 빼고 쓴다(줄 높이가 늘지 않게).
   const MARGIN = /^(margin|margin-top|margin-bottom|margin-block)$/;
   // 폰 아래 전환 줄(일정·노트·조직 보고 UI-보기줄자리)은 자리 규칙이 알약 밖 줄 바탕(아래 탭과 같은 색)만 칠한다.
-  const DOCK = '#appView :is(.schedule-switch,.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock):not([hidden])'; // V93-FT1: [파일] 하위 탭 줄 · RTB2: [읽기] 아래 막대(read-bar.js)
+  const DOCK = '#appView :is(.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock):not([hidden])'; // V93-FT1: [파일] 하위 탭 줄 · RTB2: [읽기] 아래 막대(read-bar.js)
   // :not(…) 안에 이름이 있으면(공용 칸을 빼는 넓은 규칙) 그 규칙은 보기 탭을 잡지 않는다.
   const dropNot = sel => { let out = '', i = 0; while (i < sel.length) { if (sel.startsWith(':not(', i)) { let d = 0; for (; i < sel.length; i++) { if (sel[i] === '(') d++; else if (sel[i] === ')' && --d === 0) { i++; break; } } } else out += sel[i++]; } return out; };
   // 위·아래가 0인 margin(떠 있는 자리 규칙의 margin:0 / margin:0 auto / margin:0 X 0 Y)은 여백 계산과 상관없다.

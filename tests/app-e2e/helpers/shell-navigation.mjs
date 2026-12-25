@@ -46,6 +46,14 @@ async function openReadFromNote(page,view){
   await page.locator('[data-read-bar-item]:visible').first().waitFor();
   return openReadPlace(page,view);
 }
+// LIFE-하루기록(요청 5219번): 폰에서 하루 기록·돌아보기로 가는 사람의 길 — 하단바 [생활](없는 사람은 [일정])을 누르고 그 화면 하위 줄에서 고른다.
+export async function openDayView(page,view='diary'){
+  const life=page.locator('.mobile-tabs [data-menu-id="life"]:visible');
+  const has=await life.count()>0,first=has?'habits':'calendar';
+  await (has?life:page.locator('.mobile-tabs [data-mobile-schedule-tab]:visible')).click();
+  await page.locator(`#${first}View [data-menu-sub-tabs] [data-view="${view}"]`).click();
+  await page.waitForFunction(v=>['lock',v].includes(window.KPTURouter?.current),view);
+}
 export async function clickView(page,view){
   // HOME-업무일지홈: 업무일지는 홈이다(메뉴 [홈]).
   if(view==='journal')view='home';
@@ -163,9 +171,11 @@ export async function clickView(page,view){
   const schedule=page.locator('.mobile-tabs [data-mobile-schedule-tab]:visible');
   if(['calendar','tasks'].includes(view)&&await schedule.count()){
     await schedule.click();
-    await page.locator(`.schedule-switch [data-view="${view}"]:visible`).click();
+    await page.locator(`#calendarView [data-menu-sub-tabs] [data-view="${view}"]`).click();
     return;
   }
+  // LIFE-하루기록(요청 5219번): 하루 기록·돌아보기는 [생활](없으면 [일정]) 칸의 하위 줄이다.
+  if(['diary','review'].includes(view)&&await schedule.count()){await openDayView(page,view);return}
   await accountButton(page).click();
   const drawerButton=page.locator(`#mobileMenu [data-view="${view}"]:visible`);
   await drawerButton.click();

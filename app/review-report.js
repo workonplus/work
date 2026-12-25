@@ -1,5 +1,5 @@
 // 돌아보기 보고서 화면(?view=review, 요청 4182·4878, 설계 docs/design/review-week-days.md, 눌러 본 모양 docs/design/prototypes/review-week-days/). #reviewView의 유일한 그리기 주인.
-// 들어오는 길: 메뉴 [일정] › [돌아보기](늘 이번 주), 홈 '지난주·지난달 돌아보기' 줄, 노트 '돌아보기' 폴더의 노트(basket-notes.js openReportOf), 이 화면의 ‹ ›·[주|월|모음]. 뒤로가기 한 번 = 들어온 자리.
+// 들어오는 길: 메뉴 [생활] › [돌아보기]([생활]이 없으면 [일정] 아래)(늘 이번 주), 홈 '지난주·지난달 돌아보기' 줄, 노트 '돌아보기' 폴더의 노트(basket-notes.js openReportOf), 이 화면의 ‹ ›·[주|월|모음]. 뒤로가기 한 번 = 들어온 자리.
 // - 차례: 표지(사진·제목·부제) → 한눈에 보기(사진 달력, 날짜를 누르면 그 줄 아래 그날 돌아보기) → 하루하루(날짜순 제목·글·사진) → 테마 기사 → 마디·먹은 것·경기·빠진 것. 주·월 같은 한 부품.
 //   하루하루의 제목·글·사진은 달력 칸·그날 펼침과 같은 값(d:<날>:w·t, p:d:<날>)이라 한쪽을 고치면 다른 쪽도 바로 같다.
 // - 저장된 보고서는 노트 읽기 한 번으로 통째로 그린다(사진 칸은 크기를 먼저 잡고 그림만 나중에 채움).
@@ -39,11 +39,6 @@ const today = () => seoulDateKey(new Date());
 function install() {
   if (document.getElementById('reviewView')) return;
   document.getElementById('appView')?.insertAdjacentHTML('beforeend', '<section id="reviewView" class="view-panel hidden" aria-label="돌아보기"><div class="rr" data-rr></div></section>');
-  // 폰 [일정] 전환 줄: 달력 칸의 것을 그대로 베껴 이 화면만 고른 표시로(칸 이름·차례는 index.html 한 곳). PC에서는 왼쪽 메뉴가 맡아 안 보인다(ui-standard.css).
-  const row = document.querySelector('#calendarView > .schedule-switch')?.cloneNode(true);
-  if (!row) return;
-  for (const b of row.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === 'review'));
-  document.getElementById('reviewView').prepend(row);
 }
 install();
 const root = document.querySelector('#reviewView [data-rr]');

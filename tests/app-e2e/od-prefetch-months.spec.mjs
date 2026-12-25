@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import {openDayView} from './helpers/shell-navigation.mjs';
 // 요청 #4954 원드라이브 미리 받기: 앱을 켤 때 사진 달을 끝까지 걷지 않는다. 달별 장수(photo-months)를 한 번 묻고, 기기에 든 장수와 다른 달만 달 목록을 묻는다.
 // 10년 치(120달 × 25장) 지어낸 사진을 이 브라우저의 작은 그림 칸(지금 있는 Cache Storage 칸)에 넣어 둔 채 앱을 다시 켠다.
 // - 요청 수: 새 서버 = photo-months 1번 + 최근 100장이 든 달 목록만. 기기에 새로 남는 칸은 없다.
@@ -59,7 +60,7 @@ const lists = state => state.edge.filter(b => b.action === 'photos').map(b => b.
 async function openMenu(page, width, name) {
   if (width > 760) await page.locator(`#appView>.app-nav [data-view="${name}"]`).click();
   else if (name === 'photos') { await page.locator('.mobile-tabs [data-menu-id="files"]:visible').click(); await page.locator('#appView [data-menu-sub-tabs] [data-view="photos"]:visible').click(); }
-  else { await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click(); await page.locator('#calendarView .schedule-switch [data-view="diary"]').click(); }
+  else { await openDayView(page); }
   await expect(page.locator(name === 'diary' ? '#diaryView' : '#photosView')).toBeVisible();
 }
 // 화면에 보이는 사진 칸이 모두 뜬 뒤의 칸 목록(사진·자리·크기).

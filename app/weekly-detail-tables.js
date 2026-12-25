@@ -19,7 +19,8 @@ import {mountReorder} from './reorder-drag.js';
 import {rowMore} from './row-more.js';
 import {fitAll} from './auto-grow.js';
 import {waitHtml} from './wait-state.js';
-import {notify, askConfirm, askChoice} from './small-notice.js';
+import {notify, askConfirm} from './small-notice.js';
+import {askChoice} from './ask-pick.js';
 import {newId} from './weekly-exec-requests.js';
 import {word} from './brand/brand.mjs';
 

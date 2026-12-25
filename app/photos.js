@@ -90,7 +90,8 @@ import {albumStepPlan, albumOrderOf} from './folder-look-model.mjs';
 import {setFolderOrderLook, photoFolderRows, photoFolderTrail, photoSubfolders, walkFolderTree, firstCoverFolder, photoFolderById, photoFolderSubtree, photoMoveTargets, cleanPhotoFolderName, moveUndoGroups, folderErrorText,
   cleanTagName, sameTag, albumCards, albumForSources, folderPlaceLabels, odFolderPlace, phoneFolderPlace,
   validAlbumView, stepAlbumView, albumPeriod, ALBUM_VIEW_TEXT, gdriveFolderTree, folderCountText, GDRIVE_TOP} from './photos-model.mjs';
-import {notify, askConfirm, askChoice} from './small-notice.js';
+import {notify, askConfirm} from './small-notice.js';
+import {askChoice} from './ask-pick.js';
 import {quickAct, freshRead} from './quick-act.js';
 import {viewPrefs, validValue} from './view-prefs.js';
 import {registerScreenFind, toolsBox, finderOf, screenFind, refreshScreenFind} from './screen-find.js';

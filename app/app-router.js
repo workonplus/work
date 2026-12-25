@@ -750,10 +750,10 @@
   }
 
   function syncNavigationState(view){
-    // UI-일정탭달력기본(11/20 명진): 폰 [일정] 탭은 달력·할 일·하루 기록을 묶지만, 누르면 늘 달력(data-view="calendar" 고정)을 연다.
-    // 마지막으로 본 쪽을 기억해 열지 않는다 — 잠근 하루 기록을 보던 뒤 [일정]을 눌러도 잠금 화면이 아니라 달력. 하위 화면은 위 [달력|할 일|하루 기록|돌아보기]으로.
-    // 탭의 선택 표시는 mobile-tab-selection.mjs가 묶음(group)으로 칠한다(할 일·하루 기록에서도 [일정]이 켜짐).
-    // UI-PC일정묶음: the PC sidebar [일정] heads a sub menu (달력·할 일·일기). The head (data-nav-group) keeps the
+    // UI-일정탭달력기본(11/20 사용자 결정): 폰 [일정] 탭은 달력·할 일([생활]이 없는 사람은 하루 기록·돌아보기까지)을 묶지만, 누르면 늘 달력(data-view="calendar" 고정)을 연다.
+    // 마지막으로 본 쪽을 기억해 열지 않는다 — 잠근 하루 기록을 보던 뒤 [일정]을 눌러도 잠금 화면이 아니라 달력. 하위 화면은 하위 줄(menu-sub-tabs.js)로.
+    // 탭의 선택 표시는 mobile-tab-selection.mjs가 묶음(group)으로 칠한다(할 일에서도 [일정]이 켜짐, 하루 기록·돌아보기는 서 있는 칸 — menu-model.mjs dayHome).
+    // UI-PC일정묶음: the PC sidebar [일정] heads a sub menu (달력·할 일). The head (data-nav-group) keeps the
     // selected look for every screen of its group but is the current page only on its own screen (달력), like [바구니]
     // over its sub rows. [달력] repeats the head's screen (data-goto), so it is marked as the current item, not a second page.
     const target=NAV_ALIAS[view]||view;
@@ -786,7 +786,8 @@
     });
     // NAV-지금칸보이기(생활 하위 줄이 여섯으로 늘며 드러남): PC·폴드 왼쪽 메뉴가 화면보다 길어 굴러갈 때(낮은 창·하위 줄이 많은 칸) 지금 칸 줄이 창 밖이면
     // 메뉴 칸 안에서만 굴려 보이게 한다(페이지는 굴리지 않는다). 보이는 줄은 건드리지 않아, 사람이 굴려 둔 자리가 화면을 바꿀 때마다 튀지 않는다.
-    {const nav=document.querySelector('.app-nav'),row=nav?.querySelector(':is(.nav-sub-btn,.nav-btn)[aria-current]');
+    // 폰 틀(760px까지, topbar-actions.css)에는 이 메뉴가 없으므로 재지 않는다 — 높이를 물으면 화면을 옮길 때마다 문서 전체의 모양 계산·배치를 앞당겨 한 번 더 했다.
+    if(!window.matchMedia?.('(max-width:760px)').matches){const nav=document.querySelector('.app-nav'),row=nav?.querySelector(':is(.nav-sub-btn,.nav-btn)[aria-current]');
       if(nav&&row&&nav.scrollHeight>nav.clientHeight+1){const n=nav.getBoundingClientRect(),c=row.getBoundingClientRect();
         if(c.height&&c.top<n.top)nav.scrollTop+=c.top-n.top-8;else if(c.height&&c.bottom>n.bottom)nav.scrollTop+=c.bottom-n.bottom+8;}}
     // UI-모바일메뉴순서: the phone bottom tabs are marked in one place (mobile-tab-selection.mjs): exactly one is current —

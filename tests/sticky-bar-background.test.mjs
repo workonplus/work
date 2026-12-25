@@ -65,7 +65,7 @@ const BOTTOM_WHITE_OK = {
   'folder-dest-sheet.css': { '.fx-dest': '폴더 고르기 아래 시트(둥근 위 모서리·그림자)' },
   'ui-standard.css': {
     '#appView #tasksView .home-quick[data-home-quick]': '폰 빠른 입력(할 일, NQ1부터 노트 입력 줄 없음) — 아래 탭과 이어지는 판(아래 탭과 같은 흰색)',
-    '#appView :is(.schedule-switch,.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock):not([hidden])': '폰 전환 줄 — 아래 탭 바로 위에 이어지는 판(바탕은 아래 탭과 같은 색, UI-버튼작게 ③ · V93-FT1 [파일] 하위 탭 · RTB2 [읽기] 아래 막대 포함)',
+    '#appView :is(.orgbiz-tabs,.rd-bar,.menu-sub-tabs-dock):not([hidden])': '폰 전환 줄 — 아래 탭 바로 위에 이어지는 판(바탕은 아래 탭과 같은 색, UI-버튼작게 ③ · V93-FT1 [파일] 하위 탭 · RTB2 [읽기] 아래 막대 포함)',
   },
 };
 

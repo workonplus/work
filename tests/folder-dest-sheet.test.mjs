@@ -64,7 +64,7 @@ test('쓰는 곳: 폴더 고르기는 모두 이 창 하나(옛 작은 창·옛 
   assert.match(sheet, /KPTURouter\?\.layer\?\.open\('folder-sheet'/);
   assert.doesNotMatch(sheet, DEVICE_STORES); // 기기 저장 낱말은 감사(browser-storage-audit)가 세지 않게 조각으로 만든다(files-model.test.mjs와 같음)
   const files = read('app/files.js');
-  assert.match(files, /box\.innerHTML = destSheetHtml\(\{title: destTitle\(x\.rows\.length, x\.mode\)/);
+  assert.match(files, /patchHtml\(box, destSheetHtml\(\{title: destTitle\(x\.rows\.length, x\.mode\)/);
   for (const f of ['library-folders.js', 'library-folder-pick.js', 'note-folder-pick.js', 'basket-notes.js', 'news-clipping.js', 'library-sort.js', 'photos.js']) assert.match(read('app/' + f), /openFolderSheet\(/, f);
   // 옛 자료실 작은 창의 '옮길 곳 고르기'(라디오 줄)는 없앴다.
   const lf = read('app/library-folders.js');

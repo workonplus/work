@@ -1,15 +1,16 @@
-// 메뉴 [일정] › [돌아보기](요청 #4182, 2026-12-20 사용자 결정): 달력 · 할 일 · 하루 기록 · 돌아보기. 하루 기록 안의 옛 [돌아보기] 단추는 없다.
+// [생활]이 없는 작업공간(LIFE-하루기록, 요청 5219번 — [생활]이 있으면 life-day-menu.spec.mjs): 메뉴 [일정] › [돌아보기](요청 #4182, 2026-12-20 사용자 결정): 달력 · 할 일 · 하루 기록 · 돌아보기. 하루 기록 안의 옛 [돌아보기] 단추는 없다.
 // 메뉴로 열면 늘 이번 주, 주/달은 화면 안에서. 뒤로가기 = 앞 화면. 가짜 서버·가짜 자료만(오늘 = 2026-12-19, 12월 3주).
 import {test, expect} from '@playwright/test';
-import {openHome} from './helpers/home-entry.mjs';
-import {openReviewHome} from './helpers/review-report-server.mjs';
+import {openHome as openHomeAs, NO_LIFE_FEATURES} from './helpers/home-entry.mjs';
+import {openReviewHome as openReviewHomeAs} from './helpers/review-report-server.mjs';
 
+const openHome = (page, opt = {}) => openHomeAs(page, {features:NO_LIFE_FEATURES, ...opt}), openReviewHome = (page, opt = {}) => openReviewHomeAs(page, {features:NO_LIFE_FEATURES, ...opt});
 const ROW = ['달력', '할 일', '하루 기록', '돌아보기'];
 const current = page => page.evaluate(() => window.KPTURouter.current);
 const on = async (page, view) => { await expect.poll(() => current(page), {timeout:20000}).toBe(view); await expect(page.locator(`#${view}View`)).toBeVisible(); };
 const period = page => page.locator('#reviewView [data-rr-name]');
 const made = page => expect(page.locator('#reviewView [data-rr-made]')).toBeVisible({timeout:20000});
-const bar = page => page.locator('#appView .view-panel:not(.hidden) > .schedule-switch');
+const bar = page => page.locator('#appView .view-panel:not(.hidden) > [data-menu-sub-tabs]');
 const side = page => page.locator('#appView > .app-nav .nav-sub[aria-label="일정"]');
 
 for (const [name, size] of [['폰 412', {width:412, height:860}], ['폴드 접음 360', {width:360, height:800}], ['폴드 펼침 712', {width:712, height:860}]]) {
@@ -66,11 +67,11 @@ for (const [name, size] of [['폴드 884', {width:884, height:1000}], ['PC 1280'
     test.use({viewport:size});
 
     test('왼쪽 메뉴 [일정] 아래 네 줄: 처음 모양 그대로(나중에 끼어들지 않음), 고른 표시, 머리 켜짐', async ({page}) => {
-      // 문서를 읽은 순간부터 [일정] 하위 줄의 글자가 바뀔 때마다 적는다.
+      // 왼쪽 메뉴가 화면에 보이는 순간부터 [일정] 하위 줄의 글자가 바뀔 때마다 적는다.
       await page.addInitScript(() => {
         window.__rows = [];
-        const look = () => { const box = document.querySelector('#appView > .app-nav .nav-sub[aria-label="일정"]'); if (!box) return; const now = [...box.querySelectorAll('a')].map(a => a.textContent.trim()).join('|'); if (window.__rows.at(-1) !== now) window.__rows.push(now); };
-        document.addEventListener('DOMContentLoaded', () => { if (!document.querySelector('#appView > .app-nav')) return; look(); new MutationObserver(look).observe(document.querySelector('#appView > .app-nav'), {childList:true, subtree:true, characterData:true}); });
+        const look = () => { const box = document.querySelector('#appView > .app-nav .nav-sub[aria-label="일정"]'); if (!box || !box.checkVisibility({opacityProperty:true, visibilityProperty:true})) return; const now = [...box.querySelectorAll('a')].map(a => a.textContent.trim()).join('|'); if (window.__rows.at(-1) !== now) window.__rows.push(now); };
+        const loop = () => { look(); requestAnimationFrame(loop); }; loop();
       });
       const {seen} = await openReviewHome(page);
       await expect(side(page).locator('a')).toHaveText(ROW);
@@ -78,7 +79,7 @@ for (const [name, size] of [['폴드 884', {width:884, height:1000}], ['PC 1280'
       await expect(side(page).locator('[aria-current]')).toHaveText('돌아보기');
       await expect(page.locator('#appView > .app-nav .nav-btn[data-view="calendar"]')).toHaveClass(/active/);
       expect(await page.evaluate(() => window.__rows)).toEqual([ROW.join('|')]);
-      await expect(page.locator('#reviewView > .schedule-switch')).toBeHidden(); // PC는 왼쪽 메뉴가 맡는다
+      await expect(page.locator('#reviewView > [data-menu-sub-tabs]')).toHaveCount(0); // PC는 왼쪽 메뉴가 맡는다
       await page.goBack(); await on(page, 'home');
       expect(seen.errors).toEqual([]);
     });
@@ -86,7 +87,7 @@ for (const [name, size] of [['폴드 884', {width:884, height:1000}], ['PC 1280'
     test('저장해 둔 메뉴 순서는 그대로: [일정]을 맨 아래로 옮긴 사람도 네 줄이 함께 따라간다', async ({page}) => {
       await openHome(page, {menuLayout:{bar:['home', 'files', 'note'], rest:['team', 'life', 'bottom', 'calendar']}});
       const heads = page.locator('#appView > .app-nav .nav-btn:is([data-view],[data-basket-kind-nav]):not([data-view="home"])');
-      await expect(heads).toHaveText(['파일', '노트', '조직·사업', '생활', '일정']);
+      await expect(heads).toHaveText(['파일', '노트', '조직·사업', '일정']);
       await expect(side(page).locator('a')).toHaveText(ROW);
     });
   });

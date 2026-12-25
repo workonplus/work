@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import {openDayView} from './helpers/shell-navigation.mjs';
 import { repeatServer, repeatTrack as T, repeatEntry as E } from './helpers/repeat-server.mjs';
 // HAB-보기 A①(요청 4184, 고른 안 docs/design/approved/repeat-carry.md): 하루 기록에서 날짜를 고르면 글 위에 그날 습관 한 줄.
 // 읽어서 그리기만(일기 글은 그대로), 보일 것이 없으면 줄이 없고, 습관(운영자 기능 life)이 없는 계정은 읽지도 않는다. 지어낸 값만. 시계 2026-10-06(화).
@@ -26,9 +27,7 @@ async function boot(page, width, { beforeDiary, ...opts } = {}) {
   await page.route(u => u.origin === SB && u.pathname === '/functions/v1/onedrive-photos', r => r.fulfill({ json: { configured: false, connected: false } }));
   await beforeDiary?.(srv);
   if (width <= 760) {
-    await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
-    await expect(page.locator('#calendarView')).toBeVisible();
-    await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+    await openDayView(page);
   } else await page.locator('.app-nav [data-view="diary"]').click();
   await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');
   return { ...srv, errors };

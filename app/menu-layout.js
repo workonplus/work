@@ -47,9 +47,9 @@ function paintPhone() {
   tabs.style.setProperty('--kptu-tab-count', String(bar.length + 1));
 }
 
-// 이용자 기능 줄이기(이슈 5071): 처음 모양(index.html)에 글자로 들어 있는 전체 기능 단추 — [돌아보기] 줄·전환 단추, 업무 자료 [+]·⋯ —
+// 이용자 기능 줄이기(이슈 5071): 처음 모양(index.html)에 글자로 들어 있는 전체 기능 단추 — 업무 자료 [+]·⋯ —
 // 를 이 계정에 없으면 문서에서 뺀다(가리기 아님, 첫 그리기 전). 답이 바뀌면(다시 열림·다른 사람) 같은 자리에 돌려놓는다.
-const FULL_ONLY = '#appView [data-view="review"], #newDocumentBtn, #libraryTopMenuBtn';
+const FULL_ONLY = '#newDocumentBtn, #libraryTopMenuBtn';
 const taken = new Map(); // 뺀 단추 → 그 자리에 둔 빈 표시
 function trimShell() {
   if (typeof document.createComment !== 'function' || typeof document.querySelectorAll !== 'function') return;
