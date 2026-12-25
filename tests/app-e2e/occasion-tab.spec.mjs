@@ -269,11 +269,11 @@ test('내 경조사: 받은 돈을 사람별로 적으면 그 사람의 지난 �
   const { srv, errors } = await openOccasions(page, SEED());
   await home(page).locator('[data-occ="past"]').click();
   await row(page, '나').click();
-  await expect(layer(page).locator('.occ-gh').first()).toHaveText('받은 돈 15만 원 · 2명');
+  await expect(layer(page).locator('[data-occ-live="gifts"]')).toHaveText('받은 돈 15만 원 · 2명');
   await layer(page).locator('#occGiftName').fill('표나루 010-0000-0000');
   await layer(page).locator('#occGiftAmt').fill('70000');
   await layer(page).locator('[data-occ="gift-add"]').click();
-  await expect(layer(page).locator('.occ-gh').first()).toHaveText('받은 돈 22만 원 · 3명');
+  await expect(layer(page).locator('[data-occ-live="gifts"]')).toHaveText('받은 돈 22만 원 · 3명');
   const w = srv.writes();
   expect(w.map(c => `${c.method} ${c.name}`)).toEqual(['POST people', 'POST money']);
   expect(w[0].body.name).toBe('표나루'); expect(w[1].body).toMatchObject({ dir: 'in', amount: 70000, occasion_id: U(16) });

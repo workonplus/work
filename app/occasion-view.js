@@ -16,10 +16,13 @@
 //   한 건을 열 때 이어 둔 일정을 읽어 날짜·시간·장소가 다르면 일정에 맞춘다. 캘린더를 잇지 않은 사람은 일정 줄만 '일정에 없음'이다.
 // - 없는 것: 보내기·송금·화환 주문(예문은 [복사]까지만), AI, 알림(뒤 단계), 사용법 안내 글.
 // - 전체 기능 작업공간 전용: 서버가 거절하면(또는 표가 아직 없으면) 칸에 아무것도 그리지 않고 홈으로 돌려보낸다. 메뉴·주소는 menu-model.mjs·view-loader.js가 같은 키로 뺀다.
+// - 정렬(표준 H1): 사람 목록과 내 경조사의 받은 돈 목록은 머리 칸 [이름]·[금액]을 눌러 바꾼다(공용 head-sort.mjs, 순서는 model sortRows 한 곳).
+//   고른 정렬은 S.sort에만 있다 — 서버 보기 설정(view_prefs)은 정해진 칸만 받아 새 칸에 DB 변경이 필요하므로, 앱을 새로 열면 이름 가나다순에서 시작한다.
 // 기기 저장 없음.
-import {KINDS, kindLabel, kindTone, MAX, QUICK, VIEWS, PHRASES, DIR, dayKey, dday, ddayText, weekday, md, ym, timeText, won, amountOf, isDay, lunarNext, lunarOf, lunarReady, nextDate, visible, trashRows, tiedTo, personOf, whoName, outOf, giftsOf, inSum, upcoming, groups, history, pastLines, personSums, yearSum, newForm, formOk, applyFill, formRows, eventBody, eventDiff, whenLine} from './occasion-model.mjs';
+import {KINDS, kindLabel, kindTone, MAX, QUICK, VIEWS, PHRASES, DIR, dayKey, dday, ddayText, weekday, md, ym, timeText, won, amountOf, isDay, lunarNext, lunarOf, lunarReady, nextDate, visible, trashRows, tiedTo, personOf, whoName, outOf, giftsOf, inSum, upcoming, groups, history, pastLines, personSums, sortRows, SORT_NAMES, SORT_DOWN_FIRST, SORT_START, yearSum, newForm, formOk, applyFill, formRows, eventBody, eventDiff, whenLine} from './occasion-model.mjs';
 import {readPaste, pasteNote, cleanField} from './occasion-paste.mjs';
 import {readOccasions, addRow, editRow, trashRow, restoreRow, purgeRow, dropMoney, StaleError, calendarConnected, calendarAdd, calendarMove, calendarRemove, calendarGone, calendarRead} from './occasion-data.js';
+import {headCellHtml, nextSort, bindHeadSort} from './head-sort.mjs';
 import {chevHtml} from './fold-chevron.mjs';
 import {fitAll} from './auto-grow.js';
 import {createBackLayer} from './select-mode.js';
@@ -33,7 +36,8 @@ const uid = () => crypto.randomUUID();
 const empty = () => ({people: [], occasions: [], money: []});
 // all = 서버에서 읽은 모두(휴지통 줄 포함), d = 그중 화면에 보일 것(model visible). all은 put·swap·drop으로만 바꾼다.
 // typed = 쓰던 칸('줄 번호:칸' → 글), bad = 그중 저장하지 못한 까닭('failed' | 'stale' | 'invalid'), touched = 읽는 사이 이 화면에서 바뀐 줄, moved = 새 줄로 옮겨진 줄(reown), unmoved = 구글 일정에 아직 못 옮긴 것.
-const S = {rt: null, box: null, state: 'idle', all: empty(), d: empty(), view: 'up', year: 0, showPast: false, showTrash: false, layers: [], cal: false, links: {}, loading: null, seq: 0, chains: new Map(), scope: '', drafts: {}, typed: new Map(), bad: new Map(), touched: new Set(), moved: new Map(), unmoved: new Set(), gifts: new Map()};
+const sortStart = () => ({people: SORT_START, gifts: SORT_START});
+const S = {sort: sortStart(), rt: null, box: null, state: 'idle', all: empty(), d: empty(), view: 'up', year: 0, showPast: false, showTrash: false, layers: [], cal: false, links: {}, loading: null, seq: 0, chains: new Map(), scope: '', drafts: {}, typed: new Map(), bad: new Map(), touched: new Set(), moved: new Map(), unmoved: new Set(), gifts: new Map()};
 let layerEl = null;
 const top = () => S.layers[S.layers.length - 1] || null;
 const today = () => dayKey(new Date());
@@ -90,6 +94,14 @@ function rowHtml({o, date}, t) {
 const histRow = h => `<div class="occ-hist"><span>${esc(h.date ? ym(h.date) : '')}</span><span>${esc(h.text)}</span><span>${DIR[h.dir]} ${won(h.amount)}</span></div>`;
 const pastHtml = (pid, except) => { const l = pid ? pastLines(pid, S.d.occasions, S.d.money, except) : []; return l.length ? `<div class="occ-past">${l.map(x => `${x.label} <b>${x.amount}</b> · ${esc(x.tail)}`).join('<br>')}</div>` : ''; };
 
+// 정렬 머리 칸 [이름]·[금액](줄이 둘 이상일 때). which = 'people' | 'gifts'.
+const sortHead = (which, n) => n > 1 ? `<div class="occ-sorts" role="row" aria-label="정렬">${SORT_NAMES.map(([key, label]) => headCellHtml({key, label, cur: S.sort[which]})).join('')}</div>` : '';
+function sortBy(which, key) {
+  S.sort = {...S.sort, [which]: nextSort(S.sort[which], key, {descFirst: SORT_DOWN_FIRST})};
+  if (which === 'gifts') { renderLayer(); return; }
+  renderHome(); S.box?.querySelector(`[data-head-sort="${key}"]`)?.focus({preventScroll: true});
+}
+
 // ── 목록 ──
 function listHtml() {
   const t = today(), d = S.d;
@@ -105,9 +117,11 @@ function listHtml() {
     }
   } else if (S.view === 'people') {
     count = d.people.length ? `${d.people.length}명` : '';
-    const next = upcoming(d.occasions, t).next;
-    body = !d.people.length ? emptyHtml('아직 적은 사람이 없어요.') : `<div class="occ-lst">${[...d.people].sort((a, b) => a.name.localeCompare(b.name, 'ko')).map(p => {
-      const s = personSums(p.id, d.occasions, d.money), nx = next.find(x => x.o.person_id === p.id), sel = top()?.t === 'person' && top().id === p.id;
+    const next = upcoming(d.occasions, t).next, sums = new Map(d.people.map(p => [p.id, personSums(p.id, d.occasions, d.money)]));
+    // 사람의 금액 = 받은 돈. 받은 돈이 없는 사람끼리는 낸 돈으로 견준다(줄에 보이는 금액이 없으면 맨 아래).
+    const rows = sortRows(d.people, S.sort.people, p => ({id: p.id, name: p.name, amounts: [sums.get(p.id).in || null, sums.get(p.id).out || null]}));
+    body = !d.people.length ? emptyHtml('아직 적은 사람이 없어요.') : `<div class="occ-lst">${sortHead('people', rows.length)}${rows.map(p => {
+      const s = sums.get(p.id), nx = next.find(x => x.o.person_id === p.id), sel = top()?.t === 'person' && top().id === p.id;
       return `<div class="occ-row${sel ? ' occ-sel' : ''}" role="button" tabindex="0" data-occ="person" data-v="${p.id}" data-occ-row="person">
         <span class="occ-tx"><span class="occ-nm">${esc(p.name)}</span><span class="occ-k2">${esc([p.relation, nx && `${md(nx.date)} ${kindLabel(nx.o.kind)}`].filter(Boolean).join(' · ')) || '&nbsp;'}</span></span>
         <span class="occ-m">${[s.out ? `${DIR.out} ${won(s.out)}` : '', s.in ? `${DIR.in} ${won(s.in)}` : ''].filter(Boolean).join('<br>')}</span></div>`; }).join('')}</div>`;
@@ -176,7 +190,7 @@ const live = {
 function occHtml(L) {
   const o = occ(L.id);
   if (!o) return '';
-  const mine = o.whose === 'mine', funeral = o.kind === 'funeral', birthday = o.kind === 'birthday', lunar = !!o.lunar_month, paid = outOf(o, S.d.money), gifts = giftsOf(o, S.d.money);
+  const mine = o.whose === 'mine', funeral = o.kind === 'funeral', birthday = o.kind === 'birthday', lunar = !!o.lunar_month, paid = outOf(o, S.d.money), gifts = sortRows(giftsOf(o, S.d.money), S.sort.gifts, g => ({id: g.id, name: person(g.person_id)?.name || '', amounts: [g.amount]}));
   const hs = mine ? [] : history(o.person_id, S.d.occasions, S.d.money, o.id), asks = mine && !L.asTheirs;
   const typed = (k, saved) => +shown(o.id, k, saved);
   return `<p class="occ-sub" data-occ-live="when">${live.when(L)}</p>
@@ -188,7 +202,7 @@ function occHtml(L) {
     ${field(lb('장소', 'occPlace'), ed(o.id, 'place', o.place, `type="text" id="occPlace" maxlength="${MAX.place}"`))}${keep(o.id, 'place', o.place)}
     ${field(lb('메모', 'occMemo'), ed(o.id, 'memo', o.memo, `type="text" id="occMemo" maxlength="${MAX.memo}"`))}${keep(o.id, 'memo', o.memo)}
     <div data-occ-cal>${calLine(o)}</div>
-    ${mine ? `<h3 class="occ-gh" data-occ-live="gifts">${live.gifts(L)}</h3>
+    ${mine ? `<div class="occ-gh"><h3 data-occ-live="gifts">${live.gifts(L)}</h3>${sortHead('gifts', gifts.length)}</div>
         ${gifts.map(g => { const who = person(g.person_id)?.name || ''; return `${field('', `${ed(g.id, 'gname', who, `type="text" maxlength="${MAX.name}" list="occPeople" autocomplete="off" aria-label="이름: ${esc(who)}"`)}${money$(g.id, 'amount', g.amount, `aria-label="${DIR.in}: ${esc(who)}"`)}<button type="button" class="icon-btn" data-occ="money-del" data-v="${g.id}" aria-label="삭제: ${esc(who)}">✕</button>`)}${keep(g.id, 'gname', who)}${keep(g.id, 'amount', won(g.amount))}`; }).join('')}
         ${field('', `<input class="occ-in" type="text" id="occGiftName" maxlength="${MAX.name}" placeholder="이름" list="occPeople" autocomplete="off" aria-label="이름" value="${esc(L.gift?.name)}" data-occ-gift="name">${amountInput(`id="occGiftAmt" aria-label="${DIR.in}" data-occ-gift="amt"`, L.gift?.amt)}<button type="button" class="row-act" data-occ="gift-add">추가</button>`)}`
       : `${field(lb(DIR.out, 'occOut'), `${money$(o.id, 'out', paid ? paid.amount : '', 'id="occOut"')}${quick('quick')}`)}${keep(o.id, 'out', paid ? won(paid.amount) : '')}${pastHtml(o.person_id, o.id)}
@@ -240,8 +254,9 @@ function ensureLayer() {
   layerEl = document.createElement('section');
   layerEl.id = 'occasionLayer'; layerEl.className = 'occ-layer'; layerEl.hidden = true;
   layerEl.addEventListener('click', onClick); layerEl.addEventListener('input', onInput); layerEl.addEventListener('change', onChange); layerEl.addEventListener('keydown', onKey);
+  bindHeadSort(layerEl, key => sortBy('gifts', key));
   layerEl.addEventListener('mousedown', () => { pressing = true; }, true);
-  layerEl.addEventListener('focusout', () => setTimeout(drawWaiting));
+  layerEl.addEventListener('focusout', () => setTimeout(() => { drawWaiting(); if (waitingField && !inField()) layerLater(); }));
   document.body.append(layerEl);
   return layerEl;
 }
@@ -249,11 +264,12 @@ function ensureLayer() {
 function focusKey() {
   const a = document.activeElement;
   if (!layerEl?.contains(a)) return null;
-  const d = a.dataset, q = a.id ? `#${a.id}` : d.occEdit ? `[data-occ-edit="${d.occEdit}"][data-id="${d.id}"]` : d.occ ? `[data-occ="${d.occ}"]${d.v ? `[data-v="${d.v}"]` : ''}` : 'occYearly' in d ? '[data-occ-yearly]' : d.occBind ? `[data-occ-bind="${d.occBind}"]` : '';
+  const d = a.dataset, q = a.id ? `#${a.id}` : d.occEdit ? `[data-occ-edit="${d.occEdit}"][data-id="${d.id}"]` : d.occ ? `[data-occ="${d.occ}"]${d.v ? `[data-v="${d.v}"]` : ''}` : 'occYearly' in d ? '[data-occ-yearly]' : d.occBind ? `[data-occ-bind="${d.occBind}"]` : d.headSort ? `[data-head-sort="${d.headSort}"]` : '';
   let at = null; try { at = [a.selectionStart, a.selectionEnd]; } catch { /* 글자 자리가 없는 칸 */ }
   return q && {q, at};
 }
 function renderLayer({keepScroll = true} = {}) {
+  waitingField = false;
   const L = top(), el = ensureLayer();
   if (!L) { el.hidden = true; el.replaceChildren(); document.body.classList.remove('occ-layer-open'); return; }
   const body = el.querySelector('.occ-layer-body'), was = keepScroll && body ? body.scrollTop : 0, focus = keepScroll ? focusKey() : null;
@@ -270,19 +286,21 @@ const lost = L => (L.t === 'occ' && !occ(L.id)) || (L.t === 'person' && !person(
 // 저장이 끝나 저절로 다시 그릴 때: 글을 쓰는 중(초점·한글 조합)이거나 단추를 누르고 있는 중(누른 단추가 바뀌면 그 누름이 사라진다)이면
 // 겹은 그대로 두고 바뀌는 글자만 고친 뒤, 손을 떼거나 칸에서 나오면 그린다.
 const typing = () => { const a = document.activeElement, d = layerEl?.contains(a) && a.dataset; return !!d && ((d.occEdit && S.typed.has(keyOf(d.id, d.occEdit))) || (d.occGift && d.occGift !== 'at' && !!a.value)); };
-let pressing = false, waitingDraw = false;
+// leaving: Tab·자판 [다음]으로 칸에서 나오는 도중(브라우저가 초점을 아직 다음 칸에 놓기 전). 이때 다시 그리면 다음 칸이 사라져 초점을 잃으므로 놓은 뒤에 그린다.
+let pressing = false, leaving = false, waitingDraw = false, waitingField = false;
 function layerLater() {
-  if (!top() || !(pressing || typing())) { waitingDraw = false; return renderLayer(); }
+  if (!top() || !(pressing || leaving || typing())) { waitingDraw = false; return renderLayer(); }
   waitingDraw = true;
   for (const el of layerEl.querySelectorAll('[data-occ-live]')) el.innerHTML = live[el.dataset.occLive](top());
 }
 const drawWaiting = () => { if (waitingDraw) layerLater(); };
 const render = () => { while (top() && lost(top())) pop(); renderHome(); layerLater(); }; // 보던 줄이 다른 곳에서 지워졌으면 그 겹은 닫는다
-// 칸에 초점이 있는 동안(쓰던 글이 없어도)은 날짜 고르기·다음 글을 방해하지 않게 겹을 다시 그리지 않는다.
+// 칸에 초점이 있는 동안(쓰던 글이 없어도)은 날짜 고르기·다음 글을 방해하지 않게 겹을 다시 그리지 않고, 칸에서 나온 뒤에 그린다(고친 줄이 정렬 자리로 간다).
+// 줄 끝 ✕도 칸으로 본다 — Tab으로 다음 줄에 넘어가는 길목이라, 거기서 줄이 옮겨 가면 이어 적던 자리를 잃는다.
+const inField = () => { const a = document.activeElement; return !!layerEl?.contains(a) && a.matches('input:not([type="checkbox"]),textarea,select,[data-occ="money-del"]'); };
 function renderSoft() {
-  const a = document.activeElement;
   renderHome();
-  if (top() && layerEl?.contains(a) && a.matches('input:not([type="checkbox"]),textarea,select')) { for (const el of layerEl.querySelectorAll('[data-occ-live]')) el.innerHTML = live[el.dataset.occLive](top()); return; }
+  if (top() && (leaving || inField())) { waitingField = true; for (const el of layerEl.querySelectorAll('[data-occ-live]')) el.innerHTML = live[el.dataset.occLive](top()); return; }
   layerLater();
 }
 function push(L) {
@@ -541,8 +559,12 @@ async function addGift(L) {
       }
     } else put('money', await addRow('money', {id: uid(), occasion_id: real(at), person_id: p.row.id, dir: 'in', amount}, S.rt));
     g.name = g.amt = ''; g.at = '';
+    // 다 적은 칸은 비워야 '글을 쓰는 중'으로 보지 않고 새 줄을 바로 그린다. 새 줄이 어디에 들어가든 적던 칸은 보던 자리에 둔다(이어서 적는다).
+    const cells = () => top() === L ? [...layerEl.querySelectorAll('#occGiftName,#occGiftAmt')] : [], lineTop = () => cells().at(-1)?.getBoundingClientRect().top;
+    for (const el of cells()) el.value = '';
+    const was = lineTop();
     render();
-    if (top() === L && !onPerson) layerEl.querySelector('#occGiftName')?.focus({preventScroll: true});
+    if (top() === L && !onPerson) { layerEl.querySelector('.occ-layer-body').scrollTop += lineTop() - was; layerEl.querySelector('#occGiftName')?.focus({preventScroll: true}); }
   } catch (error) { render(); fail(error); } // 적은 이름·금액은 칸에 남는다
   finally { L.busy = false; }
 }
@@ -706,7 +728,7 @@ function onInput(event) {
 }
 function onChange(event) {
   const t = event.target, d = t.dataset || {};
-  if (d.occEdit) { const k = keyOf(d.id, d.occEdit); S.typed.set(k, t.value); void commit(k); return; }
+  if (d.occEdit) { const k = keyOf(d.id, d.occEdit); S.typed.set(k, t.value); leaving = document.activeElement !== t; void commit(k); leaving = false; return; }
   if ('occYearly' in d) { const o = occ(top()?.id); if (o) void setYearly(o, t.checked); }
 }
 function onKey(event) {
@@ -777,6 +799,7 @@ export function mountOccasions(box, rt = window.KPTURuntime) {
   if (!box.dataset.occBound) {
     box.dataset.occBound = '1';
     box.addEventListener('click', onClick); box.addEventListener('keydown', onKey);
+    bindHeadSort(box, key => sortBy('people', key));
     bindRowMenuInput(box, {item: '[data-occ-row]', open: openMenu});
   }
   return {enter: enterOccasions};
@@ -806,7 +829,7 @@ window.addEventListener('keydown', event => {
 window.addEventListener('mouseup', () => setTimeout(() => { pressing = false; drawWaiting(); }));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 window.addEventListener('kptu:view-changed', event => { if (event.detail?.view === 'occasions') leaveIfMissing(); else if (S.layers.length) closeAll(); });
-window.addEventListener('kptu:session-changed', () => { if (S.scope === scopeNow()) return; S.scope = scopeNow(); for (const m of [S.typed, S.bad, S.gifts]) m.clear(); closeAll(); S.drafts = {}; S.state = 'idle'; S.all = empty(); S.d = empty(); S.links = {}; S.cal = false; S.view = 'up'; S.showPast = S.showTrash = false; for (const m of [S.chains, S.touched, S.moved, S.unmoved]) m.clear(); if (S.scope.split(':')[1] && window.KPTURouter?.current === 'occasions') void enterOccasions(); else renderHome(); });
+window.addEventListener('kptu:session-changed', () => { if (S.scope === scopeNow()) return; S.scope = scopeNow(); for (const m of [S.typed, S.bad, S.gifts]) m.clear(); closeAll(); S.drafts = {}; S.state = 'idle'; S.all = empty(); S.d = empty(); S.links = {}; S.cal = false; S.view = 'up'; S.sort = sortStart(); S.showPast = S.showTrash = false; for (const m of [S.chains, S.touched, S.moved, S.unmoved]) m.clear(); if (S.scope.split(':')[1] && window.KPTURouter?.current === 'occasions') void enterOccasions(); else renderHome(); });
 // 화면 불러오기(view-loader occasions)가 기다리는 첫 그림 약속: life.js가 만든 자리에 붙고, 자료를 다 받은 뒤 한 번 그린다.
 const firstBox = typeof document !== 'undefined' ? document.querySelector('#occasionsView [data-life-occasions]') : null;
 window.__KPTU_OCCASIONS_READY__ = firstBox ? (mountOccasions(firstBox), load().then(() => { renderHome(); leaveIfMissing(); })) : null;

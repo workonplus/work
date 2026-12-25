@@ -2,6 +2,7 @@
 // 화면·서버·기기 저장을 쓰지 않는다(오늘 날짜는 받는다). 합계·'지난번 받은 돈'은 저장하지 않고 여기서 그때 셈한다.
 // 기능 키: 전체 기능 작업공간 전용(menu-model.mjs OCCASION_FEATURE·view-loader.js VIEW_FEATURES·서버 정책과 같은 글자).
 import {cleanField} from './occasion-paste.mjs';
+import {compareName} from './name-order.mjs';
 
 export const OCCASION_FEATURE = 'full_app';
 // [열쇠, 화면 글자, 꼬리표 톤(경사 joy · 조사 sad)]
@@ -172,6 +173,29 @@ export function pastLines(personId, occs, money, exceptId = null) {
 export function personSums(personId, occs, money) {
   const h = history(personId, occs, money);
   return {out: h.filter(x => x.dir === 'out').reduce((a, x) => a + x.amount, 0), in: h.filter(x => x.dir === 'in').reduce((a, x) => a + x.amount, 0), count: h.length};
+}
+// ── 정렬 ── 받은 돈 목록·사람 목록의 순서를 정하는 유일한 함수(값 모양·누르기 규칙은 공용 head-sort.mjs {key, dir}).
+export const SORT_NAMES = Object.freeze([['name', '이름'], ['amount', '금액']]);
+export const SORT_DOWN_FIRST = Object.freeze(['amount']); // 처음 누를 때 큰 것부터
+export const SORT_START = Object.freeze({key: 'name', dir: 'asc'});
+/**
+ * 줄들을 정렬해 새 배열로. read(줄) → {id, name, amounts}. amounts는 견줄 금액(없으면 null)이고, 앞의 금액이 둘 다 없을 때만 다음 금액을 견준다.
+ * 금액 없는 줄은 어느 방향이든 맨 아래. 금액이 같으면 방향과 상관없이 이름 가나다순, 이름도 같으면 번호순(늘 같은 순서).
+ */
+export function sortRows(rows, {key, dir} = SORT_START, read = x => x) {
+  const sign = dir === 'desc' ? -1 : 1;
+  const byAmount = (a, b) => {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const x = a[i] ?? null, y = b[i] ?? null;
+      if (x === null && y === null) continue;
+      if (x === null || y === null) return x === null ? 1 : -1;
+      return sign * (x - y);
+    }
+    return 0;
+  };
+  return (rows || []).map(row => ({row, v: read(row)}))
+    .sort(({v: a}, {v: b}) => (key === 'amount' ? byAmount(a.amounts, b.amounts) || compareName(a.name, b.name) : sign * compareName(a.name, b.name)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map(x => x.row);
 }
 /** 연도 합계: 낸 돈·받은 돈·건수 + 종류별 줄(막대 폭 %). */
 export function yearSum(occs, money, year) {

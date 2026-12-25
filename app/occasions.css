@@ -18,6 +18,15 @@
 .occ-meta{ font-size:var(--ds-text-meta); color:var(--kptu-muted); }
 .occ-gap{ margin-top:8px; }
 .occ-gh{ display:flex; align-items:center; gap:6px; margin:10px 2px 4px; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); color:var(--kptu-muted); }
+/* 정렬 머리 칸(모양은 공용 ui-standard.css .hs-btn): 사람 목록은 맨 위 얇은 줄(이름은 이름 쪽, 금액은 금액 쪽), 받은 돈은 그 제목 줄 오른쪽 */
+.occ-gh > h3{ flex:1; margin:0; font:inherit; color:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.occ-sorts{ flex:none; display:flex; align-items:center; font-size:var(--ds-text-meta); }
+/* 누르는 높이 = 줄 단추 높이(공용 머리 칸은 글자 밖을 잘라 누르는 곳이 글자만큼뿐이다) */
+.occ-sorts .hs-btn{ min-height:var(--ds-bar-touch); }
+.occ-gh > .occ-sorts{ margin:-6px 0; }
+.occ-lst > .occ-sorts{ justify-content:space-between; padding:0 10px; }
+.occ-lst > .occ-sorts .hs-btn{ padding:0; }
+.occ-lst > .occ-sorts + .occ-row{ border-top:var(--ds-line-width) solid var(--kptu-border); }
 .occ-bar + .occ-gh{ margin-top:2px; }
 .occ-lst{ background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-box); overflow:hidden; }
 .occ-row{ display:flex; align-items:center; gap:8px; width:100%; text-align:left; padding:5px 10px; min-height:44px; border-top:var(--ds-line-width) solid var(--kptu-border); cursor:pointer; -webkit-touch-callout:none; user-select:none; }

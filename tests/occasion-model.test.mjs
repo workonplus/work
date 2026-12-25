@@ -190,3 +190,23 @@ test('음력 계산을 못 하는 기기: 한 번만인 음력은 날짜를 만�
     assert.equal(N.formOk(f), true); assert.equal(N.formRows(f, T).occasion.yearly, true);
   } finally { Intl.DateTimeFormat = Real; }
 });
+
+test('정렬: 이름은 한국어 가나다순(숫자·영문·괄호가 섞여도 늘 같은 순서), 금액은 큰 것·작은 것, 같은 금액은 이름순, 금액 없는 줄은 늘 맨 아래', () => {
+  const r = (id, name, ...amounts) => ({id, name, amounts}), names = (list, sort) => M.sortRows(list, sort).map(x => x.name);
+  const mixed = [r('7', 'Kim'), r('1', '하늘'), r('2', '가람(모임)'), r('3', '나루'), r('4', '가람'), r('5', '10조'), r('6', '2조'), r('8', '까치')];
+  const asc = ['2조', '10조', '가람', '가람(모임)', '까치', '나루', '하늘', 'Kim'];
+  assert.deepEqual(names(mixed), asc); // 처음 = 이름 오름차순
+  assert.deepEqual(names([...mixed].reverse(), {key: 'name', dir: 'asc'}), asc);
+  assert.deepEqual(names(mixed, {key: 'name', dir: 'desc'}), [...asc].reverse());
+  const paid = [r('1', '하늘', 50000), r('2', '나루', null), r('3', '가람', 50000), r('4', '다온', 100000), r('5', '가온'), r('6', '바다', 0)];
+  assert.deepEqual(names(paid, {key: 'amount', dir: 'desc'}), ['다온', '가람', '하늘', '바다', '가온', '나루']);
+  assert.deepEqual(names(paid, {key: 'amount', dir: 'asc'}), ['바다', '가람', '하늘', '다온', '가온', '나루']);
+  // 사람 목록: 받은 돈이 없는 사람끼리는 낸 돈으로, 둘 다 없으면 맨 아래. 받은 돈이 같으면 낸 돈이 달라도 이름순
+  const two = [r('1', '가', null, 10000), r('2', '나', null, null), r('3', '다', 30000, 10000), r('4', '라', null, 70000), r('5', '마', 50000, null), r('6', '바', 30000, 90000)];
+  assert.deepEqual(names(two, {key: 'amount', dir: 'desc'}), ['마', '다', '바', '라', '가', '나']);
+  assert.deepEqual(names(two, {key: 'amount', dir: 'asc'}), ['다', '바', '마', '가', '라', '나']);
+  // 같은 이름·같은 금액도 넣은 차례와 상관없이 같은 순서, 원본은 그대로
+  const same = [r('b', '가람', 1), r('a', '가람', 1)];
+  for (const key of ['name', 'amount']) for (const dir of ['asc', 'desc']) assert.deepEqual([same, [...same].reverse()].map(l => M.sortRows(l, {key, dir}).map(x => x.id)), [['a', 'b'], ['a', 'b']]);
+  assert.deepEqual(same.map(x => x.id), ['b', 'a']); assert.deepEqual(M.sortRows(null), []);
+});
