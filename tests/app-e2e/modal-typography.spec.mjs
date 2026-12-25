@@ -387,6 +387,8 @@ for(const width of [390,1280])test('D-6b all 16 rules preserve main font-size an
   // FORM-시간입력 added the place field to the event edit window; compare it under both style sets too.
   const placeField=await page.locator('#ciGoogleLocation').evaluate(el=>el.closest('label').outerHTML);
   await original.locator('#ciGoogleEndTime').evaluate((el,html)=>el.closest('.ci-date-grid').insertAdjacentHTML('afterend',html),placeField);
+  // CAL-반복일정수정(요청 5206번): 일정 수정·등록 창의 날짜 칸 아래에 '반복' 칸이 생겼다. 현재 마크업을 main 쪽에도 넣어 양쪽 스타일로 비교한다(기존 요소는 하나도 빼지 않는다).
+  for(const [sel,near] of [['#ciGoogleRepeat','#ciGoogleEndTime'],['#eventRepeat','#eventEndTime']]){const html=await page.locator(sel).evaluate(el=>el.outerHTML);await original.locator(near).evaluate((el,html)=>el.closest('.ci-date-grid').insertAdjacentHTML('afterend',html),html)}
   // BIZ-보고할일정 PR A(S57-20): Google 일정 수정 창 메모 아래에 '보고할 일정' 한 줄 칸(기존 '종일' 칸과 같은 모양, 새 CSS 없음)이 생겼다.
   // 현재 마크업을 main 쪽에도 넣어 양쪽 스타일로 비교한다(기존 요소는 하나도 빼지 않는다).
   {const html=await page.locator('#ciGooglePlanRow').evaluate(el=>el.outerHTML);await original.locator('#ciGoogleMemo').evaluate((el,html)=>el.closest('label').insertAdjacentHTML('afterend',html),html)}
