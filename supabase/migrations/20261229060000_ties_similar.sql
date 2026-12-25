@@ -197,10 +197,13 @@ begin
     select c.type, c.id, c.at, c.head, c.title, pg_catalog.lower(coalesce(c.title, '')) as t, pg_catalog.lower(coalesce(c.body, '')) as b,
            pg_catalog.count(*) over () as n
       from cand c where not (c.type = v_type and c.id = v_id)
-  ), hit as (
+  ), hit0 as materialized (
+    -- 겹친 줄만 좁은 칸으로 먼저 굳힌다(긴 본문을 든 채 정렬하면 기록이 수천일 때 몇 초가 더 걸린다).
     select l.type, l.id, l.at, l.n, w.w, w.wt, w.at_title > 0 and pg_catalog.strpos(l.t, w.w) > 0 as both_titles, pg_catalog.strpos(l.t, w.w) > 0 as in_title,
-           pg_catalog.char_length(l.b) as len, pg_catalog.count(*) over (partition by w.w) as df
+           pg_catalog.char_length(l.b) as len
       from low l join word w on pg_catalog.strpos(l.t, w.w) > 0 or pg_catalog.strpos(l.b, w.w) > 0
+  ), hit as (
+    select h0.*, pg_catalog.count(*) over (partition by h0.w) as df from hit0 h0
   ), point as (
     -- 흔한 낱말일수록 낮게, 제목에 있으면 두 배, 긴 글은 우연히 겹치기 쉬워 조금 낮게. 스무 개 넘는 기록의 절반보다 많이 나오는 낱말은 세지 않는다.
     select h.*, h.wt * pg_catalog.ln((h.n + 2)::numeric / (h.df + 1)) * case when h.in_title then 2 else greatest(0.4, least(1, 1500.0 / greatest(h.len, 1))) end as p

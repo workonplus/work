@@ -146,6 +146,14 @@ test('ties map db: plan, dry-run, apply, ring, whole, who is left out, permissio
   await bad(map('organization',ORG_A),'TIE_BAD_INPUT','22023');await bad(map('note',"x' or 1=1"),'TIE_BAD_INPUT','22023');await bad(map('note',NOTE(1),null),'TIE_BAD_INPUT','22023');
   for(const role of ['anon','service_role'])await assert.rejects(as(role,OWNER,'select public.app_ties_map($1,$2,false)',['note',NOTE(1)]),/permission denied/);
 
+  // 기록이 많을 때(노트 5천·연결 4천·놓인 곳 2천5백): 화면 요청 제한(8초) 안. 연결 수를 기록마다 다시 세면 수십 초가 걸렸다.
+  await pool.query(`insert into public.app_notes(id,workspace_id,title,raw_text) select ('a2000000-0000-4000-8000-'||lpad(g::text,12,'0'))::uuid,'${WS_A}','가상 노트 '||g,repeat('가상 본문 ',100) from generate_series(1,5000) g;
+   insert into public.app_record_ties(workspace_id,a_type,a_ref,b_type,b_ref,origin) select '${WS_A}','note','a2000000-0000-4000-8000-'||lpad(g::text,12,'0'),'note','a2000000-0000-4000-8000-'||lpad(((g*7919)%5000+1)::text,12,'0'),'manual' from generate_series(1,4000) g where g<>(g*7919)%5000+1 on conflict do nothing;
+   insert into public.app_record_links(id,workspace_id,note_id,organization_id,status) select gen_random_uuid(),'${WS_A}',('a2000000-0000-4000-8000-'||lpad(g::text,12,'0'))::uuid,'${ORG_A}','confirmed' from generate_series(1,2500) g;
+   analyze;`);
+  for(const whole of [false,true]){const t=Date.now(),many=await map('note','a2000000-0000-4000-8000-000000000001',whole);
+   assert.ok(Date.now()-t<8000,'많을 때도 8초 안: '+(Date.now()-t)+'ms');assert.ok(many.nodes.length<=41&&JSON.stringify(many).length<12000,'많아도 41개·몇 KB');}
+
   await pool.query(rollbackSQL);assert.deepEqual((await pool.query(snapshot)).rows,before);
   assert.equal((await run('apply','3')).ok,true);allYes((await pool.query(postcheck)).rows);
  }finally{if(pool)await closePool(pool);await cluster.stop();}

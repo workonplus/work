@@ -141,13 +141,17 @@ begin
      where a.k <> b.k
   ), side as (
     select g.a as k, g.b as o from edge g union all select g.b, g.a from edge g
+  ),
+  -- 연결 수는 한 번에 센다(기록마다 다시 세면 기록이 수천일 때 수십 초가 걸린다).
+  deg as (
+    select s.k, pg_catalog.count(*) as n from side s group by s.k
   ), node as (
     select l.*, l.type || ':' || l.ref as k, (l.type = v_type and l.ref = v_ref) as me,
            case when l.type in ('highlight', 'memo') then 1 when l.type = 'note' then 2
                 when l.type in ('organization', 'org_record') or l.place = 'organization' then 3
                 when l.type in ('project', 'meeting') or l.place = 'project' then 4 else 5 end as col,
-           (select pg_catalog.count(*) from side s where s.k = l.type || ':' || l.ref) as n
-      from live l
+           coalesce(g.n, 0) as n
+      from live l left join deg g on g.k = l.type || ':' || l.ref
   ), base as (select b.k from node b where b.me),
   near as (
     select x.k, pg_catalog.row_number() over (order by x.n desc, x.title, x.k) as i
