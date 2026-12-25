@@ -21,7 +21,7 @@ const ENV = { supabaseUrl: SB, anonKey: 'anon', serviceKey: 'service-key', botTo
 
 async function world() {
   const key = await sessionKeyOf(KEY);
-  const w = { calls: [], sent: [], logs: [], buttons: new Map(), expect: null, holds: new Map(), messages: new Map(), creates: new Set(), updates: new Set(), n: 0, mid: 9000, outside: [] };
+  const w = { args: [], calls: [], sent: [], logs: [], buttons: new Map(), expect: null, holds: new Map(), messages: new Map(), creates: new Set(), updates: new Set(), n: 0, mid: 9000, outside: [] };
   const row = (extra = {}) => ({ id: REC, title: '가상회의 준비', name: '가상지부', date: '2026-12-20', day: '2026-12-20', text: '가상 자료', version: V1, ...extra });
   const db = {
     app_tg_bot_link_find: () => ({ status: 'ok', workspace_id: WS, user_id: USER }),
@@ -51,6 +51,7 @@ async function world() {
     if (name === 'tgb_google_gate') return { result: { ok: true, mode: args.mode, user_id: USER, workspace_id: WS } };
     if (name === 'tgb_habits_week') return { result: { ok: true, from: '2026-12-21', to: '2026-12-27', tracks: [{ id: REC, name: '근력', title: '근력', shape: 'check', kind: 'check' }], checks: [], entries: [] } };
     if (name === 'web2_record_get') return { untrusted_text: true, records: [row({ type: args.kind, body: '가상 본문' })] };
+    if (name === 'tgb_reading_add') return { result: { ok: true, kind: 'reading', id: REC, version: V1, action: 'create', created: true, title: null, site: 'news.example.com', memo_added: null } };
     const kind = { web2_note_create: 'note', web2_update_create: 'update', web2_org_record_add: 'org_record', web2_business_record_add: 'business_record', web2_work_line_add: 'work' }[name] || 'note';
     return { result: { ok: true, kind, id: REC, version: V1, day: '2026-12-24', action: 'create', items: [], records: [], rows: [], folders: [], files: [], notes: [], habits: [], plants: [], alerts: [], list: [], due: [], settings: {}, total: 0 } };
   };
@@ -71,7 +72,7 @@ async function world() {
       const args = JSON.parse(body || '{}');
       call.rpc = rpc[1];
       if (call.service) { call.known = SERVER_FNS.includes(rpc[1]); return db[rpc[1]] ? json(await db[rpc[1]](args)) : json({ message: 'no function' }, 404); }
-      if (rpc[1] === 'app_mcp_write') { call.tool = args.p_tool; return json(tool(args.p_tool, args.p_args || {})); }
+      if (rpc[1] === 'app_mcp_write') { call.tool = args.p_tool; w.args.push({ tool: args.p_tool, args: args.p_args || {} }); return json(tool(args.p_tool, args.p_args || {})); }
       return json({ records: [row()], truncated: false });
     }
     if (u.startsWith(`${SB}/rest/v1/`)) return json([]); // 구글·드라이브 연결 줄 없음(연결 전 상태)
@@ -159,6 +160,76 @@ test('통합: 명령 없는 글·전달한 글·답장 수정·고친 글이 끝
   await w.bot.handle(hook({ edited_message: { message_id: mid - 1, date: 1, from: { id: TG }, chat: { id: TG, type: 'private' }, text: '메모 고친 가상 메모' } }));
   assert.equal(writes(), before, '고친 글은 묻기만 한다');
   assert.deepEqual(w.logs.filter((l) => BAD_LOGS.has(l.code)), []);
+});
+
+// 전달한 기사: 텔레그램이 주는 모양(글·사진 설명·동영상 설명, 글자에 걸린 주소, 미리보기 주소)마다 웹훅에서 저장까지.
+const FWD = { forward_origin: { type: 'channel', date: 1766500000, chat: { id: -100, title: '가상 채널' } } };
+const NEWS = 'https://news.example.com/a/1';
+const at = (text, part, more = {}) => ({ type: 'url', offset: text.indexOf(part), length: part.length, ...more });
+const T1 = `📰 가상 기사 제목\n${NEWS}\n채널 구독 t.me/gasang`;
+const SHAPES = {
+  '글자로 보이는 주소': { text: T1, entities: [at(T1, NEWS), at(T1, 't.me/gasang')] },
+  '앞머리 없이 쓴 주소': { text: '가상 기사 제목 news.example.com/a/1', entities: [at('가상 기사 제목 news.example.com/a/1', 'news.example.com/a/1')] },
+  '글자에 걸린 주소': { text: '가상 기사 제목', entities: [{ type: 'bold', offset: 0, length: 2 }, { type: 'text_link', offset: 0, length: 8, url: NEWS }] },
+  '미리보기 주소만': { text: '가상 기사 제목', link_preview_options: { url: NEWS } },
+  '사진 설명': { text: undefined, caption: '가상 기사 제목', caption_entities: [{ type: 'text_link', offset: 0, length: 8, url: NEWS }], photo: [{ file_id: 'photo-file-0001', file_size: 10 }] },
+  '동영상 설명': { text: undefined, caption: `가상 기사 제목\n${NEWS}`, caption_entities: [at(`가상 기사 제목\n${NEWS}`, NEWS)], video: { file_id: 'video-file-0001' } },
+};
+const lastAsk = (w) => w.sent.filter((s) => s.method === 'sendMessage').at(-1);
+const buttonsOf = (s) => ((s.reply_markup && s.reply_markup.inline_keyboard) || []).flat();
+const tap = (w, b) => w.bot.handle(hook({ callback_query: { id: 'q', from: { id: TG }, data: b.callback_data, message: { message_id: w.mid, chat: { id: TG, type: 'private' } } } }));
+const adds = (w) => w.args.filter((c) => c.tool === 'tgb_reading_add').map((c) => c.args);
+
+for (const [shape, part] of Object.entries(SHAPES)) {
+  test(`통합: 기사 전달(${shape}) → [저장한 글] → 두 번 눌러도 한 번만 저장`, async () => {
+    const w = await world();
+    await w.bot.handle(hook({ message: msg(part.text, { ...FWD, ...part }) }));
+    const save = buttonsOf(lastAsk(w)).find((b) => b.text === '저장한 글');
+    assert.ok(save, '단추가 나온다');
+    assert.equal(adds(w).length, 0, '고르기 전 저장 0건');
+    await tap(w, save); await tap(w, save);
+    assert.deepEqual(adds(w), [{ url: NEWS }]);
+    assert.match(w.sent.filter((s) => s.method === 'sendMessage').at(-1).text, /^저장한 글에 넣었어요 · /);
+    assert.deepEqual(w.outside, [], '받은 주소를 서버가 열지 않는다');
+    assert.deepEqual(w.logs.filter((l) => BAD_LOGS.has(l.code)), []);
+  });
+}
+
+test('통합: 고르기를 기다리는 동안 명령과 같은 낱말 하나는 답이다(저장·노트). 뒤에 글이 있거나 기다리는 것이 없으면 명령이다', async () => {
+  const ask = async () => { const w = await world(); await w.bot.handle(hook({ message: msg(T1, { ...FWD, ...SHAPES['글자로 보이는 주소'] }) })); return w; };
+  for (const word of ['저장', '저장한 글']) {
+    const w = await ask();
+    await w.bot.handle(hook({ message: msg(word) }));
+    assert.deepEqual(adds(w), [{ url: NEWS }], word);
+  }
+  const note = await ask();
+  await note.bot.handle(hook({ message: msg('노트') }));
+  assert.equal(note.args.filter((c) => c.tool === 'web2_note_create').length, 1, '전달한 글이 노트가 된다');
+  // 뒤에 글이 있으면 새 명령이고, 맡은 글은 버린다.
+  const cmd = await ask();
+  await cmd.bot.handle(hook({ message: msg('저장 https://news.example.com/b/2') }));
+  assert.deepEqual(adds(cmd), [{ url: 'https://news.example.com/b/2' }]);
+  assert.equal(cmd.expect, null);
+  // 물음에 없는 명령 낱말은 명령대로 돈다.
+  const today = await ask();
+  await today.bot.handle(hook({ message: msg('오늘') }));
+  assert.equal(adds(today).length, 0);
+  assert.equal(today.logs.at(-1).kind, 'command');
+  const none = await world();
+  await none.bot.handle(hook({ message: msg('저장') }));
+  assert.equal(none.logs.at(-1).kind, 'command');
+});
+
+test('통합: 전달한 글 속 명령·"저장"은 실행되지 않고, 이상한 주소·링크 없는 글에는 [저장한 글]이 없다', async () => {
+  const w = await world();
+  for (const text of ['저장', '저장 https://news.example.com/x', '노트 삭제', '오늘']) await w.bot.handle(hook({ message: msg(text, FWD) }));
+  assert.equal(w.args.length, 0, '도구 0번');
+  assert.equal(w.logs.filter((l) => l.kind === 'forwarded').length, 4);
+  for (const url of ['javascript:alert(1)', 'tg://resolve?domain=a', 'ftp://news.example.com/a', 'https://192.168.0.1/a', 'https://news.example.com/' + 'a'.repeat(2100), 7, null]) {
+    const x = await world();
+    await x.bot.handle(hook({ message: msg('가상 글', { ...FWD, entities: [{ type: 'text_link', offset: 0, length: 2, url }] }) }));
+    assert.ok(!buttonsOf(lastAsk(x)).some((b) => b.text === '저장한 글'), String(url).slice(0, 40));
+  }
 });
 
 test('통합: 예약(tick) 한 번 — 알림 엔진까지 돈다', async () => {

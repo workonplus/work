@@ -36,7 +36,7 @@ export const COMMANDS = frz([
   def('메모', 'write', 'memo', '빠른 메모'),
   def('가족', 'write', 'family', '가족 노트에 한 줄 · 내용 없이 쓰면 최근 줄'),
   // 2.4 바로 넣기: 링크만 보내도 되지만(명령 없이), 글로 분명히 시킬 수도 있다.
-  def('저장', 'write', 'save', '기사 링크를 저장한 글에 넣기 (저장 https://… 다음 줄에 메모)'),
+  def('저장', 'write', 'save', '기사 링크를 저장한 글에 넣기 (저장 https://… 다음 줄에 메모) · 기사를 전달하고 [저장한 글]을 골라도 됨'),
   // 2.2 읽기
   def('오늘', 'read', 'today', '오늘 일정과 할 일', { args: 'none' }),
   def('내일', 'read', 'tomorrow', '내일 일정과 할 일', { args: 'none' }),
