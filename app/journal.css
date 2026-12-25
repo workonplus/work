@@ -1142,7 +1142,8 @@
 .hv .hv-tb.hv-under i{background:color-mix(in srgb,var(--ds-goal-under-ink) 55%,var(--ds-goal-under-bg))}
 .hv .hv-tb.hv-today i{background:none;border:1px dashed var(--kptu-border-strong);border-bottom:0}
 .hv .hv-tb s{position:absolute;left:0;right:0;border-top:1px dashed var(--kptu-muted);opacity:.7}
-.hv .hv-mt .hv-cnt{text-align:right;font-variant-numeric:tabular-nums;color:var(--kptu-muted)}
+.hv .hv-mt .hv-cnt{text-align:right;font-variant-numeric:tabular-nums;color:var(--kptu-muted);line-height:1.15}
+.hv .hv-mt .hv-cnt i{display:block;font-style:normal;color:var(--kptu-faint)}
 /* 하루 한 칸 격자(지키기) */
 .hv .hv-wg{display:grid;grid-template-columns:3.9em repeat(7,minmax(0,1fr)) 4.6em;gap:2px;font-size:var(--ds-tab-text)}
 .hv .hv-wg .hv-h{color:var(--kptu-faint);text-align:center}
@@ -1186,9 +1187,12 @@
 .hv .hv-detail-head b{font-size:var(--ds-text-head)}
 .hv .hv-detail-body{padding:0 12px 16px;display:flex;flex-direction:column;gap:10px}
 .hv .hv-cal-head{display:flex;align-items:center;gap:6px}
-.hv .hv-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;font-size:var(--ds-tab-text)}
+.hv .hv-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(6,var(--ds-habit-cal-row));gap:2px;font-size:var(--ds-tab-text)}
+.hv .hv-cal-head [data-repeat-month-label]{display:inline-block;width:7.5em;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hv .hv-cal-head .hv-cal-note{min-width:0;margin-block:-4px;font-size:var(--ds-tab-text)}
+.hv .hv-cal-head .hv-cal-note .wait-fail{margin:0;flex-wrap:nowrap;white-space:nowrap}
 .hv .hv-cal .hv-wd{text-align:center;color:var(--kptu-faint)}
-.hv .hv-cal .hv-cd{min-height:38px;border-radius:4px;background:var(--kptu-surface-subtle);padding:2px 3px;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
+.hv .hv-cal .hv-cd{min-height:0;overflow:hidden;border-radius:4px;background:var(--kptu-surface-subtle);padding:2px 3px;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
 .hv .hv-cal button.hv-cd{cursor:pointer;font:inherit;text-align:left}
 .hv .hv-cal button.hv-cd:not(.hv-dc){border:0}
 .hv .hv-cal button.hv-cd[aria-expanded="true"]{box-shadow:inset 0 0 0 1px var(--hc-ink)}

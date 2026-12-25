@@ -301,6 +301,16 @@
     startup?.mark('appLockGate',{view:requested});
     await featureLock.startGate(requested,{renew});
   }
+  // 요청 5177: 글 하나의 주소(?view=basket&note=)가 노트의 것이면 첫 화면을 고르기 전에 노트 쪽 주소로 고친다 — 잊지 말기를 그렸다가 바꾸지 않는다.
+  // 앱 잠금이 풀린 뒤에만 읽는다. 고쳤으면 노트 쪽의 첫 읽기(폴더·노트 목록)를 바로 보내 둔다.
+  if(requested==='basket'&&/[?&]note=/.test(location.search)){
+    const [address,views]=await Promise.all([import('./note-address.js'),import('./view-first-reads.mjs')]);
+    if(await address.placeNoteAddress()){
+      ({params,rawRequested,areasAtStart,requested}=startRoute(viewLoader));
+      const workspaceId=window.KPTURuntime.context?.read?.()?.workspace?.id;
+      for(const path of views.viewFirstReadPaths(location.search,workspaceId))window.KPTURuntime.prefetch?.(path);
+    }
+  }
   startup?.mark('routeResolved',{route:'authenticated',view:requested});
 
   const staticShellViews=new Set(['home','weekly','basket','calendar','tasks','diary','library','meetings','team']);

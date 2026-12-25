@@ -181,8 +181,23 @@ test.describe('폰 앱', () => {
 });
 
 // MULTI-처음쓰는사람 ⑤(docs/design/new-user-start.md 2-5): 통화·텔레그램 수집이 없는 새 계정은 '수집 멈춤·저녁 묶음' 칩이 없다.
-// FORGETWORK ④-b(요청 4411): '아침 묶음'은 내일 일정 준비·곧 기한 할 일 알림이라 새 계정에도 보인다.
+// FORGETWORK ④-b(요청 4411): '아침 묶음'은 내일 일정 준비 알림이라 새 계정에도 보인다.
 // '사용 현황' 칸은 MULTI-다른담당자맞춤 ⑥(#2566)이 정한 그대로: 새 계정은 한도에 닿기 전에는 칸이 없다.
+// 요청 #4504: 아침 할 일 알림은 '할 일 기한' 스위치가 맡는다. 설명 글이 좁은 폰에서도 잘리지 않는다.
+for (const width of [1280, 412, 360, 344]) test(`할 일 기한·아침 묶음 설명 글과 끄기 저장 (${width}px)`, async ({page}) => {
+  await page.setViewportSize({width, height: 900});
+  const state = await boot(page, {devices: [OLD]});
+  const desc = key => page.locator(`label:has([data-ps-push-kind="${key}"]) .sl-desc`);
+  await expect(desc('task_due')).toHaveText('아침에 기한 지난 것·오늘·내일 마감');
+  await expect(desc('morning')).toHaveText('아침에 내일 일정 준비');
+  for (const key of ['task_due', 'morning']) expect(await desc(key).evaluate(el => el.scrollWidth <= el.clientWidth + 1), key).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await kindRow(panel(page), 'task_due').click();
+  await expect.poll(() => state.patches.length).toBe(1);
+  expect(state.patches[0].notify_prefs.kinds.task_due).toBe(false);
+  expect(state.patches[0].notify_prefs.kinds.morning).toBe(true);
+});
+
 // S62-27(PUSH-원장약속알림빼기·JOURNAL-다음주준비삭제): '원장 약속'·'다음 주 준비'는 누구에게도 없다 → 새 계정은 '할 일 기한·회의 요약' 둘.
 // 저장된 설정에 옛 키(next_week·commitment)가 남아 있어도 오류 없이 무시하고, 다음 저장에서 빠진다.
 for (const width of [1280, 880, 760, 412]) test(`새 계정: 폰 알림 칩 넷(할 일 기한·회의 요약·아침 묶음·노트 알림), 사용 현황 칸 없음, 옛 키는 무시 (${width}px)`, async ({page}) => {

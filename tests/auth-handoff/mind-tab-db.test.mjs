@@ -114,6 +114,23 @@ test('mind tab db: plan, dry-run, apply, owner only, limits, delete all, rollbac
    await assert.rejects(q(stranger,`insert into public.app_mind_moods(workspace_id,day,line) values ($1,'2026-12-01','x')`,[WS_A]),{code:'42501'});
    assert.equal((await q(owner,'select 1 from public.app_mind_pauses')).rowCount,1);
   });
+  // MINDBAK(2026-12-25 사용자 결정): 내 기록 백업이 실제로 보내는 조건·차례(record-backup/model.mjs)로 읽어도 주인 것만. 줄 세우는 칸이 표에 있는지도 함께 본다.
+  await t.test('record backup reads: same condition and order as the backup list, owner rows only',async()=>{
+   const M=await import('../../supabase/functions/record-backup/model.mjs');
+   const tables=M.CATEGORIES.find(c=>c.key==='mind').tables;
+   assert.deepEqual(tables.map(x=>x.name).sort(),TABLES.filter(x=>x!=='app_mind_prefs').sort());
+   const mine={app_mind_pauses:1,app_mind_controls:1,app_mind_moods:1,app_mind_texts:3};
+   for(const table of tables){
+    const u=new URLSearchParams(M.tableQuery(table,{workspaceId:WS_A,userId:OWNER},{limit:500,offset:0}).split('?')[1]);
+    assert.equal(u.get('workspace_id'),'eq.'+WS_A);
+    const order=u.get('order').replace(/\.asc$/,'');assert.match(order,/^[a-z_,]+$/);
+    const sql='select '+u.get('select')+' from public.'+table.name+' where workspace_id=$1 order by '+order;
+    const rows=(await q(owner,sql,[WS_A])).rows;
+    assert.equal(rows.length,mine[table.name],table.name);assert.ok(rows.every(r=>r.workspace_id===WS_A),table.name);
+    for(const [who,name] of [[stranger,'stranger'],[loner,'loner'],[delegated,'delegated']])assert.equal((await q(who,sql,[WS_A])).rowCount,0,name+' '+table.name);
+    assert.equal((await q(owner,sql,[WS_B])).rowCount,0,'owner cannot read another workspace: '+table.name);
+   }
+  });
   await t.test('a workspace without full_app is refused by the server on every table',async()=>{
    for(const table of TABLES)assert.equal((await q(loner,'select 1 from public.'+table)).rowCount,0,table);
    await assert.rejects(q(loner,...pause(WS_C)),{code:'42501'});

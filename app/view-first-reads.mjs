@@ -18,8 +18,15 @@ export const noteListPath = (workspaceId, offset = 0, fields = NOTE_LIST_FIELDS 
 
 const FOLDER_VIEWS = new Set(['plants', 'wardrobe']);
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+// 요청 5177: 글 하나의 주소(?view=basket&note=<id>)는 그 번호가 노트인지 잊지 말기 글인지 먼저 읽는다(note-address.js가 같은 주소로 묻는다). 종류만 — 글은 읽지 않는다.
+export const noteKindPath = (workspaceId, noteId) => `/rest/v1/app_notes?id=eq.${noteId}&workspace_id=eq.${encodeURIComponent(workspaceId)}&select=id,kind&limit=1`;
+export function noteAddressId(search) {
+  const place = new URLSearchParams(search || ''), id = place.get('note') || '';
+  return place.get('view') === 'basket' && !place.has('doc') && UUID.test(id) ? id.toLowerCase() : '';
+}
 export function viewFirstReadPaths(search, workspaceId) {
   const place = new URLSearchParams(search || ''), view = place.get('view'), id = UUID.test(String(workspaceId || '')) ? workspaceId : '';
+  if (id && noteAddressId(search)) return [noteKindPath(id, noteAddressId(search))];
   if (id && view === 'basket' && place.get('pane') === 'note') return [noteFoldersPath(id), ...Array.from({length: NOTE_LIST_LANES}, (_, i) => noteListPath(id, i * NOTE_LIST_PAGE))];
   return id && FOLDER_VIEWS.has(view) ? [noteFoldersPath(id)] : [];
 }

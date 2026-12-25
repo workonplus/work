@@ -78,7 +78,7 @@ function renderRoot(){
   const show=key=>summaries[key]?.show!==false;
   const text=key=>summaries[key]?.text||'';
   const html=sl.groupHtml([nav('name',saved.name)])
-    +sl.groupHtml([nav('home',text('home')),nav('edit',text('edit')),nav('push',text('push'))],{title:'앱'})
+    +sl.groupHtml([nav('home',text('home')),nav('edit',text('edit')),nav('push',text('push')),sl.navRow({label:'잠금',attrs:{'data-ps-goto':'lock'}})],{title:'앱'}) // 요청 4315: 계정 메뉴의 [잠금]을 옮김(?view=lock 그대로)
     +sl.groupHtml([nav('backup',text('backup')),show('drive')&&nav('drive',text('drive')),show('mcp')&&nav('mcp',text('mcp')),show('tgsend')&&nav('tgsend',text('tgsend')),show('tgbot')&&nav('tgbot',text('tgbot'))],{title:'자료'})
     +sl.groupHtml([show('weekly')&&nav('weekly',text('weekly'))],{title:'업무'})
     +sl.groupHtml(feeds.filter(v=>v.view!=='blog').map(v=>sl.navRow({label:v.label,attrs:feedAttrs(v)})),{title:'소식'})

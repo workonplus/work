@@ -344,7 +344,7 @@ test('이름·홈 칸: 바꾸면 바로 서버 저장(저장 단추 없음), 첫
 test('운영자 아닌 사람: 사용 현황 줄 없음, 주소로 열어도 첫 화면 · Claude 연결 행이 없으면 그 줄도 없음', async ({page}) => {
   await boot(page, {features: [], mcp: false});
   await expect(root(page).locator('[data-ps-open="backup"]')).toBeVisible();
-  await expect(root(page).locator('[data-ps-goto]')).toHaveCount(0);
+  await expect(root(page).locator('[data-ps-goto]:not([data-ps-goto="lock"])')).toHaveCount(0); // [잠금] 줄(요청 4315)은 모두에게 있다
   await expect(root(page).locator('[data-ps-open="status"]')).toHaveCount(0);
   await expect(root(page).locator('[data-ps-open="mcp"]')).toHaveCount(0);
   await page.goto(appOrigin + '/app/?view=profile&pane=status');
