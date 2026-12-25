@@ -137,16 +137,113 @@ object ShellRules {
     /**
      * kptuwork://auth?handoff=… → HOME?handoff=…
      * 웹의 auth-handoff-client.js가 handoff를 한 번 쓰고 지운다. 앱은 값을 보관하지 않는다.
+     * link: 로그인 전에 밖에서 누른 웹2 주소(요청 5180, outsideLink를 지난 것). 로그인(handoff)에서 돌아올 때만 그 자리를 같이 연다.
      */
-    fun homeForReturn(url: String?): String {
+    fun homeForReturn(url: String?, link: String? = null): String {
         if (!isAppReturn(url)) return HOME
         val pairs = RETURN_PARAMS.mapNotNull { name ->
             val value = queryValue(url, name)
             if (value.isNullOrEmpty() || value.length > MAX_RETURN_VALUE) null else name to value
         }
         if (pairs.isEmpty()) return HOME
-        return HOME + "?" + pairs.joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8") }
+        val back = pairs.joinToString("&") { (k, v) -> k + "=" + URLEncoder.encode(v, "UTF-8") }
+        val place = if (pairs.any { it.first == "handoff" }) (outsideLink(link) as? Link.Place)?.url else null
+        return if (place == null) "$HOME?$back" else "$place&$back"
     }
+
+    // ── 요청 5180: 밖(텔레그램 봇 [열기] 등)에서 누른 웹2 주소 ──
+    // 다른 앱이 아무 글이나 보낼 수 있는, 믿지 않는 입력이다. 받은 주소를 그대로 열지 않고 아는 칸만으로 주소를 다시 짓는다.
+
+    /** 받는 호스트. src/github/AndroidManifest.xml의 host와 같다(FlavorTest). 옛 주소는 다시 지을 때 WEB2_HOST가 된다. */
+    val LINK_HOSTS: Set<String> = setOf(WEB2_HOST, "work.bokdoong.com")
+    private const val MAX_LINK = 4096
+
+    sealed class Link {
+        /** 그 자리. 늘 HOME + 아는 칸(view·pane·기록 하나)뿐이다. */
+        data class Place(val url: String) : Link()
+        /** 모양이 다르다 → 앱 첫 화면. */
+        object Home : Link()
+        /** 로그인·연결에서 돌아온 값이 든 우리 주소. 앱은 읽지도 열지도 않고, 원래 받던 브라우저 화면으로 돌려보낸다. */
+        object Browser : Link()
+    }
+
+    /** 로그인·연결 복귀에 쓰이는 이름(소문자). 하나라도 있으면 이 길로 받지 않는다(로그인 복귀는 kptuwork://auth뿐). */
+    private val LOGIN_NAMES: Set<String> = setOf(
+        "handoff", "google", "reason", "code", "lr", "state", "payload", "sb", "gfin", "native", "drive", "return",
+        "access_token", "refresh_token", "provider_token", "provider_refresh_token", "id_token", "token", "token_type",
+        "expires_in", "expires_at", "error", "error_code", "error_description",
+    )
+    private val SCREEN = Regex("^[a-z][a-z0-9-]{0,31}$")
+    private val RECORD_ID = Regex("^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$")
+    private val DAY = Regex("^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])$")
+
+    /** 기록 하나를 가리키는 칸 → 그 칸을 쓰는 화면. app/phone-reopen.js ITEMS와 같다(tests/fixtures/app-link-cases.tsv를 두 쪽 시험이 읽음). */
+    private val ITEM_VIEWS: Map<String, Set<String>> = mapOf(
+        "note" to setOf("basket"), "doc" to setOf("basket"), "org" to setOf("team"),
+        "meeting" to setOf("meetings", "reports"), "report" to setOf("meetings", "reports"),
+        "folder" to setOf("library"), "date" to setOf("calendar"),
+    )
+
+    /** 이름=값 조각들. 못 읽으면 null. */
+    private fun pairsOf(raw: String?): List<Pair<String, String>>? =
+        (raw ?: "").split('&').filter { it.isNotEmpty() }.map { part ->
+            val eq = part.indexOf('=')
+            val name = decode(if (eq < 0) part else part.substring(0, eq)) ?: return null
+            name to (decode(if (eq < 0) "" else part.substring(eq + 1)) ?: return null)
+        }
+
+    fun outsideLink(url: String?): Link {
+        if (url == null || url.length > MAX_LINK) return Link.Home
+        val u = parse(url) ?: return Link.Home
+        if (!"https".equals(u.scheme, ignoreCase = true) || u.rawUserInfo != null || (u.port != -1 && u.port != 443)) return Link.Home
+        if (u.host?.lowercase() !in LINK_HOSTS || u.rawPath != APP_PATH) return Link.Home
+        val query = pairsOf(u.rawQuery) ?: return Link.Home
+        val hash = pairsOf(u.rawFragment) ?: return Link.Home
+        if ((query + hash).any { it.first.lowercase() in LOGIN_NAMES }) return Link.Browser
+        if (hash.isNotEmpty()) return Link.Home
+        // 모르는 이름은 버리고 아는 칸만 쓴다. 아는 칸이 겹치거나 모양이 다르면 첫 화면.
+        val known = query.filter { it.first == "view" || it.first == "pane" || it.first in ITEM_VIEWS }
+        if (known.isEmpty() || known.map { it.first }.toSet().size != known.size) return Link.Home
+        val at = known.toMap()
+        val view = at["view"]?.takeIf { SCREEN.matches(it) } ?: return Link.Home
+        val pane = at["pane"]
+        if (pane != null && !SCREEN.matches(pane)) return Link.Home
+        val items = known.filter { it.first in ITEM_VIEWS }
+        if (items.size > 1) return Link.Home
+        val item = items.firstOrNull()
+        if (item != null) {
+            if (view !in ITEM_VIEWS.getValue(item.first)) return Link.Home
+            if (!(if (item.first == "date") DAY else RECORD_ID).matches(item.second)) return Link.Home
+            if (pane != null && !(item.first == "doc" && pane == "note")) return Link.Home
+        }
+        return Link.Place(HOME + "?view=" + view + (pane?.let { "&pane=$it" } ?: "") + (item?.let { "&" + it.first + "=" + it.second } ?: ""))
+    }
+
+    /** http(s) 주소인지(밖에서 들어온 것이 웹 주소면 위 규칙으로만 다룬다). */
+    fun isWebAddress(url: String?): Boolean =
+        url != null && (url.startsWith("https:", ignoreCase = true) || url.startsWith("http:", ignoreCase = true))
+
+    /** 같은 주소를 두 번 처리하지 않게 막는 기억(앱 메모리만, 주소 대신 지문 숫자). */
+    class LinkGate {
+        private var last = 0
+        private var lastAt = Long.MIN_VALUE
+        private val returned = mutableSetOf<Int>()
+
+        /** 방금(REPEAT_MS 안) 처리한 같은 주소면 false. */
+        fun fresh(url: String, now: Long): Boolean {
+            val key = url.hashCode()
+            if (key == last && lastAt != Long.MIN_VALUE && now - lastAt in 0 until REPEAT_MS) return false
+            last = key
+            lastAt = now
+            return true
+        }
+
+        /** 브라우저로 돌려보낸 주소가 다시 앱으로 오면(브라우저가 또 넘김) false — 끝없이 오가지 않는다. */
+        fun mayReturn(url: String): Boolean = returned.add(url.hashCode())
+    }
+    const val REPEAT_MS = 1_500L
+    /** 로그인 전에 누른 주소를 기억하는 시간. */
+    const val LINK_WAIT_MS = 10 * 60_000L
 
     /** 웹 theme-color 값(#rgb, #rrggbb) → 불투명 ARGB. 그 밖의 값은 버린다. */
     fun parseColor(value: String?): Int? {

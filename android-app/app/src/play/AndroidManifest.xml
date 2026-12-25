@@ -11,7 +11,7 @@
        사진 메뉴 '폰 사진'(폰 사진 폴더 전체 보기)을 끈다(BuildConfig.PHONE_GALLERY=false). 사진 넣기는 안드로이드 사진 고르기(권한 없음) 그대로.
      HLTH-걷기(요청 4321번, 설계 docs/design/health-steps.md 2-1절): Health Connect 읽기 셋(READ_STEPS·READ_DISTANCE·READ_EXERCISE).
        플레이 판은 건강 앱 신고서·처리방침 심사 전이라 뺀다(BuildConfig.HEALTH=false → 다리가 'off'로 알려 웹이 가져오기를 하지 않음).
-     github 판 매니페스트는 바뀌지 않는다(main 매니페스트 그대로). 빠졌는지는 android-app/scripts/check-flavor-manifests.py가 빌드된 APK·AAB로 본다. -->
+     github 판은 main 매니페스트에 우리 웹 주소 받기(src/github, 요청 5180)만 더한다. 플레이 판은 그 주소를 받지 않는다. 빠졌는지는 android-app/scripts/check-flavor-manifests.py가 빌드된 APK·AAB로 본다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />

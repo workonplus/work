@@ -63,7 +63,7 @@ class ReopenRulesTest {
     fun activityOpensInPlaceBeforeReloadingAndRecordsWhy() {
         val src = File("src/main/java/kr/or/kptu/work/MainActivity.kt").readText()
         assertTrue(src.contains("openInPlace(PushRules.openUrl(intent.getStringExtra(PushRules.EXTRA_OPEN)), \"push\")"))
-        assertTrue(src.contains("openInPlace(data!!, \"link\")"))
+        assertTrue(src.contains("openLink(data!!, ::openInPlace)"))
         assertTrue(src.contains("if (value != \"true\") load(url, kind)"))
         assertTrue(src.contains("if (ShellRules.isInternalApp(url)) ReopenBook.log.started(System.currentTimeMillis(), ShellRules.isLoginPage(url))"))
         assertTrue(src.contains("ReopenBook.engineGone = true\n                    recreate()"))
