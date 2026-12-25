@@ -9,6 +9,7 @@
 // - 자료실 파일 원본은 이미 내 드라이브에 있다. 여기서는 목록(이름·분류·드라이브 주소)만 담는다.
 // - 요청 #3648 B2(2026-12-11 사용자 결정): 가족 기록·텔레그램·통화도 종류로 더한다. 셋 다 기본 꺼짐(defaultOn:false — 고를 때만, 매주 자동 백업에는 안 들어감).
 //   · 가족 기록(family): 본인 기록이라 누구나 종류로 보인다. 읽기는 다른 표와 같이 사용자 토큰 — 표의 RLS(owner + 서버 허용 표 'family')가 그대로 거른다.
+//   · 마음챙김(mind, 2026-12-25 사용자 결정): 기본 꺼짐. 그 칸이 있는 전체 기능(full_app) 작업공간에서만 종류로 보인다(아래와 같은 서버 허용 표 거르기).
 //   · 텔레그램(telegram)·통화(calls): 운영자 기능이라 서버 허용 표(app_operator_features, 로그인 토큰으로 부른 app_my_features)에 그 기능이 있는
 //     작업공간에서만 종류로 보이고 받는다(feature 칸, availableCategories). 화면 숨김이 아니라 서버가 status 목록에서 빼고 run에서 BAD_KINDS로 거절한다.
 //     표의 RLS(op_feature_read)도 한 번 더 거른다.
@@ -28,10 +29,6 @@ export const NOT_BACKED = Object.freeze({
   app_tg_group_candidates: '텔레그램 [+ 단체방]에서 찾은 방 후보. 60분만 쓰는 임시 줄이고 다시 찾으면 생긴다. 고른 방은 주소록에 있다(표 권한이 없어 읽을 수도 없음)',
   app_call_title_copies: '통화 제목 한 번 바로잡기의 옛 제목 사본. 되돌릴 때만 쓰고 확인이 끝나면 표를 지운다. 통화 자체는 통화 정리 백업에 있다(표 권한이 없어 읽을 수도 없음)',
   app_bargaining_hints: "'교섭 건에 넣을까요?' 후보. 넣은 날짜는 교섭 건에 있고, 후보는 수집한 대화에서 다시 찾아 넣는다",
-  app_mind_pauses: "생활 › 마음챙김 칸의 '잠깐 멈춤'. 이 칸에 적은 글은 이 칸에만 둔다(모두 삭제하면 드라이브에 사본이 남지 않게). 백업 종류로 더할지는 따로 정한다(docs/design/mind-tab.md 3-4절)",
-  app_mind_controls: '생활 › 마음챙김 칸의 두 칸 적기. 까닭은 app_mind_pauses와 같다',
-  app_mind_moods: '생활 › 마음챙김 칸의 하루 낱말. 까닭은 app_mind_pauses와 같다',
-  app_mind_texts: '생활 › 마음챙김 칸의 내 말·담은 말·내 구절. 까닭은 app_mind_pauses와 같다',
   app_mind_prefs: '생활 › 마음챙김 칸의 알림 켬 설정 한 줄(기록이 아님)',
   app_occasion_people: "생활 '경조사' 칸의 사람(이름·관계). 1판은 본인 로그인으로만 읽는 표라(서버 열쇠 권한 없음) 백업이 읽을 길이 없다 — 백업에 넣을지는 따로 정한다(docs/design/approved/occasions.md)",
   app_occasions: "생활 '경조사' 칸의 경조사. 위와 같은 까닭",
@@ -127,6 +124,14 @@ export const CATEGORIES = Object.freeze([
   ] },
   { key: 'family', label: '가족 기록', defaultOn: false, tables: [
     { name: 'app_family_notes', label: '가족 기록', ...ws },
+  ] },
+  // 사용자 결정 2026-12-25: 생활 › 마음챙김 칸에 적은 것(잠깐 멈춤·두 칸 적기·하루 낱말·내 말·담은 말·내 구절). 가족 기록과 같은 모양 — 기본 꺼짐, 고를 때만.
+  // 이 칸은 전체 기능('full_app') 작업공간에만 있고 표의 RLS도 그렇게 거르므로 종류도 그 작업공간에만 보인다. 알림 켬 한 줄(app_mind_prefs)은 기록이 아니라 뺀다.
+  { key: 'mind', label: '마음챙김', defaultOn: false, feature: 'full_app', tables: [
+    { name: 'app_mind_pauses', label: '잠깐 멈춤', ...ws },
+    { name: 'app_mind_controls', label: '두 칸 적기', ...ws },
+    { name: 'app_mind_moods', label: '하루 낱말', ...ws, order: 'day' },
+    { name: 'app_mind_texts', label: '내 말 · 담은 말', ...ws },
   ] },
   { key: 'telegram', label: '텔레그램 정리', defaultOn: false, feature: 'telegram', tables: [
     { name: 'app_feed_items', label: '텔레그램 소식', ...ws, filter: { source: 'eq.telegram' } },

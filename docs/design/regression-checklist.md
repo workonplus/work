@@ -112,6 +112,7 @@
 | RC5-07 | 열어 둔 화면이 옛 판으로 남지 않게 저절로 갱신하는 구조로 한다(캐시 삭제로 때우지 않음) | 1 | #3724 | — | `version-notice.spec.mjs` |
 | RC5-08 | 다시 여는 목록·나무는 서버에 기억한 줄로 먼저 그리고, 새로 읽은 뒤 같은 줄은 그대로·바뀐 줄만 제자리에서 고친다(통째 다시 그리기 없음, 공용 `dom-patch.mjs`). 읽는 동안 머리 가는 줄, 실패하면 기억한 줄 그대로 + 한 줄 안내 | 1 | #4266 | AGENTS 4절 '한 번에 최종 모양', 7절 서버 저장 | `files-remember-list.spec.mjs` — **사진 [폴더] 같은 노드 유지는 시험 없음** |
 | RC5-09 | 불러오는 중과 빈 상태는 구분된다: 다 읽기 전에는 공용 기다림(움직이는 회색 빈 줄 — 빈 칸·'없음'으로 두지 않음), '없음'은 다 읽은 뒤에만, 빈 칸은 같은 한 줄에 다음 할 일(짧은 안내 또는 작은 단추 하나), 못 읽으면 기다림을 남기지 않고 실패 한 줄 + [다시] | 1 | #4513 | design-decisions '기다림·실패·없음 표시' | `wait-state.test.mjs`(부품·움직임·움직임 줄이기), `empty-create-button.spec.mjs`(조직 목록 불러오는 중 ≠ 빈 상태·실패 [다시]), `home-read-fail.spec.mjs`(홈 일정·할 일·기억할 것: 저장본 먼저·실패 줄·정말 없음, 요청 #4823) — **다른 화면의 '읽기 전 없음' 전수는 시험 없음** |
+| RC5-10 | 밖(봇·알림·새 탭)에서 여는 항목 주소는 그 항목의 화면이 처음부터 뜬다: 다른 화면을 먼저 그렸다 옮기지 않고, 뒤로가기 한 번은 그 목록, 못 읽었을 때 '없음'이라 하지 않는다 | 1 | #5177 | U1, AGENTS 4절 '한 번에 최종 모양' | `note-address-open.spec.mjs`, `note-address.test.mjs` |
 
 ## 6. 글자 크기·버튼 높이·콤팩트·중복 제목·안내문·색
 
@@ -141,7 +142,7 @@
 | RC7-03 | 저장한 것은 다시 열어도·공유·블로그에서도 같은 모양(서식 깨짐·기호 샘·사진 빠짐 없음) | 5 | #3757 #3763 #3785 #3806 #3982 | — | `meeting-doc-field.spec.mjs`, `weekly-cell-format.spec.mjs`, `blog-photo-look.spec.mjs`, `blog-row-photos.spec.mjs` |
 | RC7-13 | 모아 보기·찾기는 저장한 길로 반드시 잡힌다(태그·밑줄·찾는 말). 저장 방식을 바꿀 때 옛 길이 끊기지 않는다 | 3 | #3777 #3805 #3829 | G3, Q6·Q7 | `note-tag-field.spec.mjs`, `highlight-collected.spec.mjs`, `photos-words-phone.spec.mjs` |
 | RC7-06 | 같은 것을 여러 길로 저장해도 한 곳을 거쳐, 두 목록(나무·목록, 두 모아 보기)이 같은 항목·같은 개수 | 2 | #3985 #3838 | — | `note-news-marks.spec.mjs`, `library-drive-mirror.test.mjs` |
-| RC7-07 | 다른 곳에서 동시에 고친 내용을 내 저장이 덮어쓰지 않는다(판 비교) | 3 | #3667 #3669(열림) 앱 점검 03 | A4 | `note-photo-instant.spec.mjs`, `save-changed-elsewhere.spec.mjs`(잊지 말기·조직 기록 줄), `save-field-changed.spec.mjs`(짧은 칸) , `note-photo-six.spec.mjs`(6장 중 5장 뒤 저장, 기기 시계가 빠르거나 느릴 때) |
+| RC7-07 | 다른 곳에서 동시에 고친 내용을 내 저장이 덮어쓰지 않는다(판 비교) | 3 | #3667 #3669(열림) 앱 점검 03 | A4 | `note-photo-instant.spec.mjs`, `save-changed-elsewhere.spec.mjs`(잊지 말기·조직 기록 줄), `save-field-changed.spec.mjs`(짧은 칸), `review-meal-look.spec.mjs`·`tests/repeat-look-read.test.mjs`(보기만 하는 화면의 습관 기록 읽기는 `look:true`), `note-photo-six.spec.mjs`(6장 중 5장 뒤 저장, 기기 시계가 빠르거나 느릴 때) |
 | RC7-08 | 자동으로 들어온 줄도 손으로 고치고 지울 수 있고, 지운 줄은 다시 살아나지 않는다 | 2 | #3881 #3661 | — | `biz-week-records-inline.spec.mjs` |
 | RC7-09 | 표 줄·칸은 눌러 그 자리에서 고치고 바깥을 누르면 저장, 글이 있는 채 바깥을 눌러도 글을 잃지 않는다 | 2 | #3818 #3642 | C10·C16 | `journal.spec.mjs`, `note-boards.spec.mjs` |
 | RC7-10 | 이미 있는 자료를 붙일 때는 새로 올리지 않고 그 자료를 붙이는 길이 기본, 알림 글은 실제와 맞게 | 2 | #3969 PR #3974 | — | `note-existing-attach.spec.mjs`, `same-file-notice.spec.mjs` |

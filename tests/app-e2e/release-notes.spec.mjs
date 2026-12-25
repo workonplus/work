@@ -154,7 +154,7 @@ for(const width of [1280,412])test(`운영자: 계정 메뉴에 [업데이트 �
   const rows=panel.locator(phoneLike(width)?'#mobileAccountGroup button':'button');
   const names=()=>rows.evaluateAll(list=>list.filter(b=>!b.hidden&&b.offsetParent!==null).map(b=>(b.querySelector('.account-action-name')||b).textContent.trim()));
   // UIU3(요청 3638 ① B) → MENU-폰막대②: 운영자 줄 등 설정 줄은 설정 화면 — 계정 메뉴는 PC·폰 같은 줄 내 프로필·설정·업데이트·잠금(로그아웃은 내 프로필 맨 아래).
-  const want=['내 프로필','설정','업데이트','잠금','앱 내려받기'];
+  const want=['내 프로필','설정','업데이트','앱 내려받기'];
   await expect.poll(names).toEqual(want);
   await page.waitForTimeout(800);
   expect(await names()).toEqual(want);

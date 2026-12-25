@@ -117,7 +117,9 @@ test('부름마다 새로 읽는다(인스턴스에 남기지 않는다), 로그
   await h.cron('quarter');
   assert.equal(h.reads('app_workspace_members').length, 4, '부름 둘 × 작업공간 둘');
   // 기억은 runSlot 안에서만 만든다(모듈 바닥에 Map을 두지 않는다).
-  assert.equal(src.match(/ownerReads\(db, /g).length, 1);
+  // 둘째 자리는 15분 예약이 조용한 시간에 보류한 아침 알림을 다시 볼 때만(설정 칸이 더 필요, 요청 #4504) — 이것도 부름 안에서만 산다.
+  assert.equal(src.match(/ownerReads\(db, /g).length, 2);
+  assert.match(src, /async function heldMorningPush[\s\S]{0,1200}ownerReads\(db, PROFILE_SELECT_MORNING\)/);
   assert.match(src, /async function runSlot[\s\S]{0,1500}const who = ownerReads\(db, /);
   // 사용자 요청의 owner 확인은 그대로 요청마다 읽는다.
   assert.match(src, /async function authorizeUser[\s\S]{0,1500}app_workspace_members\?user_id=eq\.\$\{user\.id\}&role=eq\.owner/);

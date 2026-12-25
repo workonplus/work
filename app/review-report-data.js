@@ -73,8 +73,9 @@ export async function readReportPhotos(period, rt, today) {
   for (const s of stars) if (s.source === 'onedrive' && inside(s.taken_day)) out.push({day:s.taken_day, ref:`od:${s.item_key}`, starred:true, cap:'', shot:false, words:0, extra:true, kind:subjectOf(wordsOf([{source:'onedrive', key:s.item_key}]))});
   return out;
 }
+// 식사는 보기만 한다(look): 습관 화면이 띄워 둔 옛 줄의 견줄 값을 새 줄로 바꾸면, 거기서 고칠 때 다른 기기의 고침을 묻지 않고 덮는다.
 export async function readMeals(period, rt) {
-  const rows = await readEntries({from:period.from, to:period.to, kinds:['meal']}, rt), out = [];
+  const rows = await readEntries({from:period.from, to:period.to, kinds:['meal'], look:true}, rt), out = [];
   for (const e of rows) {
     const name = (Array.isArray(e?.data?.items) ? e.data.items : []).map(i => String(i?.name || '').trim()).find(Boolean) || '';
     for (const r of photoRefs(e?.photo).slice(0, 1)) if (r.src === 'att' || r.src === 'ph') out.push({day:e.day, ref:`${r.src}:${r.id}`, name});
