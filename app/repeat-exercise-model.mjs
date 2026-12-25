@@ -1,6 +1,6 @@
 // HAB-운동(요청 4184, 설계 docs/design/repeat-tracks.md 2-2·5-3·5-4절): 웨이트(세트)·달리기·수영(거리·시간) 숫자 계산 한 곳(순수 함수).
 // 기록 줄 data 모양은 서버 검사 private.app_repeat_data_ok(migration 20261212110000)와 같다:
-//   sets     = {exercise, sets:[{kg, reps}]}  kg 0~500(0.5 단위), reps 1~100, 세트 30줄까지
+//   sets     = {exercise, sets:[{kg, reps, body?}]}  kg 0~500(0.5 단위), reps 1~100, 세트 30줄까지
 //   distance = {sport:'run'|'swim', meters, seconds, avg_hr?, start?}  meters 1~200000, seconds 1~86400
 // 숫자는 화면이 기록 줄에서 계산한다(AI 없음, 저장 칸 없음). 단위는 kg·km(수영 m) 고정.
 import {addDays, weekStartOf} from './repeat-model.mjs';
@@ -22,14 +22,14 @@ export function setsStat(sets) {
   const list = Array.isArray(sets) ? sets : [];
   let volume = 0, reps = 0, maxKg = 0;
   for (const s of list) { volume += (Number(s.kg) || 0) * (Number(s.reps) || 0); reps += Number(s.reps) || 0; maxKg = Math.max(maxKg, Number(s.kg) || 0); }
-  const uniform = list.length > 0 && list.every(s => s.kg === list[0].kg && s.reps === list[0].reps);
+  const uniform = list.length > 0 && list.every(s => s.kg === list[0].kg && s.reps === list[0].reps && !s.body === !list[0].body);
   return {volume, sets: list.length, reps, maxKg, uniform};
 }
 // '60kg × 8회 × 5세트' (모두 같을 때) · '5세트 · 38회'. 맨몸은 '8회 × 3세트'.
 export function setsSummary(sets) {
   const st = setsStat(sets), first = sets?.[0];
   if (!st.sets) return '';
-  if (st.uniform) return first.kg ? `${fmtNum(first.kg)}kg × ${first.reps}회 × ${st.sets}세트` : `${first.reps}회 × ${st.sets}세트`;
+  if (st.uniform) return first.kg ? `${first.body ? '맨몸+' : ''}${fmtNum(first.kg)}kg × ${first.reps}회 × ${st.sets}세트` : `${first.reps}회 × ${st.sets}세트`;
   return `${st.sets}세트 · ${st.reps}회`;
 }
 export const volumeText = sets => { const v = setsStat(sets).volume; return v ? `볼륨 ${fmtNum(v)}kg` : ''; };

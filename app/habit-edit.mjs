@@ -35,7 +35,7 @@ export function editHtml(track, e, {canTrash = true, error = ''} = {}) {
     b += edRow('적는 법', `<span class="hv-ed-lv">${[1, 2, 3].map(n => `<span class="hv-dc hv-on${n > 1 ? ' hv-lv' + n : ''}">${DRINK_LEVELS[n]}</span>`).join('')}</span>`, '달력 칸을 누를 때마다 조금 → 적당히 → 많이 → 안 마심');
   }
   if (kind === 'distance' || kind === 'sets') b += edRow('목표', `주 ${stepper(e.per)} 회`, '이번 주 동그라미·달력 오른쪽 숫자가 이 목표로 바뀌어요');
-  if (kind === 'sets') b += edRow('적는 법', '<span>달력에서 한 날을 눌러 칠하기</span>', '무게·횟수는 적지 않아요');
+  if (kind === 'sets') b += edRow('적는 법', '<span>달력에서 한 날을 눌러 칠하기</span>', '무게·횟수는 그날 내용의 [운동 넣기]에 적어요');
   if (kind === 'check' || (kind === 'read' && 'number_unit' in (track.fields || {}))) b += edRow('하루 목표', `<input class="hv-ed-in hv-num" inputmode="numeric" data-hv-f="goal" value="${esc(e.goal)}" aria-label="하루 목표 ${esc(unitOf(track))}"><i class="hv-ed-u">${esc(unitOf(track))}</i>`, '막대의 목표 점선과 진한 막대가 이 값으로 바뀌어요');
   if (kind === 'read') {
     const cads = ['daily', 'weekly_n', ...(['weekdays', 'log'].includes(e.cad) ? [e.cad] : [])]; // 요일·정하지 않음으로 쓰던 습관은 그 칸도 보인다(저장해도 그대로)
