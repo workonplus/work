@@ -426,7 +426,15 @@ test('단추: 1시간 뒤·10분 뒤·이 회의 그만·지킴·됐어와 되�
   ctx = cmdCtx({ tgb_commitment_close: () => ({ ok: false, code: 'CHANGED' }) });
   assert.match((await feature.actions['alerts.promise_undo'](ctx, { id: NEW_ID })).text, /그사이 앱에서 바뀌어서 되돌리지 못했어요/);
   ctx = cmdCtx({ tgb_commitment_close: () => ({ ok: false, code: 'UNKNOWN' }) });
-  assert.match((await feature.actions['alerts.promise_undo'](ctx, { id: NEW_ID })).text, /확인 못 했어요/, '저장됐는지 모르면 되돌렸다고 하지 않는다');
+  r = await feature.actions['alerts.promise_undo'](ctx, { id: NEW_ID });
+  assert.equal(r.text, '되돌렸는지 확인하지 못했어요. 다시 눌러 주세요.', '모르면 되돌렸다고 하지 않는다');
+  assert.deepEqual(r.buttons, [[{ label: '다시 되돌리기', action: 'alerts.promise_undo', data: { id: NEW_ID, unsure: true } }]]);
+  ctx = cmdCtx({ tgb_commitment_close: () => ({ ok: false, code: 'RATE_LIMITED' }) });
+  r = await feature.actions['alerts.promise_undo'](ctx, { id: NEW_ID });
+  assert.deepEqual(r.buttons[0][0].data, { id: NEW_ID });
+  // 다시 눌러 성공.
+  ctx = cmdCtx({ tgb_commitment_close: () => ({ ok: true, data: { action: 'undo' } }) });
+  assert.match((await feature.actions['alerts.promise_undo'](ctx, { id: NEW_ID, unsure: true })).text, /^되돌렸어요/);
   ctx = cmdCtx({});
   r = await feature.actions['alerts.keep_using'](ctx, {});
   assert.equal(ctx.calls.length, 0);
