@@ -58,7 +58,7 @@ export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title
   sheet.querySelector('[data-record-sheet-title]').innerHTML=ownTitle!=null?`<span>${escape(ownTitle)}</span>`:(note?`${noteMark('record-sheet-mark')} <span>${escape(title)}</span>`:`<span>${escape(title)}</span>`);
   sheet.querySelector('[data-record-sheet-meta]').textContent=meta!=null?meta:[note?'노트 연결':'',date,place].filter(Boolean).join(' · ');
   const showSummary=row.summary!=null&&String(row.summary).trim()&&String(row.summary).trim()!==raw.trim();
-  sheet.querySelector('[data-record-sheet-body]').innerHTML=`${memo&&memoLine?'<div class="record-sheet-memoline" data-record-sheet-memoline aria-label="메모 한 줄"></div>':''}${showSummary?`<p class="record-sheet-summary"><b>${escape(summaryLabel)}</b> ${escape(summary)}</p>`:''}${gather?'<section class="record-sheet-gather" data-record-sheet-gather aria-label="연결 모아 보기"></section>':''}${(memo||gather)&&!raw.trim()?'':`<div class="record-sheet-text" data-record-sheet-text>${raw.trim()?escape(raw):emptyHtml()}</div>`}${ties?'<section class="record-sheet-links" data-record-sheet-links aria-label="연결"></section>':''}${memo?'<section class="memo-th record-sheet-memos" data-record-sheet-memos aria-label="메모"></section>':''}`;
+  sheet.querySelector('[data-record-sheet-body]').innerHTML=`${memo&&memoLine?'<div class="record-sheet-memoline" data-record-sheet-memoline aria-label="메모 한 줄"></div>':''}${showSummary?`<p class="record-sheet-summary"><b>${escape(summaryLabel)}</b> ${escape(summary)}</p>`:''}${gather?'<section class="record-sheet-gather" data-record-sheet-gather aria-label="'+(gather.view==='map'?'연결 지도':'연결 모아 보기')+'"></section>':''}${(memo||gather)&&!raw.trim()?'':`<div class="record-sheet-text" data-record-sheet-text>${raw.trim()?escape(raw):emptyHtml()}</div>`}${ties?'<section class="record-sheet-links" data-record-sheet-links aria-label="연결"></section>':''}${memo?'<section class="memo-th record-sheet-memos" data-record-sheet-memos aria-label="메모"></section>':''}`;
   autoLink(sheet.querySelector('.record-sheet-summary'));autoLink(sheet.querySelector('[data-record-sheet-text]')); // 요청 4944
   // BUG-미리보기기호: the opened sheet shows the written text as headings and tables (the plain text stays until the view is ready).
   const textBox=sheet.querySelector('[data-record-sheet-text]');
@@ -74,7 +74,7 @@ export function openRecordSheet({row,place='',trigger=null,onOpenFull=null,title
   sheet.kptuReopen=()=>openRecordSheet({...again,reuse:true}); // 담긴 기록을 다시 열기(link-open.js: 이 창에 다른 기록을 담았다 돌아올 때)
   if(ties)mountLinkLine(sheet.querySelector('[data-record-sheet-links]'),{me:{type:ties.type,ref:ties.ref},title:ties.title,from:{kind:'sheet',back:sheet.kptuReopen},reuse});
   // LINK 연결 모아 보기(설계 5-1): 글 대신 종류별 묶음(link-gather.js가 그 칸의 유일한 renderer).
-  if(gather){const host=sheet.querySelector('[data-record-sheet-gather]'),mine=state;void import('./link-gather.js').then(m=>{if(state!==mine||!host.isConnected)return;m.mountGather(host,{me:{type:gather.type,ref:gather.ref},from:{kind:'sheet',back:sheet.kptuReopen}})}).catch(()=>{if(host.isConnected)host.textContent='연결을 읽지 못했어요.'})}
+  if(gather){const host=sheet.querySelector('[data-record-sheet-gather]'),mine=state;const map=gather.view==='map';void (map?import('./link-map.js'):import('./link-gather.js')).then(m=>{if(state!==mine||!host.isConnected)return;(map?m.mountMap:m.mountGather)(host,{me:{type:gather.type,ref:gather.ref,title:gather.title},from:{kind:'sheet',back:sheet.kptuReopen}})}).catch(()=>{if(host.isConnected)host.textContent='연결을 읽지 못했어요.'})}
   if(memo){const host=sheet.querySelector('[data-record-sheet-memos]'),mine=state;void import('./memo-thread.js').then(m=>{if(state!==mine||!host.isConnected)return;memoThread||=m.createMemoThread();memoThread.attach(host,memo,{line:sheet.querySelector('[data-record-sheet-memoline]')})}).catch(()=>{if(host.isConnected)host.textContent='메모를 읽지 못했어요.'})}
   return true;
 }
@@ -83,7 +83,7 @@ function finish(){
   const sheet=document.getElementById(ID),s=state;state=null;if(!sheet||!s)return s;
   memoThread?.detach();
   const tied=sheet.querySelector('[data-record-sheet-links]');if(tied)detachLinkLine(tied);
-  if(sheet.querySelector('[data-record-sheet-gather]'))void import('./link-gather.js').then(m=>m.detachGather()).catch(()=>{});
+  if(sheet.querySelector('[data-record-sheet-gather]'))void (async()=>{if(sheet.querySelector('.lm-box'))(await import('./link-map.js')).detachMap();else(await import('./link-gather.js')).detachGather()})().catch(()=>{});
   sheet.classList.add('hidden');sheet.setAttribute('aria-hidden','true');
   const card=sheet.querySelector('[data-record-sheet-card]');if(card){card.style.transform='';card.classList.remove('dragging')}
   if(s.focus!==false&&s.trigger?.isConnected)s.trigger.focus({preventScroll:true});

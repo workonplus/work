@@ -46,7 +46,8 @@ for(const width of [1280,412]){
   const field=noteField(page);await expect(field).toBeVisible();
   await field.focus();
   await chooseText(page,'코멘트를 단다');
-  const quote=page.locator('[data-note-detail] .ed-qmenu').getByRole('menuitem',{name:'선택한 글 인용'});
+  // 폰(손가락)은 서식 줄(ED2) 안의 [인용], PC는 고른 글 아래 작은 메뉴.
+  const quote=page.locator(`[data-note-detail] ${width<761?'.ed-fmtpop':'.ed-qmenu'}`).getByRole(width<761?'button':'menuitem',{name:'선택한 글 인용'});
   await expect(quote).toBeVisible();
   if(width<761)await quote.tap();else await quote.click();
   await expect(field.locator('blockquote.ed-quote')).toHaveText('코멘트를 단다');

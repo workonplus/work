@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {endpointOfReading, goneCopyHidden, endpointOfNote, gatherGroups, secondRows, secondAsk, GATHER_ORDER, recordLinkPair, rowsFromNoteLinks, rowsFromTies, mergeRows, rowTitle, linkErrorText} from '../app/link-model.mjs';
+import {similarRows, similarWhy, dismissPlace} from '../app/link-similar-model.mjs';
+import {mapLayout, mapNodes} from '../app/link-map-model.mjs';
 
 const note = ref => ({type: 'note', ref}), meet = ref => ({type: 'meeting', ref});
 
@@ -103,4 +105,56 @@ test('한 다리 건너: 나 자신·바로 이어진 것은 빼고 같은 상�
   ];
   assert.deepEqual(secondRows(me, first, ties).map(r => [r.key, r.id]), [['note:n2', 't2'], ['meeting:m1', 't5']]);
   assert.deepEqual(secondRows(me, first, []), []);
+});
+
+test('비슷한 것: 아는 종류만 줄이 되고, 까닭은 받침에 맞게, [아니요]는 짝마다 정한 자리', () => {
+  assert.deepEqual(similarRows({rows: [{type: 'note', ref: 'N2', title: '가', why: ['나', '다', '라']}, {type: 'event', ref: 'e1'}, {type: 'reading', ref: ''}, {type: 'meeting', ref: 'm1'}]}),
+    [{type: 'note', ref: 'N2', key: 'note:n2', state: 'live', title: '가', why: ['나', '다']}, {type: 'meeting', ref: 'm1', key: 'meeting:m1', state: 'live', title: '제목 없음', why: []}]);
+  assert.deepEqual(similarRows(null), []);
+  assert.equal(similarWhy(['회의', '도서관']), '회의·도서관이 겹쳐요');
+  assert.equal(similarWhy(['회의']), '회의가 겹쳐요');
+  assert.equal(similarWhy(['library']), 'library이(가) 겹쳐요');
+  assert.equal(similarWhy([]), '');
+  assert.deepEqual(dismissPlace(note('n1'), meet('m1')), {table: 'hidden', noteId: 'n1', kind: 'meeting', targetId: 'm1'});
+  assert.deepEqual(dismissPlace({type: 'document', ref: 'd1'}, note('n1')), {table: 'hidden', noteId: 'n1', kind: 'document', targetId: 'd1'});
+  assert.deepEqual(dismissPlace(note('n1'), note('n2')), {table: 'ties'});
+  assert.deepEqual(dismissPlace(meet('m1'), {type: 'document', ref: 'd1'}), {table: 'ties'});
+});
+
+// ── 연결 지도 자리 계산(app/link-map-model.mjs, 설계 17절) ──
+const mapNode = (type, i, d, col, over = {}) => ({type, ref: `${type}${i}`, title: `${type} ${i}`, d, col, n: 1, ...over});
+const ring = (near, far) => {
+  const nodes = [mapNode('note', 0, 0, 2), ...Array.from({length: near}, (_, i) => mapNode('note', i + 1, 1, 2)), ...Array.from({length: far}, (_, i) => mapNode('reading', i + 1, 2, 5))];
+  return {nodes, edges: [...Array.from({length: near}, (_, i) => [0, i + 1]), ...Array.from({length: far}, (_, i) => [1 + i % near, near + 1 + i])], more: {}};
+};
+
+test('둘레: 상자끼리 겹치지 않고, 가운데는 가운데 칸, 선은 가운데↔둘레·둘레↔바깥만', () => {
+  for (const [near, far] of [[0, 0], [1, 0], [1, 8], [3, 2], [8, 0], [8, 8]]) {
+    const plan = mapLayout(near ? ring(near, far) : {nodes: [mapNode('note', 0, 0, 2)], edges: []}, 'ring');
+    assert.equal(plan.cells.length, 1 + near + far, `${near}+${far}`);
+    assert.equal(new Set(plan.cells.map(c => `${c.row}|${c.col}`)).size, plan.cells.length, '같은 칸에 둘 없음');
+    for (const c of plan.cells) assert.ok(c.row >= 0 && c.row < plan.rows && c.col >= 0 && c.col < 3);
+    assert.equal(plan.cells.find(c => c.node.d === 0).col, 1);
+    assert.equal(plan.lines.length, near + far);
+    for (const l of plan.lines) assert.ok(plan.cells[l.a] && plan.cells[l.b] && plan.cells[l.a].node.d < plan.cells[l.b].node.d);
+  }
+  assert.equal(mapLayout(ring(2, 0), 'ring').rows, 3, '적으면 낮게');
+  const cross = ring(2, 0); cross.edges.push([1, 2]); assert.equal(mapLayout(cross, 'ring').lines.length, 2, '둘레끼리의 선은 그리지 않는다');
+});
+
+test('전체: 다섯 칸에 위에서부터, 넘으면 맨 아래 +N, 가운데에 이어진 선만 굵게', () => {
+  const nodes = [mapNode('note', 0, 0, 2), mapNode('note', 1, 1, 2), mapNode('meeting', 1, 1, 4), mapNode('event', 1, 2, 5, {title: '', calendar: 'primary'})];
+  const plan = mapLayout({nodes, edges: [[0, 1], [0, 2], [1, 3]], more: {2: 5}}, 'all');
+  assert.deepEqual(plan.cells.map(c => [c.row, c.col]), [[0, 1], [1, 1], [0, 3], [0, 4]]);
+  assert.deepEqual(plan.more, [{col: 1, row: 2, n: 5}]);
+  assert.equal(plan.rows, 3);
+  assert.deepEqual(plan.lines.map(l => l.hot), [true, true, false]);
+});
+
+test('줄: 여는 길·잠금 판정에 쓰는 칸을 싣는다, 빈 답·모르는 모양도 견딘다', () => {
+  const [mark, event] = mapNodes({nodes: [{type: 'highlight', ref: 'H1', title: '밑줄 글', d: 1, col: 1, home_type: 'note', home_ref: 'n9', folder_id: 'f1'}, {type: 'event', ref: 'e1', title: '', d: 1, col: 5, calendar: 'c'}, {ref: 'x'}]});
+  assert.deepEqual([mark.key, mark.quote, mark.homeType, mark.homeRef, mark.note], ['highlight:h1', '밑줄 글', 'note', 'n9', {id: 'n9', metadata: {folder_id: 'f1', folder: null}}]);
+  assert.deepEqual([event.state, event.calendar, event.note], ['event', 'c', null]);
+  assert.deepEqual(mapLayout(null, 'all').cells, []);
+  assert.deepEqual(mapLayout(null, 'ring').cells, []);
 });

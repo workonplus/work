@@ -3440,7 +3440,7 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   // ED③-창: any open panel or the cell menu counts as a small box. Coalesced into one call per event so closing one box to open another
   // (a panel then the cell menu) reaches onBox as a single "open".
   let boxWas = false, boxQueued = false;
-  const boxOpen = () => !!openName || !ctx.hidden || !qmenu.hidden || !!blockPart?.isOpen() || !!noteLinkPart?.isOpen();
+  const boxOpen = () => !!openName || !ctx.hidden || !qmenu.hidden || !!fmtPop?.holds() || !!blockPart?.isOpen() || !!noteLinkPart?.isOpen();
   const syncBox = () => {
     if (!onBox || boxQueued) return;
     boxQueued = true;
@@ -3532,18 +3532,19 @@ export async function createDocEditor({host, value = null, onChange = null, labe
   }
   function closeBoxes() {
     if (!boxOpen()) return false;
-    closeCtx(false); closeQuoteMenu(); closePanels(); blockPart?.close(); noteLinkPart?.close();
+    closeCtx(false); closeQuoteMenu(); fmtPop?.close(); closePanels(); blockPart?.close(); noteLinkPart?.close();
     return true;
   }
   // ── chosen letters menu (NOTE-인용해서쓰기) ──
   // Shown while letters are chosen in the focused text and no press is held; placed right under the last chosen letter (a phone leaves
   // room for its selection handles), above the first one when there is no room below (the phone's bottom bar). Esc or the phone's
   // back closes it for that choice; choosing other letters brings it back. A right click pins it at the pointer for that choice.
+  // A finger (phone, unfolded fold, 요청 5213번): [인용] is in the format row (ed-format-pop.js); this menu is left only where that row is not (코드 칸).
   let quoteShut = null, quoteAt = null;
   const quoteKey = st => `${st.selection.from}:${st.selection.to}`;
   function placeQuoteMenu() {
     const st = view.state;
-    const show = !view.isDestroyed && canQuote(st) && !pointerHeld && !view.composing && ctx.hidden && !openName && !blockPart?.isOpen() && !noteLinkPart?.isOpen()
+    const show = !view.isDestroyed && canQuote(st) && !fmtPop?.hasQuote(st) && !pointerHeld && !view.composing && ctx.hidden && !openName && !blockPart?.isOpen() && !noteLinkPart?.isOpen()
       && quoteShut !== quoteKey(st) && (view.hasFocus() || qmenu.contains(document.activeElement));
     if (!show) { if (!qmenu.hidden) { qmenu.hidden = true; quoteAt = null; syncBox(); } return; }
     if (quoteAt && quoteAt.key !== quoteKey(st)) quoteAt = null;
@@ -3601,9 +3602,11 @@ export async function createDocEditor({host, value = null, onChange = null, labe
       if (name === 'highlight' || name === 'color') setNamedMark(M[name], value);
       else if (name === 'clear') clearFormat(view.state, view.dispatch);
       else if (name === 'link') openPanel('link');
+      else if (name === 'quote') run(quoteSelection);
       else RUN[name]?.();
     },
-    busy: () => pointerHeld || view.composing || !!openName || !ctx.hidden || !!blockPart?.isOpen() || !!noteLinkPart?.isOpen(), only});
+    busy: () => pointerHeld || view.composing || !!openName || !ctx.hidden || !!blockPart?.isOpen() || !!noteLinkPart?.isOpen(), only,
+    changed: syncBox, openLayer: close => (onBox && window.KPTURouter?.layer?.open('ed-format-color', {close})) || null});
   view.dom.addEventListener('blur', () => queueMicrotask(() => fmtPop?.update()));
   view.dom.addEventListener('focus', () => fmtPop?.update());
   window.addEventListener('scroll', followQuote, true);

@@ -58,7 +58,7 @@ for(const width of [1280,412]){
   const field=noteField(page);await expect(field).toBeVisible();
   await field.focus();
   await chooseText(page,'이 문장을 인용한다');
-  const quoteBtn=page.locator('[data-note-detail] .ed-qmenu').getByRole('menuitem',{name:'선택한 글 인용'});
+  const quoteBtn=page.locator(`[data-note-detail] ${width<761?'.ed-fmtpop':'.ed-qmenu'}`).getByRole(width<761?'button':'menuitem',{name:'선택한 글 인용'});
   if(width<761)await quoteBtn.tap();else await quoteBtn.click();
   const quote=field.locator('blockquote.ed-quote');
   await expect(quote).toHaveText('이 문장을 인용한다');
