@@ -811,6 +811,7 @@ function observers() {
   return views;
 }
 const RETRY_GAP_MS = 3000;
+export const URL_SHOW_MS = 20000;
 // PHOTO-크게보기빨리(2026-10-30 명진 결정 "둘다 넣어"): 크게 보기를 누른 순간 먼저 띄울 작은 그림(요청 없음).
 // ① 화면에 이미 떠 있는 같은 사진 칸(격자·날짜 칸; 크게 보기 안은 빼고) ② 대기열 메모리의 작은 그림 주소. 둘 다 없으면 null(부르는 쪽이 폰 보관 사본을 찾는다).
 export function shownSmallSrc(id, rt = window.KPTURuntime, doc = globalThis.document) {
@@ -905,9 +906,16 @@ export function odPhotoElement(item, size, {label = '', rt = window.KPTURuntime,
     img.onerror = () => { img.onload = img.onerror = null; URL.revokeObjectURL(local); forgetPhotoBlob(box); img.removeAttribute('src'); if (url) l.bad(item.id, size, url); else if (keep) keepStore().remove(keep.owner, item.id); else if (big) heldLarge.delete(item.id); busy = false; failed('img-blob'); };
     img.src = local;
   }
+  // 주소로 띄우는 그림도 끝이 있다: URL_SHOW_MS 안에 안 뜨면(답 없이 멈춤 — 작은 미리보기가 늘어난 채 남음) 실패로 치고 그 사진만 한 장씩 받는 길로.
+  // 주소와 처리기를 떼므로 뒤늦게 온 답은 새 그림을 덮지 않는다.
   function showUrl(url) {
-    img.onload = () => { img.onload = img.onerror = null; holdPhotoMaker(box, () => odShownBlob(rt, item.id, size, url)); shown(); };
-    img.onerror = () => { img.onload = img.onerror = null; forgetPhotoBlob(box); img.removeAttribute('src'); l.bad(item.id, size, url); busy = false; failed('img-url'); };
+    let timer = 0;
+    const end = () => { clearTimeout(timer); img.onload = img.onerror = null; };
+    const drop = why => { end(); forgetPhotoBlob(box); img.removeAttribute('src'); l.bad(item.id, size, url); busy = false; failed(why); };
+    img.onload = () => { end(); holdPhotoMaker(box, () => odShownBlob(rt, item.id, size, url)); shown(); };
+    img.onerror = () => drop('img-url');
+    // 이미 닫힌 칸(크게 보기를 닫음)은 다시 받지 않는다.
+    timer = setTimeout(() => { if (box.isConnected) drop('img-slow'); else { end(); img.removeAttribute('src'); busy = false; box.dataset.state = 'idle'; } }, URL_SHOW_MS);
     img.src = url;
   }
   function fromLoader(keep, force = false) {
