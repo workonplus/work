@@ -23,7 +23,7 @@
 //   다른 응답에는 싣지 않는다. 파일 본문은 저장하지 않는다(중계만).
 import { createSlimGate, slimFullRestReader } from "../_shared/slim-gate.mjs";
 import { isDelegatedToken } from "../_shared/delegated-token-guard.mjs";
-import { GRAPH, MEDIA_URL_TTL_S, normalizeScopes, safeDownloadUrl, SCOPE as OD_SCOPE, scopeAllowed, validItemId } from "../onedrive-photos/graph.ts";
+import { directAddress, GRAPH, MEDIA_URL_TTL_S, normalizeScopes, redirectAddress, safeDownloadUrl, SCOPE as OD_SCOPE, scopeAllowed, validItemId } from "../onedrive-photos/graph.ts";
 import { scopeHas } from "../gdrive-photos/handler.ts";
 import { DriveCredentialError, driveRefreshCredentials, refreshAccessToken } from "../_shared/google-oauth-clients.mjs";
 import { checkFileBase, numberedName } from "../_shared/file-rename-name.mjs";
@@ -508,14 +508,12 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
   }
   // 원드라이브가 302로 주는 임시 받기 주소(사전 인증, 토큰 없이)를 안전할 때만 따라간다.
   async function odRedirect(stage: string, token: string, url: string, headers: Record<string, string> = {}, ms = 25000) {
-    const first = await cloud(stage, token, url, { redirect: "manual" });
-    if (first.status !== 302 && first.status !== 301 && first.status !== 307) {
+    const first = await redirectAddress(await cloud(stage, token, url, { redirect: "manual" }), safeDownloadUrl);
+    if (!first.moved) {
       log(stage + "_" + first.status);
-      await drop(first);
       throw new Fail(first.status === 406 || first.status === 400 ? 415 : 502, first.status === 406 || first.status === 400 ? "preview_unsupported" : "cloud_unavailable");
     }
-    const loc = safeDownloadUrl(first.headers.get("location"));
-    await drop(first);
+    const loc = first.url;
     if (!loc) throw new Fail(502, "cloud_unavailable");
     const r = await call(stage + "_get", loc.toString(), { headers }, ms);
     if (!r.ok) {
@@ -1768,14 +1766,14 @@ export function createCloudFilesHandler(options: CloudFilesOptions) {
       const { source, id } = target(b);
       if (source !== "od") throw new Fail(415, "direct_unsupported");
       await indexed(workspaceId, source, id);
-      const d = await cloudJson("od_media_url", await tokenFor(workspaceId, source),
+      const token = await tokenFor(workspaceId, source);
+      const d = await cloudJson("od_media_url", token,
         `${GRAPH}/me/drive/items/${encodeURIComponent(id)}?$select=id,size,file,@microsoft.graph.downloadUrl`);
       if (d.id !== id || !d.file) throw new Fail(415, "media_unsupported");
-      const url = safeDirectUrl(d["@microsoft.graph.downloadUrl"]);
-      if (!url) {
-        log("od_media_url_refused");
-        throw new Fail(502, "direct_unavailable");
-      }
+      // 정보 답에 주소가 빠져 오면 /content의 302 주소를 쓴다(같은 호스트 검사, 토큰은 Graph에만 — onedrive-photos와 공용).
+      const url = await directAddress({ stage: "od_media_url", id, raw: d["@microsoft.graph.downloadUrl"], check: safeDirectUrl, log,
+        ask: (stage, to, init) => cloud(stage, token, to, init) });
+      if (!url) throw new Fail(502, "direct_unavailable");
       return json({ ok: true, url, expires_in: MEDIA_URL_TTL_S, size: typeof d.size === "number" ? d.size : null });
     },
     // 원본(서버 중계, Range 그대로). 원드라이브는 옛 폰 앱·옛 화면만 쓴다(새 것은 media-url). 색인 안 파일만. 그림·동영상·소리·PDF·글만 그 종류로, 나머지는 받기로.
