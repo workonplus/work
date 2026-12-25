@@ -9,19 +9,21 @@ begin;
 -- 권한 길: 아침 알림의 지난 약속(tgb_alerts_due)과 같다. 예약은 서버 키로 깰 시각만 보고, 원장은 봇 연결의 위임 열쇠로만 읽는다.
 --   service_role에 원장 권한을 주지 않고 RLS·정책·표 권한·문지기를 바꾸지 않는다.
 -- 통화에서 나온 줄(call)·내부 전략 줄(S2, internal)은 본인 전용 봇이라 보이되 표시를 함께 준다. 폐기·대체 기록은 뺀다.
--- 이 파일만 먼저 들어가도 지금 봇은 그대로 돈다(새 입력을 보내지 않음).
+-- 20261229070000_ledger_promise_history 뒤에만 적용한다: 말한 기한 판정(private.app_ledger_promise_due)을 약속 이력 한 장과 같이 쓴다. 그 기록이 없으면 멈춘다.
+-- Edge보다 이 파일이 먼저 들어가도 지금 봇은 그대로 돈다(새 입력을 보내지 않음).
 -- 승인형 DB workflow 확장 규칙 대상. 짝: docs/20261229080000_tgb_event_sheet.{precheck,snapshot,postcheck,rollback}.sql, .summary.md
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
 do $$
 begin
-  if (select count(*) from supabase_migrations.schema_migrations where version in ('20261218110000', '20261226000000', '20261226010000')) <> 3
+  if (select count(*) from supabase_migrations.schema_migrations where version in ('20261218110000', '20261226000000', '20261226010000', '20261229070000')) <> 4
      or exists (select 1 from supabase_migrations.schema_migrations where version = '20261229080000') then
     raise exception 'TGB_EVENT_SHEET_PREREQUISITE_CHANGED: migration records; stop';
   end if;
   if (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('private.app_mcp_w_tgb_meeting_brief(jsonb)')) is distinct from 'd3a3812223f7a885b5a490abe5b4ae7a'
      or pg_catalog.to_regprocedure('private.app_mcp_tgb_event_sheet(uuid,text,uuid[])') is not null
+     or pg_catalog.to_regprocedure('private.app_ledger_promise_due(uuid,uuid)') is null
      or pg_catalog.to_regprocedure('private.app_mcp_tgb_read_gate(text)') is null
      or pg_catalog.to_regprocedure('private.app_mcp_clip(text,integer)') is null
      or pg_catalog.to_regprocedure('private.app_mcp_w_text(jsonb,text,integer,boolean)') is null then
@@ -65,8 +67,14 @@ declare
   v_evidence jsonb;
   v_tasks jsonb;
   v_words jsonb;
+  v_pair_rec uuid[];
+  v_pair_org uuid[];
+  v_labels jsonb := '{}'::jsonb;
+  v_task_orgs jsonb;
+  v_word_orgs jsonb;
+  v_more jsonb := '{}'::jsonb;
 begin
-  -- 1) 조직: 일정에 붙인 조직이 먼저다. 없으면 제목에 이름·다른 이름이 든 담당조직이 하나일 때만
+  -- 1) 조직: 일정에 붙인 조직이 먼저다. 붙인 것이 없거나 모두 지워져 하나도 안 남았으면 제목에 이름·다른 이름이 든 담당조직이 하나일 때만
   --    (app/record-window-model.mjs의 linkedOrgs·titleOrg와 같은 판정: 띄어쓰기·문장부호 무시, 두 글자 이상).
   if pg_catalog.cardinality(coalesce(p_orgs, '{}'::uuid[])) > 0 then
     v_match := 'attached';
@@ -74,7 +82,8 @@ begin
       into v_ids, v_names
       from (select o.id, o.name from public.app_suborganizations o
              where o.workspace_id = p_ws and o.deleted_at is null and o.id = any (p_orgs)) k;
-  else
+  end if;
+  if pg_catalog.cardinality(coalesce(v_ids, '{}'::uuid[])) = 0 then
     v_match := 'title';
     v_title := pg_catalog.regexp_replace(p_title, '[[:space:]·.,()\[\]]', '', 'g');
     select pg_catalog.array_agg(k.id order by k.name, k.id), pg_catalog.jsonb_agg(private.app_mcp_clip(k.name, 100) order by k.name, k.id)
@@ -106,10 +115,28 @@ begin
                         where b.workspace_id = p_ws and b.record_id = r.id and b.relation = 'belongs_to'
                           and g.status = 'active' and g.suborganization_id = any (v_ids))));
 
+  -- 2-1) 붙인 조직이 여럿이면 줄마다 어느 조직 것인지 적는다(섞여 읽히지 않게). 하나면 적지 않는다.
+  if pg_catalog.cardinality(v_ids) > 1 then
+    select pg_catalog.array_agg(k.rec), pg_catalog.array_agg(k.org) into v_pair_rec, v_pair_org
+      from (select l.record_id as rec, g.suborganization_id as org from public.app_ledger_links l
+              join public.app_ledger_organizations g on g.id = l.target_organization_id and g.workspace_id = p_ws
+             where l.workspace_id = p_ws and l.record_id = any (v_recs) and g.status = 'active' and g.suborganization_id = any (v_ids)
+            union
+            select b.record_id, g.suborganization_id from public.app_ledger_links b
+              join public.app_ledger_links l on l.workspace_id = p_ws and l.record_id = b.target_record_id
+              join public.app_ledger_organizations g on g.id = l.target_organization_id and g.workspace_id = p_ws
+             where b.workspace_id = p_ws and b.record_id = any (v_recs) and b.relation = 'belongs_to' and g.status = 'active' and g.suborganization_id = any (v_ids)
+               and not exists (select 1 from public.app_ledger_links x where x.workspace_id = p_ws and x.record_id = b.record_id and x.target_organization_id is not null)) k;
+    select coalesce(pg_catalog.jsonb_object_agg(k.rec, pg_catalog.jsonb_build_object('org', k.label)), '{}'::jsonb) into v_labels
+      from (select w.rec, pg_catalog.string_agg(private.app_mcp_clip(o.name, 40), ', ' order by o.name, o.id) as label
+              from rows from (pg_catalog.unnest(v_pair_rec), pg_catalog.unnest(v_pair_org)) as w(rec, org)
+              join public.app_suborganizations o on o.id = w.org and o.workspace_id = p_ws group by w.rec) k;
+  end if;
+
   -- 3) 지난 경과 5줄: 최근 90일의 바뀐 일(타결·결렬·가결·후퇴)을 먼저 고르고 나머지는 최근 것부터. 보이는 차례는 날짜 역순.
   select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('kind', k.kind, 'title', private.app_mcp_clip(k.title, 200),
            'date', k.date_start, 'precision', k.date_precision, 'turn', k.event_turn, 'call', k.is_call, 'internal', k.sensitivity = 'S2',
-           'check', k.validity = 'needs_check') order by k.date_start desc nulls last, k.created_at desc, k.id), '[]'::jsonb) into v_past
+           'check', k.validity = 'needs_check') || coalesce(v_labels -> k.id::text, '{}'::jsonb) order by k.date_start desc nulls last, k.created_at desc, k.id), '[]'::jsonb) into v_past
     from (select r.*, exists (select 1 from public.app_ledger_record_sources c join public.app_ledger_sources s on s.id = c.source_id and s.workspace_id = p_ws
                                where c.workspace_id = p_ws and c.record_id = r.id and (s.doc_type = 'call_transcript' or s.location like 'web2:call:%')) as is_call
             from public.app_ledger_records r
@@ -117,35 +144,39 @@ begin
            order by (r.event_turn is not null and coalesce(r.date_start >= v_today - 90, false)) desc, r.date_start desc nulls last, r.created_at desc, r.id
            limit 5) k;
 
-  -- 4) 상대가 안 지킨 약속: 기한이 지났고 지킨 기록이 없음(또는 어김으로 적힘). 몇 번 약속했나 = 대체된 앞 약속까지 거슬러 서로 다른 원문 수.
-  --    지난 약속 목록과 같은 조건이라 저절로 붙은 확인일(auto)이 지난 것도 든다. 말한 기한이 아니므로 auto 표시를 함께 준다.
-  select pg_catalog.count(*)::integer into v_count from public.app_ledger_records r
-   where r.id = any (v_recs) and r.workspace_id = p_ws and r.kind = 'commitment'
-     and (r.commitment_status = 'broken' or (r.commitment_status = 'waiting' and r.follow_up_on < v_today));
-  with recursive late as (
-    select r.id, r.title, r.counterparty, r.follow_up_on, r.follow_up_basis, r.sensitivity, r.validity, r.created_at from public.app_ledger_records r
-     where r.id = any (v_recs) and r.workspace_id = p_ws and r.kind = 'commitment'
+  -- 4) 상대가 안 지킨 약속: 말한 기한이 지났고 지킨 기록이 없음 — 약속 이력 한 장(app_ledger_promise_history)의 '안 지킴'과 같은 뜻이다.
+  --    저절로 붙은 확인일(auto)만 지난 약속은 넣지 않는다. '2주 뒤에 다시'로 미룬 약속은 앞 약속의 말한 기한으로 보되(app_ledger_promise_due),
+  --    미뤄 둔 동안(확인일이 오늘이거나 앞날)에는 잊지 말기 '지난 약속'처럼 보이지 않는다.
+  --    몇 번 약속했나 = 대체된 앞 약속까지(50번까지) 거슬러 서로 다른 원문 수.
+  with recursive cand as materialized (
+    select r.id, r.title, r.counterparty, r.sensitivity, r.validity, r.created_at,
+           case when r.follow_up_basis = 'auto' then private.app_ledger_promise_due(p_ws, r.id) else r.follow_up_on end as due
+      from public.app_ledger_records r
+     where r.id = any (v_recs) and r.workspace_id = p_ws and r.kind = 'commitment' and r.validity in ('current', 'needs_check')
        and (r.commitment_status = 'broken' or (r.commitment_status = 'waiting' and r.follow_up_on < v_today))
-     order by r.follow_up_on desc nulls last, r.created_at desc, r.id limit 5
-  ), chain(root, id) as (
-    select l.id, l.id from late l
+  ), late as materialized (
+    select c.*, pg_catalog.count(*) over () as total from cand c where c.due < v_today order by c.due desc, c.created_at desc, c.id limit 5
+  ), chain(root, id, n) as (
+    select l.id, l.id, 0 from late l
     union
-    select c.root, p.id from chain c join public.app_ledger_records p on p.workspace_id = p_ws and p.superseded_by = c.id
+    select c.root, p.id, c.n + 1 from chain c join public.app_ledger_records p on p.superseded_by = c.id
+     where p.workspace_id = p_ws and p.kind = 'commitment' and c.n < 50
   )
-  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('title', private.app_mcp_clip(l.title, 200), 'who', private.app_mcp_clip(l.counterparty, 60),
-           'due', l.follow_up_on, 'auto', coalesce(l.follow_up_basis = 'auto', false),
+  select coalesce(pg_catalog.max(l.total), 0)::integer,
+         coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('title', private.app_mcp_clip(l.title, 200), 'who', private.app_mcp_clip(l.counterparty, 60),
+           'due', l.due,
            'times', greatest(1, (select pg_catalog.count(distinct s.source_id) from chain c
                                    join public.app_ledger_record_sources s on s.workspace_id = p_ws and s.record_id = c.id where c.root = l.id)),
            'call', exists (select 1 from public.app_ledger_record_sources c join public.app_ledger_sources s on s.id = c.source_id and s.workspace_id = p_ws
                             where c.workspace_id = p_ws and c.record_id = l.id and (s.doc_type = 'call_transcript' or s.location like 'web2:call:%')),
-           'internal', l.sensitivity = 'S2', 'check', l.validity = 'needs_check')
-           order by l.follow_up_on desc nulls last, l.created_at desc, l.id), '[]'::jsonb) into v_promises
+           'internal', l.sensitivity = 'S2', 'check', l.validity = 'needs_check') || coalesce(v_labels -> l.id::text, '{}'::jsonb)
+           order by l.due desc, l.created_at desc, l.id), '[]'::jsonb) into v_count, v_promises
     from late l;
 
   -- 5) 쓸 근거 5줄: 최근 것부터. 출처 이름은 근거 줄의 첫 출처.
   select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('title', private.app_mcp_clip(k.title, 200), 'date', k.date_start, 'precision', k.date_precision,
            'source', private.app_mcp_clip(k.source_title, 60), 'call', k.is_call, 'internal', k.sensitivity = 'S2', 'check', k.validity = 'needs_check')
-           order by k.date_start desc nulls last, k.created_at desc, k.id), '[]'::jsonb) into v_evidence
+           || coalesce(v_labels -> k.id::text, '{}'::jsonb) order by k.date_start desc nulls last, k.created_at desc, k.id), '[]'::jsonb) into v_evidence
     from (select r.*, (select s.title from public.app_ledger_record_sources c join public.app_ledger_sources s on s.id = c.source_id and s.workspace_id = p_ws
                         where c.workspace_id = p_ws and c.record_id = r.id and s.status = 'active' order by c.created_at, c.id limit 1) as source_title,
                  exists (select 1 from public.app_ledger_record_sources c join public.app_ledger_sources s on s.id = c.source_id and s.workspace_id = p_ws
@@ -168,9 +199,30 @@ begin
                                and pg_catalog.char_length(pg_catalog.regexp_replace(r.counterparty, '[[:space:]·.,()\[\]]', '', 'g')) >= 3) x
            where pg_catalog.char_length(pg_catalog.regexp_replace(x.word, '[[:space:]·.,()\[\]]', '', 'g')) >= 2 limit 60) k;
 
+  -- 붙인 조직이 여럿이면 할 일도 어느 조직 것인지: 이어진 할 일 번호 → 조직, 찾는 이름 → 조직.
+  if pg_catalog.cardinality(v_ids) > 1 then
+    select coalesce(pg_catalog.jsonb_object_agg(k.google_task_id, k.names), '{}'::jsonb) into v_task_orgs
+      from (select t.google_task_id, pg_catalog.jsonb_agg(private.app_mcp_clip(o.name, 40) order by o.name, o.id) as names
+              from (select distinct l.google_task_id, l.organization_id from public.app_record_links l
+                     where l.workspace_id = p_ws and l.organization_id = any (v_ids) and l.google_task_id is not null and l.status = 'confirmed') t
+              join public.app_suborganizations o on o.id = t.organization_id and o.workspace_id = p_ws
+             where v_tasks ? t.google_task_id group by t.google_task_id) k;
+    select coalesce(pg_catalog.jsonb_object_agg(k.word, k.names), '{}'::jsonb) into v_word_orgs
+      from (select t.word, pg_catalog.jsonb_agg(private.app_mcp_clip(o.name, 40) order by o.name, o.id) as names
+              from (select private.app_mcp_clip(x.name, 100) as word, x.id as org from public.app_suborganizations x where x.workspace_id = p_ws and x.id = any (v_ids)
+                    union select private.app_mcp_clip(a.v, 100), x.id from public.app_suborganizations x cross join lateral pg_catalog.unnest(coalesce(x.aliases, '{}'::text[])) a(v)
+                           where x.workspace_id = p_ws and x.id = any (v_ids)
+                    union select private.app_mcp_clip(r.counterparty, 100), w.org
+                            from rows from (pg_catalog.unnest(v_pair_rec), pg_catalog.unnest(v_pair_org)) as w(rec, org)
+                            join public.app_ledger_records r on r.id = w.rec and r.workspace_id = p_ws
+                           where r.kind = 'commitment' and r.commitment_status in ('waiting', 'broken')) t
+              join public.app_suborganizations o on o.id = t.org and o.workspace_id = p_ws
+             where v_words ? t.word group by t.word) k;
+    v_more := pg_catalog.jsonb_build_object('task_orgs', v_task_orgs, 'word_orgs', v_word_orgs);
+  end if;
   return pg_catalog.jsonb_build_object('ok', true, 'sheet', true, 'match', v_match, 'orgs', v_names,
     'found', pg_catalog.jsonb_array_length(v_past) + v_count + pg_catalog.jsonb_array_length(v_evidence) > 0,
-    'past', v_past, 'promises', v_promises, 'promise_count', v_count, 'evidence', v_evidence, 'task_ids', v_tasks, 'task_words', v_words);
+    'past', v_past, 'promises', v_promises, 'promise_count', v_count, 'evidence', v_evidence, 'task_ids', v_tasks, 'task_words', v_words) || v_more;
 end
 $$;
 revoke all on function private.app_mcp_tgb_event_sheet(uuid, text, uuid[]) from public, anon, service_role;

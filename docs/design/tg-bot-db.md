@@ -248,8 +248,10 @@
 ## 14. 일정 전 한 장 읽기 (`20261229080000_tgb_event_sheet`, 이슈 #4696, 2026-12-25 사용자 결정)
 
 - 새 도구 이름을 만들지 않고 읽기 도구 `tgb_meeting_brief`에 입력 모양 하나를 더한다: `{"sheet": true, "title": "…", "orgs": ["<담당조직 id>"]}`(`orgs`는 일정에 붙인 조직, 선택·10개까지). 앞 모양 `{title, since?, limit?}`의 답은 그대로다. 문지기·도구 목록·기록 표 제약을 다시 만들지 않는다.
-- 답: `{ok, sheet: true, found, match: "attached"|"title"|"none"|"many", orgs: [이름], past: [{kind, title, date, precision, turn, call, internal, check}], promises: [{title, who, due, auto, times, call, internal, check}], promise_count, evidence: [{title, date, precision, source, call, internal, check}], task_ids, task_words}`. `match`가 `none`·`many`면 `orgs`까지만 준다.
-- 조직 판정은 앱과 같다(`app/record-window-model.mjs`의 `linkedOrgs`·`titleOrg`): 붙인 조직이 먼저, 없으면 제목에서 하나만 맞을 때. 둘이면 `many`.
+- 답: `{ok, sheet: true, found, match: "attached"|"title"|"none"|"many", orgs: [이름], past: [{kind, title, date, precision, turn, call, internal, check}], promises: [{title, who, due, times, call, internal, check}], promise_count, evidence: [{title, date, precision, source, call, internal, check}], task_ids, task_words}`. `match`가 `none`·`many`면 `orgs`까지만 준다. 붙인 조직이 여럿이면 `past`·`promises`·`evidence` 줄마다 `org`(조직 이름)와, 할 일을 가를 `task_orgs`(할 일 번호 → 조직 이름들)·`word_orgs`(찾는 이름 → 조직 이름들)를 더 준다.
+- 조직 판정은 앱과 같다(`app/record-window-model.mjs`의 `linkedOrgs`·`titleOrg`): 붙인 조직이 먼저, 없으면 제목에서 하나만 맞을 때. 둘이면 `many`. 앱과 다른 점 하나: 붙인 조직이 모두 지워져 하나도 안 남은 일정은 제목 판정으로 넘어간다.
+- `promises`는 **말한 기한**(`due`)이 지난 것만이다. 저절로 붙은 확인일(`auto`)만 지난 약속은 없다. 기한은 약속 이력 한 장과 같은 함수 `private.app_ledger_promise_due`(`20261229070000_ledger_promise_history`)로 보고, 2주 미룬 동안(확인일이 오늘이거나 앞날)에는 주지 않는다. 앞 약속은 50번까지만 거슬러 간다.
 - 기록은 그 조직에 이은 것, 조직 연결이 하나도 없으면 매달린 사건(`belongs_to`)의 조직을 따른 것. 폐기·대체된 기록은 뺀다.
 - 고르기 함수 `private.app_mcp_tgb_event_sheet`는 SECURITY INVOKER·STABLE이다. 봇 연결의 위임 열쇠와 주인만 정책으로만 읽고 `service_role`·`anon`은 부를 수 없다.
-- 되돌리기 차례: 이 파일 → `20261226060000` → `20261226010000` → `20261226000000`.
+- **적용 차례**: `20261229070000_ledger_promise_history` 뒤(그 기록이나 함수가 없으면 사전 확인과 적용이 멈춘다).
+- 되돌리기 차례: 이 파일 → (`20261229070000`) · `20261226060000` → `20261226010000` → `20261226000000`.
