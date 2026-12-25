@@ -102,7 +102,7 @@ function harness({now = MORNING, prefs = null, view = {report_calendar: '업무 
       if (!conn) return reply(200, []);
       return reply(200, [{user_id: uid, calendar_ids: ['cal-work', 'cal-home'], access_token: null, refresh_token: 'rt-' + uid.slice(-2), token_expires_at: null}]);
     }
-    if (table === 'app_family_notes' || table === 'app_notes') return reply(200, []); // 15분 예약의 다른 갈래(이 시험의 대상 아님)
+    if (table === H.FAMILY_TABLE || table === 'app_notes') return reply(200, []); // 15분 예약의 다른 갈래(이 시험의 대상 아님)
     if (table.startsWith('rpc/')) return reply(200, null);
     if (table === 'public_policy_drive_config') return reply(200, [{google_client_id: 'cid', google_client_secret: 'csecret'}]);
     throw new Error('unexpected ' + method + ' ' + table);
