@@ -581,6 +581,11 @@
 .ed-fmtpop .ed-fmt-strike{text-decoration:line-through;font-size:var(--ds-text-row,13px)}
 .ed-fmtpop .ed-fmt-swatch .ed-hl,.ed-fmtpop .ed-fmt-swatch .ed-c{padding:0 5px;border-radius:3px;font-size:var(--ds-text-row,13px)}
 .ed-fmtpop-sep{align-self:stretch;width:var(--ds-line-width,1px);margin:4px 3px;background:var(--ds-line,var(--kptu-border))}
+/* 손가락 기기(폰·펼친 폴드, 요청 5213번): 같은 한 줄, 누르는 칸만 손가락 높이. 폭이 모자라면 옆으로 민다. */
+.ed-fmtpop.is-touch{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x;-webkit-user-select:none;user-select:none}
+.ed-fmtpop.is-touch::-webkit-scrollbar{display:none}
+.ed-fmtpop.is-touch .ed-fmt{flex:none;min-width:var(--ds-bar-touch);height:var(--ds-bar-touch);font-size:var(--ds-text-row)}
+.ed-fmtpop.is-touch .ed-fmtpop-sep{flex:none}
 /* NTR2 기록 노트(docs/design/note-records-stage2.md): 날짜 줄 = 날짜 칩 + 한 줄, 상세·결과 = 왼쪽 가는 선. NTR3: 편집기에서 날짜 줄·상세는 고치고(칩 = 달력 칸 + ✕), 결과는 고르기만. */
 .ed-doc .ed-rec-line{display:flex;align-items:baseline;gap:.5em;margin:.9em 0 .3em;font-weight:var(--ds-weight-medium,500)}
 .ed-doc .ed-rec-date{flex:none;padding:.05em .55em;border-radius:var(--kptu-radius-tag);background:var(--kptu-surface-subtle);color:var(--kptu-muted);font-size:var(--ds-text-meta);font-weight:var(--ds-weight-regular,400);font-variant-numeric:tabular-nums}
