@@ -45,8 +45,9 @@
 #linkPickSheet .link-pick-lost { margin: 4px 0; color: var(--kptu-muted); font-size: var(--ds-text-meta); }
 /* 연결 모아 보기(link-gather.js, 설계 5-1): 기록 창 안 종류별 묶음. 줄은 연결 줄과 같은 모양, 묶음 머리는 작은 글자 한 줄. */
 :is(.link-box, #appView #basketView .link-box) .link-gather-open { margin-left: auto; }
-:is(.link-box, #appView #basketView .link-box) .link-gather-open[hidden] { display: none; }
+:is(.link-box, #appView #basketView .link-box) :is(.link-gather-open, .link-map-open)[hidden] { display: none; }
 .link-box .link-gather-open ~ .link-fail { margin-left: 4px; }
+.link-box .link-map-open[hidden] ~ .link-fail, .link-box .link-gather-open[hidden] ~ .link-fail { margin-left: auto; }
 .lg-box.link-box { margin: 0; border-top: 0; padding-top: 0; }
 .lg-box .lg-group + .lg-group, .lg-box .lg-more { margin-top: 6px; }
 .lg-box .lg-head { display: flex; align-items: center; gap: 4px; min-height: var(--ds-compact-height-sm); margin: 0; padding: 0 4px; color: var(--kptu-muted); font-size: var(--ds-text-meta); font-weight: var(--ds-weight-strong); }

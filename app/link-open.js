@@ -206,7 +206,8 @@ function unsaved(only = null) {
 async function openTies({act, me, title, name, text, place, newNote = null}, trigger) {
   if (act === 'link') return void await (await import('./link-line.js')).openLinkPickerFor(trigger, {me, title, newNote});
   // 연결 모아 보기(설계 5-1): 같은 기록 창에 종류별 묶음. 이미 기록 창이 떠 있으면 그 위에 한 겹(뒤로 한 번 = 그 기록).
-  if (act === 'gather') return void await openWindow(RECORD_SHEET, async () => openRecordSheet({row: {raw_text: '', summary: null}, title: '연결 모아 보기', meta: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 80), trigger, history: true, gather: {...me, title}}), trigger);
+  // 연결 지도(17절)도 같은 창·같은 겹(view만 다르다).
+  if (act === 'gather' || act === 'map') return void await openWindow(RECORD_SHEET, async () => openRecordSheet({row: {raw_text: '', summary: null}, title: act === 'map' ? '연결 지도' : '연결 모아 보기', meta: String(title || '').replace(/\s+/g, ' ').trim().slice(0, 80), trigger, history: true, gather: {...me, title, view: act}}), trigger);
   openRecordSheet({row: {raw_text: String(text || ''), summary: null}, title: name, meta: place || '', trigger, history: true, tie: {...me, title}});
 }
 export async function openLinkTarget(row, from = {}) {
@@ -276,6 +277,12 @@ export async function openLinkTarget(row, from = {}) {
       if (!await leave()) return;
       requestLibraryDocument(id);
       return void await go('library', async () => (await import('./library-memo.js')).openDocumentMemo(id));
+    }
+    // 연결 지도의 조직·사업 상자(17절): 그 화면, 뒤로 한 번 = 지도.
+    if (type === 'organization' || type === 'project') {
+      if (!await leave()) return;
+      if (type === 'project') return void await go('projects', async () => window.KPTUProjects?.open?.(id));
+      return void await go('team', async () => { if (!window.KPTUWorkplace?.open) await window.KPTUWorkplace?.load?.(); return window.KPTUWorkplace?.open?.(id); });
     }
     // 저장한 글·연결 기록(요청 4977): 메모 원문 여는 길(memo-open.js) 그대로 — 저장한 글 화면의 그 글, 그 기록이 놓인 조직·사업의 기록 창.
     if (part || home === 'reading' || home === 'record_link') {

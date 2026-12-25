@@ -44,6 +44,7 @@ export const PART_STYLES = Object.freeze({
   'link-line': ['./choice-sheet.css', './link-line.css'],
   'link-gather': ['./link-line.css'], // 연결 모아 보기(기록 창 안 묶음 — 줄 모양은 연결 줄과 같은 파일)
   'link-similar': ['./link-line.css'],
+  'link-map': ['./link-line.css', './link-map.css'],
   'lock-pad': ['./lock.css'],
   'trash-row': ['./trash-row.css'],
   'voice-write': ['./voice-write.css'], // REC-말로남기기: '말로 남기기' 아래 판(홈·위젯·바로가기 어디서 열어도)

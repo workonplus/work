@@ -32,15 +32,16 @@ function project(row,select){
 export const reading=(id,title,over={})=>({id,workspace_id:'w',url:`https://example.com/${id.slice(-4)}`,title,site:'example.com',saved_at:stamp,read_at:stamp,body:`${title} 첫 문단\n\n둘째 문단`,body_state:'ok',body_at:stamp,business_area_id:null,folder_id:null,origin:'direct',news_article_id:null,outside_article_id:null,note_id:null,deleted_at:null,updated_at:stamp,...over});
 
 // similar(p_type,p_ref,db) = 비슷한 기록 서버 답의 줄 [[type,ref,title,[까닭]]](없으면 서버에 그 함수가 아직 없는 때 = 404). 이은 것·뺀 것은 여기서 뺀다(진짜 서버처럼).
+// map(p_type,p_ref,p_all,db) = 연결 지도 답 {nodes,edges,more}(없으면 404).
 // readings = 저장한 글 줄. features = 서버 허용 기능 목록([] = 운영자가 아닌 계정, 없으면 운영자 계정 기본). lateReading = 서버가 아직 저장한 글을 끝점으로 받지 않는 때(끝점 보강 DB 적용 전). home = 홈 열기 옵션.
-export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],events=[],readings=[],lateReading=false,features=null,readFail=false,similar=null,locks=null,home={}}={}){
+export async function linkFixture(page,width,{ties=[],links=[],notes=[],highlights=[],memos=[],events=[],readings=[],lateReading=false,features=null,readFail=false,similar=null,map=null,locks=null,home={}}={}){
   await page.setViewportSize({width,height:width>900?800:900});
   await openHome(page,features?{...home,features}:home);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const db={
     ties:ties.map((t,i)=>({id:U('a',i+1),origin:'manual',...t})),
     links:links.map((l,i)=>({id:U(8,i+1),workspace_id:'w',note_id:null,organization_id:null,project_id:null,meeting_id:null,document_id:null,status:'confirmed',summary:null,source_meeting_id:null,...l})),
-    calls:[],hidden:[],similarAsks:0,fail:readFail,
+    calls:[],hidden:[],similarAsks:0,mapAsks:[],fail:readFail,
   };
   const tables={
     app_notes:[note(N1,'가상 첫 노트'),note(N2,'가상 둘째 노트'),...notes],
@@ -86,6 +87,11 @@ export async function linkFixture(page,width,{ties=[],links=[],notes=[],highligh
     for(const l of db.links)if(l.note_id===p_ref)for(const [k,c] of [['meeting','meeting_id'],['document','document_id']])if(l[c])away.add(k+':'+l[c]);
     for(const h of db.hidden)if(h.note_id===p_ref)away.add(h.target_kind+':'+h.target_id);
     return route.fulfill({json:{rows:got.filter(([t,r])=>!away.has(t+':'+r)).slice(0,6).map(([type,ref,title,why])=>({type,ref,title,why}))}});
+  });
+  await page.route(SB+'/rest/v1/rpc/app_ties_map',async route=>{
+    const {p_type,p_ref,p_all}=route.request().postDataJSON();db.mapAsks.push(p_all);
+    const got=map&&await map(p_type,p_ref,p_all,db);
+    return got?route.fulfill({json:got}):route.fulfill({status:map?500:404,json:{message:'QA failure'}});
   });
   await page.route(SB+'/rest/v1/app_note_related_hidden**',route=>{
     const m=route.request().method(),q=new URL(route.request().url()).searchParams;

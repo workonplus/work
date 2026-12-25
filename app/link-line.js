@@ -53,7 +53,7 @@ function createLine(host, first) {
   const hidden = new Set();
   host.hidden = false;
   host.classList.add('link-box');
-  host.innerHTML = `<div class="link-head"><button type="button" class="row-act link-toggle" data-link-toggle aria-expanded="${!folded}"><span>연결</span><span class="link-count" data-link-count></span>${chevHtml(false)}</button><button type="button" class="row-act link-add" data-link-add aria-haspopup="dialog" aria-expanded="false">+ 연결하기</button><button type="button" class="row-act link-add link-find" data-link-similar-open aria-expanded="false" hidden>비슷한 것 찾기</button><button type="button" class="row-act link-add link-gather-open" data-link-gather hidden>모아 보기</button><span class="link-fail" data-link-fail role="status" hidden>연결을 못 읽었어요 <button type="button" class="row-act link-retry" data-link-retry>다시</button></span></div><div class="link-sim" data-link-similar hidden></div><ul class="link-list" data-link-list></ul>`;
+  host.innerHTML = `<div class="link-head"><button type="button" class="row-act link-toggle" data-link-toggle aria-expanded="${!folded}"><span>연결</span><span class="link-count" data-link-count></span>${chevHtml(false)}</button><button type="button" class="row-act link-add" data-link-add aria-haspopup="dialog" aria-expanded="false">+ 연결하기</button><button type="button" class="row-act link-add link-find" data-link-similar-open aria-expanded="false" hidden>비슷한 것 찾기</button><button type="button" class="row-act link-add link-gather-open" data-link-gather hidden>모아 보기</button><button type="button" class="row-act link-add link-map-open" data-link-map hidden>지도</button><span class="link-fail" data-link-fail role="status" hidden>연결을 못 읽었어요 <button type="button" class="row-act link-retry" data-link-retry>다시</button></span></div><div class="link-sim" data-link-similar hidden></div><ul class="link-list" data-link-list></ul>`;
   const list = host.querySelector('[data-link-list]'), toggle = host.querySelector('[data-link-toggle]');
   const find = host.querySelector('[data-link-similar-open]');
   let finding = false, similar = null; // 펼친 비슷한 것 칸(link-similar.js)
@@ -67,7 +67,7 @@ function createLine(host, first) {
     host.classList.toggle('link-none', !all.length);
     toggle.setAttribute('aria-expanded', String(!folded));
     host.querySelector('[data-link-fail]').hidden = !failed;
-    host.querySelector('[data-link-gather]').hidden = !(all.length && known && fullNow()); // 모아 보기: 이은 것이 있을 때, 운영자 작업공간에만(이슈 5071)
+    for (const b of host.querySelectorAll('[data-link-gather],[data-link-map]')) b.hidden = !(all.length && known && fullNow()); // 모아 보기·지도: 이은 것이 있을 때, 운영자 작업공간에만(이슈 5071)
     find.hidden = !(SIMILAR_KINDS.includes(me.type) && fullNow()); // 비슷한 것 찾기도 운영자 작업공간에만(서버가 같은 확인을 한다)
     similar?.paint();
     list.hidden = folded || !all.length;
@@ -146,13 +146,13 @@ function createLine(host, first) {
   }
   const rowNow = key => dressEvents(merged(me, data, opts.noteLinks?.() || null)).find(r => r.key === key);
   const onClick = e => {
-    const t = e.target.closest?.('[data-link-toggle],[data-link-add],[data-link-similar-open],[data-link-gather],[data-link-retry],[data-link-go],[data-link-x]');
+    const t = e.target.closest?.('[data-link-toggle],[data-link-add],[data-link-similar-open],[data-link-gather],[data-link-map],[data-link-retry],[data-link-go],[data-link-x]');
     if (!t || !host.contains(t)) return;
     e.stopPropagation();
     if (t.hasAttribute('data-link-toggle')) { folded = !folded; paint(); return; }
     if (t.hasAttribute('data-link-retry')) { failed = false; paint(); void load(); return; }
     if (t.hasAttribute('data-link-similar-open')) { void toggleSimilar(); return; }
-    if (t.hasAttribute('data-link-gather')) { void window.KPTULinkOpen({type: 'ties', act: 'gather', me, title: opts.title}, {...(opts.from || {}), trigger: t}).catch(() => notify('모아 보기를 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false})); return; }
+    if (t.matches('[data-link-gather],[data-link-map]')) { const act = t.hasAttribute('data-link-map') ? 'map' : 'gather'; void window.KPTULinkOpen({type: 'ties', act, me, title: opts.title}, {...(opts.from || {}), trigger: t}).catch(() => notify(`${act === 'map' ? '지도' : '모아 보기'}를 열지 못했어요. 다시 눌러 주세요.`, {error: true, record: false})); return; }
     if (t.hasAttribute('data-link-add')) { void openPicker(t, {me, title: opts.title, connected: new Set(rows().map(r => r.key)), add, newNote: opts.newNote}); return; }
     const row = rowNow(t.closest('[data-link-key]')?.dataset.linkKey);
     if (!row) return;

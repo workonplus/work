@@ -198,6 +198,8 @@ export async function restoreConnection(me, row) {
 }
 // 비슷한 것 찾기(설계 16절): 서버가 고른 제목·겹친 낱말만. 운영자 작업공간이 아니면 서버가 거절한다.
 export const readSimilar = me => rpc('app_ties_similar', {p_type: me.type, p_ref: me.ref});
+// 연결 지도(설계 17절): 그릴 것 한 번에(많아야 41개, 제목만). all = 전체, 아니면 이 기록 둘레.
+export const readMap = (me, all) => rpc('app_ties_map', {p_type: me.type, p_ref: me.ref, p_all: !!all});
 // [아니요]: 서버에 뺀 것으로 적고, 되돌릴 표시를 돌려준다.
 export async function dismissSimilar(me, other) {
   const place = dismissPlace(me, other);
