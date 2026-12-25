@@ -14,7 +14,7 @@ export const KINDS = Object.freeze([
 ]);
 export const KIND_KEYS = Object.freeze(KINDS.map(([k]) => k));
 // MULTI-처음쓰는사람 ⑤: 통화·텔레그램 수집이 있는 운영자 계정에만 보이는 종류(고르기 칩만 빼고 저장 모양·서버 검사는 그대로).
-// FORGETWORK ④-b(요청 4411): '아침 묶음'은 이제 내일 일정 준비·곧 기한 할 일이라 모두에게 보인다(수집 계정 전용에서 뺌).
+// FORGETWORK ④-b(요청 4411): '아침 묶음'은 이제 내일 일정 준비라 모두에게 보인다(수집 계정 전용에서 뺌). 할 일은 '할 일 기한'이 맡는다(요청 #4504).
 export const COLLECT_KINDS = new Set(['collect_stall', 'evening']);
 // FAMILY-잊지말기 4단계: 운영자 기능 family가 있는 사람에게만 보이는 종류(잠금 화면엔 "잊지 말기 n건"만). 기본 켬이라 저장 값에는 끌 때만 kinds.family=false로 들어간다
 // (DB 검사 20261105120000_family_push_kind가 이 키를 받는다. 켬일 때는 칸을 만들지 않아 기존 일곱 종류 모양 그대로).
@@ -29,8 +29,8 @@ export const NOTE_KIND = Object.freeze(['note', '노트 알림']);
 export const SIGNUP_FEATURE = 'dev_inbox';
 // S71-36 PROFILE-설정화면: '알림 설정' 장의 종류 줄 아래 회색 설명 한 줄(사용자 확정 시안 글자). 운영자만 받는 종류는 '운영자만 · '로 시작.
 export const KIND_DESC = Object.freeze({
-  task_due: '기한이 다가오면', meeting_done: '회의 요약이 다 되면', collect_stall: '운영자만 · 수집이 멈추면',
-  morning: '아침에 내일 일정 준비·곧 기한 할 일', evening: '저녁에 하루 정리', note: '노트에 단 알림 시각', family: '정해 둔 때', signup: '운영자만 · 새 사람이 가입하면',
+  task_due: '아침에 기한 지난 것·오늘·내일 마감', meeting_done: '회의 요약이 다 되면', collect_stall: '운영자만 · 수집이 멈추면',
+  morning: '아침에 내일 일정 준비', evening: '저녁에 하루 정리', note: '노트에 단 알림 시각', family: '정해 둔 때', signup: '운영자만 · 새 사람이 가입하면',
 });
 export const DEFAULT_QUIET = Object.freeze({from: '22:00', to: '07:00'});
 export const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;

@@ -204,7 +204,7 @@ function world({gdConn={[WS]:'synthetic-gd-refresh'},gdScope=FULL,odScope='Files
     if(b.name){if(od.taken===b.name)return ok({error:{code:'nameAlreadyExists'}},409);it.name=b.name;}
     if(b.parentReference)it.parentReference={id:b.parentReference.id};
     return ok({...it});}
-   if(/\/content$/.test(P)){assert.equal(init.redirect,'manual');const iid=/items\/([^/]+)\//.exec(P)?.[1]||'';
+   if(/\/content$/.test(P)){assert.equal(init.redirect,'manual');if(od.contentReply)return od.contentReply();const iid=/items\/([^/]+)\//.exec(P)?.[1]||'';
     return new Response(null,{status:302,headers:{location:DL+'?i='+iid+(u.searchParams.get('format')?'&pdf':'')}});}
    const m=/^\/me\/drive\/items\/([^/]+)$/.exec(P);
    if(m&&(u.searchParams.get('$select')||'').includes('downloadUrl')){const iid=decodeURIComponent(m[1]);
@@ -1377,6 +1377,27 @@ test('media-url: refusals — no login, expired login, other workspace, not inde
  assert.equal((await ask({source:'od',id:'OH!4'})).status,424);
 });
 
+test('media-url: no address in the item answer → the /content 302 address, same host check; throttled and denied keep their codes',async()=>{
+ const lines=[],keep=console.error;console.error=(...a)=>lines.push(a.join(' '));
+ try{
+  const w=world();await w.post({action:'sync'});w.od.directUrl='';
+  const ask=()=>w.post({action:'media-url',source:'od',id:'OH!4'});
+  w.od.contentReply=()=>new Response(null,{status:302,headers:{location:DIRECT}});
+  const before=w.calls.length;
+  assert.deepEqual(await j(await ask()),{status:200,body:{ok:true,url:DIRECT,expires_in:3000,size:5}});
+  assert.ok(w.calls.slice(before).every(c=>c.host!==new URL(DIRECT).host),'address is not opened by the server');
+  for(const [reply,status,error,line] of [
+   [()=>new Response(null,{status:302,headers:{location:'https://files.evil.example.test/x?tempauth=leak'}}),502,'direct_unavailable','od_media_url_content_refused:example.test'],
+   [()=>new Response(null,{status:302}),502,'direct_unavailable','od_media_url_content_absent'],
+   [()=>new Response('x'),502,'direct_unavailable','od_media_url_content_no_redirect:200'],
+   [()=>new Response('{}',{status:429}),503,'cloud_throttled',null],[()=>new Response('{}',{status:404}),404,'not_found',null],[()=>new Response('{}',{status:401}),424,'cloud_denied','od_media_url_content_401']]){
+   w.od.contentReply=reply;lines.length=0;
+   assert.deepEqual(await j(await ask()),{status,body:{ok:false,error}});
+   assert.deepEqual(lines,['cloud_files:od_media_url_absent',...(line?['cloud_files:'+line]:[])]);
+  }
+ }finally{console.error=keep;}
+});
+
 test('media-url: an address outside the Microsoft delivery hosts is refused and never logged',async()=>{
  const lines=[],keep={};
  for(const k of ['log','info','warn','error']){keep[k]=console[k];console[k]=(...a)=>lines.push(a.join(' '));}
@@ -1392,7 +1413,10 @@ test('media-url: an address outside the Microsoft delivery hosts is refused and 
   w.od.noFile=true;
   assert.equal((await w.post({action:'media-url',source:'od',id:'OH!4'})).status,415);
  }finally{Object.assign(console,keep);}
- assert.ok(!lines.join('\n').match(/tempauth|1drv|microsoftpersonalcontent|OH!4/),'no address or id in logs');
+ // 거절 줄에는 호스트 끝 두 마디까지만 남는다(하위 호스트·길·id·주소 값은 남지 않음).
+ assert.ok(!lines.join('\n').match(/tempauth|https?:|a\.1drv|my\.microsoft|8443|\/x|OH!4/),'no address or id in logs');
+ assert.ok(lines.includes('cloud_files:od_media_url_refused:example.test')&&lines.includes('cloud_files:od_media_url_refused:1drv.com'));
+ assert.ok(lines.includes('cloud_files:od_media_url_absent'),'an empty address is logged as absent, not refused');
  // 화면 CSP가 여는 호스트 묶음과 같다(더 넓지 않게).
  const {ONEDRIVE_MEDIA}=await import('../../cloudflare/web2-csp.mjs');
  assert.deepEqual([...DIRECT_HOSTS].sort(),ONEDRIVE_MEDIA.map(x=>x.replace('https://*','')).sort());

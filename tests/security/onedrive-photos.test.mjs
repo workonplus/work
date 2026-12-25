@@ -929,6 +929,70 @@ test('media-url: a short-lived address for one photo or video inside the chosen 
   assert.equal((await post(unsafe.handler,{action:'media-url',id:'V1'})).status,502);
 });
 
+// 사진 원본 받기 고장: 정보 답에 받기 주소가 빠져 오면 정식 길 /content의 302 Location을 쓴다(주소만 받고 본문은 받지 않음).
+const PRE='https://media.synthetic.example.test/pre/abc?tempauth=synthetic-secret';
+const bare=({address,content,item={}}={})=>{
+  const base=fakeMicrosoft({itemById:{V1:{id:'V1',name:'clip.mp4',size:5,file:{mimeType:'video/mp4'},parentReference:{path:'/drive/root:/Pictures/Camera'}},
+    P1:{id:'P1',name:'a.jpg',size:3,file:{mimeType:'image/jpeg'},parentReference:{path:'/drive/root:/Pictures/Camera'}},
+    OUT:{id:'OUT',file:{mimeType:'image/jpeg'},parentReference:{path:'/drive/root:/Pictures/Camera2'}},...item}});
+  const seen=[],logs=[];
+  const fetch=async(url,init={})=>{
+    url=String(url);
+    if(/^https:\/\/graph\.microsoft\.com\/v1\.0\/me\/drive\/items\/[^/]+\/content$/.test(url)){
+      seen.push({url,init});assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer '+ACCESS);
+      return content?content():new Response('body-not-read',{status:302,headers:{location:PRE}});
+    }
+    assert.ok(!url.startsWith('https://media.synthetic.example.test/'),'the address itself is never opened by the server');
+    const res=await base.fetch(url,init);
+    if(!decodeURIComponent(url).includes('downloadUrl')||!res.ok)return res;
+    const b=await res.json();delete b['@microsoft.graph.downloadUrl'];if(address!==undefined)b['@microsoft.graph.downloadUrl']=address;
+    return new Response(JSON.stringify(b));
+  };
+  const handler=createOneDriveHandler(fakeAdmin({row:{...connected}}),{fullApp:FULL_APP,env:n=>ENV[n],fetch,now:()=>NOW,log:c=>logs.push(c),takenFixAt:FIX0});
+  return {handler,seen,logs,ask:b=>post(handler,{action:'media-url',...b})};
+};
+
+test('media-url: when the item answer has no address, the 302 Location of /content is used; the token never goes there',async()=>{
+  for(const address of [undefined,'',null]){
+    const w=bare({address}),r=await w.ask({id:'P1'}),text=await r.text();
+    assert.equal(r.status,200);assert.deepEqual(JSON.parse(text),{url:PRE,expires_in:3000,kind:'photo',mime:'image/jpeg',size:3,name:'a.jpg'});
+    assert.ok(!text.includes(ACCESS));assert.equal(w.seen.length,1);
+    assert.deepEqual(w.logs,['onedrive_media_url_absent']);
+  }
+  const play=bare();assert.equal((await read(await play.ask({id:'V1',purpose:'play'}))).url,PRE);
+});
+
+test('media-url: refusals stay the same before /content is asked — outside the folder, not a video, missing',async()=>{
+  const w=bare();
+  assert.equal((await w.ask({id:'OUT'})).status,403);
+  assert.equal((await w.ask({id:'P1',purpose:'play'})).status,400);
+  assert.equal((await w.ask({id:'NOPE'})).status,404);
+  assert.equal(w.seen.length,0);
+});
+
+test('media-url: /content that is not a redirect, has no or a strange Location, is throttled or denied; logs tell which, without address, name or id',async()=>{
+  const to=location=>()=>new Response(null,{status:302,headers:location?{location}:{}}),st=(status,headers={})=>()=>new Response('{}',{status,headers});
+  const cases=[
+    [st(200),502,'onedrive_media_unavailable','onedrive_media_url_content_no_redirect:200'],
+    [to(''),502,'onedrive_media_unavailable','onedrive_media_url_content_absent'],
+    [to('http://files.host.example.test/x?tempauth=leak'),502,'onedrive_media_unavailable','onedrive_media_url_content_refused:example.test'],
+    [to('https://10.0.0.1/x'),502,'onedrive_media_unavailable','onedrive_media_url_content_refused:ip'],
+    [to('https://u:p@a.b.example.test/x'),502,'onedrive_media_unavailable','onedrive_media_url_content_refused:example.test'],
+    [to('/relative/P1'),502,'onedrive_media_unavailable','onedrive_media_url_content_refused:invalid'],
+    [st(429,{'retry-after':'7'}),429,'onedrive_throttled','onedrive_media_url_content_throttled:429'],
+    [st(401),424,'onedrive_auth_expired',null],[st(403),424,'onedrive_auth_expired',null],[st(404),404,'onedrive_item_missing',null],
+  ];
+  for(const [content,status,error,line] of cases){
+    const w=bare({content}),r=await w.ask({id:'P1'}),d=await read(r);
+    assert.equal(r.status,status,line||String(status));assert.equal(d.error,error);if(status===429)assert.equal(d.retry_after,7);
+    assert.deepEqual(w.logs,['onedrive_media_url_absent',...(line?[line]:[])]);
+    assert.ok(!/tempauth|files\.host|a\.b\.|10\.0|a\.jpg|P1/.test(w.logs.join('\n')));
+  }
+  // 주소가 왔지만 거절된 것은 다른 이름으로 남고, 다른 길로 돌아가지 않는다.
+  const bad=bare({address:'http://files.host.example.test/x?tempauth=leak'});
+  assert.equal((await bad.ask({id:'P1'})).status,502);assert.equal(bad.seen.length,0);assert.deepEqual(bad.logs,['onedrive_media_url_refused:example.test']);
+});
+
 test('photo-delete with ids: up to 50 in $batch, per-photo results, index rows move into the trash with their folder',async()=>{
   const itemById={};
   for(const id of ['A1','A2','A3','B1'])itemById[id]={id,name:'img-'+id+'.jpg',file:{mimeType:id==='A2'?'video/mp4':'image/jpeg'},parentReference:{id:id==='A1'?'F1!100':'S1',path:'/drive/root:/Pictures/Camera/2026'}};

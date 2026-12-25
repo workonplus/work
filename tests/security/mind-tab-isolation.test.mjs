@@ -14,8 +14,8 @@ const ALLOWED=new Set([
  'docs/20261226130000_mind_tab.rollback.sql','docs/20261226130000_mind_tab.summary.md',
  'docs/migration-history.md','docs/design/mind-tab.md','docs/design/approved/mind-tab.md','app/ARCHITECTURE.md',
  'tests/auth-handoff/mind-tab-db.test.mjs','tests/security/mind-tab-isolation.test.mjs',
- // 내 기록 백업: '담지 않는 표' 목록에 까닭과 함께 이름만 적는다(읽지 않음).
- BACKUP,
+ // 내 기록 백업(2026-12-25 사용자 결정): 본인 로그인으로 이 표를 읽어 본인 드라이브에만 담는다(종류 목록 한 줄, 기본 꺼짐). 시험: tests/security/record-backup.test.mjs MINDBAK.
+ BACKUP,'tests/security/record-backup.test.mjs','docs/design/record-backup-coverage.md',
 ]);
 // 화면 쪽: 마음챙김 자료 모듈과 그 시험만(가짜 서버 흉내 포함).
 const ALLOWED_RE=[/^app\/mind-[a-z0-9-]+\.(js|mjs)$/,/^tests\/mind-[a-z0-9-]+\.test\.mjs$/,/^tests\/app-e2e\/mind-[a-z0-9-]+\.spec\.mjs$/,/^tests\/app-e2e\/helpers\/mind-[a-z0-9-]+\.mjs$/];
@@ -40,10 +40,14 @@ test('no Edge function and no other migration (sharing, trash, search, ledger, A
  assert.ok(server.length>100);
  assert.deepEqual(server.filter(f=>/app_mind_/.test(text(f))),[]);
 });
-test('record backup lists the tables as not backed, never as a category',async()=>{
+test('record backup is the only server reader: one category, off by default, full_app only; the reminder setting stays out',async()=>{
  const M=await import('../../supabase/functions/record-backup/model.mjs');
- const listed=new Set(M.CATEGORIES.flatMap(c=>c.tables.map(t=>t.name)));
- for(const name of ['app_mind_pauses','app_mind_controls','app_mind_moods','app_mind_texts','app_mind_prefs']){assert.ok(M.NOT_BACKED[name],name);assert.ok(!listed.has(name),name);}
+ const holders=M.CATEGORIES.filter(c=>c.tables.some(t=>/^app_mind_/.test(t.name)));
+ assert.deepEqual(holders.map(c=>c.key),['mind']);
+ assert.equal(holders[0].defaultOn,false);assert.equal(holders[0].feature,'full_app');
+ assert.deepEqual(holders[0].tables.map(t=>[t.name,t.by]),[['app_mind_pauses','workspace'],['app_mind_controls','workspace'],['app_mind_moods','workspace'],['app_mind_texts','workspace']]);
+ for(const t of holders[0].tables)assert.equal(M.NOT_BACKED[t.name],undefined,t.name);
+ assert.ok(M.NOT_BACKED.app_mind_prefs);
 });
 test('the migration: no SECURITY DEFINER, no anon, PUBLIC or service_role grant, full_app only, removed with the workspace',()=>{
  const sql=text(MIGRATION).replace(/--.*$/gm,'');

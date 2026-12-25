@@ -5,11 +5,11 @@ import {openHome,OPERATOR_MENU_FEATURES} from './helpers/home-entry.mjs';
 // 계정 메뉴의 설정 줄(화면 색·메뉴 수정·업데이트 소식·의견 보내기·앱 정보, 운영자 가입자 현황·받은 의견)은 이 화면으로 옮겼다 — 두 곳에 두지 않는다.
 // 화면은 열 때 한 번에 최종 모양으로 그린다(운영자 줄이 늦게 끼어들지 않음).
 // MENU-폰막대②(2026-12-11 사용자 "업데이트 소식은 메인 메뉴로 빼줘 폰화면이든 폴드든 설정 밑에" · "업데이트 / 네 글자로" · "Pc에서도 비슷하게" → 가안):
-// 오른쪽 위 [⚙ 설정] 단추는 없다. 계정 메뉴(PC [계정 ▾]·폰과 펼친 폴드 [메뉴] 창)는 같은 순서 내 프로필 · 설정 · 업데이트 · 잠금, 로그아웃은 없고
+// 오른쪽 위 [⚙ 설정] 단추는 없다. 계정 메뉴(PC [계정 ▾]·폰과 펼친 폴드 [메뉴] 창)는 같은 순서 내 프로필 · 설정 · 업데이트, 로그아웃은 없고
 // 내 프로필 화면 맨 아래에 하나. '업데이트'(옛 업데이트 소식)는 설정 화면에서 계정 메뉴로 옮겼다(설정 화면에는 없음).
 const OPERATOR=[...OPERATOR_MENU_FEATURES,'dev_inbox'];
 const MOVED='[data-theme-open],[data-menu-edit-open],[data-feedback-open],[data-app-info-open],[data-signups-open],[data-feedback-inbox]';
-const ACCOUNT=['내 프로필','설정','업데이트','잠금'];
+const ACCOUNT=['내 프로필','설정','업데이트'];
 const USER_GROUPS=[['화면',['화면 색','메뉴 수정']],['도움',['의견 보내기','앱 정보']]];
 const OP_GROUPS=[...USER_GROUPS,['운영자',['가입자 현황','받은 의견']]];
 const shownNames=locator=>locator.evaluateAll(list=>list.filter(el=>el.getClientRects().length).map(el=>(el.querySelector('.account-action-name')||el).textContent.trim()).filter(n=>!/앱 설치|내려받기|PC 도우미|파일 올리기/.test(n)));
@@ -28,7 +28,7 @@ async function logoutOnlyInProfile(page,openProfile){
 }
 
 for(const who of ['운영자','일반 사용자']){
-  test(`설정 화면 (PC 1280 · ${who}): 오른쪽 위 [⚙ 설정] 없음, 계정 메뉴 내 프로필·설정·업데이트·잠금 → 설정·업데이트 화면, 로그아웃은 내 프로필에만`,async({page})=>{
+  test(`설정 화면 (PC 1280 · ${who}): 오른쪽 위 [⚙ 설정] 없음, 계정 메뉴 내 프로필·설정·업데이트 → 설정·업데이트 화면, 로그아웃은 내 프로필에만`,async({page})=>{
     test.setTimeout(90000);
     const operator=who==='운영자';
     await page.setViewportSize({width:1280,height:900});
@@ -42,7 +42,7 @@ for(const who of ['운영자','일반 사용자']){
     const [a,t]=await Promise.all([add,account].map(l=>l.boundingBox()));
     expect(a.x).toBeLessThan(t.x);
 
-    // 계정 메뉴: 내 프로필 · 설정 · 업데이트 · 잠금(로그아웃·옮긴 설정 줄 없음).
+    // 계정 메뉴: 내 프로필 · 설정 · 업데이트(로그아웃·옮긴 설정 줄 없음).
     await account.click();
     const panel=page.locator('#sidebarAccountPanel');await expect(panel).toBeVisible();
     await expect.poll(()=>shownNames(panel.locator('.account-action'))).toEqual(ACCOUNT);
@@ -93,7 +93,7 @@ for(const who of ['운영자','일반 사용자']){
 }
 
 for(const [width,height,name] of [[412,915,'폰 412'],[700,900,'펼친 폴드 700']])for(const who of ['운영자','일반 사용자']){
-  test(`설정 화면 (${name} · ${who}): [메뉴] 창 내 프로필·설정·업데이트·잠금, 로그아웃 없음 → 설정·업데이트 화면`,async({page})=>{
+  test(`설정 화면 (${name} · ${who}): [메뉴] 창 내 프로필·설정·업데이트, 로그아웃 없음 → 설정·업데이트 화면`,async({page})=>{
     test.setTimeout(90000);
     const operator=who==='운영자';
     await page.setViewportSize({width,height});

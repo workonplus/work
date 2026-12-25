@@ -45,6 +45,8 @@ import {notify} from './small-notice.js';
 import {fitAll} from './auto-grow.js';
 import * as lock from './feature-lock.js';
 import {syncLifePanes} from './life-split.js';
+import {registerScreenFind, refreshScreenFind, finderOf} from './screen-find.js';
+import {SPLIT_QUERY} from './screen-width.mjs';
 
 const VIEW = 'wardrobe', EMPTY = '아직 옷이 없어요', EMPTY_HINT = '위 [＋ 새 옷]으로 사진부터 넣어요', EMPTY_OUTFIT = '아직 코디가 없어요', EMPTY_OUTFIT_HINT = '마음에 드는 모양을 [코디로 저장]해요';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -54,7 +56,7 @@ const shapeHtml = (kindName, color) => `<svg class="lw-ico" viewBox="0 0 24 24" 
 const shirt = `<svg class="lw-act-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${SHAPE_PATHS.top}"/></svg>`;
 
 export function mountWardrobe(el, rt = window.KPTURuntime) {
-  const S = {phase: 'idle', folders: [], notes: [], kind: null, tab: 'outfit', past: false, reason: null, open: null, asked: null, from: null, month: null, fresh: [], seq: 0, scope: ''};
+  const S = {phase: 'idle', folders: [], notes: [], kind: null, tab: 'outfit', past: false, reason: null, open: null, asked: null, from: null, month: null, fresh: [], seq: 0, scope: '', find: ''};
   const previews = new Map(), photos = new Map(), lastPic = new Map(); // 옷 id → 방금 고른 사진(이번 접속 미리보기) / 'id:파일' → 이미 만든 사진 요소(다시 그려도 깜박이지 않게)
   const letters = new Map(); // 옷 id → {seen: 서버에 들어갔을 수 있는 메모 글들, at: 그 글을 읽은 판(목록을 다시 읽기 전의 판 — 없으면 지금 줄의 판)}
   const wantKind = new Map(), dirty = new Map(), lines = new Map();     // 옷 id → 서버에 아직 안 간 칸 열쇠 / 옷 하나의 서버 쓰기 줄(판 확인이 서로 부딪히지 않게 한 번에 하나)
@@ -123,13 +125,23 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     if (seat(note ? (isOutfit(note) ? 'outfit' : 'cloth') : tabAt(router()?.place?.(VIEW) || {}))) draw();
   }
   function reset(scope = '') {
-    S.scope = scope; S.asked = null; S.tab = 'outfit'; S.phase = 'idle'; S.folders = []; S.notes = []; S.kind = null; S.past = false; S.reason = null; S.open = null; S.from = null; S.fresh = [];
+    S.scope = scope; S.find = ''; S.asked = null; S.tab = 'outfit'; S.phase = 'idle'; S.folders = []; S.notes = []; S.kind = null; S.past = false; S.reason = null; S.open = null; S.from = null; S.fresh = [];
     pastLayer.sync(false); sheet.reset(); outfits.reset(); pick.stop(); for (const url of previews.values()) URL.revokeObjectURL(url);
     previews.clear(); photos.clear(); lastPic.clear(); lost.clear(); dirty.clear(); lines.clear(); letters.clear(); dropStays(ofCloth);
   }
 
   // ---------- 그리기: 목록 ----------
-  function items() {
+  // 맨 위 찾기 칸('옷장에서'): 지금 보는 목록(옷·내 코디·지난 옷)만 거른다. 옷은 이름·브랜드·색·종류·특이사항, 코디는 이름. 공용 판정(screen-find.js)·서버 검색 없음.
+  const find = finderOf('wardrobe', () => S.find);
+  const finding = () => !!String(S.find || '').trim();
+  function matchText({note}) {
+    if (S.tab === 'outfit') return [noteLineTitle(note)];
+    const props = propsOf(note), valueOf = n => { const p = propNamed(props, n), v = p ? note.props?.[p.id] : ''; return typeof v === 'string' ? v : ''; };
+    return [noteLineTitle(note), valueOf('브랜드'), colorOfItem(note, folderOf(note), S.folders)?.name, kindFolderOf(note)?.name, valueOf('특이사항')];
+  }
+  const narrow = rows => { if (!finding()) return rows; const f = find(); return f.empty ? rows : f.rank(rows.filter(x => !hidden(x.note)), matchText); };
+  function items() { return narrow(allItems()); }
+  function allItems() {
     const r = root(); if (!r) return [];
     if (S.past && S.tab === 'cloth') return pastItems().filter(x => !S.reason || x.past.reason === S.reason);
     const rows = wardrobeItems({rootId: r.id, folders: S.folders, notes: S.notes, folderOf, ...(S.tab === 'outfit' ? {outfit: true} : {kind: S.kind, past: false}), title: noteLineTitle});
@@ -220,8 +232,8 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
     const held = list.contains(document.activeElement) ? document.activeElement.closest('[data-lw-open],[data-lw-kind],[data-lw-look],[data-lw-cond],[data-lw-tab],[data-lw-reason]') : null;
     const back = held?.matches('[data-lw-reason]') ? `[data-lw-reason="${CSS.escape(held.dataset.lwReason)}"]` : held?.matches('[data-lw-tab]') ? `[data-lw-tab="${held.dataset.lwTab}"]` : held?.matches('[data-lw-look]') ? '[data-lw-look]' : held?.matches('[data-lw-cond]') ? `[data-lw-card="${CSS.escape(held.closest('[data-lw-card]').dataset.lwCard)}"] [data-lw-cond="${CSS.escape(held.dataset.lwCond)}"]` : held?.matches('[data-lw-open]') ? `[data-lw-open="${CSS.escape(held.dataset.lwOpen)}"]` : held ? `[data-lw-kind="${CSS.escape(held.dataset.lwKind)}"]` : '';
     const body = rows.length ? `<div class="${detailed() || inPast() ? 'lw-rows' : 'lw-grid'}" role="group" aria-label="${S.tab === 'outfit' ? '코디' : inPast() ? PAST_CLOTH : '옷'} ${rows.length}벌">${rows.map(detailed() || inPast() ? rowHtml : cardHtml).join('')}</div>`
-      : inPast() ? emptyHtml(`${PAST_CLOTH} 없음`) : S.tab === 'outfit' && clothCount() ? emptyHtml(EMPTY_OUTFIT, {hint: EMPTY_OUTFIT_HINT}) : emptyHtml(clothCount() ? '이 종류의 옷 없음' : EMPTY, {hint: clothCount() ? '' : EMPTY_HINT});
-    drawing = true; list.innerHTML = headHtml(rows) + (S.tab === 'outfit' && clothCount() ? '<div data-lo-place></div>' : '') + body; drawing = false;
+      : finding() && clothCount() + (inPast() ? listOf(true).length : 0) ? emptyHtml(S.tab === 'outfit' ? '찾는 코디가 없어요' : '찾는 옷이 없어요') : inPast() ? emptyHtml(`${PAST_CLOTH} 없음`) : S.tab === 'outfit' && clothCount() ? emptyHtml(EMPTY_OUTFIT, {hint: EMPTY_OUTFIT_HINT}) : emptyHtml(clothCount() ? '이 종류의 옷 없음' : EMPTY, {hint: clothCount() ? '' : EMPTY_HINT});
+    drawing = true; list.innerHTML = headHtml(rows) + (S.tab === 'outfit' && clothCount() && !finding() ? '<div data-lo-place></div>' : '') + body; drawing = false;
     const home = list.querySelector('[data-lo-place]'); if (home) outfits.place(home, inHome);
     const chipBox = list.querySelector('.lw-chips'); if (chipBox) chipBox.scrollLeft = chipsAt;
     fillPhotos(list);
@@ -315,6 +327,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
       + (seasons.length ? fieldRow('계절', `<span class="lw-seasons" role="group" aria-label="계절">${seasons.map(p => propHtml(p, note)).join('')}</span>`) : '') + '<div data-lw-worn></div>';
   }
   function drawDetail() {
+    refreshScreenFind(); // 한 벌을 열고 닫으면 맨 위 찾기 칸도 맞춘다
     const note = S.open ? noteOf(S.open) : null, on = !!note && S.phase === 'ready';
     syncLifePanes(frame, 'wardrobe', on);
     if (!on) { detail.replaceChildren(); delete detail.dataset.lwId; return; }
@@ -810,5 +823,8 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
   window.addEventListener('kptu:session-changed', () => { reset(''); if (here()) void load(); });
   // 화면을 떠나면 라우터가 이 화면의 겹을 잊는다: 손잡이도 놓아야 다시 와서 연 상세가 제 겹을 얻는다(안 놓으면 ‹가 듣지 않음).
   window.addEventListener('kptu:view-changed', e => { if (e.detail?.view === VIEW || !S.open && !pick.active && !S.past) return; inner.close(); layer.close(); pastLayer.close(); S.open = null; S.from = null; S.past = false; S.reason = null; pick.stop(); drawDetail(); void closeBottomSheet({focus: false}); });
+  registerScreenFind('wardrobe', {label: '옷장에서 찾기', active: () => here() && (!S.open || window.matchMedia(SPLIT_QUERY).matches), value: () => S.find, // 폰에서 한 벌을 연 동안(목록이 가려짐)은 칸 없음
+    marks: '#wardrobeView .lw-card .lw-t, #wardrobeView .lw-brand, #wardrobeView .lw-rest, #wardrobeView .lw-note',
+    apply: (raw, {again} = {}) => { const next = String(raw ?? ''); if (next === S.find && !again) return; S.find = next; drawList(); }});
   return {enter: () => { land(); const loading = load(), seq = S.seq; void loading.then(() => { if (!here()) return; if (S.phase === 'ready') retryPics(); void sheet.read({fresh: S.loaded === seq}); }); }};
 }

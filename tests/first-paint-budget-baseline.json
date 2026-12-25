@@ -1,7 +1,7 @@
 {
  "boot": {
-  "files": 121,
-  "kb": 1457,
+  "files": 122,
+  "kb": 1464,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -69,6 +69,7 @@
    "my-features.js",
    "native-auth-bridge.js",
    "native-back-guard.js",
+   "note-address.js",
    "note-open-model.mjs",
    "od-thumb-cache.js",
    "open-window.mjs",
@@ -127,8 +128,8 @@
   ]
  },
  "home": {
-  "files": 270,
-  "kb": 3143,
+  "files": 271,
+  "kb": 3151,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -275,6 +276,7 @@
    "native-back-guard.js",
    "news-clipping-model.mjs",
    "news-find-model.mjs",
+   "note-address.js",
    "note-calendar-text.mjs",
    "note-doc.mjs",
    "note-markdown.mjs",
@@ -403,8 +405,8 @@
   ]
  },
  "basket": {
-  "files": 250,
-  "kb": 2961,
+  "files": 251,
+  "kb": 2971,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -550,6 +552,7 @@
    "my-organizations.js",
    "native-auth-bridge.js",
    "native-back-guard.js",
+   "note-address.js",
    "note-body.js",
    "note-calendar-model.mjs",
    "note-calendar-text.mjs",
@@ -659,8 +662,8 @@
   ]
  },
  "calendar": {
-  "files": 205,
-  "kb": 2349,
+  "files": 206,
+  "kb": 2356,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -781,6 +784,7 @@
    "my-features.js",
    "native-auth-bridge.js",
    "native-back-guard.js",
+   "note-address.js",
    "note-markdown.mjs",
    "note-open-model.mjs",
    "note-preview.mjs",
@@ -870,8 +874,8 @@
   ]
  },
  "tasks": {
-  "files": 199,
-  "kb": 2344,
+  "files": 200,
+  "kb": 2352,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -982,6 +986,7 @@
    "my-organizations.js",
    "native-auth-bridge.js",
    "native-back-guard.js",
+   "note-address.js",
    "note-markdown.mjs",
    "note-open-model.mjs",
    "note-preview.mjs",
@@ -1075,8 +1080,8 @@
   ]
  },
  "library": {
-  "files": 275,
-  "kb": 3225,
+  "files": 276,
+  "kb": 3232,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1250,6 +1255,7 @@
    "name-order.mjs",
    "native-auth-bridge.js",
    "native-back-guard.js",
+   "note-address.js",
    "note-calendar-text.mjs",
    "note-folders-data.js",
    "note-import-model.mjs",
