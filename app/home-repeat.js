@@ -185,12 +185,13 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const from = addDays(back, -STAT_DAYS), linesFrom = addDays(back, -ENTRY_DAYS), to = day > t ? day : t;
     S.status = 'loading';
     steps.wake(); runs.wake();
+    const mark = order?.mark();
     const [got, entries] = await Promise.all([readRepeat({from, to}, rt), readEntries({from: linesFrom, to, kinds: LINE_KINDS}, rt).catch(() => null)]);
     if (seq !== S.seq || key !== scope()) return;
     if (!got.ok) { settle(); steps.settle(); S.status = got.missing ? 'missing' : 'error'; draw(); return; }
     S.key = key; S.from = from; S.linesFrom = entries ? linesFrom : addDays(to, 1); S.to = to; S.status = 'ok'; older = entries ? null : {fail: true};
     if (S.day && (S.day < from || S.day > to)) { void load(S.day); return; } // 받는 사이 날을 바꿨으면 그 날로 다시
-    S.tracks = got.tracks; S.checks = new Map();
+    S.tracks = order ? order.keep(got.tracks, mark) : got.tracks; S.checks = new Map();
     for (const c of got.checks) putCheck(c);
     for (const [k, v] of pending) {
       const [id, day] = k.split('|'), c = checkOf(id, day);
@@ -717,6 +718,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   }
   // LIFE-L1: 시트(openSheet)와 생활 › 습관 화면(openPage)이 같은 본문 renderer(sheetHtml·paintSheet·onSheetClick)를 쓰도록, 그리는 곳(panel)에 거는 일을 한 곳으로 모았다.
   function wireSheet(focus = '') {
+    const box = sheet.panel.querySelector('[data-repeat-sheet-body]');
     sheet.panel.addEventListener('input', e => { onSheetInput(e); fieldInput(e); });
     sheet.panel.addEventListener('change', e => { if (fieldChange(e)) draw(); });
     sheet.panel.addEventListener('pointerdown', fieldDown);
@@ -728,6 +730,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     bindLineHold(sheet.panel, {selector: CELL_SEL, onHold: (cell, x, y) => openCellMenu(cell, x, y)}); // HAB-보기 C①: 날짜 칸 꾹 누르기·우클릭·Shift+F10
     // 휴지통 접힘 상태는 화면 메모리만(기기 저장 없음). 펼칠 때 목록을 다시 읽는다.
     sheet.panel.addEventListener('toggle', e => { if (!sheet || !e.target.matches?.('[data-repeat-trash]')) return; if (sheet.trashOpen === e.target.open) return; sheet.trashOpen = e.target.open; paintTrash(); if (sheet.trashOpen) void reloadTrash(); }, true);
+    void withOrder().then(o => o.mount(box)).catch(() => {});
     void attachTrash(sheet);
     paintSheet();
     const target = !focus ? null : sheet.panel.querySelector(`[data-repeat-card-item="${CSS.escape(focus)}"]`);
@@ -929,17 +932,10 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     }});
   }
   function repaintFocus(sel) { draw(); paintSheet(); sheet?.panel.querySelector(sel)?.focus({preventScroll: true}); }
-  async function setArchived(id, on) {
-    const t = S.tracks.find(x => x.id === id); if (!t) return;
-    try {
-      const row = await updateTrack(id, {archived_at: on ? new Date().toISOString() : null}, rt);
-      S.tracks = S.tracks.map(x => (x.id === id ? row : x));
-      if (sheet && on) sheet.form = null;
-      draw(); paintSheet();
-      if (on) notify(`'${t.name}'을(를) 그만 챙겨요. 기록은 남아 있어요.`, {label: `'${t.name}' 그만 챙기기`, undo: async () => { await setArchived(id, false); return {silent: true}; }});
-    } catch { notify(SAVE_FAIL, {error: true}); }
-  }
-
+  // 카드 순서 바꾸기(D6)·그만 챙기기·다시 챙기기 = repeat-order-drag.js. 시트를 열 때 불러온다.
+  let order = null;
+  const withOrder = () => import('./repeat-order-drag.js').then(m => (order ||= m.createOrder({S, rt, scope, active, finding, panel: () => sheet?.panel, redraw: () => { draw(); paintSheet(); }, closeForm: () => { if (sheet) sheet.form = null; }})));
+  const setArchived = (id, on) => withOrder().then(o => o.setArchived(id, on)).catch(() => notify(SAVE_FAIL, {error: true}));
   // 시트 하나에 휴지통 칸 하나(상자 = 시트 몸통 — 다시 그려도 그대로라 공용 부품의 누르기·밀기·고르기가 붙어 있다).
   async function attachTrash(owner) {
     let mod;

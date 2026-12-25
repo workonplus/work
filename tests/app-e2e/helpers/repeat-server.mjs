@@ -124,9 +124,14 @@ export function repeatServer(page, { tracks = [], checks = [], entries = [], hol
     if (hold) await hold;
     const eq = k => (u.searchParams.getAll(k).find(v => v.startsWith('eq.')) || '').slice(3);
     if (p.endsWith('/app_repeat_tracks')) {
-      if (m === 'GET') return ok(state.tracks.filter(t => !t.deleted_at).map(({ deleted_at, ...t }) => t));
+      // 순서(sort → 만든 때)는 실제 서버처럼 읽을 때 정한다. sort 저장은 '읽은 값 그대로일 때만'(sort=eq.) 조건을 지키고, sortHook(id, body)이 실패·끼어들기를 흉내 낸다.
+      if (m === 'GET') return ok(state.tracks.filter(t => !t.deleted_at).sort((a, b) => a.sort - b.sort || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)).map(({ deleted_at, ...t }) => t));
       if (m === 'POST') { const row = repeatTrack('t' + (state.tracks.length + 1), body.name, { ...body }); delete row.workspace_id; state.tracks.push(row); return ok([row], 201); }
-      if (m === 'PATCH') { const row = state.tracks.find(t => t.id === eq('id')); Object.assign(row, body); return ok([row]); }
+      if (m === 'PATCH') {
+        if ('sort' in body && await state.sortHook?.(eq('id'), body) === 'fail') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"synthetic failure"}' });
+        const row = state.tracks.find(t => t.id === eq('id')); if (!row || (eq('sort') && row.sort !== +eq('sort'))) return ok([]);
+        Object.assign(row, body); return ok([row]);
+      }
     }
     if (p.endsWith('/app_repeat_checks')) {
       if (m === 'GET') return ok(state.checks.filter(c => live(c.track_id)));
