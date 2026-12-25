@@ -168,6 +168,8 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     // 옷장 관리법 ①(20261229090000_cloth_care_mcp, 요청 #4185, 설계 docs/design/mcp-claude-write.md 14절): 쓰기 묶음에 옷 찾기·네 칸 채우기 도구 둘(private.app_mcp_w_clothes*·_cloth_care_set)을 더하고
     // 묶음 이름·갈래·되돌리기를 같은 서명·같은 권한으로 다시 만듦(시험은 tests/auth-handoff/cloth-care-mcp-db.test.mjs). 요청 전 함수(L1) 목록은 바꾸지 않는다.
     && f !== '20261229090000_cloth_care_mcp.sql'
+    // HAB-등산: 봇의 하루 적기(app_mcp_w_tgb_habit_set)를 같은 서명·같은 권한으로 다시 만들어 등산 줄을 세지 않게 함(시험은 tests/auth-handoff/repeat-hike-db.test.mjs). 새 app_mcp_ 함수는 만들지 않는다.
+    && f !== '20261229150000_repeat_hike.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });

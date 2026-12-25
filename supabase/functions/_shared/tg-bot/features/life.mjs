@@ -193,7 +193,13 @@ export function weekText(d) {
     const marks = days.map(day => (checks.has(day) ? '●' : '○')).join('');
     let tail = `${checks.size}일`;
     if (t.shape === 'drink') tail = days.filter(day => checks.has(day)).map(day => { const n = Math.round(num(checks.get(day).num)); return `${md(day)} ${DRINK_NAME[n >= 1 && n <= 3 ? n : 2]}`; }).join(', ') || '마신 날 없음';
-    else if (t.shape === 'distance') tail = `${entries.length}번 · ${f1(entries.reduce((s, e) => s + num(e.data?.meters), 0) / 1000)}km`;
+    else if (t.shape === 'distance') {
+      // 등산(sport 'hike')은 거리가 없다: 달리기·수영의 번·km에 섞지 않고 횟수·합친 시간으로 따로 보인다.
+      const hikes = entries.filter(e => e.data?.sport === 'hike'), far = entries.filter(e => e.data?.sport !== 'hike');
+      const min = Math.round(hikes.reduce((s, e) => s + num(e.data?.seconds), 0) / 60);
+      tail = [far.length || !hikes.length ? `${far.length}번 · ${f1(far.reduce((s, e) => s + num(e.data?.meters), 0) / 1000)}km` : '',
+        hikes.length ? `등산 ${hikes.length}번 ${[min >= 60 ? `${Math.floor(min / 60)}시간` : '', min % 60 ? `${min % 60}분` : ''].filter(Boolean).join(' ')}` : ''].filter(Boolean).join(' · ');
+    }
     else if (t.shape === 'meal') {
       const by = new Map();
       for (const e of entries) by.set(e.day, (by.get(e.day) || 0) + (e.data?.items || []).reduce((s, it) => s + num(it.kcal), 0));

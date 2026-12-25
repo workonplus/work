@@ -1,13 +1,14 @@
-// HAB-운동(요청 4184, 설계 docs/design/repeat-tracks.md 2-2·5-3·5-4절): 웨이트(세트)·달리기·수영(거리·시간) 숫자 계산 한 곳(순수 함수).
+// HAB-운동(요청 4184, 설계 docs/design/repeat-tracks.md 2-2·5-3·5-4절): 웨이트(세트)·달리기·수영(거리·시간)·등산(산 이름·왕복 시간, 22절) 숫자 계산 한 곳(순수 함수).
 // 기록 줄 data 모양은 서버 검사 private.app_repeat_data_ok(migration 20261212110000)와 같다:
 //   sets     = {exercise, sets:[{kg, reps}]}  kg 0~500(0.5 단위), reps 1~100, 세트 30줄까지
 //   distance = {sport:'run'|'swim', meters, seconds, avg_hr?, start?}  meters 1~200000, seconds 1~86400
+//   등산     = 같은 distance 줄에 {sport:'hike', mountain, seconds, avg_hr?, start?}  산 이름 1~30자, 거리(meters) 없음(migration 20261229150000)
 // 숫자는 화면이 기록 줄에서 계산한다(AI 없음, 저장 칸 없음). 단위는 kg·km(수영 m) 고정.
 import {addDays, weekStartOf} from './repeat-model.mjs';
 
 export const KG_STEP = 2.5, REPS_STEP = 1, SETS_MAX = 30, EXERCISE_MAX = 30, RECENT_EXERCISES = 6, TREND_N = 12;
 export const DEFAULT_SET = Object.freeze({kg: 20, reps: 10});
-export const SPORTS = Object.freeze([Object.freeze({id: 'run', name: '달리기'}), Object.freeze({id: 'swim', name: '수영'})]);
+export const SPORTS = Object.freeze([Object.freeze({id: 'run', name: '달리기'}), Object.freeze({id: 'swim', name: '수영'}), Object.freeze({id: 'hike', name: '등산'})]);
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const roundKg = v => clamp(Math.round(Number(v) * 2) / 2, 0, 500);
@@ -111,24 +112,51 @@ export function paceText(sport, meters, seconds) {
   const s = Math.round(per), m = Math.floor(s / 60), r = s % 60;
   return `${m}'${String(r).padStart(2, '0')}"/${sport === 'swim' ? '100m' : 'km'}`;
 }
-export const distanceLine = d => [distanceText(d.sport, d.meters), fmtDuration(d.seconds), paceText(d.sport, d.meters, d.seconds)].filter(Boolean).join(' · ');
-// 이번 주 달리기·수영: 종류마다 {count, meters, seconds, pace, longest}.
+// ---- 등산(산 이름·왕복 시간) ---- 거리·페이스는 없다.
+export const isHike = d => d?.sport === 'hike';
+export const mountainName = v => exerciseName(v).trim(); // 30자에서 잘린 끝 빈칸까지 걷는다(서버가 앞뒤 빈칸을 거절)
+// '3:20' · '3시간 20분' · '320'(쌍점 없는 숫자판) → 초. 한두 자리 숫자만 쓰면 24까지는 시간, 그 위는 분. 틀리면 null.
+export function parseHikeTime(text) {
+  const t = String(text ?? '').trim();
+  const m = /^(\d{1,2})\s*(?::|시간)\s*(?:(\d{1,2})\s*분?)?$/.exec(t) || /^(\d{1,2})(\d{2})$/.exec(t);
+  const one = m ? null : /^(\d{1,2})(\s*분)?$/.exec(t);
+  if (!m && !one) return null;
+  const h = m ? +m[1] : one[2] || +one[1] > 24 ? 0 : +one[1], min = m ? +(m[2] || 0) : one[2] || +one[1] > 24 ? +one[1] : 0;
+  const sec = h * 3600 + min * 60;
+  return (m && min > 59) || sec < 60 || sec > 86400 ? null : sec;
+}
+const hourMin = sec => { const n = Math.max(1, Math.round((Number(sec) || 0) / 60)); return [Math.floor(n / 60), n % 60]; };
+export const hikeTimeInput = sec => { const [h, m] = hourMin(sec); return `${h}:${String(m).padStart(2, '0')}`; };
+export const hikeTimeText = sec => { const [h, m] = hourMin(sec); return [h ? `${h}시간` : '', m ? `${m}분` : ''].filter(Boolean).join(' '); };
+export const hikeLine = d => `${mountainName(d?.mountain)} ${hikeTimeText(d?.seconds)}`.trim();
+// 전에 적은 산(최근 순, 이름 하나에 한 번). rows = 기록 줄 [{day, created_at?, data}].
+export function recentMountains(rows) {
+  const out = new Map();
+  for (const e of (rows || []).filter(e => isHike(e?.data)).sort((a, b) => (b.day + (b.created_at || '')).localeCompare(a.day + (a.created_at || '')))) {
+    const name = mountainName(e.data.mountain); if (name && !out.has(name.toLowerCase())) out.set(name.toLowerCase(), name);
+  }
+  return [...out.values()];
+}
+export const distanceLine = d => isHike(d) ? hikeLine(d) : [distanceText(d.sport, d.meters), fmtDuration(d.seconds), paceText(d.sport, d.meters, d.seconds)].filter(Boolean).join(' · ');
+// 이번 주 달리기·수영·등산: 종류마다 {count, meters, seconds, pace, longest}(등산은 횟수·시간만, 거리 0·페이스 '').
 export function weekDistance(entries, today) {
   const from = weekStartOf(today), to = addDays(from, 6), out = new Map();
   for (const e of entries) if (e.day >= from && e.day <= to && e.data) {
     const s = e.data.sport, cur = out.get(s) || {sport: s, count: 0, meters: 0, seconds: 0, longest: 0};
-    cur.count++; cur.meters += e.data.meters; cur.seconds += e.data.seconds; cur.longest = Math.max(cur.longest, e.data.meters);
+    cur.count++; cur.meters += e.data.meters || 0; cur.seconds += e.data.seconds; cur.longest = Math.max(cur.longest, e.data.meters || 0);
     out.set(s, cur);
   }
   return SPORTS.map(s => out.get(s.id)).filter(Boolean).map(w => ({...w, pace: paceText(w.sport, w.meters, w.seconds)}));
 }
-// 그날 칩 글자: 웨이트 '2종목', 거리 '5.02km'(그날 합, 종류 하나일 때).
+// 그날 칩 글자: 웨이트 '2종목', 거리 '5.02km'(그날 합, 종류 하나일 때), 등산 '가상산 3시간 20분'(여럿이면 '등산 2번 5시간'). 등산은 거리 합에 섞지 않는다.
 export function chipExtra(shape, dayEntries) {
   if (!dayEntries.length) return '';
   if (shape === 'sets') { const n = new Set(dayEntries.map(e => exerciseName(e.data?.exercise).toLowerCase())).size; return n ? `${n}종목` : ''; }
   if (shape === 'distance') {
-    const sports = new Set(dayEntries.map(e => e.data?.sport)), meters = dayEntries.reduce((a, e) => a + (e.data?.meters || 0), 0);
-    return sports.size === 1 ? distanceText([...sports][0], meters) : `${dayEntries.length}번`;
+    const hikes = dayEntries.filter(e => isHike(e.data)), far = dayEntries.filter(e => !isHike(e.data));
+    const sports = new Set(far.map(e => e.data?.sport)), meters = far.reduce((a, e) => a + (e.data?.meters || 0), 0);
+    const hike = hikes.length === 1 ? hikeLine(hikes[0].data) : hikes.length ? `등산 ${hikes.length}번 ${hikeTimeText(hikes.reduce((a, e) => a + e.data.seconds, 0))}` : '';
+    return [!far.length ? '' : sports.size === 1 ? distanceText([...sports][0], meters) : `${far.length}번`, hike].filter(Boolean).join(', ');
   }
   return '';
 }

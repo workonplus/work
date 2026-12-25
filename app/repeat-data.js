@@ -8,12 +8,16 @@ export const TRACK_FIELDS = 'id,name,shape,cadence,per_week,weekdays,fields,remi
 export const CHECK_FIELDS = 'track_id,day,num,minutes,memo';
 export const isMissing = error => /(^|\D)404(\D|$)|PGRST205|42P01|app_repeat_/.test(`${error?.status || ''} ${error?.code || ''} ${error?.message || ''}`);
 
+// 순서 저장(repeat-order-drag.js) 중이면 끝난 뒤(길어야 5초) 읽는다 — 옮기자마자 홈·하루 기록으로 가도 새 순서.
+let holding = null;
+export const holdReads = work => { holding = Promise.race([work.catch(() => {}), new Promise(done => setTimeout(done, 5000))]); };
 // 습관 항목 전부(보관 포함, 순서대로) + from~to 했음 줄. 한 번에 두 요청.
 export async function readRepeat({from, to}, rt = window.KPTURuntime) {
   try {
+    await holding;
     const ws = enc(wsId(rt));
     const [tracks, checks] = await Promise.all([
-      rt.api(`/rest/v1/app_repeat_tracks?workspace_id=eq.${ws}&select=${TRACK_FIELDS}&order=sort.asc,created_at.asc&limit=200`),
+      rt.api(`/rest/v1/app_repeat_tracks?workspace_id=eq.${ws}&select=${TRACK_FIELDS}&order=sort.asc,created_at.asc,id.asc&limit=200`),
       rt.api(`/rest/v1/app_repeat_checks?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&select=${CHECK_FIELDS}&order=day.asc&limit=20000`),
     ]);
     return {ok: true, tracks: Array.isArray(tracks) ? tracks : [], checks: Array.isArray(checks) ? checks : []};
@@ -100,6 +104,11 @@ export async function readEntries({from, to, kinds, look = false}, rt = window.K
   const rows = await rt.api(`/rest/v1/app_repeat_entries?workspace_id=eq.${ws}&day=gte.${enc(from)}&day=lte.${enc(to)}&deleted_at=is.null&kind=in.(${list.join(',')})&select=${ENTRY_FIELDS}&order=day.asc,sort.asc,created_at.asc&limit=5000`);
   const got = Array.isArray(rows) ? rows : [];
   return look ? got : got.map(row => keepRow(row));
+}
+// HAB-등산: 전에 적은 산 이름의 재료(기간 없이 등산 줄만, 최근 순). 고르는 목록에만 쓰므로 견줄 줄(entrySeen)로 두지 않는다.
+export async function readHikes(rt = window.KPTURuntime) {
+  const rows = await rt.api(`/rest/v1/app_repeat_entries?workspace_id=eq.${enc(wsId(rt))}&kind=in.(distance)&data-%3E%3Esport=eq.hike&deleted_at=is.null&select=day,created_at,data&order=day.desc,created_at.desc&limit=500`);
+  return Array.isArray(rows) ? rows : [];
 }
 // 넣으면 서버 트리거가 그날 '했음'도 만든다(설계 2-2).
 export async function addEntry({trackId, day, kind, data, sort = 0, estimated}, rt = window.KPTURuntime) {

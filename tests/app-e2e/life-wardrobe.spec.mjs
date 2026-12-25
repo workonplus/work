@@ -100,7 +100,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await sheet.locator('[data-ls-file="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
     await expect(sheet.locator('[data-ls-pic] img')).toHaveCount(1);
     await sheet.locator('[data-ls-name]').fill('가상 코트'); await sheet.locator('[data-ls-kind]', { hasText: '겉옷' }).click();
-    await sheet.locator('[data-ls-color]', { hasText: '남색' }).click(); await sheet.locator('[data-ls-season="겨울"]').click();
+    await sheet.locator('[data-lw-hue]', { hasText: '남색' }).click(); await sheet.locator('[data-ls-season="겨울"]').click();
     s.fail.add('create'); await sheet.locator('[data-ls-save]').click();
     await expect(sheet.locator('[data-ls-say]')).toContainText('저장하지 못했어요'); await expect(sheet.locator('[data-ls-name]')).toHaveValue('가상 코트');
     await expect(sheet.locator('[data-ls-save]')).toBeEnabled(); await sheet.locator('[data-ls-save]').click();

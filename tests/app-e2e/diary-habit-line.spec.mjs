@@ -86,3 +86,10 @@ test('습관 답이 늦으면 글과 줄이 함께 보인다(글이 먼저 보�
   await expect(detail.locator('[data-diary-habit]')).toHaveText('습관 · 약 함 · 달리기 5.20km');
   expect(f.errors).toEqual([]);
 });
+
+test('하루 기록 습관 줄은 습관 화면에서 정한 순서(sort) 그대로', async ({ page }) => {
+  const f = await boot(page, 412, { beforeDiary: srv => { srv.state.tracks.find(t => t.id === 'r').sort = -5; } });
+  await cell(page, '2026-10-05').click();
+  await expect(page.locator('#diaryRoot [data-diary-habit]')).toHaveText('습관 · 달리기 5.20km · 약 함');
+  expect(f.errors).toEqual([]);
+});

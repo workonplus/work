@@ -72,7 +72,6 @@ async function ciOpenGoogle(eventId,calendarId,{fresh=false,fallback=null}={}){
     // Saving waits for that answer.
     const confirmed=latest?null:(window.KPTUCalendarPersistence?.confirm?.(eventId,calendarId)||Promise.resolve('unknown')).catch(()=>'unknown');
     try{d=!fresh&&latest&&cached&&typeof cached.recurring==='boolean'&&!(cached.recurring&&seriesReady(cached))?{event:cached}:await ciGoogleCall('event',{expectedSessionEpoch:epoch,params:{eventId,calendarId}})}catch(e){if(ciGoneError(e)){if(active()){ciGoneEvent(eventId,calendarId)}return}if(!fallback)throw e;d={event:fallback};readFailed=true}
-    await repeatReady;
     if(!active())return;
     if(d.eventColors)window.__KPTU_GOOGLE_STATE__={...(window.__KPTU_GOOGLE_STATE__||{}),eventColors:d.eventColors};
     ciGoogleCurrent=d.event;const e=ciGoogleCurrent;
@@ -85,14 +84,16 @@ async function ciOpenGoogle(eventId,calendarId,{fresh=false,fallback=null}={}){
     if(e.allDay){document.querySelector('#ciGoogleStartDate').value=e.start;document.querySelector('#ciGoogleEndDate').value=ciMinusDay(e.end)}
     else{const s=ciParts(e.start),en=ciParts(e.end);document.querySelector('#ciGoogleStartDate').value=s.date;document.querySelector('#ciGoogleStartTime').value=s.time;document.querySelector('#ciGoogleEndDate').value=en.date;document.querySelector('#ciGoogleEndTime').value=en.time}
     ['#ciGoogleStartTime','#ciGoogleEndTime'].forEach(id=>paintTimeHint(document.querySelector(id),false));ciEndLink.reset({touched:true});
-    ciRepeat?.show(e,seriesReady(e)&&(!e.recurring||ciWhole(e))); // 반복 칸(묶음째 수정할 수 없으면 보이기만)
+    // 반복 칸(묶음째 수정할 수 없으면 보이기만). 아직 받는 중이면 아래에서 — 제목·시간 칸은 기다리지 않고 바로 채워 그사이 고친 글을 덮지 않는다.
+    const repeatShown=!!ciRepeat,showRepeat=()=>ciRepeat?.show(e,seriesReady(e)&&(!e.recurring||ciWhole(e)));if(repeatShown)showRepeat();
     window.KPTUCalendarColors?.render?.('#ciGoogleColor',{value:ciGoogleDisplayColor(e),colorId:e.colorId||null,touched:false,label:'Google 일정 색상'});
     // CAL-일정사업영역: 이 일정에 걸린 사업영역(주요 일정 행)을 읽는다. 읽지 못하면(null) 사업영역 줄만 누를 수 없고 저장은 사업영역을 건드리지 않는다.
     ciGoogleAreaRows=null;const areaRead=eventAreaRows(e.id,ciRuntime(),{expectedSessionEpoch:epoch,seriesId:e.recurringEventId}).catch(()=>null);
     ciToggleGoogleTime();window.__KPTU_GOOGLE_EDIT_ORGS_PENDING__=e.organizationIds||[];window.__KPTU_GOOGLE_EDIT_AREAS_PENDING__=null;
     if(window.__KPTU_SUBORGANIZATIONS_READY__)await window.__KPTU_SUBORGANIZATIONS_READY__;
-    const areaRows=await areaRead;
+    const areaRows=await areaRead;await repeatReady;
     if(!active())return;
+    if(!repeatShown)showRepeat();
     ciGoogleAreaRows=areaRows;const areaIds=areaRows?[...new Set(areaRows.map(x=>x.project_id))]:null;window.__KPTU_GOOGLE_EDIT_AREAS_PENDING__=areaIds;
     window.__KPTU_EDIT_GOOGLE_ORGS__?.(e.organizationIds||[],{areas:areaIds});if(pending){ciWait('#ciGoogleStatus');await pending.done;if(!active())return;}if(confirmed){ciWait('#ciGoogleStatus');const r=await confirmed;if(!active())return;if(r==='gone'){ciGoneEvent(eventId,calendarId);return}}if(ciGoogleGoneSeq===seq)return {seq,readFailed};ciGoogleReadySeq=seq;ciStatus('#ciGoogleStatus','');document.querySelector('#ciGoogleSave').disabled=ciGoogleSavePending;ciLockEventActions(ciGoogleSavePending);
     if(ciLinkMe?.ref===e.id&&e.calendarId)ciLinkMe.calendar=e.calendarId;
