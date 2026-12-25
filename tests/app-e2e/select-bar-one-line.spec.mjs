@@ -9,7 +9,7 @@ import { visibleText } from './helpers/visible-text.mjs';
 // 휴지통·삭제는 맨 끝·바탕 없이 글자색만 경고색. 폭이 모자라면 아이콘만 → 덜 쓰는 것부터 ⋯ 하나로 접고, ⋯ 메뉴 항목은 그 단추와 같은 일을 한다.
 // 이름은 모두 지어낸 것이다(가짜 서버).
 const BASE = process.env.APP_E2E_ORIGIN || 'http://127.0.0.1:8123';
-const DIR = 'test-results/ui-audit'; // CI가 화면 사진을 내려받을 수 있게 남긴다(app-e2e-check.yml)
+const DIR = 'test-results/ui-audit'; // CI가 화면 사진을 다운로드할 수 있게 남긴다(app-e2e-check.yml)
 const WIDTHS = [390, 720, 1280];
 
 // 막대 실측: 높이·보이는 칸이 한 줄인지·막대 밖으로 나간 칸·맨 끝 단추·경고색.

@@ -49,7 +49,7 @@ test('파일 폰 412: 펼친 폴더 안 파일 ⋯ = 그 줄 바로 옆 작은 �
   await expect(menu(page).locator('.row-menu-info')).toHaveText(/원드라이브 › 가짜 문서함 · \S+ · \d{4}-\d\d-\d\d \d\d:\d\d/);
   await expect(menu(page)).toHaveAttribute('aria-label', '가짜 안내문.pdf 메뉴');
   // S73-121: 상세 창이 없어져 그 창의 [받기]도 메뉴에(공유 창이 없는 브라우저라 [공유]는 없음).
-  await expect(menu(page).locator('button')).toHaveText(['선택', '열기', '내려받기', '업무 자료로 보내기', '복사', '폴더로 옮기기…', '이름 바꾸기', '경로 복사', '별표', '삭제']); // S52-43 ③ [경로 복사]
+  await expect(menu(page).locator('button')).toHaveText(['선택', '열기', '다운로드', '업무 자료로 보내기', '복사', '폴더로 옮기기…', '이름 바꾸기', '경로 복사', '별표', '삭제']); // S52-43 ③ [경로 복사]
   await expect(menu(page).locator('button').last()).toHaveClass(/row-menu-last/);
   await expect(menu(page).locator('button .row-menu-ico')).toHaveCount(10);
   await expect(menu(page).locator('[data-row-item="trash"]')).toHaveCSS('color', await page.evaluate(() => { const d = document.createElement('i'); d.style.color = 'var(--kptu-danger)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; }));

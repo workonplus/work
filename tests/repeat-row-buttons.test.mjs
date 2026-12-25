@@ -65,7 +65,7 @@ test('조사표 반복 줄(#3·#4·#7–#13)은 테두리 단추 없이 글자 �
   assert.doesNotMatch(src('workplace-report.js'), />열기<\/button>/);
   const tf = src('task-files.js');
   assert.match(tf, /class="gt-att-name gt-att-open" [^`]*data-fa-menu="open"/, '첨부 이름 누르기 = 열기');
-  assert.match(tf, /<details class="journal-kind-more row-more gt-att-more-menu">/, '내려받기·교체·빼기는 줄 끝 ⋯');
+  assert.match(tf, /<details class="journal-kind-more row-more gt-att-more-menu">/, '다운로드·교체·빼기는 줄 끝 ⋯');
   assert.doesNotMatch(tf, /class="ghost gt-att-btn"/);
   const it = src('inbox-todos.js');
   assert.doesNotMatch(it, /class="inbox-todo-btn/, '화면 전용 테두리 단추 클래스 없음');
@@ -125,7 +125,7 @@ test('공용 작은 창(small-form-modal): 아래 줄 .sfm-foot은 창 아래 �
   assert.match(css, /:is\(\.modal-action-footer,\.save-row,\.home-choice-foot,\.record-sheet-foot,\.diary-od-foot,\.sfm-foot,\.head-btns\) button:is\(\.primary/);
   const m = readFileSync('app/small-form-modal.js', 'utf8');
   assert.match(m, /\$\{withOk\?`<div class="sfm-foot">/);
-  for (const [f, title] of [['journal.js', "title:'관심 주제', ok:false,"], ['app-download-guide.js', "title: '앱 내려받기', ok: false,"], ['app-info.js', "title: '앱 정보', ok: false,"]])
+  for (const [f, title] of [['journal.js', "title:'관심 주제', ok:false,"], ['app-download-guide.js', "title: '앱 다운로드', ok: false,"], ['app-info.js', "title: '앱 정보', ok: false,"]])
     assert.ok(readFileSync(`app/${f}`, 'utf8').includes(title), f);
   assert.doesNotMatch(readFileSync('app/journal.js', 'utf8'), /okLabel:'닫기'/);
 });

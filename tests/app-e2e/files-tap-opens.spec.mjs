@@ -49,7 +49,7 @@ test('폰 412 나무: 파일 줄 누르기 = 상세 창 없이 바로 열기 · 
   expect(await info.evaluate(el => el === el.parentElement.firstElementChild)).toBe(true);
   expect(await info.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeLessThanOrEqual(12);
   const names = await menu(page).locator('button').allTextContents();
-  for (const n of ['열기', '내려받기', '공유', '업무 자료로 보내기', '이름 바꾸기', '복사', '폴더로 옮기기…', '별표', '삭제']) expect(names, n).toContain(n);
+  for (const n of ['열기', '다운로드', '공유', '업무 자료로 보내기', '이름 바꾸기', '복사', '폴더로 옮기기…', '별표', '삭제']) expect(names, n).toContain(n);
   // 상세 창이 없으니 [열기]가 곧 새 창 — [새 창에서 열기]를 되풀이하지 않는다.
   expect(names).not.toContain('새 창에서 열기');
   // ③ ⋯ [열기]도 누르기와 같은 길(새 창).
@@ -63,7 +63,7 @@ test('폰 412 나무: 파일 줄 누르기 = 상세 창 없이 바로 열기 · 
   await expect.poll(() => page.evaluate(() => window.__shared)).toEqual(['가짜 안내문.pdf']);
   const dl = page.waitForEvent('download');
   await file.locator('[data-fx-tmenu]').click();
-  await menu(page).getByRole('button', { name: '내려받기', exact: true }).click();
+  await menu(page).getByRole('button', { name: '다운로드', exact: true }).click();
   expect((await dl).url()).toMatch(/^blob:/);
   expect(edgeCalls(server, 'media-url').some(c => c.body.id === 'OD!11')).toBe(true);
   // ⑤ 폴더 줄 누르기는 그대로(그 자리 펼치기·접기) — 열기를 부르지 않는다.
@@ -92,7 +92,7 @@ test('폰 412 목록 줄: 누르기 = 바로 열기 · 꾹 눌러 고르면 막�
   const bar = root(page).locator('[data-fx-bar]');
   await expect(bar).toBeVisible();
   await bar.locator('.kptu-sb-more').click();
-  await expect(menu(page).getByRole('button', { name: '내려받기', exact: true })).toBeVisible();
+  await expect(menu(page).getByRole('button', { name: '다운로드', exact: true })).toBeVisible();
   await menu(page).getByRole('button', { name: '공유', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__shared)).toEqual(['가짜 안내문.pdf']);
   expect(errors).toEqual([]);

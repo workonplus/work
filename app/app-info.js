@@ -3,6 +3,7 @@
 // - [업데이트 확인]: 화면은 version-notice.js와 같은 확인(배포된 index.html이 부르는 app.js 판)·같은 다시 읽기(쓰던 내용 확인 뒤 location.reload),
 //   폰 앱은 앱 다리 update:check(직접 설치판은 앱이 바로 새 판 확인, 플레이판은 플레이 스토어를 연다), 도우미는 배포 때 정한 최신 판(pc-app.json)과 비교해 안내만.
 // - 저장 없음(메모리만), 서버 통로 없음. 읽는 것은 같은 주소의 공개 정적 파일(build-info.json·phone-app.json·pc-app.json)뿐이다.
+import {MENU_WORDS} from './menu-words.mjs';
 import {openFormModal} from './small-form-modal.js';
 import {appVersionNow} from './version-notice.js';
 import {shellOf, isNewer, buildInfo, webLine, phoneAnswer, phoneText} from './app-info-model.mjs';
@@ -146,7 +147,7 @@ export function openAppInfo(trigger) {
     if (!state?.ok || !state.version) return;
     const setup = setupFromInfo(await loadPcAppInfo());
     if (!results.isConnected || !setup) return;
-    if (isNewer(setup.version, state.version)) result(results, 'pc', `${PC_HELPER_NAME}: 새 판 ${setup.version}이 있어요. 프로그램이 스스로 받아요(트레이 [새 버전으로 다시 시작])`, smallLink('내려받기', setup.url, 'apinfoPc'));
+    if (isNewer(setup.version, state.version)) result(results, 'pc', `${PC_HELPER_NAME}: 새 판 ${setup.version}이 있어요. 프로그램이 스스로 받아요(트레이 [새 버전으로 다시 시작])`, smallLink(MENU_WORDS.download, setup.url, 'apinfoPc'));
     else result(results, 'pc', `${PC_HELPER_NAME}: 최신이에요 (${state.version})`);
   }
   async function runCheck() {

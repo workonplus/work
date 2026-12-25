@@ -133,7 +133,7 @@ for (const [name, doc, click] of [
   await expect(page.locator('.html-frame-note')).toContainText(CLOSED);
 });
 
-test('떠나지 않는 누름은 닫지 않는다: 문서 안 자리·메일·전화·내려받기·새 창·폼·앱 화면의 전화 링크', async ({page}) => {
+test('떠나지 않는 누름은 닫지 않는다: 문서 안 자리·메일·전화·다운로드·새 창·폼·앱 화면의 전화 링크', async ({page}) => {
   await hanging(page);
   await mountPage(page);
   const doc = `<!doctype html><body><a id="hash" href="#low">아래로</a> <a id="mail" href="mailto:a@example.org">메일</a> <a id="tel" href="tel:0000">전화</a> <a id="down" download="a.csv" href="data:text/csv,a">받기</a> <a id="blank" target="_blank" href="${HANG}">새 창</a><form action="${HANG}"><button id="send">보내기</button></form><p id="low">아래</p>`;
