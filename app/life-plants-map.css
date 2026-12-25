@@ -14,6 +14,10 @@ svg.lpm-art{ border:0; }
 .lpm-shape[data-look="ellipse"] > .lpm-art{ border-radius:50%; }
 #appView .lw .lpm-shape:is([data-look="ellipse"],[data-look="art"],[data-kind="label"]){ align-items:center; }
 #appView .lw .lpm-shape[data-kind="label"]{ color:var(--kptu-muted); }
+/* 이름이 식물 점에 가려질 때 옮겨 둘 자리(life-plants-map.js settleNames가 정한다) */
+#appView .lw .lpm-shape[data-name-at="top"]{ align-items:flex-start; }
+#appView .lw .lpm-shape[data-name-at="center"]{ align-items:center; }
+#appView .lw .lpm-shape[data-name-at="bottom"]{ align-items:flex-end; }
 .lpm-tx{ position:relative; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #appView .lw button.lpm-shape[aria-pressed="true"]{ z-index:1; outline:none; cursor:move; touch-action:none; }
 .lpm-shape[aria-pressed="true"] > .lpm-art{ outline:var(--ds-chip-mark-h) solid var(--kptu-primary); }

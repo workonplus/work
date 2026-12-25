@@ -90,7 +90,23 @@ export function createPlantMap({list, rt, places, rows, look, putPin, open, menu
     const input = list.querySelector('[data-lpm-text]'); if (input) input.dataset.of = S.sel;
     if (typed && input && typed.of === S.sel) { input.value = typed.value; input.focus({preventScroll: true}); input.setSelectionRange(typed.from, typed.to); }
     else if (back) list.querySelector(back)?.focus({preventScroll: true});
+    settleNames();
   }
+  // 바탕 이름이 식물 점(동그라미·번호)에 가려지면 그 칸 안의 빈 쪽(아래 → 가운데 → 위)으로 옮긴다. 그린 직후 같은 박자에 정하므로 옮겨 가는 것이 보이지 않는다.
+  // 자리는 판에 대한 비율이라 폭이 바뀌면 겹침도 달라진다 — 폭이 바뀔 때 다시 본다(아래 ResizeObserver).
+  function settleNames() {
+    const stage = list.querySelector('[data-lpm-stage]'); if (!stage) return;
+    const dots = [...stage.querySelectorAll('[data-lpm-pin]')].map(p => p.getBoundingClientRect());
+    for (const el of stage.querySelectorAll('.lpm-shape')) {
+      const tx = el.querySelector('.lpm-tx'); if (!tx) continue;
+      el.removeAttribute('data-name-at');
+      const hidden = () => { const r = tx.getBoundingClientRect(); return dots.some(d => r.left < d.right && d.left < r.right && r.top < d.bottom && d.top < r.bottom); };
+      if (!dots.length || !hidden()) continue;
+      if (!['bottom', 'center', 'top'].some(at => { el.dataset.nameAt = at; return !hidden(); })) el.removeAttribute('data-name-at'); // 어디에 둬도 가려지면 원래 자리
+    }
+  }
+  let sized = 0;
+  new ResizeObserver(() => { const w = list.clientWidth; if (w && w !== sized) { sized = w; if (!drag?.on) settleNames(); } }).observe(list);
 
   // ---------- 점 자리 ----------
   async function setPin(id, at, {text = '자리를 옮겼어요', quiet = false} = {}) {

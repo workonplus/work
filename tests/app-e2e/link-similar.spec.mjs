@@ -13,7 +13,10 @@ const box=page=>linksOf(page).locator('[data-link-similar]');
 const rows=page=>box(page).locator('[data-sim-key]');
 const keys=page=>rows(page).evaluateAll(list=>list.map(x=>x.dataset.simKey.split(':')[0]));
 const sideways=page=>page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
-const start=async(page,width,options)=>{const got=await linkFixture(page,width,options);await openNotes(page);await openNote(page,N1);await expect(find(page)).toBeVisible();return got;};
+// 아래 '관련'에 펼쳐져 보이는 기록은 이 칸에 다시 나오지 않는다(맨 아래 시험). 다른 시험은 '관련'을 접어 두고 칸 자체의 동작을 본다.
+const start=async(page,width,options,{fold=true}={})=>{const got=await linkFixture(page,width,options);await openNotes(page);await openNote(page,N1);await expect(find(page)).toBeVisible();
+  if(fold){const sum=page.locator('[data-note-related] summary');await sum.click();await expect(page.locator('[data-note-related] details')).not.toHaveAttribute('open','');}
+  return got;};
 
 for(const width of [1280,412,360,344]){
   test(`비슷한 것 찾기: 누를 때만 묻고 세 줄, 머리는 한 줄, 넘침 없음 (${width})`,async({page})=>{
@@ -108,5 +111,20 @@ for(const width of [1280,412]){
     await openNotes(page);await openNote(page,N1);
     await expect(linksOf(page).locator('[data-link-add]')).toBeVisible();
     await expect(find(page)).toBeHidden();expect(db.similarAsks).toBe(0);expect(errors).toEqual([]);
+  });
+}
+
+// 같은 기록은 한 화면에 한 번: 아래 '관련'에 펼쳐져 보이는 노트는 [비슷한 것 찾기] 칸에 다시 나오지 않고 다음 것이 올라온다. '관련'을 접으면 여기에 보인다.
+for(const width of [1280,412]){
+  test(`비슷한 것 찾기: 아래 '관련'에 보이는 기록은 다시 보이지 않는다 (${width})`,async({page})=>{
+    const {errors}=await start(page,width,seed(),{fold:false});
+    const related=page.locator('[data-note-related]');
+    await expect(related.locator('[data-note-rel="note"]')).toHaveCount(1);
+    const twin=await related.locator('[data-note-rel="note"]').getAttribute('data-note-rel-id');expect(twin).toBe(N2);
+    await find(page).click();await expect(rows(page)).toHaveCount(3);
+    expect(await keys(page)).toEqual(['meeting','org_record','document']);
+    await related.locator('summary').click();await expect(rows(page).nth(1)).toHaveAttribute('data-sim-key','note:'+N2);
+    await related.locator('summary').click();expect(await keys(page)).toEqual(['meeting','org_record','document']);
+    expect(errors).toEqual([]);
   });
 }

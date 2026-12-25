@@ -37,7 +37,11 @@ export function mountSimilar(host, opts) {
   const id = linkKey(opts.me);
   let alive = true, run = 0, rows = opts.reuse && kept.get(id) || null, failed = false;
   const gone = new Set(); // 이 칸에서 뺀 줄(서버 답을 기다리는 동안도)
-  const shown = () => (rows || []).filter(r => !gone.has(r.key) && !opts.connected().has(r.key)).slice(0, SIMILAR_SHOW);
+  // 노트 아래 '관련' 칸(note-related.js)에 지금 펼쳐져 보이는 기록은 여기서 다시 보이지 않는다(같은 기록은 한 화면에 한 번, 접어 두었으면 여기에 보인다). 그 칸이 다시 그려지면 아래 onRelated가 맞춘다.
+  const related = () => new Set(opts.me.type !== 'note' ? [] : [...document.querySelectorAll('[data-note-related]:not([hidden]) details[open] [data-note-rel]')].map(b => linkKey({type: b.dataset.noteRel, ref: b.dataset.noteRelId})));
+  const open = () => { const near = related(); return (rows || []).filter(r => !gone.has(r.key) && !opts.connected().has(r.key) && !near.has(r.key)); };
+  const shown = () => open().slice(0, SIMILAR_SHOW);
+  const onlyRelated = () => !!rows && !shown().length && rows.some(r => !gone.has(r.key) && !opts.connected().has(r.key));
   host.hidden = false;
   function paint(focusAt = -1) {
     if (!alive) return;
@@ -45,7 +49,7 @@ export function mountSimilar(host, opts) {
     else if (!rows) host.innerHTML = waitHtml({rows: SIMILAR_SHOW}); // 줄 셋 자리를 미리 잡는다
     else {
       const list = shown();
-      host.innerHTML = list.length ? `<ul class="link-list" aria-label="비슷한 기록">${list.map(r => `<li class="link-row link-sim-row" data-sim-key="${esc(r.key)}"><button type="button" class="row-act link-open" data-sim-go>${kindTagHtml(r.type)}<span class="link-sim-text"><span class="link-title">${esc(r.title)}</span><small class="link-sub">${esc(similarWhy(r.why))}</small></span></button><button type="button" class="row-act link-add link-sim-yes" data-sim-yes aria-label="${esc(`연결: ${r.title}`)}">연결</button><button type="button" class="row-act link-add" data-sim-no aria-label="${esc(`아니요: ${r.title}`)}">아니요</button></li>`).join('')}</ul>` : emptyHtml('비슷한 기록이 없어요');
+      host.innerHTML = list.length ? `<ul class="link-list" aria-label="비슷한 기록">${list.map(r => `<li class="link-row link-sim-row" data-sim-key="${esc(r.key)}"><button type="button" class="row-act link-open" data-sim-go>${kindTagHtml(r.type)}<span class="link-sim-text"><span class="link-title">${esc(r.title)}</span><small class="link-sub">${esc(similarWhy(r.why))}</small></span></button><button type="button" class="row-act link-add link-sim-yes" data-sim-yes aria-label="${esc(`연결: ${r.title}`)}">연결</button><button type="button" class="row-act link-add" data-sim-no aria-label="${esc(`아니요: ${r.title}`)}">아니요</button></li>`).join('')}</ul>` : emptyHtml(onlyRelated() ? "아래 '관련'에 있는 것 말고는 없어요" : '비슷한 기록이 없어요');
     }
     if (focusAt < 0) return;
     const next = [...host.querySelectorAll('[data-sim-yes]')];
@@ -85,11 +89,13 @@ export function mountSimilar(host, opts) {
     else void (t.hasAttribute('data-sim-yes') ? accept(row, at) : refuse(row, at));
   };
   host.addEventListener('click', onClick);
+  const onRelated = () => { if (rows && !failed) paint(); };
+  window.addEventListener('kptu:note-related-drawn', onRelated);
   paint();
   if (!rows) void load();
   return {
     paint: () => { if (rows) paint(); },
     close() { alive = false; run++; kept.delete(id); this.detach(); host.hidden = true; host.replaceChildren(); },
-    detach() { alive = false; host.removeEventListener('click', onClick); },
+    detach() { alive = false; host.removeEventListener('click', onClick); window.removeEventListener('kptu:note-related-drawn', onRelated); },
   };
 }

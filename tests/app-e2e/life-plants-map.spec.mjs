@@ -195,3 +195,19 @@ test.describe('PC', () => {
     await open(page, 1280, 900, { map: false, notes: [note(U(201), '가상 몬스테라', U(1), { props: { [PL.no]: 'P-001' } })] }); await expect(toggle(page)).toHaveCount(0);
   });
 });
+
+// 바탕 이름이 식물 점(동그라미·번호)에 가려지지 않는다: 점이 이름 자리에 있으면 이름이 그 칸의 빈 쪽으로 간다. 폭이 바뀌어도, 점을 치우면 제자리.
+for (const [label, width, height] of SIZES) test(`바탕 이름: 점에 가려지지 않는다 (${label})`, async ({ page }) => {
+  const notes = garden3(); notes[0] = pinned(notes[0], BOARD_HOME, 260, 72);
+  const { errors } = await open(page, width, height, { notes });
+  const name = view(page).locator('.lpm-shape', { hasText: '가상 화단' }), text = name.locator('.lpm-tx');
+  const covered = async () => { const [t, p] = await Promise.all([text.boundingBox(), pin(page, 201).boundingBox()]); return t.x < p.x + p.width && p.x < t.x + t.width && t.y < p.y + p.height && p.y < t.y + t.height; };
+  await expect(pin(page, 201)).toBeVisible();
+  await expect(name).toHaveAttribute('data-name-at', 'bottom');
+  expect(await covered()).toBe(false);
+  const b = await name.boundingBox(), t = await text.boundingBox();
+  expect(t.x).toBeGreaterThanOrEqual(b.x - 0.5); expect(t.y + t.height).toBeLessThanOrEqual(b.y + b.height + 0.5); // 이름은 그 칸 안에
+  await page.setViewportSize({ width: width > 1000 ? 1000 : width + 60, height });
+  await expect(name).toHaveAttribute('data-name-at', 'bottom'); expect(await covered()).toBe(false);
+  expect(errors).toEqual([]);
+});
