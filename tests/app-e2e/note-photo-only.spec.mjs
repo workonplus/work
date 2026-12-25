@@ -85,7 +85,7 @@ for(const width of [412,1280]){
   const menu=page.locator('#noteDocMenu');
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('button',{name:'열기',exact:true})).toBeVisible();
-  await expect(menu.getByRole('button',{name:'내려받기'})).toBeVisible();
+  await expect(menu.getByRole('button',{name:'다운로드'})).toBeVisible();
   await expect(menu.getByRole('button',{name:'빼기'})).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();

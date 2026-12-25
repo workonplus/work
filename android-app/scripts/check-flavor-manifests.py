@@ -7,6 +7,7 @@
 - 두 판 모두: 앱 안 녹음을 없앴으므로(2026-12-09 사용자 결정) 마이크·앞쪽 서비스(마이크) 권한이 없어야 한다.
 - github 판(kr.or.kptu.work): 지금과 같다(위 권한이 그대로 있다).
 - 두 판 모두: 플레이에서 신고서 없이는 막히는 권한(통화·SMS·통화 기록·백그라운드 위치·모든 앱 보기·접근성 등)이 라이브러리를 통해서도 들어오지 않았다.
+- 요청 5180: 우리 웹 주소를 받는 것(호스트 둘·경로 하나)은 github 판만.
 - FileProvider 이름(authorities)이 판의 앱 ID를 따른다.
 
 사용: python3 android-app/scripts/check-flavor-manifests.py <aapt2 경로> [--github <apk>] [--play <apk>]
@@ -91,6 +92,10 @@ HEALTH_PARTS = [
     'com.sec.android.app.shealth',
 ]
 
+# 요청 5180: github 판만 받는 우리 웹 앱 주소(android-app/app/src/github/AndroidManifest.xml). 'auth'는 로그인 복귀 kptuwork://auth.
+LINK_HOSTS = {'workonplus.com', 'work.bokdoong.com'}
+LINK_PATHS = {'/work/app/'}
+
 # 있으면 플레이 콘솔 '광고 ID' 질문의 답이 달라진다. 실패로 보지 않고 알려만 준다.
 NOTICE = ['com.google.android.gms.permission.AD_ID']
 
@@ -116,11 +121,13 @@ def read(aapt2, apk):
     # aapt2 xmltree는 foregroundServiceType을 숫자(0x...)로 적는다. 있는지만 본다.
     fgs_types = len(re.findall(r'android:foregroundServiceType\(', tree))
     health = [p for p in HEALTH_PARTS if p in tree]
-    return package, perms, authorities, fgs_types, health
+    hosts = set(re.findall(r'android:host\([^)]*\)="([^"]+)"', tree)) - {'auth'}
+    paths = set(re.findall(r'android:path[A-Za-z]*\([^)]*\)="([^"]+)"', tree))
+    return package, perms, authorities, fgs_types, health, hosts, paths
 
 
 def check(aapt2, apk, flavor):
-    package, perms, authorities, fgs_types, health = read(aapt2, apk)
+    package, perms, authorities, fgs_types, health, hosts, paths = read(aapt2, apk)
     want = PLAY_ID if flavor == 'play' else GITHUB_ID
     if package != want:
         fail(f'{flavor} 판 앱 ID가 {want}가 아닙니다: {package or "(없음)"}')
@@ -140,6 +147,10 @@ def check(aapt2, apk, flavor):
         fail(f'play 판에 걷기 구성 요소가 남았습니다: {", ".join(health)}')
     if flavor == 'github' and len(health) != len(HEALTH_PARTS):
         fail(f'github 판에서 걷기 구성 요소가 빠졌습니다: {", ".join(p for p in HEALTH_PARTS if p not in health)}')
+    if flavor == 'play' and hosts & LINK_HOSTS:
+        fail(f'play 판이 우리 웹 주소를 받습니다: {", ".join(sorted(hosts & LINK_HOSTS))}')
+    if flavor == 'github' and (hosts != LINK_HOSTS or not LINK_PATHS <= paths):
+        fail(f'github 판이 받는 웹 주소가 다릅니다: 호스트 {sorted(hosts)}, 경로 {sorted(paths)}')
     if f'{want}.shareout' not in authorities:
         fail(f'{flavor} 판 FileProvider 이름이 {want}.shareout이 아닙니다')
     for p in NOTICE:

@@ -135,12 +135,10 @@ export function chipValue(track, check) {
 export const trimNum = v => { const n = Number(v); return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : ''; };
 
 // 달 격자(화면 주 첫날 시작): 칸마다 {day, inMonth, done, today, future}. month = 'YYYY-MM'.
+// 늘 여섯 주(42칸): 달마다 주 수(4~6)가 달라도 달력 높이가 같아 ‹ › 가 제자리에 있다(요청 5175와 같은 방식, 옷장은 요청 5186).
 export function monthCells(month, doneDays, today) {
-  const first = `${month}-01`, last = addDays(`${shiftMonth(month, 1)}-01`, -1);
-  const cells = [];
-  for (let d = weekStartOf(first), end = addDays(weekStartOf(last), 6); d <= end; d = addDays(d, 1))
-    cells.push({day: d, inMonth: d.slice(0, 7) === month, done: doneDays.has(d), today: d === today, future: d > today});
-  return cells;
+  const from = weekStartOf(`${month}-01`);
+  return Array.from({length: 42}, (_, i) => { const d = addDays(from, i); return {day: d, inMonth: d.slice(0, 7) === month, done: doneDays.has(d), today: d === today, future: d > today}; });
 }
 export const monthOf = day => day.slice(0, 7);
 export const shiftMonth = (month, n) => { const y = +month.slice(0, 4), m = +month.slice(5, 7) - 1 + n; const d = new Date(Date.UTC(y, m, 1)); return d.toISOString().slice(0, 7); };

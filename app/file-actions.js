@@ -78,7 +78,7 @@ export async function downloadFile(file, {api = (...a) => window.KPTURuntime.api
     } catch (e) { onError(e?.message || String(e)); return false; }
   }
   const url = driveDownloadUrl(file?.driveId);
-  if (!url) { onError('내려받을 수 있는 파일 링크가 없어요.'); return false; }
+  if (!url) { onError('다운로드할 수 있는 파일 링크가 없어요.'); return false; }
   clickLink(url);
   return true;
 }

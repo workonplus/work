@@ -93,7 +93,7 @@ test.describe('PC 우클릭 1440',()=>{
     const prevented=()=>thumb(page,P1).evaluate(el=>{const r=el.getBoundingClientRect();const ev=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+20,clientY:r.top+30,button:2});el.dispatchEvent(ev);return ev.defaultPrevented});
     expect(await prevented()).toBe(true);
     await expect(panel).toBeVisible();
-    for(const name of ['선택','이름 바꾸기','내려받기','삭제'])await expect(panel.getByRole('button',{name,exact:false}).first()).toBeVisible();
+    for(const name of ['선택','이름 바꾸기','다운로드','삭제'])await expect(panel.getByRole('button',{name,exact:false}).first()).toBeVisible();
     await expect(panel.locator(`[data-lu-move-open="${P1}"]`)).toBeVisible();
     await shot(page,'photo-context-1440');
     await page.keyboard.press('Escape');

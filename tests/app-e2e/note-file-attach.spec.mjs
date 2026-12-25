@@ -137,7 +137,7 @@ for (const width of [390, 1280]) {
     await expect(cards).toHaveCount(2); expect(f.writes).toEqual([]);
     await expect(more).toBeFocused();
     await press(page, more, width);
-    await expect(page.locator('#noteDocMenu button')).toHaveText(['열기', '내려받기', '이름 바꾸기', '빼기', '삭제']);
+    await expect(page.locator('#noteDocMenu button')).toHaveText(['열기', '다운로드', '이름 바꾸기', '빼기', '삭제']);
     await expect(page.locator('#noteDocMenu [data-note-file-detach]')).toHaveText('빼기');
     await press(page, page.locator('#noteDocMenu [data-note-file-detach]'), width);
     const asked = await answerAsk(page, true);
@@ -287,7 +287,7 @@ test('note file line: PDF opens the Drive view in a new tab, HWP starts the Driv
   await tab.waitForURL('https://drive.google.com/uc?export=download&id=drive_b'); await tab.close();
   // ⋯: Drive에서 열기 and 내려받기 for a PDF too.
   await press(page, cards.nth(0).getByRole('button', {name: '교섭 요구안.pdf 메뉴'}), 1280);
-  await expect(page.locator('#noteDocMenu button')).toHaveText(['열기', '내려받기', '이름 바꾸기', '빼기', '삭제']);
+  await expect(page.locator('#noteDocMenu button')).toHaveText(['열기', '다운로드', '이름 바꾸기', '빼기', '삭제']);
   [tab] = await Promise.all([context.waitForEvent('page'), page.locator('#noteDocMenu [data-file-menu="download"]').click()]);
   await tab.waitForURL('https://drive.google.com/uc?export=download&id=drive_a'); await tab.close();
   expect(f.writes).toEqual([]); expect(f.errors).toEqual([]);

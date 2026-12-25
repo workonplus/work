@@ -101,7 +101,7 @@ for (const width of [1280, 412]) {
     // 폰 412에서도 가로로 넘치지 않는다.
     expect(await page.evaluate(() => { const c = document.querySelector('#ciGoogleModal .modal-card'); return c.scrollWidth <= c.clientWidth + 1; })).toBe(true);
     await field.locator('.ci-file-row summary').click();
-    await expect(field.locator('.ci-file-row .row-more-menu button')).toHaveText(['열기', '내려받기', '이름 바꾸기', '빼기', '삭제']);
+    await expect(field.locator('.ci-file-row .row-more-menu button')).toHaveText(['열기', '다운로드', '이름 바꾸기', '빼기', '삭제']);
     await shot(page, `window-${width}`);
     expect(external).toEqual([]);
   });

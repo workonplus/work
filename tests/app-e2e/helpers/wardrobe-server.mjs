@@ -87,17 +87,23 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       if (b.p_view?.life && s.folders.some(f => f !== x && f.table_view?.life === b.p_view.life)) return json(r, { code: '23505', message: 'NOTE_FOLDER_LIFE_TAKEN' }, 409);
       x.table_view = b.p_view; return json(r, { ok: true, id: b.p_id, table_view: b.p_view });
     });
-    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/basket-files', r => {
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/basket-files', async r => {
       const req = r.request();
       const asked = new URL(req.url()).searchParams;
       if (req.method() === 'GET' && asked.get('action') === 'media') { (s.media ||= []).push(asked.get('file_id')); return failed('media') ? json(r, { code: 'media_unavailable' }, 502) : r.fulfill({ status: 200, contentType: 'video/webm', body: s.video }); }
-      if (req.method() === 'GET') return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
+      if (req.method() === 'GET') return r.fulfill({ status: 200, contentType: 'image/png', body: s.photo || PNG }); // s.photo = 올린 사진 대신 줄 그림
       const sent = req.postDataBuffer()?.toString('latin1') || '', id = sent.match(/name="note_id"\r\n\r\n([0-9a-f-]+)/)?.[1], row = s.notes.find(n => n.id === id);
       if (!row) return r.fulfill({ status: 200, contentType: 'image/png', body: PNG });
-      s.uploads++; if (failed('upload')) return json(r, { error: 'x', code: 'x' }, 500);
+      s.uploads++; if (s.uploadHold) await s.uploadHold; if (failed('upload')) return json(r, { error: 'x', code: 'x' }, 500);
       const taken = sent.match(/name="taken_at"\r\n\r\n([^\r]+)/)?.[1], name = sent.match(/name="file"; filename="([^"]+)"/)?.[1] || 'n.jpg', mime = sent.match(/name="file"; filename="[^"]+"\r\nContent-Type: (video\/[^\r;]+)/)?.[1] || 'image/jpeg';
       const file = `up${s.uploads}`; row.attachments = [...row.attachments, { drive_file_id: file, file_name: name, mime_type: mime, size: 10, ...(taken ? { taken_at: taken } : {}) }]; row.updated_at = stamp();
       return json(r, { ok: true, note_id: id, attachments: row.attachments, added: [file] });
+    });
+    // 입은 옷 사진 읽기(요청 #5186): s.wear = 몸통 → 답 items(배열) 또는 {status, body}(Promise도 됨). 없으면 아직 배포하지 않은 서버.
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/ai-assist', async r => {
+      const b = r.request().postDataJSON(); if (b?.kind !== 'wear_photo') return r.fallback();
+      (s.wearCalls ||= []).push(b); const got = s.wear ? await s.wear(b, s.wearCalls.length) : { status: 400, body: { error: 'unsupported_kind' } };
+      return Array.isArray(got) ? json(r, { ok: true, kind: 'wear_photo', items: got }) : json(r, got.body, got.status);
     });
     // 옷장 시트(요청 4756번): s.sheet = {rows, pics, links, stamp, error}. 서버 함수 wardrobe-sheet의 답 모양 그대로.
     // 작은 사본 표: s.thumbs = Map(파일 id → {image, created_at}).

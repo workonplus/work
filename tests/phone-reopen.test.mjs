@@ -98,3 +98,70 @@ test('웹이 스스로 다시 열 때는 까닭을 앱에 먼저 알린다(로�
   assert.match(team, /view\.classList\.remove\('boot-quiet'\);/, '오류면 큰 카드로 되돌려 [다시 시도]·[로그아웃]을 보인다');
   assert.match(team, /reopen:mark:retry/);
 });
+
+// ── 요청 5180: 밖에서 누른 기록 하나의 주소(텔레그램 봇 [열기]) ──
+const NOTE = '00000000-0000-4000-8000-000000000011', MEETING = '00000000-0000-4000-8000-000000000031';
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+const events = win => {
+  const on = new Map();
+  win.addEventListener = (type, fn) => { if (!on.has(type)) on.set(type, new Set()); on.get(type).add(fn); };
+  win.removeEventListener = (type, fn) => { on.get(type)?.delete(fn); };
+  return {fire: type => [...(on.get(type) || [])].forEach(fn => fn({})), count: type => on.get(type)?.size || 0};
+};
+
+test('앱이 여는 자리(두 쪽이 함께 읽는 표)는 모두 화면 안 이동이 알아듣는다', () => {
+  const rows = read('./fixtures/app-link-cases.tsv').split('\n').filter(l => l && !l.startsWith('#')).map(l => l.split('\t'));
+  const places = rows.map(r => r[1]).filter(to => to.startsWith('?'));
+  assert.ok(places.length > 10);
+  for (const query of places) assert.ok(navTarget(query), query);
+  assert.deepEqual(navTarget(`?view=basket&note=${NOTE}`), {view: 'basket', sub: null, item: {kind: 'note', id: NOTE}});
+  assert.deepEqual(navTarget(`?view=basket&pane=note&doc=${NOTE}`), {view: 'basket', sub: 'note', item: {kind: 'doc', id: NOTE}});
+  for (const bad of ['?view=basket&note=11', `?view=team&note=${NOTE}`, `?view=basket&note=${NOTE}&note=${NOTE}`, `?view=basket&note=${NOTE}&org=${NOTE}`, `?view=basket&pane=note&note=${NOTE}`, '?view=calendar&date=2026-13-01', '?view=tasks&handoff=x'])
+    assert.equal(navTarget(bad), null, bad);
+});
+
+test('기록 하나의 주소는 통째로 다시 열지 않고 앱 안 여는 길에 맡긴다', async () => {
+  const {win, calls} = routerWin(), opened = [];
+  startReopen(win, {openItem: item => { opened.push(item); }});
+  assert.equal(win.KPTUAppNav.open(`?view=basket&note=${NOTE}`), true);
+  await tick();
+  assert.deepEqual(opened, [{kind: 'note', id: NOTE}]);
+  assert.equal(calls.length, 0);
+});
+
+test('잠금 화면이 가린 동안에는 기다렸다가, 푼 쪽이 붙든 화면으로 돌아간 뒤 마지막 하나만 연다', async () => {
+  const {win} = routerWin(), order = [], bus = events(win);
+  let held = 'basket', locked = true;
+  win.KPTUFeatureLock = {appLocked: () => locked, held: () => held};
+  startReopen(win, {openItem: item => { order.push(item.id); }});
+  assert.equal(win.KPTUAppNav.open('?view=calendar'), true);
+  assert.equal(win.KPTUAppNav.open(`?view=basket&note=${NOTE}`), true, '통째로 다시 열지 않는다(붙들어 둔 글이 남음)');
+  bus.fire('kptu:feature-lock-changed'); await tick();
+  assert.deepEqual(order, [], '아직 잠김');
+  held = null; locked = false;
+  bus.fire('kptu:feature-lock-changed'); order.push('붙든 화면'); bus.fire('kptu:view-changed');
+  await tick();
+  assert.deepEqual(order, ['붙든 화면', NOTE]);
+  assert.equal(bus.count('kptu:feature-lock-changed') + bus.count('kptu:view-changed'), 0);
+});
+
+test('잠근 기능 화면으로 가면 잠금 화면이 맡는다(통째로 다시 열지 않음)', () => {
+  const {win} = routerWin();
+  win.KPTURouter.go = () => { win.KPTURouter.current = 'lock'; return false; };
+  startReopen(win);
+  assert.equal(win.KPTUAppNav.open('?view=diary'), true);
+});
+
+test('사업 보고 하나의 주소로 앱을 새로 켜면 그 보고를 열고 주소에서 지운다', async () => {
+  const start = async search => {
+    const {win} = routerWin(), opened = [], written = [];
+    win.location = {href: 'https://workonplus.com/work/app/' + search};
+    win.history = {state: null, replaceState: (_, __, url) => written.push(String(url))};
+    startReopen(win, {openItem: item => { opened.push(item); }});
+    await tick();
+    return {opened, written};
+  };
+  assert.deepEqual(await start(`?view=meetings&meeting=${MEETING}`), {opened: [{kind: 'meeting', id: MEETING}], written: ['https://workonplus.com/work/app/?view=meetings']});
+  assert.deepEqual(await start(`?view=basket&note=${NOTE}`), {opened: [], written: []}, '노트 주소는 화면이 읽는다');
+  assert.deepEqual(await start('?view=meetings&meeting=1'), {opened: [], written: []});
+});

@@ -2,26 +2,36 @@
 // 폰 앱(KPTUAndroid)에서만 붙는다. 웹 브라우저에서는 아무것도 하지 않는다.
 // 1) KPTUAppNav.open(질의): 폰 알림·웹2 링크로 들어올 때 앱(MainActivity.openInPlace)이 먼저 이것을 부른다. 화면이 준비돼 있고
 //    알아듣는 주소(?view=…&pane=… 또는 빈 주소=홈)면 기존 화면 이동(KPTURouter.go)으로 자리만 옮기고 true. 아니면 false → 앱이 지금처럼 통째로 연다.
+//    기록 하나의 주소(요청 5180: 텔레그램 봇 [열기]의 ?view=basket&note=… 등)는 phone-link-open.js가 앱 안 여는 길로 그 기록을 연다.
 //    질의 글 모양은 앱(ShellRules.inPlaceQuery)과 여기에서 두 번 거른다. 로그인 확인·권한은 그대로다(이미 열린 같은 사람 화면 안에서만 옮긴다).
 // 2) 다시 연 기록: 앱은 다시 연 까닭을 종류·시각만 앱 메모리에 남긴다(ReopenRules.kt). 화면에는 보여 주지 않는다(요청함 11/04: 프로필 '다시 연 기록' 칸 삭제). 앱이 'reopen:list'로 묻는 답을 줄 수 있는 길만 앱에 남아 있다.
 //    주소·내용·사람 정보는 없다. 기기에도 서버에도 저장하지 않는다(앱을 끄면 비고, 그 다음 첫 줄이 '앱 켬' 또는 '밖에서 꺼졌다 복원').
 const BRIDGE = 'KPTUAppShell';
 const QUERY = /^(\?[A-Za-z0-9_=&%.-]{0,200})?$/;
-const KEYS = new Set(['view', 'pane']);
 const NAME = /^[a-z][a-z0-9-]{0,31}$/;
+const RECORD_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const DAY = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
+// 기록 하나를 가리키는 칸 → 그 칸을 쓰는 화면. 앱 ShellRules.ITEM_VIEWS와 같다(tests/fixtures/app-link-cases.tsv를 두 쪽 시험이 읽음).
+const ITEMS = {note: ['basket'], doc: ['basket'], org: ['team'], meeting: ['meetings', 'reports'], report: ['meetings', 'reports'], folder: ['library'], date: ['calendar']};
+const KEYS = new Set(['view', 'pane', ...Object.keys(ITEMS)]);
 
-/** 질의 글 → {view, sub} 또는 null(이 길로 옮길 수 없음). 빈 질의는 홈. */
+/** 질의 글 → {view, sub} (기록 하나의 주소면 item: {kind, id}도) 또는 null(이 길로 옮길 수 없음). 빈 질의는 홈. */
 export function navTarget(query) {
   if (typeof query !== 'string' || !QUERY.test(query)) return null;
   let params;
   try { params = new URLSearchParams(query); } catch { return null; }
   for (const key of params.keys()) if (!KEYS.has(key)) return null;
-  if (params.getAll('view').length > 1 || params.getAll('pane').length > 1) return null;
+  if ([...KEYS].some(key => params.getAll(key).length > 1)) return null;
   const view = params.get('view') || 'home';
   const sub = params.get('pane');
   if (!NAME.test(view) || (sub !== null && !NAME.test(sub))) return null;
   if (sub !== null && !params.has('view')) return null;
-  return {view, sub};
+  const kinds = Object.keys(ITEMS).filter(key => params.has(key));
+  if (!kinds.length) return {view, sub};
+  const [kind] = kinds, id = params.get(kind);
+  if (kinds.length > 1 || !ITEMS[kind].includes(view) || !(kind === 'date' ? DAY : RECORD_ID).test(id)) return null;
+  if (sub !== null && !(kind === 'doc' && sub === 'note')) return null;
+  return {view, sub, item: {kind, id}};
 }
 
 /** 앱이 다시 연 까닭(종류) → 화면에 보일 말. */
@@ -66,10 +76,24 @@ export function entryText({kind, at}) {
   return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} · ${KIND_LABEL[kind] || kind}`;
 }
 
-export function startReopen(win = window) {
+const openRecord = item => import('./phone-link-open.js').then(m => m.openAppLink(item));
+
+export function startReopen(win = window, {openItem = openRecord} = {}) {
   if (win.__KPTU_PHONE_REOPEN__) return false;
   if (!/KPTUAndroid/i.test(win.navigator?.userAgent || '')) return false;
   win.__KPTU_PHONE_REOPEN__ = true;
+  const run = item => { void Promise.resolve().then(() => openItem(item)).catch(err => console.warn('app link open', err?.name || 'Error')); };
+  // 잠금 화면(PIN)이 앱 전체를 가렸거나 쓰던 화면을 붙들고 있으면(feature-lock.js held) 풀린 뒤에 간다 — 붙든 화면으로 먼저 돌아오고, 거기서
+  // 쓰던 글 물음을 거친다. 통째로 다시 열면 붙들어 둔 글이 사라진다. 기다리는 것은 마지막에 누른 하나.
+  let waiting = null;
+  const shut = () => { const lock = win.KPTUFeatureLock; return !!(lock?.appLocked?.() || lock?.held?.()); };
+  const LOCK_EVENTS = ['kptu:feature-lock-changed', 'kptu:view-changed'];
+  const unlocked = () => queueMicrotask(() => { // 푸는 쪽이 붙든 화면으로 돌려보낸 다음에
+    if (!waiting || shut()) return;
+    const query = waiting; waiting = null;
+    for (const type of LOCK_EVENTS) win.removeEventListener(type, unlocked);
+    win.KPTUAppNav.open(query);
+  });
   win.KPTUAppNav = {
     open(query) {
       const target = navTarget(query);
@@ -77,12 +101,19 @@ export function startReopen(win = window) {
       if (win.__KPTU_TEAM_READY_STATE__ !== 'workspace') return false;
       const router = win.KPTURouter;
       if (typeof router?.go !== 'function') return false;
+      if (shut()) {
+        if (waiting === null) for (const type of LOCK_EVENTS) win.addEventListener(type, unlocked);
+        waiting = query;
+        return true;
+      }
+      if (target.item) { run(target.item); return true; }
       // 열린 창·쓰던 글 확인은 화면 이동의 기존 길(kptu:before-view-change)이 맡는다. 거기서 멈추면 그 자리에 그대로 둔다(다시 열지 않음 = true).
       let held = false;
       const watch = event => { if (event.defaultPrevented) held = true; };
       win.addEventListener?.('kptu:before-view-change', watch);
       try {
         if (router.go(target.view, {source: 'delegated', sub: target.sub}) !== false || held) return true;
+        if (router.current === 'lock') return true; // 잠근 기능: 라우터가 잠금 화면으로 보냈고, 풀면 그 화면으로 간다
         // 아직 받지 않은 화면은 받은 뒤 옮긴다(go가 받기를 시작하고 false를 돌려줌).
         const lazy = win.KPTUViewLoader;
         return typeof lazy?.isLoaded === 'function' && !lazy.isLoaded(target.view);
@@ -93,6 +124,15 @@ export function startReopen(win = window) {
       }
     },
   };
+  // 앱을 이 주소로 새로 켰을 때: 사업 보고 하나(?meeting=)는 화면이 주소에서 읽지 않으므로 여기서 연다. 다시 열리지 않게 주소에서 지운다.
+  try {
+    const url = new URL(win.location.href), target = navTarget(`?view=${url.searchParams.get('view')}&meeting=${url.searchParams.get('meeting')}`);
+    if (target?.item) {
+      url.searchParams.delete('meeting');
+      win.history.replaceState(win.history.state, '', url);
+      run(target.item);
+    }
+  } catch { /* 주소를 못 읽으면 목록 그대로 */ }
   return true;
 }
 

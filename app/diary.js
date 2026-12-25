@@ -8,7 +8,7 @@ import {waitInlineHtml, emptyHtml} from './wait-state.js';
 // note-delete path (attachments to the Drive trash). Back closes the top open thing first (router layers).
 import './enter-save.js'; // UI-엔터저장: shared Enter-to-save rule for the data-enter-save roots below
 import {seoulParts, seoulDate, addSeoulDays, seoulDateKey, formatSeoulTime} from './meeting-time.js';
-import {readDiaryMonth, readDiaryDay, createDiary, saveDiaryText, removeDiaryPhoto, removeDiaryPhotos, moveDiaryDay, pruneDiaryPhotos, dropEmptyDiary, uploadDiaryPhoto, shrinkPhoto, diaryUploadText, photoElement,
+import {readDiaryMonth, readDiaryDay, readDiaryById, returnDiaryDay, createDiary, saveDiaryText, removeDiaryPhoto, removeDiaryPhotos, moveDiaryDay, pruneDiaryPhotos, dropEmptyDiary, uploadDiaryPhoto, shrinkPhoto, diaryUploadText, photoElement,
   diaryPhotos, diaryCover, diaryText, takeRequestedDay, takeRequestedWrite, todayKey, ownerScope, validateDiaryText, DIARY_MAX_PHOTOS, DIARY_COMMENT_MAX,
   photoComments, cleanComments, saveDiaryComments, diaryPhotoUrl, bodyPhotoIds, HOLD_TEXT} from './diary-data.js';
 import {SIZE_BUTTONS, WIDE_QUERY, currentCols, isWide, paintGrid, paintButtons, changeCols, attachPinch} from './photo-grid-size.js';
@@ -22,7 +22,7 @@ import {openPhotoStrip, closePhotoStrip, photoStripOpen, photoStripNote, photoSt
 import {deleteNoteOriginal, offerUndoNotice} from './basket-record-delete.js';
 import {notify as notifySmall, askConfirm} from './small-notice.js';
 import {odStatusCached, odTakeWarmMonth, odDelete, odPhotos, odPhotoElement, coverElement, odPrefetchMonth, clearOdPhotoCache, forgetOdPhoto, odKeepReconcile, odStartPrefetch, odStopPrefetch, odKeepCount, odKeepClear, odKeepForOwner,
-  odErrorText, odMediaUrl, odSync, odSyncDelay, odFolderTree, readStars, saveStars, starKey, dayItems, takenLabel, takeOdReturn} from './diary-onedrive.js';
+  odErrorText, odMediaUrl, odSync, odSyncDelay, odFolderTree, readStars, saveStars, moveUploadStars, starKey, dayItems, takenLabel, takeOdReturn} from './diary-onedrive.js';
 // ED③ 일기: the day's text is the new editor (ed-editor.js) inside this panel; the read view draws its saved form (ed-render). The photos,
 // their comments, the calendar and the swipe stay as they were. Letters (raw_text) are still saved with it for every other reader.
 import {renderDoc} from './ed-render.mjs';
@@ -77,7 +77,7 @@ const $ = selector => root.querySelector(selector);
 const cal = $('[data-diary-cal]'), days = $('[data-diary-days]'), detail = $('[data-diary-detail]'), list = $('[data-diary-list]'), editor = $('[data-diary-editor]'), status = $('[data-diary-status]');
 
 let cursor = seoulParts(new Date()), rows = new Map(), loadedMonth = '', epoch = 0, owner = ownerScope(rt);
-let selected = null, source = 'all', dayLayer = null, headMenuDay = null; // headMenuDay: 열린 그날 ⋯ 메뉴의 날(keepHeadMenu)
+let selected = null, source = 'all', dayLayer = null, layerDay = null, headMenuDay = null; // headMenuDay: 열린 그날 ⋯ 메뉴의 날(keepHeadMenu)
 // JOURNAL-일기원드라이브 2단계: 연결 상태·이 달의 원드라이브 사진·이 달의 별표. 모두 메모리에만 둔다(저장은 서버).
 const OD_NONE = {configured:false, connected:false, folder:null, canDelete:false};
 let od = {...OD_NONE}, odStatusFlight = null, odMonth = null, odMessage = '';
@@ -316,7 +316,7 @@ function selectDay(day, {focus = false, scroll = 'smooth'} = {}) {
   days.querySelectorAll('[data-diary-day]').forEach(cell => { const on = cell.dataset.diaryDay === day; cell.setAttribute('aria-pressed', String(on)); cell.classList.toggle('ds-day-sel', on); });
   renderDetail();
   // NAV-PC앞뒤통일: › (or the browser's forward) over the day's entry opens the same day again (reopen).
-  dayLayer ||= window.KPTURouter?.layer?.open('diary-day', {close:() => { closeDetail({fromBack:true}); return true; }, reopen:() => selectDay(day)}) || null;
+  if (!dayLayer) { layerDay = day; dayLayer = window.KPTURouter?.layer?.open('diary-day', {close:() => { closeDetail({fromBack:true}); return true; }, reopen:() => selectDay(layerDay)}) || null; }
   writePlace();
   if (scroll === 'instant') detail.scrollIntoView({block:'nearest', behavior:'instant'});
   requestAnimationFrame(() => { if (scroll === 'smooth') detail.scrollIntoView({block:'nearest', behavior:'smooth'}); if (focus) (detail.querySelector('h3') || detail.querySelector('[data-diary-detail-close]'))?.focus(); });
@@ -745,7 +745,7 @@ const commentsChanged = () => { const now = cleanLive(), was = edit.startComment
 const cleanLive = () => { const out = {}; for (const [id, text] of Object.entries(edit.comments)) { const line = String(text ?? '').replace(/\s+/g, ' ').trim(); if (line) out[id] = line; } return out; };
 // The text changed since the editor opened (or since the last save). Opening an old diary writes nothing: it is converted in memory.
 const textChanged = () => !!edit?.field && JSON.stringify(edit.field.getValue()) !== edit.baseJson;
-const dirty = () => !!edit && (edit.pending.length > 0 || edit.dropped.length > 0 || textChanged() || commentsChanged());
+const dirty = () => !!edit && (edit.pending.length > 0 || edit.dropped.length > 0 || !!edit.toDay || textChanged() || commentsChanged());
 const EDITOR_LOADING = '\u0000wait'; // UI-기다림표시통일 2차: 편집기를 받는 동안 상태 줄은 글자 없는 회색 칸
 // line·onSaved: HOME-하루채우기 ③ [일기 쓰기] — 제안 한 줄을 글 칸에 채워(있던 일기면 그 아래 줄로) 연다. 저장하면 onSaved를 한 번 부른다.
 // resume: INPUT-쓰던글임시저장 — 맡겨 둔 쓰던 글을 이어 쓴다(input-draft.js).
@@ -758,7 +758,7 @@ async function openEditor(day, {line = '', onSaved = null, resume = null} = {}) 
   if (!row && loadedMonth !== monthOf(day)) {
     try { row = await readDiaryDay(day, rt); } catch { row = null; }
   }
-  edit = {day, row, pending:[], dropped:[], inlined:new Set(), createdHere:false, pump:null, current:null, waiting:false, discarded:false, keepUploads:false, owner:ownerScope(rt), busy:false, comments:photoComments(row), startComments:photoComments(row),
+  edit = {day, row, toDay:null, freeDay:null, movedFrom:null, adopted:false, pending:[], dropped:[], inlined:new Set(), createdHere:false, pump:null, current:null, waiting:false, discarded:false, keepUploads:false, owner:ownerScope(rt), busy:false, comments:photoComments(row), startComments:photoComments(row),
     host:document.createElement('div'), field:null, baseJson:'', startDoc:diaryStartDoc(row), baseRaw:row ? row.raw_text : null, baseDoc:row ? row.doc ?? null : null, hadRow:!!row};
   edit.host.className = 'diary-doc-host'; edit.host.dataset.diaryText = '';
   refreshScreenFind(); // 쓰는 중 = 목록 없음 → 맨 위 찾기 칸 꺼짐
@@ -817,15 +817,16 @@ const draftBase = session => !session.row || session.createdHere ? {target:null,
 function draftOf(session) {
   if (edit !== session || !session.field || session.resume || session.busy) return undefined; // 이어 쓸 글을 아직 넣지 못했으면 모르는 것이다
   const text = textChanged(), notes = commentsChanged();
-  if (!text && !notes) return null; // 사진만 고른 창: 사진은 고르자마자 그날 기록에 올라간다
+  if (!text && !notes && !session.toDay) return null; // 사진만 고른 창: 사진은 고르자마자 그날 기록에 올라간다
   const doc = session.field.getValue(), letters = session.field.getText();
   if (!letters.trim() && !session.hadRow && !notes) return null;
-  return {kind:'diary', ...draftBase(session), body:{label:oneLine(`${shortDay(session.day)} ${letters}`), day:session.day, doc:text ? doc : null, comments:notes ? cleanLive() : null,
+  return {kind:'diary', ...draftBase(session), body:{label:oneLine(`${shortDay(session.toDay || session.day)} ${letters}`), day:session.day, to:session.toDay, doc:text ? doc : null, comments:notes ? cleanLive() : null,
     files:session.pending.filter(entry => !entry.up).length + (session.field.pendingCount?.() || 0)}};
 }
 // 맡겨 둔 글을 이 창에 넣는다. 고치기 시작한 글이 지금 글과 다르면 덮지 않고 지금 글 아래에 붙이고 알린다. 돌려주는 값: 알릴 글('' = 없음).
 function fillDraft(session, body, same) {
   if (body?.comments) { session.comments = {...session.comments, ...Object.fromEntries(Object.entries(body.comments).filter(([id]) => keptPhotos(session).some(file => file.drive_file_id === id)))}; renderEditor(); }
+  if (body?.to) void pickDay(body.to);
   if (!body?.doc) return '';
   const now = session.field.getValue(), empty = !session.field.getText().trim();
   session.field.setValue(same || empty ? body.doc : joinDiaryDocs(now, body.doc));
@@ -844,6 +845,7 @@ function keepDraft(session) {
     if (edit !== session || !session.field) return;
     // 다른 창에서 쓰던 글을 이 창으로: 여기서 이미 쓴 글이 있으면 지우지 않고 아래에 붙인다.
     const typed = textChanged() ? session.field.getValue() : null;
+    if (body.to) void pickDay(body.to);
     if (body.doc) session.field.setValue(typed ? joinDiaryDocs(body.doc, typed) : body.doc);
     setEditorStatus(typed ? '맡겨 둔 글 아래에 지금 쓰던 글을 붙였어요. 확인하고 저장해 주세요.' : '');
   }});
@@ -873,7 +875,7 @@ function renderEditor(message = '') {
   // UI-버튼통일(2026-10-28 19:16 시안 승인): 위 줄 제목 · [⋯](일기 지우기) · ✕(테두리 없음). 날짜는 달력이 열리는 공용 칸 하나(이름표 없음, app/date-field.js)이고
   // 그 옆에 작은 [📷 사진 0/20]. 글 칸도 이름표 없이 편집기만. 아래 줄은 오른쪽에 [취소](작은 버튼)·[저장](진한 버튼 하나).
   editor.innerHTML = `<div class="diary-panel-head"><h3 id="diaryEditorTitle" tabindex="-1">${row ? '하루 기록 수정' : '하루 기록 쓰기'}</h3><span class="diary-head-ends"><button type="button" class="icon-btn" data-diary-editor-close aria-label="하루 기록 창 닫기">×</button></span></div>
-<div class="diary-edit-top"><input type="date" data-diary-date value="${esc(day)}" min="2000-01-01" max="2100-12-31" aria-label="하루 기록 날짜"${dateLocked() ? ' disabled' : ''}><input id="diaryPhotoInput" class="a11y-only" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true" data-diary-input>${cameraButtonHtml({attrs: `data-diary-pick aria-controls="diaryPhotoInput"${full ? ' disabled' : ''}`, label: `사진 선택, ${count}장 / 최대 ${DIARY_MAX_PHOTOS}장`, extra: `<span class="ds-cam-count" data-diary-count>${count}/${DIARY_MAX_PHOTOS}</span>`})}</div>
+<div class="diary-edit-top"><input type="date" data-diary-date value="${esc(edit.toDay || day)}" min="2000-01-01" max="2100-12-31" aria-label="하루 기록 날짜"${dateLocked() ? ' disabled' : ''}><input id="diaryPhotoInput" class="a11y-only" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true" data-diary-input>${cameraButtonHtml({attrs: `data-diary-pick aria-controls="diaryPhotoInput"${full ? ' disabled' : ''}`, label: `사진 선택, ${count}장 / 최대 ${DIARY_MAX_PHOTOS}장`, extra: `<span class="ds-cam-count" data-diary-count>${count}/${DIARY_MAX_PHOTOS}</span>`})}</div>
 <div class="diary-thumbs" data-diary-thumbs></div>
 <div data-diary-uploads hidden></div>
 <div class="diary-doc"><div data-diary-doc-slot></div></div>
@@ -1028,7 +1030,8 @@ function settleBody(session, entry, error) {
   else entry.resolve?.({src:'drive:' + entry.up.drive_file_id});
   entry.resolve = entry.reject = null;
 }
-const dateLocked = () => !!edit && (edit.busy || !!edit.pump || (!!edit.row && !edit.createdHere));
+// adopted: 새로 쓰다가 그 날에 이미 있는 기록을 이어 연 창 — 새 글의 날짜를 고르던 칸이 있던 기록을 옮기지 않게 잠근다.
+const dateLocked = () => !!edit && (edit.busy || !!edit.pump || edit.adopted);
 // ── BIZ-저장먼저닫기 3차(S59-18, 요청함 'BIZ-저장먼저닫기' 할 일 4): [저장] 뒤 남은 사진은 창을 닫은 뒤 그 일기로 뒤에서 ──
 // 줄은 새로 만들지 않는다: 이 창의 사진 줄(pumpUploads·runUploads — 한 장씩, 다음 사진 미리 줄이기)을 창이 닫힌 뒤에도 그대로 돌린다(session.behind).
 // 화면을 옮겨도 끝까지 가고, 멈추는 것은 계정이 바뀔 때뿐(그때는 알리지도 않는다). 사진은 탭 메모리에만 있다. 차례를 기다리는 사진도 처음부터
@@ -1062,7 +1065,7 @@ async function finishBehind(session) {
     let fresh = null;
     // 읽은 그대로일 때만 쓴다(뒤에서 글 안 사진 자리를 채우는 저장과 겹치면 다시 읽어 한 번 더 — metadata를 낡은 것으로 덮지 않게).
     for (let turn = 0; done.length; turn++) {
-      fresh = await readDiaryDay(session.day, rt);
+      fresh = await readDiaryById(session.row.id, rt);
       try {
         if (fresh && Object.keys(comments).length) fresh = await saveDiaryComments(fresh, {...photoComments(fresh), ...comments}, rt, {strict:true});
         // 요청 3665 ②: 사진만 남긴 새 하루 기록을 첫 사진이 붙기 전에 저장했으면 자리 지킴 글(공백 하나)이 남아 있다 — 사진이 붙었으니 지운다.
@@ -1072,7 +1075,7 @@ async function finishBehind(session) {
       catch (error) { if (error?.code !== 'note_changed' || turn >= 2) throw error; }
     }
     if (session.owner !== ownerScope(rt)) { behindSessions.delete(session); return; }
-    if (fresh) { rows.set(fresh.journal_day, fresh); listDirty = true; if (!edit) { renderMonth(); if (selected === fresh.journal_day) renderDetail(); } }
+    if (fresh) { session.day = fresh.journal_day; rows.set(fresh.journal_day, fresh); listDirty = true; if (!edit) { renderMonth(); if (selected === fresh.journal_day) renderDetail(); } }
   } catch { extra = Object.keys(comments).length ? '사진 코멘트는 저장하지 못했어요. 하루 기록을 열어 다시 적어 주세요.' : ''; }
   for (const entry of done) { entry.behind = false; URL.revokeObjectURL(entry.url); }
   session.pending = session.pending.filter(entry => !done.includes(entry));
@@ -1150,10 +1153,10 @@ function tellFailed(session) {
 }
 async function recoverUpload(session, entry) {
   try {
-    const fresh = await readDiaryDay(session.day, rt);
+    const fresh = await readDiaryById(session.row.id, rt);
     const known = new Set((session.row?.attachments || []).map(file => file.drive_file_id));
     const added = (fresh?.attachments || []).filter(file => !known.has(file.drive_file_id));
-    if (!fresh || fresh.id !== session.row?.id || added.length !== 1) return false;
+    if (!fresh || added.length !== 1) return false;
     session.row = {...session.row, attachments:fresh.attachments}; entry.up = added[0];
     return true;
   } catch { return false; }
@@ -1213,7 +1216,7 @@ async function discardUploads(session) {
       if (rows.get(session.day)?.id === session.row.id) { rows.delete(session.day); listDirty = true; renderMonth(); }
       return;
     }
-    const fresh = await readDiaryDay(session.day, rt);
+    const fresh = await readDiaryById(session.row.id, rt);
     const there = ids.filter(id => (fresh?.attachments || []).some(file => file.drive_file_id === id));
     if (!fresh || !there.length) return;
     const row = await removeDiaryPhotos(fresh, there, rt);
@@ -1264,12 +1267,71 @@ async function pick(files) {
 }
 async function changeDay(day) {
   if (edit?.createdHere && day) return moveMadeDay(day);
+  if (edit?.row && !edit.createdHere) return pickDay(day);
   if (!edit || edit.row || !day) return;
   edit.day = day;
   let existing = rows.get(day) || null;
   if (!existing) { try { existing = await readDiaryDay(day, rt); } catch { existing = null; } }
   if (!edit || edit.day !== day) return;
   if (existing) adoptExisting(existing, '이 날 하루 기록이 이미 있어 수정으로 열었어요.');
+}
+// ── DIARY-날짜바꾸기(요청 5190): 저장한 하루 기록의 날짜 ──
+// [수정] 창에서 고른 날짜(edit.toDay)는 [저장]할 때 글과 함께 한 번에 쓴다. [취소]·닫기면 아무것도 바뀌지 않는다. 기록은 같은 행이라 글 모양·사진·코멘트·
+// 📌·★·이어진 기록이 따라가고, 습관 줄·그날 줄은 날짜에 속한 것이라 남는다. 그 날에 이미 있으면 덮지도 합치지도 않고 알린 뒤 고르기 전 날짜로 되돌린다
+// (사진을 다른 기록으로 옮기는 서버 길과 하루 기록 휴지통이 없다). 다른 기기에서 먼저 생긴 것은 서버의 하루 한 건 열쇠가 막는다.
+const DAY_TAKEN = '그 날은 이미 하루 기록이 있어요.';
+const showDate = value => { const input = editor.querySelector('[data-diary-date]'); if (input && input.value !== value) input.value = value; };
+// 그 날에 다른 하루 기록이 있는가. 삭제 알림이 떠 있는 기록은 없는 것으로 본다. 못 읽으면 없음으로 두고 [저장] 때 서버가 가른다.
+async function dayHasOther(id, day) {
+  let there; try { there = await readDiaryDay(day, rt); } catch { there = null; }
+  return !!there && there.id !== id && there.id !== pendingDelete?.row.id;
+}
+async function pickDay(day) {
+  const session = edit;
+  if (!session?.row || session.createdHere) return; // 이어 쓸 글에 날짜가 있어도 그 기록이 없어졌으면(새 글 창) 옮길 것이 없다
+  if (!day) return showDate(session.toDay || session.day);
+  session.toDay = day === session.day ? null : day; showDate(day); session.keep?.touch();
+  if (!session.toDay) { session.freeDay = null; return; }
+  const taken = await dayHasOther(session.row.id, day);
+  if (edit !== session || session.busy || session.toDay !== day) return;
+  if (!taken) { session.freeDay = day; return; }
+  session.toDay = session.freeDay; showDate(session.toDay || session.day); session.keep?.touch();
+  notifySmall(DAY_TAKEN);
+}
+// 날짜가 바뀐 기록을 이미 읽어 둔 곳에 맞춘다: 이 화면의 달·목록·앞으로 가기, 다른 화면(홈 '오늘 한 일'·'오늘 사진', 돌아보기 펼친 날).
+function movedRow(row, from) {
+  const to = row.journal_day;
+  if (rows.get(from)?.id === row.id) rows.delete(from);
+  if (monthOf(to) === loadedMonth) rows.set(to, row);
+  if (layerDay === from) layerDay = to;
+  if (lastListDay === from) lastListDay = to;
+  listView.moveRow(row); listDirty = true;
+  for (const [day, now] of [[from, null], [to, row]]) window.dispatchEvent(new CustomEvent('kptu:day-lines-changed', {detail:{day, row:now, moved:true}}));
+}
+// 다른 달로 옮기면 올린 사진의 별표 날짜도(같은 달이면 읽는 자리가 같다).
+async function movedStars(row, from) {
+  if (monthOf(from) === monthOf(row.journal_day)) return;
+  if (!await moveUploadStars((row.attachments || []).map(file => file.drive_file_id), row.journal_day, rt)) notifySmall('사진 별표를 모두 옮기지 못했어요. 사진을 열어 별표를 확인해 주세요.', {error:true});
+}
+async function showDay(day) {
+  if (monthOf(day) !== monthKey()) { const [y, m] = day.split('-').map(Number); cursor = {year:y, month:m - 1}; loadedMonth = ''; await loadMonth(); } else renderMonth();
+  selectDay(day);
+}
+function tellMoved(id, from, to) {
+  const scope = owner;
+  notifySmall(`하루 기록을 ${shortDay(to)}로 옮겼어요.`, {undo:async () => {
+    if (scope !== ownerScope(rt)) return {silent:true};
+    if (edit) return {status:'failed', message:'하루 기록을 쓰는 중이라 되돌리지 않았어요. 창을 닫고 날짜를 다시 바꿔 주세요.'};
+    let row;
+    try { row = await returnDiaryDay(id, {from, to}, rt); }
+    catch (error) { return {status:'failed', message:error?.code === 'diary_exists' ? `${shortDay(from)}에 하루 기록이 생겨 되돌리지 않았어요.` : ''}; }
+    if (!row) return {status:'conflict'};
+    if (scope !== ownerScope(rt)) return {silent:true};
+    movedRow(row, to); await movedStars(row, to);
+    if (edit || scope !== ownerScope(rt)) return true;
+    if (selected === to && window.KPTURouter?.current === 'diary') await showDay(from); else renderMonth();
+    return true;
+  }});
 }
 // S52-21: 이 창에서 사진을 붙들려고 만든 일기는 고른 날짜를 따라간다(그 날 일기가 이미 있으면 바꾸지 않음).
 async function moveMadeDay(day) {
@@ -1278,11 +1340,11 @@ async function moveMadeDay(day) {
   const back = message => { if (edit !== session) return; if (input) input.value = session.day; setEditorStatus(message); };
   if (session.pump || session.busy) return back('사진을 다 올린 뒤 날짜를 바꿔 주세요.');
   try {
-    const fresh = await readDiaryDay(session.day, rt);
-    if (!fresh || fresh.id !== session.row.id) throw new Error('하루 기록을 다시 불러오지 못했어요. 닫고 다시 열어 주세요.');
+    const fresh = await readDiaryById(session.row.id, rt);
+    if (!fresh) throw new Error('하루 기록을 다시 불러오지 못했어요. 닫고 다시 열어 주세요.');
     const moved = await moveDiaryDay(fresh, day, rt);
     if (edit !== session) return;
-    session.row = moved; session.day = moved.journal_day;
+    session.row = moved; session.day = moved.journal_day; session.keep?.touch();
     setEditorStatus('');
   } catch (error) { back(error?.message && !error.status ? error.message : '날짜를 바꾸지 못했어요. 다시 시도해 주세요.'); }
 }
@@ -1290,7 +1352,7 @@ async function moveMadeDay(day) {
 function adoptExisting(row, message) {
   const typedValue = edit.field?.getValue() || null, typedText = (edit.field?.getText() || '').trim();
   const saved = diaryStartDoc(row), savedText = diaryText(row).trim();
-  edit.row = row; edit.day = row.journal_day; edit.startDoc = saved; edit.comments = photoComments(row); edit.startComments = photoComments(row);
+  edit.row = row; edit.day = row.journal_day; edit.adopted = true; edit.startDoc = saved; edit.comments = photoComments(row); edit.startComments = photoComments(row);
   edit.baseRaw = row.raw_text; edit.baseDoc = row.doc ?? null; edit.hadRow = true;
   rows.set(row.journal_day, row);
   renderEditor(message);
@@ -1325,8 +1387,7 @@ async function save() {
     renderEditor('저장하는 중…');
     // 첫 사진 차례에 그 날 일기를 만드는 중이면 그것만 기다린다(같은 날 일기를 둘 만들지 않게). 사진을 보내는 중이면 기다리지 않는다.
     if (session.pump && !session.row) { await session.pump; if (!mine()) return; }
-    const day = session.day;
-    let created = session.createdHere;
+    let day = session.day, created = session.createdHere;
     if (!session.row) {
       try { session.row = await createDiary({day, text, doc:value}, rt); created = true; }
       catch (error) {
@@ -1341,8 +1402,17 @@ async function save() {
     const savedUp = new Set();
     for (let turn = 0; ; turn++) {
       try {
-        fresh = await readDiaryDay(day, rt);
+        // DIARY-날짜바꾸기: 번호로 읽는다 — 다른 기기에서 날짜를 바꿨으면 그 날짜의 그 기록에 저장한다(옛 날짜에 되살리지 않음).
+        fresh = session.row ? await readDiaryById(session.row.id, rt) : null;
         if (!mine()) return;
+        if (!fresh && session.row && !created) throw new Error('이 하루 기록은 다른 곳에서 삭제됐어요. 쓴 글을 복사해 두고 닫아 주세요.');
+        if (fresh && fresh.journal_day !== day && fresh.journal_day !== session.toDay) { if (rows.get(day)?.id === fresh.id) rows.delete(day); day = session.day = fresh.journal_day; }
+        const to = fresh && session.toDay && session.toDay !== fresh.journal_day ? session.toDay : '';
+        if (to) {
+          if (pendingDelete?.row.journal_day === to) await commitDiaryDelete(pendingDelete); // 방금 삭제한 날로 옮긴다: 미뤄 둔 삭제를 먼저 끝낸다
+          if (await dayHasOther(fresh.id, to)) throw Object.assign(new Error(DAY_TAKEN), {code:'diary_exists'});
+          if (!mine()) return;
+        }
         // 올렸다가 ✕로 뺀 사진은 이제 일기에서도 뺀다(Drive 원본은 휴지통으로).
         // S67-20: 글에서 지운 글 안 사진(이 창에서 넣은 것, 전에 저장된 것)도 같이 뺀다 — 그날 사진으로 남지 않게.
         // 요청 3665 ②: 넘겨 받은 사진(저장하는 사이 올라갔어도 글에는 '올리는 중' 자리)은 빼지 않는다 — 뒤 줄이 그 자리를 채운다.
@@ -1358,7 +1428,9 @@ async function save() {
         }
         session.dropped = []; session.inlined = new Set();
         if (!mine()) return;
-        const comments = {...cleanLive()};
+        // 이 창에서 고친 코멘트만 바꾼다(그사이 다른 기기에서 쓴 코멘트는 그대로).
+        const live = cleanLive(), comments = fresh ? photoComments(fresh) : {};
+        for (const key of new Set([...Object.keys(live), ...Object.keys(session.startComments)])) if ((live[key] || '') !== (session.startComments[key] || '')) { if (live[key]) comments[key] = live[key]; else delete comments[key]; }
         savedUp.clear();
         for (const entry of session.pending) { if (!entry.up || entry.body) continue; savedUp.add(entry); const line = String(entry.comment ?? '').replace(/\s+/g, ' ').trim(); if (line) comments[entry.up.drive_file_id] = line; }
         const desired = text.trim() ? text : '';
@@ -1370,12 +1442,14 @@ async function save() {
           // A diary that was there when the editor opened is written only while its text is still what the editor opened: a diary changed on
           // another device is refused, nothing is overwritten (the phone shows the newer one after closing).
           if (!created && session.hadRow && (fresh.raw_text !== session.baseRaw || JSON.stringify(fresh.doc ?? null) !== JSON.stringify(session.baseDoc ?? null))) {
-            rows.set(day, fresh);
+            rows.set(fresh.journal_day, fresh);
             throw Object.assign(new Error('하루 기록 글이 그사이 다른 곳에서 바뀌었어요. 쓴 글을 복사해 두고, 닫았다가 다시 열어 확인해 주세요.'), {code:'note_changed', other:true});
           }
-          fresh = await saveDiaryText(fresh, text, rt, {doc:value, strict:true});
+          fresh = await saveDiaryText(fresh, text, rt, {doc:value, strict:true, day:to || undefined});
           textDone = true; session.baseRaw = fresh.raw_text; session.baseDoc = fresh.doc ?? null;
         }
+        if (to && fresh && fresh.journal_day !== to) fresh = await moveDiaryDay(fresh, to, rt);
+        if (fresh && fresh.journal_day !== day) { session.movedFrom ||= day; movedRow(fresh, day); day = session.day = fresh.journal_day; session.toDay = session.freeDay = null; }
         if (fresh) fresh = await saveDiaryComments(fresh, comments, rt, {strict:true});
         break;
       } catch (error) {
@@ -1384,6 +1458,8 @@ async function save() {
       }
     }
     if (!mine()) return;
+    const from = session.movedFrom !== day && fresh ? session.movedFrom : null;
+    if (from) { await movedStars(fresh, from); if (!mine()) return; if (selected) selected = day; }
     // 올라간 사진은 이제 일기의 사진이다(창을 닫아도 빼지 않음). 못 올린 사진만 고른 칸에 남는다.
     // 저장하는 사이 올라간 사진(코멘트를 아직 못 씀)은 뒤 줄에 남겨 코멘트를 쓴다(finishBehind).
     const late = session.pending.filter(entry => entry.up && !entry.body && !savedUp.has(entry));
@@ -1398,8 +1474,8 @@ async function save() {
     if (left.length || late.length || handed.length) sendBehind(session, left); else session.hold = false;
     if (handed.length && session.row) { waitSessions.set(session.row.id, session); void diaryWait.add(session.row.id, handed); }
     closeEditor({force:true});
-    if (monthOf(day) === monthKey()) { renderMonth(); selectDay(day); }
-    else { const [y, m] = day.split('-').map(Number); cursor = {year:y, month:m - 1}; loadedMonth = ''; await loadMonth(); selectDay(day); }
+    await showDay(day);
+    if (from) tellMoved(fresh.id, from, day);
     status.textContent = handed.length ? `하루 기록을 저장했어요. 글 안 사진 ${handed.length}장은 뒤에서 올려요.` : '하루 기록을 저장했어요.';
   } catch (error) {
     session.hold = false;
@@ -1407,6 +1483,7 @@ async function save() {
     session.busy = false;
     if (handOff) session.field?.releaseHold?.();
     pumpUploads(session);
+    if (error?.code === 'diary_exists' && session.toDay) { session.toDay = session.freeDay = null; session.keep?.touch(); renderEditor(); notifySmall(DAY_TAKEN); return; }
     renderEditor(error?.status === 401 ? '로그인이 필요해요. 다시 로그인한 뒤 저장해 주세요.' : error?.message && !error.status ? error.message : '하루 기록을 저장하지 못했어요. 다시 시도해 주세요.');
   }
 }
@@ -1418,8 +1495,8 @@ async function fillDiaryWait(id, done) {
   const session = waitSessions.get(id);
   if (!session) return;
   for (let turn = 0; turn < 4; turn++) {
-    const row = await readDiaryDay(session.day, rt);
-    if (!row || row.id !== id || !row.doc) return;
+    const row = await readDiaryById(id, rt);
+    if (!row || !row.doc) return;
     const out = fillWaitPhotos(row.doc, done);
     if (!out.changed) return;
     // 글자 사본(raw_text)도 채운 글에서 다시 만든다 — [저장] 때는 '올리는 중' 자리라 '[사진]' 표시가 없었다(노트 fillWaitInNote와 같음).
@@ -1463,7 +1540,7 @@ async function removePhoto(fileId, anchor) {
     // S52-21: 고른 사진을 올리는 중이면 다 올린 뒤 뺀다(같은 일기에 두 쓰기가 겹치지 않게). 올린 뒤라 일기를 다시 읽어 쓴다.
     while (open.pump) await open.pump;
     if (edit !== open) return;
-    const fresh = open.pending.some(entry => entry.up) || open.dropped.length ? await readDiaryDay(open.day, rt) : open.row;
+    const fresh = open.pending.some(entry => entry.up) || open.dropped.length ? await readDiaryById(open.row.id, rt) : open.row;
     if (edit !== open) return;
     if (!fresh) throw new Error('하루 기록을 다시 불러오지 못했어요. 닫고 다시 열어 주세요.');
     row = await removeDiaryPhoto(fresh, fileId, rt);

@@ -132,7 +132,7 @@ for (const [label, width, height] of [['폰 412', 412, 915], ['폴드 884', 884,
       expect(await barNames(page)).toEqual(BAR_NAMES);
       expect(await bar(page).locator('button:visible').count()).toBeLessThanOrEqual(5);
       const b = bar(page);
-      expect(await menuTexts(page, b.locator('[data-diary-share]'))).toEqual(['사진 복사', '하루 기록으로', '식물에 넣기', '내려받기', '다른 앱으로 공유…']);
+      expect(await menuTexts(page, b.locator('[data-diary-share]'))).toEqual(['사진 복사', '하루 기록으로', '식물에 넣기', '다운로드', '다른 앱으로 공유…']);
       expect(await menuTexts(page, b.locator('[data-strip-act="edit"]'))).toEqual(['사진 수정']); // 정보수정은 폰 앱 0.4.15(meta)부터라 이 흉내(0.4.7)에는 없다 — photos-info-edit.spec.mjs가 본다
       const more = await menuTexts(page, b.locator('[data-strip-act="more"]'));
       expect(more).toEqual(['정보', '폴더로 옮기기…', '앨범에 넣기']);
