@@ -17,14 +17,15 @@ export const NOTE_ADDRESS_TEXT = Object.freeze({
 const inTime = (job, ms) => { let timer = 0; return Promise.race([job, new Promise((_, no) => { timer = setTimeout(() => no(new Error('late')), ms); })]).finally(() => clearTimeout(timer)); };
 /** 그 번호가 무엇인지: note(노트) · update(잊지 말기 글) · trashNote · trash(휴지통) · missing(없음) · failed(못 읽음). */
 export async function askNoteAddress(id, rt = window.KPTURuntime, ms = ASK_MS) {
+  const end = Date.now() + ms, left = () => Math.max(0, end - Date.now()); // 두 번 읽어도 모두 합쳐 ms까지만 기다린다
   try {
     const ws = rt.context?.read?.()?.workspace?.id; if (!ws) return 'failed';
-    const rows = await inTime(rt.api(noteKindPath(ws, id)), ms);
+    const rows = await inTime(rt.api(noteKindPath(ws, id)), left());
     if (!Array.isArray(rows)) return 'failed';
     const row = rows.find(r => r?.id === id);
     if (row) return row.kind === 'note' ? 'note' : row.kind === 'basket' ? 'update' : 'missing';
     const [{readTrashKind}, {TRASH_STATE}] = await Promise.all([import('./trash-rpc.js'), import('./project-trash-model.mjs')]);
-    const trash = await inTime(readTrashKind('note', rt), ms), gone = trash.rows.find(r => r.id === id);
+    const trash = await inTime(readTrashKind('note', rt), left()), gone = trash.rows.find(r => r.id === id);
     if (gone) return gone.note_kind === 'note' ? 'trashNote' : 'trash';
     return trash.state === TRASH_STATE.READY || trash.state === TRASH_STATE.MISSING ? 'missing' : 'failed';
   } catch { return 'failed'; }

@@ -1189,6 +1189,8 @@
 .hv .hv-cal-head{display:flex;align-items:center;gap:6px}
 .hv .hv-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(6,var(--ds-habit-cal-row));gap:2px;font-size:var(--ds-tab-text)}
 .hv .hv-cal-head [data-repeat-month-label]{display:inline-block;width:7.5em;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hv .hv-cal-head .hv-cal-note{min-width:0;margin-block:-4px;font-size:var(--ds-tab-text)}
+.hv .hv-cal-head .hv-cal-note .wait-fail{margin:0;flex-wrap:nowrap;white-space:nowrap}
 .hv .hv-cal .hv-wd{text-align:center;color:var(--kptu-faint)}
 .hv .hv-cal .hv-cd{min-height:0;overflow:hidden;border-radius:4px;background:var(--kptu-surface-subtle);padding:2px 3px;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums}
 .hv .hv-cal button.hv-cd{cursor:pointer;font:inherit;text-align:left}

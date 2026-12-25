@@ -1083,7 +1083,7 @@ async function finishEdit({force = false, anchor = null} = {}) {
 async function refresh() {
   if (busy) return;
   const run = ++epoch, owner = scope();
-  loadingRun = run;
+  loadingRun = run; addressRetry = '';
   listStatus.innerHTML = waitInlineHtml(); root.querySelector('[data-basket-retry]').hidden = true; forget?.paint(); // the read's wait stays on the list's line (rows already shown stay)
   // UI-바구니첨부메모 PR 3: 자료실 분류 칩은 내 분류 목록을 따른다(목록이 오면 'kptu:document-categories-changed'로 다시 그린다).
   void loadDocumentCategories();

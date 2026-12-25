@@ -133,7 +133,8 @@ function walkSource(H) {
   return day ? H.WALK[day].app : '';
 }
 // 걷기 달력 아래: 이 달 합계·하루 평균.
-function walkMonth(H, month) {
+function walkMonth(H, month, read) {
+  if (!read) return '<div class="hv-meta" data-walk-month>&nbsp;</div>'; // 아직 안 읽은 달: 자리만
   const v = Object.keys(H.WALK).filter(d => d.slice(0, 7) === month && H.STEPS[d] != null).map(d => H.STEPS[d]), sum = v.reduce((a, b) => a + b, 0);
   return `<div class="hv-meta" data-walk-month>${v.length ? `이 달 ${fmt(sum)}걸음 · 하루 평균 ${fmt(sum / v.length)}` : '이 달 기록 없음'}</div>`; // 줄 자리는 늘 있다(요청 5175)
 }
@@ -242,13 +243,13 @@ export const cardsHtml = cards => `<ul class="hv-cards">${cards.join('')}</ul>`;
 
 const CAL_TAP = {drink: 'drink', sets: 'paint', read: 'paint'};
 // 세부 달력(그 달). 음주·무게·체크(칠하기)는 칸을 눌러 바로 바꾸고, 식사·거리·숫자 칸 습관은 칸을 누르면 그날 기록 칸(pick, 지금 동작 그대로).
-export function calHtml(track, H, month, today, picked = '') {
+export function calHtml(track, H, month, today, picked = '', read = true) {
   const first = `${month}-01`;
   const tap = CAL_TAP[H.kind], fields = Object.keys(track.fields || {}).length > 0, id = esc(track.id);
   let x = '<div class="hv-cal">' + WD.map(w => `<span class="hv-wd">${w}</span>`).join('');
   // 늘 여섯 주 자리(42칸): 달마다 주 수(4~6)가 달라도 창 높이가 같아 ‹ › 가 제자리에 있다(요청 5175). 남는 칸은 다음 달 날짜(흐린 칸).
   for (const d of range(weekStartOf(first), 42)) {
-    const inM = d.slice(0, 7) === month, live = inM && d <= today, cls = `${inM ? '' : ' hv-out'}${d > today ? ' hv-fut' : ''}${d === today ? ' hv-today' : ''}`;
+    const inM = d.slice(0, 7) === month, live = read && inM && d <= today, cls = `${inM ? '' : ' hv-out'}${d > today ? ' hv-fut' : ''}${d === today ? ' hv-today' : ''}`;
     if (tap && !(H.kind === 'read' && fields)) {
       const on = H.kind === 'drink' ? dlv(H.DRINK[d]) : H.done.has(d) ? 'hv-on hv-lv3' : '';
       const lab = H.kind === 'drink' ? (H.DRINK[d] ? DRINK_LEVELS[H.DRINK[d]] : '안 마심') : H.done.has(d) ? '함' : '안 함';
@@ -271,11 +272,11 @@ export function calHtml(track, H, month, today, picked = '') {
 // 요청 4886: 달력 아래 범례 한 줄 — 칩만(감량 초록 3단계·유지 무색·증가 빨강 3단계).
 const mealLegend = `<div class="hv-mlg" data-hv-meal-legend><span class="hv-mlg-c"><i class="hv-mb-down1"></i><i class="hv-mb-down2"></i><i class="hv-mb-down3"></i>감량</span><span class="hv-mlg-c"><i class="hv-mb-keep"></i>유지</span><span class="hv-mlg-c"><i class="hv-mb-up1"></i><i class="hv-mb-up2"></i><i class="hv-mb-up3"></i>증가</span></div>`;
 // 세부 화면(한 겹 묶음 data-repeat-item, 모양 없음 display:contents): 머리(‹ 습관 · 이름 · [수정]) + 판단 줄 + 그림(달력만 쓰는 모양은 빼고) + 달 넘기기 + 달력 + 그날 기록 칸(pickHtml).
-export function detailHtml(track, H, {month, today, monthLabel, canNext, picked = '', pickHtml = '', note = ''}) {
+export function detailHtml(track, H, {month, today, monthLabel, canNext, picked = '', pickHtml = '', note = '', monthRead = true, monthNote = ''}) {
   const v = habitView(track, H, today), sh = H.kind, calOnly = sh === 'drink' || sh === 'sets' || sh === 'read';
   return `<div class="hv-top" data-repeat-item="${esc(track.id)}"><div class="hv-detail-head hv-card" data-shape="${sh}" style="border-left:0"><button type="button" class="hv-row-act" data-repeat-detail-back aria-label="습관 목록으로">‹ 습관</button><b class="hv-c-name">${esc(track.name)}</b><span class="hv-c-sp"></span><button type="button" class="hv-row-act" data-repeat-edit="${esc(track.id)}">수정</button></div>`
     + `<div class="hv-detail-body hv-card" data-shape="${sh}" style="border-left:0">${v ? `${v.verdict ? `<div class="hv-verdict">${v.verdict}</div>` : ''}${calOnly ? '' : v.full}` : '<div class="hv-meta">아직 기록 없음</div>'}${note}`
-    + `<div class="hv-cal-head"><button type="button" class="hv-row-act" data-repeat-month="-1" aria-label="이전 달">‹</button><b data-repeat-month-label>${esc(monthLabel)}</b><button type="button" class="hv-row-act" data-repeat-month="1" aria-label="다음 달"${canNext ? '' : ' disabled'}>›</button></div>${calHtml(track, H, month, today, picked)}${H.kind === 'meal' && H.mealBase ? mealLegend : ''}${H.WALK ? walkMonth(H, month) : ''}${pickHtml}</div></div>`;
+    + `<div class="hv-cal-head"><button type="button" class="hv-row-act" data-repeat-month="-1" aria-label="이전 달">‹</button><b data-repeat-month-label>${esc(monthLabel)}</b><button type="button" class="hv-row-act" data-repeat-month="1" aria-label="다음 달"${canNext ? '' : ' disabled'}>›</button>${monthNote ? `<span class="hv-cal-note" data-repeat-month-note>${monthNote}</span>` : ''}</div>${calHtml(track, H, month, today, picked, monthRead)}${H.kind === 'meal' && H.mealBase ? mealLegend : ''}${H.WALK ? walkMonth(H, month, monthRead) : ''}${pickHtml}</div></div>`;
 }
 
 // ---------- 설정([수정]) 화면 ----------

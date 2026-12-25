@@ -42,6 +42,9 @@ test('업데이트·휴지통·없음을 가르고, 못 읽었으면 failed', as
   assert.equal(await askNoteAddress(ID, server({failKind: true})), 'failed');
   assert.equal(await askNoteAddress(ID, server({failTrash: true})), 'failed');
   assert.equal(await askNoteAddress(ID, server({hang: true}), 20), 'failed');
+  const slow = server(), began = Date.now(); // 종류 읽기도 휴지통 읽기도 느리면: 합쳐 정한 시간까지만
+  const api = slow.api; slow.api = path => path.startsWith('/rest/v1/rpc/') ? new Promise(() => {}) : new Promise(done => setTimeout(() => done(api(path)), 200));
+  assert.equal(await askNoteAddress(ID, slow, 300), 'failed'); assert.ok(Date.now() - began < 480, String(Date.now() - began));
   assert.equal(await askNoteAddress(ID, {context: {read: () => null}, api: async () => []}), 'failed');
   assert.doesNotMatch(NOTE_ADDRESS_TEXT.failed, /없/);
 });

@@ -16,7 +16,7 @@ const shot = (page, name) => process.env.KPTU_SHOTS ? page.screenshot({ path: `$
 
 async function boot(page, width, { lock = false } = {}) {
   await page.setViewportSize({ width, height: 860 });
-  const s = { errors: [], kindReads: [], trashReads: 0, failKind: false, failTrash: false };
+  const s = { errors: [], kindReads: [], trashReads: 0, failKind: false, failTrash: false, failList: false };
   page.on('pageerror', e => s.errors.push(e.message));
   const rows = [row(NOTE, 'note', '가상 새 노트'), row(OTHER, 'note', '가상 다른 노트'), row(LOCKED, 'note', '감춘 노트', { metadata: { folder_id: SECRET, folder: '비밀' } }),
     row(MEMO, 'basket', '가상 업데이트'), row(HELD, 'basket', '가상 보류한 글', { archived_at: at })];
@@ -33,6 +33,7 @@ async function boot(page, width, { lock = false } = {}) {
       const q = new URL(r.request().url()).searchParams;
       if (r.request().method() !== 'GET') return r.fulfill({ json: [] });
       if (q.get('select') === 'id,kind') { s.kindReads.push(q.get('id')); if (s.failKind) return r.fulfill({ status: 500, json: { message: 'x' } }); }
+      if (s.failList && q.get('kind') === 'eq.basket') return r.fulfill({ status: 500, json: { message: 'x' } });
       const ids = q.get('id')?.replace(/^(eq\.|in\.\()|\)$/g, '').split(',');
       const kind = q.get('kind') || '';
       const kinds = kind.startsWith('in.(') ? kind.slice(4, -1).split(',') : kind ? [kind.replace('eq.', '')] : null;
@@ -137,6 +138,20 @@ test('로그인 화면을 거쳐도 그 노트가 열린다 412', async ({ page 
   await signInWithSession(page, 'home@example.org');
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/, { timeout: 20000 });
   await expectNoteOpen(page); expect(await forgetSeen(page)).toBe(0); expect(s.errors).toEqual([]);
+});
+
+test('주소의 글을 못 읽은 뒤 목록 읽기도 실패하면 [다시 시도]는 목록을 다시 읽는다(옛 주소의 노트로 가지 않는다) 412', async ({ page }) => {
+  const s = await boot(page, 412);
+  s.failKind = true; await openFresh(page, NOTE);
+  await expect(status(page)).toHaveText(FAILED);
+  await page.evaluate(() => window.KPTURouter.go('home', { source: 'test' }));
+  s.failKind = false; s.failList = true;
+  await page.evaluate(() => window.KPTURouter.go('basket', { source: 'test' }));
+  await expect(status(page)).toHaveText(FAILED); await expect(page.locator('[data-basket-retry]')).toBeVisible();
+  s.failList = false; const asked = s.kindReads.length;
+  await page.locator('[data-basket-retry]').click();
+  await expect(page.locator('#basketView')).toContainText('가상 업데이트 본문');
+  await expect(basket(page)).toHaveAttribute('data-kind', 'memo'); expect(s.kindReads).toHaveLength(asked); expect(s.errors).toEqual([]);
 });
 
 test('잠긴 노트: 글을 보이지 않고 PIN을 묻는다 412', async ({ page }) => {
