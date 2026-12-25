@@ -141,7 +141,7 @@
 | RC7-03 | 저장한 것은 다시 열어도·공유·블로그에서도 같은 모양(서식 깨짐·기호 샘·사진 빠짐 없음) | 5 | #3757 #3763 #3785 #3806 #3982 | — | `meeting-doc-field.spec.mjs`, `weekly-cell-format.spec.mjs`, `blog-photo-look.spec.mjs`, `blog-row-photos.spec.mjs` |
 | RC7-13 | 모아 보기·찾기는 저장한 길로 반드시 잡힌다(태그·밑줄·찾는 말). 저장 방식을 바꿀 때 옛 길이 끊기지 않는다 | 3 | #3777 #3805 #3829 | G3, Q6·Q7 | `note-tag-field.spec.mjs`, `highlight-collected.spec.mjs`, `photos-words-phone.spec.mjs` |
 | RC7-06 | 같은 것을 여러 길로 저장해도 한 곳을 거쳐, 두 목록(나무·목록, 두 모아 보기)이 같은 항목·같은 개수 | 2 | #3985 #3838 | — | `note-news-marks.spec.mjs`, `library-drive-mirror.test.mjs` |
-| RC7-07 | 다른 곳에서 동시에 고친 내용을 내 저장이 덮어쓰지 않는다(판 비교) | 3 | #3667 #3669(열림) 앱 점검 03 | A4 | `note-photo-instant.spec.mjs`, `save-changed-elsewhere.spec.mjs`(잊지 말기·조직 기록 줄), `save-field-changed.spec.mjs`(짧은 칸) — **여러 장 올린 뒤 미저장은 시험 없음(요청 #3669 진행 중)** |
+| RC7-07 | 다른 곳에서 동시에 고친 내용을 내 저장이 덮어쓰지 않는다(판 비교) | 3 | #3667 #3669(열림) 앱 점검 03 | A4 | `note-photo-instant.spec.mjs`, `save-changed-elsewhere.spec.mjs`(잊지 말기·조직 기록 줄), `save-field-changed.spec.mjs`(짧은 칸) , `note-photo-six.spec.mjs`(6장 중 5장 뒤 저장, 기기 시계가 빠르거나 느릴 때) |
 | RC7-08 | 자동으로 들어온 줄도 손으로 고치고 지울 수 있고, 지운 줄은 다시 살아나지 않는다 | 2 | #3881 #3661 | — | `biz-week-records-inline.spec.mjs` |
 | RC7-09 | 표 줄·칸은 눌러 그 자리에서 고치고 바깥을 누르면 저장, 글이 있는 채 바깥을 눌러도 글을 잃지 않는다 | 2 | #3818 #3642 | C10·C16 | `journal.spec.mjs`, `note-boards.spec.mjs` |
 | RC7-10 | 이미 있는 자료를 붙일 때는 새로 올리지 않고 그 자료를 붙이는 길이 기본, 알림 글은 실제와 맞게 | 2 | #3969 PR #3974 | — | `note-existing-attach.spec.mjs`, `same-file-notice.spec.mjs` |
@@ -285,7 +285,6 @@ PR 검증 판정에서 '못 봄'으로 거듭 남은 것이다(횟수는 어림)
 | 6 | RC6-11 단추 글자 대비 화면 전수 | PR #3866 | 토큰 대비는 `theme-contrast.test.mjs`가 지킴. 남은 것: 공용 규칙이 단추 바탕을 지우는 화면을 찾는 화면 시험(모든 테마) |
 | 6 | RC6-14 시안 대조 | PR #3831 #4094 | `visual-baseline.spec.mjs`에 고른 시안 화면 추가(시안이 있는 새 화면부터) |
 | 7 | RC7-04 옮길 곳 창 빈 폴더 | #4195 | `folder-dest-sheet.test.mjs`·`move-picker-scroll.spec.mjs`에 0개 폴더도 보임 — 요청 #4195를 고치는 PR이 함께 |
-| 7 | RC7-07 여러 장 올린 뒤 미저장 | #3669 | `upload-phone-slow.spec.mjs`에 6장 중 5장 뒤 저장 확인 — 요청 #3669를 고치는 PR이 함께 |
 | 7 | RC7-11 실패 안내 원인 맞춤 | #4196 PR #3974 | `small-notice.test.mjs`에 오류 종류별 안내 글 표 — 지금 화면마다 실패 글을 따로 써 공용 함수부터(#4207 고침 줄) |
 | 7 | RC7-12 잘린 글이 수정 칸에 채워짐 | PR #3513 | 그 화면 시험에 긴 글 [수정] 뒤 칸 값 = 원문 전체 — 결정 RECORD-수정칸보이는글과 다름, CC 판단 뒤 |
 | 8 | RC8-05 폰 앱 문서 파일 휴지통 | #4196 | `files-phone-app-trash.spec.mjs`에 문서 파일 경우 — 요청 #4196을 고치는 PR이 함께 |

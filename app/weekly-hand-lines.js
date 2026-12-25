@@ -16,6 +16,7 @@ import {TIME_HINT} from './time-input.js';
 import {rowMore, partAdd} from './row-more.js';
 import {watchLeave} from './leave-save.js';
 import {waitHtml} from './wait-state.js';
+import {autoLink} from './video-embed.mjs'; // 이슈 4956 ④: 표 속 주소도 누르면 열린다(칸·줄 누름은 링크를 비켜 간다)
 import {notify} from './small-notice.js'; // WEEKLY-주간정리다듬기 ⑤: 더했어요·삭제했어요·수정했어요는 화면 아래 5초 알림 하나(표 아래에 쌓지 않음)
 
 const TEXT = Object.freeze({
@@ -91,7 +92,7 @@ export function paintHandLines(slot, {part, model, start, rt = window.KPTURuntim
   const say = el('p', 'journal-line-status', ui.status || ''); say.dataset.journalHandStatus = part; say.setAttribute('role', 'status'); say.setAttribute('aria-live', 'polite');
   if (ui.error) say.classList.add('journal-failed');
   if (spot && ui.editing) spot.append(say); else parts.push(say); // 알림 한 줄은 고치는 상자 바로 아래
-  slot.replaceChildren(...parts);
+  slot.replaceChildren(...parts); autoLink(slot);
   fitAll(slot); if (spot) fitAll(spot); // UI-줄입력늘어나기
   // 5. 주요 일정 표 줄의 ⋯ 는 자리 밖(같은 묶음 안 표)에 있어 묶음에서 받는다.
   box.onclick = onClick; box.oninput = onInput; box.onkeydown = onKey;
