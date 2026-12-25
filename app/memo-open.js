@@ -8,6 +8,7 @@ import {requestNewsOpen, takeNewsOpen} from './news-request.mjs';
 import {requestLibraryDocument} from './basket-library-send.js';
 import {noteExists} from './memo-store.js';
 import {notify} from './small-notice.js';
+import {orgOpener, projectOpener} from './place-open.js';
 import {openNote, openOnScreen} from './source-open.js';
 
 export {requestMemoReveal, takeMemoReveal, pendingMemoTarget} from './memo-reveal.js';
@@ -63,8 +64,8 @@ const OPENERS = {
     const r = Array.isArray(rows) && rows[0]?.id === o.id ? rows[0] : null;
     if (!r || (!r.organization_id && !r.project_id)) return gone(o);
     const ok = r.organization_id
-      ? await window.KPTURouter?.openFrom?.('team', async () => { if (!window.KPTUWorkplace?.open) await window.KPTUWorkplace?.load?.(); return window.KPTUWorkplace?.open?.(r.organization_id); }, {back: o.back})
-      : await window.KPTURouter?.openFrom?.('projects', async () => window.KPTUProjects?.open?.(r.project_id), {back: o.back});
+      ? await window.KPTURouter?.openFrom?.('team', orgOpener(r.organization_id), {back: o.back})
+      : await window.KPTURouter?.openFrom?.('projects', projectOpener(r.project_id), {back: o.back});
     return ok === false ? gone(o) : ok;
   },
   // 텔레그램 소식: 그 방·날을 열고 그 소식 원문을 펼친다(원문 아래 메모 칸). 운영자 기능 검사·소유자 RLS는 그 화면 길 그대로.

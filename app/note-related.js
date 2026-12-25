@@ -48,7 +48,9 @@ export function paintRelated(host, note, notes, {tagsOf, folderOf, hidden = () =
   let state = {ready: false, set: new Set()}, docs = [];
   const skipped = (k, id) => linked(k, id) || state.set.has(hideKey(note.id, k, id));
   // focusAt: ✕로 뺀 뒤 키보드 초점을 둘 줄 차례(그 자리의 다음 줄 ✕, 없으면 '관련' 머리).
-  const draw = (focusAt = -1) => {
+  // 다 그린 뒤 알린다: 연결 줄의 [비슷한 것 찾기](link-similar.js)가 여기 보이는 기록을 자기 칸에서 뺀다.
+  const draw = (focusAt = -1) => { paintNow(focusAt); if (isCurrent()) window.dispatchEvent(new CustomEvent('kptu:note-related-drawn')); };
+  const paintNow = (focusAt = -1) => {
     if (!isCurrent()) return;
     const rows = locked ? [] : relatedNotes(note, notes, {tagsOf, folderOf, hidden, titleOf, skip: id => skipped('note', id)});
     const all = [...rows.map(r => ({...r, kind: 'note'})), ...docs.filter(d => !skipped('document', d.id)).map(d => ({...d, kind: 'document'}))];
@@ -67,7 +69,7 @@ export function paintRelated(host, note, notes, {tagsOf, folderOf, hidden = () =
     }
     if (!all.length) { host.replaceChildren(...parts); host.hidden = false; return; }
     const box = el('details', 'note-rel'); box.open = !folded[kind];
-    box.addEventListener('toggle', () => { folded[kind] = !box.open; });
+    box.addEventListener('toggle', () => { folded[kind] = !box.open; window.dispatchEvent(new CustomEvent('kptu:note-related-drawn')); });
     const sum = el('summary', 'note-rel-sum'); sum.append(el('span', 'note-rel-title', '관련'), el('span', 'note-rel-count', String(all.length))); sum.insertAdjacentHTML('beforeend', chevHtml(false));
     const list = el('ul', 'note-rel-list');
     for (const r of all) {
