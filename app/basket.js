@@ -1,3 +1,4 @@
+import {MENU_WORDS} from './menu-words.mjs';
 import {waitInlineHtml} from './wait-state.js';
 import {createEditBack} from './edit-back.js';
 import {holdToast as kptuHoldToast,askConfirm} from './small-notice.js'; // UI-작은알림자리: #toast도 위쪽·2초·올려 두면 멈춤(시계 하나)
@@ -885,7 +886,7 @@ function fileRow(file){
   const inLibrary=['created','exists'].includes(sent?.kind),meta=[fileSize(file.size_bytes),inLibrary?'업무 자료에 있음 ✓':sent?.kind==='unknown'?'업무 자료에서 확인해 주세요':''].filter(Boolean).join(' · ');
   const link=(icon,label)=>`${LINK_ICONS[icon]}<span>${label}</span>`;
   const open=url?`<a class="basket-file-link" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${esc(name)} Drive에서 열기">${link('drive','Drive에서 열기')}</a>`:'<span class="basket-file-link-off">링크를 확인할 수 없어요.</span>';
-  const save=driveDownloadUrl(id)?`<button type="button" class="basket-file-link" data-basket-file-download="${esc(id)}" aria-label="${esc(name)} 내려받기">${link('download','내려받기')}</button>`:'';
+  const save=driveDownloadUrl(id)?`<button type="button" class="basket-file-link" data-basket-file-download="${esc(id)}" aria-label="${esc(name)} ${MENU_WORDS.download}">${link('download',MENU_WORDS.download)}</button>`:'';
   const sending=sent?.kind==='sending';
   const library=!id?'':inLibrary?(doc?`<a class="basket-file-link" href="${esc(libraryHref)}" data-basket-library-open="${esc(doc)}" aria-label="${esc(name)} 업무 자료에서 보기">${link('library','업무 자료에서 보기')}</a>`:'')
     :sent?.kind==='unknown'||!fullApp(rt)?'':`<button type="button" class="basket-file-link" data-basket-library-send="${esc(id)}" aria-label="${esc(name)} ${sending?'보내는 중…':'업무 자료로 보내기'}"${sending?' disabled':''}>${link('library',sending?'보내는 중…':'업무 자료로 보내기')}</button>`;

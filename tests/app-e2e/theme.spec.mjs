@@ -266,7 +266,7 @@ for(const width of [390,1440])test('D-3c shell owns account and orders its actio
  await expect(nav.locator(':scope > [data-theme-open], :scope > [data-kptu-logout]')).toHaveCount(0);
  await account.click();
  const panel=page.locator(width<=760?'#mobileMenu':'#sidebarAccountPanel');await expect(panel).toBeVisible();
- expect(await panel.locator(width<=760?'#mobileAccountGroup button':'button').allTextContents()).toEqual(['내 프로필','설정','업데이트','잠금','앱 내려받기']); // UIU3: 설정 줄은 설정 화면으로 · MENU-폰막대②: PC·폰 같은 줄, 로그아웃은 내 프로필
+ expect(await panel.locator(width<=760?'#mobileAccountGroup button':'button').allTextContents()).toEqual(['내 프로필','설정','업데이트','잠금','앱 다운로드']); // UIU3: 설정 줄은 설정 화면으로 · MENU-폰막대②: PC·폰 같은 줄, 로그아웃은 내 프로필
  await page.keyboard.press('Escape');await expect(panel).toBeHidden();await expect(account).toBeFocused();
  await account.click();await page.goBack();await expect(panel).toBeHidden();
 });

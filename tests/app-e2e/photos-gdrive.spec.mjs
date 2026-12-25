@@ -550,7 +550,7 @@ test.describe('우클릭 [다운로드] 구글 드라이브', () => {
 });
 for (const bridge of [true, false]) test.describe(`우클릭 [다운로드] 폰 앱 화면, 저장 다리 ${bridge ? '있음' : '없음'}`, () => {
   test.use({ viewport: { width: 1280, height: 900 }, userAgent: 'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Chrome/141.0 Safari/537.36 KPTUAndroid/0.5.0' });
-  test(bridge ? '사진첩에 저장하고 그렇게 말한다' : 'blob 내려받기를 하지 않고 못 한다고 말한다', async ({ page }) => {
+  test(bridge ? '사진첩에 저장하고 그렇게 말한다' : 'blob 다운로드를 하지 않고 못 한다고 말한다', async ({ page }) => {
     await page.addInitScript(on => {
       const listeners = []; window.__saved = [];
       const say = data => setTimeout(() => listeners.forEach(fn => fn({ data })), 0);

@@ -42,7 +42,7 @@ for (const [label, width, height, touch] of [['폰 412', 412, 860, true], ['PC 1
       await expect(page.locator('#shareMenu')).toBeVisible();
       await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }
-    await expect(page.locator('#shareMenu [data-share-act]').last()).toHaveText('삭제'); // 사진 메뉴 하나(복사·내려받기·삭제), 맨 아래
+    await expect(page.locator('#shareMenu [data-share-act]').last()).toHaveText('삭제'); // 사진 메뉴 하나(복사·다운로드·삭제), 맨 아래
     expect(await dangerLook(page.locator('#shareMenu [data-share-act="delete"]'))).toEqual({ red: true, line: true }); // RC1-06
     await expect(page.locator('#shareMenu [data-share-act="copy"]')).toHaveCount(1);
     await page.waitForTimeout(900); // 손가락을 뗄 때 따라오는 클릭을 삼키는 시간(0.8초)이 지난 뒤 누른다

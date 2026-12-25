@@ -81,8 +81,8 @@ test('S52-44 ⑤ 여러 개 골랐을 때만 첫 묶음 끝에 [여러 개 받�
   assert.equal(ids({}).includes('zip'), false);
   const list = ids({zip: true, copyPath: true});
   assert.ok(list.indexOf('zip') > list.indexOf('path') && list.indexOf('zip') < list.indexOf('star'), list.join(','));
-  assert.equal(treeMenuItems(file, {zip: true}).find(it => it.id === 'zip').label, '여러 개 내려받기');
-  assert.match(rowMenuHtml({items: [{id: 'zip', label: '여러 개 내려받기'}]}), /row-menu-ico/);
+  assert.equal(treeMenuItems(file, {zip: true}).find(it => it.id === 'zip').label, '여러 개 다운로드');
+  assert.match(rowMenuHtml({items: [{id: 'zip', label: '여러 개 다운로드'}]}), /row-menu-ico/);
 });
 
 test('S53-10 FILES-이폰지우기 덧붙임: 모든 저장소·파일·폴더 ⋯에 [휴지통]이 맨 아래 같은 자리, 못 지우면 흐리게(off) — 이유는 화면이', () => {
@@ -155,7 +155,7 @@ test('detail: 클라우드 파일 [열기] 다음 [새 창에서 열기][받기]
   assert.deepEqual(ids({source: 'pc', is_folder: false, parent_id: 'C:\\'}, {detail: true}), ['open', 'pcopen', 'reveal', 'trash']);
   assert.deepEqual(ids({source: 'od', is_folder: true}, {detail: true, share: true}), ids({source: 'od', is_folder: true}, {}));
   const labels = treeMenuItems(od, {detail: true, share: true}).map(x => x.label);
-  assert.deepEqual(labels.slice(0, 4), ['열기', '새 창에서 열기', '내려받기', '공유']);
+  assert.deepEqual(labels.slice(0, 4), ['열기', '새 창에서 열기', '다운로드', '공유']);
   assert.deepEqual(treeMenuItems({source: 'pc', is_folder: false, parent_id: 'C:\\'}, {detail: true}).map(x => x.label).slice(0, 3), ['열기', '이 PC에서 열기', '탐색기에서 위치']);
 });
 

@@ -135,7 +135,7 @@ for(const width of [1280,1440])test(`PC ${width}: 3단 — 왼쪽 회의 종류 
   expect(errors).toEqual([]);
 });
 
-test('PC 오른쪽 결과: 후속 할 일(읽기)·프로젝트·회의자료 내려받기, 결과 창에서 수정한 내용이 오른쪽에 반영',async({page})=>{
+test('PC 오른쪽 결과: 후속 할 일(읽기)·프로젝트·회의자료 다운로드, 결과 창에서 수정한 내용이 오른쪽에 반영',async({page})=>{
   const s=columnState();
   s.spaces.push({id:'project-meet',workspace_id:s.workspace.id,name:'가상 프로젝트',status:'active',parent_id:null,sort_order:99,owner_id:s.user.id});
   Object.assign(s.meetings.find(m=>m.id==='labor-2'),{project_id:'project-meet'});
@@ -392,7 +392,7 @@ async function checkFileMenu(page,s,rows,width){
   await view.waitForURL('https://drive.google.com/file/d/drive-labor-pdf/view');await view.close();expect(s.downloads).toEqual([]);
   // ⋯를 누르면 메뉴만 열리고 내려받기는 시작하지 않는다.
   await summary.click();await expect(more).toHaveAttribute('open','');
-  const items=more.locator('.file-line-more-panel button');await expect(items).toHaveText(['열기','내려받기','이름 바꾸기','빼기','삭제']); // FILE-이름고치기연필먹통: 줄에 ✎ 없이 ⋯ 안 [이름 수정](파일 번호가 있는 자료)
+  const items=more.locator('.file-line-more-panel button');await expect(items).toHaveText(['열기','다운로드','이름 바꾸기','빼기','삭제']); // FILE-이름고치기연필먹통: 줄에 ✎ 없이 ⋯ 안 [이름 수정](파일 번호가 있는 자료)
   for(const b of await items.all()){const r=await b.boundingBox();expect(r.height).toBeGreaterThanOrEqual(44);expect(r.x+r.width).toBeLessThanOrEqual(width+1)}
   expect(s.downloads).toEqual([]);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
@@ -405,7 +405,7 @@ async function checkFileMenu(page,s,rows,width){
   await expect.poll(()=>s.downloads.at(-1)?.document_id).toBe('labor-hwp');
 }
 
-test('PC 1280 오른쪽 결과 칸: 사업 보고 자료 줄 ⋯ [Drive에서 열기]·[내려받기], 줄 누르기는 그대로',async({page})=>{
+test('PC 1280 오른쪽 결과 칸: 사업 보고 자료 줄 ⋯ [Drive에서 열기]·[다운로드], 줄 누르기는 그대로',async({page})=>{
   const s=fileState();await open(page,s,1280);
   // 옛 자료(파일 번호·주소 없음)는 열기·내려받기 없이 ⋯ 안에 [빼기]·[삭제]만(FILE-첨부삭제 결정 3: 예전 줄 끝 × 자리).
   await selectMeetingRound(page,'rail-6');await expect(result(page).locator('#mrdMaterials .mrd-file-row')).toHaveCount(2);await expect(result(page).locator('.file-line-x')).toHaveCount(0);
@@ -415,7 +415,7 @@ test('PC 1280 오른쪽 결과 칸: 사업 보고 자료 줄 ⋯ [Drive에서 �
   await checkFileMenu(page,s,result(page).locator('#mrdMaterials .mrd-file-row'),1280);
 });
 
-for(const width of [390,1280])test(`사업 보고 결과 창 ${width}: 자료 줄 ⋯ [Drive에서 열기]·[내려받기], ×·줄 누르기는 그대로`,async({page})=>{
+for(const width of [390,1280])test(`사업 보고 결과 창 ${width}: 자료 줄 ⋯ [Drive에서 열기]·[다운로드], ×·줄 누르기는 그대로`,async({page})=>{
   const s=fileState();await open(page,s,width);
   await openMeetingResult(page,'labor-2');
   const rows=page.locator('#mrdMaterials .mrd-file-row'),row=rows.filter({hasText:'가상 안건지.hwp'});

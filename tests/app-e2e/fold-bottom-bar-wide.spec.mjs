@@ -17,7 +17,7 @@ const sheetShape=page=>page.locator('#mobileMenu .mobile-menu-panel').evaluate(p
   const shown=el=>!!el&&el.getClientRects().length>0;
   return {
     nav:shown(panel.querySelector('nav')),sep:shown(panel.querySelector('.mobile-menu-sep')),
-    rows:[...panel.querySelectorAll('.account-action')].filter(shown).map(el=>(el.querySelector('.account-action-name')||el).textContent.trim()).filter(n=>!/앱 설치|내려받기/.test(n)),
+    rows:[...panel.querySelectorAll('.account-action')].filter(shown).map(el=>(el.querySelector('.account-action-name')||el).textContent.trim()).filter(n=>!/앱 설치|다운로드/.test(n)),
     logout:panel.querySelectorAll('[data-kptu-logout]').length,
   };
 });

@@ -71,10 +71,10 @@ function opsRows(a){return [UPDATES_LOG_ENTRY?a.updates:null].filter(Boolean)}
 function appDownloadRow(){
   if(!showDownloadEntry({ua:navigator.userAgent||'',standalone:isStandalone()}))return null;
   const row=document.createElement('button');row.type='button';row.className='account-action';row.dataset.appDownload='';row.setAttribute('aria-haspopup','dialog');
-  row.innerHTML='<span class="account-action-name">앱 내려받기</span>';
+  row.innerHTML='<span class="account-action-name">앱 다운로드</span>';
   row.addEventListener('click',()=>{
     const trigger=menuQuery.matches?menuButton():(row.closest('.account-panel')&&accounts.find(a=>a.panel.contains(row))?.trigger)||row;
-    closeAccount(()=>{void guideStyles().then(()=>import('./app-download-guide.js')).then(m=>m.openAppGuide(trigger)).catch(()=>kptuNotify('앱 내려받기 안내를 열지 못했어요',{record:false,ms:4000}))});
+    closeAccount(()=>{void guideStyles().then(()=>import('./app-download-guide.js')).then(m=>m.openAppGuide(trigger)).catch(()=>kptuNotify('앱 다운로드 안내를 열지 못했어요',{record:false,ms:4000}))});
   });
   return row;
 }

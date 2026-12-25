@@ -103,14 +103,14 @@ test('오른쪽 칸은 자리만: 고른 건의 번호가 붙고, 읽기용 본�
   assert.doesNotMatch(src,/export function (resultHtml|tasksHtml|resultText)\b/);
 });
 
-// FILE-사업보고⋯(2026-10-24 명진 결정): 사업 보고 자료 줄에도 담당조직·프로젝트 자료 줄과 같은 ⋯([Drive에서 열기]·[내려받기], file-actions.js).
+// FILE-사업보고⋯(2026-10-24 명진 결정): 사업 보고 자료 줄에도 담당조직·프로젝트 자료 줄과 같은 ⋯([Drive에서 열기]·[다운로드], file-actions.js).
 test('사업 보고 자료 줄 ⋯: 자료실 자료면 두 항목, 줄 누르기 버튼은 그대로, 열 길이 없으면 ⋯ 없음',()=>{
   const fileLine=({name,cls,end})=>`<div class="file-line ${cls}">${name}${end}</div>`;
   const doc={id:'d1',title:'가상 안건지',file_name:'가상 <안건지>.hwp',mime_type:'application/x-hwp',file_id:'drive-d1',drive_url:'https://drive.google.com/file/d/drive-d1/view'};
   assert.deepEqual(meetingFileFile(doc),{name:'가상 <안건지>.hwp',mime:'application/x-hwp',documentId:'d1',driveId:'drive-d1',driveUrl:'https://drive.google.com/file/d/drive-d1/view'});
   const html=fileMoreHtml(doc);
   assert.match(html,/<details class="file-line-more"><summary class="icon-btn" aria-label="파일 메뉴: 가상 &lt;안건지&gt;.hwp"><span class="more-dots" aria-hidden="true">⋯<\/span><\/summary>/);
-  assert.match(html,/data-fa-menu="open"[^>]*>열기<\/button><button[^>]*data-fa-menu="download"[^>]*>내려받기<\/button>/);
+  assert.match(html,/data-fa-menu="open"[^>]*>열기<\/button><button[^>]*data-fa-menu="download"[^>]*>다운로드<\/button>/);
   assert.match(html,/data-fa-doc="d1"/);assert.match(html,/data-fa-id="drive-d1"/);
   // 파일 번호·주소가 없는 옛 행은 열 길도 내려받을 길도 없으니 ⋯를 그리지 않는다.
   assert.equal(fileMoreHtml({id:'d2',title:'주소 없는 자료'}),'');

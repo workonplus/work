@@ -60,7 +60,7 @@ for(const width of [412,1280])test(`보고 자료 ⋯ [이름 수정]: ✎ 없�
   await expect(page.locator('#mrdMaterials .fr-edit')).toHaveCount(0); // 줄에 ✎ 따로 없음
   await rowMore(page,'doc-0').click();
   const panel=page.locator('#mrdMaterials [data-mrd-doc-row="doc-0"] .file-line-more-panel');
-  await expect(panel.getByRole('button')).toHaveText(['열기','내려받기','이름 바꾸기','빼기','삭제']);
+  await expect(panel.getByRole('button')).toHaveText(['열기','다운로드','이름 바꾸기','빼기','삭제']);
   expect(await noOverflow(page)).toBeLessThanOrEqual(1);
   if(process.env.CAPTURE_DIR)await page.screenshot({path:`${process.env.CAPTURE_DIR}/rename-menu-${width}.png`});
   await panel.getByRole('button',{name:/이름 바꾸기/}).click();

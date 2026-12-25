@@ -3,6 +3,7 @@
 // 일기에 넣기 = 찍은 날 일기(diary-send.js). SHARE-노트로(2026-11-28 사용자 결정): '업데이트로 보내기'(잊지 말기로 보냄)는 모든 사진 메뉴에서 없앴다.
 // DOM 없이 읽히는 순수 모듈(시험이 그대로 읽는다). 화면 그리기는 share-menu.js·photos.js·photo-strip.js가 한다.
 import {word} from './brand/brand.mjs';
+import {MENU_WORDS} from './menu-words.mjs';
 
 export const PHOTO_ACT_TEXT = Object.freeze({
   select: '선택',
@@ -12,14 +13,14 @@ export const PHOTO_ACT_TEXT = Object.freeze({
   copy: '사진 복사',
   diary: '하루 기록으로',
   plant: '식물에 넣기', // PLANTPICK(요청 4187): 고른 사진을 생활 › 식물 한 그루에(photo-plant.js)
-  // 사진 메뉴의 내려받기 글자는 '다운로드'(2026-12-25 사용자 결정 — 업무 자료·문서는 MENU_WORDS '내려받기' 그대로). original = 정보 칸의 원본 받는 단추·링크.
-  download: '다운로드',
-  original: '원본 다운로드',
+  // original = 정보 칸의 원본 받는 단추·링크.
+  download: MENU_WORDS.download,
+  original: `원본 ${MENU_WORDS.download}`,
   native: '다른 앱으로 공유…',
   // PHOTO-정보수정버튼(S49-18): 사진 정보(찍은 시각·위치) 고치기 — 아래 줄·우클릭 메뉴·크게 보기 모두 이 이름 하나.
   info: '정보 수정',
   // PHOTO-크게보기메뉴통일(S49-23): 고르기 아래 줄과 크게 보기 아래 줄이 같은 버튼 목록(PHOTO_MENUS.selectBar·viewBar)을 이 이름으로 그린다.
-  down: '다운로드',
+  down: MENU_WORDS.download,
   move: '옮기기',
   tag: '앨범',
   untag: '앨범에서 빼기',

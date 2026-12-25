@@ -39,7 +39,7 @@ for(const width of [390,412]){
       expect(bar.top-box.bottom).toBeGreaterThanOrEqual(0);expect(bar.top-box.bottom).toBeLessThanOrEqual(24);
 
       // 설정 링크 묶음(이 기기에서만 붙는 앱 설치·내려받기 줄은 빼고 본다).
-      const shown=(await names(settings.locator('.account-action'))).filter(n=>!/앱 설치|내려받기/.test(n));
+      const shown=(await names(settings.locator('.account-action'))).filter(n=>!/앱 설치|다운로드/.test(n));
       // NAV-프로필안수집: 운영자(통화·텔레그램 기능)도 [통화]·[텔레그램 소식] 칩이 없다 — 내 프로필 화면 안 줄로만 있다.
       expect(shown).toEqual(SETTINGS);
       // 운영 줄: 비어 있다(운영자 줄 가입자 현황·받은 의견은 설정 화면 [운영자] 묶음, UPDATE-기록숨김: 업데이트 기록 줄은 뺐다, 로그아웃은 내 프로필).

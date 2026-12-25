@@ -57,11 +57,11 @@ test('PC 1280: 상세 칸에 동작 단추 없음 · 줄 우클릭으로 열기�
   await file.click({ button: 'right' });
   await expect(menu(page)).toBeVisible();
   const names = await menu(page).locator('button').allTextContents();
-  for (const n of ['열기', '새 창에서 열기', '내려받기', '공유', '업무 자료로 보내기', '복사', '폴더로 옮기기…', '이름 바꾸기', '별표', '삭제']) expect(names, n).toContain(n);
-  expect(names.slice(0, 5)).toEqual(['선택', '열기', '새 창에서 열기', '내려받기', '공유']);
+  for (const n of ['열기', '새 창에서 열기', '다운로드', '공유', '업무 자료로 보내기', '복사', '폴더로 옮기기…', '이름 바꾸기', '별표', '삭제']) expect(names, n).toContain(n);
+  expect(names.slice(0, 5)).toEqual(['선택', '열기', '새 창에서 열기', '다운로드', '공유']);
   // [받기] = 내려받기.
   const dl = page.waitForEvent('download');
-  await menu(page).getByRole('button', { name: '내려받기', exact: true }).click();
+  await menu(page).getByRole('button', { name: '다운로드', exact: true }).click();
   expect((await dl).url()).toMatch(/^blob:/); // 상세 칸 [받기]와 같은 download 함수(a.download = 파일 이름)
   expect(edgeCalls(server, 'media-url').some(c => c.body.id === 'OD!11')).toBe(true);
   // [공유] = 공유 창에 그 파일.

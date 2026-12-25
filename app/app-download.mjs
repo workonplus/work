@@ -46,7 +46,7 @@ export const PC_SETUP_NAME = 'BasketDropApp-win-Setup.exe';
 // S68-21: 프로그램 자체 이름(basket-pc TrayStatus.Name)과 같은 글자 — 모두에게 같다.
 export const PC_HELPER_NAME = 'WORK ON+ 파일 올리기';
 // PC-내려받기이름(사용자 12/09, PC-설명도우미빼기 '도우미 빼'): 화면 글자 어디에도 '도우미'를 쓰지 않는다. 내려받기 단추·메뉴 글자는 프로그램 이름 + '내려받기' 한 곳('도우미' 없음). 판 번호는 부르는 쪽이 뒤에 붙인다.
-export const PC_BUTTON = `${PC_HELPER_NAME} 내려받기`;
+export const PC_BUTTON = `${PC_HELPER_NAME} 내려받기`; // ui-words-ok 윈도우 프로그램 단추 이름(2026-12-09 사용자 결정) — '다운로드'로 바꾸지 않음
 export const PC_BROWSER_LINE = word("WORK ON+는 크롬·엣지 같은 인터넷 브라우저에서 씁니다. PC에서는 브라우저로 열거나 크롬 '앱 설치'로 바탕화면에 두세요.");
 export const PC_DESC = word('이 프로그램은 WORK ON+ 자체가 아니에요. WORK ON+ [파일]에서 이 PC 폴더를 보고, 클라우드와 파일을 복사·옮기게 돕는 작은 프로그램이에요');
 export const PC_WARN = "처음 실행 때 윈도우 경고가 뜨면 '추가 정보 → 실행'을 눌러 주세요";

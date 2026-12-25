@@ -103,7 +103,7 @@ test('PC 1440: 여러 개 선택한 뒤 ⋯(우클릭) [여러 개 받기] = 파
   await row(page, 'od:OD!10').click({ modifiers: ['Control'] }); // 폴더는 빠진다
   await row(page, 'od:OD!13').click({ button: 'right' });
   const download = page.waitForEvent('download');
-  await page.locator('#rowMenu').getByRole('button', { name: '여러 개 내려받기' }).click();
+  await page.locator('#rowMenu').getByRole('button', { name: '여러 개 다운로드' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^가짜 문서함 \d\d-\d\d\.zip$/);
   const bytes = readFileSync(await file.path());

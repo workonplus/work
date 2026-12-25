@@ -1004,8 +1004,8 @@ for(const width of [390,1440])test(`[주간 정리] 탭: 상집보고 순서(1. 
  await expect(page.locator('#journalRoot [data-journal-weekly-chapter="calendar"] [data-weekly-flow-confirm]')).toHaveCount(0);
  const confirmRow=page.locator('#journalRoot [data-journal-weekly] > [data-weekly-flow-confirm]');
  // WEEKLY-아래칸파일만: 아래 칸은 파일 줄 둘 — 초안 [받기]·수정본 [업로드](수정본 전), 확정·⋯·글로 복사 없음.
- await expect(fileActs(confirmRow)).toHaveText(['내려받기','업로드']);
- await expect(confirmRow.locator('[data-hwpx-draft-get]')).toHaveAccessibleName('주간 보고 초안 한글 파일 내려받기');
+ await expect(fileActs(confirmRow)).toHaveText(['다운로드','업로드']);
+ await expect(confirmRow.locator('[data-hwpx-draft-get]')).toHaveAccessibleName('주간 보고 초안 한글 파일 다운로드');
  await expect(confirmRow.locator('[data-hwpx-confirm],[data-hwpx-copy],details.row-more')).toHaveCount(0);
  // [하루]로 돌아오면 날짜 줄·하루 카드 그대로.
  await openDayHome(page);
@@ -1691,7 +1691,7 @@ test('[주간 정리] 한글 파일: [주간보고 초안 받기](.hwp)·자료�
  expect(hwp.suggestedFilename()).toBe('주간보고_20261012_가상담당.hwp');
  const hwpBytes=readFileSync(await hwp.path());
  expect([...hwpBytes.subarray(0,4)]).toEqual([0xd0,0xcf,0x11,0xe0]);
- await expect(hwpx(page).locator('[data-hwpx-status]')).toHaveText('"주간보고_20261012_가상담당.hwp"을(를) 내려받았어요. 다음 주 바탕으로 업무 자료에도 저장했어요.');
+ await expect(hwpx(page).locator('[data-hwpx-status]')).toHaveText('"주간보고_20261012_가상담당.hwp"을(를) 다운로드했어요. 다음 주 바탕으로 업무 자료에도 저장했어요.');
  await expect.poll(()=>f.sent.library.length).toBe(1);
  expect([f.sent.library[0].file.file,[...f.sent.library[0].file.bytes.subarray(0,4)]]).toEqual(['주간보고_20261012_가상담당.hwp',[0xd0,0xcf,0x11,0xe0]]);
  // 새로고침 전에 '그 주 개인본 = doc-new'가 서버(그 주 행 draft.confirmed)에 닿을 때까지 기다린다. 앱은 안내 글을 먼저 바꾸고
@@ -1830,7 +1830,7 @@ for(const width of [390,1280])test(`[주간 정리] 한글(.hwp)로 못 바꾸�
  expect((await savedReport(got)).report.summary[0].rows[0].progress[0]).toBe('- 지난주 가-1 진행');
  await expect.poll(()=>f.sent.library.length).toBe(1);
  expect(f.sent.library[0].file.file).toBe('주간보고_20261012_가상담당.hwpx');
- await expect(st).toHaveText('"주간보고_20261012_가상담당.hwpx"을(를) 내려받았어요. 다음 주 바탕으로 업무 자료에도 저장했어요. 한글(.hwp)로 바꾸지 못해 .hwpx로 받았어요(변환기를 불러오지 못함).');
+ await expect(st).toHaveText('"주간보고_20261012_가상담당.hwpx"을(를) 다운로드했어요. 다음 주 바탕으로 업무 자료에도 저장했어요. 한글(.hwp)로 바꾸지 못해 .hwpx로 받았어요(변환기를 불러오지 못함).');
  await expect(st).toHaveAttribute('data-kind','error');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  expect(f.errors).toEqual([]);
@@ -2052,7 +2052,7 @@ test('[주간 정리] 다른 주에서 여는 중이던 바탕이 늦게 와도 
  // 돌아온 주에서 [초안 받기]: 그 주 바탕을 다시 연다. 처음 1번 + 돌아온 주 1번 = 2번. 다음 주 열기는 읽기에서 멈춰 있어 보내지 않았다.
  const status=hwpx(page).locator('[data-hwpx-status]');
  await Promise.all([page.waitForEvent('download'),draftGet(page)]);
- await expect(status).toContainText('내려받았어요');
+ await expect(status).toContainText('다운로드했어요');
  await expect.poll(()=>f.sent.open.length).toBe(2);
  const opened=f.sent.open.length,said=await status.textContent();
  // 붙잡아 둔 다음 주 읽기를 이제 보낸다: 멈춘 열기라 바탕을 다시 열지 않고, 상태 줄·칸 줄도 그대로.
@@ -2216,7 +2216,7 @@ for(const width of [412,1280])test(`[주간 정리] 아래 칸: 초안 받기·�
  const f=await hwpxFixture(page,{width});
  await openJournal(page,width);await openWeekly(page);await openDraft(page);
  const bar=page.locator('#journalRoot [data-weekly-confirm-bar]'),shown=fileActs(bar);
- await expect(shown).toHaveText(['내려받기','업로드']);
+ await expect(shown).toHaveText(['다운로드','업로드']);
  await expect(bar.locator('[data-hwpx-final-get]')).toBeHidden();await expect(bar.locator('[data-hwpx-final-swap]')).toBeHidden(); // 흐리게가 아니라 없음
  const row=()=>f.exec.rows.find(r=>r.week_start==='2026-10-05');
  // 한글 파일이 아니면 올리지 않는다.
@@ -2231,7 +2231,7 @@ for(const width of [412,1280])test(`[주간 정리] 아래 칸: 초안 받기·�
  await expect.poll(()=>row().draft.confirmed?.final?.file_name).toBe('주간보고_고친본.hwpx');
  expect(row().draft.confirmed.document_id).toBe('doc-new');
  await expect(hwpx(page).locator('[data-hwpx-status]')).toContainText('"주간보고_고친본.hwpx"을(를) 이번 주 수정본으로 저장했어요. 다음 주 바탕이 돼요.');
- await expect(shown).toHaveText(['내려받기','내려받기','바꾸기']);
+ await expect(shown).toHaveText(['다운로드','다운로드','바꾸기']);
  await expect(bar.locator('[data-weekly-file-sub="final"]')).toHaveText(/^주간보고_고친본\.hwpx · \d+\/\d+ \d+:\d+$/);
  await expect(bar.locator('[data-hwpx-final-pick]')).toBeHidden();
  await expect(bar.locator('[data-hwpx-final-get]')).toHaveAttribute('title',/^주간보고_고친본\.hwpx · \d+\/\d+ \d+:\d+ 업로드$/);
@@ -3984,7 +3984,7 @@ for(const width of [412,1280])test(`WEEKLY-아래칸파일만: 아래 칸 파일
  await stageFixture(page,width,{history:[hist('o1','stage-3','2026-10-07'),hist('o2','stage-10','2026-09-28')]});
  await openJournal(page,width);await openWeekly(page);await openDraft(page);
  const box=hwpx(page),bar=box.locator('[data-weekly-confirm-bar]');
- await expect(fileActs(bar)).toHaveText(['내려받기','업로드']);
+ await expect(fileActs(bar)).toHaveText(['다운로드','업로드']);
  for(const b of await bar.locator('button:visible').all())await expect(b).toHaveClass(/\brow-act\b/); // 공용 ③ 글자 단추(테두리·채움 없음)
  await expect(box.locator('[data-weekly-confirm-tab],[data-hwpx-confirm],[data-hwpx-confirm-state],details.row-more,[data-hwpx-unmatched],[data-hwpx-stage-fix]')).toHaveCount(0);
  // 칸 위 '확인할 것': AI 초안 소식(이 시험의 AI 서버는 바쁨 500)이 있을 때만, 단추 줄 위.
@@ -4102,7 +4102,7 @@ for(const [width,zoom] of [[360,1],[412,1],[412,1.3],[884,1],[1280,1]])test(`WEE
  await openJournal(page,width);await openWeekly(page);await openDraft(page);
  if(zoom>1)await page.evaluate(z=>{document.documentElement.style.zoom=String(z);},zoom);
  const bar=hwpx(page).locator('[data-weekly-confirm-bar]');
- await expect(fileActs(bar)).toHaveText(['내려받기','업로드']);
+ await expect(fileActs(bar)).toHaveText(['다운로드','업로드']);
  const wide=width>760;
  const check=async acts=>{
   const l=await barLook(page);
@@ -4126,7 +4126,7 @@ for(const [width,zoom] of [[360,1],[412,1],[412,1.3],[884,1],[1280,1]])test(`WEE
  await check('before');
  // 수정본을 올린 뒤: 수정본 줄은 [받기][바꾸기], 아래 글은 파일 이름 · 시각.
  await page.locator('[data-hwpx-final-file]').setInputFiles({name:'주간보고_고친본.hwpx',mimeType:'application/hwp+zip',buffer:teamHwpx()});
- await expect(fileActs(bar)).toHaveText(['내려받기','내려받기','바꾸기']);
+ await expect(fileActs(bar)).toHaveText(['다운로드','다운로드','바꾸기']);
  await expect(bar.locator('[data-weekly-file-sub="final"]')).toHaveText(/^주간보고_고친본\.hwpx · /);
  await check('after');
  await expectFilesInFlow(page);

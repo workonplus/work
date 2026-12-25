@@ -12,7 +12,7 @@ const MOVED='[data-theme-open],[data-menu-edit-open],[data-feedback-open],[data-
 const ACCOUNT=['내 프로필','설정','업데이트','잠금'];
 const USER_GROUPS=[['화면',['화면 색','메뉴 수정']],['도움',['의견 보내기','앱 정보']]];
 const OP_GROUPS=[...USER_GROUPS,['운영자',['가입자 현황','받은 의견']]];
-const shownNames=locator=>locator.evaluateAll(list=>list.filter(el=>el.getClientRects().length).map(el=>(el.querySelector('.account-action-name')||el).textContent.trim()).filter(n=>!/앱 설치|내려받기|PC 도우미|파일 올리기/.test(n)));
+const shownNames=locator=>locator.evaluateAll(list=>list.filter(el=>el.getClientRects().length).map(el=>(el.querySelector('.account-action-name')||el).textContent.trim()).filter(n=>!/앱 설치|다운로드|PC 도우미|파일 올리기/.test(n)));
 // 화면에 보이는 묶음 제목과 줄 이름(묶음마다).
 const groupsOf=page=>page.locator('#settingsView [data-st-root]').evaluate(root=>[...root.querySelectorAll('.sl-group')].map(g=>[
   (g.previousElementSibling?.classList.contains('sl-group-title')?g.previousElementSibling.textContent:g.querySelector('.sl-group-title')?.textContent||'').trim(),

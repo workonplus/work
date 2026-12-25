@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {clickKind, driveOpenUrl, driveDownloadUrl, canDownload, canOpenInDrive, menuItemsHtml, fileAttrs, pressFile, downloadFile, openInDrive} from '../app/file-actions.js';
 
-// FILE-누르면동작: 파일 종류별 누르기 규칙과 두 내려받기 길.
+// FILE-누르면동작: 파일 종류별 누르기 규칙과 두 다운로드 길.
 function fakeDom() {
   const clicked = [];
   globalThis.document = {createElement: () => { const a = {click() { clicked.push({href: a.href, target: a.target, rel: a.rel}); }, remove() {}}; return a; }, body: {append() {}}};
@@ -18,7 +18,7 @@ test('clickKind: PDF·HWP·사진·그 밖', () => {
     assert.equal(clickKind({name, mime}), kind, `${name}|${mime}`);
 });
 
-test('주소: Drive 보기·내려받기, 잘못된 번호·주소는 거절', () => {
+test('주소: Drive 보기·다운로드, 잘못된 번호·주소는 거절', () => {
   assert.equal(driveOpenUrl({driveUrl: 'https://drive.google.com/file/d/q/view?usp=drivesdk', driveId: 'z'}), 'https://drive.google.com/file/d/q/view?usp=drivesdk');
   assert.equal(driveOpenUrl({driveUrl: 'javascript:alert(1)', driveId: 'abc_-1'}), 'https://drive.google.com/file/d/abc_-1/view');
   assert.equal(driveOpenUrl({driveUrl: '', driveId: 'a/b'}), '');
@@ -28,7 +28,7 @@ test('주소: Drive 보기·내려받기, 잘못된 번호·주소는 거절', (
   assert.equal(canOpenInDrive({driveId: 'x'}), true); assert.equal(canOpenInDrive({}), false);
 });
 
-test('pressFile: PDF·사진(보기 없음)은 Drive 보기 새 탭, HWP·그 밖은 내려받기, 사진은 크게 보기', async () => {
+test('pressFile: PDF·사진(보기 없음)은 Drive 보기 새 탭, HWP·그 밖은 다운로드, 사진은 크게 보기', async () => {
   const clicked = fakeDom(), calls = [];
   const api = async (path, o) => { calls.push({path, o}); return {url: 'https://x.test/dl?t=1'}; };
   assert.equal(await pressFile({name: 'a.pdf', driveId: 'p1'}, {api}), 'pdf');
@@ -48,18 +48,18 @@ test('pressFile: PDF·사진(보기 없음)은 Drive 보기 새 탭, HWP·그 �
   assert.equal(clicked.pop().href, 'https://example.org/a');
 });
 
-test('내려받기 실패는 onError로 알리고, 길이 없으면 거절', async () => {
+test('다운로드 실패는 onError로 알리고, 길이 없으면 거절', async () => {
   fakeDom(); const errors = [];
   assert.equal(await downloadFile({documentId: 'd'}, {api: async () => { throw new Error('권한 없음'); }, onError: m => errors.push(m)}), false);
   assert.equal(await downloadFile({documentId: 'd'}, {api: async () => ({}), onError: m => errors.push(m)}), false);
   assert.equal(await downloadFile({}, {onError: m => errors.push(m)}), false);
   assert.equal(openInDrive({}, {onError: m => errors.push(m)}), false);
-  assert.deepEqual(errors, ['권한 없음', '다운로드 주소를 받지 못했어요.', '내려받을 수 있는 파일 링크가 없어요.', '열 수 있는 파일 링크가 없어요.']);
+  assert.deepEqual(errors, ['권한 없음', '다운로드 주소를 받지 못했어요.', '다운로드할 수 있는 파일 링크가 없어요.', '열 수 있는 파일 링크가 없어요.']);
 });
 
 test('⋯ 메뉴 항목과 줄 속성: 어느 파일이든 두 항목, 이름은 escape', () => {
   const file = {name: '<a>"x".hwp', driveId: 'i1', documentId: 'doc'};
-  assert.equal(menuItemsHtml(file), '<button type="button" data-file-menu="open">열기</button><button type="button" data-file-menu="download">내려받기</button>');
+  assert.equal(menuItemsHtml(file), '<button type="button" data-file-menu="open">열기</button><button type="button" data-file-menu="download">다운로드</button>');
   assert.match(menuItemsHtml(file, {attr: 'data-fa-menu', attrs: fileAttrs(file)}), /data-fa-menu="open" data-fa-name="&lt;a&gt;&quot;x&quot;\.hwp"/);
   assert.equal(menuItemsHtml({}), '');
   assert.match(fileAttrs(file, {press: true}), / data-fa-press$/);
@@ -96,15 +96,15 @@ test('사진 판정은 자료실 그림 판정(fileKindOf) 하나를 따른다: 
 });
 
 // V91-MU1 ②(2026-12-08 사용자 결정, 조사 docs/qa/menu-audit-20261208.md 가-3): 파일 줄 ⋯ 한 표 — 어느 화면이든 같은 순서·같은 글자, 화면은 있는 칸만 켠다.
-test('파일 줄 ⋯ 한 표: [열기(사진은 크게 보기)] · [내려받기] · [이름 바꾸기] · (곁 항목) — [빼기] · [삭제]', async () => {
+test('파일 줄 ⋯ 한 표: [열기(사진은 크게 보기)] · [다운로드] · [이름 바꾸기] · (곁 항목) — [빼기] · [삭제]', async () => {
   const {fileRowItems, FILE_ROW_ORDER, FILE_ROW_LABEL} = await import('../app/file-actions.js');
   const {menuRuleIssues} = await import('../app/menu-words.mjs');
   assert.deepEqual(FILE_ROW_ORDER, ['open', 'download', 'rename', 'side', 'remove', 'delete']);
   const all = fileRowItems({open: true, download: true, rename: true, side: [{key: 'swap', label: '교체'}], remove: true, delete: true});
-  assert.deepEqual(all.map(x => x.label), ['열기', '내려받기', '이름 바꾸기', '교체', '빼기', '삭제']);
+  assert.deepEqual(all.map(x => x.label), ['열기', '다운로드', '이름 바꾸기', '교체', '빼기', '삭제']);
   assert.equal(all.find(x => x.key === 'remove').sep, true, '빼기 묶음 앞 가는 선');
   assert.equal(all.find(x => x.key === 'delete').danger, true);
-  assert.deepEqual(fileRowItems({view: true, open: true, download: true}).map(x => x.label), ['크게 보기', '내려받기'], '사진 줄은 열기 자리가 [크게 보기]');
+  assert.deepEqual(fileRowItems({view: true, open: true, download: true}).map(x => x.label), ['크게 보기', '다운로드'], '사진 줄은 열기 자리가 [크게 보기]');
   // 켜는 순서와 무관하게 같은 차례(화면이 넘기는 순서가 달라도)
   assert.deepEqual(fileRowItems({delete: true, rename: true, open: true}).map(x => x.key), ['open', 'rename', 'delete']);
   assert.deepEqual(fileRowItems({}), []);
@@ -113,7 +113,7 @@ test('파일 줄 ⋯ 한 표: [열기(사진은 크게 보기)] · [내려받기
   // HTML: 화면의 [빼기]·[삭제]·곁 항목도 표 순서대로, 삭제는 그 칸의 빨강 class, 선은 그 칸이 준 모양만
   const file = {name: 'a.pdf', driveId: 'i1'};
   const html = menuItemsHtml(file, {attr: 'data-fa-menu', rename: 'data-fr-menu-edit', side: [['data-x-info="1"', '정보 수정…']], remove: 'data-x-out="1"', del: 'data-x-del="1"', removeAria: 'a.pdf 빼기', dangerCls: 'danger', sepHtml: '<hr>'});
-  assert.deepEqual([...html.matchAll(/>([^<>]+)<\/button>/g)].map(m => m[1]), ['열기', '내려받기', '이름 바꾸기', '정보 수정…', '빼기', '삭제']);
+  assert.deepEqual([...html.matchAll(/>([^<>]+)<\/button>/g)].map(m => m[1]), ['열기', '다운로드', '이름 바꾸기', '정보 수정…', '빼기', '삭제']);
   assert.match(html, /정보 수정…<\/button><hr><button type="button" data-x-out="1" aria-label="a\.pdf 빼기">빼기<\/button><button type="button" class="danger" data-x-del="1">삭제<\/button>$/);
 });
 
@@ -129,6 +129,6 @@ test('파일 줄 ⋯ 전수: 화면 파일은 [빼기]·[삭제]·[이름 바꾸
   for (const f of ['app/event-files.js', 'app/task-files.js']) {
     const src = read(f);
     assert.match(src, /fileRowItems\(/, f);
-    assert.doesNotMatch(src, /\{text: '(?:이름 바꾸기|Drive에서 열기|내려받기|빼기|삭제)'/, f);
+    assert.doesNotMatch(src, /\{text: '(?:이름 바꾸기|Drive에서 열기|다운로드|빼기|삭제)'/, f);
   }
 });

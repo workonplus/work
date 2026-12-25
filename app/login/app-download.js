@@ -16,7 +16,7 @@ if (box && link && hint && first.kind !== 'app') {
   if (first.kind === 'other') link.remove();
   else {
     link.href = first.url;
-    void loadPhoneAppInfo().then(info => { const plan = downloadPlan({ua, info}); link.href = plan.url; if (plan.version) link.textContent = `안드로이드 앱 내려받기 (${plan.version})`; });
+    void loadPhoneAppInfo().then(info => { const plan = downloadPlan({ua, info}); link.href = plan.url; if (plan.version) link.textContent = `안드로이드 앱 다운로드 (${plan.version})`; });
   }
   box.hidden = false;
 }
