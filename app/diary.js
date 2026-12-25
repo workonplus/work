@@ -129,6 +129,31 @@ function habitLine(day) {
   if (!h || habitMonth.key !== `${owner}|${monthOf(day)}`) return '';
   return h.m.steadyLine(h.m.steadyItems(h.tracks, h.checks, h.entries, day, todayKey()));
 }
+// MIND-한장(docs/design/approved/mind-onepage.md): 그날 적은 마음을 글 아래에 짧은 줄로 보인다('이날 마음'). 원본은 마음챙김 하나 — 그날 것만 읽어 그리고 하루 기록 글에는 쓰지 않는다.
+// 전체 기능 작업공간([그날 줄] 탭과 같은 조건)에서만 읽는 모듈(mind-day.js)을 받는다. 적은 것이 없으면 제목도 자리도 없다. 잠금 판정은 mind-day.js.
+// 아직 받지 못한 날은 아래 단추 줄을 잠깐 비워 두었다가 함께 보인다(단추가 밀려 내려가지 않게). MIND_WAIT_MS를 넘기면 줄 없이 보이고, 뒤늦은 답은 다음에 그릴 때 쓴다.
+const MIND_WAIT_MS = 4000;
+let mindDay = null, mindShown = []; // 읽는 모듈(처음 쓸 때 받음), 지금 보이는 줄
+const mindMod = () => import('./mind-day.js').then(m => (mindDay = m));
+const mindSlotHtml = () => (linesAllowed() ? '<div class="diary-mind" data-diary-mind></div>' : '');
+function drawMind(slot, lines) {
+  const html = !lines.length ? '' : `<h4 class="diary-mind-head">이날 마음</h4><ul class="diary-mind-list">${lines.map((l, i) => { const body = `${l.at ? formatSeoulTime(l.at, {hour:'2-digit', minute:'2-digit', hourCycle:'h23'}) + ' · ' : ''}${l.title}`; return `<li><button type="button" class="row-act ddl-line diary-mind-line" data-diary-mind-open="${i}" aria-label="${esc(`${l.label} ${body}`)} 열기"><span class="ddl-kind">${esc(l.label)}</span><span class="ddl-title">${esc(body)}</span></button></li>`; }).join('')}</ul>`;
+  mindShown = lines;
+  if (slot.innerHTML !== html) slot.innerHTML = html;
+}
+function paintMind(slot, day) {
+  if (!slot) return;
+  const held = mindDay?.heldLines(day, rt) ?? null, here = () => slot.isConnected && selected === day;
+  if (held) drawMind(slot, held); else slot.setAttribute('data-diary-mind-wait', '');
+  const late = held ? 0 : setTimeout(() => slot.removeAttribute('data-diary-mind-wait'), MIND_WAIT_MS);
+  void mindMod().then(m => m.readLines(day, rt)).then(got => got.lines, () => []).then(lines => {
+    clearTimeout(late);
+    if (!here() || (!held && !slot.hasAttribute('data-diary-mind-wait'))) return;
+    drawMind(slot, lines); slot.removeAttribute('data-diary-mind-wait');
+  });
+}
+// 잠기면 그려 둔 줄을 걷는다(풀고 돌아오면 그날 상세를 다시 그리며 읽는다).
+window.addEventListener('kptu:feature-lock-changed', () => { if (!mindDay?.mindShut()) return; const slot = detail.querySelector('[data-diary-mind]'); if (slot) drawMind(slot, []); dayLines.shutMind(); });
 const habitSlotHtml = day => { const text = habitLine(day); return `<p class="diary-habit" data-diary-habit${text ? '' : ' hidden'}>${esc(text)}</p>`; };
 const current = run => run === epoch && owner === ownerScope(rt);
 // JOURNAL-일기목록: 지금 보기('calendar' | 'list'). 이번 접속에서 고른 값(chosenView)이 먼저, 없으면 서버 기억, 없으면 달력.
@@ -359,7 +384,7 @@ function renderDetail() {
   const allowed = linesAllowed(), lines = allowed && dayTab === 'lines';
   if (!allowed) askLinesAllowed();
   const tabs = !allowed ? '' : `<div class="diary-source diary-day-tabs ds-seg" role="group" aria-label="그날 보기"><button type="button" class="ds-seg-btn" data-diary-tab="text" aria-pressed="${!lines}">글</button><button type="button" class="ds-seg-btn" data-diary-tab="lines" aria-pressed="${lines}">그날 줄</button></div>`;
-  detail.innerHTML = `<div class="diary-panel-head"><span class="diary-head-ends">${row || hasPhotos ? detailMenuHtml() : ''}<button type="button" class="icon-btn" data-diary-detail-close aria-label="날짜 닫기">×</button></span></div>${tabs}${lines ? '<div class="diary-lines-slot" data-diary-lines-slot></div>' : row || hasPhotos ? `<div class="diary-photo-bar"><div class="diary-source ds-seg" role="group" aria-label="사진 보기"><button type="button" class="ds-seg-btn" data-diary-source="all" aria-pressed="${source === 'all'}">전체</button><button type="button" class="ds-seg-btn" data-diary-source="star" aria-pressed="${source === 'star'}">별표</button></div>${SIZE_BUTTONS}</div><div data-diary-photos></div>${hasPhotos ? '<div class="diary-ctx-slot" data-diary-context-slot></div>' : ''}` : ''}${habitSlotHtml(selected)}${row ? `${text ? `<div class="diary-text${diaryHasDoc(row) ? ' is-doc' : ''}" data-diary-text-view>${diaryHasDoc(row) ? '' : esc(text)}</div>` : ''}<div class="diary-actions"><button type="button" class="secondary" data-diary-edit>수정</button><button type="button" class="secondary diary-danger" data-diary-delete>하루 기록 삭제</button></div>` : loadedMonth === monthOf(selected) ? emptyHtml('하루 기록 없음') : ''}`; // 그 달을 아직 못 받았으면 '없음'이라 하지 않는다(받으면 loadMonth가 다시 그림)
+  detail.innerHTML = `<div class="diary-panel-head"><span class="diary-head-ends">${row || hasPhotos ? detailMenuHtml() : ''}<button type="button" class="icon-btn" data-diary-detail-close aria-label="날짜 닫기">×</button></span></div>${tabs}${lines ? '<div class="diary-lines-slot" data-diary-lines-slot></div>' : row || hasPhotos ? `<div class="diary-photo-bar"><div class="diary-source ds-seg" role="group" aria-label="사진 보기"><button type="button" class="ds-seg-btn" data-diary-source="all" aria-pressed="${source === 'all'}">전체</button><button type="button" class="ds-seg-btn" data-diary-source="star" aria-pressed="${source === 'star'}">별표</button></div>${SIZE_BUTTONS}</div><div data-diary-photos></div>${hasPhotos ? '<div class="diary-ctx-slot" data-diary-context-slot></div>' : ''}` : ''}${habitSlotHtml(selected)}${row ? `${text ? `<div class="diary-text${diaryHasDoc(row) ? ' is-doc' : ''}" data-diary-text-view>${diaryHasDoc(row) ? '' : esc(text)}</div>` : ''}${mindSlotHtml()}<div class="diary-actions"><button type="button" class="secondary" data-diary-edit>수정</button><button type="button" class="secondary diary-danger" data-diary-delete>하루 기록 삭제</button></div>` : loadedMonth === monthOf(selected) ? emptyHtml('하루 기록 없음') + mindSlotHtml() : ''}`; // 그 달을 아직 못 받았으면 '없음'이라 하지 않는다(받으면 loadMonth가 다시 그림)
   if (habitWaiting(selected)) for (let el = detail.querySelector('[data-diary-habit]')?.nextElementSibling; el; el = el.nextElementSibling) { el.hidden = true; el.setAttribute('data-diary-habit-wait', ''); }
   keep.put();
   syncDetailTitle();
@@ -373,6 +398,7 @@ function renderDetail() {
   else autoLink(view); // 요청 4944: 글자만 있는 일기도 주소는 눌러 연다
   // NOTE-글폭(S61-21): 일기 읽기 글 줄도 노트와 같은 기본 폭(한 줄 약 40자)·같은 손잡이·같은 서버 값.
   diaryGrip?.destroy(); diaryGrip = view ? mountLineWidth({host:view, target:view}) : null;
+  paintMind(detail.querySelector('[data-diary-mind]'), selected);
   renderPhotos();
   if (hasPhotos) paintContext(detail.querySelector('[data-diary-context-slot]'), selected);
   void loadPhoneDay(selected);
@@ -389,7 +415,8 @@ let dayTab = 'text';
 // 답이 없거나 아직 모르면 만들지 않는다(가리기가 아니라 탭·읽기 자체가 없다 — 그날 줄 읽기 함수도 부르지 않는다).
 const linesAllowed = () => { const got = featuresNow(rt); return Array.isArray(got) && got.includes('full_app'); };
 const askLinesAllowed = () => { const mine = owner; void myFeaturesOrNull(rt).then(() => { if (mine === owner && selected && !edit && linesAllowed() && !detail.querySelector('[data-diary-tab]')) renderDetail(); }); };
-const dayLines = createDayLines({rt, owner:() => owner, today:() => todayKey(), showText:() => setDayTab('text'), moveDay:step => moveDay(step), note:text => diaryStatus(text)});
+const dayLines = createDayLines({rt, owner:() => owner, today:() => todayKey(), showText:() => setDayTab('text'), moveDay:step => moveDay(step), note:text => diaryStatus(text),
+  mind:day => mindMod().then(m => m.readLines(day, rt)).catch(() => ({lines:[], failed:true})), mindHeld:day => mindDay?.heldLines(day, rt) ?? null, openMind:(kind, ref) => mindDay.openMindRecord(kind, ref)});
 function setDayTab(tab) {
   if (dayTab === tab || !selected || (tab === 'lines' && !linesAllowed())) return;
   dayTab = tab; renderDetail();
@@ -1670,6 +1697,7 @@ root.addEventListener('click', event => {
   // UI-일기손질 ③: the shared [+] writes the chosen day (edits it when it has one), or today when no day is chosen.
   if (button.matches('[data-diary-new]')) return openEditor(selected || todayKey());
   if (button.matches('[data-diary-detail-close]')) return closeDetail();
+  if (button.matches('[data-diary-mind-open]')) { const line = mindShown[Number(button.dataset.diaryMindOpen)]; if (line) mindDay.openMindRecord(line.kind, line.ref).then(ok => { if (ok === false) diaryStatus('그 화면을 열지 못했어요. 다시 시도해 주세요.'); }).catch(() => diaryStatus('그 화면을 열지 못했어요. 다시 시도해 주세요.')); return; }
   if (button.matches('[data-diary-tab]')) return setDayTab(button.dataset.diaryTab === 'lines' ? 'lines' : 'text');
   if (button.matches('[data-diary-source]')) { source = button.dataset.diarySource; return renderDetail(); }
   if (button.matches('[data-photo-size]')) { if (changeCols(Number(button.dataset.photoSize))) sizeChanged(); return; }

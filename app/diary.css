@@ -341,3 +341,11 @@ body:has([data-diary-viewer]) > :is(.kptu-ask,.kptu-notice,.kptu-undo-notice,.to
 #appView #diaryView .ddl-more{ margin:0 0 .5em 8.8em; color:var(--kptu-muted); font-size:var(--ds-text-row); line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
 #appView #diaryView .ddl-more[hidden]{ display:none; }
 #appView #diaryView .ddl-note{ margin:.5em 0 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+/* MIND-한장: 글 아래 '이날 마음'(diary.js paintMind). 줄 모양은 위 '그날 줄'(.ddl-line)과 같고 시각은 글 안에 적는다. 적은 것이 없으면 자리도 없다.
+   아직 받는 중이면 아래 단추 줄의 자리만 비워 두었다가 함께 보인다. */
+#appView #diaryView .diary-mind:empty{ display:none; }
+#appView #diaryView .diary-mind{ padding-top:8px; border-top:var(--ds-line-width) solid var(--kptu-border); }
+#appView #diaryView .diary-mind[data-diary-mind-wait] ~ *{ visibility:hidden; }
+#appView #diaryView .diary-mind-head{ margin:0; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-medium); color:var(--kptu-muted); }
+#appView #diaryView .diary-mind-list{ margin:0; padding:0; list-style:none; }
+#appView #diaryView .diary-mind .ddl-line{ grid-template-columns:4.6em minmax(0,1fr); width:100%; }

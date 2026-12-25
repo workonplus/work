@@ -2,7 +2,8 @@
 // 그날 기록을 `시각 · 종류 글자 · 한 줄`로 시간순으로 보여 주기만 한다(쓰기·고치기·지우기 없음). 줄 목록은 day-timeline-model.mjs 한 곳.
 // - 서버 줄: 읽기 함수 app_day_lines(내 작업공간 하나, 앱 잠금·운영자 기능·원장 S2는 서버가 거름 — 화면은 받은 줄만 그린다).
 // - Google 일정·끝낸 할 일: 원본이 Google이라 '그날 맥락'·업무일지와 같은 읽기(diary-context.js 주 단위 기억, journal-data.js)로 받는다.
-// - 세 읽기를 모두 받은 뒤 한 번에 그린다(늦게 온 일정이 끼어들며 줄이 밀리지 않게). 받는 동안은 회색 빈 줄(빈 날 '없음'과 다름).
+// - 마음(MIND-한장): 원본은 마음챙김이고 그날 것만 읽어(ctx.mind — mind-day.js) 종류 '마음'으로 함께 보인다. 누르면 마음챙김의 그 기록.
+// - 읽기를 모두 받은 뒤 한 번에 그린다(늦게 온 일정이 끼어들며 줄이 밀리지 않게). 받는 동안은 회색 빈 줄(빈 날 '없음'과 다름).
 // - 한 번 받은 날은 이 접속 동안 메모리에 둔다(같은 날을 다시 열어도 다시 받지 않는다. 오늘은 5분, 하루 기록이 바뀐 날은 다시 받는다). 기기 저장 없음.
 // - 종류 줄: 글자만(공용 ④ button.ds-chip — 고른 것 굵게 + 아래 짧은 줄). [전체] 또는 종류 하나. 고른 종류는 이 접속 동안만 기억한다.
 // - 줄을 누르면 원래 화면(일정·사업 보고·조직 기록은 이 화면 위 창, 통화·텔레그램·노트·할 일은 그 화면으로 — 뒤로가기 한 번이면 이 날 이 줄).
@@ -17,11 +18,12 @@ const RPC = '/rest/v1/rpc/app_day_lines';
 const KEEP_DAYS = 14, TODAY_MS = 5 * 60 * 1000, TASKS_MS = 5 * 60 * 1000;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // 이 화면 위에 창으로 여는 종류와 다른 화면으로 가는 종류. 그 밖(원장·사업 기록 줄·업데이트)은 여는 화면이 없어 그 자리에서 펼치기만 한다.
-const OPENS = new Set(['diary', 'photo', 'event', 'task', 'report', 'org', 'call', 'telegram', 'note']);
-const LEAVES = new Set(['task', 'call', 'telegram', 'note']);
+const OPENS = new Set(['diary', 'photo', 'event', 'task', 'report', 'org', 'call', 'telegram', 'note', 'mind']);
+const LEAVES = new Set(['task', 'call', 'telegram', 'note', 'mind']);
 
 /**
- * ctx: {rt, owner(): 주인 열쇠, today(): 오늘 날짜, showText(): [글] 탭으로, moveDay(step): 전날(-1)·다음 날(1), note(text): 한 줄 알림}
+ * ctx: {rt, owner(): 주인 열쇠, today(): 오늘 날짜, showText(): [글] 탭으로, moveDay(step): 전날(-1)·다음 날(1), note(text): 한 줄 알림,
+ *       mind(day): 그날 마음 줄 약속 {lines, failed}, mindHeld(day): 받아 둔 마음 줄(아직이면 null), openMind(kind, ref): 마음챙김의 그 기록}
  */
 export function createDayLines(ctx) {
   const {rt} = ctx;
@@ -48,7 +50,7 @@ export function createDayLines(ctx) {
       readTasks(day),
     ]);
     if (server.status === 'rejected' || !Array.isArray(server.value?.lines)) throw server.reason || new Error('day_lines');
-    return {lines:timelineLines({server:server.value.lines, events:events.status === 'fulfilled' ? events.value : [], tasks:tasks.status === 'fulfilled' ? tasks.value : []}),
+    return {server:server.value.lines, events:events.status === 'fulfilled' ? events.value : [], tasks:tasks.status === 'fulfilled' ? tasks.value : [],
       eventsFailed:events.status === 'rejected'};
   }
   // 그날 읽기(메모리에 한 벌). sign = 그날 하루 기록의 판(바뀌면 다시 받는다). 실패한 읽기는 기억하지 않는다.
@@ -56,7 +58,7 @@ export function createDayLines(ctx) {
     const key = keyOf(day), had = reads.get(key);
     const fresh = had && had.sign === sign && !(day === ctx.today() && Date.now() - had.at > TODAY_MS);
     if (fresh) { reads.delete(key); reads.set(key, had); return had; }
-    const read = {p:null, at:Date.now(), sign, v:0, data:had?.data || null};
+    const read = {p:null, at:Date.now(), sign, v:0, data:had?.data || null, mind:null, lines:[]};
     read.p = readDay(day).then(data => { read.data = data; read.v++; return data; });
     read.p.catch(() => { if (reads.get(key) === read) reads.delete(key); });
     reads.set(key, read);
@@ -80,17 +82,18 @@ export function createDayLines(ctx) {
     return `<li class="ddl-row" data-ddl-row="${esc(line.key)}" data-ddl-group="${esc(line.group)}"><div class="ddl-head">${main}${fold}</div>${more ? `<p class="ddl-more"${on ? '' : ' hidden'}>${esc(line.more)}</p>` : ''}</li>`;
   };
   function draw(day, read, state) {
-    const sign = `${keyOf(day)}|${state}|${read.at}|${read.v}|${pick}`;
+    const sign = `${keyOf(day)}|${state}|${read.at}|${read.v}|${pick}|${JSON.stringify(read.mind)}`;
     if (shown.key === sign && host.childElementCount) return; // 같은 내용이면 칸을 갈지 않는다(다시 그리기로 흔들리지 않게)
     shown = {key:sign, state};
     if (state === 'wait') { host.innerHTML = barHtml(day, null) + waitHtml({rows:4}); return; }
     if (state === 'fail') { host.innerHTML = barHtml(day, null) + failHtml({retry:'data-ddl-retry'}); return; }
-    const all = read.data.lines, counts = groupCounts(all);
+    const all = read.lines = timelineLines({...read.data, mind:read.mind?.lines || []}), counts = groupCounts(all);
     if (pick !== 'all' && !counts.some(c => c.group === pick)) pick = 'all'; // 그 종류가 없는 날은 전체
     const lines = pick === 'all' ? all : visibleLines(all, counts.filter(c => c.group !== pick).map(c => c.group));
     host.innerHTML = barHtml(day, all.length ? counts : null)
       + (all.length ? `<ul class="ddl-list" data-ddl-list>${lines.map(line => lineHtml(day, line)).join('')}</ul>` : emptyHtml('이 날 기록 없음', {attrs:'data-ddl-empty'}))
-      + (read.data.eventsFailed ? '<p class="ddl-note" data-ddl-note>일정을 불러오지 못했어요</p>' : '');
+      + (read.data.eventsFailed ? '<p class="ddl-note" data-ddl-note>일정을 불러오지 못했어요</p>' : '')
+      + (read.mind?.failed ? '<p class="ddl-note" data-ddl-note="mind">마음을 불러오지 못했어요</p>' : '');
   }
   let at = {day:'', read:null};
   /** slot: 그날 상세 안 자리. sign: 그날 하루 기록의 판. 같은 칸(host)을 옮겨 붙이므로 상세를 다시 그려도 줄은 그대로다. */
@@ -99,9 +102,12 @@ export function createDayLines(ctx) {
     if (host.parentElement !== slot) slot.replaceChildren(host);
     const read = reading(day, sign), run = ++seq;
     at = {day, read};
-    if (read.data) draw(day, read, 'ready'); else draw(day, read, 'wait');
+    const held = ctx.mindHeld?.(day) ?? (ctx.mind ? null : []);
+    if (held) read.mind = {lines:held, failed:false};
+    if (read.data && held) draw(day, read, 'ready'); else draw(day, read, 'wait');
+    const mind = Promise.resolve(ctx.mind?.(day) ?? read.mind).then(got => { read.mind = got; });
     const settle = () => { if (run === seq && at.read === read && host.isConnected) { draw(day, read, 'ready'); arrive(day); } };
-    read.p.then(settle, () => { if (run === seq && at.read === read) { if (read.data) draw(day, read, 'ready'); else draw(day, read, 'fail'); } });
+    Promise.all([read.p, mind]).then(settle, () => { if (run === seq && at.read === read) { if (read.data) draw(day, read, 'ready'); else draw(day, read, 'fail'); } });
   }
   // 다른 화면에서 뒤로 왔을 때: 누른 줄 자리로(그 줄에 초점). 한 번 쓰고 지운다.
   function arrive(day) {
@@ -112,7 +118,7 @@ export function createDayLines(ctx) {
     row.scrollIntoView({block:'center', behavior:'instant'});
     row.querySelector('button')?.focus({preventScroll:true});
   }
-  const lineOf = key => at.read?.data?.lines.find(line => line.key === key) || null;
+  const lineOf = key => at.read?.lines.find(line => line.key === key) || null;
   function toggle(key) {
     const id = `${at.day}|${key}`, row = [...host.querySelectorAll('[data-ddl-row]')].find(el => el.dataset.ddlRow === key);
     if (!row) return;
@@ -131,6 +137,7 @@ export function createDayLines(ctx) {
     else if (o.kind === 'report') ok = await (await import('./report-open.js')).openReport(o.ref).then(() => true);
     else if (o.kind === 'org') ok = await (await import('./link-open.js')).openOrgRecord(o.ref, {trigger});
     else if (o.kind === 'call') ok = await (await import('./source-open.js')).openCallSource(o.ref);
+    else if (o.kind === 'mind') ok = await ctx.openMind(o.sub, o.ref);
     else if (o.kind === 'telegram') { const m = await import('./source-open.js'); ok = o.sub === 'mark' ? await m.openTelegramItem(o.ref) : await m.openTelegramSource(o.ref, day); }
     else if (o.kind === 'note') { const [t, m] = await Promise.all([import('./basket-note-tasks.js'), import('./source-open.js')]); t.requestNoteDocOpen(o.ref, rt); ok = await m.openOnScreen('basket'); }
     else if (o.kind === 'task') { const [t, m] = await Promise.all([import('./basket-note-tasks.js'), import('./source-open.js')]); t.requestTaskOpen(o.ref, rt); ok = await m.openOnScreen('tasks'); }
@@ -163,6 +170,8 @@ export function createDayLines(ctx) {
     host, mount,
     /** 다른 화면에서 돌아올 그 날(있으면 그 줄 자리로 간다). */
     returning:day => !!back && back.day === day && back.owner === ctx.owner(),
+    /** 하루 기록이 잠겼다 → 그려 둔 마음 줄을 걷는다(가려진 화면에도 글을 남기지 않게). */
+    shutMind() { if (at.read?.data && host.isConnected) { at.read.mind = {lines:[], failed:false}; draw(at.day, at.read, 'ready'); } },
     /** 달력에서 일정이 바뀜 → 가진 것을 버리고 열려 있으면 다시 받는다. */
     forget() { reads.clear(); tasksRead = null; shown.key = ''; if (host.isConnected && at.day) mount(host.parentElement, at.day, at.read?.sign || ''); },
     reset() { reads.clear(); tasksRead = null; open.clear(); back = null; pick = 'all'; at = {day:'', read:null}; shown = {key:'', state:''}; host.replaceChildren(); },
