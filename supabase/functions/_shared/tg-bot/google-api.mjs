@@ -253,6 +253,13 @@ export async function findSameTask(ctx, { title, due = null } = {}) {
 
 // ---- 일정 ----------------------------------------------------------------------------------------------------------
 const calOf = (items, id) => items.find((c) => c?.id === id || (id === 'primary' && c?.primary === true)) ?? null;
+// 일정에 붙인 담당조직(앱 일정 창이 비공개 확장 칸 kptu_suborg_ids에 적은 id 목록). 모양이 다르면 빈 목록.
+function organizationIds(e) {
+  try {
+    const ids = JSON.parse(e?.extendedProperties?.private?.kptu_suborg_ids || '[]');
+    return (Array.isArray(ids) ? ids : []).filter((v) => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)).slice(0, 10);
+  } catch { return []; }
+}
 function normEvent(e, calendarId, cal, workKey) {
   const allDay = typeof e?.start?.date === 'string';
   const start = allDay ? e.start.date : String(e?.start?.dateTime || ''), end = allDay ? String(e?.end?.date || '') : String(e?.end?.dateTime || '');
@@ -262,6 +269,7 @@ function normEvent(e, calendarId, cal, workKey) {
     id: String(e.id), calendarId, title: oneLine(e.summary, MAX_TITLE) || '(제목 없음)', allDay, start, end,
     startMs, endMs: Number.isFinite(endRaw) ? endRaw : startMs, day: kstDay(startMs),
     location: oneLine(e.location, 500), url: typeof e.htmlLink === 'string' && e.htmlLink.startsWith('https://') ? e.htmlLink : '',
+    organizationIds: organizationIds(e),
     recurring: !!(e.recurringEventId || (Array.isArray(e.recurrence) && e.recurrence.length)),
     own: cal?.accessRole === 'owner', work: !workKey || calendarKey(cal?.summary) === workKey,
     etag: typeof e.etag === 'string' ? e.etag : '', updated: typeof e.updated === 'string' ? e.updated : null,

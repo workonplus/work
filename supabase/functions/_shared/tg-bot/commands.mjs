@@ -43,6 +43,8 @@ export const COMMANDS = frz([
   def('이번주', 'read', 'week', '이번 주 일정과 할 일', { forms: ['이번 주'], args: 'none' }),
   def('찾기', 'read', 'find', '노트에서 찾기 (찾기 낱말)', { enAliases: ['search'] }),
   def('교섭', 'read', 'bargain', '교섭 건 진행 (교섭 조직 이름)'),
+  // '한 장'은 흔한 말이라 띄어 쓴 것은 줄 전체가 그 글자일 때만 명령이다.
+  def('한장', 'read', 'sheet', '내일 일정의 한 장 (한장 · 한장 오늘 · 한장 조직이름)', { exactOnly: ['한 장'] }),
   def('원장', 'read', 'ledger', '결정·약속 찾기 (원장 낱말)'),
   def('하루', 'read', 'day', '그날 기록 (하루 12/20)'),
   def('통화', 'read', 'calls', '최근 통화 · 이름을 쓰면 그 사람 통화', { enAliases: ['call'] }),
