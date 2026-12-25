@@ -202,6 +202,46 @@ export function safeDownloadUrl(v: string | null): URL | null {
   }
 }
 
+// ── 파일 하나의 사전 인증 받기 주소(onedrive-photos·cloud-files 공용) ──────────────────────────
+// 로그에 남길 호스트 끝 두 마디(예 1drv.com). 주소·하위 호스트·길은 남기지 않는다.
+export function hostTail(v: unknown): string {
+  try {
+    const h = new URL(String(v)).hostname.toLowerCase();
+    if (/^[\d.]+$/.test(h) || h.includes(":")) return "ip";
+    return h.split(".").filter(Boolean).slice(-2).join(".").slice(0, 80) || "invalid";
+  } catch {
+    return "invalid";
+  }
+}
+// Graph가 302로 주는 임시 주소를 읽는다. 따라가지 않고 본문은 버린다. moved=false면 넘김 답이 아니다(status로 판단).
+export async function redirectAddress<T>(first: Response, check: (v: string | null) => T | null) {
+  const moved = first.status === 301 || first.status === 302 || first.status === 307;
+  const raw = moved ? first.headers.get("location") : null;
+  try { await first.body?.cancel(); } catch { /* ignore */ }
+  return { moved, status: first.status, raw, url: raw ? check(raw) : null };
+}
+// 항목 정보에 받기 주소(@microsoft.graph.downloadUrl)가 있으면 그것을, 없으면 정식 길 GET /me/drive/items/{id}/content의 302 Location을 쓴다.
+// 두 주소 모두 같은 검사(check)를 지나야 한다. 온 주소가 거절되면 다른 길로 돌아가지 않는다.
+// ask는 접근 토큰을 붙여 Graph에만 묻는다(redirect:"manual", 401·404·429 처리는 부르는 함수 몫). 받은 주소로는 여기서 아무 요청도 보내지 않는다.
+// 로그: <stage>_absent(정보에 주소 없음) · _refused:<호스트 끝 두 마디> · _content_no_redirect:<상태> · _content_absent · _content_refused:<호스트 끝 두 마디>.
+export async function directAddress<T>(o: {
+  stage: string; id: string; raw: unknown; check: (v: string | null) => T | null;
+  ask: (stage: string, url: string, init: RequestInit) => Promise<Response>; log: (code: string) => void;
+}): Promise<T | null> {
+  if (typeof o.raw === "string" && o.raw) {
+    const url = o.check(o.raw);
+    if (!url) o.log(`${o.stage}_refused:${hostTail(o.raw)}`);
+    return url;
+  }
+  o.log(o.stage + "_absent");
+  const stage = o.stage + "_content";
+  const to = await redirectAddress(await o.ask(stage, `${GRAPH}/me/drive/items/${encodeURIComponent(o.id)}/content`, { redirect: "manual" }), o.check);
+  if (!to.moved) o.log(`${stage}_no_redirect:${to.status}`);
+  else if (!to.raw) o.log(stage + "_absent");
+  else if (!to.url) o.log(`${stage}_refused:${hostTail(to.raw)}`);
+  return to.url;
+}
+
 // 찍은 시각(photo.takenDateTime)은 카메라 EXIF의 '그 자리 벽시계' 시각이다. EXIF에는 시간대가 없는데 Graph는 끝에 'Z'(UTC)를
 // 붙여 준다(폰이 한국 시각 10:00에 찍으면 "…T10:00:00Z"). 그대로 UTC로 읽으면 서울 시각이 9시간 늦게(19:00) 보이고, 15시 이후
 // 사진은 다음 날로 묶인다. 그래서 'Z'나 시간대 없는 값은 서울 벽시계(UTC+9, 서머타임 없음)로 보고 진짜 UTC로 바꾼다.

@@ -16,7 +16,7 @@ const take=v=>new Date(Date.parse(v)).toISOString();
 // ---------- 원드라이브 ----------
 const ACCESS='synthetic-access-token',TOP='F1!100',TRASH='TRASH!1',TOP_PATH='/drive/root:/Pictures/Camera';
 const ENV={ONEDRIVE_CLIENT_ID:'synthetic-client-id',ONEDRIVE_CLIENT_SECRET:'synthetic-client-secret-0123456789',ONEDRIVE_REDIRECT_URI:'https://synthetic.example.test/app/onedrive-return.html'};
-function oneDrive({scope='files.readwrite user.read',putReply,downloadReply}={}){
+function oneDrive({scope='files.readwrite user.read',putReply,downloadReply,contentReply}={}){
  const mem=memTables({app_onedrive_folders:[{workspace_id:WS,item_id:TOP,parent_id:null,name:'카메라',enabled:true},{workspace_id:WS,item_id:TRASH,parent_id:TOP,name:'.Web2 휴지통',enabled:false,role:'trash'}]});
  const row={refresh_token:'synthetic-refresh',scope,folder_id:TOP,folder_name:'카메라',folder_path:TOP_PATH,connected_at:'2026-10-20T00:00:00Z'};
  const conn=()=>{const api={select(){return api;},eq(){return api;},maybeSingle(){return Promise.resolve({data:row,error:null});},update(){const c={eq(){return c;},select(){return c;},then(r){return Promise.resolve({error:null,data:[{workspace_id:WS}]}).then(r);}};return c;}};return api;};
@@ -51,6 +51,11 @@ function oneDrive({scope='files.readwrite user.read',putReply,downloadReply}={})
     const own=putReply?.(f,h);if(own)return own;
     if(h['If-Match']!==f.etag)return ok({error:{code:'preconditionFailed'}},412);
     f.bytes=new Uint8Array(init.body);f.etag='"'+f.etag.slice(1,-1)+'x"';return ok(meta(f));
+   }
+   // 받기 주소가 빠져 오는 드라이브(contentReply): 정보 답에는 주소가 없고 /content가 302로 준다.
+   if(method==='GET'&&contentReply){
+    if(rest.endsWith('/content')){assert.equal(init.redirect,'manual');return contentReply(f);}
+    if(f){const {'@microsoft.graph.downloadUrl':_,...bare}=meta(f);return ok(bare);}
    }
    if(method==='GET')return f?ok(meta(f)):ok({error:{}},404);
   }
@@ -89,6 +94,23 @@ test('onedrive meta write: needs confirm; rewrites only Exif, uploads a new vers
  const rowAfter=(await w.mem.from('app_onedrive_photos').select('*').eq('item_id','P1!1').maybeSingle()).data;
  assert.equal(rowAfter.taken_at&&take(rowAfter.taken_at),'2026-10-01T02:00:00.000Z','index re-read for that photo');
  assert.ok(!w.calls.some(c=>c.method==='DELETE'),'nothing deleted');
+});
+
+test('onedrive meta read and write: with no address in the item answer, the /content 302 address is used; refusals per photo',async()=>{
+ const to=f=>new Response(null,{status:302,headers:{location:'https://dl.example.test/'+encodeURIComponent(f.id)}});
+ const w=oneDrive({contentReply:to});
+ const r=await w.call({action:'photos-meta-read',ids:['P1!1','P2!1','P3!1','P4!1']});
+ assert.deepEqual(r.body.items.map(i=>[i.id,i.can,i.why]),[['P1!1',true,undefined],['P2!1',false,'not_jpeg'],['P3!1',false,'outside'],['P4!1',false,'trashed']]);
+ assert.equal(w.calls.filter(c=>c.url.endsWith('/content')).length,1,'only for the allowed photo');
+ const done=await w.call({action:'photos-meta-write',confirm:true,items:[{id:'P1!1',taken:'2026-10-01T02:00:00Z'}]});
+ assert.equal(done.body.done.length,1);assert.deepEqual(done.body.failed,{});
+ for(const [reply,why,wait] of [[()=>new Response('{}',{status:429,headers:{'retry-after':'9'}}),'throttled',9],[()=>new Response('{}',{status:404}),'missing'],[()=>new Response('x'),'unavailable'],[()=>new Response('{}',{status:500}),'unavailable'],
+  [()=>new Response(null,{status:302,headers:{location:'http://dl.example.test/x'}}),'unavailable']]){
+  const x=await oneDrive({contentReply:reply}).call({action:'photos-meta-read',ids:['P1!1']});
+  assert.equal(x.status,200);assert.equal(x.body.items[0].why,why);assert.equal(x.body.retry_after,wait);
+ }
+ const denied=await oneDrive({contentReply:()=>new Response('{}',{status:401})}).call({action:'photos-meta-read',ids:['P1!1']});
+ assert.equal(denied.status,424);assert.equal(denied.body.error,'onedrive_auth_expired');
 });
 
 test('onedrive meta write: changed in between (412) is not overwritten; reconnect needed without write scope',async()=>{
