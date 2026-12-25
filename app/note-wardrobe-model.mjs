@@ -26,7 +26,9 @@ export function kindOf(folderId, rootId, folders = []) {
   for (let guard = 0; id && byId.has(id) && guard < 200; guard++) { if (id === rootId) return prev; prev = id; id = byId.get(id).parent_id; }
   return null;
 }
-// 옷 목록: 옷장 나무 안 노트(코디 폴더 나무는 뺌), 종류 칩으로 거름. outfit = true면 거꾸로 코디만. past = true면 지난 옷만, false면 지난 옷을 뺀 지금 옷만(null = 모두, 코디는 상관없음). 차례 = 종류 폴더 차례 → 같은 종류 안은 이름(가나다).
+// 그날 입은 옷을 사진으로 남긴 기록(요청 5186번, wardrobe-shot-model.mjs)인가. 코디 폴더에 함께 있지만 '내 코디'가 아니다.
+export const isShot = note => note?.metadata?.wardrobe?.shot === true;
+// 옷 목록: 옷장 나무 안 노트(코디 폴더 나무는 뺌), 종류 칩으로 거름. outfit = true면 거꾸로 코디만('shot'이면 입은 옷 기록만). past = true면 지난 옷만, false면 지난 옷을 뺀 지금 옷만(null = 모두, 코디는 상관없음). 차례 = 종류 폴더 차례 → 같은 종류 안은 이름(가나다).
 export function wardrobeItems({rootId, folders = [], notes = [], folderOf, kind = null, outfit = false, past = null, title = n => n.title || ''}) {
   const kinds = kindFolders(rootId, folders), order = new Map(kinds.map((f, i) => [f.id, i]));
   const outfits = new Set((folders || []).filter(f => f.parent_id === rootId && f.name === OUTFIT_FOLDER).map(f => f.id));
@@ -35,7 +37,7 @@ export function wardrobeItems({rootId, folders = [], notes = [], folderOf, kind 
     const fid = folderOf(note); if (!fid) continue;
     const k = fid === rootId ? null : kindOf(fid, rootId, folders);
     if (fid !== rootId && !k) continue; // 옷장 나무 밖
-    if (outfits.has(k) !== outfit) continue;
+    if (outfits.has(k) !== !!outfit || outfit && isShot(note) !== (outfit === 'shot')) continue;
     if (kind && k !== kind) continue;
     if (defs && !!readPast(note, defs) !== past) continue;
     items.push({note, kind:k});

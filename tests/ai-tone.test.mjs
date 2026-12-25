@@ -90,6 +90,7 @@ const EXCLUDED = new Map([
   ['ai-assist/library-fill.ts', '자료 한두 줄 요약은 주간보고 줄의 재료(주간보고 문체), 나머지 칸은 제목·값'],
   ['ai-assist/schedule-titles.ts', '주간보고 일정 제목(제목, 문장 아님)'],
   ['ai-assist/meal-parse.ts', '붙여 넣은 식사 글 → 음식 이름·양 글자·숫자 칸(MEALPASTE3, 요약 문장 아님)'],
+  ['ai-assist/wear-photo.ts', '입은 옷 사진 → 옷 이름·정해진 낱말·번호 칸(요청 5186번, 요약 문장 아님)'],
   ['ai-assist/meal-photo.ts', '식사 사진 → 음식 이름·양 글자·숫자 칸(HAB-식사음주, 요약 문장 아님)'],
   ['ai-assist/todo-radar.ts', '챙길 것 한 줄은 할 일 이름(명사형)이고 요약이 아님'],
   ['ai-assist/todo-rules.ts', '챙길 것 거르기 규칙 후보 한 줄(명사형 규칙 목록, 문장 요약 아님 — TODO-이미함·환류)'],

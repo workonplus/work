@@ -33,7 +33,7 @@ const OUTSIDE = [[[50, 60], 'blue', '셔츠'], [[50, 75], 'blue', '허리 아래
 for (const [label, width, height, hand] of SIZES) test.describe(label, () => {
   test.use({ hasTouch: hand });
   test('겉옷 밖으로 안의 옷이 안 보임: 작은 그림·코디 한 벌·오늘 코디가 모두 같다', async ({ page }) => {
-    const { errors } = await open(page, width, height); await is(card(page), 'worn'); await sees(card(page), COVERED);
+    const { errors } = await open(page, width, height); await card(page).scrollIntoViewIfNeeded(); await is(card(page), 'worn'); await sees(card(page), COVERED);
     const H = home(page); for (const [slot, id] of [['outer', COAT], ['knit', KNIT], ['shirt', SHIRT], ['bottom', PANTS]]) if (await pick(H, slot, id).getAttribute('aria-pressed') !== 'true') await pick(H, slot, id).click(); await is(today(page), 'worn'); await sees(today(page), COVERED);
     await openLook(page); await sees(board(page), COVERED); // 잘린 자리(소매 틈)를 눌러도 안의 옷 이름표가 뜨지 않는다
     const at = await board(page).evaluate(el => { const r = el.querySelector('.lo-on > div').getBoundingClientRect(), f = el.getBoundingClientRect(); return { x: r.x - f.x + r.width * .355, y: r.y - f.y + r.height * .405 }; }); await board(page).click({ position: at }); await expect(detail(page).locator('[data-lo-tip]')).toHaveCount(0);
@@ -124,7 +124,7 @@ test('펼친 그림은 그대로: 넣어 입기를 켜도 놓인 자리가 같�
 });
 test('깜박임 없음: 안 자른 그림이 먼저 보이지 않는다(그림이 늦게 와도, 옷을 바꿔도)', async ({ page }) => {
   const { errors } = await open(page, 412, 860, { before: () => page.addInitScript(() => { window.raw = 0; window.seen = 0; new MutationObserver(() => { for (const on of document.querySelectorAll('.lo-on')) { const g = [...on.querySelectorAll('.lo-g')]; if (g.length === 4) { window.seen++; if (g.slice(1, 3).some(x => !x.querySelector('canvas'))) window.raw++; } } }).observe(document, { childList: true, subtree: true }); }) });
-  await is(card(page), 'worn'); await openLook(page); await pick(detail(page), 'shirt').click(); await pick(detail(page), 'shirt', SHIRT).click(); await sees(board(page), COVERED); expect(await page.evaluate(() => [window.seen > 0, window.raw])).toEqual([true, 0]); expect(errors).toEqual([]);
+  await card(page).scrollIntoViewIfNeeded(); await is(card(page), 'worn'); await openLook(page); await pick(detail(page), 'shirt').click(); await pick(detail(page), 'shirt', SHIRT).click(); await sees(board(page), COVERED); expect(await page.evaluate(() => [window.seen > 0, window.raw])).toEqual([true, 0]); expect(errors).toEqual([]);
 });
 
 test('이름에 셔츠가 없어도 종류가 셔츠면 [넣어 입기]가 나오고, 오늘 코디 이름 앞 아이콘이 종류마다 다르다', async ({ page }) => {
