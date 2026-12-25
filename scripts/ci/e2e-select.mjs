@@ -98,6 +98,7 @@ export const SCREEN_SPECS = [
   [/^app\/(life-wardrobe|wardrobe-sheet|photo-thumbs|diary-data)[^/]*\.(m?js|css)$/, ['life-wardrobe-photo-sync.spec.mjs']], // 옷장 › 드라이브에서 바뀐 사진(요청 4857번)
   [/^app\/(life-wardrobe|wardrobe)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-wardrobe-tuck.spec.mjs']], // 옷장 › 입은 모습의 안의 옷·넣어 입기(요청 4862번)
   [/^app\/life-wardrobe[^/]*\.(m?js|css)$/, ['life-wardrobe-first.spec.mjs']], // 옷장 › 첫 칸은 [코디], 주소·뒤로가기·받는 그림
+  [/^app\/(life-wardrobe|wardrobe)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-wardrobe-style.spec.mjs']], // 옷장 › 스타일(요청 4185번)
   [/^app\/(life-wardrobe|wardrobe|note-wardrobe|repeat-model)[^/]*\.(m?js|css)$|^app\/life\.css$/, ['life-wardrobe-shot.spec.mjs']], // 옷장 › 입은 옷 사진 기록과 달력(요청 5186번)
   [/^app\/(life-plant|photo-plant)[^/]*\.(m?js|css)$/, ['life-plant-asks.spec.mjs']], // PLANTFIND ②: 식물 상세 '이 식물 같은 사진'
   [/^app\/(life|note-wardrobe|wardrobe|weather)[^/]*\.(m?js|css)$/, ['life-tab.spec.mjs', 'life-wardrobe.spec.mjs', 'life-wardrobe-sheet.spec.mjs', 'life-wardrobe-outfit.spec.mjs', 'life-wardrobe-weather.spec.mjs', 'life-wardrobe-worn.spec.mjs', 'life-plants.spec.mjs', 'life-plants-photo-day.spec.mjs', 'life-plants-pieces.spec.mjs']], // LIFE-L1·L2·L3: [생활] 화면 틀·습관·옷장·식물 칸

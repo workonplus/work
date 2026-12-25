@@ -29,12 +29,12 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   test.use({ hasTouch: touch });
 
   test('메뉴·주소로 열면 [코디]가 왼쪽 첫 칸, [옷]은 새로고침해도 [옷], 다시 들어오면 처음부터 [코디], 뒤로가면 보던 [옷]', async ({ page }) => {
-    const { s, errors } = await open(page, width, height, { query: '?view=home' }); await watch(page); await go(page, 'wardrobe'); await expect(card(page, LOOK)).toBeVisible(); await expect(view(page).locator('[data-lw-tab]')).toHaveText(['코디', '옷']); await on(page, 'outfit', [null, null]); expect(await seen(page)).toEqual(['코디*|옷']);
+    const { s, errors } = await open(page, width, height, { query: '?view=home' }); await watch(page); await go(page, 'wardrobe'); await expect(card(page, LOOK)).toBeVisible(); await expect(view(page).locator('[data-lw-tab]')).toHaveText(['코디', '옷', '스타일']); await on(page, 'outfit', [null, null]); expect(await seen(page)).toEqual(['코디*|옷|스타일']);
     await tab(page, 'cloth').click(); await on(page, 'cloth', ['all', null]); await expect(card(page, KNIT)).toBeVisible(); await reload(page); await expect(card(page, KNIT)).toBeVisible(); await on(page, 'cloth', ['all', null]);
     await tab(page, 'outfit').click(); await on(page, 'outfit', [null, null]); await reload(page); await expect(card(page, LOOK)).toBeVisible(); await on(page, 'outfit', [null, null]);
     // 다른 화면에 다녀옴: [옷]을 보던 흔적이 한 장면도 안 보인다. 뒤로가기는 그 기록 칸이 보던 [옷].
-    await tab(page, 'cloth').click(); await on(page, 'cloth', ['all', null]); await go(page, 'habits'); await expect.poll(() => now(page)).toBe('habits'); await watch(page); await go(page, 'wardrobe'); await expect(card(page, LOOK)).toBeVisible(); await page.waitForTimeout(300); expect(await seen(page)).toEqual(['코디*|옷']);
-    await page.goBack(); await expect.poll(() => now(page)).toBe('habits'); await watch(page); await page.goBack(); await expect.poll(() => now(page)).toBe('wardrobe'); await on(page, 'cloth', ['all', null]); await page.waitForTimeout(300); expect(await seen(page)).toEqual(['코디|옷*']);
+    await tab(page, 'cloth').click(); await on(page, 'cloth', ['all', null]); await go(page, 'habits'); await expect.poll(() => now(page)).toBe('habits'); await watch(page); await go(page, 'wardrobe'); await expect(card(page, LOOK)).toBeVisible(); await page.waitForTimeout(300); expect(await seen(page)).toEqual(['코디*|옷|스타일']);
+    await page.goBack(); await expect.poll(() => now(page)).toBe('habits'); await watch(page); await page.goBack(); await expect.poll(() => now(page)).toBe('wardrobe'); await on(page, 'cloth', ['all', null]); await page.waitForTimeout(300); expect(await seen(page)).toEqual(['코디|옷*|스타일']);
     expect(s.writes).toEqual([]); expect(errors).toEqual([]);
   });
 
@@ -52,7 +52,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
   test('다른 화면에서 연 옷·지난 옷: 뒤로가기 한 겹씩 [옷] 안에 남고 주소도 [옷], 코디에서 연 옷은 그 코디로', async ({ page }) => {
     const { errors } = await open(page, width, height, { query: '?view=wardrobe' }); await expect(card(page, LOOK)).toBeVisible();
     const from = async id => { await go(page, 'habits'); await page.evaluate(async id => { const m = await import('./basket-note-tasks.js'); m.requestLifeOpen(id); window.KPTURouter.go('wardrobe', { source: 'delegated' }); }, id); };
-    await page.mouse.click(5, 5); await watch(page); await from(KNIT); await expect(detail(page).locator('[data-lw-title]')).toHaveValue('가상 회색 니트'); expect((await seen(page)).at(-1)).toBe('코디|옷*'); await on(page, 'cloth', [KNIT, null]); await page.goBack(); await expect(detail(page)).toBeHidden(); await on(page, 'cloth', ['all', null]);
+    await page.mouse.click(5, 5); await watch(page); await from(KNIT); await expect(detail(page).locator('[data-lw-title]')).toHaveValue('가상 회색 니트'); expect((await seen(page)).at(-1)).toBe('코디|옷*|스타일'); await on(page, 'cloth', [KNIT, null]); await page.goBack(); await expect(detail(page)).toBeHidden(); await on(page, 'cloth', ['all', null]);
     // 옷을 연 채 메뉴에서 옷장을 다시 눌러도 그대로 열려 있고 주소가 맞다
     await card(page, KNIT).click(); await go(page, 'wardrobe'); await expect.poll(() => place(page)).toEqual([KNIT, null]); await expect(detail(page)).toBeVisible(); await detail(page).locator('[data-lw-back]').click(); await on(page, 'cloth', ['all', null]);
     await from(SOLD); await expect(detail(page).locator('[data-lw-title]')).toHaveValue('가상 판 니트'); await detail(page).locator('[data-lw-title]').click(); await page.goBack(); await expect(detail(page)).toBeHidden(); await expect(view(page).locator('[data-lw-past-close]')).toBeVisible(); await expect.poll(() => place(page)).toEqual(['all', null]);

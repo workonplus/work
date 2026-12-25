@@ -1,0 +1,40 @@
+/* 생활 › 옷장 [스타일](life-wardrobe-style.js, 승인 docs/design/approved/wardrobe-style.md): 한 줄 = 그림 · 한 문장 · ›. 카드·안내 글·테두리 단추 없음, 크기는 --ds-*만. */
+.lws{ --lws-pic:calc(var(--ds-bar-touch) + var(--ds-gap-pane)); container-type:inline-size; padding:0 var(--ds-gap-bar) var(--ds-gap-pane); color:var(--kptu-ink); font-size:var(--ds-text-row); line-height:1.45; word-break:keep-all; overflow-wrap:anywhere; }
+.lws :is(ul,dl,dd){ margin:0; padding:0; list-style:none; }
+#appView .lws .lws-h{ display:flex; align-items:center; min-height:var(--ds-bar-touch); margin:var(--ds-gap-bar) 0 0; font-size:var(--ds-text-row); font-weight:var(--ds-weight-medium); }
+.lws-week{ display:flex; align-items:center; }
+#appView .lws .lws-week .lws-h{ flex:1; margin:0; }
+.lws-row{ border-bottom:var(--ds-line-width) solid var(--ds-line); }
+#appView .lws button.lws-open{ display:flex; align-items:center; gap:var(--ds-gap-pane); width:100%; min-height:0; padding:var(--ds-gap-bar) 0; color:var(--kptu-ink); font-size:var(--ds-text-row); font-weight:var(--ds-weight-regular); text-align:left; white-space:normal; }
+.lws-pic{ flex:none; display:flex; align-items:center; justify-content:center; width:var(--lws-pic); height:calc(var(--lws-pic) * 1.1); overflow:hidden; border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); }
+@media (prefers-color-scheme:dark){ .lws-pic:has(.lo-flat){ background:color-mix(in srgb,var(--kptu-ink) 68%,var(--kptu-surface)); } }
+.lws-pic .lo-flat{ height:100%; aspect-ratio:auto; }
+.lws-pic .lw-ico{ width:72%; height:72%; }
+.lws-say{ flex:1 1 0; min-width:0; }
+.lws small{ display:block; color:var(--kptu-muted); font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); }
+.lws-go{ flex:none; width:1em; color:var(--kptu-faint); text-align:center; }
+[aria-expanded="true"] > .lws-go{ transform:rotate(90deg); }
+.lws-steps > div{ display:flex; gap:var(--ds-gap-pane); padding:var(--ds-chip-row-gap) 0; }
+.lws-steps dt{ flex:none; width:var(--lws-pic); color:var(--kptu-muted); font-size:var(--ds-text-meta); }
+.lws-steps dd{ flex:1 1 0; min-width:0; }
+.lws-wear{ display:flex; gap:var(--ds-button-gap); padding:var(--ds-gap-bar) 0 2px; overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
+.lws-wear::-webkit-scrollbar{ display:none; }
+#appView .lws .lws-wear button.row-act{ flex:0 0 calc(var(--lws-pic) * 1.45); display:flex; flex-direction:column; align-items:stretch; gap:var(--ds-chip-mark-gap); min-width:0; padding:0; color:var(--kptu-ink); font-size:var(--ds-text-meta); text-align:left; }
+.lws-wear .lw-t{ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.3; white-space:normal; }
+.lws-acts{ display:flex; align-items:center; gap:var(--ds-gap-pane); min-height:var(--kptu-touch-target,44px); }
+#appView .lws .lws-acts > button.row-act{ padding:0; color:var(--kptu-ink); font-size:var(--ds-text-button); font-weight:var(--ds-weight-medium); white-space:nowrap; }
+#appView .lws .lws-acts > button.row-act:is(.is-sub,[aria-disabled="true"]){ color:var(--kptu-muted); font-weight:var(--ds-weight-regular); }
+.lws a{ color:inherit; text-decoration:none; }
+.lws a.lws-from{ display:inline-flex; align-items:center; min-height:var(--kptu-touch-target,44px); color:var(--kptu-muted); font-size:var(--ds-text-button); white-space:nowrap; }
+.lws-rate{ display:flex; margin-left:auto; }
+#appView .lws .lws-rate button.icon-btn{ border-color:transparent; background:transparent; color:var(--kptu-muted); }
+#appView .lws .lws-rate button.icon-btn[aria-pressed="true"]{ color:var(--kptu-primary-text); }
+.lws-rate [aria-pressed="true"] svg path{ fill:currentColor; }
+.lws a.lws-read{ display:block; padding:var(--ds-button-gap) 0; border-bottom:var(--ds-line-width) solid var(--ds-line); }
+.lws-read b,.lws-out{ width:.9em; height:.9em; margin-left:var(--ds-chip-row-gap); fill:none; stroke:var(--kptu-faint); stroke-width:2; vertical-align:-.05em; }
+.lws-read span{ display:block; }
+.lws-read b{ font-weight:var(--ds-weight-medium); }
+.lws-read span{ font-size:var(--ds-text-meta); }
+.lws :is(a,button):focus-visible{ outline:2px solid var(--kptu-primary); outline-offset:-2px; }
+/* 넓은 칸(PC): 왼쪽 이렇게 입기·살 것, 오른쪽 글. */
+@container (min-width:760px){ .lws-cols{ display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); column-gap:calc(var(--ds-gap-pane) * 3); align-items:start; } #appView .lws .lws-cols > div + div > .lws-h{ margin-top:0; } }

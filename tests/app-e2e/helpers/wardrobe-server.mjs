@@ -105,6 +105,27 @@ export function wardrobeServer(page, { folders = closet(), notes = clothes(), ta
       (s.wearCalls ||= []).push(b); const got = s.wear ? await s.wear(b, s.wearCalls.length) : { status: 400, body: { error: 'unsupported_kind' } };
       return Array.isArray(got) ? json(r, { ok: true, kind: 'wear_photo', items: got }) : json(r, got.body, got.status);
     });
+    // [스타일](요청 #4185, 설계 docs/design/wardrobe-style.md): s.style = {weeks: Map(월요일 → 묶음), marks: Map(열쇠 → ±1), make(몸통) → 묶음 또는 {status, body}}. 없으면 아직 적용하지 않은 서버(400).
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_home_day_picks' && u.search.includes('style'), async r => {
+      const q = new URL(r.request().url()).searchParams; (s.styleReads ||= []).push(q.get('select')); if (s.styleHold) await s.styleHold;
+      if (!s.style) return json(r, { code: '42703', message: 'column app_home_day_picks.style does not exist' }, 400);
+      if (failed('style-read')) return json(r, { message: 'x' }, 500);
+      return json(r, [...s.style.weeks].sort(([a], [b]) => b.localeCompare(a)).map(([day, style]) => ({ day, style })));
+    });
+    await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_ai_feedback' && (u.search.includes('eq.wardrobe') || !u.search), async r => {
+      const req = r.request(), q = new URL(req.url()).searchParams, m = req.method(), key = eq(q, 'target_key');
+      if (m === 'GET') return json(r, [...(s.style?.marks || [])].map(([target_key, rating]) => ({ target_key, rating })));
+      if (!s.style || failed('style-mark')) return json(r, { message: 'x' }, 500);
+      if (m === 'DELETE') { s.style.marks.delete(key); return r.fulfill({ status: 204, body: '' }); }
+      const b = req.postDataJSON(); if (b.place !== 'wardrobe') return r.fallback(); (s.styleMarks ||= []).push(b);
+      if (s.style.marks.has(b.target_key)) return json(r, { code: '23505', message: 'duplicate key' }, 409);
+      s.style.marks.set(b.target_key, b.rating); return r.fulfill({ status: 201, body: '' });
+    });
+    await page.route(u => u.origin === SB && u.pathname === '/functions/v1/ai-assist', async r => {
+      const b = r.request().postDataJSON(); if (b?.kind !== 'wardrobe_style') return r.fallback();
+      (s.styleCalls ||= []).push(b); const got = s.style?.make ? await s.style.make(b, s.styleCalls.length) : { status: 400, body: { ok: false, error: 'unsupported_kind' } };
+      return got.status ? json(r, got.body, got.status) : json(r, { ok: true, kind: 'wardrobe_style', style: got });
+    });
     // 옷장 시트(요청 4756번): s.sheet = {rows, pics, links, stamp, error}. 서버 함수 wardrobe-sheet의 답 모양 그대로.
     // 작은 사본 표: s.thumbs = Map(파일 id → {image, created_at}).
     await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_photo_thumbs', r => {
