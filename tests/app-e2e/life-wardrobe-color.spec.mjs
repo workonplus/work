@@ -31,7 +31,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await field(page).click(); await field(page).fill(''); await page.keyboard.press('Enter'); await expect.poll(() => nameOf(s, SHOES)).toBe(null); expect(options(s).length).toBe(3); expect(errors).toEqual([]);
   });
 
-  test('색 이름 수정: 이름을 고치면 그 색인 옷이 모두 따라오고, 쓰는 색은 옮긴 뒤에만 지워지며 되돌릴 수 있다', async ({ page }) => {
+  test('색 이름 바꾸기: 이름을 고치면 그 색인 옷이 모두 따라오고, 쓰는 색은 옮긴 뒤에만 지워지며 되돌릴 수 있다', async ({ page }) => {
     const { s, errors } = await open(page, width, height); await cloth(page, KNIT); await field(page).click(); await chips(page).locator('[data-lw-hue-tidy]').click(); const line = id => names(page).locator(`[data-ln-row="${id}"]`); await expect(line(GRAY)).toContainText('2벌'); await expect(line(NAVY)).toContainText('1벌'); await fits(page);
     const name = line(GRAY).locator('input'); await name.fill('먹색'); await name.press('Enter'); await expect.poll(() => [nameOf(s, KNIT), nameOf(s, PANTS), nameOf(s, SHIRT)]).toEqual(['먹색', '먹색', '남색']); await expect(field(page)).toHaveValue('먹색');
     await line(GRAY).locator('input').fill('남색'); await line(GRAY).locator('input').press('Enter'); await expect(names(page).locator('[data-ln-say]')).toHaveText('같은 이름의 색이 있어요.'); await expect(line(GRAY).locator('input')).toHaveValue('먹색');
