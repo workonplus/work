@@ -18,9 +18,8 @@ const SCREENS = [
   ['잊지 말기', view('basket')],
   ['달력', view('calendar')],
   ['할 일', view('tasks')],
-  ['하루 기록', async page => { // 폰은 [일정] 탭 위 [달력 | 할 일 | 하루 기록]에서 고른다
-    const tab = page.locator('.mobile-tabs [data-mobile-schedule-tab]:visible');
-    if (await tab.count()) { await clickView(page, 'calendar'); await page.locator('.schedule-switch [data-view="diary"]:visible').first().click(); } else await clickView(page, 'diary');
+  ['하루 기록', async page => { // 폰은 [생활] 하위 줄에서 고른다
+    await clickView(page, 'diary');
   }],
   ['조직 관리', view('team')],
   ['사업 관리', view('meetings')],

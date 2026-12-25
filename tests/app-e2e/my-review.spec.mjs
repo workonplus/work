@@ -1,4 +1,4 @@
-// 돌아보기 보고서로 들어가는 길(요청 #4182): 홈 [하루] '지난주·지난달 돌아보기' 한 줄. 메뉴 [일정] › [돌아보기]는 review-menu.spec.mjs, 화면 자체는 review-report.spec.mjs. 가짜 서버·가짜 자료만.
+// 돌아보기 보고서로 들어가는 길(요청 #4182): 홈 [하루] '지난주·지난달 돌아보기' 한 줄. 메뉴 하위 줄 [돌아보기]는 life-day-menu.spec.mjs·review-menu.spec.mjs, 화면 자체는 review-report.spec.mjs. 가짜 서버·가짜 자료만.
 import {test, expect} from '@playwright/test';
 import {openReviewHome} from './helpers/review-report-server.mjs';
 

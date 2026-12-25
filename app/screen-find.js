@@ -98,6 +98,7 @@ export const OWN_FIND_VIEWS = Object.freeze(['basket', 'calendar', 'tasks', 'dia
 function pageScope() {
   const view = window.KPTURouter?.current;
   if (OWN_FIND_VIEWS.includes(view)) return null;
+  if (view === 'review') return null; // 메뉴 표에 이름이 있어도 찾기 칸은 전처럼 없다
   const name = pageViewName(view);
   if (!name) return null;
   let spec = pageScopes.get(view);

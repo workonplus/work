@@ -2,7 +2,7 @@ import {holdToast as kptuHoldToast,notify as kptuNotify} from './small-notice.js
 import {viewPrefs,THEMES,DEFAULT_THEME} from './view-prefs.js';
 import {mountPickToneSettings} from './pick-tone.js'; // THEME-흙빛·탭색: 화면 색 창 아래 '버튼·탭 색' 칸(같은 저장 문 view_prefs.pick_tone)
 import {repaintMobileTabs} from './mobile-tab-selection.mjs';
-import {pcSplit,itemOf,isDefaultLayout,pcMoveFor,hideItem,BAR_MAX,navRowsOf,navRowKey,viewOf,iconOfView,ITEMS} from './menu-model.mjs';
+import {pcSplit,itemOf,isDefaultLayout,pcMoveFor,hideItem,BAR_MAX,navRowsOf,navRowKey,viewOf,iconOfView,groupViews,menuOfView,dayHome,ITEMS} from './menu-model.mjs';
 import {APP_NAME,word} from './brand/brand.mjs';
 import {mountReorder,dropIndex} from './reorder-drag.js'; // MENU-왼쪽메뉴바로끌기: 메뉴 편집 창과 같은 끌기 부품
 import {openRowMenu,appMenuPoint} from './row-menu.js'; // 왼쪽 메뉴 우클릭: 공용 줄 메뉴(UI-PC우클릭과 같은 모양)
@@ -113,9 +113,8 @@ const buttonByKey=new Map(ALL_KEYS.map(key=>[key,keyButton(key)]).filter(([,butt
 // spreads it out with names in one row over the page for one choice (#appView.nav-open, this tab's memory only). From 1024px the
 // pictures are not shown (PC as before). The [일정] sub rows (할 일·일기) stay one tap away there too, small under the [일정] row.
 const NS='http://www.w3.org/2000/svg';
-const SUB_ICONS={tasks:'M4 6.5 5.5 8 8 5M11 7h9M4 12.5 5.5 14 8 11M11 13h9M11 19h9M4.5 19h3',diary:'M5 5a2 2 0 0 1 2-2h11v15H7a2 2 0 0 0-2 2zM5 20a2 2 0 0 0 2 1h11v-3M9 7h5',review:'M5 4v5h5M5.6 9A8 8 0 1 1 4 13.5M12 9v4.5l3 2'};
 const iconRows=[...buttonByKey].map(([key,button])=>[button,itemOf(key)?.icon]);
-const subIcon=button=>SUB_ICONS[button.dataset.view]||iconOfView(button.dataset.view||button.dataset.goto);
+const subIcon=button=>iconOfView(button.dataset.view||button.dataset.goto);
 appNav?.querySelectorAll('.nav-sub-btn[data-view]').forEach(button=>iconRows.push([button,subIcon(button)]));
 appNav?.querySelectorAll('[data-nav-sub] .nav-sub-btn[data-goto]').forEach(button=>iconRows.push([button,subIcon(button)]));
 appNav?.querySelectorAll('[data-nav-sub] .nav-sub-btn[data-read-bar-item]').forEach(button=>iconRows.push([button,navRowsOf(button.closest('[data-nav-sub]').dataset.navSub).find(r=>r.id===button.dataset.readBarItem)?.icon]));
@@ -139,12 +138,14 @@ const NV_OF_TAB={marks:'highlight'};
 const subLabel=s=>s.wordSlot?word(s.label,s.wordSlot):s.label;
 function paintNavSubs(layout){
   if(!appNav)return;
+  const known=layout?currentFeatures():null;
   for(const item of ITEMS.filter(x=>x.sub)){
     const head=appNav.querySelector(`.nav-btn[data-menu-id="${item.id}"]`),box=appNav.querySelector(`[data-nav-sub="${item.id}"]`);
     if(!head||!box)continue;
-    const entry=layout?.views?.[item.id]||viewOf(item.id,null),shown=layout?.subs?.[item.id];
+    const entry=layout?.views?.[item.id]||viewOf(item.id,null),group=groupViews(item.id,dayHome(known,layout?.hidden)).join(' ');
+    if(item.group&&head.dataset.navGroup!==group)head.dataset.navGroup=group; // LIFE-하루기록: 하루 기록·돌아보기에서 켜지는 칸(생활 또는 일정)
     // RLN1(2026-12-10 사용자 결정, 요청 4014): 줄 목록은 메뉴 표 navRowsOf 한 곳([읽기]는 아래 막대와 같은 [읽을 거리·저장한 글·밑줄·메모]).
-    const rows=navRowsOf(item.id,null).map(r=>({...r,views:r.views.filter(v=>!Array.isArray(shown)||shown.includes(v))})).filter(r=>r.views.length).map(r=>({...r,view:r.views[0]}));
+    const rows=navRowsOf(item.id,known,layout?.hidden);
     const keyOf=r=>navRowKey(r,entry,subLabel(r));
     const want=rows.map(keyOf).join(),have=[...box.querySelectorAll('.nav-sub-btn')].map(b=>b.dataset.navKey||'').join();
     if(entry&&head.dataset.view!==entry){head.dataset.view=entry;head.setAttribute('href',`./?view=${entry}`)} // MENU125: [노트]는 화면 이름(view)이 없는 칸(노트 화면) — 머리 주소는 그대로 둔다
@@ -191,7 +192,7 @@ function placeSidebar(){
   });
 }
 // 메뉴 순서가 바뀌면(menu-layout.js) PC 왼쪽 메뉴 자리를 새로 맞춘다.
-window.addEventListener('kptu:menu-layout-applied',()=>{placeSidebar();paintNavSubs(window.KPTUMenuLayout?.current?.())});
+window.addEventListener('kptu:menu-layout-applied',()=>{placeSidebar();paintNavSubs(window.KPTUMenuLayout?.current?.());paintWhere()});
 
 function closeMobile(then,fromBack=false){
   if(!mobileOpen){then?.();return}
@@ -570,7 +571,9 @@ paintSteps();
 // 폰 머리줄 이름은 세 탭 모두 메뉴 이름 '조직·사업'(탭 이름은 바로 아래 큰 탭 줄이 보여 준다).
 // NAV-파일·읽기합침: [파일] 아래 [업무 자료]는 '파일 › 업무 자료'(V93-FT1 보강: [드라이브]는 '파일 › 드라이브' — 하위 이름이 큰 메뉴와 달라져 [읽기]처럼 머리 글자를 붙인다), [읽기] 안 세 화면은 '읽기 › 읽을 거리|저장한 글|아스날'(머리 글자를 누르면 [읽기]가 여는 첫 화면).
 // 폰 머리줄 이름은 그 화면 이름([일정]의 '할 일'처럼 — 머리줄 찾기 칸 '<화면 이름>에서 찾기'와 같은 이름, 메뉴 칸은 바로 아래 하위 탭 줄이 보여 준다, menu-sub-tabs.js).
-const GROUPS={calendar:'schedule',tasks:'schedule',diary:'schedule',review:'schedule',projects:'reports',hwp:'note',team:'orgbiz',meetings:'orgbiz',weekly:'orgbiz',library:'files',files:'files',photos:'files',outside:'read',recs:'read',reading:'read',arsenal:'read',habits:'life',wardrobe:'life',plants:'life',mind:'life',occasions:'life',goals:'life'};
+// LIFE-하루기록: [일정]·[생활] 묶음은 메뉴 표에서 읽는다(menuOfView — 하루 기록·돌아보기가 사람에 따라 다른 칸에 선다).
+const GROUPS={projects:'reports',hwp:'note',team:'orgbiz',meetings:'orgbiz',weekly:'orgbiz',library:'files',files:'files',photos:'files',outside:'read',recs:'read',reading:'read',arsenal:'read'};
+const groupKeyOf=view=>({calendar:'schedule',life:'life'})[menuOfView(view,window.KPTUMenuLayout?.current?.())]||GROUPS[view]||null;
 const GROUP_HEAD={schedule:{name:'일정',view:'calendar'},orgbiz:{name:'조직·사업',view:'team'},reports:{name:word('사업 관리','tab'),view:'meetings'},note:{name:'노트',view:'note'},files:{name:'파일',get view(){return viewOf('files',currentFeatures())||'library'}},life:{name:'생활',view:'habits'},read:{name:'읽기',get view(){return navRowsOf('note',currentFeatures())[0]?.view||'reading'}}};
 const VIEW_NAMES={home:'홈',basket:'잊지 말기',reading:'저장한 글',calendar:'달력',tasks:'할 일',diary:'하루 기록',projects:word('사업영역 관리'),library:'업무 자료',files:'드라이브',meetings:word('사업 관리','tab'),team:word('조직 관리','tab'),weekly:word('주간 보고','tab'),hwp:'HWP 편집',profile:'내 프로필',settings:'설정',updates:'업데이트 기록',whatsnew:NEWS_NAME,review:'돌아보기',lock:'잠금',feedback:'받은 의견',signups:'가입자 현황',blog:'블로그',search:'검색',photos:'사진',calls:'통화',telegram:'텔레그램 소식',arsenal:'아스날',recs:'추천',outside:'읽을 거리',habits:'습관',wardrobe:'옷장',plants:'식물',mind:'마음챙김',occasions:'경조사',goals:'준비'};
 const whereList=topline?.querySelector('[data-topline-where]');
@@ -584,7 +587,7 @@ function paintWhere(view=window.KPTURouter?.current){
   const parts=[];
   // RLB1(2026-12-10 사용자 결정, 요청 4014): [읽기] 네 화면의 이름은 묶음 이름과 같은 '읽기' 하나(read-title.js) — 묶음 머리 '읽기 ›'를 앞에 또 두지 않는다.
   const read=readTitle(view);
-  const groupKey=read?null:GROUPS[view]||null;
+  const groupKey=read?null:groupKeyOf(view);
   if(groupKey)parts.push({name:GROUP_HEAD[groupKey].name,go:GROUP_HEAD[groupKey].view});
   // BASKET-정리함이름: 정리함 and 노트 are two menu items, so the top line names the one shown (no group word).
   const screenName=read?read.text:view==='basket'&&(basketKind||basketSide())==='note'?'노트':VIEW_NAMES[view]||'';

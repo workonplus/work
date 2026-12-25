@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {openHome,createdTaskReply} from './helpers/home-entry.mjs';
+import {clickView} from './helpers/shell-navigation.mjs';
 // UI-할일입력(2026-10-18 사용자 결정): 일정 [할 일] 화면은 공용 [+] 대신 늘 보이는 입력 칸 + [추가].
 // 바구니 메모 입력과 같은 공용 빠른 입력(home-quick.js)을 쓰고, 추가한 할 일은 오늘 날짜로 [오늘] 묶음에 바로 보인다.
 // 저장은 기존 Google 할 일 생성(google-tasks create) 한 번. 빈 글은 보내지 않고, 실패하면 글을 남기고 안내한다.
@@ -82,11 +83,11 @@ test('[달력]·[하루 기록]는 [+] 그대로, [할 일]만 입력 칸(폰 39
  const f=await fixture(page);
  await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
  await expect(page.locator('#calendarView .calendar-toolbar #newEventBtn')).toBeVisible();
- await page.locator('#calendarView .schedule-switch [data-view="tasks"]').tap();
+ await page.locator('#calendarView [data-menu-sub-tabs] [data-view="tasks"]').tap();
  await expect(quick(page)).toBeVisible();await expect(page.locator('#newTaskBtn')).toHaveCount(0);
- await page.locator('#tasksView .schedule-switch [data-view="diary"]').tap();
+ await clickView(page,'diary');
  await expect(page.locator('#diaryRoot #newDiaryBtn')).toBeVisible();await expect(quick(page)).toBeHidden();
- await page.locator('#diaryView .schedule-switch [data-view="calendar"]').tap();
+ await clickView(page,'calendar');
  await expect(page.locator('#calendarView .calendar-toolbar #newEventBtn')).toBeVisible();
  expect(f.errors).toEqual([]);
 });
@@ -94,7 +95,7 @@ test('[달력]·[하루 기록]는 [+] 그대로, [할 일]만 입력 칸(폰 39
 test('폰 390: 입력 칸은 전환 줄 바로 위, 자판이 뜨면 탭·전환 줄은 숨고 입력 칸은 자판 바로 위, 내려가면 복귀',async({page})=>{
  const f=await fixture(page);
  await go(page,'tasks');
- const tabs=page.locator('#appView > .mobile-tabs'),sw=page.locator('#tasksView .schedule-switch'),q=quick(page),input=q.locator('[data-quick-input]');
+ const tabs=page.locator('#appView > .mobile-tabs'),sw=page.locator('#tasksView [data-menu-sub-tabs]'),q=quick(page),input=q.locator('[data-quick-input]');
  await expect(sw).toBeVisible();await expect(q).toBeVisible();
  const t=await tabs.boundingBox(),qb=await q.boundingBox();
  // Tabs, then the 44px switch row (--kptu-switch-dock), then the input box right on top of it, full width.
@@ -122,7 +123,7 @@ test('PC 1280: 입력 칸은 목록 위(정리함 PC와 같은 자리), 고정 �
  expect(await q.evaluate(el=>getComputedStyle(el).position)).not.toBe('fixed');
  const b=await q.boundingBox(),list=await page.locator('#gtTaskSection').boundingBox();
  expect(b.y+b.height).toBeLessThanOrEqual(list.y);
- await expect(page.locator('#tasksView .schedule-switch')).toBeHidden();
+ await expect(page.locator('#tasksView [data-menu-sub-tabs]')).toHaveCount(0);
  expect(f.errors).toEqual([]);
 });
 

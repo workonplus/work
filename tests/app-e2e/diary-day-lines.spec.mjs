@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { asUser } from './helpers/session-login.mjs';
 import { openHome, OPERATOR_MENU_FEATURES } from './helpers/home-entry.mjs';
+import {openDayView} from './helpers/shell-navigation.mjs';
 import { fingerIfPhone } from './helpers/finger.mjs';
 import { fingerScroll } from './helpers/finger-scroll.mjs';
 // DAY-타임라인(요청 #4520): 하루 기록 그날 상세의 [글｜그날 줄] 탭(app/diary-day-lines.js). 지어낸 서버만 쓴다(가상지부·가상 공동방).
@@ -47,9 +48,7 @@ async function fixture(page, { width, hold = false, full = true }) {
 }
 async function openDiary(page, width) {
   if (width <= 760) {
-    await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
-    await expect(page.locator('#calendarView')).toBeVisible();
-    await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+    await openDayView(page);
   } else await page.locator('.app-nav [data-view="diary"]').click();
   await expect(page.locator('#diaryView')).toBeVisible();
   await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');
