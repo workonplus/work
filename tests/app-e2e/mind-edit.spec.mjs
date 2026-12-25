@@ -216,6 +216,7 @@ test('오늘 마음 예시: 넣어 둔 것·내 것을 지우고 같은 것을 �
   await act(page, 'words').click();
   await act(page, 'w-del', 'calm').click(); await expect(undo(page)).toBeVisible();
   await addWord(page, '차분함'); await expect.poll(() => kindOf(srv, 'word').length).toBe(2);
+  await expect(page.getByText('저장했어요')).toBeVisible(); // 저장 알림이 뜬 뒤에 되돌린다(늦게 뜬 저장 알림이 안내를 덮지 않게)
   await ctrlZ(page);
   await expect(page.getByText('이미 있는 예시예요')).toBeVisible();
   expect(kindOf(srv, 'word').map(t => [t.slot, t.body]).sort()).toEqual([[0, null], [null, '차분함']].sort());
@@ -226,6 +227,7 @@ test('오늘 마음 예시: 넣어 둔 것·내 것을 지우고 같은 것을 �
   await addWord(page, '든든함'); await expect.poll(() => kindOf(srv, 'word').length).toBe(2);
   await act(page, 'w-del', '든든함').click(); await expect.poll(() => kindOf(srv, 'word').length).toBe(1); await expect(undo(page)).toBeVisible();
   await addWord(page, '든든함'); await expect.poll(() => kindOf(srv, 'word').length).toBe(2);
+  await expect(page.getByText('저장했어요')).toBeVisible(); // 저장 알림이 뜬 뒤에 되돌린다(늦게 뜬 저장 알림이 안내를 덮지 않게)
   await ctrlZ(page);
   await expect(page.getByText('이미 있는 예시예요')).toBeVisible();
   expect(kindOf(srv, 'word').filter(t => t.body === '든든함')).toHaveLength(1);

@@ -303,7 +303,7 @@ function patch(name, id, change, said = '') {
 const kept = message => ({status: 'failed', message});
 // 다른 기기에서 먼저 바뀜: 서버 것을 다시 읽어 보이고, 공용 알림이 '다른 곳에서 바뀌어 되돌리지 않았어요'라고 말한다.
 async function changedElsewhere() { await load({fresh: true}); render(); return {status: 'conflict'}; }
-// 같은 예시이 이미 있으면(지운 뒤 새로 더함, 다른 기기 포함) 되돌리지 않는다 — 같은 예시이 둘이 되지 않게.
+// 같은 예시가 이미 있으면(지운 뒤 새로 더함, 다른 기기 포함) 되돌리지 않는다 — 같은 예시가 둘이 되지 않게.
 const hasWord = body => { const v = wordValue(body); return wordsOf(S.d.texts).some(w => w.v === v); };
 async function wordTaken(body) { if (hasWord(body)) return true; await load({fresh: true}); render(); return hasWord(body); }
 const WORD_TAKEN = '이미 있는 예시예요';
