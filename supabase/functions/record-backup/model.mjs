@@ -26,6 +26,7 @@ export const NOT_BACKED = Object.freeze({
   app_board_share_pages: '보드 링크 공유의 사본과 본 횟수. 원본은 보드(상자·선·노트)에 있고 [다시 공유]하면 새로 만들어진다(사본 칸은 화면 권한으로 읽을 수도 없음)',
   app_photo_face_nots: "사진 '사람' 묶기의 '이 사람 아님' 표시. 얼굴 자료는 파일로 내보내지 않는다(docs/design/photo-people.md 4-4절)",
   app_tg_group_candidates: '텔레그램 [+ 단체방]에서 찾은 방 후보. 60분만 쓰는 임시 줄이고 다시 찾으면 생긴다. 고른 방은 주소록에 있다(표 권한이 없어 읽을 수도 없음)',
+  app_call_title_copies: '통화 제목 한 번 바로잡기의 옛 제목 사본. 되돌릴 때만 쓰고 확인이 끝나면 표를 지운다. 통화 자체는 통화 정리 백업에 있다(표 권한이 없어 읽을 수도 없음)',
   app_bargaining_hints: "'교섭 건에 넣을까요?' 후보. 넣은 날짜는 교섭 건에 있고, 후보는 수집한 대화에서 다시 찾아 넣는다",
   app_mind_pauses: "생활 › 마음챙김 칸의 '잠깐 멈춤'. 이 칸에 적은 글은 이 칸에만 둔다(모두 삭제하면 드라이브에 사본이 남지 않게). 백업 종류로 더할지는 따로 정한다(docs/design/mind-tab.md 3-4절)",
   app_mind_controls: '생활 › 마음챙김 칸의 두 칸 적기. 까닭은 app_mind_pauses와 같다',
