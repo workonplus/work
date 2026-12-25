@@ -6,7 +6,7 @@
 // - [바꿔 보기] 줄은 오늘 코디와 저장한 코디가 같은 부품이다: 오늘 코디는 그림만 바뀌고, 저장한 코디는 바로 저장된다.
 import {KIND_ICONS, TOPS, clothKindOf, kindIconOf, kindNameIn, PAST_CLOTH, colorOfItem, propNamed, wardrobeItems, traitsOf, wornDays, CONDITION, FAVORITE, SEASONS, wardrobeWorn, wardrobeWornView, neckWordOf, outerNeckOf} from './note-wardrobe-model.mjs';
 import {sheetFile} from './wardrobe-sheet-model.mjs';
-import {SLOT_NAMES, accSpot, kindRows, outfitOf as storedOutfit, sameLook, setSlot, shownSlots} from './wardrobe-outfit-model.mjs';
+import {SLOT_NAMES, accSpot, cleanOutfit, entry, kindRows, outfitOf as storedOutfit, sameLook, setSlot, shownSlots} from './wardrobe-outfit-model.mjs';
 import {anchorOf, carryLay, cleanLay, layDiff, layFrom, layIn, mergeLay, nextSeed, putLay, sameLay, seedOf, setKey} from './wardrobe-lay-model.mjs';
 import {pickLooks, seasonOf} from './wardrobe-weather-pick.mjs';
 import {createOutfit, readWeather, saveRegion, saveWorn} from './life-wardrobe-data.js';
@@ -378,12 +378,12 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   });
   async function send(rows, why, lay = lookLay(H.at)) {
     const key = textOf(rows); if (sending.has(key)) return null;
-    sending.set(key, why); syncHome();
+    sending.set(key, why); if (home.isConnected) syncHome(); // [스타일]에서 저장할 때는 오늘 코디가 화면에 없다
     try { return await make(rows, lay); }
-    catch { notify('코디를 저장하지 못했어요', {error: true, record: false, actions: [{label: '다시 시도', run: ({close}) => { close(); void (why === 'wear' ? wearLook(rows) : saveLook(rows)); }}]}); return null; }
+    catch { notify('코디를 저장하지 못했어요', {error: true, record: false, actions: [{label: '다시 시도', run: ({close}) => { close(); void (why === 'wear' ? wearLook(rows) : saveLook(rows, lay)); }}]}); return null; }
     finally { sending.delete(key); redraw(); }
   }
-  async function saveLook(rows) { const note = await send(rows, 'save'); if (note) notify(`코디를 저장했어요 · ${nameOf(note)}`, {record: false}); }
+  async function saveLook(rows, lay) { const note = await send(rows, 'save', lay); if (note) notify(`코디를 저장했어요 · ${nameOf(note)}`, {record: false}); }
   // [오늘 입음]: 같은 옷의 코디가 있으면 그 코디에, 없으면 코디로 저장하고 적는다. 방금 이 단추가 만든 코디는 무르면 함께 치운다.
   async function wearLook(rows) {
     let note = savedLike(rows);
@@ -437,8 +437,12 @@ export function createOutfits({rt, S, list, detail, root, folderOf, kindFolderOf
   // 그림의 옷을 누르면 이름표, 이름표를 누르면 그 옷(뒤로가기 = 이 코디).
   detail.addEventListener('click', e => { const board = e.target.closest?.('[data-lo-board]'); if (board?.firstChild) tapPicture(`board:${S.open}`, board, e); });
 
+  // [스타일](life-wardrobe-style.js)이 옷 id 묶음을 코디로 다루는 길: 그림, 이미 저장한 코디인지, [코디로 저장].
+  const lookOf = ids => { const rows = cleanOutfit(ids.map(id => entry(id, slotFor(noteOf(id))))), saved = savedLike(rows); return {rows, saved, lay: saved ? noteLay(saved) : {seed: seedOf(textOf(rows))}}; };
+  const styleLooks = {picture: (place, ids) => { const {rows, lay} = lookOf(ids); return flat(place, rows, lay); }, saved: ids => { const {rows, saved} = lookOf(ids); return !!saved || sending.has(textOf(rows)); }, save: ids => { const {rows, lay} = lookOf(ids); return saveLook(rows, lay); }};
+
   // 입은 옷 기록(life-wardrobe-shots.js)이 같이 쓰는 부품.
   const kit = {live, infoOf, slotFor, outfitOf, noteLay, setOutfit, syncSlots, flat, namesHtml: rows => wornOf(rows).map(nameHtml).join('')};
-  return {kit, lost: () => flats.lost(), readSky, skyReady: () => sky?.key === skyFor(), boardHtml, swapHtml, sync, click, homeClick, held, place, settle, card: note => flat(`card:${note.id}`, outfitOf(note), noteLay(note)),
+  return {kit, looks: styleLooks, lost: () => flats.lost(), readSky, skyReady: () => sky?.key === skyFor(), boardHtml, swapHtml, sync, click, homeClick, held, place, settle, card: note => flat(`card:${note.id}`, outfitOf(note), noteLay(note)),
     reset: () => { sky = null; skyTurn++; flats.reset(); base.clear(); era.clear(); sending.clear(); auto.clear(); Object.assign(H, {day: '', sig: '', shuffle: 0, avoid: [], looks: [], at: 0}); H.mine.clear(); H.lay.clear(); home.dataset.loHome = ''; home.replaceChildren(); tip.hide(); }};
 }

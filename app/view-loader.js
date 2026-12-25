@@ -46,7 +46,7 @@ const routeStyles={
   arsenal:['./arsenal.css','./ui-standard.css'],
   // LIFE-L1: [생활] 세 칸(습관·옷장·식물) — 습관은 홈 습관 시트와 같은 카드 모양(habit-view·home-repeat)
   habits:['./journal.css','./life.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
-  wardrobe:['./life.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
+  wardrobe:['./life.css','./life-wardrobe-style.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   mind:['./life.css','./mind.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
   occasions:['./life.css','./occasions.css','./od-link.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./trash-row.css','./ui-standard.css'],
   plants:['./life.css','./life-plants-map.css','./od-link.css','./marquee-select.css','./folder-look.css','./basket-picker.css','./folder-tree.css','./ui-standard.css'],
