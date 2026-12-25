@@ -65,7 +65,7 @@ test('수집: 거른 글은 하루 칸을 쓰지 않고, 피드에 전문이 있
 });
 
 test('열기: 본문을 두지 않는 매체는 사람이 열거나 [원문 다시 가져오기]를 눌러도 글 쪽을 읽지 않고 저장하지 않는다(원문에서 보는 기사). 다른 매체는 그대로 읽는다', async () => {
-  const SB = 'https://synthetic.supabase.test', JWT = 'synthetic-jwt', WS = 'a0000000-0000-4000-8000-000000000001', USER = 'b0000000-0000-4000-8000-000000000001', ID = 'e0000000-0000-4000-8000-000000000001';
+  const SB = 'https://synthetic.supabase.test', JWT = 'synthetic.user.jwt-owner-0001', WS = 'a0000000-0000-4000-8000-000000000001', USER = 'b0000000-0000-4000-8000-000000000001', ID = 'e0000000-0000-4000-8000-000000000001';
   const res = (v, s = 200) => new Response(v === null ? null : JSON.stringify(v), {status: s, headers: {'content-type': 'application/json'}});
   const run = async (key, host, body, more = {}) => {
     const art = {id: ID, url: `https://${host}/article/1`, url_key: `${host}/article/1`, origin: 'site', lane: 'media', source_key: key, title: '가짜 니트 입는 법', lang: 'ko', state: 'ok', summary: '가짜 소개', body: null, body_kind: null, manual_at: null, ...more};
