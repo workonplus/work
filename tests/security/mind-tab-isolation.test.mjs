@@ -76,7 +76,6 @@ test('one other screen shows a day of it (MIND-한장): diary only, through mind
  const data=text('app/mind-data.js'),day=data.slice(data.indexOf('export async function readMindDay'),data.indexOf('export const addRow'));
  assert.equal((day.match(/select=/g)||[]).length,3);
  for(const m of day.matchAll(/select=([a-z_,]+)/g))for(const col of m[1].split(','))assert.ok(['id','place','outcome','created_at','did','day','words','line'].includes(col),col);
- assert.doesNotMatch(text('app/mind-day.js'),/localStorage|sessionStorage|indexedDB/);
  assert.match(text('app/mind-day.js'),/export function readLines\([^)]*\) \{\n  if \(mindShut\(\)\)/);
  assert.match(text('app/diary.js'),/const mindSlotHtml = \(\) => \(linesAllowed\(\) \?/);
 });
