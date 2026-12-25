@@ -1,7 +1,7 @@
 // 옷장의 '색' 목록(요청 5215번, 설계 docs/design/wardrobe-looks.md 4절) — 화면·네트워크 없는 계산 한 곳.
 // 목록 = 옷장 폴더 '색' 칸(고르기)의 항목. 옷에는 항목 id가 적히므로 이름을 고치면 그 색인 옷이 모두 새 이름으로 보인다.
 import {NAME_MAX, OPTION_LIMIT, addOption, cleanName, effectiveProps, newOptionId, removeOption, renameOption} from './note-props-model.mjs';
-import {propNamed} from './note-wardrobe-model.mjs';
+import {colorCss, propNamed} from './note-wardrobe-model.mjs';
 
 export const COLOR = '색', COLOR_MAX = NAME_MAX;
 const plain = (message, code) => Object.assign(new Error(message), {code, plain: true});
@@ -46,3 +46,8 @@ export function splitOlive(def, prop) {
   const has = options.some(o => /올리브/.test(o.name)) || options.length >= OPTION_LIMIT, khaki = {...options[at], color: BROWN};
   return def.map(p => p.id === prop.id ? {...p, options: [...options.slice(0, at), ...(has ? [] : [{id: newOptionId(options), name: '올리브', color: GREEN}]), khaki, ...options.slice(at + 1)]} : p);
 }
+
+// ---------- 기본 무지티의 색(요청 12/26, 설계 docs/design/wardrobe-tee.md) ----------
+// 등록하지 않고 색만 골라 쓰는 티셔츠. no는 저장한 코디에 남는 번호라 바꾸거나 다시 쓰지 않는다(새 색은 새 번호). 놓인 차례가 화면 차례다.
+// 값은 옷 아이콘의 색(colorCss)과 같고, 그 낱말로 갈리지 않는 색(아이보리·차콜·검정의 결)만 여기 적는다.
+export const PLAIN_COLORS = Object.freeze([[1, '흰색', '#fafaf7'], [2, '아이보리', '#ece3cd'], [3, '회색', '#a9abae'], [4, '차콜', '#4c4e53'], [5, '검정', colorCss('검정')], [6, '네이비', colorCss('네이비')], [7, '베이지', colorCss('베이지')], [8, '브라운', colorCss('브라운')], [9, '올리브그린', colorCss('올리브')], [10, '하늘색', colorCss('하늘')]].map(([no, name, css]) => Object.freeze({no, name, css})));

@@ -183,7 +183,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     p.addEventListener('drop', e => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); e.stopPropagation(); void add(e.dataTransfer.files, {day, trigger}); });
     if (!first) { if (day) void fillDay(w, trigger); return; }
     p.querySelector('[data-lc-date]').addEventListener('change', e => { const next = e.target.value; if (!next || next > todayKey() || !isShot(noteOf(w.id)) || next === w.day) { e.target.value = w.day; return; } w.day = next; setDay(w.id, next); paint(); });
-    const slots = p.querySelector('[data-lo-slots]'); slots.addEventListener('scroll', e => { const s = e.target; if (s.matches?.('.lo-strip') && s.isConnected && s.clientWidth) slots.loAt?.set(s.closest('[data-lo-slot]').dataset.loSlot, s.scrollLeft); }, true);
+    const slots = p.querySelector('[data-lo-slots]'); slots.addEventListener('scroll', e => { const s = e.target; if (s.matches?.('.lo-strip') && s.isConnected && s.clientWidth) slots.loAt?.set(s.dataset.loStrip || s.closest('[data-lo-slot]').dataset.loSlot, s.scrollLeft); }, true);
     p.querySelector('[data-lc-swap]').addEventListener('toggle', e => { w.open = e.target.open; paint(true); });
     paint(true);
   }
@@ -283,6 +283,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
     else if ('lcUnwear' in d) void w.sheet.close().then(() => toggleWorn(note.id, w.day));
     else if ('lcFormClose' in d) { w.form = null; paint(); }
     else if (d.lcAdd) openForm(note, d.lcAdd, d.lcGuess === '' ? null : guessOf(note)[+d.lcGuess]);
+    else if (d.loTone === '' || d.loSleeve) { const rows = draftOf(note).rows, next = kit.tapSlot(rows, b); if (next === rows) paint(); else choose(note, 'tee', shownSlots(next).tee[0] || null); }
     else if ('loPick' in d) choose(note, b.closest('[data-lo-slot]').dataset.loSlot, d.loPick || null);
   }
 
