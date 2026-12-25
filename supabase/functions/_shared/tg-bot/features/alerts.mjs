@@ -1,5 +1,5 @@
 // 텔레그램 봇 기능 'alerts'(설계 docs/design/tg-bot-commands.md 2.5절, 약속 docs/design/tg-bot-build.md 3절).
-// 명령: `알림`(예약 목록·끄기) · `알림 15:00 전화하기`(그 시각에 한 번 알리기) · `알림설정`(종류마다 켜기·끄기·시각) · `약속`(기한 지난 약속).
+// 명령: `한장`(내일 일정의 한 장 — 저녁 알림과 같은 글) · `알림`(예약 목록·끄기) · `알림 15:00 전화하기`(그 시각에 한 번 알리기) · `알림설정`(종류마다 켜기·끄기·시각) · `약속`(기한 지난 약속).
 // 단추: 끝냄 · 내일로 · 1시간 뒤 · 10분 뒤 다시 · 지킴 · 됐어 · 이 회의 그만 · 자세히 · 계속 쓰기.
 // 예약 실행(5분마다)은 ../alert-engine.mjs의 runTick이 한다. 이 파일은 사용자가 직접 친 명령과 누른 단추만 다룬다.
 // 로그를 남기지 않는다. 가족·통화 도구를 부르지 않는다.
@@ -7,6 +7,8 @@ import {
   ALERT_KINDS, KIND_ALIASES, fullPrefs, kst, atMs, addDays, hmOf, toMs, clip, briefLines, promiseButtons, appUrlOf, loadGoogle, FORGET_PATH,
 } from '../alert-engine.mjs';
 import { undoRetry } from '../core.mjs';
+import { parseWhen } from '../commands.mjs';
+import { isSheetEvent, readSheet, buildSheet, readOpenTasks, plain } from '../event-sheet.mjs';
 
 const MIN = 60 * 1000;
 const ITEM_ROWS = 10;
@@ -154,6 +156,50 @@ async function promisesCommand(ctx) {
   return { text: lines.join('\n'), buttons };
 }
 
+// `한장`: 내일 · `한장 오늘`·`한장 12/28`: 그날 · `한장 가상지부`: 그 조직. 저녁 알림과 같은 글이고, 읽기만 한다.
+const SHEET_EVENTS = 12; // 한 번에 살펴볼 일정 수
+const SHEET_REPLIES = 8; // 한 번에 보낼 한 장 수(core는 답 10개까지 보낸다)
+const sheetFail = code => ({ text: code === 'UNKNOWN' ? '지금은 못 읽었어요. 잠시 뒤 다시 해 주세요.' : failText(code) });
+export async function sheetCommand(ctx, cmd, deps = {}) {
+  const now = toMs(ctx.now()) ?? Date.now();
+  const words = String(cmd.title || '').trim();
+  const google = deps.google === undefined ? await loadGoogle() : deps.google;
+  const when = words ? parseWhen(words, now) : null;
+  if (when?.unknown) return { text: '날짜를 못 알아들었어요. 예: `한장`, `한장 오늘`, `한장 12/28`, `한장 가상지부`' };
+  if (words && !(when.date && !when.time && !when.rest)) {
+    const got = await readSheet(ctx, { title: words });
+    if (!got.ok) return sheetFail(got.code);
+    if (got.match === 'many') return { text: `이름이 여럿에 맞아요: ${got.orgs.map(n => plain(n, 30)).join(', ')}
+하나만 써 주세요.` };
+    if (got.match === 'none') return { text: `'${plain(words, 40)}'에 맞는 담당조직을 찾지 못했어요.` };
+    if (!got.sheet) return { text: `${plain(got.orgs[0], 40)}에는 아직 모인 기록이 없어요.` };
+    return buildSheet({ sheet: got.sheet, tasks: await readOpenTasks(ctx, google), now });
+  }
+  const today = kst(now).day;
+  const day = when?.date || addDays(today, 1);
+  const label = day === today ? '오늘' : day === addDays(today, 1) ? '내일' : day.slice(5).replace('-', '/');
+  if (!google) return { text: failText('NOT_READY') };
+  const from = atMs(day, '00:00');
+  const list = await google.listEvents(ctx, new Date(from).toISOString(), new Date(from + 24 * 60 * MIN).toISOString(), { ownOnly: true });
+  if (!list?.ok) return sheetFail(list?.code === 'UNAVAILABLE' ? 'UNKNOWN' : list?.code);
+  // 오늘 것은 이미 끝난 일정을 뺀다.
+  const events = list.events.filter(e => e.own !== false && isSheetEvent(e, day) && !(day === today && Number.isFinite(e.endMs) && e.endMs <= now));
+  if (!events.length) return { text: `${label}은 시각 있는 업무 일정이 없어요.` };
+  const found = [];
+  let failed = '';
+  for (const e of events.slice(0, SHEET_EVENTS)) {
+    const got = await readSheet(ctx, { title: e.title, orgs: e.organizationIds });
+    if (!got.ok) { failed = got.code; break; }
+    if (got.sheet) found.push({ event: e, sheet: got.sheet });
+  }
+  if (!found.length) return failed ? sheetFail(failed) : { text: `${label} 일정 ${events.length}개 가운데 한 장이 있는 일정이 없어요. 일정에 조직을 붙이거나 제목에 조직 이름을 쓰면 찾아요.` };
+  const tasks = await readOpenTasks(ctx, google);
+  const replies = found.slice(0, SHEET_REPLIES).map(x => buildSheet({ ...x, tasks, now }));
+  if (failed) replies.push({ text: '나머지 일정은 지금 못 읽었어요. 잠시 뒤 다시 해 주세요.' });
+  else if (found.length > SHEET_REPLIES || events.length > SHEET_EVENTS) replies.push({ text: '일정이 많아 앞의 것만 보냈어요. 나머지는 `한장 조직이름`으로 보세요.' });
+  return replies;
+}
+
 // 구글 쓰기(끝냄·내일로)는 5번 갈래 함수를 그대로 쓴다. 사용자가 단추를 눌렀을 때만 부른다.
 async function googleDo(name, ctx, ...args) {
   const g = await loadGoogle();
@@ -167,6 +213,7 @@ export const feature = Object.freeze({
     알림: { help: '예약된 알림 보기 · `알림 15:00 전화하기`는 그 시각에 한 번 알리기', run: (ctx, cmd) => (String(cmd.title || '').trim() || String(cmd.body || '').trim() ? addOnce(ctx, cmd) : listItems(ctx)) },
     알림설정: { help: '알림 종류마다 켜기·끄기와 시각', run: prefsCommand },
     약속: { help: '기한이 지난 약속 보기', run: promisesCommand },
+    한장: { help: '내일 일정마다 지난 경과·안 지킨 약속·할 일·쓸 근거', run: (ctx, cmd) => sheetCommand(ctx, cmd) },
   },
   actions: {
     // 할 일 끝냄: 구글 할 일을 끝낸 것으로. 딸린 시각 알림이 있으면 닫는다.
