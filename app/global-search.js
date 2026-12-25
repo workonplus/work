@@ -14,7 +14,7 @@ import {iconNode} from './tree-icons.js';
 import {waitEl, waitInlineEl, emptyEl} from './wait-state.js';
 import {renderFilterChips} from './filter-chips.js';
 import {placeAnchored, clearAnchored, followAnchor} from './anchored-popup.js';
-import {LIFE_VIEWS, lifeFolderMap} from './life-folders.mjs';
+import {HABIT_KIND, lifeViewOf, lifeFolderMap} from './life-folders.mjs';
 import {requestBasketNote, requestNoteDocOpen, requestTaskOpen, requestLifeOpen} from './basket-note-tasks.js';
 import {requestLibraryDocument, requestLibrarySelection} from './basket-library-send.js';
 import {fullApp} from './my-features.js';
@@ -281,10 +281,10 @@ async function loadNoteMeta() {
   const api = window.KPTURuntime?.api; if (!ids.length || typeof api !== 'function') return;
   const mine = noteSeq;
   try {
-    const rows = await api(`/rest/v1/app_notes?kind=eq.note&id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,folder_id:metadata->>folder_id,folder:metadata->>folder,props`);
+    const rows = await api(`/rest/v1/app_notes?kind=eq.note&id=in.(${ids.map(encodeURIComponent).join(',')})&select=id,folder_id:metadata->>folder_id,folder:metadata->>folder,habit:metadata->habit->>track,props`);
     if (mine !== noteSeq) return;
     for (const id of ids) noteMeta.set(id, {});
-    for (const r of Array.isArray(rows) ? rows : []) noteMeta.set(r.id, {...(r.folder_id ? {folder_id: r.folder_id} : {}), ...(r.folder ? {folder: r.folder} : {}), ...(r.props ? {props: r.props} : {})});
+    for (const r of Array.isArray(rows) ? rows : []) noteMeta.set(r.id, {...(r.folder_id ? {folder_id: r.folder_id} : {}), ...(r.folder ? {folder: r.folder} : {}), ...(r.habit ? {habit: r.habit} : {}), ...(r.props ? {props: r.props} : {})});
     paintAll();
   } catch { /* 못 읽으면 잠근 폴더가 있는 동안 노트 결과는 '잠김'으로 둔다 */ }
 }
@@ -304,7 +304,7 @@ function noteLife(item) {
   if (!lifeMap.size) return null;
   const meta = noteMeta.get(item.id);
   if (!meta) { noteAsk.add(item.id); return null; }
-  return lifeMap.get(meta.folder_id) || null;
+  return meta.habit ? HABIT_KIND : lifeMap.get(meta.folder_id) || null; // habit = 습관 근력 운동의 그날 내용(life-folders.mjs)
 }
 function loadLife() {
   return lifeRun ||= (async () => {
@@ -377,7 +377,7 @@ function activate(option) {
 let opening = 0;
 function openItem(item) {
   const life = noteLife(item);
-  return openView(life ? {view: LIFE_VIEWS[life], life: item.id} : openTarget(item));
+  return openView(life ? {view: lifeViewOf(life), life: item.id} : openTarget(item));
 }
 async function openView(target) {
   if (!target) return;

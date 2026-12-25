@@ -1174,6 +1174,23 @@
 .hv .hv-dcal.hv-wc{grid-template-columns:repeat(7,minmax(0,1fr)) 2.6em}
 .hv .hv-dcal .hv-wn{align-self:center;text-align:right;color:var(--kptu-muted);font-variant-numeric:tabular-nums}
 .hv .hv-dcal .hv-wn.hv-hit{color:var(--hc-ink);font-weight:var(--ds-weight-strong)}
+/* 근력 운동 그날 내용: 내용이 있는 날은 칸 아래 작은 점, 달력 아래 '날짜 · 첫 줄' 줄. 자리는 늘 있어 달력이 움직이지 않는다. */
+.hv .hv-dc[data-noted]{position:relative}
+.hv .hv-dc[data-noted]::after{content:"";position:absolute;left:50%;bottom:3px;width:var(--ds-habit-note-dot);height:var(--ds-habit-note-dot);margin-left:calc(var(--ds-habit-note-dot) / -2);border-radius:50%;background:currentColor}
+.hv .hv-dc[data-noted]:not(.hv-on)::after{background:var(--hc-ink)}
+.hv .hv-notes{display:flex;flex-direction:column;min-width:0}
+.hv .hv-note{display:flex;align-items:center;gap:8px;min-width:0;min-height:var(--ds-compact-height);padding:0 2px;border:0;border-radius:0;background:none;color:var(--kptu-ink);text-align:left;cursor:pointer;font-size:var(--ds-text-row)}
+.hv .hv-note::after{content:none}
+.hv .hv-note + .hv-note{border-top:var(--ds-line-width) solid var(--ds-line)}
+.hv .hv-note b{flex:none;min-width:2.9em;font-weight:var(--ds-weight-medium);color:var(--kptu-muted);font-size:var(--ds-text-meta);font-variant-numeric:tabular-nums}
+.hv .hv-note span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hv .hv-note .hv-off{color:var(--kptu-faint)}
+@media (hover:hover){ .hv .hv-note:hover{background:var(--kptu-surface-subtle)} }
+.hv .hv-note:focus-visible{outline:1px solid var(--kptu-primary-ink);outline-offset:-1px}
+/* 떠 있는 습관 창(폰 판·PC 창)의 세부: 줄 수가 달마다 달라도 창 높이와 ‹ › 자리가 그대로이게(요청 5175) 줄 칸 높이를 다섯 줄로 고정하고 그 안에서 민다. 생활 › 습관 화면은 그대로 다 보인다. */
+:is(.hrp-bsheet,.hrp-panel) .hv .hv-detail-body > .hv-notes{height:calc(var(--ds-compact-height) * 5);overflow-y:auto;overscroll-behavior:contain}
+.hv .hv-note,.hv .hv-notes [data-hv-notes-more]{flex:none}
+.hv .hv-notes [data-hv-notes-more]{align-self:flex-start}
 .hv .hv-cal .hv-cd.hv-dc.hv-lv2{background:color-mix(in srgb,var(--hc-ink) 30%,var(--hc-soft))}
 .hv .hv-cal .hv-cd.hv-dc.hv-lv3{background:color-mix(in srgb,var(--hc-ink) 55%,var(--hc-soft));color:var(--kptu-surface)}
 /* 막대(하루·주) */
