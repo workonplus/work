@@ -162,6 +162,9 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     && f !== '20261226030000_tg_bot_reading_add.sql'
     && f !== '20261226040000_tg_bot_life.sql'
     && f !== '20261226050000_tgb_report_add.sql'
+    // 옷장 관리법 ①(20261229090000_cloth_care_mcp, 요청 #4185, 설계 docs/design/mcp-claude-write.md 14절): 쓰기 묶음에 옷 찾기·네 칸 채우기 도구 둘(private.app_mcp_w_clothes*·_cloth_care_set)을 더하고
+    // 묶음 이름·갈래·되돌리기를 같은 서명·같은 권한으로 다시 만듦(시험은 tests/auth-handoff/cloth-care-mcp-db.test.mjs). 요청 전 함수(L1) 목록은 바꾸지 않는다.
+    && f !== '20261229090000_cloth_care_mcp.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });

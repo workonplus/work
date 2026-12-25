@@ -254,6 +254,7 @@
 ### 5-3. 관리법
 
 - ★ 옷마다 '관리법' 칸을 Claude가 택의 세탁 기호를 읽어 채움(2-3). 앱은 칸을 보여 주기만.
+- 2026-12-25 만듦: 도구는 공용 `web2_note_props_set`이 아니라 네 칸 전용 `clothes_find`·`cloth_care_set`이다([wardrobe-care.md](wardrobe-care.md) 4절).
 - 비교 후보: 앱 안 재질별 고정 안내 표(1판 5-3, AI 아님). 관리 알림은 만들지 않음(할 일 원본은 Google Tasks — 원하면 Claude가 Google 커넥터로 할 일에).
 
 ## 6. Claude 대화 길 — 흐름·도구·검사·보안·비용
