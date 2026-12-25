@@ -78,6 +78,12 @@ test('읽기 실패는 없음이 아니라 다시 시도, 다시 누르면 그�
   await sheet(page).locator('[data-ph-retry]').click();await expect(lines(page)).toHaveCount(3);
 });
 
+test('그사이 폐기된 약속이면 다시 시도가 아니라 창이 닫히고 알린다',async({page})=>{
+  await open(page,412,{reply:()=>({status:500,json:{code:'P0002',message:'LEDGER_HISTORY_NOT_FOUND'}})});
+  await btn(page,1).click();
+  await expect(page.getByText('원래 기록이 없어요')).toBeVisible();await expect(sheet(page)).toHaveCount(0);await expect(btn(page,1)).toBeVisible();
+});
+
 test('이어진 원문이 없으면 숫자를 지어내지 않고, 저절로 붙은 확인일은 지남이라 하지 않는다',async({page})=>{
   await open(page,412,{reply:id=>({json:history(id,{count:0,delays:0,lines:[],due:null,check:'2026-10-03',others:{kept:0,late:0,waiting:0,rows:[]},copy:{title:'가상',due:null}})})});
   await btn(page,1).click();
@@ -93,6 +99,17 @@ test('글로 복사: 통화 줄은 빼고 몇 건 뺐는지 화면과 알림에,
   await sheet(page).getByRole('button',{name:'글로 복사'}).click();
   await expect(sheet(page)).toContainText('복사했어요 · 1건 뺌(통화)');
   expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe("가상회사는 9월 10일 1차 가상 협의 등 2차례에 걸쳐 '점검표 공개'를 약속함. 약속한 날은 9월 10일, 9월 28일임. 기한은 10월 3일이며, 10월 6일 현재 지킨 기록이 없음.");
+});
+
+test('글로 복사: 통화·내부 줄이 함께 있으면 둘 다 빼고 뺀 수를 적는다',async({page,context})=>{
+  await context.grantPermissions(['clipboard-read','clipboard-write']);
+  await open(page,412,{reply:id=>({json:history(id,{count:4,lines:[...LINES,line({day:'2026-09-15',place:'가상 내부 회의',quotes:['내부에서만 볼 말'],skip:'internal'})]})})});
+  await btn(page,1).click();await expect(lines(page)).toHaveCount(4);
+  await expect(sheet(page).locator('[data-ph-skip]')).toHaveText('2건 뺌(통화·내부)');
+  await sheet(page).getByRole('button',{name:'글로 복사'}).click();
+  await expect(sheet(page)).toContainText('복사했어요 · 2건 뺌(통화·내부)');
+  const copied=await page.evaluate(()=>navigator.clipboard.readText());
+  expect(copied).toContain('2차례에 걸쳐');for(const word of ['내부','통화','9월 15일','9월 20일','뺌'])expect(copied).not.toContain(word);
 });
 
 test('같은 상대의 다른 약속: 펼쳐 누르면 그 이력, 뒤로 한 번 = 앞 이력, 한 번 더 = 목록',async({page})=>{

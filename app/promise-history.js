@@ -75,10 +75,11 @@ export function openPromiseHistory({id, title = '', trigger = null, rt = window.
   async function load() {
     const turn = ++run, unfold = !!q('[data-ph-others]')?.open;
     if (!view) body.innerHTML = waitHtml({rows: 5});
-    let got = null;
-    try { got = historyView(await rt.api(HISTORY_RPC, {method: 'POST', singleFlight: false, body: {p_record_id: id}}), seoulDay()); } catch { got = null; }
+    let got = null, gone = false;
+    try { got = historyView(await rt.api(HISTORY_RPC, {method: 'POST', singleFlight: false, body: {p_record_id: id}}), seoulDay()); } catch (e) { gone = /LEDGER_HISTORY_NOT_FOUND/.test(e?.message || ''); }
     if (turn !== run || !panel.isConnected) return;
     if (scope !== who()) { void sheet.close(); return; }
+    if (gone) { void sheet.close(); notify('원래 기록이 없어요', {record: false}); return; } // 그사이 폐기된 약속: 다시 시도해도 없다
     if (!got) { view = null; body.innerHTML = failHtml({retry: 'data-ph-retry'}); return; }
     view = got;
     q('[data-ph-title]').textContent = view.title; q('[data-ph-meta]').textContent = view.meta;
