@@ -64,11 +64,11 @@ test('아이콘 모양·색: 종류 이름 낱말, 색 칸 항목 이름', () =>
   assert.equal(m.colorOfItem({props: {}}, 'r', fs), null);
 });
 
-test('옷장 틀: 칸 19개, 가격은 원 단위, 색 12가지, 상태 셋(정리 예정 = 끝 묶음)', () => {
+test('옷장 틀: 칸 19개, 가격은 원 단위, 색 13가지, 상태 셋(정리 예정 = 끝 묶음)', () => {
   const def = templateDef(null, 'wardrobe', {getRandomValues: a => { for (let i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); return a; }});
   assert.equal(def.length, 19);
   assert.equal(def.find(p => p.name === '가격').unit, '원');
-  assert.equal(def.find(p => p.name === '색').options.length, 12);
+  assert.equal(def.find(p => p.name === '색').options.length, 13);
   assert.deepEqual(def.find(p => p.name === '상태').options.map(o => [o.name, o.group]), [['입음', 'doing'], ['보관', 'todo'], ['정리 예정', 'done']]);
 });
 

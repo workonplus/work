@@ -72,7 +72,7 @@ async function ensureMeasures(rootId, folders, rt) {
   }));
   return made.filter(Boolean).reduce((list, [id, def]) => replace(list, id, {props_def: def}), folders);
 }
-// ---------- 색 목록(요청 #5215, 설계 docs/design/wardrobe-looks.md 4절) ----------
+// ---------- 색 목록(요청 5215번, 설계 docs/design/wardrobe-looks.md 4절) ----------
 // 예전 옷장의 색 목록에서 카키와 올리브를 가른다(처음 한 번, 화면 버튼 없이 저절로). 못 해도 옷은 그대로 보이고 다음에 열 때 다시 한다.
 async function splitKhaki(rootId, folders, rt) {
   const prop = colorProp(rootId, folders), at = prop && folders.find(f => f.id === prop.from), def = at && splitOlive(at.props_def, prop); if (!def) return folders;
@@ -114,8 +114,8 @@ export async function createCloth(folders, {name, kind, values}, rt = window.KPT
 export async function putPhotoBack(id, file, at, rt = window.KPTURuntime) {
   const row = await readNoteDoc(id, rt); if (!row) throw new Error('missing');
   const files = Array.isArray(row.attachments) ? row.attachments : []; if (files.some(f => f?.drive_file_id === file.drive_file_id)) return row;
-  const ws = rt.context.read()?.workspace?.id, where = `id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&kind=eq.note&updated_at=eq.${encodeURIComponent(row.updated_at)}`;
-  const saved = await rt.api(`/rest/v1/app_notes?${where}&select=id`, {method: 'PATCH', prefer: 'return=representation', body: {attachments: [...files.slice(0, at), file, ...files.slice(at)], updated_at: new Date().toISOString()}});
+  const ws = rt.context.read()?.workspace?.id, where = `id=eq.${encodeURIComponent(id)}&workspace_id=eq.${encodeURIComponent(ws)}&updated_at=eq.${encodeURIComponent(row.updated_at)}`;
+  const saved = await rt.api(`/rest/v1/app_notes?kind=eq.note&${where}&select=id`, {method: 'PATCH', prefer: 'return=representation', body: {attachments: [...files.slice(0, at), file, ...files.slice(at)], updated_at: new Date().toISOString()}});
   if (!Array.isArray(saved) || saved.length !== 1) throw new Error('note_changed');
   return readNoteDoc(id, rt);
 }

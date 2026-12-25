@@ -1,5 +1,5 @@
-// 옷장 코디 달력의 그날 사진·데일리룩 서버 길(요청 #5215, 설계 docs/design/wardrobe-looks.md). 새 저장소 없음: 그날 사진 = 홈 '오늘 사진'과 같은 읽기(home-day-fill.js), 후보 = 읽기 함수 app_day_looks,
-// 표시 = 있는 사진 낱말 표(app_photo_words, 주인만 RLS)에 '데일리룩' 한 줄. 사진 자체·이름은 서버로 보내지 않는다. 기기 저장 없음.
+// 옷장 코디 달력의 그날 사진·데일리룩 서버 길(요청 5215번, 설계 docs/design/wardrobe-looks.md). 새 저장소 없음: 그날 사진 = 홈 '오늘 사진'과 같은 읽기(home-day-fill.js), 후보 = 읽기 함수 app_day_looks,
+// 표시 = 있는 사진 낱말 표(app_photo_words, 주인만 RLS)에 '입은 옷' 한 줄. 사진 자체·이름은 서버로 보내지 않는다. 기기 저장 없음.
 import {LINK_DAYS, LOOK_WORD, cleanLooks, lookKey, lookPairs, lookRows, phoneIds, pickRow} from './wardrobe-looks-model.mjs';
 import {wordTarget} from './photo-words-model.mjs';
 
@@ -44,7 +44,7 @@ export async function dayPhotoElement(item, rt) {
   if (item.kind === 'phone') { const {phonePhotos} = await import('./phone-photos.js'); return phonePhotos().element(item, 'small', {label: ''}); }
   const {odPhotoElement} = await import('./diary-onedrive.js'); return odPhotoElement(item, 'small', {label: '', link: false, rt});
 }
-// 그날 입은 옷으로 고른 사진: '데일리룩'을 적어 다음 추천의 본보기가 되게 한다. 덤이라 못 적어도 기록은 그대로다.
+// 그날 입은 옷으로 고른 사진: '입은 옷'을 적어 다음 추천의 본보기가 되게 한다. 덤이라 못 적어도 기록은 그대로다.
 export async function markLook(item, noteId, rt) {
   const t = wordTarget(item), ws = wsOf(rt); if (!t || !ws) return;
   await put(rt, [{workspace_id: ws, source: t.source, item_key: t.key, word: LOOK_WORD, origin: 'auto', label: `wear:${noteId}`, score: null, taken_day: t.day}]).catch(() => {});

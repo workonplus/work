@@ -1,4 +1,4 @@
-// 옷장의 색 칸과 [색 이름 수정] 창(요청 #5215, 설계 docs/design/wardrobe-looks.md 4절). 옷 한 벌·[＋ 새 옷]·입은 옷 맞추기의 새 옷이 같은 부품을 쓴다.
+// 옷장의 색 칸과 [색 이름 수정] 창(요청 5215번, 설계 docs/design/wardrobe-looks.md 4절). 옷 한 벌·[＋ 새 옷]·입은 옷 맞추기의 새 옷이 같은 부품을 쓴다.
 // 화면 상태와 저장은 부르는 화면이 주인이다. 계산은 wardrobe-color-model.mjs, 서버 길은 life-wardrobe-data.js saveColors. 기기 저장 없음.
 import {COLOR_MAX, cleanColor} from './wardrobe-color-model.mjs';
 import {colorCss} from './note-wardrobe-model.mjs';
@@ -12,13 +12,13 @@ const same = (a, b) => cleanColor(a).replace(/\s/g, '').toLowerCase() === cleanC
 // 돌려줌 {line(글 칸), list(고르기 — 줄 아래에 둔다), input, value(), set(이름)}. 목록은 칸을 누르면 펴지고, 고르거나 다른 곳을 누르면 접힌다(그 누름이 끝난 뒤 접어, 누르려던 것이 밀리지 않는다).
 export function colorField({names, value = '', pick = () => {}, always = false, tidy = null}) {
   const line = document.createElement('span'), list = document.createElement('div'); let now = value, open = always;
-  line.className = 'lw-color'; line.innerHTML = `<span data-lw-color-dot></span><input type="text" maxlength="${COLOR_MAX}" placeholder="비어 있음" aria-label="색" autocomplete="off" enterkeyhint="done">`;
+  line.className = 'lw-color'; line.innerHTML = `<span data-lw-hue-dot></span><input type="text" maxlength="${COLOR_MAX}" placeholder="비어 있음" aria-label="색" autocomplete="off" enterkeyhint="done">`;
   list.className = 'lw-chips lp-wrap lw-color-list'; list.setAttribute('role', 'group'); list.setAttribute('aria-label', '색 선택');
   const input = line.querySelector('input'), mark = line.firstChild;
   const paint = () => {
     mark.innerHTML = dot(input.value); list.hidden = !open; if (!open) return;
-    const html = names().map(n => `<button type="button" class="ds-chip" data-lw-color="${esc(n)}" aria-pressed="${same(n, now)}">${dot(n)}${esc(n)}</button>`).join('') + (tidy ? '<button type="button" class="row-act" data-lw-color-tidy>색 이름 수정</button>' : '');
-    if (list.lwHtml !== html) { const at = list.contains(document.activeElement) ? document.activeElement.dataset.lwColor : null; list.innerHTML = html; list.lwHtml = html; if (at) list.querySelector(`[data-lw-color="${CSS.escape(at)}"]`)?.focus({preventScroll: true}); }
+    const html = names().map(n => `<button type="button" class="ds-chip" data-lw-hue="${esc(n)}" aria-pressed="${same(n, now)}">${dot(n)}${esc(n)}</button>`).join('') + (tidy ? '<button type="button" class="row-act" data-lw-hue-tidy>색 이름 수정</button>' : '');
+    if (list.lwHtml !== html) { const at = list.contains(document.activeElement) ? document.activeElement.dataset.lwHue : null; list.innerHTML = html; list.lwHtml = html; if (at) list.querySelector(`[data-lw-hue="${CSS.escape(at)}"]`)?.focus({preventScroll: true}); }
   };
   const away = e => { if (!line.isConnected) { shut(); return; } if (!line.contains(e.target) && !list.contains(e.target)) setTimeout(shut, 0); };
   const shut = () => { if (always || !open) return; open = false; document.removeEventListener('click', away, true); paint(); };
@@ -35,11 +35,11 @@ export function colorField({names, value = '', pick = () => {}, always = false, 
     if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); choose(input.value); shut(); }
     else if (e.key === 'Escape' && (open && !always || input.value !== now)) { e.preventDefault(); e.stopPropagation(); set(now); shut(); }
   });
-  list.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); }); // 쓰던 글이 고르기보다 먼저 새 색으로 저장되지 않게 초점을 그대로 둔다
+  list.addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); }); // 쓰던 글이 누른 색보다 먼저 새 색으로 저장되지 않게 초점을 그대로 둔다
   list.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
-    if ('lwColorTidy' in b.dataset) { input.value = now; tidy(b); return; }
-    const name = b.dataset.lwColor; input.value = name; choose(same(name, now) && always ? '' : name); shut(); // 늘 펴 둔 목록은 고른 것을 다시 누르면 비운다
+    if ('lwHueTidy' in b.dataset) { input.value = now; tidy(b); return; }
+    const name = b.dataset.lwHue; input.value = name; choose(same(name, now) && always ? '' : name); shut(); // 늘 펴 둔 목록은 고른 것을 다시 누르면 비운다
   });
   paint();
   return {line, list, input, value: () => cleanColor(input.value), set, paint};

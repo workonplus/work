@@ -1,11 +1,11 @@
-// 옷장 코디 달력의 데일리룩(요청 #5215, 설계 docs/design/wardrobe-looks.md 1~3절) — 화면·네트워크 없는 계산 한 곳.
+// 옷장 코디 달력의 데일리룩(요청 5215번, 설계 docs/design/wardrobe-looks.md 1~3절) — 화면·네트워크 없는 계산 한 곳.
 // 어떤 사진이 후보인지는 서버 함수 app_day_looks 한 곳이 정한다(이미 있는 사진 낱말로 — AI·얼굴 자료 안 씀). 여기는 그 답을 그날 사진에 맞추고 줄 세우기만 한다.
 import {rankDayPhotos} from './home-day-photos-model.mjs';
 import {strictPairs, twinRows} from './photo-twin-words-model.mjs';
 import {phoneIdOfKey} from './photo-sources-model.mjs';
 import {shiftMonth} from './repeat-model.mjs';
 
-export const LOOK_WORD = '데일리룩', LINK_DAYS = 31, SPAN_MONTHS = 12;
+export const LOOK_WORD = '입은 옷', LINK_DAYS = 31, SPAN_MONTHS = 12;
 const DAY = /^\d{4}-\d{2}-\d{2}$/, SOURCES = ['phone', 'onedrive', 'gdrive'];
 export const lookKey = (source, key) => `${source}:${key}`;
 const lastDay = month => { const [y, m] = month.split('-').map(Number); return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`; };
@@ -21,7 +21,7 @@ export function cleanLooks(got) {
 }
 // 폰 사진(낱말이 붙은 쪽) → 같은 원드라이브 사진. phones = 폰에서 번호로 읽은 사진들. 돌려줌 [{phone, od}](이름과 찍은 때가 같은 것만, 애매하면 잇지 않는다).
 export const lookPairs = (phones, ods) => strictPairs(phones, ods.map(p => ({...p, video: false})));
-// 짝 → 원드라이브 사진에 적을 '데일리룩' 한 줄(사진마다 하나).
+// 짝 → 원드라이브 사진에 적을 '입은 옷' 한 줄(사진마다 하나).
 export const lookRows = (workspaceId, pairs) => twinRows(workspaceId, pairs, pairs.map(p => ({id: p.phone.phoneId, words: [{word: LOOK_WORD, score: null}]})));
 export const phoneIds = photos => [...new Set(photos.filter(p => p.s === 'phone').map(p => phoneIdOfKey(p.k)).filter(Boolean))];
 

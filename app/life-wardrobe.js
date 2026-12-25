@@ -489,7 +489,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
         return row;
       })});
   }
-  // ---------- 색(요청 #5215) ----------
+  // ---------- 색(요청 5215번) ----------
   const saving = new Set(); // 새 색을 목록에 더하는 중인 옷(그동안 쓴 이름을 그대로 보인다)
   const takeColors = got => { takeFolders(got.folders); if (here()) draw(); return got.prop; };
   async function setColor(id, name) {
@@ -514,7 +514,7 @@ export function mountWardrobe(el, rt = window.KPTURuntime) {
           if (used.some(x => noteOf(x).props?.[p.id] !== id) || (used.length && !to)) throw plainError('이 색을 쓰는 옷이 바뀌었어요. 다시 눌러 주세요.');
           if (used.length && (await putMany(new Map(used.map(x => [x, {[p.id]: to}])))).length) throw plainError('옮기지 못한 옷이 있어 삭제하지 않았어요.');
           await put({remove: id});
-          notify(`색을 삭제했어요 · ${option.name}`, {undo: async () => { await put({put: {option, at}}); return !used.length || !(await putMany(new Map(used.filter(noteOf).map(x => [x, {[p.id]: id}])))).length; }});
+          notify(`색을 삭제했어요 · ${option.name}`, {deleted: true, undo: async () => { await put({put: {option, at}}); return !used.length || !(await putMany(new Map(used.filter(noteOf).map(x => [x, {[p.id]: id}])))).length; }});
         }}});
   }
   // ---------- 지난 옷으로 보내기 · 사유와 날짜 수정 · 다시 옷장으로(칸 값만 바꾼다 — 사진·입은 날·코디는 그대로) ----------

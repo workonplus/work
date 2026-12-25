@@ -36,7 +36,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
     await expect(sheet(page).locator('[data-lc-photo="file"]')).toBeVisible(); expect(await sheet(page).locator('[data-lc-photo="camera"]').count()).toBe(touch ? 1 : 0); await fits(page);
     expect(kept(s)).toEqual([]); expect(od.words).toEqual([]); // 보기만 해서는 아무것도 저장되지 않는다
     await shotsIn(page).first().click(); await expect(sheet(page).locator('[data-lc-save]')).toBeVisible(); await expect(sheet(page).locator('[data-lc-date]')).toHaveValue(DAY); await expect.poll(() => kept(s).map(n => [n.metadata.wardrobe.worn, n.attachments.length, n.attachments[0]?.taken_at])).toEqual([[[DAY], 1, '2026-10-04T00:20:00.000Z']]);
-    expect(od.bytes).toEqual([['mirror', 'large']]); await expect.poll(() => od.words).toEqual([{ workspace_id: 'w', source: 'onedrive', item_key: 'mirror', word: '데일리룩', origin: 'auto', label: `wear:${kept(s)[0].id}`, score: null, taken_day: DAY }]); await fits(page);
+    expect(od.bytes).toEqual([['mirror', 'large']]); await expect.poll(() => od.words).toEqual([{ workspace_id: 'w', source: 'onedrive', item_key: 'mirror', word: '입은 옷', origin: 'auto', label: `wear:${kept(s)[0].id}`, score: null, taken_day: DAY }]); await fits(page);
     // 이미 적은 날에도 그날 사진으로 하나 더, 다른 길(＋ 사진·앨범)도 그대로
     await sheet(page).locator('[data-lc-more-day]').click(); await expect(shotsIn(page)).toHaveCount(5); await fits(page); await shotsIn(page).nth(1).click(); await expect.poll(() => kept(s).length).toBe(2); await expect(sheet(page).locator('[data-lc-tab]')).toHaveCount(2);
     await page.goBack(); await expect(sheet(page)).toHaveCount(0); await expect(view(page)).toBeVisible(); await expect(cell(page, DAY).locator('.lc-more')).toHaveText('2'); expect(errors).toEqual([]);
@@ -44,7 +44,7 @@ for (const [label, width, height, touch] of SIZES) test.describe(label, () => {
 
   test('달력 표시: 사진이 있는데 안 적은 날만, 달력과 함께 한 번에', async ({ page }) => {
     const { od, errors } = await open(page, width, height); await expect(cell(page, DAY).locator('.lc-look')).toBeAttached(); await expect(cell(page, BARE).locator('.lc-look')).toBeAttached(); await expect(view(page).locator('.lc-look')).toHaveCount(2);
-    await expect(cell(page, DONE).locator('.lc-look')).toHaveCount(0); await expect(cell(page, DONE).locator('.lc-pic')).toBeAttached(); await expect(cell(page, DAY)).toHaveAttribute('aria-label', '10.4 (일) 데일리룩 사진 있음'); await expect(cell(page, TODAY)).not.toHaveAttribute('aria-label', /데일리룩/);
+    await expect(cell(page, DONE).locator('.lc-look')).toHaveCount(0); await expect(cell(page, DONE).locator('.lc-pic')).toBeAttached(); await expect(cell(page, DAY)).toHaveAttribute('aria-label', '10.4 (일) 옷차림 사진 있음'); await expect(cell(page, TODAY)).not.toHaveAttribute('aria-label', /옷차림/);
     expect(od.calls).toEqual([{ p_from: '2025-11-01', p_to: '2026-10-31', p_photos: false }]); expect(od.photos.filter(m => m !== '2026-10')).toEqual([]); expect(od.bytes).toEqual([]); // 달력 때문에 사진 목록·그림을 받지 않는다
     // 달을 넘겨도 열두 달 안이면 다시 묻지 않는다
     for (let i = 0; i < 10; i++) await view(page).locator('[data-lc-month="-1"]').click(); await expect(cell(page, '2025-12-24').locator('.lc-look')).toBeAttached(); expect(od.calls.length).toBe(1); await view(page).locator('[data-lc-month="-1"]').click(); await expect(view(page).locator('.lc .lw-cal-month')).toHaveText('2025년 11월');
@@ -91,7 +91,7 @@ test.describe('폰 앱', () => {
   test('폰 사진에 붙은 후보를 같은 원드라이브 사진에 잇는다: 그 자리에서 추천, PC용 표시는 한 줄', async ({ page }) => {
     await page.addInitScript(key => { const listeners = [], prev = window.KPTUAppShell; window.KPTUAppShell = { postMessage(m) { if (m === 'photos:hello') setTimeout(() => listeners.forEach(fn => fn({ data: `photos:state:{"access":"full","key":"${key}","trash":true}` })), 0); prev?.postMessage?.(m); }, addEventListener(type, fn) { if (type === 'message') listeners.push(fn); prev?.addEventListener?.(type, fn); } }; }, KEY);
     const { od, errors } = await open(page, 412, 860, { looks: { photos: [{ s: 'phone', k: 'ms:9', d: DAY, r: 2, l: false }, { s: 'phone', k: 'ms:5', d: DAY, r: 1, l: false }] }, ids: [shot('9', 'MIRROR.jpg', '2026-10-04T00:20:01Z'), shot('5', 'elsewhere.jpg', '2026-10-04T02:00:00Z')] });
-    const linked = { workspace_id: 'w', source: 'onedrive', item_key: 'mirror', word: '데일리룩', origin: 'auto', label: 'ms:9', score: null, taken_day: DAY };
+    const linked = { workspace_id: 'w', source: 'onedrive', item_key: 'mirror', word: '입은 옷', origin: 'auto', label: 'ms:9', score: null, taken_day: DAY };
     await expect.poll(() => od.words[0]).toEqual(linked); await cell(page, DAY).click(); await expect(shotsIn(page)).toHaveCount(6); await expect(row(page).locator('.lc-shot-tag')).toHaveCount(2); expect(await shotsIn(page).evaluateAll(b => b.slice(0, 2).map(x => x.dataset.lcDayShot))).toEqual(['mirror', 'ms:5']);
     expect(od.words.every(w => w.item_key === 'mirror')).toBe(true); expect(errors).toEqual([]);
   });

@@ -1,4 +1,4 @@
-// 옷장의 '색' 목록(요청 #5215, 설계 docs/design/wardrobe-looks.md 4절) — 화면·네트워크 없는 계산 한 곳.
+// 옷장의 '색' 목록(요청 5215번, 설계 docs/design/wardrobe-looks.md 4절) — 화면·네트워크 없는 계산 한 곳.
 // 목록 = 옷장 폴더 '색' 칸(고르기)의 항목. 옷에는 항목 id가 적히므로 이름을 고치면 그 색인 옷이 모두 새 이름으로 보인다.
 import {NAME_MAX, OPTION_LIMIT, addOption, cleanName, effectiveProps, newOptionId, removeOption, renameOption} from './note-props-model.mjs';
 import {propNamed} from './note-wardrobe-model.mjs';

@@ -1,7 +1,7 @@
 // 생활 › 옷장 [코디]의 '입은 옷' 달력과 사진 기록(요청 5186번, 설계 docs/design/wardrobe-shot.md).
 // 사진을 고르면 곧바로 그날 기록(노트)과 사진을 저장하고, 그다음 사진 속 옷을 읽어 내 옷과 맞춘다. 읽기가 실패해도 기록과 사진은 남고 손으로 고른다.
 // 화면 상태(S)·옷·저장 줄은 life-wardrobe.js, 그림과 옷 고르는 줄은 life-wardrobe-outfit.js(kit)가 주인이다. 계산은 wardrobe-shot-model.mjs, 서버 길은 life-wardrobe-data.js.
-// 그날 사진 줄·데일리룩 추천·달력의 '사진 있는 날' 표시(요청 #5215, 설계 docs/design/wardrobe-looks.md)는 wardrobe-looks.js가 읽어 준다.
+// 그날 사진 줄·데일리룩 추천·달력의 '사진 있는 날' 표시(요청 5215번, 설계 docs/design/wardrobe-looks.md)는 wardrobe-looks.js가 읽어 준다.
 // '바로 그 옷'으로 읽힌 것만 미리 골라 두고, 저장은 늘 사람이 [저장]을 눌러야 된다. 새 저장 길 없음(노트·첨부·AI 모두 있던 길), 기기 저장 없음.
 import {SLOT_NAMES, outfitOf as storedOutfit, setSlot, shownSlots} from './wardrobe-outfit-model.mjs';
 import {wornDays, wardrobeItems, kindChoices, clothKindOf, colorOfItem} from './note-wardrobe-model.mjs';
@@ -288,7 +288,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
 
   // ---------- 달력 ----------
   // 늘 여섯 줄이라 달을 넘겨도 ‹ › 와 아래 목록이 제자리다. 그날 칸에는 코디 그림(옷을 정하기 전이면 사진), 여럿이면 수를 적는다.
-  // 데일리룩 후보가 있는 날(요청 #5215): 보는 달까지 열두 달의 날짜와 장수만. 칸 안에 얹어 그리므로 늦게 와도 자리가 밀리지 않는다.
+  // 데일리룩 후보가 있는 날(요청 5215번): 보는 달까지 열두 달의 날짜와 장수만. 칸 안에 얹어 그리므로 늦게 와도 자리가 밀리지 않는다.
   const looks = {from: '', to: '', days: new Map(), flight: null, linked: new Set()}, LOOKS_WAIT_MS = 1500;
   const looksKnow = at => { const {from, to} = monthSpan(at); return !!looks.to && looks.from <= from && looks.to >= to; };
   function readMarks(at) {
@@ -309,7 +309,7 @@ export function createShots({rt, S, list, root, noteOf, hidden, inLine, patchNot
       + monthCells(at, new Set(), today).map(c => {
         if (!c.inMonth) return '<span></span>'; const got = by.get(c.day) || [], n = got[0], open = got.some(x => isShot(x) && !rowsOf(x).length), look = !n && !c.future && looks.days.has(c.day);
         const pic = !n ? '' : isShot(n) && !rowsOf(n).length ? `<span class="lc-pic">${picHtml(n, 'day')}</span>` : `<span class="lc-pic" data-lc-day-pic="${esc(n.id)}"></span>`;
-        return `<button type="button" class="row-act lc-d${c.today ? ' ds-today ds-today-sm' : ''}" data-lc-day="${c.day}" aria-label="${esc(dateLabel(c.day, {today}))}${got.length ? ` 입은 옷 ${got.length}${open ? ' · 선택할 옷 있음' : ''}` : look ? ' 데일리룩 사진 있음' : ''}"${c.future ? ' disabled' : ''}><span class="lc-cell"><span class="lc-n${c.today ? ' ds-today-num' : ''}">${+c.day.slice(8)}</span>${pic}${got.length > 1 ? `<i class="lc-more">${got.length}</i>` : ''}${open ? '<i class="lc-dot"></i>' : ''}${look ? `<i class="lc-look">${iconSvg('camera', {size: 14})}</i>` : ''}</span></button>`;
+        return `<button type="button" class="row-act lc-d${c.today ? ' ds-today ds-today-sm' : ''}" data-lc-day="${c.day}" aria-label="${esc(dateLabel(c.day, {today}))}${got.length ? ` 입은 옷 ${got.length}${open ? ' · 선택할 옷 있음' : ''}` : look ? ' 옷차림 사진 있음' : ''}"${c.future ? ' disabled' : ''}><span class="lc-cell"><span class="lc-n${c.today ? ' ds-today-num' : ''}">${+c.day.slice(8)}</span>${pic}${got.length > 1 ? `<i class="lc-more">${got.length}</i>` : ''}${open ? '<i class="lc-dot"></i>' : ''}${look ? `<i class="lc-look">${iconSvg('camera', {size: 14})}</i>` : ''}</span></button>`;
       }).join('') + '</div>';
   }
   // 목록을 그린 뒤 부른다. 달력 요소는 늘 같은 것이라 다시 그려도 그림이 깜박이지 않는다.
