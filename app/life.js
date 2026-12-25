@@ -7,6 +7,7 @@
 import {mountHomeRepeat} from './home-repeat.js';
 import {todayKey, ownerScope} from './diary-data.js';
 import {failEl} from './wait-state.js';
+import {takeLifeOpen} from './basket-note-tasks.js';
 
 const rt = window.KPTURuntime;
 const appView = document.getElementById('appView');
@@ -24,9 +25,10 @@ let repeat = null;
 function enterHabits() {
   const box = document.querySelector('#habitsView [data-life-habits]');
   if (!box) return;
-  if (!repeat) repeat = mountHomeRepeat({host: document.createElement('div'), rt, today: () => todayKey(), scope: () => ownerScope(rt), isOff: () => false, onHide: () => {}});
+  if (!repeat) repeat = mountHomeRepeat({host: document.createElement('div'), rt, today: () => todayKey(), scope: () => ownerScope(rt), isOff: () => false, onHide: () => {}, page: true});
   repeat.render(todayKey());
   repeat.openPage(box);
+  const asked = takeLifeOpen(rt); if (asked) repeat.openText(asked); // 찾기에서 온 근력 운동 내용
 }
 let wardrobe = null;
 async function enterWardrobe() {

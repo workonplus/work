@@ -7,7 +7,7 @@ import {APP_NAME,word} from './brand/brand.mjs';
 import {mountReorder,dropIndex} from './reorder-drag.js'; // MENU-왼쪽메뉴바로끌기: 메뉴 편집 창과 같은 끌기 부품
 import {openRowMenu,appMenuPoint} from './row-menu.js'; // 왼쪽 메뉴 우클릭: 공용 줄 메뉴(UI-PC우클릭과 같은 모양)
 import {currentFeatures} from './menu-layout.js';
-import './mind-anywhere.js'; // MIND-TAB ③: 머리 줄 ‖ 단추(전체 기능 작업공간만 — 없으면 아무것도 만들지 않는다)
+import './mind-remind.js'; // MIND-TAB: 다시 볼 때 앱 안 알림(켠 사람만. 전체 기능 작업공간이 아니면 아무것도 읽지 않는다)
 import {isStandalone} from './pwa-install.mjs'; // 요청 4140: 설치한 창(standalone) 안에서는 '앱 내려받기' 줄이 없다
 import {showDownloadEntry} from './guide-content.mjs';
 import './keyboard-keys.js'; // UI-PC손맛묶음 ②: 전체 검색 단축키·본문으로 가기·목록 ↑↓·Enter

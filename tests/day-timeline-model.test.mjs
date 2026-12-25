@@ -48,7 +48,17 @@ test('칩 숫자·날짜 옆 한 줄·끈 묶음 빼기', () => {
   assert.ok(shown.every(l => l.group !== 'telegram' && l.group !== 'record'));
   assert.equal(shown.length, lines.length - 5);
   assert.equal(visibleLines(lines, ['photo']).length, lines.length - 1);
-  assert.equal(GROUPS.length, 9);
+  assert.equal(GROUPS.length, 10);
+});
+
+test("마음(MIND-한장): 준 것만 종류 '마음'으로, 시각 있는 잠깐 멈춤은 시각순에 끼고, 주지 않으면 없다", () => {
+  const mind = [{kind: 'mood', ref: '2026-10-05', at: null, label: '오늘 마음', title: '차분함 — 가짜 한 줄'}, {kind: 'control', ref: 'c1', at: null, label: '내가 한 것', title: '가짜 하나'},
+    {kind: 'pause', ref: 'p1', at: '2026-10-05T01:05:00Z', label: '잠깐 멈춤', title: '회의 · 고쳐 씀'}];
+  const lines = timelineLines({server, events, tasks, mind}).filter(l => l.group === 'mind');
+  assert.deepEqual(lines.map(l => [l.time, l.label, l.title, l.more, l.open]), [
+    ['', '마음', '내가 한 것 · 가짜 하나', '', {kind: 'mind', sub: 'control', ref: 'c1'}], ['', '마음', '차분함 — 가짜 한 줄', '', {kind: 'mind', sub: 'mood', ref: '2026-10-05'}],
+    ['10:05', '마음', '잠깐 멈춤 · 회의 · 고쳐 씀', '', {kind: 'mind', sub: 'pause', ref: 'p1'}]]);
+  assert.ok(timelineLines({server, events, tasks}).every(l => l.group !== 'mind'));
 });
 
 test('빈 날·잘못된 값은 빈 목록', () => {

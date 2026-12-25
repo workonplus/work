@@ -30,17 +30,16 @@ import {createExercise, EXERCISE_SHAPES} from './repeat-exercise.js'; // HAB-운
 import {createMealDrink, MD_SHAPES} from './repeat-meal.js'; // HAB-식사음주: 식사(사진 AI·음식 찾기)·음주(+1) 칸과 시트 주간 합
 import {createRuns} from './repeat-runs.js'; // HLTH-달리기(요청 4321번): 폰이 읽은 달리기를 거리 습관에
 import {createSteps} from './repeat-steps.js'; // HLTH-걷기(요청 4321번): 폰 걸음 가져오기·고치기
-import {isWalk, stepsValue} from './repeat-steps-model.mjs';
+import {isWalk, stepsValue, dayText} from './repeat-steps-model.mjs';
 import {habitIconKey, habitIconSvg} from './habit-icons.mjs'; // HABITCHIP A안: 칩 앞 아이콘
 import {openBottomSheet, sheetWide} from './bottom-sheet.js';
 import {placeAnchored, clearAnchored} from './anchored-popup.js';
 import {bindLineHold} from './event-open.js';
 import {notify, askConfirm} from './small-notice.js';
 import {emptyHtml, failHtml, waitHtml, waitInlineHtml} from './wait-state.js';
-import {noteDraft} from './repeat-day-model.mjs'; // HAB-보기 C①(요청 4184): 그날 기록 → 새 노트 글
 import {createAnchoredMenu} from './anchored-menu.js';
 import {featuresNow, myFeaturesOrNull} from './my-features.js'; // 요청 4890번·4883번 PR: 습관(생활)은 운영자 기능 'life'가 있는 작업공간만
-import {habitData, cardHtml, cardsHtml, listHeadHtml, detailHtml, drinkLevelOf, nextDrinkLevel, DRINK_LEVELS, editDraft, editHtml, editValue} from './habit-view.mjs'; // HABITAPPLY: 확정 시안 그대로의 카드·세부 글
+import {habitData, cardHtml, cardsHtml, listHeadHtml, detailHtml, drinkLevelOf, nextDrinkLevel, DRINK_LEVELS} from './habit-view.mjs'; // HABITAPPLY: 확정 시안 그대로의 카드·세부 글
 import {registerScreenFind, refreshScreenFind, finderOf} from './screen-find.js';
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
@@ -51,10 +50,13 @@ const sheetHost = () => document.querySelector('#appView') || document.body;
 // 휴지통 칸(공용 trash-box.js)은 시트를 열 때만 불러온다 — 홈 첫 그리기에 공용 휴지통 부품·스타일을 붙이지 않게.
 const loadTrashBox = () => import('./trash-box.js');
 const loadTrashRpc = () => import('./trash-rpc.js');
+// 설정([수정]) 화면 글도 세부를 열 때 미리 받아 [수정]에서 쓴다.
+const loadEdit = () => import('./habit-edit.mjs');
 export const REPEAT_TRASH = 'repeat-trash'; // C15 우클릭 [휴지통 비우기] 이름(data-ctx-trash)
 const TRASH_MISSING = 'missing'; // project-trash-model TRASH_STATE.MISSING과 같은 값(서버에 아직 이 종류가 없음 — DB 적용 전)
 
-export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
+// page: 생활 › 습관 화면(life.js)이 쓰는 것 — 근력 운동 내용도 첫 그림 앞에서 함께 읽는다(홈 줄은 시트를 열 때 읽는다).
+export function mountHomeRepeat({host, rt, today, scope, isOff, onHide, page = false}) {
   const S = {key: '', status: 'idle', tracks: [], checks: new Map(), entries: [], from: '', linesFrom: '', to: '', day: '', field: '', at: null, seq: 0};
   const ENTRY_DAYS = 84; // 운동 추이·최근 종목은 최근 12주 기록 줄에서(설계 3절)
   let sheet = null; // {panel, close, month, form:{mode,id}|null, detail:track id|null(세부 화면), pick, trash...}
@@ -71,7 +73,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const st = {...history.state}; delete st[BACK_KEY];
     try { history.replaceState(st, '', location.href); } catch { /* 기록 칸 표시만 */ }
   }
-  window.addEventListener('popstate', event => { if (backTok && event.state?.[BACK_KEY] !== backTok) { backTok = ''; if (S.field) { S.field = ''; draw(); } } });
+  window.addEventListener('popstate', event => { if (backTok && event.state?.[BACK_KEY] !== backTok) { backTok = ''; if (S.field) { void ex.flushAll(); S.field = ''; draw(); } } });
   const closeField = () => { S.field = ''; dropBack({user: true}); };
   // HABITCARD(요청 4314): 카드 → 세부 화면도 뒤로가기의 한 겹이다(표준 P2). 열면 같은 주소로 기록 한 칸을 쌓고, 뒤로가기 = 세부만 닫고 카드 목록으로.
   // 판 자신의 뒤로가기 칸(bottom-sheet.js)은 그대로 아래에 남는다. 판을 세부에서 닫으면 판이 자기 칸만 걷고 이 칸이 남으므로, 닫힌 뒤 한 칸 더 걷는다(sheetOrphan).
@@ -82,7 +84,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     if (!detailTok) return;
     const t = detailTok; detailTok = '';
     if (history.state?.[DETAIL_KEY] !== t) return;
-    if (user) { history.back(); return; }
+    if (user) { goneBack(); return; }
     const st = {...history.state}; delete st[DETAIL_KEY];
     try { history.replaceState(st, '', location.href); } catch { /* 칸 표시만 */ }
   }
@@ -94,7 +96,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   function openDetail(id) {
     if (!sheet) return;
     void ex.flushAll(); void md.flushAll();
-    sheet.detail = id; sheet.hadDetail = true; sheet.pick = null; sheet.form = null; armDetail(); paintSheet();
+    sheet.detail = id; sheet.hadDetail = true; sheet.pick = null; sheet.form = null; armDetail(); paintSheet(); void loadEdit().catch(() => {});
     sheet.panel.querySelector('[data-repeat-detail-back]')?.focus({preventScroll: true});
   }
   function closeDetail({focusCard = true} = {}) {
@@ -106,10 +108,12 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     if (focusCard) sheet.panel.querySelector(`[data-repeat-card="${CSS.escape(id)}"]`)?.focus({preventScroll: true});
   }
   // 판(폰·폴드)을 닫은 뒤에도 판 칸이 남아 있으면(세부에서 닫은 경우만) 한 칸 걷는다.
-  const sheetOrphan = () => { if (history.state && Object.hasOwn(history.state, SHEET_KEY) && !document.querySelector('dialog.bottom-sheet[open]')) history.back(); };
+  let orphanBack = Promise.resolve(); // 그 뒤로가기가 올 때까지(leaveSheet가 기다린다)
+  const goneBack = () => { orphanBack = new Promise(done => { window.addEventListener('popstate', () => setTimeout(done, 0), {once: true}); setTimeout(done, 1000); }); history.back(); };
+  const sheetOrphan = () => { if (history.state && Object.hasOwn(history.state, SHEET_KEY) && !document.querySelector('dialog.bottom-sheet[open]')) goneBack(); };
   const ex = createExercise({rt, entries: () => S.entries, setEntries: fn => { S.entries = fn(S.entries); },
     markDone: (id, day) => { if (!checkOf(id, day)) putCheck({track_id: id, day, num: null, minutes: null, memo: null}); },
-    redraw: () => { draw(); paintSheet(); }, focus,
+    redraw: () => { draw(); paintSheet(); }, changed: id => { redrawChip(id); paintSheet({keepPick: true}); }, focus,
     saveFail: (what, retry) => notify(`${what} ${SAVE_FAIL}`, {error: true, actions: [{label: '다시 시도', run: ({close}) => { close(); retry(); }}]})});
   const saveFail = (what, retry) => notify(`${what} ${SAVE_FAIL}`, {error: true, actions: [{label: '다시 시도', run: ({close}) => { close(); retry(); }}]});
   const md = createMealDrink({rt, entries: () => S.entries, setEntries: fn => { S.entries = fn(S.entries); },
@@ -127,6 +131,29 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     markDone: (id, day) => { if (!checkOf(id, day)) putCheck({track_id: id, day, num: null, minutes: null, memo: null}); },
     roots: () => [host, sheet?.panel].filter(Boolean), changed: id => { redrawChip(id); paintSheet({keepPick: true}); }, saveFail});
   globalThis.addEventListener?.('pagehide', () => { void ex.flushAll(); void md.flushAll(); });
+  // 근력 운동 그날 내용(habit-note.js): 읽기·쓰는 창·휴지통·메뉴 글은 그 파일, 줄·점 그리기는 habit-view.mjs. 습관 화면(시트·생활 › 습관)을 열 때 불러온다.
+  let notes = null, notesRun = null, notesFail = false, askedNote = '';
+  const noteDays = new Map(); // 습관 → 카드 아래 줄이 보이는 날(마지막에 누른 날, 없으면 오늘)
+  const loadNotes = () => notesRun ||= import('./habit-note.js').then(m => {
+    notes ||= m.createHabitNotes({rt, scope, S, today, days: noteDays, checkOf, saveFail, changed: () => paintSheet({inPlace: true}), leave: leaveSheet,
+      paint: (id, day, on) => { if (on) putCheck(blankCheck(id, day)); else dropCheck(id, day); draw(); paintSheet({inPlace: true}); }, send: (id, day) => sendField(pendKey(id, day), {}, () => addCheck(id, day, {}, rt))});
+    return notes.load();
+  }).catch(() => { notesFail = true; paintSheet({inPlace: true}); }).finally(() => { notesRun = null; });
+  const withNotes = async run => { if (!notes) await loadNotes(); if (notes) return run(notes); notify('내용을 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); };
+  const openDayNote = cell => void withNotes(n => n.openCell(cell));
+  function openText(id) { if (S.status === 'ok') { askedNote = ''; void withNotes(n => n.openId(id)); } else askedNote = id; } // 전체 찾기에서 온 한 장: 습관을 다 읽은 뒤에
+  // 쓰는 창은 화면 전체를 쓰므로 습관 시트(폰 판은 맨 위 겹이다)를 먼저 닫고, 창이 닫히면 보던 자리 그대로 다시 연다. 생활 › 습관 화면은 그대로 둔다.
+  async function leaveSheet() {
+    if (!sheet || sheet.page) return () => paintSheet({inPlace: true});
+    const {detail, month, noteMore} = sheet, top = sheet.panel.scrollTop;
+    await sheet.close(); await orphanBack;
+    return () => {
+      if (sheet || !host.isConnected) return;
+      openSheet({trigger: host.querySelector('[data-repeat-open]'), month});
+      if (detail && S.tracks.some(t => t.id === detail && !t.archived_at)) { openDetail(detail); sheet.noteMore = noteMore; paintSheet(); }
+      sheet.panel.scrollTop = top;
+    };
+  }
 
   // 칸 안 초점 옮기기: 시트가 열려 있으면 시트 칸 먼저(어두운 바탕 뒤 홈 칸이 아니라).
   function focus(sel) { (sheet?.panel.querySelector(sel) || host.querySelector(sel))?.focus({preventScroll: true}); }
@@ -185,12 +212,13 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const from = addDays(back, -STAT_DAYS), linesFrom = addDays(back, -ENTRY_DAYS), to = day > t ? day : t;
     S.status = 'loading';
     steps.wake(); runs.wake();
-    const [got, entries] = await Promise.all([readRepeat({from, to}, rt), readEntries({from: linesFrom, to, kinds: LINE_KINDS}, rt).catch(() => null)]);
+    const mark = order?.mark();
+    const [got, entries] = await Promise.all([readRepeat({from, to}, rt), readEntries({from: linesFrom, to, kinds: LINE_KINDS}, rt).catch(() => null), page || sheet ? loadNotes() : null]);
     if (seq !== S.seq || key !== scope()) return;
     if (!got.ok) { settle(); steps.settle(); S.status = got.missing ? 'missing' : 'error'; draw(); return; }
     S.key = key; S.from = from; S.linesFrom = entries ? linesFrom : addDays(to, 1); S.to = to; S.status = 'ok'; older = entries ? null : {fail: true};
     if (S.day && (S.day < from || S.day > to)) { void load(S.day); return; } // 받는 사이 날을 바꿨으면 그 날로 다시
-    S.tracks = got.tracks; S.checks = new Map();
+    S.tracks = order ? order.keep(got.tracks, mark) : got.tracks; S.checks = new Map();
     for (const c of got.checks) putCheck(c);
     for (const [k, v] of pending) {
       const [id, day] = k.split('|'), c = checkOf(id, day);
@@ -199,6 +227,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     settle();
     S.entries = steps.overlay(entries || []);
     draw(); paintSheet();
+    if (askedNote) openText(askedNote);
     if (entries) { steps.kick(); runs.kick(); } // 다 그린 뒤 한가할 때만(기록 줄을 못 읽었으면 비교할 값이 없어 가져오지 않는다)
   }
 
@@ -489,7 +518,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     if (event.target.matches?.('[data-walk-in]')) return true; // 걷기 숫자 셋은 칸 묶음을 떠날 때 한 번에(fieldOut)
     const mdEl = event.target.closest?.('.hrp-md input,.hrp-md select');
     if (mdEl) { const t = trackOf(mdEl); if (t && md.onChange(mdEl, t, dayOf(mdEl))) return true; }
-    const exEl = event.target.closest?.('.hrp-ex [data-ex-new],.hrp-ex [data-ex-kg],.hrp-ex [data-ex-reps],.hrp-ex [data-ex-dist],.hrp-ex [data-ex-time]');
+    const exEl = event.target.closest?.('.hrp-ex [data-ex-new],.hrp-ex [data-ex-kg],.hrp-ex [data-ex-reps],.hrp-ex [data-ex-dist],.hrp-ex [data-ex-mountain],.hrp-ex [data-ex-time]');
     if (exEl) { const t = trackOf(exEl); if (t) ex.onChange(exEl, t, dayOf(exEl)); return true; }
     const el = event.target.closest?.('[data-repeat-input]'); if (el) { void saveField(el); return true; }
     return false;
@@ -544,13 +573,15 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   // 글은 repeat-day-model.mjs noteDraft 한 곳(제목 '걷기 12.12', 노트 날짜 = 그날, 연결 없음). 습관 기록 원본은 그대로 둔다.
   // 길: 날짜 고르기 칸 머리 [노트로] + 시트 달력 날짜 칸 꾹 누르기·우클릭·Shift+F10 = 같은 메뉴 [노트로](RC1-01).
   const dayEntriesOf = (id, day) => S.entries.filter(e => e && !e.deleted_at && e.track_id === id && e.day === day);
-  const draftOf = (t, day) => noteDraft(t, day, checkOf(t.id, day), dayEntriesOf(t.id, day));
+  // [노트로]를 보일지: 그날 기록이 있나(걷기는 보일 숫자가 있을 때 — noteDraft가 글을 만드는 날과 같다). 글은 누를 때 만든다.
+  const hasDraft = (t, day) => { const c = checkOf(t.id, day), list = dayEntriesOf(t.id, day); return isWalk(t) ? !!dayText(stepsValue(list[0], c)) : !!c || list.length > 0; };
   let noting = false, cellMenu = null;
   async function toNote(id, day) {
-    const t = S.tracks.find(x => x.id === id), draft = t && draftOf(t, day);
-    if (!draft || noting) return;
+    const t = S.tracks.find(x => x.id === id);
+    if (!t || !hasDraft(t, day) || noting) return;
     noting = true;
     try {
+      const {noteDraft} = await import('./repeat-day-model.mjs'), draft = noteDraft(t, day, checkOf(id, day), dayEntriesOf(id, day)); if (!draft) return;
       const {createNoteDoc} = await import('./basket-data.js');
       const row = await createNoteDoc({title: draft.title, raw_text: draft.text, day}, rt);
       notify(`노트 '${draft.title}'를 만들었어요.`, {actions: row?.id ? [{label: '열기', run: ({close}) => { close(); void openNote(row.id); }}] : []});
@@ -564,16 +595,23 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     sheet?.close?.();
     await window.KPTURouter?.openFrom?.('basket');
   }
-  const CELL_SEL = '[data-repeat-track][data-repeat-day],[data-repeat-track][data-hv-paint],[data-repeat-track][data-hv-drink]';
-  const cellDay = cell => cell.dataset.repeatDay || cell.dataset.hvPaint || cell.dataset.hvDrink || '';
+  const CELL_SEL = '[data-repeat-track][data-repeat-day],[data-repeat-track][data-hv-paint],[data-repeat-track][data-hv-drink],[data-repeat-track][data-hv-note]';
+  const cellDay = cell => cell.dataset.repeatDay || cell.dataset.hvPaint || cell.dataset.hvDrink || cell.dataset.hvNote || '';
+  let menuCell = null;
+  const cellMenuHtml = () => { const t = S.tracks.find(v => v.id === menuCell.dataset.repeatTrack), note = hasDraft(t, cellDay(menuCell)) ? '<button type="button" class="row-act" data-repeat-menu-note>노트로</button>' : '';
+    return t.shape === 'sets' && notes ? notes.menuHtml(menuCell, note) : note; };
   function openCellMenu(cell, x, y) {
     const t = S.tracks.find(v => v.id === cell.dataset.repeatTrack), day = cellDay(cell);
-    if (!t || !draftOf(t, day)) return;
+    if (!t || (!(t.shape === 'sets' && notes) && !hasDraft(t, day))) return;
+    menuCell = cell;
     cellMenu ||= createAnchoredMenu({id: 'hrpCellMenu', className: 'basket-link-menu hrp-cell-menu', label: '그날 기록', historyKey: 'kptuRepeatCellMenu',
       parent: trigger => trigger?.closest?.('#repeatPanel,.hrp-bsheet') || document.body,
-      key: trigger => `${trigger.dataset.repeatTrack}|${cellDay(trigger)}`,
-      render: () => '<button type="button" class="row-act" data-repeat-menu-note>노트로</button>',
-      onAction: (button, active) => { if (button.matches('[data-repeat-menu-note]')) void toNote(active.trigger.dataset.repeatTrack, cellDay(active.trigger)); }});
+      key: trigger => `${trigger.dataset.repeatTrack}|${cellDay(trigger)}|${trigger.dataset.hvNoteId || ''}`,
+      render: () => cellMenuHtml(),
+      onAction: (button, active) => { const el = active.trigger;
+        if (button.matches('[data-repeat-menu-note]')) void toNote(el.dataset.repeatTrack, cellDay(el));
+        else if (button.matches('[data-repeat-menu-text]')) openDayNote(el);
+        else if (button.matches('[data-repeat-menu-drop]')) void notes?.removeCell(el); }});
     cellMenu.open(cell, Number.isFinite(x) ? {at: {x, y}} : {});
   }
 
@@ -583,15 +621,15 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   function pickHtml(t) {
     const p = sheet?.pick; if (!p || p.id !== t.id) return '';
     const isToday = p.day === today();
-    const note = draftOf(t, p.day) ? '<button type="button" class="row-act" data-repeat-pick-note>노트로</button>' : ''; // HAB-보기 C①: 그날 기록이 있을 때만
+    const note = hasDraft(t, p.day) ? '<button type="button" class="row-act" data-repeat-pick-note>노트로</button>' : ''; // HAB-보기 C①: 그날 기록이 있을 때만
     const head = `<div class="hrp-pick-head"><b class="hrp-pick-day" data-repeat-pick-day>${esc(dayLabel(p.day))}${isToday ? ' (오늘)' : ''}</b>${isToday ? '' : '<button type="button" class="row-act" data-repeat-pick-today>오늘로</button>'}${note}</div>`;
     return `<div class="hrp-pick" data-repeat-pick-panel="${esc(t.id)}">${head}${fieldHtml(t, p.day, p.day)}</div>`;
   }
   // HABITAPPLY: 세부 = 확정 시안의 세부 화면(habit-view.mjs detailHtml) + 달력 아래 그날 기록 칸(pickHtml, 지금 동작 그대로).
-  const dataOf = t => habitData(t, {done: doneSet(t.id), checks: S.checks.get(t.id) || new Map(), entries: S.entries});
+  const dataOf = t => habitData(t, {done: doneSet(t.id), checks: S.checks.get(t.id) || new Map(), entries: S.entries, notes: notes?.of(t.id) || null, notesFail: notesFail || !!notes?.failed(), noteDay: noteDays.get(t.id) || ''});
   function itemHtml(t, month) {
     const picked = sheet?.pick?.id === t.id ? sheet.pick.day : '';
-    return detailHtml(t, dataOf(t), {month, today: today(), monthLabel: monthLabel(month), canNext: month < monthOf(today()), monthRead: monthRead(t, month), monthNote: monthRead(t, month) ? '' : older?.fail ? failHtml({retry: 'data-repeat-month-retry', text: '불러오지 못했어요.'}) : waitInlineHtml(), picked, pickHtml: pickHtml(t), note: steps.noteHtml(t) + runs.noteHtml(t)});
+    return detailHtml(t, dataOf(t), {month, today: today(), monthLabel: monthLabel(month), canNext: month < monthOf(today()), monthRead: monthRead(t, month), monthNote: monthRead(t, month) ? '' : older?.fail ? failHtml({retry: 'data-repeat-month-retry', text: '불러오지 못했어요.'}) : waitInlineHtml(), picked, pickHtml: pickHtml(t), noteList: notes && t.shape === 'sets' ? notes.listHtml(dataOf(t), month, today(), t.id, sheet?.noteMore || 0) : '', note: steps.noteHtml(t) + runs.noteHtml(t)});
   }
   function formHtml(form) {
     const t = form.mode === 'edit' ? S.tracks.find(x => x.id === form.id) : null;
@@ -631,7 +669,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     const form = sheet.form?.mode === 'new' ? `<div class="hv-pad">${formHtml(sheet.form)}</div>` : '';
     const body = sheet.page && !sheet.detail && (S.status === 'idle' || S.status === 'loading') ? waitHtml({rows: 3}) // 생활 › 습관: 읽는 동안은 자리만(빈 목록을 먼저 그렸다 바꾸지 않게)
       : S.status === 'error' ? `<div class="hv-pad">${failHtml({text: '습관을 불러오지 못했어요.'})}</div>`
-      : edit ? editHtml(detail, edit.draft, {canTrash: sheet?.trash?.state() !== TRASH_MISSING, error: edit.error || ''})
+      : edit ? edit.view.editHtml(detail, edit.draft, {canTrash: sheet?.trash?.state() !== TRASH_MISSING, error: edit.error || ''})
       : detail ? itemHtml(detail, month)
       : `${listHeadHtml()}${form}${shown.length ? cardsHtml(shown.map(cardOf)) : finding() && !gone.length ? emptyHtml('찾는 습관이 없어요') : ''}`;
     const arch = !detail && gone.length ? `<details class="hrp-old hv-pad"${finding() ? ' open' : ''}><summary>그만 챙긴 것 ${gone.length}</summary><ul class="hrp-old-list">${gone.map(t => `<li><span>${esc(t.name)}</span><button type="button" class="row-act" data-repeat-unarchive="${esc(t.id)}">다시 챙기기</button></li>`).join('')}</ul></details>` : '';
@@ -681,6 +719,12 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
       }
       return;
     }
+    // 카드 목록에서 내용 줄·점만 바뀐 때: 그 카드들만 그 자리에서 고친다(누르던 칸을 갈아 끼우지 않게).
+    if (inPlace && !sheet.detail && !sheet.form && box.querySelector('[data-repeat-card-item]')) {
+      const tmp = document.createElement('div'); tmp.innerHTML = sheetHtml();
+      for (const li of box.querySelectorAll('[data-repeat-card-item]')) { const nx = tmp.querySelector(`[data-repeat-card-item="${CSS.escape(li.dataset.repeatCardItem)}"]`); if (nx) patchHtml(li, nx.innerHTML); }
+      return;
+    }
     const scroller = sheet.panel.querySelector('.bottom-sheet-body') || sheet.panel, top = scroller.scrollTop;
     const outer = sheet.panel.scrollTop;
     const active = document.activeElement;
@@ -694,9 +738,8 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     if (keepName) { const el = box.querySelector(keepName); if (el) { el.focus({preventScroll: true}); try { el.setSelectionRange(caret, caret); } catch { /* number 칸 */ } } }
   }
   // detail = 카드 목록을 거치지 않고 그 습관의 달력부터 연다(뒤로가기 한 번 = 닫기, ‹ 습관 = 카드 목록).
-  function openSheet({trigger = null, form = null, focus = '', detail = null} = {}) {
+  function openSheet({trigger = null, form = null, focus = '', detail = null, month = monthOf(isDay(S.day) ? S.day : today())} = {}) {
     if (sheet) { sheet.form = form; if (detail) { sheet.detail = detail; sheet.pick = null; } paintSheet(); return; }
-    const month = monthOf(isDay(S.day) ? S.day : today());
     const html = '<div data-repeat-sheet-body></div>', label = '습관';
     if (!sheetWide()) {
       const s = openBottomSheet({id: 'repeatSheet', className: 'hrp-bsheet', label, html, trigger, host: sheetHost(), onClick: b => onSheetClick(b), onClose: () => { if (sheet) flushInputs(sheet.panel); const had = sheet?.hadDetail; sheet = null; draw(); if (had) sheetOrphan(); }});
@@ -717,6 +760,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   }
   // LIFE-L1: 시트(openSheet)와 생활 › 습관 화면(openPage)이 같은 본문 renderer(sheetHtml·paintSheet·onSheetClick)를 쓰도록, 그리는 곳(panel)에 거는 일을 한 곳으로 모았다.
   function wireSheet(focus = '') {
+    const box = sheet.panel.querySelector('[data-repeat-sheet-body]');
     sheet.panel.addEventListener('input', e => { onSheetInput(e); fieldInput(e); });
     sheet.panel.addEventListener('change', e => { if (fieldChange(e)) draw(); });
     sheet.panel.addEventListener('pointerdown', fieldDown);
@@ -728,7 +772,9 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     bindLineHold(sheet.panel, {selector: CELL_SEL, onHold: (cell, x, y) => openCellMenu(cell, x, y)}); // HAB-보기 C①: 날짜 칸 꾹 누르기·우클릭·Shift+F10
     // 휴지통 접힘 상태는 화면 메모리만(기기 저장 없음). 펼칠 때 목록을 다시 읽는다.
     sheet.panel.addEventListener('toggle', e => { if (!sheet || !e.target.matches?.('[data-repeat-trash]')) return; if (sheet.trashOpen === e.target.open) return; sheet.trashOpen = e.target.open; paintTrash(); if (sheet.trashOpen) void reloadTrash(); }, true);
+    void withOrder().then(o => o.mount(box)).catch(() => {});
     void attachTrash(sheet);
+    if (!notes?.ready() && active().some(t => t.shape === 'sets')) void loadNotes();
     paintSheet();
     const target = !focus ? null : sheet.panel.querySelector(`[data-repeat-card-item="${CSS.escape(focus)}"]`);
     if (target) target.scrollIntoView({block: 'nearest'});
@@ -777,10 +823,12 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     if (b.matches('[data-repeat-card]')) { openDetail(b.dataset.repeatCard); return; }
     if (b.matches('[data-repeat-detail-back]')) { closeDetail(); return; }
     if (b.matches('[data-hv-drink]')) { void cycleDrink(b.dataset.repeatTrack, b.dataset.hvDrink); return; }
-    if (b.matches('[data-hv-paint]')) { void paintDay(b.dataset.repeatTrack, b.dataset.hvPaint); return; }
+    if (b.matches('[data-hv-paint]')) { noteDays.set(b.dataset.repeatTrack, b.dataset.hvPaint); void paintDay(b.dataset.repeatTrack, b.dataset.hvPaint); return; }
+    if (b.matches('[data-hv-note]')) { openDayNote(b); return; }
+    if (b.matches('[data-hv-notes-more]')) { sheet.noteMore = (sheet.noteMore || 0) + 1; paintSheet({inPlace: true}); return; }
     if (b.matches('[data-repeat-month]')) { sheet.month = shiftMonth(sheet.month, +b.dataset.repeatMonth); if (older?.fail) older = null; paintSheet(); return; }
     if (b.matches('[data-repeat-month-retry]')) { older = null; paintSheet(); return; }
-    if (b.matches('[data-repeat-edit]')) { const t = S.tracks.find(x => x.id === b.dataset.repeatEdit); if (!t) return; sheet.form = {mode: 'edit', id: t.id, draft: editDraft(t)}; sheet.pick = null; paintSheet(); sheet.panel.querySelector('[data-hv-ed-cancel]')?.focus({preventScroll: true}); return; }
+    if (b.matches('[data-repeat-edit]')) { void openEdit(b.dataset.repeatEdit); return; }
     if (b.matches('[data-hv-ed-cancel]')) { const id = sheet.form?.id; sheet.form = null; paintSheet(); sheet.panel.querySelector(`[data-repeat-edit="${CSS.escape(id || '')}"]`)?.focus({preventScroll: true}); return; }
     if (b.matches('[data-hv-ed-save]')) { void saveEdit(); return; }
     if (b.matches('[data-hv-step]') && sheet.form?.draft) { const e = sheet.form.draft; e.per = Math.min(7, Math.max(1, (+e.per || 1) + +b.dataset.hvStep)); paintSheet(); sheet.panel.querySelector(`[data-hv-step="${b.dataset.hvStep}"]`)?.focus({preventScroll: true}); return; }
@@ -805,11 +853,16 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
     else return;
     paintSheet();
   }
+  async function openEdit(id) {
+    const at = sheet; let view; try { view = await loadEdit(); } catch { notify('설정을 열지 못했어요. 다시 눌러 주세요.', {error: true}); return; }
+    const t = S.tracks.find(x => x.id === id); if (!t || !at || sheet !== at || sheet.detail !== id) return; // 기다리는 사이 닫거나 옮겼다
+    sheet.form = {mode: 'edit', id, view, draft: view.editDraft(t)}; sheet.pick = null; paintSheet(); sheet.panel.querySelector('[data-hv-ed-cancel]')?.focus({preventScroll: true});
+  }
   // 설정 화면 [저장]: 이름·주 n회·자주·하루 목표만 바꾼다(모양은 그대로, 표 고치기 한 번). 검사는 repeat-model trackDraft(서버 검사와 같은 범위).
   async function saveEdit() {
     const form = sheet?.form; if (form?.mode !== 'edit') return;
     const t = S.tracks.find(x => x.id === form.id); if (!t) return;
-    const got = trackDraft(editValue(t, form.draft));
+    const got = trackDraft(form.view.editValue(t, form.draft));
     if (got.error) { form.error = got.error; paintSheet(); return; }
     const save = sheet.panel.querySelector('[data-hv-ed-save]'); if (save) save.disabled = true;
     try {
@@ -911,7 +964,7 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
   // HABITAPPLY 근력·칠하기 습관: 달력 칸 한 번 = 한 날 칠하기 ↔ 지우기(했음 줄). 그날 옛 무게·횟수 기록 줄이 있으면 줄은 그대로 두고, 지울 때 알림 [되돌리기].
   async function paintDay(id, day) {
     const t = S.tracks.find(x => x.id === id); if (!t || day > today()) return;
-    const was = checkOf(id, day), kept = !!was && S.entries.some(e => e.track_id === id && e.day === day);
+    const was = checkOf(id, day), kept = !!was && (S.entries.some(e => e.track_id === id && e.day === day) || !!notes?.of(id)?.some(n => n.day === day)); // 내용(노트)도 그대로 남는다
     if (was) dropCheck(id, day); else putCheck({track_id: id, day, num: null, minutes: null, memo: null});
     const sent = sendField(pendKey(id, day), was ? {gone: true} : {}, () => (was ? removeCheck(id, day, rt) : addCheck(id, day, {}, rt)));
     repaintFocus(`[data-hv-paint="${day}"][data-repeat-track="${CSS.escape(id)}"]`);
@@ -923,23 +976,16 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
       saveFail(`'${t.name}'`, () => void paintDay(id, day));
       return;
     }
-    if (kept) notify(`${+day.slice(5, 7)}/${+day.slice(8)} '${t.name}' 칠한 날을 뺐어요. 적어 둔 기록은 그대로예요.`, {label: `'${t.name}' 칠한 날 빼기`, undo: async () => {
+    if (kept) notify(`${+day.slice(5, 7)}/${+day.slice(8)} '${t.name}' 칠한 날을 뺐어요. 적어 둔 내용은 그대로예요.`, {deleted: true, label: `'${t.name}' 칠한 날 빼기`, undo: async () => {
       const row = await addCheck(id, day, {}, rt); putCheck({...was, ...row, track_id: id, day}); draw(); paintSheet();
       return {silent: true};
     }});
   }
   function repaintFocus(sel) { draw(); paintSheet(); sheet?.panel.querySelector(sel)?.focus({preventScroll: true}); }
-  async function setArchived(id, on) {
-    const t = S.tracks.find(x => x.id === id); if (!t) return;
-    try {
-      const row = await updateTrack(id, {archived_at: on ? new Date().toISOString() : null}, rt);
-      S.tracks = S.tracks.map(x => (x.id === id ? row : x));
-      if (sheet && on) sheet.form = null;
-      draw(); paintSheet();
-      if (on) notify(`'${t.name}'을(를) 그만 챙겨요. 기록은 남아 있어요.`, {label: `'${t.name}' 그만 챙기기`, undo: async () => { await setArchived(id, false); return {silent: true}; }});
-    } catch { notify(SAVE_FAIL, {error: true}); }
-  }
-
+  // 카드 순서 바꾸기(D6)·그만 챙기기·다시 챙기기 = repeat-order-drag.js. 시트를 열 때 불러온다.
+  let order = null;
+  const withOrder = () => import('./repeat-order-drag.js').then(m => (order ||= m.createOrder({S, rt, scope, active, finding, panel: () => sheet?.panel, redraw: () => { draw(); paintSheet(); }, closeForm: () => { if (sheet) sheet.form = null; }})));
+  const setArchived = (id, on) => withOrder().then(o => o.setArchived(id, on)).catch(() => notify(SAVE_FAIL, {error: true}));
   // 시트 하나에 휴지통 칸 하나(상자 = 시트 몸통 — 다시 그려도 그대로라 공용 부품의 누르기·밀기·고르기가 붙어 있다).
   async function attachTrash(owner) {
     let mod;
@@ -987,5 +1033,5 @@ export function mountHomeRepeat({host, rt, today, scope, isOff, onHide}) {
 
   // 다른 화면(생활 › 습관)이 값을 고친 뒤 홈 줄이 옛 값을 그리지 않게: 그 화면이 떠날 때 이 알림을 보낸다.
   window.addEventListener('kptu:repeat-stale', () => { if (!sheet?.page) S.status = 'idle'; });
-  return {render, reload: () => { S.status = 'idle'; render(S.day); }, closeSheet: () => sheet?.close(), openPage, closePage: () => { if (sheet?.page) sheet = null; }};
+  return {render, reload: () => { S.status = 'idle'; render(S.day); }, closeSheet: () => sheet?.close(), openPage, openText, closePage: () => { if (sheet?.page) sheet = null; }};
 }

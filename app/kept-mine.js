@@ -12,13 +12,13 @@ const id = key => `kept-mine-${key}`;
 function drop(key) { if (!kept.delete(key)) return; void noticeBar().then(m => { if (!kept.has(key)) m.removeNotice(id(key)); }); }
 export const hasMine = key => kept.has(String(key));
 export const dropMine = key => drop(String(key));
-export function keepMine(key, name, run) {
+export function keepMine(key, name, run, {why = '다른 곳에서 바뀌어'} = {}) {
   key = String(key); owner = uid();
   const doc = globalThis.document; if (!doc) return;
   const el = doc.createElement('aside'), say = doc.createElement('span'), item = {el};
   const button = (text, look, act) => { const b = doc.createElement('button'); b.type = 'button'; b.textContent = text; b.className = look; b.onclick = () => act(b); return b; };
   el.className = 'kptu-notice-line'; el.dataset.notice = 'kept-mine'; el.setAttribute('aria-label', '저장하지 않은 내 글 알림');
-  say.setAttribute('role', 'status'); say.textContent = `${name} — 다른 곳에서 바뀌어 저장하지 않은 내 글이 있어요`;
+  say.setAttribute('role', 'status'); say.textContent = `${name} — ${why} 저장하지 않은 내 글이 있어요`;
   // [내 글로 저장]: 줄이 남아 있는 동안 다시 저장을 건다(부르는 쪽이 hasMine으로 '그때 본 글 위에만'을 가린다) → 그다음 줄을 거둔다.
   el.append(say, button('내 글로 저장', 'kptu-notice-line-action', () => { if (kept.get(key) !== item || run() === false) return; if (kept.get(key) === item) drop(key); }),
     button('버리기', '', async b => { if (await askConfirm(b, {text: '저장하지 못한 글을 버릴까요?', ok: '버리기', danger: true}) && kept.get(key) === item) drop(key); })); // ui-words-ok 아직 저장한 적 없는 글(쓰던 글 줄과 같은 말)

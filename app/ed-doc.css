@@ -551,6 +551,9 @@
 .ed-slash .ed-slash-name{flex:1 1 auto;font-size:var(--ds-text-row,13px)}
 .ed-slash .ed-slash-hint{margin-left:auto;padding-left:16px;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted);font-family:ui-monospace,monospace}
 .ed-slash .ed-slash-group{padding:6px 12px 2px;font-size:var(--ds-text-meta,12px);color:var(--kptu-muted)}
+/* 하루 기록 #태그 제안(ed-tag-suggest.js): 같은 목록, 태그 이름 폭만큼만. */
+.ed-bar .ed-tagsug{min-width:0;max-width:min(280px,calc(100vw - 16px));padding:4px 0}
+.ed-tagsug .ed-slash-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ed-bar .ed-notelink{overflow:hidden}
 .ed-notelink-rows{display:flex;flex-direction:column;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .ed-notelink-rows>*{flex-shrink:0}

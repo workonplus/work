@@ -7,12 +7,15 @@ import assert from 'node:assert/strict';
 import {readdirSync,readFileSync,lstatSync} from 'node:fs';
 import {join,relative} from 'node:path';
 const root=new URL('../../',import.meta.url).pathname;
+// 날짜 검사만 넓힌 뒤 단계(음력 한 번만, 이슈 #5215).
+const LUNAR='20261229100000_occasion_lunar_once';
 const STEM='20261226160000_occasions',MIGRATION='supabase/migrations/'+STEM+'.sql',BACKUP='supabase/functions/record-backup/model.mjs';
 const ALLOWED=new Set([
  MIGRATION,
  ...['precheck.sql','snapshot.sql','postcheck.sql','rollback.sql','summary.md'].map(k=>'docs/'+STEM+'.'+k),
+ 'supabase/migrations/'+LUNAR+'.sql',...['precheck.sql','snapshot.sql','postcheck.sql','rollback.sql','summary.md'].map(k=>'docs/'+LUNAR+'.'+k),
  'docs/migration-history.md','docs/design/occasions.md','docs/design/approved/occasions.md',
- 'tests/auth-handoff/occasions-db.test.mjs','tests/security/occasions-isolation.test.mjs',
+ 'tests/auth-handoff/occasions-db.test.mjs','tests/auth-handoff/occasion-lunar-once-db.test.mjs','tests/security/occasions-isolation.test.mjs',
  // 내 기록 백업: '담지 않는 표' 목록에 까닭과 함께 이름만 적는다(읽지 않음).
  BACKUP,
 ]);
@@ -36,7 +39,7 @@ test('the occasion tables are named only in the allowed files',()=>{
  assert.deepEqual(hits,[],`경조사 칸 표를 부르는 허용되지 않은 파일: ${hits.join(', ')}`);
 });
 test('no Edge function and no other migration (sharing, trash, search, ledger, weekly report, AI) names the table',()=>{
- const server=files.filter(f=>f.startsWith('supabase/')&&f!==MIGRATION&&f!==BACKUP);
+ const server=files.filter(f=>f.startsWith('supabase/')&&f!==MIGRATION&&f!=='supabase/migrations/'+LUNAR+'.sql'&&f!==BACKUP);
  assert.ok(server.length>100);
  assert.deepEqual(server.filter(f=>NAME.test(text(f))),[]);
 });
@@ -60,6 +63,10 @@ test('the migration: no SECURITY DEFINER, no anon, PUBLIC or service_role grant,
  assert.equal((sql.match(/app_my_feature_workspaces\('full_app'\)/g)||[]).length,3);
  assert.equal((sql.match(/app_workspace_has_feature\(workspace_id, 'full_app'\)/g)||[]).length,3);
  assert.doesNotMatch(sql,/alter table public\.app_operator_features|insert into public\.app_operator_features/);
+});
+test('the later step only swaps the date check: no privilege, policy, function, trigger, column or row change',()=>{
+ const sql=text('supabase/migrations/'+LUNAR+'.sql').replace(/--.*$/gm,'');
+ assert.deepEqual([...sql.matchAll(/^(alter table|create|drop|grant|revoke|update|delete|insert into)\b[^\n]*/gm)].map(m=>m[0].slice(0,60)),['alter table public.app_occasions drop constraint app_occasions','alter table public.app_occasions add constraint app_occasions','insert into supabase_migrations.schema_migrations (version, n'].map(x=>x.slice(0,60)));
 });
 test('no column can hold an account number, a phone number, an address, a birth date or pasted text; text columns are cleaned by the trigger',()=>{
  const sql=text(MIGRATION).replace(/--.*$/gm,'');

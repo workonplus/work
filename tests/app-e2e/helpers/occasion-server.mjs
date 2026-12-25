@@ -1,5 +1,5 @@
 // OCCASIONS: 생활 › 경조사 칸 화면 시험의 가짜 서버(표 app_occasion_people·app_occasions·app_occasion_money와 구글 일정 연결). 가짜 이름·가짜 장소만.
-// 운영과 같은 규칙만 흉내 낸다: 읽기는 휴지통 아닌 줄, 넣기·고치기·지우기는 돌려줌 있는 한 줄, 고치기는 판 번호(rev)가 맞을 때만(아니면 0줄),
+// 운영과 같은 규칙만 흉내 낸다: 읽기는 부른 조건대로(휴지통 줄 포함 여부), 휴지통 줄은 꺼내기만·영구 삭제는 휴지통 줄만·이어진 줄이 있는 사람은 못 지움, 고칠 수 없는 칸은 거절, 넣기·고치기·지우기는 돌려줌 있는 한 줄, 고치기는 판 번호(rev)가 맞을 때만(아니면 0줄),
 // 글자 칸의 계좌·전화 모양 숫자는 서버가 지움, 표가 없으면 404(PGRST205), 허용이 없으면 빈 목록·넣기 거절.
 import { openHome, OPERATOR_MENU_FEATURES } from './home-entry.mjs';
 import { cleanField } from '../../../app/occasion-paste.mjs';
@@ -40,16 +40,27 @@ export function occasionServer(page, { people = [], occasions = [], money = [], 
       if (state.hold) await state.hold;
       if (state.fail.delete(`${method} ${name}`)) return json(r, { message: 'x' }, 500);
       const eq = k => (p.get(k) || '').replace(/^eq\./, ''), rows = state[name];
-      if (method === 'GET') return json(r, denied ? [] : rows.filter(x => !x.deleted_at));
+      if (method === 'GET') return json(r, denied ? [] : p.get('deleted_at') === 'is.null' ? rows.filter(x => !x.deleted_at) : rows);
       if (denied) return json(r, { code: '42501', message: 'new row violates row-level security policy' }, 403);
       const tidy = row => { for (const k of TEXT[name]) if (k in row) row[k] = clean(row[k]); return row; };
-      if (method === 'POST') { const row = tidy({ ...(name === 'money' ? {} : { deleted_at: null }), ...(name === 'people' ? { relation: '' } : {}), ...body, id: body.id || U(9000 + ++state.n), rev: 1 }); state[name] = [...rows, row]; return json(r, [row], 201); }
-      const i = rows.findIndex(x => x.id === eq('id') && (!p.has('rev') || String(x.rev) === eq('rev')));
+      // 서버 검사(20261226160000 + 20261229100000): 음력은 생일만, 한 번만이면 날짜가 있어야 한다.
+      const wrong = row => name === 'occasions' && ((row.whose === 'theirs') !== !!row.person_id || (!row.on_date && !row.lunar_month) || (row.lunar_month && (row.kind !== 'birthday' || !(row.yearly || row.on_date))));
+      if (method === 'POST' && wrong(body)) return json(r, { code: '23514', message: 'app_occasions_date_check' }, 400);
+      if (method === 'POST' && name === 'money' && rows.some(m => m.occasion_id === body.occasion_id && m.person_id === body.person_id && m.dir === body.dir)) return json(r, { code: '23505', message: 'app_occasion_money_one_key' }, 409);
+      if (method === 'POST') { const row = tidy({ ...(name === 'money' ? {} : { deleted_at: null }), ...(name === 'people' ? { relation: '' } : {}), ...body, id: body.id || U(9000 + ++state.n), rev: 1, created_at: '2026-10-06T01:00:00Z' }); state[name] = [...rows, row]; return json(r, [row], 201); }
+      const i = rows.findIndex(x => x.id === eq('id') && (!p.has('rev') || String(x.rev) === eq('rev')) && (p.get('deleted_at') !== 'not.is.null' || x.deleted_at));
       if (i < 0) return json(r, []);
       if (method === 'PATCH') {
         if (body.rev !== rows[i].rev + 1) return json(r, { code: '40001', message: 'OCCASION_STALE' }, 409);
+        const LOCK = { people: ['id', 'workspace_id'], occasions: ['id', 'workspace_id', 'person_id', 'whose'], money: ['id', 'workspace_id', 'person_id', 'occasion_id', 'dir'] };
+        if (LOCK[name].some(k => k in body)) return json(r, { code: '42501', message: 'permission denied' }, 403);
+        if (rows[i].deleted_at && body.deleted_at !== null) return json(r, { code: '55000', message: 'OCCASION_IN_TRASH' }, 400);
+        if (wrong({ ...rows[i], ...body })) return json(r, { code: '23514', message: 'app_occasions_date_check' }, 400);
         rows[i] = tidy({ ...rows[i], ...body }); return json(r, [rows[i]]);
       }
+      if (method === 'DELETE' && name !== 'money' && !rows[i].deleted_at) return json(r, []);
+      if (method === 'DELETE' && name === 'people' && [...state.occasions, ...state.money].some(x => x.person_id === rows[i].id)) return json(r, { code: '23503', message: 'app_occasions_person_fkey' }, 409);
+      if (method === 'DELETE' && name === 'occasions') state.money = state.money.filter(m => m.occasion_id !== rows[i].id);
       if (method === 'DELETE') { const [gone] = rows.splice(i, 1); return json(r, [gone]); }
       return json(r, { message: 'x' }, 405);
     });
