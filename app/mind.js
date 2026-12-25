@@ -116,9 +116,9 @@ function factsHtml(p) {
   const rows = [['실제로 한 말', p.fact], ['받아들인 뜻', p.took], ['다른 뜻일 수도', p.other], ['표시', p.unfair ? '정말 부당한 말일 수도' : '']].filter(r => r[1]);
   return rows.length ? `<dl class="mind-kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '';
 }
-// 고른 것. 고른 뒤에도 다시 고를 수 있다.
-const outOn = (cur, k) => cur ? ` aria-pressed="${cur === k}"` : '';
-const outRow = cur => `<div class="mind-footline"><button type="button" class="secondary" data-mind="r-out" data-v="keep"${outOn(cur, 'keep')}>${OUT.keep}</button><button type="button" class="secondary" data-mind="r-edit"${outOn(cur, 'edit')}>${OUT.edit}</button><button type="button" class="secondary" data-mind="r-out" data-v="drop"${outOn(cur, 'drop')}>${OUT.drop}</button></div>`;
+// 고르기 전에는 단추 셋, 고른 뒤에는 고른 것에 줄이 그어진 칩 셋(다시 고를 수 있다).
+const OUT_BUTTONS = `<div class="mind-footline"><button type="button" class="secondary" data-mind="r-out" data-v="keep">${OUT.keep}</button><button type="button" class="secondary" data-mind="r-edit">${OUT.edit}</button><button type="button" class="secondary" data-mind="r-out" data-v="drop">${OUT.drop}</button></div>`;
+const outChips = cur => `<div class="mind-chips" role="group" aria-label="답">${chip('r-out', 'keep', OUT.keep, cur === 'keep')}${chip('r-edit', 'edit', OUT.edit, cur === 'edit')}${chip('r-out', 'drop', OUT.drop, cur === 'drop')}</div>`;
 const pauseHead = p => `${dayText(dayKey(new Date(p.created_at)), now())} ${timeText(p.created_at)}${p.place ? ' · ' + labelOf(PLACES, p.place) : ''}`;
 function reviewHtml(L) {
   const p = S.d.pauses.find(x => x.id === L.id);
@@ -130,11 +130,10 @@ function reviewHtml(L) {
       <div class="mind-footline"><span class="mind-sp"></span><button type="button" class="row-act" data-mind="r-cancel">취소</button><button type="button" class="primary" data-mind="r-edit-save">저장</button></div>`;
   } else if (!p.outcome) {
     h += `<span class="mind-lb">그때 하고 싶던 답</span>${quote(p.reply)}
-      ${outRow('')}`;
+      ${OUT_BUTTONS}`;
   } else {
-    h += `<span class="mind-lb">${OUT[p.outcome]}</span>${p.outcome === 'edit' ? `<div class="mind-quote mind-meta mind-below">${esc(p.reply) || '—'}</div>` : ''}${quote(p.outcome === 'edit' ? p.final : p.reply)}
+    h += `${outChips(p.outcome)}${p.outcome === 'edit' ? `<div class="mind-quote mind-meta mind-below">${esc(p.reply) || '—'}</div>` : ''}${quote(p.outcome === 'edit' ? p.final : p.reply)}
       ${p.outcome !== 'drop' ? '<div class="mind-footline"><button type="button" class="row-act" data-mind="copy">복사</button></div>' : ''}
-      ${outRow(p.outcome)}
       <span class="mind-lb">도움이 된 것</span><div class="mind-chips" role="group" aria-label="도움이 된 것">${HELPED.map(([k, l]) => chip('r-help', k, l, (p.helped || []).includes(k))).join('')}</div>`;
   }
   return h + '</div></div>';
