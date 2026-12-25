@@ -352,7 +352,7 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
   const day=n=>new Date(Date.now()+9*3600e3+n*86400e3).toISOString().slice(0,10); // 한국 날짜 기준 n일 뒤
   const ins=async(who,table,row)=>{const k=Object.keys(row);return (await as('authenticated',normal(who),`insert into public.${table}(${k.join(',')}) values(${k.map((_,i)=>'$'+(i+1)).join(',')}) returning id`,Object.values(row)))[0].id;};
   const put=async(kind,title,o={},{who=OWNER,ws=WS_A}={})=>ins(who,'app_ledger_records',{workspace_id:ws,kind,title,...(o.date?{date_start:o.date,date_precision:o.precision||'day'}:{}),
-   ...(kind==='event'?{event_status:'tracking'}:{}),...(kind==='commitment'?{counterparty:o.who||'가상회사',commitment_status:o.status||'waiting',follow_up_on:o.due||null}:{}),
+   ...(kind==='event'?{event_status:'tracking'}:{}),...(kind==='commitment'?{counterparty:o.who||'가상회사',commitment_status:o.status||'waiting',follow_up_on:o.due||null,...(o.auto?{follow_up_basis:'auto'}:{})}:{}),
    ...(o.turn?{event_turn:o.turn}:{}),...(o.s2?{sensitivity:'S2'}:{}),...(o.validity?{validity:o.validity}:{}),...(o.by?{validity:'superseded',superseded_by:o.by}:{})});
   const tie=(rec,org,who=OWNER,ws=WS_A,relation='direct')=>ins(who,'app_ledger_links',{workspace_id:ws,record_id:rec,target_organization_id:org,relation});
   const src=(title,o={},who=OWNER,ws=WS_A)=>ins(who,'app_ledger_sources',{workspace_id:ws,title,doc_type:o.type||'internal_doc',location:o.location||''});
@@ -439,14 +439,17 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
    await pool.query(`insert into public.app_record_links(workspace_id,organization_id,google_task_id,status) values ($1,$2,'gt1','confirmed'),($1,$2,'gt2','suggested'),($1,$3,'gt3','confirmed'),($4,$2,'gt4','confirmed')`,[WS_A,ORG_A,O2,WS_B]);
    r=await sheet({title:'가상지부 실무협의'});
    assert.deepEqual(titles(r.promises),['가상 인력 충원안 제출','어긴 약속']);assert.equal(r.promise_count,2);
-   assert.deepEqual(r.promises[0],{title:'가상 인력 충원안 제출',who:'가상회사',due:day(-2),times:3,call:true,internal:false,check:false});
+   assert.deepEqual(r.promises[0],{title:'가상 인력 충원안 제출',who:'가상회사',due:day(-2),auto:false,times:3,call:true,internal:false,check:false});
    assert.equal(r.promises[1].times,1,'원문이 없어도 한 번');assert.equal(r.promises[1].check,true);
    assert.deepEqual(r.evidence,[{title:'시설 12곳 중 5곳이 1인 근무',date:'2026-11-01',precision:'month',source:'업무일지',call:false,internal:false,check:false}]);
    assert.deepEqual(r.task_ids,['gt1']);assert.deepEqual([...r.task_words].sort(),['가 지부','가상지부','가상회사'],'짧은 상대 이름(회사)은 찾는 말에 넣지 않는다');
    const all=JSON.stringify(r);for(const gone of ['폐기한','대체된','(옛)','(처음)','나래','조직 없는','앞날','지킨 약속','됐어로','아직 기한'])assert.ok(!all.includes(gone),gone);
+   // 저절로 붙은 확인일은 말한 기한이 아니라고 표시한다.
+   const au=await put('commitment','기한 말 없던 약속',{due:day(-1),auto:true});await tie(au,ledgerOrg);
+   r=await sheet({title:'가상지부 실무협의'});assert.deepEqual([r.promises[0].title,r.promises[0].auto],['기한 말 없던 약속',true]);
    // 다섯 줄까지.
    for(let i=0;i<7;i++){await tie(await put('commitment','밀린 약속 '+i,{due:day(-50-i)}),ledgerOrg);await tie(await put('evidence','가상 수치 '+i,{date:day(-30-i)}),ledgerOrg);}
-   r=await sheet({title:'가상지부 실무협의'});assert.equal(r.promises.length,5);assert.equal(r.promise_count,9);assert.equal(r.evidence.length,5);assert.equal(r.past.length,5);
+   r=await sheet({title:'가상지부 실무협의'});assert.equal(r.promises.length,5);assert.equal(r.promise_count,10);assert.equal(r.evidence.length,5);assert.equal(r.past.length,5);
   });
 
   await t.test('safety: ledger text is returned as plain data, inputs are checked, nothing is written',async()=>{

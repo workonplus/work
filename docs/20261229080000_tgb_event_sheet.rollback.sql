@@ -13,7 +13,7 @@ begin
     raise exception 'TGB_EVENT_SHEET_ROLLBACK_BLOCKED: migration record differs';
   end if;
   if (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('private.app_mcp_w_tgb_meeting_brief(jsonb)')) is distinct from '02fb5287377c0ae5ea26c2dd9ec84502'
-     or (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('private.app_mcp_tgb_event_sheet(uuid,text,uuid[])')) is distinct from '6419d8c40a7a4d1ed45934558a532699' then
+     or (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('private.app_mcp_tgb_event_sheet(uuid,text,uuid[])')) is distinct from '161387db5d82db28e86bc82b3a5acd73' then
     raise exception 'TGB_EVENT_SHEET_ROLLBACK_BLOCKED: function source changed after this migration';
   end if;
 end

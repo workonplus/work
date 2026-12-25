@@ -29,11 +29,11 @@ begin
   end if;
   -- 읽을 칸이 있고, 원장 표는 주인만(RLS 켬)이며 서버 키에는 닫혀 있어야 한다.
   if (select count(*) from pg_catalog.pg_attribute a where not a.attisdropped and (a.attrelid, a.attname) in (
-        (pg_catalog.to_regclass('public.app_ledger_records'), 'event_turn'), (pg_catalog.to_regclass('public.app_ledger_records'), 'superseded_by'),
+        (pg_catalog.to_regclass('public.app_ledger_records'), 'event_turn'), (pg_catalog.to_regclass('public.app_ledger_records'), 'superseded_by'), (pg_catalog.to_regclass('public.app_ledger_records'), 'follow_up_basis'),
         (pg_catalog.to_regclass('public.app_ledger_organizations'), 'suborganization_id'), (pg_catalog.to_regclass('public.app_ledger_links'), 'target_organization_id'),
         (pg_catalog.to_regclass('public.app_ledger_record_sources'), 'source_id'), (pg_catalog.to_regclass('public.app_ledger_sources'), 'doc_type'),
         (pg_catalog.to_regclass('public.app_record_links'), 'google_task_id'), (pg_catalog.to_regclass('public.app_record_links'), 'organization_id'),
-        (pg_catalog.to_regclass('public.app_suborganizations'), 'aliases'))) <> 9
+        (pg_catalog.to_regclass('public.app_suborganizations'), 'aliases'))) <> 10
      or (select count(*) from pg_catalog.pg_class c where c.relrowsecurity and c.oid in (pg_catalog.to_regclass('public.app_ledger_records'),
         pg_catalog.to_regclass('public.app_ledger_organizations'), pg_catalog.to_regclass('public.app_ledger_links'),
         pg_catalog.to_regclass('public.app_ledger_record_sources'), pg_catalog.to_regclass('public.app_ledger_sources'))) <> 5
@@ -118,11 +118,12 @@ begin
            limit 5) k;
 
   -- 4) 상대가 안 지킨 약속: 기한이 지났고 지킨 기록이 없음(또는 어김으로 적힘). 몇 번 약속했나 = 대체된 앞 약속까지 거슬러 서로 다른 원문 수.
+  --    지난 약속 목록과 같은 조건이라 저절로 붙은 확인일(auto)이 지난 것도 든다. 말한 기한이 아니므로 auto 표시를 함께 준다.
   select pg_catalog.count(*)::integer into v_count from public.app_ledger_records r
    where r.id = any (v_recs) and r.workspace_id = p_ws and r.kind = 'commitment'
      and (r.commitment_status = 'broken' or (r.commitment_status = 'waiting' and r.follow_up_on < v_today));
   with recursive late as (
-    select r.id, r.title, r.counterparty, r.follow_up_on, r.sensitivity, r.validity, r.created_at from public.app_ledger_records r
+    select r.id, r.title, r.counterparty, r.follow_up_on, r.follow_up_basis, r.sensitivity, r.validity, r.created_at from public.app_ledger_records r
      where r.id = any (v_recs) and r.workspace_id = p_ws and r.kind = 'commitment'
        and (r.commitment_status = 'broken' or (r.commitment_status = 'waiting' and r.follow_up_on < v_today))
      order by r.follow_up_on desc nulls last, r.created_at desc, r.id limit 5
@@ -132,7 +133,7 @@ begin
     select c.root, p.id from chain c join public.app_ledger_records p on p.workspace_id = p_ws and p.superseded_by = c.id
   )
   select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('title', private.app_mcp_clip(l.title, 200), 'who', private.app_mcp_clip(l.counterparty, 60),
-           'due', l.follow_up_on,
+           'due', l.follow_up_on, 'auto', coalesce(l.follow_up_basis = 'auto', false),
            'times', greatest(1, (select pg_catalog.count(distinct s.source_id) from chain c
                                    join public.app_ledger_record_sources s on s.workspace_id = p_ws and s.record_id = c.id where c.root = l.id)),
            'call', exists (select 1 from public.app_ledger_record_sources c join public.app_ledger_sources s on s.id = c.source_id and s.workspace_id = p_ws
