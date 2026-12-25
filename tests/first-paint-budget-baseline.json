@@ -128,7 +128,7 @@
   ]
  },
  "home": {
-  "files": 269,
+  "files": 268,
   "kb": 3151,
   "list": [
    "accessibility-dialog.js",
@@ -196,7 +196,6 @@
    "family-note-send.mjs",
    "family-notes-data.js",
    "family-notes-model.mjs",
-   "family-remind-menu.js",
    "family-remind-model.mjs",
    "family-remind.js",
    "feature-lock.js",
@@ -403,7 +402,7 @@
   ]
  },
  "basket": {
-  "files": 251,
+  "files": 250,
   "kb": 2971,
   "list": [
    "accessibility-dialog.js",
@@ -479,7 +478,6 @@
    "family-note-send.mjs",
    "family-notes-data.js",
    "family-notes-model.mjs",
-   "family-remind-menu.js",
    "family-remind-model.mjs",
    "family-remind.js",
    "feature-lock.js",

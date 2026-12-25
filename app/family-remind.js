@@ -17,9 +17,17 @@
 import {esc} from './notice-box.mjs';
 import {seoulDateKey} from './meeting-time.js';
 import {readRemind, remindLines, pickToday, pickOther} from './family-remind-model.mjs';
-import {openRemindMenu, remindMenuFollower} from './family-remind-menu.js';
 import {keepMenus} from './anchored-menu.js';
 import {listSpec, listLine, listDocOf, REMIND_CHANGED} from './family-note-send.mjs';
+import {notify} from './small-notice.js';
+
+// 줄 ⋯ 메뉴는 누를 때 받는다(첫 화면 무게). 받기 전에는 열린 메뉴도 없다.
+let menu = null;
+const remindMenuFollower = {get active() { return menu?.remindMenuFollower.active || null; }, follow: find => menu?.remindMenuFollower.follow(find)};
+async function openRemindMenu(trigger, c) {
+  try { menu ||= await import('./family-remind-menu.js'); } catch { notify('메뉴를 열지 못했어요. 다시 눌러 주세요.', {error: true, record: false}); return; }
+  if (trigger.isConnected) menu.openRemindMenu(trigger, c);
+}
 
 // 기준 노트: 가장 최근에 고친 '잊지 말기' 노트 하나(홈 [노트 열기 ›]·openListNote와 같은 노트, kind 'work'면 업무 노트). 줄과 본 기록(metadata.remind)을 함께 읽는다.
 // STAB113c: 칸을 그리는 이 부품이 직접 읽는다 — 예전에는 family-note-send.js(노트 폴더·나무 등 사슬)를 import()한 뒤 읽어, 그 사슬을 받는 동안
@@ -139,7 +147,7 @@ export function mountFamilyRemind(host, {rt = window.KPTURuntime, win = window, 
     if (b.dataset.famOpen !== undefined) { void openNote(); return; }
     const key = b.dataset.famMore;
     const line = key && picks.find(p => p.key === key);
-    if (line) openRemindMenu(b, {rt, noteId: note.id, text: line.text, kind: spec.kind, row: b.closest('li'),
+    if (line) void openRemindMenu(b, {rt, noteId: note.id, text: line.text, kind: spec.kind, row: b.closest('li'),
       onOpen: () => void openNote(),
       onMoved: () => { status = ''; },
       onUndone: () => { status = ''; },
