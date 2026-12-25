@@ -73,7 +73,7 @@ test('③ 첨부 줄: 파일 수·크기(이름 없음), 못 붙인 시도는 �
 test('화면 파일 경계: 설정 칸은 enabled·revoked_before·영역 칸(area_*)·쓰기 스위치(write_enabled)만 PATCH, 기록은 읽기만(되돌리기 RPC 하나), 기기 저장 없음', () => {
   const src = read('app/mcp-read-settings.js');
   assert.match(src, /patch\(area \? \{\[`area_\$\{area\}`\]: want\} : \{enabled: want\}\)/);
-  assert.match(src, /if \(area && !AREAS\.some\(a => a\.key === area\)\) return;/);
+  assert.match(src, /if \(area && !READ_AREAS\.some\(a => a\.key === area\)\) return;/);
   assert.match(src, /patch\(\{revoked_before: now\(\)\.toISOString\(\)\}\)/);
   // PATCH는 둘: 읽기 칸(위 셋)과 쓰기 스위치(write_enabled 하나만, MCP-Claude쓰기). POST는 되돌리기 RPC 하나뿐.
   assert.equal((src.match(/method: 'PATCH'/g) || []).length, 2);
@@ -100,16 +100,31 @@ test('화면 파일 경계: 설정 칸은 enabled·revoked_before·영역 칸(ar
 });
 
 test('3판 영역: 여섯 칸(텔레그램 수집함은 기능 telegram 계정에만 그림), 가족 방만 기본 꺼짐, 칸이 없으면 기본값, 기록 도구 이름', () => {
+  // 여섯 영역(봇 설정과 함께 쓰는 목록)은 그대로, Claude 연결 칸만 일곱째 '저장한 글'(늦게 생기는 칸)을 더 본다.
   assert.deepEqual(M.AREAS.map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']);
   assert.deepEqual(M.AREA_COLUMNS, ['area_diary', 'area_calls', 'area_recordings', 'area_basket', 'area_family', 'area_telegram']);
-  assert.deepEqual(M.settingsState([{workspace_id: 'w', enabled: false}]).areas, {diary: true, calls: true, recordings: true, basket: true, family: false, telegram: true});
+  assert.deepEqual(M.READ_AREAS.map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram', 'reading']);
+  assert.deepEqual(M.READ_AREA_COLUMNS, [...M.AREA_COLUMNS, 'area_reading']);
+  assert.deepEqual(M.shownAreas(['telegram']).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']); // 봇 설정: 칸 정보 없이 부름 — 저장한 글 줄 없음
+  assert.deepEqual(M.settingsState([{workspace_id: 'w', enabled: false}]).areas, {diary: true, calls: true, recordings: true, basket: true, family: false, telegram: true, reading: true});
   assert.deepEqual(M.settingsState([{workspace_id: 'w', enabled: true, area_diary: false, area_family: true, area_telegram: false}]).areas,
-    {diary: false, calls: true, recordings: true, basket: true, family: true, telegram: false});
+    {diary: false, calls: true, recordings: true, basket: true, family: true, telegram: false, reading: true});
   // TG-수집함찾기 ⑥(요청 #3657): 텔레그램 수집함 줄은 기능 telegram이 있을 때만(없으면 다섯 줄 그대로).
   assert.deepEqual(M.shownAreas([]).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family']);
   assert.deepEqual(M.shownAreas(['calls', 'mcp_write']).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family']);
   assert.deepEqual(M.shownAreas(['telegram']).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']);
   assert.deepEqual(M.shownAreas(null).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family']);
+  // 저장한 글(요청 #4994): 칸 area_reading이 설정 행에 있을 때만 줄을 그린다(DB 적용 전에는 줄 없음 — 다른 줄은 그대로). 기본 켬.
+  const withCol = M.settingsState([{workspace_id: 'w', enabled: true, area_reading: false}]), noCol = M.settingsState([{workspace_id: 'w', enabled: true}]);
+  assert.equal(withCol.areas.reading, false);
+  assert.equal(withCol.has.reading, true);
+  assert.equal(noCol.has.reading, false);
+  assert.deepEqual(M.shownAreas([], withCol.has).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'reading']);
+  assert.deepEqual(M.shownAreas(['telegram'], withCol.has).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram', 'reading']);
+  assert.deepEqual(M.shownAreas(['telegram'], noCol.has).map(a => a.key), ['diary', 'calls', 'recordings', 'basket', 'family', 'telegram']);
+  assert.equal(M.toolLabel('reading_list'), '저장한 글 목록');
+  assert.equal(M.toolLabel('reading_get'), '저장한 글 한 건');
+  assert.equal(M.toolLabel('web2_bargaining_cases'), '교섭 건 찾기');
   assert.equal(M.toolLabel('web2_tg_search'), '텔레그램 수집함 찾기');
   assert.equal(M.toolLabel('web2_tg_get'), '텔레그램 메시지 앞뒤');
   assert.equal(M.toolLabel('web2_call_get'), '통화 한 건');
