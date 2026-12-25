@@ -51,6 +51,7 @@ import { followPane, dockBottom } from './follow-pane.js';
 import {word} from './brand/brand.mjs';
 import {listHeld} from './list-sync.mjs';
 import {registerScreenFind, refreshScreenFind} from './screen-find.js'; // S70-54: [노트]일 때만 맨 위 칸이 노트 찾기 · S70-57: [잊지 말기] 목록이면 잊지 말기 찾기
+import {noteAddressState, retryNoteAddress, NOTE_ADDRESS_TEXT} from './note-address.js';
 
 const root = document.querySelector('#basketView'), rt = window.KPTURuntime;
 // STAB-간헐3: the refresh run whose list read is still pending (0 = none). Until it answers, an empty list is "loading",
@@ -399,7 +400,11 @@ const manualDraft=()=>!!selected&&manual.hasDraft();
 // this same panel on the note side (kind = 'note', written to #basketView[data-kind] for the menu marks).
 const noteHost=root.querySelector('[data-note-host]');
 let kind='memo';
-root.dataset.kind=kind;
+// 노트 쪽으로 들어오는 첫 열기인가(아래 맨 끝에서 노트 쪽을 붙인 뒤 이 모듈을 끝낸다). 그때는 붙이는 동안 잊지 말기 목록을 처음부터 내려 두고
+// 메뉴·제목 표시도 노트로 둔다 — 잊지 말기가 잠깐 그려졌다 노트로 바뀌지 않게(요청 5177). 보이는 쪽을 정하는 것은 그대로 showKind다.
+const notesFirst=(()=>{const view=initialUrl.searchParams.get('view');return (view==='basket'&&initialUrl.searchParams.get('pane')==='note')||view==='pages'||peekNoteSide(rt);})();
+root.dataset.kind=notesFirst?'note':kind;
+if(notesFirst){list.hidden=true;root.setAttribute('aria-busy','true');basketTitle.textContent='노트';}
 // RADAR-AI없앰(2026-12-12 사용자 결정 "업무 쪽 잊지 말기 찾기 AI는 쓸모가 없어 없앤다"): 맨 위 줄 ↻(다시 찾기, 서버 ai-assist todo_radar)와
 // 그 단추 상자(screen-find.js toolsBox 'forget')는 화면째 없앴다. 목록은 화면에 들어올 때·처리할 때 다시 읽는다.
 // 목록에서 줄이 사라진 뒤 초점은 목록 첫 단추로(없으면 그대로).
@@ -443,7 +448,7 @@ const noteDocs={
 // The menu marks ([정리함] / [노트] in the sidebar, tabs and menu sheet) follow the side shown: the router reads #basketView[data-kind].
 function paintNavKind(){
   const on=window.KPTURouter?.current==='basket';
-  window.dispatchEvent(new CustomEvent('kptu:basket-kind',{detail:{kind:on?kind:null}}));
+  window.dispatchEvent(new CustomEvent('kptu:basket-kind',{detail:{kind:on?root.dataset.kind:null}}));
   window.KPTURouter?.syncNavigation?.();
 }
 window.addEventListener('kptu:view-changed',paintNavKind);
@@ -1093,7 +1098,7 @@ async function refresh() {
     if (requestedNote) {
       const id = requestedNote; requestedNote = null;
       if (notes.some(note => note.id === id)) openDetail(id);
-      else listStatus.textContent = '글을 찾을 수 없어요. 접근 권한과 글을 확인해 주세요.';
+      else sayNoteAddress(id);
     }
   } catch (e) {
     if (run !== epoch || owner !== scope()) return;
@@ -1105,6 +1110,22 @@ async function refresh() {
     // S62-03b(기다림 막대 전수): 읽는 사이 줄을 열어(epoch) 이 읽기가 버려지면 위에서 그리지 않고 끝난다 — 이 읽기의 기다림 표시는 여기서 거둔다.
     if (loadingRun === run) { loadingRun = 0; listStatus.querySelector('[data-wait]')?.remove(); }
   }
+}
+// 요청 5177: 주소의 글(?note=)이 잊지 말기 목록에 없을 때의 말. 노트인지·휴지통인지는 앱 시작이 이미 읽었다(note-address.js) — 못 읽었으면 '없음'이라 하지 않고 [다시 시도].
+let addressRetry = '';
+function sayNoteAddress(id) {
+  const state = noteAddressState(id) || 'missing', failed = state === 'failed' || state === 'update'; // update: 있는 글인데 목록이 그 줄을 아직 못 줬다
+  listStatus.textContent = NOTE_ADDRESS_TEXT[failed ? 'failed' : state] || NOTE_ADDRESS_TEXT.missing;
+  addressRetry = failed ? id : ''; root.querySelector('[data-basket-retry]').hidden = !failed;
+}
+async function retryAddress() {
+  const id = addressRetry, owner = scope(); addressRetry = '';
+  listStatus.innerHTML = waitInlineHtml(); root.querySelector('[data-basket-retry]').hidden = true;
+  const state = await retryNoteAddress(id, rt);
+  if (owner !== scope() || window.KPTURouter?.current !== 'basket' || kind !== 'memo' || selected || busy) return;
+  if (state === 'note' || state === 'trashNote') { listStatus.textContent = ''; clearNoteAddress(); showKind('note', state === 'note' ? {openId:id} : {folder:'note-trash'}); if (state === 'trashNote') showToast(NOTE_ADDRESS_TEXT.trashNote); return; }
+  if (state === 'update') { requestedNote = id; void refresh(); return; }
+  sayNoteAddress(id);
 }
 // Resolves true when the change was saved, false when it was not (busy, no note, or the save failed).
 let patchFail = '', patchFresh = null, patchSaved = false; // patchFresh: 그사이 바뀌어 저장하지 않았을 때 지금 서버 글
@@ -1310,7 +1331,7 @@ root.addEventListener('click', e => {
   else if (b.hasAttribute('data-basket-big-write')) openBigWriter();
   else if (b.hasAttribute('data-basket-link-open')||b.hasAttribute('data-basket-task-open')) { const id = selected?.id; void manual.open(b.hasAttribute('data-basket-link-open') ? 'link' : 'task', b).then(message => { if (selected?.id === id) detail.querySelector('[data-basket-status]').textContent = message || ''; }); }
   else if (b.hasAttribute('data-basket-cancel')) void finishEdit({anchor:b});
-  else if (b.hasAttribute('data-basket-retry')) void refresh();
+  else if (b.hasAttribute('data-basket-retry')) void (addressRetry ? retryAddress() : refresh());
   else if (b.hasAttribute('data-basket-note-task')) { requestTaskOpen(b.dataset.basketNoteTask, rt); window.KPTURouter.go('tasks', {source:'delegated'}); }
   else if (b.hasAttribute('data-basket-save')) void saveEdit();
   else if (b.hasAttribute('data-basket-upload')) void saveAttachments();
@@ -1487,7 +1508,7 @@ renderList(); const firstRead=refresh();
 // STAB113c: 노트 쪽으로 들어오는 첫 열기(주소 ?view=basket&pane=note·옛 ?view=pages, 다른 화면이 넣어 둔 노트 열기·[노트] 쪽 요청)는 노트 쪽을 붙인 뒤
 // 이 모듈을 끝낸다 — 화면 불러오기(view-loader.js)가 이 모듈을 기다리므로 처음부터 노트 쪽으로 한 번에 그린다. 그 밖에는 첫 목록·업데이트를 다 그린 뒤
 // 쉬는 틈에 붙여 둔다(노트 쪽을 눌렀을 때 기다림 없게). 첫 읽기를 기다리는 사이에 붙이면 그 실행(모듈 약 140개)이 첫 그림을 막는다.
-const notesFirst=(()=>{const view=initialUrl.searchParams.get('view');return (view==='basket'&&initialUrl.searchParams.get('pane')==='note')||view==='pages'||peekNoteSide(rt);})();
 const notesLater=()=>void loadNotes().catch(err=>console.error('basket notes load',err));
 if(notesFirst)await loadNotes({read:true}).catch(err=>console.error('basket notes load',err));
 else void Promise.resolve(firstRead).catch(()=>{}).then(()=>requestAnimationFrame(()=>window.requestIdleCallback?window.requestIdleCallback(notesLater,{timeout:3000}):setTimeout(notesLater,300)));
+if(noteAddressState()==='trashNote')showToast(NOTE_ADDRESS_TEXT.trashNote); // 요청 5177: 휴지통에 있는 노트의 주소 — 노트 휴지통을 열고 까닭을 말한다

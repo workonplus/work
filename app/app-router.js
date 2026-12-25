@@ -896,6 +896,9 @@
     // 앱 점검 05(이슈 4488번): 지금 보이는 화면 이름을 html에 한 번 표시한다(data-kptu-view = 화면 칸 id에서 View를 뗀 이름). 화면 칸을 바꾸는 이 한 곳에서 같은 순간에 붙이므로
     // 늦게 붙어 깜박이지 않는다. CSS는 '지금 어느 화면인가'를 :has(보이는 화면 칸)으로 문서 전체를 뒤져 묻지 않고 이 표시를 본다(topbar-actions.css 검색 화면 머리 줄).
     document.documentElement.dataset.kptuView=target.id.replace(/View$/,'');
+    // 요청 5177: 이 칸의 프로그램(basket.js)이 붙기 전 첫 열기에는 주소의 쪽을 적어 둔다 — 메뉴·화면 이름이 '잊지 말기'로 보였다가 '노트'로 바뀌지 않게.
+    // 붙은 뒤의 주인은 basket.js 하나다. 앱 시작의 go는 쪽을 넘기지 않으므로(쪽은 화면이 붙은 뒤 kptu:sub-changed로 간다) 주소에서 읽는다.
+    if(view==='basket'&&!target.dataset.kind)target.dataset.kind=(sub||(source==='startup'&&(subFromUrl(view)||ALIAS_SUB[new URLSearchParams(location.search).get(VIEW_PARAM)])))==='note'?'note':'memo';
     syncNavigationState(view);
     api.current=view;api.sub=sub;
     const navBehavior=['restore','ready','session','popstate'].includes(source)?'auto':'smooth';

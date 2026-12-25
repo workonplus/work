@@ -586,7 +586,7 @@ function paintWhere(view=window.KPTURouter?.current){
   const groupKey=read?null:GROUPS[view]||null;
   if(groupKey)parts.push({name:GROUP_HEAD[groupKey].name,go:GROUP_HEAD[groupKey].view});
   // BASKET-정리함이름: 정리함 and 노트 are two menu items, so the top line names the one shown (no group word).
-  const screenName=read?read.text:view==='basket'&&basketKind==='note'?'노트':VIEW_NAMES[view]||'';
+  const screenName=read?read.text:view==='basket'&&(basketKind||document.getElementById('basketView')?.dataset.kind)==='note'?'노트':VIEW_NAMES[view]||'';
   parts.push({name:screenName,read});
   // UI-PC손맛묶음 ⑤: the browser tab names the screen shown (one painter: this one). The open item's name is not put in the tab.
   document.title=screenName?`${screenName} · ${APP_TITLE}`:APP_TITLE;
