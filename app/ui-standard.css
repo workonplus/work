@@ -1016,9 +1016,6 @@
 #appView #tasksView .home-quick .home-quick-input-wrap{ position:relative; display:flex; flex:1; min-width:0; }
 #appView #tasksView .home-quick [data-quick-input]{ box-sizing:border-box; flex:1; min-width:0; width:100%; margin:0; height:var(--ds-control-height); min-height:var(--ds-control-height); padding:12px 10px 11px; font-family:inherit; font-size:14px; line-height:21px; color:var(--kptu-ink); background:var(--kptu-surface); border:var(--ds-line-width) solid var(--ds-line); border-radius:var(--ds-radius-control); resize:none; overflow-y:auto; }
 /* UI-할일빠른추가상세: 입력 칸 안 오른쪽 끝 [+](상세 설정으로 추가). 보이는 그림은 16px, 누르는 범위는 44px 이상(입력 칸 높이 46px 전체). 글이 아이콘 밑으로 들어가지 않게 오른쪽을 비운다. */
-#appView #tasksView .home-quick [data-quick-status]{ font-size:12px; color:var(--kptu-danger); }
-#appView #tasksView .home-quick [data-quick-status]:empty{ display:none; }
-#appView #tasksView .home-quick [data-quick-status] button{ min-height:var(--kptu-touch-target,44px); margin-top:4px; }
 #appView #tasksView .home-quick :disabled{ cursor:wait; opacity:.65; }
 @media(max-width:760px){
   /* 폰: 아래 고정 줄은 위 8-9e-2 규칙이 그린다(위 상자 모양 중 테두리·모서리·여백만 그 규칙과 같게). */

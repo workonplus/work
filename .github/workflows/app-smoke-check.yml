@@ -1793,7 +1793,7 @@ jobs:
         run: node --test tests/web2-csp.test.mjs
 
       - name: Check home, inbox, quick save and trash units (STAB-단위시험등록)
-        run: node --test tests/inbox-count.test.mjs tests/inbox-promise.test.mjs tests/quick-save-session.test.mjs tests/trash-actions.test.mjs
+        run: node --test tests/inbox-count.test.mjs tests/inbox-promise.test.mjs tests/quick-save-session.test.mjs tests/task-new.test.mjs tests/trash-actions.test.mjs
 
       - name: Check notes, editor tables and text units (STAB-단위시험등록)
         run: node --test tests/basket-note-folder.test.mjs tests/note-window-folder.test.mjs tests/video-embed.test.mjs tests/chatgpt-html.test.mjs tests/diary-doc.test.mjs tests/diary-onedrive.test.mjs tests/ed-table-colbuttons.test.mjs tests/ed-table-indent.test.mjs tests/ed-table-resize.test.mjs tests/note-files.test.mjs tests/preview-text.test.mjs tests/report-words.test.mjs tests/report-modal-fields.test.mjs tests/report-default-at.test.mjs tests/doc-scan-model.test.mjs tests/note-image-crop-model.test.mjs tests/note-related-model.test.mjs tests/note-link-model.test.mjs tests/note-subnote-model.test.mjs tests/note-subnote-wiring.test.mjs tests/edit-back-wiring.test.mjs tests/note-tree-subs.test.mjs tests/note-subnote-blocks.test.mjs tests/report-group-model.test.mjs tests/share-cover-photo.test.mjs

@@ -3,7 +3,7 @@ import {openHome,createdTaskReply} from './helpers/home-entry.mjs';
 import {clickView} from './helpers/shell-navigation.mjs';
 // UI-할일입력(2026-10-18 사용자 결정): 일정 [할 일] 화면은 공용 [+] 대신 늘 보이는 입력 칸 + [추가].
 // 바구니 메모 입력과 같은 공용 빠른 입력(home-quick.js)을 쓰고, 추가한 할 일은 오늘 날짜로 [오늘] 묶음에 바로 보인다.
-// 저장은 기존 Google 할 일 생성(google-tasks create) 한 번. 빈 글은 보내지 않고, 실패하면 글을 남기고 안내한다.
+// 저장은 기존 Google 할 일 생성(google-tasks create) 한 번. 빈 글은 보내지 않고, 실패하면 쓴 글이 든 줄에 '저장 안 됨 [다시 시도]'가 남는다(TASK-넣자마자보임).
 // 폰(≤760): 입력 칸은 아래 전환 줄 바로 위, 자판이 뜨면 아래 탭·전환 줄은 숨고 입력 칸은 자판 바로 위. [달력]·[일기]의 [+]는 그대로.
 // 시계는 2026-10-06 KST(openHome). 캡처: UI_REVIEW_DIR=<폴더>가 있으면 390·1280 라이트·다크를 남긴다(docs/review/ui-task-quick-input/).
 const SB='https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -62,20 +62,20 @@ for(const width of [390,1280]){
   expect(f.errors).toEqual([]);
  });
 
- test(`저장 실패: 글은 남고 안내, 다시 [추가]로 새로 만들지 않음 ${width}`,async({page})=>{
+ test(`저장 실패: 쓴 글이 든 줄에 저장 안 됨, 입력칸은 이어 쓸 수 있고 누르기 전에는 다시 만들지 않음 ${width}`,async({page})=>{
   const f=await fixture(page,{width});
   await page.route(SB+'/functions/v1/google-tasks?action=create',r=>{f.creates.push(r.request().postDataJSON());return r.fulfill({status:500,json:{message:'QA error'}});});
   await go(page,'tasks');
   const q=quick(page),input=q.locator('[data-quick-input]');
   await input.fill('실패하는 할 일');await q.locator('[data-quick-input]').press('Enter');
-  await expect(q.locator('[data-quick-status]')).toContainText('QA error');
-  await expect(input).toHaveValue('실패하는 할 일');await expect(input).toBeEnabled();
-  await expect(q.getByRole('button',{name:'할 일 목록에서 확인',exact:true})).toBeVisible();
-  // A second [추가] does not create a duplicate before the earlier result is checked.
-  const sent=f.creates.length;await q.locator('[data-quick-input]').press('Enter');
-  await expect(q.locator('[data-quick-status]')).toContainText('앞선 저장 결과를 먼저 확인해 주세요');
-  expect(f.creates.length).toBe(sent);
-  await expect(todayGroup(page)).not.toContainText('실패하는 할 일');
+  const row=todayGroup(page).locator('.gt-row',{hasText:'실패하는 할 일'});
+  await expect(row.locator('.kptu-unsaved')).toContainText('저장 안 됨');
+  await expect(page.getByRole('alert').filter({hasText:'QA error'})).toBeVisible();
+  await expect(input).toHaveValue('');await expect(input).toBeEnabled();
+  // 빈 엔터로 앞엣것을 또 만들지 않는다. 다시 보내는 것은 [다시 시도]를 누를 때만.
+  const sent=f.creates.length;await input.press('Enter');expect(f.creates.length).toBe(sent);
+  await row.getByRole('button',{name:'다시 시도'}).click();await expect.poll(()=>f.creates.length).toBe(sent+1);
+  await expect(row).toHaveCount(1);
  });
 }
 

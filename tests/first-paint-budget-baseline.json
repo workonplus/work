@@ -1,7 +1,7 @@
 {
  "boot": {
   "files": 122,
-  "kb": 1464,
+  "kb": 1467,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -128,8 +128,8 @@
   ]
  },
  "home": {
-  "files": 271,
-  "kb": 3151,
+  "files": 273,
+  "kb": 3174,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -236,6 +236,7 @@
    "home-repeat.js",
    "home-resurface.js",
    "home-summary.js",
+   "home-tasks-live.js",
    "home-today-sheet.js",
    "home-urgent-model.mjs",
    "inbox-count.js",
@@ -375,6 +376,7 @@
    "task-due-pick.js",
    "task-due.mjs",
    "task-inline.js",
+   "task-new.mjs",
    "team.js",
    "time-input.js",
    "title-match.mjs",
@@ -406,7 +408,7 @@
  },
  "basket": {
   "files": 251,
-  "kb": 2971,
+  "kb": 2980,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -663,7 +665,7 @@
  },
  "calendar": {
   "files": 206,
-  "kb": 2356,
+  "kb": 2367,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -874,8 +876,8 @@
   ]
  },
  "tasks": {
-  "files": 200,
-  "kb": 2352,
+  "files": 201,
+  "kb": 2366,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",
@@ -1059,6 +1061,7 @@
    "task-files-ready.js",
    "task-files.js",
    "task-inline.js",
+   "task-new.mjs",
    "task-note-files.mjs",
    "task-week-pick.js",
    "team.js",
@@ -1081,7 +1084,7 @@
  },
  "library": {
   "files": 276,
-  "kb": 3232,
+  "kb": 3240,
   "list": [
    "accessibility-dialog.js",
    "action-labels.js",

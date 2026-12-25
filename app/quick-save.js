@@ -7,8 +7,12 @@ const insertOnce=(rt,table,key,body)=>createOnce(`${table}:${key}`,body,{
   post:id=>rt.api('/rest/v1/'+table,{method:'POST',prefer:'return=representation',body:{id,...body}}),
   read:async id=>{const rows=await rt.api('/rest/v1/'+table+'?id=eq.'+encodeURIComponent(id),{singleFlight:false});return Array.isArray(rows)&&rows.length===1?rows:null}});
 // Existing authenticated runtime remains responsible for session, RLS and save events.
-export function createGoogleTask({title,due=null,links=[],notes='',expectedSessionEpoch=null}, rt=window.KPTURuntime) {
-  return rt.api('/functions/v1/google-tasks?action=create', {method:'POST',...(expectedSessionEpoch==null?{}:{expectedSessionEpoch}),body:{action:'create',task_id:null,title,notes,due,links}});
+// 만들기 답의 할 일은 목록 다시 읽기를 기다리지 않고 바로 알린다(task-new.mjs). quick: 빠른 입력은 누른 때 이미 줄이 있어 여기서 또 알리지 않는다.
+export async function createGoogleTask({title,due=null,links=[],notes='',expectedSessionEpoch=null,quick=false}, rt=window.KPTURuntime) {
+  const made=await rt.api('/functions/v1/google-tasks?action=create', {method:'POST',...(quick?{keepalive:true}:{}),...(expectedSessionEpoch==null?{}:{expectedSessionEpoch}),body:{action:'create',task_id:null,title,notes,due,links}});
+  // 알린 뒤에 돌려준다(부른 쪽이 창을 닫을 때는 목록에 이미 있게). 첫 화면 무게를 늘리지 않게 쓸 때 부른다.
+  if(!quick&&made?.ok===true){try{(await import('./task-new.mjs')).noteTaskMade(made.task,{links})}catch{/* 목록은 다음 읽기에서 */}}
+  return made;
 }
 // ED③ 기록: doc (optional) is the new editor's saved form, written with the letters in the same insert (설계 3.1·11.3).
 // MTG-기록겹침거르기: 저장된 행(id)을 돌려받아(return=representation) 저장이 끝난 뒤 겹침 확인에 알린다. 알림은 저장 결과를 바꾸지 않는다.
