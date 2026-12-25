@@ -964,7 +964,8 @@ for(const width of [390,1440])test(`[주간 정리] 탭: 상집보고 순서(1. 
  await expect(summary.locator('thead th')).toHaveText(['사업영역','세부 과제','진행 상황 및 이후 계획']);
  await expect(summary.locator('.journal-weekly-owner')).toHaveCount(0);
  await expect(summary).not.toContainText('담당 팀원');
- if(width>760){const w=await summary.locator('table').evaluate(t=>({table:t.getBoundingClientRect().width,progress:t.querySelector('thead th:nth-child(3)').getBoundingClientRect().width}));expect(w.progress/w.table).toBeGreaterThan(0.6);}
+ // 늦게 온 자료마다 주간 정리를 통째로 다시 그린다(journal.js renderWeekly_) — 먼저 잡은 표는 떼어질 수 있으니(폭 0/0) 화면에 붙어 있는 표를 한 번에 잰다.
+ if(width>760){const share=await page.evaluate(()=>{const t=document.querySelector('#journalRoot [data-journal-weekly="summary"] table');return t.querySelector('thead th:nth-child(3)').getBoundingClientRect().width/t.getBoundingClientRect().width;});expect(share).toBeGreaterThan(0.6);}
  expect(await summary.locator('tbody tr').evaluateAll(rows=>rows.map(r=>[r.dataset.journalArea,r.dataset.journalTask]))).toEqual([
   ['사업영역 가','세부 과제 가-1'],['사업영역 가','세부 과제 가-2'],['사업영역 나','세부 과제 나-1']]);
  await expect(summary.locator('th.journal-weekly-area')).toHaveText(['사업영역 가','사업영역 나']);
