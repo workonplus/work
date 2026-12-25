@@ -18,6 +18,7 @@ import {trackPool,closePool} from './pg-close.mjs';
 import {fixture,OWNER,STRANGER,WS_A,WS_B,PROJECT_A,ORG_A,MEETING_A} from './basket4-fixture.mjs';
 import {prepareMigration} from '../../scripts/ops/db-migration-plan.mjs';
 import {runMigrationPlan} from '../../scripts/ops/db-migration-run.mjs';
+import {readSheet,buildSheet} from '../../supabase/functions/_shared/tg-bot/event-sheet.mjs';
 const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
@@ -444,6 +445,10 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
    assert.deepEqual(r.evidence,[{title:'시설 12곳 중 5곳이 1인 근무',date:'2026-11-01',precision:'month',source:'업무일지',call:false,internal:false,check:false}]);
    assert.deepEqual(r.task_ids,['gt1']);assert.deepEqual([...r.task_words].sort(),['가 지부','가상지부','가상회사'],'짧은 상대 이름(회사)은 찾는 말에 넣지 않는다');
    const all=JSON.stringify(r);for(const gone of ['폐기한','대체된','(옛)','(처음)','나래','조직 없는','앞날','지킨 약속','됐어로','아직 기한'])assert.ok(!all.includes(gone),gone);
+   // 서버의 답 → 봇이 보낼 글(실제 Edge 코드로): 표시·횟수·출처가 그대로 줄이 된다.
+   const got=await readSheet({tool:async(tool,args)=>({ok:true,data:await write(key(BOT),tool,args)})},{title:'가상지부 실무협의',orgs:[ORG_A]});
+   const text=buildSheet({sheet:got.sheet,tasks:[{id:'gt1',title:'자료 보내기',due:null,done:false},{id:'gt9',title:'남의 일',due:null,done:false}],now:Date.now()}).text;
+   for(const part of ['가상지부 · 한 장','가상 2차 협의 결렬 (결렬·내부용)','안 지킨 약속 2건','가상회사','3번 약속 (통화)','1. 자료 보내기','(2026-11'.slice(1)+', 업무일지'])assert.ok(text.includes(part),part+' / '+text);assert.ok(!text.includes('남의 일'));
    // 다섯 줄까지.
    for(let i=0;i<7;i++){await tie(await put('commitment','밀린 약속 '+i,{due:day(-50-i)}),ledgerOrg);await tie(await put('evidence','가상 수치 '+i,{date:day(-30-i)}),ledgerOrg);}
    r=await sheet({title:'가상지부 실무협의'});assert.equal(r.promises.length,5);assert.equal(r.promise_count,9);assert.equal(r.evidence.length,5);assert.equal(r.past.length,5);
