@@ -342,13 +342,13 @@ body:has([data-diary-viewer]) > :is(.kptu-ask,.kptu-notice,.kptu-undo-notice,.to
 #appView #diaryView .ddl-more[hidden]{ display:none; }
 #appView #diaryView .ddl-note{ margin:.5em 0 0; color:var(--kptu-muted); font-size:var(--ds-text-meta); }
 /* 해시태그(2026-12-25 사용자 결정): 글 속 태그는 글자 크기·자리 그대로 색만, 모아 보는 태그 한 줄은 테두리 없는 글자. 달력은 그 날만 사진·점·연한 바탕. */
-#appView #diaryView .diary-tag{ color:var(--kptu-primary-ink); cursor:pointer; border-radius:var(--kptu-radius-tag); }
+#appView #diaryView .diary-tag{ color:var(--ds-kind-diary-ink); cursor:pointer; border-radius:var(--kptu-radius-tag); }
 #appView #diaryView .diary-tag[aria-pressed="true"]{ background:var(--kptu-primary-soft); }
 #appView #diaryView .diary-tag:focus-visible{ outline:2px solid var(--kptu-primary-ink); outline-offset:1px; }
 @media(hover:hover){ #appView #diaryView .diary-tag:hover{ text-decoration:underline; } }
 #appView #diaryView .diary-tag-bar{ display:flex; min-width:0; }
 #appView #diaryView .diary-tag-bar[hidden]{ display:none; }
-#appView #diaryView .diary-tag-off{ max-width:100%; color:var(--kptu-primary-ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#appView #diaryView .diary-tag-off{ max-width:100%; color:var(--ds-kind-diary-ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #appView #diaryView .diary-tag-num{ color:var(--kptu-muted); }
 #appView #diaryView .diary-cell.is-tag:not(.ds-day-sel){ background:var(--kptu-primary-soft); }
 #appView #diaryView .diary-cell.is-off .diary-num:not(.ds-today-num){ color:var(--kptu-muted); }
