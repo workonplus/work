@@ -162,6 +162,9 @@ test('excluded forever: no function names diary, basket, work journal, call, tra
     && f !== '20261226030000_tg_bot_reading_add.sql'
     && f !== '20261226040000_tg_bot_life.sql'
     && f !== '20261226050000_tgb_report_add.sql'
+    // 일정 전 한 장(20261229080000_tgb_event_sheet, 이슈 #4696, 설계 docs/design/tg-bot-db.md 14절): 봇 읽기 도구 몸통(tgb_meeting_brief)을 같은 서명·같은 권한으로 다시 만들고
+    // 원장에서 고르기만 하는 INVOKER 함수 하나(private.app_mcp_tgb_event_sheet)를 더함(시험은 tests/auth-handoff/tg-bot-event-sheet-db.test.mjs). 문지기·입구·요청 전 함수(L1) 목록은 바꾸지 않는다.
+    && f !== '20261229080000_tgb_event_sheet.sql'
     && /function (public|private)\.app_mcp_/.test(readFileSync(`supabase/migrations/${f}`, 'utf8')));
   assert.deepEqual(others, []);
 });
