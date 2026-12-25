@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openOccasions, SEED, U, man, occ, pay } from './helpers/occasion-server.mjs';
+import { openOccasions, SEED, U, man, occ, pay, openMoney, putMoney, readAmount, giftNames } from './helpers/occasion-server.mjs';
 
 // 경조사 칸에 적은 것은 모두 추가·수정·삭제가 된다(이슈 #5215, 점검표 RC7-20). 가짜 서버·가짜 이름만. 시계 2026-10-06(화) 10:00 KST.
 test.use({ hasTouch: true });
@@ -71,19 +71,20 @@ for (const [w, h] of SIZES) {
     await openMine(page);
     const head = layer(page).locator('[data-occ-live="gifts"]');
     await expect(head).toHaveText('받은 돈 15만 원 · 2명');
-    await put(cell(page, 'amount', 22), '200000');
+    await putMoney(page, U(22), 'amount', '200000');
     await expect(head).toHaveText('받은 돈 25만 원 · 2명'); await expect.poll(() => db(srv, 'money', 22).amount).toBe(200000);
     expect(db(srv, 'money', 23).amount).toBe(50000);
     // 준 사람 바꾸기: 다른 기록도 있는 사람이면 이 줄만 옮긴다
-    await put(cell(page, 'gname', 22), '표나루');
+    await putMoney(page, U(22), 'gname', '표나루');
     await expect(notice(page)).toContainText('받은 돈 준 사람: 한가람 → 표나루'); await expect(head).toHaveText('받은 돈 25만 원 · 2명');
     expect(srv.state.money.filter(m => m.dir === 'in').map(m => m.amount).sort()).toEqual([200000, 50000]);
     await undo(page); await expect.poll(() => srv.state.money.filter(m => m.dir === 'in' && m.person_id === U(1)).map(m => m.amount)).toEqual([200000]);
     await expect(notice(page)).toContainText('되돌렸어요'); // 되돌리기가 끝난 뒤에 이어 간다(서버에 먼저 들어가고 알림은 나중에 뜬다)
     // 이미 적은 사람으로는 바꾸지 않고, 쓴 이름은 남긴다
-    const first = layer(page).locator('[data-occ-edit="gname"]', { visible: true }); await expect(first).toHaveCount(2);
-    await put(cell(page, 'gname', 23), '한가람'); await expect(notice(page)).toContainText('이미 적은 사람이에요');
-    await layer(page).getByRole('button', { name: '취소' }).click(); await expect(cell(page, 'gname', 23)).toHaveValue('서다온');
+    await expect(layer(page).locator('.occ-read-name')).toHaveCount(2);
+    await putMoney(page, U(23), 'gname', '한가람'); await expect(notice(page)).toContainText('이미 적은 사람이에요');
+    await expect(cell(page, 'gname', 23)).toHaveValue('한가람');
+    await layer(page).getByRole('button', { name: '취소' }).click(); await expect(layer(page).locator('.occ-read-name')).toHaveText(['서다온', '한가람']);
     // 같은 사람을 또 더하면 그 줄을 고친다(두 줄이 되지 않음)
     await layer(page).locator('#occGiftName').fill('서다온'); await layer(page).locator('#occGiftAmt').fill('70000'); await layer(page).locator('[data-occ="gift-add"]').click();
     await expect(notice(page)).toContainText('서다온 받은 돈 5만 원 → 7만 원'); await expect(head).toHaveText('받은 돈 27만 원 · 2명');
@@ -94,7 +95,8 @@ for (const [w, h] of SIZES) {
     await expect(home(page).locator('.occ-sumt')).toContainText('27만 원');
     // 사람 칸에서도 고친다
     await openPerson(page, '한가람');
-    await put(layer(page).getByLabel('받은 돈: 2025-05 내 결혼식'), '150,000');
+    await layer(page).getByRole('button', { name: '수정: 받은 돈: 2025-05 내 결혼식' }).click();
+    await put(layer(page).getByLabel('받은 돈: 2025-05 내 결혼식', { exact: true }), '150,000');
     await expect(layer(page).locator('[data-occ-live="sums"]')).toContainText('15만 원');
     await expect.poll(() => srv.state.money.find(m => m.dir === 'in' && m.person_id === U(1)).amount).toBe(150000);
     await fits(page);
@@ -237,7 +239,7 @@ test('받은 돈 더하기가 실패하면 적은 이름·금액이 칸에 남�
 for (const w of [1280, 412]) test(`폭 ${w}: 칸을 고친 뒤 바로 누른 단추도 첫 누름에 듣고, 저절로 다시 그려져도 쓰던 글이 흐트러지지 않는다`, async ({ page }) => {
   const { srv, errors } = await openOccasions(page, { width: w, height: 860, ...SEED() });
   await openMine(page);
-  await cell(page, 'amount', 22).fill('120000');
+  await (await openMoney(page, U(22))).fill('120000');
   await press(page, w, layer(page).getByRole('button', { name: '삭제: 서다온' }));
   await expect(layer(page).locator('[data-occ-live="gifts"]')).toHaveText('받은 돈 12만 원 · 1명');
   await expect.poll(() => srv.state.money.filter(m => m.dir === 'in').map(m => m.amount)).toEqual([120000]);
@@ -245,7 +247,7 @@ for (const w of [1280, 412]) test(`폭 ${w}: 칸을 고친 뒤 바로 누른 단
   await page.getByRole('button', { name: '되돌리기', exact: true }).dispatchEvent('click'); // 다른 일이 뒤에서 끝남
   await expect(layer(page).locator('[data-occ-live="gifts"]')).toHaveText('받은 돈 17만 원 · 2명');
   await expect(cell(page, 'memo')).toBeFocused(); await page.keyboard.type('X'); await expect(cell(page, 'memo')).toHaveValue('쓰던 가짜 X글');
-  await cell(page, 'memo').blur(); await expect(cell(page, 'gname', 23)).toHaveValue('서다온');
+  await cell(page, 'memo').blur(); await expect.poll(() => giftNames(page)).toEqual(['서다온', '한가람']); await expect(readAmount(page, U(23))).toHaveText('50,000원');
   await expect.poll(() => db(srv, 'occasions', 16).memo).toBe('쓰던 가짜 X글');
   expect(errors).toEqual([]);
 });

@@ -93,3 +93,22 @@ export async function openOccasions(page, { width = 412, height = 860, query = '
   await openHome(page, { menuLayout: null, query, features, beforeLoad: srv.install });
   return { srv, errors };
 }
+
+// 받은 돈·지난 기록 줄: 읽는 글자이고, 금액을 눌러야 그 줄이 칸(이름·금액)이 된다.
+const giftLayer = page => page.locator('#occasionLayer');
+export const giftNames = page => giftLayer(page).locator('.occ-read-name').allTextContents();
+export const giftAmounts = page => giftLayer(page).locator('.occ-read-amt').evaluateAll(els => els.map(e => +e.textContent.replace(/[^\d]/g, '')));
+export const readAmount = (page, id) => giftLayer(page).locator(`[data-occ="money-edit"][data-v="${id}"]`);
+export async function openMoney(page, id, key = 'amount') {
+  await readAmount(page, id).click();
+  return giftLayer(page).locator(`[data-occ-edit="${key}"][data-id="${id}"]`);
+}
+export async function putMoney(page, id, key, value) { const el = await openMoney(page, id, key); await el.fill(value); await el.blur(); }
+// 사람 210명(받은 돈 206줄, 돈 없는 사람 4명). 이름에 숫자·영문·괄호를 섞는다.
+export const MANY = () => {
+  const A = '가나다라마바사아자차카타파하', B = ['람', '온', '새', '별', '솔'], C = ['', '빛', '이(모임)'], names = [];
+  for (const c of C) for (const b of B) for (const a of A) names.push(`${a}${b}${c}`);
+  const list = ['Alpha', '2조 가짜', '10조 가짜', ...names].slice(0, 210).map((n, i) => man(1000 + (i * 97) % 210, n));
+  const mine = occ(16, { person_id: null, whose: 'mine', on_date: '2025-05-17', memo: '내 결혼식' });
+  return { people: list, occasions: [mine], money: list.slice(0, 206).map((p, i) => pay(3000 + i, U(16), p.id, 'in', [50000, 100000, 30000, 200000, 70000][(i * 7) % 5])) };
+};

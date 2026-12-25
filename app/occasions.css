@@ -16,7 +16,6 @@
 .occ-nowrap{ white-space:nowrap; }
 .occ-right{ text-align:right; }
 .occ-meta{ font-size:var(--ds-text-meta); color:var(--kptu-muted); }
-.occ-gap{ margin-top:8px; }
 .occ-gh{ display:flex; align-items:center; gap:6px; margin:10px 2px 4px; font-size:var(--ds-text-meta); font-weight:var(--ds-weight-regular); color:var(--kptu-muted); }
 /* 정렬 머리 칸(모양은 공용 ui-standard.css .hs-btn): 사람 목록은 맨 위 얇은 줄(이름은 이름 쪽, 금액은 금액 쪽), 받은 돈은 그 제목 줄 오른쪽 */
 .occ-gh > h3{ flex:1; margin:0; font:inherit; color:inherit; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -65,7 +64,28 @@
 .occ-keep{ display:flex; align-items:center; gap:4px; min-height:var(--ds-bar-touch); padding-left:52px; font-size:var(--ds-text-meta); color:var(--occ-warn-ink); border-bottom:var(--ds-line-width) solid var(--kptu-border); }
 .occ-keep > .row-act{ flex:none; white-space:nowrap; }
 .occ-f > .icon-btn,.occ-f > .row-act{ flex:none; }
-/* 사람 칸의 지난 기록 줄: 왼쪽을 누르면 그 경조사, 금액은 그 자리에서 고친다 */
+/* 받은 돈: 제목·정렬 + [이름 찾기] + 더하는 줄이 위에 붙어 있고, 줄들이 그 아래로 지나간다 */
+.occ-gtop{ position:sticky; top:-8px; z-index:2; background:var(--kptu-surface); }
+.occ-gtop > .occ-gh{ margin:0 2px; padding:6px 0; }
+@media (max-height:360px){ .occ-gtop{ position:static; } }
+.occ-find{ display:block; width:100%; height:var(--ds-field-height); margin:0; padding:0 8px; border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-control); background:var(--kptu-surface-subtle); color:inherit; font:inherit; font-size:var(--kptu-input-text,max(16px,1em)); }
+/* 돈 줄: 읽는 글자. 누르는 곳은 그 줄 높이까지만(옆 줄이 눌리지 않게) */
+.occ-money :is(button,input){ scroll-margin:calc(var(--ds-bar-touch) * 3 + 12px) 0 8px; }
+.occ-money > .row-act.occ-read{ align-self:stretch; padding:0; font-size:var(--ds-text-row); color:inherit; white-space:nowrap; }
+.occ-money > .row-act.occ-read::after{ content:none; }
+.occ-money > .row-act.occ-read-name{ flex:1; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; }
+.occ-money > .row-act.occ-read-amt{ min-width:96px; text-align:right; font-variant-numeric:tabular-nums; }
+/* 새 경조사 '누구' 칸 아래에 뜨는 맞는 사람: 떠 있어서 아래 칸이 밀리지 않는다 */
+.occ-f[data-occ-who]{ position:relative; }
+.occ-picks{ position:absolute; z-index:3; left:44px; right:0; top:100%; background:var(--kptu-surface); border:var(--ds-line-width) solid var(--kptu-border); border-radius:var(--ds-radius-box); box-shadow:var(--kptu-shadow-float); overflow:hidden; display:grid; grid-auto-rows:var(--ds-bar-touch); }
+.occ-picks > .row-act.occ-pick{ display:flex; align-items:center; gap:8px; padding:0 8px; text-align:left; font-size:var(--ds-text-meta); white-space:nowrap; }
+.occ-picks > .row-act.occ-pick::after{ content:none; }
+.occ-picks > .row-act.occ-pick:focus-visible{ outline-offset:-2px; }
+.occ-pick-nm{ flex:1; overflow:hidden; text-overflow:ellipsis; color:var(--kptu-ink); font-size:var(--ds-text-row); }
+.occ-pick-nm i{ font-style:normal; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+.occ-pick-more{ align-self:center; padding:0 8px; font-size:var(--ds-text-meta); color:var(--kptu-muted); }
+.occ-sums b{ color:var(--kptu-ink); font-weight:var(--ds-weight-medium); }
+/* 사람 칸의 지난 기록 줄: 왼쪽을 누르면 그 경조사, 금액을 누르면 그 줄만 칸이 된다 */
 .occ-rec > .row-act.occ-to{ flex:1; justify-content:flex-start; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-left:0; font-variant-numeric:tabular-nums; }
 .occ-v{ flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .occ-open{ flex:none; text-decoration:none; }
@@ -111,13 +131,14 @@
 .occ-layer-title{ flex:1; font-size:var(--ds-text-head); font-weight:var(--ds-weight-medium); line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .occ-layer-head .occ-close{ display:none; }
 .occ-layer-body{ flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:8px 12px 24px; }
-body.kptu-mobile-keyboard .occ-layer{ bottom:0; }
+body.kptu-mobile-keyboard .occ-layer{ bottom:var(--kptu-keyboard-inset,0px); }
 @media (min-width:1100px){
   .occ-layer{ left:auto; width:min(440px,var(--ds-sheet-width)); bottom:0; border-left:var(--ds-line-width) solid var(--kptu-border); box-shadow:var(--kptu-shadow-float); }
   .occ-layer-head{ padding-left:14px; }
   .occ-layer-head .occ-back{ display:none; }
   .occ-layer-head .occ-close{ display:inline-flex; }
   .occ-layer-body{ padding:10px 14px 20px; }
+  .occ-gtop{ top:-10px; }
 }
 /* 넓은 화면(마우스)은 글 쓰는 칸도 줄 글자 크기 */
-@media (min-width:1100px){ .occ-in,.occ-paste{ font-size:var(--ds-text-row); } }
+@media (min-width:1100px){ .occ-in,.occ-paste,.occ-find{ font-size:var(--ds-text-row); } }
