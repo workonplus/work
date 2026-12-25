@@ -124,7 +124,7 @@ for(const width of [1280,412]){
     await find(page).click();await expect(rows(page)).toHaveCount(3);
     expect(await keys(page)).toEqual(['meeting','org_record','document']);
     await related.locator('summary').click();await expect(rows(page).nth(1)).toHaveAttribute('data-sim-key','note:'+N2);
-    await related.locator('summary').click();expect(await keys(page)).toEqual(['meeting','org_record','document']);
+    await related.locator('summary').click();await expect.poll(()=>keys(page)).toEqual(['meeting','org_record','document']); // 접고 펴는 알림(toggle)은 한 박자 뒤에 온다
     expect(errors).toEqual([]);
   });
 }
