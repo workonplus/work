@@ -61,7 +61,7 @@ import {waitingGroups, waitingLine, isLate, remindChoices} from './forget-waitin
 import {hasFeature} from './my-features.js';
 import {readPromises, promiseGroup, seoulDay, PROMISE_ACTS, promiseCloseTo, closePromise, undoClosePromise, withoutPromise, withPromise, PROMISE_DONE_TEXT, PROMISE_FAIL_TEXT} from './forget-promise-model.mjs';
 
-// [다시 알림] 고르기 창(ask-pick.js)은 첫 화면에 쓰지 않아 기다리는 줄이 보일 때 미리 받아 둔다(누르면 바로 뜸).
+// [다시 알림] 고르기 창(ask-pick.js)은 첫 화면에 쓰지 않아 기다리는 줄이 보일 때 미리 받아 둔다(누르면 바로 뜸). 누를 때는 미리 받기가 실패한 것이어도 한 번 새로 받아 본다.
 let askPickMod = null;
 const loadAskPick = () => askPickMod ||= import('./ask-pick.js').catch(error => { askPickMod = null; throw error; });
 
@@ -338,7 +338,7 @@ export function mountForgetList(host, {rt = window.KPTURuntime, win = window, st
     let remindAt = null;
     if (act === 'wait-remind') {
       const choices = remindChoices();
-      let ask; try { ask = await loadAskPick(); } catch { say('창을 열지 못했어요. 다시 눌러 주세요'); return; }
+      let ask; try { ask = await loadAskPick().catch(loadAskPick); } catch { say('창을 열지 못했어요. 다시 눌러 주세요'); return; }
       status = '';
       const pick = await ask.askChoice(anchor, {text: '언제 다시 알릴까요?', choices: choices.map(([value, label]) => ({value, label}))}).catch(() => null);
       remindAt = choices.find(([value]) => value === pick)?.[2] || null;

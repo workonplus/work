@@ -64,7 +64,8 @@ test('[다시 알림] → 내일을 고르면 그때까지 흐린 쪽(숫자에 
 });
 
 // 고르기 창(ask-pick.js)은 첫 화면 사슬 밖이라 기다리는 줄이 보일 때 따로 받는다.
-test('[다시 알림] 고르기 창을 받지 못하면 알리고 줄은 그대로, 다시 누르면 열린다',async({page})=>{
+// 노트 화면(basket-notes.js)도 같은 파일을 쓰므로, 막으면 노트가 다시 불러오기를 되풀이한다 — 되돌아온 뒤는 화면을 새로 열어 본다.
+test('[다시 알림] 고르기 창을 받지 못하면 알리고 줄은 그대로, 연결이 돌아와 다시 열면 열린다',async({page})=>{
   let blocked=true,asked=0;
   await page.route(u=>u.pathname.endsWith('/app/ask-pick.js'),r=>{asked++;return blocked?r.abort():r.continue();});
   const s=await open(page,{width:1280});
@@ -75,7 +76,10 @@ test('[다시 알림] 고르기 창을 받지 못하면 알리고 줄은 그대�
   await expect(rows(page)).toHaveCount(2);
   expect(s.patches).toEqual([]);
   blocked=false;
-  await remind.click();
+  await page.reload();
+  await page.evaluate(()=>window.KPTURouter?.go('basket'));
+  await expect(rows(page)).toHaveCount(2);
+  await rows(page).nth(0).locator('[data-nbx-act="wait-remind"]').click();
   await expect(page.locator('.kptu-ask')).toContainText('언제 다시 알릴까요?');
 });
 
