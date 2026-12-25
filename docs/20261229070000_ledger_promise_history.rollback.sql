@@ -9,6 +9,10 @@ begin
   if (select count(*) from supabase_migrations.schema_migrations where version = '20261229070000' and name = 'ledger_promise_history') <> 1 then
     raise exception 'LEDGER_PROMISE_HISTORY_ROLLBACK_BLOCKED: migration record differs';
   end if;
+  -- 일정 전 한 장(20261229080000)이 app_ledger_promise_due를 쓴다. 그 되돌리기가 먼저다.
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261229080000') then
+    raise exception 'LEDGER_PROMISE_HISTORY_ROLLBACK_BLOCKED: roll back 20261229080000_tgb_event_sheet first';
+  end if;
 end
 $$;
 drop function public.app_ledger_promise_history(uuid);

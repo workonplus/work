@@ -3,7 +3,7 @@
 -- expect: ledger table grants hash = 기록
 -- expect: ledger policies hash = 기록
 -- expect: gate functions hash = 기록
-select 'ledger columns and bot alerts migrations recorded' as item,case when (select count(*) from supabase_migrations.schema_migrations where version in ('20261218110000','20261226000000','20261226010000'))=3 then '예' else '아니오' end as value
+select 'ledger columns, bot alerts and promise history migrations recorded' as item,case when (select count(*) from supabase_migrations.schema_migrations where version in ('20261218110000','20261226000000','20261226010000','20261229070000'))=4 and to_regprocedure('private.app_ledger_promise_due(uuid,uuid)') is not null then '예' else '아니오' end as value
 union all select 'this migration not recorded',case when not exists(select 1 from supabase_migrations.schema_migrations where version='20261229080000') then '예' else '아니오' end
 union all select 'meeting brief still previous source',case when (select md5(p.prosrc) from pg_proc p where p.oid=to_regprocedure('private.app_mcp_w_tgb_meeting_brief(jsonb)'))='d3a3812223f7a885b5a490abe5b4ae7a' then '예' else '아니오' end
 union all select 'sheet function not there yet',case when to_regprocedure('private.app_mcp_tgb_event_sheet(uuid,text,uuid[])') is null then '예' else '아니오' end

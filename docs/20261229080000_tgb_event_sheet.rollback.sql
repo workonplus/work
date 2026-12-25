@@ -3,7 +3,7 @@ begin;
 -- 하는 것: tgb_meeting_brief를 앞 migration(20261226010000)의 글자 그대로 되돌리고, 한 장 고르기 함수를 지우고, 기록 1행을 지운다.
 -- 그 뒤: 봇이 저녁 한 장을 보내지 않고 `한장` 명령은 '아직 준비 중'으로 답한다. 다른 알림·회의 준비는 그대로다. Edge를 먼저 되돌릴 필요는 없다.
 -- 사라지는 것: 없음(저장한 것이 없다).
--- 순서: 20261226010000_tgb_alerts의 rollback보다 먼저 실행한다.
+-- 순서: 20261229070000_ledger_promise_history와 20261226010000_tgb_alerts의 rollback보다 먼저 실행한다(둘 다 이 기록이 있으면 멈춘다).
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
 
@@ -13,7 +13,7 @@ begin
     raise exception 'TGB_EVENT_SHEET_ROLLBACK_BLOCKED: migration record differs';
   end if;
   if (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('private.app_mcp_w_tgb_meeting_brief(jsonb)')) is distinct from '02fb5287377c0ae5ea26c2dd9ec84502'
-     or (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('private.app_mcp_tgb_event_sheet(uuid,text,uuid[])')) is distinct from '161387db5d82db28e86bc82b3a5acd73' then
+     or (select pg_catalog.md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = pg_catalog.to_regprocedure('private.app_mcp_tgb_event_sheet(uuid,text,uuid[])')) is distinct from '9a70d30033377f03495cd5b1375227fb' then
     raise exception 'TGB_EVENT_SHEET_ROLLBACK_BLOCKED: function source changed after this migration';
   end if;
 end

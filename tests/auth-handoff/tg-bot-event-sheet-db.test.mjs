@@ -2,6 +2,7 @@
 // 일정 전 한 장(20261229080000_tgb_event_sheet, 이슈 #4696, 2026-12-25 사용자 결정: 전용 텔레그램 봇).
 // 원장 틀·문지기·봇 바탕은 저장소 migration 원문을 그대로 올린다(앱 표만 최소 모양 — 바탕은 tg-bot-commitment-close-db.test.mjs와 같다).
 // 지킬 것: 승인형 workflow 흐름, 앞 입력 모양의 답 그대로, 붙인 조직 → 제목에서 조직 하나만, 둘 걸리면 안 맞춤, 폐기·대체 기록 없음,
+// 안 지킨 약속 = 말한 기한이 지난 것만(저절로 붙은 확인일은 아님, 2주 미룬 것은 앞 약속의 기한), 붙인 조직이 여럿이면 줄마다 조직,
 // 몇 번 약속했나 = 대체된 앞 약속까지 서로 다른 원문 수, 통화·내부용 표시, 봇 연결의 주인 작업공간만(남·비로그인·서버 키·다른 연결 거절),
 // 아무것도 저장하지 않음, 원장 표 권한·정책 그대로, 되돌리면 앞 모습.
 import test from 'node:test';
@@ -22,7 +23,7 @@ const read=path=>readFile(new URL('../../'+path,import.meta.url),'utf8');
 const root=new URL('../../',import.meta.url).pathname;
 for(const key of Object.keys(process.env))if(key.startsWith('PG'))delete process.env[key];
 // 바탕 → 알림 → 지난 약속 단추 → 일정 전 한 장. 앞 셋은 이 시험의 대상이 아니라 그대로 적용만 한다(각자 시험이 따로 있다).
-const BASE='20261226000000_tg_bot_db',ALERTS='20261226010000_tgb_alerts',CLOSE='20261226060000_tgb_commitment_close_open',STEM='20261229080000_tgb_event_sheet',VERSION=STEM.slice(0,14);
+const BASE='20261226000000_tg_bot_db',ALERTS='20261226010000_tgb_alerts',CLOSE='20261226060000_tgb_commitment_close_open',HISTORY='20261229070000_ledger_promise_history',STEM='20261229080000_tgb_event_sheet',VERSION=STEM.slice(0,14);
 const LEDGER=['20261021082000_ledger_schema','20261021150000_ledger_import','20261021190000_ledger_candidates','20261021234000_ledger_candidate_undo','20261024120000_ledger_auto_record','20261024200000_ledger_fix_add'];
 const PREFIX={event:'EVT',change:'CHG',decision:'DEC',evidence:'EVD',commitment:'COM',source:'SRC',organization:'ORG',topic:'TOP'};
 const SLIM='20261225020000_slim_users_ai_off';
@@ -327,6 +328,12 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
   await pool.query("insert into public.app_operator_features values ($1,'life')",[WS_A]);
   await pool.query("insert into supabase_migrations.schema_migrations(version, name) values ('20261225020000', 'slim_users_ai_off')");
 
+  // 말한 기한 판정은 약속 이력 한 장(20261229070000)과 같은 함수를 쓴다: 그 파일 원문을 먼저 적용한다.
+  await pool.query(fnBlock(await read('supabase/migrations/20261029090000_operator_features.sql'),'public.app_my_features'));
+  await pool.query('revoke all on function public.app_my_features() from public, anon, service_role; grant execute on function public.app_my_features() to authenticated;');
+  await pool.query("insert into public.app_operator_features values ($1,'full_app')",[WS_A]);
+  await pool.query(await read('supabase/migrations/'+HISTORY+'.sql'));
+
   const readOnly=async sql=>{const c=await pool.connect();try{await c.query('begin read only');await c.query('set local role supabase_read_only_user');const r=await c.query(sql);await c.query('commit');return r.rows;}catch(e){await c.query('rollback');throw e;}finally{c.release();}};
   const query=async(sql,options={})=>{if(options.readOnly)return readOnly(sql);const c=await pool.connect();try{const r=await c.query(sql);return Array.isArray(r)?[]:r.rows;}catch(e){await c.query('rollback').catch(()=>{});throw e;}finally{c.release();}};
   const run=(mode,version,id)=>runMigrationPlan(prepareMigration({mode,version,runId:id,root}),query,{saveSnapshot:async()=>{}});
@@ -404,9 +411,17 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
    r=await sheet({title:'가상지부·나래지부 합동회의'});assert.equal(r.found,false);assert.equal(r.match,'many');assert.deepEqual(r.orgs,['가상지부','나래지부']);assert.equal(r.past,undefined);
    r=await sheet({title:'모르는 회의'});assert.equal(r.match,'none');assert.equal(r.found,false);
    assert.equal((await sheet({title:'쉬는지부 회의'})).match,'none');assert.equal((await sheet({title:'남의지부 회의'})).match,'none');
-   // 붙인 조직이 제목보다 먼저. 남의 조직·없는 조직을 붙인 것은 맞추지 않고, 제목으로 넘어가지도 않는다.
+   // 붙인 조직이 제목보다 먼저. 붙인 조직이 하나도 안 남았으면(지워짐·남의 것) 제목 판정으로 넘어가고, 남의 이름은 새지 않는다.
    r=await sheet({title:'가상지부·나래지부 합동회의',orgs:[ORG_A]});assert.equal(r.match,'attached');assert.equal(r.found,true);assert.deepEqual(r.orgs,['가상지부']);
-   r=await sheet({title:'가상지부 회의',orgs:[OB]});assert.equal(r.found,false);assert.deepEqual(r.orgs,[]);
+   r=await sheet({title:'가상지부 회의',orgs:[OB]});assert.deepEqual([r.match,r.found,r.orgs],['title',true,['가상지부']]);
+   r=await sheet({title:'모르는 회의',orgs:[OB]});assert.deepEqual([r.match,r.found,r.orgs],['none',false,[]]);
+   const GONE='21000000-0000-4000-8000-0000000000d5',NEVER='21000000-0000-4000-8000-0000000000d6';
+   await pool.query(`insert into public.app_suborganizations select (jsonb_populate_record(o,jsonb_build_object('id',$1::text,'name','지운지부','aliases','[]'::jsonb,'deleted_at',now()))).* from public.app_suborganizations o where o.id=$2`,[GONE,ORG_A]);
+   for(const orgs of [[GONE],[NEVER],[GONE,NEVER]]){
+    r=await sheet({title:'가상지부 회의',orgs});assert.deepEqual([r.match,r.found,r.orgs],['title',true,['가상지부']],'붙인 조직이 모두 지워짐 → 제목');
+    r=await sheet({title:'가상지부·나래지부 합동회의',orgs});assert.deepEqual([r.match,r.found],['many',false],'제목에 둘이면 맞추지 않는 것은 그대로');
+   }
+   r=await sheet({title:'나래지부 회의',orgs:[GONE,ORG_A]});assert.deepEqual([r.match,r.orgs],['attached',['가상지부']],'하나라도 남았으면 붙인 조직');
    r=await sheet({title:'합동회의',orgs:[ORG_A,O2]});assert.deepEqual(r.orgs,['가상지부','나래지부']);assert.equal(r.found,true);
   });
 
@@ -439,17 +454,61 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
    await pool.query(`insert into public.app_record_links(workspace_id,organization_id,google_task_id,status) values ($1,$2,'gt1','confirmed'),($1,$2,'gt2','suggested'),($1,$3,'gt3','confirmed'),($4,$2,'gt4','confirmed')`,[WS_A,ORG_A,O2,WS_B]);
    r=await sheet({title:'가상지부 실무협의'});
    assert.deepEqual(titles(r.promises),['가상 인력 충원안 제출','어긴 약속']);assert.equal(r.promise_count,2);
-   assert.deepEqual(r.promises[0],{title:'가상 인력 충원안 제출',who:'가상회사',due:day(-2),auto:false,times:3,call:true,internal:false,check:false});
+   assert.deepEqual(r.promises[0],{title:'가상 인력 충원안 제출',who:'가상회사',due:day(-2),times:3,call:true,internal:false,check:false});
    assert.equal(r.promises[1].times,1,'원문이 없어도 한 번');assert.equal(r.promises[1].check,true);
    assert.deepEqual(r.evidence,[{title:'시설 12곳 중 5곳이 1인 근무',date:'2026-11-01',precision:'month',source:'업무일지',call:false,internal:false,check:false}]);
    assert.deepEqual(r.task_ids,['gt1']);assert.deepEqual([...r.task_words].sort(),['가 지부','가상지부','가상회사'],'짧은 상대 이름(회사)은 찾는 말에 넣지 않는다');
    const all=JSON.stringify(r);for(const gone of ['폐기한','대체된','(옛)','(처음)','나래','조직 없는','앞날','지킨 약속','됐어로','아직 기한'])assert.ok(!all.includes(gone),gone);
-   // 저절로 붙은 확인일은 말한 기한이 아니라고 표시한다.
+   // 저절로 붙은 확인일만 지난 약속은 '안 지킨 약속'이 아니다(상대가 기한을 말한 적이 없다).
    const au=await put('commitment','기한 말 없던 약속',{due:day(-1),auto:true});await tie(au,ledgerOrg);
-   r=await sheet({title:'가상지부 실무협의'});assert.deepEqual([r.promises[0].title,r.promises[0].auto],['기한 말 없던 약속',true]);
+   r=await sheet({title:'가상지부 실무협의'});assert.equal(r.promise_count,2);assert.ok(!JSON.stringify(r.promises).includes('기한 말 없던'));
    // 다섯 줄까지.
    for(let i=0;i<7;i++){await tie(await put('commitment','밀린 약속 '+i,{due:day(-50-i)}),ledgerOrg);await tie(await put('evidence','가상 수치 '+i,{date:day(-30-i)}),ledgerOrg);}
-   r=await sheet({title:'가상지부 실무협의'});assert.equal(r.promises.length,5);assert.equal(r.promise_count,10);assert.equal(r.evidence.length,5);assert.equal(r.past.length,5);
+   r=await sheet({title:'가상지부 실무협의'});assert.equal(r.promises.length,5);assert.equal(r.promise_count,9);assert.equal(r.evidence.length,5);assert.equal(r.past.length,5);
+  });
+
+  await t.test("late: '2주 뒤에 다시' hides the promise while postponed, then it comes back with the stated due and the event-only org link; same answer as the promise history; a long chain stops",async()=>{
+   await age();
+   const O5='21000000-0000-4000-8000-0000000000d7';
+   await pool.query(`insert into public.app_suborganizations select (jsonb_populate_record(o,jsonb_build_object('id',$1::text,'name','다솜지부','aliases','[]'::jsonb))).* from public.app_suborganizations o where o.id=$2`,[O5,ORG_A]);
+   const g=await ins(OWNER,'app_ledger_organizations',{workspace_id:WS_A,name:'다솜지부',suborganization_id:O5}),ev=await put('event','다솜 협의',{date:day(-20)});await tie(ev,g);
+   const p=await put('commitment','사건으로만 아는 약속',{due:day(-7)});await ins(OWNER,'app_ledger_links',{workspace_id:WS_A,record_id:p,target_record_id:ev,relation:'belongs_to'});await from(p,s1);
+   const ask=async()=>{const r=await sheet({title:'다솜지부 회의'});return r.promises.map(x=>[x.title,x.due,x.times]);};
+   const hist=async id=>app(normal(),'app_ledger_promise_history',id);
+   assert.deepEqual(await ask(),[['사건으로만 아는 약속',day(-7),1]]);
+   const later=await app(normal(),'app_ledger_commitment_close',p,'later');
+   assert.deepEqual(await ask(),[],'미뤄 둔 동안에는 잊지 말기처럼 보이지 않는다');assert.equal((await sheet({title:'다솜지부 회의'})).promise_count,0);
+   const turn=(id,n)=>pool.query('update public.app_ledger_records set follow_up_on=$2 where id=$1',[id,day(n)]);
+   await turn(later.id,0);assert.deepEqual(await ask(),[],'확인할 날 당일은 아직(잊지 말기와 같은 조건)');
+   await turn(later.id,-1);assert.deepEqual(await ask(),[['사건으로만 아는 약속',day(-7),1]],'확인할 날이 지나면 말한 기한으로 다시');
+   assert.equal((await hist(later.id)).due,day(-7),'약속 이력 한 장과 같은 기한');
+   // 기한을 말한 적 없는 약속을 미룬 것은 확인할 날이 지나도 '안 지킨 약속'이 아니다. 어김으로 적힌 것도 말한 기한이 있어야 든다.
+   const q=await put('commitment','기한 모르는 약속',{due:day(-3),auto:true});await tie(q,g);const q2=await app(normal(),'app_ledger_commitment_close',q,'later');await turn(q2.id,-1);
+   await tie(await put('commitment','기한 없이 어긴 약속',{due:day(-3),auto:true,status:'broken'}),g);await tie(await put('commitment','앞날 기한 어긴 약속',{due:day(3),status:'broken'}),g);
+   assert.deepEqual((await ask()).map(x=>x[0]),['사건으로만 아는 약속']);
+   // 사슬은 50번까지만 거슬러 간다(이력 한 장과 같은 한도).
+   let head=await put('commitment','긴 사슬',{due:day(-2)});await tie(head,g);const top=head;await from(head,await src('사슬 원문 0'));
+   for(let i=1;i<=55;i++){head=await put('commitment','긴 사슬(옛)',{due:day(-2-i),by:head});await from(head,await src('사슬 원문 '+i));}
+   assert.equal((await ask())[0][2],51);assert.equal((await hist(top)).count,51);
+  });
+
+  await t.test('several attached orgs: every line says whose it is; one org keeps the short line',async()=>{
+   await age();
+   const O6='21000000-0000-4000-8000-0000000000d8',O7='21000000-0000-4000-8000-0000000000d9',G={};
+   for(const [i,name] of [[O6,'마루지부'],[O7,'바다지부']]){
+    await pool.query(`insert into public.app_suborganizations select (jsonb_populate_record(o,jsonb_build_object('id',$1::text,'name',$2::text,'aliases','[]'::jsonb))).* from public.app_suborganizations o where o.id=$3`,[i,name,ORG_A]);
+    G[i]=await ins(OWNER,'app_ledger_organizations',{workspace_id:WS_A,name,suborganization_id:i});
+   }
+   const e1=await put('event','마루의 일',{date:day(-1)}),e2=await put('event','바다의 일',{date:day(-2)}),both=await put('decision','함께 정한 일',{date:day(-3)});
+   await tie(e1,G[O6]);await tie(e2,G[O7]);await tie(both,G[O6]);await tie(both,G[O7]);
+   const c=await put('commitment','바다의 약속',{due:day(-4),who:'가상재단'});await ins(OWNER,'app_ledger_links',{workspace_id:WS_A,record_id:c,target_record_id:e2,relation:'belongs_to'});
+   await tie(await put('evidence','마루의 근거',{date:day(-5)}),G[O6]);
+   await pool.query(`insert into public.app_record_links(workspace_id,organization_id,google_task_id,status) values ($1,$2,'mt1','confirmed'),($1,$2,'mt2','confirmed'),($1,$3,'mt2','confirmed')`,[WS_A,O6,O7]);
+   const r=await sheet({title:'합동회의',orgs:[O6,O7]});assert.deepEqual(r.orgs,['마루지부','바다지부']);
+   assert.deepEqual(r.past.map(x=>[x.title,x.org]),[['마루의 일','마루지부'],['바다의 일','바다지부'],['함께 정한 일','마루지부, 바다지부']]);
+   assert.deepEqual(r.promises.map(x=>[x.title,x.org]),[['바다의 약속','바다지부']]);assert.deepEqual(r.evidence.map(x=>[x.title,x.org]),[['마루의 근거','마루지부']]);
+   assert.deepEqual(r.task_orgs,{mt1:['마루지부'],mt2:['마루지부','바다지부']});assert.deepEqual(r.word_orgs,{마루지부:['마루지부'],바다지부:['바다지부'],가상재단:['바다지부']});
+   const single=await sheet({title:'합동회의',orgs:[O6]});assert.ok(single.past.every(x=>!('org' in x)));assert.ok(!('task_orgs' in single));
   });
 
   await t.test('safety: ledger text is returned as plain data, inputs are checked, nothing is written',async()=>{
@@ -502,6 +561,7 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
    await pool.query("delete from supabase_migrations.schema_migrations where version='20261226060000'");
    await assert.rejects(exec(await pair(ALERTS,'rollback.sql')),/roll back 20261229080000_tgb_event_sheet first/);
    await pool.query("insert into supabase_migrations.schema_migrations(version,name) values ('20261226060000','tgb_commitment_close_open')");
+   await assert.rejects(exec(await pair(HISTORY,'rollback.sql')),/roll back 20261229080000_tgb_event_sheet first/);
    const n=await count('select count(*)::int n from public.app_ledger_records');
    await exec(await pair(STEM,'rollback.sql'));
    const keep=r=>r.name!=='app_suborganizations'&&!r.name.startsWith('app_suborganizations.');
@@ -509,6 +569,11 @@ test('tg bot event sheet: attached or single title org, ledger rows of the owner
    assert.deepEqual(await write(key(BOT),'tgb_meeting_brief',{title:'가상지부 간담회',limit:3}),oldBrief);await assert.rejects(sheet({title:'가상지부'}));
    await assert.rejects(exec(await pair(STEM,'rollback.sql')),/migration record differs/);
    assert.deepEqual(no(await readOnly(await pair(STEM,'precheck.sql'))),[]);
+   // 약속 이력(20261229070000)이 없으면 적용하지 않는다: 사전 확인에서 멈춘다.
+   await pool.query("delete from supabase_migrations.schema_migrations where version='20261229070000'");
+   assert.deepEqual(no(await readOnly(await pair(STEM,'precheck.sql'))),['ledger columns, bot alerts and promise history migrations recorded']);
+   assert.equal((await run('apply',VERSION,String(++id))).ok,false);assert.equal((await pool.query("select to_regprocedure('private.app_mcp_tgb_event_sheet(uuid,text,uuid[])') f")).rows[0].f,null);
+   await pool.query("insert into supabase_migrations.schema_migrations(version,name) values ('20261229070000','ledger_promise_history')");
    const ap=await run('apply',VERSION,String(++id));assert.equal(ap.ok,true,'apply again: '+ap.summary);assert.equal((await sheet({title:'가상지부'})).found,true);
   });
   assert.ok(start.length>0);
