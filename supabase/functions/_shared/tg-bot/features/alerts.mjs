@@ -6,6 +6,7 @@
 import {
   ALERT_KINDS, KIND_ALIASES, fullPrefs, kst, atMs, addDays, hmOf, toMs, clip, briefLines, promiseButtons, appUrlOf, loadGoogle, FORGET_PATH,
 } from '../alert-engine.mjs';
+import { undoRetry } from '../core.mjs';
 
 const MIN = 60 * 1000;
 const ITEM_ROWS = 10;
@@ -243,8 +244,12 @@ export const feature = Object.freeze({
     },
     // 되돌리기: 이 봇에서 방금(10분 안) 닫은 것만. 새 약속은 폐기, 옛 약속은 다시 기다림으로(앱 알림 [되돌리기]와 같은 서버 함수).
     'alerts.promise_undo': async (ctx, data) => {
-      const r = await ctx.tool('tgb_commitment_close', { id: String(data?.id || ''), to: 'undo' });
+      const id = String(data?.id || '');
+      const r = await ctx.tool('tgb_commitment_close', { id, to: 'undo' });
       if (!r?.ok) {
+        const unsure = data?.unsure === true;
+        if (r?.code === 'UNKNOWN') return undoRetry('되돌렸는지 확인하지 못했어요. 다시 눌러 주세요.', 'alerts.promise_undo', { id, unsure: true });
+        if (r?.code === 'RATE_LIMITED') return undoRetry('잠깐만요. 너무 자주 불렀어요. 조금 뒤에 다시 눌러 주세요.', 'alerts.promise_undo', { id, ...(unsure ? { unsure } : {}) });
         if (r?.code === 'NOT_FOUND') return { text: '되돌릴 수 있는 10분이 지났거나 이미 되돌렸어요.' };
         if (r?.code === 'CHANGED') return { text: '그사이 앱에서 바뀌어서 되돌리지 못했어요. 앱에서 확인해 주세요.' };
         const url = appUrlOf(ctx, FORGET_PATH);

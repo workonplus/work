@@ -983,7 +983,7 @@ test('되돌리기: 문지기가 막으면 다시 읽지도 지우지도 않는�
   const made = await run(w, '할일', '내일 가상 자료 보내기');
   const before = w.log.google.length;
   w.gate.write = { ok: false, code: 'RATE_LIMITED' };
-  assert.equal((await press(w, made)).text, '너무 잦아서 잠깐 막혔어요. 지우지 않았어요. 잠시 뒤 다시 해 주세요.');
+  assert.equal((await press(w, made)).text, '너무 잦아서 잠깐 막혔어요. 지우지 않았어요. 조금 뒤에 다시 눌러 주세요.');
   w.gate.write = { ok: false, code: 'BAD_INPUT' }; // DB가 undo 동작을 아직 모를 때
   assert.match((await press(w, made)).text, /지우지 않았어요/);
   w.gate.write = { ok: true, data: { user_id: '99999999-9999-4999-8999-999999999999' } }; // 다른 사람으로 통과한 답
@@ -994,17 +994,37 @@ test('되돌리기: 문지기가 막으면 다시 읽지도 지우지도 않는�
   w.faults.push({ match: (u, m) => m === 'GET' && u.endsWith('/task1'), respond: () => json({}, 503) });
   assert.match((await press(w, made)).text, /지우지 않았어요/);
   assert.equal(deletes(w).length, 0);
-  // 지우기 답이 끊기면 "확인 못 했어요"(다시 단추 없음, [열기]만)
+  // 지우기 답이 끊기면 모른다고 하고 [다시 되돌리기] + [열기]
   w.faults.push({ match: (u, m) => m === 'DELETE', respond: () => json({}, 502) });
   const r = await press(w, made);
-  assert.equal(r.text, '확인 못 했어요. 되돌려졌는지 모르겠어요. 앱에서 확인해 주세요.');
-  assert.equal(r.buttons, undefined);
+  assert.equal(r.text, '되돌렸는지 확인하지 못했어요. 다시 눌러 주세요.');
+  assert.deepEqual(r.buttons, [[{ label: '다시 되돌리기', action: 'google.undo', data: { ...made.record.undo.data, unsure: true } }]], '자리표(slot)는 단추에 싣지 않는다');
   assert.ok(r.record.url);
   // 이상한 자료
   for (const d of [{}, { kind: 'note', id: 'task1' }, { kind: 'task', id: '../x', etag: '"e1"', at: NOW }, { kind: 'event', id: 'ev1', etag: '"v1"', at: NOW }, { kind: 'task', id: 'task1', etag: '', at: NOW }, { kind: 'task', id: 'task1', etag: '"e1"' }]) {
     assert.match((await act(w, 'google.undo', { ...d, slot: { kind: 'google_task', id: 'task1', version: '"e1"' } })).text, /지우지 않았어요/);
   }
   assert.equal(w.tasks.length, 1);
+});
+
+test('되돌리기 다시 누르기: 지우기 답을 못 받았지만 지워졌으면 두 번 지우지 않고 되돌렸다고, 10분이 지났으면 지우지 않았다고 단정하지 않는다', async () => {
+  const w = world();
+  const made = await run(w, '할일', '내일 가상 자료 보내기');
+  // 구글에서는 지워졌는데 답만 끊겼다.
+  w.faults.push({ match: (u, m) => m === 'DELETE', respond: () => { w.tasks.length = 0; return json({}, 502); } });
+  const first = await press(w, made);
+  const again = first.buttons[0][0];
+  const sent = deletes(w).length;
+  const second = await act(w, again.action, { ...again.data, slot: slotOf(made) });
+  assert.equal(second.text, '되돌렸어요. 할 일은 지워져 있어요.');
+  assert.equal(second.buttons, undefined);
+  assert.equal(deletes(w).length, sent, '지우기를 다시 보내지 않는다');
+  // 10분이 지난 뒤의 다시 누르기: 지우지 않고, 앞에서 지워졌는지 모른다고 한다.
+  w.now = NOW + 11 * 60e3;
+  const late = await act(w, again.action, { ...again.data, slot: slotOf(made) });
+  assert.equal(late.text, '되돌렸는지 확인하지 못했어요. 앱에서 확인해 주세요.');
+  assert.equal(late.buttons, undefined);
+  assert.equal(deletes(w).length, sent);
 });
 
 test('지우는 길은 되돌리기뿐: 다른 모든 명령·동작은 지우기 요청을 보내지 않는다', async () => {
