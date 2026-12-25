@@ -252,10 +252,15 @@ test('통화 제목·원장 약속 한 번 바로잡기 DB: 글자 함수 = 서�
    const f={x:await mk('두 번째 자료 약속',{counterparty:'김가상 위원장'},callSrc(1)),t1:await mk('새 겹친 약속',{counterparty:'가상회사'},src('work',21))};
    await pool.query("update public.app_ledger_records set created_at=created_at-interval '1 hour' where id=$1",[f.t1.id]);
    f.t2=await mk('새 겹친  약속.',{counterparty:'가상 회사'},src('work',22));
+   // 바로잡으면 이미 있던 같은 약속과 겹치는 경우: 적용 전 B에는 안 세고, 적용 뒤 B에 그 수만큼(A 이하) 남는다 — CC가 할 순서의 멈출 기준.
+   f.same=await mk('두 번째  자료 약속.',{counterparty:'가상노조 박가상 국장'},src('work',23));
+   const A='A would fix: call commitment whose person differs from the call counterpart',B='B would merge: same counterpart and same title (rows that become superseded)';
+   const c0=await counts(ledgerCount);assert.equal(c0[A],'1');assert.equal(c0[B],'1');
    await allYes(D2[LFIX].precheck);
    const ap=await run(LFIX,'apply','9980');assert.equal(ap.ok,true,ap.summary);const post=await allYes(D2[LFIX].postcheck);
    assert.equal(post['commitments superseded by the fix'],'2');assert.equal(post['new needs_check commitments made by the fix'],'1');
    assert.equal((await recId(f.t1.id)).superseded_by,f.t2.id);
+   const c1=await counts(ledgerCount);assert.equal(c1[A],'0');assert.equal(c1[B],'1');
    const runId=(await one("select id from public.app_ledger_auto_runs where counts ? 'one_time_fix' and status='done'")).id;
    await assert.rejects(undo(runId,stranger));
    const out=await undo(runId);assert.equal(out.status,'undone');assert.equal(out.records_restored,2);assert.equal(out.records_retired,1);assert.equal(out.sources_unlinked,1);
