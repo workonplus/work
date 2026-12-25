@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openHome } from './helpers/home-entry.mjs';
+import {openDayView} from './helpers/shell-navigation.mjs';
 // DAYTHUMB(요청 4376): 하루 기록에 사진이 있는 날은 달력 칸·목록 줄에 모두 대표 사진이 보인다.
 // 대표 사진 순서(diaryCover 한 곳): 사진 칸 첫 장 → 글 속 사진 첫 장 → 그날 원드라이브 첫 장. 합성 데이터, 시계는 2026-10-06.
 const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
@@ -40,9 +41,7 @@ async function fixture(page, width, gate) {
 }
 async function openDiary(page, width) {
   if (width <= 760) {
-    await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
-    await expect(page.locator('#calendarView')).toBeVisible();
-    await page.locator('#calendarView .schedule-switch [data-view="diary"]').click();
+    await openDayView(page);
   } else await page.locator('.app-nav [data-view="diary"]').click();
   await expect(page.locator('#diaryView')).toBeVisible();
   await expect(page.locator('#diaryRoot [data-diary-title]')).toHaveText('2026년 10월');

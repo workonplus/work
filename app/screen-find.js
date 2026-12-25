@@ -97,7 +97,8 @@ export function pageViewName(view) {
 export const OWN_FIND_VIEWS = Object.freeze(['basket', 'calendar', 'tasks', 'diary', 'files', 'library', 'photos', 'outside', 'reading', 'arsenal', 'plants', 'wardrobe', 'habits', 'team', 'meetings', 'telegram', 'calls', 'updates']);
 function pageScope() {
   const view = window.KPTURouter?.current;
-  if (OWN_FIND_VIEWS.includes(view) || view === 'review') return null; // 돌아보기는 메뉴 표에 이름이 있어도 찾기 칸을 두지 않는다(전과 같음)
+  if (OWN_FIND_VIEWS.includes(view)) return null;
+  if (view === 'review') return null; // 메뉴 표에 이름이 있어도 찾기 칸은 전처럼 없다
   const name = pageViewName(view);
   if (!name) return null;
   let spec = pageScopes.get(view);

@@ -79,16 +79,16 @@ for (const width of [1440, 412]) test(`the [일정] menu has no 업무일지 lin
   await openHome(page);
   await expect(page.locator('#homeView')).toBeVisible();
   await expect(page.locator('#appView .nav-sub-btn', {hasText: '업무일지'})).toHaveCount(0);
-  await expect(page.locator('.schedule-switch button', {hasText: '업무일지'})).toHaveCount(0);
+  await expect(page.locator('[data-menu-sub-tabs] button', {hasText: '업무일지'})).toHaveCount(0);
   await expect(page.locator('[data-view="journal"]')).toHaveCount(0);
   if (width < 761) {
     await expect(page.locator('.mobile-tabs [data-view="home"]')).toHaveAttribute('aria-current', 'page');
     await page.locator('.mobile-tabs [data-mobile-schedule-tab]').click();
     await expect(page.locator('#calendarView')).toBeVisible();
-    await expect(page.locator('#calendarView .schedule-switch button')).toHaveText(['달력', '할 일', '하루 기록', '돌아보기']);
+    await expect(page.locator('#calendarView [data-menu-sub-tabs] button')).toHaveText(['달력', '할 일']);
   } else {
     await expect(page.locator('#appView .sidebar-brand')).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('#appView .nav-sub[aria-label="일정"] .nav-sub-btn')).toHaveText(['달력', '할 일', '하루 기록', '돌아보기']);
+    await expect(page.locator('#appView .nav-sub[aria-label="일정"] .nav-sub-btn')).toHaveText(['달력', '할 일']);
   }
 });
 

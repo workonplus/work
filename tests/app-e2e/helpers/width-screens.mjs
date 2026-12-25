@@ -87,8 +87,7 @@ const view = name => async page => { await openHome(page); await clickView(page,
 const route = (name, detail = {}) => async page => { await openHome(page); await page.evaluate(([v, d]) => window.KPTURouter.go(v, d), [name, detail]); await page.waitForTimeout(800); };
 const diary = async page => {
   await openHome(page);
-  const tab = page.locator('.mobile-tabs [data-mobile-schedule-tab]:visible');
-  if (await tab.count()) { await clickView(page, 'calendar'); await page.locator('.schedule-switch [data-view="diary"]:visible').first().click(); } else await clickView(page, 'diary');
+  await clickView(page, 'diary');
 };
 const menu = async (page, width) => {
   await openHome(page);

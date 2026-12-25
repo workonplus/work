@@ -1,0 +1,136 @@
+// LIFE-하루기록(요청 5219번, 2026-12-25 사용자 결정): [하루 기록][돌아보기]는 [생활] 안 [마음챙김] 바로 앞. [생활]이 없는 작업공간은 review-menu.spec.mjs(전과 같이 [일정] 안).
+// 가짜 서버·가짜 자료만(오늘 = 2026-12-19).
+import {test, expect} from '@playwright/test';
+import {OPERATOR_MENU_FEATURES, NO_LIFE_FEATURES} from './helpers/home-entry.mjs';
+import {openReviewHome} from './helpers/review-report-server.mjs';
+
+const SB = 'https://xmlkxfjeagycwttklxjw.supabase.co';
+const LIFE = ['습관', '옷장', '식물', '하루 기록', '돌아보기', '마음챙김', '경조사', '준비'], OLD = ['달력', '할 일', '하루 기록', '돌아보기'];
+const current = page => page.evaluate(() => window.KPTURouter.current);
+const on = async (page, view) => { await expect.poll(() => current(page), {timeout:20000}).toBe(view); await expect(page.locator(`#${view}View`)).toBeVisible(); };
+const bar = page => page.locator('#appView .view-panel:not(.hidden) > [data-menu-sub-tabs]');
+const cell = (page, id) => page.locator(`.mobile-tabs [data-menu-id="${id}"]`);
+const side = (page, id) => page.locator(`#appView > .app-nav [data-nav-sub="${id}"]`);
+const go = (page, view) => page.evaluate(v => window.KPTUDeferredFeatures.openView(v), view);
+
+async function lockServer(page) {
+  await page.route(u => u.origin === SB && u.pathname.startsWith('/rest/v1/rpc/app_lock_'), route => {
+    const name = new URL(route.request().url()).pathname.split('/').pop();
+    if (name === 'app_lock_read') return route.fulfill({json:{has_pin:true, features:['diary'], relock:'5m', left:5, blocked_until:null}});
+    if (name === 'app_lock_note_folders') return route.fulfill({json:{folders:[], covered:[], top_names:[]}});
+    if (name === 'app_lock_check') return route.fulfill({json:route.request().postDataJSON()?.p_pin === '1234' ? {ok:true, left:5, blocked_until:null} : {ok:false, left:4, blocked_until:null}});
+    return route.fulfill({status:404, body:''});
+  });
+}
+async function swipe(page, dx) {
+  const cdp = await page.context().newCDPSession(page), {width, height} = page.viewportSize(), y = Math.round(height * .72), x0 = width / 2 - dx / 2;
+  await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:x0, y}]});
+  for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:x0 + dx * i / 6, y}]});
+  await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]}); await cdp.detach();
+}
+
+for (const [width, height] of [[412, 915], [360, 780], [344, 800], [700, 840]]) {
+  test.describe(`폰 ${width}`, () => {
+    test.use({viewport:{width, height}, hasTouch:true});
+
+    test('[생활] 하위 줄 여덟 칸: 이름이 잘리거나 꺾이지 않고, 열면 고른 칸이 보이며, 하루 기록 [+]와 겹치지 않는다', async ({page}) => {
+      const {seen} = await openReviewHome(page);
+      await cell(page, 'calendar').click(); await on(page, 'calendar');
+      await expect(bar(page).locator('button')).toHaveText(['달력', '할 일']);
+      await cell(page, 'life').click(); await on(page, 'habits');
+      for (const [view, label] of [['diary', '하루 기록'], ['review', '돌아보기'], ['mind', '마음챙김'], ['habits', '습관']]) {
+        await bar(page).locator(`[data-view="${view}"]`).click(); await on(page, view);
+        await expect(bar(page)).toHaveCount(1); await expect(bar(page).locator('button')).toHaveText(LIFE);
+        await expect(bar(page).locator('[aria-pressed="true"]')).toHaveText(label);
+        await expect(cell(page, 'life')).toHaveAttribute('aria-current', 'page'); await expect(page.locator('.mobile-tabs [aria-current]')).toHaveCount(1);
+        const got = await bar(page).evaluate(n => {
+          const s = n.getBoundingClientRect(), c = getComputedStyle(n), left = s.left + parseFloat(c.borderLeftWidth), right = s.right - parseFloat(c.borderRightWidth);
+          return {left, right, top:s.top, bottom:s.bottom, all:[...n.children].map(b => { const r = b.getBoundingClientRect(), t = document.createRange(); t.selectNodeContents(b);
+            return {l:r.left, r:r.right, y:Math.round(r.y), lines:new Set([...t.getClientRects()].map(x => Math.round(x.top))).size, cut:b.scrollWidth > b.clientWidth + 1, on:b.getAttribute('aria-pressed') === 'true'}; })};
+        });
+        for (const b of got.all) { expect(b.lines).toBe(1); expect(b.cut).toBe(false); expect(b.y).toBe(got.all[0].y); }
+        const pick = got.all.find(b => b.on);
+        expect(pick.l).toBeGreaterThanOrEqual(got.left - 1); expect(pick.r).toBeLessThanOrEqual(got.right + 1);
+        if (width === 700) { expect(got.all[0].l).toBeGreaterThanOrEqual(got.left); expect(got.all.at(-1).r).toBeLessThanOrEqual(got.right); } // 펼친 폴드: 다 보인다
+        if (view === 'diary') {
+          const add = await page.locator('#diaryView #newDiaryBtn').boundingBox();
+          expect(add.y).toBeGreaterThanOrEqual(got.top); expect(add.y + add.height).toBeLessThanOrEqual(got.bottom);
+          expect(add.x).toBeGreaterThanOrEqual(Math.min(got.right, got.all.at(-1).r));
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+      }
+      expect(seen.errors).toEqual([]);
+    });
+  });
+}
+
+test.describe('폰 412 움직임', () => {
+  test.use({viewport:{width:412, height:915}, hasTouch:true});
+
+  test('좌우로 밀면 식물 ↔ 하루 기록 ↔ 돌아보기 ↔ 마음챙김, 뒤로가기는 지나온 화면', async ({page}) => {
+    const {seen} = await openReviewHome(page, {query:'?view=plants'}); await on(page, 'plants');
+    for (const [dx, want] of [[-150, 'diary'], [-150, 'review'], [-150, 'mind'], [150, 'review'], [150, 'diary'], [150, 'plants']]) { await swipe(page, dx); await on(page, want); await page.waitForTimeout(300); }
+    await page.goBack(); await on(page, 'diary'); await page.goBack(); await on(page, 'review');
+    expect(seen.errors).toEqual([]);
+  });
+
+  test('메뉴에서 [생활]을 숨기면 두 화면은 바로 [일정] 줄로, 다시 꺼내면 [생활] 줄로', async ({page}) => {
+    await openReviewHome(page, {query:'?view=diary'}); await on(page, 'diary');
+    await expect(bar(page).locator('button')).toHaveText(LIFE);
+    const was = await page.evaluate(() => { const m = window.KPTUMenuLayout, l = m.current(); m.setLayout({...l, bar:l.bar.filter(x => x !== 'life'), rest:l.rest.filter(x => x !== 'life'), tail:l.tail.filter(x => x !== 'life'), hidden:['life']}); return l; });
+    await expect(bar(page).locator('button')).toHaveText(OLD); await expect(bar(page).locator('[aria-pressed="true"]')).toHaveText('하루 기록');
+    await expect(cell(page, 'life')).toHaveCount(0); await expect(cell(page, 'calendar')).toHaveAttribute('aria-current', 'page');
+    await page.evaluate(l => window.KPTUMenuLayout.setLayout(l), was);
+    await expect(bar(page).locator('button')).toHaveText(LIFE); await expect(cell(page, 'life')).toHaveAttribute('aria-current', 'page');
+  });
+});
+
+// 잠금: 메뉴·주소·홈·앱 안 이동 어느 길이든 두 화면은 숫자 판에서 막힌다(자료 화면이 그려지지 않는다).
+for (const [who, features, first, row] of [['생활 있음', OPERATOR_MENU_FEATURES, 'habits', 'life'], ['생활 없음', NO_LIFE_FEATURES, 'calendar', 'calendar']]) {
+  test(`하루 기록 잠금 폰 412 ${who}: 하위 줄·주소·앱 안 이동 모두 숫자 판, 풀면 그 화면, 뒤로가기는 온 화면`, async ({page}) => {
+    await page.setViewportSize({width:412, height:915});
+    await openReviewHome(page, {features, query:'?view=diary', beforeLoad:() => lockServer(page)});
+    const locked = async () => { await expect.poll(() => current(page), {timeout:20000}).toBe('lock'); await expect(page.locator('#lockView .lk-pad .lk-title')).toHaveText('하루 기록 잠김'); await expect(page.locator('#diaryView')).toBeHidden(); await expect(page.locator('#reviewView:visible')).toHaveCount(0); };
+    await locked(); await page.locator('#lockView [data-lk-close]').click(); await on(page, 'home');
+    for (const view of ['diary', 'review']) {
+      await go(page, view); await locked(); await page.locator('#lockView [data-lk-close]').click(); await on(page, 'home');
+      await cell(page, row).click(); await on(page, first);
+      await bar(page).locator(`[data-view="${view}"]`).click(); await locked(); await page.locator('#lockView [data-lk-close]').click(); await on(page, first);
+      await page.locator('.mobile-tabs [data-view="home"]').click(); await on(page, 'home');
+    }
+    await cell(page, row).click(); await on(page, first); await bar(page).locator('[data-view="diary"]').click(); await locked();
+    for (const d of '1234') await page.locator(`#lockView [data-lk-key="${d}"]`).click();
+    await on(page, 'diary'); await page.goBack(); await on(page, first);
+  });
+}
+
+for (const [width, height] of [[1280, 800], [884, 1000]]) test(`왼쪽 메뉴 ${width}: [일정]은 달력·할 일, [생활]에 여덟 줄 — 보이는 순간부터 그 모양, 고른 표시·위 줄 이름·뒤로가기`, async ({page}) => {
+  await page.setViewportSize({width, height});
+  await page.addInitScript(() => {
+    window.__rows = [];
+    const look = () => { const nav = document.querySelector('#appView > .app-nav'); if (!nav?.checkVisibility({opacityProperty:true, visibilityProperty:true})) return;
+      const now = ['일정', '생활'].map(l => [...nav.querySelectorAll(`.nav-sub[aria-label="${l}"] a`)].map(a => a.textContent.trim()).join('|')).join(' / '); if (window.__rows.at(-1) !== now) window.__rows.push(now); };
+    const loop = () => { look(); requestAnimationFrame(loop); }; loop();
+  });
+  const {seen} = await openReviewHome(page);
+  await expect(side(page, 'calendar').locator('a')).toHaveText(['달력', '할 일']); await expect(side(page, 'life').locator('a')).toHaveText(LIFE);
+  for (const [view, label] of [['diary', '하루 기록'], ['review', '돌아보기']]) {
+    await expect(page.locator(`#appView > .app-nav [data-view="${view}"]`)).toHaveCount(1);
+    await side(page, 'life').locator(`[data-view="${view}"]`).click(); await on(page, view);
+    await expect(page.locator('#appView > .app-nav .nav-sub [aria-current]')).toHaveText(label);
+    await expect(page.locator('#appView > .app-nav .nav-btn[data-menu-id="life"]')).toHaveClass(/active/); await expect(page.locator('#appView > .app-nav .nav-btn[data-menu-id="calendar"]')).not.toHaveClass(/active/);
+    await expect(page.locator('[data-topline-where] li')).toHaveText(['생활', label]);
+  }
+  await page.goBack(); await on(page, 'diary'); await page.goBack(); await on(page, 'home');
+  expect(await page.evaluate(() => window.__rows)).toEqual([`달력|할 일 / ${LIFE.join('|')}`]);
+  expect(seen.errors).toEqual([]);
+});
+
+test('PC 1280 [생활] 없음: 위 줄 이름은 일정 › 하루 기록, [일정] 머리가 켜진다', async ({page}) => {
+  await page.setViewportSize({width:1280, height:800});
+  await openReviewHome(page, {features:NO_LIFE_FEATURES});
+  await side(page, 'calendar').locator('[data-view="diary"]').click(); await on(page, 'diary');
+  await expect(page.locator('[data-topline-where] li')).toHaveText(['일정', '하루 기록']);
+  await expect(page.locator('#appView > .app-nav .nav-btn[data-menu-id="calendar"]')).toHaveClass(/active/);
+  await expect(page.locator('#appView [data-menu-id="life"], #appView [data-nav-sub="life"]')).toHaveCount(0);
+});
