@@ -105,3 +105,21 @@ test('제목의 사람은 상대 칸과 같은 사람(요청 #4723): 틀린 이�
   for(const same of ['예시지부 · 홍길동 국장 · 김가상 국장 건','홍길동부장 · 자료 요청','예시지부 · 자료 요청','서울시 · 자료 요청','김가상 국장 자료 요청'])assert.equal(t(same,who),same,same);
   assert.equal(t('예시지부 · 김가상 국장 · 자료 요청',null),'예시지부 · 김가상 국장 · 자료 요청');
 });
+
+test('제목의 직책·부서·일감 낱말은 사람이 아니다: 혼자 선 직책을 이름+직책으로 가르지 않고, 확실한 이름만 바꾼다',async()=>{
+  const {callTitlePerson:t,personPart,sureName}=await import('../supabase/functions/_shared/call-counterpart.mjs');
+  const who={name:'홍길동',role:'부장',wrong:''};
+  for(const same of ['가상노조 · 부위원장 · 회의','가상노조 · 수석부위원장 · 회의','가상노조 · 사무처장 · 회의','가상노조 · 정책국장 · 일정','가상노조 · 조직부장 · 일정',
+    '가상노조 · 교섭 · 일정 협의','가상노조 · 정책 국장 · 일정','가상노조 · 성과급 · 협의','가상노조 · 교섭위원 · 일정','가상노조 · 유가족 대표 · 면담','가상노조 · 이용자 · 상담',
+    '가상노조 · 예시지부장 · 회의','가상노조 · 상임부위원장 · 회의'])assert.equal(t(same,who),same,same);
+  // 확실한 이름은 전처럼 바꾼다(붙은 직책·뒤 직책·혼자 선 이름·두 글자 성).
+  assert.equal(t('가상노조 · 김가상 수석부위원장 · 회의',who),'가상노조 · 홍길동 부장 · 회의');
+  assert.equal(t('가상노조 · 김가상부위원장 · 회의',who),'가상노조 · 홍길동 부장 · 회의');
+  assert.equal(t('가상노조 · 남궁가상 · 회의',who),'가상노조 · 홍길동 부장 · 회의');
+  // 분석이 상대로 본 이름(wrong)은 두 글자여도 그 이름 그대로 바꾼다.
+  assert.equal(t('가상노조 · 가상 국장 · 회의',{...who,wrong:'가상'}),'가상노조 · 홍길동 부장 · 회의');
+  assert.equal(t('가상노조 · 부위원장 · 회의',{...who,wrong:'부위'}),'가상노조 · 부위원장 · 회의');
+  for(const w of ['부위원장','수석부위원장','사무처장','위원장'])assert.deepEqual(personPart(w),{name:'',role:''},w);
+  assert.deepEqual(personPart('김가상부위원장'),{name:'김가상',role:'부위원장'});
+  assert.deepEqual(['김가상','김가상국장','남궁가상','교섭','성과','정책','부위원장','예시지부장','가상','조직부'].map(sureName),['김가상','김가상','남궁가상','','','','','','','']);
+});
