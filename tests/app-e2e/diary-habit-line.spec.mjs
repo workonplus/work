@@ -10,11 +10,11 @@ const CHECKS = [{ track_id: 'a', day: '2026-10-05' }, { track_id: 'r', day: '202
 const ENTRIES = [E('e1', 'r', '2026-10-05', 'distance', { sport: 'run', meters: 5200, seconds: 1800 })];
 const DIARY = { id: '00000000-0000-4000-8000-00000000d1a7', journal_day: '2026-10-05', raw_text: '가상 하루 글', doc: null, attachments: [], metadata: {}, updated_at: '2026-10-05T12:00:00.000Z' };
 
-async function boot(page, width, { beforeDiary, ...opts } = {}) {
+async function boot(page, width, { beforeDiary, data = { tracks: TRACKS, checks: CHECKS, entries: ENTRIES }, ...opts } = {}) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.setViewportSize({ width, height: 900 });
-  const srv = repeatServer(page, { tracks: TRACKS, checks: CHECKS, entries: ENTRIES });
+  const srv = repeatServer(page, data);
   srv.state.diaries.push({ ...DIARY });
   await openHome(page, { beforeLoad: srv.install, ...opts });
   await page.route(u => u.origin === SB && u.pathname === '/rest/v1/app_diary_stars', r => r.fulfill({ json: [] }));
@@ -56,6 +56,18 @@ for (const width of [412, 1280]) {
     expect(f.errors).toEqual([]);
   });
 }
+
+// 2026-12-26 사용자 결정: 걷기는 걸음 수만. 전에 저장한 거리·운동 시간이 남아 있어도 이 줄에 없고, 달리기의 거리는 그대로.
+for (const width of [344, 1280]) test(`하루 기록 습관 줄: 걷기는 걸음 수만, 걸음이 없는 날은 걷기 없음 ${width}`, async ({ page }) => {
+  const data = { tracks: [T('w', '걷기', { shape: 'steps', cadence: 'weekly_n', per_week: 5 }), TRACKS[1]], checks: [],
+    entries: [E('w1', 'w', '2026-10-05', 'steps', { steps: 4200, m: 2700, min: 15, app: '가상 건강' }), E('w2', 'w', '2026-10-04', 'steps', { m: 900, min: 8 }), ...ENTRIES, E('e2', 'r', '2026-10-04', 'distance', { sport: 'run', meters: 3000, seconds: 1200 })] };
+  const f = await boot(page, width, { data }), habit = page.locator('#diaryRoot [data-diary-habit]');
+  await cell(page, '2026-10-05').click();
+  await expect(habit).toHaveText('습관 · 걷기 4,200걸음 · 달리기 5.20km');
+  await cell(page, '2026-10-04').click();
+  await expect(habit).toHaveText('습관 · 달리기 3.00km');
+  expect(f.errors).toEqual([]);
+});
 
 test('습관 기능이 없는 계정: 줄도 없고 습관 기록을 읽지도 않는다', async ({ page }) => {
   const f = await boot(page, 412, { features: [] });
