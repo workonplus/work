@@ -118,6 +118,15 @@ for (const width of [412, 1280]) test(`P11 ${width}: 전체 기능이 없는 이
   await toFeed(page); await pick(page).click(); await expect(page.locator('#readPickMenu button')).toHaveText(PICKS.slice(0, 3));
 });
 
+// 읽을 거리 기능은 없고 전체 기능만 있는 작업공간: 돌아보기로 가는 길이 메뉴에서 사라지지 않는다(읽을 거리 = 돌아보기 한 칸).
+for (const width of [412, 1280]) test(`P11 ${width}: 읽을 거리 기능이 없고 돌아보기만 있는 작업공간 — [읽을 거리]가 돌아보기를 연다`, async ({page}) => {
+  await page.setViewportSize({width, height:860});
+  asUser(page); await openReviewHome(page, {features:['full_app', 'life']});
+  if (phone(page)) { await cell(page, 'note').click(); await on(page, 'basket'); }
+  await page.locator('[data-read-bar-item="feed"]:visible').click(); await on(page, 'review'); await made(page);
+  await pick(page).click(); await expect(page.locator('#readPickMenu button')).toHaveText(['돌아보기']);
+});
+
 test('PC 1280×800: 왼쪽 메뉴 맨 아래 줄까지 굴리지 않고 다 보인다([생활] 없는 작업공간)', async ({page}) => {
   await page.setViewportSize({width:1280, height:800});
   await openReviewHome(page, {features:NO_LIFE_FEATURES});

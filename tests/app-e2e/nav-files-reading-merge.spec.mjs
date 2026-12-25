@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { asUser } from './helpers/session-login.mjs'; // 시험 도구가 full_app(돌아보기 = 읽을 거리 고르기 넷째 칸, P11)을 더하지 않는 진짜 새 계정
 import { openHome } from './helpers/home-entry.mjs';
 import { clickView, openReadPlace } from './helpers/shell-navigation.mjs';
 import { NOTE_CELLS, NOTE_CELLS_NO_FEED } from './helpers/note-view.mjs';
@@ -127,13 +128,13 @@ for (const width of [412, 690, 1280]) test(`${width}: 메뉴 [파일](하위 업
 
 for (const width of [412, 1280]) test(`${width}: 운영자 기능이 없는 계정 — [노트] 아래 읽기 줄은 저장한 글·밑줄·메모만, 내 프로필에 통화·텔레그램 없음`, async ({ page }) => {
   await page.setViewportSize({ width, height: width > 760 ? 900 : 860 });
-  await openHome(page, { menuLayout: null, features: [] });
+  asUser(page); await openHome(page, { menuLayout: null, features: [] });
   const names = await menuNames(page, width);
   expect(names.filter(t => t === '노트')).toHaveLength(1);
   for (const gone of GONE) expect(names).not.toContain(gone);
   if (width > 760) {
     await expect(pcSubs(page, 'note')).toHaveText(NOTE_CELLS_NO_FEED); // RLN1: 아래 막대와 같은 줄, 읽을 거리 줄만 빠짐
-    await expect(pcSubs(page, 'files')).toHaveText(['업무 자료', '드라이브', '사진']);
+    await expect(pcSubs(page, 'files')).toHaveText(['업무 자료']); // 이슈 5071번: 드라이브·사진은 전체 기능만
   }
   await clickView(page, 'reading');
   await expectView(page, 'reading');
@@ -208,6 +209,7 @@ for (const features of [[], ['arsenal', 'calls', 'files', 'outside', 'telegram']
     };
     new MutationObserver(note).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'data-view'] });
   });
+  if (!features.length) asUser(page);
   await openHome(page, { menuLayout: null, features });
   await expect(page.locator('#appView')).toHaveClass(/kptu-ui-ready/);
   await page.waitForTimeout(800);

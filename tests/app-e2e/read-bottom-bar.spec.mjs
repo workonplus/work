@@ -7,6 +7,7 @@
 // - 머리 줄 '읽을 거리 ▾ · 새 글 n · 찾기 · [매체 ▾] · ⋯'은 폰 412에서도 한 줄.
 // 옛 주소(?view=recs·arsenal·reading&tab=marks)는 새 자리로, 뒤로가기 = 앞 화면, 막대는 하단바에 가리지 않는다. 글·주소·이름은 모두 예시(가짜 서버).
 import { test, expect } from '@playwright/test';
+import { asUser } from './helpers/session-login.mjs'; // 시험 도구가 full_app(돌아보기 = 읽을 거리 고르기 넷째 칸, P11)을 더하지 않는 진짜 새 계정
 import { openHome } from './helpers/home-entry.mjs';
 import { start } from './helpers/news-server.mjs';
 import { clickSheetSub, openReadPlace } from './helpers/shell-navigation.mjs';
@@ -251,7 +252,7 @@ for (const [query, view, pressed, name] of [
 
 test('운영자 기능이 없는 사람: 아래 막대에 읽을 거리 칸만 없음, 제목 고르기 없음', async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 860 });
-  await openHome(page, { features: [], menuLayout: null, query: '?view=reading' });
+  asUser(page); await openHome(page, { features: [], menuLayout: null, query: '?view=reading' });
   await readingServer(page);
   await expect.poll(() => current(page)).toBe('reading');
   await expect(bar(page).locator('.ds-seg-btn')).toHaveText(NOTE_CELLS_NO_FEED);

@@ -74,7 +74,7 @@ const routeStyles={
 routeStyles.weekly=routeStyles.home;
 // V93-PF1(요청 3880): 조직 관리 첫 그림이 함께 기다리는 묶음 손잡이(org-groups-drag.js, 목록 읽기와 나란히 import())와 [전체 표](org-overview.js)도
 // 뿌리에 적는다 — import()로만 불려 첫 열기 때 그 사슬을 차례로 받았다(폰에서 3단 줄).
-const firstModules={team:/*static-chain*/['./suborganizations.js','./org-groups-drag.js','./org-overview.js']};
+const firstModules={team:/*static-chain*/['./suborganizations.js','./org-groups-drag.js','./org-overview.js'],recs:/*static-chain*/['./recs.js']}; // recs: 읽을 거리의 첫 화면(P10)
 async function prepare(view){
   const key=normalize(view);
   // 운영자 화면 막기(아래 VIEW_FEATURES): 기능 키가 없는 계정에는 그 화면의 모양·프로그램을 미리 받아 두지도 않는다.
@@ -336,7 +336,7 @@ const warmModules={
   telegram:/*static-chain*/['./telegram-feed.js'],
   photos:/*static-chain*/['./photos.js'],
   habits:/*static-chain*/['./life.js'], wardrobe:/*static-chain*/['./life.js'], plants:/*static-chain*/['./life.js','./life-plants.js'], mind:/*static-chain*/['./life.js','./mind.js'], occasions:/*static-chain*/['./life.js','./occasion-view.js'], goals:/*static-chain*/['./life.js','./goal-view.js'],
-  outside:/*static-chain*/['./outside-statements.js','./news-clipping.js'],
+  outside:/*static-chain*/['./outside-statements.js','./news-clipping.js','./recs.js'], // recs.js: [읽을 거리]를 누르면 추천부터 열린다(P10, 같은 기능 키)
   files:/*static-chain*/['./files.js'],
   reading:/*static-chain*/['./reading.js']
 };
